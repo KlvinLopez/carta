@@ -302,3 +302,87 @@ async def test_matar_un_worker_sus_lineas_se_reabren_con_el_hola_al_dia(
     finally:
         await en_victima.cerrar()
         await en_superviviente.cerrar()
+
+
+# ---------------------------------------------------------------------------
+# Ronda 2: `--workers 2` de verdad (supervisor, socket compartido)
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def supervisor(esquema_migrado: str) -> Iterator[Worker]:
+    """`uvicorn --workers 2` con un pool chico (`DB_POOL_SIZE=2`, sin desborde)."""
+    puerto = _puerto_libre()
+    entorno = {
+        **os.environ,
+        "DATABASE_URL": esquema_migrado,
+        "ENTORNO": "pruebas",
+        "FRONTEND_DIST": "/nonexistente",
+        "DB_POOL_SIZE": "2",
+        "DB_MAX_OVERFLOW": "0",
+    }
+    proceso = subprocess.Popen(
+        [
+            sys.executable, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1",
+            "--port", str(puerto), "--workers", "2", "--timeout-graceful-shutdown", "3",
+            "--no-access-log",
+        ],
+        env=entorno,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )  # fmt: skip
+    worker = Worker(f"http://127.0.0.1:{puerto}", proceso)
+    try:
+        _esperar_listo(worker)
+        yield worker
+    finally:
+        _parar(worker)
+
+
+async def _pids_que_contestan(base: str, rafagas: int = 10) -> set[str]:
+    """Ráfagas de 20 conexiones nuevas a `/ready` (no cuenta en el límite del comensal) hasta
+    ver los dos workers; el sistema reparte sin garantía, a la vez es más probable."""
+    vistos: set[str] = set()
+    for _ in range(rafagas):
+        async with await _nuevo() as c:
+            respuestas = await asyncio.gather(
+                *(c.get(f"{base}/ready") for _ in range(20)), return_exceptions=True
+            )
+        vistos |= {r.headers["x-carta-worker"] for r in respuestas if isinstance(r, httpx.Response)}
+        if len(vistos) >= 2:
+            break
+    return vistos
+
+
+@pytest.mark.ac("AC-40.1")
+@pytest.mark.timeout(60)
+async def test_con_workers_2_el_supervisor_y_la_reapertura_tras_sigkill(
+    supervisor: Worker, mesa: MesaConfirmada
+) -> None:
+    base = supervisor.base
+    pids = await _pids_que_contestan(base)
+    assert len(pids) == 2, (
+        f"en 200 conexiones sólo contestó el worker {pids}: el sistema no repartió entre los "
+        "dos workers de `--workers 2` (ver la cabecera de este archivo)"
+    )
+    ana = await _entrar(base, mesa.codigo)
+    beto = await _entrar(base, mesa.codigo)
+    victima = sorted(pids)[0]
+    os.kill(int(victima), signal.SIGKILL)
+    await _alias(base, beto, "Tras el SIGKILL")  # lo atiende el superviviente
+    etag, _ = await _estado(base, ana)
+    inicio = time.monotonic()
+    while True:  # la línea se reabre (superviviente o el worker que relanza el supervisor)
+        try:
+            linea = await _abrir(base, ana)
+            break
+        except (AssertionError, httpx.HTTPError, TimeoutError):
+            assert time.monotonic() - inicio <= 6, "la línea no se reabrió en 6 s"
+            await asyncio.sleep(0.1)
+    try:
+        evento, datos = await linea.siguiente()
+        assert evento == "hola" and datos["etag"] == etag
+        assert time.monotonic() - inicio <= 6
+        assert linea.worker != victima
+    finally:
+        await linea.cerrar()

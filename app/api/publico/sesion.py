@@ -149,13 +149,14 @@ async def linea_de_la_mesa(
     se cerró (no abre línea); 429
     `DEMASIADAS_LINEAS` con `Retry-After` al pasar un tope de líneas (3 por comensal: la
     cuarta cierra la más antigua)."""
-    # Una navegación (o una petición de otro sitio) lleva la cookie `SameSite=Lax`: tres de
-    # ellas cerrarían la línea real con `fin` (`reemplazada`). Sólo `EventSource` del mismo
-    # origen abre línea; sin estas cabeceras (navegadores viejos, pruebas) se deja pasar.
-    if (
-        request.headers.get("sec-fetch-site") == "cross-site"
-        or request.headers.get("sec-fetch-mode") == "navigate"
-    ):
+    # Una navegación o una petición de otro origen lleva la cookie `SameSite=Lax` (también
+    # entre `staging.carta.cooking` y `carta.cooking`, que son el mismo *sitio*): tres de ellas
+    # cerrarían la línea real con `fin` (`reemplazada`). Sólo el `EventSource` del mismo origen
+    # (`same-origin` + `cors`) abre línea; sin estas cabeceras (navegadores viejos, pruebas)
+    # se deja pasar.
+    sitio = request.headers.get("sec-fetch-site")
+    modo = request.headers.get("sec-fetch-mode")
+    if (sitio is not None and sitio != "same-origin") or (modo is not None and modo != "cors"):
         raise ErrorCarta("LINEA_NO_PERMITIDA", "La línea de avisos sólo se abre desde la app.", 403)
     version = avisos.version_del_miembro(invitado.restaurante_id, invitado.miembro_id)
     try:

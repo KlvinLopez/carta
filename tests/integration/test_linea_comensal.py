@@ -536,6 +536,11 @@ async def test_un_retirado_no_abre_linea(mesa: MesaConfirmada, http: AsyncClient
         {"Sec-Fetch-Mode": "navigate", "Sec-Fetch-Site": "cross-site"},
         {"Sec-Fetch-Mode": "navigate", "Sec-Fetch-Site": "same-origin"},
         {"Sec-Fetch-Mode": "cors", "Sec-Fetch-Site": "cross-site"},
+        # Ronda 2: `staging.carta.cooking` y `carta.cooking` son el mismo sitio.
+        {"Sec-Fetch-Mode": "cors", "Sec-Fetch-Site": "same-site"},
+        {"Sec-Fetch-Site": "same-site"},
+        {"Sec-Fetch-Mode": "no-cors"},
+        {"Sec-Fetch-Mode": "same-origin", "Sec-Fetch-Site": "same-origin"},
     ],
 )
 async def test_una_navegacion_o_otro_sitio_no_abre_linea(
@@ -558,11 +563,15 @@ async def test_una_navegacion_o_otro_sitio_no_abre_linea(
         await real.cerrar()
 
 
+@pytest.mark.parametrize(
+    "propias",
+    [{"Sec-Fetch-Mode": "cors", "Sec-Fetch-Site": "same-origin"}, {}],
+    ids=["same-origin-cors", "sin-cabeceras"],
+)
 async def test_el_eventsource_del_mismo_origen_si_abre_linea(
-    mesa: MesaConfirmada, http: AsyncClient
+    mesa: MesaConfirmada, http: AsyncClient, propias: dict[str, str]
 ) -> None:
     token = await entrar(http, mesa.codigo)
-    propias = {"Sec-Fetch-Mode": "cors", "Sec-Fetch-Site": "same-origin"}
     linea = await LineaCruda(token, propias).abrir()
     try:
         assert linea.estado == 200 and (await linea.siguiente()).evento == "hola"

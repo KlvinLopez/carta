@@ -657,3 +657,39 @@ async def test_un_latido_con_la_version_no_la_repite_como_cambio(
         assert b"event: latido" in otro  # no un `cambio` con v2
     finally:
         await flujo.aclose()
+
+
+async def test_un_aviso_a_mitad_de_un_latido_sale_como_cambio_y_el_latido_no_se_repite(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Ronda 2: el latido lee despacio la versión E; a mitad llega un aviso con E'. Sale el
+    latido con E, después el `cambio` con E' y nunca un `cambio` con E."""
+    monkeypatch.setattr(settings, "LINEA_LATIDO_S", 1.0)
+    monkeypatch.setattr(settings, "LINEA_VIDA_S", 60.0)
+    lecturas = 0
+    linea_ref: list[avisos.Linea] = []
+
+    async def lector(_clave: UUID) -> str:
+        nonlocal lecturas
+        lecturas += 1
+        if lecturas == 1:
+            await asyncio.sleep(0.2)
+            linea_ref[0].avisar_cambio("E2")  # el aviso llega a mitad de la lectura lenta
+            await asyncio.sleep(0.2)
+            return "E"
+        return "E2"
+
+    registro = _registro_con(lector)
+    linea = _abrir(registro, uuid4(), uuid4())
+    linea_ref.append(linea)
+    flujo = avisos.flujo(linea, "E0")
+    try:
+        assert b"event: hola" in await anext(flujo)
+        latido = await asyncio.wait_for(anext(flujo), 3)
+        assert b"event: latido" in latido and b'"etag":"E"' in latido
+        cambio = await asyncio.wait_for(anext(flujo), 3)
+        assert b"event: cambio" in cambio and b'"etag":"E2"' in cambio
+        siguiente = await asyncio.wait_for(anext(flujo), 3)
+        assert b"event: latido" in siguiente and b'"etag":"E2"' in siguiente
+    finally:
+        await flujo.aclose()
