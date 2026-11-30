@@ -1,4 +1,5 @@
 import type { components } from '../../compartido/api';
+import type { FuenteEventos } from '../../compartido/eventos/canal';
 import { ErrorApi, ESTADO_SIN_RED } from '../../compartido/http';
 import { CABECERA_COPIA } from '../../pwa/rutas';
 
@@ -17,7 +18,12 @@ export interface ServicioEntrada {
   /** `etag` es el de la última respuesta pintada; con 304 se conserva lo pintado. */
   estado(etag: string | null, signal?: AbortSignal): Promise<RespuestaEstado>;
   cambiarAlias(alias: string, signal?: AbortSignal): Promise<MiembroRespuesta>;
+  /** La línea de avisos de la mesa (`GET /p/sesion/eventos`, ADR-018): la cookie del propio origen viaja sola. */
+  abrirLinea(): FuenteEventos;
 }
+
+/** Sin mesa ni sesión en la ruta: salen de la cookie (regla dura 5). */
+export const RUTA_EVENTOS_COMENSAL = '/api/v1/p/sesion/eventos';
 
 const PLAZO_MS = 15_000;
 const MENSAJE_SIN_RED = 'No pudimos conectar con Carta. Revisa tu conexión e inténtalo de nuevo.';
@@ -167,6 +173,10 @@ export function crearServicioEntrada(buscar: typeof fetch = (...args) => fetch(.
     async cambiarAlias(alias, signal) {
       const r = await pedir('PATCH', '/miembro', esMiembroRespuesta, { cuerpo: { alias }, signal });
       return r!.datos;
+    },
+    abrirLinea() {
+      // Mismo origen: `EventSource` manda la cookie `carta_invitado` (Path `/api/v1/p`) sin `withCredentials`.
+      return new EventSource(RUTA_EVENTOS_COMENSAL);
     },
   };
 }

@@ -1,0 +1,542 @@
+/**
+ * Cliente del canal de avisos (ADR-018, T-3.21). Toda pantalla que se entera de cambios lo usa: abre la
+ * línea de su audiencia (`GET /p/sesion/eventos` el comensal, `GET /op/eventos` el personal) y, con cada
+ * aviso cuya versión no es la suya, llama a la lectura de la pantalla con su ETag. El sondeo vive **sólo
+ * aquí**, como respaldo y como modo degradado; ninguna pantalla programa el suyo.
+ *
+ * Reglas (ADR-018, puntos 4, 6, 7 y 8; AC-40.2 y AC-40.4 a AC-40.7):
+ * - `hola` guarda la ventana de reconexión; `hola`, `cambio` y el latido con versión piden la lectura sólo
+ *   si la versión anunciada no es la propia. Si la respuesta no trae la versión anunciada (cayó en otro
+ *   worker que aún no procesó el aviso), se repite **una vez** a los 300 ms; lo demás lo corrige el respaldo.
+ * - Latido sin versión (`etag: null`): una lectura de respaldo como mucho cada 60 s sin aviso. Con versión:
+ *   ninguna (compara y basta). El cliente atiende las dos formas.
+ * - **Antes de recrear una línea cerrada lee el estado** (`EventSource` no deja ver el código HTTP): la
+ *   lectura que dice «detenida» (410, 401: la pantalla muestra «la mesa se cerró» o reentra) apaga el canal;
+ *   un 200 o un 304 la recrean con retroceso; un 429, un 5xx o la falta de red pasan al modo degradado.
+ * - Tres intentos sin `hola` pasan al **modo degradado**: sondeo con el intervalo que da la pantalla (por fase
+ *   de la mesa, o 5 s el personal; `null` = no preguntar) y un intento de línea cada 60 s. Una línea que
+ *   siempre falla (404 de una ruta que aún no existe, 403 del borde) no puede volverse un bucle.
+ * - Corte masivo (error de una línea sana, más de 30 s abierta, con la página visible): espera al azar dentro
+ *   de la ventana del `hola` antes de leer y reconectar. El cierre programado del servidor (10 min ± 20 %,
+ *   `retry: 3000`) lo reconecta el propio navegador una vez; el `hola` nuevo dice si hay algo que leer.
+ * - Con la página oculta (`visibilitychange`, `pagehide`, `freeze`) no queda línea, lectura ni temporizador.
+ *   Al volver a primer plano o a la red: lectura y línea inmediatas, sin azar.
+ */
+import type { components } from '../api';
+
+export type Hola = components['schemas']['Hola'];
+export type Cambio = components['schemas']['Cambio'];
+export type Latido = components['schemas']['Latido'];
+export type Fin = components['schemas']['Fin'];
+export type MensajeLinea = Hola | Cambio | Latido | Fin;
+export type MotivoFin = Fin['motivo'];
+
+/** Lo que el canal usa de `EventSource` (en las pruebas, `mocks/lineaSimulada.ts`). */
+export interface FuenteEventos {
+  readonly readyState: number;
+  addEventListener(tipo: string, oyente: (evento: Event) => void): void;
+  close(): void;
+}
+
+export const FUENTE_CONECTANDO = 0;
+export const FUENTE_ABIERTA = 1;
+export const FUENTE_CERRADA = 2;
+
+/** Resultado de la lectura de la pantalla (`GET /p/sesion`, `GET /op/mesas`). */
+export type Lectura =
+  /** 200 (con su ETag nuevo, o `null` si no trajo) o 304 (el mismo ETag que se mandó). */
+  | { tipo: 'ok'; etag: string | null }
+  /** La pantalla descartó la respuesta (p. ej., pedida antes de un cambio de alias): leer otra vez enseguida. */
+  | { tipo: 'otra_vez' }
+  /** 410, 401 u otra sesión: la pantalla ya se encarga (cierre o reentrada) y el canal se apaga. */
+  | { tipo: 'detenida' }
+  /** 429, 5xx o sin red. */
+  | { tipo: 'fallo'; reintentarEnS: number | null };
+
+export interface OpcionesCanal {
+  /** Ruta de la línea de la audiencia; nunca lleva mesa, sesión ni restaurante (salen del token). */
+  ruta: string;
+  leer: (etag: string | null, signal: AbortSignal) => Promise<Lectura>;
+  /** Intervalo del modo degradado en ms (por fase de la mesa, o 5 s el personal); `null`: no preguntar. */
+  intervaloDegradado: () => number | null;
+  /** Por omisión, `new EventSource(ruta)`: mismo origen, la cookie de la audiencia viaja sola. */
+  abrir?: (ruta: string) => FuenteEventos;
+  /** La línea mandó `fin`: el motivo, por si la pantalla quiere decir algo. */
+  alFin?: (motivo: MotivoFin) => void;
+  azar?: () => number;
+  documento?: Document;
+  ventana?: Window;
+}
+
+export type ModoCanal = 'linea' | 'conectando' | 'degradado' | 'oculto' | 'detenido';
+
+export interface Canal {
+  readonly modo: ModoCanal;
+  detener(): void;
+}
+
+export const FALLOS_ANTES_DE_DEGRADAR = 3;
+/** Entre intentos de línea antes del modo degradado: 1 s y 2 s. */
+export const RETROCESO_LINEA_MS = 1000;
+export const REINTENTO_LINEA_DEGRADADO_MS = 60_000;
+export const RESPALDO_MS = 60_000;
+export const REPETIR_LECTURA_MS = 300;
+/** Una línea que llevaba más de esto abierta estaba sana: su corte cuenta como corte masivo. */
+export const LINEA_SANA_MS = 30_000;
+/** El servidor cierra cada línea entre 8 y 12 min (AC-40.4): ese corte lo reconecta el navegador. */
+export const VIDA_MINIMA_LINEA_MS = 8 * 60_000 - 5_000;
+/** Una línea que no manda `hola` en este plazo (borde con búfer, conexión colgada) cuenta como fallida. */
+export const PLAZO_HOLA_MS = 15_000;
+export const VENTANA_RECONEXION_MINIMA_MS = 5_000;
+/** Una lectura buena de hace menos de esto basta para decidir si se recrea una línea que acaba de fallar. */
+export const LECTURA_RECIENTE_MS = 1000;
+/** Retroceso del sondeo degradado tras lecturas fallidas: desde 3 s, sin pasar de 60 s. */
+const RETROCESO_LECTURA_BASE_MS = 3000;
+const RETROCESO_LECTURA_MAX_MS = 60_000;
+/** Entre dos `online` seguidos sólo el primero cuenta (una red que parpadea manda muchos). */
+export const ESPERA_MINIMA_ONLINE_MS = 1000;
+
+const MOTIVOS: readonly MotivoFin[] = [
+  'reemplazada',
+  'retirado',
+  'sesion_cerrada',
+  'pase_vencido',
+  'persona_inactiva',
+  'sesion_revocada',
+  'restaurante_inactivo',
+  'acceso_revocado',
+];
+
+const esEtag = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 200;
+
+/** Un mensaje de la línea, validado con la forma del contrato (`app/schemas/linea.py`); `null` si no lo es. */
+export function leerMensaje(evento: string, datos: unknown): MensajeLinea | null {
+  if (typeof datos !== 'string') return null;
+  let v: unknown;
+  try {
+    v = JSON.parse(datos);
+  } catch {
+    return null;
+  }
+  if (typeof v !== 'object' || v === null) return null;
+  const m = v as Record<string, unknown>;
+  if (m.evento !== evento) return null;
+  switch (evento) {
+    case 'hola':
+      return esEtag(m.etag) && Number.isInteger(m.ventana_reconexion_s) && (m.ventana_reconexion_s as number) >= 5 && (m.ventana_reconexion_s as number) <= 600
+        ? { evento: 'hola', etag: m.etag, ventana_reconexion_s: m.ventana_reconexion_s as number }
+        : null;
+    case 'cambio':
+      return esEtag(m.etag) ? { evento: 'cambio', etag: m.etag } : null;
+    case 'latido':
+      if (m.etag === undefined || m.etag === null) return { evento: 'latido', etag: null };
+      return esEtag(m.etag) ? { evento: 'latido', etag: m.etag } : null;
+    case 'fin':
+      return MOTIVOS.includes(m.motivo as MotivoFin) ? { evento: 'fin', motivo: m.motivo as MotivoFin } : null;
+    default:
+      return null;
+  }
+}
+
+type Temporizador = ReturnType<typeof setTimeout> | undefined;
+
+interface LecturaEnCurso {
+  control: AbortController;
+  despues: ((r: Lectura) => void)[];
+}
+
+/** Abre el canal: empieza en cuanto la página está visible. `detener()` lo apaga del todo. */
+export function iniciarCanal(op: OpcionesCanal): Canal {
+  const documento = op.documento ?? document;
+  const ventana = op.ventana ?? window;
+  const abrir = op.abrir ?? ((ruta: string) => new EventSource(ruta));
+  const azar = op.azar ?? Math.random;
+
+  let parado = false;
+  let etag: string | null = null;
+  let fuente: FuenteEventos | null = null;
+  /** Hora del último `hola` de la línea actual (`null`: aún no habló). */
+  let holaEn: number | null = null;
+  /** Ya se dejó que el navegador reconectara solo tras el cierre programado. */
+  let nativa = false;
+  let ventanaMs = VENTANA_RECONEXION_MINIMA_MS;
+  let latidoConVersion = false;
+  let fallosLinea = 0;
+  let fallosLectura = 0;
+  let esperaPedidaMs = 0;
+  let degradado = false;
+  /** Otra pestaña del mismo comensal reemplazó la línea: no se pelea por ella hasta volver a primer plano. */
+  let sinLineaHastaVolver = false;
+  let lectura: LecturaEnCurso | null = null;
+  /** Hora de la última lectura buena. */
+  let ultimaOkEn = Number.NEGATIVE_INFINITY;
+  /**
+   * La línea la abrió la vuelta a primer plano o a la red, que ya leyó: si falla sin decir `hola`, esa lectura
+   * (de hace menos de 1 s) vale para decidir, sin otra petición. Nunca para una línea que ya habló: su cierre
+   * puede ser justo la mesa que se cerró.
+   */
+  let lecturaDeVuelta = false;
+  let siguiente: { anunciado: string | null; repetida: boolean; despues: ((r: Lectura) => void)[] } | null = null;
+
+  let tLinea: Temporizador;
+  let tSondeo: Temporizador;
+  let tRespaldo: Temporizador;
+  let tRepetir: Temporizador;
+  let tPlazo: Temporizador;
+
+  const oculto = () => documento.visibilityState === 'hidden' || documento.hidden === true;
+  const ahora = () => Date.now();
+
+  function limpiarTemporizadores() {
+    for (const t of [tLinea, tSondeo, tRespaldo, tRepetir, tPlazo]) clearTimeout(t);
+    tLinea = tSondeo = tRespaldo = tRepetir = tPlazo = undefined;
+  }
+
+  function cerrarLinea() {
+    clearTimeout(tPlazo);
+    clearTimeout(tRespaldo);
+    tPlazo = tRespaldo = undefined;
+    if (fuente) {
+      const f = fuente;
+      fuente = null;
+      f.close();
+    }
+    holaEn = null;
+    nativa = false;
+  }
+
+  function apagar() {
+    limpiarTemporizadores();
+    cerrarLinea();
+    lectura?.control.abort();
+    lectura = null;
+    siguiente = null;
+  }
+
+  // ---- Lecturas: una a la vez; lo pedido mientras tanto se junta en una sola lectura siguiente. ----
+
+  function pedirLectura(anunciado: string | null = null, despues?: (r: Lectura) => void, repetida = false) {
+    if (parado || oculto()) return;
+    if (lectura) {
+      if (anunciado === null && despues && siguiente === null) {
+        // Sólo hace falta saber cómo está: la lectura en vuelo basta.
+        lectura.despues.push(despues);
+        return;
+      }
+      siguiente ??= { anunciado: null, repetida, despues: [] };
+      if (anunciado !== null) {
+        siguiente.anunciado = anunciado;
+        siguiente.repetida = repetida;
+      }
+      if (despues) siguiente.despues.push(despues);
+      return;
+    }
+    void correr(anunciado, despues ? [despues] : [], repetida);
+  }
+
+  async function correr(anunciado: string | null, despues: ((r: Lectura) => void)[], repetida: boolean): Promise<void> {
+    clearTimeout(tRepetir);
+    tRepetir = undefined;
+    const mia: LecturaEnCurso = { control: new AbortController(), despues };
+    lectura = mia;
+    let r: Lectura;
+    try {
+      r = await op.leer(etag, mia.control.signal);
+    } catch {
+      r = { tipo: 'fallo', reintentarEnS: null };
+    }
+    if (lectura !== mia || parado) return; // se ocultó o se detuvo mientras tanto
+    lectura = null;
+    if (r.tipo === 'otra_vez') {
+      void correr(anunciado, mia.despues, repetida);
+      return;
+    }
+    if (r.tipo === 'detenida') {
+      detener();
+      for (const d of mia.despues) d(r);
+      return;
+    }
+    if (r.tipo === 'ok') {
+      etag = r.etag;
+      ultimaOkEn = ahora();
+      fallosLectura = 0;
+      esperaPedidaMs = 0;
+      if (anunciado !== null && etag !== anunciado && !repetida) {
+        // La respuesta no trae la versión anunciada: otro worker aún no procesó el aviso. Una vez más.
+        tRepetir = setTimeout(() => {
+          tRepetir = undefined;
+          if (etag !== anunciado) pedirLectura(anunciado, undefined, true);
+        }, REPETIR_LECTURA_MS);
+      }
+    } else {
+      fallosLectura += 1;
+      esperaPedidaMs = r.reintentarEnS ? r.reintentarEnS * 1000 : 0;
+    }
+    armarRespaldo();
+    for (const d of mia.despues) d(r);
+    if (siguiente && !parado && !oculto()) {
+      const s = siguiente;
+      siguiente = null;
+      void correr(s.anunciado, s.despues, s.repetida);
+    }
+  }
+
+  // ---- Respaldo mientras la línea vive (AC-40.7). ----
+
+  function armarRespaldo() {
+    clearTimeout(tRespaldo);
+    tRespaldo = undefined;
+    if (!fuente || holaEn === null || parado) return;
+    tRespaldo = setTimeout(() => {
+      tRespaldo = undefined;
+      if (latidoConVersion) armarRespaldo();
+      else pedirLectura();
+    }, RESPALDO_MS);
+  }
+
+  // ---- La línea. ----
+
+  function abrirLinea() {
+    if (parado || oculto() || fuente || sinLineaHastaVolver) return;
+    clearTimeout(tLinea);
+    tLinea = undefined;
+    let f: FuenteEventos;
+    try {
+      f = abrir(op.ruta);
+    } catch {
+      alFallarLinea(null);
+      return;
+    }
+    fuente = f;
+    holaEn = null;
+    nativa = false;
+    const deEsta = (fn: (m: MensajeLinea) => void, nombre: string) => (e: Event) => {
+      if (fuente !== f || parado) return;
+      const m = leerMensaje(nombre, (e as MessageEvent).data);
+      if (m) fn(m);
+    };
+    f.addEventListener('hola', deEsta((m) => alHola(m as Hola), 'hola'));
+    f.addEventListener('cambio', deEsta((m) => anunciar(m.evento === 'cambio' ? m.etag : null), 'cambio'));
+    f.addEventListener('latido', deEsta((m) => alLatido(m as Latido), 'latido'));
+    f.addEventListener('fin', deEsta((m) => alFin(m as Fin), 'fin'));
+    f.addEventListener('error', () => {
+      if (fuente === f && !parado) alErrorDeLinea(f);
+    });
+    armarPlazoHola(f);
+  }
+
+  function armarPlazoHola(f: FuenteEventos) {
+    clearTimeout(tPlazo);
+    tPlazo = setTimeout(() => {
+      tPlazo = undefined;
+      if (fuente === f && holaEn === null) alFallarLinea(f);
+    }, PLAZO_HOLA_MS);
+  }
+
+  function anunciar(anunciado: string | null) {
+    if (anunciado !== null && anunciado !== etag) pedirLectura(anunciado);
+  }
+
+  function alHola(m: Hola) {
+    clearTimeout(tPlazo);
+    tPlazo = undefined;
+    holaEn = ahora();
+    nativa = false;
+    lecturaDeVuelta = false;
+    ventanaMs = Math.max(VENTANA_RECONEXION_MINIMA_MS, m.ventana_reconexion_s * 1000);
+    if (degradado) {
+      // Volvió la línea: se acaba el sondeo.
+      degradado = false;
+      clearTimeout(tSondeo);
+      clearTimeout(tLinea);
+      tSondeo = tLinea = undefined;
+    }
+    anunciar(m.etag);
+    armarRespaldo();
+  }
+
+  function alLatido(m: Latido) {
+    latidoConVersion = m.etag !== null && m.etag !== undefined;
+    if (latidoConVersion) anunciar(m.etag ?? null);
+  }
+
+  function alFin(m: Fin) {
+    cerrarLinea();
+    op.alFin?.(m.motivo);
+    if (parado) return;
+    if (m.motivo === 'reemplazada') {
+      // Hay líneas más nuevas de este mismo comensal (otras pestañas): ésta sigue por sondeo, sin pelear.
+      sinLineaHastaVolver = true;
+      entrarDegradado();
+      return;
+    }
+    // Quien escucha ya no vale: la lectura lo confirma (410, 401) y la pantalla lo muestra. Si la lectura dice
+    // que sí vale, el `fin` cuenta como un intento fallido (nunca un bucle de `fin` y reconexión).
+    fallosLinea += 1;
+    recrearTrasLeer();
+  }
+
+  function alErrorDeLinea(f: FuenteEventos) {
+    // Cierre programado del servidor (8–12 min, `retry: 3000`): el navegador reconecta solo, una vez.
+    if (f.readyState === FUENTE_CONECTANDO && holaEn !== null && !nativa && ahora() - holaEn >= VIDA_MINIMA_LINEA_MS) {
+      nativa = true;
+      armarPlazoHola(f);
+      return;
+    }
+    alFallarLinea(f);
+  }
+
+  function alFallarLinea(f: FuenteEventos | null) {
+    const sana = f !== null && holaEn !== null && ahora() - holaEn > LINEA_SANA_MS;
+    cerrarLinea();
+    // Sólo una línea que vivió más de 30 s reinicia la cuenta: una que dice `hola` y muere enseguida, una y otra
+    // vez, también acaba en el modo degradado.
+    fallosLinea = sana ? 0 : fallosLinea + 1;
+    if (parado || oculto()) return;
+    if (degradado) {
+      // El intento de cada 60 s no conectó: el sondeo sigue; nada de lecturas extra.
+      programarReintentoLinea();
+      return;
+    }
+    if (sana) {
+      // Corte masivo (un despliegue, el borde): espera al azar dentro de la ventana del servidor.
+      clearTimeout(tLinea);
+      tLinea = setTimeout(() => {
+        tLinea = undefined;
+        recrearTrasLeer();
+      }, Math.floor(azar() * ventanaMs));
+      return;
+    }
+    recrearTrasLeer();
+  }
+
+  /** Antes de recrear una línea cerrada se lee el estado (ADR-018 punto 6). */
+  function recrearTrasLeer() {
+    const decidir = (r: Lectura) => {
+      if (parado || oculto() || fuente) return;
+      if (r.tipo === 'ok') {
+        if (fallosLinea >= FALLOS_ANTES_DE_DEGRADAR) {
+          entrarDegradado();
+          return;
+        }
+        clearTimeout(tLinea);
+        const espera = fallosLinea === 0 ? 0 : RETROCESO_LINEA_MS * 2 ** (fallosLinea - 1);
+        tLinea = setTimeout(() => {
+          tLinea = undefined;
+          abrirLinea();
+        }, espera);
+      } else if (r.tipo === 'fallo') {
+        entrarDegradado();
+      }
+    };
+    const reusar = lecturaDeVuelta && !lectura && ahora() - ultimaOkEn < LECTURA_RECIENTE_MS;
+    lecturaDeVuelta = false;
+    if (reusar) decidir({ tipo: 'ok', etag });
+    else pedirLectura(null, decidir);
+  }
+
+  // ---- Modo degradado (AC-40.5). ----
+
+  function entrarDegradado() {
+    degradado = true;
+    cerrarLinea();
+    programarSondeo();
+    programarReintentoLinea();
+  }
+
+  function programarSondeo() {
+    clearTimeout(tSondeo);
+    tSondeo = undefined;
+    if (parado || oculto() || !degradado) return;
+    const base = op.intervaloDegradado();
+    if (base === null) return; // su cuenta pagada: sólo al volver a primer plano o a la red
+    const ms =
+      fallosLectura > 0
+        ? Math.min(Math.max(base, esperaPedidaMs, RETROCESO_LECTURA_BASE_MS * 2 ** fallosLectura), RETROCESO_LECTURA_MAX_MS)
+        : base;
+    tSondeo = setTimeout(() => {
+      tSondeo = undefined;
+      pedirLectura(null, () => {
+        if (degradado) programarSondeo();
+      });
+    }, ms);
+  }
+
+  function programarReintentoLinea() {
+    clearTimeout(tLinea);
+    tLinea = undefined;
+    if (parado || oculto() || sinLineaHastaVolver || op.intervaloDegradado() === null) return;
+    tLinea = setTimeout(() => {
+      tLinea = undefined;
+      if (op.intervaloDegradado() === null) return;
+      abrirLinea();
+    }, REINTENTO_LINEA_DEGRADADO_MS);
+  }
+
+  // ---- Primer plano y red (AC-40.6). ----
+
+  function ocultar() {
+    if (parado) return;
+    apagar();
+  }
+
+  function mostrar() {
+    if (parado || oculto()) return;
+    // Al volver: lectura y línea inmediatas, sin azar. La línea tiene otra vez sus 3 intentos.
+    clearTimeout(tSondeo);
+    clearTimeout(tLinea);
+    tSondeo = tLinea = undefined;
+    degradado = false;
+    sinLineaHastaVolver = false;
+    fallosLinea = 0;
+    pedirLectura();
+    if (!fuente) {
+      lecturaDeVuelta = true;
+      abrirLinea();
+    }
+  }
+
+  const alCambiarVisibilidad = () => (oculto() ? ocultar() : mostrar());
+  const alOcultar = () => ocultar();
+  const alMostrar = () => {
+    if (!oculto()) mostrar();
+  };
+  let ultimoOnline = Number.NEGATIVE_INFINITY;
+  const alVolverLaRed = () => {
+    const t = ahora();
+    if (t - ultimoOnline < ESPERA_MINIMA_ONLINE_MS) return;
+    ultimoOnline = t;
+    if (!oculto()) mostrar();
+  };
+
+  documento.addEventListener('visibilitychange', alCambiarVisibilidad);
+  documento.addEventListener('freeze', alOcultar);
+  documento.addEventListener('resume', alMostrar);
+  ventana.addEventListener('pagehide', alOcultar);
+  ventana.addEventListener('pageshow', alMostrar);
+  ventana.addEventListener('online', alVolverLaRed);
+
+  function detener() {
+    if (parado) return;
+    parado = true;
+    apagar();
+    documento.removeEventListener('visibilitychange', alCambiarVisibilidad);
+    documento.removeEventListener('freeze', alOcultar);
+    documento.removeEventListener('resume', alMostrar);
+    ventana.removeEventListener('pagehide', alOcultar);
+    ventana.removeEventListener('pageshow', alMostrar);
+    ventana.removeEventListener('online', alVolverLaRed);
+  }
+
+  if (!oculto()) abrirLinea();
+
+  return {
+    get modo(): ModoCanal {
+      if (parado) return 'detenido';
+      if (oculto()) return 'oculto';
+      if (degradado) return 'degradado';
+      return fuente && holaEn !== null ? 'linea' : 'conectando';
+    },
+    detener,
+  };
+}

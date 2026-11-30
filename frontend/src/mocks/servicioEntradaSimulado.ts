@@ -1,4 +1,5 @@
 import { ErrorApi } from '../compartido/http';
+import { crearServidorDeLineas, type OpcionesLineas } from './lineaSimulada';
 import type {
   EntrarRespuesta,
   MiembroDeSesion,
@@ -27,7 +28,7 @@ export const COLORES = [
 ];
 const PALABRAS_BLOQUEADAS = ['tonto', 'caca'];
 
-type Metodo = keyof ServicioEntrada;
+type Metodo = Exclude<keyof ServicioEntrada, 'abrirLinea'>;
 
 export interface OpcionesEntradaSimulado {
   /** Código de la mesa que existe; cualquier otro da 404 `MESA_NO_ENCONTRADA`. */
@@ -38,6 +39,11 @@ export interface OpcionesEntradaSimulado {
   ocupados?: number;
   /** Falla siempre ese método. */
   errores?: Partial<Record<Metodo, ErrorApi>>;
+  /**
+   * La línea de avisos (`GET /p/sesion/eventos`). Por omisión `no_existe` (404), como hoy hasta que T-3.20 se
+   * despliegue: la mesa funciona en el modo degradado (sondeo de 3 s armando).
+   */
+  linea?: OpcionesLineas;
 }
 
 /** Cuerpo de error con la envoltura del contrato. */
@@ -100,6 +106,9 @@ export function crearServicioEntradaSimulado(opciones: OpcionesEntradaSimulado =
   const idSesion = () => `00000000-0000-4000-8000-${String(900000000000 + sesionN)}`;
   const resumenMiembro = (m: MiembroDeSesion): MiembroRespuesta => ({ id: m.id, alias: m.alias, color_avatar: m.color_avatar, rol: m.rol });
   const etagDe = () => `"${sesionN}-${version}-${yo}"`;
+  const lineas = crearServidorDeLineas(etagDe, { modo: 'no_existe', ...opciones.linea });
+  /** Una escritura confirmada: el disparador de la base avisa a las líneas abiertas (ADR-018). */
+  const avisar = () => lineas.avisar();
 
   const servicio: ServicioEntrada = {
     async entrar(c, signal) {
@@ -118,6 +127,7 @@ export function crearServicioEntradaSimulado(opciones: OpcionesEntradaSimulado =
         if (miembros.length >= MAX_MIEMBROS) throw errorSimulado(409, 'SESION_LLENA', 'La mesa está llena.');
         actual = sentar();
         yo = actual.id;
+        avisar();
       }
       const respuesta: EntrarRespuesta = {
         sesion: {
@@ -159,7 +169,11 @@ export function crearServicioEntradaSimulado(opciones: OpcionesEntradaSimulado =
       }
       m.alias = alias.trim();
       version += 1;
+      avisar();
       return resumenMiembro(m);
+    },
+    abrirLinea() {
+      return lineas.abrir('/api/v1/p/sesion/eventos');
     },
   };
 
@@ -169,6 +183,7 @@ export function crearServicioEntradaSimulado(opciones: OpcionesEntradaSimulado =
     /** La mesa se cierra (el personal la liberó o pasaron 3 h): `estado` da 410. */
     cerrar() {
       cerrada = true;
+      lineas.terminar('sesion_cerrada');
     },
     /** El token de 6 h venció con la mesa viva: `estado` da 401 y volver a entrar crea un miembro nuevo. */
     expirarToken() {
@@ -176,8 +191,12 @@ export function crearServicioEntradaSimulado(opciones: OpcionesEntradaSimulado =
     },
     /** Otro comensal se sienta (cambia el estado de la mesa). */
     sentarOtro() {
-      return sentar();
+      const m = sentar();
+      avisar();
+      return m;
     },
+    /** El lado del servidor de las líneas: cambiar su modo, latir, cortar, mandar `fin`. */
+    lineas,
     fallarUnaVez(metodo: Metodo, error: ErrorApi) {
       (pendientes[metodo] ??= []).push(error);
     },
