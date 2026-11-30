@@ -100,13 +100,14 @@ def create_app() -> FastAPI:
     registrar_manejadores(app)
     # Orden: el de cabeceras primero y `MiddlewareRequestId` al final, para que éste quede el
     # más externo (regla de CLAUDE.md: uno por fuera que falle pierde cabecera y línea de acceso).
+    if settings.ENTORNO == "pruebas":
+        # Sólo con `ENTORNO=pruebas` (staging y producción nunca lo son): las pruebas con
+        # dos workers reales saben qué proceso atendió cada petición (T-3.20). El más interno:
+        # no cambia el orden de los de cabeceras y de request id.
+        app.add_middleware(MiddlewareWorkerDePruebas)
     registrar_cabeceras_seguridad(
         app, cabeceras_seguridad(settings), sin_csp=RUTAS_DOCS if con_docs else ()
     )
-    if settings.ENTORNO == "pruebas":
-        # Sólo con `ENTORNO=pruebas` (staging y producción nunca lo son): las pruebas con
-        # dos workers reales saben qué proceso atendió cada petición (T-3.20).
-        app.add_middleware(MiddlewareWorkerDePruebas)
     app.add_middleware(MiddlewareRequestId)
 
     app.include_router(router_salud)
