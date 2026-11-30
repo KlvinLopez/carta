@@ -92,4 +92,9 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
 # --log-config: con --workers N el supervisor escribiría texto plano; el JSON lo deja en una
 # línea JSON por evento con el mismo formateador de la aplicación (deploy/uvicorn_log.json).
 # WORKERS debe ser un entero ≥ 1: uvicorn con `--workers abc` moriría con una traza poco clara.
-CMD ["sh", "-c", "case \"${WORKERS:-2}\" in ''|*[!0-9]*|0) echo \"WORKERS debe ser un entero >= 1, no '${WORKERS:-}'\" >&2; exit 1;; esac; exec uvicorn app.main:app --host 0.0.0.0 --port \"${PORT:-8000}\" --workers \"${WORKERS:-2}\" --log-config deploy/uvicorn_log.json"]
+# `--timeout-graceful-shutdown 3` (ADR-018, T-3.20): las líneas de avisos no terminan solas y
+# uvicorn esperaría todo el plazo del apagado; a los 3 s las cierra en orden (el `retry: 3000`
+# del `hola` trae de vuelta al teléfono). Railway da esos segundos con
+# `RAILWAY_DEPLOYMENT_DRAINING_SECONDS=5` (deploy/railway/README.md). Sin `--limit-concurrency`:
+# contaría cada línea abierta.
+CMD ["sh", "-c", "case \"${WORKERS:-2}\" in ''|*[!0-9]*|0) echo \"WORKERS debe ser un entero >= 1, no '${WORKERS:-}'\" >&2; exit 1;; esac; exec uvicorn app.main:app --host 0.0.0.0 --port \"${PORT:-8000}\" --workers \"${WORKERS:-2}\" --timeout-graceful-shutdown 3 --log-config deploy/uvicorn_log.json"]
