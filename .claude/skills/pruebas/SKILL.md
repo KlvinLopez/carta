@@ -85,6 +85,8 @@ Cada conexión sale de `motor_pruebas.connect()` (dos conexiones asyncpg distint
 
 **Datos confirmados y tareas de fondo reales:** el *lifespan* de la app arranca el cierre de sesiones inactivas (`CierreInactivas`, T-2.1) sobre la base de pruebas; si otra corrida lo arranca a la vez puede cerrar sesiones vencidas que tu prueba confirmó. Asevera el estado final (todas `cerrada`, ninguna dos veces), no quién cerró cada una. Una prueba del *lifespan* sustituye `correr` de **cada** tarea de fondo (`Procesador` y `CierreInactivas`).
 
+**SQL directo con un mismo parámetro en dos papeles (T-3.1):** `SET estado = :e, bloqueada = (:e <> 'armando')` da `AmbiguousParameterError` en asyncpg (VARCHAR frente a TEXT) aun con `CAST`; calcula el segundo valor en Python y pásalo como otro parámetro (`poner_orden` en `tests/orden_pruebas.py`). **Mutaciones a mano:** guarda una copia del archivo antes de mutarlo; `git checkout` no restaura un archivo nuevo sin commit.
+
 ## 3a. Caché del sondeo del comensal (T-2.1)
 
 `app.services.sesion.cache_estados` guarda en memoria del proceso el estado de cada sesión 2 s y sólo lo invalidan las escrituras del servicio. Una prueba que cambia la sesión, sus miembros o sus órdenes **directamente en la base** llama a `servicio.cache_estados.invalidar(sesion_id)` después del `commit()` (o la fixture `autouse` que hace `vaciar()`); si no, el siguiente `GET /p/sesion` sale de la memoria y la prueba ve el estado viejo.
