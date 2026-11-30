@@ -483,14 +483,17 @@ def _foto(restaurante: UUID, *miembros: UUID, retirados: tuple[UUID, ...] = ()) 
 
 @pytest.mark.ac("AC-40.11")
 def test_la_version_del_miembro_revalida_restaurante_pertenencia_y_retiro() -> None:
-    """Mutaciones 22 y 22b."""
+    """Mutaciones 22 y 22b; ronda 3: un miembro que falta de la foto no es un retirado (la
+    foto es de antes de que entrara): `FotoVieja`, que obliga a releer."""
     r, ana = uuid4(), uuid4()
     version = avisos.version_del_miembro(r, ana)
     assert version(_foto(r, ana)) == _foto(r, ana).etag(ana)
-    for ajena in (_foto(uuid4(), ana), _foto(r, uuid4()), _foto(r, ana, retirados=(ana,))):
+    for ajena in (_foto(uuid4(), ana), _foto(r, ana, retirados=(ana,))):
         with pytest.raises(avisos.SinAcceso) as error:
             version(ajena)
         assert error.value.motivo == "retirado"
+    with pytest.raises(avisos.FotoVieja):
+        version(_foto(r, uuid4()))
 
 
 def _registro_con(lector: Any) -> avisos.Registro:
@@ -561,7 +564,7 @@ async def test_nunca_hay_mas_lecturas_a_la_vez_que_el_tope() -> None:
 
 
 @pytest.mark.ac("AC-40.12")
-def test_el_tope_por_identidad_no_mezcla_miembros() -> None:
+async def test_el_tope_por_identidad_no_mezcla_miembros() -> None:
     """Mutación 46: dos miembros de la misma mesa abren 3 líneas cada uno."""
     registro = _registro_con(None)
     clave, ana, beto = uuid4(), uuid4(), uuid4()
@@ -693,3 +696,118 @@ async def test_un_aviso_a_mitad_de_un_latido_sale_como_cambio_y_el_latido_no_se_
         assert b"event: latido" in siguiente and b'"etag":"E2"' in siguiente
     finally:
         await flujo.aclose()
+
+
+# ---------------------------------------------------------------------------
+# Ronda 3 (code-review del PR 53)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.ac("AC-40.11")
+async def test_una_foto_anterior_a_la_entrada_no_cierra_la_linea_del_recien_llegado() -> None:
+    """Fallo 1: la lectura de reparto empezó antes de que N entrara; su foto no tiene a N.
+    La línea de N no recibe `fin` (no lo retiraron): se relee de la base y recibe el `cambio`
+    con la foto buena."""
+    r, ana, nuevo = uuid4(), uuid4(), uuid4()
+    vieja = _foto(r, ana)
+    buena = _foto(r, ana, nuevo)
+    lecturas: list[bool] = []
+
+    async def lector(_clave: UUID, *, de_la_base: bool = False) -> Any:
+        lecturas.append(de_la_base)
+        return buena if de_la_base else vieja  # la memoria aún tiene la de antes
+
+    registro = _registro_con(lector)
+    clave = uuid4()
+    linea = registro.abrir(
+        registro.mesa,
+        clave,
+        restaurante_id=r,
+        identidad=nuevo,
+        ip="203.0.113.1",
+        version=avisos.version_del_miembro(r, nuevo),
+        tope_restaurante=100,
+    )
+    registro.mesa.avisar(clave)
+    await esperar(lambda: not registro.mesa._tareas)
+    assert linea.tomar_fin() is None
+    assert linea.tomar_cambio() == buena.etag(nuevo)
+    assert lecturas == [False, True]
+
+
+@pytest.mark.ac("AC-40.11")
+async def test_si_tampoco_esta_en_la_base_si_es_un_fin() -> None:
+    r, nuevo = uuid4(), uuid4()
+
+    async def lector(_clave: UUID, *, de_la_base: bool = False) -> Any:
+        return _foto(r, uuid4())
+
+    registro = _registro_con(lector)
+    clave = uuid4()
+    linea = registro.abrir(
+        registro.mesa,
+        clave,
+        restaurante_id=r,
+        identidad=nuevo,
+        ip="203.0.113.1",
+        version=avisos.version_del_miembro(r, nuevo),
+        tope_restaurante=100,
+    )
+    registro.mesa.avisar(clave)
+    await esperar(lambda: not registro.mesa._tareas)
+    assert linea.tomar_fin() == "retirado"
+
+
+@pytest.mark.ac("AC-40.12")
+async def test_con_el_restaurante_lleno_la_cuarta_reemplaza_y_no_da_429() -> None:
+    """Fallo 2: tope del restaurante en el límite exacto (24) y un comensal con 3 líneas
+    que reconecta: se reemplaza su línea más vieja, no 429."""
+    registro = _registro_con(None)
+    clave, ana = uuid4(), uuid4()
+    propias = [_abrir(registro, clave, ana, tope=24) for _ in range(3)]
+    for _ in range(21):
+        _abrir(registro, clave, uuid4(), tope=24)
+    assert registro.total == 24
+    nueva = _abrir(registro, clave, ana, tope=24)
+    assert propias[0].tomar_fin() == "reemplazada" and nueva.tomar_fin() is None
+    assert registro.total == 24
+    with pytest.raises(Exception) as error:  # alguien sin líneas propias sí topa
+        _abrir(registro, clave, uuid4(), tope=24)
+    assert getattr(error.value, "http", None) == 429
+
+
+@pytest.mark.ac("AC-40.12")
+async def test_en_el_tope_de_ip_y_de_worker_la_cuarta_tambien_reemplaza(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(avisos, "MAX_POR_IP", 3)
+    monkeypatch.setattr(avisos, "MAX_POR_WORKER", 3)
+    registro = _registro_con(None)
+    clave, ana = uuid4(), uuid4()
+    propias = [_abrir(registro, clave, ana) for _ in range(3)]
+    nueva = _abrir(registro, clave, ana)
+    assert propias[0].tomar_fin() == "reemplazada" and nueva.tomar_fin() is None
+
+
+async def test_un_aviso_durante_una_lectura_fallida_no_se_pierde() -> None:
+    """Menor (a): la lectura falla mientras llega un segundo aviso; el segundo sale."""
+    estado = {"lecturas": 0}
+    soltar = asyncio.Event()
+
+    async def lector(_clave: UUID) -> str:
+        estado["lecturas"] += 1
+        if estado["lecturas"] == 1:
+            await soltar.wait()
+            raise ConnectionError("la base no contesta")
+        return "v2"
+
+    registro = _registro_con(lector)
+    clave = uuid4()
+    linea = _abrir(registro, clave, uuid4())
+    registro.mesa.avisar(clave)
+    await esperar(lambda: estado["lecturas"] == 1)
+    registro.mesa.avisar(clave)  # segundo aviso, a mitad de la lectura que va a fallar
+    soltar.set()
+    await esperar(lambda: not registro.mesa._tareas, 3)
+    assert estado["lecturas"] == 2
+    assert linea.tomar_cambio() == "v2"

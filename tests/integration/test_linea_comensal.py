@@ -31,6 +31,7 @@ from tests.avisos_pruebas import (
     con_cookie,
     entrar,
     escucha_en_proceso,
+    esperar,
     etag_actual,
 )
 
@@ -634,3 +635,57 @@ async def test_una_linea_abierta_no_retiene_conexiones_del_pool(
         assert engine.pool.checkedout() == 0  # type: ignore[attr-defined]
     finally:
         await linea.cerrar()
+
+
+# ---------------------------------------------------------------------------
+# Ronda 3 (code-review del PR 53): la línea nunca se queda en el registro
+# ---------------------------------------------------------------------------
+
+
+async def test_si_falla_despues_de_abrir_la_linea_no_queda_en_el_registro(
+    mesa: MesaConfirmada, http: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Fallo 3: soltar la conexión de la base falla después de registrar la línea."""
+    from sqlalchemy.ext.asyncio import AsyncSession
+
+    token = await entrar(http, mesa.codigo)
+    original = AsyncSession.close
+    llamadas = 0
+
+    async def falla(self: AsyncSession) -> None:
+        nonlocal llamadas
+        llamadas += 1
+        await original(self)
+        if llamadas == 1:
+            raise RuntimeError("se cayó al soltar la conexión")
+
+    monkeypatch.setattr(AsyncSession, "close", falla)
+    linea = await LineaCruda(token).abrir()
+    await linea.esperar_fin()
+    assert linea.estado == 500
+    assert avisos.registro.total == 0
+    assert not avisos.registro._por_ip and not avisos.registro._por_restaurante
+    assert not avisos.registro.mesa.lineas
+
+
+async def test_una_respuesta_que_nunca_se_manda_suelta_su_linea(
+    mesa: MesaConfirmada, http: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Fallo 3: un middleware que falla (o una cancelación) antes de llamar a la respuesta;
+    el generador nunca arranca y su `finally` no corre. La línea sale del registro al pasar
+    `PLAZO_ARRANQUE_S` sin arrancar."""
+    from app.api import linea as modulo_linea
+
+    monkeypatch.setattr(avisos, "PLAZO_ARRANQUE_S", 0.3)
+    token = await entrar(http, mesa.codigo)
+
+    async def nunca(self: modulo_linea.RespuestaLinea, *_: object) -> None:
+        raise RuntimeError("un middleware falló antes de mandar")
+
+    monkeypatch.setattr(modulo_linea.RespuestaLinea, "__call__", nunca)
+    linea = await LineaCruda(token).abrir()
+    await linea.esperar_fin()
+    assert linea.estado == 500
+    assert avisos.registro.total == 1  # registrada y sin arrancar...
+    await esperar(lambda: avisos.registro.total == 0, 2)  # ...hasta el plazo
+    assert not avisos.registro._por_ip and not avisos.registro.mesa.lineas

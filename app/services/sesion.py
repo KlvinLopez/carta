@@ -546,8 +546,8 @@ async def leer_estado(sesion: AsyncSession, sesion_id: UUID) -> FotoEstado:
 
 
 async def estado(sesion: AsyncSession, invitado: Invitado) -> FotoEstado:
-    """La foto de la sesión del invitado: de la memoria si tiene menos de 2 s (sin tocar la
-    base), si no de la base. 401 si el miembro no es de esa sesión; 410 si se cerró.
+    """La foto de la sesión del invitado: de la memoria si está vigente (2 s, o 60 s con la
+    escucha de avisos sana; sin tocar la base), si no de la base. 401 si el miembro no es de esa sesión; 410 si se cerró.
 
     Sólo una foto **recién leída** puede dar 401 (revisión de T-2.1, A1): con N workers, el
     que tiene la foto en memoria no ve a quien acaba de entrar por otro worker; si el miembro
@@ -558,8 +558,8 @@ async def estado(sesion: AsyncSession, invitado: Invitado) -> FotoEstado:
             foto.restaurante_id == invitado.restaurante_id and invitado.miembro_id in foto.miembros
         )
 
-    foto = await foto_de_sesion(sesion, invitado.sesion_id)
-    if not es_suya(foto):
+    foto = cache_estados.obtener(invitado.sesion_id)
+    if foto is None or not es_suya(foto):  # de la base una sola vez, también al dar 401
         foto = await foto_de_sesion(sesion, invitado.sesion_id, de_la_base=True)
     if not es_suya(foto):
         raise _credencial_ajena()

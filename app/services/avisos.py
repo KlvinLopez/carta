@@ -106,7 +106,12 @@ PLAZO_SONDEO_S = 3.0  # una escucha congelada se da por caída en ≤ 8 s (SONDE
 PLAZO_CONEXION_S = 5.0
 RETROCESO_S = (0.5, 1.0, 2.0, 4.0, 5.0)
 REPARTO_S = 30.0  # al recuperar la escucha, los avisos se reparten en ≈ 30 s (AC-40.8)
-LECTURAS_SIMULTANEAS = 4  # lecturas del estado a la vez por worker (el pool es de 10 + 10)
+LECTURAS_SIMULTANEAS = 4
+PAUSA_TRAS_FALLO_S = 0.5
+# Una línea registrada cuyo flujo no arrancó en este plazo (falló un middleware o se canceló
+# la tarea antes de mandar la respuesta) sale del registro: el `finally` del flujo no corre si
+# el generador nunca arrancó (revisión de T-3.20, ronda 3).
+PLAZO_ARRANQUE_S = 10.0  # antes de reintentar una lectura fallida con otro aviso pendiente  # lecturas del estado a la vez por worker (el pool es de 10 + 10)
 
 Reloj = Callable[[], float]
 
@@ -119,7 +124,15 @@ class SinAcceso(Exception):  # noqa: N818 — nombre del dominio, no un error de
         self.motivo: MotivoFin = motivo
 
 
-Lector = Callable[[UUID], Awaitable[Any]]
+class FotoVieja(Exception):  # noqa: N818
+    """La foto no tiene a quien escucha: es anterior a su entrada (los miembros nunca se
+    borran). No es motivo de `fin`: se relee de la base antes de decidir (revisión de T-3.20,
+    ronda 3)."""
+
+
+# `lector(clave)` lee de la memoria si está vigente; `lector(clave, de_la_base=True)`, de la
+# base. T-3.4 da el del restaurante con la misma forma.
+Lector = Callable[..., Awaitable[Any]]
 Version = Callable[[Any], str]
 
 
@@ -157,6 +170,7 @@ class Linea:
         self.version = version
         self.ultimo_etag: str | None = None
         self.cerrada = False
+        self.arrancada = False
         self._pendiente: str | None = None
         self._fin: MotivoFin | None = None
         self._despertar = asyncio.Event()
@@ -228,11 +242,25 @@ class Canal:
             )
             self._tareas[clave] = tarea
 
-    async def leer(self, clave: UUID) -> Any:
+    async def leer(self, clave: UUID, *, de_la_base: bool = False) -> Any:
         assert self.lector is not None
         async with self.registro.lecturas:
             self.registro.lecturas_hechas += 1
+            if de_la_base:
+                return await self.lector(clave, de_la_base=True)
             return await self.lector(clave)
+
+    async def version_fresca(self, linea: Linea, foto: Any) -> str:
+        """La versión de `linea` con `foto`; si la foto es anterior a su entrada, con una
+        lectura de la base. Si tampoco está ahí, ya no es de la mesa."""
+        try:
+            return linea.version(foto)
+        except FotoVieja:
+            pass
+        try:
+            return linea.version(await self.leer(linea.clave, de_la_base=True))
+        except FotoVieja as error:
+            raise SinAcceso("retirado") from error
 
     async def _repartir(self, clave: UUID) -> None:
         try:
@@ -257,14 +285,29 @@ class Canal:
             except asyncio.CancelledError:
                 raise
             except Exception as error:  # la base falló: el respaldo del teléfono cubre
-                self._sucias.discard(clave)
                 log.warning("avisos: no se pudo leer el estado (%s)", type(error).__name__)
-                return
+                if clave not in self._sucias:
+                    return
+                # Llegó otro aviso durante la lectura fallida: se reintenta, con pausa.
+                await asyncio.sleep(PAUSA_TRAS_FALLO_S)
+                continue
+            viejas = []
             for linea in list(self.lineas.get(clave, ())):
                 try:
                     linea.avisar_cambio(linea.version(foto))
+                except FotoVieja:
+                    viejas.append(linea)  # entró después de que empezó esta lectura
                 except SinAcceso as sin_acceso:
                     linea.terminar(sin_acceso.motivo)
+            for linea in viejas:
+                try:
+                    linea.avisar_cambio(await self.version_fresca(linea, foto))
+                except SinAcceso as sin_acceso:
+                    linea.terminar(sin_acceso.motivo)
+                except asyncio.CancelledError:
+                    raise
+                except Exception as error:
+                    log.warning("avisos: no se pudo releer el estado (%s)", type(error).__name__)
 
     def cancelar(self) -> None:
         for tarea in list(self._tareas.values()):
@@ -357,17 +400,21 @@ class Registro:
         """Registra la línea (antes de leer el estado para el `hola`: así no se pierde un
         aviso entre la lectura y la suscripción). 429 si pasa un tope; con 3 de la misma
         identidad, la más antigua recibe `fin` (`reemplazada`)."""
-        if self.total >= MAX_POR_WORKER:
+        # Las que esta apertura va a reemplazar ya no cuentan para los topes (revisión de
+        # T-3.20, ronda 3): con el restaurante lleno, reconectar reemplaza, no da 429.
+        propias = self._por_identidad.get(identidad, [])
+        sobrantes = propias[: max(0, len(propias) - MAX_POR_IDENTIDAD + 1)]
+        if self.total - len(sobrantes) >= MAX_POR_WORKER:
             raise self._demasiadas("worker")
-        if self._por_ip[ip] >= MAX_POR_IP:
+        if self._por_ip[ip] - sum(v.ip == ip for v in sobrantes) >= MAX_POR_IP:
             raise self._demasiadas("ip")
-        if self._por_restaurante[restaurante_id] >= tope_restaurante:
+        de_aqui = sum(v.restaurante_id == restaurante_id for v in sobrantes)
+        if self._por_restaurante[restaurante_id] - de_aqui >= tope_restaurante:
             raise self._demasiadas("restaurante")
-        propias = self._por_identidad.setdefault(identidad, [])
-        while len(propias) >= MAX_POR_IDENTIDAD:
-            vieja = propias[0]
+        for vieja in sobrantes:
             vieja.terminar("reemplazada")
             self.cerrar(vieja)
+        propias = self._por_identidad.setdefault(identidad, [])
         linea = Linea(
             canal,
             clave,
@@ -381,7 +428,13 @@ class Registro:
         self._por_ip[ip] += 1
         self._por_restaurante[restaurante_id] += 1
         self.total += 1
+        asyncio.get_running_loop().call_later(PLAZO_ARRANQUE_S, self._si_no_arranco, linea)
         return linea
+
+    def _si_no_arranco(self, linea: Linea) -> None:
+        if not linea.arrancada:
+            linea.cerrar()
+            self.cerrar(linea)
 
     def cerrar(self, linea: Linea) -> None:
         """Quita la línea del registro (idempotente). Un `fin` pendiente se sigue mandando."""
@@ -447,10 +500,12 @@ def lector_de_mesa(fabrica: async_sessionmaker[AsyncSession]) -> Lector:
     """Lee la foto de una mesa (memoria si está vigente, si no la base) con una sesión propia
     que suelta al terminar. Una mesa que ya no está viva cierra todas sus líneas."""
 
-    async def leer(sesion_id: UUID) -> servicio_sesion.FotoEstado:
+    async def leer(sesion_id: UUID, *, de_la_base: bool = False) -> servicio_sesion.FotoEstado:
         async with fabrica() as sesion:
             try:
-                return await servicio_sesion.foto_de_sesion(sesion, sesion_id)
+                return await servicio_sesion.foto_de_sesion(
+                    sesion, sesion_id, de_la_base=de_la_base
+                )
             except ErrorCarta as error:
                 if error.http == 410:
                     raise SinAcceso("sesion_cerrada") from error
@@ -460,15 +515,14 @@ def lector_de_mesa(fabrica: async_sessionmaker[AsyncSession]) -> Lector:
 
 
 def version_del_miembro(restaurante_id: UUID, miembro_id: UUID) -> Version:
-    """La versión que ve el miembro, o `SinAcceso("retirado")` si ya no es de la mesa."""
+    """La versión que ve el miembro; `SinAcceso("retirado")` si el personal lo retiró (o la
+    foto es de otro restaurante) y `FotoVieja` si la foto es anterior a su entrada."""
 
     def version(foto: servicio_sesion.FotoEstado) -> str:
-        if (
-            foto.restaurante_id != restaurante_id
-            or miembro_id not in foto.miembros
-            or miembro_id in foto.retirados
-        ):
+        if foto.restaurante_id != restaurante_id or miembro_id in foto.retirados:
             raise SinAcceso("retirado")
+        if miembro_id not in foto.miembros:
+            raise FotoVieja  # la foto es de antes de que entrara: se relee, no se cierra
         return servicio_sesion.etag_del_miembro(foto, miembro_id)
 
     return version
@@ -499,6 +553,7 @@ async def flujo(
     deja de valer, y el final sin `fin` al cumplir su vida. Siempre quita la línea del
     registro al terminar."""
     registro_ = linea.canal.registro
+    linea.arrancada = True
     try:
         hola = Hola(
             evento="hola", etag=etag_hola, ventana_reconexion_s=registro_.ventana_reconexion()
@@ -551,7 +606,7 @@ async def _latido(linea: Linea) -> Latido | Fin:
     etag: str | None = None
     if linea.canal.lector is not None:
         try:
-            etag = linea.version(await linea.canal.leer(linea.clave))
+            etag = await linea.canal.version_fresca(linea, await linea.canal.leer(linea.clave))
         except SinAcceso as sin_acceso:
             return Fin(evento="fin", motivo=sin_acceso.motivo)
         except asyncio.CancelledError:

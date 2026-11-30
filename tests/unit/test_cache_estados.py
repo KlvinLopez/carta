@@ -127,3 +127,25 @@ async def test_foto_de_sesion_toma_la_generacion_antes_de_leer(
     monkeypatch.setattr(servicio, "leer_estado", leer_estado)
     assert await servicio.foto_de_sesion(None, mesa) is vieja  # type: ignore[arg-type]
     assert servicio.cache_estados.obtener(mesa) is None
+
+
+async def test_con_la_memoria_fria_un_401_lee_la_base_una_sola_vez(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Ronda 3 (b): una cookie que no es de la foto recién leída da 401 sin releer."""
+    from app.core.errores import ErrorCarta
+    from app.core.seguridad import Invitado
+
+    mesa, restaurante = uuid4(), uuid4()
+    lecturas = 0
+
+    async def leer_estado(_sesion: object, sesion_id: UUID) -> FotoEstado:
+        nonlocal lecturas
+        lecturas += 1
+        return FotoEstado(sesion_id, restaurante, {}, "h", frozenset({uuid4()}))
+
+    monkeypatch.setattr(servicio, "cache_estados", CacheEstados())
+    monkeypatch.setattr(servicio, "leer_estado", leer_estado)
+    with pytest.raises(ErrorCarta) as error:
+        await servicio.estado(None, Invitado(uuid4(), mesa, restaurante))  # type: ignore[arg-type]
+    assert error.value.http == 401 and lecturas == 1
