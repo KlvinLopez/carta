@@ -152,6 +152,7 @@ export function leerMensaje(evento: string, datos: unknown): MensajeLinea | null
 }
 
 type Temporizador = ReturnType<typeof setTimeout> | undefined;
+type OrigenVuelta = 'visibilidad' | 'otra';
 
 interface LecturaEnCurso {
   control: AbortController;
@@ -197,6 +198,14 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
   /** La vuelta aplazada de una ráfaga (B2): como mucho una vuelta por segundo. */
   let tVuelta: Temporizador;
   let ultimaVuelta = Number.NEGATIVE_INFINITY;
+  /** Origen de la vuelta aplazada: si alguna de la ráfaga fue de visibilidad, cuenta como de visibilidad. */
+  let origenAplazado: OrigenVuelta = 'otra';
+  /**
+   * Una línea más nueva del mismo miembro reemplazó a ésta (otra pestaña visible): hasta que la línea vuelva por
+   * el reintento de 60 s, sólo ponerse delante de esta pestaña (`visibilitychange`) la reabre en el acto. Un
+   * `online`, que llega a todas las pestañas a la vez, haría que se quitaran la línea una a la otra.
+   */
+  let reemplazada = false;
 
   const oculto = () => documento.visibilityState === 'hidden' || documento.hidden === true;
   const ahora = () => Date.now();
@@ -358,6 +367,7 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
     holaEn = ahora();
     nativa = false;
     lecturaDeVuelta = false;
+    reemplazada = false;
     ventanaMs = Math.max(VENTANA_RECONEXION_MINIMA_MS, m.ventana_reconexion_s * 1000);
     if (degradado) {
       // Volvió la línea: se acaba el sondeo.
@@ -382,6 +392,7 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
       // reintento de la línea cada 60 s. Reabrir enseguida cortaría a la otra.
       op.alFin?.(m.motivo);
       if (parado) return;
+      reemplazada = true;
       pedirLectura();
       entrarDegradado();
       return;
@@ -484,7 +495,8 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
     if (parado || oculto() || op.intervaloDegradado() === null) return;
     tLinea = setTimeout(() => {
       tLinea = undefined;
-      if (op.intervaloDegradado() === null) return;
+      // Por si la página se ocultó sin que llegara `visibilitychange`: nunca una línea con la página oculta.
+      if (oculto() || op.intervaloDegradado() === null) return;
       abrirLinea();
     }, REINTENTO_LINEA_DEGRADADO_MS);
   }
@@ -502,24 +514,37 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
    * líneas, ni reinicia los 3 intentos. Si dentro de la ventana el canal quedó sin nada vivo (se ocultó y volvió),
    * la vuelta se hace al cerrarse la ventana.
    */
-  function volver() {
+  function volver(origen: OrigenVuelta) {
     if (parado || oculto()) return;
     const falta = ESPERA_MINIMA_VUELTA_MS - (ahora() - ultimaVuelta);
     if (falta > 0) {
+      if (origen === 'visibilidad') origenAplazado = 'visibilidad';
       const algoVivo = fuente || lectura || tSondeo || tLinea || tVuelta;
       if (!algoVivo) {
         tVuelta = setTimeout(() => {
           tVuelta = undefined;
-          volver();
+          const o = origenAplazado;
+          origenAplazado = 'otra';
+          volver(o);
         }, falta);
       }
       return;
     }
     ultimaVuelta = ahora();
-    mostrar();
+    mostrar(origen);
   }
 
-  function mostrar() {
+  function mostrar(origen: OrigenVuelta) {
+    if (reemplazada && origen !== 'visibilidad') {
+      // Tras `reemplazada`, ponerse al día sin pelear la línea: sigue el sondeo y el reintento de 60 s.
+      pedirLectura();
+      if (degradado) {
+        if (!tSondeo) programarSondeo();
+        if (!tLinea) programarReintentoLinea();
+      }
+      return;
+    }
+    reemplazada = false;
     // Al volver: lectura y línea inmediatas, sin azar. La línea tiene otra vez sus 3 intentos.
     clearTimeout(tSondeo);
     clearTimeout(tLinea);
@@ -533,10 +558,10 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
     }
   }
 
-  const alCambiarVisibilidad = () => (oculto() ? ocultar() : volver());
+  const alCambiarVisibilidad = () => (oculto() ? ocultar() : volver('visibilidad'));
   const alOcultar = () => ocultar();
-  const alMostrar = () => volver();
-  const alVolverLaRed = () => volver();
+  const alMostrar = () => volver('otra');
+  const alVolverLaRed = () => volver('otra');
 
   documento.addEventListener('visibilitychange', alCambiarVisibilidad);
   documento.addEventListener('freeze', alOcultar);

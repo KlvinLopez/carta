@@ -558,3 +558,62 @@ describe('ronda de revisión', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 });
+
+describe('ronda 2 de revisión', () => {
+  // @ac AC-40.6
+  it('tras «reemplazada», un online lee pero no reabre la línea antes del reintento de 60 s (E)', async () => {
+    const b = montar();
+    await avanzar(10);
+    b.lineas.terminar('reemplazada');
+    await avanzar(2000);
+    const n = b.lecturas.length;
+    for (const evento of ['online', 'pageshow']) window.dispatchEvent(new Event(evento));
+    document.dispatchEvent(new Event('resume'));
+    await avanzar(10);
+    expect(b.lecturas).toHaveLength(n + 1);
+    expect(b.lineas.fuentes).toHaveLength(1);
+    expect(b.canal.modo).toBe('degradado');
+    await avanzar(55_000);
+    expect(b.lineas.fuentes).toHaveLength(1);
+    await avanzar(5000);
+    expect(b.lineas.fuentes).toHaveLength(2); // el reintento de 60 s
+    expect(b.canal.modo).toBe('linea');
+  });
+
+  // @ac AC-40.6
+  it('tras «reemplazada», volver a tener delante esta pestaña reabre la línea en el acto (E)', async () => {
+    const b = montar();
+    await avanzar(10);
+    b.lineas.terminar('reemplazada');
+    await avanzar(2000);
+    ocultar(true);
+    ocultar(false);
+    await avanzar(10);
+    expect(b.lineas.fuentes).toHaveLength(2);
+    expect(b.canal.modo).toBe('linea');
+  });
+
+  it('tras «reemplazada», resume después de freeze sigue sondeando y reintenta a los 60 s (E)', async () => {
+    const b = montar();
+    await avanzar(10);
+    b.lineas.terminar('reemplazada');
+    await avanzar(2000);
+    document.dispatchEvent(new Event('freeze'));
+    document.dispatchEvent(new Event('resume'));
+    const n = b.lecturas.length;
+    await avanzar(10_000);
+    expect(b.lecturas.length).toBeGreaterThanOrEqual(n + 3);
+    await avanzar(55_000);
+    expect(b.canal.modo).toBe('linea');
+  });
+
+  // @ac AC-40.6
+  it('el reintento de 60 s no abre una línea si la página está oculta aunque no llegara visibilitychange (F)', async () => {
+    const b = montar({ modo: 'no_existe' });
+    await avanzar(10_000);
+    const lineas = b.lineas.fuentes.length;
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+    await avanzar(2 * MIN);
+    expect(b.lineas.fuentes).toHaveLength(lineas);
+  });
+});
