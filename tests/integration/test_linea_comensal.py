@@ -156,8 +156,13 @@ async def test_un_aviso_que_no_cambia_la_version_no_manda_cambio(
 
 @pytest.mark.ac("AC-40.3")
 async def test_dos_cambios_seguidos_no_dan_latido_y_el_silencio_si(
-    mesa: MesaConfirmada, http: AsyncClient, escucha: avisos.Escucha, plazos_cortos: None
+    mesa: MesaConfirmada,
+    http: AsyncClient,
+    escucha: avisos.Escucha,
+    plazos_cortos: None,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.setattr(settings, "LINEA_VIDA_S", 60.0)  # que no se cierre a media prueba
     token = await entrar(http, mesa.codigo)
     linea = await LineaCruda(token).abrir()
     try:
