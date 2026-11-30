@@ -195,19 +195,17 @@ async def _abrir(base: str, token: str) -> Linea:
 
 
 async def _lineas_en_los_dos(base: str, token: str) -> dict[str, Linea]:
-    """Abre líneas hasta tener una en cada worker (el sistema reparte las conexiones)."""
+    """Abre líneas hasta tener una en cada worker. El sistema reparte las conexiones entre los
+    dos procesos sin garantía (en la CI llegaron 20 seguidas al mismo): se abren en lotes de
+    3 a la vez (el tope por comensal), que caen en workers distintos mucho más a menudo."""
     por_worker: dict[str, Linea] = {}
-    sobrantes: list[Linea] = []
-    for _ in range(40):
-        linea = await _abrir(base, token)
-        if linea.worker in por_worker:
-            sobrantes.append(linea)
-        else:
-            por_worker[linea.worker] = linea
-        # 3 líneas por comensal como máximo: la cuarta cerraría la más antigua.
-        for vieja in sobrantes:
-            await vieja.cerrar()
-        sobrantes.clear()
+    for _ in range(60):
+        lote = await asyncio.gather(*(_abrir(base, token) for _ in range(3 - len(por_worker))))
+        for linea in lote:
+            if linea.worker in por_worker:
+                await linea.cerrar()
+            else:
+                por_worker[linea.worker] = linea
         if len(por_worker) == 2:
             return por_worker
     raise AssertionError("las conexiones nunca cayeron en el segundo worker")
@@ -273,20 +271,15 @@ async def test_tras_dos_cambios_seguidos_el_hola_trae_el_segundo(
     ana = await _entrar(base, mesa.codigo)
     await _alias(base, ana, "Primero")
     await _alias(base, ana, "Segundo")
-    vistos: set[str] = set()
-    for _ in range(20):  # una línea nueva en cada worker
-        linea = await _abrir(base, ana)
-        try:
+    lineas = await _lineas_en_los_dos(base, ana)  # una línea nueva en cada worker
+    try:
+        etag, _ = await _estado(base, ana)
+        for linea in lineas.values():
             evento, datos = await linea.siguiente()
-            assert evento == "hola"
-            etag, _ = await _estado(base, ana)
-            assert datos["etag"] == etag
-            vistos.add(linea.worker)
-        finally:
+            assert evento == "hola" and datos["etag"] == etag
+    finally:
+        for linea in lineas.values():
             await linea.cerrar()
-        if len(vistos) == 2:
-            break
-    assert len(vistos) == 2
 
 
 @pytest.mark.ac("AC-40.1")
