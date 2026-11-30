@@ -62,8 +62,8 @@ export class FuenteSimulada implements FuenteEventos {
 
 /**
  * Cómo responde `GET /p/sesion/eventos` en el simulador:
- * - `normal`: 200 y `hola` con la versión vigente (lo que hará T-3.20);
- * - `no_existe`: 404, como la ruta de contrato de hoy (hasta que T-3.20 se despliegue);
+ * - `normal`: 200 y `hola` con la versión vigente (lo que hace la ruta real de T-3.20);
+ * - `no_existe`: 404 (una versión desplegada sin la ruta, o un borde que no la conoce): el modo degradado;
  * - `prohibida`: 403 (el borde la bloquea, verificación 6 del ADR-018);
  * - `cerrada`: 410;
  * - `colgada`: nunca contesta (borde con búfer);

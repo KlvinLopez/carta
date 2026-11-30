@@ -14,7 +14,12 @@ const HORA = '2026-11-30T20:15:00Z';
 type EstadoMiembro = SesionEstado['miembros'][number]['estado'];
 type EstadoComanda = NonNullable<SesionEstado['comandas']>[number]['estado'];
 
-function estado(yo: EstadoMiembro, comandas: EstadoComanda[] = [], extra: Partial<SesionEstado> = {}): SesionEstado {
+function estado(
+  yo: EstadoMiembro,
+  comandas: EstadoComanda[] = [],
+  extra: Partial<SesionEstado> = {},
+  itemsDelOtro: SesionEstado['miembros'][number]['items'] = null,
+): SesionEstado {
   return {
     id: SESION,
     estado: 'activa',
@@ -24,7 +29,7 @@ function estado(yo: EstadoMiembro, comandas: EstadoComanda[] = [], extra: Partia
     total_miembros: 2,
     miembros: [
       { id: YO, alias: 'Comensal 1', color_avatar: '#4F1728', rol: 'host', estado: yo },
-      { id: OTRO, alias: 'Comensal 2', color_avatar: '#B8860B', rol: 'miembro', estado: 'armando' },
+      { id: OTRO, alias: 'Comensal 2', color_avatar: '#B8860B', rol: 'miembro', estado: 'armando', items: itemsDelOtro },
     ],
     comandas: comandas.map((e, i) => ({
       id: `00000000-0000-4000-8000-0000000c000${i + 1}`,
@@ -63,6 +68,12 @@ export const ESTADOS_POR_FASE: { nombre: string; fase: FaseMesa; estado: SesionE
   { nombre: 'comanda atendida', fase: 'esperando_comanda', estado: estado('armando', ['servida', 'atendida']) },
   { nombre: 'servida', fase: 'servida', estado: estado('armando', ['servida']) },
   { nombre: 'servida y armando otra ronda', fase: 'armando', estado: estado('armando', ['servida'], { mi_orden: miOrdenArmando }) },
+  { nombre: 'comanda atendida y armando otra ronda', fase: 'armando', estado: estado('armando', ['atendida'], { mi_orden: miOrdenArmando }) },
+  {
+    nombre: 'comanda abierta y otro miembro armando otra ronda',
+    fase: 'armando',
+    estado: estado('listo', ['abierta'], {}, [{ cantidad: 1, nombre: 'Flan napolitano', notas: null }]),
+  },
   { nombre: 'su cuenta cerrada', fase: 'cuenta_cerrada', estado: estado('cuenta_cerrada', ['servida'], { estado: 'cuenta_cerrada' }) },
   { nombre: 'su cuenta pagada', fase: 'pagada', estado: estado('pagada', ['servida'], { estado: 'pagada' }) },
 ];
