@@ -38,7 +38,7 @@ Todas las respuestas de error usan la misma envoltura. Nunca se devuelven trazas
 | 403 | Credencial válida, acción no permitida | `ORDEN_AJENA`, `ORDEN_BLOQUEADA` |
 | 404 | No existe **o** no es visible para quien pregunta | `MESA_NO_ENCONTRADA`, `RECURSO_NO_ENCONTRADO` |
 | 408 | El cliente no terminó de enviar el cuerpo dentro del plazo (subidas) | `SUBIDA_INCOMPLETA` |
-| 409 | Conflicto de estado | `SESION_YA_ENVIADA`, `ORDEN_VACIA`, `CODIGOS_CAMBIADOS` (un código de mesa cambió mientras se preparaba el PDF), `MESA_INACTIVA`, `IMPORTACION_EN_CURSO` (ya hay importaciones pendientes o procesándose para el restaurante) |
+| 409 | Conflicto de estado | `SESION_YA_ENVIADA`, `ORDEN_VACIA`, `CUENTA_CERRADA` (la cuenta del comensal, o la de toda la mesa, ya se cerró: no se agrega ni se cambia nada, INV-11 extendida, AC-29.3), `CODIGOS_CAMBIADOS` (un código de mesa cambió mientras se preparaba el PDF), `MESA_INACTIVA`, `IMPORTACION_EN_CURSO` (ya hay importaciones pendientes o procesándose para el restaurante) |
 | 413 | Archivo demasiado grande | `ARCHIVO_EXCEDE_LIMITE` |
 | 415 | Tipo de contenido no soportado (por contenido, no por extensión ni `Content-Type`) | `TIPO_NO_SOPORTADO` |
 | 422 | Validación del payload (Pydantic) o de negocio | `PAYLOAD_INVALIDO`, `PRECIO_INVALIDO`, `ALIAS_NO_PERMITIDO` |
@@ -146,7 +146,7 @@ Detalle con URLs de modelo. Devuelve `modelo_3d: { glb_url, usdz_url, poster_url
 
 #### `POST /p/orden/items`
 **Body:** `{ "platillo_id": "uuid", "cantidad": 2, "notas": "sin cebolla" }`
-**Errores:** 403 `ORDEN_BLOQUEADA`, 409 `PLATILLO_NO_DISPONIBLE`, 422 `NOTAS_MUY_LARGAS` (>140).
+**Errores:** 403 `ORDEN_BLOQUEADA`, 404 `RECURSO_NO_ENCONTRADO` (platillo inexistente, de otro restaurante o dado de baja), 409 `PLATILLO_NO_DISPONIBLE`, 409 `CUENTA_CERRADA`, 410 `SESION_CERRADA`, 422 `NOTAS_MUY_LARGAS` (>140). Servicio: `app/services/orden.py` (T-3.1).
 **Cubre:** AC-10.1, AC-10.2, AC-04.4.
 
 #### `PATCH /p/orden/items/{item_id}` — cambia cantidad o notas.
