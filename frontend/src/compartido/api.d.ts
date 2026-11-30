@@ -4220,7 +4220,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
-            /** @description La línea de avisos no se abre desde una navegación ni desde otro sitio (`LINEA_NO_PERMITIDA`) */
+            /** @description La línea de avisos no se abre desde una navegación ni desde otro sitio (`LINEA_NO_PERMITIDA`, por `Sec-Fetch-Site` y `Sec-Fetch-Mode`) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4647,6 +4647,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description No existe o no es de tu restaurante (nunca 403, AC-15.3) */
             404: {
                 headers: {
@@ -4743,6 +4752,15 @@ export interface operations {
             };
             /** @description Falta la credencial o expiró */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4857,6 +4875,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description No existe o no es de tu restaurante (nunca 403, AC-15.3) */
             404: {
                 headers: {
@@ -4960,6 +4987,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
             408: {
                 headers: {
@@ -5045,6 +5081,15 @@ export interface operations {
             };
             /** @description Falta la credencial o expiró */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

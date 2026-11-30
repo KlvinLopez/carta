@@ -44,6 +44,16 @@ class RespuestaEventos(JSONResponse):
     media_type = "text/event-stream"
 
 
+# Lo que una línea responde distinto de las demás rutas (el 403 genérico de `errores()` no dice
+# por qué; T-3.20).
+DESCRIPCIONES_DE_LINEA: dict[int | str, str] = {
+    403: (
+        "La línea de avisos no se abre desde una navegación ni desde otro sitio "
+        "(`LINEA_NO_PERMITIDA`, por `Sec-Fetch-Site` y `Sec-Fetch-Mode`)"
+    ),
+}
+
+
 def respuestas_de_linea(modelo: Any, *codigos: int) -> dict[int | str, dict[str, Any]]:
     """Las respuestas publicadas de una línea de avisos (`text/event-stream`): el 200 con el
     esquema de sus mensajes y cada error como JSON con la envoltura (si no, FastAPI le pondría
@@ -57,7 +67,7 @@ def respuestas_de_linea(modelo: Any, *codigos: int) -> dict[int | str, dict[str,
     }
     for codigo, datos in errores(*CODIGOS_DE_LINEA, *codigos).items():
         respuestas[codigo] = {
-            "description": datos["description"],
+            "description": DESCRIPCIONES_DE_LINEA.get(codigo, datos["description"]),
             "content": {"application/json": {"schema": {"$ref": REF_ERROR}}},
         }
     return respuestas

@@ -1,0 +1,751 @@
+"""Orden personal del comensal y cuenta sobre el reparto (T-3.1, US-10; Spec 001 §7).
+
+Sin FastAPI (regla dura 2). Las rutas son de T-3.2; aquí sólo el servicio.
+
+**Agregar** (`agregar`, AC-10.1): el precio se **lee de la base** (regla dura 4: ninguna función
+de este módulo recibe un precio); el platillo es del restaurante de la sesión, activo y
+disponible; cantidad de 1 a `MAX_CANTIDAD`; nota recortada de hasta 140 caracteres. Cada ítem
+nace `vigente`, con quién lo pidió (`pedido_por_miembro_id`), `origen = 'comensal'` y **una fila
+de reparto al 100 %** (`reparto_cargo`: `parte_pb = 10000`, `posicion = 1`). **Modificar** cambia
+cantidad o nota; **quitar** borra el ítem (su reparto cae en cascada): en una orden que se arma
+el ítem se quita, no se cancela (cancelar es del personal y sólo sobre lo confirmado, T-3.11), y
+`item_orden.orden_id` no cambia nunca (INV-10, 0004). Tras cada cambio se recalcula `total`
+(AC-10.2) con los ítems vigentes. Una orden confirmada (`bloqueada`) no admite cambios: 403
+`ORDEN_BLOQUEADA` antes de que lo diga el trigger de INV-3.
+
+**Precio que cambió** (`refrescar_precios`, AC-10.4): el ítem guarda el precio de cuando se
+agregó; al confirmar, T-3.2 llama a `refrescar_precios` dentro de su transacción, que pone el
+precio vigente en ese momento y devuelve qué cambió para advertirlo. Después la orden se
+bloquea y el precio queda congelado.
+
+**Errores** (envoltura de 04_API_Spec §1.2): 410 `SESION_CERRADA` (sesión no viva, mesa de baja
+o restaurante inactivo, como `sesion.unirse`); 401 `TOKEN_INVALIDO` (el miembro no es de la
+sesión del token); 403 `FUERA_DE_LA_MESA` (el comensal ya no tiene lugar: `retirado` o
+`flotante`, AC-31.1); 409 `CUENTA_CERRADA` (la cuenta
+del comensal, o la de toda la mesa, está cerrada o pagada: INV-11 extendida, AC-29.3); 403
+`ORDEN_BLOQUEADA`; 404 `RECURSO_NO_ENCONTRADO` (platillo inexistente, de otro restaurante o dado
+de baja; ítem que no es de la orden que el comensal arma); 409 `PLATILLO_NO_DISPONIBLE`; 422
+`NOTAS_MUY_LARGAS` y 422 `PAYLOAD_INVALIDO` (cantidad fuera de rango o un total que no cabe en
+`NUMERIC(10,2)`).
+
+**Protocolo de candados** (lo siguen T-3.2, T-3.8 y T-3.11; lo prueba
+`tests/integration/test_orden_concurrencia.py` con dos conexiones reales):
+
+1. Toda escritura del comensal sobre su orden (agregar, modificar, quitar y, en T-3.2,
+   confirmar o deshacer) **empieza** por la fila de la sesión: `bloquear_para_pedir` toma
+   `SELECT … FOR NO KEY UPDATE OF sesion_grupal` con la condición de INV-11 (sesión viva, mesa
+   activa, restaurante activo), igual que `sesion.unirse`. No es el `FOR SHARE` de la nota de
+   T-2.1: la misma transacción mueve `ultima_actividad_en` (pedir es actividad, AC-02.4), y dos
+   `FOR SHARE` que después escriben la fila se interbloquean al subir de candado.
+   `FOR NO KEY UPDATE` serializa las escrituras de una mesa (son de milisegundos), es
+   compatible con el `FOR KEY SHARE` de las llaves foráneas y choca con el `FOR UPDATE` de
+   cerrar la cuenta. Confirmar (T-3.2) pide `exclusivo=True` (`FOR UPDATE`), porque calcula
+   `comanda.secuencia` bajo ese candado.
+2. Con el candado ya tomado, en **otra** sentencia (READ COMMITTED: ve lo que confirmó quien
+   tenía el candado), se lee el miembro y se comprueba que su cuenta sigue abierta. Leerlo en la
+   misma sentencia que el candado no basta: al esperar, PostgreSQL vuelve a evaluar sólo la
+   fila bloqueada, no las unidas.
+3. Después la orden viva del miembro con `SELECT … FOR UPDATE` **antes** de tocar sus ítems
+   (el trigger de INV-3 toma `FOR SHARE` de la orden por cada ítem: dos transacciones con ítems
+   en la misma orden que después la confirman se interbloqueaban, nota de T-1.1). Como el paso
+   1 ya serializa la mesa, aquí no se espera nunca; queda por si una escritura del personal no
+   pasa por el paso 1. Ante un 40P01 de todos modos, `agregar`, `modificar` y `quitar` deshacen
+   y reintentan **una** vez.
+4. Una operación del comensal es **una** transacción y un `commit()` (cada `NOTIFY` del
+   disparador de T-3.0 toma un candado global al confirmar); después,
+   `sesion.cache_estados.invalidar(sesion_id)`. Nadie llama a `pg_notify` a mano.
+
+**Cerrar la cuenta** (T-3.8): `SELECT … FOR UPDATE` de la sesión y luego el `UPDATE` del
+miembro. Así, un `agregar` que llega a la vez espera y, al pasar, ve la cuenta cerrada (409), o
+bien cierra antes y T-3.8 ve el ítem sin confirmar y pide confirmarlo o descartarlo (AC-29.3):
+nunca queda un ítem nuevo en una cuenta cerrada. Este servicio **lee** `cuenta_cerrada`,
+`pagada`, `flotante` y `retirado`, pero no los escribe (el rollback a `v0.1.0` sigue pendiente
+de Calvin, 04 §11).
+
+**Cuenta sobre el reparto** (`repartir`, `consumo_por_miembro`; Spec 001 §7, AC-32.8): en
+centavos enteros. Cada cargo vigente reparte su subtotal entre sus filas de `reparto_cargo` por
+`posicion`: cada fila recibe `⌊subtotal × parte / 10000⌋` y el resto va a la última fila, así
+que las partes suman exactamente el subtotal (ni se pierde ni se crea un centavo). Se excluyen
+los ítems `cancelado_personal`; los comensales retirados no tienen cuenta, y lo que todavía
+cae en ellos (o en un cargo sin reparto completo) sale aparte como «sin responsable», nunca se
+descarta. El tope del total a cobrar es de T-3.8; aquí los enteros de Python no desbordan.
+
+**`mi_orden`** es por miembro y no entra en la foto compartida de la mesa (`FotoEstado`), que se
+cachea igual para todos (nota de T-3.0 en el brief de T-3.2).
+"""
+
+from __future__ import annotations
+
+import logging
+from collections import defaultdict
+from collections.abc import Awaitable, Callable, Sequence
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from decimal import Decimal
+from types import EllipsisType
+from typing import cast
+from uuid import UUID
+
+from sqlalchemy import func, select
+from sqlalchemy.exc import DBAPIError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.errores import ErrorCarta
+from app.core.seguridad import Invitado
+from app.db.models import (
+    CategoriaMenu,
+    ItemOrden,
+    Mesa,
+    MiembroSesion,
+    OrdenPersonal,
+    Platillo,
+    RepartoCargo,
+    Restaurante,
+    SesionGrupal,
+)
+from app.schemas.comun import SIN_CONTROL
+from app.services import sesion as servicio_sesion
+
+log = logging.getLogger("carta.orden")
+
+MAX_NOTA = 140  # AC-10.1, `ck_item_orden_notas`
+MAX_CANTIDAD = 99  # `app.schemas.orden.MAX_CANTIDAD`
+PARTE_COMPLETA_PB = 10000  # 100 % en puntos base (`reparto_cargo.parte_pb`)
+TOTAL_MAXIMO = Decimal("99999999.99")  # NUMERIC(10,2) de `subtotal` y `total`
+
+# Estados de `sesion_grupal` en los que se pide (los de `sesion.ESTADOS_VIVOS`) y los vivos en
+# los que la mesa ya cerró su cuenta (0004): éstos son 409, no 410.
+ESTADOS_PIDIENDO = ("activa", "lista_para_enviar")
+ESTADOS_CUENTA_CERRADA_MESA = ("cuenta_cerrada", "pagada")
+# Estados del miembro: `activo` («pidiendo») y `desconectado` (Fase 1) piden; con la cuenta
+# cerrada o pagada, 409 `CUENTA_CERRADA`; sin lugar (retirado, flotante), 403 `FUERA_DE_LA_MESA`.
+ESTADOS_MIEMBRO_PIDE = ("activo", "desconectado")
+ESTADOS_MIEMBRO_SIN_LUGAR = ("retirado", "flotante")
+ESTADOS_ORDEN_VIVA = ("armando", "confirmada")  # `uq_orden_viva_por_miembro`
+
+INTERBLOQUEO = "40P01"
+
+
+# ---------------------------------------------------------------------------
+# Errores
+# ---------------------------------------------------------------------------
+
+
+def reparto_inconsistente(item_id: UUID) -> ErrorCarta:
+    """Las partes de un cargo pasan del 100 %: ningún escritor de Carta lo hace, pero la base lo
+    admite (sólo es único `(item_id, miembro_id)`). No se adivina quién paga qué: la cuenta de
+    la mesa no se calcula y el cargo va en `detalles` para corregirlo."""
+    return ErrorCarta(
+        "REPARTO_INCONSISTENTE",
+        "No podemos calcular la cuenta de esta mesa; avisa al personal.",
+        409,
+        {"item_id": str(item_id)},
+    )
+
+
+def cuenta_cerrada() -> ErrorCarta:
+    return ErrorCarta(
+        "CUENTA_CERRADA", "Tu cuenta ya está cerrada; pídele al mesero si quieres algo más.", 409
+    )
+
+
+def orden_bloqueada() -> ErrorCarta:
+    return ErrorCarta(
+        "ORDEN_BLOQUEADA", "Ya confirmaste tu orden; deshaz la confirmación para cambiarla.", 403
+    )
+
+
+def _credencial_ajena() -> ErrorCarta:
+    return ErrorCarta("TOKEN_INVALIDO", "Tu acceso a la mesa no es válido; vuelve a escanear.", 401)
+
+
+def fuera_de_la_mesa() -> ErrorCarta:
+    """El token es válido, pero el personal quitó al comensal de la mesa (`retirado`) o perdió
+    su lugar (`flotante`): 403, no 401 (AC-31.1; un 401 haría que el teléfono vuelva a entrar
+    y reanude al mismo miembro)."""
+    return ErrorCarta(
+        "FUERA_DE_LA_MESA", "Ya no estás en esta mesa; habla con tu mesero si es un error.", 403
+    )
+
+
+def _no_encontrado() -> ErrorCarta:
+    return ErrorCarta("RECURSO_NO_ENCONTRADO", "No encontramos lo que buscas.", 404)
+
+
+def _no_disponible() -> ErrorCarta:
+    return ErrorCarta("PLATILLO_NO_DISPONIBLE", "Este platillo no está disponible ahora.", 409)
+
+
+def _ahora() -> datetime:
+    return datetime.now(UTC)
+
+
+# ---------------------------------------------------------------------------
+# Validación de lo que manda el comensal (además de `app.schemas.orden`)
+# ---------------------------------------------------------------------------
+
+
+def _validar_cantidad(cantidad: int) -> int:
+    if isinstance(cantidad, bool) or not isinstance(cantidad, int):
+        raise ErrorCarta("PAYLOAD_INVALIDO", "La cantidad debe ser un número entero.", 422)
+    if not 1 <= cantidad <= MAX_CANTIDAD:
+        raise ErrorCarta("PAYLOAD_INVALIDO", f"La cantidad va de 1 a {MAX_CANTIDAD}.", 422)
+    return cantidad
+
+
+_sin_control = cast(Callable[[str], str], SIN_CONTROL.func)
+
+
+def _validar_notas(notas: str | None) -> str | None:
+    """Recortada; vacía es `None`; más de 140 caracteres, 422 (AC-10.1)."""
+    if notas is None:
+        return None
+    # Lo mismo que `app.schemas.orden.Nota` y en su orden (recortar, después `SIN_CONTROL`), por
+    # si un llamador (T-3.11) no pasa por `ItemCrear`/`ItemCambios`: un NUL llegaría a
+    # PostgreSQL y daría 500.
+    try:
+        limpia = _sin_control(notas.strip())
+    except ValueError:
+        raise ErrorCarta(
+            "PAYLOAD_INVALIDO", "La nota tiene caracteres que no se pueden guardar.", 422
+        ) from None
+    if len(limpia) > MAX_NOTA:
+        raise ErrorCarta("NOTAS_MUY_LARGAS", f"La nota admite hasta {MAX_NOTA} caracteres.", 422)
+    return limpia or None
+
+
+def _subtotal(precio: Decimal, cantidad: int) -> Decimal:
+    subtotal = (precio * cantidad).quantize(Decimal("0.01"))
+    if subtotal > TOTAL_MAXIMO:
+        raise ErrorCarta("PAYLOAD_INVALIDO", "El importe de este ítem es demasiado grande.", 422)
+    return subtotal
+
+
+# ---------------------------------------------------------------------------
+# Candados (protocolo del docstring)
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class Contexto:
+    """La sesión y el miembro, con la sesión bloqueada y la cuenta del miembro abierta."""
+
+    grupal: SesionGrupal
+    miembro: MiembroSesion
+
+
+async def bloquear_para_pedir(
+    sesion: AsyncSession, invitado: Invitado, *, exclusivo: bool = False
+) -> Contexto:
+    """Pasos 1 y 2 del protocolo. `exclusivo=True` toma `FOR UPDATE` (confirmar, T-3.2)."""
+    grupal = await sesion.scalar(
+        select(SesionGrupal)
+        .join(Mesa, Mesa.id == SesionGrupal.mesa_id)
+        .join(Restaurante, Restaurante.id == SesionGrupal.restaurante_id)
+        .where(
+            SesionGrupal.id == invitado.sesion_id,
+            SesionGrupal.estado.in_(ESTADOS_PIDIENDO + ESTADOS_CUENTA_CERRADA_MESA),
+            Mesa.activa.is_(True),
+            Restaurante.activo.is_(True),
+        )
+        .with_for_update(key_share=not exclusivo, of=SesionGrupal)
+        .execution_options(populate_existing=True)
+    )
+    if grupal is None:
+        raise servicio_sesion.sesion_cerrada()
+    if grupal.restaurante_id != invitado.restaurante_id:
+        raise _credencial_ajena()
+    # Otra sentencia, ya con el candado: ve lo que confirmó quien cerró la cuenta.
+    miembro = await sesion.scalar(
+        select(MiembroSesion)
+        .where(MiembroSesion.id == invitado.miembro_id, MiembroSesion.sesion_id == grupal.id)
+        .execution_options(populate_existing=True)
+    )
+    if miembro is None:
+        raise _credencial_ajena()
+    if miembro.estado in ESTADOS_MIEMBRO_SIN_LUGAR:
+        raise fuera_de_la_mesa()
+    if (
+        grupal.estado in ESTADOS_CUENTA_CERRADA_MESA
+        or miembro.estado not in ESTADOS_MIEMBRO_PIDE
+        or miembro.cuenta_cerrada_en is not None
+    ):
+        raise cuenta_cerrada()
+    return Contexto(grupal, miembro)
+
+
+async def orden_viva(sesion: AsyncSession, miembro_id: UUID) -> OrdenPersonal | None:
+    """Paso 3: la orden viva del miembro (`armando` o `confirmada`, INV-2) con `FOR UPDATE`."""
+    return await sesion.scalar(
+        select(OrdenPersonal)
+        .where(
+            OrdenPersonal.miembro_id == miembro_id,
+            OrdenPersonal.estado.in_(ESTADOS_ORDEN_VIVA),
+        )
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+
+
+async def _orden_armando(
+    sesion: AsyncSession, contexto: Contexto, *, crear: bool
+) -> OrdenPersonal | None:
+    orden = await orden_viva(sesion, contexto.miembro.id)
+    if orden is not None:
+        if orden.bloqueada:
+            raise orden_bloqueada()
+        return orden
+    if not crear:
+        return None
+    # Primera orden del comensal o una ronda nueva tras una comanda (AC-29.2).
+    orden = OrdenPersonal(
+        sesion_id=contexto.grupal.id,
+        miembro_id=contexto.miembro.id,
+        estado="armando",
+        bloqueada=False,
+        total=Decimal("0"),
+    )
+    sesion.add(orden)
+    await sesion.flush()
+    return orden
+
+
+async def recalcular_total(sesion: AsyncSession, orden: OrdenPersonal) -> Decimal:
+    """`total` = suma de los subtotales vigentes (AC-10.2). Ver los cambios exige `flush`."""
+    await sesion.flush()
+    suma = await sesion.scalar(
+        select(func.coalesce(func.sum(ItemOrden.subtotal), 0)).where(
+            ItemOrden.orden_id == orden.id, ItemOrden.estado == "vigente"
+        )
+    )
+    total = Decimal(suma or 0)
+    if total > TOTAL_MAXIMO:
+        raise ErrorCarta("PAYLOAD_INVALIDO", "El total de la orden es demasiado grande.", 422)
+    orden.total = total
+    return total
+
+
+# ---------------------------------------------------------------------------
+# Escrituras (cada una, una transacción)
+# ---------------------------------------------------------------------------
+
+
+def _es_interbloqueo(error: DBAPIError) -> bool:
+    for candidato in (error.orig, getattr(error.orig, "__cause__", None)):
+        codigo = getattr(candidato, "sqlstate", None) or getattr(candidato, "pgcode", None)
+        if codigo == INTERBLOQUEO:
+            return True
+    return False
+
+
+async def _una_transaccion[T](
+    sesion: AsyncSession, invitado: Invitado, cuerpo: Callable[[], Awaitable[T]]
+) -> T:
+    """Corre `cuerpo`, confirma e invalida la foto del sondeo; reintenta una vez ante 40P01."""
+    for intento in (1, 2):
+        try:
+            resultado = await cuerpo()
+            await sesion.commit()
+        except DBAPIError as error:
+            await sesion.rollback()
+            if intento == 1 and _es_interbloqueo(error):
+                log.warning("orden: interbloqueo (40P01); se reintenta una vez")
+                continue
+            raise
+        except BaseException:
+            await sesion.rollback()
+            raise
+        servicio_sesion.cache_estados.invalidar(invitado.sesion_id)
+        return resultado
+    raise AssertionError("inalcanzable")  # pragma: no cover
+
+
+async def _platillo_para_pedir(
+    sesion: AsyncSession, restaurante_id: UUID, platillo_id: UUID
+) -> Platillo:
+    # La misma condición que `menu_publico.detalle`: lo que el menú no muestra (categoría de
+    # baja, platillo sin categoría) no se pide aunque llegue de un menú viejo en caché.
+    platillo = await sesion.scalar(
+        select(Platillo)
+        .join(CategoriaMenu, CategoriaMenu.id == Platillo.categoria_id)
+        .where(
+            Platillo.id == platillo_id,
+            Platillo.restaurante_id == restaurante_id,
+            Platillo.activo.is_(True),
+            CategoriaMenu.activa.is_(True),
+        )
+        .execution_options(populate_existing=True)
+    )
+    if platillo is None:  # inexistente, ajeno, de baja o fuera del menú: el mismo 404
+        raise _no_encontrado()
+    if not platillo.disponible:
+        raise _no_disponible()
+    return platillo
+
+
+async def insertar_item(
+    sesion: AsyncSession,
+    contexto: Contexto,
+    platillo_id: UUID,
+    cantidad: int = 1,
+    notas: str | None = None,
+    *,
+    ahora: datetime | None = None,
+) -> ItemOrden:
+    """El cuerpo de `agregar`, sin confirmar (pasos 3 y 4 del protocolo sin el `commit`)."""
+    cantidad = _validar_cantidad(cantidad)
+    notas = _validar_notas(notas)
+    platillo = await _platillo_para_pedir(sesion, contexto.grupal.restaurante_id, platillo_id)
+    orden = await _orden_armando(sesion, contexto, crear=True)
+    assert orden is not None
+    precio = Decimal(platillo.precio)  # regla dura 4: de la base, nunca del cliente
+    item = ItemOrden(
+        orden_id=orden.id,
+        platillo_id=platillo.id,
+        cantidad=cantidad,
+        notas=notas,
+        precio_unitario=precio,
+        subtotal=_subtotal(precio, cantidad),
+        pedido_por_miembro_id=contexto.miembro.id,
+        origen="comensal",
+        estado="vigente",
+    )
+    sesion.add(item)
+    await sesion.flush()
+    sesion.add(
+        RepartoCargo(
+            item_id=item.id,
+            sesion_id=contexto.grupal.id,
+            miembro_id=contexto.miembro.id,
+            parte_pb=PARTE_COMPLETA_PB,
+            posicion=1,
+        )
+    )
+    await recalcular_total(sesion, orden)
+    contexto.grupal.ultima_actividad_en = ahora or _ahora()
+    return item
+
+
+async def agregar(
+    sesion: AsyncSession,
+    invitado: Invitado,
+    platillo_id: UUID,
+    cantidad: int = 1,
+    notas: str | None = None,
+    *,
+    ahora: datetime | None = None,
+) -> ItemOrden:
+    """Agrega un platillo a la orden que el comensal arma (la crea si no tiene). Confirma."""
+    # Lo que no necesita la base se valida antes de abrir la transacción: un 422 no deshace nada
+    # (un `rollback()` expira lo que el llamador ya tenía cargado, regla 21 de /pruebas).
+    cantidad = _validar_cantidad(cantidad)
+    notas = _validar_notas(notas)
+
+    async def cuerpo() -> ItemOrden:
+        contexto = await bloquear_para_pedir(sesion, invitado)
+        return await insertar_item(sesion, contexto, platillo_id, cantidad, notas, ahora=ahora)
+
+    return await _una_transaccion(sesion, invitado, cuerpo)
+
+
+async def _item_de_mi_orden(
+    sesion: AsyncSession, contexto: Contexto, item_id: UUID
+) -> tuple[OrdenPersonal, ItemOrden]:
+    orden = await orden_viva(sesion, contexto.miembro.id)
+    if orden is None:
+        raise _no_encontrado()
+    item = await sesion.scalar(
+        select(ItemOrden)
+        .where(
+            ItemOrden.id == item_id,
+            ItemOrden.orden_id == orden.id,
+            # Un ítem cancelado por el personal no se reescribe ni se borra, ni siquiera si la
+            # orden volvió a armarse: conserva quién y cuándo (AC-31.5, regla dura 9).
+            ItemOrden.estado == "vigente",
+        )
+        .execution_options(populate_existing=True)
+    )
+    if item is None:
+        raise _no_encontrado()
+    if orden.bloqueada:
+        raise orden_bloqueada()
+    return orden, item
+
+
+async def modificar(
+    sesion: AsyncSession,
+    invitado: Invitado,
+    item_id: UUID,
+    *,
+    cantidad: int | None = None,
+    notas: str | None | EllipsisType = ...,
+    ahora: datetime | None = None,
+) -> ItemOrden:
+    """Cambia la cantidad o la nota (`notas=None` la borra; sin pasarla, no cambia). El precio
+    no se toca aquí: es el de cuando se agregó hasta que `refrescar_precios` lo actualice al
+    confirmar (AC-10.4). **Subir** la cantidad es pedir más: el platillo tiene que seguir en el
+    menú y disponible, como en `agregar` (404 o 409 `PLATILLO_NO_DISPONIBLE`); bajarla o cambiar
+    sólo la nota siempre se puede, para reducir lo que ya no hay. Confirma."""
+    nueva_cantidad = None if cantidad is None else _validar_cantidad(cantidad)
+    nuevas_notas = notas if isinstance(notas, EllipsisType) else _validar_notas(notas)
+
+    async def cuerpo() -> ItemOrden:
+        contexto = await bloquear_para_pedir(sesion, invitado)
+        orden, item = await _item_de_mi_orden(sesion, contexto, item_id)
+        if nueva_cantidad is not None:
+            if nueva_cantidad > item.cantidad:
+                await _platillo_para_pedir(sesion, contexto.grupal.restaurante_id, item.platillo_id)
+            item.cantidad = nueva_cantidad
+            item.subtotal = _subtotal(item.precio_unitario, nueva_cantidad)
+        if not isinstance(nuevas_notas, EllipsisType):
+            item.notas = nuevas_notas
+        await recalcular_total(sesion, orden)
+        contexto.grupal.ultima_actividad_en = ahora or _ahora()
+        return item
+
+    return await _una_transaccion(sesion, invitado, cuerpo)
+
+
+async def quitar(
+    sesion: AsyncSession, invitado: Invitado, item_id: UUID, *, ahora: datetime | None = None
+) -> OrdenPersonal:
+    """Quita el ítem de la orden que se arma (su reparto cae en cascada). Devuelve la orden con
+    el total recalculado. Confirma."""
+
+    async def cuerpo() -> OrdenPersonal:
+        contexto = await bloquear_para_pedir(sesion, invitado)
+        orden, item = await _item_de_mi_orden(sesion, contexto, item_id)
+        await sesion.delete(item)
+        await recalcular_total(sesion, orden)
+        contexto.grupal.ultima_actividad_en = ahora or _ahora()
+        return orden
+
+    return await _una_transaccion(sesion, invitado, cuerpo)
+
+
+# ---------------------------------------------------------------------------
+# Precio que cambió (AC-10.4)
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class CambioPrecio:
+    item_id: UUID
+    platillo_id: UUID
+    nombre: str
+    anterior: Decimal
+    nuevo: Decimal
+
+
+async def refrescar_precios(sesion: AsyncSession, orden: OrdenPersonal) -> list[CambioPrecio]:
+    """Pone en cada ítem vigente el precio que el platillo tiene **ahora** y recalcula
+    subtotales y total; devuelve lo que cambió para advertirlo (AC-10.4). No confirma: T-3.2
+    la llama en su transacción, con los candados del protocolo, justo antes de bloquear la
+    orden. Que un platillo ya no esté disponible lo decide quien confirma."""
+    if orden.bloqueada:
+        raise orden_bloqueada()
+    filas = (
+        await sesion.execute(
+            select(ItemOrden, Platillo)
+            .join(Platillo, Platillo.id == ItemOrden.platillo_id)
+            .where(ItemOrden.orden_id == orden.id, ItemOrden.estado == "vigente")
+            .order_by(ItemOrden.id)
+            .execution_options(populate_existing=True)
+        )
+    ).all()
+    cambios: list[CambioPrecio] = []
+    for item, platillo in filas:
+        vigente = Decimal(platillo.precio)
+        if vigente != item.precio_unitario:
+            cambios.append(
+                CambioPrecio(item.id, platillo.id, platillo.nombre, item.precio_unitario, vigente)
+            )
+            item.precio_unitario = vigente
+            item.subtotal = _subtotal(vigente, item.cantidad)
+    await recalcular_total(sesion, orden)
+    return cambios
+
+
+# ---------------------------------------------------------------------------
+# Lectura de la orden del miembro (fuera de la foto compartida)
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class LineaDeOrden:
+    """Forma de `app.schemas.orden.ItemDeOrden`."""
+
+    id: UUID
+    platillo_id: UUID
+    nombre: str
+    cantidad: int
+    notas: str | None
+    precio_unitario: Decimal
+    subtotal: Decimal
+
+
+@dataclass(frozen=True)
+class OrdenDeMiembro:
+    """Forma de `app.schemas.orden.MiOrden`."""
+
+    id: UUID
+    estado: str
+    items: list[LineaDeOrden]
+    subtotal: Decimal
+
+
+async def mi_orden(sesion: AsyncSession, invitado: Invitado) -> OrdenDeMiembro | None:
+    """La orden viva del miembro (`armando` o `confirmada`), o `None`. Sólo lectura, sin
+    candados; los ítems cancelados por el personal no salen."""
+    orden = await sesion.scalar(
+        select(OrdenPersonal).where(
+            OrdenPersonal.miembro_id == invitado.miembro_id,
+            OrdenPersonal.sesion_id == invitado.sesion_id,
+            OrdenPersonal.estado.in_(ESTADOS_ORDEN_VIVA),
+        )
+    )
+    if orden is None:
+        return None
+    filas = (
+        await sesion.execute(
+            select(ItemOrden, Platillo.nombre)
+            .join(Platillo, Platillo.id == ItemOrden.platillo_id)
+            .where(ItemOrden.orden_id == orden.id, ItemOrden.estado == "vigente")
+            .order_by(ItemOrden.id)
+        )
+    ).all()
+    lineas = [
+        LineaDeOrden(
+            i.id, i.platillo_id, nombre, i.cantidad, i.notas, i.precio_unitario, i.subtotal
+        )
+        for i, nombre in filas
+    ]
+    return OrdenDeMiembro(
+        orden.id, orden.estado, lineas, sum((x.subtotal for x in lineas), Decimal("0"))
+    )
+
+
+# ---------------------------------------------------------------------------
+# Cuenta sobre el reparto, en centavos (Spec 001 §7)
+# ---------------------------------------------------------------------------
+
+
+def a_centavos(importe: Decimal) -> int:
+    """Pesos con dos decimales → centavos enteros, exacto."""
+    centavos = importe * 100
+    if centavos != centavos.to_integral_value():
+        raise ValueError(f"{importe} tiene más de dos decimales")
+    return int(centavos)
+
+
+def repartir(subtotal_centavos: int, partes: Sequence[tuple[int, int]]) -> list[int]:
+    """Reparte `subtotal_centavos` entre `partes` = [(posicion, parte_pb)], en el orden dado.
+
+    Cada parte recibe `⌊subtotal × parte_pb / 10000⌋`; el resto (lo que falta para
+    `⌊subtotal × Σparte_pb / 10000⌋`) va a la de mayor `posicion` (Spec 001 §7: «el resto, a
+    la última fila»). Si las partes suman 10000, el resultado suma exactamente el subtotal.
+    No depende del orden de entrada **mientras las posiciones sean distintas**; con una
+    `posicion` repetida en la cima, el resto va a la última de ellas en el orden dado. La base no
+    lo impide (sólo es único `(item_id, miembro_id)`), así que `consumo_por_miembro` ordena por
+    `(posicion, id)` y su resultado es el mismo en cada lectura."""
+    if subtotal_centavos < 0:
+        raise ValueError("subtotal negativo")
+    if not partes:
+        return []
+    if any(not 1 <= pb <= PARTE_COMPLETA_PB for _, pb in partes):
+        raise ValueError("parte fuera de 1..10000")
+    suma_pb = sum(pb for _, pb in partes)
+    if suma_pb > PARTE_COMPLETA_PB:
+        raise ValueError("las partes pasan del 100 %")
+    importes = [subtotal_centavos * pb // PARTE_COMPLETA_PB for _, pb in partes]
+    resto = subtotal_centavos * suma_pb // PARTE_COMPLETA_PB - sum(importes)
+    ultima = max(range(len(partes)), key=lambda i: (partes[i][0], i))
+    importes[ultima] += resto
+    return importes
+
+
+@dataclass(frozen=True)
+class Consumo:
+    """La cuenta de la mesa repartida por comensal, en centavos.
+
+    `por_miembro` tiene a todo miembro no retirado (aunque sea con 0). Lo que no tiene
+    responsable **no se descarta**: la parte de un cargo que cae en un comensal retirado, la de
+    un cargo sin filas de reparto y lo que falta cuando sus partes no llegan al 100 % suman
+    `sin_responsable_centavos`, y sus cargos van en `cargos_sin_responsable`. T-3.8 no deja
+    cerrar ni limpiar la mesa mientras haya algo ahí. Siempre:
+    `sum(por_miembro.values()) + sin_responsable_centavos == total_centavos`."""
+
+    por_miembro: dict[UUID, int]
+    sin_responsable_centavos: int
+    cargos_sin_responsable: tuple[UUID, ...]
+    total_centavos: int
+
+
+async def consumo_por_miembro(
+    sesion: AsyncSession, sesion_id: UUID, *, incluir_sin_confirmar: bool = False
+) -> Consumo:
+    """Consumo en centavos de cada comensal de la sesión, calculado sobre `reparto_cargo`.
+
+    Cuenta los cargos vigentes (sin `cancelado_personal`) de órdenes confirmadas, enviadas o
+    cerradas; con `incluir_sin_confirmar=True`, también los de la orden que se arma (el total
+    estimado). Lo que no tiene responsable vivo va aparte (ver `Consumo`). Lee los cargos y los
+    miembros en dos sentencias: para una foto coherente (cerrar la cuenta o la mesa), quien llama
+    ya tiene el candado de la sesión (T-3.8, bajo `FOR UPDATE`); sin él, el resultado es un
+    estimado que puede mezclar dos instantes. Un cargo cuyas partes
+    pasan del 100 % es 409 `REPARTO_INCONSISTENTE` con el cargo en `detalles` (lo más simple:
+    no hay una cuenta correcta que mostrar, y T-3.8 no cierra la mesa con ese error). La propina
+    y el tope del total son de T-3.8."""
+    estados_orden = ("confirmada", "enviada", "cerrada") + (
+        ("armando",) if incluir_sin_confirmar else ()
+    )
+    # Desde el ítem, con el reparto por LEFT JOIN: un cargo sin filas también cuenta.
+    filas = (
+        await sesion.execute(
+            select(
+                ItemOrden.id,
+                ItemOrden.subtotal,
+                RepartoCargo.posicion,
+                RepartoCargo.parte_pb,
+                RepartoCargo.miembro_id,
+            )
+            .join(OrdenPersonal, OrdenPersonal.id == ItemOrden.orden_id)
+            .outerjoin(RepartoCargo, RepartoCargo.item_id == ItemOrden.id)
+            .where(
+                OrdenPersonal.sesion_id == sesion_id,
+                ItemOrden.estado == "vigente",
+                OrdenPersonal.estado.in_(estados_orden),
+            )
+            .order_by(ItemOrden.id, RepartoCargo.posicion, RepartoCargo.id)
+        )
+    ).all()
+    miembros = (
+        await sesion.execute(
+            select(MiembroSesion.id, MiembroSesion.estado).where(
+                MiembroSesion.sesion_id == sesion_id
+            )
+        )
+    ).all()
+    consumo: dict[UUID, int] = {m: 0 for m, estado in miembros if estado != "retirado"}
+    subtotales: dict[UUID, int] = {}
+    partes: dict[UUID, list[tuple[int, int, UUID]]] = defaultdict(list)
+    for item_id, subtotal, posicion, parte_pb, miembro_id in filas:
+        subtotales[item_id] = a_centavos(subtotal)
+        if miembro_id is not None:
+            partes[item_id].append((posicion, parte_pb, miembro_id))
+    sin_responsable = 0
+    huerfanos: list[UUID] = []
+    for item_id, subtotal_centavos in subtotales.items():
+        filas_cargo = partes.get(item_id, [])
+        if sum(pb for _, pb, _ in filas_cargo) > PARTE_COMPLETA_PB:
+            raise reparto_inconsistente(item_id)
+        importes = repartir(subtotal_centavos, [(p, pb) for p, pb, _ in filas_cargo])
+        suelto = subtotal_centavos - sum(importes)
+        for (_, _, miembro_id), importe in zip(filas_cargo, importes, strict=True):
+            if miembro_id in consumo:
+                consumo[miembro_id] += importe
+            else:
+                suelto += importe
+        if suelto:
+            sin_responsable += suelto
+            huerfanos.append(item_id)
+    return Consumo(consumo, sin_responsable, tuple(huerfanos), sum(subtotales.values()))
