@@ -4,11 +4,16 @@
 hace `LISTEN carta_mesa, carta_restaurante` (el disparador `fn_avisar_cambio` de T-3.0 manda el
 id de la sesión o del restaurante al confirmar). Lo que no tiene forma de UUID se ignora. Si la
 conexión se pierde (cierre del servidor o un `SELECT 1` de sondeo sin respuesta en 5 s), se
-reconecta con retroceso. Mientras está caída:
+reconecta con retroceso. Una conexión **congelada** (el servidor no contesta ni cierra) se
+detecta con el `SELECT 1` de cada `SONDEO_ESCUCHA_S` (5 s) que no vuelve en `PLAZO_SONDEO_S`
+(3 s): en el peor caso el worker se cree sano ≤ 8 s y sirve hasta entonces una foto vieja de su
+memoria de 60 s (revisión de T-3.20, B3). Mientras está caída:
 
 - la memoria de estados (`sesion.cache_estados`) vuelve a vivir 2 s y se vacía: este worker
   ya no se entera de las escrituras de los demás;
 - `/ready` responde 503 `ESCUCHA_DETENIDA` si lleva caída más de `CAIDA_MAXIMA_S`.
+- tampoco las escrituras de **este** worker llegan a sus líneas: el aviso sale de la base;
+  se ponen al día con el reparto al recuperarla o con el latido con versión.
 
 Al recuperarla vacía la memoria otra vez (pudo perder avisos), la memoria vuelve a 60 s y
 **reparte** un aviso a cada clave con líneas abiertas a lo largo de `REPARTO_S` (≈ 30 s), no
@@ -96,8 +101,8 @@ VARIACION_VIDA = 0.2  # 10 min ± 20 %
 
 # Escucha
 CAIDA_MAXIMA_S = 15.0  # `/ready` en 503 pasado esto [supuesto, ADR-018 punto 8]
-SONDEO_ESCUCHA_S = 10.0
-PLAZO_SONDEO_S = 5.0
+SONDEO_ESCUCHA_S = 5.0
+PLAZO_SONDEO_S = 3.0  # una escucha congelada se da por caída en ≤ 8 s (SONDEO + PLAZO)
 PLAZO_CONEXION_S = 5.0
 RETROCESO_S = (0.5, 1.0, 2.0, 4.0, 5.0)
 REPARTO_S = 30.0  # al recuperar la escucha, los avisos se reparten en ≈ 30 s (AC-40.8)
@@ -183,6 +188,13 @@ class Linea:
 
     def tomar_fin(self) -> MotivoFin | None:
         return self._fin
+
+    def ya_mandada(self, etag: str) -> None:
+        """Un latido acaba de llevar `etag`: un `cambio` pendiente con esa misma versión ya no
+        dice nada nuevo (revisión de T-3.20, C3)."""
+        self.ultimo_etag = etag
+        if self._pendiente == etag:
+            self._pendiente = None
 
     def tomar_cambio(self) -> str | None:
         etag, self._pendiente = self._pendiente, None
@@ -491,7 +503,7 @@ async def flujo(
         hola = Hola(
             evento="hola", etag=etag_hola, ventana_reconexion_s=registro_.ventana_reconexion()
         )
-        linea.ultimo_etag = etag_hola
+        linea.ya_mandada(etag_hola)
         yield sse(hola, retry_ms=RETRY_MS)
         latido = settings.LINEA_LATIDO_S
         fin_de_vida = reloj() + vida_de_linea(settings.LINEA_VIDA_S)
@@ -519,12 +531,18 @@ async def flujo(
                     yield sse(mensaje)
                     ultimo_mensaje = reloj()
                     if mensaje.etag is not None:
-                        linea.ultimo_etag = mensaje.etag
+                        linea.ya_mandada(mensaje.etag)
                 continue
             await linea.esperar(min(ultimo_mensaje + latido, fin_de_vida) - ahora)
     finally:
         linea.cerrar()
         registro_.cerrar(linea)
+
+
+async def solo_fin(motivo: MotivoFin) -> AsyncGenerator[bytes, None]:
+    """La «línea» de quien ya no vale al abrirla (p. ej. un comensal retirado): sólo `fin`,
+    sin `hola` ni registro. Un 401 haría que el teléfono vuelva a entrar solo (T-2.4)."""
+    yield sse(Fin(evento="fin", motivo=motivo))
 
 
 async def _latido(linea: Linea) -> Latido | Fin:

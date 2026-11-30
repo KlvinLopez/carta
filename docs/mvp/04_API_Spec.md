@@ -35,7 +35,7 @@ Todas las respuestas de error usan la misma envoltura. Nunca se devuelven trazas
 |---|---|---|
 | 400 | Petición malformada (cabeceras, multipart) | `PAYLOAD_INVALIDO` |
 | 401 | Falta credencial o expiró | `TOKEN_EXPIRADO`, `SIN_CREDENCIAL` |
-| 403 | Credencial válida, acción no permitida | `ORDEN_AJENA`, `ORDEN_BLOQUEADA` |
+| 403 | Credencial válida, acción no permitida | `ORDEN_AJENA`, `ORDEN_BLOQUEADA`, `LINEA_NO_PERMITIDA` (una navegación o una petición de otro sitio a una línea de avisos, T-3.20) |
 | 404 | No existe **o** no es visible para quien pregunta | `MESA_NO_ENCONTRADA`, `RECURSO_NO_ENCONTRADO` |
 | 408 | El cliente no terminó de enviar el cuerpo dentro del plazo (subidas) | `SUBIDA_INCOMPLETA` |
 | 409 | Conflicto de estado | `SESION_YA_ENVIADA`, `ORDEN_VACIA`, `CODIGOS_CAMBIADOS` (un código de mesa cambió mientras se preparaba el PDF), `MESA_INACTIVA`, `IMPORTACION_EN_CURSO` (ya hay importaciones pendientes o procesándose para el restaurante) |

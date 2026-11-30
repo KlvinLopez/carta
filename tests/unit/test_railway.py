@@ -38,6 +38,7 @@ VARIABLES_API: dict[str, str | None] = {
     "DOMINIO": "staging.carta.cooking",
     "ENTORNO": "staging",
     "WORKERS": "2",
+    "RAILWAY_DEPLOYMENT_DRAINING_SECONDS": "5",
 }
 OCULTOS = (
     SECRETO_SIN_SELLAR,
@@ -422,9 +423,7 @@ def test_las_listas_de_variables_son_explicitas() -> None:
         "RESPALDO_CLAVE_AGE": "age1snv8uknzuhdupcpkh8dljw39979dlcjdr0x9p5ck68xgeqn09y6qj267mk",
         "RAILWAY_DEPLOYMENT_DRAINING_SECONDS": "5",
     }
-    assert railway.SE_CREAN_DESDE_AQUI == {
-        "api": frozenset({"RAILWAY_DEPLOYMENT_DRAINING_SECONDS"})
-    }
+    assert railway.SOLO_EN == {"RAILWAY_DEPLOYMENT_DRAINING_SECONDS": "api"}
     assert railway.VALOR_EN_RANGO == {"WORKERS": range(1, 9), "RESPALDO_DIAS": range(1, 366)}
     assert railway.SOLO_LECTURA == {"VITE_FIREBASE_APP_ID", "CLOUDFLARE_ZONE_ID"}
     assert railway.VARIABLES_NO_SECRETAS == {
@@ -927,17 +926,40 @@ def test_los_valores_fijos_son_los_de_la_guia_de_railway() -> None:
             assert f"{nombre}={valor}" in guia, nombre
 
 
-def test_la_variable_de_drenado_se_crea_en_api_si_falta() -> None:
-    """T-3.20: la maestra la fija tras fusionar; sólo en `api` y sólo al valor de la guía."""
-    nombre = "RAILWAY_DEPLOYMENT_DRAINING_SECONDS"
+DRENADO = "RAILWAY_DEPLOYMENT_DRAINING_SECONDS"
+
+
+def test_la_variable_de_drenado_no_se_crea_y_sola_es_de_api(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """T-3.20 (revisión, B2): no se crea desde aquí (la crea Calvin en el panel); se corrige
+    sólo en `api`, sólo al valor de la guía y sólo si ya existe."""
     falso = RailwayFalso()
-    falso.variables[API].pop(nombre, None)
-    codigo, _ = correr(falso, "variable", "api", nombre, "0", "--sin-desplegar")
-    assert codigo == 2 and nombre not in falso.variables[API]
-    codigo, _ = correr(falso, "variable", "respaldo", nombre, "5", "--sin-desplegar")
-    assert codigo == 2 and "variableUpsert" not in falso.campos()
-    codigo, _ = correr(falso, "variable", "api", nombre, "5", "--sin-desplegar")
-    assert codigo == 0 and falso.variables[API][nombre] == "5"
+    falso.variables[API].pop(DRENADO)
+    codigo, _ = correr(falso, "variable", "api", DRENADO, "5", "--sin-desplegar")
+    assert codigo == 2 and DRENADO not in falso.variables[API]
+    assert f"api no tiene la variable {DRENADO}" in capsys.readouterr().err
+    falso.variables[RESPALDO][DRENADO] = "0"  # en respaldo no se toca aunque exista
+    codigo, _ = correr(falso, "variable", "respaldo", DRENADO, "5", "--sin-desplegar")
+    assert codigo == 2 and falso.variables[RESPALDO][DRENADO] == "0"
+    assert "variableUpsert" not in falso.campos()
+    falso.variables[API][DRENADO] = "0"
+    codigo, _ = correr(falso, "variable", "api", DRENADO, "4", "--sin-desplegar")
+    assert codigo == 2 and falso.variables[API][DRENADO] == "0"
+    codigo, _ = correr(falso, "variable", "api", DRENADO, "5", "--sin-desplegar")
+    assert codigo == 0 and falso.variables[API][DRENADO] == "5"
+
+
+@pytest.mark.parametrize("valor", [None, "0"])
+def test_estado_avisa_si_api_no_tiene_el_drenado_de_la_guia(valor: str | None) -> None:
+    falso = RailwayFalso()
+    if valor is None:
+        falso.variables[API].pop(DRENADO)
+    else:
+        falso.variables[API][DRENADO] = valor
+    codigo, salida = correr(falso, "estado", "--estricto")
+    assert codigo == 1
+    assert f"api: {DRENADO} falta o no es 5" in salida
 
 
 def test_variable_solo_corrige_una_que_el_servicio_ya_tiene(

@@ -33,7 +33,7 @@ Antes del primer restaurante y cada vez que cambie algo del camino crítico (ses
 
 ## Líneas de avisos en staging (ADR-018, verificaciones 1, 2, 5, 6b y 6c; T-3.20)
 
-Las corre la **maestra** después de fusionar T-3.20 a `master` y de que staging despliegue, desde la sesión (fuera de Railway) y nunca contra producción (el generador se niega). Antes: `RAILWAY_DEPLOYMENT_DRAINING_SECONDS=5` en `api` (`uv run python scripts/railway.py variable api RAILWAY_DEPLOYMENT_DRAINING_SECONDS 5 --esperar`) y un restaurante de prueba en staging con al menos 3 mesas cuyos códigos van, uno por línea, en un archivo fuera del repositorio (`$CODIGOS`; los códigos no se suben). Generador: `pruebas/carga/local/eventos/lineas.mjs` (Node 22, sin dependencias). Resultados en `docs/plan/perf/AAAA-MM-DD-lineas-staging.md` con el commit desplegado.
+Las corre la **maestra** después de fusionar T-3.20 a `master` y de que staging despliegue, desde la sesión (fuera de Railway) y nunca contra producción (el generador se niega). Antes: `RAILWAY_DEPLOYMENT_DRAINING_SECONDS=5` en `api` (la crea Calvin en el panel; `scripts/railway.py estado` avisa si falta) y un restaurante de prueba en staging con al menos 3 mesas cuyos códigos van, uno por línea, en un archivo fuera del repositorio (`$CODIGOS`; los códigos no se suben). Generador: `pruebas/carga/local/eventos/lineas.mjs` (Node 22, sin dependencias). Resultados en `docs/plan/perf/AAAA-MM-DD-lineas-staging.md` con el commit desplegado.
 
 ```bash
 cd pruebas/carga/local/eventos

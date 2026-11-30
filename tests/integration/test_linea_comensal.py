@@ -492,3 +492,136 @@ async def test_el_log_no_lleva_el_codigo_de_mesa(
     registros = "\n".join(f"{r.getMessage()} {getattr(r, 'ruta', '')}" for r in caplog.records)
     assert "/api/v1/p/sesion/eventos" in registros
     assert mesa.codigo not in registros
+
+
+# ---------------------------------------------------------------------------
+# Ronda de revisión (B1, C1, mutaciones 07 y 25)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.ac("AC-40.11")
+async def test_un_retirado_no_abre_linea(mesa: MesaConfirmada, http: AsyncClient) -> None:
+    """B1: sólo `fin` (`retirado`), sin `hola` ni registro; no 401 (el teléfono volvería a
+    entrar solo con la reentrada de T-2.4 después de que el personal lo quitó)."""
+    token = await entrar(http, mesa.codigo)
+    invitado = verificar_token_invitado(token)
+    # Tres líneas suyas de antes, sin escucha: no se enteran del retiro (se cerrarían en su
+    # siguiente latido). Abrir otra no debe registrarla: si contara, cerraría la más antigua
+    # con `fin` (`reemplazada`).
+    viejas = [await LineaCruda(token).abrir() for _ in range(3)]
+    for vieja in viejas:
+        await vieja.siguiente()
+    await _retirar(invitado.sesion_id, invitado.miembro_id)
+    servicio_sesion.cache_estados.invalidar(invitado.sesion_id)
+    linea = await LineaCruda(token).abrir()
+    await linea.esperar_fin()
+    await viejas[0].nada_en(0.3)
+    assert avisos.registro.total == 3
+    for vieja in viejas:
+        await vieja.cerrar()
+    assert linea.estado == 200
+    assert linea.cabeceras_respuesta["content-type"].startswith("text/event-stream")
+    mensajes = []
+    while not linea.mensajes.empty():
+        mensajes.append(linea.mensajes.get_nowait())
+    assert [(m.evento, m.datos) for m in mensajes] == [
+        ("fin", {"evento": "fin", "motivo": "retirado"})
+    ]
+    assert avisos.registro.total == 0
+
+
+@pytest.mark.parametrize(
+    "cabeceras",
+    [
+        {"Sec-Fetch-Mode": "navigate", "Sec-Fetch-Site": "cross-site"},
+        {"Sec-Fetch-Mode": "navigate", "Sec-Fetch-Site": "same-origin"},
+        {"Sec-Fetch-Mode": "cors", "Sec-Fetch-Site": "cross-site"},
+    ],
+)
+async def test_una_navegacion_o_otro_sitio_no_abre_linea(
+    mesa: MesaConfirmada, http: AsyncClient, cabeceras: dict[str, str]
+) -> None:
+    """C1: la cookie `SameSite=Lax` viaja en una navegación desde otro sitio; tres de ellas
+    cerrarían la línea real con `fin` (`reemplazada`)."""
+    token = await entrar(http, mesa.codigo)
+    real = await LineaCruda(token).abrir()
+    try:
+        await real.siguiente()
+        for _ in range(3):
+            ajena = await LineaCruda(token, cabeceras).abrir()
+            await ajena.esperar_fin()
+            assert ajena.estado == 403 and b'"LINEA_NO_PERMITIDA"' in ajena.cuerpo
+            assert ajena.cabeceras_respuesta["cache-control"] == "no-store"
+        await real.nada_en(0.3)
+        assert not real.terminada and avisos.registro.total == 1
+    finally:
+        await real.cerrar()
+
+
+async def test_el_eventsource_del_mismo_origen_si_abre_linea(
+    mesa: MesaConfirmada, http: AsyncClient
+) -> None:
+    token = await entrar(http, mesa.codigo)
+    propias = {"Sec-Fetch-Mode": "cors", "Sec-Fetch-Site": "same-origin"}
+    linea = await LineaCruda(token, propias).abrir()
+    try:
+        assert linea.estado == 200 and (await linea.siguiente()).evento == "hola"
+    finally:
+        await linea.cerrar()
+
+
+@pytest.mark.ac("AC-40.2")
+async def test_un_cambio_entre_abrir_y_leer_no_se_pierde(
+    mesa: MesaConfirmada,
+    http: AsyncClient,
+    escucha: avisos.Escucha,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Mutación 07: la lectura del `hola` ve el estado viejo y la escritura confirma (y su
+    aviso llega) antes de que la línea empiece a mandar. Suscrita antes de leer, la línea
+    recibe el `cambio`; suscrita después, se perdería."""
+    ana = await entrar(http, mesa.codigo)
+    beto = await entrar(http, mesa.codigo)
+    original = servicio_sesion.estado
+    llamadas = 0
+
+    async def lenta(sesion: object, invitado: Invitado) -> servicio_sesion.FotoEstado:
+        nonlocal llamadas
+        llamadas += 1
+        foto = await original(sesion, invitado)  # type: ignore[arg-type]
+        if llamadas == 2:  # la lectura del `hola`, ya suscrita
+            recibidos = escucha.avisos_recibidos
+            await _alias(http, beto, "Beto a mitad")
+            limite = time.monotonic() + 5
+            while escucha.avisos_recibidos == recibidos:
+                assert time.monotonic() < limite
+                await asyncio.sleep(0.01)
+            await asyncio.sleep(0.2)  # el reparto del aviso ya corrió
+        return foto
+
+    monkeypatch.setattr(servicio_sesion, "estado", lenta)
+    linea = await LineaCruda(ana).abrir()
+    try:
+        hola = await linea.siguiente()
+        monkeypatch.setattr(servicio_sesion, "estado", original)
+        nueva = await etag_actual(http, ana)
+        assert hola.datos["etag"] != nueva  # el `hola` salió con la versión vieja
+        cambio = await linea.siguiente()
+        assert cambio.evento == "cambio" and cambio.datos["etag"] == nueva
+    finally:
+        await linea.cerrar()
+
+
+async def test_una_linea_abierta_no_retiene_conexiones_del_pool(
+    mesa: MesaConfirmada, http: AsyncClient
+) -> None:
+    """Mutación 25: la sesión de la petición se suelta antes de empezar a mandar."""
+    from app.db.database import engine
+
+    token = await entrar(http, mesa.codigo)
+    linea = await LineaCruda(token).abrir()
+    try:
+        await linea.siguiente()
+        assert engine.pool.checkedout() == 0  # type: ignore[attr-defined]
+    finally:
+        await linea.cerrar()

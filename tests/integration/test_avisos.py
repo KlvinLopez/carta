@@ -10,6 +10,8 @@ frente a una lectura que empezó antes de una escritura.
 from __future__ import annotations
 
 import asyncio
+import gc
+import logging
 import time
 from collections.abc import AsyncIterator
 from typing import Any
@@ -132,9 +134,13 @@ async def test_lo_que_no_es_un_uuid_se_ignora(
     recibidos = escucha.avisos_recibidos
     for carga in ("x", "", "' OR 1=1", str(uuid4()).upper(), "{" + str(uuid4()) + "}"):
         await _notificar(esquema_migrado, avisos.CANAL_MESA, carga)
-    valido = str(uuid4())
+    valido = str(uuid4())  # el último: al llegar éste ya llegaron los demás (en orden)
     await _notificar(esquema_migrado, avisos.CANAL_RESTAURANTE, valido)
-    await esperar(lambda: escucha.avisos_recibidos == recibidos + 1)
+    await esperar(lambda: escucha.avisos_recibidos >= recibidos + 1)
+    await asyncio.sleep(0.1)
+    # C5: ninguno de los inválidos contó (con la forma sin comprobar, los dos UUID con otra
+    # escritura habrían contado) y la escucha sigue sana.
+    assert escucha.avisos_recibidos == recibidos + 1
     assert escucha.sana
 
 
@@ -190,7 +196,7 @@ async def test_al_recuperarla_los_avisos_se_reparten_en_el_plazo(
     )
     inicio = bucle.time()
     assert registro.repartir(1.0) == 20
-    await asyncio.sleep(1.2)
+    await esperar(lambda: len(llegadas) == 20, 3)  # C4: hasta que lleguen, sin plazo fijo
     assert sorted(c for _, c in llegadas) == sorted(claves)
     momentos = sorted(t - inicio for t, _ in llegadas)
     assert momentos[0] < 0.1 and 0.85 <= momentos[-1] <= 1.1
@@ -338,6 +344,7 @@ async def test_un_fallo_de_lectura_no_tumba_la_linea(
     http: AsyncClient,
     escucha: avisos.Escucha,
     monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     token = await entrar(http, mesa.codigo)
     linea = await LineaCruda(token).abrir()
@@ -349,9 +356,12 @@ async def test_un_fallo_de_lectura_no_tumba_la_linea(
             raise ConnectionError("la base no contesta")
 
         monkeypatch.setattr(avisos.registro.mesa, "lector", falla)
+        caplog.set_level(logging.ERROR, logger="asyncio")
         await _alias(http, token, "Sin aviso")
         await linea.nada_en(0.5)
         assert not linea.terminada
+        gc.collect()  # una tarea que murió con excepción lo dice al recogerse
+        assert "exception was never retrieved" not in caplog.text
         monkeypatch.setattr(avisos.registro.mesa, "lector", original)
         await _alias(http, token, "Con aviso")
         assert (await linea.siguiente()).datos["etag"] == await etag_actual(http, token)
@@ -365,3 +375,285 @@ def test_los_plazos_por_defecto_son_los_del_adr() -> None:
     assert avisos.CAIDA_MAXIMA_S == 15.0
     assert avisos.REPARTO_S == 30.0
     assert (avisos.MAX_POR_IDENTIDAD, avisos.MAX_POR_IP, avisos.MAX_POR_WORKER) == (3, 300, 6000)
+
+
+# ---------------------------------------------------------------------------
+# Ronda de revisión (B3, B4, C3)
+# ---------------------------------------------------------------------------
+
+
+def test_la_escucha_congelada_se_detecta_en_8_s_o_menos() -> None:
+    """B3: un backend congelado no cierra la conexión; el sondeo lo nota."""
+    assert avisos.SONDEO_ESCUCHA_S + avisos.PLAZO_SONDEO_S <= 8.0
+
+
+@pytest.mark.timeout(30)
+async def test_una_escucha_congelada_pasa_a_caida_en_sondeo_mas_plazo(
+    escucha: avisos.Escucha,
+) -> None:
+    """B3: con los plazos de verdad, la sonda que se cuelga deja la escucha caída (y la
+    memoria en 2 s) en ≤ SONDEO + PLAZO."""
+    assert escucha.sondeo == avisos.SONDEO_ESCUCHA_S
+    colgada = asyncio.Event()
+
+    async def sonda(_conexion: asyncpg.Connection) -> None:
+        colgada.set()
+        await asyncio.sleep(3600)
+
+    escucha._sondear = sonda  # type: ignore[method-assign]
+    inicio = time.monotonic()
+    cota = 8.0  # la del ADR-018 (revisión de T-3.20, B3), no la de las constantes
+    await esperar(lambda: not escucha.sana, cota + 2)
+    assert time.monotonic() - inicio <= cota + 0.5
+    assert colgada.is_set()
+    assert servicio_sesion.cache_estados.vida == 2.0
+
+
+async def _guardar_foto(http: AsyncClient, token: str) -> UUID:
+    await etag_actual(http, token)
+    sesion_id = verificar_token_invitado(token).sesion_id
+    assert servicio_sesion.cache_estados.obtener(sesion_id) is not None
+    return sesion_id
+
+
+async def _alias_directo(token: str, alias: str) -> None:
+    async with async_session() as sesion:
+        await sesion.execute(
+            text("UPDATE miembro_sesion SET alias = :a WHERE id = :m"),
+            {"a": alias, "m": verificar_token_invitado(token).miembro_id},
+        )
+        await sesion.commit()
+
+
+async def test_al_caer_la_escucha_se_vacia_la_memoria(
+    esquema_migrado: str, mesa: MesaConfirmada, http: AsyncClient, escucha: avisos.Escucha
+) -> None:
+    """Mutación 10: la foto de 60 s guardada con la escucha sana no sobrevive a la caída."""
+    token = await entrar(http, mesa.codigo)
+    sesion_id = await _guardar_foto(http, token)
+    antes = await etag_actual(http, token)
+    escucha._retroceso = lambda _i: 2.0  # type: ignore[method-assign]
+    await _matar_escucha(esquema_migrado)
+    await esperar(lambda: not escucha.sana)
+    assert servicio_sesion.cache_estados.obtener(sesion_id) is None
+    await _alias_directo(token, "Sin aviso")
+    assert await etag_actual(http, token) != antes
+
+
+async def test_al_recuperar_la_escucha_se_vacia_la_memoria(
+    esquema_migrado: str, mesa: MesaConfirmada, http: AsyncClient, escucha: avisos.Escucha
+) -> None:
+    """Mutación 10b: una foto leída con la escucha caída (2 s) y una escritura cuyo aviso se
+    perdió: al recuperarla, la foto se olvida."""
+    token = await entrar(http, mesa.codigo)
+    escucha._retroceso = lambda _i: 0.5  # type: ignore[method-assign]
+    recuperaciones = escucha.recuperaciones
+    await _matar_escucha(esquema_migrado)
+    await esperar(lambda: not escucha.sana)
+    sesion_id = await _guardar_foto(http, token)
+    await _alias_directo(token, "Aviso perdido")
+    await esperar(lambda: escucha.recuperaciones > recuperaciones, 5)
+    assert servicio_sesion.cache_estados.obtener(sesion_id) is None
+
+
+@pytest.mark.parametrize(
+    ("entorno", "con"), [("desarrollo", False), ("produccion", False), ("pruebas", True)]
+)
+def test_x_carta_worker_solo_con_entorno_de_pruebas(
+    monkeypatch: pytest.MonkeyPatch, entorno: str, con: bool
+) -> None:
+    """Mutación 16."""
+    from app.main import MiddlewareWorkerDePruebas, create_app
+
+    monkeypatch.setattr(settings, "ENTORNO", entorno)
+    clases = [m.cls for m in create_app().user_middleware]
+    assert (MiddlewareWorkerDePruebas in clases) is con
+
+
+def _foto(restaurante: UUID, *miembros: UUID, retirados: tuple[UUID, ...] = ()) -> Any:
+    return servicio_sesion.FotoEstado(
+        sesion_id=uuid4(),
+        restaurante_id=restaurante,
+        contenido={},
+        huella="h",
+        miembros=frozenset(miembros),
+        retirados=frozenset(retirados),
+    )
+
+
+@pytest.mark.ac("AC-40.11")
+def test_la_version_del_miembro_revalida_restaurante_pertenencia_y_retiro() -> None:
+    """Mutaciones 22 y 22b."""
+    r, ana = uuid4(), uuid4()
+    version = avisos.version_del_miembro(r, ana)
+    assert version(_foto(r, ana)) == _foto(r, ana).etag(ana)
+    for ajena in (_foto(uuid4(), ana), _foto(r, uuid4()), _foto(r, ana, retirados=(ana,))):
+        with pytest.raises(avisos.SinAcceso) as error:
+            version(ajena)
+        assert error.value.motivo == "retirado"
+
+
+def _registro_con(lector: Any) -> avisos.Registro:
+    registro = avisos.Registro()
+    registro.mesa.lector = lector
+    return registro
+
+
+def _abrir(registro: avisos.Registro, clave: UUID, identidad: UUID, **otros: Any) -> avisos.Linea:
+    return registro.abrir(
+        registro.mesa,
+        clave,
+        restaurante_id=otros.get("restaurante", UUID(int=1)),
+        identidad=identidad,
+        ip=otros.get("ip", "203.0.113.1"),
+        version=lambda foto: str(foto),
+        tope_restaurante=otros.get("tope", 1000),
+    )
+
+
+async def test_un_aviso_a_mitad_de_una_lectura_vuelve_a_leer() -> None:
+    """Mutación 37: el segundo aviso llega mientras se lee el primero; hay 2 lecturas y la
+    línea termina con la versión de la última."""
+    estado = {"version": "v1", "lecturas": 0}
+    soltar = asyncio.Event()
+
+    async def lector(_clave: UUID) -> str:
+        estado["lecturas"] += 1
+        version = estado["version"]
+        if estado["lecturas"] == 1:
+            await soltar.wait()
+        return version
+
+    registro = _registro_con(lector)
+    clave = uuid4()
+    linea = _abrir(registro, clave, uuid4())
+    registro.mesa.avisar(clave)
+    await esperar(lambda: estado["lecturas"] == 1)
+    estado["version"] = "v2"
+    registro.mesa.avisar(clave)  # a mitad de la lectura
+    soltar.set()
+    await esperar(lambda: not registro.mesa._tareas)
+    assert estado["lecturas"] == 2
+    assert linea.tomar_cambio() == "v2"
+
+
+async def test_nunca_hay_mas_lecturas_a_la_vez_que_el_tope() -> None:
+    """Mutación 40: 20 mesas avisadas a la vez."""
+    a_la_vez = maximo = 0
+
+    async def lector(_clave: UUID) -> str:
+        nonlocal a_la_vez, maximo
+        a_la_vez += 1
+        maximo = max(maximo, a_la_vez)
+        await asyncio.sleep(0.05)
+        a_la_vez -= 1
+        return "v"
+
+    registro = _registro_con(lector)
+    claves = [uuid4() for _ in range(20)]
+    for clave in claves:
+        _abrir(registro, clave, uuid4())
+    for clave in claves:
+        registro.mesa.avisar(clave)
+    await esperar(lambda: not registro.mesa._tareas, 5)
+    assert maximo == avisos.LECTURAS_SIMULTANEAS
+    assert registro.lecturas_hechas == 20
+
+
+@pytest.mark.ac("AC-40.12")
+def test_el_tope_por_identidad_no_mezcla_miembros() -> None:
+    """Mutación 46: dos miembros de la misma mesa abren 3 líneas cada uno."""
+    registro = _registro_con(None)
+    clave, ana, beto = uuid4(), uuid4(), uuid4()
+    lineas = [_abrir(registro, clave, quien) for quien in (ana, beto) * 3]
+    assert registro.total == 6
+    assert all(linea.tomar_fin() is None for linea in lineas)
+    cuarta = _abrir(registro, clave, ana)
+    assert lineas[0].tomar_fin() == "reemplazada" and registro.total == 6
+    assert all(linea.tomar_fin() is None for linea in lineas[1:]) and cuarta.tomar_fin() is None
+
+
+@pytest.mark.ac("AC-40.12")
+async def test_el_tope_del_restaurante_se_recuenta_cada_minuto(
+    sesion: Any, fabrica_restaurante: Any, fabrica_mesa: Any, fabrica_personal: Any
+) -> None:
+    """Mutaciones 47 y 48: 2 × 12 × mesas activas + 2 × personal activo, recontado al
+    minuto (reloj inyectado)."""
+    reloj = [0.0]
+    registro = avisos.Registro(reloj=lambda: reloj[0])
+    restaurante = await fabrica_restaurante()
+    for _ in range(3):
+        await fabrica_mesa(restaurante)
+    await fabrica_mesa(restaurante, activa=False)
+    for _ in range(2):
+        await fabrica_personal(restaurante)
+    assert await registro.tope_del_restaurante(sesion, restaurante.id) == 2 * 12 * 3 + 2 * 2
+    await fabrica_mesa(restaurante)
+    reloj[0] = 59.0
+    assert await registro.tope_del_restaurante(sesion, restaurante.id) == 76  # aún en memoria
+    reloj[0] = 60.5
+    assert await registro.tope_del_restaurante(sesion, restaurante.id) == 2 * 12 * 4 + 2 * 2
+
+
+def _staging(**extra: Any) -> Any:
+    from app.core.config import Settings
+
+    return Settings(
+        ENTORNO="staging",
+        DOMINIO="staging.carta.cooking",
+        SECRET_KEY="x" * 40,
+        R2_ENDPOINT="https://cuenta.r2.cloudflarestorage.com",
+        R2_ACCESS_KEY_ID="id",
+        R2_SECRET_ACCESS_KEY="secreto",
+        R2_BUCKET_PUBLICO="publico",
+        R2_BUCKET_PRIVADO="privado",
+        R2_URL_PUBLICA="https://img-staging.carta.cooking",
+        **extra,
+    )
+
+
+@pytest.mark.parametrize(
+    ("campo", "valor"),
+    [("LINEA_LATIDO_CON_VERSION", False), ("LINEA_LATIDO_S", 0.5), ("LINEA_VENTANA_MIN_S", 4)],
+)
+def test_en_staging_rigen_los_valores_del_adr(campo: str, valor: Any) -> None:
+    """Mutaciones 15b, 15e y 15f."""
+    from pydantic import ValidationError
+
+    assert _staging().LINEA_LATIDO_CON_VERSION is True  # el resto de la configuración vale
+    with pytest.raises(ValidationError, match=campo):
+        _staging(**{campo: valor})
+
+
+async def test_un_latido_con_la_version_no_la_repite_como_cambio(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """C3: un aviso llega a mitad de la lectura de un latido con su misma versión; el latido
+    la lleva y el `cambio` pendiente ya no sale."""
+    monkeypatch.setattr(settings, "LINEA_LATIDO_S", 1.0)
+    monkeypatch.setattr(settings, "LINEA_VIDA_S", 60.0)
+    leyendo = asyncio.Event()
+    soltar = asyncio.Event()
+    linea_ref: list[avisos.Linea] = []
+
+    async def lector(_clave: UUID) -> str:
+        leyendo.set()
+        linea_ref[0].avisar_cambio("v2")  # el aviso llega a mitad del latido
+        await soltar.wait()
+        return "v2"
+
+    registro = _registro_con(lector)
+    linea = _abrir(registro, uuid4(), uuid4())
+    linea_ref.append(linea)
+    flujo = avisos.flujo(linea, "v1")
+    try:
+        assert b"event: hola" in await anext(flujo)
+        siguiente = asyncio.ensure_future(anext(flujo))
+        await asyncio.wait_for(leyendo.wait(), 3)
+        soltar.set()
+        latido = await asyncio.wait_for(siguiente, 3)
+        assert b"event: latido" in latido and b"v2" in latido
+        otro = await asyncio.wait_for(anext(flujo), 3)
+        assert b"event: latido" in otro  # no un `cambio` con v2
+    finally:
+        await flujo.aclose()

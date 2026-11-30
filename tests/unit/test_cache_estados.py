@@ -11,6 +11,8 @@ from __future__ import annotations
 
 from uuid import UUID, uuid4
 
+import pytest
+
 from app.services import sesion as servicio
 from app.services.sesion import CacheEstados, FotoEstado
 
@@ -97,3 +99,31 @@ def test_la_version_del_miembro_es_una_sola_funcion() -> None:
     foto = _foto(uuid4(), miembros=frozenset({ana, beto}))
     assert servicio.etag_del_miembro(foto, ana) == foto.etag(ana)
     assert servicio.etag_del_miembro(foto, ana) != servicio.etag_del_miembro(foto, beto)
+
+
+def test_reinvalidar_una_mesa_la_vuelve_la_mas_reciente() -> None:
+    """Mutación 13d: A, B, C, otra vez A y una más: se purga B, no A."""
+    cache = CacheEstados(maximo=3)
+    a, b, c, d = (uuid4() for _ in range(4))
+    for mesa in (a, b, c, a, d):
+        cache.invalidar(mesa)
+    assert set(cache._generaciones) == {c, a, d}
+    assert b not in cache._generaciones
+
+
+async def test_foto_de_sesion_toma_la_generacion_antes_de_leer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Mutación 11: una escritura (su aviso) entre `generacion()` y `guardar` deja la memoria
+    vacía aunque la lectura vuelva con la foto vieja."""
+    mesa = uuid4()
+    vieja = _foto(mesa, "vieja")
+
+    async def leer_estado(_sesion: object, sesion_id: UUID) -> FotoEstado:
+        servicio.cache_estados.invalidar(sesion_id)  # llega el aviso mientras se lee
+        return vieja
+
+    monkeypatch.setattr(servicio, "cache_estados", CacheEstados(vida=60.0))
+    monkeypatch.setattr(servicio, "leer_estado", leer_estado)
+    assert await servicio.foto_de_sesion(None, mesa) is vieja  # type: ignore[arg-type]
+    assert servicio.cache_estados.obtener(mesa) is None

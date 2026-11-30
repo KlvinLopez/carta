@@ -17,6 +17,7 @@ from app.api.linea import RespuestaLinea
 from app.api.publico import limites
 from app.api.publico.eventos import origen_de
 from app.api.publico.tope import RutaComensal, RutaEntrar
+from app.core.errores import ErrorCarta
 from app.core.seguridad import (
     Invitado,
     emitir_token_invitado,
@@ -130,7 +131,7 @@ async def estado_de_sesion(
     response_class=RespuestaEventos,
     response_model=None,
     summary="Línea de avisos de la mesa (`text/event-stream`): `hola`, `cambio`, `latido`, `fin`",
-    responses=respuestas_de_linea(MensajeLinea, 401, 410),
+    responses=respuestas_de_linea(MensajeLinea, 401, 403, 410),
 )
 async def linea_de_la_mesa(
     request: Request,
@@ -143,28 +144,50 @@ async def linea_de_la_mesa(
     `GET /p/sesion`) y la ventana de reconexión; después `cambio` con la versión nueva en cada
     aviso, un latido tras 25 s sin ningún otro mensaje, y `fin` si deja de ser de la mesa. Se
     cierra sola a los 10 min ± 20 % (`retry: 3000`: el navegador vuelve solo). 401 sin cookie
-    o con la de otra mesa; 410 `SESION_CERRADA` si la mesa se cerró (no abre línea); 429
+    o con la de otra mesa; 403 `LINEA_NO_PERMITIDA` para una navegación o una petición de otro
+    sitio; un comensal retirado recibe sólo `fin` (sin `hola`); 410 `SESION_CERRADA` si la mesa
+    se cerró (no abre línea); 429
     `DEMASIADAS_LINEAS` con `Retry-After` al pasar un tope de líneas (3 por comensal: la
     cuarta cierra la más antigua)."""
+    # Una navegación (o una petición de otro sitio) lleva la cookie `SameSite=Lax`: tres de
+    # ellas cerrarían la línea real con `fin` (`reemplazada`). Sólo `EventSource` del mismo
+    # origen abre línea; sin estas cabeceras (navegadores viejos, pruebas) se deja pasar.
+    if (
+        request.headers.get("sec-fetch-site") == "cross-site"
+        or request.headers.get("sec-fetch-mode") == "navigate"
+    ):
+        raise ErrorCarta("LINEA_NO_PERMITIDA", "La línea de avisos sólo se abre desde la app.", 403)
+    version = avisos.version_del_miembro(invitado.restaurante_id, invitado.miembro_id)
+    try:
+        version(await servicio.estado(sesion, invitado))
+    except avisos.SinAcceso as sin_acceso:
+        # Ya no vale (retirado): sólo `fin`, sin registrarla ni `hola` (AC-40.11).
+        await sesion.close()
+        return RespuestaLinea(avisos.solo_fin(sin_acceso.motivo), al_cortar=lambda: None)
     registro = avisos.registro
     tope = await registro.tope_del_restaurante(sesion, invitado.restaurante_id)
-    # Suscrita **antes** de leer: un aviso entre la lectura y la suscripción no se pierde.
+    # Suscrita **antes** de leer el `hola`: un aviso entre la lectura y la suscripción no se
+    # pierde (la segunda lectura casi siempre sale de la memoria).
     linea = registro.abrir(
         registro.mesa,
         invitado.sesion_id,
         restaurante_id=invitado.restaurante_id,
         identidad=invitado.miembro_id,
         ip=limites.ip_de_peticion(request),
-        version=avisos.version_del_miembro(invitado.restaurante_id, invitado.miembro_id),
+        version=version,
         tope_restaurante=tope,
     )
     try:
-        foto = await servicio.estado(sesion, invitado)
+        etag = version(await servicio.estado(sesion, invitado))
+    except avisos.SinAcceso as sin_acceso:
+        linea.cerrar()
+        registro.cerrar(linea)
+        await sesion.close()
+        return RespuestaLinea(avisos.solo_fin(sin_acceso.motivo), al_cortar=lambda: None)
     except BaseException:
         linea.cerrar()
         registro.cerrar(linea)
         raise
-    etag = servicio.etag_del_miembro(foto, invitado.miembro_id)
     # La línea dura minutos: no retiene una conexión del pool.
     await sesion.close()
     return RespuestaLinea(avisos.flujo(linea, etag), al_cortar=linea.cerrar)

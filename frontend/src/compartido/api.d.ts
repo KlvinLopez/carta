@@ -100,7 +100,9 @@ export interface paths {
          *     `GET /p/sesion`) y la ventana de reconexión; después `cambio` con la versión nueva en cada
          *     aviso, un latido tras 25 s sin ningún otro mensaje, y `fin` si deja de ser de la mesa. Se
          *     cierra sola a los 10 min ± 20 % (`retry: 3000`: el navegador vuelve solo). 401 sin cookie
-         *     o con la de otra mesa; 410 `SESION_CERRADA` si la mesa se cerró (no abre línea); 429
+         *     o con la de otra mesa; 403 `LINEA_NO_PERMITIDA` para una navegación o una petición de otro
+         *     sitio; un comensal retirado recibe sólo `fin` (sin `hola`); 410 `SESION_CERRADA` si la mesa
+         *     se cerró (no abre línea); 429
          *     `DEMASIADAS_LINEAS` con `Retry-After` al pasar un tope de líneas (3 por comensal: la
          *     cuarta cierra la más antigua).
          */
@@ -4211,6 +4213,15 @@ export interface operations {
             };
             /** @description Falta la credencial o expiró */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description La línea de avisos no se abre desde una navegación ni desde otro sitio (`LINEA_NO_PERMITIDA`) */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

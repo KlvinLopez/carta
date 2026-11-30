@@ -28,8 +28,10 @@ const a = Object.fromEntries(
   }, []),
 );
 const BASE = new URL(a.base ?? "http://127.0.0.1:8000");
-if (/(^|\.)carta\.cooking$/.test(BASE.hostname) && !BASE.hostname.startsWith("staging.")) {
-  console.error("Nunca contra producción (ADR-018, verificación en staging).");
+// Lista blanca (revisión de T-3.20, C2): una lista negra dejaba pasar `carta-produccion.up.railway.app`.
+const PERMITIDOS = new Set(["staging.carta.cooking", "127.0.0.1", "localhost"]);
+if (!PERMITIDOS.has(BASE.hostname)) {
+  console.error(`Sólo contra ${[...PERMITIDOS].join(", ")}; nunca contra producción (ADR-018).`);
   process.exit(2);
 }
 const LOCAL = ["127.0.0.1", "localhost"].includes(BASE.hostname);
