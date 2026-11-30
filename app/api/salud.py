@@ -7,6 +7,8 @@
   Si el procesador de importaciones corre en este worker (T-1.9), añade
   `"procesador": {"ultimo_ciclo_hace_s": n}` y responde 503 `PROCESADOR_DETENIDO` si el bucle
   no da señales (revisión de T-1.9, A4: el *healthcheck* reinicia el contenedor).
+  Con la escucha de avisos de este worker (T-3.20) añade `"escucha": "ok"` o
+  `{"caida_hace_s": n}`, y responde 503 `ESCUCHA_DETENIDA` si lleva caída más de 15 s.
 
 Ambas aceptan `HEAD` (muchas sondas lo usan). `/ready` cuesta cuatro viajes a la base
 (pre-ping del pool, `BEGIN`, `SELECT 1`, `ROLLBACK`): se acepta, es una sonda cada pocos
@@ -25,7 +27,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errores import ErrorCarta
 from app.db import get_db_session
-from app.services import procesador
+from app.services import avisos, procesador
 from app.services.assets import Almacen, ErrorAlmacen, obtener_almacen
 
 log = logging.getLogger("carta.salud")
@@ -68,6 +70,16 @@ async def ready(
                 "PROCESADOR_DETENIDO", "El procesador de importaciones no responde.", 503
             )
         estado["procesador"] = {"ultimo_ciclo_hace_s": del_procesador["ultimo_ciclo_hace_s"]}
+    de_la_escucha = avisos.estado()
+    if de_la_escucha is not None:
+        if de_la_escucha["detenida"]:
+            log.error("la escucha de avisos lleva caída %s s", de_la_escucha["caida_hace_s"])
+            raise ErrorCarta(
+                "ESCUCHA_DETENIDA", "Este servidor no recibe los avisos de la base.", 503
+            )
+        estado["escucha"] = (
+            "ok" if de_la_escucha["sana"] else {"caida_hace_s": de_la_escucha["caida_hace_s"]}
+        )
     return estado
 
 

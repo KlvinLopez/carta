@@ -1,5 +1,6 @@
-"""Sesión de mesa del comensal (T-2.1): `POST /p/sesion/entrar`, `GET /p/sesion` y
-`PATCH /p/miembro`. La lógica vive en `app.services.sesion`; aquí sólo cookie y cabeceras.
+"""Sesión de mesa del comensal (T-2.1): `POST /p/sesion/entrar`, `GET /p/sesion`,
+`PATCH /p/miembro` y la línea de avisos `GET /p/sesion/eventos` (T-3.20, ADR-018). La lógica
+vive en `app.services.sesion` y `app.services.avisos`; aquí sólo cookie y cabeceras.
 
 Ninguna respuesta se guarda en el navegador ni en el borde (`Cache-Control: private,
 no-store`, 02 §4). El sondeo de 3 s compara el `ETag` a mano: el cliente guarda el último y lo
@@ -11,6 +12,8 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.contrato import RespuestaEventos, respuestas_de_linea
+from app.api.linea import RespuestaLinea
 from app.api.publico import limites
 from app.api.publico.eventos import origen_de
 from app.api.publico.tope import RutaComensal, RutaEntrar
@@ -23,6 +26,7 @@ from app.core.seguridad import (
 )
 from app.db import get_db_session
 from app.schemas.comun import errores
+from app.schemas.linea import MensajeLinea
 from app.schemas.sesion import (
     EntrarCuerpo,
     EntrarRespuesta,
@@ -33,7 +37,7 @@ from app.schemas.sesion import (
     SesionEstado,
     SesionResumen,
 )
-from app.services import analitica
+from app.services import analitica, avisos
 from app.services import sesion as servicio
 
 SIN_CACHE = "private, no-store"
@@ -109,7 +113,7 @@ async def estado_de_sesion(
     el estado en memoria (≤ 2 s) no consulta la base. 410 `SESION_CERRADA` cuando la sesión
     ya no está viva (la app muestra «la mesa se cerró» y deja de sondear)."""
     foto = await servicio.estado(sesion, invitado)
-    etag = foto.etag(invitado.miembro_id)
+    etag = servicio.etag_del_miembro(foto, invitado.miembro_id)
     cabeceras = {"ETag": etag, "Cache-Control": SIN_CACHE}
     if servicio.coincide_etag(request.headers.get("if-none-match"), etag):
         return Response(status_code=304, headers=cabeceras)
@@ -119,6 +123,51 @@ async def estado_de_sesion(
         media_type="application/json",
         headers=cabeceras,
     )
+
+
+@router.get(
+    "/sesion/eventos",
+    response_class=RespuestaEventos,
+    response_model=None,
+    summary="Línea de avisos de la mesa (`text/event-stream`): `hola`, `cambio`, `latido`, `fin`",
+    responses=respuestas_de_linea(MensajeLinea, 401, 410),
+)
+async def linea_de_la_mesa(
+    request: Request,
+    invitado: Invitado = Depends(invitado_actual),
+    sesion: AsyncSession = Depends(get_db_session),
+) -> Response:
+    """Línea de avisos de la mesa (ADR-018). La mesa sale de la cookie: no hay parámetros.
+
+    Primero `hola` con la versión vigente de quien escucha (el mismo `ETag` que daría
+    `GET /p/sesion`) y la ventana de reconexión; después `cambio` con la versión nueva en cada
+    aviso, un latido tras 25 s sin ningún otro mensaje, y `fin` si deja de ser de la mesa. Se
+    cierra sola a los 10 min ± 20 % (`retry: 3000`: el navegador vuelve solo). 401 sin cookie
+    o con la de otra mesa; 410 `SESION_CERRADA` si la mesa se cerró (no abre línea); 429
+    `DEMASIADAS_LINEAS` con `Retry-After` al pasar un tope de líneas (3 por comensal: la
+    cuarta cierra la más antigua)."""
+    registro = avisos.registro
+    tope = await registro.tope_del_restaurante(sesion, invitado.restaurante_id)
+    # Suscrita **antes** de leer: un aviso entre la lectura y la suscripción no se pierde.
+    linea = registro.abrir(
+        registro.mesa,
+        invitado.sesion_id,
+        restaurante_id=invitado.restaurante_id,
+        identidad=invitado.miembro_id,
+        ip=limites.ip_de_peticion(request),
+        version=avisos.version_del_miembro(invitado.restaurante_id, invitado.miembro_id),
+        tope_restaurante=tope,
+    )
+    try:
+        foto = await servicio.estado(sesion, invitado)
+    except BaseException:
+        linea.cerrar()
+        registro.cerrar(linea)
+        raise
+    etag = servicio.etag_del_miembro(foto, invitado.miembro_id)
+    # La línea dura minutos: no retiene una conexión del pool.
+    await sesion.close()
+    return RespuestaLinea(avisos.flujo(linea, etag), al_cortar=linea.cerrar)
 
 
 @router.patch("/miembro", response_model=MiembroRespuesta, responses=errores(401, 410))

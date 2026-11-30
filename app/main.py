@@ -5,11 +5,13 @@ la sirve esta misma aplicación (`app.core.estaticos`) con las cabeceras de segu
 `app.core.cabeceras`, así la imagen no necesita ningún proxy delante.
 """
 
+import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app import __version__
 from app.api import router as router_api_v1
@@ -21,7 +23,7 @@ from app.core.estaticos import EstaticosInmutables, montar_frontend
 from app.core.peticion import MiddlewareRequestId
 from app.core.registro import configurar_registro
 from app.db import async_session, close_db
-from app.services import procesador, sesion
+from app.services import avisos, procesador, sesion
 from app.services.assets import obtener_almacen
 
 
@@ -36,19 +38,47 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
     Arranca también el cierre de sesiones inactivas (`app.services.sesion`, T-2.1): cada 5 min
     cierra las sesiones de mesa sin actividad en 3 h; con N workers `SKIP LOCKED` las reparte.
+
+    Y la escucha de avisos de la base (`app.services.avisos`, T-3.20): una conexión propia con
+    `LISTEN` que invalida la memoria de estados y avisa a las líneas abiertas de este worker.
     """
     trabajador = procesador.Procesador(async_session, obtener_almacen)
     procesador.instalar(trabajador)
     trabajador.iniciar()
     cierre = sesion.CierreInactivas(async_session)
     cierre.iniciar()
+    escucha = avisos.Escucha(settings.DATABASE_URL)
+    avisos.instalar(escucha)
+    escucha.iniciar()
     try:
         yield
     finally:
         procesador.instalar(None)
+        avisos.instalar(None)
+        await escucha.detener()
         await cierre.detener()
         await trabajador.detener()
         await close_db()
+
+
+class MiddlewareWorkerDePruebas:
+    """`X-Carta-Worker: <pid>` en cada respuesta (sólo `ENTORNO=pruebas`)."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+        self.pid = str(os.getpid()).encode()
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        async def enviar(mensaje: Message) -> None:
+            if mensaje["type"] == "http.response.start":
+                pid = str(os.getpid()).encode()
+                mensaje = {
+                    **mensaje,
+                    "headers": [*mensaje.get("headers", []), (b"x-carta-worker", pid)],
+                }
+            await send(mensaje)
+
+        await self.app(scope, receive, enviar)
 
 
 def create_app() -> FastAPI:
@@ -73,6 +103,10 @@ def create_app() -> FastAPI:
     registrar_cabeceras_seguridad(
         app, cabeceras_seguridad(settings), sin_csp=RUTAS_DOCS if con_docs else ()
     )
+    if settings.ENTORNO == "pruebas":
+        # Sólo con `ENTORNO=pruebas` (staging y producción nunca lo son): las pruebas con
+        # dos workers reales saben qué proceso atendió cada petición (T-3.20).
+        app.add_middleware(MiddlewareWorkerDePruebas)
     app.add_middleware(MiddlewareRequestId)
 
     app.include_router(router_salud)

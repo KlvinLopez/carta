@@ -44,6 +44,25 @@ class RespuestaEventos(JSONResponse):
     media_type = "text/event-stream"
 
 
+def respuestas_de_linea(modelo: Any, *codigos: int) -> dict[int | str, dict[str, Any]]:
+    """Las respuestas publicadas de una línea de avisos (`text/event-stream`): el 200 con el
+    esquema de sus mensajes y cada error como JSON con la envoltura (si no, FastAPI le pondría
+    `text/event-stream`), también los códigos que el router de la audiencia declara para todas
+    sus rutas. La usan el contrato y la ruta real (T-3.20; T-3.4 y T-3.7 para las suyas)."""
+    respuestas: dict[int | str, dict[str, Any]] = {
+        200: {
+            "model": modelo,
+            "description": "Línea de avisos: `event:` = `evento` y `data:` = este JSON.",
+        }
+    }
+    for codigo, datos in errores(*CODIGOS_DE_LINEA, *codigos).items():
+        respuestas[codigo] = {
+            "description": datos["description"],
+            "content": {"application/json": {"schema": {"$ref": REF_ERROR}}},
+        }
+    return respuestas
+
+
 @dataclass(frozen=True)
 class RutaDeContrato:
     metodo: str
@@ -111,19 +130,7 @@ def registrar(
         if definicion.etag:
             respuestas[304] = {"description": "Sin cambios desde el `ETag` de `If-None-Match`."}
         if definicion.eventos:
-            respuestas[200] = {
-                "model": definicion.respuesta,
-                "description": "Línea de avisos: `event:` = `evento` y `data:` = este JSON.",
-            }
-        if definicion.eventos:
-            # Un error de la línea sale como JSON con la envoltura, no como evento: se declara
-            # con su tipo propio (si no, FastAPI le pondría `text/event-stream`), también los
-            # códigos que el router de la audiencia declara para todas sus rutas.
-            for codigo, datos in errores(*CODIGOS_DE_LINEA, *definicion.errores).items():
-                respuestas[codigo] = {
-                    "description": datos["description"],
-                    "content": {"application/json": {"schema": {"$ref": REF_ERROR}}},
-                }
+            respuestas.update(respuestas_de_linea(definicion.respuesta, *definicion.errores))
         else:
             respuestas.update(errores(*definicion.errores))
         router.add_api_route(
