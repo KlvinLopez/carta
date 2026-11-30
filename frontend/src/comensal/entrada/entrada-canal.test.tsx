@@ -1,7 +1,11 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { validador } from '../../admin/gestion/utilesContrato';
+import api from '../../mocks/openapi.json';
 import { CODIGO_SEMILLA, crearServicioEntradaSimulado, type OpcionesEntradaSimulado } from '../../mocks/servicioEntradaSimulado';
+import type { FaseMesa } from '../canal/fase';
+import { crearServicioEntrada, RUTA_EVENTOS_COMENSAL } from './servicio';
 import { PantallaEntrada } from './PantallaEntrada';
 import { llamadasA } from './utilesPrueba';
 
@@ -152,5 +156,102 @@ describe('la mesa por el canal de avisos', () => {
     const n = lecturas(sim);
     await avanzar(5 * 60_000);
     expect(lecturas(sim)).toBe(n);
+  });
+});
+
+describe('ronda de revisión: la fase real de la pantalla en el modo degradado', () => {
+  /** Con la línea en 403 (degradada) y la mesa en `fase`, cuántas lecturas hay en `ms`. */
+  async function lecturasEnFase(fase: FaseMesa, ms: number) {
+    const { sim } = await montar({ linea: { modo: 'prohibida' } });
+    await avanzar(10_000);
+    sim.fijarFase(fase);
+    await avanzar(3100); // la siguiente lectura de 3 s trae la fase nueva
+    await avanzar(50_000); // y ya programa con su intervalo
+    const n = lecturas(sim);
+    const lineas = sim.lineas.fuentes.length;
+    await avanzar(ms);
+    return { sim, lecturas: lecturas(sim) - n, lineas: sim.lineas.fuentes.length - lineas };
+  }
+
+  // @ac AC-40.5
+  it('esperando la comanda pregunta cada 12 s (≈ 5 en 60 s, no 20)', async () => {
+    const r = await lecturasEnFase('esperando_comanda', 60_000);
+    expect(r.lecturas).toBeGreaterThanOrEqual(4);
+    expect(r.lecturas).toBeLessThanOrEqual(6);
+  });
+
+  // @ac AC-40.5
+  it('con la ronda servida pregunta cada 45 s', async () => {
+    const r = await lecturasEnFase('servida', 90_000);
+    expect(r.lecturas).toBe(2);
+  });
+
+  // @ac AC-40.5
+  it('con su cuenta pagada: 5 min sin lecturas ni líneas y, al ocultar y volver, una lectura (F3-3)', async () => {
+    const r = await lecturasEnFase('pagada', 5 * 60_000);
+    expect(r.lecturas).toBe(0);
+    expect(r.lineas).toBe(0);
+    const n = lecturas(r.sim);
+    ocultar(true);
+    ocultar(false);
+    expect(lecturas(r.sim)).toBe(n + 1);
+  });
+
+  it('el estado del simulador en cada fase cumple el contrato SesionEstado (Ajv)', async () => {
+    const comprobar = validador('SesionEstado');
+    const sim = crearServicioEntradaSimulado();
+    await sim.servicio.entrar(CODIGO_SEMILLA);
+    for (const fase of ['armando', 'esperando_comanda', 'servida', 'cuenta_cerrada', 'pagada'] as const) {
+      sim.fijarFase(fase);
+      const r = await sim.servicio.estado(null);
+      expect(r.sinCambios).toBe(false);
+      const v = comprobar(!r.sinCambios && r.estado);
+      expect(v.valido, v.errores).toBe(true);
+    }
+  });
+
+  // @ac AC-40.4
+  it('fin «reemplazada» no pinta «La mesa se cerró»: lee una vez y sigue por sondeo', async () => {
+    const { sim } = await montar({ linea: { modo: 'normal' } });
+    await waitFor(() => expect(sim.lineas.abiertas()).toHaveLength(1));
+    const n = lecturas(sim);
+    sim.lineas.terminar('reemplazada');
+    await avanzar(10);
+    expect(lecturas(sim)).toBe(n + 1);
+    await avanzar(6100);
+    expect(lecturas(sim)).toBeGreaterThanOrEqual(n + 3);
+    expect(screen.queryByRole('heading', { name: 'La mesa se cerró' })).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Estás en la mesa 7' })).toBeInTheDocument();
+  });
+
+  it('si la lectura trae otra sesión (la mesa se reabrió), vuelve a entrar con el código (C3)', async () => {
+    const { sim } = await montar({ linea: { modo: 'normal' } });
+    await waitFor(() => expect(sim.lineas.abiertas()).toHaveLength(1));
+    sim.moverASesion();
+    await avanzar(10);
+    await waitFor(() => expect(llamadasA(sim, 'entrar')).toHaveLength(2));
+  });
+
+  it('abrirLinea real: EventSource del propio origen a la ruta del contrato, sin withCredentials (C3)', () => {
+    const abiertas: { url: string; init: unknown }[] = [];
+    vi.stubGlobal(
+      'EventSource',
+      class {
+        readyState = 0;
+        constructor(url: string, init?: unknown) {
+          abiertas.push({ url, init });
+        }
+        addEventListener() {}
+        close() {}
+      },
+    );
+    try {
+      crearServicioEntrada(async () => new Response()).abrirLinea();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(abiertas).toEqual([{ url: '/api/v1/p/sesion/eventos', init: undefined }]);
+    const ruta = (api as unknown as { paths: Record<string, { get?: { responses: Record<string, { content?: Record<string, unknown> }> } }> }).paths[RUTA_EVENTOS_COMENSAL];
+    expect(ruta?.get?.responses['200']?.content).toHaveProperty('text/event-stream');
   });
 });

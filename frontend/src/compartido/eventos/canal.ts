@@ -96,8 +96,8 @@ export const LECTURA_RECIENTE_MS = 1000;
 /** Retroceso del sondeo degradado tras lecturas fallidas: desde 3 s, sin pasar de 60 s. */
 const RETROCESO_LECTURA_BASE_MS = 3000;
 const RETROCESO_LECTURA_MAX_MS = 60_000;
-/** Entre dos `online` seguidos sólo el primero cuenta (una red que parpadea manda muchos). */
-export const ESPERA_MINIMA_ONLINE_MS = 1000;
+/** Entre dos vueltas (primer plano, `pageshow`, `resume`, `online`) al menos esto: una ráfaga cuenta una vez. */
+export const ESPERA_MINIMA_VUELTA_MS = 1000;
 
 const MOTIVOS: readonly MotivoFin[] = [
   'reemplazada',
@@ -109,6 +109,16 @@ const MOTIVOS: readonly MotivoFin[] = [
   'restaurante_inactivo',
   'acceso_revocado',
 ];
+
+/**
+ * Dos versiones son la misma aunque el borde haya debilitado una (`W/"v1"` y `"v1"`): Cloudflare debilita el ETag
+ * al comprimir, y el servidor ya compara así (`coincide_etag`). Sin esto, cada aviso haría lectura y repetición.
+ */
+export function mismaVersion(a: string | null, b: string | null): boolean {
+  if (a === null || b === null) return a === b;
+  const fuerte = (e: string) => (e.startsWith('W/') ? e.slice(2) : e);
+  return fuerte(a) === fuerte(b);
+}
 
 const esEtag = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 200;
 
@@ -184,13 +194,16 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
   let tRespaldo: Temporizador;
   let tRepetir: Temporizador;
   let tPlazo: Temporizador;
+  /** La vuelta aplazada de una ráfaga (B2): como mucho una vuelta por segundo. */
+  let tVuelta: Temporizador;
+  let ultimaVuelta = Number.NEGATIVE_INFINITY;
 
   const oculto = () => documento.visibilityState === 'hidden' || documento.hidden === true;
   const ahora = () => Date.now();
 
   function limpiarTemporizadores() {
-    for (const t of [tLinea, tSondeo, tRespaldo, tRepetir, tPlazo]) clearTimeout(t);
-    tLinea = tSondeo = tRespaldo = tRepetir = tPlazo = undefined;
+    for (const t of [tLinea, tSondeo, tRespaldo, tRepetir, tPlazo, tVuelta]) clearTimeout(t);
+    tLinea = tSondeo = tRespaldo = tRepetir = tPlazo = tVuelta = undefined;
   }
 
   function cerrarLinea() {
@@ -262,11 +275,11 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
       ultimaOkEn = ahora();
       fallosLectura = 0;
       esperaPedidaMs = 0;
-      if (anunciado !== null && etag !== anunciado && !repetida) {
+      if (anunciado !== null && !mismaVersion(etag, anunciado) && !repetida) {
         // La respuesta no trae la versión anunciada: otro worker aún no procesó el aviso. Una vez más.
         tRepetir = setTimeout(() => {
           tRepetir = undefined;
-          if (etag !== anunciado) pedirLectura(anunciado, undefined, true);
+          if (!mismaVersion(etag, anunciado)) pedirLectura(anunciado, undefined, true);
         }, REPETIR_LECTURA_MS);
       }
     } else {
@@ -298,7 +311,8 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
   // ---- La línea. ----
 
   function abrirLinea() {
-    if (parado || oculto() || fuente) return;
+    // Nunca con la página oculta: quien llama ya lo comprobó (al ocultarse no queda ningún temporizador).
+    if (parado || fuente) return;
     clearTimeout(tLinea);
     tLinea = undefined;
     let f: FuenteEventos;
@@ -335,7 +349,7 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
   }
 
   function anunciar(anunciado: string | null) {
-    if (anunciado !== null && anunciado !== etag) pedirLectura(anunciado);
+    if (anunciado !== null && !mismaVersion(anunciado, etag)) pedirLectura(anunciado);
   }
 
   function alHola(m: Hola) {
@@ -482,8 +496,30 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
     apagar();
   }
 
-  function mostrar() {
+  /**
+   * Vuelta a primer plano o a la red (`visibilitychange`, `pageshow`, `resume`, `online`). Como mucho una por
+   * segundo: una ráfaga (un teléfono que se bloquea y desbloquea, una red que parpadea) no multiplica lecturas ni
+   * líneas, ni reinicia los 3 intentos. Si dentro de la ventana el canal quedó sin nada vivo (se ocultó y volvió),
+   * la vuelta se hace al cerrarse la ventana.
+   */
+  function volver() {
     if (parado || oculto()) return;
+    const falta = ESPERA_MINIMA_VUELTA_MS - (ahora() - ultimaVuelta);
+    if (falta > 0) {
+      const algoVivo = fuente || lectura || tSondeo || tLinea || tVuelta;
+      if (!algoVivo) {
+        tVuelta = setTimeout(() => {
+          tVuelta = undefined;
+          volver();
+        }, falta);
+      }
+      return;
+    }
+    ultimaVuelta = ahora();
+    mostrar();
+  }
+
+  function mostrar() {
     // Al volver: lectura y línea inmediatas, sin azar. La línea tiene otra vez sus 3 intentos.
     clearTimeout(tSondeo);
     clearTimeout(tLinea);
@@ -497,18 +533,10 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
     }
   }
 
-  const alCambiarVisibilidad = () => (oculto() ? ocultar() : mostrar());
+  const alCambiarVisibilidad = () => (oculto() ? ocultar() : volver());
   const alOcultar = () => ocultar();
-  const alMostrar = () => {
-    if (!oculto()) mostrar();
-  };
-  let ultimoOnline = Number.NEGATIVE_INFINITY;
-  const alVolverLaRed = () => {
-    const t = ahora();
-    if (t - ultimoOnline < ESPERA_MINIMA_ONLINE_MS) return;
-    ultimoOnline = t;
-    if (!oculto()) mostrar();
-  };
+  const alMostrar = () => volver();
+  const alVolverLaRed = () => volver();
 
   documento.addEventListener('visibilitychange', alCambiarVisibilidad);
   documento.addEventListener('freeze', alOcultar);

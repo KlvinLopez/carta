@@ -20,7 +20,8 @@
  *   6. un 410 detiene la línea sin bucle;
  *   7. al ocultar la página no queda línea, petición ni temporizador del canal;
  *   8. al volver, una lectura inmediata;
- *   9. la línea no pasa por el service worker.
+ *   9. la línea no pasa por el service worker;
+ *  10. la línea sale con `Sec-Fetch-Site: same-origin` y `Sec-Fetch-Mode: cors` (si no, T-3.20 responde 403).
  * Las comprobaciones 1–3 necesitan la ruta real (`GET /p/sesion/eventos`, T-3.20). Si la ruta aún responde el
  * 404 del contrato salen como `pendiente` y el guion termina con código 2 (no es éxito). Cualquier fallo: código 1.
  */
@@ -31,6 +32,11 @@ const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 
 const ORIGEN = (process.argv.find((a) => /^https?:/.test(a)) ?? 'http://localhost:8000').replace(/\/$/, '');
+// Abre 7 mesas y sienta comensales: nunca contra staging ni producción.
+if (!/^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/.test(ORIGEN)) {
+  console.error('verificar-eventos.mjs sólo corre contra http://localhost o http://127.0.0.1 (crea comensales en 7 mesas).');
+  process.exit(1);
+}
 const SLUG = 'la-ceiba';
 const RUTA_LINEA = '/api/v1/p/sesion/eventos';
 const RUTA_ESTADO = '/api/v1/p/sesion';
@@ -56,7 +62,12 @@ const comprobar = (nombre, condicion, detalle = '') => anotar(nombre, condicion 
 function psql(sql) {
   const url = process.env.DATABASE_URL_SYNC;
   if (!url) throw new Error('Falta DATABASE_URL_SYNC (se usa psql para leer las mesas de la semilla).');
-  return execFileSync('psql', [url, '-Atq', '-c', sql], { encoding: 'utf8' }).trim();
+  try {
+    return execFileSync('psql', [url, '-Atq', '-c', sql], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  } catch {
+    // El error de execFileSync lleva la línea de comando con DATABASE_URL_SYNC y su contraseña: nunca se imprime.
+    throw new Error('psql falló al leer las mesas de la semilla (revisa DATABASE_URL_SYNC y que la base esté arriba).');
+  }
 }
 
 async function esperarA(fn, ms = 5000, cada = 100) {
@@ -125,27 +136,33 @@ function instrumentar() {
 }
 
 /** Una pestaña de comensal en su mesa, con el registro de lo que pide a la API. */
-async function abrirMesa(navegador, codigo, { rutas = async () => undefined } = {}) {
+async function abrirMesa(navegador, codigo, { rutas = async () => undefined, bienvenida = true } = {}) {
   const contexto = await navegador.newContext({ viewport: { width: 390, height: 844 }, locale: 'es-MX', serviceWorkers: 'allow' });
   await contexto.addInitScript(instrumentar);
   const pagina = await contexto.newPage();
   const peticiones = [];
   const respuestasLinea = [];
+  const cabecerasLinea = [];
   pagina.on('request', (p) => {
     const url = new URL(p.url());
     if (!url.pathname.startsWith('/api/v1/p/')) return;
     peticiones.push({ ruta: url.pathname, metodo: p.method(), etag: p.headers()['if-none-match'] ?? null, t: Date.now() });
+  });
+  pagina.on('request', async (p) => {
+    if (new URL(p.url()).pathname !== RUTA_LINEA) return;
+    const h = await p.allHeaders().catch(() => ({}));
+    cabecerasLinea.push({ sitio: h['sec-fetch-site'] ?? null, modo: h['sec-fetch-mode'] ?? null });
   });
   pagina.on('response', (r) => {
     if (new URL(r.url()).pathname === RUTA_LINEA) respuestasLinea.push({ estado: r.status(), delWorker: r.fromServiceWorker() });
   });
   await rutas(pagina);
   await pagina.goto(`${ORIGEN}/m/${codigo}`);
-  await pagina.getByRole('heading', { name: /Estás en la mesa/ }).waitFor({ timeout: 15_000 });
+  if (bienvenida) await pagina.getByRole('heading', { name: /Estás en la mesa/ }).waitFor({ timeout: 15_000 });
   const lecturas = (desde = 0) => peticiones.filter((p) => p.ruta === RUTA_ESTADO && p.metodo === 'GET' && p.t >= desde);
   const lineas = (desde = 0) => peticiones.filter((p) => p.ruta === RUTA_LINEA && p.t >= desde);
   const lineaAbierta = () => pagina.evaluate(() => window.__lineas.some((l) => l.readyState === 1));
-  return { contexto, pagina, peticiones, respuestasLinea, lecturas, lineas, lineaAbierta };
+  return { contexto, pagina, peticiones, respuestasLinea, cabecerasLinea, lecturas, lineas, lineaAbierta };
 }
 
 /** Otro comensal se sienta en la mesa (una escritura que la mesa ve). */
@@ -201,6 +218,11 @@ async function main() {
     } else {
       comprobar('la línea no pasa por el service worker', false, 'el worker no llegó a controlar la página');
     }
+    comprobar(
+      'la línea sale con Sec-Fetch-Site: same-origin y Sec-Fetch-Mode: cors',
+      sonda.cabecerasLinea.length > 0 && sonda.cabecerasLinea.every((c) => c.sitio === 'same-origin' && c.modo === 'cors'),
+      JSON.stringify(sonda.cabecerasLinea.slice(0, 3)),
+    );
     await sonda.contexto.close();
 
     // 1–3. Con la ruta real.
@@ -302,7 +324,9 @@ async function main() {
 
     // 6. Un 410 detiene la línea sin bucle (la lectura antes de recrearla también da 410).
     {
+      // La mesa puede cerrarse antes de que la bienvenida llegue a pintarse: no se espera.
       const g = await abrirMesa(navegador, mesa(5), {
+        bienvenida: false,
         rutas: async (p) => {
           await p.route(`${ORIGEN}${RUTA_LINEA}`, (r) => r.fulfill(json(410, 'SESION_CERRADA', 'La mesa se cerró.')));
           await p.route(`${ORIGEN}${RUTA_ESTADO}`, (r) =>

@@ -1,4 +1,5 @@
 import { ErrorApi } from '../compartido/http';
+import type { FaseMesa } from '../comensal/canal/fase';
 import { crearServidorDeLineas, type OpcionesLineas } from './lineaSimulada';
 import type {
   EntrarRespuesta,
@@ -105,6 +106,12 @@ export function crearServicioEntradaSimulado(opciones: OpcionesEntradaSimulado =
 
   const idSesion = () => `00000000-0000-4000-8000-${String(900000000000 + sesionN)}`;
   const resumenMiembro = (m: MiembroDeSesion): MiembroRespuesta => ({ id: m.id, alias: m.alias, color_avatar: m.color_avatar, rol: m.rol });
+  /** Fase de la mesa que el servidor simulado reporta (T-3.2 y T-3.8 llenan las demás en el real). */
+  let fase: FaseMesa = 'armando';
+  const comandasDeFase = (): NonNullable<SesionEstado['comandas']> => {
+    const estado = { armando: null, esperando_comanda: 'abierta', servida: 'servida', cuenta_cerrada: 'servida', pagada: 'servida' }[fase];
+    return estado ? [{ id: '00000000-0000-4000-8000-0000000c0001', secuencia: 1, estado: estado as 'abierta', creada_en: '2026-11-30T20:15:00Z' }] : [];
+  };
   const etagDe = () => `"${sesionN}-${version}-${yo}"`;
   const lineas = crearServidorDeLineas(etagDe, { modo: 'no_existe', ...opciones.linea });
   /** Una escritura confirmada: el disparador de la base avisa a las líneas abiertas (ADR-018). */
@@ -153,7 +160,10 @@ export function crearServicioEntradaSimulado(opciones: OpcionesEntradaSimulado =
         yo,
         listos: 0,
         total_miembros: miembros.length,
-        miembros: structuredClone(miembros),
+        miembros: structuredClone(miembros).map((m) =>
+          m.id === yo && (fase === 'cuenta_cerrada' || fase === 'pagada') ? { ...m, estado: fase } : m,
+        ),
+        comandas: comandasDeFase(),
       };
       return { sinCambios: false, estado: cuerpo, etag: actual };
     },
@@ -197,6 +207,17 @@ export function crearServicioEntradaSimulado(opciones: OpcionesEntradaSimulado =
     },
     /** El lado del servidor de las líneas: cambiar su modo, latir, cortar, mandar `fin`. */
     lineas,
+    /** La mesa pasa a otra fase (comanda enviada, servida, su cuenta cerrada o pagada) y se avisa. */
+    fijarFase(f: FaseMesa) {
+      fase = f;
+      version += 1;
+      avisar();
+    },
+    /** El servidor tiene a esta cookie en otra sesión (la mesa se liberó y se reabrió): `estado` trae otro id. */
+    moverASesion() {
+      sesionN += 1;
+      avisar();
+    },
     fallarUnaVez(metodo: Metodo, error: ErrorApi) {
       (pendientes[metodo] ??= []).push(error);
     },
