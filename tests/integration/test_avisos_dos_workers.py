@@ -6,11 +6,15 @@ dos devuelve ese `ETag`; tras dos cambios seguidos, el `hola` de una línea nuev
 del segundo; y si se mata un worker entero (`SIGKILL`), sus líneas se reabren en el que queda
 (o en el que uvicorn levanta en su lugar) con el `hola` al día.
 
-Levanta `uvicorn app.main:app --workers 2` sobre la base de pruebas con `ENTORNO=pruebas` (que
-añade `X-Carta-Worker: <pid>` a cada respuesta: así se sabe qué proceso atendió qué). Los
-datos están **confirmados** y se borran al final (`tests/avisos_pruebas.py`). Corre en la CI
-(job `calidad`) con un `timeout` propio por prueba; si pasa de 60 s se separa en un job aparte,
-nunca se salta.
+Levanta **dos procesos** `uvicorn app.main:app` de un worker cada uno, en dos puertos, sobre la
+base de pruebas con `ENTORNO=pruebas` (que añade `X-Carta-Worker: <pid>` a cada respuesta).
+Cada uno es un worker de verdad con su propia escucha, igual que los dos de `--workers 2`; la
+diferencia es que la prueba decide a cuál va cada petición. Con `--workers 2` el sistema
+reparte las conexiones sin garantía: en la CI llegaban todas al mismo worker y los reintentos
+acababan en el 429 del límite por comensal (revisión de T-3.20). Matar un worker es matar su
+proceso; sus líneas se reabren en el otro. Los datos están **confirmados** y se borran al final
+(`tests/avisos_pruebas.py`). Corre en la CI (job `calidad`) con un `timeout` propio por prueba;
+si pasa de 60 s se separa en un job aparte, nunca se salta.
 """
 
 from __future__ import annotations
@@ -43,17 +47,17 @@ def _puerto_libre() -> int:
 
 
 @dataclass
-class Servidor:
+class Worker:
     base: str
     proceso: subprocess.Popen[bytes]
+    pid: str = ""
 
 
-@pytest.fixture(scope="module")
-def servidor(esquema_migrado: str) -> Iterator[Servidor]:
+def _arrancar(url_bd: str) -> Worker:
     puerto = _puerto_libre()
     entorno = {
         **os.environ,
-        "DATABASE_URL": esquema_migrado,
+        "DATABASE_URL": url_bd,
         "ENTORNO": "pruebas",
         "FRONTEND_DIST": "/nonexistente",
         "LINEA_LATIDO_S": "25",
@@ -69,8 +73,6 @@ def servidor(esquema_migrado: str) -> Iterator[Servidor]:
             "127.0.0.1",
             "--port",
             str(puerto),
-            "--workers",
-            "2",
             "--timeout-graceful-shutdown",
             "3",
             "--no-access-log",
@@ -79,27 +81,45 @@ def servidor(esquema_migrado: str) -> Iterator[Servidor]:
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
-    base = f"http://127.0.0.1:{puerto}"
-    try:
-        limite = time.monotonic() + 30
-        vistos: set[str] = set()
-        # Listo cuando los dos workers contestan `/ready` con la escucha al día.
-        while len(vistos) < 2:
-            assert proceso.poll() is None, "uvicorn murió al arrancar"
-            assert time.monotonic() < limite, "uvicorn no arrancó en 30 s"
-            with contextlib.suppress(httpx.HTTPError):
-                r = httpx.get(f"{base}/ready", timeout=2)
-                if r.status_code == 200 and r.json().get("escucha") == "ok":
-                    vistos.add(r.headers["x-carta-worker"])
-            time.sleep(0.1)
-        yield Servidor(base, proceso)
-    finally:
-        proceso.send_signal(signal.SIGTERM)
+    return Worker(f"http://127.0.0.1:{puerto}", proceso)
+
+
+def _esperar_listo(worker: Worker) -> None:
+    """Listo cuando `/ready` responde con la escucha al día."""
+    limite = time.monotonic() + 30
+    while True:
+        assert worker.proceso.poll() is None, "uvicorn murió al arrancar"
+        assert time.monotonic() < limite, "uvicorn no arrancó en 30 s"
+        with contextlib.suppress(httpx.HTTPError):
+            r = httpx.get(f"{worker.base}/ready", timeout=2)
+            if r.status_code == 200 and r.json().get("escucha") == "ok":
+                worker.pid = r.headers["x-carta-worker"]
+                return
+        time.sleep(0.1)
+
+
+def _parar(worker: Worker) -> None:
+    if worker.proceso.poll() is None:
+        worker.proceso.send_signal(signal.SIGTERM)
         try:
-            proceso.wait(15)
+            worker.proceso.wait(15)
         except subprocess.TimeoutExpired:
-            proceso.kill()
-            proceso.wait(5)
+            worker.proceso.kill()
+            worker.proceso.wait(5)
+
+
+@pytest.fixture
+def workers(esquema_migrado: str) -> Iterator[tuple[Worker, Worker]]:
+    """Dos workers nuevos por prueba (una prueba mata uno)."""
+    a, b = _arrancar(esquema_migrado), _arrancar(esquema_migrado)
+    try:
+        _esperar_listo(a)
+        _esperar_listo(b)
+        assert a.pid != b.pid
+        yield a, b
+    finally:
+        _parar(a)
+        _parar(b)
 
 
 @pytest.fixture
@@ -194,31 +214,6 @@ async def _abrir(base: str, token: str) -> Linea:
     return linea
 
 
-async def _lineas_en_los_dos(base: str, token: str) -> dict[str, Linea]:
-    """Abre líneas hasta tener una en cada worker. El sistema reparte las conexiones entre los
-    dos procesos sin garantía (en la CI llegaron 20 seguidas al mismo): se abren en lotes de
-    3 a la vez (el tope por comensal), que caen en workers distintos mucho más a menudo."""
-    por_worker: dict[str, Linea] = {}
-    for _ in range(60):
-        lote = await asyncio.gather(*(_abrir(base, token) for _ in range(3 - len(por_worker))))
-        for linea in lote:
-            if linea.worker in por_worker:
-                await linea.cerrar()
-            else:
-                por_worker[linea.worker] = linea
-        if len(por_worker) == 2:
-            return por_worker
-    raise AssertionError("las conexiones nunca cayeron en el segundo worker")
-
-
-async def _escribir_en(base: str, token: str, worker: str, prefijo: str) -> int:
-    """Escribe hasta que lo atienda `worker`; regresa cuántas escrituras hizo."""
-    for i in range(40):
-        if await _alias(base, token, f"{prefijo} {i}") == worker:
-            return i + 1
-    raise AssertionError(f"ninguna escritura cayó en el worker {worker}")
-
-
 async def _hasta(linea: Linea, etag: str) -> None:
     """Lee `cambio` hasta el que trae `etag`."""
     limite = time.monotonic() + PLAZO
@@ -233,88 +228,77 @@ async def _hasta(linea: Linea, etag: str) -> None:
 @pytest.mark.ac("AC-40.2")
 @pytest.mark.timeout(60)
 async def test_una_escritura_en_un_worker_llega_a_la_linea_del_otro(
-    servidor: Servidor, mesa: MesaConfirmada
+    workers: tuple[Worker, Worker], mesa: MesaConfirmada
 ) -> None:
-    base = servidor.base
-    escucha = await _entrar(base, mesa.codigo)
-    escribe = await _entrar(base, mesa.codigo)
-    lineas = await _lineas_en_los_dos(base, escucha)
+    a, b = workers
+    escucha = await _entrar(a.base, mesa.codigo)
+    escribe = await _entrar(b.base, mesa.codigo)
+    en_a = await _abrir(a.base, escucha)
+    en_b = await _abrir(b.base, escucha)
     try:
-        for linea in lineas.values():
+        assert (en_a.worker, en_b.worker) == (a.pid, b.pid)
+        for linea in (en_a, en_b):
             assert (await linea.siguiente())[0] == "hola"
-        a, b = list(lineas)
         # La escritura la atiende B; la línea abierta en A recibe el cambio.
-        await _escribir_en(base, escribe, b, "Beto")
-        etags: dict[str, str] = {}
-        workers: set[str] = set()
-        for _ in range(20):  # el GET posterior, en cualquiera de los dos
-            etag, worker = await _estado(base, escucha)
-            etags[worker] = etag
-            workers.add(worker)
-            if len(workers) == 2:
-                break
-        assert len(set(etags.values())) == 1, etags
-        nuevo = next(iter(etags.values()))
-        await _hasta(lineas[a], nuevo)
-        await _hasta(lineas[b], nuevo)
+        assert await _alias(b.base, escribe, "Beto") == b.pid
+        await _hasta(en_a, (await _estado(a.base, escucha))[0])
+        # El GET posterior, en cualquiera de los dos, da la misma versión.
+        etag_a, pid_a = await _estado(a.base, escucha)
+        etag_b, pid_b = await _estado(b.base, escucha)
+        assert (pid_a, pid_b) == (a.pid, b.pid) and etag_a == etag_b
+        await _hasta(en_b, etag_b)
     finally:
-        for linea in lineas.values():
-            await linea.cerrar()
+        await en_a.cerrar()
+        await en_b.cerrar()
 
 
 @pytest.mark.ac("AC-40.2")
 @pytest.mark.timeout(60)
 async def test_tras_dos_cambios_seguidos_el_hola_trae_el_segundo(
-    servidor: Servidor, mesa: MesaConfirmada
+    workers: tuple[Worker, Worker], mesa: MesaConfirmada
 ) -> None:
-    base = servidor.base
-    ana = await _entrar(base, mesa.codigo)
-    await _alias(base, ana, "Primero")
-    await _alias(base, ana, "Segundo")
-    lineas = await _lineas_en_los_dos(base, ana)  # una línea nueva en cada worker
-    try:
-        etag, _ = await _estado(base, ana)
-        for linea in lineas.values():
+    a, b = workers
+    ana = await _entrar(a.base, mesa.codigo)
+    # Una lectura en B antes de los cambios: su memoria tiene la foto vieja.
+    await _estado(b.base, ana)
+    await _alias(a.base, ana, "Primero")
+    await _alias(a.base, ana, "Segundo")
+    etag, _ = await _estado(a.base, ana)
+    for worker in (a, b):  # una línea nueva en cada worker
+        linea = await _abrir(worker.base, ana)
+        try:
             evento, datos = await linea.siguiente()
-            assert evento == "hola" and datos["etag"] == etag
-    finally:
-        for linea in lineas.values():
+            assert evento == "hola" and datos["etag"] == etag, worker.pid
+        finally:
             await linea.cerrar()
 
 
 @pytest.mark.ac("AC-40.1")
 @pytest.mark.timeout(90)
 async def test_matar_un_worker_sus_lineas_se_reabren_con_el_hola_al_dia(
-    servidor: Servidor, mesa: MesaConfirmada
+    workers: tuple[Worker, Worker], mesa: MesaConfirmada
 ) -> None:
-    base = servidor.base
-    ana = await _entrar(base, mesa.codigo)
-    lineas = await _lineas_en_los_dos(base, ana)
-    victima, superviviente = list(lineas)
+    victima, superviviente = workers
+    ana = await _entrar(victima.base, mesa.codigo)
+    en_victima = await _abrir(victima.base, ana)
+    en_superviviente = await _abrir(superviviente.base, ana)
     try:
-        for linea in lineas.values():
+        for linea in (en_victima, en_superviviente):
             await linea.siguiente()
-        os.kill(int(victima), signal.SIGKILL)
-        await asyncio.wait_for(lineas[victima].terminada.wait(), PLAZO)
-        # Una escritura mientras tanto (la atiende el que queda: el otro está muerto).
-        await _alias(base, ana, "Tras la caída")
-        etag, _ = await _estado(base, ana)
-        await _hasta(lineas[superviviente], etag)
-        # La línea del muerto se reabre (en el que queda o en el que uvicorn levanta).
-        limite = time.monotonic() + 30
-        while True:
-            assert time.monotonic() < limite, "la línea no se pudo reabrir"
-            try:
-                nueva = await _abrir(base, ana)
-                break
-            except (AssertionError, httpx.HTTPError, TimeoutError):
-                await asyncio.sleep(0.2)
+        os.kill(int(victima.pid), signal.SIGKILL)
+        await asyncio.wait_for(en_victima.terminada.wait(), PLAZO)
+        # Una escritura mientras tanto, en el que queda.
+        await _alias(superviviente.base, ana, "Tras la caída")
+        etag, _ = await _estado(superviviente.base, ana)
+        await _hasta(en_superviviente, etag)
+        # La línea del muerto se reabre en el que queda, con el `hola` al día.
+        nueva = await _abrir(superviviente.base, ana)
         try:
             evento, datos = await nueva.siguiente()
             assert evento == "hola" and datos["etag"] == etag
-            assert nueva.worker != victima
+            assert nueva.worker == superviviente.pid
         finally:
             await nueva.cerrar()
     finally:
-        for linea in lineas.values():
-            await linea.cerrar()
+        await en_victima.cerrar()
+        await en_superviviente.cerrar()
