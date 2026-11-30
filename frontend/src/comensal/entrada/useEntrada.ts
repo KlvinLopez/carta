@@ -212,6 +212,11 @@ export function useEntrada(codigo: string, servicio: ServicioEntrada, espejo: Es
       abrir: () => servicio.abrirLinea(),
       leer,
       intervaloDegradado: () => intervaloPorFase(estadoActual),
+      // Quien escucha ya no vale (mesa limpia, retirado, pase vencido): la línea ya se detuvo, sin reentrada.
+      // Hasta que T-3.15 pinte una pantalla por motivo, todas muestran «La mesa se cerró».
+      alFin: (motivo) => {
+        if (motivo !== 'reemplazada') fallar(new ErrorApi(410, 'SESION_CERRADA', 'La mesa se cerró.'));
+      },
     });
     return () => canal.detener();
   }, [clave, ciclo, servicio, fallar, reentrar]);

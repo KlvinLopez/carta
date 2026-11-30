@@ -21,6 +21,9 @@
  *   `retry: 3000`) lo reconecta el propio navegador una vez; el `hola` nuevo dice si hay algo que leer.
  * - Con la página oculta (`visibilitychange`, `pagehide`, `freeze`) no queda línea, lectura ni temporizador.
  *   Al volver a primer plano o a la red: lectura y línea inmediatas, sin azar.
+ * - `fin` detiene la línea y avisa a la pantalla con el motivo, sin recrearla ni leer; `fin` con `reemplazada`
+ *   (otra pestaña del mismo miembro) lee una vez y sigue en el modo degradado, con el reintento de cada 60 s.
+ * - Un 429 de la línea (`DEMASIADAS_LINEAS`) no se ve desde `EventSource`: cuenta como un intento fallido más.
  */
 import type { components } from '../api';
 
@@ -165,8 +168,6 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
   let fallosLectura = 0;
   let esperaPedidaMs = 0;
   let degradado = false;
-  /** Otra pestaña del mismo comensal reemplazó la línea: no se pelea por ella hasta volver a primer plano. */
-  let sinLineaHastaVolver = false;
   let lectura: LecturaEnCurso | null = null;
   /** Hora de la última lectura buena. */
   let ultimaOkEn = Number.NEGATIVE_INFINITY;
@@ -297,7 +298,7 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
   // ---- La línea. ----
 
   function abrirLinea() {
-    if (parado || oculto() || fuente || sinLineaHastaVolver) return;
+    if (parado || oculto() || fuente) return;
     clearTimeout(tLinea);
     tLinea = undefined;
     let f: FuenteEventos;
@@ -362,18 +363,19 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
 
   function alFin(m: Fin) {
     cerrarLinea();
-    op.alFin?.(m.motivo);
-    if (parado) return;
     if (m.motivo === 'reemplazada') {
-      // Hay líneas más nuevas de este mismo comensal (otras pestañas): ésta sigue por sondeo, sin pelear.
-      sinLineaHastaVolver = true;
+      // Otra pestaña del mismo teléfono (o un abuso) abrió más líneas: se lee una vez y se sigue por sondeo, con el
+      // reintento de la línea cada 60 s. Reabrir enseguida cortaría a la otra.
+      op.alFin?.(m.motivo);
+      if (parado) return;
+      pedirLectura();
       entrarDegradado();
       return;
     }
-    // Quien escucha ya no vale: la lectura lo confirma (410, 401) y la pantalla lo muestra. Si la lectura dice
-    // que sí vale, el `fin` cuenta como un intento fallido (nunca un bucle de `fin` y reconexión).
-    fallosLinea += 1;
-    recrearTrasLeer();
+    // Quien escucha ya no vale (retirado, mesa limpia, pase vencido…; también como única respuesta al abrir, sin
+    // `hola`): la línea se detiene sin recrearse ni leer, y la pantalla decide qué mostrar con el motivo.
+    detener();
+    op.alFin?.(m.motivo);
   }
 
   function alErrorDeLinea(f: FuenteEventos) {
@@ -465,7 +467,7 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
   function programarReintentoLinea() {
     clearTimeout(tLinea);
     tLinea = undefined;
-    if (parado || oculto() || sinLineaHastaVolver || op.intervaloDegradado() === null) return;
+    if (parado || oculto() || op.intervaloDegradado() === null) return;
     tLinea = setTimeout(() => {
       tLinea = undefined;
       if (op.intervaloDegradado() === null) return;
@@ -487,7 +489,6 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
     clearTimeout(tLinea);
     tSondeo = tLinea = undefined;
     degradado = false;
-    sinLineaHastaVolver = false;
     fallosLinea = 0;
     pedirLectura();
     if (!fuente) {

@@ -66,15 +66,18 @@ export class FuenteSimulada implements FuenteEventos {
  * - `no_existe`: 404, como la ruta de contrato de hoy (hasta que T-3.20 se despliegue);
  * - `prohibida`: 403 (el borde la bloquea, verificación 6 del ADR-018);
  * - `cerrada`: 410;
- * - `colgada`: nunca contesta (borde con búfer).
+ * - `colgada`: nunca contesta (borde con búfer);
+ * - `fin_al_abrir`: quien escucha ya no vale (p. ej. retirado): 200 con un solo `fin`, sin `hola`, y se cierra.
  */
-export type ModoLinea = 'normal' | 'no_existe' | 'prohibida' | 'cerrada' | 'colgada';
+export type ModoLinea = 'normal' | 'no_existe' | 'prohibida' | 'cerrada' | 'colgada' | 'fin_al_abrir';
 
 export interface OpcionesLineas {
   modo?: ModoLinea;
   /** Forma del latido: con la versión (decisión 4.2 adoptada) o sin ella. */
   latidoConVersion?: boolean;
   ventanaReconexionS?: number;
+  /** Motivo del `fin` del modo `fin_al_abrir` (por omisión `retirado`). */
+  motivoAlAbrir?: MotivoFin;
 }
 
 /** El lado del servidor de las líneas: abre fuentes simuladas y les manda `hola`, `cambio`, `latido` y `fin`. */
@@ -93,6 +96,10 @@ export function crearServidorDeLineas(etagVigente: () => string, opciones: Opcio
       if (modoAlAbrir === 'normal') {
         f.conectar();
         f.emitir({ evento: 'hola', etag: etagVigente(), ventana_reconexion_s: ventana });
+      } else if (modoAlAbrir === 'fin_al_abrir') {
+        f.conectar();
+        f.emitir({ evento: 'fin', motivo: opciones.motivoAlAbrir ?? 'retirado' });
+        f.close();
       } else if (modoAlAbrir !== 'colgada') {
         f.rechazar();
       }

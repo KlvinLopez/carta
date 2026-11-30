@@ -106,6 +106,16 @@ describe('la mesa por el canal de avisos', () => {
   });
 
   // @ac AC-40.4
+  it('retirado al abrir la línea: un solo fin, «La mesa se cerró», sin reentrada ni otra línea', async () => {
+    const { sim } = await montar({ linea: { modo: 'fin_al_abrir', motivoAlAbrir: 'retirado' } });
+    expect(await screen.findByRole('heading', { name: 'La mesa se cerró' })).toBeInTheDocument();
+    await avanzar(5 * 60_000);
+    expect(llamadasA(sim, 'entrar')).toHaveLength(1);
+    expect(sim.lineas.fuentes).toHaveLength(1);
+    expect(lecturas(sim)).toBe(0);
+  });
+
+  // @ac AC-40.4
   it('una línea cerrada con el token vencido: la lectura da 401 y hay una sola reentrada, con su línea nueva', async () => {
     const { sim } = await montar({ linea: { modo: 'normal' } });
     await waitFor(() => expect(screen.getByText('Comensal 1')).toBeInTheDocument());

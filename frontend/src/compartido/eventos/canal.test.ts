@@ -197,26 +197,45 @@ describe('línea cerrada: leer antes de recrear', () => {
   });
 
   // @ac AC-40.4
-  it('fin: avisa el motivo y la lectura decide; con la mesa cerrada no vuelve a abrir', async () => {
+  it('fin: detiene la línea y avisa el motivo, sin recrearla ni leer', async () => {
     const b = montar();
     await avanzar(10);
-    b.fallarSiempre({ tipo: 'detenida' });
+    const n = b.lecturas.length;
     b.lineas.terminar('sesion_cerrada');
-    await avanzar(MIN);
+    await avanzar(5 * MIN);
     expect(b.fines).toEqual(['sesion_cerrada']);
     expect(b.canal.modo).toBe('detenido');
     expect(b.lineas.fuentes).toHaveLength(1);
+    expect(b.lecturas).toHaveLength(n);
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   // @ac AC-40.4
-  it('fin «reemplazada»: sigue por sondeo sin pelear la línea con la otra pestaña', async () => {
+  it('identidad que ya no vale al abrir: un solo fin sin hola detiene la línea, sin bucle', async () => {
+    const b = montar({ modo: 'fin_al_abrir', motivoAlAbrir: 'retirado' });
+    await avanzar(5 * MIN);
+    expect(b.fines).toEqual(['retirado']);
+    expect(b.canal.modo).toBe('detenido');
+    expect(b.lineas.fuentes).toHaveLength(1);
+    expect(b.lecturas).toHaveLength(0);
+  });
+
+  // @ac AC-40.4
+  it('fin «reemplazada»: lee una vez, sigue por sondeo y reintenta la línea a los 60 s, sin reabrir en bucle', async () => {
     const b = montar();
     await avanzar(10);
+    const n = b.lecturas.length;
     b.lineas.terminar('reemplazada');
-    await avanzar(5 * MIN);
+    await avanzar(10);
+    expect(b.fines).toEqual(['reemplazada']);
+    expect(b.lecturas).toHaveLength(n + 1);
     expect(b.canal.modo).toBe('degradado');
+    await avanzar(55_000);
     expect(b.lineas.fuentes).toHaveLength(1);
-    expect(b.lecturas.length).toBeGreaterThanOrEqual(95);
+    expect(b.lecturas.length).toBeGreaterThanOrEqual(n + 18); // sondeo de 3 s
+    await avanzar(6000);
+    expect(b.lineas.fuentes).toHaveLength(2);
+    expect(b.canal.modo).toBe('linea');
   });
 
   // @ac AC-40.4
