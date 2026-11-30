@@ -42,9 +42,9 @@ Todas las respuestas de error usan la misma envoltura. Nunca se devuelven trazas
 | 413 | Archivo demasiado grande | `ARCHIVO_EXCEDE_LIMITE` |
 | 415 | Tipo de contenido no soportado (por contenido, no por extensión ni `Content-Type`) | `TIPO_NO_SOPORTADO` |
 | 422 | Validación del payload (Pydantic) o de negocio | `PAYLOAD_INVALIDO`, `PRECIO_INVALIDO`, `ALIAS_NO_PERMITIDO` |
-| 429 | Límite de tasa | `DEMASIADAS_PETICIONES` |
+| 429 | Límite de tasa; tope de líneas de avisos abiertas (por comensal, IP, restaurante o worker; ADR-018 punto 3), siempre con `Retry-After` | `DEMASIADAS_PETICIONES`, `DEMASIADAS_LINEAS` (T-3.20) |
 | 500 | Error interno | `ERROR_INTERNO` |
-| 503 | Una dependencia no responde (base, almacén de fotos, API de extracción); el cliente reintenta más tarde. `Retry-After` es opcional y el cliente no depende de ella | `BASE_NO_DISPONIBLE`, `ALMACEN_NO_DISPONIBLE`, `IMPORTACION_NO_DISPONIBLE`, `SERVICIO_OCUPADO` (cola de procesado llena), `PROCESADOR_DETENIDO` (en `/ready`: el procesador de importaciones no completa ciclos) |
+| 503 | Una dependencia no responde (base, almacén de fotos, API de extracción); el cliente reintenta más tarde. `Retry-After` es opcional y el cliente no depende de ella | `BASE_NO_DISPONIBLE`, `ALMACEN_NO_DISPONIBLE`, `IMPORTACION_NO_DISPONIBLE`, `SERVICIO_OCUPADO` (cola de procesado llena), `PROCESADOR_DETENIDO` (en `/ready`: el procesador de importaciones no completa ciclos), `ESCUCHA_DETENIDA` (en `/ready`: la escucha de avisos de la base de ese worker lleva caída más de 15 s, T-3.20) |
 
 **Regla de fuga de información:** cualquier recurso de otro restaurante devuelve **404**, jamás 403 (AC-15.3).
 

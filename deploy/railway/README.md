@@ -91,6 +91,7 @@ Desde aquí, **mira siempre el selector antes de tocar algo**: los ajustes y las
    SECRET_KEY=<la SECRET_KEY de staging>
    PORT=8000
    WORKERS=2
+   RAILWAY_DEPLOYMENT_DRAINING_SECONDS=5
    R2_ENDPOINT=https://<ACCOUNT_ID>.r2.cloudflarestorage.com
    R2_ACCESS_KEY_ID=<Access Key ID del token de staging>
    R2_SECRET_ACCESS_KEY=<Secret Access Key del token de staging>
@@ -112,6 +113,7 @@ Desde aquí, **mira siempre el selector antes de tocar algo**: los ajustes y las
 
    - `${{Postgres.DATABASE_URL}}` se pega **tal cual**: Railway lo cambia por la dirección real de la base de este environment.
    - `PORT=8000` fija el puerto en el que escucha la aplicación (y en el que Railway hace el *healthcheck*).
+   - `RAILWAY_DEPLOYMENT_DRAINING_SECONDS=5` son los segundos que Railway espera entre el aviso de apagado (`SIGTERM`) y el corte (`SIGKILL`) del contenedor viejo en cada despliegue; por defecto son 0. La aplicación cierra en orden sus líneas de avisos a los 3 s (`--timeout-graceful-shutdown 3` del `Dockerfile`) y el teléfono vuelve solo; sin esta variable el corte llega antes (ADR-018 punto 8, T-3.20). En staging la puede crear la maestra con `scripts/railway.py variable api RAILWAY_DEPLOYMENT_DRAINING_SECONDS 5`.
    - `FIREBASE_PROJECT_ID` es el *Project ID* de Firebase (consola de Firebase → ⚙ **Project settings** → **General**), no es secreto. **Con su sufijo**, por ejemplo `carta-staging-743b1`, no `carta-staging`: con el id incompleto la API rechaza todos los tokens y el panel deja entrar unos segundos y expulsa con «Tu sesión terminó» (pasó el 11 de noviembre de 2026 en staging). Sin él nadie entra al panel del operador. Las tres `FIREBASE_CSP_*` abren la política de seguridad del navegador a Firebase Auth (inicio de sesión con Google y enlace por correo); vacías, el panel no puede iniciar sesión. Los valores vienen de `docs/plan/04_Fases_y_Tareas.md` §11 (filas T-1.2 y T-1.10).
    - Las cuatro `VITE_FIREBASE_*` son la configuración web de Firebase (paso 5 de «Antes de empezar»; `VITE_FIREBASE_AUTH_DOMAIN` es el `authDomain` del bloque, normalmente `<id del proyecto>.firebaseapp.com`) y **se hornean en la imagen al construirla**: Railway las pasa al `Dockerfile` como *build args*. Sin ellas el panel dice «acceso sin configurar»; si las cambias después, redespliega (**Deployments → ⋮ → Redeploy**) para que el panel las vea.
    - `ANTHROPIC_API_KEY` (paso 6 de «Antes de empezar»; **es secreto**) activa la importación de cartas en PDF; sin ella la aplicación arranca y esa función responde 503 «no disponible». `SENTRY_DSN` **no se crea todavía**: se agrega aquí mismo cuando llegue su tarea.
@@ -183,6 +185,7 @@ Cómo funciona Railway aquí: un servicio es una entidad del **proyecto**, con n
    SECRET_KEY=<la SECRET_KEY de producción>
    PORT=8000
    WORKERS=2
+   RAILWAY_DEPLOYMENT_DRAINING_SECONDS=5
    R2_ENDPOINT=https://<ACCOUNT_ID>.r2.cloudflarestorage.com
    R2_ACCESS_KEY_ID=<Access Key ID del token de producción>
    R2_SECRET_ACCESS_KEY=<Secret Access Key del token de producción>
@@ -249,7 +252,7 @@ Resumen de lo que cambia entre ambientes:
 | `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_APP_ID` | app web del proyecto de staging (se hornean en la imagen) | app web del proyecto de producción |
 | `ANTHROPIC_API_KEY` | llave `carta-staging` (sellada) | llave `carta-produccion` (sellada) |
 | `CLOUDFLARE_API_TOKEN` | token de purga (sellado; puede ser el mismo: la zona es la misma) | token de purga (sellado) |
-| Igual en los dos | `DATABASE_URL=${{Postgres.DATABASE_URL}}`, `PORT=8000`, `WORKERS=2`, `FIREBASE_CSP_CONNECT_SRC`, `FIREBASE_CSP_SCRIPT_SRC`, `CLOUDFLARE_ZONE_ID`, `R2_ENDPOINT`, `RESPALDO_CLAVE_AGE`, `RESPALDO_DIAS=30` | |
+| Igual en los dos | `DATABASE_URL=${{Postgres.DATABASE_URL}}`, `PORT=8000`, `WORKERS=2`, `RAILWAY_DEPLOYMENT_DRAINING_SECONDS=5`, `FIREBASE_CSP_CONNECT_SRC`, `FIREBASE_CSP_SCRIPT_SRC`, `CLOUDFLARE_ZONE_ID`, `R2_ENDPOINT`, `RESPALDO_CLAVE_AGE`, `RESPALDO_DIAS=30` | |
 
 ---
 
@@ -345,3 +348,19 @@ Desde el teléfono también puedes, en el panel de Railway: ver logs (**Deployme
    curl -sf https://staging.carta.cooking/health            # {"status":"ok"}
    curl -sI https://staging.carta.cooking/ | grep -i -e strict-transport -e content-security-policy
    ```
+
+## J. Líneas de avisos detrás de Cloudflare (T-3.20, sólo si la medición lo pide)
+
+Las líneas de avisos (`/api/v1/p/sesion/eventos`, y más adelante `/api/v1/op/eventos` y `/api/v1/admin/eventos`) son respuestas que no terminan: la aplicación ya manda `Cache-Control: no-store, no-transform` y `X-Accel-Buffering: no` para que nadie las guarde. **No hagas nada de esta sección** salvo que la verificación 1 del ADR-018 en staging (skill `/carga`, «Líneas de avisos en staging») muestre que a través de Cloudflare el `cambio` llega en bloque o tarde (más de 1 s) y directo a Railway no.
+
+1. Cloudflare → zona `carta.cooking` → **Rules** → **Configuration Rules** → **Create rule**. Nombre: `lineas-de-avisos-sin-bufer`.
+2. **If incoming requests match** → **Custom filter expression** → **Edit expression** y pega:
+
+   ```text
+   (http.host in {"staging.carta.cooking" "carta.cooking"} and ends_with(http.request.uri.path, "/eventos") and starts_with(http.request.uri.path, "/api/v1/") and http.request.uri.path ne "/api/v1/p/eventos")
+   ```
+
+   (`/api/v1/p/eventos` es la analítica, un `POST` normal: queda fuera).
+3. **Then the settings are** → **Response Body Buffering** → **None** (si el plan gratuito no ofrece este ajuste, dilo a la maestra: el ADR-018 lo da por no confirmado y la alternativa se decide con la medición). Si aparece **Cache** → **Bypass**, actívalo también.
+4. **Deploy**. Repite la verificación 1 de `/carga` y anota el resultado en `docs/plan/perf/`.
+

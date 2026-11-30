@@ -420,6 +420,10 @@ def test_las_listas_de_variables_son_explicitas() -> None:
         "VITE_FIREBASE_AUTH_DOMAIN": "carta-staging-743b1.firebaseapp.com",
         "VITE_FIREBASE_PROJECT_ID": "carta-staging-743b1",
         "RESPALDO_CLAVE_AGE": "age1snv8uknzuhdupcpkh8dljw39979dlcjdr0x9p5ck68xgeqn09y6qj267mk",
+        "RAILWAY_DEPLOYMENT_DRAINING_SECONDS": "5",
+    }
+    assert railway.SE_CREAN_DESDE_AQUI == {
+        "api": frozenset({"RAILWAY_DEPLOYMENT_DRAINING_SECONDS"})
     }
     assert railway.VALOR_EN_RANGO == {"WORKERS": range(1, 9), "RESPALDO_DIAS": range(1, 366)}
     assert railway.SOLO_LECTURA == {"VITE_FIREBASE_APP_ID", "CLOUDFLARE_ZONE_ID"}
@@ -441,6 +445,7 @@ def test_las_listas_de_variables_son_explicitas() -> None:
         "CLOUDFLARE_ZONE_ID",
         "RESPALDO_CLAVE_AGE",
         "RESPALDO_DIAS",
+        "RAILWAY_DEPLOYMENT_DRAINING_SECONDS",
     }
     assert railway.DEBEN_ESTAR_SELLADAS == {
         "SECRET_KEY",
@@ -920,6 +925,19 @@ def test_los_valores_fijos_son_los_de_la_guia_de_railway() -> None:
     for nombre, valor in railway.VALOR_FIJO.items():
         if nombre not in de_firebase:
             assert f"{nombre}={valor}" in guia, nombre
+
+
+def test_la_variable_de_drenado_se_crea_en_api_si_falta() -> None:
+    """T-3.20: la maestra la fija tras fusionar; sólo en `api` y sólo al valor de la guía."""
+    nombre = "RAILWAY_DEPLOYMENT_DRAINING_SECONDS"
+    falso = RailwayFalso()
+    falso.variables[API].pop(nombre, None)
+    codigo, _ = correr(falso, "variable", "api", nombre, "0", "--sin-desplegar")
+    assert codigo == 2 and nombre not in falso.variables[API]
+    codigo, _ = correr(falso, "variable", "respaldo", nombre, "5", "--sin-desplegar")
+    assert codigo == 2 and "variableUpsert" not in falso.campos()
+    codigo, _ = correr(falso, "variable", "api", nombre, "5", "--sin-desplegar")
+    assert codigo == 0 and falso.variables[API][nombre] == "5"
 
 
 def test_variable_solo_corrige_una_que_el_servicio_ya_tiene(
