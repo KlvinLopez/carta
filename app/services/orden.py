@@ -83,6 +83,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
 from types import EllipsisType
+from typing import cast
 from uuid import UUID
 
 from sqlalchemy import func, select
@@ -102,6 +103,7 @@ from app.db.models import (
     Restaurante,
     SesionGrupal,
 )
+from app.schemas.comun import SIN_CONTROL
 from app.services import sesion as servicio_sesion
 
 log = logging.getLogger("carta.orden")
@@ -116,7 +118,7 @@ TOTAL_MAXIMO = Decimal("99999999.99")  # NUMERIC(10,2) de `subtotal` y `total`
 ESTADOS_PIDIENDO = ("activa", "lista_para_enviar")
 ESTADOS_CUENTA_CERRADA_MESA = ("cuenta_cerrada", "pagada")
 # Estados del miembro: `activo` («pidiendo») y `desconectado` (Fase 1) piden; con la cuenta
-# cerrada o pagada, 409; sin lugar (retirado, flotante), 401.
+# cerrada o pagada, 409 `CUENTA_CERRADA`; sin lugar (retirado, flotante), 403 `FUERA_DE_LA_MESA`.
 ESTADOS_MIEMBRO_PIDE = ("activo", "desconectado")
 ESTADOS_MIEMBRO_SIN_LUGAR = ("retirado", "flotante")
 ESTADOS_ORDEN_VIVA = ("armando", "confirmada")  # `uq_orden_viva_por_miembro`
@@ -191,10 +193,21 @@ def _validar_cantidad(cantidad: int) -> int:
     return cantidad
 
 
+_sin_control = cast(Callable[[str], str], SIN_CONTROL.func)
+
+
 def _validar_notas(notas: str | None) -> str | None:
     """Recortada; vacía es `None`; más de 140 caracteres, 422 (AC-10.1)."""
     if notas is None:
         return None
+    # El mismo filtro que `app.schemas.orden.Nota`, por si un llamador (T-3.11) no pasa por
+    # `ItemCrear`/`ItemCambios`: un NUL llegaría a PostgreSQL y daría 500.
+    try:
+        notas = _sin_control(notas)
+    except ValueError:
+        raise ErrorCarta(
+            "PAYLOAD_INVALIDO", "La nota tiene caracteres que no se pueden guardar.", 422
+        ) from None
     limpia = notas.strip()
     if len(limpia) > MAX_NOTA:
         raise ErrorCarta("NOTAS_MUY_LARGAS", f"La nota admite hasta {MAX_NOTA} caracteres.", 422)
@@ -675,7 +688,10 @@ async def consumo_por_miembro(
 
     Cuenta los cargos vigentes (sin `cancelado_personal`) de órdenes confirmadas, enviadas o
     cerradas; con `incluir_sin_confirmar=True`, también los de la orden que se arma (el total
-    estimado). Lo que no tiene responsable vivo va aparte (ver `Consumo`). Un cargo cuyas partes
+    estimado). Lo que no tiene responsable vivo va aparte (ver `Consumo`). Lee los cargos y los
+    miembros en dos sentencias: para una foto coherente (cerrar la cuenta o la mesa), quien llama
+    ya tiene el candado de la sesión (T-3.8, bajo `FOR UPDATE`); sin él, el resultado es un
+    estimado que puede mezclar dos instantes. Un cargo cuyas partes
     pasan del 100 % es 409 `REPARTO_INCONSISTENTE` con el cargo en `detalles` (lo más simple:
     no hay una cuenta correcta que mostrar, y T-3.8 no cierra la mesa con ese error). La propina
     y el tope del total son de T-3.8."""
