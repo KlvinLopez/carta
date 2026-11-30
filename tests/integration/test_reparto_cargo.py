@@ -157,17 +157,16 @@ async def test_tres_items_de_33_33_suman_9999_centavos(
     await orden.agregar(sesion, beto, cafe_id)
 
     # Lo que se arma todavía no es cargo; como total estimado, sí.
-    assert await orden.consumo_por_miembro(sesion, ana.sesion_id) == {
+    assert (await orden.consumo_por_miembro(sesion, ana.sesion_id)).por_miembro == {
         ana.miembro_id: 0,
         beto.miembro_id: 0,
     }
-    assert await orden.consumo_por_miembro(sesion, ana.sesion_id, incluir_sin_confirmar=True) == {
-        ana.miembro_id: 9999,
-        beto.miembro_id: 3333,
-    }
+    estimado = await orden.consumo_por_miembro(sesion, ana.sesion_id, incluir_sin_confirmar=True)
+    assert estimado.por_miembro == {ana.miembro_id: 9999, beto.miembro_id: 3333}
+    assert (estimado.total_centavos, estimado.sin_responsable_centavos) == (13332, 0)
 
     await _confirmar(sesion, ana)
-    assert await orden.consumo_por_miembro(sesion, ana.sesion_id) == {
+    assert (await orden.consumo_por_miembro(sesion, ana.sesion_id)).por_miembro == {
         ana.miembro_id: 9999,
         beto.miembro_id: 0,
     }
@@ -204,7 +203,7 @@ async def test_un_cargo_repartido_entre_tres_suma_exacto_con_el_resto_al_ultimo(
     await sesion.commit()
     await _confirmar(sesion, ana)
 
-    consumo = await orden.consumo_por_miembro(sesion, ana.sesion_id)
+    consumo = (await orden.consumo_por_miembro(sesion, ana.sesion_id)).por_miembro
     assert consumo == {ana.miembro_id: 1110, beto.miembro_id: 1110, carla.miembro_id: 1113}
     assert sum(consumo.values()) == 3333
 
@@ -224,7 +223,7 @@ async def test_excluye_cancelados_por_el_personal_y_retirados(
     cancelado = (await orden.agregar(sesion, ana, sopa_id)).id
     await orden.agregar(sesion, ana, pan_id, 2)
     await orden.agregar(sesion, beto, sopa_id)
-    await orden.agregar(sesion, dani, pan_id)
+    de_dani = (await orden.agregar(sesion, dani, pan_id)).id
     for invitado in (ana, beto, dani):
         await _confirmar(sesion, invitado)
     await sesion.execute(
@@ -238,8 +237,11 @@ async def test_excluye_cancelados_por_el_personal_y_retirados(
     await poner_miembro(sesion, dani.miembro_id, "retirado")
 
     consumo = await orden.consumo_por_miembro(sesion, ana.sesion_id)
-    assert consumo == {ana.miembro_id: 2500, beto.miembro_id: 8500}
-    assert dani.miembro_id not in consumo
+    assert consumo.por_miembro == {ana.miembro_id: 2500, beto.miembro_id: 8500}
+    assert dani.miembro_id not in consumo.por_miembro
+    # Lo que seguía a nombre de Dani no se pierde: queda sin responsable para T-3.8.
+    assert (consumo.sin_responsable_centavos, consumo.cargos_sin_responsable) == (1250, (de_dani,))
+    assert consumo.total_centavos == 2500 + 8500 + 1250
     # El ítem cancelado sigue en la base (no desaparece, AC-31.5): sólo no cuenta.
     assert (
         await sesion.scalar(
@@ -247,3 +249,54 @@ async def test_excluye_cancelados_por_el_personal_y_retirados(
         )
         == 1
     )
+
+
+@pytest.mark.ac("AC-10.2")
+async def test_un_cargo_vigente_sin_responsable_no_desaparece(
+    sesion: AsyncSession, mesa: Mesa, restaurante: Restaurante, categoria: CategoriaMenu
+) -> None:
+    """B4: un cargo sin filas de reparto, uno con partes que no llegan al 100 % y uno de un
+    retirado no se descartan en silencio: salen en `sin_responsable_centavos`, y siempre
+    Σ por_miembro + sin_responsable = Σ cargos vigentes."""
+    cien = (await crear_platillo(sesion, restaurante, categoria, precio=Decimal("100.00"))).id
+    ana = await comensal(sesion, mesa)
+    beto = await comensal(sesion, mesa)
+    sin_filas = (await orden.agregar(sesion, ana, cien)).id
+    a_medias = (await orden.agregar(sesion, ana, cien)).id
+    completo = (await orden.agregar(sesion, ana, cien)).id
+    de_beto = (await orden.agregar(sesion, beto, cien)).id
+    await sesion.execute(text("DELETE FROM reparto_cargo WHERE item_id = :i"), {"i": sin_filas})
+    await sesion.execute(
+        text("UPDATE reparto_cargo SET parte_pb = 2500 WHERE item_id = :i"), {"i": a_medias}
+    )
+    await sesion.commit()
+    for invitado in (ana, beto):
+        await _confirmar(sesion, invitado)
+    await poner_miembro(sesion, beto.miembro_id, "retirado")
+
+    consumo = await orden.consumo_por_miembro(sesion, ana.sesion_id)
+    assert consumo.total_centavos == 40000
+    assert consumo.por_miembro == {ana.miembro_id: 2500 + 10000}
+    assert consumo.sin_responsable_centavos == 10000 + 7500 + 10000
+    assert set(consumo.cargos_sin_responsable) == {sin_filas, a_medias, de_beto}
+    assert completo not in consumo.cargos_sin_responsable
+    assert sum(consumo.por_miembro.values()) + consumo.sin_responsable_centavos == 40000
+
+
+@pytest.mark.ac("AC-10.2")
+@pytest.mark.parametrize("estado", ["enviada", "cerrada"])
+async def test_la_cuenta_cuenta_las_ordenes_enviadas_y_cerradas(
+    sesion: AsyncSession, mesa: Mesa, platillo: Platillo, estado: str
+) -> None:
+    """M73, M74: después de la comanda (orden `enviada`) y al cerrar, los cargos siguen en la
+    cuenta; una orden nueva que se arma, no."""
+    pid = platillo.id
+    ana = await comensal(sesion, mesa)
+    await orden.agregar(sesion, ana, pid, 2)
+    primera = await _confirmar(sesion, ana)
+    await poner_orden(sesion, primera, estado)
+    if estado == "enviada":
+        await orden.agregar(sesion, ana, pid)  # otra ronda, todavía armando
+    consumo = await orden.consumo_por_miembro(sesion, ana.sesion_id)
+    assert consumo.por_miembro == {ana.miembro_id: 20000}
+    assert consumo.sin_responsable_centavos == 0

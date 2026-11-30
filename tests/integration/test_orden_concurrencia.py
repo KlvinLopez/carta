@@ -22,7 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from app.core.errores import ErrorCarta
 from app.core.seguridad import Invitado
-from app.db.models import Mesa, Platillo, Restaurante
+from app.db.models import CategoriaMenu, Mesa, Platillo, Restaurante
 from app.services import orden
 from app.services import sesion as servicio_sesion
 from tests.fabricas import codigo_de_mesa
@@ -50,7 +50,15 @@ async def mesa_real(motor_pruebas: AsyncEngine) -> AsyncIterator[MesaReal]:
         s.add(restaurante)
         await s.flush()
         mesa = Mesa(restaurante_id=restaurante.id, numero=1, codigo_publico=codigo_de_mesa())
-        platillo = Platillo(restaurante_id=restaurante.id, nombre="Café", precio=Decimal("33.33"))
+        categoria = CategoriaMenu(restaurante_id=restaurante.id, nombre="Bebidas", orden=1)
+        s.add(categoria)
+        await s.flush()
+        platillo = Platillo(
+            restaurante_id=restaurante.id,
+            categoria_id=categoria.id,
+            nombre="Café",
+            precio=Decimal("33.33"),
+        )
         s.add_all([mesa, platillo])
         await s.commit()
     try:
@@ -204,7 +212,7 @@ async def test_muchos_agregar_a_la_vez_en_la_misma_mesa_terminan_todos(
             s, comensales[0].sesion_id, incluir_sin_confirmar=True
         )
     assert dict(totales) == {c.miembro_id: Decimal("166.65") for c in comensales}
-    assert consumo == {c.miembro_id: 16665 for c in comensales}
+    assert consumo.por_miembro == {c.miembro_id: 16665 for c in comensales}
 
 
 async def _confirmar_en(s: AsyncSession, orden_id: UUID) -> None:
@@ -299,3 +307,170 @@ async def test_con_el_protocolo_dos_inserciones_que_confirman_no_se_interbloquea
             text("SELECT count(*) FROM item_orden WHERE orden_id = :o"), {"o": orden_id}
         )
     assert items == 2
+
+
+# ---------------------------------------------------------------------------
+# Ronda de revisión: candados que se toman, se sueltan y se reintentan
+# ---------------------------------------------------------------------------
+
+NO_DISPONIBLE = "55P03"  # lock_not_available (NOWAIT)
+
+
+def _sqlstate(error: BaseException) -> str | None:
+    if not isinstance(error, DBAPIError):
+        return None
+    for candidato in (error.orig, getattr(error.orig, "__cause__", None)):
+        codigo = getattr(candidato, "sqlstate", None)
+        if isinstance(codigo, str):
+            return codigo
+    return None
+
+
+async def _intenta(mesa: MesaReal, sql: str, **valores: object) -> str | None:
+    """Corre `sql` (con `NOWAIT`) desde otra conexión: `None` si pasó, o su SQLSTATE."""
+    async with mesa.fabrica() as s:
+        try:
+            await s.execute(text(sql), valores)
+        except DBAPIError as error:
+            return _sqlstate(error)
+        finally:
+            await s.rollback()
+    return None
+
+
+KEY_SHARE_SESION = "SELECT id FROM sesion_grupal WHERE id = :s FOR KEY SHARE NOWAIT"
+UPDATE_SESION = "SELECT id FROM sesion_grupal WHERE id = :s FOR UPDATE NOWAIT"
+
+
+@pytest.mark.ac("AC-10.1")
+@pytest.mark.parametrize(("exclusivo", "esperado"), [(True, NO_DISPONIBLE), (False, None)])
+async def test_bloquear_para_pedir_exclusivo_toma_for_update(
+    mesa_real: MesaReal, exclusivo: bool, esperado: str | None
+) -> None:
+    """M24, M25: `exclusivo=True` (confirmar, T-3.2) es `FOR UPDATE`, que choca con el
+    `FOR KEY SHARE` de una llave foránea; sin él es `FOR NO KEY UPDATE`, que no choca. Los dos
+    chocan con `FOR UPDATE` (cerrar la cuenta)."""
+    ana = await mesa_real.comensal()
+    async with mesa_real.fabrica() as s:
+        await orden.bloquear_para_pedir(s, ana, exclusivo=exclusivo)
+        assert await _intenta(mesa_real, KEY_SHARE_SESION, s=ana.sesion_id) == esperado
+        assert await _intenta(mesa_real, UPDATE_SESION, s=ana.sesion_id) == NO_DISPONIBLE
+        await s.rollback()
+
+
+@pytest.mark.ac("AC-10.1")
+async def test_orden_viva_toma_la_orden_for_update(mesa_real: MesaReal) -> None:
+    """M26: paso 3 del protocolo, la orden con `FOR UPDATE` antes de tocar sus ítems."""
+    ana = await mesa_real.comensal()
+    orden_id = await _orden_de(mesa_real, ana)
+    sql = "SELECT id FROM orden_personal WHERE id = :o FOR UPDATE NOWAIT"
+    async with mesa_real.fabrica() as s:
+        contexto = await orden.bloquear_para_pedir(s, ana)
+        assert await _intenta(mesa_real, sql, o=orden_id) is None
+        viva = await orden.orden_viva(s, contexto.miembro.id)
+        assert viva is not None
+        assert await _intenta(mesa_real, sql, o=orden_id) == NO_DISPONIBLE
+        await s.rollback()
+
+
+@pytest.mark.ac("AC-10.1")
+async def test_un_error_esperado_suelta_los_candados(mesa_real: MesaReal) -> None:
+    """M32: tras un 409 o un 403 la transacción se deshace y la sesión queda libre (si no,
+    cerrar la cuenta de otro esperaría a que se cerrara la conexión)."""
+    ana = await mesa_real.comensal()
+    beto = await mesa_real.comensal()
+    orden_beto = await _orden_de(mesa_real, beto)
+    async with mesa_real.fabrica() as s:
+        await s.execute(
+            text(
+                "UPDATE miembro_sesion SET estado = 'cuenta_cerrada', cuenta_cerrada_en = now() "
+                "WHERE id = :m"
+            ),
+            {"m": ana.miembro_id},
+        )
+        await _confirmar_en(s, orden_beto)
+        await s.commit()
+    async with mesa_real.fabrica() as s:
+        for invitado, codigo in ((ana, "CUENTA_CERRADA"), (beto, "ORDEN_BLOQUEADA")):
+            with pytest.raises(ErrorCarta) as error:
+                await orden.agregar(s, invitado, mesa_real.platillo_id)
+            assert error.value.codigo == codigo
+            assert not s.in_transaction()
+            assert await _intenta(mesa_real, UPDATE_SESION, s=ana.sesion_id) is None
+
+
+@pytest.mark.ac("AC-10.1")
+async def test_un_interbloqueo_real_se_resuelve_con_el_reintento(
+    mesa_real: MesaReal, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """N02: X bloquea el platillo (`FOR UPDATE`); `agregar` toma la sesión y espera el
+    `FOR KEY SHARE` de la llave foránea del ítem sobre el platillo; X pide la sesión. El
+    detector aborta a `agregar` (esperaba desde antes), que deshace, vuelve a empezar desde una
+    transacción limpia, espera a que X termine y agrega una sola vez."""
+    ana = await mesa_real.comensal()
+    avisos: list[str] = []
+    monkeypatch.setattr(orden.log, "warning", lambda mensaje, *a: avisos.append(mensaje))
+    async with mesa_real.fabrica() as x, mesa_real.fabrica() as pide:
+        await x.execute(
+            text("SELECT id FROM platillo WHERE id = :p FOR UPDATE"), {"p": mesa_real.platillo_id}
+        )
+        pid_pide = await _pid(pide)
+        tarea = asyncio.create_task(orden.agregar(pide, ana, mesa_real.platillo_id))
+        await _esperar_bloqueo(mesa_real.fabrica, pid_pide)
+        await x.execute(
+            text("SELECT id FROM sesion_grupal WHERE id = :s FOR UPDATE"), {"s": ana.sesion_id}
+        )
+        await x.commit()
+        item = await asyncio.wait_for(tarea, timeout=15)
+    assert len(avisos) == 1 and "40P01" in avisos[0]
+    async with mesa_real.fabrica() as s:
+        items = await s.scalar(
+            text(
+                "SELECT count(*) FROM item_orden i JOIN orden_personal o ON o.id = i.orden_id "
+                "WHERE o.miembro_id = :m"
+            ),
+            {"m": ana.miembro_id},
+        )
+    assert items == 1
+    assert item.subtotal == Decimal("33.33")
+
+
+@pytest.mark.ac("AC-10.2")
+@pytest.mark.parametrize("operacion", ["modificar", "quitar"])
+async def test_modificar_o_quitar_mientras_se_cierra_la_cuenta(
+    mesa_real: MesaReal, operacion: str
+) -> None:
+    """C1: el cierre tiene la sesión; `modificar`/`quitar` espera y, al pasar, ve la cuenta
+    cerrada (409) y el ítem queda como estaba. (El cierre de la prueba ignora el ítem sin
+    confirmar para forzar el caso; T-3.8 pedirá confirmarlo o descartarlo, AC-29.3.)"""
+    carla = await mesa_real.comensal()
+    async with mesa_real.fabrica() as s:
+        item_id = (await orden.agregar(s, carla, mesa_real.platillo_id, 2)).id
+    async with mesa_real.fabrica() as cierre, mesa_real.fabrica() as cambia:
+        await cierre.execute(
+            text("SELECT id FROM sesion_grupal WHERE id = :s FOR UPDATE"), {"s": carla.sesion_id}
+        )
+        await cierre.execute(
+            text(
+                "UPDATE miembro_sesion SET estado = 'cuenta_cerrada', cuenta_cerrada_en = now() "
+                "WHERE id = :m"
+            ),
+            {"m": carla.miembro_id},
+        )
+        pid_cambia = await _pid(cambia)
+        llamada = (
+            orden.modificar(cambia, carla, item_id, cantidad=5)
+            if operacion == "modificar"
+            else orden.quitar(cambia, carla, item_id)
+        )
+        tarea = asyncio.create_task(llamada)
+        await _esperar_bloqueo(mesa_real.fabrica, pid_cambia)
+        await cierre.commit()
+        with pytest.raises(ErrorCarta) as error:
+            await asyncio.wait_for(tarea, timeout=10)
+    assert error.value.codigo == "CUENTA_CERRADA"
+    async with mesa_real.fabrica() as s:
+        cantidad = await s.scalar(
+            text("SELECT cantidad FROM item_orden WHERE id = :i"), {"i": item_id}
+        )
+    assert cantidad == 2

@@ -20,7 +20,8 @@ bloquea y el precio queda congelado.
 
 **Errores** (envoltura de 04_API_Spec §1.2): 410 `SESION_CERRADA` (sesión no viva, mesa de baja
 o restaurante inactivo, como `sesion.unirse`); 401 `TOKEN_INVALIDO` (el miembro no es de la
-sesión del token, o ya no tiene lugar: `retirado` o `flotante`); 409 `CUENTA_CERRADA` (la cuenta
+sesión del token); 403 `FUERA_DE_LA_MESA` (el comensal ya no tiene lugar: `retirado` o
+`flotante`, AC-31.1); 409 `CUENTA_CERRADA` (la cuenta
 del comensal, o la de toda la mesa, está cerrada o pagada: INV-11 extendida, AC-29.3); 403
 `ORDEN_BLOQUEADA`; 404 `RECURSO_NO_ENCONTRADO` (platillo inexistente, de otro restaurante o dado
 de baja; ítem que no es de la orden que el comensal arma); 409 `PLATILLO_NO_DISPONIBLE`; 422
@@ -65,8 +66,9 @@ de Calvin, 04 §11).
 centavos enteros. Cada cargo vigente reparte su subtotal entre sus filas de `reparto_cargo` por
 `posicion`: cada fila recibe `⌊subtotal × parte / 10000⌋` y el resto va a la última fila, así
 que las partes suman exactamente el subtotal (ni se pierde ni se crea un centavo). Se excluyen
-los ítems `cancelado_personal` y los comensales retirados. El tope del total a cobrar es de
-T-3.8; aquí los enteros de Python no desbordan.
+los ítems `cancelado_personal`; los comensales retirados no tienen cuenta, y lo que todavía
+cae en ellos (o en un cargo sin reparto completo) sale aparte como «sin responsable», nunca se
+descarta. El tope del total a cobrar es de T-3.8; aquí los enteros de Python no desbordan.
 
 **`mi_orden`** es por miembro y no entra en la foto compartida de la mesa (`FotoEstado`), que se
 cachea igual para todos (nota de T-3.0 en el brief de T-3.2).
@@ -90,6 +92,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errores import ErrorCarta
 from app.core.seguridad import Invitado
 from app.db.models import (
+    CategoriaMenu,
     ItemOrden,
     Mesa,
     MiembroSesion,
@@ -140,6 +143,15 @@ def orden_bloqueada() -> ErrorCarta:
 
 def _credencial_ajena() -> ErrorCarta:
     return ErrorCarta("TOKEN_INVALIDO", "Tu acceso a la mesa no es válido; vuelve a escanear.", 401)
+
+
+def fuera_de_la_mesa() -> ErrorCarta:
+    """El token es válido, pero el personal quitó al comensal de la mesa (`retirado`) o perdió
+    su lugar (`flotante`): 403, no 401 (AC-31.1; un 401 haría que el teléfono vuelva a entrar
+    y reanude al mismo miembro)."""
+    return ErrorCarta(
+        "FUERA_DE_LA_MESA", "Ya no estás en esta mesa; habla con tu mesero si es un error.", 403
+    )
 
 
 def _no_encontrado() -> ErrorCarta:
@@ -224,8 +236,10 @@ async def bloquear_para_pedir(
         .where(MiembroSesion.id == invitado.miembro_id, MiembroSesion.sesion_id == grupal.id)
         .execution_options(populate_existing=True)
     )
-    if miembro is None or miembro.estado in ESTADOS_MIEMBRO_SIN_LUGAR:
+    if miembro is None:
         raise _credencial_ajena()
+    if miembro.estado in ESTADOS_MIEMBRO_SIN_LUGAR:
+        raise fuera_de_la_mesa()
     if (
         grupal.estado in ESTADOS_CUENTA_CERRADA_MESA
         or miembro.estado not in ESTADOS_MIEMBRO_PIDE
@@ -324,16 +338,20 @@ async def _una_transaccion[T](
 async def _platillo_para_pedir(
     sesion: AsyncSession, restaurante_id: UUID, platillo_id: UUID
 ) -> Platillo:
+    # La misma condición que `menu_publico.detalle`: lo que el menú no muestra (categoría de
+    # baja, platillo sin categoría) no se pide aunque llegue de un menú viejo en caché.
     platillo = await sesion.scalar(
         select(Platillo)
+        .join(CategoriaMenu, CategoriaMenu.id == Platillo.categoria_id)
         .where(
             Platillo.id == platillo_id,
             Platillo.restaurante_id == restaurante_id,
             Platillo.activo.is_(True),
+            CategoriaMenu.activa.is_(True),
         )
         .execution_options(populate_existing=True)
     )
-    if platillo is None:  # inexistente, de otro restaurante o dado de baja: el mismo 404
+    if platillo is None:  # inexistente, ajeno, de baja o fuera del menú: el mismo 404
         raise _no_encontrado()
     if not platillo.disponible:
         raise _no_disponible()
@@ -413,7 +431,13 @@ async def _item_de_mi_orden(
         raise _no_encontrado()
     item = await sesion.scalar(
         select(ItemOrden)
-        .where(ItemOrden.id == item_id, ItemOrden.orden_id == orden.id)
+        .where(
+            ItemOrden.id == item_id,
+            ItemOrden.orden_id == orden.id,
+            # Un ítem cancelado por el personal no se reescribe ni se borra, ni siquiera si la
+            # orden volvió a armarse: conserva quién y cuándo (AC-31.5, regla dura 9).
+            ItemOrden.estado == "vigente",
+        )
         .execution_options(populate_existing=True)
     )
     if item is None:
@@ -591,7 +615,10 @@ def repartir(subtotal_centavos: int, partes: Sequence[tuple[int, int]]) -> list[
     Cada parte recibe `⌊subtotal × parte_pb / 10000⌋`; el resto (lo que falta para
     `⌊subtotal × Σparte_pb / 10000⌋`) va a la de mayor `posicion` (Spec 001 §7: «el resto, a
     la última fila»). Si las partes suman 10000, el resultado suma exactamente el subtotal.
-    Determinista: no depende del orden de entrada."""
+    No depende del orden de entrada **mientras las posiciones sean distintas**; con una
+    `posicion` repetida en la cima, el resto va a la última de ellas en el orden dado. La base no
+    lo impide (sólo es único `(item_id, miembro_id)`), así que `consumo_por_miembro` ordena por
+    `(posicion, id)` y su resultado es el mismo en cada lectura."""
     if subtotal_centavos < 0:
         raise ValueError("subtotal negativo")
     if not partes:
@@ -608,35 +635,53 @@ def repartir(subtotal_centavos: int, partes: Sequence[tuple[int, int]]) -> list[
     return importes
 
 
+@dataclass(frozen=True)
+class Consumo:
+    """La cuenta de la mesa repartida por comensal, en centavos.
+
+    `por_miembro` tiene a todo miembro no retirado (aunque sea con 0). Lo que no tiene
+    responsable **no se descarta**: la parte de un cargo que cae en un comensal retirado, la de
+    un cargo sin filas de reparto y lo que falta cuando sus partes no llegan al 100 % suman
+    `sin_responsable_centavos`, y sus cargos van en `cargos_sin_responsable`. T-3.8 no deja
+    cerrar ni limpiar la mesa mientras haya algo ahí. Siempre:
+    `sum(por_miembro.values()) + sin_responsable_centavos == total_centavos`."""
+
+    por_miembro: dict[UUID, int]
+    sin_responsable_centavos: int
+    cargos_sin_responsable: tuple[UUID, ...]
+    total_centavos: int
+
+
 async def consumo_por_miembro(
     sesion: AsyncSession, sesion_id: UUID, *, incluir_sin_confirmar: bool = False
-) -> dict[UUID, int]:
+) -> Consumo:
     """Consumo en centavos de cada comensal de la sesión, calculado sobre `reparto_cargo`.
 
     Cuenta los cargos vigentes (sin `cancelado_personal`) de órdenes confirmadas, enviadas o
     cerradas; con `incluir_sin_confirmar=True`, también los de la orden que se arma (el total
-    estimado). Los comensales retirados no aparecen (lo suyo ya lo movió el personal: AC-31.7);
-    todo otro miembro aparece, aunque sea con 0. La propina y el tope del total son de T-3.8."""
+    estimado). Lo que no tiene responsable vivo va aparte (ver `Consumo`). La propina y el tope
+    del total son de T-3.8."""
     estados_orden = ("confirmada", "enviada", "cerrada") + (
         ("armando",) if incluir_sin_confirmar else ()
     )
+    # Desde el ítem, con el reparto por LEFT JOIN: un cargo sin filas también cuenta.
     filas = (
         await sesion.execute(
             select(
-                RepartoCargo.item_id,
+                ItemOrden.id,
                 ItemOrden.subtotal,
                 RepartoCargo.posicion,
                 RepartoCargo.parte_pb,
                 RepartoCargo.miembro_id,
             )
-            .join(ItemOrden, ItemOrden.id == RepartoCargo.item_id)
             .join(OrdenPersonal, OrdenPersonal.id == ItemOrden.orden_id)
+            .outerjoin(RepartoCargo, RepartoCargo.item_id == ItemOrden.id)
             .where(
-                RepartoCargo.sesion_id == sesion_id,
+                OrdenPersonal.sesion_id == sesion_id,
                 ItemOrden.estado == "vigente",
                 OrdenPersonal.estado.in_(estados_orden),
             )
-            .order_by(RepartoCargo.item_id, RepartoCargo.posicion, RepartoCargo.id)
+            .order_by(ItemOrden.id, RepartoCargo.posicion, RepartoCargo.id)
         )
     ).all()
     miembros = (
@@ -647,13 +692,24 @@ async def consumo_por_miembro(
         )
     ).all()
     consumo: dict[UUID, int] = {m: 0 for m, estado in miembros if estado != "retirado"}
-    por_cargo: dict[UUID, list[tuple[Decimal, int, int, UUID]]] = defaultdict(list)
+    subtotales: dict[UUID, int] = {}
+    partes: dict[UUID, list[tuple[int, int, UUID]]] = defaultdict(list)
     for item_id, subtotal, posicion, parte_pb, miembro_id in filas:
-        por_cargo[item_id].append((subtotal, posicion, parte_pb, miembro_id))
-    for filas_cargo in por_cargo.values():
-        subtotal_centavos = a_centavos(filas_cargo[0][0])
-        importes = repartir(subtotal_centavos, [(p, pb) for _, p, pb, _ in filas_cargo])
-        for (_, _, _, miembro_id), importe in zip(filas_cargo, importes, strict=True):
+        subtotales[item_id] = a_centavos(subtotal)
+        if miembro_id is not None:
+            partes[item_id].append((posicion, parte_pb, miembro_id))
+    sin_responsable = 0
+    huerfanos: list[UUID] = []
+    for item_id, subtotal_centavos in subtotales.items():
+        filas_cargo = partes.get(item_id, [])
+        importes = repartir(subtotal_centavos, [(p, pb) for p, pb, _ in filas_cargo])
+        suelto = subtotal_centavos - sum(importes)
+        for (_, _, miembro_id), importe in zip(filas_cargo, importes, strict=True):
             if miembro_id in consumo:
                 consumo[miembro_id] += importe
-    return consumo
+            else:
+                suelto += importe
+        if suelto:
+            sin_responsable += suelto
+            huerfanos.append(item_id)
+    return Consumo(consumo, sin_responsable, tuple(huerfanos), sum(subtotales.values()))
