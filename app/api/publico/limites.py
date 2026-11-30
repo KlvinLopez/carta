@@ -25,26 +25,24 @@ Ventana **móvil** de 60 s (no fija): la petición 121 dentro de cualquier minut
 doble de ráfaga en el cambio de minuto de una ventana fija. Lo rechazado no cuenta. Entre leer
 y anotar no hay `await`: dentro de un worker dos peticiones simultáneas no se cuelan.
 
-**IP del cliente** (`ip_del_cliente`). `request.client.host` de uvicorn con
-`FORWARDED_ALLOW_IPS=*` es el **primer** elemento de `X-Forwarded-For`, el que escribe el
-cliente: no se usa. Se unen todas las líneas de `X-Forwarded-For` en orden y se recorren desde
-la derecha saltando los saltos internos (privadas, loopback, link-local, CGNAT, ULA); el
-primero público es la IP que se conectó al proxy de la plataforma. Si ese salto es de
-Cloudflare (sus rangos publicados), la IP real es `CF-Connecting-IP`, que Cloudflare
-sobrescribe siempre. Con la cabecera presente pero inservible (vacía o basura a la derecha) la
-IP es `DESCONOCIDA` (un cubo compartido), nunca el par de la conexión. IPv6 se agrupa por `/64`
-(un teléfono tiene un `/64` entero y cambiaría de cubo a voluntad).
-
-**Supuesto sin verificar:** que el contenedor sólo sea alcanzable a través del proxy de la
-plataforma y que ese proxy **añada** la IP que se le conectó al final de `X-Forwarded-For`
-(la documentación de la plataforma sólo habla de `X-Real-IP`). Si lo pasara intacto, quien entre
-directo al dominio de la plataforma elegiría su cubo. La maestra lo comprueba en staging con
-este código desplegado (fila T-2.3 de 04 §11). Sin proxy delante (uvicorn a pelo en local)
-`X-Forwarded-For` lo escribe el cliente: no es un despliegue soportado.
+**IP del cliente** (`ip_del_cliente`, T-2.8). Nadie legítimo llega sin pasar por Cloudflare,
+y una regla de transformación del borde añade a cada petición la cabecera `X-Carta-Borde` con
+`SECRETO_DEL_BORDE` (uno por environment; guía en `deploy/README.md`). Sólo con esa
+cabecera, comparada en tiempo constante, se cree en `CF-Connecting-IP` (que Cloudflare
+sobrescribe siempre). Sin ella, o con otro valor, la petición cuenta en un único cubo
+`DIRECTO`: quien entra al dominio de la plataforma sin Cloudflare comparte cubo con todos los
+demás que lo hacen y no elige ni su cubo ni su `ip_hash`. **`X-Forwarded-For` no decide
+nada:** el proxy de la plataforma no añade la IP que se le conecta (comprobado en staging el 11 de
+noviembre, fila T-2.3 de 04 §11), así que es lo que escribe el cliente. Con el secreto vacío
+(sólo desarrollo y pruebas: `Settings` lo exige fuera) la IP es el par de la conexión.
+Con la cabecera buena pero `CF-Connecting-IP` inservible la IP es `DESCONOCIDA` (un cubo
+compartido). IPv6 se agrupa por `/64` (un teléfono tiene un `/64` entero y cambiaría de cubo a
+voluntad). La cabecera y su valor nunca van a un log ni a un `extra`.
 """
 
 from __future__ import annotations
 
+import hmac
 import ipaddress
 import math
 import time
@@ -54,6 +52,7 @@ from collections.abc import Callable
 from fastapi import HTTPException, Request
 from starlette.datastructures import Headers
 
+from app.core.config import settings
 from app.core.seguridad import invitado_opcional
 
 VENTANA_SEGUNDOS = 60.0
@@ -64,45 +63,18 @@ LIMITE_POR_IP = 600  # 04_API_Spec §1.5, sólo peticiones sin token válido
 # tabla (50 por lote × 120 lotes por minuto serían 6000 filas por minuto y teléfono).
 LIMITE_EVENTOS_POR_TOKEN = 120
 DESCONOCIDA = "desconocida"
+# Cubo de toda petición que no trae la cabecera del borde (T-2.8). No es una IP: la analítica
+# no lo convierte en `ip_hash`.
+DIRECTO = "directo"
+CABECERA_DEL_BORDE = "x-carta-borde"
 MAX_CLAVES = 50_000  # por limitador y worker; al pasarlo se olvida la más vieja
 _PURGA_POR_PETICION = 64
-
-# https://www.cloudflare.com/ips-v4 y /ips-v6 (consultados el 11 de noviembre de 2026).
-# Cambian muy rara vez; si Cloudflare añade un rango, sus peticiones caen en el cubo de la IP
-# del borde (más estricto, nunca más laxo) hasta actualizar esta lista.
-RANGOS_CLOUDFLARE = tuple(
-    ipaddress.ip_network(rango)
-    for rango in (
-        "173.245.48.0/20",
-        "103.21.244.0/22",
-        "103.22.200.0/22",
-        "103.31.4.0/22",
-        "141.101.64.0/18",
-        "108.162.192.0/18",
-        "190.93.240.0/20",
-        "188.114.96.0/20",
-        "197.234.240.0/22",
-        "198.41.128.0/17",
-        "162.158.0.0/15",
-        "104.16.0.0/13",
-        "104.24.0.0/14",
-        "172.64.0.0/13",
-        "131.0.72.0/22",
-        "2400:cb00::/32",
-        "2606:4700::/32",
-        "2803:f800::/32",
-        "2405:b500::/32",
-        "2405:8100::/32",
-        "2a06:98c0::/29",
-        "2c0f:f248::/32",
-    )
-)
 
 Direccion = ipaddress.IPv4Address | ipaddress.IPv6Address
 
 
 def _direccion(texto: str | None) -> Direccion | None:
-    """La dirección de un elemento de `X-Forwarded-For` o de `CF-Connecting-IP`, o `None`.
+    """La dirección de `CF-Connecting-IP` o del par de la conexión, o `None`.
 
     Acepta `1.2.3.4:5678` y `[2001:db8::1]:443`; descarta zonas (`fe80::1%eth0`) y basura."""
     if not texto:
@@ -123,59 +95,29 @@ def _direccion(texto: str | None) -> Direccion | None:
     return direccion
 
 
-def _es_de_cloudflare(direccion: Direccion) -> bool:
-    return any(direccion in rango for rango in RANGOS_CLOUDFLARE)
+def ip_del_cliente(cabeceras: Headers, par: str | None, secreto: str = "") -> str:
+    """La IP del cliente como texto (IPv6 ya agrupada por `/64`), `DIRECTO` o `DESCONOCIDA`.
 
-
-# Saltos internos de una plataforma: nunca la IP de un cliente que llega por internet. Lista
-# explícita (no `not is_global`): Teredo, 6to4, NAT64 o 198.18/15 no son de la plataforma.
-RANGOS_INTERNOS = tuple(
-    ipaddress.ip_network(rango)
-    for rango in (
-        "10.0.0.0/8",
-        "172.16.0.0/12",
-        "192.168.0.0/16",
-        "127.0.0.0/8",
-        "169.254.0.0/16",
-        "100.64.0.0/10",
-        "::1/128",
-        "fe80::/10",
-        "fc00::/7",
-    )
-)
-
-
-def _es_interna(direccion: Direccion) -> bool:
-    return any(direccion in rango for rango in RANGOS_INTERNOS)
-
-
-def ip_del_cliente(cabeceras: Headers, par: str | None) -> str:
-    """La IP del cliente como texto (IPv6 ya agrupada por `/64`), o `DESCONOCIDA`.
-
-    `cabeceras` son las de la petición (`Headers` de Starlette: todas las líneas de
-    `X-Forwarded-For` cuentan, unidas en orden); `par` es el `client.host` del `scope`, que
-    sólo se usa **sin** `X-Forwarded-For` (pruebas, desarrollo)."""
-    lineas = cabeceras.getlist("x-forwarded-for")
-    if lineas:
-        salto: Direccion | None = None
-        for elemento in reversed(",".join(lineas).split(",")):
-            direccion = _direccion(elemento)
-            if direccion is None:
-                break  # basura: lo de su izquierda ya no es de fiar
-            salto = direccion
-            if not _es_interna(direccion):
-                break
-        if salto is None:
-            return DESCONOCIDA
-    else:
-        salto = _direccion(par)
-        if salto is None:
-            return DESCONOCIDA
-    if _es_de_cloudflare(salto):
+    `cabeceras` son las de la petición; `par` es el `client.host` del `scope`, que sólo se usa
+    con `secreto` vacío (desarrollo y pruebas)."""
+    if secreto:
+        if not viene_del_borde(cabeceras, secreto):
+            return DIRECTO
         real = _direccion(cabeceras.get("cf-connecting-ip"))
-        if real is not None:
-            salto = real
-    return cubo_de(salto)
+    else:
+        real = _direccion(par)
+    return DESCONOCIDA if real is None else cubo_de(real)
+
+
+def viene_del_borde(cabeceras: Headers, secreto: str) -> bool:
+    """`True` si la petición trae **una** cabecera `X-Carta-Borde` igual a `secreto`.
+
+    Comparación en tiempo constante sobre bytes (`compare_digest` con `str` no ASCII lanza
+    `TypeError`); dos líneas de la cabecera no valen: la regla del borde la fija, no la añade."""
+    valores = cabeceras.getlist(CABECERA_DEL_BORDE)
+    if len(valores) != 1:
+        return False
+    return hmac.compare_digest(valores[0].encode("latin-1"), secreto.encode("utf-8"))
 
 
 def cubo_de(direccion: Direccion) -> str:
@@ -185,7 +127,12 @@ def cubo_de(direccion: Direccion) -> str:
 
 
 def ip_de_peticion(request: Request) -> str:
-    return ip_del_cliente(request.headers, request.client.host if request.client else None)
+    secreto = settings.SECRETO_DEL_BORDE
+    return ip_del_cliente(
+        request.headers,
+        request.client.host if request.client else None,
+        secreto.get_secret_value() if secreto is not None else "",
+    )
 
 
 class VentanaMovil:

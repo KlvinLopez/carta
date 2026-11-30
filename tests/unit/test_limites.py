@@ -1,28 +1,28 @@
-"""T-2.3: IP del cliente detrás del proxy y de Cloudflare, y la ventana móvil en memoria.
+"""T-2.3 y T-2.8: IP del cliente detrás de Cloudflare, y la ventana móvil en memoria.
 
-La IP decide el cubo del límite de quien no trae cookie y el `ip_hash` de la analítica. Un
-cliente puede escribir lo que quiera en `X-Forwarded-For` y en `CF-Connecting-IP`; sólo el
-último salto público (el que anota el proxy de la plataforma) y, si ese salto es Cloudflare,
-`CF-Connecting-IP` (que Cloudflare sobrescribe) deciden.
+La IP decide el cubo del límite de quien no trae cookie, el tope de líneas por IP y el
+`ip_hash` de la analítica. Un cliente puede escribir lo que quiera en `X-Forwarded-For` y en
+`CF-Connecting-IP`; sólo la cabecera `X-Carta-Borde` con el secreto (que pone la regla de
+Cloudflare) hace creíble `CF-Connecting-IP`. Sin ella todo va al cubo `DIRECTO`.
 """
 
 from __future__ import annotations
 
 import asyncio
-import ipaddress
 from typing import Any
 
 import pytest
 from fastapi import HTTPException
+from pydantic import SecretStr
 from starlette.datastructures import Headers
 from starlette.requests import Request
 
 from app.api.publico import limites
-from app.api.publico.limites import DESCONOCIDA, VentanaMovil, ip_del_cliente
+from app.api.publico.limites import DESCONOCIDA, DIRECTO, VentanaMovil, ip_del_cliente
+from app.core.config import settings
 
-CF = "173.245.48.10"  # rango de Cloudflare
-CF6 = "2606:4700::6810:1"
-PUBLICA = "203.0.114.7"  # pública (no es de Cloudflare)
+SECRETO = "s" * 40
+PUBLICA = "203.0.114.7"
 OTRA = "198.51.101.9"
 
 
@@ -34,119 +34,127 @@ class Reloj:
         return self.ahora
 
 
-def _ip(cabeceras: dict[str, str], par: str | None) -> str:
-    return ip_del_cliente(Headers(headers=cabeceras), par)
+def _ip(cabeceras: dict[str, str], par: str | None, secreto: str = SECRETO) -> str:
+    return ip_del_cliente(Headers(headers=cabeceras), par, secreto)
+
+
+def _borde(ip: str, valor: str = SECRETO) -> dict[str, str]:
+    return {"x-carta-borde": valor, "cf-connecting-ip": ip}
 
 
 @pytest.mark.parametrize(
     ("cabeceras", "par", "esperada"),
     [
-        # Sin X-Forwarded-For (pruebas, desarrollo): el par de la conexión.
-        ({}, "127.0.0.1", "127.0.0.1"),
-        ({}, None, DESCONOCIDA),
-        ({}, "no-es-ip", DESCONOCIDA),
-        # El proxy de la plataforma anotó la IP que se le conectó al final.
-        ({"x-forwarded-for": PUBLICA}, "10.0.0.2", PUBLICA),
-        # Lo de la izquierda lo escribió el cliente: no cuenta.
-        ({"x-forwarded-for": f"1.1.1.1, 8.8.8.8, {PUBLICA}"}, "10.0.0.2", PUBLICA),
-        # Saltos internos de la plataforma a la derecha se saltan.
-        ({"x-forwarded-for": f"9.9.9.9, {PUBLICA}, 10.1.2.3, 100.64.0.7"}, "10.0.0.2", PUBLICA),
-        ({"x-forwarded-for": f"9.9.9.9, {PUBLICA}, 172.16.0.1, 192.168.1.1"}, None, PUBLICA),
-        ({"x-forwarded-for": f"9.9.9.9, {PUBLICA}, 127.0.0.1, 169.254.1.1"}, None, PUBLICA),
-        ({"x-forwarded-for": f"9.9.9.9, {PUBLICA}, fd00::1, fe80::1, ::1"}, None, PUBLICA),
-        # Sólo los rangos explícitos son internos (B2a): Teredo, 6to4, NAT64 y 198.18/15 no
-        # son saltos de la plataforma y el recorrido no sigue a lo que escribió el cliente.
-        ({"x-forwarded-for": "6.6.6.6, 2001::1"}, None, "2001::/64"),
-        ({"x-forwarded-for": "6.6.6.6, 2002:c000:204::1"}, None, "2002:c000:204::/64"),
-        ({"x-forwarded-for": "6.6.6.6, 64:ff9b:1::1"}, None, "64:ff9b:1::/64"),
-        ({"x-forwarded-for": "6.6.6.6, 198.18.0.5"}, None, "198.18.0.5"),
-        # Llegó por Cloudflare: manda CF-Connecting-IP.
-        ({"x-forwarded-for": f"6.6.6.6, {OTRA}, {CF}", "cf-connecting-ip": OTRA}, "10.0.0.2", OTRA),
-        ({"x-forwarded-for": CF6, "cf-connecting-ip": OTRA}, "10.0.0.2", OTRA),
-        # CF-Connecting-IP sin pasar por Cloudflare: falsificada, se ignora.
-        ({"x-forwarded-for": PUBLICA, "cf-connecting-ip": OTRA}, "10.0.0.2", PUBLICA),
-        ({"cf-connecting-ip": OTRA}, "127.0.0.1", "127.0.0.1"),
-        # Cloudflare sin CF-Connecting-IP válida: la del borde (más estricto, nunca más laxo).
-        ({"x-forwarded-for": CF, "cf-connecting-ip": "no-es-ip"}, "10.0.0.2", CF),
-        ({"x-forwarded-for": CF}, "10.0.0.2", CF),
-        # IPv6 por /64: un teléfono no cambia de cubo rotando su sufijo.
-        ({"x-forwarded-for": "2001:db8:1:2::abcd"}, "10.0.0.2", "2001:db8:1:2::/64"),
-        (
-            {"x-forwarded-for": CF, "cf-connecting-ip": "2001:db8:1:2:ffff::1"},
-            None,
-            "2001:db8:1:2::/64",
-        ),
-        # Puertos y corchetes, IPv4 mapeada en IPv6.
-        ({"x-forwarded-for": f"{PUBLICA}:5555"}, None, PUBLICA),
-        ({"x-forwarded-for": "[2001:db8:1:2::1]:443"}, None, "2001:db8:1:2::/64"),
-        ({"x-forwarded-for": f"::ffff:{PUBLICA}"}, None, PUBLICA),
-        # Cabecera presente pero inservible (B2b): DESCONOCIDA, nunca el par (que con
-        # FORWARDED_ALLOW_IPS=* es lo que escribió el cliente).
-        ({"x-forwarded-for": f"{PUBLICA}, basura"}, "6.6.6.6", DESCONOCIDA),
-        ({"x-forwarded-for": "fe80::1%eth0"}, "6.6.6.6", DESCONOCIDA),
-        ({"x-forwarded-for": ""}, "6.6.6.6", DESCONOCIDA),
-        ({"x-forwarded-for": f"{PUBLICA},"}, "6.6.6.6", DESCONOCIDA),
-        ({"x-forwarded-for": f"{PUBLICA}, 1.2.3.4é"}, "6.6.6.6", DESCONOCIDA),
-        ({"x-forwarded-for": "1" * 46}, "6.6.6.6", DESCONOCIDA),
+        # Con la cabecera del borde: manda CF-Connecting-IP; el par y XFF no cuentan.
+        (_borde(OTRA), "10.0.0.2", OTRA),
+        ({**_borde(OTRA), "x-forwarded-for": PUBLICA}, PUBLICA, OTRA),
+        (_borde("2001:db8:1:2:ffff::1"), None, "2001:db8:1:2::/64"),
+        (_borde(f"::ffff:{PUBLICA}"), None, PUBLICA),
+        (_borde("[2001:db8:1:2::1]:443"), None, "2001:db8:1:2::/64"),
+        # Del borde pero sin CF-Connecting-IP útil: un cubo compartido, nunca el par.
+        (_borde("no-es-ip"), PUBLICA, DESCONOCIDA),
+        (_borde(""), PUBLICA, DESCONOCIDA),
+        (_borde("fe80::1%eth0"), PUBLICA, DESCONOCIDA),
+        ({"x-carta-borde": SECRETO}, PUBLICA, DESCONOCIDA),
+        # Sin la cabecera, o con otro valor: DIRECTO, digan lo que digan las demás.
+        ({}, PUBLICA, DIRECTO),
+        ({"cf-connecting-ip": OTRA}, PUBLICA, DIRECTO),
+        ({"x-forwarded-for": f"9.9.9.9, {PUBLICA}", "cf-connecting-ip": OTRA}, PUBLICA, DIRECTO),
+        (_borde(OTRA, valor=SECRETO[:-1]), PUBLICA, DIRECTO),
+        (_borde(OTRA, valor=SECRETO + "s"), PUBLICA, DIRECTO),
+        (_borde(OTRA, valor=SECRETO.upper()), PUBLICA, DIRECTO),
+        (_borde(OTRA, valor=""), PUBLICA, DIRECTO),
+        (_borde(OTRA, valor="ñ" * 40), PUBLICA, DIRECTO),
     ],
 )
-def test_ip_del_cliente(cabeceras: dict[str, str], par: str | None, esperada: str) -> None:
+def test_ip_del_cliente_con_secreto(
+    cabeceras: dict[str, str], par: str | None, esperada: str
+) -> None:
     assert _ip(cabeceras, par) == esperada
 
 
-def test_x_forwarded_for_en_varias_lineas_se_une_en_orden() -> None:
-    """Si el proxy añade su salto como línea nueva, gana la última línea, no la primera
-    (que escribe el cliente)."""
-    cabeceras = Headers(raw=[(b"x-forwarded-for", b"1.1.1.1"), (b"x-forwarded-for", b"8.8.8.8")])
-    assert ip_del_cliente(cabeceras, "6.6.6.6") == "8.8.8.8"
-    cabeceras = Headers(
-        raw=[
-            (b"x-forwarded-for", b"9.9.9.9, 1.1.1.1"),
-            (b"x-forwarded-for", f"{CF}".encode()),
-            (b"cf-connecting-ip", OTRA.encode()),
-        ]
-    )
-    assert ip_del_cliente(cabeceras, None) == OTRA
+@pytest.mark.parametrize(
+    ("cabeceras", "par", "esperada"),
+    [
+        # Sin secreto (desarrollo y pruebas): el par de la conexión y nada más.
+        ({}, "127.0.0.1", "127.0.0.1"),
+        ({}, None, DESCONOCIDA),
+        ({}, "no-es-ip", DESCONOCIDA),
+        ({"x-forwarded-for": PUBLICA, "cf-connecting-ip": OTRA}, "127.0.0.1", "127.0.0.1"),
+        (_borde(OTRA), "127.0.0.1", "127.0.0.1"),
+        ({}, "2001:db8:1:2::abcd", "2001:db8:1:2::/64"),
+    ],
+)
+def test_ip_del_cliente_sin_secreto(
+    cabeceras: dict[str, str], par: str | None, esperada: str
+) -> None:
+    assert _ip(cabeceras, par, secreto="") == esperada
 
 
-def test_un_cliente_que_falsifica_las_cabeceras_no_elige_su_cubo() -> None:
-    """Directo al origen (sin Cloudflare) el proxy anota la IP real al final: rotar lo que el
-    cliente escribe a la izquierda o en `CF-Connecting-IP` no cambia el cubo."""
+def test_dos_lineas_de_la_cabecera_del_borde_no_valen() -> None:
+    """La regla de Cloudflare fija la cabecera (la sustituye): dos líneas significan que una la
+    escribió el cliente, y no se elige cuál creer."""
+    for orden in ((SECRETO, "x"), ("x", SECRETO), (SECRETO, SECRETO)):
+        cabeceras = Headers(
+            raw=[(b"x-carta-borde", v.encode()) for v in orden]
+            + [(b"cf-connecting-ip", OTRA.encode())]
+        )
+        assert ip_del_cliente(cabeceras, PUBLICA, SECRETO) == DIRECTO
+
+
+def test_un_cliente_directo_que_rota_las_cabeceras_no_elige_su_cubo() -> None:
+    """Directo al dominio de la plataforma (sin Cloudflare), rotar `X-Forwarded-For` y
+    `CF-Connecting-IP` y probar valores de la cabecera del borde deja todo en `DIRECTO`."""
     cubos = {
         _ip(
             {
-                "x-forwarded-for": f"10.{n}.0.1, {n}.{n}.{n}.{n}, {PUBLICA}",
+                "x-forwarded-for": f"{n}.{n}.{n}.{n}, 10.0.0.{n}",
                 "cf-connecting-ip": f"5.5.5.{n}",
+                "x-carta-borde": f"{n:040d}",
             },
-            "10.0.0.2",
+            f"{n}.1.1.1",
         )
         for n in range(1, 60)
     }
-    assert cubos == {PUBLICA}
+    assert cubos == {DIRECTO}
 
 
-@pytest.mark.parametrize("rango", limites.RANGOS_CLOUDFLARE, ids=str)
-def test_cada_rango_de_cloudflare_entero_y_nada_mas(
-    rango: ipaddress.IPv4Network | ipaddress.IPv6Network,
-) -> None:
-    """Primera y última dirección del rango confían en CF-Connecting-IP; las vecinas no."""
-    for dentro in (rango.network_address, rango.broadcast_address):
-        assert _ip({"x-forwarded-for": str(dentro), "cf-connecting-ip": OTRA}, None) == OTRA
-    for fuera in (rango.network_address - 1, rango.broadcast_address + 1):
-        if any(fuera in otro for otro in limites.RANGOS_CLOUDFLARE):
-            continue  # 104.16.0.0/13 y 104.24.0.0/14 son contiguos
-        assert _ip({"x-forwarded-for": str(fuera), "cf-connecting-ip": OTRA}, None) != OTRA
+def test_la_comparacion_es_en_tiempo_constante(monkeypatch: pytest.MonkeyPatch) -> None:
+    """La cabecera se compara con `hmac.compare_digest`, nunca con `==`."""
+    llamadas: list[tuple[bytes, bytes]] = []
+    original = limites.hmac.compare_digest
+
+    def espia(a: bytes, b: bytes) -> bool:
+        llamadas.append((a, b))
+        return original(a, b)
+
+    monkeypatch.setattr(limites.hmac, "compare_digest", espia)
+    assert _ip(_borde(OTRA), None) == OTRA
+    assert _ip(_borde(OTRA, valor="x" * 40), None) == DIRECTO
+    assert llamadas == [(SECRETO.encode(), SECRETO.encode()), (b"x" * 40, SECRETO.encode())]
 
 
-def test_los_rangos_de_cloudflare_son_los_publicados() -> None:
-    assert {str(r) for r in limites.RANGOS_CLOUDFLARE} == {
-        "173.245.48.0/20", "103.21.244.0/22", "103.22.200.0/22", "103.31.4.0/22",
-        "141.101.64.0/18", "108.162.192.0/18", "190.93.240.0/20", "188.114.96.0/20",
-        "197.234.240.0/22", "198.41.128.0/17", "162.158.0.0/15", "104.16.0.0/13",
-        "104.24.0.0/14", "172.64.0.0/13", "131.0.72.0/22", "2400:cb00::/32",
-        "2606:4700::/32", "2803:f800::/32", "2405:b500::/32", "2405:8100::/32",
-        "2a06:98c0::/29", "2c0f:f248::/32",
-    }  # fmt: skip
+def test_ip_de_peticion_lee_el_secreto_de_settings(monkeypatch: pytest.MonkeyPatch) -> None:
+    alcance: dict[str, Any] = {
+        "type": "http",
+        "method": "GET",
+        "path": "/",
+        "headers": [(b"cf-connecting-ip", OTRA.encode())],
+        "client": (PUBLICA, 1234),
+    }
+    monkeypatch.setattr(settings, "SECRETO_DEL_BORDE", None)
+    assert limites.ip_de_peticion(Request(alcance)) == PUBLICA
+    monkeypatch.setattr(settings, "SECRETO_DEL_BORDE", SecretStr(SECRETO))
+    assert limites.ip_de_peticion(Request(alcance)) == DIRECTO
+    alcance["headers"].append((b"x-carta-borde", SECRETO.encode()))
+    assert limites.ip_de_peticion(Request(alcance)) == OTRA
+
+
+def test_ya_no_hay_rangos_de_cloudflare_ni_saltos_de_x_forwarded_for() -> None:
+    """T-2.8: la confianza viene sólo del secreto; una lista de rangos que se desactualiza o un
+    recorrido de `X-Forwarded-For` serían otra puerta."""
+    assert not hasattr(limites, "RANGOS_CLOUDFLARE")
+    assert not hasattr(limites, "RANGOS_INTERNOS")
 
 
 # ---------------------------------------------------------------------------

@@ -55,3 +55,19 @@ uv run python scripts/railway.py redesplegar api --esperar
 
 La medición local de la decisión 4.2 (latido con versión) se repite con `lineas.mjs --variante a|b` contra una API local (cabecera del archivo); no contra staging.
 
+## Cabecera del borde en staging (T-2.8)
+
+La corre la **maestra** cuando Calvin haya creado el secreto (`deploy/railway/README.md` paso K; `scripts/railway.py estado` sin el aviso `api: falta SECRETO_DEL_BORDE`) y T-2.8 esté desplegada en staging, desde la sesión y nunca contra producción: `pruebas/carga/local/borde/borde.mjs` (Node 22, sin dependencias) sólo acepta `staging.carta.cooking`, `127.0.0.1` y `localhost`, y para entrar directo sólo un `--conectar` con forma `<x>.up.railway.app` (el CNAME de staging que da Railway en **Settings → Networking** de `api`), al que manda el `Host` y el SNI de staging. Contra staging el guion **se niega** si `SECRETO_DEL_BORDE` está en su entorno: la cabecera la pone Cloudflare, nunca el guion. Los códigos de mesa van en un archivo fuera del repositorio (`$CODIGOS`).
+
+```bash
+cd pruebas/carga/local/borde
+node borde.mjs --base https://staging.carta.cooking --prueba directo --conectar <x>.up.railway.app --workers 2
+node borde.mjs --base https://staging.carta.cooking --prueba borde --codigos $CODIGOS --comensales 52 --duracion 60
+```
+
+| Prueba | Qué hace | Pasa si (`cumple: true`) |
+|---|---|---|
+| `directo` | 1400 peticiones sin cookie a `/api/v1/p/menu/no-existe` sin Cloudflare, rotando `X-Forwarded-For`, `CF-Connecting-IP` y valores inventados de `X-Carta-Borde` (la prueba del 11 de noviembre) | aparece el 429 de la app antes de la 600 × `WORKERS` + 1 (1201 con dos workers) |
+| `borde` | 52 comensales detrás de una IP, a través de Cloudflare: entran, piden el menú y su estado cada 3 s | ninguno recibe 429 |
+
+En local, contra `uvicorn --workers 2` arrancado con `SECRETO_DEL_BORDE` en su entorno, el guion lee la misma variable del suyo para simular a Cloudflare (`--base http://127.0.0.1:8000`, sin `--conectar`); medido el 30 de noviembre: primer 429 en la 601 y 52 comensales sin ninguno. Las mediciones locales de `medir.mjs` y `lineas.mjs` varían la IP con `X-Forwarded-For`: corren con la API **sin** `SECRETO_DEL_BORDE` (uvicorn toma esa IP como el par de la conexión). Resultado de staging en `docs/plan/perf/AAAA-MM-DD-borde-staging.md` con el commit desplegado.

@@ -20,6 +20,8 @@ from httpx import AsyncClient, Response
 from app.api.publico import limites
 from app.core.seguridad import Invitado, emitir_token_invitado
 from app.db.models import Mesa, Restaurante
+from tests.borde import activar as activar_borde
+from tests.borde import via_borde
 from tests.conftest import Fabrica
 from tests.invitado_pruebas import P, con_token, entrar, estado, sin_request_id
 
@@ -163,9 +165,6 @@ async def test_la_peticion_601_sin_cookie_desde_una_ip_es_429_y_otra_ip_sigue(
         assert (await cliente.get(f"{P}/menu/no-existe")).status_code == 404, n
     _es_429(await cliente.get(f"{P}/menu/no-existe"))
     _es_429(await cliente.post(f"{P}/sesion/entrar", json={"codigo_mesa": "x" * 30}))
-    # Detrás de la plataforma, otra IP tiene su cubo.
-    otra = {"X-Forwarded-For": "198.51.101.9"}
-    assert (await cliente.get(f"{P}/menu/no-existe", headers=otra)).status_code == 404
 
 
 async def test_un_token_falso_o_vencido_cuenta_en_el_cubo_de_la_ip(
@@ -178,41 +177,59 @@ async def test_un_token_falso_o_vencido_cuenta_en_el_cubo_de_la_ip(
     _es_429(await cliente.get(f"{P}/sesion", headers=con_token("otro.falso.x")))
 
 
-async def test_cabeceras_falsificadas_no_eligen_el_cubo_fuera_de_cloudflare(
+@pytest.mark.ac("AC-24.2")
+async def test_por_el_borde_otra_ip_tiene_su_cubo(
     cliente: AsyncClient, monkeypatch: pytest.MonkeyPatch, reloj: Reloj
 ) -> None:
-    """Un cliente que entra directo al origen escribe lo que quiera a la izquierda de
-    `X-Forwarded-For` y en `CF-Connecting-IP`; el proxy anota su IP real al final (aquí
-    203.0.114.7). Todas sus peticiones caen en el mismo cubo."""
-    monkeypatch.setattr(limites, "por_ip", limites.VentanaMovil(5, reloj=reloj))
-    for n in range(5):
+    """Con la cabecera del borde cuenta `CF-Connecting-IP`: la 601 de una IP es 429 y otra
+    IP detrás del mismo borde sigue."""
+    activar_borde(monkeypatch)
+    await _agotar_ip(cliente, **via_borde("198.51.101.1"))
+    _es_429(await cliente.get(f"{P}/menu/no-existe", headers=via_borde("198.51.101.1")))
+    _es_429(
+        await cliente.post(
+            f"{P}/sesion/entrar",
+            json={"codigo_mesa": "x" * 30},
+            headers=via_borde("198.51.101.1"),
+        )
+    )
+    otra = via_borde("198.51.101.2")
+    assert (await cliente.get(f"{P}/menu/no-existe", headers=otra)).status_code == 404
+
+
+@pytest.mark.ac("AC-24.2")
+async def test_entrando_directo_rotar_cabeceras_no_elige_el_cubo(
+    cliente: AsyncClient, monkeypatch: pytest.MonkeyPatch, reloj: Reloj
+) -> None:
+    """T-2.8, la prueba de staging del 11 de noviembre en local: sin la cabecera del borde (o
+    con otro valor) rotar `X-Forwarded-For` y `CF-Connecting-IP` cae en el único cubo
+    `DIRECTO`: la 601 es 429, y la IP que se fingía conserva su cupo por el borde."""
+    activar_borde(monkeypatch)
+    for n in range(601):
         falsas = {
-            "X-Forwarded-For": f"{n}.{n}.{n}.{n}, 203.0.114.7",
-            "CF-Connecting-IP": f"9.9.9.{n}",
+            "X-Forwarded-For": f"{n % 250}.{n // 250}.0.1, 198.51.101.{n % 200}",
+            "CF-Connecting-IP": f"9.9.{n // 250}.{n % 250}",
         }
-        assert (await cliente.get(f"{P}/menu/no-existe", headers=falsas)).status_code == 404
-    falsas = {"X-Forwarded-For": "8.8.8.8, 203.0.114.7", "CF-Connecting-IP": "1.1.1.1"}
-    _es_429(await cliente.get(f"{P}/menu/no-existe", headers=falsas))
+        if n % 3 == 0:
+            falsas["X-Carta-Borde"] = f"{n:040d}"  # adivinar el secreto tampoco
+        respuesta = await cliente.get(f"{P}/menu/no-existe", headers=falsas)
+        if n < 600:
+            assert respuesta.status_code == 404, n
+    _es_429(respuesta)
+    assert len(limites.por_ip) == 1
+    for ip in ("198.51.101.7", "9.9.0.7"):
+        assert (await cliente.get(f"{P}/menu/no-existe", headers=via_borde(ip))).status_code == 404
 
 
-async def test_por_cloudflare_cada_comensal_tiene_su_cubo(
+async def test_sin_secreto_la_ip_es_la_de_la_conexion(
     cliente: AsyncClient, monkeypatch: pytest.MonkeyPatch, reloj: Reloj
 ) -> None:
-    """Por Cloudflare (último salto en sus rangos) cuenta `CF-Connecting-IP`, que Cloudflare
-    sobrescribe: dos comensales detrás del mismo borde no comparten cubo."""
+    """En desarrollo y pruebas (secreto vacío) ninguna cabecera decide: todo es el par."""
     monkeypatch.setattr(limites, "por_ip", limites.VentanaMovil(3, reloj=reloj))
-
-    def via_cf(ip: str) -> dict[str, str]:
-        return {"X-Forwarded-For": f"6.6.6.6, {ip}, 173.245.48.10", "CF-Connecting-IP": ip}
-
-    for _ in range(3):
-        assert (
-            await cliente.get(f"{P}/menu/no-existe", headers=via_cf("198.51.101.1"))
-        ).status_code == 404
-    _es_429(await cliente.get(f"{P}/menu/no-existe", headers=via_cf("198.51.101.1")))
-    assert (
-        await cliente.get(f"{P}/menu/no-existe", headers=via_cf("198.51.101.2"))
-    ).status_code == 404
+    for n in range(3):
+        falsas = {"X-Forwarded-For": f"1.1.1.{n}", **via_borde(f"2.2.2.{n}")}
+        assert (await cliente.get(f"{P}/menu/no-existe", headers=falsas)).status_code == 404
+    _es_429(await cliente.get(f"{P}/menu/no-existe", headers=via_borde("3.3.3.3")))
 
 
 async def test_fuera_de_p_no_hay_limite_del_comensal(
@@ -233,22 +250,6 @@ async def _agotar_ip(cliente: AsyncClient, **cabeceras: str) -> None:
     for n in range(600):
         respuesta = await cliente.get(f"{P}/menu/no-existe", headers=cabeceras)
         assert respuesta.status_code == 404, n
-
-
-async def test_x_forwarded_for_en_dos_lineas_no_elige_el_cubo(
-    cliente: AsyncClient, reloj: Reloj
-) -> None:
-    """A2: el cliente pone su línea primero y el proxy añade la suya como línea nueva; rotar
-    la primera no cambia el cubo: la 601 es 429."""
-    for n in range(601):
-        cabeceras = [
-            ("X-Forwarded-For", f"{n % 250}.{n // 250}.0.1"),
-            ("X-Forwarded-For", "8.8.8.8"),
-        ]
-        respuesta = await cliente.get(f"{P}/menu/no-existe", headers=cabeceras)
-        if n < 600:
-            assert respuesta.status_code == 404, n
-    _es_429(respuesta)
 
 
 async def test_entrar_con_cookie_valida_tambien_paga_en_el_cubo_de_la_ip(

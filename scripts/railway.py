@@ -107,8 +107,19 @@ VARIABLES_NO_SECRETAS = frozenset(VALOR_FIJO) | frozenset(VALOR_EN_RANGO) | SOLO
 # Las que la guía manda sellar (paso C.5): si la API las entrega, están sin sellar y `estado`
 # lo avisa (sin mostrar el valor).
 DEBEN_ESTAR_SELLADAS = frozenset(
-    {"SECRET_KEY", "R2_SECRET_ACCESS_KEY", "CLOUDFLARE_API_TOKEN", "ANTHROPIC_API_KEY"}
+    {
+        "SECRET_KEY",
+        "R2_SECRET_ACCESS_KEY",
+        "CLOUDFLARE_API_TOKEN",
+        "ANTHROPIC_API_KEY",
+        "SECRETO_DEL_BORDE",
+    }
 )
+# Secretos que un servicio debe tener (sellados): `estado` comprueba **sólo que existen**, sin
+# leer ni imprimir su valor, y nunca los crea ni los cambia (no están en
+# `VARIABLES_NO_SECRETAS`). La cabecera del borde (T-2.8): sin ella la API de staging no
+# arranca; la crea Calvin (deploy/railway/README.md, §K).
+SECRETOS_OBLIGATORIOS: dict[str, str] = {"SECRETO_DEL_BORDE": "api"}
 
 ESTADOS_DE_FALLO = frozenset({"FAILED", "CRASHED"})
 # Todo lo demás (también un estado que Railway invente mañana) cuenta como terminado: `esperar`
@@ -449,6 +460,15 @@ class Railway:
         en_claro = self._variables_en_claro(servicio)
         return [n for n in propias if en_claro.get(n) != VALOR_FIJO[n]]
 
+    def secretos_que_faltan(self, servicio: Servicio) -> list[str]:
+        """Las de `SECRETOS_OBLIGATORIOS` de este servicio que no existen. Sólo mira el nombre
+        (una sellada llega con valor nulo y existe); el valor ni se guarda ni se muestra."""
+        propias = [n for n, dueno in SECRETOS_OBLIGATORIOS.items() if dueno == servicio.nombre]
+        if not propias:
+            return []
+        en_claro = self._variables_en_claro(servicio)
+        return [n for n in propias if n not in en_claro or en_claro[n] == ""]
+
     def valores_ocultos(self, servicio: Servicio) -> list[str]:
         """Valores que no deben verse aunque un log los traiga (los más largos primero)."""
         en_claro = self._variables_en_claro(servicio)
@@ -709,6 +729,7 @@ def avisos(
     servicios: Sequence[Servicio],
     sin_sellar: dict[str, list[str]],
     fuera_de_guia: dict[str, list[str]] | None = None,
+    secretos_que_faltan: dict[str, list[str]] | None = None,
 ) -> list[str]:
     """Lo que no está como dice `deploy/railway/README.md`."""
     if not servicios:
@@ -747,6 +768,11 @@ def avisos(
                 f"{servicio.nombre}: {nombre} falta o no es {VALOR_FIJO[nombre]} "
                 "(la crea Calvin en el panel: deploy/railway/README.md, paso C.4)"
             )
+        for nombre in (secretos_que_faltan or {}).get(servicio.nombre, []):
+            lista.append(
+                f"{servicio.nombre}: falta {nombre}; sin ella la API no arranca (la crea "
+                "Calvin, sellada, en el panel: deploy/railway/README.md, §K)"
+            )
     return lista
 
 
@@ -772,7 +798,8 @@ def orden_estado(railway: Railway, args: argparse.Namespace, salida: Callable[[s
         salida(linea)
     sin_sellar = {s.nombre: railway.sin_sellar(s) for s in servicios}
     fuera = {s.nombre: railway.fuera_de_guia(s) for s in servicios}
-    lista = avisos(servicios, sin_sellar, fuera)
+    faltan = {s.nombre: railway.secretos_que_faltan(s) for s in servicios}
+    lista = avisos(servicios, sin_sellar, fuera, faltan)
     if not lista:
         salida("Sin avisos.")
         return 0

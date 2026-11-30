@@ -39,6 +39,7 @@ VARIABLES_API: dict[str, str | None] = {
     "ENTORNO": "staging",
     "WORKERS": "2",
     "RAILWAY_DEPLOYMENT_DRAINING_SECONDS": "5",
+    "SECRETO_DEL_BORDE": None,  # sellada (T-2.8)
 }
 OCULTOS = (
     SECRETO_SIN_SELLAR,
@@ -451,6 +452,7 @@ def test_las_listas_de_variables_son_explicitas() -> None:
         "R2_SECRET_ACCESS_KEY",
         "CLOUDFLARE_API_TOKEN",
         "ANTHROPIC_API_KEY",
+        "SECRETO_DEL_BORDE",
     }
     assert not railway.DEBEN_ESTAR_SELLADAS & railway.VARIABLES_NO_SECRETAS
     assert railway.SERVICIOS_OPERABLES == ("api", "respaldo")
@@ -1541,3 +1543,61 @@ def test_logs_de_ejecucion_tachan_la_ruta_del_comensal() -> None:
     assert salida.splitlines()[1] == (
         "2026-11-11T04:01:31 error carta.peticion GET /m/<codigo> 200 ruta=/m/<codigo> estado=200"
     )
+
+
+# ── T-2.8: el secreto del borde ─────────────────────────────────────────────
+
+BORDE = "SECRETO_DEL_BORDE"
+VALOR_DEL_BORDE = "valor-del-borde-que-jamas-debe-verse-0123456789"
+
+
+@pytest.mark.parametrize("valor", ["quitar", ""])
+def test_estado_avisa_si_api_no_tiene_el_secreto_del_borde(valor: str) -> None:
+    falso = RailwayFalso()
+    if valor == "quitar":
+        falso.variables[API].pop(BORDE)
+    else:
+        falso.variables[API][BORDE] = valor
+    codigo, salida = correr(falso, "estado", "--estricto")
+    assert codigo == 1
+    assert f"api: falta {BORDE}" in salida
+    assert "variableUpsert" not in falso.campos()  # avisar no es crearla
+
+
+def test_sellado_el_secreto_del_borde_no_da_aviso() -> None:
+    codigo, salida = correr(RailwayFalso(), "estado")
+    assert codigo == 0, salida
+    assert BORDE not in salida
+
+
+def test_sin_sellar_avisa_sin_mostrar_el_valor() -> None:
+    falso = RailwayFalso()
+    falso.variables[API][BORDE] = VALOR_DEL_BORDE
+    codigo, salida = correr(falso, "estado", "--estricto")
+    assert codigo == 1
+    assert f"api: {BORDE} está sin sellar" in salida
+    assert f"api: falta {BORDE}" not in salida
+    codigo, salida = correr(falso, "variables", "api")
+    assert codigo == 0 and VALOR_DEL_BORDE not in salida and VALOR_DEL_BORDE[:12] not in salida
+
+
+def test_el_secreto_del_borde_nunca_se_escribe_desde_aqui(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    falso = RailwayFalso()
+    falso.variables[API].pop(BORDE)
+    for orden in (("variable", "api", BORDE, VALOR_DEL_BORDE, "--sin-desplegar"),):
+        codigo, salida = correr(falso, *orden)
+        assert codigo == 2
+        assert BORDE not in falso.variables[API]
+        assert VALOR_DEL_BORDE not in salida + capsys.readouterr().err
+    falso.variables[API][BORDE] = None  # sellada: tampoco se cambia
+    codigo, _ = correr(falso, "variable", "api", BORDE, VALOR_DEL_BORDE, "--sin-desplegar")
+    assert codigo == 2 and falso.variables[API][BORDE] is None
+    assert "variableUpsert" not in falso.campos()
+
+
+def test_el_secreto_del_borde_es_solo_de_api() -> None:
+    assert railway.SECRETOS_OBLIGATORIOS == {BORDE: "api"}
+    assert BORDE in railway.DEBEN_ESTAR_SELLADAS
+    assert BORDE not in railway.VARIABLES_NO_SECRETAS

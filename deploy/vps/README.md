@@ -21,6 +21,7 @@ Las de `.env.example` más las que interpola el compose. Cada servicio recibe s�
 | `WORKERS`, `PUERTO_API` | Workers de uvicorn (2) y puerto local de la API (8000; 8001 para un segundo stack) |
 | `DOMINIO` | Para Caddy |
 | `ENTORNO`, `SECRET_KEY`, `R2_*`, `ANTHROPIC_API_KEY`, `IMPORTACION_MODELO`, `FIREBASE_PROJECT_ID`, `SENTRY_DSN` | Las de `.env.example` |
+| `SECRETO_DEL_BORDE` | Obligatoria (T-2.8): el mismo valor que la regla de Cloudflare que añade `X-Carta-Borde` (guía de Railway, paso K; Caddy deja pasar la cabecera tal cual) |
 | `RESPALDO_CLAVE_AGE`, `RESPALDO_DIAS` | Llave pública de `age` y días que se conservan (≥ 1) |
 
 ## Dos avisos

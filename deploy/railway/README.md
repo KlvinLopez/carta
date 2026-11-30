@@ -118,7 +118,8 @@ Desde aquí, **mira siempre el selector antes de tocar algo**: los ajustes y las
    - Las cuatro `VITE_FIREBASE_*` son la configuración web de Firebase (paso 5 de «Antes de empezar»; `VITE_FIREBASE_AUTH_DOMAIN` es el `authDomain` del bloque, normalmente `<id del proyecto>.firebaseapp.com`) y **se hornean en la imagen al construirla**: Railway las pasa al `Dockerfile` como *build args*. Sin ellas el panel dice «acceso sin configurar»; si las cambias después, redespliega (**Deployments → ⋮ → Redeploy**) para que el panel las vea.
    - `ANTHROPIC_API_KEY` (paso 6 de «Antes de empezar»; **es secreto**) activa la importación de cartas en PDF; sin ella la aplicación arranca y esa función responde 503 «no disponible». `SENTRY_DSN` **no se crea todavía**: se agrega aquí mismo cuando llegue su tarea.
    - `CLOUDFLARE_ZONE_ID` (32 caracteres hexadecimales: Cloudflare → `carta.cooking` → **Overview**, columna derecha, **Zone ID**; no es secreto) y `CLOUDFLARE_API_TOKEN` (Cloudflare → **My Profile → API Tokens → Create Token → Custom token**, permiso **Zone · Cache Purge · Purge** sólo para la zona `carta.cooking`; **es secreto**) dejan que la API purgue el menú público del borde al editarlo. Sin ellas el menú editado tarda hasta 60 s en verse.
-5. **Sella los secretos**: en la lista de variables, en `SECRET_KEY` → menú **⋮** → **Seal**. Igual con `R2_SECRET_ACCESS_KEY`, `CLOUDFLARE_API_TOKEN` y `ANTHROPIC_API_KEY`. Una variable sellada ya no se puede ver, ni des-sellar, ni cambiar con el **RAW Editor**: si vuelves a pegar el bloque, los valores sellados **no cambian**. Para cambiar un secreto sellado: **⋮ → Edit** en esa variable, una por una. Si la necesitas, está en tu gestor de contraseñas.
+   - `SECRETO_DEL_BORDE` **no va en este bloque**: se crea aparte, sellada y con el mismo valor que la regla de Cloudflare, siguiendo el paso K. Sin ella, desde T-2.8 la API no arranca en staging ni en producción.
+5. **Sella los secretos**: en la lista de variables, en `SECRET_KEY` → menú **⋮** → **Seal**. Igual con `R2_SECRET_ACCESS_KEY`, `CLOUDFLARE_API_TOKEN`, `ANTHROPIC_API_KEY` y `SECRETO_DEL_BORDE`. Una variable sellada ya no se puede ver, ni des-sellar, ni cambiar con el **RAW Editor**: si vuelves a pegar el bloque, los valores sellados **no cambian**. Para cambiar un secreto sellado: **⋮ → Edit** en esa variable, una por una. Si la necesitas, está en tu gestor de contraseñas.
 6. Pulsa **Deploy** en la franja de cambios pendientes. En la pestaña **Deployments** verás, en orden: la construcción (**Build Logs**, 3–6 min la primera vez), el **Pre-deploy** (las migraciones), el *healthcheck* y al final **Active**. Si algo sale en rojo, copia las últimas líneas del log y pásaselas a la maestra. Si el panel del operador dice «acceso sin configurar», la imagen se construyó con un `master` anterior al `Dockerfile` que recibe las `VITE_FIREBASE_*`: tras fusionar ese PR, **Deployments → ⋮ → Redeploy**.
 
 ---
@@ -254,6 +255,7 @@ Resumen de lo que cambia entre ambientes:
 | `CLOUDFLARE_API_TOKEN` | token de purga (sellado; puede ser el mismo: la zona es la misma) | token de purga (sellado) |
 | Igual en los dos | `DATABASE_URL=${{Postgres.DATABASE_URL}}`, `PORT=8000`, `WORKERS=2`, `FIREBASE_CSP_CONNECT_SRC`, `FIREBASE_CSP_SCRIPT_SRC`, `CLOUDFLARE_ZONE_ID`, `R2_ENDPOINT`, `RESPALDO_CLAVE_AGE`, `RESPALDO_DIAS=30` | |
 | Igual en los dos (drenado de las líneas de avisos, T-3.20) | `RAILWAY_DEPLOYMENT_DRAINING_SECONDS=5` | |
+| `SECRETO_DEL_BORDE` (T-2.8, paso K) | uno de staging (sellado) | **otro** de producción (sellado) |
 
 ---
 
@@ -365,3 +367,38 @@ Las líneas de avisos (`/api/v1/p/sesion/eventos`, y más adelante `/api/v1/op/e
 3. **Then the settings are** → **Response Body Buffering** → **None** (si el plan gratuito no ofrece este ajuste, dilo a la maestra: el ADR-018 lo da por no confirmado y la alternativa se decide con la medición). Si aparece **Cache** → **Bypass**, actívalo también.
 4. **Deploy**. Repite la verificación 1 de `/carga` y anota el resultado en `docs/plan/perf/`.
 
+## K. La cabecera secreta del borde (T-2.8)
+
+**Por qué.** El límite de peticiones por IP del comensal (04_API_Spec §1.5) y el `ip_hash` de la analítica leen la IP de `CF-Connecting-IP`, que pone Cloudflare. Pero quien entra **directo** al dominio de Railway (`<algo>.up.railway.app`, sin pasar por Cloudflare) puede escribir esa cabecera a su gusto y elegir su cubo (comprobado en staging el 11 de noviembre). Desde T-2.8 Cloudflare añade a cada petición una cabecera `X-Carta-Borde` con un valor secreto, y la API sólo cree en `CF-Connecting-IP` si ese valor coincide; todo lo demás cuenta junto, en un único cubo «directo». Hay **un secreto por environment**: uno para staging y otro, distinto, para producción. El valor vive sólo en dos sitios: la variable sellada de Railway y la regla de Cloudflare. Nunca en el repositorio, en un chat, en un correo ni en un documento.
+
+**Orden.** Hazlo en staging **antes** de que la maestra fusione T-2.8 a `master` (sin la variable, la API de staging no arranca: el despliegue sale en rojo con «Falta SECRETO_DEL_BORDE» y Railway deja la versión anterior), y en producción **antes** de fusionar el PR de `VERSION` que la lleve. Crearla antes no rompe nada: el código anterior la ignora.
+
+Para cada environment (primero `staging`, después `produccion`):
+
+1. **Genera el valor sin verlo.** En la terminal de tu Mac:
+
+   ```bash
+   openssl rand -hex 32 | pbcopy
+   ```
+
+   Deja 64 caracteres hexadecimales en el portapapeles sin mostrarlos en la pantalla (sin `openssl`: `python3 -c "import secrets; print(secrets.token_hex(32), end='')" | pbcopy`). No lo pegues en ningún otro sitio que los dos de abajo.
+2. **La regla de Cloudflare.** Cloudflare → zona `carta.cooking` → **Rules** → **Overview** → **Create rule** → **Request Header Transform Rule** (en el menú antiguo: **Rules → Transform Rules → Modify Request Header → Create rule**).
+   - **Rule name:** `borde-staging` (o `borde-produccion`).
+   - **If incoming requests match…** → **Custom filter expression** → **Edit expression** y pega, según el environment:
+
+     ```text
+     (http.host eq "staging.carta.cooking")
+     ```
+
+     ```text
+     (http.host eq "carta.cooking")
+     ```
+
+   - **Then… Modify request header** → **Set static** → **Header name:** `X-Carta-Borde` → **Value:** pega (⌘V) el valor del portapapeles.
+   - **Deploy**. *Set static* **sustituye** la cabecera si el cliente mandó una con ese nombre: nadie la cuela por fuera.
+3. **La variable de Railway.** Railway → proyecto `carta` → selector del environment (`staging` o `produccion`) → servicio **api** (no `respaldo`) → **Variables** → **New Variable** → nombre `SECRETO_DEL_BORDE`, valor: pega (⌘V) el mismo valor → **Add**. Después, en esa variable, **⋮ → Seal**. Pulsa **Deploy** en la franja de cambios pendientes.
+4. **Vacía el portapapeles:** `printf '' | pbcopy`. No hace falta guardarlo en tu gestor de contraseñas: si se pierde o se filtra, se cambia por otro repitiendo los pasos 1 a 3 (regla de Cloudflare primero, después la variable con **⋮ → Edit**). Mientras dure el cambio (lo que tarda el redespliegue) todos los comensales cuentan en el cubo «directo» de 600 por minuto y por worker; en staging no se nota, en producción hazlo fuera de horas de servicio.
+5. **Comprobar, sin ver el valor:**
+   - Staging: `uv run python scripts/railway.py estado` no debe decir `api: falta SECRETO_DEL_BORDE` ni `SECRETO_DEL_BORDE está sin sellar`. El guion sólo mira que la variable exista; ni la lee ni la crea.
+   - En la regla de Cloudflare, el campo **Value** sale como lo pegaste: compruébalo sólo con la vista, sin copiarlo.
+   - Con T-2.8 ya en el environment: el despliegue de `api` termina en **Active** (si la variable faltara, no arrancaría) y la maestra corre la verificación del brief (skill `/carga`, «Cabecera del borde»): entrando directo a Railway, la app responde 429 antes de la petición 1201 aunque se rote `X-Forwarded-For`; a través de Cloudflare, 52 comensales detrás de una IP no reciben ninguno. Si los comensales de staging empiezan a ver «Demasiadas peticiones» a través de `staging.carta.cooking`, la regla de Cloudflare no está llegando (o su valor no coincide con el de Railway): repite los pasos 1 a 3 con un valor nuevo.

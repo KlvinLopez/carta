@@ -611,6 +611,7 @@ def _staging(**extra: Any) -> Any:
         R2_BUCKET_PUBLICO="publico",
         R2_BUCKET_PRIVADO="privado",
         R2_URL_PUBLICA="https://img-staging.carta.cooking",
+        SECRETO_DEL_BORDE="b" * 64,
         **extra,
     )
 
@@ -811,3 +812,101 @@ async def test_un_aviso_durante_una_lectura_fallida_no_se_pierde() -> None:
     await esperar(lambda: not registro.mesa._tareas, 3)
     assert estado["lecturas"] == 2
     assert linea.tomar_cambio() == "v2"
+
+
+# ---------------------------------------------------------------------------
+# Menores de la tercera vuelta adversarial de T-3.20, hechos en T-2.8
+# ---------------------------------------------------------------------------
+
+
+def _abrir_miembro(registro: avisos.Registro, clave: UUID, r: UUID, miembro: UUID) -> avisos.Linea:
+    return registro.abrir(
+        registro.mesa,
+        clave,
+        restaurante_id=r,
+        identidad=miembro,
+        ip="203.0.113.1",
+        version=avisos.version_del_miembro(r, miembro),
+        tope_restaurante=100,
+    )
+
+
+@pytest.mark.ac("AC-40.11")
+async def test_los_recien_llegados_de_un_reparto_comparten_una_relectura() -> None:
+    """C1: cinco líneas con la foto vieja en el mismo reparto hacen **una** lectura de la
+    base, no cinco; cada una recibe su `cambio` y la que tampoco está en la base, `fin`."""
+    r, ana = uuid4(), uuid4()
+    nuevos = [uuid4() for _ in range(5)]
+    retirado = uuid4()
+    vieja = _foto(r, ana)
+    buena = _foto(r, ana, *nuevos)
+    lecturas: list[bool] = []
+
+    async def lector(_clave: UUID, *, de_la_base: bool = False) -> Any:
+        lecturas.append(de_la_base)
+        return buena if de_la_base else vieja
+
+    registro = _registro_con(lector)
+    clave = uuid4()
+    lineas = [_abrir_miembro(registro, clave, r, n) for n in nuevos]
+    sin_mesa = _abrir_miembro(registro, clave, r, retirado)
+    registro.mesa.avisar(clave)
+    await esperar(lambda: not registro.mesa._tareas)
+    assert lecturas == [False, True]
+    assert registro.lecturas_hechas == 2
+    for linea, miembro in zip(lineas, nuevos, strict=True):
+        assert linea.tomar_fin() is None
+        assert linea.tomar_cambio() == buena.etag(miembro)
+    assert sin_mesa.tomar_fin() == "retirado"
+
+
+async def test_si_la_relectura_falla_ninguna_linea_recibe_fin() -> None:
+    """C1: un fallo de la lectura compartida no cierra a nadie (el respaldo del teléfono
+    cubre) y se intenta una sola vez."""
+    r = uuid4()
+    nuevos = [uuid4() for _ in range(3)]
+    lecturas: list[bool] = []
+
+    async def lector(_clave: UUID, *, de_la_base: bool = False) -> Any:
+        lecturas.append(de_la_base)
+        if de_la_base:
+            raise ConnectionError("la base no contesta")
+        return _foto(r)
+
+    registro = _registro_con(lector)
+    clave = uuid4()
+    lineas = [_abrir_miembro(registro, clave, r, n) for n in nuevos]
+    registro.mesa.avisar(clave)
+    await esperar(lambda: not registro.mesa._tareas)
+    assert lecturas == [False, True]
+    assert all(linea.tomar_fin() is None and linea.tomar_cambio() is None for linea in lineas)
+
+
+async def test_una_linea_que_arranca_despues_del_plazo_no_manda_hola(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """C2: el registro sacó la línea porque su flujo no arrancó en `PLAZO_ARRANQUE_S`; si
+    arranca después, no manda `hola` (ningún aviso le llegaría) y termina sin nada."""
+    monkeypatch.setattr(avisos, "PLAZO_ARRANQUE_S", 0.01)
+    registro = _registro_con(None)
+    clave = uuid4()
+    linea = _abrir(registro, clave, uuid4())
+    await esperar(lambda: linea.cerrada)
+    assert registro.total == 0
+    mensajes = [m async for m in avisos.flujo(linea, '"v1"')]
+    assert mensajes == []
+    assert registro.total == 0
+
+
+async def test_una_linea_que_arranca_a_tiempo_si_manda_hola(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """C2, el otro lado: arrancada antes del plazo, el primer mensaje es `hola`."""
+    monkeypatch.setattr(settings, "LINEA_VIDA_S", 5.0)
+    registro = _registro_con(None)
+    linea = _abrir(registro, uuid4(), uuid4())
+    flujo = avisos.flujo(linea, '"v1"')
+    primero = await anext(flujo)
+    assert b'"evento":"hola"' in primero.replace(b" ", b"")
+    await flujo.aclose()
+    assert registro.total == 0

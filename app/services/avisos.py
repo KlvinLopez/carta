@@ -111,7 +111,7 @@ PAUSA_TRAS_FALLO_S = 0.5
 # Una línea registrada cuyo flujo no arrancó en este plazo (falló un middleware o se canceló
 # la tarea antes de mandar la respuesta) sale del registro: el `finally` del flujo no corre si
 # el generador nunca arrancó (revisión de T-3.20, ronda 3).
-PLAZO_ARRANQUE_S = 10.0  # antes de reintentar una lectura fallida con otro aviso pendiente  # lecturas del estado a la vez por worker (el pool es de 10 + 10)
+PLAZO_ARRANQUE_S = 10.0
 
 Reloj = Callable[[], float]
 
@@ -299,15 +299,31 @@ class Canal:
                     viejas.append(linea)  # entró después de que empezó esta lectura
                 except SinAcceso as sin_acceso:
                     linea.terminar(sin_acceso.motivo)
+            if viejas:
+                await self._releer_para(clave, viejas)
+
+    async def _releer_para(self, clave: UUID, viejas: list[Linea]) -> None:
+        """Las líneas cuya foto es anterior a su entrada comparten **una** lectura de la base
+        (T-2.8, C1 de la revisión de T-3.20): empezó después de que todas se registraran, así
+        que tiene a cada una que siga en la mesa; la que no esté ahí ya no es de la mesa."""
+        try:
+            fresca = await self.leer(clave, de_la_base=True)
+        except SinAcceso as sin_acceso:
             for linea in viejas:
-                try:
-                    linea.avisar_cambio(await self.version_fresca(linea, foto))
-                except SinAcceso as sin_acceso:
-                    linea.terminar(sin_acceso.motivo)
-                except asyncio.CancelledError:
-                    raise
-                except Exception as error:
-                    log.warning("avisos: no se pudo releer el estado (%s)", type(error).__name__)
+                linea.terminar(sin_acceso.motivo)
+            return
+        except asyncio.CancelledError:
+            raise
+        except Exception as error:  # el respaldo del teléfono cubre
+            log.warning("avisos: no se pudo releer el estado (%s)", type(error).__name__)
+            return
+        for linea in viejas:
+            try:
+                linea.avisar_cambio(linea.version(fresca))
+            except FotoVieja:
+                linea.terminar("retirado")
+            except SinAcceso as sin_acceso:
+                linea.terminar(sin_acceso.motivo)
 
     def cancelar(self) -> None:
         for tarea in list(self._tareas.values()):
@@ -555,6 +571,10 @@ async def flujo(
     registro_ = linea.canal.registro
     linea.arrancada = True
     try:
+        if linea.cerrada:
+            # El registro ya la sacó (no arrancó en `PLAZO_ARRANQUE_S`): sin `hola`, porque
+            # ningún aviso le llegaría; el navegador reconecta solo (T-2.8, C2).
+            return
         hola = Hola(
             evento="hola", etag=etag_hola, ventana_reconexion_s=registro_.ventana_reconexion()
         )

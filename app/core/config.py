@@ -47,6 +47,10 @@ VIDA_LINEA_ADR_S = 600.0
 VENTANA_MIN_ADR_S = 5
 LATIDO_CON_VERSION_ADR = True
 
+# Lo que una regla de Cloudflare pone como valor fijo de una cabecera sin sorpresas: ASCII
+# visible, sin espacios ni comas (T-2.8).
+SECRETO_DEL_BORDE_VALIDO = re.compile(r"[A-Za-z0-9+/=_-]{32,256}")
+
 # Host con puerto opcional: sin esquema, sin `/`, sin espacios.
 DOMINIO_VALIDO = re.compile(r"[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?")
 
@@ -116,6 +120,13 @@ class Settings(BaseSettings):
     CLOUDFLARE_ZONE_ID: str | None = Field(None, pattern=r"^[0-9a-f]{32}$")
     CLOUDFLARE_API_TOKEN: SecretStr | None = None
 
+    # Cabecera secreta del borde (T-2.8): la regla de transformación de Cloudflare añade
+    # `X-Carta-Borde: <este valor>` a cada petición y sólo entonces la API cree en
+    # `CF-Connecting-IP` para el límite por IP y el `ip_hash`. Uno distinto por environment,
+    # sellado en la plataforma (guía en `deploy/README.md`). Vacío = la IP es el par de la
+    # conexión: sólo en desarrollo y pruebas; en staging y producción el arranque falla sin él.
+    SECRETO_DEL_BORDE: SecretStr | None = None
+
     # Observabilidad
     SENTRY_DSN: str | None = None
 
@@ -143,7 +154,13 @@ class Settings(BaseSettings):
                 return "postgresql+asyncpg://" + url[len(prefijo) :]
         return url
 
-    @field_validator("CLOUDFLARE_ZONE_ID", "CLOUDFLARE_API_TOKEN", *VARIABLES_R2, mode="before")
+    @field_validator(
+        "CLOUDFLARE_ZONE_ID",
+        "CLOUDFLARE_API_TOKEN",
+        "SECRETO_DEL_BORDE",
+        *VARIABLES_R2,
+        mode="before",
+    )
     @classmethod
     def _vacio_es_ninguno(cls, valor: object) -> object:
         """`CLOUDFLARE_ZONE_ID=` o `R2_ENDPOINT=` vacíos (como en `.env.example`) son «sin
@@ -224,6 +241,28 @@ class Settings(BaseSettings):
                 "SECRET_KEY de ejemplo o demasiado corto para "
                 f"ENTORNO={self.ENTORNO}: genera uno con `openssl rand -base64 32`."
             )
+        return self
+
+    @model_validator(mode="after")
+    def _secreto_del_borde(self) -> Settings:
+        """Obligatorio fuera de desarrollo y pruebas, y con forma de secreto en cualquier
+        entorno. El mensaje nunca lleva el valor (ni `hide_input_in_errors` lo deja salir)."""
+        secreto = self.SECRETO_DEL_BORDE
+        if secreto is None:
+            if self.ENTORNO in ("staging", "produccion"):
+                raise ValueError(
+                    f"Falta SECRETO_DEL_BORDE para ENTORNO={self.ENTORNO}: sin él el límite "
+                    "por IP no distingue a nadie (guía en deploy/README.md)."
+                )
+            return self
+        valor = secreto.get_secret_value()
+        if not SECRETO_DEL_BORDE_VALIDO.fullmatch(valor):
+            raise ValueError(
+                "SECRETO_DEL_BORDE debe tener de 32 a 256 caracteres de [A-Za-z0-9+/=_-]: "
+                "genera uno con `openssl rand -hex 32`."
+            )
+        if valor in SECRETOS_DE_EJEMPLO or valor == self.SECRET_KEY:
+            raise ValueError("SECRETO_DEL_BORDE de ejemplo o igual a SECRET_KEY.")
         return self
 
     @model_validator(mode="after")

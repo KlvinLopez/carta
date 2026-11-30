@@ -34,6 +34,8 @@ from tests.avisos_pruebas import (
     esperar,
     etag_actual,
 )
+from tests.borde import activar as activar_borde
+from tests.borde import via_borde
 
 
 @pytest.fixture(autouse=True)
@@ -424,14 +426,42 @@ async def test_tope_de_lineas_por_ip(
     mesa: MesaConfirmada, http: AsyncClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(avisos, "MAX_POR_IP", 2)
+    activar_borde(monkeypatch)
     tokens = [await entrar(http, mesa.codigo) for _ in range(3)]
-    desde = {"X-Forwarded-For": "203.0.113.7"}
+    desde = via_borde("203.0.113.7")
     abiertas = [await LineaCruda(t, desde).abrir() for t in tokens[:2]]
     try:
         await _es_429(await LineaCruda(tokens[2], desde).abrir())
-        otra_ip = await LineaCruda(tokens[2], {"X-Forwarded-For": "203.0.113.8"}).abrir()
+        otra_ip = await LineaCruda(tokens[2], via_borde("203.0.113.8")).abrir()
         abiertas.append(otra_ip)
         assert otra_ip.estado == 200
+    finally:
+        for linea in abiertas:
+            await linea.cerrar()
+
+
+@pytest.mark.ac("AC-40.12")
+@pytest.mark.ac("AC-24.2")
+async def test_entrando_directo_rotar_cabeceras_no_cambia_el_cubo_de_lineas(
+    mesa: MesaConfirmada, http: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """T-2.8 (nota de la revisión de T-3.20): sin la cabecera del borde, rotar
+    `X-Forwarded-For` y `CF-Connecting-IP` no da un cubo nuevo ni llena el de otra IP."""
+    monkeypatch.setattr(avisos, "MAX_POR_IP", 2)
+    activar_borde(monkeypatch)
+    tokens = [await entrar(http, mesa.codigo) for _ in range(4)]
+
+    def falsas(n: int) -> dict[str, str]:
+        return {"X-Forwarded-For": f"203.0.113.{n}", "CF-Connecting-IP": f"203.0.113.{n}"}
+
+    abiertas = [await LineaCruda(t, falsas(n)).abrir() for n, t in enumerate(tokens[:2])]
+    try:
+        assert [linea.estado for linea in abiertas] == [200, 200]
+        await _es_429(await LineaCruda(tokens[2], falsas(9)).abrir())
+        # La IP que el cliente fingía sigue con su cupo entero por el borde.
+        ajena = await LineaCruda(tokens[3], via_borde("203.0.113.0")).abrir()
+        abiertas.append(ajena)
+        assert ajena.estado == 200
     finally:
         for linea in abiertas:
             await linea.cerrar()

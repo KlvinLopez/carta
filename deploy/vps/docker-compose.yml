@@ -84,6 +84,7 @@ services:
       <<: *base_de_datos
       DOMINIO: ${DOMINIO:-localhost}
       SECRET_KEY: ${SECRET_KEY:-}
+      SECRETO_DEL_BORDE: ${SECRETO_DEL_BORDE:-}
       WORKERS: ${WORKERS:-2}
       R2_ENDPOINT: ${R2_ENDPOINT:-}
       R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:-}

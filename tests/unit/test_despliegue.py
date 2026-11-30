@@ -275,9 +275,15 @@ def test_compose_de_la_vm_es_valido_y_tiene_la_forma_acordada() -> None:
     entorno_respaldo = servicios["respaldo"]["environment"]
     assert "POSTGRES_PASSWORD" not in entorno_api and "RESPALDO_CLAVE_AGE" not in entorno_api
     assert "SECRET_KEY" not in entorno_respaldo and "ANTHROPIC_API_KEY" not in entorno_respaldo
-    assert {"DATABASE_URL", "SECRET_KEY", "ENTORNO", "WORKERS", "R2_URL_PUBLICA"} <= set(
-        entorno_api
-    )
+    assert {
+        "DATABASE_URL",
+        "SECRET_KEY",
+        "ENTORNO",
+        "WORKERS",
+        "R2_URL_PUBLICA",
+        "SECRETO_DEL_BORDE",  # T-2.8: sin ella la API no arranca fuera de desarrollo
+    } <= set(entorno_api)
+    assert "SECRETO_DEL_BORDE" not in entorno_respaldo
     assert {"DATABASE_URL", "RESPALDO_CLAVE_AGE", "RESPALDO_DIAS", "R2_BUCKET_PRIVADO"} <= set(
         entorno_respaldo
     )
