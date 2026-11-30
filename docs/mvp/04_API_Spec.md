@@ -35,10 +35,10 @@ Todas las respuestas de error usan la misma envoltura. Nunca se devuelven trazas
 |---|---|---|
 | 400 | Petición malformada (cabeceras, multipart) | `PAYLOAD_INVALIDO` |
 | 401 | Falta credencial o expiró | `TOKEN_EXPIRADO`, `SIN_CREDENCIAL` |
-| 403 | Credencial válida, acción no permitida | `ORDEN_AJENA`, `ORDEN_BLOQUEADA`, `LINEA_NO_PERMITIDA` (una navegación o una petición de otro sitio a una línea de avisos, T-3.20) |
+| 403 | Credencial válida, acción no permitida | `ORDEN_BLOQUEADA`, `FUERA_DE_LA_MESA` (el token es válido, pero el personal quitó al comensal de la mesa o perdió su lugar: `retirado` o `flotante`, AC-31.1; no es 401 para que el teléfono no vuelva a entrar solo), `LINEA_NO_PERMITIDA` (una navegación o una petición de otro sitio a una línea de avisos, T-3.20) |
 | 404 | No existe **o** no es visible para quien pregunta | `MESA_NO_ENCONTRADA`, `RECURSO_NO_ENCONTRADO` |
 | 408 | El cliente no terminó de enviar el cuerpo dentro del plazo (subidas) | `SUBIDA_INCOMPLETA` |
-| 409 | Conflicto de estado | `SESION_YA_ENVIADA`, `ORDEN_VACIA`, `CODIGOS_CAMBIADOS` (un código de mesa cambió mientras se preparaba el PDF), `MESA_INACTIVA`, `IMPORTACION_EN_CURSO` (ya hay importaciones pendientes o procesándose para el restaurante) |
+| 409 | Conflicto de estado | `SESION_YA_ENVIADA`, `ORDEN_VACIA`, `CUENTA_CERRADA` (la cuenta del comensal, o la de toda la mesa, ya se cerró: no se agrega ni se cambia nada, INV-11 extendida, AC-29.3), `REPARTO_INCONSISTENTE` (las partes de un cargo pasan del 100 %; `detalles.item_id` lo nombra), `CODIGOS_CAMBIADOS` (un código de mesa cambió mientras se preparaba el PDF), `MESA_INACTIVA`, `IMPORTACION_EN_CURSO` (ya hay importaciones pendientes o procesándose para el restaurante) |
 | 413 | Archivo demasiado grande | `ARCHIVO_EXCEDE_LIMITE` |
 | 415 | Tipo de contenido no soportado (por contenido, no por extensión ni `Content-Type`) | `TIPO_NO_SOPORTADO` |
 | 422 | Validación del payload (Pydantic) o de negocio | `PAYLOAD_INVALIDO`, `PRECIO_INVALIDO`, `ALIAS_NO_PERMITIDO` |
@@ -146,11 +146,14 @@ Detalle con URLs de modelo. Devuelve `modelo_3d: { glb_url, usdz_url, poster_url
 
 #### `POST /p/orden/items`
 **Body:** `{ "platillo_id": "uuid", "cantidad": 2, "notas": "sin cebolla" }`
-**Errores:** 403 `ORDEN_BLOQUEADA`, 409 `PLATILLO_NO_DISPONIBLE`, 422 `NOTAS_MUY_LARGAS` (>140).
+**Errores:** 403 `ORDEN_BLOQUEADA`, 403 `FUERA_DE_LA_MESA`, 404 `RECURSO_NO_ENCONTRADO` (platillo inexistente, de otro restaurante, dado de baja o fuera del menú: categoría de baja o sin categoría), 409 `PLATILLO_NO_DISPONIBLE`, 409 `CUENTA_CERRADA`, 410 `SESION_CERRADA`, 422 `NOTAS_MUY_LARGAS` (>140). Servicio: `app/services/orden.py` (T-3.1).
 **Cubre:** AC-10.1, AC-10.2, AC-04.4.
 
 #### `PATCH /p/orden/items/{item_id}` — cambia cantidad o notas.
+**Errores:** 403 `ORDEN_BLOQUEADA`, 403 `FUERA_DE_LA_MESA`, 404 `RECURSO_NO_ENCONTRADO` (el ítem no es de la orden que el comensal arma, o lo canceló el personal; o, al subir la cantidad, el platillo ya no está en el menú), 409 `PLATILLO_NO_DISPONIBLE` (al subir la cantidad; bajarla siempre se puede), 409 `CUENTA_CERRADA`, 410 `SESION_CERRADA`, 422 `NOTAS_MUY_LARGAS` o `PAYLOAD_INVALIDO` (cantidad fuera de 1–99).
+
 #### `DELETE /p/orden/items/{item_id}` — elimina el ítem.
+**Errores:** 403 `ORDEN_BLOQUEADA`, 403 `FUERA_DE_LA_MESA`, 404 `RECURSO_NO_ENCONTRADO`, 409 `CUENTA_CERRADA`, 410 `SESION_CERRADA`. Un ítem cancelado por el personal no se borra (AC-31.5).
 
 #### `POST /p/orden/confirmar`
 Confirma la orden, congela precios, marca al miembro como listo y, si todos confirmaron, crea la comanda.
