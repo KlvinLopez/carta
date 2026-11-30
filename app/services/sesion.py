@@ -399,6 +399,8 @@ class FotoEstado:
     contenido: dict[str, Any]
     huella: str
     miembros: frozenset[UUID]
+    # Miembros que el personal retiró (Fase 3): su línea de avisos se cierra (AC-40.11).
+    retirados: frozenset[UUID] = frozenset()
 
     def etag(self, miembro_id: UUID) -> str:
         """`ETag` fuerte del cuerpo que ve `miembro_id` (lleva `yo`)."""
@@ -539,6 +541,7 @@ async def leer_estado(sesion: AsyncSession, sesion_id: UUID) -> FotoEstado:
         contenido=contenido,
         huella=huella,
         miembros=frozenset(m.id for m in miembros),
+        retirados=frozenset(m.id for m in miembros if m.estado == "retirado"),
     )
 
 

@@ -451,7 +451,11 @@ def version_del_miembro(restaurante_id: UUID, miembro_id: UUID) -> Version:
     """La versión que ve el miembro, o `SinAcceso("retirado")` si ya no es de la mesa."""
 
     def version(foto: servicio_sesion.FotoEstado) -> str:
-        if foto.restaurante_id != restaurante_id or miembro_id not in foto.miembros:
+        if (
+            foto.restaurante_id != restaurante_id
+            or miembro_id not in foto.miembros
+            or miembro_id in foto.retirados
+        ):
             raise SinAcceso("retirado")
         return servicio_sesion.etag_del_miembro(foto, miembro_id)
 
@@ -667,7 +671,7 @@ class Escucha:
                         await asyncio.wait_for(perdida.wait(), timeout=self.sondeo)
                     if perdida.is_set() or conexion.is_closed():
                         break
-                    await asyncio.wait_for(conexion.fetchval("SELECT 1"), PLAZO_SONDEO_S)
+                    await asyncio.wait_for(self._sondear(conexion), PLAZO_SONDEO_S)
             except asyncio.CancelledError:
                 raise
             except Exception as error:
@@ -681,6 +685,10 @@ class Escucha:
                 return
             await asyncio.sleep(self._retroceso(intento))
             intento += 1
+
+    async def _sondear(self, conexion: asyncpg.Connection) -> None:
+        """Una conexión medio abierta (sin RST) no avisa sola: un `SELECT 1` cada `sondeo`."""
+        await conexion.fetchval("SELECT 1")
 
     @staticmethod
     def _retroceso(intento: int) -> float:
