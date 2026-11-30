@@ -293,9 +293,9 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
       ultimaOkEn = ahora();
       fallosLectura = 0;
       esperaPedidaMs = 0;
-      if (anunciado !== null && !mismaVersion(etag, anunciado) && mismaVersion(etag, enviado) && !repetida) {
-        // La respuesta trae todavía la versión que se mandó (un 304 o el worker atrasado): otro worker aún no
-        // procesó el aviso. Una vez más. Si trajo otra (más nueva que la anunciada), ya está al día.
+      if (anunciado !== null && !mismaVersion(etag, anunciado) && !repetida) {
+        // La respuesta no trae la versión anunciada (brief y AC-40.2): otro worker aún no procesó el aviso. Una vez
+        // más. Los ETag no se ordenan: si trajo una más nueva, la repetición sobra, pero es una y no se pierde nada.
         tRepetir = setTimeout(() => {
           tRepetir = undefined;
           if (!mismaVersion(etag, anunciado)) pedirLectura(anunciado, undefined, true);
