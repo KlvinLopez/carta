@@ -129,6 +129,18 @@ INTERBLOQUEO = "40P01"
 # ---------------------------------------------------------------------------
 
 
+def reparto_inconsistente(item_id: UUID) -> ErrorCarta:
+    """Las partes de un cargo pasan del 100 %: ningún escritor de Carta lo hace, pero la base lo
+    admite (sólo es único `(item_id, miembro_id)`). No se adivina quién paga qué: la cuenta de
+    la mesa no se calcula y el cargo va en `detalles` para corregirlo."""
+    return ErrorCarta(
+        "REPARTO_INCONSISTENTE",
+        "No podemos calcular la cuenta de esta mesa; avisa al personal.",
+        409,
+        {"item_id": str(item_id)},
+    )
+
+
 def cuenta_cerrada() -> ErrorCarta:
     return ErrorCarta(
         "CUENTA_CERRADA", "Tu cuenta ya está cerrada; pídele al mesero si quieres algo más.", 409
@@ -458,7 +470,9 @@ async def modificar(
 ) -> ItemOrden:
     """Cambia la cantidad o la nota (`notas=None` la borra; sin pasarla, no cambia). El precio
     no se toca aquí: es el de cuando se agregó hasta que `refrescar_precios` lo actualice al
-    confirmar (AC-10.4). Confirma."""
+    confirmar (AC-10.4). **Subir** la cantidad es pedir más: el platillo tiene que seguir en el
+    menú y disponible, como en `agregar` (404 o 409 `PLATILLO_NO_DISPONIBLE`); bajarla o cambiar
+    sólo la nota siempre se puede, para reducir lo que ya no hay. Confirma."""
     nueva_cantidad = None if cantidad is None else _validar_cantidad(cantidad)
     nuevas_notas = notas if isinstance(notas, EllipsisType) else _validar_notas(notas)
 
@@ -466,6 +480,8 @@ async def modificar(
         contexto = await bloquear_para_pedir(sesion, invitado)
         orden, item = await _item_de_mi_orden(sesion, contexto, item_id)
         if nueva_cantidad is not None:
+            if nueva_cantidad > item.cantidad:
+                await _platillo_para_pedir(sesion, contexto.grupal.restaurante_id, item.platillo_id)
             item.cantidad = nueva_cantidad
             item.subtotal = _subtotal(item.precio_unitario, nueva_cantidad)
         if not isinstance(nuevas_notas, EllipsisType):
@@ -659,8 +675,10 @@ async def consumo_por_miembro(
 
     Cuenta los cargos vigentes (sin `cancelado_personal`) de órdenes confirmadas, enviadas o
     cerradas; con `incluir_sin_confirmar=True`, también los de la orden que se arma (el total
-    estimado). Lo que no tiene responsable vivo va aparte (ver `Consumo`). La propina y el tope
-    del total son de T-3.8."""
+    estimado). Lo que no tiene responsable vivo va aparte (ver `Consumo`). Un cargo cuyas partes
+    pasan del 100 % es 409 `REPARTO_INCONSISTENTE` con el cargo en `detalles` (lo más simple:
+    no hay una cuenta correcta que mostrar, y T-3.8 no cierra la mesa con ese error). La propina
+    y el tope del total son de T-3.8."""
     estados_orden = ("confirmada", "enviada", "cerrada") + (
         ("armando",) if incluir_sin_confirmar else ()
     )
@@ -702,6 +720,8 @@ async def consumo_por_miembro(
     huerfanos: list[UUID] = []
     for item_id, subtotal_centavos in subtotales.items():
         filas_cargo = partes.get(item_id, [])
+        if sum(pb for _, pb, _ in filas_cargo) > PARTE_COMPLETA_PB:
+            raise reparto_inconsistente(item_id)
         importes = repartir(subtotal_centavos, [(p, pb) for p, pb, _ in filas_cargo])
         suelto = subtotal_centavos - sum(importes)
         for (_, _, miembro_id), importe in zip(filas_cargo, importes, strict=True):

@@ -41,6 +41,12 @@ VARIABLES_R2 = (
 )
 
 
+# Plazos de las líneas de avisos fijados por el ADR-018 (T-3.20).
+LATIDO_ADR_S = 25.0
+VIDA_LINEA_ADR_S = 600.0
+VENTANA_MIN_ADR_S = 5
+LATIDO_CON_VERSION_ADR = True
+
 # Host con puerto opcional: sin esquema, sin `/`, sin espacios.
 DOMINIO_VALIDO = re.compile(r"[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?")
 
@@ -112,6 +118,16 @@ class Settings(BaseSettings):
 
     # Observabilidad
     SENTRY_DSN: str | None = None
+
+    # Líneas de avisos (ADR-018, T-3.20). Cotas: latido 1–25 s, vida 5 s–12 min, ventana de
+    # reconexión 5–600 s. **Fuera de `ENTORNO=pruebas` sólo valen los del ADR** (latido 25 s,
+    # vida 600 s ± 20 %, ventana mínima 5 s): las pruebas los acortan dentro de sus cotas.
+    LINEA_LATIDO_S: float = Field(LATIDO_ADR_S, ge=1, le=25)
+    LINEA_VIDA_S: float = Field(VIDA_LINEA_ADR_S, ge=5, le=720)
+    LINEA_VENTANA_MIN_S: int = Field(VENTANA_MIN_ADR_S, ge=5, le=600)
+    # Decisión 4.2 del ADR-018 (medición de T-3.20): el latido lleva el ETag de quien escucha.
+    # Sólo se cambia en desarrollo y pruebas (para repetir la medición).
+    LINEA_LATIDO_CON_VERSION: bool = LATIDO_CON_VERSION_ADR
 
     # PWA construida que sirve la propia API (T-0.6). Relativa al directorio de trabajo:
     # `frontend/dist` en el repositorio y en la imagen (`WORKDIR /app`).
@@ -207,6 +223,32 @@ class Settings(BaseSettings):
             raise ValueError(
                 "SECRET_KEY de ejemplo o demasiado corto para "
                 f"ENTORNO={self.ENTORNO}: genera uno con `openssl rand -base64 32`."
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _plazos_de_linea_del_adr(self) -> Settings:
+        """Los plazos de las líneas sólo se acortan en pruebas, y la versión en el latido sólo
+        se cambia en desarrollo o pruebas: en staging y producción rige el ADR-018."""
+        fuera = []
+        if self.ENTORNO != "pruebas":
+            fuera = [
+                nombre
+                for nombre, adr in (
+                    ("LINEA_LATIDO_S", LATIDO_ADR_S),
+                    ("LINEA_VIDA_S", VIDA_LINEA_ADR_S),
+                    ("LINEA_VENTANA_MIN_S", VENTANA_MIN_ADR_S),
+                )
+                if getattr(self, nombre) != adr
+            ]
+        if (
+            self.ENTORNO in ("staging", "produccion")
+            and self.LINEA_LATIDO_CON_VERSION != LATIDO_CON_VERSION_ADR
+        ):
+            fuera.append("LINEA_LATIDO_CON_VERSION")
+        if fuera:
+            raise ValueError(
+                f"{', '.join(fuera)}: con ENTORNO={self.ENTORNO} rigen los valores del ADR-018."
             )
         return self
 

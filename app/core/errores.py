@@ -72,12 +72,16 @@ class ErrorCarta(Exception):
         mensaje: str,
         http: int = 400,
         detalles: Mapping[str, Any] | None = None,
+        *,
+        cabeceras: Mapping[str, str] | None = None,
     ) -> None:
         super().__init__(mensaje)
         self.codigo = codigo
         self.mensaje = mensaje
         self.http = http
         self.detalles: dict[str, Any] = dict(detalles or {})
+        # Cabeceras de la respuesta (p. ej. `Retry-After` de un 429, T-3.20).
+        self.cabeceras: dict[str, str] = dict(cabeceras or {})
 
     def envoltura(self, request_id: str | None = None) -> dict[str, Any]:
         return envoltura(self.codigo, self.mensaje, self.detalles, request_id)
@@ -159,8 +163,8 @@ async def manejar_error_carta(request: Request, exc: Exception) -> JSONResponse:
             exc.detalles,
             extra={"request_id": request_id_de(request), "codigo": exc.codigo, "http": exc.http},
         )
-        return _respuesta(request, exc.http, exc.codigo, exc.mensaje)
-    return _respuesta(request, exc.http, exc.codigo, exc.mensaje, exc.detalles)
+        return _respuesta(request, exc.http, exc.codigo, exc.mensaje, None, exc.cabeceras)
+    return _respuesta(request, exc.http, exc.codigo, exc.mensaje, exc.detalles, exc.cabeceras)
 
 
 async def manejar_http_exception(request: Request, exc: Exception) -> JSONResponse:

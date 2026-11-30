@@ -362,7 +362,8 @@ def _llenar(ruta: str) -> str:
 RUTAS_DE_CONTRATO = [
     (m, r)
     for m, r, _ in CONTRATO_FASE_3
-    if r not in {f"{P}/sesion"}  # ya existe (T-2.1)
+    # Ya implementadas: cada tarea saca aquí la suya (y la prueba con datos reales).
+    if r not in {f"{P}/sesion", f"{P}/sesion/eventos"}  # T-2.1, T-3.20
 ]
 
 

@@ -300,3 +300,31 @@ async def test_la_cuenta_cuenta_las_ordenes_enviadas_y_cerradas(
     consumo = await orden.consumo_por_miembro(sesion, ana.sesion_id)
     assert consumo.por_miembro == {ana.miembro_id: 20000}
     assert consumo.sin_responsable_centavos == 0
+
+
+@pytest.mark.ac("AC-10.2")
+async def test_un_reparto_que_pasa_del_100_es_un_error_de_dominio_que_nombra_el_cargo(
+    sesion: AsyncSession, mesa: Mesa, platillo: Platillo
+) -> None:
+    """La base admite dos filas al 100 % (sólo exige único `(item_id, miembro_id)`): la cuenta
+    no adivina, responde 409 `REPARTO_INCONSISTENTE` con el cargo, nunca un 500 sin nombre."""
+    from app.core.errores import ErrorCarta
+
+    pid = platillo.id
+    ana = await comensal(sesion, mesa)
+    beto = await comensal(sesion, mesa)
+    item_id = (await orden.agregar(sesion, ana, pid)).id
+    await sesion.execute(
+        text(
+            "INSERT INTO reparto_cargo (item_id, sesion_id, miembro_id, parte_pb, posicion) "
+            "VALUES (:i, :s, :m, 10000, 2)"
+        ),
+        {"i": item_id, "s": ana.sesion_id, "m": beto.miembro_id},
+    )
+    await sesion.commit()
+    await _confirmar(sesion, ana)
+
+    with pytest.raises(ErrorCarta) as error:
+        await orden.consumo_por_miembro(sesion, ana.sesion_id)
+    assert (error.value.codigo, error.value.http) == ("REPARTO_INCONSISTENTE", 409)
+    assert error.value.detalles == {"item_id": str(item_id)}

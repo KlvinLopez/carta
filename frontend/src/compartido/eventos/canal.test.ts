@@ -1,0 +1,701 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { validador } from '../../admin/gestion/utilesContrato';
+import { crearServidorDeLineas, type OpcionesLineas } from '../../mocks/lineaSimulada';
+import { iniciarCanal, leerMensaje, mismaVersion, type Canal, type Lectura, type MotivoFin } from './canal';
+
+const RUTA = '/api/v1/p/sesion/eventos';
+const avanzar = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+const MIN = 60_000;
+
+function ocultar(oculto: boolean) {
+  Object.defineProperty(document, 'hidden', { configurable: true, get: () => oculto });
+  document.dispatchEvent(new Event('visibilitychange'));
+}
+
+interface OpcionesBanco extends OpcionesLineas {
+  intervalo?: number | null;
+  azar?: number;
+  /** El borde debilita el ETag de la lectura (`W/"v1"`), como Cloudflare al comprimir. */
+  etagDebil?: boolean;
+}
+
+/** Un canal contra un «servidor» en memoria: la versión del estado sube con `escribir()`. */
+function banco(op: OpcionesBanco = {}) {
+  let version = 1;
+  const etagVigente = () => `"v${version}"`;
+  const lineas = crearServidorDeLineas(etagVigente, op);
+  const lecturas: (string | null)[] = [];
+  /** Respuestas forzadas para las próximas lecturas (si no, la versión vigente). */
+  const forzadas: Lectura[] = [];
+  let siempre: Lectura | null = null;
+  let intervalo: number | null = op.intervalo === undefined ? 3000 : op.intervalo;
+  const fines: MotivoFin[] = [];
+  const canal: Canal = iniciarCanal({
+    ruta: RUTA,
+    abrir: (r) => lineas.abrir(r),
+    leer: async (etag) => {
+      lecturas.push(etag);
+      const f = forzadas.shift() ?? siempre;
+      if (f) return f;
+      return { tipo: 'ok', etag: op.etagDebil ? `W/${etagVigente()}` : etagVigente() };
+    },
+    intervaloDegradado: () => intervalo,
+    alFin: (m) => fines.push(m),
+    azar: () => op.azar ?? 0.5,
+  });
+  return {
+    canal,
+    lineas,
+    lecturas,
+    fines,
+    forzar: (...r: Lectura[]) => forzadas.push(...r),
+    fallarSiempre: (r: Lectura | null) => (siempre = r),
+    fijarIntervalo: (ms: number | null) => (intervalo = ms),
+    /** Una escritura confirmada: sube la versión y avisa a las líneas abiertas. */
+    escribir() {
+      version += 1;
+      lineas.avisar();
+    },
+    subirVersionSinAviso() {
+      version += 1;
+    },
+    etagVigente,
+  };
+}
+
+let canales: Canal[] = [];
+const montar = (op: OpcionesBanco = {}) => {
+  const b = banco(op);
+  canales.push(b.canal);
+  return b;
+};
+
+beforeEach(() => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+});
+afterEach(() => {
+  for (const c of canales) c.detener();
+  canales = [];
+  ocultar(false);
+  vi.useRealTimers();
+});
+
+describe('mensajes de la línea', () => {
+  it('el simulador manda mensajes que cumplen el contrato MensajeLinea (Ajv contra mocks/openapi.json)', async () => {
+    const comprobar = validador('MensajeLinea');
+    const b = montar({ latidoConVersion: true });
+    await avanzar(10);
+    b.escribir();
+    b.lineas.latir();
+    b.lineas.latir(null);
+    b.lineas.terminar('sesion_cerrada');
+    const enviados = b.lineas.enviados();
+    expect(enviados.map((m) => m.evento)).toEqual(['hola', 'cambio', 'latido', 'latido', 'fin']);
+    for (const m of enviados) {
+      const r = comprobar(m);
+      expect(r.valido, r.errores).toBe(true);
+    }
+  });
+
+  it('descarta lo que no tiene la forma del contrato', () => {
+    expect(leerMensaje('cambio', '{"evento":"cambio","etag":""}')).toBeNull();
+    expect(leerMensaje('cambio', '{"evento":"hola","etag":"\\"a\\""}')).toBeNull();
+    expect(leerMensaje('hola', '{"evento":"hola","etag":"\\"a\\"","ventana_reconexion_s":2}')).toBeNull();
+    expect(leerMensaje('fin', '{"evento":"fin","motivo":"otro"}')).toBeNull();
+    expect(leerMensaje('latido', 'no es json')).toBeNull();
+    expect(leerMensaje('latido', '{"evento":"latido"}')).toEqual({ evento: 'latido', etag: null });
+  });
+});
+
+describe('línea viva', () => {
+  // @ac AC-40.2
+  it('el hola con otra versión provoca una lectura; un cambio, una sola con su ETag; la misma versión, ninguna', async () => {
+    const b = montar();
+    await avanzar(10);
+    expect(b.canal.modo).toBe('linea');
+    expect(b.lecturas).toEqual([null]); // el hola trae "v1" y el teléfono no tenía nada
+    b.escribir();
+    await avanzar(10);
+    expect(b.lecturas).toEqual([null, '"v1"']); // con If-None-Match
+    b.lineas.avisar(b.etagVigente()); // un cambio con la versión que ya tiene
+    await avanzar(10);
+    expect(b.lecturas).toHaveLength(2);
+  });
+
+  // @ac AC-40.2
+  it('una línea nueva cuyo hola trae la misma versión no provoca ninguna lectura', async () => {
+    const b = montar();
+    await avanzar(10);
+    expect(b.lecturas).toHaveLength(1);
+    b.lineas.cortar('cortar'); // corte de red de una línea de 1 s: se lee antes de recrearla
+    await avanzar(10);
+    const tras = b.lecturas.length;
+    await avanzar(2000);
+    expect(b.canal.modo).toBe('linea');
+    expect(b.lineas.fuentes.filter((f) => !f.cerrada)).toHaveLength(1);
+    expect(b.lecturas).toHaveLength(tras); // el hola de la línea nueva trae la misma versión
+  });
+
+  // @ac AC-40.2
+  it('si la respuesta no trae la versión anunciada repite una vez a los 300 ms, y no más', async () => {
+    const b = montar();
+    await avanzar(10);
+    b.forzar({ tipo: 'ok', etag: '"v1"' }, { tipo: 'ok', etag: '"v1"' }); // el otro worker contesta 304 viejo dos veces
+    b.escribir();
+    await avanzar(10);
+    expect(b.lecturas).toHaveLength(2);
+    await avanzar(250);
+    expect(b.lecturas).toHaveLength(2);
+    await avanzar(100);
+    expect(b.lecturas).toHaveLength(3);
+    await avanzar(5000);
+    expect(b.lecturas).toHaveLength(3); // lo que siga atrasado lo corrige el respaldo
+  });
+
+  // @ac AC-40.7
+  it('con latido sin versión, como mucho una lectura de respaldo cada 60 s sin aviso', async () => {
+    const b = montar({ latidoConVersion: false });
+    await avanzar(10);
+    for (let t = 0; t < 10 * 4; t += 1) {
+      await avanzar(15_000);
+      if (t % 2 === 1) b.lineas.latir();
+    }
+    // 10 min: la del hola y una por minuto como mucho.
+    expect(b.lecturas.length).toBeGreaterThanOrEqual(9);
+    expect(b.lecturas.length).toBeLessThanOrEqual(11);
+    const intervalos = b.lecturas.slice(1); // todas con If-None-Match
+    expect(intervalos.every((e) => e === '"v1"')).toBe(true);
+  });
+
+  // @ac AC-40.7
+  it('con latido con versión no hay respaldo; si el latido trae otra versión, una lectura', async () => {
+    const b = montar({ latidoConVersion: true });
+    await avanzar(10);
+    for (let t = 0; t < 10 * 2; t += 1) {
+      await avanzar(30_000);
+      b.lineas.latir();
+    }
+    expect(b.lecturas).toHaveLength(1);
+    b.subirVersionSinAviso(); // el aviso se perdió (la escucha del worker estuvo caída)
+    b.lineas.latir();
+    await avanzar(10);
+    expect(b.lecturas).toEqual([null, '"v1"']);
+  });
+});
+
+describe('línea cerrada: leer antes de recrear', () => {
+  // @ac AC-40.4
+  it('un 410 en la lectura detiene la línea sin bucle', async () => {
+    const b = montar();
+    await avanzar(10);
+    b.fallarSiempre({ tipo: 'detenida' });
+    b.lineas.cortar('rechazar');
+    await avanzar(5 * MIN);
+    expect(b.canal.modo).toBe('detenido');
+    expect(b.lecturas).toHaveLength(2);
+    expect(b.lineas.fuentes).toHaveLength(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  // @ac AC-40.4
+  it('fin: detiene la línea y avisa el motivo, sin recrearla ni leer', async () => {
+    const b = montar();
+    await avanzar(10);
+    const n = b.lecturas.length;
+    b.lineas.terminar('sesion_cerrada');
+    await avanzar(5 * MIN);
+    expect(b.fines).toEqual(['sesion_cerrada']);
+    expect(b.canal.modo).toBe('detenido');
+    expect(b.lineas.fuentes).toHaveLength(1);
+    expect(b.lecturas).toHaveLength(n);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  // @ac AC-40.4
+  it('identidad que ya no vale al abrir: un solo fin sin hola detiene la línea, sin bucle', async () => {
+    const b = montar({ modo: 'fin_al_abrir', motivoAlAbrir: 'retirado' });
+    await avanzar(5 * MIN);
+    expect(b.fines).toEqual(['retirado']);
+    expect(b.canal.modo).toBe('detenido');
+    expect(b.lineas.fuentes).toHaveLength(1);
+    expect(b.lecturas).toHaveLength(0);
+  });
+
+  // @ac AC-40.4
+  it('fin «reemplazada»: lee una vez, sigue por sondeo y reintenta la línea a los 60 s, sin reabrir en bucle', async () => {
+    const b = montar();
+    await avanzar(10);
+    const n = b.lecturas.length;
+    b.lineas.terminar('reemplazada');
+    await avanzar(10);
+    expect(b.fines).toEqual(['reemplazada']);
+    expect(b.lecturas).toHaveLength(n + 1);
+    expect(b.canal.modo).toBe('degradado');
+    await avanzar(55_000);
+    expect(b.lineas.fuentes).toHaveLength(1);
+    expect(b.lecturas.length).toBeGreaterThanOrEqual(n + 18); // sondeo de 3 s
+    await avanzar(6000);
+    expect(b.lineas.fuentes).toHaveLength(2);
+    expect(b.canal.modo).toBe('linea');
+  });
+
+  // @ac AC-40.4
+  it('corte masivo de una línea sana: espera al azar dentro de la ventana del servidor', async () => {
+    const b = montar({ ventanaReconexionS: 40, azar: 0.5 });
+    await avanzar(10);
+    await avanzar(31_000);
+    b.lineas.cortar('rechazar'); // 502 del borde en un despliegue
+    await avanzar(19_000);
+    expect(b.lecturas).toHaveLength(1);
+    expect(b.lineas.fuentes).toHaveLength(1);
+    await avanzar(1500);
+    expect(b.lecturas).toHaveLength(2); // lee y recrea a los 20 s (0.5 × 40 s)
+    expect(b.lineas.fuentes).toHaveLength(2);
+    expect(b.canal.modo).toBe('linea');
+  });
+
+  // @ac AC-40.4
+  it('el cierre programado (8–12 min) lo reconecta el navegador sin lectura si la versión es la misma', async () => {
+    const b = montar();
+    await avanzar(10);
+    await avanzar(10 * MIN);
+    const antes = b.lecturas.length;
+    b.lineas.cortar('cortar'); // fin de la vida de la línea con `retry: 3000`
+    await avanzar(3100);
+    expect(b.lineas.fuentes).toHaveLength(1); // la misma fuente: la reconectó el navegador
+    expect(b.canal.modo).toBe('linea');
+    expect(b.lecturas).toHaveLength(antes);
+  });
+
+  // @ac AC-40.4
+  it('un 5xx o un 429 al leer pasan al modo degradado con retroceso y respetan Retry-After', async () => {
+    const b = montar();
+    await avanzar(10);
+    b.fallarSiempre({ tipo: 'fallo', reintentarEnS: 20 });
+    b.lineas.cortar('rechazar');
+    await avanzar(10);
+    expect(b.canal.modo).toBe('degradado');
+    const n = b.lecturas.length;
+    await avanzar(19_000);
+    expect(b.lecturas).toHaveLength(n);
+    await avanzar(2000);
+    expect(b.lecturas).toHaveLength(n + 1);
+    b.fallarSiempre(null);
+    await avanzar(5 * MIN);
+    expect(b.canal.modo).toBe('linea'); // volvió con el reintento de 60 s
+  });
+});
+
+describe('modo degradado', () => {
+  // @ac AC-40.5
+  it.each([['no_existe'], ['prohibida']] as const)(
+    'con la línea en %s permanente: 3 intentos, sondeo por fase y un intento cada 60 s, sin tormenta (5 min)',
+    async (modo) => {
+      const b = montar({ modo });
+      await avanzar(5 * MIN);
+      expect(b.canal.modo).toBe('degradado');
+      // 3 intentos al empezar (0, 1 s, 2 s después) y uno por minuto: ≤ 8 en 5 min.
+      expect(b.lineas.fuentes.length).toBeGreaterThanOrEqual(6);
+      expect(b.lineas.fuentes.length).toBeLessThanOrEqual(8);
+      // Sondeo de 3 s (fase «armando») más las lecturas de los 3 intentos.
+      expect(b.lecturas.length).toBeGreaterThanOrEqual(95);
+      expect(b.lecturas.length).toBeLessThanOrEqual(104);
+    },
+  );
+
+  // @ac AC-40.5
+  it('vuelve a la línea en cuanto conecta y deja de sondear', async () => {
+    const b = montar({ modo: 'prohibida' });
+    await avanzar(10_000);
+    expect(b.canal.modo).toBe('degradado');
+    b.lineas.cambiarModo('normal');
+    await avanzar(MIN);
+    expect(b.canal.modo).toBe('linea');
+    const n = b.lecturas.length;
+    await avanzar(50_000);
+    expect(b.lecturas).toHaveLength(n);
+  });
+
+  // @ac AC-40.5
+  it('el intervalo sigue la fase de la mesa: 12 s esperando la comanda, 45 s servida', async () => {
+    const b = montar({ modo: 'no_existe', intervalo: 12_000 });
+    await avanzar(10_000);
+    const n = b.lecturas.length;
+    await avanzar(48_000);
+    expect(b.lecturas.length - n).toBe(4);
+    b.fijarIntervalo(45_000);
+    await avanzar(12_000); // la lectura en curso ya programó con 12 s
+    const m = b.lecturas.length;
+    await avanzar(90_000);
+    expect(b.lecturas.length - m).toBe(2);
+  });
+
+  // @ac AC-40.5
+  it('con la línea caída y su cuenta pagada no hace ninguna petición hasta que la pestaña vuelve a verse', async () => {
+    const b = montar({ modo: 'no_existe', intervalo: null });
+    await avanzar(10_000);
+    expect(b.canal.modo).toBe('degradado');
+    const lineas = b.lineas.fuentes.length;
+    const lecturas = b.lecturas.length;
+    await avanzar(10 * MIN);
+    expect(b.lineas.fuentes).toHaveLength(lineas);
+    expect(b.lecturas).toHaveLength(lecturas);
+    ocultar(true);
+    ocultar(false);
+    await avanzar(10);
+    expect(b.lecturas).toHaveLength(lecturas + 1); // al volver; esa misma lectura decide sobre la línea que falla
+  });
+
+  // @ac AC-40.5
+  it('una línea que nunca contesta (borde con búfer) cuenta como intento fallido a los 15 s', async () => {
+    const b = montar({ modo: 'colgada' });
+    await avanzar(15_100);
+    expect(b.lineas.fuentes[0]!.cerrada).toBe(true);
+    await avanzar(1000); // lee y reintenta con 1 s de retroceso
+    expect(b.lineas.fuentes).toHaveLength(2);
+    expect(b.lineas.fuentes[0]!.cerrada).toBe(true);
+    await avanzar(40_000);
+    expect(b.canal.modo).toBe('degradado');
+  });
+});
+
+describe('página oculta', () => {
+  // @ac AC-40.6
+  it('al ocultarse no queda línea, lectura ni temporizador; al volver, lectura y línea inmediatas', async () => {
+    const b = montar();
+    await avanzar(10);
+    ocultar(true);
+    expect(b.lineas.fuentes.every((f) => f.cerrada)).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+    const n = b.lecturas.length;
+    await avanzar(10 * MIN);
+    expect(b.lecturas).toHaveLength(n);
+    expect(b.lineas.fuentes).toHaveLength(1);
+    ocultar(false);
+    expect(b.lecturas).toHaveLength(n + 1); // inmediata, sin azar
+    expect(b.lineas.fuentes).toHaveLength(2);
+    await avanzar(10);
+    expect(b.canal.modo).toBe('linea');
+  });
+
+  // @ac AC-40.6
+  it('también en modo degradado; pagehide y freeze cierran igual', async () => {
+    const b = montar({ modo: 'no_existe' });
+    await avanzar(10_000);
+    window.dispatchEvent(new Event('pagehide'));
+    expect(vi.getTimerCount()).toBe(0);
+    window.dispatchEvent(new Event('pageshow'));
+    await avanzar(10);
+    document.dispatchEvent(new Event('freeze'));
+    expect(vi.getTimerCount()).toBe(0);
+    const n = b.lecturas.length;
+    await avanzar(5 * MIN);
+    expect(b.lecturas).toHaveLength(n);
+  });
+
+  // @ac AC-40.6
+  it('al volver la red, lectura inmediata (varios online seguidos cuentan una vez)', async () => {
+    const b = montar();
+    await avanzar(10);
+    const n = b.lecturas.length;
+    window.dispatchEvent(new Event('online'));
+    window.dispatchEvent(new Event('online'));
+    window.dispatchEvent(new Event('online'));
+    await avanzar(10);
+    expect(b.lecturas).toHaveLength(n + 1);
+  });
+});
+
+describe('ronda de revisión', () => {
+  it('compara versiones sin el prefijo W/: un ETag debilitado por el borde no provoca lecturas por latido (B1)', async () => {
+    expect(mismaVersion('W/"v1"', '"v1"')).toBe(true);
+    expect(mismaVersion('"v1"', '"v2"')).toBe(false);
+    expect(mismaVersion(null, '"v1"')).toBe(false);
+    const b = montar({ etagDebil: true, latidoConVersion: true });
+    await avanzar(10);
+    expect(b.lecturas).toHaveLength(1);
+    for (let i = 0; i < 10; i += 1) {
+      await avanzar(25_000);
+      b.lineas.latir();
+    }
+    await avanzar(1000);
+    expect(b.lecturas).toHaveLength(1);
+    b.escribir(); // un cambio de verdad: una lectura, sin repetición
+    await avanzar(1000);
+    expect(b.lecturas).toHaveLength(2);
+  });
+
+  // @ac AC-40.6
+  it('una ráfaga de ocultar y mostrar cuenta como mucho una vuelta por segundo y no reinicia los 3 intentos (B2)', async () => {
+    const b = montar({ modo: 'no_existe' });
+    await avanzar(10_000);
+    expect(b.canal.modo).toBe('degradado');
+    const lecturas = b.lecturas.length;
+    const lineas = b.lineas.fuentes.length;
+    for (let i = 0; i < 100; i += 1) {
+      ocultar(true);
+      await avanzar(25);
+      ocultar(false);
+      await avanzar(25);
+    }
+    await avanzar(10);
+    // 5 s de ráfaga: ≤ 6 vueltas (una por segundo, más la aplazada), no 100.
+    expect(b.lecturas.length - lecturas).toBeLessThanOrEqual(6 + 6);
+    expect(b.lineas.fuentes.length - lineas).toBeLessThanOrEqual(6);
+    await avanzar(60_000);
+    expect(b.canal.modo).toBe('degradado');
+  });
+
+  // @ac AC-40.5
+  it('con la línea en 404 sigue conectando tras dos fallos y sólo tras el tercero pasa al modo degradado', async () => {
+    const b = montar({ modo: 'no_existe' });
+    await avanzar(1500);
+    expect(b.lineas.fuentes).toHaveLength(2);
+    expect(b.canal.modo).toBe('conectando');
+    await avanzar(1600);
+    expect(b.lineas.fuentes).toHaveLength(3);
+    expect(b.canal.modo).toBe('degradado');
+  });
+
+  // @ac AC-40.4
+  it('una línea con hola que muere a los 10 s es un fallo normal (sin azar); a los 31 s, corte masivo', async () => {
+    const b = montar({ ventanaReconexionS: 40, azar: 0.99 });
+    await avanzar(10);
+    await avanzar(10_000);
+    const n = b.lecturas.length;
+    b.lineas.cortar('rechazar');
+    await avanzar(10);
+    expect(b.lecturas).toHaveLength(n + 1); // lee enseguida, sin esperar al azar
+    await avanzar(1100);
+    expect(b.lineas.fuentes).toHaveLength(2); // con el retroceso de 1 s de un intento fallido
+    await avanzar(31_000);
+    const m = b.lecturas.length;
+    b.lineas.cortar('rechazar');
+    await avanzar(30_000);
+    expect(b.lecturas).toHaveLength(m); // corte masivo: hasta 39.6 s al azar
+  });
+
+  // @ac AC-40.6
+  it('pageshow lee enseguida; resume tras freeze también', async () => {
+    const b = montar();
+    await avanzar(10);
+    window.dispatchEvent(new Event('pagehide'));
+    const n = b.lecturas.length;
+    window.dispatchEvent(new Event('pageshow'));
+    expect(b.lecturas).toHaveLength(n + 1);
+    await avanzar(2000);
+    document.dispatchEvent(new Event('freeze'));
+    const m = b.lecturas.length;
+    document.dispatchEvent(new Event('resume'));
+    expect(b.lecturas).toHaveLength(m + 1);
+  });
+
+  // @ac AC-40.5
+  it('en degradado, ocultar y mostrar da 3 intentos nuevos y una línea que conecta vuelve a «linea»', async () => {
+    const b = montar({ modo: 'no_existe' });
+    await avanzar(10_000);
+    expect(b.canal.modo).toBe('degradado');
+    const antes = b.lineas.fuentes.length;
+    ocultar(true);
+    await avanzar(2000);
+    ocultar(false);
+    await avanzar(4000);
+    expect(b.lineas.fuentes.length - antes).toBe(3);
+    expect(b.canal.modo).toBe('degradado');
+    b.lineas.cambiarModo('normal');
+    ocultar(true);
+    await avanzar(2000);
+    ocultar(false);
+    await avanzar(10);
+    expect(b.canal.modo).toBe('linea');
+  });
+
+  // @ac AC-40.5
+  it('el hola apaga el sondeo degradado: ninguna lectura en los 3 s siguientes (C2)', async () => {
+    const b = montar({ modo: 'prohibida' });
+    await avanzar(10_000);
+    b.lineas.cambiarModo('normal');
+    const lineas = b.lineas.fuentes.length;
+    while (b.lineas.fuentes.length === lineas) await avanzar(500);
+    await avanzar(10);
+    expect(b.canal.modo).toBe('linea');
+    const n = b.lecturas.length;
+    await avanzar(3000);
+    expect(b.lecturas).toHaveLength(n);
+  });
+
+  // @ac AC-40.5
+  it('si su cuenta se paga en el modo degradado, el reintento de la línea a los 60 s no abre nada (C4)', async () => {
+    const b = montar({ modo: 'no_existe' });
+    await avanzar(10_000);
+    const lineas = b.lineas.fuentes.length;
+    b.fijarIntervalo(null);
+    await avanzar(5 * 60_000);
+    expect(b.lineas.fuentes).toHaveLength(lineas);
+  });
+
+  it('detener quita los oyentes: volver a primer plano o a la red ya no hace nada (C4)', async () => {
+    const b = montar();
+    await avanzar(10);
+    const quitarDoc = vi.spyOn(document, 'removeEventListener');
+    const quitarVentana = vi.spyOn(window, 'removeEventListener');
+    b.canal.detener();
+    // Sin fuga: cada pestaña que entra y sale de una mesa no deja oyentes colgados del documento.
+    expect(quitarDoc.mock.calls.map((c) => c[0]).sort()).toEqual(['freeze', 'resume', 'visibilitychange']);
+    expect(quitarVentana.mock.calls.map((c) => c[0]).sort()).toEqual(['online', 'pagehide', 'pageshow']);
+    quitarDoc.mockRestore();
+    quitarVentana.mockRestore();
+    const n = b.lecturas.length;
+    ocultar(true);
+    ocultar(false);
+    window.dispatchEvent(new Event('pageshow'));
+    document.dispatchEvent(new Event('resume'));
+    window.dispatchEvent(new Event('online'));
+    await avanzar(MIN);
+    expect(b.lecturas).toHaveLength(n);
+    expect(b.lineas.fuentes).toHaveLength(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe('ronda 2 de revisión', () => {
+  // @ac AC-40.6
+  it('tras «reemplazada», un online lee pero no reabre la línea antes del reintento de 60 s (E)', async () => {
+    const b = montar();
+    await avanzar(10);
+    b.lineas.terminar('reemplazada');
+    await avanzar(2000);
+    const n = b.lecturas.length;
+    for (const evento of ['online', 'pageshow']) window.dispatchEvent(new Event(evento));
+    document.dispatchEvent(new Event('resume'));
+    await avanzar(10);
+    expect(b.lecturas).toHaveLength(n + 1);
+    expect(b.lineas.fuentes).toHaveLength(1);
+    expect(b.canal.modo).toBe('degradado');
+    await avanzar(55_000);
+    expect(b.lineas.fuentes).toHaveLength(1);
+    await avanzar(5000);
+    expect(b.lineas.fuentes).toHaveLength(2); // el reintento de 60 s
+    expect(b.canal.modo).toBe('linea');
+  });
+
+  // @ac AC-40.6
+  it('tras «reemplazada», volver a tener delante esta pestaña reabre la línea en el acto (E)', async () => {
+    const b = montar();
+    await avanzar(10);
+    b.lineas.terminar('reemplazada');
+    await avanzar(2000);
+    ocultar(true);
+    ocultar(false);
+    await avanzar(10);
+    expect(b.lineas.fuentes).toHaveLength(2);
+    expect(b.canal.modo).toBe('linea');
+  });
+
+  it('tras «reemplazada», resume después de freeze sigue sondeando y reintenta a los 60 s (E)', async () => {
+    const b = montar();
+    await avanzar(10);
+    b.lineas.terminar('reemplazada');
+    await avanzar(2000);
+    document.dispatchEvent(new Event('freeze'));
+    document.dispatchEvent(new Event('resume'));
+    const n = b.lecturas.length;
+    await avanzar(10_000);
+    expect(b.lecturas.length).toBeGreaterThanOrEqual(n + 3);
+    await avanzar(55_000);
+    expect(b.canal.modo).toBe('linea');
+  });
+
+  // @ac AC-40.6
+  it('el reintento de 60 s no abre una línea si la página está oculta aunque no llegara visibilitychange (F)', async () => {
+    const b = montar({ modo: 'no_existe' });
+    await avanzar(10_000);
+    const lineas = b.lineas.fuentes.length;
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+    await avanzar(2 * MIN);
+    expect(b.lineas.fuentes).toHaveLength(lineas);
+  });
+});
+
+describe('ronda 3 de revisión (code-review del PR 54)', () => {
+  const oculta = (si: boolean) => Object.defineProperty(document, 'hidden', { configurable: true, get: () => si });
+
+  // @ac AC-40.7
+  it('una lectura fallida con la línea viva y latido con versión se reintenta con retroceso (1)', async () => {
+    const b = montar({ latidoConVersion: true });
+    await avanzar(10);
+    b.forzar({ tipo: 'fallo', reintentarEnS: null });
+    window.dispatchEvent(new Event('online'));
+    await avanzar(10);
+    const n = b.lecturas.length;
+    b.lineas.latir(); // mismo ETag: no lee
+    await avanzar(2500);
+    expect(b.lecturas).toHaveLength(n);
+    await avanzar(600);
+    expect(b.lecturas).toHaveLength(n + 1); // a los 3 s
+    await avanzar(5 * MIN);
+    expect(b.lecturas).toHaveLength(n + 1); // ya leyó bien: nada más
+  });
+
+  // @ac AC-40.7
+  it('el reintento tras un 429 respeta Retry-After (1)', async () => {
+    const b = montar({ latidoConVersion: true });
+    await avanzar(10);
+    b.forzar({ tipo: 'fallo', reintentarEnS: 20 });
+    window.dispatchEvent(new Event('online'));
+    await avanzar(10);
+    const n = b.lecturas.length;
+    await avanzar(19_500);
+    expect(b.lecturas).toHaveLength(n);
+    await avanzar(600);
+    expect(b.lecturas).toHaveLength(n + 1);
+  });
+
+  // @ac AC-40.2
+  it('una lectura de vuelta que cae en el worker atrasado no cancela la repetición de la versión anunciada (a)', async () => {
+    const b = montar();
+    await avanzar(10);
+    b.forzar({ tipo: 'ok', etag: '"v1"' }, { tipo: 'ok', etag: '"v1"' });
+    b.escribir(); // anuncia "v2"; la lectura cae en el worker atrasado
+    await avanzar(100);
+    const n = b.lecturas.length;
+    window.dispatchEvent(new Event('online')); // otra lectura, sin anunciado, también atrasada
+    await avanzar(10);
+    expect(b.lecturas).toHaveLength(n + 1);
+    await avanzar(300);
+    expect(b.lecturas).toHaveLength(n + 2); // la repetición de "v2" sigue en pie
+    expect(b.lecturas.at(-1)).toBe('"v1"');
+  });
+
+  // @ac AC-40.2
+  it('si la lectura trae una versión más nueva que la anunciada, no repite (b)', async () => {
+    const b = montar();
+    await avanzar(10);
+    b.subirVersionSinAviso();
+    b.subirVersionSinAviso(); // el servidor ya va en "v3"
+    b.lineas.avisar('"v2"'); // llega el aviso de la primera escritura
+    await avanzar(1000);
+    expect(b.lecturas).toEqual([null, '"v1"']);
+  });
+
+  // @ac AC-40.6
+  it('el retroceso entre intentos y la espera del corte masivo no abren nada con la página oculta (c)', async () => {
+    const b = montar({ modo: 'no_existe' });
+    await avanzar(10); // primer intento fallido; el segundo espera 1 s
+    oculta(true);
+    await avanzar(5000);
+    expect(b.lineas.fuentes).toHaveLength(1);
+    oculta(false);
+
+    const c = montar({ ventanaReconexionS: 40, azar: 0.5 });
+    await avanzar(31_000);
+    const n = c.lecturas.length;
+    const lineas = c.lineas.fuentes.length;
+    c.lineas.cortar('rechazar');
+    oculta(true);
+    await avanzar(30_000);
+    expect(c.lecturas).toHaveLength(n);
+    expect(c.lineas.fuentes).toHaveLength(lineas);
+  });
+});

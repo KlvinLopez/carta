@@ -57,10 +57,11 @@ describe('rutas del comensal bajo /m/<codigo>', () => {
     expect(llamadasA(sim, 'entrar')).toBe(1);
   });
 
-  it('una sola entrada y un solo sondeo por pestaña al pasar de la bienvenida al menú y volver', async () => {
+  // @ac AC-02.3
+  it('una sola entrada y una sola línea de avisos por pestaña al pasar de la bienvenida al menú y volver', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const u = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-    const sim = crearServicioEntradaSimulado();
+    const sim = crearServicioEntradaSimulado({ linea: { modo: 'normal' } });
     const menu = crearServicioMenuSimulado();
     render(
       <MemoryRouter initialEntries={[`/m/${CODIGO_SEMILLA}`]}>
@@ -72,14 +73,20 @@ describe('rutas del comensal bajo /m/<codigo>', () => {
     await u.click(await screen.findByRole('button', { name: 'Ver el menú' }));
     await screen.findByRole('heading', { name: 'La Ceiba', level: 1 });
     const antes = llamadasA(sim, 'estado');
-    await avanzar(3100);
-    // El sondeo sigue vivo en el menú (uno por intervalo, no dos instancias).
-    expect(llamadasA(sim, 'estado')).toBe(antes + 1);
+    await avanzar(30_000);
+    // Con la línea viva nadie pregunta por tiempo; un aviso, una sola lectura (una instancia, no dos).
+    expect(llamadasA(sim, 'estado')).toBe(antes);
+    sim.sentarOtro();
+    await waitFor(() => expect(llamadasA(sim, 'estado')).toBe(antes + 1));
     await u.click(screen.getByRole('button', { name: 'Mi mesa' }));
     expect(await screen.findByRole('heading', { name: 'Estás en la mesa 7' })).toBeInTheDocument();
+    // La otra persona aparece en ≤ 3 s, por el aviso (AC-02.3).
+    await waitFor(() => expect(screen.getByText('2 personas en la mesa')).toBeInTheDocument());
     await avanzar(3100);
     expect(llamadasA(sim, 'entrar')).toBe(1);
-    expect(llamadasA(sim, 'estado')).toBe(antes + 2);
+    expect(llamadasA(sim, 'estado')).toBe(antes + 1);
+    expect(sim.lineas.fuentes).toHaveLength(1);
+    expect(sim.lineas.abiertas()).toHaveLength(1);
   });
 
   it('una ruta que no existe bajo la mesa vuelve a la bienvenida', async () => {

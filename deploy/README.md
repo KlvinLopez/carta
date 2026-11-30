@@ -47,6 +47,10 @@ Es 05 §2, en orden. El detalle de cada clic está en [`railway/README.md`](rail
    curl -sI https://staging.carta.cooking/ | grep -i content-security-policy
    ```
 
+   `/ready` trae `"escucha": "ok"` cuando el worker que contestó recibe los avisos de la base (T-3.20); si la escucha lleva más de 15 s caída responde 503 `ESCUCHA_DETENIDA`.
+
+**Líneas de avisos abiertas durante un despliegue (ADR-018, T-3.20).** El contenedor viejo recibe `SIGTERM`; uvicorn (`--timeout-graceful-shutdown 3` en el `Dockerfile`) deja de aceptar conexiones y a los 3 s cierra en orden las líneas que sigan abiertas; el teléfono reconecta solo (`retry: 3000`) contra la versión nueva. Para que Railway no lo corte antes, `api` lleva `RAILWAY_DEPLOYMENT_DRAINING_SECONDS=5` (guía de Railway, paso C.4; por defecto Railway da 0 s). Si en staging el `cambio` llega en bloque a través de Cloudflare, la regla del paso J de la guía.
+
 ## 3. Desplegar a producción (versión `vX.Y.Z`, con aprobación de Calvin)
 
 Producción se publica por versión y **siempre con un humano en medio**: el trabajo `produccion` de `deploy.yml` usa el Environment `produccion` de GitHub, que tiene a Calvin como *required reviewer* (guía de Railway, paso F.6). GitHub detiene el despliegue hasta que él pulsa **Approve and deploy**, desde el teléfono si quiere. Lo demás lo hace el workflow **Publicar versión** (`.github/workflows/publicar.yml`).

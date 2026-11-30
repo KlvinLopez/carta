@@ -837,3 +837,46 @@ async def test_mi_orden_coincide_con_el_contrato_de_t32(
     assert [(i.cantidad, i.notas, i.subtotal) for i in modelo.items] == [
         (2, "sin hielo", Decimal("200.00"))
     ]
+
+
+# ---------------------------------------------------------------------------
+# Ronda 2 de revisión
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.ac("AC-10.1")
+@pytest.mark.parametrize(
+    ("sql", "esperado"),
+    [
+        (
+            "UPDATE categoria_menu SET activa = false WHERE id = "
+            "(SELECT categoria_id FROM platillo WHERE id = :p)",
+            ("RECURSO_NO_ENCONTRADO", 404),
+        ),
+        ("UPDATE platillo SET activo = false WHERE id = :p", ("RECURSO_NO_ENCONTRADO", 404)),
+        ("UPDATE platillo SET disponible = false WHERE id = :p", ("PLATILLO_NO_DISPONIBLE", 409)),
+    ],
+)
+async def test_no_se_sube_la_cantidad_de_un_platillo_fuera_del_menu(
+    sesion: AsyncSession, mesa: Mesa, pid: UUID, sql: str, esperado: tuple[str, int]
+) -> None:
+    """Subir la cantidad es pedir más: pasa por el mismo filtro que `agregar`. Bajarla o cambiar
+    sólo la nota sigue permitido, para reducir lo que ya no hay."""
+    invitado = await comensal(sesion, mesa)
+    item_id = (await orden.agregar(sesion, invitado, pid, 3)).id
+    await sesion.execute(text(sql), {"p": pid})
+    await sesion.commit()
+
+    assert (
+        await _codigo(sesion, orden.modificar(sesion, invitado, item_id, cantidad=98)) == esperado
+    )
+    assert (
+        await sesion.scalar(text("SELECT cantidad FROM item_orden WHERE id = :i"), {"i": item_id})
+        == 3
+    )
+
+    menos = await orden.modificar(sesion, invitado, item_id, cantidad=1)
+    assert (menos.cantidad, menos.subtotal) == (1, Decimal("100.00"))
+    igual = await orden.modificar(sesion, invitado, item_id, cantidad=1, notas="sólo uno")
+    assert (igual.cantidad, igual.notas) == (1, "sólo uno")
+    await orden.quitar(sesion, invitado, item_id)

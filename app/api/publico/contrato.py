@@ -11,20 +11,9 @@ from app.api.contrato import RutaDeContrato, registrar
 from app.api.publico.tope import RutaComensal
 from app.core.seguridad import invitado_actual
 from app.schemas.ciclo import CerrarMiCuenta, CuentaComensal, PropinaDeclarada, SolicitudEstado
-from app.schemas.linea import MensajeLinea
 from app.schemas.orden import ItemCambios, ItemCrear, LlamadaRespuesta, MiOrden
 
 CON_COOKIE = [
-    # T-3.20 · línea de avisos de la mesa (ADR-018)
-    RutaDeContrato(
-        "get",
-        "/sesion/eventos",
-        "T-3.20",
-        "Línea de avisos de la mesa (`text/event-stream`): `hola`, `cambio`, `latido`, `fin`",
-        respuesta=MensajeLinea,
-        eventos=True,
-        errores=(401, 410),
-    ),
     # T-3.2 · mi orden, confirmar y rondas
     RutaDeContrato(
         "post",
