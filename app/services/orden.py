@@ -200,15 +200,15 @@ def _validar_notas(notas: str | None) -> str | None:
     """Recortada; vacía es `None`; más de 140 caracteres, 422 (AC-10.1)."""
     if notas is None:
         return None
-    # El mismo filtro que `app.schemas.orden.Nota`, por si un llamador (T-3.11) no pasa por
-    # `ItemCrear`/`ItemCambios`: un NUL llegaría a PostgreSQL y daría 500.
+    # Lo mismo que `app.schemas.orden.Nota` y en su orden (recortar, después `SIN_CONTROL`), por
+    # si un llamador (T-3.11) no pasa por `ItemCrear`/`ItemCambios`: un NUL llegaría a
+    # PostgreSQL y daría 500.
     try:
-        notas = _sin_control(notas)
+        limpia = _sin_control(notas.strip())
     except ValueError:
         raise ErrorCarta(
             "PAYLOAD_INVALIDO", "La nota tiene caracteres que no se pueden guardar.", 422
         ) from None
-    limpia = notas.strip()
     if len(limpia) > MAX_NOTA:
         raise ErrorCarta("NOTAS_MUY_LARGAS", f"La nota admite hasta {MAX_NOTA} caracteres.", 422)
     return limpia or None
