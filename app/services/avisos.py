@@ -1,0 +1,728 @@
+"""Canal de avisos (ADR-018, T-3.20): escucha de PostgreSQL y líneas abiertas. Sin FastAPI.
+
+**Escucha** (`Escucha`): una por worker, con una conexión `asyncpg` propia, fuera del pool, que
+hace `LISTEN carta_mesa, carta_restaurante` (el disparador `fn_avisar_cambio` de T-3.0 manda el
+id de la sesión o del restaurante al confirmar). Lo que no tiene forma de UUID se ignora. Si la
+conexión se pierde (cierre del servidor o un `SELECT 1` de sondeo sin respuesta en 5 s), se
+reconecta con retroceso. Una conexión **congelada** (el servidor no contesta ni cierra) se
+detecta con el `SELECT 1` de cada `SONDEO_ESCUCHA_S` (5 s) que no vuelve en `PLAZO_SONDEO_S`
+(3 s): en el peor caso el worker se cree sano ≤ 8 s y sirve hasta entonces una foto vieja de su
+memoria de 60 s (revisión de T-3.20, B3). Mientras está caída:
+
+- la memoria de estados (`sesion.cache_estados`) vuelve a vivir 2 s y se vacía: este worker
+  ya no se entera de las escrituras de los demás;
+- `/ready` responde 503 `ESCUCHA_DETENIDA` si lleva caída más de `CAIDA_MAXIMA_S`.
+- tampoco las escrituras de **este** worker llegan a sus líneas: el aviso sale de la base;
+  se ponen al día con el reparto al recuperarla o con el latido con versión.
+
+Al recuperarla vacía la memoria otra vez (pudo perder avisos), la memoria vuelve a 60 s y
+**reparte** un aviso a cada clave con líneas abiertas a lo largo de `REPARTO_S` (≈ 30 s), no
+de golpe (avisar a 5,000 líneas a la vez saturó los 2 núcleos ≈ 13 s, ADR-018 punto 8).
+
+**Líneas** (`Registro`, `Canal`, `Linea`): cada línea abierta de este worker se registra por
+su clave (la sesión para el comensal; el restaurante para el personal, T-3.4) y por su
+identidad (el miembro). Al llegar un aviso de una mesa se invalida su foto en memoria y, si hay
+líneas de esa mesa aquí, se lee el estado **una** vez (no una por línea; con un aviso nuevo a
+mitad de la lectura se vuelve a leer) y cada línea recibe `cambio` con su versión
+(`sesion.etag_del_miembro`), **revalidando** de paso su identidad: si ya no vale (la mesa se
+cerró, el miembro ya no es de ella) recibe `fin` y se cierra. Una línea no repite un `cambio`
+con la versión que ya mandó.
+
+**Lo que T-3.4 necesita para la línea del personal:** `registro.restaurante.lector` (lee la
+foto del restaurante una vez por aviso) y `registro.abrir(registro.restaurante, ...)` con una
+función `version(foto) -> etag` que lance `SinAcceso(motivo)` si la persona ya no vale.
+
+**Topes** (ADR-018 punto 3, todos supuestos que ajusta T-4.4), en la memoria de cada worker:
+3 líneas por identidad (la nueva cierra la más antigua con `fin`, motivo `reemplazada`), 300
+por IP, 2 × (12 × mesas activas) + 2 × personal activo por restaurante y 6,000 por worker;
+pasado un tope, 429 `DEMASIADAS_LINEAS` con `Retry-After`.
+
+**Lo que queda por tiempo** (`flujo`): latido sólo tras `LINEA_LATIDO_S` (25 s) sin ningún
+otro mensaje, con la versión si `LINEA_LATIDO_CON_VERSION` (decisión 4.2, medida en T-3.20);
+el latido también revalida la identidad (contra la memoria, que el aviso invalida). La línea
+se cierra sola a los `LINEA_VIDA_S` (10 min) ± 20 % sin `fin`: el `retry: 3000` del primer
+mensaje hace que el navegador reconecte solo.
+
+Un fallo de la escucha o de una lectura nunca tumba una ruta ni una línea: el respaldo del
+teléfono (una lectura al reconectar, al volver a primer plano o a la red) lo cubre.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import logging
+import math
+import os
+import random
+import re
+import time
+from collections import Counter
+from collections.abc import AsyncGenerator, Awaitable, Callable
+from dataclasses import dataclass
+from typing import Any
+from uuid import UUID
+
+import asyncpg
+from pydantic import BaseModel
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from app.core.config import settings
+from app.core.errores import ErrorCarta
+from app.db import async_session
+from app.db.models import Mesa, PersonalRestaurante
+from app.schemas.linea import Cambio, Fin, Hola, Latido, MotivoFin
+from app.services import sesion as servicio_sesion
+
+log = logging.getLogger("carta.avisos")
+
+CANAL_MESA = "carta_mesa"
+CANAL_RESTAURANTE = "carta_restaurante"
+FORMA_UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+
+# Topes de líneas abiertas por worker (ADR-018 punto 3) [supuestos].
+MAX_POR_IDENTIDAD = 3
+MAX_POR_IP = 300
+MAX_POR_WORKER = 6000
+LINEAS_POR_MESA_ACTIVA = 2 * 12
+LINEAS_POR_PERSONAL_ACTIVO = 2
+VIDA_TOPE_RESTAURANTE_S = 60.0  # cada cuánto se recuentan mesas y personal activos
+RETRY_AFTER_S = 30
+
+# Ventana de reconexión tras un corte masivo (ADR-018 punto 8): líneas del worker × 4.2 ms
+# [medida local] ÷ 0.5 núcleo [supuesto], con el mínimo de `LINEA_VENTANA_MIN_S`.
+COSTO_APERTURA_S = 0.0042
+NUCLEO_PARA_RECONECTAR = 0.5
+VENTANA_MAXIMA_S = 600
+
+RETRY_MS = 3000
+VARIACION_VIDA = 0.2  # 10 min ± 20 %
+
+# Escucha
+CAIDA_MAXIMA_S = 15.0  # `/ready` en 503 pasado esto [supuesto, ADR-018 punto 8]
+SONDEO_ESCUCHA_S = 5.0
+PLAZO_SONDEO_S = 3.0  # una escucha congelada se da por caída en ≤ 8 s (SONDEO + PLAZO)
+PLAZO_CONEXION_S = 5.0
+RETROCESO_S = (0.5, 1.0, 2.0, 4.0, 5.0)
+REPARTO_S = 30.0  # al recuperar la escucha, los avisos se reparten en ≈ 30 s (AC-40.8)
+LECTURAS_SIMULTANEAS = 4  # lecturas del estado a la vez por worker (el pool es de 10 + 10)
+
+Reloj = Callable[[], float]
+
+
+class SinAcceso(Exception):  # noqa: N818 — nombre del dominio, no un error de programación
+    """Quien escucha ya no vale: la línea manda `fin` con este motivo y se cierra."""
+
+    def __init__(self, motivo: MotivoFin) -> None:
+        super().__init__(motivo)
+        self.motivo: MotivoFin = motivo
+
+
+Lector = Callable[[UUID], Awaitable[Any]]
+Version = Callable[[Any], str]
+
+
+def sse(mensaje: BaseModel, *, retry_ms: int | None = None) -> bytes:
+    """Un mensaje de la línea: `event:` = `evento` y `data:` = el JSON del esquema."""
+    evento = getattr(mensaje, "evento", "mensaje")
+    prefijo = f"retry: {retry_ms}\n" if retry_ms is not None else ""
+    return f"{prefijo}event: {evento}\ndata: {mensaje.model_dump_json()}\n\n".encode()
+
+
+# ---------------------------------------------------------------------------
+# Una línea abierta
+# ---------------------------------------------------------------------------
+
+
+class Linea:
+    """Una línea abierta en este worker. Guarda sólo lo último que hay que mandar: un `fin`
+    gana a todo y, de los `cambio`, basta el más reciente."""
+
+    def __init__(
+        self,
+        canal: Canal,
+        clave: UUID,
+        *,
+        restaurante_id: UUID,
+        identidad: UUID,
+        ip: str,
+        version: Version,
+    ) -> None:
+        self.canal = canal
+        self.clave = clave
+        self.restaurante_id = restaurante_id
+        self.identidad = identidad
+        self.ip = ip
+        self.version = version
+        self.ultimo_etag: str | None = None
+        self.cerrada = False
+        self._pendiente: str | None = None
+        self._fin: MotivoFin | None = None
+        self._despertar = asyncio.Event()
+
+    def avisar_cambio(self, etag: str) -> None:
+        if self.cerrada or self._fin is not None:
+            return
+        if etag == self.ultimo_etag and self._pendiente is None:
+            return  # el teléfono ya tiene esa versión
+        self._pendiente = etag
+        self._despertar.set()
+
+    def terminar(self, motivo: MotivoFin) -> None:
+        if self.cerrada:
+            return
+        self._fin = motivo
+        self._despertar.set()
+
+    def cerrar(self) -> None:
+        """La conexión se fue (o la línea terminó): deja de recibir avisos."""
+        self.cerrada = True
+        self._despertar.set()
+
+    async def esperar(self, segundos: float) -> None:
+        if segundos > 0 and not self._despertar.is_set():
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(self._despertar.wait(), timeout=segundos)
+        self._despertar.clear()
+
+    def tomar_fin(self) -> MotivoFin | None:
+        return self._fin
+
+    def ya_mandada(self, etag: str) -> None:
+        """Un latido acaba de llevar `etag`: un `cambio` pendiente con esa misma versión ya no
+        dice nada nuevo (revisión de T-3.20, C3)."""
+        self.ultimo_etag = etag
+        if self._pendiente == etag:
+            self._pendiente = None
+
+    def tomar_cambio(self) -> str | None:
+        etag, self._pendiente = self._pendiente, None
+        return etag
+
+
+# ---------------------------------------------------------------------------
+# Un canal: las líneas de una misma clase de clave (mesa o restaurante)
+# ---------------------------------------------------------------------------
+
+
+class Canal:
+    """Las líneas abiertas por clave y el reparto de un aviso: una lectura por clave."""
+
+    def __init__(self, nombre: str, registro: Registro) -> None:
+        self.nombre = nombre
+        self.registro = registro
+        self.lector: Lector | None = None
+        self.lineas: dict[UUID, set[Linea]] = {}
+        self._sucias: set[UUID] = set()
+        self._tareas: dict[UUID, asyncio.Task[None]] = {}
+
+    def avisar(self, clave: UUID) -> None:
+        """Un aviso de la base para `clave`: si hay líneas aquí, se programa el reparto."""
+        if clave not in self.lineas or self.lector is None:
+            return
+        self._sucias.add(clave)
+        if clave not in self._tareas:
+            tarea = asyncio.get_running_loop().create_task(
+                self._repartir(clave), name=f"avisos-{self.nombre}"
+            )
+            self._tareas[clave] = tarea
+
+    async def leer(self, clave: UUID) -> Any:
+        assert self.lector is not None
+        async with self.registro.lecturas:
+            self.registro.lecturas_hechas += 1
+            return await self.lector(clave)
+
+    async def _repartir(self, clave: UUID) -> None:
+        try:
+            await self._repartir_mientras_haya(clave)
+        finally:
+            # Sin `await` entre la última comprobación y esto: un aviso que llegue después
+            # encuentra la clave libre y programa otra tarea.
+            if self._tareas.get(clave) is asyncio.current_task():
+                del self._tareas[clave]
+
+    async def _repartir_mientras_haya(self, clave: UUID) -> None:
+        while clave in self._sucias:
+            self._sucias.discard(clave)
+            if not self.lineas.get(clave):
+                return
+            try:
+                foto = await self.leer(clave)
+            except SinAcceso as sin_acceso:
+                for linea in list(self.lineas.get(clave, ())):
+                    linea.terminar(sin_acceso.motivo)
+                return
+            except asyncio.CancelledError:
+                raise
+            except Exception as error:  # la base falló: el respaldo del teléfono cubre
+                self._sucias.discard(clave)
+                log.warning("avisos: no se pudo leer el estado (%s)", type(error).__name__)
+                return
+            for linea in list(self.lineas.get(clave, ())):
+                try:
+                    linea.avisar_cambio(linea.version(foto))
+                except SinAcceso as sin_acceso:
+                    linea.terminar(sin_acceso.motivo)
+
+    def cancelar(self) -> None:
+        for tarea in list(self._tareas.values()):
+            tarea.cancel()
+        self._tareas.clear()
+        self._sucias.clear()
+
+
+# ---------------------------------------------------------------------------
+# El registro del worker: canales y topes
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class _Tope:
+    valor: int
+    vence: float
+
+
+class Registro:
+    def __init__(self, *, reloj: Reloj = time.monotonic) -> None:
+        self.reloj = reloj
+        self.mesa = Canal("mesa", self)
+        self.restaurante = Canal("restaurante", self)
+        self.lecturas = asyncio.Semaphore(LECTURAS_SIMULTANEAS)
+        self.lecturas_hechas = 0
+        self._por_identidad: dict[UUID, list[Linea]] = {}
+        self._por_ip: Counter[str] = Counter()
+        self._por_restaurante: Counter[UUID] = Counter()
+        self._topes: dict[UUID, _Tope] = {}
+        self._reparto: list[asyncio.TimerHandle] = []
+        self.total = 0
+
+    # -- topes --------------------------------------------------------------
+
+    def tope_conocido(self, restaurante_id: UUID) -> int | None:
+        tope = self._topes.get(restaurante_id)
+        return tope.valor if tope is not None and tope.vence > self.reloj() else None
+
+    async def tope_del_restaurante(self, sesion: AsyncSession, restaurante_id: UUID) -> int:
+        """2 × (12 × mesas activas) + 2 × personal activo, recontado cada minuto."""
+        conocido = self.tope_conocido(restaurante_id)
+        if conocido is not None:
+            return conocido
+        mesas = await sesion.scalar(
+            select(func.count())
+            .select_from(Mesa)
+            .where(Mesa.restaurante_id == restaurante_id, Mesa.activa.is_(True))
+        )
+        personal = await sesion.scalar(
+            select(func.count())
+            .select_from(PersonalRestaurante)
+            .where(
+                PersonalRestaurante.restaurante_id == restaurante_id,
+                PersonalRestaurante.activo.is_(True),
+            )
+        )
+        valor = LINEAS_POR_MESA_ACTIVA * int(mesas or 0) + LINEAS_POR_PERSONAL_ACTIVO * int(
+            personal or 0
+        )
+        self._topes[restaurante_id] = _Tope(valor, self.reloj() + VIDA_TOPE_RESTAURANTE_S)
+        if len(self._topes) > 10_000:
+            ahora = self.reloj()
+            self._topes = {k: v for k, v in self._topes.items() if v.vence > ahora}
+        return valor
+
+    @staticmethod
+    def _demasiadas(cual: str) -> ErrorCarta:
+        log.warning("avisos: tope de líneas alcanzado (%s)", cual)
+        return ErrorCarta(
+            "DEMASIADAS_LINEAS",
+            "Hay demasiadas conexiones abiertas; vuelve a intentarlo en un momento.",
+            429,
+            cabeceras={"Retry-After": str(RETRY_AFTER_S)},
+        )
+
+    # -- abrir y cerrar -----------------------------------------------------
+
+    def abrir(
+        self,
+        canal: Canal,
+        clave: UUID,
+        *,
+        restaurante_id: UUID,
+        identidad: UUID,
+        ip: str,
+        version: Version,
+        tope_restaurante: int,
+    ) -> Linea:
+        """Registra la línea (antes de leer el estado para el `hola`: así no se pierde un
+        aviso entre la lectura y la suscripción). 429 si pasa un tope; con 3 de la misma
+        identidad, la más antigua recibe `fin` (`reemplazada`)."""
+        if self.total >= MAX_POR_WORKER:
+            raise self._demasiadas("worker")
+        if self._por_ip[ip] >= MAX_POR_IP:
+            raise self._demasiadas("ip")
+        if self._por_restaurante[restaurante_id] >= tope_restaurante:
+            raise self._demasiadas("restaurante")
+        propias = self._por_identidad.setdefault(identidad, [])
+        while len(propias) >= MAX_POR_IDENTIDAD:
+            vieja = propias[0]
+            vieja.terminar("reemplazada")
+            self.cerrar(vieja)
+        linea = Linea(
+            canal,
+            clave,
+            restaurante_id=restaurante_id,
+            identidad=identidad,
+            ip=ip,
+            version=version,
+        )
+        propias.append(linea)
+        canal.lineas.setdefault(clave, set()).add(linea)
+        self._por_ip[ip] += 1
+        self._por_restaurante[restaurante_id] += 1
+        self.total += 1
+        return linea
+
+    def cerrar(self, linea: Linea) -> None:
+        """Quita la línea del registro (idempotente). Un `fin` pendiente se sigue mandando."""
+        conjunto = linea.canal.lineas.get(linea.clave)
+        if conjunto is None or linea not in conjunto:
+            return
+        conjunto.discard(linea)
+        if not conjunto:
+            del linea.canal.lineas[linea.clave]
+        propias = self._por_identidad.get(linea.identidad, [])
+        if linea in propias:
+            propias.remove(linea)
+        if not propias:
+            self._por_identidad.pop(linea.identidad, None)
+        self._por_ip[linea.ip] -= 1
+        if self._por_ip[linea.ip] <= 0:
+            del self._por_ip[linea.ip]
+        self._por_restaurante[linea.restaurante_id] -= 1
+        if self._por_restaurante[linea.restaurante_id] <= 0:
+            del self._por_restaurante[linea.restaurante_id]
+        self.total -= 1
+
+    def ventana_reconexion(self) -> int:
+        """Segundos de azar tras un corte masivo (ADR-018 punto 8), según las líneas abiertas."""
+        segundos = math.ceil(self.total * COSTO_APERTURA_S / NUCLEO_PARA_RECONECTAR)
+        return min(VENTANA_MAXIMA_S, max(settings.LINEA_VENTANA_MIN_S, segundos))
+
+    # -- reparto tras recuperar la escucha ------------------------------------
+
+    def repartir(self, plazo: float = REPARTO_S) -> int:
+        """Programa un aviso a cada clave con líneas, repartidos al azar en `plazo` segundos."""
+        self.cancelar_reparto()
+        claves = [(self.mesa, c) for c in self.mesa.lineas] + [
+            (self.restaurante, c) for c in self.restaurante.lineas
+        ]
+        random.shuffle(claves)
+        bucle = asyncio.get_running_loop()
+        for i, (canal, clave) in enumerate(claves):
+            demora = plazo * i / len(claves)
+            self._reparto.append(bucle.call_later(demora, canal.avisar, clave))
+        return len(claves)
+
+    def cancelar_reparto(self) -> None:
+        for manejador in self._reparto:
+            manejador.cancel()
+        self._reparto.clear()
+
+    def detener(self) -> None:
+        self.cancelar_reparto()
+        self.mesa.cancelar()
+        self.restaurante.cancelar()
+
+
+registro = Registro()
+
+
+# ---------------------------------------------------------------------------
+# La línea del comensal: lector de la mesa y versión del miembro
+# ---------------------------------------------------------------------------
+
+
+def lector_de_mesa(fabrica: async_sessionmaker[AsyncSession]) -> Lector:
+    """Lee la foto de una mesa (memoria si está vigente, si no la base) con una sesión propia
+    que suelta al terminar. Una mesa que ya no está viva cierra todas sus líneas."""
+
+    async def leer(sesion_id: UUID) -> servicio_sesion.FotoEstado:
+        async with fabrica() as sesion:
+            try:
+                return await servicio_sesion.foto_de_sesion(sesion, sesion_id)
+            except ErrorCarta as error:
+                if error.http == 410:
+                    raise SinAcceso("sesion_cerrada") from error
+                raise
+
+    return leer
+
+
+def version_del_miembro(restaurante_id: UUID, miembro_id: UUID) -> Version:
+    """La versión que ve el miembro, o `SinAcceso("retirado")` si ya no es de la mesa."""
+
+    def version(foto: servicio_sesion.FotoEstado) -> str:
+        if (
+            foto.restaurante_id != restaurante_id
+            or miembro_id not in foto.miembros
+            or miembro_id in foto.retirados
+        ):
+            raise SinAcceso("retirado")
+        return servicio_sesion.etag_del_miembro(foto, miembro_id)
+
+    return version
+
+
+# La línea del comensal lee con las sesiones de la aplicación (en las pruebas, la base de
+# pruebas: `tests/conftest.py` fija la URL antes de importar `app.db`).
+registro.mesa.lector = lector_de_mesa(async_session)
+
+
+# ---------------------------------------------------------------------------
+# El flujo de una línea (lo manda la ruta, byte a byte)
+# ---------------------------------------------------------------------------
+
+
+def vida_de_linea(base: float, azar: Callable[[float, float], float] = random.uniform) -> float:
+    """10 min ± 20 % (ADR-018 punto 4.3)."""
+    return base * azar(1 - VARIACION_VIDA, 1 + VARIACION_VIDA)
+
+
+async def flujo(
+    linea: Linea,
+    etag_hola: str,
+    *,
+    reloj: Reloj = time.monotonic,
+) -> AsyncGenerator[bytes, None]:
+    """`hola`, después `cambio` con cada aviso, latido tras el silencio, `fin` si la identidad
+    deja de valer, y el final sin `fin` al cumplir su vida. Siempre quita la línea del
+    registro al terminar."""
+    registro_ = linea.canal.registro
+    try:
+        hola = Hola(
+            evento="hola", etag=etag_hola, ventana_reconexion_s=registro_.ventana_reconexion()
+        )
+        linea.ya_mandada(etag_hola)
+        yield sse(hola, retry_ms=RETRY_MS)
+        latido = settings.LINEA_LATIDO_S
+        fin_de_vida = reloj() + vida_de_linea(settings.LINEA_VIDA_S)
+        ultimo_mensaje = reloj()
+        while not linea.cerrada:
+            motivo = linea.tomar_fin()
+            if motivo is not None:
+                yield sse(Fin(evento="fin", motivo=motivo))
+                return
+            etag = linea.tomar_cambio()
+            if etag is not None:
+                linea.ultimo_etag = etag
+                yield sse(Cambio(evento="cambio", etag=etag))
+                ultimo_mensaje = reloj()
+                continue
+            ahora = reloj()
+            if ahora >= fin_de_vida:
+                return
+            if ahora - ultimo_mensaje >= latido:
+                mensaje = await _latido(linea)
+                if isinstance(mensaje, Fin):
+                    yield sse(mensaje)
+                    return
+                if linea.tomar_fin() is None and not linea.cerrada:
+                    yield sse(mensaje)
+                    ultimo_mensaje = reloj()
+                    if mensaje.etag is not None:
+                        linea.ya_mandada(mensaje.etag)
+                continue
+            await linea.esperar(min(ultimo_mensaje + latido, fin_de_vida) - ahora)
+    finally:
+        linea.cerrar()
+        registro_.cerrar(linea)
+
+
+async def solo_fin(motivo: MotivoFin) -> AsyncGenerator[bytes, None]:
+    """La «línea» de quien ya no vale al abrirla (p. ej. un comensal retirado): sólo `fin`,
+    sin `hola` ni registro. Un 401 haría que el teléfono vuelva a entrar solo (T-2.4)."""
+    yield sse(Fin(evento="fin", motivo=motivo))
+
+
+async def _latido(linea: Linea) -> Latido | Fin:
+    """Revalida la identidad con la foto de la memoria (o de la base, si venció) y arma el
+    latido; con `LINEA_LATIDO_CON_VERSION`, con la versión vigente."""
+    etag: str | None = None
+    if linea.canal.lector is not None:
+        try:
+            etag = linea.version(await linea.canal.leer(linea.clave))
+        except SinAcceso as sin_acceso:
+            return Fin(evento="fin", motivo=sin_acceso.motivo)
+        except asyncio.CancelledError:
+            raise
+        except Exception as error:  # la base falló: el latido sale igual, sin versión
+            log.warning("avisos: latido sin versión (%s)", type(error).__name__)
+    return Latido(evento="latido", etag=etag if settings.LINEA_LATIDO_CON_VERSION else None)
+
+
+# ---------------------------------------------------------------------------
+# La escucha de la base
+# ---------------------------------------------------------------------------
+
+
+class Escucha:
+    """`LISTEN` de este worker. `iniciar` la lanza; si la conexión se pierde, reconecta con
+    retroceso. `estado()` alimenta `/ready`."""
+
+    def __init__(
+        self,
+        url: str,
+        *,
+        registro_: Registro | None = None,
+        reloj: Reloj = time.monotonic,
+        sondeo: float = SONDEO_ESCUCHA_S,
+        reparto: float = REPARTO_S,
+    ) -> None:
+        self.url = url.replace("postgresql+asyncpg://", "postgresql://", 1)
+        self.registro = registro_ or registro
+        self.reloj = reloj
+        self.sondeo = sondeo
+        self.reparto = reparto
+        self.sana = False
+        self.caida_desde: float | None = reloj()
+        self.recuperaciones = 0
+        self.avisos_recibidos = 0
+        self.conectada = asyncio.Event()
+        self._conexion: asyncpg.Connection | None = None
+        self._tarea: asyncio.Task[None] | None = None
+        self._apagando = False
+
+    # -- ciclo de vida --------------------------------------------------------
+
+    def iniciar(self) -> asyncio.Task[None]:
+        self._apagando = False
+        self._tarea = asyncio.create_task(self.correr(), name="escucha-avisos")
+        return self._tarea
+
+    async def detener(self) -> None:
+        self._apagando = True
+        if self._tarea is not None:
+            self._tarea.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await self._tarea
+        self.registro.detener()
+
+    def estado(self) -> dict[str, Any]:
+        caida = 0.0 if self.caida_desde is None else self.reloj() - self.caida_desde
+        return {
+            "sana": self.sana,
+            "caida_hace_s": round(caida, 1),
+            "detenida": not self.sana and caida > CAIDA_MAXIMA_S,
+        }
+
+    async def cortar(self) -> None:
+        """Cierra la conexión de golpe (pruebas y medición): la escucha la recupera sola."""
+        if self._conexion is not None and not self._conexion.is_closed():
+            self._conexion.terminate()
+
+    # -- avisos ---------------------------------------------------------------
+
+    def _al_recibir(self, _conexion: object, _pid: int, canal: str, carga: str) -> None:
+        if not isinstance(carga, str) or not FORMA_UUID.fullmatch(carga):
+            return
+        clave = UUID(carga)
+        self.avisos_recibidos += 1
+        if canal == CANAL_MESA:
+            servicio_sesion.cache_estados.invalidar(clave)
+            self.registro.mesa.avisar(clave)
+        elif canal == CANAL_RESTAURANTE:
+            self.registro.restaurante.avisar(clave)
+
+    def _al_recuperar(self) -> None:
+        memoria = servicio_sesion.cache_estados
+        memoria.vaciar()  # pudo perder avisos mientras no escuchaba
+        memoria.vida = servicio_sesion.VIDA_ESTADO_CON_ESCUCHA_SEGUNDOS
+        self.sana = True
+        self.caida_desde = None
+        self.conectada.set()
+        if self.registro.total:  # líneas abiertas sin escucha: pudieron perder avisos
+            claves = self.registro.repartir(self.reparto)
+            log.info(
+                "escucha de avisos al día; %d avisos repartidos en %.0f s", claves, self.reparto
+            )
+        self.recuperaciones += 1
+
+    def _al_caer(self) -> None:
+        if self.sana:
+            log.warning("escucha de avisos caída; la memoria de estados vuelve a 2 s")
+        memoria = servicio_sesion.cache_estados
+        memoria.vida = servicio_sesion.VIDA_ESTADO_SEGUNDOS
+        memoria.vaciar()
+        self.registro.cancelar_reparto()
+        if self.sana or self.caida_desde is None:
+            self.caida_desde = self.reloj()
+        self.sana = False
+        self.conectada.clear()
+
+    async def correr(self) -> None:
+        intento = 0
+        while True:
+            try:
+                conexion = await asyncpg.connect(
+                    self.url,
+                    timeout=PLAZO_CONEXION_S,
+                    server_settings={"application_name": f"carta-escucha-{os.getpid()}"},
+                )
+            except asyncio.CancelledError:
+                raise
+            except Exception as error:
+                log.warning("escucha de avisos: no conecta (%s)", type(error).__name__)
+                await asyncio.sleep(self._retroceso(intento))
+                intento += 1
+                continue
+            self._conexion = conexion
+            perdida = asyncio.Event()
+            try:
+                conexion.add_termination_listener(lambda _c, p=perdida: p.set())
+                await conexion.add_listener(CANAL_MESA, self._al_recibir)
+                await conexion.add_listener(CANAL_RESTAURANTE, self._al_recibir)
+                self._al_recuperar()
+                intento = 0
+                while not perdida.is_set():
+                    with contextlib.suppress(TimeoutError):
+                        await asyncio.wait_for(perdida.wait(), timeout=self.sondeo)
+                    if perdida.is_set() or conexion.is_closed():
+                        break
+                    await asyncio.wait_for(self._sondear(conexion), PLAZO_SONDEO_S)
+            except asyncio.CancelledError:
+                raise
+            except Exception as error:
+                log.warning("escucha de avisos perdida (%s)", type(error).__name__)
+            finally:
+                self._al_caer()
+                self._conexion = None
+                if not conexion.is_closed():
+                    conexion.terminate()
+            if self._apagando:
+                return
+            await asyncio.sleep(self._retroceso(intento))
+            intento += 1
+
+    async def _sondear(self, conexion: asyncpg.Connection) -> None:
+        """Una conexión medio abierta (sin RST) no avisa sola: un `SELECT 1` cada `sondeo`."""
+        await conexion.fetchval("SELECT 1")
+
+    @staticmethod
+    def _retroceso(intento: int) -> float:
+        base = RETROCESO_S[min(intento, len(RETROCESO_S) - 1)]
+        return base * random.uniform(0.8, 1.2)
+
+
+_escucha: Escucha | None = None
+
+
+def instalar(escucha: Escucha | None) -> None:
+    """La escucha de este worker (la arranca el *lifespan*); `None` al apagar."""
+    global _escucha
+    _escucha = escucha
+
+
+def estado() -> dict[str, Any] | None:
+    """Para `/ready`: `None` si este proceso no tiene escucha (pruebas sin *lifespan*)."""
+    return None if _escucha is None else _escucha.estado()
