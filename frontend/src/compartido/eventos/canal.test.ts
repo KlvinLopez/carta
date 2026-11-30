@@ -617,3 +617,105 @@ describe('ronda 2 de revisión', () => {
     expect(b.lineas.fuentes).toHaveLength(lineas);
   });
 });
+
+describe('ronda 3 de revisión (code-review del PR 54)', () => {
+  const oculta = (si: boolean) => Object.defineProperty(document, 'hidden', { configurable: true, get: () => si });
+
+  // @ac AC-40.7
+  it('una lectura fallida con la línea viva y latido con versión se reintenta con retroceso (1)', async () => {
+    const b = montar({ latidoConVersion: true });
+    await avanzar(10);
+    b.forzar({ tipo: 'fallo', reintentarEnS: null });
+    window.dispatchEvent(new Event('online'));
+    await avanzar(10);
+    const n = b.lecturas.length;
+    b.lineas.latir(); // mismo ETag: no lee
+    await avanzar(2500);
+    expect(b.lecturas).toHaveLength(n);
+    await avanzar(600);
+    expect(b.lecturas).toHaveLength(n + 1); // a los 3 s
+    await avanzar(5 * MIN);
+    expect(b.lecturas).toHaveLength(n + 1); // ya leyó bien: nada más
+  });
+
+  // @ac AC-40.7
+  it('el reintento tras un 429 respeta Retry-After (1)', async () => {
+    const b = montar({ latidoConVersion: true });
+    await avanzar(10);
+    b.forzar({ tipo: 'fallo', reintentarEnS: 20 });
+    window.dispatchEvent(new Event('online'));
+    await avanzar(10);
+    const n = b.lecturas.length;
+    await avanzar(19_500);
+    expect(b.lecturas).toHaveLength(n);
+    await avanzar(600);
+    expect(b.lecturas).toHaveLength(n + 1);
+  });
+
+  // @ac AC-40.2
+  it('una lectura de vuelta que cae en el worker atrasado no cancela la repetición de la versión anunciada (a)', async () => {
+    const b = montar();
+    await avanzar(10);
+    b.forzar({ tipo: 'ok', etag: '"v1"' }, { tipo: 'ok', etag: '"v1"' });
+    b.escribir(); // anuncia "v2"; la lectura cae en el worker atrasado
+    await avanzar(100);
+    const n = b.lecturas.length;
+    window.dispatchEvent(new Event('online')); // otra lectura, sin anunciado, también atrasada
+    await avanzar(10);
+    expect(b.lecturas).toHaveLength(n + 1);
+    await avanzar(300);
+    expect(b.lecturas).toHaveLength(n + 2); // la repetición de "v2" sigue en pie
+    expect(b.lecturas.at(-1)).toBe('"v1"');
+  });
+
+  // @ac AC-40.2
+  it('la primera lectura tras el hola cae en un worker atrasado: repite una vez a los 300 ms (G)', async () => {
+    const b = montar({ modo: 'colgada' }); // el hola lo manda la prueba
+    await avanzar(10);
+    b.lineas.fuentes[0]!.conectar();
+    b.forzar({ tipo: 'ok', etag: '"v0"' });
+    b.lineas.fuentes[0]!.emitir({ evento: 'hola', etag: '"v1"', ventana_reconexion_s: 5 });
+    await avanzar(10);
+    expect(b.lecturas).toEqual([null]);
+    await avanzar(300);
+    expect(b.lecturas).toEqual([null, '"v0"']);
+    await avanzar(5000);
+    expect(b.lecturas).toHaveLength(2);
+  });
+
+  // @ac AC-40.2
+  it('si la lectura trae otra versión que la anunciada (de otro worker), repite una vez y no más (G)', async () => {
+    const b = montar();
+    await avanzar(10);
+    b.subirVersionSinAviso();
+    b.subirVersionSinAviso(); // el servidor va en "v3"
+    b.forzar({ tipo: 'ok', etag: '"v2"' }); // la lectura cae en un worker que va en "v2"
+    b.lineas.avisar('"v3"');
+    await avanzar(10);
+    expect(b.lecturas).toEqual([null, '"v1"']);
+    await avanzar(300);
+    expect(b.lecturas).toEqual([null, '"v1"', '"v2"']);
+    await avanzar(5000);
+    expect(b.lecturas).toHaveLength(3);
+  });
+
+  // @ac AC-40.6
+  it('el retroceso entre intentos y la espera del corte masivo no abren nada con la página oculta (c)', async () => {
+    const b = montar({ modo: 'no_existe' });
+    await avanzar(10); // primer intento fallido; el segundo espera 1 s
+    oculta(true);
+    await avanzar(5000);
+    expect(b.lineas.fuentes).toHaveLength(1);
+    oculta(false);
+
+    const c = montar({ ventanaReconexionS: 40, azar: 0.5 });
+    await avanzar(31_000);
+    const n = c.lecturas.length;
+    const lineas = c.lineas.fuentes.length;
+    c.lineas.cortar('rechazar');
+    oculta(true);
+    await avanzar(30_000);
+    expect(c.lecturas).toHaveLength(n);
+    expect(c.lineas.fuentes).toHaveLength(lineas);
+  });
+});

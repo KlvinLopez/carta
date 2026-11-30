@@ -23,7 +23,7 @@ CON_COOKIE = [
         cuerpo=ItemCrear,
         respuesta=MiOrden,
         estado=201,
-        errores=(401, 404, 409, 410),
+        errores=(401, 403, 404, 409, 410),
     ),
     RutaDeContrato(
         "patch",
@@ -32,7 +32,7 @@ CON_COOKIE = [
         "Cambia cantidad o nota de un ítem de mi orden",
         cuerpo=ItemCambios,
         respuesta=MiOrden,
-        errores=(401, 404, 409, 410),
+        errores=(401, 403, 404, 409, 410),
     ),
     RutaDeContrato(
         "delete",
@@ -40,7 +40,7 @@ CON_COOKIE = [
         "T-3.2",
         "Quita un ítem de mi orden",
         respuesta=MiOrden,
-        errores=(401, 404, 409, 410),
+        errores=(401, 403, 404, 409, 410),
     ),
     RutaDeContrato(
         "post",

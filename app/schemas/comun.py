@@ -201,10 +201,7 @@ def errores(*codigos: int) -> dict[int | str, dict[str, Any]]:
         400: "Petición malformada (multipart roto, `Content-Length` inválido, subida cortada)",
         408: "La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`)",
         401: "Falta la credencial o expiró",
-        403: (
-            "La línea de avisos no se abre desde una navegación ni desde otro sitio "
-            "(`LINEA_NO_PERMITIDA`)"
-        ),
+        403: "Credencial válida, acción no permitida; el código dice cuál",
         404: "No existe o no es de tu restaurante (nunca 403, AC-15.3)",
         409: "Choca con el estado actual",
         410: "La sesión de la mesa ya se cerró (`SESION_CERRADA`): vuelve a escanear el QR",
