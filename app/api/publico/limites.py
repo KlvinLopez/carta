@@ -44,6 +44,7 @@ from __future__ import annotations
 
 import hmac
 import ipaddress
+import logging
 import math
 import time
 from collections import OrderedDict, deque
@@ -54,6 +55,8 @@ from starlette.datastructures import Headers
 
 from app.core.config import settings
 from app.core.seguridad import invitado_opcional
+
+log = logging.getLogger("carta.limites")
 
 VENTANA_SEGUNDOS = 60.0
 LIMITE_POR_TOKEN = 120  # 04_API_Spec §1.5
@@ -67,6 +70,12 @@ DESCONOCIDA = "desconocida"
 # no lo convierte en `ip_hash`.
 DIRECTO = "directo"
 CABECERA_DEL_BORDE = "x-carta-borde"
+# [supuesto] Peticiones por minuto y worker sin la cabecera del borde a partir de las cuales se
+# avisa en el log (revisión de T-2.8, B3). Nadie legítimo entra directo, así que el umbral sólo
+# separa el ruido de sondeos sueltos de un borde roto; se ajusta con el tráfico real de staging
+# (dato por conseguir: los logs de staging tras una semana con T-2.8 desplegada; 04 §11).
+UMBRAL_DIRECTO_POR_MINUTO = 100
+AVISO_DIRECTO_CADA_S = 300.0
 MAX_CLAVES = 50_000  # por limitador y worker; al pasarlo se olvida la más vieja
 _PURGA_POR_PETICION = 64
 
@@ -95,13 +104,15 @@ def _direccion(texto: str | None) -> Direccion | None:
     return direccion
 
 
-def ip_del_cliente(cabeceras: Headers, par: str | None, secreto: str = "") -> str:
+def ip_del_cliente(cabeceras: Headers, par: str | None, *secretos: str) -> str:
     """La IP del cliente como texto (IPv6 ya agrupada por `/64`), `DIRECTO` o `DESCONOCIDA`.
 
     `cabeceras` son las de la petición; `par` es el `client.host` del `scope`, que sólo se usa
-    con `secreto` vacío (desarrollo y pruebas)."""
-    if secreto:
-        if not viene_del_borde(cabeceras, secreto):
+    sin ningún secreto (desarrollo y pruebas). `secretos`: el vigente y, durante una rotación,
+    el nuevo (los vacíos no cuentan)."""
+    validos = tuple(s for s in secretos if s)
+    if validos:
+        if not viene_del_borde(cabeceras, *validos):
             return DIRECTO
         real = _direccion(cabeceras.get("cf-connecting-ip"))
     else:
@@ -109,15 +120,20 @@ def ip_del_cliente(cabeceras: Headers, par: str | None, secreto: str = "") -> st
     return DESCONOCIDA if real is None else cubo_de(real)
 
 
-def viene_del_borde(cabeceras: Headers, secreto: str) -> bool:
-    """`True` si la petición trae **una** cabecera `X-Carta-Borde` igual a `secreto`.
+def viene_del_borde(cabeceras: Headers, *secretos: str) -> bool:
+    """`True` si la petición trae **una** cabecera `X-Carta-Borde` igual a uno de `secretos`.
 
     Comparación en tiempo constante sobre bytes (`compare_digest` con `str` no ASCII lanza
-    `TypeError`); dos líneas de la cabecera no valen: la regla del borde la fija, no la añade."""
+    `TypeError`) y con todos los secretos, sin cortar al primero; dos líneas de la cabecera no
+    valen: la regla del borde la fija, no la añade."""
     valores = cabeceras.getlist(CABECERA_DEL_BORDE)
     if len(valores) != 1:
         return False
-    return hmac.compare_digest(valores[0].encode("latin-1"), secreto.encode("utf-8"))
+    recibido = valores[0].encode("latin-1")
+    coincide = False
+    for secreto in secretos:
+        coincide |= hmac.compare_digest(recibido, secreto.encode("utf-8"))
+    return coincide
 
 
 def cubo_de(direccion: Direccion) -> str:
@@ -127,12 +143,53 @@ def cubo_de(direccion: Direccion) -> str:
 
 
 def ip_de_peticion(request: Request) -> str:
-    secreto = settings.SECRETO_DEL_BORDE
     return ip_del_cliente(
         request.headers,
         request.client.host if request.client else None,
-        secreto.get_secret_value() if secreto is not None else "",
+        *(
+            secreto.get_secret_value()
+            for secreto in (settings.SECRETO_DEL_BORDE, settings.SECRETO_DEL_BORDE_NUEVO)
+            if secreto is not None
+        ),
     )
+
+
+class VigiaDirecto:
+    """Avisa en el log si llegan demasiadas peticiones sin la cabecera del borde (revisión de
+    T-2.8, B3): con la regla de Cloudflare rota o con otro valor, todos los comensales caen en
+    `DIRECTO` y, sin esto, nada lo distinguiría de un atacante. Un `warning` como mucho cada
+    `cada` segundos por worker, con el número y nada más (ni cabeceras ni IP)."""
+
+    def __init__(
+        self,
+        umbral: int = UMBRAL_DIRECTO_POR_MINUTO,
+        cada: float = AVISO_DIRECTO_CADA_S,
+        *,
+        reloj: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self.umbral = umbral
+        self.cada = cada
+        self.reloj = reloj
+        self._ventana = VentanaMovil(umbral, max_claves=1, reloj=reloj)
+        self._ultimo_aviso: float | None = None
+
+    def vaciar(self) -> None:
+        self._ventana.vaciar()
+        self._ultimo_aviso = None
+
+    def anotar(self) -> None:
+        if self._ventana.intentar(DIRECTO) is None:
+            return
+        ahora = self.reloj()
+        if self._ultimo_aviso is not None and ahora - self._ultimo_aviso < self.cada:
+            return
+        self._ultimo_aviso = ahora
+        log.warning(
+            "límites: más de %d peticiones por minuto sin la cabecera del borde en este worker; "
+            "o la regla de Cloudflare no llega (o su valor no es SECRETO_DEL_BORDE) o alguien "
+            "entra directo a la plataforma",
+            self.umbral,
+        )
 
 
 class VentanaMovil:
@@ -200,6 +257,7 @@ por_ip = VentanaMovil(LIMITE_POR_IP)
 eventos_por_token = VentanaMovil(LIMITE_EVENTOS_POR_TOKEN)
 # Un `scan` por miembro y minuto: recargar la bienvenida no escribe una fila cada vez.
 scan_por_miembro = VentanaMovil(1)
+vigia_directo = VigiaDirecto()
 
 
 def vaciar() -> None:
@@ -208,6 +266,7 @@ def vaciar() -> None:
     por_ip.vaciar()
     eventos_por_token.vaciar()
     scan_por_miembro.vaciar()
+    vigia_directo.vaciar()
 
 
 def demasiadas(espera: float) -> HTTPException:
@@ -227,6 +286,9 @@ def contar(request: Request, *, solo_ip: bool = False) -> None:
     if invitado is not None:
         espera = por_token.intentar(str(invitado.miembro_id))
     else:
-        espera = por_ip.intentar(ip_de_peticion(request))
+        ip = ip_de_peticion(request)
+        if ip == DIRECTO:
+            vigia_directo.anotar()
+        espera = por_ip.intentar(ip)
     if espera is not None:
         raise demasiadas(espera)

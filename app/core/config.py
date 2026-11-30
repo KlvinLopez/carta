@@ -26,6 +26,9 @@ SECRETOS_DE_EJEMPLO = frozenset(
         "solo-para-desarrollo-local-no-usar-en-produccion-0123456789",
         # La de .github/workflows/ci.yml: es pública, así que no sirve fuera de pruebas.
         "clave-solo-para-ci-de-github-actions-sin-valor-real-0123456789",
+        # Los del secreto del borde que están en el repositorio (pruebas, revisión de T-2.8 C1).
+        "secreto-de-pruebas-del-borde-0123456789",
+        "valor-del-borde-que-jamas-debe-verse-0123456789",
     }
 )
 SECRET_KEY_LONGITUD_MINIMA = 32
@@ -50,6 +53,9 @@ LATIDO_CON_VERSION_ADR = True
 # Lo que una regla de Cloudflare pone como valor fijo de una cabecera sin sorpresas: ASCII
 # visible, sin espacios ni comas (T-2.8).
 SECRETO_DEL_BORDE_VALIDO = re.compile(r"[A-Za-z0-9+/=_-]{32,256}")
+# [supuesto] Caracteres distintos mínimos: descarta los triviales («a» × 32, «abab…»); uno de
+# `openssl rand -hex 32` tiene casi siempre los 16 dígitos hexadecimales (revisión de T-2.8, C1).
+SECRETO_DEL_BORDE_DISTINTOS = 8
 
 # Host con puerto opcional: sin esquema, sin `/`, sin espacios.
 DOMINIO_VALIDO = re.compile(r"[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?")
@@ -126,6 +132,9 @@ class Settings(BaseSettings):
     # sellado en la plataforma (guía en `deploy/README.md`). Vacío = la IP es el par de la
     # conexión: sólo en desarrollo y pruebas; en staging y producción el arranque falla sin él.
     SECRETO_DEL_BORDE: SecretStr | None = None
+    # Sólo mientras se rota (guía, paso K.6): el valor nuevo, que la API acepta junto al vigente
+    # para que ningún comensal caiga en el cubo «directo» durante el cambio. Vacío fuera de eso.
+    SECRETO_DEL_BORDE_NUEVO: SecretStr | None = None
 
     # Observabilidad
     SENTRY_DSN: str | None = None
@@ -158,6 +167,7 @@ class Settings(BaseSettings):
         "CLOUDFLARE_ZONE_ID",
         "CLOUDFLARE_API_TOKEN",
         "SECRETO_DEL_BORDE",
+        "SECRETO_DEL_BORDE_NUEVO",
         *VARIABLES_R2,
         mode="before",
     )
@@ -246,23 +256,30 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def _secreto_del_borde(self) -> Settings:
         """Obligatorio fuera de desarrollo y pruebas, y con forma de secreto en cualquier
-        entorno. El mensaje nunca lleva el valor (ni `hide_input_in_errors` lo deja salir)."""
-        secreto = self.SECRETO_DEL_BORDE
-        if secreto is None:
-            if self.ENTORNO in ("staging", "produccion"):
-                raise ValueError(
-                    f"Falta SECRETO_DEL_BORDE para ENTORNO={self.ENTORNO}: sin él el límite "
-                    "por IP no distingue a nadie (guía en deploy/README.md)."
-                )
-            return self
-        valor = secreto.get_secret_value()
-        if not SECRETO_DEL_BORDE_VALIDO.fullmatch(valor):
+        entorno (también el nuevo de una rotación). El mensaje nunca lleva el valor (ni
+        `hide_input_in_errors` lo deja salir)."""
+        if self.SECRETO_DEL_BORDE is None and self.ENTORNO in ("staging", "produccion"):
             raise ValueError(
-                "SECRETO_DEL_BORDE debe tener de 32 a 256 caracteres de [A-Za-z0-9+/=_-]: "
-                "genera uno con `openssl rand -hex 32`."
+                f"Falta SECRETO_DEL_BORDE para ENTORNO={self.ENTORNO}: sin él el límite "
+                "por IP no distingue a nadie (guía en deploy/README.md)."
             )
-        if valor in SECRETOS_DE_EJEMPLO or valor == self.SECRET_KEY:
-            raise ValueError("SECRETO_DEL_BORDE de ejemplo o igual a SECRET_KEY.")
+        for nombre in ("SECRETO_DEL_BORDE", "SECRETO_DEL_BORDE_NUEVO"):
+            secreto = getattr(self, nombre)
+            if secreto is None:
+                continue
+            valor = secreto.get_secret_value()
+            if not SECRETO_DEL_BORDE_VALIDO.fullmatch(valor):
+                raise ValueError(
+                    f"{nombre} debe tener de 32 a 256 caracteres de [A-Za-z0-9+/=_-]: "
+                    "genera uno con `openssl rand -hex 32`."
+                )
+            if len(set(valor)) < SECRETO_DEL_BORDE_DISTINTOS:
+                raise ValueError(
+                    f"{nombre} es trivial (menos de {SECRETO_DEL_BORDE_DISTINTOS} caracteres "
+                    "distintos): genera uno con `openssl rand -hex 32`."
+                )
+            if valor in SECRETOS_DE_EJEMPLO or valor == self.SECRET_KEY:
+                raise ValueError(f"{nombre} de ejemplo o igual a SECRET_KEY.")
         return self
 
     @model_validator(mode="after")

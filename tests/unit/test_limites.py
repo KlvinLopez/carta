@@ -278,3 +278,76 @@ async def test_rafaga_simultanea_en_un_worker_deja_pasar_exactamente_el_limite()
 def test_sin_client_ni_cabecera_la_ip_es_desconocida() -> None:
     alcance: dict[str, Any] = {"type": "http", "method": "GET", "path": "/", "headers": []}
     assert limites.ip_de_peticion(Request(alcance)) == DESCONOCIDA
+
+
+# ---------------------------------------------------------------------------
+# Revisión de T-2.8: rotación sin caída (C3) y aviso de un borde roto (B3)
+# ---------------------------------------------------------------------------
+
+NUEVO = "n" * 20 + "0123456789abcdefghij"
+
+
+def test_durante_una_rotacion_valen_el_vigente_y_el_nuevo() -> None:
+    for valor in (SECRETO, NUEVO):
+        assert ip_del_cliente(Headers(headers=_borde(OTRA, valor)), None, SECRETO, NUEVO) == OTRA
+    for valor in ("x" * 40, SECRETO + NUEVO, ""):
+        cabeceras = Headers(headers=_borde(OTRA, valor))
+        assert ip_del_cliente(cabeceras, None, SECRETO, NUEVO) == DIRECTO
+    # Los vacíos no cuentan: con sólo uno, el otro no abre la puerta.
+    assert ip_del_cliente(Headers(headers=_borde(OTRA, NUEVO)), None, SECRETO, "") == DIRECTO
+    assert ip_del_cliente(Headers(headers=_borde(OTRA, "")), PUBLICA, "", "") == PUBLICA
+
+
+def test_se_compara_con_todos_los_secretos_sin_cortar(monkeypatch: pytest.MonkeyPatch) -> None:
+    llamadas: list[bytes] = []
+    original = limites.hmac.compare_digest
+
+    def espia(a: bytes, b: bytes) -> bool:
+        llamadas.append(b)
+        return original(a, b)
+
+    monkeypatch.setattr(limites.hmac, "compare_digest", espia)
+    assert ip_del_cliente(Headers(headers=_borde(OTRA)), None, SECRETO, NUEVO) == OTRA
+    assert llamadas == [SECRETO.encode(), NUEVO.encode()]
+
+
+def test_ip_de_peticion_acepta_el_nuevo_de_settings(monkeypatch: pytest.MonkeyPatch) -> None:
+    alcance: dict[str, Any] = {
+        "type": "http",
+        "method": "GET",
+        "path": "/",
+        "headers": [(b"cf-connecting-ip", OTRA.encode()), (b"x-carta-borde", NUEVO.encode())],
+        "client": (PUBLICA, 1234),
+    }
+    monkeypatch.setattr(settings, "SECRETO_DEL_BORDE", SecretStr(SECRETO))
+    monkeypatch.setattr(settings, "SECRETO_DEL_BORDE_NUEVO", None)
+    assert limites.ip_de_peticion(Request(alcance)) == DIRECTO
+    monkeypatch.setattr(settings, "SECRETO_DEL_BORDE_NUEVO", SecretStr(NUEVO))
+    assert limites.ip_de_peticion(Request(alcance)) == OTRA
+
+
+def test_el_vigia_avisa_una_vez_por_periodo_sin_cabeceras_ni_ip(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    reloj = Reloj()
+    vigia = limites.VigiaDirecto(5, 300.0, reloj=reloj)
+    with caplog.at_level("WARNING", logger="carta.limites"):
+        for _ in range(5):
+            vigia.anotar()
+        assert not caplog.records  # en el umbral, nada
+        for _ in range(50):
+            vigia.anotar()
+        assert len(caplog.records) == 1
+        reloj.ahora += 299
+        for _ in range(50):
+            vigia.anotar()
+        assert len(caplog.records) == 1
+        reloj.ahora += 2
+        for _ in range(50):
+            vigia.anotar()
+        assert len(caplog.records) == 2
+        reloj.ahora += 1000  # la ventana se vació: hacen falta otra vez más de 5
+        for _ in range(5):
+            vigia.anotar()
+        assert len(caplog.records) == 2
+    assert "cabecera del borde" in caplog.records[0].getMessage()

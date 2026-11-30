@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import gc
 import logging
+import secrets
 import time
 from collections.abc import AsyncIterator
 from typing import Any
@@ -137,10 +138,13 @@ async def test_lo_que_no_es_un_uuid_se_ignora(
     valido = str(uuid4())  # el último: al llegar éste ya llegaron los demás (en orden)
     await _notificar(esquema_migrado, avisos.CANAL_RESTAURANTE, valido)
     await esperar(lambda: escucha.avisos_recibidos >= recibidos + 1)
-    await asyncio.sleep(0.1)
+    # Un centinela posterior (revisión de T-2.8, C5): cuando llega, todo lo anterior ya se
+    # procesó, sin una espera fija.
+    await _notificar(esquema_migrado, avisos.CANAL_MESA, str(uuid4()))
+    await esperar(lambda: escucha.avisos_recibidos >= recibidos + 2)
     # C5: ninguno de los inválidos contó (con la forma sin comprobar, los dos UUID con otra
     # escritura habrían contado) y la escucha sigue sana.
-    assert escucha.avisos_recibidos == recibidos + 1
+    assert escucha.avisos_recibidos == recibidos + 2
     assert escucha.sana
 
 
@@ -611,7 +615,7 @@ def _staging(**extra: Any) -> Any:
         R2_BUCKET_PUBLICO="publico",
         R2_BUCKET_PRIVADO="privado",
         R2_URL_PUBLICA="https://img-staging.carta.cooking",
-        SECRETO_DEL_BORDE="b" * 64,
+        SECRETO_DEL_BORDE=secrets.token_hex(32),
         **extra,
     )
 
@@ -860,11 +864,41 @@ async def test_los_recien_llegados_de_un_reparto_comparten_una_relectura() -> No
     assert sin_mesa.tomar_fin() == "retirado"
 
 
-async def test_si_la_relectura_falla_ninguna_linea_recibe_fin() -> None:
-    """C1: un fallo de la lectura compartida no cierra a nadie (el respaldo del teléfono
-    cubre) y se intenta una sola vez."""
+async def test_si_la_relectura_falla_se_reintenta_una_vez_y_todas_reciben_cambio(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """C1 y C2 de la revisión de T-2.8: la relectura compartida falla una vez; nadie recibe
+    `fin`, la mesa se vuelve a marcar y la segunda relectura da `cambio` a todas."""
+    monkeypatch.setattr(avisos, "PAUSA_TRAS_FALLO_S", 0.01)
     r = uuid4()
     nuevos = [uuid4() for _ in range(3)]
+    buena = _foto(r, *nuevos)
+    lecturas: list[bool] = []
+
+    async def lector(_clave: UUID, *, de_la_base: bool = False) -> Any:
+        lecturas.append(de_la_base)
+        if de_la_base and lecturas.count(True) == 1:
+            raise ConnectionError("la base no contesta")
+        return buena if de_la_base else _foto(r)
+
+    registro = _registro_con(lector)
+    clave = uuid4()
+    lineas = [_abrir_miembro(registro, clave, r, n) for n in nuevos]
+    registro.mesa.avisar(clave)
+    await esperar(lambda: not registro.mesa._tareas)
+    assert lecturas == [False, True, False, True]
+    for linea, miembro in zip(lineas, nuevos, strict=True):
+        assert linea.tomar_fin() is None
+        assert linea.tomar_cambio() == buena.etag(miembro)
+
+
+async def test_si_la_relectura_sigue_fallando_se_reintenta_una_sola_vez(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Con la base caída no hay bucle: una relectura, un reintento, y el respaldo del teléfono
+    cubre; nadie recibe `fin`."""
+    monkeypatch.setattr(avisos, "PAUSA_TRAS_FALLO_S", 0.01)
+    r = uuid4()
     lecturas: list[bool] = []
 
     async def lector(_clave: UUID, *, de_la_base: bool = False) -> Any:
@@ -875,11 +909,34 @@ async def test_si_la_relectura_falla_ninguna_linea_recibe_fin() -> None:
 
     registro = _registro_con(lector)
     clave = uuid4()
+    lineas = [_abrir_miembro(registro, clave, r, uuid4()) for _ in range(3)]
+    registro.mesa.avisar(clave)
+    await esperar(lambda: not registro.mesa._tareas)
+    assert lecturas == [False, True, False, True]
+    assert all(linea.tomar_fin() is None and linea.tomar_cambio() is None for linea in lineas)
+
+
+@pytest.mark.ac("AC-40.11")
+async def test_si_la_relectura_dice_sesion_cerrada_todas_las_viejas_reciben_fin() -> None:
+    """B2 de la revisión de T-2.8 (mutación M41): la relectura compartida lanza `SinAcceso`;
+    cada línea vieja recibe ese `fin`, con una sola relectura."""
+    r = uuid4()
+    nuevos = [uuid4() for _ in range(3)]
+    lecturas: list[bool] = []
+
+    async def lector(_clave: UUID, *, de_la_base: bool = False) -> Any:
+        lecturas.append(de_la_base)
+        if de_la_base:
+            raise avisos.SinAcceso("sesion_cerrada")
+        return _foto(r)
+
+    registro = _registro_con(lector)
+    clave = uuid4()
     lineas = [_abrir_miembro(registro, clave, r, n) for n in nuevos]
     registro.mesa.avisar(clave)
     await esperar(lambda: not registro.mesa._tareas)
     assert lecturas == [False, True]
-    assert all(linea.tomar_fin() is None and linea.tomar_cambio() is None for linea in lineas)
+    assert [linea.tomar_fin() for linea in lineas] == ["sesion_cerrada"] * 3
 
 
 async def test_una_linea_que_arranca_despues_del_plazo_no_manda_hola(

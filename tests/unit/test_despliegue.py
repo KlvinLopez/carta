@@ -680,3 +680,14 @@ def test_guias_de_despliegue_no_traen_secretos() -> None:
                 assert not VALOR_LARGO.search(PERMITIDOS.sub("", linea)), donde
             otras = set(re.findall(r"age1[a-z0-9]{50,}", linea)) - {LLAVE_PUBLICA_AGE}
             assert not otras, donde
+
+
+def test_caddy_no_registra_la_cabecera_del_borde_ni_la_ip() -> None:
+    """T-2.8 (revisión, B1): el log de acceso de Caddy escribe todas las cabeceras salvo Cookie
+    y Authorization; la cabecera secreta del borde y la IP del comensal se borran."""
+    texto = (RAIZ / "deploy" / "vps" / "Caddyfile").read_text(encoding="utf-8")
+    sin_comentarios = "\n".join(linea.split("#", 1)[0] for linea in texto.splitlines())
+    assert "format json" not in sin_comentarios, "sin filtro, las cabeceras van al log"
+    assert "format filter" in sin_comentarios
+    for cabecera in ("X-Carta-Borde", "Cf-Connecting-Ip"):
+        assert f"request>headers>{cabecera} delete" in sin_comentarios, cabecera

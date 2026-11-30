@@ -113,6 +113,7 @@ DEBEN_ESTAR_SELLADAS = frozenset(
         "CLOUDFLARE_API_TOKEN",
         "ANTHROPIC_API_KEY",
         "SECRETO_DEL_BORDE",
+        "SECRETO_DEL_BORDE_NUEVO",
     }
 )
 # Secretos que un servicio debe tener (sellados): `estado` comprueba **sólo que existen**, sin
@@ -120,6 +121,9 @@ DEBEN_ESTAR_SELLADAS = frozenset(
 # `VARIABLES_NO_SECRETAS`). La cabecera del borde (T-2.8): sin ella la API de staging no
 # arranca; la crea Calvin (deploy/railway/README.md, §K).
 SECRETOS_OBLIGATORIOS: dict[str, str] = {"SECRETO_DEL_BORDE": "api"}
+# Secretos que sólo existen durante una rotación (paso K.6): si siguen ahí, `estado` avisa de que
+# la rotación quedó a medias. Igual que arriba: sólo se mira el nombre.
+SECRETOS_DE_ROTACION: dict[str, str] = {"SECRETO_DEL_BORDE_NUEVO": "api"}
 
 ESTADOS_DE_FALLO = frozenset({"FAILED", "CRASHED"})
 # Todo lo demás (también un estado que Railway invente mañana) cuenta como terminado: `esperar`
@@ -469,6 +473,14 @@ class Railway:
         en_claro = self._variables_en_claro(servicio)
         return [n for n in propias if n not in en_claro or en_claro[n] == ""]
 
+    def rotaciones_a_medias(self, servicio: Servicio) -> list[str]:
+        """Las de `SECRETOS_DE_ROTACION` de este servicio que existen (sólo el nombre)."""
+        propias = [n for n, dueno in SECRETOS_DE_ROTACION.items() if dueno == servicio.nombre]
+        if not propias:
+            return []
+        en_claro = self._variables_en_claro(servicio)
+        return [n for n in propias if n in en_claro]
+
     def valores_ocultos(self, servicio: Servicio) -> list[str]:
         """Valores que no deben verse aunque un log los traiga (los más largos primero)."""
         en_claro = self._variables_en_claro(servicio)
@@ -730,6 +742,7 @@ def avisos(
     sin_sellar: dict[str, list[str]],
     fuera_de_guia: dict[str, list[str]] | None = None,
     secretos_que_faltan: dict[str, list[str]] | None = None,
+    rotaciones_a_medias: dict[str, list[str]] | None = None,
 ) -> list[str]:
     """Lo que no está como dice `deploy/railway/README.md`."""
     if not servicios:
@@ -773,6 +786,11 @@ def avisos(
                 f"{servicio.nombre}: falta {nombre}; sin ella la API no arranca (la crea "
                 "Calvin, sellada, en el panel: deploy/railway/README.md, §K)"
             )
+        for nombre in (rotaciones_a_medias or {}).get(servicio.nombre, []):
+            lista.append(
+                f"{servicio.nombre}: {nombre} sigue puesta: la rotación quedó a medias "
+                "(termínala con deploy/railway/README.md, paso K.6)"
+            )
     return lista
 
 
@@ -799,7 +817,8 @@ def orden_estado(railway: Railway, args: argparse.Namespace, salida: Callable[[s
     sin_sellar = {s.nombre: railway.sin_sellar(s) for s in servicios}
     fuera = {s.nombre: railway.fuera_de_guia(s) for s in servicios}
     faltan = {s.nombre: railway.secretos_que_faltan(s) for s in servicios}
-    lista = avisos(servicios, sin_sellar, fuera, faltan)
+    a_medias = {s.nombre: railway.rotaciones_a_medias(s) for s in servicios}
+    lista = avisos(servicios, sin_sellar, fuera, faltan, a_medias)
     if not lista:
         salida("Sin avisos.")
         return 0

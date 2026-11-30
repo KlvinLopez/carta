@@ -20,8 +20,8 @@ from httpx import AsyncClient, Response
 from app.api.publico import limites
 from app.core.seguridad import Invitado, emitir_token_invitado
 from app.db.models import Mesa, Restaurante
+from tests.borde import SECRETO, via_borde
 from tests.borde import activar as activar_borde
-from tests.borde import via_borde
 from tests.conftest import Fabrica
 from tests.invitado_pruebas import P, con_token, entrar, estado, sin_request_id
 
@@ -219,6 +219,35 @@ async def test_entrando_directo_rotar_cabeceras_no_elige_el_cubo(
     assert len(limites.por_ip) == 1
     for ip in ("198.51.101.7", "9.9.0.7"):
         assert (await cliente.get(f"{P}/menu/no-existe", headers=via_borde(ip))).status_code == 404
+
+
+async def test_un_borde_roto_deja_un_solo_aviso_sin_cabeceras_ni_ip(
+    cliente: AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
+    reloj: Reloj,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """B3 de la revisión de T-2.8: con la regla de Cloudflare rota todo cae en `DIRECTO`; pasado
+    el umbral sale **un** `warning` por periodo, sin el secreto, sin la IP y sin cabeceras. Lo
+    que llega por el borde no cuenta."""
+    activar_borde(monkeypatch)
+    monkeypatch.setattr(limites, "vigia_directo", limites.VigiaDirecto(5, reloj=reloj))
+    with caplog.at_level("WARNING", logger="carta.limites"):
+        for _ in range(20):
+            await cliente.get(f"{P}/menu/no-existe", headers=via_borde("198.51.101.3"))
+        assert not [r for r in caplog.records if r.name == "carta.limites"]
+        for n in range(10):
+            falsas = {
+                "X-Forwarded-For": f"198.51.101.{n}",
+                "CF-Connecting-IP": "198.51.101.77",
+                "X-Carta-Borde": "x" * 40,
+            }
+            assert (await cliente.get(f"{P}/menu/no-existe", headers=falsas)).status_code == 404
+    avisos = [r for r in caplog.records if r.name == "carta.limites"]
+    assert len(avisos) == 1
+    linea = avisos[0].getMessage() + repr(avisos[0].__dict__)
+    for prohibido in (SECRETO, "x" * 40, "198.51.101"):
+        assert prohibido not in linea, prohibido
 
 
 async def test_sin_secreto_la_ip_es_la_de_la_conexion(

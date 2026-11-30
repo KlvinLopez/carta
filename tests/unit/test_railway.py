@@ -453,6 +453,7 @@ def test_las_listas_de_variables_son_explicitas() -> None:
         "CLOUDFLARE_API_TOKEN",
         "ANTHROPIC_API_KEY",
         "SECRETO_DEL_BORDE",
+        "SECRETO_DEL_BORDE_NUEVO",
     }
     assert not railway.DEBEN_ESTAR_SELLADAS & railway.VARIABLES_NO_SECRETAS
     assert railway.SERVICIOS_OPERABLES == ("api", "respaldo")
@@ -1601,3 +1602,19 @@ def test_el_secreto_del_borde_es_solo_de_api() -> None:
     assert railway.SECRETOS_OBLIGATORIOS == {BORDE: "api"}
     assert BORDE in railway.DEBEN_ESTAR_SELLADAS
     assert BORDE not in railway.VARIABLES_NO_SECRETAS
+
+
+@pytest.mark.parametrize("valor", [None, VALOR_DEL_BORDE])
+def test_estado_avisa_de_una_rotacion_a_medias_sin_mostrar_el_valor(valor: str | None) -> None:
+    """C3 de la revisión de T-2.8: `SECRETO_DEL_BORDE_NUEVO` sólo existe durante una rotación;
+    si sigue ahí, `estado` lo dice (sellada o no) y nunca enseña el valor."""
+    falso = RailwayFalso()
+    falso.variables[API]["SECRETO_DEL_BORDE_NUEVO"] = valor
+    codigo, salida = correr(falso, "estado", "--estricto")
+    assert codigo == 1
+    assert "api: SECRETO_DEL_BORDE_NUEVO sigue puesta" in salida
+    assert (valor is None) != ("SECRETO_DEL_BORDE_NUEVO está sin sellar" in salida)
+    assert VALOR_DEL_BORDE not in salida
+    assert "variableUpsert" not in falso.campos()
+    codigo, _ = correr(falso, "variable", "api", "SECRETO_DEL_BORDE_NUEVO", "x", "--sin-desplegar")
+    assert codigo == 2 and falso.variables[API]["SECRETO_DEL_BORDE_NUEVO"] == valor

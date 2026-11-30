@@ -272,6 +272,7 @@ class Canal:
                 del self._tareas[clave]
 
     async def _repartir_mientras_haya(self, clave: UUID) -> None:
+        reintentada = False  # una relectura compartida fallida se reintenta una vez
         while clave in self._sucias:
             self._sucias.discard(clave)
             if not self.lineas.get(clave):
@@ -299,24 +300,29 @@ class Canal:
                     viejas.append(linea)  # entró después de que empezó esta lectura
                 except SinAcceso as sin_acceso:
                     linea.terminar(sin_acceso.motivo)
-            if viejas:
-                await self._releer_para(clave, viejas)
+            if viejas and not await self._releer_para(clave, viejas) and not reintentada:
+                # Sin esto las recién llegadas se quedan sin `cambio` hasta su latido (revisión
+                # de T-2.8, C2): se vuelve a marcar la mesa una sola vez, con pausa.
+                reintentada = True
+                await asyncio.sleep(PAUSA_TRAS_FALLO_S)
+                self._sucias.add(clave)
 
-    async def _releer_para(self, clave: UUID, viejas: list[Linea]) -> None:
+    async def _releer_para(self, clave: UUID, viejas: list[Linea]) -> bool:
         """Las líneas cuya foto es anterior a su entrada comparten **una** lectura de la base
         (T-2.8, C1 de la revisión de T-3.20): empezó después de que todas se registraran, así
-        que tiene a cada una que siga en la mesa; la que no esté ahí ya no es de la mesa."""
+        que tiene a cada una que siga en la mesa; la que no esté ahí ya no es de la mesa.
+        `False` si la lectura falló (nadie recibió nada)."""
         try:
             fresca = await self.leer(clave, de_la_base=True)
         except SinAcceso as sin_acceso:
             for linea in viejas:
                 linea.terminar(sin_acceso.motivo)
-            return
+            return True
         except asyncio.CancelledError:
             raise
         except Exception as error:  # el respaldo del teléfono cubre
             log.warning("avisos: no se pudo releer el estado (%s)", type(error).__name__)
-            return
+            return False
         for linea in viejas:
             try:
                 linea.avisar_cambio(linea.version(fresca))
@@ -324,6 +330,7 @@ class Canal:
                 linea.terminar("retirado")
             except SinAcceso as sin_acceso:
                 linea.terminar(sin_acceso.motivo)
+        return True
 
     def cancelar(self) -> None:
         for tarea in list(self._tareas.values()):

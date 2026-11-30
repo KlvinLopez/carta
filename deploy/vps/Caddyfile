@@ -8,8 +8,17 @@
 	encode zstd gzip
 	reverse_proxy api:8000
 
+	# El log de acceso de Caddy escribe todas las cabeceras de la petición (por omisión sólo oculta
+	# Cookie y Authorization): la cabecera secreta del borde (T-2.8) y la IP del comensal se
+	# borran antes de escribir la línea.
 	log {
 		output stdout
-		format json
+		format filter {
+			wrap json
+			fields {
+				request>headers>X-Carta-Borde delete
+				request>headers>Cf-Connecting-Ip delete
+			}
+		}
 	}
 }
