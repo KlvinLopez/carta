@@ -8,7 +8,7 @@ import { PantallaEntrada } from './PantallaEntrada';
 import type { EntrarRespuesta, MiembroDeSesion, ServicioEntrada, SesionEstado } from './servicio';
 import { llamadasA } from './utilesPrueba';
 
-/** La ruta de eventos de hoy (404 hasta T-3.20): la mesa sigue en el modo degradado. */
+/** La línea en 404 (elección de estas pruebas, no lo que hace el servidor): la mesa sigue en el modo degradado. */
 const lineaInexistente = () => crearServidorDeLineas(() => '"x"', { modo: 'no_existe' }).abrir('/api/v1/p/sesion/eventos');
 
 const avanzar = (ms: number) =>

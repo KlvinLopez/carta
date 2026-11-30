@@ -30,4 +30,11 @@ describe('fase de la mesa para el modo degradado', () => {
     expect(por['su cuenta pagada']).toBeNull();
     expect(intervaloPorFase(null)).toBe(3000);
   });
+
+  // @ac AC-40.5
+  it('armar otra ronda va antes que esperar la comanda: 3 s aunque la anterior siga abierta o atendida', () => {
+    const por = Object.fromEntries(ESTADOS_POR_FASE.map((e) => [e.nombre, intervaloPorFase(e.estado)]));
+    expect(por['comanda atendida y armando otra ronda']).toBe(3000);
+    expect(por['comanda abierta y otro miembro armando otra ronda']).toBe(3000);
+  });
 });

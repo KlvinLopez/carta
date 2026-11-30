@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { validador } from '../../admin/gestion/utilesContrato';
 import api from '../../mocks/openapi.json';
-import { CODIGO_SEMILLA, crearServicioEntradaSimulado, type OpcionesEntradaSimulado } from '../../mocks/servicioEntradaSimulado';
+import { CODIGO_SEMILLA, crearServicioEntradaSimulado, errorSimulado, type OpcionesEntradaSimulado } from '../../mocks/servicioEntradaSimulado';
 import type { FaseMesa } from '../canal/fase';
 import { crearServicioEntrada, RUTA_EVENTOS_COMENSAL } from './servicio';
 import { PantallaEntrada } from './PantallaEntrada';
@@ -82,13 +82,13 @@ describe('la mesa por el canal de avisos', () => {
   });
 
   // @ac AC-40.5
-  it('con la ruta de eventos en 404 (la de hoy, antes de T-3.20) la mesa funciona igual', async () => {
+  it('con la ruta de eventos en 404 (una versión sin la ruta) la mesa funciona igual y vuelve a la línea al aparecer', async () => {
     const { sim } = await montar();
     await avanzar(10_000);
     sim.sentarOtro();
     await avanzar(3100);
     await waitFor(() => expect(screen.getByText('2 personas en la mesa')).toBeInTheDocument());
-    sim.lineas.cambiarModo('normal'); // T-3.20 se despliega
+    sim.lineas.cambiarModo('normal'); // se despliega la versión con la ruta
     await avanzar(60_000);
     const n = lecturas(sim);
     await avanzar(30_000);
@@ -107,6 +107,20 @@ describe('la mesa por el canal de avisos', () => {
     await avanzar(5 * 60_000);
     expect(lecturas(sim)).toBe(n);
     expect(sim.lineas.fuentes).toHaveLength(lineas);
+  });
+
+  // @ac AC-40.7
+  it('una lectura fallida con la línea viva se reintenta y el aviso de fallo se quita solo', async () => {
+    const { sim } = await montar({ linea: { modo: 'normal', latidoConVersion: true } });
+    await waitFor(() => expect(sim.lineas.abiertas()).toHaveLength(1));
+    sim.fallarUnaVez('estado', errorSimulado(503, 'SERVICIO_NO_DISPONIBLE'));
+    act(() => {
+      window.dispatchEvent(new Event('online'));
+    });
+    expect(await screen.findByRole('status')).toBeInTheDocument();
+    sim.lineas.latir();
+    await avanzar(3100);
+    await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
   });
 
   // @ac AC-40.4
@@ -161,7 +175,7 @@ describe('la mesa por el canal de avisos', () => {
 
 describe('ronda de revisión: la fase real de la pantalla en el modo degradado', () => {
   /** Con la línea en 403 (degradada) y la mesa en `fase`, cuántas lecturas hay en `ms`. */
-  async function lecturasEnFase(fase: FaseMesa, ms: number) {
+  async function lecturasEnFase(fase: FaseMesa | 'otra_ronda_con_comanda_atendida', ms: number) {
     const { sim } = await montar({ linea: { modo: 'prohibida' } });
     await avanzar(10_000);
     sim.fijarFase(fase);
@@ -178,6 +192,12 @@ describe('ronda de revisión: la fase real de la pantalla en el modo degradado',
     const r = await lecturasEnFase('esperando_comanda', 60_000);
     expect(r.lecturas).toBeGreaterThanOrEqual(4);
     expect(r.lecturas).toBeLessThanOrEqual(6);
+  });
+
+  // @ac AC-40.5
+  it('armando otra ronda con la comanda anterior atendida pregunta cada 3 s, no cada 12 s', async () => {
+    const r = await lecturasEnFase('otra_ronda_con_comanda_atendida', 60_000);
+    expect(r.lecturas).toBeGreaterThanOrEqual(18);
   });
 
   // @ac AC-40.5
@@ -201,7 +221,7 @@ describe('ronda de revisión: la fase real de la pantalla en el modo degradado',
     const comprobar = validador('SesionEstado');
     const sim = crearServicioEntradaSimulado();
     await sim.servicio.entrar(CODIGO_SEMILLA);
-    for (const fase of ['armando', 'esperando_comanda', 'servida', 'cuenta_cerrada', 'pagada'] as const) {
+    for (const fase of ['armando', 'esperando_comanda', 'otra_ronda_con_comanda_atendida', 'servida', 'cuenta_cerrada', 'pagada'] as const) {
       sim.fijarFase(fase);
       const r = await sim.servicio.estado(null);
       expect(r.sinCambios).toBe(false);

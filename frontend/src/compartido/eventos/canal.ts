@@ -195,6 +195,8 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
   let tRespaldo: Temporizador;
   let tRepetir: Temporizador;
   let tPlazo: Temporizador;
+  /** Fuera del modo degradado, una lectura fallida se reintenta con retroceso (nada más la volvería a pedir). */
+  let tReleer: Temporizador;
   /** La vuelta aplazada de una ráfaga (B2): como mucho una vuelta por segundo. */
   let tVuelta: Temporizador;
   let ultimaVuelta = Number.NEGATIVE_INFINITY;
@@ -211,8 +213,8 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
   const ahora = () => Date.now();
 
   function limpiarTemporizadores() {
-    for (const t of [tLinea, tSondeo, tRespaldo, tRepetir, tPlazo, tVuelta]) clearTimeout(t);
-    tLinea = tSondeo = tRespaldo = tRepetir = tPlazo = tVuelta = undefined;
+    for (const t of [tLinea, tSondeo, tRespaldo, tRepetir, tPlazo, tVuelta, tReleer]) clearTimeout(t);
+    tLinea = tSondeo = tRespaldo = tRepetir = tPlazo = tVuelta = tReleer = undefined;
   }
 
   function cerrarLinea() {
@@ -258,13 +260,20 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
   }
 
   async function correr(anunciado: string | null, despues: ((r: Lectura) => void)[], repetida: boolean): Promise<void> {
-    clearTimeout(tRepetir);
-    tRepetir = undefined;
+    // Sólo una lectura por una versión anunciada sustituye la repetición pendiente: una de respaldo o de vuelta que
+    // caiga en el worker atrasado no debe hacer perder la versión anunciada (la repetición mira lo que haya al saltar).
+    if (anunciado !== null) {
+      clearTimeout(tRepetir);
+      tRepetir = undefined;
+    }
+    clearTimeout(tReleer);
+    tReleer = undefined;
     const mia: LecturaEnCurso = { control: new AbortController(), despues };
     lectura = mia;
+    const enviado = etag;
     let r: Lectura;
     try {
-      r = await op.leer(etag, mia.control.signal);
+      r = await op.leer(enviado, mia.control.signal);
     } catch {
       r = { tipo: 'fallo', reintentarEnS: null };
     }
@@ -284,8 +293,9 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
       ultimaOkEn = ahora();
       fallosLectura = 0;
       esperaPedidaMs = 0;
-      if (anunciado !== null && !mismaVersion(etag, anunciado) && !repetida) {
-        // La respuesta no trae la versión anunciada: otro worker aún no procesó el aviso. Una vez más.
+      if (anunciado !== null && !mismaVersion(etag, anunciado) && mismaVersion(etag, enviado) && !repetida) {
+        // La respuesta trae todavía la versión que se mandó (un 304 o el worker atrasado): otro worker aún no
+        // procesó el aviso. Una vez más. Si trajo otra (más nueva que la anunciada), ya está al día.
         tRepetir = setTimeout(() => {
           tRepetir = undefined;
           if (!mismaVersion(etag, anunciado)) pedirLectura(anunciado, undefined, true);
@@ -294,6 +304,13 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
     } else {
       fallosLectura += 1;
       esperaPedidaMs = r.reintentarEnS ? r.reintentarEnS * 1000 : 0;
+      // Con la línea viva y latidos con versión nadie volvería a leer: el aviso de fallo se quedaría en pantalla.
+      if (!degradado) {
+        tReleer = setTimeout(() => {
+          tReleer = undefined;
+          if (!degradado) pedirLectura();
+        }, esperaTrasFallo());
+      }
     }
     armarRespaldo();
     for (const d of mia.despues) d(r);
@@ -430,7 +447,7 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
       clearTimeout(tLinea);
       tLinea = setTimeout(() => {
         tLinea = undefined;
-        recrearTrasLeer();
+        recrearTrasLeer(); // con la página oculta no lee ni abre (lo comprueba su prueba)
       }, Math.floor(azar() * ventanaMs));
       return;
     }
@@ -450,7 +467,7 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
         const espera = fallosLinea === 0 ? 0 : RETROCESO_LINEA_MS * 2 ** (fallosLinea - 1);
         tLinea = setTimeout(() => {
           tLinea = undefined;
-          abrirLinea();
+          if (!oculto()) abrirLinea();
         }, espera);
       } else if (r.tipo === 'fallo') {
         entrarDegradado();
@@ -466,9 +483,16 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
 
   function entrarDegradado() {
     degradado = true;
+    clearTimeout(tReleer);
+    tReleer = undefined;
     cerrarLinea();
     programarSondeo();
     programarReintentoLinea();
+  }
+
+  /** Retroceso tras lecturas fallidas: desde 3 s, sin pasar de 60 s, y nunca antes del `Retry-After` de un 429. */
+  function esperaTrasFallo(): number {
+    return Math.min(Math.max(esperaPedidaMs, RETROCESO_LECTURA_BASE_MS * 2 ** (fallosLectura - 1)), RETROCESO_LECTURA_MAX_MS);
   }
 
   function programarSondeo() {

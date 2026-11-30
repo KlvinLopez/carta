@@ -41,8 +41,9 @@ export interface OpcionesEntradaSimulado {
   /** Falla siempre ese método. */
   errores?: Partial<Record<Metodo, ErrorApi>>;
   /**
-   * La línea de avisos (`GET /p/sesion/eventos`). Por omisión `no_existe` (404), como hoy hasta que T-3.20 se
-   * despliegue: la mesa funciona en el modo degradado (sondeo de 3 s armando).
+   * La línea de avisos (`GET /p/sesion/eventos`). Por omisión `no_existe` (404): es una elección de estas pruebas
+   * para ejercitar el modo degradado (sondeo de 3 s armando), no lo que hace el servidor, que ya tiene la ruta real
+   * (T-3.20). Las pruebas del canal piden `{ modo: 'normal' }`.
    */
   linea?: OpcionesLineas;
 }
@@ -107,9 +108,16 @@ export function crearServicioEntradaSimulado(opciones: OpcionesEntradaSimulado =
   const idSesion = () => `00000000-0000-4000-8000-${String(900000000000 + sesionN)}`;
   const resumenMiembro = (m: MiembroDeSesion): MiembroRespuesta => ({ id: m.id, alias: m.alias, color_avatar: m.color_avatar, rol: m.rol });
   /** Fase de la mesa que el servidor simulado reporta (T-3.2 y T-3.8 llenan las demás en el real). */
-  let fase: FaseMesa = 'armando';
+  let fase: FaseMesa | 'otra_ronda_con_comanda_atendida' = 'armando';
   const comandasDeFase = (): NonNullable<SesionEstado['comandas']> => {
-    const estado = { armando: null, esperando_comanda: 'abierta', servida: 'servida', cuenta_cerrada: 'servida', pagada: 'servida' }[fase];
+    const estado = {
+      armando: null,
+      esperando_comanda: 'abierta',
+      otra_ronda_con_comanda_atendida: 'atendida',
+      servida: 'servida',
+      cuenta_cerrada: 'servida',
+      pagada: 'servida',
+    }[fase];
     return estado ? [{ id: '00000000-0000-4000-8000-0000000c0001', secuencia: 1, estado: estado as 'abierta', creada_en: '2026-11-30T20:15:00Z' }] : [];
   };
   const etagDe = () => `"${sesionN}-${version}-${yo}"`;
@@ -164,6 +172,25 @@ export function crearServicioEntradaSimulado(opciones: OpcionesEntradaSimulado =
           m.id === yo && (fase === 'cuenta_cerrada' || fase === 'pagada') ? { ...m, estado: fase } : m,
         ),
         comandas: comandasDeFase(),
+        mi_orden:
+          fase === 'otra_ronda_con_comanda_atendida'
+            ? {
+                id: '00000000-0000-4000-8000-0000000d0001',
+                estado: 'armando',
+                items: [
+                  {
+                    id: '00000000-0000-4000-8000-0000000e0001',
+                    platillo_id: '00000000-0000-4000-8000-0000000f0001',
+                    nombre: 'Enchiladas suizas',
+                    cantidad: 1,
+                    notas: null,
+                    precio_unitario: 145,
+                    subtotal: 145,
+                  },
+                ],
+                subtotal: 145,
+              }
+            : null,
       };
       return { sinCambios: false, estado: cuerpo, etag: actual };
     },
@@ -208,7 +235,7 @@ export function crearServicioEntradaSimulado(opciones: OpcionesEntradaSimulado =
     /** El lado del servidor de las líneas: cambiar su modo, latir, cortar, mandar `fin`. */
     lineas,
     /** La mesa pasa a otra fase (comanda enviada, servida, su cuenta cerrada o pagada) y se avisa. */
-    fijarFase(f: FaseMesa) {
+    fijarFase(f: FaseMesa | 'otra_ronda_con_comanda_atendida') {
       fase = f;
       version += 1;
       avisar();
