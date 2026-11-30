@@ -178,20 +178,25 @@ async def linea_de_la_mesa(
         version=version,
         tope_restaurante=tope,
     )
-    try:
-        etag = version(await servicio.estado(sesion, invitado))
-    except avisos.SinAcceso as sin_acceso:
+
+    def soltar() -> None:
+        """Idempotente: la línea sale del registro aunque su flujo nunca llegue a arrancar
+        (el `finally` de `avisos.flujo` sólo corre si arrancó; revisión de T-3.20, ronda 3)."""
         linea.cerrar()
         registro.cerrar(linea)
+
+    try:
+        etag = version(await servicio.estado(sesion, invitado))
+        # La línea dura minutos: no retiene una conexión del pool.
+        await sesion.close()
+    except avisos.SinAcceso as sin_acceso:
+        soltar()
         await sesion.close()
         return RespuestaLinea(avisos.solo_fin(sin_acceso.motivo), al_cortar=lambda: None)
     except BaseException:
-        linea.cerrar()
-        registro.cerrar(linea)
+        soltar()
         raise
-    # La línea dura minutos: no retiene una conexión del pool.
-    await sesion.close()
-    return RespuestaLinea(avisos.flujo(linea, etag), al_cortar=linea.cerrar)
+    return RespuestaLinea(avisos.flujo(linea, etag), al_cortar=soltar)
 
 
 @router.patch("/miembro", response_model=MiembroRespuesta, responses=errores(401, 410))

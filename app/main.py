@@ -71,7 +71,7 @@ class MiddlewareWorkerDePruebas:
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         async def enviar(mensaje: Message) -> None:
             if mensaje["type"] == "http.response.start":
-                pid = str(os.getpid()).encode()
+                pid = self.pid
                 mensaje = {
                     **mensaje,
                     "headers": [*mensaje.get("headers", []), (b"x-carta-worker", pid)],

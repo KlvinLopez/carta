@@ -36,6 +36,7 @@ class RespuestaLinea(Response):
         self.init_headers(CABECERAS_LINEA)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+
         async def vigilar() -> None:
             while (await receive())["type"] != "http.disconnect":
                 pass
