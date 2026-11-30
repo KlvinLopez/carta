@@ -34,8 +34,10 @@ cambio de tarjeta. Fila T-2.1 de 04 §11.
 **Estado** (`leer_estado`): lo que pinta el sondeo de 3 s (AC-02.3), con un `ETag` que es el
 hash del contenido. `CacheEstados` lo guarda en memoria por `sesion_id` a lo más
 `VIDA_ESTADO_SEGUNDOS` (2 s, 02 §6) y cada escritura de este servicio lo invalida: con la
-foto fresca el 304 no toca la base. Con N workers otro worker puede servir hasta 2 s de estado
-viejo. La generación por sesión impide guardar una lectura anterior a una escritura.
+foto fresca el 304 no toca la base. Con la escucha de avisos sana (`app.services.avisos`,
+T-3.20) todo worker invalida con el `NOTIFY` de la base y la memoria vive 60 s; con la escucha
+caída vuelve a 2 s. La generación por sesión impide guardar una lectura anterior a una
+escritura. `etag_del_miembro` es la única fuente de la versión que ve cada miembro.
 
 **Cierre por inactividad** (`cerrar_inactivas`, AC-02.4): una sola sentencia cierra las
 sesiones vivas sin actividad en `INACTIVIDAD_MAXIMA` (3 h). Toma las filas con
@@ -75,7 +77,8 @@ log = logging.getLogger("carta.sesion")
 ESTADOS_VIVOS = ("activa", "lista_para_enviar")
 MAX_MIEMBROS = 12  # AC-02.5
 INACTIVIDAD_MAXIMA = timedelta(hours=3)  # AC-02.4
-VIDA_ESTADO_SEGUNDOS = 2.0  # 02 §6
+VIDA_ESTADO_SEGUNDOS = 2.0  # 02 §6: sin la escucha de avisos de este worker
+VIDA_ESTADO_CON_ESCUCHA_SEGUNDOS = 60.0  # ADR-018 punto 2: con la escucha sana
 INTERVALO_CIERRE_SEGUNDOS = 300.0
 LOTE_CIERRE = 500
 PAUSA_REINICIO_SEGUNDOS = 5.0
@@ -396,6 +399,8 @@ class FotoEstado:
     contenido: dict[str, Any]
     huella: str
     miembros: frozenset[UUID]
+    # Miembros que el personal retiró (Fase 3): su línea de avisos se cierra (AC-40.11).
+    retirados: frozenset[UUID] = frozenset()
 
     def etag(self, miembro_id: UUID) -> str:
         """`ETag` fuerte del cuerpo que ve `miembro_id` (lleva `yo`)."""
@@ -412,15 +417,35 @@ class _Entrada:
     expira: float
 
 
+def etag_del_miembro(foto: FotoEstado, miembro_id: UUID) -> str:
+    """**La** versión del estado que ve `miembro_id`: el `ETag` de `GET /p/sesion` y el que
+    llevan el `hola`, el `cambio` y el latido de su línea (T-3.20). Un solo lugar: lo que
+    cambie la versión de un miembro (T-3.2 mete aquí `mi_orden`) se cambia sólo aquí."""
+    return foto.etag(miembro_id)
+
+
 @dataclass
 class CacheEstados:
-    """`sesion_id` → foto del estado, viva `vida` segundos. Por worker, sin Redis."""
+    """`sesion_id` → foto del estado, viva `vida` segundos. Por worker, sin Redis.
+
+    `vida` es de 2 s (02 §6) mientras este worker no escucha los avisos de la base y de 60 s
+    con la escucha sana (ADR-018, T-3.20): entonces todo worker invalida con el `NOTIFY`.
+
+    **Generaciones.** Una lectura toma `generacion(sesion_id)` **antes** de leer y `guardar`
+    la descarta si entretanto hubo un `invalidar` (una escritura) o un `vaciar`. Los números
+    salen de un contador que sólo crece. Al pasar del tope se purgan las generaciones **más
+    antiguas** y el `_piso` sube a la mayor purgada: una sesión sin generación propia vale el
+    piso, así que una lectura que empezó antes de la purga nunca vuelve a coincidir (con un
+    `clear()`, una mesa invalidada volvía a 0 y una lectura vieja que había tomado 0 se
+    guardaba 60 s; ADR-018 punto 8). Purgar sólo cuesta guardar de menos, nunca de más."""
 
     vida: float = VIDA_ESTADO_SEGUNDOS
     reloj: Callable[[], float] = time.monotonic
     maximo: int = 5000
     _fotos: dict[UUID, _Entrada] = field(default_factory=dict)
     _generaciones: dict[UUID, int] = field(default_factory=dict)
+    _contador: int = 0
+    _piso: int = 0
 
     def obtener(self, sesion_id: UUID) -> FotoEstado | None:
         entrada = self._fotos.get(sesion_id)
@@ -429,30 +454,37 @@ class CacheEstados:
         return entrada.foto
 
     def generacion(self, sesion_id: UUID) -> int:
-        return self._generaciones.get(sesion_id, 0)
+        return self._generaciones.get(sesion_id, self._piso)
 
     def guardar(self, foto: FotoEstado, generacion: int) -> None:
-        """Descarta la foto si hubo una escritura desde que se tomó `generacion`."""
+        """Descarta la foto si hubo una escritura (o un `vaciar`) desde que se tomó
+        `generacion`. Lleno, suelta primero lo vencido y después lo más antiguo."""
         if generacion != self.generacion(foto.sesion_id):
             return
+        self._fotos.pop(foto.sesion_id, None)
         if len(self._fotos) >= self.maximo:
             ahora = self.reloj()
             for clave in [k for k, v in self._fotos.items() if v.expira <= ahora]:
                 del self._fotos[clave]
-            if len(self._fotos) >= self.maximo:
-                self._fotos.clear()
+            while len(self._fotos) >= self.maximo:
+                del self._fotos[next(iter(self._fotos))]
         self._fotos[foto.sesion_id] = _Entrada(foto, self.reloj() + self.vida)
 
     def invalidar(self, sesion_id: UUID) -> None:
         self._fotos.pop(sesion_id, None)
-        self._generaciones[sesion_id] = self.generacion(sesion_id) + 1
-        if len(self._generaciones) > self.maximo:
-            # Una generación vieja sólo protege una lectura en curso de hace milisegundos.
-            self._generaciones.clear()
+        self._contador += 1
+        self._generaciones.pop(sesion_id, None)  # al final: el orden es de antigüedad
+        self._generaciones[sesion_id] = self._contador
+        while len(self._generaciones) > self.maximo:
+            mas_antigua = next(iter(self._generaciones))
+            self._piso = max(self._piso, self._generaciones.pop(mas_antigua))
 
     def vaciar(self) -> None:
+        """Olvida todas las fotos y deja sin efecto toda lectura en curso."""
         self._fotos.clear()
         self._generaciones.clear()
+        self._contador += 1
+        self._piso = self._contador
 
 
 cache_estados = CacheEstados()
@@ -509,12 +541,13 @@ async def leer_estado(sesion: AsyncSession, sesion_id: UUID) -> FotoEstado:
         contenido=contenido,
         huella=huella,
         miembros=frozenset(m.id for m in miembros),
+        retirados=frozenset(m.id for m in miembros if m.estado == "retirado"),
     )
 
 
 async def estado(sesion: AsyncSession, invitado: Invitado) -> FotoEstado:
-    """La foto de la sesión del invitado: de la memoria si tiene menos de 2 s (sin tocar la
-    base), si no de la base. 401 si el miembro no es de esa sesión; 410 si se cerró.
+    """La foto de la sesión del invitado: de la memoria si está vigente (2 s, o 60 s con la
+    escucha de avisos sana; sin tocar la base), si no de la base. 401 si el miembro no es de esa sesión; 410 si se cerró.
 
     Sólo una foto **recién leída** puede dar 401 (revisión de T-2.1, A1): con N workers, el
     que tiene la foto en memoria no ve a quien acaba de entrar por otro worker; si el miembro
@@ -525,20 +558,29 @@ async def estado(sesion: AsyncSession, invitado: Invitado) -> FotoEstado:
             foto.restaurante_id == invitado.restaurante_id and invitado.miembro_id in foto.miembros
         )
 
-    async def de_la_base() -> FotoEstado:
-        generacion = cache_estados.generacion(invitado.sesion_id)
-        fresca = await leer_estado(sesion, invitado.sesion_id)
-        cache_estados.guardar(fresca, generacion)
-        return fresca
-
     foto = cache_estados.obtener(invitado.sesion_id)
-    if foto is None:
-        foto = await de_la_base()
-    elif not es_suya(foto):
-        foto = await de_la_base()
+    if foto is None or not es_suya(foto):  # de la base una sola vez, también al dar 401
+        foto = await foto_de_sesion(sesion, invitado.sesion_id, de_la_base=True)
     if not es_suya(foto):
         raise _credencial_ajena()
     return foto
+
+
+async def foto_de_sesion(
+    sesion: AsyncSession, sesion_id: UUID, *, de_la_base: bool = False
+) -> FotoEstado:
+    """La foto de la memoria si está vigente; si no (o con `de_la_base`), de la base, y se
+    guarda con la generación tomada **antes** de leer (una escritura confirmada a mitad de la
+    lectura no deja la foto vieja en memoria). 410 si la sesión ya no está viva. La usan
+    `GET /p/sesion` y las líneas de avisos (`app.services.avisos`)."""
+    if not de_la_base:
+        foto = cache_estados.obtener(sesion_id)
+        if foto is not None:
+            return foto
+    generacion = cache_estados.generacion(sesion_id)
+    fresca = await leer_estado(sesion, sesion_id)
+    cache_estados.guardar(fresca, generacion)
+    return fresca
 
 
 def coincide_etag(si_no_coincide: str | None, etag: str) -> bool:

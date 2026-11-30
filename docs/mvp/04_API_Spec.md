@@ -35,16 +35,16 @@ Todas las respuestas de error usan la misma envoltura. Nunca se devuelven trazas
 |---|---|---|
 | 400 | Petición malformada (cabeceras, multipart) | `PAYLOAD_INVALIDO` |
 | 401 | Falta credencial o expiró | `TOKEN_EXPIRADO`, `SIN_CREDENCIAL` |
-| 403 | Credencial válida, acción no permitida | `ORDEN_AJENA`, `ORDEN_BLOQUEADA` |
+| 403 | Credencial válida, acción no permitida | `ORDEN_AJENA`, `ORDEN_BLOQUEADA`, `LINEA_NO_PERMITIDA` (una navegación o una petición de otro sitio a una línea de avisos, T-3.20) |
 | 404 | No existe **o** no es visible para quien pregunta | `MESA_NO_ENCONTRADA`, `RECURSO_NO_ENCONTRADO` |
 | 408 | El cliente no terminó de enviar el cuerpo dentro del plazo (subidas) | `SUBIDA_INCOMPLETA` |
 | 409 | Conflicto de estado | `SESION_YA_ENVIADA`, `ORDEN_VACIA`, `CODIGOS_CAMBIADOS` (un código de mesa cambió mientras se preparaba el PDF), `MESA_INACTIVA`, `IMPORTACION_EN_CURSO` (ya hay importaciones pendientes o procesándose para el restaurante) |
 | 413 | Archivo demasiado grande | `ARCHIVO_EXCEDE_LIMITE` |
 | 415 | Tipo de contenido no soportado (por contenido, no por extensión ni `Content-Type`) | `TIPO_NO_SOPORTADO` |
 | 422 | Validación del payload (Pydantic) o de negocio | `PAYLOAD_INVALIDO`, `PRECIO_INVALIDO`, `ALIAS_NO_PERMITIDO` |
-| 429 | Límite de tasa | `DEMASIADAS_PETICIONES` |
+| 429 | Límite de tasa; tope de líneas de avisos abiertas (por comensal, IP, restaurante o worker; ADR-018 punto 3), siempre con `Retry-After` | `DEMASIADAS_PETICIONES`, `DEMASIADAS_LINEAS` (T-3.20) |
 | 500 | Error interno | `ERROR_INTERNO` |
-| 503 | Una dependencia no responde (base, almacén de fotos, API de extracción); el cliente reintenta más tarde. `Retry-After` es opcional y el cliente no depende de ella | `BASE_NO_DISPONIBLE`, `ALMACEN_NO_DISPONIBLE`, `IMPORTACION_NO_DISPONIBLE`, `SERVICIO_OCUPADO` (cola de procesado llena), `PROCESADOR_DETENIDO` (en `/ready`: el procesador de importaciones no completa ciclos) |
+| 503 | Una dependencia no responde (base, almacén de fotos, API de extracción); el cliente reintenta más tarde. `Retry-After` es opcional y el cliente no depende de ella | `BASE_NO_DISPONIBLE`, `ALMACEN_NO_DISPONIBLE`, `IMPORTACION_NO_DISPONIBLE`, `SERVICIO_OCUPADO` (cola de procesado llena), `PROCESADOR_DETENIDO` (en `/ready`: el procesador de importaciones no completa ciclos), `ESCUCHA_DETENIDA` (en `/ready`: la escucha de avisos de la base de ese worker lleva caída más de 15 s, T-3.20) |
 
 **Regla de fuga de información:** cualquier recurso de otro restaurante devuelve **404**, jamás 403 (AC-15.3).
 

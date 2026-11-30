@@ -172,6 +172,9 @@ def test_dockerfile_multietapa_instruccion_por_instruccion() -> None:
     assert '--workers "${WORKERS:-2}"' in guion
     assert '--port "${PORT:-8000}"' in guion
     assert "--log-config deploy/uvicorn_log.json" in guion
+    # ADR-018 (T-3.20): las líneas de avisos no retienen el apagado; sin tope de concurrencia.
+    assert "--timeout-graceful-shutdown 3" in guion
+    assert "--limit-concurrency" not in guion
     assert "alembic" not in guion
 
 
