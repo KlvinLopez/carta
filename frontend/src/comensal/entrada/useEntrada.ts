@@ -1,30 +1,27 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { iniciarCanal, type Lectura } from '../../compartido/eventos/canal';
 import { ErrorApi } from '../../compartido/http';
+import { intervaloPorFase } from '../canal/fase';
 import { claseDeError, type ClaseError } from './errores';
 import { espejoLocal, marcaDeMesa, type Espejo } from './espejo';
-import type { EntrarRespuesta, MiembroRespuesta, ServicioEntrada, SesionEstado, SesionResumen } from './servicio';
+import { RUTA_EVENTOS_COMENSAL, type EntrarRespuesta, type MiembroRespuesta, type ServicioEntrada, type SesionEstado, type SesionResumen } from './servicio';
 
-/** Sondeo del estado de la mesa (ADR-004): 3 s, con retroceso si falla, pausado en segundo plano. */
-export const INTERVALO_SONDEO_MS = 3000;
-const ESPERA_MAXIMA_MS = 30_000;
-/** Entre dos eventos `online` seguidos sólo el primero adelanta el sondeo. */
-export const ESPERA_MINIMA_ONLINE_MS = 1000;
 /**
  * Una sola reentrada automática tras un 401 (cubre el token de 6 h vencido). Cada `entrar` sin
  * cookie crea un comensal: si el 401 vuelve enseguida, el navegador no guarda la cookie y no se
- * insiste sin que la persona toque. Se reinicia cuando un sondeo funciona de verdad.
+ * insiste sin que la persona toque. Se reinicia cuando una lectura del estado funciona de verdad.
  */
 const REENTRADAS_MAXIMAS = 1;
 
 export interface DatosMesa {
   sesion: SesionResumen;
   yo: MiembroRespuesta;
-  /** `null` hasta la primera respuesta del sondeo. */
+  /** `null` hasta la primera lectura del estado. */
   estado: SesionEstado | null;
   /** El servidor reconoció al mismo invitado que el espejo local recordaba (AC-01.4). */
   regresa: boolean;
-  /** El último sondeo falló: se conserva lo pintado y se avisa sin tapar la pantalla. */
+  /** La última lectura del estado falló: se conserva lo pintado y se avisa sin tapar la pantalla. */
   aviso: 'red' | 'servidor' | null;
 }
 
@@ -89,7 +86,7 @@ export function useEntrada(codigo: string, servicio: ServicioEntrada, espejo: Es
   const cambiando = useRef(false);
   /** Miembro vigente: un PATCH tardío de otro miembro (ya reentramos) no lo toca. */
   const yoActual = useRef<string | null>(null);
-  /** Sube con cada cambio de alias: un sondeo pedido antes de él trae el alias viejo. */
+  /** Sube con cada cambio de alias: una lectura pedida antes de él trae el alias viejo. */
   const cambiosAlias = useRef(0);
 
   const fallar = useCallback(
@@ -165,92 +162,63 @@ export function useEntrada(codigo: string, servicio: ServicioEntrada, espejo: Es
     }
   }, [servicio, codigo, aplicar, fallar]);
 
-  // Sondeo con ETag. `private, no-store`: el navegador no revalida solo, el 304 es cosa nuestra.
+  // El estado de la mesa llega por el canal de avisos (ADR-018, T-3.21): una línea por pestaña y la lectura
+  // `GET /p/sesion` con su ETag sólo cuando la versión anunciada no es la propia. El sondeo vive dentro del
+  // canal, como respaldo y modo degradado por fase de la mesa. `private, no-store`: el 304 es cosa nuestra.
   const clave = vista.fase === 'lista' ? vista.sesion.id : null;
   useEffect(() => {
     if (!clave) return;
-    let parar = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let etag: string | null = null;
-    let fallos = 0;
-    let ocupado = false;
-    const control = new AbortController();
+    let estadoActual: SesionEstado | null = null;
 
-    const programar = (ms: number) => {
-      clearTimeout(timer);
-      if (!parar) timer = setTimeout(() => void tick(), ms);
-    };
-
-    async function tick() {
-      // Pausado en segundo plano; `visibilitychange` lo retoma. Una sola petición a la vez.
-      if (parar || ocupado || document.hidden) return;
-      ocupado = true;
+    const leer = async (etag: string | null, signal: AbortSignal): Promise<Lectura> => {
       const versionAlias = cambiosAlias.current;
       try {
-        const r = await servicio.estado(etag, control.signal);
-        if (parar) return;
-        if (cambiosAlias.current !== versionAlias) {
-          // Pedido antes de un cambio de alias: trae el alias viejo. Se descarta, sin guardar su ETag.
-          programar(0);
-          return;
-        }
+        const r = await servicio.estado(etag, signal);
+        if (signal.aborted) return { tipo: 'fallo', reintentarEnS: null };
+        // Pedido antes de un cambio de alias: trae el alias viejo. Se descarta, sin guardar su ETag.
+        if (cambiosAlias.current !== versionAlias) return { tipo: 'otra_vez' };
         if (!r.sinCambios && r.estado.id !== clave) {
           // El servidor nos tiene en otra sesión que la de esta entrada: se vuelve a entrar con el código.
           void reentrar();
-          return;
+          return { tipo: 'detenida' };
         }
-        fallos = 0;
         reentradas.current = 0;
-        if (!r.sinCambios) etag = r.etag;
+        if (!r.sinCambios) estadoActual = r.estado;
         setVista((v) => {
           if (v.fase !== 'lista') return v;
           if (r.sinCambios) return v.aviso ? { ...v, aviso: null } : v;
           return { ...v, estado: r.estado, aviso: null };
         });
-        programar(INTERVALO_SONDEO_MS);
+        return { tipo: 'ok', etag: r.sinCambios ? etag : r.etag };
       } catch (error) {
-        if (parar) return;
+        if (signal.aborted) return { tipo: 'fallo', reintentarEnS: null };
         const clase = claseDeError(error);
         if (clase === 'cerrada' || clase === 'mesa_invalida') {
           fallar(error);
-          return;
+          return { tipo: 'detenida' };
         }
         if (clase === 'credencial') {
           void reentrar();
-          return;
+          return { tipo: 'detenida' };
         }
-        fallos += 1;
         const aviso = clase === 'sin_conexion' ? 'red' : 'servidor';
         setVista((v) => (v.fase === 'lista' && v.aviso !== aviso ? { ...v, aviso } : v));
-        const pedida = error instanceof ErrorApi && error.reintentarEn ? error.reintentarEn * 1000 : 0;
-        programar(Math.min(Math.max(pedida, INTERVALO_SONDEO_MS * 2 ** fallos), ESPERA_MAXIMA_MS));
-      } finally {
-        ocupado = false;
+        return { tipo: 'fallo', reintentarEnS: error instanceof ErrorApi ? error.reintentarEn : null };
       }
-    }
+    };
 
-    const alVolver = () => {
-      if (!document.hidden) programar(0);
-    };
-    // Una red que parpadea manda muchos `online`: el primero pide enseguida y los que llegan en el siguiente segundo
-    // se descartan (el cupo del servidor es de 120 peticiones por minuto por comensal).
-    let ultimoOnline = Number.NEGATIVE_INFINITY;
-    const alVolverLaRed = () => {
-      const ahora = Date.now();
-      if (ahora - ultimoOnline < ESPERA_MINIMA_ONLINE_MS) return;
-      ultimoOnline = ahora;
-      alVolver();
-    };
-    document.addEventListener('visibilitychange', alVolver);
-    window.addEventListener('online', alVolverLaRed);
-    programar(0);
-    return () => {
-      parar = true;
-      clearTimeout(timer);
-      control.abort();
-      document.removeEventListener('visibilitychange', alVolver);
-      window.removeEventListener('online', alVolverLaRed);
-    };
+    const canal = iniciarCanal({
+      ruta: RUTA_EVENTOS_COMENSAL,
+      abrir: () => servicio.abrirLinea(),
+      leer,
+      intervaloDegradado: () => intervaloPorFase(estadoActual),
+      // Quien escucha ya no vale (mesa limpia, retirado, pase vencido): la línea ya se detuvo, sin reentrada.
+      // Hasta que T-3.15 pinte una pantalla por motivo, todas muestran «La mesa se cerró».
+      alFin: (motivo) => {
+        if (motivo !== 'reemplazada') fallar(new ErrorApi(410, 'SESION_CERRADA', 'La mesa se cerró.'));
+      },
+    });
+    return () => canal.detener();
   }, [clave, ciclo, servicio, fallar, reentrar]);
 
   // Si la entrada falló por falta de red, al volver la conexión se reintenta sola.

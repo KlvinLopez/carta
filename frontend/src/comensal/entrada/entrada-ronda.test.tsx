@@ -2,10 +2,14 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { crearServidorDeLineas } from '../../mocks/lineaSimulada';
 import { CODIGO_SEMILLA, COLORES, crearServicioEntradaSimulado, errorSimulado } from '../../mocks/servicioEntradaSimulado';
 import { PantallaEntrada } from './PantallaEntrada';
 import type { EntrarRespuesta, MiembroDeSesion, ServicioEntrada, SesionEstado } from './servicio';
 import { llamadasA } from './utilesPrueba';
+
+/** La ruta de eventos de hoy (404 hasta T-3.20): la mesa sigue en el modo degradado. */
+const lineaInexistente = () => crearServidorDeLineas(() => '"x"', { modo: 'no_existe' }).abrir('/api/v1/p/sesion/eventos');
 
 const avanzar = (ms: number) =>
   act(async () => {
@@ -54,6 +58,7 @@ function servicioGuion(mesa = 7) {
       llamadas.alias += 1;
       return { ...yo, alias };
     },
+    abrirLinea: lineaInexistente,
   };
   return { servicio, estados, llamadas, cuerpo, yo };
 }
@@ -110,6 +115,7 @@ describe('entrada que cambia de mesa (carrera)', () => {
       async cambiarAlias(alias) {
         return { id: 'm', alias, color_avatar: '#4F1728', rol: 'host' };
       },
+      abrirLinea: lineaInexistente,
     };
     return { servicio, cancelada, soltar };
   }
