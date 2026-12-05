@@ -864,10 +864,14 @@ async def test_los_recien_llegados_de_un_reparto_comparten_una_relectura() -> No
     assert sin_mesa.tomar_fin() == "retirado"
 
 
-def _defectuosa(linea: avisos.Linea) -> None:
-    """La línea lanza un error que no es del dominio al calcular su versión."""
+def _defectuosa(linea: avisos.Linea, *, vieja: Any = None) -> None:
+    """La línea lanza un error que no es del dominio al calcular su versión. Con `vieja`, ante
+    esa foto lanza `FotoVieja` (como un recién llegado), así que llega a la relectura
+    compartida y su `KeyError` sale en `_releer_para`, no en el primer bucle."""
 
-    def version(_foto: Any) -> Any:
+    def version(foto: Any) -> Any:
+        if vieja is not None and foto is vieja:
+            raise avisos.FotoVieja
         raise KeyError("defecto")
 
     linea.version = version  # type: ignore[method-assign]
@@ -893,7 +897,7 @@ async def test_una_linea_defectuosa_no_deja_sin_cambio_a_las_demas(
     registro = _registro_con(lector)
     clave = uuid4()
     lineas = [_abrir_miembro(registro, clave, r, n) for n in nuevos]
-    _defectuosa(lineas[1])
+    _defectuosa(lineas[1], vieja=primera if en_la_relectura else None)
     with caplog.at_level(logging.WARNING, logger="carta.avisos"):
         registro.mesa.avisar(clave)
         tarea = registro.mesa._tareas[clave]
