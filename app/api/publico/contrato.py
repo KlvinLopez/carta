@@ -49,7 +49,7 @@ CON_COOKIE = [
         "Confirma mi orden (`Idempotency-Key`); si todos están listos sale la comanda",
         respuesta=MiOrden,
         idempotente=True,
-        errores=(401, 409, 410),
+        errores=(401, 403, 409, 410),
     ),
     RutaDeContrato(
         "post",
@@ -57,7 +57,7 @@ CON_COOKIE = [
         "T-3.2",
         "Deshace mi confirmación mientras no haya comanda",
         respuesta=MiOrden,
-        errores=(401, 409, 410),
+        errores=(401, 403, 409, 410),
     ),
     # T-3.3 · llamada
     RutaDeContrato(

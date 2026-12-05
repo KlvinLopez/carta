@@ -880,3 +880,50 @@ async def test_no_se_sube_la_cantidad_de_un_platillo_fuera_del_menu(
     igual = await orden.modificar(sesion, invitado, item_id, cantidad=1, notas="sólo uno")
     assert (igual.cantidad, igual.notas) == (1, "sólo uno")
     await orden.quitar(sesion, invitado, item_id)
+
+
+# ---------------------------------------------------------------------------
+# Ronda 3 de revisión (code-review del PR 55)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.ac("AC-10.1")
+@pytest.mark.parametrize("nota", ["sin\x00cebolla", "tibio\x1b[31m", "​​"])
+async def test_una_nota_con_caracteres_de_control_es_422_sin_pasar_por_el_esquema(
+    sesion: AsyncSession, mesa: Mesa, pid: UUID, nota: str
+) -> None:
+    """Un llamador que no pasa por `ItemCrear`/`ItemCambios` (T-3.11) no puede mandar un NUL a
+    PostgreSQL (500): el servicio aplica el mismo filtro `SIN_CONTROL`."""
+    invitado = await comensal(sesion, mesa)
+    assert await _codigo(sesion, orden.agregar(sesion, invitado, pid, 1, nota)) == (
+        "PAYLOAD_INVALIDO",
+        422,
+    )
+    item_id = (await orden.agregar(sesion, invitado, pid, 1, "  sin​ cebolla ")).id
+    assert await _codigo(sesion, orden.modificar(sesion, invitado, item_id, notas=nota)) == (
+        "PAYLOAD_INVALIDO",
+        422,
+    )
+    guardada = await sesion.scalar(
+        text("SELECT notas FROM item_orden WHERE id = :i"), {"i": item_id}
+    )
+    assert guardada == "sin cebolla"
+
+
+def test_el_contrato_de_la_orden_declara_el_403_y_la_linea_conserva_el_suyo() -> None:
+    """Las rutas de la orden publican el 403 genérico (`ORDEN_BLOQUEADA`, `FUERA_DE_LA_MESA`) y
+    la línea de avisos conserva el texto de su 403 (`LINEA_NO_PERMITIDA`, T-3.20)."""
+    from app.main import app
+
+    rutas = app.openapi()["paths"]
+    for ruta, metodo in (
+        ("/api/v1/p/orden/items", "post"),
+        ("/api/v1/p/orden/items/{item_id}", "patch"),
+        ("/api/v1/p/orden/items/{item_id}", "delete"),
+        ("/api/v1/p/orden/confirmar", "post"),
+        ("/api/v1/p/orden/deshacer", "post"),
+    ):
+        descripcion = rutas[ruta][metodo]["responses"]["403"]["description"]
+        assert descripcion == "Credencial válida, acción no permitida; el código dice cuál"
+    linea = rutas["/api/v1/p/sesion/eventos"]["get"]["responses"]["403"]["description"]
+    assert "LINEA_NO_PERMITIDA" in linea
