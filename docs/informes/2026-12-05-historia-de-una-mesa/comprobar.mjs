@@ -53,6 +53,74 @@ const CLAVES = [
   ['#cap-txt [data-j]', 2, 'decisiones.historial_gratuito.capacidad.propuesta_30_dias'],
   ['#cap-txt [data-j]', 3, 'decisiones.historial_gratuito.capacidad.con_30_dias_y_analitica_por_dia'],
 ];
+// C3 de la segunda vuelta: la secuencia completa de rutas de las frases con cifras (cabecera, tarjetas, capacidad, analítica y
+// ejemplos de las decisiones). Revisada a mano contra la frase que rodea a cada cifra; una cifra que apunte a otra ruta válida falla.
+const RUTAS = {
+ '#hallazgo': [
+  'resumen.bytes_vivos_al_final',
+  'retencion.meses_sesiones',
+  'resumen.parte_analitica_de_lo_vivo',
+  'retencion.meses_analitica',
+  'resumen.updates',
+  'resumen.bytes_update',
+  'resumen.avisos_notify'
+ ],
+ '#kpis': [
+  'resumen.bytes_vivos_al_final',
+  'resumen.filas_insertadas',
+  'resumen.bytes_que_se_quedan',
+  'resumen.bytes_analitica',
+  'analitica.eventos',
+  'resumen.bytes_update',
+  'resumen.updates_hot',
+  'resumen.updates',
+  'resumen.avisos_notify',
+  'resumen.transacciones'
+ ],
+ '#cap-txt': [
+  'decisiones.historial_gratuito.capacidad.plan_de_hoy',
+  'decisiones.historial_gratuito.capacidad.politica_vigente',
+  'decisiones.historial_gratuito.capacidad.propuesta_30_dias',
+  'decisiones.historial_gratuito.capacidad.con_30_dias_y_analitica_por_dia'
+ ],
+ '#anat-txt': [
+  'analitica.eventos',
+  'analitica.bytes_por_evento',
+  'analitica.tupla_por_evento',
+  'analitica.indices_por_evento',
+  'analitica.entradas_de_indice_por_evento.0',
+  'analitica.bytes_de_columnas_repetidas',
+  'noviembre.eventos',
+  'noviembre.analitica'
+ ],
+ '#dec-tope_de_lineas .ej': [
+  'decisiones.tope_de_lineas.ejemplo_medido.lineas',
+  'decisiones.tope_de_lineas.ejemplo_medido.bytes_por_linea_medidos',
+  'decisiones.tope_de_lineas.ejemplo_medido.bytes_500_lineas_medidos',
+  'decisiones.tope_de_lineas.ejemplo_medido.avisos_notify',
+  'decisiones.tope_de_lineas.ejemplo_medido.crecimiento_bytes',
+  'decisiones.tope_de_lineas.ejemplo_medido.segundos_solo_sql_local'
+ ],
+ '#dec-cancelar_lo_confirmado .ej': [
+  'decisiones.cancelar_lo_confirmado.ejemplo_medido.cancelar.escrituras.0.tabla_es',
+  'decisiones.cancelar_lo_confirmado.ejemplo_medido.cancelar.escrituras.0.fila',
+  'decisiones.cancelar_lo_confirmado.ejemplo_medido.cancelar.escrituras.0.bytes',
+  'decisiones.cancelar_lo_confirmado.ejemplo_medido.cancelar.escrituras.1.tabla_es',
+  'decisiones.cancelar_lo_confirmado.ejemplo_medido.cancelar.escrituras.1.fila',
+  'decisiones.cancelar_lo_confirmado.ejemplo_medido.cancelar.escrituras.1.bytes',
+  'decisiones.cancelar_lo_confirmado.ejemplo_medido.cancelar.escrituras.2.tabla_es',
+  'decisiones.cancelar_lo_confirmado.ejemplo_medido.cancelar.escrituras.2.fila',
+  'decisiones.cancelar_lo_confirmado.ejemplo_medido.cancelar.escrituras.2.bytes',
+  'decisiones.cancelar_lo_confirmado.ejemplo_medido.rechazo_en_una_orden_que_se_arma.mensaje',
+  'decisiones.cancelar_lo_confirmado.nota_del_ejemplo'
+ ],
+ '#dec-historial_gratuito .ej': [
+  'resumen.bytes_vivos_al_final',
+  'retencion.categorias.analitica',
+  'retencion.categorias.mesa',
+  'decisiones.historial_gratuito.capacidad.archivar.1.riesgo'
+ ]
+};
 // C1: los formateadores, con entradas fijas; se prueban los de este guion y los de la página (bloque /*FMT*/ de la plantilla).
 const CASOS = [
   ['pct', 0.495, '50 %'], ['pct', 0.4944, '49 %'], ['pct', 0.5, '50 %'], ['sp', -0.743, '−74 %'], ['sp', 0.22, '+22 %'],
@@ -64,6 +132,18 @@ const fallas = [];
 let revisadas = 0;
 if (JSON.stringify(D.pasos.map((p) => p.id)) !== JSON.stringify(PASOS)) fallas.push(`los pasos del JSON no son los trece fijos: ${D.pasos.map((p) => p.id)}`);
 if (D.comprobacion_updates?.cuadra !== true) fallas.push('comprobacion_updates.cuadra no es true: las versiones muertas no cuadran con los UPDATE');
+// C1 de la segunda vuelta: los avisos, con la marca del generador y recalculados aquí operación por operación.
+if (D.comprobacion_avisos?.cuadra !== true) fallas.push('comprobacion_avisos.cuadra no es true: los avisos no cuadran con los disparadores');
+{
+  const ops = [...D.pasos.flatMap((p) => p.operaciones), D.filas_de_referencia, D.decisiones.cancelar_lo_confirmado.ejemplo_medido.cancelar];
+  for (const op of ops) {
+    const recibidos = Object.fromEntries(Object.entries(op.avisos ?? {}).map(([c, v]) => [c, v.avisos]));
+    if (JSON.stringify(recibidos, Object.keys(recibidos).sort()) !== JSON.stringify(op.avisos_esperados ?? null, Object.keys(op.avisos_esperados ?? {}).sort()))
+      fallas.push(`avisos de «${op.nombre}»: llegaron ${JSON.stringify(recibidos)} y se esperaban ${JSON.stringify(op.avisos_esperados)}`);
+  }
+  const e5 = D.comprobacion_avisos?.experimento_500;
+  if (!e5 || e5.recibidos !== e5.esperados) fallas.push(`avisos de las 500 líneas: ${JSON.stringify(e5)}`);
+}
 const bloque = fs.readFileSync(path.join(AQUI, 'plantilla.html'), 'utf8').split('/*FMT*/')[1]?.split('/*FIN-FMT*/')[0];
 if (!bloque) fallas.push('la plantilla no tiene el bloque /*FMT*/ … /*FIN-FMT*/');
 const FMT_PAGINA = bloque ? new Function('md', `${bloque}; return FMT;`)((v) => String(v)) : {};
@@ -82,7 +162,12 @@ for (const [ancho, alto] of [[1280, 900], [390, 844]]) {
   await p.waitForTimeout(300);
   const claves = await p.evaluate((cl) => cl.map(([sel, n]) => document.querySelectorAll(sel)[n]?.dataset.j ?? null), CLAVES);
   CLAVES.forEach(([sel, n, ruta], m) => { if (claves[m] !== ruta) fallas.push(`${sel} nº ${n} muestra la ruta ${claves[m]}, se esperaba ${ruta}`); });
+  const rutas = await p.evaluate((sels) => Object.fromEntries(sels.map((s) => [s, [...document.querySelectorAll(s + ' [data-j]')].map((e) => e.dataset.j).filter((j) => !j.startsWith('analitica.indices_es') && !j.startsWith('analitica.columnas_repetidas_es'))])), Object.keys(RUTAS));
+  for (const [sel, esperadas] of Object.entries(RUTAS)) {
+    if (JSON.stringify(rutas[sel]) !== JSON.stringify(esperadas)) fallas.push(`${sel}: las rutas de sus cifras son ${JSON.stringify(rutas[sel])} y se esperaban ${JSON.stringify(esperadas)}`);
+  }
   for (let k = 0; k < PASOS.length; k++) {
+    if (!D.pasos[k]) { fallas.push(`falta el paso ${PASOS[k]} en el JSON`); break; }
     const r = await p.evaluate(() => {
       document.querySelectorAll('details').forEach((d) => (d.open = true));
       const cifras = [...document.querySelectorAll('[data-j]')].map((e) => ({ j: e.dataset.j, f: e.dataset.f, t: e.textContent }));

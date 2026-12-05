@@ -256,14 +256,17 @@ class Historia:
             return bool(columnas_del_set(sql) & columnas)
         return True
 
-    async def esperar_centinela(self):
+    async def esperar_centinela(self, que="la operación anterior"):
         """Tras confirmar, un NOTIFY propio en otro canal: llega después de todos los avisos de las transacciones anteriores de
         esta conexión. Se espera a recibirlo en vez de dormir un tiempo fijo."""
         self._turno += 1
         token = str(self._turno)
         ev = self._centinela[token] = asyncio.Event()
         await self.con.execute(f"notify {CANAL_CENTINELA}, '{token}'")
-        await asyncio.wait_for(ev.wait(), 10)
+        try:
+            await asyncio.wait_for(ev.wait(), 10)
+        except TimeoutError:
+            sys.exit(f"No llegó el aviso centinela en 10 s después de «{que}»: la escucha de avisos no responde")
         del self._centinela[token]
 
     def comprobar_avisos(self, avisos, n_transacciones_que_avisan, que):
@@ -336,15 +339,17 @@ class Historia:
                     resultado.append(
                         {"tipo": "UPDATE", "tabla": tabla, "categoria": cat, "fila": etiqueta, **m}
                     )
-        await self.esperar_centinela()
+        await self.esperar_centinela(nombre)
         avisos = list(self.avisos)
+        # C1: lo esperado y lo recibido se guardan en el JSON, aparte de la guarda: comprobar.mjs los vuelve a comparar.
+        esperados = {"carta_mesa": 1, "carta_restaurante": 1} if avisa else {}
         self.comprobar_avisos(avisos, 1 if avisa else 0, nombre)
         por_canal = {}
         for canal, carga in avisos:
             por_canal.setdefault(canal, {"avisos": 0, "bytes_de_carga": 0})
             por_canal[canal]["avisos"] += 1
             por_canal[canal]["bytes_de_carga"] += len(carga.encode())
-        op = {"nombre": nombre, "origen": origen, "escrituras": resultado, "avisos": por_canal}
+        op = {"nombre": nombre, "origen": origen, "escrituras": resultado, "avisos": por_canal, "avisos_esperados": esperados}
         p["operaciones"].append(op)
         return op
 
@@ -1482,7 +1487,7 @@ async def main():
                 "update sesion_grupal set ultima_actividad_en = now() where id = $1", sid
             )
     segundos_sql = time.monotonic() - t0
-    await h.esperar_centinela()
+    await h.esperar_centinela("las 500 líneas")
     avisos_500 = len(h.avisos)
     h.comprobar_avisos(
         list(h.avisos), 500, "500 líneas"
@@ -1500,11 +1505,11 @@ async def main():
         "crecimiento_bytes": sum(despues[t] - antes[t] for t in TABLAS_500),
         "avisos_notify": avisos_500,
         "segundos_solo_sql_local": round(segundos_sql, 2),
-        "no_reproducibles": ["segundos_solo_sql_local"],
+        "no_reproducibles": ["segundos_solo_sql_local", "versiones_muertas_al_terminar_pgstattuple"],
         "versiones_muertas_al_terminar_pgstattuple": {
             t: muertas_500[t]["dead_tuple_count"] for t in TABLAS_500
         },
-        "nota": "bytes_por_linea_medidos: la línea y su reparto de esta mesa, fila por fila (promedio de las 9). crecimiento_bytes: lo que crecieron las tablas con sus índices (pg_total_relation_size, en páginas enteras de 8 KiB) al escribir 500 líneas, una transacción por línea como `orden.agregar` (línea, reparto, total y última actividad), después de un VACUUM de las cuatro tablas para que cada corrida parta igual. Crece menos que bytes_500_lineas_medidos porque las filas nuevas llenan primero los huecos libres de las páginas que ya había. segundos_solo_sql_local depende de la máquina: no es reproducible. Sólo SQL local, sin HTTP ni límite de tasa: no es la cifra de 5.6 s de la revisión de T-3.1, que pasó por la API. La orden y la sesión reciben 500 UPDATE cada una pero no crecen: PostgreSQL poda las versiones muertas de una página llena al volver a usarla (poda HOT), así que de las 500 quedan las que cuenta pgstattuple al terminar.",
+        "nota": "bytes_por_linea_medidos: la línea y su reparto de esta mesa, fila por fila (promedio de las 9). crecimiento_bytes: lo que crecieron las tablas con sus índices (pg_total_relation_size, en páginas enteras de 8 KiB) al escribir 500 líneas, una transacción por línea como `orden.agregar` (línea, reparto, total y última actividad), después de un VACUUM de las cuatro tablas para que cada corrida parta igual. Crece menos que bytes_500_lineas_medidos porque las filas nuevas llenan primero los huecos libres de las páginas que ya había. segundos_solo_sql_local depende de la máquina y versiones_muertas_al_terminar_pgstattuple de cuándo poda la base las páginas (16 y 51 en una corrida, 10 y 12 en otra, aun con el VACUUM previo): ninguno de los dos es reproducible y la página no los muestra. Sólo SQL local, sin HTTP ni límite de tasa: no es la cifra de 5.6 s de la revisión de T-3.1, que pasó por la API. La orden y la sesión reciben 500 UPDATE cada una pero no crecen: PostgreSQL poda las versiones muertas de una página llena al volver a usarla (poda HOT), así que de las 500 quedan las que cuenta pgstattuple al terminar.",
     }
 
     # (2) el personal cancela una línea confirmada (comanda abierta)
@@ -1675,6 +1680,18 @@ async def main():
             pasos[pasos.index(p) - 1]["acumulado_avisos"] if pasos.index(p) else 0
         ) + sum(avisos.values())
 
+    ops_todas = [op for p in pasos for op in p["operaciones"]] + [op_cancel, op_ref]
+    recibidos = sum(sum(d["avisos"] for d in op["avisos"].values()) for op in ops_todas)
+    esperados_t = sum(sum(op["avisos_esperados"].values()) for op in ops_todas)
+    comprobacion_avisos = {
+        "que": "En cada operación, los avisos recibidos por canal son exactamente los que deben salir según los disparadores de la base (uno por canal si alguna escritura activa uno, ninguno si no).",
+        "operaciones": len(ops_todas),
+        "avisos_esperados": esperados_t,
+        "avisos_recibidos": recibidos,
+        "cuadra": all({c: d["avisos"] for c, d in op["avisos"].items()} == op["avisos_esperados"] for op in ops_todas)
+        and avisos_500 == 2 * 500,
+        "experimento_500": {"esperados": 2 * 500, "recibidos": avisos_500},
+    }
     todas = [e for p in pasos for op in p["operaciones"] for e in op["escrituras"]]
     ins_ = [e for e in todas if e["tipo"] == "INSERT"]
     upd_ = [e for e in todas if e["tipo"] == "UPDATE"]
@@ -1971,6 +1988,7 @@ async def main():
         "decisiones": decisiones,
         "noviembre": noviembre,
         "comprobacion_updates": comprobacion_updates,
+        "comprobacion_avisos": comprobacion_avisos,
         "fuera_del_disco_no_medido": [
             "Cuánta memoria del servidor ocupa lo que guarda de cada mesa: no se midió. Se guarda 60 s mientras los avisos funcionan.",
             "Cuántos mensajes recibe cada teléfono por aviso: depende de cuántos teléfonos y procesos del servidor haya; la regla (ADR-018) es una lectura por mesa y por proceso en cada aviso, y un mensaje a cada teléfono si su versión cambió.",
