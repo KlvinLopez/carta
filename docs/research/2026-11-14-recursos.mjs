@@ -28,7 +28,13 @@ const visitasMed = bruta.tablas.sesion_grupal.filas;
 // con la palanca más grande de disco, ¿quién pasa a ser el cuello con eventos?
 const kpi = (c) => M.resumen(c, s, 1000).cifras.find((f) => f.clave === 'restaurantes_que_caben');
 const kpiBase = kpi(rec);
-const kpiAgregada = kpi({ ...rec, palancas: ['historial_gratuito_30_dias', 'analitica_agregada_por_dia'] });
+// Parte del gratuito a 30 días (propuesta), no de la política vigente: el rótulo de `resumen` habla de la política vigente y aquí se corrige
+// (lo encontró la revisión de «Historia de una mesa», 5 de diciembre).
+const kpiAgregada = {
+  ...kpi({ ...rec, palancas: ['historial_gratuito_30_dias', 'analitica_agregada_por_dia'] }),
+  nombre: 'Restaurantes registrados que caben con dos propuestas a la vez: el historial del gratuito a 30 días y la analítica contada por día (no es la política vigente de 03 §7)',
+  nota: 'parte de la propuesta de 30 días, no de 03 §7; recomendado = Hobby con avisos; peor = Hobby con sondeo; mejor = Pro de 8 procesos',
+};
 
 const porTabla = Object.entries(bruta.tablas).filter(([t]) => ['evento_analitica', 'item_orden', 'miembro_sesion', 'orden_personal', 'comanda', 'comanda_orden', 'sesion_grupal', 'llamada_mesero'].includes(t)).map(([t, v]) => ({ tabla: t, filas_por_visita: v.filas / visitasMed, heap_por_visita: v.heap / visitasMed, indices_por_visita: v.indices / visitasMed, total_por_visita: v.total / visitasMed }));
 const totalVisita = porTabla.reduce((a, x) => a + x.total_por_visita, 0);

@@ -9,7 +9,7 @@
 # deploy/vps/docker-compose.yml.
 
 # ---------- Etapa 1: la PWA (frontend/dist) ----------
-FROM node:22-slim@sha256:e9f565d32859f0cbfb52125eafe8be39390f24dac302dc3cdf566e8ba3ab21ee AS frontend
+FROM node:22-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb AS frontend
 WORKDIR /src/frontend
 ENV CI=true
 COPY frontend/package.json frontend/package-lock.json ./
@@ -36,7 +36,7 @@ ENV VITE_SW_APAGADO=$VITE_SW_APAGADO
 RUN npm run build
 
 # ---------- Etapa 2: la API ----------
-FROM python:3.12-slim@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b AS api
+FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS api
 COPY --from=ghcr.io/astral-sh/uv:0.11.32@sha256:df4cae8f3a96d175e2e5f992e597550000edbe78fdc2594d5cd8de1a217f504c /uv /uvx /bin/
 
 # PYTHONIOENCODING: con stdout no UTF-8 una ruta con acento perdería su línea de acceso.
