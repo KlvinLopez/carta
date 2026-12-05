@@ -160,10 +160,22 @@ async def test_reanudar_funciona_aunque_la_sesion_este_llena(
 
 @pytest.mark.ac("AC-01.4")
 async def test_una_cookie_de_otra_mesa_o_invalida_entra_como_nuevo(
-    cliente: AsyncClient, fabrica_mesa: Any, restaurante: Restaurante, mesa: Mesa
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    fabrica_mesa: Any,
+    restaurante: Restaurante,
+    mesa: Mesa,
 ) -> None:
     otra_mesa = await fabrica_mesa(restaurante)
-    _, de_otra_mesa = await entrar(cliente, otra_mesa.codigo_publico)
+    previa, de_otra_mesa = await entrar(cliente, otra_mesa.codigo_publico)
+    # Desde la Spec 001 (AC-34.1) quien sigue en otra mesa viva no entra: esa mesa ya se cerró
+    # (`tests/integration/test_una_mesa_a_la_vez.py` prueba la mesa viva).
+    await sesion.execute(
+        update(SesionGrupal)
+        .where(SesionGrupal.id == UUID(previa.json()["sesion"]["id"]))
+        .values(estado="cerrada")
+    )
+    await sesion.commit()
     await entrar(cliente, mesa.codigo_publico)
     respuesta, _ = await entrar(cliente, mesa.codigo_publico, de_otra_mesa)
     assert respuesta.status_code == 200

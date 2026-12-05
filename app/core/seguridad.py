@@ -12,6 +12,13 @@ miembro, su sesión y su restaurante (regla dura 5: `restaurante_id` sale de aqu
 - 401 `SIN_CREDENCIAL` sin cookie; 401 `TOKEN_EXPIRADO` vencido; 401 `TOKEN_INVALIDO`
   manipulado, mal formado o de otra audiencia. Los tres sin pistas en el cuerpo.
 
+**Token de la solicitud de entrada** (T-3.10, US-33, F3-4): quien pide entrar a una mesa no es
+miembro y puede no haber sesión. La cookie `carta_solicitud` lleva sólo el id de la solicitud y
+el de su mesa (sin alias), `aud = "carta:solicitud"`, y vence `MARGEN_SOLICITUD` después que la
+solicitud: una aprobación del último minuto todavía se recoge si el teléfono estaba bloqueado.
+Va en `Path=/api/v1/p`, no sólo en `/p/solicitud`: volver a escanear dentro de los 10 min
+recupera la misma solicitud (F3-4), y eso lo decide `POST /p/sesion/entrar` con la cookie.
+
 `invitado_actual` sólo verifica la firma: **no consulta la base**, para que el sondeo de 3 s
 pueda responder 304 desde la memoria (02 §6). Lo que depende del estado (sesión cerrada →
 410) lo decide cada servicio con la fila en la mano.
@@ -34,6 +41,9 @@ COOKIE_INVITADO = "carta_invitado"
 RUTA_COOKIE_INVITADO = "/api/v1/p"
 AUDIENCIA_INVITADO = "carta:invitado"
 EMISOR = "carta"
+COOKIE_SOLICITUD = "carta_solicitud"
+AUDIENCIA_SOLICITUD = "carta:solicitud"
+MARGEN_SOLICITUD = timedelta(minutes=10)
 # Un token con más de esto no es nuestro: la cookie nunca crece así (4 KB es el tope del
 # navegador) y no gastamos CPU en decodificarlo.
 LARGO_MAXIMO_TOKEN = 1024
@@ -139,3 +149,66 @@ def invitado_opcional(request: Request) -> Invitado | None:
         return verificar_token_invitado(token)
     except ErrorCarta:
         return None
+
+
+# ---------------------------------------------------------------------------
+# Solicitud de entrada (T-3.10)
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class PaseSolicitud:
+    """Lo que afirma la cookie `carta_solicitud`, ya verificado."""
+
+    solicitud_id: UUID
+    mesa_id: UUID
+
+
+def emitir_token_solicitud(
+    pase: PaseSolicitud, vence_en: datetime, *, ahora: datetime | None = None
+) -> str:
+    momento = ahora or _ahora()
+    carga: dict[str, Any] = {
+        "iss": EMISOR,
+        "aud": AUDIENCIA_SOLICITUD,
+        "sub": str(pase.solicitud_id),
+        "mid": str(pase.mesa_id),
+        "iat": int(momento.timestamp()),
+        "exp": int((vence_en + MARGEN_SOLICITUD).timestamp()),
+    }
+    return jwt.encode(carga, settings.SECRET_KEY, algorithm=settings.JWT_ALGORITMO)
+
+
+def pase_de_solicitud(request: Request) -> PaseSolicitud | None:
+    """El pase de la cookie `carta_solicitud`, o `None` si no hay o no vale (vencido,
+    manipulado o de otra audiencia): para quien la lee, las tres cosas son «no hay»."""
+    token = request.cookies.get(COOKIE_SOLICITUD)
+    if not token or len(token) > LARGO_MAXIMO_TOKEN:
+        return None
+    try:
+        carga = jwt.decode(
+            token,
+            settings.SECRET_KEY,
+            algorithms=[settings.JWT_ALGORITMO],
+            audience=AUDIENCIA_SOLICITUD,
+            issuer=EMISOR,
+            options={"require": ["exp", "iat", "iss", "aud", "sub", "mid"]},
+        )
+        return PaseSolicitud(UUID(str(carga["sub"])), UUID(str(carga["mid"])))
+    except (jwt.PyJWTError, ValueError, TypeError):
+        return None
+
+
+def poner_cookie_solicitud(
+    response: Response, token: str, vence_en: datetime, *, ahora: datetime | None = None
+) -> None:
+    restante = (vence_en + MARGEN_SOLICITUD) - (ahora or _ahora())
+    response.set_cookie(
+        COOKIE_SOLICITUD,
+        token,
+        max_age=max(int(restante.total_seconds()), 1),
+        path=RUTA_COOKIE_INVITADO,
+        secure=True,
+        httponly=True,
+        samesite="lax",
+    )

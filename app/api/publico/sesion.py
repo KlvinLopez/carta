@@ -10,6 +10,7 @@ manda en `If-None-Match`; con 304 conserva lo que ya pintó.
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Request, Response
+from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.contrato import RespuestaEventos, respuestas_de_linea
@@ -21,11 +22,15 @@ from app.core.errores import ErrorCarta
 from app.core.seguridad import (
     Invitado,
     emitir_token_invitado,
+    emitir_token_solicitud,
     invitado_actual,
     invitado_opcional,
+    pase_de_solicitud,
     poner_cookie_invitado,
+    poner_cookie_solicitud,
 )
 from app.db import get_db_session
+from app.schemas.ciclo import SolicitudEstado
 from app.schemas.comun import errores
 from app.schemas.linea import MensajeLinea
 from app.schemas.sesion import (
@@ -38,7 +43,7 @@ from app.schemas.sesion import (
     SesionEstado,
     SesionResumen,
 )
-from app.services import analitica, avisos
+from app.services import analitica, avisos, entrada
 from app.services import sesion as servicio
 
 SIN_CACHE = "private, no-store"
@@ -47,41 +52,93 @@ SIN_CACHE = "private, no-store"
 router_entrar = APIRouter(route_class=RutaEntrar)
 
 
+def respuesta_de_solicitud(estado: entrada.EstadoSolicitud) -> SolicitudEstado:
+    return SolicitudEstado(
+        estado=estado.estado,  # type: ignore[arg-type]  # lista cerrada en la base (CHECK)
+        motivo=estado.solicitud.motivo,  # type: ignore[arg-type]
+        alias=estado.solicitud.alias,
+        mesa_numero=estado.mesa_numero,
+        restaurante_nombre=estado.restaurante.nombre,
+        restaurante_slug=estado.restaurante.slug,
+        vence_en=estado.solicitud.vence_en,
+    )
+
+
 @router_entrar.post(
-    "/sesion/entrar", response_model=EntrarRespuesta, responses=errores(404, 409, 410)
+    "/sesion/entrar",
+    response_model=EntrarRespuesta,
+    responses={
+        202: {
+            "model": SolicitudEstado,
+            "description": (
+                "Quedó (o ya estaba) una solicitud de entrada pendiente: no es miembro. Emite "
+                "la cookie `carta_solicitud`; la pantalla de espera pregunta `GET /p/solicitud`."
+            ),
+        },
+        **errores(403, 404, 409, 410),
+    },
 )
 async def entrar(
     cuerpo: EntrarCuerpo,
     request: Request,
     response: Response,
     sesion: AsyncSession = Depends(get_db_session),
-) -> EntrarRespuesta:
+) -> EntrarRespuesta | JSONResponse:
     """Crea o reanuda la sesión de la mesa y emite la cookie `carta_invitado` (6 h).
 
     404 `MESA_NO_ENCONTRADA` para un código desconocido, revocado o de una mesa o restaurante
-    dados de baja, siempre con el mismo cuerpo (AC-01.3, AC-21.3); 409 `SESION_LLENA` con 12
-    comensales (AC-02.5). Una cookie vigente de esta misma sesión reanuda al miembro (AC-01.4);
-    una vieja o ajena se ignora y se entra como comensal nuevo."""
+    dados de baja, siempre con el mismo cuerpo (AC-01.3, AC-21.3). Una cookie vigente de un
+    miembro de esta misma sesión lo reanuda siempre (AC-01.4); una vieja o ajena se ignora.
+
+    **Ciclo de la mesa (Spec 001, T-3.10)**, para quien no es miembro, sin crear nada:
+    409 `YA_EN_OTRA_MESA` si su cookie es de otra mesa abierta sin pagar (AC-34.1;
+    `detalles`: `mesa_numero` y `restaurante`); 409 `MESA_CERRANDO_CUENTA` con la cuenta de la
+    mesa cerrada (AC-29.5); 409 `SESION_LLENA` en el máximo de comensales (AC-33.7); 403
+    `RESTAURANTE_CERRADO` fuera de horario si el restaurante rechaza (AC-38.2); 409
+    `MESA_OCUPADA` con el tope de solicitudes (AC-33.4). Con la entrada cerrada o fuera de
+    horario, 409 `SOLICITUD_NECESARIA` (`detalles.motivo`) si falta `alias`; con `alias`, 202
+    con la solicitud y la cookie `carta_solicitud` (AC-33.2). Los rechazos traen en
+    `detalles.restaurante` el `slug` para mostrar el menú."""
     # También registra el evento `scan` (T-2.3), sin cambiar la descripción publicada.
-    entrada = await servicio.entrar(sesion, cuerpo.codigo_mesa, invitado_opcional(request))
-    poner_cookie_invitado(response, emitir_token_invitado(entrada.invitado))
+    resultado = await entrada.entrar(
+        sesion,
+        cuerpo.codigo_mesa,
+        invitado_opcional(request),
+        alias=cuerpo.alias,
+        pase=pase_de_solicitud(request),
+    )
+    if isinstance(resultado, entrada.Pendiente):
+        solicitud = resultado.solicitud
+        estado = entrada.EstadoSolicitud(
+            solicitud, "pendiente", resultado.mesa.numero, resultado.restaurante
+        )
+        cuerpo_202 = respuesta_de_solicitud(estado)
+        pendiente = JSONResponse(
+            cuerpo_202.model_dump(mode="json"),
+            status_code=202,
+            headers={"Cache-Control": SIN_CACHE},
+        )
+        token = emitir_token_solicitud(resultado.pase, solicitud.vence_en)
+        poner_cookie_solicitud(pendiente, token, solicitud.vence_en)
+        return pendiente
+    poner_cookie_invitado(response, emitir_token_invitado(resultado.invitado))
     response.headers["Cache-Control"] = SIN_CACHE
-    mesa_id = entrada.mesa.id
+    mesa_id = resultado.mesa.id
     respuesta = EntrarRespuesta(
         sesion=SesionResumen(
-            id=entrada.sesion.id,
-            estado=entrada.sesion.estado,  # type: ignore[arg-type]  # viva: `unirse` lo garantiza
-            mesa=MesaDeSesion.model_validate(entrada.mesa),
-            restaurante=RestauranteDeSesion.model_validate(entrada.restaurante),
+            id=resultado.sesion.id,
+            estado=resultado.sesion.estado,  # type: ignore[arg-type]  # viva: bloqueada viva
+            mesa=MesaDeSesion.model_validate(resultado.mesa),
+            restaurante=RestauranteDeSesion.model_validate(resultado.restaurante),
         ),
-        miembro=MiembroRespuesta.model_validate(entrada.miembro),
+        miembro=MiembroRespuesta.model_validate(resultado.miembro),
     )
     # Evento `scan` (US-24): siempre el del miembro nuevo y, al reanudar, uno por miembro y
     # minuto (recargar la bienvenida no escribe una fila cada vez). Va al final, después del `commit()` de `entrar` y de leer todo lo que
     # la respuesta necesita: si la analítica falla, su `rollback()` expira las filas cargadas
     # y leerlas después sería E/S implícita (500 `MissingGreenlet`, regla 21 de `/pruebas`).
     nuevo_scan = limites.scan_por_miembro.intentar(str(respuesta.miembro.id)) is None
-    if nuevo_scan or not entrada.reanudada:
+    if nuevo_scan or not resultado.reanudada:
         await analitica.registrar_scan(
             sesion,
             restaurante_id=respuesta.sesion.restaurante.id,
