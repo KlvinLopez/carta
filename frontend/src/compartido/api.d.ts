@@ -355,11 +355,12 @@ export interface paths {
         put?: never;
         /**
          * Llama al mesero (una por minuto por sesión, `Idempotency-Key`)
-         * @description Llama al mesero (una por minuto por sesión, `Idempotency-Key`)
-         *
-         *     Contrato de T-3.0; la implementa **T-3.3**. Hasta entonces responde 404.
+         * @description Avisa al personal que la mesa lo necesita (AC-12.3). Vale en cualquier momento, también
+         *     con la cuenta cerrada. 429 `LLAMADA_RECIENTE` si la mesa ya llamó hace menos de 60 s
+         *     (`Retry-After`; no es el límite general `DEMASIADAS_PETICIONES`); 403 `FUERA_DE_LA_MESA`;
+         *     410 `SESION_CERRADA`.
          */
-        post: operations["contrato_post__llamar_mesero_api_v1_p_llamar_mesero_post"];
+        post: operations["llamar_mesero_api_v1_p_llamar_mesero_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5409,10 +5410,11 @@ export interface operations {
             };
         };
     };
-    contrato_post__llamar_mesero_api_v1_p_llamar_mesero_post: {
+    llamar_mesero_api_v1_p_llamar_mesero_post: {
         parameters: {
             query?: never;
             header?: {
+                /** @description Una clave por intento de llamar. Repetirla (mientras sea una de las tres últimas del comensal y tenga menos de 24 h) devuelve la llamada original con `Idempotent-Replay: true` y no crea otra. */
                 "Idempotency-Key"?: string | null;
             };
             path?: never;
@@ -5440,6 +5442,15 @@ export interface operations {
             };
             /** @description Falta la credencial o expiró */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5483,7 +5494,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
-            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            /** @description `LLAMADA_RECIENTE`: la sesión ya llamó en los últimos 60 s (de cualquier miembro). Lleva `Retry-After` (1–60 s) y `detalles.espera_s`; no es el límite general `DEMASIADAS_PETICIONES`, que también puede responder. */
             429: {
                 headers: {
                     [name: string]: unknown;

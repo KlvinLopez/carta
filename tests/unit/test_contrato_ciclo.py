@@ -365,6 +365,7 @@ RUTAS_DE_CONTRATO = [
     # Ya implementadas: cada tarea saca aquí la suya (y la prueba con datos reales).
     if r not in {f"{P}/sesion", f"{P}/sesion/eventos"}  # T-2.1, T-3.20
     and not r.startswith(f"{P}/orden/")  # T-3.2
+    and r != f"{P}/llamar-mesero"  # T-3.3
     and r not in {f"{P}/solicitud", f"{P}/mesa/salir"}  # T-3.10
 ]
 
