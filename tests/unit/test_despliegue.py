@@ -714,7 +714,7 @@ def test_la_guia_del_borde_genera_el_secreto_despues_de_todo_lo_que_se_copia() -
     seccion = guia[guia.index("## K. La cabecera secreta del borde") :]
     siguiente = seccion.find("\n## ", 1)
     seccion = seccion if siguiente == -1 else seccion[:siguiente]
-    hasta_pegar = seccion[: seccion.index("4. **Vacía el portapapeles")]
+    hasta_pegar = seccion[: seccion.index("4. **Comprueba que la regla es de petición")]
     bloques = re.findall(r"```[a-z]*\n(.*?)```", hasta_pegar, re.DOTALL)
     generan = [i for i, b in enumerate(bloques) if "Set-Clipboard" in b or "pbcopy" in b]
     copian = [i for i, b in enumerate(bloques) if i not in generan]
@@ -727,5 +727,41 @@ def test_la_guia_del_borde_genera_el_secreto_despues_de_todo_lo_que_se_copia() -
     assert "escribe** el nombre `SECRETO_DEL_BORDE`" in hasta_pegar
     assert "64 caracteres" in hasta_pegar[pegar:]
     # La rotación espera a que el borde propague antes de quitar el valor viejo (B3).
-    rotacion = seccion[seccion.index("6. **Rotar el secreto") :]
+    rotacion = seccion[seccion.index("7. **Rotar el secreto") :]
     assert rotacion.index("Espera unos minutos") < rotacion.index("⋮ → Delete")
+
+
+def test_la_guia_del_borde_exige_regla_de_peticion_y_lo_comprueba() -> None:
+    """T-2.8 (ronda 2, B6): en staging y en producción las reglas se crearon como de
+    **respuesta** y entregaban el secreto a cualquiera. La guía nombra «Request Header
+    Transform», avisa contra la de respuesta y comprueba, en Windows y en Mac y para los dos
+    dominios, que ninguna respuesta trae la cabecera."""
+    guia = (RAIZ / "deploy" / "railway" / "README.md").read_text(encoding="utf-8")
+    seccion = guia[guia.index("## K. La cabecera secreta del borde") :]
+    assert "Request Header Transform Rule" in seccion
+    assert "Response Header Transform Rule" in seccion  # el aviso de no elegirla
+    comprobacion = seccion[seccion.index("4. **Comprueba que la regla es de petición") :]
+    comprobacion = comprobacion[: comprobacion.index("5. **Vacía el portapapeles")]
+    assert "Request Header Transform Rules" in comprobacion
+    assert ".Headers.ContainsKey('X-Carta-Borde')" in comprobacion
+    assert "grep -ci x-carta-borde" in comprobacion
+    for dominio in ("https://staging.carta.cooking/health", "https://carta.cooking/health"):
+        assert dominio in comprobacion, dominio
+    assert "valor nuevo" in comprobacion
+    # La expresión de producción no es la de staging (se parecen).
+    assert "sin** `staging`" in seccion
+
+
+def test_borde_mjs_comprueba_la_regla_antes_de_medir() -> None:
+    """B6: el guion pide /health por el borde y sale con 1 si la respuesta trae la cabecera,
+    sin imprimir su valor ni su largo; lo hace antes de cualquier medición."""
+    texto = (RAIZ / "pruebas" / "carga" / "local" / "borde" / "borde.mjs").read_text(
+        encoding="utf-8"
+    )
+    assert "await comprobarRegla();" in texto
+    assert texto.index("await comprobarRegla();") < texto.index("await directo()")
+    funcion = texto[texto.index("async function comprobarRegla") :]
+    funcion = funcion[: funcion.index("\n}\n") + 3]
+    assert '"x-carta-borde"' in funcion and "process.exit(1)" in funcion
+    assert "Request Header Transform" in funcion
+    assert ".length" not in funcion and "r.cabeceras[" not in funcion

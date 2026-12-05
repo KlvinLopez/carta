@@ -132,7 +132,7 @@ class Settings(BaseSettings):
     # sellado en la plataforma (guía en `deploy/README.md`). Vacío = la IP es el par de la
     # conexión: sólo en desarrollo y pruebas; en staging y producción el arranque falla sin él.
     SECRETO_DEL_BORDE: SecretStr | None = None
-    # Sólo mientras se rota (guía, paso K.6): el valor nuevo, que la API acepta junto al vigente
+    # Sólo mientras se rota (guía, paso K.7): el valor nuevo, que la API acepta junto al vigente
     # para que ningún comensal caiga en el cubo «directo» durante el cambio. Vacío fuera de eso.
     SECRETO_DEL_BORDE_NUEVO: SecretStr | None = None
 

@@ -21,6 +21,8 @@
 //   node borde.mjs --base https://staging.carta.cooking --prueba directo --conectar abc.up.railway.app --workers 2
 //   node borde.mjs --base https://staging.carta.cooking --prueba borde --codigos $CODIGOS --comensales 52
 //   SECRETO_DEL_BORDE=… node borde.mjs --base http://127.0.0.1:8000 --prueba directo --workers 2
+// Antes de medir pide /health por el borde: si la respuesta trae X-Carta-Borde, la regla de
+// Cloudflare es de respuesta (el secreto está expuesto) y sale con 1 sin imprimir el valor.
 // Imprime una línea JSON con el resultado y `cumple`; sale con 0 si cumple, 1 si no, 2 si se niega.
 import http from "node:http";
 import https from "node:https";
@@ -139,6 +141,21 @@ async function borde() {
   return { prueba: "borde", base: BASE.host, comensales: COMENSALES, mesas: codigos.length, duracion_s: DURACION, estados, cumple: !estados[429] && !estados[0] && (estados[200] ?? 0) > 0 };
 }
 
+// Antes de medir (revisión de T-2.8, ronda 2, B6): la regla de Cloudflare debe ser de PETICIÓN.
+// Si es de respuesta, el origen nunca recibe la cabecera y cada respuesta entrega el secreto a
+// cualquiera. Sólo se mira si la cabecera está; nunca se imprime su valor ni su largo.
+async function comprobarRegla() {
+  const r = await pedir("GET", "/health");
+  if (r.estado === 0) negarse(`No se pudo pedir /health por ${BASE.host}: ${r.error}`);
+  if (Object.prototype.hasOwnProperty.call(r.cabeceras ?? {}, "x-carta-borde")) {
+    console.error(
+      "la regla de Cloudflare es de respuesta: el secreto está expuesto; rehazla como Request Header Transform y genera valores nuevos",
+    );
+    process.exit(1);
+  }
+}
+
+await comprobarRegla();
 const resultado = PRUEBA === "directo" ? await directo() : await borde();
 console.log(JSON.stringify(resultado));
 process.exit(resultado.cumple ? 0 : 1);

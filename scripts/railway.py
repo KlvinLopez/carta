@@ -121,7 +121,7 @@ DEBEN_ESTAR_SELLADAS = frozenset(
 # `VARIABLES_NO_SECRETAS`). La cabecera del borde (T-2.8): sin ella la API de staging no
 # arranca; la crea Calvin (deploy/railway/README.md, §K).
 SECRETOS_OBLIGATORIOS: dict[str, str] = {"SECRETO_DEL_BORDE": "api"}
-# Secretos que sólo existen durante una rotación (paso K.6): si siguen ahí, `estado` avisa de que
+# Secretos que sólo existen durante una rotación (paso K.7): si siguen ahí, `estado` avisa de que
 # la rotación quedó a medias. Igual que arriba: sólo se mira el nombre.
 SECRETOS_DE_ROTACION: dict[str, str] = {"SECRETO_DEL_BORDE_NUEVO": "api"}
 
@@ -789,7 +789,7 @@ def avisos(
         for nombre in (rotaciones_a_medias or {}).get(servicio.nombre, []):
             lista.append(
                 f"{servicio.nombre}: {nombre} sigue puesta: la rotación quedó a medias "
-                "(termínala con deploy/railway/README.md, paso K.6)"
+                "(termínala con deploy/railway/README.md, paso K.7)"
             )
     return lista
 
