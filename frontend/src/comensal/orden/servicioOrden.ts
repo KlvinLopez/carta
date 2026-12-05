@@ -31,21 +31,31 @@ export interface ServicioOrden {
   llamarMesero(clave: string, signal?: AbortSignal): Promise<LlamadaRespuesta>;
 }
 
+const ESTADOS_ORDEN = ['armando', 'confirmada', 'enviada', 'cerrada'];
+const esNumero = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+
+/** Forma completa de una orden: también la que sale de `localStorage` (que cualquiera puede haber tocado). */
 export function esMiOrden(v: unknown): v is MiOrden {
   return (
     esObjetoJson(v) &&
     esTextoJson(v.id) &&
     esTextoJson(v.estado) &&
-    typeof v.subtotal === "number" &&
+    ESTADOS_ORDEN.includes(v.estado) &&
+    esNumero(v.subtotal) &&
     Array.isArray(v.items) &&
     v.items.every(
       (i) =>
         esObjetoJson(i) &&
         esTextoJson(i.id) &&
+        esTextoJson(i.platillo_id) &&
         esTextoJson(i.nombre) &&
-        typeof i.cantidad === "number" &&
-        typeof i.precio_unitario === "number" &&
-        typeof i.subtotal === "number",
+        typeof i.cantidad === 'number' &&
+        Number.isInteger(i.cantidad) &&
+        i.cantidad >= 1 &&
+        i.cantidad <= 99 &&
+        (i.notas === undefined || i.notas === null || esTextoJson(i.notas)) &&
+        esNumero(i.precio_unitario) &&
+        esNumero(i.subtotal),
     )
   );
 }

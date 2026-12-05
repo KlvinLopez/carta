@@ -1,8 +1,7 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import {
   Avatar,
-  AvatarGrupo,
   Boton,
   HojaInferior,
   Ilustracion,
@@ -66,6 +65,15 @@ export function HojaOrden({
   const confirmada = orden?.estado === "confirmada";
   const comandas = estado?.comandas ?? [];
   const ultima = comandas.length > 0 ? comandas[comandas.length - 1]! : null;
+  // Al confirmar o deshacer desaparece el botón que tenía el foco: pasa a la sección de mi orden, que anuncia el cambio.
+  const refOrden = useRef<HTMLElement>(null);
+  const estadoPrevio = useRef(orden?.estado);
+  useEffect(() => {
+    const cambio = estadoPrevio.current !== orden?.estado;
+    estadoPrevio.current = orden?.estado;
+    const foco = document.activeElement;
+    if (cambio && abierta && (!foco || foco === document.body || !foco.isConnected)) refOrden.current?.focus();
+  }, [orden?.estado, abierta]);
   return (
     <HojaInferior
       abierta={abierta}
@@ -83,7 +91,7 @@ export function HojaOrden({
         {estado && <SesionGrupal estado={estado} />}
 
         {(armando || confirmada) && orden ? (
-          <section aria-label="Mi orden" className={estilos.seccion}>
+          <section aria-label="Mi orden" className={estilos.seccion} ref={refOrden} tabIndex={-1}>
             <ul className={estilos.items}>
               {orden.items.map((i) => (
                 <FilaItem
@@ -130,7 +138,7 @@ export function HojaOrden({
             )}
           </section>
         ) : (
-          <section aria-label="Mi orden" className={estilos.seccion}>
+          <section aria-label="Mi orden" className={estilos.seccion} ref={refOrden} tabIndex={-1}>
             <p className={estilos.vacio}>
               {ultima
                 ? "Tu ronda ya salió. ¿Quieres algo más?"
@@ -243,14 +251,16 @@ function FilaItem({
 export function SesionGrupal({ estado }: { estado: SesionEstado }) {
   const [elegido, setElegido] = useState<string | null>(null);
   const idLista = useId();
-  const otro = estado.miembros.find((m) => m.id === elegido) ?? null;
+  // Un retirado ya no está en la mesa: no se pinta (el servidor aún lo manda en `miembros`).
+  const visibles = estado.miembros.filter((m) => (m.estado as string) !== "retirado");
+  const otro = visibles.find((m) => m.id === elegido) ?? null;
   return (
     <section aria-label="La mesa" className={estilos.seccion}>
       <p className={estilos.listos} role="status">
         {estado.listos} de {estado.total_miembros} listos
       </p>
-      <AvatarGrupo etiqueta="Comensales en la mesa">
-        {estado.miembros.map((m) => (
+      <div className={estilos.avatares} role="group" aria-label="Comensales en la mesa">
+        {visibles.map((m) => (
           <button
             key={m.id}
             type="button"
@@ -269,7 +279,7 @@ export function SesionGrupal({ estado }: { estado: SesionEstado }) {
             />
           </button>
         ))}
-      </AvatarGrupo>
+      </div>
       <div id={idLista} aria-live="polite">
         {otro && (
           <div className={estilos.consulta}>
@@ -307,7 +317,7 @@ function EstadoRonda({
   comandas: NonNullable<SesionEstado["comandas"]>;
 }) {
   return (
-    <section aria-label="Las rondas de la mesa" className={estilos.seccion}>
+    <section aria-label="Las rondas de la mesa" className={estilos.seccion} role="status">
       <ul className={estilos.rondas}>
         {comandas.map((c) => (
           <li key={c.id} className={estilos.ronda} data-estado={c.estado}>

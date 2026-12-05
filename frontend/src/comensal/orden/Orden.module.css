@@ -48,6 +48,11 @@
   margin: 0;
   font-weight: 600;
 }
+.avatares {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--esp-2);
+}
 .avatarBoton {
   min-width: 44px;
   min-height: 44px;
@@ -191,8 +196,14 @@
   background: var(--crema);
   box-shadow: var(--sombra-navegacion);
 }
-.pieAgregar {
-  flex: 1;
+.pie {
+  flex-wrap: wrap;
+}
+.pie .pieAgregar {
+  flex: 1 1 12rem;
+  min-width: 0;
+  white-space: normal; /* con el texto al 200 % el botón crece en alto en vez de cortarse */
+  text-align: center;
 }
 .agregado {
   margin: 0;

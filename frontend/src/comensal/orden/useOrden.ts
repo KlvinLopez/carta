@@ -36,6 +36,8 @@ export interface PropsUseOrden {
   almacen?: AlmacenOrden;
   /** El servidor dijo 410: la mesa se cerró. */
   alCerrarse?: () => void;
+  /** La mesa ya no vale (cerrada o inexistente, por el canal o por una acción): se borra la copia local. */
+  mesaCerrada?: boolean;
 }
 
 const centavos = (pesos: number) => Math.round(pesos * 100);
@@ -70,10 +72,19 @@ function preciosCambiados(antes: MiOrden | null, ahora: MiOrden) {
   });
 }
 
-const nuevaClave = () =>
-  typeof crypto !== "undefined" && "randomUUID" in crypto
-    ? crypto.randomUUID()
-    : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+/** `Idempotency-Key`: `randomUUID`, o 128 bits de `getRandomValues` (nunca `Math.random`). */
+const nuevaClave = () => {
+  const c = globalThis.crypto;
+  if (typeof c.randomUUID === 'function') return c.randomUUID();
+  const bytes = c.getRandomValues(new Uint8Array(16));
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+};
+
+/** Fallos que se reintentan con la misma clave: red, 408, 429 y 5xx. El resto es una respuesta definitiva. */
+const esTransitorio = (error: unknown) => {
+  const clase = claseDeError(error);
+  return clase === 'sin_conexion' || clase === 'limite' || (error instanceof ErrorApi && error.estado >= 500);
+};
 
 /**
  * La orden del comensal. La verdad está en el servidor: llega con el estado de la mesa (`mi_orden`, por el canal) y
@@ -85,17 +96,50 @@ export function useOrden({
   servicio,
   almacen = almacenOrdenLocal,
   alCerrarse,
+  mesaCerrada = false,
 }: PropsUseOrden) {
   const [orden, setOrden] = useState<MiOrden | null>(() =>
     sesionId ? almacen.leer(sesionId) : null,
   );
   const [aviso, setAviso] = useState<AvisoOrden | null>(null);
   const [ocupado, setOcupado] = useState(false);
-  const [llamadaHasta, setLlamadaHasta] = useState<number | null>(null);
+  // C5: el enfriamiento de la llamada sobrevive a recargar (el servidor sigue limitando); `sessionStorage`, por sesión.
+  const claveLlamadaGuardada = sesionId ? `carta:llamada:v1:${sesionId}` : null;
+  const [llamadaHasta, setLlamadaHastaCrudo] = useState<number | null>(null);
+  // La sesión llega con la entrada (no al montar): al conocerla se recupera el enfriamiento que quedara guardado.
+  useEffect(() => {
+    try {
+      const v = claveLlamadaGuardada ? Number(sessionStorage.getItem(claveLlamadaGuardada)) : 0;
+      setLlamadaHastaCrudo(v > Date.now() ? v : null);
+      setAhora(Date.now());
+    } catch {
+      setLlamadaHastaCrudo(null);
+    }
+  }, [claveLlamadaGuardada]);
+  const setLlamadaHasta = useCallback(
+    (hasta: number | null) => {
+      setLlamadaHastaCrudo(hasta);
+      try {
+        if (claveLlamadaGuardada) {
+          if (hasta === null) sessionStorage.removeItem(claveLlamadaGuardada);
+          else sessionStorage.setItem(claveLlamadaGuardada, String(hasta));
+        }
+      } catch {
+        // Sin almacenamiento: la cuenta atrás sólo vive en memoria.
+      }
+    },
+    [claveLlamadaGuardada],
+  );
   const [ahora, setAhora] = useState(() => Date.now());
   const enVuelo = useRef(0);
   const ordenRef = useRef(orden);
   ordenRef.current = orden;
+  /** Lo último que confirmó el servidor: a eso se vuelve si una acción falla (nunca al optimista de otra). */
+  const servidorRef = useRef<MiOrden | null>(orden);
+  /** Las acciones sobre la orden salen una tras otra: la respuesta más lenta no pisa a la más nueva. */
+  const cola = useRef<Promise<unknown>>(Promise.resolve());
+  const ultimaSesion = useRef<string | null>(sesionId);
+  if (sesionId) ultimaSesion.current = sesionId;
   const claveConfirmar = useRef<string | null>(null);
   const claveLlamada = useRef<string | null>(null);
   const alCerrarseRef = useRef(alCerrarse);
@@ -105,13 +149,24 @@ export function useOrden({
   useEffect(() => {
     if (!sesionId) return;
     almacen.purgarOtras(sesionId);
-    setOrden(almacen.leer(sesionId));
+    const guardada = almacen.leer(sesionId);
+    servidorRef.current = guardada;
+    setOrden(guardada);
     setAviso(null);
     claveConfirmar.current = null;
   }, [sesionId, almacen]);
 
+  // La mesa se cerró (por el canal o por una acción): la copia local, con notas libres, no se queda en el teléfono.
+  useEffect(() => {
+    if (!mesaCerrada || !ultimaSesion.current) return;
+    almacen.borrar(ultimaSesion.current);
+    servidorRef.current = null;
+    setOrden(null);
+  }, [mesaCerrada, almacen]);
+
   const poner = useCallback(
     (nueva: MiOrden | null) => {
+      servidorRef.current = nueva;
       setOrden(nueva);
       if (!sesionId) return;
       if (nueva && nueva.estado === "armando" && nueva.items.length > 0)
@@ -122,15 +177,16 @@ export function useOrden({
   );
 
   // Lo que dice el canal. Con una acción en vuelo se espera su respuesta, que es más nueva.
+  // `mi_orden` ausente (`undefined`: el servidor aún no la llena) no toca nada; `null` es «no tengo orden» y sí la borra.
+  // C4: una lectura del canal que empezó antes de una escritura propia y llega después puede pintar un instante datos
+  // viejos; la respuesta de la escritura (o el siguiente aviso) lo corrige, y por eso no se descarta aquí.
   const deLaMesa = estado?.mi_orden ?? null;
-  const huellaMesa = estado ? JSON.stringify(estado.mi_orden ?? null) : null;
+  const huellaMesa = estado && estado.mi_orden !== undefined ? JSON.stringify(estado.mi_orden) : null;
   useEffect(() => {
     if (huellaMesa === null || enVuelo.current > 0) return;
-    const cambios = deLaMesa
-      ? preciosCambiados(ordenRef.current, deLaMesa)
-      : [];
+    const cambios = deLaMesa ? preciosCambiados(ordenRef.current, deLaMesa) : [];
     poner(deLaMesa);
-    if (cambios.length > 0) setAviso({ tipo: "precio", cambios });
+    if (cambios.length > 0) setAviso({ tipo: 'precio', cambios });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `huellaMesa` es la huella de `deLaMesa`
   }, [huellaMesa]);
 
@@ -161,31 +217,40 @@ export function useOrden({
     [sesionId, almacen],
   );
 
-  /** Una acción sobre la orden: `optimista` se pinta al instante y se revierte si el servidor la rechaza. */
+  /**
+   * Una acción sobre la orden: `optimista` se pinta al instante. Las acciones se encolan; sólo la última en responder
+   * pinta la respuesta, y un fallo vuelve a lo último que confirmó el servidor. `reinicia` anula la clave de confirmar
+   * (cualquier cambio de la orden la vuelve otra confirmación).
+   */
   const accion = useCallback(
-    async (
-      llamar: () => Promise<MiOrden>,
-      optimista?: MiOrden,
-    ): Promise<boolean> => {
-      const previa = ordenRef.current;
+    (llamar: () => Promise<MiOrden>, optimista?: MiOrden, { reinicia = true, alFallar }: { reinicia?: boolean; alFallar?: (error: unknown) => void } = {}): Promise<boolean> => {
       enVuelo.current += 1;
       setOcupado(true);
       setAviso(null);
       if (optimista) setOrden(optimista);
-      try {
-        const nueva = await llamar();
-        const cambios = preciosCambiados(previa, nueva);
-        poner(nueva);
-        if (cambios.length > 0) setAviso({ tipo: "precio", cambios });
-        return true;
-      } catch (error) {
-        setOrden(previa);
-        fallar(error);
-        return false;
-      } finally {
-        enVuelo.current -= 1;
-        if (enVuelo.current === 0) setOcupado(false);
-      }
+      const turno = cola.current.then(async () => {
+        try {
+          const nueva = await llamar();
+          if (reinicia) claveConfirmar.current = null;
+          const cambios = preciosCambiados(servidorRef.current, nueva);
+          servidorRef.current = nueva;
+          if (enVuelo.current === 1) {
+            poner(nueva);
+            if (cambios.length > 0) setAviso({ tipo: 'precio', cambios });
+          }
+          return true;
+        } catch (error) {
+          alFallar?.(error);
+          if (enVuelo.current === 1) setOrden(servidorRef.current);
+          fallar(error);
+          return false;
+        } finally {
+          enVuelo.current -= 1;
+          if (enVuelo.current === 0) setOcupado(false);
+        }
+      });
+      cola.current = turno;
+      return turno;
     },
     [poner, fallar],
   );
@@ -244,7 +309,14 @@ export function useOrden({
     }
     // La misma clave en cada reintento de esta confirmación: un doble toque o un corte no la duplican.
     claveConfirmar.current ??= nuevaClave();
-    const ok = await accion(() => servicio.confirmar(claveConfirmar.current!));
+    const clave = claveConfirmar.current;
+    const ok = await accion(() => servicio.confirmar(clave), undefined, {
+      reinicia: false,
+      // Sólo un fallo transitorio conserva la clave: un 4xx definitivo es otra confirmación en el siguiente intento.
+      alFallar: (error) => {
+        if (!esTransitorio(error)) claveConfirmar.current = null;
+      },
+    });
     if (ok) claveConfirmar.current = null;
     return ok;
   }, [accion, servicio]);
@@ -263,7 +335,7 @@ export function useOrden({
       if (ya >= llamadaHasta) setLlamadaHasta(null);
     }, 1000);
     return () => clearInterval(t);
-  }, [llamadaHasta]);
+  }, [llamadaHasta, setLlamadaHasta]);
 
   const llamarMesero = useCallback(async () => {
     claveLlamada.current ??= nuevaClave();
@@ -275,7 +347,8 @@ export function useOrden({
       setAviso(null);
       return true;
     } catch (error) {
-      if (claseDeError(error) === "limite") {
+      // El límite general (`DEMASIADAS_PETICIONES`) no es el enfriamiento de la llamada: avisa, sin cuenta atrás.
+      if (claseDeError(error) === "limite" && !(error instanceof ErrorApi && error.codigo === "DEMASIADAS_PETICIONES")) {
         const espera =
           error instanceof ErrorApi && error.reintentarEn
             ? error.reintentarEn * 1000
@@ -286,7 +359,7 @@ export function useOrden({
       } else fallar(error);
       return false;
     }
-  }, [servicio, fallar]);
+  }, [servicio, fallar, setLlamadaHasta]);
 
   const segundosDeLlamada =
     llamadaHasta === null

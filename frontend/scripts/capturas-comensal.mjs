@@ -68,10 +68,31 @@ try {
   import { CODIGO_SEMILLA, crearServicioEntradaSimulado, errorSimulado } from './mocks/servicioEntradaSimulado';
   import { crearMenuSemilla, crearServicioMenuSimulado } from './mocks/servicioMenuComensalSimulado';
   import { crearServicioPlatilloSimulado } from './mocks/servicioPlatilloSimulado';
+  import { MemoryRouter, Route, Routes } from 'react-router-dom';
+  import { SesionMesa } from './comensal/SesionMesa';
+  import { crearServicioOrdenSimulado, PLATILLO_A, PLATILLO_B } from './mocks/servicioOrdenSimulado';
   
   const p = new URLSearchParams(location.search).get('p');
   const idDe = (nombre) => crearMenuSemilla().categorias.flatMap((c) => c.platillos).find((x) => x.nombre === nombre).id;
-  if (p && p.startsWith('platillo-')) {
+  if (p && p.startsWith('orden-')) {
+    // Mi orden (T-3.5): la mesa completa con el servicio de orden simulado. \`orden-detalle\` = detalle del platillo con el pie fijo;
+    // \`orden-hoja\` = la hoja con mi orden y las rondas; \`orden-hoja-12\` = la mesa llena (12 avatares).
+    const entrada = crearServicioEntradaSimulado({ linea: { modo: 'normal' }, ocupados: p === 'orden-hoja-12' ? 11 : 2 });
+    const orden = crearServicioOrdenSimulado({ alCambiar: (o) => entrada.fijarMiOrden(o) });
+    if (p.startsWith('orden-hoja')) {
+      void orden.servicio.agregar(PLATILLO_A, 2, 'Sin cebolla').then(() => orden.servicio.agregar(PLATILLO_B, 1, null));
+      entrada.fijarComandas([{ id: '00000000-0000-4000-8000-0000000c0001', secuencia: 1, estado: 'atendida', creada_en: '2026-11-30T20:15:00Z' }]);
+    }
+    const ruta = p === 'orden-detalle' ? '/m/' + CODIGO_SEMILLA + '/platillo/' + PLATILLO_A : '/m/' + CODIGO_SEMILLA + '/menu';
+    const analitica = { registrar: () => undefined, vaciar: () => undefined, detener: () => undefined };
+    createRoot(document.getElementById('app')!).render(
+      <MemoryRouter initialEntries={[ruta]}>
+        <Routes>
+          <Route path="/m/:codigo/*" element={<SesionMesa codigo={CODIGO_SEMILLA} servicio={entrada.servicio} servicioMenu={crearServicioMenuSimulado().servicio} servicioPlatillo={crearServicioPlatilloSimulado().servicio} servicioOrden={orden.servicio} analitica={analitica} />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+  } else if (p && p.startsWith('platillo-')) {
     // Detalle del platillo (T-2.6): con foto (y calorías), con ilustración, agotado, no encontrado, cargando.
     const chiles = idDe('Chiles rellenos de queso');
     const nombre = { 'platillo-foto': 'Chiles rellenos de queso', 'platillo-ilustracion': 'Churros con chocolate', 'platillo-agotado': 'Pescado a la veracruzana', 'platillo-no-encontrado': 'Mole poblano', 'platillo-cargando': 'Mole poblano' }[p];
@@ -289,6 +310,28 @@ try {
   await guardar('detalle-zoom200');
   await medir('detalle-zoom200');
   await sinDesborde('detalle-zoom200');
+
+  // ── Mi orden (T-3.5): el pie del detalle queda a la vista y la hoja cabe en 320×568, 375×568 y apaisado ──
+  for (const [ancho, alto] of [[390, 844], [375, 568], [320, 568], [844, 390]]) {
+    await pagina.setViewportSize({ width: ancho, height: alto });
+    const etiqueta = `${ancho}×${alto}`;
+    await ir('orden-detalle', () => pagina.getByRole('button', { name: /^Agregar a mi orden/ }).waitFor());
+    await guardar(`orden-detalle-${ancho}x${alto}`);
+    const caja = await pagina.getByRole('button', { name: /^Agregar a mi orden/ }).boundingBox();
+    // El botón debe estar entero dentro de la ventana SIN desplazar: es el pie fijo (decisión del 12 de noviembre).
+    if (!caja || caja.y < 0 || caja.y + caja.height > alto + 0.5) fallos.push(`orden-detalle ${etiqueta}: «Agregar a mi orden» queda fuera de la ventana (${JSON.stringify(caja)})`);
+    await medir(`orden-detalle ${etiqueta}`);
+    await sinDesborde(`orden-detalle ${etiqueta}`);
+    await ir('orden-hoja-12', () => pagina.getByRole('button', { name: /^Mi orden/ }).waitFor());
+    await pagina.getByRole('button', { name: /^Mi orden/ }).first().click();
+    await pagina.getByRole('dialog').waitFor();
+    await pagina.getByText(/de 12 listos/).waitFor();
+    await pagina.waitForTimeout(500);
+    await guardar(`orden-hoja-${ancho}x${alto}`);
+    await medir(`orden-hoja ${etiqueta}`);
+    await sinDesborde(`orden-hoja ${etiqueta}`);
+  }
+  await pagina.setViewportSize({ width: 390, height: 844 });
 
   if (fallos.length > 0) {
     console.error('Comprobaciones fallidas:\n - ' + fallos.join('\n - '));

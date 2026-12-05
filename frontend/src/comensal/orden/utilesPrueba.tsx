@@ -58,3 +58,14 @@ export async function abrirMiOrden(u: ReturnType<typeof userEvent.setup>) {
 }
 
 export { screen, waitFor };
+
+/** Una promesa que se resuelve o rechaza a mano. */
+export function diferido<T>() {
+  let resolver!: (v: T) => void;
+  let rechazar!: (e: unknown) => void;
+  const promesa = new Promise<T>((res, rej) => {
+    resolver = res;
+    rechazar = rej;
+  });
+  return { promesa, resolver, rechazar };
+}

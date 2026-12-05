@@ -51,6 +51,8 @@ export function SesionMesa({ codigo, servicio = servicioEntradaReal, servicioMen
     estado: vista.fase === 'lista' ? vista.estado : null,
     servicio: servicioOrden,
     almacen: almacenOrden,
+    alCerrarse: entrada.cerrarMesa,
+    mesaCerrada: vista.fase === 'error' && (vista.clase === 'cerrada' || vista.clase === 'mesa_invalida'),
   });
   const { pathname: ruta } = useLocation();
   // `menu_view` sólo con la pantalla del menú a la vista: ni la bienvenida ni el detalle de un platillo cuentan.
