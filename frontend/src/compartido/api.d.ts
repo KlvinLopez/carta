@@ -5282,7 +5282,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
-            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            /** @description `LLAMADA_RECIENTE`: la sesión ya llamó en los últimos 60 s (de cualquier miembro). Lleva `Retry-After` (1–60 s) y `detalles.espera_s`; no es el límite general `DEMASIADAS_PETICIONES`, que también puede responder. */
             429: {
                 headers: {
                     [name: string]: unknown;
