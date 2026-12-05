@@ -373,15 +373,29 @@ Las líneas de avisos (`/api/v1/p/sesion/eventos`, y más adelante `/api/v1/op/e
 
 **Orden.** Hazlo en staging **antes** de que la maestra fusione T-2.8 a `master` (sin la variable, la API de staging no arranca: el despliegue sale en rojo con «Falta SECRETO_DEL_BORDE» y Railway deja la versión anterior), y en producción **antes** de fusionar el PR de `VERSION` que la lleve. Crearla antes no rompe nada: el código anterior la ignora.
 
+Cada paso trae la variante de **Windows** y la de **Mac**; usa la de tu computadora.
+
+**Antes de empezar, en Windows (muy importante):** el historial del portapapeles (Win+V) guarda todo lo que copias, y con «Sincronizar entre dispositivos» lo sube a la nube de Microsoft. Abre **Configuración → Sistema → Portapapeles** y comprueba que **Sincronizar entre dispositivos** está **apagado**. Al terminar (punto 4) borrarás el historial.
+
 Para cada environment (primero `staging`, después `produccion`):
 
-1. **Genera el valor sin verlo.** En la terminal de tu Mac:
+1. **Genera el valor sin verlo.**
+   - **Windows:** abre **Windows PowerShell** (tecla Windows → escribe «PowerShell» → Enter; no hace falta abrirlo como administrador) y pega esta línea entera:
 
-   ```bash
-   openssl rand -hex 32 | pbcopy
-   ```
+     ```powershell
+     $b = [byte[]]::new(32); [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); ($b | ForEach-Object { $_.ToString('x2') }) -join '' | Set-Clipboard; Remove-Variable b
+     ```
 
-   Deja 64 caracteres hexadecimales en el portapapeles sin mostrarlos en la pantalla (sin `openssl`: `python3 -c "import secrets; print(secrets.token_hex(32), end='')" | pbcopy`). No lo pegues en ningún otro sitio que los dos de abajo.
+     Funciona en Windows PowerShell 5.1 (el que trae Windows) y en PowerShell 7, y no imprime nada.
+   - **Mac:** en la Terminal:
+
+     ```bash
+     openssl rand -hex 32 | pbcopy
+     ```
+
+     (sin `openssl`: `python3 -c "import secrets; print(secrets.token_hex(32), end='')" | pbcopy`).
+
+   Las dos dejan 64 caracteres hexadecimales en el portapapeles sin mostrarlos en la pantalla. No lo pegues en ningún otro sitio que los dos de abajo.
 2. **La regla de Cloudflare.** Cloudflare → zona `carta.cooking` → **Rules** → **Overview** → **Create rule** → **Request Header Transform Rule** (en el menú antiguo: **Rules → Transform Rules → Modify Request Header → Create rule**).
    - **Rule name:** `borde-staging` (o `borde-produccion`).
    - **If incoming requests match…** → **Custom filter expression** → **Edit expression** y pega, según el environment:
@@ -394,18 +408,22 @@ Para cada environment (primero `staging`, después `produccion`):
      (http.host eq "carta.cooking")
      ```
 
-   - **Then… Modify request header** → **Set static** → **Header name:** `X-Carta-Borde` → **Value:** pega (⌘V) el valor del portapapeles.
+   - **Then… Modify request header** → **Set static** → **Header name:** `X-Carta-Borde` → **Value:** pega el valor del portapapeles (Ctrl+V en Windows, ⌘V en Mac).
    - **Deploy**. *Set static* **sustituye** la cabecera si el cliente mandó una con ese nombre: nadie la cuela por fuera.
-3. **La variable de Railway.** Railway → proyecto `carta` → selector del environment (`staging` o `produccion`) → servicio **api** (no `respaldo`) → **Variables** → **New Variable** → nombre `SECRETO_DEL_BORDE`, valor: pega (⌘V) el mismo valor → **Add**. Después, en esa variable, **⋮ → Seal**. Pulsa **Deploy** en la franja de cambios pendientes.
-4. **Vacía el portapapeles:** `printf '' | pbcopy`. No hace falta guardarlo en tu gestor de contraseñas: si se pierde o se filtra, se cambia por otro con la rotación del punto 6, sin que nadie lo note.
+3. **La variable de Railway.** Railway → proyecto `carta` → selector del environment (`staging` o `produccion`) → servicio **api** (no `respaldo`) → **Variables** → **New Variable** → nombre `SECRETO_DEL_BORDE`, valor: pega el mismo valor (Ctrl+V en Windows, ⌘V en Mac) → **Add**. Después, en esa variable, **⋮ → Seal**. Pulsa **Deploy** en la franja de cambios pendientes.
+4. **Vacía el portapapeles.**
+   - **Windows:** en la misma ventana de PowerShell, `Set-Clipboard -Value ' '`. Después **Configuración → Sistema → Portapapeles → Borrar datos del Portapapeles → Borrar** (o, sólo esa entrada: Win+V → «…» junto al valor → **Eliminar**). Sin esto el valor sigue en el historial de Win+V.
+   - **Mac:** `printf '' | pbcopy`.
+
+   No hace falta guardarlo en tu gestor de contraseñas: si se pierde o se filtra, se cambia por otro con la rotación del punto 6, sin que nadie lo note.
 5. **Comprobar, sin ver el valor:**
    - Staging: `uv run python scripts/railway.py estado` no debe decir `api: falta SECRETO_DEL_BORDE` ni `SECRETO_DEL_BORDE está sin sellar`. El guion sólo mira que la variable exista; ni la lee ni la crea.
    - En la regla de Cloudflare, el campo **Value** sale como lo pegaste: compruébalo sólo con la vista, sin copiarlo.
    - **Pseudo IPv4 apagado** (una vez por zona): Cloudflare → `carta.cooking` → **Network** → **Pseudo IPv4** debe estar en **Off** (o en **Add header**), **nunca** en **Overwrite headers**: con *Overwrite* `CF-Connecting-IP` llega como una IPv4 inventada por cada cliente IPv6 y la API ya no puede agrupar un teléfono por su `/64`, así que quien tenga IPv6 cambia de cubo a voluntad.
    - Con T-2.8 ya en el environment: el despliegue de `api` termina en **Active** (si la variable faltara, no arrancaría) y la maestra corre la verificación del brief (skill `/carga`, «Cabecera del borde»): entrando directo a Railway, la app responde 429 antes de la petición 1201 aunque se rote `X-Forwarded-For`; a través de Cloudflare, 52 comensales detrás de una IP no reciben ninguno. Si los comensales de staging empiezan a ver «Demasiadas peticiones» a través de `staging.carta.cooking`, la regla de Cloudflare no está llegando (o su valor no coincide con el de Railway): repite los pasos 1 a 3 con un valor nuevo.
 6. **Rotar el secreto sin que nadie caiga en el cubo «directo».** Durante el cambio la API acepta dos valores: el vigente (`SECRETO_DEL_BORDE`) y el nuevo (`SECRETO_DEL_BORDE_NUEVO`). Así no hace falta leer el valor viejo, que está sellado. En orden, en el mismo environment:
-   1. Genera el valor nuevo con el punto 1 (queda en el portapapeles).
+   1. En Windows, comprueba otra vez que **Sincronizar entre dispositivos** sigue apagado (Configuración → Sistema → Portapapeles). Genera el valor nuevo con el punto 1 (queda en el portapapeles) y pégalo en los pasos siguientes con Ctrl+V (Windows) o ⌘V (Mac).
    2. Railway → `api` → **Variables** → **New Variable** → `SECRETO_DEL_BORDE_NUEVO`, pega el valor nuevo → **Add** → **⋮ → Seal** → **Deploy**. Espera a que el despliegue quede **Active**: desde ahí la API acepta los dos.
    3. Cloudflare → la regla `borde-staging` (o `borde-produccion`) → **Edit** → **Value**: pega el valor nuevo → **Save**. Desde ahí el borde ya manda el nuevo.
    4. Railway → `api` → **Variables** → en `SECRETO_DEL_BORDE`, **⋮ → Edit** → pega el valor nuevo → guarda; en `SECRETO_DEL_BORDE_NUEVO`, **⋮ → Delete**. **Deploy**.
-   5. Vacía el portapapeles (`printf '' | pbcopy`). `uv run python scripts/railway.py estado` (staging) ya no debe decir `SECRETO_DEL_BORDE_NUEVO sigue puesta`.
+   5. Vacía el portapapeles como en el punto 4 (en Windows, también **Borrar datos del Portapapeles**; en Mac, `printf '' | pbcopy`). `uv run python scripts/railway.py estado` (staging) ya no debe decir `SECRETO_DEL_BORDE_NUEVO sigue puesta`.
