@@ -55,7 +55,10 @@ OBSERVADAS = {
     "personal_restaurante",
 }
 EXCEPCIONES = {
-    "platillo": "el menú no viaja por la línea: es público, cacheable y se refresca (ADR-016)",
+    "platillo": (
+        "el menú no viaja por la línea: es público, cacheable y se refresca (ADR-016); "
+        "`leer_estado` sólo lee el nombre de lo pedido (T-3.2), que se ve en el siguiente cambio"
+    ),
     "categoria_menu": "ídem: parte del menú público",
     "evento_analitica": "no cambia lo que ve una mesa ni el personal",
     "clave_idempotencia": "respuestas guardadas; no es estado de la mesa",
@@ -602,12 +605,14 @@ async def _tablas_leidas(sesion: AsyncSession, lectura: Lectura) -> set[str]:
 async def test_lo_que_leen_las_lineas_avisa(
     lector: str, sesion: AsyncSession, restaurante: Restaurante, mesa: Mesa
 ) -> None:
-    """Falla si la foto de una línea lee una tabla que no avisa y no es excepción: esa
-    escritura no llegaría a nadie (03 §2.4)."""
+    """Falla si la foto de una línea lee una tabla que no avisa y no está en `EXCEPCIONES` con
+    su porqué: esa escritura no llegaría a nadie (03 §2.4). Desde T-3.2 `leer_estado` lee el
+    nombre de `platillo` (excepción): la prueba exige además que sea la única."""
     leer = await LECTORES[lector](sesion, restaurante, mesa)
     leidas = await _tablas_leidas(sesion, leer)
     assert leidas <= set(Base.metadata.tables), leidas
-    sin_aviso = leidas - OBSERVADAS
+    assert leidas & set(EXCEPCIONES) <= {"platillo"}, leidas
+    sin_aviso = leidas - OBSERVADAS - set(EXCEPCIONES)
     assert not sin_aviso, f"{lector} lee tablas que no avisan: {sorted(sin_aviso)}"
 
 

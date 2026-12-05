@@ -112,7 +112,14 @@ class MiembroDeSesion(MiembroRespuesta):
     estado: EstadoMiembro
     items: list[ItemDeMiembro] | None = Field(
         default=None,
-        description="Su orden en modo consulta, platillo por platillo (F3-1, AC-09.1).",
+        description=(
+            "Su orden en modo consulta, platillo por platillo (F3-1, AC-09.1): los ítems de su "
+            "**orden viva**, la que arma (`estado = armando`) o la confirmada que espera al resto "
+            "de la mesa (`estado = listo`). Nunca los de órdenes ya enviadas en una comanda: esos "
+            "están en `comandas`. `null` si no tiene orden viva (o es flotante); `[]` si su orden viva "
+            "no tiene ítems. Así un miembro con `estado = "
+            "armando` e ítems de verdad está armando (`otroArmando` de `fase.ts`, T-3.21)."
+        ),
     )
 
 
@@ -129,8 +136,21 @@ class SesionEstado(BaseModel):
     mesa: MesaDeSesion
     yo: UUID
     listos: int = Field(ge=0, examples=[1])
-    total_miembros: int = Field(ge=1, le=12, examples=[3])
-    miembros: list[MiembroDeSesion] = Field(description="En orden de llegada; el `host` primero.")
+    total_miembros: int = Field(
+        ge=0,
+        le=12,
+        examples=[3],
+        description=(
+            "Los que siguen en la mesa (ni retirados ni flotantes): el «M» de «N de M listos». "
+            "Puede ser 0 si el personal quitó o marcó flotantes a todos."
+        ),
+    )
+    miembros: list[MiembroDeSesion] = Field(
+        description=(
+            "En orden de llegada; el `host` primero. Un retirado no aparece; un flotante sí, con "
+            "`estado = flotante` y sin ítems, y no cuenta en `listos` ni en `total_miembros`."
+        )
+    )
     # Fase 3 (contrato de T-3.0; opcionales hasta que la tarea dueña los llene).
     entrada_cerrada: bool = Field(
         default=False,

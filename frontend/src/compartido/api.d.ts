@@ -263,11 +263,11 @@ export interface paths {
         put?: never;
         /**
          * Agrega un platillo a mi orden; el precio lo pone el servidor
-         * @description Agrega un platillo a mi orden; el precio lo pone el servidor
-         *
-         *     Contrato de T-3.0; la implementa **T-3.2**. Hasta entonces responde 404.
+         * @description Agrega un platillo (cantidad 1–99, nota ≤ 140) a la orden que el comensal arma; la crea
+         *     si no tiene, también tras una comanda (ronda nueva, AC-29.2). El precio se lee de la base
+         *     (regla dura 4). Responde la orden con el subtotal recalculado (AC-10.2).
          */
-        post: operations["contrato_post__orden_items_api_v1_p_orden_items_post"];
+        post: operations["agregar_item_api_v1_p_orden_items_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -286,20 +286,16 @@ export interface paths {
         post?: never;
         /**
          * Quita un ítem de mi orden
-         * @description Quita un ítem de mi orden
-         *
-         *     Contrato de T-3.0; la implementa **T-3.2**. Hasta entonces responde 404.
+         * @description Quita el ítem de la orden que se arma; un ítem cancelado por el personal no se quita.
          */
-        delete: operations["contrato_delete__orden_items__item_id__api_v1_p_orden_items__item_id__delete"];
+        delete: operations["quitar_item_api_v1_p_orden_items__item_id__delete"];
         options?: never;
         head?: never;
         /**
          * Cambia cantidad o nota de un ítem de mi orden
-         * @description Cambia cantidad o nota de un ítem de mi orden
-         *
-         *     Contrato de T-3.0; la implementa **T-3.2**. Hasta entonces responde 404.
+         * @description Cambia la cantidad o la nota (`"notas": null` la borra; sin la llave, no cambia).
          */
-        patch: operations["contrato_patch__orden_items__item_id__api_v1_p_orden_items__item_id__patch"];
+        patch: operations["cambiar_item_api_v1_p_orden_items__item_id__patch"];
         trace?: never;
     };
     "/api/v1/p/orden/confirmar": {
@@ -313,11 +309,14 @@ export interface paths {
         put?: never;
         /**
          * Confirma mi orden (`Idempotency-Key`); si todos están listos sale la comanda
-         * @description Confirma mi orden (`Idempotency-Key`); si todos están listos sale la comanda
-         *
-         *     Contrato de T-3.0; la implementa **T-3.2**. Hasta entonces responde 404.
+         * @description Confirma la orden: precios vigentes congelados (AC-10.4, AC-11.1), miembro `listo`; si con
+         *     eso todos los que piden en la ronda están listos, crea la comanda de la mesa y la sesión
+         *     pasa a `lista_para_enviar` (AC-12.1, AC-29.2). 409 `ORDEN_VACIA` (AC-11.2),
+         *     `SESION_YA_ENVIADA` (la orden ya salió en una comanda: reintento tras perder la respuesta)
+         *     o `PLATILLO_NO_DISPONIBLE` (`detalles.item_ids`); 403 `FUERA_DE_LA_MESA`; 409
+         *     `CUENTA_CERRADA`; 410 `SESION_CERRADA`.
          */
-        post: operations["contrato_post__orden_confirmar_api_v1_p_orden_confirmar_post"];
+        post: operations["confirmar_api_v1_p_orden_confirmar_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -335,11 +334,10 @@ export interface paths {
         put?: never;
         /**
          * Deshace mi confirmación mientras no haya comanda
-         * @description Deshace mi confirmación mientras no haya comanda
-         *
-         *     Contrato de T-3.0; la implementa **T-3.2**. Hasta entonces responde 404.
+         * @description La orden vuelve a armarse mientras no salió en una comanda (AC-11.3); si ya salió, 409
+         *     `SESION_YA_ENVIADA` (para algo más, se pide otra ronda).
          */
-        post: operations["contrato_post__orden_deshacer_api_v1_p_orden_deshacer_post"];
+        post: operations["deshacer_api_v1_p_orden_deshacer_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2054,6 +2052,38 @@ export interface components {
             etag: string;
         };
         /**
+         * CambioPrecio
+         * @description Un platillo cuyo precio cambió entre agregarlo y confirmar (AC-10.4): la orden se
+         *     confirma con el precio `nuevo` (el vigente) y el teléfono lo advierte.
+         */
+        CambioPrecio: {
+            /**
+             * Item Id
+             * Format: uuid
+             */
+            item_id: string;
+            /**
+             * Platillo Id
+             * Format: uuid
+             */
+            platillo_id: string;
+            /**
+             * Nombre
+             * @example Enchiladas suizas
+             */
+            nombre: string;
+            /**
+             * Anterior
+             * @example 145
+             */
+            anterior: number;
+            /**
+             * Nuevo
+             * @example 145
+             */
+            nuevo: number;
+        };
+        /**
          * CategoriaCambios
          * @description `PATCH /categorias/{id}`: sólo los campos presentes cambian.
          */
@@ -2573,9 +2603,15 @@ export interface components {
         };
         /**
          * ItemDeMiembro
-         * @description Lo que los demás ven de la orden de un comensal, en modo consulta (F3-1, AC-09.1).
+         * @description Lo que los demás ven de la orden de un comensal, en modo consulta (F3-1, AC-09.1). Con
+         *     `platillo_id` la pantalla abre el detalle del platillo al tocarlo (AC-09.1).
          */
         ItemDeMiembro: {
+            /**
+             * Platillo Id
+             * Format: uuid
+             */
+            platillo_id: string;
             /**
              * Nombre
              * @example Flan napolitano
@@ -2901,7 +2937,8 @@ export interface components {
         };
         /**
          * MiOrden
-         * @description La orden viva del miembro: `armando` hasta confirmar; después, bloqueada (INV-3).
+         * @description La orden del miembro: `armando` hasta confirmar; después, bloqueada (INV-3); `enviada`
+         *     cuando salió en una comanda (la respuesta de confirmar puede traerla así).
          */
         MiOrden: {
             /**
@@ -2921,6 +2958,11 @@ export interface components {
              * @example 145
              */
             subtotal: number;
+            /**
+             * Cambios De Precio
+             * @description Sólo en la respuesta de `POST /p/orden/confirmar`: los precios que cambiaron desde que se agregaron; la orden quedó con el vigente (AC-10.4). Vacía si no cambió ninguno.
+             */
+            cambios_de_precio?: components["schemas"]["CambioPrecio"][] | null;
         };
         /**
          * MiembroCambios
@@ -2963,7 +3005,7 @@ export interface components {
             estado: "armando" | "listo" | "cuenta_cerrada" | "pagada" | "flotante";
             /**
              * Items
-             * @description Su orden en modo consulta, platillo por platillo (F3-1, AC-09.1).
+             * @description Su orden en modo consulta, platillo por platillo (F3-1, AC-09.1): los ítems de su **orden viva**, la que arma (`estado = armando`) o la confirmada que espera al resto de la mesa (`estado = listo`). Nunca los de órdenes ya enviadas en una comanda: esos están en `comandas`. `null` si no tiene orden viva (o es flotante); `[]` si su orden viva no tiene ítems. Así un miembro con `estado = armando` e ítems de verdad está armando (`otroArmando` de `fase.ts`, T-3.21).
              */
             items?: components["schemas"]["ItemDeMiembro"][] | null;
         };
@@ -3800,12 +3842,13 @@ export interface components {
             listos: number;
             /**
              * Total Miembros
+             * @description Los que siguen en la mesa (ni retirados ni flotantes): el «M» de «N de M listos». Puede ser 0 si el personal quitó o marcó flotantes a todos.
              * @example 3
              */
             total_miembros: number;
             /**
              * Miembros
-             * @description En orden de llegada; el `host` primero.
+             * @description En orden de llegada; el `host` primero. Un retirado no aparece; un flotante sí, con `estado = flotante` y sin ítems, y no cuenta en `listos` ni en `total_miembros`.
              */
             miembros: components["schemas"]["MiembroDeSesion"][];
             /**
@@ -4819,7 +4862,7 @@ export interface operations {
             };
         };
     };
-    contrato_post__orden_items_api_v1_p_orden_items_post: {
+    agregar_item_api_v1_p_orden_items_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -4933,7 +4976,7 @@ export interface operations {
             };
         };
     };
-    contrato_delete__orden_items__item_id__api_v1_p_orden_items__item_id__delete: {
+    quitar_item_api_v1_p_orden_items__item_id__delete: {
         parameters: {
             query?: never;
             header?: never;
@@ -5045,7 +5088,7 @@ export interface operations {
             };
         };
     };
-    contrato_patch__orden_items__item_id__api_v1_p_orden_items__item_id__patch: {
+    cambiar_item_api_v1_p_orden_items__item_id__patch: {
         parameters: {
             query?: never;
             header?: never;
@@ -5161,10 +5204,11 @@ export interface operations {
             };
         };
     };
-    contrato_post__orden_confirmar_api_v1_p_orden_confirmar_post: {
+    confirmar_api_v1_p_orden_confirmar_post: {
         parameters: {
             query?: never;
             header?: {
+                /** @description Una clave por intento de confirmar, por comensal. Mientras sea una de sus tres últimas y tenga menos de 24 h, repetirla devuelve la respuesta guardada (con `Idempotent-Replay: true`) aunque la orden haya cambiado después, por ejemplo tras deshacer, y no confirma nada; pasado eso se trata como una petición nueva. Usa una clave nueva tras deshacer o editar. */
                 "Idempotency-Key"?: string | null;
             };
             path?: never;
@@ -5172,7 +5216,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Successful Response */
+            /** @description La orden confirmada (o `enviada`, si con ella salió la comanda) con `cambios_de_precio`. Una repetición con la misma `Idempotency-Key` trae la cabecera `Idempotent-Replay: true` y el cuerpo original. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -5264,7 +5308,7 @@ export interface operations {
             };
         };
     };
-    contrato_post__orden_deshacer_api_v1_p_orden_deshacer_post: {
+    deshacer_api_v1_p_orden_deshacer_post: {
         parameters: {
             query?: never;
             header?: never;

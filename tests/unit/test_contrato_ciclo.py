@@ -364,6 +364,7 @@ RUTAS_DE_CONTRATO = [
     for m, r, _ in CONTRATO_FASE_3
     # Ya implementadas: cada tarea saca aquí la suya (y la prueba con datos reales).
     if r not in {f"{P}/sesion", f"{P}/sesion/eventos"}  # T-2.1, T-3.20
+    and not r.startswith(f"{P}/orden/")  # T-3.2
     and r not in {f"{P}/solicitud", f"{P}/mesa/salir"}  # T-3.10
 ]
 
@@ -373,8 +374,6 @@ RUTAS_DE_CONTRATO = [
 # ejemplo con un cuerpo bueno pasaría desapercibida. Un esquema de entrada nuevo sin su cuerpo
 # aquí rompe `test_cada_cuerpo_de_la_fase_tiene_su_ejemplo_valido`.
 CUERPOS_VALIDOS: dict[str, dict[str, Any]] = {
-    "ItemCrear": {"platillo_id": UUID_X, "cantidad": 1, "notas": "Sin cebolla"},
-    "ItemCambios": {"cantidad": 2},
     "CerrarMiCuenta": {"propina_centavos": 7200, "pendientes": "confirmar"},
     "PropinaDeclarada": {"propina_centavos": 7200},
     "EntrarPersonal": {"slug": "la-ceiba", "personal_id": UUID_X, "pin": "1234"},
@@ -562,7 +561,8 @@ CAMPOS_DE_ENTRADA = {
 @pytest.mark.ac("AC-36.7")
 @pytest.mark.ac("AC-37.11")
 def test_los_cuerpos_de_entrada_son_los_esperados(openapi: dict[str, Any]) -> None:
-    usados = {_esquema_de_entrada(m, r) for m, r in RUTAS_DE_CONTRATO} - {None}
+    # Toda ruta de la fase, también las ya implementadas: la real conserva su cuerpo.
+    usados = {_esquema_de_entrada(m, r) for m, r, _ in CONTRATO_FASE_3} - {None}
     assert usados == set(CAMPOS_DE_ENTRADA)
     for nombre, campos in CAMPOS_DE_ENTRADA.items():
         assert set(_esquemas(openapi)[nombre]["properties"]) == campos, nombre

@@ -10,54 +10,9 @@ from app.api.contrato import RutaDeContrato, registrar
 from app.api.publico.tope import RutaComensal
 from app.core.seguridad import invitado_actual
 from app.schemas.ciclo import CerrarMiCuenta, CuentaComensal, PropinaDeclarada
-from app.schemas.orden import ItemCambios, ItemCrear, LlamadaRespuesta, MiOrden
+from app.schemas.orden import LlamadaRespuesta
 
 CON_COOKIE = [
-    # T-3.2 · mi orden, confirmar y rondas
-    RutaDeContrato(
-        "post",
-        "/orden/items",
-        "T-3.2",
-        "Agrega un platillo a mi orden; el precio lo pone el servidor",
-        cuerpo=ItemCrear,
-        respuesta=MiOrden,
-        estado=201,
-        errores=(401, 403, 404, 409, 410),
-    ),
-    RutaDeContrato(
-        "patch",
-        "/orden/items/{item_id}",
-        "T-3.2",
-        "Cambia cantidad o nota de un ítem de mi orden",
-        cuerpo=ItemCambios,
-        respuesta=MiOrden,
-        errores=(401, 403, 404, 409, 410),
-    ),
-    RutaDeContrato(
-        "delete",
-        "/orden/items/{item_id}",
-        "T-3.2",
-        "Quita un ítem de mi orden",
-        respuesta=MiOrden,
-        errores=(401, 403, 404, 409, 410),
-    ),
-    RutaDeContrato(
-        "post",
-        "/orden/confirmar",
-        "T-3.2",
-        "Confirma mi orden (`Idempotency-Key`); si todos están listos sale la comanda",
-        respuesta=MiOrden,
-        idempotente=True,
-        errores=(401, 403, 409, 410),
-    ),
-    RutaDeContrato(
-        "post",
-        "/orden/deshacer",
-        "T-3.2",
-        "Deshace mi confirmación mientras no haya comanda",
-        respuesta=MiOrden,
-        errores=(401, 403, 409, 410),
-    ),
     # T-3.3 · llamada
     RutaDeContrato(
         "post",
