@@ -12,6 +12,8 @@ import type { AvisoOrden, ControladorOrden } from "./useOrden";
 import { etiquetaDeComanda, pesos } from "./textos";
 
 export const MAX_NOTA = 140;
+/** Un estado que el teléfono no conoce (retirado, flotante, otro nuevo) no se pinta como comensal. */
+const ESTADOS_EN_LA_MESA: string[] = ["armando", "listo", "cuenta_cerrada", "pagada"];
 
 export interface PropsHojaOrden {
   abierta: boolean;
@@ -252,7 +254,7 @@ export function SesionGrupal({ estado }: { estado: SesionEstado }) {
   const [elegido, setElegido] = useState<string | null>(null);
   const idLista = useId();
   // Un retirado ya no está en la mesa: no se pinta (el servidor aún lo manda en `miembros`).
-  const visibles = estado.miembros.filter((m) => (m.estado as string) !== "retirado");
+  const visibles = estado.miembros.filter((m) => ESTADOS_EN_LA_MESA.includes(m.estado));
   const otro = visibles.find((m) => m.id === elegido) ?? null;
   return (
     <section aria-label="La mesa" className={estilos.seccion}>

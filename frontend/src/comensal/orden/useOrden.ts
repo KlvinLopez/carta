@@ -200,6 +200,15 @@ export function useOrden({
         return;
       }
       const codigo = error instanceof ErrorApi ? error.codigo : "";
+      // La orden ya salió en una comanda (se perdió la respuesta de confirmar y se reintentó): no es un error. Se
+      // borra la copia local y el canal pinta el estado de la ronda.
+      if (codigo === "SESION_YA_ENVIADA") {
+        if (sesionId) almacen.borrar(sesionId);
+        servidorRef.current = null;
+        setOrden(null);
+        setAviso(null);
+        return;
+      }
       if (clase === "sin_conexion") setAviso({ tipo: "sin_conexion" });
       else if (clase === "limite") setAviso({ tipo: "limite" });
       else if (clase === "credencial") setAviso({ tipo: "credencial" });

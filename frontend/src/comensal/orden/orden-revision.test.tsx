@@ -65,6 +65,21 @@ describe('un 410 de la orden cierra la mesa', () => {
   });
 });
 
+describe('confirmar una orden que ya salió', () => {
+  // @ac AC-11.1
+  it('409 SESION_YA_ENVIADA no es un error: sin alerta, copia local borrada y el canal pinta la ronda', async () => {
+    const { u, entrada, orden } = await conOrden();
+    await u.click(screen.getByRole('button', { name: 'Ver mi orden' }));
+    orden.fallarUnaVez('confirmar', errorSimulado(409, 'SESION_YA_ENVIADA', 'Ya salió.'));
+    await u.click(await screen.findByRole('button', { name: 'Confirmar mi orden' }));
+    await waitFor(() => expect(hayOrdenGuardada()).toBe(false));
+    expect(screen.queryByRole('alert')).toBeNull();
+    orden.cerrarRonda();
+    entrada.fijarComandas([{ id: '00000000-0000-4000-8000-0000000c0001', secuencia: 1, estado: 'abierta', creada_en: '2026-11-30T20:15:00Z' }]);
+    expect(await screen.findByText('Enviada al mesero')).toBeInTheDocument();
+  });
+});
+
 describe('copia local dañada', () => {
   // @ac AC-10.3
   it('un valor guardado con ítems inválidos no tumba la hoja: sin orden y la clave se borra', async () => {
