@@ -77,6 +77,12 @@
   "nota": "Los nombres, los toques en el menú, los platillos elegidos y las propinas son el ejemplo (supuestos); los bytes y los avisos se miden."
  },
  "metodo": [
+  "Se crea una base nueva con el esquema de hoy y los datos de prueba de La Ceiba, y la mesa se escribe acción por acción, como lo hace (o lo hará) la app.",
+  "Cada fila nueva se mide byte por byte: su encabezado, cada uno de sus datos, el relleno que pone la base para alinearlos y una entrada en cada índice que la incluye.",
+  "Cada cambio se mide aparte: cuánto ocupa la versión vieja que se queda guardada hasta la limpieza y, si no fue un cambio ligero, cuánto ocupan sus entradas de índice nuevas. Al final se cuentan las versiones viejas con otra herramienta de la base y deben ser exactamente tantas como cambios.",
+  "Una segunda conexión escucha los avisos. Después de cada paso se espera una señal propia que llega detrás de todos los avisos de ese paso, y el número de avisos se compara con el que debía salir según los disparadores de la base."
+ ],
+ "metodo_tecnico": [
   "Base nueva migrada con alembic (esquema 0004_ciclo_de_la_mesa) y sembrada con scripts/seed.py; autovacuum apagado en sus tablas.",
   "Cada acción de la app es una transacción. Cada fila insertada se mide con pageinspect: cabecera (t_hoff), columnas (pg_column_size), relleno de alineación, 4 bytes del puntero de línea y una entrada en cada índice que la incluye (bt_page_items, redondeada a 8 más 4 de su puntero).",
   "Cada UPDATE se mide aparte: deja la versión vieja de la fila en la página hasta el vacuum (su tupla redondeada a 8 más su puntero de línea). Si el UPDATE no es HOT (cambia una columna con índice o no cabe en la página), además deja una entrada nueva en cada índice. HOT se lee del bit HEAP_HOT_UPDATED de la versión vieja.",
@@ -90,6 +96,10 @@
    "tablas": [
     "sesion_grupal",
     "miembro_sesion"
+   ],
+   "tablas_es": [
+    "Mesa",
+    "Comensal"
    ]
   },
   {
@@ -99,6 +109,11 @@
     "orden_personal",
     "item_orden",
     "reparto_cargo"
+   ],
+   "tablas_es": [
+    "Orden personal",
+    "Línea de la orden",
+    "Reparto del cargo"
    ]
   },
   {
@@ -107,6 +122,10 @@
    "tablas": [
     "comanda",
     "comanda_orden"
+   ],
+   "tablas_es": [
+    "Comanda",
+    "Enlace de la comanda"
    ]
   },
   {
@@ -114,6 +133,9 @@
    "nombre": "Servicio",
    "tablas": [
     "llamada_mesero"
+   ],
+   "tablas_es": [
+    "Llamada al mesero"
    ]
   },
   {
@@ -123,6 +145,11 @@
     "miembro_sesion (columnas de cuenta)",
     "marca_ciclo",
     "movimiento_cargo"
+   ],
+   "tablas_es": [
+    "Comensal",
+    "Marca de tiempo",
+    "Movimiento de cargo"
    ]
   },
   {
@@ -130,6 +157,9 @@
    "nombre": "Analítica",
    "tablas": [
     "evento_analitica"
+   ],
+   "tablas_es": [
+    "Evento de analítica"
    ]
   },
   {
@@ -138,6 +168,10 @@
    "tablas": [
     "clave_idempotencia",
     "solicitud_entrada"
+   ],
+   "tablas_es": [
+    "Clave contra repeticiones",
+    "Solicitud de entrada"
    ]
   }
  ],
@@ -146,39 +180,40 @@
    "id": "p1",
    "titulo": "Escanean y entran",
    "quien": "Ana, Beto y Carla",
-   "que_pasa": "Ana escanea el QR de la mesa: se abre la sesión y ella entra como primera comensal. Beto y Carla escanean el mismo QR y entran a la misma sesión. Cada escaneo deja su evento `scan`.",
-   "fuera_del_disco": "El teléfono recibe la cookie de invitado (6 h) y abre su línea de eventos (`GET /p/sesion/eventos`), que responde `hola`. Cada transacción confirmada deja avisos `NOTIFY` (sólo el id de la sesión o del restaurante, sin datos del negocio); la escucha de cada worker invalida la memoria de estados de esa mesa (vive 60 s con la escucha sana), relee la mesa una vez y manda `cambio` con el ETag nuevo a cada teléfono, que lee `GET /p/sesion` y recibe sólo lo que cambió.",
+   "que_pasa": "Ana escanea el QR de la mesa: se abre la visita de la mesa y ella entra como primera comensal. Beto y Carla escanean el mismo QR y entran a la misma visita. Cada escaneo deja un evento de analítica «escaneo».",
+   "fuera_del_disco": "Cada teléfono recibe su pase de invitado y abre su línea de avisos con el servidor. Cada vez que la base guarda algo de la mesa, manda un aviso que sólo dice «cambió la mesa tal» (sin datos del negocio). El servidor lo recibe, olvida lo que tenía guardado en memoria de esa mesa, la vuelve a leer una sola vez y avisa a cada teléfono, que pide sólo lo que cambió.",
    "decision": null,
    "operaciones": [
     {
      "nombre": "Ana entra: se abre la mesa",
      "origen": {
       "tipo": "vigente",
-      "tarea": "T-2.1 (`sesion.entrar`)"
+      "tarea": "T-2.1",
+      "tecnico": "sesion.entrar"
      },
      "escrituras": [
       {
        "tipo": "INSERT",
        "tabla": "sesion_grupal",
        "categoria": "mesa",
-       "fila": "la sesión de la mesa",
+       "fila": "la visita de la mesa",
        "columnas": [
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
+         "valor": "fe4aa413-ecd9-4c63-af4c-c3ad23e75ebd",
          "bytes": 16
         },
         {
          "nombre": "mesa_id",
          "tipo": "uuid",
-         "valor": "5c839dcb-b8c9-4770-a2d6-82bba40693c5",
+         "valor": "d226b664-8e36-46be-a750-91904a0252ee",
          "bytes": 16
         },
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
+         "valor": "bf8f1f9e-9206-4319-99a1-78aba9eabbfd",
          "bytes": 16
         },
         {
@@ -190,7 +225,7 @@
         {
          "nombre": "inicio",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:44:59.320495+00",
+         "valor": "2026-12-05 07:58:58.601202+00",
          "bytes": 8
         },
         {
@@ -202,7 +237,7 @@
         {
          "nombre": "ultima_actividad_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:44:59.320495+00",
+         "valor": "2026-12-05 07:58:58.601202+00",
          "bytes": 8
         },
         {
@@ -276,7 +311,8 @@
          "nombre": "uq_sesion_viva_por_mesa",
          "bytes": 28
         }
-       ]
+       ],
+       "tabla_es": "Mesa"
       },
       {
        "tipo": "INSERT",
@@ -287,13 +323,13 @@
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "aaedc937-765e-4660-99e4-d06c915ab2fd",
+         "valor": "187ab11b-f5cd-47b2-abb6-c0737ecd77c0",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
+         "valor": "fe4aa413-ecd9-4c63-af4c-c3ad23e75ebd",
          "bytes": 16
         },
         {
@@ -329,7 +365,7 @@
         {
          "nombre": "unido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:44:59.320495+00",
+         "valor": "2026-12-05 07:58:58.601202+00",
          "bytes": 8
         },
         {
@@ -425,7 +461,8 @@
          "nombre": "uq_miembro_sesion_id_sesion_id",
          "bytes": 44
         }
-       ]
+       ],
+       "tabla_es": "Comensal"
       }
      ],
      "avisos": {
@@ -446,37 +483,38 @@
      "origen": {
       "tipo": "supuesto",
       "tarea": "T-3.8 o T-3.10",
-      "nota": "AC-29.1 y AC-35.1 piden la hora del primer escaneo; aún no hay código que la escriba. Supuesto: su propia transacción justo después de abrir la mesa (si va en la misma, es un par de avisos menos)."
+      "nota": "AC-29.1 y AC-35.1 piden la hora del primer escaneo; aún no hay código que la escriba. Supuesto: se guarda en un paso propio justo después de abrir la mesa (si va en el mismo, son dos avisos menos).",
+      "tecnico": null
      },
      "escrituras": [
       {
        "tipo": "INSERT",
        "tabla": "marca_ciclo",
        "categoria": "cuenta",
-       "fila": "marca primer_escaneo",
+       "fila": "hora del primer escaneo",
        "columnas": [
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "88d357d3-fd84-4756-b6da-499ff05eee42",
+         "valor": "d4777fe9-d006-4740-91e9-15ce67530de6",
          "bytes": 16
         },
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
+         "valor": "bf8f1f9e-9206-4319-99a1-78aba9eabbfd",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
+         "valor": "fe4aa413-ecd9-4c63-af4c-c3ad23e75ebd",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "aaedc937-765e-4660-99e4-d06c915ab2fd",
+         "valor": "187ab11b-f5cd-47b2-abb6-c0737ecd77c0",
          "bytes": 16
         },
         {
@@ -512,7 +550,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:44:59.33765+00",
+         "valor": "2026-12-05 07:58:58.617245+00",
          "bytes": 8
         }
        ],
@@ -550,7 +588,8 @@
          "nombre": "pk_marca_ciclo",
          "bytes": 28
         }
-       ]
+       ],
+       "tabla_es": "Marca de tiempo"
       }
      ],
      "avisos": {
@@ -567,17 +606,18 @@
      "bytes_update": 0
     },
     {
-     "nombre": "Evento `scan` de Ana",
+     "nombre": "Evento «escaneo» de Ana",
      "origen": {
       "tipo": "vigente",
-      "tarea": "T-2.3 (`analitica.registrar_scan`, su propia transacción)"
+      "tarea": "T-2.3",
+      "tecnico": "analitica.registrar_scan, su propia transacción"
      },
      "escrituras": [
       {
        "tipo": "INSERT",
        "tabla": "evento_analitica",
        "categoria": "analitica",
-       "fila": "scan de Ana",
+       "fila": "«escaneo» de Ana",
        "columnas": [
         {
          "nombre": "id",
@@ -588,25 +628,25 @@
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
+         "valor": "bf8f1f9e-9206-4319-99a1-78aba9eabbfd",
          "bytes": 16
         },
         {
          "nombre": "mesa_id",
          "tipo": "uuid",
-         "valor": "5c839dcb-b8c9-4770-a2d6-82bba40693c5",
+         "valor": "d226b664-8e36-46be-a750-91904a0252ee",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
+         "valor": "fe4aa413-ecd9-4c63-af4c-c3ad23e75ebd",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "aaedc937-765e-4660-99e4-d06c915ab2fd",
+         "valor": "187ab11b-f5cd-47b2-abb6-c0737ecd77c0",
          "bytes": 16
         },
         {
@@ -642,7 +682,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:44:59.342815+00",
+         "valor": "2026-12-05 07:58:58.621903+00",
          "bytes": 8
         }
        ],
@@ -680,7 +720,8 @@
          "nombre": "pk_evento_analitica",
          "bytes": 20
         }
-       ]
+       ],
+       "tabla_es": "Evento de analítica"
       }
      ],
      "avisos": {},
@@ -688,10 +729,11 @@
      "bytes_update": 0
     },
     {
-     "nombre": "Beto entra a la sesión",
+     "nombre": "Beto entra a la mesa",
      "origen": {
       "tipo": "vigente",
-      "tarea": "T-2.1 (`sesion.entrar`)"
+      "tarea": "T-2.1",
+      "tecnico": "sesion.entrar"
      },
      "escrituras": [
       {
@@ -703,13 +745,13 @@
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "8fd703ff-2777-4a8e-978a-d5dfdd35946c",
+         "valor": "280cb565-4847-458c-8835-494b3fc9bd1b",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
+         "valor": "fe4aa413-ecd9-4c63-af4c-c3ad23e75ebd",
          "bytes": 16
         },
         {
@@ -745,7 +787,7 @@
         {
          "nombre": "unido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:44:59.347334+00",
+         "valor": "2026-12-05 07:58:58.626476+00",
          "bytes": 8
         },
         {
@@ -841,7 +883,8 @@
          "nombre": "uq_miembro_sesion_id_sesion_id",
          "bytes": 44
         }
-       ]
+       ],
+       "tabla_es": "Comensal"
       },
       {
        "tipo": "UPDATE",
@@ -853,7 +896,8 @@
        "bytes_version_nueva": 116,
        "indices_nuevos": [],
        "bytes_indices_nuevos": 0,
-       "bytes": 116
+       "bytes": 116,
+       "tabla_es": "Mesa"
       }
      ],
      "avisos": {
@@ -870,17 +914,18 @@
      "bytes_update": 116
     },
     {
-     "nombre": "Evento `scan` de Beto",
+     "nombre": "Evento «escaneo» de Beto",
      "origen": {
       "tipo": "vigente",
-      "tarea": "T-2.3 (`analitica.registrar_scan`, su propia transacción)"
+      "tarea": "T-2.3",
+      "tecnico": "analitica.registrar_scan, su propia transacción"
      },
      "escrituras": [
       {
        "tipo": "INSERT",
        "tabla": "evento_analitica",
        "categoria": "analitica",
-       "fila": "scan de Beto",
+       "fila": "«escaneo» de Beto",
        "columnas": [
         {
          "nombre": "id",
@@ -891,25 +936,25 @@
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
+         "valor": "bf8f1f9e-9206-4319-99a1-78aba9eabbfd",
          "bytes": 16
         },
         {
          "nombre": "mesa_id",
          "tipo": "uuid",
-         "valor": "5c839dcb-b8c9-4770-a2d6-82bba40693c5",
+         "valor": "d226b664-8e36-46be-a750-91904a0252ee",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
+         "valor": "fe4aa413-ecd9-4c63-af4c-c3ad23e75ebd",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "8fd703ff-2777-4a8e-978a-d5dfdd35946c",
+         "valor": "280cb565-4847-458c-8835-494b3fc9bd1b",
          "bytes": 16
         },
         {
@@ -945,7 +990,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:44:59.352765+00",
+         "valor": "2026-12-05 07:58:58.632046+00",
          "bytes": 8
         }
        ],
@@ -983,7 +1028,8 @@
          "nombre": "pk_evento_analitica",
          "bytes": 20
         }
-       ]
+       ],
+       "tabla_es": "Evento de analítica"
       }
      ],
      "avisos": {},
@@ -991,10 +1037,11 @@
      "bytes_update": 0
     },
     {
-     "nombre": "Carla entra a la sesión",
+     "nombre": "Carla entra a la mesa",
      "origen": {
       "tipo": "vigente",
-      "tarea": "T-2.1 (`sesion.entrar`)"
+      "tarea": "T-2.1",
+      "tecnico": "sesion.entrar"
      },
      "escrituras": [
       {
@@ -1006,13 +1053,13 @@
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "8d13d677-481b-4048-8368-4b59fabaccf0",
+         "valor": "b336da9e-8198-4658-8fb0-62746119aa54",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
+         "valor": "fe4aa413-ecd9-4c63-af4c-c3ad23e75ebd",
          "bytes": 16
         },
         {
@@ -1048,7 +1095,7 @@
         {
          "nombre": "unido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:44:59.356651+00",
+         "valor": "2026-12-05 07:58:58.635749+00",
          "bytes": 8
         },
         {
@@ -1144,7 +1191,8 @@
          "nombre": "uq_miembro_sesion_id_sesion_id",
          "bytes": 44
         }
-       ]
+       ],
+       "tabla_es": "Comensal"
       },
       {
        "tipo": "UPDATE",
@@ -1156,7 +1204,8 @@
        "bytes_version_nueva": 116,
        "indices_nuevos": [],
        "bytes_indices_nuevos": 0,
-       "bytes": 116
+       "bytes": 116,
+       "tabla_es": "Mesa"
       }
      ],
      "avisos": {
@@ -1173,17 +1222,18 @@
      "bytes_update": 116
     },
     {
-     "nombre": "Evento `scan` de Carla",
+     "nombre": "Evento «escaneo» de Carla",
      "origen": {
       "tipo": "vigente",
-      "tarea": "T-2.3 (`analitica.registrar_scan`, su propia transacción)"
+      "tarea": "T-2.3",
+      "tecnico": "analitica.registrar_scan, su propia transacción"
      },
      "escrituras": [
       {
        "tipo": "INSERT",
        "tabla": "evento_analitica",
        "categoria": "analitica",
-       "fila": "scan de Carla",
+       "fila": "«escaneo» de Carla",
        "columnas": [
         {
          "nombre": "id",
@@ -1194,25 +1244,25 @@
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
+         "valor": "bf8f1f9e-9206-4319-99a1-78aba9eabbfd",
          "bytes": 16
         },
         {
          "nombre": "mesa_id",
          "tipo": "uuid",
-         "valor": "5c839dcb-b8c9-4770-a2d6-82bba40693c5",
+         "valor": "d226b664-8e36-46be-a750-91904a0252ee",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
+         "valor": "fe4aa413-ecd9-4c63-af4c-c3ad23e75ebd",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "8d13d677-481b-4048-8368-4b59fabaccf0",
+         "valor": "b336da9e-8198-4658-8fb0-62746119aa54",
          "bytes": 16
         },
         {
@@ -1248,7 +1298,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:44:59.361252+00",
+         "valor": "2026-12-05 07:58:58.64018+00",
          "bytes": 8
         }
        ],
@@ -1286,7 +1336,8 @@
          "nombre": "pk_evento_analitica",
          "bytes": 20
         }
-       ]
+       ],
+       "tabla_es": "Evento de analítica"
       }
      ],
      "avisos": {},
@@ -1396,15 +1447,16 @@
    "id": "p2",
    "titulo": "Ponen su nombre",
    "quien": "Ana, Beto y Carla",
-   "que_pasa": "Cada quien cambia «Comensal N» por su nombre. Es un UPDATE del miembro y otro de la última actividad de la mesa: no crece nada nuevo, pero cada UPDATE deja la versión vieja de la fila en la página hasta el vacuum.",
-   "fuera_del_disco": "Cada cambio de nombre avisa a la mesa: los otros dos teléfonos ven el nombre nuevo. La memoria de estados se invalida y se relee una vez por worker.",
+   "que_pasa": "Cada quien cambia «Comensal N» por su nombre. Son dos cambios: el del comensal y el de la hora de última actividad de la mesa. No nace ninguna fila nueva, pero cada cambio deja la versión vieja de la fila guardada hasta la limpieza (vacuum).",
+   "fuera_del_disco": "Cada cambio de nombre manda un aviso: los otros dos teléfonos ven el nombre nuevo.",
    "decision": null,
    "operaciones": [
     {
      "nombre": "Ana pone su nombre",
      "origen": {
       "tipo": "vigente",
-      "tarea": "T-2.1 (`sesion.cambiar_alias`)"
+      "tarea": "T-2.1",
+      "tecnico": "sesion.cambiar_alias"
      },
      "escrituras": [
       {
@@ -1417,7 +1469,8 @@
        "bytes_version_nueva": 100,
        "indices_nuevos": [],
        "bytes_indices_nuevos": 0,
-       "bytes": 108
+       "bytes": 108,
+       "tabla_es": "Comensal"
       },
       {
        "tipo": "UPDATE",
@@ -1429,7 +1482,8 @@
        "bytes_version_nueva": 116,
        "indices_nuevos": [],
        "bytes_indices_nuevos": 0,
-       "bytes": 116
+       "bytes": 116,
+       "tabla_es": "Mesa"
       }
      ],
      "avisos": {
@@ -1449,7 +1503,8 @@
      "nombre": "Beto pone su nombre",
      "origen": {
       "tipo": "vigente",
-      "tarea": "T-2.1 (`sesion.cambiar_alias`)"
+      "tarea": "T-2.1",
+      "tecnico": "sesion.cambiar_alias"
      },
      "escrituras": [
       {
@@ -1462,7 +1517,8 @@
        "bytes_version_nueva": 108,
        "indices_nuevos": [],
        "bytes_indices_nuevos": 0,
-       "bytes": 116
+       "bytes": 116,
+       "tabla_es": "Comensal"
       },
       {
        "tipo": "UPDATE",
@@ -1474,7 +1530,8 @@
        "bytes_version_nueva": 116,
        "indices_nuevos": [],
        "bytes_indices_nuevos": 0,
-       "bytes": 116
+       "bytes": 116,
+       "tabla_es": "Mesa"
       }
      ],
      "avisos": {
@@ -1494,7 +1551,8 @@
      "nombre": "Carla pone su nombre",
      "origen": {
       "tipo": "vigente",
-      "tarea": "T-2.1 (`sesion.cambiar_alias`)"
+      "tarea": "T-2.1",
+      "tecnico": "sesion.cambiar_alias"
      },
      "escrituras": [
       {
@@ -1507,7 +1565,8 @@
        "bytes_version_nueva": 108,
        "indices_nuevos": [],
        "bytes_indices_nuevos": 0,
-       "bytes": 116
+       "bytes": 116,
+       "tabla_es": "Comensal"
       },
       {
        "tipo": "UPDATE",
@@ -1519,7 +1578,8 @@
        "bytes_version_nueva": 116,
        "indices_nuevos": [],
        "bytes_indices_nuevos": 0,
-       "bytes": 116
+       "bytes": 116,
+       "tabla_es": "Mesa"
       }
      ],
      "avisos": {
@@ -1639,21 +1699,22 @@
    "titulo": "Ven el menú, buscan y filtran",
    "quien": "Ana, Beto y Carla",
    "que_pasa": "Los tres abren el menú; Ana busca, Beto filtra por alérgenos y cada quien abre dos platillos. El menú no escribe nada: es público y se sirve de la memoria. Lo único que llega al disco son los eventos de analítica, en un lote por teléfono.",
-   "fuera_del_disco": "`GET /p/menu/la-ceiba` sale de la memoria de 30 s del servidor, del borde de Cloudflare o de la copia del service worker: no toca la base. Los filtros de alérgenos viven sólo en el teléfono (regla 10): el evento `filter` no dice cuáles. El teléfono junta los eventos y los manda cada 5 s en un lote (`POST /p/eventos`, 202). La analítica no avisa: no cambia lo que ve nadie.",
+   "fuera_del_disco": "El menú sale de la memoria del servidor (se renueva cada 30 s), de la red de Cloudflare o de la copia guardada en el propio teléfono: no toca la base. Los filtros de alérgenos viven sólo en el teléfono (regla 10): el evento «filtrar» no dice cuáles. El teléfono junta sus eventos y los manda juntos cada 5 s. La analítica no manda avisos: no cambia lo que ve nadie.",
    "decision": null,
    "operaciones": [
     {
      "nombre": "Lote de eventos del teléfono de Ana",
      "origen": {
       "tipo": "vigente",
-      "tarea": "T-2.3 y T-2.5 (`analitica.registrar_lote`)"
+      "tarea": "T-2.3 y T-2.5",
+      "tecnico": "analitica.registrar_lote"
      },
      "escrituras": [
       {
        "tipo": "INSERT",
        "tabla": "evento_analitica",
        "categoria": "analitica",
-       "fila": "menu_view de Ana",
+       "fila": "«ver el menú» de Ana",
        "columnas": [
         {
          "nombre": "id",
@@ -1664,25 +1725,25 @@
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
+         "valor": "bf8f1f9e-9206-4319-99a1-78aba9eabbfd",
          "bytes": 16
         },
         {
          "nombre": "mesa_id",
          "tipo": "uuid",
-         "valor": "5c839dcb-b8c9-4770-a2d6-82bba40693c5",
+         "valor": "d226b664-8e36-46be-a750-91904a0252ee",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
+         "valor": "fe4aa413-ecd9-4c63-af4c-c3ad23e75ebd",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "aaedc937-765e-4660-99e4-d06c915ab2fd",
+         "valor": "187ab11b-f5cd-47b2-abb6-c0737ecd77c0",
          "bytes": 16
         },
         {
@@ -1718,7 +1779,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:44:59.370869+00",
+         "valor": "2026-12-05 07:58:58.650309+00",
          "bytes": 8
         }
        ],
@@ -1756,13 +1817,14 @@
          "nombre": "pk_evento_analitica",
          "bytes": 20
         }
-       ]
+       ],
+       "tabla_es": "Evento de analítica"
       },
       {
        "tipo": "INSERT",
        "tabla": "evento_analitica",
        "categoria": "analitica",
-       "fila": "search de Ana",
+       "fila": "«buscar» de Ana",
        "columnas": [
         {
          "nombre": "id",
@@ -1773,25 +1835,25 @@
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
+         "valor": "bf8f1f9e-9206-4319-99a1-78aba9eabbfd",
          "bytes": 16
         },
         {
          "nombre": "mesa_id",
          "tipo": "uuid",
-         "valor": "5c839dcb-b8c9-4770-a2d6-82bba40693c5",
+         "valor": "d226b664-8e36-46be-a750-91904a0252ee",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
+         "valor": "fe4aa413-ecd9-4c63-af4c-c3ad23e75ebd",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "aaedc937-765e-4660-99e4-d06c915ab2fd",
+         "valor": "187ab11b-f5cd-47b2-abb6-c0737ecd77c0",
          "bytes": 16
         },
         {
@@ -1827,7 +1889,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:44:59.370869+00",
+         "valor": "2026-12-05 07:58:58.650309+00",
          "bytes": 8
         }
        ],
@@ -1865,13 +1927,14 @@
          "nombre": "pk_evento_analitica",
          "bytes": 20
         }
-       ]
+       ],
+       "tabla_es": "Evento de analítica"
       },
       {
        "tipo": "INSERT",
        "tabla": "evento_analitica",
        "categoria": "analitica",
-       "fila": "dish_view de Ana",
+       "fila": "«ver un platillo» de Ana",
        "columnas": [
         {
          "nombre": "id",
@@ -1882,31 +1945,31 @@
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
+         "valor": "bf8f1f9e-9206-4319-99a1-78aba9eabbfd",
          "bytes": 16
         },
         {
          "nombre": "mesa_id",
          "tipo": "uuid",
-         "valor": "5c839dcb-b8c9-4770-a2d6-82bba40693c5",
+         "valor": "d226b664-8e36-46be-a750-91904a0252ee",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
+         "valor": "fe4aa413-ecd9-4c63-af4c-c3ad23e75ebd",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "aaedc937-765e-4660-99e4-d06c915ab2fd",
+         "valor": "187ab11b-f5cd-47b2-abb6-c0737ecd77c0",
          "bytes": 16
         },
         {
          "nombre": "platillo_id",
          "tipo": "uuid",
-         "valor": "c5443fdd-4dea-47d2-a99a-1df9e7c17117",
+         "valor": "9fc6a7c3-59d3-46f7-a41b-32987a95d084",
          "bytes": 16
         },
         {
@@ -1936,7 +1999,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:44:59.370869+00",
+         "valor": "2026-12-05 07:58:58.650309+00",
          "bytes": 8
         }
        ],
@@ -1974,13 +2037,14 @@
          "nombre": "pk_evento_analitica",
          "bytes": 20
         }
-       ]
+       ],
+       "tabla_es": "Evento de analítica"
       },
       {
        "tipo": "INSERT",
        "tabla": "evento_analitica",
        "categoria": "analitica",
-       "fila": "dish_view de Ana",
+       "fila": "«ver un platillo» de Ana",
        "columnas": [
         {
          "nombre": "id",
@@ -1991,31 +2055,31 @@
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
+         "valor": "bf8f1f9e-9206-4319-99a1-78aba9eabbfd",
          "bytes": 16
         },
         {
          "nombre": "mesa_id",
          "tipo": "uuid",
-         "valor": "5c839dcb-b8c9-4770-a2d6-82bba40693c5",
+         "valor": "d226b664-8e36-46be-a750-91904a0252ee",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
+         "valor": "fe4aa413-ecd9-4c63-af4c-c3ad23e75ebd",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "aaedc937-765e-4660-99e4-d06c915ab2fd",
+         "valor": "187ab11b-f5cd-47b2-abb6-c0737ecd77c0",
          "bytes": 16
         },
         {
          "nombre": "platillo_id",
          "tipo": "uuid",
-         "valor": "e3cae2b9-5bd9-400e-9aee-e9ed73a0f2db",
+         "valor": "20cb5d1d-4973-43a6-9a5a-0ad57287d69b",
          "bytes": 16
         },
         {
@@ -2045,7 +2109,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:44:59.370869+00",
+         "valor": "2026-12-05 07:58:58.650309+00",
          "bytes": 8
         }
        ],
@@ -2083,7 +2147,8 @@
          "nombre": "pk_evento_analitica",
          "bytes": 20
         }
-       ]
+       ],
+       "tabla_es": "Evento de analítica"
       }
      ],
      "avisos": {},
@@ -2094,14 +2159,15 @@
      "nombre": "Lote de eventos del teléfono de Beto",
      "origen": {
       "tipo": "vigente",
-      "tarea": "T-2.3 y T-2.5 (`analitica.registrar_lote`)"
+      "tarea": "T-2.3 y T-2.5",
+      "tecnico": "analitica.registrar_lote"
      },
      "escrituras": [
       {
        "tipo": "INSERT",
        "tabla": "evento_analitica",
        "categoria": "analitica",
-       "fila": "menu_view de Beto",
+       "fila": "«ver el menú» de Beto",
        "columnas": [
         {
          "nombre": "id",
@@ -2112,25 +2178,25 @@
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
+         "valor": "bf8f1f9e-9206-4319-99a1-78aba9eabbfd",
          "bytes": 16
         },
         {
          "nombre": "mesa_id",
          "tipo": "uuid",
-         "valor": "5c839dcb-b8c9-4770-a2d6-82bba40693c5",
+         "valor": "d226b664-8e36-46be-a750-91904a0252ee",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
+         "valor": "fe4aa413-ecd9-4c63-af4c-c3ad23e75ebd",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "8fd703ff-2777-4a8e-978a-d5dfdd35946c",
+         "valor": "280cb565-4847-458c-8835-494b3fc9bd1b",
          "bytes": 16
         },
         {
@@ -2166,7 +2232,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:44:59.384639+00",
+         "valor": "2026-12-05 07:58:58.663754+00",
          "bytes": 8
         }
        ],
@@ -2204,13 +2270,14 @@
          "nombre": "pk_evento_analitica",
          "bytes": 20
         }
-       ]
+       ],
+       "tabla_es": "Evento de analítica"
       },
       {
        "tipo": "INSERT",
        "tabla": "evento_analitica",
        "categoria": "analitica",
-       "fila": "filter de Beto",
+       "fila": "«filtrar» de Beto",
        "columnas": [
         {
          "nombre": "id",
@@ -2221,25 +2288,25 @@
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
+         "valor": "bf8f1f9e-9206-4319-99a1-78aba9eabbfd",
          "bytes": 16
         },
         {
          "nombre": "mesa_id",
          "tipo": "uuid",
-         "valor": "5c839dcb-b8c9-4770-a2d6-82bba40693c5",
+         "valor": "d226b664-8e36-46be-a750-91904a0252ee",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
+         "valor": "fe4aa413-ecd9-4c63-af4c-c3ad23e75ebd",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "8fd703ff-2777-4a8e-978a-d5dfdd35946c",
+         "valor": "280cb565-4847-458c-8835-494b3fc9bd1b",
          "bytes": 16
         },
         {
@@ -2275,7 +2342,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:44:59.384639+00",
+         "valor": "2026-12-05 07:58:58.663754+00",
          "bytes": 8
         }
        ],
@@ -2313,13 +2380,14 @@
          "nombre": "pk_evento_analitica",
          "bytes": 20
         }
-       ]
+       ],
+       "tabla_es": "Evento de analítica"
       },
       {
        "tipo": "INSERT",
        "tabla": "evento_analitica",
        "categoria": "analitica",
-       "fila": "dish_view de Beto",
+       "fila": "«ver un platillo» de Beto",
        "columnas": [
         {
          "nombre": "id",
@@ -2330,31 +2398,31 @@
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
+         "valor": "bf8f1f9e-9206-4319-99a1-78aba9eabbfd",
          "bytes": 16
         },
         {
          "nombre": "mesa_id",
          "tipo": "uuid",
-         "valor": "5c839dcb-b8c9-4770-a2d6-82bba40693c5",
+         "valor": "d226b664-8e36-46be-a750-91904a0252ee",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
+         "valor": "fe4aa413-ecd9-4c63-af4c-c3ad23e75ebd",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "8fd703ff-2777-4a8e-978a-d5dfdd35946c",
+         "valor": "280cb565-4847-458c-8835-494b3fc9bd1b",
          "bytes": 16
         },
         {
          "nombre": "platillo_id",
          "tipo": "uuid",
-         "valor": "68da5676-f4ac-4f11-b64b-c9c8d8bc05da",
+         "valor": "f791a8ab-9f73-4554-a18b-2ef1202d2e2a",
          "bytes": 16
         },
         {
@@ -2384,7 +2452,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:44:59.384639+00",
+         "valor": "2026-12-05 07:58:58.663754+00",
          "bytes": 8
         }
        ],
@@ -2422,13 +2490,14 @@
          "nombre": "pk_evento_analitica",
          "bytes": 20
         }
-       ]
+       ],
+       "tabla_es": "Evento de analítica"
       },
       {
        "tipo": "INSERT",
        "tabla": "evento_analitica",
        "categoria": "analitica",
-       "fila": "dish_view de Beto",
+       "fila": "«ver un platillo» de Beto",
        "columnas": [
         {
          "nombre": "id",
@@ -2439,31 +2508,31 @@
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
+         "valor": "bf8f1f9e-9206-4319-99a1-78aba9eabbfd",
          "bytes": 16
         },
         {
          "nombre": "mesa_id",
          "tipo": "uuid",
-         "valor": "5c839dcb-b8c9-4770-a2d6-82bba40693c5",
+         "valor": "d226b664-8e36-46be-a750-91904a0252ee",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
+         "valor": "fe4aa413-ecd9-4c63-af4c-c3ad23e75ebd",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "8fd703ff-2777-4a8e-978a-d5dfdd35946c",
+         "valor": "280cb565-4847-458c-8835-494b3fc9bd1b",
          "bytes": 16
         },
         {
          "nombre": "platillo_id",
          "tipo": "uuid",
-         "valor": "f08386e8-c12e-4a6d-9f09-030307974a7d",
+         "valor": "7a44a7d3-4cc1-479f-a9c4-227d3455a1ea",
          "bytes": 16
         },
         {
@@ -2493,7 +2562,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:44:59.384639+00",
+         "valor": "2026-12-05 07:58:58.663754+00",
          "bytes": 8
         }
        ],
@@ -2531,7 +2600,8 @@
          "nombre": "pk_evento_analitica",
          "bytes": 20
         }
-       ]
+       ],
+       "tabla_es": "Evento de analítica"
       }
      ],
      "avisos": {},
@@ -2542,14 +2612,15 @@
      "nombre": "Lote de eventos del teléfono de Carla",
      "origen": {
       "tipo": "vigente",
-      "tarea": "T-2.3 y T-2.5 (`analitica.registrar_lote`)"
+      "tarea": "T-2.3 y T-2.5",
+      "tecnico": "analitica.registrar_lote"
      },
      "escrituras": [
       {
        "tipo": "INSERT",
        "tabla": "evento_analitica",
        "categoria": "analitica",
-       "fila": "menu_view de Carla",
+       "fila": "«ver el menú» de Carla",
        "columnas": [
         {
          "nombre": "id",
@@ -2560,25 +2631,25 @@
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
+         "valor": "bf8f1f9e-9206-4319-99a1-78aba9eabbfd",
          "bytes": 16
         },
         {
          "nombre": "mesa_id",
          "tipo": "uuid",
-         "valor": "5c839dcb-b8c9-4770-a2d6-82bba40693c5",
+         "valor": "d226b664-8e36-46be-a750-91904a0252ee",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
+         "valor": "fe4aa413-ecd9-4c63-af4c-c3ad23e75ebd",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "8d13d677-481b-4048-8368-4b59fabaccf0",
+         "valor": "b336da9e-8198-4658-8fb0-62746119aa54",
          "bytes": 16
         },
         {
@@ -2614,7 +2685,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:44:59.398004+00",
+         "valor": "2026-12-05 07:58:58.676595+00",
          "bytes": 8
         }
        ],
@@ -2652,13 +2723,14 @@
          "nombre": "pk_evento_analitica",
          "bytes": 20
         }
-       ]
+       ],
+       "tabla_es": "Evento de analítica"
       },
       {
        "tipo": "INSERT",
        "tabla": "evento_analitica",
        "categoria": "analitica",
-       "fila": "dish_view de Carla",
+       "fila": "«ver un platillo» de Carla",
        "columnas": [
         {
          "nombre": "id",
@@ -2669,31 +2741,31 @@
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
+         "valor": "bf8f1f9e-9206-4319-99a1-78aba9eabbfd",
          "bytes": 16
         },
         {
          "nombre": "mesa_id",
          "tipo": "uuid",
-         "valor": "5c839dcb-b8c9-4770-a2d6-82bba40693c5",
+         "valor": "d226b664-8e36-46be-a750-91904a0252ee",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
+         "valor": "fe4aa413-ecd9-4c63-af4c-c3ad23e75ebd",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "8d13d677-481b-4048-8368-4b59fabaccf0",
+         "valor": "b336da9e-8198-4658-8fb0-62746119aa54",
          "bytes": 16
         },
         {
          "nombre": "platillo_id",
          "tipo": "uuid",
-         "valor": "e060dfd6-cf62-461c-8826-3a64b9190e34",
+         "valor": "e3589b57-70ec-4afe-a5e4-b5c9d019b1f4",
          "bytes": 16
         },
         {
@@ -2723,7 +2795,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:44:59.398004+00",
+         "valor": "2026-12-05 07:58:58.676595+00",
          "bytes": 8
         }
        ],
@@ -2761,13 +2833,14 @@
          "nombre": "pk_evento_analitica",
          "bytes": 20
         }
-       ]
+       ],
+       "tabla_es": "Evento de analítica"
       },
       {
        "tipo": "INSERT",
        "tabla": "evento_analitica",
        "categoria": "analitica",
-       "fila": "dish_view de Carla",
+       "fila": "«ver un platillo» de Carla",
        "columnas": [
         {
          "nombre": "id",
@@ -2778,31 +2851,31 @@
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
+         "valor": "bf8f1f9e-9206-4319-99a1-78aba9eabbfd",
          "bytes": 16
         },
         {
          "nombre": "mesa_id",
          "tipo": "uuid",
-         "valor": "5c839dcb-b8c9-4770-a2d6-82bba40693c5",
+         "valor": "d226b664-8e36-46be-a750-91904a0252ee",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
+         "valor": "fe4aa413-ecd9-4c63-af4c-c3ad23e75ebd",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "8d13d677-481b-4048-8368-4b59fabaccf0",
+         "valor": "b336da9e-8198-4658-8fb0-62746119aa54",
          "bytes": 16
         },
         {
          "nombre": "platillo_id",
          "tipo": "uuid",
-         "valor": "24253f07-dc71-4f4d-80cd-2a7ee16b04cd",
+         "valor": "11bb00cf-0dbb-4328-8c11-dd0a67602e1c",
          "bytes": 16
         },
         {
@@ -2832,7 +2905,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:44:59.398004+00",
+         "valor": "2026-12-05 07:58:58.676595+00",
          "bytes": 8
         }
        ],
@@ -2870,7 +2943,8 @@
          "nombre": "pk_evento_analitica",
          "bytes": 20
         }
-       ]
+       ],
+       "tabla_es": "Evento de analítica"
       }
      ],
      "avisos": {},
@@ -2977,15 +3051,16 @@
    "id": "p4",
    "titulo": "Arman su orden",
    "quien": "Ana, Beto y Carla",
-   "que_pasa": "Cada quien agrega tres platillos a su orden personal. Cada «agregar» es una transacción: la línea con su precio leído de la base, su reparto al 100 %, el total de la orden recalculado y la última actividad de la mesa. La primera vez se abre la orden.",
-   "fuera_del_disco": "Cada «agregar» avisa a la mesa y al restaurante: los otros teléfonos ven «Ana está armando». La línea manda `cambio` a los tres teléfonos; cada uno lee su estado con ETag. El evento `item_add` lo escribirá el servidor, no el teléfono.",
+   "que_pasa": "Cada quien agrega tres platillos a su orden personal. Cada «agregar» se guarda de una sola vez: la línea con su precio leído de la base, su reparto al 100 %, el total de la orden recalculado y la última actividad de la mesa. La primera vez se abre la orden.",
+   "fuera_del_disco": "Cada «agregar» manda un aviso a la mesa y al restaurante: los otros teléfonos ven «Ana está armando». El evento de analítica «agregar» lo escribirá el servidor, no el teléfono.",
    "decision": "tope_de_lineas",
    "operaciones": [
     {
      "nombre": "Ana agrega Guacamole de la casa",
      "origen": {
       "tipo": "vigente",
-      "tarea": "T-3.1 (`orden.agregar`; la ruta es de T-3.2)"
+      "tarea": "T-3.1 (la ruta es de T-3.2)",
+      "tecnico": "orden.agregar"
      },
      "escrituras": [
       {
@@ -2997,19 +3072,19 @@
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "7b11b498-9a8b-4c3c-9da3-adeb3c74276d",
+         "valor": "7709f2d9-e505-485c-9493-fef72d406b76",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
+         "valor": "fe4aa413-ecd9-4c63-af4c-c3ad23e75ebd",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "aaedc937-765e-4660-99e4-d06c915ab2fd",
+         "valor": "187ab11b-f5cd-47b2-abb6-c0737ecd77c0",
          "bytes": 16
         },
         {
@@ -3033,7 +3108,7 @@
         {
          "nombre": "creada_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:44:59.408103+00",
+         "valor": "2026-12-05 07:58:58.68651+00",
          "bytes": 8
         },
         {
@@ -3065,7 +3140,8 @@
          "nombre": "uq_orden_viva_por_miembro",
          "bytes": 28
         }
-       ]
+       ],
+       "tabla_es": "Orden personal"
       },
       {
        "tipo": "INSERT",
@@ -3076,19 +3152,19 @@
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "7eb3ffe4-616a-480d-8524-79519fdd9287",
+         "valor": "df777f95-c052-40cf-a867-0817a4e2e7f4",
          "bytes": 16
         },
         {
          "nombre": "orden_id",
          "tipo": "uuid",
-         "valor": "7b11b498-9a8b-4c3c-9da3-adeb3c74276d",
+         "valor": "7709f2d9-e505-485c-9493-fef72d406b76",
          "bytes": 16
         },
         {
          "nombre": "platillo_id",
          "tipo": "uuid",
-         "valor": "c5443fdd-4dea-47d2-a99a-1df9e7c17117",
+         "valor": "9fc6a7c3-59d3-46f7-a41b-32987a95d084",
          "bytes": 16
         },
         {
@@ -3118,7 +3194,7 @@
         {
          "nombre": "pedido_por_miembro_id",
          "tipo": "uuid",
-         "valor": "aaedc937-765e-4660-99e4-d06c915ab2fd",
+         "valor": "187ab11b-f5cd-47b2-abb6-c0737ecd77c0",
          "bytes": 16
         },
         {
@@ -3182,7 +3258,8 @@
          "nombre": "pk_item_orden",
          "bytes": 28
         }
-       ]
+       ],
+       "tabla_es": "Línea de la orden"
       },
       {
        "tipo": "INSERT",
@@ -3193,25 +3270,25 @@
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "edb79ab0-f7f2-40a0-8615-93a15dbea421",
+         "valor": "2d1729cf-a23f-49ee-a473-a0aaf16e0373",
          "bytes": 16
         },
         {
          "nombre": "item_id",
          "tipo": "uuid",
-         "valor": "7eb3ffe4-616a-480d-8524-79519fdd9287",
+         "valor": "df777f95-c052-40cf-a867-0817a4e2e7f4",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
+         "valor": "fe4aa413-ecd9-4c63-af4c-c3ad23e75ebd",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "aaedc937-765e-4660-99e4-d06c915ab2fd",
+         "valor": "187ab11b-f5cd-47b2-abb6-c0737ecd77c0",
          "bytes": 16
         },
         {
@@ -3229,7 +3306,7 @@
         {
          "nombre": "creado_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:44:59.408103+00",
+         "valor": "2026-12-05 07:58:58.68651+00",
          "bytes": 8
         }
        ],
@@ -3255,7 +3332,8 @@
          "nombre": "uq_reparto_cargo_item_id_miembro_id",
          "bytes": 44
         }
-       ]
+       ],
+       "tabla_es": "Reparto del cargo"
       },
       {
        "tipo": "UPDATE",
@@ -3267,7 +3345,8 @@
        "bytes_version_nueva": 100,
        "indices_nuevos": [],
        "bytes_indices_nuevos": 0,
-       "bytes": 100
+       "bytes": 100,
+       "tabla_es": "Orden personal"
       },
       {
        "tipo": "UPDATE",
@@ -3279,7 +3358,8 @@
        "bytes_version_nueva": 116,
        "indices_nuevos": [],
        "bytes_indices_nuevos": 0,
-       "bytes": 116
+       "bytes": 116,
+       "tabla_es": "Mesa"
       }
      ],
      "avisos": {
@@ -3296,18 +3376,19 @@
      "bytes_update": 216
     },
     {
-     "nombre": "Evento `item_add` de Ana",
+     "nombre": "Evento «agregar» de Ana",
      "origen": {
       "tipo": "supuesto",
       "tarea": "T-3.2",
-      "nota": "01 §7 lista `item_add` como evento del servidor; hoy nadie lo escribe. Supuesto: su propia transacción, como `scan`."
+      "nota": "01 §7 lo lista como evento que escribe el servidor; hoy nadie lo escribe. Supuesto: se guarda aparte, como el de escaneo.",
+      "tecnico": "item_add"
      },
      "escrituras": [
       {
        "tipo": "INSERT",
        "tabla": "evento_analitica",
        "categoria": "analitica",
-       "fila": "item_add de Ana",
+       "fila": "«agregar» de Ana",
        "columnas": [
         {
          "nombre": "id",
@@ -3318,31 +3399,31 @@
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
+         "valor": "bf8f1f9e-9206-4319-99a1-78aba9eabbfd",
          "bytes": 16
         },
         {
          "nombre": "mesa_id",
          "tipo": "uuid",
-         "valor": "5c839dcb-b8c9-4770-a2d6-82bba40693c5",
+         "valor": "d226b664-8e36-46be-a750-91904a0252ee",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
+         "valor": "fe4aa413-ecd9-4c63-af4c-c3ad23e75ebd",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "aaedc937-765e-4660-99e4-d06c915ab2fd",
+         "valor": "187ab11b-f5cd-47b2-abb6-c0737ecd77c0",
          "bytes": 16
         },
         {
          "nombre": "platillo_id",
          "tipo": "uuid",
-         "valor": "c5443fdd-4dea-47d2-a99a-1df9e7c17117",
+         "valor": "9fc6a7c3-59d3-46f7-a41b-32987a95d084",
          "bytes": 16
         },
         {
@@ -3372,7 +3453,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:44:59.423963+00",
+         "valor": "2026-12-05 07:58:58.701396+00",
          "bytes": 8
         }
        ],
@@ -3410,7 +3491,8 @@
          "nombre": "pk_evento_analitica",
          "bytes": 20
         }
-       ]
+       ],
+       "tabla_es": "Evento de analítica"
       }
      ],
      "avisos": {},
@@ -3421,7 +3503,8 @@
      "nombre": "Ana agrega Tostadas de atún",
      "origen": {
       "tipo": "vigente",
-      "tarea": "T-3.1 (`orden.agregar`; la ruta es de T-3.2)"
+      "tarea": "T-3.1 (la ruta es de T-3.2)",
+      "tecnico": "orden.agregar"
      },
      "escrituras": [
       {
@@ -3433,19 +3516,19 @@
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "e81e5127-f61b-40b5-9a18-481b395aa427",
+         "valor": "cc4382b1-73d7-4a3b-9ddf-32235408d2f9",
          "bytes": 16
         },
         {
          "nombre": "orden_id",
          "tipo": "uuid",
-         "valor": "7b11b498-9a8b-4c3c-9da3-adeb3c74276d",
+         "valor": "7709f2d9-e505-485c-9493-fef72d406b76",
          "bytes": 16
         },
         {
          "nombre": "platillo_id",
          "tipo": "uuid",
-         "valor": "e3cae2b9-5bd9-400e-9aee-e9ed73a0f2db",
+         "valor": "20cb5d1d-4973-43a6-9a5a-0ad57287d69b",
          "bytes": 16
         },
         {
@@ -3475,7 +3558,7 @@
         {
          "nombre": "pedido_por_miembro_id",
          "tipo": "uuid",
-         "valor": "aaedc937-765e-4660-99e4-d06c915ab2fd",
+         "valor": "187ab11b-f5cd-47b2-abb6-c0737ecd77c0",
          "bytes": 16
         },
         {
@@ -3539,7 +3622,8 @@
          "nombre": "pk_item_orden",
          "bytes": 28
         }
-       ]
+       ],
+       "tabla_es": "Línea de la orden"
       },
       {
        "tipo": "INSERT",
@@ -3550,25 +3634,25 @@
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "5b7054b9-9058-4b3d-a272-4b822c564cfe",
+         "valor": "a8392167-36e0-420a-b1ac-073b95cf3be2",
          "bytes": 16
         },
         {
          "nombre": "item_id",
          "tipo": "uuid",
-         "valor": "e81e5127-f61b-40b5-9a18-481b395aa427",
+         "valor": "cc4382b1-73d7-4a3b-9ddf-32235408d2f9",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
+         "valor": "fe4aa413-ecd9-4c63-af4c-c3ad23e75ebd",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "aaedc937-765e-4660-99e4-d06c915ab2fd",
+         "valor": "187ab11b-f5cd-47b2-abb6-c0737ecd77c0",
          "bytes": 16
         },
         {
@@ -3586,7 +3670,7 @@
         {
          "nombre": "creado_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:44:59.427819+00",
+         "valor": "2026-12-05 07:58:58.705309+00",
          "bytes": 8
         }
        ],
@@ -3612,7 +3696,8 @@
          "nombre": "uq_reparto_cargo_item_id_miembro_id",
          "bytes": 44
         }
-       ]
+       ],
+       "tabla_es": "Reparto del cargo"
       },
       {
        "tipo": "UPDATE",
@@ -3624,7 +3709,8 @@
        "bytes_version_nueva": 100,
        "indices_nuevos": [],
        "bytes_indices_nuevos": 0,
-       "bytes": 100
+       "bytes": 100,
+       "tabla_es": "Orden personal"
       },
       {
        "tipo": "UPDATE",
@@ -3636,7 +3722,8 @@
        "bytes_version_nueva": 116,
        "indices_nuevos": [],
        "bytes_indices_nuevos": 0,
-       "bytes": 116
+       "bytes": 116,
+       "tabla_es": "Mesa"
       }
      ],
      "avisos": {
@@ -3653,18 +3740,19 @@
      "bytes_update": 216
     },
     {
-     "nombre": "Evento `item_add` de Ana",
+     "nombre": "Evento «agregar» de Ana",
      "origen": {
       "tipo": "supuesto",
       "tarea": "T-3.2",
-      "nota": "01 §7 lista `item_add` como evento del servidor; hoy nadie lo escribe. Supuesto: su propia transacción, como `scan`."
+      "nota": "01 §7 lo lista como evento que escribe el servidor; hoy nadie lo escribe. Supuesto: se guarda aparte, como el de escaneo.",
+      "tecnico": "item_add"
      },
      "escrituras": [
       {
        "tipo": "INSERT",
        "tabla": "evento_analitica",
        "categoria": "analitica",
-       "fila": "item_add de Ana",
+       "fila": "«agregar» de Ana",
        "columnas": [
         {
          "nombre": "id",
@@ -3675,31 +3763,31 @@
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
+         "valor": "bf8f1f9e-9206-4319-99a1-78aba9eabbfd",
          "bytes": 16
         },
         {
          "nombre": "mesa_id",
          "tipo": "uuid",
-         "valor": "5c839dcb-b8c9-4770-a2d6-82bba40693c5",
+         "valor": "d226b664-8e36-46be-a750-91904a0252ee",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
+         "valor": "fe4aa413-ecd9-4c63-af4c-c3ad23e75ebd",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "aaedc937-765e-4660-99e4-d06c915ab2fd",
+         "valor": "187ab11b-f5cd-47b2-abb6-c0737ecd77c0",
          "bytes": 16
         },
         {
          "nombre": "platillo_id",
          "tipo": "uuid",
-         "valor": "e3cae2b9-5bd9-400e-9aee-e9ed73a0f2db",
+         "valor": "20cb5d1d-4973-43a6-9a5a-0ad57287d69b",
          "bytes": 16
         },
         {
@@ -3729,7 +3817,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:44:59.43574+00",
+         "valor": "2026-12-05 07:58:58.713019+00",
          "bytes": 8
         }
        ],
@@ -3767,7 +3855,8 @@
          "nombre": "pk_evento_analitica",
          "bytes": 20
         }
-       ]
+       ],
+       "tabla_es": "Evento de analítica"
       }
      ],
      "avisos": {},
@@ -3778,7 +3867,8 @@
      "nombre": "Ana agrega Esquites con tuétano",
      "origen": {
       "tipo": "vigente",
-      "tarea": "T-3.1 (`orden.agregar`; la ruta es de T-3.2)"
+      "tarea": "T-3.1 (la ruta es de T-3.2)",
+      "tecnico": "orden.agregar"
      },
      "escrituras": [
       {
@@ -3790,19 +3880,19 @@
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "0bd5201e-8c90-463a-bdba-26d3f6ee1ee9",
+         "valor": "2b68b685-ba4d-4e52-940e-154857e01e1a",
          "bytes": 16
         },
         {
          "nombre": "orden_id",
          "tipo": "uuid",
-         "valor": "7b11b498-9a8b-4c3c-9da3-adeb3c74276d",
+         "valor": "7709f2d9-e505-485c-9493-fef72d406b76",
          "bytes": 16
         },
         {
          "nombre": "platillo_id",
          "tipo": "uuid",
-         "valor": "8ad74116-b925-4ca1-b930-a0e4db1281b2",
+         "valor": "02728556-80fa-4037-8f3c-da5abaf0300e",
          "bytes": 16
         },
         {
@@ -3832,7 +3922,7 @@
         {
          "nombre": "pedido_por_miembro_id",
          "tipo": "uuid",
-         "valor": "aaedc937-765e-4660-99e4-d06c915ab2fd",
+         "valor": "187ab11b-f5cd-47b2-abb6-c0737ecd77c0",
          "bytes": 16
         },
         {
@@ -3896,7 +3986,8 @@
          "nombre": "pk_item_orden",
          "bytes": 28
         }
-       ]
+       ],
+       "tabla_es": "Línea de la orden"
       },
       {
        "tipo": "INSERT",
@@ -3907,25 +3998,25 @@
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "d36654e8-593e-4e5e-8534-d01b4d516c5b",
+         "valor": "2dda4566-4783-41ce-9439-8541b82211bb",
          "bytes": 16
         },
         {
          "nombre": "item_id",
          "tipo": "uuid",
-         "valor": "0bd5201e-8c90-463a-bdba-26d3f6ee1ee9",
+         "valor": "2b68b685-ba4d-4e52-940e-154857e01e1a",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
+         "valor": "fe4aa413-ecd9-4c63-af4c-c3ad23e75ebd",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "aaedc937-765e-4660-99e4-d06c915ab2fd",
+         "valor": "187ab11b-f5cd-47b2-abb6-c0737ecd77c0",
          "bytes": 16
         },
         {
@@ -3943,7 +4034,7 @@
         {
          "nombre": "creado_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:44:59.439807+00",
+         "valor": "2026-12-05 07:58:58.717103+00",
          "bytes": 8
         }
        ],
@@ -3969,7 +4060,8 @@
          "nombre": "uq_reparto_cargo_item_id_miembro_id",
          "bytes": 44
         }
-       ]
+       ],
+       "tabla_es": "Reparto del cargo"
       },
       {
        "tipo": "UPDATE",
@@ -3981,7 +4073,8 @@
        "bytes_version_nueva": 100,
        "indices_nuevos": [],
        "bytes_indices_nuevos": 0,
-       "bytes": 100
+       "bytes": 100,
+       "tabla_es": "Orden personal"
       },
       {
        "tipo": "UPDATE",
@@ -3993,7 +4086,8 @@
        "bytes_version_nueva": 116,
        "indices_nuevos": [],
        "bytes_indices_nuevos": 0,
-       "bytes": 116
+       "bytes": 116,
+       "tabla_es": "Mesa"
       }
      ],
      "avisos": {
@@ -4010,18 +4104,19 @@
      "bytes_update": 216
     },
     {
-     "nombre": "Evento `item_add` de Ana",
+     "nombre": "Evento «agregar» de Ana",
      "origen": {
       "tipo": "supuesto",
       "tarea": "T-3.2",
-      "nota": "01 §7 lista `item_add` como evento del servidor; hoy nadie lo escribe. Supuesto: su propia transacción, como `scan`."
+      "nota": "01 §7 lo lista como evento que escribe el servidor; hoy nadie lo escribe. Supuesto: se guarda aparte, como el de escaneo.",
+      "tecnico": "item_add"
      },
      "escrituras": [
       {
        "tipo": "INSERT",
        "tabla": "evento_analitica",
        "categoria": "analitica",
-       "fila": "item_add de Ana",
+       "fila": "«agregar» de Ana",
        "columnas": [
         {
          "nombre": "id",
@@ -4032,31 +4127,31 @@
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
+         "valor": "bf8f1f9e-9206-4319-99a1-78aba9eabbfd",
          "bytes": 16
         },
         {
          "nombre": "mesa_id",
          "tipo": "uuid",
-         "valor": "5c839dcb-b8c9-4770-a2d6-82bba40693c5",
+         "valor": "d226b664-8e36-46be-a750-91904a0252ee",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
+         "valor": "fe4aa413-ecd9-4c63-af4c-c3ad23e75ebd",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "aaedc937-765e-4660-99e4-d06c915ab2fd",
+         "valor": "187ab11b-f5cd-47b2-abb6-c0737ecd77c0",
          "bytes": 16
         },
         {
          "nombre": "platillo_id",
          "tipo": "uuid",
-         "valor": "8ad74116-b925-4ca1-b930-a0e4db1281b2",
+         "valor": "02728556-80fa-4037-8f3c-da5abaf0300e",
          "bytes": 16
         },
         {
@@ -4086,7 +4181,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:44:59.447724+00",
+         "valor": "2026-12-05 07:58:58.725085+00",
          "bytes": 8
         }
        ],
@@ -4124,7 +4219,8 @@
          "nombre": "pk_evento_analitica",
          "bytes": 20
         }
-       ]
+       ],
+       "tabla_es": "Evento de analítica"
       }
      ],
      "avisos": {},
@@ -4135,7 +4231,8 @@
      "nombre": "Beto agrega Sopa de tortilla",
      "origen": {
       "tipo": "vigente",
-      "tarea": "T-3.1 (`orden.agregar`; la ruta es de T-3.2)"
+      "tarea": "T-3.1 (la ruta es de T-3.2)",
+      "tecnico": "orden.agregar"
      },
      "escrituras": [
       {
@@ -4147,19 +4244,19 @@
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "8262bbd9-307e-4b73-b155-6a35a3507e80",
+         "valor": "3c8cbbde-9e8f-40e8-b29e-be307335d149",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
+         "valor": "fe4aa413-ecd9-4c63-af4c-c3ad23e75ebd",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "8fd703ff-2777-4a8e-978a-d5dfdd35946c",
+         "valor": "280cb565-4847-458c-8835-494b3fc9bd1b",
          "bytes": 16
         },
         {
@@ -4183,7 +4280,7 @@
         {
          "nombre": "creada_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:44:59.451547+00",
+         "valor": "2026-12-05 07:58:58.729173+00",
          "bytes": 8
         },
         {
@@ -4215,7 +4312,8 @@
          "nombre": "uq_orden_viva_por_miembro",
          "bytes": 28
         }
-       ]
+       ],
+       "tabla_es": "Orden personal"
       },
       {
        "tipo": "INSERT",
@@ -4226,19 +4324,19 @@
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "f6904aa9-3240-496f-992f-e860562b00c4",
+         "valor": "28b4e0da-b7ea-4392-92e4-8a217d6edf25",
          "bytes": 16
         },
         {
          "nombre": "orden_id",
          "tipo": "uuid",
-         "valor": "8262bbd9-307e-4b73-b155-6a35a3507e80",
+         "valor": "3c8cbbde-9e8f-40e8-b29e-be307335d149",
          "bytes": 16
         },
         {
          "nombre": "platillo_id",
          "tipo": "uuid",
-         "valor": "68da5676-f4ac-4f11-b64b-c9c8d8bc05da",
+         "valor": "f791a8ab-9f73-4554-a18b-2ef1202d2e2a",
          "bytes": 16
         },
         {
@@ -4268,7 +4366,7 @@
         {
          "nombre": "pedido_por_miembro_id",
          "tipo": "uuid",
-         "valor": "8fd703ff-2777-4a8e-978a-d5dfdd35946c",
+         "valor": "280cb565-4847-458c-8835-494b3fc9bd1b",
          "bytes": 16
         },
         {
@@ -4332,7 +4430,8 @@
          "nombre": "pk_item_orden",
          "bytes": 28
         }
-       ]
+       ],
+       "tabla_es": "Línea de la orden"
       },
       {
        "tipo": "INSERT",
@@ -4343,25 +4442,25 @@
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "090d7f51-d649-417a-a32b-b4ebd27149ea",
+         "valor": "cbfb5707-c9bb-4e94-a8cd-9d111919b592",
          "bytes": 16
         },
         {
          "nombre": "item_id",
          "tipo": "uuid",
-         "valor": "f6904aa9-3240-496f-992f-e860562b00c4",
+         "valor": "28b4e0da-b7ea-4392-92e4-8a217d6edf25",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
+         "valor": "fe4aa413-ecd9-4c63-af4c-c3ad23e75ebd",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "8fd703ff-2777-4a8e-978a-d5dfdd35946c",
+         "valor": "280cb565-4847-458c-8835-494b3fc9bd1b",
          "bytes": 16
         },
         {
@@ -4379,7 +4478,7 @@
         {
          "nombre": "creado_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:44:59.451547+00",
+         "valor": "2026-12-05 07:58:58.729173+00",
          "bytes": 8
         }
        ],
@@ -4405,7 +4504,8 @@
          "nombre": "uq_reparto_cargo_item_id_miembro_id",
          "bytes": 44
         }
-       ]
+       ],
+       "tabla_es": "Reparto del cargo"
       },
       {
        "tipo": "UPDATE",
@@ -4417,7 +4517,8 @@
        "bytes_version_nueva": 100,
        "indices_nuevos": [],
        "bytes_indices_nuevos": 0,
-       "bytes": 100
+       "bytes": 100,
+       "tabla_es": "Orden personal"
       },
       {
        "tipo": "UPDATE",
@@ -4429,7 +4530,8 @@
        "bytes_version_nueva": 116,
        "indices_nuevos": [],
        "bytes_indices_nuevos": 0,
-       "bytes": 116
+       "bytes": 116,
+       "tabla_es": "Mesa"
       }
      ],
      "avisos": {
@@ -4446,18 +4548,19 @@
      "bytes_update": 216
     },
     {
-     "nombre": "Evento `item_add` de Beto",
+     "nombre": "Evento «agregar» de Beto",
      "origen": {
       "tipo": "supuesto",
       "tarea": "T-3.2",
-      "nota": "01 §7 lista `item_add` como evento del servidor; hoy nadie lo escribe. Supuesto: su propia transacción, como `scan`."
+      "nota": "01 §7 lo lista como evento que escribe el servidor; hoy nadie lo escribe. Supuesto: se guarda aparte, como el de escaneo.",
+      "tecnico": "item_add"
      },
      "escrituras": [
       {
        "tipo": "INSERT",
        "tabla": "evento_analitica",
        "categoria": "analitica",
-       "fila": "item_add de Beto",
+       "fila": "«agregar» de Beto",
        "columnas": [
         {
          "nombre": "id",
@@ -4468,31 +4571,31 @@
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
+         "valor": "bf8f1f9e-9206-4319-99a1-78aba9eabbfd",
          "bytes": 16
         },
         {
          "nombre": "mesa_id",
          "tipo": "uuid",
-         "valor": "5c839dcb-b8c9-4770-a2d6-82bba40693c5",
+         "valor": "d226b664-8e36-46be-a750-91904a0252ee",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
+         "valor": "fe4aa413-ecd9-4c63-af4c-c3ad23e75ebd",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "8fd703ff-2777-4a8e-978a-d5dfdd35946c",
+         "valor": "280cb565-4847-458c-8835-494b3fc9bd1b",
          "bytes": 16
         },
         {
          "nombre": "platillo_id",
          "tipo": "uuid",
-         "valor": "68da5676-f4ac-4f11-b64b-c9c8d8bc05da",
+         "valor": "f791a8ab-9f73-4554-a18b-2ef1202d2e2a",
          "bytes": 16
         },
         {
@@ -4522,7 +4625,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:44:59.461916+00",
+         "valor": "2026-12-05 07:58:58.739347+00",
          "bytes": 8
         }
        ],
@@ -4560,7 +4663,8 @@
          "nombre": "pk_evento_analitica",
          "bytes": 20
         }
-       ]
+       ],
+       "tabla_es": "Evento de analítica"
       }
      ],
      "avisos": {},
@@ -4571,7 +4675,8 @@
      "nombre": "Beto agrega Tuétanos a la leña",
      "origen": {
       "tipo": "vigente",
-      "tarea": "T-3.1 (`orden.agregar`; la ruta es de T-3.2)"
+      "tarea": "T-3.1 (la ruta es de T-3.2)",
+      "tecnico": "orden.agregar"
      },
      "escrituras": [
       {
@@ -4583,19 +4688,19 @@
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "4ea18226-0f81-4008-a4fc-00a603ad23c4",
+         "valor": "708404a5-9df4-4706-ab61-28dc4dc69912",
          "bytes": 16
         },
         {
          "nombre": "orden_id",
          "tipo": "uuid",
-         "valor": "8262bbd9-307e-4b73-b155-6a35a3507e80",
+         "valor": "3c8cbbde-9e8f-40e8-b29e-be307335d149",
          "bytes": 16
         },
         {
          "nombre": "platillo_id",
          "tipo": "uuid",
-         "valor": "f08386e8-c12e-4a6d-9f09-030307974a7d",
+         "valor": "7a44a7d3-4cc1-479f-a9c4-227d3455a1ea",
          "bytes": 16
         },
         {
@@ -4625,7 +4730,7 @@
         {
          "nombre": "pedido_por_miembro_id",
          "tipo": "uuid",
-         "valor": "8fd703ff-2777-4a8e-978a-d5dfdd35946c",
+         "valor": "280cb565-4847-458c-8835-494b3fc9bd1b",
          "bytes": 16
         },
         {
@@ -4689,7 +4794,8 @@
          "nombre": "pk_item_orden",
          "bytes": 28
         }
-       ]
+       ],
+       "tabla_es": "Línea de la orden"
       },
       {
        "tipo": "INSERT",
@@ -4700,25 +4806,25 @@
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "59183127-a122-448f-8260-6f757b72a846",
+         "valor": "a49c6872-aa08-4c9f-ae3e-e108aa689465",
          "bytes": 16
         },
         {
          "nombre": "item_id",
          "tipo": "uuid",
-         "valor": "4ea18226-0f81-4008-a4fc-00a603ad23c4",
+         "valor": "708404a5-9df4-4706-ab61-28dc4dc69912",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
+         "valor": "fe4aa413-ecd9-4c63-af4c-c3ad23e75ebd",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "8fd703ff-2777-4a8e-978a-d5dfdd35946c",
+         "valor": "280cb565-4847-458c-8835-494b3fc9bd1b",
          "bytes": 16
         },
         {
@@ -4736,7 +4842,7 @@
         {
          "nombre": "creado_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:44:59.465752+00",
+         "valor": "2026-12-05 07:58:58.74306+00",
          "bytes": 8
         }
        ],
@@ -4762,7 +4868,8 @@
          "nombre": "uq_reparto_cargo_item_id_miembro_id",
          "bytes": 44
         }
-       ]
+       ],
+       "tabla_es": "Reparto del cargo"
       },
       {
        "tipo": "UPDATE",
@@ -4774,7 +4881,8 @@
        "bytes_version_nueva": 100,
        "indices_nuevos": [],
        "bytes_indices_nuevos": 0,
-       "bytes": 100
+       "bytes": 100,
+       "tabla_es": "Orden personal"
       },
       {
        "tipo": "UPDATE",
@@ -4786,7 +4894,8 @@
        "bytes_version_nueva": 116,
        "indices_nuevos": [],
        "bytes_indices_nuevos": 0,
-       "bytes": 116
+       "bytes": 116,
+       "tabla_es": "Mesa"
       }
      ],
      "avisos": {
@@ -4803,18 +4912,19 @@
      "bytes_update": 216
     },
     {
-     "nombre": "Evento `item_add` de Beto",
+     "nombre": "Evento «agregar» de Beto",
      "origen": {
       "tipo": "supuesto",
       "tarea": "T-3.2",
-      "nota": "01 §7 lista `item_add` como evento del servidor; hoy nadie lo escribe. Supuesto: su propia transacción, como `scan`."
+      "nota": "01 §7 lo lista como evento que escribe el servidor; hoy nadie lo escribe. Supuesto: se guarda aparte, como el de escaneo.",
+      "tecnico": "item_add"
      },
      "escrituras": [
       {
        "tipo": "INSERT",
        "tabla": "evento_analitica",
        "categoria": "analitica",
-       "fila": "item_add de Beto",
+       "fila": "«agregar» de Beto",
        "columnas": [
         {
          "nombre": "id",
@@ -4825,31 +4935,31 @@
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
+         "valor": "bf8f1f9e-9206-4319-99a1-78aba9eabbfd",
          "bytes": 16
         },
         {
          "nombre": "mesa_id",
          "tipo": "uuid",
-         "valor": "5c839dcb-b8c9-4770-a2d6-82bba40693c5",
+         "valor": "d226b664-8e36-46be-a750-91904a0252ee",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
+         "valor": "fe4aa413-ecd9-4c63-af4c-c3ad23e75ebd",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "8fd703ff-2777-4a8e-978a-d5dfdd35946c",
+         "valor": "280cb565-4847-458c-8835-494b3fc9bd1b",
          "bytes": 16
         },
         {
          "nombre": "platillo_id",
          "tipo": "uuid",
-         "valor": "f08386e8-c12e-4a6d-9f09-030307974a7d",
+         "valor": "7a44a7d3-4cc1-479f-a9c4-227d3455a1ea",
          "bytes": 16
         },
         {
@@ -4879,7 +4989,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:44:59.473697+00",
+         "valor": "2026-12-05 07:58:58.750509+00",
          "bytes": 8
         }
        ],
@@ -4917,7 +5027,8 @@
          "nombre": "pk_evento_analitica",
          "bytes": 20
         }
-       ]
+       ],
+       "tabla_es": "Evento de analítica"
       }
      ],
      "avisos": {},
@@ -4928,7 +5039,8 @@
      "nombre": "Beto agrega Ensalada de nopales",
      "origen": {
       "tipo": "vigente",
-      "tarea": "T-3.1 (`orden.agregar`; la ruta es de T-3.2)"
+      "tarea": "T-3.1 (la ruta es de T-3.2)",
+      "tecnico": "orden.agregar"
      },
      "escrituras": [
       {
@@ -4940,19 +5052,19 @@
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "12d82885-6f6e-49cf-8bd2-87e3ccc0c3b4",
+         "valor": "db72ea8a-88ed-41ec-8e68-6248d7e7b02f",
          "bytes": 16
         },
         {
          "nombre": "orden_id",
          "tipo": "uuid",
-         "valor": "8262bbd9-307e-4b73-b155-6a35a3507e80",
+         "valor": "3c8cbbde-9e8f-40e8-b29e-be307335d149",
          "bytes": 16
         },
         {
          "nombre": "platillo_id",
          "tipo": "uuid",
-         "valor": "5368f6dd-a2f1-4880-b018-231969847c11",
+         "valor": "b056a270-37cb-4814-8234-9465ca8bb597",
          "bytes": 16
         },
         {
@@ -4982,7 +5094,7 @@
         {
          "nombre": "pedido_por_miembro_id",
          "tipo": "uuid",
-         "valor": "8fd703ff-2777-4a8e-978a-d5dfdd35946c",
+         "valor": "280cb565-4847-458c-8835-494b3fc9bd1b",
          "bytes": 16
         },
         {
@@ -5046,7 +5158,8 @@
          "nombre": "pk_item_orden",
          "bytes": 28
         }
-       ]
+       ],
+       "tabla_es": "Línea de la orden"
       },
       {
        "tipo": "INSERT",
@@ -5057,25 +5170,25 @@
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "328a9ca6-4758-4e73-bdf2-653836cd43c4",
+         "valor": "d04c9ed0-b093-4dd8-b385-ebf3f1aaa5b6",
          "bytes": 16
         },
         {
          "nombre": "item_id",
          "tipo": "uuid",
-         "valor": "12d82885-6f6e-49cf-8bd2-87e3ccc0c3b4",
+         "valor": "db72ea8a-88ed-41ec-8e68-6248d7e7b02f",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
+         "valor": "fe4aa413-ecd9-4c63-af4c-c3ad23e75ebd",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "8fd703ff-2777-4a8e-978a-d5dfdd35946c",
+         "valor": "280cb565-4847-458c-8835-494b3fc9bd1b",
          "bytes": 16
         },
         {
@@ -5093,7 +5206,7 @@
         {
          "nombre": "creado_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:44:59.477768+00",
+         "valor": "2026-12-05 07:58:58.754248+00",
          "bytes": 8
         }
        ],
@@ -5119,7 +5232,8 @@
          "nombre": "uq_reparto_cargo_item_id_miembro_id",
          "bytes": 44
         }
-       ]
+       ],
+       "tabla_es": "Reparto del cargo"
       },
       {
        "tipo": "UPDATE",
@@ -5131,7 +5245,8 @@
        "bytes_version_nueva": 100,
        "indices_nuevos": [],
        "bytes_indices_nuevos": 0,
-       "bytes": 100
+       "bytes": 100,
+       "tabla_es": "Orden personal"
       },
       {
        "tipo": "UPDATE",
@@ -5143,7 +5258,8 @@
        "bytes_version_nueva": 116,
        "indices_nuevos": [],
        "bytes_indices_nuevos": 0,
-       "bytes": 116
+       "bytes": 116,
+       "tabla_es": "Mesa"
       }
      ],
      "avisos": {
@@ -5160,18 +5276,19 @@
      "bytes_update": 216
     },
     {
-     "nombre": "Evento `item_add` de Beto",
+     "nombre": "Evento «agregar» de Beto",
      "origen": {
       "tipo": "supuesto",
       "tarea": "T-3.2",
-      "nota": "01 §7 lista `item_add` como evento del servidor; hoy nadie lo escribe. Supuesto: su propia transacción, como `scan`."
+      "nota": "01 §7 lo lista como evento que escribe el servidor; hoy nadie lo escribe. Supuesto: se guarda aparte, como el de escaneo.",
+      "tecnico": "item_add"
      },
      "escrituras": [
       {
        "tipo": "INSERT",
        "tabla": "evento_analitica",
        "categoria": "analitica",
-       "fila": "item_add de Beto",
+       "fila": "«agregar» de Beto",
        "columnas": [
         {
          "nombre": "id",
@@ -5182,31 +5299,31 @@
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
+         "valor": "bf8f1f9e-9206-4319-99a1-78aba9eabbfd",
          "bytes": 16
         },
         {
          "nombre": "mesa_id",
          "tipo": "uuid",
-         "valor": "5c839dcb-b8c9-4770-a2d6-82bba40693c5",
+         "valor": "d226b664-8e36-46be-a750-91904a0252ee",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
+         "valor": "fe4aa413-ecd9-4c63-af4c-c3ad23e75ebd",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "8fd703ff-2777-4a8e-978a-d5dfdd35946c",
+         "valor": "280cb565-4847-458c-8835-494b3fc9bd1b",
          "bytes": 16
         },
         {
          "nombre": "platillo_id",
          "tipo": "uuid",
-         "valor": "5368f6dd-a2f1-4880-b018-231969847c11",
+         "valor": "b056a270-37cb-4814-8234-9465ca8bb597",
          "bytes": 16
         },
         {
@@ -5236,7 +5353,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:44:59.485811+00",
+         "valor": "2026-12-05 07:58:58.762393+00",
          "bytes": 8
         }
        ],
@@ -5274,7 +5391,8 @@
          "nombre": "pk_evento_analitica",
          "bytes": 20
         }
-       ]
+       ],
+       "tabla_es": "Evento de analítica"
       }
      ],
      "avisos": {},
@@ -5285,7 +5403,8 @@
      "nombre": "Carla agrega Mole negro de Oaxaca",
      "origen": {
       "tipo": "vigente",
-      "tarea": "T-3.1 (`orden.agregar`; la ruta es de T-3.2)"
+      "tarea": "T-3.1 (la ruta es de T-3.2)",
+      "tecnico": "orden.agregar"
      },
      "escrituras": [
       {
@@ -5297,19 +5416,19 @@
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "920bec14-3975-4b81-8a56-13db2940fdc0",
+         "valor": "379f0d09-bd8c-48e0-87bb-6b9d94eb0452",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
+         "valor": "fe4aa413-ecd9-4c63-af4c-c3ad23e75ebd",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "8d13d677-481b-4048-8368-4b59fabaccf0",
+         "valor": "b336da9e-8198-4658-8fb0-62746119aa54",
          "bytes": 16
         },
         {
@@ -5333,7 +5452,7 @@
         {
          "nombre": "creada_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:44:59.490002+00",
+         "valor": "2026-12-05 07:58:58.767787+00",
          "bytes": 8
         },
         {
@@ -5365,7 +5484,8 @@
          "nombre": "uq_orden_viva_por_miembro",
          "bytes": 28
         }
-       ]
+       ],
+       "tabla_es": "Orden personal"
       },
       {
        "tipo": "INSERT",
@@ -5376,19 +5496,19 @@
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "32d50188-d479-479b-96b4-a8f36cc4cba4",
+         "valor": "c396cd2b-6db6-4dd4-afb4-afa8f62a559f",
          "bytes": 16
         },
         {
          "nombre": "orden_id",
          "tipo": "uuid",
-         "valor": "920bec14-3975-4b81-8a56-13db2940fdc0",
+         "valor": "379f0d09-bd8c-48e0-87bb-6b9d94eb0452",
          "bytes": 16
         },
         {
          "nombre": "platillo_id",
          "tipo": "uuid",
-         "valor": "e060dfd6-cf62-461c-8826-3a64b9190e34",
+         "valor": "e3589b57-70ec-4afe-a5e4-b5c9d019b1f4",
          "bytes": 16
         },
         {
@@ -5418,7 +5538,7 @@
         {
          "nombre": "pedido_por_miembro_id",
          "tipo": "uuid",
-         "valor": "8d13d677-481b-4048-8368-4b59fabaccf0",
+         "valor": "b336da9e-8198-4658-8fb0-62746119aa54",
          "bytes": 16
         },
         {
@@ -5482,7 +5602,8 @@
          "nombre": "pk_item_orden",
          "bytes": 28
         }
-       ]
+       ],
+       "tabla_es": "Línea de la orden"
       },
       {
        "tipo": "INSERT",
@@ -5493,25 +5614,25 @@
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "4be80ca3-bfed-4884-8416-6901c06126d3",
+         "valor": "3f22479f-6b55-4dc6-899b-60d7d1249bac",
          "bytes": 16
         },
         {
          "nombre": "item_id",
          "tipo": "uuid",
-         "valor": "32d50188-d479-479b-96b4-a8f36cc4cba4",
+         "valor": "c396cd2b-6db6-4dd4-afb4-afa8f62a559f",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
+         "valor": "fe4aa413-ecd9-4c63-af4c-c3ad23e75ebd",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "8d13d677-481b-4048-8368-4b59fabaccf0",
+         "valor": "b336da9e-8198-4658-8fb0-62746119aa54",
          "bytes": 16
         },
         {
@@ -5529,7 +5650,7 @@
         {
          "nombre": "creado_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:44:59.490002+00",
+         "valor": "2026-12-05 07:58:58.767787+00",
          "bytes": 8
         }
        ],
@@ -5555,7 +5676,8 @@
          "nombre": "uq_reparto_cargo_item_id_miembro_id",
          "bytes": 44
         }
-       ]
+       ],
+       "tabla_es": "Reparto del cargo"
       },
       {
        "tipo": "UPDATE",
@@ -5567,7 +5689,8 @@
        "bytes_version_nueva": 100,
        "indices_nuevos": [],
        "bytes_indices_nuevos": 0,
-       "bytes": 100
+       "bytes": 100,
+       "tabla_es": "Orden personal"
       },
       {
        "tipo": "UPDATE",
@@ -5579,7 +5702,8 @@
        "bytes_version_nueva": 116,
        "indices_nuevos": [],
        "bytes_indices_nuevos": 0,
-       "bytes": 116
+       "bytes": 116,
+       "tabla_es": "Mesa"
       }
      ],
      "avisos": {
@@ -5596,18 +5720,19 @@
      "bytes_update": 216
     },
     {
-     "nombre": "Evento `item_add` de Carla",
+     "nombre": "Evento «agregar» de Carla",
      "origen": {
       "tipo": "supuesto",
       "tarea": "T-3.2",
-      "nota": "01 §7 lista `item_add` como evento del servidor; hoy nadie lo escribe. Supuesto: su propia transacción, como `scan`."
+      "nota": "01 §7 lo lista como evento que escribe el servidor; hoy nadie lo escribe. Supuesto: se guarda aparte, como el de escaneo.",
+      "tecnico": "item_add"
      },
      "escrituras": [
       {
        "tipo": "INSERT",
        "tabla": "evento_analitica",
        "categoria": "analitica",
-       "fila": "item_add de Carla",
+       "fila": "«agregar» de Carla",
        "columnas": [
         {
          "nombre": "id",
@@ -5618,31 +5743,31 @@
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
+         "valor": "bf8f1f9e-9206-4319-99a1-78aba9eabbfd",
          "bytes": 16
         },
         {
          "nombre": "mesa_id",
          "tipo": "uuid",
-         "valor": "5c839dcb-b8c9-4770-a2d6-82bba40693c5",
+         "valor": "d226b664-8e36-46be-a750-91904a0252ee",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
+         "valor": "fe4aa413-ecd9-4c63-af4c-c3ad23e75ebd",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "8d13d677-481b-4048-8368-4b59fabaccf0",
+         "valor": "b336da9e-8198-4658-8fb0-62746119aa54",
          "bytes": 16
         },
         {
          "nombre": "platillo_id",
          "tipo": "uuid",
-         "valor": "e060dfd6-cf62-461c-8826-3a64b9190e34",
+         "valor": "e3589b57-70ec-4afe-a5e4-b5c9d019b1f4",
          "bytes": 16
         },
         {
@@ -5672,7 +5797,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:44:59.499738+00",
+         "valor": "2026-12-05 07:58:58.777595+00",
          "bytes": 8
         }
        ],
@@ -5710,7 +5835,8 @@
          "nombre": "pk_evento_analitica",
          "bytes": 20
         }
-       ]
+       ],
+       "tabla_es": "Evento de analítica"
       }
      ],
      "avisos": {},
@@ -5721,7 +5847,8 @@
      "nombre": "Carla agrega Pescado zarandeado",
      "origen": {
       "tipo": "vigente",
-      "tarea": "T-3.1 (`orden.agregar`; la ruta es de T-3.2)"
+      "tarea": "T-3.1 (la ruta es de T-3.2)",
+      "tecnico": "orden.agregar"
      },
      "escrituras": [
       {
@@ -5733,19 +5860,19 @@
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "49898dc5-3a29-4b59-81eb-fa83c8928376",
+         "valor": "59e9e9c7-887b-4523-9899-83d15625097a",
          "bytes": 16
         },
         {
          "nombre": "orden_id",
          "tipo": "uuid",
-         "valor": "920bec14-3975-4b81-8a56-13db2940fdc0",
+         "valor": "379f0d09-bd8c-48e0-87bb-6b9d94eb0452",
          "bytes": 16
         },
         {
          "nombre": "platillo_id",
          "tipo": "uuid",
-         "valor": "24253f07-dc71-4f4d-80cd-2a7ee16b04cd",
+         "valor": "11bb00cf-0dbb-4328-8c11-dd0a67602e1c",
          "bytes": 16
         },
         {
@@ -5775,7 +5902,7 @@
         {
          "nombre": "pedido_por_miembro_id",
          "tipo": "uuid",
-         "valor": "8d13d677-481b-4048-8368-4b59fabaccf0",
+         "valor": "b336da9e-8198-4658-8fb0-62746119aa54",
          "bytes": 16
         },
         {
@@ -5839,7 +5966,8 @@
          "nombre": "pk_item_orden",
          "bytes": 28
         }
-       ]
+       ],
+       "tabla_es": "Línea de la orden"
       },
       {
        "tipo": "INSERT",
@@ -5850,25 +5978,25 @@
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "267573f4-9133-4ee1-94b1-54da74ef77ad",
+         "valor": "d3a4bfeb-f59d-4fac-9be5-7ef35fceda04",
          "bytes": 16
         },
         {
          "nombre": "item_id",
          "tipo": "uuid",
-         "valor": "49898dc5-3a29-4b59-81eb-fa83c8928376",
+         "valor": "59e9e9c7-887b-4523-9899-83d15625097a",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
+         "valor": "fe4aa413-ecd9-4c63-af4c-c3ad23e75ebd",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "8d13d677-481b-4048-8368-4b59fabaccf0",
+         "valor": "b336da9e-8198-4658-8fb0-62746119aa54",
          "bytes": 16
         },
         {
@@ -5886,7 +6014,7 @@
         {
          "nombre": "creado_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:44:59.504195+00",
+         "valor": "2026-12-05 07:58:58.781684+00",
          "bytes": 8
         }
        ],
@@ -5912,7 +6040,8 @@
          "nombre": "uq_reparto_cargo_item_id_miembro_id",
          "bytes": 44
         }
-       ]
+       ],
+       "tabla_es": "Reparto del cargo"
       },
       {
        "tipo": "UPDATE",
@@ -5924,7 +6053,8 @@
        "bytes_version_nueva": 100,
        "indices_nuevos": [],
        "bytes_indices_nuevos": 0,
-       "bytes": 100
+       "bytes": 100,
+       "tabla_es": "Orden personal"
       },
       {
        "tipo": "UPDATE",
@@ -5936,7 +6066,8 @@
        "bytes_version_nueva": 116,
        "indices_nuevos": [],
        "bytes_indices_nuevos": 0,
-       "bytes": 116
+       "bytes": 116,
+       "tabla_es": "Mesa"
       }
      ],
      "avisos": {
@@ -5953,18 +6084,19 @@
      "bytes_update": 216
     },
     {
-     "nombre": "Evento `item_add` de Carla",
+     "nombre": "Evento «agregar» de Carla",
      "origen": {
       "tipo": "supuesto",
       "tarea": "T-3.2",
-      "nota": "01 §7 lista `item_add` como evento del servidor; hoy nadie lo escribe. Supuesto: su propia transacción, como `scan`."
+      "nota": "01 §7 lo lista como evento que escribe el servidor; hoy nadie lo escribe. Supuesto: se guarda aparte, como el de escaneo.",
+      "tecnico": "item_add"
      },
      "escrituras": [
       {
        "tipo": "INSERT",
        "tabla": "evento_analitica",
        "categoria": "analitica",
-       "fila": "item_add de Carla",
+       "fila": "«agregar» de Carla",
        "columnas": [
         {
          "nombre": "id",
@@ -5975,31 +6107,31 @@
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
+         "valor": "bf8f1f9e-9206-4319-99a1-78aba9eabbfd",
          "bytes": 16
         },
         {
          "nombre": "mesa_id",
          "tipo": "uuid",
-         "valor": "5c839dcb-b8c9-4770-a2d6-82bba40693c5",
+         "valor": "d226b664-8e36-46be-a750-91904a0252ee",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
+         "valor": "fe4aa413-ecd9-4c63-af4c-c3ad23e75ebd",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "8d13d677-481b-4048-8368-4b59fabaccf0",
+         "valor": "b336da9e-8198-4658-8fb0-62746119aa54",
          "bytes": 16
         },
         {
          "nombre": "platillo_id",
          "tipo": "uuid",
-         "valor": "24253f07-dc71-4f4d-80cd-2a7ee16b04cd",
+         "valor": "11bb00cf-0dbb-4328-8c11-dd0a67602e1c",
          "bytes": 16
         },
         {
@@ -6029,7 +6161,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:44:59.511688+00",
+         "valor": "2026-12-05 07:58:58.789347+00",
          "bytes": 8
         }
        ],
@@ -6067,7 +6199,8 @@
          "nombre": "pk_evento_analitica",
          "bytes": 20
         }
-       ]
+       ],
+       "tabla_es": "Evento de analítica"
       }
      ],
      "avisos": {},
@@ -6078,7 +6211,8 @@
      "nombre": "Carla agrega Costilla braseada",
      "origen": {
       "tipo": "vigente",
-      "tarea": "T-3.1 (`orden.agregar`; la ruta es de T-3.2)"
+      "tarea": "T-3.1 (la ruta es de T-3.2)",
+      "tecnico": "orden.agregar"
      },
      "escrituras": [
       {
@@ -6090,19 +6224,19 @@
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "3ef3b710-95f2-4464-a9b9-06033bec6105",
+         "valor": "9fb044d3-c1d6-4442-a78a-77e37a708d13",
          "bytes": 16
         },
         {
          "nombre": "orden_id",
          "tipo": "uuid",
-         "valor": "920bec14-3975-4b81-8a56-13db2940fdc0",
+         "valor": "379f0d09-bd8c-48e0-87bb-6b9d94eb0452",
          "bytes": 16
         },
         {
          "nombre": "platillo_id",
          "tipo": "uuid",
-         "valor": "94845791-8cdb-4d11-9137-2456ace30d32",
+         "valor": "7e3c36f0-9011-4664-a846-2c15f8eb34c1",
          "bytes": 16
         },
         {
@@ -6132,7 +6266,7 @@
         {
          "nombre": "pedido_por_miembro_id",
          "tipo": "uuid",
-         "valor": "8d13d677-481b-4048-8368-4b59fabaccf0",
+         "valor": "b336da9e-8198-4658-8fb0-62746119aa54",
          "bytes": 16
         },
         {
@@ -6196,7 +6330,8 @@
          "nombre": "pk_item_orden",
          "bytes": 28
         }
-       ]
+       ],
+       "tabla_es": "Línea de la orden"
       },
       {
        "tipo": "INSERT",
@@ -6207,25 +6342,25 @@
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "8571bc03-6afd-4689-ba6d-6c8c99afb3ed",
+         "valor": "a0f6d88a-da7e-4c9a-8103-4ad7e154a314",
          "bytes": 16
         },
         {
          "nombre": "item_id",
          "tipo": "uuid",
-         "valor": "3ef3b710-95f2-4464-a9b9-06033bec6105",
+         "valor": "9fb044d3-c1d6-4442-a78a-77e37a708d13",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
+         "valor": "fe4aa413-ecd9-4c63-af4c-c3ad23e75ebd",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "8d13d677-481b-4048-8368-4b59fabaccf0",
+         "valor": "b336da9e-8198-4658-8fb0-62746119aa54",
          "bytes": 16
         },
         {
@@ -6243,7 +6378,7 @@
         {
          "nombre": "creado_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:44:59.515707+00",
+         "valor": "2026-12-05 07:58:58.79348+00",
          "bytes": 8
         }
        ],
@@ -6269,7 +6404,8 @@
          "nombre": "uq_reparto_cargo_item_id_miembro_id",
          "bytes": 44
         }
-       ]
+       ],
+       "tabla_es": "Reparto del cargo"
       },
       {
        "tipo": "UPDATE",
@@ -6281,7 +6417,8 @@
        "bytes_version_nueva": 100,
        "indices_nuevos": [],
        "bytes_indices_nuevos": 0,
-       "bytes": 100
+       "bytes": 100,
+       "tabla_es": "Orden personal"
       },
       {
        "tipo": "UPDATE",
@@ -6293,7 +6430,8 @@
        "bytes_version_nueva": 116,
        "indices_nuevos": [],
        "bytes_indices_nuevos": 0,
-       "bytes": 116
+       "bytes": 116,
+       "tabla_es": "Mesa"
       }
      ],
      "avisos": {
@@ -6310,18 +6448,19 @@
      "bytes_update": 216
     },
     {
-     "nombre": "Evento `item_add` de Carla",
+     "nombre": "Evento «agregar» de Carla",
      "origen": {
       "tipo": "supuesto",
       "tarea": "T-3.2",
-      "nota": "01 §7 lista `item_add` como evento del servidor; hoy nadie lo escribe. Supuesto: su propia transacción, como `scan`."
+      "nota": "01 §7 lo lista como evento que escribe el servidor; hoy nadie lo escribe. Supuesto: se guarda aparte, como el de escaneo.",
+      "tecnico": "item_add"
      },
      "escrituras": [
       {
        "tipo": "INSERT",
        "tabla": "evento_analitica",
        "categoria": "analitica",
-       "fila": "item_add de Carla",
+       "fila": "«agregar» de Carla",
        "columnas": [
         {
          "nombre": "id",
@@ -6332,31 +6471,31 @@
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
+         "valor": "bf8f1f9e-9206-4319-99a1-78aba9eabbfd",
          "bytes": 16
         },
         {
          "nombre": "mesa_id",
          "tipo": "uuid",
-         "valor": "5c839dcb-b8c9-4770-a2d6-82bba40693c5",
+         "valor": "d226b664-8e36-46be-a750-91904a0252ee",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
+         "valor": "fe4aa413-ecd9-4c63-af4c-c3ad23e75ebd",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "8d13d677-481b-4048-8368-4b59fabaccf0",
+         "valor": "b336da9e-8198-4658-8fb0-62746119aa54",
          "bytes": 16
         },
         {
          "nombre": "platillo_id",
          "tipo": "uuid",
-         "valor": "94845791-8cdb-4d11-9137-2456ace30d32",
+         "valor": "7e3c36f0-9011-4664-a846-2c15f8eb34c1",
          "bytes": 16
         },
         {
@@ -6386,7 +6525,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:44:59.523089+00",
+         "valor": "2026-12-05 07:58:58.801032+00",
          "bytes": 8
         }
        ],
@@ -6424,7 +6563,8 @@
          "nombre": "pk_evento_analitica",
          "bytes": 20
         }
-       ]
+       ],
+       "tabla_es": "Evento de analítica"
       }
      ],
      "avisos": {},
@@ -6543,7 +6683,8 @@
      "origen": {
       "tipo": "supuesto",
       "tarea": "T-3.2",
-      "nota": "Confirmar bloquea la orden (estado y `bloqueada` en la misma sentencia), congela precios y guarda la respuesta con la `Idempotency-Key` (hash SHA-256) 24 h. La respuesta guardada sigue la forma de `MiOrden`."
+      "nota": "Confirmar cierra la orden con sus precios congelados y guarda la respuesta 24 h con una clave contra repeticiones: si el teléfono reintenta, recibe lo mismo sin confirmar dos veces.",
+      "tecnico": "POST /p/orden/confirmar con Idempotency-Key (hash SHA-256); la respuesta guardada sigue la forma de MiOrden"
      },
      "escrituras": [
       {
@@ -6573,7 +6714,8 @@
         }
        ],
        "bytes_indices_nuevos": 112,
-       "bytes": 212
+       "bytes": 212,
+       "tabla_es": "Orden personal"
       },
       {
        "tipo": "INSERT",
@@ -6584,7 +6726,7 @@
         {
          "nombre": "ambito",
          "tipo": "character varying(80)",
-         "valor": "orden_confirmar:aaedc937-765e-4660-99e4-d06c915ab2fd",
+         "valor": "orden_confirmar:187ab11b-f5cd-47b2-abb6-c0737ecd77c0",
          "bytes": 53
         },
         {
@@ -6602,13 +6744,13 @@
         {
          "nombre": "respuesta",
          "tipo": "jsonb",
-         "valor": "{\"id\": \"7b11b498-9a8b-4c3c-9da3-adeb3c74276d\", \"items\": [...",
+         "valor": "{\"id\": \"7709f2d9-e505-485c-9493-fef72d406b76\", \"items\": [...",
          "bytes": 812
         },
         {
          "nombre": "creada_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:44:59.527729+00",
+         "valor": "2026-12-05 07:58:58.805397+00",
          "bytes": 8
         }
        ],
@@ -6626,7 +6768,8 @@
          "nombre": "pk_clave_idempotencia",
          "bytes": 132
         }
-       ]
+       ],
+       "tabla_es": "Clave contra repeticiones"
       },
       {
        "tipo": "UPDATE",
@@ -6638,7 +6781,8 @@
        "bytes_version_nueva": 116,
        "indices_nuevos": [],
        "bytes_indices_nuevos": 0,
-       "bytes": 116
+       "bytes": 116,
+       "tabla_es": "Mesa"
       }
      ],
      "avisos": {
@@ -6655,18 +6799,19 @@
      "bytes_update": 328
     },
     {
-     "nombre": "Evento `order_confirm` de Ana",
+     "nombre": "Evento «confirmar» de Ana",
      "origen": {
       "tipo": "supuesto",
       "tarea": "T-3.2",
-      "nota": "Evento del servidor (01 §7); hoy nadie lo escribe."
+      "nota": "Evento del servidor (01 §7); hoy nadie lo escribe.",
+      "tecnico": null
      },
      "escrituras": [
       {
        "tipo": "INSERT",
        "tabla": "evento_analitica",
        "categoria": "analitica",
-       "fila": "order_confirm de Ana",
+       "fila": "«confirmar» de Ana",
        "columnas": [
         {
          "nombre": "id",
@@ -6677,25 +6822,25 @@
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
+         "valor": "bf8f1f9e-9206-4319-99a1-78aba9eabbfd",
          "bytes": 16
         },
         {
          "nombre": "mesa_id",
          "tipo": "uuid",
-         "valor": "5c839dcb-b8c9-4770-a2d6-82bba40693c5",
+         "valor": "d226b664-8e36-46be-a750-91904a0252ee",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
+         "valor": "fe4aa413-ecd9-4c63-af4c-c3ad23e75ebd",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "aaedc937-765e-4660-99e4-d06c915ab2fd",
+         "valor": "187ab11b-f5cd-47b2-abb6-c0737ecd77c0",
          "bytes": 16
         },
         {
@@ -6731,7 +6876,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:44:59.53338+00",
+         "valor": "2026-12-05 07:58:58.810577+00",
          "bytes": 8
         }
        ],
@@ -6769,7 +6914,8 @@
          "nombre": "pk_evento_analitica",
          "bytes": 20
         }
-       ]
+       ],
+       "tabla_es": "Evento de analítica"
       }
      ],
      "avisos": {},
@@ -6781,7 +6927,8 @@
      "origen": {
       "tipo": "supuesto",
       "tarea": "T-3.2",
-      "nota": "Confirmar bloquea la orden (estado y `bloqueada` en la misma sentencia), congela precios y guarda la respuesta con la `Idempotency-Key` (hash SHA-256) 24 h. La respuesta guardada sigue la forma de `MiOrden`."
+      "nota": "Confirmar cierra la orden con sus precios congelados y guarda la respuesta 24 h con una clave contra repeticiones: si el teléfono reintenta, recibe lo mismo sin confirmar dos veces.",
+      "tecnico": "POST /p/orden/confirmar con Idempotency-Key (hash SHA-256); la respuesta guardada sigue la forma de MiOrden"
      },
      "escrituras": [
       {
@@ -6811,7 +6958,8 @@
         }
        ],
        "bytes_indices_nuevos": 112,
-       "bytes": 212
+       "bytes": 212,
+       "tabla_es": "Orden personal"
       },
       {
        "tipo": "INSERT",
@@ -6822,7 +6970,7 @@
         {
          "nombre": "ambito",
          "tipo": "character varying(80)",
-         "valor": "orden_confirmar:8fd703ff-2777-4a8e-978a-d5dfdd35946c",
+         "valor": "orden_confirmar:280cb565-4847-458c-8835-494b3fc9bd1b",
          "bytes": 53
         },
         {
@@ -6840,13 +6988,13 @@
         {
          "nombre": "respuesta",
          "tipo": "jsonb",
-         "valor": "{\"id\": \"8262bbd9-307e-4b73-b155-6a35a3507e80\", \"items\": [...",
+         "valor": "{\"id\": \"3c8cbbde-9e8f-40e8-b29e-be307335d149\", \"items\": [...",
          "bytes": 812
         },
         {
          "nombre": "creada_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:44:59.537578+00",
+         "valor": "2026-12-05 07:58:58.814648+00",
          "bytes": 8
         }
        ],
@@ -6864,7 +7012,8 @@
          "nombre": "pk_clave_idempotencia",
          "bytes": 132
         }
-       ]
+       ],
+       "tabla_es": "Clave contra repeticiones"
       },
       {
        "tipo": "UPDATE",
@@ -6876,7 +7025,8 @@
        "bytes_version_nueva": 116,
        "indices_nuevos": [],
        "bytes_indices_nuevos": 0,
-       "bytes": 116
+       "bytes": 116,
+       "tabla_es": "Mesa"
       }
      ],
      "avisos": {
@@ -6893,18 +7043,19 @@
      "bytes_update": 328
     },
     {
-     "nombre": "Evento `order_confirm` de Beto",
+     "nombre": "Evento «confirmar» de Beto",
      "origen": {
       "tipo": "supuesto",
       "tarea": "T-3.2",
-      "nota": "Evento del servidor (01 §7); hoy nadie lo escribe."
+      "nota": "Evento del servidor (01 §7); hoy nadie lo escribe.",
+      "tecnico": null
      },
      "escrituras": [
       {
        "tipo": "INSERT",
        "tabla": "evento_analitica",
        "categoria": "analitica",
-       "fila": "order_confirm de Beto",
+       "fila": "«confirmar» de Beto",
        "columnas": [
         {
          "nombre": "id",
@@ -6915,25 +7066,25 @@
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
+         "valor": "bf8f1f9e-9206-4319-99a1-78aba9eabbfd",
          "bytes": 16
         },
         {
          "nombre": "mesa_id",
          "tipo": "uuid",
-         "valor": "5c839dcb-b8c9-4770-a2d6-82bba40693c5",
+         "valor": "d226b664-8e36-46be-a750-91904a0252ee",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
+         "valor": "fe4aa413-ecd9-4c63-af4c-c3ad23e75ebd",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "8fd703ff-2777-4a8e-978a-d5dfdd35946c",
+         "valor": "280cb565-4847-458c-8835-494b3fc9bd1b",
          "bytes": 16
         },
         {
@@ -6969,7 +7120,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:44:59.542485+00",
+         "valor": "2026-12-05 07:58:58.819329+00",
          "bytes": 8
         }
        ],
@@ -7007,7 +7158,8 @@
          "nombre": "pk_evento_analitica",
          "bytes": 20
         }
-       ]
+       ],
+       "tabla_es": "Evento de analítica"
       }
      ],
      "avisos": {},
@@ -7117,8 +7269,8 @@
    "id": "p6",
    "titulo": "Sale la comanda",
    "quien": "Carla",
-   "que_pasa": "Carla confirma la última orden. En la misma transacción la mesa pasa a «lista para enviar», nace la comanda con su secuencia y su total estimado, se enlaza con las tres órdenes y queda la marca de tiempo «comanda».",
-   "fuera_del_disco": "La comanda llega al teléfono del mesero por su línea (`/op/eventos`, aviso del restaurante) sin que nadie pregunte cada 5 s. Los tres teléfonos ven «comanda enviada».",
+   "que_pasa": "Carla confirma la última orden. En el mismo paso la mesa pasa a «lista para enviar», nace la comanda con su número y su total estimado, se enlaza con las tres órdenes y queda la marca de tiempo «comanda».",
+   "fuera_del_disco": "La comanda llega al teléfono del mesero por su línea de avisos, sin que su teléfono tenga que preguntar cada 5 s. Los tres teléfonos ven «comanda enviada».",
    "decision": null,
    "operaciones": [
     {
@@ -7126,7 +7278,8 @@
      "origen": {
       "tipo": "supuesto",
       "tarea": "T-3.2",
-      "nota": "Confirmar bloquea la orden (estado y `bloqueada` en la misma sentencia), congela precios y guarda la respuesta con la `Idempotency-Key` (hash SHA-256) 24 h. La respuesta guardada sigue la forma de `MiOrden`. Como es la última orden, en la misma transacción (bajo `FOR UPDATE` de la sesión) la mesa pasa a `lista_para_enviar`, nace la comanda con su secuencia y las órdenes pasan a `enviada` (supuesto); T-3.2 decidirá si la sesión vuelve a `activa` para la siguiente ronda (sería otro UPDATE)."
+      "nota": "Confirmar cierra la orden con sus precios congelados y guarda la respuesta 24 h con una clave contra repeticiones: si el teléfono reintenta, recibe lo mismo sin confirmar dos veces. Como es la última orden, en el mismo paso la mesa pasa a «lista para enviar», nace la comanda con su número y las órdenes pasan a «enviada» (supuesto); T-3.2 decidirá si la mesa vuelve a «abierta» para la siguiente ronda (sería otro cambio).",
+      "tecnico": "POST /p/orden/confirmar con Idempotency-Key (hash SHA-256); la respuesta guardada sigue la forma de MiOrden"
      },
      "escrituras": [
       {
@@ -7156,7 +7309,8 @@
         }
        ],
        "bytes_indices_nuevos": 112,
-       "bytes": 212
+       "bytes": 212,
+       "tabla_es": "Orden personal"
       },
       {
        "tipo": "INSERT",
@@ -7167,7 +7321,7 @@
         {
          "nombre": "ambito",
          "tipo": "character varying(80)",
-         "valor": "orden_confirmar:8d13d677-481b-4048-8368-4b59fabaccf0",
+         "valor": "orden_confirmar:b336da9e-8198-4658-8fb0-62746119aa54",
          "bytes": 53
         },
         {
@@ -7185,13 +7339,13 @@
         {
          "nombre": "respuesta",
          "tipo": "jsonb",
-         "valor": "{\"id\": \"920bec14-3975-4b81-8a56-13db2940fdc0\", \"items\": [...",
+         "valor": "{\"id\": \"379f0d09-bd8c-48e0-87bb-6b9d94eb0452\", \"items\": [...",
          "bytes": 825
         },
         {
          "nombre": "creada_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:44:59.54697+00",
+         "valor": "2026-12-05 07:58:58.823719+00",
          "bytes": 8
         }
        ],
@@ -7209,7 +7363,8 @@
          "nombre": "pk_clave_idempotencia",
          "bytes": 132
         }
-       ]
+       ],
+       "tabla_es": "Clave contra repeticiones"
       },
       {
        "tipo": "UPDATE",
@@ -7250,7 +7405,8 @@
         }
        ],
        "bytes_indices_nuevos": 196,
-       "bytes": 312
+       "bytes": 312,
+       "tabla_es": "Mesa"
       },
       {
        "tipo": "INSERT",
@@ -7261,25 +7417,25 @@
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "73a8509d-b6a9-4c69-b7d0-e714c2a6385b",
+         "valor": "43764d32-3a2e-4494-911c-669b1bdc9f82",
          "bytes": 16
         },
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
+         "valor": "bf8f1f9e-9206-4319-99a1-78aba9eabbfd",
          "bytes": 16
         },
         {
          "nombre": "mesa_id",
          "tipo": "uuid",
-         "valor": "5c839dcb-b8c9-4770-a2d6-82bba40693c5",
+         "valor": "d226b664-8e36-46be-a750-91904a0252ee",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
+         "valor": "fe4aa413-ecd9-4c63-af4c-c3ad23e75ebd",
          "bytes": 16
         },
         {
@@ -7309,7 +7465,7 @@
         {
          "nombre": "creada_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:44:59.54697+00",
+         "valor": "2026-12-05 07:58:58.823719+00",
          "bytes": 8
         },
         {
@@ -7371,7 +7527,8 @@
          "nombre": "uq_comanda_sesion_id_secuencia",
          "bytes": 36
         }
-       ]
+       ],
+       "tabla_es": "Comanda"
       },
       {
        "tipo": "INSERT",
@@ -7382,13 +7539,13 @@
         {
          "nombre": "comanda_id",
          "tipo": "uuid",
-         "valor": "73a8509d-b6a9-4c69-b7d0-e714c2a6385b",
+         "valor": "43764d32-3a2e-4494-911c-669b1bdc9f82",
          "bytes": 16
         },
         {
          "nombre": "orden_id",
          "tipo": "uuid",
-         "valor": "7b11b498-9a8b-4c3c-9da3-adeb3c74276d",
+         "valor": "7709f2d9-e505-485c-9493-fef72d406b76",
          "bytes": 16
         }
        ],
@@ -7406,7 +7563,8 @@
          "nombre": "uq_comanda_orden_orden_id",
          "bytes": 28
         }
-       ]
+       ],
+       "tabla_es": "Enlace de la comanda"
       },
       {
        "tipo": "INSERT",
@@ -7417,13 +7575,13 @@
         {
          "nombre": "comanda_id",
          "tipo": "uuid",
-         "valor": "73a8509d-b6a9-4c69-b7d0-e714c2a6385b",
+         "valor": "43764d32-3a2e-4494-911c-669b1bdc9f82",
          "bytes": 16
         },
         {
          "nombre": "orden_id",
          "tipo": "uuid",
-         "valor": "8262bbd9-307e-4b73-b155-6a35a3507e80",
+         "valor": "3c8cbbde-9e8f-40e8-b29e-be307335d149",
          "bytes": 16
         }
        ],
@@ -7441,7 +7599,8 @@
          "nombre": "uq_comanda_orden_orden_id",
          "bytes": 28
         }
-       ]
+       ],
+       "tabla_es": "Enlace de la comanda"
       },
       {
        "tipo": "INSERT",
@@ -7452,13 +7611,13 @@
         {
          "nombre": "comanda_id",
          "tipo": "uuid",
-         "valor": "73a8509d-b6a9-4c69-b7d0-e714c2a6385b",
+         "valor": "43764d32-3a2e-4494-911c-669b1bdc9f82",
          "bytes": 16
         },
         {
          "nombre": "orden_id",
          "tipo": "uuid",
-         "valor": "920bec14-3975-4b81-8a56-13db2940fdc0",
+         "valor": "379f0d09-bd8c-48e0-87bb-6b9d94eb0452",
          "bytes": 16
         }
        ],
@@ -7476,7 +7635,8 @@
          "nombre": "uq_comanda_orden_orden_id",
          "bytes": 28
         }
-       ]
+       ],
+       "tabla_es": "Enlace de la comanda"
       },
       {
        "tipo": "UPDATE",
@@ -7501,7 +7661,8 @@
         }
        ],
        "bytes_indices_nuevos": 84,
-       "bytes": 200
+       "bytes": 200,
+       "tabla_es": "Orden personal"
       },
       {
        "tipo": "UPDATE",
@@ -7526,7 +7687,8 @@
         }
        ],
        "bytes_indices_nuevos": 84,
-       "bytes": 200
+       "bytes": 200,
+       "tabla_es": "Orden personal"
       },
       {
        "tipo": "UPDATE",
@@ -7551,30 +7713,31 @@
         }
        ],
        "bytes_indices_nuevos": 84,
-       "bytes": 200
+       "bytes": 200,
+       "tabla_es": "Orden personal"
       },
       {
        "tipo": "INSERT",
        "tabla": "marca_ciclo",
        "categoria": "cuenta",
-       "fila": "marca comanda",
+       "fila": "hora de la comanda",
        "columnas": [
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "03b2bef9-d750-4b51-81fe-ce6a839be5ed",
+         "valor": "d503a957-6e3c-4a4d-ade7-a7e43da06b4a",
          "bytes": 16
         },
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
+         "valor": "bf8f1f9e-9206-4319-99a1-78aba9eabbfd",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
+         "valor": "fe4aa413-ecd9-4c63-af4c-c3ad23e75ebd",
          "bytes": 16
         },
         {
@@ -7586,7 +7749,7 @@
         {
          "nombre": "comanda_id",
          "tipo": "uuid",
-         "valor": "73a8509d-b6a9-4c69-b7d0-e714c2a6385b",
+         "valor": "43764d32-3a2e-4494-911c-669b1bdc9f82",
          "bytes": 16
         },
         {
@@ -7616,7 +7779,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:44:59.54697+00",
+         "valor": "2026-12-05 07:58:58.823719+00",
          "bytes": 8
         }
        ],
@@ -7654,7 +7817,8 @@
          "nombre": "pk_marca_ciclo",
          "bytes": 28
         }
-       ]
+       ],
+       "tabla_es": "Marca de tiempo"
       }
      ],
      "avisos": {
@@ -7671,18 +7835,19 @@
      "bytes_update": 1124
     },
     {
-     "nombre": "Eventos `order_confirm` y `session_ready`",
+     "nombre": "Eventos «confirmar» y «mesa lista»",
      "origen": {
       "tipo": "supuesto",
       "tarea": "T-3.2",
-      "nota": "Eventos del servidor (01 §7); hoy nadie los escribe."
+      "nota": "Eventos del servidor (01 §7); hoy nadie los escribe.",
+      "tecnico": null
      },
      "escrituras": [
       {
        "tipo": "INSERT",
        "tabla": "evento_analitica",
        "categoria": "analitica",
-       "fila": "order_confirm de Carla",
+       "fila": "«confirmar» de Carla",
        "columnas": [
         {
          "nombre": "id",
@@ -7693,25 +7858,25 @@
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
+         "valor": "bf8f1f9e-9206-4319-99a1-78aba9eabbfd",
          "bytes": 16
         },
         {
          "nombre": "mesa_id",
          "tipo": "uuid",
-         "valor": "5c839dcb-b8c9-4770-a2d6-82bba40693c5",
+         "valor": "d226b664-8e36-46be-a750-91904a0252ee",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
+         "valor": "fe4aa413-ecd9-4c63-af4c-c3ad23e75ebd",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "8d13d677-481b-4048-8368-4b59fabaccf0",
+         "valor": "b336da9e-8198-4658-8fb0-62746119aa54",
          "bytes": 16
         },
         {
@@ -7747,7 +7912,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:44:59.573645+00",
+         "valor": "2026-12-05 07:58:58.849206+00",
          "bytes": 8
         }
        ],
@@ -7785,13 +7950,14 @@
          "nombre": "pk_evento_analitica",
          "bytes": 20
         }
-       ]
+       ],
+       "tabla_es": "Evento de analítica"
       },
       {
        "tipo": "INSERT",
        "tabla": "evento_analitica",
        "categoria": "analitica",
-       "fila": "session_ready (personal)",
+       "fila": "«mesa lista» (personal)",
        "columnas": [
         {
          "nombre": "id",
@@ -7802,19 +7968,19 @@
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
+         "valor": "bf8f1f9e-9206-4319-99a1-78aba9eabbfd",
          "bytes": 16
         },
         {
          "nombre": "mesa_id",
          "tipo": "uuid",
-         "valor": "5c839dcb-b8c9-4770-a2d6-82bba40693c5",
+         "valor": "d226b664-8e36-46be-a750-91904a0252ee",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
+         "valor": "fe4aa413-ecd9-4c63-af4c-c3ad23e75ebd",
          "bytes": 16
         },
         {
@@ -7856,7 +8022,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:44:59.573645+00",
+         "valor": "2026-12-05 07:58:58.849206+00",
          "bytes": 8
         }
        ],
@@ -7894,7 +8060,8 @@
          "nombre": "pk_evento_analitica",
          "bytes": 20
         }
-       ]
+       ],
+       "tabla_es": "Evento de analítica"
       }
      ],
      "avisos": {},
@@ -8004,7 +8171,7 @@
    "id": "p7",
    "titulo": "El mesero la atiende y la sirve",
    "quien": "El mesero",
-   "que_pasa": "El mesero toca «atender» (la cocina empieza) y, cuando sale, «servida». Son dos UPDATE de la misma comanda; como cambian columnas con índice (el estado del índice parcial de comandas abiertas y quién la atendió), no son HOT: cada uno deja también entradas de índice nuevas.",
+   "que_pasa": "El mesero toca «atender» (la cocina empieza) y, cuando sale el platillo, «servida». Son dos cambios de la misma comanda. Como cambian datos que están en índices (el estado, que decide si la comanda aparece en la lista de pendientes, y quién la atendió), no son cambios ligeros: cada uno deja además entradas de índice nuevas.",
    "fuera_del_disco": "Cada cambio avisa a la mesa y al restaurante: los comensales ven «en cocina» y luego «servida»; los demás meseros lo ven en su lista.",
    "decision": "cancelar_lo_confirmado",
    "operaciones": [
@@ -8013,7 +8180,8 @@
      "origen": {
       "tipo": "supuesto",
       "tarea": "T-3.4",
-      "nota": "`POST /op/comandas/{id}/atender`; hoy no existe."
+      "nota": "El botón «atender» del mesero; hoy no existe.",
+      "tecnico": "POST /op/comandas/{id}/atender"
      },
      "escrituras": [
       {
@@ -8055,7 +8223,8 @@
         }
        ],
        "bytes_indices_nuevos": 236,
-       "bytes": 368
+       "bytes": 368,
+       "tabla_es": "Comanda"
       }
      ],
      "avisos": {
@@ -8072,18 +8241,19 @@
      "bytes_update": 368
     },
     {
-     "nombre": "Evento `staff_attend`",
+     "nombre": "Evento «atender»",
      "origen": {
       "tipo": "supuesto",
       "tarea": "T-3.4",
-      "nota": "Evento del servidor (01 §7)."
+      "nota": "Evento del servidor (01 §7).",
+      "tecnico": null
      },
      "escrituras": [
       {
        "tipo": "INSERT",
        "tabla": "evento_analitica",
        "categoria": "analitica",
-       "fila": "staff_attend (personal)",
+       "fila": "«atender» (personal)",
        "columnas": [
         {
          "nombre": "id",
@@ -8094,19 +8264,19 @@
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
+         "valor": "bf8f1f9e-9206-4319-99a1-78aba9eabbfd",
          "bytes": 16
         },
         {
          "nombre": "mesa_id",
          "tipo": "uuid",
-         "valor": "5c839dcb-b8c9-4770-a2d6-82bba40693c5",
+         "valor": "d226b664-8e36-46be-a750-91904a0252ee",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
+         "valor": "fe4aa413-ecd9-4c63-af4c-c3ad23e75ebd",
          "bytes": 16
         },
         {
@@ -8148,7 +8318,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:44:59.584875+00",
+         "valor": "2026-12-05 07:58:58.860283+00",
          "bytes": 8
         }
        ],
@@ -8186,7 +8356,8 @@
          "nombre": "pk_evento_analitica",
          "bytes": 20
         }
-       ]
+       ],
+       "tabla_es": "Evento de analítica"
       }
      ],
      "avisos": {},
@@ -8198,7 +8369,8 @@
      "origen": {
       "tipo": "supuesto",
       "tarea": "T-3.4",
-      "nota": "`POST /op/comandas/{id}/servir`; hoy no existe."
+      "nota": "El botón «servida» del mesero; hoy no existe.",
+      "tecnico": "POST /op/comandas/{id}/servir"
      },
      "escrituras": [
       {
@@ -8236,7 +8408,8 @@
         }
        ],
        "bytes_indices_nuevos": 200,
-       "bytes": 356
+       "bytes": 356,
+       "tabla_es": "Comanda"
       }
      ],
      "avisos": {
@@ -8253,18 +8426,19 @@
      "bytes_update": 356
     },
     {
-     "nombre": "Evento `staff_serve`",
+     "nombre": "Evento «servir»",
      "origen": {
       "tipo": "supuesto",
       "tarea": "T-3.4",
-      "nota": "Evento del servidor (01 §7)."
+      "nota": "Evento del servidor (01 §7).",
+      "tecnico": null
      },
      "escrituras": [
       {
        "tipo": "INSERT",
        "tabla": "evento_analitica",
        "categoria": "analitica",
-       "fila": "staff_serve (personal)",
+       "fila": "«servir» (personal)",
        "columnas": [
         {
          "nombre": "id",
@@ -8275,19 +8449,19 @@
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
+         "valor": "bf8f1f9e-9206-4319-99a1-78aba9eabbfd",
          "bytes": 16
         },
         {
          "nombre": "mesa_id",
          "tipo": "uuid",
-         "valor": "5c839dcb-b8c9-4770-a2d6-82bba40693c5",
+         "valor": "d226b664-8e36-46be-a750-91904a0252ee",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
+         "valor": "fe4aa413-ecd9-4c63-af4c-c3ad23e75ebd",
          "bytes": 16
         },
         {
@@ -8329,7 +8503,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:44:59.59249+00",
+         "valor": "2026-12-05 07:58:58.867547+00",
          "bytes": 8
         }
        ],
@@ -8367,7 +8541,8 @@
          "nombre": "pk_evento_analitica",
          "bytes": 20
         }
-       ]
+       ],
+       "tabla_es": "Evento de analítica"
       }
      ],
      "avisos": {},
@@ -8486,7 +8661,8 @@
      "origen": {
       "tipo": "supuesto",
       "tarea": "T-3.3",
-      "nota": "`POST /p/llamar-mesero` con `Idempotency-Key`; la tabla existe desde la Fase 2 pero la ruta aún no. Supuesto: la respuesta guardada es `LlamadaRespuesta`."
+      "nota": "El botón «llamar al mesero», con clave contra repeticiones: la tabla existe desde la Fase 2, pero el botón aún no.",
+      "tecnico": "POST /p/llamar-mesero con Idempotency-Key; supuesto: la respuesta guardada es LlamadaRespuesta"
      },
      "escrituras": [
       {
@@ -8498,31 +8674,31 @@
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "a5c24a5c-4298-4b8b-be91-36d585bff9fa",
+         "valor": "48f5da85-737b-4fda-8f86-4cb8b4380c63",
          "bytes": 16
         },
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
+         "valor": "bf8f1f9e-9206-4319-99a1-78aba9eabbfd",
          "bytes": 16
         },
         {
          "nombre": "mesa_id",
          "tipo": "uuid",
-         "valor": "5c839dcb-b8c9-4770-a2d6-82bba40693c5",
+         "valor": "d226b664-8e36-46be-a750-91904a0252ee",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
+         "valor": "fe4aa413-ecd9-4c63-af4c-c3ad23e75ebd",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "8fd703ff-2777-4a8e-978a-d5dfdd35946c",
+         "valor": "280cb565-4847-458c-8835-494b3fc9bd1b",
          "bytes": 16
         },
         {
@@ -8546,7 +8722,7 @@
         {
          "nombre": "creada_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:44:59.596497+00",
+         "valor": "2026-12-05 07:58:58.871385+00",
          "bytes": 8
         }
        ],
@@ -8584,7 +8760,8 @@
          "nombre": "pk_llamada_mesero",
          "bytes": 28
         }
-       ]
+       ],
+       "tabla_es": "Llamada al mesero"
       },
       {
        "tipo": "INSERT",
@@ -8595,7 +8772,7 @@
         {
          "nombre": "ambito",
          "tipo": "character varying(80)",
-         "valor": "llamar_mesero:8fd703ff-2777-4a8e-978a-d5dfdd35946c",
+         "valor": "llamar_mesero:280cb565-4847-458c-8835-494b3fc9bd1b",
          "bytes": 51
         },
         {
@@ -8619,7 +8796,7 @@
         {
          "nombre": "creada_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:44:59.596497+00",
+         "valor": "2026-12-05 07:58:58.871385+00",
          "bytes": 8
         }
        ],
@@ -8637,7 +8814,8 @@
          "nombre": "pk_clave_idempotencia",
          "bytes": 132
         }
-       ]
+       ],
+       "tabla_es": "Clave contra repeticiones"
       },
       {
        "tipo": "UPDATE",
@@ -8649,7 +8827,8 @@
        "bytes_version_nueva": 132,
        "indices_nuevos": [],
        "bytes_indices_nuevos": 0,
-       "bytes": 132
+       "bytes": 132,
+       "tabla_es": "Mesa"
       }
      ],
      "avisos": {
@@ -8666,18 +8845,19 @@
      "bytes_update": 132
     },
     {
-     "nombre": "Evento `waiter_call`",
+     "nombre": "Evento «llamar al mesero»",
      "origen": {
       "tipo": "supuesto",
       "tarea": "T-3.3",
-      "nota": "Evento del servidor (01 §7)."
+      "nota": "Evento del servidor (01 §7).",
+      "tecnico": null
      },
      "escrituras": [
       {
        "tipo": "INSERT",
        "tabla": "evento_analitica",
        "categoria": "analitica",
-       "fila": "waiter_call de Beto",
+       "fila": "«llamar al mesero» de Beto",
        "columnas": [
         {
          "nombre": "id",
@@ -8688,25 +8868,25 @@
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
+         "valor": "bf8f1f9e-9206-4319-99a1-78aba9eabbfd",
          "bytes": 16
         },
         {
          "nombre": "mesa_id",
          "tipo": "uuid",
-         "valor": "5c839dcb-b8c9-4770-a2d6-82bba40693c5",
+         "valor": "d226b664-8e36-46be-a750-91904a0252ee",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
+         "valor": "fe4aa413-ecd9-4c63-af4c-c3ad23e75ebd",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "8fd703ff-2777-4a8e-978a-d5dfdd35946c",
+         "valor": "280cb565-4847-458c-8835-494b3fc9bd1b",
          "bytes": 16
         },
         {
@@ -8742,7 +8922,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:44:59.604931+00",
+         "valor": "2026-12-05 07:58:58.878924+00",
          "bytes": 8
         }
        ],
@@ -8780,7 +8960,8 @@
          "nombre": "pk_evento_analitica",
          "bytes": 20
         }
-       ]
+       ],
+       "tabla_es": "Evento de analítica"
       }
      ],
      "avisos": {},
@@ -8792,7 +8973,8 @@
      "origen": {
       "tipo": "supuesto",
       "tarea": "T-3.4",
-      "nota": "`POST /op/llamadas/{id}/atender`."
+      "nota": "El mesero marca la llamada como atendida; hoy no existe.",
+      "tecnico": "POST /op/llamadas/{id}/atender"
      },
      "escrituras": [
       {
@@ -8830,7 +9012,8 @@
         }
        ],
        "bytes_indices_nuevos": 168,
-       "bytes": 308
+       "bytes": 308,
+       "tabla_es": "Llamada al mesero"
       }
      ],
      "avisos": {
@@ -8949,7 +9132,7 @@
    "id": "p9",
    "titulo": "Cierran su cuenta con propina",
    "quien": "Ana, Beto y Carla",
-   "que_pasa": "Cada quien cierra su cuenta y declara su propina (en centavos, sin cobrarla: US-37). Su fila de miembro cambia a «cuenta cerrada» y queda una marca de tiempo sin datos personales. Cuando cierra la última, la mesa entera pasa a «cuenta cerrada».",
+   "que_pasa": "Cada quien cierra su cuenta y declara su propina (en centavos, sin cobrarla: US-37). Su fila de comensal cambia a «cuenta cerrada» y queda una marca de tiempo sin datos personales. Cuando cierra la última, la mesa entera pasa a «cuenta cerrada».",
    "fuera_del_disco": "Cada cierre avisa: el mesero ve el desglose y el total a cobrar (consumo + propina declarada). Con la mesa en «cuenta cerrada» nadie nuevo entra (AC-29.5).",
    "decision": "rollback_v010",
    "operaciones": [
@@ -8958,7 +9141,8 @@
      "origen": {
       "tipo": "supuesto",
       "tarea": "T-3.8",
-      "nota": "`app/services/ciclo.py`, bajo `FOR UPDATE` de la sesión (INV-11); aún no existe."
+      "nota": "El servicio del ciclo de la mesa, que aún no existe.",
+      "tecnico": "app/services/ciclo.py, bajo FOR UPDATE de la sesión (INV-11)"
      },
      "escrituras": [
       {
@@ -8971,36 +9155,37 @@
        "bytes_version_nueva": 124,
        "indices_nuevos": [],
        "bytes_indices_nuevos": 0,
-       "bytes": 100
+       "bytes": 100,
+       "tabla_es": "Comensal"
       },
       {
        "tipo": "INSERT",
        "tabla": "marca_ciclo",
        "categoria": "cuenta",
-       "fila": "marca cuenta_cerrada_comensal",
+       "fila": "hora en que cerró su cuenta",
        "columnas": [
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "488c0df7-a672-4e60-b5c0-53fd676b8a03",
+         "valor": "966e6cf4-5d0b-4977-b48e-e79564ebacc1",
          "bytes": 16
         },
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
+         "valor": "bf8f1f9e-9206-4319-99a1-78aba9eabbfd",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
+         "valor": "fe4aa413-ecd9-4c63-af4c-c3ad23e75ebd",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "aaedc937-765e-4660-99e4-d06c915ab2fd",
+         "valor": "187ab11b-f5cd-47b2-abb6-c0737ecd77c0",
          "bytes": 16
         },
         {
@@ -9036,7 +9221,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:44:59.614378+00",
+         "valor": "2026-12-05 07:58:58.888217+00",
          "bytes": 8
         }
        ],
@@ -9074,7 +9259,8 @@
          "nombre": "pk_marca_ciclo",
          "bytes": 28
         }
-       ]
+       ],
+       "tabla_es": "Marca de tiempo"
       },
       {
        "tipo": "UPDATE",
@@ -9086,7 +9272,8 @@
        "bytes_version_nueva": 132,
        "indices_nuevos": [],
        "bytes_indices_nuevos": 0,
-       "bytes": 132
+       "bytes": 132,
+       "tabla_es": "Mesa"
       }
      ],
      "avisos": {
@@ -9107,7 +9294,8 @@
      "origen": {
       "tipo": "supuesto",
       "tarea": "T-3.8",
-      "nota": "`app/services/ciclo.py`, bajo `FOR UPDATE` de la sesión (INV-11); aún no existe."
+      "nota": "El servicio del ciclo de la mesa, que aún no existe.",
+      "tecnico": "app/services/ciclo.py, bajo FOR UPDATE de la sesión (INV-11)"
      },
      "escrituras": [
       {
@@ -9120,36 +9308,37 @@
        "bytes_version_nueva": 132,
        "indices_nuevos": [],
        "bytes_indices_nuevos": 0,
-       "bytes": 108
+       "bytes": 108,
+       "tabla_es": "Comensal"
       },
       {
        "tipo": "INSERT",
        "tabla": "marca_ciclo",
        "categoria": "cuenta",
-       "fila": "marca cuenta_cerrada_comensal",
+       "fila": "hora en que cerró su cuenta",
        "columnas": [
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "9a6502a5-b169-4338-a260-9d135a819fe1",
+         "valor": "7feb56c0-f768-4513-8cdb-00b4328ba0c7",
          "bytes": 16
         },
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
+         "valor": "bf8f1f9e-9206-4319-99a1-78aba9eabbfd",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
+         "valor": "fe4aa413-ecd9-4c63-af4c-c3ad23e75ebd",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "8fd703ff-2777-4a8e-978a-d5dfdd35946c",
+         "valor": "280cb565-4847-458c-8835-494b3fc9bd1b",
          "bytes": 16
         },
         {
@@ -9185,7 +9374,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:44:59.621261+00",
+         "valor": "2026-12-05 07:58:58.89598+00",
          "bytes": 8
         }
        ],
@@ -9223,7 +9412,8 @@
          "nombre": "pk_marca_ciclo",
          "bytes": 28
         }
-       ]
+       ],
+       "tabla_es": "Marca de tiempo"
       },
       {
        "tipo": "UPDATE",
@@ -9235,7 +9425,8 @@
        "bytes_version_nueva": 132,
        "indices_nuevos": [],
        "bytes_indices_nuevos": 0,
-       "bytes": 132
+       "bytes": 132,
+       "tabla_es": "Mesa"
       }
      ],
      "avisos": {
@@ -9256,7 +9447,8 @@
      "origen": {
       "tipo": "supuesto",
       "tarea": "T-3.8",
-      "nota": "`app/services/ciclo.py`, bajo `FOR UPDATE` de la sesión (INV-11); aún no existe."
+      "nota": "El servicio del ciclo de la mesa, que aún no existe.",
+      "tecnico": "app/services/ciclo.py, bajo FOR UPDATE de la sesión (INV-11)"
      },
      "escrituras": [
       {
@@ -9269,36 +9461,37 @@
        "bytes_version_nueva": 132,
        "indices_nuevos": [],
        "bytes_indices_nuevos": 0,
-       "bytes": 108
+       "bytes": 108,
+       "tabla_es": "Comensal"
       },
       {
        "tipo": "INSERT",
        "tabla": "marca_ciclo",
        "categoria": "cuenta",
-       "fila": "marca cuenta_cerrada_comensal",
+       "fila": "hora en que cerró su cuenta",
        "columnas": [
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "57400dea-5e35-423b-87f0-44a25f87850b",
+         "valor": "7c29bf63-407d-4160-94e9-6fe0a5a8077a",
          "bytes": 16
         },
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
+         "valor": "bf8f1f9e-9206-4319-99a1-78aba9eabbfd",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
+         "valor": "fe4aa413-ecd9-4c63-af4c-c3ad23e75ebd",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "8d13d677-481b-4048-8368-4b59fabaccf0",
+         "valor": "b336da9e-8198-4658-8fb0-62746119aa54",
          "bytes": 16
         },
         {
@@ -9334,7 +9527,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:44:59.627111+00",
+         "valor": "2026-12-05 07:58:58.903348+00",
          "bytes": 8
         }
        ],
@@ -9372,7 +9565,8 @@
          "nombre": "pk_marca_ciclo",
          "bytes": 28
         }
-       ]
+       ],
+       "tabla_es": "Marca de tiempo"
       },
       {
        "tipo": "UPDATE",
@@ -9413,30 +9607,31 @@
         }
        ],
        "bytes_indices_nuevos": 196,
-       "bytes": 328
+       "bytes": 328,
+       "tabla_es": "Mesa"
       },
       {
        "tipo": "INSERT",
        "tabla": "marca_ciclo",
        "categoria": "cuenta",
-       "fila": "marca cuenta_cerrada_mesa",
+       "fila": "hora de cuenta cerrada de la mesa",
        "columnas": [
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "41c51594-963c-454d-b186-acdf1dc16d4b",
+         "valor": "a8239a3f-af75-422c-82fa-959a453c6aab",
          "bytes": 16
         },
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
+         "valor": "bf8f1f9e-9206-4319-99a1-78aba9eabbfd",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
+         "valor": "fe4aa413-ecd9-4c63-af4c-c3ad23e75ebd",
          "bytes": 16
         },
         {
@@ -9478,7 +9673,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:44:59.627111+00",
+         "valor": "2026-12-05 07:58:58.903348+00",
          "bytes": 8
         }
        ],
@@ -9516,7 +9711,8 @@
          "nombre": "pk_marca_ciclo",
          "bytes": 28
         }
-       ]
+       ],
+       "tabla_es": "Marca de tiempo"
       }
      ],
      "avisos": {
@@ -9644,7 +9840,8 @@
      "origen": {
       "tipo": "supuesto",
       "tarea": "T-3.8",
-      "nota": "AC-29.7: el aviso es informativo."
+      "nota": "AC-29.7: el aviso es informativo.",
+      "tecnico": null
      },
      "escrituras": [
       {
@@ -9657,36 +9854,37 @@
        "bytes_version_nueva": 132,
        "indices_nuevos": [],
        "bytes_indices_nuevos": 0,
-       "bytes": 124
+       "bytes": 124,
+       "tabla_es": "Comensal"
       },
       {
        "tipo": "INSERT",
        "tabla": "marca_ciclo",
        "categoria": "cuenta",
-       "fila": "marca pago_avisado",
+       "fila": "hora del «ya pagué»",
        "columnas": [
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "1f758d79-d149-49bb-8f1f-9154cce43896",
+         "valor": "80e94501-0981-42a9-bea0-0ecb5eed7094",
          "bytes": 16
         },
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
+         "valor": "bf8f1f9e-9206-4319-99a1-78aba9eabbfd",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
+         "valor": "fe4aa413-ecd9-4c63-af4c-c3ad23e75ebd",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "aaedc937-765e-4660-99e4-d06c915ab2fd",
+         "valor": "187ab11b-f5cd-47b2-abb6-c0737ecd77c0",
          "bytes": 16
         },
         {
@@ -9722,7 +9920,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:44:59.639513+00",
+         "valor": "2026-12-05 07:58:58.917705+00",
          "bytes": 8
         }
        ],
@@ -9760,7 +9958,8 @@
          "nombre": "pk_marca_ciclo",
          "bytes": 28
         }
-       ]
+       ],
+       "tabla_es": "Marca de tiempo"
       }
      ],
      "avisos": {
@@ -9781,7 +9980,8 @@
      "origen": {
       "tipo": "supuesto",
       "tarea": "T-3.8",
-      "nota": "AC-29.7: el aviso es informativo."
+      "nota": "AC-29.7: el aviso es informativo.",
+      "tecnico": null
      },
      "escrituras": [
       {
@@ -9794,36 +9994,37 @@
        "bytes_version_nueva": 140,
        "indices_nuevos": [],
        "bytes_indices_nuevos": 0,
-       "bytes": 132
+       "bytes": 132,
+       "tabla_es": "Comensal"
       },
       {
        "tipo": "INSERT",
        "tabla": "marca_ciclo",
        "categoria": "cuenta",
-       "fila": "marca pago_avisado",
+       "fila": "hora del «ya pagué»",
        "columnas": [
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "4230bd29-51d3-4921-bc4d-f480e861eef0",
+         "valor": "b2e46045-fee9-46cb-a288-506aafea4e8c",
          "bytes": 16
         },
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
+         "valor": "bf8f1f9e-9206-4319-99a1-78aba9eabbfd",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
+         "valor": "fe4aa413-ecd9-4c63-af4c-c3ad23e75ebd",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "8fd703ff-2777-4a8e-978a-d5dfdd35946c",
+         "valor": "280cb565-4847-458c-8835-494b3fc9bd1b",
          "bytes": 16
         },
         {
@@ -9859,7 +10060,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:44:59.644359+00",
+         "valor": "2026-12-05 07:58:58.922658+00",
          "bytes": 8
         }
        ],
@@ -9897,7 +10098,8 @@
          "nombre": "pk_marca_ciclo",
          "bytes": 28
         }
-       ]
+       ],
+       "tabla_es": "Marca de tiempo"
       }
      ],
      "avisos": {
@@ -9918,7 +10120,8 @@
      "origen": {
       "tipo": "supuesto",
       "tarea": "T-3.8",
-      "nota": "AC-29.7: el aviso es informativo."
+      "nota": "AC-29.7: el aviso es informativo.",
+      "tecnico": null
      },
      "escrituras": [
       {
@@ -9931,36 +10134,37 @@
        "bytes_version_nueva": 140,
        "indices_nuevos": [],
        "bytes_indices_nuevos": 0,
-       "bytes": 132
+       "bytes": 132,
+       "tabla_es": "Comensal"
       },
       {
        "tipo": "INSERT",
        "tabla": "marca_ciclo",
        "categoria": "cuenta",
-       "fila": "marca pago_avisado",
+       "fila": "hora del «ya pagué»",
        "columnas": [
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "0b830bfe-9f69-43b4-9994-52d8d6499fe0",
+         "valor": "9b869fa7-64dd-4757-a26a-9d71fa2d0aee",
          "bytes": 16
         },
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
+         "valor": "bf8f1f9e-9206-4319-99a1-78aba9eabbfd",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
+         "valor": "fe4aa413-ecd9-4c63-af4c-c3ad23e75ebd",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "8d13d677-481b-4048-8368-4b59fabaccf0",
+         "valor": "b336da9e-8198-4658-8fb0-62746119aa54",
          "bytes": 16
         },
         {
@@ -9996,7 +10200,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:44:59.649183+00",
+         "valor": "2026-12-05 07:58:58.927188+00",
          "bytes": 8
         }
        ],
@@ -10034,7 +10238,8 @@
          "nombre": "pk_marca_ciclo",
          "bytes": 28
         }
-       ]
+       ],
+       "tabla_es": "Marca de tiempo"
       }
      ],
      "avisos": {
@@ -10153,7 +10358,7 @@
    "id": "p11",
    "titulo": "El mesero valida los pagos",
    "quien": "El mesero",
-   "que_pasa": "El mesero confirma que recibió el pago de Ana y el de Beto. La fila de cada miembro guarda quién validó y cuándo; la propina declarada queda anotada a ese mesero.",
+   "que_pasa": "El mesero confirma que recibió el pago de Ana y el de Beto. La fila de cada comensal guarda quién validó y cuándo; la propina declarada queda anotada a ese mesero.",
    "fuera_del_disco": "Cada validación avisa; el teléfono de Ana dice «pagado».",
    "decision": null,
    "operaciones": [
@@ -10162,7 +10367,8 @@
      "origen": {
       "tipo": "supuesto",
       "tarea": "T-3.8",
-      "nota": "AC-29.8 y AC-37.7: la propina queda anotada a quien valida."
+      "nota": "AC-29.8 y AC-37.7: la propina queda anotada a quien valida.",
+      "tecnico": null
      },
      "escrituras": [
       {
@@ -10208,36 +10414,37 @@
         }
        ],
        "bytes_indices_nuevos": 208,
-       "bytes": 340
+       "bytes": 340,
+       "tabla_es": "Comensal"
       },
       {
        "tipo": "INSERT",
        "tabla": "marca_ciclo",
        "categoria": "cuenta",
-       "fila": "marca pago_validado",
+       "fila": "hora del pago validado",
        "columnas": [
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "50368429-f423-4bf4-9528-c668f5b97163",
+         "valor": "e39e1ca4-6cc1-47c2-87fc-0e978d16d5dd",
          "bytes": 16
         },
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
+         "valor": "bf8f1f9e-9206-4319-99a1-78aba9eabbfd",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
+         "valor": "fe4aa413-ecd9-4c63-af4c-c3ad23e75ebd",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "aaedc937-765e-4660-99e4-d06c915ab2fd",
+         "valor": "187ab11b-f5cd-47b2-abb6-c0737ecd77c0",
          "bytes": 16
         },
         {
@@ -10261,7 +10468,7 @@
         {
          "nombre": "autor_personal_id",
          "tipo": "uuid",
-         "valor": "f6d450e7-6f00-43c3-922d-068744a16ced",
+         "valor": "e5b6e600-94b3-44f6-b1f4-366da3593106",
          "bytes": 16
         },
         {
@@ -10273,7 +10480,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:44:59.653755+00",
+         "valor": "2026-12-05 07:58:58.931697+00",
          "bytes": 8
         }
        ],
@@ -10311,7 +10518,8 @@
          "nombre": "pk_marca_ciclo",
          "bytes": 28
         }
-       ]
+       ],
+       "tabla_es": "Marca de tiempo"
       },
       {
        "tipo": "UPDATE",
@@ -10323,7 +10531,8 @@
        "bytes_version_nueva": 132,
        "indices_nuevos": [],
        "bytes_indices_nuevos": 0,
-       "bytes": 132
+       "bytes": 132,
+       "tabla_es": "Mesa"
       }
      ],
      "avisos": {
@@ -10344,7 +10553,8 @@
      "origen": {
       "tipo": "supuesto",
       "tarea": "T-3.8",
-      "nota": "AC-29.8 y AC-37.7: la propina queda anotada a quien valida."
+      "nota": "AC-29.8 y AC-37.7: la propina queda anotada a quien valida.",
+      "tecnico": null
      },
      "escrituras": [
       {
@@ -10390,36 +10600,37 @@
         }
        ],
        "bytes_indices_nuevos": 208,
-       "bytes": 348
+       "bytes": 348,
+       "tabla_es": "Comensal"
       },
       {
        "tipo": "INSERT",
        "tabla": "marca_ciclo",
        "categoria": "cuenta",
-       "fila": "marca pago_validado",
+       "fila": "hora del pago validado",
        "columnas": [
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "5e21cffb-a4b3-48b0-a088-edb3c893a35f",
+         "valor": "6dc20e91-03ab-40f9-b3a1-82affd2865cc",
          "bytes": 16
         },
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
+         "valor": "bf8f1f9e-9206-4319-99a1-78aba9eabbfd",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
+         "valor": "fe4aa413-ecd9-4c63-af4c-c3ad23e75ebd",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "8fd703ff-2777-4a8e-978a-d5dfdd35946c",
+         "valor": "280cb565-4847-458c-8835-494b3fc9bd1b",
          "bytes": 16
         },
         {
@@ -10443,7 +10654,7 @@
         {
          "nombre": "autor_personal_id",
          "tipo": "uuid",
-         "valor": "f6d450e7-6f00-43c3-922d-068744a16ced",
+         "valor": "e5b6e600-94b3-44f6-b1f4-366da3593106",
          "bytes": 16
         },
         {
@@ -10455,7 +10666,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:44:59.662051+00",
+         "valor": "2026-12-05 07:58:58.940174+00",
          "bytes": 8
         }
        ],
@@ -10493,7 +10704,8 @@
          "nombre": "pk_marca_ciclo",
          "bytes": 28
         }
-       ]
+       ],
+       "tabla_es": "Marca de tiempo"
       },
       {
        "tipo": "UPDATE",
@@ -10505,7 +10717,8 @@
        "bytes_version_nueva": 132,
        "indices_nuevos": [],
        "bytes_indices_nuevos": 0,
-       "bytes": 132
+       "bytes": 132,
+       "tabla_es": "Mesa"
       }
      ],
      "avisos": {
@@ -10624,7 +10837,7 @@
    "id": "p12",
    "titulo": "Mesa pagada",
    "quien": "El mesero",
-   "que_pasa": "Con la validación del pago de Carla ya no queda ninguna cuenta por cobrar: en la misma transacción la mesa pasa a «pagada» y queda su marca de tiempo. Desde aquí ya no se puede reabrir (AC-29.11).",
+   "que_pasa": "Con la validación del pago de Carla ya no queda ninguna cuenta por cobrar: en el mismo paso la mesa pasa a «pagada» y queda su marca de tiempo. Desde aquí ya no se puede reabrir (AC-29.11).",
    "fuera_del_disco": "El mesero ve la mesa en «pagada», lista para levantarla.",
    "decision": null,
    "operaciones": [
@@ -10633,7 +10846,8 @@
      "origen": {
       "tipo": "supuesto",
       "tarea": "T-3.8",
-      "nota": "AC-29.8 y AC-37.7: la propina queda anotada a quien valida."
+      "nota": "AC-29.8 y AC-37.7: la propina queda anotada a quien valida.",
+      "tecnico": null
      },
      "escrituras": [
       {
@@ -10679,36 +10893,37 @@
         }
        ],
        "bytes_indices_nuevos": 208,
-       "bytes": 348
+       "bytes": 348,
+       "tabla_es": "Comensal"
       },
       {
        "tipo": "INSERT",
        "tabla": "marca_ciclo",
        "categoria": "cuenta",
-       "fila": "marca pago_validado",
+       "fila": "hora del pago validado",
        "columnas": [
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "97d9fc75-2499-4848-bcb2-7738a3a6765b",
+         "valor": "d1556577-7cfa-4c35-b92e-c0b6bc66e6eb",
          "bytes": 16
         },
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
+         "valor": "bf8f1f9e-9206-4319-99a1-78aba9eabbfd",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
+         "valor": "fe4aa413-ecd9-4c63-af4c-c3ad23e75ebd",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "8d13d677-481b-4048-8368-4b59fabaccf0",
+         "valor": "b336da9e-8198-4658-8fb0-62746119aa54",
          "bytes": 16
         },
         {
@@ -10732,7 +10947,7 @@
         {
          "nombre": "autor_personal_id",
          "tipo": "uuid",
-         "valor": "f6d450e7-6f00-43c3-922d-068744a16ced",
+         "valor": "e5b6e600-94b3-44f6-b1f4-366da3593106",
          "bytes": 16
         },
         {
@@ -10744,7 +10959,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:44:59.670051+00",
+         "valor": "2026-12-05 07:58:58.948848+00",
          "bytes": 8
         }
        ],
@@ -10782,7 +10997,8 @@
          "nombre": "pk_marca_ciclo",
          "bytes": 28
         }
-       ]
+       ],
+       "tabla_es": "Marca de tiempo"
       },
       {
        "tipo": "UPDATE",
@@ -10823,30 +11039,31 @@
         }
        ],
        "bytes_indices_nuevos": 196,
-       "bytes": 328
+       "bytes": 328,
+       "tabla_es": "Mesa"
       },
       {
        "tipo": "INSERT",
        "tabla": "marca_ciclo",
        "categoria": "cuenta",
-       "fila": "marca mesa_pagada",
+       "fila": "hora de mesa pagada",
        "columnas": [
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "bc60b8e9-26b8-49fe-baad-ffe457f1dca9",
+         "valor": "3f3acd91-3468-4e3d-99e3-dc406d213ccb",
          "bytes": 16
         },
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
+         "valor": "bf8f1f9e-9206-4319-99a1-78aba9eabbfd",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
+         "valor": "fe4aa413-ecd9-4c63-af4c-c3ad23e75ebd",
          "bytes": 16
         },
         {
@@ -10876,7 +11093,7 @@
         {
          "nombre": "autor_personal_id",
          "tipo": "uuid",
-         "valor": "f6d450e7-6f00-43c3-922d-068744a16ced",
+         "valor": "e5b6e600-94b3-44f6-b1f4-366da3593106",
          "bytes": 16
         },
         {
@@ -10888,7 +11105,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:44:59.670051+00",
+         "valor": "2026-12-05 07:58:58.948848+00",
          "bytes": 8
         }
        ],
@@ -10926,7 +11143,8 @@
          "nombre": "pk_marca_ciclo",
          "bytes": 28
         }
-       ]
+       ],
+       "tabla_es": "Marca de tiempo"
       }
      ],
      "avisos": {
@@ -11045,8 +11263,8 @@
    "id": "p13",
    "titulo": "Mesa limpia",
    "quien": "El mesero",
-   "que_pasa": "El mesero levanta la mesa y toca «mesa limpia»: la sesión termina («cerrada», con hora y autor), los tres pases dejan de valer y la mesa queda libre para el siguiente grupo, que no verá nada de éste. Desde aquí todo lo escrito es historial: sólo se lee, hasta que lo purgue la retención.",
-   "fuera_del_disco": "La línea de cada teléfono recibe `fin` y se cierra. Las claves de idempotencia se purgan a las 24 h. Las filas de la mesa se quedan 24 meses y los eventos 13 (03 §7).",
+   "que_pasa": "El mesero levanta la mesa y toca «mesa limpia»: la visita termina («cerrada», con hora y autor), los tres pases dejan de valer y la mesa queda libre para el siguiente grupo, que no verá nada de éste. Desde aquí todo lo escrito es historial: sólo se lee, hasta que lo purgue la retención.",
+   "fuera_del_disco": "La línea de avisos de cada teléfono recibe «fin» y se cierra. Las claves de idempotencia se purgan a las 24 h. Las filas de la mesa se quedan 24 meses y los eventos 13 (03 §7).",
    "decision": "historial_gratuito",
    "operaciones": [
     {
@@ -11054,14 +11272,15 @@
      "origen": {
       "tipo": "supuesto",
       "tarea": "T-3.8",
-      "nota": "«Limpia» es el `cerrada` de siempre (03 §2.4), sólo sin comandas abiertas ni cuentas sin pagar (AC-29.10)."
+      "nota": "«Limpia» es el «cerrada» de siempre (03 §2.4); sólo se puede sin comandas abiertas ni cuentas sin pagar (AC-29.10).",
+      "tecnico": null
      },
      "escrituras": [
       {
        "tipo": "UPDATE",
        "tabla": "sesion_grupal",
        "categoria": "mesa",
-       "fila": "la sesión termina («mesa limpia»)",
+       "fila": "la visita termina («mesa limpia»)",
        "hot": false,
        "bytes_version_vieja": 132,
        "bytes_version_nueva": 156,
@@ -11092,30 +11311,31 @@
         }
        ],
        "bytes_indices_nuevos": 176,
-       "bytes": 308
+       "bytes": 308,
+       "tabla_es": "Mesa"
       },
       {
        "tipo": "INSERT",
        "tabla": "marca_ciclo",
        "categoria": "cuenta",
-       "fila": "marca mesa_limpia",
+       "fila": "hora de mesa limpia",
        "columnas": [
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "6f989f12-9301-4cde-8f53-511050fc9148",
+         "valor": "87d2920b-fc43-420e-873a-d19bc56fb855",
          "bytes": 16
         },
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
+         "valor": "bf8f1f9e-9206-4319-99a1-78aba9eabbfd",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
+         "valor": "fe4aa413-ecd9-4c63-af4c-c3ad23e75ebd",
          "bytes": 16
         },
         {
@@ -11145,7 +11365,7 @@
         {
          "nombre": "autor_personal_id",
          "tipo": "uuid",
-         "valor": "f6d450e7-6f00-43c3-922d-068744a16ced",
+         "valor": "e5b6e600-94b3-44f6-b1f4-366da3593106",
          "bytes": 16
         },
         {
@@ -11157,7 +11377,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:44:59.683537+00",
+         "valor": "2026-12-05 07:58:58.962387+00",
          "bytes": 8
         }
        ],
@@ -11195,7 +11415,8 @@
          "nombre": "pk_marca_ciclo",
          "bytes": 28
         }
-       ]
+       ],
+       "tabla_es": "Marca de tiempo"
       }
      ],
      "avisos": {
@@ -11424,7 +11645,7 @@
    "tipo": "INSERT",
    "tabla": "evento_analitica",
    "categoria": "analitica",
-   "fila": "scan de Ana",
+   "fila": "«escaneo» de Ana",
    "columnas": [
     {
      "nombre": "id",
@@ -11435,25 +11656,25 @@
     {
      "nombre": "restaurante_id",
      "tipo": "uuid",
-     "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
+     "valor": "bf8f1f9e-9206-4319-99a1-78aba9eabbfd",
      "bytes": 16
     },
     {
      "nombre": "mesa_id",
      "tipo": "uuid",
-     "valor": "5c839dcb-b8c9-4770-a2d6-82bba40693c5",
+     "valor": "d226b664-8e36-46be-a750-91904a0252ee",
      "bytes": 16
     },
     {
      "nombre": "sesion_id",
      "tipo": "uuid",
-     "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
+     "valor": "fe4aa413-ecd9-4c63-af4c-c3ad23e75ebd",
      "bytes": 16
     },
     {
      "nombre": "miembro_id",
      "tipo": "uuid",
-     "valor": "aaedc937-765e-4660-99e4-d06c915ab2fd",
+     "valor": "187ab11b-f5cd-47b2-abb6-c0737ecd77c0",
      "bytes": 16
     },
     {
@@ -11489,7 +11710,7 @@
     {
      "nombre": "ocurrido_en",
      "tipo": "timestamp with time zone",
-     "valor": "2026-12-05 07:44:59.342815+00",
+     "valor": "2026-12-05 07:58:58.621903+00",
      "bytes": 8
     }
    ],
@@ -11527,9 +11748,40 @@
      "nombre": "pk_evento_analitica",
      "bytes": 20
     }
-   ]
+   ],
+   "tabla_es": "Evento de analítica"
   },
-  "bytes_de_columnas_repetidas": 3816
+  "bytes_de_columnas_repetidas": 3816,
+  "tipos_es": {
+   "scan": "escaneo",
+   "menu_view": "ver el menú",
+   "search": "buscar",
+   "dish_view": "ver un platillo",
+   "filter": "filtrar",
+   "item_add": "agregar",
+   "order_confirm": "confirmar",
+   "session_ready": "mesa lista",
+   "staff_attend": "atender",
+   "staff_serve": "servir",
+   "waiter_call": "llamar al mesero"
+  },
+  "indices_es": [
+   "por mesa",
+   "por comensal",
+   "por platillo",
+   "por restaurante y fecha",
+   "por visita",
+   "por tipo y fecha",
+   "su llave"
+  ],
+  "columnas_repetidas_es": [
+   "el restaurante",
+   "la mesa",
+   "la visita",
+   "el comensal",
+   "la huella de la red",
+   "el navegador"
+  ]
  },
  "alternativas_de_analitica": {
   "contar_por_dia": {
@@ -11559,7 +11811,8 @@
   "origen": {
    "tipo": "supuesto",
    "tarea": "T-3.10 y T-3.11",
-   "nota": "Una solicitud de entrada con la entrada cerrada (alias de 5 letras, vence a los 10 min) y un movimiento «pasar la cuenta» de un comensal a otro."
+   "nota": "Una solicitud de entrada con la entrada cerrada (alias de 5 letras, vence a los 10 min) y un movimiento «pasar la cuenta» de un comensal a otro.",
+   "tecnico": null
   },
   "escrituras": [
    {
@@ -11571,25 +11824,25 @@
      {
       "nombre": "id",
       "tipo": "uuid",
-      "valor": "8f9273b4-71b9-48e5-9719-fc7d0cbf0dec",
+      "valor": "ffbe5db1-e75a-4ecd-b0c5-da50ab2291df",
       "bytes": 16
      },
      {
       "nombre": "restaurante_id",
       "tipo": "uuid",
-      "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
+      "valor": "bf8f1f9e-9206-4319-99a1-78aba9eabbfd",
       "bytes": 16
      },
      {
       "nombre": "mesa_id",
       "tipo": "uuid",
-      "valor": "a7acd8bb-92b1-4c58-b219-9293e694c65e",
+      "valor": "91ed40aa-bb2e-4eaa-aa13-f885ac562ac0",
       "bytes": 16
      },
      {
       "nombre": "sesion_id",
       "tipo": "uuid",
-      "valor": "70b1926e-d41b-44e5-af1f-c8d4c598bfa6",
+      "valor": "99e54b9c-040d-4784-a1df-933884160eb9",
       "bytes": 16
      },
      {
@@ -11613,13 +11866,13 @@
      {
       "nombre": "creada_en",
       "tipo": "timestamp with time zone",
-      "valor": "2026-12-05 07:45:00.414841+00",
+      "valor": "2026-12-05 07:58:59.62947+00",
       "bytes": 8
      },
      {
       "nombre": "vence_en",
       "tipo": "timestamp with time zone",
-      "valor": "2026-12-05 07:55:00.414841+00",
+      "valor": "2026-12-05 08:08:59.62947+00",
       "bytes": 8
      },
      {
@@ -11689,7 +11942,8 @@
       "nombre": "pk_solicitud_entrada",
       "bytes": 28
      }
-    ]
+    ],
+    "tabla_es": "Solicitud de entrada"
    },
    {
     "tipo": "INSERT",
@@ -11700,13 +11954,13 @@
      {
       "nombre": "id",
       "tipo": "uuid",
-      "valor": "ea822b61-11ee-40d4-a33d-793fb9e7c37c",
+      "valor": "48b2ed94-0eb8-49ad-b438-05b2c11ecaa8",
       "bytes": 16
      },
      {
       "nombre": "sesion_id",
       "tipo": "uuid",
-      "valor": "70b1926e-d41b-44e5-af1f-c8d4c598bfa6",
+      "valor": "99e54b9c-040d-4784-a1df-933884160eb9",
       "bytes": 16
      },
      {
@@ -11724,19 +11978,19 @@
      {
       "nombre": "de_miembro_id",
       "tipo": "uuid",
-      "valor": "10e34b11-bed2-4668-b705-c6c209b04d70",
+      "valor": "1facdbf9-62a4-49d6-a9f4-ad31c9af36e8",
       "bytes": 16
      },
      {
       "nombre": "a_miembro_id",
       "tipo": "uuid",
-      "valor": "0c1d7755-a03b-4e38-ac31-62756f62f03a",
+      "valor": "fe40dbe7-9f42-48aa-a46c-db1c663f1675",
       "bytes": 16
      },
      {
       "nombre": "propuesto_por_personal_id",
       "tipo": "uuid",
-      "valor": "f6d450e7-6f00-43c3-922d-068744a16ced",
+      "valor": "e5b6e600-94b3-44f6-b1f4-366da3593106",
       "bytes": 16
      },
      {
@@ -11766,7 +12020,7 @@
      {
       "nombre": "creado_en",
       "tipo": "timestamp with time zone",
-      "valor": "2026-12-05 07:45:00.414841+00",
+      "valor": "2026-12-05 07:58:59.62947+00",
       "bytes": 8
      }
     ],
@@ -11812,7 +12066,8 @@
       "nombre": "pk_movimiento_cargo",
       "bytes": 28
      }
-    ]
+    ],
+    "tabla_es": "Movimiento de cargo"
    }
   ],
   "avisos": {
@@ -11827,7 +12082,7 @@
   }
  },
  "retencion": {
-  "fuente": "docs/plan/03_Datos_v1.md §7 (leído por el generador)",
+  "fuente": "03 §7 (leído por el generador)",
   "meses_analitica": 13,
   "meses_sesiones": 24,
   "horas_idempotencia": 24,
@@ -11847,7 +12102,7 @@
   "tope_de_lineas": {
    "titulo": "Tope de líneas por orden personal",
    "paso": "p4",
-   "fuente": "docs/plan/04_Fases_y_Tareas.md §11, fila «Maestra (integración de T-3.1)» del 30 de noviembre; brief de T-3.2, nota (5)",
+   "fuente": "04 §11, fila «Maestra (integración de T-3.1)» del 30 de noviembre; brief de T-3.2, nota (5)",
    "contexto": "Hoy una orden personal no tiene tope de líneas: la revisión de T-3.1 metió 500 líneas a $0 en 5.6 s, frenadas sólo por el límite de 120 peticiones por minuto. Cada línea escribe su fila, su reparto, el total de la orden y la última actividad de la mesa, y avisa a la mesa.",
    "ejemplo_medido": {
     "lineas": 500,
@@ -11861,7 +12116,7 @@
     },
     "crecimiento_bytes": 204800,
     "avisos_notify": 1000,
-    "segundos_solo_sql_local": 0.64,
+    "segundos_solo_sql_local": 0.58,
     "no_reproducibles": [
      "segundos_solo_sql_local"
     ],
@@ -11874,9 +12129,9 @@
     "nota": "bytes_por_linea_medidos: la línea y su reparto de esta mesa, fila por fila (promedio de las 9). crecimiento_bytes: lo que crecieron las tablas con sus índices (pg_total_relation_size, en páginas enteras de 8 KiB) al escribir 500 líneas, una transacción por línea como `orden.agregar` (línea, reparto, total y última actividad), después de un VACUUM de las cuatro tablas para que cada corrida parta igual. Crece menos que bytes_500_lineas_medidos porque las filas nuevas llenan primero los huecos libres de las páginas que ya había. segundos_solo_sql_local depende de la máquina: no es reproducible. Sólo SQL local, sin HTTP ni límite de tasa: no es la cifra de 5.6 s de la revisión de T-3.1, que pasó por la API. La orden y la sesión reciben 500 UPDATE cada una pero no crecen: PostgreSQL poda las versiones muertas de una página llena al volver a usarla (poda HOT), así que de las 500 quedan las que cuenta pgstattuple al terminar."
    },
    "opciones": [
-    "Sin tope: lo frena sólo el límite de tasa (120 por minuto por comensal).",
-    "Un tope fijo por orden personal, con 409 claro al pasarlo.",
-    "Un tope en «ajustes por restaurante» (`ajuste_restaurante`), que Calvin cambia sin migración."
+    "Sin tope: lo frena sólo el límite de peticiones (120 por minuto por comensal).",
+    "Un tope fijo por orden personal, con un mensaje claro al pasarlo.",
+    "Un tope en los ajustes de cada restaurante, que Calvin cambia sin migración."
    ],
    "recomendacion": null,
    "sin_recomendacion": "Sin cifra recomendada: la cifra es de Calvin (04 §11 y nota (5) del brief de T-3.2). El ejemplo medido muestra lo que cuesta hoy no tener tope; las líneas por orden de una noche real están en «datos por conseguir»."
@@ -11884,7 +12139,7 @@
   "cancelar_lo_confirmado": {
    "titulo": "El personal sólo cancela lo confirmado",
    "paso": "p7",
-   "fuente": "04 §11, fila «T-3.0 (ronda 3 de revisión, `/code-review` del PR 49)» y pendiente (2) de la fila «Pendientes al cierre de la sesión maestra de la ola 3·1» del 30 de noviembre; Spec 001, AC-31.5",
+   "fuente": "04 §11, fila «T-3.0 (ronda 3 de revisión del PR 49)» y pendiente (2) de la fila «Pendientes al cierre de la sesión maestra de la ola 3·1» del 30 de noviembre; Spec 001, AC-31.5",
    "contexto": "Desde la ronda 3 de T-3.0 la base sólo deja cancelar una línea de una orden confirmada cuya comanda la cocina no empezó; en una orden que se arma la línea se quita (la quita el comensal). Falta que Calvin lo confirme; lo implementa T-3.11.",
    "ejemplo_medido": {
     "cancelar": {
@@ -11892,7 +12147,8 @@
      "origen": {
       "tipo": "supuesto",
       "tarea": "T-3.11",
-      "nota": "`app/services/correcciones.py`: la línea no desaparece, queda «cancelada por el personal» con autor y hora (INV-3 ajustada en 0004). Supuesto: en la misma transacción se recalcula el total de la orden y queda la marca `item_cancelado`."
+      "nota": "La línea no desaparece: queda «cancelada por el personal» con quién y cuándo. Supuesto: en el mismo paso se recalcula el total de la orden y queda la marca de tiempo «línea cancelada».",
+      "tecnico": "app/services/correcciones.py; INV-3 ajustada en 0004"
      },
      "escrituras": [
       {
@@ -11930,7 +12186,8 @@
         }
        ],
        "bytes_indices_nuevos": 160,
-       "bytes": 292
+       "bytes": 292,
+       "tabla_es": "Línea de la orden"
       },
       {
        "tipo": "UPDATE",
@@ -11942,36 +12199,37 @@
        "bytes_version_nueva": 116,
        "indices_nuevos": [],
        "bytes_indices_nuevos": 0,
-       "bytes": 116
+       "bytes": 116,
+       "tabla_es": "Orden personal"
       },
       {
        "tipo": "INSERT",
        "tabla": "marca_ciclo",
        "categoria": "cuenta",
-       "fila": "marca item_cancelado",
+       "fila": "hora de la línea cancelada",
        "columnas": [
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "41200a2c-3cba-4442-9d22-ca6c8ba64d3b",
+         "valor": "da391588-1f01-4d0d-864a-0f826bb7df0c",
          "bytes": 16
         },
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
+         "valor": "bf8f1f9e-9206-4319-99a1-78aba9eabbfd",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "70b1926e-d41b-44e5-af1f-c8d4c598bfa6",
+         "valor": "99e54b9c-040d-4784-a1df-933884160eb9",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "a18ca8b8-e83e-4b96-8992-f27adef074aa",
+         "valor": "29ee0697-069b-420b-8f89-ab58fdfca9f6",
          "bytes": 16
         },
         {
@@ -11995,7 +12253,7 @@
         {
          "nombre": "autor_personal_id",
          "tipo": "uuid",
-         "valor": "f6d450e7-6f00-43c3-922d-068744a16ced",
+         "valor": "e5b6e600-94b3-44f6-b1f4-366da3593106",
          "bytes": 16
         },
         {
@@ -12007,7 +12265,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:45:00.399998+00",
+         "valor": "2026-12-05 07:58:59.613986+00",
          "bytes": 8
         }
        ],
@@ -12045,7 +12303,8 @@
          "nombre": "pk_marca_ciclo",
          "bytes": 28
         }
-       ]
+       ],
+       "tabla_es": "Marca de tiempo"
       }
      ],
      "avisos": {
@@ -12064,10 +12323,10 @@
      "mensaje": "Sólo se cancela un ítem confirmado; en una orden que se arma se quita (INV-3)"
     }
    },
-   "nota_del_ejemplo": "El experimento de cancelar (UPDATE de la línea y del total de la orden, marca `item_cancelado`) es un supuesto de T-3.11, que aún no existe. Antes de que el personal cancele o mueva cargos, la nota de revisión de T-3.1 en el brief de T-3.11 pide una migración del carril A (que la base impida borrar una línea cancelada fuera de una cascada y repartir un cargo más allá del 100 %) o la justificación de por qué no.",
+   "nota_del_ejemplo": "Este experimento es un supuesto de T-3.11, que aún no existe: cambia la línea y el total de la orden y deja la marca de tiempo «línea cancelada». Antes de que el personal cancele o mueva cargos, la revisión de T-3.1 pide una migración (que la base impida borrar una línea cancelada y repartir un cargo más allá del 100 %) o la justificación de por qué no.",
    "opciones": [
     "Confirmar: el personal cancela sólo lo confirmado con la cocina sin empezar; en una orden que se arma, la quita el comensal.",
-    "Propuesta de esta sesión, no está en ningún documento: dejar que el personal también quite líneas de una orden que se arma (sin rastro de quién; hoy la base lo impide y pediría otra migración)."
+    "Propuesta de esta investigación, no está en ningún documento: dejar que el personal también quite líneas de una orden que se arma (sin rastro de quién; hoy la base lo impide y pediría otra migración)."
    ],
    "recomendacion": "Confirmar: es lo que ya hace la base desde la ronda 3 de T-3.0 y lo que pide AC-31.5 (lo cancelado no desaparece: queda «cancelado por el personal» con quién y cuándo)."
   },
@@ -12075,22 +12334,22 @@
    "titulo": "¿Se mantiene el rollback a v0.1.0?",
    "paso": "p9",
    "fuente": "04 §11, fila «Maestra (integración de T-3.0)» del 24 de noviembre; brief de T-3.8, nota (c)",
-   "contexto": "El esquema 0004 es compatible con v0.1.0, pero las filas con «cuenta cerrada», «pagada» o «retirado» no: con la base en 0004 y una de esas filas, entrar de v0.1.0 responde 410 tras 5 INSERT fallidos y el cierre por inactividad no libera la mesa; con 3 miembros retirados de 12, «mesa llena».",
+   "contexto": "El esquema 0004 es compatible con v0.1.0, pero las filas con «cuenta cerrada», «pagada» o «retirado» no: con la base en 0004 y una de esas filas, el escaneo de v0.1.0 responde «mesa cerrada» (410) tras 5 intentos fallidos de abrir la mesa y el cierre por inactividad no la libera; con 3 comensales retirados de 12, «mesa llena».",
    "estados_que_v010_no_conoce": [
-    "miembro_sesion: cuenta de Ana cerrada (propina 10 %)",
-    "miembro_sesion: cuenta de Beto cerrada (propina 15 %)",
-    "miembro_sesion: cuenta de Carla cerrada (propina 0 %)",
-    "miembro_sesion: pago de Ana validado",
-    "miembro_sesion: pago de Beto validado",
-    "miembro_sesion: pago de Carla validado",
-    "sesion_grupal: la mesa pasa a «cuenta cerrada»",
-    "sesion_grupal: la mesa pasa a «pagada»"
+    "Comensal: cuenta de Ana cerrada (propina 10 %)",
+    "Comensal: cuenta de Beto cerrada (propina 15 %)",
+    "Comensal: cuenta de Carla cerrada (propina 0 %)",
+    "Comensal: pago de Ana validado",
+    "Comensal: pago de Beto validado",
+    "Comensal: pago de Carla validado",
+    "Mesa: la mesa pasa a «cuenta cerrada»",
+    "Mesa: la mesa pasa a «pagada»"
    ],
    "opciones": [
-    "Mantenerlo con un paso previo documentado y probado (el equivalente del downgrade de 0004 para los estados: sesiones vivas nuevas → activa, miembros → activo), que escribe T-3.8 en deploy/README.md §4.",
+    "Mantenerlo con un paso previo documentado y probado antes de volver atrás: las mesas en «cuenta cerrada» o «pagada» vuelven a «abierta» y los comensales a «activo», como si se bajara la migración 0004 sólo para los estados. Lo escribiría T-3.8 en la guía de despliegue (deploy/README.md §4).",
     "Declarar que desde la versión con T-3.8 el rollback sólo va a esa versión o a una posterior."
    ],
-   "recomendacion": "La de la sesión maestra (fila del 24 de noviembre): mantenerlo con el paso previo documentado y probado."
+   "recomendacion": "La que dio la coordinación del plan el 24 de noviembre: mantenerlo con el paso previo documentado y probado."
   },
   "historial_gratuito": {
    "titulo": "Historial del plan gratuito",
@@ -12161,7 +12420,8 @@
       "medido": false
      }
     ],
-    "nota": "La capacidad se calcula con el promedio a escala (copia de 180,000 eventos, índices deduplicados), no con la suma de esta mesa suelta: ver «diferencia con el informe» en 2026-11-21-disco-por-registro.json."
+    "nota": "La capacidad usa el promedio a escala (una copia de 180,000 eventos, donde la base junta las entradas de índice repetidas), no la suma de esta mesa suelta; la conciliación está en la medición del 21 de noviembre.",
+    "plan_de_hoy": "Hobby, con 2 procesos y 5 GB de disco"
    },
    "opciones": [
     "Mantener 03 §7 (24 meses de sesiones y 13 de analítica en todos los planes): caben 28.",
@@ -12169,7 +12429,7 @@
     "Archivar en R2 las sesiones cerradas de más de 3 meses (no es borrar: lo viejo se vuelve a leer de R2), con la analítica como fila por comensal: sólo las de paga, caben 45; las de todos los planes, 212 (cifras del modelo r15 en 04 §11; r16 no las recalculó)."
    ],
    "recomendacion": null,
-   "sin_recomendacion": "Sin recomendación. La que dio la maestra el 20 de noviembre (archivar más la fila por comensal) se apoyaba en una cuenta que la fila «Maestra: tres lentes sobre la versión 12» corrigió como falsa. Cualquier opción distinta de mantener 03 §7 cambia ese documento y pide ADR (reglas 8 y 9)."
+   "sin_recomendacion": "Sin recomendación. La que dio la coordinación del plan el 20 de noviembre (archivar más la fila por comensal) se apoyaba en una cuenta que la fila «Maestra: tres lentes sobre la versión 12» corrigió como falsa. Cualquier opción distinta de mantener 03 §7 cambia ese documento y pide ADR (reglas 8 y 9)."
   }
  },
  "noviembre": {
@@ -12180,7 +12440,8 @@
   "informe_por_mesa": 8382
  },
  "comprobacion_updates": {
-  "que": "Cada UPDATE medido deja una versión muerta: pgstattuple cuenta las mismas en cada tabla (antes de la mesa contra después, sin vacuum de por medio). pgstattuple suma el largo de cada tupla sin redondear a 8; la página la guarda redondeada.",
+  "que": "Cada cambio deja una versión vieja de su fila. Otra herramienta de la base, que lee las páginas, cuenta las mismas en cada tabla (antes y después de la mesa, sin limpieza de por medio).",
+  "que_tecnico": "pgstattuple, dead_tuple_count antes y después de la mesa; dead_tuple_len suma el largo sin redondear a 8.",
   "por_tabla": [
    {
     "tabla": "sesion_grupal",
@@ -12264,34 +12525,101 @@
   "versiones_muertas_tras_vacuum": 0
  },
  "fuera_del_disco_no_medido": [
-  "Bytes de la memoria de estados por mesa (FotoEstado en cache_estados): no se midieron; vive 60 s con la escucha sana.",
-  "Mensajes `cambio` que recibe cada teléfono: dependen de cuántos teléfonos y workers haya; la regla (ADR-018) es una lectura por mesa y worker por aviso y un `cambio` por línea si su ETag cambió.",
-  "Cuánto ocupa a escala: esta mesa suelta no deduplica índices; la capacidad usa el promedio de la copia de 180,000 eventos."
+  "Cuánta memoria del servidor ocupa lo que guarda de cada mesa: no se midió. Se guarda 60 s mientras los avisos funcionan.",
+  "Cuántos mensajes recibe cada teléfono por aviso: depende de cuántos teléfonos y procesos del servidor haya; la regla (ADR-018) es una lectura por mesa y por proceso en cada aviso, y un mensaje a cada teléfono si su versión cambió.",
+  "Cuánto ocupa a escala: en una mesa suelta cada entrada de índice se paga entera; con miles de mesas la base junta las iguales. La capacidad usa el promedio de una copia de 180,000 eventos."
  ],
  "datos_por_conseguir": [
   {
    "dato": "Filas y bytes de cada operación supuesta (33 en esta mesa), cuando exista su tarea (T-3.2, T-3.3, T-3.4, T-3.8, T-3.10, T-3.11)",
-   "como": "Volver a correr un generador que llame al servicio real en vez de al SQL de este guion y comparar sus `escrituras` paso por paso con este JSON."
+   "como": "Medir otra vez la mesa con el servicio real en lugar de las escrituras hechas a mano de este generador, y comparar paso por paso."
   },
   {
    "dato": "Toques reales por comensal (menú, búsqueda, filtros, platillos vistos)",
-   "como": "Contar evento_analitica por sesión en el piloto."
+   "como": "Contar los eventos de analítica por visita en el piloto."
   },
   {
    "dato": "Líneas por orden personal en una noche real (para el tope de la decisión 1)",
-   "como": "Contar item_orden por orden en el piloto, percentil 99."
+   "como": "Contar las líneas de cada orden en el piloto y ver el 1 % más largo."
   },
   {
-   "dato": "Cuántas versiones viejas deja una noche y cuánto tarda el autovacuum en recuperarlas",
-   "como": "pg_stat_user_tables (n_dead_tup, last_autovacuum) en staging tras una noche del piloto."
+   "dato": "Cuántas versiones viejas deja una noche y cuánto tarda la limpieza automática en recuperarlas",
+   "como": "Mirar en staging, después de una noche del piloto, las versiones viejas por tabla y la hora de la última limpieza."
   },
   {
-   "dato": "Bytes de la memoria de estados por mesa",
-   "como": "Medir el tamaño de FotoEstado serializada con una mesa de 12 en staging."
+   "dato": "Cuánta memoria del servidor ocupa una mesa",
+   "como": "Medir en staging lo que guarda el servidor de una mesa llena (12 comensales)."
   },
   {
-   "dato": "Capacidad con archivar en R2 bajo la política vigente con el modelo r16",
-   "como": "Correr el modelo de escenarios con la palanca de archivo y meses_historial = 03§7 (la ronda 15 dio 45 y 212, según 04 §11; no se recalculó en r16)."
+   "dato": "Cuántos restaurantes caben si se archiva en R2, con la retención de hoy",
+   "como": "Recalcular el modelo de escenarios con esa opción; la versión anterior del modelo dio 45 y 212 (04 §11) y la actual no lo recalculó."
+  }
+ ],
+ "tablas": [
+  {
+   "tabla": "sesion_grupal",
+   "nombre": "Mesa",
+   "que_guarda": "La visita de la mesa: cuándo empezó, en qué estado va y cuándo terminó."
+  },
+  {
+   "tabla": "miembro_sesion",
+   "nombre": "Comensal",
+   "que_guarda": "Cada persona que entró a la mesa: su nombre visible, su color y su cuenta (cerrada, propina, pagada)."
+  },
+  {
+   "tabla": "orden_personal",
+   "nombre": "Orden personal",
+   "que_guarda": "Lo que pide cada comensal: su estado y su total."
+  },
+  {
+   "tabla": "item_orden",
+   "nombre": "Línea de la orden",
+   "que_guarda": "Cada platillo pedido, con su precio congelado."
+  },
+  {
+   "tabla": "reparto_cargo",
+   "nombre": "Reparto del cargo",
+   "que_guarda": "A quién se le cobra cada línea (hoy siempre al 100 % a quien la pidió)."
+  },
+  {
+   "tabla": "comanda",
+   "nombre": "Comanda",
+   "que_guarda": "El pedido de la mesa que recibe el personal: estado, total y quién lo atendió."
+  },
+  {
+   "tabla": "comanda_orden",
+   "nombre": "Enlace de la comanda",
+   "que_guarda": "Qué órdenes personales van en cada comanda."
+  },
+  {
+   "tabla": "llamada_mesero",
+   "nombre": "Llamada al mesero",
+   "que_guarda": "Cada vez que alguien pide que venga el mesero."
+  },
+  {
+   "tabla": "marca_ciclo",
+   "nombre": "Marca de tiempo",
+   "que_guarda": "La hora y el autor de cada paso del ciclo (primer escaneo, comanda, cuenta cerrada, pagada, limpia), sin datos personales."
+  },
+  {
+   "tabla": "evento_analitica",
+   "nombre": "Evento de analítica",
+   "que_guarda": "Un toque del comensal o una acción del servidor, para las métricas del restaurante."
+  },
+  {
+   "tabla": "clave_idempotencia",
+   "nombre": "Clave contra repeticiones",
+   "que_guarda": "La respuesta guardada de una acción, por si el teléfono la repite al fallar la red. Se borra a las 24 h."
+  },
+  {
+   "tabla": "solicitud_entrada",
+   "nombre": "Solicitud de entrada",
+   "que_guarda": "Alguien que pide entrar a una mesa con la entrada cerrada. Se borra al día de vencer."
+  },
+  {
+   "tabla": "movimiento_cargo",
+   "nombre": "Movimiento de cargo",
+   "que_guarda": "El registro de «pasar la cuenta» de un comensal a otro."
   }
  ]
 }

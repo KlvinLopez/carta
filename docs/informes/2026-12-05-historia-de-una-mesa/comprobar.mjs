@@ -5,6 +5,7 @@
 //    se formatea con funciones propias de este guion y se compara con lo que muestra la página.
 // 2. Quitados esos spans, el texto visible que queda no puede tener dígitos salvo referencias (T-3.2, AC-29.1, 03 §7, v0.1.0…).
 //    También los atributos aria-label, title y alt, y el <title> del documento.
+//    El texto visible fuera de lo rotulado como técnico no lleva nombres internos (snake_case, comillas invertidas) ni jerga sin explicar.
 // 3. Los trece pasos son los fijos; las cifras clave muestran su ruta fija; comprobacion_updates.cuadra es true; los formateadores de
 //    la página y de este guion dan lo mismo con entradas fijas.
 // 4. La página no desborda a 390 px, no lanza errores y no pide nada fuera de sí misma. Sale con 1 si algo falla.
@@ -32,7 +33,7 @@ const FMT = {
 };
 const REFERENCIAS = [
   /\b(T|AC|ADR|INV)-\d+(\.\d+)*/g, /\b0\d §\d+/g, /§\d+/g, /\bv\d+\.\d+\.\d+/g, /\bR2\b/g,
-  /\b\d+ de (noviembre|diciembre)/g, /\bSpec \d+/g, /\b\d{4}_[a-z_]+/g,
+  /\b\d+ de (noviembre|diciembre)/g, /\bSpec \d+/g, /\bFase \d+/g, /\b\d{4}_[a-z_]+/g,
 ];
 const norm = (s) => s.replace(/\s+/g, ' ').trim();
 
@@ -89,7 +90,12 @@ for (const [ancho, alto] of [[1280, 900], [390, 844]]) {
       copia.querySelectorAll('[data-j],script,style,title').forEach((e) => e.remove());
       // B2: también los atributos de texto y el título del documento.
       const atributos = [...document.querySelectorAll('[aria-label],[title],[alt]')].flatMap((e) => ['aria-label', 'title', 'alt'].map((a) => e.getAttribute(a) || ''));
-      return { cifras, resto: [copia.textContent, document.title, ...atributos].join(' '), ancho: document.documentElement.scrollWidth, paso: document.querySelector('#puntos [aria-current=step]')?.getAttribute('aria-label') };
+      // Lenguaje llano: el texto visible fuera de lo rotulado como técnico (data-tecnico), con las cifras y textos del JSON incluidos.
+      // Lo técnico va siempre plegado: dentro de un <details> (cerrado al cargar) o siendo uno.
+      const sueltosTec = [...document.querySelectorAll('[data-tecnico]')].filter((e) => !e.closest('details')).length;
+      const llano = document.body.cloneNode(true);
+      llano.querySelectorAll('[data-tecnico],script,style,title').forEach((e) => e.remove());
+      return { sueltosTec, llano: llano.textContent, cifras, resto: [copia.textContent, document.title, ...atributos].join(' '), ancho: document.documentElement.scrollWidth, paso: document.querySelector('#puntos [aria-current=step]')?.getAttribute('aria-label') };
     });
     for (const c of r.cifras) {
       revisadas++;
@@ -99,6 +105,9 @@ for (const [ancho, alto] of [[1280, 900], [390, 844]]) {
       if (norm(esperado) !== norm(c.t)) fallas.push(`paso ${k}: ${c.j} muestra «${c.t}» y el JSON da «${esperado}»`);
     }
     if (r.paso !== D.pasos[k].titulo) fallas.push(`paso ${k}: la página muestra «${r.paso}» y se esperaba «${D.pasos[k].titulo}»`);
+    if (r.sueltosTec) fallas.push(`paso ${k}: ${r.sueltosTec} bloques técnicos a la vista, fuera de un desplegable`);
+    const internos = [...r.llano.matchAll(/.{0,30}(`|\b[a-z]+_[a-z0-9_]+\b|\b(INSERT|NOTIFY|ETag|GET|POST|SQL|JSON|uuid|worker|cookie|tupla|transacci[oó]n|miembros?|downgrade|savepoint)\b).{0,30}/g)].map((m) => norm(m[0]));
+    for (const t of internos) fallas.push(`paso ${k} a ${ancho} px: nombre interno o jerga sin explicar a la vista: «${t}»`);
     let resto = r.resto;
     for (const re of REFERENCIAS) resto = resto.replace(re, '');
     const sueltos = [...resto.matchAll(/.{0,30}\d.{0,30}/g)].map((m) => norm(m[0]));

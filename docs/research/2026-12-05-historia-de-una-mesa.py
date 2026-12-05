@@ -296,7 +296,9 @@ class Historia:
     async def operacion(self, p, nombre, origen, escrituras):
         """Una transacción: `escrituras` es una lista de (tipo, tabla, categoría, etiqueta, sql, args); tipo INSERT o UPDATE.
         Los INSERT y UPDATE devuelven `ctid` (y los UPDATE, el `ctid` viejo lo lee antes la misma transacción)."""
-        await self.esperar_centinela()  # vacía lo que aún venía en camino de escrituras anteriores, de esta conexión
+        await (
+            self.esperar_centinela()
+        )  # vacía lo que aún venía en camino de escrituras anteriores, de esta conexión
         self.avisos.clear()
         resultado = []
         # Cada fila se mide en cuanto se escribe, dentro de la transacción: una fila que la misma transacción vuelve a cambiar
@@ -388,6 +390,130 @@ def archivar_en_04():
 RET = retencion_de_03()
 
 
+# ---------------------------------------------------------------------------------------------------- lenguaje llano
+# Lo que ve Calvin no lleva nombres internos: cada tabla, evento, marca, índice y columna tiene su nombre en español. Los nombres
+# internos se quedan en el JSON (campos `tabla`, `tecnico`, `*_tecnico`) y la página sólo los muestra en un desplegable técnico.
+TABLA_ES = {
+    "sesion_grupal": (
+        "Mesa",
+        "La visita de la mesa: cuándo empezó, en qué estado va y cuándo terminó.",
+    ),
+    "miembro_sesion": (
+        "Comensal",
+        "Cada persona que entró a la mesa: su nombre visible, su color y su cuenta (cerrada, propina, pagada).",
+    ),
+    "orden_personal": ("Orden personal", "Lo que pide cada comensal: su estado y su total."),
+    "item_orden": ("Línea de la orden", "Cada platillo pedido, con su precio congelado."),
+    "reparto_cargo": (
+        "Reparto del cargo",
+        "A quién se le cobra cada línea (hoy siempre al 100 % a quien la pidió).",
+    ),
+    "comanda": (
+        "Comanda",
+        "El pedido de la mesa que recibe el personal: estado, total y quién lo atendió.",
+    ),
+    "comanda_orden": ("Enlace de la comanda", "Qué órdenes personales van en cada comanda."),
+    "llamada_mesero": ("Llamada al mesero", "Cada vez que alguien pide que venga el mesero."),
+    "marca_ciclo": (
+        "Marca de tiempo",
+        "La hora y el autor de cada paso del ciclo (primer escaneo, comanda, cuenta cerrada, pagada, limpia), sin datos personales.",
+    ),
+    "evento_analitica": (
+        "Evento de analítica",
+        "Un toque del comensal o una acción del servidor, para las métricas del restaurante.",
+    ),
+    "clave_idempotencia": (
+        "Clave contra repeticiones",
+        "La respuesta guardada de una acción, por si el teléfono la repite al fallar la red. Se borra a las 24 h.",
+    ),
+    "solicitud_entrada": (
+        "Solicitud de entrada",
+        "Alguien que pide entrar a una mesa con la entrada cerrada. Se borra al día de vencer.",
+    ),
+    "movimiento_cargo": (
+        "Movimiento de cargo",
+        "El registro de «pasar la cuenta» de un comensal a otro.",
+    ),
+}
+EVENTO_ES = {
+    "scan": "escaneo",
+    "menu_view": "ver el menú",
+    "dish_view": "ver un platillo",
+    "search": "buscar",
+    "filter": "filtrar",
+    "item_add": "agregar",
+    "order_confirm": "confirmar",
+    "session_ready": "mesa lista",
+    "staff_attend": "atender",
+    "staff_serve": "servir",
+    "waiter_call": "llamar al mesero",
+}
+MARCA_ES = {
+    "primer_escaneo": "hora del primer escaneo",
+    "comanda": "hora de la comanda",
+    "cuenta_cerrada_comensal": "hora en que cerró su cuenta",
+    "cuenta_cerrada_mesa": "hora de cuenta cerrada de la mesa",
+    "pago_avisado": "hora del «ya pagué»",
+    "pago_validado": "hora del pago validado",
+    "mesa_pagada": "hora de mesa pagada",
+    "mesa_limpia": "hora de mesa limpia",
+    "item_cancelado": "hora de la línea cancelada",
+}
+INDICE_ES = {
+    "pk_evento_analitica": "su llave",
+    "idx_evento_mesa": "por mesa",
+    "idx_evento_miembro": "por comensal",
+    "idx_evento_platillo": "por platillo",
+    "idx_evento_restaurante_fecha": "por restaurante y fecha",
+    "idx_evento_sesion": "por visita",
+    "idx_evento_tipo": "por tipo y fecha",
+}
+COLUMNA_ES = {
+    "restaurante_id": "el restaurante",
+    "mesa_id": "la mesa",
+    "sesion_id": "la visita",
+    "miembro_id": "el comensal",
+    "ip_hash": "la huella de la red",
+    "user_agent_fam": "el navegador",
+}
+
+
+def llano_op(op):
+    """Nombre de la operación y etiquetas de sus escrituras con nombres en español; la tabla en español al lado de la interna."""
+    for codigo, es in EVENTO_ES.items():
+        op["nombre"] = op["nombre"].replace(f"`{codigo}`", f"«{es}»")
+    for e in op["escrituras"]:
+        e["tabla_es"] = TABLA_ES[e["tabla"]][0]
+        if e["fila"].startswith("marca "):
+            e["fila"] = MARCA_ES[e["fila"][len("marca ") :]]
+        elif e["tabla"] == "evento_analitica":
+            codigo, resto = e["fila"].split(" ", 1)
+            e["fila"] = f"«{EVENTO_ES[codigo]}» {resto}"
+    if re.search(r"`|\b[a-z]+_[a-z_]+\b", op["nombre"]):
+        sys.exit(f"Operación con nombre interno a la vista: {op['nombre']}")
+
+
+def capa_llana(salida, rp):
+    for p in salida["pasos"]:
+        for op in p["operaciones"]:
+            llano_op(op)
+    llano_op(salida["filas_de_referencia"])
+    llano_op(salida["decisiones"]["cancelar_lo_confirmado"]["ejemplo_medido"]["cancelar"])
+    salida["tablas"] = [
+        {"tabla": t, "nombre": n, "que_guarda": q} for t, (n, q) in TABLA_ES.items()
+    ]
+    for c in salida["categorias"]:
+        c["tablas_es"] = [TABLA_ES[t.split(" ")[0]][0] for t in c["tablas"]]
+    a = salida["analitica"]
+    a["tipos_es"] = {t: EVENTO_ES[t] for t in a["por_tipo"]}
+    a["indices_es"] = [INDICE_ES[i] for i in a["indices"]]
+    a["columnas_repetidas_es"] = [COLUMNA_ES[c] for c in a["columnas_repetidas"]]
+    esc = rp["escalera"][0]
+    salida["decisiones"]["historial_gratuito"]["capacidad"]["plan_de_hoy"] = (
+        f"{esc['tamano'].split(' ')[0]}, con {esc['procesos']} procesos y {esc['disco_gb']} GB de disco"
+    )
+
+
 def columnas_del_set(sql):
     """Columnas que asigna un `update … set … where …` (sin lo que va entre paréntesis)."""
     cuerpo = sql.split(" set ", 1)[1].rsplit(" where ", 1)[0]
@@ -413,8 +539,14 @@ def upd(tabla, cat, etiqueta, sql_set, donde, *args):
     )
 
 
-VIGENTE = lambda tarea: {"tipo": "vigente", "tarea": tarea}  # noqa: E731
-SUPUESTO = lambda tarea, nota: {"tipo": "supuesto", "tarea": tarea, "nota": nota}  # noqa: E731
+def VIGENTE(tarea, tecnico=None):
+    """Escritura que ya hace el código vigente. `tarea` es lo que se ve; `tecnico`, la función que la hace (sólo en el detalle técnico)."""
+    return {"tipo": "vigente", "tarea": tarea, "tecnico": tecnico}
+
+
+def SUPUESTO(tarea, nota, tecnico=None):
+    """Escritura de una tarea que aún no existe: `nota` en lenguaje llano; `tecnico`, la ruta o el detalle (sólo en el detalle técnico)."""
+    return {"tipo": "supuesto", "tarea": tarea, "nota": nota, "tecnico": tecnico}
 
 
 async def main():
@@ -556,10 +688,9 @@ async def main():
         )
 
     FUERA_ENTRAR = (
-        "El teléfono recibe la cookie de invitado (6 h) y abre su línea de eventos (`GET /p/sesion/eventos`), que responde `hola`. "
-        "Cada transacción confirmada deja avisos `NOTIFY` (sólo el id de la sesión o del restaurante, sin datos del negocio); la escucha de "
-        "cada worker invalida la memoria de estados de esa mesa (vive 60 s con la escucha sana), relee la mesa una vez y manda `cambio` "
-        "con el ETag nuevo a cada teléfono, que lee `GET /p/sesion` y recibe sólo lo que cambió."
+        "Cada teléfono recibe su pase de invitado y abre su línea de avisos con el servidor. Cada vez que la base guarda algo de la mesa, "
+        "manda un aviso que sólo dice «cambió la mesa tal» (sin datos del negocio). El servidor lo recibe, olvida lo que tenía guardado "
+        "en memoria de esa mesa, la vuelve a leer una sola vez y avisa a cada teléfono, que pide sólo lo que cambió."
     )
 
     # ------------------------------------------------------------------------------------------------ p1: llegan y escanean
@@ -567,7 +698,7 @@ async def main():
         "p1",
         "Escanean y entran",
         "Ana, Beto y Carla",
-        "Ana escanea el QR de la mesa: se abre la sesión y ella entra como primera comensal. Beto y Carla escanean el mismo QR y entran a la misma sesión. Cada escaneo deja su evento `scan`.",
+        "Ana escanea el QR de la mesa: se abre la visita de la mesa y ella entra como primera comensal. Beto y Carla escanean el mismo QR y entran a la misma visita. Cada escaneo deja un evento de analítica «escaneo».",
         FUERA_ENTRAR,
     )
     ids["sesion"] = uuid.uuid4()
@@ -584,7 +715,7 @@ async def main():
                 ins(
                     "sesion_grupal",
                     "mesa",
-                    "la sesión de la mesa",
+                    "la visita de la mesa",
                     "insert into sesion_grupal (id, mesa_id, restaurante_id) values ($1, $2, $3)",
                     ids["sesion"],
                     MESA,
@@ -608,8 +739,8 @@ async def main():
             esc.append(ultima_actividad())
         await h.operacion(
             p,
-            f"{alias} entra" + (": se abre la mesa" if numero == 1 else " a la sesión"),
-            VIGENTE("T-2.1 (`sesion.entrar`)"),
+            f"{alias} entra" + (": se abre la mesa" if numero == 1 else " a la mesa"),
+            VIGENTE("T-2.1", "sesion.entrar"),
             esc,
         )
         if numero == 1:
@@ -618,14 +749,14 @@ async def main():
                 "Se guarda la hora del primer escaneo",
                 SUPUESTO(
                     "T-3.8 o T-3.10",
-                    "AC-29.1 y AC-35.1 piden la hora del primer escaneo; aún no hay código que la escriba. Supuesto: su propia transacción justo después de abrir la mesa (si va en la misma, es un par de avisos menos).",
+                    "AC-29.1 y AC-35.1 piden la hora del primer escaneo; aún no hay código que la escriba. Supuesto: se guarda en un paso propio justo después de abrir la mesa (si va en el mismo, son dos avisos menos).",
                 ),
                 [marca("primer_escaneo", "comensal", quien)],
             )
         await h.operacion(
             p,
             f"Evento `scan` de {alias}",
-            VIGENTE("T-2.3 (`analitica.registrar_scan`, su propia transacción)"),
+            VIGENTE("T-2.3", "analitica.registrar_scan, su propia transacción"),
             [evento(quien, "scan")],
         )
 
@@ -638,15 +769,15 @@ async def main():
         "p2",
         "Ponen su nombre",
         "Ana, Beto y Carla",
-        "Cada quien cambia «Comensal N» por su nombre. Es un UPDATE del miembro y otro de la última actividad de la mesa: no crece nada nuevo, pero cada UPDATE deja la versión vieja de la fila en la página hasta el vacuum.",
-        "Cada cambio de nombre avisa a la mesa: los otros dos teléfonos ven el nombre nuevo. La memoria de estados se invalida y se relee una vez por worker.",
+        "Cada quien cambia «Comensal N» por su nombre. Son dos cambios: el del comensal y el de la hora de última actividad de la mesa. No nace ninguna fila nueva, pero cada cambio deja la versión vieja de la fila guardada hasta la limpieza (vacuum).",
+        "Cada cambio de nombre manda un aviso: los otros dos teléfonos ven el nombre nuevo.",
     )
     for quien in "ABC":
         alias = NOMBRES[quien][0]
         await h.operacion(
             p,
             f"{alias} pone su nombre",
-            VIGENTE("T-2.1 (`sesion.cambiar_alias`)"),
+            VIGENTE("T-2.1", "sesion.cambiar_alias"),
             [
                 upd(
                     "miembro_sesion",
@@ -667,7 +798,7 @@ async def main():
         "Ven el menú, buscan y filtran",
         "Ana, Beto y Carla",
         "Los tres abren el menú; Ana busca, Beto filtra por alérgenos y cada quien abre dos platillos. El menú no escribe nada: es público y se sirve de la memoria. Lo único que llega al disco son los eventos de analítica, en un lote por teléfono.",
-        "`GET /p/menu/la-ceiba` sale de la memoria de 30 s del servidor, del borde de Cloudflare o de la copia del service worker: no toca la base. Los filtros de alérgenos viven sólo en el teléfono (regla 10): el evento `filter` no dice cuáles. El teléfono junta los eventos y los manda cada 5 s en un lote (`POST /p/eventos`, 202). La analítica no avisa: no cambia lo que ve nadie.",
+        "El menú sale de la memoria del servidor (se renueva cada 30 s), de la red de Cloudflare o de la copia guardada en el propio teléfono: no toca la base. Los filtros de alérgenos viven sólo en el teléfono (regla 10): el evento «filtrar» no dice cuáles. El teléfono junta sus eventos y los manda juntos cada 5 s. La analítica no manda avisos: no cambia lo que ve nadie.",
     )
     TOQUES = {
         "A": [("menu_view", None), ("search", None), ("dish_view", 0), ("dish_view", 1)],
@@ -678,7 +809,7 @@ async def main():
         await h.operacion(
             p,
             f"Lote de eventos del teléfono de {NOMBRES[quien][0]}",
-            VIGENTE("T-2.3 y T-2.5 (`analitica.registrar_lote`)"),
+            VIGENTE("T-2.3 y T-2.5", "analitica.registrar_lote"),
             [
                 evento(quien, t, PLATILLOS[i]["id"] if i is not None else None)
                 for t, i in TOQUES[quien]
@@ -690,8 +821,8 @@ async def main():
         "p4",
         "Arman su orden",
         "Ana, Beto y Carla",
-        "Cada quien agrega tres platillos a su orden personal. Cada «agregar» es una transacción: la línea con su precio leído de la base, su reparto al 100 %, el total de la orden recalculado y la última actividad de la mesa. La primera vez se abre la orden.",
-        "Cada «agregar» avisa a la mesa y al restaurante: los otros teléfonos ven «Ana está armando». La línea manda `cambio` a los tres teléfonos; cada uno lee su estado con ETag. El evento `item_add` lo escribirá el servidor, no el teléfono.",
+        "Cada quien agrega tres platillos a su orden personal. Cada «agregar» se guarda de una sola vez: la línea con su precio leído de la base, su reparto al 100 %, el total de la orden recalculado y la última actividad de la mesa. La primera vez se abre la orden.",
+        "Cada «agregar» manda un aviso a la mesa y al restaurante: los otros teléfonos ven «Ana está armando». El evento de analítica «agregar» lo escribirá el servidor, no el teléfono.",
         decision="tope_de_lineas",
     )
     PIDE = {"A": [0, 1, 2], "B": [3, 4, 5], "C": [6, 7, 8]}
@@ -750,7 +881,7 @@ async def main():
             await h.operacion(
                 p,
                 f"{alias} agrega {pl['nombre']}",
-                VIGENTE("T-3.1 (`orden.agregar`; la ruta es de T-3.2)"),
+                VIGENTE("T-3.1 (la ruta es de T-3.2)", "orden.agregar"),
                 esc,
             )
             await h.operacion(
@@ -758,7 +889,8 @@ async def main():
                 f"Evento `item_add` de {alias}",
                 SUPUESTO(
                     "T-3.2",
-                    "01 §7 lista `item_add` como evento del servidor; hoy nadie lo escribe. Supuesto: su propia transacción, como `scan`.",
+                    "01 §7 lo lista como evento que escribe el servidor; hoy nadie lo escribe. Supuesto: se guarda aparte, como el de escaneo.",
+                    "item_add",
                 ),
                 [evento(quien, "item_add", pl["id"])],
             )
@@ -801,14 +933,15 @@ async def main():
             esc.append(ultima_actividad("pedido"))
         else:
             esc += extra
-            nota = " Como es la última orden, en la misma transacción (bajo `FOR UPDATE` de la sesión) la mesa pasa a `lista_para_enviar`, nace la comanda con su secuencia y las órdenes pasan a `enviada` (supuesto); T-3.2 decidirá si la sesión vuelve a `activa` para la siguiente ronda (sería otro UPDATE)."
+            nota = " Como es la última orden, en el mismo paso la mesa pasa a «lista para enviar», nace la comanda con su número y las órdenes pasan a «enviada» (supuesto); T-3.2 decidirá si la mesa vuelve a «abierta» para la siguiente ronda (sería otro cambio)."
         await h.operacion(
             p,
             f"{alias} confirma su orden" + (" y sale la comanda" if extra else ""),
             SUPUESTO(
                 "T-3.2",
-                "Confirmar bloquea la orden (estado y `bloqueada` en la misma sentencia), congela precios y guarda la respuesta con la `Idempotency-Key` (hash SHA-256) 24 h. La respuesta guardada sigue la forma de `MiOrden`."
+                "Confirmar cierra la orden con sus precios congelados y guarda la respuesta 24 h con una clave contra repeticiones: si el teléfono reintenta, recibe lo mismo sin confirmar dos veces."
                 + nota,
+                "POST /p/orden/confirmar con Idempotency-Key (hash SHA-256); la respuesta guardada sigue la forma de MiOrden",
             ),
             esc,
         )
@@ -834,8 +967,8 @@ async def main():
         "p6",
         "Sale la comanda",
         "Carla",
-        "Carla confirma la última orden. En la misma transacción la mesa pasa a «lista para enviar», nace la comanda con su secuencia y su total estimado, se enlaza con las tres órdenes y queda la marca de tiempo «comanda».",
-        "La comanda llega al teléfono del mesero por su línea (`/op/eventos`, aviso del restaurante) sin que nadie pregunte cada 5 s. Los tres teléfonos ven «comanda enviada».",
+        "Carla confirma la última orden. En el mismo paso la mesa pasa a «lista para enviar», nace la comanda con su número y su total estimado, se enlaza con las tres órdenes y queda la marca de tiempo «comanda».",
+        "La comanda llega al teléfono del mesero por su línea de avisos, sin que su teléfono tenga que preguntar cada 5 s. Los tres teléfonos ven «comanda enviada».",
     )
     total = await con.fetchval(
         "select sum(total) from orden_personal where sesion_id = $1", ids["sesion"]
@@ -898,14 +1031,18 @@ async def main():
         "p7",
         "El mesero la atiende y la sirve",
         "El mesero",
-        "El mesero toca «atender» (la cocina empieza) y, cuando sale, «servida». Son dos UPDATE de la misma comanda; como cambian columnas con índice (el estado del índice parcial de comandas abiertas y quién la atendió), no son HOT: cada uno deja también entradas de índice nuevas.",
+        "El mesero toca «atender» (la cocina empieza) y, cuando sale el platillo, «servida». Son dos cambios de la misma comanda. Como cambian datos que están en índices (el estado, que decide si la comanda aparece en la lista de pendientes, y quién la atendió), no son cambios ligeros: cada uno deja además entradas de índice nuevas.",
         "Cada cambio avisa a la mesa y al restaurante: los comensales ven «en cocina» y luego «servida»; los demás meseros lo ven en su lista.",
         decision="cancelar_lo_confirmado",
     )
     await h.operacion(
         p,
         "El mesero atiende la comanda",
-        SUPUESTO("T-3.4", "`POST /op/comandas/{id}/atender`; hoy no existe."),
+        SUPUESTO(
+            "T-3.4",
+            "El botón «atender» del mesero; hoy no existe.",
+            "POST /op/comandas/{id}/atender",
+        ),
         [
             upd(
                 "comanda",
@@ -927,7 +1064,11 @@ async def main():
     await h.operacion(
         p,
         "El mesero la sirve",
-        SUPUESTO("T-3.4", "`POST /op/comandas/{id}/servir`; hoy no existe."),
+        SUPUESTO(
+            "T-3.4",
+            "El botón «servida» del mesero; hoy no existe.",
+            "POST /op/comandas/{id}/servir",
+        ),
         [
             upd(
                 "comanda",
@@ -959,7 +1100,8 @@ async def main():
         "Beto llama al mesero",
         SUPUESTO(
             "T-3.3",
-            "`POST /p/llamar-mesero` con `Idempotency-Key`; la tabla existe desde la Fase 2 pero la ruta aún no. Supuesto: la respuesta guardada es `LlamadaRespuesta`.",
+            "El botón «llamar al mesero», con clave contra repeticiones: la tabla existe desde la Fase 2, pero el botón aún no.",
+            "POST /p/llamar-mesero con Idempotency-Key; supuesto: la respuesta guardada es LlamadaRespuesta",
         ),
         [
             ins(
@@ -1001,7 +1143,11 @@ async def main():
     await h.operacion(
         p,
         "El mesero atiende la llamada",
-        SUPUESTO("T-3.4", "`POST /op/llamadas/{id}/atender`."),
+        SUPUESTO(
+            "T-3.4",
+            "El mesero marca la llamada como atendida; hoy no existe.",
+            "POST /op/llamadas/{id}/atender",
+        ),
         [
             upd(
                 "llamada_mesero",
@@ -1020,7 +1166,7 @@ async def main():
         "p9",
         "Cierran su cuenta con propina",
         "Ana, Beto y Carla",
-        "Cada quien cierra su cuenta y declara su propina (en centavos, sin cobrarla: US-37). Su fila de miembro cambia a «cuenta cerrada» y queda una marca de tiempo sin datos personales. Cuando cierra la última, la mesa entera pasa a «cuenta cerrada».",
+        "Cada quien cierra su cuenta y declara su propina (en centavos, sin cobrarla: US-37). Su fila de comensal cambia a «cuenta cerrada» y queda una marca de tiempo sin datos personales. Cuando cierra la última, la mesa entera pasa a «cuenta cerrada».",
         "Cada cierre avisa: el mesero ve el desglose y el total a cobrar (consumo + propina declarada). Con la mesa en «cuenta cerrada» nadie nuevo entra (AC-29.5).",
         decision="rollback_v010",
     )
@@ -1062,7 +1208,8 @@ async def main():
             f"{alias} cierra su cuenta",
             SUPUESTO(
                 "T-3.8",
-                "`app/services/ciclo.py`, bajo `FOR UPDATE` de la sesión (INV-11); aún no existe.",
+                "El servicio del ciclo de la mesa, que aún no existe.",
+                "app/services/ciclo.py, bajo FOR UPDATE de la sesión (INV-11)",
             ),
             esc,
         )
@@ -1134,7 +1281,7 @@ async def main():
         "p11",
         "El mesero valida los pagos",
         "El mesero",
-        "El mesero confirma que recibió el pago de Ana y el de Beto. La fila de cada miembro guarda quién validó y cuándo; la propina declarada queda anotada a ese mesero.",
+        "El mesero confirma que recibió el pago de Ana y el de Beto. La fila de cada comensal guarda quién validó y cuándo; la propina declarada queda anotada a ese mesero.",
         "Cada validación avisa; el teléfono de Ana dice «pagado».",
     )
     await validar(p, "A")
@@ -1143,7 +1290,7 @@ async def main():
         "p12",
         "Mesa pagada",
         "El mesero",
-        "Con la validación del pago de Carla ya no queda ninguna cuenta por cobrar: en la misma transacción la mesa pasa a «pagada» y queda su marca de tiempo. Desde aquí ya no se puede reabrir (AC-29.11).",
+        "Con la validación del pago de Carla ya no queda ninguna cuenta por cobrar: en el mismo paso la mesa pasa a «pagada» y queda su marca de tiempo. Desde aquí ya no se puede reabrir (AC-29.11).",
         "El mesero ve la mesa en «pagada», lista para levantarla.",
     )
     await validar(p, "C", ultima=True)
@@ -1153,8 +1300,8 @@ async def main():
         "p13",
         "Mesa limpia",
         "El mesero",
-        "El mesero levanta la mesa y toca «mesa limpia»: la sesión termina («cerrada», con hora y autor), los tres pases dejan de valer y la mesa queda libre para el siguiente grupo, que no verá nada de éste. Desde aquí todo lo escrito es historial: sólo se lee, hasta que lo purgue la retención.",
-        f"La línea de cada teléfono recibe `fin` y se cierra. Las claves de idempotencia se purgan a las {RET['horas_idempotencia']} h. Las filas de la mesa se quedan {RET['meses_sesiones']} meses y los eventos {RET['meses_analitica']} (03 §7).",
+        "El mesero levanta la mesa y toca «mesa limpia»: la visita termina («cerrada», con hora y autor), los tres pases dejan de valer y la mesa queda libre para el siguiente grupo, que no verá nada de éste. Desde aquí todo lo escrito es historial: sólo se lee, hasta que lo purgue la retención.",
+        f"La línea de avisos de cada teléfono recibe «fin» y se cierra. Las claves de idempotencia se purgan a las {RET['horas_idempotencia']} h. Las filas de la mesa se quedan {RET['meses_sesiones']} meses y los eventos {RET['meses_analitica']} (03 §7).",
         decision="historial_gratuito",
     )
     await h.operacion(
@@ -1162,13 +1309,13 @@ async def main():
         "El mesero marca «mesa limpia»",
         SUPUESTO(
             "T-3.8",
-            "«Limpia» es el `cerrada` de siempre (03 §2.4), sólo sin comandas abiertas ni cuentas sin pagar (AC-29.10).",
+            "«Limpia» es el «cerrada» de siempre (03 §2.4); sólo se puede sin comandas abiertas ni cuentas sin pagar (AC-29.10).",
         ),
         [
             upd(
                 "sesion_grupal",
                 "mesa",
-                "la sesión termina («mesa limpia»)",
+                "la visita termina («mesa limpia»)",
                 "estado = 'cerrada', fin = now(), cerrada_por_personal_id = $2",
                 "id = $1",
                 ids["sesion"],
@@ -1209,7 +1356,8 @@ async def main():
         await con.execute(f"vacuum {t}")
     tras_vacuum = await muertas()
     comprobacion_updates = {
-        "que": "Cada UPDATE medido deja una versión muerta: pgstattuple cuenta las mismas en cada tabla (antes de la mesa contra después, sin vacuum de por medio). pgstattuple suma el largo de cada tupla sin redondear a 8; la página la guarda redondeada.",
+        "que": "Cada cambio deja una versión vieja de su fila. Otra herramienta de la base, que lee las páginas, cuenta las mismas en cada tabla (antes y después de la mesa, sin limpieza de por medio).",
+        "que_tecnico": "pgstattuple, dead_tuple_count antes y después de la mesa; dead_tuple_len suma el largo sin redondear a 8.",
         "por_tabla": comprobacion,
         "cuadra": all(
             c["updates_medidos"] == c["versiones_muertas_pgstattuple"] for c in comprobacion
@@ -1397,7 +1545,8 @@ async def main():
         "El mesero cancela una línea confirmada cuya comanda la cocina no empezó",
         SUPUESTO(
             "T-3.11",
-            "`app/services/correcciones.py`: la línea no desaparece, queda «cancelada por el personal» con autor y hora (INV-3 ajustada en 0004). Supuesto: en la misma transacción se recalcula el total de la orden y queda la marca `item_cancelado`.",
+            "La línea no desaparece: queda «cancelada por el personal» con quién y cuándo. Supuesto: en el mismo paso se recalcula el total de la orden y queda la marca de tiempo «línea cancelada».",
+            "app/services/correcciones.py; INV-3 ajustada en 0004",
         ),
         [
             upd(
@@ -1624,8 +1773,12 @@ async def main():
         sys.exit("La capacidad con la política vigente de 04 §11 y la del modelo r16 no coinciden")
     agregada = rp["kpi_restaurantes_que_caben"]["con_agregada_por_dia"]
     treinta = pc["despues_plan_chef_21_nov"]["capacidad"]["propuesta_30_dias"]["con_avisos"]
-    if "30 días" not in agregada["nombre"]:  # el KPI «con agregada por día» parte del gratuito a 30 días (palancas de recursos.mjs)
-        sys.exit("El KPI con la analítica por día ya no dice que parte del gratuito a 30 días: revisar el rótulo")
+    if (
+        "30 días" not in agregada["nombre"]
+    ):  # el KPI «con agregada por día» parte del gratuito a 30 días (palancas de recursos.mjs)
+        sys.exit(
+            "El KPI con la analítica por día ya no dice que parte del gratuito a 30 días: revisar el rótulo"
+        )
     capacidad = {
         "fuente": "docs/research/2026-11-14-recursos-y-palancas.json (modelo 2026-11-21-r16) y 2026-11-21-plan-chef.json",
         "version_del_modelo": rp.get("version") or pc.get("version"),
@@ -1659,7 +1812,7 @@ async def main():
                 "historial_gratuito_30_dias",
             )
         ],
-        "nota": "La capacidad se calcula con el promedio a escala (copia de 180,000 eventos, índices deduplicados), no con la suma de esta mesa suelta: ver «diferencia con el informe» en 2026-11-21-disco-por-registro.json.",
+        "nota": "La capacidad usa el promedio a escala (una copia de 180,000 eventos, donde la base junta las entradas de índice repetidas), no la suma de esta mesa suelta; la conciliación está en la medición del 21 de noviembre.",
     }
     noviembre = {
         "fuente": "docs/research/2026-11-21-disco-por-registro.json",
@@ -1670,7 +1823,7 @@ async def main():
     }
     m, a, hh = RET["meses_sesiones"], RET["meses_analitica"], RET["horas_idempotencia"]
     retencion = {
-        "fuente": "docs/plan/03_Datos_v1.md §7 (leído por el generador)",
+        "fuente": "03 §7 (leído por el generador)",
         **RET,
         "categorias": {
             "mesa": f"{m} meses (sesiones), después purga",
@@ -1687,13 +1840,13 @@ async def main():
         "tope_de_lineas": {
             "titulo": "Tope de líneas por orden personal",
             "paso": "p4",
-            "fuente": "docs/plan/04_Fases_y_Tareas.md §11, fila «Maestra (integración de T-3.1)» del 30 de noviembre; brief de T-3.2, nota (5)",
+            "fuente": "04 §11, fila «Maestra (integración de T-3.1)» del 30 de noviembre; brief de T-3.2, nota (5)",
             "contexto": "Hoy una orden personal no tiene tope de líneas: la revisión de T-3.1 metió 500 líneas a $0 en 5.6 s, frenadas sólo por el límite de 120 peticiones por minuto. Cada línea escribe su fila, su reparto, el total de la orden y la última actividad de la mesa, y avisa a la mesa.",
             "ejemplo_medido": experimento_500,
             "opciones": [
-                "Sin tope: lo frena sólo el límite de tasa (120 por minuto por comensal).",
-                "Un tope fijo por orden personal, con 409 claro al pasarlo.",
-                "Un tope en «ajustes por restaurante» (`ajuste_restaurante`), que Calvin cambia sin migración.",
+                "Sin tope: lo frena sólo el límite de peticiones (120 por minuto por comensal).",
+                "Un tope fijo por orden personal, con un mensaje claro al pasarlo.",
+                "Un tope en los ajustes de cada restaurante, que Calvin cambia sin migración.",
             ],
             "recomendacion": None,
             "sin_recomendacion": "Sin cifra recomendada: la cifra es de Calvin (04 §11 y nota (5) del brief de T-3.2). El ejemplo medido muestra lo que cuesta hoy no tener tope; las líneas por orden de una noche real están en «datos por conseguir».",
@@ -1701,13 +1854,13 @@ async def main():
         "cancelar_lo_confirmado": {
             "titulo": "El personal sólo cancela lo confirmado",
             "paso": "p7",
-            "fuente": "04 §11, fila «T-3.0 (ronda 3 de revisión, `/code-review` del PR 49)» y pendiente (2) de la fila «Pendientes al cierre de la sesión maestra de la ola 3·1» del 30 de noviembre; Spec 001, AC-31.5",
+            "fuente": "04 §11, fila «T-3.0 (ronda 3 de revisión del PR 49)» y pendiente (2) de la fila «Pendientes al cierre de la sesión maestra de la ola 3·1» del 30 de noviembre; Spec 001, AC-31.5",
             "contexto": "Desde la ronda 3 de T-3.0 la base sólo deja cancelar una línea de una orden confirmada cuya comanda la cocina no empezó; en una orden que se arma la línea se quita (la quita el comensal). Falta que Calvin lo confirme; lo implementa T-3.11.",
             "ejemplo_medido": {"cancelar": op_cancel, "rechazo_en_una_orden_que_se_arma": rechazo},
-            "nota_del_ejemplo": "El experimento de cancelar (UPDATE de la línea y del total de la orden, marca `item_cancelado`) es un supuesto de T-3.11, que aún no existe. Antes de que el personal cancele o mueva cargos, la nota de revisión de T-3.1 en el brief de T-3.11 pide una migración del carril A (que la base impida borrar una línea cancelada fuera de una cascada y repartir un cargo más allá del 100 %) o la justificación de por qué no.",
+            "nota_del_ejemplo": "Este experimento es un supuesto de T-3.11, que aún no existe: cambia la línea y el total de la orden y deja la marca de tiempo «línea cancelada». Antes de que el personal cancele o mueva cargos, la revisión de T-3.1 pide una migración (que la base impida borrar una línea cancelada y repartir un cargo más allá del 100 %) o la justificación de por qué no.",
             "opciones": [
                 "Confirmar: el personal cancela sólo lo confirmado con la cocina sin empezar; en una orden que se arma, la quita el comensal.",
-                "Propuesta de esta sesión, no está en ningún documento: dejar que el personal también quite líneas de una orden que se arma (sin rastro de quién; hoy la base lo impide y pediría otra migración).",
+                "Propuesta de esta investigación, no está en ningún documento: dejar que el personal también quite líneas de una orden que se arma (sin rastro de quién; hoy la base lo impide y pediría otra migración).",
             ],
             "recomendacion": "Confirmar: es lo que ya hace la base desde la ronda 3 de T-3.0 y lo que pide AC-31.5 (lo cancelado no desaparece: queda «cancelado por el personal» con quién y cuándo).",
         },
@@ -1715,10 +1868,10 @@ async def main():
             "titulo": "¿Se mantiene el rollback a v0.1.0?",
             "paso": "p9",
             "fuente": "04 §11, fila «Maestra (integración de T-3.0)» del 24 de noviembre; brief de T-3.8, nota (c)",
-            "contexto": "El esquema 0004 es compatible con v0.1.0, pero las filas con «cuenta cerrada», «pagada» o «retirado» no: con la base en 0004 y una de esas filas, entrar de v0.1.0 responde 410 tras 5 INSERT fallidos y el cierre por inactividad no libera la mesa; con 3 miembros retirados de 12, «mesa llena».",
+            "contexto": "El esquema 0004 es compatible con v0.1.0, pero las filas con «cuenta cerrada», «pagada» o «retirado» no: con la base en 0004 y una de esas filas, el escaneo de v0.1.0 responde «mesa cerrada» (410) tras 5 intentos fallidos de abrir la mesa y el cierre por inactividad no la libera; con 3 comensales retirados de 12, «mesa llena».",
             "estados_que_v010_no_conoce": sorted(
                 {
-                    f"{e['tabla']}: {e['fila']}"
+                    f"{TABLA_ES[e['tabla']][0]}: {e['fila']}"
                     for p in pasos
                     for op in p["operaciones"]
                     for e in op["escrituras"]
@@ -1732,10 +1885,10 @@ async def main():
                 }
             ),
             "opciones": [
-                "Mantenerlo con un paso previo documentado y probado (el equivalente del downgrade de 0004 para los estados: sesiones vivas nuevas → activa, miembros → activo), que escribe T-3.8 en deploy/README.md §4.",
+                "Mantenerlo con un paso previo documentado y probado antes de volver atrás: las mesas en «cuenta cerrada» o «pagada» vuelven a «abierta» y los comensales a «activo», como si se bajara la migración 0004 sólo para los estados. Lo escribiría T-3.8 en la guía de despliegue (deploy/README.md §4).",
                 "Declarar que desde la versión con T-3.8 el rollback sólo va a esa versión o a una posterior.",
             ],
-            "recomendacion": "La de la sesión maestra (fila del 24 de noviembre): mantenerlo con el paso previo documentado y probado.",
+            "recomendacion": "La que dio la coordinación del plan el 24 de noviembre: mantenerlo con el paso previo documentado y probado.",
         },
         "historial_gratuito": {
             "titulo": "Historial del plan gratuito",
@@ -1749,7 +1902,7 @@ async def main():
                 f"Archivar en R2 las sesiones cerradas de más de 3 meses (no es borrar: lo viejo se vuelve a leer de R2), con la analítica como fila por comensal: sólo las de paga, caben {cap4['archivar_paga_con_fila']}; las de todos los planes, {cap4['archivar_todos_con_fila']} (cifras del modelo r15 en 04 §11; r16 no las recalculó).",
             ],
             "recomendacion": None,
-            "sin_recomendacion": "Sin recomendación. La que dio la maestra el 20 de noviembre (archivar más la fila por comensal) se apoyaba en una cuenta que la fila «Maestra: tres lentes sobre la versión 12» corrigió como falsa. Cualquier opción distinta de mantener 03 §7 cambia ese documento y pide ADR (reglas 8 y 9).",
+            "sin_recomendacion": "Sin recomendación. La que dio la coordinación del plan el 20 de noviembre (archivar más la fila por comensal) se apoyaba en una cuenta que la fila «Maestra: tres lentes sobre la versión 12» corrigió como falsa. Cualquier opción distinta de mantener 03 §7 cambia ese documento y pide ADR (reglas 8 y 9).",
         },
     }
     salida = {
@@ -1768,6 +1921,12 @@ async def main():
             "nota": "Los nombres, los toques en el menú, los platillos elegidos y las propinas son el ejemplo (supuestos); los bytes y los avisos se miden.",
         },
         "metodo": [
+            "Se crea una base nueva con el esquema de hoy y los datos de prueba de La Ceiba, y la mesa se escribe acción por acción, como lo hace (o lo hará) la app.",
+            "Cada fila nueva se mide byte por byte: su encabezado, cada uno de sus datos, el relleno que pone la base para alinearlos y una entrada en cada índice que la incluye.",
+            "Cada cambio se mide aparte: cuánto ocupa la versión vieja que se queda guardada hasta la limpieza y, si no fue un cambio ligero, cuánto ocupan sus entradas de índice nuevas. Al final se cuentan las versiones viejas con otra herramienta de la base y deben ser exactamente tantas como cambios.",
+            "Una segunda conexión escucha los avisos. Después de cada paso se espera una señal propia que llega detrás de todos los avisos de ese paso, y el número de avisos se compara con el que debía salir según los disparadores de la base.",
+        ],
+        "metodo_tecnico": [
             "Base nueva migrada con alembic (esquema 0004_ciclo_de_la_mesa) y sembrada con scripts/seed.py; autovacuum apagado en sus tablas.",
             "Cada acción de la app es una transacción. Cada fila insertada se mide con pageinspect: cabecera (t_hoff), columnas (pg_column_size), relleno de alineación, 4 bytes del puntero de línea y una entrada en cada índice que la incluye (bt_page_items, redondeada a 8 más 4 de su puntero).",
             "Cada UPDATE se mide aparte: deja la versión vieja de la fila en la página hasta el vacuum (su tupla redondeada a 8 más su puntero de línea). Si el UPDATE no es HOT (cambia una columna con índice o no cabe en la página), además deja una entrada nueva en cada índice. HOT se lee del bit HEAP_HOT_UPDATED de la versión vieja.",
@@ -1813,37 +1972,38 @@ async def main():
         "noviembre": noviembre,
         "comprobacion_updates": comprobacion_updates,
         "fuera_del_disco_no_medido": [
-            "Bytes de la memoria de estados por mesa (FotoEstado en cache_estados): no se midieron; vive 60 s con la escucha sana.",
-            "Mensajes `cambio` que recibe cada teléfono: dependen de cuántos teléfonos y workers haya; la regla (ADR-018) es una lectura por mesa y worker por aviso y un `cambio` por línea si su ETag cambió.",
-            "Cuánto ocupa a escala: esta mesa suelta no deduplica índices; la capacidad usa el promedio de la copia de 180,000 eventos.",
+            "Cuánta memoria del servidor ocupa lo que guarda de cada mesa: no se midió. Se guarda 60 s mientras los avisos funcionan.",
+            "Cuántos mensajes recibe cada teléfono por aviso: depende de cuántos teléfonos y procesos del servidor haya; la regla (ADR-018) es una lectura por mesa y por proceso en cada aviso, y un mensaje a cada teléfono si su versión cambió.",
+            "Cuánto ocupa a escala: en una mesa suelta cada entrada de índice se paga entera; con miles de mesas la base junta las iguales. La capacidad usa el promedio de una copia de 180,000 eventos.",
         ],
         "datos_por_conseguir": [
             {
                 "dato": f"Filas y bytes de cada operación supuesta ({sum(1 for p_ in pasos for o in p_['operaciones'] if o['origen']['tipo'] == 'supuesto')} en esta mesa), cuando exista su tarea (T-3.2, T-3.3, T-3.4, T-3.8, T-3.10, T-3.11)",
-                "como": "Volver a correr un generador que llame al servicio real en vez de al SQL de este guion y comparar sus `escrituras` paso por paso con este JSON.",
+                "como": "Medir otra vez la mesa con el servicio real en lugar de las escrituras hechas a mano de este generador, y comparar paso por paso.",
             },
             {
                 "dato": "Toques reales por comensal (menú, búsqueda, filtros, platillos vistos)",
-                "como": "Contar evento_analitica por sesión en el piloto.",
+                "como": "Contar los eventos de analítica por visita en el piloto.",
             },
             {
                 "dato": "Líneas por orden personal en una noche real (para el tope de la decisión 1)",
-                "como": "Contar item_orden por orden en el piloto, percentil 99.",
+                "como": "Contar las líneas de cada orden en el piloto y ver el 1 % más largo.",
             },
             {
-                "dato": "Cuántas versiones viejas deja una noche y cuánto tarda el autovacuum en recuperarlas",
-                "como": "pg_stat_user_tables (n_dead_tup, last_autovacuum) en staging tras una noche del piloto.",
+                "dato": "Cuántas versiones viejas deja una noche y cuánto tarda la limpieza automática en recuperarlas",
+                "como": "Mirar en staging, después de una noche del piloto, las versiones viejas por tabla y la hora de la última limpieza.",
             },
             {
-                "dato": "Bytes de la memoria de estados por mesa",
-                "como": "Medir el tamaño de FotoEstado serializada con una mesa de 12 en staging.",
+                "dato": "Cuánta memoria del servidor ocupa una mesa",
+                "como": "Medir en staging lo que guarda el servidor de una mesa llena (12 comensales).",
             },
             {
-                "dato": "Capacidad con archivar en R2 bajo la política vigente con el modelo r16",
-                "como": f"Correr el modelo de escenarios con la palanca de archivo y meses_historial = 03§7 (la ronda 15 dio {cap4['archivar_paga_con_fila']} y {cap4['archivar_todos_con_fila']}, según 04 §11; no se recalculó en r16).",
+                "dato": "Cuántos restaurantes caben si se archiva en R2, con la retención de hoy",
+                "como": f"Recalcular el modelo de escenarios con esa opción; la versión anterior del modelo dio {cap4['archivar_paga_con_fila']} y {cap4['archivar_todos_con_fila']} (04 §11) y la actual no lo recalculó.",
             },
         ],
     }
+    capa_llana(salida, rp)
     destino = Path(os.environ.get("CARTA_SALIDA", AQUI)) / "2026-12-05-historia-de-una-mesa.json"
     destino.write_text(json.dumps(salida, ensure_ascii=False, indent=1, default=str) + "\n")
     await con.close()
