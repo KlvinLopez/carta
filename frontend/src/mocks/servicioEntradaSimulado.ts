@@ -109,6 +109,10 @@ export function crearServicioEntradaSimulado(opciones: OpcionesEntradaSimulado =
   const resumenMiembro = (m: MiembroDeSesion): MiembroRespuesta => ({ id: m.id, alias: m.alias, color_avatar: m.color_avatar, rol: m.rol });
   /** Fase de la mesa que el servidor simulado reporta (T-3.2 y T-3.8 llenan las demás en el real). */
   let fase: FaseMesa | 'otra_ronda_con_comanda_atendida' = 'armando';
+  /** T-3.5: lo que el servidor real llenará con T-3.2 (mi orden, las rondas y los ítems de los demás). */
+  let miOrdenFija: SesionEstado['mi_orden'] | undefined;
+  let comandasFijas: SesionEstado['comandas'] | undefined;
+  const datosDeMiembro = new Map<string, Pick<MiembroDeSesion, 'items' | 'estado'>>();
   const comandasDeFase = (): NonNullable<SesionEstado['comandas']> => {
     const estado = {
       armando: null,
@@ -166,14 +170,17 @@ export function crearServicioEntradaSimulado(opciones: OpcionesEntradaSimulado =
         estado: 'activa',
         mesa: { numero: opciones.numeroMesa ?? 7, capacidad: 4 },
         yo,
-        listos: 0,
         total_miembros: miembros.length,
-        miembros: structuredClone(miembros).map((m) =>
-          m.id === yo && (fase === 'cuenta_cerrada' || fase === 'pagada') ? { ...m, estado: fase } : m,
-        ),
-        comandas: comandasDeFase(),
+        listos: miembros.filter((m) => (datosDeMiembro.get(m.id)?.estado ?? m.estado) === 'listo').length,
+        miembros: structuredClone(miembros).map((m) => {
+          const propio = { ...m, ...datosDeMiembro.get(m.id) };
+          return m.id === yo && (fase === 'cuenta_cerrada' || fase === 'pagada') ? { ...propio, estado: fase } : propio;
+        }),
+        comandas: comandasFijas ?? comandasDeFase(),
         mi_orden:
-          fase === 'otra_ronda_con_comanda_atendida'
+          miOrdenFija !== undefined
+            ? miOrdenFija
+            : fase === 'otra_ronda_con_comanda_atendida'
             ? {
                 id: '00000000-0000-4000-8000-0000000d0001',
                 estado: 'armando',
@@ -237,6 +244,23 @@ export function crearServicioEntradaSimulado(opciones: OpcionesEntradaSimulado =
     /** La mesa pasa a otra fase (comanda enviada, servida, su cuenta cerrada o pagada) y se avisa. */
     fijarFase(f: FaseMesa | 'otra_ronda_con_comanda_atendida') {
       fase = f;
+      version += 1;
+      avisar();
+    },
+    /** El servidor entrega mi orden con el estado (`mi_orden`) y se avisa por la línea. */
+    fijarMiOrden(orden: SesionEstado['mi_orden']) {
+      miOrdenFija = orden;
+      version += 1;
+      avisar();
+    },
+    fijarComandas(comandas: SesionEstado['comandas']) {
+      comandasFijas = comandas;
+      version += 1;
+      avisar();
+    },
+    /** Lo que los demás ven de un miembro: su estado y su orden en modo consulta (F3-1). */
+    fijarMiembro(id: string, datos: Pick<MiembroDeSesion, 'items' | 'estado'>) {
+      datosDeMiembro.set(id, datos);
       version += 1;
       avisar();
     },
