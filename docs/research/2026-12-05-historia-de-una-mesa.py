@@ -3,13 +3,13 @@ escanean el QR a «mesa limpia», paso por paso, con el esquema `0004_ciclo_de_l
 la página `docs/informes/2026-12-05-historia-de-una-mesa/` (ver `2026-12-05-historia-de-una-mesa.md`).
 
 Uso (desde la raíz del repositorio; PostgreSQL local, `uv` y las dependencias del proyecto):
-    uv run python docs/research/2026-12-05-historia-de-una-mesa.py
+    uv run python docs/research/2026-12-05-historia-de-una-mesa.py [--conservar]
 
 La contraseña de la base local sale del entorno: `PGPASSWORD` o, si no está, la de `DATABASE_URL_SYNC` que deja el hook de sesión. Nunca se
 imprime ni se escribe.
 
 Método (el de `2026-11-21-disco-por-registro.py`, ampliado):
-  · crea una base NUEVA `carta_test_historia_<n>` en 127.0.0.1 (nunca borra nada; el guion se niega a tocar otra base), la migra con
+  · crea una base NUEVA `carta_test_historia_<n>` en 127.0.0.1 (al terminar la borra con dropdb, salvo con --conservar; el guion se niega a tocar otra base), la migra con
     `alembic upgrade head` (hoy `0004_ciclo_de_la_mesa`), la siembra con `scripts/seed.py` y apaga el autovacuum de sus tablas para que
     las versiones viejas se queden donde las dejó cada UPDATE;
   · escribe la mesa con SQL, una transacción por cada acción de la app (como la hace o la hará el servicio), y mide cada fila con
@@ -32,6 +32,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -49,6 +50,7 @@ PREFIJO = "carta_test_historia_"
 MAXALIGN = 8
 PUNTERO_DE_LINEA = 4
 HEAP_HOT_UPDATED = 0x4000
+CANAL_CENTINELA = "historia_centinela"
 
 _espec = importlib.util.spec_from_file_location(
     "entorno", AQUI / "2026-11-21-disco-por-registro-entorno.py"
@@ -208,13 +210,75 @@ class Historia:
         self.oyente = oyente
         self.avisos = []
         self.pasos = []
-        self.contador = {}
-        oyente_cb = lambda _c, _pid, canal, carga: self.avisos.append((canal, carga))  # noqa: E731
-        self._cb = oyente_cb
+        self.disparadores = {}  # tabla -> (eventos, columnas de UPDATE OF o None)
+        self.sesion = (
+            None  # sesión y restaurante de la mesa que se escribe: la carga esperada de los avisos
+        )
+        self.restaurante = None
+        self._turno = 0
+        self._centinela = {}
+
+        def al_aviso(_c, _pid, canal, carga):
+            self.avisos.append((canal, carga))
+
+        def al_centinela(_c, _pid, _canal, carga):
+            ev = self._centinela.get(carga)
+            if ev is not None:
+                ev.set()
+
+        self._cb = al_aviso
+        self._cb_centinela = al_centinela
 
     async def escuchar(self):
         await self.oyente.add_listener("carta_mesa", self._cb)
         await self.oyente.add_listener("carta_restaurante", self._cb)
+        await self.oyente.add_listener(CANAL_CENTINELA, self._cb_centinela)
+        # Los disparadores de avisos tal como están en el catálogo: tabla, eventos (INSERT, UPDATE, DELETE) y columnas de UPDATE OF.
+        for r in await self.con.fetch(
+            """select c.relname as tabla, t.tgtype,
+                      (select array_agg(a.attname::text) from pg_attribute a where a.attrelid = t.tgrelid and a.attnum = any(t.tgattr)) as columnas
+               from pg_trigger t join pg_class c on c.oid = t.tgrelid
+               where t.tgname like 'tr_aviso_%' and not t.tgisinternal"""
+        ):
+            eventos = {
+                e for bit, e in ((4, "INSERT"), (8, "DELETE"), (16, "UPDATE")) if r["tgtype"] & bit
+            }
+            self.disparadores[r["tabla"]] = (eventos, set(r["columnas"]) if r["columnas"] else None)
+
+    def activa_aviso(self, tipo, tabla, sql):
+        """¿Esta escritura activa el disparador de avisos de su tabla? Para un UPDATE, mira las columnas del SET contra UPDATE OF."""
+        if tabla not in self.disparadores:
+            return False
+        eventos, columnas = self.disparadores[tabla]
+        if tipo not in eventos:
+            return False
+        if tipo == "UPDATE" and columnas is not None:
+            return bool(columnas_del_set(sql) & columnas)
+        return True
+
+    async def esperar_centinela(self):
+        """Tras confirmar, un NOTIFY propio en otro canal: llega después de todos los avisos de las transacciones anteriores de
+        esta conexión. Se espera a recibirlo en vez de dormir un tiempo fijo."""
+        self._turno += 1
+        token = str(self._turno)
+        ev = self._centinela[token] = asyncio.Event()
+        await self.con.execute(f"notify {CANAL_CENTINELA}, '{token}'")
+        await asyncio.wait_for(ev.wait(), 10)
+        del self._centinela[token]
+
+    def comprobar_avisos(self, avisos, n_transacciones_que_avisan, que):
+        """Cada transacción que activa un disparador manda exactamente un aviso por canal (pg_notify pliega los iguales), con el
+        id de la sesión y del restaurante. Si el recuento difiere, el guion se detiene."""
+        esperado = {
+            ("carta_mesa", str(self.sesion)): n_transacciones_que_avisan,
+            ("carta_restaurante", str(self.restaurante)): n_transacciones_que_avisan,
+        }
+        recibido = {}
+        for a in avisos:
+            recibido[a] = recibido.get(a, 0) + 1
+        esperado = {k: v for k, v in esperado.items() if v}
+        if recibido != esperado:
+            sys.exit(f"Avisos de «{que}»: se esperaban {esperado} y llegaron {recibido}")
 
     def paso(self, id_, titulo, quien, que_pasa, fuera_del_disco, decision=None):
         p = {
@@ -232,23 +296,34 @@ class Historia:
     async def operacion(self, p, nombre, origen, escrituras):
         """Una transacción: `escrituras` es una lista de (tipo, tabla, categoría, etiqueta, sql, args); tipo INSERT o UPDATE.
         Los INSERT y UPDATE devuelven `ctid` (y los UPDATE, el `ctid` viejo lo lee antes la misma transacción)."""
+        await self.esperar_centinela()  # vacía lo que aún venía en camino de escrituras anteriores, de esta conexión
         self.avisos.clear()
         resultado = []
         # Cada fila se mide en cuanto se escribe, dentro de la transacción: una fila que la misma transacción vuelve a cambiar
         # (la orden recién abierta cuyo total se recalcula) ya no es la versión visible al confirmar.
+        avisa = any(
+            self.activa_aviso(tipo, tabla, sql) for tipo, tabla, _c, _e, sql, _a, _d in escrituras
+        )
         async with self.con.transaction():
             for tipo, tabla, cat, etiqueta, sql, args, donde in escrituras:
                 if tipo == "INSERT":
                     for f in await self.con.fetch(sql + " returning ctid::text", *args):
                         m = await medir_fila(self.con, tabla, f["ctid"])
                         resultado.append(
-                            {"tipo": "INSERT", "tabla": tabla, "categoria": cat, "fila": etiqueta, **m}
+                            {
+                                "tipo": "INSERT",
+                                "tabla": tabla,
+                                "categoria": cat,
+                                "fila": etiqueta,
+                                **m,
+                            }
                         )
                     continue
                 viejos = {
                     r["id"]: r["ctid"]
                     for r in await self.con.fetch(
-                        f"select id, ctid::text from {tabla} where {donde}", *args[: donde.count("$")]
+                        f"select id, ctid::text from {tabla} where {donde}",
+                        *args[: donde.count("$")],
                     )
                 }
                 nuevos = await self.con.fetch(sql + " returning id, ctid::text", *args)
@@ -259,8 +334,9 @@ class Historia:
                     resultado.append(
                         {"tipo": "UPDATE", "tabla": tabla, "categoria": cat, "fila": etiqueta, **m}
                     )
-        await asyncio.sleep(0.15)  # los avisos llegan al confirmar
+        await self.esperar_centinela()
         avisos = list(self.avisos)
+        self.comprobar_avisos(avisos, 1 if avisa else 0, nombre)
         por_canal = {}
         for canal, carga in avisos:
             por_canal.setdefault(canal, {"avisos": 0, "bytes_de_carga": 0})
@@ -269,6 +345,55 @@ class Historia:
         op = {"nombre": nombre, "origen": origen, "escrituras": resultado, "avisos": por_canal}
         p["operaciones"].append(op)
         return op
+
+
+def retencion_de_03():
+    """Lee la tabla de 03 §7: meses de sesiones y de analítica, horas de las claves de idempotencia y de las solicitudes."""
+    texto = (RAIZ / "docs/plan/03_Datos_v1.md").read_text()
+    sec = texto.split("## 7. Retención", 1)[1].split("## 8.", 1)[0]
+
+    def celda(patron):
+        m = re.search(patron, sec)
+        if not m:
+            sys.exit(f"03 §7 ya no dice {patron!r}: revisar el generador")
+        return int(m.group(1))
+
+    return {
+        "meses_analitica": celda(r"\| `evento_analitica` \| (\d+) meses \|"),
+        "meses_sesiones": celda(r"\| sesiones, órdenes, comandas \| (\d+) meses \|"),
+        "horas_idempotencia": celda(r"\| `clave_idempotencia` \| (\d+) h \|"),
+        "horas_solicitud": celda(r"\| `solicitud_entrada` \| (\d+) h después de vencer"),
+    }
+
+
+def archivar_en_04():
+    """Las capacidades con la política vigente y archivando en R2, tal como las corrigió 04 §11 (fila «Maestra: tres lentes sobre la versión 12»)."""
+    texto = (RAIZ / "docs/plan/04_Fases_y_Tareas.md").read_text()
+    m = re.search(
+        r"con la política vigente caben (\d+), archivando sólo la paga con la fila (\d+), y archivando las de todos los planes con la fila (\d+)",
+        texto,
+    )
+    if not m:
+        sys.exit(
+            "04 §11 ya no tiene la corrección de la capacidad con archivo: revisar el generador"
+        )
+    return {
+        "fuente": "04 §11, fila «Maestra: tres lentes sobre la versión 12» (20 de noviembre, modelo r15)",
+        "politica_vigente": int(m.group(1)),
+        "archivar_paga_con_fila": int(m.group(2)),
+        "archivar_todos_con_fila": int(m.group(3)),
+    }
+
+
+RET = retencion_de_03()
+
+
+def columnas_del_set(sql):
+    """Columnas que asigna un `update … set … where …` (sin lo que va entre paréntesis)."""
+    cuerpo = sql.split(" set ", 1)[1].rsplit(" where ", 1)[0]
+    while "(" in cuerpo:
+        cuerpo = re.sub(r"\([^()]*\)", "", cuerpo)
+    return {parte.split("=")[0].strip() for parte in cuerpo.split(",")}
 
 
 def ins(tabla, cat, etiqueta, sql, *args):
@@ -300,6 +425,7 @@ async def main():
         n += 1
     BASE = f"{PREFIJO}{n}"
     await pg.execute(f"create database {BASE}")
+    BASE_CREADA.append(BASE)
     await pg.close()
     url = entorno.url_de_la_base(CLAVE, BASE)
     entorno_app = entorno.entorno_de_la_app(os.environ, url)
@@ -339,13 +465,26 @@ async def main():
         REST,
     )
     TABLAS_DE_LA_MESA = [
-        "sesion_grupal", "miembro_sesion", "orden_personal", "item_orden", "reparto_cargo", "comanda",
-        "comanda_orden", "llamada_mesero", "marca_ciclo", "evento_analitica", "clave_idempotencia",
+        "sesion_grupal",
+        "miembro_sesion",
+        "orden_personal",
+        "item_orden",
+        "reparto_cargo",
+        "comanda",
+        "comanda_orden",
+        "llamada_mesero",
+        "marca_ciclo",
+        "evento_analitica",
+        "clave_idempotencia",
     ]
 
     async def muertas():
         return {
-            t: dict(await con.fetchrow("select dead_tuple_count, dead_tuple_len, tuple_count from pgstattuple($1)", t))
+            t: dict(
+                await con.fetchrow(
+                    "select dead_tuple_count, dead_tuple_len, tuple_count from pgstattuple($1)", t
+                )
+            )
             for t in TABLAS_DE_LA_MESA
         }
 
@@ -432,12 +571,15 @@ async def main():
         FUERA_ENTRAR,
     )
     ids["sesion"] = uuid.uuid4()
+    h.sesion, h.restaurante = ids["sesion"], REST
 
     async def entra(quien, numero):
         alias, color = NOMBRES[quien]
         ids[f"miembro_{quien}"] = uuid.uuid4()
         esc = []
-        if numero == 1:  # `entrar` crea la sesión (en un savepoint) y el miembro en la misma transacción
+        if (
+            numero == 1
+        ):  # `entrar` crea la sesión (en un savepoint) y el miembro en la misma transacción
             esc.append(
                 ins(
                     "sesion_grupal",
@@ -1012,7 +1154,7 @@ async def main():
         "Mesa limpia",
         "El mesero",
         "El mesero levanta la mesa y toca «mesa limpia»: la sesión termina («cerrada», con hora y autor), los tres pases dejan de valer y la mesa queda libre para el siguiente grupo, que no verá nada de éste. Desde aquí todo lo escrito es historial: sólo se lee, hasta que lo purgue la retención.",
-        "La línea de cada teléfono recibe `fin` y se cierra. Las claves de idempotencia se purgan a las 24 h. Las filas de la mesa se quedan 24 meses y los eventos 13 (03 §7).",
+        f"La línea de cada teléfono recibe `fin` y se cierra. Las claves de idempotencia se purgan a las {RET['horas_idempotencia']} h. Las filas de la mesa se quedan {RET['meses_sesiones']} meses y los eventos {RET['meses_analitica']} (03 §7).",
         decision="historial_gratuito",
     )
     await h.operacion(
@@ -1043,7 +1185,9 @@ async def main():
         for op_ in paso_["operaciones"]:
             for e in op_["escrituras"]:
                 if e["tipo"] == "UPDATE":
-                    u = updates_por_tabla.setdefault(e["tabla"], {"updates": 0, "bytes_tupla_vieja": 0})
+                    u = updates_por_tabla.setdefault(
+                        e["tabla"], {"updates": 0, "bytes_tupla_vieja": 0}
+                    )
                     u["updates"] += 1
                     u["bytes_tupla_vieja"] += e["bytes_version_vieja"] - PUNTERO_DE_LINEA
     comprobacion = []
@@ -1052,9 +1196,13 @@ async def main():
             {
                 "tabla": t,
                 "updates_medidos": updates_por_tabla.get(t, {}).get("updates", 0),
-                "versiones_muertas_pgstattuple": muertas_despues[t]["dead_tuple_count"] - muertas_antes[t]["dead_tuple_count"],
-                "bytes_tupla_vieja_medidos_redondeados_a_8": updates_por_tabla.get(t, {}).get("bytes_tupla_vieja", 0),
-                "bytes_muertos_pgstattuple_sin_redondeo": muertas_despues[t]["dead_tuple_len"] - muertas_antes[t]["dead_tuple_len"],
+                "versiones_muertas_pgstattuple": muertas_despues[t]["dead_tuple_count"]
+                - muertas_antes[t]["dead_tuple_count"],
+                "bytes_tupla_vieja_medidos_redondeados_a_8": updates_por_tabla.get(t, {}).get(
+                    "bytes_tupla_vieja", 0
+                ),
+                "bytes_muertos_pgstattuple_sin_redondeo": muertas_despues[t]["dead_tuple_len"]
+                - muertas_antes[t]["dead_tuple_len"],
             }
         )
     for t in TABLAS_DE_LA_MESA:
@@ -1063,11 +1211,16 @@ async def main():
     comprobacion_updates = {
         "que": "Cada UPDATE medido deja una versión muerta: pgstattuple cuenta las mismas en cada tabla (antes de la mesa contra después, sin vacuum de por medio). pgstattuple suma el largo de cada tupla sin redondear a 8; la página la guarda redondeada.",
         "por_tabla": comprobacion,
-        "cuadra": all(c["updates_medidos"] == c["versiones_muertas_pgstattuple"] for c in comprobacion),
+        "cuadra": all(
+            c["updates_medidos"] == c["versiones_muertas_pgstattuple"] for c in comprobacion
+        ),
         "versiones_muertas_tras_vacuum": sum(v["dead_tuple_count"] for v in tras_vacuum.values()),
     }
     if not comprobacion_updates["cuadra"]:
-        sys.exit("Las versiones muertas de pgstattuple no cuadran con los UPDATE medidos: " + json.dumps(comprobacion, default=str))
+        sys.exit(
+            "Las versiones muertas de pgstattuple no cuadran con los UPDATE medidos: "
+            + json.dumps(comprobacion, default=str)
+        )
 
     # ------------------------------------------------------------------------------------------------ formas alternativas de la analítica
     eventos = await con.fetch(
@@ -1142,12 +1295,20 @@ async def main():
 
     # (1) 500 líneas: cada una, una transacción como `orden.agregar`
     lineas_story = [
-        e for p_ in h.pasos for op_ in p_["operaciones"] for e in op_["escrituras"] if e["tipo"] == "INSERT" and e["tabla"] in ("item_orden", "reparto_cargo")
+        e
+        for p_ in h.pasos
+        for op_ in p_["operaciones"]
+        for e in op_["escrituras"]
+        if e["tipo"] == "INSERT" and e["tabla"] in ("item_orden", "reparto_cargo")
     ]
     bytes_por_linea = round(sum(e["bytes"] for e in lineas_story) / (len(lineas_story) / 2))
     sid, mid, oid = await mesa_nueva(MESAS[1])
     TABLAS_500 = ["item_orden", "reparto_cargo", "orden_personal", "sesion_grupal"]
+    for t in TABLAS_500:  # punto de partida igual en cada corrida: sin versiones muertas ni huecos pendientes de recuperar
+        await con.execute(f"vacuum {t}")
+    h.sesion = sid
     antes = {t: await tamano([t]) for t in TABLAS_500}
+    await h.esperar_centinela()
     h.avisos.clear()
     t0 = time.monotonic()
     for _ in range(500):
@@ -1173,11 +1334,15 @@ async def main():
                 "update sesion_grupal set ultima_actividad_en = now() where id = $1", sid
             )
     segundos_sql = time.monotonic() - t0
-    await asyncio.sleep(0.3)
+    await h.esperar_centinela()
     avisos_500 = len(h.avisos)
+    h.comprobar_avisos(
+        list(h.avisos), 500, "500 líneas"
+    )  # cada línea avisa una vez por canal (la línea y su reparto)
     despues = {t: await tamano([t]) for t in TABLAS_500}
     muertas_500 = {
-        t: dict(await con.fetchrow("select dead_tuple_count, tuple_count from pgstattuple($1)", t)) for t in TABLAS_500
+        t: dict(await con.fetchrow("select dead_tuple_count, tuple_count from pgstattuple($1)", t))
+        for t in TABLAS_500
     }
     experimento_500 = {
         "lineas": 500,
@@ -1187,8 +1352,11 @@ async def main():
         "crecimiento_bytes": sum(despues[t] - antes[t] for t in TABLAS_500),
         "avisos_notify": avisos_500,
         "segundos_solo_sql_local": round(segundos_sql, 2),
-        "versiones_muertas_al_terminar_pgstattuple": {t: muertas_500[t]["dead_tuple_count"] for t in TABLAS_500},
-        "nota": "bytes_por_linea_medidos: la línea y su reparto de esta mesa, fila por fila (promedio de las 9). crecimiento_bytes: lo que crecieron las tablas con sus índices (pg_total_relation_size, en páginas de 8 KB) al escribir 500 líneas, una transacción por línea como `orden.agregar`, después del vacuum de la mesa (reusa sus huecos): línea, reparto, total y última actividad. Sólo SQL local, sin HTTP ni límite de tasa: no es la cifra de 5.6 s de la revisión de T-3.1, que pasó por la API. La orden y la sesión reciben 500 UPDATE cada una pero no crecen: PostgreSQL poda las versiones muertas de una página llena al volver a usarla (poda HOT), así que de las 500 quedan las que cuenta pgstattuple al terminar.",
+        "no_reproducibles": ["segundos_solo_sql_local"],
+        "versiones_muertas_al_terminar_pgstattuple": {
+            t: muertas_500[t]["dead_tuple_count"] for t in TABLAS_500
+        },
+        "nota": "bytes_por_linea_medidos: la línea y su reparto de esta mesa, fila por fila (promedio de las 9). crecimiento_bytes: lo que crecieron las tablas con sus índices (pg_total_relation_size, en páginas enteras de 8 KiB) al escribir 500 líneas, una transacción por línea como `orden.agregar` (línea, reparto, total y última actividad), después de un VACUUM de las cuatro tablas para que cada corrida parta igual. Crece menos que bytes_500_lineas_medidos porque las filas nuevas llenan primero los huecos libres de las páginas que ya había. segundos_solo_sql_local depende de la máquina: no es reproducible. Sólo SQL local, sin HTTP ni límite de tasa: no es la cifra de 5.6 s de la revisión de T-3.1, que pasó por la API. La orden y la sesión reciben 500 UPDATE cada una pero no crecen: PostgreSQL poda las versiones muertas de una página llena al volver a usarla (poda HOT), así que de las 500 quedan las que cuenta pgstattuple al terminar.",
     }
 
     # (2) el personal cancela una línea confirmada (comanda abierta)
@@ -1222,6 +1390,7 @@ async def main():
     await con.execute("insert into comanda_orden values ($1, $2)", cid, oid)
     sesion_guardada = ids["sesion"]
     ids["sesion"] = sid
+    h.sesion = sid
     p_cancel = {"id": "x_cancelar", "operaciones": []}
     op_cancel = await h.operacion(
         p_cancel,
@@ -1321,6 +1490,7 @@ async def main():
         ],
     )
     ids["sesion"] = sesion_guardada
+    h.sesion = sesion_guardada
 
     # ------------------------------------------------------------------------------------------------ armado del JSON
     pasos = h.pasos
@@ -1352,7 +1522,9 @@ async def main():
         p["bytes_update"] = sum(tot[c]["update"] for c in CATS)
         p["acumulado_bytes_insert"] = sum(acumulado[c]["insert"] for c in CATS)
         p["acumulado_bytes_update"] = sum(acumulado[c]["update"] for c in CATS)
-        p["acumulado_avisos"] = (pasos[pasos.index(p) - 1]["acumulado_avisos"] if pasos.index(p) else 0) + sum(avisos.values())
+        p["acumulado_avisos"] = (
+            pasos[pasos.index(p) - 1]["acumulado_avisos"] if pasos.index(p) else 0
+        ) + sum(avisos.values())
 
     todas = [e for p in pasos for op in p["operaciones"] for e in op["escrituras"]]
     ins_ = [e for e in todas if e["tipo"] == "INSERT"]
@@ -1360,6 +1532,7 @@ async def main():
     eventos_filas = [e for e in ins_ if e["tabla"] == "evento_analitica"]
     bytes_insert = sum(e["bytes"] for e in ins_)
     bytes_analitica = sum(e["bytes"] for e in eventos_filas)
+    delta_vivas = sum(e["bytes_version_nueva"] - e["bytes_version_vieja"] for e in upd_)
     bytes_insert_sin_transitorios = sum(e["bytes"] for e in ins_ if e["categoria"] != "transitorio")
     resumen = {
         "filas_insertadas": len(ins_),
@@ -1376,9 +1549,17 @@ async def main():
         "parte_analitica_de_lo_que_se_queda": bytes_analitica / bytes_insert_sin_transitorios,
         "por_categoria": acumulado,
         "parte_de_lo_que_se_queda_por_categoria": {
-            c: acumulado[c]["insert"] / bytes_insert_sin_transitorios for c in CATS if c != "transitorio"
+            c: acumulado[c]["insert"] / bytes_insert_sin_transitorios
+            for c in CATS
+            if c != "transitorio"
         },
         "bytes_mesa_sin_analitica": bytes_insert_sin_transitorios - bytes_analitica,
+        # Lo que queda vivo al final: cada fila con su última versión. Un UPDATE cambia el largo de la tupla viva de nueva − vieja
+        # (los cambios de una misma fila se encadenan); sus entradas de índice vivas siguen siendo una por índice.
+        "bytes_cambio_por_updates_en_las_filas_vivas": delta_vivas,
+        "bytes_vivos_al_final": bytes_insert_sin_transitorios + delta_vivas,
+        "parte_analitica_de_lo_vivo": bytes_analitica
+        / (bytes_insert_sin_transitorios + delta_vivas),
     }
     ev = {
         "eventos": len(eventos_filas),
@@ -1437,18 +1618,22 @@ async def main():
     rp = json.loads((AQUI / "2026-11-14-recursos-y-palancas.json").read_text())
     pc = json.loads((AQUI / "2026-11-21-plan-chef.json").read_text())
     nov = json.loads((AQUI / "2026-11-21-disco-por-registro.json").read_text())
+    # La retención y las cifras de archivar se leen de los documentos, no se escriben aquí.
+    cap4 = archivar_en_04()
+    if cap4["politica_vigente"] != rp["kpi_restaurantes_que_caben"]["sin_palancas"]["recomendado"]:
+        sys.exit("La capacidad con la política vigente de 04 §11 y la del modelo r16 no coinciden")
+    agregada = rp["kpi_restaurantes_que_caben"]["con_agregada_por_dia"]
+    treinta = pc["despues_plan_chef_21_nov"]["capacidad"]["propuesta_30_dias"]["con_avisos"]
+    if "30 días" not in agregada["nombre"]:  # el KPI «con agregada por día» parte del gratuito a 30 días (palancas de recursos.mjs)
+        sys.exit("El KPI con la analítica por día ya no dice que parte del gratuito a 30 días: revisar el rótulo")
     capacidad = {
         "fuente": "docs/research/2026-11-14-recursos-y-palancas.json (modelo 2026-11-21-r16) y 2026-11-21-plan-chef.json",
         "version_del_modelo": rp.get("version") or pc.get("version"),
         "plan_que_se_paga_hoy": rp["escalera"][0]["tamano"],
         "politica_vigente": rp["kpi_restaurantes_que_caben"]["sin_palancas"]["recomendado"],
-        "propuesta_30_dias": pc["despues_plan_chef_21_nov"]["capacidad"]["propuesta_30_dias"][
-            "con_avisos"
-        ],
+        "propuesta_30_dias": treinta,
         "sin_purga_12_meses": pc["despues_plan_chef_21_nov"]["capacidad"]["sin_purga_12_meses"],
-        "con_analitica_por_dia_y_politica_vigente": rp["kpi_restaurantes_que_caben"][
-            "con_agregada_por_dia"
-        ]["recomendado"],
+        "con_30_dias_y_analitica_por_dia": agregada["recomendado"],
         "por_meses_de_historial": [
             {
                 "etiqueta": d["etiqueta"],
@@ -1457,6 +1642,7 @@ async def main():
             }
             for d in rp["disco_por_historial"]
         ],
+        "archivar_con_la_politica_vigente": cap4,
         "archivar": [
             {
                 "id": x["id"],
@@ -1482,16 +1668,18 @@ async def main():
         "eventos": len(nov["formas"][0]["tablas"][0]["filas"]),
         "informe_por_mesa": nov["diferencia_con_el_informe"]["informe_bytes"],
     }
+    m, a, hh = RET["meses_sesiones"], RET["meses_analitica"], RET["horas_idempotencia"]
     retencion = {
-        "fuente": "docs/plan/03_Datos_v1.md §7",
+        "fuente": "docs/plan/03_Datos_v1.md §7 (leído por el generador)",
+        **RET,
         "categorias": {
-            "mesa": "24 meses (sesiones), después purga",
-            "pedido": "24 meses (órdenes), después purga",
-            "cocina": "24 meses (comandas), después purga",
-            "servicio": "24 meses (cae con la sesión), después purga",
-            "cuenta": "24 meses (cae con la sesión), después purga",
-            "analitica": "13 meses, con agregación diaria, después purga",
-            "transitorio": "24 h (claves de idempotencia; solicitudes 24 h después de vencer)",
+            "mesa": f"{m} meses (sesiones), después purga",
+            "pedido": f"{m} meses (órdenes), después purga",
+            "cocina": f"{m} meses (comandas), después purga",
+            "servicio": f"{m} meses (cae con la sesión), después purga",
+            "cuenta": f"{m} meses (cae con la sesión), después purga",
+            "analitica": f"{a} meses, con agregación diaria, después purga",
+            "transitorio": f"{hh} h (claves de idempotencia; solicitudes {RET['horas_solicitud']} h después de vencer)",
         },
         "hoy_nada_purga": True,
     }
@@ -1507,19 +1695,21 @@ async def main():
                 "Un tope fijo por orden personal, con 409 claro al pasarlo.",
                 "Un tope en «ajustes por restaurante» (`ajuste_restaurante`), que Calvin cambia sin migración.",
             ],
-            "recomendacion": "Un tope fijo de 50 líneas por orden personal con 409 y mensaje claro (SUPUESTO de esta sesión, no una cifra con fuente: 50 es el tope de platillos del plan Chef; dato por conseguir: líneas por orden en el piloto).",
+            "recomendacion": None,
+            "sin_recomendacion": "Sin cifra recomendada: la cifra es de Calvin (04 §11 y nota (5) del brief de T-3.2). El ejemplo medido muestra lo que cuesta hoy no tener tope; las líneas por orden de una noche real están en «datos por conseguir».",
         },
         "cancelar_lo_confirmado": {
             "titulo": "El personal sólo cancela lo confirmado",
             "paso": "p7",
-            "fuente": "04 §11, fila «T-3.0 (ronda 3 de revisión, `/code-review` del PR 49)» y pendiente (2) de la fila «Pendientes al cierre de la sesión maestra de la ola 3·1» del 30 de noviembre",
+            "fuente": "04 §11, fila «T-3.0 (ronda 3 de revisión, `/code-review` del PR 49)» y pendiente (2) de la fila «Pendientes al cierre de la sesión maestra de la ola 3·1» del 30 de noviembre; Spec 001, AC-31.5",
             "contexto": "Desde la ronda 3 de T-3.0 la base sólo deja cancelar una línea de una orden confirmada cuya comanda la cocina no empezó; en una orden que se arma la línea se quita (la quita el comensal). Falta que Calvin lo confirme; lo implementa T-3.11.",
             "ejemplo_medido": {"cancelar": op_cancel, "rechazo_en_una_orden_que_se_arma": rechazo},
+            "nota_del_ejemplo": "El experimento de cancelar (UPDATE de la línea y del total de la orden, marca `item_cancelado`) es un supuesto de T-3.11, que aún no existe. Antes de que el personal cancele o mueva cargos, la nota de revisión de T-3.1 en el brief de T-3.11 pide una migración del carril A (que la base impida borrar una línea cancelada fuera de una cascada y repartir un cargo más allá del 100 %) o la justificación de por qué no.",
             "opciones": [
                 "Confirmar: el personal cancela sólo lo confirmado con la cocina sin empezar; en una orden que se arma, la quita el comensal.",
-                "Dejar que el personal también quite líneas de una orden que se arma (sin rastro de quién: hoy la base lo impide y pediría otra migración).",
+                "Propuesta de esta sesión, no está en ningún documento: dejar que el personal también quite líneas de una orden que se arma (sin rastro de quién; hoy la base lo impide y pediría otra migración).",
             ],
-            "recomendacion": "Confirmar (es lo que ya hace la base desde la ronda 3 de T-3.0 y lo que pide AC-35.2: una cancelación no se deshace y queda con autor).",
+            "recomendacion": "Confirmar: es lo que ya hace la base desde la ronda 3 de T-3.0 y lo que pide AC-31.5 (lo cancelado no desaparece: queda «cancelado por el personal» con quién y cuándo).",
         },
         "rollback_v010": {
             "titulo": "¿Se mantiene el rollback a v0.1.0?",
@@ -1545,20 +1735,21 @@ async def main():
                 "Mantenerlo con un paso previo documentado y probado (el equivalente del downgrade de 0004 para los estados: sesiones vivas nuevas → activa, miembros → activo), que escribe T-3.8 en deploy/README.md §4.",
                 "Declarar que desde la versión con T-3.8 el rollback sólo va a esa versión o a una posterior.",
             ],
-            "recomendacion": "La de la sesión maestra: mantenerlo con el paso previo documentado y probado.",
+            "recomendacion": "La de la sesión maestra (fila del 24 de noviembre): mantenerlo con el paso previo documentado y probado.",
         },
         "historial_gratuito": {
             "titulo": "Historial del plan gratuito",
             "paso": "p13",
             "fuente": "04 §11, filas del 20 al 23 de noviembre (ronda 12, «Maestra: tres lentes sobre la versión 12», plan Chef y pendientes al cierre de los planos); 03 §7",
-            "contexto": "Con la política vigente (03 §7) todo lo que escribió esta mesa se queda 24 meses en línea y su analítica 13, en todos los planes. Hoy nada purga. El disco es lo primero que se llena: con lo que se paga hoy caben 28 restaurantes registrados.",
+            "contexto": f"Con la política vigente (03 §7), que es el caso base, todo lo que escribió esta mesa se queda {m} meses en línea y su analítica {a}, en todos los planes. Hoy nada purga. El disco es lo primero que se llena: con lo que se paga hoy caben {capacidad['politica_vigente']} restaurantes registrados.",
             "capacidad": capacidad,
             "opciones": [
-                "Mantener 03 §7 (24 meses de sesiones y 13 de analítica en todos los planes).",
-                "Recortar el historial del gratuito a 30 días, con archivo descargable de lo anterior.",
-                "Archivar en R2 las sesiones cerradas de más de 3 meses (de paga o de todos los planes): no es borrar, lo viejo se vuelve a leer de R2.",
+                f"Mantener 03 §7 ({m} meses de sesiones y {a} de analítica en todos los planes): caben {cap4['politica_vigente']}.",
+                f"Recortar el historial del gratuito a 30 días, con archivo descargable de lo anterior: caben {treinta}.",
+                f"Archivar en R2 las sesiones cerradas de más de 3 meses (no es borrar: lo viejo se vuelve a leer de R2), con la analítica como fila por comensal: sólo las de paga, caben {cap4['archivar_paga_con_fila']}; las de todos los planes, {cap4['archivar_todos_con_fila']} (cifras del modelo r15 en 04 §11; r16 no las recalculó).",
             ],
-            "recomendacion": "La de la sesión maestra (fila del 20 de noviembre): archivar en R2 más guardar la analítica como fila por comensal. Cualquier opción distinta de mantener 03 §7 cambia ese documento y pide ADR (reglas 8 y 9).",
+            "recomendacion": None,
+            "sin_recomendacion": "Sin recomendación. La que dio la maestra el 20 de noviembre (archivar más la fila por comensal) se apoyaba en una cuenta que la fila «Maestra: tres lentes sobre la versión 12» corrigió como falsa. Cualquier opción distinta de mantener 03 §7 cambia ese documento y pide ADR (reglas 8 y 9).",
         },
     }
     salida = {
@@ -1628,6 +1819,10 @@ async def main():
         ],
         "datos_por_conseguir": [
             {
+                "dato": f"Filas y bytes de cada operación supuesta ({sum(1 for p_ in pasos for o in p_['operaciones'] if o['origen']['tipo'] == 'supuesto')} en esta mesa), cuando exista su tarea (T-3.2, T-3.3, T-3.4, T-3.8, T-3.10, T-3.11)",
+                "como": "Volver a correr un generador que llame al servicio real en vez de al SQL de este guion y comparar sus `escrituras` paso por paso con este JSON.",
+            },
+            {
                 "dato": "Toques reales por comensal (menú, búsqueda, filtros, platillos vistos)",
                 "como": "Contar evento_analitica por sesión en el piloto.",
             },
@@ -1645,7 +1840,7 @@ async def main():
             },
             {
                 "dato": "Capacidad con archivar en R2 bajo la política vigente con el modelo r16",
-                "como": "Correr el modelo de escenarios con la palanca de archivo y meses_historial = 03§7 (la ronda 15 dio 45 y 212; no se recalculó en r16).",
+                "como": f"Correr el modelo de escenarios con la palanca de archivo y meses_historial = 03§7 (la ronda 15 dio {cap4['archivar_paga_con_fila']} y {cap4['archivar_todos_con_fila']}, según 04 §11; no se recalculó en r16).",
             },
         ],
     }
@@ -1665,4 +1860,34 @@ async def main():
     )
 
 
-asyncio.run(main())
+BASE_CREADA = []
+
+
+def borrar_base():
+    """La base de medición es desechable: se borra al terminar (también si el guion se detiene), con `dropdb --force`, sólo
+    si su nombre empieza con el prefijo. Con --conservar se queda para inspeccionarla."""
+    for base in BASE_CREADA:
+        if base.startswith(PREFIJO):
+            subprocess.run(
+                [
+                    "dropdb",
+                    "--if-exists",
+                    "--force",
+                    "-h",
+                    "127.0.0.1",
+                    "-p",
+                    "5432",
+                    "-U",
+                    "carta",
+                    base,
+                ],
+                env={**entorno.entorno_psql(os.environ), "PGPASSWORD": CLAVE},
+                check=False,
+            )
+
+
+try:
+    asyncio.run(main())
+finally:
+    if "--conservar" not in sys.argv:
+        borrar_base()

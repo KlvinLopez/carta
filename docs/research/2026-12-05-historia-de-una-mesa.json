@@ -2,7 +2,7 @@
  "version": "2026-12-05-r1",
  "fecha": "2026-12-05",
  "generador": "docs/research/2026-12-05-historia-de-una-mesa.py",
- "base_de_medicion": "carta_test_historia_7",
+ "base_de_medicion": "carta_test_historia_1",
  "esquema": "0004_ciclo_de_la_mesa",
  "postgresql": "16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)",
  "ejemplo": {
@@ -166,19 +166,19 @@
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "5a8d68ff-ef98-47fb-ae9f-853cea634054",
+         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
          "bytes": 16
         },
         {
          "nombre": "mesa_id",
          "tipo": "uuid",
-         "valor": "69631e20-a637-482d-82b3-3895724a0b6e",
+         "valor": "5c839dcb-b8c9-4770-a2d6-82bba40693c5",
          "bytes": 16
         },
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "07500fa3-f9e7-422e-ad92-9c5a634e615d",
+         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
          "bytes": 16
         },
         {
@@ -190,7 +190,7 @@
         {
          "nombre": "inicio",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:23:46.555998+00",
+         "valor": "2026-12-05 07:44:59.320495+00",
          "bytes": 8
         },
         {
@@ -202,7 +202,7 @@
         {
          "nombre": "ultima_actividad_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:23:46.555998+00",
+         "valor": "2026-12-05 07:44:59.320495+00",
          "bytes": 8
         },
         {
@@ -287,13 +287,13 @@
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "12556d76-7640-4b25-9ddd-3edc9df5218c",
+         "valor": "aaedc937-765e-4660-99e4-d06c915ab2fd",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "5a8d68ff-ef98-47fb-ae9f-853cea634054",
+         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
          "bytes": 16
         },
         {
@@ -329,7 +329,7 @@
         {
          "nombre": "unido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:23:46.555998+00",
+         "valor": "2026-12-05 07:44:59.320495+00",
          "bytes": 8
         },
         {
@@ -458,25 +458,25 @@
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "d1fcfa9b-dca8-4506-aeb2-fadda8bb11af",
+         "valor": "88d357d3-fd84-4756-b6da-499ff05eee42",
          "bytes": 16
         },
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "07500fa3-f9e7-422e-ad92-9c5a634e615d",
+         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "5a8d68ff-ef98-47fb-ae9f-853cea634054",
+         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "12556d76-7640-4b25-9ddd-3edc9df5218c",
+         "valor": "aaedc937-765e-4660-99e4-d06c915ab2fd",
          "bytes": 16
         },
         {
@@ -512,7 +512,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:23:46.723891+00",
+         "valor": "2026-12-05 07:44:59.33765+00",
          "bytes": 8
         }
        ],
@@ -588,25 +588,25 @@
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "07500fa3-f9e7-422e-ad92-9c5a634e615d",
+         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
          "bytes": 16
         },
         {
          "nombre": "mesa_id",
          "tipo": "uuid",
-         "valor": "69631e20-a637-482d-82b3-3895724a0b6e",
+         "valor": "5c839dcb-b8c9-4770-a2d6-82bba40693c5",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "5a8d68ff-ef98-47fb-ae9f-853cea634054",
+         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "12556d76-7640-4b25-9ddd-3edc9df5218c",
+         "valor": "aaedc937-765e-4660-99e4-d06c915ab2fd",
          "bytes": 16
         },
         {
@@ -642,7 +642,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:23:46.882001+00",
+         "valor": "2026-12-05 07:44:59.342815+00",
          "bytes": 8
         }
        ],
@@ -703,13 +703,13 @@
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "29e54933-d32a-412c-a59d-89c600a0c3c3",
+         "valor": "8fd703ff-2777-4a8e-978a-d5dfdd35946c",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "5a8d68ff-ef98-47fb-ae9f-853cea634054",
+         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
          "bytes": 16
         },
         {
@@ -745,7 +745,7 @@
         {
          "nombre": "unido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:23:47.038857+00",
+         "valor": "2026-12-05 07:44:59.347334+00",
          "bytes": 8
         },
         {
@@ -891,25 +891,25 @@
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "07500fa3-f9e7-422e-ad92-9c5a634e615d",
+         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
          "bytes": 16
         },
         {
          "nombre": "mesa_id",
          "tipo": "uuid",
-         "valor": "69631e20-a637-482d-82b3-3895724a0b6e",
+         "valor": "5c839dcb-b8c9-4770-a2d6-82bba40693c5",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "5a8d68ff-ef98-47fb-ae9f-853cea634054",
+         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "29e54933-d32a-412c-a59d-89c600a0c3c3",
+         "valor": "8fd703ff-2777-4a8e-978a-d5dfdd35946c",
          "bytes": 16
         },
         {
@@ -945,7 +945,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:23:47.198181+00",
+         "valor": "2026-12-05 07:44:59.352765+00",
          "bytes": 8
         }
        ],
@@ -1006,13 +1006,13 @@
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "6ac2fc11-0baf-4d7a-8fb5-8e82478a776d",
+         "valor": "8d13d677-481b-4048-8368-4b59fabaccf0",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "5a8d68ff-ef98-47fb-ae9f-853cea634054",
+         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
          "bytes": 16
         },
         {
@@ -1048,7 +1048,7 @@
         {
          "nombre": "unido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:23:47.355687+00",
+         "valor": "2026-12-05 07:44:59.356651+00",
          "bytes": 8
         },
         {
@@ -1194,25 +1194,25 @@
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "07500fa3-f9e7-422e-ad92-9c5a634e615d",
+         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
          "bytes": 16
         },
         {
          "nombre": "mesa_id",
          "tipo": "uuid",
-         "valor": "69631e20-a637-482d-82b3-3895724a0b6e",
+         "valor": "5c839dcb-b8c9-4770-a2d6-82bba40693c5",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "5a8d68ff-ef98-47fb-ae9f-853cea634054",
+         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "6ac2fc11-0baf-4d7a-8fb5-8e82478a776d",
+         "valor": "8d13d677-481b-4048-8368-4b59fabaccf0",
          "bytes": 16
         },
         {
@@ -1248,7 +1248,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:23:47.513197+00",
+         "valor": "2026-12-05 07:44:59.361252+00",
          "bytes": 8
         }
        ],
@@ -1664,25 +1664,25 @@
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "07500fa3-f9e7-422e-ad92-9c5a634e615d",
+         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
          "bytes": 16
         },
         {
          "nombre": "mesa_id",
          "tipo": "uuid",
-         "valor": "69631e20-a637-482d-82b3-3895724a0b6e",
+         "valor": "5c839dcb-b8c9-4770-a2d6-82bba40693c5",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "5a8d68ff-ef98-47fb-ae9f-853cea634054",
+         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "12556d76-7640-4b25-9ddd-3edc9df5218c",
+         "valor": "aaedc937-765e-4660-99e4-d06c915ab2fd",
          "bytes": 16
         },
         {
@@ -1718,7 +1718,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:23:48.131834+00",
+         "valor": "2026-12-05 07:44:59.370869+00",
          "bytes": 8
         }
        ],
@@ -1773,25 +1773,25 @@
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "07500fa3-f9e7-422e-ad92-9c5a634e615d",
+         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
          "bytes": 16
         },
         {
          "nombre": "mesa_id",
          "tipo": "uuid",
-         "valor": "69631e20-a637-482d-82b3-3895724a0b6e",
+         "valor": "5c839dcb-b8c9-4770-a2d6-82bba40693c5",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "5a8d68ff-ef98-47fb-ae9f-853cea634054",
+         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "12556d76-7640-4b25-9ddd-3edc9df5218c",
+         "valor": "aaedc937-765e-4660-99e4-d06c915ab2fd",
          "bytes": 16
         },
         {
@@ -1827,7 +1827,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:23:48.131834+00",
+         "valor": "2026-12-05 07:44:59.370869+00",
          "bytes": 8
         }
        ],
@@ -1882,31 +1882,31 @@
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "07500fa3-f9e7-422e-ad92-9c5a634e615d",
+         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
          "bytes": 16
         },
         {
          "nombre": "mesa_id",
          "tipo": "uuid",
-         "valor": "69631e20-a637-482d-82b3-3895724a0b6e",
+         "valor": "5c839dcb-b8c9-4770-a2d6-82bba40693c5",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "5a8d68ff-ef98-47fb-ae9f-853cea634054",
+         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "12556d76-7640-4b25-9ddd-3edc9df5218c",
+         "valor": "aaedc937-765e-4660-99e4-d06c915ab2fd",
          "bytes": 16
         },
         {
          "nombre": "platillo_id",
          "tipo": "uuid",
-         "valor": "e33250c8-4dd0-4891-8e1f-02e68e0d0188",
+         "valor": "c5443fdd-4dea-47d2-a99a-1df9e7c17117",
          "bytes": 16
         },
         {
@@ -1936,7 +1936,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:23:48.131834+00",
+         "valor": "2026-12-05 07:44:59.370869+00",
          "bytes": 8
         }
        ],
@@ -1991,31 +1991,31 @@
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "07500fa3-f9e7-422e-ad92-9c5a634e615d",
+         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
          "bytes": 16
         },
         {
          "nombre": "mesa_id",
          "tipo": "uuid",
-         "valor": "69631e20-a637-482d-82b3-3895724a0b6e",
+         "valor": "5c839dcb-b8c9-4770-a2d6-82bba40693c5",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "5a8d68ff-ef98-47fb-ae9f-853cea634054",
+         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "12556d76-7640-4b25-9ddd-3edc9df5218c",
+         "valor": "aaedc937-765e-4660-99e4-d06c915ab2fd",
          "bytes": 16
         },
         {
          "nombre": "platillo_id",
          "tipo": "uuid",
-         "valor": "eeee23b0-a75a-483e-b9cf-55057d332bbc",
+         "valor": "e3cae2b9-5bd9-400e-9aee-e9ed73a0f2db",
          "bytes": 16
         },
         {
@@ -2045,7 +2045,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:23:48.131834+00",
+         "valor": "2026-12-05 07:44:59.370869+00",
          "bytes": 8
         }
        ],
@@ -2112,25 +2112,25 @@
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "07500fa3-f9e7-422e-ad92-9c5a634e615d",
+         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
          "bytes": 16
         },
         {
          "nombre": "mesa_id",
          "tipo": "uuid",
-         "valor": "69631e20-a637-482d-82b3-3895724a0b6e",
+         "valor": "5c839dcb-b8c9-4770-a2d6-82bba40693c5",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "5a8d68ff-ef98-47fb-ae9f-853cea634054",
+         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "29e54933-d32a-412c-a59d-89c600a0c3c3",
+         "valor": "8fd703ff-2777-4a8e-978a-d5dfdd35946c",
          "bytes": 16
         },
         {
@@ -2166,7 +2166,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:23:48.298036+00",
+         "valor": "2026-12-05 07:44:59.384639+00",
          "bytes": 8
         }
        ],
@@ -2221,25 +2221,25 @@
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "07500fa3-f9e7-422e-ad92-9c5a634e615d",
+         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
          "bytes": 16
         },
         {
          "nombre": "mesa_id",
          "tipo": "uuid",
-         "valor": "69631e20-a637-482d-82b3-3895724a0b6e",
+         "valor": "5c839dcb-b8c9-4770-a2d6-82bba40693c5",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "5a8d68ff-ef98-47fb-ae9f-853cea634054",
+         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "29e54933-d32a-412c-a59d-89c600a0c3c3",
+         "valor": "8fd703ff-2777-4a8e-978a-d5dfdd35946c",
          "bytes": 16
         },
         {
@@ -2275,7 +2275,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:23:48.298036+00",
+         "valor": "2026-12-05 07:44:59.384639+00",
          "bytes": 8
         }
        ],
@@ -2330,31 +2330,31 @@
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "07500fa3-f9e7-422e-ad92-9c5a634e615d",
+         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
          "bytes": 16
         },
         {
          "nombre": "mesa_id",
          "tipo": "uuid",
-         "valor": "69631e20-a637-482d-82b3-3895724a0b6e",
+         "valor": "5c839dcb-b8c9-4770-a2d6-82bba40693c5",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "5a8d68ff-ef98-47fb-ae9f-853cea634054",
+         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "29e54933-d32a-412c-a59d-89c600a0c3c3",
+         "valor": "8fd703ff-2777-4a8e-978a-d5dfdd35946c",
          "bytes": 16
         },
         {
          "nombre": "platillo_id",
          "tipo": "uuid",
-         "valor": "dacdbc03-9eba-4ead-8d58-8a9530842e71",
+         "valor": "68da5676-f4ac-4f11-b64b-c9c8d8bc05da",
          "bytes": 16
         },
         {
@@ -2384,7 +2384,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:23:48.298036+00",
+         "valor": "2026-12-05 07:44:59.384639+00",
          "bytes": 8
         }
        ],
@@ -2439,31 +2439,31 @@
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "07500fa3-f9e7-422e-ad92-9c5a634e615d",
+         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
          "bytes": 16
         },
         {
          "nombre": "mesa_id",
          "tipo": "uuid",
-         "valor": "69631e20-a637-482d-82b3-3895724a0b6e",
+         "valor": "5c839dcb-b8c9-4770-a2d6-82bba40693c5",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "5a8d68ff-ef98-47fb-ae9f-853cea634054",
+         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "29e54933-d32a-412c-a59d-89c600a0c3c3",
+         "valor": "8fd703ff-2777-4a8e-978a-d5dfdd35946c",
          "bytes": 16
         },
         {
          "nombre": "platillo_id",
          "tipo": "uuid",
-         "valor": "a99993cc-5aa1-413d-9522-f82b5c6d7065",
+         "valor": "f08386e8-c12e-4a6d-9f09-030307974a7d",
          "bytes": 16
         },
         {
@@ -2493,7 +2493,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:23:48.298036+00",
+         "valor": "2026-12-05 07:44:59.384639+00",
          "bytes": 8
         }
        ],
@@ -2560,25 +2560,25 @@
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "07500fa3-f9e7-422e-ad92-9c5a634e615d",
+         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
          "bytes": 16
         },
         {
          "nombre": "mesa_id",
          "tipo": "uuid",
-         "valor": "69631e20-a637-482d-82b3-3895724a0b6e",
+         "valor": "5c839dcb-b8c9-4770-a2d6-82bba40693c5",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "5a8d68ff-ef98-47fb-ae9f-853cea634054",
+         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "6ac2fc11-0baf-4d7a-8fb5-8e82478a776d",
+         "valor": "8d13d677-481b-4048-8368-4b59fabaccf0",
          "bytes": 16
         },
         {
@@ -2614,7 +2614,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:23:48.465926+00",
+         "valor": "2026-12-05 07:44:59.398004+00",
          "bytes": 8
         }
        ],
@@ -2669,31 +2669,31 @@
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "07500fa3-f9e7-422e-ad92-9c5a634e615d",
+         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
          "bytes": 16
         },
         {
          "nombre": "mesa_id",
          "tipo": "uuid",
-         "valor": "69631e20-a637-482d-82b3-3895724a0b6e",
+         "valor": "5c839dcb-b8c9-4770-a2d6-82bba40693c5",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "5a8d68ff-ef98-47fb-ae9f-853cea634054",
+         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "6ac2fc11-0baf-4d7a-8fb5-8e82478a776d",
+         "valor": "8d13d677-481b-4048-8368-4b59fabaccf0",
          "bytes": 16
         },
         {
          "nombre": "platillo_id",
          "tipo": "uuid",
-         "valor": "3072c3c3-4007-4840-9d26-bc6e7221b9d6",
+         "valor": "e060dfd6-cf62-461c-8826-3a64b9190e34",
          "bytes": 16
         },
         {
@@ -2723,7 +2723,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:23:48.465926+00",
+         "valor": "2026-12-05 07:44:59.398004+00",
          "bytes": 8
         }
        ],
@@ -2778,31 +2778,31 @@
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "07500fa3-f9e7-422e-ad92-9c5a634e615d",
+         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
          "bytes": 16
         },
         {
          "nombre": "mesa_id",
          "tipo": "uuid",
-         "valor": "69631e20-a637-482d-82b3-3895724a0b6e",
+         "valor": "5c839dcb-b8c9-4770-a2d6-82bba40693c5",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "5a8d68ff-ef98-47fb-ae9f-853cea634054",
+         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "6ac2fc11-0baf-4d7a-8fb5-8e82478a776d",
+         "valor": "8d13d677-481b-4048-8368-4b59fabaccf0",
          "bytes": 16
         },
         {
          "nombre": "platillo_id",
          "tipo": "uuid",
-         "valor": "dc0fd8bb-ad98-4094-a0e3-f20cbf52dad8",
+         "valor": "24253f07-dc71-4f4d-80cd-2a7ee16b04cd",
          "bytes": 16
         },
         {
@@ -2832,7 +2832,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:23:48.465926+00",
+         "valor": "2026-12-05 07:44:59.398004+00",
          "bytes": 8
         }
        ],
@@ -2997,19 +2997,19 @@
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "bb54a58f-3a32-45ee-9737-87627de4270c",
+         "valor": "7b11b498-9a8b-4c3c-9da3-adeb3c74276d",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "5a8d68ff-ef98-47fb-ae9f-853cea634054",
+         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "12556d76-7640-4b25-9ddd-3edc9df5218c",
+         "valor": "aaedc937-765e-4660-99e4-d06c915ab2fd",
          "bytes": 16
         },
         {
@@ -3033,7 +3033,7 @@
         {
          "nombre": "creada_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:23:48.628177+00",
+         "valor": "2026-12-05 07:44:59.408103+00",
          "bytes": 8
         },
         {
@@ -3076,19 +3076,19 @@
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "8274b99d-9d4b-4340-9209-95cf560ec7c6",
+         "valor": "7eb3ffe4-616a-480d-8524-79519fdd9287",
          "bytes": 16
         },
         {
          "nombre": "orden_id",
          "tipo": "uuid",
-         "valor": "bb54a58f-3a32-45ee-9737-87627de4270c",
+         "valor": "7b11b498-9a8b-4c3c-9da3-adeb3c74276d",
          "bytes": 16
         },
         {
          "nombre": "platillo_id",
          "tipo": "uuid",
-         "valor": "e33250c8-4dd0-4891-8e1f-02e68e0d0188",
+         "valor": "c5443fdd-4dea-47d2-a99a-1df9e7c17117",
          "bytes": 16
         },
         {
@@ -3118,7 +3118,7 @@
         {
          "nombre": "pedido_por_miembro_id",
          "tipo": "uuid",
-         "valor": "12556d76-7640-4b25-9ddd-3edc9df5218c",
+         "valor": "aaedc937-765e-4660-99e4-d06c915ab2fd",
          "bytes": 16
         },
         {
@@ -3193,25 +3193,25 @@
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "5bc29988-becc-4848-a377-ce9aa99f73b7",
+         "valor": "edb79ab0-f7f2-40a0-8615-93a15dbea421",
          "bytes": 16
         },
         {
          "nombre": "item_id",
          "tipo": "uuid",
-         "valor": "8274b99d-9d4b-4340-9209-95cf560ec7c6",
+         "valor": "7eb3ffe4-616a-480d-8524-79519fdd9287",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "5a8d68ff-ef98-47fb-ae9f-853cea634054",
+         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "12556d76-7640-4b25-9ddd-3edc9df5218c",
+         "valor": "aaedc937-765e-4660-99e4-d06c915ab2fd",
          "bytes": 16
         },
         {
@@ -3229,7 +3229,7 @@
         {
          "nombre": "creado_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:23:48.628177+00",
+         "valor": "2026-12-05 07:44:59.408103+00",
          "bytes": 8
         }
        ],
@@ -3318,31 +3318,31 @@
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "07500fa3-f9e7-422e-ad92-9c5a634e615d",
+         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
          "bytes": 16
         },
         {
          "nombre": "mesa_id",
          "tipo": "uuid",
-         "valor": "69631e20-a637-482d-82b3-3895724a0b6e",
+         "valor": "5c839dcb-b8c9-4770-a2d6-82bba40693c5",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "5a8d68ff-ef98-47fb-ae9f-853cea634054",
+         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "12556d76-7640-4b25-9ddd-3edc9df5218c",
+         "valor": "aaedc937-765e-4660-99e4-d06c915ab2fd",
          "bytes": 16
         },
         {
          "nombre": "platillo_id",
          "tipo": "uuid",
-         "valor": "e33250c8-4dd0-4891-8e1f-02e68e0d0188",
+         "valor": "c5443fdd-4dea-47d2-a99a-1df9e7c17117",
          "bytes": 16
         },
         {
@@ -3372,7 +3372,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:23:48.801794+00",
+         "valor": "2026-12-05 07:44:59.423963+00",
          "bytes": 8
         }
        ],
@@ -3433,19 +3433,19 @@
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "a1359ae3-d7d8-4c58-a676-dbd318e44cea",
+         "valor": "e81e5127-f61b-40b5-9a18-481b395aa427",
          "bytes": 16
         },
         {
          "nombre": "orden_id",
          "tipo": "uuid",
-         "valor": "bb54a58f-3a32-45ee-9737-87627de4270c",
+         "valor": "7b11b498-9a8b-4c3c-9da3-adeb3c74276d",
          "bytes": 16
         },
         {
          "nombre": "platillo_id",
          "tipo": "uuid",
-         "valor": "eeee23b0-a75a-483e-b9cf-55057d332bbc",
+         "valor": "e3cae2b9-5bd9-400e-9aee-e9ed73a0f2db",
          "bytes": 16
         },
         {
@@ -3475,7 +3475,7 @@
         {
          "nombre": "pedido_por_miembro_id",
          "tipo": "uuid",
-         "valor": "12556d76-7640-4b25-9ddd-3edc9df5218c",
+         "valor": "aaedc937-765e-4660-99e4-d06c915ab2fd",
          "bytes": 16
         },
         {
@@ -3550,25 +3550,25 @@
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "55e6a5a1-125c-4483-a2d6-79353be9eac5",
+         "valor": "5b7054b9-9058-4b3d-a272-4b822c564cfe",
          "bytes": 16
         },
         {
          "nombre": "item_id",
          "tipo": "uuid",
-         "valor": "a1359ae3-d7d8-4c58-a676-dbd318e44cea",
+         "valor": "e81e5127-f61b-40b5-9a18-481b395aa427",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "5a8d68ff-ef98-47fb-ae9f-853cea634054",
+         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "12556d76-7640-4b25-9ddd-3edc9df5218c",
+         "valor": "aaedc937-765e-4660-99e4-d06c915ab2fd",
          "bytes": 16
         },
         {
@@ -3586,7 +3586,7 @@
         {
          "nombre": "creado_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:23:48.960929+00",
+         "valor": "2026-12-05 07:44:59.427819+00",
          "bytes": 8
         }
        ],
@@ -3675,31 +3675,31 @@
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "07500fa3-f9e7-422e-ad92-9c5a634e615d",
+         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
          "bytes": 16
         },
         {
          "nombre": "mesa_id",
          "tipo": "uuid",
-         "valor": "69631e20-a637-482d-82b3-3895724a0b6e",
+         "valor": "5c839dcb-b8c9-4770-a2d6-82bba40693c5",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "5a8d68ff-ef98-47fb-ae9f-853cea634054",
+         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "12556d76-7640-4b25-9ddd-3edc9df5218c",
+         "valor": "aaedc937-765e-4660-99e4-d06c915ab2fd",
          "bytes": 16
         },
         {
          "nombre": "platillo_id",
          "tipo": "uuid",
-         "valor": "eeee23b0-a75a-483e-b9cf-55057d332bbc",
+         "valor": "e3cae2b9-5bd9-400e-9aee-e9ed73a0f2db",
          "bytes": 16
         },
         {
@@ -3729,7 +3729,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:23:49.121967+00",
+         "valor": "2026-12-05 07:44:59.43574+00",
          "bytes": 8
         }
        ],
@@ -3790,19 +3790,19 @@
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "3729e0c1-2e5c-44d1-8838-9a097ea28819",
+         "valor": "0bd5201e-8c90-463a-bdba-26d3f6ee1ee9",
          "bytes": 16
         },
         {
          "nombre": "orden_id",
          "tipo": "uuid",
-         "valor": "bb54a58f-3a32-45ee-9737-87627de4270c",
+         "valor": "7b11b498-9a8b-4c3c-9da3-adeb3c74276d",
          "bytes": 16
         },
         {
          "nombre": "platillo_id",
          "tipo": "uuid",
-         "valor": "feeb4d8d-0c1c-4670-a004-e7dda0a6a413",
+         "valor": "8ad74116-b925-4ca1-b930-a0e4db1281b2",
          "bytes": 16
         },
         {
@@ -3832,7 +3832,7 @@
         {
          "nombre": "pedido_por_miembro_id",
          "tipo": "uuid",
-         "valor": "12556d76-7640-4b25-9ddd-3edc9df5218c",
+         "valor": "aaedc937-765e-4660-99e4-d06c915ab2fd",
          "bytes": 16
         },
         {
@@ -3907,25 +3907,25 @@
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "e54a55d6-1ac9-4c4e-8b1f-220e44c462b1",
+         "valor": "d36654e8-593e-4e5e-8534-d01b4d516c5b",
          "bytes": 16
         },
         {
          "nombre": "item_id",
          "tipo": "uuid",
-         "valor": "3729e0c1-2e5c-44d1-8838-9a097ea28819",
+         "valor": "0bd5201e-8c90-463a-bdba-26d3f6ee1ee9",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "5a8d68ff-ef98-47fb-ae9f-853cea634054",
+         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "12556d76-7640-4b25-9ddd-3edc9df5218c",
+         "valor": "aaedc937-765e-4660-99e4-d06c915ab2fd",
          "bytes": 16
         },
         {
@@ -3943,7 +3943,7 @@
         {
          "nombre": "creado_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:23:49.278801+00",
+         "valor": "2026-12-05 07:44:59.439807+00",
          "bytes": 8
         }
        ],
@@ -4032,31 +4032,31 @@
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "07500fa3-f9e7-422e-ad92-9c5a634e615d",
+         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
          "bytes": 16
         },
         {
          "nombre": "mesa_id",
          "tipo": "uuid",
-         "valor": "69631e20-a637-482d-82b3-3895724a0b6e",
+         "valor": "5c839dcb-b8c9-4770-a2d6-82bba40693c5",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "5a8d68ff-ef98-47fb-ae9f-853cea634054",
+         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "12556d76-7640-4b25-9ddd-3edc9df5218c",
+         "valor": "aaedc937-765e-4660-99e4-d06c915ab2fd",
          "bytes": 16
         },
         {
          "nombre": "platillo_id",
          "tipo": "uuid",
-         "valor": "feeb4d8d-0c1c-4670-a004-e7dda0a6a413",
+         "valor": "8ad74116-b925-4ca1-b930-a0e4db1281b2",
          "bytes": 16
         },
         {
@@ -4086,7 +4086,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:23:49.440215+00",
+         "valor": "2026-12-05 07:44:59.447724+00",
          "bytes": 8
         }
        ],
@@ -4147,19 +4147,19 @@
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "9decd744-6991-4943-910c-26cb4d000be6",
+         "valor": "8262bbd9-307e-4b73-b155-6a35a3507e80",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "5a8d68ff-ef98-47fb-ae9f-853cea634054",
+         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "29e54933-d32a-412c-a59d-89c600a0c3c3",
+         "valor": "8fd703ff-2777-4a8e-978a-d5dfdd35946c",
          "bytes": 16
         },
         {
@@ -4183,7 +4183,7 @@
         {
          "nombre": "creada_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:23:49.597528+00",
+         "valor": "2026-12-05 07:44:59.451547+00",
          "bytes": 8
         },
         {
@@ -4226,19 +4226,19 @@
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "bbef29b5-9e3d-41f9-9d3a-35aa2ab8d5b5",
+         "valor": "f6904aa9-3240-496f-992f-e860562b00c4",
          "bytes": 16
         },
         {
          "nombre": "orden_id",
          "tipo": "uuid",
-         "valor": "9decd744-6991-4943-910c-26cb4d000be6",
+         "valor": "8262bbd9-307e-4b73-b155-6a35a3507e80",
          "bytes": 16
         },
         {
          "nombre": "platillo_id",
          "tipo": "uuid",
-         "valor": "dacdbc03-9eba-4ead-8d58-8a9530842e71",
+         "valor": "68da5676-f4ac-4f11-b64b-c9c8d8bc05da",
          "bytes": 16
         },
         {
@@ -4268,7 +4268,7 @@
         {
          "nombre": "pedido_por_miembro_id",
          "tipo": "uuid",
-         "valor": "29e54933-d32a-412c-a59d-89c600a0c3c3",
+         "valor": "8fd703ff-2777-4a8e-978a-d5dfdd35946c",
          "bytes": 16
         },
         {
@@ -4343,25 +4343,25 @@
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "17938c04-b1d8-4b74-a565-56fccfa57f22",
+         "valor": "090d7f51-d649-417a-a32b-b4ebd27149ea",
          "bytes": 16
         },
         {
          "nombre": "item_id",
          "tipo": "uuid",
-         "valor": "bbef29b5-9e3d-41f9-9d3a-35aa2ab8d5b5",
+         "valor": "f6904aa9-3240-496f-992f-e860562b00c4",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "5a8d68ff-ef98-47fb-ae9f-853cea634054",
+         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "29e54933-d32a-412c-a59d-89c600a0c3c3",
+         "valor": "8fd703ff-2777-4a8e-978a-d5dfdd35946c",
          "bytes": 16
         },
         {
@@ -4379,7 +4379,7 @@
         {
          "nombre": "creado_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:23:49.597528+00",
+         "valor": "2026-12-05 07:44:59.451547+00",
          "bytes": 8
         }
        ],
@@ -4468,31 +4468,31 @@
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "07500fa3-f9e7-422e-ad92-9c5a634e615d",
+         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
          "bytes": 16
         },
         {
          "nombre": "mesa_id",
          "tipo": "uuid",
-         "valor": "69631e20-a637-482d-82b3-3895724a0b6e",
+         "valor": "5c839dcb-b8c9-4770-a2d6-82bba40693c5",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "5a8d68ff-ef98-47fb-ae9f-853cea634054",
+         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "29e54933-d32a-412c-a59d-89c600a0c3c3",
+         "valor": "8fd703ff-2777-4a8e-978a-d5dfdd35946c",
          "bytes": 16
         },
         {
          "nombre": "platillo_id",
          "tipo": "uuid",
-         "valor": "dacdbc03-9eba-4ead-8d58-8a9530842e71",
+         "valor": "68da5676-f4ac-4f11-b64b-c9c8d8bc05da",
          "bytes": 16
         },
         {
@@ -4522,7 +4522,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:23:49.763465+00",
+         "valor": "2026-12-05 07:44:59.461916+00",
          "bytes": 8
         }
        ],
@@ -4583,19 +4583,19 @@
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "825089c7-9255-4c0c-924f-df4385bf9694",
+         "valor": "4ea18226-0f81-4008-a4fc-00a603ad23c4",
          "bytes": 16
         },
         {
          "nombre": "orden_id",
          "tipo": "uuid",
-         "valor": "9decd744-6991-4943-910c-26cb4d000be6",
+         "valor": "8262bbd9-307e-4b73-b155-6a35a3507e80",
          "bytes": 16
         },
         {
          "nombre": "platillo_id",
          "tipo": "uuid",
-         "valor": "a99993cc-5aa1-413d-9522-f82b5c6d7065",
+         "valor": "f08386e8-c12e-4a6d-9f09-030307974a7d",
          "bytes": 16
         },
         {
@@ -4625,7 +4625,7 @@
         {
          "nombre": "pedido_por_miembro_id",
          "tipo": "uuid",
-         "valor": "29e54933-d32a-412c-a59d-89c600a0c3c3",
+         "valor": "8fd703ff-2777-4a8e-978a-d5dfdd35946c",
          "bytes": 16
         },
         {
@@ -4700,25 +4700,25 @@
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "cd586012-5e41-4be8-a391-aa8f62836e13",
+         "valor": "59183127-a122-448f-8260-6f757b72a846",
          "bytes": 16
         },
         {
          "nombre": "item_id",
          "tipo": "uuid",
-         "valor": "825089c7-9255-4c0c-924f-df4385bf9694",
+         "valor": "4ea18226-0f81-4008-a4fc-00a603ad23c4",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "5a8d68ff-ef98-47fb-ae9f-853cea634054",
+         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "29e54933-d32a-412c-a59d-89c600a0c3c3",
+         "valor": "8fd703ff-2777-4a8e-978a-d5dfdd35946c",
          "bytes": 16
         },
         {
@@ -4736,7 +4736,7 @@
         {
          "nombre": "creado_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:23:49.919243+00",
+         "valor": "2026-12-05 07:44:59.465752+00",
          "bytes": 8
         }
        ],
@@ -4825,31 +4825,31 @@
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "07500fa3-f9e7-422e-ad92-9c5a634e615d",
+         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
          "bytes": 16
         },
         {
          "nombre": "mesa_id",
          "tipo": "uuid",
-         "valor": "69631e20-a637-482d-82b3-3895724a0b6e",
+         "valor": "5c839dcb-b8c9-4770-a2d6-82bba40693c5",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "5a8d68ff-ef98-47fb-ae9f-853cea634054",
+         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "29e54933-d32a-412c-a59d-89c600a0c3c3",
+         "valor": "8fd703ff-2777-4a8e-978a-d5dfdd35946c",
          "bytes": 16
         },
         {
          "nombre": "platillo_id",
          "tipo": "uuid",
-         "valor": "a99993cc-5aa1-413d-9522-f82b5c6d7065",
+         "valor": "f08386e8-c12e-4a6d-9f09-030307974a7d",
          "bytes": 16
         },
         {
@@ -4879,7 +4879,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:23:50.079888+00",
+         "valor": "2026-12-05 07:44:59.473697+00",
          "bytes": 8
         }
        ],
@@ -4940,19 +4940,19 @@
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "94a761d0-6972-466c-ab9a-98d6bea51814",
+         "valor": "12d82885-6f6e-49cf-8bd2-87e3ccc0c3b4",
          "bytes": 16
         },
         {
          "nombre": "orden_id",
          "tipo": "uuid",
-         "valor": "9decd744-6991-4943-910c-26cb4d000be6",
+         "valor": "8262bbd9-307e-4b73-b155-6a35a3507e80",
          "bytes": 16
         },
         {
          "nombre": "platillo_id",
          "tipo": "uuid",
-         "valor": "2ed5bef0-eee5-454b-9935-2984c82ceb6c",
+         "valor": "5368f6dd-a2f1-4880-b018-231969847c11",
          "bytes": 16
         },
         {
@@ -4982,7 +4982,7 @@
         {
          "nombre": "pedido_por_miembro_id",
          "tipo": "uuid",
-         "valor": "29e54933-d32a-412c-a59d-89c600a0c3c3",
+         "valor": "8fd703ff-2777-4a8e-978a-d5dfdd35946c",
          "bytes": 16
         },
         {
@@ -5057,25 +5057,25 @@
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "6b7975a9-5dae-4042-9fb0-156de84dfc1c",
+         "valor": "328a9ca6-4758-4e73-bdf2-653836cd43c4",
          "bytes": 16
         },
         {
          "nombre": "item_id",
          "tipo": "uuid",
-         "valor": "94a761d0-6972-466c-ab9a-98d6bea51814",
+         "valor": "12d82885-6f6e-49cf-8bd2-87e3ccc0c3b4",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "5a8d68ff-ef98-47fb-ae9f-853cea634054",
+         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "29e54933-d32a-412c-a59d-89c600a0c3c3",
+         "valor": "8fd703ff-2777-4a8e-978a-d5dfdd35946c",
          "bytes": 16
         },
         {
@@ -5093,7 +5093,7 @@
         {
          "nombre": "creado_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:23:50.235377+00",
+         "valor": "2026-12-05 07:44:59.477768+00",
          "bytes": 8
         }
        ],
@@ -5182,31 +5182,31 @@
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "07500fa3-f9e7-422e-ad92-9c5a634e615d",
+         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
          "bytes": 16
         },
         {
          "nombre": "mesa_id",
          "tipo": "uuid",
-         "valor": "69631e20-a637-482d-82b3-3895724a0b6e",
+         "valor": "5c839dcb-b8c9-4770-a2d6-82bba40693c5",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "5a8d68ff-ef98-47fb-ae9f-853cea634054",
+         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "29e54933-d32a-412c-a59d-89c600a0c3c3",
+         "valor": "8fd703ff-2777-4a8e-978a-d5dfdd35946c",
          "bytes": 16
         },
         {
          "nombre": "platillo_id",
          "tipo": "uuid",
-         "valor": "2ed5bef0-eee5-454b-9935-2984c82ceb6c",
+         "valor": "5368f6dd-a2f1-4880-b018-231969847c11",
          "bytes": 16
         },
         {
@@ -5236,7 +5236,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:23:50.397938+00",
+         "valor": "2026-12-05 07:44:59.485811+00",
          "bytes": 8
         }
        ],
@@ -5297,19 +5297,19 @@
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "2b2d9ac2-78f7-4eea-9837-b9769c817279",
+         "valor": "920bec14-3975-4b81-8a56-13db2940fdc0",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "5a8d68ff-ef98-47fb-ae9f-853cea634054",
+         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "6ac2fc11-0baf-4d7a-8fb5-8e82478a776d",
+         "valor": "8d13d677-481b-4048-8368-4b59fabaccf0",
          "bytes": 16
         },
         {
@@ -5333,7 +5333,7 @@
         {
          "nombre": "creada_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:23:50.554864+00",
+         "valor": "2026-12-05 07:44:59.490002+00",
          "bytes": 8
         },
         {
@@ -5376,19 +5376,19 @@
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "ea378fa7-97fd-4dac-8f98-e49ff303507e",
+         "valor": "32d50188-d479-479b-96b4-a8f36cc4cba4",
          "bytes": 16
         },
         {
          "nombre": "orden_id",
          "tipo": "uuid",
-         "valor": "2b2d9ac2-78f7-4eea-9837-b9769c817279",
+         "valor": "920bec14-3975-4b81-8a56-13db2940fdc0",
          "bytes": 16
         },
         {
          "nombre": "platillo_id",
          "tipo": "uuid",
-         "valor": "3072c3c3-4007-4840-9d26-bc6e7221b9d6",
+         "valor": "e060dfd6-cf62-461c-8826-3a64b9190e34",
          "bytes": 16
         },
         {
@@ -5418,7 +5418,7 @@
         {
          "nombre": "pedido_por_miembro_id",
          "tipo": "uuid",
-         "valor": "6ac2fc11-0baf-4d7a-8fb5-8e82478a776d",
+         "valor": "8d13d677-481b-4048-8368-4b59fabaccf0",
          "bytes": 16
         },
         {
@@ -5493,25 +5493,25 @@
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "d5ecdcac-351a-45ef-98e6-0a0250fb9d1e",
+         "valor": "4be80ca3-bfed-4884-8416-6901c06126d3",
          "bytes": 16
         },
         {
          "nombre": "item_id",
          "tipo": "uuid",
-         "valor": "ea378fa7-97fd-4dac-8f98-e49ff303507e",
+         "valor": "32d50188-d479-479b-96b4-a8f36cc4cba4",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "5a8d68ff-ef98-47fb-ae9f-853cea634054",
+         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "6ac2fc11-0baf-4d7a-8fb5-8e82478a776d",
+         "valor": "8d13d677-481b-4048-8368-4b59fabaccf0",
          "bytes": 16
         },
         {
@@ -5529,7 +5529,7 @@
         {
          "nombre": "creado_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:23:50.554864+00",
+         "valor": "2026-12-05 07:44:59.490002+00",
          "bytes": 8
         }
        ],
@@ -5618,31 +5618,31 @@
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "07500fa3-f9e7-422e-ad92-9c5a634e615d",
+         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
          "bytes": 16
         },
         {
          "nombre": "mesa_id",
          "tipo": "uuid",
-         "valor": "69631e20-a637-482d-82b3-3895724a0b6e",
+         "valor": "5c839dcb-b8c9-4770-a2d6-82bba40693c5",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "5a8d68ff-ef98-47fb-ae9f-853cea634054",
+         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "6ac2fc11-0baf-4d7a-8fb5-8e82478a776d",
+         "valor": "8d13d677-481b-4048-8368-4b59fabaccf0",
          "bytes": 16
         },
         {
          "nombre": "platillo_id",
          "tipo": "uuid",
-         "valor": "3072c3c3-4007-4840-9d26-bc6e7221b9d6",
+         "valor": "e060dfd6-cf62-461c-8826-3a64b9190e34",
          "bytes": 16
         },
         {
@@ -5672,7 +5672,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:23:50.723242+00",
+         "valor": "2026-12-05 07:44:59.499738+00",
          "bytes": 8
         }
        ],
@@ -5733,19 +5733,19 @@
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "c70e982a-fca1-4078-95d0-be63ab611e42",
+         "valor": "49898dc5-3a29-4b59-81eb-fa83c8928376",
          "bytes": 16
         },
         {
          "nombre": "orden_id",
          "tipo": "uuid",
-         "valor": "2b2d9ac2-78f7-4eea-9837-b9769c817279",
+         "valor": "920bec14-3975-4b81-8a56-13db2940fdc0",
          "bytes": 16
         },
         {
          "nombre": "platillo_id",
          "tipo": "uuid",
-         "valor": "dc0fd8bb-ad98-4094-a0e3-f20cbf52dad8",
+         "valor": "24253f07-dc71-4f4d-80cd-2a7ee16b04cd",
          "bytes": 16
         },
         {
@@ -5775,7 +5775,7 @@
         {
          "nombre": "pedido_por_miembro_id",
          "tipo": "uuid",
-         "valor": "6ac2fc11-0baf-4d7a-8fb5-8e82478a776d",
+         "valor": "8d13d677-481b-4048-8368-4b59fabaccf0",
          "bytes": 16
         },
         {
@@ -5850,25 +5850,25 @@
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "9ed9abee-cec0-4976-9e4d-683f93938383",
+         "valor": "267573f4-9133-4ee1-94b1-54da74ef77ad",
          "bytes": 16
         },
         {
          "nombre": "item_id",
          "tipo": "uuid",
-         "valor": "c70e982a-fca1-4078-95d0-be63ab611e42",
+         "valor": "49898dc5-3a29-4b59-81eb-fa83c8928376",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "5a8d68ff-ef98-47fb-ae9f-853cea634054",
+         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "6ac2fc11-0baf-4d7a-8fb5-8e82478a776d",
+         "valor": "8d13d677-481b-4048-8368-4b59fabaccf0",
          "bytes": 16
         },
         {
@@ -5886,7 +5886,7 @@
         {
          "nombre": "creado_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:23:50.880051+00",
+         "valor": "2026-12-05 07:44:59.504195+00",
          "bytes": 8
         }
        ],
@@ -5975,31 +5975,31 @@
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "07500fa3-f9e7-422e-ad92-9c5a634e615d",
+         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
          "bytes": 16
         },
         {
          "nombre": "mesa_id",
          "tipo": "uuid",
-         "valor": "69631e20-a637-482d-82b3-3895724a0b6e",
+         "valor": "5c839dcb-b8c9-4770-a2d6-82bba40693c5",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "5a8d68ff-ef98-47fb-ae9f-853cea634054",
+         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "6ac2fc11-0baf-4d7a-8fb5-8e82478a776d",
+         "valor": "8d13d677-481b-4048-8368-4b59fabaccf0",
          "bytes": 16
         },
         {
          "nombre": "platillo_id",
          "tipo": "uuid",
-         "valor": "dc0fd8bb-ad98-4094-a0e3-f20cbf52dad8",
+         "valor": "24253f07-dc71-4f4d-80cd-2a7ee16b04cd",
          "bytes": 16
         },
         {
@@ -6029,7 +6029,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:23:51.042992+00",
+         "valor": "2026-12-05 07:44:59.511688+00",
          "bytes": 8
         }
        ],
@@ -6090,19 +6090,19 @@
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "8cde3163-d2a6-483e-ae80-4998358cdeae",
+         "valor": "3ef3b710-95f2-4464-a9b9-06033bec6105",
          "bytes": 16
         },
         {
          "nombre": "orden_id",
          "tipo": "uuid",
-         "valor": "2b2d9ac2-78f7-4eea-9837-b9769c817279",
+         "valor": "920bec14-3975-4b81-8a56-13db2940fdc0",
          "bytes": 16
         },
         {
          "nombre": "platillo_id",
          "tipo": "uuid",
-         "valor": "e540566c-e33b-4ab9-bf5f-bfd71f0be009",
+         "valor": "94845791-8cdb-4d11-9137-2456ace30d32",
          "bytes": 16
         },
         {
@@ -6132,7 +6132,7 @@
         {
          "nombre": "pedido_por_miembro_id",
          "tipo": "uuid",
-         "valor": "6ac2fc11-0baf-4d7a-8fb5-8e82478a776d",
+         "valor": "8d13d677-481b-4048-8368-4b59fabaccf0",
          "bytes": 16
         },
         {
@@ -6207,25 +6207,25 @@
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "e7629cdf-a80b-45a9-8a40-257ff85674f8",
+         "valor": "8571bc03-6afd-4689-ba6d-6c8c99afb3ed",
          "bytes": 16
         },
         {
          "nombre": "item_id",
          "tipo": "uuid",
-         "valor": "8cde3163-d2a6-483e-ae80-4998358cdeae",
+         "valor": "3ef3b710-95f2-4464-a9b9-06033bec6105",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "5a8d68ff-ef98-47fb-ae9f-853cea634054",
+         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "6ac2fc11-0baf-4d7a-8fb5-8e82478a776d",
+         "valor": "8d13d677-481b-4048-8368-4b59fabaccf0",
          "bytes": 16
         },
         {
@@ -6243,7 +6243,7 @@
         {
          "nombre": "creado_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:23:51.199198+00",
+         "valor": "2026-12-05 07:44:59.515707+00",
          "bytes": 8
         }
        ],
@@ -6332,31 +6332,31 @@
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "07500fa3-f9e7-422e-ad92-9c5a634e615d",
+         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
          "bytes": 16
         },
         {
          "nombre": "mesa_id",
          "tipo": "uuid",
-         "valor": "69631e20-a637-482d-82b3-3895724a0b6e",
+         "valor": "5c839dcb-b8c9-4770-a2d6-82bba40693c5",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "5a8d68ff-ef98-47fb-ae9f-853cea634054",
+         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "6ac2fc11-0baf-4d7a-8fb5-8e82478a776d",
+         "valor": "8d13d677-481b-4048-8368-4b59fabaccf0",
          "bytes": 16
         },
         {
          "nombre": "platillo_id",
          "tipo": "uuid",
-         "valor": "e540566c-e33b-4ab9-bf5f-bfd71f0be009",
+         "valor": "94845791-8cdb-4d11-9137-2456ace30d32",
          "bytes": 16
         },
         {
@@ -6386,7 +6386,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:23:51.361912+00",
+         "valor": "2026-12-05 07:44:59.523089+00",
          "bytes": 8
         }
        ],
@@ -6584,7 +6584,7 @@
         {
          "nombre": "ambito",
          "tipo": "character varying(80)",
-         "valor": "orden_confirmar:12556d76-7640-4b25-9ddd-3edc9df5218c",
+         "valor": "orden_confirmar:aaedc937-765e-4660-99e4-d06c915ab2fd",
          "bytes": 53
         },
         {
@@ -6602,13 +6602,13 @@
         {
          "nombre": "respuesta",
          "tipo": "jsonb",
-         "valor": "{\"id\": \"bb54a58f-3a32-45ee-9737-87627de4270c\", \"items\": [...",
+         "valor": "{\"id\": \"7b11b498-9a8b-4c3c-9da3-adeb3c74276d\", \"items\": [...",
          "bytes": 812
         },
         {
          "nombre": "creada_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:23:51.522168+00",
+         "valor": "2026-12-05 07:44:59.527729+00",
          "bytes": 8
         }
        ],
@@ -6677,25 +6677,25 @@
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "07500fa3-f9e7-422e-ad92-9c5a634e615d",
+         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
          "bytes": 16
         },
         {
          "nombre": "mesa_id",
          "tipo": "uuid",
-         "valor": "69631e20-a637-482d-82b3-3895724a0b6e",
+         "valor": "5c839dcb-b8c9-4770-a2d6-82bba40693c5",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "5a8d68ff-ef98-47fb-ae9f-853cea634054",
+         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "12556d76-7640-4b25-9ddd-3edc9df5218c",
+         "valor": "aaedc937-765e-4660-99e4-d06c915ab2fd",
          "bytes": 16
         },
         {
@@ -6731,7 +6731,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:23:51.679334+00",
+         "valor": "2026-12-05 07:44:59.53338+00",
          "bytes": 8
         }
        ],
@@ -6822,7 +6822,7 @@
         {
          "nombre": "ambito",
          "tipo": "character varying(80)",
-         "valor": "orden_confirmar:29e54933-d32a-412c-a59d-89c600a0c3c3",
+         "valor": "orden_confirmar:8fd703ff-2777-4a8e-978a-d5dfdd35946c",
          "bytes": 53
         },
         {
@@ -6840,13 +6840,13 @@
         {
          "nombre": "respuesta",
          "tipo": "jsonb",
-         "valor": "{\"id\": \"9decd744-6991-4943-910c-26cb4d000be6\", \"items\": [...",
+         "valor": "{\"id\": \"8262bbd9-307e-4b73-b155-6a35a3507e80\", \"items\": [...",
          "bytes": 812
         },
         {
          "nombre": "creada_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:23:51.836831+00",
+         "valor": "2026-12-05 07:44:59.537578+00",
          "bytes": 8
         }
        ],
@@ -6915,25 +6915,25 @@
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "07500fa3-f9e7-422e-ad92-9c5a634e615d",
+         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
          "bytes": 16
         },
         {
          "nombre": "mesa_id",
          "tipo": "uuid",
-         "valor": "69631e20-a637-482d-82b3-3895724a0b6e",
+         "valor": "5c839dcb-b8c9-4770-a2d6-82bba40693c5",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "5a8d68ff-ef98-47fb-ae9f-853cea634054",
+         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "29e54933-d32a-412c-a59d-89c600a0c3c3",
+         "valor": "8fd703ff-2777-4a8e-978a-d5dfdd35946c",
          "bytes": 16
         },
         {
@@ -6969,7 +6969,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:23:51.995681+00",
+         "valor": "2026-12-05 07:44:59.542485+00",
          "bytes": 8
         }
        ],
@@ -7167,7 +7167,7 @@
         {
          "nombre": "ambito",
          "tipo": "character varying(80)",
-         "valor": "orden_confirmar:6ac2fc11-0baf-4d7a-8fb5-8e82478a776d",
+         "valor": "orden_confirmar:8d13d677-481b-4048-8368-4b59fabaccf0",
          "bytes": 53
         },
         {
@@ -7185,13 +7185,13 @@
         {
          "nombre": "respuesta",
          "tipo": "jsonb",
-         "valor": "{\"id\": \"2b2d9ac2-78f7-4eea-9837-b9769c817279\", \"items\": [...",
+         "valor": "{\"id\": \"920bec14-3975-4b81-8a56-13db2940fdc0\", \"items\": [...",
          "bytes": 825
         },
         {
          "nombre": "creada_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:23:52.153166+00",
+         "valor": "2026-12-05 07:44:59.54697+00",
          "bytes": 8
         }
        ],
@@ -7261,25 +7261,25 @@
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "b63ed6e9-8b49-4d4d-b5ee-d62b1703897a",
+         "valor": "73a8509d-b6a9-4c69-b7d0-e714c2a6385b",
          "bytes": 16
         },
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "07500fa3-f9e7-422e-ad92-9c5a634e615d",
+         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
          "bytes": 16
         },
         {
          "nombre": "mesa_id",
          "tipo": "uuid",
-         "valor": "69631e20-a637-482d-82b3-3895724a0b6e",
+         "valor": "5c839dcb-b8c9-4770-a2d6-82bba40693c5",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "5a8d68ff-ef98-47fb-ae9f-853cea634054",
+         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
          "bytes": 16
         },
         {
@@ -7309,7 +7309,7 @@
         {
          "nombre": "creada_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:23:52.153166+00",
+         "valor": "2026-12-05 07:44:59.54697+00",
          "bytes": 8
         },
         {
@@ -7382,13 +7382,13 @@
         {
          "nombre": "comanda_id",
          "tipo": "uuid",
-         "valor": "b63ed6e9-8b49-4d4d-b5ee-d62b1703897a",
+         "valor": "73a8509d-b6a9-4c69-b7d0-e714c2a6385b",
          "bytes": 16
         },
         {
          "nombre": "orden_id",
          "tipo": "uuid",
-         "valor": "bb54a58f-3a32-45ee-9737-87627de4270c",
+         "valor": "7b11b498-9a8b-4c3c-9da3-adeb3c74276d",
          "bytes": 16
         }
        ],
@@ -7417,13 +7417,13 @@
         {
          "nombre": "comanda_id",
          "tipo": "uuid",
-         "valor": "b63ed6e9-8b49-4d4d-b5ee-d62b1703897a",
+         "valor": "73a8509d-b6a9-4c69-b7d0-e714c2a6385b",
          "bytes": 16
         },
         {
          "nombre": "orden_id",
          "tipo": "uuid",
-         "valor": "9decd744-6991-4943-910c-26cb4d000be6",
+         "valor": "8262bbd9-307e-4b73-b155-6a35a3507e80",
          "bytes": 16
         }
        ],
@@ -7452,13 +7452,13 @@
         {
          "nombre": "comanda_id",
          "tipo": "uuid",
-         "valor": "b63ed6e9-8b49-4d4d-b5ee-d62b1703897a",
+         "valor": "73a8509d-b6a9-4c69-b7d0-e714c2a6385b",
          "bytes": 16
         },
         {
          "nombre": "orden_id",
          "tipo": "uuid",
-         "valor": "2b2d9ac2-78f7-4eea-9837-b9769c817279",
+         "valor": "920bec14-3975-4b81-8a56-13db2940fdc0",
          "bytes": 16
         }
        ],
@@ -7562,19 +7562,19 @@
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "146d08ab-936a-4ced-bcc8-06cabda8e14c",
+         "valor": "03b2bef9-d750-4b51-81fe-ce6a839be5ed",
          "bytes": 16
         },
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "07500fa3-f9e7-422e-ad92-9c5a634e615d",
+         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "5a8d68ff-ef98-47fb-ae9f-853cea634054",
+         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
          "bytes": 16
         },
         {
@@ -7586,7 +7586,7 @@
         {
          "nombre": "comanda_id",
          "tipo": "uuid",
-         "valor": "b63ed6e9-8b49-4d4d-b5ee-d62b1703897a",
+         "valor": "73a8509d-b6a9-4c69-b7d0-e714c2a6385b",
          "bytes": 16
         },
         {
@@ -7616,7 +7616,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:23:52.153166+00",
+         "valor": "2026-12-05 07:44:59.54697+00",
          "bytes": 8
         }
        ],
@@ -7693,25 +7693,25 @@
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "07500fa3-f9e7-422e-ad92-9c5a634e615d",
+         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
          "bytes": 16
         },
         {
          "nombre": "mesa_id",
          "tipo": "uuid",
-         "valor": "69631e20-a637-482d-82b3-3895724a0b6e",
+         "valor": "5c839dcb-b8c9-4770-a2d6-82bba40693c5",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "5a8d68ff-ef98-47fb-ae9f-853cea634054",
+         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "6ac2fc11-0baf-4d7a-8fb5-8e82478a776d",
+         "valor": "8d13d677-481b-4048-8368-4b59fabaccf0",
          "bytes": 16
         },
         {
@@ -7747,7 +7747,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:23:52.349609+00",
+         "valor": "2026-12-05 07:44:59.573645+00",
          "bytes": 8
         }
        ],
@@ -7802,19 +7802,19 @@
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "07500fa3-f9e7-422e-ad92-9c5a634e615d",
+         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
          "bytes": 16
         },
         {
          "nombre": "mesa_id",
          "tipo": "uuid",
-         "valor": "69631e20-a637-482d-82b3-3895724a0b6e",
+         "valor": "5c839dcb-b8c9-4770-a2d6-82bba40693c5",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "5a8d68ff-ef98-47fb-ae9f-853cea634054",
+         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
          "bytes": 16
         },
         {
@@ -7856,7 +7856,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:23:52.349609+00",
+         "valor": "2026-12-05 07:44:59.573645+00",
          "bytes": 8
         }
        ],
@@ -8094,19 +8094,19 @@
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "07500fa3-f9e7-422e-ad92-9c5a634e615d",
+         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
          "bytes": 16
         },
         {
          "nombre": "mesa_id",
          "tipo": "uuid",
-         "valor": "69631e20-a637-482d-82b3-3895724a0b6e",
+         "valor": "5c839dcb-b8c9-4770-a2d6-82bba40693c5",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "5a8d68ff-ef98-47fb-ae9f-853cea634054",
+         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
          "bytes": 16
         },
         {
@@ -8148,7 +8148,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:23:52.671639+00",
+         "valor": "2026-12-05 07:44:59.584875+00",
          "bytes": 8
         }
        ],
@@ -8275,19 +8275,19 @@
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "07500fa3-f9e7-422e-ad92-9c5a634e615d",
+         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
          "bytes": 16
         },
         {
          "nombre": "mesa_id",
          "tipo": "uuid",
-         "valor": "69631e20-a637-482d-82b3-3895724a0b6e",
+         "valor": "5c839dcb-b8c9-4770-a2d6-82bba40693c5",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "5a8d68ff-ef98-47fb-ae9f-853cea634054",
+         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
          "bytes": 16
         },
         {
@@ -8329,7 +8329,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:23:52.984689+00",
+         "valor": "2026-12-05 07:44:59.59249+00",
          "bytes": 8
         }
        ],
@@ -8498,31 +8498,31 @@
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "36923e61-9f24-4355-bd4e-c6093a2138a8",
+         "valor": "a5c24a5c-4298-4b8b-be91-36d585bff9fa",
          "bytes": 16
         },
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "07500fa3-f9e7-422e-ad92-9c5a634e615d",
+         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
          "bytes": 16
         },
         {
          "nombre": "mesa_id",
          "tipo": "uuid",
-         "valor": "69631e20-a637-482d-82b3-3895724a0b6e",
+         "valor": "5c839dcb-b8c9-4770-a2d6-82bba40693c5",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "5a8d68ff-ef98-47fb-ae9f-853cea634054",
+         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "29e54933-d32a-412c-a59d-89c600a0c3c3",
+         "valor": "8fd703ff-2777-4a8e-978a-d5dfdd35946c",
          "bytes": 16
         },
         {
@@ -8546,7 +8546,7 @@
         {
          "nombre": "creada_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:23:53.143898+00",
+         "valor": "2026-12-05 07:44:59.596497+00",
          "bytes": 8
         }
        ],
@@ -8595,7 +8595,7 @@
         {
          "nombre": "ambito",
          "tipo": "character varying(80)",
-         "valor": "llamar_mesero:29e54933-d32a-412c-a59d-89c600a0c3c3",
+         "valor": "llamar_mesero:8fd703ff-2777-4a8e-978a-d5dfdd35946c",
          "bytes": 51
         },
         {
@@ -8619,7 +8619,7 @@
         {
          "nombre": "creada_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:23:53.143898+00",
+         "valor": "2026-12-05 07:44:59.596497+00",
          "bytes": 8
         }
        ],
@@ -8688,25 +8688,25 @@
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "07500fa3-f9e7-422e-ad92-9c5a634e615d",
+         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
          "bytes": 16
         },
         {
          "nombre": "mesa_id",
          "tipo": "uuid",
-         "valor": "69631e20-a637-482d-82b3-3895724a0b6e",
+         "valor": "5c839dcb-b8c9-4770-a2d6-82bba40693c5",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "5a8d68ff-ef98-47fb-ae9f-853cea634054",
+         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "29e54933-d32a-412c-a59d-89c600a0c3c3",
+         "valor": "8fd703ff-2777-4a8e-978a-d5dfdd35946c",
          "bytes": 16
         },
         {
@@ -8742,7 +8742,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:23:53.303671+00",
+         "valor": "2026-12-05 07:44:59.604931+00",
          "bytes": 8
         }
        ],
@@ -8982,25 +8982,25 @@
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "3bac281b-5376-4c82-972e-74d8abd39060",
+         "valor": "488c0df7-a672-4e60-b5c0-53fd676b8a03",
          "bytes": 16
         },
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "07500fa3-f9e7-422e-ad92-9c5a634e615d",
+         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "5a8d68ff-ef98-47fb-ae9f-853cea634054",
+         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "12556d76-7640-4b25-9ddd-3edc9df5218c",
+         "valor": "aaedc937-765e-4660-99e4-d06c915ab2fd",
          "bytes": 16
         },
         {
@@ -9036,7 +9036,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:23:53.617707+00",
+         "valor": "2026-12-05 07:44:59.614378+00",
          "bytes": 8
         }
        ],
@@ -9131,25 +9131,25 @@
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "f9973896-4349-435d-ae6a-81c01b2c0ad0",
+         "valor": "9a6502a5-b169-4338-a260-9d135a819fe1",
          "bytes": 16
         },
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "07500fa3-f9e7-422e-ad92-9c5a634e615d",
+         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "5a8d68ff-ef98-47fb-ae9f-853cea634054",
+         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "29e54933-d32a-412c-a59d-89c600a0c3c3",
+         "valor": "8fd703ff-2777-4a8e-978a-d5dfdd35946c",
          "bytes": 16
         },
         {
@@ -9185,7 +9185,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:23:53.77762+00",
+         "valor": "2026-12-05 07:44:59.621261+00",
          "bytes": 8
         }
        ],
@@ -9280,25 +9280,25 @@
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "7c362565-7d75-49bd-ad24-2087e50919fa",
+         "valor": "57400dea-5e35-423b-87f0-44a25f87850b",
          "bytes": 16
         },
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "07500fa3-f9e7-422e-ad92-9c5a634e615d",
+         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "5a8d68ff-ef98-47fb-ae9f-853cea634054",
+         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "6ac2fc11-0baf-4d7a-8fb5-8e82478a776d",
+         "valor": "8d13d677-481b-4048-8368-4b59fabaccf0",
          "bytes": 16
         },
         {
@@ -9334,7 +9334,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:23:53.937521+00",
+         "valor": "2026-12-05 07:44:59.627111+00",
          "bytes": 8
         }
        ],
@@ -9424,19 +9424,19 @@
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "190f634d-65bd-4911-b16b-9228357cba04",
+         "valor": "41c51594-963c-454d-b186-acdf1dc16d4b",
          "bytes": 16
         },
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "07500fa3-f9e7-422e-ad92-9c5a634e615d",
+         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "5a8d68ff-ef98-47fb-ae9f-853cea634054",
+         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
          "bytes": 16
         },
         {
@@ -9478,7 +9478,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:23:53.937521+00",
+         "valor": "2026-12-05 07:44:59.627111+00",
          "bytes": 8
         }
        ],
@@ -9668,25 +9668,25 @@
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "4d4b2f64-8343-41b9-ac7f-c8a15618ce61",
+         "valor": "1f758d79-d149-49bb-8f1f-9154cce43896",
          "bytes": 16
         },
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "07500fa3-f9e7-422e-ad92-9c5a634e615d",
+         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "5a8d68ff-ef98-47fb-ae9f-853cea634054",
+         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "12556d76-7640-4b25-9ddd-3edc9df5218c",
+         "valor": "aaedc937-765e-4660-99e4-d06c915ab2fd",
          "bytes": 16
         },
         {
@@ -9722,7 +9722,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:23:54.101946+00",
+         "valor": "2026-12-05 07:44:59.639513+00",
          "bytes": 8
         }
        ],
@@ -9805,25 +9805,25 @@
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "a698b18d-2c16-4c12-9044-1ce20ce2ce8e",
+         "valor": "4230bd29-51d3-4921-bc4d-f480e861eef0",
          "bytes": 16
         },
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "07500fa3-f9e7-422e-ad92-9c5a634e615d",
+         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "5a8d68ff-ef98-47fb-ae9f-853cea634054",
+         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "29e54933-d32a-412c-a59d-89c600a0c3c3",
+         "valor": "8fd703ff-2777-4a8e-978a-d5dfdd35946c",
          "bytes": 16
         },
         {
@@ -9859,7 +9859,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:23:54.25928+00",
+         "valor": "2026-12-05 07:44:59.644359+00",
          "bytes": 8
         }
        ],
@@ -9942,25 +9942,25 @@
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "aa0b2e9b-6a78-47ee-953b-eca3c6634642",
+         "valor": "0b830bfe-9f69-43b4-9994-52d8d6499fe0",
          "bytes": 16
         },
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "07500fa3-f9e7-422e-ad92-9c5a634e615d",
+         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "5a8d68ff-ef98-47fb-ae9f-853cea634054",
+         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "6ac2fc11-0baf-4d7a-8fb5-8e82478a776d",
+         "valor": "8d13d677-481b-4048-8368-4b59fabaccf0",
          "bytes": 16
         },
         {
@@ -9996,7 +9996,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:23:54.416922+00",
+         "valor": "2026-12-05 07:44:59.649183+00",
          "bytes": 8
         }
        ],
@@ -10219,25 +10219,25 @@
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "e9a94585-3a81-471a-b458-5c0028d69ad7",
+         "valor": "50368429-f423-4bf4-9528-c668f5b97163",
          "bytes": 16
         },
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "07500fa3-f9e7-422e-ad92-9c5a634e615d",
+         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "5a8d68ff-ef98-47fb-ae9f-853cea634054",
+         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "12556d76-7640-4b25-9ddd-3edc9df5218c",
+         "valor": "aaedc937-765e-4660-99e4-d06c915ab2fd",
          "bytes": 16
         },
         {
@@ -10261,7 +10261,7 @@
         {
          "nombre": "autor_personal_id",
          "tipo": "uuid",
-         "valor": "7cfab918-16f7-47b2-945b-894e1885f389",
+         "valor": "f6d450e7-6f00-43c3-922d-068744a16ced",
          "bytes": 16
         },
         {
@@ -10273,7 +10273,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:23:54.574115+00",
+         "valor": "2026-12-05 07:44:59.653755+00",
          "bytes": 8
         }
        ],
@@ -10401,25 +10401,25 @@
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "72b2ef6e-f8fd-4a3f-a006-b89e1a3df3d4",
+         "valor": "5e21cffb-a4b3-48b0-a088-edb3c893a35f",
          "bytes": 16
         },
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "07500fa3-f9e7-422e-ad92-9c5a634e615d",
+         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "5a8d68ff-ef98-47fb-ae9f-853cea634054",
+         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "29e54933-d32a-412c-a59d-89c600a0c3c3",
+         "valor": "8fd703ff-2777-4a8e-978a-d5dfdd35946c",
          "bytes": 16
         },
         {
@@ -10443,7 +10443,7 @@
         {
          "nombre": "autor_personal_id",
          "tipo": "uuid",
-         "valor": "7cfab918-16f7-47b2-945b-894e1885f389",
+         "valor": "f6d450e7-6f00-43c3-922d-068744a16ced",
          "bytes": 16
         },
         {
@@ -10455,7 +10455,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:23:54.736241+00",
+         "valor": "2026-12-05 07:44:59.662051+00",
          "bytes": 8
         }
        ],
@@ -10690,25 +10690,25 @@
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "5a222417-a451-44d3-b7e0-149f3ba77f92",
+         "valor": "97d9fc75-2499-4848-bcb2-7738a3a6765b",
          "bytes": 16
         },
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "07500fa3-f9e7-422e-ad92-9c5a634e615d",
+         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "5a8d68ff-ef98-47fb-ae9f-853cea634054",
+         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "6ac2fc11-0baf-4d7a-8fb5-8e82478a776d",
+         "valor": "8d13d677-481b-4048-8368-4b59fabaccf0",
          "bytes": 16
         },
         {
@@ -10732,7 +10732,7 @@
         {
          "nombre": "autor_personal_id",
          "tipo": "uuid",
-         "valor": "7cfab918-16f7-47b2-945b-894e1885f389",
+         "valor": "f6d450e7-6f00-43c3-922d-068744a16ced",
          "bytes": 16
         },
         {
@@ -10744,7 +10744,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:23:54.896747+00",
+         "valor": "2026-12-05 07:44:59.670051+00",
          "bytes": 8
         }
        ],
@@ -10834,19 +10834,19 @@
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "8aeae8a7-2297-4ed0-9193-75e2d18ad43b",
+         "valor": "bc60b8e9-26b8-49fe-baad-ffe457f1dca9",
          "bytes": 16
         },
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "07500fa3-f9e7-422e-ad92-9c5a634e615d",
+         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "5a8d68ff-ef98-47fb-ae9f-853cea634054",
+         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
          "bytes": 16
         },
         {
@@ -10876,7 +10876,7 @@
         {
          "nombre": "autor_personal_id",
          "tipo": "uuid",
-         "valor": "7cfab918-16f7-47b2-945b-894e1885f389",
+         "valor": "f6d450e7-6f00-43c3-922d-068744a16ced",
          "bytes": 16
         },
         {
@@ -10888,7 +10888,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:23:54.896747+00",
+         "valor": "2026-12-05 07:44:59.670051+00",
          "bytes": 8
         }
        ],
@@ -11103,19 +11103,19 @@
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "2ce33829-d965-4c2a-8d0b-79b5218c9617",
+         "valor": "6f989f12-9301-4cde-8f53-511050fc9148",
          "bytes": 16
         },
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "07500fa3-f9e7-422e-ad92-9c5a634e615d",
+         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "5a8d68ff-ef98-47fb-ae9f-853cea634054",
+         "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
          "bytes": 16
         },
         {
@@ -11145,7 +11145,7 @@
         {
          "nombre": "autor_personal_id",
          "tipo": "uuid",
-         "valor": "7cfab918-16f7-47b2-945b-894e1885f389",
+         "valor": "f6d450e7-6f00-43c3-922d-068744a16ced",
          "bytes": 16
         },
         {
@@ -11157,7 +11157,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:23:55.063848+00",
+         "valor": "2026-12-05 07:44:59.683537+00",
          "bytes": 8
         }
        ],
@@ -11376,7 +11376,10 @@
    "cuenta": 0.18893476465730802,
    "analitica": 0.49413707679603636
   },
-  "bytes_mesa_sin_analitica": 12252
+  "bytes_mesa_sin_analitica": 12252,
+  "bytes_cambio_por_updates_en_las_filas_vivas": 232,
+  "bytes_vivos_al_final": 24452,
+  "parte_analitica_de_lo_vivo": 0.4894487158514641
  },
  "analitica": {
   "eventos": 30,
@@ -11432,25 +11435,25 @@
     {
      "nombre": "restaurante_id",
      "tipo": "uuid",
-     "valor": "07500fa3-f9e7-422e-ad92-9c5a634e615d",
+     "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
      "bytes": 16
     },
     {
      "nombre": "mesa_id",
      "tipo": "uuid",
-     "valor": "69631e20-a637-482d-82b3-3895724a0b6e",
+     "valor": "5c839dcb-b8c9-4770-a2d6-82bba40693c5",
      "bytes": 16
     },
     {
      "nombre": "sesion_id",
      "tipo": "uuid",
-     "valor": "5a8d68ff-ef98-47fb-ae9f-853cea634054",
+     "valor": "c36c80c5-da19-4e63-aea5-0fae94fd8965",
      "bytes": 16
     },
     {
      "nombre": "miembro_id",
      "tipo": "uuid",
-     "valor": "12556d76-7640-4b25-9ddd-3edc9df5218c",
+     "valor": "aaedc937-765e-4660-99e4-d06c915ab2fd",
      "bytes": 16
     },
     {
@@ -11486,7 +11489,7 @@
     {
      "nombre": "ocurrido_en",
      "tipo": "timestamp with time zone",
-     "valor": "2026-12-05 07:23:46.882001+00",
+     "valor": "2026-12-05 07:44:59.342815+00",
      "bytes": 8
     }
    ],
@@ -11568,25 +11571,25 @@
      {
       "nombre": "id",
       "tipo": "uuid",
-      "valor": "f365709e-bce7-45f6-9b2c-c77b46630926",
+      "valor": "8f9273b4-71b9-48e5-9719-fc7d0cbf0dec",
       "bytes": 16
      },
      {
       "nombre": "restaurante_id",
       "tipo": "uuid",
-      "valor": "07500fa3-f9e7-422e-ad92-9c5a634e615d",
+      "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
       "bytes": 16
      },
      {
       "nombre": "mesa_id",
       "tipo": "uuid",
-      "valor": "cd09519f-557e-4413-988f-ffe00e271334",
+      "valor": "a7acd8bb-92b1-4c58-b219-9293e694c65e",
       "bytes": 16
      },
      {
       "nombre": "sesion_id",
       "tipo": "uuid",
-      "valor": "960d2c58-2d25-4663-9360-f43fb53df395",
+      "valor": "70b1926e-d41b-44e5-af1f-c8d4c598bfa6",
       "bytes": 16
      },
      {
@@ -11610,13 +11613,13 @@
      {
       "nombre": "creada_en",
       "tipo": "timestamp with time zone",
-      "valor": "2026-12-05 07:23:56.378129+00",
+      "valor": "2026-12-05 07:45:00.414841+00",
       "bytes": 8
      },
      {
       "nombre": "vence_en",
       "tipo": "timestamp with time zone",
-      "valor": "2026-12-05 07:33:56.378129+00",
+      "valor": "2026-12-05 07:55:00.414841+00",
       "bytes": 8
      },
      {
@@ -11697,13 +11700,13 @@
      {
       "nombre": "id",
       "tipo": "uuid",
-      "valor": "e675b77a-ed28-423e-889b-b059909b8d26",
+      "valor": "ea822b61-11ee-40d4-a33d-793fb9e7c37c",
       "bytes": 16
      },
      {
       "nombre": "sesion_id",
       "tipo": "uuid",
-      "valor": "960d2c58-2d25-4663-9360-f43fb53df395",
+      "valor": "70b1926e-d41b-44e5-af1f-c8d4c598bfa6",
       "bytes": 16
      },
      {
@@ -11721,19 +11724,19 @@
      {
       "nombre": "de_miembro_id",
       "tipo": "uuid",
-      "valor": "a4f22a38-9cfb-4477-85d1-4a44612620be",
+      "valor": "10e34b11-bed2-4668-b705-c6c209b04d70",
       "bytes": 16
      },
      {
       "nombre": "a_miembro_id",
       "tipo": "uuid",
-      "valor": "31047586-5edb-44ff-8e5d-9f46ad5f2827",
+      "valor": "0c1d7755-a03b-4e38-ac31-62756f62f03a",
       "bytes": 16
      },
      {
       "nombre": "propuesto_por_personal_id",
       "tipo": "uuid",
-      "valor": "7cfab918-16f7-47b2-945b-894e1885f389",
+      "valor": "f6d450e7-6f00-43c3-922d-068744a16ced",
       "bytes": 16
      },
      {
@@ -11763,7 +11766,7 @@
      {
       "nombre": "creado_en",
       "tipo": "timestamp with time zone",
-      "valor": "2026-12-05 07:23:56.378129+00",
+      "valor": "2026-12-05 07:45:00.414841+00",
       "bytes": 8
      }
     ],
@@ -11814,17 +11817,21 @@
   ],
   "avisos": {
    "carta_mesa": {
-    "avisos": 2,
-    "bytes_de_carga": 72
+    "avisos": 1,
+    "bytes_de_carga": 36
    },
    "carta_restaurante": {
-    "avisos": 2,
-    "bytes_de_carga": 72
+    "avisos": 1,
+    "bytes_de_carga": 36
    }
   }
  },
  "retencion": {
-  "fuente": "docs/plan/03_Datos_v1.md §7",
+  "fuente": "docs/plan/03_Datos_v1.md §7 (leído por el generador)",
+  "meses_analitica": 13,
+  "meses_sesiones": 24,
+  "horas_idempotencia": 24,
+  "horas_solicitud": 24,
   "categorias": {
    "mesa": "24 meses (sesiones), después purga",
    "pedido": "24 meses (órdenes), después purga",
@@ -11854,26 +11861,30 @@
     },
     "crecimiento_bytes": 204800,
     "avisos_notify": 1000,
-    "segundos_solo_sql_local": 0.61,
+    "segundos_solo_sql_local": 0.64,
+    "no_reproducibles": [
+     "segundos_solo_sql_local"
+    ],
     "versiones_muertas_al_terminar_pgstattuple": {
      "item_orden": 0,
      "reparto_cargo": 0,
      "orden_personal": 10,
      "sesion_grupal": 12
     },
-    "nota": "bytes_por_linea_medidos: la línea y su reparto de esta mesa, fila por fila (promedio de las 9). crecimiento_bytes: lo que crecieron las tablas con sus índices (pg_total_relation_size, en páginas de 8 KB) al escribir 500 líneas, una transacción por línea como `orden.agregar`, después del vacuum de la mesa (reusa sus huecos): línea, reparto, total y última actividad. Sólo SQL local, sin HTTP ni límite de tasa: no es la cifra de 5.6 s de la revisión de T-3.1, que pasó por la API. La orden y la sesión reciben 500 UPDATE cada una pero no crecen: PostgreSQL poda las versiones muertas de una página llena al volver a usarla (poda HOT), así que de las 500 quedan las que cuenta pgstattuple al terminar."
+    "nota": "bytes_por_linea_medidos: la línea y su reparto de esta mesa, fila por fila (promedio de las 9). crecimiento_bytes: lo que crecieron las tablas con sus índices (pg_total_relation_size, en páginas enteras de 8 KiB) al escribir 500 líneas, una transacción por línea como `orden.agregar` (línea, reparto, total y última actividad), después de un VACUUM de las cuatro tablas para que cada corrida parta igual. Crece menos que bytes_500_lineas_medidos porque las filas nuevas llenan primero los huecos libres de las páginas que ya había. segundos_solo_sql_local depende de la máquina: no es reproducible. Sólo SQL local, sin HTTP ni límite de tasa: no es la cifra de 5.6 s de la revisión de T-3.1, que pasó por la API. La orden y la sesión reciben 500 UPDATE cada una pero no crecen: PostgreSQL poda las versiones muertas de una página llena al volver a usarla (poda HOT), así que de las 500 quedan las que cuenta pgstattuple al terminar."
    },
    "opciones": [
     "Sin tope: lo frena sólo el límite de tasa (120 por minuto por comensal).",
     "Un tope fijo por orden personal, con 409 claro al pasarlo.",
     "Un tope en «ajustes por restaurante» (`ajuste_restaurante`), que Calvin cambia sin migración."
    ],
-   "recomendacion": "Un tope fijo de 50 líneas por orden personal con 409 y mensaje claro (SUPUESTO de esta sesión, no una cifra con fuente: 50 es el tope de platillos del plan Chef; dato por conseguir: líneas por orden en el piloto)."
+   "recomendacion": null,
+   "sin_recomendacion": "Sin cifra recomendada: la cifra es de Calvin (04 §11 y nota (5) del brief de T-3.2). El ejemplo medido muestra lo que cuesta hoy no tener tope; las líneas por orden de una noche real están en «datos por conseguir»."
   },
   "cancelar_lo_confirmado": {
    "titulo": "El personal sólo cancela lo confirmado",
    "paso": "p7",
-   "fuente": "04 §11, fila «T-3.0 (ronda 3 de revisión, `/code-review` del PR 49)» y pendiente (2) de la fila «Pendientes al cierre de la sesión maestra de la ola 3·1» del 30 de noviembre",
+   "fuente": "04 §11, fila «T-3.0 (ronda 3 de revisión, `/code-review` del PR 49)» y pendiente (2) de la fila «Pendientes al cierre de la sesión maestra de la ola 3·1» del 30 de noviembre; Spec 001, AC-31.5",
    "contexto": "Desde la ronda 3 de T-3.0 la base sólo deja cancelar una línea de una orden confirmada cuya comanda la cocina no empezó; en una orden que se arma la línea se quita (la quita el comensal). Falta que Calvin lo confirme; lo implementa T-3.11.",
    "ejemplo_medido": {
     "cancelar": {
@@ -11942,25 +11953,25 @@
         {
          "nombre": "id",
          "tipo": "uuid",
-         "valor": "5868c76c-b764-4c51-8757-1f29e6f059f1",
+         "valor": "41200a2c-3cba-4442-9d22-ca6c8ba64d3b",
          "bytes": 16
         },
         {
          "nombre": "restaurante_id",
          "tipo": "uuid",
-         "valor": "07500fa3-f9e7-422e-ad92-9c5a634e615d",
+         "valor": "06899fd4-c00e-4dc7-b4b9-a0ac8c05968f",
          "bytes": 16
         },
         {
          "nombre": "sesion_id",
          "tipo": "uuid",
-         "valor": "960d2c58-2d25-4663-9360-f43fb53df395",
+         "valor": "70b1926e-d41b-44e5-af1f-c8d4c598bfa6",
          "bytes": 16
         },
         {
          "nombre": "miembro_id",
          "tipo": "uuid",
-         "valor": "eba0e0ac-a932-4340-b051-728ea06330d9",
+         "valor": "a18ca8b8-e83e-4b96-8992-f27adef074aa",
          "bytes": 16
         },
         {
@@ -11984,7 +11995,7 @@
         {
          "nombre": "autor_personal_id",
          "tipo": "uuid",
-         "valor": "7cfab918-16f7-47b2-945b-894e1885f389",
+         "valor": "f6d450e7-6f00-43c3-922d-068744a16ced",
          "bytes": 16
         },
         {
@@ -11996,7 +12007,7 @@
         {
          "nombre": "ocurrido_en",
          "tipo": "timestamp with time zone",
-         "valor": "2026-12-05 07:23:56.206745+00",
+         "valor": "2026-12-05 07:45:00.399998+00",
          "bytes": 8
         }
        ],
@@ -12039,12 +12050,12 @@
      ],
      "avisos": {
       "carta_mesa": {
-       "avisos": 2,
-       "bytes_de_carga": 72
+       "avisos": 1,
+       "bytes_de_carga": 36
       },
       "carta_restaurante": {
-       "avisos": 2,
-       "bytes_de_carga": 72
+       "avisos": 1,
+       "bytes_de_carga": 36
       }
      }
     },
@@ -12053,11 +12064,12 @@
      "mensaje": "Sólo se cancela un ítem confirmado; en una orden que se arma se quita (INV-3)"
     }
    },
+   "nota_del_ejemplo": "El experimento de cancelar (UPDATE de la línea y del total de la orden, marca `item_cancelado`) es un supuesto de T-3.11, que aún no existe. Antes de que el personal cancele o mueva cargos, la nota de revisión de T-3.1 en el brief de T-3.11 pide una migración del carril A (que la base impida borrar una línea cancelada fuera de una cascada y repartir un cargo más allá del 100 %) o la justificación de por qué no.",
    "opciones": [
     "Confirmar: el personal cancela sólo lo confirmado con la cocina sin empezar; en una orden que se arma, la quita el comensal.",
-    "Dejar que el personal también quite líneas de una orden que se arma (sin rastro de quién: hoy la base lo impide y pediría otra migración)."
+    "Propuesta de esta sesión, no está en ningún documento: dejar que el personal también quite líneas de una orden que se arma (sin rastro de quién; hoy la base lo impide y pediría otra migración)."
    ],
-   "recomendacion": "Confirmar (es lo que ya hace la base desde la ronda 3 de T-3.0 y lo que pide AC-35.2: una cancelación no se deshace y queda con autor)."
+   "recomendacion": "Confirmar: es lo que ya hace la base desde la ronda 3 de T-3.0 y lo que pide AC-31.5 (lo cancelado no desaparece: queda «cancelado por el personal» con quién y cuándo)."
   },
   "rollback_v010": {
    "titulo": "¿Se mantiene el rollback a v0.1.0?",
@@ -12078,13 +12090,13 @@
     "Mantenerlo con un paso previo documentado y probado (el equivalente del downgrade de 0004 para los estados: sesiones vivas nuevas → activa, miembros → activo), que escribe T-3.8 en deploy/README.md §4.",
     "Declarar que desde la versión con T-3.8 el rollback sólo va a esa versión o a una posterior."
    ],
-   "recomendacion": "La de la sesión maestra: mantenerlo con el paso previo documentado y probado."
+   "recomendacion": "La de la sesión maestra (fila del 24 de noviembre): mantenerlo con el paso previo documentado y probado."
   },
   "historial_gratuito": {
    "titulo": "Historial del plan gratuito",
    "paso": "p13",
    "fuente": "04 §11, filas del 20 al 23 de noviembre (ronda 12, «Maestra: tres lentes sobre la versión 12», plan Chef y pendientes al cierre de los planos); 03 §7",
-   "contexto": "Con la política vigente (03 §7) todo lo que escribió esta mesa se queda 24 meses en línea y su analítica 13, en todos los planes. Hoy nada purga. El disco es lo primero que se llena: con lo que se paga hoy caben 28 restaurantes registrados.",
+   "contexto": "Con la política vigente (03 §7), que es el caso base, todo lo que escribió esta mesa se queda 24 meses en línea y su analítica 13, en todos los planes. Hoy nada purga. El disco es lo primero que se llena: con lo que se paga hoy caben 28 restaurantes registrados.",
    "capacidad": {
     "fuente": "docs/research/2026-11-14-recursos-y-palancas.json (modelo 2026-11-21-r16) y 2026-11-21-plan-chef.json",
     "version_del_modelo": "2026-11-21-r16",
@@ -12092,7 +12104,7 @@
     "politica_vigente": 28,
     "propuesta_30_dias": 179,
     "sin_purga_12_meses": 41,
-    "con_analitica_por_dia_y_politica_vigente": 219,
+    "con_30_dias_y_analitica_por_dia": 219,
     "por_meses_de_historial": [
      {
       "etiqueta": "1 mes",
@@ -12120,6 +12132,12 @@
       "restaurantes": 28
      }
     ],
+    "archivar_con_la_politica_vigente": {
+     "fuente": "04 §11, fila «Maestra: tres lentes sobre la versión 12» (20 de noviembre, modelo r15)",
+     "politica_vigente": 28,
+     "archivar_paga_con_fila": 45,
+     "archivar_todos_con_fila": 212
+    },
     "archivar": [
      {
       "id": "historial_gratuito_30_dias",
@@ -12146,11 +12164,12 @@
     "nota": "La capacidad se calcula con el promedio a escala (copia de 180,000 eventos, índices deduplicados), no con la suma de esta mesa suelta: ver «diferencia con el informe» en 2026-11-21-disco-por-registro.json."
    },
    "opciones": [
-    "Mantener 03 §7 (24 meses de sesiones y 13 de analítica en todos los planes).",
-    "Recortar el historial del gratuito a 30 días, con archivo descargable de lo anterior.",
-    "Archivar en R2 las sesiones cerradas de más de 3 meses (de paga o de todos los planes): no es borrar, lo viejo se vuelve a leer de R2."
+    "Mantener 03 §7 (24 meses de sesiones y 13 de analítica en todos los planes): caben 28.",
+    "Recortar el historial del gratuito a 30 días, con archivo descargable de lo anterior: caben 179.",
+    "Archivar en R2 las sesiones cerradas de más de 3 meses (no es borrar: lo viejo se vuelve a leer de R2), con la analítica como fila por comensal: sólo las de paga, caben 45; las de todos los planes, 212 (cifras del modelo r15 en 04 §11; r16 no las recalculó)."
    ],
-   "recomendacion": "La de la sesión maestra (fila del 20 de noviembre): archivar en R2 más guardar la analítica como fila por comensal. Cualquier opción distinta de mantener 03 §7 cambia ese documento y pide ADR (reglas 8 y 9)."
+   "recomendacion": null,
+   "sin_recomendacion": "Sin recomendación. La que dio la maestra el 20 de noviembre (archivar más la fila por comensal) se apoyaba en una cuenta que la fila «Maestra: tres lentes sobre la versión 12» corrigió como falsa. Cualquier opción distinta de mantener 03 §7 cambia ese documento y pide ADR (reglas 8 y 9)."
   }
  },
  "noviembre": {
@@ -12251,6 +12270,10 @@
  ],
  "datos_por_conseguir": [
   {
+   "dato": "Filas y bytes de cada operación supuesta (33 en esta mesa), cuando exista su tarea (T-3.2, T-3.3, T-3.4, T-3.8, T-3.10, T-3.11)",
+   "como": "Volver a correr un generador que llame al servicio real en vez de al SQL de este guion y comparar sus `escrituras` paso por paso con este JSON."
+  },
+  {
    "dato": "Toques reales por comensal (menú, búsqueda, filtros, platillos vistos)",
    "como": "Contar evento_analitica por sesión en el piloto."
   },
@@ -12268,7 +12291,7 @@
   },
   {
    "dato": "Capacidad con archivar en R2 bajo la política vigente con el modelo r16",
-   "como": "Correr el modelo de escenarios con la palanca de archivo y meses_historial = 03§7 (la ronda 15 dio 45 y 212; no se recalculó en r16)."
+   "como": "Correr el modelo de escenarios con la palanca de archivo y meses_historial = 03§7 (la ronda 15 dio 45 y 212, según 04 §11; no se recalculó en r16)."
   }
  ]
 }

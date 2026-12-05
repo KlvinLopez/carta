@@ -7,7 +7,7 @@ Archivo de datos: [`2026-12-05-historia-de-una-mesa.json`](2026-12-05-historia-d
 **Qué cambia frente a la medición del 21 de noviembre.**
 1. Llega hasta «mesa limpia»: incluye las tablas y columnas del ciclo (`marca_ciclo`, `reparto_cargo`, columnas de cuenta de `miembro_sesion`, estados nuevos de `sesion_grupal`).
 2. **Cuenta los UPDATE aparte.** Cada UPDATE deja la versión vieja de la fila en la página hasta el vacuum; si no es HOT (cambia una columna con índice), deja además una entrada nueva en cada índice. Se mide con `pageinspect` (bit `HEAP_HOT_UPDATED` de la versión vieja) y se comprueba con `pgstattuple`: el guion se detiene si las versiones muertas de cada tabla no son exactamente los UPDATE medidos (`comprobacion_updates` del JSON).
-3. **Cuenta los avisos.** Una segunda conexión escucha `carta_mesa` y `carta_restaurante` (el disparador de T-3.0) y cuenta los `NOTIFY` de cada transacción.
+3. **Cuenta los avisos y los comprueba.** Una segunda conexión escucha `carta_mesa` y `carta_restaurante` (el disparador de T-3.0). Después de confirmar cada transacción, la conexión que escribe manda un `NOTIFY` centinela en un canal propio y el guion espera a recibirlo (llega después de todos los avisos anteriores de esa conexión), en vez de dormir un tiempo fijo. El recuento se compara con el esperado según los disparadores `tr_aviso_*` del catálogo (`pg_trigger`: eventos y columnas de `UPDATE OF`) y el guion se detiene si difiere.
 4. Cada acción de la app es una transacción, como en el servicio; los id se generan en el guion para que quepa en una.
 5. Tres experimentos en otras mesas: 500 líneas en una orden (decisión 1), una cancelación del personal y el rechazo de la base a cancelar en una orden que se arma (decisión 2), y filas de referencia de `solicitud_entrada` y `movimiento_cargo`.
 
@@ -18,10 +18,13 @@ Archivo de datos: [`2026-12-05-historia-de-una-mesa.json`](2026-12-05-historia-d
 **Cómo regenerarlo** (desde la raíz del repositorio; PostgreSQL local con `pageinspect` y `pgstattuple`):
 
 ```bash
-uv run python docs/research/2026-12-05-historia-de-una-mesa.py
+uv run python docs/research/2026-12-05-historia-de-una-mesa.py              # mide y borra su base al terminar
+uv run python docs/research/2026-12-05-historia-de-una-mesa.py --conservar # deja la base para inspeccionarla
 ```
 
-Crea una base nueva `carta_test_historia_<n>` en `127.0.0.1` y no toca ninguna otra; la contraseña sale de `PGPASSWORD` o de `DATABASE_URL_SYNC` y nunca se imprime. Las cifras salen iguales en cada corrida, salvo el crecimiento en páginas de 8 KB del experimento de 500 líneas, que depende de los huecos que encuentre.
+Crea una base nueva `carta_test_historia_<n>` en `127.0.0.1`, no toca ninguna otra y la borra al terminar con `dropdb --force` (también si se detiene), salvo con `--conservar`; por eso `base_de_medicion` del JSON nombra una base que ya no existe. La contraseña sale de `PGPASSWORD` o de `DATABASE_URL_SYNC` y nunca se imprime. La retención (03 §7) y las capacidades con archivo (04 §11) se leen de esos documentos; si cambian de forma, el guion se detiene.
+
+**Reproducibilidad.** Dos corridas seguidas dan el mismo JSON salvo los uuid, las horas y `decisiones.tope_de_lineas.ejemplo_medido.segundos_solo_sql_local`, que depende de la máquina y va en `no_reproducibles`. El crecimiento de las tablas y las versiones muertas del experimento de 500 líneas variaban entre corridas porque cada una partía de páginas con huecos distintos: un `VACUUM` de esas cuatro tablas justo antes del experimento las deja iguales (comprobado con dos corridas el 5 de diciembre). Las páginas de PostgreSQL son de 8 KiB; las cifras de la página están en kB (1 kB = 1000 bytes).
 
 **Lecciones de medición (para el próximo guion de este tipo).**
 - Una fila que la misma transacción vuelve a cambiar (la orden recién abierta cuyo total se recalcula) ya no es la versión visible al confirmar: se mide con `pageinspect` **dentro** de la transacción, en cuanto se escribe.
