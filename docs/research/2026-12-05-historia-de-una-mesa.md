@@ -22,3 +22,10 @@ uv run python docs/research/2026-12-05-historia-de-una-mesa.py
 ```
 
 Crea una base nueva `carta_test_historia_<n>` en `127.0.0.1` y no toca ninguna otra; la contraseña sale de `PGPASSWORD` o de `DATABASE_URL_SYNC` y nunca se imprime. Las cifras salen iguales en cada corrida, salvo el crecimiento en páginas de 8 KB del experimento de 500 líneas, que depende de los huecos que encuentre.
+
+**Lecciones de medición (para el próximo guion de este tipo).**
+- Una fila que la misma transacción vuelve a cambiar (la orden recién abierta cuyo total se recalcula) ya no es la versión visible al confirmar: se mide con `pageinspect` **dentro** de la transacción, en cuanto se escribe.
+- `pg_stat_user_tables` (`n_dead_tup`) llega con retraso: las versiones muertas se cuentan con `pgstattuple`, que lee las páginas.
+- En PostgreSQL 16 la lista de TIDs de `bt_page_items` es `tids` (no `htids`), y asyncpg devuelve el tipo `"char"` (`typalign`) como bytes: se pide `::text`.
+- Repetir 500 UPDATE de la misma fila no hace crecer la tabla: la poda HOT reusa la página. Lo que crece son las filas nuevas y sus índices.
+- Para que ninguna cifra de una página se escriba a mano, cada cifra va en un `<span data-j="ruta" data-f="formato">` y un guion aparte (`comprobar.mjs`) la compara con el JSON original con su propio formateador y exige que no quede otro dígito en el texto.
