@@ -38,14 +38,9 @@ ERRORES_CONFIRMAR = errores(401, 403, 409, 410)
 
 
 def _mi_orden(orden: OrdenDeMiembro, response: Response) -> MiOrden:
+    """La orden que tocó la escritura, leída en su misma transacción (revisión B1)."""
     response.headers["Cache-Control"] = SIN_CACHE
     return MiOrden.model_validate(orden, from_attributes=True)
-
-
-async def _orden_actual(sesion: AsyncSession, invitado: Invitado) -> OrdenDeMiembro:
-    orden = await servicio.mi_orden(sesion, invitado)
-    assert orden is not None  # la escritura acaba de confirmar su orden viva
-    return orden
 
 
 @router.post(
@@ -64,8 +59,10 @@ async def agregar_item(
     """Agrega un platillo (cantidad 1–99, nota ≤ 140) a la orden que el comensal arma; la crea
     si no tiene, también tras una comanda (ronda nueva, AC-29.2). El precio se lee de la base
     (regla dura 4). Responde la orden con el subtotal recalculado (AC-10.2)."""
-    await servicio.agregar(sesion, invitado, cuerpo.platillo_id, cuerpo.cantidad, cuerpo.notas)
-    return _mi_orden(await _orden_actual(sesion, invitado), response)
+    orden = await servicio.agregar_y_leer(
+        sesion, invitado, cuerpo.platillo_id, cuerpo.cantidad, cuerpo.notas
+    )
+    return _mi_orden(orden, response)
 
 
 @router.patch(
@@ -83,12 +80,12 @@ async def cambiar_item(
 ) -> MiOrden:
     """Cambia la cantidad o la nota (`"notas": null` la borra; sin la llave, no cambia)."""
     if "notas" in cuerpo.model_fields_set:
-        await servicio.modificar(
+        orden = await servicio.modificar_y_leer(
             sesion, invitado, item_id, cantidad=cuerpo.cantidad, notas=cuerpo.notas
         )
     else:
-        await servicio.modificar(sesion, invitado, item_id, cantidad=cuerpo.cantidad)
-    return _mi_orden(await _orden_actual(sesion, invitado), response)
+        orden = await servicio.modificar_y_leer(sesion, invitado, item_id, cantidad=cuerpo.cantidad)
+    return _mi_orden(orden, response)
 
 
 @router.delete(
@@ -104,8 +101,7 @@ async def quitar_item(
     sesion: AsyncSession = Depends(get_db_session),
 ) -> MiOrden:
     """Quita el ítem de la orden que se arma; un ítem cancelado por el personal no se quita."""
-    await servicio.quitar(sesion, invitado, item_id)
-    return _mi_orden(await _orden_actual(sesion, invitado), response)
+    return _mi_orden(await servicio.quitar_y_leer(sesion, invitado, item_id), response)
 
 
 @router.post(
@@ -127,13 +123,23 @@ async def confirmar(
     invitado: Invitado = Depends(invitado_actual),
     sesion: AsyncSession = Depends(get_db_session),
     idempotency_key: Annotated[
-        str | None, Header(alias="Idempotency-Key", max_length=MAX_IDEMPOTENCY_KEY)
+        str | None,
+        Header(
+            alias="Idempotency-Key",
+            max_length=MAX_IDEMPOTENCY_KEY,
+            description=(
+                "Una clave por intento de confirmar (24 h, por comensal). Repetirla devuelve la "
+                "respuesta original; reutilizarla en otra ronda repite el cuerpo viejo y no "
+                "confirma nada: cada ronda lleva su clave nueva."
+            ),
+        ),
     ] = None,
 ) -> Response:
     """Confirma la orden: precios vigentes congelados (AC-10.4, AC-11.1), miembro `listo`; si con
     eso todos los que piden en la ronda están listos, crea la comanda de la mesa y la sesión
-    pasa a `lista_para_enviar` (AC-12.1, AC-29.2). 409 `ORDEN_VACIA` (AC-11.2) o
-    `PLATILLO_NO_DISPONIBLE` (`detalles.item_ids`); 403 `FUERA_DE_LA_MESA`; 409
+    pasa a `lista_para_enviar` (AC-12.1, AC-29.2). 409 `ORDEN_VACIA` (AC-11.2),
+    `SESION_YA_ENVIADA` (la orden ya salió en una comanda: reintento tras perder la respuesta)
+    o `PLATILLO_NO_DISPONIBLE` (`detalles.item_ids`); 403 `FUERA_DE_LA_MESA`; 409
     `CUENTA_CERRADA`; 410 `SESION_CERRADA`."""
     clave = idempotency_key or None
     resultado = await servicio.confirmar(sesion, invitado, clave=clave)

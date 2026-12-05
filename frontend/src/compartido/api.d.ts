@@ -256,8 +256,9 @@ export interface paths {
          * Confirma mi orden (`Idempotency-Key`); si todos están listos sale la comanda
          * @description Confirma la orden: precios vigentes congelados (AC-10.4, AC-11.1), miembro `listo`; si con
          *     eso todos los que piden en la ronda están listos, crea la comanda de la mesa y la sesión
-         *     pasa a `lista_para_enviar` (AC-12.1, AC-29.2). 409 `ORDEN_VACIA` (AC-11.2) o
-         *     `PLATILLO_NO_DISPONIBLE` (`detalles.item_ids`); 403 `FUERA_DE_LA_MESA`; 409
+         *     pasa a `lista_para_enviar` (AC-12.1, AC-29.2). 409 `ORDEN_VACIA` (AC-11.2),
+         *     `SESION_YA_ENVIADA` (la orden ya salió en una comanda: reintento tras perder la respuesta)
+         *     o `PLATILLO_NO_DISPONIBLE` (`detalles.item_ids`); 403 `FUERA_DE_LA_MESA`; 409
          *     `CUENTA_CERRADA`; 410 `SESION_CERRADA`.
          */
         post: operations["confirmar_api_v1_p_orden_confirmar_post"];
@@ -2987,7 +2988,7 @@ export interface components {
             estado: "armando" | "listo" | "cuenta_cerrada" | "pagada" | "flotante";
             /**
              * Items
-             * @description Su orden en modo consulta, platillo por platillo (F3-1, AC-09.1): los ítems de su **orden viva**, la que arma (`estado = armando`) o la confirmada que espera al resto de la mesa (`estado = listo`). Nunca los de órdenes ya enviadas en una comanda: esos están en `comandas`. `null` si no tiene orden viva. Así un miembro con `estado = armando` e ítems de verdad está armando (`otroArmando` de `fase.ts`, T-3.21).
+             * @description Su orden en modo consulta, platillo por platillo (F3-1, AC-09.1): los ítems de su **orden viva**, la que arma (`estado = armando`) o la confirmada que espera al resto de la mesa (`estado = listo`). Nunca los de órdenes ya enviadas en una comanda: esos están en `comandas`. `null` si no tiene orden viva (o es flotante); `[]` si su orden viva no tiene ítems. Así un miembro con `estado = armando` e ítems de verdad está armando (`otroArmando` de `fase.ts`, T-3.21).
              */
             items?: components["schemas"]["ItemDeMiembro"][] | null;
         };
@@ -3824,12 +3825,13 @@ export interface components {
             listos: number;
             /**
              * Total Miembros
+             * @description Los que siguen en la mesa (ni retirados ni flotantes): el «M» de «N de M listos». Puede ser 0 si el personal quitó o marcó flotantes a todos.
              * @example 3
              */
             total_miembros: number;
             /**
              * Miembros
-             * @description En orden de llegada; el `host` primero.
+             * @description En orden de llegada; el `host` primero. Un retirado no aparece; un flotante sí, con `estado = flotante` y sin ítems, y no cuenta en `listos` ni en `total_miembros`.
              */
             miembros: components["schemas"]["MiembroDeSesion"][];
             /**
@@ -4994,6 +4996,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description Una clave por intento de confirmar (24 h, por comensal). Repetirla devuelve la respuesta original; reutilizarla en otra ronda repite el cuerpo viejo y no confirma nada: cada ronda lleva su clave nueva. */
                 "Idempotency-Key"?: string | null;
             };
             path?: never;

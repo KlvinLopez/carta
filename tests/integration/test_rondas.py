@@ -135,3 +135,22 @@ async def test_desde_la_segunda_ronda_confirmar_sin_nadie_armando_sale_solo(
     assert (await orden.confirmar(sesion, beto)).comanda_id is not None
     comandas = await comandas_de(sesion, ana.sesion_id)
     assert [(c.secuencia, c.num_comensales) for c in comandas] == [(1, 2), (2, 1), (3, 1)]
+
+
+@pytest.mark.ac("AC-29.2")
+async def test_una_orden_vacia_no_detiene_la_ronda_siguiente(
+    cliente: AsyncClient, sesion: AsyncSession, mesa: Mesa, platillo: Platillo
+) -> None:
+    """A3: en la ronda 2 Beto agrega y quita su ítem (queda una orden `armando` vacía); Ana
+    confirma y su ronda sale. Quien no pide no detiene a los demás."""
+    ana, beto = await comensales(cliente, mesa.codigo_publico, 2)
+    for token in (ana, beto):
+        await agregar(cliente, token, platillo.id)
+    for token in (ana, beto):
+        await confirmar(cliente, token)
+    item_beto = (await agregar(cliente, beto, platillo.id)).json()["items"][0]["id"]
+    await cliente.delete(f"{P}/orden/items/{item_beto}", headers=con_token(beto))
+    await agregar(cliente, ana, platillo.id)
+    assert (await confirmar(cliente, ana)).json()["estado"] == "enviada"
+    sesion_id = (await cliente.get(f"{P}/sesion", headers=con_token(ana))).json()["id"]
+    assert [c.secuencia for c in await comandas_de(sesion, sesion_id)] == [1, 2]

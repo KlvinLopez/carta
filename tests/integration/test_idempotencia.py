@@ -29,6 +29,7 @@ from tests.comanda_pruebas import (
     comandas_de,
     comensales,
     confirmar,
+    deshacer,
     mesa_confirmada,
 )
 from tests.invitado_pruebas import P, con_token
@@ -156,9 +157,12 @@ async def test_una_clave_vencida_no_repite_y_la_purga_la_borra(
         text("UPDATE clave_idempotencia SET creada_en = now() - interval '25 hours'")
     )
     await sesion.commit()
+    # Vencida: se evalúa. Con la orden otra vez armándose, confirmar la congela y la clave se
+    # sobrescribe (una clave nueva sobre la orden ya confirmada no guardaría nada, A1).
+    assert (await deshacer(cliente, ana)).status_code == 200
     otra = await confirmar(cliente, ana, CLAVE)
     assert otra.status_code == 200
-    assert "idempotent-replay" not in otra.headers  # vencida: se evalúa (y se sobrescribe)
+    assert "idempotent-replay" not in otra.headers
     (fila,) = await _claves(sesion)
     assert fila.creada_en > datetime.now(UTC) - timedelta(hours=1)
 
@@ -223,3 +227,74 @@ async def test_dos_peticiones_simultaneas_con_la_misma_clave_ejecutan_una(
     confirmaciones = [r for r in resultados if isinstance(r, orden.Confirmacion)]
     assert sorted(c.repetida for c in confirmaciones) == [False, True]
     assert confirmaciones[0].cuerpo == confirmaciones[1].cuerpo
+
+
+# ---------------------------------------------------------------------------
+# Ronda de revisión (A1): la tabla no crece sin tope
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.ac("AC-11.1")
+async def test_clave_nueva_sobre_orden_ya_confirmada_no_crea_fila(
+    cliente: AsyncClient, sesion: AsyncSession, mesa: Mesa, platillo: Platillo
+) -> None:
+    ana, _beto = await comensales(cliente, mesa.codigo_publico, 2)  # Beto retiene la comanda
+    await agregar(cliente, ana, platillo.id)
+    assert (await confirmar(cliente, ana, CLAVE)).status_code == 200
+    antes = len(await _claves(sesion))
+    for n in range(5):
+        respuesta = await confirmar(cliente, ana, f"otra-{n}")
+        assert respuesta.status_code == 200
+        assert respuesta.json()["estado"] == "confirmada"
+    assert len(await _claves(sesion)) == antes == 1
+
+
+@pytest.mark.ac("AC-11.1")
+async def test_veinte_transiciones_dejan_como_mucho_tres_claves(
+    cliente: AsyncClient, sesion: AsyncSession, mesa: Mesa, platillo: Platillo
+) -> None:
+    ana, _beto = await comensales(cliente, mesa.codigo_publico, 2)
+    await agregar(cliente, ana, platillo.id)
+    for n in range(20):
+        assert (await confirmar(cliente, ana, f"intento-{n}")).status_code == 200
+        assert (await deshacer(cliente, ana)).status_code == 200
+    claves = await _claves(sesion)
+    assert len(claves) == idempotencia.MAX_CLAVES_POR_AMBITO == 3
+    # Se quedan las más recientes: la última repite, la primera ya no.
+    assert (await confirmar(cliente, ana, "intento-19")).headers["idempotent-replay"] == "true"
+    assert "idempotent-replay" not in (await confirmar(cliente, ana, "intento-0")).headers
+
+
+async def test_la_purga_vacia_mas_de_un_lote(
+    sesion: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    vieja = datetime.now(UTC) - timedelta(hours=30)
+    for n in range(7):
+        await idempotencia.guardar(sesion, f"prueba_purga:{n}", f"k{n}", 200, {"n": n}, ahora=vieja)
+    await sesion.commit()
+    monkeypatch.setattr(idempotencia, "purga", idempotencia.TurnoDePurga())
+    await idempotencia.purgar_si_toca(sesion, lote=2)
+    restantes = await sesion.scalar(
+        select(func.count())
+        .select_from(ClaveIdempotencia)
+        .where(ClaveIdempotencia.ambito.like("prueba_purga:%"))
+    )
+    assert restantes == 0  # 4 lotes de 2, no uno solo
+
+
+async def test_la_purga_se_detiene_al_agotar_su_plazo(
+    sesion: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    vieja = datetime.now(UTC) - timedelta(hours=30)
+    for n in range(7):
+        await idempotencia.guardar(sesion, f"prueba_plazo:{n}", f"k{n}", 200, {}, ahora=vieja)
+    await sesion.commit()
+    monkeypatch.setattr(idempotencia, "purga", idempotencia.TurnoDePurga())
+    tiempo = iter([0.0, 5.0, 10.0, 15.0])  # el plazo (2 s) se agota tras el primer lote
+    await idempotencia.purgar_si_toca(sesion, lote=2, reloj=lambda: next(tiempo))
+    restantes = await sesion.scalar(
+        select(func.count())
+        .select_from(ClaveIdempotencia)
+        .where(ClaveIdempotencia.ambito.like("prueba_plazo:%"))
+    )
+    assert restantes == 5

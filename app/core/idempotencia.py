@@ -10,8 +10,12 @@ el primer intento y el reintento: la repetición devuelve lo guardado, no un 409
   con la misma clave no se ven, y la de un comensal no sirve para otra ruta.
 - **`clave`** es el SHA-256 en hexadecimal (64 caracteres) de la cabecera, nunca la cabecera: la
   columna admite 80 caracteres y lo que manda el cliente no llega a la base tal cual.
-- Sólo se guardan las respuestas que **terminaron bien**: un 409 (orden vacía) o un 410 no se
-  guardan, y el reintento con la misma clave se vuelve a evaluar.
+- Sólo se guardan las respuestas que **terminaron bien y cambiaron algo**: un 409 (orden vacía)
+  o un 410 no se guardan, y el reintento con la misma clave se vuelve a evaluar; tampoco una
+  clave nueva sobre una orden ya confirmada (no hizo nada). Cada ámbito guarda como mucho
+  `MAX_CLAVES_POR_AMBITO` filas: al guardar se recortan las más viejas en la misma transacción.
+- **Una clave es de un intento**: reutilizarla en otra ronda repite el cuerpo viejo y no confirma
+  nada. El teléfono usa una clave nueva por intento de confirmar (la repite sólo al reintentar).
 - **Quien guarda ya serializa al dueño del ámbito** (confirmar toma `FOR UPDATE` de la sesión):
   busca la clave antes del candado (la repetición no espera ni comprueba nada) y **otra vez con el
   candado**, porque dos peticiones simultáneas con la misma clave pasan las dos la primera
@@ -20,7 +24,8 @@ el primer intento y el reintento: la repetición devuelve lo guardado, no un 409
 **Purga** (03 §7: 24 h): una fila vencida no cuenta como repetición y se sobrescribe al guardar;
 además `purgar` borra en lotes las vencidas. No hay una tarea de fondo propia: `purga.toca()`
 deja pasar una purga por worker cada `INTERVALO_PURGA` (1 h) y la corre quien escribe, después
-de su `commit()` y en su propia transacción; un fallo de la purga nunca tumba la escritura. Sin
+de su `commit()`: lotes de `LOTE_PURGA` hasta vaciar lo vencido o agotar
+`PLAZO_PURGA_SEGUNDOS`; un fallo de la purga nunca tumba la escritura. Sin
 escrituras no se crean filas, así que no hace falta purgar.
 
 Sin FastAPI (regla dura 2): la ruta lee la cabecera y la pasa como texto.
@@ -48,6 +53,14 @@ log = logging.getLogger("carta.idempotencia")
 VIGENCIA = timedelta(hours=24)  # 03 §2.3 y §7
 INTERVALO_PURGA_SEGUNDOS = 3600.0  # 03 §7: purga horaria
 LOTE_PURGA = 1000
+# Tope de claves vivas por ámbito (revisión A1 de T-3.2). Una clave sólo se guarda cuando la
+# petición cambió algo (confirmar: la orden pasó de `armando` a `confirmada`), así que cada fila es
+# una ronda distinta del miembro; el teléfono sólo reintenta la última (o la penúltima, si se
+# cruzó un reintento con una ronda nueva). Tres alcanzan y acotan la tabla aunque alguien
+# confirme y deshaga en bucle: como mucho 3 filas por comensal.
+MAX_CLAVES_POR_AMBITO = 3
+# La purga vacía lo vencido en lotes hasta este plazo total; lo que quede, en la siguiente hora.
+PLAZO_PURGA_SEGUNDOS = 2.0
 CABECERA_REPETICION = "Idempotent-Replay"
 
 
@@ -123,6 +136,18 @@ async def guardar(
             where=ClaveIdempotencia.creada_en <= momento - VIGENCIA,
         )
     )
+    # Recorte del ámbito a las `MAX_CLAVES_POR_AMBITO` más recientes (revisión A1).
+    recientes = (
+        select(ClaveIdempotencia.clave)
+        .where(ClaveIdempotencia.ambito == ambito_)
+        .order_by(ClaveIdempotencia.creada_en.desc(), ClaveIdempotencia.clave)
+        .limit(MAX_CLAVES_POR_AMBITO)
+    )
+    await sesion.execute(
+        delete(ClaveIdempotencia)
+        .where(ClaveIdempotencia.ambito == ambito_, ClaveIdempotencia.clave.not_in(recientes))
+        .execution_options(synchronize_session=False)
+    )
 
 
 async def purgar(
@@ -171,13 +196,26 @@ class TurnoDePurga:
 purga = TurnoDePurga()
 
 
-async def purgar_si_toca(sesion: AsyncSession) -> None:
-    """Después del `commit()` de quien escribe: purga una vez por hora y por worker. Un fallo
-    se registra y se deshace; nunca sube a la ruta."""
+async def purgar_si_toca(
+    sesion: AsyncSession,
+    *,
+    plazo: float = PLAZO_PURGA_SEGUNDOS,
+    lote: int = LOTE_PURGA,
+    reloj: Callable[[], float] = time.monotonic,
+) -> None:
+    """Después del `commit()` de quien escribe: una vez por hora y por worker, lotes hasta
+    vaciar lo vencido o agotar `plazo` (revisión A1). Un fallo se registra y se deshace; nunca
+    sube a la ruta."""
     if not purga.toca():
         return
+    limite = reloj() + plazo
+    borradas = 0
     try:
-        borradas = await purgar(sesion)
+        while True:
+            n = await purgar(sesion, lote=lote)
+            borradas += n
+            if n < lote or reloj() >= limite:
+                break
     except Exception:
         await sesion.rollback()
         log.exception("idempotencia: la purga falló; se reintenta en la siguiente hora")

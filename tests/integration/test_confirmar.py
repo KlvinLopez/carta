@@ -302,3 +302,108 @@ async def test_items_de_cada_miembro_solo_de_su_orden_viva(
         "items": [{"platillo_id": str(flan_id), "nombre": "Flan", "cantidad": 1, "notas": None}],
     }
     assert (por_id[yo_c]["estado"], por_id[yo_c]["items"]) == ("armando", None)
+
+
+# ---------------------------------------------------------------------------
+# Ronda de revisión
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.ac("AC-12.1")
+async def test_estado_no_lista_items_de_retirados_ni_flotantes(
+    cliente: AsyncClient, sesion: AsyncSession, mesa: Mesa, platillo: Platillo
+) -> None:
+    """A2: tres comensales con un ítem; Caro pasa a `retirado` y Beto a `flotante`. El
+    retirado no sale; el flotante sale con `estado = flotante` (como publica `EstadoMiembro`)
+    y sin ítems; ninguno cuenta en `listos` ni en `total_miembros`, y el ETag cambia."""
+    ana, beto, caro = await comensales(cliente, mesa.codigo_publico, 3)
+    for token in (ana, beto, caro):
+        await agregar(cliente, token, platillo.id)
+    antes = await cliente.get(f"{P}/sesion", headers=con_token(ana))
+    assert antes.json()["total_miembros"] == 3
+    yo_beto, yo_caro = [
+        (await cliente.get(f"{P}/sesion", headers=con_token(t))).json()["yo"] for t in (beto, caro)
+    ]
+    await sesion.execute(
+        text("UPDATE miembro_sesion SET estado = 'retirado', retirado_en = now() WHERE id = :m"),
+        {"m": yo_caro},
+    )
+    await sesion.execute(
+        text("UPDATE miembro_sesion SET estado = 'flotante' WHERE id = :m"), {"m": yo_beto}
+    )
+    await sesion.commit()
+    servicio_sesion.cache_estados.invalidar(UUID(antes.json()["id"]))
+
+    despues = await cliente.get(
+        f"{P}/sesion", headers={**con_token(ana), "If-None-Match": antes.headers["etag"]}
+    )
+    assert despues.status_code == 200
+    estado = despues.json()
+    ids = [m["id"] for m in estado["miembros"]]
+    assert yo_caro not in ids
+    flotante = next(m for m in estado["miembros"] if m["id"] == yo_beto)
+    assert (flotante["estado"], flotante["items"]) == ("flotante", None)
+    assert (estado["listos"], estado["total_miembros"]) == (0, 1)
+    armando_con_items = [m for m in estado["miembros"] if m["estado"] == "armando" and m["items"]]
+    assert [m["id"] for m in armando_con_items] == [estado["yo"]]
+    # Ana confirma: con los demás fuera de la mesa, su ronda sale sola.
+    assert (await confirmar(cliente, ana)).json()["estado"] == "enviada"
+
+
+@pytest.mark.ac("AC-11.1")
+async def test_reconfirmar_tras_comanda_sin_clave_no_dice_orden_vacia(
+    cliente: AsyncClient, mesa: Mesa, platillo: Platillo
+) -> None:
+    """A4: quien disparó la comanda y perdió la respuesta (o tocó dos veces) ve que ya salió."""
+    (ana,) = await comensales(cliente, mesa.codigo_publico, 1)
+    await agregar(cliente, ana, platillo.id)
+    assert (await confirmar(cliente, ana)).json()["estado"] == "enviada"
+    otra = await confirmar(cliente, ana)
+    assert codigo(otra) == (409, "SESION_YA_ENVIADA")
+
+
+@pytest.mark.ac("AC-10.2")
+async def test_las_rutas_de_items_responden_la_orden_que_tocaron(
+    cliente: AsyncClient, mesa: Mesa, platillo: Platillo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """B1: la ruta no relee «mi orden viva» después del `commit()`. Si otra petición del mismo
+    teléfono la hubiera enviado entre medio, la relectura daba `None` y la ruta un 500 con la
+    escritura ya guardada."""
+    from app.services import orden as servicio_orden
+
+    async def ya_enviada(*_: object, **__: object) -> None:
+        return None
+
+    monkeypatch.setattr(servicio_orden, "mi_orden", ya_enviada)
+    (ana,) = await comensales(cliente, mesa.codigo_publico, 1)
+    agregado = await agregar(cliente, ana, platillo.id)
+    assert agregado.status_code == 201, agregado.text
+    item_id = agregado.json()["items"][0]["id"]
+    cambiado = await cliente.patch(
+        f"{P}/orden/items/{item_id}", json={"cantidad": 2}, headers=con_token(ana)
+    )
+    assert (cambiado.status_code, cambiado.json()["subtotal"]) == (200, 200.0)
+    quitado = await cliente.delete(f"{P}/orden/items/{item_id}", headers=con_token(ana))
+    assert (quitado.status_code, quitado.json()["items"]) == (200, [])
+
+
+@pytest.mark.ac("AC-10.1")
+@pytest.mark.parametrize("beto_confirmo", [False, True])
+async def test_un_item_ajeno_es_404_aunque_tenga_orden_propia(
+    cliente: AsyncClient, mesa: Mesa, platillo: Platillo, beto_confirmo: bool
+) -> None:
+    """B3: Beto tiene su propia orden (armando o confirmada) y apunta al ítem de Ana: 404, nunca
+    403 (regla dura 6), y el ítem de Ana no cambia."""
+    ana, beto, _caro = await comensales(cliente, mesa.codigo_publico, 3)  # Caro retiene la ronda
+    item_ana = (await agregar(cliente, ana, platillo.id)).json()["items"][0]["id"]
+    await agregar(cliente, beto, platillo.id)
+    if beto_confirmo:
+        assert (await confirmar(cliente, beto)).json()["estado"] == "confirmada"
+    cambio = await cliente.patch(
+        f"{P}/orden/items/{item_ana}", json={"cantidad": 9}, headers=con_token(beto)
+    )
+    assert codigo(cambio) == (404, "RECURSO_NO_ENCONTRADO")
+    borrado = await cliente.delete(f"{P}/orden/items/{item_ana}", headers=con_token(beto))
+    assert codigo(borrado) == (404, "RECURSO_NO_ENCONTRADO")
+    mia = (await cliente.get(f"{P}/sesion", headers=con_token(ana))).json()["mi_orden"]
+    assert [(i["id"], i["cantidad"]) for i in mia["items"]] == [(item_ana, 1)]

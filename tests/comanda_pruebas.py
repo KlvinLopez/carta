@@ -4,6 +4,7 @@ para las carreras de dos conexiones (`mesa_confirmada`, para la fixture `mesa_re
 
 from __future__ import annotations
 
+import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -102,8 +103,12 @@ async def mesa_confirmada(motor_pruebas: AsyncEngine) -> AsyncIterator[MesaReal]
     """Restaurante, mesa y platillo confirmados; al final se desbloquean y borran las órdenes
     (INV-3 no deja borrar una bloqueada) y el restaurante arrastra lo demás."""
     fabrica = async_sessionmaker(motor_pruebas, expire_on_commit=False)
+    # Restos de una corrida interrumpida (más de 10 min): tumbarían pruebas que cuentan filas.
+    await borrar_por_prefijo(fabrica, PREFIJO_CARRERA, viejos=True)
     async with fabrica() as s:
-        restaurante = Restaurante(nombre="Carrera comanda", slug=f"carrera-cmd-{uuid4().hex[:8]}")
+        restaurante = Restaurante(
+            nombre="Carrera comanda", slug=f"{PREFIJO_CARRERA}{os.getpid()}-{uuid4().hex[:8]}"
+        )
         s.add(restaurante)
         await s.flush()
         mesa = Mesa(restaurante_id=restaurante.id, numero=1, codigo_publico=codigo_de_mesa())
@@ -122,7 +127,29 @@ async def mesa_confirmada(motor_pruebas: AsyncEngine) -> AsyncIterator[MesaReal]
         yield MesaReal(fabrica, restaurante.id, mesa, platillo.id)
     finally:
         servicio_sesion.cache_estados.vaciar()
-        await borrar_restaurante(fabrica, restaurante.id)
+        # Por prefijo de este proceso: también lo que una prueba anterior no pudo borrar
+        # (revisión B6 de T-3.2), sin tocar lo de otra corrida simultánea.
+        await borrar_por_prefijo(fabrica, f"{PREFIJO_CARRERA}{os.getpid()}-")
+
+
+PREFIJO_CARRERA = "carrera-cmd-"
+
+
+async def borrar_por_prefijo(
+    fabrica: async_sessionmaker[AsyncSession], prefijo: str, *, viejos: bool = False
+) -> None:
+    """Borra los restaurantes cuyo `slug` empieza con `prefijo` (con `viejos`, sólo los de hace
+    más de 10 min), cada uno con `borrar_restaurante`."""
+    antiguedad = " AND creado_en < now() - interval '10 minutes'" if viejos else ""
+    async with fabrica() as s:
+        ids = (
+            await s.scalars(
+                text(f"SELECT id FROM restaurante WHERE slug LIKE :p{antiguedad}"),
+                {"p": prefijo.replace("_", r"\_") + "%"},
+            )
+        ).all()
+    for rid in ids:
+        await borrar_restaurante(fabrica, rid)
 
 
 async def borrar_restaurante(fabrica: async_sessionmaker[AsyncSession], rid: UUID) -> None:

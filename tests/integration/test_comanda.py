@@ -19,6 +19,7 @@ from httpx import AsyncClient
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
+from app.core.errores import ErrorCarta
 from app.core.seguridad import Invitado
 from app.db.models import (
     Comanda,
@@ -155,6 +156,53 @@ async def test_la_comanda_no_se_pierde(
             )
 
 
+@pytest.mark.ac("AC-12.1")
+async def test_la_orden_confirmada_de_un_retirado_no_entra_en_la_comanda(
+    cliente: AsyncClient, sesion: AsyncSession, mesa: Mesa, platillo: Platillo
+) -> None:
+    """B4: Caro confirma, el personal la retira; Ana y Beto confirman. La comanda lleva sus dos
+    órdenes y la de Caro se queda `confirmada` (la resuelve T-3.11)."""
+    ana, beto, caro = await comensales(cliente, mesa.codigo_publico, 3)
+    orden_caro = (await pedir_y_confirmar(cliente, caro, platillo.id)).json()["id"]
+    yo_caro = await _yo(cliente, caro)
+    await sesion.execute(
+        text("UPDATE miembro_sesion SET estado = 'retirado', retirado_en = now() WHERE id = :m"),
+        {"m": yo_caro["miembro"]},
+    )
+    await sesion.commit()
+    await pedir_y_confirmar(cliente, ana, platillo.id)
+    assert (await pedir_y_confirmar(cliente, beto, platillo.id)).json()["estado"] == "enviada"
+    (comanda,) = await comandas_de(sesion, yo_caro["sesion"])
+    assert comanda.num_comensales == 2
+    ordenes = (
+        await sesion.scalars(
+            select(ComandaOrden.orden_id).where(ComandaOrden.comanda_id == comanda.id)
+        )
+    ).all()
+    assert len(ordenes) == 2 and UUID(orden_caro) not in ordenes
+    de_caro = await sesion.get(OrdenPersonal, UUID(orden_caro), populate_existing=True)
+    assert de_caro is not None and de_caro.estado == "confirmada"
+
+
+@pytest.mark.ac("AC-12.1")
+async def test_cuenta_cerrada_en_basta_aunque_el_estado_diga_activo(
+    cliente: AsyncClient, sesion: AsyncSession, mesa: Mesa, platillo: Platillo
+) -> None:
+    """B5: Caro tiene `cuenta_cerrada_en` con `estado = 'activo'` (la base lo admite) y no
+    pidió nada: no es activa y no detiene la ronda 1 de Ana y Beto."""
+    ana, beto, caro = await comensales(cliente, mesa.codigo_publico, 3)
+    yo_caro = await _yo(cliente, caro)
+    await sesion.execute(
+        text("UPDATE miembro_sesion SET cuenta_cerrada_en = now() WHERE id = :m"),
+        {"m": yo_caro["miembro"]},
+    )
+    await sesion.commit()
+    await pedir_y_confirmar(cliente, ana, platillo.id)
+    assert (await pedir_y_confirmar(cliente, beto, platillo.id)).json()["estado"] == "enviada"
+    (comanda,) = await comandas_de(sesion, yo_caro["sesion"])
+    assert comanda.num_comensales == 2
+
+
 # ---------------------------------------------------------------------------
 # Carreras con dos conexiones reales
 # ---------------------------------------------------------------------------
@@ -229,3 +277,50 @@ async def test_rondas_simultaneas_no_repiten_secuencia(mesa_real: MesaReal) -> N
             )
         )
     assert pendientes == 0
+
+
+@pytest.mark.ac("AC-11.3")
+async def test_deshacer_y_la_confirmacion_que_cierra_la_ronda_no_se_cruzan(
+    mesa_real: MesaReal,
+) -> None:
+    """B2: Ana ya confirmó; Beto confirma mientras Ana deshace (dos conexiones). Gane quien
+    gane, nunca sale una comanda con la orden de Ana en `armando`: o Ana deshizo antes (no hay
+    comanda) o la comanda salió con las dos y Ana recibe `SESION_YA_ENVIADA`."""
+    for _ in range(5):
+        ana = await mesa_real.comensal()
+        beto = await mesa_real.comensal()
+        await mesa_real.agregar(ana)
+        await mesa_real.agregar(beto)
+        await mesa_real.confirmar(ana)
+
+        async def deshacer_ana(invitado: Invitado = ana) -> object:
+            async with mesa_real.fabrica() as s:
+                return await orden.deshacer(s, invitado)
+
+        resultados = await asyncio.gather(
+            mesa_real.confirmar(beto), deshacer_ana(), return_exceptions=True
+        )
+        confirmacion, deshecha = resultados
+        assert isinstance(confirmacion, orden.Confirmacion), confirmacion
+        async with mesa_real.fabrica() as s:
+            filas = (
+                await s.execute(
+                    select(OrdenPersonal.miembro_id, OrdenPersonal.estado)
+                    .join(ComandaOrden, ComandaOrden.orden_id == OrdenPersonal.id)
+                    .where(OrdenPersonal.sesion_id == ana.sesion_id)
+                )
+            ).all()
+        assert all(estado == "enviada" for _, estado in filas), filas
+        if confirmacion.comanda_id is None:  # Ana deshizo primero
+            assert isinstance(deshecha, orden.OrdenDeMiembro) and deshecha.estado == "armando"
+        else:  # la comanda salió primero, con las dos órdenes
+            assert {m for m, _ in filas} >= {ana.miembro_id, beto.miembro_id}
+            assert isinstance(deshecha, ErrorCarta) and deshecha.codigo == "SESION_YA_ENVIADA"
+        # Mesa nueva para la siguiente vuelta: se cierra la sesión.
+        async with mesa_real.fabrica() as s:
+            await s.execute(
+                text("UPDATE sesion_grupal SET estado = 'cerrada', fin = now() WHERE id = :s"),
+                {"s": ana.sesion_id},
+            )
+            await s.commit()
+        servicio_sesion.cache_estados.vaciar()

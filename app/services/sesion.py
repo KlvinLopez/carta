@@ -85,6 +85,9 @@ from app.services import mesas
 log = logging.getLogger("carta.sesion")
 
 ESTADOS_VIVOS = ("activa", "lista_para_enviar")
+# Miembros sin lugar en la mesa (Spec 001): no cuentan como activos ni en «N de M listos».
+# `app.services.orden` usa la misma constante.
+ESTADOS_MIEMBRO_SIN_LUGAR = ("retirado", "flotante")
 MAX_MIEMBROS = 12  # AC-02.5
 INACTIVIDAD_MAXIMA = timedelta(hours=3)  # AC-02.4
 VIDA_ESTADO_SEGUNDOS = 2.0  # 02 §6: sin la escucha de avisos de este worker
@@ -524,29 +527,43 @@ async def leer_estado(sesion: AsyncSession, sesion_id: UUID) -> FotoEstado:
     miembros = await _miembros(sesion, sesion_id)
     # `listo` = confirmó su orden viva (Fase 3; INV-2: una orden viva por miembro).
     ordenes, listos = await _ordenes_vivas(sesion, sesion_id)
+    # Lo público cuenta sólo a quien sigue en la mesa (revisión A2 de T-3.2, enmienda de
+    # AC-12.1): un retirado no sale en la lista; un flotante sale con `estado = flotante`, como
+    # publica el contrato (`EstadoMiembro`), sin ítems y sin contar en «N de M listos». Así un
+    # retirado con su orden a medias no deja a la mesa «armando» (`fase.ts`). `FotoEstado`
+    # sigue guardando a todos: decide el 401 y el `fin` de la línea.
+    en_la_mesa = [m for m in miembros if m.estado not in ESTADOS_MIEMBRO_SIN_LUGAR]
+    visibles = [m for m in miembros if m.estado != "retirado"]
+
+    def items_de(m: MiembroSesion) -> list[dict[str, Any]] | None:
+        # Sólo la ronda en curso (armando o confirmada): lo enviado está en `comandas`; `None`
+        # sin orden viva (nota de la maestra del 5 de diciembre).
+        if m.estado in ESTADOS_MIEMBRO_SIN_LUGAR or m.id not in ordenes:
+            return None
+        claves = ("platillo_id", "nombre", "cantidad", "notas")
+        return [{k: i[k] for k in claves} for i in ordenes[m.id]["items"]]
+
+    def estado_de(m: MiembroSesion) -> str:
+        if m.estado == "flotante":
+            return "flotante"
+        return "listo" if m.id in listos else "armando"
+
     contenido: dict[str, Any] = {
         "id": str(grupal.id),
         "estado": grupal.estado,
         "mesa": {"numero": mesa.numero, "capacidad": mesa.capacidad},
-        "listos": sum(1 for m in miembros if m.id in listos),
-        "total_miembros": len(miembros),
+        "listos": sum(1 for m in en_la_mesa if m.id in listos),
+        "total_miembros": len(en_la_mesa),
         "miembros": [
             {
                 "id": str(m.id),
                 "alias": m.alias or "Comensal",
                 "color_avatar": (m.color_avatar or COLORES[0]).upper(),
                 "rol": m.rol,
-                "estado": "listo" if m.id in listos else "armando",
-                # Sólo la ronda en curso (armando o confirmada): lo enviado está en `comandas`.
-                # `None` sin orden viva (T-3.2, nota de la maestra del 5 de diciembre).
-                "items": [
-                    {k: i[k] for k in ("platillo_id", "nombre", "cantidad", "notas")}
-                    for i in ordenes[m.id]["items"]
-                ]
-                if m.id in ordenes
-                else None,
+                "estado": estado_de(m),
+                "items": items_de(m),
             }
-            for m in miembros
+            for m in visibles
         ],
         "comandas": await _comandas(sesion, sesion_id),
     }

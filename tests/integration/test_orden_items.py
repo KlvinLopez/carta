@@ -39,12 +39,13 @@ async def test_agregar_responde_mi_orden_con_el_precio_de_la_base(
 
 
 @pytest.mark.ac("AC-10.1")
+@pytest.mark.parametrize("campo", ["precio_unitario", "precio", "precio_centavos", "subtotal"])
 async def test_un_precio_en_el_cuerpo_es_422(
-    cliente: AsyncClient, mesa: Mesa, platillo: Platillo
+    cliente: AsyncClient, mesa: Mesa, platillo: Platillo, campo: str
 ) -> None:
     """Regla dura 4: el esquema no tiene precio y un campo de más es 422, nunca se usa."""
     (token,) = await comensales(cliente, mesa.codigo_publico, 1)
-    respuesta = await agregar(cliente, token, platillo.id, precio_unitario=1)
+    respuesta = await agregar(cliente, token, platillo.id, **{campo: 1})
     assert respuesta.status_code == 422
 
 

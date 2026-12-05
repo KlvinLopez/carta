@@ -303,8 +303,10 @@ async def test_retirar_al_comensal_cierra_su_linea_en_el_siguiente_aviso(
         assert fin.evento == "fin" and fin.datos == {"evento": "fin", "motivo": "retirado"}
         await linea_beto.esperar_fin()
         assert linea_beto.mensajes.empty()  # nada más después del fin
-        # Ana sigue en la mesa: su línea no recibe `fin` (su versión no cambió: la foto aún
-        # no distingue retirados, T-3.8).
+        # Ana sigue en la mesa: su línea no recibe `fin`, sólo un `cambio` (desde la ronda de
+        # T-3.2 la foto ya no lista al retirado ni lo cuenta en `total_miembros`).
+        cambio = await linea_ana.siguiente()
+        assert cambio.evento == "cambio"
         await linea_ana.nada_en(0.5)
         assert not linea_ana.terminada
     finally:

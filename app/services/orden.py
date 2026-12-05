@@ -131,7 +131,7 @@ ESTADOS_CUENTA_CERRADA_MESA = ("cuenta_cerrada", "pagada")
 # Estados del miembro: `activo` («pidiendo») y `desconectado` (Fase 1) piden; con la cuenta
 # cerrada o pagada, 409 `CUENTA_CERRADA`; sin lugar (retirado, flotante), 403 `FUERA_DE_LA_MESA`.
 ESTADOS_MIEMBRO_PIDE = ("activo", "desconectado")
-ESTADOS_MIEMBRO_SIN_LUGAR = ("retirado", "flotante")
+ESTADOS_MIEMBRO_SIN_LUGAR = servicio_sesion.ESTADOS_MIEMBRO_SIN_LUGAR
 ESTADOS_ORDEN_VIVA = ("armando", "confirmada")  # `uq_orden_viva_por_miembro`
 
 INTERBLOQUEO = "40P01"
@@ -502,19 +502,33 @@ async def modificar(
 
     async def cuerpo() -> ItemOrden:
         contexto = await bloquear_para_pedir(sesion, invitado)
-        orden, item = await _item_de_mi_orden(sesion, contexto, item_id)
-        if nueva_cantidad is not None:
-            if nueva_cantidad > item.cantidad:
-                await _platillo_para_pedir(sesion, contexto.grupal.restaurante_id, item.platillo_id)
-            item.cantidad = nueva_cantidad
-            item.subtotal = _subtotal(item.precio_unitario, nueva_cantidad)
-        if not isinstance(nuevas_notas, EllipsisType):
-            item.notas = nuevas_notas
-        await recalcular_total(sesion, orden)
-        contexto.grupal.ultima_actividad_en = ahora or _ahora()
+        orden = await _modificar_en(sesion, contexto, item_id, nueva_cantidad, nuevas_notas, ahora)
+        item = await sesion.get(ItemOrden, item_id)
+        assert item is not None and item.orden_id == orden.id
         return item
 
     return await _una_transaccion(sesion, invitado, cuerpo)
+
+
+async def _modificar_en(
+    sesion: AsyncSession,
+    contexto: Contexto,
+    item_id: UUID,
+    nueva_cantidad: int | None,
+    nuevas_notas: str | None | EllipsisType,
+    ahora: datetime | None,
+) -> OrdenPersonal:
+    orden, item = await _item_de_mi_orden(sesion, contexto, item_id)
+    if nueva_cantidad is not None:
+        if nueva_cantidad > item.cantidad:
+            await _platillo_para_pedir(sesion, contexto.grupal.restaurante_id, item.platillo_id)
+        item.cantidad = nueva_cantidad
+        item.subtotal = _subtotal(item.precio_unitario, nueva_cantidad)
+    if not isinstance(nuevas_notas, EllipsisType):
+        item.notas = nuevas_notas
+    await recalcular_total(sesion, orden)
+    contexto.grupal.ultima_actividad_en = ahora or _ahora()
+    return orden
 
 
 async def quitar(
@@ -525,11 +539,69 @@ async def quitar(
 
     async def cuerpo() -> OrdenPersonal:
         contexto = await bloquear_para_pedir(sesion, invitado)
-        orden, item = await _item_de_mi_orden(sesion, contexto, item_id)
-        await sesion.delete(item)
-        await recalcular_total(sesion, orden)
-        contexto.grupal.ultima_actividad_en = ahora or _ahora()
-        return orden
+        return await _quitar_en(sesion, contexto, item_id, ahora)
+
+    return await _una_transaccion(sesion, invitado, cuerpo)
+
+
+async def _quitar_en(
+    sesion: AsyncSession, contexto: Contexto, item_id: UUID, ahora: datetime | None
+) -> OrdenPersonal:
+    orden, item = await _item_de_mi_orden(sesion, contexto, item_id)
+    await sesion.delete(item)
+    await recalcular_total(sesion, orden)
+    contexto.grupal.ultima_actividad_en = ahora or _ahora()
+    return orden
+
+
+async def agregar_y_leer(
+    sesion: AsyncSession,
+    invitado: Invitado,
+    platillo_id: UUID,
+    cantidad: int = 1,
+    notas: str | None = None,
+) -> OrdenDeMiembro:
+    """`agregar` para la ruta: responde la orden que se tocó leída **en la misma transacción**
+    (revisión B1: releer la orden viva después del `commit()` daba 500 si otra petición del
+    mismo miembro la confirmaba y enviaba entre medio)."""
+    cantidad = _validar_cantidad(cantidad)
+    notas = _validar_notas(notas)
+
+    async def cuerpo() -> OrdenDeMiembro:
+        contexto = await bloquear_para_pedir(sesion, invitado)
+        item = await insertar_item(sesion, contexto, platillo_id, cantidad, notas)
+        return await leer_orden(sesion, item.orden_id)
+
+    return await _una_transaccion(sesion, invitado, cuerpo)
+
+
+async def modificar_y_leer(
+    sesion: AsyncSession,
+    invitado: Invitado,
+    item_id: UUID,
+    *,
+    cantidad: int | None = None,
+    notas: str | None | EllipsisType = ...,
+) -> OrdenDeMiembro:
+    """`modificar` para la ruta, con la orden leída en la misma transacción (revisión B1)."""
+    nueva_cantidad = None if cantidad is None else _validar_cantidad(cantidad)
+    nuevas_notas = notas if isinstance(notas, EllipsisType) else _validar_notas(notas)
+
+    async def cuerpo() -> OrdenDeMiembro:
+        contexto = await bloquear_para_pedir(sesion, invitado)
+        orden = await _modificar_en(sesion, contexto, item_id, nueva_cantidad, nuevas_notas, None)
+        return await leer_orden(sesion, orden.id)
+
+    return await _una_transaccion(sesion, invitado, cuerpo)
+
+
+async def quitar_y_leer(sesion: AsyncSession, invitado: Invitado, item_id: UUID) -> OrdenDeMiembro:
+    """`quitar` para la ruta, con la orden leída en la misma transacción (revisión B1)."""
+
+    async def cuerpo() -> OrdenDeMiembro:
+        contexto = await bloquear_para_pedir(sesion, invitado)
+        orden = await _quitar_en(sesion, contexto, item_id, None)
+        return await leer_orden(sesion, orden.id)
 
     return await _una_transaccion(sesion, invitado, cuerpo)
 
@@ -713,8 +785,8 @@ async def enviar_si_todos_listos(
     `desconectado`, sin cuenta cerrada); nunca retirados, flotantes ni cuentas cerradas.
     **Ronda 1** (la sesión aún no tiene comandas): todos los activos con su orden confirmada, el
     «3 de 4 listos» de AC-11.4. **Rondas siguientes** (AC-29.2, AC-12.4: «el tardío pide
-    aparte»): sólo los activos que abrieron una orden en esta ronda; quien no pide nada no
-    detiene a los demás. Entran a la comanda todas las órdenes confirmadas de la sesión cuyo
+    aparte»): sólo los activos con una orden de esta ronda **con al menos un ítem vigente**;
+    quien no pide nada (o abrió una orden y la vació) no detiene a los demás. Entran a la comanda todas las órdenes confirmadas de la sesión cuyo
     miembro sigue en la mesa (no retirado ni flotante) y pasan a `enviada` (bloqueadas, INV-3):
     deshacer ya no es posible (AC-11.3) y la orden siguiente de ese miembro abre otra ronda
     (`uq_orden_viva_por_miembro` sólo cubre `armando` y `confirmada`)."""
@@ -747,7 +819,23 @@ async def enviar_si_todos_listos(
     hubo_comanda = await sesion.scalar(
         select(Comanda.id).where(Comanda.sesion_id == grupal.id).limit(1)
     )
-    participantes = pidiendo if hubo_comanda is None else {o.miembro_id for o in vivas} & pidiendo
+    if hubo_comanda is None:
+        participantes = pidiendo
+    else:
+        # Una orden abierta sin ítems vigentes no es pedir: no detiene la ronda (revisión A3).
+        con_items = set(
+            (
+                await sesion.scalars(
+                    select(ItemOrden.orden_id)
+                    .where(
+                        ItemOrden.orden_id.in_([o.id for o in vivas]),
+                        ItemOrden.estado == "vigente",
+                    )
+                    .distinct()
+                )
+            ).all()
+        )
+        participantes = {o.miembro_id for o in vivas if o.id in con_items} & pidiendo
     if not participantes <= {o.miembro_id for o in confirmadas}:
         return None
     total = sum((o.total for o in confirmadas), Decimal("0"))
@@ -826,11 +914,13 @@ async def confirmar(
     ítems vigentes (AC-11.2); 409 `PLATILLO_NO_DISPONIBLE` con `detalles.item_ids` si un platillo
     salió del menú o se agotó; pone los precios vigentes (`refrescar_precios`, AC-10.4) y
     congela: `estado = 'confirmada'` y `bloqueada` en la **misma** sentencia
-    (`ck_orden_bloqueada_coherente`). Una orden ya confirmada se devuelve tal cual (200).
+    (`ck_orden_bloqueada_coherente`). Una orden ya confirmada se devuelve tal cual (200); sin
+    orden viva, 409 `SESION_YA_ENVIADA` si la última ya salió en una comanda.
 
     Con `clave` (`Idempotency-Key`): una clave ya usada por este miembro devuelve la respuesta
     guardada sin tocar nada, aunque la cuenta se haya cerrado entre tanto
-    (`app.core.idempotencia`)."""
+    (`app.core.idempotencia`). Sólo se guarda la respuesta de la petición que congeló la orden.
+    Una clave es de un intento: reutilizarla en otra ronda repite el cuerpo viejo."""
     ambito = idempotencia.ambito(OPERACION_CONFIRMAR, invitado.miembro_id)
     if clave is not None:
         guardada = await idempotencia.buscar(sesion, ambito, clave, ahora=ahora)
@@ -845,9 +935,11 @@ async def confirmar(
                 return Confirmacion(guardada.respuesta, repetida=True)
         orden = await orden_viva(sesion, contexto.miembro.id)
         if orden is None:
-            raise orden_vacia()
+            # Quien confirmó el último y perdió la respuesta no ve «tu orden está vacía» (A4).
+            raise await _sin_orden_viva(sesion, contexto.miembro.id)
         cambios: list[CambioPrecio] = []
-        if orden.estado == "armando":
+        congelo = orden.estado == "armando"
+        if congelo:
             vigentes = await sesion.scalar(
                 select(func.count())
                 .select_from(ItemOrden)
@@ -866,7 +958,9 @@ async def confirmar(
             await sesion.flush()
         comanda = await enviar_si_todos_listos(sesion, contexto.grupal, ahora=ahora)
         respuesta = _orden_json(await leer_orden(sesion, orden.id), cambios)
-        if clave is not None:
+        # Sólo se guarda la petición que congeló la orden: una clave nueva sobre una orden ya
+        # confirmada no cambia nada y no deja fila (revisión A1: la tabla no crece sin tope).
+        if clave is not None and congelo:
             await idempotencia.guardar(sesion, ambito, clave, 200, respuesta, ahora=ahora)
         return Confirmacion(
             respuesta, repetida=False, comanda_id=None if comanda is None else comanda.id
@@ -876,6 +970,16 @@ async def confirmar(
     if clave is not None and not resultado.repetida:
         await idempotencia.purgar_si_toca(sesion)
     return resultado
+
+
+async def _sin_orden_viva(sesion: AsyncSession, miembro_id: UUID) -> ErrorCarta:
+    """409 `SESION_YA_ENVIADA` si el miembro ya tiene una orden enviada; si no, `ORDEN_VACIA`."""
+    enviada = await sesion.scalar(
+        select(OrdenPersonal.id)
+        .where(OrdenPersonal.miembro_id == miembro_id, OrdenPersonal.estado == "enviada")
+        .limit(1)
+    )
+    return sesion_ya_enviada() if enviada is not None else orden_vacia()
 
 
 async def deshacer(
@@ -891,15 +995,7 @@ async def deshacer(
         contexto = await bloquear_para_pedir(sesion, invitado, exclusivo=True)
         orden = await orden_viva(sesion, contexto.miembro.id)
         if orden is None:
-            enviada = await sesion.scalar(
-                select(OrdenPersonal.id)
-                .where(
-                    OrdenPersonal.miembro_id == contexto.miembro.id,
-                    OrdenPersonal.estado == "enviada",
-                )
-                .limit(1)
-            )
-            raise sesion_ya_enviada() if enviada is not None else orden_vacia()
+            raise await _sin_orden_viva(sesion, contexto.miembro.id)
         if orden.estado == "confirmada":
             orden.estado = "armando"
             orden.bloqueada = False
