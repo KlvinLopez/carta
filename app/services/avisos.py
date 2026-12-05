@@ -300,6 +300,8 @@ class Canal:
                     viejas.append(linea)  # entró después de que empezó esta lectura
                 except SinAcceso as sin_acceso:
                     linea.terminar(sin_acceso.motivo)
+                except Exception as error:  # una línea defectuosa no deja sin `cambio` al resto
+                    log.warning("avisos: una línea no recibió el cambio (%s)", type(error).__name__)
             if viejas and not await self._releer_para(clave, viejas) and not reintentada:
                 # Sin esto las recién llegadas se quedan sin `cambio` hasta su latido (revisión
                 # de T-2.8, C2): se vuelve a marcar la mesa una sola vez, con pausa.
@@ -330,6 +332,11 @@ class Canal:
                 linea.terminar("retirado")
             except SinAcceso as sin_acceso:
                 linea.terminar(sin_acceso.motivo)
+            except Exception as error:
+                # Revisión de T-2.8, ronda 3, B3: sin esto una línea defectuosa mataba la tarea
+                # de `_repartir` (nadie recoge su excepción) y las demás se quedaban sin `cambio`.
+                # Sólo el nombre del tipo, como en el bucle anterior a T-2.8.
+                log.warning("avisos: no se pudo releer el estado (%s)", type(error).__name__)
         return True
 
     def cancelar(self) -> None:

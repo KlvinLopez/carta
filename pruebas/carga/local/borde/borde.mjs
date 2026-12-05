@@ -8,6 +8,7 @@
 //   --prueba borde     COMENSALES teléfonos detrás de UNA IP, a través de Cloudflare: cada uno entra a
 //                      una mesa (códigos en --codigos, uno por línea, fuera del repositorio), pide el menú
 //                      y su estado cada 3 s durante --duracion s. Pasa si nadie recibe un 429.
+//   --prueba regla     Sólo la comprobación de antes de medir (abajo), sin carga: la de la rotación.
 //
 // Destinos (lista blanca; producción nunca):
 //   staging   --base https://staging.carta.cooking. Para «directo», además --conectar <x>.up.railway.app:
@@ -21,8 +22,13 @@
 //   node borde.mjs --base https://staging.carta.cooking --prueba directo --conectar abc.up.railway.app --workers 2
 //   node borde.mjs --base https://staging.carta.cooking --prueba borde --codigos $CODIGOS --comensales 52
 //   SECRETO_DEL_BORDE=… node borde.mjs --base http://127.0.0.1:8000 --prueba directo --workers 2
-// Antes de medir pide /health por el borde: si la respuesta trae X-Carta-Borde, la regla de
-// Cloudflare es de respuesta (el secreto está expuesto) y sale con 1 sin imprimir el valor.
+// Antes de medir pide /health por el borde y exige (revisión de T-2.8, ronda 3, B1):
+//   - que la respuesta NO traiga X-Carta-Borde (si la trae, la regla es de respuesta: secreto expuesto);
+//   - que su cuerpo diga "borde": "vigente" (o "nuevo" con --esperar nuevo, en la rotación): sin regla o
+//     con un valor mal tecleado diría null y todo producción caería en el cubo DIRECTO;
+//   - con --conectar (entrando directo a Railway, sin Cloudflare), "borde": null.
+// Sale con 1 si algo no cuadra, sin imprimir nunca el valor ni su largo. En local la cabecera la pone
+// el guion con SECRETO_DEL_BORDE (o SECRETO_DEL_BORDE_NUEVO con --esperar nuevo) de su entorno.
 // Imprime una línea JSON con el resultado y `cumple`; sale con 0 si cumple, 1 si no, 2 si se niega.
 import http from "node:http";
 import https from "node:https";
@@ -44,15 +50,20 @@ const PERMITIDOS = new Set(["staging.carta.cooking", "127.0.0.1", "localhost"]);
 if (!PERMITIDOS.has(BASE.hostname)) negarse(`Sólo contra ${[...PERMITIDOS].join(", ")}; nunca contra producción.`);
 const LOCAL = BASE.hostname !== "staging.carta.cooking";
 const PRUEBA = a.prueba;
-if (!["directo", "borde"].includes(PRUEBA)) negarse("--prueba directo | borde");
+if (!["directo", "borde", "regla"].includes(PRUEBA)) negarse("--prueba directo | borde | regla");
+const ESPERAR = a.esperar ?? "vigente";
+if (!["vigente", "nuevo"].includes(ESPERAR)) negarse("--esperar vigente | nuevo");
 const CONECTAR = a.conectar ?? null;
 if (PRUEBA === "directo" && !LOCAL && !/^[a-z0-9-]+\.up\.railway\.app$/.test(CONECTAR ?? "")) {
   negarse("--prueba directo contra staging necesita --conectar <x>.up.railway.app (el CNAME de staging).");
 }
 if (CONECTAR && LOCAL) negarse("--conectar sólo tiene sentido contra staging.");
-const SECRETO = process.env.SECRETO_DEL_BORDE ?? "";
-if (LOCAL && PRUEBA === "borde" && !SECRETO) negarse("En local, «borde» necesita SECRETO_DEL_BORDE en el entorno (el mismo que la API).");
-if (!LOCAL && SECRETO) negarse("Contra staging el secreto no se usa: la cabecera la pone Cloudflare. Quita SECRETO_DEL_BORDE del entorno.");
+const VARIABLE = ESPERAR === "nuevo" ? "SECRETO_DEL_BORDE_NUEVO" : "SECRETO_DEL_BORDE";
+const SECRETO = process.env[VARIABLE] ?? "";
+if (LOCAL && !SECRETO) negarse(`En local el guion hace de Cloudflare: necesita ${VARIABLE} en el entorno (el mismo que la API).`);
+if (!LOCAL && (process.env.SECRETO_DEL_BORDE || process.env.SECRETO_DEL_BORDE_NUEVO)) {
+  negarse("Contra staging el secreto no se usa: la cabecera la pone Cloudflare. Quita SECRETO_DEL_BORDE y SECRETO_DEL_BORDE_NUEVO del entorno.");
+}
 
 const WORKERS = Number(a.workers ?? 2);
 const LIMITE_IP = 600; // 04_API_Spec §1.5, por worker
@@ -141,21 +152,59 @@ async function borde() {
   return { prueba: "borde", base: BASE.host, comensales: COMENSALES, mesas: codigos.length, duracion_s: DURACION, estados, cumple: !estados[429] && !estados[0] && (estados[200] ?? 0) > 0 };
 }
 
-// Antes de medir (revisión de T-2.8, ronda 2, B6): la regla de Cloudflare debe ser de PETICIÓN.
-// Si es de respuesta, el origen nunca recibe la cabecera y cada respuesta entrega el secreto a
-// cualquiera. Sólo se mira si la cabecera está; nunca se imprime su valor ni su largo.
+// Antes de medir. Ronda 2, B6: la regla de Cloudflare debe ser de PETICIÓN (si es de respuesta, el
+// origen nunca recibe la cabecera y cada respuesta entrega el secreto a cualquiera). Ronda 3, B1:
+// comprobación POSITIVA: /health dice qué secreto casó, así que una regla ausente o un valor mal
+// tecleado no pasan por buenos. Nunca se imprime el valor ni su largo.
+function bordeDe(r) {
+  try {
+    const cuerpo = JSON.parse(r.cuerpo);
+    return Object.prototype.hasOwnProperty.call(cuerpo, "borde") ? cuerpo.borde : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 async function comprobarRegla() {
-  const r = await pedir("GET", "/health");
-  if (r.estado === 0) negarse(`No se pudo pedir /health por ${BASE.host}: ${r.error}`);
-  if (Object.prototype.hasOwnProperty.call(r.cabeceras ?? {}, "x-carta-borde")) {
+  const r = await pedir("GET", "/health", { cabeceras: LOCAL ? { "x-carta-borde": SECRETO } : {} });
+  if (r.estado !== 200) negarse(`/health por ${BASE.host} no respondió 200: ${r.estado || r.error}`);
+  if (r.cabeceras["cache-control"] !== "no-store") {
+    console.error("/health no sale con Cache-Control: no-store: el borde podría dar la respuesta de otra petición");
+    process.exit(1);
+  }
+  if (Object.prototype.hasOwnProperty.call(r.cabeceras, "x-carta-borde")) {
     console.error(
       "la regla de Cloudflare es de respuesta: el secreto está expuesto; rehazla como Request Header Transform y genera valores nuevos",
     );
     process.exit(1);
   }
+  const casado = bordeDe(r);
+  if (casado !== ESPERAR) {
+    console.error(
+      casado === undefined
+        ? "/health no dice qué secreto del borde casó: la API desplegada no trae la ronda 3 de T-2.8"
+        : `por el borde /health dice "borde": ${JSON.stringify(casado)} y se esperaba "${ESPERAR}": ` +
+            "la regla de Cloudflare no llega o su valor no es el de Railway (repite el paso K con un valor nuevo)",
+    );
+    process.exit(1);
+  }
+  if (PRUEBA === "directo") {
+    // Entrando directo (sin Cloudflare) nada debe casar, ni con una cabecera inventada.
+    const d = await pedir("GET", "/health", { cabeceras: { "x-carta-borde": "a".repeat(64) }, directo: true });
+    if (d.estado !== 200) negarse(`/health directo no respondió 200: ${d.estado || d.error}`);
+    if (bordeDe(d) !== null) {
+      console.error(`entrando directo /health dice "borde": ${JSON.stringify(bordeDe(d))} y se esperaba null`);
+      process.exit(1);
+    }
+  }
+  return casado;
 }
 
-await comprobarRegla();
+const regla = await comprobarRegla();
+if (PRUEBA === "regla") {
+  console.log(JSON.stringify({ prueba: "regla", base: BASE.host, borde: regla, cumple: true }));
+  process.exit(0);
+}
 const resultado = PRUEBA === "directo" ? await directo() : await borde();
 console.log(JSON.stringify(resultado));
 process.exit(resultado.cumple ? 0 : 1);

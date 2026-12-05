@@ -10,7 +10,7 @@
 
 ## Variables (`/opt/carta/deploy/vps/.env`, permisos 600)
 
-Las de `.env.example` más las que interpola el compose. Cada servicio recibe sólo las suyas (lista explícita en `docker-compose.yml`): `respaldo` no ve `SECRET_KEY` ni `ANTHROPIC_API_KEY`; `api` no ve `POSTGRES_PASSWORD` ni `RESPALDO_CLAVE_AGE`.
+Las de `.env.example` más las que interpola el compose. Cada servicio recibe sólo las suyas (lista explícita en `docker-compose.yml`): `respaldo` no ve `SECRET_KEY` ni `ANTHROPIC_API_KEY`; `api` no ve `POSTGRES_PASSWORD` ni `RESPALDO_CLAVE_AGE`. `migracion` recibe exactamente las de `api` (`x-entorno-app`): corre con la misma imagen y su configuración se valida entera al arrancar, así que con menos variables fallaba y `api`, que la espera, no arrancaba.
 
 | Variable | Qué es |
 |---|---|
@@ -22,6 +22,7 @@ Las de `.env.example` más las que interpola el compose. Cada servicio recibe s�
 | `DOMINIO` | Para Caddy |
 | `ENTORNO`, `SECRET_KEY`, `R2_*`, `ANTHROPIC_API_KEY`, `IMPORTACION_MODELO`, `FIREBASE_PROJECT_ID`, `SENTRY_DSN` | Las de `.env.example` |
 | `SECRETO_DEL_BORDE` | Obligatoria (T-2.8): el mismo valor que la regla de Cloudflare que añade `X-Carta-Borde` (guía de Railway, paso K; Caddy deja pasar la cabecera tal cual) |
+| `SECRETO_DEL_BORDE_NUEVO` | Vacía salvo durante una rotación del secreto del borde (guía de Railway, paso K.7): el valor nuevo, que la API acepta junto al vigente hasta que pasa a `SECRETO_DEL_BORDE`. Tras cambiarla, `docker compose up -d api` |
 | `RESPALDO_CLAVE_AGE`, `RESPALDO_DIAS` | Llave pública de `age` y días que se conservan (≥ 1) |
 
 ## Dos avisos

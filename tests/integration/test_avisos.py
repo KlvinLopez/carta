@@ -864,6 +864,50 @@ async def test_los_recien_llegados_de_un_reparto_comparten_una_relectura() -> No
     assert sin_mesa.tomar_fin() == "retirado"
 
 
+def _defectuosa(linea: avisos.Linea) -> None:
+    """La línea lanza un error que no es del dominio al calcular su versión."""
+
+    def version(_foto: Any) -> Any:
+        raise KeyError("defecto")
+
+    linea.version = version  # type: ignore[method-assign]
+
+
+@pytest.mark.parametrize("en_la_relectura", [True, False], ids=["relectura", "reparto"])
+async def test_una_linea_defectuosa_no_deja_sin_cambio_a_las_demas(
+    caplog: pytest.LogCaptureFixture, en_la_relectura: bool
+) -> None:
+    """Revisión de T-2.8, ronda 3, B3: si `linea.version` lanza algo que no es `FotoVieja` ni
+    `SinAcceso`, la tarea de `_repartir` no muere («Task exception was never retrieved»): las
+    demás líneas reciben su `cambio` y el log lleva sólo el nombre del tipo. Se prueba en la
+    relectura compartida de los recién llegados y en el reparto normal."""
+    r, ana = uuid4(), uuid4()
+    nuevos = [uuid4() for _ in range(3)]
+    buena = _foto(r, ana, *nuevos)
+    # En «relectura» la memoria aún no los tiene y pasan todos por la relectura de la base.
+    primera = _foto(r, ana) if en_la_relectura else buena
+
+    async def lector(_clave: UUID, *, de_la_base: bool = False) -> Any:
+        return buena if de_la_base else primera
+
+    registro = _registro_con(lector)
+    clave = uuid4()
+    lineas = [_abrir_miembro(registro, clave, r, n) for n in nuevos]
+    _defectuosa(lineas[1])
+    with caplog.at_level(logging.WARNING, logger="carta.avisos"):
+        registro.mesa.avisar(clave)
+        tarea = registro.mesa._tareas[clave]
+        await asyncio.wait_for(tarea, 3)
+    assert tarea.exception() is None
+    for i in (0, 2):
+        assert lineas[i].tomar_fin() is None
+        assert lineas[i].tomar_cambio() == buena.etag(nuevos[i])
+    assert lineas[1].tomar_cambio() is None
+    avisos_log = [rec.getMessage() for rec in caplog.records if rec.name == "carta.avisos"]
+    assert any("(KeyError)" in m for m in avisos_log), avisos_log
+    assert all("defecto" not in m for m in avisos_log)
+
+
 async def test_si_la_relectura_falla_se_reintenta_una_vez_y_todas_reciben_cambio(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

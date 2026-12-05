@@ -301,7 +301,7 @@ Quita la foto del platillo y vuelve a la ilustración de su categoría (`imagen_
 
 | Ruta | Respuesta |
 |---|---|
-| `GET /health` | `{"status":"ok","version":"...","db":"ok"}` — verifica conexión a base |
+| `GET /health` | `{"status":"ok","borde":"vigente"\|"nuevo"\|null}`, `Cache-Control: no-store` — el proceso vive (no toca la base). `borde` dice qué secreto del borde casó con `X-Carta-Borde` (`SECRETO_DEL_BORDE` o, en una rotación, `SECRETO_DEL_BORDE_NUEVO`; §1.5): la comprobación positiva de la regla de Cloudflare (`deploy/railway/README.md` paso K.4), sin mostrar valores (revisión de T-2.8, ronda 3) |
 | `GET /ready` | 200 sólo si base y Redis responden; usado por Cloud Run |
 
 ---

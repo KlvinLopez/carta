@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import secrets
 import time
 from collections.abc import AsyncIterator
 from typing import Any
@@ -19,15 +20,18 @@ from typing import Any
 import pytest
 from fastapi import FastAPI, HTTPException
 from httpx import ASGITransport, AsyncClient
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, SecretStr
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from app.core.config import settings
 from app.core.errores import ErrorCarta
 from app.core.peticion import MiddlewareRequestId
 from app.core.registro import NOMBRE_MANEJADOR, FormateadorJson, request_id_actual
 from app.db import get_db_session
 from app.main import app, create_app
+from tests import borde
 
+NUEVO_DEL_BORDE = secrets.token_hex(32)
 CLAVES_ERROR = {"codigo", "mensaje", "detalles", "request_id"}
 
 
@@ -76,7 +80,51 @@ def _app_con_sesion(al_ejecutar: Any) -> FastAPI:
 async def test_health_responde_que_el_proceso_vive(cliente: AsyncClient) -> None:
     respuesta = await cliente.get("/health")
     assert respuesta.status_code == 200
-    assert respuesta.json() == {"status": "ok"}
+    assert respuesta.json() == {"status": "ok", "borde": None}
+    assert respuesta.headers["cache-control"] == "no-store"
+
+
+# Revisión de T-2.8, ronda 3, B1: `/health` dice qué secreto del borde casó, la comprobación
+# positiva de la regla de Cloudflare (`borde.mjs` y la guía, paso K). Sin ella una regla
+# ausente o un valor mal tecleado pasaban por buenos.
+@pytest.mark.ac("AC-24.2")
+@pytest.mark.parametrize(
+    ("cabeceras", "esperado"),
+    [
+        ([], None),
+        ([("X-Carta-Borde", borde.SECRETO)], "vigente"),
+        ([("X-Carta-Borde", NUEVO_DEL_BORDE)], "nuevo"),
+        ([("X-Carta-Borde", borde.SECRETO[:-1] + "x")], None),  # un carácter mal tecleado
+        ([("X-Carta-Borde", borde.SECRETO), ("X-Carta-Borde", borde.SECRETO)], None),
+    ],
+    ids=["sin-cabecera", "vigente", "nuevo", "mal-tecleado", "dos-lineas"],
+)
+async def test_health_dice_que_secreto_del_borde_caso(
+    cliente: AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
+    cabeceras: list[tuple[str, str]],
+    esperado: str | None,
+) -> None:
+    borde.activar(monkeypatch)
+    monkeypatch.setattr(settings, "SECRETO_DEL_BORDE_NUEVO", SecretStr(NUEVO_DEL_BORDE))
+    respuesta = await cliente.get("/health", headers=cabeceras)
+    assert respuesta.status_code == 200
+    assert respuesta.json() == {"status": "ok", "borde": esperado}
+    # El borde no guarda la respuesta de una petición para dársela a otra.
+    assert respuesta.headers["cache-control"] == "no-store"
+    # Ni el valor ni su largo salen en la respuesta.
+    assert borde.SECRETO not in respuesta.text and NUEVO_DEL_BORDE not in respuesta.text
+
+
+@pytest.mark.ac("AC-24.2")
+async def test_health_sin_nuevo_sigue_diciendo_vigente(
+    cliente: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    borde.activar(monkeypatch)
+    vigente = await cliente.get("/health", headers={"X-Carta-Borde": borde.SECRETO})
+    otro = await cliente.get("/health", headers={"X-Carta-Borde": NUEVO_DEL_BORDE})
+    assert vigente.json()["borde"] == "vigente"
+    assert otro.json()["borde"] is None
 
 
 @pytest.mark.parametrize("ruta", ["/health", "/ready"])

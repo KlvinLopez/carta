@@ -411,3 +411,31 @@ def test_ip_de_peticion_anota_en_el_vigia_solo_el_cubo_directo(
     alcance["headers"].append((b"x-carta-borde", SECRETO.encode()))
     assert limites.ip_de_peticion(Request(alcance)) == OTRA
     assert anotadas == [1]
+
+
+def test_el_vigia_cuenta_una_vez_por_peticion(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Ronda 3, C1: una petición sin cookie pasa por `ip_de_peticion` en `contar` y otra vez
+    en la ruta (`origen_de`, `registro.abrir`), a veces con otro `Request` sobre el mismo
+    `scope`. El vigía cuenta peticiones, no llamadas; una petición nueva sí vuelve a contar."""
+    anotadas: list[int] = []
+    monkeypatch.setattr(limites.vigia_directo, "anotar", lambda: anotadas.append(1))
+    monkeypatch.setattr(settings, "SECRETO_DEL_BORDE", SecretStr(SECRETO))
+    monkeypatch.setattr(settings, "SECRETO_DEL_BORDE_NUEVO", None)
+
+    def alcance() -> dict[str, Any]:
+        return {
+            "type": "http",
+            "method": "GET",
+            "path": "/",
+            "headers": [(b"cf-connecting-ip", OTRA.encode())],
+            "client": (PUBLICA, 1234),
+        }
+
+    una = alcance()
+    peticion = Request(una)
+    assert limites.ip_de_peticion(peticion) == DIRECTO
+    assert limites.ip_de_peticion(peticion) == DIRECTO
+    assert limites.ip_de_peticion(Request(una)) == DIRECTO  # otro `Request`, el mismo `scope`
+    assert anotadas == [1]
+    assert limites.ip_de_peticion(Request(alcance())) == DIRECTO
+    assert anotadas == [1, 1]

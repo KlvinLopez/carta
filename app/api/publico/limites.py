@@ -49,6 +49,7 @@ import math
 import time
 from collections import OrderedDict, deque
 from collections.abc import Callable
+from typing import Literal
 
 from fastapi import HTTPException, Request
 from starlette.datastructures import Headers
@@ -136,6 +137,22 @@ def viene_del_borde(cabeceras: Headers, *secretos: str) -> bool:
     return coincide
 
 
+def secreto_que_casa(cabeceras: Headers) -> Literal["vigente", "nuevo"] | None:
+    """Qué secreto del borde trae la petición: `"vigente"` (`SECRETO_DEL_BORDE`), `"nuevo"`
+    (`SECRETO_DEL_BORDE_NUEVO`, durante una rotación) o `None` (ninguno, otro valor, dos
+    líneas de la cabecera o sin secretos configurados). Lo publica `GET /health` como la
+    comprobación positiva de la regla de Cloudflare (revisión de T-2.8, ronda 3, B1): sin ella
+    una regla ausente o un valor mal tecleado pasaban por buenos. No es un oráculo útil: son
+    64 caracteres hexadecimales comparados en tiempo constante, los dos siempre."""
+    casan = [
+        secreto is not None and viene_del_borde(cabeceras, secreto.get_secret_value())
+        for secreto in (settings.SECRETO_DEL_BORDE, settings.SECRETO_DEL_BORDE_NUEVO)
+    ]
+    if casan[0]:
+        return "vigente"
+    return "nuevo" if casan[1] else None
+
+
 def cubo_de(direccion: Direccion) -> str:
     if isinstance(direccion, ipaddress.IPv6Address):
         return str(ipaddress.IPv6Network((direccion, 64), strict=False))
@@ -144,8 +161,9 @@ def cubo_de(direccion: Direccion) -> str:
 
 def ip_de_peticion(request: Request) -> str:
     """La IP de la petición para todo lo que decide por IP (límite, tope de líneas, `ip_hash`).
-    Si cae en `DIRECTO` lo anota el vigía (revisión de T-2.8, ronda 2, C1): así avisa también
-    cuando sólo llegan líneas o eventos, no sólo peticiones contadas en el límite."""
+    Si cae en `DIRECTO` lo anota el vigía (revisión de T-2.8, ronda 2, C1), una sola vez por
+    petición: así avisa también cuando sólo llegan líneas o eventos, no sólo peticiones
+    contadas en el límite."""
     ip = ip_del_cliente(
         request.headers,
         request.client.host if request.client else None,
@@ -155,7 +173,11 @@ def ip_de_peticion(request: Request) -> str:
             if secreto is not None
         ),
     )
-    if ip == DIRECTO:
+    # Una vez por petición (ronda 3, C1): una petición sin cookie pasa por aquí dos veces
+    # (`contar` y la ruta: `registro.abrir`, `origen_de`) y el vigía contaba llamadas. La marca
+    # vive en el `scope` de la petición, que comparten todos sus `Request`.
+    if ip == DIRECTO and not getattr(request.state, "vigia_directo_anotado", False):
+        request.state.vigia_directo_anotado = True
         vigia_directo.anotar()
     return ip
 

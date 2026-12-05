@@ -11,8 +11,14 @@
 	# El log de acceso de Caddy escribe por omisión todas las cabeceras de la petición (sólo oculta
 	# Cookie y Authorization) y la URI entera. Se quitan todas las cabeceras: la secreta del borde
 	# (T-2.8), la IP del comensal que llega en X-Forwarded-For, True-Client-Ip, Cf-Connecting-Ip y
-	# Cf-Pseudo-Ipv4, y el Referer, que lleva la URL completa con el código de mesa. Y en la URI el
-	# código de mesa, que es la credencial de la mesa, se tacha como en app/core/peticion.py.
+	# Cf-Pseudo-Ipv4, y el Referer, que lleva la URL completa con el código de mesa. Y en la URI se
+	# tacha el código de mesa, que es la credencial de la mesa, con las dos reglas de
+	# app/core/peticion.py: toda ruta `/m` o `/m/…` entera, y cualquier segmento de 22 caracteres
+	# de `token_urlsafe` en otra ruta (la segunda regla va dos veces: las coincidencias no se
+	# solapan y dos segmentos seguidos comparten la `/`). Diferencia con peticion.py: Caddy ve la
+	# URI tal como llega, sin decodificar, así que un código escrito con `%XX` no se tacha (sólo
+	# lo haría quien escribe la URL a mano; el QR y la app nunca lo codifican).
+	# Validado con Caddy 2.11.9 (revisión de T-2.8, ronda 3, C2; 04 §11).
 	# Se quedan `remote_ip` y `client_ip` (la IP que se conecta a Caddy; 02 §12 lo permite).
 	log {
 		output stdout
@@ -20,7 +26,11 @@
 			wrap json
 			fields {
 				request>headers delete
-				request>uri regexp "(?is)^/+m(/.*)?$" "/m/<codigo>"
+				request>uri multi_regexp {
+					regexp "(?is)^/+m(/.*)?$" "/m/<codigo>"
+					regexp "/[A-Za-z0-9_-]{22}(/|\?|$)" "/<codigo>${1}"
+					regexp "/[A-Za-z0-9_-]{22}(/|\?|$)" "/<codigo>${1}"
+				}
 			}
 		}
 	}

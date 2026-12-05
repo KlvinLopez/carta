@@ -282,8 +282,15 @@ def test_compose_de_la_vm_es_valido_y_tiene_la_forma_acordada() -> None:
         "WORKERS",
         "R2_URL_PUBLICA",
         "SECRETO_DEL_BORDE",  # T-2.8: sin ella la API no arranca fuera de desarrollo
+        # T-2.8, ronda 3, B2: la rotación del paso K.7 también en la VM.
+        "SECRETO_DEL_BORDE_NUEVO",
     } <= set(entorno_api)
+    assert entorno_api["SECRETO_DEL_BORDE_NUEVO"] == "${SECRETO_DEL_BORDE_NUEVO:-}"
     assert "SECRETO_DEL_BORDE" not in entorno_respaldo
+    assert "SECRETO_DEL_BORDE_NUEVO" not in entorno_respaldo
+    # Ronda 3, C3: `migracion` importa `Settings`, que valida R2, DOMINIO y el secreto del borde
+    # fuera de desarrollo; con menos variables que `api` fallaba y `api` nunca arrancaba.
+    assert servicios["migracion"]["environment"] == entorno_api
     assert {"DATABASE_URL", "RESPALDO_CLAVE_AGE", "RESPALDO_DIAS", "R2_BUCKET_PRIVADO"} <= set(
         entorno_respaldo
     )
@@ -694,7 +701,7 @@ def test_caddy_no_registra_cabeceras_ni_el_codigo_de_mesa() -> None:
     assert "format filter" in sin_comentarios
     assert "request>headers delete" in sin_comentarios
     linea_uri = next(
-        linea.strip() for linea in sin_comentarios.splitlines() if "request>uri regexp" in linea
+        linea.strip() for linea in sin_comentarios.splitlines() if "/m/<codigo>" in linea
     )
     patron, reemplazo = re.findall(r'"([^"]*)"', linea_uri)
     assert reemplazo == "/m/<codigo>"
@@ -704,6 +711,37 @@ def test_caddy_no_registra_cabeceras_ni_el_codigo_de_mesa() -> None:
         assert compilado.sub(reemplazo, uri) == "/m/<codigo>", uri
     for uri in ("/manifest.webmanifest", "/menu", "/api/v1/p/menu/la-ceiba", "/admin/m/x"):
         assert compilado.sub(reemplazo, uri) == uri, uri
+
+
+def test_caddy_tacha_el_codigo_en_cualquier_segmento_como_peticion_py() -> None:
+    """T-2.8, ronda 3, C2: como `peticion.ruta_para_log`, además de `/m/…` se tacha cualquier
+    segmento de 22 caracteres de `token_urlsafe`. Las reglas de `multi_regexp` se aplican en
+    orden con la semántica de Go (`ReplaceAllString`, sin solapes), que aquí reproduce
+    `re.sub`; la segunda regla va dos veces para dos códigos seguidos. Validado con Caddy
+    2.11.9 (04 §11)."""
+    texto = (RAIZ / "deploy" / "vps" / "Caddyfile").read_text(encoding="utf-8")
+    sin_comentarios = "\n".join(linea.split("#", 1)[0] for linea in texto.splitlines())
+    bloque = sin_comentarios[sin_comentarios.index("request>uri multi_regexp {") :]
+    lineas = bloque.splitlines()[1:]
+    lineas = lineas[: next(i for i, linea in enumerate(lineas) if linea.strip() == "}")]
+    reglas = [re.findall(r'"([^"]*)"', linea) for linea in lineas]
+    assert all(linea.strip().startswith("regexp ") for linea in lineas)
+    assert len(reglas) == 3
+
+    def tachar(uri: str) -> str:
+        for patron, reemplazo in reglas:
+            # Caddy escribe `${1}`; Python, `\g<1>`. `(?is)` va en las banderas.
+            compilado = re.compile(patron.replace("(?is)", ""), re.IGNORECASE | re.DOTALL)
+            uri = compilado.sub(reemplazo.replace("${1}", r"\g<1>"), uri)
+        return uri
+
+    codigo = "AbCdEfGhIjKlMnOpQrStUv"
+    assert tachar(f"/api/v1/p/x/{codigo}") == "/api/v1/p/x/<codigo>"
+    assert tachar(f"/api/v1/p/x/{codigo}/y?z=1") == "/api/v1/p/x/<codigo>/y?z=1"
+    assert tachar(f"/a/{codigo}/{codigo}/{codigo}?q") == "/a/<codigo>/<codigo>/<codigo>?q"
+    assert tachar(f"/m/{codigo}/menu") == "/m/<codigo>"
+    for intacta in ("/api/v1/p/menu/la-ceiba", f"/api/v1/p/x/{codigo}xx", "/manifest.webmanifest"):
+        assert tachar(intacta) == intacta, intacta
 
 
 def test_la_guia_del_borde_genera_el_secreto_despues_de_todo_lo_que_se_copia() -> None:
@@ -748,6 +786,17 @@ def test_la_guia_del_borde_exige_regla_de_peticion_y_lo_comprueba() -> None:
     for dominio in ("https://staging.carta.cooking/health", "https://carta.cooking/health"):
         assert dominio in comprobacion, dominio
     assert "valor nuevo" in comprobacion
+    # Ronda 3, B1: comprobación positiva, en Windows y en Mac, de que el valor casa: sin ella
+    # una regla ausente o un valor mal tecleado pasaban por buenos.
+    assert "(Invoke-RestMethod https://staging.carta.cooking/health).borde" in comprobacion
+    assert "curl -s https://staging.carta.cooking/health" in comprobacion
+    assert '"borde":"vigente"' in comprobacion
+    # En la rotación: `nuevo` antes de quitar el viejo y `vigente` después del cambio de Railway.
+    rotacion = seccion[seccion.index("7. **Rotar el secreto") :]
+    antes, despues = rotacion.split("⋮ → Delete", 1)
+    assert "**debe decir `nuevo`**" in antes and "no quites el viejo" in antes
+    assert "**debe decir `vigente`**" in despues
+    assert "carta.limites" not in rotacion, "los logs no prueban nada con poco tráfico"
     # La expresión de producción no es la de staging (se parecen).
     assert "sin** `staging`" in seccion
 
@@ -764,4 +813,12 @@ def test_borde_mjs_comprueba_la_regla_antes_de_medir() -> None:
     funcion = funcion[: funcion.index("\n}\n") + 3]
     assert '"x-carta-borde"' in funcion and "process.exit(1)" in funcion
     assert "Request Header Transform" in funcion
-    assert ".length" not in funcion and "r.cabeceras[" not in funcion
+    # Mira si la cabecera está, nunca su valor ni su largo.
+    assert ".length" not in funcion and 'cabeceras["x-carta-borde"]' not in funcion
+    # Ronda 3, B1: comprobación positiva. Por el borde `/health` debe decir el secreto esperado
+    # (`vigente`, o `nuevo` en la rotación) y, entrando directo, `null`; sin eso, una regla
+    # ausente o un valor mal tecleado pasaban por buenos.
+    assert '"borde"' in texto and "casado !== ESPERAR" in funcion
+    assert '["vigente", "nuevo"]' in texto
+    assert "bordeDe(d) !== null" in funcion
+    assert '"no-store"' in funcion

@@ -327,7 +327,7 @@ async def test_metodo_no_permitido_en_rutas_propias_se_conserva(cliente_spa: Asy
 
 
 async def test_salud_y_contrato_siguen_disponibles(cliente_spa: AsyncClient) -> None:
-    assert (await cliente_spa.get("/health")).json() == {"status": "ok"}
+    assert (await cliente_spa.get("/health")).json() == {"status": "ok", "borde": None}
     openapi = await cliente_spa.get("/openapi.json")
     assert openapi.status_code == 200
     assert "/health" in openapi.json()["paths"]

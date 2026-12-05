@@ -1,6 +1,11 @@
 """Rutas de infraestructura, fuera de `/api/v1` y sin autenticación (04_API_Spec §1.1).
 
 - `GET /health`: el proceso vive. Lo usan el `HEALTHCHECK` de la imagen y UptimeRobot.
+  Responde `{"status":"ok","borde":…}`: `"vigente"` o `"nuevo"` si la petición trae el
+  secreto del borde que casa con `SECRETO_DEL_BORDE` o con `SECRETO_DEL_BORDE_NUEVO`, y `null`
+  si no trae ninguno (revisión de T-2.8, ronda 3, B1: la comprobación positiva de la regla de
+  Cloudflare, guía de despliegue, paso K.4). Sale con `Cache-Control: no-store`: el
+  borde no debe guardar la respuesta de una petición para darla a otra.
 - `GET /ready`: la base responde a `SELECT 1` y, cuando el almacén es R2 (T-1.4), los dos
   buckets responden a un `HEAD` en ≤ 3 s. Lo usa el despliegue antes de enviar tráfico.
   Responde `{"db":"ok"}` (y `"almacen":"ok"` con R2): la prueba de humo busca `"db":"ok"`.
@@ -21,10 +26,11 @@ import asyncio
 import logging
 from typing import Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.publico.limites import secreto_que_casa
 from app.core.errores import ErrorCarta
 from app.db import get_db_session
 from app.services import avisos, procesador
@@ -39,8 +45,9 @@ router = APIRouter(tags=["infraestructura"])
 READY_TIMEOUT_SEGUNDOS = 3.0
 
 
-async def health() -> dict[str, str]:
-    return {"status": "ok"}
+async def health(request: Request, response: Response) -> dict[str, str | None]:
+    response.headers["Cache-Control"] = "no-store"
+    return {"status": "ok", "borde": secreto_que_casa(request.headers)}
 
 
 async def ready(
