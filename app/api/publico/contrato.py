@@ -11,20 +11,8 @@ from app.api.contrato import RutaDeContrato, registrar
 from app.api.publico.tope import RutaComensal
 from app.core.seguridad import invitado_actual
 from app.schemas.ciclo import CerrarMiCuenta, CuentaComensal, PropinaDeclarada, SolicitudEstado
-from app.schemas.orden import LlamadaRespuesta
 
 CON_COOKIE = [
-    # T-3.3 · llamada
-    RutaDeContrato(
-        "post",
-        "/llamar-mesero",
-        "T-3.3",
-        "Llama al mesero (una por minuto por sesión, `Idempotency-Key`)",
-        respuesta=LlamadaRespuesta,
-        estado=201,
-        idempotente=True,
-        errores=(401, 410),
-    ),
     # T-3.8 · mi cuenta y mi propina declarada
     RutaDeContrato(
         "get",

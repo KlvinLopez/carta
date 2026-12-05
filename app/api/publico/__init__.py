@@ -13,7 +13,7 @@ Toda ruta usa `tope.RutaComensal`, que cuenta la petición en `limites` antes de
 
 from fastapi import APIRouter
 
-from app.api.publico import contrato, eventos, menu, orden, sesion
+from app.api.publico import contrato, eventos, llamadas, menu, orden, sesion
 from app.schemas.comun import errores
 
 # Toda ruta del comensal puede responder 422 (cuerpo o ruta inválidos) y 429 (límite de tasa,
@@ -28,6 +28,7 @@ router.include_router(sesion.router)
 router.include_router(menu.router)
 router.include_router(eventos.router)
 router.include_router(orden.router)
+router.include_router(llamadas.router)
 # Rutas de la Fase 3 sólo declaradas (T-3.0): cada tarea borra las suyas al implementarlas.
 router.include_router(contrato.router)
 
