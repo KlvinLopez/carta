@@ -4996,7 +4996,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description Una clave por intento de confirmar (24 h, por comensal). Repetirla devuelve la respuesta original; reutilizarla en otra ronda repite el cuerpo viejo y no confirma nada: cada ronda lleva su clave nueva. */
+                /** @description Una clave por intento de confirmar, por comensal. Mientras sea una de sus tres últimas y tenga menos de 24 h, repetirla devuelve la respuesta guardada (con `Idempotent-Replay: true`) aunque la orden haya cambiado después, por ejemplo tras deshacer, y no confirma nada; pasado eso se trata como una petición nueva. Usa una clave nueva tras deshacer o editar. */
                 "Idempotency-Key"?: string | null;
             };
             path?: never;

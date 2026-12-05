@@ -14,8 +14,12 @@ el primer intento y el reintento: la repetición devuelve lo guardado, no un 409
   o un 410 no se guardan, y el reintento con la misma clave se vuelve a evaluar; tampoco una
   clave nueva sobre una orden ya confirmada (no hizo nada). Cada ámbito guarda como mucho
   `MAX_CLAVES_POR_AMBITO` filas: al guardar se recortan las más viejas en la misma transacción.
-- **Una clave es de un intento**: reutilizarla en otra ronda repite el cuerpo viejo y no confirma
-  nada. El teléfono usa una clave nueva por intento de confirmar (la repite sólo al reintentar).
+- **Una clave es de un intento.** Mientras sea una de las `MAX_CLAVES_POR_AMBITO` últimas del
+  comensal y tenga menos de 24 h, repetirla devuelve la respuesta guardada aunque la orden haya
+  cambiado después (por ejemplo, tras deshacer) y no confirma nada; pasado eso (salió del
+  recorte o venció) se trata como una petición nueva. Es la semántica estándar (misma clave,
+  misma respuesta): el teléfono usa una clave nueva por intento y la anula tras deshacer, tras
+  cualquier edición y tras un 4xx definitivo (T-3.5).
 - **Quien guarda ya serializa al dueño del ámbito** (confirmar toma `FOR UPDATE` de la sesión):
   busca la clave antes del candado (la repetición no espera ni comprueba nada) y **otra vez con el
   candado**, porque dos peticiones simultáneas con la misma clave pasan las dos la primera
@@ -25,7 +29,9 @@ el primer intento y el reintento: la repetición devuelve lo guardado, no un 409
 además `purgar` borra en lotes las vencidas. No hay una tarea de fondo propia: `purga.toca()`
 deja pasar una purga por worker cada `INTERVALO_PURGA` (1 h) y la corre quien escribe, después
 de su `commit()`: lotes de `LOTE_PURGA` hasta vaciar lo vencido o agotar
-`PLAZO_PURGA_SEGUNDOS`; un fallo de la purga nunca tumba la escritura. Sin
+`PLAZO_PURGA_SEGUNDOS`. Cada lote corre con `SET LOCAL statement_timeout` igual a lo que queda
+del plazo (piso de `PISO_LOTE_MS`): un lote lento (un índice lleno de entradas muertas) se
+cancela y el resto queda para la hora siguiente. Un fallo de la purga nunca tumba la escritura. Sin
 escrituras no se crean filas, así que no hace falta purgar.
 
 Sin FastAPI (regla dura 2): la ruta lee la cabecera y la pasa como texto.
@@ -42,8 +48,9 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import delete, select, tuple_
+from sqlalchemy import delete, select, text, tuple_
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import ClaveIdempotencia
@@ -61,6 +68,9 @@ LOTE_PURGA = 1000
 MAX_CLAVES_POR_AMBITO = 3
 # La purga vacía lo vencido en lotes hasta este plazo total; lo que quede, en la siguiente hora.
 PLAZO_PURGA_SEGUNDOS = 2.0
+# Ningún lote corre con menos de esto (un `statement_timeout` de 0 lo desactivaría).
+PISO_LOTE_MS = 100
+CANCELADA = "57014"  # query_canceled: el lote agotó su `statement_timeout`
 CABECERA_REPETICION = "Idempotent-Replay"
 
 
@@ -145,15 +155,31 @@ async def guardar(
     )
     await sesion.execute(
         delete(ClaveIdempotencia)
-        .where(ClaveIdempotencia.ambito == ambito_, ClaveIdempotencia.clave.not_in(recientes))
+        .where(
+            ClaveIdempotencia.ambito == ambito_,
+            ClaveIdempotencia.clave.not_in(recientes),
+            # Nunca la que se acaba de guardar: `creada_en` sale del reloj de Python y, si
+            # retrocede (NTP, réplicas desfasadas), la nueva quedaría como la más vieja (ronda 2).
+            ClaveIdempotencia.clave != huella(clave),
+        )
         .execution_options(synchronize_session=False)
     )
 
 
 async def purgar(
-    sesion: AsyncSession, *, ahora: datetime | None = None, lote: int = LOTE_PURGA
+    sesion: AsyncSession,
+    *,
+    ahora: datetime | None = None,
+    lote: int = LOTE_PURGA,
+    plazo_ms: int | None = None,
 ) -> int:
-    """Borra hasta `lote` filas vencidas (por `idx_idempotencia_purga`). Confirma."""
+    """Borra hasta `lote` filas vencidas (por `idx_idempotencia_purga`). Confirma. Con
+    `plazo_ms`, el lote corre con ese `statement_timeout` (un lote que se pasa lanza el error de
+    cancelación y no borra nada)."""
+    if plazo_ms is not None:
+        await sesion.execute(
+            text(f"SET LOCAL statement_timeout = {max(int(plazo_ms), PISO_LOTE_MS)}")
+        )
     limite = (ahora or _ahora()) - VIGENCIA
     vencidas = (
         select(ClaveIdempotencia.ambito, ClaveIdempotencia.clave)
@@ -204,18 +230,30 @@ async def purgar_si_toca(
     reloj: Callable[[], float] = time.monotonic,
 ) -> None:
     """Después del `commit()` de quien escribe: una vez por hora y por worker, lotes hasta
-    vaciar lo vencido o agotar `plazo` (revisión A1). Un fallo se registra y se deshace; nunca
-    sube a la ruta."""
+    vaciar lo vencido o agotar `plazo` (revisión A1). Cada lote lleva de `statement_timeout` lo
+    que queda del plazo (ronda 2: el plazo sólo se miraba entre lotes y un lote lento lo
+    rebasaba). Un fallo o una cancelación se registran y se deshacen; nunca suben a la ruta."""
     if not purga.toca():
         return
     limite = reloj() + plazo
     borradas = 0
     try:
         while True:
-            n = await purgar(sesion, lote=lote)
+            queda_ms = int((limite - reloj()) * 1000)
+            n = await purgar(sesion, lote=lote, plazo_ms=queda_ms)
             borradas += n
             if n < lote or reloj() >= limite:
                 break
+    except DBAPIError as error:
+        await sesion.rollback()
+        codigo = getattr(error.orig, "sqlstate", None) or getattr(
+            getattr(error.orig, "__cause__", None), "sqlstate", None
+        )
+        if codigo == CANCELADA:
+            log.warning("idempotencia: la purga agotó su plazo; el resto, en la siguiente hora")
+        else:
+            log.exception("idempotencia: la purga falló; se reintenta en la siguiente hora")
+        return
     except Exception:
         await sesion.rollback()
         log.exception("idempotencia: la purga falló; se reintenta en la siguiente hora")

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import time
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
@@ -298,3 +299,64 @@ async def test_la_purga_se_detiene_al_agotar_su_plazo(
         .where(ClaveIdempotencia.ambito.like("prueba_plazo:%"))
     )
     assert restantes == 5
+
+
+# ---------------------------------------------------------------------------
+# Ronda 2 de revisión
+# ---------------------------------------------------------------------------
+
+
+async def test_purga_respeta_plazo_total(
+    sesion: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """B1: el plazo se comprobaba sólo entre lotes y un lote lento lo rebasaba (2.5 s con
+    600 000 filas vencidas). Cada lote corre con `statement_timeout` = lo que queda del plazo: un
+    lote de 3 s se cancela, la purga se detiene sin error y lo vencido queda para después."""
+    vieja = datetime.now(UTC) - timedelta(hours=30)
+    for n in range(5):
+        await idempotencia.guardar(sesion, f"prueba_lenta:{n}", f"k{n}", 200, {}, ahora=vieja)
+    await sesion.commit()
+    monkeypatch.setattr(idempotencia, "purga", idempotencia.TurnoDePurga())
+    original = sesion.execute
+
+    async def lote_lento(sentencia: object, *args: object, **kwargs: object) -> object:
+        if "DELETE FROM clave_idempotencia" in str(sentencia):
+            await original(text("SELECT pg_sleep(3)"))  # bajo el `SET LOCAL` del lote
+        return await original(sentencia, *args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(sesion, "execute", lote_lento)
+    inicio = time.monotonic()
+    await idempotencia.purgar_si_toca(sesion, plazo=0.3, lote=2)  # no lanza
+    assert time.monotonic() - inicio < 1.5
+    monkeypatch.setattr(sesion, "execute", original)
+    restantes = await sesion.scalar(
+        select(func.count())
+        .select_from(ClaveIdempotencia)
+        .where(ClaveIdempotencia.ambito.like("prueba_lenta:%"))
+    )
+    assert restantes == 5
+
+
+@pytest.mark.ac("AC-11.1")
+async def test_con_el_reloj_atras_la_clave_recien_guardada_no_se_recorta(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    mesa: Mesa,
+    platillo: Platillo,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """B2: `creada_en` sale del reloj de Python. Con el reloj 5 min atrás, la clave nueva era
+    la más vieja del ámbito y el recorte la borraba en la misma transacción: su reintento se
+    volvía a evaluar (200 sin `Idempotent-Replay`)."""
+    ana, _beto = await comensales(cliente, mesa.codigo_publico, 2)
+    await agregar(cliente, ana, platillo.id)
+    for n in range(3):
+        assert (await confirmar(cliente, ana, f"intento-{n}")).status_code == 200
+        assert (await deshacer(cliente, ana)).status_code == 200
+    monkeypatch.setattr(idempotencia, "_ahora", lambda: datetime.now(UTC) - timedelta(minutes=5))
+    primera = await confirmar(cliente, ana, "k-nueva")
+    assert primera.status_code == 200 and "idempotent-replay" not in primera.headers
+    repetida = await confirmar(cliente, ana, "k-nueva")
+    assert repetida.headers.get("idempotent-replay") == "true"
+    assert repetida.json() == primera.json()
+    assert len(await _claves(sesion)) <= idempotencia.MAX_CLAVES_POR_AMBITO + 1
