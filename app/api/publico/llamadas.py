@@ -18,7 +18,7 @@ from app.api.publico.tope import RutaComensal
 from app.core import idempotencia
 from app.core.seguridad import Invitado, invitado_actual
 from app.db import get_db_session
-from app.schemas.comun import errores
+from app.schemas.comun import ErrorRespuesta, errores
 from app.schemas.orden import LlamadaRespuesta
 from app.services import llamadas as servicio
 
@@ -30,7 +30,17 @@ router = APIRouter(route_class=RutaComensal)
     response_model=LlamadaRespuesta,
     status_code=201,
     summary="Llama al mesero (una por minuto por sesión, `Idempotency-Key`)",
-    responses=errores(401, 403, 410),
+    responses={
+        **errores(401, 403, 410),
+        429: {
+            "model": ErrorRespuesta,
+            "description": (
+                "`LLAMADA_RECIENTE`: la sesión ya llamó en los últimos 60 s (de cualquier "
+                "miembro). Lleva `Retry-After` (1–60 s) y `detalles.espera_s`; no es el límite "
+                "general `DEMASIADAS_PETICIONES`, que también puede responder."
+            ),
+        },
+    },
 )
 async def llamar_mesero(
     invitado: Invitado = Depends(invitado_actual),

@@ -16,7 +16,7 @@ enfriamiento, así que reintentar tras perder la respuesta no da un 429 contra u
 guarda la petición que creó la llamada.
 
 El aviso al restaurante lo emite el disparador de `llamada_mesero` (T-3.0); no se llama a
-`pg_notify` a mano. La llamada no cambia el estado que ve el comensal: no invalida su ETag.
+`pg_notify` a mano. Como toda escritura sobre la sesión, invalida su foto después del `commit()`.
 """
 
 from __future__ import annotations
@@ -40,6 +40,7 @@ from app.services import sesion as servicio_sesion
 OPERACION = "llamar_mesero"
 ENFRIAMIENTO = timedelta(seconds=60)  # AC-12.3: 1 llamada por minuto por sesión
 CODIGO_ENFRIAMIENTO = "LLAMADA_RECIENTE"  # distinto de DEMASIADAS_PETICIONES (límite general)
+# Los mismos estados vivos que `orden.bloquear_para_pedir` (pidiendo + cuenta cerrada de la mesa).
 ESTADOS_SESION_VIVA = servicio_orden.ESTADOS_PIDIENDO + servicio_orden.ESTADOS_CUENTA_CERRADA_MESA
 
 
@@ -71,6 +72,8 @@ def llamada_reciente(espera: float) -> ErrorCarta:
 
 
 async def _bloquear(sesion: AsyncSession, invitado: Invitado) -> SesionGrupal:
+    # Las reglas de quién está en la mesa viven también en `orden.bloquear_para_pedir`; si
+    # cambias una, cambia la otra (aquí vale también con la cuenta cerrada).
     grupal = await sesion.scalar(
         select(SesionGrupal)
         .join(Mesa, Mesa.id == SesionGrupal.mesa_id)
@@ -149,6 +152,10 @@ async def llamar(
             creada_en=momento,
         )
         sesion.add(llamada)
+        # Llamar es actividad (AC-02.4, hasta T-3.18): sin esto la mesa que pide la cuenta a las
+        # 2 h 59 se cerraría sola a las 3 h. No despierta a nadie: el disparador de la sesión
+        # ignora `ultima_actividad_en`.
+        grupal.ultima_actividad_en = momento
         await sesion.flush()
         cuerpo = _cuerpo(llamada.id, momento)
         if clave is not None:
@@ -157,6 +164,7 @@ async def llamar(
     except BaseException:
         await sesion.rollback()
         raise
+    servicio_sesion.cache_estados.invalidar(invitado.sesion_id)
     if clave is not None:
         await idempotencia.purgar_si_toca(sesion)
     return Llamada(cuerpo, repetida=False)

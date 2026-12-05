@@ -248,7 +248,10 @@ class Contexto:
 async def bloquear_para_pedir(
     sesion: AsyncSession, invitado: Invitado, *, exclusivo: bool = False
 ) -> Contexto:
-    """Pasos 1 y 2 del protocolo. `exclusivo=True` toma `FOR UPDATE` (confirmar, T-3.2)."""
+    """Pasos 1 y 2 del protocolo. `exclusivo=True` toma `FOR UPDATE` (confirmar, T-3.2).
+
+    Las reglas de quién está en la mesa viven también en `llamadas._bloquear`; si cambias una,
+    cambia la otra."""
     grupal = await sesion.scalar(
         select(SesionGrupal)
         .join(Mesa, Mesa.id == SesionGrupal.mesa_id)
