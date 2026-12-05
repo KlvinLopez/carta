@@ -324,3 +324,46 @@ async def test_deshacer_y_la_confirmacion_que_cierra_la_ronda_no_se_cruzan(
             )
             await s.commit()
         servicio_sesion.cache_estados.vaciar()
+
+
+@pytest.mark.ac("AC-29.2")
+async def test_quitar_el_ultimo_item_mientras_otro_confirma_saca_una_ronda(
+    mesa_real: MesaReal,
+) -> None:
+    """Code-review del PR 61, con dos conexiones: en la ronda 2 Beto quita su último ítem
+    mientras Ana confirma. Gane quien gane el candado, sale exactamente una comanda de la ronda
+    2 (la de Ana), nunca la orden vacía de Beto, y sin 40P01."""
+    for _ in range(5):
+        ana = await mesa_real.comensal()
+        beto = await mesa_real.comensal()
+        for invitado in (ana, beto):
+            await mesa_real.agregar(invitado)
+        for invitado in (ana, beto):
+            await mesa_real.confirmar(invitado)
+        async with mesa_real.fabrica() as s:
+            item_beto = (await orden.agregar(s, beto, mesa_real.platillo_id)).id
+        await mesa_real.agregar(ana)
+
+        async def quitar_beto(invitado: Invitado = beto, item_id: UUID = item_beto) -> object:
+            async with mesa_real.fabrica() as s:
+                return await orden.quitar(s, invitado, item_id)
+
+        resultados = await asyncio.gather(
+            mesa_real.confirmar(ana), quitar_beto(), return_exceptions=True
+        )
+        assert not [r for r in resultados if isinstance(r, BaseException)], resultados
+        assert await _comandas_reales(mesa_real, ana.sesion_id) == [(1, 2), (2, 1)]
+        async with mesa_real.fabrica() as s:
+            de_beto = await s.scalar(
+                select(OrdenPersonal.estado).where(
+                    OrdenPersonal.miembro_id == beto.miembro_id,
+                    OrdenPersonal.estado.in_(("armando", "confirmada")),
+                )
+            )
+            assert de_beto == "armando"
+            await s.execute(
+                text("UPDATE sesion_grupal SET estado = 'cerrada', fin = now() WHERE id = :s"),
+                {"s": ana.sesion_id},
+            )
+            await s.commit()
+        servicio_sesion.cache_estados.vaciar()

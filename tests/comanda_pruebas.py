@@ -161,7 +161,10 @@ async def borrar_restaurante(fabrica: async_sessionmaker[AsyncSession], rid: UUI
             await s.scalars(
                 text(
                     "SELECT o.id FROM orden_personal o JOIN sesion_grupal g "
-                    "ON g.id = o.sesion_id WHERE g.restaurante_id = :r ORDER BY o.bloqueada"
+                    "ON g.id = o.sesion_id WHERE g.restaurante_id = :r "
+                    # Primero las vivas (armando, luego confirmada) y al final las enviadas: al
+                    # desbloquear una enviada, el miembro ya no tiene otra viva.
+                    "ORDER BY o.bloqueada, o.estado <> 'confirmada'"
                 ),
                 {"r": rid},
             )
