@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID
 
@@ -51,8 +51,12 @@ class Llamada:
     repetida: bool
 
 
-def _ahora() -> datetime:
-    return datetime.now(UTC)
+async def _hora_de_la_base(sesion: AsyncSession) -> datetime:
+    """La única fuente de hora (revisión A1): la de la base, leída **después** del candado para
+    que la espera no la deje vieja, y no el reloj de cada worker, que puede ir adelantado o
+    atrasado. `clock_timestamp()` y no `now()`: `now()` es la hora de inicio de la transacción."""
+    hora: datetime = (await sesion.execute(select(func.clock_timestamp()))).scalar_one()
+    return hora
 
 
 def llamada_reciente(espera: float) -> ErrorCarta:
@@ -124,13 +128,18 @@ async def llamar(
             if guardada is not None:
                 await sesion.rollback()
                 return Llamada(guardada.respuesta, repetida=True)
-        momento = ahora or _ahora()
-        # El reloj de la base y el de Python se comparan sólo con `ahora` inyectado en pruebas;
-        # en producción ambos vienen de `now()` del servidor de la aplicación.
+        momento = ahora or await _hora_de_la_base(sesion)
+        # Sólo cuentan las llamadas de la ventana `(momento - 60 s, momento]`: una fila fechada
+        # en el futuro (reloj adelantado de otro worker) no bloquea la mesa y la espera nunca
+        # pasa de 60 s. A los 60 s exactos ya se puede llamar.
         ultima = await sesion.scalar(
-            select(func.max(LlamadaMesero.creada_en)).where(LlamadaMesero.sesion_id == grupal.id)
+            select(func.max(LlamadaMesero.creada_en)).where(
+                LlamadaMesero.sesion_id == grupal.id,
+                LlamadaMesero.creada_en > momento - ENFRIAMIENTO,
+                LlamadaMesero.creada_en <= momento,
+            )
         )
-        if ultima is not None and momento - ultima < ENFRIAMIENTO:
+        if ultima is not None:
             raise llamada_reciente((ENFRIAMIENTO - (momento - ultima)).total_seconds())
         llamada = LlamadaMesero(
             restaurante_id=grupal.restaurante_id,

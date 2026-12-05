@@ -186,7 +186,7 @@ Estado de la sesión; el cliente lo pide al recibir un aviso (ADR-018; antes, so
 **Nota:** se exponen los ítems de los demás para permitir la vista previa 3D (AC-09.1), pero nunca sus identificadores de orden, para hacer imposible modificarlas desde el cliente (AC-09.2). **Cubre:** AC-02.3, AC-11.4.
 
 #### `POST /p/llamar-mesero`
-**Body:** `{ "motivo": "atencion" }` · 429 si se supera 1/min. **Cubre:** AC-12.3, AC-14.1.
+**Sin cuerpo** (contrato de T-3.0: en la v1 el motivo es siempre `atencion`; el prototipo no tiene motivos) · acepta `Idempotency-Key` y responde `201 { id, creada_en }`. 429 `LLAMADA_RECIENTE` con `Retry-After` (≤ 60 s) y `detalles.espera_s` si la sesión ya llamó en los últimos 60 s; es un código distinto del límite general `DEMASIADAS_PETICIONES`. Vale con la cuenta cerrada; 403 `FUERA_DE_LA_MESA` para quien el personal quitó; 410 con la sesión cerrada. **Cubre:** AC-12.3, AC-14.1.
 
 ---
 

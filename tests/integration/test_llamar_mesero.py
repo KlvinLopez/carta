@@ -12,7 +12,8 @@ import asyncio
 import time
 import uuid
 from collections.abc import AsyncIterator
-from uuid import UUID
+from datetime import UTC, datetime, timedelta
+from uuid import UUID, uuid4
 
 import asyncpg
 import pytest
@@ -20,9 +21,14 @@ from httpx import AsyncClient
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import ClaveIdempotencia, LlamadaMesero, Mesa
+from app.core.errores import ErrorCarta
+from app.core.seguridad import Invitado
+from app.db import async_session
+from app.db.models import ClaveIdempotencia, LlamadaMesero, Mesa, SesionGrupal
+from app.services import llamadas as servicio
 from tests.avisos_pruebas import MesaConfirmada, cliente_confirmado, con_cookie, entrar
 from tests.comanda_pruebas import codigo, comensales
+from tests.conftest import Fabrica
 from tests.invitado_pruebas import P, con_token
 
 RUTA = f"{P}/llamar-mesero"
@@ -171,6 +177,7 @@ async def test_la_misma_clave_devuelve_la_llamada_original_sin_crear_otra(
     cliente: AsyncClient, sesion: AsyncSession, mesa: Mesa
 ) -> None:
     (ana,) = await comensales(cliente, mesa.codigo_publico, 1)
+    inv = await _invitado(cliente, sesion, ana, mesa)
     primera = await llamar(cliente, ana, "clave-1")
     assert primera.status_code == 201
     assert "idempotent-replay" not in primera.headers
@@ -183,7 +190,11 @@ async def test_la_misma_clave_devuelve_la_llamada_original_sin_crear_otra(
     # Una clave nueva dentro del minuto sí es una llamada nueva: 429.
     assert codigo(await llamar(cliente, ana, "clave-2")) == (429, "LLAMADA_RECIENTE")
     # Un 429 no deja clave guardada.
-    guardadas = await sesion.scalar(select(func.count()).select_from(ClaveIdempotencia))
+    guardadas = await sesion.scalar(
+        select(func.count())
+        .select_from(ClaveIdempotencia)
+        .where(ClaveIdempotencia.ambito == f"llamar_mesero:{inv.miembro_id}")
+    )
     assert guardadas == 1
 
 
@@ -208,12 +219,19 @@ async def confirmada(esquema_migrado: str) -> AsyncIterator[MesaConfirmada]:
         yield datos
     finally:
         await datos.borrar()
+        # Las claves de idempotencia no cuelgan del restaurante: sin esto se acumulan en la base.
+        async with async_session() as limpia:
+            await limpia.execute(
+                text("DELETE FROM clave_idempotencia WHERE ambito LIKE 'llamar_mesero:%'")
+            )
+            await limpia.commit()
 
 
 @pytest.mark.ac("AC-12.3")
-async def test_la_llamada_avisa_al_restaurante(
+async def test_la_llamada_avisa_a_su_restaurante_y_a_su_mesa_y_a_nadie_mas(
     esquema_migrado: str, confirmada: MesaConfirmada
 ) -> None:
+    otro = await MesaConfirmada.crear(cuantas=1)
     conexion = await asyncpg.connect(
         esquema_migrado.replace("postgresql+asyncpg://", "postgresql://", 1)
     )
@@ -231,6 +249,7 @@ async def test_la_llamada_avisa_al_restaurante(
             await conexion.add_listener(canal, al_recibir)
         async with await cliente_confirmado() as http:
             token = await entrar(http, confirmada.codigo)
+            await entrar(http, otro.codigo)  # la otra mesa también tiene su sesión viva
             await asyncio.sleep(0.2)
             recibidos.clear()
             respuesta = await http.post(RUTA, headers=con_cookie(token))
@@ -242,11 +261,18 @@ async def test_la_llamada_avisa_al_restaurante(
                 assert time.monotonic() < limite, "no llegó el centinela"
                 await conexion.execute("SELECT 1")
                 await asyncio.sleep(0.01)
-        # Un aviso por canal (03 §2.4: `llamada_mesero` avisa a la mesa y al restaurante).
-        assert sorted(c for c, _ in recibidos) == ["carta_mesa", "carta_restaurante"]
-        assert ("carta_restaurante", str(confirmada.restaurante)) in recibidos
+        sesion_id = await conexion.fetchval(
+            "SELECT id FROM sesion_grupal WHERE restaurante_id = $1", confirmada.restaurante
+        )
+        # Un aviso por canal (03 §2.4): la mesa por su sesión y el restaurante por su id; el otro
+        # restaurante y su sesión no reciben nada.
+        assert sorted(recibidos) == sorted(
+            [("carta_mesa", str(sesion_id)), ("carta_restaurante", str(confirmada.restaurante))]
+        )
+        assert str(otro.restaurante) not in {carga for _, carga in recibidos}
     finally:
         await conexion.close()
+        await otro.borrar()
 
 
 @pytest.mark.ac("AC-12.3")
@@ -262,3 +288,179 @@ async def test_dos_miembros_que_llaman_a_la_vez_crean_una_sola_llamada(
         )
     estados = sorted(r.status_code for r in respuestas)
     assert estados == [201, 429, 429, 429, 429, 429]
+
+
+# --- Revisión de la maestra (A1–A3, B1–B3) -----------------------------------------------
+
+
+async def _invitado(cliente: AsyncClient, sesion: AsyncSession, token: str, mesa: Mesa) -> Invitado:
+    yo = UUID((await cliente.get(f"{P}/sesion", headers=con_token(token))).json()["yo"])
+    sid = await sesion.scalar(select(SesionGrupal.id).where(SesionGrupal.mesa_id == mesa.id))
+    assert sid is not None
+    return Invitado(miembro_id=yo, sesion_id=sid, restaurante_id=mesa.restaurante_id)
+
+
+@pytest.mark.ac("AC-12.3")
+async def test_una_llamada_fechada_en_el_futuro_no_bloquea_la_mesa(
+    cliente: AsyncClient, sesion: AsyncSession, mesa: Mesa
+) -> None:
+    """A1: un worker con el reloj adelantado dejaba a la mesa sin poder llamar horas o años."""
+    (ana,) = await comensales(cliente, mesa.codigo_publico, 1)
+    inv = await _invitado(cliente, sesion, ana, mesa)
+    for adelanto in ("1 hour", "1 day", "10 years"):
+        await sesion.execute(text("DELETE FROM llamada_mesero"))
+        await sesion.execute(
+            text(
+                "INSERT INTO llamada_mesero (restaurante_id, mesa_id, sesion_id, creada_en) "
+                f"VALUES (:r, :m, :s, now() + interval '{adelanto}')"
+            ),
+            {"r": inv.restaurante_id, "m": mesa.id, "s": inv.sesion_id},
+        )
+        await sesion.commit()
+        assert (await llamar(cliente, ana)).status_code == 201, adelanto
+        segunda = await llamar(cliente, ana)
+        assert codigo(segunda) == (429, "LLAMADA_RECIENTE"), adelanto
+        assert 1 <= segunda.json()["error"]["detalles"]["espera_s"] <= 60, adelanto
+        assert int(segunda.headers["retry-after"]) <= 60, adelanto
+
+
+@pytest.mark.ac("AC-12.3")
+async def test_con_un_reloj_atrasado_la_espera_nunca_pasa_de_60_segundos(
+    cliente: AsyncClient, sesion: AsyncSession, mesa: Mesa
+) -> None:
+    """A1, en el servicio: primero `t0` y después `t0 - 1 h` (reloj que retrocede)."""
+    (ana,) = await comensales(cliente, mesa.codigo_publico, 1)
+    inv = await _invitado(cliente, sesion, ana, mesa)
+    t0 = datetime.now(UTC)
+    await servicio.llamar(sesion, inv, ahora=t0)
+    atras = t0 - timedelta(hours=1)
+    # La llamada de `t0` está en el futuro de `atras`: no cuenta, se crea otra.
+    assert (await servicio.llamar(sesion, inv, ahora=atras)).repetida is False
+    with pytest.raises(ErrorCarta) as e:
+        await servicio.llamar(sesion, inv, ahora=atras + timedelta(seconds=1))
+    assert (e.value.http, e.value.codigo) == (429, "LLAMADA_RECIENTE")
+    assert e.value.detalles["espera_s"] <= 60
+
+
+@pytest.mark.ac("AC-12.3")
+async def test_el_limite_es_exactamente_60_segundos(
+    cliente: AsyncClient, sesion: AsyncSession, mesa: Mesa
+) -> None:
+    (ana,) = await comensales(cliente, mesa.codigo_publico, 1)
+    inv = await _invitado(cliente, sesion, ana, mesa)
+    t0 = datetime.now(UTC)
+    await servicio.llamar(sesion, inv, ahora=t0)
+    with pytest.raises(ErrorCarta) as e:
+        await servicio.llamar(sesion, inv, ahora=t0 + timedelta(seconds=59, milliseconds=999))
+    assert (e.value.http, e.value.codigo) == (429, "LLAMADA_RECIENTE")
+    assert (await servicio.llamar(sesion, inv, ahora=t0 + timedelta(seconds=60))).repetida is False
+
+
+@pytest.mark.ac("AC-12.3")
+async def test_la_llamada_espera_el_candado_de_la_sesion(
+    esquema_migrado: str, confirmada: MesaConfirmada
+) -> None:
+    dsn = esquema_migrado.replace("postgresql+asyncpg://", "postgresql://", 1)
+    ajena = await asyncpg.connect(dsn)
+    try:
+        async with await cliente_confirmado() as http:
+            token = await entrar(http, confirmada.codigo)
+            tx = ajena.transaction()
+            await tx.start()
+            await ajena.execute(
+                "SELECT 1 FROM sesion_grupal WHERE restaurante_id = $1 FOR NO KEY UPDATE",
+                confirmada.restaurante,
+            )
+            tarea = asyncio.create_task(http.post(RUTA, headers=con_cookie(token)))
+            await asyncio.sleep(0.5)
+            assert not tarea.done(), "la llamada no esperó el candado de la sesión"
+            await tx.rollback()
+            assert (await asyncio.wait_for(tarea, 5)).status_code == 201
+    finally:
+        await ajena.close()
+
+
+@pytest.mark.ac("AC-12.3")
+async def test_dos_peticiones_simultaneas_con_la_misma_clave_son_una_llamada_y_repeticiones(
+    esquema_migrado: str, confirmada: MesaConfirmada
+) -> None:
+    async with await cliente_confirmado() as http:
+        token = await entrar(http, confirmada.codigo)
+        cab = {**con_cookie(token), "Idempotency-Key": "carrera"}
+        r = await asyncio.gather(*(http.post(RUTA, headers=cab) for _ in range(4)))
+    assert [x.status_code for x in r] == [201] * 4
+    assert sorted(x.headers.get("idempotent-replay", "no") for x in r) == [
+        "no",
+        "true",
+        "true",
+        "true",
+    ]
+    assert len({x.json()["id"] for x in r}) == 1
+
+
+@pytest.mark.ac("AC-12.3")
+@pytest.mark.parametrize("tabla", ["mesa", "restaurante"])
+async def test_mesa_o_restaurante_dado_de_baja_es_410(
+    cliente: AsyncClient, sesion: AsyncSession, mesa: Mesa, tabla: str
+) -> None:
+    (ana,) = await comensales(cliente, mesa.codigo_publico, 1)
+    if tabla == "mesa":
+        await sesion.execute(text("UPDATE mesa SET activa = false WHERE id = :i"), {"i": mesa.id})
+    else:
+        await sesion.execute(
+            text("UPDATE restaurante SET activo = false WHERE id = :i"),
+            {"i": mesa.restaurante_id},
+        )
+    await sesion.commit()
+    assert codigo(await llamar(cliente, ana)) == (410, "SESION_CERRADA")
+    assert await _llamadas(sesion) == []
+
+
+@pytest.mark.ac("AC-12.3")
+async def test_credencial_de_otro_restaurante_o_miembro_inexistente_es_401(
+    cliente: AsyncClient, sesion: AsyncSession, mesa: Mesa, fabrica_restaurante: Fabrica
+) -> None:
+    (ana,) = await comensales(cliente, mesa.codigo_publico, 1)
+    inv = await _invitado(cliente, sesion, ana, mesa)
+    otro = await fabrica_restaurante()
+    for falso in (
+        Invitado(inv.miembro_id, inv.sesion_id, otro.id),
+        Invitado(uuid4(), inv.sesion_id, inv.restaurante_id),
+    ):
+        with pytest.raises(ErrorCarta) as e:
+            await servicio.llamar(sesion, falso)
+        assert (e.value.http, e.value.codigo) == (401, "TOKEN_INVALIDO")
+    assert await _llamadas(sesion) == []
+
+
+@pytest.mark.ac("AC-12.3")
+async def test_repetir_la_clave_tras_cerrarse_la_mesa_devuelve_lo_guardado(
+    cliente: AsyncClient, sesion: AsyncSession, mesa: Mesa
+) -> None:
+    (ana,) = await comensales(cliente, mesa.codigo_publico, 1)
+    primera = await llamar(cliente, ana, "k")
+    await sesion.execute(text("UPDATE sesion_grupal SET estado = 'cerrada', fin = now()"))
+    await sesion.commit()
+    otra = await llamar(cliente, ana, "k")
+    assert (otra.status_code, otra.headers.get("idempotent-replay")) == (201, "true")
+    assert otra.json() == primera.json()
+
+
+@pytest.mark.ac("AC-12.3")
+async def test_la_hora_de_la_llamada_sale_de_la_base_no_del_reloj_del_worker(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    mesa: Mesa,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A1: `creada_en` y el enfriamiento comparten una sola hora, la de `_hora_de_la_base`."""
+    (ana,) = await comensales(cliente, mesa.codigo_publico, 1)
+    fija = datetime(2031, 1, 2, 3, 4, 5, tzinfo=UTC)
+
+    async def hora(_sesion: AsyncSession) -> datetime:
+        return fija
+
+    monkeypatch.setattr(servicio, "_hora_de_la_base", hora)
+    assert (await llamar(cliente, ana)).status_code == 201
+    (fila,) = await _llamadas(sesion)
+    assert fila.creada_en == fija
