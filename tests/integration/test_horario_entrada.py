@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errores import ErrorCarta
 from app.core.seguridad import COOKIE_SOLICITUD
-from app.db.models import Restaurante
+from app.db.models import Restaurante, SesionGrupal, SolicitudEntrada
 from app.services import entrada, orden
 from tests.entrada_pruebas import autor_personal, escanear, solicitudes_de, valor_de
 from tests.invitado_pruebas import P
@@ -260,3 +260,32 @@ def test_un_tramo_del_mismo_dia_abre_en_la_apertura_y_cierra_en_el_cierre(
 ) -> None:
     h = horario("09:00", "22:00")
     assert entrada.en_horario(h, "America/Mexico_City", en_cdmx(2, hora)) is abierto
+
+
+@pytest.mark.ac("AC-38.2", "AC-33.5")
+async def test_si_otro_abre_la_mesa_libre_la_solicitud_de_luis_pasa_a_la_sesion_viva(
+    sesion: AsyncSession, ceiba: dict[str, Any]
+) -> None:
+    """Nano-ronda, B3: Luis pidió fuera de horario con la mesa libre (sin sesión). Otra persona
+    la abre; Luis vuelve a escanear, todavía fuera de horario: una solicitud **nueva** de la
+    sesión viva, y la vieja ya no está pendiente."""
+    dos_diez = en_cdmx(5, "02:10")
+    primera = await entrada.entrar(sesion, ceiba["tres"], alias="Luis", ahora=dos_diez)
+    assert isinstance(primera, entrada.Pendiente) and primera.solicitud.sesion_id is None
+    pase, vieja_id = primera.pase, primera.solicitud.id
+    viva = SesionGrupal(
+        mesa_id=ceiba["tres_id"],
+        restaurante_id=ceiba["id"],
+        inicio=dos_diez,
+        ultima_actividad_en=dos_diez,
+    )
+    sesion.add(viva)
+    await sesion.commit()
+    viva_id = viva.id
+    otra_vez = await entrada.entrar(
+        sesion, ceiba["tres"], alias="Luis", pase=pase, ahora=en_cdmx(5, "02:12")
+    )
+    assert isinstance(otra_vez, entrada.Pendiente)
+    assert otra_vez.solicitud.id != vieja_id and otra_vez.solicitud.sesion_id == viva_id
+    vieja = await sesion.get(SolicitudEntrada, vieja_id, populate_existing=True)
+    assert vieja is not None and vieja.vence_en <= en_cdmx(5, "02:12")
