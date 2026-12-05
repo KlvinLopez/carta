@@ -1350,6 +1350,9 @@ async def main():
         p["avisos_por_canal"] = avisos
         p["bytes_insert"] = sum(tot[c]["insert"] for c in CATS)
         p["bytes_update"] = sum(tot[c]["update"] for c in CATS)
+        p["acumulado_bytes_insert"] = sum(acumulado[c]["insert"] for c in CATS)
+        p["acumulado_bytes_update"] = sum(acumulado[c]["update"] for c in CATS)
+        p["acumulado_avisos"] = (pasos[pasos.index(p) - 1]["acumulado_avisos"] if pasos.index(p) else 0) + sum(avisos.values())
 
     todas = [e for p in pasos for op in p["operaciones"] for e in op["escrituras"]]
     ins_ = [e for e in todas if e["tipo"] == "INSERT"]
