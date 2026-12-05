@@ -39,6 +39,7 @@ CRITERIOS_NO_APLICABLES = {"AC-05.4"}
 
 RE_AC = re.compile(r"\bAC-(\d{1,2})\.(\d{1,2})\b")
 RE_RANGO = re.compile(r"\bAC-(\d{1,2})\.(\d{1,2})\s*[–-]\s*AC-(\d{1,2})\.(\d{1,2})\b")
+LINEAS_HASTA_DEF = 40
 RE_TAREA = re.compile(r"^###\s+(?:🔴\s+)?(T-\d+\.\d+)\s+—", re.MULTILINE)
 RE_MARCADOR = re.compile(r"mark\.ac\(([^)]*)\)")
 RE_MARCADOR_TS = re.compile(r"^\s*//\s*@ac\s+(.+)$")
@@ -99,7 +100,9 @@ def cobertura_en_pruebas() -> dict[str, list[str]]:
             if not m:
                 continue
             nombre = "?"
-            for siguiente in lineas[numero + 1 : numero + 6]:
+            # Hasta el primer `def`: un `parametrize` de varias líneas entre el marcador y la
+            # función lo alejaba más de 5 líneas y salía `::?` (ronda de T-3.2, C2).
+            for siguiente in lineas[numero + 1 : numero + LINEAS_HASTA_DEF]:
                 d = re.match(r"\s*(?:async\s+)?def\s+(\w+)", siguiente)
                 if d:
                     nombre = d.group(1)
