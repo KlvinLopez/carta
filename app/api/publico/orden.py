@@ -1,0 +1,167 @@
+"""Mi orden del comensal (T-3.2, US-10, US-11, US-12): ítems, confirmar y deshacer.
+
+Las mismas rutas, métodos y esquemas que declaró T-3.0 (`contrato.py`, de donde salieron). La
+lógica vive en `app.services.orden` (protocolo de candados en su docstring); aquí sólo cookie,
+cabeceras y la forma de la respuesta. Ninguna respuesta se guarda en el navegador ni en el borde
+(`Cache-Control: private, no-store`).
+
+`POST /orden/confirmar` acepta `Idempotency-Key` (04_API_Spec §1.3): una repetición con la misma
+clave devuelve la respuesta original con `Idempotent-Replay: true` (`app.core.idempotencia`). Una
+clave de más de 200 caracteres es 422 (la declara el contrato); a la base sólo llega su SHA-256.
+"""
+
+from __future__ import annotations
+
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Header, Response
+from fastapi.responses import JSONResponse
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.contrato import MAX_IDEMPOTENCY_KEY
+from app.api.publico.tope import RutaComensal
+from app.core import idempotencia
+from app.core.seguridad import Invitado, invitado_actual
+from app.db import get_db_session
+from app.schemas.comun import errores
+from app.schemas.orden import ItemCambios, ItemCrear, MiOrden
+from app.services import orden as servicio
+from app.services.orden import OrdenDeMiembro
+
+SIN_CACHE = "private, no-store"
+
+router = APIRouter(route_class=RutaComensal)
+
+ERRORES_ITEMS = errores(401, 403, 404, 409, 410)
+ERRORES_CONFIRMAR = errores(401, 403, 409, 410)
+
+
+def _mi_orden(orden: OrdenDeMiembro, response: Response) -> MiOrden:
+    """La orden que tocó la escritura, leída en su misma transacción (revisión B1)."""
+    response.headers["Cache-Control"] = SIN_CACHE
+    return MiOrden.model_validate(orden, from_attributes=True)
+
+
+@router.post(
+    "/orden/items",
+    response_model=MiOrden,
+    status_code=201,
+    summary="Agrega un platillo a mi orden; el precio lo pone el servidor",
+    responses=ERRORES_ITEMS,
+)
+async def agregar_item(
+    cuerpo: ItemCrear,
+    response: Response,
+    invitado: Invitado = Depends(invitado_actual),
+    sesion: AsyncSession = Depends(get_db_session),
+) -> MiOrden:
+    """Agrega un platillo (cantidad 1–99, nota ≤ 140) a la orden que el comensal arma; la crea
+    si no tiene, también tras una comanda (ronda nueva, AC-29.2). El precio se lee de la base
+    (regla dura 4). Responde la orden con el subtotal recalculado (AC-10.2)."""
+    orden = await servicio.agregar_y_leer(
+        sesion, invitado, cuerpo.platillo_id, cuerpo.cantidad, cuerpo.notas
+    )
+    return _mi_orden(orden, response)
+
+
+@router.patch(
+    "/orden/items/{item_id}",
+    response_model=MiOrden,
+    summary="Cambia cantidad o nota de un ítem de mi orden",
+    responses=ERRORES_ITEMS,
+)
+async def cambiar_item(
+    item_id: UUID,
+    cuerpo: ItemCambios,
+    response: Response,
+    invitado: Invitado = Depends(invitado_actual),
+    sesion: AsyncSession = Depends(get_db_session),
+) -> MiOrden:
+    """Cambia la cantidad o la nota (`"notas": null` la borra; sin la llave, no cambia)."""
+    if "notas" in cuerpo.model_fields_set:
+        orden = await servicio.modificar_y_leer(
+            sesion, invitado, item_id, cantidad=cuerpo.cantidad, notas=cuerpo.notas
+        )
+    else:
+        orden = await servicio.modificar_y_leer(sesion, invitado, item_id, cantidad=cuerpo.cantidad)
+    return _mi_orden(orden, response)
+
+
+@router.delete(
+    "/orden/items/{item_id}",
+    response_model=MiOrden,
+    summary="Quita un ítem de mi orden",
+    responses=ERRORES_ITEMS,
+)
+async def quitar_item(
+    item_id: UUID,
+    response: Response,
+    invitado: Invitado = Depends(invitado_actual),
+    sesion: AsyncSession = Depends(get_db_session),
+) -> MiOrden:
+    """Quita el ítem de la orden que se arma; un ítem cancelado por el personal no se quita."""
+    return _mi_orden(await servicio.quitar_y_leer(sesion, invitado, item_id), response)
+
+
+@router.post(
+    "/orden/confirmar",
+    response_model=MiOrden,
+    summary="Confirma mi orden (`Idempotency-Key`); si todos están listos sale la comanda",
+    responses={
+        200: {
+            "description": (
+                "La orden confirmada (o `enviada`, si con ella salió la comanda) con "
+                "`cambios_de_precio`. Una repetición con la misma `Idempotency-Key` trae la "
+                "cabecera `Idempotent-Replay: true` y el cuerpo original."
+            )
+        },
+        **ERRORES_CONFIRMAR,
+    },
+)
+async def confirmar(
+    invitado: Invitado = Depends(invitado_actual),
+    sesion: AsyncSession = Depends(get_db_session),
+    idempotency_key: Annotated[
+        str | None,
+        Header(
+            alias="Idempotency-Key",
+            max_length=MAX_IDEMPOTENCY_KEY,
+            description=(
+                "Una clave por intento de confirmar, por comensal. Mientras sea una de sus tres "
+                "últimas y tenga menos de 24 h, repetirla devuelve la respuesta guardada (con "
+                "`Idempotent-Replay: true`) aunque la orden haya cambiado después, por ejemplo "
+                "tras deshacer, y no confirma nada; pasado eso se trata como una petición "
+                "nueva. Usa una clave nueva tras deshacer o editar."
+            ),
+        ),
+    ] = None,
+) -> Response:
+    """Confirma la orden: precios vigentes congelados (AC-10.4, AC-11.1), miembro `listo`; si con
+    eso todos los que piden en la ronda están listos, crea la comanda de la mesa y la sesión
+    pasa a `lista_para_enviar` (AC-12.1, AC-29.2). 409 `ORDEN_VACIA` (AC-11.2),
+    `SESION_YA_ENVIADA` (la orden ya salió en una comanda: reintento tras perder la respuesta)
+    o `PLATILLO_NO_DISPONIBLE` (`detalles.item_ids`); 403 `FUERA_DE_LA_MESA`; 409
+    `CUENTA_CERRADA`; 410 `SESION_CERRADA`."""
+    clave = idempotency_key or None
+    resultado = await servicio.confirmar(sesion, invitado, clave=clave)
+    cabeceras = {"Cache-Control": SIN_CACHE}
+    if resultado.repetida:
+        cabeceras[idempotencia.CABECERA_REPETICION] = "true"
+    return JSONResponse(resultado.cuerpo, headers=cabeceras)
+
+
+@router.post(
+    "/orden/deshacer",
+    response_model=MiOrden,
+    summary="Deshace mi confirmación mientras no haya comanda",
+    responses=ERRORES_CONFIRMAR,
+)
+async def deshacer(
+    response: Response,
+    invitado: Invitado = Depends(invitado_actual),
+    sesion: AsyncSession = Depends(get_db_session),
+) -> MiOrden:
+    """La orden vuelve a armarse mientras no salió en una comanda (AC-11.3); si ya salió, 409
+    `SESION_YA_ENVIADA` (para algo más, se pide otra ronda)."""
+    return _mi_orden(await servicio.deshacer(sesion, invitado), response)

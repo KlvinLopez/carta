@@ -171,3 +171,17 @@ def test_it_each_cuenta_con_su_titulo_y_un_describe_saltado_no(repo: Path) -> No
     assert "AC-11.4" not in cobertura, "un it dentro de describe.skip no corre"
     assert "AC-11.5" not in cobertura, "ni lo anidado dentro de un describe.skip"
     assert "AC-11.7" not in cobertura, "un it.skip.each no corre"
+
+
+def test_un_parametrize_largo_entre_el_marcador_y_la_funcion_no_pierde_el_nombre(
+    repo: Path,
+) -> None:
+    """Ronda de T-3.2 (C2): con un `parametrize` de varias líneas salía `::?`."""
+    marcador = "@pytest.mark." + 'ac("AC-11.2")'
+    parametros = "\n".join(f"        'caso {n}'," for n in range(8))
+    (repo / "tests" / "test_largo.py").write_text(
+        f"{marcador}\n@pytest.mark.parametrize(\n    'x',\n    [\n{parametros}\n    ],\n)\n"
+        "async def test_con_muchos_casos(x):\n    pass\n",
+        encoding="utf-8",
+    )
+    assert traza.cobertura_en_pruebas()["AC-11.2"] == ["tests/test_largo.py::test_con_muchos_casos"]
