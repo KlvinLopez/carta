@@ -1585,13 +1585,13 @@
   },
   "con_agregada_por_dia": {
    "clave": "restaurantes_que_caben",
-   "nombre": "Restaurantes registrados que caben, con la mezcla de gratuitos y de paga, con la política vigente de historial (03 §7: el gratuito guarda 24 meses de sesiones y 13 de analítica)",
+   "nombre": "Restaurantes registrados que caben con dos propuestas a la vez: el historial del gratuito a 30 días y la analítica contada por día (no es la política vigente de 03 §7)",
    "unidad": "restaurantes",
    "recomendado": 219,
    "peor": 179,
    "mejor": 2063,
    "piso_de_verdad": 179,
-   "nota": "política vigente (03 §7); recomendado = Hobby con avisos; peor = Hobby con sondeo; mejor = Pro de 8 procesos; cada uno es el menor de los recursos con la carga por topes (la misma cuenta de `recursos`)"
+   "nota": "parte de la propuesta de 30 días, no de 03 §7; recomendado = Hobby con avisos; peor = Hobby con sondeo; mejor = Pro de 8 procesos"
   }
  }
 }
