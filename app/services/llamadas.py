@@ -1,0 +1,162 @@
+"""Llamada al mesero del comensal (T-3.3, US-12, AC-12.3): una por minuto por sesión.
+
+Sin FastAPI (regla dura 2). El límite se cuenta en `llamada_mesero` y no en la memoria del
+worker: vale con N workers y tras un reinicio. Protocolo de candados de `app.services.orden`
+(la sesión antes que cualquier otra fila): la sesión se toma `FOR NO KEY UPDATE`, que choca
+consigo misma, así que dos miembros que llaman a la vez se serializan y la segunda ve la fila de
+la primera. Sólo se bloquea la sesión; no hay una segunda fila que ordenar.
+
+A diferencia de pedir, llamar vale «en cualquier momento» (AC-12.3): también con la cuenta de la
+mesa o la del propio miembro cerradas (quien quiere pagar es quien más llama). Se niega a
+quien el personal quitó de la mesa (403 `FUERA_DE_LA_MESA`) y a una sesión cerrada (410).
+
+`Idempotency-Key` (04_API_Spec §1.3, ámbito `llamar_mesero:<miembro>`, `app.core.idempotencia`):
+una repetición con la misma clave devuelve la respuesta guardada **antes** de mirar el
+enfriamiento, así que reintentar tras perder la respuesta no da un 429 contra uno mismo. Sólo se
+guarda la petición que creó la llamada.
+
+El aviso al restaurante lo emite el disparador de `llamada_mesero` (T-3.0); no se llama a
+`pg_notify` a mano. La llamada no cambia el estado que ve el comensal: no invalida su ETag.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from typing import Any
+from uuid import UUID
+
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core import idempotencia
+from app.core.errores import ErrorCarta
+from app.core.seguridad import Invitado
+from app.db.models import LlamadaMesero, Mesa, MiembroSesion, Restaurante, SesionGrupal
+from app.services import orden as servicio_orden
+from app.services import sesion as servicio_sesion
+
+OPERACION = "llamar_mesero"
+ENFRIAMIENTO = timedelta(seconds=60)  # AC-12.3: 1 llamada por minuto por sesión
+CODIGO_ENFRIAMIENTO = "LLAMADA_RECIENTE"  # distinto de DEMASIADAS_PETICIONES (límite general)
+ESTADOS_SESION_VIVA = servicio_orden.ESTADOS_PIDIENDO + servicio_orden.ESTADOS_CUENTA_CERRADA_MESA
+
+
+@dataclass(frozen=True)
+class Llamada:
+    """El cuerpo JSON de `LlamadaRespuesta` y si es una repetición de una clave ya vista."""
+
+    cuerpo: dict[str, Any]
+    repetida: bool
+
+
+async def _hora_de_la_base(sesion: AsyncSession) -> datetime:
+    """La única fuente de hora (revisión A1): la de la base, leída **después** del candado para
+    que la espera no la deje vieja, y no el reloj de cada worker, que puede ir adelantado o
+    atrasado. `clock_timestamp()` y no `now()`: `now()` es la hora de inicio de la transacción."""
+    hora: datetime = (await sesion.execute(select(func.clock_timestamp()))).scalar_one()
+    return hora
+
+
+def llamada_reciente(espera: float) -> ErrorCarta:
+    segundos = max(1, math.ceil(espera))
+    return ErrorCarta(
+        CODIGO_ENFRIAMIENTO,
+        "Ya avisamos al mesero; puedes volver a llamarlo en un momento.",
+        429,
+        {"espera_s": segundos},
+        cabeceras={"Retry-After": str(segundos)},
+    )
+
+
+async def _bloquear(sesion: AsyncSession, invitado: Invitado) -> SesionGrupal:
+    grupal = await sesion.scalar(
+        select(SesionGrupal)
+        .join(Mesa, Mesa.id == SesionGrupal.mesa_id)
+        .join(Restaurante, Restaurante.id == SesionGrupal.restaurante_id)
+        .where(
+            SesionGrupal.id == invitado.sesion_id,
+            SesionGrupal.estado.in_(ESTADOS_SESION_VIVA),
+            Mesa.activa.is_(True),
+            Restaurante.activo.is_(True),
+        )
+        .with_for_update(key_share=True, of=SesionGrupal)
+        .execution_options(populate_existing=True)
+    )
+    if grupal is None:
+        raise servicio_sesion.sesion_cerrada()
+    if grupal.restaurante_id != invitado.restaurante_id:
+        raise servicio_orden._credencial_ajena()
+    miembro = await sesion.scalar(
+        select(MiembroSesion.estado).where(
+            MiembroSesion.id == invitado.miembro_id, MiembroSesion.sesion_id == grupal.id
+        )
+    )
+    if miembro is None:
+        raise servicio_orden._credencial_ajena()
+    if miembro in servicio_orden.ESTADOS_MIEMBRO_SIN_LUGAR:
+        raise servicio_orden.fuera_de_la_mesa()
+    return grupal
+
+
+def _cuerpo(llamada_id: UUID, creada_en: datetime) -> dict[str, Any]:
+    return {"id": str(llamada_id), "creada_en": creada_en.isoformat()}
+
+
+async def llamar(
+    sesion: AsyncSession,
+    invitado: Invitado,
+    *,
+    clave: str | None = None,
+    ahora: datetime | None = None,
+) -> Llamada:
+    """Registra la llamada de la mesa al mesero. Confirma la transacción.
+
+    429 `LLAMADA_RECIENTE` (con `Retry-After` y `detalles.espera_s`) si la sesión ya llamó en los
+    últimos 60 s, de quien sea; 403 `FUERA_DE_LA_MESA`; 410 de sesión, mesa o restaurante
+    cerrados."""
+    ambito = idempotencia.ambito(OPERACION, invitado.miembro_id)
+    if clave is not None:
+        guardada = await idempotencia.buscar(sesion, ambito, clave, ahora=ahora)
+        if guardada is not None:
+            return Llamada(guardada.respuesta, repetida=True)
+    try:
+        grupal = await _bloquear(sesion, invitado)
+        if clave is not None:  # otra petición con la misma clave pudo ganar el candado
+            guardada = await idempotencia.buscar(sesion, ambito, clave, ahora=ahora)
+            if guardada is not None:
+                await sesion.rollback()
+                return Llamada(guardada.respuesta, repetida=True)
+        momento = ahora or await _hora_de_la_base(sesion)
+        # Sólo cuentan las llamadas de la ventana `(momento - 60 s, momento]`: una fila fechada
+        # en el futuro (reloj adelantado de otro worker) no bloquea la mesa y la espera nunca
+        # pasa de 60 s. A los 60 s exactos ya se puede llamar.
+        ultima = await sesion.scalar(
+            select(func.max(LlamadaMesero.creada_en)).where(
+                LlamadaMesero.sesion_id == grupal.id,
+                LlamadaMesero.creada_en > momento - ENFRIAMIENTO,
+                LlamadaMesero.creada_en <= momento,
+            )
+        )
+        if ultima is not None:
+            raise llamada_reciente((ENFRIAMIENTO - (momento - ultima)).total_seconds())
+        llamada = LlamadaMesero(
+            restaurante_id=grupal.restaurante_id,
+            mesa_id=grupal.mesa_id,
+            sesion_id=grupal.id,
+            miembro_id=invitado.miembro_id,
+            creada_en=momento,
+        )
+        sesion.add(llamada)
+        await sesion.flush()
+        cuerpo = _cuerpo(llamada.id, momento)
+        if clave is not None:
+            await idempotencia.guardar(sesion, ambito, clave, 201, cuerpo, ahora=ahora)
+        await sesion.commit()
+    except BaseException:
+        await sesion.rollback()
+        raise
+    if clave is not None:
+        await idempotencia.purgar_si_toca(sesion)
+    return Llamada(cuerpo, repetida=False)

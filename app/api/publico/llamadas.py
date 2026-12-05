@@ -1,0 +1,61 @@
+"""Llamar al mesero (T-3.3, US-12, AC-12.3): `POST /p/llamar-mesero`.
+
+La lógica vive en `app.services.llamadas`. Sin cuerpo (el contrato de T-3.0 no declara ninguno:
+el motivo es siempre «atención»). Acepta `Idempotency-Key`: repetirla devuelve la llamada original
+con `Idempotent-Replay: true`. Nada se guarda en el navegador ni en el borde.
+"""
+
+from __future__ import annotations
+
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Header
+from fastapi.responses import JSONResponse
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.contrato import MAX_IDEMPOTENCY_KEY
+from app.api.publico.tope import RutaComensal
+from app.core import idempotencia
+from app.core.seguridad import Invitado, invitado_actual
+from app.db import get_db_session
+from app.schemas.comun import errores
+from app.schemas.orden import LlamadaRespuesta
+from app.services import llamadas as servicio
+
+router = APIRouter(route_class=RutaComensal)
+
+
+@router.post(
+    "/llamar-mesero",
+    response_model=LlamadaRespuesta,
+    status_code=201,
+    summary="Llama al mesero (una por minuto por sesión, `Idempotency-Key`)",
+    responses=errores(401, 403, 410),
+)
+async def llamar_mesero(
+    invitado: Invitado = Depends(invitado_actual),
+    sesion: AsyncSession = Depends(get_db_session),
+    idempotency_key: Annotated[
+        str | None,
+        Header(
+            alias="Idempotency-Key",
+            max_length=MAX_IDEMPOTENCY_KEY,
+            description=(
+                "Una clave por intento de llamar. Repetirla (mientras sea una de las tres "
+                "últimas del comensal y tenga menos de 24 h) devuelve la llamada original con "
+                "`Idempotent-Replay: true` y no crea otra."
+            ),
+        ),
+    ] = None,
+) -> JSONResponse:
+    """Avisa al personal que la mesa lo necesita (AC-12.3). Vale en cualquier momento, también
+    con la cuenta cerrada. 429 `LLAMADA_RECIENTE` si la mesa ya llamó hace menos de 60 s
+    (`Retry-After`; no es el límite general `DEMASIADAS_PETICIONES`); 403 `FUERA_DE_LA_MESA`;
+    410 `SESION_CERRADA`."""
+    resultado = await servicio.llamar(
+        invitado=invitado, sesion=sesion, clave=idempotency_key or None
+    )
+    cabeceras = {"Cache-Control": "private, no-store"}
+    if resultado.repetida:
+        cabeceras[idempotencia.CABECERA_REPETICION] = "true"
+    return JSONResponse(resultado.cuerpo, status_code=201, headers=cabeceras)
