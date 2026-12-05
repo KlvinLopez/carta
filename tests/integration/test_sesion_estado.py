@@ -63,11 +63,12 @@ async def test_cada_miembro_ve_avatar_y_estado_de_todos(cliente: AsyncClient, me
         "listos": 0,
         "total_miembros": 2,
         "miembros": [
-            {**ana["miembro"], "estado": "armando", "items": None},
-            {**beto["miembro"], "estado": "armando", "items": None},
+            {**ana["miembro"], "estado": "armando", "items": []},
+            {**beto["miembro"], "estado": "armando", "items": []},
         ],
         # Campos de la Fase 3 que publicó el contrato de T-3.0 (cambio compatible, 04_API_Spec
-        # §1.6): salen con su valor neutro hasta que T-3.2, T-3.8, T-3.10 y T-3.12 los llenen.
+        # §1.6): salen con su valor neutro hasta que T-3.8, T-3.10 y T-3.12 los llenen; los de
+        # T-3.2 (ítems, `mi_orden`, `comandas`) están vacíos sin órdenes ni comandas.
         "entrada_cerrada": False,
         "ultima_accion_en": None,
         "mi_orden": None,

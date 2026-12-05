@@ -1,0 +1,186 @@
+"""Idempotencia de las escrituras que ve el personal (`Idempotency-Key`, 04_API_Spec §1.3; T-3.2).
+
+La tabla `clave_idempotencia` (03 §2.3) sustituye a Redis: cada respuesta 2xx de una escritura
+con `Idempotency-Key` se guarda 24 h en `(ambito, clave)`; repetir la petición con la misma clave
+devuelve la respuesta guardada con `Idempotent-Replay: true`, sin volver a ejecutar nada. Así una
+repetición vale **aunque el estado haya cambiado entre tanto** (el comensal cerró su cuenta entre
+el primer intento y el reintento: la repetición devuelve lo guardado, no un 409 nuevo).
+
+- **`ambito`** separa a quién pertenece la clave: `orden_confirmar:<miembro_id>`. Dos comensales
+  con la misma clave no se ven, y la de un comensal no sirve para otra ruta.
+- **`clave`** es el SHA-256 en hexadecimal (64 caracteres) de la cabecera, nunca la cabecera: la
+  columna admite 80 caracteres y lo que manda el cliente no llega a la base tal cual.
+- Sólo se guardan las respuestas que **terminaron bien**: un 409 (orden vacía) o un 410 no se
+  guardan, y el reintento con la misma clave se vuelve a evaluar.
+- **Quien guarda ya serializa al dueño del ámbito** (confirmar toma `FOR UPDATE` de la sesión):
+  busca la clave antes del candado (la repetición no espera ni comprueba nada) y **otra vez con el
+  candado**, porque dos peticiones simultáneas con la misma clave pasan las dos la primera
+  búsqueda; la segunda ve en la otra lo que confirmó la primera (READ COMMITTED).
+
+**Purga** (03 §7: 24 h): una fila vencida no cuenta como repetición y se sobrescribe al guardar;
+además `purgar` borra en lotes las vencidas. No hay una tarea de fondo propia: `purga.toca()`
+deja pasar una purga por worker cada `INTERVALO_PURGA` (1 h) y la corre quien escribe, después
+de su `commit()` y en su propia transacción; un fallo de la purga nunca tumba la escritura. Sin
+escrituras no se crean filas, así que no hace falta purgar.
+
+Sin FastAPI (regla dura 2): la ruta lee la cabecera y la pasa como texto.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import logging
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+from typing import Any
+from uuid import UUID
+
+from sqlalchemy import delete, select, tuple_
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.db.models import ClaveIdempotencia
+
+log = logging.getLogger("carta.idempotencia")
+
+VIGENCIA = timedelta(hours=24)  # 03 §2.3 y §7
+INTERVALO_PURGA_SEGUNDOS = 3600.0  # 03 §7: purga horaria
+LOTE_PURGA = 1000
+CABECERA_REPETICION = "Idempotent-Replay"
+
+
+def _ahora() -> datetime:
+    return datetime.now(UTC)
+
+
+def huella(clave: str) -> str:
+    """SHA-256 en hexadecimal de la cabecera (64 caracteres; la columna admite 80)."""
+    return hashlib.sha256(clave.encode("utf-8", "surrogatepass")).hexdigest()
+
+
+def ambito(operacion: str, dueno: UUID) -> str:
+    """`<operacion>:<uuid>`; con `orden_confirmar` mide 52 caracteres (la columna, 80)."""
+    valor = f"{operacion}:{dueno}"
+    if not operacion or len(valor) > 80:
+        raise ValueError(f"ámbito inválido: {valor!r}")
+    return valor
+
+
+@dataclass(frozen=True)
+class Guardada:
+    estado_http: int
+    respuesta: dict[str, Any]
+
+
+async def buscar(
+    sesion: AsyncSession, ambito_: str, clave: str, *, ahora: datetime | None = None
+) -> Guardada | None:
+    """La respuesta guardada para la clave (ya con su huella) si tiene menos de 24 h."""
+    fila = (
+        await sesion.execute(
+            select(ClaveIdempotencia.estado_http, ClaveIdempotencia.respuesta).where(
+                ClaveIdempotencia.ambito == ambito_,
+                ClaveIdempotencia.clave == huella(clave),
+                ClaveIdempotencia.creada_en > (ahora or _ahora()) - VIGENCIA,
+            )
+        )
+    ).first()
+    if fila is None:
+        return None
+    return Guardada(int(fila[0]), dict(fila[1]))
+
+
+async def guardar(
+    sesion: AsyncSession,
+    ambito_: str,
+    clave: str,
+    estado_http: int,
+    respuesta: dict[str, Any],
+    *,
+    ahora: datetime | None = None,
+) -> None:
+    """Guarda la respuesta en la transacción de quien llama (se confirma con su `commit()`). Una
+    fila vencida con la misma clave se sobrescribe; una vigente no (quien llama ya la buscó con
+    el candado, así que no debería haberla)."""
+    momento = ahora or _ahora()
+    sentencia = insert(ClaveIdempotencia).values(
+        ambito=ambito_,
+        clave=huella(clave),
+        estado_http=estado_http,
+        respuesta=respuesta,
+        creada_en=momento,
+    )
+    await sesion.execute(
+        sentencia.on_conflict_do_update(
+            index_elements=[ClaveIdempotencia.ambito, ClaveIdempotencia.clave],
+            set_={
+                "estado_http": sentencia.excluded.estado_http,
+                "respuesta": sentencia.excluded.respuesta,
+                "creada_en": sentencia.excluded.creada_en,
+            },
+            where=ClaveIdempotencia.creada_en <= momento - VIGENCIA,
+        )
+    )
+
+
+async def purgar(
+    sesion: AsyncSession, *, ahora: datetime | None = None, lote: int = LOTE_PURGA
+) -> int:
+    """Borra hasta `lote` filas vencidas (por `idx_idempotencia_purga`). Confirma."""
+    limite = (ahora or _ahora()) - VIGENCIA
+    vencidas = (
+        select(ClaveIdempotencia.ambito, ClaveIdempotencia.clave)
+        .where(ClaveIdempotencia.creada_en <= limite)
+        .order_by(ClaveIdempotencia.creada_en)
+        .limit(lote)
+        .with_for_update(skip_locked=True)
+        .cte("vencidas")
+        .prefix_with("MATERIALIZED")
+    )
+    resultado = await sesion.execute(
+        delete(ClaveIdempotencia)
+        .where(
+            tuple_(ClaveIdempotencia.ambito, ClaveIdempotencia.clave).in_(
+                select(vencidas.c.ambito, vencidas.c.clave)
+            )
+        )
+        .execution_options(synchronize_session=False)
+    )
+    await sesion.commit()
+    return int(getattr(resultado, "rowcount", 0) or 0)
+
+
+@dataclass
+class TurnoDePurga:
+    """Deja pasar una purga por worker cada `intervalo` segundos (la primera, enseguida)."""
+
+    intervalo: float = INTERVALO_PURGA_SEGUNDOS
+    reloj: Callable[[], float] = time.monotonic
+    _siguiente: float = field(default=float("-inf"))
+
+    def toca(self) -> bool:
+        ahora = self.reloj()
+        if ahora < self._siguiente:
+            return False
+        self._siguiente = ahora + self.intervalo
+        return True
+
+
+purga = TurnoDePurga()
+
+
+async def purgar_si_toca(sesion: AsyncSession) -> None:
+    """Después del `commit()` de quien escribe: purga una vez por hora y por worker. Un fallo
+    se registra y se deshace; nunca sube a la ruta."""
+    if not purga.toca():
+        return
+    try:
+        borradas = await purgar(sesion)
+    except Exception:
+        await sesion.rollback()
+        log.exception("idempotencia: la purga falló; se reintenta en la siguiente hora")
+        return
+    if borradas:
+        log.info("idempotencia: %d claves vencidas purgadas", borradas)

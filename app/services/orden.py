@@ -1,6 +1,12 @@
 """Orden personal del comensal y cuenta sobre el reparto (T-3.1, US-10; Spec 001 §7).
 
-Sin FastAPI (regla dura 2). Las rutas son de T-3.2; aquí sólo el servicio.
+Sin FastAPI (regla dura 2). Las rutas están en `app/api/publico/orden.py` (T-3.2).
+
+**Confirmar, deshacer y la comanda** (T-3.2, sección al final del módulo): `confirmar` congela la
+orden bajo `FOR UPDATE` de la sesión y, si la ronda queda completa, `enviar_si_todos_listos`
+crea su comanda (`secuencia` = `max + 1` bajo ese candado). Ronda 1: todos los activos; rondas
+siguientes: sólo los activos que abrieron una orden (AC-29.2, AC-12.4). `Idempotency-Key` con
+`app.core.idempotencia`.
 
 **Agregar** (`agregar`, AC-10.1): el precio se **lee de la base** (regla dura 4: ninguna función
 de este módulo recibe un precio); el platillo es del restaurante de la sesión, activo y
@@ -83,17 +89,21 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
 from types import EllipsisType
-from typing import cast
+from typing import Any, cast
 from uuid import UUID
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import idempotencia
 from app.core.errores import ErrorCarta
 from app.core.seguridad import Invitado
 from app.db.models import (
     CategoriaMenu,
+    Comanda,
+    ComandaOrden,
+    EstadoComanda,
     ItemOrden,
     Mesa,
     MiembroSesion,
@@ -103,6 +113,7 @@ from app.db.models import (
     Restaurante,
     SesionGrupal,
 )
+from app.schemas import orden as esquemas_orden
 from app.schemas.comun import SIN_CONTROL
 from app.services import sesion as servicio_sesion
 
@@ -606,12 +617,17 @@ async def mi_orden(sesion: AsyncSession, invitado: Invitado) -> OrdenDeMiembro |
     )
     if orden is None:
         return None
+    return await _orden_de_miembro(sesion, orden)
+
+
+async def _orden_de_miembro(sesion: AsyncSession, orden: OrdenPersonal) -> OrdenDeMiembro:
     filas = (
         await sesion.execute(
             select(ItemOrden, Platillo.nombre)
             .join(Platillo, Platillo.id == ItemOrden.platillo_id)
             .where(ItemOrden.orden_id == orden.id, ItemOrden.estado == "vigente")
             .order_by(ItemOrden.id)
+            .execution_options(populate_existing=True)
         )
     ).all()
     lineas = [
@@ -623,6 +639,276 @@ async def mi_orden(sesion: AsyncSession, invitado: Invitado) -> OrdenDeMiembro |
     return OrdenDeMiembro(
         orden.id, orden.estado, lineas, sum((x.subtotal for x in lineas), Decimal("0"))
     )
+
+
+# ---------------------------------------------------------------------------
+# Confirmar, deshacer y la comanda de cada ronda (T-3.2: US-11, US-12, AC-29.2)
+# ---------------------------------------------------------------------------
+
+OPERACION_CONFIRMAR = "orden_confirmar"
+
+
+def orden_vacia() -> ErrorCarta:
+    return ErrorCarta(
+        "ORDEN_VACIA", "Tu orden está vacía: agrega al menos un platillo para confirmarla.", 409
+    )
+
+
+def sesion_ya_enviada() -> ErrorCarta:
+    return ErrorCarta(
+        "SESION_YA_ENVIADA",
+        "Tu orden ya se envió al mesero; para algo más, agrega una ronda nueva.",
+        409,
+    )
+
+
+def _platillos_fuera_del_menu(item_ids: list[UUID]) -> ErrorCarta:
+    return ErrorCarta(
+        "PLATILLO_NO_DISPONIBLE",
+        "Algún platillo de tu orden ya no está disponible; quítalo para confirmar.",
+        409,
+        {"item_ids": [str(i) for i in item_ids]},
+    )
+
+
+async def _items_que_ya_no_se_piden(sesion: AsyncSession, orden: OrdenPersonal) -> list[UUID]:
+    """Los ítems vigentes cuyo platillo ya no está en el menú (de baja, sin categoría activa) o
+    está agotado: la misma condición que `_platillo_para_pedir` (nota 2 de la revisión de
+    T-3.1). `refrescar_precios` no lo comprueba."""
+    pedibles = (
+        select(Platillo.id)
+        .join(CategoriaMenu, CategoriaMenu.id == Platillo.categoria_id)
+        .where(
+            Platillo.activo.is_(True),
+            Platillo.disponible.is_(True),
+            CategoriaMenu.activa.is_(True),
+        )
+    )
+    return list(
+        (
+            await sesion.scalars(
+                select(ItemOrden.id)
+                .where(
+                    ItemOrden.orden_id == orden.id,
+                    ItemOrden.estado == "vigente",
+                    ItemOrden.platillo_id.not_in(pedibles),
+                )
+                .order_by(ItemOrden.id)
+            )
+        ).all()
+    )
+
+
+async def enviar_si_todos_listos(
+    sesion: AsyncSession, grupal: SesionGrupal, *, ahora: datetime | None = None
+) -> Comanda | None:
+    """Si la ronda está completa, crea su comanda (AC-12.1, AC-29.2). No confirma.
+
+    **Exige el `FOR UPDATE` de la sesión** (`bloquear_para_pedir(..., exclusivo=True)`):
+    `comanda.secuencia` es `max + 1` bajo ese candado (con `max + 1` sin él, 10 inserciones
+    simultáneas daban 4 `UniqueViolation`). T-3.8 y T-3.11 la llaman también cuando una cuenta
+    se cierra o alguien sale de la mesa y con eso la ronda queda completa.
+
+    **Quién cuenta** («activos», enmienda de AC-12.1): los miembros que pueden pedir (`activo` o
+    `desconectado`, sin cuenta cerrada); nunca retirados, flotantes ni cuentas cerradas.
+    **Ronda 1** (la sesión aún no tiene comandas): todos los activos con su orden confirmada, el
+    «3 de 4 listos» de AC-11.4. **Rondas siguientes** (AC-29.2, AC-12.4: «el tardío pide
+    aparte»): sólo los activos que abrieron una orden en esta ronda; quien no pide nada no
+    detiene a los demás. Entran a la comanda todas las órdenes confirmadas de la sesión cuyo
+    miembro sigue en la mesa (no retirado ni flotante) y pasan a `enviada` (bloqueadas, INV-3):
+    deshacer ya no es posible (AC-11.3) y la orden siguiente de ese miembro abre otra ronda
+    (`uq_orden_viva_por_miembro` sólo cubre `armando` y `confirmada`)."""
+    miembros = (
+        await sesion.execute(
+            select(MiembroSesion.id, MiembroSesion.estado, MiembroSesion.cuenta_cerrada_en)
+            .where(MiembroSesion.sesion_id == grupal.id)
+            .execution_options(populate_existing=True)
+        )
+    ).all()
+    pidiendo = {
+        m for m, estado, cerrada in miembros if estado in ESTADOS_MIEMBRO_PIDE and cerrada is None
+    }
+    en_la_mesa = {m for m, estado, _ in miembros if estado not in ESTADOS_MIEMBRO_SIN_LUGAR}
+    vivas = (
+        await sesion.scalars(
+            select(OrdenPersonal)
+            .where(
+                OrdenPersonal.sesion_id == grupal.id,
+                OrdenPersonal.estado.in_(ESTADOS_ORDEN_VIVA),
+            )
+            .order_by(OrdenPersonal.creada_en, OrdenPersonal.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).all()
+    confirmadas = [o for o in vivas if o.estado == "confirmada" and o.miembro_id in en_la_mesa]
+    if not confirmadas:
+        return None
+    hubo_comanda = await sesion.scalar(
+        select(Comanda.id).where(Comanda.sesion_id == grupal.id).limit(1)
+    )
+    participantes = pidiendo if hubo_comanda is None else {o.miembro_id for o in vivas} & pidiendo
+    if not participantes <= {o.miembro_id for o in confirmadas}:
+        return None
+    total = sum((o.total for o in confirmadas), Decimal("0"))
+    if total > TOTAL_MAXIMO:  # sólo un estimado para el personal: no detiene la comanda
+        log.warning("comanda: el total estimado no cabe en NUMERIC(10,2); se acota")
+        total = TOTAL_MAXIMO
+    momento = ahora or _ahora()
+    # Bajo el `FOR UPDATE` de la sesión: nadie más inserta una comanda de esta sesión a la vez.
+    secuencia = await sesion.scalar(
+        select(func.coalesce(func.max(Comanda.secuencia), 0) + 1).where(
+            Comanda.sesion_id == grupal.id
+        )
+    )
+    comanda = Comanda(
+        restaurante_id=grupal.restaurante_id,
+        mesa_id=grupal.mesa_id,  # la de la sesión (la base no lo exige, nota de T-3.1)
+        sesion_id=grupal.id,
+        secuencia=int(secuencia or 1),
+        estado=EstadoComanda.abierta,
+        total_estimado=total,
+        num_comensales=len(confirmadas),
+        creada_en=momento,
+    )
+    sesion.add(comanda)
+    await sesion.flush()
+    sesion.add_all(ComandaOrden(comanda_id=comanda.id, orden_id=o.id) for o in confirmadas)
+    for o in confirmadas:
+        o.estado = "enviada"  # sigue bloqueada (`ck_orden_bloqueada_coherente`)
+    if grupal.estado == "activa":
+        grupal.estado = "lista_para_enviar"
+    await sesion.flush()
+    log.info("comanda %s: ronda %d con %d órdenes", comanda.id, comanda.secuencia, len(confirmadas))
+    return comanda
+
+
+def _orden_json(orden: OrdenDeMiembro, cambios: list[CambioPrecio] | None) -> dict[str, Any]:
+    datos: dict[str, Any] = {
+        "id": orden.id,
+        "estado": orden.estado,
+        "items": [vars(linea) for linea in orden.items],
+        "subtotal": orden.subtotal,
+    }
+    if cambios is not None:
+        datos["cambios_de_precio"] = [vars(c) for c in cambios]
+    return esquemas_orden.MiOrden.model_validate(datos).model_dump(mode="json")
+
+
+async def leer_orden(sesion: AsyncSession, orden_id: UUID) -> OrdenDeMiembro:
+    """Una orden por id con sus ítems vigentes (también `enviada`, para la respuesta de
+    confirmar cuando la ronda salió en comanda)."""
+    orden = await sesion.get(OrdenPersonal, orden_id, populate_existing=True)
+    assert orden is not None
+    return await _orden_de_miembro(sesion, orden)
+
+
+@dataclass(frozen=True)
+class Confirmacion:
+    """El cuerpo JSON de `MiOrden` (con `cambios_de_precio`) y si es una repetición."""
+
+    cuerpo: dict[str, Any]
+    repetida: bool
+    comanda_id: UUID | None = None
+
+
+async def confirmar(
+    sesion: AsyncSession,
+    invitado: Invitado,
+    *,
+    clave: str | None = None,
+    ahora: datetime | None = None,
+) -> Confirmacion:
+    """Confirma la orden que el comensal arma (AC-11.1) y, si con eso la ronda queda completa,
+    crea su comanda (AC-12.1, AC-29.2). Confirma la transacción.
+
+    Bajo `FOR UPDATE` de la sesión (`exclusivo=True`) y de la orden: 409 `ORDEN_VACIA` sin
+    ítems vigentes (AC-11.2); 409 `PLATILLO_NO_DISPONIBLE` con `detalles.item_ids` si un platillo
+    salió del menú o se agotó; pone los precios vigentes (`refrescar_precios`, AC-10.4) y
+    congela: `estado = 'confirmada'` y `bloqueada` en la **misma** sentencia
+    (`ck_orden_bloqueada_coherente`). Una orden ya confirmada se devuelve tal cual (200).
+
+    Con `clave` (`Idempotency-Key`): una clave ya usada por este miembro devuelve la respuesta
+    guardada sin tocar nada, aunque la cuenta se haya cerrado entre tanto
+    (`app.core.idempotencia`)."""
+    ambito = idempotencia.ambito(OPERACION_CONFIRMAR, invitado.miembro_id)
+    if clave is not None:
+        guardada = await idempotencia.buscar(sesion, ambito, clave, ahora=ahora)
+        if guardada is not None:  # antes de todo candado: sólo devuelve lo guardado
+            return Confirmacion(guardada.respuesta, repetida=True)
+
+    async def cuerpo() -> Confirmacion:
+        contexto = await bloquear_para_pedir(sesion, invitado, exclusivo=True)
+        if clave is not None:  # otra petición con la misma clave pudo ganar el candado
+            guardada = await idempotencia.buscar(sesion, ambito, clave, ahora=ahora)
+            if guardada is not None:
+                return Confirmacion(guardada.respuesta, repetida=True)
+        orden = await orden_viva(sesion, contexto.miembro.id)
+        if orden is None:
+            raise orden_vacia()
+        cambios: list[CambioPrecio] = []
+        if orden.estado == "armando":
+            vigentes = await sesion.scalar(
+                select(func.count())
+                .select_from(ItemOrden)
+                .where(ItemOrden.orden_id == orden.id, ItemOrden.estado == "vigente")
+            )
+            if not vigentes:
+                raise orden_vacia()
+            fuera = await _items_que_ya_no_se_piden(sesion, orden)
+            if fuera:
+                raise _platillos_fuera_del_menu(fuera)
+            cambios = await refrescar_precios(sesion, orden)
+            orden.estado = "confirmada"
+            orden.bloqueada = True
+            orden.confirmada_en = ahora or _ahora()
+            contexto.grupal.ultima_actividad_en = ahora or _ahora()
+            await sesion.flush()
+        comanda = await enviar_si_todos_listos(sesion, contexto.grupal, ahora=ahora)
+        respuesta = _orden_json(await leer_orden(sesion, orden.id), cambios)
+        if clave is not None:
+            await idempotencia.guardar(sesion, ambito, clave, 200, respuesta, ahora=ahora)
+        return Confirmacion(
+            respuesta, repetida=False, comanda_id=None if comanda is None else comanda.id
+        )
+
+    resultado = await _una_transaccion(sesion, invitado, cuerpo)
+    if clave is not None and not resultado.repetida:
+        await idempotencia.purgar_si_toca(sesion)
+    return resultado
+
+
+async def deshacer(
+    sesion: AsyncSession, invitado: Invitado, *, ahora: datetime | None = None
+) -> OrdenDeMiembro:
+    """Deshace la confirmación mientras la orden no salió en una comanda (AC-11.3): la orden
+    vuelve a `armando` y se desbloquea en una sola sentencia. Sin orden confirmada: 409
+    `SESION_YA_ENVIADA` si la última ya se envió, 409 `ORDEN_VACIA` si nunca pidió. Una orden
+    que se arma se devuelve tal cual. Confirma."""
+
+    async def cuerpo() -> OrdenDeMiembro:
+        # El mismo candado que confirmar: la comanda de otro comensal no sale a la mitad.
+        contexto = await bloquear_para_pedir(sesion, invitado, exclusivo=True)
+        orden = await orden_viva(sesion, contexto.miembro.id)
+        if orden is None:
+            enviada = await sesion.scalar(
+                select(OrdenPersonal.id)
+                .where(
+                    OrdenPersonal.miembro_id == contexto.miembro.id,
+                    OrdenPersonal.estado == "enviada",
+                )
+                .limit(1)
+            )
+            raise sesion_ya_enviada() if enviada is not None else orden_vacia()
+        if orden.estado == "confirmada":
+            orden.estado = "armando"
+            orden.bloqueada = False
+            orden.confirmada_en = None
+            contexto.grupal.ultima_actividad_en = ahora or _ahora()
+            await sesion.flush()
+        return await _orden_de_miembro(sesion, orden)
+
+    return await _una_transaccion(sesion, invitado, cuerpo)
 
 
 # ---------------------------------------------------------------------------

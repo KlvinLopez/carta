@@ -103,7 +103,12 @@ class MiembroDeSesion(MiembroRespuesta):
     estado: EstadoMiembro
     items: list[ItemDeMiembro] | None = Field(
         default=None,
-        description="Su orden en modo consulta, platillo por platillo (F3-1, AC-09.1).",
+        description=(
+            "Su orden en modo consulta, platillo por platillo (F3-1, AC-09.1): **sólo** la de la "
+            "ronda que arma o ya confirmó (orden viva); lo ya enviado a cocina está en "
+            "`comandas`, así que un miembro sin ronda en curso llega con la lista vacía. Con "
+            "`estado = armando` e ítems, ese miembro de verdad está armando (T-3.21, `fase.ts`)."
+        ),
     )
 
 

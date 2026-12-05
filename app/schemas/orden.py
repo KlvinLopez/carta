@@ -47,13 +47,32 @@ class ItemDeOrden(Esquema):
     subtotal: Precio
 
 
+class CambioPrecio(Esquema):
+    """Un platillo cuyo precio cambió entre agregarlo y confirmar (AC-10.4): la orden se
+    confirma con el precio `nuevo` (el vigente) y el teléfono lo advierte."""
+
+    item_id: UUID
+    platillo_id: UUID
+    nombre: str = Field(examples=["Enchiladas suizas"])
+    anterior: Precio
+    nuevo: Precio
+
+
 class MiOrden(Esquema):
-    """La orden viva del miembro: `armando` hasta confirmar; después, bloqueada (INV-3)."""
+    """La orden del miembro: `armando` hasta confirmar; después, bloqueada (INV-3); `enviada`
+    cuando salió en una comanda (la respuesta de confirmar puede traerla así)."""
 
     id: UUID
     estado: EstadoOrden
     items: list[ItemDeOrden]
     subtotal: Precio
+    cambios_de_precio: list[CambioPrecio] | None = Field(
+        default=None,
+        description=(
+            "Sólo en la respuesta de `POST /p/orden/confirmar`: los precios que cambiaron desde "
+            "que se agregaron; la orden quedó con el vigente (AC-10.4). Vacía si no cambió ninguno."
+        ),
+    )
 
 
 class ItemDeMiembro(Esquema):

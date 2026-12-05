@@ -60,6 +60,7 @@ import unicodedata
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
@@ -69,7 +70,16 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.errores import ErrorCarta, restriccion_de
 from app.core.seguridad import Invitado
-from app.db.models import Mesa, MiembroSesion, OrdenPersonal, Restaurante, SesionGrupal
+from app.db.models import (
+    Comanda,
+    ItemOrden,
+    Mesa,
+    MiembroSesion,
+    OrdenPersonal,
+    Platillo,
+    Restaurante,
+    SesionGrupal,
+)
 from app.services import mesas
 
 log = logging.getLogger("carta.sesion")
@@ -401,14 +411,21 @@ class FotoEstado:
     miembros: frozenset[UUID]
     # Miembros que el personal retiró (Fase 3): su línea de avisos se cierra (AC-40.11).
     retirados: frozenset[UUID] = frozenset()
+    # `mi_orden` de cada miembro (T-3.2), **fuera** de `contenido`: sólo la ve su dueño y sólo
+    # entra en su `ETag` (nota de T-3.0 en el brief de T-3.2). Valor: (JSON, su hash).
+    ordenes: dict[UUID, tuple[dict[str, Any], str]] = field(default_factory=dict)
 
     def etag(self, miembro_id: UUID) -> str:
-        """`ETag` fuerte del cuerpo que ve `miembro_id` (lleva `yo`)."""
-        digesto = hashlib.sha256(f"{self.huella}:{miembro_id}".encode()).hexdigest()
+        """`ETag` fuerte del cuerpo que ve `miembro_id` (lleva `yo` y su `mi_orden`)."""
+        mia = self.ordenes.get(miembro_id)
+        digesto = hashlib.sha256(
+            f"{self.huella}:{miembro_id}:{mia[1] if mia else ''}".encode()
+        ).hexdigest()
         return f'"{digesto[:32]}"'
 
     def cuerpo(self, miembro_id: UUID) -> dict[str, Any]:
-        return {**self.contenido, "yo": str(miembro_id)}
+        mia = self.ordenes.get(miembro_id)
+        return {**self.contenido, "yo": str(miembro_id), "mi_orden": mia[0] if mia else None}
 
 
 @dataclass
@@ -506,15 +523,7 @@ async def leer_estado(sesion: AsyncSession, sesion_id: UUID) -> FotoEstado:
     grupal, mesa, _ = fila
     miembros = await _miembros(sesion, sesion_id)
     # `listo` = confirmó su orden viva (Fase 3; INV-2: una orden viva por miembro).
-    listos = set(
-        (
-            await sesion.scalars(
-                select(OrdenPersonal.miembro_id).where(
-                    OrdenPersonal.sesion_id == sesion_id, OrdenPersonal.estado == "confirmada"
-                )
-            )
-        ).all()
-    )
+    ordenes, listos = await _ordenes_vivas(sesion, sesion_id)
     contenido: dict[str, Any] = {
         "id": str(grupal.id),
         "estado": grupal.estado,
@@ -528,9 +537,15 @@ async def leer_estado(sesion: AsyncSession, sesion_id: UUID) -> FotoEstado:
                 "color_avatar": (m.color_avatar or COLORES[0]).upper(),
                 "rol": m.rol,
                 "estado": "listo" if m.id in listos else "armando",
+                # Sólo la ronda en curso (armando o confirmada): lo enviado está en `comandas`.
+                "items": [
+                    {"nombre": i["nombre"], "cantidad": i["cantidad"], "notas": i["notas"]}
+                    for i in (ordenes[m.id]["items"] if m.id in ordenes else [])
+                ],
             }
             for m in miembros
         ],
+        "comandas": await _comandas(sesion, sesion_id),
     }
     huella = hashlib.sha256(
         json.dumps(contenido, sort_keys=True, separators=(",", ":")).encode()
@@ -542,7 +557,83 @@ async def leer_estado(sesion: AsyncSession, sesion_id: UUID) -> FotoEstado:
         huella=huella,
         miembros=frozenset(m.id for m in miembros),
         retirados=frozenset(m.id for m in miembros if m.estado == "retirado"),
+        ordenes={m: (o, _hash(o)) for m, o in ordenes.items()},
     )
+
+
+def _hash(datos: Any) -> str:
+    return hashlib.sha256(
+        json.dumps(datos, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+
+
+async def _ordenes_vivas(
+    sesion: AsyncSession, sesion_id: UUID
+) -> tuple[dict[UUID, dict[str, Any]], set[UUID]]:
+    """La orden viva (`armando` o `confirmada`, INV-2) de cada miembro con sus ítems vigentes,
+    en la forma de `MiOrden` (precios como texto: el hash no depende de `float`), y quiénes
+    confirmaron. El nombre sale de `platillo` (excepción de 03 §2.4: renombrar un platillo no
+    despierta a la mesa; se ve en el siguiente cambio)."""
+    vivas = (
+        await sesion.execute(
+            select(OrdenPersonal.id, OrdenPersonal.miembro_id, OrdenPersonal.estado).where(
+                OrdenPersonal.sesion_id == sesion_id,
+                OrdenPersonal.estado.in_(("armando", "confirmada")),
+            )
+        )
+    ).all()
+    ordenes: dict[UUID, dict[str, Any]] = {
+        miembro: {"id": str(orden), "estado": estado, "items": [], "subtotal": Decimal("0")}
+        for orden, miembro, estado in vivas
+    }
+    por_orden = {orden: miembro for orden, miembro, _ in vivas}
+    if por_orden:
+        filas = (
+            await sesion.execute(
+                select(ItemOrden, Platillo.nombre)
+                .join(Platillo, Platillo.id == ItemOrden.platillo_id)
+                .where(ItemOrden.orden_id.in_(por_orden), ItemOrden.estado == "vigente")
+                .order_by(ItemOrden.id)
+            )
+        ).all()
+        for item, nombre in filas:
+            orden = ordenes[por_orden[item.orden_id]]
+            orden["items"].append(
+                {
+                    "id": str(item.id),
+                    "platillo_id": str(item.platillo_id),
+                    "nombre": nombre,
+                    "cantidad": item.cantidad,
+                    "notas": item.notas,
+                    "precio_unitario": str(item.precio_unitario),
+                    "subtotal": str(item.subtotal),
+                }
+            )
+            orden["subtotal"] += item.subtotal
+    for orden in ordenes.values():
+        orden["subtotal"] = str(orden["subtotal"])
+    listos = {miembro for _, miembro, estado in vivas if estado == "confirmada"}
+    return ordenes, listos
+
+
+async def _comandas(sesion: AsyncSession, sesion_id: UUID) -> list[dict[str, Any]]:
+    """Cada ronda enviada de la mesa y en qué va (T-3.2, AC-29.2), por `secuencia`."""
+    filas = (
+        await sesion.execute(
+            select(Comanda.id, Comanda.secuencia, Comanda.estado, Comanda.creada_en)
+            .where(Comanda.sesion_id == sesion_id)
+            .order_by(Comanda.secuencia)
+        )
+    ).all()
+    return [
+        {
+            "id": str(cid),
+            "secuencia": secuencia,
+            "estado": str(estado.value if hasattr(estado, "value") else estado),
+            "creada_en": creada_en.isoformat(),
+        }
+        for cid, secuencia, estado, creada_en in filas
+    ]
 
 
 async def estado(sesion: AsyncSession, invitado: Invitado) -> FotoEstado:
