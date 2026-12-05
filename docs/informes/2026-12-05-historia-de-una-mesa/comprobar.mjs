@@ -4,7 +4,10 @@
 //    se resuelve la ruta contra docs/research/2026-12-05-historia-de-una-mesa.json (el original, no la copia incrustada),
 //    se formatea con funciones propias de este guion y se compara con lo que muestra la página.
 // 2. Quitados esos spans, el texto visible que queda no puede tener dígitos salvo referencias (T-3.2, AC-29.1, 03 §7, v0.1.0…).
-// 3. La página no desborda a 390 px y no lanza errores. Sale con 1 si algo falla.
+//    También los atributos aria-label, title y alt, y el <title> del documento.
+// 3. Los trece pasos son los fijos; las cifras clave muestran su ruta fija; comprobacion_updates.cuadra es true; los formateadores de
+//    la página y de este guion dan lo mismo con entradas fijas.
+// 4. La página no desborda a 390 px, no lanza errores y no pide nada fuera de sí misma. Sale con 1 si algo falla.
 import { createRequire } from 'module';
 import fs from 'fs';
 import path from 'path';
@@ -19,7 +22,7 @@ const miles = (v) => (v < 0 ? '−' : '') + String(Math.round(Math.abs(v))).repl
 const FMT = {
   n: (v) => miles(v),
   b: (v) => `${miles(v)} bytes`,
-  kb: (v) => `${(v / 1024).toFixed(1)} KB`,
+  kb: (v) => `${(v / 1000).toFixed(1)} kB`,
   pct: (v) => `${Math.round(v * 100)} %`,
   sp: (v) => `${v < 0 ? '−' : '+'}${Math.round(Math.abs(v) * 100)} %`,
   d1: (v) => v.toFixed(1),
@@ -33,22 +36,60 @@ const REFERENCIAS = [
 ];
 const norm = (s) => s.replace(/\s+/g, ' ').trim();
 
+// B1: los trece pasos de la historia, fijos (quitar o reordenar uno debe fallar).
+const PASOS = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8', 'p9', 'p10', 'p11', 'p12', 'p13'];
+// B3: las cifras clave, con la ruta que deben mostrar (una cifra bien formateada de la ruta equivocada también falla).
+const CLAVES = [
+  ['#hallazgo [data-j]', 0, 'resumen.bytes_vivos_al_final'],
+  ['#hallazgo [data-j]', 1, 'retencion.meses_sesiones'],
+  ['#hallazgo [data-j]', 2, 'resumen.parte_analitica_de_lo_vivo'],
+  ['#hallazgo [data-j]', 3, 'retencion.meses_analitica'],
+  ['#hallazgo [data-j]', 4, 'resumen.updates'],
+  ['#hallazgo [data-j]', 6, 'resumen.avisos_notify'],
+  ['#kpis [data-j]', 1, 'resumen.filas_insertadas'],
+  ['#kpis [data-j]', 2, 'resumen.bytes_que_se_quedan'],
+  ['#cap-txt [data-j]', 1, 'decisiones.historial_gratuito.capacidad.politica_vigente'],
+  ['#cap-txt [data-j]', 2, 'decisiones.historial_gratuito.capacidad.propuesta_30_dias'],
+  ['#cap-txt [data-j]', 3, 'decisiones.historial_gratuito.capacidad.con_30_dias_y_analitica_por_dia'],
+];
+// C1: los formateadores, con entradas fijas; se prueban los de este guion y los de la página (bloque /*FMT*/ de la plantilla).
+const CASOS = [
+  ['pct', 0.495, '50 %'], ['pct', 0.4944, '49 %'], ['pct', 0.5, '50 %'], ['sp', -0.743, '−74 %'], ['sp', 0.22, '+22 %'],
+  ['d1', 398.9333, '398.9'], ['mb', 22.2147, '22.2 MB'], ['kb', 1536, '1.5 kB'], ['kb', 24452, '24.5 kB'], ['n', 9388, '9,388'],
+  ['n', -1234567, '−1,234,567'], ['b', 1000, '1,000 bytes'], ['s', 0.6, '0.60 s'],
+];
+
 const fallas = [];
 let revisadas = 0;
+if (JSON.stringify(D.pasos.map((p) => p.id)) !== JSON.stringify(PASOS)) fallas.push(`los pasos del JSON no son los trece fijos: ${D.pasos.map((p) => p.id)}`);
+if (D.comprobacion_updates?.cuadra !== true) fallas.push('comprobacion_updates.cuadra no es true: las versiones muertas no cuadran con los UPDATE');
+const bloque = fs.readFileSync(path.join(AQUI, 'plantilla.html'), 'utf8').split('/*FMT*/')[1]?.split('/*FIN-FMT*/')[0];
+if (!bloque) fallas.push('la plantilla no tiene el bloque /*FMT*/ … /*FIN-FMT*/');
+const FMT_PAGINA = bloque ? new Function('md', `${bloque}; return FMT;`)((v) => String(v)) : {};
+for (const [f, v, esperado] of CASOS) {
+  if (FMT[f](v) !== esperado) fallas.push(`formateador ${f}(${v}) del comprobador da «${FMT[f](v)}», se esperaba «${esperado}»`);
+  if (FMT_PAGINA[f] && FMT_PAGINA[f](v) !== esperado) fallas.push(`formateador ${f}(${v}) de la página da «${FMT_PAGINA[f](v)}», se esperaba «${esperado}»`);
+}
 const b = await chromium.launch();
 for (const [ancho, alto] of [[1280, 900], [390, 844]]) {
   const p = await b.newPage({ viewport: { width: ancho, height: alto }, reducedMotion: 'reduce' });
   const errores = [];
   p.on('pageerror', (e) => errores.push(e.message));
   await p.setContent(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body>${html}</body></html>`);
+  const fuera = [];
+  p.on('request', (q) => { if (!q.url().startsWith('data:') && !q.url().startsWith('about:')) fuera.push(q.url()); });
   await p.waitForTimeout(300);
-  for (let k = 0; k < D.pasos.length; k++) {
+  const claves = await p.evaluate((cl) => cl.map(([sel, n]) => document.querySelectorAll(sel)[n]?.dataset.j ?? null), CLAVES);
+  CLAVES.forEach(([sel, n, ruta], m) => { if (claves[m] !== ruta) fallas.push(`${sel} nº ${n} muestra la ruta ${claves[m]}, se esperaba ${ruta}`); });
+  for (let k = 0; k < PASOS.length; k++) {
     const r = await p.evaluate(() => {
       document.querySelectorAll('details').forEach((d) => (d.open = true));
       const cifras = [...document.querySelectorAll('[data-j]')].map((e) => ({ j: e.dataset.j, f: e.dataset.f, t: e.textContent }));
       const copia = document.body.cloneNode(true);
       copia.querySelectorAll('[data-j],script,style,title').forEach((e) => e.remove());
-      return { cifras, resto: copia.textContent, ancho: document.documentElement.scrollWidth };
+      // B2: también los atributos de texto y el título del documento.
+      const atributos = [...document.querySelectorAll('[aria-label],[title],[alt]')].flatMap((e) => ['aria-label', 'title', 'alt'].map((a) => e.getAttribute(a) || ''));
+      return { cifras, resto: [copia.textContent, document.title, ...atributos].join(' '), ancho: document.documentElement.scrollWidth, paso: document.querySelector('#puntos [aria-current=step]')?.getAttribute('aria-label') };
     });
     for (const c of r.cifras) {
       revisadas++;
@@ -57,6 +98,7 @@ for (const [ancho, alto] of [[1280, 900], [390, 844]]) {
       const esperado = FMT[c.f](v);
       if (norm(esperado) !== norm(c.t)) fallas.push(`paso ${k}: ${c.j} muestra «${c.t}» y el JSON da «${esperado}»`);
     }
+    if (r.paso !== D.pasos[k].titulo) fallas.push(`paso ${k}: la página muestra «${r.paso}» y se esperaba «${D.pasos[k].titulo}»`);
     let resto = r.resto;
     for (const re of REFERENCIAS) resto = resto.replace(re, '');
     const sueltos = [...resto.matchAll(/.{0,30}\d.{0,30}/g)].map((m) => norm(m[0]));
@@ -65,6 +107,7 @@ for (const [ancho, alto] of [[1280, 900], [390, 844]]) {
     await p.click('#sig');
   }
   for (const e of errores) fallas.push(`error de la página a ${ancho} px: ${e}`);
+  for (const u of fuera) fallas.push(`la página pide algo fuera de sí misma: ${u}`);
   await p.close();
 }
 await b.close();
@@ -74,4 +117,4 @@ if (unicas.length) {
   console.error(`FALLA: ${unicas.length} problemas (${revisadas} cifras revisadas)`);
   process.exit(1);
 }
-console.log(`OK: ${revisadas} cifras revisadas en ${D.pasos.length} pasos a 1280 y 390 px; todas salen del JSON y no hay otros dígitos.`);
+console.log(`OK: ${CASOS.length} casos de formato en la página y aquí, ${CLAVES.length} rutas clave, ${revisadas} cifras revisadas en ${PASOS.length} pasos a 1280 y 390 px; todas salen del JSON y no hay otros dígitos.`);
