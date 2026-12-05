@@ -1,6 +1,8 @@
 """Sesión de mesa del comensal (T-2.1, US-01, US-02, US-03). Sin FastAPI (regla dura 2).
 
-**Entrar** (`entrar`): el código del QR se resuelve con `mesas.mesa_por_codigo` (sólo mesas
+**Entrar** (`entrar`; desde la Fase 3 las reglas de la entrada de la Spec 001 viven en
+`app.services.entrada`, que usa lo de aquí: candado, entrada cerrada, solicitudes, una mesa a
+la vez, horario y el tope de comensales por restaurante; lo que sigue es la base de T-2.1): el código del QR se resuelve con `mesas.mesa_por_codigo` (sólo mesas
 activas de restaurantes activos con el código vigente; revocado, dado de baja y desconocido
 son el mismo 404, AC-01.3 y AC-21.3). Después:
 
@@ -80,7 +82,6 @@ from app.db.models import (
     Restaurante,
     SesionGrupal,
 )
-from app.services import mesas
 
 log = logging.getLogger("carta.sesion")
 
@@ -120,7 +121,7 @@ COLORES = (
 )
 
 
-def _no_encontrada() -> ErrorCarta:
+def no_encontrada() -> ErrorCarta:
     return ErrorCarta("MESA_NO_ENCONTRADA", "No encontramos esta mesa.", 404)
 
 
@@ -130,11 +131,11 @@ def sesion_cerrada() -> ErrorCarta:
     )
 
 
-def _credencial_ajena() -> ErrorCarta:
+def credencial_ajena() -> ErrorCarta:
     return ErrorCarta("TOKEN_INVALIDO", "Tu acceso a la mesa no es válido; vuelve a escanear.", 401)
 
 
-def _ahora() -> datetime:
+def hora_actual() -> datetime:
     return datetime.now(UTC)
 
 
@@ -236,15 +237,7 @@ class Entrada:
         return Invitado(self.miembro.id, self.sesion.id, self.restaurante.id)
 
 
-async def _id_sesion_viva(sesion: AsyncSession, mesa_id: UUID) -> UUID | None:
-    return await sesion.scalar(
-        select(SesionGrupal.id).where(
-            SesionGrupal.mesa_id == mesa_id, SesionGrupal.estado.in_(ESTADOS_VIVOS)
-        )
-    )
-
-
-async def _crear_sesion(sesion: AsyncSession, mesa: Mesa, ahora: datetime) -> UUID | None:
+async def crear_sesion(sesion: AsyncSession, mesa: Mesa, ahora: datetime) -> UUID | None:
     """La sesión nueva de la mesa, o `None` si otra petición creó una a la vez (INV-1)."""
     nueva = SesionGrupal(
         mesa_id=mesa.id,
@@ -299,17 +292,16 @@ async def _miembros(sesion: AsyncSession, sesion_id: UUID) -> Sequence[MiembroSe
     ).all()
 
 
-async def _nuevo_miembro(
+async def nuevo_miembro(
     sesion: AsyncSession, grupal: SesionGrupal, ahora: datetime
 ) -> MiembroSesion:
+    """El miembro nuevo: «Comensal N» y el color N, con N el orden de llegada (contando a los
+    que ya no tienen lugar, para que nadie repita alias). El tope de comensales lo comprueba
+    quien llama, contando sólo a quien sigue en la mesa (`app.services.entrada`, AC-33.7)."""
     cuantos = await sesion.scalar(
         select(func.count()).select_from(MiembroSesion).where(MiembroSesion.sesion_id == grupal.id)
     )
     n = int(cuantos or 0) + 1
-    if n > MAX_MIEMBROS:
-        raise ErrorCarta(
-            "SESION_LLENA", f"Esta mesa ya tiene {MAX_MIEMBROS} comensales conectados.", 409
-        )
     miembro = MiembroSesion(
         sesion_id=grupal.id,
         rol="host" if n == 1 else "miembro",
@@ -329,43 +321,16 @@ async def entrar(
     *,
     ahora: datetime | None = None,
 ) -> Entrada:
-    """Crea o reanuda la sesión de la mesa y el miembro del comensal. Confirma."""
-    momento = ahora or _ahora()
-    if not FORMA_CODIGO.fullmatch(codigo):
-        raise _no_encontrada()
-    mesa = await mesas.mesa_por_codigo(sesion, codigo)
-    if mesa is None:
-        raise _no_encontrada()
-    restaurante = await sesion.get(Restaurante, mesa.restaurante_id)
-    if restaurante is None:  # la FK lo impide; por si acaso, el mismo 404
-        raise _no_encontrada()
-    for _ in range(MAX_VUELTAS_ENTRAR):
-        sesion_id = await _id_sesion_viva(sesion, mesa.id)
-        if sesion_id is None:
-            sesion_id = await _crear_sesion(sesion, mesa, momento)
-            if sesion_id is None:
-                continue
-        try:
-            grupal = await unirse(sesion, sesion_id)
-        except ErrorCarta:
-            log.info("entrar: la sesión %s se cerró mientras entraba; se busca otra", sesion_id)
-            continue
-        miembro = None
-        if invitado is not None and invitado.sesion_id == grupal.id:
-            miembro = await sesion.scalar(
-                select(MiembroSesion).where(
-                    MiembroSesion.id == invitado.miembro_id,
-                    MiembroSesion.sesion_id == grupal.id,
-                )
-            )
-        reanudada = miembro is not None
-        if miembro is None:
-            miembro = await _nuevo_miembro(sesion, grupal, momento)
-        grupal.ultima_actividad_en = momento
-        await sesion.commit()
-        cache_estados.invalidar(grupal.id)
-        return Entrada(grupal, miembro, mesa, restaurante, reanudada)
-    raise sesion_cerrada()
+    """Crea o reanuda la sesión de la mesa y el miembro del comensal. Confirma.
+
+    Las reglas de la entrada (Spec 001) viven en `app.services.entrada.entrar`; ésta es la
+    forma de siempre, sin alias ni solicitud previa: donde haría falta una solicitud responde
+    409 `SOLICITUD_NECESARIA` sin crear nada."""
+    from app.services import entrada  # importa este módulo: se resuelve al llamar
+
+    resultado = await entrada.entrar(sesion, codigo, invitado, ahora=ahora)
+    assert isinstance(resultado, Entrada)  # sin alias nunca queda una solicitud nueva
+    return resultado
 
 
 # ---------------------------------------------------------------------------
@@ -382,16 +347,16 @@ async def cambiar_alias(
         raise ErrorCarta("ALIAS_NO_PERMITIDO", "Ese alias no está permitido; prueba con otro.", 422)
     grupal = await unirse(sesion, invitado.sesion_id)
     if grupal.restaurante_id != invitado.restaurante_id:
-        raise _credencial_ajena()
+        raise credencial_ajena()
     miembro = await sesion.scalar(
         select(MiembroSesion).where(
             MiembroSesion.id == invitado.miembro_id, MiembroSesion.sesion_id == grupal.id
         )
     )
     if miembro is None:
-        raise _credencial_ajena()
+        raise credencial_ajena()
     miembro.alias = alias
-    grupal.ultima_actividad_en = ahora or _ahora()
+    grupal.ultima_actividad_en = ahora or hora_actual()
     await sesion.commit()
     cache_estados.invalidar(grupal.id)
     return miembro
@@ -551,6 +516,7 @@ async def leer_estado(sesion: AsyncSession, sesion_id: UUID) -> FotoEstado:
     contenido: dict[str, Any] = {
         "id": str(grupal.id),
         "estado": grupal.estado,
+        "entrada_cerrada": grupal.entrada_cerrada,
         "mesa": {"numero": mesa.numero, "capacidad": mesa.capacidad},
         "listos": sum(1 for m in en_la_mesa if m.id in listos),
         "total_miembros": len(en_la_mesa),
@@ -673,7 +639,7 @@ async def estado(sesion: AsyncSession, invitado: Invitado) -> FotoEstado:
     if foto is None or not es_suya(foto):  # de la base una sola vez, también al dar 401
         foto = await foto_de_sesion(sesion, invitado.sesion_id, de_la_base=True)
     if not es_suya(foto):
-        raise _credencial_ajena()
+        raise credencial_ajena()
     return foto
 
 
@@ -714,7 +680,7 @@ async def cerrar_inactivas(
     sesion: AsyncSession, *, ahora: datetime | None = None, lote: int = LOTE_CIERRE
 ) -> list[UUID]:
     """Cierra hasta `lote` sesiones vivas sin actividad en 3 h. Confirma. Regresa sus ids."""
-    momento = ahora or _ahora()
+    momento = ahora or hora_actual()
     # CTE materializado: se evalúa una sola vez. Como subconsulta de `IN (…)`, PostgreSQL
     # podía volver a ejecutarla y, con empates en `ultima_actividad_en`, el `LIMIT` daba filas
     # distintas en cada vuelta: con `lote=2` se cerraban 5 (revisión de T-2.1, B3e).
@@ -765,7 +731,7 @@ class CierreInactivas:
         *,
         intervalo: float = INTERVALO_CIERRE_SEGUNDOS,
         lote: int = LOTE_CIERRE,
-        reloj: Reloj = _ahora,
+        reloj: Reloj = hora_actual,
     ) -> None:
         self.fabrica = fabrica
         self.intervalo = intervalo
@@ -805,6 +771,17 @@ class CierreInactivas:
                 cerradas = await cerrar_inactivas(sesion, ahora=self.reloj(), lote=self.lote)
             total += len(cerradas)
             if len(cerradas) < self.lote:
+                break
+        # Solicitudes de entrada vencidas y su purga a las 24 h (T-3.10, 03 §7). Se queda
+        # cuando T-3.18 retire el cierre por inactividad.
+        from app.services import entrada  # importa este módulo: se resuelve al llamar
+
+        while True:
+            async with self.fabrica() as sesion:
+                vencidas, borradas = await entrada.purgar_solicitudes(
+                    sesion, ahora=self.reloj(), lote=self.lote
+                )
+            if max(vencidas, borradas) < self.lote:
                 return total
 
     async def correr(self) -> None:

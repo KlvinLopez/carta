@@ -84,6 +84,15 @@ class EntrarCuerpo(Entrada):
     codigo_mesa: str = Field(
         min_length=1, max_length=MAX_CODIGO_MESA, examples=["Jx3k9QwLmN2pR7sT4vY8zA"]
     )
+    alias: Alias | None = Field(
+        default=None,
+        examples=["Luis"],
+        description=(
+            "Sólo para pedir entrar (T-3.10, AC-33.2): con la entrada cerrada o fuera de "
+            "horario, `entrar` responde 409 `SOLICITUD_NECESARIA` y el teléfono vuelve a llamar "
+            "con el nombre que el personal verá. Se ignora si la persona entra directo."
+        ),
+    )
 
 
 class EntrarRespuesta(BaseModel):

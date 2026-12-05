@@ -176,6 +176,9 @@ class SolicitudEstado(Esquema):
     alias: str = Field(examples=["Luis"])
     mesa_numero: int = Field(examples=[7])
     restaurante_nombre: str = Field(examples=["La Ceiba"])
+    restaurante_slug: str = Field(
+        examples=["la-ceiba"], description="El menú en consulta mientras espera (F3-4)."
+    )
     vence_en: datetime
 
 

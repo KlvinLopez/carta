@@ -52,9 +52,18 @@ export interface paths {
          * @description Crea o reanuda la sesión de la mesa y emite la cookie `carta_invitado` (6 h).
          *
          *     404 `MESA_NO_ENCONTRADA` para un código desconocido, revocado o de una mesa o restaurante
-         *     dados de baja, siempre con el mismo cuerpo (AC-01.3, AC-21.3); 409 `SESION_LLENA` con 12
-         *     comensales (AC-02.5). Una cookie vigente de esta misma sesión reanuda al miembro (AC-01.4);
-         *     una vieja o ajena se ignora y se entra como comensal nuevo.
+         *     dados de baja, siempre con el mismo cuerpo (AC-01.3, AC-21.3). Una cookie vigente de un
+         *     miembro de esta misma sesión lo reanuda siempre (AC-01.4); una vieja o ajena se ignora.
+         *
+         *     **Ciclo de la mesa (Spec 001, T-3.10)**, para quien no es miembro, sin crear nada:
+         *     409 `YA_EN_OTRA_MESA` si su cookie es de otra mesa abierta sin pagar (AC-34.1;
+         *     `detalles`: `mesa_numero` y `restaurante`); 409 `MESA_CERRANDO_CUENTA` con la cuenta de la
+         *     mesa cerrada (AC-29.5); 409 `SESION_LLENA` en el máximo de comensales (AC-33.7); 403
+         *     `RESTAURANTE_CERRADO` fuera de horario si el restaurante rechaza (AC-38.2); 409
+         *     `MESA_OCUPADA` con el tope de solicitudes (AC-33.4). Con la entrada cerrada o fuera de
+         *     horario, 409 `SOLICITUD_NECESARIA` (`detalles.motivo`) si falta `alias`; con `alias`, 202
+         *     con la solicitud y la cookie `carta_solicitud` (AC-33.2). Los rechazos traen en
+         *     `detalles.restaurante` el `slug` para mostrar el menú.
          */
         post: operations["entrar_api_v1_p_sesion_entrar_post"];
         delete?: never;
@@ -134,6 +143,52 @@ export interface paths {
          *     `ALIAS_NO_PERMITIDO` y el anterior se conserva (AC-03.3).
          */
         patch: operations["cambiar_alias_api_v1_p_miembro_patch"];
+        trace?: never;
+    };
+    "/api/v1/p/solicitud": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Estado De Solicitud
+         * @description Estado de mi solicitud de entrada (cookie `carta_solicitud`), con `ETag`: pendiente,
+         *     aprobada, rechazada o vencida. **Aprobada, emite la cookie de invitado**: la persona ya es
+         *     miembro y entra sin volver a escanear (F3-4). 404 `SOLICITUD_NO_ENCONTRADA` sin cookie
+         *     válida o con la de otra solicitud. La pantalla de espera pregunta cada 5 s sólo mientras se
+         *     ve (ADR-018, punto 10).
+         */
+        get: operations["estado_de_solicitud_api_v1_p_solicitud_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/p/mesa/salir": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Salir De La Mesa
+         * @description Salir de la mesa (AC-34.4): sin cargos validados sin pagar, el comensal suelta su lugar
+         *     y puede escanear otra mesa. 409 `CARGOS_SIN_PAGAR` (`detalles.restaurante.nombre`: «habla
+         *     con La Ceiba») si los tiene; 410 si la mesa ya se cerró. Repetirlo no cambia nada.
+         */
+        post: operations["salir_de_la_mesa_api_v1_p_mesa_salir_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/p/menu/{slug}": {
@@ -394,50 +449,6 @@ export interface paths {
          *     Contrato de T-3.0; la implementa **T-3.8**. Hasta entonces responde 404.
          */
         post: operations["contrato_post__cuenta_ya_pague_api_v1_p_cuenta_ya_pague_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/p/mesa/salir": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Salir de la mesa sin cargos validados sin pagar (AC-34.4)
-         * @description Salir de la mesa sin cargos validados sin pagar (AC-34.4)
-         *
-         *     Contrato de T-3.0; la implementa **T-3.10**. Hasta entonces responde 404.
-         */
-        post: operations["contrato_post__mesa_salir_api_v1_p_mesa_salir_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/p/solicitud": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Estado de mi solicitud de entrada; aprobada, emite la cookie de invitado
-         * @description Estado de mi solicitud de entrada; aprobada, emite la cookie de invitado
-         *
-         *     Contrato de T-3.0; la implementa **T-3.10**. Hasta entonces responde 404.
-         */
-        get: operations["contrato_get__solicitud_api_v1_p_solicitud_get"];
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2373,6 +2384,12 @@ export interface components {
              * @example Jx3k9QwLmN2pR7sT4vY8zA
              */
             codigo_mesa: string;
+            /**
+             * Alias
+             * @description Sólo para pedir entrar (T-3.10, AC-33.2): con la entrada cerrada o fuera de horario, `entrar` responde 409 `SOLICITUD_NECESARIA` y el teléfono vuelve a llamar con el nombre que el personal verá. Se ignora si la persona entra directo.
+             * @example Luis
+             */
+            alias?: string | null;
         };
         /**
          * EntrarPersonal
@@ -3918,6 +3935,12 @@ export interface components {
              */
             restaurante_nombre: string;
             /**
+             * Restaurante Slug
+             * @description El menú en consulta mientras espera (F3-4).
+             * @example la-ceiba
+             */
+            restaurante_slug: string;
+            /**
              * Vence En
              * Format: date-time
              */
@@ -4064,8 +4087,26 @@ export interface operations {
                     "application/json": components["schemas"]["EntrarRespuesta"];
                 };
             };
+            /** @description Quedó (o ya estaba) una solicitud de entrada pendiente: no es miembro. Emite la cookie `carta_solicitud`; la pantalla de espera pregunta `GET /p/solicitud`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SolicitudEstado"];
+                };
+            };
             /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4362,6 +4403,177 @@ export interface operations {
             };
             /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
             408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description La sesión de la mesa ya se cerró (`SESION_CERRADA`): vuelve a escanear el QR */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+        };
+    };
+    estado_de_solicitud_api_v1_p_solicitud_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SolicitudEstado"];
+                };
+            };
+            /** @description Sin cambios desde el `ETag` de `If-None-Match`. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description No existe o no es de tu restaurante (nunca 403, AC-15.3) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+        };
+    };
+    salir_de_la_mesa_api_v1_p_mesa_salir_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Falta la credencial o expiró */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Choca con el estado actual */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5631,177 +5843,6 @@ export interface operations {
             };
             /** @description La sesión de la mesa ya se cerró (`SESION_CERRADA`): vuelve a escanear el QR */
             410: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorRespuesta"];
-                };
-            };
-            /** @description El archivo es demasiado grande */
-            413: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorRespuesta"];
-                };
-            };
-            /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorRespuesta"];
-                };
-            };
-            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorRespuesta"];
-                };
-            };
-        };
-    };
-    contrato_post__mesa_salir_api_v1_p_mesa_salir_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorRespuesta"];
-                };
-            };
-            /** @description Falta la credencial o expiró */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorRespuesta"];
-                };
-            };
-            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
-            408: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorRespuesta"];
-                };
-            };
-            /** @description Choca con el estado actual */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorRespuesta"];
-                };
-            };
-            /** @description La sesión de la mesa ya se cerró (`SESION_CERRADA`): vuelve a escanear el QR */
-            410: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorRespuesta"];
-                };
-            };
-            /** @description El archivo es demasiado grande */
-            413: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorRespuesta"];
-                };
-            };
-            /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorRespuesta"];
-                };
-            };
-            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorRespuesta"];
-                };
-            };
-        };
-    };
-    contrato_get__solicitud_api_v1_p_solicitud_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SolicitudEstado"];
-                };
-            };
-            /** @description Sin cambios desde el `ETag` de `If-None-Match`. */
-            304: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorRespuesta"];
-                };
-            };
-            /** @description No existe o no es de tu restaurante (nunca 403, AC-15.3) */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorRespuesta"];
-                };
-            };
-            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
-            408: {
                 headers: {
                     [name: string]: unknown;
                 };

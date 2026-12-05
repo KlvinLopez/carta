@@ -1,0 +1,377 @@
+"""T-3.10: una mesa a la vez (Spec 001, US-34; AC-34.1–AC-34.5, parte del servidor).
+
+Ana está en la mesa 7 de La Ceiba. Mientras su cuenta no esté pagada, escanear otra mesa (de
+La Ceiba o de otro restaurante) no la mueve ni la agrega: ve «ya estás en la mesa 7 de La
+Ceiba». Queda libre con el pago validado, la mesa limpia o liberada, si el personal la quita o
+si ella misma sale sin cargos validados. Sólo se conoce la cookie: no es seguridad (AC-34.5).
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from decimal import Decimal
+from typing import Any
+from uuid import UUID
+
+import pytest
+from httpx import AsyncClient
+from sqlalchemy import func, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.seguridad import verificar_token_invitado
+from app.db.models import (
+    Comanda,
+    ComandaOrden,
+    EstadoComanda,
+    ItemOrden,
+    MarcaCiclo,
+    Mesa,
+    MiembroSesion,
+    OrdenPersonal,
+    Restaurante,
+    SesionGrupal,
+)
+from app.services import orden
+from app.services import sesion as servicio_sesion
+from tests.entrada_pruebas import escanear, poner_estado_miembro, poner_estado_sesion, valor_de
+from tests.invitado_pruebas import P, con_token
+
+
+@pytest.fixture
+async def ana(
+    cliente: AsyncClient,
+    fabrica_restaurante: Any,
+    fabrica_mesa: Any,
+    fabrica_categoria: Any,
+    fabrica_platillo: Any,
+) -> dict[str, Any]:
+    """Ana en la mesa 7 de La Ceiba; la mesa 8 de La Ceiba y la 1 de El Faro, libres."""
+    ceiba = await fabrica_restaurante(nombre="La Ceiba")
+    faro = await fabrica_restaurante(nombre="El Faro")
+    siete = await fabrica_mesa(ceiba, numero=7)
+    ocho = await fabrica_mesa(ceiba, numero=8)
+    uno = await fabrica_mesa(faro, numero=1)
+    categoria = await fabrica_categoria(ceiba)
+    platillo = await fabrica_platillo(ceiba, categoria, nombre="Hamburguesa")
+    respuesta = await escanear(cliente, siete.codigo_publico)
+    token = valor_de(respuesta, "carta_invitado")
+    assert token
+    return {
+        "token": token,
+        "invitado": verificar_token_invitado(token),
+        "siete": siete.codigo_publico,
+        "ocho": ocho.codigo_publico,
+        "ocho_id": ocho.id,
+        "otro_restaurante": uno.codigo_publico,
+        "platillo_id": platillo.id,
+        "restaurante_id": ceiba.id,
+    }
+
+
+async def _sesiones_de_mesa(sesion: AsyncSession, mesa_id: UUID) -> int:
+    return int(
+        await sesion.scalar(
+            select(func.count()).select_from(SesionGrupal).where(SesionGrupal.mesa_id == mesa_id)
+        )
+        or 0
+    )
+
+
+@pytest.mark.ac("AC-34.1")
+@pytest.mark.parametrize("destino", ["ocho", "otro_restaurante"])
+async def test_ana_escanea_otra_mesa_y_no_se_mueve(
+    cliente: AsyncClient, sesion: AsyncSession, ana: dict[str, Any], destino: str
+) -> None:
+    respuesta = await escanear(cliente, ana[destino], invitado=ana["token"], alias="Ana")
+    assert respuesta.status_code == 409
+    error = respuesta.json()["error"]
+    assert error["codigo"] == "YA_EN_OTRA_MESA"
+    assert error["mensaje"] == "Ya estás en la mesa 7 de La Ceiba."
+    # La salida de regreso: su mesa y su restaurante (el `slug` para el menú).
+    assert error["detalles"]["mesa_numero"] == 7
+    assert error["detalles"]["restaurante"]["nombre"] == "La Ceiba"
+    assert valor_de(respuesta, "carta_invitado") is None
+    assert valor_de(respuesta, "carta_solicitud") is None
+    # No se creó nada en la mesa destino ni se tocó a Ana.
+    assert await _sesiones_de_mesa(sesion, ana["ocho_id"]) == 0
+    miembro = await sesion.get(MiembroSesion, ana["invitado"].miembro_id, populate_existing=True)
+    assert miembro is not None and miembro.estado == "activo"
+    assert miembro.sesion_id == ana["invitado"].sesion_id
+    # Volver a la suya sigue funcionando.
+    vuelve = await escanear(cliente, ana["siete"], invitado=ana["token"])
+    assert vuelve.status_code == 200
+    assert vuelve.json()["miembro"]["id"] == str(ana["invitado"].miembro_id)
+
+
+@pytest.mark.ac("AC-34.2")
+async def test_con_la_cuenta_cerrada_sin_pagar_sigue_el_aviso(
+    cliente: AsyncClient, sesion: AsyncSession, ana: dict[str, Any]
+) -> None:
+    await poner_estado_miembro(sesion, ana["invitado"].miembro_id, "cuenta_cerrada")
+    respuesta = await escanear(cliente, ana["ocho"], invitado=ana["token"])
+    assert respuesta.json()["error"]["codigo"] == "YA_EN_OTRA_MESA"
+    await poner_estado_sesion(sesion, ana["invitado"].sesion_id, "cuenta_cerrada")
+    respuesta = await escanear(cliente, ana["ocho"], invitado=ana["token"])
+    assert respuesta.json()["error"]["codigo"] == "YA_EN_OTRA_MESA"
+
+
+async def _libre(cliente: AsyncClient, ana: dict[str, Any]) -> None:
+    respuesta = await escanear(cliente, ana["ocho"], invitado=ana["token"])
+    assert respuesta.status_code == 200, respuesta.json()
+    assert respuesta.json()["miembro"]["rol"] == "host"
+
+
+@pytest.mark.ac("AC-34.3")
+@pytest.mark.parametrize("estado", ["pagada", "retirado", "flotante"])
+async def test_con_el_pago_validado_o_quitada_por_el_personal_entra_normal(
+    cliente: AsyncClient, sesion: AsyncSession, ana: dict[str, Any], estado: str
+) -> None:
+    await poner_estado_miembro(sesion, ana["invitado"].miembro_id, estado)
+    await _libre(cliente, ana)
+
+
+@pytest.mark.ac("AC-34.3")
+@pytest.mark.parametrize("liberada_sin_pago", [False, True])
+async def test_con_la_mesa_limpia_o_liberada_entra_normal(
+    cliente: AsyncClient, sesion: AsyncSession, ana: dict[str, Any], liberada_sin_pago: bool
+) -> None:
+    await sesion.execute(
+        update(SesionGrupal)
+        .where(SesionGrupal.id == ana["invitado"].sesion_id)
+        .values(estado="cerrada", fin=datetime.now(UTC), liberada_sin_pago=liberada_sin_pago)
+    )
+    await sesion.commit()
+    await _libre(cliente, ana)
+
+
+@pytest.mark.ac("AC-34.4")
+async def test_sin_pedidos_ana_sale_de_la_mesa_y_queda_libre(
+    cliente: AsyncClient, sesion: AsyncSession, ana: dict[str, Any]
+) -> None:
+    # Algo en armando no es un cargo validado.
+    await orden.agregar(sesion, ana["invitado"], ana["platillo_id"])
+    respuesta = await cliente.post(f"{P}/mesa/salir", headers=con_token(ana["token"]))
+    assert respuesta.status_code == 204
+    assert respuesta.headers["cache-control"] == "private, no-store"
+    miembro = await sesion.get(MiembroSesion, ana["invitado"].miembro_id, populate_existing=True)
+    assert miembro is not None and miembro.estado == "retirado"
+    assert miembro.retirado_en is not None
+    pasos = (
+        await sesion.scalars(
+            select(MarcaCiclo.paso).where(
+                MarcaCiclo.miembro_id == miembro.id, MarcaCiclo.autor == "comensal"
+            )
+        )
+    ).all()
+    assert sorted(pasos) == ["comensal_retirado", "primer_escaneo"]
+    # Repetirlo no cambia nada; ya está libre para la mesa 8.
+    otra_vez = await cliente.post(f"{P}/mesa/salir", headers=con_token(ana["token"]))
+    assert otra_vez.status_code == 204
+    await _libre(cliente, ana)
+
+
+async def _comanda_de(sesion: AsyncSession, ana: dict[str, Any], estado: EstadoComanda) -> None:
+    """La orden de Ana enviada en una comanda en `estado` (lo hará T-3.2 al confirmar)."""
+    invitado = ana["invitado"]
+    await orden.agregar(sesion, invitado, ana["platillo_id"])
+    orden_id = await sesion.scalar(
+        select(OrdenPersonal.id).where(OrdenPersonal.miembro_id == invitado.miembro_id)
+    )
+    await sesion.execute(
+        update(OrdenPersonal)
+        .where(OrdenPersonal.id == orden_id)
+        .values(estado="enviada", bloqueada=True, total=Decimal("100.00"))
+    )
+    grupal = await sesion.get(SesionGrupal, invitado.sesion_id)
+    assert grupal is not None
+    ahora = datetime.now(UTC)
+    comanda = Comanda(
+        restaurante_id=invitado.restaurante_id,
+        mesa_id=grupal.mesa_id,
+        sesion_id=invitado.sesion_id,
+        estado=estado,
+        atendida_en=ahora if estado != EstadoComanda.abierta else None,
+        servida_en=ahora if estado == EstadoComanda.servida else None,
+    )
+    sesion.add(comanda)
+    await sesion.flush()
+    sesion.add(ComandaOrden(comanda_id=comanda.id, orden_id=orden_id))
+    await sesion.commit()
+    servicio_sesion.cache_estados.invalidar(invitado.sesion_id)
+
+
+@pytest.mark.ac("AC-34.4")
+@pytest.mark.parametrize("estado", [EstadoComanda.atendida, EstadoComanda.servida])
+async def test_con_una_hamburguesa_validada_sin_pagar_ve_habla_con_la_ceiba(
+    cliente: AsyncClient, sesion: AsyncSession, ana: dict[str, Any], estado: EstadoComanda
+) -> None:
+    await _comanda_de(sesion, ana, estado)
+    respuesta = await cliente.post(f"{P}/mesa/salir", headers=con_token(ana["token"]))
+    assert respuesta.status_code == 409
+    error = respuesta.json()["error"]
+    assert error["codigo"] == "CARGOS_SIN_PAGAR"
+    assert "habla con La Ceiba" in error["mensaje"]
+    assert error["detalles"]["restaurante"]["nombre"] == "La Ceiba"
+    miembro = await sesion.get(MiembroSesion, ana["invitado"].miembro_id, populate_existing=True)
+    assert miembro is not None and miembro.estado == "activo"
+    # Con el pago validado ya no hay nada que pagar: queda libre sin salir.
+    await poner_estado_miembro(sesion, ana["invitado"].miembro_id, "pagada")
+    await _libre(cliente, ana)
+
+
+@pytest.mark.ac("AC-34.4")
+async def test_una_comanda_que_la_cocina_no_empezo_no_es_un_cargo_validado(
+    cliente: AsyncClient, sesion: AsyncSession, ana: dict[str, Any]
+) -> None:
+    await _comanda_de(sesion, ana, EstadoComanda.abierta)
+    respuesta = await cliente.post(f"{P}/mesa/salir", headers=con_token(ana["token"]))
+    assert respuesta.status_code == 204
+
+
+@pytest.mark.ac("AC-34.4")
+async def test_salir_sin_cookie_es_401_y_de_una_mesa_cerrada_410(
+    cliente: AsyncClient, sesion: AsyncSession, ana: dict[str, Any]
+) -> None:
+    assert (await cliente.post(f"{P}/mesa/salir")).status_code == 401
+    await sesion.execute(
+        update(SesionGrupal)
+        .where(SesionGrupal.id == ana["invitado"].sesion_id)
+        .values(estado="cerrada", fin=datetime.now(UTC))
+    )
+    await sesion.commit()
+    cerrada = await cliente.post(f"{P}/mesa/salir", headers=con_token(ana["token"]))
+    assert cerrada.status_code == 410
+
+
+@pytest.mark.ac("AC-34.5")
+async def test_beto_en_una_pestana_privada_entra_como_persona_nueva(
+    cliente: AsyncClient, ana: dict[str, Any]
+) -> None:
+    """El control real son los cargos sin validar, no la cookie: sin ella, persona nueva. Y
+    el aviso no se presenta como seguridad."""
+    bloqueada = await escanear(cliente, ana["ocho"], invitado=ana["token"])
+    texto = bloqueada.json()["error"]["mensaje"].lower()
+    assert "segur" not in texto and "bloque" not in texto
+    privada = await escanear(cliente, ana["ocho"])
+    assert privada.status_code == 200
+    assert privada.json()["miembro"]["id"] != str(ana["invitado"].miembro_id)
+
+
+@pytest.mark.ac("AC-34.4")
+async def test_si_beto_era_el_ultimo_que_faltaba_al_salir_sale_la_comanda_de_ana(
+    cliente: AsyncClient, sesion: AsyncSession, ana: dict[str, Any]
+) -> None:
+    """Ronda 1 (AC-12.1): Ana confirmó y sólo faltaba Beto, que armaba algo y sale de la mesa.
+    La comanda sale con la orden de Ana y nunca con la de Beto, que no estaba confirmada."""
+    beto_resp = await escanear(cliente, ana["siete"])
+    beto_token = valor_de(beto_resp, "carta_invitado")
+    assert beto_token
+    beto = verificar_token_invitado(beto_token)
+    await orden.agregar(sesion, ana["invitado"], ana["platillo_id"])
+    await orden.agregar(sesion, beto, ana["platillo_id"])
+    confirmacion = await orden.confirmar(sesion, ana["invitado"])
+    assert confirmacion.comanda_id is None  # falta Beto
+    sesion_id = ana["invitado"].sesion_id
+
+    respuesta = await cliente.post(f"{P}/mesa/salir", headers=con_token(beto_token))
+    assert respuesta.status_code == 204
+    comandas = (
+        await sesion.scalars(
+            select(Comanda)
+            .where(Comanda.sesion_id == sesion_id)
+            .execution_options(populate_existing=True)
+        )
+    ).all()
+    assert len(comandas) == 1
+    enviadas = (
+        await sesion.execute(
+            select(OrdenPersonal.miembro_id, OrdenPersonal.estado)
+            .join(ComandaOrden, ComandaOrden.orden_id == OrdenPersonal.id)
+            .where(ComandaOrden.comanda_id == comandas[0].id)
+            .execution_options(populate_existing=True)
+        )
+    ).all()
+    assert [tuple(f) for f in enviadas] == [(ana["invitado"].miembro_id, "enviada")]
+    de_beto = await sesion.scalar(
+        select(OrdenPersonal.estado)
+        .where(OrdenPersonal.miembro_id == beto.miembro_id)
+        .execution_options(populate_existing=True)
+    )
+    assert de_beto == "armando"
+
+
+# ---------------------------------------------------------------------------
+# Ronda de revisión (C5, C7)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.ac("AC-34.1")
+async def test_si_la_mesa_de_ana_se_da_de_baja_puede_escanear_otra(
+    cliente: AsyncClient, sesion: AsyncSession, ana: dict[str, Any]
+) -> None:
+    await sesion.execute(
+        update(Mesa).where(Mesa.codigo_publico == ana["siete"]).values(activa=False)
+    )
+    await sesion.commit()
+    r = await escanear(cliente, ana["ocho"], invitado=ana["token"])
+    assert r.status_code == 200, r.json()
+
+
+@pytest.mark.ac("AC-34.4")
+async def test_un_item_cancelado_por_el_personal_no_impide_salir(
+    cliente: AsyncClient, sesion: AsyncSession, ana: dict[str, Any], fabrica_personal: Any
+) -> None:
+    restaurante = await sesion.get(Restaurante, ana["restaurante_id"])
+    persona_id = (await fabrica_personal(restaurante)).id
+    await _comanda_de(sesion, ana, EstadoComanda.abierta)
+    await sesion.execute(
+        update(ItemOrden).values(
+            estado="cancelado_personal",
+            cancelado_en=datetime.now(UTC),
+            cancelado_por_personal_id=persona_id,
+        )
+    )
+    await sesion.execute(
+        update(Comanda).values(estado=EstadoComanda.atendida, atendida_en=datetime.now(UTC))
+    )
+    await sesion.commit()
+    servicio_sesion.cache_estados.vaciar()
+    r = await cliente.post(f"{P}/mesa/salir", headers=con_token(ana["token"]))
+    assert r.status_code == 204, r.json()
+
+
+@pytest.mark.ac("AC-34.4")
+async def test_salir_con_la_orden_confirmada_no_deja_cargos_sin_responsable(
+    cliente: AsyncClient, sesion: AsyncSession, ana: dict[str, Any]
+) -> None:
+    """Micro-ronda, A2: Luis confirma, sale antes que Ana y su orden vuelve a `armando`, como
+    «Deshacer confirmación»: la comanda de la ronda 1 lleva sólo lo de Ana y nada queda sin
+    responsable en la cuenta de la mesa."""
+    luis_resp = await escanear(cliente, ana["siete"])
+    luis_token = valor_de(luis_resp, "carta_invitado")
+    assert luis_token
+    luis = verificar_token_invitado(luis_token)
+    await orden.agregar(sesion, ana["invitado"], ana["platillo_id"])
+    await orden.agregar(sesion, luis, ana["platillo_id"])
+    assert (await orden.confirmar(sesion, luis)).comanda_id is None  # falta Ana
+    salir = await cliente.post(f"{P}/mesa/salir", headers=con_token(luis_token))
+    assert salir.status_code == 204
+    comanda_id = (await orden.confirmar(sesion, ana["invitado"])).comanda_id
+    assert comanda_id is not None
+    enviadas = (
+        await sesion.scalars(
+            select(OrdenPersonal.miembro_id)
+            .join(ComandaOrden, ComandaOrden.orden_id == OrdenPersonal.id)
+            .where(ComandaOrden.comanda_id == comanda_id)
+        )
+    ).all()
+    assert list(enviadas) == [ana["invitado"].miembro_id]
+    de_luis = await sesion.scalar(
+        select(OrdenPersonal)
+        .where(OrdenPersonal.miembro_id == luis.miembro_id)
+        .execution_options(populate_existing=True)
+    )
+    assert de_luis is not None
+    assert (de_luis.estado, de_luis.bloqueada, de_luis.confirmada_en) == ("armando", False, None)
+    consumo = await orden.consumo_por_miembro(sesion, ana["invitado"].sesion_id)
+    assert consumo.sin_responsable_centavos == 0, consumo

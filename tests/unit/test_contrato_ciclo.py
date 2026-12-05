@@ -366,6 +366,7 @@ RUTAS_DE_CONTRATO = [
     if r not in {f"{P}/sesion", f"{P}/sesion/eventos"}  # T-2.1, T-3.20
     and not r.startswith(f"{P}/orden/")  # T-3.2
     and r != f"{P}/llamar-mesero"  # T-3.3
+    and r not in {f"{P}/solicitud", f"{P}/mesa/salir"}  # T-3.10
 ]
 
 
@@ -421,10 +422,10 @@ async def test_sin_credencial_ninguna_ruta_de_contrato_responde_datos(
     cliente: AsyncClient, entorno: str
 ) -> None:
     """Con un cuerpo válido: el comensal y el dueño, 401; `/op` (sin cookie del personal hasta
-    T-3.4) y la espera de una solicitud, el 404 de una ruta inexistente. Nunca 422 ni 2xx."""
+    T-3.4), el 404 de una ruta inexistente. Nunca 422 ni 2xx."""
     for metodo, ruta in RUTAS_DE_CONTRATO:
         respuesta = await cliente.request(metodo, _llenar(ruta), json=_cuerpo(metodo, ruta))
-        esperado = 404 if ruta.startswith(OP) or ruta == f"{P}/solicitud" else 401
+        esperado = 404 if ruta.startswith(OP) else 401
         assert respuesta.status_code == esperado, (entorno, metodo, ruta, respuesta.text)
         codigo = "RECURSO_NO_ENCONTRADO" if esperado == 404 else "SIN_CREDENCIAL"
         assert respuesta.json()["error"]["codigo"] == codigo
