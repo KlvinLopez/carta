@@ -278,5 +278,10 @@ export function useEntrada(codigo: string, servicio: ServicioEntrada, espejo: Es
     [servicio, fallar, reentrar],
   );
 
-  return { vista, reintentar: entrar, cambiarAlias };
+  /** Otra parte de la pantalla (la orden) supo por un 410 que la mesa se cerró: misma vista que cuando lo dice el canal. */
+  const cerrarMesa = useCallback(() => {
+    if (vivo.current) fallar(new ErrorApi(410, 'SESION_CERRADA', 'La mesa se cerró.'));
+  }, [fallar]);
+
+  return { vista, reintentar: entrar, cambiarAlias, cerrarMesa };
 }

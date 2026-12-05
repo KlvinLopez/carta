@@ -89,6 +89,8 @@ export interface OpcionesPeticion {
   cuerpo?: unknown;
   etag?: string | null;
   signal?: AbortSignal;
+  /** Cabeceras extra (p. ej. `Idempotency-Key`). */
+  cabeceras?: Record<string, string>;
 }
 
 /** Una petición a `/api/v1/p/*`: `null` si el servidor respondió 304; si no, los datos ya validados. */
@@ -112,7 +114,7 @@ export function crearPeticion(buscar: typeof fetch = (...args) => fetch(...args)
     metodo: string,
     ruta: string,
     valido: (v: unknown) => v is T,
-    { cuerpo, etag, signal }: OpcionesPeticion = {},
+    { cuerpo, etag, signal, cabeceras: extra }: OpcionesPeticion = {},
   ): Promise<{ datos: T; etag: string | null; copia?: boolean } | null> {
     const control = new AbortController();
     let vencio = false;
@@ -122,7 +124,7 @@ export function crearPeticion(buscar: typeof fetch = (...args) => fetch(...args)
     }, PLAZO_MS);
     const cancelar = () => control.abort();
     signal?.addEventListener('abort', cancelar);
-    const cabeceras: Record<string, string> = { Accept: 'application/json' };
+    const cabeceras: Record<string, string> = { Accept: 'application/json', ...extra };
     if (cuerpo !== undefined) cabeceras['Content-Type'] = 'application/json';
     if (etag) cabeceras['If-None-Match'] = etag;
     try {

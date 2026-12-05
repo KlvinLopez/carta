@@ -128,3 +128,5 @@ La interfaz es el marco; la comida es el arte. Calidez de comedor fino con preci
 - Prueba de comportamiento de scroll o tamaños = navegador real (`frontend/scripts/`), con un menú de ≥ 120 platillos y la tolerancia dicha (±4 px); una prueba de jsdom con `scrollTo` simulado no puede ver estos fallos.
 - Con el menú montado bajo una capa, `getByText` también ve el menú: en las pruebas se busca dentro de `.capa` y los roles ya excluyen lo `aria-hidden`.
 - Una prueba que dispara `online` justo después de `findByRole` pierde el evento si el efecto del oyente no corrió: `await act(async () => {})` antes de dispararlo.
+- Cuenta atrás visible: `setInterval` de 1 s (efecto sobre el vencimiento), no `setTimeout` encadenado por estado: con fake timers un solo `advanceTimersByTimeAsync(30_000)` sólo re-renderiza una vez (T-3.5, `useOrden`).
+- Frontend en sesión nueva: `npm --prefix frontend ci` primero (no hay `node_modules`); la comprobación de tipos es `npx tsc -b` (`tsc --noEmit -p .` no revisa nada: el `tsconfig` raíz sólo tiene referencias); **no corras `prettier`**: no hay configuración y reformatea archivos enteros.

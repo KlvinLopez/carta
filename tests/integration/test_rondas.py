@@ -16,7 +16,7 @@ from httpx import AsyncClient
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import Mesa, OrdenPersonal, Platillo
+from app.db.models import ComandaOrden, Mesa, OrdenPersonal, Platillo
 from app.services import orden
 from tests.comanda_pruebas import (
     agregar,
@@ -154,3 +154,36 @@ async def test_una_orden_vacia_no_detiene_la_ronda_siguiente(
     assert (await confirmar(cliente, ana)).json()["estado"] == "enviada"
     sesion_id = (await cliente.get(f"{P}/sesion", headers=con_token(ana))).json()["id"]
     assert [c.secuencia for c in await comandas_de(sesion, sesion_id)] == [1, 2]
+
+
+@pytest.mark.ac("AC-29.2")
+async def test_vaciar_la_orden_tras_la_confirmacion_de_otro_saca_la_ronda(
+    cliente: AsyncClient, sesion: AsyncSession, mesa: Mesa, platillo: Platillo
+) -> None:
+    """Code-review del PR 61: en la ronda 2 Beto agrega, Ana agrega y confirma (espera a Beto) y
+    Beto quita su único ítem. Quitar vuelve a evaluar la ronda: sale la comanda 2 con la orden
+    de Ana, y la orden vacía de Beto se queda armando, fuera de la comanda."""
+    ana, beto = await comensales(cliente, mesa.codigo_publico, 2)
+    for token in (ana, beto):
+        await agregar(cliente, token, platillo.id)
+    for token in (ana, beto):
+        await confirmar(cliente, token)
+    agregado_beto = (await agregar(cliente, beto, platillo.id)).json()
+    await agregar(cliente, ana, platillo.id)
+    assert (await confirmar(cliente, ana)).json()["estado"] == "confirmada"  # espera a Beto
+    quitado = await cliente.delete(
+        f"{P}/orden/items/{agregado_beto['items'][0]['id']}", headers=con_token(beto)
+    )
+    assert quitado.status_code == 200
+    assert (quitado.json()["estado"], quitado.json()["items"]) == ("armando", [])
+    sesion_id = (await cliente.get(f"{P}/sesion", headers=con_token(ana))).json()["id"]
+    comandas = await comandas_de(sesion, sesion_id)
+    assert [c.secuencia for c in comandas] == [1, 2]
+    ordenes = (
+        await sesion.scalars(
+            select(ComandaOrden.orden_id).where(ComandaOrden.comanda_id == comandas[1].id)
+        )
+    ).all()
+    assert UUID(agregado_beto["id"]) not in ordenes and len(ordenes) == 1
+    mia = (await cliente.get(f"{P}/sesion", headers=con_token(ana))).json()
+    assert mia["mi_orden"] is None  # la de Ana ya salió
