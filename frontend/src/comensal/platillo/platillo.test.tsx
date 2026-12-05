@@ -93,14 +93,14 @@ describe('detalle: lo que se ve', () => {
     expect(screen.queryByRole('button', { name: /cerrar|entendido|ocultar/i })).toBeNull();
   });
 
-  it('«Agregar a mi orden» está deshabilitado con «Pronto» y no hay cantidades ni notas', async () => {
+  it('«Agregar a mi orden» (T-3.5) está activo, con el precio, en el pie fijo y fuera del texto del platillo', async () => {
     montarSesion(rutaPlatillo(idDe('Enchiladas verdes')));
     await titulo('Enchiladas verdes');
     const agregar = screen.getByRole('button', { name: /Agregar a mi orden/ });
-    expect(agregar).toBeDisabled();
-    expect(agregar).toHaveTextContent('Pronto');
-    expect(screen.queryByRole('spinbutton')).toBeNull();
-    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(agregar).toBeEnabled();
+    expect(agregar).toHaveTextContent('$210.00');
+    expect(agregar).not.toHaveTextContent('Pronto');
+    expect(agregar.closest('article')).toBeNull();
   });
 
   // @ac AC-04.4
