@@ -277,7 +277,11 @@ async function verificar() {
   const lista = await preparar(Math.max(2, MIEMBROS));
   const [uno, dos] = lista;
   for (const mb of lista) Object.assign(mb, { etag: null, retry: 3000, enVuelo: false, otra: false, abierta: false });
-  mesas.set(uno.codigo, { miembros: lista.filter((x) => x.codigo === uno.codigo), escrituras: [], ultima: null });
+  // Cada mesa de la lista (6c usa varias): sin esto, el `hola` de una línea de otra mesa no
+  // encuentra su mesa al resolver la lectura.
+  for (const mb of lista) {
+    if (!mesas.has(mb.codigo)) mesas.set(mb.codigo, { miembros: lista.filter((x) => x.codigo === mb.codigo), escrituras: [], ultima: null });
+  }
   const res = { verif: VERIF, base: BASE.origin };
   if (VERIF === "1" || VERIF === "2") {
     // 1: el `cambio` llega en ≤ 1 s a través del borde y la línea aguanta 12 min con latidos sin 524.

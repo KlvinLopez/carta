@@ -1,0 +1,5 @@
+{"verif":"1","base":"https://staging.carta.cooking","estado_apertura":200,"cambio_ms":[215,137,133,120,105,116,131,127,113],"cambio_max_ms":215,"latidos":16,"hueco_max_s":35.1,"vida_s":523.2,"fallos":{},"cumple":true}
+{"verif":"2","base":"https://staging.carta.cooking","estado_apertura":200,"cambio_ms":[],"cambio_max_ms":null,"latidos":6,"hueco_max_s":25,"vida_s":167.8,"fallos":{},"cumple":false}
+{"verif":"6b","base":"https://staging.carta.cooking","estados_apertura":{"200":50},"fines":{"reemplazada":44},"fallos":{},"cumple":true}
+{"verif":"2","base":"https://staging.carta.cooking","estado_apertura":200,"cambio_ms":[],"cambio_max_ms":null,"latidos":22,"hueco_max_s":25,"vida_s":574.1,"fallos":{},"cumple":true}
+{"verif":"6c","base":"https://staging.carta.cooking","lineas":30,"cierres":{"ordenados":30,"cortadas":0,"errores":0},"reconexiones":30,"fallos":{}}
