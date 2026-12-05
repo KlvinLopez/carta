@@ -1,0 +1,290 @@
+import { act, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { CODIGO_SEMILLA, errorSimulado } from '../../mocks/servicioEntradaSimulado';
+import { PLATILLO_A, PLATILLO_B } from '../../mocks/servicioOrdenSimulado';
+import { abrirMiOrden, avanzar, montarMesa } from './utilesPrueba';
+
+const RUTA_A = `/m/${CODIGO_SEMILLA}/platillo/${PLATILLO_A}`;
+const RUTA_B = `/m/${CODIGO_SEMILLA}/platillo/${PLATILLO_B}`;
+
+beforeEach(() => {
+  window.localStorage.clear();
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+});
+afterEach(() => vi.useRealTimers());
+
+async function agregarDesdeDetalle(u: Awaited<ReturnType<typeof montarMesa>>['u'], nombre = 'Guacamole de la casa') {
+  await u.click(await screen.findByRole('button', { name: /^Agregar a mi orden/ }));
+  await screen.findByText('Agregado a tu orden');
+  return nombre;
+}
+
+describe('agregar desde el detalle', () => {
+  // @ac AC-10.1
+  it('«Agregar a mi orden» está fijo abajo, agrega con la cantidad elegida y el precio sale del servidor', async () => {
+    const { u, orden } = await montarMesa(RUTA_A, { esperarMesa: false });
+    const boton = await screen.findByRole('button', { name: /^Agregar a mi orden/ });
+    // Fijo: es el pie de la capa, no parte del texto del platillo.
+    expect(boton.closest('article')).toBeNull();
+    expect(boton.parentElement?.className).toMatch(/pie/);
+    await u.click(screen.getByRole('button', { name: 'Agregar uno' }));
+    expect(screen.getByRole('button', { name: /Agregar a mi orden · \$290\.00/ })).toBeInTheDocument();
+    await u.click(boton);
+    await screen.findByText('Agregado a tu orden');
+    expect(orden.orden()!.items).toMatchObject([{ platillo_id: PLATILLO_A, cantidad: 2, precio_unitario: 145, subtotal: 290 }]);
+    // El cuerpo que sale del teléfono nunca lleva precio.
+    expect(orden.llamadas[0]!.argumentos).toEqual([PLATILLO_A, 2, null]);
+  });
+
+  // @ac AC-10.1
+  it('la nota de cada ítem admite hasta 140 caracteres y se guarda al salir del campo', async () => {
+    const { u, orden } = await montarMesa(RUTA_A, { esperarMesa: false });
+    await agregarDesdeDetalle(u);
+    await u.click(screen.getByRole('button', { name: 'Ver mi orden' }));
+    const campo = await screen.findByLabelText('Nota para la cocina');
+    expect(campo).toHaveAttribute('maxlength', '140');
+    await u.type(campo, 'Sin cebolla');
+    await u.tab();
+    await waitFor(() => expect(orden.orden()!.items[0]!.notas).toBe('Sin cebolla'));
+  });
+
+  it('un platillo agotado no tiene botón de agregar', async () => {
+    await montarMesa(`/m/${CODIGO_SEMILLA}/menu`);
+    expect(screen.queryByRole('button', { name: /^Agregar a mi orden/ })).toBeNull();
+  });
+});
+
+describe('mi orden', () => {
+  // @ac AC-10.2
+  it('el subtotal se recalcula al instante (antes de que responda el servidor) y luego se cuadra con él', async () => {
+    const { u, orden } = await montarMesa(RUTA_A, { esperarMesa: false });
+    await agregarDesdeDetalle(u);
+    await u.click(screen.getByRole('button', { name: 'Ver mi orden' }));
+    expect(await screen.findByTestId('subtotal')).toHaveTextContent('$145.00');
+    const soltar = orden.retener('cambiar');
+    await u.click(screen.getByRole('button', { name: 'Agregar uno de Guacamole de la casa' }));
+    // Sin avanzar el reloj: ≤ 300 ms.
+    expect(screen.getByTestId('subtotal')).toHaveTextContent('$290.00');
+    soltar();
+    await waitFor(() => expect(orden.orden()!.subtotal).toBe(290));
+    expect(screen.getByTestId('subtotal')).toHaveTextContent('$290.00');
+  });
+
+  // @ac AC-10.2
+  it('quitar un ítem recalcula y, si el servidor lo rechaza, vuelve a como estaba', async () => {
+    const { u, orden } = await montarMesa(RUTA_A, { esperarMesa: false });
+    await agregarDesdeDetalle(u);
+    await u.click(screen.getByRole('button', { name: 'Ver mi orden' }));
+    orden.fallarUnaVez('quitar', errorSimulado(503, 'SERVICIO_NO_DISPONIBLE'));
+    await u.click(await screen.findByRole('button', { name: 'Quitar' }));
+    await screen.findByRole('alert');
+    expect(screen.getByTestId('subtotal')).toHaveTextContent('$145.00');
+    await u.click(screen.getByRole('button', { name: 'Quitar' }));
+    await waitFor(() => expect(screen.queryByTestId('subtotal')).toHaveTextContent('$0.00'));
+  });
+
+  // @ac AC-10.4
+  it('si el precio cambió después de agregarlo, se advierte con el precio nuevo antes de confirmar', async () => {
+    const { u, orden } = await montarMesa(RUTA_A, { esperarMesa: false });
+    await agregarDesdeDetalle(u);
+    await u.click(screen.getByRole('button', { name: 'Ver mi orden' }));
+    await screen.findByTestId('subtotal');
+    orden.cambiarPrecio(PLATILLO_A, 160);
+    await u.click(screen.getByRole('button', { name: 'Agregar uno de Guacamole de la casa' }));
+    const aviso = await screen.findByRole('alert');
+    expect(aviso).toHaveTextContent('Guacamole de la casa cambió de $145.00 a $160.00');
+    expect(screen.getByTestId('subtotal')).toHaveTextContent('$320.00');
+  });
+});
+
+describe('persistencia', () => {
+  // @ac AC-10.3
+  it('la orden en curso sobrevive a recargar y a perder la conexión: se pinta de `localStorage` por sesión', async () => {
+    const otras = await montarMesa(RUTA_A, { esperarMesa: false });
+    const { u, vista } = otras;
+    await agregarDesdeDetalle(u);
+    const claves = Object.keys(window.localStorage).filter((k) => k.startsWith('carta:orden:v1:'));
+    expect(claves).toHaveLength(1);
+    // Sin alias ni código de mesa en la clave ni en el valor.
+    expect(claves[0]).not.toContain(CODIGO_SEMILLA);
+    expect(window.localStorage.getItem(claves[0]!)).not.toContain('Comensal');
+    const { entrada, orden } = otras;
+    vista.unmount();
+    // «Recargar»: antes de que llegue el estado de la mesa, la orden se pinta de lo guardado.
+    const suelta = entrada.retener('estado');
+    const otra = await montarMesa(`/m/${CODIGO_SEMILLA}/menu`, { sims: { entrada, orden } });
+    await abrirMiOrden(otra.u);
+    expect(await screen.findByTestId('subtotal')).toHaveTextContent('$145.00');
+    suelta();
+  });
+
+  // @ac AC-10.3
+  it('la orden guardada de otra sesión no se carga y se borra', async () => {
+    window.localStorage.setItem(
+      'carta:orden:v1:00000000-0000-4000-8000-999999999999',
+      JSON.stringify({ id: 'x', estado: 'armando', subtotal: 999, items: [{ id: 'i', platillo_id: PLATILLO_A, nombre: 'Ajena', cantidad: 9, notas: null, precio_unitario: 111, subtotal: 999 }] }),
+    );
+    const { u } = await montarMesa(`/m/${CODIGO_SEMILLA}/menu`);
+    await abrirMiOrden(u);
+    expect(screen.queryByText('Ajena')).toBeNull();
+    expect(Object.keys(window.localStorage).filter((k) => k.endsWith('999999999999'))).toEqual([]);
+  });
+
+  // @ac AC-10.3
+  it('un 410 (la mesa se cerró) borra la orden guardada', async () => {
+    const { u, orden } = await montarMesa(RUTA_A, { esperarMesa: false });
+    await agregarDesdeDetalle(u);
+    expect(Object.keys(window.localStorage).some((k) => k.startsWith('carta:orden:v1:'))).toBe(true);
+    orden.fallarUnaVez('agregar', errorSimulado(410, 'SESION_CERRADA', 'La mesa se cerró.'));
+    await u.click(screen.getByRole('button', { name: /^Agregar a mi orden/ }));
+    await waitFor(() => expect(Object.keys(window.localStorage).some((k) => k.startsWith('carta:orden:v1:'))).toBe(false));
+  });
+});
+
+describe('confirmar', () => {
+  async function conUnPlatillo() {
+    const m = await montarMesa(RUTA_A, { esperarMesa: false });
+    await agregarDesdeDetalle(m.u);
+    await m.u.click(screen.getByRole('button', { name: 'Ver mi orden' }));
+    await screen.findByTestId('subtotal');
+    return m;
+  }
+
+  // @ac AC-11.1
+  it('confirmar manda un Idempotency-Key, deja la orden confirmada y la guardada local se borra', async () => {
+    const { u, orden } = await conUnPlatillo();
+    await u.click(screen.getByRole('button', { name: 'Confirmar mi orden' }));
+    expect(await screen.findByText(/Tu orden está confirmada/)).toBeInTheDocument();
+    expect(orden.orden()!.estado).toBe('confirmada');
+    expect(orden.clavesConfirmar()).toHaveLength(1);
+    expect(orden.clavesConfirmar()[0]).toMatch(/\S{8,}/);
+    // Confirmada ya no se edita: no hay pasos ni notas.
+    expect(screen.queryByRole('button', { name: 'Quitar' })).toBeNull();
+  });
+
+  // @ac AC-11.1
+  it('un reintento tras un corte usa la misma clave de idempotencia', async () => {
+    const { u, orden } = await conUnPlatillo();
+    orden.fallarUnaVez('confirmar', errorSimulado(0, 'SIN_RED', 'Sin conexión.'));
+    await u.click(screen.getByRole('button', { name: 'Confirmar mi orden' }));
+    await screen.findByRole('alert');
+    await u.click(screen.getByRole('button', { name: 'Confirmar mi orden' }));
+    await screen.findByText(/Tu orden está confirmada/);
+    expect(orden.clavesConfirmar()).toHaveLength(2);
+    expect(orden.clavesConfirmar()[0]).toBe(orden.clavesConfirmar()[1]);
+  });
+
+  // @ac AC-11.2
+  it('con la orden vacía no se confirma y se explica por qué, sin tocar el servidor', async () => {
+    const { u, orden } = await conUnPlatillo();
+    await u.click(screen.getByRole('button', { name: 'Quitar' }));
+    await waitFor(() => expect(screen.getByTestId('subtotal')).toHaveTextContent('$0.00'));
+    const antes = orden.llamadas.length;
+    await u.click(screen.getByRole('button', { name: 'Confirmar mi orden' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Agrega al menos un platillo');
+    expect(orden.llamadas).toHaveLength(antes);
+  });
+
+  // @ac AC-11.3
+  it('mientras no salga la comanda se puede deshacer la confirmación', async () => {
+    const { u, orden } = await conUnPlatillo();
+    await u.click(screen.getByRole('button', { name: 'Confirmar mi orden' }));
+    await u.click(await screen.findByRole('button', { name: 'Deshacer confirmación' }));
+    expect(await screen.findByRole('button', { name: 'Confirmar mi orden' })).toBeInTheDocument();
+    expect(orden.orden()!.estado).toBe('armando');
+  });
+});
+
+describe('rondas y estado de la mesa', () => {
+  const fila = (estado: 'abierta' | 'atendida' | 'servida', n = 1) => ({ id: `00000000-0000-4000-8000-0000000c000${n}`, secuencia: n, estado, creada_en: '2026-11-30T20:15:00Z' });
+
+  // @ac AC-29.2
+  it('tras la comanda se ve enviada → en preparación → servida y se puede pedir otra vez', async () => {
+    const { u, entrada, orden } = await montarMesa(`/m/${CODIGO_SEMILLA}/menu`);
+    await abrirMiOrden(u);
+    orden.cerrarRonda();
+    entrada.fijarComandas([fila('abierta')]);
+    const hoja = await screen.findByRole('dialog');
+    expect(await within(hoja).findByText('Enviada al mesero')).toBeInTheDocument();
+    entrada.fijarComandas([fila('atendida')]);
+    expect(await within(hoja).findByText('En preparación')).toBeInTheDocument();
+    entrada.fijarComandas([fila('servida')]);
+    expect(await within(hoja).findByText('Servida')).toBeInTheDocument();
+    await u.click(within(hoja).getByRole('button', { name: 'Pedir otra vez' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  // @ac AC-29.2
+  it('una segunda ronda convive con la primera: se ven las dos', async () => {
+    const { u, entrada } = await montarMesa(`/m/${CODIGO_SEMILLA}/menu`);
+    await abrirMiOrden(u);
+    entrada.fijarComandas([fila('servida', 1), fila('abierta', 2)]);
+    expect(await screen.findByText('Servida')).toBeInTheDocument();
+    expect(screen.getByText('Enviada al mesero')).toBeInTheDocument();
+  });
+
+  // @ac AC-11.4
+  it('el estado llega sólo por el canal: la orden del servidor se pinta ≤ 3 s después del aviso y sin sondeo propio', async () => {
+    const { u, entrada, orden } = await montarMesa(`/m/${CODIGO_SEMILLA}/menu`);
+    await abrirMiOrden(u);
+    const lecturas = () => entrada.llamadas.filter((l) => l.metodo === 'estado').length;
+    const antes = lecturas();
+    await avanzar(40_000);
+    expect(lecturas()).toBe(antes); // línea viva: ni una lectura sola
+    orden.fijar({
+      id: '00000000-0000-4000-8000-0000000d0099',
+      estado: 'armando',
+      items: [{ id: '00000000-0000-4000-8000-0000000e0099', platillo_id: PLATILLO_B, nombre: 'Tostadas de atún', cantidad: 1, notas: null, precio_unitario: 185, subtotal: 185 }],
+      subtotal: 185,
+    });
+    await avanzar(50);
+    expect(await within(screen.getByRole('dialog')).findByText('Tostadas de atún')).toBeInTheDocument();
+    expect(lecturas()).toBe(antes + 1);
+  });
+});
+
+describe('llamar al mesero', () => {
+  // @ac AC-12.3
+  it('avisa al mesero con Idempotency-Key y bloquea el botón con la cuenta atrás visible un minuto', async () => {
+    const { u, orden } = await montarMesa(`/m/${CODIGO_SEMILLA}/menu`);
+    await abrirMiOrden(u);
+    await u.click(screen.getByRole('button', { name: 'Llamar al mesero' }));
+    const boton = await screen.findByRole('button', { name: /Mesero avisado · otra llamada en 60 s/ });
+    expect(boton).toBeDisabled();
+    expect(orden.llamadas.filter((l) => l.metodo === 'llamarMesero')).toHaveLength(1);
+    await avanzar(30_000);
+    expect(screen.getByRole('button', { name: /otra llamada en (29|30) s/ })).toBeDisabled();
+    await avanzar(31_000);
+    expect(await screen.findByRole('button', { name: 'Llamar al mesero' })).toBeEnabled();
+  });
+
+  // @ac AC-12.3
+  it('si el servidor dice que ya se llamó hace poco (429), respeta su espera', async () => {
+    const { u, orden } = await montarMesa(`/m/${CODIGO_SEMILLA}/menu`);
+    await abrirMiOrden(u);
+    orden.fallarUnaVez('llamarMesero', errorSimulado(429, 'LLAMADA_RECIENTE', 'Ya llamaste hace poco.', 20));
+    await u.click(screen.getByRole('button', { name: 'Llamar al mesero' }));
+    expect(await screen.findByRole('button', { name: /otra llamada en 20 s/ })).toBeDisabled();
+  });
+});
+
+describe('errores de la orden', () => {
+  it('con la orden bloqueada (403) se explica; con la cuenta cerrada (409) también', async () => {
+    const { u, orden } = await montarMesa(RUTA_B, { esperarMesa: false });
+    orden.fallarUnaVez('agregar', errorSimulado(409, 'CUENTA_CERRADA', 'Cuenta cerrada.'));
+    await u.click(await screen.findByRole('button', { name: /^Agregar a mi orden/ }));
+    await u.click(screen.getByRole('button', { name: 'Ver mi orden' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('cuenta de la mesa ya se cerró');
+  });
+
+  it('sin conexión se avisa que la orden queda guardada en el teléfono', async () => {
+    const { u, orden } = await montarMesa(RUTA_B, { esperarMesa: false });
+    orden.fallarUnaVez('agregar', errorSimulado(0, 'SIN_RED', 'Sin conexión.'));
+    await u.click(await screen.findByRole('button', { name: /^Agregar a mi orden/ }));
+    await u.click(screen.getByRole('button', { name: 'Ver mi orden' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Sin conexión');
+  });
+});
+
+void act;

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, Outlet, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 
 import type { Analitica } from './analitica/cola';
@@ -11,6 +11,11 @@ import type { AlmacenFiltros } from './menu/filtros';
 import { MenuVista, type PropsMenuVista } from './menu/Menu';
 import { servicioMenuReal, type ServicioMenu } from './menu/servicioMenu';
 import { useControladorMenu, type ControladorMenu } from './menu/useControladorMenu';
+import { almacenOrdenLocal, type AlmacenOrden } from './orden/almacenOrden';
+import { BarraOrden } from './orden/BarraOrden';
+import { HojaOrden } from './orden/HojaOrden';
+import { servicioOrdenReal, type ServicioOrden } from './orden/servicioOrden';
+import { useOrden } from './orden/useOrden';
 import estilosCapa from './platillo/Platillo.module.css';
 import { CapaPlatillo, EsqueletoPlatillo, PlatilloNoExiste, PlatilloVista } from './platillo/Platillo';
 import { servicioPlatilloReal, type ServicioPlatillo } from './platillo/servicioPlatillo';
@@ -21,6 +26,8 @@ export interface PropsSesionMesa {
   servicio?: ServicioEntrada;
   servicioMenu?: ServicioMenu;
   servicioPlatillo?: ServicioPlatillo;
+  servicioOrden?: ServicioOrden;
+  almacenOrden?: AlmacenOrden;
   analitica?: Analitica;
   almacenFiltros?: AlmacenFiltros;
   espejo?: Espejo;
@@ -33,10 +40,18 @@ export interface PropsSesionMesa {
  * lista, sin esqueleto y sin otro `menu_view`). El menú se pide en cuanto `entrar` responde. Toda ruta
  * cuelga de `/m/<codigo>/…`.
  */
-export function SesionMesa({ codigo, servicio = servicioEntradaReal, servicioMenu = servicioMenuReal, servicioPlatillo = servicioPlatilloReal, analitica, almacenFiltros, espejo = espejoLocal }: PropsSesionMesa) {
+export function SesionMesa({ codigo, servicio = servicioEntradaReal, servicioMenu = servicioMenuReal, servicioPlatillo = servicioPlatilloReal, servicioOrden = servicioOrdenReal, almacenOrden = almacenOrdenLocal, analitica, almacenFiltros, espejo = espejoLocal }: PropsSesionMesa) {
   const entrada = useEntrada(codigo, servicio, espejo);
   const navigate = useNavigate();
   const { vista } = entrada;
+  const [ordenAbierta, setOrdenAbierta] = useState(false);
+  // La orden vive por encima de las rutas: el estado de la mesa le llega por el canal de `useEntrada`, sin sondeo propio.
+  const orden = useOrden({
+    sesionId: vista.fase === 'lista' ? vista.sesion.id : null,
+    estado: vista.fase === 'lista' ? vista.estado : null,
+    servicio: servicioOrden,
+    almacen: almacenOrden,
+  });
   const { pathname: ruta } = useLocation();
   // `menu_view` sólo con la pantalla del menú a la vista: ni la bienvenida ni el detalle de un platillo cuentan.
   const menuALaVista = ruta.replace(/\/+$/, '') === `/m/${codigo}/menu`;
@@ -88,7 +103,9 @@ export function SesionMesa({ codigo, servicio = servicioEntradaReal, servicioMen
   // Con un enlace directo no hay a dónde «regresar»: se sustituye el detalle por el menú, sin apilar otra entrada.
   const volverAlMenu = () => navigate(`/m/${codigo}/menu`, { replace: true });
 
+  const enDetalle = ruta.startsWith(`/m/${codigo}/platillo/`);
   return (
+    <>
     <Routes>
       <Route index element={<VistaEntrada entrada={entrada} aviso={avisoBienvenida} onVerMenu={() => navigate(`/m/${codigo}/menu`)} />} />
       <Route
@@ -109,10 +126,24 @@ export function SesionMesa({ codigo, servicio = servicioEntradaReal, servicioMen
         }
       >
         <Route path="menu" element={null} />
-        <Route path="platillo/:id" element={<RutaPlatillo servicio={servicioPlatillo} controlador={menu} analitica={analitica} onVolver={volverAlMenu} />} />
+        <Route path="platillo/:id" element={<RutaPlatillo servicio={servicioPlatillo} controlador={menu} analitica={analitica} onAgregar={(id, n) => orden.agregar(id, n)} onVerOrden={() => setOrdenAbierta(true)} onVolver={volverAlMenu} />} />
       </Route>
       <Route path="*" element={<Navigate to={`/m/${codigo}`} replace />} />
     </Routes>
+    {vista.fase === 'lista' && !enDetalle && <BarraOrden controlador={orden} onAbrir={() => setOrdenAbierta(true)} />}
+    {vista.fase === 'lista' && (
+      <HojaOrden
+        abierta={ordenAbierta}
+        onCerrar={() => setOrdenAbierta(false)}
+        controlador={orden}
+        estado={vista.estado}
+        onPedir={() => {
+          setOrdenAbierta(false);
+          navigate(`/m/${codigo}/menu`);
+        }}
+      />
+    )}
+    </>
   );
 }
 
@@ -153,7 +184,7 @@ function MenuConCapa({ codigo, controlador, ...resto }: Omit<PropsMenuVista, 'on
  * sustituye el detalle por el menú. Con el menú ya cargado, un id que no está en él (de otro restaurante,
  * dado de baja, mal escrito) es «ya no está en el menú»: no se pide el detalle ni se cuenta una vista.
  */
-function RutaPlatillo({ servicio, controlador, analitica, onVolver }: { servicio: ServicioPlatillo; controlador: ControladorMenu; analitica?: Analitica; onVolver: () => void }) {
+function RutaPlatillo({ servicio, controlador, analitica, onAgregar, onVerOrden, onVolver }: { servicio: ServicioPlatillo; controlador: ControladorMenu; analitica?: Analitica; onAgregar: (id: string, cantidad: number) => Promise<boolean>; onVerOrden: () => void; onVolver: () => void }) {
   const { id: crudo = '' } = useParams<{ id: string }>();
   const id = crudo.toLowerCase(); // los UUID del servidor van en minúsculas; la ruta puede venir como sea
   const ubicacion = useLocation();
@@ -171,5 +202,5 @@ function RutaPlatillo({ servicio, controlador, analitica, onVolver }: { servicio
   }, [estadoMenu, id]);
   if (estadoMenu.fase === 'cargando') return <EsqueletoPlatillo onVolver={volver} />;
   if (estadoMenu.fase === 'listo' && !enMemoria) return <PlatilloNoExiste onVolver={volver} />;
-  return <PlatilloVista key={ubicacion.key} id={id} servicio={servicio} enMemoria={enMemoria} analitica={analitica} onVolver={volver} />;
+  return <PlatilloVista key={ubicacion.key} id={id} servicio={servicio} enMemoria={enMemoria} analitica={analitica} onAgregar={onAgregar} onVerOrden={onVerOrden} onVolver={volver} />;
 }

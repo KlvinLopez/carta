@@ -1,0 +1,206 @@
+/* Mi orden (T-3.5). Sin bordes de 1 px, radios ≥ 20 px, áreas táctiles ≥ 44 px, sin estilos en línea. */
+.barra {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  display: flex;
+  justify-content: center;
+  padding: var(--esp-3) var(--esp-4)
+    calc(var(--esp-3) + env(safe-area-inset-bottom, 0px));
+  pointer-events: none;
+}
+.espaciador {
+  height: calc(72px + env(safe-area-inset-bottom, 0px));
+}
+.barraBoton {
+  pointer-events: auto;
+  min-height: 48px;
+  min-width: 56%;
+  padding: 0 var(--esp-6);
+  border: 0;
+  border-radius: var(--radio-pildora);
+  background: var(--gradiente-vino);
+  color: var(--sobre-vino);
+  font: 600 1rem var(--fuente-cuerpo);
+  box-shadow: var(--sombra-flotante);
+}
+.hoja {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-5);
+  padding-bottom: var(--esp-4);
+}
+.seccion {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-3);
+}
+.aviso {
+  margin: 0;
+  padding: var(--esp-3) var(--esp-4);
+  border-radius: var(--radio);
+  background: var(--aviso-tenue);
+  color: var(--aviso);
+}
+.listos {
+  margin: 0;
+  font-weight: 600;
+}
+.avatarBoton {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radio-pildora);
+  background: transparent;
+  cursor: pointer;
+}
+.avatarBoton[aria-pressed="true"] {
+  box-shadow: 0 0 0 3px var(--dorado);
+}
+.consulta {
+  padding: var(--esp-3) var(--esp-4);
+  border-radius: var(--radio);
+  background: var(--crema-baja);
+}
+.consultaTitulo {
+  margin: 0 0 var(--esp-2);
+  font: 400 1.125rem var(--fuente-titulo);
+}
+.consultaLista {
+  margin: 0;
+  padding-left: var(--esp-5);
+}
+.items {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-2);
+  padding: var(--esp-3) var(--esp-4);
+  border-radius: var(--radio);
+  background: var(--crema-baja);
+}
+.itemFila {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--esp-3);
+}
+.itemNombre {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.itemPrecio {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.itemDetalle {
+  margin: 0;
+  color: var(--carbon-suave);
+}
+.paso {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--esp-2);
+}
+.pasoBoton {
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: var(--radio-pildora);
+  background: var(--vino-tenue);
+  color: var(--vino);
+  font: 600 1.25rem var(--fuente-cuerpo);
+}
+.pasoBoton:disabled {
+  opacity: 0.4;
+}
+.cantidad {
+  min-width: 2ch;
+  text-align: center;
+  font-weight: 600;
+}
+.quitar {
+  min-height: 44px;
+  padding: 0 var(--esp-3);
+  border: 0;
+  background: transparent;
+  color: var(--error);
+  font: 600 0.9375rem var(--fuente-cuerpo);
+}
+.etiqueta {
+  font-size: 0.875rem;
+  color: var(--carbon-suave);
+}
+.campo {
+  min-height: 44px;
+  padding: 0 var(--esp-4);
+  border: 0;
+  border-radius: var(--radio);
+  background: var(--superficie);
+  font: 400 1rem var(--fuente-cuerpo);
+}
+.subtotal {
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+  font-size: 1.125rem;
+}
+.vacio,
+.estado {
+  margin: 0;
+  color: var(--carbon-suave);
+}
+.rondas {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ronda {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-3);
+}
+.rondaIlustracion {
+  display: inline-flex;
+  width: 44px;
+  height: 44px;
+}
+.pie {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: var(--esp-3);
+  margin-top: auto;
+  padding: var(--esp-3) var(--esp-4)
+    calc(var(--esp-3) + env(safe-area-inset-bottom, 0px));
+  background: var(--crema);
+  box-shadow: var(--sombra-navegacion);
+}
+.pieAgregar {
+  flex: 1;
+}
+.agregado {
+  margin: 0;
+  color: var(--exito);
+  font-weight: 600;
+}
+@media (prefers-reduced-motion: reduce) {
+  .barraBoton {
+    transition: none;
+  }
+}

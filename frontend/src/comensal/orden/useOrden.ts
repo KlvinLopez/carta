@@ -1,0 +1,319 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+
+import { ErrorApi } from "../../compartido/http";
+import { claseDeError } from "../entrada/errores";
+import type { SesionEstado } from "../entrada/servicio";
+import { almacenOrdenLocal, type AlmacenOrden } from "./almacenOrden";
+import type {
+  CambiosItem,
+  ItemDeOrden,
+  MiOrden,
+  ServicioOrden,
+} from "./servicioOrden";
+
+export const ESPERA_LLAMADA_MS = 60_000;
+
+export type AvisoOrden =
+  | { tipo: "sin_conexion" }
+  | { tipo: "limite" }
+  | { tipo: "bloqueada" }
+  | { tipo: "cuenta_cerrada" }
+  | { tipo: "no_disponible" }
+  | { tipo: "credencial" }
+  | { tipo: "vacia" }
+  | { tipo: "generico" }
+  /** AC-10.4: el precio de lo que ya estaba en la orden cambió. */
+  | {
+      tipo: "precio";
+      cambios: { nombre: string; antes: number; ahora: number }[];
+    };
+
+export interface PropsUseOrden {
+  sesionId: string | null;
+  /** El estado que entrega el canal (`useEntrada`): nunca se sondea aparte. */
+  estado: SesionEstado | null;
+  servicio: ServicioOrden;
+  almacen?: AlmacenOrden;
+  /** El servidor dijo 410: la mesa se cerró. */
+  alCerrarse?: () => void;
+}
+
+const centavos = (pesos: number) => Math.round(pesos * 100);
+
+/** Recalcula en el teléfono para que el subtotal se mueva al instante (AC-10.2); el servidor tiene la última palabra. */
+export function recalcular(orden: MiOrden, items: ItemDeOrden[]): MiOrden {
+  const conSubtotal = items.map((i) => ({
+    ...i,
+    subtotal: (centavos(i.precio_unitario) * i.cantidad) / 100,
+  }));
+  return {
+    ...orden,
+    items: conSubtotal,
+    subtotal: conSubtotal.reduce((t, i) => t + centavos(i.subtotal), 0) / 100,
+  };
+}
+
+function preciosCambiados(antes: MiOrden | null, ahora: MiOrden) {
+  if (!antes) return [];
+  const previos = new Map(antes.items.map((i) => [i.id, i]));
+  return ahora.items.flatMap((i) => {
+    const p = previos.get(i.id);
+    return p && p.precio_unitario !== i.precio_unitario
+      ? [
+          {
+            nombre: i.nombre,
+            antes: p.precio_unitario,
+            ahora: i.precio_unitario,
+          },
+        ]
+      : [];
+  });
+}
+
+const nuevaClave = () =>
+  typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+
+/**
+ * La orden del comensal. La verdad está en el servidor: llega con el estado de la mesa (`mi_orden`, por el canal) y
+ * con la respuesta de cada acción. La copia en `localStorage` sólo cubre recargar o perder la red (AC-10.3), por sesión.
+ */
+export function useOrden({
+  sesionId,
+  estado,
+  servicio,
+  almacen = almacenOrdenLocal,
+  alCerrarse,
+}: PropsUseOrden) {
+  const [orden, setOrden] = useState<MiOrden | null>(() =>
+    sesionId ? almacen.leer(sesionId) : null,
+  );
+  const [aviso, setAviso] = useState<AvisoOrden | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+  const [llamadaHasta, setLlamadaHasta] = useState<number | null>(null);
+  const [ahora, setAhora] = useState(() => Date.now());
+  const enVuelo = useRef(0);
+  const ordenRef = useRef(orden);
+  ordenRef.current = orden;
+  const claveConfirmar = useRef<string | null>(null);
+  const claveLlamada = useRef<string | null>(null);
+  const alCerrarseRef = useRef(alCerrarse);
+  alCerrarseRef.current = alCerrarse;
+
+  // Otra sesión: lo guardado de la anterior no se carga y se borra.
+  useEffect(() => {
+    if (!sesionId) return;
+    almacen.purgarOtras(sesionId);
+    setOrden(almacen.leer(sesionId));
+    setAviso(null);
+    claveConfirmar.current = null;
+  }, [sesionId, almacen]);
+
+  const poner = useCallback(
+    (nueva: MiOrden | null) => {
+      setOrden(nueva);
+      if (!sesionId) return;
+      if (nueva && nueva.estado === "armando" && nueva.items.length > 0)
+        almacen.guardar(sesionId, nueva);
+      else almacen.borrar(sesionId);
+    },
+    [sesionId, almacen],
+  );
+
+  // Lo que dice el canal. Con una acción en vuelo se espera su respuesta, que es más nueva.
+  const deLaMesa = estado?.mi_orden ?? null;
+  const huellaMesa = estado ? JSON.stringify(estado.mi_orden ?? null) : null;
+  useEffect(() => {
+    if (huellaMesa === null || enVuelo.current > 0) return;
+    const cambios = deLaMesa
+      ? preciosCambiados(ordenRef.current, deLaMesa)
+      : [];
+    poner(deLaMesa);
+    if (cambios.length > 0) setAviso({ tipo: "precio", cambios });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `huellaMesa` es la huella de `deLaMesa`
+  }, [huellaMesa]);
+
+  const fallar = useCallback(
+    (error: unknown) => {
+      const clase = claseDeError(error);
+      if (clase === "cerrada") {
+        if (sesionId) almacen.borrar(sesionId);
+        setOrden(null);
+        alCerrarseRef.current?.();
+        return;
+      }
+      const codigo = error instanceof ErrorApi ? error.codigo : "";
+      if (clase === "sin_conexion") setAviso({ tipo: "sin_conexion" });
+      else if (clase === "limite") setAviso({ tipo: "limite" });
+      else if (clase === "credencial") setAviso({ tipo: "credencial" });
+      else if (codigo === "ORDEN_BLOQUEADA" || codigo === "FUERA_DE_LA_MESA")
+        setAviso({ tipo: "bloqueada" });
+      else if (codigo === "CUENTA_CERRADA")
+        setAviso({ tipo: "cuenta_cerrada" });
+      else if (
+        codigo === "PLATILLO_NO_DISPONIBLE" ||
+        (error instanceof ErrorApi && error.estado === 404)
+      )
+        setAviso({ tipo: "no_disponible" });
+      else setAviso({ tipo: "generico" });
+    },
+    [sesionId, almacen],
+  );
+
+  /** Una acción sobre la orden: `optimista` se pinta al instante y se revierte si el servidor la rechaza. */
+  const accion = useCallback(
+    async (
+      llamar: () => Promise<MiOrden>,
+      optimista?: MiOrden,
+    ): Promise<boolean> => {
+      const previa = ordenRef.current;
+      enVuelo.current += 1;
+      setOcupado(true);
+      setAviso(null);
+      if (optimista) setOrden(optimista);
+      try {
+        const nueva = await llamar();
+        const cambios = preciosCambiados(previa, nueva);
+        poner(nueva);
+        if (cambios.length > 0) setAviso({ tipo: "precio", cambios });
+        return true;
+      } catch (error) {
+        setOrden(previa);
+        fallar(error);
+        return false;
+      } finally {
+        enVuelo.current -= 1;
+        if (enVuelo.current === 0) setOcupado(false);
+      }
+    },
+    [poner, fallar],
+  );
+
+  const agregar = useCallback(
+    (platilloId: string, cantidad = 1, notas: string | null = null) =>
+      accion(() => servicio.agregar(platilloId, cantidad, notas)),
+    [accion, servicio],
+  );
+
+  const cambiar = useCallback(
+    (itemId: string, cambios: CambiosItem) => {
+      const previa = ordenRef.current;
+      const optimista = previa
+        ? recalcular(
+            previa,
+            previa.items.map((i) =>
+              i.id === itemId
+                ? {
+                    ...i,
+                    ...(cambios.cantidad !== undefined
+                      ? { cantidad: cambios.cantidad }
+                      : {}),
+                    ...(cambios.notas !== undefined
+                      ? { notas: cambios.notas }
+                      : {}),
+                  }
+                : i,
+            ),
+          )
+        : undefined;
+      return accion(() => servicio.cambiar(itemId, cambios), optimista);
+    },
+    [accion, servicio],
+  );
+
+  const quitar = useCallback(
+    (itemId: string) => {
+      const previa = ordenRef.current;
+      const optimista = previa
+        ? recalcular(
+            previa,
+            previa.items.filter((i) => i.id !== itemId),
+          )
+        : undefined;
+      return accion(() => servicio.quitar(itemId), optimista);
+    },
+    [accion, servicio],
+  );
+
+  const confirmar = useCallback(async () => {
+    const actual = ordenRef.current;
+    if (!actual || actual.items.length === 0) {
+      setAviso({ tipo: "vacia" }); // AC-11.2: sin tocar el servidor
+      return false;
+    }
+    // La misma clave en cada reintento de esta confirmación: un doble toque o un corte no la duplican.
+    claveConfirmar.current ??= nuevaClave();
+    const ok = await accion(() => servicio.confirmar(claveConfirmar.current!));
+    if (ok) claveConfirmar.current = null;
+    return ok;
+  }, [accion, servicio]);
+
+  const deshacer = useCallback(
+    () => accion(() => servicio.deshacer()),
+    [accion, servicio],
+  );
+
+  // Llamar al mesero: una por minuto, con la cuenta atrás a la vista (AC-12.3).
+  useEffect(() => {
+    if (llamadaHasta === null) return;
+    const t = setInterval(() => {
+      const ya = Date.now();
+      setAhora(ya);
+      if (ya >= llamadaHasta) setLlamadaHasta(null);
+    }, 1000);
+    return () => clearInterval(t);
+  }, [llamadaHasta]);
+
+  const llamarMesero = useCallback(async () => {
+    claveLlamada.current ??= nuevaClave();
+    try {
+      await servicio.llamarMesero(claveLlamada.current);
+      claveLlamada.current = null;
+      setAhora(Date.now());
+      setLlamadaHasta(Date.now() + ESPERA_LLAMADA_MS);
+      setAviso(null);
+      return true;
+    } catch (error) {
+      if (claseDeError(error) === "limite") {
+        const espera =
+          error instanceof ErrorApi && error.reintentarEn
+            ? error.reintentarEn * 1000
+            : ESPERA_LLAMADA_MS;
+        claveLlamada.current = null;
+        setAhora(Date.now());
+        setLlamadaHasta(Date.now() + espera);
+      } else fallar(error);
+      return false;
+    }
+  }, [servicio, fallar]);
+
+  const segundosDeLlamada =
+    llamadaHasta === null
+      ? 0
+      : Math.max(0, Math.ceil((llamadaHasta - ahora) / 1000));
+  const cantidad = useMemo(
+    () =>
+      orden?.estado === "armando" || orden?.estado === "confirmada"
+        ? orden.items.reduce((t, i) => t + i.cantidad, 0)
+        : 0,
+    [orden],
+  );
+
+  return {
+    orden,
+    cantidad,
+    ocupado,
+    aviso,
+    descartarAviso: () => setAviso(null),
+    agregar,
+    cambiar,
+    quitar,
+    confirmar,
+    deshacer,
+    llamarMesero,
+    segundosDeLlamada,
+  };
+}
+
+export type ControladorOrden = ReturnType<typeof useOrden>;
