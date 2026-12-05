@@ -139,6 +139,10 @@ export function SesionMesa({ codigo, servicio = servicioEntradaReal, servicioMen
         onCerrar={() => setOrdenAbierta(false)}
         controlador={orden}
         estado={vista.estado}
+        onAbrirPlatillo={(id) => {
+          setOrdenAbierta(false);
+          navigate(`/m/${codigo}/platillo/${id}`);
+        }}
         onPedir={() => {
           setOrdenAbierta(false);
           navigate(`/m/${codigo}/menu`);

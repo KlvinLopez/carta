@@ -13,7 +13,7 @@ import { etiquetaDeComanda, pesos } from "./textos";
 
 export const MAX_NOTA = 140;
 /** Un estado que el teléfono no conoce (retirado, flotante, otro nuevo) no se pinta como comensal. */
-const ESTADOS_EN_LA_MESA: string[] = ["armando", "listo", "cuenta_cerrada", "pagada"];
+const ESTADOS_EN_LA_MESA: string[] = ["armando", "listo", "cuenta_cerrada", "pagada", "flotante"];
 
 export interface PropsHojaOrden {
   abierta: boolean;
@@ -22,6 +22,8 @@ export interface PropsHojaOrden {
   estado: SesionEstado | null;
   /** Lleva al menú para pedir otra ronda. */
   onPedir: () => void;
+  /** Abre el detalle de un platillo de la orden de otro (modo consulta, AC-09.1). */
+  onAbrirPlatillo?: (platilloId: string) => void;
 }
 
 function textoDeAviso(a: AvisoOrden): string {
@@ -61,6 +63,7 @@ export function HojaOrden({
   controlador,
   estado,
   onPedir,
+  onAbrirPlatillo,
 }: PropsHojaOrden) {
   const { orden, aviso } = controlador;
   const armando = orden?.estado === "armando";
@@ -90,7 +93,7 @@ export function HojaOrden({
           </p>
         )}
 
-        {estado && <SesionGrupal estado={estado} />}
+        {estado && <SesionGrupal estado={estado} onAbrirPlatillo={onAbrirPlatillo} />}
 
         {(armando || confirmada) && orden ? (
           <section aria-label="Mi orden" className={estilos.seccion} ref={refOrden} tabIndex={-1}>
@@ -250,7 +253,7 @@ function FilaItem({
 }
 
 /** Avatares apilados, «3 de 4 listos» y, al tocar uno, su orden platillo por platillo sin controles de edición (AC-09.1, F3-1). */
-export function SesionGrupal({ estado }: { estado: SesionEstado }) {
+export function SesionGrupal({ estado, onAbrirPlatillo }: { estado: SesionEstado; onAbrirPlatillo?: (platilloId: string) => void }) {
   const [elegido, setElegido] = useState<string | null>(null);
   const idLista = useId();
   // Un retirado ya no está en la mesa: no se pinta (el servidor aún lo manda en `miembros`).
@@ -291,11 +294,18 @@ export function SesionGrupal({ estado }: { estado: SesionEstado }) {
             {otro.items && otro.items.length > 0 ? (
               <ul className={estilos.consultaLista}>
                 {otro.items.map((i, n) => (
-                  <li key={n}>
-                    {i.cantidad} × {i.nombre}
-                    {i.notas ? (
-                      <span className={estilos.itemDetalle}> · {i.notas}</span>
-                    ) : null}
+                  <li key={`${i.platillo_id}-${n}`}>
+                    {/* Abrir el detalle no edita nada: es sólo ver el platillo (AC-09.1, AC-09.2). */}
+                    {onAbrirPlatillo ? (
+                      <button type="button" className={estilos.consultaPlatillo} aria-label={`Ver el platillo ${i.nombre}`} onClick={() => onAbrirPlatillo(i.platillo_id)}>
+                        {i.cantidad} × {i.nombre}
+                      </button>
+                    ) : (
+                      <span>
+                        {i.cantidad} × {i.nombre}
+                      </span>
+                    )}
+                    {i.notas ? <span className={estilos.itemDetalle}> · {i.notas}</span> : null}
                   </li>
                 ))}
               </ul>

@@ -1,7 +1,8 @@
-import { within } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CODIGO_SEMILLA } from '../../mocks/servicioEntradaSimulado';
+import { PLATILLO_A, PLATILLO_B } from '../../mocks/servicioOrdenSimulado';
 import { abrirMiOrden, montarMesa } from './utilesPrueba';
 
 beforeEach(() => {
@@ -31,8 +32,8 @@ describe('sesión grupal', () => {
     entrada.fijarMiembro(otro.id, {
       estado: 'armando',
       items: [
-        { nombre: 'Flan napolitano', cantidad: 2, notas: 'Sin caramelo' },
-        { nombre: 'Café de olla', cantidad: 1, notas: null },
+        { platillo_id: PLATILLO_B, nombre: 'Flan napolitano', cantidad: 2, notas: 'Sin caramelo' },
+        { platillo_id: PLATILLO_A, nombre: 'Café de olla', cantidad: 1, notas: null },
       ],
     });
     await u.click(await within(hoja).findByRole('button', { name: `Ver la orden de ${otro.alias}` }));
@@ -44,14 +45,17 @@ describe('sesión grupal', () => {
   });
 
   // @ac AC-09.2
-  it('en la orden de otro no hay controles de edición, sólo texto', async () => {
+  it('en la orden de otro no hay controles de edición: sólo enlaces a ver el platillo', async () => {
     const { u, entrada } = await montarMesa(ruta, { entrada: { ocupados: 1 } });
     const hoja = await abrirMiOrden(u);
     const otro = entrada.miembros()[0]!;
-    entrada.fijarMiembro(otro.id, { estado: 'armando', items: [{ nombre: 'Flan napolitano', cantidad: 2, notas: null }] });
+    entrada.fijarMiembro(otro.id, { estado: 'armando', items: [{ platillo_id: PLATILLO_B, nombre: 'Flan napolitano', cantidad: 2, notas: null }] });
     await u.click(await within(hoja).findByRole('button', { name: `Ver la orden de ${otro.alias}` }));
     const zona = (await within(hoja).findByRole('heading', { name: `La orden de ${otro.alias}` })).parentElement!;
-    expect(within(zona).queryAllByRole('button')).toHaveLength(0);
+    // Un solo botón por platillo y es para VER su detalle: ni pasos de cantidad, ni «Quitar», ni notas.
+    const botones = within(zona).getAllByRole('button');
+    expect(botones.map((b) => b.getAttribute('aria-label'))).toEqual(['Ver el platillo Flan napolitano']);
+    expect(within(zona).queryByRole('button', { name: /quitar|agregar|más|menos/i })).toBeNull();
     expect(within(zona).queryAllByRole('textbox')).toHaveLength(0);
   });
 
@@ -64,5 +68,31 @@ describe('sesión grupal', () => {
     expect(await within(hoja).findByText('Todavía no agrega nada.')).toBeInTheDocument();
     entrada.fijarMiembro(otro.id, { estado: 'listo', items: null });
     expect(await within(hoja).findByText('Ya confirmó su orden.')).toBeInTheDocument();
+  });
+});
+
+describe('contrato final de T-3.2', () => {
+  // @ac AC-09.1
+  it('de quien ya está listo se pintan sus ítems y tocar uno abre el detalle del platillo por su platillo_id', async () => {
+    const { u, entrada } = await montarMesa(ruta, { entrada: { ocupados: 1 } });
+    const hoja = await abrirMiOrden(u);
+    const otro = entrada.miembros()[0]!;
+    entrada.fijarMiembro(otro.id, { estado: 'listo', items: [{ platillo_id: PLATILLO_B, nombre: 'Tostadas de atún', cantidad: 1, notas: null }] });
+    await u.click(await within(hoja).findByRole('button', { name: `Ver la orden de ${otro.alias}` }));
+    await u.click(await within(hoja).findByRole('button', { name: 'Ver el platillo Tostadas de atún' }));
+    expect(await screen.findByRole('heading', { name: 'Tostadas de atún', level: 1 })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  // @ac AC-09.1
+  it('una orden viva sin ítems ([]) y el null se leen como «todavía no agrega nada»; un flotante se pinta sin cuenta', async () => {
+    const { u, entrada } = await montarMesa(ruta, { entrada: { ocupados: 2 } });
+    const hoja = await abrirMiOrden(u);
+    const [a, b] = entrada.miembros();
+    entrada.fijarMiembro(a!.id, { estado: 'armando', items: [] });
+    entrada.fijarMiembro(b!.id, { estado: 'flotante', items: null });
+    await u.click(await within(hoja).findByRole('button', { name: `Ver la orden de ${a!.alias}` }));
+    expect(await within(hoja).findByText('Todavía no agrega nada.')).toBeInTheDocument();
+    expect(within(hoja).getByRole('button', { name: `Ver la orden de ${b!.alias}` })).toBeInTheDocument();
   });
 });

@@ -215,3 +215,15 @@
     transition: none;
   }
 }
+
+.consultaPlatillo {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--vino);
+  font: 600 1rem var(--fuente-cuerpo);
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
