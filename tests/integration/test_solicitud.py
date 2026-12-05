@@ -27,7 +27,7 @@ from app.core.seguridad import (
     emitir_token_solicitud,
     verificar_token_invitado,
 )
-from app.db.models import Mesa, MiembroSesion, Restaurante, SolicitudEntrada
+from app.db.models import Mesa, MiembroSesion, Restaurante, SesionGrupal, SolicitudEntrada
 from app.services import entrada
 from tests.entrada_pruebas import (
     autor_personal,
@@ -297,3 +297,56 @@ async def test_con_la_mesa_o_el_restaurante_dados_de_baja_la_solicitud_es_404(
     await sesion.commit()
     r = await cliente.get(f"{P}/solicitud", headers=cookies(solicitud=luis["cookie"]))
     assert r.status_code == 404
+
+
+# ---------------------------------------------------------------------------
+# Micro-ronda del code-review (A3, AC-33.5): la solicitud sólo se recupera si hace falta
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.ac("AC-33.5")
+async def test_con_la_entrada_reabierta_volver_a_escanear_entra_directo(
+    cliente: AsyncClient, sesion: AsyncSession, luis: dict[str, Any]
+) -> None:
+    await entrada.cambiar_entrada(
+        sesion,
+        luis["restaurante_id"],
+        luis["sesion_id"],
+        False,
+        autor_personal(luis["personal_id"]),
+    )
+    otra_vez = await escanear(cliente, luis["codigo"], solicitud=luis["cookie"])
+    assert otra_vez.status_code == 200, otra_vez.json()
+    token = valor_de(otra_vez, COOKIE_INVITADO)
+    assert token and verificar_token_invitado(token).sesion_id == luis["sesion_id"]
+    [solicitud] = await solicitudes_de(sesion, luis["mesa_id"])
+    assert solicitud.estado == "pendiente" and solicitud.vence_en <= datetime.now(UTC)
+    assert (await entrada.pendientes(sesion, luis["restaurante_id"])) == []
+
+
+@pytest.mark.ac("AC-33.5")
+async def test_si_su_sesion_se_cerro_y_otra_abrio_con_la_entrada_abierta_entra_a_la_nueva(
+    cliente: AsyncClient, sesion: AsyncSession, luis: dict[str, Any]
+) -> None:
+    await sesion.execute(
+        update(SesionGrupal)
+        .where(SesionGrupal.id == luis["sesion_id"])
+        .values(estado="cerrada", fin=datetime.now(UTC))
+    )
+    await sesion.commit()
+    otro_grupo = await escanear(cliente, luis["codigo"])
+    nueva = verificar_token_invitado(valor_de(otro_grupo, COOKIE_INVITADO) or "").sesion_id
+    otra_vez = await escanear(cliente, luis["codigo"], solicitud=luis["cookie"])
+    assert otra_vez.status_code == 200, otra_vez.json()
+    token = valor_de(otra_vez, COOKIE_INVITADO)
+    assert token and verificar_token_invitado(token).sesion_id == nueva
+
+
+@pytest.mark.ac("AC-33.2")
+async def test_con_la_entrada_todavia_cerrada_recupera_la_misma_solicitud(
+    cliente: AsyncClient, sesion: AsyncSession, luis: dict[str, Any]
+) -> None:
+    otra_vez = await escanear(cliente, luis["codigo"], solicitud=luis["cookie"])
+    assert otra_vez.status_code == 202
+    [solicitud] = await solicitudes_de(sesion, luis["mesa_id"])
+    assert solicitud.id == luis["solicitud_id"] and solicitud.vence_en > datetime.now(UTC)

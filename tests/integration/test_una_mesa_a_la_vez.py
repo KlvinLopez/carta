@@ -338,3 +338,40 @@ async def test_un_item_cancelado_por_el_personal_no_impide_salir(
     servicio_sesion.cache_estados.vaciar()
     r = await cliente.post(f"{P}/mesa/salir", headers=con_token(ana["token"]))
     assert r.status_code == 204, r.json()
+
+
+@pytest.mark.ac("AC-34.4")
+async def test_salir_con_la_orden_confirmada_no_deja_cargos_sin_responsable(
+    cliente: AsyncClient, sesion: AsyncSession, ana: dict[str, Any]
+) -> None:
+    """Micro-ronda, A2: Luis confirma, sale antes que Ana y su orden vuelve a `armando`, como
+    «Deshacer confirmación»: la comanda de la ronda 1 lleva sólo lo de Ana y nada queda sin
+    responsable en la cuenta de la mesa."""
+    luis_resp = await escanear(cliente, ana["siete"])
+    luis_token = valor_de(luis_resp, "carta_invitado")
+    assert luis_token
+    luis = verificar_token_invitado(luis_token)
+    await orden.agregar(sesion, ana["invitado"], ana["platillo_id"])
+    await orden.agregar(sesion, luis, ana["platillo_id"])
+    assert (await orden.confirmar(sesion, luis)).comanda_id is None  # falta Ana
+    salir = await cliente.post(f"{P}/mesa/salir", headers=con_token(luis_token))
+    assert salir.status_code == 204
+    comanda_id = (await orden.confirmar(sesion, ana["invitado"])).comanda_id
+    assert comanda_id is not None
+    enviadas = (
+        await sesion.scalars(
+            select(OrdenPersonal.miembro_id)
+            .join(ComandaOrden, ComandaOrden.orden_id == OrdenPersonal.id)
+            .where(ComandaOrden.comanda_id == comanda_id)
+        )
+    ).all()
+    assert list(enviadas) == [ana["invitado"].miembro_id]
+    de_luis = await sesion.scalar(
+        select(OrdenPersonal)
+        .where(OrdenPersonal.miembro_id == luis.miembro_id)
+        .execution_options(populate_existing=True)
+    )
+    assert de_luis is not None
+    assert (de_luis.estado, de_luis.bloqueada, de_luis.confirmada_en) == ("armando", False, None)
+    consumo = await orden.consumo_por_miembro(sesion, ana["invitado"].sesion_id)
+    assert consumo.sin_responsable_centavos == 0, consumo

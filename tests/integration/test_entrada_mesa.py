@@ -986,3 +986,90 @@ async def test_salir_espera_a_la_cocina_que_marca_la_comanda_atendida(
         with pytest.raises(ErrorCarta) as error:
             await asyncio.wait_for(tarea, 10)
     assert error.value.codigo == "CARGOS_SIN_PAGAR"
+
+
+# ---------------------------------------------------------------------------
+# Micro-ronda del code-review (A1): aprobar y escanear otra mesa a la vez
+# ---------------------------------------------------------------------------
+
+
+async def _luis_pendiente_en(
+    mesa_real: MesaReal, mesa: Mesa, ahora: datetime | None = None
+) -> entrada.Pendiente:
+    """Ana abre `mesa`, se cierra la entrada y Luis queda en solicitud."""
+    host = await mesa_real.entrar(mesa)
+    async with mesa_real.fabrica() as s:
+        await entrada.cambiar_entrada(
+            s, mesa_real.restaurante_id, host.sesion.id, True, autor_personal(mesa_real.personal_id)
+        )
+    pendiente = await mesa_real.entrar(mesa, alias="Luis", ahora=ahora)
+    assert isinstance(pendiente, entrada.Pendiente)
+    return pendiente
+
+
+async def _miembros_de_la_mesa(mesa_real: MesaReal, mesa: Mesa) -> int:
+    async with mesa_real.fabrica() as s:
+        return int(
+            await s.scalar(
+                select(func.count())
+                .select_from(MiembroSesion)
+                .join(SesionGrupal, SesionGrupal.id == MiembroSesion.sesion_id)
+                .where(SesionGrupal.mesa_id == mesa.id)
+            )
+            or 0
+        )
+
+
+@pytest.mark.ac("AC-34.1")
+async def test_aprobar_con_un_reloj_un_instante_atras_no_aprueba_la_solicitud_soltada(
+    mesa_real: MesaReal,
+) -> None:
+    """Luis entra a la 4 con el pase pendiente de la 3 a la hora `t`; un `aprobar` que tomó su
+    hora un segundo antes (otro worker, o antes de esperar el candado) ya la ve vencida."""
+    siete, ocho = mesa_real.mesas[2], mesa_real.mesas[3]
+    t = datetime.now(UTC)
+    pendiente = await _luis_pendiente_en(mesa_real, siete, ahora=t - timedelta(minutes=5))
+    nueva = await mesa_real.entrar(ocho, pase=pendiente.pase, ahora=t)
+    assert isinstance(nueva, entrada.Entrada)
+    async with mesa_real.fabrica() as s:
+        with pytest.raises(ErrorCarta) as error:
+            await entrada.aprobar(
+                s,
+                mesa_real.restaurante_id,
+                pendiente.solicitud.id,
+                autor_personal(mesa_real.personal_id),
+                ahora=t - timedelta(seconds=1),
+            )
+    assert error.value.codigo == "SOLICITUD_VENCIDA"
+
+
+@pytest.mark.ac("AC-34.1")
+async def test_si_la_aprueban_entre_la_lectura_y_el_candado_luis_no_queda_en_dos_mesas(
+    mesa_real: MesaReal, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """La aprobación se confirma (en otra conexión) después de que `entrar` leyó la solicitud
+    pendiente y antes del candado: tras el candado se ve aprobada y Luis, que sigue en la 3,
+    recibe «ya estás en la mesa 3»; en la 4 no queda nadie."""
+    siete, ocho = mesa_real.mesas[2], mesa_real.mesas[4]
+    pendiente = await _luis_pendiente_en(mesa_real, siete)
+    original = entrada._sesion_de_la_mesa
+    hecho = False
+
+    async def envuelta(s: AsyncSession, m: Mesa, momento: datetime, *, crear: bool) -> Any:
+        nonlocal hecho
+        if m.id == ocho.id and not hecho:
+            hecho = True
+            async with mesa_real.fabrica() as otra:
+                await entrada.aprobar(
+                    otra,
+                    mesa_real.restaurante_id,
+                    pendiente.solicitud.id,
+                    autor_personal(mesa_real.personal_id),
+                )
+        return await original(s, m, momento, crear=crear)
+
+    monkeypatch.setattr(entrada, "_sesion_de_la_mesa", envuelta)
+    resultado = await mesa_real.entrar(ocho, pase=pendiente.pase)
+    assert hecho
+    assert isinstance(resultado, ErrorCarta) and resultado.codigo == "YA_EN_OTRA_MESA"
+    assert await _miembros_de_la_mesa(mesa_real, ocho) == 0

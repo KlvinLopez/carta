@@ -85,6 +85,7 @@ from app.db.models import (
     MarcaCiclo,
     Mesa,
     MiembroSesion,
+    OrdenPersonal,
     RepartoCargo,
     Restaurante,
     SesionGrupal,
@@ -430,24 +431,61 @@ async def _miembro_en_lugar(
     )
 
 
-async def _soltar_solicitud_de_otra_mesa(
-    sesion: AsyncSession, solicitud: SolicitudEntrada | None, mesa: Mesa, momento: datetime
-) -> None:
-    """Quien entra a esta mesa con una solicitud **pendiente** de otra la deja vencida en la
-    misma transacción (A5: si después se aprobara, quedaría en dos mesas). La solicitud se
-    bloquea después de la sesión, como en `aprobar`. Sin estado `cancelada` en la base, vence
-    poniendo `vence_en` en este instante (después de `creada_en`, `ck_solicitud_vence`)."""
-    if solicitud is None or solicitud.mesa_id == mesa.id:
-        return
-    fila = await sesion.scalar(
+def _vencer(solicitud: SolicitudEntrada) -> None:
+    """Deja vencida una solicitud pendiente sin estado nuevo en la base (no hay `cancelada`):
+    `vence_en` = `creada_en` + 1 µs. Cumple `ck_solicitud_vence` y queda vencida para
+    **cualquier** reloj posterior a su creación: con la hora de este proceso, un `aprobar` que
+    tomó la suya un instante antes todavía la vería vigente (micro-ronda, A1)."""
+    solicitud.vence_en = solicitud.creada_en + timedelta(microseconds=1)
+
+
+async def _bloquear_solicitud(sesion: AsyncSession, solicitud_id: UUID) -> SolicitudEntrada | None:
+    return await sesion.scalar(
         select(SolicitudEntrada)
-        .where(SolicitudEntrada.id == solicitud.id)
+        .where(SolicitudEntrada.id == solicitud_id)
         .with_for_update()
         .execution_options(populate_existing=True)
     )
-    if fila is None or fila.estado != "pendiente" or fila.vence_en <= momento:
+
+
+async def _soltar_solicitud_de_otra_mesa(
+    sesion: AsyncSession, solicitud: SolicitudEntrada | None, mesa: Mesa
+) -> None:
+    """Quien entra a esta mesa con el pase de una solicitud de **otra** la suelta en la misma
+    transacción (A5: si después se aprobara, quedaría en dos mesas). La fila se bloquea después
+    de la sesión, como en `aprobar`, y se decide con lo que dice **tras** el candado (la lectura
+    de `_entrar` pudo quedar vieja): pendiente, se vence; aprobada entretanto y con su miembro
+    todavía en la otra mesa, 409 `YA_EN_OTRA_MESA` (micro-ronda, A1)."""
+    if solicitud is None or solicitud.mesa_id == mesa.id:
         return
-    fila.vence_en = max(momento, fila.creada_en + timedelta(microseconds=1))
+    fila = await _bloquear_solicitud(sesion, solicitud.id)
+    if fila is None:
+        return
+    if fila.estado == "aprobada":
+        aprobado = _pase_aprobado(fila)
+        await _no_esta_en_otra_mesa(sesion, [aprobado] if aprobado else [], mesa)
+    elif fila.estado == "pendiente":
+        _vencer(fila)
+
+
+def _sigue_haciendo_falta(
+    solicitud: SolicitudEntrada,
+    grupal: SesionGrupal | None,
+    restaurante: Restaurante,
+    abierto: bool,
+) -> bool:
+    """¿La solicitud pendiente de esta mesa sigue siendo el camino? (micro-ronda, A3; AC-33.5).
+    Su sesión es la viva (o pidió con la mesa libre y sigue libre) y el motivo se mantiene: la
+    entrada sigue cerrada o sigue fuera de horario con «pedir aprobación»."""
+    pide_fuera = not abierto and restaurante.fuera_de_horario == "pedir_aprobacion"
+    if solicitud.sesion_id is None:
+        return grupal is None and pide_fuera
+    return (
+        grupal is not None
+        and grupal.id == solicitud.sesion_id
+        and grupal.estado not in ESTADOS_CUENTA_CERRADA_MESA
+        and (grupal.entrada_cerrada or pide_fuera)
+    )
 
 
 async def entrar(
@@ -490,18 +528,23 @@ async def _entrar(
     aprobado = _pase_aprobado(solicitud)
     # Una mesa a la vez, con la cookie de invitado y con el miembro de una solicitud aprobada.
     await _no_esta_en_otra_mesa(sesion, [c for c in (invitado, aprobado) if c], mesa)
-    if (
-        solicitud is not None
-        and solicitud.mesa_id == mesa.id
-        and solicitud.estado == "pendiente"
-        and solicitud.vence_en > momento
-    ):
-        return Pendiente(solicitud, mesa, restaurante)  # F3-4: la misma, sin crear otra
     abierto = en_horario(restaurante.horarios, restaurante.zona_horaria, momento)
     ajustes = await _ajustes(sesion, restaurante.id)
     grupal, _ = await _sesion_de_la_mesa(sesion, mesa, momento, crear=abierto)
+    if solicitud is not None and solicitud.mesa_id == mesa.id and solicitud.estado == "pendiente":
+        # F3-4: volver a escanear recupera la misma **mientras haga falta**, decidido con la
+        # sesión ya bloqueada y la solicitud después (A3). Si ya no hace falta (se reabrió la
+        # entrada, su sesión se cerró), se vence antes de contar el tope y se sigue normal.
+        fila = await _bloquear_solicitud(sesion, solicitud.id)
+        if fila is not None and fila.estado == "pendiente" and fila.vence_en > momento:
+            if _sigue_haciendo_falta(fila, grupal, restaurante, abierto):
+                await sesion.commit()
+                return Pendiente(fila, mesa, restaurante)
+            _vencer(fila)
+        elif fila is not None and fila.estado == "aprobada":
+            aprobado = _pase_aprobado(fila)  # se aprobó entretanto: se reanuda abajo
     if grupal is None:  # mesa libre fuera de horario
-        await _soltar_solicitud_de_otra_mesa(sesion, solicitud, mesa, momento)
+        await _soltar_solicitud_de_otra_mesa(sesion, solicitud, mesa)
         return await _pedir(
             sesion, mesa, restaurante, None, "fuera_de_horario", alias, ajustes, momento
         )
@@ -513,7 +556,7 @@ async def _entrar(
     if miembro is None:
         miembro = await _miembro_en_lugar(sesion, aprobado, grupal)
     if miembro is not None:
-        await _soltar_solicitud_de_otra_mesa(sesion, solicitud, mesa, momento)
+        await _soltar_solicitud_de_otra_mesa(sesion, solicitud, mesa)
         grupal.ultima_actividad_en = momento
         await sesion.commit()
         servicio_sesion.cache_estados.invalidar(grupal.id)
@@ -529,7 +572,7 @@ async def _entrar(
     # Gancho de T-3.12: con la mesa 2 h en rojo (`rojo_aprobacion_min`), `motivo = "rojo"`.
     elif not abierto:
         motivo = "fuera_de_horario"
-    await _soltar_solicitud_de_otra_mesa(sesion, solicitud, mesa, momento)
+    await _soltar_solicitud_de_otra_mesa(sesion, solicitud, mesa)
     if motivo is not None:
         return await _pedir(sesion, mesa, restaurante, grupal.id, motivo, alias, ajustes, momento)
     miembro = await _miembro_nuevo(sesion, grupal, momento)
@@ -907,6 +950,20 @@ async def salir(sesion: AsyncSession, invitado: Invitado, *, ahora: datetime | N
         miembro.retirado_en = momento
         sesion.add(_marca(grupal, "comensal_retirado", miembro_id=miembro.id))
         grupal.ultima_actividad_en = momento
+        # Su orden confirmada y sin enviar vuelve a `armando`, como «Deshacer confirmación»
+        # (micro-ronda, A2): si no, quedaría `confirmada` para siempre fuera de toda comanda y
+        # `consumo_por_miembro` la contaría sin responsable. Una `enviada` no se toca: son
+        # cargos de una comanda.
+        await sesion.execute(
+            update(OrdenPersonal)
+            .where(
+                OrdenPersonal.miembro_id == miembro.id,
+                OrdenPersonal.sesion_id == grupal.id,
+                OrdenPersonal.estado == "confirmada",
+            )
+            .values(estado="armando", bloqueada=False, confirmada_en=None)
+            .execution_options(synchronize_session=False)
+        )
         await sesion.flush()
         # Si era el último que faltaba, la ronda queda completa: sale la comanda con las órdenes
         # confirmadas de los demás, en la misma transacción (nota de la maestra tras T-3.2).
