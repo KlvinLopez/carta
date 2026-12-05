@@ -1,0 +1,379 @@
+<title>Historia de una mesa</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/*FUENTES*/
+/* VOICE work: un informe que Calvin recorre a su ritmo
+   IDEA la comanda de papel y el libro de la casa: cada paso de la noche deja renglones en el disco, por categoría
+   PICTURE la mesa vista desde arriba que manda filas al disco, y los estantes del disco que se llenan por categoría
+   COLOUR crema de Carta, vino de primario, una paleta de comedor para las siete categorías, dorado sólo para la analítica
+   TYPE DM Serif Display + DM Sans (identidad de Carta)
+   LAYOUT laptop: escena y relato a la izquierda, disco a la derecha, detalle debajo; teléfono: título, escena, controles, relato, disco */
+:root{color-scheme:light dark;
+--bg:light-dark(#fef9f1,#1b1214);--bg2:light-dark(#f8f1e5,#251a1d);--sup:light-dark(#ffffff,#2e2124);
+--ink:light-dark(#1a1a1a,#f6ede0);--ink2:light-dark(#5b4a3d,#cdbba8);--vino:light-dark(#4f1728,#e8a3b4);--vino2:light-dark(#6b2d3e,#d98ea1);
+--banda:light-dark(#4f1728,#2a1219);--banda-ink:#fef9f1;--oro:light-dark(#8a6408,#e2b54a);
+--c-mesa:light-dark(#6b2d3e,#e094a8);--c-pedido:light-dark(#b4532a,#ef9a6f);--c-cocina:light-dark(#7a5a2e,#d6b07a);--c-servicio:light-dark(#4f6e3a,#a6c98a);
+--c-cuenta:light-dark(#2f5d6b,#8cc3d1);--c-analitica:light-dark(#b8860b,#e9bf4f);--c-transitorio:light-dark(#8c8076,#b9ada2);
+--sombra:0 20px 40px rgba(29,28,23,.07);--resorte:cubic-bezier(.2,.9,.3,1.2)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "DM Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"DM Serif Display",Georgia,serif;font-weight:400;line-height:1.08;letter-spacing:-.01em;margin:0}
+h2{font-size:clamp(28px,3.4vw,40px);color:var(--vino)}
+h3{font-size:22px;color:var(--vino)}
+code{font-size:.9em;background:var(--bg2);padding:1px 6px;border-radius:8px;overflow-wrap:anywhere}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.in{max-width:1240px;margin:0 auto}
+.alt{background:var(--bg2)}
+.hero{background:var(--banda);color:var(--banda-ink);margin-top:calc(-1*env(safe-area-inset-top,0px));padding-top:calc(env(safe-area-inset-top,0px) + 40px)}
+.hero h1{font-size:clamp(40px,5.6vw,64px)}
+.hero p{max-width:62ch;font-size:18px;margin:14px 0 0;color:#f3e6d6}
+.hero .c{color:#ffd77a;font-weight:700}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(11em,1fr));gap:12px;margin-top:26px}
+.kpi{background:rgba(254,249,241,.09);border-radius:20px;padding:14px 16px}
+.kpi b{display:block;font-family:"DM Serif Display",serif;font-weight:400;font-size:clamp(28px,3vw,36px);color:#fef9f1;white-space:nowrap}
+.kpi>span{font-size:14px;color:#ead9c6}
+.escenario{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:clamp(18px,3vw,40px);align-items:start}
+.tarjeta{background:var(--sup);border-radius:24px;box-shadow:var(--sombra);padding:18px 20px}
+.mesa{position:relative;aspect-ratio:16/10;background:var(--bg2);border-radius:24px;overflow:hidden}
+.mesa svg{position:absolute;inset:0;width:100%;height:100%}
+.mesa text{font-family:"DM Sans",sans-serif}
+.controles{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:14px 0}
+button{font:600 15px "DM Sans",sans-serif;border:0;border-radius:9999px;min-height:44px;padding:0 18px;cursor:pointer;background:var(--bg2);color:var(--ink)}
+button.prim{background:linear-gradient(135deg,#4f1728,#6b2d3e);color:#fef9f1}
+button:focus-visible{outline:3px solid var(--oro);outline-offset:2px}
+button:hover{filter:brightness(1.06)}
+.puntos{display:flex;gap:6px;flex-wrap:wrap;flex:1 1 100%}
+.puntos{gap:2px}
+.puntos button{min-height:44px;height:44px;width:44px;padding:0;position:relative;background:transparent;display:grid;place-items:center}
+.puntos button::after{content:"";width:24px;height:24px;border-radius:50%;background:var(--bg2);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink2) 25%,transparent)}
+.puntos button[aria-current=step]::after{background:var(--vino2)}
+.puntos button.vis::after{background:color-mix(in srgb,var(--vino2) 35%,var(--bg2))}
+.puntos button.dec::before{content:"";position:absolute;right:6px;top:6px;width:9px;height:9px;border-radius:50%;background:var(--oro);z-index:1}
+.paso h3{font-size:clamp(26px,2.6vw,32px)}
+.quien{color:var(--ink2);font-size:14px;margin:4px 0 10px}
+.fuera{margin-top:12px;background:var(--bg2);border-radius:18px;padding:12px 14px;font-size:15px}
+.fuera b{color:var(--vino2)}
+.avisos{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.chip{display:inline-flex;align-items:center;gap:6px;border-radius:14px;padding:3px 10px;font-size:13px;font-weight:600;background:var(--bg2)}
+.resumen-paso{font-weight:600;font-variant-numeric:tabular-nums}
+.chip.sup{background:color-mix(in srgb,var(--c-pedido) 18%,transparent);color:var(--ink)}
+.chip.vig{background:color-mix(in srgb,var(--c-servicio) 22%,transparent);color:var(--ink)}
+.chip.pen{background:var(--oro);color:#1a1a1a}
+.disco h3{margin-bottom:4px}
+.disco .sub{color:var(--ink2);font-size:14px;margin:0 0 12px}
+.estante{display:grid;grid-template-columns:9.5em minmax(0,1fr);gap:6px 12px;align-items:start;padding:8px 0}
+.estante+.estante{box-shadow:0 -1px 0 color-mix(in srgb,var(--ink2) 12%,transparent)}
+.et{font-size:14px;line-height:1.25}
+.et i{display:inline-block;width:11px;height:11px;border-radius:4px;margin-right:6px;vertical-align:-1px}
+.et b{display:block;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.bloques{display:flex;flex-wrap:wrap;gap:3px;min-height:20px;align-content:flex-start}
+.bl{height:18px;border-radius:5px;opacity:.38;transform-origin:left center}
+.bl.nuevo{opacity:1;animation:entra .7s var(--resorte) backwards}
+.bl.upd{background-image:repeating-linear-gradient(135deg,transparent 0 3px,rgba(255,255,255,.55) 3px 5px)}
+@keyframes entra{from{transform:scale(0);opacity:0}}
+.ops{display:grid;gap:12px;margin-top:22px}
+.op{background:var(--sup);border-radius:20px;padding:14px 16px;box-shadow:var(--sombra)}
+.op header{display:flex;flex-wrap:wrap;gap:8px;align-items:baseline;justify-content:space-between}
+.op header b{font-size:16px}
+.op .nota{font-size:14px;color:var(--ink2);margin:6px 0 0}
+.fila{display:grid;grid-template-columns:5.6em minmax(0,1fr) auto;gap:10px;align-items:baseline;padding:7px 0;font-size:15px}
+.fila+.fila,details+details{box-shadow:0 -1px 0 color-mix(in srgb,var(--ink2) 10%,transparent)}
+.tipo{font-size:12px;font-weight:700;border-radius:9999px;padding:2px 8px;text-align:center;color:#fff}
+.tipo.I{background:var(--vino2)}
+.tipo.U{background:var(--ink2)}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:600}
+summary{cursor:pointer;list-style:none}
+summary::-webkit-details-marker{display:none}
+.lupa{font-size:13.5px;color:var(--ink2);padding:2px 0 10px 6.6em}
+.lupa span{display:inline-block;margin:0 12px 2px 0;overflow-wrap:anywhere}
+.decision{margin-top:16px;background:color-mix(in srgb,var(--oro) 16%,var(--sup));border-radius:20px;padding:14px 16px}
+.decision a{color:var(--vino2);font-weight:600}
+.dos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(18px,3vw,40px);margin-top:22px}
+.barra{display:grid;grid-template-columns:10em minmax(0,1fr) 6.5em;gap:10px;align-items:center;margin:8px 0;font-size:15px}
+.barra .pista{height:26px;border-radius:9999px;background:var(--bg2);overflow:hidden}
+.barra .lleno{height:100%;border-radius:9999px;transition:width .8s var(--resorte)}
+.anat{display:flex;height:46px;border-radius:14px;overflow:hidden;margin:12px 0 6px}
+.anat div{height:100%}
+.leyenda{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13.5px;color:var(--ink2)}
+.leyenda i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px}
+.dec-card{background:var(--sup);border-radius:24px;padding:20px 22px;box-shadow:var(--sombra);scroll-margin-top:20px}
+.dec-card h3{margin:8px 0 8px}
+.dec-card .ej{background:var(--bg2);border-radius:18px;padding:12px 14px;margin:12px 0}
+.dec-card ol{padding-left:22px;margin:8px 0}
+.dec-card .rec{border-radius:16px;padding:10px 14px;background:color-mix(in srgb,var(--c-servicio) 16%,transparent)}
+.fuente{font-size:13.5px;color:var(--ink2)}
+.decs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:20px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:8px 10px;vertical-align:top}
+th{font-weight:600;color:var(--ink2);font-size:14px}
+tbody tr:nth-child(odd){background:var(--bg2)}
+td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+ul.l{padding-left:20px;margin:8px 0}
+ul.l li{margin:4px 0}
+footer{font-size:14px;color:var(--ink2)}
+.leer{display:grid;grid-template-columns:repeat(auto-fit,minmax(15em,1fr));gap:12px 22px;margin-top:16px}
+.leer dt{font-weight:700;color:var(--vino2)}
+.leer dd{margin:2px 0 0;font-size:15px}
+.tablas{display:grid;grid-template-columns:repeat(auto-fit,minmax(16em,1fr));gap:6px 22px;margin-top:10px;font-size:15px}
+.tablas b{color:var(--ink)}
+.tt{margin-top:22px}
+.cat{font-size:12px;font-weight:700;border-radius:9999px;padding:1px 8px;color:#fff;white-space:nowrap;vertical-align:1px}
+details.tec{margin-top:6px;font-size:13.5px;color:var(--ink2)}
+details.tec>summary{color:var(--vino2);font-weight:600}
+@media(max-width:900px){.escenario,.dos,.decs{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.estante{grid-template-columns:minmax(0,1fr)}.fila{grid-template-columns:4.8em minmax(0,1fr) auto;font-size:14px}.lupa{padding-left:0}.barra{grid-template-columns:7em minmax(0,1fr) 5.6em;font-size:14px}table{font-size:13px}th,td{padding:6px 4px}}
+@media(prefers-reduced-motion:reduce){.bl.nuevo{animation:none}.barra .lleno{transition:none}}
+</style>
+
+<section class="band hero"><div class="in">
+  <h1>Historia de una mesa</h1>
+  <p id="hallazgo">Cargando…</p>
+  <div class="kpis" id="kpis"></div>
+</div></section>
+
+<section class="band alt" id="leer"><div class="in">
+  <h2>Cómo leer esta página</h2>
+  <p>La página sigue a una mesa de tres amigos de que escanean el código QR hasta que el mesero levanta la mesa. En cada paso dice qué guarda la base de datos, cuánto ocupa y qué pasa fuera del disco. Estas son las palabras que usa:</p>
+  <dl class="leer">
+    <div><dt>Base de datos y tabla</dt><dd>Donde Carta guarda todo. Está dividida en tablas, una por tipo de cosa: comensales, órdenes, comandas…</dd></div>
+    <div><dt>Fila</dt><dd>Un renglón de una tabla: un comensal, una línea de la orden, un evento. Ocupa unos cientos de bytes.</dd></div>
+    <div><dt>Índice</dt><dd>Una lista ordenada aparte, como el índice de un libro, para encontrar filas rápido. Cada fila nueva agrega una entrada en cada índice de su tabla, y eso también ocupa disco.</dd></div>
+    <div><dt>Cambio (UPDATE) y versión vieja</dt><dd>Cuando algo cambia (un nombre, un estado), la base no borra la fila: escribe una versión nueva y deja la vieja guardada.</dd></div>
+    <div><dt>Limpieza (vacuum)</dt><dd>Un proceso automático de la base que recupera el lugar de las versiones viejas para volver a usarlo. Hasta que pasa, ocupan disco.</dd></div>
+    <div><dt>Cambio ligero (HOT)</dt><dd>Si el cambio no toca nada de lo que está en un índice, la base no escribe entradas de índice nuevas: sólo queda la versión vieja.</dd></div>
+    <div><dt>Aviso</dt><dd>Un mensaje de la base al servidor que sólo dice «cambió la mesa tal». El servidor avisa a los teléfonos y al mesero, que piden lo que cambió en vez de preguntar cada pocos segundos.</dd></div>
+    <div><dt>Migración</dt><dd>Un cambio a la forma de las tablas. Cada una lleva un número; la de la Fase 3 agregó lo del ciclo de la mesa (cuentas, pagos, marcas de tiempo).</dd></div>
+    <div><dt>Volver atrás (rollback)</dt><dd>Regresar producción a una versión anterior de la app si la nueva falla. La base no se regresa: la versión vieja tiene que entender lo que la nueva ya guardó.</dd></div>
+    <div><dt>ADR</dt><dd>Un documento del proyecto que fija una decisión de diseño y su porqué. Cambiar una de esas decisiones pide escribir uno nuevo.</dd></div>
+    <div><dt>Código vigente o supuesto</dt><dd>Algunas escrituras ya las hace la app de hoy. Otras son de tareas que aún no existen: se escribieron a mano como dice el plan, y van marcadas «supuesto».</dd></div>
+  </dl>
+  <h3 class="tt">Las tablas de esta mesa</h3>
+  <div class="tablas" id="tablas"></div>
+</div></section>
+
+<section class="band"><div class="in">
+  <div class="escenario">
+    <div>
+      <div class="mesa" id="mesa" role="img" aria-label="La mesa vista desde arriba: Ana, Beto y Carla, el mesero y la base de datos"></div>
+      <div class="controles">
+        <button id="ant" aria-label="Paso anterior">Anterior</button>
+        <button id="jugar" class="prim">Pausa</button>
+        <button id="sig" aria-label="Paso siguiente">Siguiente</button>
+        <div class="puntos" id="puntos" aria-label="Pasos de la noche"></div>
+      </div>
+      <div class="tarjeta paso" aria-live="polite" id="paso"></div>
+    </div>
+    <div class="tarjeta disco">
+      <h3>El disco, categoría por categoría</h3>
+      <p class="sub">Cada bloque es una fila nueva, con su largo según los bytes que ocupa. Los rayados son las versiones viejas que deja cada cambio hasta la limpieza. Lo de este paso va encendido.</p>
+      <div id="estantes"></div>
+    </div>
+  </div>
+  <div id="decision-paso"></div>
+  <div class="ops" id="ops"></div>
+</div></section>
+
+<section class="band alt" id="analitica"><div class="in">
+  <h2 id="t-analitica"></h2>
+  <div class="dos">
+    <div>
+      <p>Cada toque del comensal es una fila completa. Cada evento repite el restaurante, la mesa, la visita, el comensal, la huella de la red y el navegador, y agrega una entrada en cada uno de sus índices. Así se ve un evento por dentro:</p>
+      <div class="anat" id="anat"></div>
+      <div class="leyenda" id="anat-ley"></div>
+      <p id="anat-txt"></p>
+      <div class="avisos" id="por-tipo"></div>
+    </div>
+    <div>
+      <h3>Las formas ya medidas de guardarla</h3>
+      <p class="fuente">Son propuestas: ninguna existe hoy en Carta. Se midieron con los mismos eventos de esta mesa. Cambiar la forma de guardar la analítica pide un ADR.</p>
+      <div id="alternativas"></div>
+    </div>
+  </div>
+</div></section>
+
+<section class="band" id="retencion"><div class="in">
+  <h2>Cuánto tiempo se queda cada cosa</h2>
+  <div class="dos">
+    <div class="scroll"><table id="t-ret"><thead><tr><th>Categoría</th><th>Se queda</th><th class="n">Esta mesa</th><th>Retención vigente</th></tr></thead><tbody></tbody></table>
+      <p class="fuente" id="ret-fuente"></p></div>
+    <div><h3>Lo que eso significa para el disco</h3><p id="cap-txt"></p><div id="capacidad"></div><p class="fuente" id="cap-fuente"></p></div>
+  </div>
+</div></section>
+
+<section class="band alt" id="decisiones"><div class="in">
+  <h2>Cuatro decisiones pendientes de Calvin</h2>
+  <p>Cada una está marcada en el paso donde ocurre, con un ejemplo en esta misma mesa. Ninguna está decidida y esta página no cambia ningún documento del plan.</p>
+  <div class="decs" id="decs"></div>
+</div></section>
+
+<section class="band" id="metodo"><div class="in">
+  <h2>Cómo se midió y qué falta</h2>
+  <div class="dos">
+    <div><h3>Método</h3><ul class="l" id="m-metodo"></ul>
+      <details class="tec" data-tecnico><summary>Detalle técnico del método</summary><ul class="l" id="m-metodo-tec"></ul></details>
+      <h3>Lo que es supuesto</h3><p>Lo que harán T-3.2, T-3.3, T-3.4, T-3.8, T-3.10 y T-3.11 se escribió a mano tal como lo describen el plan y la Spec 001: esas tareas aún no existen. Cada operación dice si es código vigente o supuesto. Los platillos, los toques y las propinas son el ejemplo.</p>
+</div>
+    <div><h3>Comprobación de las versiones viejas</h3><p id="m-comp"></p>
+      <div class="scroll"><table id="t-comp"><thead><tr><th>Tabla</th><th class="n">Cambios medidos</th><th class="n">Versiones viejas contadas</th></tr></thead><tbody></tbody></table></div>
+      <h3>No medido</h3><ul class="l" id="m-no"></ul>
+      <h3>Datos por conseguir</h3><ul class="l" id="m-datos"></ul></div>
+  </div>
+  <footer id="pie"></footer>
+</div></section>
+
+<script>
+{
+const D=/*DATOS*/null;
+const CAT=D.categorias, CIDS=CAT.map(c=>c.id);
+const get=p=>p.split('.').reduce((o,k)=>o==null?o:o[k],D);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const md=s=>esc(s).replace(/`([^`]+)`/g,'<code>$1</code>');
+/*FMT*/
+const miles=v=>{const s=String(Math.round(Math.abs(v))).replace(/\B(?=(\d{3})+(?!\d))/g,',');return (v<0?'−':'')+s};
+const FMT={n:v=>miles(v),b:v=>miles(v)+' bytes',kb:v=>(v/1000).toFixed(1)+' kB',pct:v=>Math.round(v*100)+' %',sp:v=>(v<0?'−':'+')+Math.round(Math.abs(v)*100)+' %',d1:v=>v.toFixed(1),mb:v=>v.toFixed(1)+' MB',s:v=>v.toFixed(2)+' s',t:v=>md(v)};
+/*FIN-FMT*/
+const C=(p,f='n')=>`<span class="c" data-j="${p}" data-f="${f}">${FMT[f](get(p))}</span>`;
+const T=p=>`<span data-j="${p}" data-f="t">${md(get(p))}</span>`;
+const col=c=>`var(--c-${c})`;
+const $=id=>document.getElementById(id);
+const R=D.resumen;
+const TES=Object.fromEntries(D.tablas.map(t=>[t.tabla,t.nombre]));
+const CATN=Object.fromEntries(CAT.map(c=>[c.id,c.nombre]));
+const CANAL={carta_mesa:'a la mesa',carta_restaurante:'al restaurante'};
+$('tablas').innerHTML=D.tablas.map((t,k)=>`<div><b>${T('tablas.'+k+'.nombre')}.</b> ${T('tablas.'+k+'.que_guarda')}</div>`).join('');
+
+$('hallazgo').innerHTML=`De que escanean a «mesa limpia», Ana, Beto y Carla dejan ${C('resumen.bytes_vivos_al_final','kb')} vivos en la base: lo de la mesa se queda ${C('retencion.meses_sesiones')} meses y la analítica, que es ${C('resumen.parte_analitica_de_lo_vivo','pct')} de eso, ${C('retencion.meses_analitica')} (03 §7). Además, ${C('resumen.updates')} cambios dejan ${C('resumen.bytes_update','kb')} de versiones viejas hasta la limpieza, y la base manda ${C('resumen.avisos_notify')} avisos.`;
+$('kpis').innerHTML=[
+ ['resumen.bytes_vivos_al_final','kb',`en ${C('resumen.filas_insertadas')} filas al final; al escribirse sumaban ${C('resumen.bytes_que_se_quedan','kb')} (los cambios les agregan horas y autores)`],
+ ['resumen.bytes_analitica','kb',`de analítica: ${C('analitica.eventos')} eventos`],
+ ['resumen.bytes_update','kb',`de versiones viejas; ${C('resumen.updates_hot')} de los ${C('resumen.updates')} cambios son ligeros`],
+ ['resumen.avisos_notify','n',`avisos en ${C('resumen.transacciones')} pasos de la app`]
+].map(([p,f,t])=>`<div class="kpi"><b>${C(p,f)}</b><span>${t}</span></div>`).join('');
+
+/* ---------- la escena ---------- */
+const ACT={Ana:[118,58],Beto:[118,196],Carla:[214,128],mesero:[352,92]};
+const BASE=[350,214];
+const COLOR={Ana:'#4F1728',Beto:'#B8860B',Carla:'#6B2D3E'};
+$('mesa').innerHTML=`<svg viewBox="0 0 420 262" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+<ellipse cx="132" cy="140" rx="92" ry="80" fill="var(--sup)"/><ellipse cx="132" cy="146" rx="92" ry="80" fill="var(--ink2)" opacity=".12"/><ellipse cx="132" cy="140" rx="92" ry="80" fill="var(--sup)"/>
+<circle cx="132" cy="140" r="30" fill="var(--bg2)"/><text x="132" y="144" text-anchor="middle" font-size="12" fill="var(--ink2)">QR</text>
+${['Ana','Beto','Carla'].map(n=>{const[x,y]=ACT[n];return `<g id="a-${n}" class="actor"><circle cx="${x}" cy="${y}" r="21" fill="${COLOR[n]}"/><text x="${x}" y="${y+5}" text-anchor="middle" font-size="15" font-weight="700" fill="#fef9f1">${n[0]}</text><text x="${x}" y="${y+(y<100?-28:38)}" text-anchor="middle" font-size="13" fill="var(--ink)">${n}</text></g>`}).join('')}
+<g id="a-mesero" class="actor"><rect x="330" y="62" width="44" height="58" rx="16" fill="var(--ink2)"/><circle cx="352" cy="52" r="14" fill="var(--ink2)"/><rect x="342" y="80" width="20" height="30" rx="5" fill="var(--bg2)"/><text x="352" y="138" text-anchor="middle" font-size="13" fill="var(--ink)">El mesero</text></g>
+<g><ellipse cx="${BASE[0]}" cy="${BASE[1]-16}" rx="34" ry="9" fill="var(--vino2)"/><rect x="${BASE[0]-34}" y="${BASE[1]-16}" width="68" height="34" fill="var(--vino2)"/><ellipse cx="${BASE[0]}" cy="${BASE[1]+18}" rx="34" ry="9" fill="var(--vino)"/><ellipse cx="${BASE[0]}" cy="${BASE[1]-16}" rx="34" ry="9" fill="var(--vino)" opacity=".5"/><text x="${BASE[0]}" y="${BASE[1]+6}" text-anchor="middle" font-size="12" font-weight="700" fill="#fef9f1">PostgreSQL</text></g>
+<g id="viaje"></g></svg>`;
+const mqm=matchMedia('(prefers-reduced-motion: reduce)');let reducido=mqm.matches;
+function actores(q){return Object.keys(ACT).filter(n=>q.includes(n)||(n==='mesero'&&/mesero/i.test(q)))}
+function viajar(p){
+  const g=$('viaje');g.innerHTML='';
+  document.querySelectorAll('.actor').forEach(a=>a.style.opacity=.35);
+  const quien=actores(p.quien);quien.forEach(n=>$('a-'+n).style.opacity=1);
+  if(reducido)return;
+  const esc_=p.operaciones.flatMap(o=>o.escrituras);
+  esc_.slice(0,40).forEach((e,i)=>{
+    const n=quien[i%Math.max(quien.length,1)]||'mesero';const[x,y]=ACT[n];
+    const c=document.createElementNS('http://www.w3.org/2000/svg','circle');
+    c.setAttribute('r',e.tipo==='INSERT'?6:5);c.setAttribute('fill',col(e.categoria));
+    if(e.tipo!=='INSERT'){c.setAttribute('fill','none');c.setAttribute('stroke',col(e.categoria));c.setAttribute('stroke-width',3)}
+    g.appendChild(c);
+    c.animate([{transform:`translate(${x}px,${y}px)`,opacity:0},{opacity:1,offset:.2},{transform:`translate(${BASE[0]}px,${BASE[1]-18}px)`,opacity:0}],{duration:900,delay:i*70,easing:'cubic-bezier(.2,.9,.3,1.2)',fill:'forwards'});
+  });
+  if(Object.keys(p.avisos_por_canal).length){
+    const dl=Math.min(esc_.length,40)*70+700;
+    ['Ana','Beto','Carla','mesero'].forEach(n=>{const[x,y]=ACT[n];
+      const r=document.createElementNS('http://www.w3.org/2000/svg','circle');r.setAttribute('r',8);r.setAttribute('fill','none');r.setAttribute('stroke','var(--oro)');r.setAttribute('stroke-width',3);r.setAttribute('cx',x);r.setAttribute('cy',y);r.style.opacity=0;g.appendChild(r);
+      r.animate([{opacity:0,r:8},{opacity:1,offset:.3},{opacity:0,r:34}],{duration:900,delay:dl,fill:'forwards'})});
+  }
+}
+
+/* ---------- pasos ---------- */
+const P=D.pasos;let i=0,jugando=!reducido,reloj=null;
+$('puntos').innerHTML=P.map((p,k)=>`<button data-k="${k}" class="${p.decision?'dec':''}" aria-label="${esc(p.titulo)}" title="${esc(p.titulo)}"></button>`).join('');
+$('puntos').onclick=e=>{const b=e.target.closest('button');if(b){pausar();ir(+b.dataset.k)}};
+function origen(o){return o.tipo==='vigente'?`<span class="chip vig">código vigente · ${md(o.tarea)}</span>`:`<span class="chip sup">supuesto · ${md(o.tarea)} aún no existe</span>`}
+const catChip=c=>`<span class="cat" style="background:${col(c)}">${esc(CATN[c])}</span>`;
+function fila(e,pp){
+  const det=e.tipo==='INSERT'
+   ?`la fila ${C(pp+'.bytes_datos','b')} y ${C(pp+'.indices.length')} entradas de índice, ${C(pp+'.bytes_indices','b')}`
+   :`versión vieja ${C(pp+'.bytes_version_vieja','b')} · ${e.hot?'cambio ligero: sin entradas de índice nuevas':`no es ligero: ${C(pp+'.indices_nuevos.length')} entradas de índice nuevas, ${C(pp+'.bytes_indices_nuevos','b')}`}`;
+  const lupa=e.tipo==='INSERT'?`<div class="lupa" data-tecnico>Nombres internos de la base. Tabla <code>${esc(e.tabla)}</code> · encabezado ${C(pp+'.cabecera_bytes')} · ${e.columnas.map((c,k)=>c.bytes?`<span><code>${esc(c.nombre)}</code> ${C(pp+'.columnas.'+k+'.bytes')}</span>`:'').join('')} · relleno ${C(pp+'.relleno_bytes')} · ${e.indices.map((x,k)=>`<span><code>${esc(x.nombre)}</code> ${C(pp+'.indices.'+k+'.bytes')}</span>`).join('')}</div>`:`<div class="lupa" data-tecnico>Nombres internos de la base. Tabla <code>${esc(e.tabla)}</code> · versión nueva ${C(pp+'.bytes_version_nueva','b')}${e.indices_nuevos.map((x,k)=>` · <span><code>${esc(x.nombre)}</code> ${C(pp+'.indices_nuevos.'+k+'.bytes')}</span>`).join('')}</div>`;
+  return `<details><summary class="fila"><span class="tipo ${e.tipo[0]}">${e.tipo==='INSERT'?'nueva':'cambio'}</span><span>${catChip(e.categoria)} <b>${T(pp+'.tabla_es')}</b>: ${T(pp+'.fila')}<br><small class="fuente">${det}</small></span><span class="num">${C(pp+'.bytes','b')}</span></summary>${lupa}</details>`;
+}
+function ir(k){
+  i=Math.max(0,Math.min(P.length-1,k));const p=P[i],pp='pasos.'+i;
+  document.querySelectorAll('#puntos button').forEach((b,n)=>{b.toggleAttribute('aria-current',false);if(n===i)b.setAttribute('aria-current','step');b.classList.toggle('vis',n<i)});
+  const av=Object.entries(p.avisos_por_canal).map(([c])=>`<span class="chip">aviso ${esc(CANAL[c])} · ${C(pp+'.avisos_por_canal.'+c)}</span>`).join('')||'<span class="chip">sin avisos: la analítica no cambia lo que ve nadie</span>';
+  $('paso').innerHTML=`<h3>${T(pp+'.titulo')}</h3><p class="quien">${T(pp+'.quien')}</p><p>${T(pp+'.que_pasa')}</p>
+   <p class="resumen-paso">Este paso: ${C(pp+'.bytes_insert','b')} en filas nuevas y ${C(pp+'.bytes_update','b')} de versiones viejas.</p>
+   <div class="fuera"><b>Fuera del disco.</b> ${T(pp+'.fuera_del_disco')}<div class="avisos">${av}</div></div>`;
+  estantes();
+  const dk=p.decision;
+  $('decision-paso').innerHTML=dk?`<div class="decision"><span class="chip pen">Pendiente de Calvin</span> <b>${T('decisiones.'+dk+'.titulo')}</b><p>${T('decisiones.'+dk+'.contexto')}</p><a href="#dec-${dk}">Ver el ejemplo y las opciones</a></div>`:'';
+  $('ops').innerHTML=p.operaciones.map((o,n)=>{const po=pp+'.operaciones.'+n;
+    return `<article class="op"><header><b>${T(po+'.nombre')}</b>${origen(o.origen)}</header>${o.origen.nota?`<p class="nota">${T(po+'.origen.nota')}</p>`:''}${o.origen.tecnico?`<details class="tec" data-tecnico><summary>Detalle técnico</summary>${T(po+'.origen.tecnico')}</details>`:''}${o.escrituras.map((e,m)=>fila(e,po+'.escrituras.'+m)).join('')}</article>`}).join('');
+  viajar(p);
+  if(jugando){clearTimeout(reloj);reloj=setTimeout(()=>{if(i<P.length-1)ir(i+1);else pausar()},7000)}
+}
+function estantes(){
+  const W=$('estantes').clientWidth||600;const ancho=W<520?W:W-150;
+  const max=Math.max(...CIDS.map(c=>P[P.length-1].acumulado_por_categoria[c].insert));
+  const k=ancho*2.3/max;
+  const pp='pasos.'+i;
+  const blq=(c,tipo)=>P.slice(0,i+1).flatMap((p,n)=>p.operaciones.flatMap(o=>o.escrituras.filter(e=>e.categoria===c&&(tipo==='U')===(e.tipo==='UPDATE')).map(e=>`<div class="bl ${tipo==='U'?'upd':''} ${n===i?'nuevo':''}" style="width:${Math.max(4,e.bytes*k).toFixed(1)}px;background-color:${col(c)}"></div>`))).join('');
+  $('estantes').innerHTML=CAT.map(c=>`<div class="estante"><div class="et"><i style="background:${col(c.id)}"></i>${esc(c.nombre)}<b>${C(pp+'.acumulado_por_categoria.'+c.id+'.insert','b')}</b></div><div class="bloques">${blq(c.id,'I')}</div></div>`).join('')
+   +`<div class="estante"><div class="et"><i class="bl upd" style="background-color:var(--ink2);opacity:1;height:11px"></i>Versiones viejas hasta la limpieza<b>${C(pp+'.acumulado_bytes_update','b')}</b></div><div class="bloques">${CIDS.map(c=>blq(c,'U')).join('')}</div></div>`;
+}
+function pausar(){jugando=false;clearTimeout(reloj);$('jugar').textContent='Reproducir'}
+$('jugar').onclick=()=>{if(jugando)pausar();else{jugando=true;$('jugar').textContent='Pausa';ir(i>=P.length-1?0:i+1)}};
+$('ant').onclick=()=>{pausar();ir(i-1)};$('sig').onclick=()=>{pausar();ir(i+1)};
+addEventListener('keydown',e=>{if(e.target.closest('input,textarea'))return;if(e.key==='ArrowRight'){pausar();ir(i+1)}if(e.key==='ArrowLeft'){pausar();ir(i-1)}});
+if(!jugando)$('jugar').textContent='Reproducir';
+mqm.addEventListener('change',e=>{reducido=e.matches;if(reducido)pausar()});
+$('ops').addEventListener('toggle',e=>{if(e.target.open)pausar()},true);
+const ro=new ResizeObserver(()=>estantes());ro.observe($('estantes'));
+
+/* ---------- analítica ---------- */
+const A=D.analitica,ej=A.ejemplo;
+$('t-analitica').innerHTML=`Por qué la analítica es ${C('resumen.parte_analitica_de_lo_que_se_queda','pct')} de lo que se queda`;
+const partes=[['encabezado',ej.cabecera_bytes,'var(--ink2)'],...ej.columnas.map(c=>['dato',c.bytes,'var(--c-analitica)']).filter(x=>x[1]),['relleno',ej.relleno_bytes,'var(--bg)'],...ej.indices.map((x,k)=>['índice '+A.indices_es[k],x.bytes,'var(--vino2)'])];
+$('anat').innerHTML=partes.map((x,k)=>`<div title="${esc(x[0])}" style="flex:${x[1]} 0 0;background:${x[2]};opacity:${.55+.45*((k%3)/2)}"></div>`).join('');
+$('anat-ley').innerHTML=`<span><i style="background:var(--ink2)"></i>encabezado</span><span><i style="background:var(--c-analitica)"></i>datos</span><span><i style="background:var(--vino2)"></i>entradas de índice</span><span>total ${C('analitica.ejemplo.bytes','b')}: la fila ${C('analitica.ejemplo.bytes_datos','b')} y los índices ${C('analitica.ejemplo.bytes_indices','b')}</span>`;
+$('anat-txt').innerHTML=`En esta mesa hubo ${C('analitica.eventos')} eventos: ${C('analitica.bytes_por_evento','d1')} bytes cada uno en promedio, ${C('analitica.tupla_por_evento','d1')} de la fila y ${C('analitica.indices_por_evento','d1')} de sus ${C('analitica.entradas_de_indice_por_evento.0')} entradas de índice (${A.indices_es.map((x,k)=>T('analitica.indices_es.'+k)).join(', ')}). Repetir en cada evento ${A.columnas_repetidas_es.map((x,k)=>T('analitica.columnas_repetidas_es.'+k)).join(', ')} suma ${C('analitica.bytes_de_columnas_repetidas','b')}. En una mesa suelta cada entrada de índice se paga entera; con miles de eventos la base junta las entradas iguales y el promedio baja (por eso la capacidad usa el promedio a escala). El 21 de noviembre, con ${C('noviembre.eventos')} eventos inventados y sin el ciclo, la analítica eran ${C('noviembre.analitica','b')}.`;
+$('por-tipo').innerHTML=Object.keys(A.por_tipo).map(t=>`<span class="chip">${T('analitica.tipos_es.'+t)} · ${C('analitica.por_tipo.'+t)}</span>`).join('');
+const ALT=[['Hoy: una fila por evento','analitica.bytes',null],...Object.keys(D.alternativas_de_analitica).map(k=>[null,'alternativas_de_analitica.'+k+'.bytes',k])];
+$('alternativas').innerHTML=ALT.map(([n,p,k])=>`<div class="barra"><span>${n?esc(n):T('alternativas_de_analitica.'+k+'.nombre')}</span><div class="pista"><div class="lleno" style="width:${(get(p)/A.bytes*100).toFixed(1)}%;background:var(--c-analitica)"></div></div><span class="num">${C(p,'b')}</span></div>`).join('')
+ +Object.keys(D.alternativas_de_analitica).map(k=>{const a='alternativas_de_analitica.'+k;return `<p><b>${T(a+'.nombre')}</b>: analítica ${C(a+'.frente_a_hoy','sp')}, la mesa entera ${C(a+'.mesa_entera_frente_a_hoy','sp')}. ${T(a+'.nota')} <i>Pierde:</i> ${T(a+'.pierde')}</p>`}).join('');
+
+/* ---------- retención y capacidad ---------- */
+$('t-ret').tBodies[0].innerHTML=CIDS.map(c=>`<tr><td><span class="et"><i style="background:${col(c)}"></i>${esc(CAT.find(x=>x.id===c).nombre)}</span></td><td>${c==='transitorio'?'se purga':'en línea'}</td><td class="n">${C('resumen.por_categoria.'+c+'.insert','b')}</td><td>${T('retencion.categorias.'+c)}</td></tr>`).join('');
+$('ret-fuente').innerHTML=`Fuente: ${T('retencion.fuente')}. Hoy nada purga: la retención está escrita, pero ningún trabajo la aplica todavía.`;
+const cap='decisiones.historial_gratuito.capacidad',K=get(cap);
+$('cap-txt').innerHTML=`Con el servidor que se paga hoy (${T(cap+'.plan_de_hoy')}) y la política vigente caben ${C(cap+'.politica_vigente')} restaurantes registrados: manda el disco. Recortando el historial del gratuito al último mes caben ${C(cap+'.propuesta_30_dias')}, y si además la analítica se cuenta por día, ${C(cap+'.con_30_dias_y_analitica_por_dia')}. Las dos son propuestas; la política vigente es el caso base.`;
+const mx=Math.max(...K.por_meses_de_historial.map(x=>x.restaurantes));
+$('capacidad').innerHTML=K.por_meses_de_historial.map((x,k)=>{const q=cap+'.por_meses_de_historial.'+k;return `<div class="barra"><span>${T(q+'.etiqueta')}</span><div class="pista"><div class="lleno" style="width:${(x.restaurantes/mx*100).toFixed(1)}%;background:${k===K.por_meses_de_historial.length-1?'var(--vino2)':'var(--c-cuenta)'}"></div></div><span class="num">${C(q+'.restaurantes')}</span></div>`}).join('');
+$('cap-fuente').innerHTML=`Restaurantes registrados que caben en el disco según los meses de historial que se guardan. ${T(cap+'.nota')}<details class="tec" data-tecnico><summary>Fuente</summary>${T(cap+'.fuente')}</details>`;
+
+/* ---------- decisiones ---------- */
+function ejemplo(k){const d='decisiones.'+k,e=d+'.ejemplo_medido';
+  if(k==='tope_de_lineas')return `Si alguien de esta mesa metiera ${C(e+'.lineas')} líneas en su orden: cada línea, con su reparto, ocupa ${C(e+'.bytes_por_linea_medidos','b')} (es el promedio de las nueve líneas de Ana, Beto y Carla), así que serían ${C(e+'.bytes_500_lineas_medidos','kb')} que se quedan, y la base mandaría ${C(e+'.avisos_notify')} avisos, uno a la mesa y otro al restaurante por cada línea. Al hacerlo de verdad, el disco creció un poco menos, ${C(e+'.crecimiento_bytes','kb')}, porque las filas nuevas primero llenan los huecos libres de lo ya ocupado y el disco crece en bloques enteros. La orden y la mesa recibieron cada una un cambio por línea, pero no crecieron: la base va reusando el lugar de sus versiones viejas. Escribirlas directamente en la base, sin pasar por la app, tardó ${C(e+'.segundos_solo_sql_local','s')} (depende de la máquina).`;
+  if(k==='cancelar_lo_confirmado')return `Si el mesero cancelara una línea confirmada antes de atender la comanda (medido en otra mesa del mismo restaurante): ${get(e+'.cancelar.escrituras').map((x,m)=>`${T(e+'.cancelar.escrituras.'+m+'.tabla_es')}, ${T(e+'.cancelar.escrituras.'+m+'.fila')}, ${C(e+'.cancelar.escrituras.'+m+'.bytes','b')}`).join('; ')}. Y si intentara cancelar en una orden que todavía se arma, la base hoy responde: «${T(e+'.rechazo_en_una_orden_que_se_arma.mensaje')}». ${T(d+'.nota_del_ejemplo')}`;
+  if(k==='rollback_v010')return `Desde «Cierran su cuenta», la mesa de Ana, Beto y Carla ya tiene filas que v0.1.0 no entiende: <ul class="l">${get(d+'.estados_que_v010_no_conoce').map((x,m)=>`<li>${T(d+'.estados_que_v010_no_conoce.'+m)}</li>`).join('')}</ul>`;
+  return `Todo lo de esta mesa (${C('resumen.bytes_vivos_al_final','kb')}) se queda en la base: la analítica, ${T('retencion.categorias.analitica')}; lo demás, ${T('retencion.categorias.mesa')}. Multiplicado por cada mesa de cada noche, eso es lo que llena el disco. Recortar o archivar no cambia lo que escribe una mesa: cambia cuánto tiempo se queda en la base. Archivar en R2 tiene riesgo alto según el modelo: ${T(cap+'.archivar.1.riesgo')}.`;
+}
+$('decs').innerHTML=Object.keys(D.decisiones).map(k=>{const d='decisiones.'+k,x=D.decisiones[k],paso=P.find(p=>p.id===x.paso);
+  return `<article class="dec-card" id="dec-${k}"><span class="chip pen">Pendiente de Calvin</span> <span class="chip">en el paso «${esc(paso.titulo)}»</span><h3>${T(d+'.titulo')}</h3><p>${T(d+'.contexto')}</p><div class="ej"><b>En esta mesa.</b> ${ejemplo(k)}</div><b>Opciones</b><ol>${x.opciones.map((o,m)=>`<li>${T(d+'.opciones.'+m)}</li>`).join('')}</ol>${x.recomendacion?`<p class="rec"><b>Recomendación (no decidida):</b> ${T(d+'.recomendacion')}</p>`:`<p class="rec">${T(d+'.sin_recomendacion')}</p>`}<p class="fuente">Fuente: ${T(d+'.fuente')}</p></article>`}).join('');
+
+/* ---------- método ---------- */
+$('m-metodo').innerHTML=D.metodo.map((x,k)=>`<li>${T('metodo.'+k)}</li>`).join('');
+$('m-metodo-tec').innerHTML=D.metodo_tecnico.map((x,k)=>`<li>${T('metodo_tecnico.'+k)}</li>`).join('');
+$('m-comp').innerHTML=`${T('comprobacion_updates.que')} Después de la limpieza quedan ${C('comprobacion_updates.versiones_muertas_tras_vacuum')}. <details class="tec" data-tecnico><summary>Detalle técnico</summary>${T('comprobacion_updates.que_tecnico')}</details>`;
+$('t-comp').tBodies[0].innerHTML=D.comprobacion_updates.por_tabla.map((x,k)=>x.updates_medidos?`<tr><td>${esc(TES[x.tabla])}</td><td class="n">${C('comprobacion_updates.por_tabla.'+k+'.updates_medidos')}</td><td class="n">${C('comprobacion_updates.por_tabla.'+k+'.versiones_muertas_pgstattuple')}</td></tr>`:'').join('');
+$('m-no').innerHTML=D.fuera_del_disco_no_medido.map((x,k)=>`<li>${T('fuera_del_disco_no_medido.'+k)}</li>`).join('');
+$('m-datos').innerHTML=D.datos_por_conseguir.map((x,k)=>`<li><b>${T('datos_por_conseguir.'+k+'.dato')}.</b> ${T('datos_por_conseguir.'+k+'.como')}</li>`).join('');
+$('pie').innerHTML=`Ninguna cifra de esta página está escrita a mano: todas salen del archivo de datos del generador, del ${T('fecha')}.<details class="tec" data-tecnico><summary>Detalle técnico</summary>${T('generador')}, versión ${T('version')}, base ${T('base_de_medicion')} (se borra al terminar), esquema ${T('esquema')}, PostgreSQL ${T('postgresql')}.</details>`;
+
+ir(0);
+}
+</script>
