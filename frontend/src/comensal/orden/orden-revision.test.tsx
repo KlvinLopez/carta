@@ -80,6 +80,35 @@ describe('confirmar una orden que ya salió', () => {
   });
 });
 
+describe('un 404 fuera de un platillo', () => {
+  // @ac AC-12.3
+  it('al llamar al mesero da el aviso genérico, no el del platillo', async () => {
+    const { u, orden } = await montarMesa(RUTA_MENU);
+    await abrirMiOrden(u);
+    orden.fallarUnaVez('llamarMesero', errorSimulado(404, 'RUTA_NO_ENCONTRADA', 'No existe.'));
+    await u.click(screen.getByRole('button', { name: 'Llamar al mesero' }));
+    const aviso = await screen.findByRole('alert');
+    expect(aviso).toHaveTextContent('No pudimos completar la acción');
+    expect(aviso).not.toHaveTextContent('platillo');
+  });
+
+  // @ac AC-10.1
+  it('al agregar un platillo con 404 sigue diciendo que ya no está disponible; y confirmar con 404 es genérico', async () => {
+    const { u, orden } = await montarMesa(RUTA_A, { esperarMesa: false });
+    orden.fallarUnaVez('agregar', errorSimulado(404, 'PLATILLO_NO_ENCONTRADO', 'No existe.'));
+    await u.click(await screen.findByRole('button', { name: /^Agregar a mi orden/ }));
+    await u.click(screen.getByRole('button', { name: 'Ver mi orden' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('ya no está disponible');
+    await u.click(screen.getByRole('button', { name: 'Cerrar mi orden' }));
+    await u.click(screen.getByRole('button', { name: /^Agregar a mi orden/ }));
+    await screen.findByText('Agregado a tu orden');
+    await u.click(screen.getByRole('button', { name: 'Ver mi orden' }));
+    orden.fallarUnaVez('confirmar', errorSimulado(404, 'RUTA_NO_ENCONTRADA', 'No existe.'));
+    await u.click(await screen.findByRole('button', { name: 'Confirmar mi orden' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('No pudimos completar la acción');
+  });
+});
+
 describe('copia local dañada', () => {
   // @ac AC-10.3
   it('un valor guardado con ítems inválidos no tumba la hoja: sin orden y la clave se borra', async () => {

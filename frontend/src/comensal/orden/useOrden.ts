@@ -191,7 +191,7 @@ export function useOrden({
   }, [huellaMesa]);
 
   const fallar = useCallback(
-    (error: unknown) => {
+    (error: unknown, sobrePlatillo = false) => {
       const clase = claseDeError(error);
       if (clase === "cerrada") {
         if (sesionId) almacen.borrar(sesionId);
@@ -216,9 +216,12 @@ export function useOrden({
         setAviso({ tipo: "bloqueada" });
       else if (codigo === "CUENTA_CERRADA")
         setAviso({ tipo: "cuenta_cerrada" });
+      // «Ya no está disponible» vale sólo para acciones sobre un platillo o un ítem; un 404 de confirmar, deshacer o
+      // llamar al mesero es otra cosa (p. ej. una ruta que aún no existe) y da el aviso genérico.
       else if (
-        codigo === "PLATILLO_NO_DISPONIBLE" ||
-        (error instanceof ErrorApi && error.estado === 404)
+        sobrePlatillo &&
+        (codigo === "PLATILLO_NO_DISPONIBLE" ||
+          (error instanceof ErrorApi && error.estado === 404))
       )
         setAviso({ tipo: "no_disponible" });
       else setAviso({ tipo: "generico" });
@@ -232,7 +235,7 @@ export function useOrden({
    * (cualquier cambio de la orden la vuelve otra confirmación).
    */
   const accion = useCallback(
-    (llamar: () => Promise<MiOrden>, optimista?: MiOrden, { reinicia = true, alFallar }: { reinicia?: boolean; alFallar?: (error: unknown) => void } = {}): Promise<boolean> => {
+    (llamar: () => Promise<MiOrden>, optimista?: MiOrden, { reinicia = true, alFallar, sobrePlatillo = false }: { reinicia?: boolean; alFallar?: (error: unknown) => void; sobrePlatillo?: boolean } = {}): Promise<boolean> => {
       enVuelo.current += 1;
       setOcupado(true);
       setAviso(null);
@@ -251,7 +254,7 @@ export function useOrden({
         } catch (error) {
           alFallar?.(error);
           if (enVuelo.current === 1) setOrden(servidorRef.current);
-          fallar(error);
+          fallar(error, sobrePlatillo);
           return false;
         } finally {
           enVuelo.current -= 1;
@@ -266,7 +269,7 @@ export function useOrden({
 
   const agregar = useCallback(
     (platilloId: string, cantidad = 1, notas: string | null = null) =>
-      accion(() => servicio.agregar(platilloId, cantidad, notas)),
+      accion(() => servicio.agregar(platilloId, cantidad, notas), undefined, { sobrePlatillo: true }),
     [accion, servicio],
   );
 
@@ -291,7 +294,7 @@ export function useOrden({
             ),
           )
         : undefined;
-      return accion(() => servicio.cambiar(itemId, cambios), optimista);
+      return accion(() => servicio.cambiar(itemId, cambios), optimista, { sobrePlatillo: true });
     },
     [accion, servicio],
   );
@@ -305,7 +308,7 @@ export function useOrden({
             previa.items.filter((i) => i.id !== itemId),
           )
         : undefined;
-      return accion(() => servicio.quitar(itemId), optimista);
+      return accion(() => servicio.quitar(itemId), optimista, { sobrePlatillo: true });
     },
     [accion, servicio],
   );
