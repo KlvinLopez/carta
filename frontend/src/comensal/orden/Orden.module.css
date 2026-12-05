@@ -227,3 +227,12 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+
+.avisoPie {
+  flex-basis: 100%;
+  margin: 0;
+  padding: var(--esp-2) var(--esp-4);
+  border-radius: var(--radio);
+  background: var(--aviso-tenue);
+  color: var(--aviso);
+}

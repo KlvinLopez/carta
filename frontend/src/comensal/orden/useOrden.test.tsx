@@ -281,3 +281,25 @@ describe('mi_orden del canal', () => {
     expect(almacen.leer('S')).toBeNull();
   });
 });
+
+describe('el canal con una acción en vuelo', () => {
+  // @ac AC-11.4
+  it('un aviso que llega mientras confirmar está en vuelo se aplica al terminar: sin orden y sin «Deshacer»', async () => {
+    const m = servicioManual();
+    const { result, rerender } = montar(m.servicio, estadoCon(orden(1)));
+    await asentar();
+    let c!: Promise<boolean>;
+    await act(async () => {
+      c = result.current.confirmar();
+    });
+    // Beto confirma el último: sale la comanda y el canal dice que ya no hay orden, con la respuesta de Ana aún en camino.
+    rerender({ estado: estadoCon(null), sesionId: 'S' });
+    await asentar();
+    expect(result.current.orden?.items).toHaveLength(1);
+    await act(async () => {
+      m.de('confirmar')[0]!.d.resolver(orden(1, 'confirmada'));
+      await c;
+    });
+    expect(result.current.orden).toBeNull();
+  });
+});

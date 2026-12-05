@@ -1,4 +1,5 @@
 import type { ComandaDeSesion } from "./servicioOrden";
+import type { AvisoOrden } from "./useOrden";
 
 /** La última ronda de la mesa y cómo se le dice al comensal (AC-29.2): enviada → en preparación → servida. */
 export function etiquetaDeComanda(estado: ComandaDeSesion["estado"]): string {
@@ -15,3 +16,37 @@ const MXN = new Intl.NumberFormat("es-MX", {
   currency: "MXN",
 });
 export const pesos = (n: number): string => MXN.format(n);
+
+export function textoDeAviso(a: AvisoOrden): string {
+  switch (a.tipo) {
+    case "sin_conexion":
+      return "Sin conexión. Tu orden está guardada en este teléfono; inténtalo de nuevo cuando vuelva la red.";
+    case "limite":
+      return "Vamos un poco rápido. Espera unos segundos e inténtalo de nuevo.";
+    case "bloqueada":
+      return "Tu orden ya no se puede cambiar.";
+    case "cuenta_cerrada":
+      return "La cuenta de la mesa ya se cerró: no se pueden pedir más platillos.";
+    case "no_disponible":
+      return "Ese platillo ya no está disponible hoy.";
+    case "credencial":
+      return "Tu lugar en la mesa venció. Vuelve a escanear el código de la mesa.";
+    case "vacia":
+      return "Agrega al menos un platillo antes de confirmar tu orden.";
+    case "precio":
+      return (
+        a.cambios
+          .map(
+            (c) =>
+              `${c.nombre} cambió de ${pesos(c.antes)} a ${pesos(c.ahora)}.`,
+          )
+          .join(" ") +
+        (a.confirmada
+          ? " Tu orden se confirmó con el precio nuevo."
+          : " Revisa tu orden antes de confirmar.")
+      );
+    default:
+      return "No pudimos completar la acción. Inténtalo de nuevo.";
+  }
+}
+
