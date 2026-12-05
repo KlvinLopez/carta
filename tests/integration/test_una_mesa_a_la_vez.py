@@ -252,3 +252,46 @@ async def test_beto_en_una_pestana_privada_entra_como_persona_nueva(
     privada = await escanear(cliente, ana["ocho"])
     assert privada.status_code == 200
     assert privada.json()["miembro"]["id"] != str(ana["invitado"].miembro_id)
+
+
+@pytest.mark.ac("AC-34.4")
+async def test_si_beto_era_el_ultimo_que_faltaba_al_salir_sale_la_comanda_de_ana(
+    cliente: AsyncClient, sesion: AsyncSession, ana: dict[str, Any]
+) -> None:
+    """Ronda 1 (AC-12.1): Ana confirmó y sólo faltaba Beto, que armaba algo y sale de la mesa.
+    La comanda sale con la orden de Ana y nunca con la de Beto, que no estaba confirmada."""
+    beto_resp = await escanear(cliente, ana["siete"])
+    beto_token = valor_de(beto_resp, "carta_invitado")
+    assert beto_token
+    beto = verificar_token_invitado(beto_token)
+    await orden.agregar(sesion, ana["invitado"], ana["platillo_id"])
+    await orden.agregar(sesion, beto, ana["platillo_id"])
+    confirmacion = await orden.confirmar(sesion, ana["invitado"])
+    assert confirmacion.comanda_id is None  # falta Beto
+    sesion_id = ana["invitado"].sesion_id
+
+    respuesta = await cliente.post(f"{P}/mesa/salir", headers=con_token(beto_token))
+    assert respuesta.status_code == 204
+    comandas = (
+        await sesion.scalars(
+            select(Comanda)
+            .where(Comanda.sesion_id == sesion_id)
+            .execution_options(populate_existing=True)
+        )
+    ).all()
+    assert len(comandas) == 1
+    enviadas = (
+        await sesion.execute(
+            select(OrdenPersonal.miembro_id, OrdenPersonal.estado)
+            .join(ComandaOrden, ComandaOrden.orden_id == OrdenPersonal.id)
+            .where(ComandaOrden.comanda_id == comandas[0].id)
+            .execution_options(populate_existing=True)
+        )
+    ).all()
+    assert [tuple(f) for f in enviadas] == [(ana["invitado"].miembro_id, "enviada")]
+    de_beto = await sesion.scalar(
+        select(OrdenPersonal.estado)
+        .where(OrdenPersonal.miembro_id == beto.miembro_id)
+        .execution_options(populate_existing=True)
+    )
+    assert de_beto == "armando"

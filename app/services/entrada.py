@@ -51,7 +51,8 @@ con el candado y el tope de la entrada; la persona entra sola con su siguiente l
 
 **Salir de la mesa** (`salir`, AC-34.4): sin cargos validados sin pagar (ítems vigentes de los
 que responde en una comanda que la cocina ya atendió), el comensal queda `retirado` y libre
-para otra mesa; con ellos, 409 `CARGOS_SIN_PAGAR` con el nombre del restaurante.
+para otra mesa, y la ronda se vuelve a evaluar bajo el `FOR UPDATE` de la sesión (si era el último
+que faltaba, sale la comanda con las órdenes ya confirmadas, nunca con una sin confirmar); con ellos, 409 `CARGOS_SIN_PAGAR` con el nombre del restaurante.
 
 **Regenerar el código** conserva la sesión y la entrada cerrada (AC-33.6): la sesión no
 depende del código, sólo la mesa (decisión de T-2.1).
@@ -90,7 +91,7 @@ from app.db.models import (
     SolicitudEntrada,
 )
 from app.schemas.horario import DiaSemana, Horario
-from app.services import mesas
+from app.services import mesas, orden
 from app.services import sesion as servicio_sesion
 from app.services.sesion import ESTADOS_MIEMBRO_SIN_LUGAR, Entrada
 
@@ -225,7 +226,9 @@ async def _id_sesion_viva(sesion: AsyncSession, mesa_id: UUID) -> UUID | None:
     )
 
 
-async def _bloquear_viva(sesion: AsyncSession, sesion_id: UUID) -> SesionGrupal | None:
+async def _bloquear_viva(
+    sesion: AsyncSession, sesion_id: UUID, *, exclusivo: bool = False
+) -> SesionGrupal | None:
     """`FOR NO KEY UPDATE` de la sesión **si sigue viva** (cualquiera de los cuatro estados;
     la condición se reevalúa tras esperar el candado, INV-11). `None` si ya no lo está o si su
     mesa o su restaurante se dieron de baja."""
@@ -239,7 +242,7 @@ async def _bloquear_viva(sesion: AsyncSession, sesion_id: UUID) -> SesionGrupal 
             Mesa.activa.is_(True),
             Restaurante.activo.is_(True),
         )
-        .with_for_update(key_share=True, of=SesionGrupal)
+        .with_for_update(key_share=not exclusivo, of=SesionGrupal)
         .execution_options(populate_existing=True)
     )
 
@@ -794,7 +797,9 @@ async def salir(sesion: AsyncSession, invitado: Invitado, *, ahora: datetime | N
     cerró; 401 si la cookie no es de un miembro de la sesión. Idempotente. Confirma."""
     momento = ahora or servicio_sesion.hora_actual()
     try:
-        grupal = await _bloquear_viva(sesion, invitado.sesion_id)
+        # `FOR UPDATE`, como confirmar: al salir puede completarse la ronda y salir la comanda
+        # (`orden.enviar_si_todos_listos` exige ese candado para la `secuencia`).
+        grupal = await _bloquear_viva(sesion, invitado.sesion_id, exclusivo=True)
         if grupal is None:
             raise servicio_sesion.sesion_cerrada()
         miembro = await sesion.scalar(
@@ -826,6 +831,10 @@ async def salir(sesion: AsyncSession, invitado: Invitado, *, ahora: datetime | N
         miembro.retirado_en = momento
         sesion.add(_marca(grupal, "comensal_retirado", miembro_id=miembro.id))
         grupal.ultima_actividad_en = momento
+        await sesion.flush()
+        # Si era el último que faltaba, la ronda queda completa: sale la comanda con las órdenes
+        # confirmadas de los demás, en la misma transacción (nota de la maestra tras T-3.2).
+        await orden.enviar_si_todos_listos(sesion, grupal, ahora=momento)
         await sesion.commit()
     except ErrorCarta:
         await sesion.rollback()
