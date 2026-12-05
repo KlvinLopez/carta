@@ -825,7 +825,10 @@ async def test_mi_orden_coincide_con_el_contrato_de_t32(
 
     from app.schemas.orden import ItemDeOrden, MiOrden
 
-    assert {f.name for f in fields(orden.OrdenDeMiembro)} == set(MiOrden.model_fields)
+    # `cambios_de_precio` sólo sale en la respuesta de confirmar (T-3.2, AC-10.4).
+    assert {f.name for f in fields(orden.OrdenDeMiembro)} == set(MiOrden.model_fields) - {
+        "cambios_de_precio"
+    }
     assert {f.name for f in fields(orden.LineaDeOrden)} == set(ItemDeOrden.model_fields)
     invitado = await comensal(sesion, mesa)
     await orden.agregar(sesion, invitado, pid, 2, "sin hielo")

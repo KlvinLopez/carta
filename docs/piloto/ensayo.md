@@ -21,3 +21,7 @@ Aquí se registran los criterios de aceptación que se comprueban **a mano** (no
 | 2026-11-12 | Lighthouse móvil en limpio, después de la corrección | Rendimiento **100** · FCP 1.3 s · LCP 1.8 s · TBT 50 ms · CLS 0 · Speed Index 1.3 s (accesibilidad, buenas prácticas y SEO también 100) | Calvin |
 
 **Veredicto:** el criterio se cumple (menú visible en 2.31 s, p75, con la red más lenta medida) y la nota de Lighthouse pasó de 54 en una corrida con extensiones a 100 en limpio tras la corrección (el plan pedía 85 o más).
+
+## «Tres teléfonos y un iPhone» (AC-40.10, verificación 7 del ADR-018) — T-3.5
+
+**Pendiente, no ejecutado.** Necesita T-3.4 y T-3.6 en staging (la línea del personal y su pantalla). Pasos en el brief de T-3.5 (`docs/plan/04_Fases_y_Tareas.md`): mesa 7 de La Ceiba con tres teléfonos (el iPhone de Calvin y un Android) y un mesero en primer plano; (1) uno agrega un ítem y los otros dos lo ven en ≤ 1 s, con video a 60 cuadros; (2) los tres confirman y el mesero oye la comanda en ≤ 1 s; (3) el iPhone se bloquea 5 min y, al desbloquearlo, la pantalla está al día en ≤ 3 s. Se anotan fecha, aparatos y los tres tiempos.

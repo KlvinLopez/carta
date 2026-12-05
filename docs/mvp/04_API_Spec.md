@@ -50,7 +50,7 @@ Todas las respuestas de error usan la misma envoltura. Nunca se devuelven trazas
 
 ### 1.3 Idempotencia
 
-Los `POST` que crean recursos con efectos visibles para el personal (`/p/orden/confirmar`, `/p/llamar-mesero`) aceptan la cabecera `Idempotency-Key`. La clave se guarda en Redis 24 h junto a la respuesta; una repetición devuelve la respuesta original con `Idempotent-Replay: true`.
+Los `POST` que crean recursos con efectos visibles para el personal (`/p/orden/confirmar`, `/p/llamar-mesero`) aceptan la cabecera `Idempotency-Key`. La clave se guarda 24 h junto a la respuesta en la tabla `clave_idempotencia` (sin Redis, [02 §5](../plan/02_Arquitectura_v1.md); sólo su SHA-256, por comensal); una repetición devuelve la respuesta original con `Idempotent-Replay: true`.
 
 ### 1.4 Caché, avisos y sondeo de respaldo
 
@@ -156,14 +156,14 @@ Detalle con URLs de modelo. Devuelve `modelo_3d: { glb_url, usdz_url, poster_url
 **Errores:** 403 `ORDEN_BLOQUEADA`, 403 `FUERA_DE_LA_MESA`, 404 `RECURSO_NO_ENCONTRADO`, 409 `CUENTA_CERRADA`, 410 `SESION_CERRADA`. Un ítem cancelado por el personal no se borra (AC-31.5).
 
 #### `POST /p/orden/confirmar`
-Confirma la orden, congela precios, marca al miembro como listo y, si todos confirmaron, crea la comanda.
-**Cabecera:** `Idempotency-Key` recomendada.
-**Respuesta 200:** `{ "orden": {...}, "sesion": { "estado": "lista_para_enviar", "listos": 4, "total_miembros": 4 }, "comanda_creada": true }`
-**Errores:** 409 `ORDEN_VACIA`, 409 `SESION_YA_ENVIADA`.
-**Cubre:** AC-11.1, AC-11.2, AC-11.4, AC-12.1, AC-10.4.
+Confirma la orden (precios vigentes congelados, `bloqueada`), marca al miembro como listo y, si con eso la ronda queda completa, crea la comanda de la mesa (`secuencia` siguiente) y la sesión pasa a `lista_para_enviar`. Ronda 1: todos los activos (sin retirados, flotantes ni cuentas cerradas) con su orden confirmada; desde la segunda, sólo los activos que abrieron una orden en esa ronda (AC-29.2, AC-12.4). Servicio: `app/services/orden.py` (T-3.2).
+**Cabecera:** `Idempotency-Key` recomendada (≤ 200 caracteres; se guarda su SHA-256 24 h en `clave_idempotencia`): la repetición devuelve el cuerpo original con `Idempotent-Replay: true`, aunque el estado haya cambiado entre tanto; un error no se guarda.
+**Respuesta 200:** `MiOrden` con `estado` `confirmada` (o `enviada` si con ella salió la comanda) y `cambios_de_precio` (AC-10.4). El estado de la mesa y sus comandas llegan por `GET /p/sesion`.
+**Errores:** 403 `FUERA_DE_LA_MESA`, 409 `ORDEN_VACIA`, 409 `PLATILLO_NO_DISPONIBLE` (`detalles.item_ids`: un platillo salió del menú o se agotó), 409 `CUENTA_CERRADA`, 410 `SESION_CERRADA`.
+**Cubre:** AC-11.1, AC-11.2, AC-11.4, AC-12.1, AC-10.4, AC-29.2.
 
-#### `POST /p/orden/deshacer-confirmacion`
-Sólo mientras la sesión no haya generado comanda. 409 `SESION_YA_ENVIADA` en caso contrario. **Cubre:** AC-11.3.
+#### `POST /p/orden/deshacer`
+Sólo mientras la orden no salió en una comanda: vuelve a `armando`. 409 `SESION_YA_ENVIADA` si ya salió, 409 `ORDEN_VACIA` si no hay orden. **Cubre:** AC-11.3.
 
 ---
 
@@ -186,7 +186,7 @@ Estado de la sesión; el cliente lo pide al recibir un aviso (ADR-018; antes, so
 **Nota:** se exponen los ítems de los demás para permitir la vista previa 3D (AC-09.1), pero nunca sus identificadores de orden, para hacer imposible modificarlas desde el cliente (AC-09.2). **Cubre:** AC-02.3, AC-11.4.
 
 #### `POST /p/llamar-mesero`
-**Body:** `{ "motivo": "atencion" }` · 429 si se supera 1/min. **Cubre:** AC-12.3, AC-14.1.
+**Sin cuerpo** (contrato de T-3.0: en la v1 el motivo es siempre `atencion`; el prototipo no tiene motivos) · acepta `Idempotency-Key` y responde `201 { id, creada_en }`. 429 `LLAMADA_RECIENTE` con `Retry-After` (≤ 60 s) y `detalles.espera_s` si la sesión ya llamó en los últimos 60 s; es un código distinto del límite general `DEMASIADAS_PETICIONES`. Vale con la cuenta cerrada; 403 `FUERA_DE_LA_MESA` para quien el personal quitó; 410 con la sesión cerrada. **Cubre:** AC-12.3, AC-14.1.
 
 ---
 
@@ -315,7 +315,7 @@ Quita la foto del platillo y vuelve a la ilustración de su categoría (`imagen_
 | US-04, US-05, US-06 | `GET /p/menu` (filtro y búsqueda en cliente) |
 | US-07, US-08, US-09 | `GET /p/platillos/{id}`, `GET /p/sesion`, `POST /p/eventos` |
 | US-10 | `POST|PATCH|DELETE /p/orden/items` |
-| US-11 | `POST /p/orden/confirmar`, `POST /p/orden/deshacer-confirmacion` |
+| US-11 | `POST /p/orden/confirmar`, `POST /p/orden/deshacer` |
 | US-12 | `POST /p/orden/confirmar`, `POST /p/llamar-mesero` |
 | US-13, US-14 | `POST /op/dispositivo/activar`, `GET /op/comandas`, `POST /op/comandas/{id}/atender`, `POST /op/llamadas/{id}/atender`, `POST /admin/restaurantes/{rid}/dispositivos`, `DELETE /admin/dispositivos/{id}` |
 | US-15 | Firebase + `operador_restaurante` en todo `/admin/**`; `GET /admin/restaurantes` |

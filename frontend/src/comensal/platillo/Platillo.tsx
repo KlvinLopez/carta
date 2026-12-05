@@ -9,6 +9,7 @@ import { AVISO_ALERGENOS } from '../menu/avisos';
 import { nombreDeClave } from '../menu/filtros';
 import { urlDeFotoSegura } from '../menu/ImagenPlatillo';
 import { formatearPrecio } from '../menu/precio';
+import ordenEstilos from '../orden/Orden.module.css';
 import estilos from './Platillo.module.css';
 import type { ServicioPlatillo } from './servicioPlatillo';
 import { usePlatillo, type AvisoDetalle, type OpcionesPlatillo } from './usePlatillo';
@@ -22,6 +23,12 @@ export interface PropsPlatilloVista {
   /** Lo que el menú ya trae de este platillo (si se abrió desde ahí): se pinta al instante. */
   enMemoria?: PlatilloVisto | null;
   analitica?: Analitica;
+  /** Agrega a mi orden (T-3.5): `true` si el servidor la aceptó. Sin ella el botón se ve y no hace nada. */
+  onAgregar?: (platilloId: string, cantidad: number) => Promise<boolean>;
+  /** Abre la hoja «Mi orden» sin salir del detalle. */
+  onVerOrden?: () => void;
+  /** El aviso de la orden (texto) para mostrar en el pie cuando agregar falla: la hoja de la orden suele estar cerrada. */
+  avisoOrden?: string | null;
   /** «Volver al menú»: el botón de la pantalla. */
   onVolver: () => void;
 }
@@ -31,7 +38,7 @@ export interface PropsPlatilloVista {
  * con la `key` de la navegación): un `dish_view` por instancia, sólo cuando se sabe que el platillo
  * existe, y nunca por render ni por el doble efecto de StrictMode.
  */
-export function PlatilloVista({ id, servicio, enMemoria = null, analitica, onVolver }: PropsPlatilloVista) {
+export function PlatilloVista({ id, servicio, enMemoria = null, analitica, onAgregar, onVerOrden, avisoOrden, onVolver }: PropsPlatilloVista) {
   const { estado, reintentar } = usePlatillo({ id, servicio, enMemoria });
   const cola = useMemo(() => analitica ?? analiticaDelComensal(), [analitica]);
   const registrado = useRef(false);
@@ -53,7 +60,7 @@ export function PlatilloVista({ id, servicio, enMemoria = null, analitica, onVol
       </PantallaError>
     );
   }
-  return <DetalleListo platillo={estado.platillo} aviso={estado.aviso} onReintentar={reintentar} onVolver={onVolver} />;
+  return <DetalleListo platillo={estado.platillo} aviso={estado.aviso} onReintentar={reintentar} onAgregar={onAgregar} onVerOrden={onVerOrden} avisoOrden={avisoOrden} onVolver={onVolver} />;
 }
 
 /** La capa sobre el menú: pantalla completa, con su propio desplazamiento (el del menú no se toca). */
@@ -166,7 +173,7 @@ function AvisoReintento({ aviso, onReintentar }: { aviso: AvisoDetalle; onReinte
   );
 }
 
-function DetalleListo({ platillo, aviso, onReintentar, onVolver }: { platillo: PlatilloVisto; aviso: AvisoDetalle | null; onReintentar: () => void; onVolver: () => void }) {
+function DetalleListo({ platillo, aviso, onReintentar, onAgregar, onVerOrden, avisoOrden, onVolver }: { platillo: PlatilloVisto; aviso: AvisoDetalle | null; onReintentar: () => void; onAgregar?: PropsPlatilloVista['onAgregar']; onVerOrden?: () => void; avisoOrden?: string | null; onVolver: () => void }) {
   const titulo = useFocoEnTitulo();
   const agotado = !platillo.disponible;
   const alergenos = platillo.alergenos.map(nombreDeClave);
@@ -216,16 +223,67 @@ function DetalleListo({ platillo, aviso, onReintentar, onVolver }: { platillo: P
             <p className={estilos.aviso}>{AVISO_ALERGENOS}</p>
           </section>
 
-          {agotado ? (
-            <p className={estilos.agotadoAviso}>Hoy no se puede pedir este platillo.</p>
-          ) : (
-            // La orden llega con la Fase 3: mientras, el botón se ve y no hace nada.
-            <Boton ancho disabled className={estilos.agregar}>
-              Agregar a mi orden · Pronto
-            </Boton>
-          )}
+          {agotado && <p className={estilos.agotadoAviso}>Hoy no se puede pedir este platillo.</p>}
         </div>
       </article>
+
+      {/* Fijo abajo en todas las pantallas (decisión de Calvin del 12 de noviembre): nunca queda bajo el pliegue. */}
+      {!agotado && <PieAgregar platilloId={platillo.id} precio={Number(platillo.precio)} onAgregar={onAgregar} onVerOrden={onVerOrden} avisoOrden={avisoOrden} />}
     </Pantalla>
+  );
+}
+
+function PieAgregar({ platilloId, precio, onAgregar, onVerOrden, avisoOrden }: { platilloId: string; precio: number; onAgregar?: PropsPlatilloVista['onAgregar']; onVerOrden?: () => void; avisoOrden?: string | null }) {
+  const [cantidad, setCantidad] = useState(1);
+  const [agregado, setAgregado] = useState(false);
+  const [enCurso, setEnCurso] = useState(false);
+  const [fallo, setFallo] = useState(false);
+  const cambiar = (n: number) => {
+    setAgregado(false);
+    setCantidad(n);
+  };
+  const agregar = async () => {
+    if (!onAgregar || enCurso) return;
+    setEnCurso(true);
+    setFallo(false);
+    const ok = await onAgregar(platilloId, cantidad);
+    setEnCurso(false);
+    setAgregado(ok);
+    setFallo(!ok);
+    if (ok) setCantidad(1);
+  };
+  const total = Number.isFinite(precio) ? cantidad * precio : null;
+  return (
+    <div className={ordenEstilos.pie}>
+      {onAgregar && (
+        <div className={ordenEstilos.paso} role="group" aria-label="Cantidad">
+          <button type="button" className={ordenEstilos.pasoBoton} aria-label="Quitar uno" disabled={cantidad <= 1} onClick={() => cambiar(cantidad - 1)}>
+            −
+          </button>
+          <span className={ordenEstilos.cantidad}>{cantidad}</span>
+          <button type="button" className={ordenEstilos.pasoBoton} aria-label="Agregar uno" disabled={cantidad >= 99} onClick={() => cambiar(cantidad + 1)}>
+            +
+          </button>
+        </div>
+      )}
+      <Boton ancho disabled={!onAgregar || enCurso} className={ordenEstilos.pieAgregar} onClick={() => void agregar()}>
+        {onAgregar ? `Agregar a mi orden${total !== null ? ` · ${formatearPrecio(total)}` : ''}` : 'Agregar a mi orden · Pronto'}
+      </Boton>
+      {fallo && avisoOrden && (
+        <p className={ordenEstilos.avisoPie} role="alert">
+          {avisoOrden}
+        </p>
+      )}
+      {agregado && (
+        <p className={ordenEstilos.agregado} role="status">
+          Agregado a tu orden
+        </p>
+      )}
+      {onVerOrden && (
+        <Boton variante="secundario" compacto onClick={onVerOrden}>
+          Ver mi orden
+        </Boton>
+      )}
+    </div>
   );
 }
