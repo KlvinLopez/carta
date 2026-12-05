@@ -76,8 +76,10 @@ class MiOrden(Esquema):
 
 
 class ItemDeMiembro(Esquema):
-    """Lo que los demás ven de la orden de un comensal, en modo consulta (F3-1, AC-09.1)."""
+    """Lo que los demás ven de la orden de un comensal, en modo consulta (F3-1, AC-09.1). Con
+    `platillo_id` la pantalla abre el detalle del platillo al tocarlo (AC-09.1)."""
 
+    platillo_id: UUID
     nombre: str = Field(examples=["Flan napolitano"])
     cantidad: int = Field(ge=1, examples=[1])
     notas: str | None = None

@@ -2585,9 +2585,15 @@ export interface components {
         };
         /**
          * ItemDeMiembro
-         * @description Lo que los demás ven de la orden de un comensal, en modo consulta (F3-1, AC-09.1).
+         * @description Lo que los demás ven de la orden de un comensal, en modo consulta (F3-1, AC-09.1). Con
+         *     `platillo_id` la pantalla abre el detalle del platillo al tocarlo (AC-09.1).
          */
         ItemDeMiembro: {
+            /**
+             * Platillo Id
+             * Format: uuid
+             */
+            platillo_id: string;
             /**
              * Nombre
              * @example Flan napolitano
@@ -2981,7 +2987,7 @@ export interface components {
             estado: "armando" | "listo" | "cuenta_cerrada" | "pagada" | "flotante";
             /**
              * Items
-             * @description Su orden en modo consulta, platillo por platillo (F3-1, AC-09.1): **sólo** la de la ronda que arma o ya confirmó (orden viva); lo ya enviado a cocina está en `comandas`, así que un miembro sin ronda en curso llega con la lista vacía. Con `estado = armando` e ítems, ese miembro de verdad está armando (T-3.21, `fase.ts`).
+             * @description Su orden en modo consulta, platillo por platillo (F3-1, AC-09.1): los ítems de su **orden viva**, la que arma (`estado = armando`) o la confirmada que espera al resto de la mesa (`estado = listo`). Nunca los de órdenes ya enviadas en una comanda: esos están en `comandas`. `null` si no tiene orden viva. Así un miembro con `estado = armando` e ítems de verdad está armando (`otroArmando` de `fase.ts`, T-3.21).
              */
             items?: components["schemas"]["ItemDeMiembro"][] | null;
         };

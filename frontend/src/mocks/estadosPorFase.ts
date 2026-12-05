@@ -72,7 +72,7 @@ export const ESTADOS_POR_FASE: { nombre: string; fase: FaseMesa; estado: SesionE
   {
     nombre: 'comanda abierta y otro miembro armando otra ronda',
     fase: 'armando',
-    estado: estado('listo', ['abierta'], {}, [{ cantidad: 1, nombre: 'Flan napolitano', notas: null }]),
+    estado: estado('listo', ['abierta'], {}, [{ platillo_id: '00000000-0000-4000-8000-0000000f0002', cantidad: 1, nombre: 'Flan napolitano', notas: null }]),
   },
   { nombre: 'su cuenta cerrada', fase: 'cuenta_cerrada', estado: estado('cuenta_cerrada', ['servida'], { estado: 'cuenta_cerrada' }) },
   { nombre: 'su cuenta pagada', fase: 'pagada', estado: estado('pagada', ['servida'], { estado: 'pagada' }) },

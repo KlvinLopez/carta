@@ -538,10 +538,13 @@ async def leer_estado(sesion: AsyncSession, sesion_id: UUID) -> FotoEstado:
                 "rol": m.rol,
                 "estado": "listo" if m.id in listos else "armando",
                 # Sólo la ronda en curso (armando o confirmada): lo enviado está en `comandas`.
+                # `None` sin orden viva (T-3.2, nota de la maestra del 5 de diciembre).
                 "items": [
-                    {"nombre": i["nombre"], "cantidad": i["cantidad"], "notas": i["notas"]}
-                    for i in (ordenes[m.id]["items"] if m.id in ordenes else [])
-                ],
+                    {k: i[k] for k in ("platillo_id", "nombre", "cantidad", "notas")}
+                    for i in ordenes[m.id]["items"]
+                ]
+                if m.id in ordenes
+                else None,
             }
             for m in miembros
         ],

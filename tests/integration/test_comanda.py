@@ -87,7 +87,7 @@ async def test_con_todos_listos_sale_una_comanda_completa(
     assert [(c["secuencia"], c["estado"]) for c in estado["comandas"]] == [(1, "abierta")]
     assert estado["comandas"][0]["id"] == str(comanda.id)
     # Lo enviado ya no sale como «armando»: los ítems de cada miembro son de la ronda en curso.
-    assert all(m["items"] == [] and m["estado"] == "armando" for m in estado["miembros"])
+    assert all(m["items"] is None and m["estado"] == "armando" for m in estado["miembros"])
     assert estado["mi_orden"] is None
 
 

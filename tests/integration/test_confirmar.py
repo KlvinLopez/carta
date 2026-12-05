@@ -9,6 +9,7 @@ sus ítems (`IntegrityError` del trigger `tr_item_orden_inmutable`).
 from __future__ import annotations
 
 from decimal import Decimal
+from typing import Any
 from uuid import UUID
 
 import pytest
@@ -17,7 +18,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import Mesa, OrdenPersonal, Platillo
+from app.db.models import CategoriaMenu, Mesa, OrdenPersonal, Platillo, Restaurante
 from app.services import sesion as servicio_sesion
 from tests.comanda_pruebas import agregar, codigo, comandas_de, comensales, confirmar, deshacer
 from tests.invitado_pruebas import P, con_token
@@ -128,7 +129,14 @@ async def test_el_listo_llega_a_los_demas_y_cambia_su_etag(
     de_ana = next(m for m in antes.json()["miembros"] if m["id"] != antes.json()["yo"])
     assert (de_ana["estado"], de_ana["items"]) == (
         "armando",
-        [{"nombre": platillo.nombre, "cantidad": 1, "notas": "Sin sal"}],
+        [
+            {
+                "platillo_id": str(platillo.id),
+                "nombre": platillo.nombre,
+                "cantidad": 1,
+                "notas": "Sin sal",
+            }
+        ],
     )
     await confirmar(cliente, ana)
     despues = await cliente.get(
@@ -138,7 +146,14 @@ async def test_el_listo_llega_a_los_demas_y_cambia_su_etag(
     assert despues.json()["listos"] == 1
     de_ana = next(m for m in despues.json()["miembros"] if m["id"] != despues.json()["yo"])
     assert de_ana["estado"] == "listo"
-    assert de_ana["items"] == [{"nombre": platillo.nombre, "cantidad": 1, "notas": "Sin sal"}]
+    assert de_ana["items"] == [
+        {
+            "platillo_id": str(platillo.id),
+            "nombre": platillo.nombre,
+            "cantidad": 1,
+            "notas": "Sin sal",
+        }
+    ]
     assert "mi_orden" in despues.json() and despues.json()["mi_orden"] is None
 
 
@@ -245,3 +260,45 @@ async def test_quien_ya_no_esta_en_la_mesa_recibe_403_y_con_cuenta_cerrada_409(
     assert codigo(await confirmar(cliente, ana)) == (403, "FUERA_DE_LA_MESA")
     assert codigo(await deshacer(cliente, ana)) == (403, "FUERA_DE_LA_MESA")
     assert codigo(await confirmar(cliente, beto)) == (409, "CUENTA_CERRADA")
+
+
+@pytest.mark.ac("AC-11.4")
+async def test_items_de_cada_miembro_solo_de_su_orden_viva(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    mesa: Mesa,
+    platillo: Platillo,
+    restaurante: Restaurante,
+    categoria: CategoriaMenu,
+    fabrica_platillo: Any,
+) -> None:
+    """Nota de la maestra (5 de diciembre): A arma con dos ítems, B confirmó y está `listo` con
+    uno, C ya tiene una comanda enviada y ninguna orden viva. A ve los ítems de B con su
+    `platillo_id` (AC-09.1: tocar abre el detalle); C sale con `items: null`."""
+    flan = await fabrica_platillo(restaurante, categoria, nombre="Flan")
+    pid, flan_id = platillo.id, flan.id
+    a, b, c = await comensales(cliente, mesa.codigo_publico, 3)
+    # Ronda 1 entre los tres (sale la comanda de C); en la ronda 2, C no pide nada.
+    for token in (a, b, c):
+        await agregar(cliente, token, pid)
+        await confirmar(cliente, token)
+    await agregar(cliente, a, pid)
+    await agregar(cliente, a, flan_id, 2, notas="Con cajeta")
+    await agregar(cliente, b, flan_id)
+    assert (await confirmar(cliente, b)).json()["estado"] == "confirmada"  # espera a A
+
+    estado = (await cliente.get(f"{P}/sesion", headers=con_token(a))).json()
+    yo_a, yo_b, yo_c = [
+        (await cliente.get(f"{P}/sesion", headers=con_token(t))).json()["yo"] for t in (a, b, c)
+    ]
+    por_id = {m["id"]: m for m in estado["miembros"]}
+    assert por_id[yo_a]["estado"] == "armando"
+    assert sorted((i["platillo_id"], i["cantidad"]) for i in por_id[yo_a]["items"]) == sorted(
+        [(str(pid), 1), (str(flan_id), 2)]
+    )
+    assert por_id[yo_b] == {
+        **por_id[yo_b],
+        "estado": "listo",
+        "items": [{"platillo_id": str(flan_id), "nombre": "Flan", "cantidad": 1, "notas": None}],
+    }
+    assert (por_id[yo_c]["estado"], por_id[yo_c]["items"]) == ("armando", None)
