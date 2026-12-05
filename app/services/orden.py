@@ -538,7 +538,8 @@ async def quitar(
     el total recalculado. Confirma."""
 
     async def cuerpo() -> OrdenPersonal:
-        contexto = await bloquear_para_pedir(sesion, invitado)
+        # Exclusivo: si la orden queda vacía, `_quitar_en` puede sacar la ronda (secuencia).
+        contexto = await bloquear_para_pedir(sesion, invitado, exclusivo=True)
         return await _quitar_en(sesion, contexto, item_id, ahora)
 
     return await _una_transaccion(sesion, invitado, cuerpo)
@@ -547,10 +548,22 @@ async def quitar(
 async def _quitar_en(
     sesion: AsyncSession, contexto: Contexto, item_id: UUID, ahora: datetime | None
 ) -> OrdenPersonal:
+    """Quita el ítem. Si la orden queda sin ítems vigentes, su dueño deja de participar en la
+    ronda (A3) y la ronda se vuelve a evaluar: sin eso, quien ya confirmó esperaba para
+    siempre a alguien que vació su orden (code-review del PR 61). Exige el `FOR UPDATE` de la
+    sesión (`exclusivo=True`): `enviar_si_todos_listos` calcula la `secuencia`. Nunca envía
+    esta orden, que sigue `armando`. `modificar` no puede vaciarla (la cantidad no baja de 1)."""
     orden, item = await _item_de_mi_orden(sesion, contexto, item_id)
     await sesion.delete(item)
     await recalcular_total(sesion, orden)
     contexto.grupal.ultima_actividad_en = ahora or _ahora()
+    quedan = await sesion.scalar(
+        select(func.count())
+        .select_from(ItemOrden)
+        .where(ItemOrden.orden_id == orden.id, ItemOrden.estado == "vigente")
+    )
+    if not quedan:
+        await enviar_si_todos_listos(sesion, contexto.grupal, ahora=ahora)
     return orden
 
 
@@ -599,7 +612,7 @@ async def quitar_y_leer(sesion: AsyncSession, invitado: Invitado, item_id: UUID)
     """`quitar` para la ruta, con la orden leída en la misma transacción (revisión B1)."""
 
     async def cuerpo() -> OrdenDeMiembro:
-        contexto = await bloquear_para_pedir(sesion, invitado)
+        contexto = await bloquear_para_pedir(sesion, invitado, exclusivo=True)
         orden = await _quitar_en(sesion, contexto, item_id, None)
         return await leer_orden(sesion, orden.id)
 

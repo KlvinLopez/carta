@@ -8,8 +8,8 @@ import {
 } from "../../compartido/componentes";
 import type { SesionEstado } from "../entrada/servicio";
 import estilos from "./Orden.module.css";
-import type { AvisoOrden, ControladorOrden } from "./useOrden";
-import { etiquetaDeComanda, pesos } from "./textos";
+import type { ControladorOrden } from "./useOrden";
+import { etiquetaDeComanda, pesos, textoDeAviso } from "./textos";
 
 export const MAX_NOTA = 140;
 /** Un estado que el teléfono no conoce (retirado, flotante, otro nuevo) no se pinta como comensal. */
@@ -24,36 +24,6 @@ export interface PropsHojaOrden {
   onPedir: () => void;
   /** Abre el detalle de un platillo de la orden de otro (modo consulta, AC-09.1). */
   onAbrirPlatillo?: (platilloId: string) => void;
-}
-
-function textoDeAviso(a: AvisoOrden): string {
-  switch (a.tipo) {
-    case "sin_conexion":
-      return "Sin conexión. Tu orden está guardada en este teléfono; inténtalo de nuevo cuando vuelva la red.";
-    case "limite":
-      return "Vamos un poco rápido. Espera unos segundos e inténtalo de nuevo.";
-    case "bloqueada":
-      return "Tu orden ya no se puede cambiar.";
-    case "cuenta_cerrada":
-      return "La cuenta de la mesa ya se cerró: no se pueden pedir más platillos.";
-    case "no_disponible":
-      return "Ese platillo ya no está disponible hoy.";
-    case "credencial":
-      return "Tu lugar en la mesa venció. Vuelve a escanear el código de la mesa.";
-    case "vacia":
-      return "Agrega al menos un platillo antes de confirmar tu orden.";
-    case "precio":
-      return (
-        a.cambios
-          .map(
-            (c) =>
-              `${c.nombre} cambió de ${pesos(c.antes)} a ${pesos(c.ahora)}.`,
-          )
-          .join(" ") + " Revisa tu orden antes de confirmar."
-      );
-    default:
-      return "No pudimos completar la acción. Inténtalo de nuevo.";
-  }
 }
 
 /** Hoja «Mi orden»: la mesa (quién está listo, la orden de cada quien en consulta), mi orden y la ronda en curso. */
@@ -120,7 +90,7 @@ export function HojaOrden({
               <Boton
                 ancho
                 onClick={() => void controlador.confirmar()}
-                disabled={controlador.ocupado}
+                disabled={controlador.enCierre}
               >
                 Confirmar mi orden
               </Boton>
@@ -135,7 +105,7 @@ export function HojaOrden({
                   ancho
                   variante="secundario"
                   onClick={() => void controlador.deshacer()}
-                  disabled={controlador.ocupado}
+                  disabled={controlador.enCierre}
                 >
                   Deshacer confirmación
                 </Boton>
@@ -256,7 +226,7 @@ function FilaItem({
 export function SesionGrupal({ estado, onAbrirPlatillo }: { estado: SesionEstado; onAbrirPlatillo?: (platilloId: string) => void }) {
   const [elegido, setElegido] = useState<string | null>(null);
   const idLista = useId();
-  // Un retirado ya no está en la mesa: no se pinta (el servidor aún lo manda en `miembros`).
+  // El servidor ya no manda a los retirados en `miembros` (T-3.2); este filtro es sólo defensa ante un estado desconocido.
   const visibles = estado.miembros.filter((m) => ESTADOS_EN_LA_MESA.includes(m.estado));
   const otro = visibles.find((m) => m.id === elegido) ?? null;
   return (
