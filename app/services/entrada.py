@@ -508,10 +508,22 @@ async def entrar(
     restaurante = await sesion.get(Restaurante, mesa.restaurante_id)
     if restaurante is None:  # la FK lo impide; por si acaso, el mismo 404
         raise servicio_sesion.no_encontrada()
+    vencidas: list[UUID] = []
     try:
-        return await _entrar(sesion, mesa, restaurante, invitado, alias, pase, momento)
+        return await _entrar(sesion, mesa, restaurante, invitado, alias, pase, momento, vencidas)
     except ErrorCarta:
         await sesion.rollback()  # suelta los candados; los detalles ya se armaron
+        if vencidas:
+            # La solicitud que ya no hacía falta (A3) se vence aunque la persona se quede
+            # fuera (cuenta cerrada, mesa llena…): si no, el `rollback()` la dejaba pendiente
+            # en la lista del personal y en su pantalla de espera (nano-ronda, B2).
+            await sesion.execute(
+                update(SolicitudEntrada)
+                .where(SolicitudEntrada.id.in_(vencidas), SolicitudEntrada.estado == "pendiente")
+                .values(vence_en=SolicitudEntrada.creada_en + timedelta(microseconds=1))
+                .execution_options(synchronize_session=False)
+            )
+            await sesion.commit()
         raise
 
 
@@ -523,6 +535,7 @@ async def _entrar(
     alias: str | None,
     pase: PaseSolicitud | None,
     momento: datetime,
+    vencidas: list[UUID],
 ) -> Entrada | Pendiente:
     solicitud = await _solicitud_del_pase(sesion, pase)
     aprobado = _pase_aprobado(solicitud)
@@ -541,6 +554,7 @@ async def _entrar(
                 await sesion.commit()
                 return Pendiente(fila, mesa, restaurante)
             _vencer(fila)
+            vencidas.append(fila.id)
         elif fila is not None and fila.estado == "aprobada":
             aprobado = _pase_aprobado(fila)  # se aprobó entretanto: se reanuda abajo
     if grupal is None:  # mesa libre fuera de horario

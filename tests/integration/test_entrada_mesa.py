@@ -1073,3 +1073,35 @@ async def test_si_la_aprueban_entre_la_lectura_y_el_candado_luis_no_queda_en_dos
     assert hecho
     assert isinstance(resultado, ErrorCarta) and resultado.codigo == "YA_EN_OTRA_MESA"
     assert await _miembros_de_la_mesa(mesa_real, ocho) == 0
+
+
+@pytest.mark.ac("AC-33.3", "AC-01.4")
+async def test_si_la_aprueban_mientras_vuelve_a_escanear_entra_como_el_miembro_aprobado(
+    mesa_real: MesaReal, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Nano-ronda, B4: Luis tiene la solicitud pendiente de la mesa y vuelve a escanearla; la
+    aprobación se confirma (en otra conexión) antes del candado. Entra como el miembro que
+    creó `aprobar` y la sesión no gana otro miembro."""
+    mesa = mesa_real.mesas[1]
+    pendiente = await _luis_pendiente_en(mesa_real, mesa)
+    original = entrada._sesion_de_la_mesa
+    aprobada: list[Any] = []
+
+    async def envuelta(s: AsyncSession, m: Mesa, momento: datetime, *, crear: bool) -> Any:
+        if m.id == mesa.id and not aprobada:
+            aprobada.append(None)  # antes de aprobar: su propia llamada va a la original
+            async with mesa_real.fabrica() as otra:
+                aprobada[0] = await entrada.aprobar(
+                    otra,
+                    mesa_real.restaurante_id,
+                    pendiente.solicitud.id,
+                    autor_personal(mesa_real.personal_id),
+                )
+        return await original(s, m, momento, crear=crear)
+
+    monkeypatch.setattr(entrada, "_sesion_de_la_mesa", envuelta)
+    resultado = await mesa_real.entrar(mesa, pase=pendiente.pase)
+    assert aprobada and aprobada[0] is not None
+    assert isinstance(resultado, entrada.Entrada), resultado
+    assert resultado.miembro.id == aprobada[0].miembro_id and resultado.reanudada
+    assert await _miembros_de_la_mesa(mesa_real, mesa) == 2  # Ana y Luis, sin fantasma
