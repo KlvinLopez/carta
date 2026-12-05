@@ -143,7 +143,10 @@ def cubo_de(direccion: Direccion) -> str:
 
 
 def ip_de_peticion(request: Request) -> str:
-    return ip_del_cliente(
+    """La IP de la petición para todo lo que decide por IP (límite, tope de líneas, `ip_hash`).
+    Si cae en `DIRECTO` lo anota el vigía (revisión de T-2.8, ronda 2, C1): así avisa también
+    cuando sólo llegan líneas o eventos, no sólo peticiones contadas en el límite."""
+    ip = ip_del_cliente(
         request.headers,
         request.client.host if request.client else None,
         *(
@@ -152,6 +155,9 @@ def ip_de_peticion(request: Request) -> str:
             if secreto is not None
         ),
     )
+    if ip == DIRECTO:
+        vigia_directo.anotar()
+    return ip
 
 
 class VigiaDirecto:
@@ -286,9 +292,6 @@ def contar(request: Request, *, solo_ip: bool = False) -> None:
     if invitado is not None:
         espera = por_token.intentar(str(invitado.miembro_id))
     else:
-        ip = ip_de_peticion(request)
-        if ip == DIRECTO:
-            vigia_directo.anotar()
-        espera = por_ip.intentar(ip)
+        espera = por_ip.intentar(ip_de_peticion(request))
     if espera is not None:
         raise demasiadas(espera)

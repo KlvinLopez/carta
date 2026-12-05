@@ -967,3 +967,40 @@ async def test_una_linea_que_arranca_a_tiempo_si_manda_hola(
     assert b'"evento":"hola"' in primero.replace(b" ", b"")
     await flujo.aclose()
     assert registro.total == 0
+
+
+async def test_el_reintento_espera_la_pausa(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Ronda 2 de T-2.8, C4 (M16): tras una relectura compartida fallida, la segunda espera
+    `PAUSA_TRAS_FALLO_S` antes de leer otra vez."""
+    monkeypatch.setattr(avisos, "PAUSA_TRAS_FALLO_S", 0.01)
+    sucesos: list[Any] = []
+    dormir = asyncio.sleep
+
+    async def espia(segundos: float, *args: Any, **kwargs: Any) -> Any:
+        sucesos.append(("pausa", segundos))
+        return await dormir(segundos, *args, **kwargs)
+
+    monkeypatch.setattr(avisos.asyncio, "sleep", espia)
+    r = uuid4()
+    nuevos = [uuid4() for _ in range(2)]
+
+    async def lector(_clave: UUID, *, de_la_base: bool = False) -> Any:
+        sucesos.append(("lectura", de_la_base))
+        if de_la_base and sucesos.count(("lectura", True)) == 1:
+            raise ConnectionError("la base no contesta")
+        return _foto(r, *nuevos) if de_la_base else _foto(r)
+
+    registro = _registro_con(lector)
+    clave = uuid4()
+    for miembro in nuevos:
+        _abrir_miembro(registro, clave, r, miembro)
+    registro.mesa.avisar(clave)
+    await esperar(lambda: not registro.mesa._tareas)
+    propios = [s for s in sucesos if s[0] == "lectura" or s == ("pausa", 0.01)]
+    assert propios == [
+        ("lectura", False),
+        ("lectura", True),
+        ("pausa", 0.01),
+        ("lectura", False),
+        ("lectura", True),
+    ]

@@ -304,7 +304,9 @@ def test_el_secreto_del_borde_no_es_trivial(nombre: str, valor: str) -> None:
 
 
 def test_con_ocho_caracteres_distintos_basta() -> None:
-    assert crear(ENTORNO="pruebas", SECRETO_DEL_BORDE="01234567" * 4).SECRETO_DEL_BORDE
+    # Al azar (ronda 2, C2): ocho caracteres distintos, repetidos hasta 32.
+    ocho = "".join(secrets.SystemRandom().sample("0123456789abcdef", 8))
+    assert crear(ENTORNO="pruebas", SECRETO_DEL_BORDE=ocho * 4).SECRETO_DEL_BORDE
 
 
 def test_el_nuevo_de_una_rotacion_es_opcional_y_no_sustituye_al_vigente() -> None:
@@ -342,3 +344,13 @@ def test_el_secreto_del_borde_nunca_sale_en_un_error_ni_en_repr() -> None:
         assert "CENTINELABORDE" not in texto
     s = crear(ENTORNO="pruebas", SECRETO_DEL_BORDE=centinela)
     assert "CENTINELABORDE" not in repr(s) + str(s) + str(s.model_dump())
+
+
+@pytest.mark.parametrize("entorno", ["pruebas", "staging", "produccion"])
+@pytest.mark.parametrize("valor", ["", "   "])
+def test_el_nuevo_vacio_equivale_a_ausente(entorno: str, valor: str) -> None:
+    """Ronda 2, B5 (M25): `SECRETO_DEL_BORDE_NUEVO` vaciado en el panel en vez de borrado no
+    tumba la API: es lo mismo que no tenerla."""
+    extra = {"SECRET_KEY": SECRETO_FUERTE, **R2_COMPLETO} if entorno != "pruebas" else {}
+    s = crear(ENTORNO=entorno, SECRETO_DEL_BORDE_NUEVO=valor, **extra)
+    assert s.SECRETO_DEL_BORDE_NUEVO is None

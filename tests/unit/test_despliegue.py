@@ -682,12 +682,50 @@ def test_guias_de_despliegue_no_traen_secretos() -> None:
             assert not otras, donde
 
 
-def test_caddy_no_registra_la_cabecera_del_borde_ni_la_ip() -> None:
-    """T-2.8 (revisión, B1): el log de acceso de Caddy escribe todas las cabeceras salvo Cookie
-    y Authorization; la cabecera secreta del borde y la IP del comensal se borran."""
+def test_caddy_no_registra_cabeceras_ni_el_codigo_de_mesa() -> None:
+    """T-2.8 (ronda 2, B4): el log de acceso de Caddy escribe todas las cabeceras salvo Cookie
+    y Authorization, y la URI entera. Se borran **todas** las cabeceras (la secreta del borde,
+    la IP del comensal en X-Forwarded-For, True-Client-Ip, Cf-Connecting-Ip y Cf-Pseudo-Ipv4, y
+    el Referer con la URL de la mesa) y la URI de la mesa se tacha como en `peticion.py`. Se
+    quedan `remote_ip` y `client_ip`, que 02 §12 permite. Validado con Caddy 2.11.9 (04 §11)."""
     texto = (RAIZ / "deploy" / "vps" / "Caddyfile").read_text(encoding="utf-8")
     sin_comentarios = "\n".join(linea.split("#", 1)[0] for linea in texto.splitlines())
     assert "format json" not in sin_comentarios, "sin filtro, las cabeceras van al log"
     assert "format filter" in sin_comentarios
-    for cabecera in ("X-Carta-Borde", "Cf-Connecting-Ip"):
-        assert f"request>headers>{cabecera} delete" in sin_comentarios, cabecera
+    assert "request>headers delete" in sin_comentarios
+    linea_uri = next(
+        linea.strip() for linea in sin_comentarios.splitlines() if "request>uri regexp" in linea
+    )
+    patron, reemplazo = re.findall(r'"([^"]*)"', linea_uri)
+    assert reemplazo == "/m/<codigo>"
+    compilado = re.compile(patron.replace("(?is)", ""), re.IGNORECASE | re.DOTALL)
+    codigo = "AbCdEfGhIjKlMnOpQrStUv"
+    for uri in (f"/m/{codigo}/menu", f"//M/{codigo}?x=1", "/m", f"/m/{codigo}"):
+        assert compilado.sub(reemplazo, uri) == "/m/<codigo>", uri
+    for uri in ("/manifest.webmanifest", "/menu", "/api/v1/p/menu/la-ceiba", "/admin/m/x"):
+        assert compilado.sub(reemplazo, uri) == uri, uri
+
+
+def test_la_guia_del_borde_genera_el_secreto_despues_de_todo_lo_que_se_copia() -> None:
+    """T-2.8 (ronda 2, B2): el secreto viaja en el portapapeles y cualquier copia posterior lo
+    sustituye. En el paso K, los bloques que generan el valor (`Set-Clipboard`, `pbcopy`) van
+    después de todo bloque que haya que copiar antes de pegarlo, y los nombres se escriben."""
+    guia = (RAIZ / "deploy" / "railway" / "README.md").read_text(encoding="utf-8")
+    seccion = guia[guia.index("## K. La cabecera secreta del borde") :]
+    siguiente = seccion.find("\n## ", 1)
+    seccion = seccion if siguiente == -1 else seccion[:siguiente]
+    hasta_pegar = seccion[: seccion.index("4. **Vacía el portapapeles")]
+    bloques = re.findall(r"```[a-z]*\n(.*?)```", hasta_pegar, re.DOTALL)
+    generan = [i for i, b in enumerate(bloques) if "Set-Clipboard" in b or "pbcopy" in b]
+    copian = [i for i, b in enumerate(bloques) if i not in generan]
+    assert generan, "la guía debe generar el valor"
+    assert copian, "la expresión de la regla se copia de la guía"
+    assert min(generan) > max(copian), "copiar después de generar sustituiría el secreto"
+    pegar = hasta_pegar.index("Pégalo en los dos sitios")
+    assert hasta_pegar.index("RandomNumberGenerator") < pegar
+    assert hasta_pegar.index("openssl rand -hex 32") < pegar
+    assert "escribe** el nombre `SECRETO_DEL_BORDE`" in hasta_pegar
+    assert "64 caracteres" in hasta_pegar[pegar:]
+    # La rotación espera a que el borde propague antes de quitar el valor viejo (B3).
+    rotacion = seccion[seccion.index("6. **Rotar el secreto") :]
+    assert rotacion.index("Espera unos minutos") < rotacion.index("⋮ → Delete")

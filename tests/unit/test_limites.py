@@ -9,6 +9,7 @@ Cloudflare) hace creíble `CF-Connecting-IP`. Sin ella todo va al cubo `DIRECTO`
 from __future__ import annotations
 
 import asyncio
+import secrets
 from typing import Any
 
 import pytest
@@ -284,7 +285,8 @@ def test_sin_client_ni_cabecera_la_ip_es_desconocida() -> None:
 # Revisión de T-2.8: rotación sin caída (C3) y aviso de un borde roto (B3)
 # ---------------------------------------------------------------------------
 
-NUEVO = "n" * 20 + "0123456789abcdefghij"
+# Al azar (ronda 2, C2): un literal del repositorio pasaría la validación de `Settings`.
+NUEVO = secrets.token_hex(32)
 
 
 def test_durante_una_rotacion_valen_el_vigente_y_el_nuevo() -> None:
@@ -351,3 +353,61 @@ def test_el_vigia_avisa_una_vez_por_periodo_sin_cabeceras_ni_ip(
             vigia.anotar()
         assert len(caplog.records) == 2
     assert "cabecera del borde" in caplog.records[0].getMessage()
+
+
+@pytest.mark.ac("AC-24.2")
+def test_ip_de_peticion_en_rotacion_acepta_vigente_y_nuevo(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Ronda 2, B1: en plena rotación valen los dos. Con `(NUEVO or VIEJO,)` el viejo caería en
+    el cubo directo y todo el borde, que aún manda el viejo, compartiría un cubo."""
+    monkeypatch.setattr(settings, "SECRETO_DEL_BORDE", SecretStr(SECRETO))
+    monkeypatch.setattr(settings, "SECRETO_DEL_BORDE_NUEVO", SecretStr(NUEVO))
+
+    def ip(valor: str, real: str) -> str:
+        alcance: dict[str, Any] = {
+            "type": "http",
+            "method": "GET",
+            "path": "/",
+            "headers": [(b"cf-connecting-ip", real.encode()), (b"x-carta-borde", valor.encode())],
+            "client": (PUBLICA, 1234),
+        }
+        return limites.ip_de_peticion(Request(alcance))
+
+    assert ip(SECRETO, OTRA) == OTRA
+    assert ip(NUEVO, "198.51.101.10") == "198.51.101.10"
+    assert ip(secrets.token_hex(32), OTRA) == DIRECTO
+
+
+def test_vaciar_reinicia_el_vigia(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Ronda 2, C4 (M12): `limites.vaciar()` olvida la cuenta y el último aviso del vigía."""
+    reloj = Reloj()
+    vigia = limites.VigiaDirecto(2, 300.0, reloj=reloj)
+    monkeypatch.setattr(limites, "vigia_directo", vigia)
+    for _ in range(5):
+        vigia.anotar()
+    assert vigia._ultimo_aviso is not None and len(vigia._ventana) == 1
+    limites.vaciar()
+    assert vigia._ultimo_aviso is None and len(vigia._ventana) == 0
+
+
+def test_ip_de_peticion_anota_en_el_vigia_solo_el_cubo_directo(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Ronda 2, C1: el vigía cuenta en `ip_de_peticion`, el único sitio donde se decide."""
+    anotadas: list[int] = []
+    monkeypatch.setattr(limites.vigia_directo, "anotar", lambda: anotadas.append(1))
+    monkeypatch.setattr(settings, "SECRETO_DEL_BORDE", SecretStr(SECRETO))
+    monkeypatch.setattr(settings, "SECRETO_DEL_BORDE_NUEVO", None)
+    alcance: dict[str, Any] = {
+        "type": "http",
+        "method": "GET",
+        "path": "/",
+        "headers": [(b"cf-connecting-ip", OTRA.encode())],
+        "client": (PUBLICA, 1234),
+    }
+    assert limites.ip_de_peticion(Request(alcance)) == DIRECTO
+    assert anotadas == [1]
+    alcance["headers"].append((b"x-carta-borde", SECRETO.encode()))
+    assert limites.ip_de_peticion(Request(alcance)) == OTRA
+    assert anotadas == [1]

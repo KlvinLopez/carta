@@ -19,6 +19,7 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy import text
 
+from app.api.publico import limites
 from app.core.config import settings
 from app.core.seguridad import Invitado, emitir_token_invitado, verificar_token_invitado
 from app.db import async_session
@@ -465,6 +466,36 @@ async def test_entrando_directo_rotar_cabeceras_no_cambia_el_cubo_de_lineas(
     finally:
         for linea in abiertas:
             await linea.cerrar()
+
+
+@pytest.mark.ac("AC-40.12")
+async def test_con_el_borde_roto_las_lineas_avisan_una_vez(
+    mesa: MesaConfirmada,
+    http: AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Ronda 2 de T-2.8, C1: con la regla del borde rota las líneas (con cookie, sin la
+    cabecera) comparten el cubo directo; al pasar el tope reciben 429 y el vigía deja **un**
+    `warning`, aunque ninguna pasó por el límite de peticiones. Con los topes reducidos (2
+    líneas por IP, aviso al pasar de 2) en vez de 300 y 100."""
+    monkeypatch.setattr(avisos, "MAX_POR_IP", 2)
+    activar_borde(monkeypatch)
+    tokens = [await entrar(http, mesa.codigo) for _ in range(3)]
+    # Después de entrar (las `entrar` también caen en el cubo directo y avisarían antes).
+    monkeypatch.setattr(limites, "vigia_directo", limites.VigiaDirecto(2))
+    with caplog.at_level("WARNING", logger="carta.limites"):
+        caplog.clear()
+        abiertas = [await LineaCruda(t).abrir() for t in tokens[:2]]
+        try:
+            assert [linea.estado for linea in abiertas] == [200, 200]
+            await _es_429(await LineaCruda(tokens[2]).abrir())
+        finally:
+            for linea in abiertas:
+                await linea.cerrar()
+    avisos_log = [r for r in caplog.records if r.name == "carta.limites"]
+    assert len(avisos_log) == 1
+    assert "cabecera del borde" in avisos_log[0].getMessage()
 
 
 @pytest.mark.ac("AC-40.12")
