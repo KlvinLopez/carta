@@ -23,9 +23,12 @@ from app.db.models import (
     Comanda,
     ComandaOrden,
     EstadoComanda,
+    ItemOrden,
     MarcaCiclo,
+    Mesa,
     MiembroSesion,
     OrdenPersonal,
+    Restaurante,
     SesionGrupal,
 )
 from app.services import orden
@@ -295,3 +298,43 @@ async def test_si_beto_era_el_ultimo_que_faltaba_al_salir_sale_la_comanda_de_ana
         .execution_options(populate_existing=True)
     )
     assert de_beto == "armando"
+
+
+# ---------------------------------------------------------------------------
+# Ronda de revisión (C5, C7)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.ac("AC-34.1")
+async def test_si_la_mesa_de_ana_se_da_de_baja_puede_escanear_otra(
+    cliente: AsyncClient, sesion: AsyncSession, ana: dict[str, Any]
+) -> None:
+    await sesion.execute(
+        update(Mesa).where(Mesa.codigo_publico == ana["siete"]).values(activa=False)
+    )
+    await sesion.commit()
+    r = await escanear(cliente, ana["ocho"], invitado=ana["token"])
+    assert r.status_code == 200, r.json()
+
+
+@pytest.mark.ac("AC-34.4")
+async def test_un_item_cancelado_por_el_personal_no_impide_salir(
+    cliente: AsyncClient, sesion: AsyncSession, ana: dict[str, Any], fabrica_personal: Any
+) -> None:
+    restaurante = await sesion.get(Restaurante, ana["restaurante_id"])
+    persona_id = (await fabrica_personal(restaurante)).id
+    await _comanda_de(sesion, ana, EstadoComanda.abierta)
+    await sesion.execute(
+        update(ItemOrden).values(
+            estado="cancelado_personal",
+            cancelado_en=datetime.now(UTC),
+            cancelado_por_personal_id=persona_id,
+        )
+    )
+    await sesion.execute(
+        update(Comanda).values(estado=EstadoComanda.atendida, atendida_en=datetime.now(UTC))
+    )
+    await sesion.commit()
+    servicio_sesion.cache_estados.vaciar()
+    r = await cliente.post(f"{P}/mesa/salir", headers=con_token(ana["token"]))
+    assert r.status_code == 204, r.json()

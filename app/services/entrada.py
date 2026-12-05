@@ -102,6 +102,11 @@ ESTADOS_CUENTA_CERRADA_MESA = ("cuenta_cerrada", "pagada")
 ESTADOS_MIEMBRO_LIBRE = (*ESTADOS_MIEMBRO_SIN_LUGAR, "pagada")
 # Una comanda que la cocina ya procesó: sus ítems vigentes son cargos validados (Spec 001 §4).
 ESTADOS_COMANDA_VALIDADA = ("atendida", "servida")
+# Tope duro de filas de `miembro_sesion` por sesión, en **todos** los estados (ronda de revisión,
+# A1): «entrar → salir» deja un retirado por vuelta y el tope de la mesa no los cuenta.
+# [Supuesto: 3 × el máximo de comensales (36 con 12); se ajusta con las filas por sesión, p99,
+# del piloto (04 §11, datos por conseguir).]
+FACTOR_FILAS_POR_SESION = 3
 DIAS: tuple[DiaSemana, ...] = ("lun", "mar", "mie", "jue", "vie", "sab", "dom")
 RETENCION_SOLICITUD = timedelta(hours=24)  # 03 §7
 LOTE_PURGA = 500
@@ -158,6 +163,10 @@ def _ocupada(restaurante: Restaurante) -> ErrorCarta:
 
 def _solicitud_no_encontrada() -> ErrorCarta:
     return ErrorCarta("SOLICITUD_NO_ENCONTRADA", "No encontramos esta solicitud.", 404)
+
+
+def _solicitud_vencida() -> ErrorCarta:
+    return ErrorCarta("SOLICITUD_VENCIDA", "Esta solicitud ya venció.", 409)
 
 
 def _sesion_no_vigente() -> ErrorCarta:
@@ -270,17 +279,23 @@ async def _sesion_de_la_mesa(
     raise servicio_sesion.sesion_cerrada()
 
 
-async def _en_lugar(sesion: AsyncSession, sesion_id: UUID) -> int:
-    return int(
-        await sesion.scalar(
-            select(func.count())
-            .select_from(MiembroSesion)
-            .where(
-                MiembroSesion.sesion_id == sesion_id,
-                MiembroSesion.estado.not_in(ESTADOS_MIEMBRO_SIN_LUGAR),
-            )
+async def _sin_lugar_para_otro(
+    sesion: AsyncSession, grupal: SesionGrupal, ajustes: AjusteRestaurante
+) -> bool:
+    """¿La mesa ya no admite a nadie más? En su máximo de comensales en lugar (AC-33.7) o en el
+    tope duro de filas de la sesión, contando retirados y flotantes (A1). Con la sesión
+    bloqueada."""
+    en_lugar, filas = (
+        await sesion.execute(
+            select(
+                func.count().filter(MiembroSesion.estado.not_in(ESTADOS_MIEMBRO_SIN_LUGAR)),
+                func.count(),
+            ).where(MiembroSesion.sesion_id == grupal.id)
         )
-        or 0
+    ).one()
+    return bool(
+        en_lugar >= ajustes.max_comensales
+        or filas >= FACTOR_FILAS_POR_SESION * ajustes.max_comensales
     )
 
 
@@ -339,60 +354,100 @@ class Pendiente:
         return PaseSolicitud(self.solicitud.id, self.mesa.id)
 
 
-async def _solicitud_previa(
-    sesion: AsyncSession, pase: PaseSolicitud | None, mesa: Mesa, momento: datetime
+async def _solicitud_del_pase(
+    sesion: AsyncSession, pase: PaseSolicitud | None
 ) -> SolicitudEntrada | None:
-    """La solicitud de la cookie si es de esta mesa y sigue pendiente, o si ya se aprobó."""
-    if pase is None or pase.mesa_id != mesa.id:
+    """La solicitud de la cookie `carta_solicitud` (de esta mesa o de otra): la fila cuyo id
+    y mesa coinciden con el pase, o `None`."""
+    if pase is None:
         return None
-    previa = await sesion.scalar(
-        select(SolicitudEntrada).where(
-            SolicitudEntrada.id == pase.solicitud_id, SolicitudEntrada.mesa_id == mesa.id
-        )
+    return await sesion.scalar(
+        select(SolicitudEntrada)
+        .where(SolicitudEntrada.id == pase.solicitud_id, SolicitudEntrada.mesa_id == pase.mesa_id)
+        .execution_options(populate_existing=True)
     )
-    if previa is None:
+
+
+def _pase_aprobado(solicitud: SolicitudEntrada | None) -> Invitado | None:
+    """El invitado que crea una solicitud aprobada (su miembro y su sesión), o `None`."""
+    if solicitud is None or solicitud.estado != "aprobada":
         return None
-    if previa.estado == "pendiente" and previa.vence_en > momento:
-        return previa
-    if previa.estado == "aprobada" and previa.miembro_id and previa.sesion_id:
-        return previa
-    return None
+    if solicitud.miembro_id is None or solicitud.sesion_id is None:
+        return None
+    return Invitado(solicitud.miembro_id, solicitud.sesion_id, solicitud.restaurante_id)
 
 
 async def _no_esta_en_otra_mesa(
-    sesion: AsyncSession, invitado: Invitado | None, mesa: Mesa
+    sesion: AsyncSession, candidatos: list[Invitado], mesa: Mesa
 ) -> None:
-    """409 `YA_EN_OTRA_MESA` si la cookie es de un comensal que sigue en otra mesa (AC-34.1)."""
-    if invitado is None:
-        return
-    fila = (
-        await sesion.execute(
-            select(Mesa.numero, Restaurante.nombre, Restaurante.slug)
-            .select_from(MiembroSesion)
-            .join(SesionGrupal, SesionGrupal.id == MiembroSesion.sesion_id)
-            .join(Mesa, Mesa.id == SesionGrupal.mesa_id)
-            .join(Restaurante, Restaurante.id == SesionGrupal.restaurante_id)
-            .where(
-                MiembroSesion.id == invitado.miembro_id,
-                MiembroSesion.sesion_id == invitado.sesion_id,
-                SesionGrupal.restaurante_id == invitado.restaurante_id,
-                SesionGrupal.estado.in_(ESTADOS_SESION_VIVA),
-                SesionGrupal.mesa_id != mesa.id,
-                MiembroSesion.estado.not_in(ESTADOS_MIEMBRO_LIBRE),
-                Mesa.activa.is_(True),
-                Restaurante.activo.is_(True),
+    """409 `YA_EN_OTRA_MESA` si alguno de los candidatos (la cookie de invitado o el miembro
+    de una solicitud aprobada de la cookie `carta_solicitud`, A5) es un comensal que sigue en
+    otra mesa viva sin pagar (AC-34.1)."""
+    for invitado in candidatos:
+        fila = (
+            await sesion.execute(
+                select(Mesa.numero, Restaurante.nombre, Restaurante.slug)
+                .select_from(MiembroSesion)
+                .join(SesionGrupal, SesionGrupal.id == MiembroSesion.sesion_id)
+                .join(Mesa, Mesa.id == SesionGrupal.mesa_id)
+                .join(Restaurante, Restaurante.id == SesionGrupal.restaurante_id)
+                .where(
+                    MiembroSesion.id == invitado.miembro_id,
+                    MiembroSesion.sesion_id == invitado.sesion_id,
+                    SesionGrupal.restaurante_id == invitado.restaurante_id,
+                    SesionGrupal.estado.in_(ESTADOS_SESION_VIVA),
+                    SesionGrupal.mesa_id != mesa.id,
+                    MiembroSesion.estado.not_in(ESTADOS_MIEMBRO_LIBRE),
+                    Mesa.activa.is_(True),
+                    Restaurante.activo.is_(True),
+                )
             )
+        ).first()
+        if fila is None:
+            continue
+        numero, nombre, slug = fila
+        raise ErrorCarta(
+            "YA_EN_OTRA_MESA",
+            f"Ya estás en la mesa {numero} de {nombre}.",
+            409,
+            {"mesa_numero": numero, "restaurante": {"nombre": nombre, "slug": slug}},
         )
-    ).first()
-    if fila is None:
-        return
-    numero, nombre, slug = fila
-    raise ErrorCarta(
-        "YA_EN_OTRA_MESA",
-        f"Ya estás en la mesa {numero} de {nombre}.",
-        409,
-        {"mesa_numero": numero, "restaurante": {"nombre": nombre, "slug": slug}},
+
+
+async def _miembro_en_lugar(
+    sesion: AsyncSession, candidato: Invitado | None, grupal: SesionGrupal
+) -> MiembroSesion | None:
+    """El miembro del candidato si es de **esta** sesión y sigue en la mesa (compara miembro y
+    sesión, nunca sólo la sesión: A3)."""
+    if candidato is None or candidato.sesion_id != grupal.id:
+        return None
+    return await sesion.scalar(
+        select(MiembroSesion).where(
+            MiembroSesion.id == candidato.miembro_id,
+            MiembroSesion.sesion_id == grupal.id,
+            MiembroSesion.estado.not_in(ESTADOS_MIEMBRO_SIN_LUGAR),
+        )
     )
+
+
+async def _soltar_solicitud_de_otra_mesa(
+    sesion: AsyncSession, solicitud: SolicitudEntrada | None, mesa: Mesa, momento: datetime
+) -> None:
+    """Quien entra a esta mesa con una solicitud **pendiente** de otra la deja vencida en la
+    misma transacción (A5: si después se aprobara, quedaría en dos mesas). La solicitud se
+    bloquea después de la sesión, como en `aprobar`. Sin estado `cancelada` en la base, vence
+    poniendo `vence_en` en este instante (después de `creada_en`, `ck_solicitud_vence`)."""
+    if solicitud is None or solicitud.mesa_id == mesa.id:
+        return
+    fila = await sesion.scalar(
+        select(SolicitudEntrada)
+        .where(SolicitudEntrada.id == solicitud.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if fila is None or fila.estado != "pendiente" or fila.vence_en <= momento:
+        return
+    fila.vence_en = max(momento, fila.creada_en + timedelta(microseconds=1))
 
 
 async def entrar(
@@ -431,39 +486,42 @@ async def _entrar(
     pase: PaseSolicitud | None,
     momento: datetime,
 ) -> Entrada | Pendiente:
-    # Una mesa a la vez se mira con la cookie de invitado que trae, antes que la solicitud.
-    await _no_esta_en_otra_mesa(sesion, invitado, mesa)
-    previa = await _solicitud_previa(sesion, pase, mesa, momento)
-    if previa is not None and previa.estado == "pendiente":
-        return Pendiente(previa, mesa, restaurante)
-    if previa is not None and (invitado is None or invitado.sesion_id != previa.sesion_id):
-        assert previa.miembro_id is not None and previa.sesion_id is not None
-        invitado = Invitado(previa.miembro_id, previa.sesion_id, restaurante.id)
+    solicitud = await _solicitud_del_pase(sesion, pase)
+    aprobado = _pase_aprobado(solicitud)
+    # Una mesa a la vez, con la cookie de invitado y con el miembro de una solicitud aprobada.
+    await _no_esta_en_otra_mesa(sesion, [c for c in (invitado, aprobado) if c], mesa)
+    if (
+        solicitud is not None
+        and solicitud.mesa_id == mesa.id
+        and solicitud.estado == "pendiente"
+        and solicitud.vence_en > momento
+    ):
+        return Pendiente(solicitud, mesa, restaurante)  # F3-4: la misma, sin crear otra
     abierto = en_horario(restaurante.horarios, restaurante.zona_horaria, momento)
     ajustes = await _ajustes(sesion, restaurante.id)
     grupal, _ = await _sesion_de_la_mesa(sesion, mesa, momento, crear=abierto)
     if grupal is None:  # mesa libre fuera de horario
+        await _soltar_solicitud_de_otra_mesa(sesion, solicitud, mesa, momento)
         return await _pedir(
             sesion, mesa, restaurante, None, "fuera_de_horario", alias, ajustes, momento
         )
 
-    if invitado is not None and invitado.sesion_id == grupal.id:
-        miembro = await sesion.scalar(
-            select(MiembroSesion).where(
-                MiembroSesion.id == invitado.miembro_id,
-                MiembroSesion.sesion_id == grupal.id,
-                MiembroSesion.estado.not_in(ESTADOS_MIEMBRO_SIN_LUGAR),
-            )
-        )
-        if miembro is not None:  # AC-01.4: siempre, aunque esté cerrada o llena
-            grupal.ultima_actividad_en = momento
-            await sesion.commit()
-            servicio_sesion.cache_estados.invalidar(grupal.id)
-            return Entrada(grupal, miembro, mesa, restaurante, reanudada=True)
+    # Reanudar (AC-01.4), decidido con la sesión viva en la mano (A3): primero la cookie de
+    # invitado; si no, el miembro de la solicitud aprobada de esta sesión. Siempre, aunque la
+    # mesa esté cerrada, llena o fuera de horario.
+    miembro = await _miembro_en_lugar(sesion, invitado, grupal)
+    if miembro is None:
+        miembro = await _miembro_en_lugar(sesion, aprobado, grupal)
+    if miembro is not None:
+        await _soltar_solicitud_de_otra_mesa(sesion, solicitud, mesa, momento)
+        grupal.ultima_actividad_en = momento
+        await sesion.commit()
+        servicio_sesion.cache_estados.invalidar(grupal.id)
+        return Entrada(grupal, miembro, mesa, restaurante, reanudada=True)
 
     if grupal.estado in ESTADOS_CUENTA_CERRADA_MESA:
         raise _candado(restaurante)
-    if await _en_lugar(sesion, grupal.id) >= ajustes.max_comensales:
+    if await _sin_lugar_para_otro(sesion, grupal, ajustes):
         raise _llena(restaurante)
     motivo: Motivo | None = None
     if grupal.entrada_cerrada:
@@ -471,17 +529,9 @@ async def _entrar(
     # Gancho de T-3.12: con la mesa 2 h en rojo (`rojo_aprobacion_min`), `motivo = "rojo"`.
     elif not abierto:
         motivo = "fuera_de_horario"
-    if motivo is not None or not abierto:
-        return await _pedir(
-            sesion,
-            mesa,
-            restaurante,
-            grupal.id,
-            motivo or "fuera_de_horario",
-            alias,
-            ajustes,
-            momento,
-        )
+    await _soltar_solicitud_de_otra_mesa(sesion, solicitud, mesa, momento)
+    if motivo is not None:
+        return await _pedir(sesion, mesa, restaurante, grupal.id, motivo, alias, ajustes, momento)
     miembro = await _miembro_nuevo(sesion, grupal, momento)
     grupal.ultima_actividad_en = momento
     await sesion.commit()
@@ -563,14 +613,17 @@ class EstadoSolicitud:
     estado: str  # el de la fila, o `vencida` si sigue pendiente después de `vence_en`
     mesa_numero: int
     restaurante: Restaurante
+    # El miembro de la solicitud aprobada sigue en la mesa y su sesión sigue viva.
+    miembro_vigente: bool = False
 
     @property
     def invitado(self) -> Invitado | None:
-        """Aprobada: el pase de invitado del miembro que se creó al aprobarla."""
-        s = self.solicitud
-        if self.estado != "aprobada" or s.miembro_id is None or s.sesion_id is None:
+        """Aprobada: el pase de invitado del miembro que se creó al aprobarla, **sólo** si ese
+        miembro sigue en la mesa y su sesión viva (A2: a un retirado, o con la mesa ya
+        cerrada, no se le vuelve a emitir). El cuerpo puede seguir diciendo `aprobada`."""
+        if self.estado != "aprobada" or not self.miembro_vigente:
             return None
-        return Invitado(s.miembro_id, s.sesion_id, s.restaurante_id)
+        return _pase_aprobado(self.solicitud)
 
 
 async def estado_de_solicitud(
@@ -600,7 +653,22 @@ async def estado_de_solicitud(
     estado = solicitud.estado
     if estado == "pendiente" and solicitud.vence_en <= momento:
         estado = "vencida"
-    return EstadoSolicitud(solicitud, estado, numero, restaurante)
+    vigente = False
+    aprobado = _pase_aprobado(solicitud)
+    if aprobado is not None:
+        vigente = (
+            await sesion.scalar(
+                select(MiembroSesion.id)
+                .join(SesionGrupal, SesionGrupal.id == MiembroSesion.sesion_id)
+                .where(
+                    MiembroSesion.id == aprobado.miembro_id,
+                    MiembroSesion.sesion_id == aprobado.sesion_id,
+                    MiembroSesion.estado.not_in(ESTADOS_MIEMBRO_SIN_LUGAR),
+                    SesionGrupal.estado.in_(ESTADOS_SESION_VIVA),
+                )
+            )
+        ) is not None
+    return EstadoSolicitud(solicitud, estado, numero, restaurante, vigente)
 
 
 # ---------------------------------------------------------------------------
@@ -642,7 +710,7 @@ async def _solicitud_para_resolver(
     if solicitud.estado != "pendiente":
         raise ErrorCarta("SOLICITUD_RESUELTA", "Esta solicitud ya se resolvió.", 409)
     if solicitud.vence_en <= momento:
-        raise ErrorCarta("SOLICITUD_VENCIDA", "Esta solicitud ya venció.", 409)
+        raise _solicitud_vencida()
     return solicitud
 
 
@@ -683,14 +751,22 @@ async def aprobar(
         if mesa is None or restaurante is None or not restaurante.activo:
             raise _solicitud_no_encontrada()
         # Orden de candados: sesión y después solicitud, como `entrar` (sesión y después
-        # el candado consultivo de las solicitudes).
-        grupal, _ = await _sesion_de_la_mesa(sesion, mesa, momento, crear=True)
-        assert grupal is not None
+        # el candado consultivo de las solicitudes). Sólo se abre la mesa para una solicitud
+        # que se pidió con la mesa libre (fuera de horario).
+        grupal, _ = await _sesion_de_la_mesa(sesion, mesa, momento, crear=vista.sesion_id is None)
         solicitud = await _solicitud_para_resolver(sesion, restaurante_id, solicitud_id, momento)
+        if solicitud.sesion_id is not None and (grupal is None or grupal.id != solicitud.sesion_id):
+            # A4: se pidió para una sesión que ya se cerró; no entra a la del grupo siguiente,
+            # que nunca la vio. Queda vencida (se confirma antes de responder el 409).
+            solicitud.estado = "vencida"
+            solicitud.resuelta_en = max(momento, solicitud.creada_en + timedelta(microseconds=1))
+            await sesion.commit()
+            raise _solicitud_vencida()
+        assert grupal is not None
         if grupal.estado in ESTADOS_CUENTA_CERRADA_MESA:
             raise _candado(restaurante)
         ajustes = await _ajustes(sesion, restaurante_id)
-        if await _en_lugar(sesion, grupal.id) >= ajustes.max_comensales:
+        if await _sin_lugar_para_otro(sesion, grupal, ajustes):
             raise _llena(restaurante)
         miembro = await _miembro_nuevo(sesion, grupal, momento, alias=solicitud.alias)
         _resolver(solicitud, "aprobada", autor, momento)
@@ -843,23 +919,21 @@ async def salir(sesion: AsyncSession, invitado: Invitado, *, ahora: datetime | N
 
 
 async def _tiene_cargos_validados(sesion: AsyncSession, miembro_id: UUID) -> bool:
-    """¿Responde por algún ítem vigente de una comanda que la cocina ya atendió?"""
-    return bool(
-        await sesion.scalar(
-            select(
-                select(RepartoCargo.id)
-                .join(ItemOrden, ItemOrden.id == RepartoCargo.item_id)
-                .join(ComandaOrden, ComandaOrden.orden_id == ItemOrden.orden_id)
-                .join(Comanda, Comanda.id == ComandaOrden.comanda_id)
-                .where(
-                    RepartoCargo.miembro_id == miembro_id,
-                    ItemOrden.estado == "vigente",
-                    Comanda.estado.in_(ESTADOS_COMANDA_VALIDADA),
-                )
-                .exists()
-            )
+    """¿Responde por algún ítem vigente de una comanda que la cocina ya atendió? Lee las
+    comandas de sus ítems con `FOR SHARE` (B1): si la cocina la está marcando `atendida` sin
+    haber confirmado, esto espera y decide con el estado final, no con el de antes."""
+    estados = (
+        await sesion.scalars(
+            select(Comanda.estado)
+            .join(ComandaOrden, ComandaOrden.comanda_id == Comanda.id)
+            .join(ItemOrden, ItemOrden.orden_id == ComandaOrden.orden_id)
+            .join(RepartoCargo, RepartoCargo.item_id == ItemOrden.id)
+            .where(RepartoCargo.miembro_id == miembro_id, ItemOrden.estado == "vigente")
+            .with_for_update(read=True, of=Comanda)
+            .execution_options(populate_existing=True)
         )
-    )
+    ).all()
+    return any(str(getattr(e, "value", e)) in ESTADOS_COMANDA_VALIDADA for e in estados)
 
 
 # ---------------------------------------------------------------------------

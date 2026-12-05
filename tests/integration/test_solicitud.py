@@ -15,6 +15,7 @@ from uuid import UUID
 import jwt
 import pytest
 from httpx import AsyncClient
+from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.publico import limites
@@ -26,7 +27,7 @@ from app.core.seguridad import (
     emitir_token_solicitud,
     verificar_token_invitado,
 )
-from app.db.models import MiembroSesion
+from app.db.models import Mesa, MiembroSesion, Restaurante, SolicitudEntrada
 from app.services import entrada
 from tests.entrada_pruebas import (
     autor_personal,
@@ -243,3 +244,56 @@ async def test_una_solicitud_aprobada_no_salta_la_regla_de_una_mesa_a_la_vez(
     assert respuesta.status_code == 409
     assert respuesta.json()["error"]["codigo"] == "YA_EN_OTRA_MESA"
     assert respuesta.json()["error"]["detalles"]["mesa_numero"] == 8
+
+
+# ---------------------------------------------------------------------------
+# Ronda de revisión (C2, C7, C10)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.ac("AC-33.2", "AC-34.1")
+async def test_la_cookie_de_una_solicitud_de_otra_mesa_no_se_recupera_al_escanear(
+    cliente: AsyncClient, sesion: AsyncSession, luis: dict[str, Any]
+) -> None:
+    """Luis pidió la mesa 7; con esa cookie escanea la 8 (libre, sin entrada cerrada): entra a
+    la 8 como persona nueva, no se crea nada en la 8 y la de la 7 queda vencida (A5)."""
+    otra = await escanear(cliente, luis["otra"], solicitud=luis["cookie"])
+    assert otra.status_code == 200
+    [de_la_siete] = await solicitudes_de(sesion, luis["mesa_id"])
+    assert de_la_siete.vence_en <= datetime.now(UTC)
+    assert await solicitudes_de(sesion, luis["otra_mesa_id"]) == []
+
+
+@pytest.mark.ac("AC-33.2", "AC-33.4")
+async def test_escanear_con_la_cookie_de_una_solicitud_vencida_no_la_resucita(
+    cliente: AsyncClient, sesion: AsyncSession, luis: dict[str, Any]
+) -> None:
+    await sesion.execute(
+        update(SolicitudEntrada)
+        .where(SolicitudEntrada.id == luis["solicitud_id"])
+        .values(
+            creada_en=datetime.now(UTC) - timedelta(minutes=11),
+            vence_en=datetime.now(UTC) - timedelta(minutes=1),
+        )
+    )
+    await sesion.commit()
+    otra = await escanear(cliente, luis["codigo"], solicitud=luis["cookie"])
+    # Sin alias no se crea otra: pide el nombre; la vencida no vuelve a ser la de Luis.
+    assert otra.status_code == 409
+    assert otra.json()["error"]["codigo"] == "SOLICITUD_NECESARIA"
+
+
+@pytest.mark.ac("AC-33.2")
+@pytest.mark.parametrize("que", ["mesa", "restaurante"])
+async def test_con_la_mesa_o_el_restaurante_dados_de_baja_la_solicitud_es_404(
+    cliente: AsyncClient, sesion: AsyncSession, luis: dict[str, Any], que: str
+) -> None:
+    if que == "mesa":
+        await sesion.execute(update(Mesa).where(Mesa.id == luis["mesa_id"]).values(activa=False))
+    else:
+        await sesion.execute(
+            update(Restaurante).where(Restaurante.id == luis["restaurante_id"]).values(activo=False)
+        )
+    await sesion.commit()
+    r = await cliente.get(f"{P}/solicitud", headers=cookies(solicitud=luis["cookie"]))
+    assert r.status_code == 404

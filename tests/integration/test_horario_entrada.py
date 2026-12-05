@@ -248,3 +248,15 @@ async def test_por_http_con_pedir_aprobacion_queda_la_solicitud_y_el_menu(
     assert (
         await cliente.get(f"{P}/menu/{respuesta.json()['restaurante_slug']}")
     ).status_code == 200
+
+
+@pytest.mark.ac("AC-38.5")
+@pytest.mark.parametrize(
+    ("hora", "abierto"),
+    [("08:59", False), ("09:00", True), ("21:59", True), ("22:00", False)],
+)
+def test_un_tramo_del_mismo_dia_abre_en_la_apertura_y_cierra_en_el_cierre(
+    hora: str, abierto: bool
+) -> None:
+    h = horario("09:00", "22:00")
+    assert entrada.en_horario(h, "America/Mexico_City", en_cdmx(2, hora)) is abierto
