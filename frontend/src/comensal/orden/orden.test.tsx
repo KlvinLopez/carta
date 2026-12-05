@@ -78,7 +78,7 @@ describe('mi orden', () => {
     await u.click(screen.getByRole('button', { name: 'Ver mi orden' }));
     orden.fallarUnaVez('quitar', errorSimulado(503, 'SERVICIO_NO_DISPONIBLE'));
     await u.click(await screen.findByRole('button', { name: 'Quitar' }));
-    await screen.findByRole('alert');
+    await within(screen.getByRole('dialog')).findByRole('alert');
     expect(screen.getByTestId('subtotal')).toHaveTextContent('$145.00');
     await u.click(screen.getByRole('button', { name: 'Quitar' }));
     await waitFor(() => expect(screen.queryByTestId('subtotal')).toHaveTextContent('$0.00'));
@@ -92,7 +92,7 @@ describe('mi orden', () => {
     await screen.findByTestId('subtotal');
     orden.cambiarPrecio(PLATILLO_A, 160);
     await u.click(screen.getByRole('button', { name: 'Agregar uno de Guacamole de la casa' }));
-    const aviso = await screen.findByRole('alert');
+    const aviso = await within(screen.getByRole('dialog')).findByRole('alert');
     expect(aviso).toHaveTextContent('Guacamole de la casa cambió de $145.00 a $160.00');
     expect(screen.getByTestId('subtotal')).toHaveTextContent('$320.00');
   });
@@ -275,7 +275,7 @@ describe('errores de la orden', () => {
     orden.fallarUnaVez('agregar', errorSimulado(409, 'CUENTA_CERRADA', 'Cuenta cerrada.'));
     await u.click(await screen.findByRole('button', { name: /^Agregar a mi orden/ }));
     await u.click(screen.getByRole('button', { name: 'Ver mi orden' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('cuenta de la mesa ya se cerró');
+    expect(await within(screen.getByRole('dialog')).findByRole('alert')).toHaveTextContent('cuenta de la mesa ya se cerró');
   });
 
   it('sin conexión se avisa que la orden queda guardada en el teléfono', async () => {
@@ -283,7 +283,7 @@ describe('errores de la orden', () => {
     orden.fallarUnaVez('agregar', errorSimulado(0, 'SIN_RED', 'Sin conexión.'));
     await u.click(await screen.findByRole('button', { name: /^Agregar a mi orden/ }));
     await u.click(screen.getByRole('button', { name: 'Ver mi orden' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Sin conexión');
+    expect(await within(screen.getByRole('dialog')).findByRole('alert')).toHaveTextContent('Sin conexión');
   });
 });
 

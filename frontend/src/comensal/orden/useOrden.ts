@@ -26,6 +26,8 @@ export type AvisoOrden =
   | {
       tipo: "precio";
       cambios: { nombre: string; antes: number; ahora: number }[];
+      /** El cambio llegó en la respuesta de confirmar: la orden ya salió con el precio nuevo. */
+      confirmada?: boolean;
     };
 
 export interface PropsUseOrden {
@@ -103,6 +105,8 @@ export function useOrden({
   );
   const [aviso, setAviso] = useState<AvisoOrden | null>(null);
   const [ocupado, setOcupado] = useState(false);
+  /** Hay una confirmación o un deshacer en vuelo (B3: guardar una nota no deshabilita «Confirmar»). */
+  const [enCierre, setEnCierre] = useState(0);
   // C5: el enfriamiento de la llamada sobrevive a recargar (el servidor sigue limitando); `sessionStorage`, por sesión.
   const claveLlamadaGuardada = sesionId ? `carta:llamada:v1:${sesionId}` : null;
   const [llamadaHasta, setLlamadaHastaCrudo] = useState<number | null>(null);
@@ -182,11 +186,26 @@ export function useOrden({
   // viejos; la respuesta de la escritura (o el siguiente aviso) lo corrige, y por eso no se descarta aquí.
   const deLaMesa = estado?.mi_orden ?? null;
   const huellaMesa = estado && estado.mi_orden !== undefined ? JSON.stringify(estado.mi_orden) : null;
+  /** Lo último que dijo el canal mientras había una acción en vuelo: se aplica cuando la última termina. */
+  const canalPendiente = useRef<{ orden: MiOrden | null } | null>(null);
+  const aplicarCanal = useCallback(
+    (nueva: MiOrden | null) => {
+      const cambios = nueva ? preciosCambiados(ordenRef.current, nueva) : [];
+      poner(nueva);
+      if (cambios.length > 0) setAviso({ tipo: "precio", cambios });
+    },
+    [poner],
+  );
   useEffect(() => {
-    if (huellaMesa === null || enVuelo.current > 0) return;
-    const cambios = deLaMesa ? preciosCambiados(ordenRef.current, deLaMesa) : [];
-    poner(deLaMesa);
-    if (cambios.length > 0) setAviso({ tipo: 'precio', cambios });
+    if (huellaMesa === null) return;
+    // B1: con una acción en vuelo el aviso no se descarta (no vuelve a llegar hasta el siguiente cambio de la mesa): se
+    // guarda y se aplica cuando la última acción termina. El canal gana a la respuesta: un aviso se emite después de un
+    // `commit` y su lectura es posterior a él, así que como mínimo es tan nuevo como la escritura que acaba de responder.
+    if (enVuelo.current > 0) {
+      canalPendiente.current = { orden: deLaMesa };
+      return;
+    }
+    aplicarCanal(deLaMesa);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `huellaMesa` es la huella de `deLaMesa`
   }, [huellaMesa]);
 
@@ -235,7 +254,7 @@ export function useOrden({
    * (cualquier cambio de la orden la vuelve otra confirmación).
    */
   const accion = useCallback(
-    (llamar: () => Promise<MiOrden>, optimista?: MiOrden, { reinicia = true, alFallar, sobrePlatillo = false }: { reinicia?: boolean; alFallar?: (error: unknown) => void; sobrePlatillo?: boolean } = {}): Promise<boolean> => {
+    (llamar: () => Promise<MiOrden>, optimista?: MiOrden, { reinicia = true, alFallar, sobrePlatillo = false, confirmando = false }: { reinicia?: boolean; alFallar?: (error: unknown) => void; sobrePlatillo?: boolean; confirmando?: boolean } = {}): Promise<boolean> => {
       enVuelo.current += 1;
       setOcupado(true);
       setAviso(null);
@@ -248,7 +267,7 @@ export function useOrden({
           servidorRef.current = nueva;
           if (enVuelo.current === 1) {
             poner(nueva);
-            if (cambios.length > 0) setAviso({ tipo: 'precio', cambios });
+            if (cambios.length > 0) setAviso({ tipo: 'precio', cambios, confirmada: confirmando });
           }
           return true;
         } catch (error) {
@@ -258,13 +277,18 @@ export function useOrden({
           return false;
         } finally {
           enVuelo.current -= 1;
-          if (enVuelo.current === 0) setOcupado(false);
+          if (enVuelo.current === 0) {
+            setOcupado(false);
+            const pendiente = canalPendiente.current;
+            canalPendiente.current = null;
+            if (pendiente) aplicarCanal(pendiente.orden);
+          }
         }
       });
       cola.current = turno;
       return turno;
     },
-    [poner, fallar],
+    [poner, fallar, aplicarCanal],
   );
 
   const agregar = useCallback(
@@ -322,21 +346,28 @@ export function useOrden({
     // La misma clave en cada reintento de esta confirmación: un doble toque o un corte no la duplican.
     claveConfirmar.current ??= nuevaClave();
     const clave = claveConfirmar.current;
+    setEnCierre((n) => n + 1);
     const ok = await accion(() => servicio.confirmar(clave), undefined, {
       reinicia: false,
+      confirmando: true,
       // Sólo un fallo transitorio conserva la clave: un 4xx definitivo es otra confirmación en el siguiente intento.
       alFallar: (error) => {
         if (!esTransitorio(error)) claveConfirmar.current = null;
       },
     });
+    setEnCierre((n) => n - 1);
     if (ok) claveConfirmar.current = null;
     return ok;
   }, [accion, servicio]);
 
-  const deshacer = useCallback(
-    () => accion(() => servicio.deshacer()),
-    [accion, servicio],
-  );
+  const deshacer = useCallback(async () => {
+    setEnCierre((n) => n + 1);
+    try {
+      return await accion(() => servicio.deshacer());
+    } finally {
+      setEnCierre((n) => n - 1);
+    }
+  }, [accion, servicio]);
 
   // Llamar al mesero: una por minuto, con la cuenta atrás a la vista (AC-12.3).
   useEffect(() => {
@@ -389,6 +420,7 @@ export function useOrden({
     orden,
     cantidad,
     ocupado,
+    enCierre: enCierre > 0,
     aviso,
     descartarAviso: () => setAviso(null),
     agregar,

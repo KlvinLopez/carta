@@ -27,6 +27,8 @@ export interface PropsPlatilloVista {
   onAgregar?: (platilloId: string, cantidad: number) => Promise<boolean>;
   /** Abre la hoja «Mi orden» sin salir del detalle. */
   onVerOrden?: () => void;
+  /** El aviso de la orden (texto) para mostrar en el pie cuando agregar falla: la hoja de la orden suele estar cerrada. */
+  avisoOrden?: string | null;
   /** «Volver al menú»: el botón de la pantalla. */
   onVolver: () => void;
 }
@@ -36,7 +38,7 @@ export interface PropsPlatilloVista {
  * con la `key` de la navegación): un `dish_view` por instancia, sólo cuando se sabe que el platillo
  * existe, y nunca por render ni por el doble efecto de StrictMode.
  */
-export function PlatilloVista({ id, servicio, enMemoria = null, analitica, onAgregar, onVerOrden, onVolver }: PropsPlatilloVista) {
+export function PlatilloVista({ id, servicio, enMemoria = null, analitica, onAgregar, onVerOrden, avisoOrden, onVolver }: PropsPlatilloVista) {
   const { estado, reintentar } = usePlatillo({ id, servicio, enMemoria });
   const cola = useMemo(() => analitica ?? analiticaDelComensal(), [analitica]);
   const registrado = useRef(false);
@@ -58,7 +60,7 @@ export function PlatilloVista({ id, servicio, enMemoria = null, analitica, onAgr
       </PantallaError>
     );
   }
-  return <DetalleListo platillo={estado.platillo} aviso={estado.aviso} onReintentar={reintentar} onAgregar={onAgregar} onVerOrden={onVerOrden} onVolver={onVolver} />;
+  return <DetalleListo platillo={estado.platillo} aviso={estado.aviso} onReintentar={reintentar} onAgregar={onAgregar} onVerOrden={onVerOrden} avisoOrden={avisoOrden} onVolver={onVolver} />;
 }
 
 /** La capa sobre el menú: pantalla completa, con su propio desplazamiento (el del menú no se toca). */
@@ -171,7 +173,7 @@ function AvisoReintento({ aviso, onReintentar }: { aviso: AvisoDetalle; onReinte
   );
 }
 
-function DetalleListo({ platillo, aviso, onReintentar, onAgregar, onVerOrden, onVolver }: { platillo: PlatilloVisto; aviso: AvisoDetalle | null; onReintentar: () => void; onAgregar?: PropsPlatilloVista['onAgregar']; onVerOrden?: () => void; onVolver: () => void }) {
+function DetalleListo({ platillo, aviso, onReintentar, onAgregar, onVerOrden, avisoOrden, onVolver }: { platillo: PlatilloVisto; aviso: AvisoDetalle | null; onReintentar: () => void; onAgregar?: PropsPlatilloVista['onAgregar']; onVerOrden?: () => void; avisoOrden?: string | null; onVolver: () => void }) {
   const titulo = useFocoEnTitulo();
   const agotado = !platillo.disponible;
   const alergenos = platillo.alergenos.map(nombreDeClave);
@@ -226,15 +228,16 @@ function DetalleListo({ platillo, aviso, onReintentar, onAgregar, onVerOrden, on
       </article>
 
       {/* Fijo abajo en todas las pantallas (decisión de Calvin del 12 de noviembre): nunca queda bajo el pliegue. */}
-      {!agotado && <PieAgregar platilloId={platillo.id} precio={Number(platillo.precio)} onAgregar={onAgregar} onVerOrden={onVerOrden} />}
+      {!agotado && <PieAgregar platilloId={platillo.id} precio={Number(platillo.precio)} onAgregar={onAgregar} onVerOrden={onVerOrden} avisoOrden={avisoOrden} />}
     </Pantalla>
   );
 }
 
-function PieAgregar({ platilloId, precio, onAgregar, onVerOrden }: { platilloId: string; precio: number; onAgregar?: PropsPlatilloVista['onAgregar']; onVerOrden?: () => void }) {
+function PieAgregar({ platilloId, precio, onAgregar, onVerOrden, avisoOrden }: { platilloId: string; precio: number; onAgregar?: PropsPlatilloVista['onAgregar']; onVerOrden?: () => void; avisoOrden?: string | null }) {
   const [cantidad, setCantidad] = useState(1);
   const [agregado, setAgregado] = useState(false);
   const [enCurso, setEnCurso] = useState(false);
+  const [fallo, setFallo] = useState(false);
   const cambiar = (n: number) => {
     setAgregado(false);
     setCantidad(n);
@@ -242,9 +245,11 @@ function PieAgregar({ platilloId, precio, onAgregar, onVerOrden }: { platilloId:
   const agregar = async () => {
     if (!onAgregar || enCurso) return;
     setEnCurso(true);
+    setFallo(false);
     const ok = await onAgregar(platilloId, cantidad);
     setEnCurso(false);
     setAgregado(ok);
+    setFallo(!ok);
     if (ok) setCantidad(1);
   };
   const total = Number.isFinite(precio) ? cantidad * precio : null;
@@ -264,6 +269,11 @@ function PieAgregar({ platilloId, precio, onAgregar, onVerOrden }: { platilloId:
       <Boton ancho disabled={!onAgregar || enCurso} className={ordenEstilos.pieAgregar} onClick={() => void agregar()}>
         {onAgregar ? `Agregar a mi orden${total !== null ? ` · ${formatearPrecio(total)}` : ''}` : 'Agregar a mi orden · Pronto'}
       </Boton>
+      {fallo && avisoOrden && (
+        <p className={ordenEstilos.avisoPie} role="alert">
+          {avisoOrden}
+        </p>
+      )}
       {agregado && (
         <p className={ordenEstilos.agregado} role="status">
           Agregado a tu orden

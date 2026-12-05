@@ -15,6 +15,7 @@ import { almacenOrdenLocal, type AlmacenOrden } from './orden/almacenOrden';
 import { BarraOrden } from './orden/BarraOrden';
 import { HojaOrden } from './orden/HojaOrden';
 import { servicioOrdenReal, type ServicioOrden } from './orden/servicioOrden';
+import { textoDeAviso } from './orden/textos';
 import { useOrden } from './orden/useOrden';
 import estilosCapa from './platillo/Platillo.module.css';
 import { CapaPlatillo, EsqueletoPlatillo, PlatilloNoExiste, PlatilloVista } from './platillo/Platillo';
@@ -128,7 +129,7 @@ export function SesionMesa({ codigo, servicio = servicioEntradaReal, servicioMen
         }
       >
         <Route path="menu" element={null} />
-        <Route path="platillo/:id" element={<RutaPlatillo servicio={servicioPlatillo} controlador={menu} analitica={analitica} onAgregar={(id, n) => orden.agregar(id, n)} onVerOrden={() => setOrdenAbierta(true)} onVolver={volverAlMenu} />} />
+        <Route path="platillo/:id" element={<RutaPlatillo servicio={servicioPlatillo} controlador={menu} analitica={analitica} onAgregar={(id, n) => orden.agregar(id, n)} onVerOrden={() => setOrdenAbierta(true)} avisoOrden={orden.aviso ? textoDeAviso(orden.aviso) : null} onVolver={volverAlMenu} />} />
       </Route>
       <Route path="*" element={<Navigate to={`/m/${codigo}`} replace />} />
     </Routes>
@@ -190,7 +191,7 @@ function MenuConCapa({ codigo, controlador, ...resto }: Omit<PropsMenuVista, 'on
  * sustituye el detalle por el menú. Con el menú ya cargado, un id que no está en él (de otro restaurante,
  * dado de baja, mal escrito) es «ya no está en el menú»: no se pide el detalle ni se cuenta una vista.
  */
-function RutaPlatillo({ servicio, controlador, analitica, onAgregar, onVerOrden, onVolver }: { servicio: ServicioPlatillo; controlador: ControladorMenu; analitica?: Analitica; onAgregar: (id: string, cantidad: number) => Promise<boolean>; onVerOrden: () => void; onVolver: () => void }) {
+function RutaPlatillo({ servicio, controlador, analitica, onAgregar, onVerOrden, avisoOrden, onVolver }: { servicio: ServicioPlatillo; controlador: ControladorMenu; analitica?: Analitica; onAgregar: (id: string, cantidad: number) => Promise<boolean>; onVerOrden: () => void; avisoOrden: string | null; onVolver: () => void }) {
   const { id: crudo = '' } = useParams<{ id: string }>();
   const id = crudo.toLowerCase(); // los UUID del servidor van en minúsculas; la ruta puede venir como sea
   const ubicacion = useLocation();
@@ -208,5 +209,5 @@ function RutaPlatillo({ servicio, controlador, analitica, onAgregar, onVerOrden,
   }, [estadoMenu, id]);
   if (estadoMenu.fase === 'cargando') return <EsqueletoPlatillo onVolver={volver} />;
   if (estadoMenu.fase === 'listo' && !enMemoria) return <PlatilloNoExiste onVolver={volver} />;
-  return <PlatilloVista key={ubicacion.key} id={id} servicio={servicio} enMemoria={enMemoria} analitica={analitica} onAgregar={onAgregar} onVerOrden={onVerOrden} onVolver={volver} />;
+  return <PlatilloVista key={ubicacion.key} id={id} servicio={servicio} enMemoria={enMemoria} analitica={analitica} onAgregar={onAgregar} onVerOrden={onVerOrden} avisoOrden={avisoOrden} onVolver={volver} />;
 }
