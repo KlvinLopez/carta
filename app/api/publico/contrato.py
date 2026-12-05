@@ -1,7 +1,6 @@
 """Rutas de contrato del comensal de la Fase 3 (T-3.0; ver `app/api/contrato.py`).
 
-Todas pasan por `RutaComensal` (límite de tasa y tope del cuerpo) y, salvo `GET /solicitud`
-(cookie propia `carta_solicitud`, T-3.10), exigen la cookie del invitado: sin ella, 401; con
+Todas pasan por `RutaComensal` (límite de tasa y tope del cuerpo) y exigen la cookie del invitado: sin ella, 401; con
 ella, el 404 de una ruta que todavía no existe. Cada tarea borra aquí lo que implementa.
 """
 
@@ -10,7 +9,7 @@ from fastapi import APIRouter
 from app.api.contrato import RutaDeContrato, registrar
 from app.api.publico.tope import RutaComensal
 from app.core.seguridad import invitado_actual
-from app.schemas.ciclo import CerrarMiCuenta, CuentaComensal, PropinaDeclarada, SolicitudEstado
+from app.schemas.ciclo import CerrarMiCuenta, CuentaComensal, PropinaDeclarada
 from app.schemas.orden import ItemCambios, ItemCrear, LlamadaRespuesta, MiOrden
 
 CON_COOKIE = [
@@ -106,29 +105,9 @@ CON_COOKIE = [
         respuesta=CuentaComensal,
         errores=(401, 409, 410),
     ),
-    # T-3.10 · una mesa a la vez
-    RutaDeContrato(
-        "post",
-        "/mesa/salir",
-        "T-3.10",
-        "Salir de la mesa sin cargos validados sin pagar (AC-34.4)",
-        estado=204,
-        errores=(401, 409, 410),
-    ),
 ]
 
-SIN_COOKIE = [
-    # T-3.10 · espera de una solicitud de entrada (cookie `carta_solicitud`, 10 min)
-    RutaDeContrato(
-        "get",
-        "/solicitud",
-        "T-3.10",
-        "Estado de mi solicitud de entrada; aprobada, emite la cookie de invitado",
-        respuesta=SolicitudEstado,
-        etag=True,
-        errores=(404,),
-    ),
-]
+SIN_COOKIE: list[RutaDeContrato] = []  # `GET /solicitud` ya la implementó T-3.10
 
 router = APIRouter(route_class=RutaComensal)
 registrar(router, CON_COOKIE, dependencias=[invitado_actual])

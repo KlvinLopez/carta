@@ -138,9 +138,11 @@ async def test_un_aviso_que_no_cambia_la_version_no_manda_cambio(
     try:
         hola = await linea.siguiente()
         sesion_id = verificar_token_invitado(token).sesion_id
-        async with async_session() as sesion:  # `entrada_cerrada` no sale en la foto aún
+        # `fin` avisa (`UPDATE OF`) pero no sale en la foto de una sesión viva (`entrada_cerrada`
+        # sí sale desde T-3.10).
+        async with async_session() as sesion:
             await sesion.execute(
-                text("UPDATE sesion_grupal SET entrada_cerrada = true WHERE id = :s"),
+                text("UPDATE sesion_grupal SET fin = now() WHERE id = :s"),
                 {"s": sesion_id},
             )
             await sesion.commit()
