@@ -27,6 +27,7 @@ from app.api.publico.eventos import origen_de
 from app.db.models import EventoAnalitica, Mesa, MiembroSesion, Platillo, Restaurante
 from app.services import analitica
 from app.services import sesion as servicio_sesion
+from tests.borde import SECRETO, activar, via_borde
 from tests.conftest import Fabrica
 from tests.invitado_pruebas import P, con_token, entrar, token_de
 
@@ -46,9 +47,15 @@ HASH_1_ENERO = "cc54c76815ed69030d5820903507aa6a354d6d40ef1c5572234b7069154cc0c6
 HASH_2_ENERO = "eb1265f43f3a5479c1c7560234baf3480816f524fe3ea14c524a9586f833feeb"
 POR_CLOUDFLARE = {
     "X-Forwarded-For": f"10.9.9.9, {IP}, {IP_CF}",
-    "CF-Connecting-IP": IP,
+    **via_borde(IP),
     "User-Agent": UA_IPHONE,
 }
+
+
+@pytest.fixture(autouse=True)
+def _con_secreto_del_borde(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Como en staging y producción: sólo lo que trae la cabecera del borde tiene IP (T-2.8)."""
+    activar(monkeypatch)
 
 
 async def _eventos(sesion: AsyncSession, **filtro: Any) -> list[EventoAnalitica]:
@@ -366,14 +373,18 @@ def test_familia_del_navegador_es_de_una_lista_cerrada(ua: str | None, familia: 
 async def test_ninguna_linea_de_log_lleva_la_ip(
     cliente: AsyncClient, mesa: Mesa, caplog: pytest.LogCaptureFixture
 ) -> None:
+    """Ni la IP ni el secreto del borde (T-2.8), tampoco en un 429 ni en un 404."""
     with caplog.at_level(logging.DEBUG):
         _, token = await _entrar(cliente, mesa, **POR_CLOUDFLARE)
         await _lote(cliente, token, [{"tipo": "menu_view"}], **POR_CLOUDFLARE)
         await cliente.get(f"{P}/sesion", headers={**con_token(token), **POR_CLOUDFLARE})
+        await cliente.get(f"{P}/menu/no-existe", headers=POR_CLOUDFLARE)
+        malo = {**POR_CLOUDFLARE, "X-Carta-Borde": SECRETO[:-1] + "x"}
+        await cliente.get(f"{P}/menu/no-existe", headers=malo)
     assert caplog.records
     for registro in caplog.records:
         linea = registro.getMessage() + repr(registro.__dict__)
-        for prohibido in (IP, IP_CF, "10.9.9.9", "iPhone"):
+        for prohibido in (IP, IP_CF, "10.9.9.9", "iPhone", SECRETO, SECRETO[:-1]):
             assert prohibido not in linea, (prohibido, registro.name)
 
 
@@ -458,9 +469,29 @@ async def test_el_lote_con_una_sesion_de_otro_restaurante_no_guarda(
 
 
 def test_la_ip_de_analitica_y_la_del_limite_son_la_misma() -> None:
-    """`ip_hash` usa el mismo cubo que el límite (IPv6 por `/64`)."""
-    cabeceras = Headers(headers={"x-forwarded-for": "2001:db8:1:2::9"})
-    assert limites.ip_del_cliente(cabeceras, None) == ("2001:db8:1:2::/64")
+    """`ip_hash` usa el mismo cubo que el límite (IPv6 por `/64`, T-2.8: sólo por el borde)."""
+    cabeceras = Headers(headers={k.lower(): v for k, v in via_borde("2001:db8:1:2::9").items()})
+    assert limites.ip_del_cliente(cabeceras, None, SECRETO) == "2001:db8:1:2::/64"
+    falsas = Headers(headers={"x-forwarded-for": "2001:db8:1:2::9", "cf-connecting-ip": IP})
+    assert limites.ip_del_cliente(falsas, None, SECRETO) == limites.DIRECTO
+
+
+@pytest.mark.ac("AC-24.2")
+async def test_sin_la_cabecera_del_borde_no_hay_ip_hash_ni_se_elige(
+    cliente: AsyncClient, sesion: AsyncSession, mesa: Mesa, restaurante: Restaurante
+) -> None:
+    """T-2.8: entrando directo (sin Cloudflare) `X-Forwarded-For` y `CF-Connecting-IP` no dan
+    un `ip_hash`: el cliente no elige con qué IP se cuenta. Y el secreto no queda en la fila."""
+    falsas = {"X-Forwarded-For": f"{IP}, {IP_CF}", "CF-Connecting-IP": IP}
+    _, token = await _entrar(cliente, mesa, **falsas)
+    await _lote(cliente, token, [{"tipo": "menu_view"}], **falsas)
+    filas = await _eventos(sesion, restaurante_id=restaurante.id)
+    assert [f.tipo for f in filas] == ["scan", "menu_view"]
+    assert {f.ip_hash for f in filas} == {None}
+    texto = await sesion.scalar(
+        text("SELECT string_agg(row_to_json(e)::text, '') FROM evento_analitica e")
+    )
+    assert SECRETO not in (texto or "")
 
 
 # ---------------------------------------------------------------------------

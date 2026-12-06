@@ -27,7 +27,7 @@ def origen_de(request: Request) -> analitica.Origen:
     """IP (ya como cubo) y *user agent* de la petición para `ip_hash` y la familia."""
     ip = limites.ip_de_peticion(request)
     return analitica.Origen(
-        ip=None if ip == limites.DESCONOCIDA else ip,
+        ip=None if ip in (limites.DESCONOCIDA, limites.DIRECTO) else ip,
         user_agent=request.headers.get("user-agent"),
     )
 

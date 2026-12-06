@@ -1,9 +1,12 @@
 """T-0.1: la configuración normaliza el driver y rechaza secretos débiles fuera de desarrollo."""
 
+import secrets
+
 import pytest
 from pydantic import ValidationError
 
 from app.core.config import SECRET_KEY_LONGITUD_MINIMA, Settings
+from tests.borde import SECRETO as SECRETO_DE_PRUEBAS_DEL_BORDE
 
 SECRETO_FUERTE = "x" * SECRET_KEY_LONGITUD_MINIMA
 R2_COMPLETO = {
@@ -14,12 +17,15 @@ R2_COMPLETO = {
     "R2_BUCKET_PRIVADO": "carta-privado",
     "R2_URL_PUBLICA": "https://img.carta.cooking",
 }
+# Al azar en cada corrida: un valor fijo del repositorio no debe poder arrancar staging (C1).
+SECRETO_DEL_BORDE = secrets.token_hex(32)
 
 
 def crear(**valores: object) -> Settings:
     """Settings sin leer `.env`, para que las pruebas no dependan de la máquina."""
     if valores.get("ENTORNO") in ("staging", "produccion"):
         valores.setdefault("DOMINIO", "carta.cooking")  # fuera de desarrollo no vale localhost
+        valores.setdefault("SECRETO_DEL_BORDE", SECRETO_DEL_BORDE)  # obligatorio (T-2.8)
     return Settings(_env_file=None, **valores)  # type: ignore[call-arg]
 
 
@@ -229,3 +235,122 @@ def test_la_url_del_qr_se_arma_con_el_dominio(monkeypatch: pytest.MonkeyPatch) -
 
     monkeypatch.setattr(enlaces.settings, "DOMINIO", "carta.cooking")
     assert enlaces.url_de_mesa("abc_DEF-123") == "https://carta.cooking/m/abc_DEF-123"
+
+
+# ---------------------------------------------------------------------------
+# T-2.8: el secreto del borde
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("entorno", ["staging", "produccion"])
+@pytest.mark.parametrize("valor", [None, "", "   "])
+def test_staging_y_produccion_no_arrancan_sin_secreto_del_borde(
+    entorno: str, valor: str | None
+) -> None:
+    with pytest.raises(ValidationError, match="Falta SECRETO_DEL_BORDE"):
+        crear(ENTORNO=entorno, SECRET_KEY=SECRETO_FUERTE, SECRETO_DEL_BORDE=valor, **R2_COMPLETO)
+
+
+@pytest.mark.parametrize("entorno", ["desarrollo", "pruebas"])
+def test_en_desarrollo_y_pruebas_el_secreto_del_borde_puede_ir_vacio(entorno: str) -> None:
+    assert crear(ENTORNO=entorno).SECRETO_DEL_BORDE is None
+    assert crear(ENTORNO=entorno, SECRETO_DEL_BORDE="").SECRETO_DEL_BORDE is None
+
+
+@pytest.mark.parametrize(
+    "valor",
+    [
+        "b" * 31,  # corto
+        "b" * 257,  # largo
+        "b" * 32 + " b",  # espacio
+        "b" * 32 + ",b",  # coma: dos valores en una cabecera
+        "b" * 32 + "ñ",  # no ASCII
+        "b" * 32 + "\tb",  # control (los blancos de los extremos se quitan, como en HTTP)
+    ],
+)
+def test_el_secreto_del_borde_tiene_forma_de_secreto(valor: str) -> None:
+    with pytest.raises(ValidationError, match="SECRETO_DEL_BORDE debe tener"):
+        crear(ENTORNO="pruebas", SECRETO_DEL_BORDE=valor)
+
+
+@pytest.mark.parametrize("nombre", ["SECRETO_DEL_BORDE", "SECRETO_DEL_BORDE_NUEVO"])
+def test_el_secreto_del_borde_no_es_el_de_firma(nombre: str) -> None:
+    fuerte = secrets.token_hex(32)
+    with pytest.raises(ValidationError, match="igual a SECRET_KEY"):
+        crear(ENTORNO="pruebas", SECRET_KEY=fuerte, **{nombre: fuerte})
+
+
+@pytest.mark.parametrize("nombre", ["SECRETO_DEL_BORDE", "SECRETO_DEL_BORDE_NUEVO"])
+@pytest.mark.parametrize(
+    "valor",
+    [
+        SECRETO_DE_PRUEBAS_DEL_BORDE,  # tests/borde.py: está en el repositorio
+        "valor-del-borde-que-jamas-debe-verse-0123456789",  # tests/unit/test_railway.py
+        "clave-solo-para-ci-de-github-actions-sin-valor-real-0123456789",
+    ],
+)
+def test_el_secreto_del_borde_no_es_uno_publicado(nombre: str, valor: str) -> None:
+    """C1 de la revisión de T-2.8: lo que está en el repositorio no arranca staging."""
+    with pytest.raises(ValidationError, match="de ejemplo"):
+        crear(ENTORNO="staging", SECRET_KEY=SECRETO_FUERTE, **R2_COMPLETO, **{nombre: valor})
+
+
+@pytest.mark.parametrize("nombre", ["SECRETO_DEL_BORDE", "SECRETO_DEL_BORDE_NUEVO"])
+@pytest.mark.parametrize("valor", ["a" * 32, "ab" * 20, "0123456" * 6, "+/=_-ab" * 6])
+def test_el_secreto_del_borde_no_es_trivial(nombre: str, valor: str) -> None:
+    """C1: menos de 8 caracteres distintos ([supuesto] escrito en `config.py`)."""
+    with pytest.raises(ValidationError, match="es trivial"):
+        crear(ENTORNO="pruebas", **{nombre: valor})
+
+
+def test_con_ocho_caracteres_distintos_basta() -> None:
+    # Al azar (ronda 2, C2): ocho caracteres distintos, repetidos hasta 32.
+    ocho = "".join(secrets.SystemRandom().sample("0123456789abcdef", 8))
+    assert crear(ENTORNO="pruebas", SECRETO_DEL_BORDE=ocho * 4).SECRETO_DEL_BORDE
+
+
+def test_el_nuevo_de_una_rotacion_es_opcional_y_no_sustituye_al_vigente() -> None:
+    """C3: `SECRETO_DEL_BORDE_NUEVO` sólo durante una rotación; sin el vigente, staging no
+    arranca aunque esté el nuevo."""
+    nuevo = secrets.token_hex(32)
+    s = crear(ENTORNO="staging", SECRET_KEY=SECRETO_FUERTE, **R2_COMPLETO)
+    assert s.SECRETO_DEL_BORDE_NUEVO is None
+    s = crear(
+        ENTORNO="staging", SECRET_KEY=SECRETO_FUERTE, SECRETO_DEL_BORDE_NUEVO=nuevo, **R2_COMPLETO
+    )
+    assert s.SECRETO_DEL_BORDE_NUEVO is not None
+    with pytest.raises(ValidationError, match="Falta SECRETO_DEL_BORDE"):
+        crear(
+            ENTORNO="staging",
+            SECRET_KEY=SECRETO_FUERTE,
+            SECRETO_DEL_BORDE=None,
+            SECRETO_DEL_BORDE_NUEVO=nuevo,
+            **R2_COMPLETO,
+        )
+
+
+def test_el_secreto_del_borde_nunca_sale_en_un_error_ni_en_repr() -> None:
+    centinela = "CENTINELABORDE" + "z" * 30
+    for caso in (
+        {"ENTORNO": "pruebas", "SECRETO_DEL_BORDE": centinela + ","},
+        {"ENTORNO": "pruebas", "SECRETO_DEL_BORDE_NUEVO": centinela + ","},
+        {"ENTORNO": "pruebas", "SECRETO_DEL_BORDE_NUEVO": "CENTINELABORDE"},
+        {"ENTORNO": "pruebas", "SECRET_KEY": centinela, "SECRETO_DEL_BORDE": centinela},
+        {"ENTORNO": "staging", "SECRET_KEY": "corto", "SECRETO_DEL_BORDE": centinela},
+    ):
+        with pytest.raises(ValidationError) as error:
+            crear(**caso)
+        texto = str(error.value) + repr(error.value)
+        assert "CENTINELABORDE" not in texto
+    s = crear(ENTORNO="pruebas", SECRETO_DEL_BORDE=centinela)
+    assert "CENTINELABORDE" not in repr(s) + str(s) + str(s.model_dump())
+
+
+@pytest.mark.parametrize("entorno", ["pruebas", "staging", "produccion"])
+@pytest.mark.parametrize("valor", ["", "   "])
+def test_el_nuevo_vacio_equivale_a_ausente(entorno: str, valor: str) -> None:
+    """Ronda 2, B5 (M25): `SECRETO_DEL_BORDE_NUEVO` vaciado en el panel en vez de borrado no
+    tumba la API: es lo mismo que no tenerla."""
+    extra = {"SECRET_KEY": SECRETO_FUERTE, **R2_COMPLETO} if entorno != "pruebas" else {}
+    s = crear(ENTORNO=entorno, SECRETO_DEL_BORDE_NUEVO=valor, **extra)
+    assert s.SECRETO_DEL_BORDE_NUEVO is None

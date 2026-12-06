@@ -118,7 +118,8 @@ Desde aquí, **mira siempre el selector antes de tocar algo**: los ajustes y las
    - Las cuatro `VITE_FIREBASE_*` son la configuración web de Firebase (paso 5 de «Antes de empezar»; `VITE_FIREBASE_AUTH_DOMAIN` es el `authDomain` del bloque, normalmente `<id del proyecto>.firebaseapp.com`) y **se hornean en la imagen al construirla**: Railway las pasa al `Dockerfile` como *build args*. Sin ellas el panel dice «acceso sin configurar»; si las cambias después, redespliega (**Deployments → ⋮ → Redeploy**) para que el panel las vea.
    - `ANTHROPIC_API_KEY` (paso 6 de «Antes de empezar»; **es secreto**) activa la importación de cartas en PDF; sin ella la aplicación arranca y esa función responde 503 «no disponible». `SENTRY_DSN` **no se crea todavía**: se agrega aquí mismo cuando llegue su tarea.
    - `CLOUDFLARE_ZONE_ID` (32 caracteres hexadecimales: Cloudflare → `carta.cooking` → **Overview**, columna derecha, **Zone ID**; no es secreto) y `CLOUDFLARE_API_TOKEN` (Cloudflare → **My Profile → API Tokens → Create Token → Custom token**, permiso **Zone · Cache Purge · Purge** sólo para la zona `carta.cooking`; **es secreto**) dejan que la API purgue el menú público del borde al editarlo. Sin ellas el menú editado tarda hasta 60 s en verse.
-5. **Sella los secretos**: en la lista de variables, en `SECRET_KEY` → menú **⋮** → **Seal**. Igual con `R2_SECRET_ACCESS_KEY`, `CLOUDFLARE_API_TOKEN` y `ANTHROPIC_API_KEY`. Una variable sellada ya no se puede ver, ni des-sellar, ni cambiar con el **RAW Editor**: si vuelves a pegar el bloque, los valores sellados **no cambian**. Para cambiar un secreto sellado: **⋮ → Edit** en esa variable, una por una. Si la necesitas, está en tu gestor de contraseñas.
+   - `SECRETO_DEL_BORDE` **no va en este bloque**: se crea aparte, sellada y con el mismo valor que la regla de Cloudflare, siguiendo el paso K. Sin ella, desde T-2.8 la API no arranca en staging ni en producción.
+5. **Sella los secretos**: en la lista de variables, en `SECRET_KEY` → menú **⋮** → **Seal**. Igual con `R2_SECRET_ACCESS_KEY`, `CLOUDFLARE_API_TOKEN`, `ANTHROPIC_API_KEY` y `SECRETO_DEL_BORDE`. Una variable sellada ya no se puede ver, ni des-sellar, ni cambiar con el **RAW Editor**: si vuelves a pegar el bloque, los valores sellados **no cambian**. Para cambiar un secreto sellado: **⋮ → Edit** en esa variable, una por una. Si la necesitas, está en tu gestor de contraseñas.
 6. Pulsa **Deploy** en la franja de cambios pendientes. En la pestaña **Deployments** verás, en orden: la construcción (**Build Logs**, 3–6 min la primera vez), el **Pre-deploy** (las migraciones), el *healthcheck* y al final **Active**. Si algo sale en rojo, copia las últimas líneas del log y pásaselas a la maestra. Si el panel del operador dice «acceso sin configurar», la imagen se construyó con un `master` anterior al `Dockerfile` que recibe las `VITE_FIREBASE_*`: tras fusionar ese PR, **Deployments → ⋮ → Redeploy**.
 
 ---
@@ -254,6 +255,7 @@ Resumen de lo que cambia entre ambientes:
 | `CLOUDFLARE_API_TOKEN` | token de purga (sellado; puede ser el mismo: la zona es la misma) | token de purga (sellado) |
 | Igual en los dos | `DATABASE_URL=${{Postgres.DATABASE_URL}}`, `PORT=8000`, `WORKERS=2`, `FIREBASE_CSP_CONNECT_SRC`, `FIREBASE_CSP_SCRIPT_SRC`, `CLOUDFLARE_ZONE_ID`, `R2_ENDPOINT`, `RESPALDO_CLAVE_AGE`, `RESPALDO_DIAS=30` | |
 | Igual en los dos (drenado de las líneas de avisos, T-3.20) | `RAILWAY_DEPLOYMENT_DRAINING_SECONDS=5` | |
+| `SECRETO_DEL_BORDE` (T-2.8, paso K) | uno de staging (sellado) | **otro** de producción (sellado) |
 
 ---
 
@@ -365,3 +367,106 @@ Las líneas de avisos (`/api/v1/p/sesion/eventos`, y más adelante `/api/v1/op/e
 3. **Then the settings are** → **Response Body Buffering** → **None** (si el plan gratuito no ofrece este ajuste, dilo a la maestra: el ADR-018 lo da por no confirmado y la alternativa se decide con la medición). Si aparece **Cache** → **Bypass**, actívalo también.
 4. **Deploy**. Repite la verificación 1 de `/carga` y anota el resultado en `docs/plan/perf/`.
 
+## K. La cabecera secreta del borde (T-2.8)
+
+**Por qué.** El límite de peticiones por IP del comensal (04_API_Spec §1.5) y el `ip_hash` de la analítica leen la IP de `CF-Connecting-IP`, que pone Cloudflare. Pero quien entra **directo** al dominio de Railway (`<algo>.up.railway.app`, sin pasar por Cloudflare) puede escribir esa cabecera a su gusto y elegir su cubo (comprobado en staging el 11 de noviembre). Desde T-2.8 Cloudflare añade a cada petición una cabecera `X-Carta-Borde` con un valor secreto, y la API sólo cree en `CF-Connecting-IP` si ese valor coincide; todo lo demás cuenta junto, en un único cubo «directo». Hay **un secreto por environment**: uno para staging y otro, distinto, para producción. El valor vive sólo en dos sitios: la variable sellada de Railway y la regla de Cloudflare. Nunca en el repositorio, en un chat, en un correo ni en un documento.
+
+**Orden.** Hazlo en staging **antes** de que la maestra fusione T-2.8 a `master` (sin la variable, la API de staging no arranca: el despliegue sale en rojo con «Falta SECRETO_DEL_BORDE» y Railway deja la versión anterior), y en producción **antes** de fusionar el PR de `VERSION` que la lleve. Crearla antes no rompe nada: el código anterior la ignora.
+
+Cada paso trae la variante de **Windows** y la de **Mac**; usa la de tu computadora.
+
+**El orden importa.** El valor secreto viaja en el portapapeles, y cualquier cosa que copies después (una expresión de esta guía, el nombre de una variable) lo sustituye. Por eso primero se deja todo preparado copiando lo que haga falta, después se genera el valor y a partir de ahí sólo se pega: los nombres se **escriben a mano**, no se copian.
+
+**Antes de empezar:**
+- **Windows:** abre **Configuración → Sistema → Portapapeles**. **Sincronizar entre dispositivos** debe estar **apagado** (si no, el valor se sube a la nube de Microsoft). Mira también si **Historial del Portapapeles** está activado: viene apagado de fábrica; si lo tienes encendido, al terminar (punto 5) borrarás el historial. En un equipo de trabajo cuya directiva registre los módulos de PowerShell, el evento 4103 guarda el argumento de `Set-Clipboard`: usa otro equipo, o la variante de Mac.
+- **Mac:** con **Handoff** activo, el portapapeles se comparte unos minutos con tu iPhone y tus otros equipos de la misma cuenta. Apágalo mientras tanto (**Ajustes del Sistema → General → AirDrop y Handoff → Permitir Handoff entre esta Mac y tus dispositivos de iCloud**) o asegúrate de no pegar nada en el iPhone esos minutos.
+
+Para cada environment (primero `staging`, después `produccion`):
+
+1. **Prepara la regla de Cloudflare, sin el valor.** Cloudflare → zona `carta.cooking` → **Rules** → **Overview** → **Create rule** → **Request Header Transform Rule** (en el menú antiguo: **Rules → Transform Rules → Modify Request Header → Create rule**). **No** elijas *Response Header Transform Rule*: una regla de respuesta no le llega a la API y entrega el secreto a cualquiera que visite la página.
+   - **Rule name:** `borde-staging` (o `borde-produccion`).
+   - **If incoming requests match…** → **Custom filter expression** → **Edit expression** y pega, según el environment:
+
+     ```text
+     (http.host eq "staging.carta.cooking")
+     ```
+
+     ```text
+     (http.host eq "carta.cooking")
+     ```
+
+     En `borde-produccion`, comprueba que la expresión dice `carta.cooking`, **sin** `staging`: las dos se parecen y con la de staging la regla de producción no se aplica nunca.
+
+   - **Then… Modify request header** → **Set static** → **Header name:** escribe `X-Carta-Borde`. Deja **Value** vacío por ahora y **no** pulses **Deploy** todavía. Deja la pestaña abierta.
+   - En otra pestaña, abre Railway → proyecto `carta` → selector del environment (`staging` o `produccion`) → servicio **api** (no `respaldo`) → **Variables** → **New Variable**, y **escribe** el nombre `SECRETO_DEL_BORDE` (sin copiarlo). Deja el valor vacío por ahora.
+2. **Genera el valor sin verlo.** Desde aquí no copies nada más hasta el punto 4.
+   - **Windows:** abre **Windows PowerShell** (tecla Windows → escribe «PowerShell» → Enter; no hace falta abrirlo como administrador) y pega esta línea entera:
+
+     ```powershell
+     $b = [byte[]]::new(32); [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); ($b | ForEach-Object { $_.ToString('x2') }) -join '' | Set-Clipboard; Remove-Variable b
+     ```
+
+     Funciona en Windows PowerShell 5.1 (el que trae Windows) y en PowerShell 7, y no imprime nada.
+   - **Mac:** en la Terminal:
+
+     ```bash
+     openssl rand -hex 32 | pbcopy
+     ```
+
+     (sin `openssl`: `python3 -c "import secrets; print(secrets.token_hex(32), end='')" | pbcopy`).
+
+   Las dos dejan 64 caracteres hexadecimales en el portapapeles sin mostrarlos en la pantalla. No lo pegues en ningún otro sitio que los dos de abajo.
+3. **Pégalo en los dos sitios** (Ctrl+V en Windows, ⌘V en Mac).
+   - **Cloudflare**, en la pestaña del punto 1: pégalo en **Value**. Compruébalo sin copiarlo: el campo debe tener **64 caracteres** (sólo dígitos y letras de la `a` a la `f`), sin espacios delante ni detrás. Si ves otra cosa (la expresión, un nombre), el portapapeles no tenía el valor: borra el campo y vuelve al punto 2. Pulsa **Deploy**. *Set static* **sustituye** la cabecera si el cliente mandó una con ese nombre: nadie la cuela por fuera.
+   - **Railway**, en la pestaña del punto 1: pégalo en el valor de `SECRETO_DEL_BORDE` → **Add**. Después, en esa variable, **⋮ → Seal**. Pulsa **Deploy** en la franja de cambios pendientes.
+4. **Comprueba que la regla es de petición y que el valor casa.** Espera a que el despliegue de `api` del punto 3 quede **Active** (y un minuto más, lo que tarda Cloudflare en propagar la regla). Estos comandos sí se pueden copiar: el valor ya está pegado.
+
+   **a) El valor casa.** `/health` dice qué secreto del borde reconoció la API en tu petición, sin mostrar ningún valor:
+   - **Windows** (PowerShell):
+
+     ```powershell
+     (Invoke-RestMethod https://staging.carta.cooking/health).borde
+     ```
+
+   - **Mac** (Terminal):
+
+     ```bash
+     curl -s https://staging.carta.cooking/health
+     ```
+
+   Debe decir `vigente` (en Mac: `{"status":"ok","borde":"vigente"}`). Si dice nada (Windows), `null` (Mac) o falta `borde`: la regla no llega (sin **Deploy**, otra expresión, *Response* en vez de *Request*) o el valor de Cloudflare no es el de Railway (uno se pegó mal), y **todos** los comensales caerían en el cubo «directo». No sigas: revisa la regla y, si es el valor, repite desde el punto 1 con un valor nuevo en los dos sitios. Si `borde` no aparece en la respuesta, la API desplegada todavía no trae esta comprobación: avisa a la maestra.
+
+   **b) La regla es de petición** (el secreto no debe salir en ninguna respuesta). En el panel, la regla aparece bajo **Request Header Transform Rules**. Y desde tu computadora:
+   - **Windows** (PowerShell):
+
+     ```powershell
+     (Invoke-WebRequest -UseBasicParsing -Method Head https://staging.carta.cooking/health).Headers.ContainsKey('X-Carta-Borde')
+     ```
+
+     debe dar `False`.
+   - **Mac** (Terminal):
+
+     ```bash
+     curl -sI https://staging.carta.cooking/health | grep -ci x-carta-borde
+     ```
+
+     debe dar `0`.
+
+   Para producción, **a)** y **b)** con `https://carta.cooking/health`. **Si en b) sale `True` o `1`**, la regla es de respuesta y el valor ya es público: borra la regla, genera un valor nuevo y vuelve a empezar desde el punto 1 (y cambia también la variable de Railway, que tenía el valor expuesto).
+5. **Vacía el portapapeles.**
+   - **Windows:** en la misma ventana de PowerShell, `Set-Clipboard -Value ' '`. Si tienes el **Historial del Portapapeles** encendido: **Configuración → Sistema → Portapapeles → Borrar datos del Portapapeles → Borrar** (o, sólo esa entrada: Win+V → «…» junto al valor → **Eliminar**); sin esto el valor sigue en el historial de Win+V.
+   - **Mac:** `printf '' | pbcopy`.
+
+   No hace falta guardarlo en tu gestor de contraseñas: si se pierde o se filtra, se cambia por otro con la rotación del punto 7, sin que nadie lo note.
+6. **Comprobar, sin ver el valor:**
+   - Staging: `uv run python scripts/railway.py estado` no debe decir `api: falta SECRETO_DEL_BORDE` ni `SECRETO_DEL_BORDE está sin sellar`. El guion sólo mira que la variable exista; ni la lee ni la crea.
+   - En la regla de Cloudflare, el campo **Value** sale como lo pegaste: compruébalo sólo con la vista, sin copiarlo.
+   - **Pseudo IPv4 apagado** (una vez por zona): Cloudflare → `carta.cooking` → **Network** → **Pseudo IPv4** debe estar en **Off** (o en **Add header**), **nunca** en **Overwrite headers**: con *Overwrite* `CF-Connecting-IP` llega como una IPv4 inventada por cada cliente IPv6 y la API ya no puede agrupar un teléfono por su `/64`, así que quien tenga IPv6 cambia de cubo a voluntad.
+   - Con T-2.8 ya en el environment: el despliegue de `api` termina en **Active** (si la variable faltara, no arrancaría) y la maestra corre la verificación del brief (skill `/carga`, «Cabecera del borde»): entrando directo a Railway, la app responde 429 antes de la petición 1201 aunque se rote `X-Forwarded-For`; a través de Cloudflare, 52 comensales detrás de una IP no reciben ninguno. Si los comensales de staging empiezan a ver «Demasiadas peticiones» a través de `staging.carta.cooking`, la regla de Cloudflare no está llegando (o su valor no coincide con el de Railway): repite los puntos 1 a 5 con un valor nuevo.
+7. **Rotar el secreto sin que nadie caiga en el cubo «directo».** Durante el cambio la API acepta dos valores: el vigente (`SECRETO_DEL_BORDE`) y el nuevo (`SECRETO_DEL_BORDE_NUEVO`). Así no hace falta leer el valor viejo, que está sellado. En orden, en el mismo environment:
+   1. Repasa «Antes de empezar» (en Windows, **Sincronizar entre dispositivos** apagado; en Mac, Handoff). Abre Railway → `api` → **Variables** → **New Variable** y **escribe** `SECRETO_DEL_BORDE_NUEVO` (sin copiarlo), con el valor vacío; en otra pestaña abre la regla `borde-staging` (o `borde-produccion`) de Cloudflare → **Edit**.
+   2. Genera el valor nuevo con el punto 2 (queda en el portapapeles; desde aquí sólo se pega, con Ctrl+V en Windows o ⌘V en Mac). En Railway pégalo en `SECRETO_DEL_BORDE_NUEVO` → **Add** → **⋮ → Seal** → **Deploy**. Espera a que el despliegue quede **Active**: desde ahí la API acepta los dos.
+   3. En Cloudflare, en **Value**: borra el valor viejo, pega el nuevo, comprueba que tiene **64 caracteres** → **Save**. Desde ahí el borde ya manda el nuevo.
+   4. **Antes de quitar el viejo, comprueba que el borde ya manda el nuevo.** Espera unos minutos (el borde tarda en propagar la regla por todos sus centros) y pide `/health` como en el punto 4 a): **debe decir `nuevo`**. Si dice `vigente`, la regla aún no se propagó o no se guardó: espera y repite. Si dice nada o `null`, el valor de Cloudflare no es el de `SECRETO_DEL_BORDE_NUEVO`: **no quites el viejo**; vuelve a pegar en **Value** el valor del portapapeles (si ya no lo tienes, empieza la rotación de nuevo con otro valor, cambiando también `SECRETO_DEL_BORDE_NUEVO`). En producción, repite la comprobación al cabo de 10 minutos antes de seguir.
+   5. Railway → `api` → **Variables** → en `SECRETO_DEL_BORDE`, **⋮ → Edit** → pega el valor nuevo → guarda; en `SECRETO_DEL_BORDE_NUEVO`, **⋮ → Delete**. **Deploy**. Cuando el despliegue quede **Active**, `/health` (punto 4 a) **debe decir `vigente`**: el valor nuevo ya es el vigente. Si dice nada o `null`, el valor pegado en `SECRETO_DEL_BORDE` no es el de Cloudflare: vuelve a pegarlo (o, si ya no lo tienes, rota otra vez desde el punto 7.1).
+   6. Vacía el portapapeles como en el punto 5 (en Windows, si tienes el historial encendido, también **Borrar datos del Portapapeles**; en Mac, `printf '' | pbcopy`). `uv run python scripts/railway.py estado` (staging) ya no debe decir `SECRETO_DEL_BORDE_NUEVO sigue puesta`.

@@ -10,7 +10,7 @@
 // que es idéntico a lo que da `npm run tipos` contra una API en marcha; `openapi.json` va con las claves
 // ordenadas (diffs estables), igual que `npm run contrato`.
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -25,12 +25,20 @@ function volcar(destino, ordenado) {
   execFileSync('uv', ['run', 'python', '-c', PROGRAMA, destino, ordenado ? '1' : '0'], { cwd: repo, stdio: ['ignore', 'ignore', 'inherit'] });
 }
 
+// Sin `node_modules` el generador de tipos no existe: se comprueba ANTES de escribir nada, o quedaba
+// `openapi.json` al día y `api.d.ts` viejo, y el job `contrato` de la CI fallaba (ronda 3 de T-2.8).
+const generador = join(frontend, 'node_modules', 'openapi-typescript', 'bin', 'cli.js');
+if (!existsSync(generador)) {
+  console.error('Falta openapi-typescript: corre antes `npm --prefix frontend ci`. No se tocó nada.');
+  process.exit(1);
+}
+
 volcar(join(frontend, 'src', 'mocks', 'openapi.json'), true);
 const temporal = mkdtempSync(join(tmpdir(), 'contrato-'));
 try {
   const entrada = join(temporal, 'openapi.json');
   volcar(entrada, false);
-  execFileSync(process.execPath, [join(frontend, 'node_modules', 'openapi-typescript', 'bin', 'cli.js'), entrada, '-o', join(frontend, 'src', 'compartido', 'api.d.ts')], { stdio: 'inherit' });
+  execFileSync(process.execPath, [generador, entrada, '-o', join(frontend, 'src', 'compartido', 'api.d.ts')], { stdio: 'inherit' });
 } finally {
   rmSync(temporal, { recursive: true, force: true });
 }
