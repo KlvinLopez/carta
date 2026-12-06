@@ -31,7 +31,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.database import Base
 from app.db.models import Mesa, MiembroSesion, Restaurante, SesionGrupal
+from app.services import comanda as servicio_comanda
 from app.services import sesion as servicio_sesion
+from tests import fabricas
 
 CANALES = ("carta_mesa", "carta_restaurante")
 
@@ -553,10 +555,37 @@ async def _prepara_estado_del_comensal(
     return leer
 
 
-# Lo que pinta cada línea de avisos. T-3.4 añade la lectura del estado del personal
-# (`GET /op/mesas`) y T-3.7 la del panel del dueño.
+async def _prepara_estado_del_personal(
+    sesion: AsyncSession, restaurante: Restaurante, mesa: Mesa
+) -> Lectura:
+    """La mesa del comensal (con comanda y órdenes), más una llamada, una solicitud pendiente y
+    una persona del personal: toda rama de `comanda.leer_foto` (T-3.4) se ejerce."""
+    leer_mesa = await _prepara_estado_del_comensal(sesion, restaurante, mesa)
+    foto = await leer_mesa()
+    await sesion.execute(
+        text("INSERT INTO llamada_mesero (restaurante_id, mesa_id, sesion_id) VALUES (:r, :m, :s)"),
+        {"r": restaurante.id, "m": mesa.id, "s": foto.sesion_id},
+    )
+    await sesion.execute(
+        text(
+            "INSERT INTO solicitud_entrada (restaurante_id, mesa_id, sesion_id, alias, motivo, "
+            "vence_en) VALUES (:r, :m, :s, 'Luis', 'entrada_cerrada', now() + interval '5 min')"
+        ),
+        {"r": restaurante.id, "m": mesa.id, "s": foto.sesion_id},
+    )
+    await fabricas.crear_personal(sesion, restaurante)
+
+    async def leer() -> Any:
+        return await servicio_comanda.leer_foto(sesion, restaurante.id)
+
+    return leer
+
+
+# Lo que pinta cada línea de avisos: la del comensal (T-3.20) y la del personal
+# (`GET /op/mesas`, T-3.4); T-3.7 añade la del panel del dueño.
 LECTORES: dict[str, Callable[[AsyncSession, Restaurante, Mesa], Awaitable[Lectura]]] = {
     "leer_estado (comensal)": _prepara_estado_del_comensal,
+    "leer_foto (personal)": _prepara_estado_del_personal,
 }
 
 _LECTURA = re.compile(r"\s*(select|with)\b", re.IGNORECASE)
@@ -614,6 +643,25 @@ async def test_lo_que_leen_las_lineas_avisa(
     assert leidas & set(EXCEPCIONES) <= {"platillo"}, leidas
     sin_aviso = leidas - OBSERVADAS - set(EXCEPCIONES)
     assert not sin_aviso, f"{lector} lee tablas que no avisan: {sorted(sin_aviso)}"
+
+
+async def test_el_centinela_espera_a_lo_confirmado_antes(
+    oyente: Oyente, escritor: asyncpg.Connection
+) -> None:
+    """N13 (revisión de T-3.20): `esperar` devuelve todo lo que se confirmó antes de llamarla,
+    también desde otra conexión y en varias transacciones, sin ventanas de tiempo fijas."""
+    claves = [str(uuid.uuid4()) for _ in range(5)]
+    for clave in claves:
+        async with escritor.transaction():
+            await escritor.execute("SELECT pg_notify('carta_restaurante', $1)", clave)
+    recibidos = await oyente.esperar(len(claves))
+    assert [carga for canal, carga in recibidos if canal == "carta_restaurante"][-5:] == claves
+    # Lo que se deshace no sale nunca.
+    transaccion = escritor.transaction()
+    await transaccion.start()
+    await escritor.execute("SELECT pg_notify('carta_restaurante', 'deshecho')")
+    await transaccion.rollback()
+    assert "deshecho" not in [carga for _, carga in await oyente.esperar()]
 
 
 @pytest.mark.parametrize(

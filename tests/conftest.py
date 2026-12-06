@@ -58,6 +58,7 @@ settings.DATABASE_URL = URL_PRUEBAS
 
 # Sólo después de fijar la URL: importar cualquier `app.db.*` crea el motor global de la
 # aplicación, que así nace ya sobre la base de pruebas.
+from app.api.operacion import limites as limites_op  # noqa: E402
 from app.api.publico import limites  # noqa: E402
 from app.core.firebase import obtener_verificador  # noqa: E402
 from app.db.database import close_db, get_db_session  # noqa: E402
@@ -161,8 +162,10 @@ def limites_en_cero() -> Iterator[None]:
     empieza y termina con las cuentas en cero (si no, la suite entera agota el cubo de
     127.0.0.1), también las que arman su propia app."""
     limites.vaciar()
+    limites_op.vaciar()
     yield
     limites.vaciar()
+    limites_op.vaciar()
 
 
 @pytest.fixture
