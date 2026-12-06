@@ -82,7 +82,8 @@ export interface paths {
         /**
          * Estado De Sesion
          * @description Estado de la mesa para el sondeo de 3 s (AC-02.3), con `ETag`; 304 si no cambió. Con
-         *     el estado en memoria (≤ 2 s) no consulta la base. 410 `SESION_CERRADA` cuando la sesión
+         *     el estado en memoria (≤ 2 s) no consulta la base. 403 `FUERA_DE_LA_MESA` a quien el personal
+         *     quitó o salió de la mesa (AC-31.1). 410 `SESION_CERRADA` cuando la sesión
          *     ya no está viva (la app muestra «la mesa se cerró» y deja de sondear).
          */
         get: operations["estado_de_sesion_api_v1_p_sesion_get"];
@@ -265,7 +266,9 @@ export interface paths {
          * Agrega un platillo a mi orden; el precio lo pone el servidor
          * @description Agrega un platillo (cantidad 1–99, nota ≤ 140) a la orden que el comensal arma; la crea
          *     si no tiene, también tras una comanda (ronda nueva, AC-29.2). El precio se lee de la base
-         *     (regla dura 4). Responde la orden con el subtotal recalculado (AC-10.2).
+         *     (regla dura 4). Responde la orden con el subtotal recalculado (AC-10.2). 422
+         *     `TOTAL_FUERA_DE_RANGO` si con esto la cuenta del comensal pasaría de 2 000 000 000 centavos
+         *     (el tope de `CuentaComensal`, T-3.8).
          */
         post: operations["agregar_item_api_v1_p_orden_items_post"];
         delete?: never;
@@ -293,7 +296,8 @@ export interface paths {
         head?: never;
         /**
          * Cambia cantidad o nota de un ítem de mi orden
-         * @description Cambia la cantidad o la nota (`"notas": null` la borra; sin la llave, no cambia).
+         * @description Cambia la cantidad o la nota (`"notas": null` la borra; sin la llave, no cambia). Subir
+         *     la cantidad por encima del tope de la cuenta es 422 `TOTAL_FUERA_DE_RANGO` (T-3.8).
          */
         patch: operations["cambiar_item_api_v1_p_orden_items__item_id__patch"];
         trace?: never;
@@ -314,7 +318,8 @@ export interface paths {
          *     pasa a `lista_para_enviar` (AC-12.1, AC-29.2). 409 `ORDEN_VACIA` (AC-11.2),
          *     `SESION_YA_ENVIADA` (la orden ya salió en una comanda: reintento tras perder la respuesta)
          *     o `PLATILLO_NO_DISPONIBLE` (`detalles.item_ids`); 403 `FUERA_DE_LA_MESA`; 409
-         *     `CUENTA_CERRADA`; 410 `SESION_CERRADA`.
+         *     `CUENTA_CERRADA`; 410 `SESION_CERRADA`; 422 `TOTAL_FUERA_DE_RANGO` si con los precios
+         *     vigentes la cuenta pasa del tope (T-3.8).
          */
         post: operations["confirmar_api_v1_p_orden_confirmar_post"];
         delete?: never;
@@ -376,11 +381,11 @@ export interface paths {
         };
         /**
          * Mi cuenta: partidas, consumo, propina declarada y total (AC-29.6)
-         * @description Mi cuenta: partidas, consumo, propina declarada y total (AC-29.6)
-         *
-         *     Contrato de T-3.0; la implementa **T-3.8**. Hasta entonces responde 404.
+         * @description Lo que el comensal debe: un **total estimado**, no un comprobante. Los miembros la siguen
+         *     viendo con la mesa en «cuenta cerrada» o «pagada» (AC-29.5). 410 `SESION_CERRADA` con la mesa
+         *     limpia o liberada (AC-28.2); 403 `FUERA_DE_LA_MESA` si el personal lo quitó.
          */
-        get: operations["contrato_get__cuenta_api_v1_p_cuenta_get"];
+        get: operations["mi_cuenta_api_v1_p_cuenta_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -400,11 +405,12 @@ export interface paths {
         put?: never;
         /**
          * Cierro mi cuenta con mi propina declarada (AC-29.3, AC-37.5)
-         * @description Cierro mi cuenta con mi propina declarada (AC-29.3, AC-37.5)
-         *
-         *     Contrato de T-3.0; la implementa **T-3.8**. Hasta entonces responde 404.
+         * @description Ya no agrego ni confirmo nada. Con platillos sin confirmar, 409 `PENDIENTES_SIN_CONFIRMAR`
+         *     salvo que `pendientes` diga `confirmar` o `descartar`. Cerrarla otra vez devuelve la cuenta
+         *     tal cual. Con la última cuenta de la mesa, la mesa pasa a «cuenta cerrada» (AC-29.4). 422
+         *     `TOTAL_FUERA_DE_RANGO` si el consumo más la propina pasa del tope.
          */
-        post: operations["contrato_post__cuenta_cerrar_api_v1_p_cuenta_cerrar_post"];
+        post: operations["cerrar_mi_cuenta_api_v1_p_cuenta_cerrar_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -421,11 +427,10 @@ export interface paths {
         get?: never;
         /**
          * Cambio mi propina declarada hasta que el personal valide el pago (AC-37.8)
-         * @description Cambio mi propina declarada hasta que el personal valide el pago (AC-37.8)
-         *
-         *     Contrato de T-3.0; la implementa **T-3.8**. Hasta entonces responde 404.
+         * @description Con la cuenta cerrada y sin pago validado. 409 `CUENTA_ABIERTA` (se declara al cerrar) o
+         *     `PAGO_YA_VALIDADO`; 422 si la propina es negativa o el total pasa del tope.
          */
-        put: operations["contrato_put__cuenta_propina_api_v1_p_cuenta_propina_put"];
+        put: operations["cambiar_mi_propina_api_v1_p_cuenta_propina_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -444,11 +449,10 @@ export interface paths {
         put?: never;
         /**
          * «Ya pagué»: un aviso al personal, no un pago (AC-29.7)
-         * @description «Ya pagué»: un aviso al personal, no un pago (AC-29.7)
-         *
-         *     Contrato de T-3.0; la implementa **T-3.8**. Hasta entonces responde 404.
+         * @description La cuenta sigue «por pagar» hasta que el personal valide el pago. 409 `CUENTA_ABIERTA` si
+         *     la cuenta no está cerrada. Repetirlo no cambia nada.
          */
-        post: operations["contrato_post__cuenta_ya_pague_api_v1_p_cuenta_ya_pague_post"];
+        post: operations["ya_pague_api_v1_p_cuenta_ya_pague_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4222,6 +4226,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
             408: {
                 headers: {
@@ -5505,7 +5518,7 @@ export interface operations {
             };
         };
     };
-    contrato_get__cuenta_api_v1_p_cuenta_get: {
+    mi_cuenta_api_v1_p_cuenta_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -5548,6 +5561,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
             408: {
                 headers: {
@@ -5595,7 +5617,7 @@ export interface operations {
             };
         };
     };
-    contrato_post__cuenta_cerrar_api_v1_p_cuenta_cerrar_post: {
+    cerrar_mi_cuenta_api_v1_p_cuenta_cerrar_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -5635,6 +5657,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
             408: {
                 headers: {
@@ -5691,7 +5722,7 @@ export interface operations {
             };
         };
     };
-    contrato_put__cuenta_propina_api_v1_p_cuenta_propina_put: {
+    cambiar_mi_propina_api_v1_p_cuenta_propina_put: {
         parameters: {
             query?: never;
             header?: never;
@@ -5731,6 +5762,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
             408: {
                 headers: {
@@ -5787,7 +5827,7 @@ export interface operations {
             };
         };
     };
-    contrato_post__cuenta_ya_pague_api_v1_p_cuenta_ya_pague_post: {
+    ya_pague_api_v1_p_cuenta_ya_pague_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -5816,6 +5856,15 @@ export interface operations {
             };
             /** @description Falta la credencial o expiró */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

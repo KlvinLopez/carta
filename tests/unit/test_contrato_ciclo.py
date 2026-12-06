@@ -367,6 +367,7 @@ RUTAS_DE_CONTRATO = [
     and not r.startswith(f"{P}/orden/")  # T-3.2
     and r != f"{P}/llamar-mesero"  # T-3.3
     and r not in {f"{P}/solicitud", f"{P}/mesa/salir"}  # T-3.10
+    and not r.startswith(f"{P}/cuenta")  # T-3.8
 ]
 
 
@@ -375,8 +376,6 @@ RUTAS_DE_CONTRATO = [
 # ejemplo con un cuerpo bueno pasaría desapercibida. Un esquema de entrada nuevo sin su cuerpo
 # aquí rompe `test_cada_cuerpo_de_la_fase_tiene_su_ejemplo_valido`.
 CUERPOS_VALIDOS: dict[str, dict[str, Any]] = {
-    "CerrarMiCuenta": {"propina_centavos": 7200, "pendientes": "confirmar"},
-    "PropinaDeclarada": {"propina_centavos": 7200},
     "EntrarPersonal": {"slug": "la-ceiba", "personal_id": UUID_X, "pin": "1234"},
     "DisponibleCuerpo": {"disponible": False},
     "SobreSesion": {"sesion_id": UUID_X},

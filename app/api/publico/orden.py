@@ -58,7 +58,9 @@ async def agregar_item(
 ) -> MiOrden:
     """Agrega un platillo (cantidad 1–99, nota ≤ 140) a la orden que el comensal arma; la crea
     si no tiene, también tras una comanda (ronda nueva, AC-29.2). El precio se lee de la base
-    (regla dura 4). Responde la orden con el subtotal recalculado (AC-10.2)."""
+    (regla dura 4). Responde la orden con el subtotal recalculado (AC-10.2). 422
+    `TOTAL_FUERA_DE_RANGO` si con esto la cuenta del comensal pasaría de 2 000 000 000 centavos
+    (el tope de `CuentaComensal`, T-3.8)."""
     orden = await servicio.agregar_y_leer(
         sesion, invitado, cuerpo.platillo_id, cuerpo.cantidad, cuerpo.notas
     )
@@ -78,7 +80,8 @@ async def cambiar_item(
     invitado: Invitado = Depends(invitado_actual),
     sesion: AsyncSession = Depends(get_db_session),
 ) -> MiOrden:
-    """Cambia la cantidad o la nota (`"notas": null` la borra; sin la llave, no cambia)."""
+    """Cambia la cantidad o la nota (`"notas": null` la borra; sin la llave, no cambia). Subir
+    la cantidad por encima del tope de la cuenta es 422 `TOTAL_FUERA_DE_RANGO` (T-3.8)."""
     if "notas" in cuerpo.model_fields_set:
         orden = await servicio.modificar_y_leer(
             sesion, invitado, item_id, cantidad=cuerpo.cantidad, notas=cuerpo.notas
@@ -142,7 +145,8 @@ async def confirmar(
     pasa a `lista_para_enviar` (AC-12.1, AC-29.2). 409 `ORDEN_VACIA` (AC-11.2),
     `SESION_YA_ENVIADA` (la orden ya salió en una comanda: reintento tras perder la respuesta)
     o `PLATILLO_NO_DISPONIBLE` (`detalles.item_ids`); 403 `FUERA_DE_LA_MESA`; 409
-    `CUENTA_CERRADA`; 410 `SESION_CERRADA`."""
+    `CUENTA_CERRADA`; 410 `SESION_CERRADA`; 422 `TOTAL_FUERA_DE_RANGO` si con los precios
+    vigentes la cuenta pasa del tope (T-3.8)."""
     clave = idempotency_key or None
     resultado = await servicio.confirmar(sesion, invitado, clave=clave)
     cabeceras = {"Cache-Control": SIN_CACHE}

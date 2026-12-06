@@ -185,17 +185,24 @@ async def test_platillo_ajeno_de_baja_o_inexistente_es_404_y_agotado_409(
 async def test_un_total_que_no_cabe_en_numeric_es_422_y_no_500(
     sesion: AsyncSession, mesa: Mesa, restaurante: Restaurante, categoria: CategoriaMenu
 ) -> None:
+    """Un ítem que no cabe en `NUMERIC(10,2)` es `PAYLOAD_INVALIDO`; una cuenta que pasaría del
+    tope de 2 000 000 000 centavos (T-3.8, A1 de su ronda) es `TOTAL_FUERA_DE_RANGO`."""
     carisimo = await crear_platillo(sesion, restaurante, categoria, precio=Decimal("60000000.00"))
+    caro = await crear_platillo(sesion, restaurante, categoria, precio=Decimal("15000000.00"))
     invitado = await comensal(sesion, mesa)
-    carisimo_id = carisimo.id
+    carisimo_id, caro_id = carisimo.id, caro.id
     assert await _codigo(sesion, orden.agregar(sesion, invitado, carisimo_id, 2)) == (
         "PAYLOAD_INVALIDO",
         422,
     )
-    item = await orden.agregar(sesion, invitado, carisimo_id, 1)
-    subtotal = item.subtotal
     assert await _codigo(sesion, orden.agregar(sesion, invitado, carisimo_id, 1)) == (
-        "PAYLOAD_INVALIDO",
+        "TOTAL_FUERA_DE_RANGO",
+        422,
+    )
+    item = await orden.agregar(sesion, invitado, caro_id, 1)
+    subtotal = item.subtotal
+    assert await _codigo(sesion, orden.agregar(sesion, invitado, caro_id, 1)) == (
+        "TOTAL_FUERA_DE_RANGO",
         422,
     )
     assert (await _orden_de(sesion, invitado)).total == subtotal
@@ -756,9 +763,9 @@ async def test_modificar_con_cantidad_fuera_de_rango_es_422(
 async def test_fronteras_de_cantidad_y_total(
     sesion: AsyncSession, mesa: Mesa, restaurante: Restaurante, categoria: CategoriaMenu
 ) -> None:
-    """N04, N05: 99 unidades entran; un total de exactamente 99,999,999.99 entra y un centavo
-    más es 422."""
-    tope = (await crear_platillo(sesion, restaurante, categoria, precio=Decimal("99999999.99"))).id
+    """N04, N05: 99 unidades entran; una cuenta de exactamente 20,000,000.00 (el tope de
+    T-3.8) entra y un centavo más es 422."""
+    tope = (await crear_platillo(sesion, restaurante, categoria, precio=Decimal("20000000.00"))).id
     centavo = (await crear_platillo(sesion, restaurante, categoria, precio=Decimal("0.01"))).id
     invitado = await comensal(sesion, mesa)
     noventa_y_nueve = await orden.agregar(sesion, invitado, centavo, 99)
@@ -766,12 +773,12 @@ async def test_fronteras_de_cantidad_y_total(
     await orden.quitar(sesion, invitado, noventa_y_nueve.id)
 
     await orden.agregar(sesion, invitado, tope, 1)
-    assert (await _orden_de(sesion, invitado)).total == Decimal("99999999.99")
+    assert (await _orden_de(sesion, invitado)).total == Decimal("20000000.00")
     assert await _codigo(sesion, orden.agregar(sesion, invitado, centavo, 1)) == (
-        "PAYLOAD_INVALIDO",
+        "TOTAL_FUERA_DE_RANGO",
         422,
     )
-    assert (await _orden_de(sesion, invitado)).total == Decimal("99999999.99")
+    assert (await _orden_de(sesion, invitado)).total == Decimal("20000000.00")
 
 
 @pytest.mark.ac("AC-10.1")
