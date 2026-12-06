@@ -105,16 +105,20 @@ Las migraciones son compatibles hacia atrás (expandir → usar → contraer, 05
 
    | Columna | Qué significa | Qué hacer |
    |---|---|---|
-   | `sesiones_reabiertas` | mesas que pasaron de «cuenta cerrada» o «pagada» a abiertas | nada: `v0.1.0` las atiende y las cierra solas a las 3 h sin actividad |
+   | `sesiones_reabiertas` | mesas que pasaron de «cuenta cerrada» o «pagada» a abiertas | avisa al restaurante de dos efectos (abajo) |
    | `comensales_a_activo` | comensales que vuelven a contar como «en la mesa» | nada; quien ya se fue vuelve a salir en la lista de su mesa |
    | `mesas_que_v010_vera_llenas` | mesas con 12 o más comensales contando a los que ya se fueron | `v0.1.0` no deja entrar a nadie nuevo en esas mesas hasta que se cierren solas (3 h sin actividad); avisa al restaurante |
    | `platillos_cancelados_que_v010_cuenta` | platillos que el personal canceló en una mesa abierta | `v0.1.0` no conoce la cancelación y los vuelve a mostrar en la orden; avisa al restaurante |
 
+   Los dos efectos de las mesas reabiertas:
+   - **Una mesa con más de 3 h sin actividad se cierra sola** en la siguiente pasada del cierre de `v0.1.0`, como mucho a los 5 min (`INACTIVIDAD_MAXIMA = 3 h` e `INTERVALO_CIERRE_SEGUNDOS = 300` en `app/services/sesion.py` de la etiqueta `v0.1.0`). Quien siga sentado ve «mesa cerrada» y, al volver a escanear, entra a una mesa nueva: las comandas ya enviadas no se pierden; lo que se estaba armando sí.
+   - **`v0.1.0` no tiene «mesa limpia».** Una mesa pagada que el personal no limpió sigue viva hasta 3 h sin actividad, y el siguiente grupo que escanee entra a esa misma sesión y ve lo del grupo anterior. Avisa al restaurante. (El SQL no mueve la hora de la última actividad a propósito: así esas mesas se cierran solas cuanto antes.)
+
    Si el editor muestra un error, no se aplicó nada (es una sola transacción): copia el mensaje y pásalo a la maestra.
 5. **Córrelo otra vez** (pulsa **Run** de nuevo). `sesiones_reabiertas` y `comensales_a_activo` deben salir en **0**: eso confirma que ya no queda ninguna fila que `v0.1.0` no entienda.
-6. **Comprueba que la mesa vuelve a entrar.** Desde el teléfono escanea el QR de una mesa que tuviera la cuenta cerrada (o cualquier mesa con gente): debe abrir el menú, no «mesa cerrada». Si no recuerdas cuál, cualquier mesa sirve para ver que `v0.1.0` responde.
+6. **Comprueba que la mesa vuelve a entrar.** Desde el teléfono escanea el QR de una mesa **vacía**: debe abrir el menú, no «mesa cerrada». Escanear una mesa con gente crea un comensal de verdad, que además cuenta para el tope de 12: si quieres probar una mesa que tenía la cuenta cerrada, avisa antes al restaurante.
 
-Si un día vuelves a subir la versión nueva, las mesas siguen como las dejó este paso (abiertas, con sus marcas de hora intactas) y la versión nueva las atiende: lo comprueba la misma prueba. Cada tarea que escriba un estado nuevo amplía el archivo y su prueba, `tests/integration/test_rollback_v010.py`, que lee de las migraciones qué estados admite `v0.1.0`, corre el SQL dos veces y entra a la mesa con el código de hoy y con el de la etiqueta `v0.1.0`.
+Si un día vuelves a subir la versión nueva, las mesas siguen como las dejó este paso (abiertas, con sus marcas de hora intactas) y la versión nueva deja volver a entrar a sus comensales y a gente nueva (la prueba lo comprueba sólo con la entrada a la mesa). Quien había salido de la mesa vuelve a contar como «en la mesa» y la primera ronda lo espera: el personal manda la ronda (T-3.23) o lo quita de la mesa (T-3.11). Cada tarea que escriba un estado nuevo amplía el archivo y su prueba, `tests/integration/test_rollback_v010.py`, que lee de las migraciones qué estados admite `v0.1.0`, corre el SQL dos veces y entra a la mesa con el código de hoy y con el de la etiqueta `v0.1.0`.
 
 ## 5. Variante de VM (GHCR)
 

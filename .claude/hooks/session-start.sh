@@ -94,9 +94,10 @@ fi
 
 # ── 4. Etiqueta v0.1.0 (T-3.22) ─────────────────────────────────────────────
 # `tests/integration/test_rollback_v010.py` corre el código de esa etiqueta; el clon de la
-# nube no trae etiquetas. Sin red, la prueba falla diciendo cómo traerla.
+# nube no trae etiquetas. Sin red (o pasados 20 s) sigue con 0 y la prueba falla diciendo
+# cómo traerla.
 if ! git rev-parse --verify --quiet "v0.1.0^{commit}" >/dev/null 2>&1; then
-  git fetch --no-tags origin "+refs/tags/v0.1.0:refs/tags/v0.1.0" >>"$registro" 2>&1 \
+  timeout 20 git fetch --no-tags --depth=1 origin "+refs/tags/v0.1.0:refs/tags/v0.1.0" >>"$registro" 2>&1 \
     || log "no pude traer la etiqueta v0.1.0 (ver $registro)"
 fi
 

@@ -111,8 +111,13 @@ async def _datos_fase_3(conexion: AsyncConnection) -> tuple[dict[str, Any], dict
     - Mesa B: sesión `pagada`.
     - Mesa C: sesión ya `cerrada` con un comensal `retirado` (también se corrige: el CHECK de
       0003 abarca todas las filas).
+    - Mesa C: además, un platillo cancelado por el personal en esa sesión cerrada (no cuenta
+      en el aviso: la mesa ya no está viva).
     - Mesa D: sesión `activa` con 11 comensales que ya se fueron y 1 en la mesa (12 filas):
       `v0.1.0` la verá llena.
+    - Lo que el archivo **no** debe tocar: mesa E `cancelada` y mesa F `lista_para_enviar`,
+      cada una con un comensal `desconectado`; F tiene 12 filas (también llena para `v0.1.0`)
+      y la mesa G, `activa`, exactamente 11 (aún no llena: borde del aviso).
     """
     ids: dict[str, Any] = {}
     codigos: dict[str, str] = {}
@@ -132,7 +137,7 @@ async def _datos_fase_3(conexion: AsyncConnection) -> tuple[dict[str, Any], dict
         r=r,
         h=PIN_HASH,
     )
-    for numero, letra in enumerate("ABCD", start=1):
+    for numero, letra in enumerate("ABCDEFG", start=1):
         codigos[letra] = secrets.token_urlsafe(16)
         ids[f"mesa_{letra}"] = await _insertar(
             conexion,
@@ -166,51 +171,69 @@ async def _datos_fase_3(conexion: AsyncConnection) -> tuple[dict[str, Any], dict
             e=estado,
         )
 
+    async def platillo_cancelado(sesion_id: Any, miembro_id: Any) -> None:
+        """Una orden confirmada con un platillo que el personal canceló (como T-3.11)."""
+        orden = await _insertar(
+            conexion,
+            "INSERT INTO orden_personal (sesion_id, miembro_id) VALUES (:s, :m)",
+            s=sesion_id,
+            m=miembro_id,
+        )
+        item = await _insertar(
+            conexion,
+            "INSERT INTO item_orden (orden_id, platillo_id, precio_unitario, subtotal, "
+            "pedido_por_miembro_id) VALUES (:o, :p, 60, 60, :m)",
+            o=orden,
+            p=platillo,
+            m=miembro_id,
+        )
+        await conexion.execute(
+            text(
+                "UPDATE orden_personal SET estado = 'confirmada', bloqueada = true, "
+                "confirmada_en = now() WHERE id = :o"
+            ),
+            {"o": orden},
+        )
+        await conexion.execute(
+            text(
+                "UPDATE item_orden SET estado = 'cancelado_personal', cancelado_en = now(), "
+                "cancelado_por_personal_id = :p WHERE id = :i"
+            ),
+            {"p": persona, "i": item},
+        )
+
     a = ids["sesion_A"] = await sesion("A", "cuenta_cerrada", "cuenta_cerrada_en")
     ids["ana"] = await miembro(a, "Ana", "cuenta_cerrada", "cuenta_cerrada_en")
     ids["beto"] = await miembro(a, "Beto", "pagada", "cuenta_cerrada_en, pago_validado_en")
     ids["caro"] = await miembro(a, "Caro", "retirado", "retirado_en")
     ids["dani"] = await miembro(a, "Dani", "flotante")
     ids["eli"] = await miembro(a, "Eli", "activo")
-    orden = await _insertar(
-        conexion,
-        "INSERT INTO orden_personal (sesion_id, miembro_id) VALUES (:s, :m)",
-        s=a,
-        m=ids["ana"],
-    )
-    item = await _insertar(
-        conexion,
-        "INSERT INTO item_orden (orden_id, platillo_id, precio_unitario, subtotal, "
-        "pedido_por_miembro_id) VALUES (:o, :p, 60, 60, :m)",
-        o=orden,
-        p=platillo,
-        m=ids["ana"],
-    )
-    await conexion.execute(
-        text(
-            "UPDATE orden_personal SET estado = 'confirmada', bloqueada = true, "
-            "confirmada_en = now() WHERE id = :o"
-        ),
-        {"o": orden},
-    )
-    await conexion.execute(
-        text(
-            "UPDATE item_orden SET estado = 'cancelado_personal', cancelado_en = now(), "
-            "cancelado_por_personal_id = :p WHERE id = :i"
-        ),
-        {"p": persona, "i": item},
-    )
+    await platillo_cancelado(a, ids["ana"])
 
     b = ids["sesion_B"] = await sesion("B", "pagada", "cuenta_cerrada_en, pagada_en")
     ids["fer"] = await miembro(b, "Fer", "pagada", "cuenta_cerrada_en, pago_validado_en")
 
     c = ids["sesion_C"] = await sesion("C", "cerrada", "fin")
     ids["gil"] = await miembro(c, "Gil", "retirado", "retirado_en")
+    await platillo_cancelado(c, ids["gil"])
 
     d = ids["sesion_D"] = await sesion("D", "activa")
     for n in range(11):
         await miembro(d, f"Se fue {n}", "retirado", "retirado_en")
     ids["hugo"] = await miembro(d, "Hugo", "activo")
+
+    e = ids["sesion_E"] = await sesion("E", "cancelada", "fin")
+    ids["ivan"] = await miembro(e, "Iván", "desconectado")
+
+    f = ids["sesion_F"] = await sesion("F", "lista_para_enviar")
+    ids["juan"] = await miembro(f, "Juan", "desconectado")
+    for n in range(11):
+        await miembro(f, f"Pide {n}", "activo")
+
+    g = ids["sesion_G"] = await sesion("G", "activa")
+    for n in range(10):
+        await miembro(g, f"Se fue {n}", "retirado", "retirado_en")
+    ids["kari"] = await miembro(g, "Kari", "activo")
     return ids, codigos
 
 
@@ -336,15 +359,24 @@ async def test_deja_solo_estados_de_0003_sin_chocar_y_la_segunda_corrida_no_camb
     async with _escenario(url_bd, "rb_datos") as e:
         async with e.motor.connect() as conexion:
             antes = await _violaciones_de_0003(conexion, e.checks_0003)
+            miembros_antes = await _estados(conexion, "miembro_sesion")
+            sesiones_antes = await _estados(conexion, "sesion_grupal")
         assert set(antes) == {nombre for _, nombre in CHECKS_CORREGIDOS}
+        conocidos_miembro = _valores(e.checks_0003[("miembro_sesion", "ck_miembro_sesion_estado")])
+        conocidos_sesion = _valores(e.checks_0003[("sesion_grupal", "ck_sesion_grupal_estado")])
+        # Hay de lo que el archivo no debe tocar.
+        assert {"activo", "desconectado"} <= set(miembros_antes.values())
+        assert conocidos_sesion <= set(sesiones_antes.values())
 
         resumen = await _correr_sql(e.motor)
         assert resumen == {
             "sesiones_reabiertas": 2,  # A y B
-            # Ana, Beto, Caro, Dani, Fer, Gil y los 11 que se fueron de D.
-            "comensales_a_activo": 17,
-            "mesas_que_v010_vera_llenas": 1,  # D
-            "platillos_cancelados_que_v010_cuenta": 1,  # el de Ana
+            # Ana, Beto, Caro, Dani, Fer, Gil, los 11 que se fueron de D y los 10 de G.
+            "comensales_a_activo": 27,
+            # D (12 filas, activa) y F (12, lista_para_enviar); G con 11 todavía no.
+            "mesas_que_v010_vera_llenas": 2,
+            # El de Ana; el de la mesa C, ya cerrada, no cuenta.
+            "platillos_cancelados_que_v010_cuenta": 1,
         }
 
         async with e.motor.connect() as conexion:
@@ -360,23 +392,29 @@ async def test_deja_solo_estados_de_0003_sin_chocar_y_la_segunda_corrida_no_camb
                 )
             ).all()
             assert repetidas == []
-            estados = dict(
-                (
-                    await conexion.execute(
-                        text("SELECT mesa_id, estado FROM sesion_grupal"),
-                    )
-                ).all()
+            # Cada sesión que v0.1.0 ya entendía queda igual; las demás, exactamente `activa`.
+            assert await _estados(conexion, "sesion_grupal") == {
+                sid: (estado if estado in conocidos_sesion else "activa")
+                for sid, estado in sesiones_antes.items()
+            }
+            esperado = dict(
+                zip(
+                    "ABCDEFG",
+                    ("activa", "activa", "cerrada", "activa", "cancelada", "lista_para_enviar")
+                    + ("activa",),
+                    strict=True,
+                )
             )
-            assert estados == {
-                e.ids["mesa_A"]: "activa",
-                e.ids["mesa_B"]: "activa",
-                e.ids["mesa_C"]: "cerrada",
-                e.ids["mesa_D"]: "activa",
+            despues = await _estados(conexion, "sesion_grupal")
+            assert {letra: despues[e.ids[f"sesion_{letra}"]] for letra in "ABCDEFG"} == esperado
+            # Cada comensal tocado queda exactamente en `activo`; `activo` y `desconectado`
+            # no se tocan.
+            assert await _estados(conexion, "miembro_sesion") == {
+                mid: (estado if estado in conocidos_miembro else "activo")
+                for mid, estado in miembros_antes.items()
             }
             # Ninguna fila se borró y las marcas de la Fase 3 se conservan.
-            assert (
-                await conexion.execute(text("SELECT count(*) FROM miembro_sesion"))
-            ).scalar_one() == 19
+            assert len(await _estados(conexion, "miembro_sesion")) == len(miembros_antes) == 43
             marcas = (
                 await conexion.execute(
                     text(
@@ -390,10 +428,15 @@ async def test_deja_solo_estados_de_0003_sin_chocar_y_la_segunda_corrida_no_camb
             foto = await _foto(conexion)
 
         segunda = await _correr_sql(e.motor)
-        assert segunda["sesiones_reabiertas"] == 0
-        assert segunda["comensales_a_activo"] == 0
+        # Sólo las dos primeras columnas dan 0; los avisos repiten lo que sigue igual.
+        assert segunda == {**resumen, "sesiones_reabiertas": 0, "comensales_a_activo": 0}
         async with e.motor.connect() as conexion:
             assert await _foto(conexion) == foto  # ni una fila reescrita (mismo xmin)
+
+
+async def _estados(conexion: AsyncConnection, tabla: str) -> dict[Any, str]:
+    filas = (await conexion.execute(text(f"SELECT id, estado FROM {tabla}"))).all()
+    return {fila[0]: fila[1] for fila in filas}
 
 
 async def test_el_codigo_de_hoy_reanuda_la_mesa_despues_del_paso_previo(url_bd: str) -> None:
@@ -519,8 +562,9 @@ def test_el_archivo_es_una_sola_sentencia_sin_borrar_nada() -> None:
     """Una sola sentencia corre en una sola transacción en cualquier editor de SQL (el de
     Railway incluido) y nunca borra filas (regla dura 9)."""
     sql = ARCHIVO_SQL.read_text(encoding="utf-8")
+    # Crudo, con comentarios: un editor que parta por `;` sin entenderlos no lo rompe.
+    assert sql.count(";") == 1
+    assert sql.rstrip().endswith(";")
     sin_comentarios = re.sub(r"--[^\n]*", "", sql)
-    assert sin_comentarios.strip().count(";") == 1
-    assert sin_comentarios.strip().endswith(";")
     for palabra in ("DELETE", "TRUNCATE", "DROP", "ALTER", "INSERT", "BEGIN", "COMMIT"):
         assert not re.search(rf"\b{palabra}\b", sin_comentarios, re.IGNORECASE), palabra
