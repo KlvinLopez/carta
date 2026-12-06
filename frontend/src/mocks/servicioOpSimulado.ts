@@ -37,6 +37,10 @@ export interface OpcionesOpSimulado {
   /** Sin cookie: toda lectura da 401 hasta entrar con el PIN. */
   autenticado?: boolean;
   linea?: OpcionesLineas;
+  /** Permisos de la persona (por omisión, los del rol). */
+  permisos?: Permiso[];
+  /** Lo que ya está en el piso al entrar: una comanda abierta por mesa y una llamada pendiente por mesa. */
+  sembrar?: { comandas?: number[]; llamadas?: number[] };
   ahora?: () => number;
 }
 
@@ -45,7 +49,6 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
   const iso = (haceMin: number) => new Date(ahora() - haceMin * 60_000).toISOString();
   let rol = opciones.rol ?? 'mesero';
   let autenticado = opciones.autenticado ?? true;
-  let version = 1;
   let nComanda = 10;
   let nLlamada = 10;
   const llamadasHechas: { metodo: MetodoOp; argumentos: unknown[] }[] = [];
@@ -83,18 +86,22 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
   ];
 
   const servidor = crearServidorDeLineas(() => etagMesas(), opciones.linea);
-  const etagMesas = () => `"m${version}"`;
-  const etagComandas = () => `"c${version}"`;
-  const avisar = () => {
-    version += 1;
-    servidor.avisar();
-  };
+  // Como el servidor real (T-3.4): la versión cambia con el (id, estado) de cada comanda pendiente y con los ids de
+  // las llamadas pendientes; un agotado, por ejemplo, no la mueve.
+  const firma = () =>
+    [
+      ...comandas.filter((c) => c.estado === 'abierta' || c.estado === 'atendida').map((c) => `${c.id}:${c.estado}`),
+      ...llamadas.filter((l) => !l.atendida_en).map((l) => l.id),
+    ].join('|');
+  const etagMesas = () => `"m:${firma()}"`;
+  const etagComandas = () => `"c:${firma()}"`;
+  const avisar = () => servidor.avisar();
 
   function sesion(): SesionPersonal {
     return {
       persona: { id: persona.id, nombre: persona.nombre, rol },
       restaurante: { id: uuid('10', 1), nombre: 'La Ceiba', slug: SLUG_SIMULADO },
-      permisos: rol === 'capitan' ? PERMISOS_CAPITAN : PERMISOS_MESERO,
+      permisos: opciones.permisos ?? (rol === 'capitan' ? PERMISOS_CAPITAN : PERMISOS_MESERO),
     };
   }
   function refrescarMesa(m: MesaOp) {
@@ -228,7 +235,7 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
     abrirLinea: () => servidor.abrir('/api/v1/op/eventos'),
   };
 
-  return {
+  const api = {
     servicio,
     linea: servidor,
     llamadas: llamadasHechas,
@@ -238,7 +245,7 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
     platillos,
     etagMesas,
     /** Un comensal confirma su orden: nace una comanda abierta y el servidor avisa por la línea. */
-    crearComanda(numero: number, items: { nombre: string; cantidad: number; notas?: string }[] = [{ nombre: 'Cochinita pibil', cantidad: 2 }], haceMin = 0): ComandaOp {
+    crearComanda(numero: number, items: { nombre: string; cantidad: number; notas?: string }[] = [{ nombre: 'Cochinita pibil', cantidad: 2 }], haceMin = 0, avisa = true): ComandaOp {
       const mesa = mesas.find((m) => m.numero === numero)!;
       const secuencia = comandas.filter((c) => c.mesa_id === mesa.id).length + 1;
       const n = ++nComanda;
@@ -266,14 +273,14 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
       mesa.estado = 'abierta';
       mesa.sesion_id ??= c.sesion_id;
       comandas.push(c);
-      avisar();
+      if (avisa) avisar();
       return structuredClone(c);
     },
-    crearLlamada(numero: number): LlamadaOp {
+    crearLlamada(numero: number, avisa = true): LlamadaOp {
       const mesa = mesas.find((m) => m.numero === numero)!;
       const l: LlamadaOp = { id: idLlamada(++nLlamada), mesa_id: mesa.id, mesa_numero: numero, motivo: 'atencion', creada_en: iso(0), atendida_en: null };
       llamadas.push(l);
-      avisar();
+      if (avisa) avisar();
       return structuredClone(l);
     },
     /** El servidor ya no reconoce la cookie (venció o la persona cambió de PIN). */
@@ -284,6 +291,10 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
       (fallos[metodo] ??= []).push(error);
     },
   };
+  // Lo que ya estaba al entrar: sin aviso, porque nadie lo estaba escuchando todavía.
+  for (const n of opciones.sembrar?.comandas ?? []) api.crearComanda(n, undefined, 3, false);
+  for (const n of opciones.sembrar?.llamadas ?? []) api.crearLlamada(n, false);
+  return api;
 }
 
 export type OpSimulado = ReturnType<typeof crearServicioOpSimulado>;

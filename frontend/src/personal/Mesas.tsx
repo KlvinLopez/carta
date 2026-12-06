@@ -36,7 +36,8 @@ export function Mesas({ servicio, piso, ahora }: Props) {
     setFallo(null);
     try {
       await servicio.atenderLlamada(id);
-      await piso.recargar();
+      // Con la línea sana el aviso del servidor trae el cambio; a mano sólo si la línea no está.
+      if (!piso.enLinea()) await piso.recargar();
     } catch (error) {
       setFallo(textoDeFallo(error));
       await piso.recargar();

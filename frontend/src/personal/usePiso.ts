@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { iniciarCanal, type Lectura, type MotivoFin } from '../compartido/eventos/canal';
+import { iniciarCanal, type Canal, type Lectura, type MotivoFin } from '../compartido/eventos/canal';
 import { ErrorApi, ESTADO_SIN_RED } from '../compartido/http';
 import type { Alerta } from './alerta';
 import type { ComandasOp, MesasOp, ServicioOp } from './servicio';
@@ -18,9 +18,11 @@ export interface Piso {
   aviso: AvisoPiso;
   /** Ids de mesas y de llamadas que llegaron hace menos de `RESALTADO_MS`. */
   resaltadas: ReadonlySet<string>;
-  /** Sube con cada lectura aplicada: el detalle abierto se vuelve a pedir cuando cambia. */
+  /** Sube cuando una lectura trajo algo nuevo (200): el detalle abierto se vuelve a pedir; un 304 no lo mueve. */
   version: number;
   recargar(): Promise<void>;
+  /** `true` con la línea de avisos sana: el servidor avisará de lo que acabamos de cambiar, sin leer a mano. */
+  enLinea(): boolean;
 }
 
 export interface OpcionesPiso {
@@ -48,6 +50,8 @@ export function usePiso({ servicio, alerta, alNoAutorizado, alFin }: OpcionesPis
   const vistos = useRef<Set<string> | null>(null);
   const temporizadores = useRef(new Set<ReturnType<typeof setTimeout>>());
   const vivo = useRef(true);
+  const canalRef = useRef<Canal | null>(null);
+  const enVuelo = useRef<Promise<Lectura> | null>(null);
   const refs = useRef({ servicio, alerta, alNoAutorizado, alFin });
   refs.current = { servicio, alerta, alNoAutorizado, alFin };
 
@@ -65,18 +69,21 @@ export function usePiso({ servicio, alerta, alNoAutorizado, alFin }: OpcionesPis
     temporizadores.current.add(t);
   }, []);
 
-  const leer = useCallback(
+  const leerAhora = useCallback(
     async (etag: string | null, signal: AbortSignal): Promise<Lectura> => {
       const { servicio: s, alerta: a } = refs.current;
       try {
+        let hayNovedad = false;
         const [m, c] = await Promise.all([s.mesas(etag, signal), s.comandas(etagComandas.current, signal)]);
         if (signal.aborted || !vivo.current) return { tipo: 'fallo', reintentarEnS: null };
         if (!m.sinCambios) {
           etagMesas.current = m.etag;
+          hayNovedad = true;
           setMesas(m.datos);
         }
         if (!c.sinCambios) {
           etagComandas.current = c.etag;
+          hayNovedad = true;
           setComandas(c.datos);
           const actuales = new Map<string, string>();
           for (const x of c.datos.comandas) if (x.estado === 'abierta') actuales.set(x.id, x.mesa_id);
@@ -93,7 +100,7 @@ export function usePiso({ servicio, alerta, alNoAutorizado, alFin }: OpcionesPis
           }
         }
         setAviso(null);
-        setVersion((v) => v + 1);
+        if (hayNovedad) setVersion((v) => v + 1);
         return { tipo: 'ok', etag: m.sinCambios ? etag : m.etag };
       } catch (error) {
         if (signal.aborted || !vivo.current) return { tipo: 'fallo', reintentarEnS: null };
@@ -108,6 +115,19 @@ export function usePiso({ servicio, alerta, alNoAutorizado, alFin }: OpcionesPis
     [resaltar],
   );
 
+  // Una sola lectura a la vez: si el canal y una acción piden lo mismo al mismo tiempo, comparten la respuesta.
+  const leer = useCallback(
+    (etag: string | null, signal: AbortSignal): Promise<Lectura> => {
+      if (enVuelo.current) return enVuelo.current;
+      const p = leerAhora(etag, signal).finally(() => {
+        if (enVuelo.current === p) enVuelo.current = null;
+      });
+      enVuelo.current = p;
+      return p;
+    },
+    [leerAhora],
+  );
+
   useEffect(() => {
     vivo.current = true;
     const canal = iniciarCanal({
@@ -117,9 +137,11 @@ export function usePiso({ servicio, alerta, alNoAutorizado, alFin }: OpcionesPis
       intervaloDegradado: () => INTERVALO_DEGRADADO_PERSONAL_MS,
       alFin: (motivo) => refs.current.alFin(motivo),
     });
+    canalRef.current = canal;
     const timers = temporizadores.current;
     return () => {
       vivo.current = false;
+      canalRef.current = null;
       canal.detener();
       for (const t of timers) clearTimeout(t);
       timers.clear();
@@ -130,5 +152,7 @@ export function usePiso({ servicio, alerta, alNoAutorizado, alFin }: OpcionesPis
     await leer(etagMesas.current, new AbortController().signal);
   }, [leer]);
 
-  return { mesas, comandas, aviso, resaltadas, version, recargar };
+  const enLinea = useCallback(() => canalRef.current?.modo === 'linea', []);
+
+  return { mesas, comandas, aviso, resaltadas, version, recargar, enLinea };
 }

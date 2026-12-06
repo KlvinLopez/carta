@@ -326,3 +326,181 @@ describe('capitán', () => {
     expect(await screen.findByRole('button', { name: 'Mesa 1, Libre' })).toBeInTheDocument();
   });
 });
+
+describe('ronda de revisión de la maestra', () => {
+  // @ac AC-13.2
+  it('B1: lo que ya estaba al entrar no suena; una comanda y una llamada nuevas suenan una vez cada una', async () => {
+    const { op, alerta } = await montar({ sembrar: { comandas: [3], llamadas: [2] } });
+    expect(screen.getByText('Mesa 2 llama')).toBeInTheDocument();
+    expect(tarjeta(3)).toHaveAttribute('data-estado', 'lista');
+    await avanzar(200);
+    expect(alerta.sonar).not.toHaveBeenCalled();
+    expect(tarjeta(3)).not.toHaveAttribute('data-resaltada');
+    op.crearComanda(4);
+    await screen.findByRole('button', { name: 'Mesa 4, Comanda lista' });
+    expect(alerta.sonar).toHaveBeenCalledTimes(1);
+    op.crearLlamada(1);
+    await screen.findByText('Mesa 1 llama');
+    expect(alerta.sonar).toHaveBeenCalledTimes(2);
+  });
+
+  it('B2: al salir o cambiar de persona la línea se cierra y no quedan lecturas', async () => {
+    const { op, u } = await montar();
+    await avanzar(100);
+    expect(op.linea.abiertas()).toHaveLength(1);
+    await u.click(screen.getByRole('button', { name: 'Cambiar de persona' }));
+    await screen.findByRole('heading', { name: '¿Quién eres?' });
+    expect(op.linea.abiertas()).toHaveLength(0);
+    let lecturas = op.cuantas('mesas');
+    await avanzar(120_000);
+    expect(op.cuantas('mesas')).toBe(lecturas);
+    await entrarConPin(u, 'Valeria Ruiz');
+    await screen.findByRole('heading', { name: 'Mesas' });
+    await avanzar(100);
+    expect(op.linea.abiertas()).toHaveLength(1);
+    await u.click(screen.getByRole('button', { name: 'Salir' }));
+    await screen.findByRole('heading', { name: '¿Quién eres?' });
+    lecturas = op.cuantas('mesas');
+    expect(op.linea.abiertas()).toHaveLength(0);
+    await avanzar(120_000);
+    expect(op.cuantas('mesas')).toBe(lecturas);
+    expect(op.linea.abiertas()).toHaveLength(0);
+  });
+
+  it('B3: servir una comanda con otra abierta en la misma mesa relee el detalle abierto', async () => {
+    const { op, u } = await montar();
+    const a = op.crearComanda(3);
+    op.crearComanda(3, [{ nombre: 'Flan de cajeta', cantidad: 1 }]);
+    await u.click(await screen.findByRole('button', { name: 'Mesa 3, Comanda lista' }));
+    await screen.findByRole('heading', { name: 'Mesa 3' });
+    expect(screen.queryByText('Atendida')).not.toBeInTheDocument();
+    await op.servicio.atenderComanda(a.id);
+    await vi.waitFor(() => expect(screen.getAllByText('Atendida')).toHaveLength(1));
+    await avanzar(500);
+    const antes = op.cuantas('mesa');
+    await op.servicio.servirComanda(a.id);
+    await vi.waitFor(() => expect(op.cuantas('mesa')).toBeGreaterThan(antes));
+    expect(await screen.findByText('Servida')).toBeInTheDocument();
+  });
+
+  it('C3: una acción deja una sola lectura del detalle, de mesas y de comandas', async () => {
+    const { op, u } = await montar();
+    op.crearComanda(3);
+    await u.click(await screen.findByRole('button', { name: 'Mesa 3, Comanda lista' }));
+    await screen.findByRole('heading', { name: 'Mesa 3' });
+    await avanzar(1_500);
+    const antes = { mesa: op.cuantas('mesa'), mesas: op.cuantas('mesas'), comandas: op.cuantas('comandas') };
+    await u.click(screen.getByRole('button', { name: 'Atender' }));
+    await screen.findByRole('button', { name: 'Servida' });
+    await avanzar(1_500);
+    expect(op.cuantas('mesa') - antes.mesa).toBe(1);
+    expect(op.cuantas('mesas') - antes.mesas).toBe(1);
+    expect(op.cuantas('comandas') - antes.comandas).toBe(1);
+  });
+
+  // @ac AC-28.3
+  it('C1: el modo degradado cuenta sus lecturas cada 5 s exactos', async () => {
+    const { op } = await montar({ linea: { modo: 'no_existe' } });
+    await avanzar(12_000);
+    // Se sincroniza con una lectura y se mide el siguiente intervalo.
+    let n = op.cuantas('mesas');
+    while (op.cuantas('mesas') === n) await avanzar(100);
+    n = op.cuantas('mesas');
+    await avanzar(4_800);
+    expect(op.cuantas('mesas')).toBe(n);
+    await avanzar(300);
+    expect(op.cuantas('mesas')).toBe(n + 1);
+  });
+
+  it('C1: manda If-None-Match con el ETag de su última respuesta y un 304 no relee el detalle', async () => {
+    const { op, u } = await montar();
+    await avanzar(100);
+    const etag = op.etagMesas();
+    op.crearComanda(3);
+    await screen.findByRole('button', { name: 'Mesa 3, Comanda lista' });
+    const ultimas = (m: 'mesas' | 'comandas') => op.llamadas.filter((l) => l.metodo === m).map((l) => l.argumentos[0]);
+    // La lectura que siguió al aviso mandó el ETag viejo, nunca el que anunció la línea.
+    expect(ultimas('mesas').at(-1)).toBe(etag);
+    expect(ultimas('mesas').at(-1)).not.toBe(op.etagMesas());
+    expect(String(ultimas('comandas').at(-1))).toMatch(/^"c:/);
+    expect(ultimas('comandas').at(-1)).not.toBe(`"c:${op.etagMesas().slice(4)}`);
+    await u.click(screen.getByRole('button', { name: 'Mesa 3, Comanda lista' }));
+    await screen.findByRole('heading', { name: 'Mesa 3' });
+    await avanzar(500);
+    const detalle = op.cuantas('mesa');
+    // Sin cambios: ocultar y volver lee, el servidor contesta 304 y el detalle no se vuelve a pedir.
+    ocultar(true);
+    await avanzar(1_000);
+    ocultar(false);
+    await avanzar(2_000);
+    expect(ultimas('mesas').at(-1)).toBe(op.etagMesas());
+    expect(op.cuantas('mesa')).toBe(detalle);
+  });
+
+  it('C1: un 404 de /op/mesas lleva a la entrada, igual que un 401', async () => {
+    const { op } = await montar();
+    op.fallarSiguiente('mesas', new ErrorApi(404, 'NO_ENCONTRADO', 'x'));
+    op.crearComanda(3);
+    expect(await screen.findByRole('heading', { name: '¿Quién eres?' })).toBeInTheDocument();
+  });
+
+  // @ac AC-26.4
+  it('C1: sin el permiso marcar_agotado no hay botón «Agotado»', async () => {
+    await montar({ permisos: ['cerrar_cuenta_comensal'] });
+    expect(screen.queryByRole('button', { name: 'Agotado' })).not.toBeInTheDocument();
+  });
+
+  // @ac AC-27.1
+  it('C1: la búsqueda de agotado espera 250 ms y manda una sola petición por ráfaga de teclas', async () => {
+    const { op, u } = await montar();
+    await u.click(screen.getByRole('button', { name: 'Agotado' }));
+    await avanzar(400);
+    expect(op.cuantas('platillos')).toBe(1);
+    await u.type(screen.getByRole('searchbox', { name: 'Buscar platillo' }), 'poz');
+    await avanzar(200);
+    expect(op.cuantas('platillos')).toBe(1);
+    await avanzar(100);
+    expect(op.cuantas('platillos')).toBe(2);
+    expect(op.llamadas.filter((l) => l.metodo === 'platillos').at(-1)!.argumentos[0]).toBe('poz');
+  });
+
+  // @ac AC-28.1
+  it('C1: las mesas salen ordenadas por número aunque el servidor las mande revueltas', async () => {
+    const { op } = await montar();
+    op.mesas.reverse();
+    op.crearComanda(2);
+    await screen.findByRole('button', { name: 'Mesa 2, Comanda lista' });
+    const numeros = screen.getAllByRole('button', { name: /^Mesa \d,/ }).map((b) => Number(/^Mesa (\d),/.exec(b.getAttribute('aria-label')!)![1]));
+    expect(numeros).toEqual([1, 2, 3, 4]);
+  });
+
+  it('C1: una llamada ya atendida no se lista ni suena', async () => {
+    const { op, alerta } = await montar();
+    const leer = op.servicio.comandas;
+    op.servicio.comandas = async (etag) => {
+      const r = await leer(etag);
+      if (!r.sinCambios) r.datos.llamadas.push({ id: '00000000-0000-4000-8000-0c00000099', mesa_id: op.mesas[3]!.id, mesa_numero: 4, motivo: 'atencion', creada_en: new Date().toISOString(), atendida_en: new Date().toISOString() });
+      return r;
+    };
+    op.crearComanda(2);
+    await screen.findByRole('button', { name: 'Mesa 2, Comanda lista' });
+    expect(screen.queryByText('Mesa 4 llama')).not.toBeInTheDocument();
+    expect(alerta.sonar).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('useAhora', () => {
+  // @ac AC-28.3
+  it('se pausa con la página oculta y se reanuda al volver', async () => {
+    const { renderHook } = await import('@testing-library/react');
+    const { useAhora } = await import('./useAhora');
+    const { unmount } = renderHook(() => useAhora());
+    expect(vi.getTimerCount()).toBe(1);
+    ocultar(true);
+    expect(vi.getTimerCount()).toBe(0);
+    ocultar(false);
+    expect(vi.getTimerCount()).toBe(1);
+    unmount();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});

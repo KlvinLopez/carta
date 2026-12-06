@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { Avatar, Boton, Tarjeta } from '../compartido/componentes';
 import { ErrorApi, ESTADO_SIN_RED } from '../compartido/http';
@@ -127,7 +127,7 @@ function mensajeDeError(error: unknown): string {
         ? `Demasiados intentos. Espera ${error.reintentarEn} s antes de volver a intentar.`
         : 'Demasiados intentos. Espera un momento antes de volver a intentar.';
     }
-    if (error.estado === 404) return 'No encontramos a esa persona. Vuelve atrás y elige otra vez.';
+    if (error.estado === 404) return 'Este restaurante no existe o no está activo. Revisa el enlace que te dio tu capitán.';
     if (error.estado === ESTADO_SIN_RED) return 'Sin conexión. Revisa tu red e inténtalo de nuevo.';
   }
   return 'No pudimos entrar. Inténtalo de nuevo en un momento.';
@@ -168,15 +168,25 @@ function TecladoPin({ servicio, slug, persona, restaurante, onVolver, onEntrar }
     }
   }, [pin, enviando, servicio, slug, persona.id, onEntrar]);
 
-  const alTeclear = (ev: KeyboardEvent<HTMLElement>) => {
-    if (/^[0-9]$/.test(ev.key)) agregar(ev.key);
-    else if (ev.key === 'Backspace') borrar();
-    else if (ev.key === 'Enter') void enviar();
-  };
+  // Teclado físico (tablet con teclado, computadora): se escucha en el documento, sin depender de qué botón tiene el foco.
+  const teclas = useRef({ agregar, borrar, enviar });
+  teclas.current = { agregar, borrar, enviar };
+  useEffect(() => {
+    const alTeclear = (ev: globalThis.KeyboardEvent) => {
+      if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+      const sobreBoton = ev.target instanceof HTMLButtonElement;
+      if (/^[0-9]$/.test(ev.key)) teclas.current.agregar(ev.key);
+      else if (ev.key === 'Backspace') teclas.current.borrar();
+      // Enter sobre un botón ya lo activa el navegador: aquí sólo cuenta fuera de ellos.
+      else if (ev.key === 'Enter' && !sobreBoton) void teclas.current.enviar();
+    };
+    document.addEventListener('keydown', alTeclear);
+    return () => document.removeEventListener('keydown', alTeclear);
+  }, []);
 
   return (
     <Pantalla>
-      <div onKeyDown={alTeclear} className={e.lista}>
+      <div className={e.lista}>
         <header className={e.encabezado}>
           <span className={e.marca}>Carta</span>
           <p className={e.sobretitulo}>{restaurante}</p>

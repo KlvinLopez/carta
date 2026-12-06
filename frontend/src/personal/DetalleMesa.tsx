@@ -6,7 +6,7 @@ import { ErrorApi } from '../compartido/http';
 import { Cargando } from '../compartido/pantalla/Cargando';
 import { ETIQUETA_ESTADO, estadoVisual, minutosDesde, textoMinutos } from './estado';
 import estilos from './Personal.module.css';
-import type { ComandaOp, MesaDetalleOp, ServicioOp } from './servicio';
+import type { ComandaOp, LlamadaOp, MesaDetalleOp, ServicioOp } from './servicio';
 import { dinero, textoDeFallo } from './textos';
 import type { Piso } from './usePiso';
 
@@ -52,16 +52,39 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
     return () => control.abort();
   }, [cargar, piso.version]);
 
-  async function accion(clave: string, hacer: () => Promise<unknown>) {
+  /**
+   * Una acción de la mesa. Con la línea sana, el servidor avisa y el piso y el detalle se releen **una vez** por ese
+   * aviso; mientras, la respuesta de la acción se aplica aquí mismo para que el botón cambie sin esperarlo. Con la
+   * línea caída (o si la acción falló) se relee a mano, una vez cada cosa.
+   */
+  async function accion(clave: string, hacer: () => Promise<ComandaOp | LlamadaOp>) {
     setHaciendo(clave);
     setFallo(null);
+    let resultado: ComandaOp | LlamadaOp | null = null;
     try {
-      await hacer();
+      resultado = await hacer();
     } catch (error) {
       if (error instanceof ErrorApi && error.estado === 401) return alNoAutorizado();
       setFallo(textoDeFallo(error));
     } finally {
       setHaciendo(null);
+    }
+    if (resultado) {
+      const hecho = resultado;
+      setVista((v) =>
+        v.fase !== 'lista'
+          ? v
+          : {
+              fase: 'lista',
+              detalle: {
+                ...v.detalle,
+                comandas: v.detalle.comandas.map((c) => (c.id === hecho.id && 'secuencia' in hecho ? hecho : c)),
+                llamadas: v.detalle.llamadas.map((l) => (l.id === hecho.id && !('secuencia' in hecho) ? hecho : l)),
+              },
+            },
+      );
+      if (!piso.enLinea()) await piso.recargar();
+      return;
     }
     await Promise.all([cargar(), piso.recargar()]);
   }
@@ -130,7 +153,7 @@ interface PropsComanda {
   ahora: number;
   haciendo: string | null;
   servicio: ServicioOp;
-  onAccion: (clave: string, hacer: () => Promise<unknown>) => Promise<void>;
+  onAccion: (clave: string, hacer: () => Promise<ComandaOp | LlamadaOp>) => Promise<void>;
 }
 
 function Comanda({ comanda, ahora, haciendo, servicio, onAccion }: PropsComanda) {

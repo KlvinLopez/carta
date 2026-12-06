@@ -40,24 +40,30 @@ export function crearAlerta({ crearContexto, documento = document }: OpcionesAle
   return {
     sonar() {
       if (!ctx) return;
-      try {
-        const t = ctx.currentTime;
-        for (const [i, hz] of [880, 1175].entries()) {
-          const osc = ctx.createOscillator();
-          const ganancia = ctx.createGain();
-          osc.type = 'sine';
-          osc.frequency.value = hz;
-          ganancia.gain.setValueAtTime(0.0001, t + i * 0.18);
-          ganancia.gain.exponentialRampToValueAtTime(0.25, t + i * 0.18 + 0.02);
-          ganancia.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.18 + 0.16);
-          osc.connect(ganancia);
-          ganancia.connect(ctx.destination);
-          osc.start(t + i * 0.18);
-          osc.stop(t + i * 0.18 + 0.18);
+      const c = ctx;
+      const tocar = () => {
+        try {
+          const t = c.currentTime;
+          for (const [i, hz] of [880, 1175].entries()) {
+            const osc = c.createOscillator();
+            const ganancia = c.createGain();
+            osc.type = 'sine';
+            osc.frequency.value = hz;
+            ganancia.gain.setValueAtTime(0.0001, t + i * 0.18);
+            ganancia.gain.exponentialRampToValueAtTime(0.25, t + i * 0.18 + 0.02);
+            ganancia.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.18 + 0.16);
+            osc.connect(ganancia);
+            ganancia.connect(c.destination);
+            osc.start(t + i * 0.18);
+            osc.stop(t + i * 0.18 + 0.18);
+          }
+        } catch {
+          // Sin sonido no se pierde nada: la tarjeta sigue resaltada.
         }
-      } catch {
-        // Sin sonido no se pierde nada: la tarjeta sigue resaltada.
-      }
+      };
+      // iOS deja el contexto `suspended` o `interrupted` al bloquear la pantalla: se reanuda antes de sonar.
+      if (c.state === 'running') tocar();
+      else void c.resume().then(tocar, () => undefined);
     },
     soltar() {
       for (const e of eventos) documento.removeEventListener(e, desbloquear);

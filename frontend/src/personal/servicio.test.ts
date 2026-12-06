@@ -105,3 +105,31 @@ describe('cliente de /api/v1/op', () => {
     await expect(crearServicioOp((async () => mal) as unknown as typeof fetch).salir()).rejects.toMatchObject({ estado: 500 });
   });
 });
+
+describe('la versión de /op/mesas del mock sigue a la del servidor real (T-3.4)', () => {
+  it('cambia con cada comanda y llamada pendiente, y no con un agotado', async () => {
+    const op = crearServicioOpSimulado();
+    const v0 = op.etagMesas();
+    const a = op.crearComanda(3);
+    const b = op.crearComanda(3);
+    const v1 = op.etagMesas();
+    expect(v1).not.toBe(v0);
+    await op.servicio.atenderComanda(a.id);
+    const v2 = op.etagMesas();
+    expect(v2).not.toBe(v1);
+    await op.servicio.servirComanda(a.id);
+    const v3 = op.etagMesas();
+    expect(v3).not.toBe(v2);
+    const l = op.crearLlamada(2);
+    const v4 = op.etagMesas();
+    expect(v4).not.toBe(v3);
+    await op.servicio.atenderLlamada(l.id);
+    expect(op.etagMesas()).not.toBe(v4);
+    const v5 = op.etagMesas();
+    await op.servicio.marcarDisponible(op.platillos[0]!.id, false);
+    expect(op.etagMesas()).toBe(v5);
+    // La comanda `b` sigue pendiente: sigue contando.
+    await op.servicio.atenderComanda(b.id);
+    expect(op.etagMesas()).not.toBe(v5);
+  });
+});
