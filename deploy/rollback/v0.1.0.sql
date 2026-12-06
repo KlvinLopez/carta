@@ -41,8 +41,9 @@
 --
 -- Cómo es: UNA sola sentencia, así corre en una sola transacción (o se aplica entera o no
 -- se aplica nada) en cualquier editor de SQL. El único punto y coma del archivo es el final.
--- Se puede correr las veces que haga falta: la segunda vez las dos primeras columnas salen
--- en 0, igual que la de las mesas pagadas cerradas (los dos avisos repiten lo que sigue igual).
+-- Se puede correr las veces que haga falta: la segunda vez `sesiones_reabiertas`,
+-- `mesas_pagadas_cerradas` y `comensales_a_activo` salen en 0 (los dos avisos repiten lo que
+-- sigue igual).
 --
 -- Qué responde (una fila, sólo números, ningún dato de un comensal):
 --   sesiones_reabiertas          sesiones con la cuenta cerrada que pasaron a `activa`.
