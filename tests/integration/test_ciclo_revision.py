@@ -31,7 +31,15 @@ from app.db.models import (
 )
 from app.services import ciclo, entrada, orden
 from app.services import sesion as servicio_sesion
-from tests.ciclo_pruebas import de_operador, de_personal, grupal, marcas, mesa_con_ronda, miembro
+from tests.ciclo_pruebas import (
+    de_operador,
+    de_personal,
+    grupal,
+    marcas,
+    mesa_con_ronda,
+    miembro,
+    servir_comandas,
+)
 from tests.conftest import Fabrica
 from tests.invitado_pruebas import P, con_token, entrar
 from tests.orden_pruebas import comensal, poner_orden
@@ -370,6 +378,35 @@ async def test_cargo_sin_responsable_impide_pagada_y_limpia(
     assert await _codigo(ciclo.liberar(sesion, rid, sid, marisol)) == "409 CARGOS_SIN_PAGAR"
     await ciclo.liberar(sesion, rid, sid, marisol, con_cargos=True)
     assert (await grupal(sesion, sid)).liberada_sin_pago is True
+
+
+@pytest.mark.ac("AC-29.12")
+async def test_liberar_sin_permiso_no_cierra_una_mesa_con_una_ronda_sin_servir(
+    sesion: AsyncSession, mesa: Mesa, platillo: Platillo, marisol: ciclo.AutorPersonal
+) -> None:
+    """Code-review del PR 69: Ana ya pagó su ronda, que sigue en la cocina, y Beto no pidió nada
+    (la mesa no llega a «pagada» y no se debe nada). Liberar sin el permiso no deja la ronda sin
+    mesa: 409 con la comanda; ya servida, la mesa se libera «sin cargos»."""
+    m7 = await mesa_con_ronda(sesion, mesa, platillo.id, 1, servir=False)
+    (ana,) = m7.comensales
+    rid, sid = m7.restaurante_id, m7.sesion_id
+    await comensal(sesion, mesa)  # Beto, sin consumo
+    await ciclo.cerrar_mi_cuenta(sesion, ana)
+    await ciclo.validar_pago(sesion, rid, sid, ana.miembro_id, marisol)
+    antes = (await grupal(sesion, sid)).estado
+    assert antes in ("activa", "lista_para_enviar")
+    with pytest.raises(ErrorCarta) as error:
+        await ciclo.liberar(sesion, rid, sid, marisol)
+    assert (error.value.http, error.value.codigo) == (409, "MESA_CON_PENDIENTES")
+    assert [(c["secuencia"], c["estado"]) for c in error.value.detalles["comandas"]] == [
+        (1, "abierta")
+    ]
+    assert (await grupal(sesion, sid)).estado == antes
+    await servir_comandas(sesion, sid)
+    await ciclo.liberar(sesion, rid, sid, marisol)
+    fila = await grupal(sesion, sid)
+    assert (fila.estado, fila.liberada_sin_pago) == ("cerrada", False)
+    assert "liberada_sin_cargos" in [m.paso for m in await marcas(sesion, sid)]
 
 
 async def test_liberar_con_una_orden_que_se_arma_la_cierra_sin_sus_items(

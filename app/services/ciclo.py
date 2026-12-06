@@ -649,9 +649,10 @@ class LoQueFalta:
         }
 
 
-async def _lo_que_falta(sesion: AsyncSession, grupal: SesionGrupal) -> LoQueFalta:
-    # Las comandas con `FOR SHARE`: si la cocina la está marcando servida, esto espera y decide
-    # con el estado final (como `entrada._tiene_cargos_validados`).
+async def _comandas_sin_servir(sesion: AsyncSession, grupal: SesionGrupal) -> list[dict[str, Any]]:
+    """Las comandas `abierta` o `atendida` de la sesión (regla dura 8, AC-29.10), con `FOR SHARE`:
+    si la cocina la está marcando servida, esto espera y decide con el estado final (como
+    `entrada._tiene_cargos_validados`)."""
     comandas = (
         await sesion.execute(
             select(Comanda.id, Comanda.secuencia, Comanda.estado)
@@ -661,11 +662,15 @@ async def _lo_que_falta(sesion: AsyncSession, grupal: SesionGrupal) -> LoQueFalt
             .execution_options(populate_existing=True)
         )
     ).all()
-    no_terminales = [
+    return [
         {"id": str(cid), "secuencia": sec, "estado": str(getattr(e, "value", e))}
         for cid, sec, e in comandas
         if str(getattr(e, "value", e)) in ESTADOS_COMANDA_NO_TERMINAL
     ]
+
+
+async def _lo_que_falta(sesion: AsyncSession, grupal: SesionGrupal) -> LoQueFalta:
+    no_terminales = await _comandas_sin_servir(sesion, grupal)
     miembros = (
         await sesion.execute(
             select(MiembroSesion.id, MiembroSesion.estado)
@@ -764,8 +769,10 @@ async def liberar(
     («liberada sin cargos»). Con cargos sin pagar (consumo de cuentas no pagadas o sin
     responsable), sin `con_cargos` es 409 `CARGOS_SIN_PAGAR`; con `con_cargos` (el permiso
     `liberar_con_cargos` lo comprueba quien llama) se cierra y queda «liberada sin pago
-    verificado», fuera de los promedios (AC-35.4). Una mesa pagada se termina con «mesa limpia»
-    (409 `MESA_PAGADA`). Confirma."""
+    verificado», fuera de los promedios (AC-35.4). Sin `con_cargos`, una ronda sin servir
+    (comanda `abierta` o `atendida`) también la detiene: 409 `MESA_CON_PENDIENTES` con las
+    comandas en `detalles`, como «mesa limpia» (code-review del PR 69). Una mesa pagada se termina
+    con «mesa limpia» (409 `MESA_PAGADA`). Confirma."""
     momento = _ahora(ahora)
     try:
         grupal = await _del_personal(sesion, restaurante_id, sesion_id, autor)
@@ -791,6 +798,16 @@ async def liberar(
                 409,
                 {"sin_pagar_centavos": debe},
             )
+        if not con_cargos:
+            sin_servir = await _comandas_sin_servir(sesion, grupal)
+            if sin_servir:
+                rondas = ", ".join(str(c["secuencia"]) for c in sin_servir)
+                raise ErrorCarta(
+                    "MESA_CON_PENDIENTES",
+                    f"Falta servir la ronda {rondas}.",
+                    409,
+                    {"estado": grupal.estado, "comandas": sin_servir},
+                )
         if debe:
             await _terminar(sesion, grupal, momento, autor, "liberada_con_cargos", sin_pago=True)
         else:
