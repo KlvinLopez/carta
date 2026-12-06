@@ -1,0 +1,134 @@
+{
+ "nota": "Tama\u00f1os f\u00edsicos (relaci\u00f3n y total) y base usada; NO se comparan entre corridas.",
+ "base": "carta_test_analitica_9",
+ "instantes": {
+  "1": {
+   "ev_hoy": {
+    "monton": 155648,
+    "indices": 212992,
+    "total": 376832
+   },
+   "evento_dia": {
+    "monton": 8192,
+    "indices": 16384,
+    "total": 24576
+   },
+   "visita_comensal": {
+    "monton": 16384,
+    "indices": 32768,
+    "total": 49152
+   },
+   "filtro_dia": {
+    "monton": 8192,
+    "indices": 16384,
+    "total": 24576
+   },
+   "lote_reciente": {
+    "monton": 32768,
+    "indices": 40960,
+    "total": 73728
+   },
+   "platillo_dia": {
+    "monton": 8192,
+    "indices": 16384,
+    "total": 24576
+   }
+  },
+  "7": {
+   "ev_hoy": {
+    "monton": 1040384,
+    "indices": 811008,
+    "total": 1859584
+   },
+   "evento_dia": {
+    "monton": 16384,
+    "indices": 32768,
+    "total": 49152
+   },
+   "visita_comensal": {
+    "monton": 90112,
+    "indices": 81920,
+    "total": 172032
+   },
+   "filtro_dia": {
+    "monton": 8192,
+    "indices": 16384,
+    "total": 24576
+   },
+   "lote_reciente": {
+    "monton": 32768,
+    "indices": 40960,
+    "total": 73728
+   },
+   "platillo_dia": {
+    "monton": 16384,
+    "indices": 32768,
+    "total": 49152
+   }
+  },
+  "30": {
+   "ev_hoy": {
+    "monton": 4464640,
+    "indices": 2973696,
+    "total": 7446528
+   },
+   "evento_dia": {
+    "monton": 57344,
+    "indices": 65536,
+    "total": 122880
+   },
+   "visita_comensal": {
+    "monton": 360448,
+    "indices": 294912,
+    "total": 655360
+   },
+   "filtro_dia": {
+    "monton": 8192,
+    "indices": 16384,
+    "total": 24576
+   },
+   "lote_reciente": {
+    "monton": 32768,
+    "indices": 40960,
+    "total": 73728
+   },
+   "platillo_dia": {
+    "monton": 57344,
+    "indices": 57344,
+    "total": 114688
+   }
+  },
+  "390": {
+   "ev_hoy": {
+    "monton": 57720832,
+    "indices": 36888576,
+    "total": 94617600
+   },
+   "evento_dia": {
+    "monton": 745472,
+    "indices": 589824,
+    "total": 1335296
+   },
+   "visita_comensal": {
+    "monton": 4661248,
+    "indices": 3612672,
+    "total": 8273920
+   },
+   "filtro_dia": {
+    "monton": 24576,
+    "indices": 32768,
+    "total": 57344
+   },
+   "lote_reciente": {
+    "monton": 32768,
+    "indices": 40960,
+    "total": 73728
+   },
+   "platillo_dia": {
+    "monton": 663552,
+    "indices": 524288,
+    "total": 1187840
+   }
+  }
+ }
+}

@@ -92,7 +92,7 @@ from app.db.models import (
     SolicitudEntrada,
 )
 from app.schemas.horario import DiaSemana, Horario
-from app.services import mesas, orden
+from app.services import estado_mesa, mesas, orden
 from app.services import sesion as servicio_sesion
 from app.services.sesion import ESTADOS_MIEMBRO_SIN_LUGAR, Entrada
 
@@ -982,6 +982,9 @@ async def salir(sesion: AsyncSession, invitado: Invitado, *, ahora: datetime | N
         # Si era el último que faltaba, la ronda queda completa: sale la comanda con las órdenes
         # confirmadas de los demás, en la misma transacción (nota de la maestra tras T-3.2).
         await orden.enviar_si_todos_listos(sesion, grupal, ahora=momento)
+        # Si con su salida todas las cuentas que quedan están cerradas o pagadas, la mesa avanza
+        # (AC-29.4, AC-29.8; ronda de revisión de T-3.8, A2, con permiso de la maestra).
+        await estado_mesa.evaluar_mesa(sesion, grupal, momento, None)
         await sesion.commit()
     except ErrorCarta:
         await sesion.rollback()

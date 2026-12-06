@@ -159,7 +159,7 @@ router.include_router(router_entrar)
     response_model=SesionEstado,
     responses={
         304: {"description": "Sin cambios desde el `ETag` de `If-None-Match`."},
-        **errores(401, 410),
+        **errores(401, 403, 410),
     },
 )
 async def estado_de_sesion(
@@ -168,9 +168,11 @@ async def estado_de_sesion(
     sesion: AsyncSession = Depends(get_db_session),
 ) -> Response:
     """Estado de la mesa para el sondeo de 3 s (AC-02.3), con `ETag`; 304 si no cambió. Con
-    el estado en memoria (≤ 2 s) no consulta la base. 410 `SESION_CERRADA` cuando la sesión
+    el estado en memoria (≤ 2 s) no consulta la base. 403 `FUERA_DE_LA_MESA` a quien el personal
+    quitó o salió de la mesa (AC-31.1). 410 `SESION_CERRADA` cuando la sesión
     ya no está viva (la app muestra «la mesa se cerró» y deja de sondear)."""
     foto = await servicio.estado(sesion, invitado)
+    servicio.exigir_lugar(foto, invitado.miembro_id)  # 403 al retirado, antes del 304 (T-3.8)
     etag = servicio.etag_del_miembro(foto, invitado.miembro_id)
     cabeceras = {"ETag": etag, "Cache-Control": SIN_CACHE}
     if servicio.coincide_etag(request.headers.get("if-none-match"), etag):
