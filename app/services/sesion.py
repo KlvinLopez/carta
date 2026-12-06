@@ -41,8 +41,9 @@ T-3.20) todo worker invalida con el `NOTIFY` de la base y la memoria vive 60 s; 
 caída vuelve a 2 s. La generación por sesión impide guardar una lectura anterior a una
 escritura. `etag_del_miembro` es la única fuente de la versión que ve cada miembro.
 
-**Cierre por inactividad** (`cerrar_inactivas`, AC-02.4): una sola sentencia cierra las
-sesiones vivas sin actividad en `INACTIVIDAD_MAXIMA` (3 h). Toma las filas con
+**Cierre por inactividad** (`cerrar_inactivas`, AC-02.4; vive hasta T-3.18): una sentencia cierra
+las sesiones **abiertas** (nunca una con la cuenta cerrada o pagada, que lleva el personal) sin
+actividad en `INACTIVIDAD_MAXIMA` (3 h). Toma las filas con
 `FOR NO KEY UPDATE SKIP LOCKED`: dos workers a la vez se reparten las filas sin esperarse ni
 cerrar dos veces, y una sesión que alguien está usando en ese instante se salta (está viva).
 Las comandas de la sesión no se tocan (regla dura 8). `CierreInactivas` la corre cada
@@ -85,7 +86,14 @@ from app.db.models import (
 
 log = logging.getLogger("carta.sesion")
 
-ESTADOS_VIVOS = ("activa", "lista_para_enviar")
+# Los cuatro estados vivos de la sesión (INV-1, 0004): la mesa «abierta» (`activa`,
+# `lista_para_enviar`) y, desde T-3.8, «cuenta cerrada» y «pagada». Con la cuenta cerrada los
+# miembros conservan su acceso para ver su cuenta (AC-29.5); se termina con «mesa limpia» o al
+# liberarla (`app.services.ciclo`).
+ESTADOS_VIVOS = ("activa", "lista_para_enviar", "cuenta_cerrada", "pagada")
+# La mesa «abierta»: los únicos estados que cierra la inactividad (nota de T-3.3 en el brief de
+# T-3.8: una mesa con la cuenta cerrada o pagada la lleva el personal, nunca el reloj).
+ESTADOS_ABIERTOS = ("activa", "lista_para_enviar")
 # Miembros sin lugar en la mesa (Spec 001): no cuentan como activos ni en «N de M listos».
 # `app.services.orden` usa la misma constante.
 ESTADOS_MIEMBRO_SIN_LUGAR = ("retirado", "flotante")
@@ -509,8 +517,9 @@ async def leer_estado(sesion: AsyncSession, sesion_id: UUID) -> FotoEstado:
         return [{k: i[k] for k in claves} for i in ordenes[m.id]["items"]]
 
     def estado_de(m: MiembroSesion) -> str:
-        if m.estado == "flotante":
-            return "flotante"
+        # La cuenta cerrada o pagada se ve en la mesa (`EstadoMiembro`, T-3.8).
+        if m.estado in ("flotante", "cuenta_cerrada", "pagada"):
+            return m.estado
         return "listo" if m.id in listos else "armando"
 
     contenido: dict[str, Any] = {
@@ -643,6 +652,19 @@ async def estado(sesion: AsyncSession, invitado: Invitado) -> FotoEstado:
     return foto
 
 
+def exigir_lugar(foto: FotoEstado, miembro_id: UUID) -> None:
+    """Quien el personal quitó (o salió de la mesa) pierde el acceso a ella (AC-31.1, T-3.8): ni
+    ítems ni notas de los demás en `GET /p/sesion`. 403 `FUERA_DE_LA_MESA`, no 401 (un 401 haría
+    que el teléfono vuelva a entrar); el mismo código que la orden (`orden.fuera_de_la_mesa`).
+    La línea de avisos no la usa: a un retirado le manda `fin` con su motivo (T-3.20). El
+    flotante sigue leyendo la mesa: si pierde la lectura es una pregunta abierta para Calvin
+    (fila de T-3.8 en 04 §11)."""
+    if miembro_id in foto.retirados:
+        raise ErrorCarta(
+            "FUERA_DE_LA_MESA", "Ya no estás en esta mesa; habla con tu mesero si es un error.", 403
+        )
+
+
 async def foto_de_sesion(
     sesion: AsyncSession, sesion_id: UUID, *, de_la_base: bool = False
 ) -> FotoEstado:
@@ -687,7 +709,7 @@ async def cerrar_inactivas(
     candidatas = (
         select(SesionGrupal.id)
         .where(
-            SesionGrupal.estado.in_(ESTADOS_VIVOS),
+            SesionGrupal.estado.in_(ESTADOS_ABIERTOS),
             SesionGrupal.ultima_actividad_en < momento - INACTIVIDAD_MAXIMA,
         )
         .order_by(SesionGrupal.ultima_actividad_en, SesionGrupal.id)
@@ -707,6 +729,11 @@ async def cerrar_inactivas(
             )
         ).all()
     )
+    # En la misma transacción, sus órdenes que se arman se cierran (nota de T-3.3 en el brief de
+    # T-3.8; importación en la función: `orden` importa este módulo).
+    from app.services import orden
+
+    await orden.cerrar_ordenes_armando(sesion, cerradas)
     await sesion.commit()
     for sesion_id in cerradas:
         cache_estados.invalidar(sesion_id)

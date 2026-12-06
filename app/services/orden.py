@@ -65,8 +65,8 @@ de baja; ítem que no es de la orden que el comensal arma); 409 `PLATILLO_NO_DIS
 miembro. Así, un `agregar` que llega a la vez espera y, al pasar, ve la cuenta cerrada (409), o
 bien cierra antes y T-3.8 ve el ítem sin confirmar y pide confirmarlo o descartarlo (AC-29.3):
 nunca queda un ítem nuevo en una cuenta cerrada. Este servicio **lee** `cuenta_cerrada`,
-`pagada`, `flotante` y `retirado`, pero no los escribe (el rollback a `v0.1.0` sigue pendiente
-de Calvin, 04 §11).
+`pagada`, `flotante` y `retirado`; los escriben `app.services.ciclo` (T-3.8) y
+`app.services.entrada` (T-3.10), y el paso previo al rollback a `v0.1.0` es de T-3.22.
 
 **Cuenta sobre el reparto** (`repartir`, `consumo_por_miembro`; Spec 001 §7, AC-32.8): en
 centavos enteros. Cada cargo vigente reparte su subtotal entre sus filas de `reparto_cargo` por
@@ -92,7 +92,7 @@ from types import EllipsisType
 from typing import Any, cast
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -115,6 +115,7 @@ from app.db.models import (
 )
 from app.schemas import orden as esquemas_orden
 from app.schemas.comun import SIN_CONTROL
+from app.services import marcas
 from app.services import sesion as servicio_sesion
 
 log = logging.getLogger("carta.orden")
@@ -788,7 +789,11 @@ async def _items_que_ya_no_se_piden(sesion: AsyncSession, orden: OrdenPersonal) 
 
 
 async def enviar_si_todos_listos(
-    sesion: AsyncSession, grupal: SesionGrupal, *, ahora: datetime | None = None
+    sesion: AsyncSession,
+    grupal: SesionGrupal,
+    *,
+    ahora: datetime | None = None,
+    autor: marcas.Autor | None = None,
 ) -> Comanda | None:
     """Si la ronda está completa, crea su comanda (AC-12.1, AC-29.2). No confirma.
 
@@ -878,6 +883,9 @@ async def enviar_si_todos_listos(
     sesion.add(comanda)
     await sesion.flush()
     sesion.add_all(ComandaOrden(comanda_id=comanda.id, orden_id=o.id) for o in confirmadas)
+    # Hora y autor de cada comanda (AC-35.1, T-3.8): del comensal que completó la ronda, o de
+    # la persona del personal cuya acción la completó (cerrar una cuenta por él).
+    sesion.add(marcas.nueva_marca(grupal, "comanda", autor=autor, comanda_id=comanda.id))
     for o in confirmadas:
         o.estado = "enviada"  # sigue bloqueada (`ck_orden_bloqueada_coherente`)
     if grupal.estado == "activa":
@@ -905,6 +913,65 @@ async def leer_orden(sesion: AsyncSession, orden_id: UUID) -> OrdenDeMiembro:
     orden = await sesion.get(OrdenPersonal, orden_id, populate_existing=True)
     assert orden is not None
     return await _orden_de_miembro(sesion, orden)
+
+
+async def congelar(
+    sesion: AsyncSession,
+    orden: OrdenPersonal,
+    grupal: SesionGrupal,
+    *,
+    ahora: datetime | None = None,
+) -> list[CambioPrecio]:
+    """Confirma una orden que se arma, ya bloqueada con el protocolo (sesión `FOR UPDATE`,
+    orden `FOR UPDATE`): 409 `ORDEN_VACIA` sin ítems vigentes (AC-11.2), 409
+    `PLATILLO_NO_DISPONIBLE` si un platillo salió del menú, precios vigentes (AC-10.4) y
+    `confirmada` + `bloqueada` en la misma sentencia. La usan `confirmar` y cerrar la cuenta
+    con «confirmar lo pendiente» (T-3.8, AC-29.3). No confirma la transacción."""
+    vigentes = await sesion.scalar(
+        select(func.count())
+        .select_from(ItemOrden)
+        .where(ItemOrden.orden_id == orden.id, ItemOrden.estado == "vigente")
+    )
+    if not vigentes:
+        raise orden_vacia()
+    fuera = await _items_que_ya_no_se_piden(sesion, orden)
+    if fuera:
+        raise _platillos_fuera_del_menu(fuera)
+    cambios = await refrescar_precios(sesion, orden)
+    orden.estado = "confirmada"
+    orden.bloqueada = True
+    orden.confirmada_en = ahora or _ahora()
+    grupal.ultima_actividad_en = ahora or _ahora()
+    await sesion.flush()
+    return cambios
+
+
+async def cerrar_ordenes_armando(sesion: AsyncSession, sesion_ids: Sequence[UUID]) -> int:
+    """Cierra las órdenes que se arman de esas sesiones (T-3.8): sus ítems nunca se
+    confirmaron, así que se **descartan** (se borran, como «quitar»: no son cargos ni historia)
+    y la orden pasa a `cerrada` con `bloqueada` en la misma sentencia
+    (`ck_orden_bloqueada_coherente`). Así una orden `cerrada` nunca suma a la cuenta
+    (`consumo_por_miembro` cuenta las cerradas). Quien llama tiene el candado de cada sesión (o
+    las acaba de cerrar). No confirma; regresa cuántas cerró."""
+    if not sesion_ids:
+        return 0
+    armando = (
+        select(OrdenPersonal.id)
+        .where(OrdenPersonal.sesion_id.in_(sesion_ids), OrdenPersonal.estado == "armando")
+        .scalar_subquery()
+    )
+    await sesion.execute(
+        delete(ItemOrden)
+        .where(ItemOrden.orden_id.in_(armando))
+        .execution_options(synchronize_session=False)
+    )
+    cerradas = await sesion.execute(
+        update(OrdenPersonal)
+        .where(OrdenPersonal.sesion_id.in_(sesion_ids), OrdenPersonal.estado == "armando")
+        .values(estado="cerrada", bloqueada=True)
+        .execution_options(synchronize_session=False)
+    )
+    return int(getattr(cerradas, "rowcount", 0) or 0)
 
 
 @dataclass(frozen=True)
@@ -956,22 +1023,7 @@ async def confirmar(
         cambios: list[CambioPrecio] = []
         congelo = orden.estado == "armando"
         if congelo:
-            vigentes = await sesion.scalar(
-                select(func.count())
-                .select_from(ItemOrden)
-                .where(ItemOrden.orden_id == orden.id, ItemOrden.estado == "vigente")
-            )
-            if not vigentes:
-                raise orden_vacia()
-            fuera = await _items_que_ya_no_se_piden(sesion, orden)
-            if fuera:
-                raise _platillos_fuera_del_menu(fuera)
-            cambios = await refrescar_precios(sesion, orden)
-            orden.estado = "confirmada"
-            orden.bloqueada = True
-            orden.confirmada_en = ahora or _ahora()
-            contexto.grupal.ultima_actividad_en = ahora or _ahora()
-            await sesion.flush()
+            cambios = await congelar(sesion, orden, contexto.grupal, ahora=ahora)
         comanda = await enviar_si_todos_listos(sesion, contexto.grupal, ahora=ahora)
         respuesta = _orden_json(await leer_orden(sesion, orden.id), cambios)
         # Sólo se guarda la petición que congeló la orden: una clave nueva sobre una orden ya

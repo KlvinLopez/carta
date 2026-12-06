@@ -9,46 +9,9 @@ from fastapi import APIRouter
 from app.api.contrato import RutaDeContrato, registrar
 from app.api.publico.tope import RutaComensal
 from app.core.seguridad import invitado_actual
-from app.schemas.ciclo import CerrarMiCuenta, CuentaComensal, PropinaDeclarada
 
-CON_COOKIE = [
-    # T-3.8 · mi cuenta y mi propina declarada
-    RutaDeContrato(
-        "get",
-        "/cuenta",
-        "T-3.8",
-        "Mi cuenta: partidas, consumo, propina declarada y total (AC-29.6)",
-        respuesta=CuentaComensal,
-        etag=True,
-        errores=(401, 410),
-    ),
-    RutaDeContrato(
-        "post",
-        "/cuenta/cerrar",
-        "T-3.8",
-        "Cierro mi cuenta con mi propina declarada (AC-29.3, AC-37.5)",
-        cuerpo=CerrarMiCuenta,
-        respuesta=CuentaComensal,
-        errores=(401, 409, 410),
-    ),
-    RutaDeContrato(
-        "put",
-        "/cuenta/propina",
-        "T-3.8",
-        "Cambio mi propina declarada hasta que el personal valide el pago (AC-37.8)",
-        cuerpo=PropinaDeclarada,
-        respuesta=CuentaComensal,
-        errores=(401, 409, 410),
-    ),
-    RutaDeContrato(
-        "post",
-        "/cuenta/ya-pague",
-        "T-3.8",
-        "«Ya pagué»: un aviso al personal, no un pago (AC-29.7)",
-        respuesta=CuentaComensal,
-        errores=(401, 409, 410),
-    ),
-]
+# Las rutas de mi cuenta (T-3.8) ya están en `cuenta.py`: no queda ninguna con cookie.
+CON_COOKIE: list[RutaDeContrato] = []
 
 SIN_COOKIE: list[RutaDeContrato] = []  # `GET /solicitud` ya la implementó T-3.10
 
