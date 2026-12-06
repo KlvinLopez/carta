@@ -171,10 +171,16 @@ async def test_sin_pedidos_ana_sale_de_la_mesa_y_queda_libre(
 
 
 async def _comanda_de(
-    sesion: AsyncSession, ana: dict[str, Any], estado: EstadoComanda, *, secuencia: int = 1
+    sesion: AsyncSession,
+    ana: dict[str, Any],
+    estado: EstadoComanda,
+    *,
+    secuencia: int = 1,
+    invitado: Any = None,
 ) -> None:
-    """La orden de Ana enviada en una comanda en `estado` (lo hará T-3.2 al confirmar)."""
-    invitado = ana["invitado"]
+    """La orden de Ana (o de `invitado`) enviada en una comanda en `estado` (lo hará T-3.2 al
+    confirmar)."""
+    invitado = invitado or ana["invitado"]
     await orden.agregar(sesion, invitado, ana["platillo_id"])
     orden_id = await sesion.scalar(
         select(OrdenPersonal.id).where(
@@ -241,6 +247,34 @@ async def test_con_unos_tacos_en_una_ronda_que_nadie_atiende_no_sale(
     miembro = await sesion.get(MiembroSesion, ana["invitado"].miembro_id, populate_existing=True)
     assert miembro is not None and miembro.estado == "activo"
     assert miembro.retirado_en is None
+
+
+@pytest.mark.ac("AC-34.4")
+@pytest.mark.parametrize("estado", [EstadoComanda.abierta, EstadoComanda.atendida])
+@pytest.mark.parametrize("ana_arma", [False, True])
+async def test_los_platillos_de_beto_no_detienen_a_ana(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    ana: dict[str, Any],
+    estado: EstadoComanda,
+    ana_arma: bool,
+) -> None:
+    """Ronda de revisión, B1: sólo cuenta lo que Ana responde (`reparto_cargo`). Beto tiene
+    platillos vigentes en una comanda sin servir; Ana no tiene ninguno en ella (sin orden o con
+    la suya en `armando`) y sale."""
+    beto_token = valor_de(await escanear(cliente, ana["siete"]), "carta_invitado")
+    assert beto_token
+    beto = verificar_token_invitado(beto_token)
+    await _comanda_de(sesion, ana, estado, invitado=beto)
+    if ana_arma:
+        await orden.agregar(sesion, ana["invitado"], ana["platillo_id"])
+    respuesta = await cliente.post(f"{P}/mesa/salir", headers=con_token(ana["token"]))
+    assert respuesta.status_code == 204, respuesta.json()
+    miembro = await sesion.get(MiembroSesion, ana["invitado"].miembro_id, populate_existing=True)
+    assert miembro is not None and miembro.estado == "retirado"
+    # Beto, en cambio, no sale.
+    de_beto = await cliente.post(f"{P}/mesa/salir", headers=con_token(beto_token))
+    assert de_beto.status_code == 409
 
 
 @pytest.mark.ac("AC-34.4")

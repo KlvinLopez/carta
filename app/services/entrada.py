@@ -51,10 +51,11 @@ con el candado y el tope de la entrada; la persona entra sola con su siguiente l
 
 **Salir de la mesa** (`salir`, AC-34.4): sin cargos validados sin pagar (ítems vigentes de los
 que responde en una comanda que la cocina ya atendió) ni platillos vigentes suyos en una comanda
-que el personal aún no sirve (`abierta` o `atendida`, enmienda del 6 de diciembre, T-3.24),
-el comensal queda `retirado` y libre
-para otra mesa, y la ronda se vuelve a evaluar bajo el `FOR UPDATE` de la sesión (si era el último
-que faltaba, sale la comanda con las órdenes ya confirmadas, nunca con una sin confirmar); con ellos, 409 `CARGOS_SIN_PAGAR` con el nombre del restaurante.
+que el personal aún no sirve (`abierta` o `atendida`, enmienda del 6 de diciembre, T-3.24), el
+comensal queda `retirado` y libre para otra mesa, y la ronda se vuelve a evaluar bajo el
+`FOR UPDATE` de la sesión (si era el último que faltaba, sale la comanda con las órdenes ya
+confirmadas, nunca con una sin confirmar); con ellos, 409 `CARGOS_SIN_PAGAR` con el nombre del
+restaurante.
 
 **Regenerar el código** conserva la sesión y la entrada cerrada (AC-33.6): la sesión no
 depende del código, sólo la mesa (decisión de T-2.1).
@@ -932,8 +933,8 @@ async def pendientes(
 async def salir(sesion: AsyncSession, invitado: Invitado, *, ahora: datetime | None = None) -> None:
     """El comensal suelta su lugar y queda `retirado` (libre para otra mesa). 409
     `CARGOS_SIN_PAGAR` si responde por cargos validados sin pagar o por platillos que el personal
-    aún no sirve (T-3.24); 410 si la mesa ya se
-    cerró; 401 si la cookie no es de un miembro de la sesión. Idempotente. Confirma."""
+    aún no sirve (T-3.24); 410 si la mesa ya se cerró; 401 si la cookie no es de un miembro de
+    la sesión. Idempotente. Confirma."""
     momento = ahora or servicio_sesion.hora_actual()
     try:
         # `FOR UPDATE`, como confirmar: al salir puede completarse la ronda y salir la comanda
