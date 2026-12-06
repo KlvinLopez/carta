@@ -17,11 +17,24 @@ describe('App', () => {
   });
 
   it.each([
-    ['/staff/la-cocina', 'Personal · la-cocina', '¿Quién eres?', null],
+    ['/staff/la-cocina', 'Personal · La Cocina', '¿Quién eres?', null],
     ['/admin', 'Panel del operador', 'Tu restaurante, listo en minutos', 'Preparando tu panel…'],
   ])(
     '%s carga su área por separado: primero su estado de carga, luego la pantalla',
     async (ruta, sobretitulo, titulo, cargando) => {
+      if (ruta.startsWith('/staff')) {
+        // Sin cookie: las lecturas del piso dan 401 y la entrada pide los nombres del personal (T-3.6).
+        const json = (cuerpo: unknown, estado = 200) =>
+          new Response(JSON.stringify(cuerpo), { status: estado, headers: { 'Content-Type': 'application/json' } });
+        vi.stubGlobal(
+          'fetch',
+          vi.fn(async (url: string) =>
+            url.includes('/op/personal/')
+              ? json({ restaurante_nombre: 'La Cocina', personas: [{ id: '00000000-0000-4000-8000-0d0000000001', nombre: 'Luis Ortega' }] })
+              : json({ error: { codigo: 'NO_AUTENTICADO', mensaje: 'x', detalles: {}, request_id: 'r' } }, 401),
+          ),
+        );
+      }
       irA(ruta);
       const { container } = render(<App />);
       // Si el área entrara con un import estático no habría estado de carga: esta es la guarda. Fuera del panel el
