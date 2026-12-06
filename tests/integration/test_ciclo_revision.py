@@ -518,3 +518,89 @@ async def test_un_miembro_inexistente_es_404(
         ciclo.validar_pago(sesion, mesa.restaurante_id, ana.sesion_id, uuid4(), marisol)
     )
     assert resultado == "404 MIEMBRO_NO_ENCONTRADO"
+
+
+# ---------------------------------------------------------------------------
+# Adenda de la ronda (lente de mutaciones sobre `62b87d7`)
+# ---------------------------------------------------------------------------
+
+
+async def test_un_restaurante_inactivo_con_la_cuenta_cerrada_deja_de_estar_viva(
+    sesion: AsyncSession, mesa: Mesa, restaurante: Restaurante
+) -> None:
+    """B1b: como la mesa de baja, pero con el restaurante desactivado."""
+    rid = restaurante.id
+    ana = await comensal(sesion, mesa)
+    await ciclo.cerrar_mi_cuenta(sesion, ana)
+    await sesion.execute(text("UPDATE restaurante SET activo = false WHERE id = :r"), {"r": rid})
+    await sesion.commit()
+    luego = datetime.now(UTC) + timedelta(days=2)
+    assert ana.sesion_id in await servicio_sesion.cerrar_inactivas(sesion, ahora=luego)
+    assert (await grupal(sesion, ana.sesion_id)).estado == "cerrada"
+
+
+@pytest.mark.ac("AC-31.10")
+@pytest.mark.parametrize("quien", ["personal", "operador"])
+@pytest.mark.parametrize("nombre", list(ACCIONES))
+async def test_quien_fue_dado_de_baja_ya_no_actua_sobre_la_mesa(
+    sesion: AsyncSession,
+    mesa: Mesa,
+    restaurante: Restaurante,
+    fabrica_personal: Fabrica,
+    fabrica_operador: Fabrica,
+    nombre: str,
+    quien: str,
+) -> None:
+    """B4b y B4c: una persona del personal o un operador desactivado da 404 (no lo decide el
+    disparador de INV-10) y la mesa queda sin cambios."""
+    rid = restaurante.id
+    if quien == "personal":
+        persona = await fabrica_personal(restaurante, nombre="De baja")
+        autor = de_personal(persona.id)
+        await sesion.execute(
+            text("UPDATE personal_restaurante SET activo = false WHERE id = :p"), {"p": persona.id}
+        )
+    else:
+        dueno: OperadorRestaurante = await fabrica_operador(restaurante)
+        autor = de_operador(dueno.usuario_id)
+        await sesion.execute(
+            text("UPDATE operador_restaurante SET activo = false WHERE id = :o"), {"o": dueno.id}
+        )
+    await sesion.commit()
+    ana = await comensal(sesion, mesa)
+    await ciclo.cerrar_mi_cuenta(sesion, ana)
+    sid, mid = ana.sesion_id, ana.miembro_id
+    antes = len(await marcas(sesion, sid))
+    resultado = await _codigo(ACCIONES[nombre](sesion, rid, sid, mid, autor))
+    assert resultado == "404 SESION_NO_ENCONTRADA"
+    assert (await grupal(sesion, sid)).estado == "cuenta_cerrada"
+    assert (await miembro(sesion, mid)).estado == "cuenta_cerrada"
+    assert len(await marcas(sesion, sid)) == antes
+
+
+@pytest.mark.ac("AC-29.10")
+async def test_mesa_pagada_con_cargo_sin_responsable_no_se_limpia(
+    sesion: AsyncSession, mesa: Mesa, platillo: Platillo, marisol: ciclo.AutorPersonal
+) -> None:
+    """B5(i): aunque la mesa diga `pagada`, un cargo sin responsable impide limpiarla."""
+    m7 = await mesa_con_ronda(sesion, mesa, platillo.id, 2)
+    ana, beto = m7.comensales
+    rid, sid = m7.restaurante_id, m7.sesion_id
+    await sesion.execute(
+        text("UPDATE miembro_sesion SET estado = 'retirado', retirado_en = now() WHERE id = :m"),
+        {"m": beto.miembro_id},
+    )
+    await sesion.commit()
+    await ciclo.cerrar_mi_cuenta(sesion, ana)
+    await ciclo.validar_pago(sesion, rid, sid, ana.miembro_id, marisol)
+    await sesion.execute(
+        text("UPDATE sesion_grupal SET estado = 'pagada', pagada_en = now() WHERE id = :s"),
+        {"s": sid},
+    )
+    await sesion.commit()
+    with pytest.raises(ErrorCarta) as error:
+        await ciclo.mesa_limpia(sesion, rid, sid, marisol)
+    assert (error.value.http, error.value.codigo) == (409, "MESA_CON_PENDIENTES")
+    assert error.value.detalles["sin_responsable_centavos"] == 10000
+    assert error.value.detalles["estado"] == "pagada"
+    assert (await grupal(sesion, sid)).estado == "pagada"
