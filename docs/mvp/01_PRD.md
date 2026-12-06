@@ -232,9 +232,10 @@ Comensal escanea QR de mesa
 
 #### US-11 — Confirmar mi orden
 - **AC-11.1** — CUANDO el comensal confirme su orden, EL sistema DEBERÁ cambiar su estado a `confirmada`, congelar precios y cantidades, y marcar al miembro como `listo`.
-- **AC-11.2** — SI la orden está vacía, ENTONCES EL sistema DEBERÁ impedir la confirmación con un mensaje explicativo.
+- **AC-11.2** — SI la orden está vacía, ENTONCES EL sistema DEBERÁ impedir la confirmación con un mensaje explicativo. *Enmienda del 6 de diciembre de 2026 (decisión de Calvin):* en la primera ronda, quien no quiere pedir dice «No voy a pedir» (AC-11.5) en vez de confirmar una orden vacía.
 - **AC-11.3** — EL sistema DEBERÁ permitir deshacer la confirmación mientras la sesión no haya sido enviada a comandas.
 - **AC-11.4** — CUANDO se confirme una orden, EL sistema DEBERÁ actualizar el indicador de progreso de todos los miembros en ≤ 3 s.
+- **AC-11.5** — *Añadido el 6 de diciembre de 2026 (decisión de Calvin).* MIENTRAS la mesa no haya enviado ninguna comanda, CUANDO un comensal sin ítems vigentes toque «No voy a pedir», EL sistema DEBERÁ contarlo como listo, en «N de M listos» y para la regla de AC-12.1, y permitirle deshacerlo como una confirmación (AC-11.3). Su orden vacía no entra en la comanda. SI todos los miembros activos están listos y nadie tiene ítems, ENTONCES EL sistema NO DEBERÁ crear una comanda vacía.
 
 #### US-12 — Que se avise al mesero cuando todos estemos listos
 - **AC-12.1** — CUANDO todos los miembros activos de una sesión tengan su orden en estado `confirmada`, EL sistema DEBERÁ transicionar la sesión a `lista_para_enviar` y crear una comanda. *Enmienda del 13 de noviembre de 2026 (Spec 001, ADR-017):* «activos» excluye a los retirados y a las cuentas flotantes; la mesa pide en rondas sucesivas, cada una con su comanda (AC-29.2).
@@ -242,6 +243,7 @@ Comensal escanea QR de mesa
 - **AC-12.3** — EL sistema DEBERÁ permitir a cualquier miembro llamar al mesero manualmente en cualquier momento, con un máximo de 1 llamada por minuto por sesión.
 - **AC-12.4** — SI un miembro se une después de que la sesión pasó a `lista_para_enviar`, ENTONCES EL sistema DEBERÁ permitirle crear una orden adicional que aparece como comanda separada vinculada a la misma mesa. *Enmienda del 13 de noviembre de 2026 (Spec 001, ADR-017):* es el caso general de las rondas de AC-29.2.
 - **AC-12.5** — EL sistema DEBERÁ garantizar que ninguna comanda creada se pierda: toda comanda persiste hasta ser marcada como atendida por el personal.
+- **AC-12.6** — *Añadido el 6 de diciembre de 2026 (decisión de Calvin, respaldo de AC-11.5).* CUANDO el personal mande la ronda de una mesa, EL sistema DEBERÁ crear la comanda con las órdenes ya confirmadas, sin esperar a quien sigue armando; las órdenes que no estaban confirmadas siguen abiertas para la ronda siguiente. SI ninguna orden confirmada tiene ítems, ENTONCES EL sistema NO DEBERÁ crear una comanda vacía.
 
 ---
 
