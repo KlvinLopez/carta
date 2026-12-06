@@ -50,7 +50,9 @@ con el candado y el tope de la entrada; la persona entra sola con su siguiente l
 `GET /p/solicitud`, que le emite la cookie de invitado. Rechazar sólo deja el mensaje neutro.
 
 **Salir de la mesa** (`salir`, AC-34.4): sin cargos validados sin pagar (ítems vigentes de los
-que responde en una comanda que la cocina ya atendió), el comensal queda `retirado` y libre
+que responde en una comanda que la cocina ya atendió) ni platillos vigentes suyos en una comanda
+que el personal aún no sirve (`abierta` o `atendida`, enmienda del 6 de diciembre, T-3.24),
+el comensal queda `retirado` y libre
 para otra mesa, y la ronda se vuelve a evaluar bajo el `FOR UPDATE` de la sesión (si era el último
 que faltaba, sale la comanda con las órdenes ya confirmadas, nunca con una sin confirmar); con ellos, 409 `CARGOS_SIN_PAGAR` con el nombre del restaurante.
 
@@ -103,6 +105,9 @@ ESTADOS_CUENTA_CERRADA_MESA = ("cuenta_cerrada", "pagada")
 ESTADOS_MIEMBRO_LIBRE = (*ESTADOS_MIEMBRO_SIN_LUGAR, "pagada")
 # Una comanda que la cocina ya procesó: sus ítems vigentes son cargos validados (Spec 001 §4).
 ESTADOS_COMANDA_VALIDADA = ("atendida", "servida")
+# Lo que impide salir (AC-34.4, enmendado el 6 de diciembre, T-3.24): cargos validados sin
+# pagar o platillos que el personal aún no sirve. Una comanda `cancelada` no responde por nada.
+ESTADOS_COMANDA_IMPIDE_SALIR = ("abierta", "atendida", "servida")
 # Tope duro de filas de `miembro_sesion` por sesión, en **todos** los estados (ronda de revisión,
 # A1): «entrar → salir» deja un retirado por vuelta y el tope de la mesa no los cuenta.
 # [Supuesto: 3 × el máximo de comensales (36 con 12); se ajusta con las filas por sesión, p99,
@@ -926,7 +931,8 @@ async def pendientes(
 
 async def salir(sesion: AsyncSession, invitado: Invitado, *, ahora: datetime | None = None) -> None:
     """El comensal suelta su lugar y queda `retirado` (libre para otra mesa). 409
-    `CARGOS_SIN_PAGAR` si responde por cargos validados y no ha pagado; 410 si la mesa ya se
+    `CARGOS_SIN_PAGAR` si responde por cargos validados sin pagar o por platillos que el personal
+    aún no sirve (T-3.24); 410 si la mesa ya se
     cerró; 401 si la cookie no es de un miembro de la sesión. Idempotente. Confirma."""
     momento = ahora or servicio_sesion.hora_actual()
     try:
@@ -951,12 +957,14 @@ async def salir(sesion: AsyncSession, invitado: Invitado, *, ahora: datetime | N
         if miembro.estado in ESTADOS_MIEMBRO_LIBRE:  # ya está fuera o ya pagó: nada que hacer
             await sesion.rollback()
             return
-        if await _tiene_cargos_validados(sesion, miembro.id):
+        pendiente = await _lo_que_impide_salir(sesion, miembro.id)
+        if pendiente is not None:
             restaurante = await sesion.get(Restaurante, grupal.restaurante_id)
             nombre = restaurante.nombre if restaurante else "el restaurante"
+            que = "consumo por pagar" if pendiente == "por_pagar" else "platillos por servir"
             raise ErrorCarta(
                 "CARGOS_SIN_PAGAR",
-                f"Tienes consumo por pagar; habla con {nombre}.",
+                f"Tienes {que}; habla con {nombre}.",
                 409,
                 {"restaurante": {"nombre": nombre}},
             )
@@ -992,22 +1000,34 @@ async def salir(sesion: AsyncSession, invitado: Invitado, *, ahora: datetime | N
     servicio_sesion.cache_estados.invalidar(invitado.sesion_id)
 
 
-async def _tiene_cargos_validados(sesion: AsyncSession, miembro_id: UUID) -> bool:
-    """¿Responde por algún ítem vigente de una comanda que la cocina ya atendió? Lee las
-    comandas de sus ítems con `FOR SHARE` (B1): si la cocina la está marcando `atendida` sin
-    haber confirmado, esto espera y decide con el estado final, no con el de antes."""
-    estados = (
-        await sesion.scalars(
-            select(Comanda.estado)
-            .join(ComandaOrden, ComandaOrden.comanda_id == Comanda.id)
-            .join(ItemOrden, ItemOrden.orden_id == ComandaOrden.orden_id)
-            .join(RepartoCargo, RepartoCargo.item_id == ItemOrden.id)
-            .where(RepartoCargo.miembro_id == miembro_id, ItemOrden.estado == "vigente")
-            .with_for_update(read=True, of=Comanda)
-            .execution_options(populate_existing=True)
-        )
-    ).all()
-    return any(str(getattr(e, "value", e)) in ESTADOS_COMANDA_VALIDADA for e in estados)
+async def _lo_que_impide_salir(
+    sesion: AsyncSession, miembro_id: UUID
+) -> Literal["por_pagar", "por_servir"] | None:
+    """¿Responde por algún ítem vigente de una comanda que impide salir (AC-34.4)? «por_pagar»
+    si alguna ya la atendió la cocina (cargo validado), «por_servir» si sólo las hay sin
+    empezar; `None` si nada lo detiene. Lee las comandas de sus ítems con `FOR SHARE` (B1): si
+    el personal la está cambiando (atenderla, servirla o cancelarla) sin haber confirmado, esto
+    espera y decide con el estado final. Una comanda nueva no se cuela: se crea bajo el
+    `FOR UPDATE` de la sesión que `salir` ya tiene."""
+    estados = {
+        str(getattr(e, "value", e))
+        for e in (
+            await sesion.scalars(
+                select(Comanda.estado)
+                .join(ComandaOrden, ComandaOrden.comanda_id == Comanda.id)
+                .join(ItemOrden, ItemOrden.orden_id == ComandaOrden.orden_id)
+                .join(RepartoCargo, RepartoCargo.item_id == ItemOrden.id)
+                .where(RepartoCargo.miembro_id == miembro_id, ItemOrden.estado == "vigente")
+                .with_for_update(read=True, of=Comanda)
+                .execution_options(populate_existing=True)
+            )
+        ).all()
+    }
+    if estados & set(ESTADOS_COMANDA_VALIDADA):
+        return "por_pagar"
+    if estados & set(ESTADOS_COMANDA_IMPIDE_SALIR):
+        return "por_servir"
+    return None
 
 
 # ---------------------------------------------------------------------------

@@ -170,12 +170,16 @@ async def test_sin_pedidos_ana_sale_de_la_mesa_y_queda_libre(
     await _libre(cliente, ana)
 
 
-async def _comanda_de(sesion: AsyncSession, ana: dict[str, Any], estado: EstadoComanda) -> None:
+async def _comanda_de(
+    sesion: AsyncSession, ana: dict[str, Any], estado: EstadoComanda, *, secuencia: int = 1
+) -> None:
     """La orden de Ana enviada en una comanda en `estado` (lo hará T-3.2 al confirmar)."""
     invitado = ana["invitado"]
     await orden.agregar(sesion, invitado, ana["platillo_id"])
     orden_id = await sesion.scalar(
-        select(OrdenPersonal.id).where(OrdenPersonal.miembro_id == invitado.miembro_id)
+        select(OrdenPersonal.id).where(
+            OrdenPersonal.miembro_id == invitado.miembro_id, OrdenPersonal.estado == "armando"
+        )
     )
     await sesion.execute(
         update(OrdenPersonal)
@@ -189,6 +193,7 @@ async def _comanda_de(sesion: AsyncSession, ana: dict[str, Any], estado: EstadoC
         restaurante_id=invitado.restaurante_id,
         mesa_id=grupal.mesa_id,
         sesion_id=invitado.sesion_id,
+        secuencia=secuencia,
         estado=estado,
         atendida_en=ahora if estado != EstadoComanda.abierta else None,
         servida_en=ahora if estado == EstadoComanda.servida else None,
@@ -220,12 +225,42 @@ async def test_con_una_hamburguesa_validada_sin_pagar_ve_habla_con_la_ceiba(
 
 
 @pytest.mark.ac("AC-34.4")
-async def test_una_comanda_que_la_cocina_no_empezo_no_es_un_cargo_validado(
+async def test_con_unos_tacos_en_una_ronda_que_nadie_atiende_no_sale(
     cliente: AsyncClient, sesion: AsyncSession, ana: dict[str, Any]
 ) -> None:
+    """T-3.24 (enmienda del 6 de diciembre): un platillo enviado a cocina y sin servir también
+    la detiene; si no, quedaba sin nadie que respondiera por él. Reescribe la prueba de T-3.10
+    que la dejaba salir con la comanda `abierta`."""
     await _comanda_de(sesion, ana, EstadoComanda.abierta)
     respuesta = await cliente.post(f"{P}/mesa/salir", headers=con_token(ana["token"]))
-    assert respuesta.status_code == 204
+    assert respuesta.status_code == 409
+    error = respuesta.json()["error"]
+    assert error["codigo"] == "CARGOS_SIN_PAGAR"
+    assert error["mensaje"] == "Tienes platillos por servir; habla con La Ceiba."
+    assert error["detalles"]["restaurante"]["nombre"] == "La Ceiba"
+    miembro = await sesion.get(MiembroSesion, ana["invitado"].miembro_id, populate_existing=True)
+    assert miembro is not None and miembro.estado == "activo"
+    assert miembro.retirado_en is None
+
+
+@pytest.mark.ac("AC-34.4")
+async def test_con_lo_validado_y_lo_sin_empezar_el_mensaje_dice_por_pagar(
+    cliente: AsyncClient, sesion: AsyncSession, ana: dict[str, Any]
+) -> None:
+    await _comanda_de(sesion, ana, EstadoComanda.servida)
+    await _comanda_de(sesion, ana, EstadoComanda.abierta, secuencia=2)
+    respuesta = await cliente.post(f"{P}/mesa/salir", headers=con_token(ana["token"]))
+    assert respuesta.status_code == 409
+    assert respuesta.json()["error"]["mensaje"] == "Tienes consumo por pagar; habla con La Ceiba."
+
+
+@pytest.mark.ac("AC-34.4")
+async def test_una_comanda_cancelada_no_la_detiene(
+    cliente: AsyncClient, sesion: AsyncSession, ana: dict[str, Any]
+) -> None:
+    await _comanda_de(sesion, ana, EstadoComanda.cancelada)
+    respuesta = await cliente.post(f"{P}/mesa/salir", headers=con_token(ana["token"]))
+    assert respuesta.status_code == 204, respuesta.json()
 
 
 @pytest.mark.ac("AC-34.4")
@@ -318,9 +353,15 @@ async def test_si_la_mesa_de_ana_se_da_de_baja_puede_escanear_otra(
 
 
 @pytest.mark.ac("AC-34.4")
+@pytest.mark.parametrize("atendida", [False, True])
 async def test_un_item_cancelado_por_el_personal_no_impide_salir(
-    cliente: AsyncClient, sesion: AsyncSession, ana: dict[str, Any], fabrica_personal: Any
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    ana: dict[str, Any],
+    fabrica_personal: Any,
+    atendida: bool,
 ) -> None:
+    """Con la comanda sin servir (T-3.24) o ya atendida, un ítem cancelado no la detiene."""
     restaurante = await sesion.get(Restaurante, ana["restaurante_id"])
     persona_id = (await fabrica_personal(restaurante)).id
     await _comanda_de(sesion, ana, EstadoComanda.abierta)
@@ -331,9 +372,10 @@ async def test_un_item_cancelado_por_el_personal_no_impide_salir(
             cancelado_por_personal_id=persona_id,
         )
     )
-    await sesion.execute(
-        update(Comanda).values(estado=EstadoComanda.atendida, atendida_en=datetime.now(UTC))
-    )
+    if atendida:
+        await sesion.execute(
+            update(Comanda).values(estado=EstadoComanda.atendida, atendida_en=datetime.now(UTC))
+        )
     await sesion.commit()
     servicio_sesion.cache_estados.vaciar()
     r = await cliente.post(f"{P}/mesa/salir", headers=con_token(ana["token"]))

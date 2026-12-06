@@ -652,7 +652,7 @@ class LoQueFalta:
 async def _comandas_sin_servir(sesion: AsyncSession, grupal: SesionGrupal) -> list[dict[str, Any]]:
     """Las comandas `abierta` o `atendida` de la sesión (regla dura 8, AC-29.10), con `FOR SHARE`:
     si la cocina la está marcando servida, esto espera y decide con el estado final (como
-    `entrada._tiene_cargos_validados`)."""
+    `entrada._lo_que_impide_salir`)."""
     comandas = (
         await sesion.execute(
             select(Comanda.id, Comanda.secuencia, Comanda.estado)

@@ -939,40 +939,178 @@ async def test_salir_pide_el_candado_exclusivo_de_la_sesion(mesa_real: MesaReal)
         await asyncio.wait_for(tarea, 10)
 
 
+async def _platillo_de(mesa_real: MesaReal) -> UUID:
+    async with mesa_real.fabrica() as s:
+        platillo_id = await s.scalar(
+            select(Platillo.id).where(Platillo.restaurante_id == mesa_real.restaurante_id)
+        )
+    assert platillo_id is not None
+    return platillo_id
+
+
+async def _enviar_en_comanda(
+    s: AsyncSession, mesa_real: MesaReal, mesa: Mesa, invitado: Any, *, secuencia: int = 1
+) -> UUID:
+    """Lo que hace la ronda al salir (`orden.enviar_si_todos_listos`), sin confirmar: bajo el
+    `FOR UPDATE` de la sesión, la orden de `invitado` queda `enviada` en una comanda nueva."""
+    await s.execute(
+        text("SELECT 1 FROM sesion_grupal WHERE id = :i FOR UPDATE"),
+        {"i": invitado.sesion_id},
+    )
+    orden_id = await s.scalar(
+        select(OrdenPersonal.id).where(OrdenPersonal.miembro_id == invitado.miembro_id)
+    )
+    await s.execute(
+        update(OrdenPersonal)
+        .where(OrdenPersonal.id == orden_id)
+        .values(estado="enviada", bloqueada=True)
+    )
+    comanda = Comanda(
+        restaurante_id=mesa_real.restaurante_id,
+        mesa_id=mesa.id,
+        sesion_id=invitado.sesion_id,
+        secuencia=secuencia,
+    )
+    s.add(comanda)
+    await s.flush()
+    s.add(ComandaOrden(comanda_id=comanda.id, orden_id=orden_id))
+    await s.flush()
+    return comanda.id
+
+
+async def _platillos_de_retirados_en_comandas(
+    mesa_real: MesaReal, sesion_id: UUID
+) -> list[tuple[Any, ...]]:
+    """Ítems vigentes de un comensal `retirado` en alguna comanda no cancelada: lo que T-3.24
+    no deja que pase nunca."""
+    async with mesa_real.fabrica() as s:
+        filas = await s.execute(
+            text(
+                "SELECT m.id, c.estado FROM miembro_sesion m "
+                "JOIN reparto_cargo r ON r.miembro_id = m.id "
+                "JOIN item_orden i ON i.id = r.item_id AND i.estado = 'vigente' "
+                "JOIN comanda_orden co ON co.orden_id = i.orden_id "
+                "JOIN comanda c ON c.id = co.comanda_id AND c.estado <> 'cancelada' "
+                "WHERE m.sesion_id = :s AND m.estado = 'retirado'"
+            ),
+            {"s": sesion_id},
+        )
+        return [tuple(f) for f in filas]
+
+
+@pytest.mark.ac("AC-34.4")
+async def test_salir_mientras_se_crea_la_comanda_con_sus_platillos_no_la_deja_retirada(
+    mesa_real: MesaReal,
+) -> None:
+    """T-3.24: la ronda de Ana sale (comanda `abierta` con sus tacos) sin confirmar todavía;
+    salir espera el `FOR UPDATE` de la sesión, ve la comanda nueva y la detiene con 409. Sin la
+    enmienda salía y quedaba retirada con platillos en la comanda."""
+    mesa = mesa_real.mesas[2]
+    host = await mesa_real.entrar(mesa)
+    invitado = host.invitado
+    platillo_id = await _platillo_de(mesa_real)
+    async with mesa_real.fabrica() as s:
+        await orden.agregar(s, invitado, platillo_id)
+    async with mesa_real.fabrica() as a, mesa_real.fabrica() as b:
+        await _enviar_en_comanda(a, mesa_real, mesa, invitado)
+        pid_b = await b.scalar(text("SELECT pg_backend_pid()"))
+        tarea = asyncio.create_task(entrada.salir(b, invitado))
+        await _esperar_bloqueo(mesa_real.fabrica, int(pid_b or 0))
+        await a.commit()
+        with pytest.raises(ErrorCarta) as error:
+            await asyncio.wait_for(tarea, 10)
+    assert error.value.codigo == "CARGOS_SIN_PAGAR"
+    assert error.value.mensaje == "Tienes platillos por servir; habla con Carrera entrada."
+    assert await _platillos_de_retirados_en_comandas(mesa_real, invitado.sesion_id) == []
+
+
+@pytest.mark.ac("AC-34.4")
+async def test_salir_y_la_ronda_a_la_vez_nunca_dejan_platillos_de_un_retirado(
+    mesa_real: MesaReal,
+) -> None:
+    """T-3.24, carrera real: Ana confirmó y Beto confirma (sale la ronda 1) mientras Ana toca
+    «salir». Gane quien gane: o Ana sale y su orden vuelve a `armando` fuera de la comanda, o
+    la comanda lleva sus platillos y ella sigue en la mesa con 409."""
+    platillo_id = await _platillo_de(mesa_real)
+    for mesa in mesa_real.mesas[3:5]:
+        ana = (await mesa_real.entrar(mesa)).invitado
+        beto = (await mesa_real.entrar(mesa)).invitado
+        for quien in (ana, beto):
+            async with mesa_real.fabrica() as s:
+                await orden.agregar(s, quien, platillo_id)
+        async with mesa_real.fabrica() as s:
+            assert (await orden.confirmar(s, ana)).comanda_id is None  # falta Beto
+
+        async def salir_ana(ana: Any = ana) -> Any:
+            async with mesa_real.fabrica() as s:
+                try:
+                    await entrada.salir(s, ana)
+                except ErrorCarta as error:
+                    return error.codigo
+                return None
+
+        async def confirmar_beto(beto: Any = beto) -> Any:
+            async with mesa_real.fabrica() as s:
+                return (await orden.confirmar(s, beto)).comanda_id
+
+        resultado, comanda_id = await asyncio.gather(salir_ana(), confirmar_beto())
+        assert comanda_id is not None
+        assert resultado in (None, "CARGOS_SIN_PAGAR")
+        assert await _platillos_de_retirados_en_comandas(mesa_real, ana.sesion_id) == []
+        async with mesa_real.fabrica() as s:
+            estado_ana = await s.scalar(
+                select(MiembroSesion.estado).where(MiembroSesion.id == ana.miembro_id)
+            )
+        assert estado_ana == ("retirado" if resultado is None else "activo")
+
+
+@pytest.mark.ac("AC-34.4")
+async def test_salir_espera_al_personal_que_cancela_la_comanda(mesa_real: MesaReal) -> None:
+    """B1 con la enmienda de T-3.24: el personal deja la comanda `cancelada` sin confirmar
+    todavía; salir lee las comandas con `FOR SHARE`, la espera y decide con el estado final:
+    nada la detiene, sale. Sin el `FOR SHARE` leería `abierta` y daría 409."""
+    mesa = mesa_real.mesas[1]
+    host = await mesa_real.entrar(mesa)
+    invitado = host.invitado
+    platillo_id = await _platillo_de(mesa_real)
+    async with mesa_real.fabrica() as s:
+        await orden.agregar(s, invitado, platillo_id)
+    async with mesa_real.fabrica() as s:
+        comanda_id = await _enviar_en_comanda(s, mesa_real, mesa, invitado)
+        await s.commit()
+    async with mesa_real.fabrica() as a, mesa_real.fabrica() as b:
+        await a.execute(
+            update(Comanda)
+            .where(Comanda.id == comanda_id)
+            .values(estado=EstadoComanda.cancelada, nota_cancelacion="Se fueron")
+        )
+        pid_b = await b.scalar(text("SELECT pg_backend_pid()"))
+        tarea = asyncio.create_task(entrada.salir(b, invitado))
+        await _esperar_bloqueo(mesa_real.fabrica, int(pid_b or 0))
+        await a.commit()
+        await asyncio.wait_for(tarea, 10)
+    async with mesa_real.fabrica() as s:
+        estado_ana = await s.scalar(
+            select(MiembroSesion.estado).where(MiembroSesion.id == invitado.miembro_id)
+        )
+    assert estado_ana == "retirado"
+
+
 @pytest.mark.ac("AC-34.4")
 async def test_salir_espera_a_la_cocina_que_marca_la_comanda_atendida(
     mesa_real: MesaReal,
 ) -> None:
     """B1: la cocina deja la comanda `atendida` sin confirmar todavía; salir lee las comandas
-    con `FOR SHARE`, la espera y decide con el estado final: cargo validado, 409."""
-    mesa = mesa_real.mesas[2]
+    con `FOR SHARE`, la espera y decide con el estado final: cargo validado, «por pagar»."""
+    mesa = mesa_real.mesas[0]
     host = await mesa_real.entrar(mesa)
     invitado = host.invitado
+    platillo_id = await _platillo_de(mesa_real)
     async with mesa_real.fabrica() as s:
-        platillo_id = await s.scalar(
-            select(Platillo.id).where(Platillo.restaurante_id == mesa_real.restaurante_id)
-        )
-        assert platillo_id is not None
         await orden.agregar(s, invitado, platillo_id)
     async with mesa_real.fabrica() as s:
-        orden_id = await s.scalar(
-            select(OrdenPersonal.id).where(OrdenPersonal.miembro_id == invitado.miembro_id)
-        )
-        await s.execute(
-            update(OrdenPersonal)
-            .where(OrdenPersonal.id == orden_id)
-            .values(estado="enviada", bloqueada=True)
-        )
-        comanda = Comanda(
-            restaurante_id=mesa_real.restaurante_id,
-            mesa_id=mesa.id,
-            sesion_id=invitado.sesion_id,
-        )
-        s.add(comanda)
-        await s.flush()
-        s.add(ComandaOrden(comanda_id=comanda.id, orden_id=orden_id))
+        comanda_id = await _enviar_en_comanda(s, mesa_real, mesa, invitado)
         await s.commit()
-        comanda_id = comanda.id
     async with mesa_real.fabrica() as a, mesa_real.fabrica() as b:
         await a.execute(
             update(Comanda)
@@ -986,6 +1124,7 @@ async def test_salir_espera_a_la_cocina_que_marca_la_comanda_atendida(
         with pytest.raises(ErrorCarta) as error:
             await asyncio.wait_for(tarea, 10)
     assert error.value.codigo == "CARGOS_SIN_PAGAR"
+    assert error.value.mensaje.startswith("Tienes consumo por pagar")
 
 
 # ---------------------------------------------------------------------------
