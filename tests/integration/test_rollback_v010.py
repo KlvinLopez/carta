@@ -1,0 +1,570 @@
+"""T-3.22: paso previo al rollback a `v0.1.0` (`deploy/rollback/v0.1.0.sql`, deploy/README.md §4).
+
+Calvin decidió el 6 de diciembre conservar el rollback a `v0.1.0`. El esquema de `0004` es
+compatible con ese código, pero algunas filas de la Fase 3 no: una sesión `cuenta_cerrada` o
+`pagada` deja la mesa en 410 para `v0.1.0`. El archivo SQL deja los **datos** en estados que
+`v0.1.0` entiende, sin bajar el esquema.
+
+Todo corre en una base desechable con datos **confirmados**: el SQL se aplica como lo haría
+Calvin (el archivo tal cual, desde otra conexión) y el código de `v0.1.0` se ejecuta en otro
+proceso. Qué estados admite `v0.1.0` no se escribe a mano: se lee de los CHECK de la base en
+`0003` (la última migración que conoce `v0.1.0`), en la misma base antes de subirla a `head`.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import secrets
+import subprocess
+import sys
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import pytest
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, AsyncSession, create_async_engine
+from sqlalchemy.pool import NullPool
+
+from app.core.seguridad import Invitado
+from app.services import sesion as servicio_sesion
+from tests.bd_pruebas import RAIZ, alembic, base_desechable
+
+ARCHIVO_SQL = RAIZ / "deploy" / "rollback" / "v0.1.0.sql"
+ETIQUETA = "v0.1.0"
+MIGRACION_DE_V010 = "0003_personal_sesiones_desde"
+PIN_HASH = "$argon2id$v=19$m=65536,t=3,p=4$abc$def"
+# Los CHECK de 0003 que 0004 amplió y que el archivo SQL corrige. Si una migración nueva
+# amplía otro, `test_solo_cambiaron_los_check_que_el_archivo_corrige` falla: hay que ampliar
+# el archivo y esta prueba.
+CHECKS_CORREGIDOS = {
+    ("sesion_grupal", "ck_sesion_grupal_estado"),
+    ("miembro_sesion", "ck_miembro_sesion_estado"),
+}
+
+
+# ---------------------------------------------------------------------------
+# Lectura del catálogo
+# ---------------------------------------------------------------------------
+
+
+async def _checks(conexion: AsyncConnection) -> dict[tuple[str, str], str]:
+    """(tabla, restricción) → expresión del CHECK, tal como la guarda PostgreSQL."""
+    filas = (
+        await conexion.execute(
+            text(
+                "SELECT conrelid::regclass::text, conname, pg_get_constraintdef(oid) "
+                "FROM pg_constraint WHERE contype = 'c' "
+                "AND connamespace = 'public'::regnamespace"
+            )
+        )
+    ).all()
+    salida = {}
+    for tabla, nombre, definicion in filas:
+        expresion = re.fullmatch(r"CHECK \((.*)\)( NOT VALID)?", definicion, re.DOTALL)
+        assert expresion, definicion
+        salida[(tabla, nombre)] = expresion.group(1)
+    return salida
+
+
+async def _predicado_sesion_viva(conexion: AsyncConnection) -> str:
+    """El `WHERE` del índice INV-1 (`uq_sesion_viva_por_mesa`): qué es «viva» para esa versión."""
+    definicion = (
+        await conexion.execute(
+            text("SELECT indexdef FROM pg_indexes WHERE indexname = 'uq_sesion_viva_por_mesa'")
+        )
+    ).scalar_one()
+    predicado = re.search(r" WHERE (.*)$", definicion)
+    assert predicado, definicion
+    return predicado.group(1)
+
+
+def _valores(expresion: str) -> set[str]:
+    """Los literales de una lista `estado IN (...)` (PostgreSQL la guarda como `= ANY (ARRAY[...])`)."""
+    return set(re.findall(r"'([^']*)'::", expresion))
+
+
+@dataclass
+class Escenario:
+    url: str
+    motor: AsyncEngine
+    checks_0003: dict[tuple[str, str], str]
+    checks_head: dict[tuple[str, str], str]
+    viva_0003: str
+    ids: dict[str, Any]
+    codigos: dict[str, str]
+
+
+async def _insertar(conexion: AsyncConnection, sql: str, **p: object) -> Any:
+    return (await conexion.execute(text(sql + " RETURNING id"), p)).scalar_one()
+
+
+async def _datos_fase_3(conexion: AsyncConnection) -> tuple[dict[str, Any], dict[str, str]]:
+    """Filas en cada estado que `v0.1.0` no conoce, como las escriben T-3.8, T-3.10 y T-3.11.
+
+    - Mesa A: sesión `cuenta_cerrada` con una persona en cada estado nuevo y una que pide; la
+      orden de Ana lleva un platillo que el personal canceló.
+    - Mesa B: sesión `pagada`.
+    - Mesa C: sesión ya `cerrada` con un comensal `retirado` (también se corrige: el CHECK de
+      0003 abarca todas las filas).
+    - Mesa C: además, un platillo cancelado por el personal en esa sesión cerrada (no cuenta
+      en el aviso: la mesa ya no está viva).
+    - Mesa D: sesión `activa` con 11 comensales que ya se fueron y 1 en la mesa (12 filas):
+      `v0.1.0` la verá llena.
+    - Lo que el archivo **no** debe tocar: mesa E `cancelada` y mesa F `lista_para_enviar`,
+      cada una con un comensal `desconectado`; F tiene 12 filas (también llena para `v0.1.0`)
+      y la mesa G, `activa`, exactamente 11 (aún no llena: borde del aviso).
+    """
+    ids: dict[str, Any] = {}
+    codigos: dict[str, str] = {}
+    r = await _insertar(
+        conexion, "INSERT INTO restaurante (nombre, slug) VALUES ('La Ceiba', 'la-ceiba')"
+    )
+    ids["restaurante"] = r
+    platillo = await _insertar(
+        conexion,
+        "INSERT INTO platillo (restaurante_id, nombre, precio) VALUES (:r, 'Flan', 60)",
+        r=r,
+    )
+    persona = await _insertar(
+        conexion,
+        "INSERT INTO personal_restaurante (restaurante_id, nombre, pin_hash) "
+        "VALUES (:r, 'Marisol', :h)",
+        r=r,
+        h=PIN_HASH,
+    )
+    for numero, letra in enumerate("ABCDEFG", start=1):
+        codigos[letra] = secrets.token_urlsafe(16)
+        ids[f"mesa_{letra}"] = await _insertar(
+            conexion,
+            "INSERT INTO mesa (restaurante_id, numero, codigo_publico) VALUES (:r, :n, :c)",
+            r=r,
+            n=numero,
+            c=codigos[letra],
+        )
+
+    async def sesion(letra: str, estado: str, extra: str = "") -> Any:
+        columnas = f", {extra}" if extra else ""
+        valores = ", now()" * len([c for c in extra.split(",") if c.strip()])
+        return await _insertar(
+            conexion,
+            f"INSERT INTO sesion_grupal (mesa_id, restaurante_id, estado{columnas}) "
+            f"VALUES (:m, :r, :e{valores})",
+            m=ids[f"mesa_{letra}"],
+            r=r,
+            e=estado,
+        )
+
+    async def miembro(sesion_id: Any, alias: str, estado: str, extra: str = "") -> Any:
+        columnas = f", {extra}" if extra else ""
+        valores = ", now()" * len([c for c in extra.split(",") if c.strip()])
+        return await _insertar(
+            conexion,
+            f"INSERT INTO miembro_sesion (sesion_id, alias, estado{columnas}) "
+            f"VALUES (:s, :a, :e{valores})",
+            s=sesion_id,
+            a=alias,
+            e=estado,
+        )
+
+    async def platillo_cancelado(sesion_id: Any, miembro_id: Any) -> None:
+        """Una orden confirmada con un platillo que el personal canceló (como T-3.11)."""
+        orden = await _insertar(
+            conexion,
+            "INSERT INTO orden_personal (sesion_id, miembro_id) VALUES (:s, :m)",
+            s=sesion_id,
+            m=miembro_id,
+        )
+        item = await _insertar(
+            conexion,
+            "INSERT INTO item_orden (orden_id, platillo_id, precio_unitario, subtotal, "
+            "pedido_por_miembro_id) VALUES (:o, :p, 60, 60, :m)",
+            o=orden,
+            p=platillo,
+            m=miembro_id,
+        )
+        await conexion.execute(
+            text(
+                "UPDATE orden_personal SET estado = 'confirmada', bloqueada = true, "
+                "confirmada_en = now() WHERE id = :o"
+            ),
+            {"o": orden},
+        )
+        await conexion.execute(
+            text(
+                "UPDATE item_orden SET estado = 'cancelado_personal', cancelado_en = now(), "
+                "cancelado_por_personal_id = :p WHERE id = :i"
+            ),
+            {"p": persona, "i": item},
+        )
+
+    a = ids["sesion_A"] = await sesion("A", "cuenta_cerrada", "cuenta_cerrada_en")
+    ids["ana"] = await miembro(a, "Ana", "cuenta_cerrada", "cuenta_cerrada_en")
+    ids["beto"] = await miembro(a, "Beto", "pagada", "cuenta_cerrada_en, pago_validado_en")
+    ids["caro"] = await miembro(a, "Caro", "retirado", "retirado_en")
+    ids["dani"] = await miembro(a, "Dani", "flotante")
+    ids["eli"] = await miembro(a, "Eli", "activo")
+    await platillo_cancelado(a, ids["ana"])
+
+    b = ids["sesion_B"] = await sesion("B", "pagada", "cuenta_cerrada_en, pagada_en")
+    ids["fer"] = await miembro(b, "Fer", "pagada", "cuenta_cerrada_en, pago_validado_en")
+
+    c = ids["sesion_C"] = await sesion("C", "cerrada", "fin")
+    ids["gil"] = await miembro(c, "Gil", "retirado", "retirado_en")
+    await platillo_cancelado(c, ids["gil"])
+
+    d = ids["sesion_D"] = await sesion("D", "activa")
+    for n in range(11):
+        await miembro(d, f"Se fue {n}", "retirado", "retirado_en")
+    ids["hugo"] = await miembro(d, "Hugo", "activo")
+
+    e = ids["sesion_E"] = await sesion("E", "cancelada", "fin")
+    ids["ivan"] = await miembro(e, "Iván", "desconectado")
+
+    f = ids["sesion_F"] = await sesion("F", "lista_para_enviar")
+    ids["juan"] = await miembro(f, "Juan", "desconectado")
+    for n in range(11):
+        await miembro(f, f"Pide {n}", "activo")
+
+    g = ids["sesion_G"] = await sesion("G", "activa")
+    for n in range(10):
+        await miembro(g, f"Se fue {n}", "retirado", "retirado_en")
+    ids["kari"] = await miembro(g, "Kari", "activo")
+    return ids, codigos
+
+
+@asynccontextmanager
+async def _escenario(url_bd: str, sufijo: str) -> AsyncIterator[Escenario]:
+    """Base propia: sube a `0003` (lee sus CHECK), sube a `head`, siembra la Fase 3 y confirma."""
+    async with base_desechable(url_bd, sufijo) as url:
+        motor = create_async_engine(url, poolclass=NullPool)
+        try:
+            alembic("upgrade", MIGRACION_DE_V010, url=url)
+            async with motor.connect() as conexion:
+                checks_0003 = await _checks(conexion)
+                viva_0003 = await _predicado_sesion_viva(conexion)
+            alembic("upgrade", "head", url=url)
+            async with motor.begin() as conexion:
+                checks_head = await _checks(conexion)
+                ids, codigos = await _datos_fase_3(conexion)
+            yield Escenario(url, motor, checks_0003, checks_head, viva_0003, ids, codigos)
+        finally:
+            await motor.dispose()
+
+
+async def _correr_sql(motor: AsyncEngine) -> dict[str, int]:
+    """El archivo tal cual, en su propia conexión y transacción, como lo pegaría Calvin."""
+    sql = ARCHIVO_SQL.read_text(encoding="utf-8")
+    async with motor.begin() as conexion:
+        fila = (await conexion.exec_driver_sql(sql)).mappings().one()
+    return {clave: int(valor) for clave, valor in fila.items()}
+
+
+async def _violaciones_de_0003(
+    conexion: AsyncConnection, checks_0003: dict[tuple[str, str], str]
+) -> dict[str, int]:
+    """Cuántas filas de hoy rechazaría cada CHECK de `0003`."""
+    salida = {}
+    for (tabla, nombre), expresion in checks_0003.items():
+        n = (
+            await conexion.execute(text(f"SELECT count(*) FROM {tabla} WHERE NOT ({expresion})"))
+        ).scalar_one()
+        if n:
+            salida[nombre] = n
+    return salida
+
+
+async def _foto(conexion: AsyncConnection) -> set[tuple[str, ...]]:
+    """Cada fila de las dos tablas con su `xmin`: si el SQL reescribe una fila, cambia."""
+    filas = (
+        await conexion.execute(
+            text(
+                "SELECT 's', id::text, estado, xmin::text FROM sesion_grupal "
+                "UNION ALL SELECT 'm', id::text, estado, xmin::text FROM miembro_sesion"
+            )
+        )
+    ).all()
+    return {tuple(f) for f in filas}
+
+
+# ---------------------------------------------------------------------------
+# Pruebas
+# ---------------------------------------------------------------------------
+
+
+async def test_solo_cambiaron_los_check_que_el_archivo_corrige(url_bd: str) -> None:
+    """Guarda para el futuro: un CHECK de 0003 que una migración nueva amplíe (o un tipo
+    enumerado con un valor nuevo) es un estado que `v0.1.0` no conoce y que este archivo no
+    corrige todavía."""
+    async with _escenario(url_bd, "rb_guarda") as e:
+        cambiados = {
+            clave
+            for clave, expresion in e.checks_0003.items()
+            if e.checks_head.get(clave) != expresion
+        }
+        assert cambiados == CHECKS_CORREGIDOS
+        # Los datos de la prueba usan cada estado nuevo de cada CHECK corregido.
+        async with e.motor.connect() as conexion:
+            for tabla, nombre in CHECKS_CORREGIDOS:
+                nuevos = _valores(e.checks_head[(tabla, nombre)]) - _valores(
+                    e.checks_0003[(tabla, nombre)]
+                )
+                assert nuevos, nombre
+                usados = set(
+                    (await conexion.execute(text(f"SELECT DISTINCT estado FROM {tabla}")))
+                    .scalars()
+                    .all()
+                )
+                assert nuevos <= usados, f"{nombre}: falta un escenario con {nuevos - usados}"
+
+
+async def _enumerados(conexion: AsyncConnection) -> dict[str, list[str]]:
+    filas = (
+        await conexion.execute(
+            text(
+                "SELECT t.typname, e.enumlabel FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid "
+                "ORDER BY t.typname, e.enumsortorder"
+            )
+        )
+    ).all()
+    salida: dict[str, list[str]] = {}
+    for tipo, valor in filas:
+        salida.setdefault(tipo, []).append(valor)
+    return salida
+
+
+async def test_ningun_tipo_enumerado_gano_valores_despues_de_0003(url_bd: str) -> None:
+    async with base_desechable(url_bd, "rb_enum") as url:
+        motor = create_async_engine(url, poolclass=NullPool)
+        try:
+            alembic("upgrade", MIGRACION_DE_V010, url=url)
+            async with motor.connect() as conexion:
+                antes = await _enumerados(conexion)
+            alembic("upgrade", "head", url=url)
+            async with motor.connect() as conexion:
+                despues = await _enumerados(conexion)
+            for tipo, valores in antes.items():
+                assert despues[tipo] == valores, tipo
+        finally:
+            await motor.dispose()
+
+
+async def test_deja_solo_estados_de_0003_sin_chocar_y_la_segunda_corrida_no_cambia_nada(
+    url_bd: str,
+) -> None:
+    async with _escenario(url_bd, "rb_datos") as e:
+        async with e.motor.connect() as conexion:
+            antes = await _violaciones_de_0003(conexion, e.checks_0003)
+            miembros_antes = await _estados(conexion, "miembro_sesion")
+            sesiones_antes = await _estados(conexion, "sesion_grupal")
+        assert set(antes) == {nombre for _, nombre in CHECKS_CORREGIDOS}
+        conocidos_miembro = _valores(e.checks_0003[("miembro_sesion", "ck_miembro_sesion_estado")])
+        conocidos_sesion = _valores(e.checks_0003[("sesion_grupal", "ck_sesion_grupal_estado")])
+        # Hay de lo que el archivo no debe tocar.
+        assert {"activo", "desconectado"} <= set(miembros_antes.values())
+        assert conocidos_sesion <= set(sesiones_antes.values())
+
+        resumen = await _correr_sql(e.motor)
+        assert resumen == {
+            "sesiones_reabiertas": 2,  # A y B
+            # Ana, Beto, Caro, Dani, Fer, Gil, los 11 que se fueron de D y los 10 de G.
+            "comensales_a_activo": 27,
+            # D (12 filas, activa) y F (12, lista_para_enviar); G con 11 todavía no.
+            "mesas_que_v010_vera_llenas": 2,
+            # El de Ana; el de la mesa C, ya cerrada, no cuenta.
+            "platillos_cancelados_que_v010_cuenta": 1,
+        }
+
+        async with e.motor.connect() as conexion:
+            # Todo CHECK de 0003 acepta cada fila.
+            assert await _violaciones_de_0003(conexion, e.checks_0003) == {}
+            # INV-1 con la definición de «viva» de 0003: a lo sumo una por mesa.
+            repetidas = (
+                await conexion.execute(
+                    text(
+                        f"SELECT mesa_id FROM sesion_grupal WHERE {e.viva_0003} "
+                        "GROUP BY mesa_id HAVING count(*) > 1"
+                    )
+                )
+            ).all()
+            assert repetidas == []
+            # Cada sesión que v0.1.0 ya entendía queda igual; las demás, exactamente `activa`.
+            assert await _estados(conexion, "sesion_grupal") == {
+                sid: (estado if estado in conocidos_sesion else "activa")
+                for sid, estado in sesiones_antes.items()
+            }
+            esperado = dict(
+                zip(
+                    "ABCDEFG",
+                    ("activa", "activa", "cerrada", "activa", "cancelada", "lista_para_enviar")
+                    + ("activa",),
+                    strict=True,
+                )
+            )
+            despues = await _estados(conexion, "sesion_grupal")
+            assert {letra: despues[e.ids[f"sesion_{letra}"]] for letra in "ABCDEFG"} == esperado
+            # Cada comensal tocado queda exactamente en `activo`; `activo` y `desconectado`
+            # no se tocan.
+            assert await _estados(conexion, "miembro_sesion") == {
+                mid: (estado if estado in conocidos_miembro else "activo")
+                for mid, estado in miembros_antes.items()
+            }
+            # Ninguna fila se borró y las marcas de la Fase 3 se conservan.
+            assert len(await _estados(conexion, "miembro_sesion")) == len(miembros_antes) == 43
+            marcas = (
+                await conexion.execute(
+                    text(
+                        "SELECT cuenta_cerrada_en IS NOT NULL, pago_validado_en IS NOT NULL "
+                        "FROM miembro_sesion WHERE id = :m"
+                    ),
+                    {"m": e.ids["beto"]},
+                )
+            ).one()
+            assert tuple(marcas) == (True, True)
+            foto = await _foto(conexion)
+
+        segunda = await _correr_sql(e.motor)
+        # Sólo las dos primeras columnas dan 0; los avisos repiten lo que sigue igual.
+        assert segunda == {**resumen, "sesiones_reabiertas": 0, "comensales_a_activo": 0}
+        async with e.motor.connect() as conexion:
+            assert await _foto(conexion) == foto  # ni una fila reescrita (mismo xmin)
+
+
+async def _estados(conexion: AsyncConnection, tabla: str) -> dict[Any, str]:
+    filas = (await conexion.execute(text(f"SELECT id, estado FROM {tabla}"))).all()
+    return {fila[0]: fila[1] for fila in filas}
+
+
+async def test_el_codigo_de_hoy_reanuda_la_mesa_despues_del_paso_previo(url_bd: str) -> None:
+    """Si después del rollback se vuelve a subir la versión nueva, la mesa sigue sirviendo."""
+    async with _escenario(url_bd, "rb_hoy") as e:
+        await _correr_sql(e.motor)
+        async with AsyncSession(e.motor, expire_on_commit=False) as sesion:
+            ana = Invitado(
+                miembro_id=e.ids["ana"],
+                sesion_id=e.ids["sesion_A"],
+                restaurante_id=e.ids["restaurante"],
+            )
+            vuelve = await servicio_sesion.entrar(sesion, e.codigos["A"], ana)
+            assert (vuelve.sesion.id, vuelve.miembro.id) == (e.ids["sesion_A"], e.ids["ana"])
+        async with AsyncSession(e.motor, expire_on_commit=False) as sesion:
+            nuevo = await servicio_sesion.entrar(sesion, e.codigos["A"])
+            assert nuevo.sesion.id == e.ids["sesion_A"]
+            assert nuevo.miembro.id not in {e.ids[n] for n in ("ana", "beto", "caro", "dani")}
+
+
+# ---------------------------------------------------------------------------
+# El código de la etiqueta v0.1.0, en otro proceso
+# ---------------------------------------------------------------------------
+
+GUION_V010 = """
+import asyncio, json, os, sys
+
+from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+from sqlalchemy.pool import NullPool
+
+import app
+from app.core.errores import ErrorCarta
+from app.services import sesion as servicio
+
+
+async def principal():
+    motor = create_async_engine(os.environ["CARTA_URL_ROLLBACK"], poolclass=NullPool)
+    salida = {"app": app.__file__}
+    try:
+        for codigo in sys.argv[1:]:
+            async with AsyncSession(motor, expire_on_commit=False) as sesion:
+                try:
+                    entrada = await servicio.entrar(sesion, codigo)
+                    salida[codigo] = {"sesion": str(entrada.sesion.id)}
+                except ErrorCarta as error:
+                    salida[codigo] = {"error": error.codigo, "http": error.http}
+    finally:
+        await motor.dispose()
+    print(json.dumps(salida))
+
+
+asyncio.run(principal())
+"""
+
+
+def _codigo_v010(destino: Path) -> Path:
+    """Extrae `app/` de la etiqueta (sin red: la etiqueta ya debe estar en el clon)."""
+    hay = subprocess.run(
+        ["git", "rev-parse", "--verify", "--quiet", f"{ETIQUETA}^{{commit}}"],
+        cwd=RAIZ,
+        capture_output=True,
+    )
+    if hay.returncode != 0:
+        pytest.fail(
+            f"Falta la etiqueta {ETIQUETA} en el clon: `git fetch --no-tags origin tag {ETIQUETA}`. "
+            "La CI y el hook de sesión la traen.",
+            pytrace=False,
+        )
+    archivo = subprocess.run(
+        ["git", "archive", "--format=tar", ETIQUETA, "app"],
+        cwd=RAIZ,
+        capture_output=True,
+        check=True,
+    ).stdout
+    destino.mkdir()
+    subprocess.run(["tar", "-x", "-C", str(destino)], input=archivo, check=True)
+    return destino
+
+
+def _entrar_con_v010(raiz_v010: Path, url: str, *codigos: str) -> dict[str, Any]:
+    guion = raiz_v010.parent / "entrar_v010.py"
+    guion.write_text(GUION_V010, encoding="utf-8")
+    entorno = {**os.environ, "PYTHONPATH": str(raiz_v010), "CARTA_URL_ROLLBACK": url}
+    resultado = subprocess.run(
+        [sys.executable, str(guion), *codigos],
+        cwd=raiz_v010,
+        env=entorno,
+        capture_output=True,
+        text=True,
+        timeout=40,
+    )
+    assert resultado.returncode == 0, resultado.stderr
+    salida: dict[str, Any] = json.loads(resultado.stdout.strip().splitlines()[-1])
+    # De verdad corrió el código de la etiqueta, no el de hoy.
+    assert Path(salida.pop("app")).resolve().is_relative_to(raiz_v010.resolve())
+    return salida
+
+
+async def test_v010_vuelve_a_entrar_a_la_mesa_solo_despues_del_paso_previo(
+    url_bd: str, tmp_path: Path
+) -> None:
+    raiz_v010 = _codigo_v010(tmp_path / "v010")
+    async with _escenario(url_bd, "rb_v010") as e:
+        a, b, d = e.codigos["A"], e.codigos["B"], e.codigos["D"]
+        # Sin el paso previo, v0.1.0 no ve viva la mesa en `cuenta_cerrada` o `pagada`, no puede
+        # abrir otra (INV-1) y responde 410: el problema que resuelve el archivo.
+        antes = _entrar_con_v010(raiz_v010, e.url, a, b)
+        assert antes[a]["http"] == 410
+        assert antes[b]["http"] == 410
+
+        await _correr_sql(e.motor)
+
+        despues = _entrar_con_v010(raiz_v010, e.url, a, b, d)
+        assert despues[a] == {"sesion": str(e.ids["sesion_A"])}
+        assert despues[b] == {"sesion": str(e.ids["sesion_B"])}
+        # Lo que el resumen avisa como `mesas_que_v010_vera_llenas`.
+        assert despues[d] == {"error": "SESION_LLENA", "http": 409}
+        async with e.motor.connect() as conexion:
+            assert await _violaciones_de_0003(conexion, e.checks_0003) == {}
+
+
+def test_el_archivo_es_una_sola_sentencia_sin_borrar_nada() -> None:
+    """Una sola sentencia corre en una sola transacción en cualquier editor de SQL (el de
+    Railway incluido) y nunca borra filas (regla dura 9)."""
+    sql = ARCHIVO_SQL.read_text(encoding="utf-8")
+    # Crudo, con comentarios: un editor que parta por `;` sin entenderlos no lo rompe.
+    assert sql.count(";") == 1
+    assert sql.rstrip().endswith(";")
+    sin_comentarios = re.sub(r"--[^\n]*", "", sql)
+    for palabra in ("DELETE", "TRUNCATE", "DROP", "ALTER", "INSERT", "BEGIN", "COMMIT"):
+        assert not re.search(rf"\b{palabra}\b", sin_comentarios, re.IGNORECASE), palabra

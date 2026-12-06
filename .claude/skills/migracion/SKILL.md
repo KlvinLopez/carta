@@ -13,6 +13,7 @@ description: Lista de comprobación para escribir o cambiar una migración de Al
 1. El esquema está en `docs/plan/03_Datos_v1.md`. Si tu cambio no está ahí, primero el documento (y fila en `04 §11`).
 2. Modelo (`app/db/models.py`, `Mapped[]`) y migración se escriben **los dos a mano** y deben coincidir; `alembic revision --autogenerate` sólo sirve de borrador para comparar.
 3. Sin base en producción (Fase 0): la migración `0001_base_v1` se edita en sitio. Con base en producción: una migración nueva `NNNN_descripcion.py` con `downgrade()` completo.
+4. **Rollback a `v0.1.0` (T-3.22):** si tu migración amplía un CHECK de 0003 (un estado nuevo) o añade un valor a un tipo enumerado, amplía `deploy/rollback/v0.1.0.sql` y `tests/integration/test_rollback_v010.py`; `test_solo_cambiaron_los_check_que_el_archivo_corrige` y `test_ningun_tipo_enumerado_gano_valores_despues_de_0003` fallan hasta que lo hagas. Lo mismo si tu servicio escribe un estado que `v0.1.0` no conoce.
 
 ## 2. Al escribir el DDL
 

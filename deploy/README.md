@@ -91,7 +91,34 @@ Desde GitHub (redespliega el código de una etiqueta anterior; no toca variables
 
 Las migraciones son compatibles hacia atrás (expandir → usar → contraer, 05 §3): la imagen anterior funciona con el esquema nuevo, así que un rollback nunca baja la base. Y el comando previo `uv run python scripts/predespliegue.py` lo permite: si la base tiene una migración que la versión anterior no conoce, avisa en el log («la base va por delante del código») y no migra, en vez de fallar como haría `alembic upgrade head` a secas.
 
-**Excepción conocida, pendiente de Calvin (04 §11, fila «Maestra (integración de T-3.0)»):** el **esquema** de `0004_ciclo_de_la_mesa` es compatible con `v0.1.0`, pero algunas **filas** de la Fase 3 no lo son. Afecta a las sesiones en `cuenta_cerrada` o `pagada` y a los comensales `retirado`, que escribirán T-3.8, T-3.10 y T-3.11. Con una de esas filas, `v0.1.0` deja la mesa en 410 o en «mesa llena» y no la libera. Hoy ningún código escribe esos estados, así que el rollback a `v0.1.0` sigue siendo seguro. Antes de que esas tareas lleguen a producción, esta sección dirá una de dos cosas: el paso previo al rollback, o que el rollback a `v0.1.0` ya no se admite.
+### Rollback a `v0.1.0`: paso previo obligatorio (T-3.22)
+
+**Por qué.** El **esquema** de la Fase 3 (migración `0004`) es compatible con `v0.1.0`, pero algunas **filas** no: una mesa con la cuenta cerrada o pagada, o un comensal que salió de la mesa. Con una de esas filas, `v0.1.0` deja la mesa en «mesa cerrada» y no la vuelve a abrir. Calvin decidió el 6 de diciembre conservar el rollback a `v0.1.0` con un paso previo: el archivo [`deploy/rollback/v0.1.0.sql`](rollback/v0.1.0.sql) devuelve esas filas a estados que `v0.1.0` conoce (mesa `activa`, comensal `activo`). No baja la base, no borra ninguna fila y se puede correr las veces que haga falta.
+
+**Orden: primero el rollback, después el SQL.** `v0.1.0` nunca escribe esos estados, así que, con `v0.1.0` ya sirviendo, nada vuelve a crearlos después del SQL. Si lo corrieras antes, la versión nueva podría cerrar otra cuenta entre el SQL y el rollback. Mientras tanto (los minutos entre los dos pasos) una mesa afectada responde «mesa cerrada» a quien escanee, sin escribir nada: no se pierde ninguna comanda.
+
+1. **Haz el rollback** como arriba (botón **Rollback** o `deploy.yml` con `v0.1.0`) y espera a que el despliegue de `v0.1.0` quede **Active** en **Deployments**.
+2. **Copia el SQL.** En GitHub abre el repositorio → rama `master` → carpeta `deploy/rollback` → archivo `v0.1.0.sql` → botón **Raw** (o el icono **Copy raw file**). Selecciona todo (Ctrl+A en Windows, ⌘A en Mac) y copia. Es una sola sentencia; los renglones que empiezan con `--` son comentarios y se pegan también.
+3. **Pégalo en la base de producción.** Railway → proyecto `carta` → selector del environment **produccion** (comprueba que no dice `staging`) → tarjeta **Postgres** (no `api`) → pestaña **Data** → **Query** (editor de SQL). Pega (Ctrl+V / ⌘V) y pulsa **Run**.
+   - Si la pestaña **Data** no muestra el editor de SQL: Railway lo pone detrás de una opción de la cuenta (**Account Settings → Feature Flags → Raw SQL Query Tab**, según [su foro](https://station.railway.com/questions/unable-to-locate-sql-editor-in-railway-p-79cff8ee), consultado el 6 de diciembre de 2026). La alternativa es la CLI de Railway en tu computadora: `railway link` (proyecto `carta`, environment `produccion`), después `railway connect Postgres`, que abre `psql`; pega el archivo y pulsa Enter.
+4. **Lee el resumen.** Sale una sola fila, sólo con números (ningún dato de comensales):
+
+   | Columna | Qué significa | Qué hacer |
+   |---|---|---|
+   | `sesiones_reabiertas` | mesas que pasaron de «cuenta cerrada» o «pagada» a abiertas | avisa al restaurante de dos efectos (abajo) |
+   | `comensales_a_activo` | comensales que vuelven a contar como «en la mesa» | nada; quien ya se fue vuelve a salir en la lista de su mesa |
+   | `mesas_que_v010_vera_llenas` | mesas con 12 o más comensales contando a los que ya se fueron | `v0.1.0` no deja entrar a nadie nuevo en esas mesas hasta que se cierren solas (3 h sin actividad); avisa al restaurante |
+   | `platillos_cancelados_que_v010_cuenta` | platillos que el personal canceló en una mesa abierta | `v0.1.0` no conoce la cancelación y los vuelve a mostrar en la orden; avisa al restaurante |
+
+   Los dos efectos de las mesas reabiertas:
+   - **Una mesa con más de 3 h sin actividad se cierra sola** en la siguiente pasada del cierre de `v0.1.0`, como mucho a los 5 min (`INACTIVIDAD_MAXIMA = 3 h` e `INTERVALO_CIERRE_SEGUNDOS = 300` en `app/services/sesion.py` de la etiqueta `v0.1.0`). Quien siga sentado ve «mesa cerrada» y, al volver a escanear, entra a una mesa nueva: las comandas ya enviadas no se pierden; lo que se estaba armando sí.
+   - **`v0.1.0` no tiene «mesa limpia».** Una mesa pagada que el personal no limpió sigue viva hasta 3 h sin actividad, y el siguiente grupo que escanee entra a esa misma sesión y ve lo del grupo anterior. Avisa al restaurante. (El SQL no mueve la hora de la última actividad a propósito: así esas mesas se cierran solas cuanto antes.)
+
+   Si el editor muestra un error, no se aplicó nada (es una sola transacción): copia el mensaje y pásalo a la maestra.
+5. **Córrelo otra vez** (pulsa **Run** de nuevo). `sesiones_reabiertas` y `comensales_a_activo` deben salir en **0**: eso confirma que ya no queda ninguna fila que `v0.1.0` no entienda.
+6. **Comprueba que la mesa vuelve a entrar.** Desde el teléfono escanea el QR de una mesa **vacía**: debe abrir el menú, no «mesa cerrada». Escanear una mesa con gente crea un comensal de verdad, que además cuenta para el tope de 12: si quieres probar una mesa que tenía la cuenta cerrada, avisa antes al restaurante.
+
+Si un día vuelves a subir la versión nueva, las mesas siguen como las dejó este paso (abiertas, con sus marcas de hora intactas) y la versión nueva deja volver a entrar a sus comensales y a gente nueva (la prueba lo comprueba sólo con la entrada a la mesa). Quien había salido de la mesa vuelve a contar como «en la mesa» y la primera ronda lo espera: el personal manda la ronda (T-3.23) o lo quita de la mesa (T-3.11). Cada tarea que escriba un estado nuevo amplía el archivo y su prueba, `tests/integration/test_rollback_v010.py`, que lee de las migraciones qué estados admite `v0.1.0`, corre el SQL dos veces y entra a la mesa con el código de hoy y con el de la etiqueta `v0.1.0`.
 
 ## 5. Variante de VM (GHCR)
 

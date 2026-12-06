@@ -97,6 +97,11 @@ jobs:
             exit 1
           fi
 
+      - name: Etiqueta v0.1.0 (prueba del paso previo al rollback, T-3.22)
+        # `tests/integration/test_rollback_v010.py` corre el código de esa etiqueta contra la
+        # base después del SQL de `deploy/rollback/v0.1.0.sql`; el checkout no trae etiquetas.
+        run: git fetch --no-tags --depth=1 origin "+refs/tags/v0.1.0:refs/tags/v0.1.0"
+
       - name: pytest --cov=app
         run: uv run pytest --cov=app --cov-report=term-missing:skip-covered -q -rfE
 
