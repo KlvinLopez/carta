@@ -1,6 +1,6 @@
 {
  "nota": "Tama\u00f1os f\u00edsicos (relaci\u00f3n y total) y base usada; NO se comparan entre corridas.",
- "base": "carta_test_analitica_2",
+ "base": "carta_test_analitica_9",
  "instantes": {
   "1": {
    "ev_hoy": {
@@ -22,6 +22,11 @@
     "monton": 8192,
     "indices": 16384,
     "total": 24576
+   },
+   "lote_reciente": {
+    "monton": 32768,
+    "indices": 40960,
+    "total": 73728
    },
    "platillo_dia": {
     "monton": 8192,
@@ -50,6 +55,11 @@
     "indices": 16384,
     "total": 24576
    },
+   "lote_reciente": {
+    "monton": 32768,
+    "indices": 40960,
+    "total": 73728
+   },
    "platillo_dia": {
     "monton": 16384,
     "indices": 32768,
@@ -77,6 +87,11 @@
     "indices": 16384,
     "total": 24576
    },
+   "lote_reciente": {
+    "monton": 32768,
+    "indices": 40960,
+    "total": 73728
+   },
    "platillo_dia": {
     "monton": 57344,
     "indices": 57344,
@@ -103,6 +118,11 @@
     "monton": 24576,
     "indices": 32768,
     "total": 57344
+   },
+   "lote_reciente": {
+    "monton": 32768,
+    "indices": 40960,
+    "total": 73728
    },
    "platillo_dia": {
     "monton": 663552,

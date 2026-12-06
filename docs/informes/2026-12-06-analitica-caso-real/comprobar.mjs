@@ -34,6 +34,7 @@ const FMT = {
   mb: (v) => `${v.toFixed(1)} MB`,
   mb2: (v) => `${v.toFixed(2)} MB`,
   mbn: (v) => `${miles(v)} MB`,
+  pct2: (v) => `${(v * 100).toFixed(2)} %`,
   auto: (v) => (v < 1e5 ? `${(v / 1e3).toFixed(1)} kB` : v < 1e6 ? `${Math.round(v / 1e3)} kB` : `${(v / 1e6).toFixed(1)} MB`),
   t: (v) => String(v).replace(/`/g, ''),
   tipo: (v) => TIPO[v] ?? 'otra cosa',
@@ -44,7 +45,7 @@ const FMT = {
 };
 const REFERENCIAS = [
   /\b(T|AC|ADR|INV|US)-\d+(\.\d+)*/g, /\b0\d §\d+/g, /§\d+/g, /\bv\d+(\.\d+)*\b/g, /\bR2\b/g, /\b[MG]\d\b/g, /\bregla( dura)? \d+\b/gi,
-  /\b\d+ de (noviembre|diciembre)/g, /\bSpec \d+/g, /\bFase \d+/g, /\b\d{4}_[a-z_]+/g, /\bPostgreSQL\b/g,
+  /\b\d+ de (noviembre|diciembre)/g, /\bSpec \d+/g, /\bpregunta \d+/g, /\bFase \d+/g, /\b\d{4}_[a-z_]+/g, /\bPostgreSQL\b/g,
 ];
 const norm = (s) => s.replace(/\s+/g, ' ').trim();
 
@@ -53,30 +54,33 @@ const I1 = '1', IM = String(D.caso.dias_por_mes), IA = String(D.caso.dias_de_ret
 // Las cifras clave, con la ruta que deben mostrar (una cifra bien formateada de la ruta equivocada también falla).
 const RUTAS = {
   '#hallazgo': [
-    'caso.visitas', 'caso.comensales', `escenarios.hoy.por_instante.${I1}.filas`, `escenarios.hoy.por_instante.${I1}.bytes`, 'resumen.parte_analitica_del_dia',
+    'caso.visitas', 'caso.mesas', 'caso.comensales', `escenarios.hoy.por_instante.${I1}.filas`, `escenarios.hoy.por_instante.${I1}.bytes`, 'resumen.parte_analitica_del_dia',
     `escenarios.contar_por_dia.por_instante.${I1}.filas`, `escenarios.contar_por_dia.por_instante.${I1}.bytes`,
     `escenarios.fila_por_visita.por_instante.${I1}.filas`, `escenarios.fila_por_visita.por_instante.${I1}.bytes`,
   ],
   '#kpis': [
     `escenarios.hoy.por_instante.${IA}.bytes`, 'caso.meses_de_retencion', `escenarios.contar_por_dia.por_instante.${IA}.bytes`,
     `escenarios.contar_por_dia.frente_a_hoy.${IA}`, 'capacidad.formas.hoy.caben_vigente', 'capacidad.formas.contar_por_dia.caben_vigente',
-    'caso.dias_historial_propuesto', 'capacidad.formas.contar_por_dia.caben_30_dias',
   ],
   '#rec-txt': [
-    'retencion_de_03.analitica_accion', 'capacidad.crecimiento_de_hoy_por_mes_mb', 'caso.meses_de_retencion', `escenarios.hoy.por_instante.${IA}.bytes`,
-    `escenarios.contar_por_dia.por_instante.${IA}.bytes`, `escenarios.contar_por_dia.frente_a_hoy.${IA}`,
+    `escenarios.contar_por_dia.frente_a_hoy.${IA}`, 'caso.meses_de_retencion', 'trabajo_de_un_dia.contar_por_dia.wal_frente_a_hoy', 'trabajo_de_un_dia.contar_por_dia.viajes_frente_a_hoy',
+    'trabajo_de_un_dia.contar_por_dia.filas_frente_a_hoy', `escenarios.fila_por_visita.frente_a_hoy.${IA}`, 'trabajo_de_un_dia.fila_por_visita.viajes_frente_a_hoy',
+    'trabajo_de_un_dia.fila_por_visita.filas_frente_a_hoy', 'trabajo_de_un_dia.fila_por_visita.wal_frente_a_hoy', 'supuestos.telefonos_que_alcanzan_a_mandar_la_fila.valor',
+    'capacidad.formas.contar_por_dia.caben_vigente', 'capacidad.formas.fila_por_visita.caben_vigente',
+    'retencion_de_03.analitica_accion', 'retencion_de_03.analitica_meses', 'capacidad.crecimiento_de_hoy_por_mes_mb', 'caso.meses_de_retencion',
+    `escenarios.hoy.por_instante.${IA}.bytes`, `escenarios.contar_por_dia.por_instante.${IA}.bytes`, `escenarios.contar_por_dia.frente_a_hoy.${IA}`,
     'capacidad.peor_caso_contar_por_dia.master_chef.platillos_del_tope', 'capacidad.peor_caso_contar_por_dia.master_chef.mb_13_meses', 'caso.meses_de_retencion',
-    'trabajo_de_un_dia.contar_por_dia.viajes_frente_a_hoy', 'trabajo_de_un_dia.contar_por_dia.wal_frente_a_hoy',
-    'capacidad.formas.contar_por_dia.caben_vigente', 'capacidad.formas.hoy.caben_vigente', 'caso.dias_historial_propuesto', 'capacidad.formas.contar_por_dia.caben_30_dias',
+    'idempotencia_de_contadores.retencion_horas', 'idempotencia_de_contadores.filas_que_se_guardan', 'idempotencia_de_contadores.bytes_que_se_guardan',
+    'idempotencia_de_contadores.bytes_por_lote', 'idempotencia_de_contadores.viajes_de_mas_frente_a_contar', 'idempotencia_de_contadores.bitacora_de_mas_frente_a_contar',
+    'trabajo_de_un_dia.contar_por_dia_con_ids.wal_frente_a_hoy',
   ],
   '#rec-alt': [
-    'trabajo_de_un_dia.fila_por_visita.viajes_frente_a_hoy', 'trabajo_de_un_dia.fila_por_visita.wal_frente_a_hoy',
     'trabajo_de_un_dia.cruda_7_dias_y_conteo.viajes_frente_a_hoy', 'trabajo_de_un_dia.cruda_7_dias_y_conteo.wal_frente_a_hoy',
   ],
 };
 const CASOS = [
   ['pct', 0.495, '50 %'], ['pct', 0.4944, '49 %'], ['pct1', 0.3957, '39.6 %'], ['sp', -0.986, '−99 %'], ['sp', 0.22, '+22 %'], ['sp', 0.014, '+1 %'],
-  ['d1', 398.9333, '398.9'], ['d2', 1.0191, '1.02'], ['mb', 22.2147, '22.2 MB'], ['mb2', 6.63, '6.63 MB'], ['mbn', 2260.9, '2,261 MB'], ['kb', 1536, '1.5 kB'], ['n', 9388, '9,388'],
+  ['d1', 398.9333, '398.9'], ['d2', 1.0191, '1.02'], ['mb', 22.2147, '22.2 MB'], ['mb2', 6.63, '6.63 MB'], ['mbn', 2260.9, '2,261 MB'], ['pct2', 0.00021, '0.02 %'], ['pct1', 0.001, '0.1 %'], ['kb', 1536, '1.5 kB'], ['n', 9388, '9,388'],
   ['n', -1234567, '−1,234,567'], ['b', 1000, '1,000 bytes'], ['auto', 3200, '3.2 kB'], ['auto', 95872, '95.9 kB'], ['auto', 601680, '602 kB'],
   ['auto', 1245824, '1.2 MB'], ['h', 14, '14 h'], ['pesos', 36020, '$36,020'], ['pl', null, 'ninguno'], ['tipo', 'dish_view', 'abrió un platillo'],
 ];
@@ -105,11 +109,18 @@ const afirmaciones = [
   ['lo crudo unos días y el conteo escribe más que hoy (viajes y bitácora)', T.cruda_7_dias_y_conteo.viajes_frente_a_hoy > 0 && T.cruda_7_dias_y_conteo.wal_frente_a_hoy > 0],
   ['las cuatro propuestas pesan menos que hoy a 13 meses', FORMAS.slice(1).every((f) => bytes13(f) < bytes13('hoy'))],
   ['con la política vigente caben más con «contar por día» que hoy', CAPF.contar_por_dia.caben_vigente > CAPF.hoy.caben_vigente],
-  ['el historial a 30 días hace caber más que cualquier propuesta de analítica con la política vigente', FORMAS.every((f) => CAPF.hoy.caben_30_dias > CAPF[f].caben_vigente)],
+  ['en disco, contar por día y fila por visita quedan casi igual (la recomendación lo dice)', Math.abs(CAPF.contar_por_dia.caben_vigente - CAPF.fila_por_visita.caben_vigente) <= 2],
+  ['«contar por día» no baja las filas escritas y la fila por visita sí', T.contar_por_dia.filas_frente_a_hoy === 0 && T.fila_por_visita.filas_frente_a_hoy < 0],
+  ['guardar los identificadores de lote cuesta viajes de más pero sigue escribiendo menos bitácora que hoy', D.idempotencia_de_contadores.viajes_de_mas_por_dia > 0 && T.contar_por_dia_con_ids.wal_frente_a_hoy < 0],
+  ['el supuesto de la fila por visita es que todos los teléfonos la mandan', D.supuestos.telefonos_que_alcanzan_a_mandar_la_fila.valor === 1],
+  ['la bitácora varía entre repeticiones menos que la tolerancia', D.determinismo.variacion_maxima_wal < D.determinismo.tolerancia_wal],
+  ['las huellas de red distintas de la réplica son las de la app', D.camino_real.replica.ips_distintas_real === D.camino_real.replica.ips_distintas_replica],
+  ['hay una marca del ciclo por visita y claves de reintento en la operación medida', D.operacion.marca_ciclo_filas === D.metricas_del_dia.sesiones && D.operacion.idempotencia_filas > 0],
+  ['las visitas de mesa no son las mesas', D.caso.visitas !== D.caso.mesas],
   ['con la carta máxima «contar por día» sigue pesando menos que hoy', D.capacidad.peor_caso_contar_por_dia.master_chef.mb_13_meses * 1e6 < bytes13('hoy')],
   ['la analítica pesa menos que sesiones y órdenes en el disco de un restaurante', CAPF.hoy.parte_analitica_vigente < 0.5],
   ['10 restaurantes como éste caben en el volumen que se paga', D.resumen.disco_de_10_restaurantes_como_la_ceiba_hoy_mb < D.capacidad.volumen_gb * 1000],
-  ['ninguna métrica M1 a M5 sale de la analítica de toques (la operación tiene sesiones, comensales y comandas del día)', D.metricas_del_dia.sesiones > 0 && D.metricas_del_dia.comensales > 0 && D.metricas_del_dia.comandas > 0],
+  ['las métricas M1, M3 y M4 se pueden calcular desde la operación: el día tiene visitas, comensales y comandas', D.metricas_del_dia.sesiones > 0 && D.metricas_del_dia.comensales > 0 && D.metricas_del_dia.comandas > 0],
   ['las filas del día en «contar por día» son menos que las de hoy', E.contar_por_dia.por_instante[I1].filas < E.hoy.por_instante[I1].filas],
   ['los platillos más vistos salen igual con hoy, contar por día y fila por visita y platillos', ['contar_por_dia', 'fila_por_visita_y_platillo'].every((f) => JSON.stringify(D.preguntas.platillos_mas_vistos[f]) === JSON.stringify(D.preguntas.platillos_mas_vistos.hoy))],
   ['la fila por visita no contesta los platillos más vistos (y la de platillos sí)', D.preguntas.platillos_mas_vistos.fila_por_visita === null && D.preguntas.platillos_mas_vistos.fila_por_visita_y_platillo !== null],
@@ -151,12 +162,16 @@ for (const [ancho, alto] of [[1280, 900], [390, 844]]) {
     copia.querySelectorAll('[data-j],script,style,title,pre').forEach((e) => e.remove());
     // nombres de archivo o de función dentro de <code> (sin espacios): rotulados como código, no son cifras de la página
     copia.querySelectorAll('code').forEach((e) => { if (/^[\w./<>&;-]+$/.test(e.textContent)) e.remove(); });
+    copia.querySelectorAll('details[data-tecnico] code').forEach((e) => e.remove());
     copia.querySelectorAll('th,td,li,p,dd,dt,div,h1,h2,h3,b,i,small,summary,span').forEach((e) => e.append(' '));
     const atributos = [...document.querySelectorAll('[aria-label],[title],[alt]')].flatMap((e) => ['aria-label', 'title', 'alt'].map((a) => e.getAttribute(a) || ''));
     const sueltosTec = [...document.querySelectorAll('[data-tecnico]')].filter((e) => !e.closest('details')).length;
     const llano = document.body.cloneNode(true);
     llano.querySelectorAll('[data-tecnico],script,style,title').forEach((e) => e.remove());
+    const mesasMal = [...document.querySelectorAll('[data-j="caso.visitas"],[data-j="metricas_del_dia.sesiones"]')].filter((e) => /^\s*mesas\b/.test(e.nextSibling?.textContent || '')).length;
+    const regla10 = [...llano.textContent.matchAll(/regla 10/gi)].filter((m) => !/personales/i.test(llano.textContent.slice(Math.max(0, m.index - 20), m.index + 130))).length;
     const conteos = {
+      mesasMal, regla10,
       tarjetas: document.querySelectorAll('#escenarios > .tarjeta').length,
       filasPeso: document.querySelectorAll('#t-peso tbody tr').length,
       filasPreguntas: document.querySelectorAll('#t-preguntas tbody tr').length,
@@ -181,9 +196,11 @@ for (const [ancho, alto] of [[1280, 900], [390, 844]]) {
   if (r.conteos.filasPreguntas !== 11 || r.conteos.colsPreguntas !== 1 + FORMAS.length) nota(`la tabla de preguntas es de ${r.conteos.filasPreguntas}×${r.conteos.colsPreguntas}`);
   if (r.conteos.filasMuestra !== D.camino_real.muestra.length) nota('la muestra de filas reales no coincide con el JSON');
   if (r.conteos.filasCab !== FORMAS.length) nota(`la tabla de capacidad tiene ${r.conteos.filasCab} filas`);
+  if (r.conteos.mesasMal) nota(`${r.conteos.mesasMal} cifras de visitas de mesa dicen «mesas»`);
+  if (r.conteos.regla10) nota(`${r.conteos.regla10} menciones de la regla 10 sin explicar que es de no guardar datos personales`);
   if (r.titulo !== 'Analítica, caso real') nota(`título del documento: «${r.titulo}»`);
   if (r.sueltosTec) nota(`${r.sueltosTec} bloques técnicos a la vista, fuera de un desplegable`);
-  const internos = [...r.llano.matchAll(/.{0,30}(`|\b[a-z]+_[a-z0-9_]+\b|\b(INSERT|UPDATE|NOTIFY|ETag|GET|POST|SQL|JSON|uuid|worker|cookie|tupla|transacci[oó]n|miembros?|endpoint|savepoint|upsert|commit|hash)\b).{0,30}/g)].map((m) => norm(m[0]));
+  const internos = [...r.llano.matchAll(/.{0,30}(`|\b[a-z]+_[a-z0-9_]+\b|\b(INSERT|UPDATE|NOTIFY|ETag|GET|POST|SQL|JSON|uuid|worker|cookie|tupla|transacci[oó]n|miembros?|endpoint|savepoint|upsert|commit|hash|Zipf|Railway|API)\b|p[aá]gina completa|puntos? de control).{0,30}/g)].map((m) => norm(m[0]));
   for (const t of internos) nota(`a ${ancho} px: nombre interno o jerga sin explicar a la vista: «${t}»`);
   let resto = r.resto;
   for (const re of REFERENCIAS) resto = resto.replace(re, '');

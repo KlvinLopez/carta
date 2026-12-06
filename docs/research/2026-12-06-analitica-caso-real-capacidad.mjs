@@ -22,9 +22,9 @@ const salida = { volumen_gb: escalon.volumen_gb, escalon: escalon.nombre, base_v
 
 for (const [forma, f] of Object.entries(entrada.formas)) {
   // Política vigente (03 §7): sesiones y órdenes `meses_sesiones` meses en línea, analítica `meses_analitica`.
-  const vigente = perfil.mb_fijo + entrada.meses_sesiones * entrada.operacion_mb_mes + f.mb_13_meses;
+  const vigente = perfil.mb_fijo + entrada.meses_sesiones * entrada.operacion_mb_mes + entrada.idempotencia_mb + f.mb_13_meses;
   // Con el historial a 30 días (propuesta aparte, sin decidir): un mes de sesiones y un mes de analítica.
-  const treinta = perfil.mb_fijo + 1 * entrada.operacion_mb_mes + f.mb_1_mes;
+  const treinta = perfil.mb_fijo + 1 * entrada.operacion_mb_mes + entrada.idempotencia_mb + f.mb_1_mes;
   salida.formas[forma] = {
     mb_por_restaurante_vigente: vigente,
     caben_vigente: M.cabenEnVolumen(vigente, s, escalon.volumen_gb),
@@ -42,8 +42,8 @@ for (const [plan, tope] of [['chef', cfg.topes.gratuito.platillos], ['master_che
   const filas_dia = Math.min(tope, d.vistas_de_platillo_al_dia) + d.tipos_sin_platillo;
   const mb13 = (filas_dia * d.bytes_por_fila * entrada.dias_13_meses) / 1e6;
   const mb1 = (filas_dia * d.bytes_por_fila * entrada.dias_mes) / 1e6;
-  const vigente = perfil.mb_fijo + entrada.meses_sesiones * entrada.operacion_mb_mes + mb13;
-  const treinta = perfil.mb_fijo + entrada.operacion_mb_mes + mb1;
+  const vigente = perfil.mb_fijo + entrada.meses_sesiones * entrada.operacion_mb_mes + entrada.idempotencia_mb + mb13;
+  const treinta = perfil.mb_fijo + entrada.operacion_mb_mes + entrada.idempotencia_mb + mb1;
   salida.peor_caso_contar_por_dia[plan] = {
     platillos_del_tope: tope,
     filas_por_dia: filas_dia,

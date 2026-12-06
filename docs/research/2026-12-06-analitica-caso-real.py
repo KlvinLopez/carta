@@ -61,6 +61,7 @@ SEMILLA = 20261206
 DIAS_MES = 30  # 1,800 visitas al mes = 60 al día × 30 [documento: 2026-11-14-disco-e-historial.md]
 MESES_RETENCION = 13  # 03 §7: evento_analitica 13 meses
 DIAS_RETENCION = DIAS_MES * MESES_RETENCION
+TOLERANCIA_WAL = 0.01  # la bitácora varía algo entre repeticiones (podas de versiones viejas, cortes de página): menos de 1 %
 DIA_EN_REGIMEN = DIAS_MES - 1  # el día 30: el último del primer mes, con 29 días ya guardados
 
 
@@ -132,7 +133,7 @@ SUPUESTOS = {
     },
     "popularidad_de_platillos": {
         "valor": "proporcional a 1 ÷ (puesto)",
-        "origen": "supuesto: unos pocos platillos concentran las vistas (ley de Zipf); sólo para que «los más vistos» tenga un orden",
+        "origen": "supuesto: unos pocos platillos concentran las vistas (el segundo se ve la mitad que el primero, el tercero un tercio, y así); sólo para que «los más vistos» tenga un orden",
         "como_conseguirlo": "platillos abiertos por platillo en el piloto",
     },
     "tiempo_en_el_menu": {
@@ -506,6 +507,10 @@ TABLAS_DE_FORMA = {  # tabla → forma que la usa (la cruda de 7 días usa la mi
     "cruda_7_dias_y_conteo": ("ev_hoy", "evento_dia"),
     "fila_por_visita": ("visita_comensal", "filtro_dia"),
     "fila_por_visita_y_platillo": ("visita_comensal", "platillo_dia"),
+    "contar_por_dia_con_ids": (
+        "evento_dia",
+        "lote_reciente",
+    ),  # variante de «contar por día» a prueba de reintentos
 }
 DDL = {
     "ev_hoy": "create table ev_hoy (like evento_analitica including all)",
@@ -515,6 +520,7 @@ DDL = {
         menu_n smallint not null, menu_seg smallint not null, platillo_n smallint not null, platillo_seg smallint not null,
         busqueda_n smallint not null, busqueda_seg smallint not null, primary key (restaurante_id, dia, miembro_id))""",
     "filtro_dia": "create table filtro_dia (restaurante_id uuid not null, dia date not null, n integer not null, primary key (restaurante_id, dia))",
+    "lote_reciente": "create table lote_reciente (lote_id uuid primary key, recibido_en timestamptz not null default now())",
     "platillo_dia": """create table platillo_dia (restaurante_id uuid not null, dia date not null, tipo smallint not null, platillo_id uuid not null, n integer not null,
         primary key (restaurante_id, dia, tipo, platillo_id))""",
 }
@@ -587,7 +593,9 @@ def ids_de(dia, vis, m=None):
 
 
 def hash_ip(dia, v, m):
-    return hashlib.sha256(f"{dia}|{v}|{m}|{ip_de(dia, v, m)}".encode()).hexdigest()
+    return hashlib.sha256(
+        ip_de(dia, v, m).encode()
+    ).hexdigest()  # misma estructura de coincidencias que el camino real
 
 
 def solicitudes_del_dia(dia, platillos, mesas, rest):
@@ -614,7 +622,7 @@ def solicitudes_del_dia(dia, platillos, mesas, rest):
             out.append(
                 {**comun, "hora": h0, "clase": "scan", "ocurrido_en": base + timedelta(seconds=h0)}
             )
-            for lote in mi["lotes"]:
+            for k_lote, lote in enumerate(mi["lotes"]):
                 evs = [
                     (
                         base + timedelta(seconds=vis["inicio_s"] + t),
@@ -629,6 +637,7 @@ def solicitudes_del_dia(dia, platillos, mesas, rest):
                         "hora": vis["inicio_s"] + lote[-1][0] + 0.5,
                         "clase": "lote",
                         "eventos": evs,
+                        "lote_id": uuid.uuid5(ESPACIO, f"l{dia}-{vis['visita']}-{m}-{k_lote}"),
                     }
                 )
             n_dish = sum(1 for e in mi["eventos"] if e[1] == "dish_view")
@@ -836,7 +845,7 @@ async def dia_en_regimen(con, forma, dia, platillos, mesas, rest, sesiones_reale
         v0, f0 = tx.viajes, tx.filas
         clase = sol["clase"]
         escribe_hoy = forma in ("hoy", "cruda_7_dias_y_conteo")
-        cuenta_dia = forma in ("contar_por_dia", "cruda_7_dias_y_conteo")
+        cuenta_dia = forma in ("contar_por_dia", "cruda_7_dias_y_conteo", "contar_por_dia_con_ids")
         if clase == "fila" and forma not in ("fila_por_visita", "fila_por_visita_y_platillo"):
             continue
         if clase != "fila" and forma in ("fila_por_visita", "fila_por_visita_y_platillo"):
@@ -859,6 +868,14 @@ async def dia_en_regimen(con, forma, dia, platillos, mesas, rest, sesiones_reale
                     await t.leer(SQL_PLATILLOS, rest, pedidos)
                 if escribe_hoy:
                     await t.insertar_varias(SQL_HOY, eventos_de_hoy(sol))
+                if forma == "contar_por_dia_con_ids":
+                    # el teléfono manda un identificador por lote: si ya estaba, el lote es un reintento y no se suma otra vez
+                    t.viajes += 1
+                    t.filas += 1
+                    await t.con.fetch(
+                        "insert into lote_reciente (lote_id) values ($1) on conflict do nothing returning lote_id",
+                        sol["lote_id"],
+                    )
                 if cuenta_dia:
                     await t.contar(
                         "evento_dia",
@@ -1140,9 +1157,13 @@ async def main():
         "comanda",
         "comanda_orden",
         "llamada_mesero",
+        "marca_ciclo",  # una por visita: la escribe la entrada a la mesa (T-3.10); las demás marcas llegan con T-3.8
     ):
         if await con.fetchval(f"select count(*) from {tabla}"):
             operacion[tabla] = await bytes_de_tabla(con, tabla)
+    # `clave_idempotencia` (la guarda confirmar y llamar al mesero) se purga a las 24 h: pesa un día, no crece con los meses
+    idempotencia = await bytes_de_tabla(con, "clave_idempotencia")
+    marca_ciclo_filas = await con.fetchval("select count(*) from marca_ciclo")
     metricas = dict(
         await con.fetchrow(
             """select (select count(*) from sesion_grupal) as sesiones,
@@ -1190,25 +1211,53 @@ async def main():
     for dia in range(DIAS_RETENCION):
         if dia == DIA_EN_REGIMEN:
             # el día en régimen se escribe una transacción por solicitud, sobre una copia de lo ya cargado (días 0 a 28), una forma a la vez
-            for forma in FORMAS:
-                esquema = f"ensayo_{forma}"
-                await con.execute(f"create schema {esquema}")
-                for t in TABLAS_DE_FORMA[forma]:
-                    await con.execute(f"create table {esquema}.{t} (like public.{t} including all)")
-                    await con.execute(f"insert into {esquema}.{t} select * from public.{t}")
-                await con.execute(f"set search_path to {esquema}, public")
-                sesion_real = (
-                    await con.fetchval(
-                        "select id from public.sesion_grupal order by inicio, id limit 1"
-                    ),
-                    REST_REAL,
-                )
-                regimen[forma] = await dia_en_regimen(
-                    con, forma, dia, PLATILLOS, MESAS, REST, [sesion_real]
-                )
-                await con.execute("set search_path to public")
+            sesion_real = (
+                await con.fetchval(
+                    "select id from public.sesion_grupal order by inicio, id limit 1"
+                ),
+                REST_REAL,
+            )
+            for forma in (*FORMAS, "contar_por_dia_con_ids"):
+                for vuelta in (
+                    1,
+                    2,
+                ):  # dos veces sobre copias iguales: la bitácora varía un poco entre ellas
+                    esquema = f"ensayo_{forma}_{vuelta}"
+                    await con.execute(f"create schema {esquema}")
+                    for t in TABLAS_DE_FORMA[forma]:
+                        await con.execute(
+                            f"create table {esquema}.{t} (like public.{t} including all)"
+                        )
+                        await con.execute(f"insert into {esquema}.{t} select * from public.{t}")
+                    await con.execute(f"set search_path to {esquema}, public")
+                    r = await dia_en_regimen(con, forma, dia, PLATILLOS, MESAS, REST, [sesion_real])
+                    await con.execute("set search_path to public")
+                    if vuelta == 1:
+                        regimen[forma] = r
+                    else:
+                        regimen[forma]["wal_bytes_repeticion"] = r["wal_bytes"]
+                        regimen[forma]["wal_variacion"] = (
+                            abs(r["wal_bytes"] - regimen[forma]["wal_bytes"])
+                            / regimen[forma]["wal_bytes"]
+                        )
+                        if regimen[forma]["wal_variacion"] >= TOLERANCIA_WAL or any(
+                            r[k] != regimen[forma][k]
+                            for k in ("viajes", "filas_escritas", "transacciones")
+                        ):
+                            sys.exit(
+                                f"{forma}: las dos repeticiones del día en régimen difieren más de lo esperado"
+                            )
         await cargar_dia(con, dia, FORMAS, PLATILLOS, MESAS, REST)
         cargados = dia + 1
+        if dia == 0:
+            ids_lote = [
+                s["lote_id"]
+                for s in solicitudes_del_dia(0, PLATILLOS, MESAS, REST)
+                if s["clase"] == "lote"
+            ]
+            await con.executemany(
+                "insert into lote_reciente (lote_id) values ($1)", [(x,) for x in ids_lote]
+            )
         if cargados == 1:
             # la réplica de «hoy» debe ser lo que escribió la API: mismas filas por tipo, mismo tamaño de tupla y mismas llaves
             replica = {
@@ -1217,23 +1266,21 @@ async def main():
                     "select tipo, count(*) as n from ev_hoy group by 1 order by 1"
                 )
             }
+            columnas = """s.determinista as s, m.determinista as m, p.determinista as p, e.tipo, me.determinista as mesa, re.determinista as rest,
+                          e.user_agent_fam as nav, length(e.ip_hash) as largo, e.propiedades::text as prop"""
+            reales = f"""select {columnas}
+                          from evento_analitica e
+                          join mapa_ids s on s.clase = 'sesion' and s.real = e.sesion_id
+                          join mapa_ids m on m.clase = 'miembro' and m.real = e.miembro_id
+                          join mapa_ids me on me.clase = 'mesa' and me.real = e.mesa_id
+                          join mapa_ids re on re.clase = 'restaurante' and re.real = e.restaurante_id
+                          left join mapa_ids p on p.clase = 'platillo' and p.real = e.platillo_id"""
+            replica_sql = """select sesion_id, miembro_id, platillo_id, tipo, mesa_id, restaurante_id, user_agent_fam, length(ip_hash), propiedades::text from ev_hoy"""
             iguales = await con.fetchval(
-                """select count(*) = 0 from (
-                       (select s.determinista as s, m.determinista as m, p.determinista as p, e.tipo
-                          from evento_analitica e
-                          join mapa_ids s on s.clase = 'sesion' and s.real = e.sesion_id
-                          join mapa_ids m on m.clase = 'miembro' and m.real = e.miembro_id
-                          left join mapa_ids p on p.clase = 'platillo' and p.real = e.platillo_id
-                        except all select sesion_id, miembro_id, platillo_id, tipo from ev_hoy)
-                       union all
-                       (select sesion_id, miembro_id, platillo_id, tipo from ev_hoy
-                        except all
-                        select s.determinista, m.determinista, p.determinista, e.tipo
-                          from evento_analitica e
-                          join mapa_ids s on s.clase = 'sesion' and s.real = e.sesion_id
-                          join mapa_ids m on m.clase = 'miembro' and m.real = e.miembro_id
-                          left join mapa_ids p on p.clase = 'platillo' and p.real = e.platillo_id)) d"""
+                f"""select count(*) = 0 from (({reales} except all {replica_sql}) union all ({replica_sql} except all {reales})) d"""
             )
+            ips_real = await con.fetchval("select count(distinct ip_hash) from evento_analitica")
+            ips_replica = await con.fetchval("select count(distinct ip_hash) from ev_hoy")
             rep = await bytes_de_tabla(con, "ev_hoy")
             cumple_replica = {
                 "filas_reales": hoy_real["filas"],
@@ -1242,12 +1289,27 @@ async def main():
                 "bytes_montón_replica": rep["bytes_montón"],
                 "mismos_tipos": replica == tipos_reales,
                 "mismas_llaves": bool(iguales),
+                "ips_distintas_real": ips_real,
+                "ips_distintas_replica": ips_replica,
+                "columnas_comparadas": [
+                    "visita",
+                    "comensal",
+                    "platillo",
+                    "qué hizo",
+                    "mesa",
+                    "restaurante",
+                    "navegador",
+                    "largo de la huella de red",
+                    "propiedades",
+                    "cuántas huellas de red distintas hay",
+                ],
             }
             if not (
                 cumple_replica["filas_reales"] == cumple_replica["filas_replica"]
                 and cumple_replica["bytes_montón_real"] == cumple_replica["bytes_montón_replica"]
                 and cumple_replica["mismos_tipos"]
                 and cumple_replica["mismas_llaves"]
+                and ips_real == ips_replica
             ):
                 sys.exit(
                     f"La réplica de «hoy» no coincide con lo que escribió la API: {cumple_replica}"
@@ -1311,9 +1373,11 @@ async def main():
 
     # operación: lo que dejan los mismos comensales en las tablas que no cambian (un día medido; mes y años son múltiplos)
     op_dia = sum(t["bytes"] for t in operacion.values())
+    idem_dia = idempotencia["bytes"]
 
     capacidad_in = {
         "operacion_mb_mes": op_dia * DIAS_MES / 1e6,
+        "idempotencia_mb": idem_dia / 1e6,
         "meses_sesiones": leer_retencion()["sesiones_meses"],
         "meses_analitica": leer_retencion()["analitica_meses"],
         "formas": {
@@ -1436,7 +1500,9 @@ async def main():
     for f in FORMAS:
         cf = capacidad["formas"][f]
         cf["mb_analitica_13_meses"] = capacidad_in["formas"][f]["mb_13_meses"]
-        cf["mb_operacion_vigente"] = op_mb_mes * capacidad_in["meses_sesiones"]
+        cf["mb_operacion_vigente"] = (
+            op_mb_mes * capacidad_in["meses_sesiones"] + capacidad_in["idempotencia_mb"]
+        )
         cf["parte_analitica_vigente"] = (
             cf["mb_analitica_13_meses"] / cf["mb_por_restaurante_vigente"]
         )
@@ -1444,7 +1510,7 @@ async def main():
     capacidad["crecimiento_de_hoy_por_mes_mb"] = capacidad_in["formas"]["hoy"]["mb_1_mes"]
     resumen = {
         "parte_analitica_del_dia": escenarios["hoy"]["por_instante"]["1"]["bytes"]
-        / (escenarios["hoy"]["por_instante"]["1"]["bytes"] + op_dia),
+        / (escenarios["hoy"]["por_instante"]["1"]["bytes"] + op_dia + idem_dia),
         "pilotos_de_la_meta_del_prd": int(
             re.search(
                 r"\d+ a (\d+) restaurantes piloto", (RAIZ / "docs/mvp/01_PRD.md").read_text()
@@ -1456,6 +1522,11 @@ async def main():
         * capacidad["formas"]["hoy"]["mb_por_restaurante_vigente"]
     )
 
+    rp = json.loads((AQUI / "2026-11-14-recursos-y-palancas.json").read_text())["recursos"][2]
+    referencia_28 = {
+        "restaurantes": rp["limite_hoy"]["restaurantes"],
+        "mb_por_restaurante": rp["consumo_por_restaurante"]["valor"],
+    }
     salida = {
         "version": VERSION,
         "medido_con": f"PostgreSQL {version_pg}, esquema {cabeza}, base desechable creada y migrada por este guion; Python {sys.version_info.major}.{sys.version_info.minor}",
@@ -1494,9 +1565,34 @@ async def main():
         "formas": list(FORMAS),
         "escenarios": escenarios,
         "trabajo_de_un_dia": trabajo,
+        "determinismo": {
+            "tolerancia_wal": TOLERANCIA_WAL,
+            "variacion_maxima_wal": max(x["wal_variacion"] for x in trabajo.values()),
+        },
+        "referencias_capacidad": referencia_28,
+        "idempotencia_de_contadores": {
+            "lotes_al_dia": regimen["contar_por_dia_con_ids"]["por_clase"]["lote"]["n"],
+            "filas_que_se_guardan": snapshots[1]["lote_reciente"]["filas"],
+            "bytes_que_se_guardan": snapshots[1]["lote_reciente"]["bytes"],
+            "bytes_por_lote": snapshots[1]["lote_reciente"]["bytes"]
+            / snapshots[1]["lote_reciente"]["filas"],
+            "viajes_de_mas_por_dia": trabajo["contar_por_dia_con_ids"]["viajes"]
+            - trabajo["contar_por_dia"]["viajes"],
+            "viajes_de_mas_frente_a_contar": trabajo["contar_por_dia_con_ids"]["viajes"]
+            / trabajo["contar_por_dia"]["viajes"]
+            - 1,
+            "bitacora_de_mas_frente_a_contar": trabajo["contar_por_dia_con_ids"]["wal_bytes"]
+            / trabajo["contar_por_dia"]["wal_bytes"]
+            - 1,
+            "bitacora_bytes_por_dia": trabajo["contar_por_dia_con_ids"]["wal_bytes"],
+            "retencion_horas": 24,
+        },
         "operacion": {
             "bytes_por_dia": op_dia,
             "bytes_por_visita": op_dia / visitas,
+            "idempotencia_bytes_por_dia": idem_dia,
+            "idempotencia_filas": idempotencia["filas"],
+            "marca_ciclo_filas": marca_ciclo_filas,
             "por_tabla": {
                 t: {"filas": m["filas"], "bytes": m["bytes"]} for t, m in operacion.items()
             },
@@ -1528,6 +1624,43 @@ async def main():
     await con.close()
 
 
+def comparar(a, b):
+    """Dos corridas: el JSON debe ser idéntico salvo la bitácora (WAL), que varía menos de TOLERANCIA_WAL. Sale con 1 si no."""
+    A, B = json.loads(Path(a).read_text()), json.loads(Path(b).read_text())
+    difs = []
+
+    def ir(x, y, ruta):
+        if isinstance(x, dict) and isinstance(y, dict):
+            if x.keys() != y.keys():
+                difs.append(f"{ruta}: claves distintas")
+                return
+            for k in x:
+                ir(x[k], y[k], f"{ruta}.{k}")
+        elif isinstance(x, list) and isinstance(y, list) and len(x) == len(y):
+            for i, (p, q) in enumerate(zip(x, y, strict=True)):
+                ir(p, q, f"{ruta}[{i}]")
+        elif x != y:
+            clave = ruta.split(".")[-1]
+            if "variacion" in clave and isinstance(x, (int, float)) and abs(x - y) < TOLERANCIA_WAL:
+                return
+            if ruta.split(".")[-1].startswith("wal_") or "bitacora" in ruta.split(".")[-1]:
+                if isinstance(x, (int, float)) and x and abs(x - y) / abs(x) < TOLERANCIA_WAL:
+                    return
+            difs.append(f"{ruta}: {x!r} frente a {y!r}")
+
+    ir(A, B, "")
+    for d in difs[:20]:
+        print(d)
+    print(
+        "IGUALES salvo la bitácora (dentro de la tolerancia)"
+        if not difs
+        else f"{len(difs)} diferencias"
+    )
+    return 1 if difs else 0
+
+
 if __name__ == "__main__":
+    if len(sys.argv) == 4 and sys.argv[1] == "--comparar":
+        sys.exit(comparar(sys.argv[2], sys.argv[3]))
     CLAVE = contrasena()
     asyncio.run(main())

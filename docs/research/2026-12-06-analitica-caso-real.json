@@ -57,7 +57,7 @@
   },
   "popularidad_de_platillos": {
    "valor": "proporcional a 1 ÷ (puesto)",
-   "origen": "supuesto: unos pocos platillos concentran las vistas (ley de Zipf); sólo para que «los más vistos» tenga un orden",
+   "origen": "supuesto: unos pocos platillos concentran las vistas (el segundo se ve la mitad que el primero, el tercero un tercio, y así); sólo para que «los más vistos» tenga un orden",
    "como_conseguirlo": "platillos abiertos por platillo en el piloto"
   },
   "tiempo_en_el_menu": {
@@ -263,7 +263,21 @@
    "bytes_montón_real": 147912,
    "bytes_montón_replica": 147912,
    "mismos_tipos": true,
-   "mismas_llaves": true
+   "mismas_llaves": true,
+   "ips_distintas_real": 154,
+   "ips_distintas_replica": 154,
+   "columnas_comparadas": [
+    "visita",
+    "comensal",
+    "platillo",
+    "qué hizo",
+    "mesa",
+    "restaurante",
+    "navegador",
+    "largo de la huella de red",
+    "propiedades",
+    "cuántas huellas de red distintas hay"
+   ]
   }
  },
  "tipos_de_evento_de_la_v1": [
@@ -709,8 +723,8 @@
    "filas_escritas": 698,
    "contadores_nuevos": 0,
    "contadores_actualizados": 0,
-   "wal_registros": 6365,
-   "wal_bytes": 582192,
+   "wal_registros": 6364,
+   "wal_bytes": 582132,
    "por_clase": {
     "scan": {
      "viajes": 468,
@@ -728,15 +742,17 @@
      "n": 0
     }
    },
+   "wal_bytes_repeticion": 582072,
+   "wal_variacion": 0.00010306940693863248,
    "viajes_por_visita": 48.78333333333333,
    "filas_por_visita": 11.633333333333333,
    "transacciones_por_visita": 11.516666666666667,
-   "wal_bytes_por_visita": 9703.2,
-   "wal_bytes_por_mes": 17465760
+   "wal_bytes_por_visita": 9702.2,
+   "wal_bytes_por_mes": 17463960
   },
   "contar_por_dia": {
    "viajes_frente_a_hoy": 0.0,
-   "wal_frente_a_hoy": -0.7386944513150301,
+   "wal_frente_a_hoy": -0.7386675187070973,
    "filas_frente_a_hoy": 0.0,
    "solicitudes": 691,
    "transacciones": 691,
@@ -763,6 +779,8 @@
      "n": 0
     }
    },
+   "wal_bytes_repeticion": 152130,
+   "wal_variacion": 0.0,
    "viajes_por_visita": 48.78333333333333,
    "filas_por_visita": 11.633333333333333,
    "transacciones_por_visita": 11.516666666666667,
@@ -771,7 +789,7 @@
   },
   "cruda_7_dias_y_conteo": {
    "viajes_frente_a_hoy": 0.23607789545609847,
-   "wal_frente_a_hoy": 0.22074504630774716,
+   "wal_frente_a_hoy": 0.22087086777569342,
    "filas_frente_a_hoy": 1.0,
    "solicitudes": 691,
    "transacciones": 691,
@@ -798,6 +816,8 @@
      "n": 0
     }
    },
+   "wal_bytes_repeticion": 710708,
+   "wal_variacion": 0.0,
    "viajes_por_visita": 60.3,
    "filas_por_visita": 23.266666666666666,
    "transacciones_por_visita": 11.516666666666667,
@@ -806,7 +826,7 @@
   },
   "fila_por_visita": {
    "viajes_frente_a_hoy": -0.7782712675093952,
-   "wal_frente_a_hoy": -0.9110946217055542,
+   "wal_frente_a_hoy": -0.9110854582809397,
    "filas_frente_a_hoy": -0.7406876790830945,
    "solicitudes": 156,
    "transacciones": 156,
@@ -833,6 +853,8 @@
      "n": 156
     }
    },
+   "wal_bytes_repeticion": 51760,
+   "wal_variacion": 0.0,
    "viajes_por_visita": 10.816666666666666,
    "filas_por_visita": 3.0166666666666666,
    "transacciones_por_visita": 2.6,
@@ -841,7 +863,7 @@
   },
   "fila_por_visita_y_platillo": {
    "viajes_frente_a_hoy": -0.6802186539118551,
-   "wal_frente_a_hoy": -0.8276187237200099,
+   "wal_frente_a_hoy": -0.8276009564840964,
    "filas_frente_a_hoy": -0.2836676217765043,
    "solicitudes": 156,
    "transacciones": 156,
@@ -868,16 +890,77 @@
      "n": 156
     }
    },
+   "wal_bytes_repeticion": 100359,
+   "wal_variacion": 0.0,
    "viajes_por_visita": 15.6,
    "filas_por_visita": 8.333333333333334,
    "transacciones_por_visita": 2.6,
    "wal_bytes_por_visita": 1672.65,
    "wal_bytes_por_mes": 3010770
+  },
+  "contar_por_dia_con_ids": {
+   "viajes_frente_a_hoy": 0.18278100444140755,
+   "wal_frente_a_hoy": -0.5434746758467152,
+   "filas_frente_a_hoy": 0.7664756446991403,
+   "solicitudes": 691,
+   "transacciones": 691,
+   "viajes": 3462,
+   "filas_escritas": 1233,
+   "contadores_nuevos": 25,
+   "contadores_actualizados": 673,
+   "wal_registros": 4348,
+   "wal_bytes": 265758,
+   "por_clase": {
+    "scan": {
+     "viajes": 468,
+     "filas": 156,
+     "n": 156
+    },
+    "lote": {
+     "viajes": 2994,
+     "filas": 1077,
+     "n": 535
+    },
+    "fila": {
+     "viajes": 0,
+     "filas": 0,
+     "n": 0
+    }
+   },
+   "wal_bytes_repeticion": 265758,
+   "wal_variacion": 0.0,
+   "viajes_por_visita": 57.7,
+   "filas_por_visita": 20.55,
+   "transacciones_por_visita": 11.516666666666667,
+   "wal_bytes_por_visita": 4429.3,
+   "wal_bytes_por_mes": 7972740
   }
  },
+ "determinismo": {
+  "tolerancia_wal": 0.01,
+  "variacion_maxima_wal": 0.00010306940693863248
+ },
+ "referencias_capacidad": {
+  "restaurantes": 28,
+  "mb_por_restaurante": 139.80939082950468
+ },
+ "idempotencia_de_contadores": {
+  "lotes_al_dia": 535,
+  "filas_que_se_guardan": 528,
+  "bytes_que_se_guardan": 42240,
+  "bytes_por_lote": 80.0,
+  "viajes_de_mas_por_dia": 535,
+  "viajes_de_mas_frente_a_contar": 0.18278100444140755,
+  "bitacora_de_mas_frente_a_contar": 0.7469138237034116,
+  "bitacora_bytes_por_dia": 265758,
+  "retencion_horas": 24
+ },
  "operacion": {
-  "bytes_por_dia": 217844,
-  "bytes_por_visita": 3630.733333333333,
+  "bytes_por_dia": 234584,
+  "bytes_por_visita": 3909.733333333333,
+  "idempotencia_bytes_por_dia": 118388,
+  "idempotencia_filas": 125,
+  "marca_ciclo_filas": 60,
   "por_tabla": {
    "sesion_grupal": {
     "filas": 60,
@@ -906,6 +989,10 @@
    "comanda_orden": {
     "filas": 125,
     "bytes": 16500
+   },
+   "marca_ciclo": {
+    "filas": 60,
+    "bytes": 16740
    }
   }
  },
@@ -1149,49 +1236,49 @@
   },
   "formas": {
    "hoy": {
-    "mb_por_restaurante_vigente": 246.478016,
-    "caben_vigente": 20,
-    "mb_por_restaurante_30_dias": 13.62068,
-    "caben_30_dias": 366,
+    "mb_por_restaurante_vigente": 258.649204,
+    "caben_vigente": 19,
+    "mb_por_restaurante_30_dias": 14.241268000000002,
+    "caben_30_dias": 350,
     "mb_analitica_13_meses": 89.456336,
-    "mb_operacion_vigente": 156.84768,
-    "parte_analitica_vigente": 0.3629383969075765
+    "mb_operacion_vigente": 169.018868,
+    "parte_analitica_vigente": 0.3458596996107515
    },
    "contar_por_dia": {
-    "mb_por_restaurante_vigente": 158.267888,
-    "caben_vigente": 31,
-    "mb_por_restaurante_30_dias": 6.805192,
-    "caben_30_dias": 733,
+    "mb_por_restaurante_vigente": 170.439076,
+    "caben_vigente": 29,
+    "mb_por_restaurante_30_dias": 7.4257800000000005,
+    "caben_30_dias": 672,
     "mb_analitica_13_meses": 1.246208,
-    "mb_operacion_vigente": 156.84768,
-    "parte_analitica_vigente": 0.007874042016659753
+    "mb_operacion_vigente": 169.018868,
+    "parte_analitica_vigente": 0.007311750504913556
    },
    "cruda_7_dias_y_conteo": {
-    "mb_por_restaurante_vigente": 159.87569200000002,
-    "caben_vigente": 31,
-    "mb_por_restaurante_30_dias": 8.412996,
-    "caben_30_dias": 593,
+    "mb_por_restaurante_vigente": 172.04688000000002,
+    "caben_vigente": 29,
+    "mb_por_restaurante_30_dias": 9.033584000000001,
+    "caben_30_dias": 552,
     "mb_analitica_13_meses": 2.854012,
-    "mb_operacion_vigente": 156.84768,
-    "parte_analitica_vigente": 0.017851444233310962
+    "mb_operacion_vigente": 169.018868,
+    "parte_analitica_vigente": 0.01658857167302307
    },
    "fila_por_visita": {
-    "mb_por_restaurante_vigente": 164.84352,
-    "caben_vigente": 30,
-    "mb_por_restaurante_30_dias": 7.311,
-    "caben_30_dias": 682,
+    "mb_por_restaurante_vigente": 177.014708,
+    "caben_vigente": 28,
+    "mb_por_restaurante_30_dias": 7.9315880000000005,
+    "caben_30_dias": 629,
     "mb_analitica_13_meses": 7.82184,
-    "mb_operacion_vigente": 156.84768,
-    "parte_analitica_vigente": 0.047450090849795
+    "mb_operacion_vigente": 169.018868,
+    "parte_analitica_vigente": 0.044187514632964844
    },
    "fila_por_visita_y_platillo": {
-    "mb_por_restaurante_vigente": 165.905648,
-    "caben_vigente": 30,
-    "mb_por_restaurante_30_dias": 7.3927119999999995,
-    "caben_30_dias": 675,
+    "mb_por_restaurante_vigente": 178.07683600000001,
+    "caben_vigente": 28,
+    "mb_por_restaurante_30_dias": 8.013300000000001,
+    "caben_30_dias": 623,
     "mb_analitica_13_meses": 8.883968,
-    "mb_operacion_vigente": 156.84768,
-    "parte_analitica_vigente": 0.053548315606470484
+    "mb_operacion_vigente": 169.018868,
+    "parte_analitica_vigente": 0.049888397612814724
    }
   },
   "peor_caso_contar_por_dia": {
@@ -1199,18 +1286,18 @@
     "platillos_del_tope": 50,
     "filas_por_dia": 54,
     "mb_13_meses": 2.69568,
-    "caben_vigente": 31,
-    "caben_30_dias": 721
+    "caben_vigente": 29,
+    "caben_30_dias": 662
    },
    "master_chef": {
     "platillos_del_tope": 300,
     "filas_por_dia": 304,
     "mb_13_meses": 15.17568,
-    "caben_vigente": 28,
-    "caben_30_dias": 633
+    "caben_vigente": 27,
+    "caben_30_dias": 587
    }
   },
-  "operacion_mb_mes": 6.53532,
+  "operacion_mb_mes": 7.03752,
   "crecimiento_de_hoy_por_mes_mb": 6.91136
  },
  "codigo_de_hoy": {
@@ -1232,9 +1319,9 @@
   "tipos_que_se_escriben": 5
  },
  "resumen": {
-  "parte_analitica_del_dia": 0.5173565877046057,
+  "parte_analitica_del_dia": 0.39815578941625007,
   "pilotos_de_la_meta_del_prd": 10,
-  "disco_de_10_restaurantes_como_la_ceiba_hoy_mb": 2464.78016
+  "disco_de_10_restaurantes_como_la_ceiba_hoy_mb": 2586.49204
  },
  "camino_real_por_visita": {
   "solicitudes_de_analitica": 11.4,
@@ -1340,6 +1427,7 @@
    "evento_dia": 128.0,
    "visita_comensal": 128.0,
    "filtro_dia": 88.0,
+   "lote_reciente": 80.0,
    "platillo_dia": 128.0
   }
  },
@@ -1374,6 +1462,7 @@
   "evento_dia": "create table evento_dia (restaurante_id uuid not null, dia date not null, tipo smallint not null, platillo_id uuid not null, n integer not null,\n        primary key (restaurante_id, dia, tipo, platillo_id))",
   "visita_comensal": "create table visita_comensal (restaurante_id uuid not null, dia date not null, miembro_id uuid not null,\n        menu_n smallint not null, menu_seg smallint not null, platillo_n smallint not null, platillo_seg smallint not null,\n        busqueda_n smallint not null, busqueda_seg smallint not null, primary key (restaurante_id, dia, miembro_id))",
   "filtro_dia": "create table filtro_dia (restaurante_id uuid not null, dia date not null, n integer not null, primary key (restaurante_id, dia))",
+  "lote_reciente": "create table lote_reciente (lote_id uuid primary key, recibido_en timestamptz not null default now())",
   "platillo_dia": "create table platillo_dia (restaurante_id uuid not null, dia date not null, tipo smallint not null, platillo_id uuid not null, n integer not null,\n        primary key (restaurante_id, dia, tipo, platillo_id))"
  }
 }
