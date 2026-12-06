@@ -1,0 +1,367 @@
+<title>Analítica, caso real</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/*FUENTES*/
+/* VOICE work: un informe para decidir, que Calvin lee a su ritmo
+   IDEA un servicio real de La Ceiba escrito por la API de verdad, y lo mismo guardado de cuatro maneras distintas
+   PICTURE las filas tal como quedan en el disco: la tabla de hoy frente a la de cada propuesta, y una barra de lo que pesa cada una
+   COLOUR crema de Carta, vino de primario, dorado sólo para lo que está por decidir
+   TYPE DM Serif Display + DM Sans (identidad de Carta)
+   LAYOUT una columna ancha en el escritorio, tarjetas que se apilan en el teléfono; las tablas se desplazan por dentro, nunca la página */
+:root{color-scheme:light dark;
+--bg:light-dark(#fef9f1,#1b1214);--bg2:light-dark(#f8f1e5,#251a1d);--sup:light-dark(#ffffff,#2e2124);
+--ink:light-dark(#1a1a1a,#f6ede0);--ink2:light-dark(#5b4a3d,#cdbba8);--vino:light-dark(#4f1728,#e8a3b4);--vino2:light-dark(#6b2d3e,#d98ea1);
+--banda:light-dark(#4f1728,#2a1219);--banda-ink:#fef9f1;--oro:light-dark(#8a6408,#e2b54a);--verde:light-dark(#4f6e3a,#a6c98a);--rojo:light-dark(#9a3a1e,#ef9a6f);
+--sombra:0 20px 40px rgba(29,28,23,.07)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "DM Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"DM Serif Display",Georgia,serif;font-weight:400;line-height:1.1;letter-spacing:-.01em;margin:0}
+h2{font-size:clamp(28px,3.4vw,40px);color:var(--vino)}
+h3{font-size:22px;color:var(--vino);margin-top:22px}
+p{max-width:75ch}
+code{font-size:.9em;background:var(--bg2);padding:1px 6px;border-radius:8px;overflow-wrap:anywhere}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.in{max-width:1180px;margin:0 auto}
+.alt{background:var(--bg2)}
+.hero{background:var(--banda);color:var(--banda-ink);margin-top:calc(-1*env(safe-area-inset-top,0px));padding-top:calc(env(safe-area-inset-top,0px) + 40px)}
+.hero h1{font-size:clamp(38px,5.4vw,60px)}
+.hero p{max-width:66ch;font-size:18px;margin:14px 0 0;color:#f3e6d6}
+.hero .c{color:#ffd77a;font-weight:700}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(13em,1fr));gap:12px;margin-top:26px}
+.kpi{background:rgba(254,249,241,.09);border-radius:20px;padding:14px 16px}
+.kpi b{display:block;font-family:"DM Serif Display",serif;font-weight:400;font-size:clamp(28px,3vw,38px);color:#fef9f1;white-space:nowrap}
+.kpi>span{font-size:14px;color:#ead9c6}
+.tarjeta{background:var(--sup);border-radius:24px;box-shadow:var(--sombra);padding:18px 20px;margin-top:18px}
+.tarjeta h3{margin-top:22px}
+.tarjeta>h3:first-child{margin-top:0}
+.etiqueta{display:inline-block;font-size:12px;font-weight:700;border-radius:9999px;padding:2px 10px;background:var(--bg2);color:var(--ink2)}
+.etiqueta.rec{background:var(--oro);color:#1a1a1a}
+.etiqueta.hoy{background:var(--vino2);color:#fef9f1}
+.dos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(18px,3vw,40px);margin-top:18px}
+.tres{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:14px}
+.dato{background:var(--bg2);border-radius:18px;padding:12px 14px}
+.dato b{display:block;font-family:"DM Serif Display",serif;font-weight:400;font-size:26px;color:var(--vino);font-variant-numeric:tabular-nums}
+.dato>span{font-size:14px;color:var(--ink2)}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:8px 10px;vertical-align:top}
+th{font-weight:600;color:var(--ink2);font-size:14px}
+tbody tr:nth-child(odd){background:var(--bg2)}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+td.si{color:var(--verde);font-weight:700}
+td.no{color:var(--rojo)}
+td.aprox{color:var(--oro);font-weight:600}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(16em,1fr));gap:8px 22px;margin:10px 0 0}
+.cols dt{font-weight:700;color:var(--vino2)}
+.cols dd{margin:2px 0 8px;font-size:15px}
+.barra{display:grid;grid-template-columns:11em minmax(0,1fr) 8em;gap:10px;align-items:center;margin:8px 0;font-size:15px}
+.barra .pista{height:22px;border-radius:9999px;background:var(--bg2);overflow:hidden}
+.barra .lleno{height:100%;border-radius:9999px;background:var(--vino2);min-width:3px}
+.barra .lleno.hoy{background:var(--oro)}
+.decision{margin-top:16px;background:color-mix(in srgb,var(--oro) 16%,var(--sup));border-radius:20px;padding:14px 18px}
+.recom{margin-top:16px;border-radius:20px;padding:16px 20px;background:color-mix(in srgb,var(--verde) 16%,var(--sup))}
+.fuente{font-size:13.5px;color:var(--ink2)}
+ul.l{padding-left:20px;margin:8px 0}
+ul.l li{margin:5px 0}
+details.tec{margin-top:8px;font-size:14px;color:var(--ink2)}
+details.tec>summary{cursor:pointer;color:var(--vino2);font-weight:600}
+details.tec pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg2);border-radius:14px;padding:10px 12px;font-size:12.5px}
+footer{font-size:14px;color:var(--ink2)}
+@media(max-width:900px){.dos,.tres{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:700px){.scroll::before{content:'Desliza la tabla para ver más →';display:block;font-size:12.5px;color:var(--ink2);padding:0 0 4px}}
+@media(max-width:600px){.barra{grid-template-columns:minmax(0,1fr) 6em}.barra .pista{grid-column:1 / -1;order:3}table{font-size:13px}th,td{padding:6px 7px}}
+</style>
+
+<section class="band hero"><div class="in">
+  <h1>La analítica en un caso real</h1>
+  <p id="hallazgo">Cargando…</p>
+  <div class="kpis" id="kpis"></div>
+</div></section>
+
+<section class="band" id="leer"><div class="in">
+  <h2>Cómo leer esta página</h2>
+  <p>Calvin pidió ver cómo se ve la analítica en un caso real, hoy y con las propuestas para guardar menos. Para eso se simuló un servicio completo de La Ceiba y se escribió dos veces: como lo escribe la app de verdad y, con los mismos comensales, en la forma de cada propuesta. Estas son las palabras que usa la página:</p>
+  <dl class="cols">
+    <div><dt>Analítica</dt><dd>Las anotaciones de lo que hace cada comensal en su teléfono: abrió el menú, abrió un platillo, buscó. Sirve para medir el piloto; no es un panel para el dueño.</dd></div>
+    <div><dt>Operación</dt><dd>Lo que Carta necesita para funcionar: las mesas, los comensales, las órdenes y las comandas. Se guarda siempre, con o sin analítica.</dd></div>
+    <div><dt>Fila y bytes</dt><dd>Una fila es un renglón de una tabla de la base de datos (un evento, un comensal). Un byte es la unidad con la que se mide cuánto ocupa en el disco.</dd></div>
+    <div><dt>Índice</dt><dd>Una lista ordenada aparte, como el índice de un libro, para encontrar filas rápido. Cada fila nueva agrega una entrada en cada índice, y eso también ocupa disco.</dd></div>
+    <div><dt>Viaje a la base</dt><dd>Cada vez que el servidor le pide algo a la base de datos o le manda una escritura. Menos viajes por visita, menos trabajo.</dd></div>
+    <div><dt>Bitácora de la base (WAL)</dt><dd>Lo que la base apunta de cada cambio antes de hacerlo, para no perder nada si se apaga. Es trabajo de escritura que cuesta aunque la fila sea chica.</dd></div>
+    <div><dt>Retención</dt><dd>Cuánto tiempo se guarda cada cosa antes de borrarla. La de la analítica está en el documento de datos (03 §7).</dd></div>
+    <div><dt>Caben</dt><dd>Cuántos restaurantes iguales a La Ceiba entran en el disco que se paga hoy, sin reserva (la cuenta del modelo de capacidad del repositorio).</dd></div>
+    <div><dt>Lote</dt><dd>Varios toques que el teléfono manda juntos al servidor, en vez de uno por uno.</dd></div>
+    <div><dt>Contador</dt><dd>Una fila que sólo guarda cuántas veces pasó algo en un día (por ejemplo, cuántas veces se abrió un platillo), sin guardar quién ni cuándo.</dd></div>
+    <div><dt>Contrato</dt><dd>El acuerdo escrito entre el teléfono y el servidor sobre qué datos se mandan y qué se responde. Cambiarlo afecta a las dos partes.</dd></div>
+    <div><dt>ADR</dt><dd>Un documento del proyecto que fija una decisión de diseño y su porqué. Cambiar una de esas decisiones pide escribir uno nuevo antes de construir.</dd></div>
+    <div><dt>PRD</dt><dd>El documento de producto, con las métricas con las que se juzga el piloto (M1 a M5 y las de guardarraíl).</dd></div>
+    <div><dt>Supuesto</dt><dd>Algo que no está medido (por ejemplo cuántos platillos mira cada comensal). Va marcado y, al final, dice cómo conseguir el dato real.</dd></div>
+  </dl>
+</div></section>
+
+<section class="band alt" id="caso"><div class="in">
+  <h2>El caso: un día de La Ceiba</h2>
+  <div id="caso-txt"></div>
+  <div class="tres" id="caso-datos"></div>
+  <p class="fuente" id="caso-fuente"></p>
+</div></section>
+
+<section class="band" id="hoy"><div class="in">
+  <h2>Cómo es hoy</h2>
+  <div id="hoy-txt"></div>
+  <div class="tarjeta">
+    <h3>Una visita real, fila por fila</h3>
+    <p id="muestra-intro"></p>
+    <div class="scroll"><table id="t-muestra"></table></div>
+    <h3>Qué es cada columna</h3>
+    <dl class="cols" id="columnas"></dl>
+  </div>
+  <div class="tarjeta"><h3>Cuánto trabajo cuesta una visita</h3><div class="tres" id="trabajo-visita"></div><p id="trabajo-txt"></p></div>
+  <div class="tarjeta"><h3>Qué hace el código con esa tabla</h3><div id="codigo"></div></div>
+</div></section>
+
+<section class="band alt" id="propuestas"><div class="in">
+  <h2>Las propuestas, con los mismos comensales</h2>
+  <div id="prop-txt"></div>
+  <div class="tarjeta">
+    <h3>Cuánto pesa lo que se guarda</h3>
+    <div class="scroll"><table id="t-peso"></table></div>
+    <div id="barras"></div>
+  </div>
+  <div id="escenarios"></div>
+</div></section>
+
+<section class="band" id="preguntas"><div class="in">
+  <h2>Qué preguntas responde cada forma y cuáles pierde</h2>
+  <p>La misma pregunta, hecha a las tablas de cada forma con los mismos comensales. «No se puede» quiere decir que ese dato ya no está guardado. Las cifras son las del día simulado: lo que importa aquí es si la forma puede contestar, no cuánto da.</p>
+  <div class="scroll"><table id="t-preguntas"></table></div>
+  <p class="fuente" id="preguntas-nota"></p>
+  <details class="tec" data-tecnico><summary>Las consultas exactas que se corrieron</summary><div id="sql"></div></details>
+</div></section>
+
+<section class="band alt" id="metricas"><div class="in">
+  <h2>Las métricas del PRD: de dónde salen</h2>
+  <div id="met-txt"></div>
+  <div class="scroll"><table id="t-met"></table></div>
+</div></section>
+
+<section class="band" id="caben"><div class="in">
+  <h2>Cuántos restaurantes caben en el disco que se paga</h2>
+  <div id="cab-txt"></div>
+  <div class="scroll"><table id="t-cab"></table></div>
+  <h3>Con una carta grande, «contar por día» pesa más</h3>
+  <div id="peor-txt"></div>
+  <div class="scroll"><table id="t-peor"></table></div>
+</div></section>
+
+<section class="band alt" id="reglas"><div class="in">
+  <h2>Qué documento o regla toca cada una</h2>
+  <div id="reg-txt"></div>
+  <div class="scroll"><table id="t-reg"></table></div>
+</div></section>
+
+<section class="band" id="recomendacion"><div class="in">
+  <h2>Recomendación de la investigación</h2>
+  <p><span class="etiqueta rec">Recomendación, no decisión</span> La decide Calvin. Esta página no cambia ningún documento del plan.</p>
+  <div class="recom" id="rec-txt"></div>
+  <div class="decision" id="rec-alt"></div>
+</div></section>
+
+<section class="band alt" id="metodo"><div class="in">
+  <h2>Cómo se midió y qué falta</h2>
+  <div class="dos">
+    <div><h3 style="margin-top:0">Método</h3><ul class="l" id="m-metodo"></ul>
+      <details class="tec" data-tecnico><summary>Detalle técnico del método</summary><ul class="l" id="m-tec"></ul></details>
+      <h3>No medido</h3><ul class="l" id="m-no"></ul></div>
+    <div><h3 style="margin-top:0">Lo que es supuesto y cómo conseguir el dato real</h3><ul class="l" id="m-datos"></ul></div>
+  </div>
+  <footer id="pie"></footer>
+</div></section>
+
+<script>
+{
+const D=/*DATOS*/null;
+const get=p=>p.split('.').reduce((o,k)=>o==null?o:o[k],D);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const md=s=>esc(s).replace(/`([^`]+)`/g,'<code>$1</code>');
+/*FMT*/
+const miles=v=>{const s=String(Math.round(Math.abs(v))).replace(/\B(?=(\d{3})+(?!\d))/g,',');return (v<0?'−':'')+s};
+const TIPO={scan:'escaneó el código QR',menu_view:'abrió el menú',dish_view:'abrió un platillo',search:'buscó',filter:'usó un filtro'};
+const FAM={'ios-safari':'iPhone, Safari','android-chrome':'Android, Chrome','samsung':'Samsung Internet','ios-chrome':'iPhone, Chrome'};
+const FMT={n:v=>miles(v),b:v=>miles(v)+' bytes',kb:v=>(v/1000).toFixed(1)+' kB',pct:v=>Math.round(v*100)+' %',pct1:v=>(v*100).toFixed(1)+' %',sp:v=>(v<0?'−':'+')+Math.round(Math.abs(v)*100)+' %',d1:v=>v.toFixed(1),d2:v=>v.toFixed(2),mb:v=>v.toFixed(1)+' MB',mb2:v=>v.toFixed(2)+' MB',pct2:v=>(v*100).toFixed(2)+' %',mbn:v=>miles(v)+' MB',auto:v=>v<1e5?(v/1e3).toFixed(1)+' kB':v<1e6?Math.round(v/1e3)+' kB':(v/1e6).toFixed(1)+' MB',t:v=>md(v),tipo:v=>TIPO[v]??'otra cosa',fam:v=>FAM[v]??'otro',pl:v=>v==null?'ninguno':md(v),h:v=>String(v)+' h',pesos:v=>'$'+miles(v)};
+/*FIN-FMT*/
+const C=(p,f='n')=>`<span class="c" data-j="${p}" data-f="${f}">${FMT[f](get(p))}</span>`;
+const $=id=>document.getElementById(id);
+const F=D.formas;
+const NOM={hoy:'Hoy: una fila por cada toque',contar_por_dia:'Contar por día',cruda_7_dias_y_conteo:'Lo crudo sólo unos días, y después sólo el conteo',fila_por_visita:'Una fila por visita',fila_por_visita_y_platillo:'Una fila por visita y conteo de platillos'};
+const CORTO={hoy:'Hoy',contar_por_dia:'Contar por día',cruda_7_dias_y_conteo:'Crudo unos días y conteo',fila_por_visita:'Fila por visita',fila_por_visita_y_platillo:'Fila por visita y platillos'};
+const E=(f,i,k)=>`escenarios.${f}.por_instante.${i}.${k}`;
+const H30=C('caso.dias_historial_propuesto');
+const I1='1',IM=String(D.caso.dias_por_mes),IA=String(D.caso.dias_de_retencion);
+
+$('hallazgo').innerHTML=`Un día de La Ceiba, con ${C('caso.visitas')} visitas de mesa (en ${C('caso.mesas')} mesas) y ${C('caso.comensales')} comensales, deja hoy ${C(E('hoy',I1,'filas'))} filas de analítica y ${C(E('hoy',I1,'bytes'),'auto')} en el disco: ${C('resumen.parte_analitica_del_dia','pct')} de todo lo que escribe esa jornada. Guardada con «contar por día» serían ${C(E('contar_por_dia',I1,'filas'))} filas y ${C(E('contar_por_dia',I1,'bytes'),'auto')}; con una fila por visita, ${C(E('fila_por_visita',I1,'filas'))} filas y ${C(E('fila_por_visita',I1,'bytes'),'auto')}. Lo que se pierde en cada caso está más abajo, pregunta por pregunta.`;
+$('kpis').innerHTML=[
+ [E('hoy',IA,'bytes'),'auto',`la analítica de hoy a ${C('caso.meses_de_retencion')} meses, la retención de 03 §7 (nada la agrega ni la purga todavía)`],
+ [E('contar_por_dia',IA,'bytes'),'auto',`lo mismo con «contar por día» (${C('escenarios.contar_por_dia.frente_a_hoy.'+IA,'sp')})`],
+ ['capacidad.formas.hoy.caben_vigente','n','restaurantes como La Ceiba caben hoy en el disco que se paga, con la retención de 03 §7 (que hoy nadie ejecuta)'],
+ ['capacidad.formas.contar_por_dia.caben_vigente','n','caben con «contar por día», con la misma retención']
+].map(([p,f,t])=>`<div class="kpi"><b>${C(p,f)}</b><span>${t}</span></div>`).join('');
+
+/* ---------- el caso ---------- */
+$('caso-txt').innerHTML=`<p>Se simuló <b>un día completo de servicio</b> de La Ceiba, el restaurante de datos de desarrollo del proyecto: ${C('caso.visitas')} visitas de mesa en ${C('caso.mesas')} mesas, con ${C('caso.comensales')} comensales (${C('caso.comensales_por_visita','d1')} por mesa) y ${C('caso.minutos_por_visita')} minutos por visita. Las cifras son las del perfil «mediano» del simulador de uso del repositorio. Cada comensal entra por el código QR, mira el menú, abre algunos platillos, a veces busca o filtra, y en ${C('supuestos.visitas_que_piden.valor','pct')} de las visitas la mesa pide.</p>
+<p><b>Lo de hoy no es una simulación del guardado:</b> las filas de analítica las escribió la propia app (entrar a la mesa, mandar los lotes del teléfono, agregar y confirmar platillos), sin escribir nada a mano. Lo que es supuesto es el <i>comportamiento</i> de los comensales, y está marcado al final.</p>`;
+$('caso-datos').innerHTML=[
+ ['caso.visitas','n','visitas de mesa en el día'],['caso.comensales','n','comensales en total'],
+ ['caso.visitas_por_mesa','d1','vueltas por mesa (La Ceiba tiene pocas mesas y el perfil mediano tiene más)'],
+ ['camino_real_por_visita.eventos_por_visita','d1','anotaciones de analítica por visita'],
+ ['camino_real_por_visita.eventos_por_comensal','d1','anotaciones por comensal'],
+ ['metricas_del_dia.comandas','n','comandas que salieron a cocina ese día']
+].map(([p,f,t])=>`<div class="dato"><b>${C(p,f)}</b><span>${t}</span></div>`).join('');
+$('caso-fuente').innerHTML=md(D.caso.fuente_de_las_visitas)+'. Un mes son '+C('caso.dias_por_mes')+' días y los '+C('caso.meses_de_retencion')+' meses de retención son '+C('caso.dias_de_retencion')+' días, cada uno con su propio sorteo de visitas.';
+
+/* ---------- hoy ---------- */
+const nTel=C('codigo_de_hoy.tipos_que_manda_el_telefono.length'),nV1=C('tipos_de_evento_de_la_v1.length');
+$('hoy-txt').innerHTML=`<p>La v1 prevé ${nV1} tipos de anotación (01 §7). <b>Hoy sólo se escriben ${C('codigo_de_hoy.tipos_que_se_escriben')}</b>: el servidor anota que el comensal escaneó el código al entrar, y el teléfono manda en lotes las otras cuatro: abrir el menú, abrir un platillo, buscar y usar un filtro. Las demás (agregar un platillo, confirmar la orden, llamar al mesero, que el personal atienda…) están previstas pero <b>no se emiten</b>: la operación ya guarda esos hechos en sus propias tablas.</p>
+<p>En el día simulado quedaron ${C('camino_real.tipos_de_evento_que_deja.scan')} escaneos, ${C('camino_real.tipos_de_evento_que_deja.menu_view')} aperturas del menú, ${C('camino_real.tipos_de_evento_que_deja.dish_view')} platillos abiertos, ${C('camino_real.tipos_de_evento_que_deja.search')} búsquedas y ${C('camino_real.tipos_de_evento_que_deja.filter')} usos de filtros: ${C('camino_real.filas_en_la_base')} filas en total, una por cada toque.</p>`;
+$('muestra-intro').innerHTML=`Estas son las primeras ${C('camino_real.muestra.length')} filas de la primera visita del día, tal como las dejó la app en la base (los identificadores se cambiaron por «visita», «comensal» y el número de mesa; todo lo demás es lo guardado).`;
+$('t-muestra').innerHTML='<thead><tr><th class="n">Fila n.º</th><th>Qué hizo</th><th>Mesa</th><th>Comensal</th><th>Platillo</th><th>Navegador</th><th class="n">Huella de red</th></tr></thead><tbody>'+D.camino_real.muestra.map((r,k)=>{const q=`camino_real.muestra.${k}.`;return `<tr><td class="n">${C(q+'id')}</td><td>${C(q+'tipo','tipo')}</td><td>${C(q+'mesa')}</td><td>${C(q+'comensal','t')}</td><td>${C(q+'platillo','pl')}</td><td>${C(q+'navegador','fam')}</td><td class="n">${C(q+'largo_ip_hash')} caracteres</td></tr>`}).join('')+'</tbody>';
+$('columnas').innerHTML=[
+ ['Fila n.º','El número con el que la base ordena las filas, en el orden en que llegaron.'],
+ ['Qué hizo','Una de cinco cosas: escaneó, abrió el menú, abrió un platillo, buscó o usó un filtro. Nunca lleva lo que escribió el comensal: el texto que busca no sale del teléfono.'],
+ ['Mesa','La mesa física y, aunque aquí no se vea, también el restaurante y la visita: cada fila repite esos tres identificadores.'],
+ ['Comensal','Un identificador anónimo del comensal en esa visita. No es su nombre ni su cuenta (no existe cuenta de comensal).'],
+ ['Platillo','El platillo que abrió. Sólo lo llenan las filas de «abrió un platillo»; en las demás va vacío.'],
+ ['Navegador','Sólo la familia (iPhone con Safari, Android con Chrome…), de una lista cerrada. Nunca el texto completo que manda el navegador.'],
+ ['Huella de red','La dirección de red del teléfono revuelta con una clave que cambia cada día, de modo que no se puede deshacer ni cruzar entre días. Ocupa más de la mitad de lo que ocupan los datos de la fila.'],
+ ['Hora y propiedades','La hora del toque, acotada a la del servidor, y un espacio para detalles que hoy siempre va vacío.']
+].map(([a,b])=>`<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
+$('trabajo-visita').innerHTML=[
+ ['camino_real_por_visita.solicitudes_de_analitica','d1','veces que el servidor anota analítica en cada visita (una por escaneo y una por cada lote del teléfono)'],
+ ['camino_real_por_visita.viajes','d1','viajes a la base por visita sólo para anotar analítica'],
+ ['camino_real_por_visita.filas_escritas','d1','filas escritas por visita']
+].map(([p,f,t])=>`<div class="dato"><b>${C(p,f)}</b><span>${t}</span></div>`).join('');
+$('trabajo-txt').innerHTML=`Cada anotación es un turno completo con la base: pone dos límites de tiempo, comprueba la sesión, a veces comprueba los platillos y por fin escribe. Casi todos los lotes traen un solo toque (${C('camino_real_por_visita.eventos_por_lote','d2')} por lote): el teléfono espera ${C('caso.segundos_del_temporizador')} segundos para juntar y los toques llegan con más separación que eso.`;
+const cod=D.codigo_de_hoy;
+$('codigo').innerHTML=`<ul class="l"><li>${cod.lee_filas?'Hay código que lee esa tabla.':'<b>Nada la lee:</b> no hay ninguna pantalla, ruta ni reporte que muestre estos datos.'}</li><li>${cod.borra_filas?'Hay código que borra filas.':'<b>Nada la agrega ni la purga:</b> las filas se quedan para siempre, aunque 03 §7 prevé '+C('retencion_de_03.analitica_meses')+' meses con «'+T('retencion_de_03.analitica_accion')+'».'}</li><li>${cod.endpoint_de_metricas?'Existe la consulta interna de métricas.':'<b>No existe la consulta interna de métricas</b> que pide el criterio AC-24.3 (M1 a M5 por restaurante y rango de fechas).'}</li></ul>
+<details class="tec" data-tecnico><summary>Dónde se comprobó</summary><p>Se leyó todo <code>app/</code>: la tabla sólo la nombra <code>${esc(cod.archivos_que_nombran_la_tabla.join(', '))}</code> (que escribe) y el modelo. El teléfono manda <code>${esc(cod.tipos_que_manda_el_telefono.join(', '))}</code>; el servidor escribe <code>${esc(cod.tipos_que_escribe_el_servidor.join(', '))}</code>.</p></details>`;
+
+/* ---------- las propuestas ---------- */
+$('prop-txt').innerHTML=`<p><b>¿Cuál fue «la propuesta»?</b> No hubo una sola. En los documentos de noviembre hay <b>cuatro formas distintas de guardar menos</b>, que se excluyen entre sí (no se suman), más la decisión aparte del historial del plan gratuito, que no es de analítica. Calvin propuso la «fila por visita» el 17 de noviembre; «contar por día» es la que el modelo aplica primero. Aquí están las cuatro, más lo que hoy hace el sistema, con los mismos ${C('caso.comensales')} comensales:</p>`;
+$('t-peso').innerHTML='<thead><tr><th>Forma</th><th class="n">Filas en el día</th><th class="n">Pesa en el día</th><th class="n">Pesa en un mes</th><th class="n">Pesa a '+C('caso.meses_de_retencion')+' meses</th><th class="n">Frente a hoy</th></tr></thead><tbody>'+F.map(f=>`<tr><td>${NOM[f]}</td><td class="n">${C(E(f,I1,'filas'))}</td><td class="n">${C(E(f,I1,'bytes'),'auto')}</td><td class="n">${C(E(f,IM,'bytes'),'auto')}</td><td class="n">${C(E(f,IA,'bytes'),'auto')}</td><td class="n">${f==='hoy'?'—':C('escenarios.'+f+'.frente_a_hoy.'+IA,'sp')}</td></tr>`).join('')+'</tbody>';
+$('barras').innerHTML='<p class="fuente">Lo que pesa a '+C('caso.meses_de_retencion')+' meses (cada barra, contra la de hoy):</p>'+F.map(f=>{const w=Math.max(get(E(f,IA,'bytes'))/get(E('hoy',IA,'bytes'))*100,0.4);return `<div class="barra"><span>${CORTO[f]}</span><div class="pista"><div class="lleno ${f==='hoy'?'hoy':''}" style="width:${w.toFixed(2)}%"></div></div><span class="n">${C(E(f,IA,'bytes'),'auto')}</span></div>`}).join('');
+
+const EXPL={
+ hoy:{que:'Lo que hace la app ahora: una fila por cada toque del comensal, con sus identificadores, la huella de red y el navegador.',como:'cam'},
+ contar_por_dia:{que:'En vez de una fila por toque, la base guarda un conteo por día, por tipo de toque y por platillo. Cada toque suma uno a su contador y no queda rastro de quién fue.',tabla:'evento_dia'},
+ cruda_7_dias_y_conteo:{que:'Las filas sueltas se guardan sólo unos días, para poder revisar qué pasó, y de todos los días queda además el conteo. Se paga el disco de «contar por día» y se sigue pagando el trabajo de escribir cada toque.'},
+ fila_por_visita:{que:'El teléfono arma una sola fila por comensal con cuántas veces entró y cuántos segundos estuvo en el menú, en un platillo y en la búsqueda, y la manda al terminar. Los filtros no van por comensal: sólo se cuentan por día (revelarían quién usa filtros, una pista sobre sus restricciones alimentarias).'},
+ fila_por_visita_y_platillo:{que:'Lo mismo, más un conteo diario de cuántas veces se abrió cada platillo, para no perder cuáles gustan.'}
+};
+function tablaContador(rows,pref){return '<div class="scroll"><table><thead><tr><th>Qué hizo</th><th>Platillo</th><th class="n">Veces</th></tr></thead><tbody>'+rows.map((r,k)=>`<tr><td>${C(pref+'.'+k+'.tipo','tipo')}</td><td>${C(pref+'.'+k+'.platillo','pl')}</td><td class="n">${C(pref+'.'+k+'.n')}</td></tr>`).join('')+'</tbody></table></div>'}
+function tablaFilaVisita(){const M=D.muestra_de_las_formas.fila_por_visita;return '<div class="scroll"><table><thead><tr><th>Comensal</th><th class="n">Veces en el menú</th><th class="n">Segundos en el menú</th><th class="n">Platillos abiertos</th><th class="n">Segundos en platillos</th><th class="n">Búsquedas</th><th class="n">Segundos buscando</th></tr></thead><tbody>'+M.map((r,k)=>{const q=`muestra_de_las_formas.fila_por_visita.${k}.`;return `<tr><td>${C(q+'comensal','t')}</td><td class="n">${C(q+'menu_n')}</td><td class="n">${C(q+'menu_seg')}</td><td class="n">${C(q+'platillo_n')}</td><td class="n">${C(q+'platillo_seg')}</td><td class="n">${C(q+'busqueda_n')}</td><td class="n">${C(q+'busqueda_seg')}</td></tr>`}).join('')+'</tbody></table></div>'}
+function comoSeVe(f){
+ const m=D.muestra_de_las_formas;const bf=m.bytes_por_fila;
+ if(f==='hoy')return `<p>Es la tabla de la sección anterior: una fila por cada toque de cada comensal. En promedio, cada fila pesa ${C('muestra_de_las_formas.bytes_por_fila.ev_hoy','d1')} bytes con sus índices. El día completo son ${C(E('hoy',I1,'filas'))} filas.</p>`;
+ if(f==='contar_por_dia')return `<p>Los mismos ${C('muestra_de_las_formas.fila_por_visita.length')} comensales de la primera mesa quedarían en estos contadores (una fila nueva sólo cuando el día aún no tenía ese tipo de toque o ese platillo):</p>${tablaContador(m.contar_por_dia,'muestra_de_las_formas.contar_por_dia')}<p class="fuente">Cada fila pesa ${C('muestra_de_las_formas.bytes_por_fila.evento_dia','d1')} bytes con su índice. En el día completo, los ${C('caso.visitas')} servicios caben en ${C(E('contar_por_dia',I1,'filas'))} filas.</p>`;
+ if(f==='cruda_7_dias_y_conteo')return `<p>Son las dos tablas anteriores a la vez: la de hoy, recortada a los últimos ${C('caso.dias_cruda')} días, y los contadores de «contar por día», de todos los días.</p><p class="fuente">En la primera noche pesa ${C('escenarios.cruda_7_dias_y_conteo.frente_a_hoy.'+I1,'sp')} frente a hoy (hay que escribir las dos); el ahorro llega cuando la parte cruda deja de crecer.</p>`;
+ if(f==='fila_por_visita')return `<p>Cada uno de los comensales de esa primera mesa dejaría una sola fila, armada en su teléfono:</p>${tablaFilaVisita()}<p class="fuente">Los usos de filtros de esa visita (${C('muestra_de_las_formas.filtros_de_la_visita')}) suman a un contador del día para todo el restaurante, sin decir de quién. Cada fila pesa ${C('muestra_de_las_formas.bytes_por_fila.visita_comensal','d1')} bytes con su índice.</p>`;
+ return `<p>La fila por comensal de la forma anterior (arriba) y, para no perder qué platillos gustan, este conteo del día:</p>${tablaContador(m.platillo_dia,'muestra_de_las_formas.platillo_dia')}<p class="fuente">Cada fila de conteo pesa ${C('muestra_de_las_formas.bytes_por_fila.platillo_dia','d1')} bytes con su índice; no dice cuál comensal vio qué.</p>`;
+}
+function trabajo(f){
+ const t=`trabajo_de_un_dia.${f}.`;
+ return `<div class="tres"><div class="dato"><b>${C(t+'viajes')}</b><span>viajes a la base en el día${f==='hoy'?'':' ('+C(t+'viajes_frente_a_hoy','sp')+' frente a hoy)'}</span></div><div class="dato"><b>${C(t+'filas_escritas')}</b><span>filas escritas${f==='hoy'?'':' ('+C(t+'filas_frente_a_hoy','sp')+')'}</span></div><div class="dato"><b>${C(t+'wal_bytes','auto')}</b><span>de bitácora de la base (WAL) en el día${f==='hoy'?'':' ('+C(t+'wal_frente_a_hoy','sp')+')'}</span></div></div>`+(D.trabajo_de_un_dia[f].contadores_actualizados?`<p class="fuente">Además, ${C(t+'contadores_actualizados')} de esas escrituras actualizan un contador que ya existía: la base deja la versión anterior de la fila hasta que pasa su limpieza automática. Y un contador muy usado se vuelve una fila «caliente»: varios teléfonos al mismo tiempo se turnan para sumarle.</p>`:'');
+}
+$('escenarios').innerHTML=F.map(f=>`<div class="tarjeta"><h3>${NOM[f]} ${f==='hoy'?'<span class="etiqueta hoy">lo que hay hoy</span>':''}</h3><p>${EXPL[f].que}</p><h3 style="font-size:18px">Cómo se ve</h3>${comoSeVe(f)}<h3 style="font-size:18px">Cuánto pesa</h3><div class="tres"><div class="dato"><b>${C(E(f,I1,'bytes'),'auto')}</b><span>en el día${f==='hoy'?'':' ('+C('escenarios.'+f+'.frente_a_hoy.'+I1,'sp')+')'}</span></div><div class="dato"><b>${C(E(f,IM,'bytes'),'auto')}</b><span>en un mes</span></div><div class="dato"><b>${C(E(f,IA,'bytes'),'auto')}</b><span>a ${C('caso.meses_de_retencion')} meses</span></div></div><h3 style="font-size:18px">Cuánto trabajo cuesta (un día en régimen)</h3>${trabajo(f)}</div>`).join('');
+
+/* ---------- preguntas ---------- */
+const PREG=[
+ ['platillos_mas_vistos','Cuáles son los platillos más vistos',f=>{const v=get('preguntas.platillos_mas_vistos.'+f);return v?`${C('preguntas.platillos_mas_vistos.'+f+'.0.nombre','t')} (${C('preguntas.platillos_mas_vistos.'+f+'.0.veces')})`:null}],
+ ['mesas_que_escanean','Cuántas visitas de mesa distintas escanean',f=>get('preguntas.mesas_que_escanean.'+f)==null?null:C('preguntas.mesas_que_escanean.'+f)],
+ ['comensales_que_escanean','Cuántos comensales escanean',f=>get('preguntas.comensales_que_escanean.'+f)==null?null:C('preguntas.comensales_que_escanean.'+f),{contar_por_dia:'cuenta escaneos, no personas'}],
+ ['comensales_que_buscan','Cuántos comensales usan la búsqueda',f=>get('preguntas.comensales_que_buscan.'+f)==null?null:C('preguntas.comensales_que_buscan.'+f),{contar_por_dia:'cuenta búsquedas, no personas'}],
+ ['veces_que_se_usaron_filtros','Cuántas veces se usaron los filtros',f=>get('preguntas.veces_que_se_usaron_filtros.'+f)==null?null:C('preguntas.veces_que_se_usaron_filtros.'+f)],
+ ['platillos_vistos_por_comensal','Cuántos platillos abre cada comensal, en promedio',f=>get('preguntas.platillos_vistos_por_comensal.'+f)==null?null:C('preguntas.platillos_vistos_por_comensal.'+f,'d1')],
+ ['hora_de_mas_escaneos','A qué hora escanean más',f=>{const v=get('preguntas.hora_de_mas_escaneos.'+f);return v?`${C('preguntas.hora_de_mas_escaneos.'+f+'.hora','h')} (${C('preguntas.hora_de_mas_escaneos.'+f+'.escaneos')})`:null}],
+ ['navegadores','Con qué navegador entran',f=>{const v=get('preguntas.navegadores.'+f);return v?`${C('preguntas.navegadores.'+f+'.0.familia','fam')} (${C('preguntas.navegadores.'+f+'.0.escaneos')})`:null}],
+ ['comensales_que_miran_un_platillo','Cuántos miran al menos un platillo',f=>get('preguntas.comensales_que_miran_un_platillo.'+f)==null?null:C('preguntas.comensales_que_miran_un_platillo.'+f)],
+ ['comensales_que_miran_y_piden','De los que miran un platillo, cuántos piden (une con la operación)',f=>get('preguntas.comensales_que_miran_y_piden.'+f)==null?null:C('preguntas.comensales_que_miran_y_piden.'+f)],
+ ['segundos_en_el_menu','Cuánto tiempo pasa cada comensal en el menú',f=>get('preguntas.segundos_en_el_menu.'+f)==null?null:'sí (lo mide el teléfono)']
+];
+$('t-preguntas').innerHTML='<thead><tr><th>Pregunta</th>'+F.map(f=>`<th>${CORTO[f]}</th>`).join('')+'</tr></thead><tbody>'+PREG.map(([q,t,fn,aprox])=>`<tr><td>${t}</td>`+F.map(f=>{const c=fn(f);if(c==null)return '<td class="no">no se puede</td>';const a=aprox&&aprox[f];return a?`<td class="aprox">${c}<br><small>${a}</small></td>`:`<td class="si">${c}</td>`}).join('')+'</tr>').join('')+'</tbody>';
+$('preguntas-nota').innerHTML=`Cuando un comensal mira o busca más de una vez, «contar por día» no distingue personas de toques. Las cifras de platillos más vistos y de uso de filtros salen igual de todas las formas que las guardan: lo que cambia es qué más se puede preguntar con ellas. La pregunta «cuántas mesas» se contesta de todos modos con la operación: ese día fueron ${C('metricas_del_dia.sesiones')} visitas de mesa.`;
+$('sql').innerHTML=Object.entries(D.preguntas_sql).map(([q,por])=>`<p><b>${esc(q)}</b></p>`+Object.entries(por).map(([f,s])=>`<pre>${esc(f)}:\n${esc(s)}</pre>`).join('')).join('');
+
+/* ---------- métricas ---------- */
+$('met-txt').innerHTML=`<p>El PRD (§3) fija cinco métricas del piloto y una de guardarraíl. El plan vigente las diseñó sobre los eventos: el criterio AC-24.1 lista el escaneo y la confirmación de la orden entre los eventos que se anotan, AC-24.3 pide una consulta interna con M1 a M5 por restaurante y rango de fechas, y la tarea T-4.6 planea esas consultas «con eventos sembrados».</p>
+<p><b>Todas se pueden calcular desde la operación</b> (las mesas, los comensales, las órdenes y las comandas), que se guarda de todos modos. La tabla dice cómo para cada una. Pasar T-4.6 a la operación sería parte de la decisión de Calvin y cambiaría esa tarea. Lo que sólo da la analítica de toques es lo de la sección anterior (qué platillos se ven, cuánto se busca), que no es una métrica del PRD.</p>`;
+$('t-met').innerHTML=`<thead><tr><th>Métrica</th><th>Qué mide</th><th>Cómo se calcula desde la operación</th><th>Qué dice el plan vigente</th><th class="n">Valor del día simulado</th></tr></thead><tbody>
+<tr><td>M1 Tasa de escaneo</td><td>Escaneos únicos entre mesas servidas</td><td>Los comensales que entraron (cada uno queda como participante de una visita de mesa) entre las mesas servidas, un dato del restaurante que Carta no tiene.</td><td>AC-24.1 pone el escaneo entre los eventos. Con «contar por día» el escaneo sólo se cuenta, no se distingue a cada persona.</td><td class="n">${C('metricas_del_dia.sesiones')} visitas de mesa y ${C('metricas_del_dia.comensales')} comensales (falta el denominador)</td></tr>
+<tr><td>M2 Activación de realidad aumentada</td><td>Sesiones que abren un modelo en tres dimensiones</td><td>No existe en la v1 (sin tres dimensiones ni realidad aumentada).</td><td>—</td><td class="n">—</td></tr>
+<tr><td>M3 Tasa de orden</td><td>Sesiones que confirman orden entre sesiones que escanean</td><td>Visitas de mesa con comanda entre visitas de mesa.</td><td>AC-24.1 pone la confirmación entre los eventos, pero hoy no se anota.</td><td class="n">${C('metricas_del_dia.sesiones_con_comanda')} de ${C('metricas_del_dia.sesiones')} (${C('metricas_del_dia.tasa_de_orden','pct')}; resultado del sorteo con un ${C('supuestos.visitas_que_piden.valor','pct')} supuesto)</td></tr>
+<tr><td>M4 Cambio del ticket promedio</td><td>Ticket de mesas con Carta frente a mesas sin Carta</td><td>Total de las comandas entre visitas que piden; las mesas sin Carta son datos del restaurante.</td><td>T-4.6 lo lista junto con M1 a M3 y G1.</td><td class="n">${C('metricas_del_dia.ticket_por_mesa','pesos')} por visita que pide (falta la comparación)</td></tr>
+<tr><td>M5 Retención del piloto</td><td>Restaurantes que siguen activos a las seis semanas</td><td>Visitas de mesa por semana de cada restaurante.</td><td>AC-24.3 la incluye; T-4.6 no la nombra.</td><td class="n">un día no alcanza</td></tr>
+<tr><td>G1 Tiempo de carga del menú</td><td>Qué tan rápido se ve el menú en un teléfono con datos móviles</td><td>No sale de la operación: se mide con el guion de rendimiento del frontend.</td><td>T-4.6 lo lista; ningún evento de hoy lo mide.</td><td class="n">—</td></tr></tbody>`;
+
+/* ---------- capacidad ---------- */
+const CAP=D.capacidad;
+$('cab-txt').innerHTML=`<p>El modelo de capacidad del repositorio calcula cuántos restaurantes caben en el volumen de ${C('capacidad.volumen_gb')} GB que se paga hoy. Aquí se le pasa lo medido para un restaurante como La Ceiba: sus sesiones y órdenes durante ${C('retencion_de_03.sesiones_meses')} meses y su analítica durante ${C('retencion_de_03.analitica_meses')} (03 §7), con cada forma de guardar la analítica. <b>Hoy la analítica es ${C('capacidad.formas.hoy.parte_analitica_vigente','pct')} del disco de un restaurante</b>; el resto son sesiones y órdenes, que ninguna de estas propuestas toca. En la entrada, en cambio, la analítica es ${C('resumen.parte_analitica_del_dia','pct')} de lo que escribe <i>un día</i>: un día sólo suma lo de ese día, mientras que en el disco las sesiones y órdenes se guardan ${C('retencion_de_03.sesiones_meses')} meses y la analítica ${C('retencion_de_03.analitica_meses')}. Y esas cifras suponen la retención de 03 §7, <b>que hoy nadie ejecuta</b>: sin purga, cada mes suma lo mismo para siempre.</p>
+<p>La operación incluye las tablas de la visita, las claves de reintento de confirmar y llamar al mesero (se borran a las ${C('idempotencia_de_contadores.retencion_horas')} horas, así que pesan un día y no crecen) y las marcas de tiempo del ciclo de la mesa (${C('operacion.marca_ciclo_filas')} en el día, una por visita; las demás marcas llegan con T-3.8 y todavía nada las escribe).</p>
+<p><b>No es el mismo «caben» de otros informes.</b> En recursos y palancas §4 (y en CLAUDE.md) aparece «caben ${C('referencias_capacidad.restaurantes')} restaurantes»: allí es el promedio de una mezcla de planes, gratuitos y de paga, de ${C('referencias_capacidad.mb_por_restaurante','d1')} MB por restaurante, con la política de 03 §7. Aquí ${C('capacidad.formas.hoy.caben_vigente')} es un solo restaurante mediano ya en régimen, con ${C('retencion_de_03.sesiones_meses')} meses de operación y ${C('retencion_de_03.analitica_meses')} de analítica. Aquél responde «cuántos restaurantes registrados caben en total»; éste, «cuánto cambia la analítica en un restaurante como La Ceiba». No se comparan entre sí.</p><p>Para el piloto de la meta del PRD (hasta ${C('resumen.pilotos_de_la_meta_del_prd')} restaurantes) el disco no aprieta: ${C('resumen.pilotos_de_la_meta_del_prd')} restaurantes como éste ocuparían ${C('resumen.disco_de_10_restaurantes_como_la_ceiba_hoy_mb','mbn')} con la analítica de hoy.</p>`;
+$('t-cab').innerHTML='<thead><tr><th>Forma</th><th class="n">Analítica a '+C('caso.meses_de_retencion')+' meses</th><th class="n">Sesiones y órdenes a '+C('retencion_de_03.sesiones_meses')+' meses</th><th class="n">Disco por restaurante</th><th class="n">Caben con la retención de 03 §7 (que hoy nadie ejecuta)</th><th class="n">Caben si todos guardaran '+H30+' días (propuesta aparte, pensada para el plan gratuito; aquí sólo para comparar)</th></tr></thead><tbody>'+F.map(f=>{const q='capacidad.formas.'+f+'.';return `<tr><td>${NOM[f]}</td><td class="n">${C(q+'mb_analitica_13_meses','mb')}</td><td class="n">${C(q+'mb_operacion_vigente','mb')}</td><td class="n">${C(q+'mb_por_restaurante_vigente','mb')}</td><td class="n">${C(q+'caben_vigente')}</td><td class="n">${C(q+'caben_30_dias')}</td></tr>`}).join('')+'</tbody>';
+$('peor-txt').innerHTML=`<p>La carta de La Ceiba tiene ${C('caso.platillos_en_el_menu')} platillos, así que sus contadores diarios son pocos. Los contadores crecen con el tamaño de la carta: en el peor caso, cada platillo se ve todos los días. Con los topes de los planes del modelo:</p>`;
+$('t-peor').innerHTML='<thead><tr><th>Plan</th><th class="n">Platillos</th><th class="n">Filas al día, como máximo</th><th class="n">Pesa a '+C('caso.meses_de_retencion')+' meses</th><th class="n">Caben con la retención de 03 §7</th><th class="n">Caben si todos guardaran '+H30+' días</th></tr></thead><tbody>'+[['chef','Chef (gratis)'],['master_chef','Master Chef']].map(([k,n])=>{const q='capacidad.peor_caso_contar_por_dia.'+k+'.';return `<tr><td>${n}</td><td class="n">${C(q+'platillos_del_tope')}</td><td class="n">${C(q+'filas_por_dia')}</td><td class="n">${C(q+'mb_13_meses','mb')}</td><td class="n">${C(q+'caben_vigente')}</td><td class="n">${C(q+'caben_30_dias')}</td></tr>`}).join('')+'</tbody>';
+
+/* ---------- reglas y documentos ---------- */
+$('reg-txt').innerHTML=`<p>«Analytics del restaurante» está en la lista de lo que <b>no se construye</b> en la v1: la analítica es para medir el piloto, no un panel para el dueño. Ninguna de estas formas cambia eso. En todas, los identificadores de comensal son anónimos y la regla 10 (sin datos personales ni sensibles del comensal en el servidor) se cumple; lo que cambia es cuánto de él se guarda.</p>`;
+$('t-reg').innerHTML=`<thead><tr><th>Forma</th><th>03 §7 (retención de datos)</th><th>¿Pide ADR?</th><th>Regla 10: sin datos personales del comensal</th></tr></thead><tbody>
+<tr><td>${NOM.hoy}</td><td>Hoy no se cumple: nada agrega ni purga la tabla.</td><td>No. Falta construir la agregación y la purga que el documento ya promete.</td><td>Cumple: huella de red revuelta cada día y familia de navegador de una lista cerrada.</td></tr>
+<tr><td>${NOM.contar_por_dia}</td><td>Cambia 03 §7: la analítica deja de ser filas y pasa a ser conteos; los ${C('retencion_de_03.analitica_meses')} meses se vuelven meses de conteos.</td><td>Sí: cambia el contrato de analítica (los documentos de palancas y de disco por registro lo marcan así). Además hay que decidir cómo no contar dos veces un lote que el teléfono reintenta (la petición de Calvin del 12 de noviembre, nota de T-4.6): un contador suma otra vez, a menos que se guarden los identificadores de los lotes recientes.</td><td>La mejor de las cuatro: no queda nada por comensal ni huella de red.</td></tr>
+<tr><td>${NOM.cruda_7_dias_y_conteo}</td><td>Cambia 03 §7: ${C('caso.dias_cruda')} días de filas y ${C('retencion_de_03.analitica_meses')} meses de conteos.</td><td>Sí.</td><td>Igual que hoy durante esos ${C('caso.dias_cruda')} días; después, como «contar por día».</td></tr>
+<tr><td>${NOM.fila_por_visita}</td><td>Cambia 03 §7: una fila por comensal y visita, no por toque.</td><td>Sí: nuevo contrato entre el teléfono y el servidor (una sola llamada al terminar). Un reintento no duplica: la fila ya existe y se ignora.</td><td>Con cuidado: es una fila de comportamiento por comensal anónimo. Se evita guardar por comensal los filtros, y se deja de guardar la huella de red.</td></tr>
+<tr><td>${NOM.fila_por_visita_y_platillo}</td><td>Igual que la anterior, más conteos por platillo.</td><td>Sí.</td><td>Igual que la anterior; el conteo por platillo no dice de quién es.</td></tr></tbody>`;
+
+/* ---------- recomendación ---------- */
+const Rn=f=>C('escenarios.'+f+'.frente_a_hoy.'+IA,'sp');
+$('rec-txt').innerHTML=`<p><b>Guardar la analítica como conteos por día («contar por día»), y escribirlo en un ADR antes de construirlo.</b></p>
+<p><b>Qué gana y qué pierde cada una, en una línea.</b> <i>Contar por día</i>: gana ${Rn('contar_por_dia')} de peso a ${C('caso.meses_de_retencion')} meses y ${C('trabajo_de_un_dia.contar_por_dia.wal_frente_a_hoy','sp')} de bitácora; no baja los viajes (${C('trabajo_de_un_dia.contar_por_dia.viajes_frente_a_hoy','sp')}) ni las filas escritas (${C('trabajo_de_un_dia.contar_por_dia.filas_frente_a_hoy','sp')}), no distingue personas y, sola, cuenta dos veces un lote reintentado. <i>Fila por visita</i>: gana ${Rn('fila_por_visita')} de peso, ${C('trabajo_de_un_dia.fila_por_visita.viajes_frente_a_hoy','sp')} de viajes, ${C('trabajo_de_un_dia.fila_por_visita.filas_frente_a_hoy','sp')} de filas escritas y ${C('trabajo_de_un_dia.fila_por_visita.wal_frente_a_hoy','sp')} de bitácora, y no duplica un reintento; pierde los platillos vistos y supone que el ${C('supuestos.telefonos_que_alcanzan_a_mandar_la_fila.valor','pct')} de los teléfonos alcanza a mandar su fila, algo que no se ha medido. En disco quedan casi igual: caben ${C('capacidad.formas.contar_por_dia.caben_vigente')} con la primera y ${C('capacidad.formas.fila_por_visita.caben_vigente')} con la segunda.</p>
+<ul class="l"><li><b>Cumple la intención de 03 §7 (agregar), pero adelanta la agregación al primer día.</b> 03 §7 pide «${T('retencion_de_03.analitica_accion')}» a los ${C('retencion_de_03.analitica_meses')} meses y hoy nada lo hace: la tabla crece ${C('capacidad.crecimiento_de_hoy_por_mes_mb','mb')} al mes para siempre. «Contar por día» agrega desde el primer día: la analítica a ${C('caso.meses_de_retencion')} meses baja de ${C(E('hoy',IA,'bytes'),'auto')} a ${C(E('contar_por_dia',IA,'bytes'),'auto')} (${Rn('contar_por_dia')}). Por eso cambia 03 §7 y pide ADR.</li>
+<li><b>Responde lo que el piloto necesita.</b> Con los contadores quedan los platillos más vistos, cuánto se busca y se filtra y cuántos platillos abre un comensal en promedio. Se pierde saber <i>quién</i> hizo qué, la hora y el navegador. Todas las métricas M1 a M5 se pueden calcular desde la operación (tabla de métricas); pasar T-4.6 de eventos a operación forma parte de esta decisión y cambiaría esa tarea.</li>
+<li><b>Es la que menos guarda del comensal</b> (regla 10, de no guardar datos personales del comensal): ni huella de red ni navegador ni identificador por comensal.</li>
+<li><b>Su límite es la carta:</b> con una carta de ${C('capacidad.peor_caso_contar_por_dia.master_chef.platillos_del_tope')} platillos pesa ${C('capacidad.peor_caso_contar_por_dia.master_chef.mb_13_meses','mb')} a ${C('caso.meses_de_retencion')} meses, todavía lejos de lo de hoy.</li>
+<li><b>Riesgo: el lote repetido.</b> Calvin pidió el 12 de noviembre (pregunta 17, nota de T-4.6) un identificador único por lote para descartar repeticiones. Un contador suma otra vez si el teléfono reintenta un lote; la fila por visita, con «si ya existe, no hacer nada», no. Para contadores habría que guardar los identificadores de los lotes de las últimas ${C('idempotencia_de_contadores.retencion_horas')} horas. Medido: son ${C('idempotencia_de_contadores.filas_que_se_guardan')} filas, ${C('idempotencia_de_contadores.bytes_que_se_guardan','auto')} (${C('idempotencia_de_contadores.bytes_por_lote','d1')} bytes por lote); cuesta ${C('idempotencia_de_contadores.viajes_de_mas_frente_a_contar','sp')} de viajes y ${C('idempotencia_de_contadores.bitacora_de_mas_frente_a_contar','sp')} de bitácora frente a «contar por día» sin ellos, y aun así ${C('trabajo_de_un_dia.contar_por_dia_con_ids.wal_frente_a_hoy','sp')} de bitácora frente a hoy. Falta medir el borrado periódico de esos identificadores y los reintentos reales (datos por conseguir).</li></ul>
+<p><b>Lo que ninguna forma de analítica resuelve:</b> lo que más pesa en el disco son las sesiones y órdenes, y eso lo decide el historial (una decisión aparte, pensada para el plan gratuito; antes de sacar cuentas hay que mirar la mezcla de planes en recursos y palancas §4).</p>`;
+$('rec-alt').innerHTML=`<p><b>Si lo que más preocupa es el trabajo, no el disco:</b> la fila por visita es la que baja los viajes y la bitácora, es a prueba de reintentos y deja saber qué hizo cada comensal. Su costo: depende de que el teléfono alcance a mandarla al cerrar, y es una fila de comportamiento por persona anónima. <b>No conviene</b> «lo crudo unos días y el conteo»: ahorra disco pero escribe más que hoy (${C('trabajo_de_un_dia.cruda_7_dias_y_conteo.viajes_frente_a_hoy','sp')} viajes y ${C('trabajo_de_un_dia.cruda_7_dias_y_conteo.wal_frente_a_hoy','sp')} de bitácora).</p><p class="fuente">Es la lectura de la investigación con lo medido aquí. Los datos que faltan para confirmarla están en la sección de abajo.</p>`;
+
+/* ---------- método ---------- */
+$('m-metodo').innerHTML=[
+ `Se creó una base de datos nueva, con el mismo esquema que producción, y se llenó con los datos de La Ceiba.`,
+ `Un servicio completo de La Ceiba se corrió contra la app de verdad: los comensales entran, el teléfono manda sus lotes de analítica y las mesas piden. Las filas de hoy son las que escribió la app.`,
+ `Con el mismo comportamiento se escribieron los días de cada propuesta, con identificadores fijos. La copia de «hoy» se comparó con lo que escribió la app, columna por columna salvo los identificadores y la hora (${[0,1,2,3,4,5,6,7,8,9].map(i=>T('camino_real.replica.columnas_comparadas.'+i)).join(', ')}): son las mismas ${C('camino_real.replica.filas_replica')} filas, pesan lo mismo y hay las mismas ${C('camino_real.replica.ips_distintas_real')} huellas de red distintas. Si no hubieran coincidido el guion se habría detenido.`,
+ `El espacio se midió contando, tras una limpieza, lo que ocupa cada fila y cada entrada de índice. Se midió con ${C('caso.dias_por_mes')} días y con ${C('caso.dias_de_retencion')} días (${C('caso.meses_de_retencion')} meses), sin extrapolar.`,
+ `El trabajo se midió en el día ${C('caso.dia_en_regimen')}, con la base ya llena de los ${C('caso.dias_por_mes')} días anteriores: una escritura confirmada por solicitud, contando viajes, filas y la bitácora de la base.`,
+ `Dos corridas del guion dan el mismo resultado salvo la bitácora de la base, que varía menos de ${C('determinismo.tolerancia_wal','pct1')} entre corridas (dentro de una misma corrida, la mayor diferencia entre dos repeticiones fue ${C('determinismo.variacion_maxima_wal','pct2')}).`
+].map(s=>`<li>${s}</li>`).join('');
+$('m-tec').innerHTML=[
+ `Base <code>carta_test_analitica_&lt;n&gt;</code> (nombre único, no se borra), migrada con <code>alembic upgrade head</code> y sembrada con <code>scripts/seed.py</code>.`,
+ `Camino real: <code>httpx</code> sobre <code>ASGITransport</code> (<code>/p/sesion/entrar</code>, <code>/p/eventos</code>, <code>/p/orden/items</code>, <code>/p/orden/confirmar</code>); los lotes los arma la regla de <code>cola.ts</code> (un temporizador desde el primer evento en cola).`,
+ `Espacio: tras <code>VACUUM FULL</code> y <code>REINDEX</code>, suma de las tuplas del montón (largo redondeado al múltiplo de ocho más el puntero de línea) y de las entradas de las hojas de cada índice; no cuenta el encabezado de página ni los nodos internos.`,
+ `Trabajo: <code>pg_walinspect</code>, sólo los registros de las transacciones propias y sin imágenes de página completa (dependen de cada cuánto corre un punto de control, no del escenario). Cada forma se escribe dos veces sobre copias iguales y el guion se detiene si la bitácora difiere en más de la tolerancia o si cambian los viajes o las filas. <code>python docs/research/2026-12-06-analitica-caso-real.py --comparar a.json b.json</code> compara dos corridas.`,
+ `Capacidad: <code>cabenEnVolumen</code> de <code>2026-11-14-modelo-de-escenarios.mjs</code> con el escalón «${C('capacidad.escalon','t')}».`,
+ `Modelo del repositorio: ${C('capacidad.modelo_del_repositorio.mb_mes_eventos_mediano','mb2')} de analítica al mes para el perfil mediano; aquí se midieron ${C(E('hoy',IM,'bytes'),'auto')} (la diferencia sale de que el caso tiene su propia carta y su propio comportamiento).`,
+ T('medido_con')
+].map(s=>`<li>${s}</li>`).join('');
+$('m-no').innerHTML=[
+ 'La carga con muchos teléfonos a la vez: aquí las solicitudes son una tras otra, así que no se midió la espera por un contador muy usado.',
+ 'El trabajo del procesador del servidor y el tiempo de cada solicitud: sólo se midieron viajes, filas y bitácora.',
+ 'Una parte de la bitácora que depende de cada cuánto la base guarda un punto de revisión: no es del escenario y no se cuenta.',
+ 'Los reintentos reales de lotes del teléfono y el costo de borrar cada hora los identificadores de lotes recientes.',
+ 'Cuántos teléfonos pierden su fila al cerrarse el navegador antes de mandarla, en las dos formas de fila por visita (aquí se supone que ninguno).',
+ 'La base donde corre Carta de verdad: todo se midió en una base local con el mismo esquema.'
+].map(s=>`<li>${s}</li>`).join('');
+$('m-datos').innerHTML=Object.entries(D.supuestos).map(([k,s])=>`<li><b>${typeof s.valor==='number'?C('supuestos.'+k+'.valor',s.valor<=1?'pct':Number.isInteger(s.valor)?'n':'d1'):T('supuestos.'+k+'.valor')}</b>: ${T('supuestos.'+k+'.origen')}. <i>Dato real:</i> ${T('supuestos.'+k+'.como_conseguirlo')}.</li>`).join('');
+$('pie').innerHTML='Generado por <code>docs/research/2026-12-06-analitica-caso-real.py</code> ('+T('version')+'). Cada cifra de la página sale de los datos de la medición y el comprobador lo verifica.';
+function T(p){return `<span class="c" data-j="${p}" data-f="t">${md(get(p))}</span>`}
+}
+</script>
