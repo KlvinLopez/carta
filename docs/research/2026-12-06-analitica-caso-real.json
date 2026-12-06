@@ -1,0 +1,1379 @@
+{
+ "version": "2026-12-06-r1",
+ "medido_con": "PostgreSQL 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1), esquema 0004_ciclo_de_la_mesa, base desechable creada y migrada por este guion; Python 3.12",
+ "caso": {
+  "restaurante": "La Ceiba (datos de desarrollo de scripts/seed.py)",
+  "platillos_en_el_menu": 21,
+  "mesas": 8,
+  "visitas": 60,
+  "comensales": 156,
+  "comensales_por_visita": 2.6,
+  "visitas_por_mesa": 7.5,
+  "minutos_por_visita": 50,
+  "dias_por_mes": 30,
+  "meses_de_retencion": 13,
+  "dias_de_retencion": 390,
+  "dia_en_regimen": 30,
+  "dias_cruda": 7,
+  "fuente_de_las_visitas": "Perfil «mediano» del simulador de uso del repositorio (visitas por día y comensales por mesa, el valor más probable)",
+  "segundos_del_temporizador": 5,
+  "dias_historial_propuesto": 30
+ },
+ "supuestos": {
+  "visitas_dia": {
+   "valor": 60,
+   "origen": "documento: perfil «mediano» del simulador de uso (el valor más probable de visitas por día); por 30 días son 1,800 al mes, las de los informes de disco de noviembre",
+   "como_conseguirlo": "contar las visitas de mesa por día del primer restaurante de paga del piloto"
+  },
+  "comensales_por_mesa": {
+   "valor": 2.6,
+   "origen": "documento: perfil «mediano» del simulador de uso (el valor más probable de comensales por mesa); se reparte en mesas de 2 y de 3 comensales (3 de cada 5 con 3)",
+   "como_conseguirlo": "promedio de comensales por visita de mesa en el piloto"
+  },
+  "platillos_vistos_por_comensal": {
+   "valor": "1 a 3, parejo",
+   "origen": "supuesto: con un escaneo y una apertura del menú por comensal da cerca de 11 anotaciones por visita, parecido a las 10 que usan los informes de disco de noviembre",
+   "como_conseguirlo": "contar los platillos abiertos por comensal en los primeros días del piloto"
+  },
+  "busca": {
+   "valor": 0.25,
+   "origen": "supuesto sin fuente",
+   "como_conseguirlo": "proporción de comensales que buscan al menos una vez"
+  },
+  "usa_filtros": {
+   "valor": 0.15,
+   "origen": "supuesto sin fuente",
+   "como_conseguirlo": "proporción de comensales que usan algún filtro"
+  },
+  "visitas_que_piden": {
+   "valor": 0.7,
+   "origen": "supuesto sin fuente (la meta M3 del PRD es ≥ 25 %; aquí sólo hace falta que haya comandas para responder las preguntas)",
+   "como_conseguirlo": "visitas con comanda entre todas las visitas, por restaurante"
+  },
+  "platillos_por_orden": {
+   "valor": "1 a 3 por comensal, uno de cada uno",
+   "origen": "supuesto",
+   "como_conseguirlo": "platillos por orden en el piloto"
+  },
+  "popularidad_de_platillos": {
+   "valor": "proporcional a 1 ÷ (puesto)",
+   "origen": "supuesto: unos pocos platillos concentran las vistas (ley de Zipf); sólo para que «los más vistos» tenga un orden",
+   "como_conseguirlo": "platillos abiertos por platillo en el piloto"
+  },
+  "tiempo_en_el_menu": {
+   "valor": "de 1 a 4 minutos por comensal",
+   "origen": "supuesto; sólo lo usa la fila por visita (los segundos no existen en el contrato de hoy)",
+   "como_conseguirlo": "el teléfono debe medirlo: hoy no existe"
+  },
+  "visitas_al_dia_siguiente": {
+   "valor": "los 30 días de un mes y los 390 días de 13 meses son iguales en cantidad, con un sorteo distinto cada día",
+   "origen": "supuesto: sin día de la semana ni temporada",
+   "como_conseguirlo": "visitas por día de la semana del primer restaurante del piloto"
+  },
+  "telefonos_que_alcanzan_a_mandar_la_fila": {
+   "valor": 1.0,
+   "origen": "supuesto optimista para las propuestas de fila por visita (el teléfono manda su fila al terminar)",
+   "como_conseguirlo": "comparar las filas por visita con los comensales que entraron ese día"
+  }
+ },
+ "camino_real": {
+  "peticiones": {
+   "entrar": 156,
+   "eventos": 528,
+   "items": 260,
+   "confirmar": 125
+  },
+  "tipos_de_evento_que_deja": {
+   "dish_view": 311,
+   "filter": 29,
+   "menu_view": 156,
+   "scan": 156,
+   "search": 44
+  },
+  "costo": {
+   "registrar_scan": {
+    "solicitudes": 156,
+    "viajes": 468,
+    "filas": 156,
+    "commits": 156,
+    "set_local": 312,
+    "lecturas": 0,
+    "escrituras": 156
+   },
+   "registrar_lote": {
+    "solicitudes": 528,
+    "viajes": 2433,
+    "filas": 540,
+    "commits": 528,
+    "set_local": 1056,
+    "lecturas": 839,
+    "escrituras": 538
+   }
+  },
+  "filas_en_la_base": 696,
+  "ips_distintas": 154,
+  "muestra": [
+   {
+    "id": 1,
+    "tipo": "scan",
+    "mesa": 1,
+    "platillo": null,
+    "navegador": "ios-chrome",
+    "largo_ip_hash": 64,
+    "propiedades": "{}",
+    "comensal": "comensal 1",
+    "sesion": "visita 1"
+   },
+   {
+    "id": 2,
+    "tipo": "scan",
+    "mesa": 1,
+    "platillo": null,
+    "navegador": "ios-chrome",
+    "largo_ip_hash": 64,
+    "propiedades": "{}",
+    "comensal": "comensal 2",
+    "sesion": "visita 1"
+   },
+   {
+    "id": 3,
+    "tipo": "scan",
+    "mesa": 1,
+    "platillo": null,
+    "navegador": "ios-chrome",
+    "largo_ip_hash": 64,
+    "propiedades": "{}",
+    "comensal": "comensal 3",
+    "sesion": "visita 1"
+   },
+   {
+    "id": 4,
+    "tipo": "menu_view",
+    "mesa": 1,
+    "platillo": null,
+    "navegador": "ios-chrome",
+    "largo_ip_hash": 64,
+    "propiedades": "{}",
+    "comensal": "comensal 1",
+    "sesion": "visita 1"
+   },
+   {
+    "id": 5,
+    "tipo": "dish_view",
+    "mesa": 1,
+    "platillo": "Guacamole de la casa",
+    "navegador": "ios-chrome",
+    "largo_ip_hash": 64,
+    "propiedades": "{}",
+    "comensal": "comensal 1",
+    "sesion": "visita 1"
+   },
+   {
+    "id": 6,
+    "tipo": "search",
+    "mesa": 1,
+    "platillo": null,
+    "navegador": "ios-chrome",
+    "largo_ip_hash": 64,
+    "propiedades": "{}",
+    "comensal": "comensal 1",
+    "sesion": "visita 1"
+   },
+   {
+    "id": 7,
+    "tipo": "menu_view",
+    "mesa": 1,
+    "platillo": null,
+    "navegador": "ios-chrome",
+    "largo_ip_hash": 64,
+    "propiedades": "{}",
+    "comensal": "comensal 2",
+    "sesion": "visita 1"
+   },
+   {
+    "id": 8,
+    "tipo": "filter",
+    "mesa": 1,
+    "platillo": null,
+    "navegador": "ios-chrome",
+    "largo_ip_hash": 64,
+    "propiedades": "{}",
+    "comensal": "comensal 2",
+    "sesion": "visita 1"
+   },
+   {
+    "id": 9,
+    "tipo": "dish_view",
+    "mesa": 1,
+    "platillo": "Tuétanos a la leña",
+    "navegador": "ios-chrome",
+    "largo_ip_hash": 64,
+    "propiedades": "{}",
+    "comensal": "comensal 2",
+    "sesion": "visita 1"
+   },
+   {
+    "id": 10,
+    "tipo": "dish_view",
+    "mesa": 1,
+    "platillo": "Guacamole de la casa",
+    "navegador": "ios-chrome",
+    "largo_ip_hash": 64,
+    "propiedades": "{}",
+    "comensal": "comensal 2",
+    "sesion": "visita 1"
+   },
+   {
+    "id": 11,
+    "tipo": "menu_view",
+    "mesa": 1,
+    "platillo": null,
+    "navegador": "ios-chrome",
+    "largo_ip_hash": 64,
+    "propiedades": "{}",
+    "comensal": "comensal 3",
+    "sesion": "visita 1"
+   },
+   {
+    "id": 12,
+    "tipo": "dish_view",
+    "mesa": 1,
+    "platillo": "Tostadas de atún",
+    "navegador": "ios-chrome",
+    "largo_ip_hash": 64,
+    "propiedades": "{}",
+    "comensal": "comensal 3",
+    "sesion": "visita 1"
+   },
+   {
+    "id": 13,
+    "tipo": "dish_view",
+    "mesa": 1,
+    "platillo": "Tuétanos a la leña",
+    "navegador": "ios-chrome",
+    "largo_ip_hash": 64,
+    "propiedades": "{}",
+    "comensal": "comensal 3",
+    "sesion": "visita 1"
+   }
+  ],
+  "replica": {
+   "filas_reales": 696,
+   "filas_replica": 696,
+   "bytes_montón_real": 147912,
+   "bytes_montón_replica": 147912,
+   "mismos_tipos": true,
+   "mismas_llaves": true
+  }
+ },
+ "tipos_de_evento_de_la_v1": [
+  "scan",
+  "menu_view",
+  "dish_view",
+  "search",
+  "filter",
+  "item_add",
+  "item_remove",
+  "order_confirm",
+  "order_unconfirm",
+  "session_ready",
+  "waiter_call",
+  "staff_attend",
+  "staff_serve",
+  "dish_sold_out"
+ ],
+ "retencion_de_03": {
+  "analitica_meses": 13,
+  "analitica_accion": "agregación diaria y purga",
+  "sesiones_meses": 24
+ },
+ "formas": [
+  "hoy",
+  "contar_por_dia",
+  "cruda_7_dias_y_conteo",
+  "fila_por_visita",
+  "fila_por_visita_y_platillo"
+ ],
+ "escenarios": {
+  "hoy": {
+   "por_instante": {
+    "1": {
+     "filas": 696,
+     "bytes": 233512,
+     "por_tabla": {
+      "ev_hoy": {
+       "filas": 696,
+       "bytes_montón": 147912,
+       "bytes_indices": 85600,
+       "bytes": 233512,
+       "indices": {
+        "ev_hoy_mesa_id_idx": 4424,
+        "ev_hoy_miembro_id_idx": 8872,
+        "ev_hoy_pkey": 13920,
+        "ev_hoy_platillo_id_idx": 4896,
+        "ev_hoy_restaurante_id_ocurrido_en_idx": 24484,
+        "ev_hoy_sesion_id_idx": 6064,
+        "ev_hoy_tipo_ocurrido_en_idx": 22940
+       }
+      }
+     }
+    },
+    "30": {
+     "filas": 20686,
+     "bytes": 6911360,
+     "por_tabla": {
+      "ev_hoy": {
+       "filas": 20686,
+       "bytes_montón": 4393248,
+       "bytes_indices": 2518112,
+       "bytes": 6911360,
+       "indices": {
+        "ev_hoy_mesa_id_idx": 129352,
+        "ev_hoy_miembro_id_idx": 266536,
+        "ev_hoy_pkey": 413720,
+        "ev_hoy_platillo_id_idx": 128432,
+        "ev_hoy_restaurante_id_ocurrido_en_idx": 720020,
+        "ev_hoy_sesion_id_idx": 179616,
+        "ev_hoy_tipo_ocurrido_en_idx": 680436
+       }
+      }
+     }
+    },
+    "390": {
+     "filas": 267699,
+     "bytes": 89456336,
+     "por_tabla": {
+      "ev_hoy": {
+       "filas": 267699,
+       "bytes_montón": 56848900,
+       "bytes_indices": 32607436,
+       "bytes": 89456336,
+       "indices": {
+        "ev_hoy_mesa_id_idx": 1672168,
+        "ev_hoy_miembro_id_idx": 3462144,
+        "ev_hoy_pkey": 5353980,
+        "ev_hoy_platillo_id_idx": 1658568,
+        "ev_hoy_restaurante_id_ocurrido_en_idx": 9323388,
+        "ev_hoy_sesion_id_idx": 2329352,
+        "ev_hoy_tipo_ocurrido_en_idx": 8807836
+       }
+      }
+     }
+    }
+   },
+   "bytes_por_visita": 3891.866666666667,
+   "bytes_por_comensal": 1496.871794871795,
+   "filas_por_visita": 11.6,
+   "frente_a_hoy": {
+    "1": 0.0,
+    "30": 0.0,
+    "390": 0.0
+   }
+  },
+  "contar_por_dia": {
+   "por_instante": {
+    "1": {
+     "filas": 25,
+     "bytes": 3200,
+     "por_tabla": {
+      "evento_dia": {
+       "filas": 25,
+       "bytes_montón": 1900,
+       "bytes_indices": 1300,
+       "bytes": 3200,
+       "indices": {
+        "evento_dia_pkey": 1300
+       }
+      }
+     }
+    },
+    "30": {
+     "filas": 749,
+     "bytes": 95872,
+     "por_tabla": {
+      "evento_dia": {
+       "filas": 749,
+       "bytes_montón": 56924,
+       "bytes_indices": 38948,
+       "bytes": 95872,
+       "indices": {
+        "evento_dia_pkey": 38948
+       }
+      }
+     }
+    },
+    "390": {
+     "filas": 9736,
+     "bytes": 1246208,
+     "por_tabla": {
+      "evento_dia": {
+       "filas": 9736,
+       "bytes_montón": 739936,
+       "bytes_indices": 506272,
+       "bytes": 1246208,
+       "indices": {
+        "evento_dia_pkey": 506272
+       }
+      }
+     }
+    }
+   },
+   "bytes_por_visita": 53.333333333333336,
+   "bytes_por_comensal": 20.512820512820515,
+   "filas_por_visita": 0.4166666666666667,
+   "frente_a_hoy": {
+    "1": -0.9862962074754188,
+    "30": -0.9861283452171498,
+    "390": -0.9860690918528119
+   }
+  },
+  "cruda_7_dias_y_conteo": {
+   "por_instante": {
+    "1": {
+     "filas": 721,
+     "bytes": 236712,
+     "por_tabla": {
+      "ev_hoy": {
+       "filas": 696,
+       "bytes_montón": 147912,
+       "bytes_indices": 85600,
+       "bytes": 233512,
+       "indices": {
+        "ev_hoy_mesa_id_idx": 4424,
+        "ev_hoy_miembro_id_idx": 8872,
+        "ev_hoy_pkey": 13920,
+        "ev_hoy_platillo_id_idx": 4896,
+        "ev_hoy_restaurante_id_ocurrido_en_idx": 24484,
+        "ev_hoy_sesion_id_idx": 6064,
+        "ev_hoy_tipo_ocurrido_en_idx": 22940
+       }
+      },
+      "evento_dia": {
+       "filas": 25,
+       "bytes_montón": 1900,
+       "bytes_indices": 1300,
+       "bytes": 3200,
+       "indices": {
+        "evento_dia_pkey": 1300
+       }
+      }
+     }
+    },
+    "30": {
+     "filas": 5556,
+     "bytes": 1703676,
+     "por_tabla": {
+      "ev_hoy": {
+       "filas": 4807,
+       "bytes_montón": 1020676,
+       "bytes_indices": 587128,
+       "bytes": 1607804,
+       "indices": {
+        "ev_hoy_mesa_id_idx": 30184,
+        "ev_hoy_miembro_id_idx": 62016,
+        "ev_hoy_pkey": 96140,
+        "ev_hoy_platillo_id_idx": 30168,
+        "ev_hoy_restaurante_id_ocurrido_en_idx": 168268,
+        "ev_hoy_sesion_id_idx": 41816,
+        "ev_hoy_tipo_ocurrido_en_idx": 158536
+       }
+      },
+      "evento_dia": {
+       "filas": 749,
+       "bytes_montón": 56924,
+       "bytes_indices": 38948,
+       "bytes": 95872,
+       "indices": {
+        "evento_dia_pkey": 38948
+       }
+      }
+     }
+    },
+    "390": {
+     "filas": 14543,
+     "bytes": 2854012,
+     "por_tabla": {
+      "ev_hoy": {
+       "filas": 4807,
+       "bytes_montón": 1020676,
+       "bytes_indices": 587128,
+       "bytes": 1607804,
+       "indices": {
+        "ev_hoy_mesa_id_idx": 30184,
+        "ev_hoy_miembro_id_idx": 62016,
+        "ev_hoy_pkey": 96140,
+        "ev_hoy_platillo_id_idx": 30168,
+        "ev_hoy_restaurante_id_ocurrido_en_idx": 168268,
+        "ev_hoy_sesion_id_idx": 41816,
+        "ev_hoy_tipo_ocurrido_en_idx": 158536
+       }
+      },
+      "evento_dia": {
+       "filas": 9736,
+       "bytes_montón": 739936,
+       "bytes_indices": 506272,
+       "bytes": 1246208,
+       "indices": {
+        "evento_dia_pkey": 506272
+       }
+      }
+     }
+    }
+   },
+   "bytes_por_visita": 3945.2,
+   "bytes_por_comensal": 1517.3846153846155,
+   "filas_por_visita": 12.016666666666667,
+   "frente_a_hoy": {
+    "1": 0.013703792524581093,
+    "30": -0.7534962728030373,
+    "390": -0.9680960329070486
+   }
+  },
+  "fila_por_visita": {
+   "por_instante": {
+    "1": {
+     "filas": 157,
+     "bytes": 20056,
+     "por_tabla": {
+      "visita_comensal": {
+       "filas": 156,
+       "bytes_montón": 11856,
+       "bytes_indices": 8112,
+       "bytes": 19968,
+       "indices": {
+        "visita_comensal_pkey": 8112
+       }
+      },
+      "filtro_dia": {
+       "filas": 1,
+       "bytes_montón": 52,
+       "bytes_indices": 36,
+       "bytes": 88,
+       "indices": {
+        "filtro_dia_pkey": 36
+       }
+      }
+     }
+    },
+    "30": {
+     "filas": 4710,
+     "bytes": 601680,
+     "por_tabla": {
+      "visita_comensal": {
+       "filas": 4680,
+       "bytes_montón": 355680,
+       "bytes_indices": 243360,
+       "bytes": 599040,
+       "indices": {
+        "visita_comensal_pkey": 243360
+       }
+      },
+      "filtro_dia": {
+       "filas": 30,
+       "bytes_montón": 1560,
+       "bytes_indices": 1080,
+       "bytes": 2640,
+       "indices": {
+        "filtro_dia_pkey": 1080
+       }
+      }
+     }
+    },
+    "390": {
+     "filas": 61230,
+     "bytes": 7821840,
+     "por_tabla": {
+      "visita_comensal": {
+       "filas": 60840,
+       "bytes_montón": 4623840,
+       "bytes_indices": 3163680,
+       "bytes": 7787520,
+       "indices": {
+        "visita_comensal_pkey": 3163680
+       }
+      },
+      "filtro_dia": {
+       "filas": 390,
+       "bytes_montón": 20280,
+       "bytes_indices": 14040,
+       "bytes": 34320,
+       "indices": {
+        "filtro_dia_pkey": 14040
+       }
+      }
+     }
+    }
+   },
+   "bytes_por_visita": 334.26666666666665,
+   "bytes_por_comensal": 128.56410256410257,
+   "filas_por_visita": 2.6166666666666667,
+   "frente_a_hoy": {
+    "1": -0.9141114803521875,
+    "30": -0.9129433280859339,
+    "390": -0.9125624818794278
+   }
+  },
+  "fila_por_visita_y_platillo": {
+   "por_instante": {
+    "1": {
+     "filas": 178,
+     "bytes": 22784,
+     "por_tabla": {
+      "visita_comensal": {
+       "filas": 156,
+       "bytes_montón": 11856,
+       "bytes_indices": 8112,
+       "bytes": 19968,
+       "indices": {
+        "visita_comensal_pkey": 8112
+       }
+      },
+      "platillo_dia": {
+       "filas": 22,
+       "bytes_montón": 1672,
+       "bytes_indices": 1144,
+       "bytes": 2816,
+       "indices": {
+        "platillo_dia_pkey": 1144
+       }
+      }
+     }
+    },
+    "30": {
+     "filas": 5339,
+     "bytes": 683392,
+     "por_tabla": {
+      "visita_comensal": {
+       "filas": 4680,
+       "bytes_montón": 355680,
+       "bytes_indices": 243360,
+       "bytes": 599040,
+       "indices": {
+        "visita_comensal_pkey": 243360
+       }
+      },
+      "platillo_dia": {
+       "filas": 659,
+       "bytes_montón": 50084,
+       "bytes_indices": 34268,
+       "bytes": 84352,
+       "indices": {
+        "platillo_dia_pkey": 34268
+       }
+      }
+     }
+    },
+    "390": {
+     "filas": 69406,
+     "bytes": 8883968,
+     "por_tabla": {
+      "visita_comensal": {
+       "filas": 60840,
+       "bytes_montón": 4623840,
+       "bytes_indices": 3163680,
+       "bytes": 7787520,
+       "indices": {
+        "visita_comensal_pkey": 3163680
+       }
+      },
+      "platillo_dia": {
+       "filas": 8566,
+       "bytes_montón": 651016,
+       "bytes_indices": 445432,
+       "bytes": 1096448,
+       "indices": {
+        "platillo_dia_pkey": 445432
+       }
+      }
+     }
+    }
+   },
+   "bytes_por_visita": 379.73333333333335,
+   "bytes_por_comensal": 146.05128205128204,
+   "filas_por_visita": 2.966666666666667,
+   "frente_a_hoy": {
+    "1": -0.902428997224982,
+    "30": -0.9011204741179739,
+    "390": -0.900689337421555
+   }
+  }
+ },
+ "trabajo_de_un_dia": {
+  "hoy": {
+   "viajes_frente_a_hoy": 0.0,
+   "wal_frente_a_hoy": 0.0,
+   "filas_frente_a_hoy": 0.0,
+   "solicitudes": 691,
+   "transacciones": 691,
+   "viajes": 2927,
+   "filas_escritas": 698,
+   "contadores_nuevos": 0,
+   "contadores_actualizados": 0,
+   "wal_registros": 6365,
+   "wal_bytes": 582192,
+   "por_clase": {
+    "scan": {
+     "viajes": 468,
+     "filas": 156,
+     "n": 156
+    },
+    "lote": {
+     "viajes": 2459,
+     "filas": 542,
+     "n": 535
+    },
+    "fila": {
+     "viajes": 0,
+     "filas": 0,
+     "n": 0
+    }
+   },
+   "viajes_por_visita": 48.78333333333333,
+   "filas_por_visita": 11.633333333333333,
+   "transacciones_por_visita": 11.516666666666667,
+   "wal_bytes_por_visita": 9703.2,
+   "wal_bytes_por_mes": 17465760
+  },
+  "contar_por_dia": {
+   "viajes_frente_a_hoy": 0.0,
+   "wal_frente_a_hoy": -0.7386944513150301,
+   "filas_frente_a_hoy": 0.0,
+   "solicitudes": 691,
+   "transacciones": 691,
+   "viajes": 2927,
+   "filas_escritas": 698,
+   "contadores_nuevos": 25,
+   "contadores_actualizados": 673,
+   "wal_registros": 2741,
+   "wal_bytes": 152130,
+   "por_clase": {
+    "scan": {
+     "viajes": 468,
+     "filas": 156,
+     "n": 156
+    },
+    "lote": {
+     "viajes": 2459,
+     "filas": 542,
+     "n": 535
+    },
+    "fila": {
+     "viajes": 0,
+     "filas": 0,
+     "n": 0
+    }
+   },
+   "viajes_por_visita": 48.78333333333333,
+   "filas_por_visita": 11.633333333333333,
+   "transacciones_por_visita": 11.516666666666667,
+   "wal_bytes_por_visita": 2535.5,
+   "wal_bytes_por_mes": 4563900
+  },
+  "cruda_7_dias_y_conteo": {
+   "viajes_frente_a_hoy": 0.23607789545609847,
+   "wal_frente_a_hoy": 0.22074504630774716,
+   "filas_frente_a_hoy": 1.0,
+   "solicitudes": 691,
+   "transacciones": 691,
+   "viajes": 3618,
+   "filas_escritas": 1396,
+   "contadores_nuevos": 25,
+   "contadores_actualizados": 673,
+   "wal_registros": 8413,
+   "wal_bytes": 710708,
+   "por_clase": {
+    "scan": {
+     "viajes": 624,
+     "filas": 312,
+     "n": 156
+    },
+    "lote": {
+     "viajes": 2994,
+     "filas": 1084,
+     "n": 535
+    },
+    "fila": {
+     "viajes": 0,
+     "filas": 0,
+     "n": 0
+    }
+   },
+   "viajes_por_visita": 60.3,
+   "filas_por_visita": 23.266666666666666,
+   "transacciones_por_visita": 11.516666666666667,
+   "wal_bytes_por_visita": 11845.133333333333,
+   "wal_bytes_por_mes": 21321240
+  },
+  "fila_por_visita": {
+   "viajes_frente_a_hoy": -0.7782712675093952,
+   "wal_frente_a_hoy": -0.9110946217055542,
+   "filas_frente_a_hoy": -0.7406876790830945,
+   "solicitudes": 156,
+   "transacciones": 156,
+   "viajes": 649,
+   "filas_escritas": 181,
+   "contadores_nuevos": 1,
+   "contadores_actualizados": 24,
+   "wal_registros": 677,
+   "wal_bytes": 51760,
+   "por_clase": {
+    "scan": {
+     "viajes": 0,
+     "filas": 0,
+     "n": 0
+    },
+    "lote": {
+     "viajes": 0,
+     "filas": 0,
+     "n": 0
+    },
+    "fila": {
+     "viajes": 649,
+     "filas": 181,
+     "n": 156
+    }
+   },
+   "viajes_por_visita": 10.816666666666666,
+   "filas_por_visita": 3.0166666666666666,
+   "transacciones_por_visita": 2.6,
+   "wal_bytes_por_visita": 862.6666666666666,
+   "wal_bytes_por_mes": 1552800
+  },
+  "fila_por_visita_y_platillo": {
+   "viajes_frente_a_hoy": -0.6802186539118551,
+   "wal_frente_a_hoy": -0.8276187237200099,
+   "filas_frente_a_hoy": -0.2836676217765043,
+   "solicitudes": 156,
+   "transacciones": 156,
+   "viajes": 936,
+   "filas_escritas": 500,
+   "contadores_nuevos": 22,
+   "contadores_actualizados": 322,
+   "wal_registros": 1429,
+   "wal_bytes": 100359,
+   "por_clase": {
+    "scan": {
+     "viajes": 0,
+     "filas": 0,
+     "n": 0
+    },
+    "lote": {
+     "viajes": 0,
+     "filas": 0,
+     "n": 0
+    },
+    "fila": {
+     "viajes": 936,
+     "filas": 500,
+     "n": 156
+    }
+   },
+   "viajes_por_visita": 15.6,
+   "filas_por_visita": 8.333333333333334,
+   "transacciones_por_visita": 2.6,
+   "wal_bytes_por_visita": 1672.65,
+   "wal_bytes_por_mes": 3010770
+  }
+ },
+ "operacion": {
+  "bytes_por_dia": 217844,
+  "bytes_por_visita": 3630.733333333333,
+  "por_tabla": {
+   "sesion_grupal": {
+    "filas": 60,
+    "bytes": 13516
+   },
+   "miembro_sesion": {
+    "filas": 156,
+    "bytes": 36656
+   },
+   "orden_personal": {
+    "filas": 125,
+    "bytes": 22844
+   },
+   "item_orden": {
+    "filas": 260,
+    "bytes": 57572
+   },
+   "reparto_cargo": {
+    "filas": 260,
+    "bytes": 55156
+   },
+   "comanda": {
+    "filas": 48,
+    "bytes": 15600
+   },
+   "comanda_orden": {
+    "filas": 125,
+    "bytes": 16500
+   }
+  }
+ },
+ "metricas_del_dia": {
+  "sesiones": 60,
+  "comensales": 156,
+  "sesiones_con_comanda": 48,
+  "comandas": 48,
+  "total_de_comandas": 47805.0,
+  "ordenes_con_platillos": 125,
+  "tasa_de_orden": 0.8,
+  "ticket_por_mesa": 995.9375
+ },
+ "preguntas": {
+  "platillos_mas_vistos": {
+   "hoy": [
+    {
+     "nombre": "Guacamole de la casa",
+     "veces": 73
+    },
+    {
+     "nombre": "Tostadas de atún",
+     "veces": 47
+    },
+    {
+     "nombre": "Esquites con tuétano",
+     "veces": 30
+    }
+   ],
+   "contar_por_dia": [
+    {
+     "nombre": "Guacamole de la casa",
+     "veces": 73
+    },
+    {
+     "nombre": "Tostadas de atún",
+     "veces": 47
+    },
+    {
+     "nombre": "Esquites con tuétano",
+     "veces": 30
+    }
+   ],
+   "cruda_7_dias_y_conteo": [
+    {
+     "nombre": "Guacamole de la casa",
+     "veces": 73
+    },
+    {
+     "nombre": "Tostadas de atún",
+     "veces": 47
+    },
+    {
+     "nombre": "Esquites con tuétano",
+     "veces": 30
+    }
+   ],
+   "fila_por_visita": null,
+   "fila_por_visita_y_platillo": [
+    {
+     "nombre": "Guacamole de la casa",
+     "veces": 73
+    },
+    {
+     "nombre": "Tostadas de atún",
+     "veces": 47
+    },
+    {
+     "nombre": "Esquites con tuétano",
+     "veces": 30
+    }
+   ]
+  },
+  "mesas_que_escanean": {
+   "hoy": 60,
+   "contar_por_dia": null,
+   "cruda_7_dias_y_conteo": 60,
+   "fila_por_visita": null,
+   "fila_por_visita_y_platillo": null
+  },
+  "comensales_que_escanean": {
+   "hoy": 156,
+   "contar_por_dia": 156,
+   "cruda_7_dias_y_conteo": 156,
+   "fila_por_visita": 156,
+   "fila_por_visita_y_platillo": 156
+  },
+  "comensales_que_buscan": {
+   "hoy": 44,
+   "contar_por_dia": 44,
+   "cruda_7_dias_y_conteo": 44,
+   "fila_por_visita": 44,
+   "fila_por_visita_y_platillo": 44
+  },
+  "veces_que_se_usaron_filtros": {
+   "hoy": 29,
+   "contar_por_dia": 29,
+   "cruda_7_dias_y_conteo": 29,
+   "fila_por_visita": 29,
+   "fila_por_visita_y_platillo": 29
+  },
+  "platillos_vistos_por_comensal": {
+   "hoy": 1.9935897435897436,
+   "contar_por_dia": 1.9935897435897436,
+   "cruda_7_dias_y_conteo": 1.9935897435897436,
+   "fila_por_visita": 1.9935897435897436,
+   "fila_por_visita_y_platillo": 1.9935897435897436
+  },
+  "hora_de_mas_escaneos": {
+   "hoy": {
+    "hora": 14,
+    "escaneos": 26
+   },
+   "contar_por_dia": null,
+   "cruda_7_dias_y_conteo": {
+    "hora": 14,
+    "escaneos": 26
+   },
+   "fila_por_visita": null,
+   "fila_por_visita_y_platillo": null
+  },
+  "segundos_en_el_menu": {
+   "hoy": null,
+   "contar_por_dia": null,
+   "cruda_7_dias_y_conteo": null,
+   "fila_por_visita": 140.7051282051282,
+   "fila_por_visita_y_platillo": 140.7051282051282
+  },
+  "navegadores": {
+   "hoy": [
+    {
+     "familia": "android-chrome",
+     "escaneos": 44
+    },
+    {
+     "familia": "ios-safari",
+     "escaneos": 40
+    },
+    {
+     "familia": "ios-chrome",
+     "escaneos": 37
+    },
+    {
+     "familia": "samsung",
+     "escaneos": 35
+    }
+   ],
+   "contar_por_dia": null,
+   "cruda_7_dias_y_conteo": [
+    {
+     "familia": "android-chrome",
+     "escaneos": 44
+    },
+    {
+     "familia": "ios-safari",
+     "escaneos": 40
+    },
+    {
+     "familia": "ios-chrome",
+     "escaneos": 37
+    },
+    {
+     "familia": "samsung",
+     "escaneos": 35
+    }
+   ],
+   "fila_por_visita": null,
+   "fila_por_visita_y_platillo": null
+  },
+  "comensales_que_miran_un_platillo": {
+   "hoy": 156,
+   "contar_por_dia": null,
+   "cruda_7_dias_y_conteo": 156,
+   "fila_por_visita": 156,
+   "fila_por_visita_y_platillo": 156
+  },
+  "comensales_que_miran_y_piden": {
+   "hoy": 125,
+   "contar_por_dia": null,
+   "cruda_7_dias_y_conteo": 125,
+   "fila_por_visita": 125,
+   "fila_por_visita_y_platillo": 125
+  }
+ },
+ "preguntas_sql": {
+  "platillos_mas_vistos": {
+   "hoy": "select platillo_id, count(*) from ev_hoy where tipo = 'dish_view' and ocurrido_en::date = $1 group by 1",
+   "contar_por_dia": "select platillo_id, n from evento_dia where tipo = 3 and dia = $1",
+   "fila_por_visita_y_platillo": "select platillo_id, n from platillo_dia where tipo = 3 and dia = $1"
+  },
+  "mesas_que_escanean": {
+   "hoy": "select count(distinct sesion_id) from ev_hoy where tipo = 'scan' and ocurrido_en::date = $1"
+  },
+  "comensales_que_escanean": {
+   "hoy": "select count(distinct miembro_id) from ev_hoy where tipo = 'scan' and ocurrido_en::date = $1",
+   "contar_por_dia": "select coalesce(sum(n), 0) from evento_dia where tipo = 1 and dia = $1",
+   "fila_por_visita": "select count(*) from visita_comensal where dia = $1"
+  },
+  "comensales_que_buscan": {
+   "hoy": "select count(distinct miembro_id) from ev_hoy where tipo = 'search' and ocurrido_en::date = $1",
+   "contar_por_dia": "select coalesce(sum(n), 0) from evento_dia where tipo = 4 and dia = $1",
+   "fila_por_visita": "select count(*) from visita_comensal where dia = $1 and busqueda_n > 0"
+  },
+  "veces_que_se_usaron_filtros": {
+   "hoy": "select count(*) from ev_hoy where tipo = 'filter' and ocurrido_en::date = $1",
+   "contar_por_dia": "select coalesce(sum(n), 0) from evento_dia where tipo = 5 and dia = $1",
+   "fila_por_visita": "select coalesce(sum(n), 0) from filtro_dia where dia = $1",
+   "fila_por_visita_y_platillo": "select coalesce(sum(n), 0) from platillo_dia where tipo = 5 and dia = $1"
+  },
+  "platillos_vistos_por_comensal": {
+   "hoy": "select count(*) filter (where tipo = 'dish_view')::float8 / count(distinct miembro_id) from ev_hoy where ocurrido_en::date = $1",
+   "contar_por_dia": "select (select sum(n) from evento_dia where tipo = 3 and dia = $1)::float8 / (select sum(n) from evento_dia where tipo = 1 and dia = $1)",
+   "fila_por_visita": "select avg(platillo_n)::float8 from visita_comensal where dia = $1"
+  },
+  "hora_de_mas_escaneos": {
+   "hoy": "select extract(hour from ocurrido_en)::int as hora, count(*) from ev_hoy where tipo = 'scan' and ocurrido_en::date = $1 group by 1"
+  },
+  "segundos_en_el_menu": {
+   "fila_por_visita": "select avg(menu_seg)::float8 from visita_comensal where dia = $1"
+  },
+  "navegadores": {
+   "hoy": "select user_agent_fam, count(*) from ev_hoy where tipo = 'scan' and ocurrido_en::date = $1 group by 1"
+  },
+  "comensales_que_miran_un_platillo": {
+   "hoy": "select count(distinct miembro_id) from ev_hoy where tipo = 'dish_view' and ocurrido_en::date = $1",
+   "fila_por_visita": "select count(*) from visita_comensal where dia = $1 and platillo_n > 0"
+  },
+  "comensales_que_miran_y_piden": {
+   "hoy": "select count(distinct e.miembro_id) from ev_hoy e where e.tipo = 'dish_view' and e.ocurrido_en::date = $1\n                  and exists (select 1 from mapa_ids k join orden_personal o on o.miembro_id = k.real join item_orden i on i.orden_id = o.id\n                              where k.clase = 'miembro' and k.determinista = e.miembro_id)",
+   "fila_por_visita": "select count(*) from visita_comensal v where v.dia = $1 and v.platillo_n > 0\n                  and exists (select 1 from mapa_ids k join orden_personal o on o.miembro_id = k.real join item_orden i on i.orden_id = o.id\n                              where k.clase = 'miembro' and k.determinista = v.miembro_id)"
+  }
+ },
+ "capacidad": {
+  "volumen_gb": 5,
+  "escalon": "Con eventos, 2 procesos, Hobby",
+  "base_vacia_mb": 7.586319,
+  "mb_fijo": 0.174,
+  "modelo_del_repositorio": {
+   "mb_mes_eventos_mediano": 6.63,
+   "mb_mes_visitas_mediano": 6.88
+  },
+  "formas": {
+   "hoy": {
+    "mb_por_restaurante_vigente": 246.478016,
+    "caben_vigente": 20,
+    "mb_por_restaurante_30_dias": 13.62068,
+    "caben_30_dias": 366,
+    "mb_analitica_13_meses": 89.456336,
+    "mb_operacion_vigente": 156.84768,
+    "parte_analitica_vigente": 0.3629383969075765
+   },
+   "contar_por_dia": {
+    "mb_por_restaurante_vigente": 158.267888,
+    "caben_vigente": 31,
+    "mb_por_restaurante_30_dias": 6.805192,
+    "caben_30_dias": 733,
+    "mb_analitica_13_meses": 1.246208,
+    "mb_operacion_vigente": 156.84768,
+    "parte_analitica_vigente": 0.007874042016659753
+   },
+   "cruda_7_dias_y_conteo": {
+    "mb_por_restaurante_vigente": 159.87569200000002,
+    "caben_vigente": 31,
+    "mb_por_restaurante_30_dias": 8.412996,
+    "caben_30_dias": 593,
+    "mb_analitica_13_meses": 2.854012,
+    "mb_operacion_vigente": 156.84768,
+    "parte_analitica_vigente": 0.017851444233310962
+   },
+   "fila_por_visita": {
+    "mb_por_restaurante_vigente": 164.84352,
+    "caben_vigente": 30,
+    "mb_por_restaurante_30_dias": 7.311,
+    "caben_30_dias": 682,
+    "mb_analitica_13_meses": 7.82184,
+    "mb_operacion_vigente": 156.84768,
+    "parte_analitica_vigente": 0.047450090849795
+   },
+   "fila_por_visita_y_platillo": {
+    "mb_por_restaurante_vigente": 165.905648,
+    "caben_vigente": 30,
+    "mb_por_restaurante_30_dias": 7.3927119999999995,
+    "caben_30_dias": 675,
+    "mb_analitica_13_meses": 8.883968,
+    "mb_operacion_vigente": 156.84768,
+    "parte_analitica_vigente": 0.053548315606470484
+   }
+  },
+  "peor_caso_contar_por_dia": {
+   "chef": {
+    "platillos_del_tope": 50,
+    "filas_por_dia": 54,
+    "mb_13_meses": 2.69568,
+    "caben_vigente": 31,
+    "caben_30_dias": 721
+   },
+   "master_chef": {
+    "platillos_del_tope": 300,
+    "filas_por_dia": 304,
+    "mb_13_meses": 15.17568,
+    "caben_vigente": 28,
+    "caben_30_dias": 633
+   }
+  },
+  "operacion_mb_mes": 6.53532,
+  "crecimiento_de_hoy_por_mes_mb": 6.91136
+ },
+ "codigo_de_hoy": {
+  "archivos_que_nombran_la_tabla": [
+   "app/services/analitica.py"
+  ],
+  "borra_filas": false,
+  "lee_filas": false,
+  "endpoint_de_metricas": false,
+  "tipos_que_manda_el_telefono": [
+   "menu_view",
+   "dish_view",
+   "search",
+   "filter"
+  ],
+  "tipos_que_escribe_el_servidor": [
+   "scan"
+  ],
+  "tipos_que_se_escriben": 5
+ },
+ "resumen": {
+  "parte_analitica_del_dia": 0.5173565877046057,
+  "pilotos_de_la_meta_del_prd": 10,
+  "disco_de_10_restaurantes_como_la_ceiba_hoy_mb": 2464.78016
+ },
+ "camino_real_por_visita": {
+  "solicitudes_de_analitica": 11.4,
+  "viajes": 48.35,
+  "filas_escritas": 11.6,
+  "transacciones": 11.4,
+  "eventos_por_lote": 1.0227272727272727,
+  "eventos_por_comensal": 4.461538461538462,
+  "eventos_por_visita": 11.6
+ },
+ "muestra_de_las_formas": {
+  "contar_por_dia": [
+   {
+    "tipo": "scan",
+    "platillo": null,
+    "n": 3
+   },
+   {
+    "tipo": "menu_view",
+    "platillo": null,
+    "n": 3
+   },
+   {
+    "tipo": "dish_view",
+    "platillo": "Guacamole de la casa",
+    "n": 2
+   },
+   {
+    "tipo": "dish_view",
+    "platillo": "Tostadas de atún",
+    "n": 1
+   },
+   {
+    "tipo": "dish_view",
+    "platillo": "Tuétanos a la leña",
+    "n": 2
+   },
+   {
+    "tipo": "search",
+    "platillo": null,
+    "n": 1
+   },
+   {
+    "tipo": "filter",
+    "platillo": null,
+    "n": 1
+   }
+  ],
+  "fila_por_visita": [
+   {
+    "comensal": "comensal 1",
+    "menu_n": 1,
+    "menu_seg": 102,
+    "platillo_n": 1,
+    "platillo_seg": 28,
+    "busqueda_n": 1,
+    "busqueda_seg": 13
+   },
+   {
+    "comensal": "comensal 2",
+    "menu_n": 1,
+    "menu_seg": 192,
+    "platillo_n": 2,
+    "platillo_seg": 74,
+    "busqueda_n": 0,
+    "busqueda_seg": 0
+   },
+   {
+    "comensal": "comensal 3",
+    "menu_n": 1,
+    "menu_seg": 114,
+    "platillo_n": 2,
+    "platillo_seg": 70,
+    "busqueda_n": 0,
+    "busqueda_seg": 0
+   }
+  ],
+  "filtros_de_la_visita": 1,
+  "platillo_dia": [
+   {
+    "tipo": "dish_view",
+    "platillo": "Guacamole de la casa",
+    "n": 2
+   },
+   {
+    "tipo": "dish_view",
+    "platillo": "Tostadas de atún",
+    "n": 1
+   },
+   {
+    "tipo": "dish_view",
+    "platillo": "Tuétanos a la leña",
+    "n": 2
+   },
+   {
+    "tipo": "filter",
+    "platillo": null,
+    "n": 1
+   }
+  ],
+  "bytes_por_fila": {
+   "ev_hoy": 335.5057471264368,
+   "evento_dia": 128.0,
+   "visita_comensal": 128.0,
+   "filtro_dia": 88.0,
+   "platillo_dia": 128.0
+  }
+ },
+ "comparacion_del_21_de_noviembre": [
+  {
+   "forma": "hoy",
+   "bytes_analitica": 4824,
+   "bytes_total": 9028,
+   "frente_a_hoy": 0.0
+  },
+  {
+   "forma": "contar_por_dia",
+   "bytes_analitica": 1024,
+   "bytes_total": 5228,
+   "frente_a_hoy": -0.7877280265339967
+  },
+  {
+   "forma": "fila_por_visita",
+   "bytes_analitica": 384,
+   "bytes_total": 4588,
+   "frente_a_hoy": -0.9203980099502488
+  },
+  {
+   "forma": "fila_mas_platillo_y_filtros_por_dia",
+   "bytes_analitica": 1024,
+   "bytes_total": 5228,
+   "frente_a_hoy": -0.7877280265339967
+  }
+ ],
+ "tablas_de_la_base_de_medicion": {
+  "ev_hoy": "create table ev_hoy (like evento_analitica including all)",
+  "evento_dia": "create table evento_dia (restaurante_id uuid not null, dia date not null, tipo smallint not null, platillo_id uuid not null, n integer not null,\n        primary key (restaurante_id, dia, tipo, platillo_id))",
+  "visita_comensal": "create table visita_comensal (restaurante_id uuid not null, dia date not null, miembro_id uuid not null,\n        menu_n smallint not null, menu_seg smallint not null, platillo_n smallint not null, platillo_seg smallint not null,\n        busqueda_n smallint not null, busqueda_seg smallint not null, primary key (restaurante_id, dia, miembro_id))",
+  "filtro_dia": "create table filtro_dia (restaurante_id uuid not null, dia date not null, n integer not null, primary key (restaurante_id, dia))",
+  "platillo_dia": "create table platillo_dia (restaurante_id uuid not null, dia date not null, tipo smallint not null, platillo_id uuid not null, n integer not null,\n        primary key (restaurante_id, dia, tipo, platillo_id))"
+ }
+}
