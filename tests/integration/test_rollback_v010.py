@@ -220,9 +220,19 @@ async def _datos_fase_3(conexion: AsyncConnection) -> tuple[dict[str, Any], dict
 
     b = ids["sesion_B"] = await sesion("B", "pagada", "cuenta_cerrada_en, pagada_en")
     ids["fer"] = await miembro(b, "Fer", "pagada", "cuenta_cerrada_en, pago_validado_en")
+    await conexion.execute(
+        text("UPDATE miembro_sesion SET pago_validado_por_personal_id = :p WHERE id = :m"),
+        {"p": persona, "m": ids["fer"]},
+    )
 
     c = ids["sesion_C"] = await sesion("C", "cerrada", "fin")
     ids["gil"] = await miembro(c, "Gil", "retirado", "retirado_en")
+    # Historial: una cuenta pagada de una mesa que ya terminó (conserva sus marcas, B2).
+    ids["hana"] = await miembro(c, "Hana", "pagada", "cuenta_cerrada_en, pago_validado_en")
+    await conexion.execute(
+        text("UPDATE miembro_sesion SET pago_validado_por_personal_id = :p WHERE id = :m"),
+        {"p": persona, "m": ids["hana"]},
+    )
     await platillo_cancelado(c, ids["gil"])
 
     d = ids["sesion_D"] = await sesion("D", "activa")
@@ -378,10 +388,10 @@ async def test_deja_solo_estados_de_0003_sin_chocar_y_la_segunda_corrida_no_camb
 
         resumen = await _correr_sql(e.motor)
         assert resumen == {
-            "sesiones_reabiertas": 2,  # A y B
-            "mesas_pagadas_reabiertas": 1,  # B
-            # Ana, Beto, Caro, Dani, Fer, Gil, los 11 que se fueron de D y los 10 de G.
-            "comensales_a_activo": 27,
+            "sesiones_reabiertas": 1,  # A
+            "mesas_pagadas_cerradas": 1,  # B, como «mesa limpia»
+            # Ana, Beto, Caro, Dani, Fer, Gil, Hana, los 11 que se fueron de D y los 10 de G.
+            "comensales_a_activo": 28,
             # D (12 filas, activa) y F (12, lista_para_enviar); G con 11 todavía no.
             "mesas_que_v010_vera_llenas": 2,
             # El de Ana; el de la mesa C, ya cerrada, no cuenta.
@@ -401,15 +411,22 @@ async def test_deja_solo_estados_de_0003_sin_chocar_y_la_segunda_corrida_no_camb
                 )
             ).all()
             assert repetidas == []
-            # Cada sesión que v0.1.0 ya entendía queda igual; las demás, exactamente `activa`.
+            # Cada sesión que v0.1.0 ya entendía queda igual; `pagada` pasa a `cerrada` (como
+            # «mesa limpia», enmienda de la ronda de T-3.8) y las demás, exactamente a `activa`.
             assert await _estados(conexion, "sesion_grupal") == {
-                sid: (estado if estado in conocidos_sesion else "activa")
+                sid: (
+                    estado
+                    if estado in conocidos_sesion
+                    else "cerrada"
+                    if estado == "pagada"
+                    else "activa"
+                )
                 for sid, estado in sesiones_antes.items()
             }
             esperado = dict(
                 zip(
                     "ABCDEFG",
-                    ("activa", "activa", "cerrada", "activa", "cancelada", "lista_para_enviar")
+                    ("activa", "cerrada", "cerrada", "activa", "cancelada", "lista_para_enviar")
                     + ("activa",),
                     strict=True,
                 )
@@ -423,7 +440,7 @@ async def test_deja_solo_estados_de_0003_sin_chocar_y_la_segunda_corrida_no_camb
                 for mid, estado in miembros_antes.items()
             }
             # Ninguna fila se borró.
-            assert len(await _estados(conexion, "miembro_sesion")) == len(miembros_antes) == 43
+            assert len(await _estados(conexion, "miembro_sesion")) == len(miembros_antes) == 44
             # Las marcas de la cuenta de Beto (pagada) y de la mesa B (pagada) se vacían, como
             # «reabrir cuenta» (nota (a) del code-review de T-3.22, decidida en T-3.8): con
             # ellas, la versión nueva le respondería «cuenta cerrada» a quien con v0.1.0 volvió
@@ -439,16 +456,33 @@ async def test_deja_solo_estados_de_0003_sin_chocar_y_la_segunda_corrida_no_camb
                 )
             ).one()
             assert tuple(marcas) == (True, True, True, 7200)
+            # La mesa B (pagada) quedó cerrada como «mesa limpia»: con su `fin` y la marca del
+            # sistema; conserva la hora en que se pagó.
             mesa_b = (
                 await conexion.execute(
                     text(
-                        "SELECT cuenta_cerrada_en IS NULL, pagada_en IS NULL FROM sesion_grupal "
-                        "WHERE id = :s"
+                        "SELECT fin IS NOT NULL, pagada_en IS NOT NULL, (SELECT count(*) "
+                        "FROM marca_ciclo WHERE sesion_id = :s AND paso = 'mesa_limpia' "
+                        "AND autor = 'sistema') FROM sesion_grupal WHERE id = :s"
                     ),
                     {"s": e.ids["sesion_B"]},
                 )
             ).one()
-            assert tuple(mesa_b) == (True, True)
+            assert tuple(mesa_b) == (True, True, 1)
+            # B2: quien pagó en una mesa que ya no está viva (Fer en B, Hana en C) conserva su
+            # pago y quién lo validó: es historial.
+            for nombre in ("fer", "hana"):
+                conserva = (
+                    await conexion.execute(
+                        text(
+                            "SELECT estado, pago_validado_en IS NOT NULL, "
+                            "pago_validado_por_personal_id IS NOT NULL, "
+                            "cuenta_cerrada_en IS NOT NULL FROM miembro_sesion WHERE id = :m"
+                        ),
+                        {"m": e.ids[nombre]},
+                    )
+                ).one()
+                assert tuple(conserva) == ("activo", True, True, True), nombre
             foto = await _foto(conexion)
 
         segunda = await _correr_sql(e.motor)
@@ -456,11 +490,18 @@ async def test_deja_solo_estados_de_0003_sin_chocar_y_la_segunda_corrida_no_camb
         assert segunda == {
             **resumen,
             "sesiones_reabiertas": 0,
-            "mesas_pagadas_reabiertas": 0,
+            "mesas_pagadas_cerradas": 0,
             "comensales_a_activo": 0,
         }
         async with e.motor.connect() as conexion:
             assert await _foto(conexion) == foto  # ni una fila reescrita (mismo xmin)
+            marcas_b = (
+                await conexion.execute(
+                    text("SELECT count(*) FROM marca_ciclo WHERE sesion_id = :s"),
+                    {"s": e.ids["sesion_B"]},
+                )
+            ).scalar_one()
+            assert marcas_b == 1  # la segunda corrida no deja otra marca
 
 
 async def _estados(conexion: AsyncConnection, tabla: str) -> dict[Any, str]:
@@ -484,9 +525,10 @@ async def test_el_codigo_de_hoy_reanuda_la_mesa_despues_del_paso_previo(url_bd: 
             nuevo = await servicio_sesion.entrar(sesion, e.codigos["A"])
             assert nuevo.sesion.id == e.ids["sesion_A"]
             assert nuevo.miembro.id not in {e.ids[n] for n in ("ana", "beto", "caro", "dani")}
-        # Y piden (nota (a) del code-review de T-3.22): Beto, que tenía la cuenta pagada, agrega
-        # un platillo; Fer, solo en la mesa B (pagada), confirma y sale su comanda
-        # (`enviar_si_todos_listos`).
+            e.ids["nuevo"] = nuevo.miembro.id
+        # Y piden (nota (a) del code-review de T-3.22): en la mesa A, reabierta, Beto (que tenía la
+        # cuenta pagada), Caro, Dani, Eli y quien acaba de entrar piden y confirman; con la orden de Ana, que ya estaba
+        # confirmada, sale la comanda de la ronda (`enviar_si_todos_listos`).
         async with e.motor.begin() as conexion:
             r = e.ids["restaurante"]
             categoria = await _insertar(
@@ -501,26 +543,19 @@ async def test_el_codigo_de_hoy_reanuda_la_mesa_despues_del_paso_previo(url_bd: 
                 r=r,
                 c=categoria,
             )
-
-        def invitado(nombre: str, mesa: str) -> Invitado:
-            return Invitado(
-                miembro_id=e.ids[nombre], sesion_id=e.ids[f"sesion_{mesa}"], restaurante_id=r
+        comanda = None
+        for nombre in ("beto", "caro", "dani", "eli", "nuevo"):
+            quien = Invitado(
+                miembro_id=e.ids[nombre], sesion_id=e.ids["sesion_A"], restaurante_id=r
             )
-
+            async with AsyncSession(e.motor, expire_on_commit=False) as sesion:
+                await orden.agregar(sesion, quien, platillo)
+                comanda = (await orden.confirmar(sesion, quien)).comanda_id
+        assert comanda is not None
+        # La mesa B, pagada y ya cerrada por el paso previo: quien escanea abre una mesa nueva.
         async with AsyncSession(e.motor, expire_on_commit=False) as sesion:
-            await orden.agregar(sesion, invitado("beto", "A"), platillo)
-        async with AsyncSession(e.motor, expire_on_commit=False) as sesion:
-            await orden.agregar(sesion, invitado("fer", "B"), platillo)
-            confirmada = await orden.confirmar(sesion, invitado("fer", "B"))
-            assert confirmada.comanda_id is not None
-        async with e.motor.connect() as conexion:
-            comandas = (
-                await conexion.execute(
-                    text("SELECT count(*) FROM comanda WHERE sesion_id = :s"),
-                    {"s": e.ids["sesion_B"]},
-                )
-            ).scalar_one()
-        assert comandas == 1
+            otra = await servicio_sesion.entrar(sesion, e.codigos["B"])
+            assert otra.sesion.id != e.ids["sesion_B"]
 
 
 # ---------------------------------------------------------------------------
@@ -617,7 +652,8 @@ async def test_v010_vuelve_a_entrar_a_la_mesa_solo_despues_del_paso_previo(
 
         despues = _entrar_con_v010(raiz_v010, e.url, a, b, d)
         assert despues[a] == {"sesion": str(e.ids["sesion_A"])}
-        assert despues[b] == {"sesion": str(e.ids["sesion_B"])}
+        # La mesa B estaba pagada: el paso previo la cerró y v0.1.0 abre una sesión nueva.
+        assert "sesion" in despues[b] and despues[b]["sesion"] != str(e.ids["sesion_B"])
         # Lo que el resumen avisa como `mesas_que_v010_vera_llenas`.
         assert despues[d] == {"error": "SESION_LLENA", "http": 409}
         async with e.motor.connect() as conexion:
@@ -632,5 +668,9 @@ def test_el_archivo_es_una_sola_sentencia_sin_borrar_nada() -> None:
     assert sql.count(";") == 1
     assert sql.rstrip().endswith(";")
     sin_comentarios = re.sub(r"--[^\n]*", "", sql)
-    for palabra in ("DELETE", "TRUNCATE", "DROP", "ALTER", "INSERT", "BEGIN", "COMMIT"):
+    for palabra in ("DELETE", "TRUNCATE", "DROP", "ALTER", "BEGIN", "COMMIT"):
         assert not re.search(rf"\b{palabra}\b", sin_comentarios, re.IGNORECASE), palabra
+    # La única inserción es la marca `mesa_limpia` de cada mesa pagada que cierra (enmienda de
+    # la ronda de T-3.8): `marca_ciclo` sólo crece, nunca se reescribe.
+    inserciones = re.findall(r"\bINSERT\s+INTO\s+(\w+)", sin_comentarios, re.IGNORECASE)
+    assert inserciones == ["marca_ciclo"]
