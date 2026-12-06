@@ -275,9 +275,22 @@ def test_compose_de_la_vm_es_valido_y_tiene_la_forma_acordada() -> None:
     entorno_respaldo = servicios["respaldo"]["environment"]
     assert "POSTGRES_PASSWORD" not in entorno_api and "RESPALDO_CLAVE_AGE" not in entorno_api
     assert "SECRET_KEY" not in entorno_respaldo and "ANTHROPIC_API_KEY" not in entorno_respaldo
-    assert {"DATABASE_URL", "SECRET_KEY", "ENTORNO", "WORKERS", "R2_URL_PUBLICA"} <= set(
-        entorno_api
-    )
+    assert {
+        "DATABASE_URL",
+        "SECRET_KEY",
+        "ENTORNO",
+        "WORKERS",
+        "R2_URL_PUBLICA",
+        "SECRETO_DEL_BORDE",  # T-2.8: sin ella la API no arranca fuera de desarrollo
+        # T-2.8, ronda 3, B2: la rotación del paso K.7 también en la VM.
+        "SECRETO_DEL_BORDE_NUEVO",
+    } <= set(entorno_api)
+    assert entorno_api["SECRETO_DEL_BORDE_NUEVO"] == "${SECRETO_DEL_BORDE_NUEVO:-}"
+    assert "SECRETO_DEL_BORDE" not in entorno_respaldo
+    assert "SECRETO_DEL_BORDE_NUEVO" not in entorno_respaldo
+    # Ronda 3, C3: `migracion` importa `Settings`, que valida R2, DOMINIO y el secreto del borde
+    # fuera de desarrollo; con menos variables que `api` fallaba y `api` nunca arrancaba.
+    assert servicios["migracion"]["environment"] == entorno_api
     assert {"DATABASE_URL", "RESPALDO_CLAVE_AGE", "RESPALDO_DIAS", "R2_BUCKET_PRIVADO"} <= set(
         entorno_respaldo
     )
@@ -674,3 +687,138 @@ def test_guias_de_despliegue_no_traen_secretos() -> None:
                 assert not VALOR_LARGO.search(PERMITIDOS.sub("", linea)), donde
             otras = set(re.findall(r"age1[a-z0-9]{50,}", linea)) - {LLAVE_PUBLICA_AGE}
             assert not otras, donde
+
+
+def test_caddy_no_registra_cabeceras_ni_el_codigo_de_mesa() -> None:
+    """T-2.8 (ronda 2, B4): el log de acceso de Caddy escribe todas las cabeceras salvo Cookie
+    y Authorization, y la URI entera. Se borran **todas** las cabeceras (la secreta del borde,
+    la IP del comensal en X-Forwarded-For, True-Client-Ip, Cf-Connecting-Ip y Cf-Pseudo-Ipv4, y
+    el Referer con la URL de la mesa) y la URI de la mesa se tacha como en `peticion.py`. Se
+    quedan `remote_ip` y `client_ip`, que 02 §12 permite. Validado con Caddy 2.11.9 (04 §11)."""
+    texto = (RAIZ / "deploy" / "vps" / "Caddyfile").read_text(encoding="utf-8")
+    sin_comentarios = "\n".join(linea.split("#", 1)[0] for linea in texto.splitlines())
+    assert "format json" not in sin_comentarios, "sin filtro, las cabeceras van al log"
+    assert "format filter" in sin_comentarios
+    assert "request>headers delete" in sin_comentarios
+    linea_uri = next(
+        linea.strip() for linea in sin_comentarios.splitlines() if "/m/<codigo>" in linea
+    )
+    patron, reemplazo = re.findall(r'"([^"]*)"', linea_uri)
+    assert reemplazo == "/m/<codigo>"
+    compilado = re.compile(patron.replace("(?is)", ""), re.IGNORECASE | re.DOTALL)
+    codigo = "AbCdEfGhIjKlMnOpQrStUv"
+    for uri in (f"/m/{codigo}/menu", f"//M/{codigo}?x=1", "/m", f"/m/{codigo}"):
+        assert compilado.sub(reemplazo, uri) == "/m/<codigo>", uri
+    for uri in ("/manifest.webmanifest", "/menu", "/api/v1/p/menu/la-ceiba", "/admin/m/x"):
+        assert compilado.sub(reemplazo, uri) == uri, uri
+
+
+def test_caddy_tacha_el_codigo_en_cualquier_segmento_como_peticion_py() -> None:
+    """T-2.8, ronda 3, C2: como `peticion.ruta_para_log`, además de `/m/…` se tacha cualquier
+    segmento de 22 caracteres de `token_urlsafe`. Las reglas de `multi_regexp` se aplican en
+    orden con la semántica de Go (`ReplaceAllString`, sin solapes), que aquí reproduce
+    `re.sub`; la segunda regla va dos veces para dos códigos seguidos. Validado con Caddy
+    2.11.9 (04 §11)."""
+    texto = (RAIZ / "deploy" / "vps" / "Caddyfile").read_text(encoding="utf-8")
+    sin_comentarios = "\n".join(linea.split("#", 1)[0] for linea in texto.splitlines())
+    bloque = sin_comentarios[sin_comentarios.index("request>uri multi_regexp {") :]
+    lineas = bloque.splitlines()[1:]
+    lineas = lineas[: next(i for i, linea in enumerate(lineas) if linea.strip() == "}")]
+    reglas = [re.findall(r'"([^"]*)"', linea) for linea in lineas]
+    assert all(linea.strip().startswith("regexp ") for linea in lineas)
+    assert len(reglas) == 3
+
+    def tachar(uri: str) -> str:
+        for patron, reemplazo in reglas:
+            # Caddy escribe `${1}`; Python, `\g<1>`. `(?is)` va en las banderas.
+            compilado = re.compile(patron.replace("(?is)", ""), re.IGNORECASE | re.DOTALL)
+            uri = compilado.sub(reemplazo.replace("${1}", r"\g<1>"), uri)
+        return uri
+
+    codigo = "AbCdEfGhIjKlMnOpQrStUv"
+    assert tachar(f"/api/v1/p/x/{codigo}") == "/api/v1/p/x/<codigo>"
+    assert tachar(f"/api/v1/p/x/{codigo}/y?z=1") == "/api/v1/p/x/<codigo>/y?z=1"
+    assert tachar(f"/a/{codigo}/{codigo}/{codigo}?q") == "/a/<codigo>/<codigo>/<codigo>?q"
+    assert tachar(f"/m/{codigo}/menu") == "/m/<codigo>"
+    for intacta in ("/api/v1/p/menu/la-ceiba", f"/api/v1/p/x/{codigo}xx", "/manifest.webmanifest"):
+        assert tachar(intacta) == intacta, intacta
+
+
+def test_la_guia_del_borde_genera_el_secreto_despues_de_todo_lo_que_se_copia() -> None:
+    """T-2.8 (ronda 2, B2): el secreto viaja en el portapapeles y cualquier copia posterior lo
+    sustituye. En el paso K, los bloques que generan el valor (`Set-Clipboard`, `pbcopy`) van
+    después de todo bloque que haya que copiar antes de pegarlo, y los nombres se escriben."""
+    guia = (RAIZ / "deploy" / "railway" / "README.md").read_text(encoding="utf-8")
+    seccion = guia[guia.index("## K. La cabecera secreta del borde") :]
+    siguiente = seccion.find("\n## ", 1)
+    seccion = seccion if siguiente == -1 else seccion[:siguiente]
+    hasta_pegar = seccion[: seccion.index("4. **Comprueba que la regla es de petición")]
+    bloques = re.findall(r"```[a-z]*\n(.*?)```", hasta_pegar, re.DOTALL)
+    generan = [i for i, b in enumerate(bloques) if "Set-Clipboard" in b or "pbcopy" in b]
+    copian = [i for i, b in enumerate(bloques) if i not in generan]
+    assert generan, "la guía debe generar el valor"
+    assert copian, "la expresión de la regla se copia de la guía"
+    assert min(generan) > max(copian), "copiar después de generar sustituiría el secreto"
+    pegar = hasta_pegar.index("Pégalo en los dos sitios")
+    assert hasta_pegar.index("RandomNumberGenerator") < pegar
+    assert hasta_pegar.index("openssl rand -hex 32") < pegar
+    assert "escribe** el nombre `SECRETO_DEL_BORDE`" in hasta_pegar
+    assert "64 caracteres" in hasta_pegar[pegar:]
+    # La rotación espera a que el borde propague antes de quitar el valor viejo (B3).
+    rotacion = seccion[seccion.index("7. **Rotar el secreto") :]
+    assert rotacion.index("Espera unos minutos") < rotacion.index("⋮ → Delete")
+
+
+def test_la_guia_del_borde_exige_regla_de_peticion_y_lo_comprueba() -> None:
+    """T-2.8 (ronda 2, B6): en staging y en producción las reglas se crearon como de
+    **respuesta** y entregaban el secreto a cualquiera. La guía nombra «Request Header
+    Transform», avisa contra la de respuesta y comprueba, en Windows y en Mac y para los dos
+    dominios, que ninguna respuesta trae la cabecera."""
+    guia = (RAIZ / "deploy" / "railway" / "README.md").read_text(encoding="utf-8")
+    seccion = guia[guia.index("## K. La cabecera secreta del borde") :]
+    assert "Request Header Transform Rule" in seccion
+    assert "Response Header Transform Rule" in seccion  # el aviso de no elegirla
+    comprobacion = seccion[seccion.index("4. **Comprueba que la regla es de petición") :]
+    comprobacion = comprobacion[: comprobacion.index("5. **Vacía el portapapeles")]
+    assert "Request Header Transform Rules" in comprobacion
+    assert ".Headers.ContainsKey('X-Carta-Borde')" in comprobacion
+    assert "grep -ci x-carta-borde" in comprobacion
+    for dominio in ("https://staging.carta.cooking/health", "https://carta.cooking/health"):
+        assert dominio in comprobacion, dominio
+    assert "valor nuevo" in comprobacion
+    # Ronda 3, B1: comprobación positiva, en Windows y en Mac, de que el valor casa: sin ella
+    # una regla ausente o un valor mal tecleado pasaban por buenos.
+    assert "(Invoke-RestMethod https://staging.carta.cooking/health).borde" in comprobacion
+    assert "curl -s https://staging.carta.cooking/health" in comprobacion
+    assert '"borde":"vigente"' in comprobacion
+    # En la rotación: `nuevo` antes de quitar el viejo y `vigente` después del cambio de Railway.
+    rotacion = seccion[seccion.index("7. **Rotar el secreto") :]
+    antes, despues = rotacion.split("⋮ → Delete", 1)
+    assert "**debe decir `nuevo`**" in antes and "no quites el viejo" in antes
+    assert "**debe decir `vigente`**" in despues
+    assert "carta.limites" not in rotacion, "los logs no prueban nada con poco tráfico"
+    # La expresión de producción no es la de staging (se parecen).
+    assert "sin** `staging`" in seccion
+
+
+def test_borde_mjs_comprueba_la_regla_antes_de_medir() -> None:
+    """B6: el guion pide /health por el borde y sale con 1 si la respuesta trae la cabecera,
+    sin imprimir su valor ni su largo; lo hace antes de cualquier medición."""
+    texto = (RAIZ / "pruebas" / "carga" / "local" / "borde" / "borde.mjs").read_text(
+        encoding="utf-8"
+    )
+    assert "await comprobarRegla();" in texto
+    assert texto.index("await comprobarRegla();") < texto.index("await directo()")
+    funcion = texto[texto.index("async function comprobarRegla") :]
+    funcion = funcion[: funcion.index("\n}\n") + 3]
+    assert '"x-carta-borde"' in funcion and "process.exit(1)" in funcion
+    assert "Request Header Transform" in funcion
+    # Mira si la cabecera está, nunca su valor ni su largo.
+    assert ".length" not in funcion and 'cabeceras["x-carta-borde"]' not in funcion
+    # Ronda 3, B1: comprobación positiva. Por el borde `/health` debe decir el secreto esperado
+    # (`vigente`, o `nuevo` en la rotación) y, entrando directo, `null`; sin eso, una regla
+    # ausente o un valor mal tecleado pasaban por buenos.
+    assert '"borde"' in texto and "casado !== ESPERAR" in funcion
+    assert '["vigente", "nuevo"]' in texto
+    assert "bordeDe(d) !== null" in funcion
+    assert '"no-store"' in funcion

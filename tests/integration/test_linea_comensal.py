@@ -19,6 +19,7 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy import text
 
+from app.api.publico import limites
 from app.core.config import settings
 from app.core.seguridad import Invitado, emitir_token_invitado, verificar_token_invitado
 from app.db import async_session
@@ -34,6 +35,8 @@ from tests.avisos_pruebas import (
     esperar,
     etag_actual,
 )
+from tests.borde import activar as activar_borde
+from tests.borde import via_borde
 
 
 @pytest.fixture(autouse=True)
@@ -428,17 +431,75 @@ async def test_tope_de_lineas_por_ip(
     mesa: MesaConfirmada, http: AsyncClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(avisos, "MAX_POR_IP", 2)
+    activar_borde(monkeypatch)
     tokens = [await entrar(http, mesa.codigo) for _ in range(3)]
-    desde = {"X-Forwarded-For": "203.0.113.7"}
+    desde = via_borde("203.0.113.7")
     abiertas = [await LineaCruda(t, desde).abrir() for t in tokens[:2]]
     try:
         await _es_429(await LineaCruda(tokens[2], desde).abrir())
-        otra_ip = await LineaCruda(tokens[2], {"X-Forwarded-For": "203.0.113.8"}).abrir()
+        otra_ip = await LineaCruda(tokens[2], via_borde("203.0.113.8")).abrir()
         abiertas.append(otra_ip)
         assert otra_ip.estado == 200
     finally:
         for linea in abiertas:
             await linea.cerrar()
+
+
+@pytest.mark.ac("AC-40.12")
+@pytest.mark.ac("AC-24.2")
+async def test_entrando_directo_rotar_cabeceras_no_cambia_el_cubo_de_lineas(
+    mesa: MesaConfirmada, http: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """T-2.8 (nota de la revisión de T-3.20): sin la cabecera del borde, rotar
+    `X-Forwarded-For` y `CF-Connecting-IP` no da un cubo nuevo ni llena el de otra IP."""
+    monkeypatch.setattr(avisos, "MAX_POR_IP", 2)
+    activar_borde(monkeypatch)
+    tokens = [await entrar(http, mesa.codigo) for _ in range(4)]
+
+    def falsas(n: int) -> dict[str, str]:
+        return {"X-Forwarded-For": f"203.0.113.{n}", "CF-Connecting-IP": f"203.0.113.{n}"}
+
+    abiertas = [await LineaCruda(t, falsas(n)).abrir() for n, t in enumerate(tokens[:2])]
+    try:
+        assert [linea.estado for linea in abiertas] == [200, 200]
+        await _es_429(await LineaCruda(tokens[2], falsas(9)).abrir())
+        # La IP que el cliente fingía sigue con su cupo entero por el borde.
+        ajena = await LineaCruda(tokens[3], via_borde("203.0.113.0")).abrir()
+        abiertas.append(ajena)
+        assert ajena.estado == 200
+    finally:
+        for linea in abiertas:
+            await linea.cerrar()
+
+
+@pytest.mark.ac("AC-40.12")
+async def test_con_el_borde_roto_las_lineas_avisan_una_vez(
+    mesa: MesaConfirmada,
+    http: AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Ronda 2 de T-2.8, C1: con la regla del borde rota las líneas (con cookie, sin la
+    cabecera) comparten el cubo directo; al pasar el tope reciben 429 y el vigía deja **un**
+    `warning`, aunque ninguna pasó por el límite de peticiones. Con los topes reducidos (2
+    líneas por IP, aviso al pasar de 2) en vez de 300 y 100."""
+    monkeypatch.setattr(avisos, "MAX_POR_IP", 2)
+    activar_borde(monkeypatch)
+    tokens = [await entrar(http, mesa.codigo) for _ in range(3)]
+    # Después de entrar (las `entrar` también caen en el cubo directo y avisarían antes).
+    monkeypatch.setattr(limites, "vigia_directo", limites.VigiaDirecto(2))
+    with caplog.at_level("WARNING", logger="carta.limites"):
+        caplog.clear()
+        abiertas = [await LineaCruda(t).abrir() for t in tokens[:2]]
+        try:
+            assert [linea.estado for linea in abiertas] == [200, 200]
+            await _es_429(await LineaCruda(tokens[2]).abrir())
+        finally:
+            for linea in abiertas:
+                await linea.cerrar()
+    avisos_log = [r for r in caplog.records if r.name == "carta.limites"]
+    assert len(avisos_log) == 1
+    assert "cabecera del borde" in avisos_log[0].getMessage()
 
 
 @pytest.mark.ac("AC-40.12")

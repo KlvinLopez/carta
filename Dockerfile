@@ -77,7 +77,8 @@ COPY --from=frontend /src/frontend/dist frontend/dist
 # Railway o de Caddy `request.url.scheme` sería `http` (307 con Location http://, cookies
 # Secure, URLs de QR). Ojo: con `*` `request.client.host` es el PRIMER elemento de
 # X-Forwarded-For, el que escribe el cliente: no sirve para límites ni para `ip_hash`; la IP del
-# cliente sale de app.api.publico.limites.ip_de_peticion (T-2.3).
+# cliente sale de app.api.publico.limites.ip_de_peticion (T-2.8: CF-Connecting-IP sólo con la
+# cabecera secreta del borde, X-Carta-Borde = SECRETO_DEL_BORDE).
 ENV UV_NO_SYNC=1 \
     FORWARDED_ALLOW_IPS=*
 

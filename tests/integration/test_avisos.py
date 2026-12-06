@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import gc
 import logging
+import secrets
 import time
 from collections.abc import AsyncIterator
 from typing import Any
@@ -137,10 +138,13 @@ async def test_lo_que_no_es_un_uuid_se_ignora(
     valido = str(uuid4())  # el último: al llegar éste ya llegaron los demás (en orden)
     await _notificar(esquema_migrado, avisos.CANAL_RESTAURANTE, valido)
     await esperar(lambda: escucha.avisos_recibidos >= recibidos + 1)
-    await asyncio.sleep(0.1)
+    # Un centinela posterior (revisión de T-2.8, C5): cuando llega, todo lo anterior ya se
+    # procesó, sin una espera fija.
+    await _notificar(esquema_migrado, avisos.CANAL_MESA, str(uuid4()))
+    await esperar(lambda: escucha.avisos_recibidos >= recibidos + 2)
     # C5: ninguno de los inválidos contó (con la forma sin comprobar, los dos UUID con otra
     # escritura habrían contado) y la escucha sigue sana.
-    assert escucha.avisos_recibidos == recibidos + 1
+    assert escucha.avisos_recibidos == recibidos + 2
     assert escucha.sana
 
 
@@ -611,6 +615,7 @@ def _staging(**extra: Any) -> Any:
         R2_BUCKET_PUBLICO="publico",
         R2_BUCKET_PRIVADO="privado",
         R2_URL_PUBLICA="https://img-staging.carta.cooking",
+        SECRETO_DEL_BORDE=secrets.token_hex(32),
         **extra,
     )
 
@@ -811,3 +816,239 @@ async def test_un_aviso_durante_una_lectura_fallida_no_se_pierde() -> None:
     await esperar(lambda: not registro.mesa._tareas, 3)
     assert estado["lecturas"] == 2
     assert linea.tomar_cambio() == "v2"
+
+
+# ---------------------------------------------------------------------------
+# Menores de la tercera vuelta adversarial de T-3.20, hechos en T-2.8
+# ---------------------------------------------------------------------------
+
+
+def _abrir_miembro(registro: avisos.Registro, clave: UUID, r: UUID, miembro: UUID) -> avisos.Linea:
+    return registro.abrir(
+        registro.mesa,
+        clave,
+        restaurante_id=r,
+        identidad=miembro,
+        ip="203.0.113.1",
+        version=avisos.version_del_miembro(r, miembro),
+        tope_restaurante=100,
+    )
+
+
+@pytest.mark.ac("AC-40.11")
+async def test_los_recien_llegados_de_un_reparto_comparten_una_relectura() -> None:
+    """C1: cinco líneas con la foto vieja en el mismo reparto hacen **una** lectura de la
+    base, no cinco; cada una recibe su `cambio` y la que tampoco está en la base, `fin`."""
+    r, ana = uuid4(), uuid4()
+    nuevos = [uuid4() for _ in range(5)]
+    retirado = uuid4()
+    vieja = _foto(r, ana)
+    buena = _foto(r, ana, *nuevos)
+    lecturas: list[bool] = []
+
+    async def lector(_clave: UUID, *, de_la_base: bool = False) -> Any:
+        lecturas.append(de_la_base)
+        return buena if de_la_base else vieja
+
+    registro = _registro_con(lector)
+    clave = uuid4()
+    lineas = [_abrir_miembro(registro, clave, r, n) for n in nuevos]
+    sin_mesa = _abrir_miembro(registro, clave, r, retirado)
+    registro.mesa.avisar(clave)
+    await esperar(lambda: not registro.mesa._tareas)
+    assert lecturas == [False, True]
+    assert registro.lecturas_hechas == 2
+    for linea, miembro in zip(lineas, nuevos, strict=True):
+        assert linea.tomar_fin() is None
+        assert linea.tomar_cambio() == buena.etag(miembro)
+    assert sin_mesa.tomar_fin() == "retirado"
+
+
+def _defectuosa(linea: avisos.Linea, *, vieja: Any = None) -> None:
+    """La línea lanza un error que no es del dominio al calcular su versión. Con `vieja`, ante
+    esa foto lanza `FotoVieja` (como un recién llegado), así que llega a la relectura
+    compartida y su `KeyError` sale en `_releer_para`, no en el primer bucle."""
+
+    def version(foto: Any) -> Any:
+        if vieja is not None and foto is vieja:
+            raise avisos.FotoVieja
+        raise KeyError("defecto")
+
+    linea.version = version  # type: ignore[method-assign]
+
+
+@pytest.mark.parametrize("en_la_relectura", [True, False], ids=["relectura", "reparto"])
+async def test_una_linea_defectuosa_no_deja_sin_cambio_a_las_demas(
+    caplog: pytest.LogCaptureFixture, en_la_relectura: bool
+) -> None:
+    """Revisión de T-2.8, ronda 3, B3: si `linea.version` lanza algo que no es `FotoVieja` ni
+    `SinAcceso`, la tarea de `_repartir` no muere («Task exception was never retrieved»): las
+    demás líneas reciben su `cambio` y el log lleva sólo el nombre del tipo. Se prueba en la
+    relectura compartida de los recién llegados y en el reparto normal."""
+    r, ana = uuid4(), uuid4()
+    nuevos = [uuid4() for _ in range(3)]
+    buena = _foto(r, ana, *nuevos)
+    # En «relectura» la memoria aún no los tiene y pasan todos por la relectura de la base.
+    primera = _foto(r, ana) if en_la_relectura else buena
+
+    async def lector(_clave: UUID, *, de_la_base: bool = False) -> Any:
+        return buena if de_la_base else primera
+
+    registro = _registro_con(lector)
+    clave = uuid4()
+    lineas = [_abrir_miembro(registro, clave, r, n) for n in nuevos]
+    _defectuosa(lineas[1], vieja=primera if en_la_relectura else None)
+    with caplog.at_level(logging.WARNING, logger="carta.avisos"):
+        registro.mesa.avisar(clave)
+        tarea = registro.mesa._tareas[clave]
+        await asyncio.wait_for(tarea, 3)
+    assert tarea.exception() is None
+    for i in (0, 2):
+        assert lineas[i].tomar_fin() is None
+        assert lineas[i].tomar_cambio() == buena.etag(nuevos[i])
+    assert lineas[1].tomar_cambio() is None
+    avisos_log = [rec.getMessage() for rec in caplog.records if rec.name == "carta.avisos"]
+    assert any("(KeyError)" in m for m in avisos_log), avisos_log
+    assert all("defecto" not in m for m in avisos_log)
+
+
+async def test_si_la_relectura_falla_se_reintenta_una_vez_y_todas_reciben_cambio(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """C1 y C2 de la revisión de T-2.8: la relectura compartida falla una vez; nadie recibe
+    `fin`, la mesa se vuelve a marcar y la segunda relectura da `cambio` a todas."""
+    monkeypatch.setattr(avisos, "PAUSA_TRAS_FALLO_S", 0.01)
+    r = uuid4()
+    nuevos = [uuid4() for _ in range(3)]
+    buena = _foto(r, *nuevos)
+    lecturas: list[bool] = []
+
+    async def lector(_clave: UUID, *, de_la_base: bool = False) -> Any:
+        lecturas.append(de_la_base)
+        if de_la_base and lecturas.count(True) == 1:
+            raise ConnectionError("la base no contesta")
+        return buena if de_la_base else _foto(r)
+
+    registro = _registro_con(lector)
+    clave = uuid4()
+    lineas = [_abrir_miembro(registro, clave, r, n) for n in nuevos]
+    registro.mesa.avisar(clave)
+    await esperar(lambda: not registro.mesa._tareas)
+    assert lecturas == [False, True, False, True]
+    for linea, miembro in zip(lineas, nuevos, strict=True):
+        assert linea.tomar_fin() is None
+        assert linea.tomar_cambio() == buena.etag(miembro)
+
+
+async def test_si_la_relectura_sigue_fallando_se_reintenta_una_sola_vez(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Con la base caída no hay bucle: una relectura, un reintento, y el respaldo del teléfono
+    cubre; nadie recibe `fin`."""
+    monkeypatch.setattr(avisos, "PAUSA_TRAS_FALLO_S", 0.01)
+    r = uuid4()
+    lecturas: list[bool] = []
+
+    async def lector(_clave: UUID, *, de_la_base: bool = False) -> Any:
+        lecturas.append(de_la_base)
+        if de_la_base:
+            raise ConnectionError("la base no contesta")
+        return _foto(r)
+
+    registro = _registro_con(lector)
+    clave = uuid4()
+    lineas = [_abrir_miembro(registro, clave, r, uuid4()) for _ in range(3)]
+    registro.mesa.avisar(clave)
+    await esperar(lambda: not registro.mesa._tareas)
+    assert lecturas == [False, True, False, True]
+    assert all(linea.tomar_fin() is None and linea.tomar_cambio() is None for linea in lineas)
+
+
+@pytest.mark.ac("AC-40.11")
+async def test_si_la_relectura_dice_sesion_cerrada_todas_las_viejas_reciben_fin() -> None:
+    """B2 de la revisión de T-2.8 (mutación M41): la relectura compartida lanza `SinAcceso`;
+    cada línea vieja recibe ese `fin`, con una sola relectura."""
+    r = uuid4()
+    nuevos = [uuid4() for _ in range(3)]
+    lecturas: list[bool] = []
+
+    async def lector(_clave: UUID, *, de_la_base: bool = False) -> Any:
+        lecturas.append(de_la_base)
+        if de_la_base:
+            raise avisos.SinAcceso("sesion_cerrada")
+        return _foto(r)
+
+    registro = _registro_con(lector)
+    clave = uuid4()
+    lineas = [_abrir_miembro(registro, clave, r, n) for n in nuevos]
+    registro.mesa.avisar(clave)
+    await esperar(lambda: not registro.mesa._tareas)
+    assert lecturas == [False, True]
+    assert [linea.tomar_fin() for linea in lineas] == ["sesion_cerrada"] * 3
+
+
+async def test_una_linea_que_arranca_despues_del_plazo_no_manda_hola(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """C2: el registro sacó la línea porque su flujo no arrancó en `PLAZO_ARRANQUE_S`; si
+    arranca después, no manda `hola` (ningún aviso le llegaría) y termina sin nada."""
+    monkeypatch.setattr(avisos, "PLAZO_ARRANQUE_S", 0.01)
+    registro = _registro_con(None)
+    clave = uuid4()
+    linea = _abrir(registro, clave, uuid4())
+    await esperar(lambda: linea.cerrada)
+    assert registro.total == 0
+    mensajes = [m async for m in avisos.flujo(linea, '"v1"')]
+    assert mensajes == []
+    assert registro.total == 0
+
+
+async def test_una_linea_que_arranca_a_tiempo_si_manda_hola(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """C2, el otro lado: arrancada antes del plazo, el primer mensaje es `hola`."""
+    monkeypatch.setattr(settings, "LINEA_VIDA_S", 5.0)
+    registro = _registro_con(None)
+    linea = _abrir(registro, uuid4(), uuid4())
+    flujo = avisos.flujo(linea, '"v1"')
+    primero = await anext(flujo)
+    assert b'"evento":"hola"' in primero.replace(b" ", b"")
+    await flujo.aclose()
+    assert registro.total == 0
+
+
+async def test_el_reintento_espera_la_pausa(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Ronda 2 de T-2.8, C4 (M16): tras una relectura compartida fallida, la segunda espera
+    `PAUSA_TRAS_FALLO_S` antes de leer otra vez."""
+    monkeypatch.setattr(avisos, "PAUSA_TRAS_FALLO_S", 0.01)
+    sucesos: list[Any] = []
+    dormir = asyncio.sleep
+
+    async def espia(segundos: float, *args: Any, **kwargs: Any) -> Any:
+        sucesos.append(("pausa", segundos))
+        return await dormir(segundos, *args, **kwargs)
+
+    monkeypatch.setattr(avisos.asyncio, "sleep", espia)
+    r = uuid4()
+    nuevos = [uuid4() for _ in range(2)]
+
+    async def lector(_clave: UUID, *, de_la_base: bool = False) -> Any:
+        sucesos.append(("lectura", de_la_base))
+        if de_la_base and sucesos.count(("lectura", True)) == 1:
+            raise ConnectionError("la base no contesta")
+        return _foto(r, *nuevos) if de_la_base else _foto(r)
+
+    registro = _registro_con(lector)
+    clave = uuid4()
+    for miembro in nuevos:
+        _abrir_miembro(registro, clave, r, miembro)
+    registro.mesa.avisar(clave)
+    await esperar(lambda: not registro.mesa._tareas)
+    propios = [s for s in sucesos if s[0] == "lectura" or s == ("pausa", 0.01)]
+    assert propios == [
+        ("lectura", False),
+        ("lectura", True),
+        ("pausa", 0.01),
+        ("lectura", False),
+        ("lectura", True),
+    ]
