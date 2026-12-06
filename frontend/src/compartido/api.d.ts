@@ -181,9 +181,10 @@ export interface paths {
         put?: never;
         /**
          * Salir De La Mesa
-         * @description Salir de la mesa (AC-34.4): sin cargos validados sin pagar, el comensal suelta su lugar
-         *     y puede escanear otra mesa. 409 `CARGOS_SIN_PAGAR` (`detalles.restaurante.nombre`: «habla
-         *     con La Ceiba») si los tiene; 410 si la mesa ya se cerró. Repetirlo no cambia nada.
+         * @description Salir de la mesa (AC-34.4): sin cargos validados sin pagar ni platillos suyos en una
+         *     comanda que el personal aún no sirve, el comensal suelta su lugar y puede escanear otra
+         *     mesa. 409 `CARGOS_SIN_PAGAR` (`detalles.restaurante.nombre`: «habla con La Ceiba») si los
+         *     tiene; 410 si la mesa ya se cerró. Repetirlo no cambia nada.
          */
         post: operations["salir_de_la_mesa_api_v1_p_mesa_salir_post"];
         delete?: never;
