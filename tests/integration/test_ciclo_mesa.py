@@ -84,7 +84,7 @@ async def test_la_mesa_7_de_la_ceiba_de_la_apertura_a_mesa_limpia(
     for paso in ("comanda", "cuenta_cerrada_mesa", "mesa_pagada", "mesa_limpia"):
         assert [p for p, _, _ in pasos].count(paso) == 1, paso
     assert {a for p, a, _ in pasos if p in ("mesa_pagada", "mesa_limpia")} == {"personal"}
-    historial = await ciclo.historial(sesion, m7.sesion_id)
+    historial = await ciclo.historial(sesion, m7.sesion_id, restaurante_id=m7.restaurante_id)
     assert [h.paso for h in historial][-3:] == ["pago_validado", "mesa_pagada", "mesa_limpia"]
     assert historial[-1].autor.nombre == "Marisol"
 
@@ -562,8 +562,6 @@ async def test_la_inactividad_no_cierra_una_mesa_con_la_cuenta_cerrada(
     pid = platillo.id
     ana = await comensal(sesion, mesa)
     await ciclo.cerrar_mi_cuenta(sesion, ana)
-    otra_mesa = mesa.restaurante_id
-    del otra_mesa
     luego = datetime.now(UTC) + timedelta(hours=4)
     assert ana.sesion_id not in await servicio_sesion.cerrar_inactivas(sesion, ahora=luego)
     assert (await grupal(sesion, ana.sesion_id)).estado == "cuenta_cerrada"

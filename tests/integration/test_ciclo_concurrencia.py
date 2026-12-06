@@ -123,8 +123,14 @@ async def _fila(mesa: MesaReal, sql: str, **params: Any) -> Any:
 
 
 @pytest.mark.ac("AC-29.8", "AC-37.7")
-async def test_dos_personas_validan_la_misma_cuenta_a_la_vez(mesa_real: MesaReal) -> None:
+@pytest.mark.parametrize("primero", ["Marisol", "Ernesto"])
+async def test_dos_personas_validan_la_misma_cuenta_a_la_vez(
+    mesa_real: MesaReal, primero: str
+) -> None:
+    """Gana la primera de la cola, sea quien sea (B10 de la ronda)."""
     marisol, ernesto = await _persona(mesa_real, "Marisol"), await _persona(mesa_real, "Ernesto")
+    if primero == "Ernesto":
+        marisol, ernesto = ernesto, marisol  # `marisol` es siempre quien llega primero
     (beto,) = await _con_ronda(mesa_real, 1)
     async with mesa_real.fabrica() as s:
         await ciclo.cerrar_mi_cuenta(s, beto, propina_centavos=7200)
@@ -244,3 +250,34 @@ async def test_validar_primero_y_mesa_limpia_despues_limpia_una_mesa_pagada(
         s=sid,
     )
     assert tuple(sin_pagar) == ("cerrada", 0)
+
+
+@pytest.mark.ac("AC-29.10")
+async def test_mesa_limpia_espera_a_la_cocina_que_esta_sirviendo(mesa_real: MesaReal) -> None:
+    """M18: la cocina marca servida la comanda en A sin confirmar; «mesa limpia» en B lee las
+    comandas `FOR SHARE`, espera y decide con `servida`, no con el `atendida` de antes."""
+    marisol = await _persona(mesa_real, "Marisol")
+    (ana,) = await _con_ronda(mesa_real, 1)
+    sid, rid = ana.sesion_id, mesa_real.restaurante_id
+    async with mesa_real.fabrica() as s:
+        await s.execute(
+            text("UPDATE comanda SET estado = 'atendida', servida_en = NULL WHERE sesion_id = :s"),
+            {"s": sid},
+        )
+        await s.commit()
+    async with mesa_real.fabrica() as s:
+        await ciclo.cerrar_mi_cuenta(s, ana)
+    async with mesa_real.fabrica() as s:
+        await ciclo.validar_pago(s, rid, sid, ana.miembro_id, marisol)
+    async with mesa_real.fabrica() as cocina, mesa_real.fabrica() as limpia:
+        await cocina.execute(
+            text("UPDATE comanda SET estado = 'servida', servida_en = now() WHERE sesion_id = :s"),
+            {"s": sid},
+        )
+        pid = await _pid(limpia)
+        tarea = asyncio.create_task(ciclo.mesa_limpia(limpia, rid, sid, marisol))
+        await _esperar_bloqueo(mesa_real.fabrica, pid)
+        await cocina.commit()
+        await asyncio.wait_for(tarea, timeout=10)
+    estado = await _fila(mesa_real, "SELECT estado FROM sesion_grupal WHERE id = :s", s=sid)
+    assert tuple(estado) == ("cerrada",)

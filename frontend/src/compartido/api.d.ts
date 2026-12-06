@@ -266,7 +266,9 @@ export interface paths {
          * Agrega un platillo a mi orden; el precio lo pone el servidor
          * @description Agrega un platillo (cantidad 1–99, nota ≤ 140) a la orden que el comensal arma; la crea
          *     si no tiene, también tras una comanda (ronda nueva, AC-29.2). El precio se lee de la base
-         *     (regla dura 4). Responde la orden con el subtotal recalculado (AC-10.2).
+         *     (regla dura 4). Responde la orden con el subtotal recalculado (AC-10.2). 422
+         *     `TOTAL_FUERA_DE_RANGO` si con esto la cuenta del comensal pasaría de 2 000 000 000 centavos
+         *     (el tope de `CuentaComensal`, T-3.8).
          */
         post: operations["agregar_item_api_v1_p_orden_items_post"];
         delete?: never;
@@ -294,7 +296,8 @@ export interface paths {
         head?: never;
         /**
          * Cambia cantidad o nota de un ítem de mi orden
-         * @description Cambia la cantidad o la nota (`"notas": null` la borra; sin la llave, no cambia).
+         * @description Cambia la cantidad o la nota (`"notas": null` la borra; sin la llave, no cambia). Subir
+         *     la cantidad por encima del tope de la cuenta es 422 `TOTAL_FUERA_DE_RANGO` (T-3.8).
          */
         patch: operations["cambiar_item_api_v1_p_orden_items__item_id__patch"];
         trace?: never;
@@ -315,7 +318,8 @@ export interface paths {
          *     pasa a `lista_para_enviar` (AC-12.1, AC-29.2). 409 `ORDEN_VACIA` (AC-11.2),
          *     `SESION_YA_ENVIADA` (la orden ya salió en una comanda: reintento tras perder la respuesta)
          *     o `PLATILLO_NO_DISPONIBLE` (`detalles.item_ids`); 403 `FUERA_DE_LA_MESA`; 409
-         *     `CUENTA_CERRADA`; 410 `SESION_CERRADA`.
+         *     `CUENTA_CERRADA`; 410 `SESION_CERRADA`; 422 `TOTAL_FUERA_DE_RANGO` si con los precios
+         *     vigentes la cuenta pasa del tope (T-3.8).
          */
         post: operations["confirmar_api_v1_p_orden_confirmar_post"];
         delete?: never;

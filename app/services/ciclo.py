@@ -65,6 +65,7 @@ from app.db.models import (
     MarcaCiclo,
     Mesa,
     MiembroSesion,
+    OperadorRestaurante,
     OrdenPersonal,
     PersonalRestaurante,
     Platillo,
@@ -77,11 +78,12 @@ from app.schemas.ciclo import CuentaComensal, MarcaTiempo
 from app.services import orden as servicio_orden
 from app.services import sesion as servicio_sesion
 from app.services.entrada import AutorPersonal
+from app.services.estado_mesa import evaluar_mesa
 from app.services.marcas import nueva_marca
 
 log = logging.getLogger("carta.ciclo")
 
-TOPE_TOTAL_CENTAVOS = 2_000_000_000  # `Centavos` de `app.schemas.ciclo` (nota (a) de T-3.0)
+TOPE_TOTAL_CENTAVOS = servicio_orden.TOPE_CUENTA_CENTAVOS  # `Centavos` de `app.schemas.ciclo`
 ESTADOS_ABIERTA = servicio_sesion.ESTADOS_ABIERTOS
 ESTADOS_MIEMBRO_PIDE = servicio_orden.ESTADOS_MIEMBRO_PIDE  # `activo`, `desconectado`
 ESTADOS_MIEMBRO_SIN_LUGAR = servicio_orden.ESTADOS_MIEMBRO_SIN_LUGAR  # `retirado`, `flotante`
@@ -197,16 +199,26 @@ async def _del_comensal(
 
 
 async def _del_personal(
-    sesion: AsyncSession, restaurante_id: UUID, sesion_id: UUID
+    sesion: AsyncSession, restaurante_id: UUID, sesion_id: UUID, autor: AutorPersonal
 ) -> SesionGrupal:
     """La sesión que la persona está viendo, bloqueada: 404 si es de otro restaurante (o no
-    existe); 409 `SESION_NO_VIGENTE` si ya no es la viva (ADR-017 punto 11)."""
-    propia = await sesion.scalar(
-        select(SesionGrupal.id).where(
-            SesionGrupal.id == sesion_id, SesionGrupal.restaurante_id == restaurante_id
+    existe), o si quien actúa no es personal activo u operador activo de ese restaurante (regla
+    dura 6; la base lo rechazaría como INV-10, ronda de revisión de T-3.8, B4); 409
+    `SESION_NO_VIGENTE` si ya no es la viva (ADR-017 punto 11)."""
+    await _de_este_restaurante(sesion, sesion_id, restaurante_id)
+    if autor.personal_id is not None:
+        del_restaurante = select(PersonalRestaurante.id).where(
+            PersonalRestaurante.id == autor.personal_id,
+            PersonalRestaurante.restaurante_id == restaurante_id,
+            PersonalRestaurante.activo.is_(True),
         )
-    )
-    if propia is None:
+    else:
+        del_restaurante = select(OperadorRestaurante.id).where(
+            OperadorRestaurante.usuario_id == autor.usuario_id,
+            OperadorRestaurante.restaurante_id == restaurante_id,
+            OperadorRestaurante.activo.is_(True),
+        )
+    if await sesion.scalar(del_restaurante) is None:
         raise sesion_no_encontrada()
     grupal = await _bloquear_viva(sesion, sesion_id)
     if grupal is None:
@@ -325,40 +337,6 @@ async def _cerrar_cuenta(
     return True
 
 
-async def _evaluar_mesa(
-    sesion: AsyncSession, grupal: SesionGrupal, momento: datetime, autor: AutorPersonal | None
-) -> None:
-    """Avanza la mesa (nunca la regresa: eso es reabrir). Con todos los comensales en la mesa con
-    la cuenta cerrada y ninguno flotante (AC-29.4, AC-31.8), «cuenta cerrada»; con todos pagados
-    y sin cargos sin responsable, «pagada» (AC-29.8)."""
-    await sesion.flush()
-    estados = [
-        e
-        for e in (
-            await sesion.scalars(
-                select(MiembroSesion.estado)
-                .where(MiembroSesion.sesion_id == grupal.id)
-                .execution_options(populate_existing=True)
-            )
-        ).all()
-        if e != "retirado"
-    ]
-    if not estados or any(e not in ESTADOS_CUENTA_CERRADA for e in estados):
-        return  # alguien pide o está flotante: la mesa sigue abierta
-    if grupal.estado in ESTADOS_ABIERTA:
-        grupal.estado = "cuenta_cerrada"
-        grupal.cuenta_cerrada_en = momento
-        sesion.add(nueva_marca(grupal, "cuenta_cerrada_mesa", autor=autor))
-    if grupal.estado == "cuenta_cerrada" and all(e == "pagada" for e in estados):
-        consumo = await servicio_orden.consumo_por_miembro(sesion, grupal.id)
-        if consumo.sin_responsable_centavos:
-            return  # dinero sin dueño: la mesa no está pagada (se libera con permiso)
-        grupal.estado = "pagada"
-        grupal.pagada_en = momento
-        sesion.add(nueva_marca(grupal, "mesa_pagada", autor=autor))
-    await sesion.flush()
-
-
 async def cerrar_mi_cuenta(
     sesion: AsyncSession,
     invitado: Invitado,
@@ -384,8 +362,8 @@ async def cerrar_mi_cuenta(
             autor=None,
             propina=propina_centavos,
         ):
-            await _evaluar_mesa(sesion, grupal, momento, None)
-        cuenta = (await cuentas_de_la_sesion(sesion, grupal.id, solo=miembro.id))[miembro.id]
+            await evaluar_mesa(sesion, grupal, momento, None)
+        cuenta = (await _cuentas(sesion, grupal.id, solo=miembro.id))[miembro.id]
     except BaseException:
         await sesion.rollback()
         raise
@@ -407,12 +385,12 @@ async def cerrar_cuenta_de_comensal(
     (el teléfono está apagado). La propina declarada no cambia. Confirma."""
     momento = _ahora(ahora)
     try:
-        grupal = await _del_personal(sesion, restaurante_id, sesion_id)
+        grupal = await _del_personal(sesion, restaurante_id, sesion_id, autor)
         miembro = await _miembro_del_personal(sesion, grupal, miembro_id)
         if await _cerrar_cuenta(
             sesion, grupal, miembro, momento, pendientes=pendientes, autor=autor
         ):
-            await _evaluar_mesa(sesion, grupal, momento, autor)
+            await evaluar_mesa(sesion, grupal, momento, autor)
     except BaseException:
         await sesion.rollback()
         raise
@@ -434,7 +412,7 @@ async def cerrar_cuentas_de_la_mesa(
     momento = _ahora(ahora)
     cerradas = 0
     try:
-        grupal = await _del_personal(sesion, restaurante_id, sesion_id)
+        grupal = await _del_personal(sesion, restaurante_id, sesion_id, autor)
         miembros = (
             await sesion.scalars(
                 select(MiembroSesion)
@@ -451,7 +429,7 @@ async def cerrar_cuentas_de_la_mesa(
                 sesion, grupal, miembro, momento, pendientes="descartar", autor=autor
             ):
                 cerradas += 1
-        await _evaluar_mesa(sesion, grupal, momento, autor)
+        await evaluar_mesa(sesion, grupal, momento, autor)
     except BaseException:
         await sesion.rollback()
         raise
@@ -485,7 +463,7 @@ async def cambiar_mi_propina(
         miembro.propina_centavos = propina_centavos
         grupal.ultima_actividad_en = momento
         await sesion.flush()
-        cuenta = (await cuentas_de_la_sesion(sesion, grupal.id, solo=miembro.id))[miembro.id]
+        cuenta = (await _cuentas(sesion, grupal.id, solo=miembro.id))[miembro.id]
     except BaseException:
         await sesion.rollback()
         raise
@@ -508,7 +486,7 @@ async def avisar_pago(
             sesion.add(nueva_marca(grupal, "pago_avisado", miembro_id=miembro.id))
             grupal.ultima_actividad_en = momento
             await sesion.flush()
-        cuenta = (await cuentas_de_la_sesion(sesion, grupal.id, solo=miembro.id))[miembro.id]
+        cuenta = (await _cuentas(sesion, grupal.id, solo=miembro.id))[miembro.id]
     except BaseException:
         await sesion.rollback()
         raise
@@ -536,7 +514,7 @@ async def validar_pago(
     la mesa pasa a «pagada». Confirma."""
     momento = _ahora(ahora)
     try:
-        grupal = await _del_personal(sesion, restaurante_id, sesion_id)
+        grupal = await _del_personal(sesion, restaurante_id, sesion_id, autor)
         miembro = await _miembro_del_personal(sesion, grupal, miembro_id)
         if miembro.estado == "pagada":
             raise pago_ya_validado()
@@ -548,7 +526,7 @@ async def validar_pago(
         miembro.pago_validado_por_usuario_id = autor.usuario_id
         sesion.add(nueva_marca(grupal, "pago_validado", autor=autor, miembro_id=miembro.id))
         grupal.ultima_actividad_en = momento
-        await _evaluar_mesa(sesion, grupal, momento, autor)
+        await evaluar_mesa(sesion, grupal, momento, autor)
     except BaseException:
         await sesion.rollback()
         raise
@@ -586,7 +564,7 @@ async def reabrir_cuenta(
     abierta se deja igual. Confirma."""
     momento = _ahora(ahora)
     try:
-        grupal = await _del_personal(sesion, restaurante_id, sesion_id)
+        grupal = await _del_personal(sesion, restaurante_id, sesion_id, autor)
         miembro = await _miembro_del_personal(sesion, grupal, miembro_id)
         if grupal.estado == "pagada":
             raise mesa_pagada()
@@ -625,7 +603,7 @@ async def reabrir_mesa(
     por una (`reabrir_cuenta`). Con la mesa «pagada», 409 `MESA_PAGADA`; abierta, nada. Confirma."""
     momento = _ahora(ahora)
     try:
-        grupal = await _del_personal(sesion, restaurante_id, sesion_id)
+        grupal = await _del_personal(sesion, restaurante_id, sesion_id, autor)
         if grupal.estado == "pagada":
             raise mesa_pagada()
         if grupal.estado == "cuenta_cerrada":
@@ -744,7 +722,7 @@ async def mesa_limpia(
     (AC-29.10). Confirma."""
     momento = _ahora(ahora)
     try:
-        grupal = await _del_personal(sesion, restaurante_id, sesion_id)
+        grupal = await _del_personal(sesion, restaurante_id, sesion_id, autor)
         falta = await _lo_que_falta(sesion, grupal)
         if grupal.estado != "pagada" or not falta.vacio:
             raise ErrorCarta(
@@ -790,7 +768,7 @@ async def liberar(
     (409 `MESA_PAGADA`). Confirma."""
     momento = _ahora(ahora)
     try:
-        grupal = await _del_personal(sesion, restaurante_id, sesion_id)
+        grupal = await _del_personal(sesion, restaurante_id, sesion_id, autor)
         if grupal.estado == "pagada":
             raise mesa_pagada()
         consumo = await servicio_orden.consumo_por_miembro(sesion, grupal.id)
@@ -879,14 +857,37 @@ async def _marcas(sesion: AsyncSession, sesion_id: UUID) -> list[MarcaCiclo]:
     return sorted(marcas, key=lambda m: (m.ocurrido_en, PASOS_CICLO.index(m.paso), str(m.id)))
 
 
+async def _de_este_restaurante(sesion: AsyncSession, sesion_id: UUID, restaurante_id: UUID) -> None:
+    """404 `SESION_NO_ENCONTRADA` si la sesión no existe o es de otro restaurante (regla dura 6;
+    ronda de revisión de T-3.8, B2)."""
+    propia = await sesion.scalar(
+        select(SesionGrupal.id).where(
+            SesionGrupal.id == sesion_id, SesionGrupal.restaurante_id == restaurante_id
+        )
+    )
+    if propia is None:
+        raise sesion_no_encontrada()
+
+
 async def cuentas_de_la_sesion(
+    sesion: AsyncSession, sesion_id: UUID, *, restaurante_id: UUID
+) -> dict[UUID, CuentaComensal]:
+    """La cuenta de cada comensal no retirado de la sesión: partidas de las que responde
+    (también las canceladas por el personal, con quién y cuándo, AC-31.5), consumo en centavos
+    sobre el reparto, propina y total a cobrar (AC-37.6), y quién cerró y validó. Para el detalle
+    de la mesa del personal (T-3.4, T-3.11); `restaurante_id` sale del token: con una sesión de
+    otro restaurante, 404. Una cuenta que no cabe en el contrato no se lista (y se registra) en
+    vez de tumbar la de todos (A1). Sólo lectura: para una foto coherente, quien llama ya tiene
+    el candado de la sesión."""
+    await _de_este_restaurante(sesion, sesion_id, restaurante_id)
+    return await _cuentas(sesion, sesion_id)
+
+
+async def _cuentas(
     sesion: AsyncSession, sesion_id: UUID, *, solo: UUID | None = None
 ) -> dict[UUID, CuentaComensal]:
-    """La cuenta de cada comensal no retirado (o sólo la de `solo`): partidas de las que
-    responde (también las canceladas por el personal, con quién y cuándo, AC-31.5), consumo en
-    centavos sobre el reparto, propina y total a cobrar (AC-37.6), y quién cerró y validó. La
-    usan el comensal (`GET /p/cuenta`) y el detalle de la mesa del personal (T-3.4, T-3.11).
-    Sólo lectura: para una foto coherente, quien llama ya tiene el candado de la sesión."""
+    """`cuentas_de_la_sesion` sin comprobar el restaurante (quien llama ya lo hizo). Con `solo`,
+    sólo esa cuenta, y si no cabe en el contrato, 422 `TOTAL_FUERA_DE_RANGO`."""
     consumo = await servicio_orden.consumo_por_miembro(sesion, sesion_id)
     miembros = (
         await sesion.scalars(
@@ -993,8 +994,13 @@ async def cuentas_de_la_sesion(
         # Mientras la cuenta está abierta nadie ve propina (lectura 1 de la Spec 001, AC-37.6).
         propina = m.propina_centavos if estado in ESTADOS_CUENTA_CERRADA else None
         total = consumo_m + (propina or 0)
-        if total > TOPE_TOTAL_CENTAVOS:
-            raise total_fuera_de_rango()
+        if total > TOPE_TOTAL_CENTAVOS:  # sólo con datos de antes del tope de la orden (A1)
+            if solo is not None:
+                raise total_fuera_de_rango()
+            log.warning(
+                "cuenta fuera del tope: no se lista", extra={"codigo": "TOTAL_FUERA_DE_RANGO"}
+            )
+            continue
         cuentas[m.id] = CuentaComensal.model_validate(
             {
                 "miembro_id": m.id,
@@ -1046,9 +1052,7 @@ async def mi_cuenta(sesion: AsyncSession, invitado: Invitado) -> MiCuenta:
         raise servicio_sesion.credencial_ajena()
     if estado == "retirado":
         raise servicio_orden.fuera_de_la_mesa()
-    cuenta = (await cuentas_de_la_sesion(sesion, grupal.id, solo=invitado.miembro_id))[
-        invitado.miembro_id
-    ]
+    cuenta = (await _cuentas(sesion, grupal.id, solo=invitado.miembro_id))[invitado.miembro_id]
     return MiCuenta(cuenta, etag_de(cuenta))
 
 
@@ -1062,9 +1066,13 @@ def etag_de(cuenta: CuentaComensal) -> str:
 # ---------------------------------------------------------------------------
 
 
-async def historial(sesion: AsyncSession, sesion_id: UUID) -> list[MarcaTiempo]:
+async def historial(
+    sesion: AsyncSession, sesion_id: UUID, *, restaurante_id: UUID
+) -> list[MarcaTiempo]:
     """Los pasos del ciclo con hora y autor, del más viejo al más nuevo (AC-35.1, AC-35.2), sin
-    nada del comensal (AC-35.5). Para el detalle de la mesa del personal (T-3.4, T-3.11)."""
+    nada del comensal (AC-35.5). Para el detalle de la mesa del personal (T-3.4, T-3.11); 404 con
+    una sesión de otro restaurante."""
+    await _de_este_restaurante(sesion, sesion_id, restaurante_id)
     marcas = await _marcas(sesion, sesion_id)
     nombres = await _autores(sesion, marcas)
     return [
@@ -1127,8 +1135,11 @@ def tiempos(pasos: Sequence[tuple[str, datetime]]) -> TiemposMesa:
     )
 
 
-async def tiempos_de_la_mesa(sesion: AsyncSession, sesion_id: UUID) -> TiemposMesa:
-    """`tiempos` sobre las marcas guardadas de la sesión."""
+async def tiempos_de_la_mesa(
+    sesion: AsyncSession, sesion_id: UUID, *, restaurante_id: UUID
+) -> TiemposMesa:
+    """`tiempos` sobre las marcas guardadas de la sesión; 404 con una de otro restaurante."""
+    await _de_este_restaurante(sesion, sesion_id, restaurante_id)
     return tiempos([(m.paso, m.ocurrido_en) for m in await _marcas(sesion, sesion_id)])
 
 

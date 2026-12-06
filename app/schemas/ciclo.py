@@ -29,7 +29,14 @@ Centavos = Annotated[int, Field(ge=0, le=2_000_000_000, examples=[48000])]
 # (`Centavos`, ≤ 2e9; un consumo de 1,950,000,000 centavos más la propina máxima se pasa): el
 # servicio de T-3.8 responde 422 cuando el total pasa el tope (ronda de revisión de T-3.0, C4).
 PROPINA_MAXIMA_CENTAVOS = 100_000_000
-CentavosPropina = Annotated[int, Field(ge=0, le=PROPINA_MAXIMA_CENTAVOS, examples=[7200])]
+# Estricto (ronda de revisión de T-3.8, B3): `true`, `"100"` o `100.0` son 422, no 1 o 100.
+CentavosPropina = Annotated[
+    int, Field(ge=0, le=PROPINA_MAXIMA_CENTAVOS, strict=True, examples=[7200])
+]
+# Un cargo solo: hasta `NUMERIC(10,2)` (9 999 999 999 centavos), lo más que la base admite en
+# `item_orden.subtotal`. Una partida cancelada por el personal no suma a la cuenta pero se muestra
+# (A1 de la ronda de T-3.8: con el tope de `Centavos`, un ítem caro cancelado daba 500).
+CentavosCargo = Annotated[int, Field(ge=0, le=9_999_999_999, examples=[48000])]
 
 # La mesa vista por el personal: `abierta` agrupa los `activa`/`lista_para_enviar` de la base;
 # «limpia» y «liberada» terminan la sesión y la mesa vuelve a `libre` (Spec 001 §0).
@@ -95,7 +102,7 @@ class Responsable(Esquema):
     parte_pb: int = Field(
         ge=1, le=10000, examples=[10000], description="Parte en puntos base (10000 = 100 %)."
     )
-    importe_centavos: Centavos
+    importe_centavos: CentavosCargo
 
 
 class Partida(Esquema):
@@ -107,7 +114,7 @@ class Partida(Esquema):
     cantidad: int = Field(ge=1, examples=[2])
     notas: str | None = None
     precio_unitario: Precio
-    subtotal_centavos: Centavos
+    subtotal_centavos: CentavosCargo
     pidio: UUID | None = Field(description="Miembro que lo pidió.")
     origen: OrigenPartida = "comensal"
     estado: EstadoPartida = "vigente"

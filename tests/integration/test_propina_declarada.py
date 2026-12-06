@@ -151,7 +151,9 @@ async def test_la_propina_queda_anotada_a_quien_valida(
     assert (de_beto.propina_centavos, de_beto.pago_validado_por_personal_id) == (7200, marisol.id)
     assert de_beto.pago_validado_por_usuario_id is None
     assert (de_carla.propina_centavos, de_carla.pago_validado_por_usuario_id) == (7200, usuario_id)
-    cuentas = await ciclo.cuentas_de_la_sesion(sesion, m7.sesion_id)
+    cuentas = await ciclo.cuentas_de_la_sesion(
+        sesion, m7.sesion_id, restaurante_id=m7.restaurante_id
+    )
     assert cuentas[beto.miembro_id].pago_validado is not None
     assert cuentas[beto.miembro_id].pago_validado.por.nombre == "Marisol"
     assert cuentas[carla.miembro_id].pago_validado.por.tipo == "operador"  # type: ignore[union-attr]
@@ -185,7 +187,7 @@ async def test_beto_cambia_a_100_antes_de_validar_y_despues_ya_no(
     assert cambio.json()["total_a_cobrar_centavos"] == 58000
     # El personal ve el total al día.
     sid, mid = UUID(yo["sesion"]["id"]), UUID(yo["miembro"]["id"])
-    vista = (await ciclo.cuentas_de_la_sesion(sesion, sid))[mid]
+    vista = (await ciclo.cuentas_de_la_sesion(sesion, sid, restaurante_id=restaurante.id))[mid]
     assert vista.total_a_cobrar_centavos == 58000
     await ciclo.validar_pago(sesion, restaurante.id, sid, mid, de_personal(marisol.id))
     despues = await cliente.put(

@@ -124,6 +124,11 @@ MAX_NOTA = 140  # AC-10.1, `ck_item_orden_notas`
 MAX_CANTIDAD = 99  # `app.schemas.orden.MAX_CANTIDAD`
 PARTE_COMPLETA_PB = 10000  # 100 % en puntos base (`reparto_cargo.parte_pb`)
 TOTAL_MAXIMO = Decimal("99999999.99")  # NUMERIC(10,2) de `subtotal` y `total`
+# Lo más que puede deber un comensal: el tope de `Centavos` de `app.schemas.ciclo` (consumo y total
+# a cobrar). Un ítem solo cabe hasta 9 999 999 999 centavos (`NUMERIC(10,2)`), así que la orden
+# lo comprueba al agregar, subir la cantidad y confirmar (ronda de revisión de T-3.8, A1): nunca
+# se llega por la app a una cuenta que no se puede mostrar.
+TOPE_CUENTA_CENTAVOS = 2_000_000_000
 
 # Estados de `sesion_grupal` en los que se pide (los de `sesion.ESTADOS_VIVOS`) y los vivos en
 # los que la mesa ya cerró su cuenta (0004): éstos son 409, no 410.
@@ -159,6 +164,23 @@ def cuenta_cerrada() -> ErrorCarta:
     return ErrorCarta(
         "CUENTA_CERRADA", "Tu cuenta ya está cerrada; pídele al mesero si quieres algo más.", 409
     )
+
+
+def total_fuera_de_rango() -> ErrorCarta:
+    return ErrorCarta(
+        "TOTAL_FUERA_DE_RANGO", "Tu cuenta ya no admite más: es demasiado grande.", 422
+    )
+
+
+async def comprobar_tope_del_miembro(
+    sesion: AsyncSession, sesion_id: UUID, miembro_id: UUID
+) -> None:
+    """422 `TOTAL_FUERA_DE_RANGO` si lo que el miembro debe (con lo que todavía arma) pasa de
+    `TOPE_CUENTA_CENTAVOS`. Con los candados del protocolo ya tomados; no confirma."""
+    await sesion.flush()
+    consumo = await consumo_por_miembro(sesion, sesion_id, incluir_sin_confirmar=True)
+    if consumo.por_miembro.get(miembro_id, 0) > TOPE_CUENTA_CENTAVOS:
+        raise total_fuera_de_rango()
 
 
 def orden_bloqueada() -> ErrorCarta:
@@ -437,6 +459,7 @@ async def insertar_item(
         )
     )
     await recalcular_total(sesion, orden)
+    await comprobar_tope_del_miembro(sesion, contexto.grupal.id, contexto.miembro.id)
     contexto.grupal.ultima_actividad_en = ahora or _ahora()
     return item
 
@@ -523,14 +546,17 @@ async def _modificar_en(
     ahora: datetime | None,
 ) -> OrdenPersonal:
     orden, item = await _item_de_mi_orden(sesion, contexto, item_id)
+    sube = nueva_cantidad is not None and nueva_cantidad > item.cantidad
     if nueva_cantidad is not None:
-        if nueva_cantidad > item.cantidad:
+        if sube:
             await _platillo_para_pedir(sesion, contexto.grupal.restaurante_id, item.platillo_id)
         item.cantidad = nueva_cantidad
         item.subtotal = _subtotal(item.precio_unitario, nueva_cantidad)
     if not isinstance(nuevas_notas, EllipsisType):
         item.notas = nuevas_notas
     await recalcular_total(sesion, orden)
+    if sube:
+        await comprobar_tope_del_miembro(sesion, contexto.grupal.id, contexto.miembro.id)
     contexto.grupal.ultima_actividad_en = ahora or _ahora()
     return orden
 
@@ -938,6 +964,8 @@ async def congelar(
     if fuera:
         raise _platillos_fuera_del_menu(fuera)
     cambios = await refrescar_precios(sesion, orden)
+    # Un precio que subió puede pasar la cuenta del tope (A1 de la ronda de T-3.8).
+    await comprobar_tope_del_miembro(sesion, grupal.id, orden.miembro_id)
     orden.estado = "confirmada"
     orden.bloqueada = True
     orden.confirmada_en = ahora or _ahora()

@@ -49,7 +49,7 @@ async def test_la_mesa_7_guarda_cada_paso_con_su_autor_sin_sobrescribir(
             sesion, m7.restaurante_id, m7.sesion_id, invitado.miembro_id, autor
         )
     await ciclo.mesa_limpia(sesion, m7.restaurante_id, m7.sesion_id, autor)
-    historial = await ciclo.historial(sesion, m7.sesion_id)
+    historial = await ciclo.historial(sesion, m7.sesion_id, restaurante_id=m7.restaurante_id)
     pasos = [(h.paso, h.autor.tipo, h.autor.nombre) for h in historial]
     assert pasos[0] == ("primer_escaneo", "comensal", None)
     assert ("comanda", "comensal", None) in pasos
@@ -124,7 +124,9 @@ async def test_una_liberacion_forzada_no_entra_en_promedios(
     await ciclo.liberar(
         sesion, m7.restaurante_id, m7.sesion_id, de_personal(lupe.id), con_cargos=True
     )
-    assert not (await ciclo.tiempos_de_la_mesa(sesion, m7.sesion_id)).en_promedios
+    assert not (
+        await ciclo.tiempos_de_la_mesa(sesion, m7.sesion_id, restaurante_id=m7.restaurante_id)
+    ).en_promedios
     assert ciclo.tiempos([("liberada_con_cargos", _h("23:00"))]).en_promedios is False
     assert ciclo.tiempos([("liberada_sin_cargos", _h("23:00"))]).en_promedios is True
 
@@ -158,6 +160,6 @@ async def test_ninguna_marca_lleva_datos_del_comensal(
     }
     for marca in del_comensal:
         assert (marca.autor_personal_id, marca.autor_usuario_id) == (None, None)
-    for paso in await ciclo.historial(sesion, m7.sesion_id):
+    for paso in await ciclo.historial(sesion, m7.sesion_id, restaurante_id=m7.restaurante_id):
         assert paso.autor.nombre is None
         assert "Comensal" not in paso.model_dump_json()

@@ -42,8 +42,8 @@ caída vuelve a 2 s. La generación por sesión impide guardar una lectura anter
 escritura. `etag_del_miembro` es la única fuente de la versión que ve cada miembro.
 
 **Cierre por inactividad** (`cerrar_inactivas`, AC-02.4; vive hasta T-3.18): una sentencia cierra
-las sesiones **abiertas** (nunca una con la cuenta cerrada o pagada, que lleva el personal) sin
-actividad en `INACTIVIDAD_MAXIMA` (3 h). Toma las filas con
+las sesiones **abiertas** (una con la cuenta cerrada o pagada la lleva el personal, salvo que su mesa o su
+restaurante estén de baja) sin actividad en `INACTIVIDAD_MAXIMA` (3 h). Toma las filas con
 `FOR NO KEY UPDATE SKIP LOCKED`: dos workers a la vez se reparten las filas sin esperarse ni
 cerrar dos veces, y una sesión que alguien está usando en ese instante se salta (está viva).
 Las comandas de la sesión no se tocan (regla dura 8). `CierreInactivas` la corre cada
@@ -67,7 +67,7 @@ from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import func, select, update
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -709,7 +709,22 @@ async def cerrar_inactivas(
     candidatas = (
         select(SesionGrupal.id)
         .where(
-            SesionGrupal.estado.in_(ESTADOS_ABIERTOS),
+            or_(
+                SesionGrupal.estado.in_(ESTADOS_ABIERTOS),
+                # Una mesa dada de baja o un restaurante inactivo ya no deja que el personal la
+                # lleve (`ciclo` exige los dos activos): sin esto, una sesión con la cuenta
+                # cerrada o pagada quedaba viva para siempre y reaparecía al reactivar la mesa
+                # (ronda de revisión de T-3.8, B1).
+                and_(
+                    SesionGrupal.estado.in_(ESTADOS_VIVOS),
+                    or_(
+                        SesionGrupal.mesa_id.in_(select(Mesa.id).where(Mesa.activa.is_(False))),
+                        SesionGrupal.restaurante_id.in_(
+                            select(Restaurante.id).where(Restaurante.activo.is_(False))
+                        ),
+                    ),
+                ),
+            ),
             SesionGrupal.ultima_actividad_en < momento - INACTIVIDAD_MAXIMA,
         )
         .order_by(SesionGrupal.ultima_actividad_en, SesionGrupal.id)
