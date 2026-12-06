@@ -32,6 +32,7 @@ delante del código: entonces avisa y no migra) y sólo cambia el tráfico cuand
 - **Lanzar «Publicar versión» es pedir un despliegue a producción**: sólo con la versión exacta que el usuario pidió, y sabiendo que el despliegue no ocurre hasta que él lo aprueba en GitHub. Nunca una etiqueta a mano para saltarse esa aprobación.
 - **Rollback = Rollback.** Botón **Deployments → ⋮ → Rollback** en Railway, o `deploy.yml` (*Run workflow*) con la etiqueta anterior. **Nunca `railway redeploy`**: repite el último despliegue, no vuelve atrás. Si entre versiones se rotó un secreto, el botón reactiva el viejo: usa la etiqueta.
 - El rollback nunca baja la base; las migraciones son hacia adelante y compatibles.
+- **Rollback a `v0.1.0`: después del Rollback, Calvin corre `deploy/rollback/v0.1.0.sql`** en la base de producción (`deploy/README.md` §4, T-3.22): devuelve las mesas en cuenta cerrada o pagada y los comensales retirados a estados que `v0.1.0` entiende. Sin ese paso esas mesas quedan en «mesa cerrada». La sesión nunca lo corre contra staging ni producción; quien escriba un estado nuevo amplía el archivo y `tests/integration/test_rollback_v010.py`.
 - Secretos sólo en el panel de Railway y en el Environment `produccion` de GitHub. Ni en el repositorio, ni en el chat, ni en un `.env` commiteado (`CLAUDE.md`, regla 12). No leas `.env*` de `deploy/`.
 - Cloudflare (DNS, caché del menú, límite de tasa) lo opera la sesión maestra, no esta skill.
 
@@ -41,7 +42,7 @@ delante del código: entonces avisa y no migra) y sólo cambia el tráfico cuand
 
 **Producción:** `git fetch origin master` → `git tag vX.Y.Z origin/master` → (confirmación del usuario) → `git push origin vX.Y.Z` → vigilar `deploy.yml`. Si `humo` sale rojo pero `produccion` verde, no falló producción (DNS o certificado del primer despliegue): comprobar `/health` y *Re-run failed jobs*.
 
-**Rollback:** primero el botón de Railway (un clic, menos de un minuto); si no está disponible o hubo rotación de secretos, `deploy.yml` con la etiqueta anterior. Después: abrir Sentry/logs, anotar el incidente en `docs/incidentes/` (05 §8) y arreglar en rama.
+**Rollback:** primero el botón de Railway (un clic, menos de un minuto); si no está disponible o hubo rotación de secretos, `deploy.yml` con la etiqueta anterior. Si la etiqueta es `v0.1.0`, con `v0.1.0` ya sirviendo Calvin corre `deploy/rollback/v0.1.0.sql` (`deploy/README.md` §4). Después: abrir Sentry/logs, anotar el incidente en `docs/incidentes/` (05 §8) y arreglar en rama.
 
 ## Si falta algo
 
