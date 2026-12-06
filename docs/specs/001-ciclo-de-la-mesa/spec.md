@@ -378,14 +378,14 @@ Un QR impreso no puede guardar un secreto que rote: quien tiene la foto sigue en
 - **AC-34.1** — CUANDO un teléfono cuyo comensal está en una mesa abierta (de cualquier restaurante) escanea el QR de **otra** mesa, EL sistema NO DEBERÁ agregarlo ni moverlo, y DEBERÁ decirle «ya estás en la mesa N de <restaurante>» con una salida de regreso a ella.
 - **AC-34.2** — MIENTRAS su cuenta no esté pagada, EL sistema DEBERÁ mantener esa restricción.
 - **AC-34.3** — CUANDO el pago de su cuenta quede validado, la mesa quede limpia, el personal lo quite o se libere la mesa, EL sistema DEBERÁ dejarlo escanear otra mesa.
-- **AC-34.4** — DONDE el comensal no tenga cargos validados sin pagar, EL sistema DEBERÁ ofrecerle «salir de la mesa» para soltar su lugar y retirarlo de ella; SI los tiene, ENTONCES DEBERÁ mostrarle el nombre del restaurante y que hable con ellos.
+- **AC-34.4** — DONDE el comensal no tenga cargos validados sin pagar **ni platillos vigentes en una comanda que el personal aún no sirve**, EL sistema DEBERÁ ofrecerle «salir de la mesa» para soltar su lugar y retirarlo de ella; SI los tiene, ENTONCES DEBERÁ mostrarle el nombre del restaurante y que hable con ellos. *Enmienda del 6 de diciembre de 2026 (decisión de Calvin):* antes sólo los cargos validados lo impedían, y un platillo enviado a cocina sin atender quedaba sin nadie que respondiera por él.
 - **AC-34.5** — EL sistema NO DEBERÁ presentar la restricción como control de seguridad: sólo conoce la cookie, y quien la borra o usa otro navegador entra como persona nueva (§9).
 
 **Escenarios**
 - **AC-34.1** · Dado Ana en la mesa 7 de La Ceiba · Cuando escanea la mesa 8, o una mesa de otro restaurante · Entonces ve «ya estás en la mesa 7 de La Ceiba» y un botón para volver.
 - **AC-34.2** · Dado Ana con la cuenta cerrada sin pagar · Cuando escanea la mesa 8 · Entonces sigue viendo el aviso.
 - **AC-34.3** · Dado el pago de Ana validado · Cuando escanea la mesa 8 · Entonces entra normal.
-- **AC-34.4** · Dado Ana sin pedidos aún en la mesa 7 · Cuando toca «salir de la mesa» · Entonces queda libre y retirada; con una hamburguesa servida sin pagar, ve «habla con La Ceiba».
+- **AC-34.4** · Dado Ana sin pedidos aún en la mesa 7 · Cuando toca «salir de la mesa» · Entonces queda libre y retirada; con una hamburguesa servida sin pagar, ve «habla con La Ceiba»; con unos tacos en una ronda enviada que el personal todavía no atiende, tampoco sale y ve «habla con La Ceiba».
 - **AC-34.5** · Dado Beto que abre una pestaña privada y escanea la mesa 8 · Entonces entra como persona nueva; el control real es que sus cargos no cuentan sin validación.
 
 **Riesgo aceptado** (Calvin lo conoce): La Ceiba cierra a las 23:00 con la mesa 7 abierta y Ana queda bloqueada en otro restaurante hasta que alguien la limpie o la libere.
