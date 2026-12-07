@@ -9,6 +9,9 @@ estas rutas y para un lote de 50 eventos (T-2.3).
 Antes que nada, la petición cuenta en su cubo de `app.api.publico.limites` (T-2.3): una
 limitada recibe 429 sin que se lea ni se valide su cuerpo, y un JSON roto, un cuerpo de más o
 un 401 también cuentan. `RutaEntrar` cuenta siempre en el cubo de la IP (acuña identidades).
+
+Al responder, renueva el pase del comensal si `invitado_actual` lo pidió (T-3.12): vale para toda
+ruta del comensal, también el 304 del sondeo y la línea de avisos.
 """
 
 from collections.abc import Callable, Coroutine
@@ -19,6 +22,7 @@ from fastapi.routing import APIRoute
 
 from app.api.admin.subidas import ruta_con_tope
 from app.api.publico import limites
+from app.core.seguridad import renovar_pase
 
 MAX_CUERPO_COMENSAL = 16 * 1024
 PLAZO_CUERPO_COMENSAL_SEGUNDOS = 10.0
@@ -40,7 +44,10 @@ class RutaComensal(_RutaConTope):  # type: ignore[misc,valid-type]
 
         async def manejador(request: Request) -> Response:
             limites.contar(request, solo_ip=solo_ip)
-            return await con_tope(request)
+            respuesta = await con_tope(request)
+            # Usar el pase lo renueva (T-3.12, AC-30.1): sólo si `invitado_actual` lo anotó.
+            renovar_pase(request, respuesta)
+            return respuesta
 
         return manejador
 

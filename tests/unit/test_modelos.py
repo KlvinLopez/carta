@@ -94,6 +94,17 @@ INDICES_GIN = {"idx_platillo_alergenos", "idx_platillo_etiquetas"}
 
 # Definición exacta (`pg_get_triggerdef`) de cada trigger.
 TRIGGERS = {
+    # T-3.12 (0006): la última acción de la mesa y su aviso.
+    "tr_sesion_grupal_ultima_accion": (
+        "CREATE TRIGGER tr_sesion_grupal_ultima_accion BEFORE INSERT OR UPDATE OF "
+        "ultima_actividad_en ON public.sesion_grupal FOR EACH ROW "
+        "EXECUTE FUNCTION fn_sesion_ultima_accion()"
+    ),
+    "tr_aviso_sesion_grupal_accion": (
+        "CREATE TRIGGER tr_aviso_sesion_grupal_accion AFTER UPDATE ON public.sesion_grupal "
+        "FOR EACH ROW WHEN ((old.ultima_accion_en IS DISTINCT FROM new.ultima_accion_en)) "
+        "EXECUTE FUNCTION fn_avisar_cambio()"
+    ),
     "tr_item_orden_inmutable": (  # INV-3
         "CREATE TRIGGER tr_item_orden_inmutable BEFORE INSERT OR DELETE OR UPDATE "
         "ON public.item_orden FOR EACH ROW EXECUTE FUNCTION fn_item_orden_inmutable()"
@@ -244,6 +255,7 @@ FUNCIONES_DE_TRIGGER = {
     "fn_autores_de_la_sesion",
     "fn_solicitud_entrada_coherente",
     "fn_columna_inmutable",
+    "fn_sesion_ultima_accion",  # 0006
 }
 
 # INV-10 (0002): cada FK compuesta `(columna, clave) → padre(id, clave)` y su `ON DELETE`.
@@ -308,10 +320,12 @@ TRIGGERS_0002 = {
     "tr_sesion_restaurante_inmutable",
     "tr_miembro_sesion_inmutable",
 }
+TRIGGERS_0006 = {"tr_sesion_grupal_ultima_accion", "tr_aviso_sesion_grupal_accion"}
 TRIGGERS_0004 = {
     nombre
     for nombre in TRIGGERS
-    if nombre.startswith("tr_aviso_")
+    if nombre not in TRIGGERS_0006
+    and nombre.startswith("tr_aviso_")
     or nombre
     in {
         "tr_restaurante_siembra",
@@ -495,7 +509,7 @@ async def test_0002_baja_a_0001_y_vuelve_a_subir(url_bd: str) -> None:
                 assert not {f"uq_{p}_id_{c}" for p, c in PADRES_INQUILINO} & unicas
                 triggers = await _triggers(conexion)
                 assert not TRIGGERS_0002 & triggers
-                assert set(TRIGGERS) - TRIGGERS_0002 - TRIGGERS_0004 == triggers  # los de 0001
+                assert set(TRIGGERS) - TRIGGERS_0002 - TRIGGERS_0004 - TRIGGERS_0006 == triggers
                 funciones = await _funciones(conexion)
                 assert "fn_item_orden_mismo_restaurante" not in funciones
                 assert "fn_restaurante_id_inmutable" not in funciones
@@ -1222,3 +1236,28 @@ async def test_inv8_comanda_solo_con_ordenes_de_su_sesion(
         c=segunda,
         o=escenario.orden,
     )
+
+
+async def test_0006_baja_a_0005_y_vuelve_a_subir(url_bd: str) -> None:
+    """`downgrade` real de `0006_ultima_accion` (T-3.12): quita la columna, sus dos triggers y su
+    función, deja los de antes como estaban, y vuelve a subir."""
+    async with base_desechable(url_bd, "accion") as url:
+        motor = create_async_engine(url, poolclass=NullPool)
+        try:
+            alembic("upgrade", "head", url=url)
+            alembic("downgrade", "0005_permiso_resumen_turno", url=url)
+            async with motor.connect() as conexion:
+                assert await _triggers(conexion) == set(TRIGGERS) - TRIGGERS_0006
+                assert "fn_sesion_ultima_accion" not in await _funciones(conexion)
+                columna = await conexion.scalar(
+                    text(
+                        "SELECT count(*) FROM information_schema.columns WHERE "
+                        "table_name = 'sesion_grupal' AND column_name = 'ultima_accion_en'"
+                    )
+                )
+                assert columna == 0
+            alembic("upgrade", "head", url=url)
+            async with motor.connect() as conexion:
+                assert await _triggers(conexion) == set(TRIGGERS)
+        finally:
+            await motor.dispose()

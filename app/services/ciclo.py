@@ -260,9 +260,23 @@ async def _resolver_pendientes(
     momento: datetime,
 ) -> None:
     """La orden que se arma: sin ítems se cierra; con ítems, «confirmar» la congela (y entra en
-    la ronda) y «descartar» borra lo que nunca se confirmó; sin decisión, 409 (AC-29.3)."""
+    la ronda) y «descartar» borra lo que nunca se confirmó; sin decisión, 409 (AC-29.3).
+
+    Una orden **confirmada sin ítems vigentes** («No voy a pedir», AC-11.5, o una con todo
+    cancelado por el personal) también se cierra (`cerrada`, sigue `bloqueada`, sin borrar
+    nada: un ítem cancelado es historia). Se elige `cerrada` y no `enviada` porque esa ronda
+    no salió: lo que cierra la orden es la cuenta, como a la que se arma. Si no, quedaba viva
+    para siempre (revisión B1 de T-3.23) y, al reabrir la cuenta, el comensal volvía «listo»
+    con una orden vacía bloqueada."""
     orden = await servicio_orden.orden_viva(sesion, miembro.id)  # `FOR UPDATE` (paso 3)
-    if orden is None or orden.estado != "armando":
+    if orden is None:
+        return
+    if orden.estado == "confirmada":
+        if not await servicio_orden.tiene_items_vigentes(sesion, orden.id):
+            orden.estado = "cerrada"  # sigue `bloqueada` (`ck_orden_bloqueada_coherente`)
+            await sesion.flush()
+        return
+    if orden.estado != "armando":
         return
     vigentes = await sesion.scalar(
         select(ItemOrden.id)
@@ -434,6 +448,36 @@ async def cerrar_cuentas_de_la_mesa(
         await sesion.rollback()
         raise
     return await _confirmar_y_avisar(sesion, sesion_id, cerradas)
+
+
+# ---------------------------------------------------------------------------
+# Mandar la ronda (AC-12.6, T-3.23; la ruta la monta T-3.11)
+# ---------------------------------------------------------------------------
+
+
+async def mandar_ronda(
+    sesion: AsyncSession,
+    restaurante_id: UUID,
+    sesion_id: UUID,
+    autor: AutorPersonal,
+    *,
+    ahora: datetime | None = None,
+) -> UUID:
+    """El personal manda la ronda de la mesa que ve (AC-12.6, respaldo de AC-11.5): bajo el
+    `FOR UPDATE` de la sesión crea la comanda con las órdenes confirmadas con ítems, con su
+    marca y el autor; las que se arman se quedan para la ronda siguiente. 404 si la sesión es
+    de otro restaurante, 409 `SESION_NO_VIGENTE` si ya no es la viva y 409
+    `SIN_ORDENES_CONFIRMADAS` sin ninguna confirmada con ítems (nunca una comanda vacía).
+    Regresa el id de la comanda. Confirma."""
+    momento = _ahora(ahora)
+    try:
+        grupal = await _del_personal(sesion, restaurante_id, sesion_id, autor)
+        comanda = await servicio_orden.mandar_ronda(sesion, grupal, ahora=momento, autor=autor)
+        comanda_id = comanda.id
+    except BaseException:
+        await sesion.rollback()
+        raise
+    return await _confirmar_y_avisar(sesion, sesion_id, comanda_id)
 
 
 # ---------------------------------------------------------------------------

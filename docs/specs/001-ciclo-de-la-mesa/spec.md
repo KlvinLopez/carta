@@ -252,10 +252,13 @@ flowchart TD
 | Liberar una mesa con cargos sin pagar | no | no | sí |
 | Regenerar el código del QR (T-1.5) | no | no | sí, en el panel |
 | Marcar un platillo agotado (ya existe) | sí | sí | sí |
+| Ver el resumen del turno (opción del capitán, ADR-013 punto 3; propuesta de T-3.13, **aceptada por Calvin el 7 de diciembre de 2026**) | no | sí | sí |
 | *(v1.1)* Agregar y quitar ítems y cantidades; persona sin teléfono | sí | sí | sí |
 | *(v1.1)* Cambiar los permisos de los meseros | no | no (delegable) | sí |
 
-«Avisar ya pagué» es sólo del comensal; el personal valida aunque no haya aviso. **El precio nunca se edita** (regla dura 4): descuentos y cortesías no están en la v1. Los valores de arriba son los aceptados por Calvin; el restaurante recién creado funciona sin configurar nada.
+**Propuesta de T-3.13, aceptada por Calvin el 7 de diciembre de 2026:** «perdió su lugar» (cuenta flotante, AC-31.8) usa el permiso de «Quitar a un comensal sin cargos»; no cambia el comportamiento (los tres roles tienen «sí»). «Avisar ya pagué» es sólo del comensal; el personal valida aunque no haya aviso. **El precio nunca se edita** (regla dura 4): descuentos y cortesías no están en la v1. Los valores de arriba son los aceptados por Calvin; el restaurante recién creado funciona sin configurar nada.
+
+**Quién es «el dueño» (decisión de Calvin del 7 de diciembre de 2026):** la persona que dio de alta el restaurante, la máxima autoridad; en el sistema, el operador `propietario`. En la v1 sólo él tiene los poderes de la columna «Dueño» (entre ellos, liberar una mesa con cargos sin pagar). Los roles `gerente` y `carta_ops` existen en la base, pero ningún flujo de la v1 los crea y no tienen esos poderes. Cada restaurante organiza a su gente a su modo (un gerente o un capitán que lidera a los meseros); los roles nuevos y qué atributos heredan los decidirá el propietario, con la edición de permisos de la v1.1.
 
 ## 6. Historias y criterios de la v1
 
@@ -304,7 +307,7 @@ Definiciones:
 - **AC-30.2** — EL sistema NO DEBERÁ cerrar una mesa ni cambiar su contenido por falta de actividad: sólo el personal lo hace.
 - **AC-30.3** — CUANDO el teléfono de un comensal esté bloqueado o la app cerrada, EL sistema NO DEBERÁ tratarlo como salida.
 - **AC-30.4** — CUANDO la mesa quede limpia, EL sistema DEBERÁ dejar sin efecto los pases de esa sesión.
-- **AC-30.5** — SI un pase pasa 24 h sin usarse mientras la mesa sigue abierta, ENTONCES EL sistema DEBERÁ hacerlo caducar (no la mesa ni la cuenta); quien vuelve entra como persona nueva y su cuenta anterior queda flotante.
+- **AC-30.5** — SI un pase pasa 24 h sin usarse mientras la mesa sigue abierta, ENTONCES EL sistema DEBERÁ hacerlo caducar (no la mesa ni la cuenta); quien vuelve entra como persona nueva y su cuenta anterior queda flotante si tiene consumo (platillos ya enviados a la cocina); si no tiene, sale de la mesa. *Enmienda del 7 de diciembre de 2026 (decisión de Calvin):* una cuenta vacía flotante obligaba al personal a pasar una cuenta de $0 para poder limpiar la mesa. La cuenta anterior sólo se suelta cuando la persona **entra directo**; si su entrada termina en solicitud (AC-30.9, entrada cerrada, fuera de horario), no se toca y el personal decide (decisión de Calvin del 7 de diciembre).
 - **AC-30.6** — MIENTRAS una mesa esté abierta, EL sistema DEBERÁ mostrar al personal su estatus por minutos sin acciones de comensales ni de personal: verde (menos de 20), amarillo (20 a 40) y rojo (más de 40), con umbrales configurables por restaurante.
 - **AC-30.7** — CUANDO una mesa lleve unos 30 min sin acciones, EL sistema DEBERÁ mostrar un recordatorio al personal; CUANDO el personal lo marque «todo bien con la mesa», EL sistema DEBERÁ contarlo como una acción y reiniciar el conteo.
 - **AC-30.8** — EL sistema NO DEBERÁ hacer nada con los relojes más que mostrar el estatus y el recordatorio y lo que dice AC-30.9.

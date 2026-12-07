@@ -686,9 +686,11 @@ async def test_el_detector_ve_una_lectura_escondida(sesion: AsyncSession, sql: s
 async def test_la_ultima_actividad_no_despierta_a_la_mesa(
     mesa_viva: MesaViva, oyente: Oyente, escritor: asyncpg.Connection
 ) -> None:
-    """B8: `ultima_actividad_en` (la escriben `entrar` al reanudar y el alias) no cambia lo que
-    ven la mesa ni el personal, y un `NOTIFY` cuesta un candado global al confirmar."""
+    """B8: `entrar` al reanudar mueve `ultima_actividad_en` (el cierre de 3 h) sin cambiar lo que
+    ven la mesa ni el personal, y un `NOTIFY` cuesta un candado global al confirmar. Desde T-3.12
+    lo hace con `carta.sin_accion`: sin él, mover la actividad es una acción y avisa."""
     async with escritor.transaction():
+        await escritor.execute("SELECT set_config('carta.sin_accion', 'si', true)")
         await escritor.execute(
             "UPDATE sesion_grupal SET ultima_actividad_en = now() WHERE id = $1", mesa_viva.sesion
         )
@@ -696,6 +698,21 @@ async def test_la_ultima_actividad_no_despierta_a_la_mesa(
     async with escritor.transaction():
         await escritor.execute(
             "UPDATE sesion_grupal SET estado = 'lista_para_enviar' WHERE id = $1", mesa_viva.sesion
+        )
+    assert sorted(await oyente.esperar(2)) == _esperados(mesa_viva, True)
+
+
+@pytest.mark.ac("AC-30.6", "AC-40.9")
+async def test_la_ultima_accion_avisa_a_la_mesa_y_al_restaurante(
+    mesa_viva: MesaViva, oyente: Oyente, escritor: asyncpg.Connection
+) -> None:
+    """T-3.12: una acción que sólo mueve la actividad (como «todo bien» sin su marca, o cambiar
+    el alias) mueve `ultima_accion_en` por el trigger de `0006`, y eso avisa: la hora de la
+    última acción está en lo que ven la mesa y el personal."""
+    async with escritor.transaction():
+        await escritor.execute(
+            "UPDATE sesion_grupal SET ultima_actividad_en = clock_timestamp() WHERE id = $1",
+            mesa_viva.sesion,
         )
     assert sorted(await oyente.esperar(2)) == _esperados(mesa_viva, True)
 
@@ -724,4 +741,18 @@ async def test_toda_columna_de_la_sesion_salvo_la_ultima_actividad_avisa(
     ).scalar_one()
     vigiladas = re.search(r"UPDATE OF (.+?) ON ", definicion)
     assert vigiladas is not None, definicion
-    assert set(vigiladas.group(1).split(", ")) == columnas - {"ultima_actividad_en"}
+    # `ultima_accion_en` (T-3.12) avisa por su propio trigger `WHEN` cambia: la escribe un
+    # trigger `BEFORE`, que `UPDATE OF` no ve.
+    assert set(vigiladas.group(1).split(", ")) == columnas - {
+        "ultima_actividad_en",
+        "ultima_accion_en",
+    }
+    accion = (
+        await sesion.execute(
+            text(
+                "SELECT pg_get_triggerdef(oid) FROM pg_trigger "
+                "WHERE tgname = 'tr_aviso_sesion_grupal_accion'"
+            )
+        )
+    ).scalar_one()
+    assert "old.ultima_accion_en IS DISTINCT FROM new.ultima_accion_en" in accion

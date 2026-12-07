@@ -1194,7 +1194,9 @@ async def test_si_la_aprueban_entre_la_lectura_y_el_candado_luis_no_queda_en_dos
     original = entrada._sesion_de_la_mesa
     hecho = False
 
-    async def envuelta(s: AsyncSession, m: Mesa, momento: datetime, *, crear: bool) -> Any:
+    async def envuelta(
+        s: AsyncSession, m: Mesa, momento: datetime, *, crear: bool, exclusivo: bool = False
+    ) -> Any:
         nonlocal hecho
         if m.id == ocho.id and not hecho:
             hecho = True
@@ -1205,7 +1207,7 @@ async def test_si_la_aprueban_entre_la_lectura_y_el_candado_luis_no_queda_en_dos
                     pendiente.solicitud.id,
                     autor_personal(mesa_real.personal_id),
                 )
-        return await original(s, m, momento, crear=crear)
+        return await original(s, m, momento, crear=crear, exclusivo=exclusivo)
 
     monkeypatch.setattr(entrada, "_sesion_de_la_mesa", envuelta)
     resultado = await mesa_real.entrar(ocho, pase=pendiente.pase)
@@ -1226,7 +1228,9 @@ async def test_si_la_aprueban_mientras_vuelve_a_escanear_entra_como_el_miembro_a
     original = entrada._sesion_de_la_mesa
     aprobada: list[Any] = []
 
-    async def envuelta(s: AsyncSession, m: Mesa, momento: datetime, *, crear: bool) -> Any:
+    async def envuelta(
+        s: AsyncSession, m: Mesa, momento: datetime, *, crear: bool, exclusivo: bool = False
+    ) -> Any:
         if m.id == mesa.id and not aprobada:
             aprobada.append(None)  # antes de aprobar: su propia llamada va a la original
             async with mesa_real.fabrica() as otra:
@@ -1236,7 +1240,7 @@ async def test_si_la_aprueban_mientras_vuelve_a_escanear_entra_como_el_miembro_a
                     pendiente.solicitud.id,
                     autor_personal(mesa_real.personal_id),
                 )
-        return await original(s, m, momento, crear=crear)
+        return await original(s, m, momento, crear=crear, exclusivo=exclusivo)
 
     monkeypatch.setattr(entrada, "_sesion_de_la_mesa", envuelta)
     resultado = await mesa_real.entrar(mesa, pase=pendiente.pase)

@@ -1,0 +1,194 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+import { ErrorApi } from '../../compartido/http';
+import { claseDeError } from '../entrada/errores';
+import type { SesionEstado } from '../entrada/servicio';
+import type { CuentaComensal, PendientesAlCerrar, ServicioCuenta } from './servicioCuenta';
+
+export type AvisoCuenta = 'sin_conexion' | 'limite' | 'credencial' | 'generico';
+
+export type ResultadoCuenta =
+  | { ok: true; cuenta: CuentaComensal }
+  /** Quedan platillos sin confirmar: se pregunta qué hacer con ellos (409 `PENDIENTES_SIN_CONFIRMAR`). */
+  | { ok: false; motivo: 'pendientes' }
+  /** El total pasa del máximo (422 `TOTAL_FUERA_DE_RANGO`). */
+  | { ok: false; motivo: 'rango' }
+  /** El personal ya validó el pago: la propina quedó como estaba (409 `PAGO_YA_VALIDADO`, AC-37.8). */
+  | { ok: false; motivo: 'pago_validado' }
+  | { ok: false; motivo: 'cuenta_abierta' | 'ocupado' | AvisoCuenta };
+
+export interface PropsUseCuenta {
+  /** El estado que entrega el canal (`useEntrada`): nunca se sondea aparte. */
+  estado: SesionEstado | null;
+  servicio: ServicioCuenta;
+  /** La hoja de la cuenta está abierta: se lee la cuenta aunque todavía no esté cerrada. */
+  activa: boolean;
+  /** 410: la mesa se cerró. */
+  alCerrarse?: () => void;
+  /** 403 `FUERA_DE_LA_MESA`: el personal ya no lo tiene en la mesa. */
+  alSalirDeLaMesa?: () => void;
+}
+
+/** El estado de mi cuenta según la mesa: `armando`/`listo` pidiendo, o ya cerrada o pagada. */
+export function estadoDeMiCuenta(estado: SesionEstado | null): 'pidiendo' | 'cuenta_cerrada' | 'pagada' {
+  const yo = estado?.miembros.find((m) => m.id === estado.yo)?.estado;
+  return yo === 'cuenta_cerrada' || yo === 'pagada' ? yo : 'pidiendo';
+}
+
+/**
+ * La cuenta del comensal. La verdad está en el servidor: llega con `GET /p/cuenta` (con su ETag) cada vez que el
+ * canal entrega un estado nuevo de la mesa y la cuenta se ve o ya está cerrada, y con la respuesta de cada acción.
+ * Una cuenta que sólo cambia por el personal (la cerró, validó el pago) cambia el ETag de la mesa y llega igual.
+ */
+export function useCuenta({ estado, servicio, activa, alCerrarse, alSalirDeLaMesa }: PropsUseCuenta) {
+  const [cuenta, setCuenta] = useState<CuentaComensal | null>(null);
+  const [cargando, setCargando] = useState(false);
+  const [aviso, setAviso] = useState<AvisoCuenta | null>(null);
+  const etag = useRef<string | null>(null);
+  const enCurso = useRef(false);
+  /** Sube al empezar y al terminar cada acción: una lectura pedida antes de ellas llega vieja y no se pinta. */
+  const secuencia = useRef(0);
+  const vivo = useRef(true);
+  const alCerrarseRef = useRef(alCerrarse);
+  alCerrarseRef.current = alCerrarse;
+  const alSalirRef = useRef(alSalirDeLaMesa);
+  alSalirRef.current = alSalirDeLaMesa;
+  const yo = estado?.yo ?? null;
+  const miCuenta = estadoDeMiCuenta(estado);
+  const leer = activa || miCuenta !== 'pidiendo';
+
+  useEffect(() => {
+    vivo.current = true;
+    return () => {
+      vivo.current = false;
+    };
+  }, []);
+
+  // Otra persona en este teléfono (reentrada): nada de la cuenta anterior se queda.
+  useEffect(() => {
+    setCuenta(null);
+    etag.current = null;
+  }, [yo]);
+
+  /** Lo que se hace con un fallo que no es propio de la acción: 410, 403 y 401 son de la mesa. */
+  const alFallar = useCallback((error: unknown): AvisoCuenta | null => {
+    const clase = claseDeError(error);
+    if (clase === 'cerrada') {
+      alCerrarseRef.current?.();
+      return null;
+    }
+    if (clase === 'fuera_de_la_mesa') {
+      alSalirRef.current?.();
+      return null;
+    }
+    if (clase === 'sin_conexion') return 'sin_conexion';
+    if (clase === 'limite') return 'limite';
+    if (clase === 'credencial') return 'credencial';
+    return 'generico';
+  }, []);
+
+  const refrescar = useCallback(async () => {
+    const mia = secuencia.current;
+    try {
+      const r = await servicio.obtener(etag.current);
+      if (!vivo.current || mia !== secuencia.current) return; // una acción pasó mientras tanto: su respuesta es más nueva
+      setAviso(null);
+      if (!r.sinCambios) {
+        etag.current = r.etag;
+        setCuenta(r.cuenta);
+      }
+    } catch (error) {
+      if (!vivo.current) return;
+      const a = alFallar(error);
+      if (a) setAviso(a);
+    }
+  }, [servicio, alFallar]);
+
+  // Con la cuenta a la vista (o cerrada), cada estado nuevo de la mesa vuelve a preguntar (304 si no cambió).
+  useEffect(() => {
+    if (!leer || !estado) return;
+    setCargando(true);
+    void refrescar().finally(() => vivo.current && setCargando(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `estado` es lo que cambia con cada aviso del canal
+  }, [leer, estado, refrescar]);
+
+  /** Una acción con candado: un doble toque no sale dos veces. La respuesta es la cuenta nueva. */
+  const accion = useCallback(
+    async (llamar: () => Promise<CuentaComensal>, traducir: (error: unknown) => ResultadoCuenta | null): Promise<ResultadoCuenta> => {
+      if (enCurso.current) return { ok: false, motivo: 'ocupado' };
+      enCurso.current = true;
+      secuencia.current += 1;
+      setAviso(null);
+      try {
+        const nueva = await llamar();
+        if (vivo.current) setCuenta(nueva);
+        // El ETag guardado era de la cuenta anterior: la siguiente lectura la trae completa.
+        etag.current = null;
+        return { ok: true, cuenta: nueva };
+      } catch (error) {
+        const propio = traducir(error);
+        if (propio) return propio;
+        const a = alFallar(error);
+        if (a && vivo.current) setAviso(a);
+        return { ok: false, motivo: a ?? 'generico' };
+      } finally {
+        secuencia.current += 1;
+        enCurso.current = false;
+      }
+    },
+    [alFallar],
+  );
+
+  const codigoDe = (error: unknown) => (error instanceof ErrorApi ? error.codigo : '');
+
+  /** Cierra mi cuenta con la propina declarada (`null` = sin elegir). Con platillos sin confirmar pregunta (AC-29.3). */
+  const cerrar = useCallback(
+    (propinaCentavos: number | null, pendientes: PendientesAlCerrar | null = null) =>
+      accion(
+        () => servicio.cerrar(propinaCentavos, pendientes),
+        (error) => {
+          const codigo = codigoDe(error);
+          if (codigo === 'PENDIENTES_SIN_CONFIRMAR') return { ok: false, motivo: 'pendientes' };
+          if (codigo === 'TOTAL_FUERA_DE_RANGO') return { ok: false, motivo: 'rango' };
+          return null;
+        },
+      ),
+    [accion, servicio],
+  );
+
+  /** Cambia la propina declarada hasta que el personal valide el pago (AC-37.8). */
+  const cambiarPropina = useCallback(
+    (propinaCentavos: number) =>
+      accion(
+        () => servicio.cambiarPropina(propinaCentavos),
+        (error) => {
+          const codigo = codigoDe(error);
+          if (codigo === 'PAGO_YA_VALIDADO') {
+            // La cuenta cambió por el personal: se vuelve a leer para pintar «pago validado».
+            etag.current = null;
+            // Tras el `finally` de la acción (que sube la secuencia): si no, esta lectura nacería vieja y se descartaría.
+            queueMicrotask(() => void refrescar());
+            return { ok: false, motivo: 'pago_validado' };
+          }
+          if (codigo === 'CUENTA_ABIERTA') return { ok: false, motivo: 'cuenta_abierta' };
+          if (codigo === 'TOTAL_FUERA_DE_RANGO') return { ok: false, motivo: 'rango' };
+          return null;
+        },
+      ),
+    [accion, servicio, refrescar],
+  );
+
+  /** «Ya pagué»: un aviso al personal, no un pago (AC-29.7). */
+  const yaPague = useCallback(
+    () =>
+      accion(
+        () => servicio.yaPague(),
+        (error) => (codigoDe(error) === 'CUENTA_ABIERTA' ? { ok: false, motivo: 'cuenta_abierta' } : null),
+      ),
+    [accion, servicio],
+  );
+
+  return { cuenta, cargando, aviso, miCuenta, cerrar, cambiarPropina, yaPague, refrescar };
+}
+
+export type ControladorCuenta = ReturnType<typeof useCuenta>;

@@ -153,6 +153,8 @@ PERMISOS_POR_ROL: dict[str, tuple[bool, bool]] = {
     "liberar_con_cargos": (False, False),
     "regenerar_codigo": (False, False),
     "marcar_agotado": (True, True),
+    # Opción del capitán (ADR-013 punto 3, 01_Alcance §2), en la tabla desde `0005` (T-3.13).
+    "ver_resumen_turno": (False, True),
     # v1.1 (costuras de la Spec 001 §7): sembrados, sin uso en la v1.
     "editar_orden": (True, True),
     "cambiar_permisos_meseros": (False, False),
@@ -527,6 +529,14 @@ class SesionGrupal(Base):
     inicio: Mapped[datetime] = _marca_tiempo()
     fin: Mapped[datetime | None] = _marca_tiempo(nullable=True)
     ultima_actividad_en: Mapped[datetime] = _marca_tiempo()
+    # Última acción de comensales o personal (T-3.12, `0006`): la copia de `ultima_actividad_en`
+    # la hace `tr_sesion_grupal_ultima_accion`, salvo al reanudar `entrar`. El ORM no la escribe
+    # ni la relee tras un UPDATE: se lee con una consulta (`sesion.ultimas_acciones`).
+    ultima_accion_en: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+    )
     cerrada_por_personal_id: Mapped[uuid.UUID | None] = _uuid_nulo()
     # Ciclo de la mesa (Spec 001, 0004). La historia de cada paso vive en `marca_ciclo`.
     entrada_cerrada: Mapped[bool] = mapped_column(

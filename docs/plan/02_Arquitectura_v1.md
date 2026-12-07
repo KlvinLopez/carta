@@ -116,6 +116,7 @@ Convenciones (prefijos, envoltura de error, idempotencia, versionado) como en [`
 | `GET /platillos/{id}` | Detalle | US-04 |
 | `POST /orden/items` · `PATCH /orden/items/{id}` · `DELETE /orden/items/{id}` | Mi orden | US-10 |
 | `POST /orden/confirmar` · `POST /orden/deshacer` | `Idempotency-Key` | US-11, US-12 |
+| `POST /orden/no-voy-a-pedir` | «No voy a pedir» en la ronda 1 (orden confirmada vacía); `Idempotency-Key` | US-11 |
 | `POST /llamar-mesero` | 1 por minuto por sesión | US-12 |
 | `POST /eventos` | Lotes de hasta 50 eventos **de analítica** (no confundir con la línea de avisos) | US-24 |
 

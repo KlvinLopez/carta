@@ -5,12 +5,23 @@ existe **después** de la cookie del personal (`personal_actual`: 401 sin ella),
 de tasa y el tope de cuerpo de `/op` (`limites.RutaOp`). `ACCIONES_MESA` es la misma lista que
 el panel del dueño monta bajo `/admin/restaurantes/{rid}/pedidos` (T-3.7): mismas acciones y
 cuerpos, otra autenticación.
+
+Cada acción ya pasa por el punto único de permisos (T-3.13, `PERMISO_DE_ACCION`): sin el
+permiso, el mismo 404 **antes** de validar la ruta y el cuerpo. T-3.11 conserva la dependencia
+al ponerlas reales.
 """
+
+from collections.abc import Callable
+from typing import Any
 
 from fastapi import APIRouter
 
 from app.api.contrato import RutaDeContrato, registrar
-from app.api.operacion.dependencias import personal_actual
+from app.api.operacion.dependencias import (
+    liberar_permitido,
+    permiso_requerido,
+    personal_actual,
+)
 from app.api.operacion.limites import RutaOp
 from app.schemas.personal_op import (
     ComandaOp,
@@ -139,7 +150,38 @@ ACCIONES_MESA = [
 
 RUTAS_PERSONAL = [*ACCIONES_MESA]
 
+# Spec 001 §5: el permiso de cada acción. `None` = lo hace todo el personal («todo bien» no
+# está en la tabla); `liberar` depende del cuerpo (`liberar_permitido`). «Perdió su lugar» es
+# la salida de quitar a un comensal con cargos validados (AC-31.8): `quitar_comensal`.
+PERMISO_DE_ACCION: dict[str, str | None] = {
+    "/mesas/{mesa_id}/cuentas/cerrar": "cerrar_cuentas_mesa",
+    "/mesas/{mesa_id}/limpia": "mesa_limpia",
+    "/mesas/{mesa_id}/reabrir": "reabrir",
+    "/mesas/{mesa_id}/liberar": None,
+    "/mesas/{mesa_id}/todo-bien": None,
+    "/mesas/{mesa_id}/entrada": "cambiar_entrada",
+    "/miembros/{miembro_id}/cuenta/cerrar": "cerrar_cuenta_comensal",
+    "/miembros/{miembro_id}/cuenta/reabrir": "reabrir",
+    "/miembros/{miembro_id}/pago/validar": "validar_pago",
+    "/miembros/{miembro_id}/quitar": "quitar_comensal",
+    "/miembros/{miembro_id}/flotante": "quitar_comensal",
+    "/miembros/{miembro_id}/pasar-cuenta": "pasar_cuenta",
+    "/items/{item_id}/cancelar": "cancelar_item",
+    "/solicitudes/{solicitud_id}/aprobar": "resolver_solicitud",
+    "/solicitudes/{solicitud_id}/rechazar": "resolver_solicitud",
+}
+assert set(PERMISO_DE_ACCION) == {r.ruta for r in RUTAS_PERSONAL}
+
 # Todos sus cuerpos miden menos de 1 KB: el tope corta por `Content-Length` sin leer (413) y el
 # *chunked* al pasarlo (ronda de revisión de T-3.0, B4). Mismo tope que el comensal.
 router = APIRouter(route_class=RutaOp)
-registrar(router, RUTAS_PERSONAL, dependencias=[personal_actual])
+for _definicion in RUTAS_PERSONAL:
+    _guarda: Callable[..., Any]
+    _permiso = PERMISO_DE_ACCION[_definicion.ruta]
+    if _definicion.ruta == "/mesas/{mesa_id}/liberar":
+        _guarda = liberar_permitido
+    elif _permiso is None:
+        _guarda = personal_actual
+    else:
+        _guarda = permiso_requerido(_permiso)
+    registrar(router, [_definicion], dependencias=[_guarda])

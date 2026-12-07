@@ -25,6 +25,8 @@ from app.core.seguridad import (
     emitir_token_solicitud,
     invitado_actual,
     invitado_opcional,
+    no_renovar,
+    pase_caducado,
     pase_de_solicitud,
     poner_cookie_invitado,
     poner_cookie_solicitud,
@@ -84,7 +86,9 @@ async def entrar(
     response: Response,
     sesion: AsyncSession = Depends(get_db_session),
 ) -> EntrarRespuesta | JSONResponse:
-    """Crea o reanuda la sesión de la mesa y emite la cookie `carta_invitado` (6 h).
+    """Crea o reanuda la sesión de la mesa y emite la cookie `carta_invitado`: el pase caduca tras
+    24 h sin usarse (AC-30.5) y cada uso lo renueva; con un pase caducado de un miembro de esta
+    mesa, su cuenta anterior queda flotante y entra como persona nueva.
 
     404 `MESA_NO_ENCONTRADA` para un código desconocido, revocado o de una mesa o restaurante
     dados de baja, siempre con el mismo cuerpo (AC-01.3, AC-21.3). Una cookie vigente de un
@@ -95,8 +99,8 @@ async def entrar(
     `detalles`: `mesa_numero` y `restaurante`); 409 `MESA_CERRANDO_CUENTA` con la cuenta de la
     mesa cerrada (AC-29.5); 409 `SESION_LLENA` en el máximo de comensales (AC-33.7); 403
     `RESTAURANTE_CERRADO` fuera de horario si el restaurante rechaza (AC-38.2); 409
-    `MESA_OCUPADA` con el tope de solicitudes (AC-33.4). Con la entrada cerrada o fuera de
-    horario, 409 `SOLICITUD_NECESARIA` (`detalles.motivo`) si falta `alias`; con `alias`, 202
+    `MESA_OCUPADA` con el tope de solicitudes (AC-33.4). Con la entrada cerrada, la mesa 2 h en
+    rojo (AC-30.9) o fuera de horario, 409 `SOLICITUD_NECESARIA` (`detalles.motivo`) si falta `alias`; con `alias`, 202
     con la solicitud y la cookie `carta_solicitud` (AC-33.2). Los rechazos traen en
     `detalles.restaurante` el `slug` para mostrar el menú."""
     # También registra el evento `scan` (T-2.3), sin cambiar la descripción publicada.
@@ -106,6 +110,7 @@ async def entrar(
         invitado_opcional(request),
         alias=cuerpo.alias,
         pase=pase_de_solicitud(request),
+        caducado=pase_caducado(request),
     )
     if isinstance(resultado, entrada.Pendiente):
         solicitud = resultado.solicitud
@@ -223,6 +228,7 @@ async def linea_de_la_mesa(
     except avisos.SinAcceso as sin_acceso:
         # Ya no vale (retirado): sólo `fin`, sin registrarla ni `hola` (AC-40.11).
         await sesion.close()
+        no_renovar(request)  # ya no es de la mesa: su pase no se alarga (ronda de la maestra, B2)
         return RespuestaLinea(avisos.solo_fin(sin_acceso.motivo), al_cortar=lambda: None)
     registro = avisos.registro
     tope = await registro.tope_del_restaurante(sesion, invitado.restaurante_id)
@@ -251,6 +257,7 @@ async def linea_de_la_mesa(
     except avisos.SinAcceso as sin_acceso:
         soltar()
         await sesion.close()
+        no_renovar(request)  # ya no es de la mesa: su pase no se alarga (ronda de la maestra, B2)
         return RespuestaLinea(avisos.solo_fin(sin_acceso.motivo), al_cortar=lambda: None)
     except BaseException:
         soltar()
@@ -261,6 +268,7 @@ async def linea_de_la_mesa(
 @router.patch("/miembro", response_model=MiembroRespuesta, responses=errores(401, 410))
 async def cambiar_alias(
     cuerpo: MiembroCambios,
+    request: Request,
     response: Response,
     invitado: Invitado = Depends(invitado_actual),
     sesion: AsyncSession = Depends(get_db_session),
@@ -269,4 +277,6 @@ async def cambiar_alias(
     `ALIAS_NO_PERMITIDO` y el anterior se conserva (AC-03.3)."""
     miembro = await servicio.cambiar_alias(sesion, invitado, cuerpo.alias)
     response.headers["Cache-Control"] = SIN_CACHE
+    if miembro.estado == "retirado":
+        no_renovar(request)  # ya no es de la mesa (ronda de la maestra, B2)
     return MiembroRespuesta.model_validate(miembro)

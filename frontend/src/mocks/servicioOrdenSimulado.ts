@@ -40,6 +40,8 @@ export function crearServicioOrdenSimulado(opciones: OpcionesOrdenSimulado = {})
   const pendientes: Partial<Record<Metodo, ErrorApi[]>> = {};
   const retenidas: Partial<Record<Metodo, Promise<void>>> = {};
   let llamadasAlMesero = 0;
+  /** La mesa ya mandó una comanda (ronda ≥ 2 para quien pida ahora): «No voy a pedir» da 409. */
+  let rondaEnviada = false;
 
   const claves = () => llamadas.filter((l) => l.metodo === 'confirmar').map((l) => l.argumentos[0] as string);
   const total = (items: ItemDeOrden[]) => items.reduce((t, i) => t + centavos(i.subtotal), 0) / 100;
@@ -126,10 +128,22 @@ export function crearServicioOrdenSimulado(opciones: OpcionesOrdenSimulado = {})
     async confirmar(clave) {
       await entrar('confirmar', clave);
       const o = armada();
+      // Confirmar después de «No voy a pedir» responde 200 sin cambios (T-3.23).
+      if (o.estado === 'confirmada' && o.items.length === 0) return respuesta();
       if (o.estado === 'confirmada' && claves().filter((c) => c === clave).length > 1) return respuesta(); // idempotente
       if (o.estado !== 'armando') throw errorSimulado(403, 'ORDEN_BLOQUEADA', 'Tu orden ya no se puede cambiar.');
       if (o.items.length === 0) throw errorSimulado(409, 'ORDEN_VACIA', 'Tu orden está vacía.');
       repreciar(o); // se congela el precio vigente al confirmar
+      o.estado = 'confirmada';
+      return respuesta();
+    },
+    async noVoyAPedir(clave) {
+      await entrar('noVoyAPedir', clave);
+      if (rondaEnviada) throw errorSimulado(409, 'RONDA_YA_ENVIADA', 'La mesa ya mandó su primera ronda.');
+      const o = armada();
+      if (o.estado === 'confirmada' && o.items.length === 0) return respuesta(); // idempotente
+      if (o.estado !== 'armando') throw errorSimulado(403, 'ORDEN_BLOQUEADA', 'Tu orden ya no se puede cambiar.');
+      if (o.items.length > 0) throw errorSimulado(409, 'ORDEN_CON_PLATILLOS', 'Tu orden tiene platillos: quítalos o confírmala.');
       o.estado = 'confirmada';
       return respuesta();
     },
@@ -161,6 +175,10 @@ export function crearServicioOrdenSimulado(opciones: OpcionesOrdenSimulado = {})
     cerrarRonda() {
       orden = null;
       publicar();
+    },
+    /** La mesa ya mandó una comanda: «No voy a pedir» da 409 `RONDA_YA_ENVIADA`. */
+    fijarRondaEnviada(enviada: boolean) {
+      rondaEnviada = enviada;
     },
     /** Fija la orden tal cual la tiene el servidor (otra pestaña, otra sesión). */
     fijar(o: MiOrden | null) {

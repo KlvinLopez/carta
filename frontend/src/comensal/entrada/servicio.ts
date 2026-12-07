@@ -8,6 +8,13 @@ export type SesionResumen = components['schemas']['SesionResumen'];
 export type SesionEstado = components['schemas']['SesionEstado'];
 export type MiembroRespuesta = components['schemas']['MiembroRespuesta'];
 export type MiembroDeSesion = components['schemas']['MiembroDeSesion'];
+export type SolicitudEstado = components['schemas']['SolicitudEstado'];
+
+/** Lo que responde `entrar` con un nombre: entró directo (200) o quedó una solicitud pendiente (202, AC-33.2). */
+export type ResultadoPedirEntrada = { tipo: 'entro'; respuesta: EntrarRespuesta } | { tipo: 'solicitud'; solicitud: SolicitudEstado };
+
+/** Resultado de `GET /p/solicitud`: el estado nuevo con su `ETag`, o «sin cambios» (304). */
+export type RespuestaSolicitud = { sinCambios: true } | { sinCambios: false; solicitud: SolicitudEstado; etag: string | null };
 
 /** Resultado de `GET /p/sesion`: el estado nuevo con su `ETag`, o «sin cambios» (304). */
 export type RespuestaEstado = { sinCambios: true } | { sinCambios: false; estado: SesionEstado; etag: string | null };
@@ -18,6 +25,12 @@ export interface ServicioEntrada {
   /** `etag` es el de la última respuesta pintada; con 304 se conserva lo pintado. */
   estado(etag: string | null, signal?: AbortSignal): Promise<RespuestaEstado>;
   cambiarAlias(alias: string, signal?: AbortSignal): Promise<MiembroRespuesta>;
+  /** Con la entrada cerrada o fuera de horario: vuelve a llamar a `entrar` con el nombre que verá el personal (AC-33.2). */
+  pedirEntrada(codigo: string, alias: string, signal?: AbortSignal): Promise<ResultadoPedirEntrada>;
+  /** La espera de la solicitud (cookie `carta_solicitud`); aprobada, la respuesta trae la cookie de invitado (F3-4). */
+  solicitud(etag: string | null, signal?: AbortSignal): Promise<RespuestaSolicitud>;
+  /** «Salir de la mesa» (AC-34.4): 204, o 409 `CARGOS_SIN_PAGAR` con `detalles.restaurante.nombre`. */
+  salir(signal?: AbortSignal): Promise<void>;
   /** La línea de avisos de la mesa (`GET /p/sesion/eventos`, ADR-018): la cookie del propio origen viaja sola. */
   abrirLinea(): FuenteEventos;
 }
@@ -61,6 +74,20 @@ export function esSesionEstado(v: unknown): v is SesionEstado {
     v.miembros.every((m) => esObjeto(m) && esTexto(m.id) && esTexto(m.alias))
   );
 }
+
+export function esSolicitudEstado(v: unknown): v is SolicitudEstado {
+  return (
+    esObjeto(v) &&
+    (v.estado === 'pendiente' || v.estado === 'aprobada' || v.estado === 'rechazada' || v.estado === 'vencida') &&
+    esTexto(v.motivo) &&
+    esTexto(v.alias) &&
+    typeof v.mesa_numero === 'number' &&
+    esTexto(v.restaurante_nombre) &&
+    esTexto(v.restaurante_slug)
+  );
+}
+
+const esVacio = (v: unknown): v is undefined => v === undefined;
 
 export function esMiembroRespuesta(v: unknown): v is MiembroRespuesta {
   return esObjeto(v) && esTexto(v.id) && esTexto(v.alias);
@@ -144,11 +171,15 @@ export function crearPeticion(buscar: typeof fetch = (...args) => fetch(...args)
       if (respuesta.status === 304) return null;
       if (!respuesta.ok) throw await aErrorApi(respuesta);
       let datos: unknown;
-      try {
-        datos = await respuesta.json();
-      } catch {
-        // Un tropiezo a mitad del cuerpo es de red; un 200 que no es JSON es del borde.
-        throw new ErrorApi(respuesta.status, 'RESPUESTA_INVALIDA', MENSAJE_GENERICO);
+      // 204: no hay cuerpo (`POST /p/mesa/salir`); el validador de la ruta decide si lo acepta.
+      if (respuesta.status === 204) datos = undefined;
+      else {
+        try {
+          datos = await respuesta.json();
+        } catch {
+          // Un tropiezo a mitad del cuerpo es de red; un 200 que no es JSON es del borde.
+          throw new ErrorApi(respuesta.status, 'RESPUESTA_INVALIDA', MENSAJE_GENERICO);
+        }
       }
       if (!valido(datos)) throw new ErrorApi(respuesta.status, 'RESPUESTA_INVALIDA', MENSAJE_GENERICO);
       // El service worker marca con `X-Carta-Copia` lo que sirvió de su copia porque la red falló (T-2.7).
@@ -175,6 +206,20 @@ export function crearServicioEntrada(buscar: typeof fetch = (...args) => fetch(.
     async cambiarAlias(alias, signal) {
       const r = await pedir('PATCH', '/miembro', esMiembroRespuesta, { cuerpo: { alias }, signal });
       return r!.datos;
+    },
+    async pedirEntrada(codigo, alias, signal) {
+      const r = await pedir('POST', '/sesion/entrar', (v): v is EntrarRespuesta | SolicitudEstado => esEntrarRespuesta(v) || esSolicitudEstado(v), {
+        cuerpo: { codigo_mesa: codigo, alias },
+        signal,
+      });
+      return esEntrarRespuesta(r!.datos) ? { tipo: 'entro', respuesta: r!.datos } : { tipo: 'solicitud', solicitud: r!.datos as SolicitudEstado };
+    },
+    async solicitud(etag, signal) {
+      const r = await pedir('GET', '/solicitud', esSolicitudEstado, { etag, signal });
+      return r === null ? { sinCambios: true } : { sinCambios: false, solicitud: r.datos, etag: r.etag };
+    },
+    async salir(signal) {
+      await pedir('POST', '/mesa/salir', esVacio, { signal });
     },
     abrirLinea() {
       // Mismo origen: `EventSource` manda la cookie `carta_invitado` (Path `/api/v1/p`) sin `withCredentials`.

@@ -932,6 +932,7 @@ def test_el_contrato_de_la_orden_declara_el_403_y_la_linea_conserva_el_suyo() ->
         ("/api/v1/p/orden/items/{item_id}", "delete"),
         ("/api/v1/p/orden/confirmar", "post"),
         ("/api/v1/p/orden/deshacer", "post"),
+        ("/api/v1/p/orden/no-voy-a-pedir", "post"),
     ):
         descripcion = rutas[ruta][metodo]["responses"]["403"]["description"]
         assert descripcion == "Credencial válida, acción no permitida; el código dice cuál"

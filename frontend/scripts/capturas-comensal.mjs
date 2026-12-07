@@ -16,6 +16,12 @@
  * detalle-no-encontrado, detalle-cargando, detalle-horizontal (844×390) y detalle-zoom200. T-2.7:
  * menu-copia-sin-conexion (la última copia guardada, sin mesa) y menu-banner-sin-conexion (sin red, menú fresco).
  *
+ * T-3.15 (cuenta, propina, solicitud y «ya estás en la mesa»), en 375×667 y 820×1180: cuenta-checkout,
+ * cuenta-cerrada (para enseñar al mesero), cuenta-pagada, cuenta-pendientes, ajustes, solicitud-nombre,
+ * solicitud-espera, solicitud-rechazada, solicitud-vencida, rechazo-otra-mesa, rechazo-cerrado,
+ * rechazo-cerrando, rechazo-ocupada, fuera-de-la-mesa y mi-orden-no-voy; fallan con scroll horizontal o con un control
+ * tocable de menos de 44 px.
+ *
  * También **comprueba** y sale con código ≠ 0 si: algún control tocable del menú o de la hoja mide menos
  * de 44 px de alto, el botón «Ver N platillos» queda fuera de la ventana al abrir la hoja, o el detalle del platillo
  * se desborda a lo ancho (también apaisado y al 200 %).
@@ -71,10 +77,41 @@ try {
   import { MemoryRouter, Route, Routes } from 'react-router-dom';
   import { SesionMesa } from './comensal/SesionMesa';
   import { crearServicioOrdenSimulado, PLATILLO_A, PLATILLO_B } from './mocks/servicioOrdenSimulado';
+  import { crearServicioCuentaSimulado } from './mocks/servicioCuentaSimulado';
+  import { ErrorApi } from './compartido/http';
   
   const p = new URLSearchParams(location.search).get('p');
   const idDe = (nombre) => crearMenuSemilla().categorias.flatMap((c) => c.platillos).find((x) => x.nombre === nombre).id;
-  if (p && p.startsWith('orden-')) {
+  if (p && p.startsWith('t315-')) {
+    // T-3.15: cuenta, propina, solicitud, rechazos al entrar y «ya no estás en la mesa». \`window.__sim\` deja que la página de
+    // captura haga lo que haría el personal (aprobar, rechazar) desde Playwright.
+    const modo = p.slice(5);
+    const analitica = { registrar: () => undefined, vaciar: () => undefined, detener: () => undefined };
+    const detalles = { mesa_numero: 7, restaurante: { nombre: 'La Ceiba', slug: 'la-ceiba' } };
+    const rechazo = {
+      'rechazo-otra-mesa': new ErrorApi(409, 'YA_EN_OTRA_MESA', 'Ya estás en la mesa 7 de La Ceiba.', detalles, 'r', null),
+      'rechazo-cerrado': new ErrorApi(403, 'RESTAURANTE_CERRADO', 'Ahora estamos cerrados.', detalles, 'r', null),
+      'rechazo-cerrando': new ErrorApi(409, 'MESA_CERRANDO_CUENTA', 'Esta mesa está cerrando su cuenta.', detalles, 'r', null),
+      'rechazo-ocupada': new ErrorApi(409, 'MESA_OCUPADA', 'Esta mesa está ocupada.', detalles, 'r', null),
+    }[modo];
+    const opciones = { linea: { modo: 'normal' }, ...(modo.startsWith('solicitud') ? { solicitud: 'entrada_cerrada' } : {}), ...(rechazo ? { errores: { entrar: rechazo } } : {}), ...(modo === 'fuera-de-la-mesa' ? { errores: { estado: errorSimulado(403, 'FUERA_DE_LA_MESA') } } : {}) };
+    const entrada = crearServicioEntradaSimulado({ ...opciones, ocupados: 2 });
+    window.__sim = entrada;
+    const orden = crearServicioOrdenSimulado({ alCambiar: (o) => entrada.fijarMiOrden(o) });
+    const cuenta = crearServicioCuentaSimulado({ alCambiar: (c) => entrada.fijarFase(c.estado === 'pagada' ? 'pagada' : c.estado === 'cuenta_cerrada' ? 'cuenta_cerrada' : 'armando'), pendientesSinConfirmar: modo === 'cuenta-pendientes' ? 1 : 0 });
+    if (modo === 'cuenta-cerrada' || modo === 'cuenta-pagada') void cuenta.servicio.cerrar(7200, null);
+    if (modo === 'cuenta-pagada') void cuenta.servicio.cerrar(7200, null).then(() => cuenta.validarPago('Marisol'));
+    if (modo === 'mi-orden-no-voy' || modo === 'cuenta-checkout' || modo === 'ajustes') void 0;
+    const almacenPropina = { leer: () => (modo === 'cuenta-checkout' ? 15 : null), guardar: () => undefined, olvidar: () => undefined };
+    const ruta = '/m/' + CODIGO_SEMILLA + (modo.startsWith('solicitud') || modo.startsWith('rechazo') || modo === 'fuera-de-la-mesa' ? '' : '/menu');
+    createRoot(document.getElementById('app')!).render(
+      <MemoryRouter initialEntries={[ruta]}>
+        <Routes>
+          <Route path="/m/:codigo/*" element={<SesionMesa codigo={CODIGO_SEMILLA} servicio={entrada.servicio} servicioMenu={crearServicioMenuSimulado().servicio} servicioPlatillo={crearServicioPlatilloSimulado().servicio} servicioOrden={orden.servicio} servicioCuenta={cuenta.servicio} almacenPropina={almacenPropina} analitica={analitica} />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+  } else if (p && p.startsWith('orden-')) {
     // Mi orden (T-3.5): la mesa completa con el servicio de orden simulado. \`orden-detalle\` = detalle del platillo con el pie fijo;
     // \`orden-hoja\` = la hoja con mi orden y las rondas; \`orden-hoja-12\` = la mesa llena (12 avatares).
     const entrada = crearServicioEntradaSimulado({ linea: { modo: 'normal' }, ocupados: p === 'orden-hoja-12' ? 11 : 2 });
@@ -330,6 +367,91 @@ try {
     await guardar(`orden-hoja-${ancho}x${alto}`);
     await medir(`orden-hoja ${etiqueta}`);
     await sinDesborde(`orden-hoja ${etiqueta}`);
+  }
+  await pagina.setViewportSize({ width: 390, height: 844 });
+
+  // ── Cuenta, propina, solicitud y «ya estás en la mesa» (T-3.15): teléfono y tablet ───────────────────
+  const abrirHojaOrden = async () => {
+    await pagina.getByRole('button', { name: /^Mi orden/ }).first().click();
+    await pagina.getByRole('dialog', { name: 'Mi orden' }).waitFor();
+    await pagina.waitForTimeout(400);
+  };
+  const abrirCuentaDesdeOrden = async () => {
+    await abrirHojaOrden();
+    await pagina.getByRole('button', { name: 'Cerrar mi cuenta' }).click();
+    await pagina.getByRole('dialog', { name: 'Cerrar mi cuenta' }).waitFor();
+    await pagina.waitForTimeout(500);
+  };
+  const t315 = {
+    'cuenta-checkout': async () => {
+      await abrirCuentaDesdeOrden();
+    },
+    'cuenta-pendientes': async () => {
+      await abrirCuentaDesdeOrden();
+      await pagina.getByRole('dialog').getByRole('button', { name: 'Cerrar mi cuenta' }).click();
+      await pagina.getByText(/platillos sin confirmar en tu orden/).waitFor();
+    },
+    'cuenta-cerrada': async () => {
+      await pagina.getByRole('button', { name: /^Mi cuenta/ }).click();
+      await pagina.getByRole('region', { name: 'Para enseñar al mesero' }).waitFor();
+      await pagina.waitForTimeout(400);
+    },
+    'cuenta-pagada': async () => {
+      await pagina.getByRole('button', { name: /^Mi cuenta/ }).click();
+      await pagina.getByText(/Marisol validó tu pago/).waitFor();
+      await pagina.waitForTimeout(400);
+    },
+    ajustes: async () => {
+      await abrirHojaOrden();
+      await pagina.getByRole('button', { name: 'Mis ajustes' }).click();
+      await pagina.getByRole('dialog', { name: 'Mis ajustes' }).waitFor();
+      await pagina.waitForTimeout(500);
+    },
+    'mi-orden-no-voy': async () => {
+      await abrirHojaOrden();
+      await pagina.getByRole('button', { name: 'No voy a pedir' }).first().click();
+      await pagina.getByText(/Listo: no vas a pedir/).waitFor();
+    },
+    'solicitud-nombre': async () => {
+      await pagina.getByRole('heading', { name: 'Pide entrar a esta mesa' }).waitFor();
+      await pagina.getByLabel('Tu nombre').fill('Luis');
+    },
+    'solicitud-espera': async () => {
+      await pagina.getByLabel('Tu nombre').fill('Luis');
+      await pagina.getByRole('button', { name: 'Avisar a mi mesero' }).click();
+      await pagina.getByRole('heading', { name: 'Esperando a tu mesero' }).waitFor();
+    },
+    'solicitud-rechazada': async () => {
+      await pagina.getByLabel('Tu nombre').fill('Luis');
+      await pagina.getByRole('button', { name: 'Avisar a mi mesero' }).click();
+      await pagina.getByRole('heading', { name: 'Esperando a tu mesero' }).waitFor();
+      await pagina.evaluate(() => window.__sim.responderSolicitud('rechazada'));
+      await pagina.getByRole('heading', { name: 'No pudimos agregarte' }).waitFor({ timeout: 9000 });
+    },
+    'solicitud-vencida': async () => {
+      await pagina.getByLabel('Tu nombre').fill('Luis');
+      await pagina.getByRole('button', { name: 'Avisar a mi mesero' }).click();
+      await pagina.getByRole('heading', { name: 'Esperando a tu mesero' }).waitFor();
+      await pagina.evaluate(() => window.__sim.responderSolicitud('vencida'));
+      await pagina.getByRole('heading', { name: 'Tu solicitud venció' }).waitFor({ timeout: 9000 });
+    },
+    'rechazo-otra-mesa': titulo('Ya estás en la mesa 7 de La Ceiba'),
+    'rechazo-cerrado': titulo('Ahora estamos cerrados'),
+    'rechazo-cerrando': titulo('Esta mesa está cerrando su cuenta'),
+    'rechazo-ocupada': titulo('Esta mesa está ocupada'),
+    'fuera-de-la-mesa': titulo('Ya no estás en la mesa'),
+  };
+  for (const [ancho, alto] of [[375, 667], [820, 1180]]) {
+    await pagina.setViewportSize({ width: ancho, height: alto });
+    for (const [modo, preparar] of Object.entries(t315)) {
+      const etiqueta = modo + ' ' + ancho + '×' + alto;
+      await pagina.goto(origen + '/captura-comensal.html?p=t315-' + modo);
+      await preparar();
+      await pagina.waitForTimeout(500);
+      await guardar(modo + '-' + ancho + 'x' + alto);
+      await medir(etiqueta);
+      await sinDesbordeAncho(etiqueta);
+    }
   }
   await pagina.setViewportSize({ width: 390, height: 844 });
 

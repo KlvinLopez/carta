@@ -24,6 +24,10 @@ export interface PropsHojaOrden {
   onPedir: () => void;
   /** Abre el detalle de un platillo de la orden de otro (modo consulta, AC-09.1). */
   onAbrirPlatillo?: (platilloId: string) => void;
+  /** Abre «Cerrar mi cuenta» (T-3.15); sin él no se ofrece. */
+  onCerrarCuenta?: () => void;
+  /** Abre los ajustes del comensal: propina por defecto y salir de la mesa (T-3.15). */
+  onAjustes?: () => void;
 }
 
 /** Hoja «Mi orden»: la mesa (quién está listo, la orden de cada quien en consulta), mi orden y la ronda en curso. */
@@ -34,12 +38,20 @@ export function HojaOrden({
   estado,
   onPedir,
   onAbrirPlatillo,
+  onCerrarCuenta,
+  onAjustes,
 }: PropsHojaOrden) {
   const { orden, aviso } = controlador;
   const armando = orden?.estado === "armando";
   const confirmada = orden?.estado === "confirmada";
   const comandas = estado?.comandas ?? [];
   const ultima = comandas.length > 0 ? comandas[comandas.length - 1]! : null;
+  // AC-11.5: «No voy a pedir» sólo en la ronda 1 (la mesa aún no mandó ninguna comanda) y con la orden vacía.
+  const ordenVacia = !orden || (armando && orden.items.length === 0);
+  // Con el estado de la mesa aún sin llegar no se sabe si ya hay comanda: no se ofrece (una recarga en la ronda 2).
+  const puedeNoPedir = estado !== null && !ultima && !controlador.rondaYaEnviada && ordenVacia;
+  // Una orden confirmada y vacía es «No voy a pedir»: se pinta «listo», no «orden vacía».
+  const noVoy = confirmada && orden.items.length === 0;
   // Al confirmar o deshacer desaparece el botón que tenía el foco: pasa a la sección de mi orden, que anuncia el cambio.
   const refOrden = useRef<HTMLElement>(null);
   const estadoPrevio = useRef(orden?.estado);
@@ -65,7 +77,17 @@ export function HojaOrden({
 
         {estado && <SesionGrupal estado={estado} onAbrirPlatillo={onAbrirPlatillo} />}
 
-        {(armando || confirmada) && orden ? (
+        {noVoy ? (
+          <section aria-label="Mi orden" className={estilos.seccion} ref={refOrden} tabIndex={-1}>
+            <p className={estilos.estado} role="status">
+              Listo: no vas a pedir en esta ronda. Esperamos a los demás para enviarla al mesero.
+            </p>
+            {/* AC-11.3: como una confirmación, se puede deshacer mientras no salga la comanda. */}
+            <Boton ancho variante="secundario" onClick={() => void controlador.deshacer()} disabled={controlador.enCierre}>
+              Deshacer
+            </Boton>
+          </section>
+        ) : (armando || confirmada) && orden ? (
           <section aria-label="Mi orden" className={estilos.seccion} ref={refOrden} tabIndex={-1}>
             <ul className={estilos.items}>
               {orden.items.map((i) => (
@@ -87,13 +109,20 @@ export function HojaOrden({
               <strong data-testid="subtotal">{pesos(orden.subtotal)}</strong>
             </p>
             {armando ? (
-              <Boton
-                ancho
-                onClick={() => void controlador.confirmar()}
-                disabled={controlador.enCierre}
-              >
-                Confirmar mi orden
-              </Boton>
+              <>
+                <Boton
+                  ancho
+                  onClick={() => void controlador.confirmar()}
+                  disabled={controlador.enCierre}
+                >
+                  Confirmar mi orden
+                </Boton>
+                {puedeNoPedir && (
+                  <Boton ancho variante="secundario" onClick={() => void controlador.noVoyAPedir()} disabled={controlador.enCierre}>
+                    No voy a pedir
+                  </Boton>
+                )}
+              </>
             ) : (
               <>
                 <p className={estilos.estado} role="status">
@@ -122,12 +151,32 @@ export function HojaOrden({
             <Boton ancho onClick={onPedir}>
               {ultima ? "Pedir otra vez" : "Ver el menú"}
             </Boton>
+            {puedeNoPedir && (
+              <Boton ancho variante="secundario" onClick={() => void controlador.noVoyAPedir()} disabled={controlador.enCierre}>
+                No voy a pedir
+              </Boton>
+            )}
           </section>
         )}
 
         {ultima && <EstadoRonda comandas={comandas} />}
 
         <LlamarMesero controlador={controlador} />
+
+        {(onCerrarCuenta || onAjustes) && (
+          <section aria-label="Mi cuenta" className={estilos.seccion}>
+            {onCerrarCuenta && (
+              <Boton ancho variante="secundario" onClick={onCerrarCuenta}>
+                Cerrar mi cuenta
+              </Boton>
+            )}
+            {onAjustes && (
+              <Boton ancho variante="fantasma" onClick={onAjustes}>
+                Mis ajustes
+              </Boton>
+            )}
+          </section>
+        )}
       </div>
     </HojaInferior>
   );
@@ -282,7 +331,9 @@ export function SesionGrupal({ estado, onAbrirPlatillo }: { estado: SesionEstado
             ) : (
               <p className={estilos.itemDetalle}>
                 {otro.estado === "listo"
-                  ? "Ya confirmó su orden."
+                  ? otro.items
+                    ? "No va a pedir en esta ronda."
+                    : "Ya confirmó su orden."
                   : "Todavía no agrega nada."}
               </p>
             )}

@@ -49,7 +49,9 @@ export interface paths {
         put?: never;
         /**
          * Entrar
-         * @description Crea o reanuda la sesión de la mesa y emite la cookie `carta_invitado` (6 h).
+         * @description Crea o reanuda la sesión de la mesa y emite la cookie `carta_invitado`: el pase caduca tras
+         *     24 h sin usarse (AC-30.5) y cada uso lo renueva; con un pase caducado de un miembro de esta
+         *     mesa, su cuenta anterior queda flotante y entra como persona nueva.
          *
          *     404 `MESA_NO_ENCONTRADA` para un código desconocido, revocado o de una mesa o restaurante
          *     dados de baja, siempre con el mismo cuerpo (AC-01.3, AC-21.3). Una cookie vigente de un
@@ -60,8 +62,8 @@ export interface paths {
          *     `detalles`: `mesa_numero` y `restaurante`); 409 `MESA_CERRANDO_CUENTA` con la cuenta de la
          *     mesa cerrada (AC-29.5); 409 `SESION_LLENA` en el máximo de comensales (AC-33.7); 403
          *     `RESTAURANTE_CERRADO` fuera de horario si el restaurante rechaza (AC-38.2); 409
-         *     `MESA_OCUPADA` con el tope de solicitudes (AC-33.4). Con la entrada cerrada o fuera de
-         *     horario, 409 `SOLICITUD_NECESARIA` (`detalles.motivo`) si falta `alias`; con `alias`, 202
+         *     `MESA_OCUPADA` con el tope de solicitudes (AC-33.4). Con la entrada cerrada, la mesa 2 h en
+         *     rojo (AC-30.9) o fuera de horario, 409 `SOLICITUD_NECESARIA` (`detalles.motivo`) si falta `alias`; con `alias`, 202
          *     con la solicitud y la cookie `carta_solicitud` (AC-33.2). Los rechazos traen en
          *     `detalles.restaurante` el `slug` para mostrar el menú.
          */
@@ -323,6 +325,31 @@ export interface paths {
          *     vigentes la cuenta pasa del tope (T-3.8).
          */
         post: operations["confirmar_api_v1_p_orden_confirmar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/p/orden/no-voy-a-pedir": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * «No voy a pedir» en la primera ronda (`Idempotency-Key`): cuento como listo
+         * @description Sólo mientras la mesa no haya enviado ninguna comanda y mi orden no tenga ítems
+         *     (AC-11.5): cuento como listo en «N de M listos» y para la ronda 1; `POST /orden/deshacer`
+         *     lo revierte (AC-11.3). Si con esto todos están listos sale la comanda con las órdenes que
+         *     tienen ítems; si nadie pidió nada, no hay comanda. 409 `RONDA_YA_ENVIADA` (la mesa ya mandó
+         *     una comanda), `ORDEN_CON_PLATILLOS` (mi orden tiene ítems: se quitan o se confirma) o
+         *     `CUENTA_CERRADA`; 403 `FUERA_DE_LA_MESA`; 410 `SESION_CERRADA`.
+         */
+        post: operations["no_voy_a_pedir_api_v1_p_orden_no_voy_a_pedir_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -718,7 +745,7 @@ export interface paths {
         /**
          * Marcar agotado o de vuelta
          * @description Agotado (`false`) o de vuelta (`true`), con quién y cuándo (AC-27.2); el menú del
-         *     comensal lo refleja con un `ETag` nuevo (AC-27.1).
+         *     comensal lo refleja con un `ETag` nuevo (AC-27.1). Exige `marcar_agotado` (Spec 001 §5).
          */
         post: operations["disponible_api_v1_op_platillos__platillo_id__disponible_post"];
         delete?: never;
@@ -736,7 +763,8 @@ export interface paths {
         };
         /**
          * Resumen del turno (capitán)
-         * @description Sólo el capitán (AC-26.4): a un mesero, 404 como una ruta que no existe.
+         * @description Exige `ver_resumen_turno` (en la v1, el capitán: ADR-013 punto 3, AC-26.4); sin él,
+         *     404 como una ruta que no existe (AC-36.3).
          */
         get: operations["resumen_api_v1_op_resumen_get"];
         put?: never;
@@ -3881,7 +3909,7 @@ export interface components {
             persona: components["schemas"]["PersonaOp"] | null;
             restaurante: components["schemas"]["RestauranteOp"];
             /** Permisos */
-            permisos: ("cerrar_cuenta_comensal" | "cerrar_cuentas_mesa" | "validar_pago" | "mesa_limpia" | "reabrir" | "cancelar_item" | "pasar_cuenta" | "quitar_comensal" | "resolver_solicitud" | "cambiar_entrada" | "liberar_con_cargos" | "regenerar_codigo" | "marcar_agotado" | "editar_orden" | "cambiar_permisos_meseros")[];
+            permisos: ("cerrar_cuenta_comensal" | "cerrar_cuentas_mesa" | "validar_pago" | "mesa_limpia" | "reabrir" | "cancelar_item" | "pasar_cuenta" | "quitar_comensal" | "resolver_solicitud" | "cambiar_entrada" | "liberar_con_cargos" | "regenerar_codigo" | "marcar_agotado" | "ver_resumen_turno" | "editar_orden" | "cambiar_permisos_meseros")[];
         };
         /** SesionResumen */
         SesionResumen: {
@@ -5224,7 +5252,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description Una clave por intento de confirmar, por comensal. Mientras sea una de sus tres últimas y tenga menos de 24 h, repetirla devuelve la respuesta guardada (con `Idempotent-Replay: true`) aunque la orden haya cambiado después, por ejemplo tras deshacer, y no confirma nada; pasado eso se trata como una petición nueva. Usa una clave nueva tras deshacer o editar. */
+                /** @description Una clave por intento, por comensal. Mientras sea una de sus tres últimas y tenga menos de 24 h, repetirla devuelve la respuesta guardada (con `Idempotent-Replay: true`) aunque la orden haya cambiado después, por ejemplo tras deshacer, y no cambia nada; pasado eso se trata como una petición nueva. Usa una clave nueva tras deshacer o editar. */
                 "Idempotency-Key"?: string | null;
             };
             path?: never;
@@ -5233,6 +5261,110 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description La orden confirmada (o `enviada`, si con ella salió la comanda) con `cambios_de_precio`. Una repetición con la misma `Idempotency-Key` trae la cabecera `Idempotent-Replay: true` y el cuerpo original. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MiOrden"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Falta la credencial o expiró */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Choca con el estado actual */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description La sesión de la mesa ya se cerró (`SESION_CERRADA`): vuelve a escanear el QR */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+        };
+    };
+    no_voy_a_pedir_api_v1_p_orden_no_voy_a_pedir_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Una clave por intento, por comensal. Mientras sea una de sus tres últimas y tenga menos de 24 h, repetirla devuelve la respuesta guardada (con `Idempotent-Replay: true`) aunque la orden haya cambiado después, por ejemplo tras deshacer, y no cambia nada; pasado eso se trata como una petición nueva. Usa una clave nueva tras deshacer o editar. */
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Mi orden confirmada y vacía (`estado = confirmada`, sin ítems): cuento como listo. `enviada` si con esto salió la comanda de los demás (mi orden no entra en ella). Una repetición con la misma `Idempotency-Key` trae la cabecera `Idempotent-Replay: true` y el cuerpo original. */
             200: {
                 headers: {
                     [name: string]: unknown;

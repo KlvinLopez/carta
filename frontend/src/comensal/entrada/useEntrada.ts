@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { iniciarCanal, type Lectura } from '../../compartido/eventos/canal';
+import { iniciarSondeo } from '../../compartido/eventos/sondeo';
 import { ErrorApi } from '../../compartido/http';
 import { intervaloPorFase } from '../canal/fase';
-import { claseDeError, type ClaseError } from './errores';
+import { claseDeError, detallesDeRechazo, type ClaseError, type DetallesRechazo } from './errores';
 import { espejoLocal, marcaDeMesa, type Espejo } from './espejo';
-import { RUTA_EVENTOS_COMENSAL, type EntrarRespuesta, type MiembroRespuesta, type ServicioEntrada, type SesionEstado, type SesionResumen } from './servicio';
+import { RUTA_EVENTOS_COMENSAL, type EntrarRespuesta, type MiembroRespuesta, type ServicioEntrada, type SesionEstado, type SesionResumen, type SolicitudEstado } from './servicio';
 
 /**
  * Una sola reentrada automática tras un 401 (cubre el token de 6 h vencido). Cada `entrar` sin
@@ -28,7 +29,20 @@ export interface DatosMesa {
 export type VistaEntrada =
   | { fase: 'cargando' }
   | ({ fase: 'lista' } & DatosMesa)
-  | { fase: 'error'; clase: ClaseError; restaurante: string | null; reintentarEn: number | null };
+  /** La mesa pide pasar por el personal (entrada cerrada o fuera de horario): falta el nombre que verá (AC-33.2). */
+  | { fase: 'pide_nombre'; detalles: DetallesRechazo }
+  /** Solicitud enviada: se espera la respuesta del personal (F3-4). `aviso`: la última pregunta falló. */
+  | { fase: 'espera'; solicitud: SolicitudEstado; aviso: 'red' | 'servidor' | null }
+  | { fase: 'error'; clase: ClaseError; restaurante: string | null; reintentarEn: number | null; detalles: DetallesRechazo | null };
+
+export type ResultadoPedirNombre =
+  | { ok: true }
+  | { ok: false; motivo: 'alias_no_permitido' | 'invalido' | 'sin_conexion' | 'limite' | 'generico' | 'ocupado' };
+
+export type ResultadoSalir =
+  | { ok: true }
+  | { ok: false; motivo: 'cargos'; mensaje: string }
+  | { ok: false; motivo: 'sin_conexion' | 'limite' | 'generico' | 'cerrada' | 'credencial' | 'ocupado' };
 
 export type ResultadoAlias =
   | { ok: true }
@@ -84,6 +98,8 @@ export function useEntrada(codigo: string, servicio: ServicioEntrada, espejo: Es
   const restaurante = useRef<string | null>(null);
   const reentradas = useRef(0);
   const cambiando = useRef(false);
+  /** Lo último que se pintó, al instante (no al renderizar): un aviso tardío no pisa a uno que ya se pintó. */
+  const faseRef = useRef<VistaEntrada['fase']>('cargando');
   /** Miembro vigente: un PATCH tardío de otro miembro (ya reentramos) no lo toca. */
   const yoActual = useRef<string | null>(null);
   /** Sube con cada cambio de alias: una lectura pedida antes de él trae el alias viejo. */
@@ -92,10 +108,12 @@ export function useEntrada(codigo: string, servicio: ServicioEntrada, espejo: Es
   const fallar = useCallback(
     (error: unknown) => {
       const clase = claseDeError(error);
-      // Una mesa que no existe o una sesión cerrada ya no tienen a quién recordar.
-      if (clase === 'mesa_invalida' || clase === 'cerrada') espejo.olvidar();
+      // Una mesa que no existe, una sesión cerrada o un lugar que ya no es nuestro no tienen a quién recordar.
+      if (clase === 'mesa_invalida' || clase === 'cerrada' || clase === 'fuera_de_la_mesa') espejo.olvidar();
       const espera = error instanceof ErrorApi ? error.reintentarEn : null;
-      setVista({ fase: 'error', clase, restaurante: restaurante.current, reintentarEn: espera });
+      const detalles = detallesDeRechazo(error);
+      faseRef.current = 'error';
+      setVista({ fase: 'error', clase, restaurante: detalles.restauranteNombre ?? restaurante.current, reintentarEn: espera, detalles });
     },
     [espejo],
   );
@@ -125,7 +143,15 @@ export function useEntrada(codigo: string, servicio: ServicioEntrada, espejo: Es
       const r = await entrarUnica(servicio, codigo);
       if (vivo.current && mio === intento.current) aplicar(r);
     } catch (error) {
-      if (vivo.current && mio === intento.current) fallar(error);
+      if (!vivo.current || mio !== intento.current) return;
+      if (error instanceof ErrorApi && error.estado === 409 && error.codigo === 'SOLICITUD_NECESARIA') {
+        // Entrada cerrada o fuera de horario: se pide un nombre y se manda la solicitud (AC-33.2).
+        const detalles = detallesDeRechazo(error);
+        restaurante.current = detalles.restauranteNombre ?? restaurante.current;
+        setVista({ fase: 'pide_nombre', detalles });
+        return;
+      }
+      fallar(error);
     }
   }, [servicio, codigo, aplicar, fallar]);
 
@@ -147,7 +173,7 @@ export function useEntrada(codigo: string, servicio: ServicioEntrada, espejo: Es
   /** El token venció o no llegó: se vuelve a entrar con el código (crea un comensal nuevo si hace falta). */
   const reentrar = useCallback(async () => {
     if (reentradas.current >= REENTRADAS_MAXIMAS) {
-      setVista({ fase: 'error', clase: 'credencial', restaurante: restaurante.current, reintentarEn: null });
+      setVista({ fase: 'error', clase: 'credencial', restaurante: restaurante.current, reintentarEn: null, detalles: null });
       return;
     }
     reentradas.current += 1;
@@ -165,6 +191,7 @@ export function useEntrada(codigo: string, servicio: ServicioEntrada, espejo: Es
   // El estado de la mesa llega por el canal de avisos (ADR-018, T-3.21): una línea por pestaña y la lectura
   // `GET /p/sesion` con su ETag sólo cuando la versión anunciada no es la propia. El sondeo vive dentro del
   // canal, como respaldo y modo degradado por fase de la mesa. `private, no-store`: el 304 es cosa nuestra.
+  faseRef.current = vista.fase;
   const clave = vista.fase === 'lista' ? vista.sesion.id : null;
   useEffect(() => {
     if (!clave) return;
@@ -193,7 +220,9 @@ export function useEntrada(codigo: string, servicio: ServicioEntrada, espejo: Es
       } catch (error) {
         if (signal.aborted) return { tipo: 'fallo', reintentarEnS: null };
         const clase = claseDeError(error);
-        if (clase === 'cerrada' || clase === 'mesa_invalida') {
+        // Retirado o flotante (403): la pantalla «ya no estás en la mesa» y el canal se apaga. Sin esto el sondeo
+        // degradado preguntaría para siempre con el aviso «servidor».
+        if (clase === 'cerrada' || clase === 'mesa_invalida' || clase === 'fuera_de_la_mesa') {
           fallar(error);
           return { tipo: 'detenida' };
         }
@@ -212,10 +241,12 @@ export function useEntrada(codigo: string, servicio: ServicioEntrada, espejo: Es
       abrir: () => servicio.abrirLinea(),
       leer,
       intervaloDegradado: () => intervaloPorFase(estadoActual),
-      // Quien escucha ya no vale (mesa limpia, retirado, pase vencido): la línea ya se detuvo, sin reentrada.
-      // Hasta que T-3.15 pinte una pantalla por motivo, todas muestran «La mesa se cerró».
+      // Quien escucha ya no vale: la línea ya se detuvo, sin reentrada. Retirado: «ya no estás en la mesa»; el resto
+      // (mesa limpia, pase vencido…): «La mesa se cerró».
       alFin: (motivo) => {
-        if (motivo !== 'reemplazada') fallar(new ErrorApi(410, 'SESION_CERRADA', 'La mesa se cerró.'));
+        if (motivo === 'reemplazada') return;
+        if (motivo === 'retirado') fallar(new ErrorApi(403, 'FUERA_DE_LA_MESA', 'Ya no estás en la mesa.'));
+        else fallar(new ErrorApi(410, 'SESION_CERRADA', 'La mesa se cerró.'));
       },
     });
     return () => canal.detener();
@@ -278,10 +309,110 @@ export function useEntrada(codigo: string, servicio: ServicioEntrada, espejo: Es
     [servicio, fallar, reentrar],
   );
 
-  /** Otra parte de la pantalla (la orden) supo por un 410 que la mesa se cerró: misma vista que cuando lo dice el canal. */
-  const cerrarMesa = useCallback(() => {
-    if (vivo.current) fallar(new ErrorApi(410, 'SESION_CERRADA', 'La mesa se cerró.'));
+  /** Manda la solicitud con el nombre que verá el personal (AC-33.2). Entró directo si la mesa ya no la pide. */
+  const pedirNombre = useCallback(
+    async (alias: string): Promise<ResultadoPedirNombre> => {
+      if (cambiando.current) return { ok: false, motivo: 'ocupado' };
+      cambiando.current = true;
+      try {
+        const r = await servicio.pedirEntrada(codigo, alias.trim());
+        if (!vivo.current) return { ok: true };
+        if (r.tipo === 'entro') aplicar(r.respuesta);
+        else setVista({ fase: 'espera', solicitud: r.solicitud, aviso: null });
+        return { ok: true };
+      } catch (error) {
+        const clase = claseDeError(error);
+        if (error instanceof ErrorApi && error.estado === 422) {
+          return { ok: false, motivo: error.codigo === 'ALIAS_NO_PERMITIDO' ? 'alias_no_permitido' : 'invalido' };
+        }
+        if (clase === 'sin_conexion' || clase === 'limite') return { ok: false, motivo: clase };
+        // Mesa ocupada, llena, cerrando cuenta, ya en otra mesa, cerrado: cada una con su pantalla.
+        if (vivo.current && (clase === 'mesa_ocupada' || clase === 'llena' || clase === 'mesa_cerrando' || clase === 'ya_en_otra_mesa' || clase === 'restaurante_cerrado' || clase === 'mesa_invalida' || clase === 'cerrada')) {
+          fallar(error);
+        }
+        return { ok: false, motivo: 'generico' };
+      } finally {
+        cambiando.current = false;
+      }
+    },
+    [servicio, codigo, aplicar, fallar],
+  );
+
+  // La espera de la solicitud: sin línea de avisos (todavía no es miembro), sondeo de 5 s sólo mientras se ve (ADR-018 punto 10).
+  const esperando = vista.fase === 'espera' && vista.solicitud.estado === 'pendiente';
+  useEffect(() => {
+    if (!esperando) return;
+    const sondeo = iniciarSondeo({
+      leer: async (etag, signal): Promise<Lectura> => {
+        try {
+          const r = await servicio.solicitud(etag, signal);
+          if (signal.aborted) return { tipo: 'fallo', reintentarEnS: null };
+          if (r.sinCambios) {
+            setVista((v) => (v.fase === 'espera' && v.aviso ? { ...v, aviso: null } : v));
+            return { tipo: 'ok', etag };
+          }
+          if (r.solicitud.estado === 'aprobada') {
+            // La respuesta ya trajo la cookie de invitado: se entra sin volver a escanear (F3-4).
+            void entrar();
+            return { tipo: 'detenida' };
+          }
+          setVista((v) => (v.fase === 'espera' ? { ...v, solicitud: r.solicitud, aviso: null } : v));
+          return r.solicitud.estado === 'pendiente' ? { tipo: 'ok', etag: r.etag } : { tipo: 'detenida' };
+        } catch (error) {
+          if (signal.aborted) return { tipo: 'fallo', reintentarEnS: null };
+          if (error instanceof ErrorApi && error.estado === 404) {
+            // Sin cookie válida o ya purgada: equivale a una solicitud vencida.
+            setVista((v) => (v.fase === 'espera' ? { ...v, solicitud: { ...v.solicitud, estado: 'vencida' } } : v));
+            return { tipo: 'detenida' };
+          }
+          const aviso = claseDeError(error) === 'sin_conexion' ? 'red' : 'servidor';
+          setVista((v) => (v.fase === 'espera' && v.aviso !== aviso ? { ...v, aviso } : v));
+          return { tipo: 'fallo', reintentarEnS: error instanceof ErrorApi ? error.reintentarEn : null };
+        }
+      },
+    });
+    return () => sondeo.detener();
+  }, [esperando, servicio, entrar]);
+
+  /** «Salir de la mesa» (AC-34.4). Con consumo por pagar o platillos por servir el servidor dice no, con su mensaje. */
+  const salir = useCallback(async (): Promise<ResultadoSalir> => {
+    try {
+      await servicio.salir();
+      if (!vivo.current) return { ok: true };
+      espejo.olvidar();
+      setVista({ fase: 'error', clase: 'salio', restaurante: restaurante.current, reintentarEn: null, detalles: null });
+      return { ok: true };
+    } catch (error) {
+      const clase = claseDeError(error);
+      if (error instanceof ErrorApi && error.estado === 409 && error.codigo === 'CARGOS_SIN_PAGAR') {
+        return { ok: false, motivo: 'cargos', mensaje: error.message };
+      }
+      if (clase === 'cerrada') {
+        if (vivo.current) fallar(error);
+        return { ok: false, motivo: 'cerrada' };
+      }
+      if (clase === 'fuera_de_la_mesa') {
+        if (vivo.current) fallar(error);
+        return { ok: true };
+      }
+      if (clase === 'credencial') {
+        if (vivo.current) void reentrar();
+        return { ok: false, motivo: 'credencial' };
+      }
+      return { ok: false, motivo: clase === 'sin_conexion' || clase === 'limite' ? clase : 'generico' };
+    }
+  }, [servicio, espejo, fallar, reentrar]);
+
+  /** Una acción de la orden o de la cuenta supo por un 403 que el personal ya no lo tiene en la mesa. */
+  const fueraDeLaMesa = useCallback(() => {
+    // El primero en llegar gana: un 403 tardío no cambia «La mesa se cerró» (ni cualquier otra pantalla de error).
+    if (vivo.current && faseRef.current !== 'error') fallar(new ErrorApi(403, 'FUERA_DE_LA_MESA', 'Ya no estás en la mesa.'));
   }, [fallar]);
 
-  return { vista, reintentar: entrar, cambiarAlias, cerrarMesa };
+  /** Otra parte de la pantalla (la orden) supo por un 410 que la mesa se cerró: misma vista que cuando lo dice el canal. */
+  const cerrarMesa = useCallback(() => {
+    if (vivo.current && faseRef.current !== 'error') fallar(new ErrorApi(410, 'SESION_CERRADA', 'La mesa se cerró.'));
+  }, [fallar]);
+
+  return { vista, reintentar: entrar, cambiarAlias, cerrarMesa, fueraDeLaMesa, pedirNombre, salir };
 }

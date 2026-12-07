@@ -49,6 +49,8 @@ LATIDO_ADR_S = 25.0
 VIDA_LINEA_ADR_S = 600.0
 VENTANA_MIN_ADR_S = 5
 LATIDO_CON_VERSION_ADR = True
+# Pase del comensal: horas sin usarse antes de caducar (ADR-017 punto 4, T-3.12).
+SIN_USO_ADR_H = 24
 
 # Lo que una regla de Cloudflare pone como valor fijo de una cabecera sin sorpresas: ASCII
 # visible, sin espacios ni comas (T-2.8).
@@ -89,7 +91,10 @@ class Settings(BaseSettings):
     # Firma de cookies y tokens
     SECRET_KEY: str = "dev-secret-key"
     JWT_ALGORITMO: str = "HS256"
-    INVITADO_VIGENCIA_HORAS: int = 6
+    # Pase del comensal (ADR-017 punto 4, T-3.12): caduca tras estas horas **sin usarse**.
+    # Cotas (ronda de la maestra, C3): 0 mataba el pase al instante y uno enorme desbordaba
+    # `datetime` (500 en `entrar`); fuera de `ENTORNO=pruebas` sólo vale el del ADR.
+    INVITADO_SIN_USO_HORAS: int = Field(SIN_USO_ADR_H, ge=1, le=72)
     PERSONAL_VIGENCIA_HORAS: int = 12
 
     # Almacenamiento de archivos (S3 compatible: Cloudflare R2, ADR-012; T-1.4). Sin endpoint
@@ -294,6 +299,7 @@ class Settings(BaseSettings):
                     ("LINEA_LATIDO_S", LATIDO_ADR_S),
                     ("LINEA_VIDA_S", VIDA_LINEA_ADR_S),
                     ("LINEA_VENTANA_MIN_S", VENTANA_MIN_ADR_S),
+                    ("INVITADO_SIN_USO_HORAS", SIN_USO_ADR_H),
                 )
                 if getattr(self, nombre) != adr
             ]
@@ -304,7 +310,8 @@ class Settings(BaseSettings):
             fuera.append("LINEA_LATIDO_CON_VERSION")
         if fuera:
             raise ValueError(
-                f"{', '.join(fuera)}: con ENTORNO={self.ENTORNO} rigen los valores del ADR-018."
+                f"{', '.join(fuera)}: con ENTORNO={self.ENTORNO} rigen los valores de los ADR "
+                "(018 para las líneas, 017 para el pase)."
             )
         return self
 

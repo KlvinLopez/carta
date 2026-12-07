@@ -26,9 +26,9 @@ from sqlalchemy.pool import NullPool
 from app.db.models import Mesa, PersonalRestaurante, Restaurante
 from tests.bd_pruebas import alembic, base_desechable
 
-# Spec 001 §5, copiada a mano (regla 12 del skill `/pruebas`: literales, no la constante del
-# módulo): permiso → (mesero, capitán).
-TABLA_SPEC_001 = {
+# Spec 001 §5 tal como la sembró `0004`, copiada a mano (regla 12 del skill `/pruebas`:
+# literales, no la constante del módulo): permiso → (mesero, capitán).
+TABLA_0004 = {
     "cerrar_cuenta_comensal": (True, True),
     "cerrar_cuentas_mesa": (True, True),
     "validar_pago": (True, True),
@@ -45,6 +45,8 @@ TABLA_SPEC_001 = {
     "editar_orden": (True, True),
     "cambiar_permisos_meseros": (False, False),
 }
+# La tabla vigente: `0005` añade el resumen del turno, opción del capitán (T-3.13, ADR-013).
+TABLA_SPEC_001 = {**TABLA_0004, "ver_resumen_turno": (False, True)}
 # Spec 001 §3: valores del piloto.
 AJUSTES_PILOTO = {
     "max_comensales": 12,
@@ -207,7 +209,7 @@ async def test_0004_expande_sin_tocar_lo_que_habia_y_baja_a_0003(url_bd: str) ->
                 antes = await _catalogo(conexion)
                 datos = await _datos_fase_2(conexion)
 
-            alembic("upgrade", "head", url=url)
+            alembic("upgrade", "0004_ciclo_de_la_mesa", url=url)
             async with motor.begin() as conexion:
                 despues = await _catalogo(conexion)
                 assert TABLAS_0004 <= despues["tablas"]
@@ -242,7 +244,7 @@ async def test_0004_expande_sin_tocar_lo_que_habia_y_baja_a_0003(url_bd: str) ->
                     {},
                 )
                 # AC-36.4: el restaurante que ya existía queda sembrado.
-                assert await _permisos(conexion, datos["restaurante"]) == TABLA_SPEC_001
+                assert await _permisos(conexion, datos["restaurante"]) == TABLA_0004
                 assert await _ajustes(conexion, datos["restaurante"]) == AJUSTES_PILOTO
                 # Una sesión con el ciclo avanzado, para ver qué hace la bajada con ella.
                 await conexion.execute(
@@ -312,7 +314,7 @@ async def test_0004_expande_sin_tocar_lo_que_habia_y_baja_a_0003(url_bd: str) ->
                 ).scalar_one()
                 assert float(vuelve) == 60.0
 
-            alembic("upgrade", "head", url=url)
+            alembic("upgrade", "0004_ciclo_de_la_mesa", url=url)
             async with motor.connect() as conexion:
                 assert await _catalogo(conexion) == despues
         finally:
