@@ -49,7 +49,7 @@ from app.services.comanda import PersonaActual
 
 SIN_CACHE = "private, no-store"
 MAX_BUSQUEDA = 80
-ERRORES_ACCION = (401, 404, 409, 413, 422, 429)
+ERRORES_ACCION = (401, 403, 404, 409, 413, 422, 429)
 
 router_entrar = APIRouter(route_class=RutaEntrarOp)
 router = APIRouter(route_class=RutaOp)
@@ -59,7 +59,7 @@ router = APIRouter(route_class=RutaOp)
     "/entrar",
     response_model=SesionPersonal,
     summary="Entrar (o cambiar de persona) con PIN; cookie de 12 h",
-    responses=errores(401, 404, 429),
+    responses=errores(401, 403, 404, 429),
 )
 async def entrar(
     cuerpo: EntrarPersonal,
@@ -103,8 +103,6 @@ async def personal_del_restaurante(
 ) -> PersonalDelRestaurante:
     """Los nombres del personal activo para elegir antes del PIN (AC-26.1). 404 si el
     restaurante no existe o está inactivo."""
-    if len(slug) > 100:
-        raise ErrorCarta("RECURSO_NO_ENCONTRADO", "No encontramos lo que buscas.", 404)
     restaurante, personas = await comanda.personal_para_entrar(sesion, slug)
     response.headers["Cache-Control"] = SIN_CACHE
     return PersonalDelRestaurante.model_validate(
@@ -115,7 +113,7 @@ async def personal_del_restaurante(
     )
 
 
-@router.post("/salir", status_code=204, summary="Salir", responses=errores(401))
+@router.post("/salir", status_code=204, summary="Salir", responses=errores(401, 403))
 async def salir(request: Request) -> Response:
     """Borra la cookie de este aparato. Para revocar todas las de una persona, el operador la
     da de baja o le reasigna el PIN (AC-26.3)."""

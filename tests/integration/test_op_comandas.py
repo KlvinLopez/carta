@@ -21,7 +21,7 @@ from tests.ciclo_pruebas import mesa_con_ronda
 from tests.comanda_pruebas import mesa_confirmada
 from tests.conftest import Fabrica
 from tests.orden_pruebas import comensal
-from tests.personal_pruebas import cabecera_de
+from tests.personal_pruebas import alguien_espera_un_candado, cabecera_de
 
 OP = "/api/v1/op"
 
@@ -326,7 +326,7 @@ async def test_atender_espera_el_candado_de_la_sesion(motor_pruebas: AsyncEngine
                     return hecho.estado
 
             tarea = asyncio.create_task(atender())
-            await asyncio.sleep(0.3)
+            await alguien_espera_un_candado()
             assert not tarea.done(), "atender no esperó el candado de la sesión"
             await candado.rollback()
         assert await asyncio.wait_for(tarea, 5) == "atendida"

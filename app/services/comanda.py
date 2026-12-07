@@ -43,6 +43,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import unicodedata
 from collections import Counter, defaultdict
 from collections.abc import Sequence
@@ -52,11 +53,11 @@ from typing import Any, Protocol
 from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from sqlalchemy import and_, case, func, select, update
+from sqlalchemy import and_, case, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.errores import ErrorCarta, mensaje_por_http
-from app.core.seguridad import CredencialPersonal
+from app.core.seguridad import VIGENCIA_PERSONAL, CredencialPersonal
 from app.db import async_session
 from app.db.models import (
     AjusteRestaurante,
@@ -87,8 +88,11 @@ from app.schemas.personal_op import (
     PlatilloOp,
     ResumenTurno,
 )
+from app.schemas.restaurante import LARGO_MAXIMO_SLUG, PATRON_SLUG
 from app.services import avisos, ciclo, menu, personal
 from app.services import sesion as servicio_sesion
+
+_SLUG = re.compile(PATRON_SLUG)
 
 # --- Acceso con PIN -------------------------------------------------------------------------
 INTENTOS_ANTES_DE_BLOQUEO = 5  # [supuesto] ADR-013: «bloqueo progresivo»
@@ -254,7 +258,11 @@ async def sesion_de_persona(sesion: AsyncSession, persona: PersonaActual) -> dic
 
 
 async def restaurante_por_slug(sesion: AsyncSession, slug: str) -> RestauranteFila:
-    """El restaurante activo del `slug`; 404 si no existe o está inactivo."""
+    """El restaurante activo del `slug`; 404 si no existe o está inactivo. Un `slug` sin forma
+    de `slug` (un NUL, 300 caracteres) da el mismo 404 **sin consultar** (revisión de T-3.4, B2;
+    como `/p/menu/{slug}`)."""
+    if len(slug) > LARGO_MAXIMO_SLUG or _SLUG.fullmatch(slug) is None:
+        raise _no_encontrado()
     restaurante = await sesion.scalar(
         select(RestauranteFila).where(
             RestauranteFila.slug == slug, RestauranteFila.activo.is_(True)
@@ -303,11 +311,12 @@ async def _hora_de_la_base(sesion: AsyncSession) -> datetime:
 
 class Topes(Protocol):
     """Lo que la ruta comprueba antes del hash (en memoria de su worker). `reservar` lanza el
-    429 o anota el intento; `devolver` lo quita si el PIN fue bueno (sólo los fallos cuentan)."""
+    429 o deja el intento «en vuelo»; `soltar` lo cierra (con `fallo`, cuenta como fallo). Se
+    llama a `soltar` exactamente una vez por cada `reservar` que no lanzó."""
 
     def reservar(self, restaurante_id: UUID) -> None: ...
 
-    def devolver(self, restaurante_id: UUID) -> None: ...
+    def soltar(self, restaurante_id: UUID, *, fallo: bool) -> None: ...
 
 
 @dataclass(frozen=True)
@@ -321,68 +330,71 @@ async def entrar_con_pin(
 ) -> Acceso:
     """Comprueba el PIN y devuelve la credencial para la cookie (AC-26.2, AC-26.3, AC-39.4).
 
-    404 si el restaurante no existe o está inactivo; 429 `DEMASIADOS_INTENTOS` (con
-    `Retry-After`) si un tope de intentos se pasó o la persona está bloqueada, **sin** calcular
-    el hash; 401 `CREDENCIALES_INVALIDAS` para todo lo demás. Confirma."""
+    404 si el restaurante no existe, está inactivo o el `slug` no tiene forma de `slug` (sin
+    consultar); 429 `DEMASIADOS_INTENTOS` (con `Retry-After`) si un tope de intentos se pasó o
+    la persona está bloqueada, **sin** calcular el hash; 401 `CREDENCIALES_INVALIDAS` para todo
+    lo demás. Confirma.
+
+    El intento se **anota en la base antes del hash** (revisión de T-3.4, A1): un solo
+    `UPDATE` suma el fallo y, desde el `INTENTOS_ANTES_DE_BLOQUEO`.º, bloquea; sólo pasa si la
+    persona no está bloqueada. Así N intentos simultáneos sobre la misma persona no calculan
+    más de `INTENTOS_ANTES_DE_BLOQUEO` hashes. El acierto lo deja en 0."""
     restaurante = await restaurante_por_slug(sesion, slug)
     rid = restaurante.id
     datos_restaurante = (restaurante.nombre, restaurante.slug)
     topes.reservar(rid)  # 429 antes de tocar la persona y antes del hash
+    fallo = True
     try:
-        persona = await sesion.scalar(
-            select(PersonalRestaurante).where(
-                PersonalRestaurante.id == personal_id,
-                PersonalRestaurante.restaurante_id == rid,
-                PersonalRestaurante.activo.is_(True),
-            )
-        )
-        ahora = await _hora_de_la_base(sesion)
-        if persona is not None and persona.bloqueado_hasta is not None:
-            if persona.bloqueado_hasta > ahora:
-                topes.devolver(rid)  # no gastó un intento: no se llegó a comprobar el PIN
-                raise demasiados_intentos((persona.bloqueado_hasta - ahora).total_seconds())
-        guardado = persona.pin_hash if persona is not None else await hash_de_relleno()
-        await sesion.commit()  # suelta la conexión mientras el hash espera su turno
+        guardado = await _reservar_intento(sesion, rid, personal_id)
+        if guardado is None:  # existe y está bloqueada
+            fallo = False  # no se llegó a comprobar el PIN: no gasta el tope de la dirección
+            espera = await _espera_del_bloqueo(sesion, rid, personal_id)
+            await sesion.rollback()
+            raise demasiados_intentos(espera)
+        existe = guardado != ""
+        if not existe:
+            guardado = await hash_de_relleno()
+        await sesion.commit()  # confirma el intento y suelta la conexión mientras se verifica
         bueno = await personal.verificar_pin(guardado, pin)
+        if not existe or not bueno:
+            raise credenciales_invalidas()
+        fila = (
+            await sesion.execute(
+                update(PersonalRestaurante)
+                .where(
+                    PersonalRestaurante.id == personal_id,
+                    PersonalRestaurante.restaurante_id == rid,
+                    PersonalRestaurante.activo.is_(True),
+                    PersonalRestaurante.pin_hash == guardado,
+                )
+                .values(
+                    intentos_fallidos=0,
+                    bloqueado_hasta=None,
+                    ultimo_acceso_en=func.clock_timestamp(),
+                )
+                .returning(
+                    func.clock_timestamp(),
+                    PersonalRestaurante.nombre,
+                    PersonalRestaurante.rol,
+                )
+                .execution_options(synchronize_session=False)
+            )
+        ).first()
+        await sesion.commit()
+        if fila is None:  # baja o PIN reasignado mientras se verificaba
+            raise credenciales_invalidas()
+        fallo = False
     except BaseException:
         await sesion.rollback()
         raise
-    if persona is None or not bueno:
-        if persona is not None:
-            await _anotar_fallo(sesion, persona.id)
-        raise credenciales_invalidas()
-    fila = (
-        await sesion.execute(
-            update(PersonalRestaurante)
-            .where(
-                PersonalRestaurante.id == persona.id,
-                PersonalRestaurante.restaurante_id == rid,
-                PersonalRestaurante.activo.is_(True),
-                PersonalRestaurante.pin_hash == guardado,
-            )
-            .values(
-                intentos_fallidos=0,
-                bloqueado_hasta=None,
-                ultimo_acceso_en=func.clock_timestamp(),
-            )
-            .returning(
-                func.clock_timestamp(),
-                PersonalRestaurante.nombre,
-                PersonalRestaurante.rol,
-            )
-            .execution_options(synchronize_session=False)
-        )
-    ).first()
-    await sesion.commit()
-    if fila is None:  # baja o PIN reasignado mientras se verificaba
-        raise credenciales_invalidas()
-    topes.devolver(rid)
+    finally:
+        topes.soltar(rid, fallo=fallo)
     emitida_en, nombre, rol = fila
-    credencial = CredencialPersonal(persona.id, rid, emitida_en)
+    credencial = CredencialPersonal(personal_id, rid, emitida_en)
     return Acceso(
         credencial,
         PersonaActual(
-            id=persona.id,
+            id=personal_id,
             nombre=nombre,
             rol=str(rol.value if hasattr(rol, "value") else rol),
             restaurante_id=rid,
@@ -393,14 +405,24 @@ async def entrar_con_pin(
     )
 
 
-async def _anotar_fallo(sesion: AsyncSession, persona_id: UUID) -> None:
-    """Un fallo más y, desde el `INTENTOS_ANTES_DE_BLOQUEO`.º, el bloqueo de 1, 2, 4 … min."""
+async def _reservar_intento(sesion: AsyncSession, rid: UUID, personal_id: UUID) -> str | None:
+    """Anota el intento (un fallo más y, desde el `INTENTOS_ANTES_DE_BLOQUEO`.º, el bloqueo de
+    1, 2, 4 … min) y devuelve el hash a verificar. `None` si la persona existe y está
+    bloqueada; `""` si no existe (otro restaurante, inexistente o de baja)."""
     siguiente = PersonalRestaurante.intentos_fallidos + 1
     exceso = siguiente - INTENTOS_ANTES_DE_BLOQUEO
     minutos = func.least(func.power(2, func.greatest(exceso, 0)), BLOQUEO_MAXIMO_MIN)
-    await sesion.execute(
+    hash_guardado = await sesion.scalar(
         update(PersonalRestaurante)
-        .where(PersonalRestaurante.id == persona_id)
+        .where(
+            PersonalRestaurante.id == personal_id,
+            PersonalRestaurante.restaurante_id == rid,
+            PersonalRestaurante.activo.is_(True),
+            or_(
+                PersonalRestaurante.bloqueado_hasta.is_(None),
+                PersonalRestaurante.bloqueado_hasta <= func.clock_timestamp(),
+            ),
+        )
         .values(
             intentos_fallidos=func.least(siguiente, 32000),
             bloqueado_hasta=case(
@@ -411,9 +433,32 @@ async def _anotar_fallo(sesion: AsyncSession, persona_id: UUID) -> None:
                 else_=PersonalRestaurante.bloqueado_hasta,
             ),
         )
+        .returning(PersonalRestaurante.pin_hash)
         .execution_options(synchronize_session=False)
     )
-    await sesion.commit()
+    if hash_guardado is not None:
+        return str(hash_guardado)
+    existe = await sesion.scalar(
+        select(PersonalRestaurante.id).where(
+            PersonalRestaurante.id == personal_id,
+            PersonalRestaurante.restaurante_id == rid,
+            PersonalRestaurante.activo.is_(True),
+        )
+    )
+    return None if existe is not None else ""
+
+
+async def _espera_del_bloqueo(sesion: AsyncSession, rid: UUID, personal_id: UUID) -> float:
+    fila = (
+        await sesion.execute(
+            select(PersonalRestaurante.bloqueado_hasta, func.clock_timestamp()).where(
+                PersonalRestaurante.id == personal_id, PersonalRestaurante.restaurante_id == rid
+            )
+        )
+    ).first()
+    if fila is None or fila[0] is None:
+        return 1.0
+    return max(1.0, (fila[0] - fila[1]).total_seconds())
 
 
 # ---------------------------------------------------------------------------
@@ -627,7 +672,14 @@ async def leer_foto(sesion: AsyncSession, restaurante_id: UUID) -> FotoRestauran
         "nombre": restaurante.nombre,
         "slug": restaurante.slug,
     }
-    huella = _huella({"c": contenido, "r": datos_restaurante, "p": permisos})
+    huella = _huella(
+        {
+            "c": contenido,
+            "r": datos_restaurante,
+            "p": permisos,
+            "x": await _lo_que_cambia_el_piso(sesion, restaurante_id),
+        }
+    )
     return FotoRestaurante(
         restaurante_id=restaurante_id,
         restaurante=datos_restaurante,
@@ -636,6 +688,77 @@ async def leer_foto(sesion: AsyncSession, restaurante_id: UUID) -> FotoRestauran
         personas=personas,
         permisos=permisos,
     )
+
+
+async def _lo_que_cambia_el_piso(sesion: AsyncSession, restaurante_id: UUID) -> dict[str, Any]:
+    """Lo que sirven `GET /op/mesas` y `GET /op/comandas` y no siempre cambia el contenido de
+    las mesas (revisión de T-3.4, B1): atender la comanda 1 con la 2 abierta en la misma mesa,
+    la comanda de una mesa ya cerrada, la llamada A atendida mientras llega la B. Entra en la
+    huella (la versión de la línea); T-3.6 lee las dos rutas en cada aviso."""
+    pendientes = (
+        await sesion.execute(
+            select(Comanda.id, Comanda.estado)
+            .where(Comanda.restaurante_id == restaurante_id, Comanda.estado.in_(ESTADOS_PENDIENTES))
+            .order_by(Comanda.id)
+        )
+    ).all()
+    items = (
+        (
+            await sesion.execute(
+                select(ItemOrden.id, ItemOrden.estado, ItemOrden.cantidad, ItemOrden.notas)
+                .join(ComandaOrden, ComandaOrden.orden_id == ItemOrden.orden_id)
+                .where(ComandaOrden.comanda_id.in_([cid for cid, _ in pendientes]))
+                .order_by(ItemOrden.id)
+            )
+        ).all()
+        if pendientes
+        else []
+    )
+    llamadas = (
+        await sesion.scalars(
+            select(LlamadaMesero.id)
+            .join(SesionGrupal, SesionGrupal.id == LlamadaMesero.sesion_id)
+            .join(Mesa, Mesa.id == LlamadaMesero.mesa_id)
+            .where(
+                LlamadaMesero.restaurante_id == restaurante_id,
+                LlamadaMesero.atendida_en.is_(None),
+                SesionGrupal.estado.in_(ESTADOS_VIVOS),
+                Mesa.activa.is_(True),
+            )
+            .order_by(LlamadaMesero.id)
+        )
+    ).all()
+    solicitudes = (
+        await sesion.scalars(
+            select(SolicitudEntrada.id)
+            .where(
+                SolicitudEntrada.restaurante_id == restaurante_id,
+                SolicitudEntrada.estado == "pendiente",
+                SolicitudEntrada.vence_en > func.now(),
+            )
+            .order_by(SolicitudEntrada.id)
+        )
+    ).all()
+    pagos = (
+        await sesion.scalars(
+            select(MiembroSesion.id)
+            .join(SesionGrupal, SesionGrupal.id == MiembroSesion.sesion_id)
+            .where(
+                SesionGrupal.restaurante_id == restaurante_id,
+                SesionGrupal.estado.in_(ESTADOS_VIVOS),
+                MiembroSesion.aviso_pagado_en.is_not(None),
+                MiembroSesion.pago_validado_en.is_(None),
+            )
+            .order_by(MiembroSesion.id)
+        )
+    ).all()
+    return {
+        "comandas": [[str(cid), _valor(estado)] for cid, estado in pendientes],
+        "items": [[str(i), e, c, n] for i, e, c, n in items],
+        "llamadas": [str(x) for x in llamadas],
+        "solicitudes": [str(x) for x in solicitudes],
+        "pagos": [str(x) for x in pagos],
+    }
 
 
 def version_para(foto: FotoRestaurante, credencial: CredencialPersonal) -> str:
@@ -648,6 +771,10 @@ def version_para(foto: FotoRestaurante, credencial: CredencialPersonal) -> str:
         raise avisos.SinAcceso("persona_inactiva")
     nombre, rol, sesiones_desde = datos
     if credencial.emitida_en < sesiones_desde:
+        raise avisos.SinAcceso("sesion_revocada")
+    if credencial.emitida_en + VIGENCIA_PERSONAL <= datetime.now(UTC):
+        # La cookie venció con la línea abierta (revisión de T-3.4, B5): el teléfono vuelve
+        # a la pantalla del PIN, como con un PIN reasignado.
         raise avisos.SinAcceso("sesion_revocada")
     digesto = hashlib.sha256(
         f"{foto.huella}:{credencial.personal_id}:{rol}:{nombre}".encode()
@@ -818,10 +945,12 @@ async def comandas_pendientes(
         await sesion.scalars(
             select(LlamadaMesero)
             .join(SesionGrupal, SesionGrupal.id == LlamadaMesero.sesion_id)
+            .join(Mesa, Mesa.id == LlamadaMesero.mesa_id)
             .where(
                 LlamadaMesero.restaurante_id == restaurante_id,
                 LlamadaMesero.atendida_en.is_(None),
                 SesionGrupal.estado.in_(ESTADOS_VIVOS),
+                Mesa.activa.is_(True),
             )
             .order_by(LlamadaMesero.creada_en, LlamadaMesero.id)
         )
@@ -930,9 +1059,15 @@ async def atender_llamada(
     """Marca la llamada atendida por quien la atiende (AC-14.1). Repetir no cambia nada.
     Confirma."""
     try:
+        # La llamada de una mesa de baja ya no se atiende ni se lista (revisión de T-3.4, C1);
+        # sus comandas sí siguen hasta su estado terminal (regla dura 8).
         vista = await sesion.scalar(
-            select(LlamadaMesero.sesion_id).where(
-                LlamadaMesero.id == llamada_id, LlamadaMesero.restaurante_id == restaurante_id
+            select(LlamadaMesero.sesion_id)
+            .join(Mesa, Mesa.id == LlamadaMesero.mesa_id)
+            .where(
+                LlamadaMesero.id == llamada_id,
+                LlamadaMesero.restaurante_id == restaurante_id,
+                Mesa.activa.is_(True),
             )
         )
         if vista is None:
@@ -958,8 +1093,8 @@ async def atender_llamada(
     except BaseException:
         await sesion.rollback()
         raise
-    if cambio:
-        servicio_sesion.cache_estados.invalidar(llamada.sesion_id)
+    # Sin `cache_estados.invalidar`: la foto del comensal no lee las llamadas (revisión de
+    # T-3.4, C4); la línea del personal se entera por el aviso de `llamada_mesero`.
     return LlamadaOp.model_validate((await _llamadas_op(sesion, [llamada]))[0])
 
 

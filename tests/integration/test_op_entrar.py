@@ -258,7 +258,7 @@ async def test_sin_hash_con_el_tope_del_restaurante_superado(
 ) -> None:
     persona = await fabrica_personal(restaurante)
     for _ in range(limites_op.LIMITE_FALLOS_POR_RESTAURANTE):
-        assert limites_op.fallos_por_restaurante.reservar(str(restaurante.id)) is None
+        assert limites_op.fallos_por_restaurante.anotar(str(restaurante.id)) is None
     respuesta = await _entrar(cliente, restaurante.slug, persona.id)
     assert respuesta.status_code == 429, respuesta.text
     assert respuesta.json()["error"]["codigo"] == "DEMASIADOS_INTENTOS"

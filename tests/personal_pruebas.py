@@ -7,12 +7,14 @@ dentro de la transacción de la prueba es posterior al `sesiones_desde` que puso
 
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.seguridad import COOKIE_PERSONAL, CredencialPersonal, emitir_token_personal
+from app.db import async_session
 from app.db.models import PersonalRestaurante
 
 
@@ -32,3 +34,17 @@ async def token_de(
 async def cabecera_de(sesion: AsyncSession, persona: PersonalRestaurante) -> dict[str, str]:
     """`Cookie` del personal para el `cliente` de la prueba."""
     return con_cookie_personal(await token_de(sesion, persona))
+
+
+async def alguien_espera_un_candado(plazo: float = 5.0) -> None:
+    """Hasta que `pg_locks` muestre una petición de candado sin conceder: una espera negativa
+    sin `sleep` fijo (revisión de T-3.4, C3)."""
+    bucle = asyncio.get_running_loop()
+    limite = bucle.time() + plazo
+    while True:
+        async with async_session() as s:
+            esperando = await s.scalar(text("SELECT count(*) FROM pg_locks WHERE NOT granted"))
+        if esperando:
+            return
+        assert bucle.time() < limite, "nadie esperó el candado"
+        await asyncio.sleep(0.02)

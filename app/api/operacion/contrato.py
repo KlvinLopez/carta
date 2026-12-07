@@ -22,7 +22,7 @@ from app.schemas.personal_op import (
     SobreSesion,
 )
 
-ERRORES_OP = (401, 404, 409, 413, 422, 429)
+ERRORES_OP = (401, 403, 404, 409, 413, 422, 429)
 
 
 def _accion(

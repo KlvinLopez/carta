@@ -252,7 +252,9 @@ def emitir_token_personal(credencial: CredencialPersonal) -> str:
         "sub": str(credencial.personal_id),
         "rid": str(credencial.restaurante_id),
         "emi": _microsegundos(emitida),
-        "iat": int(emitida.timestamp()),
+        # `iat` con el reloj de esta réplica, no con el de la base: PyJWT rechaza un `iat`
+        # futuro y la base puede ir adelantada (revisión de T-3.4, B4). El sello va en `emi`.
+        "iat": int(min(emitida, _ahora()).timestamp()),
         "exp": int((emitida + VIGENCIA_PERSONAL).timestamp()),
     }
     return jwt.encode(carga, settings.SECRET_KEY, algorithm=settings.JWT_ALGORITMO)
