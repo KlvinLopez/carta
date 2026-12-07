@@ -73,7 +73,6 @@ from app.db.models import (
     OrdenPersonal,
     PersonalRestaurante,
     Platillo,
-    RolPersonal,
     SesionGrupal,
     SolicitudEntrada,
 )
@@ -151,10 +150,6 @@ class PersonaActual:
     restaurante_nombre: str
     restaurante_slug: str
     credencial: CredencialPersonal
-
-    @property
-    def es_capitan(self) -> bool:
-        return self.rol == RolPersonal.capitan.value
 
 
 def sesion_revocada() -> ErrorCarta:

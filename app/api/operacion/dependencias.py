@@ -5,10 +5,18 @@
   emitida en o después de `sesiones_desde` (AC-26.3). El rol sale de la fila.
 - `permiso_requerido(permiso)`: la acción pasa por el punto único de permisos
   (`app.services.permisos.puede`, T-3.13); sin permiso, el 404 de una ruta que no existe
-  (ADR-013, AC-36.3). Corre **antes** de validar la ruta y el cuerpo de la acción: a quien no
-  tiene el permiso no se le revela ni el formato que espera.
+  (ADR-013, AC-36.3).
 - `liberar_permitido`: liberar con cargos sin pagar exige `liberar_con_cargos` (el permiso
   depende del cuerpo; FastAPI comparte el `cuerpo` con la ruta, sin cambiar el contrato).
+
+**Orden real de las comprobaciones** (ronda de la maestra, C2): límites y tope del cuerpo
+(`RutaOp`, 429 y 413) → origen (403 `ORIGEN_NO_PERMITIDO`) → cookie (`personal_actual`, 401) →
+lectura del JSON (422 `PAYLOAD_INVALIDO` si no se puede decodificar) → **permiso** (404) → ids
+de la ruta y esquema del cuerpo (422). Un método equivocado da 405 con `Allow` antes de todo.
+El 404 del permiso esconde que **falta el permiso**, no que la ruta exista: `/openapi.json` es
+público, y el 405, el 413 y el 422 de un JSON mal formado tampoco la esconden (aceptado). En
+`liberar_permitido` el cuerpo se valida antes del permiso (lo necesita para leer
+`con_cargos`): un cuerpo con otra forma da 422 aunque falte el permiso.
 """
 
 from __future__ import annotations

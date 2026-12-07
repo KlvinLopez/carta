@@ -7,11 +7,18 @@ como las demás de §5.
 
 **Sólo expansión** (05_Operacion §3). Por qué el código anterior no lo nota:
 
-- el CHECK `ck_permiso_rol_permiso` sólo **amplía** su lista (`NOT VALID` y después
-  `VALIDATE`, que no bloquea escrituras); `v0.1.0` no conoce la tabla;
+- el CHECK `ck_permiso_rol_permiso` sólo **amplía** su lista; `v0.1.0` no conoce la tabla.
+  `DROP CONSTRAINT` toma `ACCESS EXCLUSIVE` sobre `permiso_rol` hasta el `COMMIT`, y toda la
+  migración corre en una transacción (`env.py`): `NOT VALID` + `VALIDATE` no evita ese
+  candado. Toda acción de `/op` lee `permiso_rol` y espera esos milisegundos (la tabla es
+  pequeña; `lock_timeout` de 10 s, ronda de la maestra, C3);
 - `fn_restaurante_siembra` siembra una fila más por rol; el código de `0004` filtra los
   permisos que no conoce (`comanda.ORDEN_PERMISOS`) y nunca publica éste;
 - las filas nuevas de los restaurantes existentes las siembra esta migración.
+
+Un restaurante creado por el código anterior **mientras** corre la migración puede quedar
+sin la fila `ver_resumen_turno` (lo sembró la función vieja después del `INSERT ... SELECT`).
+Falla cerrada: sin fila, `permisos.puede` niega y su capitán recibe 404 en el resumen.
 
 `downgrade()` borra esas filas y restaura la lista y la función de `0004` (texto congelado
 aquí, como toda migración).

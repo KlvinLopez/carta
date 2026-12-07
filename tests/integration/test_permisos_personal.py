@@ -200,6 +200,8 @@ def test_toda_ruta_de_op_esta_clasificada() -> None:
     from app.api.operacion import dependencias
 
     assert not hasattr(dependencias, "capitan_requerido")
+    # Nada que invite a decidir por rol fuera del punto único (ronda de la maestra, C1).
+    assert not hasattr(comanda.PersonaActual, "es_capitan")
 
 
 CASOS = [
@@ -372,10 +374,19 @@ async def test_los_permisos_de_otro_restaurante_no_cuentan(
     fabrica_restaurante: Fabrica,
     fabrica_personal: Fabrica,
 ) -> None:
-    """Un capitán del restaurante A no hereda lo que la tabla de B le da a su rol."""
+    """Un mesero del restaurante A no hereda lo que la tabla de B le da a su rol (regla dura 5).
+    Sólo existe la fila de B: sin el filtro por restaurante, `puede` la leería (ronda de la
+    maestra, A1; con las dos filas, el orden físico escondía la falta del filtro)."""
     otro = await fabrica_restaurante()
     mesero = await _actual(sesion, await fabrica_personal(restaurante))
     await _fijar(sesion, otro.id, "mesero", "cambiar_entrada", True)
+    await sesion.execute(
+        text(
+            "DELETE FROM permiso_rol WHERE restaurante_id = :r AND rol = 'mesero' "
+            "AND permiso = 'cambiar_entrada'"
+        ),
+        {"r": restaurante.id},
+    )
     assert not await permisos.puede(sesion, mesero, "cambiar_entrada")
 
 
