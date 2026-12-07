@@ -27,12 +27,14 @@ hasta `MAX_EN_VUELO_POR_DIRECCION` personas entrando a la vez desde el wifi del 
 **Origen** (revisión de T-3.4, B3): `SameSite=Lax` no frena una petición *same-site* (otro
 subdominio del mismo sitio). En los métodos que escriben, una petición con `Sec-Fetch-Site`
 distinto de `same-origin`, o con un `Origin` que no es el de la app (`https://{DOMINIO}`; en
-desarrollo y pruebas también `http://`), recibe 403 `ORIGEN_NO_PERMITIDO` antes de leer nada.
+desarrollo y pruebas también `http://` y `http://localhost` o `http://127.0.0.1` con cualquier
+puerto), recibe 403 `ORIGEN_NO_PERMITIDO` antes de leer nada.
 Sin esas cabeceras (clientes viejos, pruebas) pasa: los navegadores actuales las mandan.
 """
 
 from __future__ import annotations
 
+import re
 import time
 from collections import Counter, OrderedDict, deque
 from collections.abc import Callable, Coroutine
@@ -156,6 +158,19 @@ def contar(request: Request, *, entrar: bool = False) -> None:
         raise demasiadas(espera)
 
 
+# En desarrollo y pruebas la app corre en cualquier puerto local (uvicorn, Vite en el 5173):
+# la propia PWA manda `Origin: http://localhost:<puerto>` (segunda ronda de T-3.4, B1).
+ORIGEN_LOCAL = re.compile(r"http://(localhost|127\.0\.0\.1)(:[0-9]{1,5})?")
+
+
+def origen_permitido(origen: str) -> bool:
+    if origen in origenes_permitidos():
+        return True
+    return (
+        settings.ENTORNO in ("desarrollo", "pruebas") and ORIGEN_LOCAL.fullmatch(origen) is not None
+    )
+
+
 def origenes_permitidos() -> frozenset[str]:
     origenes = {f"https://{settings.DOMINIO}"}
     if settings.ENTORNO in ("desarrollo", "pruebas"):
@@ -170,7 +185,7 @@ def comprobar_origen(request: Request) -> None:
     sitio = request.headers.get("sec-fetch-site")
     origen = request.headers.get("origin")
     if (sitio is not None and sitio != "same-origin") or (
-        origen is not None and origen not in origenes_permitidos()
+        origen is not None and not origen_permitido(origen)
     ):
         raise ErrorCarta(
             "ORIGEN_NO_PERMITIDO", "Esta acción sólo se puede hacer desde la app de Carta.", 403

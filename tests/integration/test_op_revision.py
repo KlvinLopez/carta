@@ -647,3 +647,40 @@ async def test_la_fila_de_la_persona_no_guarda_el_pin(
     fila = await sesion.get(PersonalRestaurante, persona.id)
     assert fila is not None and "1234" not in fila.pin_hash
     _ = token_de
+
+
+@pytest.mark.ac("AC-26.1")
+@pytest.mark.parametrize(
+    ("entorno", "origen", "esperado"),
+    [
+        ("desarrollo", "http://localhost:5173", 401),
+        ("desarrollo", "http://127.0.0.1:8040", 401),
+        ("desarrollo", "http://localhost", 401),
+        ("desarrollo", "http://evil.example:5173", 403),
+        ("desarrollo", "http://localhost.evil.example", 403),
+        ("produccion", "http://localhost:5173", 403),
+        ("produccion", "https://staging.carta.cooking", 403),
+        ("produccion", "https://carta.cooking", 401),
+    ],
+)
+async def test_el_origen_de_la_propia_app_en_desarrollo_y_en_produccion(
+    cliente: AsyncClient,
+    restaurante: Restaurante,
+    monkeypatch: pytest.MonkeyPatch,
+    entorno: str,
+    origen: str,
+    esperado: int,
+) -> None:
+    """Segunda ronda de T-3.4, B1: en desarrollo la PWA corre en cualquier puerto local
+    (uvicorn, Vite en el 5173); fuera, sólo `https://{DOMINIO}`. 401 = pasó el origen y falló
+    el PIN."""
+    monkeypatch.setattr(settings, "ENTORNO", entorno)
+    monkeypatch.setattr(
+        settings, "DOMINIO", "localhost" if entorno == "desarrollo" else "carta.cooking"
+    )
+    respuesta = await cliente.post(
+        f"{OP}/entrar",
+        json={"slug": restaurante.slug, "personal_id": str(uuid4()), "pin": "1234"},
+        headers={"Origin": origen},
+    )
+    assert respuesta.status_code == esperado, respuesta.text
