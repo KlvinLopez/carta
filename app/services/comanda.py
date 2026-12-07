@@ -43,6 +43,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import re
 import unicodedata
 from collections import Counter, defaultdict
@@ -93,10 +94,12 @@ from app.services import avisos, ciclo, menu, personal
 from app.services import sesion as servicio_sesion
 
 _SLUG = re.compile(PATRON_SLUG)
+log = logging.getLogger("carta.comanda")
 
 # --- Acceso con PIN -------------------------------------------------------------------------
 INTENTOS_ANTES_DE_BLOQUEO = 5  # [supuesto] ADR-013: «bloqueo progresivo»
 BLOQUEO_MAXIMO_MIN = 30  # [supuesto]
+EXPONENTE_MAXIMO = 5  # 2^5 min > BLOQUEO_MAXIMO_MIN
 
 # --- Piso -------------------------------------------------------------------------------------
 ESTADOS_VIVOS = servicio_sesion.ESTADOS_VIVOS
@@ -354,8 +357,17 @@ async def entrar_con_pin(
         existe = guardado != ""
         if not existe:
             guardado = await hash_de_relleno()
+        antes = await _antes_del_intento(sesion, rid, personal_id) if existe else None
         await sesion.commit()  # confirma el intento y suelta la conexión mientras se verifica
-        bueno = await personal.verificar_pin(guardado, pin)
+        try:
+            bueno = await personal.verificar_pin(guardado, pin)
+        except BaseException:
+            # El pool de Argon2 no atendió (503) o se canceló: el PIN no se comprobó y el
+            # intento no cuenta, ni en la base ni en las ventanas (tercera ronda, A1).
+            fallo = False
+            if antes is not None:
+                await _deshacer_intento(sesion, rid, personal_id, antes)
+            raise
         if not existe or not bueno:
             raise credenciales_invalidas()
         fila = (
@@ -411,7 +423,12 @@ async def _reservar_intento(sesion: AsyncSession, rid: UUID, personal_id: UUID) 
     bloqueada; `""` si no existe (otro restaurante, inexistente o de baja)."""
     siguiente = PersonalRestaurante.intentos_fallidos + 1
     exceso = siguiente - INTENTOS_ANTES_DE_BLOQUEO
-    minutos = func.least(func.power(2, func.greatest(exceso, 0)), BLOQUEO_MAXIMO_MIN)
+    # El exponente se acota **antes** de la potencia (tercera ronda, A2): `power` es `double
+    # precision` y con `intentos_fallidos` grande desbordaba (500 a todo intento de la persona).
+    # 2^5 = 32 ya pasa el tope de 30 min.
+    minutos = func.least(
+        func.power(2, func.least(func.greatest(exceso, 0), EXPONENTE_MAXIMO)), BLOQUEO_MAXIMO_MIN
+    )
     hash_guardado = await sesion.scalar(
         update(PersonalRestaurante)
         .where(
@@ -446,6 +463,61 @@ async def _reservar_intento(sesion: AsyncSession, rid: UUID, personal_id: UUID) 
         )
     )
     return None if existe is not None else ""
+
+
+@dataclass(frozen=True)
+class _Antes:
+    """Lo que el intento recién anotado cambió: los valores previos que deja su fila."""
+
+    intentos: int
+    bloqueado_hasta: datetime | None
+    puesto: datetime | None  # el `bloqueado_hasta` que puso este intento
+
+
+async def _antes_del_intento(sesion: AsyncSession, rid: UUID, personal_id: UUID) -> _Antes:
+    """Dentro de la transacción del intento (aún sin confirmar): la fila ya tiene el fallo
+    sumado. El bloqueo previo, si lo había, ya venció (si no, el `UPDATE` no habría pasado),
+    así que equivale a `NULL`."""
+    fila = (
+        await sesion.execute(
+            select(PersonalRestaurante.intentos_fallidos, PersonalRestaurante.bloqueado_hasta)
+            .where(PersonalRestaurante.id == personal_id, PersonalRestaurante.restaurante_id == rid)
+            .execution_options(populate_existing=True)
+        )
+    ).one()
+    intentos, bloqueado = fila
+    puesto = bloqueado if intentos >= INTENTOS_ANTES_DE_BLOQUEO else None
+    return _Antes(intentos - 1, None if puesto is not None else bloqueado, puesto)
+
+
+async def _deshacer_intento(
+    sesion: AsyncSession, rid: UUID, personal_id: UUID, antes: _Antes
+) -> None:
+    """Resta el fallo y quita el bloqueo **si es el que puso este intento** (otro intento
+    pudo cambiarlo después). No lanza: el error original es el que sale."""
+    try:
+        await sesion.rollback()
+        await sesion.execute(
+            update(PersonalRestaurante)
+            .where(PersonalRestaurante.id == personal_id, PersonalRestaurante.restaurante_id == rid)
+            .values(
+                intentos_fallidos=func.greatest(PersonalRestaurante.intentos_fallidos - 1, 0),
+                bloqueado_hasta=case(
+                    (
+                        PersonalRestaurante.bloqueado_hasta == antes.puesto,
+                        antes.bloqueado_hasta,
+                    ),
+                    else_=PersonalRestaurante.bloqueado_hasta,
+                )
+                if antes.puesto is not None
+                else PersonalRestaurante.bloqueado_hasta,
+            )
+            .execution_options(synchronize_session=False)
+        )
+        await sesion.commit()
+    except Exception as error:  # el 503 original importa más
+        log.warning("entrar: no se pudo deshacer un intento (%s)", type(error).__name__)
+        await sesion.rollback()
 
 
 async def _espera_del_bloqueo(sesion: AsyncSession, rid: UUID, personal_id: UUID) -> float:
