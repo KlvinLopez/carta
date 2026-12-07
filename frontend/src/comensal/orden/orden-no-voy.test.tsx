@@ -1,8 +1,11 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CODIGO_SEMILLA, errorSimulado } from '../../mocks/servicioEntradaSimulado';
 import { PLATILLO_A } from '../../mocks/servicioOrdenSimulado';
+import type { SesionEstado } from '../entrada/servicio';
+import { HojaOrden } from './HojaOrden';
+import type { ControladorOrden } from './useOrden';
 import { abrirMiOrden, montarMesa } from './utilesPrueba';
 
 const RUTA = `/m/${CODIGO_SEMILLA}/menu`;
@@ -130,5 +133,27 @@ describe('«No voy a pedir» en la ronda 1 (AC-11.5)', () => {
     const hoja = await abrirMiOrden(m.u);
     await m.u.click(await within(hoja).findByRole('button', { name: `Ver la orden de ${otro.alias}` }));
     expect(await within(hoja).findByText('No va a pedir en esta ronda.')).toBeInTheDocument();
+  });
+});
+
+// @ac AC-11.5
+describe('«No voy a pedir» sin el estado de la mesa', () => {
+  const controlador = (extra = {}) =>
+    ({ orden: null, aviso: null, rondaYaEnviada: false, enCierre: false, segundosDeLlamada: 0, noVoyAPedir: vi.fn(), llamarMesero: vi.fn(), ...extra }) as unknown as ControladorOrden;
+  const hoja = (estado: SesionEstado | null) =>
+    render(<HojaOrden abierta onCerrar={() => undefined} controlador={controlador()} estado={estado} onPedir={() => undefined} />);
+  const base = { id: 'S', yo: 'y', miembros: [], total_miembros: 1, listos: 0 };
+
+  it('con el estado aún sin llegar (una recarga en la ronda 2) el botón no está', () => {
+    hoja(null);
+    expect(screen.queryByRole('button', { name: 'No voy a pedir' })).toBeNull();
+  });
+
+  it('con la ronda 2 (ya hay comanda) tampoco, y con la ronda 1 sí', () => {
+    hoja({ ...base, comandas: [{ id: 'c', secuencia: 1, estado: 'abierta', creada_en: '2026-12-07T20:00:00Z' }] } as unknown as SesionEstado);
+    expect(screen.queryByRole('button', { name: 'No voy a pedir' })).toBeNull();
+    cleanup();
+    hoja({ ...base, comandas: [] } as unknown as SesionEstado);
+    expect(screen.getByRole('button', { name: 'No voy a pedir' })).toBeInTheDocument();
   });
 });

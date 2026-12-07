@@ -2,7 +2,11 @@ import { screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CODIGO_SEMILLA, errorSimulado } from '../../mocks/servicioEntradaSimulado';
-import { abrirMiOrden, montarMesa } from '../orden/utilesPrueba';
+import { act, renderHook } from '@testing-library/react';
+import { crearServicioCuentaSimulado, MIEMBRO_CUENTA } from '../../mocks/servicioCuentaSimulado';
+import type { SesionEstado } from '../entrada/servicio';
+import { useCuenta } from './useCuenta';
+import { abrirMiOrden, avanzar, diferido, montarMesa } from '../orden/utilesPrueba';
 
 const RUTA = `/m/${CODIGO_SEMILLA}/menu`;
 
@@ -264,5 +268,120 @@ describe('la cuenta nunca lleva precios del teléfono', () => {
     await screen.findByRole('heading', { name: 'Cerraste tu cuenta.' });
     const cierre = cuenta.llamadas.find((l) => l.metodo === 'cerrar')!;
     expect(cierre.argumentos).toEqual([4800, null]);
+  });
+});
+
+describe('ronda de la maestra', () => {
+  // @ac AC-37.2
+  it('«Otra» escrita sin «Aplicar» vale como aplicada al cerrar la cuenta', async () => {
+    const { u, cuenta } = await montarMesa(RUTA);
+    const hoja = await abrirCuenta(u);
+    await u.click(within(hoja).getByRole('button', { name: 'Otra' }));
+    await u.type(within(hoja).getByLabelText('Monto de propina (MXN)'), '50');
+    await u.click(within(hoja).getByRole('button', { name: 'Cerrar mi cuenta' }));
+    await screen.findByRole('heading', { name: 'Cerraste tu cuenta.' });
+    expect(cuenta.llamadas.find((l) => l.metodo === 'cerrar')!.argumentos).toEqual([5000, null]);
+    expect(texto('propina')).toBe('$50.00');
+  });
+
+  // @ac AC-37.2
+  it('un monto inválido escrito en «Otra» no cierra y explica el monto', async () => {
+    const { u, cuenta } = await montarMesa(RUTA);
+    const hoja = await abrirCuenta(u);
+    await u.click(within(hoja).getByRole('button', { name: 'Otra' }));
+    await u.type(within(hoja).getByLabelText('Monto de propina (MXN)'), '1.234');
+    await u.click(within(hoja).getByRole('button', { name: 'Cerrar mi cuenta' }));
+    expect(await within(hoja).findByRole('alert')).toHaveTextContent('Escribe un monto en pesos');
+    expect(cuenta.llamadas.filter((l) => l.metodo === 'cerrar')).toHaveLength(0);
+  });
+
+  // @ac AC-37.3
+  it('un monto que pasa del máximo dice que pasa del máximo, no que está mal escrito', async () => {
+    const { u } = await montarMesa(RUTA);
+    const hoja = await abrirCuenta(u);
+    await u.click(within(hoja).getByRole('button', { name: 'Otra' }));
+    await u.type(within(hoja).getByLabelText('Monto de propina (MXN)'), '2000000');
+    await u.click(within(hoja).getByRole('button', { name: 'Aplicar propina' }));
+    expect(await within(hoja).findByRole('alert')).toHaveTextContent('La propina máxima es de $1,000,000.');
+  });
+
+  // @ac AC-29.6
+  it('el desglose pinta la parte del comensal y suma el consumo: una pizza de $300 en tres partes', async () => {
+    const m = await montarMesa(RUTA);
+    const base = m.cuenta.cuenta();
+    const otro = '00000000-0000-4000-8000-0000000000aa';
+    const pizza = {
+      ...base.partidas[0]!,
+      nombre: 'Pizza',
+      cantidad: 1,
+      subtotal_centavos: 30000,
+      responde: [
+        { miembro_id: MIEMBRO_CUENTA, parte_pb: 3334, importe_centavos: 10001 },
+        { miembro_id: otro, parte_pb: 3333, importe_centavos: 10000 },
+        { miembro_id: otro, parte_pb: 3333, importe_centavos: 9999 },
+      ],
+    };
+    vi.spyOn(m.cuenta.servicio, 'obtener').mockResolvedValue({ sinCambios: false, etag: '"p"', cuenta: { ...base, partidas: [pizza], consumo_centavos: 10001, total_a_cobrar_centavos: 10001 } });
+    const hoja = await abrirCuenta(m.u);
+    const lista = await within(hoja).findByRole('list', { name: 'Lo que consumiste' });
+    expect(within(lista).getByText(/\$100\.01/)).toBeInTheDocument();
+    expect(within(lista).getByText(/tu parte de \$300\.00/)).toBeInTheDocument();
+    expect(texto('consumo')).toBe('$100.01');
+  });
+
+  // @ac AC-37.3
+  it('una lectura de la cuenta pedida antes de cambiar la propina no pisa la respuesta del cambio', async () => {
+    const m = await montarMesa(RUTA);
+    const hoja = await abrirCuenta(m.u);
+    await m.u.click(within(hoja).getByRole('button', { name: '15 %' }));
+    await m.u.click(within(hoja).getByRole('button', { name: 'Cerrar mi cuenta' }));
+    await screen.findByRole('heading', { name: 'Cerraste tu cuenta.' });
+    const vieja = m.cuenta.cuenta(); // con el 15 %
+    const lenta = diferido<Awaited<ReturnType<typeof m.cuenta.servicio.obtener>>>();
+    vi.spyOn(m.cuenta.servicio, 'obtener').mockImplementationOnce(() => lenta.promesa); // sólo la primera lectura es lenta
+    m.entrada.fijarFase('cuenta_cerrada'); // un aviso de la mesa dispara esa lectura
+    await avanzar(50);
+    await m.u.click(within(hoja).getByRole('button', { name: '10 %' }));
+    await waitFor(() => expect(texto('propina')).toBe('$48.00'));
+    lenta.resolver({ sinCambios: false, cuenta: vieja, etag: '"vieja"' }); // llega después de la respuesta del cambio
+    await avanzar(100);
+    expect(texto('propina')).toBe('$48.00');
+  });
+
+  // @ac AC-37.3
+  it('«Confirmarlos y cerrar» con una propina en porcentaje la recalcula sobre el consumo que quedó', async () => {
+    const m = await montarMesa(RUTA, { cuenta: { pendientesSinConfirmar: 1, pendientesCentavos: 10000 } });
+    const hoja = await abrirCuenta(m.u);
+    await m.u.click(within(hoja).getByRole('button', { name: '10 %' }));
+    await m.u.click(within(hoja).getByRole('button', { name: 'Cerrar mi cuenta' }));
+    await m.u.click(await within(hoja).findByRole('button', { name: 'Confirmarlos y cerrar mi cuenta' }));
+    await screen.findByRole('heading', { name: 'Cerraste tu cuenta.' });
+    await waitFor(() => expect(texto('propina')).toBe('$58.00')); // 10 % de $580, no de $480
+    expect(m.cuenta.llamadas.filter((l) => l.metodo === 'cambiarPropina').map((l) => l.argumentos[0])).toEqual([5800]);
+  });
+
+  // @ac AC-37.8
+  it('si el servidor sí validó el pago, el 409 hace releer la cuenta y se ve validada sin aviso de la mesa', async () => {
+    const m = await montarMesa(RUTA, { cuenta: { alCambiar: () => undefined } });
+    const hoja = await abrirCuenta(m.u);
+    await m.u.click(within(hoja).getByRole('button', { name: '15 %' }));
+    await m.u.click(within(hoja).getByRole('button', { name: 'Cerrar mi cuenta' }));
+    await screen.findByRole('heading', { name: 'Cerraste tu cuenta.' });
+    m.cuenta.validarPago('Marisol'); // el servidor lo sabe; el teléfono todavía no
+    await m.u.click(within(hoja).getByRole('button', { name: '20 %' }));
+    expect(await within(hoja).findByText('Marisol validó tu pago. ¡Gracias!')).toBeInTheDocument();
+    expect(texto('propina')).toBe('$72.00');
+  });
+
+  // @ac AC-29.6
+  it('al cambiar de identidad (reentrada) no se pinta ni un instante la cuenta de la anterior', async () => {
+    const sim = crearServicioCuentaSimulado();
+    const estadoDe = (yo: string) => ({ id: 'S', yo, miembros: [{ id: yo, alias: 'x', estado: 'cuenta_cerrada' }], total_miembros: 1, listos: 0 }) as unknown as SesionEstado;
+    const { result, rerender } = renderHook((p: { estado: SesionEstado }) => useCuenta({ estado: p.estado, servicio: sim.servicio, activa: false }), { initialProps: { estado: estadoDe('a') } });
+    await waitFor(() => expect(result.current.cuenta).not.toBeNull());
+    const suelta = sim.retener('obtener');
+    rerender({ estado: estadoDe('b') });
+    expect(result.current.cuenta).toBeNull(); // la de «a» ya no está mientras llega la de «b»
+    await act(async () => suelta());
   });
 });

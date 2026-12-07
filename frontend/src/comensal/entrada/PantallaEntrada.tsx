@@ -40,8 +40,9 @@ export function pantallaSinMesa(entrada: EntradaEnCurso, onVerMenu?: () => void)
     return (
       <PantallaError clase={vista.clase} restaurante={vista.restaurante} detalles={vista.detalles} reintentarEn={vista.reintentarEn} onReintentar={() => void reintentar()}>
         {conMenu && <Boton onClick={onVerMenu}>Ver el menú</Boton>}
-        {vista.clase === 'ya_en_otra_mesa' && (
-          // El código de la otra mesa no se guarda ni lo manda el servidor: se regresa por el historial del navegador.
+        {vista.clase === 'ya_en_otra_mesa' && window.history.length > 1 && (
+          // El código de la otra mesa no se guarda ni lo manda el servidor: se regresa por el historial del navegador, y sólo si hay
+          // (el QR abierto desde la cámara llega en una pestaña nueva, sin a dónde volver: el texto de la pantalla lo explica).
           <Boton variante="secundario" onClick={() => window.history.back()}>
             Volver a mi mesa
           </Boton>

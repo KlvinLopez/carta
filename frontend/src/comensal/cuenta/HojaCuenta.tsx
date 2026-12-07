@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 
 import { Boton, HojaInferior } from '../../compartido/componentes';
 import estilos from './Cuenta.module.css';
@@ -74,7 +74,11 @@ export function HojaCuenta({ abierta, onCerrar, controlador, almacenPropina, onA
   );
 }
 
-function Partidas({ partidas }: { partidas: Partida[] }) {
+/** Lo que le toca a este comensal de una partida: la suma de sus filas del reparto (`consumo_centavos` suma esas partes). */
+export const miParteDe = (p: Partida, miembroId: string): number =>
+  p.responde.filter((r) => r.miembro_id === miembroId).reduce((t, r) => t + r.importe_centavos, 0);
+
+function Partidas({ partidas, miembroId }: { partidas: Partida[]; miembroId: string }) {
   const vigentes = partidas.filter((p) => p.estado === 'vigente');
   const canceladas = partidas.filter((p) => p.estado !== 'vigente');
   if (vigentes.length === 0 && canceladas.length === 0) return <p className={estilos.estado}>Todavía no hay platillos en tu cuenta.</p>;
@@ -86,7 +90,10 @@ function Partidas({ partidas }: { partidas: Partida[] }) {
             {p.cantidad} × {p.nombre}
             {p.notas ? <span className={estilos.nota}> · {p.notas}</span> : null}
           </span>
-          <span className={estilos.importe}>{pesosDeCentavos(p.subtotal_centavos)}</span>
+          <span className={estilos.importe}>
+            {pesosDeCentavos(miParteDe(p, miembroId))}
+            {miParteDe(p, miembroId) !== p.subtotal_centavos && <span className={estilos.nota}> · tu parte de {pesosDeCentavos(p.subtotal_centavos)}</span>}
+          </span>
         </li>
       ))}
       {canceladas.map((p) => (
@@ -127,6 +134,8 @@ function Checkout({ cuenta, controlador, almacenPropina, abierta, onCerrar }: { 
   const [problema, setProblema] = useState<string | null>(null);
   const [pendientes, setPendientes] = useState(false);
   const [cerrando, setCerrando] = useState(false);
+  /** Lo escrito en «Otra» sin «Aplicar»: cuenta como aplicado al cerrar. */
+  const pendienteRef: MutableRefObject<(() => EleccionPropina | 'invalida' | null) | null> = useRef(null);
   // Al abrir la hoja se arranca otra vez de su elección por defecto (la de otra mesa u otra visita).
   useEffect(() => {
     if (abierta) {
@@ -139,9 +148,19 @@ function Checkout({ cuenta, controlador, almacenPropina, abierta, onCerrar }: { 
 
   async function cerrar(pend: 'confirmar' | 'descartar' | null) {
     if (cerrando) return;
+    // Un monto escrito en «Otra» y sin «Aplicar» vale como aplicado; uno inválido no cierra (el selector explica por qué).
+    const escrito = pendienteRef.current?.() ?? null;
+    if (escrito === 'invalida') return;
+    const elegida = escrito ?? eleccion;
+    if (escrito) setEleccion(escrito);
+    const propinaAlCerrar = calcularPropina(cuenta.consumo_centavos, elegida);
     setCerrando(true);
     setProblema(null);
-    const r: ResultadoCuenta = await controlador.cerrar(propina, pend);
+    const r: ResultadoCuenta = await controlador.cerrar(propinaAlCerrar, pend);
+    // «Confirmarlos y cerrar» sube el consumo: una propina en porcentaje se recalcula sobre lo que quedó (el PUT vale con la cuenta cerrada).
+    if (r.ok && pend === 'confirmar' && elegida?.tipo === 'porcentaje' && r.cuenta.consumo_centavos !== cuenta.consumo_centavos) {
+      await controlador.cambiarPropina(calcularPropina(r.cuenta.consumo_centavos, elegida) ?? 0);
+    }
     setCerrando(false);
     if (r.ok) return;
     if (r.motivo === 'pendientes') setPendientes(true);
@@ -153,12 +172,12 @@ function Checkout({ cuenta, controlador, almacenPropina, abierta, onCerrar }: { 
   return (
     <>
       <section aria-label="Desglose" className={estilos.seccion}>
-        <Partidas partidas={cuenta.partidas} />
+        <Partidas partidas={cuenta.partidas} miembroId={cuenta.miembro_id} />
       </section>
       <section aria-label="Propina" className={estilos.seccion}>
         <h3 className={estilos.subtitulo}>¿Dejas propina?</h3>
         <p className={estilos.nota}>Es un dato que le mostramos a tu mesero: Carta no cobra ni reparte propinas.</p>
-        <SelectorPropina consumoCentavos={cuenta.consumo_centavos} eleccion={eleccion} onElegir={setEleccion} deshabilitado={cerrando} />
+        <SelectorPropina consumoCentavos={cuenta.consumo_centavos} eleccion={eleccion} onElegir={setEleccion} deshabilitado={cerrando} pendienteRef={pendienteRef} />
       </section>
       <Totales consumo={cuenta.consumo_centavos} propina={propina} />
       <p className={estilos.nota}>Es un total estimado: tu mesero lo confirma al cobrar.</p>
@@ -244,7 +263,7 @@ function CuentaCerrada({ cuenta, controlador }: { cuenta: CuentaComensal; contro
         )}
       </section>
       <section aria-label="Desglose" className={estilos.seccion}>
-        <Partidas partidas={cuenta.partidas} />
+        <Partidas partidas={cuenta.partidas} miembroId={cuenta.miembro_id} />
       </section>
       {problema && (
         <p className={estilos.aviso} role="alert">

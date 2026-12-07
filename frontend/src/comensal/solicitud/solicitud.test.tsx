@@ -6,6 +6,7 @@ import { ErrorApi } from '../../compartido/http';
 import { abrirMiOrden, avanzar, montarMesa } from '../orden/utilesPrueba';
 
 const RUTA = `/m/${CODIGO_SEMILLA}`;
+const PROHIBIDO = /segur|protec|bloque|prohib|no permitid|ilegal|fraude|trampa/i;
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -139,18 +140,33 @@ describe('rechazos al entrar', () => {
   }
   const detalles = { restaurante: { nombre: 'La Ceiba', slug: 'la-ceiba' } };
 
+  const otraMesa = (numero = 7, restaurante = 'La Ceiba', slug = 'la-ceiba') => new ErrorApi(409, 'YA_EN_OTRA_MESA', `Ya estás en la mesa ${numero} de ${restaurante}.`, { mesa_numero: numero, restaurante: { nombre: restaurante, slug } }, 'req', null);
+
   // @ac AC-34.1
-  it('escanear otra mesa estando en una: «Ya estás en la mesa 7 de La Ceiba», con un botón para volver', async () => {
-    const error = new ErrorApi(409, 'YA_EN_OTRA_MESA', 'Ya estás en la mesa 7 de La Ceiba.', { mesa_numero: 7, restaurante: { nombre: 'La Ceiba', slug: 'la-ceiba' } }, 'req', null);
-    await rechazadaCon(error);
+  it('escanear otra mesa estando en una: «Ya estás en la mesa 7 de La Ceiba» y cómo volver', async () => {
+    await rechazadaCon(otraMesa());
     expect(await screen.findByRole('heading', { name: 'Ya estás en la mesa 7 de La Ceiba' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Volver a mi mesa' })).toBeInTheDocument();
+    // Sin historial (el QR abierto desde la cámara llega en una pestaña nueva) no hay botón: el texto dice la salida.
+    expect(screen.queryByRole('button', { name: 'Volver a mi mesa' })).toBeNull();
+    expect(screen.getByText(/Vuelve a la pestaña de tu mesa o escanea otra vez su QR/)).toBeInTheDocument();
+  });
+
+  // @ac AC-34.1
+  it('con historial, «Volver a mi mesa» regresa por él', async () => {
+    vi.spyOn(window.history, 'length', 'get').mockReturnValue(3);
+    const atras = vi.spyOn(window.history, 'back').mockImplementation(() => undefined);
+    const m = await rechazadaCon(otraMesa());
+    await m.u.click(await screen.findByRole('button', { name: 'Volver a mi mesa' }));
+    expect(atras).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(/Vuelve a la pestaña de tu mesa o escanea otra vez su QR/)).toBeInTheDocument();
   });
 
   // @ac AC-34.2
-  it('con la cuenta cerrada sin pagar, el aviso es el mismo (el servidor sigue diciendo 409)', async () => {
-    const error = new ErrorApi(409, 'YA_EN_OTRA_MESA', 'Ya estás en la mesa 12 de Otra Casa.', { mesa_numero: 12, restaurante: { nombre: 'Otra Casa', slug: 'otra-casa' } }, 'req', null);
-    await rechazadaCon(error);
+  // Con la cuenta cerrada sin pagar el servidor sigue contestando el mismo 409: el teléfono no decide nada distinto, así que
+  // esta prueba sólo ve que otro restaurante y otro número se pintan igual. La cobertura real de AC-34.2 es la del backend
+  // (`test_con_la_cuenta_cerrada_sin_pagar_sigue_el_aviso`).
+  it('otra mesa de otro restaurante se pinta con sus propios datos', async () => {
+    await rechazadaCon(otraMesa(12, 'Otra Casa', 'otra-casa'));
     expect(await screen.findByRole('heading', { name: 'Ya estás en la mesa 12 de Otra Casa' })).toBeInTheDocument();
   });
 
@@ -159,12 +175,28 @@ describe('rechazos al entrar', () => {
     const error = new ErrorApi(409, 'YA_EN_OTRA_MESA', 'Ya estás en la mesa 7 de La Ceiba.', { mesa_numero: 7, restaurante: { nombre: 'La Ceiba', slug: 'la-ceiba' } }, 'req', null);
     await rechazadaCon(error);
     await screen.findByRole('heading', { name: 'Ya estás en la mesa 7 de La Ceiba' });
-    expect(document.body.textContent ?? '').not.toMatch(/segur|protec|bloque|prohib|no permitid|ilegal|fraude|trampa/i);
+    expect(document.body.textContent ?? '').not.toMatch(PROHIBIDO);
+  });
+
+  // @ac AC-34.5
+  it('tampoco la nota de «Salir de la mesa» en los ajustes habla de seguridad', async () => {
+    const m = await montarMesa(`${RUTA}/menu`);
+    const hoja = await abrirMiOrden(m.u);
+    await m.u.click(within(hoja).getByRole('button', { name: 'Mis ajustes' }));
+    const ajustes = await screen.findByRole('dialog', { name: 'Mis ajustes' });
+    expect(within(ajustes).getByText(/Sueltas tu lugar/)).toBeInTheDocument();
+    expect(ajustes.textContent ?? '').not.toMatch(PROHIBIDO);
   });
 
   // @ac AC-34.3
-  it('cuando el servidor deja entrar (pago validado, mesa limpia o liberada) entra normal', async () => {
-    await montarMesa(RUTA);
+  it('cuando el pago queda validado (o la mesa se libera) y se vuelve a escanear, entra normal', async () => {
+    const m = await montarMesa(RUTA, { esperarMesa: false, entrada: { errores: {} } });
+    await m.vista.unmount();
+    const bloqueada = await montarMesa(RUTA, { esperarMesa: false, entrada: { errores: { entrar: otraMesa() } } });
+    await screen.findByRole('heading', { name: 'Ya estás en la mesa 7 de La Ceiba' });
+    bloqueada.vista.unmount();
+    // El servidor ya lo suelta: el mismo teléfono escanea otra vez y entra.
+    await montarMesa(RUTA, { sims: { entrada: m.entrada, orden: m.orden } });
     expect(await screen.findByRole('heading', { name: 'Estás en la mesa 7' })).toBeInTheDocument();
   });
 

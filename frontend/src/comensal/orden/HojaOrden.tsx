@@ -48,7 +48,8 @@ export function HojaOrden({
   const ultima = comandas.length > 0 ? comandas[comandas.length - 1]! : null;
   // AC-11.5: «No voy a pedir» sólo en la ronda 1 (la mesa aún no mandó ninguna comanda) y con la orden vacía.
   const ordenVacia = !orden || (armando && orden.items.length === 0);
-  const puedeNoPedir = !ultima && !controlador.rondaYaEnviada && ordenVacia;
+  // Con el estado de la mesa aún sin llegar no se sabe si ya hay comanda: no se ofrece (una recarga en la ronda 2).
+  const puedeNoPedir = estado !== null && !ultima && !controlador.rondaYaEnviada && ordenVacia;
   // Una orden confirmada y vacía es «No voy a pedir»: se pinta «listo», no «orden vacía».
   const noVoy = confirmada && orden.items.length === 0;
   // Al confirmar o deshacer desaparece el botón que tenía el foco: pasa a la sección de mi orden, que anuncia el cambio.

@@ -15,6 +15,8 @@ export interface OpcionesCuentaSimulado {
   partidas?: { nombre: string; cantidad: number; subtotalCentavos: number }[];
   /** Ítems sin confirmar de mi orden: sin `pendientes` el cierre da 409 `PENDIENTES_SIN_CONFIRMAR`. */
   pendientesSinConfirmar?: number;
+  /** Lo que suman los platillos sin confirmar al confirmarlos al cerrar (centavos): el consumo sube. */
+  pendientesCentavos?: number;
   /** Cada vez que la cuenta cambia en el servidor (lo que luego entrega el canal como un cambio de mi estado). */
   alCambiar?: (cuenta: CuentaComensal) => void;
 }
@@ -83,10 +85,12 @@ export function crearServicioCuentaSimulado(opciones: OpcionesCuentaSimulado = {
 
   const servicio: ServicioCuenta = {
     async obtener(etag) {
-      await entrar('obtener', etag);
+      // La foto se toma al pedir (no al responder): una respuesta lenta llega con lo que había entonces, como el servidor.
+      const foto = copia();
       const actual = `"cuenta-${version}"`;
+      await entrar('obtener', etag);
       if (etag === actual) return { sinCambios: true };
-      return { sinCambios: false, cuenta: copia(), etag: actual };
+      return { sinCambios: false, cuenta: foto, etag: actual };
     },
     async cerrar(propina, pend: PendientesAlCerrar | null) {
       await entrar('cerrar', propina, pend);
@@ -96,7 +100,11 @@ export function crearServicioCuentaSimulado(opciones: OpcionesCuentaSimulado = {
       if (cuenta.consumo_centavos + (propina ?? 0) > TOPE_TOTAL_CENTAVOS) {
         throw errorSimulado(422, 'TOTAL_FUERA_DE_RANGO', 'El total de tu cuenta pasa del máximo.');
       }
+      const sube = pend === 'confirmar' ? (opciones.pendientesCentavos ?? 0) : 0;
       pendientes = 0;
+      if (sube > 0) {
+        cuenta = { ...cuenta, consumo_centavos: cuenta.consumo_centavos + sube };
+      }
       actualizar({ estado: 'cuenta_cerrada', propina_centavos: propina, cerrada: { en: '2026-12-07T21:00:00Z', por: { tipo: 'comensal' } } });
       return copia();
     },

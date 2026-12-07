@@ -8,7 +8,7 @@ import type { CuentaComensal, PendientesAlCerrar, ServicioCuenta } from './servi
 export type AvisoCuenta = 'sin_conexion' | 'limite' | 'credencial' | 'generico';
 
 export type ResultadoCuenta =
-  | { ok: true }
+  | { ok: true; cuenta: CuentaComensal }
   /** Quedan platillos sin confirmar: se pregunta qué hacer con ellos (409 `PENDIENTES_SIN_CONFIRMAR`). */
   | { ok: false; motivo: 'pendientes' }
   /** El total pasa del máximo (422 `TOTAL_FUERA_DE_RANGO`). */
@@ -46,6 +46,8 @@ export function useCuenta({ estado, servicio, activa, alCerrarse, alSalirDeLaMes
   const [aviso, setAviso] = useState<AvisoCuenta | null>(null);
   const etag = useRef<string | null>(null);
   const enCurso = useRef(false);
+  /** Sube al empezar y al terminar cada acción: una lectura pedida antes de ellas llega vieja y no se pinta. */
+  const secuencia = useRef(0);
   const vivo = useRef(true);
   const alCerrarseRef = useRef(alCerrarse);
   alCerrarseRef.current = alCerrarse;
@@ -86,9 +88,10 @@ export function useCuenta({ estado, servicio, activa, alCerrarse, alSalirDeLaMes
   }, []);
 
   const refrescar = useCallback(async () => {
+    const mia = secuencia.current;
     try {
       const r = await servicio.obtener(etag.current);
-      if (!vivo.current) return;
+      if (!vivo.current || mia !== secuencia.current) return; // una acción pasó mientras tanto: su respuesta es más nueva
       setAviso(null);
       if (!r.sinCambios) {
         etag.current = r.etag;
@@ -114,13 +117,14 @@ export function useCuenta({ estado, servicio, activa, alCerrarse, alSalirDeLaMes
     async (llamar: () => Promise<CuentaComensal>, traducir: (error: unknown) => ResultadoCuenta | null): Promise<ResultadoCuenta> => {
       if (enCurso.current) return { ok: false, motivo: 'ocupado' };
       enCurso.current = true;
+      secuencia.current += 1;
       setAviso(null);
       try {
         const nueva = await llamar();
         if (vivo.current) setCuenta(nueva);
         // El ETag guardado era de la cuenta anterior: la siguiente lectura la trae completa.
         etag.current = null;
-        return { ok: true };
+        return { ok: true, cuenta: nueva };
       } catch (error) {
         const propio = traducir(error);
         if (propio) return propio;
@@ -128,6 +132,7 @@ export function useCuenta({ estado, servicio, activa, alCerrarse, alSalirDeLaMes
         if (a && vivo.current) setAviso(a);
         return { ok: false, motivo: a ?? 'generico' };
       } finally {
+        secuencia.current += 1;
         enCurso.current = false;
       }
     },
@@ -161,7 +166,8 @@ export function useCuenta({ estado, servicio, activa, alCerrarse, alSalirDeLaMes
           if (codigo === 'PAGO_YA_VALIDADO') {
             // La cuenta cambió por el personal: se vuelve a leer para pintar «pago validado».
             etag.current = null;
-            void refrescar();
+            // Tras el `finally` de la acción (que sube la secuencia): si no, esta lectura nacería vieja y se descartaría.
+            queueMicrotask(() => void refrescar());
             return { ok: false, motivo: 'pago_validado' };
           }
           if (codigo === 'CUENTA_ABIERTA') return { ok: false, motivo: 'cuenta_abierta' };

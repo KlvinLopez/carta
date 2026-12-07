@@ -157,6 +157,12 @@ export function useOrden({
   const claveLlamada = useRef<string | null>(null);
   const alCerrarseRef = useRef(alCerrarse);
   alCerrarseRef.current = alCerrarse;
+  /**
+   * La orden ya no es de esta persona (403 `FUERA_DE_LA_MESA` o 410): se enciende con el primero de los dos y se apaga sólo
+   * con una sesión nueva. Encendida, las acciones encoladas no salen, nada se vuelve a pintar ni a guardar en el teléfono y
+   * no se llama a otro callback (el primero en llegar gana).
+   */
+  const terminada = useRef(false);
   const alSalirDeLaMesaRef = useRef(alSalirDeLaMesa);
   alSalirDeLaMesaRef.current = alSalirDeLaMesa;
 
@@ -169,6 +175,7 @@ export function useOrden({
     setOrden(guardada);
     setAviso(null);
     setRondaYaEnviada(false);
+    terminada.current = false;
     claveConfirmar.current = null;
     claveNoVoy.current = null;
   }, [sesionId, almacen]);
@@ -183,6 +190,7 @@ export function useOrden({
 
   const poner = useCallback(
     (nueva: MiOrden | null) => {
+      if (terminada.current) return;
       servidorRef.current = nueva;
       setOrden(nueva);
       if (!sesionId) return;
@@ -203,6 +211,7 @@ export function useOrden({
   const canalPendiente = useRef<{ orden: MiOrden | null } | null>(null);
   const aplicarCanal = useCallback(
     (nueva: MiOrden | null) => {
+      if (terminada.current) return;
       const cambios = nueva ? preciosCambiados(ordenRef.current, nueva) : [];
       poner(nueva);
       if (cambios.length > 0) setAviso({ tipo: "precio", cambios });
@@ -225,7 +234,9 @@ export function useOrden({
   const fallar = useCallback(
     (error: unknown, sobrePlatillo = false) => {
       const clase = claseDeError(error);
+      if ((clase === "cerrada" || clase === "fuera_de_la_mesa") && terminada.current) return;
       if (clase === "cerrada") {
+        terminada.current = true;
         if (sesionId) almacen.borrar(sesionId);
         setOrden(null);
         alCerrarseRef.current?.();
@@ -234,6 +245,7 @@ export function useOrden({
       const codigo = error instanceof ErrorApi ? error.codigo : "";
       // Retirado o flotante: no es una credencial vencida ni un aviso; la pantalla «ya no estás en la mesa» se encarga.
       if (clase === "fuera_de_la_mesa") {
+        terminada.current = true;
         if (sesionId) almacen.borrar(sesionId);
         servidorRef.current = null;
         setOrden(null);
@@ -288,7 +300,9 @@ export function useOrden({
       if (optimista) setOrden(optimista);
       const turno = cola.current.then(async () => {
         try {
+          if (terminada.current) return false; // ya no es de esta persona: nada sale al servidor
           const nueva = await llamar();
+          if (terminada.current) return false; // se enteró mientras esperaba: ni se pinta ni se guarda
           if (reinicia) {
             claveConfirmar.current = null;
             claveNoVoy.current = null;
@@ -301,6 +315,7 @@ export function useOrden({
           }
           return true;
         } catch (error) {
+          if (terminada.current) return false;
           alFallar?.(error);
           if (enVuelo.current === 1) setOrden(servidorRef.current);
           fallar(error, sobrePlatillo);

@@ -1,9 +1,9 @@
-import { useId, useState } from 'react';
+import { useId, useState, type MutableRefObject } from 'react';
 
 import { Boton } from '../../compartido/componentes';
 import estilos from './Cuenta.module.css';
 import { pesosDeCentavos } from './formato';
-import { calcularPropina, montoACentavos, PORCENTAJES_RAPIDOS, porcentajeValido, type EleccionPropina } from './propina';
+import { calcularPropina, errorDeMonto, montoACentavos, PORCENTAJES_RAPIDOS, porcentajeValido, type EleccionPropina } from './propina';
 
 export interface PropsSelectorPropina {
   /** Sobre qué se calcula (AC-37.4): el consumo, nunca otra propina. */
@@ -15,13 +15,19 @@ export interface PropsSelectorPropina {
   etiqueta?: string;
   /** En los ajustes sólo hay porcentajes (la propina por defecto no es un monto). */
   soloPorcentaje?: boolean;
+  /**
+   * Lo escrito en «Otra» y todavía sin «Aplicar»: quien cierra la cuenta lo lee aquí. Devuelve la elección si el texto es
+   * válido, `'invalida'` (y muestra su mensaje) si no, o `null` si «Otra» no está abierta o está vacía.
+   */
+  pendienteRef?: MutableRefObject<(() => EleccionPropina | 'invalida' | null) | null>;
 }
 
 const MENSAJE_MONTO = 'Escribe un monto en pesos, como 50 o 50.50.';
+const MENSAJE_MAXIMO = 'La propina máxima es de $1,000,000.';
 const MENSAJE_PORCENTAJE = 'Escribe un porcentaje entero de 0 a 100.';
 
 /** 10 %, 15 %, 20 %, «sin propina» u «otra» (monto o porcentaje a medida): la propina es un dato declarado, no un cobro. */
-export function SelectorPropina({ consumoCentavos, eleccion, onElegir, deshabilitado = false, etiqueta = 'Propina', soloPorcentaje = false }: PropsSelectorPropina) {
+export function SelectorPropina({ consumoCentavos, eleccion, onElegir, deshabilitado = false, etiqueta = 'Propina', soloPorcentaje = false, pendienteRef }: PropsSelectorPropina) {
   const [otra, setOtra] = useState(false);
   const [modo, setModo] = useState<'monto' | 'porcentaje'>(soloPorcentaje ? 'porcentaje' : 'monto');
   const [texto, setTexto] = useState('');
@@ -40,21 +46,34 @@ export function SelectorPropina({ consumoCentavos, eleccion, onElegir, deshabili
     onElegir(e);
   }
 
-  function aplicar() {
+  /** Lo escrito en «Otra», interpretado; si no vale, deja su mensaje a la vista. */
+  function interpretar(): EleccionPropina | 'invalida' {
     if (modo === 'monto') {
       const centavos = montoACentavos(texto);
-      if (centavos === null) return setError(MENSAJE_MONTO);
-      setError(null);
-      onElegir({ tipo: 'monto', centavos });
-    } else {
-      const p = porcentajeValido(texto);
-      if (p === null) return setError(MENSAJE_PORCENTAJE);
-      setError(null);
-      onElegir({ tipo: 'porcentaje', porcentaje: p });
+      if (centavos === null) {
+        setError(errorDeMonto(texto) === 'maximo' ? MENSAJE_MAXIMO : MENSAJE_MONTO);
+        return 'invalida';
+      }
+      return { tipo: 'monto', centavos };
     }
+    const p = porcentajeValido(texto);
+    if (p === null) {
+      setError(MENSAJE_PORCENTAJE);
+      return 'invalida';
+    }
+    return { tipo: 'porcentaje', porcentaje: p };
+  }
+
+  function aplicar() {
+    const e = interpretar();
+    if (e === 'invalida') return;
+    setError(null);
+    onElegir(e);
     setOtra(false);
     setTexto('');
   }
+
+  if (pendienteRef) pendienteRef.current = () => (otra && texto.trim() !== '' ? interpretar() : null);
 
   return (
     <div className={estilos.seccion} role="group" aria-label={etiqueta}>

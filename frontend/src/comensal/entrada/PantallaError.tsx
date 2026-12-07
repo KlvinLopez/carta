@@ -37,7 +37,7 @@ function copiaDe(clase: ClaseError, restaurante: string | null, detalles: Detall
       return {
         simbolo: '↩',
         titulo: `Ya estás en ${donde}${de ? ` de ${de}` : ''}`,
-        texto: 'No te movimos de ahí y tu orden sigue donde la dejaste. Vuelve a esa mesa; cuando termines, o si sales de ella, podrás sentarte en otra.',
+        texto: 'No te movimos de ahí y tu orden sigue donde la dejaste. Vuelve a la pestaña de tu mesa o escanea otra vez su QR; cuando termines, o si sales de ella, podrás sentarte en otra.',
       };
     }
     case 'mesa_cerrando':

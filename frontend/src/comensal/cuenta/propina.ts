@@ -88,3 +88,9 @@ export function porcentajeValido(texto: string): number | null {
   const n = Number(limpio);
   return n <= 100 ? n : null;
 }
+
+/** Por qué un monto escrito no vale: no tiene la forma de un monto en pesos, o pasa del máximo que acepta el servidor. */
+export function errorDeMonto(texto: string): 'formato' | 'maximo' {
+  const limpio = texto.trim().replace(',', '.');
+  return /^\d+(\.\d{1,2})?$/.test(limpio) && Number(limpio) * 100 > PROPINA_MAXIMA_CENTAVOS ? 'maximo' : 'formato';
+}

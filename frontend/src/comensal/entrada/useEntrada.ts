@@ -98,6 +98,8 @@ export function useEntrada(codigo: string, servicio: ServicioEntrada, espejo: Es
   const restaurante = useRef<string | null>(null);
   const reentradas = useRef(0);
   const cambiando = useRef(false);
+  /** Lo último que se pintó, al instante (no al renderizar): un aviso tardío no pisa a uno que ya se pintó. */
+  const faseRef = useRef<VistaEntrada['fase']>('cargando');
   /** Miembro vigente: un PATCH tardío de otro miembro (ya reentramos) no lo toca. */
   const yoActual = useRef<string | null>(null);
   /** Sube con cada cambio de alias: una lectura pedida antes de él trae el alias viejo. */
@@ -110,6 +112,7 @@ export function useEntrada(codigo: string, servicio: ServicioEntrada, espejo: Es
       if (clase === 'mesa_invalida' || clase === 'cerrada' || clase === 'fuera_de_la_mesa') espejo.olvidar();
       const espera = error instanceof ErrorApi ? error.reintentarEn : null;
       const detalles = detallesDeRechazo(error);
+      faseRef.current = 'error';
       setVista({ fase: 'error', clase, restaurante: detalles.restauranteNombre ?? restaurante.current, reintentarEn: espera, detalles });
     },
     [espejo],
@@ -188,6 +191,7 @@ export function useEntrada(codigo: string, servicio: ServicioEntrada, espejo: Es
   // El estado de la mesa llega por el canal de avisos (ADR-018, T-3.21): una línea por pestaña y la lectura
   // `GET /p/sesion` con su ETag sólo cuando la versión anunciada no es la propia. El sondeo vive dentro del
   // canal, como respaldo y modo degradado por fase de la mesa. `private, no-store`: el 304 es cosa nuestra.
+  faseRef.current = vista.fase;
   const clave = vista.fase === 'lista' ? vista.sesion.id : null;
   useEffect(() => {
     if (!clave) return;
@@ -401,12 +405,13 @@ export function useEntrada(codigo: string, servicio: ServicioEntrada, espejo: Es
 
   /** Una acción de la orden o de la cuenta supo por un 403 que el personal ya no lo tiene en la mesa. */
   const fueraDeLaMesa = useCallback(() => {
-    if (vivo.current) fallar(new ErrorApi(403, 'FUERA_DE_LA_MESA', 'Ya no estás en la mesa.'));
+    // El primero en llegar gana: un 403 tardío no cambia «La mesa se cerró» (ni cualquier otra pantalla de error).
+    if (vivo.current && faseRef.current !== 'error') fallar(new ErrorApi(403, 'FUERA_DE_LA_MESA', 'Ya no estás en la mesa.'));
   }, [fallar]);
 
   /** Otra parte de la pantalla (la orden) supo por un 410 que la mesa se cerró: misma vista que cuando lo dice el canal. */
   const cerrarMesa = useCallback(() => {
-    if (vivo.current) fallar(new ErrorApi(410, 'SESION_CERRADA', 'La mesa se cerró.'));
+    if (vivo.current && faseRef.current !== 'error') fallar(new ErrorApi(410, 'SESION_CERRADA', 'La mesa se cerró.'));
   }, [fallar]);
 
   return { vista, reintentar: entrar, cambiarAlias, cerrarMesa, fueraDeLaMesa, pedirNombre, salir };
