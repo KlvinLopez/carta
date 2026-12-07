@@ -4,9 +4,15 @@ import { Navigate, Outlet, Route, Routes, useLocation, useNavigate, useParams } 
 import type { Analitica } from './analitica/cola';
 import { avisoUnico, useSinRed } from './entrada/AvisoConexion';
 import { espejoLocal, marcaDeMesa, type Espejo } from './entrada/espejo';
-import { pantallaSinMesa, servicioEntradaReal, VistaEntrada } from './entrada/PantallaEntrada';
+import { pantallaSinMesa, servicioEntradaReal, slugDeConsulta, VistaEntrada } from './entrada/PantallaEntrada';
 import type { ServicioEntrada } from './entrada/servicio';
 import { useEntrada } from './entrada/useEntrada';
+import { HojaAjustes } from './cuenta/HojaAjustes';
+import { BarraCuenta } from './cuenta/BarraCuenta';
+import { HojaCuenta } from './cuenta/HojaCuenta';
+import { almacenPropinaLocal, type AlmacenPropina } from './cuenta/propina';
+import { servicioCuentaReal, type ServicioCuenta } from './cuenta/servicioCuenta';
+import { useCuenta } from './cuenta/useCuenta';
 import type { AlmacenFiltros } from './menu/filtros';
 import { MenuVista, type PropsMenuVista } from './menu/Menu';
 import { servicioMenuReal, type ServicioMenu } from './menu/servicioMenu';
@@ -28,6 +34,9 @@ export interface PropsSesionMesa {
   servicioMenu?: ServicioMenu;
   servicioPlatillo?: ServicioPlatillo;
   servicioOrden?: ServicioOrden;
+  servicioCuenta?: ServicioCuenta;
+  /** La propina por defecto del comensal: sólo en su teléfono (`carta:propina:v1`). */
+  almacenPropina?: AlmacenPropina;
   almacenOrden?: AlmacenOrden;
   analitica?: Analitica;
   almacenFiltros?: AlmacenFiltros;
@@ -41,11 +50,13 @@ export interface PropsSesionMesa {
  * lista, sin esqueleto y sin otro `menu_view`). El menú se pide en cuanto `entrar` responde. Toda ruta
  * cuelga de `/m/<codigo>/…`.
  */
-export function SesionMesa({ codigo, servicio = servicioEntradaReal, servicioMenu = servicioMenuReal, servicioPlatillo = servicioPlatilloReal, servicioOrden = servicioOrdenReal, almacenOrden = almacenOrdenLocal, analitica, almacenFiltros, espejo = espejoLocal }: PropsSesionMesa) {
+export function SesionMesa({ codigo, servicio = servicioEntradaReal, servicioMenu = servicioMenuReal, servicioPlatillo = servicioPlatilloReal, servicioOrden = servicioOrdenReal, servicioCuenta = servicioCuentaReal, almacenPropina = almacenPropinaLocal, almacenOrden = almacenOrdenLocal, analitica, almacenFiltros, espejo = espejoLocal }: PropsSesionMesa) {
   const entrada = useEntrada(codigo, servicio, espejo);
   const navigate = useNavigate();
   const { vista } = entrada;
   const [ordenAbierta, setOrdenAbierta] = useState(false);
+  const [cuentaAbierta, setCuentaAbierta] = useState(false);
+  const [ajustesAbiertos, setAjustesAbiertos] = useState(false);
   // La orden vive por encima de las rutas: el estado de la mesa le llega por el canal de `useEntrada`, sin sondeo propio.
   const orden = useOrden({
     sesionId: vista.fase === 'lista' ? vista.sesion.id : null,
@@ -53,7 +64,16 @@ export function SesionMesa({ codigo, servicio = servicioEntradaReal, servicioMen
     servicio: servicioOrden,
     almacen: almacenOrden,
     alCerrarse: entrada.cerrarMesa,
-    mesaCerrada: vista.fase === 'error' && (vista.clase === 'cerrada' || vista.clase === 'mesa_invalida'),
+    alSalirDeLaMesa: entrada.fueraDeLaMesa,
+    mesaCerrada: vista.fase === 'error' && (vista.clase === 'cerrada' || vista.clase === 'mesa_invalida' || vista.clase === 'fuera_de_la_mesa' || vista.clase === 'salio'),
+  });
+  // Mi cuenta (T-3.15): se lee con la hoja abierta o ya cerrada; la mesa avisa por el canal, sin sondeo propio.
+  const cuenta = useCuenta({
+    estado: vista.fase === 'lista' ? vista.estado : null,
+    servicio: servicioCuenta,
+    activa: cuentaAbierta,
+    alCerrarse: entrada.cerrarMesa,
+    alSalirDeLaMesa: entrada.fueraDeLaMesa,
   });
   const { pathname: ruta } = useLocation();
   // `menu_view` sólo con la pantalla del menú a la vista: ni la bienvenida ni el detalle de un platillo cuentan.
@@ -73,8 +93,10 @@ export function SesionMesa({ codigo, servicio = servicioEntradaReal, servicioMen
   else if (slugGuardado !== null) copiaActiva.current = slugGuardado;
   else if (vista.fase === 'error') copiaActiva.current = null;
   const slugCopia = copiaActiva.current;
+  // Sin mesa pero con menú a la vista: la solicitud en espera, el restaurante cerrado, la mesa ocupada (F3-4, AC-38.2).
+  const slugSinMesa = slugDeConsulta(entrada) ?? slugCopia;
   const menu = useControladorMenu({
-    slug: vista.fase === 'lista' ? vista.sesion.restaurante.slug : slugCopia,
+    slug: vista.fase === 'lista' ? vista.sesion.restaurante.slug : slugSinMesa,
     servicio: servicioMenu,
     analitica,
     almacen: almacenFiltros,
@@ -114,7 +136,7 @@ export function SesionMesa({ codigo, servicio = servicioEntradaReal, servicioMen
       <Route
         element={
           // Un enlace directo al menú o al detalle espera la entrada (cookie y mesa); si falla, el mismo fallo de siempre.
-          vista.fase === 'lista' || slugCopia !== null ? (
+          vista.fase === 'lista' || slugSinMesa !== null ? (
             <MenuConCapa
               codigo={codigo}
               controlador={menu}
@@ -124,7 +146,7 @@ export function SesionMesa({ codigo, servicio = servicioEntradaReal, servicioMen
               onVolver={() => navigate(`/m/${codigo}`)}
             />
           ) : (
-            pantallaSinMesa(entrada)
+            pantallaSinMesa(entrada, () => navigate(`/m/${codigo}/menu`))
           )
         }
       >
@@ -133,7 +155,7 @@ export function SesionMesa({ codigo, servicio = servicioEntradaReal, servicioMen
       </Route>
       <Route path="*" element={<Navigate to={`/m/${codigo}`} replace />} />
     </Routes>
-    {vista.fase === 'lista' && !enDetalle && <BarraOrden controlador={orden} onAbrir={() => setOrdenAbierta(true)} />}
+    {vista.fase === 'lista' && !enDetalle && (cuenta.miCuenta === 'pidiendo' ? <BarraOrden controlador={orden} onAbrir={() => setOrdenAbierta(true)} /> : <BarraCuenta cuenta={cuenta.cuenta} onAbrir={() => setCuentaAbierta(true)} />)}
     {vista.fase === 'lista' && (
       <HojaOrden
         abierta={ordenAbierta}
@@ -148,7 +170,30 @@ export function SesionMesa({ codigo, servicio = servicioEntradaReal, servicioMen
           setOrdenAbierta(false);
           navigate(`/m/${codigo}/menu`);
         }}
+        onCerrarCuenta={() => {
+          setOrdenAbierta(false);
+          setCuentaAbierta(true);
+        }}
+        onAjustes={() => {
+          setOrdenAbierta(false);
+          setAjustesAbiertos(true);
+        }}
       />
+    )}
+    {vista.fase === 'lista' && (
+      <>
+        <HojaCuenta
+          abierta={cuentaAbierta}
+          onCerrar={() => setCuentaAbierta(false)}
+          controlador={cuenta}
+          almacenPropina={almacenPropina}
+          onAjustes={() => {
+            setCuentaAbierta(false);
+            setAjustesAbiertos(true);
+          }}
+        />
+        <HojaAjustes abierta={ajustesAbiertos} onCerrar={() => setAjustesAbiertos(false)} almacenPropina={almacenPropina} onSalir={entrada.salir} />
+      </>
     )}
     </>
   );

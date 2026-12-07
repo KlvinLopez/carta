@@ -6,6 +6,18 @@ export type ClaseError =
   | 'no_disponible'
   | 'llena'
   | 'cerrada'
+  /** Retirado o flotante: el servidor ya no lo tiene en la mesa (403 `FUERA_DE_LA_MESA`). No es una credencial. */
+  | 'fuera_de_la_mesa'
+  /** Escaneó otra mesa mientras sigue en una abierta (409 `YA_EN_OTRA_MESA`, AC-34.1). */
+  | 'ya_en_otra_mesa'
+  /** La mesa está cerrando su cuenta y él no es miembro (409 `MESA_CERRANDO_CUENTA`, AC-29.5). */
+  | 'mesa_cerrando'
+  /** Demasiadas solicitudes pendientes en la mesa (409 `MESA_OCUPADA`, AC-33.4). */
+  | 'mesa_ocupada'
+  /** Fuera de horario con el ajuste «rechazar» (403 `RESTAURANTE_CERRADO`, AC-38.2): el menú sigue a la vista. */
+  | 'restaurante_cerrado'
+  /** Acaba de salir de la mesa por su propio pie (`POST /p/mesa/salir`, AC-34.4): no es un fallo. */
+  | 'salio'
   | 'credencial'
   | 'sin_conexion'
   | 'limite'
@@ -18,6 +30,11 @@ export function claseDeError(error: unknown): ClaseError {
   // Otro 404 (el menú de un restaurante que dejó de estar activo): reintentar no lo arregla.
   if (error.estado === 404) return 'no_disponible';
   if (error.estado === 409 && error.codigo === 'SESION_LLENA') return 'llena';
+  if (error.estado === 409 && error.codigo === 'YA_EN_OTRA_MESA') return 'ya_en_otra_mesa';
+  if (error.estado === 409 && error.codigo === 'MESA_CERRANDO_CUENTA') return 'mesa_cerrando';
+  if (error.estado === 409 && error.codigo === 'MESA_OCUPADA') return 'mesa_ocupada';
+  if (error.estado === 403 && error.codigo === 'RESTAURANTE_CERRADO') return 'restaurante_cerrado';
+  if (error.estado === 403 && error.codigo === 'FUERA_DE_LA_MESA') return 'fuera_de_la_mesa';
   if (error.estado === 410) return 'cerrada';
   if (error.estado === 401) return 'credencial';
   if (error.estado === 429) return 'limite';
@@ -27,3 +44,24 @@ export function claseDeError(error: unknown): ClaseError {
 }
 
 export const MAX_ALIAS = 24;
+
+const esObjeto = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
+
+/** Lo que el servidor adjunta a un rechazo de entrada: el restaurante (nombre y `slug`, para mostrar su menú) y la mesa. */
+export interface DetallesRechazo {
+  restauranteNombre: string | null;
+  restauranteSlug: string | null;
+  mesaNumero: number | null;
+  motivo: string | null;
+}
+
+export function detallesDeRechazo(error: unknown): DetallesRechazo {
+  const d = error instanceof ErrorApi && esObjeto(error.detalles) ? error.detalles : {};
+  const r = esObjeto(d.restaurante) ? d.restaurante : {};
+  return {
+    restauranteNombre: typeof r.nombre === 'string' ? r.nombre : null,
+    restauranteSlug: typeof r.slug === 'string' ? r.slug : null,
+    mesaNumero: typeof d.mesa_numero === 'number' ? d.mesa_numero : null,
+    motivo: typeof d.motivo === 'string' ? d.motivo : null,
+  };
+}

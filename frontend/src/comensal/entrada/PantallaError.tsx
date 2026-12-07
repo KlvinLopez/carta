@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 
 import { Boton } from '../../compartido/componentes';
 import { Pantalla, estilosPantalla as e } from '../../compartido/pantalla/Pantalla';
-import type { ClaseError } from './errores';
+import type { ClaseError, DetallesRechazo } from './errores';
 import estilos from './Entrada.module.css';
 import { useFocoEnTitulo } from './useFocoEnTitulo';
 
@@ -13,8 +13,52 @@ interface Copia {
   boton?: string;
 }
 
-function copiaDe(clase: ClaseError, restaurante: string | null): Copia {
+function copiaDe(clase: ClaseError, restaurante: string | null, detalles: DetallesRechazo | null): Copia {
   switch (clase) {
+    case 'fuera_de_la_mesa':
+      // Retirado o flotante (AC-28.x): el servidor ya no lo tiene en la mesa; reintentar sólo lo vuelve a sentar.
+      return {
+        simbolo: '→',
+        titulo: 'Ya no estás en la mesa',
+        texto: `${restaurante ? `El personal de ${restaurante} te quitó de esta mesa o tu lugar ya se liberó. ` : 'Tu lugar en esta mesa ya no está. '}Si sigues aquí, habla con tu mesero o abre la mesa de nuevo.`,
+        boton: 'Abrir la mesa de nuevo',
+      };
+    case 'salio':
+      return {
+        simbolo: '✓',
+        titulo: 'Saliste de la mesa',
+        texto: `Tu lugar quedó libre${restaurante ? ` en ${restaurante}` : ''}. Gracias por la visita; si cambias de opinión, puedes volver a entrar.`,
+        boton: 'Volver a entrar',
+      };
+    case 'ya_en_otra_mesa': {
+      // AC-34.1: no lo movimos y se le dice dónde está. No se presenta como control de seguridad (AC-34.5).
+      const donde = detalles?.mesaNumero != null ? `la mesa ${detalles.mesaNumero}` : 'otra mesa';
+      const de = detalles?.restauranteNombre ?? restaurante;
+      return {
+        simbolo: '↩',
+        titulo: `Ya estás en ${donde}${de ? ` de ${de}` : ''}`,
+        texto: 'No te movimos de ahí y tu orden sigue donde la dejaste. Vuelve a esa mesa; cuando termines, o si sales de ella, podrás sentarte en otra.',
+      };
+    }
+    case 'mesa_cerrando':
+      return {
+        simbolo: '·',
+        titulo: 'Esta mesa está cerrando su cuenta',
+        texto: `${restaurante ? `Habla con tu mesero de ${restaurante}` : 'Habla con tu mesero'}: te ayuda a sumarte o a elegir otra mesa.`,
+      };
+    case 'mesa_ocupada':
+      return {
+        simbolo: '·',
+        titulo: 'Esta mesa está ocupada',
+        texto: 'Ahora mismo hay varias personas pidiendo entrar. Habla con tu mesero y te ayuda a sentarte.',
+        boton: 'Intentar de nuevo',
+      };
+    case 'restaurante_cerrado':
+      return {
+        simbolo: '☾',
+        titulo: 'Ahora estamos cerrados',
+        texto: `${restaurante ? `${restaurante} no está recibiendo pedidos por ahora. ` : ''}Puedes ver el menú mientras tanto.`,
+      };
     case 'mesa_invalida':
       // Misma pantalla para un código desconocido, revocado o de otro restaurante (AC-01.3).
       return {
@@ -77,6 +121,8 @@ function copiaDe(clase: ClaseError, restaurante: string | null): Copia {
 export interface PropsPantallaError {
   clase: ClaseError;
   restaurante?: string | null;
+  /** Lo que el servidor adjuntó al rechazo (mesa y restaurante); sólo para el texto. */
+  detalles?: DetallesRechazo | null;
   /** Segundos que pidió esperar el servidor (429); el botón se activa al terminar. */
   reintentarEn?: number | null;
   onReintentar: () => void;
@@ -85,8 +131,8 @@ export interface PropsPantallaError {
 }
 
 /** Pantalla de fallo de la entrada, en el lenguaje de la marca. */
-export function PantallaError({ clase, restaurante = null, reintentarEn = null, onReintentar, children }: PropsPantallaError) {
-  const copia = copiaDe(clase, restaurante);
+export function PantallaError({ clase, restaurante = null, detalles = null, reintentarEn = null, onReintentar, children }: PropsPantallaError) {
+  const copia = copiaDe(clase, restaurante, detalles);
   const titulo = useFocoEnTitulo();
   const [falta, setFalta] = useState(clase === 'limite' ? Math.min(Math.ceil(reintentarEn ?? 5), 60) : 0);
   const [reintentando, setReintentando] = useState(false);

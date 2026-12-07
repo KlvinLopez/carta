@@ -1,0 +1,151 @@
+import { erroresDePeticion } from '../admin/gestion/utilesContrato';
+import type { CuentaComensal, Partida, PendientesAlCerrar, ServicioCuenta } from '../comensal/cuenta/servicioCuenta';
+import type { ErrorApi } from '../compartido/http';
+import { errorSimulado } from './servicioEntradaSimulado';
+
+type Metodo = keyof ServicioCuenta;
+
+/** Los mismos topes que `app/schemas/ciclo.py`: el total (consumo + propina) cabe en `Centavos`. */
+const TOPE_TOTAL_CENTAVOS = 2_000_000_000;
+
+export const MIEMBRO_CUENTA = '00000000-0000-4000-8000-000000000001';
+
+export interface OpcionesCuentaSimulado {
+  /** Lo que se consumió (centavos por partida); por omisión $480: dos platillos de $145 y $190. */
+  partidas?: { nombre: string; cantidad: number; subtotalCentavos: number }[];
+  /** Ítems sin confirmar de mi orden: sin `pendientes` el cierre da 409 `PENDIENTES_SIN_CONFIRMAR`. */
+  pendientesSinConfirmar?: number;
+  /** Cada vez que la cuenta cambia en el servidor (lo que luego entrega el canal como un cambio de mi estado). */
+  alCambiar?: (cuenta: CuentaComensal) => void;
+}
+
+const PARTIDAS_BASE = [
+  { nombre: 'Enchiladas suizas', cantidad: 2, subtotalCentavos: 29000 },
+  { nombre: 'Agua de jamaica', cantidad: 2, subtotalCentavos: 19000 },
+];
+
+/**
+ * Servicio en memoria con la forma del contrato de la cuenta (`app/schemas/ciclo.py`) y las reglas de
+ * `app/services/ciclo.py` (T-3.8): cerrar con ítems sin confirmar es 409 salvo que se diga qué hacer, la propina
+ * declarada sólo cambia con la cuenta cerrada y sin pago validado, y repetir cerrar o «ya pagué» no cambia nada.
+ */
+export function crearServicioCuentaSimulado(opciones: OpcionesCuentaSimulado = {}) {
+  let n = 0;
+  let version = 0;
+  let pendientes = opciones.pendientesSinConfirmar ?? 0;
+  const llamadas: { metodo: Metodo; argumentos: unknown[] }[] = [];
+  const fallos: Partial<Record<Metodo, ErrorApi[]>> = {};
+  const retenidas: Partial<Record<Metodo, Promise<void>>> = {};
+
+  const partidas: Partida[] = (opciones.partidas ?? PARTIDAS_BASE).map((p) => ({
+    item_id: `00000000-0000-4000-8000-0000000e${String(++n).padStart(4, '0')}`,
+    platillo_id: `00000000-0000-4000-8000-0000000f${String(n).padStart(4, '0')}`,
+    nombre: p.nombre,
+    cantidad: p.cantidad,
+    notas: null,
+    precio_unitario: p.subtotalCentavos / p.cantidad / 100,
+    subtotal_centavos: p.subtotalCentavos,
+    pidio: MIEMBRO_CUENTA,
+    origen: 'comensal',
+    estado: 'vigente',
+    cancelada: null,
+    responde: [{ miembro_id: MIEMBRO_CUENTA, parte_pb: 10000, importe_centavos: p.subtotalCentavos }],
+  }));
+  const consumo = partidas.reduce((t, p) => t + p.subtotal_centavos, 0);
+  let cuenta: CuentaComensal = {
+    miembro_id: MIEMBRO_CUENTA,
+    estado: 'pidiendo',
+    partidas,
+    consumo_centavos: consumo,
+    propina_centavos: null,
+    total_a_cobrar_centavos: consumo,
+    cerrada: null,
+    aviso_pagado_en: null,
+    pago_validado: null,
+  };
+
+  async function entrar(metodo: Metodo, ...argumentos: unknown[]) {
+    llamadas.push({ metodo, argumentos });
+    await retenidas[metodo];
+    const fallo = fallos[metodo]?.shift();
+    if (fallo) throw fallo;
+  }
+  const actualizar = (cambios: Partial<CuentaComensal>) => {
+    cuenta = { ...cuenta, ...cambios };
+    cuenta.total_a_cobrar_centavos = cuenta.consumo_centavos + (cuenta.propina_centavos ?? 0);
+    version += 1;
+    opciones.alCambiar?.(structuredClone(cuenta));
+  };
+  const validar = (esquema: string, cuerpo: unknown) => {
+    if (erroresDePeticion(esquema, cuerpo)) throw errorSimulado(422, 'PAYLOAD_INVALIDO', 'Dato inválido.');
+  };
+  const copia = () => structuredClone(cuenta);
+
+  const servicio: ServicioCuenta = {
+    async obtener(etag) {
+      await entrar('obtener', etag);
+      const actual = `"cuenta-${version}"`;
+      if (etag === actual) return { sinCambios: true };
+      return { sinCambios: false, cuenta: copia(), etag: actual };
+    },
+    async cerrar(propina, pend: PendientesAlCerrar | null) {
+      await entrar('cerrar', propina, pend);
+      validar('CerrarMiCuenta', { propina_centavos: propina, ...(pend ? { pendientes: pend } : {}) });
+      if (cuenta.estado !== 'pidiendo') return copia(); // cerrarla otra vez devuelve la cuenta tal cual
+      if (pendientes > 0 && !pend) throw errorSimulado(409, 'PENDIENTES_SIN_CONFIRMAR', 'Tienes platillos sin confirmar.');
+      if (cuenta.consumo_centavos + (propina ?? 0) > TOPE_TOTAL_CENTAVOS) {
+        throw errorSimulado(422, 'TOTAL_FUERA_DE_RANGO', 'El total de tu cuenta pasa del máximo.');
+      }
+      pendientes = 0;
+      actualizar({ estado: 'cuenta_cerrada', propina_centavos: propina, cerrada: { en: '2026-12-07T21:00:00Z', por: { tipo: 'comensal' } } });
+      return copia();
+    },
+    async cambiarPropina(propina) {
+      await entrar('cambiarPropina', propina);
+      validar('PropinaDeclarada', { propina_centavos: propina });
+      if (cuenta.pago_validado) throw errorSimulado(409, 'PAGO_YA_VALIDADO', 'El personal ya validó tu pago.');
+      if (cuenta.estado === 'pidiendo') throw errorSimulado(409, 'CUENTA_ABIERTA', 'Tu propina se declara al cerrar la cuenta.');
+      if (cuenta.consumo_centavos + propina > TOPE_TOTAL_CENTAVOS) throw errorSimulado(422, 'TOTAL_FUERA_DE_RANGO', 'El total de tu cuenta pasa del máximo.');
+      actualizar({ propina_centavos: propina });
+      return copia();
+    },
+    async yaPague() {
+      await entrar('yaPague');
+      if (cuenta.estado === 'pidiendo') throw errorSimulado(409, 'CUENTA_ABIERTA', 'Tu cuenta sigue abierta.');
+      if (!cuenta.aviso_pagado_en) actualizar({ aviso_pagado_en: '2026-12-07T21:05:00Z' });
+      return copia();
+    },
+  };
+
+  return {
+    servicio,
+    llamadas,
+    cuenta: copia,
+    /** El personal cerró la cuenta de este comensal (AC-29.8, AC-31.3: «Marisol cerró tu cuenta»). */
+    cerrarPorPersonal(nombre: string, propina: number | null = null) {
+      actualizar({ estado: 'cuenta_cerrada', propina_centavos: propina, cerrada: { en: '2026-12-07T21:00:00Z', por: { tipo: 'personal', nombre } } });
+    },
+    /** El personal validó el pago: la propina ya no se puede cambiar (AC-37.8). */
+    validarPago(nombre: string) {
+      actualizar({ estado: 'pagada', pago_validado: { en: '2026-12-07T21:10:00Z', por: { tipo: 'personal', nombre } } });
+    },
+    /** El personal reabrió la cuenta (AC-29.x): vuelve a pedir. */
+    reabrir() {
+      actualizar({ estado: 'pidiendo', propina_centavos: null, cerrada: null, aviso_pagado_en: null, pago_validado: null });
+    },
+    fijarPendientes(cantidad: number) {
+      pendientes = cantidad;
+    },
+    fallarUnaVez(metodo: Metodo, error: ErrorApi) {
+      (fallos[metodo] ??= []).push(error);
+    },
+    retener(metodo: Metodo) {
+      let soltar!: () => void;
+      retenidas[metodo] = new Promise<void>((r) => (soltar = r));
+      return () => {
+        soltar();
+        delete retenidas[metodo];
+      };
+    },
+  };
+}

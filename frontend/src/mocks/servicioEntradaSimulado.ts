@@ -6,8 +6,10 @@ import type {
   MiembroDeSesion,
   MiembroRespuesta,
   RespuestaEstado,
+  RespuestaSolicitud,
   ServicioEntrada,
   SesionEstado,
+  SolicitudEstado,
 } from '../comensal/entrada/servicio';
 
 export const CODIGO_SEMILLA = 'Jx3k9QwLmN2pR7sT4vY8zA';
@@ -38,6 +40,8 @@ export interface OpcionesEntradaSimulado {
   restaurante?: { nombre: string; slug?: string; logo_url?: string | null };
   /** Comensales ya sentados antes de entrar. */
   ocupados?: number;
+  /** La mesa pide pasar por el personal desde el primer escaneo (T-3.15, F3-4): el motivo que dice el servidor. */
+  solicitud?: SolicitudEstado['motivo'];
   /** Falla siempre ese método. */
   errores?: Partial<Record<Metodo, ErrorApi>>;
   /**
@@ -72,6 +76,11 @@ export function crearServicioEntradaSimulado(opciones: OpcionesEntradaSimulado =
   let yo: string | null = null; // la «cookie»: id del miembro, o null si no hay
   let cerrada = false;
   let version = 0;
+  /** T-3.15: la mesa pide pasar por el personal (`entrada_cerrada`, `rojo`, `fuera_de_horario`); `null` = entra directo. */
+  let exigeSolicitud: SolicitudEstado['motivo'] | null = opciones.solicitud ?? null;
+  let solicitudActual: SolicitudEstado | null = null;
+  let retirado = false;
+  let cargosPorPagar: string | null = null;
   const llamadas: { metodo: Metodo; argumentos: unknown[] }[] = [];
   const pendientes: Partial<Record<Metodo, ErrorApi[]>> = {};
   const retenidas: Partial<Record<Metodo, Promise<void>>> = {};
@@ -142,6 +151,9 @@ export function crearServicioEntradaSimulado(opciones: OpcionesEntradaSimulado =
         yo = null;
       }
       let actual = miembros.find((m) => m.id === yo);
+      if (!actual && exigeSolicitud && solicitudActual?.estado !== 'aprobada') {
+        throw new ErrorApi(409, 'SOLICITUD_NECESARIA', 'Para entrar a esta mesa, escribe tu nombre y le avisamos a tu mesero.', { motivo: exigeSolicitud, restaurante: { nombre: restaurante.nombre, slug: restaurante.slug } }, 'req-simulado', null);
+      }
       if (!actual) {
         if (miembros.length >= MAX_MIEMBROS) throw errorSimulado(409, 'SESION_LLENA', 'La mesa está llena.');
         actual = sentar();
@@ -162,6 +174,7 @@ export function crearServicioEntradaSimulado(opciones: OpcionesEntradaSimulado =
     async estado(etag): Promise<RespuestaEstado> {
       await registrar('estado', etag);
       if (cerrada) throw errorSimulado(410, 'SESION_CERRADA', 'La mesa se cerró.');
+      if (retirado) throw errorSimulado(403, 'FUERA_DE_LA_MESA', 'Ya no estás en la mesa.');
       if (!yo || !miembros.some((m) => m.id === yo)) throw errorSimulado(401, 'TOKEN_EXPIRADO', 'Tu sesión venció.');
       const actual = etagDe();
       if (etag === actual) return { sinCambios: true };
@@ -215,6 +228,41 @@ export function crearServicioEntradaSimulado(opciones: OpcionesEntradaSimulado =
       version += 1;
       avisar();
       return resumenMiembro(m);
+    },
+    async pedirEntrada(c, alias) {
+      await registrar('pedirEntrada', c, alias);
+      if (c !== codigo) throw errorSimulado(404, 'MESA_NO_ENCONTRADA', 'No encontramos esta mesa.');
+      if (!exigeSolicitud) {
+        const r = await servicio.entrar(c);
+        return { tipo: 'entro', respuesta: r };
+      }
+      solicitudActual = {
+        estado: 'pendiente',
+        motivo: exigeSolicitud,
+        alias,
+        mesa_numero: opciones.numeroMesa ?? 7,
+        restaurante_nombre: restaurante.nombre,
+        restaurante_slug: restaurante.slug,
+        vence_en: '2026-12-07T21:10:00Z',
+      };
+      return { tipo: 'solicitud', solicitud: structuredClone(solicitudActual) };
+    },
+    async solicitud(etag): Promise<RespuestaSolicitud> {
+      await registrar('solicitud', etag);
+      if (!solicitudActual) throw errorSimulado(404, 'SOLICITUD_NO_ENCONTRADA', 'No encontramos esta solicitud.');
+      const actual = `"sol-${solicitudActual.estado}"`;
+      if (etag === actual) return { sinCambios: true };
+      return { sinCambios: false, solicitud: structuredClone(solicitudActual), etag: actual };
+    },
+    async salir() {
+      await registrar('salir');
+      if (cerrada) throw errorSimulado(410, 'SESION_CERRADA', 'La mesa se cerró.');
+      if (cargosPorPagar) {
+        throw new ErrorApi(409, 'CARGOS_SIN_PAGAR', cargosPorPagar, { restaurante: { nombre: restaurante.nombre } }, 'req-simulado', null);
+      }
+      retirado = true;
+      version += 1;
+      lineas.terminar('retirado');
     },
     abrirLinea() {
       return lineas.abrir('/api/v1/p/sesion/eventos');
@@ -280,6 +328,30 @@ export function crearServicioEntradaSimulado(opciones: OpcionesEntradaSimulado =
         soltar();
         delete retenidas[metodo];
       };
+    },
+    /** La mesa pide pasar por el personal: `entrar` sin nombre da 409 `SOLICITUD_NECESARIA`; con nombre queda pendiente. */
+    exigirSolicitud(motivo: SolicitudEstado['motivo'] | null) {
+      exigeSolicitud = motivo;
+    },
+    /** El personal respondió: aprobada sienta a quien pidió; las demás sólo cambian lo que la espera muestra. */
+    responderSolicitud(estado: 'aprobada' | 'rechazada' | 'vencida') {
+      if (!solicitudActual) throw new Error('No hay solicitud pendiente.');
+      solicitudActual = { ...solicitudActual, estado };
+      if (estado === 'aprobada') {
+        const m = sentar();
+        m.alias = solicitudActual.alias;
+        yo = m.id;
+      }
+    },
+    /** El personal lo quitó de la mesa: `estado` da 403 y la línea manda `fin` con motivo `retirado`. */
+    retirar() {
+      retirado = true;
+      version += 1;
+      lineas.terminar('retirado');
+    },
+    /** `salir` da 409 `CARGOS_SIN_PAGAR` con ese mensaje (consumo por pagar o platillos por servir). */
+    conCargosPorPagar(mensaje: string | null) {
+      cargosPorPagar = mensaje;
     },
     miembros: () => miembros.map((m) => ({ ...m })),
     yo: () => yo,

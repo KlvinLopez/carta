@@ -11,6 +11,13 @@ import { llamadasA } from './utilesPrueba';
 /** La línea en 404 (elección de estas pruebas, no lo que hace el servidor): la mesa sigue en el modo degradado. */
 const lineaInexistente = () => crearServidorDeLineas(() => '"x"', { modo: 'no_existe' }).abrir('/api/v1/p/sesion/eventos');
 
+/** Lo que estas pruebas no usan de `ServicioEntrada` (la solicitud y «salir» son de T-3.15). */
+const sinSolicitudes: Pick<ServicioEntrada, 'pedirEntrada' | 'solicitud' | 'salir'> = {
+  pedirEntrada: () => Promise.reject(new Error('no se usa')),
+  solicitud: () => Promise.reject(new Error('no se usa')),
+  salir: () => Promise.reject(new Error('no se usa')),
+};
+
 const avanzar = (ms: number) =>
   act(async () => {
     await vi.advanceTimersByTimeAsync(ms);
@@ -58,6 +65,7 @@ function servicioGuion(mesa = 7) {
       llamadas.alias += 1;
       return { ...yo, alias };
     },
+    ...sinSolicitudes,
     abrirLinea: lineaInexistente,
   };
   return { servicio, estados, llamadas, cuerpo, yo };
@@ -115,6 +123,7 @@ describe('entrada que cambia de mesa (carrera)', () => {
       async cambiarAlias(alias) {
         return { id: 'm', alias, color_avatar: '#4F1728', rol: 'host' };
       },
+      ...sinSolicitudes,
       abrirLinea: lineaInexistente,
     };
     return { servicio, cancelada, soltar };
