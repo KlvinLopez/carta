@@ -153,6 +153,8 @@ PERMISOS_POR_ROL: dict[str, tuple[bool, bool]] = {
     "liberar_con_cargos": (False, False),
     "regenerar_codigo": (False, False),
     "marcar_agotado": (True, True),
+    # Opción del capitán (ADR-013 punto 3, 01_Alcance §2), en la tabla desde `0005` (T-3.13).
+    "ver_resumen_turno": (False, True),
     # v1.1 (costuras de la Spec 001 §7): sembrados, sin uso en la v1.
     "editar_orden": (True, True),
     "cambiar_permisos_meseros": (False, False),
