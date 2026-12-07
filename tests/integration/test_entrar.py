@@ -20,7 +20,12 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from app.core.config import settings
 from app.core.errores import ErrorCarta
-from app.core.seguridad import Invitado, verificar_token_invitado
+from app.core.seguridad import (
+    CONSERVAR_PASE_CADUCADO,
+    RENOVAR_PASE_TRAS,
+    Invitado,
+    verificar_token_invitado,
+)
 from app.db.models import Mesa, MiembroSesion, Restaurante, SesionGrupal
 from app.services import sesion as servicio
 from tests.fabricas import codigo_de_mesa
@@ -77,7 +82,9 @@ async def test_el_primero_abre_la_sesion_como_host_con_cookie_de_seis_horas(
     assert respuesta.headers["cache-control"] == "private, no-store"
 
     galleta = set_cookie_invitado(respuesta)["carta_invitado"]
-    assert galleta["max-age"] == "21600"
+    # El pase caduca tras 24 h sin usarse y la cookie lo conserva 7 días más (T-3.12, AC-30.5).
+    vive = timedelta(hours=24) + RENOVAR_PASE_TRAS + CONSERVAR_PASE_CADUCADO
+    assert galleta["max-age"] == str(int(vive.total_seconds()))
     assert galleta["httponly"] and galleta["secure"]
     assert galleta["samesite"].lower() == "lax"
     assert galleta["path"] == "/api/v1/p"
@@ -537,23 +544,24 @@ async def test_un_codigo_sin_forma_de_codigo_es_el_mismo_404(
 async def test_cookie_vencida_con_la_mesa_viva_entra_como_miembro_nuevo(
     cliente: AsyncClient, sesion: AsyncSession, mesa: Mesa
 ) -> None:
-    """B3c, caracterización (decisión pendiente de Calvin, 04 §11, P3): con el token de 6 h
-    vencido y la sesión viva, el comensal vuelve como «Comensal 2» y el anterior sigue
-    ocupando su lugar. Si se decide otra cosa, esta prueba cambia con la decisión."""
+    """B3c, resuelta por la Spec 001 (AC-30.5, T-3.12): con el pase 25 h sin usarse y la sesión
+    viva, el comensal vuelve como «Comensal 2» y el anterior deja su lugar; sin nada por lo que
+    responder queda `retirado` (con cargos, flotante: `test_pase_estatus.py`)."""
     from app.core.seguridad import emitir_token_invitado
 
     primera, token = await entrar(cliente, mesa.codigo_publico)
     assert token is not None
     invitado = verificar_token_invitado(token)
-    vencido = emitir_token_invitado(
-        invitado, ahora=datetime.now(UTC) - timedelta(hours=6, seconds=1)
-    )
+    vencido = emitir_token_invitado(invitado, ahora=datetime.now(UTC) - timedelta(hours=25))
     otra_vez, _ = await entrar(cliente, mesa.codigo_publico, vencido)
     assert otra_vez.status_code == 200
     assert otra_vez.json()["sesion"]["id"] == primera.json()["sesion"]["id"]
     assert otra_vez.json()["miembro"]["id"] != primera.json()["miembro"]["id"]
     assert otra_vez.json()["miembro"]["alias"] == "Comensal 2"
-    assert len(await _miembros(sesion, primera.json()["sesion"]["id"])) == 2
+    miembros = await _miembros(sesion, primera.json()["sesion"]["id"])
+    assert len(miembros) == 2
+    anterior = next(m for m in miembros if m.id == invitado.miembro_id)
+    assert anterior.estado == "retirado"
 
 
 @pytest.mark.ac("AC-01.4")

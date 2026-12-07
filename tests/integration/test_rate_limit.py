@@ -357,7 +357,7 @@ async def test_un_token_vencido_cuenta_en_el_cubo_de_la_ip(
             UUID(cuerpo["sesion"]["id"]),
             UUID(cuerpo["sesion"]["restaurante"]["id"]),
         ),
-        ahora=datetime.now(UTC) - timedelta(hours=7),
+        ahora=datetime.now(UTC) - timedelta(hours=25),  # 24 h sin usarse (T-3.12)
     )
     monkeypatch.setattr(limites, "por_ip", limites.VentanaMovil(3, reloj=reloj))
     for _ in range(3):

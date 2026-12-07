@@ -10,8 +10,13 @@
 --     -> `activa`  (siguen vivas para v0.1.0)
 --   * comensales en `cuenta_cerrada`, `pagada`, `flotante` o `retirado` (o cualquier otro
 --     estado que v0.1.0 no conozca) -> `activo`
+-- Quién escribe cada estado: `retirado` (salir, T-3.10), `cuenta_cerrada` y `pagada` (T-3.8),
+-- `flotante` y `retirado` (un pase caducado que vuelve a su mesa, T-3.12). Todos pasan por la
+-- misma regla de arriba.
 -- La propina declarada, `retirado_en` y las tablas nuevas se quedan como están: v0.1.0 no las
--- lee. No borra ninguna fila (regla dura 9).
+-- lee.
+-- Tampoco `sesion_grupal.ultima_accion_en` (0006, T-3.12): v0.1.0 no la lee y su trigger la
+-- llena solo. No borra ninguna fila (regla dura 9).
 --
 -- En las mesas que quedan vivas para v0.1.0, las marcas de la cuenta de cada comensal que
 -- vuelve a `activo` (cuándo y quién cerró su cuenta, el aviso «ya pagué», cuándo y quién validó

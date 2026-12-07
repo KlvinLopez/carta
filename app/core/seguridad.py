@@ -2,9 +2,24 @@
 entrada (T-3.10) y el del personal (T-3.4).
 
 **Token de invitado** (ADR-003, 04_API_Spec §1.1, AC-01.2): JWT HS256 firmado con
-`SECRET_KEY`, 6 h (`INVITADO_VIGENCIA_HORAS`), en la cookie `carta_invitado`
-(`HttpOnly; Secure; SameSite=Lax; Path=/api/v1/p`). No lleva nada personal: identifica al
-miembro, su sesión y su restaurante (regla dura 5: `restaurante_id` sale de aquí).
+`SECRET_KEY` en la cookie `carta_invitado` (`HttpOnly; Secure; SameSite=Lax; Path=/api/v1/p`).
+No lleva nada personal: identifica al miembro, su sesión y su restaurante (regla dura 5:
+`restaurante_id` sale de aquí).
+
+**Pase que se renueva al usarse** (ADR-017 punto 4, AC-30.1, AC-30.5; T-3.12): no tiene vigencia
+fija mientras la mesa siga abierta; caduca tras 24 h **sin usarse** (`INVITADO_SIN_USO_HORAS`).
+El último uso viaja en el propio token (`iat`): toda petición del comensal que lo presenta y
+sale bien (200, 201 o 304) recibe uno nuevo con la hora de ahora si el suyo tiene más de
+`RENOVAR_PASE_TRAS` (`renovar_pase`, que llama `RutaComensal`). `exp` = `iat` + 24 h +
+`RENOVAR_PASE_TRAS`: un pase usado a las T caduca entre T + 24 h y T + 24 h 5 min, nunca antes.
+Así se sigue validando **sin ir a la base** (ADR-003) y el pase no se guarda por miembro
+(Spec 001 §7, «persona sin teléfono»). La mesa limpia lo deja sin efecto (AC-30.4) porque cada
+servicio exige la sesión viva (410) y `entrar` sólo reanuda en la sesión viva de la mesa.
+
+La cookie vive `CONSERVAR_PASE_CADUCADO` más que el pase: el navegador todavía manda un pase
+caducado y `entrar` lo lee con `pase_caducado` (firma, audiencia y emisor buenos, sólo vencido)
+para dejar flotante la cuenta anterior de su dueño (AC-30.5). Un pase caducado no autoriza nada
+más: ninguna otra ruta lo acepta.
 
 - `aud = "carta:invitado"` e `iss = "carta"`: un token de otra audiencia (el del personal,
   T-3.4) firmado con la misma llave no pasa por invitado, ni al revés.
@@ -26,7 +41,7 @@ pueda responder 304 desde la memoria (02 §6). Lo que depende del estado (sesió
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
@@ -44,6 +59,13 @@ EMISOR = "carta"
 COOKIE_SOLICITUD = "carta_solicitud"
 AUDIENCIA_SOLICITUD = "carta:solicitud"
 MARGEN_SOLICITUD = timedelta(minutes=10)
+# Renovar el pase en cada petición pondría un `Set-Cookie` en cada sondeo; con 5 min el pase
+# caduca entre 24 h y 24 h 5 min después del último uso. [Supuesto: 5 min.]
+RENOVAR_PASE_TRAS = timedelta(minutes=5)
+# Cuánto más que el pase vive la cookie (para leer el pase caducado en `entrar`, AC-30.5).
+# [Supuesto: 7 días, una mesa olvidada un fin de semana; dato por conseguir: cuánto vive una
+# mesa en el piloto, 04 §11.]
+CONSERVAR_PASE_CADUCADO = timedelta(days=7)
 # Un token con más de esto no es nuestro: la cookie nunca crece así (4 KB es el tope del
 # navegador) y no gastamos CPU en decodificarlo.
 LARGO_MAXIMO_TOKEN = 1024
@@ -56,14 +78,22 @@ class Invitado:
     miembro_id: UUID
     sesion_id: UUID
     restaurante_id: UUID
+    # Último uso del pase (`iat`); `None` si no viene de un token. No cuenta al comparar.
+    usado_en: datetime | None = field(default=None, compare=False)
 
 
 def _ahora() -> datetime:
     return datetime.now(UTC)
 
 
+def sin_uso_invitado() -> timedelta:
+    """Lo que un pase aguanta sin usarse (AC-30.5)."""
+    return timedelta(hours=settings.INVITADO_SIN_USO_HORAS)
+
+
 def vigencia_invitado() -> timedelta:
-    return timedelta(hours=settings.INVITADO_VIGENCIA_HORAS)
+    """De `iat` a `exp`: 24 h sin uso más el margen de renovación."""
+    return sin_uso_invitado() + RENOVAR_PASE_TRAS
 
 
 def emitir_token_invitado(invitado: Invitado, *, ahora: datetime | None = None) -> str:
@@ -84,19 +114,38 @@ def _invalido() -> ErrorCarta:
     return ErrorCarta("TOKEN_INVALIDO", "Tu acceso a la mesa no es válido; vuelve a escanear.", 401)
 
 
+def _decodificar_invitado(token: str, *, vencido: bool = False) -> dict[str, Any]:
+    return jwt.decode(
+        token,
+        settings.SECRET_KEY,
+        algorithms=[settings.JWT_ALGORITMO],
+        audience=AUDIENCIA_INVITADO,
+        issuer=EMISOR,
+        options={
+            "require": ["exp", "iat", "iss", "aud", "sub", "sid", "rid"],
+            "verify_exp": not vencido,
+        },
+    )
+
+
+def _invitado_de(carga: dict[str, Any]) -> Invitado:
+    iat = carga["iat"]
+    if not isinstance(iat, int) or isinstance(iat, bool):
+        raise TypeError("iat")
+    return Invitado(
+        miembro_id=UUID(str(carga["sub"])),
+        sesion_id=UUID(str(carga["sid"])),
+        restaurante_id=UUID(str(carga["rid"])),
+        usado_en=datetime.fromtimestamp(iat, UTC),
+    )
+
+
 def verificar_token_invitado(token: str) -> Invitado:
     """El invitado del token, o `ErrorCarta` 401. Nunca deja pasar una excepción de `jwt`."""
     if not token or len(token) > LARGO_MAXIMO_TOKEN:
         raise _invalido()
     try:
-        carga = jwt.decode(
-            token,
-            settings.SECRET_KEY,
-            algorithms=[settings.JWT_ALGORITMO],
-            audience=AUDIENCIA_INVITADO,
-            issuer=EMISOR,
-            options={"require": ["exp", "iat", "iss", "aud", "sub", "sid", "rid"]},
-        )
+        carga = _decodificar_invitado(token)
     except jwt.ExpiredSignatureError as error:
         raise ErrorCarta(
             "TOKEN_EXPIRADO", "Tu acceso a la mesa venció; vuelve a escanear el QR.", 401
@@ -104,22 +153,42 @@ def verificar_token_invitado(token: str) -> Invitado:
     except jwt.PyJWTError as error:
         raise _invalido() from error
     try:
-        return Invitado(
-            miembro_id=UUID(str(carga["sub"])),
-            sesion_id=UUID(str(carga["sid"])),
-            restaurante_id=UUID(str(carga["rid"])),
-        )
-    except (ValueError, TypeError) as error:
+        return _invitado_de(carga)
+    except (ValueError, TypeError, OverflowError, OSError) as error:
         raise _invalido() from error
+
+
+def pase_caducado(request: Request, *, ahora: datetime | None = None) -> Invitado | None:
+    """El dueño de un pase **caducado** por falta de uso (AC-30.5): firma, audiencia y emisor
+    buenos, `exp` ya pasado y no hace más de `CONSERVAR_PASE_CADUCADO`. `None` si no hay
+    cookie, si el pase sigue vigente o si no vale. Sólo lo usa `entrar`, para dejar flotante la
+    cuenta anterior; no autoriza nada."""
+    token = token_de_peticion(request)
+    if token is None or len(token) > LARGO_MAXIMO_TOKEN:
+        return None
+    try:
+        carga = _decodificar_invitado(token, vencido=True)
+        invitado = _invitado_de(carga)
+        exp = carga["exp"]
+        if not isinstance(exp, int) or isinstance(exp, bool):
+            return None
+        vence = datetime.fromtimestamp(exp, UTC)
+    except (jwt.PyJWTError, ValueError, TypeError, OverflowError, OSError):
+        return None
+    momento = ahora or _ahora()
+    if vence > momento or vence < momento - CONSERVAR_PASE_CADUCADO:
+        return None
+    return invitado
 
 
 def poner_cookie_invitado(response: Response, token: str) -> None:
     """`Set-Cookie` del invitado. `Secure` siempre: los navegadores lo aceptan en
-    `localhost`, y en staging y producción la app sólo va por HTTPS."""
+    `localhost`, y en staging y producción la app sólo va por HTTPS. Vive más que el pase
+    (`CONSERVAR_PASE_CADUCADO`) para que `entrar` lea el caducado."""
     response.set_cookie(
         COOKIE_INVITADO,
         token,
-        max_age=int(vigencia_invitado().total_seconds()),
+        max_age=int((vigencia_invitado() + CONSERVAR_PASE_CADUCADO).total_seconds()),
         path=RUTA_COOKIE_INVITADO,
         secure=True,
         httponly=True,
@@ -131,12 +200,43 @@ def token_de_peticion(request: Request) -> str | None:
     return request.cookies.get(COOKIE_INVITADO) or None
 
 
+_RENOVAR = "carta_renovar_invitado"
+
+
 async def invitado_actual(request: Request) -> Invitado:
-    """Dependencia de FastAPI para las rutas del comensal que exigen la cookie."""
+    """Dependencia de FastAPI para las rutas del comensal que exigen la cookie. Si el pase
+    tiene más de `RENOVAR_PASE_TRAS`, lo anota para que `renovar_pase` lo renueve al responder."""
     token = token_de_peticion(request)
     if token is None:
         raise ErrorCarta("SIN_CREDENCIAL", "Escanea el QR de tu mesa para entrar.", 401)
-    return verificar_token_invitado(token)
+    invitado = verificar_token_invitado(token)
+    if invitado.usado_en is None or _ahora() - invitado.usado_en >= RENOVAR_PASE_TRAS:
+        request.scope.setdefault("state", {})[_RENOVAR] = invitado
+    return invitado
+
+
+# Respuestas de una ruta que leyó y confirmó la identidad: la mesa, la orden, la cuenta, la
+# llamada y la línea abierta. Un 202 (`POST /p/eventos`, que no la confirma) o un 204 (`salir`,
+# que la suelta) no renuevan (ronda de la maestra, B2).
+_RENUEVAN = frozenset({200, 201, 304})
+
+
+def no_renovar(request: Request) -> None:
+    """Esta respuesta no renueva el pase aunque salga bien: la línea que sólo manda `fin` a
+    quien ya no está en la mesa."""
+    request.scope.get("state", {}).pop(_RENOVAR, None)
+
+
+def renovar_pase(request: Request, response: Response) -> None:
+    """Usar el pase lo renueva (AC-30.1): una respuesta 200, 201 o 304 a una petición con un pase
+    de más de `RENOVAR_PASE_TRAS` lleva uno nuevo con la hora de ahora. No renuevan un error
+    (401, el 403 del retirado, 410 de la mesa cerrada), un 202 de `POST /p/eventos`, el 204 de
+    `salir` ni la línea que sólo manda `fin` (`no_renovar`). Un flotante sigue leyendo la mesa
+    (pregunta abierta de T-3.8): su lectura renueva."""
+    invitado = request.scope.get("state", {}).get(_RENOVAR)
+    if not isinstance(invitado, Invitado) or response.status_code not in _RENUEVAN:
+        return
+    poner_cookie_invitado(response, emitir_token_invitado(invitado))
 
 
 def invitado_opcional(request: Request) -> Invitado | None:
