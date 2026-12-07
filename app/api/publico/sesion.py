@@ -25,6 +25,7 @@ from app.core.seguridad import (
     emitir_token_solicitud,
     invitado_actual,
     invitado_opcional,
+    no_renovar,
     pase_caducado,
     pase_de_solicitud,
     poner_cookie_invitado,
@@ -227,6 +228,7 @@ async def linea_de_la_mesa(
     except avisos.SinAcceso as sin_acceso:
         # Ya no vale (retirado): sólo `fin`, sin registrarla ni `hola` (AC-40.11).
         await sesion.close()
+        no_renovar(request)  # ya no es de la mesa: su pase no se alarga (ronda de la maestra, B2)
         return RespuestaLinea(avisos.solo_fin(sin_acceso.motivo), al_cortar=lambda: None)
     registro = avisos.registro
     tope = await registro.tope_del_restaurante(sesion, invitado.restaurante_id)
@@ -255,6 +257,7 @@ async def linea_de_la_mesa(
     except avisos.SinAcceso as sin_acceso:
         soltar()
         await sesion.close()
+        no_renovar(request)  # ya no es de la mesa: su pase no se alarga (ronda de la maestra, B2)
         return RespuestaLinea(avisos.solo_fin(sin_acceso.motivo), al_cortar=lambda: None)
     except BaseException:
         soltar()
@@ -265,6 +268,7 @@ async def linea_de_la_mesa(
 @router.patch("/miembro", response_model=MiembroRespuesta, responses=errores(401, 410))
 async def cambiar_alias(
     cuerpo: MiembroCambios,
+    request: Request,
     response: Response,
     invitado: Invitado = Depends(invitado_actual),
     sesion: AsyncSession = Depends(get_db_session),
@@ -273,4 +277,6 @@ async def cambiar_alias(
     `ALIAS_NO_PERMITIDO` y el anterior se conserva (AC-03.3)."""
     miembro = await servicio.cambiar_alias(sesion, invitado, cuerpo.alias)
     response.headers["Cache-Control"] = SIN_CACHE
+    if miembro.estado == "retirado":
+        no_renovar(request)  # ya no es de la mesa (ronda de la maestra, B2)
     return MiembroRespuesta.model_validate(miembro)

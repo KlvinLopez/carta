@@ -696,6 +696,12 @@ async def test_toda_escritura_que_mueve_la_actividad_mueve_la_accion_salvo_con_e
     `carta.sin_accion = 'si'` (reanudar) no; fijarla a mano gana."""
     await escanear_servicio(sesion, mesa)
     sesion_id = await sesion.scalar(select(SesionGrupal.id).where(SesionGrupal.mesa_id == mesa.id))
+    tres = datetime.now(UTC) - timedelta(hours=3)
+    await sesion.execute(
+        text("UPDATE sesion_grupal SET ultima_accion_en = :t WHERE id = :s"),
+        {"t": tres, "s": sesion_id},
+    )
+    assert await _accion_cruda(sesion, sesion_id) == tres  # fijarla a mano gana
     hace = datetime.now(UTC) - timedelta(hours=1)
     await sesion.execute(
         text("UPDATE sesion_grupal SET ultima_actividad_en = :h WHERE id = :s"),
@@ -737,3 +743,111 @@ def test_las_cookies_del_comensal_van_en_la_cabecera() -> None:
     """Contraprueba del ayudante: sin token no manda cookie."""
     assert con_token(None) == {}
     assert P == "/api/v1/p"
+
+
+# ---------------------------------------------------------------------------
+# Ronda de revisión de la maestra
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.ac("AC-30.9", "AC-30.5")
+@pytest.mark.parametrize("motivo", ["rojo", "entrada_cerrada"])
+async def test_pase_caducado_que_deja_solicitud_no_saca_la_mesa_del_rojo(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    mesa: Mesa,
+    fabrica_personal: Fabrica,
+    motivo: str,
+) -> None:
+    """A1: si la entrada de quien trae el pase caducado termina en solicitud, ni su cuenta ni la
+    última acción se tocan: la mesa sigue en rojo y un extraño sigue dejando solicitud."""
+    ana = await _entrar(cliente, mesa)
+    yo = _invitado(ana)
+    if motivo == "entrada_cerrada":
+        persona = await fabrica_personal(await sesion.get(Restaurante, mesa.restaurante_id))
+        await entrada.cambiar_entrada(
+            sesion, mesa.restaurante_id, yo.sesion_id, True, de_personal(persona.id)
+        )
+    await _sin_acciones_desde(sesion, yo.sesion_id, timedelta(hours=2, minutes=50))
+    antes = await _foto_de_la_mesa(sesion, yo.sesion_id)
+    caducado = _pase_de_hace(yo, timedelta(hours=25))
+    r = await escanear(cliente, mesa.codigo_publico, invitado=caducado, alias="Ana")
+    assert r.status_code == 202, r.text
+    assert r.json()["motivo"] == motivo
+    assert await _foto_de_la_mesa(sesion, yo.sesion_id) == antes
+    assert (await _miembro(sesion, yo.miembro_id)).estado == "activo"
+    extrano = await escanear(cliente, mesa.codigo_publico)
+    assert extrano.status_code == 409
+    assert extrano.json()["error"]["codigo"] == "SOLICITUD_NECESARIA"
+
+
+@pytest.mark.ac("AC-30.6")
+async def test_la_ultima_accion_nunca_retrocede_al_mover_la_actividad(
+    sesion: AsyncSession, mesa: Mesa
+) -> None:
+    """B1: una escritura con una hora atrasada (otro worker, `entrar` que esperó el candado) no
+    baja la última acción; fijarla a mano sí gana."""
+    await escanear_servicio(sesion, mesa)
+    sesion_id = await sesion.scalar(select(SesionGrupal.id).where(SesionGrupal.mesa_id == mesa.id))
+    antes = await _accion_cruda(sesion, sesion_id)
+    await sesion.execute(
+        text(
+            "UPDATE sesion_grupal SET ultima_actividad_en = now() - interval '2 hours' "
+            "WHERE id = :s"
+        ),
+        {"s": sesion_id},
+    )
+    assert await _accion_cruda(sesion, sesion_id) == antes
+    await sesion.rollback()
+
+
+@pytest.mark.ac("AC-30.1")
+async def test_lo_que_no_confirma_la_identidad_no_renueva_el_pase(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    mesa: Mesa,
+    fabrica_personal: Fabrica,
+) -> None:
+    """B2: `POST /p/eventos` (202), `salir` (204) y la línea de un retirado (200 con sólo `fin`)
+    no alargan el pase."""
+    ana = await _entrar(cliente, mesa)
+    yo = _invitado(ana)
+    viejo = _pase_de_hace(yo, timedelta(hours=2))
+    eventos = await cliente.post(
+        f"{P}/eventos",
+        json={"eventos": [{"tipo": "menu_view", "ocurrido_en": datetime.now(UTC).isoformat()}]},
+        headers=con_token(viejo),
+    )
+    assert eventos.status_code == 202, eventos.text
+    assert valor_de(eventos, "carta_invitado") is None
+    sale = await cliente.post(f"{P}/mesa/salir", headers=con_token(viejo))
+    assert sale.status_code == 204, sale.text
+    assert valor_de(sale, "carta_invitado") is None
+    linea = await cliente.get(f"{P}/sesion/eventos", headers=con_token(viejo))
+    assert linea.status_code == 200
+    assert "event: fin" in linea.text
+    assert valor_de(linea, "carta_invitado") is None
+    alias = await cliente.patch(f"{P}/miembro", json={"alias": "Ana"}, headers=con_token(viejo))
+    assert alias.status_code == 200
+    assert valor_de(alias, "carta_invitado") is None
+
+
+@pytest.mark.parametrize("horas", [0, -1, 73, 10**9])
+def test_las_horas_sin_uso_tienen_cotas(horas: int) -> None:
+    """C3: 0 o negativo mataba el pase al instante; uno enorme desbordaba `datetime`."""
+    from pydantic import ValidationError
+
+    from app.core.config import Settings
+
+    with pytest.raises(ValidationError, match="INVITADO_SIN_USO_HORAS"):
+        Settings(ENTORNO="pruebas", INVITADO_SIN_USO_HORAS=horas)
+
+
+def test_fuera_de_pruebas_rige_el_del_adr() -> None:
+    from pydantic import ValidationError
+
+    from app.core.config import Settings
+
+    with pytest.raises(ValidationError, match="INVITADO_SIN_USO_HORAS"):
+        Settings(ENTORNO="desarrollo", INVITADO_SIN_USO_HORAS=12)
+    assert Settings(ENTORNO="desarrollo").INVITADO_SIN_USO_HORAS == 24

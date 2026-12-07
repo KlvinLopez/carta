@@ -8,7 +8,15 @@ cuyo estatus cambia sin aviso no la ve cambiar el personal (la app de T-3.6 sól
 `cambio`).
 
 - **Columna** `ultima_accion_en`, `NOT NULL DEFAULT now()`, con la de hoy copiada de
-  `ultima_actividad_en`.
+  `ultima_actividad_en` en **todas** las filas (ronda de la maestra, C4): limitarla a las vivas
+  dejaría en las cerradas la hora de la migración, un dato falso que nunca se borra (regla 9).
+  Costo: un `UPDATE` de una columna sin índice (actualización HOT), bajo el `lock_timeout` de
+  10 s y el `statement_timeout` de 5 min de `migrations/env.py`, que hacen fallar el comando
+  previo en vez de bloquear. [Supuesto: pocas filas, producción sin piloto todavía; dato por
+  conseguir: `SELECT count(*) FROM sesion_grupal` en producción antes de aprobar el despliegue,
+  lo corre Calvin.]
+- Una escritura que fija `ultima_accion_en` a mano gana; si no, la copia nunca la hace
+  retroceder (`GREATEST`).
 - **`tr_sesion_grupal_ultima_accion`** (`BEFORE INSERT OR UPDATE OF ultima_actividad_en`): toda
   escritura que mueve `ultima_actividad_en` mueve también `ultima_accion_en`, salvo que la
   sentencia ya la fije o que la transacción declare `carta.sin_accion = 'si'`
@@ -51,7 +59,9 @@ BEGIN
         AND NEW.ultima_actividad_en IS DISTINCT FROM OLD.ultima_actividad_en
         AND COALESCE(current_setting('carta.sin_accion', true), '') <> 'si'
     THEN
-        NEW.ultima_accion_en := NEW.ultima_actividad_en;
+        -- Nunca hacia atrás: `entrar` toma su hora antes de esperar el candado y otro worker
+        -- puede llevar la suya un poco atrasada (ronda de la maestra, B1).
+        NEW.ultima_accion_en := GREATEST(OLD.ultima_accion_en, NEW.ultima_actividad_en);
     END IF;
     RETURN NEW;
 END;

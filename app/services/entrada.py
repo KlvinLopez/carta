@@ -375,7 +375,13 @@ async def _soltar_pase_caducado(
     vacía flotante impediría «mesa limpia» sin nada que cobrar). Lo demás como `salir`: su orden
     confirmada y sin enviar vuelve a `armando`, se reevalúa la ronda y la mesa. Una cuenta
     cerrada o pagada no se toca: ya la lleva el personal. **Exige el `FOR UPDATE` de la
-    sesión.** La marca es del sistema."""
+    sesión.** La marca es del sistema. Sólo cuando la persona entra directo (con una solicitud
+    no se toca nada, AC-30.9).
+
+    **Límites aceptados (ronda de la maestra):** (C1) renovar el pase no revoca sus copias: una
+    copia de la cookie de hace más de 24 h deja flotante (o retirado) a su dueño aunque él la usó
+    hace segundos; (C2) dos `entrar` a la vez con el mismo pase caducado crean dos miembros (el
+    segundo, fantasma), como dos escaneos sin cookie."""
     if caducado is None or caducado.sesion_id != grupal.id:
         return
     if caducado.restaurante_id != grupal.restaurante_id:
@@ -705,13 +711,10 @@ async def _entrar(
         servicio_sesion.cache_estados.invalidar(grupal.id)
         return Entrada(grupal, miembro, mesa, restaurante, reanudada=True)
 
-    # Pase caducado de un miembro de esta mesa (AC-30.5): antes de contar lugares, su cuenta
-    # queda flotante y la persona sigue como nueva.
-    await _soltar_pase_caducado(sesion, caducado, grupal, momento)
     if grupal.estado in ESTADOS_CUENTA_CERRADA_MESA:
         raise _candado(restaurante)
-    if await _sin_lugar_para_otro(sesion, grupal, ajustes):
-        raise _llena(restaurante)
+    # El motivo no depende de soltar el pase caducado: decidirlo antes impide que soltar (una
+    # acción) saque a la mesa del rojo (ronda de la maestra, A1).
     motivo: Motivo | None = None
     if grupal.entrada_cerrada:
         motivo = "entrada_cerrada"
@@ -719,6 +722,16 @@ async def _entrar(
         motivo = "rojo"
     elif not abierto:
         motivo = "fuera_de_horario"
+    if motivo is None:
+        # Pase caducado de un miembro de esta mesa (AC-30.5), **sólo si entra directo**: con una
+        # solicitud no se toca su cuenta ni la última acción (AC-30.9 literal); si el personal la
+        # aprueba, decide con «perdió su lugar» (T-3.11). Antes de contar lugares: soltarlo
+        # libera el suyo. Si con eso la mesa avanzó a «cuenta cerrada», el candado deshace todo.
+        await _soltar_pase_caducado(sesion, caducado, grupal, momento)
+        if grupal.estado in ESTADOS_CUENTA_CERRADA_MESA:
+            raise _candado(restaurante)
+    if await _sin_lugar_para_otro(sesion, grupal, ajustes):
+        raise _llena(restaurante)
     await _soltar_solicitud_de_otra_mesa(sesion, solicitud, mesa)
     if motivo is not None:
         return await _pedir(sesion, mesa, restaurante, grupal.id, motivo, alias, ajustes, momento)

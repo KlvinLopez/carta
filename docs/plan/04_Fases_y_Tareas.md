@@ -541,6 +541,7 @@ Máximo tres hijas a la vez (`/orquestar`). **Desde el 6 de diciembre** las olas
 **Notas:** es lo último de la fase (Spec 001 §12): mientras no se cumpla la dependencia de staging, el cierre de 3 h es el amparo. Dueño y fecha en §11 (fila del 13 de noviembre): la maestra que integre T-3.16 la agenda con Calvin.
 **Notas (integración de T-3.8, 6 de diciembre):** `sesion.cerrar_inactivas` hace hoy tres cosas además de cerrar por reloj las mesas `ESTADOS_ABIERTOS`: cierra también las sesiones vivas en cualquiera de los cuatro estados de `ESTADOS_VIVOS` cuya mesa está de baja o cuyo restaurante está inactivo (ronda de T-3.8, B1: el personal ya no puede llevarlas), cierra las órdenes que se arman de cada mesa que cierra, y `CierreInactivas` purga las solicitudes (T-3.10). Al retirar el reloj, las dos primeras necesitan otro camino (cerrar la sesión al dar de baja la mesa o desactivar el restaurante), o esas mesas quedan vivas para siempre y reaparecen al reactivar la mesa; la purga se conserva.
 
+**Notas (ronda de la maestra sobre T-3.12, 7 de diciembre):** con un pase caducado de **otra** mesa, el miembro de la mesa A queda `activo` y fantasma (`test_un_pase_caducado_de_otra_mesa_no_toca_esa_cuenta`): hoy lo limpia el cierre de 3 h; sin él quedaría para siempre. Esta tarea lo resuelve o lo acepta por escrito antes de retirar el cierre.
 ### Carril I · Plataforma
 
 ### 🔴 T-3.22 — Paso previo al rollback a `v0.1.0`

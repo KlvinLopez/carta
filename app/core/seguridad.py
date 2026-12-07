@@ -9,7 +9,7 @@ No lleva nada personal: identifica al miembro, su sesión y su restaurante (regl
 **Pase que se renueva al usarse** (ADR-017 punto 4, AC-30.1, AC-30.5; T-3.12): no tiene vigencia
 fija mientras la mesa siga abierta; caduca tras 24 h **sin usarse** (`INVITADO_SIN_USO_HORAS`).
 El último uso viaja en el propio token (`iat`): toda petición del comensal que lo presenta y
-sale bien (< 400) recibe uno nuevo con la hora de ahora si el suyo tiene más de
+sale bien (200, 201 o 304) recibe uno nuevo con la hora de ahora si el suyo tiene más de
 `RENOVAR_PASE_TRAS` (`renovar_pase`, que llama `RutaComensal`). `exp` = `iat` + 24 h +
 `RENOVAR_PASE_TRAS`: un pase usado a las T caduca entre T + 24 h y T + 24 h 5 min, nunca antes.
 Así se sigue validando **sin ir a la base** (ADR-003) y el pase no se guarda por miembro
@@ -215,12 +215,26 @@ async def invitado_actual(request: Request) -> Invitado:
     return invitado
 
 
+# Respuestas de una ruta que leyó y confirmó la identidad: la mesa, la orden, la cuenta, la
+# llamada y la línea abierta. Un 202 (`POST /p/eventos`, que no la confirma) o un 204 (`salir`,
+# que la suelta) no renuevan (ronda de la maestra, B2).
+_RENUEVAN = frozenset({200, 201, 304})
+
+
+def no_renovar(request: Request) -> None:
+    """Esta respuesta no renueva el pase aunque salga bien: la línea que sólo manda `fin` a
+    quien ya no está en la mesa."""
+    request.scope.get("state", {}).pop(_RENOVAR, None)
+
+
 def renovar_pase(request: Request, response: Response) -> None:
-    """Usar el pase lo renueva (AC-30.1): una respuesta < 400 a una petición con un pase de más
-    de `RENOVAR_PASE_TRAS` lleva uno nuevo con la hora de ahora. Un error (401, 403 del
-    retirado o del flotante, 410 de la mesa cerrada) no renueva nada."""
+    """Usar el pase lo renueva (AC-30.1): una respuesta 200, 201 o 304 a una petición con un pase
+    de más de `RENOVAR_PASE_TRAS` lleva uno nuevo con la hora de ahora. No renuevan un error
+    (401, el 403 del retirado, 410 de la mesa cerrada), un 202 de `POST /p/eventos`, el 204 de
+    `salir` ni la línea que sólo manda `fin` (`no_renovar`). Un flotante sigue leyendo la mesa
+    (pregunta abierta de T-3.8): su lectura renueva."""
     invitado = request.scope.get("state", {}).get(_RENOVAR)
-    if not isinstance(invitado, Invitado) or response.status_code >= 400:
+    if not isinstance(invitado, Invitado) or response.status_code not in _RENUEVAN:
         return
     poner_cookie_invitado(response, emitir_token_invitado(invitado))
 
