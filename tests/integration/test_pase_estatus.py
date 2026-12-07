@@ -851,3 +851,231 @@ def test_fuera_de_pruebas_rige_el_del_adr() -> None:
     with pytest.raises(ValidationError, match="INVITADO_SIN_USO_HORAS"):
         Settings(ENTORNO="desarrollo", INVITADO_SIN_USO_HORAS=12)
     assert Settings(ENTORNO="desarrollo").INVITADO_SIN_USO_HORAS == 24
+
+
+# ---------------------------------------------------------------------------
+# Ronda de la maestra, parte 3 (lente de mutaciones)
+# ---------------------------------------------------------------------------
+
+
+async def _comandas_de(sesion: AsyncSession, sesion_id: UUID) -> list[Any]:
+    return list(
+        (
+            await sesion.execute(
+                text("SELECT id, secuencia FROM comanda WHERE sesion_id = :s ORDER BY secuencia"),
+                {"s": sesion_id},
+            )
+        ).all()
+    )
+
+
+@pytest.mark.ac("AC-30.5")
+async def test_al_soltar_el_pase_caducado_sale_la_ronda_que_lo_esperaba(
+    cliente: AsyncClient, sesion: AsyncSession, mesa: Mesa, platillo: Platillo
+) -> None:
+    """B1 (mutación: soltar sin `enviar_si_todos_listos`). Ronda 1: Beto confirmó y la mesa
+    espera a Ana, que no confirmó. Ana vuelve con su pase caducado y entra directo: al soltar
+    su cuenta vieja la ronda sale en ese momento, con la orden de Beto, antes de que la «Comensal
+    3» haga nada."""
+    ana = await _entrar(cliente, mesa)
+    beto = await _entrar(cliente, mesa)
+    beto_yo = _invitado(beto)
+    await orden.agregar(sesion, beto_yo, platillo.id)
+    await orden.confirmar(sesion, beto_yo)
+    assert await _comandas_de(sesion, beto_yo.sesion_id) == []  # espera a Ana
+
+    vuelve = await _entrar(cliente, mesa, _pase_de_hace(_invitado(ana), timedelta(hours=25)))
+    assert vuelve["miembro"]["alias"] == "Comensal 3"
+    comandas = await _comandas_de(sesion, beto_yo.sesion_id)
+    assert len(comandas) == 1
+    ordenes = (
+        (
+            await sesion.execute(
+                text(
+                    "SELECT o.miembro_id FROM comanda_orden co JOIN orden_personal o ON o.id = co.orden_id WHERE co.comanda_id = :c"
+                ),
+                {"c": comandas[0][0]},
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert list(ordenes) == [beto_yo.miembro_id]
+
+
+@pytest.mark.ac("AC-30.5", "AC-29.5")
+async def test_si_soltar_el_pase_cierra_la_mesa_el_candado_deshace_todo(
+    cliente: AsyncClient, sesion: AsyncSession, mesa: Mesa
+) -> None:
+    """B2 (mutación: soltar sin `evaluar_mesa`). Beto ya tiene la cuenta cerrada y Ana, sin
+    consumo, es la única abierta. Ana vuelve con el pase caducado: soltarla dejaría a todos con
+    la cuenta cerrada, la mesa avanzaría y el candado responde; nada cambia."""
+    ana = await _entrar(cliente, mesa)
+    beto = await _entrar(cliente, mesa)
+    ana_yo, beto_yo = _invitado(ana), _invitado(beto)
+    await sesion.execute(
+        text(
+            "UPDATE miembro_sesion SET estado = 'cuenta_cerrada', cuenta_cerrada_en = now() WHERE id = :m"
+        ),
+        {"m": beto_yo.miembro_id},
+    )
+    await sesion.commit()
+    antes = await _foto_de_la_mesa(sesion, ana_yo.sesion_id)
+    marcas_antes = await sesion.scalar(
+        text("SELECT count(*) FROM marca_ciclo WHERE sesion_id = :s"), {"s": ana_yo.sesion_id}
+    )
+    r = await escanear(
+        cliente, mesa.codigo_publico, invitado=_pase_de_hace(ana_yo, timedelta(hours=25))
+    )
+    assert r.status_code == 409, r.text
+    assert r.json()["error"]["codigo"] == "MESA_CERRANDO_CUENTA"
+    assert await _foto_de_la_mesa(sesion, ana_yo.sesion_id) == antes
+    assert (await _miembro(sesion, ana_yo.miembro_id)).estado == "activo"
+    marcas = await sesion.scalar(
+        text("SELECT count(*) FROM marca_ciclo WHERE sesion_id = :s"), {"s": ana_yo.sesion_id}
+    )
+    assert marcas == marcas_antes
+
+
+@pytest.mark.ac("AC-30.6")
+async def test_una_comanda_atendida_sin_servir_mueve_la_ultima_accion(
+    cliente: AsyncClient, sesion: AsyncSession, mesa: Mesa, platillo: Platillo
+) -> None:
+    """B3 (mutación: `ultimas_acciones` sólo con `servida_en`)."""
+    ana = await _entrar(cliente, mesa)
+    yo = _invitado(ana)
+    await orden.agregar(sesion, yo, platillo.id)
+    await orden.confirmar(sesion, yo)
+    await _sin_acciones_desde(sesion, yo.sesion_id, timedelta(minutes=50))
+    vieja = await _ultima_accion(sesion, yo.sesion_id)
+    await servir_comandas(sesion, yo.sesion_id, estado="atendida")
+    assert await _ultima_accion(sesion, yo.sesion_id) > vieja + timedelta(minutes=40)
+
+
+@pytest.mark.ac("AC-30.6", "AC-40.9")
+async def test_el_piso_recibe_la_ultima_accion_y_no_la_actividad(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    mesa: Mesa,
+    fabrica_personal: Fabrica,
+) -> None:
+    """B4 (mutación: `/op/mesas` con `ultima_actividad_en`). Reanudar mueve la actividad y no
+    la acción: el piso sigue viendo la acción de hace 50 min."""
+    persona = await fabrica_personal(await sesion.get(Restaurante, mesa.restaurante_id))
+    cabecera = await cabecera_de(sesion, persona)
+    ana = await _entrar(cliente, mesa)
+    yo = _invitado(ana)
+    await _sin_acciones_desde(sesion, yo.sesion_id, timedelta(minutes=50))
+    await _entrar(cliente, mesa, ana["token"])  # reanudar
+    _, vista = await _mesa_op(cliente, cabecera, mesa)
+    hora = datetime.fromisoformat(vista["ultima_accion_en"])
+    assert datetime.now(UTC) - hora > timedelta(minutes=45)
+
+
+@pytest.mark.ac("AC-30.9", "AC-33.5")
+async def test_volver_a_escanear_en_rojo_devuelve_la_misma_solicitud(
+    cliente: AsyncClient, sesion: AsyncSession, mesa: Mesa
+) -> None:
+    """B5 (mutación: `_sigue_haciendo_falta` sin `en_rojo`)."""
+    ana = await _entrar(cliente, mesa)
+    yo = _invitado(ana)
+    await _sin_acciones_desde(sesion, yo.sesion_id, timedelta(hours=2, minutes=45))
+    primera = await escanear(cliente, mesa.codigo_publico, alias="Luis")
+    assert primera.status_code == 202
+    pase = valor_de(primera, "carta_solicitud")
+    solicitud = await sesion.scalar(
+        select(SolicitudEntrada).where(SolicitudEntrada.mesa_id == mesa.id)
+    )
+    assert solicitud is not None
+    vence_antes = solicitud.vence_en
+    otra_vez = await escanear(cliente, mesa.codigo_publico, alias="Luis", solicitud=pase)
+    assert otra_vez.status_code == 202
+    filas = (
+        await sesion.scalars(
+            select(SolicitudEntrada)
+            .where(SolicitudEntrada.mesa_id == mesa.id)
+            .execution_options(populate_existing=True)
+        )
+    ).all()
+    assert [s.id for s in filas] == [solicitud.id]
+    assert filas[0].estado == "pendiente" and filas[0].vence_en == vence_antes
+
+
+@pytest.mark.ac("AC-30.7")
+async def test_todo_bien_cambia_el_etag_del_comensal(
+    cliente: AsyncClient, sesion: AsyncSession, mesa: Mesa, fabrica_personal: Fabrica
+) -> None:
+    """B6 (mutación: `todo_bien` sin invalidar la memoria de estados)."""
+    persona = await fabrica_personal(await sesion.get(Restaurante, mesa.restaurante_id))
+    ana = await _entrar(cliente, mesa)
+    yo = _invitado(ana)
+    await _sin_acciones_desde(sesion, yo.sesion_id, timedelta(minutes=35))
+    primera = await estado(cliente, ana["token"])
+    etag = primera.headers["etag"]
+    hora = await entrada.todo_bien(
+        sesion, mesa.restaurante_id, yo.sesion_id, de_personal(persona.id)
+    )
+    segunda = await estado(cliente, ana["token"], **{"If-None-Match": etag})
+    assert segunda.status_code == 200
+    assert datetime.fromisoformat(segunda.json()["ultima_accion_en"]) == hora
+
+
+@pytest.mark.ac("AC-30.9")
+async def test_la_frontera_de_las_dos_horas_en_rojo_es_exacta(
+    cliente: AsyncClient, sesion: AsyncSession, mesa: Mesa
+) -> None:
+    """B8 (mutación: `>` por `>=` en `_dos_horas_en_rojo`): justo en el umbral todavía no es
+    rojo; un microsegundo después, sí."""
+    ana = await _entrar(cliente, mesa)
+    yo = _invitado(ana)
+    grupal = await sesion.get(SesionGrupal, yo.sesion_id)
+    ajustes = await sesion.get(AjusteRestaurante, mesa.restaurante_id)
+    assert grupal is not None and ajustes is not None
+    ultima = await _ultima_accion(sesion, yo.sesion_id)
+    umbral = timedelta(minutes=ajustes.estatus_rojo_min + ajustes.rojo_aprobacion_min)
+    en_rojo = entrada._dos_horas_en_rojo
+    assert await en_rojo(sesion, grupal, ajustes, ultima + umbral) is False
+    assert await en_rojo(sesion, grupal, ajustes, ultima + umbral + timedelta(microseconds=1))
+
+
+@pytest.mark.ac("AC-30.5")
+async def test_un_desconectado_con_pase_caducado_se_suelta_igual(
+    cliente: AsyncClient, sesion: AsyncSession, mesa: Mesa
+) -> None:
+    """C1: el CHECK admite `desconectado` (Fase 1) y la orden lo cuenta como quien pide."""
+    ana = await _entrar(cliente, mesa)
+    yo = _invitado(ana)
+    await sesion.execute(
+        text("UPDATE miembro_sesion SET estado = 'desconectado' WHERE id = :m"),
+        {"m": yo.miembro_id},
+    )
+    await sesion.commit()
+    vuelve = await _entrar(cliente, mesa, _pase_de_hace(yo, timedelta(hours=25)))
+    assert vuelve["miembro"]["id"] != ana["miembro"]["id"]
+    assert (await _miembro(sesion, yo.miembro_id)).estado == "retirado"
+
+
+@pytest.mark.ac("AC-30.6")
+async def test_atender_una_llamada_mueve_la_ultima_accion(
+    cliente: AsyncClient, sesion: AsyncSession, mesa: Mesa
+) -> None:
+    """C3: llamar mueve la actividad (y la acción), pero atender la llamada es del personal y no
+    toca la sesión: lo cuenta el término de la llamada en `ultimas_acciones`."""
+    ana = await _entrar(cliente, mesa)
+    yo = _invitado(ana)
+    await sesion.execute(
+        text(
+            "INSERT INTO llamada_mesero (restaurante_id, mesa_id, sesion_id, miembro_id, motivo) "
+            "SELECT restaurante_id, mesa_id, id, :m, 'atencion' FROM sesion_grupal WHERE id = :s"
+        ),
+        {"m": yo.miembro_id, "s": yo.sesion_id},
+    )
+    await sesion.commit()
+    await _sin_acciones_desde(sesion, yo.sesion_id, timedelta(minutes=50))
+    vieja = await _ultima_accion(sesion, yo.sesion_id)
+    await sesion.execute(
+        text("UPDATE llamada_mesero SET atendida_en = now() WHERE sesion_id = :s"),
+        {"s": yo.sesion_id},
+    )
+    await sesion.commit()
+    assert await _ultima_accion(sesion, yo.sesion_id) > vieja + timedelta(minutes=40)

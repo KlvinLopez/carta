@@ -12,17 +12,22 @@ from uuid import UUID, uuid4
 
 import jwt
 import pytest
-from fastapi import Response
+from fastapi import Request, Response
 
+from app.core import seguridad
 from app.core.config import settings
 from app.core.errores import ErrorCarta
 from app.core.seguridad import (
     CONSERVAR_PASE_CADUCADO,
+    COOKIE_INVITADO,
     RENOVAR_PASE_TRAS,
     Invitado,
     emitir_token_invitado,
+    invitado_actual,
+    pase_caducado,
     poner_cookie_invitado,
     verificar_token_invitado,
+    vigencia_invitado,
 )
 
 INVITADO = Invitado(miembro_id=uuid4(), sesion_id=uuid4(), restaurante_id=uuid4())
@@ -49,8 +54,10 @@ def test_el_token_identifica_al_invitado_y_aguanta_24_h_sin_usarse() -> None:
     assert invitado == INVITADO
     assert invitado.usado_en == datetime.fromtimestamp(int(ahora.timestamp()), UTC)
     carga = _carga(token)
-    margen = int(RENOVAR_PASE_TRAS.total_seconds())
-    assert carga["exp"] - carga["iat"] == 24 * 3600 + margen  # type: ignore[operator]
+    # Literal del ADR-017 punto 4 (24 h) más el margen de renovación (5 min): comparar con las
+    # constantes del código no detectaría que cambien (ronda de la maestra, C4).
+    vida = timedelta(hours=24, minutes=5)
+    assert carga["exp"] - carga["iat"] == int(vida.total_seconds())  # type: ignore[operator]
     assert jwt.get_unverified_header(token)["alg"] == "HS256"
 
 
@@ -178,7 +185,7 @@ def test_la_cookie_es_httponly_secure_lax_y_vive_mas_que_el_pase() -> None:
     cookie = respuesta.headers["set-cookie"]
     partes = {p.strip().split("=")[0].lower(): p.strip() for p in cookie.split(";")}
     assert partes["carta_invitado"] == "carta_invitado=tok"
-    vive = timedelta(hours=24) + RENOVAR_PASE_TRAS + CONSERVAR_PASE_CADUCADO
+    vive = timedelta(hours=24, minutes=5) + timedelta(days=7)  # literales, no las constantes
     assert partes["max-age"] == f"Max-Age={int(vive.total_seconds())}"
     assert partes["path"] == "Path=/api/v1/p"
     assert partes["samesite"].lower() == "samesite=lax"
@@ -201,3 +208,42 @@ def test_un_token_bien_firmado_de_mas_de_1_kb_es_401() -> None:
     justo = _firmar(_carga_valida(relleno="x" * 300))
     assert len(justo) <= 1024
     assert verificar_token_invitado(justo) == INVITADO
+
+
+# ---------------------------------------------------------------------------
+# Fronteras exactas (ronda de la maestra, parte 3, B7)
+# ---------------------------------------------------------------------------
+
+
+def _peticion(token: str) -> Request:
+    return Request(
+        {"type": "http", "headers": [(b"cookie", f"{COOKIE_INVITADO}={token}".encode())]}
+    )
+
+
+@pytest.mark.ac("AC-30.5")
+def test_pase_caducado_fronteras_exactas() -> None:
+    """Vigente hasta un segundo antes de `exp`; caducado desde `exp` y hasta 7 días después."""
+    emitido = datetime(2026, 12, 1, 12, 0, tzinfo=UTC)
+    vence = emitido + vigencia_invitado()
+    req = _peticion(emitir_token_invitado(INVITADO, ahora=emitido))
+    assert pase_caducado(req, ahora=vence - timedelta(seconds=1)) is None
+    assert pase_caducado(req, ahora=vence) == INVITADO
+    assert pase_caducado(req, ahora=vence + CONSERVAR_PASE_CADUCADO) is not None
+    tarde = vence + CONSERVAR_PASE_CADUCADO + timedelta(seconds=1)
+    assert pase_caducado(req, ahora=tarde) is None
+
+
+@pytest.mark.ac("AC-30.1")
+async def test_renovacion_justo_a_los_5_minutos(monkeypatch: pytest.MonkeyPatch) -> None:
+    emitido = datetime.now(UTC).replace(microsecond=0)
+    token = emitir_token_invitado(INVITADO, ahora=emitido)
+    antes, justo = _peticion(token), _peticion(token)
+    monkeypatch.setattr(
+        seguridad, "_ahora", lambda: emitido + RENOVAR_PASE_TRAS - timedelta(seconds=1)
+    )
+    await invitado_actual(antes)
+    assert seguridad._RENOVAR not in antes.scope.get("state", {})
+    monkeypatch.setattr(seguridad, "_ahora", lambda: emitido + RENOVAR_PASE_TRAS)
+    await invitado_actual(justo)
+    assert seguridad._RENOVAR in justo.scope["state"]
