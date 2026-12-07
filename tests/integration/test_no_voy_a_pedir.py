@@ -11,16 +11,28 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncIterator
+from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 import pytest
 from httpx import AsyncClient
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
-from app.db.models import Comanda, ComandaOrden, Mesa, OrdenPersonal, Platillo
+from app.core.errores import ErrorCarta
+from app.db.models import (
+    Comanda,
+    ComandaOrden,
+    Mesa,
+    OrdenPersonal,
+    PersonalRestaurante,
+    Platillo,
+    Restaurante,
+    SesionGrupal,
+)
+from app.services import ciclo, orden
 from app.services import comanda as servicio_comanda
-from app.services import orden
+from tests.ciclo_pruebas import de_personal
 from tests.comanda_pruebas import (
     MesaReal,
     agregar,
@@ -33,7 +45,9 @@ from tests.comanda_pruebas import (
     no_voy_a_pedir,
     pedir_y_confirmar,
 )
+from tests.conftest import Fabrica
 from tests.invitado_pruebas import P, con_token
+from tests.orden_pruebas import comensal, poner_miembro
 
 
 async def _estado(cliente: AsyncClient, token: str) -> dict[str, object]:
@@ -272,3 +286,181 @@ async def test_no_voy_a_pedir_y_la_ultima_confirmacion_a_la_vez_dejan_una_comand
             )
         ).all()
     assert [tuple(c) for c in comandas] == [(1, 2)]
+
+
+# ---------------------------------------------------------------------------
+# Ronda de revisión de la maestra (A1, B1, C1, C2, C3)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.ac("AC-11.5")
+async def test_no_voy_a_pedir_cuenta_como_actividad_de_la_mesa(
+    sesion: AsyncSession, mesa: Mesa
+) -> None:
+    ana = await comensal(sesion, mesa)
+    futuro = datetime.now(UTC) + timedelta(hours=1)
+    await orden.no_voy_a_pedir(sesion, ana, ahora=futuro)
+    g = await sesion.scalar(
+        select(SesionGrupal)
+        .where(SesionGrupal.id == ana.sesion_id)
+        .execution_options(populate_existing=True)
+    )
+    assert g is not None and g.ultima_actividad_en == futuro
+
+
+@pytest.mark.ac("AC-11.5")
+async def test_no_voy_a_pedir_espera_a_quien_inserta_hijos_de_la_sesion(
+    mesa_real: MesaReal,
+) -> None:
+    """Dos conexiones: A tiene la sesión `FOR KEY SHARE` (como el INSERT de una orden, por la
+    FK); B dice «No voy a pedir», pide `FOR UPDATE` y debe esperar. Con `FOR NO KEY UPDATE` no
+    esperaría."""
+    ana = await mesa_real.comensal()
+    carla = await mesa_real.comensal()
+    await mesa_real.agregar(ana)
+    await mesa_real.confirmar(ana)
+    async with mesa_real.fabrica() as a:
+        await a.execute(
+            text("SELECT 1 FROM sesion_grupal WHERE id = :s FOR KEY SHARE"),
+            {"s": ana.sesion_id},
+        )
+        tarea = asyncio.ensure_future(mesa_real.no_voy_a_pedir(carla))
+        hecho, _ = await asyncio.wait({tarea}, timeout=1.5)
+        assert not hecho, "no esperó al FOR KEY SHARE: no toma FOR UPDATE"
+        await a.rollback()
+    await asyncio.wait_for(tarea, 10)
+
+
+@pytest.mark.ac("AC-11.5")
+async def test_dos_no_voy_a_pedir_a_la_vez_del_ultimo_par_dejan_una_comanda(
+    mesa_real: MesaReal,
+) -> None:
+    ana = await mesa_real.comensal()
+    beto = await mesa_real.comensal()
+    carla = await mesa_real.comensal()
+    await mesa_real.agregar(ana)
+    await mesa_real.confirmar(ana)
+    resultados = await asyncio.gather(
+        mesa_real.no_voy_a_pedir(beto), mesa_real.no_voy_a_pedir(carla), return_exceptions=True
+    )
+    assert not [r for r in resultados if isinstance(r, BaseException)], resultados
+    async with mesa_real.fabrica() as s:
+        comandas = (
+            await s.execute(
+                select(Comanda.secuencia, Comanda.num_comensales).where(
+                    Comanda.sesion_id == ana.sesion_id
+                )
+            )
+        ).all()
+    assert [tuple(c) for c in comandas] == [(1, 1)]
+
+
+@pytest.fixture
+async def marisol(fabrica_personal: Fabrica, restaurante: Restaurante) -> ciclo.AutorPersonal:
+    persona: PersonalRestaurante = await fabrica_personal(restaurante, nombre="Marisol")
+    return de_personal(persona.id)
+
+
+async def _ordenes_por_estado(sesion: AsyncSession, sesion_id: UUID) -> list[str]:
+    return sorted(
+        (
+            await sesion.scalars(
+                select(OrdenPersonal.estado)
+                .where(OrdenPersonal.sesion_id == sesion_id)
+                .execution_options(populate_existing=True)
+            )
+        ).all()
+    )
+
+
+@pytest.mark.ac("AC-11.5")
+async def test_si_todos_dijeron_que_no_cerrar_las_cuentas_no_deja_ordenes_vivas(
+    sesion: AsyncSession, mesa: Mesa, marisol: ciclo.AutorPersonal
+) -> None:
+    """Revisión B1: dos «No voy a pedir» y el personal cierra las cuentas: las órdenes vacías
+    pasan a `cerrada` (ninguna queda `confirmada`) y, al reabrir una cuenta, ese comensal
+    vuelve sin orden viva, no «listo»."""
+    restaurante_id = mesa.restaurante_id
+    ana, beto = [await comensal(sesion, mesa) for _ in range(2)]
+    for invitado in (ana, beto):
+        await orden.no_voy_a_pedir(sesion, invitado)
+    cerradas = await ciclo.cerrar_cuentas_de_la_mesa(sesion, restaurante_id, ana.sesion_id, marisol)
+    assert cerradas == 2
+    assert await _ordenes_por_estado(sesion, ana.sesion_id) == ["cerrada", "cerrada"]
+    await ciclo.reabrir_cuenta(sesion, restaurante_id, ana.sesion_id, ana.miembro_id, marisol)
+    assert (await orden.mi_orden(sesion, ana)) is None
+
+
+@pytest.mark.ac("AC-11.5")
+async def test_cerrar_mi_cuenta_tras_no_voy_a_pedir_cierra_la_orden_vacia(
+    sesion: AsyncSession, mesa: Mesa
+) -> None:
+    ana, _beto = [await comensal(sesion, mesa) for _ in range(2)]
+    await orden.no_voy_a_pedir(sesion, ana)
+    await ciclo.cerrar_mi_cuenta(sesion, ana)
+    assert await _ordenes_por_estado(sesion, ana.sesion_id) == ["cerrada"]
+
+
+@pytest.mark.ac("AC-11.5")
+async def test_retirado_o_flotante_no_dice_no_voy_a_pedir_y_sesion_cerrada_es_410(
+    sesion: AsyncSession, mesa: Mesa
+) -> None:
+    ana, beto, carla = [await comensal(sesion, mesa) for _ in range(3)]
+    await poner_miembro(sesion, ana.miembro_id, "retirado")
+    await poner_miembro(sesion, beto.miembro_id, "flotante")
+    for invitado in (ana, beto):
+        with pytest.raises(ErrorCarta) as error:
+            await orden.no_voy_a_pedir(sesion, invitado)
+        assert (error.value.http, error.value.codigo) == (403, "FUERA_DE_LA_MESA")
+    await sesion.execute(
+        text("UPDATE sesion_grupal SET estado = 'cerrada', fin = now() WHERE id = :s"),
+        {"s": carla.sesion_id},
+    )
+    await sesion.commit()
+    with pytest.raises(ErrorCarta) as error:
+        await orden.no_voy_a_pedir(sesion, carla)
+    assert (error.value.http, error.value.codigo) == (410, "SESION_CERRADA")
+
+
+@pytest.mark.ac("AC-11.5")
+async def test_la_misma_clave_en_dos_comensales_no_se_cruza(
+    cliente: AsyncClient, mesa: Mesa
+) -> None:
+    ana, beto, _carla = await comensales(cliente, mesa.codigo_publico, 3)
+    de_ana = await no_voy_a_pedir(cliente, ana, clave="misma")
+    de_beto = await no_voy_a_pedir(cliente, beto, clave="misma")
+    assert de_beto.status_code == 200, de_beto.text
+    assert "idempotent-replay" not in de_beto.headers
+    assert de_beto.json()["id"] != de_ana.json()["id"]
+
+
+@pytest.mark.ac("AC-11.2", "AC-11.5")
+async def test_confirmar_tras_no_voy_a_pedir_devuelve_la_orden_sin_cambios(
+    cliente: AsyncClient, mesa: Mesa
+) -> None:
+    """Revisión C3: confirmar es «estoy listo» y ya lo está: 200 sin cambios, no 409
+    `ORDEN_VACIA` (que es para mandar una orden vacía que se arma)."""
+    ana, _beto = await comensales(cliente, mesa.codigo_publico, 2)
+    dicho = await no_voy_a_pedir(cliente, ana)
+    otra = await confirmar(cliente, ana)
+    assert otra.status_code == 200, otra.text
+    cuerpo = otra.json()
+    assert (cuerpo["id"], cuerpo["estado"], cuerpo["items"]) == (
+        dicho.json()["id"],
+        "confirmada",
+        [],
+    )
+
+
+@pytest.mark.ac("AC-11.5")
+async def test_al_terminar_la_sesion_las_ordenes_vacias_confirmadas_se_cierran(
+    sesion: AsyncSession, mesa: Mesa
+) -> None:
+    """Revisión B1, cierre en lote (`_terminar`, la inactividad): `cerrar_ordenes_armando`
+    también cierra las confirmadas sin ítems vigentes."""
+    ana, beto = [await comensal(sesion, mesa) for _ in range(2)]
+    for invitado in (ana, beto):
+        await orden.no_voy_a_pedir(sesion, invitado)
+    assert await orden.cerrar_ordenes_armando(sesion, [ana.sesion_id]) == 0
+    await sesion.commit()
+    assert await _ordenes_por_estado(sesion, ana.sesion_id) == ["cerrada", "cerrada"]

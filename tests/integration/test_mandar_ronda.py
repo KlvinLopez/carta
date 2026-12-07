@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncIterator, Awaitable
+from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 import pytest
@@ -26,13 +27,15 @@ from app.db.models import (
     PersonalRestaurante,
     Platillo,
     Restaurante,
+    SesionGrupal,
 )
 from app.services import ciclo, orden
+from app.services import sesion as servicio_sesion
 from tests.ciclo_pruebas import de_personal, marcas
 from tests.comanda_pruebas import MesaReal, comandas_de, mesa_confirmada
 from tests.conftest import Fabrica
 from tests.fabricas import hash_de_pin_de_prueba
-from tests.orden_pruebas import comensal
+from tests.orden_pruebas import comensal, poner_miembro
 
 
 async def _codigo(promesa: Awaitable[object]) -> str:
@@ -225,3 +228,142 @@ async def test_mandar_la_ronda_y_la_ultima_confirmacion_a_la_vez_no_repiten_secu
     assert len(filas) == len({f[1] for f in filas}) == 2  # cada orden en una sola comanda
     if secuencias == [1]:  # la confirmación ganó: la ronda salió completa y mandar no halló nada
         assert resultados[1] == "SIN_ORDENES_CONFIRMADAS"
+
+
+# ---------------------------------------------------------------------------
+# Ronda de revisión de la maestra (A1, C1, C2)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.ac("AC-11.5")
+async def test_una_orden_confirmada_con_todos_sus_items_cancelados_no_entra_en_la_comanda(
+    sesion: AsyncSession, mesa: Mesa, platillo: Platillo, marisol: ciclo.AutorPersonal
+) -> None:
+    ana, carla = [await comensal(sesion, mesa) for _ in range(2)]
+    await orden.agregar(sesion, ana, platillo.id)
+    await orden.agregar(sesion, carla, platillo.id)
+    await orden.confirmar(sesion, ana)
+    await sesion.execute(
+        text(
+            "UPDATE item_orden SET estado = 'cancelado_personal', cancelado_en = now(), "
+            "cancelado_por_personal_id = :p WHERE orden_id IN "
+            "(SELECT id FROM orden_personal WHERE miembro_id = :m)"
+        ),
+        {"p": marisol.personal_id, "m": ana.miembro_id},
+    )
+    await sesion.commit()
+    cid = (await orden.confirmar(sesion, carla)).comanda_id
+    assert cid is not None
+    assert await _de_la_comanda(sesion, cid) == {carla.miembro_id}
+
+
+@pytest.mark.ac("AC-12.6")
+async def test_mandar_la_ronda_cuenta_como_actividad_de_la_mesa(
+    sesion: AsyncSession, mesa: Mesa, platillo: Platillo, marisol: ciclo.AutorPersonal
+) -> None:
+    ana = await comensal(sesion, mesa)
+    await orden.agregar(sesion, ana, platillo.id)
+    await orden.confirmar(sesion, ana)
+    beto = await comensal(sesion, mesa)
+    carla = await comensal(sesion, mesa)
+    await orden.agregar(sesion, beto, platillo.id)
+    await orden.agregar(sesion, carla, platillo.id)
+    await orden.confirmar(sesion, carla)
+    futuro = datetime.now(UTC) + timedelta(hours=1)
+    await ciclo.mandar_ronda(sesion, mesa.restaurante_id, ana.sesion_id, marisol, ahora=futuro)
+    g = await sesion.scalar(
+        select(SesionGrupal)
+        .where(SesionGrupal.id == ana.sesion_id)
+        .execution_options(populate_existing=True)
+    )
+    assert g is not None and g.ultima_actividad_en == futuro
+
+
+@pytest.mark.ac("AC-12.6")
+async def test_mandar_la_ronda_no_incluye_a_un_retirado(
+    sesion: AsyncSession, mesa: Mesa, platillo: Platillo, marisol: ciclo.AutorPersonal
+) -> None:
+    ana, beto, carla = [await comensal(sesion, mesa) for _ in range(3)]
+    for invitado in (ana, beto, carla):
+        await orden.agregar(sesion, invitado, platillo.id)
+    await orden.confirmar(sesion, ana)
+    await orden.confirmar(sesion, beto)
+    await poner_miembro(sesion, beto.miembro_id, "retirado")
+    cid = await ciclo.mandar_ronda(sesion, mesa.restaurante_id, ana.sesion_id, marisol)
+    assert await _de_la_comanda(sesion, cid) == {ana.miembro_id}
+
+
+@pytest.mark.ac("AC-12.6")
+async def test_mandar_la_ronda_invalida_la_foto_del_sondeo(
+    sesion: AsyncSession, mesa: Mesa, platillo: Platillo, marisol: ciclo.AutorPersonal
+) -> None:
+    ana, beto = [await comensal(sesion, mesa) for _ in range(2)]
+    for invitado in (ana, beto):
+        await orden.agregar(sesion, invitado, platillo.id)
+    await orden.confirmar(sesion, ana)
+    antes = servicio_sesion.cache_estados.generacion(ana.sesion_id)
+    await ciclo.mandar_ronda(sesion, mesa.restaurante_id, ana.sesion_id, marisol)
+    assert servicio_sesion.cache_estados.generacion(ana.sesion_id) > antes
+
+
+@pytest.mark.ac("AC-12.6")
+async def test_la_sesion_viva_de_otro_restaurante_es_404(
+    sesion: AsyncSession,
+    mesa: Mesa,
+    platillo: Platillo,
+    marisol: ciclo.AutorPersonal,
+    fabrica_restaurante: Fabrica,
+    fabrica_mesa: Fabrica,
+    fabrica_platillo: Fabrica,
+    fabrica_categoria: Fabrica,
+) -> None:
+    """Marisol, de A, con el `restaurante_id` de A y una sesión viva y válida de B: 404."""
+    restaurante_a = mesa.restaurante_id
+    otro: Restaurante = await fabrica_restaurante()
+    mesa_b: Mesa = await fabrica_mesa(otro)
+    platillo_b: Platillo = await fabrica_platillo(otro, await fabrica_categoria(otro))
+    pid_b = platillo_b.id
+    luis = await comensal(sesion, mesa_b)
+    await comensal(sesion, mesa_b)  # todavía arma: la ronda de B no ha salido
+    await orden.agregar(sesion, luis, pid_b)
+    await orden.confirmar(sesion, luis)
+    assert await _codigo(ciclo.mandar_ronda(sesion, restaurante_a, luis.sesion_id, marisol)) == (
+        "404 SESION_NO_ENCONTRADA"
+    )
+    assert await comandas_de(sesion, luis.sesion_id) == []
+
+
+@pytest.mark.ac("AC-12.6")
+async def test_mandar_la_ronda_dos_veces_a_la_vez_crea_una_sola_comanda(
+    mesa_real: MesaReal,
+) -> None:
+    ana = await mesa_real.comensal()
+    beto = await mesa_real.comensal()
+    await mesa_real.agregar(ana)
+    await mesa_real.confirmar(ana)
+    await mesa_real.agregar(beto)
+    async with mesa_real.fabrica() as s:
+        persona = PersonalRestaurante(
+            restaurante_id=mesa_real.restaurante_id,
+            nombre="Marisol",
+            pin_hash=hash_de_pin_de_prueba(),
+        )
+        s.add(persona)
+        await s.commit()
+        autor = de_personal(persona.id)
+
+    async def mandar() -> object:
+        async with mesa_real.fabrica() as s:
+            try:
+                return await ciclo.mandar_ronda(s, mesa_real.restaurante_id, ana.sesion_id, autor)
+            except ErrorCarta as error:
+                return error.codigo
+
+    resultados = await asyncio.gather(mandar(), mandar(), return_exceptions=True)
+    assert "SIN_ORDENES_CONFIRMADAS" in resultados, resultados
+    assert sum(isinstance(r, UUID) for r in resultados) == 1, resultados
+    async with mesa_real.fabrica() as s:
+        secuencias = (
+            await s.scalars(select(Comanda.secuencia).where(Comanda.sesion_id == ana.sesion_id))
+        ).all()
+    assert list(secuencias) == [1]

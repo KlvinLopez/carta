@@ -260,9 +260,23 @@ async def _resolver_pendientes(
     momento: datetime,
 ) -> None:
     """La orden que se arma: sin ítems se cierra; con ítems, «confirmar» la congela (y entra en
-    la ronda) y «descartar» borra lo que nunca se confirmó; sin decisión, 409 (AC-29.3)."""
+    la ronda) y «descartar» borra lo que nunca se confirmó; sin decisión, 409 (AC-29.3).
+
+    Una orden **confirmada sin ítems vigentes** («No voy a pedir», AC-11.5, o una con todo
+    cancelado por el personal) también se cierra (`cerrada`, sigue `bloqueada`, sin borrar
+    nada: un ítem cancelado es historia). Se elige `cerrada` y no `enviada` porque esa ronda
+    no salió: lo que cierra la orden es la cuenta, como a la que se arma. Si no, quedaba viva
+    para siempre (revisión B1 de T-3.23) y, al reabrir la cuenta, el comensal volvía «listo»
+    con una orden vacía bloqueada."""
     orden = await servicio_orden.orden_viva(sesion, miembro.id)  # `FOR UPDATE` (paso 3)
-    if orden is None or orden.estado != "armando":
+    if orden is None:
+        return
+    if orden.estado == "confirmada":
+        if not await servicio_orden.tiene_items_vigentes(sesion, orden.id):
+            orden.estado = "cerrada"  # sigue `bloqueada` (`ck_orden_bloqueada_coherente`)
+            await sesion.flush()
+        return
+    if orden.estado != "armando":
         return
     vigentes = await sesion.scalar(
         select(ItemOrden.id)

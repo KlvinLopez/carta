@@ -919,7 +919,16 @@ async def _ordenes_con_items(sesion: AsyncSession, orden_ids: Sequence[UUID]) ->
     )
 
 
+async def tiene_items_vigentes(sesion: AsyncSession, orden_id: UUID) -> bool:
+    return bool(await _ordenes_con_items(sesion, [orden_id]))
+
+
 async def _hubo_comanda(sesion: AsyncSession, sesion_id: UUID) -> bool:
+    """Si la sesión ya tiene alguna comanda: decide la ronda 1 (AC-11.5, AC-29.2). Cuenta
+    **cualquier** comanda, `cancelada` incluida. Hoy nada escribe `cancelada`; la tarea que la
+    escriba decide si una mesa cuya única comanda se canceló sigue en la ronda 1 (si no se
+    cambia aquí, daría `RONDA_YA_ENVIADA` y trataría lo siguiente como ronda ≥ 2; revisión C4
+    de T-3.23, fila en 04 §11)."""
     return (
         await sesion.scalar(select(Comanda.id).where(Comanda.sesion_id == sesion_id).limit(1))
     ) is not None
@@ -1066,9 +1075,25 @@ async def cerrar_ordenes_armando(sesion: AsyncSession, sesion_ids: Sequence[UUID
     y la orden pasa a `cerrada` con `bloqueada` en la misma sentencia
     (`ck_orden_bloqueada_coherente`). Así una orden `cerrada` nunca suma a la cuenta
     (`consumo_por_miembro` cuenta las cerradas). Quien llama tiene el candado de cada sesión (o
-    las acaba de cerrar). No confirma; regresa cuántas cerró."""
+    las acaba de cerrar). Cierra también las confirmadas sin ítems vigentes (no cuentan en lo
+    que regresa). No confirma; regresa cuántas que se armaban cerró."""
     if not sesion_ids:
         return 0
+    # Las confirmadas sin ítems vigentes («No voy a pedir», o todo cancelado por el personal)
+    # dejan de estar vivas: `cerrada`, sin borrar nada (revisión B1 de T-3.23).
+    vigentes = select(ItemOrden.id).where(
+        ItemOrden.orden_id == OrdenPersonal.id, ItemOrden.estado == "vigente"
+    )
+    await sesion.execute(
+        update(OrdenPersonal)
+        .where(
+            OrdenPersonal.sesion_id.in_(sesion_ids),
+            OrdenPersonal.estado == "confirmada",
+            ~vigentes.exists(),
+        )
+        .values(estado="cerrada")
+        .execution_options(synchronize_session=False)
+    )
     armando = (
         select(OrdenPersonal.id)
         .where(OrdenPersonal.sesion_id.in_(sesion_ids), OrdenPersonal.estado == "armando")
@@ -1111,8 +1136,10 @@ async def confirmar(
     ítems vigentes (AC-11.2); 409 `PLATILLO_NO_DISPONIBLE` con `detalles.item_ids` si un platillo
     salió del menú o se agotó; pone los precios vigentes (`refrescar_precios`, AC-10.4) y
     congela: `estado = 'confirmada'` y `bloqueada` en la **misma** sentencia
-    (`ck_orden_bloqueada_coherente`). Una orden ya confirmada se devuelve tal cual (200); sin
-    orden viva, 409 `SESION_YA_ENVIADA` si la última ya salió en una comanda.
+    (`ck_orden_bloqueada_coherente`). Una orden ya confirmada se devuelve tal cual (200),
+    también la confirmada vacía de «No voy a pedir» (revisión C3 de T-3.23: confirmar es «estoy
+    listo» y ya lo está; `ORDEN_VACIA` es para quien intenta mandar una orden vacía que se arma,
+    AC-11.2); sin orden viva, 409 `SESION_YA_ENVIADA` si la última ya salió en una comanda.
 
     Con `clave` (`Idempotency-Key`): una clave ya usada por este miembro devuelve la respuesta
     guardada sin tocar nada, aunque la cuenta se haya cerrado entre tanto
