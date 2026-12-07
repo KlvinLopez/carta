@@ -38,7 +38,7 @@ Todas las respuestas de error usan la misma envoltura. Nunca se devuelven trazas
 | 403 | Credencial válida, acción no permitida | `ORDEN_BLOQUEADA`, `FUERA_DE_LA_MESA` (el token es válido, pero el personal quitó al comensal de la mesa o perdió su lugar: `retirado` o `flotante`, AC-31.1; no es 401 para que el teléfono no vuelva a entrar solo), `LINEA_NO_PERMITIDA` (una navegación o una petición de otro sitio a una línea de avisos, T-3.20), `ORIGEN_NO_PERMITIDO` (una escritura a `/op` con `Sec-Fetch-Site` distinto de `same-origin` o un `Origin` que no es `https://{DOMINIO}`: `SameSite=Lax` no frena otro subdominio del mismo sitio; T-3.4) |
 | 404 | No existe **o** no es visible para quien pregunta | `MESA_NO_ENCONTRADA`, `RECURSO_NO_ENCONTRADO` |
 | 408 | El cliente no terminó de enviar el cuerpo dentro del plazo (subidas) | `SUBIDA_INCOMPLETA` |
-| 409 | Conflicto de estado | `SESION_YA_ENVIADA`, `ORDEN_VACIA`, `CUENTA_CERRADA` (la cuenta del comensal, o la de toda la mesa, ya se cerró: no se agrega ni se cambia nada, INV-11 extendida, AC-29.3), `REPARTO_INCONSISTENTE` (las partes de un cargo pasan del 100 %; `detalles.item_id` lo nombra), `PENDIENTES_SIN_CONFIRMAR`, `CUENTA_ABIERTA`, `PAGO_YA_VALIDADO`, `MESA_PAGADA`, `MESA_CON_PENDIENTES` (`detalles` dice qué falta: comandas, cuentas sin pagar, flotantes, cargos sin responsable; también al liberar sin el permiso con una ronda sin servir, con `detalles.comandas`), `CARGOS_SIN_PAGAR`, `SESION_NO_VIGENTE` (la sesión que el personal ve ya no es la viva, ADR-017) (ciclo de la mesa, T-3.8), `CODIGOS_CAMBIADOS` (un código de mesa cambió mientras se preparaba el PDF), `MESA_INACTIVA`, `IMPORTACION_EN_CURSO` (ya hay importaciones pendientes o procesándose para el restaurante) |
+| 409 | Conflicto de estado | `SESION_YA_ENVIADA`, `ORDEN_VACIA`, `RONDA_YA_ENVIADA` y `ORDEN_CON_PLATILLOS` («No voy a pedir», T-3.23), `SIN_ORDENES_CONFIRMADAS` (mandar la ronda sin ninguna orden confirmada con platillos, T-3.23), `CUENTA_CERRADA` (la cuenta del comensal, o la de toda la mesa, ya se cerró: no se agrega ni se cambia nada, INV-11 extendida, AC-29.3), `REPARTO_INCONSISTENTE` (las partes de un cargo pasan del 100 %; `detalles.item_id` lo nombra), `PENDIENTES_SIN_CONFIRMAR`, `CUENTA_ABIERTA`, `PAGO_YA_VALIDADO`, `MESA_PAGADA`, `MESA_CON_PENDIENTES` (`detalles` dice qué falta: comandas, cuentas sin pagar, flotantes, cargos sin responsable; también al liberar sin el permiso con una ronda sin servir, con `detalles.comandas`), `CARGOS_SIN_PAGAR`, `SESION_NO_VIGENTE` (la sesión que el personal ve ya no es la viva, ADR-017) (ciclo de la mesa, T-3.8), `CODIGOS_CAMBIADOS` (un código de mesa cambió mientras se preparaba el PDF), `MESA_INACTIVA`, `IMPORTACION_EN_CURSO` (ya hay importaciones pendientes o procesándose para el restaurante) |
 | 413 | Archivo demasiado grande | `ARCHIVO_EXCEDE_LIMITE` |
 | 415 | Tipo de contenido no soportado (por contenido, no por extensión ni `Content-Type`) | `TIPO_NO_SOPORTADO` |
 | 422 | Validación del payload (Pydantic) o de negocio | `PAYLOAD_INVALIDO`, `PRECIO_INVALIDO`, `ALIAS_NO_PERMITIDO`, `TOTAL_FUERA_DE_RANGO` (la cuenta de un comensal pasaría de 2 000 000 000 centavos: al agregar, subir una cantidad o confirmar con precios vigentes, y al cerrar o cambiar la propina; T-3.8) |
@@ -168,6 +168,15 @@ Confirma la orden (precios vigentes congelados, `bloqueada`), marca al miembro c
 
 #### `POST /p/orden/deshacer`
 Sólo mientras la orden no salió en una comanda: vuelve a `armando`. 409 `SESION_YA_ENVIADA` si ya salió, 409 `ORDEN_VACIA` si no hay orden. **Cubre:** AC-11.3.
+
+#### `POST /p/orden/no-voy-a-pedir`
+«No voy a pedir» en la primera ronda (T-3.23): sólo mientras la mesa no haya enviado ninguna comanda y la orden del comensal no tenga ítems vigentes. Se guarda como una orden **confirmada vacía**: cuenta como lista en «N de M listos» y para la ronda 1, `POST /p/orden/deshacer` la revierte, no entra en la comanda (al salir la ronda pasa a `enviada` sin fila en `comanda_orden`) y, si todos están listos y nadie tiene ítems, no se crea comanda. Si con esto la ronda queda completa sale la comanda con las órdenes que tienen ítems. Servicio: `app/services/orden.py`.
+**Cabecera:** `Idempotency-Key`, con la semántica de `confirmar` (ámbito propio).
+**Respuesta 200:** `MiOrden` sin ítems, con `estado` `confirmada` (o `enviada` si con ella salió la comanda).
+**Errores:** 403 `FUERA_DE_LA_MESA`, 409 `RONDA_YA_ENVIADA` (la mesa ya mandó una comanda), 409 `ORDEN_CON_PLATILLOS` (la orden tiene ítems vigentes), 409 `CUENTA_CERRADA`, 410 `SESION_CERRADA`.
+**Cubre:** AC-11.2 (enmienda), AC-11.5.
+
+**Mandar la ronda (personal, AC-12.6):** el servicio es `ciclo.mandar_ronda` (T-3.23); la ruta la monta T-3.11. Crea la comanda con las órdenes confirmadas con ítems sin esperar a quien arma; sin ninguna, 409 `SIN_ORDENES_CONFIRMADAS`.
 
 ---
 
@@ -322,7 +331,7 @@ Quita la foto del platillo y vuelve a la ilustración de su categoría (`imagen_
 | US-04, US-05, US-06 | `GET /p/menu` (filtro y búsqueda en cliente) |
 | US-07, US-08, US-09 | `GET /p/platillos/{id}`, `GET /p/sesion`, `POST /p/eventos` |
 | US-10 | `POST|PATCH|DELETE /p/orden/items` |
-| US-11 | `POST /p/orden/confirmar`, `POST /p/orden/deshacer` |
+| US-11 | `POST /p/orden/confirmar`, `POST /p/orden/deshacer`, `POST /p/orden/no-voy-a-pedir` |
 | US-12 | `POST /p/orden/confirmar`, `POST /p/llamar-mesero` |
 | US-13, US-14 | `POST /op/dispositivo/activar`, `GET /op/comandas`, `POST /op/comandas/{id}/atender`, `POST /op/llamadas/{id}/atender`, `POST /admin/restaurantes/{rid}/dispositivos`, `DELETE /admin/dispositivos/{id}` |
 | US-15 | Firebase + `operador_restaurante` en todo `/admin/**`; `GET /admin/restaurantes` |

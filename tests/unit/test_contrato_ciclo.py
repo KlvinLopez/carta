@@ -66,6 +66,7 @@ CONTRATO_FASE_3 = [
     ("delete", f"{P}/orden/items/{{item_id}}", "MiOrden"),
     ("post", f"{P}/orden/confirmar", "MiOrden"),
     ("post", f"{P}/orden/deshacer", "MiOrden"),
+    ("post", f"{P}/orden/no-voy-a-pedir", "MiOrden"),
     ("post", f"{P}/llamar-mesero", "LlamadaRespuesta"),
     ("get", f"{P}/cuenta", "CuentaComensal"),
     ("post", f"{P}/cuenta/cerrar", "CuentaComensal"),

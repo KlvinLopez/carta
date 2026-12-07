@@ -437,6 +437,36 @@ async def cerrar_cuentas_de_la_mesa(
 
 
 # ---------------------------------------------------------------------------
+# Mandar la ronda (AC-12.6, T-3.23; la ruta la monta T-3.11)
+# ---------------------------------------------------------------------------
+
+
+async def mandar_ronda(
+    sesion: AsyncSession,
+    restaurante_id: UUID,
+    sesion_id: UUID,
+    autor: AutorPersonal,
+    *,
+    ahora: datetime | None = None,
+) -> UUID:
+    """El personal manda la ronda de la mesa que ve (AC-12.6, respaldo de AC-11.5): bajo el
+    `FOR UPDATE` de la sesión crea la comanda con las órdenes confirmadas con ítems, con su
+    marca y el autor; las que se arman se quedan para la ronda siguiente. 404 si la sesión es
+    de otro restaurante, 409 `SESION_NO_VIGENTE` si ya no es la viva y 409
+    `SIN_ORDENES_CONFIRMADAS` sin ninguna confirmada con ítems (nunca una comanda vacía).
+    Regresa el id de la comanda. Confirma."""
+    momento = _ahora(ahora)
+    try:
+        grupal = await _del_personal(sesion, restaurante_id, sesion_id, autor)
+        comanda = await servicio_orden.mandar_ronda(sesion, grupal, ahora=momento, autor=autor)
+        comanda_id = comanda.id
+    except BaseException:
+        await sesion.rollback()
+        raise
+    return await _confirmar_y_avisar(sesion, sesion_id, comanda_id)
+
+
+# ---------------------------------------------------------------------------
 # Propina declarada y «ya pagué» (AC-29.7, AC-37.8)
 # ---------------------------------------------------------------------------
 
