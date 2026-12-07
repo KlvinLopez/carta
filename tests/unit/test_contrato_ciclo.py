@@ -20,11 +20,14 @@ from typing import Any
 
 import pytest
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.db.models import Mesa, Restaurante
 from app.main import app
+from tests import fabricas
 from tests.invitado_pruebas import con_token, entrar
+from tests.personal_pruebas import cabecera_de
 
 P, OP, A = "/api/v1/p", "/api/v1/op", "/api/v1/admin"
 R = "/restaurantes/{rid}"
@@ -359,6 +362,21 @@ def _llenar(ruta: str) -> str:
     return re.sub(r"\{(\w+)\}", lambda m: "la-ceiba" if m.group(1) == "slug" else UUID_X, ruta)
 
 
+# Las de `/op` que implementó T-3.4 (`app/api/operacion/piso.py`).
+RUTAS_OP_T34 = {
+    f"{OP}/personal/{{slug}}",
+    f"{OP}/entrar",
+    f"{OP}/salir",
+    f"{OP}/eventos",
+    f"{OP}/mesas",
+    f"{OP}/mesas/{{mesa_id}}",
+    f"{OP}/comandas",
+    f"{OP}/platillos",
+    f"{OP}/platillos/{{platillo_id}}/disponible",
+    f"{OP}/resumen",
+    *(f"{OP}{r}" for _, r, _ in ACCIONES_PISO),
+}
+
 RUTAS_DE_CONTRATO = [
     (m, r)
     for m, r, _ in CONTRATO_FASE_3
@@ -368,6 +386,7 @@ RUTAS_DE_CONTRATO = [
     and r != f"{P}/llamar-mesero"  # T-3.3
     and r not in {f"{P}/solicitud", f"{P}/mesa/salir"}  # T-3.10
     and not r.startswith(f"{P}/cuenta")  # T-3.8
+    and r not in RUTAS_OP_T34  # T-3.4
 ]
 
 
@@ -376,8 +395,6 @@ RUTAS_DE_CONTRATO = [
 # ejemplo con un cuerpo bueno pasaría desapercibida. Un esquema de entrada nuevo sin su cuerpo
 # aquí rompe `test_cada_cuerpo_de_la_fase_tiene_su_ejemplo_valido`.
 CUERPOS_VALIDOS: dict[str, dict[str, Any]] = {
-    "EntrarPersonal": {"slug": "la-ceiba", "personal_id": UUID_X, "pin": "1234"},
-    "DisponibleCuerpo": {"disponible": False},
     "SobreSesion": {"sesion_id": UUID_X},
     "LiberarMesa": {"sesion_id": UUID_X, "con_cargos": True},
     "EntradaMesa": {"sesion_id": UUID_X, "cerrada": True},
@@ -420,14 +437,12 @@ def entorno(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> 
 async def test_sin_credencial_ninguna_ruta_de_contrato_responde_datos(
     cliente: AsyncClient, entorno: str
 ) -> None:
-    """Con un cuerpo válido: el comensal y el dueño, 401; `/op` (sin cookie del personal hasta
-    T-3.4), el 404 de una ruta inexistente. Nunca 422 ni 2xx."""
+    """Con un cuerpo válido y sin credencial: 401 en las tres audiencias (en `/op`, desde que
+    T-3.4 puso la cookie del personal). Nunca 404, 422 ni 2xx."""
     for metodo, ruta in RUTAS_DE_CONTRATO:
         respuesta = await cliente.request(metodo, _llenar(ruta), json=_cuerpo(metodo, ruta))
-        esperado = 404 if ruta.startswith(OP) else 401
-        assert respuesta.status_code == esperado, (entorno, metodo, ruta, respuesta.text)
-        codigo = "RECURSO_NO_ENCONTRADO" if esperado == 404 else "SIN_CREDENCIAL"
-        assert respuesta.json()["error"]["codigo"] == codigo
+        assert respuesta.status_code == 401, (entorno, metodo, ruta, respuesta.text)
+        assert respuesta.json()["error"]["codigo"] == "SIN_CREDENCIAL"
 
 
 async def test_con_credencial_una_ruta_de_contrato_es_un_404(
@@ -436,16 +451,23 @@ async def test_con_credencial_una_ruta_de_contrato_es_un_404(
     restaurante: Restaurante,
     mesa: Mesa,
     cabecera_operador: dict[str, str],
+    sesion: AsyncSession,
 ) -> None:
-    """Con la cookie del comensal o el token del dueño (y su propio restaurante) y un cuerpo
-    válido, el mismo 404 que una ruta que no existe: nada de datos de ejemplo, en ningún
-    entorno."""
+    """Con la cookie del comensal, la del personal o el token del dueño (y su propio
+    restaurante) y un cuerpo válido, el mismo 404 que una ruta que no existe: nada de datos de
+    ejemplo, en ningún entorno."""
     _, token = await entrar(cliente, mesa.codigo_publico)
     assert token is not None
+    del_personal = await cabecera_de(sesion, await fabricas.crear_personal(sesion, restaurante))
     for metodo, ruta in RUTAS_DE_CONTRATO:
         if ruta == f"{A}/eventos":
             continue  # abre con el pase de línea, que no existe todavía: 401 (arriba)
-        cabeceras = con_token(token) if ruta.startswith(P) else cabecera_operador
+        if ruta.startswith(P):
+            cabeceras = con_token(token)
+        elif ruta.startswith(OP):
+            cabeceras = del_personal
+        else:
+            cabeceras = cabecera_operador
         url = _llenar(ruta).replace(f"/restaurantes/{UUID_X}", f"/restaurantes/{restaurante.id}")
         respuesta = await cliente.request(
             metodo, url, json=_cuerpo(metodo, ruta), headers=cabeceras

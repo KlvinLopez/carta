@@ -63,8 +63,9 @@ async def salir_de_la_mesa(
     invitado: Invitado = Depends(invitado_actual),
     sesion: AsyncSession = Depends(get_db_session),
 ) -> Response:
-    """Salir de la mesa (AC-34.4): sin cargos validados sin pagar, el comensal suelta su lugar
-    y puede escanear otra mesa. 409 `CARGOS_SIN_PAGAR` (`detalles.restaurante.nombre`: «habla
-    con La Ceiba») si los tiene; 410 si la mesa ya se cerró. Repetirlo no cambia nada."""
+    """Salir de la mesa (AC-34.4): sin cargos validados sin pagar ni platillos suyos en una
+    comanda que el personal aún no sirve, el comensal suelta su lugar y puede escanear otra
+    mesa. 409 `CARGOS_SIN_PAGAR` (`detalles.restaurante.nombre`: «habla con La Ceiba») si los
+    tiene; 410 si la mesa ya se cerró. Repetirlo no cambia nada."""
     await servicio.salir(sesion, invitado)
     return Response(status_code=204, headers={"Cache-Control": SIN_CACHE})

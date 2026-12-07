@@ -1,37 +1,28 @@
 """Rutas de contrato del personal de la Fase 3 (T-3.0; ver `app/api/contrato.py`).
 
-La cookie `carta_personal` la pone T-3.4: hasta entonces toda ruta de `/op` responde el 404 de
-una ruta que no existe. `ACCIONES_MESA` es la misma lista que el panel del dueño monta bajo
-`/admin/restaurantes/{rid}/pedidos` (T-3.7): mismas acciones y cuerpos, otra autenticación.
+Las de T-3.4 ya son reales (`piso.py`). Las que quedan responden el 404 de una ruta que no
+existe **después** de la cookie del personal (`personal_actual`: 401 sin ella), con el límite
+de tasa y el tope de cuerpo de `/op` (`limites.RutaOp`). `ACCIONES_MESA` es la misma lista que
+el panel del dueño monta bajo `/admin/restaurantes/{rid}/pedidos` (T-3.7): mismas acciones y
+cuerpos, otra autenticación.
 """
 
-from typing import Annotated, Literal
+from fastapi import APIRouter
 
-from fastapi import APIRouter, Query
-
-from app.api.admin.subidas import ruta_con_tope
-from app.api.contrato import PLAZO_CUERPO, TOPE_CUERPO, RutaDeContrato, registrar
-from app.schemas.linea import MensajeLinea
+from app.api.contrato import RutaDeContrato, registrar
+from app.api.operacion.dependencias import personal_actual
+from app.api.operacion.limites import RutaOp
 from app.schemas.personal_op import (
     ComandaOp,
-    ComandasOp,
-    DisponibleCuerpo,
     EntradaMesa,
-    EntrarPersonal,
     LiberarMesa,
     LlamadaOp,
     MesaDetalleOp,
-    MesasOp,
     PasarCuenta,
-    PersonalDelRestaurante,
-    PlatilloOp,
-    ResumenTurno,
-    SesionPersonal,
     SobreSesion,
 )
 
-ERRORES_OP = (401, 404, 409, 413, 422, 429)
-MAX_BUSQUEDA = 80
+ERRORES_OP = (401, 403, 404, 409, 413, 422, 429)
 
 
 def _accion(
@@ -42,7 +33,8 @@ def _accion(
     )
 
 
-# Comandas y llamadas (T-3.4): también las usa el dueño desde su panel.
+# Comandas y llamadas: en `/op` son reales (T-3.4, `piso.py`); el panel del dueño las monta
+# todavía como contrato bajo `/admin/restaurantes/{rid}/pedidos` (T-3.7).
 ACCIONES_PISO = [
     RutaDeContrato(
         "post",
@@ -145,92 +137,9 @@ ACCIONES_MESA = [
     ),
 ]
 
-RUTAS_PERSONAL = [
-    RutaDeContrato(
-        "get",
-        "/personal/{slug}",
-        "T-3.4",
-        "Nombres activos para la pantalla de entrada (sin PIN)",
-        respuesta=PersonalDelRestaurante,
-        errores=(404, 429),
-    ),
-    RutaDeContrato(
-        "post",
-        "/entrar",
-        "T-3.4",
-        "Entrar (o cambiar de persona) con PIN; cookie de 12 h",
-        cuerpo=EntrarPersonal,
-        respuesta=SesionPersonal,
-        errores=(401, 404, 422, 429),
-    ),
-    RutaDeContrato("post", "/salir", "T-3.4", "Salir", estado=204, errores=(401,)),
-    RutaDeContrato(
-        "get",
-        "/eventos",
-        "T-3.4",
-        "Línea de avisos del restaurante (`text/event-stream`)",
-        respuesta=MensajeLinea,
-        eventos=True,
-        errores=(401, 404, 429),
-    ),
-    RutaDeContrato(
-        "get",
-        "/mesas",
-        "T-3.4",
-        "Mesas con su estado, tiempos y hora de la última acción",
-        respuesta=MesasOp,
-        etag=True,
-        errores=(401, 404, 429),
-    ),
-    RutaDeContrato(
-        "get",
-        "/mesas/{mesa_id}",
-        "T-3.4",
-        "Detalle de una mesa: comensales, cuentas, comandas",
-        respuesta=MesaDetalleOp,
-        errores=(401, 404, 429),
-    ),
-    RutaDeContrato(
-        "get",
-        "/comandas",
-        "T-3.4",
-        "Comandas y llamadas pendientes",
-        respuesta=ComandasOp,
-        etag=True,
-        errores=(401, 404, 429),
-        consulta={"estado": Literal["abierta", "atendida", "servida"] | None},
-    ),
-    *ACCIONES_PISO,
-    RutaDeContrato(
-        "get",
-        "/platillos",
-        "T-3.4",
-        "Búsqueda rápida de platillos para «Agotado»",
-        respuesta=list[PlatilloOp],
-        errores=(401, 404, 429),
-        consulta={"q": Annotated[str | None, Query(max_length=MAX_BUSQUEDA)]},
-    ),
-    RutaDeContrato(
-        "post",
-        "/platillos/{platillo_id}/disponible",
-        "T-3.4",
-        "Marcar agotado o de vuelta",
-        cuerpo=DisponibleCuerpo,
-        respuesta=PlatilloOp,
-        errores=ERRORES_OP,
-    ),
-    RutaDeContrato(
-        "get",
-        "/resumen",
-        "T-3.4",
-        "Resumen del turno (capitán)",
-        respuesta=ResumenTurno,
-        errores=(401, 404, 429),
-    ),
-    *ACCIONES_MESA,
-]
+RUTAS_PERSONAL = [*ACCIONES_MESA]
 
 # Todos sus cuerpos miden menos de 1 KB: el tope corta por `Content-Length` sin leer (413) y el
 # *chunked* al pasarlo (ronda de revisión de T-3.0, B4). Mismo tope que el comensal.
-router = APIRouter(route_class=ruta_con_tope(TOPE_CUERPO, PLAZO_CUERPO))
-registrar(router, RUTAS_PERSONAL)
+router = APIRouter(route_class=RutaOp)
+registrar(router, RUTAS_PERSONAL, dependencias=[personal_actual])

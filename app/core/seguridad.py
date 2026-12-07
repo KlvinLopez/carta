@@ -1,5 +1,5 @@
-"""Credenciales de la API. Hoy, el token del comensal (invitado, T-2.1); el del personal lo
-añade el carril G en la Fase 3 (T-3.4) en este mismo módulo.
+"""Credenciales de la API: el token del comensal (invitado, T-2.1), el de la solicitud de
+entrada (T-3.10) y el del personal (T-3.4).
 
 **Token de invitado** (ADR-003, 04_API_Spec §1.1, AC-01.2): JWT HS256 firmado con
 `SECRET_KEY`, 6 h (`INVITADO_VIGENCIA_HORAS`), en la cookie `carta_invitado`
@@ -211,4 +211,122 @@ def poner_cookie_solicitud(
         secure=True,
         httponly=True,
         samesite="lax",
+    )
+
+
+# ---------------------------------------------------------------------------
+# Personal (T-3.4, ADR-013, AC-26.3)
+# ---------------------------------------------------------------------------
+
+COOKIE_PERSONAL = "carta_personal"
+RUTA_COOKIE_PERSONAL = "/api/v1/op"
+AUDIENCIA_PERSONAL = "carta:personal"
+VIGENCIA_PERSONAL = timedelta(hours=12)
+
+
+@dataclass(frozen=True)
+class CredencialPersonal:
+    """Lo que afirma la cookie `carta_personal`, ya verificado (firma, audiencia y vigencia).
+
+    `emitida_en` es la hora **de la base** (`clock_timestamp()`) al entrar, con microsegundos:
+    la cookie vale sólo si no es anterior al sello `sesiones_desde` de la persona (nota de
+    T-1.6). Ni el rol ni el nombre viajan en el token: se leen de la fila en cada petición."""
+
+    personal_id: UUID
+    restaurante_id: UUID
+    emitida_en: datetime
+
+
+def _microsegundos(momento: datetime) -> int:
+    delta = momento - datetime(1970, 1, 1, tzinfo=UTC)
+    return (delta.days * 86_400 + delta.seconds) * 1_000_000 + delta.microseconds
+
+
+def emitir_token_personal(credencial: CredencialPersonal) -> str:
+    """JWT HS256 de 12 h. `emi` guarda `emitida_en` en microsegundos enteros (`iat` sólo
+    tiene segundos y una cookie emitida justo después de un cambio de PIN se rechazaría)."""
+    emitida = credencial.emitida_en
+    carga: dict[str, Any] = {
+        "iss": EMISOR,
+        "aud": AUDIENCIA_PERSONAL,
+        "sub": str(credencial.personal_id),
+        "rid": str(credencial.restaurante_id),
+        "emi": _microsegundos(emitida),
+        # `iat` con el reloj de esta réplica, no con el de la base: PyJWT rechaza un `iat`
+        # futuro y la base puede ir adelantada (revisión de T-3.4, B4). El sello va en `emi`.
+        "iat": int(min(emitida, _ahora()).timestamp()),
+        "exp": int((emitida + VIGENCIA_PERSONAL).timestamp()),
+    }
+    return jwt.encode(carga, settings.SECRET_KEY, algorithm=settings.JWT_ALGORITMO)
+
+
+def _personal_invalido() -> ErrorCarta:
+    return ErrorCarta("TOKEN_INVALIDO", "Tu acceso no es válido; vuelve a entrar con tu PIN.", 401)
+
+
+def verificar_token_personal(token: str) -> CredencialPersonal:
+    """La credencial del token, o `ErrorCarta` 401. Un token de invitado o de solicitud (otra
+    audiencia) no pasa, ni al revés."""
+    if not token or len(token) > LARGO_MAXIMO_TOKEN:
+        raise _personal_invalido()
+    try:
+        carga = jwt.decode(
+            token,
+            settings.SECRET_KEY,
+            algorithms=[settings.JWT_ALGORITMO],
+            audience=AUDIENCIA_PERSONAL,
+            issuer=EMISOR,
+            options={"require": ["exp", "iat", "iss", "aud", "sub", "rid", "emi"]},
+        )
+    except jwt.ExpiredSignatureError as error:
+        raise ErrorCarta(
+            "TOKEN_EXPIRADO", "Tu turno venció; vuelve a entrar con tu PIN.", 401
+        ) from error
+    except jwt.PyJWTError as error:
+        raise _personal_invalido() from error
+    try:
+        emi = carga["emi"]
+        if not isinstance(emi, int) or isinstance(emi, bool):
+            raise TypeError("emi")
+        return CredencialPersonal(
+            personal_id=UUID(str(carga["sub"])),
+            restaurante_id=UUID(str(carga["rid"])),
+            emitida_en=datetime(1970, 1, 1, tzinfo=UTC) + timedelta(microseconds=emi),
+        )
+    except (ValueError, TypeError, OverflowError) as error:
+        raise _personal_invalido() from error
+
+
+def token_personal_de_peticion(request: Request) -> str | None:
+    return request.cookies.get(COOKIE_PERSONAL) or None
+
+
+def credencial_personal_opcional(request: Request) -> CredencialPersonal | None:
+    """La credencial si la cookie es válida (sólo firma, sin la base); `None` si no. Para el
+    cubo del límite de tasa de `/op`."""
+    token = token_personal_de_peticion(request)
+    if token is None:
+        return None
+    try:
+        return verificar_token_personal(token)
+    except ErrorCarta:
+        return None
+
+
+def poner_cookie_personal(response: Response, token: str) -> None:
+    """`Set-Cookie` del personal: `HttpOnly; Secure; SameSite=Lax; Path=/api/v1/op`, 12 h."""
+    response.set_cookie(
+        COOKIE_PERSONAL,
+        token,
+        max_age=int(VIGENCIA_PERSONAL.total_seconds()),
+        path=RUTA_COOKIE_PERSONAL,
+        secure=True,
+        httponly=True,
+        samesite="lax",
+    )
+
+
+def borrar_cookie_personal(response: Response) -> None:
+    response.delete_cookie(
+        COOKIE_PERSONAL, path=RUTA_COOKIE_PERSONAL, secure=True, httponly=True, samesite="lax"
     )

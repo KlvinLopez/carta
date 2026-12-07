@@ -96,10 +96,13 @@ class Mensaje:
 
 @dataclass
 class LineaCruda:
-    """`GET /p/sesion/eventos` contra la aplicación ASGI, mensaje a mensaje."""
+    """`GET /p/sesion/eventos` (o, con `ruta` y `cookie`, otra línea: `/op/eventos` de T-3.4)
+    contra la aplicación ASGI, mensaje a mensaje."""
 
     token: str | None
     cabeceras: dict[str, str] = field(default_factory=dict)
+    ruta: str = RUTA_LINEA
+    cookie: str = COOKIE_INVITADO
     estado: int | None = None
     cabeceras_respuesta: dict[str, str] = field(default_factory=dict)
     cuerpo: bytes = b""
@@ -113,7 +116,7 @@ class LineaCruda:
     async def abrir(self) -> LineaCruda:
         crudas = [(b"host", b"pruebas")]
         if self.token:
-            crudas.append((b"cookie", f"{COOKIE_INVITADO}={self.token}".encode()))
+            crudas.append((b"cookie", f"{self.cookie}={self.token}".encode()))
         crudas += [(k.lower().encode(), v.encode()) for k, v in self.cabeceras.items()]
         scope = {
             "type": "http",
@@ -121,8 +124,8 @@ class LineaCruda:
             "http_version": "1.1",
             "method": "GET",
             "scheme": "http",
-            "path": RUTA_LINEA,
-            "raw_path": RUTA_LINEA.encode(),
+            "path": self.ruta,
+            "raw_path": self.ruta.encode(),
             "query_string": b"",
             "root_path": "",
             "headers": crudas,
