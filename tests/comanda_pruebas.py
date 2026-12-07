@@ -49,6 +49,13 @@ async def confirmar(cliente: AsyncClient, token: str, clave: str | None = None) 
     return await cliente.post(f"{P}/orden/confirmar", headers=cabeceras)
 
 
+async def no_voy_a_pedir(cliente: AsyncClient, token: str, clave: str | None = None) -> Response:
+    cabeceras = con_token(token)
+    if clave is not None:
+        cabeceras["Idempotency-Key"] = clave
+    return await cliente.post(f"{P}/orden/no-voy-a-pedir", headers=cabeceras)
+
+
 async def deshacer(cliente: AsyncClient, token: str) -> Response:
     return await cliente.post(f"{P}/orden/deshacer", headers=con_token(token))
 
@@ -96,6 +103,10 @@ class MesaReal:
     async def confirmar(self, invitado: Invitado, clave: str | None = None) -> orden.Confirmacion:
         async with self.fabrica() as s:
             return await orden.confirmar(s, invitado, clave=clave)
+
+    async def no_voy_a_pedir(self, invitado: Invitado) -> orden.Confirmacion:
+        async with self.fabrica() as s:
+            return await orden.no_voy_a_pedir(s, invitado)
 
 
 @asynccontextmanager
@@ -181,8 +192,9 @@ async def borrar_restaurante(fabrica: async_sessionmaker[AsyncSession], rid: UUI
         # Las claves de idempotencia no cuelgan del restaurante: se borran por sus miembros.
         await s.execute(
             text(
-                "DELETE FROM clave_idempotencia WHERE ambito IN (SELECT 'orden_confirmar:' || "
-                "m.id FROM miembro_sesion m JOIN sesion_grupal g ON g.id = m.sesion_id "
+                "DELETE FROM clave_idempotencia WHERE ambito IN (SELECT op || ':' || m.id "
+                "FROM miembro_sesion m JOIN sesion_grupal g ON g.id = m.sesion_id, "
+                "unnest(ARRAY['orden_confirmar', 'orden_no_pedir']) AS op "
                 "WHERE g.restaurante_id = :r)"
             ),
             {"r": rid},

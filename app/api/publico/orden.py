@@ -5,7 +5,7 @@ lógica vive en `app.services.orden` (protocolo de candados en su docstring); aq
 cabeceras y la forma de la respuesta. Ninguna respuesta se guarda en el navegador ni en el borde
 (`Cache-Control: private, no-store`).
 
-`POST /orden/confirmar` acepta `Idempotency-Key` (04_API_Spec §1.3): una repetición con la misma
+`POST /orden/confirmar` y `POST /orden/no-voy-a-pedir` (T-3.23) aceptan `Idempotency-Key` (04_API_Spec §1.3): una repetición con la misma
 clave devuelve la respuesta original con `Idempotent-Replay: true` (`app.core.idempotencia`). Una
 clave de más de 200 caracteres es 422 (la declara el contrato); a la base sólo llega su SHA-256.
 """
@@ -35,6 +35,21 @@ router = APIRouter(route_class=RutaComensal)
 
 ERRORES_ITEMS = errores(401, 403, 404, 409, 410)
 ERRORES_CONFIRMAR = errores(401, 403, 409, 410)
+
+ClaveIdempotencia = Annotated[
+    str | None,
+    Header(
+        alias="Idempotency-Key",
+        max_length=MAX_IDEMPOTENCY_KEY,
+        description=(
+            "Una clave por intento, por comensal. Mientras sea una de sus tres últimas y tenga "
+            "menos de 24 h, repetirla devuelve la respuesta guardada (con "
+            "`Idempotent-Replay: true`) aunque la orden haya cambiado después, por ejemplo "
+            "tras deshacer, y no cambia nada; pasado eso se trata como una petición nueva. Usa "
+            "una clave nueva tras deshacer o editar."
+        ),
+    ),
+]
 
 
 def _mi_orden(orden: OrdenDeMiembro, response: Response) -> MiOrden:
@@ -125,20 +140,7 @@ async def quitar_item(
 async def confirmar(
     invitado: Invitado = Depends(invitado_actual),
     sesion: AsyncSession = Depends(get_db_session),
-    idempotency_key: Annotated[
-        str | None,
-        Header(
-            alias="Idempotency-Key",
-            max_length=MAX_IDEMPOTENCY_KEY,
-            description=(
-                "Una clave por intento de confirmar, por comensal. Mientras sea una de sus tres "
-                "últimas y tenga menos de 24 h, repetirla devuelve la respuesta guardada (con "
-                "`Idempotent-Replay: true`) aunque la orden haya cambiado después, por ejemplo "
-                "tras deshacer, y no confirma nada; pasado eso se trata como una petición "
-                "nueva. Usa una clave nueva tras deshacer o editar."
-            ),
-        ),
-    ] = None,
+    idempotency_key: ClaveIdempotencia = None,
 ) -> Response:
     """Confirma la orden: precios vigentes congelados (AC-10.4, AC-11.1), miembro `listo`; si con
     eso todos los que piden en la ronda están listos, crea la comanda de la mesa y la sesión
@@ -147,12 +149,46 @@ async def confirmar(
     o `PLATILLO_NO_DISPONIBLE` (`detalles.item_ids`); 403 `FUERA_DE_LA_MESA`; 409
     `CUENTA_CERRADA`; 410 `SESION_CERRADA`; 422 `TOTAL_FUERA_DE_RANGO` si con los precios
     vigentes la cuenta pasa del tope (T-3.8)."""
-    clave = idempotency_key or None
-    resultado = await servicio.confirmar(sesion, invitado, clave=clave)
+    resultado = await servicio.confirmar(sesion, invitado, clave=idempotency_key or None)
+    return _confirmacion(resultado)
+
+
+def _confirmacion(resultado: servicio.Confirmacion) -> Response:
     cabeceras = {"Cache-Control": SIN_CACHE}
     if resultado.repetida:
         cabeceras[idempotencia.CABECERA_REPETICION] = "true"
     return JSONResponse(resultado.cuerpo, headers=cabeceras)
+
+
+@router.post(
+    "/orden/no-voy-a-pedir",
+    response_model=MiOrden,
+    summary="«No voy a pedir» en la primera ronda (`Idempotency-Key`): cuento como listo",
+    responses={
+        200: {
+            "description": (
+                "Mi orden confirmada y vacía (`estado = confirmada`, sin ítems): cuento como "
+                "listo. `enviada` si con esto salió la comanda de los demás (mi orden no entra "
+                "en ella). Una repetición con la misma `Idempotency-Key` trae la cabecera "
+                "`Idempotent-Replay: true` y el cuerpo original."
+            )
+        },
+        **ERRORES_CONFIRMAR,
+    },
+)
+async def no_voy_a_pedir(
+    invitado: Invitado = Depends(invitado_actual),
+    sesion: AsyncSession = Depends(get_db_session),
+    idempotency_key: ClaveIdempotencia = None,
+) -> Response:
+    """Sólo mientras la mesa no haya enviado ninguna comanda y mi orden no tenga ítems
+    (AC-11.5): cuento como listo en «N de M listos» y para la ronda 1; `POST /orden/deshacer`
+    lo revierte (AC-11.3). Si con esto todos están listos sale la comanda con las órdenes que
+    tienen ítems; si nadie pidió nada, no hay comanda. 409 `RONDA_YA_ENVIADA` (la mesa ya mandó
+    una comanda), `ORDEN_CON_PLATILLOS` (mi orden tiene ítems: se quitan o se confirma) o
+    `CUENTA_CERRADA`; 403 `FUERA_DE_LA_MESA`; 410 `SESION_CERRADA`."""
+    resultado = await servicio.no_voy_a_pedir(sesion, invitado, clave=idempotency_key or None)
+    return _confirmacion(resultado)
 
 
 @router.post(

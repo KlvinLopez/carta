@@ -329,6 +329,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/p/orden/no-voy-a-pedir": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * «No voy a pedir» en la primera ronda (`Idempotency-Key`): cuento como listo
+         * @description Sólo mientras la mesa no haya enviado ninguna comanda y mi orden no tenga ítems
+         *     (AC-11.5): cuento como listo en «N de M listos» y para la ronda 1; `POST /orden/deshacer`
+         *     lo revierte (AC-11.3). Si con esto todos están listos sale la comanda con las órdenes que
+         *     tienen ítems; si nadie pidió nada, no hay comanda. 409 `RONDA_YA_ENVIADA` (la mesa ya mandó
+         *     una comanda), `ORDEN_CON_PLATILLOS` (mi orden tiene ítems: se quitan o se confirma) o
+         *     `CUENTA_CERRADA`; 403 `FUERA_DE_LA_MESA`; 410 `SESION_CERRADA`.
+         */
+        post: operations["no_voy_a_pedir_api_v1_p_orden_no_voy_a_pedir_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/p/orden/deshacer": {
         parameters: {
             query?: never;
@@ -5225,7 +5250,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description Una clave por intento de confirmar, por comensal. Mientras sea una de sus tres últimas y tenga menos de 24 h, repetirla devuelve la respuesta guardada (con `Idempotent-Replay: true`) aunque la orden haya cambiado después, por ejemplo tras deshacer, y no confirma nada; pasado eso se trata como una petición nueva. Usa una clave nueva tras deshacer o editar. */
+                /** @description Una clave por intento, por comensal. Mientras sea una de sus tres últimas y tenga menos de 24 h, repetirla devuelve la respuesta guardada (con `Idempotent-Replay: true`) aunque la orden haya cambiado después, por ejemplo tras deshacer, y no cambia nada; pasado eso se trata como una petición nueva. Usa una clave nueva tras deshacer o editar. */
                 "Idempotency-Key"?: string | null;
             };
             path?: never;
@@ -5234,6 +5259,110 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description La orden confirmada (o `enviada`, si con ella salió la comanda) con `cambios_de_precio`. Una repetición con la misma `Idempotency-Key` trae la cabecera `Idempotent-Replay: true` y el cuerpo original. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MiOrden"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Falta la credencial o expiró */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Choca con el estado actual */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description La sesión de la mesa ya se cerró (`SESION_CERRADA`): vuelve a escanear el QR */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+        };
+    };
+    no_voy_a_pedir_api_v1_p_orden_no_voy_a_pedir_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Una clave por intento, por comensal. Mientras sea una de sus tres últimas y tenga menos de 24 h, repetirla devuelve la respuesta guardada (con `Idempotent-Replay: true`) aunque la orden haya cambiado después, por ejemplo tras deshacer, y no cambia nada; pasado eso se trata como una petición nueva. Usa una clave nueva tras deshacer o editar. */
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Mi orden confirmada y vacía (`estado = confirmada`, sin ítems): cuento como listo. `enviada` si con esto salió la comanda de los demás (mi orden no entra en ella). Una repetición con la misma `Idempotency-Key` trae la cabecera `Idempotent-Replay: true` y el cuerpo original. */
             200: {
                 headers: {
                     [name: string]: unknown;
