@@ -30,7 +30,7 @@ describe('alerta sonora', () => {
     alerta.sonar();
     expect(crearContexto).not.toHaveBeenCalled();
     expect(osciladores).toHaveLength(0);
-    document.dispatchEvent(new Event('pointerdown'));
+    document.dispatchEvent(new Event('pointerup'));
     expect(crearContexto).toHaveBeenCalledTimes(1);
     expect(ctx.resume).toHaveBeenCalled();
     await Promise.resolve();
@@ -38,7 +38,7 @@ describe('alerta sonora', () => {
     expect(osciladores).toHaveLength(2);
     expect(osciladores[0]!.start).toHaveBeenCalled();
     // Un segundo toque no crea otro contexto.
-    document.dispatchEvent(new Event('pointerdown'));
+    document.dispatchEvent(new Event('pointerup'));
     expect(crearContexto).toHaveBeenCalledTimes(1);
     alerta.soltar();
   });
@@ -47,7 +47,7 @@ describe('alerta sonora', () => {
   it('si iOS dejó el contexto suspendido o interrumpido, lo reanuda antes de sonar', async () => {
     const { ctx, osciladores } = contextoFalso();
     const alerta = crearAlerta({ crearContexto: () => ctx });
-    document.dispatchEvent(new Event('pointerdown'));
+    document.dispatchEvent(new Event('pointerup'));
     await Promise.resolve();
     for (const estado of ['suspended', 'interrupted']) {
       ctx.state = estado;
@@ -62,6 +62,49 @@ describe('alerta sonora', () => {
       expect(osciladores).toHaveLength(antes + 2);
     }
     alerta.soltar();
+  });
+
+  // @ac AC-13.2
+  it('un pointerdown solo no crea el contexto; pointerup, touchend, click o keydown sí', () => {
+    for (const gesto of ['pointerup', 'touchend', 'click', 'keydown']) {
+      const { ctx } = contextoFalso();
+      const crearContexto = vi.fn(() => ctx);
+      const alerta = crearAlerta({ crearContexto });
+      document.dispatchEvent(new Event('pointerdown'));
+      expect(crearContexto).not.toHaveBeenCalled();
+      document.dispatchEvent(new Event(gesto));
+      expect(crearContexto, gesto).toHaveBeenCalledTimes(1);
+      alerta.soltar();
+    }
+  });
+
+  // @ac AC-13.2
+  it('con el contexto suspendido o interrumpido, el siguiente toque llama a resume dentro del gesto', () => {
+    const { ctx } = contextoFalso();
+    const alerta = crearAlerta({ crearContexto: () => ctx });
+    document.dispatchEvent(new Event('touchend'));
+    for (const estado of ['suspended', 'interrupted']) {
+      ctx.state = estado;
+      ctx.resume.mockClear();
+      document.dispatchEvent(new Event('click'));
+      expect(ctx.resume, estado).toHaveBeenCalledTimes(1);
+    }
+    // Con el contexto sonando, un toque no lo reanuda otra vez.
+    ctx.state = 'running';
+    ctx.resume.mockClear();
+    document.dispatchEvent(new Event('click'));
+    expect(ctx.resume).not.toHaveBeenCalled();
+    alerta.soltar();
+  });
+
+  // @ac AC-13.2
+  it('tras soltar, ningún toque hace nada', () => {
+    const { ctx } = contextoFalso();
+    const crearContexto = vi.fn(() => ctx);
+    const alerta = crearAlerta({ crearContexto });
+    alerta.soltar();
+    for (const gesto of ['pointerup', 'touchend', 'click', 'keydown']) document.dispatchEvent(new Event(gesto));
+    expect(crearContexto).not.toHaveBeenCalled();
   });
 
   it('un navegador sin AudioContext no rompe nada', () => {

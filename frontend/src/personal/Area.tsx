@@ -59,12 +59,12 @@ export function AppPersonal({ servicio, alerta: alertaDada }: PropsApp) {
       />
     );
   }
-  return <Panel key={ciclo} servicio={servicio} alerta={alerta} onSalir={salir} />;
+  return <Panel key={ciclo} slug={slug} servicio={servicio} alerta={alerta} onSalir={salir} />;
 }
 
 type Pestana = 'mesas' | 'turno';
 
-function Panel({ servicio, alerta, onSalir }: { servicio: ServicioOp; alerta: Alerta; onSalir: (motivo: string | null) => void }) {
+function Panel({ slug, servicio, alerta, onSalir }: { slug: string; servicio: ServicioOp; alerta: Alerta; onSalir: (motivo: string | null) => void }) {
   const [pestana, setPestana] = useState<Pestana>('mesas');
   const [agotado, setAgotado] = useState(false);
   const ahora = useAhora();
@@ -72,6 +72,12 @@ function Panel({ servicio, alerta, onSalir }: { servicio: ServicioOp; alerta: Al
   const alFin = useCallback((m: string) => onSalir(MOTIVO_FIN[m] ?? null), [onSalir]);
   const piso = usePiso({ servicio, alerta, alNoAutorizado, alFin });
   const yo = piso.mesas?.yo;
+  // Una cookie de otro restaurante no abre el panel bajo esta URL: se pide el PIN de aquí (la cookie vieja se sustituye).
+  const otroRestaurante = yo !== undefined && yo.restaurante.slug !== slug;
+  useEffect(() => {
+    if (otroRestaurante) onSalir(null);
+  }, [otroRestaurante, onSalir]);
+  if (otroRestaurante) return <Cargando texto="Cargando…" />;
 
   async function cerrarSesion() {
     try {
@@ -145,7 +151,7 @@ function Panel({ servicio, alerta, onSalir }: { servicio: ServicioOp; alerta: Al
         )}
       </header>
       <Routes>
-        <Route index element={pestana === 'turno' && esCapitan ? <Turno servicio={servicio} version={piso.version} alNoAutorizado={alNoAutorizado} /> : <Mesas servicio={servicio} piso={piso} ahora={ahora} />} />
+        <Route index element={pestana === 'turno' && esCapitan ? <Turno servicio={servicio} version={piso.version} alNoAutorizado={alNoAutorizado} /> : <Mesas servicio={servicio} piso={piso} ahora={ahora} alNoAutorizado={alNoAutorizado} />} />
         <Route path="mesa/:mesaId" element={<DetalleMesa servicio={servicio} piso={piso} ahora={ahora} alNoAutorizado={alNoAutorizado} />} />
       </Routes>
       {puedeAgotar && <Agotado servicio={servicio} abierta={agotado} onCerrar={() => setAgotado(false)} alNoAutorizado={alNoAutorizado} />}
