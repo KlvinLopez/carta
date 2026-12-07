@@ -21,6 +21,8 @@ export type AvisoOrden =
   | { tipo: "no_disponible" }
   | { tipo: "credencial" }
   | { tipo: "vacia" }
+  /** «No voy a pedir» con platillos en la orden (409 `ORDEN_CON_PLATILLOS`): se confirman o se quitan. */
+  | { tipo: "con_platillos" }
   | { tipo: "generico" }
   /** AC-10.4: el precio de lo que ya estaba en la orden cambió. */
   | {
@@ -38,6 +40,8 @@ export interface PropsUseOrden {
   almacen?: AlmacenOrden;
   /** El servidor dijo 410: la mesa se cerró. */
   alCerrarse?: () => void;
+  /** El servidor dijo 403 `FUERA_DE_LA_MESA`: el personal ya no lo tiene en la mesa (retirado o flotante). */
+  alSalirDeLaMesa?: () => void;
   /** La mesa ya no vale (cerrada o inexistente, por el canal o por una acción): se borra la copia local. */
   mesaCerrada?: boolean;
 }
@@ -98,6 +102,7 @@ export function useOrden({
   servicio,
   almacen = almacenOrdenLocal,
   alCerrarse,
+  alSalirDeLaMesa,
   mesaCerrada = false,
 }: PropsUseOrden) {
   const [orden, setOrden] = useState<MiOrden | null>(() =>
@@ -145,9 +150,21 @@ export function useOrden({
   const ultimaSesion = useRef<string | null>(sesionId);
   if (sesionId) ultimaSesion.current = sesionId;
   const claveConfirmar = useRef<string | null>(null);
+  /** La clave de «No voy a pedir» es de un intento, como la de confirmar. */
+  const claveNoVoy = useRef<string | null>(null);
+  /** El servidor dijo 409 `RONDA_YA_ENVIADA`: la mesa ya mandó una comanda y «No voy a pedir» ya no va. */
+  const [rondaYaEnviada, setRondaYaEnviada] = useState(false);
   const claveLlamada = useRef<string | null>(null);
   const alCerrarseRef = useRef(alCerrarse);
   alCerrarseRef.current = alCerrarse;
+  /**
+   * La orden ya no es de esta persona (403 `FUERA_DE_LA_MESA` o 410): se enciende con el primero de los dos y se apaga sólo
+   * con una sesión nueva. Encendida, las acciones encoladas no salen, nada se vuelve a pintar ni a guardar en el teléfono y
+   * no se llama a otro callback (el primero en llegar gana).
+   */
+  const terminada = useRef(false);
+  const alSalirDeLaMesaRef = useRef(alSalirDeLaMesa);
+  alSalirDeLaMesaRef.current = alSalirDeLaMesa;
 
   // Otra sesión: lo guardado de la anterior no se carga y se borra.
   useEffect(() => {
@@ -157,12 +174,17 @@ export function useOrden({
     servidorRef.current = guardada;
     setOrden(guardada);
     setAviso(null);
+    setRondaYaEnviada(false);
+    terminada.current = false;
     claveConfirmar.current = null;
+    claveNoVoy.current = null;
   }, [sesionId, almacen]);
 
   // La mesa se cerró (por el canal o por una acción): la copia local, con notas libres, no se queda en el teléfono.
   useEffect(() => {
     if (!mesaCerrada || !ultimaSesion.current) return;
+    // El aviso del canal (o la lectura) ya dijo que no es de esta persona: lo en vuelo y lo encolado no la reviven.
+    terminada.current = true;
     almacen.borrar(ultimaSesion.current);
     servidorRef.current = null;
     setOrden(null);
@@ -170,6 +192,7 @@ export function useOrden({
 
   const poner = useCallback(
     (nueva: MiOrden | null) => {
+      if (terminada.current) return;
       servidorRef.current = nueva;
       setOrden(nueva);
       if (!sesionId) return;
@@ -190,6 +213,7 @@ export function useOrden({
   const canalPendiente = useRef<{ orden: MiOrden | null } | null>(null);
   const aplicarCanal = useCallback(
     (nueva: MiOrden | null) => {
+      if (terminada.current) return;
       const cambios = nueva ? preciosCambiados(ordenRef.current, nueva) : [];
       poner(nueva);
       if (cambios.length > 0) setAviso({ tipo: "precio", cambios });
@@ -212,13 +236,30 @@ export function useOrden({
   const fallar = useCallback(
     (error: unknown, sobrePlatillo = false) => {
       const clase = claseDeError(error);
+      if ((clase === "cerrada" || clase === "fuera_de_la_mesa") && terminada.current) return;
       if (clase === "cerrada") {
+        terminada.current = true;
         if (sesionId) almacen.borrar(sesionId);
         setOrden(null);
         alCerrarseRef.current?.();
         return;
       }
       const codigo = error instanceof ErrorApi ? error.codigo : "";
+      // Retirado o flotante: no es una credencial vencida ni un aviso; la pantalla «ya no estás en la mesa» se encarga.
+      if (clase === "fuera_de_la_mesa") {
+        terminada.current = true;
+        if (sesionId) almacen.borrar(sesionId);
+        servidorRef.current = null;
+        setOrden(null);
+        alSalirDeLaMesaRef.current?.();
+        return;
+      }
+      // La mesa ya mandó su primera comanda: «No voy a pedir» desaparece, sin mostrarlo como error (AC-11.5).
+      if (codigo === "RONDA_YA_ENVIADA") {
+        setRondaYaEnviada(true);
+        setAviso(null);
+        return;
+      }
       // La orden ya salió en una comanda (se perdió la respuesta de confirmar y se reintentó): no es un error. Se
       // borra la copia local y el canal pinta el estado de la ronda.
       if (codigo === "SESION_YA_ENVIADA") {
@@ -231,8 +272,8 @@ export function useOrden({
       if (clase === "sin_conexion") setAviso({ tipo: "sin_conexion" });
       else if (clase === "limite") setAviso({ tipo: "limite" });
       else if (clase === "credencial") setAviso({ tipo: "credencial" });
-      else if (codigo === "ORDEN_BLOQUEADA" || codigo === "FUERA_DE_LA_MESA")
-        setAviso({ tipo: "bloqueada" });
+      else if (codigo === "ORDEN_CON_PLATILLOS") setAviso({ tipo: "con_platillos" });
+      else if (codigo === "ORDEN_BLOQUEADA") setAviso({ tipo: "bloqueada" });
       else if (codigo === "CUENTA_CERRADA")
         setAviso({ tipo: "cuenta_cerrada" });
       // «Ya no está disponible» vale sólo para acciones sobre un platillo o un ítem; un 404 de confirmar, deshacer o
@@ -261,8 +302,13 @@ export function useOrden({
       if (optimista) setOrden(optimista);
       const turno = cola.current.then(async () => {
         try {
+          if (terminada.current) return false; // ya no es de esta persona: nada sale al servidor
           const nueva = await llamar();
-          if (reinicia) claveConfirmar.current = null;
+          if (terminada.current) return false; // se enteró mientras esperaba: ni se pinta ni se guarda
+          if (reinicia) {
+            claveConfirmar.current = null;
+            claveNoVoy.current = null;
+          }
           const cambios = preciosCambiados(servidorRef.current, nueva);
           servidorRef.current = nueva;
           if (enVuelo.current === 1) {
@@ -271,6 +317,7 @@ export function useOrden({
           }
           return true;
         } catch (error) {
+          if (terminada.current) return false;
           alFallar?.(error);
           if (enVuelo.current === 1) setOrden(servidorRef.current);
           fallar(error, sobrePlatillo);
@@ -360,6 +407,23 @@ export function useOrden({
     return ok;
   }, [accion, servicio]);
 
+  /** «No voy a pedir» (AC-11.5): confirma una orden vacía; cuenta como lista en la ronda 1. */
+  const noVoyAPedir = useCallback(async () => {
+    claveNoVoy.current ??= nuevaClave();
+    const clave = claveNoVoy.current;
+    setEnCierre((n) => n + 1);
+    const ok = await accion(() => servicio.noVoyAPedir(clave), undefined, {
+      reinicia: false,
+      // Sólo un fallo transitorio conserva la clave: un 4xx definitivo es otro intento en el siguiente toque.
+      alFallar: (error) => {
+        if (!esTransitorio(error)) claveNoVoy.current = null;
+      },
+    });
+    setEnCierre((n) => n - 1);
+    if (ok) claveNoVoy.current = null;
+    return ok;
+  }, [accion, servicio]);
+
   const deshacer = useCallback(async () => {
     setEnCierre((n) => n + 1);
     try {
@@ -381,6 +445,7 @@ export function useOrden({
   }, [llamadaHasta, setLlamadaHasta]);
 
   const llamarMesero = useCallback(async () => {
+    if (terminada.current) return false; // ya no es de esta persona: nada sale al servidor
     claveLlamada.current ??= nuevaClave();
     try {
       await servicio.llamarMesero(claveLlamada.current);
@@ -427,6 +492,8 @@ export function useOrden({
     cambiar,
     quitar,
     confirmar,
+    noVoyAPedir,
+    rondaYaEnviada,
     deshacer,
     llamarMesero,
     segundosDeLlamada,

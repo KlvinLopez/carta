@@ -6,7 +6,9 @@ import { vi } from 'vitest';
 import { CODIGO_SEMILLA, crearServicioEntradaSimulado, type OpcionesEntradaSimulado } from '../../mocks/servicioEntradaSimulado';
 import { crearServicioMenuSimulado } from '../../mocks/servicioMenuComensalSimulado';
 import { crearServicioPlatilloSimulado } from '../../mocks/servicioPlatilloSimulado';
+import { crearServicioCuentaSimulado, type OpcionesCuentaSimulado } from '../../mocks/servicioCuentaSimulado';
 import { crearServicioOrdenSimulado, type OpcionesOrdenSimulado } from '../../mocks/servicioOrdenSimulado';
+import { crearAlmacenPropina, type AlmacenPropina } from '../cuenta/propina';
 import { almacenEnMemoria, analiticaFalsa } from '../menu/utilesPrueba';
 import { SesionMesa } from '../SesionMesa';
 import { crearAlmacenOrden } from './almacenOrden';
@@ -17,12 +19,38 @@ export const avanzar = (ms: number) =>
   });
 
 /** La mesa completa: entrada y canal simulados (línea normal), menú, detalle, orden y almacén en `localStorage`. */
+/** Un almacén de propina por defecto en memoria (el de `localStorage` sirve igual; éste no se pisa entre pruebas). */
+export function almacenPropinaEnMemoria(inicial: number | null = null): AlmacenPropina {
+  const datos = new Map<string, string>();
+  if (inicial !== null) datos.set('carta:propina:v1', JSON.stringify({ v: 1, porcentaje: inicial }));
+  const almacen = {
+    getItem: (k: string) => datos.get(k) ?? null,
+    setItem: (k: string, v: string) => void datos.set(k, v),
+    removeItem: (k: string) => void datos.delete(k),
+  } as unknown as Storage;
+  return crearAlmacenPropina(() => almacen);
+}
+
 export async function montarMesa(
   ruta = `/m/${CODIGO_SEMILLA}`,
-  opciones: { entrada?: OpcionesEntradaSimulado; orden?: OpcionesOrdenSimulado; esperarMesa?: boolean; sims?: { entrada: ReturnType<typeof crearServicioEntradaSimulado>; orden: ReturnType<typeof crearServicioOrdenSimulado> } } = {},
+  opciones: {
+    entrada?: OpcionesEntradaSimulado;
+    orden?: OpcionesOrdenSimulado;
+    cuenta?: OpcionesCuentaSimulado;
+    /** Porcentaje de propina por defecto guardado en el teléfono; `null` = nunca eligió. */
+    propinaPorDefecto?: number | null;
+    esperarMesa?: boolean;
+    sims?: { entrada: ReturnType<typeof crearServicioEntradaSimulado>; orden: ReturnType<typeof crearServicioOrdenSimulado> };
+  } = {},
 ) {
   const entrada = opciones.sims?.entrada ?? crearServicioEntradaSimulado({ linea: { modo: 'normal' }, ...opciones.entrada });
   const orden = opciones.sims?.orden ?? crearServicioOrdenSimulado({ alCambiar: (o) => entrada.fijarMiOrden(o), ...opciones.orden });
+  // La cuenta cambia el estado del comensal en la mesa (como el servidor: cambia el ETag de su estado y avisa).
+  const cuenta = crearServicioCuentaSimulado({
+    alCambiar: (c) => entrada.fijarFase(c.estado === 'pagada' ? 'pagada' : c.estado === 'cuenta_cerrada' ? 'cuenta_cerrada' : 'armando'),
+    ...opciones.cuenta,
+  });
+  const almacenPropina = almacenPropinaEnMemoria(opciones.propinaPorDefecto ?? null);
   const menu = crearServicioMenuSimulado();
   const platillo = crearServicioPlatilloSimulado();
   const cola = analiticaFalsa();
@@ -39,6 +67,8 @@ export async function montarMesa(
               servicioMenu={menu.servicio}
               servicioPlatillo={platillo.servicio}
               servicioOrden={orden.servicio}
+              servicioCuenta={cuenta.servicio}
+              almacenPropina={almacenPropina}
               almacenOrden={crearAlmacenOrden()}
               analitica={cola.analitica}
               almacenFiltros={almacenEnMemoria().almacen}
@@ -49,7 +79,7 @@ export async function montarMesa(
     </MemoryRouter>,
   );
   if (opciones.esperarMesa !== false) await screen.findByRole('button', { name: /^Mi orden/ });
-  return { entrada, orden, menu, platillo, u, vista };
+  return { entrada, orden, cuenta, almacenPropina, menu, platillo, u, vista };
 }
 
 export async function abrirMiOrden(u: ReturnType<typeof userEvent.setup>) {

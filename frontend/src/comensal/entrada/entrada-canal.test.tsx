@@ -124,9 +124,9 @@ describe('la mesa por el canal de avisos', () => {
   });
 
   // @ac AC-40.4
-  it('retirado al abrir la línea: un solo fin, «La mesa se cerró», sin reentrada ni otra línea', async () => {
+  it('retirado al abrir la línea: un solo fin, «Ya no estás en la mesa», sin reentrada ni otra línea', async () => {
     const { sim } = await montar({ linea: { modo: 'fin_al_abrir', motivoAlAbrir: 'retirado' } });
-    expect(await screen.findByRole('heading', { name: 'La mesa se cerró' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Ya no estás en la mesa' })).toBeInTheDocument();
     await avanzar(5 * 60_000);
     expect(llamadasA(sim, 'entrar')).toHaveLength(1);
     expect(sim.lineas.fuentes).toHaveLength(1);

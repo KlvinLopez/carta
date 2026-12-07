@@ -1,0 +1,149 @@
+/* Mi cuenta, propina y ajustes del comensal (T-3.15). Sin bordes de 1 px, radios ≥ 20 px, áreas táctiles ≥ 44 px, sin estilos en línea. */
+.hoja {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-5);
+  padding-bottom: var(--esp-4);
+}
+.seccion {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-3);
+}
+.subtitulo {
+  margin: 0;
+  font: 400 1.25rem var(--fuente-titulo);
+  color: var(--vino);
+}
+.aviso {
+  margin: 0;
+  padding: var(--esp-3) var(--esp-4);
+  border-radius: var(--radio);
+  background: var(--aviso-tenue);
+  color: var(--aviso);
+}
+.estado,
+.nota {
+  margin: 0;
+  color: var(--carbon-suave);
+}
+.nota {
+  font-size: 0.875rem;
+}
+.exito {
+  margin: 0;
+  color: var(--exito);
+  font-weight: 600;
+}
+.error {
+  margin: 0;
+  color: var(--error);
+}
+.partidas {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fila {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--esp-3);
+  margin: 0;
+}
+.fila > span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.importe {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.cancelada {
+  color: var(--carbon-suave);
+  text-decoration: line-through;
+}
+.totales {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-2);
+  margin: 0;
+  padding: var(--esp-4);
+  border-radius: var(--radio);
+  background: var(--crema-baja);
+}
+.totales dt,
+.totales dd {
+  margin: 0;
+}
+.totales dd {
+  font-weight: 600;
+  text-align: right;
+}
+.granTotal {
+  font: 400 1.5rem var(--fuente-titulo);
+  color: var(--vino);
+}
+.granTotal dd {
+  font-weight: 400;
+}
+.tarjetaMesero {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-3);
+  padding: var(--esp-5);
+  border-radius: var(--radio);
+  background: var(--superficie);
+  box-shadow: var(--sombra-tarjeta, 0 4px 16px rgba(79, 23, 40, 0.08));
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--esp-2);
+}
+.chip {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 var(--esp-4);
+  border: 0;
+  border-radius: var(--radio-pildora);
+  background: var(--crema-baja);
+  color: var(--carbon);
+  font: 600 0.9375rem var(--fuente-cuerpo);
+  cursor: pointer;
+}
+.chip[aria-pressed='true'] {
+  background: var(--gradiente-vino);
+  color: var(--sobre-vino);
+}
+.chip:disabled {
+  opacity: 0.5;
+}
+.otra {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-3);
+}
+.etiqueta {
+  font-size: 0.875rem;
+  color: var(--carbon-suave);
+}
+.campo {
+  min-height: 44px;
+  padding: 0 var(--esp-4);
+  border: 0;
+  border-radius: var(--radio);
+  background: var(--superficie);
+  font: 400 1rem var(--fuente-cuerpo);
+}
+.monto {
+  margin: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .chip {
+    transition: none;
+  }
+}

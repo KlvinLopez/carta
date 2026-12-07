@@ -203,3 +203,9 @@ La CI corre con `ENTORNO=pruebas` y la sesión de agente con `desarrollo`: una p
 1. Saca también la ruta de `RUTAS_DE_CONTRATO` en `tests/unit/test_contrato_ciclo.py` (la suite completa lo avisa con tres fallos `test_con_credencial_una_ruta_de_contrato_es_un_404`; el archivo de la tarea no).
 2. `npm --prefix frontend run sincronizar` falla sin `frontend/node_modules`; con `| tail` el error se pierde y `api.d.ts` queda sin regenerar (la CI `contrato` falla). Corre antes `npm --prefix frontend ci` y comprueba que `git status` muestra **`api.d.ts` y `mocks/openapi.json`** si la ruta cambió sus respuestas.
 
+## Pantallas de entrada y cuenta del comensal (trampas de T-3.15)
+
+1. **Con relojes simulados, el foco al título llega tarde:** `useFocoEnTitulo` corre su efecto de montaje después del primer `userEvent` y le roba el foco al campo (se escribe sólo la primera letra). Tras `findByRole('heading')` y antes de escribir, `await avanzar(10)`.
+2. **Una pantalla de espera sin línea** (la solicitud de entrada; quien espera aún no es miembro) usa `iniciarSondeo` de `compartido/eventos/sondeo.ts`, no `iniciarCanal`; su vitest de pestaña oculta es `sondeo.test.ts`. Un 403 `FUERA_DE_LA_MESA` (lectura, `fin` por `retirado` o acción de orden o cuenta) pasa por `useEntrada.fueraDeLaMesa`: pone la pantalla y detiene el canal.
+3. `frontend/scripts/capturas-comensal.mjs` mide 375×667 y 820×1180 las pantallas `t315-*`; `window.__sim` deja que Playwright haga lo del personal (`responderSolicitud`).
+

@@ -28,6 +28,7 @@ function servicioManual() {
     quitar: crear('quitar') as ServicioOrden['quitar'],
     confirmar: crear('confirmar') as ServicioOrden['confirmar'],
     deshacer: crear('deshacer') as ServicioOrden['deshacer'],
+    noVoyAPedir: crear('noVoyAPedir') as ServicioOrden['noVoyAPedir'],
     llamarMesero: () => Promise.reject(SIN_RED),
   };
   return { servicio, llamadas, de: (metodo: string) => llamadas.filter((l) => l.metodo === metodo) };

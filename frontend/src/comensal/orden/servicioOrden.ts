@@ -28,6 +28,11 @@ export interface ServicioOrden {
   /** `clave` es el `Idempotency-Key`: el mismo valor en cada reintento de la misma confirmación. */
   confirmar(clave: string, signal?: AbortSignal): Promise<MiOrden>;
   deshacer(signal?: AbortSignal): Promise<MiOrden>;
+  /**
+   * «No voy a pedir» (AC-11.5): una orden confirmada y vacía que cuenta como lista en la ronda 1. Sin cuerpo y con
+   * `Idempotency-Key`: la misma respuesta `MiOrden` que confirmar. 409 `RONDA_YA_ENVIADA` o `ORDEN_CON_PLATILLOS`.
+   */
+  noVoyAPedir(clave: string, signal?: AbortSignal): Promise<MiOrden>;
   llamarMesero(clave: string, signal?: AbortSignal): Promise<LlamadaRespuesta>;
 }
 
@@ -94,6 +99,11 @@ export function crearServicioOrden(
         signal,
       }),
     deshacer: (signal) => orden("POST", "/orden/deshacer", { signal }),
+    noVoyAPedir: (clave, signal) =>
+      orden("POST", "/orden/no-voy-a-pedir", {
+        cabeceras: { "Idempotency-Key": clave },
+        signal,
+      }),
     async llamarMesero(clave, signal) {
       return (await pedir("POST", "/llamar-mesero", esLlamada, {
         cabeceras: { "Idempotency-Key": clave },
