@@ -89,7 +89,8 @@ class Settings(BaseSettings):
     # Firma de cookies y tokens
     SECRET_KEY: str = "dev-secret-key"
     JWT_ALGORITMO: str = "HS256"
-    INVITADO_VIGENCIA_HORAS: int = 6
+    # Pase del comensal (ADR-017 punto 4, T-3.12): caduca tras estas horas **sin usarse**.
+    INVITADO_SIN_USO_HORAS: int = 24
     PERSONAL_VIGENCIA_HORAS: int = 12
 
     # Almacenamiento de archivos (S3 compatible: Cloudflare R2, ADR-012; T-1.4). Sin endpoint

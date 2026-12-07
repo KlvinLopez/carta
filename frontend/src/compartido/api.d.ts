@@ -49,7 +49,9 @@ export interface paths {
         put?: never;
         /**
          * Entrar
-         * @description Crea o reanuda la sesión de la mesa y emite la cookie `carta_invitado` (6 h).
+         * @description Crea o reanuda la sesión de la mesa y emite la cookie `carta_invitado`: el pase caduca tras
+         *     24 h sin usarse (AC-30.5) y cada uso lo renueva; con un pase caducado de un miembro de esta
+         *     mesa, su cuenta anterior queda flotante y entra como persona nueva.
          *
          *     404 `MESA_NO_ENCONTRADA` para un código desconocido, revocado o de una mesa o restaurante
          *     dados de baja, siempre con el mismo cuerpo (AC-01.3, AC-21.3). Una cookie vigente de un
@@ -60,8 +62,8 @@ export interface paths {
          *     `detalles`: `mesa_numero` y `restaurante`); 409 `MESA_CERRANDO_CUENTA` con la cuenta de la
          *     mesa cerrada (AC-29.5); 409 `SESION_LLENA` en el máximo de comensales (AC-33.7); 403
          *     `RESTAURANTE_CERRADO` fuera de horario si el restaurante rechaza (AC-38.2); 409
-         *     `MESA_OCUPADA` con el tope de solicitudes (AC-33.4). Con la entrada cerrada o fuera de
-         *     horario, 409 `SOLICITUD_NECESARIA` (`detalles.motivo`) si falta `alias`; con `alias`, 202
+         *     `MESA_OCUPADA` con el tope de solicitudes (AC-33.4). Con la entrada cerrada, la mesa 2 h en
+         *     rojo (AC-30.9) o fuera de horario, 409 `SOLICITUD_NECESARIA` (`detalles.motivo`) si falta `alias`; con `alias`, 202
          *     con la solicitud y la cookie `carta_solicitud` (AC-33.2). Los rechazos traen en
          *     `detalles.restaurante` el `slug` para mostrar el menú.
          */

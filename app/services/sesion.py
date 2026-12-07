@@ -67,7 +67,7 @@ from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import and_, func, or_, select, update
+from sqlalchemy import and_, func, or_, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -76,6 +76,7 @@ from app.core.seguridad import Invitado
 from app.db.models import (
     Comanda,
     ItemOrden,
+    LlamadaMesero,
     Mesa,
     MiembroSesion,
     OrdenPersonal,
@@ -145,6 +146,59 @@ def credencial_ajena() -> ErrorCarta:
 
 def hora_actual() -> datetime:
     return datetime.now(UTC)
+
+
+# ---------------------------------------------------------------------------
+# Última acción de la mesa (T-3.12, US-30, AC-40.9)
+# ---------------------------------------------------------------------------
+
+
+def _iso(momento: datetime | None) -> str | None:
+    return None if momento is None else momento.isoformat()
+
+
+async def mover_actividad_sin_accion(
+    sesion: AsyncSession, grupal: SesionGrupal, momento: datetime
+) -> None:
+    """Mueve `ultima_actividad_en` (cierre de 3 h, AC-02.4) **sin** que cuente como acción de la
+    mesa: lo usa `entrar` al reanudar, que no mueve el estatus ni despierta a nadie (migración
+    `0005`: `carta.sin_accion` le dice al trigger que no copie). El ajuste se vuelve a apagar
+    tras escribir: dura hasta el fin de la transacción y, dentro de un `SAVEPOINT` que se
+    libera, también después; lo siguiente de la transacción sí debe contar."""
+    await sesion.flush()
+    await sesion.execute(text("SELECT set_config('carta.sin_accion', 'si', true)"))
+    grupal.ultima_actividad_en = momento
+    await sesion.flush()
+    await sesion.execute(text("SELECT set_config('carta.sin_accion', '', true)"))
+
+
+async def ultimas_acciones(sesion: AsyncSession, ids: Sequence[UUID]) -> dict[UUID, datetime]:
+    """La hora de la **última acción** de comensales o personal de cada sesión (AC-30.6,
+    AC-40.9): lo más reciente entre `ultima_accion_en` (toda escritura que mueve la actividad,
+    salvo reanudar; la copia el trigger de `0005`), atender o servir una comanda y atender una
+    llamada (acciones del personal que no tocan la sesión). Las tres tablas avisan: si cambia,
+    llega un `cambio`. El servidor sólo entrega la hora; los minutos, el color y el
+    recordatorio los calcula el teléfono, y ningún reloj del servidor avisa por tiempo."""
+    if not ids:
+        return {}
+    comanda = (
+        select(func.max(func.coalesce(Comanda.servida_en, Comanda.atendida_en)))
+        .where(Comanda.sesion_id == SesionGrupal.id)
+        .correlate(SesionGrupal)
+        .scalar_subquery()
+    )
+    llamada = (
+        select(func.max(LlamadaMesero.atendida_en))
+        .where(LlamadaMesero.sesion_id == SesionGrupal.id)
+        .correlate(SesionGrupal)
+        .scalar_subquery()
+    )
+    filas = await sesion.execute(
+        select(
+            SesionGrupal.id, func.greatest(SesionGrupal.ultima_accion_en, comanda, llamada)
+        ).where(SesionGrupal.id.in_(list(ids)))
+    )
+    return {sid: momento for sid, momento in filas.all()}
 
 
 # ---------------------------------------------------------------------------
@@ -541,6 +595,8 @@ async def leer_estado(sesion: AsyncSession, sesion_id: UUID) -> FotoEstado:
             for m in visibles
         ],
         "comandas": await _comandas(sesion, sesion_id),
+        # La hora la pone el servidor (T-3.12); el teléfono sólo calcula minutos y colores.
+        "ultima_accion_en": _iso((await ultimas_acciones(sesion, [grupal.id])).get(grupal.id)),
     }
     huella = hashlib.sha256(
         json.dumps(contenido, sort_keys=True, separators=(",", ":")).encode()

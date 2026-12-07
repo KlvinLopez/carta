@@ -1,5 +1,6 @@
-"""T-2.1: token de invitado (AC-01.2). JWT HS256 de 6 h en la cookie `carta_invitado`; nada
-personal dentro; cualquier manipulación es 401 con la envoltura y sin pistas."""
+"""T-2.1 y T-3.12: token de invitado (AC-01.2, AC-30.1, AC-30.5). JWT HS256 en la cookie
+`carta_invitado` que caduca tras 24 h **sin usarse** (se renueva al usarlo, ADR-017 punto 4);
+nada personal dentro; cualquier manipulación es 401 con la envoltura y sin pistas."""
 
 from __future__ import annotations
 
@@ -16,6 +17,8 @@ from fastapi import Response
 from app.core.config import settings
 from app.core.errores import ErrorCarta
 from app.core.seguridad import (
+    CONSERVAR_PASE_CADUCADO,
+    RENOVAR_PASE_TRAS,
     Invitado,
     emitir_token_invitado,
     poner_cookie_invitado,
@@ -36,13 +39,18 @@ def _codigo(token: str) -> str:
     return error.value.codigo
 
 
-@pytest.mark.ac("AC-01.2")
-def test_el_token_identifica_al_invitado_y_dura_seis_horas() -> None:
+@pytest.mark.ac("AC-01.2", "AC-30.5")
+def test_el_token_identifica_al_invitado_y_aguanta_24_h_sin_usarse() -> None:
+    """`iat` es el último uso; `exp` = 24 h más el margen de renovación (5 min): un pase usado
+    a las T nunca caduca antes de T + 24 h."""
     ahora = datetime.now(UTC)
     token = emitir_token_invitado(INVITADO, ahora=ahora)
-    assert verificar_token_invitado(token) == INVITADO
+    invitado = verificar_token_invitado(token)
+    assert invitado == INVITADO
+    assert invitado.usado_en == datetime.fromtimestamp(int(ahora.timestamp()), UTC)
     carga = _carga(token)
-    assert carga["exp"] - carga["iat"] == 6 * 3600  # type: ignore[operator]
+    margen = int(RENOVAR_PASE_TRAS.total_seconds())
+    assert carga["exp"] - carga["iat"] == 24 * 3600 + margen  # type: ignore[operator]
     assert jwt.get_unverified_header(token)["alg"] == "HS256"
 
 
@@ -60,17 +68,17 @@ def test_el_token_no_lleva_datos_personales() -> None:
     }
 
 
-@pytest.mark.ac("AC-01.2")
-def test_un_token_vencido_es_token_expirado() -> None:
-    hace_siete_horas = datetime.now(UTC) - timedelta(hours=7)
-    assert _codigo(emitir_token_invitado(INVITADO, ahora=hace_siete_horas)) == "TOKEN_EXPIRADO"
+@pytest.mark.ac("AC-01.2", "AC-30.5")
+def test_un_pase_sin_usar_25_horas_es_token_expirado() -> None:
+    hace_25_horas = datetime.now(UTC) - timedelta(hours=25)
+    assert _codigo(emitir_token_invitado(INVITADO, ahora=hace_25_horas)) == "TOKEN_EXPIRADO"
 
 
-@pytest.mark.ac("AC-01.2")
-def test_un_token_de_hace_cinco_horas_sigue_valiendo() -> None:
-    hace_cinco_horas = datetime.now(UTC) - timedelta(hours=5, minutes=59)
-    token = emitir_token_invitado(INVITADO, ahora=hace_cinco_horas)
-    assert verificar_token_invitado(token) == INVITADO
+@pytest.mark.ac("AC-01.2", "AC-30.1")
+def test_un_pase_de_hace_23_h_59_sigue_valiendo_ya_no_hay_tope_de_seis_horas() -> None:
+    for antiguedad in (timedelta(hours=6, seconds=1), timedelta(hours=23, minutes=59)):
+        token = emitir_token_invitado(INVITADO, ahora=datetime.now(UTC) - antiguedad)
+        assert verificar_token_invitado(token) == INVITADO
 
 
 def _con_carga(token: str, **cambios: object) -> str:
@@ -161,14 +169,17 @@ def test_alg_none_u_otro_algoritmo_es_401() -> None:
     assert _codigo(otro_algoritmo) == "TOKEN_INVALIDO"
 
 
-@pytest.mark.ac("AC-01.2", "AC-01.5")
-def test_la_cookie_es_httponly_secure_lax_de_seis_horas() -> None:
+@pytest.mark.ac("AC-01.2", "AC-01.5", "AC-30.5")
+def test_la_cookie_es_httponly_secure_lax_y_vive_mas_que_el_pase() -> None:
+    """El navegador conserva el pase caducado `CONSERVAR_PASE_CADUCADO` más: `entrar` lo lee
+    para dejar flotante la cuenta anterior (AC-30.5)."""
     respuesta = Response()
     poner_cookie_invitado(respuesta, "tok")
     cookie = respuesta.headers["set-cookie"]
     partes = {p.strip().split("=")[0].lower(): p.strip() for p in cookie.split(";")}
     assert partes["carta_invitado"] == "carta_invitado=tok"
-    assert partes["max-age"] == "Max-Age=21600"
+    vive = timedelta(hours=24) + RENOVAR_PASE_TRAS + CONSERVAR_PASE_CADUCADO
+    assert partes["max-age"] == f"Max-Age={int(vive.total_seconds())}"
     assert partes["path"] == "Path=/api/v1/p"
     assert partes["samesite"].lower() == "samesite=lax"
     assert "httponly" in partes

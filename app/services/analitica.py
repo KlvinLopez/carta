@@ -41,7 +41,7 @@ from app.db.models import EventoAnalitica, Platillo, SesionGrupal
 log = logging.getLogger("carta.analitica")
 
 # La hora del teléfono se acota a la del servidor: nunca en el futuro ni antes de lo que dura
-# un token de invitado (6 h, `INVITADO_VIGENCIA_HORAS`).
+# lo que duraba el token de invitado antes de T-3.12 (6 h).
 ANTIGUEDAD_MAXIMA = timedelta(hours=6)
 LARGO_MAXIMO_USER_AGENT = 512
 MAX_ESCRITURAS_SIMULTANEAS = 2  # por worker

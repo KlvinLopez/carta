@@ -70,7 +70,8 @@ async def test_cada_miembro_ve_avatar_y_estado_de_todos(cliente: AsyncClient, me
         # §1.6): salen con su valor neutro hasta que T-3.8, T-3.10 y T-3.12 los llenen; los de
         # T-3.2 salen vacíos sin órdenes (`items` nulo: sin orden viva).
         "entrada_cerrada": False,
-        "ultima_accion_en": None,
+        # T-3.12: la hora de la última acción la pone el servidor (AC-40.9).
+        "ultima_accion_en": respuesta.json()["ultima_accion_en"],
         "mi_orden": None,
         "comandas": [],
     }
@@ -209,7 +210,7 @@ async def test_un_token_vencido_es_401_token_expirado(cliente: AsyncClient, mesa
             UUID(ana["sesion"]["id"]),
             UUID(ana["sesion"]["restaurante"]["id"]),
         ),
-        ahora=datetime.now(UTC) - timedelta(hours=6, seconds=1),
+        ahora=datetime.now(UTC) - timedelta(hours=25),  # 24 h sin usarse (T-3.12, AC-30.5)
     )
     respuesta = await estado(cliente, vencido)
     assert respuesta.status_code == 401

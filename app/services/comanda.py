@@ -647,6 +647,9 @@ async def _mesas(
                 "estado": _valor(estado),
                 "creada_en": _iso(creada_en),
             }
+    # La última acción de cada mesa (T-3.12): la pone el servidor, avisa y entra en la huella;
+    # los minutos, el color y el recordatorio los calcula el teléfono (AC-30.6, AC-40.9).
+    acciones = await servicio_sesion.ultimas_acciones(sesion, ids_sesion)
     solicitudes: Counter[UUID] = Counter()
     for mid, cuantas in (
         await sesion.execute(
@@ -672,7 +675,7 @@ async def _mesas(
                 "estado": _estado_de_mesa(g),
                 "sesion_id": str(g.id) if g else None,
                 "abierta_en": _iso(g.inicio) if g else None,
-                "ultima_accion_en": _iso(g.ultima_actividad_en) if g else None,
+                "ultima_accion_en": _iso(acciones.get(g.id)) if g else None,
                 "comensales": comensales[g.id] if g else 0,
                 "listos": listos[g.id] if g else 0,
                 "entrada_cerrada": bool(g.entrada_cerrada) if g else False,
