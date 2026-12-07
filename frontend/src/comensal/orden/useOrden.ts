@@ -183,6 +183,8 @@ export function useOrden({
   // La mesa se cerró (por el canal o por una acción): la copia local, con notas libres, no se queda en el teléfono.
   useEffect(() => {
     if (!mesaCerrada || !ultimaSesion.current) return;
+    // El aviso del canal (o la lectura) ya dijo que no es de esta persona: lo en vuelo y lo encolado no la reviven.
+    terminada.current = true;
     almacen.borrar(ultimaSesion.current);
     servidorRef.current = null;
     setOrden(null);
@@ -443,6 +445,7 @@ export function useOrden({
   }, [llamadaHasta, setLlamadaHasta]);
 
   const llamarMesero = useCallback(async () => {
+    if (terminada.current) return false; // ya no es de esta persona: nada sale al servidor
     claveLlamada.current ??= nuevaClave();
     try {
       await servicio.llamarMesero(claveLlamada.current);

@@ -96,3 +96,103 @@ it('un aviso del canal que llega después del 403 tampoco revive la orden', asyn
   expect(result.current.orden).toBeNull();
   expect(copias()).toHaveLength(0);
 });
+
+it('maestra: el canal dice «fuera» con un cambio en vuelo; su 200 no revive la orden ni la copia, y lo encolado no sale', async () => {
+  const llamadas: { d: ReturnType<typeof diferido<MiOrden>> }[] = [];
+  const cambiar = (..._a: unknown[]) => {
+    const d = diferido<MiOrden>();
+    llamadas.push({ d });
+    return d.promesa;
+  };
+  const nada = () => Promise.reject(new ErrorApi(0, 'SIN_RED', 'x'));
+  const servicio = { agregar: nada, cambiar: cambiar as (id: string, c: CambiosItem) => Promise<MiOrden>, quitar: nada, confirmar: nada, deshacer: nada, noVoyAPedir: nada, llamarMesero: nada } as unknown as ServicioOrden;
+  const almacen = crearAlmacenOrden();
+  const vista = renderHook((p: { mesaCerrada: boolean }) => useOrden({ sesionId: 'S', estado: estadoCon(orden(1)), servicio, almacen, mesaCerrada: p.mesaCerrada }), { initialProps: { mesaCerrada: false } });
+  await act(async () => void (await Promise.resolve()));
+  let a!: Promise<boolean>, b!: Promise<boolean>;
+  await act(async () => {
+    a = vista.result.current.cambiar('i1', { cantidad: 2 });
+    b = vista.result.current.cambiar('i1', { cantidad: 3 });
+  });
+  await act(async () => vista.rerender({ mesaCerrada: true }));
+  await act(async () => {
+    llamadas[0]!.d.resolver(orden(2));
+    await a;
+  });
+  const tras = llamadas.length;
+  if (llamadas[1]) {
+    await act(async () => {
+      llamadas[1]!.d.resolver(orden(3));
+      await b;
+    });
+  }
+  expect(tras).toBe(1);
+  expect(vista.result.current.orden).toBeNull();
+  expect(copias()).toHaveLength(0);
+});
+
+it('maestra: llamar al mesero en vuelo que da 410 después del 403 de la orden no llama un segundo callback', async () => {
+  const llamada = diferido<void>();
+  const llamadas: { d: ReturnType<typeof diferido<MiOrden>> }[] = [];
+  const cambiar = (..._a: unknown[]) => {
+    const d = diferido<MiOrden>();
+    llamadas.push({ d });
+    return d.promesa;
+  };
+  const nada = () => Promise.reject(new ErrorApi(0, 'SIN_RED', 'x'));
+  const servicio = { agregar: nada, cambiar: cambiar as (id: string, c: CambiosItem) => Promise<MiOrden>, quitar: nada, confirmar: nada, deshacer: nada, noVoyAPedir: nada, llamarMesero: () => llamada.promesa } as unknown as ServicioOrden;
+  const avisos: string[] = [];
+  const almacen = crearAlmacenOrden();
+  const { result } = renderHook(() => useOrden({ sesionId: 'S', estado: estadoCon(orden(1)), servicio, almacen, alSalirDeLaMesa: () => void avisos.push('fuera'), alCerrarse: () => void avisos.push('cerrada') }));
+  await act(async () => void (await Promise.resolve()));
+  let a!: Promise<boolean>, l!: Promise<boolean>;
+  await act(async () => {
+    l = result.current.llamarMesero();
+    a = result.current.cambiar('i1', { cantidad: 2 });
+  });
+  await act(async () => {
+    llamadas[0]!.d.rechazar(new ErrorApi(403, 'FUERA_DE_LA_MESA', 'x'));
+    await a;
+  });
+  await act(async () => {
+    llamada.rechazar(new ErrorApi(410, 'SESION_CERRADA', 'x'));
+    await l;
+  });
+  expect(avisos).toEqual(['fuera']);
+});
+
+it('llamar al mesero con la orden ya terminada no sale al servidor', async () => {
+  let salidas = 0;
+  const nada = () => Promise.reject(new ErrorApi(0, 'SIN_RED', 'x'));
+  const servicio = { agregar: nada, cambiar: nada, quitar: nada, confirmar: nada, deshacer: nada, noVoyAPedir: nada, llamarMesero: () => { salidas += 1; return Promise.resolve({ id: 'l', creada_en: 'x' }); } } as unknown as ServicioOrden;
+  const almacen = crearAlmacenOrden();
+  const vista = renderHook((p: { mesaCerrada: boolean }) => useOrden({ sesionId: 'S', estado: estadoCon(orden(1)), servicio, almacen, mesaCerrada: p.mesaCerrada }), { initialProps: { mesaCerrada: false } });
+  await act(async () => vista.rerender({ mesaCerrada: true }));
+  await act(async () => void (await vista.result.current.llamarMesero()));
+  expect(salidas).toBe(0);
+});
+
+it('el canal dice «fuera» con una sola acción en vuelo: su 200 no pinta la orden ni escribe la copia', async () => {
+  const llamadas: { d: ReturnType<typeof diferido<MiOrden>> }[] = [];
+  const cambiar = (..._a: unknown[]) => {
+    const d = diferido<MiOrden>();
+    llamadas.push({ d });
+    return d.promesa;
+  };
+  const nada = () => Promise.reject(new ErrorApi(0, 'SIN_RED', 'x'));
+  const servicio = { agregar: nada, cambiar: cambiar as (id: string, c: CambiosItem) => Promise<MiOrden>, quitar: nada, confirmar: nada, deshacer: nada, noVoyAPedir: nada, llamarMesero: nada } as unknown as ServicioOrden;
+  const almacen = crearAlmacenOrden();
+  const vista = renderHook((p: { mesaCerrada: boolean }) => useOrden({ sesionId: 'S', estado: estadoCon(orden(1)), servicio, almacen, mesaCerrada: p.mesaCerrada }), { initialProps: { mesaCerrada: false } });
+  await act(async () => void (await Promise.resolve()));
+  let a!: Promise<boolean>;
+  await act(async () => {
+    a = vista.result.current.cambiar('i1', { cantidad: 2 });
+  });
+  await act(async () => vista.rerender({ mesaCerrada: true }));
+  await act(async () => {
+    llamadas[0]!.d.resolver(orden(2));
+    expect(await a).toBe(false);
+  });
+  expect(vista.result.current.orden).toBeNull();
+  expect(copias()).toHaveLength(0);
+});
