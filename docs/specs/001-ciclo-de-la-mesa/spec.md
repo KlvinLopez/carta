@@ -252,6 +252,7 @@ flowchart TD
 | Liberar una mesa con cargos sin pagar | no | no | sí |
 | Regenerar el código del QR (T-1.5) | no | no | sí, en el panel |
 | Marcar un platillo agotado (ya existe) | sí | sí | sí |
+| Ver el resumen del turno (opción del capitán, ADR-013 punto 3; en la tabla desde T-3.13) | no | sí | sí |
 | *(v1.1)* Agregar y quitar ítems y cantidades; persona sin teléfono | sí | sí | sí |
 | *(v1.1)* Cambiar los permisos de los meseros | no | no (delegable) | sí |
 
