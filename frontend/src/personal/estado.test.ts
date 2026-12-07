@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import type { ComandaOp } from './servicio';
 import { crearServicioOpSimulado } from '../mocks/servicioOpSimulado';
 import { comandaEnCurso, estadoVisual, minutosDesde, textoMinutos } from './estado';
 
@@ -37,5 +38,46 @@ describe('minutos desde la comanda, calculados en el teléfono', () => {
     expect(textoMinutos(4)).toBe('Hace 4 min');
     expect(textoMinutos(75)).toBe('Hace 1 h 15 min');
     expect(textoMinutos(null)).toBe('');
+  });
+});
+
+describe('estado de la mesa con las comandas pendientes de su sesión viva', () => {
+  const op = crearServicioOpSimulado();
+  const mesa = { ...op.mesas[2]!, estado: 'abierta' as const, sesion_id: 'sesion-1' };
+  const comanda = (secuencia: number, estado: ComandaOp['estado'], creada_en: string, sesion_id = 'sesion-1'): ComandaOp =>
+    ({ id: `c${secuencia}-${sesion_id}`, mesa_id: mesa.id, sesion_id, secuencia, estado, creada_en }) as ComandaOp;
+  const ultima = (c: ComandaOp) => ({ id: c.id, secuencia: c.secuencia, estado: c.estado, creada_en: c.creada_en });
+
+  // @ac AC-28.1
+  it('una ronda abierta no se esconde detrás de una posterior ya servida; el tiempo es el de la abierta', () => {
+    const r1 = comanda(1, 'abierta', '2026-12-06T10:00:00Z');
+    const r2 = comanda(2, 'servida', '2026-12-06T10:20:00Z');
+    const m = { ...mesa, ultima_comanda: ultima(r2) };
+    // Sin las comandas (aún no llegaron) se usa la última, como antes.
+    expect(estadoVisual(m)).toBe('armando');
+    expect(estadoVisual(m, [r1, r2])).toBe('lista');
+    expect(comandaEnCurso(m, [r1, r2])?.creada_en).toBe(r1.creada_en);
+  });
+
+  // @ac AC-28.1
+  it('abierta y atendida a la vez es «Comanda lista»; sólo atendidas, «Atendida»', () => {
+    const r1 = comanda(1, 'abierta', '2026-12-06T10:00:00Z');
+    const r2 = comanda(2, 'atendida', '2026-12-06T10:20:00Z');
+    const m = { ...mesa, ultima_comanda: ultima(r2) };
+    expect(estadoVisual(m, [r1, r2])).toBe('lista');
+    expect(estadoVisual(m, [r2])).toBe('atendida');
+    expect(comandaEnCurso(m, [r2])?.creada_en).toBe(r2.creada_en);
+    // Entre dos abiertas manda la más reciente.
+    const r3 = comanda(3, 'abierta', '2026-12-06T10:30:00Z');
+    expect(comandaEnCurso(m, [r1, r3])?.creada_en).toBe(r3.creada_en);
+  });
+
+  // @ac AC-28.1
+  it('una comanda pendiente de otra sesión de la misma mesa no cambia el estado', () => {
+    const ajena = comanda(1, 'abierta', '2026-12-06T10:00:00Z', 'sesion-vieja');
+    const m = { ...mesa, ultima_comanda: ultima(ajena) };
+    expect(estadoVisual(m, [ajena])).toBe('armando');
+    expect(comandaEnCurso(m, [ajena])).toBeNull();
+    expect(estadoVisual({ ...m, sesion_id: null, estado: 'libre' }, [ajena])).toBe('libre');
   });
 });

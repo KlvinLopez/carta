@@ -22,21 +22,24 @@ export interface OpcionesAlerta {
 
 export function crearAlerta({ crearContexto, documento = document }: OpcionesAlerta = {}): Alerta {
   let ctx: Contexto | null = null;
+  // Un gesto de verdad (activación de usuario de HTML): `pointerdown` no cuenta en pantallas táctiles, así que se
+  // escuchan `pointerup`, `touchend`, `click` y `keydown`, siempre (sin `once`): iOS interrumpe el contexto al bloquear
+  // la pantalla y hay que reanudarlo dentro de un gesto posterior.
   const desbloquear = () => {
-    if (ctx) return;
     try {
-      ctx =
-        crearContexto?.() ??
-        new ((window as unknown as { AudioContext?: new () => Contexto; webkitAudioContext?: new () => Contexto }).AudioContext ??
-          (window as unknown as { webkitAudioContext: new () => Contexto }).webkitAudioContext)();
-      void ctx.resume().catch(() => undefined);
+      if (!ctx) {
+        ctx =
+          crearContexto?.() ??
+          new ((window as unknown as { AudioContext?: new () => Contexto; webkitAudioContext?: new () => Contexto }).AudioContext ??
+            (window as unknown as { webkitAudioContext: new () => Contexto }).webkitAudioContext)();
+      }
+      if (ctx.state !== 'running') void ctx.resume().catch(() => undefined);
     } catch {
       ctx = null;
     }
   };
-  // Safari y Chrome exigen un gesto del usuario: el primer toque crea y reanuda el contexto.
-  const eventos = ['pointerdown', 'keydown'] as const;
-  for (const e of eventos) documento.addEventListener(e, desbloquear, { once: true, passive: true });
+  const eventos = ['pointerup', 'touchend', 'click', 'keydown'] as const;
+  for (const e of eventos) documento.addEventListener(e, desbloquear, { passive: true });
   return {
     sonar() {
       if (!ctx) return;

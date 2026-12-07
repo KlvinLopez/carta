@@ -107,7 +107,7 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
   }
 
   const { detalle } = vista;
-  const estado = estadoVisual(detalle.mesa);
+  const estado = estadoVisual(detalle.mesa, detalle.comandas);
   const pendientes = detalle.llamadas.filter((l) => !l.atendida_en);
   return (
     <section className={estilos.seccion} aria-label={`Mesa ${detalle.mesa.numero}`}>

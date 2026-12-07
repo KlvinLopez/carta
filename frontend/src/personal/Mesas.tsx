@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
+import { ErrorApi } from '../compartido/http';
 import { Boton, Chip, Tarjeta, type TonoChip } from '../compartido/componentes';
 import { comandaEnCurso, ETIQUETA_ESTADO, estadoVisual, minutosDesde, textoMinutos, type EstadoVisual } from './estado';
 import estilos from './Personal.module.css';
@@ -21,10 +22,11 @@ interface Props {
   servicio: ServicioOp;
   piso: Piso;
   ahora: number;
+  alNoAutorizado: () => void;
 }
 
 /** Llamadas arriba (con resaltado) y la lista de mesas con su estado por color y el tiempo desde la comanda. */
-export function Mesas({ servicio, piso, ahora }: Props) {
+export function Mesas({ servicio, piso, ahora, alNoAutorizado }: Props) {
   const navegar = useNavigate();
   const { slug = '' } = useParams<{ slug: string }>();
   const [atendiendo, setAtendiendo] = useState<string | null>(null);
@@ -39,6 +41,7 @@ export function Mesas({ servicio, piso, ahora }: Props) {
       // Con la línea sana el aviso del servidor trae el cambio; a mano sólo si la línea no está.
       if (!piso.enLinea()) await piso.recargar();
     } catch (error) {
+      if (error instanceof ErrorApi && error.estado === 401) return alNoAutorizado();
       setFallo(textoDeFallo(error));
       await piso.recargar();
     } finally {
@@ -80,8 +83,8 @@ export function Mesas({ servicio, piso, ahora }: Props) {
             {[...mesas]
               .sort((a, b) => a.numero - b.numero)
               .map((m) => {
-                const estado = estadoVisual(m);
-                const comanda = comandaEnCurso(m);
+                const estado = estadoVisual(m, piso.comandas?.comandas);
+                const comanda = comandaEnCurso(m, piso.comandas?.comandas);
                 const resaltada = piso.resaltadas.has(m.id);
                 return (
                   <Tarjeta

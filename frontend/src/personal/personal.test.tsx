@@ -504,3 +504,58 @@ describe('useAhora', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 });
+
+describe('segunda ronda de la maestra', () => {
+  // @ac AC-28.1
+  it('B2: una ronda abierta sigue «Comanda lista», con su tiempo, aunque otra posterior ya se sirvió', async () => {
+    const { op } = await montar();
+    op.crearComanda(3, undefined, 7);
+    const segunda = op.crearComanda(3, [{ nombre: 'Flan de cajeta', cantidad: 1 }]);
+    await op.servicio.atenderComanda(segunda.id);
+    await op.servicio.servirComanda(segunda.id);
+    const t = await screen.findByRole('button', { name: 'Mesa 3, Comanda lista' });
+    expect(t).toHaveAttribute('data-estado', 'lista');
+    await avanzar(30_000);
+    expect(t).toHaveTextContent('Hace 7 min');
+  });
+
+  // @ac AC-28.1
+  it('B2: una comanda pendiente de otra sesión de la misma mesa no la pinta', async () => {
+    const { op } = await montar();
+    const ajena = op.crearComanda(2);
+    ajena.sesion_id = '00000000-0000-4000-8000-0f0000009999';
+    op.comandas[op.comandas.length - 1]!.sesion_id = ajena.sesion_id;
+    op.linea.avisar();
+    await avanzar(1_000);
+    expect(tarjeta(2)).toHaveAttribute('data-estado', 'armando');
+  });
+
+  it('B2: el detalle usa la misma regla que la lista', async () => {
+    const { op, u } = await montar();
+    op.crearComanda(3, undefined, 7);
+    const segunda = op.crearComanda(3, [{ nombre: 'Flan de cajeta', cantidad: 1 }]);
+    await op.servicio.atenderComanda(segunda.id);
+    await op.servicio.servirComanda(segunda.id);
+    await u.click(await screen.findByRole('button', { name: 'Mesa 3, Comanda lista' }));
+    await screen.findByRole('heading', { name: 'Mesa 3' });
+    expect(screen.getAllByText('Comanda lista').length).toBeGreaterThan(0);
+  });
+
+  it('C1: con la cookie revocada, atender una llamada desde la lista vuelve a la entrada', async () => {
+    const { op, u } = await montar();
+    op.crearLlamada(2);
+    await screen.findByText('Mesa 2 llama');
+    op.vencerSesion();
+    await u.click(screen.getByRole('button', { name: 'Atender la llamada de la mesa 2' }));
+    expect(await screen.findByRole('heading', { name: '¿Quién eres?' })).toBeInTheDocument();
+  });
+
+  it('C2: la cookie de otro restaurante no abre el panel bajo la URL de éste: pide la entrada de la URL', async () => {
+    const { op } = await montar({ ruta: '/staff/otro-lugar', esperarMesas: false });
+    await vi.waitFor(() => expect(op.cuantas('personal')).toBeGreaterThan(0));
+    expect(op.llamadas.find((l) => l.metodo === 'personal')!.argumentos[0]).toBe('otro-lugar');
+    expect(screen.queryByRole('heading', { name: 'Mesas' })).not.toBeInTheDocument();
+    expect(await screen.findByText(/No encontramos este restaurante/)).toBeInTheDocument();
+    expect(op.linea.abiertas()).toHaveLength(0);
+  });
+});
