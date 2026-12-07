@@ -162,7 +162,7 @@ async def mover_actividad_sin_accion(
 ) -> None:
     """Mueve `ultima_actividad_en` (cierre de 3 h, AC-02.4) **sin** que cuente como acción de la
     mesa: lo usa `entrar` al reanudar, que no mueve el estatus ni despierta a nadie (migración
-    `0005`: `carta.sin_accion` le dice al trigger que no copie). El ajuste se vuelve a apagar
+    `0006`: `carta.sin_accion` le dice al trigger que no copie). El ajuste se vuelve a apagar
     tras escribir: dura hasta el fin de la transacción y, dentro de un `SAVEPOINT` que se
     libera, también después; lo siguiente de la transacción sí debe contar."""
     await sesion.flush()
@@ -175,7 +175,7 @@ async def mover_actividad_sin_accion(
 async def ultimas_acciones(sesion: AsyncSession, ids: Sequence[UUID]) -> dict[UUID, datetime]:
     """La hora de la **última acción** de comensales o personal de cada sesión (AC-30.6,
     AC-40.9): lo más reciente entre `ultima_accion_en` (toda escritura que mueve la actividad,
-    salvo reanudar; la copia el trigger de `0005`), atender o servir una comanda y atender una
+    salvo reanudar; la copia el trigger de `0006`), atender o servir una comanda y atender una
     llamada (acciones del personal que no tocan la sesión). Las tres tablas avisan: si cambia,
     llega un `cambio`. El servidor sólo entrega la hora; los minutos, el color y el
     recordatorio los calcula el teléfono, y ningún reloj del servidor avisa por tiempo."""

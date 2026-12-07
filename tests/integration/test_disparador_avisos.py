@@ -707,7 +707,7 @@ async def test_la_ultima_accion_avisa_a_la_mesa_y_al_restaurante(
     mesa_viva: MesaViva, oyente: Oyente, escritor: asyncpg.Connection
 ) -> None:
     """T-3.12: una acción que sólo mueve la actividad (como «todo bien» sin su marca, o cambiar
-    el alias) mueve `ultima_accion_en` por el trigger de `0005`, y eso avisa: la hora de la
+    el alias) mueve `ultima_accion_en` por el trigger de `0006`, y eso avisa: la hora de la
     última acción está en lo que ven la mesa y el personal."""
     async with escritor.transaction():
         await escritor.execute(

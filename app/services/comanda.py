@@ -71,10 +71,8 @@ from app.db.models import (
     Mesa,
     MiembroSesion,
     OrdenPersonal,
-    PermisoRol,
     PersonalRestaurante,
     Platillo,
-    RolPersonal,
     SesionGrupal,
     SolicitudEntrada,
 )
@@ -91,6 +89,7 @@ from app.schemas.personal_op import (
 )
 from app.schemas.restaurante import LARGO_MAXIMO_SLUG, PATRON_SLUG
 from app.services import avisos, ciclo, menu, personal
+from app.services import permisos as permisos_rol
 from app.services import sesion as servicio_sesion
 
 _SLUG = re.compile(PATRON_SLUG)
@@ -110,23 +109,6 @@ ESTADOS_PENDIENTES = (EstadoComanda.abierta, EstadoComanda.atendida)
 # esto en la pantalla; la lista completa es del panel del dueño].
 MAX_SERVIDAS = 50
 MAX_PLATILLOS = 50  # búsqueda de «Agotado»
-ORDEN_PERMISOS = (
-    "cerrar_cuenta_comensal",
-    "cerrar_cuentas_mesa",
-    "validar_pago",
-    "mesa_limpia",
-    "reabrir",
-    "cancelar_item",
-    "pasar_cuenta",
-    "quitar_comensal",
-    "resolver_solicitud",
-    "cambiar_entrada",
-    "liberar_con_cargos",
-    "regenerar_codigo",
-    "marcar_agotado",
-    "editar_orden",
-    "cambiar_permisos_meseros",
-)
 
 
 def _no_encontrado() -> ErrorCarta:
@@ -168,10 +150,6 @@ class PersonaActual:
     restaurante_nombre: str
     restaurante_slug: str
     credencial: CredencialPersonal
-
-    @property
-    def es_capitan(self) -> bool:
-        return self.rol == RolPersonal.capitan.value
 
 
 def sesion_revocada() -> ErrorCarta:
@@ -215,21 +193,6 @@ async def persona_actual(sesion: AsyncSession, credencial: CredencialPersonal) -
     )
 
 
-async def _permisos(sesion: AsyncSession, restaurante_id: UUID) -> dict[str, list[str]]:
-    """Los permisos concedidos por rol (Spec 001 §5), en el orden del contrato."""
-    filas = await sesion.execute(
-        select(PermisoRol.rol, PermisoRol.permiso).where(
-            PermisoRol.restaurante_id == restaurante_id, PermisoRol.permitido.is_(True)
-        )
-    )
-    por_rol: dict[str, set[str]] = defaultdict(set)
-    for rol, permiso in filas.all():
-        por_rol[str(rol.value if hasattr(rol, "value") else rol)].add(permiso)
-    return {
-        rol: [p for p in ORDEN_PERMISOS if p in concedidos] for rol, concedidos in por_rol.items()
-    }
-
-
 def _yo(
     persona_id: UUID,
     nombre: str,
@@ -246,7 +209,7 @@ def _yo(
 
 async def sesion_de_persona(sesion: AsyncSession, persona: PersonaActual) -> dict[str, Any]:
     """`SesionPersonal` de quien acaba de entrar (o de quien opera)."""
-    permisos = await _permisos(sesion, persona.restaurante_id)
+    permisos = await permisos_rol.concedidos_por_rol(sesion, persona.restaurante_id)
     restaurante = {
         "id": str(persona.restaurante_id),
         "nombre": persona.restaurante_nombre,
@@ -732,7 +695,7 @@ async def leer_foto(sesion: AsyncSession, restaurante_id: UUID) -> FotoRestauran
             )
         ).all()
     }
-    permisos = await _permisos(sesion, restaurante_id)
+    permisos = await permisos_rol.concedidos_por_rol(sesion, restaurante_id)
     mesas, _ = await _mesas(sesion, restaurante_id)
     contenido = {
         "ajustes": {

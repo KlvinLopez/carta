@@ -15,7 +15,7 @@
 -- misma regla de arriba.
 -- La propina declarada, `retirado_en` y las tablas nuevas se quedan como están: v0.1.0 no las
 -- lee.
--- Tampoco `sesion_grupal.ultima_accion_en` (0005, T-3.12): v0.1.0 no la lee y su trigger la
+-- Tampoco `sesion_grupal.ultima_accion_en` (0006, T-3.12): v0.1.0 no la lee y su trigger la
 -- llena solo. No borra ninguna fila (regla dura 9).
 --
 -- En las mesas que quedan vivas para v0.1.0, las marcas de la cuenta de cada comensal que

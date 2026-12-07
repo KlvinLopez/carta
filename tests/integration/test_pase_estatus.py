@@ -684,7 +684,7 @@ async def test_el_reloj_no_cierra_una_mesa_con_la_cuenta_cerrada_ni_cambia_su_co
 
 
 # ---------------------------------------------------------------------------
-# Migración 0005 y su aviso
+# Migración 0006 y su aviso
 # ---------------------------------------------------------------------------
 
 
@@ -692,7 +692,7 @@ async def test_el_reloj_no_cierra_una_mesa_con_la_cuenta_cerrada_ni_cambia_su_co
 async def test_toda_escritura_que_mueve_la_actividad_mueve_la_accion_salvo_con_el_ajuste(
     sesion: AsyncSession, mesa: Mesa
 ) -> None:
-    """El trigger de `0005`: mover `ultima_actividad_en` mueve `ultima_accion_en`; con
+    """El trigger de `0006`: mover `ultima_actividad_en` mueve `ultima_accion_en`; con
     `carta.sin_accion = 'si'` (reanudar) no; fijarla a mano gana."""
     await escanear_servicio(sesion, mesa)
     sesion_id = await sesion.scalar(select(SesionGrupal.id).where(SesionGrupal.mesa_id == mesa.id))

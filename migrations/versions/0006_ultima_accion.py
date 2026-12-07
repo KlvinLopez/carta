@@ -31,8 +31,8 @@ crear una sesión la llena el trigger y al mover `ultima_actividad_en` también 
 reanudar, la de `v0.1.0` cuenta cada escaneo: sólo afecta al estatus, que esa versión no
 muestra).
 
-Revision ID: 0005_ultima_accion
-Revises: 0004_ciclo_de_la_mesa
+Revision ID: 0006_ultima_accion
+Revises: 0005_permiso_resumen_turno
 Create Date: 2026-12-07
 """
 
@@ -41,8 +41,8 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision = "0005_ultima_accion"
-down_revision: str | None = "0004_ciclo_de_la_mesa"
+revision = "0006_ultima_accion"
+down_revision: str | None = "0005_permiso_resumen_turno"
 branch_labels: Sequence[str] | None = None
 depends_on: Sequence[str] | None = None
 

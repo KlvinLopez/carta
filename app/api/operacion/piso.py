@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.contrato import RespuestaEventos, respuestas_de_linea
 from app.api.linea import RespuestaLinea
-from app.api.operacion.dependencias import capitan_requerido, personal_actual
+from app.api.operacion.dependencias import permiso_requerido, personal_actual
 from app.api.operacion.limites import RutaEntrarOp, RutaOp, TopesDeEntrada
 from app.api.publico.limites import ip_de_peticion
 from app.core.errores import ErrorCarta
@@ -52,6 +52,10 @@ MAX_BUSQUEDA = 80
 ERRORES_ACCION = (401, 403, 404, 409, 413, 422, 429)
 
 router_entrar = APIRouter(route_class=RutaEntrarOp)
+# Punto único de permisos (T-3.13, Spec 001 §5).
+CON_MARCAR_AGOTADO = permiso_requerido("marcar_agotado")
+CON_RESUMEN_TURNO = permiso_requerido("ver_resumen_turno")
+
 router = APIRouter(route_class=RutaOp)
 
 
@@ -341,11 +345,11 @@ async def disponible(
     platillo_id: UUID,
     cuerpo: DisponibleCuerpo,
     response: Response,
-    persona: PersonaActual = Depends(personal_actual),
+    persona: PersonaActual = Depends(CON_MARCAR_AGOTADO),
     sesion: AsyncSession = Depends(get_db_session),
 ) -> PlatilloOp:
     """Agotado (`false`) o de vuelta (`true`), con quién y cuándo (AC-27.2); el menú del
-    comensal lo refleja con un `ETag` nuevo (AC-27.1)."""
+    comensal lo refleja con un `ETag` nuevo (AC-27.1). Exige `marcar_agotado` (Spec 001 §5)."""
     response.headers["Cache-Control"] = SIN_CACHE
     return await comanda.cambiar_disponible(
         sesion, persona.restaurante_id, platillo_id, cuerpo.disponible, persona.id
@@ -360,9 +364,10 @@ async def disponible(
 )
 async def resumen(
     response: Response,
-    persona: PersonaActual = Depends(capitan_requerido),
+    persona: PersonaActual = Depends(CON_RESUMEN_TURNO),
     sesion: AsyncSession = Depends(get_db_session),
 ) -> ResumenTurno:
-    """Sólo el capitán (AC-26.4): a un mesero, 404 como una ruta que no existe."""
+    """Exige `ver_resumen_turno` (en la v1, el capitán: ADR-013 punto 3, AC-26.4); sin él,
+    404 como una ruta que no existe (AC-36.3)."""
     response.headers["Cache-Control"] = SIN_CACHE
     return await comanda.resumen_del_turno(sesion, persona.restaurante_id)

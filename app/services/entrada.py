@@ -705,7 +705,7 @@ async def _entrar(
     if miembro is not None:
         await _soltar_solicitud_de_otra_mesa(sesion, solicitud, mesa)
         # Reanudar es actividad (cierre de 3 h, AC-02.4) pero no una acción de la mesa: no
-        # mueve su estatus ni despierta a nadie (T-3.12, migración `0005`).
+        # mueve su estatus ni despierta a nadie (T-3.12, migración `0006`).
         await servicio_sesion.mover_actividad_sin_accion(sesion, grupal, momento)
         await sesion.commit()
         servicio_sesion.cache_estados.invalidar(grupal.id)

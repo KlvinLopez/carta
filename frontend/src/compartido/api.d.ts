@@ -720,7 +720,7 @@ export interface paths {
         /**
          * Marcar agotado o de vuelta
          * @description Agotado (`false`) o de vuelta (`true`), con quién y cuándo (AC-27.2); el menú del
-         *     comensal lo refleja con un `ETag` nuevo (AC-27.1).
+         *     comensal lo refleja con un `ETag` nuevo (AC-27.1). Exige `marcar_agotado` (Spec 001 §5).
          */
         post: operations["disponible_api_v1_op_platillos__platillo_id__disponible_post"];
         delete?: never;
@@ -738,7 +738,8 @@ export interface paths {
         };
         /**
          * Resumen del turno (capitán)
-         * @description Sólo el capitán (AC-26.4): a un mesero, 404 como una ruta que no existe.
+         * @description Exige `ver_resumen_turno` (en la v1, el capitán: ADR-013 punto 3, AC-26.4); sin él,
+         *     404 como una ruta que no existe (AC-36.3).
          */
         get: operations["resumen_api_v1_op_resumen_get"];
         put?: never;
@@ -3883,7 +3884,7 @@ export interface components {
             persona: components["schemas"]["PersonaOp"] | null;
             restaurante: components["schemas"]["RestauranteOp"];
             /** Permisos */
-            permisos: ("cerrar_cuenta_comensal" | "cerrar_cuentas_mesa" | "validar_pago" | "mesa_limpia" | "reabrir" | "cancelar_item" | "pasar_cuenta" | "quitar_comensal" | "resolver_solicitud" | "cambiar_entrada" | "liberar_con_cargos" | "regenerar_codigo" | "marcar_agotado" | "editar_orden" | "cambiar_permisos_meseros")[];
+            permisos: ("cerrar_cuenta_comensal" | "cerrar_cuentas_mesa" | "validar_pago" | "mesa_limpia" | "reabrir" | "cancelar_item" | "pasar_cuenta" | "quitar_comensal" | "resolver_solicitud" | "cambiar_entrada" | "liberar_con_cargos" | "regenerar_codigo" | "marcar_agotado" | "ver_resumen_turno" | "editar_orden" | "cambiar_permisos_meseros")[];
         };
         /** SesionResumen */
         SesionResumen: {

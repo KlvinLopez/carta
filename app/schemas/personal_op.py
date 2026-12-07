@@ -43,6 +43,7 @@ Permiso = Literal[
     "liberar_con_cargos",
     "regenerar_codigo",
     "marcar_agotado",
+    "ver_resumen_turno",
     "editar_orden",
     "cambiar_permisos_meseros",
 ]

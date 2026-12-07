@@ -252,10 +252,11 @@ flowchart TD
 | Liberar una mesa con cargos sin pagar | no | no | sí |
 | Regenerar el código del QR (T-1.5) | no | no | sí, en el panel |
 | Marcar un platillo agotado (ya existe) | sí | sí | sí |
+| Ver el resumen del turno (opción del capitán, ADR-013 punto 3; **propuesta de T-3.13, pendiente del visto bueno de Calvin**) | no | sí | sí |
 | *(v1.1)* Agregar y quitar ítems y cantidades; persona sin teléfono | sí | sí | sí |
 | *(v1.1)* Cambiar los permisos de los meseros | no | no (delegable) | sí |
 
-«Avisar ya pagué» es sólo del comensal; el personal valida aunque no haya aviso. **El precio nunca se edita** (regla dura 4): descuentos y cortesías no están en la v1. Los valores de arriba son los aceptados por Calvin; el restaurante recién creado funciona sin configurar nada.
+**Propuesta de T-3.13, pendiente del visto bueno de Calvin:** «perdió su lugar» (cuenta flotante, AC-31.8) usa el permiso de «Quitar a un comensal sin cargos»; no cambia el comportamiento (los tres roles tienen «sí»). «Avisar ya pagué» es sólo del comensal; el personal valida aunque no haya aviso. **El precio nunca se edita** (regla dura 4): descuentos y cortesías no están en la v1. Los valores de arriba son los aceptados por Calvin; el restaurante recién creado funciona sin configurar nada.
 
 ## 6. Historias y criterios de la v1
 
