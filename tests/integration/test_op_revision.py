@@ -684,3 +684,78 @@ async def test_el_origen_de_la_propia_app_en_desarrollo_y_en_produccion(
         headers={"Origin": origen},
     )
     assert respuesta.status_code == esperado, respuesta.text
+
+
+# ---------------------------------------------------------------------------
+# Tercera ronda de la maestra (A1, A2)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.ac("AC-26.2")
+async def test_un_503_del_pool_de_argon2_no_cuenta_como_fallo(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    restaurante: Restaurante,
+    fabrica_personal: Fabrica,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.core.errores import ErrorCarta
+    from app.services import personal
+
+    persona = await fabrica_personal(restaurante)
+    original = personal.verificar_pin
+
+    async def ocupado(_hash: str, _pin: str) -> bool:
+        raise ErrorCarta("SERVICIO_OCUPADO", "ocupado", 503)
+
+    monkeypatch.setattr(personal, "verificar_pin", ocupado)
+    cuerpo = {"slug": restaurante.slug, "personal_id": str(persona.id), "pin": "1234"}
+    for _ in range(6):
+        respuesta = await cliente.post(f"{OP}/entrar", json=cuerpo)
+        assert respuesta.status_code == 503, respuesta.text
+    fila = (
+        await sesion.execute(
+            text(
+                "SELECT intentos_fallidos, bloqueado_hasta FROM personal_restaurante WHERE id = :p"
+            ),
+            {"p": persona.id},
+        )
+    ).one()
+    assert (fila.intentos_fallidos, fila.bloqueado_hasta) == (0, None)
+    assert limites_op.fallos_por_direccion.espera(f"{restaurante.id}:{IP}") is None
+    assert dict(limites_op.en_vuelo) == {}
+    monkeypatch.setattr(personal, "verificar_pin", original)
+    assert (await cliente.post(f"{OP}/entrar", json=cuerpo)).status_code == 200
+
+
+@pytest.mark.ac("AC-26.2")
+async def test_muchos_fallos_no_desbordan_el_bloqueo(
+    cliente: AsyncClient, sesion: AsyncSession, restaurante: Restaurante, fabrica_personal: Fabrica
+) -> None:
+    persona = await fabrica_personal(restaurante)
+    await sesion.execute(
+        text(
+            "UPDATE personal_restaurante SET intentos_fallidos = 1100, "
+            "bloqueado_hasta = now() - interval '1 second' WHERE id = :p"
+        ),
+        {"p": persona.id},
+    )
+    await sesion.commit()
+    cuerpo = {"slug": restaurante.slug, "personal_id": str(persona.id), "pin": "0000"}
+    malo = await cliente.post(f"{OP}/entrar", json=cuerpo)
+    assert malo.status_code == 401, malo.text
+    resta = await sesion.scalar(
+        text("SELECT bloqueado_hasta - clock_timestamp() FROM personal_restaurante WHERE id = :p"),
+        {"p": persona.id},
+    )
+    assert timedelta(minutes=29) < resta <= timedelta(minutes=servicio.BLOQUEO_MAXIMO_MIN)
+    await sesion.execute(
+        text(
+            "UPDATE personal_restaurante SET bloqueado_hasta = now() - interval '1 second' WHERE id = :p"
+        ),
+        {"p": persona.id},
+    )
+    await sesion.commit()
+    limites_op.vaciar()
+    bueno = await cliente.post(f"{OP}/entrar", json={**cuerpo, "pin": "1234"})
+    assert bueno.status_code == 200, bueno.text
