@@ -1,0 +1,162 @@
+"""T-3.4: «Agotado» desde el piso (US-27): buscar un platillo, marcarlo no disponible y de
+vuelta, con quién y cuándo; el menú del comensal lo refleja con un `ETag` nuevo y ya no se
+puede pedir.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+
+import pytest
+from httpx import AsyncClient
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.db.models import CategoriaMenu, Mesa, Platillo, Restaurante
+from app.services.cache_menu import cache_menu
+from tests.conftest import Fabrica
+from tests.invitado_pruebas import P, con_token, entrar
+from tests.personal_pruebas import cabecera_de
+
+OP = "/api/v1/op"
+
+
+@pytest.fixture(autouse=True)
+def menu_sin_memoria() -> Iterator[None]:
+    cache_menu.vaciar()
+    yield
+    cache_menu.vaciar()
+
+
+def _platillo_del_menu(cuerpo: dict, platillo_id: str) -> dict:  # type: ignore[type-arg]
+    for categoria in cuerpo["categorias"]:
+        for platillo in categoria["platillos"]:
+            if platillo["id"] == platillo_id:
+                return platillo  # type: ignore[no-any-return]
+    raise AssertionError("el platillo no está en el menú")
+
+
+@pytest.mark.ac("AC-27.1")
+@pytest.mark.ac("AC-27.2")
+async def test_marcar_agotado_se_ve_en_el_menu_con_etag_nuevo_y_de_vuelta(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    restaurante: Restaurante,
+    platillo: Platillo,
+    fabrica_personal: Fabrica,
+) -> None:
+    marisol = await fabrica_personal(restaurante, nombre="Marisol")
+    cabecera = await cabecera_de(sesion, marisol)
+    antes = await cliente.get(f"{P}/menu/{restaurante.slug}")
+    assert antes.status_code == 200
+    assert _platillo_del_menu(antes.json(), str(platillo.id))["disponible"] is True
+
+    agotado = await cliente.post(
+        f"{OP}/platillos/{platillo.id}/disponible", json={"disponible": False}, headers=cabecera
+    )
+    assert agotado.status_code == 200, agotado.text
+    cuerpo = agotado.json()
+    assert cuerpo["disponible"] is False
+    assert cuerpo["no_disponible_por"] == "Marisol"
+    assert cuerpo["no_disponible_desde"] is not None
+    fila = await sesion.get(Platillo, platillo.id, populate_existing=True)
+    assert fila is not None and fila.no_disponible_por == marisol.id
+
+    despues = await cliente.get(
+        f"{P}/menu/{restaurante.slug}", headers={"If-None-Match": antes.headers["etag"]}
+    )
+    assert despues.status_code == 200
+    assert despues.headers["etag"] != antes.headers["etag"]
+    assert _platillo_del_menu(despues.json(), str(platillo.id))["disponible"] is False
+
+    # Repetirlo no cambia quién ni cuándo.
+    repetido = await cliente.post(
+        f"{OP}/platillos/{platillo.id}/disponible", json={"disponible": False}, headers=cabecera
+    )
+    assert repetido.json() == cuerpo
+
+    # De vuelta desde el mismo lugar (AC-27.2).
+    vuelta = await cliente.post(
+        f"{OP}/platillos/{platillo.id}/disponible", json={"disponible": True}, headers=cabecera
+    )
+    assert vuelta.status_code == 200
+    assert vuelta.json()["disponible"] is True
+    assert vuelta.json()["no_disponible_por"] is None
+    assert vuelta.json()["no_disponible_desde"] is None
+    menu = await cliente.get(f"{P}/menu/{restaurante.slug}")
+    assert _platillo_del_menu(menu.json(), str(platillo.id))["disponible"] is True
+
+
+@pytest.mark.ac("AC-27.1")
+async def test_un_platillo_agotado_no_se_puede_pedir(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    restaurante: Restaurante,
+    mesa: Mesa,
+    platillo: Platillo,
+    fabrica_personal: Fabrica,
+) -> None:
+    cabecera = await cabecera_de(sesion, await fabrica_personal(restaurante))
+    _, token = await entrar(cliente, mesa.codigo_publico)
+    await cliente.post(
+        f"{OP}/platillos/{platillo.id}/disponible", json={"disponible": False}, headers=cabecera
+    )
+    respuesta = await cliente.post(
+        f"{P}/orden/items",
+        json={"platillo_id": str(platillo.id), "cantidad": 1},
+        headers=con_token(token),
+    )
+    assert respuesta.status_code == 409, respuesta.text
+    assert respuesta.json()["error"]["codigo"] == "PLATILLO_NO_DISPONIBLE"
+
+
+@pytest.mark.ac("AC-27.2")
+async def test_buscar_sin_acentos_con_los_agotados_primero(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    restaurante: Restaurante,
+    categoria: CategoriaMenu,
+    fabrica_platillo: Fabrica,
+    fabrica_personal: Fabrica,
+) -> None:
+    cabecera = await cabecera_de(sesion, await fabrica_personal(restaurante))
+    await fabrica_platillo(restaurante, categoria, nombre="Café de olla")
+    agotado = await fabrica_platillo(restaurante, categoria, nombre="CAFE americano")
+    await fabrica_platillo(restaurante, categoria, nombre="Té de limón")
+    await fabrica_platillo(restaurante, categoria, nombre="Café viejo", activo=False)
+    await cliente.post(
+        f"{OP}/platillos/{agotado.id}/disponible", json={"disponible": False}, headers=cabecera
+    )
+    respuesta = await cliente.get(f"{OP}/platillos", params={"q": "cafe"}, headers=cabecera)
+    assert respuesta.status_code == 200, respuesta.text
+    assert [(p["nombre"], p["disponible"]) for p in respuesta.json()] == [
+        ("CAFE americano", False),
+        ("Café de olla", True),
+    ]
+    assert respuesta.json()[1]["categoria"] == categoria.nombre
+    todos = await cliente.get(f"{OP}/platillos", headers=cabecera)
+    assert len(todos.json()) == 3
+    largo = await cliente.get(f"{OP}/platillos", params={"q": "x" * 81}, headers=cabecera)
+    assert largo.status_code == 422
+
+
+@pytest.mark.ac("AC-27.2")
+async def test_un_platillo_de_baja_es_404_y_el_cuerpo_es_estricto(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    restaurante: Restaurante,
+    categoria: CategoriaMenu,
+    fabrica_platillo: Fabrica,
+    fabrica_personal: Fabrica,
+    platillo: Platillo,
+) -> None:
+    cabecera = await cabecera_de(sesion, await fabrica_personal(restaurante))
+    baja = await fabrica_platillo(restaurante, categoria, activo=False)
+    respuesta = await cliente.post(
+        f"{OP}/platillos/{baja.id}/disponible", json={"disponible": False}, headers=cabecera
+    )
+    assert respuesta.status_code == 404
+    for cuerpo in ({"disponible": "false"}, {"disponible": 0}, {}, {"disponible": False, "x": 1}):
+        respuesta = await cliente.post(
+            f"{OP}/platillos/{platillo.id}/disponible", json=cuerpo, headers=cabecera
+        )
+        assert respuesta.status_code == 422, cuerpo

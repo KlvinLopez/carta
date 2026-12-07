@@ -23,12 +23,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import (
     CategoriaMenu,
     ImportacionMenu,
+    LlamadaMesero,
     Mesa,
     OperadorRestaurante,
     PersonalRestaurante,
     Platillo,
     Restaurante,
     RolOperador,
+    SesionGrupal,
     Usuario,
 )
 
@@ -185,3 +187,21 @@ async def crear_personal(
     await sesion.commit()
     await sesion.refresh(persona)
     return persona
+
+
+async def crear_llamada(sesion: AsyncSession, sesion_id: Any, **valores: Any) -> LlamadaMesero:
+    """Una llamada al mesero de la sesión, insertada directo (T-3.4): sin pasar por
+    `POST /p/llamar-mesero` ni su enfriamiento de un minuto."""
+    grupal = await sesion.get(SesionGrupal, sesion_id)
+    assert grupal is not None
+    datos: dict[str, Any] = {
+        "restaurante_id": grupal.restaurante_id,
+        "mesa_id": grupal.mesa_id,
+        "sesion_id": grupal.id,
+    }
+    datos.update(valores)
+    llamada = LlamadaMesero(**datos)
+    sesion.add(llamada)
+    await sesion.commit()
+    await sesion.refresh(llamada)
+    return llamada

@@ -460,28 +460,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/op/personal/{slug}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Nombres activos para la pantalla de entrada (sin PIN)
-         * @description Nombres activos para la pantalla de entrada (sin PIN)
-         *
-         *     Contrato de T-3.0; la implementa **T-3.4**. Hasta entonces responde 404.
-         */
-        get: operations["contrato_get__personal__slug__api_v1_op_personal__slug__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/op/entrar": {
         parameters: {
             query?: never;
@@ -493,11 +471,37 @@ export interface paths {
         put?: never;
         /**
          * Entrar (o cambiar de persona) con PIN; cookie de 12 h
-         * @description Entrar (o cambiar de persona) con PIN; cookie de 12 h
+         * @description Comprueba el PIN y pone la cookie `carta_personal` (12 h, sólo para `/api/v1/op`).
+         *     También sirve para **cambiar de persona** en una tablet compartida: la cookie nueva
+         *     sustituye a la anterior y cada acción queda a nombre de quien entró (AC-39.4).
          *
-         *     Contrato de T-3.0; la implementa **T-3.4**. Hasta entonces responde 404.
+         *     401 `CREDENCIALES_INVALIDAS` con el mismo mensaje si el nombre o el PIN no son (AC-26.2);
+         *     404 si el restaurante no existe; 429 `DEMASIADOS_INTENTOS` con `Retry-After` tras 5 fallos
+         *     en un minuto desde la misma dirección, con demasiados fallos en el restaurante o con la
+         *     persona bloqueada (bloqueo progresivo), sin comprobar el PIN.
          */
-        post: operations["contrato_post__entrar_api_v1_op_entrar_post"];
+        post: operations["entrar_api_v1_op_entrar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/op/personal/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Nombres activos para la pantalla de entrada (sin PIN)
+         * @description Los nombres del personal activo para elegir antes del PIN (AC-26.1). 404 si el
+         *     restaurante no existe o está inactivo.
+         */
+        get: operations["personal_del_restaurante_api_v1_op_personal__slug__get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -515,11 +519,10 @@ export interface paths {
         put?: never;
         /**
          * Salir
-         * @description Salir
-         *
-         *     Contrato de T-3.0; la implementa **T-3.4**. Hasta entonces responde 404.
+         * @description Borra la cookie de este aparato. Para revocar todas las de una persona, el operador la
+         *     da de baja o le reasigna el PIN (AC-26.3).
          */
-        post: operations["contrato_post__salir_api_v1_op_salir_post"];
+        post: operations["salir_api_v1_op_salir_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -535,11 +538,17 @@ export interface paths {
         };
         /**
          * Línea de avisos del restaurante (`text/event-stream`)
-         * @description Línea de avisos del restaurante (`text/event-stream`)
-         *
-         *     Contrato de T-3.0; la implementa **T-3.4**. Hasta entonces responde 404.
+         * @description Línea de avisos del restaurante de la cookie (ADR-018), con las reglas de la del
+         *     comensal: `hola` con el `ETag` de `GET /op/mesas` y la ventana de reconexión, `cambio` con
+         *     la versión nueva en cada aviso del restaurante, latido tras 25 s de silencio y cierre a los
+         *     10 min ± 20 % (`retry: 3000`). `fin` si la persona fue dada de baja
+         *     (`persona_inactiva`), le cambiaron el PIN o el rol (`sesion_revocada`) o el restaurante
+         *     quedó inactivo (`restaurante_inactivo`), en el siguiente aviso o latido (AC-40.11). 401 sin
+         *     cookie válida; 403 `LINEA_NO_PERMITIDA` para una navegación o una petición de otro sitio;
+         *     429 `DEMASIADAS_LINEAS` con `Retry-After` al pasar un tope de líneas (3 por persona: la
+         *     cuarta cierra la más antigua).
          */
-        get: operations["contrato_get__eventos_api_v1_op_eventos_get"];
+        get: operations["linea_del_restaurante_api_v1_op_eventos_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -557,11 +566,12 @@ export interface paths {
         };
         /**
          * Mesas con su estado, tiempos y hora de la última acción
-         * @description Mesas con su estado, tiempos y hora de la última acción
-         *
-         *     Contrato de T-3.0; la implementa **T-3.4**. Hasta entonces responde 404.
+         * @description Las mesas activas con su estado del ciclo, comensales, «listos», entrada cerrada,
+         *     solicitudes, avisos de pago, llamadas, la última comanda y la hora de la última acción
+         *     (AC-28.1), más quién opera y sus permisos (`yo`). El `ETag` es el mismo que anuncia la
+         *     línea (`GET /op/eventos`); con `If-None-Match`, 304.
          */
-        get: operations["contrato_get__mesas_api_v1_op_mesas_get"];
+        get: operations["mesas_api_v1_op_mesas_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -579,11 +589,11 @@ export interface paths {
         };
         /**
          * Detalle de una mesa: comensales, cuentas, comandas
-         * @description Detalle de una mesa: comensales, cuentas, comandas
-         *
-         *     Contrato de T-3.0; la implementa **T-3.4**. Hasta entonces responde 404.
+         * @description La mesa, sus comensales con su cuenta (AC-31.9: dos con el mismo alias se distinguen
+         *     por `numero_alias`), sus comandas por comensal, sus llamadas, sus solicitudes pendientes y
+         *     el historial del ciclo. 404 si es de otro restaurante.
          */
-        get: operations["contrato_get__mesas__mesa_id__api_v1_op_mesas__mesa_id__get"];
+        get: operations["detalle_de_mesa_api_v1_op_mesas__mesa_id__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -601,11 +611,11 @@ export interface paths {
         };
         /**
          * Comandas y llamadas pendientes
-         * @description Comandas y llamadas pendientes
-         *
-         *     Contrato de T-3.0; la implementa **T-3.4**. Hasta entonces responde 404.
+         * @description Las comandas de la más antigua a la más nueva, con mesa, hora, comensales e ítems por
+         *     comensal (AC-13.1), y aparte las llamadas sin atender (AC-14.1). Sin `estado`, las
+         *     pendientes (`abierta` y `atendida`); con `servida`, las 50 más recientes. Con `ETag`.
          */
-        get: operations["contrato_get__comandas_api_v1_op_comandas_get"];
+        get: operations["comandas_api_v1_op_comandas_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -625,11 +635,10 @@ export interface paths {
         put?: never;
         /**
          * Atender una comanda
-         * @description Atender una comanda
-         *
-         *     Contrato de T-3.0; la implementa **T-3.4**. Hasta entonces responde 404.
+         * @description Un toque: `abierta` → `atendida`, a nombre de quien la atiende (AC-13.3, AC-39.4).
+         *     Repetirla responde la comanda como está; 409 `COMANDA_CANCELADA`; 404 si es ajena.
          */
-        post: operations["contrato_post__comandas__comanda_id__atender_api_v1_op_comandas__comanda_id__atender_post"];
+        post: operations["atender_api_v1_op_comandas__comanda_id__atender_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -647,11 +656,10 @@ export interface paths {
         put?: never;
         /**
          * Marcar una comanda servida
-         * @description Marcar una comanda servida
-         *
-         *     Contrato de T-3.0; la implementa **T-3.4**. Hasta entonces responde 404.
+         * @description → `servida` (una abierta queda además atendida por quien sirve). Servir es lo que deja
+         *     liberar la mesa sin pendientes (`MESA_CON_PENDIENTES`, T-3.8).
          */
-        post: operations["contrato_post__comandas__comanda_id__servir_api_v1_op_comandas__comanda_id__servir_post"];
+        post: operations["servir_api_v1_op_comandas__comanda_id__servir_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -669,11 +677,9 @@ export interface paths {
         put?: never;
         /**
          * Atender una llamada
-         * @description Atender una llamada
-         *
-         *     Contrato de T-3.0; la implementa **T-3.4**. Hasta entonces responde 404.
+         * @description Marca la llamada atendida por quien la atiende (AC-14.1). 404 si es ajena.
          */
-        post: operations["contrato_post__llamadas__llamada_id__atender_api_v1_op_llamadas__llamada_id__atender_post"];
+        post: operations["atender_llamada_api_v1_op_llamadas__llamada_id__atender_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -689,11 +695,9 @@ export interface paths {
         };
         /**
          * Búsqueda rápida de platillos para «Agotado»
-         * @description Búsqueda rápida de platillos para «Agotado»
-         *
-         *     Contrato de T-3.0; la implementa **T-3.4**. Hasta entonces responde 404.
+         * @description Los platillos activos cuyo nombre contiene `q`, sin acentos ni mayúsculas (US-27).
          */
-        get: operations["contrato_get__platillos_api_v1_op_platillos_get"];
+        get: operations["platillos_api_v1_op_platillos_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -713,11 +717,10 @@ export interface paths {
         put?: never;
         /**
          * Marcar agotado o de vuelta
-         * @description Marcar agotado o de vuelta
-         *
-         *     Contrato de T-3.0; la implementa **T-3.4**. Hasta entonces responde 404.
+         * @description Agotado (`false`) o de vuelta (`true`), con quién y cuándo (AC-27.2); el menú del
+         *     comensal lo refleja con un `ETag` nuevo (AC-27.1).
          */
-        post: operations["contrato_post__platillos__platillo_id__disponible_api_v1_op_platillos__platillo_id__disponible_post"];
+        post: operations["disponible_api_v1_op_platillos__platillo_id__disponible_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -733,11 +736,9 @@ export interface paths {
         };
         /**
          * Resumen del turno (capitán)
-         * @description Resumen del turno (capitán)
-         *
-         *     Contrato de T-3.0; la implementa **T-3.4**. Hasta entonces responde 404.
+         * @description Sólo el capitán (AC-26.4): a un mesero, 404 como una ruta que no existe.
          */
-        get: operations["contrato_get__resumen_api_v1_op_resumen_get"];
+        get: operations["resumen_api_v1_op_resumen_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5929,7 +5930,76 @@ export interface operations {
             };
         };
     };
-    contrato_get__personal__slug__api_v1_op_personal__slug__get: {
+    entrar_api_v1_op_entrar_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EntrarPersonal"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SesionPersonal"];
+                };
+            };
+            /** @description Falta la credencial o expiró */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description No existe o no es de tu restaurante (nunca 403, AC-15.3) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+        };
+    };
+    personal_del_restaurante_api_v1_op_personal__slug__get: {
         parameters: {
             query?: never;
             header?: never;
@@ -5978,67 +6048,7 @@ export interface operations {
             };
         };
     };
-    contrato_post__entrar_api_v1_op_entrar_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["EntrarPersonal"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SesionPersonal"];
-                };
-            };
-            /** @description Falta la credencial o expiró */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorRespuesta"];
-                };
-            };
-            /** @description No existe o no es de tu restaurante (nunca 403, AC-15.3) */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorRespuesta"];
-                };
-            };
-            /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorRespuesta"];
-                };
-            };
-            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorRespuesta"];
-                };
-            };
-        };
-    };
-    contrato_post__salir_api_v1_op_salir_post: {
+    salir_api_v1_op_salir_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -6063,6 +6073,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
             422: {
                 headers: {
@@ -6074,7 +6093,7 @@ export interface operations {
             };
         };
     };
-    contrato_get__eventos_api_v1_op_eventos_get: {
+    linea_del_restaurante_api_v1_op_eventos_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -6103,6 +6122,15 @@ export interface operations {
             };
             /** @description Falta la credencial o expiró */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description La línea de avisos no se abre desde una navegación ni desde otro sitio (`LINEA_NO_PERMITIDA`, por `Sec-Fetch-Site` y `Sec-Fetch-Mode`) */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6157,7 +6185,7 @@ export interface operations {
             };
         };
     };
-    contrato_get__mesas_api_v1_op_mesas_get: {
+    mesas_api_v1_op_mesas_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -6220,7 +6248,7 @@ export interface operations {
             };
         };
     };
-    contrato_get__mesas__mesa_id__api_v1_op_mesas__mesa_id__get: {
+    detalle_de_mesa_api_v1_op_mesas__mesa_id__get: {
         parameters: {
             query?: never;
             header?: never;
@@ -6278,7 +6306,7 @@ export interface operations {
             };
         };
     };
-    contrato_get__comandas_api_v1_op_comandas_get: {
+    comandas_api_v1_op_comandas_get: {
         parameters: {
             query?: {
                 estado?: ("abierta" | "atendida" | "servida") | null;
@@ -6343,7 +6371,7 @@ export interface operations {
             };
         };
     };
-    contrato_post__comandas__comanda_id__atender_api_v1_op_comandas__comanda_id__atender_post: {
+    atender_api_v1_op_comandas__comanda_id__atender_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -6365,6 +6393,15 @@ export interface operations {
             };
             /** @description Falta la credencial o expiró */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6419,7 +6456,7 @@ export interface operations {
             };
         };
     };
-    contrato_post__comandas__comanda_id__servir_api_v1_op_comandas__comanda_id__servir_post: {
+    servir_api_v1_op_comandas__comanda_id__servir_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -6441,6 +6478,15 @@ export interface operations {
             };
             /** @description Falta la credencial o expiró */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6495,7 +6541,7 @@ export interface operations {
             };
         };
     };
-    contrato_post__llamadas__llamada_id__atender_api_v1_op_llamadas__llamada_id__atender_post: {
+    atender_llamada_api_v1_op_llamadas__llamada_id__atender_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -6524,6 +6570,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description No existe o no es de tu restaurante (nunca 403, AC-15.3) */
             404: {
                 headers: {
@@ -6571,7 +6626,7 @@ export interface operations {
             };
         };
     };
-    contrato_get__platillos_api_v1_op_platillos_get: {
+    platillos_api_v1_op_platillos_get: {
         parameters: {
             query?: {
                 q?: string | null;
@@ -6629,7 +6684,7 @@ export interface operations {
             };
         };
     };
-    contrato_post__platillos__platillo_id__disponible_api_v1_op_platillos__platillo_id__disponible_post: {
+    disponible_api_v1_op_platillos__platillo_id__disponible_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -6655,6 +6710,15 @@ export interface operations {
             };
             /** @description Falta la credencial o expiró */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6709,7 +6773,7 @@ export interface operations {
             };
         };
     };
-    contrato_get__resumen_api_v1_op_resumen_get: {
+    resumen_api_v1_op_resumen_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -6798,6 +6862,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description No existe o no es de tu restaurante (nunca 403, AC-15.3) */
             404: {
                 headers: {
@@ -6871,6 +6944,15 @@ export interface operations {
             };
             /** @description Falta la credencial o expiró */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6958,6 +7040,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description No existe o no es de tu restaurante (nunca 403, AC-15.3) */
             404: {
                 headers: {
@@ -7031,6 +7122,15 @@ export interface operations {
             };
             /** @description Falta la credencial o expiró */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7118,6 +7218,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description No existe o no es de tu restaurante (nunca 403, AC-15.3) */
             404: {
                 headers: {
@@ -7191,6 +7300,15 @@ export interface operations {
             };
             /** @description Falta la credencial o expiró */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7278,6 +7396,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description No existe o no es de tu restaurante (nunca 403, AC-15.3) */
             404: {
                 headers: {
@@ -7351,6 +7478,15 @@ export interface operations {
             };
             /** @description Falta la credencial o expiró */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7438,6 +7574,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description No existe o no es de tu restaurante (nunca 403, AC-15.3) */
             404: {
                 headers: {
@@ -7511,6 +7656,15 @@ export interface operations {
             };
             /** @description Falta la credencial o expiró */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7598,6 +7752,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description No existe o no es de tu restaurante (nunca 403, AC-15.3) */
             404: {
                 headers: {
@@ -7671,6 +7834,15 @@ export interface operations {
             };
             /** @description Falta la credencial o expiró */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7758,6 +7930,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description No existe o no es de tu restaurante (nunca 403, AC-15.3) */
             404: {
                 headers: {
@@ -7834,6 +8015,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description No existe o no es de tu restaurante (nunca 403, AC-15.3) */
             404: {
                 headers: {
@@ -7903,6 +8093,15 @@ export interface operations {
             };
             /** @description Falta la credencial o expiró */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
