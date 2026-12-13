@@ -298,7 +298,6 @@ async def test_mandar_la_ronda_de_otro_restaurante_es_404(
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.ac("AC-12.6")
 async def test_el_piso_ve_platillos_sin_confirmar_y_la_orden_de_cada_uno(
     ceiba: Ceiba, cliente: AsyncClient
 ) -> None:

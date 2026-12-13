@@ -127,8 +127,11 @@ class Ceiba:
         assert respuesta.status_code == 200, respuesta.text
         return respuesta.headers["etag"]
 
-    async def etag_comensal(self, token: str) -> str:
-        servicio_sesion.cache_estados.vaciar()
+    async def etag_comensal(self, token: str, *, vaciar: bool = True) -> str:
+        """El `ETag` de `GET /p/sesion`. Con `vaciar=False` no toca la memoria de estados (para
+        probar que una escritura la invalida)."""
+        if vaciar:
+            servicio_sesion.cache_estados.vaciar()
         respuesta = await self.cliente.get("/api/v1/p/sesion", headers=con_token(token))
         assert respuesta.status_code == 200, respuesta.text
         return respuesta.headers["etag"]

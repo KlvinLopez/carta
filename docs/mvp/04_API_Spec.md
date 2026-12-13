@@ -228,6 +228,8 @@ Máximo 50 eventos por lote. Responde `202` siempre; un fallo de analítica jam�
 
 ## 3. Endpoints de comandas (`/api/v1/op`)
 
+> **Diseño anterior a la Fase 3.** Las rutas vigentes de `/op` (PIN, piso, ciclo, entrada y correcciones) están en `docs/plan/02_Arquitectura_v1.md` §5.2 y en `/openapi.json`; lo que sigue se conserva como historia y no describe el código.
+
 #### `POST /op/dispositivo/activar`
 Canjea un código de emparejamiento de un solo uso generado en el back-office por una cookie de dispositivo de 90 días.
 

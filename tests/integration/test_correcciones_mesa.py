@@ -252,6 +252,11 @@ async def test_la_ensalada_cancelada_baja_la_cuenta_y_queda_en_el_historial(
     assert await ceiba.etag_mesas() != etag_piso
     [comanda] = respuesta.json()["comandas"]
     assert comanda["estado"] == "abierta"
+    assert comanda["total_estimado"] == 200  # bajó lo de la ensalada (de 300)
+    canceladas = [h for h in respuesta.json()["historial"] if h["paso"] == "item_cancelado"]
+    assert [(h["miembro_id"], h["autor"]["nombre"]) for h in canceladas] == [
+        (ceiba.miembro(ana), "Marisol")
+    ]
     item = await sesion.get(ItemOrden, ensalada.id, populate_existing=True)
     assert item is not None and item.cancelado_en is not None
     # Cancelarla otra vez no hace nada.
@@ -404,6 +409,10 @@ async def test_dani_perdio_su_lugar_y_la_mesa_no_cierra_hasta_pasar_su_cuenta(
     await ceiba.ronda([ana, dani], cocina="servida")
     respuesta = await ceiba.en_miembro("flotante", dani)
     assert respuesta.status_code == 200, respuesta.text
+    flotantes = [h for h in respuesta.json()["historial"] if h["paso"] == "comensal_flotante"]
+    assert [(h["miembro_id"], h["autor"]["tipo"]) for h in flotantes] == [
+        (ceiba.miembro(dani), "personal")
+    ]
     assert _de(respuesta.json(), ceiba, dani)["cuenta"]["estado"] == "flotante"  # type: ignore[index]
     # Con la cuenta flotante, ni «cuenta cerrada» ni «mesa limpia».
     respuesta = await ceiba.en_mesa("cuentas/cerrar", ana)
