@@ -53,7 +53,7 @@
 
 **Cuándo:** con la primera versión que se vaya a sacar a restaurantes (T-4.8), y antes del primer restaurante real. **Qué cambia, a confirmar en la documentación de GitHub al hacerlo:**
 
-- Los minutos de Actions de un repositorio privado cuentan contra la cuota del plan de la cuenta, y lo que pase de ella se cobra o se detiene según el presupuesto ([facturación de Actions](https://docs.github.com/en/billing/managing-billing-for-your-products/managing-billing-for-github-actions/about-billing-for-github-actions)). El consumo actual medido está en §5.
+- En un repositorio público los minutos de Actions son gratis. En uno privado cuentan contra lo que incluye el plan: 12 USD al mes en el gratuito, unos 2 000 minutos de Linux a 0.006 USD el minuto. Lo que pase de ahí se cobra con un método de pago registrado, y se bloquea sin él ([facturación de Actions](https://docs.github.com/en/billing/managing-billing-for-your-products/managing-billing-for-github-actions/about-billing-for-github-actions), leída el 13 de diciembre). Con el consumo medido (§5), el mes del 13 de noviembre al 13 de diciembre habría costado unos 26 USD de excedente.
 - La protección de rama y las reglas en un repositorio privado piden un plan de pago ([ramas protegidas](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches)). Lo mismo el escaneo de secretos ([GitHub Secret Protection](https://docs.github.com/en/code-security/secret-scanning/introduction/about-secret-scanning)). Hay que decidir si se paga o se sustituye por la CI (el escaneo de secretos de T-4.10 ya corre ahí).
 - La imagen en GHCR y los enlaces públicos al repositorio (README, informes) dejan de verse sin sesión.
 
@@ -61,6 +61,6 @@
 
 | Dato | Para qué | Cómo se obtiene |
 |---|---|---|
-| Minutos de Actions al mes | Saber si el repositorio privado cabe en la cuota gratuita | Medido el 13 de diciembre con la API de corridas: ver la fila «Calvin (ciberseguridad básica)» de 04 §11. Se vuelve a medir antes de pasar a privado. |
+| Minutos de Actions al mes | Saber si el repositorio privado cabe en la cuota gratuita | **Medido el 13 de diciembre:** 738 corridas y 6 326 minutos de jobs en 30 días (API de corridas y jobs, cada job redondeado hacia arriba al minuto; detalle en la fila «Calvin (ciberseguridad básica)» de 04 §11). Es un mes de mucho desarrollo, con la Fase 3 en olas: se vuelve a medir antes de pasar a privado. |
 | Que el proxy TCP de Postgres está apagado en staging y en producción | Punto 14 | Calvin en el panel de Railway. |
 | Estado de 2FA en cada cuenta | §2.5 | Calvin, cuenta por cuenta. |
