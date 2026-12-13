@@ -42,6 +42,10 @@ export interface OpcionesEntradaSimulado {
   ocupados?: number;
   /** La mesa pide pasar por el personal desde el primer escaneo (T-3.15, F3-4): el motivo que dice el servidor. */
   solicitud?: SolicitudEstado['motivo'];
+  /** T-3.26: la mesa está pagada y sin limpiar desde el primer escaneo (`entrar` da 409 `MESA_POR_LIMPIAR`). */
+  mesaPorLimpiar?: 'esperando' | 'vencida';
+  /** `preguntar_cada_s` que dice el 409 `MESA_POR_LIMPIAR` (5 por omisión; las pruebas de la cota mandan valores fuera de rango). */
+  preguntarCadaS?: number;
   /** Falla siempre ese método. */
   errores?: Partial<Record<Metodo, ErrorApi>>;
   /**
@@ -80,6 +84,8 @@ export function crearServicioEntradaSimulado(opciones: OpcionesEntradaSimulado =
   let exigeSolicitud: SolicitudEstado['motivo'] | null = opciones.solicitud ?? null;
   let solicitudActual: SolicitudEstado | null = null;
   let retirado = false;
+  /** T-3.26: la mesa está pagada y nadie la marcó limpia; `vencida` = pasaron los 10 min de la espera. */
+  let porLimpiar: 'esperando' | 'vencida' | null = opciones.mesaPorLimpiar ?? null;
   let cargosPorPagar: string | null = null;
   const llamadas: { metodo: Metodo; argumentos: unknown[] }[] = [];
   const pendientes: Partial<Record<Metodo, ErrorApi[]>> = {};
@@ -151,6 +157,12 @@ export function crearServicioEntradaSimulado(opciones: OpcionesEntradaSimulado =
         yo = null;
       }
       let actual = miembros.find((m) => m.id === yo);
+      if (!actual && porLimpiar === 'esperando') {
+        throw new ErrorApi(409, 'MESA_POR_LIMPIAR', 'Ya le avisamos a tu mesero.', { mesa_numero: opciones.numeroMesa ?? 7, restaurante: { nombre: restaurante.nombre, slug: restaurante.slug }, espera_vence_en: '2026-12-13T23:40:00Z', preguntar_cada_s: opciones.preguntarCadaS ?? 5 }, 'req-simulado', null);
+      }
+      if (!actual && porLimpiar === 'vencida') {
+        throw new ErrorApi(409, 'ESPERA_VENCIDA', 'Tu mesa todavía no está lista; habla con tu mesero.', { mesa_numero: opciones.numeroMesa ?? 7, restaurante: { nombre: restaurante.nombre, slug: restaurante.slug } }, 'req-simulado', null);
+      }
       if (!actual && exigeSolicitud && solicitudActual?.estado !== 'aprobada') {
         throw new ErrorApi(409, 'SOLICITUD_NECESARIA', 'Para entrar a esta mesa, escribe tu nombre y le avisamos a tu mesero.', { motivo: exigeSolicitud, restaurante: { nombre: restaurante.nombre, slug: restaurante.slug } }, 'req-simulado', null);
       }
@@ -342,6 +354,14 @@ export function crearServicioEntradaSimulado(opciones: OpcionesEntradaSimulado =
         m.alias = solicitudActual.alias;
         yo = m.id;
       }
+    },
+    /** La mesa está pagada sin limpiar (`entrar` da 409 `MESA_POR_LIMPIAR`), pasó el plazo (`ESPERA_VENCIDA`) o ya está limpia (`null`). */
+    ponerMesaPorLimpiar(estado: 'esperando' | 'vencida' | null) {
+      porLimpiar = estado;
+    },
+    /** El personal marcó «mesa limpia»: la siguiente pregunta es un escaneo normal. */
+    marcarLimpia() {
+      porLimpiar = null;
     },
     /** El personal lo quitó de la mesa: `estado` da 403 y la línea manda `fin` con motivo `retirado`. */
     retirar() {

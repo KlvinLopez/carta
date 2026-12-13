@@ -67,10 +67,10 @@ type Pestana = 'mesas' | 'turno';
 function Panel({ slug, servicio, alerta, onSalir }: { slug: string; servicio: ServicioOp; alerta: Alerta; onSalir: (motivo: string | null) => void }) {
   const [pestana, setPestana] = useState<Pestana>('mesas');
   const [agotado, setAgotado] = useState(false);
-  const ahora = useAhora();
   const alNoAutorizado = useCallback(() => onSalir(null), [onSalir]);
   const alFin = useCallback((m: string) => onSalir(MOTIVO_FIN[m] ?? null), [onSalir]);
   const piso = usePiso({ servicio, alerta, alNoAutorizado, alFin });
+  const ahora = useAhora(piso.desfaseMs);
   const yo = piso.mesas?.yo;
   // Una cookie de otro restaurante no abre el panel bajo esta URL: se pide el PIN de aquí (la cookie vieja se sustituye).
   const otroRestaurante = yo !== undefined && yo.restaurante.slug !== slug;

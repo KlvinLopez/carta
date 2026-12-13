@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 
 import { Boton } from '../../compartido/componentes';
+import { PantallaMesaPorLimpiar } from '../mesa-por-limpiar/PantallaMesaPorLimpiar';
 import { PantallaNombre } from '../solicitud/PantallaNombre';
 import { PantallaSolicitud } from '../solicitud/PantallaSolicitud';
 import type { AvisoSondeo } from './AvisoConexion';
@@ -15,11 +16,12 @@ export const servicioEntradaReal = crearServicioEntrada();
 export type EntradaEnCurso = ReturnType<typeof useEntrada>;
 
 /** Rechazos de entrada que dejan ver el menú del restaurante (F3-4, AC-38.2): cerrado, mesa cerrando cuenta, ocupada o llena. */
-const CLASES_CON_MENU = ['restaurante_cerrado', 'mesa_cerrando', 'mesa_ocupada', 'llena'];
+const CLASES_CON_MENU = ['restaurante_cerrado', 'mesa_cerrando', 'espera_vencida', 'mesa_ocupada', 'llena'];
 
 /** El `slug` del menú que se puede ver sin estar en la mesa (consulta): de la solicitud, del nombre que se pide o del rechazo. */
 export function slugDeConsulta({ vista }: EntradaEnCurso): string | null {
   if (vista.fase === 'pide_nombre') return vista.detalles.restauranteSlug;
+  if (vista.fase === 'espera_mesa') return vista.detalles.restauranteSlug;
   if (vista.fase === 'espera') return vista.solicitud.restaurante_slug;
   if (vista.fase === 'error' && CLASES_CON_MENU.includes(vista.clase)) return vista.detalles?.restauranteSlug ?? null;
   return null;
@@ -31,6 +33,9 @@ export function pantallaSinMesa(entrada: EntradaEnCurso, onVerMenu?: () => void)
   if (vista.fase === 'cargando') return <Esqueleto />;
   if (vista.fase === 'pide_nombre') {
     return <PantallaNombre detalles={vista.detalles} onEnviar={entrada.pedirNombre} onVerMenu={vista.detalles.restauranteSlug ? onVerMenu : undefined} />;
+  }
+  if (vista.fase === 'espera_mesa') {
+    return <PantallaMesaPorLimpiar detalles={vista.detalles} aviso={vista.aviso} onVerMenu={onVerMenu} />;
   }
   if (vista.fase === 'espera') {
     return <PantallaSolicitud solicitud={vista.solicitud} aviso={vista.aviso} onVerMenu={onVerMenu ?? (() => undefined)} onPedirDeNuevo={() => void reintentar()} />;

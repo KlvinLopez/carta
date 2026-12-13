@@ -7,6 +7,8 @@ import type {
   MesaDetalleOp,
   MesaOp,
   MesasOp,
+  MiembroOp,
+  SolicitudOp,
   Permiso,
   PersonalDelRestaurante,
   PlatilloOp,
@@ -27,8 +29,20 @@ export const idLlamada = (n: number) => uuid('0c', n);
 export const idPersona = (n: number) => uuid('0d', n);
 export const idPlatillo = (n: number) => uuid('0e', n);
 
-const PERMISOS_MESERO: Permiso[] = ['marcar_agotado', 'cerrar_cuenta_comensal'];
-const PERMISOS_CAPITAN: Permiso[] = [...PERMISOS_MESERO, 'cerrar_cuentas_mesa', 'cambiar_entrada', 'regenerar_codigo'];
+export const idMiembro = (n: number) => uuid('11', n);
+const PERMISOS_MESERO: Permiso[] = ['marcar_agotado', 'cerrar_cuenta_comensal', 'validar_pago', 'mesa_limpia', 'cancelar_item', 'resolver_solicitud', 'quitar_comensal', 'pasar_cuenta'];
+const PERMISOS_CAPITAN: Permiso[] = [...PERMISOS_MESERO, 'cerrar_cuentas_mesa', 'cambiar_entrada', 'regenerar_codigo', 'reabrir', 'liberar_con_cargos', 'ver_resumen_turno'];
+
+/** Un comensal que ya está en la mesa al sembrarla (centavos en `consumo` y `propina`). */
+export interface SemillaMiembro {
+  alias: string;
+  cuenta?: MiembroOp['cuenta']['estado'];
+  orden?: MiembroOp['orden'];
+  consumo?: number;
+  propina?: number | null;
+  avisoPagado?: boolean;
+  numeroAlias?: number | null;
+}
 
 export type MetodoOp = Exclude<keyof ServicioOp, 'abrirLinea'>;
 
@@ -42,6 +56,8 @@ export interface OpcionesOpSimulado {
   /** Lo que ya está en el piso al entrar: una comanda abierta por mesa y una llamada pendiente por mesa. */
   sembrar?: { comandas?: number[]; llamadas?: number[] };
   ahora?: () => number;
+  /** La hora del servidor que viaja en la cabecera `Date` de las lecturas; `false` = sin cabecera. Por omisión, `ahora()`. */
+  fechaServidor?: false | (() => number);
 }
 
 export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
@@ -53,6 +69,7 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
   let nLlamada = 10;
   const llamadasHechas: { metodo: MetodoOp; argumentos: unknown[] }[] = [];
   const fallos: Partial<Record<MetodoOp, ErrorApi[]>> = {};
+  const retenidas: Partial<Record<MetodoOp, Promise<void>>> = {};
 
   const personas: PersonalDelRestaurante['personas'] = [
     { id: idPersona(1), nombre: 'Valeria Ruiz' },
@@ -79,6 +96,12 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
     platillos_sin_confirmar: false,
     aviso_por_limpiar: null,
   }));
+  const miembros: Record<string, MiembroOp[]> = {};
+  const solicitudes: SolicitudOp[] = [];
+  const historialDe: Record<string, MesaDetalleOp['historial']> = {};
+  let version = 0;
+  let nMiembro = 100;
+  let nSolicitud = 0;
   const comandas: ComandaOp[] = [];
   const llamadas: LlamadaOp[] = [];
   const platillos: PlatilloOp[] = [
@@ -92,12 +115,16 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
   // las llamadas pendientes; un agotado, por ejemplo, no la mueve.
   const firma = () =>
     [
+      version,
       ...comandas.filter((c) => c.estado === 'abierta' || c.estado === 'atendida').map((c) => `${c.id}:${c.estado}`),
       ...llamadas.filter((l) => !l.atendida_en).map((l) => l.id),
     ].join('|');
   const etagMesas = () => `"m:${firma()}"`;
   const etagComandas = () => `"c:${firma()}"`;
-  const avisar = () => servidor.avisar();
+  let silenciado = false;
+  const avisar = () => {
+    if (!silenciado) servidor.avisar();
+  };
 
   function sesion(): SesionPersonal {
     return {
@@ -111,17 +138,110 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
     const u = propias[0];
     m.ultima_comanda = u ? { id: u.id, secuencia: u.secuencia, estado: u.estado, creada_en: u.creada_en } : null;
     m.llamadas_pendientes = llamadas.filter((l) => l.mesa_id === m.id && !l.atendida_en).length;
+    const gente = miembros[m.id];
+    if (gente && gente.length > 0) {
+      const enMesa = gente.filter((x) => x.cuenta.estado !== 'retirado' && x.cuenta.estado !== 'flotante');
+      m.comensales = enMesa.length;
+      m.listos = enMesa.filter((x) => x.orden === 'lista' || x.orden === 'no_va_a_pedir').length;
+      m.avisos_pagado = gente.filter((x) => x.cuenta.aviso_pagado_en && x.cuenta.estado !== 'pagada').length;
+      m.platillos_sin_confirmar = enMesa.some((x) => x.orden === 'armando' && x.cuenta.partidas.length > 0);
+    }
+    m.solicitudes_pendientes = solicitudes.filter((x) => x.mesa_id === m.id).length;
   }
+  function miembroDe(semilla: SemillaMiembro): MiembroOp {
+    const n = ++nMiembro;
+    const consumo = semilla.consumo ?? 0;
+    const propina = semilla.propina ?? null;
+    const estadoCuenta = semilla.cuenta ?? 'pidiendo';
+    return {
+      id: idMiembro(n),
+      alias: semilla.alias,
+      color_avatar: '#6B2D3E',
+      numero_alias: semilla.numeroAlias ?? null,
+      orden: semilla.orden ?? (estadoCuenta === 'pidiendo' ? 'armando' : null),
+      cuenta: {
+        miembro_id: idMiembro(n),
+        estado: estadoCuenta,
+        partidas:
+          consumo > 0
+            ? [
+                {
+                  item_id: uuid('13', n),
+                  platillo_id: idPlatillo(1),
+                  nombre: 'Cochinita pibil',
+                  cantidad: 1,
+                  notas: null,
+                  precio_unitario: consumo / 100,
+                  subtotal_centavos: consumo,
+                  pidio: idMiembro(n),
+                  origen: 'comensal',
+                  estado: 'vigente',
+                  cancelada: null,
+                  responde: [{ miembro_id: idMiembro(n), parte_pb: 10000, importe_centavos: consumo }],
+                },
+              ]
+            : [],
+        consumo_centavos: consumo,
+        propina_centavos: propina,
+        total_a_cobrar_centavos: consumo + (propina ?? 0),
+        cerrada: estadoCuenta === 'cuenta_cerrada' || estadoCuenta === 'pagada' ? { en: iso(5), por: { tipo: 'comensal', nombre: null } } : null,
+        aviso_pagado_en: semilla.avisoPagado ? iso(1) : null,
+        pago_validado: estadoCuenta === 'pagada' ? { en: iso(1), por: { tipo: 'personal', nombre: persona.nombre } } : null,
+      },
+    };
+  }
+  const gente = (m: MesaOp) => (miembros[m.id] ??= []);
+  const vivos = (m: MesaOp) => gente(m).filter((x) => x.cuenta.estado !== 'retirado');
+  function tocar(m: MesaOp) {
+    m.ultima_accion_en = iso(0);
+    version += 1;
+  }
+  const sinSesion = () => new ErrorApi(409, 'SESION_NO_VIGENTE', 'Esa mesa ya cambió; vuelve a abrirla para ver su estado.');
+  const conflicto = (codigo: string, mensaje: string) => new ErrorApi(409, codigo, mensaje);
+  const mesaDeSesion = (mesaId: string, sesionId: string): MesaOp => {
+    const m = encontrar(mesas, mesaId, 'SESION_NO_ENCONTRADA');
+    if (m.sesion_id !== sesionId) throw sinSesion();
+    return m;
+  };
+  const miembroDeMesa = (m: MesaOp, miembroId: string) => encontrar(gente(m), miembroId, 'MIEMBRO_NO_ENCONTRADO');
+  const mesaDelMiembro = (miembroId: string, sesionId: string): MesaOp => {
+    const m = mesas.find((x) => x.sesion_id === sesionId);
+    if (!m) throw sinSesion();
+    miembroDeMesa(m, miembroId);
+    return m;
+  };
+  function recalcular(x: MiembroOp) {
+    const c = x.cuenta;
+    c.consumo_centavos = c.partidas.filter((p) => p.estado === 'vigente').reduce((t, p) => t + p.subtotal_centavos, 0);
+    c.total_a_cobrar_centavos = c.consumo_centavos + (c.propina_centavos ?? 0);
+  }
+  function estadoDeLaMesa(m: MesaOp) {
+    const g = vivos(m).filter((x) => x.cuenta.estado !== 'flotante');
+    if (g.length > 0 && g.every((x) => x.cuenta.estado === 'pagada')) m.estado = 'pagada';
+    else if (g.length > 0 && g.every((x) => x.cuenta.estado === 'cuenta_cerrada' || x.cuenta.estado === 'pagada')) m.estado = 'cuenta_cerrada';
+    else m.estado = 'abierta';
+  }
+  const cierraLaMesa = (m: MesaOp) => {
+    m.estado = 'libre';
+    m.sesion_id = null;
+    m.abierta_en = null;
+    m.ultima_accion_en = null;
+    m.aviso_por_limpiar = null;
+    miembros[m.id] = [];
+    for (const l of llamadas) if (l.mesa_id === m.id && l.motivo === 'mesa_por_limpiar') l.atendida_en = iso(0);
+    for (let i = comandas.length - 1; i >= 0; i--) if (comandas[i]!.mesa_id === m.id) comandas.splice(i, 1);
+    version += 1;
+  };
   const detalleDe = (m: MesaOp): MesaDetalleOp => {
     refrescarMesa(m);
     const propias = comandas.filter((c) => c.mesa_id === m.id);
     return {
       mesa: structuredClone(m),
-      miembros: [],
+      miembros: structuredClone(gente(m)),
       comandas: structuredClone(propias),
       llamadas: structuredClone(llamadas.filter((l) => l.mesa_id === m.id)),
-      solicitudes: [],
-      historial: [],
+      solicitudes: structuredClone(solicitudes.filter((x) => x.mesa_id === m.id)),
+      historial: structuredClone(historialDe[m.id] ?? []),
     };
   };
 
@@ -159,19 +279,22 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
     },
     async mesas(etag): Promise<Leida<MesasOp>> {
       await entrar('mesas', etag);
-      if (etag === etagMesas()) return { sinCambios: true };
+      const fecha = opciones.fechaServidor === false ? null : (opciones.fechaServidor ?? ahora)();
+      if (etag === etagMesas()) return { sinCambios: true, fecha };
       mesas.forEach(refrescarMesa);
       return {
         sinCambios: false,
+        fecha,
         etag: etagMesas(),
         datos: { yo: sesion(), ajustes: { amarillo_min: 20, rojo_min: 40, recordatorio_min: 30 }, mesas: structuredClone(mesas) },
       };
     },
     async comandas(etag): Promise<Leida<ComandasOp>> {
       await entrar('comandas', etag);
-      if (etag === etagComandas()) return { sinCambios: true };
+      if (etag === etagComandas()) return { sinCambios: true, fecha: null };
       return {
         sinCambios: false,
+        fecha: null,
         etag: etagComandas(),
         datos: {
           comandas: structuredClone(comandas.filter((c) => c.estado !== 'servida' && c.estado !== 'cancelada')),
@@ -206,6 +329,9 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
       await entrar('atenderLlamada', llamadaId);
       const l = encontrar(llamadas, llamadaId, 'LLAMADA_NO_ENCONTRADA');
       l.atendida_en = iso(0);
+      const m = mesas.find((x) => x.id === l.mesa_id);
+      if (m && m.aviso_por_limpiar?.llamada_id === l.id) m.aviso_por_limpiar = null;
+      version += 1;
       avisar();
       return structuredClone(l);
     },
@@ -235,10 +361,199 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
       };
     },
     abrirLinea: () => servidor.abrir('/api/v1/op/eventos'),
+    async cerrarCuentasMesa(mesaId, sesionId) {
+      await entrar('cerrarCuentasMesa', mesaId, sesionId);
+      const m = mesaDeSesion(mesaId, sesionId);
+      if (gente(m).some((x) => x.cuenta.estado === 'flotante'))
+        throw conflicto('MESA_CON_PENDIENTES', 'Hay una cuenta flotante: libérala con cargos o pásala antes de cerrar la mesa.');
+      for (const x of gente(m)) if (x.cuenta.estado === 'pidiendo') cerrarCuentaDe(x);
+      estadoDeLaMesa(m);
+      tocar(m);
+      avisar();
+      return detalleDe(m);
+    },
+    async mesaLimpia(mesaId, sesionId) {
+      await entrar('mesaLimpia', mesaId, sesionId);
+      const m = mesaDeSesion(mesaId, sesionId);
+      if (m.estado !== 'pagada') throw conflicto('MESA_CON_PENDIENTES', 'La mesa todavía no está pagada.');
+      cierraLaMesa(m);
+      avisar();
+      return detalleDe(m);
+    },
+    async reabrirMesa(mesaId, sesionId) {
+      await entrar('reabrirMesa', mesaId, sesionId);
+      const m = mesaDeSesion(mesaId, sesionId);
+      if (m.estado === 'pagada') throw conflicto('MESA_PAGADA', 'La mesa ya está pagada: ya no se reabre; sólo queda marcarla limpia.');
+      for (const x of gente(m)) if (x.cuenta.estado === 'cuenta_cerrada') reabrirCuentaDe(x);
+      estadoDeLaMesa(m);
+      tocar(m);
+      avisar();
+      return detalleDe(m);
+    },
+    async liberar(mesaId, sesionId, conCargos) {
+      await entrar('liberar', mesaId, sesionId, conCargos);
+      const m = mesaDeSesion(mesaId, sesionId);
+      const hayCargos = vivos(m).some((x) => x.cuenta.estado !== 'pagada' && x.cuenta.consumo_centavos > 0);
+      if (hayCargos && !conCargos) throw conflicto('CARGOS_SIN_PAGAR', 'Hay consumo por pagar: confirma el pago o libérala con cargos.');
+      cierraLaMesa(m);
+      avisar();
+      return detalleDe(m);
+    },
+    async todoBien(mesaId, sesionId) {
+      await entrar('todoBien', mesaId, sesionId);
+      const m = mesaDeSesion(mesaId, sesionId);
+      tocar(m);
+      avisar();
+      return detalleDe(m);
+    },
+    async mandarRonda(mesaId, sesionId) {
+      await entrar('mandarRonda', mesaId, sesionId);
+      const m = mesaDeSesion(mesaId, sesionId);
+      const listos = gente(m).filter((x) => x.orden === 'lista');
+      if (listos.length === 0) throw conflicto('SIN_ORDENES_CONFIRMADAS', 'Nadie ha confirmado su orden todavía.');
+      for (const x of listos) x.orden = 'enviada';
+      api.crearComanda(m.numero, undefined, 0, false);
+      tocar(m);
+      avisar();
+      return detalleDe(m);
+    },
+    async cambiarEntrada(mesaId, sesionId, cerrada) {
+      await entrar('cambiarEntrada', mesaId, sesionId, cerrada);
+      const m = mesaDeSesion(mesaId, sesionId);
+      m.entrada_cerrada = cerrada;
+      tocar(m);
+      avisar();
+      return detalleDe(m);
+    },
+    async aprobar(solicitudId) {
+      await entrar('aprobar', solicitudId);
+      const i = solicitudes.findIndex((x) => x.id === solicitudId);
+      if (i < 0) throw conflicto('SOLICITUD_RESUELTA', 'Esta solicitud ya se resolvió.');
+      const [x] = solicitudes.splice(i, 1);
+      const m = mesas.find((y) => y.id === x!.mesa_id)!;
+      gente(m).push(miembroDe({ alias: x!.alias, orden: 'armando' }));
+      tocar(m);
+      avisar();
+      return detalleDe(m);
+    },
+    async rechazar(solicitudId) {
+      await entrar('rechazar', solicitudId);
+      const i = solicitudes.findIndex((x) => x.id === solicitudId);
+      if (i < 0) throw conflicto('SOLICITUD_RESUELTA', 'Esta solicitud ya se resolvió.');
+      const [x] = solicitudes.splice(i, 1);
+      const m = mesas.find((y) => y.id === x!.mesa_id)!;
+      tocar(m);
+      avisar();
+      return detalleDe(m);
+    },
+    async cerrarCuenta(miembroId, sesionId) {
+      await entrar('cerrarCuenta', miembroId, sesionId);
+      const m = mesaDelMiembro(miembroId, sesionId);
+      const x = miembroDeMesa(m, miembroId);
+      if (x.cuenta.estado === 'pidiendo') cerrarCuentaDe(x);
+      estadoDeLaMesa(m);
+      tocar(m);
+      avisar();
+      return detalleDe(m);
+    },
+    async reabrirCuenta(miembroId, sesionId) {
+      await entrar('reabrirCuenta', miembroId, sesionId);
+      const m = mesaDelMiembro(miembroId, sesionId);
+      const x = miembroDeMesa(m, miembroId);
+      if (x.cuenta.estado === 'pagada') throw conflicto('PAGO_YA_VALIDADO', 'El pago de esta cuenta ya se validó.');
+      if (x.cuenta.estado === 'cuenta_cerrada') reabrirCuentaDe(x);
+      estadoDeLaMesa(m);
+      tocar(m);
+      avisar();
+      return detalleDe(m);
+    },
+    async validarPago(miembroId, sesionId) {
+      await entrar('validarPago', miembroId, sesionId);
+      const m = mesaDelMiembro(miembroId, sesionId);
+      const x = miembroDeMesa(m, miembroId);
+      if (x.cuenta.estado === 'pagada') throw conflicto('PAGO_YA_VALIDADO', 'El pago de esta cuenta ya se validó.');
+      if (x.cuenta.estado !== 'cuenta_cerrada') throw conflicto('CUENTA_ABIERTA', 'Primero cierra la cuenta.');
+      x.cuenta.estado = 'pagada';
+      x.cuenta.pago_validado = { en: iso(0), por: { tipo: 'personal', nombre: persona.nombre } };
+      estadoDeLaMesa(m);
+      tocar(m);
+      avisar();
+      return detalleDe(m);
+    },
+    async quitar(miembroId, sesionId) {
+      await entrar('quitar', miembroId, sesionId);
+      const m = mesaDelMiembro(miembroId, sesionId);
+      const x = miembroDeMesa(m, miembroId);
+      if (x.cuenta.estado === 'retirado') throw conflicto('COMENSAL_FUERA_DE_LA_MESA', 'Ese comensal ya no está en la mesa.');
+      if (x.cuenta.partidas.some((p) => p.estado === 'vigente'))
+        throw conflicto('CARGOS_POR_CANCELAR', 'Tiene platillos pedidos: cancélalos antes de quitarlo, o pasa su cuenta.');
+      x.cuenta.estado = 'retirado';
+      x.orden = null;
+      estadoDeLaMesa(m);
+      tocar(m);
+      avisar();
+      return detalleDe(m);
+    },
+    async perdioSuLugar(miembroId, sesionId) {
+      await entrar('perdioSuLugar', miembroId, sesionId);
+      const m = mesaDelMiembro(miembroId, sesionId);
+      const x = miembroDeMesa(m, miembroId);
+      if (x.cuenta.consumo_centavos === 0) throw conflicto('SIN_CARGOS', 'No tiene cargos: quítalo de la mesa.');
+      x.cuenta.estado = 'flotante';
+      x.orden = null;
+      estadoDeLaMesa(m);
+      tocar(m);
+      avisar();
+      return detalleDe(m);
+    },
+    async pasarCuenta(miembroId, sesionId, destinoId) {
+      await entrar('pasarCuenta', miembroId, sesionId, destinoId);
+      const m = mesaDelMiembro(miembroId, sesionId);
+      const x = miembroDeMesa(m, miembroId);
+      const d = miembroDeMesa(m, destinoId);
+      if (d.cuenta.estado !== 'pidiendo') throw conflicto('DESTINO_NO_DISPONIBLE', 'Esa cuenta ya no admite más cargos: elige a quien siga pidiendo.');
+      d.cuenta.partidas.push(...x.cuenta.partidas);
+      x.cuenta.partidas = [];
+      x.cuenta.estado = 'retirado';
+      x.orden = null;
+      recalcular(x);
+      recalcular(d);
+      estadoDeLaMesa(m);
+      tocar(m);
+      avisar();
+      return detalleDe(m);
+    },
+    async cancelarItem(itemId, sesionId) {
+      await entrar('cancelarItem', itemId, sesionId);
+      const m = mesas.find((y) => y.sesion_id === sesionId);
+      if (!m) throw sinSesion();
+      const c = comandas.find((y) => y.por_comensal.some((p) => p.items.some((i) => i.item_id === itemId)));
+      if (!c) throw conflicto('ITEM_SIN_COMANDA', 'Ese platillo todavía no está en una comanda: el comensal puede quitarlo.');
+      if (c.estado !== 'abierta') throw conflicto('COCINA_YA_EMPEZO', 'La cocina ya empezó esta comanda: avísale a la cocina.');
+      for (const p of c.por_comensal) for (const i of p.items) if (i.item_id === itemId) i.estado = 'cancelado_personal';
+      if (c.por_comensal.every((p) => p.items.every((i) => i.estado === 'cancelado_personal'))) c.estado = 'cancelada';
+      for (const x of gente(m)) for (const p of x.cuenta.partidas) if (p.item_id === itemId) p.estado = 'cancelado_personal';
+      for (const x of gente(m)) recalcular(x);
+      tocar(m);
+      avisar();
+      return detalleDe(m);
+    },
   };
+  function cerrarCuentaDe(x: MiembroOp) {
+    x.cuenta.estado = 'cuenta_cerrada';
+    x.orden = null;
+    x.cuenta.cerrada = { en: iso(0), por: { tipo: 'personal', nombre: persona.nombre } };
+  }
+  function reabrirCuentaDe(x: MiembroOp) {
+    x.cuenta.estado = 'pidiendo';
+    x.orden = 'armando';
+    x.cuenta.cerrada = null;
+  }
 
   const api = {
     servicio,
+    miembros,
+    solicitudes,
     linea: servidor,
     llamadas: llamadasHechas,
     cuantas: (metodo: MetodoOp) => llamadasHechas.filter((l) => l.metodo === metodo).length,
@@ -251,6 +566,7 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
       const mesa = mesas.find((m) => m.numero === numero)!;
       const secuencia = comandas.filter((c) => c.mesa_id === mesa.id).length + 1;
       const n = ++nComanda;
+      const quien = gente(mesa)[0];
       const c: ComandaOp = {
         id: idComanda(n),
         mesa_id: mesa.id,
@@ -266,15 +582,23 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
         num_comensales: 1,
         por_comensal: [
           {
-            miembro_id: uuid('11', n),
-            alias: 'Ana',
+            miembro_id: quien?.id ?? uuid('11', n),
+            alias: quien?.alias ?? 'Ana',
             items: items.map((i, k) => ({ item_id: uuid('12', n * 10 + k), nombre: i.nombre, cantidad: i.cantidad, notas: i.notas ?? null, estado: 'vigente' as const })),
           },
         ],
       };
-      mesa.estado = 'abierta';
+      mesa.estado = mesa.estado === 'libre' ? 'abierta' : mesa.estado;
       mesa.sesion_id ??= c.sesion_id;
       comandas.push(c);
+      if (quien) {
+        for (const i of c.por_comensal[0]!.items) {
+          const subtotal = i.cantidad * 14500;
+          quien.cuenta.partidas.push({ item_id: i.item_id, platillo_id: idPlatillo(1), nombre: i.nombre, cantidad: i.cantidad, notas: i.notas ?? null, precio_unitario: 145, subtotal_centavos: subtotal, pidio: quien.id, origen: 'comensal', estado: 'vigente', cancelada: null, responde: [{ miembro_id: quien.id, parte_pb: 10000, importe_centavos: subtotal }] });
+        }
+        recalcular(quien);
+      }
+      version += 1;
       if (avisa) avisar();
       return structuredClone(c);
     },
@@ -285,6 +609,66 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
       if (avisa) avisar();
       return structuredClone(l);
     },
+    /** Abre la mesa con gente: la lista y el detalle la ven al instante (sin aviso: nadie escuchaba). */
+    abrirMesa(numero: number, semillas: SemillaMiembro[], parche: Partial<MesaOp> = {}): MiembroOp[] {
+      const mesa = mesas.find((m) => m.numero === numero)!;
+      mesa.estado = 'abierta';
+      mesa.sesion_id ??= uuid('0f', numero);
+      mesa.abierta_en ??= iso(30);
+      mesa.ultima_accion_en ??= iso(5);
+      miembros[mesa.id] = semillas.map((x) => miembroDe(x));
+      Object.assign(mesa, parche);
+      estadoDeLaMesa(mesa);
+      if (parche.estado) mesa.estado = parche.estado;
+      version += 1;
+      return structuredClone(miembros[mesa.id]!);
+    },
+    /** Alguien pide entrar a la mesa (AC-33.8). */
+    crearSolicitud(numero: number, alias: string, motivo: SolicitudOp['motivo'] = 'entrada_cerrada', avisa = true): SolicitudOp {
+      const mesa = mesas.find((m) => m.numero === numero)!;
+      const x: SolicitudOp = { id: uuid('14', ++nSolicitud), mesa_id: mesa.id, mesa_numero: numero, alias, motivo, creada_en: iso(0), vence_en: new Date(ahora() + 600_000).toISOString() };
+      solicitudes.push(x);
+      version += 1;
+      if (avisa) avisar();
+      return structuredClone(x);
+    },
+    /** Un escaneo de la mesa pagada que nadie limpió (AC-29.13): el aviso va en la mesa y como llamada. */
+    avisarMesaPorLimpiar(numero: number, avisa = true): LlamadaOp {
+      const mesa = mesas.find((m) => m.numero === numero)!;
+      const l: LlamadaOp = { id: idLlamada(++nLlamada), mesa_id: mesa.id, mesa_numero: numero, motivo: 'mesa_por_limpiar', creada_en: iso(0), atendida_en: null };
+      llamadas.push(l);
+      mesa.aviso_por_limpiar = { llamada_id: l.id, creada_en: l.creada_en };
+      version += 1;
+      if (avisa) avisar();
+      return structuredClone(l);
+    },
+    /** El comensal cambia su propina declarada (hasta que el personal valide, AC-37.8): el total a cobrar cambia. */
+    cambiarPropina(numero: number, alias: string, centavosDePropina: number) {
+      const mesa = mesas.find((m) => m.numero === numero)!;
+      const x = gente(mesa).find((y) => y.alias === alias)!;
+      x.cuenta.propina_centavos = centavosDePropina;
+      recalcular(x);
+      version += 1;
+    },
+    /** Sin avisos por la línea (como una línea caída): lo que cambie sólo se ve si el teléfono vuelve a leer. */
+    silenciarAvisos(silenciar = true) {
+      silenciado = silenciar;
+    },
+    /** La respuesta de este método llega tarde: la acción ya se aplicó, pero el teléfono no la recibe hasta soltarla. */
+    retener(metodo: MetodoOp): () => void {
+      let soltar = () => {};
+      retenidas[metodo] = new Promise<void>((r) => {
+        soltar = () => {
+          delete retenidas[metodo];
+          r();
+        };
+      });
+      return soltar;
+    },
+    /** Cambios de reloj: la última acción de la mesa fue hace `min` minutos. */
+    ultimaAccion(numero: number, haceMin: number) {
+      mesas.find((m) => m.numero === numero)!.ultima_accion_en = iso(haceMin);
+    },
     /** El servidor ya no reconoce la cookie (venció o la persona cambió de PIN). */
     vencerSesion() {
       autenticado = false;
@@ -293,6 +677,17 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
       (fallos[metodo] ??= []).push(error);
     },
   };
+  // Una respuesta lenta: el resultado se toma al terminar la acción y se entrega cuando se suelta la compuerta.
+  for (const clave of Object.keys(servicio) as (keyof ServicioOp)[]) {
+    if (clave === 'abrirLinea') continue;
+    const original = servicio[clave] as (...a: unknown[]) => Promise<unknown>;
+    (servicio as unknown as Record<string, unknown>)[clave] = async (...a: unknown[]) => {
+      const r = await original(...a);
+      const compuerta = retenidas[clave as MetodoOp];
+      if (compuerta) await compuerta;
+      return r;
+    };
+  }
   // Lo que ya estaba al entrar: sin aviso, porque nadie lo estaba escuchando todavía.
   for (const n of opciones.sembrar?.comandas ?? []) api.crearComanda(n, undefined, 3, false);
   for (const n of opciones.sembrar?.llamadas ?? []) api.crearLlamada(n, false);
