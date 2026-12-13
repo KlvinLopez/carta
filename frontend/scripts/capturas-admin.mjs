@@ -122,6 +122,14 @@ try {
       els.map((el) => [el.getAttribute('aria-label') || el.textContent?.trim().slice(0, 30), el.getBoundingClientRect().height]).filter(([, alto]) => alto > 0 && alto < 44),
     );
     if (chicos.length > 0) throw new Error(`Horario: controles menores de 44 px (${nombre}): ${JSON.stringify(chicos)}`);
+    // B2: la pista apagada de un día se distingue de su tarjeta (no basta el círculo blanco).
+    const mismoColor = await p.evaluate(() => {
+      const apagada = document.querySelector('section[aria-labelledby="titulo-horario"] li span[data-encendido="false"]');
+      const tarjeta = apagada?.closest('li');
+      if (!apagada || !tarjeta) return 'sin pista apagada';
+      return getComputedStyle(apagada).backgroundColor === getComputedStyle(tarjeta).backgroundColor ? 'igual' : null;
+    });
+    if (mismoColor) throw new Error(`Horario: la pista apagada no se distingue de su tarjeta (${nombre}): ${mismoColor}`);
     await p.locator('section[aria-labelledby="titulo-horario"]').screenshot({ path: join(salida, `${nombre}-ajustes-horario.png`) });
     await ctx.close();
   }

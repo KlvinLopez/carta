@@ -12,7 +12,7 @@ import {
 } from '../../mocks/servicioAjustesSimulado';
 import type { Restaurante } from '../armazon/RestauranteActivo';
 import { esquema, validador } from '../gestion/utilesContrato';
-import { borradorDe, cambiosDeHorario, DIAS, erroresDeHorario, type HorarioRestaurante } from './horario';
+import { borradorDe, cambiosDeHorario, DIAS, erroresDeHorario, type HorarioCambios, type HorarioRestaurante } from './horario';
 import { PantallaAjustesConServicio } from './PantallaAjustes';
 
 const NOCHE = { abre: '18:00', cierra: '02:00' };
@@ -168,5 +168,105 @@ describe('editor de horario (US-38)', () => {
     await u.click(guardarHorario());
     await screen.findByRole('status');
     expect(sim.restaurante().horario.horario?.dias).toEqual({ vie: [{ abre: '19:00', cierra: '02:00' }, extra] });
+  });
+
+  // Revisión de T-3.19 (A1): un horario activo sin ningún día abierto cerraría el QR para siempre.
+  it('«Con horario» sin ningún día abierto no manda nada y avisa junto a los días', async () => {
+    const { sim, u } = montar();
+    await u.click(seccion().getByRole('switch', { name: /Horario de atención/ }));
+    await u.click(guardarHorario());
+    const aviso = await seccion().findByRole('alert');
+    expect(aviso).toHaveTextContent('Marca al menos un día abierto, o elige «Abierto siempre».');
+    expect(aviso).toHaveFocus();
+    expect(sim.veces('cambiar')).toBe(0);
+  });
+
+  it('apagar el único día abierto tampoco manda nada; con un día abierto otra vez, sí', async () => {
+    const { sim, u } = montar(CON_VIERNES);
+    await u.click(seccion().getByRole('switch', { name: 'Abierto: Viernes' }));
+    await u.click(guardarHorario());
+    expect(await seccion().findByRole('alert')).toHaveTextContent('Marca al menos un día abierto');
+    expect(sim.veces('cambiar')).toBe(0);
+    await u.click(seccion().getByRole('switch', { name: 'Cerrado: Lunes' }));
+    expect(seccion().queryByText(/Marca al menos un día abierto/)).not.toBeInTheDocument();
+    await u.click(guardarHorario());
+    await screen.findByRole('status');
+    expect(sim.ultima('cambiar')?.argumentos[0]).toEqual({
+      horario: { horario: { version: 1, dias: { lun: [{ abre: '13:00', cierra: '23:00' }] } } },
+    });
+  });
+
+  // B4: los tramos de más no se pierden sin avisar.
+  it('apagar un día con tramos de más avisa que se quitarán todos al guardar; volver a abrirlo los conserva', async () => {
+    const extra = { abre: '08:00', cierra: '10:00' };
+    const horario: HorarioRestaurante = {
+      ...CON_VIERNES,
+      horario: { version: 1, dias: { vie: [NOCHE, extra], sab: [NOCHE] } },
+    };
+    const { sim, u } = montar(horario);
+    await u.click(seccion().getByRole('switch', { name: 'Abierto: Viernes' }));
+    expect(seccion().getByText(/Este día tenía 2 tramos: al guardar se quitarán todos/)).toBeInTheDocument();
+    await u.click(seccion().getByRole('switch', { name: 'Cerrado: Viernes' }));
+    expect(seccion().queryByText(/se quitarán todos/)).not.toBeInTheDocument();
+    expect(guardarHorario()).toBeDisabled(); // vuelve a ser lo que el servidor tiene
+    await u.click(seccion().getByRole('switch', { name: 'Abierto: Viernes' }));
+    await u.click(guardarHorario());
+    await screen.findByRole('status');
+    expect(sim.ultima('cambiar')?.argumentos[0]).toEqual({ horario: { horario: { version: 1, dias: { sab: [NOCHE] } } } });
+  });
+
+  // B3.6: la zona del restaurante aparece aunque no esté en la lista corta.
+  it('muestra seleccionada la zona del restaurante aunque no esté en la lista corta', () => {
+    montar({ ...CON_VIERNES, zona_horaria: 'Europe/Madrid' });
+    const selector = seccion().getByLabelText('Zona horaria') as HTMLSelectElement;
+    expect(selector.value).toBe('Europe/Madrid');
+    expect(within(selector).getByRole('option', { name: 'Europe/Madrid' })).toBeInTheDocument();
+  });
+
+  // B3.8: un 422 por campo se muestra y el borrador se conserva.
+  it('un 422 con errores en horario.zona_horaria se muestra y conserva el borrador', async () => {
+    const { sim, u } = montar(CON_VIERNES);
+    await u.selectOptions(seccion().getByLabelText('Zona horaria'), 'America/Cancun');
+    sim.fallarUnaVez(
+      'cambiar',
+      new ErrorApi(422, 'PAYLOAD_INVALIDO', 'Dato inválido.', {
+        errores: [{ campo: 'body.horario.zona_horaria', mensaje: 'Zona horaria desconocida.', tipo: 'value_error' }],
+      }),
+    );
+    await u.click(guardarHorario());
+    expect(await seccion().findByRole('alert')).toHaveTextContent('Zona horaria desconocida.');
+    expect(seccion().getByLabelText('Zona horaria')).toHaveValue('America/Cancun');
+    expect(guardarHorario()).toBeEnabled();
+  });
+
+  // B3.7: lo que manda el editor cumple el esquema publicado, y el simulado responde válido en cada rama.
+  it.each([
+    ['sólo la zona', async (u: ReturnType<typeof userEvent.setup>) => u.selectOptions(seccion().getByLabelText('Zona horaria'), 'America/Cancun')],
+    ['sin horario (null)', async (u: ReturnType<typeof userEvent.setup>) => u.click(seccion().getByRole('switch', { name: /Horario de atención/ }))],
+    ['un día', async (u: ReturnType<typeof userEvent.setup>) => u.click(seccion().getByRole('switch', { name: 'Cerrado: Lunes' }))],
+    ['el ajuste', async (u: ReturnType<typeof userEvent.setup>) => u.click(seccion().getByRole('radio', { name: /Rechazar/ }))],
+  ])('el cuerpo del PATCH cumple RestauranteCambios y la respuesta RestauranteRespuesta: %s', async (_caso, accion) => {
+    const { sim, u } = montar(CON_VIERNES);
+    await accion(u);
+    await u.click(guardarHorario());
+    await screen.findByRole('status');
+    const cuerpo = sim.ultima('cambiar')?.argumentos[0];
+    expect(validador('RestauranteCambios')(cuerpo), JSON.stringify(cuerpo)).toMatchObject({ valido: true });
+    const respuesta = sim.restaurante();
+    expect(validador('RestauranteRespuesta')(respuesta), validador('RestauranteRespuesta')(respuesta).errores).toMatchObject({ valido: true });
+  });
+
+  it('el simulado rechaza como el servidor un horario sin ningún día y las zonas que no son un lugar', async () => {
+    const sim = crearServicioAjustesSimulado();
+    const malos: HorarioCambios[] = [
+      { horario: { version: 1, dias: {} } },
+      { horario: { version: 1, dias: { lun: [] } } },
+      { zona_horaria: 'localtime' },
+      { zona_horaria: 'Factory' },
+    ];
+    for (const malo of malos) {
+      await expect(sim.servicio.cambiar('r', { horario: malo })).rejects.toMatchObject({ estado: 422 });
+    }
+    expect(sim.restaurante().horario).toEqual(SIN_HORARIO);
   });
 });

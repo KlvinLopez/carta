@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 
 import { Boton } from '../../compartido/componentes';
 import c from '../gestion/Gestion.module.css';
@@ -6,12 +6,14 @@ import { errorDeCampo, mensajeDe } from '../gestion/mensajes';
 import { Interruptor } from '../menu/Interruptor';
 import h from './Horario.module.css';
 import {
+  AVISO_SIN_DIAS,
   borradorDe,
   cambiosDeHorario,
   cierraDeMadrugada,
   DIAS,
   erroresDeHorario,
   FUERA_DE_HORARIO,
+  sinDiaAbierto,
   ZONAS,
   type BorradorHorario,
   type DiaSemana,
@@ -44,6 +46,11 @@ export function EditorHorario({
   const cambios = cambiosDeHorario(restaurante.horario, b);
   const hayCambios = Object.keys(cambios).length > 0;
   const errores = intentado ? erroresDeHorario(b) : {};
+  const avisoSinDias = intentado && sinDiaAbierto(b);
+  const refAviso = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (avisoSinDias) refAviso.current?.focus();
+  }, [avisoSinDias]);
   const zonas = ZONAS.some((z) => z.id === b.zona) ? ZONAS : [...ZONAS, { id: b.zona, nombre: b.zona }];
 
   const editar = (cambio: (previo: BorradorHorario) => BorradorHorario) => {
@@ -56,7 +63,7 @@ export function EditorHorario({
   async function guardar() {
     setIntentado(true);
     setErrorEnvio(null);
-    if (Object.keys(erroresDeHorario(b)).length > 0 || !hayCambios) return;
+    if (sinDiaAbierto(b) || Object.keys(erroresDeHorario(b)).length > 0 || !hayCambios) return;
     setEnviando(true);
     try {
       const nuevo = await servicio.cambiar(restaurante.id, { horario: cambios });
@@ -67,7 +74,10 @@ export function EditorHorario({
     } catch (error) {
       // Nada se aplicó (el servidor cambia todo o nada): el borrador queda para reintentar.
       setErrorEnvio(
-        errorDeCampo(error, 'horario') ?? mensajeDe(error, 'No pudimos guardar el horario. Inténtalo de nuevo.'),
+        errorDeCampo(error, 'zona_horaria') ??
+          errorDeCampo(error, 'fuera_de_horario') ??
+          errorDeCampo(error, 'horario') ??
+          mensajeDe(error, 'No pudimos guardar el horario. Inténtalo de nuevo.'),
       );
     } finally {
       setEnviando(false);
@@ -94,6 +104,11 @@ export function EditorHorario({
 
       {b.conHorario && (
         <>
+          {avisoSinDias && (
+            <p ref={refAviso} tabIndex={-1} className={c.error} role="alert">
+              {AVISO_SIN_DIAS}
+            </p>
+          )}
           <ul className={h.dias}>
             {DIAS.map(({ clave, nombre }) => {
               const d = b.dias[clave];
@@ -105,6 +120,7 @@ export function EditorHorario({
                     <Interruptor
                       etiqueta={d.abierto ? 'Abierto' : 'Cerrado'}
                       platillo={nombre}
+                      className={h.interruptorDia}
                       activo={d.abierto}
                       ocupado={enviando}
                       alCambiar={(valor) => poner(clave, { abierto: valor })}
@@ -145,6 +161,12 @@ export function EditorHorario({
                     <p className={c.ayuda}>
                       Este día tiene {d.extra.length} tramo{d.extra.length === 1 ? '' : 's'} más que se conserva
                       {d.extra.length === 1 ? '' : 'n'} tal cual.
+                    </p>
+                  )}
+                  {!d.abierto && d.extra.length > 0 && (
+                    <p className={c.ayuda}>
+                      Este día tenía {d.extra.length + 1} tramos: al guardar se quitarán todos. Vuelve a abrirlo antes de
+                      guardar si quieres conservarlos.
                     </p>
                   )}
                   {error && (

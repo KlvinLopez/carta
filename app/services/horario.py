@@ -16,7 +16,8 @@ from app.schemas.horario import VERSION_HORARIO
 def columnas_del_horario(cambios: dict[str, Any]) -> dict[str, Any]:
     """`cambios` es `HorarioCambios.model_dump(exclude_unset=True, mode="json")`. `horario`
     en `null` borra el horario: la base guarda `{}` (AC-38.4). Un día sin tramos se omite:
-    cerrado es lo mismo que ausente, y se guarda una sola forma."""
+    cerrado es lo mismo que ausente, y se guarda una sola forma. El esquema ya rechazó, al
+    escribir, un horario sin ningún día con tramo (`HorarioCambios`): aquí siempre queda uno."""
     columnas: dict[str, Any] = {}
     if "horario" in cambios:
         horario = cambios["horario"]

@@ -26,10 +26,10 @@ export const ZONA_POR_DEFECTO = 'America/Mexico_City';
 
 /** Zonas de la lista corta del editor; la zona que ya tenga el restaurante se añade si no está. */
 export const ZONAS: readonly { id: string; nombre: string }[] = [
-  { id: 'America/Mexico_City', nombre: 'Centro de México (CDMX, Guadalajara, Monterrey)' },
+  { id: 'America/Mexico_City', nombre: 'Centro de México (CDMX)' },
   { id: 'America/Cancun', nombre: 'Quintana Roo (Cancún)' },
   { id: 'America/Chihuahua', nombre: 'Chihuahua' },
-  { id: 'America/Mazatlan', nombre: 'Pacífico (Mazatlán, La Paz)' },
+  { id: 'America/Mazatlan', nombre: 'Pacífico (Mazatlán)' },
   { id: 'America/Hermosillo', nombre: 'Sonora (Hermosillo)' },
   { id: 'America/Tijuana', nombre: 'Baja California (Tijuana)' },
 ];
@@ -113,3 +113,7 @@ export function erroresDeHorario(b: BorradorHorario): Partial<Record<DiaSemana, 
 
 /** Un cierre anterior a la apertura cierra en la madrugada siguiente (AC-38.5): se le dice a la persona. */
 export const cierraDeMadrugada = (d: DiaEditable): boolean => d.abierto && d.cierra < d.abre;
+
+/** Un horario activo necesita al menos un día abierto: sin ninguno el QR quedaría cerrado para siempre. */
+export const sinDiaAbierto = (b: BorradorHorario): boolean => b.conHorario && !DIAS.some(({ clave }) => b.dias[clave].abierto);
+export const AVISO_SIN_DIAS = 'Marca al menos un día abierto, o elige «Abierto siempre».';

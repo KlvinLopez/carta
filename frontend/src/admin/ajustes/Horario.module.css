@@ -115,3 +115,9 @@
   font-weight: 600;
   color: var(--carbon);
 }
+
+/* La pista apagada del interruptor se confunde con la tarjeta del día (ambas en `--crema-alta`): sobre la
+   tarjeta se oscurece con un tono derivado de los tokens, sin borde (T-3.19, revisión B2). */
+.interruptorDia span[data-encendido='false'] {
+  background: color-mix(in srgb, var(--carbon-suave) 32%, var(--crema-alta));
+}

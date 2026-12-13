@@ -61,7 +61,10 @@ export function crearServicioAjustesSimulado(opciones: OpcionesAjustesSimulado =
       if (horario) {
         // `PATCH` parcial anidado: `horario: null` borra el horario; lo que no viene no cambia. El servidor
         // guarda una sola forma: un día sin tramos es lo mismo que un día ausente.
-        if (horario.zona_horaria && !zonaValida(horario.zona_horaria)) {
+        if (horario.horario && !Object.values(horario.horario.dias).some((tramos) => (tramos ?? []).length > 0)) {
+          throw invalido('horario', 'Un horario necesita al menos un día con un tramo; para admitir siempre, quita el horario.');
+        }
+        if (horario.zona_horaria && (!zonaValida(horario.zona_horaria) || ['localtime', 'Factory'].includes(horario.zona_horaria))) {
           throw invalido('horario.zona_horaria', 'Zona horaria desconocida: usa un nombre IANA, como America/Mexico_City.');
         }
         const dias = (h: NonNullable<typeof horario.horario>) =>
