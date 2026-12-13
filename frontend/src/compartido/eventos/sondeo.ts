@@ -23,6 +23,8 @@ export const SONDEO_RETRY_AFTER_MAX_MS = 300_000;
 export interface OpcionesSondeo {
   leer: (etag: string | null, signal: AbortSignal) => Promise<Lectura>;
   cada?: number;
+  /** La primera lectura espera `cada` en vez de ser inmediata (quien ya acaba de preguntar). Volver a verse sigue leyendo al instante. */
+  primeraLecturaTrasCada?: boolean;
   documento?: Document;
   ventana?: Window;
 }
@@ -31,7 +33,7 @@ export interface Sondeo {
   detener(): void;
 }
 
-export function iniciarSondeo({ leer, cada = SONDEO_SOLICITUD_MS, documento = document, ventana = window }: OpcionesSondeo): Sondeo {
+export function iniciarSondeo({ leer, cada = SONDEO_SOLICITUD_MS, primeraLecturaTrasCada = false, documento = document, ventana = window }: OpcionesSondeo): Sondeo {
   let parado = false;
   let temporizador: ReturnType<typeof setTimeout> | null = null;
   let control: AbortController | null = null;
@@ -142,7 +144,8 @@ export function iniciarSondeo({ leer, cada = SONDEO_SOLICITUD_MS, documento = do
   // La primera lectura es inmediata si se ve; si nace oculta, espera a verse.
   if (!oculto()) {
     ultimaVuelta = Date.now();
-    void ronda();
+    if (primeraLecturaTrasCada) programar(cada);
+    else void ronda();
   }
 
   return { detener };

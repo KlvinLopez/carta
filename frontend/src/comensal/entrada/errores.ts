@@ -12,6 +12,10 @@ export type ClaseError =
   | 'ya_en_otra_mesa'
   /** La mesa está cerrando su cuenta y él no es miembro (409 `MESA_CERRANDO_CUENTA`, AC-29.5). */
   | 'mesa_cerrando'
+  /** Mesa pagada que nadie marcó limpia (409 `MESA_POR_LIMPIAR`, AC-29.13): no es un fallo, es la espera de `useEntrada`. */
+  | 'mesa_por_limpiar'
+  /** La espera de la mesa por limpiar pasó de 10 min (409 `ESPERA_VENCIDA`, AC-29.15): «habla con tu mesero», sin volver a preguntar. */
+  | 'espera_vencida'
   /** Demasiadas solicitudes pendientes en la mesa (409 `MESA_OCUPADA`, AC-33.4). */
   | 'mesa_ocupada'
   /** Fuera de horario con el ajuste «rechazar» (403 `RESTAURANTE_CERRADO`, AC-38.2): el menú sigue a la vista. */
@@ -32,8 +36,8 @@ export function claseDeError(error: unknown): ClaseError {
   if (error.estado === 409 && error.codigo === 'SESION_LLENA') return 'llena';
   if (error.estado === 409 && error.codigo === 'YA_EN_OTRA_MESA') return 'ya_en_otra_mesa';
   if (error.estado === 409 && error.codigo === 'MESA_CERRANDO_CUENTA') return 'mesa_cerrando';
-  // Mesa pagada sin limpiar (T-3.25): mientras T-3.26 no trae la pantalla de espera, «habla con tu mesero».
-  if (error.estado === 409 && (error.codigo === 'MESA_POR_LIMPIAR' || error.codigo === 'ESPERA_VENCIDA')) return 'mesa_cerrando';
+  if (error.estado === 409 && error.codigo === 'MESA_POR_LIMPIAR') return 'mesa_por_limpiar';
+  if (error.estado === 409 && error.codigo === 'ESPERA_VENCIDA') return 'espera_vencida';
   if (error.estado === 409 && error.codigo === 'MESA_OCUPADA') return 'mesa_ocupada';
   if (error.estado === 403 && error.codigo === 'RESTAURANTE_CERRADO') return 'restaurante_cerrado';
   if (error.estado === 403 && error.codigo === 'FUERA_DE_LA_MESA') return 'fuera_de_la_mesa';
@@ -55,6 +59,9 @@ export interface DetallesRechazo {
   restauranteSlug: string | null;
   mesaNumero: number | null;
   motivo: string | null;
+  /** Sólo en `MESA_POR_LIMPIAR`: hasta cuándo espera este teléfono (ISO 8601) y cada cuántos segundos pregunta. */
+  esperaVenceEn: string | null;
+  preguntarCadaS: number | null;
 }
 
 export function detallesDeRechazo(error: unknown): DetallesRechazo {
@@ -65,5 +72,8 @@ export function detallesDeRechazo(error: unknown): DetallesRechazo {
     restauranteSlug: typeof r.slug === 'string' ? r.slug : null,
     mesaNumero: typeof d.mesa_numero === 'number' ? d.mesa_numero : null,
     motivo: typeof d.motivo === 'string' ? d.motivo : null,
+    esperaVenceEn: typeof d.espera_vence_en === 'string' ? d.espera_vence_en : null,
+    // Lo que llega y se usa se acota: fuera de [2, 60] s cuenta como ausente (un valor diminuto o enorme dejaría al teléfono preguntando sin pausa).
+    preguntarCadaS: typeof d.preguntar_cada_s === 'number' && Number.isFinite(d.preguntar_cada_s) && d.preguntar_cada_s >= 2 && d.preguntar_cada_s <= 60 ? d.preguntar_cada_s : null,
   };
 }

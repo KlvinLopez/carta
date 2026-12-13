@@ -18,7 +18,7 @@
  *
  * T-3.15 (cuenta, propina, solicitud y «ya estás en la mesa»), en 375×667 y 820×1180: cuenta-checkout,
  * cuenta-cerrada (para enseñar al mesero), cuenta-pagada, cuenta-pendientes, ajustes, solicitud-nombre,
- * solicitud-espera, solicitud-rechazada, solicitud-vencida, rechazo-otra-mesa, rechazo-cerrado,
+ * solicitud-espera, mesa-por-limpiar, mesa-por-limpiar-vencida, solicitud-rechazada, solicitud-vencida, rechazo-otra-mesa, rechazo-cerrado,
  * rechazo-cerrando, rechazo-ocupada, fuera-de-la-mesa y mi-orden-no-voy; fallan con scroll horizontal o con un control
  * tocable de menos de 44 px.
  *
@@ -94,7 +94,7 @@ try {
       'rechazo-cerrando': new ErrorApi(409, 'MESA_CERRANDO_CUENTA', 'Esta mesa está cerrando su cuenta.', detalles, 'r', null),
       'rechazo-ocupada': new ErrorApi(409, 'MESA_OCUPADA', 'Esta mesa está ocupada.', detalles, 'r', null),
     }[modo];
-    const opciones = { linea: { modo: 'normal' }, ...(modo.startsWith('solicitud') ? { solicitud: 'entrada_cerrada' } : {}), ...(rechazo ? { errores: { entrar: rechazo } } : {}), ...(modo === 'fuera-de-la-mesa' ? { errores: { estado: errorSimulado(403, 'FUERA_DE_LA_MESA') } } : {}) };
+    const opciones = { linea: { modo: 'normal' }, ...(modo.startsWith('solicitud') ? { solicitud: 'entrada_cerrada' } : {}), ...(modo === 'mesa-por-limpiar' ? { mesaPorLimpiar: 'esperando' } : {}), ...(modo === 'mesa-por-limpiar-vencida' ? { mesaPorLimpiar: 'vencida' } : {}), ...(rechazo ? { errores: { entrar: rechazo } } : {}), ...(modo === 'fuera-de-la-mesa' ? { errores: { estado: errorSimulado(403, 'FUERA_DE_LA_MESA') } } : {}) };
     const entrada = crearServicioEntradaSimulado({ ...opciones, ocupados: 2 });
     window.__sim = entrada;
     const orden = crearServicioOrdenSimulado({ alCambiar: (o) => entrada.fijarMiOrden(o) });
@@ -103,7 +103,7 @@ try {
     if (modo === 'cuenta-pagada') void cuenta.servicio.cerrar(7200, null).then(() => cuenta.validarPago('Marisol'));
     if (modo === 'mi-orden-no-voy' || modo === 'cuenta-checkout' || modo === 'ajustes') void 0;
     const almacenPropina = { leer: () => (modo === 'cuenta-checkout' ? 15 : null), guardar: () => undefined, olvidar: () => undefined };
-    const ruta = '/m/' + CODIGO_SEMILLA + (modo.startsWith('solicitud') || modo.startsWith('rechazo') || modo === 'fuera-de-la-mesa' ? '' : '/menu');
+    const ruta = '/m/' + CODIGO_SEMILLA + (modo.startsWith('solicitud') || modo.startsWith('rechazo') || modo.startsWith('mesa-por-limpiar') || modo === 'fuera-de-la-mesa' ? '' : '/menu');
     createRoot(document.getElementById('app')!).render(
       <MemoryRouter initialEntries={[ruta]}>
         <Routes>
@@ -435,6 +435,8 @@ try {
       await pagina.evaluate(() => window.__sim.responderSolicitud('vencida'));
       await pagina.getByRole('heading', { name: 'Tu solicitud venció' }).waitFor({ timeout: 9000 });
     },
+    'mesa-por-limpiar': titulo('Ya le avisamos a tu mesero'),
+    'mesa-por-limpiar-vencida': titulo('Tu mesa todavía no está lista'),
     'rechazo-otra-mesa': titulo('Ya estás en la mesa 7 de La Ceiba'),
     'rechazo-cerrado': titulo('Ahora estamos cerrados'),
     'rechazo-cerrando': titulo('Esta mesa está cerrando su cuenta'),
