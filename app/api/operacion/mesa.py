@@ -424,7 +424,7 @@ async def pasar_cuenta(
 ) -> MesaDetalleOp:
     """Mueve todos sus cargos al destino sin pedirle aceptación, retira al origen y deja el
     movimiento con quién y cuándo (AC-31.7). 409 `DESTINO_NO_DISPONIBLE`; 422
-    `MISMO_COMENSAL`. Exige `pasar_cuenta`."""
+    `MISMO_COMENSAL`; 422 `TOTAL_FUERA_DE_RANGO` si la cuenta del destino pasaría del tope. Exige `pasar_cuenta`."""
     rid = persona.restaurante_id
     mesa_id = await _mesa_de_la_sesion(sesion, rid, cuerpo.sesion_id)
     await correcciones.pasar_cuenta(
