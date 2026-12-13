@@ -144,7 +144,7 @@ def test_un_error_de_arranque_no_vuelca_secretos() -> None:
     secretos en el log del despliegue."""
     centinelas = {
         "R2_SECRET_ACCESS_KEY": "CENTINELA-R2-SECRETO",
-        "ANTHROPIC_API_KEY": "sk-ant-CENTINELA-ANTHROPIC",
+        "ANTHROPIC_API_KEY": "CENTINELA-ANTHROPIC-VALOR",
         "CLOUDFLARE_API_TOKEN": "CENTINELA-CLOUDFLARE",
     }
     casos = [

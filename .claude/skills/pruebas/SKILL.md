@@ -209,3 +209,11 @@ La CI corre con `ENTORNO=pruebas` y la sesión de agente con `desarrollo`: una p
 2. **Una pantalla de espera sin línea** (la solicitud de entrada; quien espera aún no es miembro) usa `iniciarSondeo` de `compartido/eventos/sondeo.ts`, no `iniciarCanal`; su vitest de pestaña oculta es `sondeo.test.ts`. Un 403 `FUERA_DE_LA_MESA` (lectura, `fin` por `retirado` o acción de orden o cuenta) pasa por `useEntrada.fueraDeLaMesa`: pone la pantalla y detiene el canal.
 3. `frontend/scripts/capturas-comensal.mjs` mide 375×667 y 820×1180 las pantallas `t315-*`; `window.__sim` deja que Playwright haga lo del personal (`responderSolicitud`).
 
+
+## Acciones del personal sobre una mesa (trampas de T-3.11)
+
+1. **Usa `tests/op_mesa_pruebas.py`** (fixture `ceiba`: mesa 7, Marisol mesera y Ernesto capitán, comensales que piden por HTTP y `en_mesa`/`en_miembro` que mandan la sesión que se ve). Impórtala con `from tests.op_mesa_pruebas import ceiba` y `__all__ = ["ceiba"]` para que ruff no la quite.
+2. **La ronda 1 espera a todos los miembros:** si el único comensal (o el último) confirma, la comanda sale sola. Para probar algo sobre una orden confirmada **sin enviar** (mandar la ronda, quitar, cancelar sin comanda), deja a otro comensal armando; para tener cargos de un recién llegado, que entre **después** de la ronda.
+3. **Un cambio sólo de la cuenta** se prueba con `servicio_sesion.leer_estado` antes y después de un `UPDATE` directo: `huella` igual y `etag_del_miembro` distinto sólo para su dueño (las acciones del personal mueven la última acción y cambian el `ETag` de todos, lo que esconde el fallo).
+4. **Un campo nuevo en un esquema de respuesta sale requerido en `api.d.ts`** (aunque tenga valor por omisión) y rompe los mocks tipados de `frontend/src/mocks/`. Tras `sincronizar`, corre `npm --prefix frontend run build` (no `tsc -p frontend`, que no los revisa) antes del push.
+5. **Nunca elijas «el segundo» de una lista ordenada por `id`:** los ids son UUID aleatorios y la posición cambia entre corridas (pasa en local y falla en la CI). Identifica la fila por diferencia (los ids de antes contra los de después) o por un dato propio.

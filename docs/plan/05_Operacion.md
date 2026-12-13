@@ -100,12 +100,14 @@ Qué frena hoy cada ataque básico y qué tarea cierra cada hueco: [`seguridad/2
 **Aplicación**
 - [ ] HSTS, CSP sin `unsafe-inline`, `nosniff`, `Referrer-Policy`, `Permissions-Policy` verificados con `curl -I`
 - [ ] Cookies `HttpOnly; Secure; SameSite=Lax`
-- [ ] La API se niega a arrancar en producción con `SECRET_KEY` por defecto o corto
+- [x] La API se niega a arrancar en producción con `SECRET_KEY` por defecto o corto (y la imagen sin `ENTORNO` arranca como producción: T-4.10)
 - [ ] Prueba parametrizada "otro restaurante → 404" en verde para todos los endpoints `/op` y `/admin`
 - [ ] Límite de intentos de PIN probado; mensaje uniforme
 - [ ] Validación de archivos por contenido (PDF, JPG, PNG, HEIC); límites de tamaño
 - [ ] Límites de tasa activos en Cloudflare y en la API
-- [ ] `pip-audit` y `npm audit` sin vulnerabilidades altas; Dependabot activo
+- [x] `pip-audit` y `npm audit` sin vulnerabilidades altas; Dependabot activo (`pip-audit` ya corría en la CI; T-4.10 añadió `npm audit --audit-level=high` en el job `frontend` y Dependabot para `uv` y `npm`)
+  - **Si `npm audit` se pone en rojo** (un aviso nuevo `high` o el registro caído ponen en rojo todos los PR, también los ajenos), lo resuelve la sesión maestra: subir la dependencia afectada (`npm audit fix`, o la versión que dice el aviso), o fijar la transitiva con `overrides` en `frontend/package.json`; si sólo es el registro (error de red, no un aviso), reintentar el job. Nunca bajar el umbral ni saltar el paso para que pase.
+  - **Estado al 13 de diciembre de 2026:** `npm --prefix frontend audit --omit=dev` da 0 vulnerabilidades (lo que se sirve al comensal no lleva ninguna); `npm audit` a secas cuenta 4 moderadas, todas de desarrollo y de una sola cadena (`glob` y `minimatch`, y por depender de ellas `workbox-build` y `vite-plugin-pwa`), que Dependabot propondrá.
 
 **Datos y legal**
 - [ ] Aviso de privacidad y términos publicados; página "Acerca de"

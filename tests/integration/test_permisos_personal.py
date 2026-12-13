@@ -82,6 +82,8 @@ CLASIFICACION: dict[tuple[str, str], str] = {
     # Sin cargos la libera cualquiera; con cargos sin pagar, sólo con el permiso (AC-29.12).
     ("POST", "/mesas/{mesa_id}/liberar"): "liberar_con_cargos",
     ("POST", "/mesas/{mesa_id}/todo-bien"): PERSONAL,
+    # Mandar la ronda (AC-12.6) no está en la tabla de §5: todo el personal (T-3.11).
+    ("POST", "/mesas/{mesa_id}/mandar-ronda"): PERSONAL,
     ("POST", "/mesas/{mesa_id}/entrada"): "cambiar_entrada",
     ("POST", "/miembros/{miembro_id}/cuenta/cerrar"): "cerrar_cuenta_comensal",
     ("POST", "/miembros/{miembro_id}/cuenta/reabrir"): "reabrir",

@@ -31,3 +31,23 @@ updates:
       interval: weekly
     commit-message:
       prefix: "ci"
+  # Librerías (T-4.10). Menores y parches en un solo PR por ecosistema; las mayores, cada una
+  # aparte. `uv` está admitido: https://docs.github.com/en/code-security/dependabot/ecosystems-supported-by-dependabot/supported-ecosystems-and-repositories
+  - package-ecosystem: uv
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "deps"
+    groups:
+      python-menores-y-parches:
+        update-types: ["minor", "patch"]
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "deps"
+    groups:
+      npm-menores-y-parches:
+        update-types: ["minor", "patch"]

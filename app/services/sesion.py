@@ -81,6 +81,7 @@ from app.db.models import (
     MiembroSesion,
     OrdenPersonal,
     Platillo,
+    RepartoCargo,
     Restaurante,
     SesionGrupal,
 )
@@ -444,12 +445,18 @@ class FotoEstado:
     # `mi_orden` de cada miembro (T-3.2), **fuera** de `contenido`: sólo la ve su dueño y sólo
     # entra en su `ETag` (nota de T-3.0 en el brief de T-3.2). Valor: (JSON, su hash).
     ordenes: dict[UUID, tuple[dict[str, Any], str]] = field(default_factory=dict)
+    # La huella de la **cuenta** de cada miembro (T-3.11): un cambio que sólo toca su cuenta (una
+    # partida cancelada por el personal, cargos que le pasaron, su propina, quién la cerró o
+    # validó) cambia su `ETag` y su línea recibe `cambio` (nota de T-3.8 en el brief de T-3.11).
+    cuentas: dict[UUID, str] = field(default_factory=dict)
 
     def etag(self, miembro_id: UUID) -> str:
-        """`ETag` fuerte del cuerpo que ve `miembro_id` (lleva `yo` y su `mi_orden`)."""
+        """`ETag` fuerte del cuerpo que ve `miembro_id` (lleva `yo`, su `mi_orden` y la huella
+        de su cuenta)."""
         mia = self.ordenes.get(miembro_id)
+        cuenta = self.cuentas.get(miembro_id, "")
         digesto = hashlib.sha256(
-            f"{self.huella}:{miembro_id}:{mia[1] if mia else ''}".encode()
+            f"{self.huella}:{miembro_id}:{mia[1] if mia else ''}:{cuenta}".encode()
         ).hexdigest()
         return f'"{digesto[:32]}"'
 
@@ -609,7 +616,51 @@ async def leer_estado(sesion: AsyncSession, sesion_id: UUID) -> FotoEstado:
         miembros=frozenset(m.id for m in miembros),
         retirados=frozenset(m.id for m in miembros if m.estado == "retirado"),
         ordenes={m: (o, _hash(o)) for m, o in ordenes.items()},
+        cuentas=await _huellas_de_cuenta(sesion, sesion_id, miembros),
     )
+
+
+async def _huellas_de_cuenta(
+    sesion: AsyncSession, sesion_id: UUID, miembros: Sequence[MiembroSesion]
+) -> dict[UUID, str]:
+    """La huella de la cuenta de cada miembro: los cargos de los que responde (ítem, parte y si
+    sigue vigente) y lo que el personal escribe en su cuenta (propina, quién la cerró y quién
+    validó el pago). Una consulta por índice (`idx_reparto_sesion`)."""
+    cargos: dict[UUID, list[list[Any]]] = {m.id: [] for m in miembros}
+    for miembro_id, item_id, parte, estado in (
+        await sesion.execute(
+            select(
+                RepartoCargo.miembro_id,
+                RepartoCargo.item_id,
+                RepartoCargo.parte_pb,
+                ItemOrden.estado,
+            )
+            .join(ItemOrden, ItemOrden.id == RepartoCargo.item_id)
+            .where(RepartoCargo.sesion_id == sesion_id)
+            .order_by(RepartoCargo.miembro_id, RepartoCargo.item_id)
+        )
+    ).all():
+        cargos.setdefault(miembro_id, []).append([str(item_id), parte, estado])
+    return {
+        m.id: _hash(
+            {
+                "c": cargos.get(m.id, []),
+                "p": m.propina_centavos,
+                "a": _iso(m.aviso_pagado_en),
+                "cc": [
+                    _iso(m.cuenta_cerrada_en),
+                    str(m.cuenta_cerrada_por_personal_id),
+                    str(m.cuenta_cerrada_por_usuario_id),
+                ],
+                "v": [
+                    _iso(m.pago_validado_en),
+                    str(m.pago_validado_por_personal_id),
+                    str(m.pago_validado_por_usuario_id),
+                ],
+            }
+        )
+        for m in miembros
+    }
 
 
 def _hash(datos: Any) -> str:
