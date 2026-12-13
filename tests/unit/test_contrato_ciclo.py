@@ -40,6 +40,7 @@ ACCIONES_MESA = [
     ("post", "/mesas/{mesa_id}/reabrir"),
     ("post", "/mesas/{mesa_id}/liberar"),
     ("post", "/mesas/{mesa_id}/todo-bien"),
+    ("post", "/mesas/{mesa_id}/mandar-ronda"),
     ("post", "/mesas/{mesa_id}/entrada"),
     ("post", "/miembros/{miembro_id}/cuenta/cerrar"),
     ("post", "/miembros/{miembro_id}/cuenta/reabrir"),
@@ -388,6 +389,7 @@ RUTAS_DE_CONTRATO = [
     and r not in {f"{P}/solicitud", f"{P}/mesa/salir"}  # T-3.10
     and not r.startswith(f"{P}/cuenta")  # T-3.8
     and r not in RUTAS_OP_T34  # T-3.4
+    and not r.startswith(OP)  # T-3.11: en `/op` ya no queda ninguna ruta de contrato
 ]
 
 
