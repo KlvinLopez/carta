@@ -51,3 +51,18 @@ updates:
     groups:
       npm-menores-y-parches:
         update-types: ["minor", "patch"]
+    ignore:
+      # Los tipos de Node siguen a la versión de Node de la imagen y de la CI (22): la mayor se
+      # decide a mano y junto con `node` (regla de arriba). Dependabot propuso 26 con Node 22.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+      # React mayor (18 → 19) es una migración del frontend, no una actualización automática:
+      # se decide en el plan (el PR que la propuso dejaba en rojo vitest, el build y el contrato).
+      - dependency-name: "react"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "react-dom"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@types/react"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@types/react-dom"
+        update-types: ["version-update:semver-major"]
