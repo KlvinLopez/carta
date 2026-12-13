@@ -26,7 +26,8 @@
           { "context": "Lint, tipos, pruebas y auditoría", "integration_id": 15368 },
           { "context": "Imagen portable (docker build + humo)", "integration_id": 15368 },
           { "context": "Frontend (vitest, build y presupuesto)", "integration_id": 15368 },
-          { "context": "Contrato (frontend al día con el backend)", "integration_id": 15368 }
+          { "context": "Contrato (frontend al día con el backend)", "integration_id": 15368 },
+          { "context": "Escaneo de secretos", "integration_id": 15368 }
         ]
       }
     }

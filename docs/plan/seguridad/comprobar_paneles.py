@@ -7,7 +7,7 @@ Firebase (pública, pero no hace falta), ni dominios o puertos de un proxy de Ra
 Qué mira y con qué:
 1. Regla de `master`: `gh api repos/<repo>/rules/branches/master` (reglas activas sobre la rama).
    Esperado: `deletion`, `non_fast_forward`, `pull_request` y `required_status_checks` con los
-   cuatro jobs de `.github/rulesets/master-protegida.json`.
+   cinco jobs de `.github/rulesets/master-protegida.json`.
 2. Proxy TCP público en staging de Railway: consulta `tcpProxies` de cada servicio, con el token
    de proyecto de staging que pone el proxy de la sesión (skill `/railway`). Esperado: 0 en
    `Postgres`. Producción no se ve desde aquí: el token es sólo de staging.
