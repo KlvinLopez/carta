@@ -44,6 +44,8 @@ export interface OpcionesEntradaSimulado {
   solicitud?: SolicitudEstado['motivo'];
   /** T-3.26: la mesa está pagada y sin limpiar desde el primer escaneo (`entrar` da 409 `MESA_POR_LIMPIAR`). */
   mesaPorLimpiar?: 'esperando' | 'vencida';
+  /** `preguntar_cada_s` que dice el 409 `MESA_POR_LIMPIAR` (5 por omisión; las pruebas de la cota mandan valores fuera de rango). */
+  preguntarCadaS?: number;
   /** Falla siempre ese método. */
   errores?: Partial<Record<Metodo, ErrorApi>>;
   /**
@@ -156,7 +158,7 @@ export function crearServicioEntradaSimulado(opciones: OpcionesEntradaSimulado =
       }
       let actual = miembros.find((m) => m.id === yo);
       if (!actual && porLimpiar === 'esperando') {
-        throw new ErrorApi(409, 'MESA_POR_LIMPIAR', 'Ya le avisamos a tu mesero.', { mesa_numero: opciones.numeroMesa ?? 7, restaurante: { nombre: restaurante.nombre, slug: restaurante.slug }, espera_vence_en: '2026-12-13T23:40:00Z', preguntar_cada_s: 5 }, 'req-simulado', null);
+        throw new ErrorApi(409, 'MESA_POR_LIMPIAR', 'Ya le avisamos a tu mesero.', { mesa_numero: opciones.numeroMesa ?? 7, restaurante: { nombre: restaurante.nombre, slug: restaurante.slug }, espera_vence_en: '2026-12-13T23:40:00Z', preguntar_cada_s: opciones.preguntarCadaS ?? 5 }, 'req-simulado', null);
       }
       if (!actual && porLimpiar === 'vencida') {
         throw new ErrorApi(409, 'ESPERA_VENCIDA', 'Tu mesa todavía no está lista; habla con tu mesero.', { mesa_numero: opciones.numeroMesa ?? 7, restaurante: { nombre: restaurante.nombre, slug: restaurante.slug } }, 'req-simulado', null);

@@ -73,6 +73,7 @@ export function detallesDeRechazo(error: unknown): DetallesRechazo {
     mesaNumero: typeof d.mesa_numero === 'number' ? d.mesa_numero : null,
     motivo: typeof d.motivo === 'string' ? d.motivo : null,
     esperaVenceEn: typeof d.espera_vence_en === 'string' ? d.espera_vence_en : null,
-    preguntarCadaS: typeof d.preguntar_cada_s === 'number' && d.preguntar_cada_s > 0 ? d.preguntar_cada_s : null,
+    // Lo que llega y se usa se acota: fuera de [2, 60] s cuenta como ausente (un valor diminuto o enorme dejaría al teléfono preguntando sin pausa).
+    preguntarCadaS: typeof d.preguntar_cada_s === 'number' && Number.isFinite(d.preguntar_cada_s) && d.preguntar_cada_s >= 2 && d.preguntar_cada_s <= 60 ? d.preguntar_cada_s : null,
   };
 }
