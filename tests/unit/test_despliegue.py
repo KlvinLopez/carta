@@ -822,3 +822,27 @@ def test_borde_mjs_comprueba_la_regla_antes_de_medir() -> None:
     assert '["vigente", "nuevo"]' in texto
     assert "bordeDe(d) !== null" in funcion
     assert '"no-store"' in funcion
+
+
+def test_dockerfile_fija_entorno_produccion_en_la_etapa_final() -> None:
+    """T-4.10: una imagen sin `ENTORNO` arranca como producción (y no levanta sin secretos)."""
+    etapas = DOCKERFILE.read_text(encoding="utf-8").split("\nFROM ")
+    final = etapas[-1]
+    assert final.startswith(("python:3.12", "python:")), "la etapa final es la de la API"
+    # El ENV de la etapa final, no un comentario ni el de la etapa del frontend.
+    instrucciones = re.findall(r"^ENV\s+((?:.*\\\n)*.*)$", final, re.MULTILINE)
+    asignado = " ".join(i.replace("\\\n", " ") for i in instrucciones)
+    assert re.search(r"(^|\s)ENTORNO=produccion(\s|$)", asignado), asignado
+
+
+def test_dependabot_vigila_las_librerias_cada_semana() -> None:
+    """T-4.10: lo que `dependabot.yml` declara se ata aquí para que un cambio se note."""
+    config = yaml.safe_load((RAIZ / ".github" / "dependabot.yml").read_text(encoding="utf-8"))
+    vistos = {(a["package-ecosystem"], a["directory"]): a for a in config["updates"]}
+    for clave in (("uv", "/"), ("npm", "/frontend"), ("github-actions", "/"), ("docker", "/")):
+        assert clave in vistos, clave
+    assert all(a["schedule"]["interval"] == "weekly" for a in config["updates"])
+    for clave in (("uv", "/"), ("npm", "/frontend")):
+        grupos = vistos[clave]["groups"]
+        (grupo,) = grupos.values()
+        assert grupo["update-types"] == ["minor", "patch"], "las mayores van aparte"

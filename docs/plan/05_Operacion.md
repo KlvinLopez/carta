@@ -107,6 +107,7 @@ Qué frena hoy cada ataque básico y qué tarea cierra cada hueco: [`seguridad/2
 - [ ] Límites de tasa activos en Cloudflare y en la API
 - [x] `pip-audit` y `npm audit` sin vulnerabilidades altas; Dependabot activo (`pip-audit` ya corría en la CI; T-4.10 añadió `npm audit --audit-level=high` en el job `frontend` y Dependabot para `uv` y `npm`)
   - **Si `npm audit` se pone en rojo** (un aviso nuevo `high` o el registro caído ponen en rojo todos los PR, también los ajenos), lo resuelve la sesión maestra: subir la dependencia afectada (`npm audit fix`, o la versión que dice el aviso), o fijar la transitiva con `overrides` en `frontend/package.json`; si sólo es el registro (error de red, no un aviso), reintentar el job. Nunca bajar el umbral ni saltar el paso para que pase.
+  - **Estado al 13 de diciembre de 2026:** `npm --prefix frontend audit --omit=dev` da 0 vulnerabilidades (lo que se sirve al comensal no lleva ninguna); `npm audit` a secas deja 2 moderadas de desarrollo en la cadena `workbox-build` (`glob`, `minimatch`), que Dependabot propondrá.
 
 **Datos y legal**
 - [ ] Aviso de privacidad y términos publicados; página "Acerca de"

@@ -14,6 +14,7 @@ import os
 import subprocess
 import sys
 
+import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
@@ -158,3 +159,58 @@ def test_la_regla_de_la_base_de_pruebas_es_la_de_bd_pruebas() -> None:
         assert DEL_SCRIPT.search(nombre)
     for nombre in ("railway", "carta_latest", "carta_db", "contest"):
         assert not DEL_SCRIPT.search(nombre)
+
+
+def _entorno_de_servicio(entorno: str, url: str) -> dict[str, str]:
+    """Las variables que `Settings` exige en staging y producción, con valores de mentira."""
+    import secrets
+
+    base = {k: v for k, v in os.environ.items() if k not in {"TEST_DATABASE_URL", "ENTORNO"}}
+    return {
+        **base,
+        "ENTORNO": entorno,
+        "DATABASE_URL": url,
+        "DOMINIO": "staging.carta.cooking",
+        "SECRET_KEY": secrets.token_urlsafe(48),
+        "SECRETO_DEL_BORDE": secrets.token_hex(32),
+        "R2_ENDPOINT": "https://cuenta.r2.cloudflarestorage.com",
+        "R2_ACCESS_KEY_ID": secrets.token_hex(16),
+        "R2_SECRET_ACCESS_KEY": secrets.token_hex(32),
+        "R2_BUCKET_PUBLICO": "publico",
+        "R2_BUCKET_PRIVADO": "privado",
+        "R2_URL_PUBLICA": "https://fotos.carta.cooking",
+    }
+
+
+@pytest.mark.parametrize("entorno", ["staging", "produccion"])
+async def test_acepta_staging_y_produccion(url_bd: str, entorno: str) -> None:
+    """T-4.10: los dos valores que el brief permite migran (con la base desechable)."""
+    async with base_desechable(url_bd, f"pre_{entorno[:4]}") as url:
+        resultado = subprocess.run(
+            [sys.executable, str(SCRIPT)],
+            cwd=RAIZ,
+            env=_entorno_de_servicio(entorno, url),
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        assert resultado.returncode == 0, resultado.stdout + resultado.stderr
+        assert await _consulta(url, "SELECT version_num FROM alembic_version") == [(_head(),)]
+
+
+def test_no_abre_conexion_en_desarrollo() -> None:
+    """P3: la guarda va antes de leer la base. Con el servidor inalcanzable el código es 2, no el
+    de un fallo de conexión: el script no intentó conectarse."""
+    url = "postgresql+asyncpg://carta:x@127.0.0.1:1/carta_test"
+    entorno = {**os.environ, "DATABASE_URL": url, "ENTORNO": "desarrollo"}
+    entorno.pop("TEST_DATABASE_URL", None)
+    resultado = subprocess.run(
+        [sys.executable, str(SCRIPT)],
+        cwd=RAIZ,
+        env=entorno,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert resultado.returncode == 2, resultado.stdout + resultado.stderr
+    assert "no se toca la base" in resultado.stdout + resultado.stderr
