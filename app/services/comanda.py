@@ -91,6 +91,7 @@ from app.schemas.restaurante import LARGO_MAXIMO_SLUG, PATRON_SLUG
 from app.services import avisos, ciclo, menu, personal
 from app.services import permisos as permisos_rol
 from app.services import sesion as servicio_sesion
+from app.services.llamadas import MOTIVO_MESA_POR_LIMPIAR
 
 _SLUG = re.compile(PATRON_SLUG)
 log = logging.getLogger("carta.comanda")
@@ -603,6 +604,7 @@ async def _mesas(
     avisos_pagado: Counter[UUID] = Counter()
     listos: Counter[UUID] = Counter()
     llamadas: Counter[UUID] = Counter()
+    por_limpiar: dict[UUID, dict[str, Any]] = {}
     ultima: dict[UUID, dict[str, Any]] = {}
     sin_confirmar: set[UUID] = set()
     estados_orden = await estados_de_orden(sesion, ids_sesion)
@@ -636,14 +638,22 @@ async def _mesas(
         ).all():
             if miembro in en_lugar:
                 listos[sid] += 1
-        for sid, cuantas in (
+        for lid, sid, motivo, creada_en in (
             await sesion.execute(
-                select(LlamadaMesero.sesion_id, func.count())
+                select(
+                    LlamadaMesero.id,
+                    LlamadaMesero.sesion_id,
+                    LlamadaMesero.motivo,
+                    LlamadaMesero.creada_en,
+                )
                 .where(LlamadaMesero.sesion_id.in_(ids_sesion), LlamadaMesero.atendida_en.is_(None))
-                .group_by(LlamadaMesero.sesion_id)
+                .order_by(LlamadaMesero.creada_en, LlamadaMesero.id)
             )
         ).all():
-            llamadas[sid] = cuantas
+            llamadas[sid] += 1
+            # El aviso de la mesa por limpiar (AC-29.13, T-3.25): el más antiguo sin atender.
+            if motivo == MOTIVO_MESA_POR_LIMPIAR and sid not in por_limpiar:
+                por_limpiar[sid] = {"llamada_id": str(lid), "creada_en": _iso(creada_en)}
         ultimas = (
             select(Comanda.sesion_id, func.max(Comanda.secuencia).label("secuencia"))
             .where(Comanda.sesion_id.in_(ids_sesion))
@@ -710,6 +720,7 @@ async def _mesas(
                 "llamadas_pendientes": llamadas[g.id] if g else 0,
                 "ultima_comanda": ultima.get(g.id) if g else None,
                 "platillos_sin_confirmar": g.id in sin_confirmar if g else False,
+                "aviso_por_limpiar": por_limpiar.get(g.id) if g else None,
             }
         )
     return resultado, por_mesa, estados_orden

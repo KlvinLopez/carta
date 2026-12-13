@@ -22,13 +22,27 @@ Después, en este orden:
    (AC-01.4), aunque la entrada esté cerrada, la mesa llena, fuera de horario o con la cuenta
    cerrada (AC-29.5: los miembros conservan su acceso; AC-33.1, AC-38.6). Un miembro
    `retirado` o `flotante` ya no se reanuda (nota de T-3.1): entra como persona nueva.
-5. **Persona nueva**, en este orden: con la cuenta de la mesa cerrada o pagada, 409
+5. **Persona nueva**, en este orden: con la mesa `pagada`, la **espera de la mesa por limpiar**
+   (abajo, AC-29.13–AC-29.15); con la cuenta de la mesa cerrada, 409
    `MESA_CERRANDO_CUENTA` sin solicitud ni lugar (candado, AC-29.5); con la mesa en su máximo
    de comensales (ajuste del restaurante, 12 en el piloto), 409 `SESION_LLENA` sin solicitud
    (AC-33.7); fuera de horario con el ajuste «rechazar», 403 `RESTAURANTE_CERRADO` sin
    solicitud (AC-38.2); con la entrada cerrada, (el gancho de T-3.12: 2 h en rojo) o fuera de
    horario con «pedir aprobación», **una** solicitud con el primer motivo (las razones que
    coinciden dan una sola, nota del brief). Si no, miembro nuevo.
+
+**Espera de la mesa por limpiar** (`_esperar`, T-3.25, enmienda del 13 de diciembre): con la
+mesa `pagada` y sin «mesa limpia», quien no es miembro deja **un** aviso al personal (una fila
+de `llamada_mesero` con `motivo = 'mesa_por_limpiar'` y sin miembro: el personal ya la ve, la
+atiende y la línea del restaurante ya la avisa) y recibe 409 `MESA_POR_LIMPIAR` con la hora en
+que vence su espera y la cookie `carta_espera`. No crea sesión, miembro ni solicitud. Un aviso
+por mesa mientras nadie lo atienda (AC-29.15), decidido bajo el candado de la sesión. La
+pregunta de la espera es otro `entrar` con la cookie: no vuelve a avisar (si el personal ya
+atendió el aviso, no lo repite) y, pasado el plazo de una solicitud (10 min en el piloto,
+AC-33.4) desde que **ese** teléfono empezó a esperar, responde 409 `ESPERA_VENCIDA` («habla
+con tu mesero»). Tras «mesa limpia» la sesión pagada deja de estar viva y la siguiente pregunta
+es un escaneo normal (AC-29.14). El aviso desaparece de la lista del personal al atenderlo o
+con «mesa limpia» (sólo se listan las llamadas de sesiones vivas).
 
 Los rechazos llevan en `detalles.restaurante` el nombre y el `slug`: el menú público sigue
 visible para consulta (AC-38.2) con `GET /p/menu/{slug}`.
@@ -78,13 +92,14 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errores import ErrorCarta
-from app.core.seguridad import Invitado, PaseSolicitud
+from app.core.seguridad import Invitado, PaseEspera, PaseSolicitud
 from app.db.models import (
     ESTADOS_SESION_VIVA,
     AjusteRestaurante,
     Comanda,
     ComandaOrden,
     ItemOrden,
+    LlamadaMesero,
     MarcaCiclo,
     Mesa,
     MiembroSesion,
@@ -97,6 +112,7 @@ from app.db.models import (
 from app.schemas.horario import DiaSemana, Horario
 from app.services import estado_mesa, mesas, orden
 from app.services import sesion as servicio_sesion
+from app.services.llamadas import MOTIVO_MESA_POR_LIMPIAR
 from app.services.marcas import nueva_marca
 from app.services.sesion import ESTADOS_MIEMBRO_SIN_LUGAR, Entrada
 
@@ -166,6 +182,15 @@ def _ocupada(restaurante: Restaurante) -> ErrorCarta:
     return ErrorCarta(
         "MESA_OCUPADA",
         "Esta mesa está ocupada; habla con tu mesero.",
+        409,
+        _del_restaurante(restaurante),
+    )
+
+
+def _espera_vencida(restaurante: Restaurante) -> ErrorCarta:
+    return ErrorCarta(
+        "ESPERA_VENCIDA",
+        "Tu mesa todavía no está lista; habla con tu mesero.",
         409,
         _del_restaurante(restaurante),
     )
@@ -473,6 +498,68 @@ class Pendiente:
         return PaseSolicitud(self.solicitud.id, self.mesa.id)
 
 
+@dataclass(frozen=True)
+class Espera:
+    """Resultado de `entrar` con la mesa `pagada` y sin «mesa limpia» (AC-29.13): no es
+    miembro ni hay solicitud; la ruta responde 409 `MESA_POR_LIMPIAR` con la cookie de la
+    espera."""
+
+    mesa: Mesa
+    restaurante: Restaurante
+    sesion_id: UUID
+    desde: datetime
+    vence_en: datetime
+
+    @property
+    def pase(self) -> PaseEspera:
+        return PaseEspera(self.mesa.id, self.sesion_id, self.desde)
+
+
+async def _esperar(
+    sesion: AsyncSession,
+    grupal: SesionGrupal,
+    mesa: Mesa,
+    restaurante: Restaurante,
+    espera: PaseEspera | None,
+    ajustes: AjusteRestaurante,
+    momento: datetime,
+) -> Espera:
+    """La espera de quien llega a una mesa pagada que nadie marcó limpia (AC-29.13, AC-29.15),
+    con la sesión ya bloqueada. Con la cookie de una espera de **esta** sesión pagada es la
+    pregunta del teléfono: no avisa otra vez y vence a su plazo. Sin ella es un escaneo: deja el
+    aviso si no hay uno sin atender. Confirma (aunque sólo haya leído: un `rollback()` expiraría
+    la mesa y el restaurante que la ruta todavía lee)."""
+    plazo = timedelta(minutes=ajustes.vigencia_solicitud_min)
+    if espera is not None and espera.mesa_id == mesa.id and espera.sesion_id == grupal.id:
+        desde = min(espera.desde, momento)
+        if momento >= desde + plazo:
+            raise _espera_vencida(restaurante)
+        await sesion.commit()
+        return Espera(mesa, restaurante, grupal.id, desde, desde + plazo)
+    sin_atender = await sesion.scalar(
+        select(LlamadaMesero.id)
+        .where(
+            LlamadaMesero.sesion_id == grupal.id,
+            LlamadaMesero.motivo == MOTIVO_MESA_POR_LIMPIAR,
+            LlamadaMesero.atendida_en.is_(None),
+        )
+        .limit(1)
+    )
+    if sin_atender is None:
+        sesion.add(
+            LlamadaMesero(
+                restaurante_id=grupal.restaurante_id,
+                mesa_id=grupal.mesa_id,
+                sesion_id=grupal.id,
+                miembro_id=None,
+                motivo=MOTIVO_MESA_POR_LIMPIAR,
+                creada_en=momento,
+            )
+        )
+    await sesion.commit()
+    return Espera(mesa, restaurante, grupal.id, momento, momento + plazo)
+
+
 async def _solicitud_del_pase(
     sesion: AsyncSession, pase: PaseSolicitud | None
 ) -> SolicitudEntrada | None:
@@ -616,10 +703,12 @@ async def entrar(
     alias: str | None = None,
     pase: PaseSolicitud | None = None,
     caducado: Invitado | None = None,
+    espera: PaseEspera | None = None,
     ahora: datetime | None = None,
-) -> Entrada | Pendiente:
-    """Miembro nuevo o reanudado (`Entrada`), o solicitud pendiente (`Pendiente`); si no, un
-    `ErrorCarta` sin haber creado nada. Confirma lo que crea.
+) -> Entrada | Pendiente | Espera:
+    """Miembro nuevo o reanudado (`Entrada`), solicitud pendiente (`Pendiente`) o espera de la
+    mesa por limpiar (`Espera`, que sólo deja el aviso al personal); si no, un `ErrorCarta` sin
+    haber creado nada. Confirma lo que crea. `espera` es el pase de la cookie `carta_espera`.
 
     `caducado` es lo que afirma un pase con la firma buena que pasó 24 h sin usarse (AC-30.5,
     `seguridad.pase_caducado`): no reanuda nada; si su miembro sigue pidiendo en esta mesa, su
@@ -636,7 +725,7 @@ async def entrar(
     vencidas: list[UUID] = []
     try:
         return await _entrar(
-            sesion, mesa, restaurante, invitado, alias, pase, caducado, momento, vencidas
+            sesion, mesa, restaurante, invitado, alias, pase, caducado, espera, momento, vencidas
         )
     except ErrorCarta:
         await sesion.rollback()  # suelta los candados; los detalles ya se armaron
@@ -662,9 +751,10 @@ async def _entrar(
     alias: str | None,
     pase: PaseSolicitud | None,
     caducado: Invitado | None,
+    espera: PaseEspera | None,
     momento: datetime,
     vencidas: list[UUID],
-) -> Entrada | Pendiente:
+) -> Entrada | Pendiente | Espera:
     solicitud = await _solicitud_del_pase(sesion, pase)
     aprobado = _pase_aprobado(solicitud)
     # Una mesa a la vez, con la cookie de invitado y con el miembro de una solicitud aprobada.
@@ -711,6 +801,8 @@ async def _entrar(
         servicio_sesion.cache_estados.invalidar(grupal.id)
         return Entrada(grupal, miembro, mesa, restaurante, reanudada=True)
 
+    if grupal.estado == "pagada":  # nadie la marcó limpia: aviso y espera (AC-29.13)
+        return await _esperar(sesion, grupal, mesa, restaurante, espera, ajustes, momento)
     if grupal.estado in ESTADOS_CUENTA_CERRADA_MESA:
         raise _candado(restaurante)
     # El motivo no depende de soltar el pase caducado: decidirlo antes impide que soltar (una

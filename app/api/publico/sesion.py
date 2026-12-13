@@ -20,13 +20,18 @@ from app.api.publico.eventos import origen_de
 from app.api.publico.tope import RutaComensal, RutaEntrar
 from app.core.errores import ErrorCarta
 from app.core.seguridad import (
+    COOKIE_ESPERA,
     Invitado,
+    borrar_cookie_espera,
+    cabecera_cookie_espera,
+    emitir_token_espera,
     emitir_token_invitado,
     emitir_token_solicitud,
     invitado_actual,
     invitado_opcional,
     no_renovar,
     pase_caducado,
+    pase_de_espera,
     pase_de_solicitud,
     poner_cookie_invitado,
     poner_cookie_solicitud,
@@ -49,6 +54,8 @@ from app.services import analitica, avisos, entrada
 from app.services import sesion as servicio
 
 SIN_CACHE = "private, no-store"
+# La espera de la mesa por limpiar pregunta como la de una solicitud (ADR-018, punto 10).
+PREGUNTAR_CADA_S = 5
 
 # `entrar` acuña identidades: cuenta siempre en el cubo de la IP (`RutaEntrar`, T-2.3).
 router_entrar = APIRouter(route_class=RutaEntrar)
@@ -99,7 +106,17 @@ async def entrar(
     `detalles`: `mesa_numero` y `restaurante`); 409 `MESA_CERRANDO_CUENTA` con la cuenta de la
     mesa cerrada (AC-29.5); 409 `SESION_LLENA` en el máximo de comensales (AC-33.7); 403
     `RESTAURANTE_CERRADO` fuera de horario si el restaurante rechaza (AC-38.2); 409
-    `MESA_OCUPADA` con el tope de solicitudes (AC-33.4). Con la entrada cerrada, la mesa 2 h en
+    `MESA_OCUPADA` con el tope de solicitudes (AC-33.4).
+
+    **Mesa pagada que nadie marcó limpia (AC-29.13–AC-29.15, T-3.25):** 409 `MESA_POR_LIMPIAR`
+    («ya le avisamos a tu mesero; en cuanto la mesa esté lista, entras») con `detalles`:
+    `mesa_numero`, `restaurante`, `espera_vence_en` (ISO 8601) y `preguntar_cada_s` (5), y la
+    cookie `carta_espera`. No crea sesión, miembro ni solicitud: deja un aviso al personal (una
+    llamada con `motivo = mesa_por_limpiar`, una por mesa mientras nadie la atienda). La pantalla
+    de espera vuelve a llamar a esta misma ruta con el mismo `codigo_mesa` cada 5 s **sólo
+    mientras se ve**: con la cookie no se repite el aviso; tras «mesa limpia» la llamada entra
+    como un escaneo normal (200, o cualquiera de las respuestas de arriba); pasado el plazo,
+    409 `ESPERA_VENCIDA` («habla con tu mesero»). Con la entrada cerrada, la mesa 2 h en
     rojo (AC-30.9) o fuera de horario, 409 `SOLICITUD_NECESARIA` (`detalles.motivo`) si falta `alias`; con `alias`, 202
     con la solicitud y la cookie `carta_solicitud` (AC-33.2). Los rechazos traen en
     `detalles.restaurante` el `slug` para mostrar el menú."""
@@ -111,7 +128,25 @@ async def entrar(
         alias=cuerpo.alias,
         pase=pase_de_solicitud(request),
         caducado=pase_caducado(request),
+        espera=pase_de_espera(request),
     )
+    if isinstance(resultado, entrada.Espera):
+        token_espera = emitir_token_espera(resultado.pase, resultado.vence_en)
+        raise ErrorCarta(
+            "MESA_POR_LIMPIAR",
+            "Ya le avisamos a tu mesero; en cuanto la mesa esté lista, entras.",
+            409,
+            {
+                "mesa_numero": resultado.mesa.numero,
+                "restaurante": {
+                    "nombre": resultado.restaurante.nombre,
+                    "slug": resultado.restaurante.slug,
+                },
+                "espera_vence_en": resultado.vence_en.isoformat(),
+                "preguntar_cada_s": PREGUNTAR_CADA_S,
+            },
+            cabeceras={"set-cookie": cabecera_cookie_espera(token_espera, resultado.vence_en)},
+        )
     if isinstance(resultado, entrada.Pendiente):
         solicitud = resultado.solicitud
         estado = entrada.EstadoSolicitud(
@@ -127,6 +162,8 @@ async def entrar(
         poner_cookie_solicitud(pendiente, token, solicitud.vence_en)
         return pendiente
     poner_cookie_invitado(response, emitir_token_invitado(resultado.invitado))
+    if request.cookies.get(COOKIE_ESPERA):  # la espera terminó: entró (AC-29.14)
+        borrar_cookie_espera(response)
     response.headers["Cache-Control"] = SIN_CACHE
     mesa_id = resultado.mesa.id
     respuesta = EntrarRespuesta(

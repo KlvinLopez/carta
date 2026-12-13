@@ -40,6 +40,10 @@ from app.services import sesion as servicio_sesion
 OPERACION = "llamar_mesero"
 ENFRIAMIENTO = timedelta(seconds=60)  # AC-12.3: 1 llamada por minuto por sesión
 CODIGO_ENFRIAMIENTO = "LLAMADA_RECIENTE"  # distinto de DEMASIADAS_PETICIONES (límite general)
+# Los motivos de una llamada (la columna no tiene CHECK). `mesa_por_limpiar` es el aviso de
+# AC-29.13 que deja quien llega a una mesa pagada (T-3.25, `entrada._esperar`), sin miembro.
+MOTIVO_ATENCION = "atencion"
+MOTIVO_MESA_POR_LIMPIAR = "mesa_por_limpiar"
 # Los mismos estados vivos que `orden.bloquear_para_pedir` (pidiendo + cuenta cerrada de la mesa).
 ESTADOS_SESION_VIVA = servicio_orden.ESTADOS_PIDIENDO + servicio_orden.ESTADOS_CUENTA_CERRADA_MESA
 
@@ -138,6 +142,8 @@ async def llamar(
         ultima = await sesion.scalar(
             select(func.max(LlamadaMesero.creada_en)).where(
                 LlamadaMesero.sesion_id == grupal.id,
+                # El aviso de la mesa por limpiar no es una llamada de la mesa (T-3.25).
+                LlamadaMesero.motivo == MOTIVO_ATENCION,
                 LlamadaMesero.creada_en > momento - ENFRIAMIENTO,
                 LlamadaMesero.creada_en <= momento,
             )
