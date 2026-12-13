@@ -44,6 +44,9 @@ CODIGO_ENFRIAMIENTO = "LLAMADA_RECIENTE"  # distinto de DEMASIADAS_PETICIONES (l
 # AC-29.13 que deja quien llega a una mesa pagada (T-3.25, `entrada._esperar`), sin miembro.
 MOTIVO_ATENCION = "atencion"
 MOTIVO_MESA_POR_LIMPIAR = "mesa_por_limpiar"
+# **Todos** los motivos, atados por prueba al `Literal` de `LlamadaOp.motivo`: un motivo que se
+# escriba sin estar ahí sería un 500 en el piso (la columna no tiene CHECK; ronda de T-3.25, C1).
+MOTIVOS = (MOTIVO_ATENCION, MOTIVO_MESA_POR_LIMPIAR)
 # Los mismos estados vivos que `orden.bloquear_para_pedir` (pidiendo + cuenta cerrada de la mesa).
 ESTADOS_SESION_VIVA = servicio_orden.ESTADOS_PIDIENDO + servicio_orden.ESTADOS_CUENTA_CERRADA_MESA
 
@@ -155,6 +158,7 @@ async def llamar(
             mesa_id=grupal.mesa_id,
             sesion_id=grupal.id,
             miembro_id=invitado.miembro_id,
+            motivo=MOTIVO_ATENCION,
             creada_en=momento,
         )
         sesion.add(llamada)

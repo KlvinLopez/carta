@@ -532,8 +532,19 @@ async def _esperar(
     con la sesión ya bloqueada. Con la cookie de una espera de **esta** sesión pagada es la
     pregunta del teléfono: no avisa otra vez y vence a su plazo. Sin ella es un escaneo: deja el
     aviso si no hay uno sin atender. Confirma (aunque sólo haya leído: un `rollback()` expiraría
-    la mesa y el restaurante que la ruta todavía lee)."""
+    la mesa y el restaurante que la ruta todavía lee).
+
+    - El plazo es una **cortesía del teléfono, no un control**: sin la cookie (o borrándola) la
+      espera empieza de nuevo, como un escaneo.
+    - `ESPERA_VENCIDA` **termina** la espera: la ruta borra la cookie, la pantalla deja de
+      preguntar y cualquier llamada posterior es un escaneo nuevo (avisa si no hay un aviso sin
+      atender y abre otra espera; ronda de la maestra, B4).
+    - Fuera de horario con «rechazar», `_entrar` responde `RESTAURANTE_CERRADO` antes de llegar
+      aquí, también a una espera en curso (B3)."""
     plazo = timedelta(minutes=ajustes.vigencia_solicitud_min)
+    # Al segundo, como el `iat` de la cookie: `espera_vence_en` es el mismo en la primera
+    # respuesta y en las preguntas que siguen (ronda de la maestra, C2).
+    momento = momento.replace(microsecond=0)
     if espera is not None and espera.mesa_id == mesa.id and espera.sesion_id == grupal.id:
         desde = min(espera.desde, momento)
         if momento >= desde + plazo:
@@ -556,7 +567,7 @@ async def _esperar(
                 mesa_id=grupal.mesa_id,
                 sesion_id=grupal.id,
                 miembro_id=None,
-                motivo=MOTIVO_MESA_POR_LIMPIAR,
+                motivo=MOTIVO_MESA_POR_LIMPIAR,  # nunca un literal suelto (C1)
                 creada_en=momento,
             )
         )
@@ -806,6 +817,11 @@ async def _entrar(
         return Entrada(grupal, miembro, mesa, restaurante, reanudada=True)
 
     if grupal.estado == "pagada":  # nadie la marcó limpia: aviso y espera (AC-29.13)
+        if not abierto and restaurante.fuera_de_horario == "rechazar":
+            # Al limpiarse, el escaneo normal la rechazaría igual (AC-29.14, AC-38.2): no se
+            # promete una entrada que no va a ocurrir ni se avisa al personal (ronda de la
+            # maestra, B3). También a una espera en curso que cruza la hora de cierre.
+            raise _cerrado(restaurante)
         return await _esperar(sesion, grupal, mesa, restaurante, espera, ajustes, momento)
     if grupal.estado in ESTADOS_CUENTA_CERRADA_MESA:
         raise _candado(restaurante)

@@ -91,7 +91,7 @@ from app.schemas.restaurante import LARGO_MAXIMO_SLUG, PATRON_SLUG
 from app.services import avisos, ciclo, menu, personal
 from app.services import permisos as permisos_rol
 from app.services import sesion as servicio_sesion
-from app.services.llamadas import MOTIVO_MESA_POR_LIMPIAR
+from app.services.llamadas import MOTIVO_ATENCION, MOTIVO_MESA_POR_LIMPIAR
 
 _SLUG = re.compile(PATRON_SLUG)
 log = logging.getLogger("carta.comanda")
@@ -1455,7 +1455,13 @@ async def resumen_del_turno(sesion: AsyncSession, restaurante_id: UUID) -> Resum
     llamadas = await sesion.scalar(
         select(func.count())
         .select_from(LlamadaMesero)
-        .where(LlamadaMesero.restaurante_id == restaurante_id, LlamadaMesero.creada_en >= desde)
+        .where(
+            LlamadaMesero.restaurante_id == restaurante_id,
+            LlamadaMesero.creada_en >= desde,
+            # Las llamadas de los comensales: el aviso de la mesa por limpiar (T-3.25) ya se ve
+            # en el piso y no es una llamada de nadie.
+            LlamadaMesero.motivo == MOTIVO_ATENCION,
+        )
     )
     media = fila[3]
     return ResumenTurno(

@@ -32,6 +32,8 @@ export function claseDeError(error: unknown): ClaseError {
   if (error.estado === 409 && error.codigo === 'SESION_LLENA') return 'llena';
   if (error.estado === 409 && error.codigo === 'YA_EN_OTRA_MESA') return 'ya_en_otra_mesa';
   if (error.estado === 409 && error.codigo === 'MESA_CERRANDO_CUENTA') return 'mesa_cerrando';
+  // Mesa pagada sin limpiar (T-3.25): mientras T-3.26 no trae la pantalla de espera, «habla con tu mesero».
+  if (error.estado === 409 && (error.codigo === 'MESA_POR_LIMPIAR' || error.codigo === 'ESPERA_VENCIDA')) return 'mesa_cerrando';
   if (error.estado === 409 && error.codigo === 'MESA_OCUPADA') return 'mesa_ocupada';
   if (error.estado === 403 && error.codigo === 'RESTAURANTE_CERRADO') return 'restaurante_cerrado';
   if (error.estado === 403 && error.codigo === 'FUERA_DE_LA_MESA') return 'fuera_de_la_mesa';

@@ -12,10 +12,13 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
+import jwt
 import pytest
 from httpx import Response
 from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.seguridad import (
     COOKIE_ESPERA,
@@ -26,6 +29,8 @@ from app.core.seguridad import (
     verificar_token_invitado,
 )
 from app.db.models import LlamadaMesero, MiembroSesion, SesionGrupal, SolicitudEntrada
+from app.services import entrada
+from tests.conftest import Fabrica
 from tests.entrada_pruebas import galleta, poner_estado_sesion, valor_de
 from tests.invitado_pruebas import P, con_token
 from tests.op_mesa_pruebas import OP, Ceiba, ceiba, codigo
@@ -349,3 +354,202 @@ async def test_la_mesa_pagada_escrita_a_mano_tambien_avisa(ceiba: Ceiba) -> None
     await poner_estado_sesion(ceiba.sesion, UUID(ceiba.sesion_id(ana)), "pagada")
     _espera_de(await _escanea(ceiba))
     assert len(await _avisos(ceiba)) == 1
+
+
+# ---------------------------------------------------------------------------
+# Ronda de la maestra (13 de diciembre)
+# ---------------------------------------------------------------------------
+
+
+def _fuera_de_horario(ceiba: Ceiba, ajuste: str) -> None:
+    """Un horario activo con un solo tramo de un minuto, doce horas lejos de ahora: cerrado."""
+    local = datetime.now(ZoneInfo(ceiba.restaurante.zona_horaria))
+    hora = f"{(local.hour + 12) % 24:02d}"
+    tramo = {"abre": f"{hora}:00", "cierra": f"{hora}:01"}
+    ceiba.restaurante.horarios = {"version": 1, "dias": {entrada.DIAS[local.weekday()]: [tramo]}}
+    ceiba.restaurante.fuera_de_horario = ajuste
+
+
+@pytest.mark.ac("AC-29.14", "AC-38.2")
+async def test_b3_fuera_de_horario_con_rechazar_la_mesa_pagada_dice_cerrado_sin_aviso(
+    ceiba: Ceiba,
+) -> None:
+    await _pagada(ceiba)
+    _fuera_de_horario(ceiba, "rechazar")
+    await ceiba.sesion.commit()
+    dani = await _escanea(ceiba)
+    assert codigo(dani) == (403, "RESTAURANTE_CERRADO"), dani.text
+    assert valor_de(dani, COOKIE_ESPERA) is None
+    assert await _avisos(ceiba) == []
+
+
+@pytest.mark.ac("AC-29.13")
+async def test_b3_fuera_de_horario_con_pedir_aprobacion_la_espera_sigue(ceiba: Ceiba) -> None:
+    await _pagada(ceiba)
+    _fuera_de_horario(ceiba, "pedir_aprobacion")
+    await ceiba.sesion.commit()
+    _espera_de(await _escanea(ceiba))
+    assert len(await _avisos(ceiba)) == 1
+
+
+@pytest.mark.ac("AC-29.14", "AC-38.2")
+async def test_b3_una_espera_que_cruza_la_hora_de_cierre_termina_en_cerrado(ceiba: Ceiba) -> None:
+    await _pagada(ceiba)
+    dani = _espera_de(await _escanea(ceiba))
+    _fuera_de_horario(ceiba, "rechazar")
+    await ceiba.sesion.commit()
+    assert codigo(await _escanea(ceiba, dani)) == (403, "RESTAURANTE_CERRADO")
+
+
+@pytest.mark.ac("AC-29.15")
+async def test_b4_espera_vencida_borra_la_cookie_y_lo_siguiente_es_un_escaneo(
+    ceiba: Ceiba,
+) -> None:
+    ana = await _pagada(ceiba)
+    sesion_id = ceiba.sesion_id(ana)
+    _espera_de(await _escanea(ceiba))  # Eva deja el aviso, sin atender
+    vieja = _espera_desde(ceiba, sesion_id, timedelta(minutes=11))
+    vencida = await _escanea(ceiba, vieja)
+    assert codigo(vencida) == (409, "ESPERA_VENCIDA")
+    borrada = galleta(vencida, COOKIE_ESPERA)
+    assert borrada is not None
+    assert borrada[COOKIE_ESPERA]["max-age"] == "0"
+    assert borrada[COOKIE_ESPERA]["path"] == "/api/v1/p"
+    assert borrada[COOKIE_ESPERA]["httponly"] and borrada[COOKIE_ESPERA]["secure"]
+    # Con el aviso de Eva sin atender, la siguiente llamada (ya sin cookie) no lo duplica.
+    otra = await _escanea(ceiba)
+    _espera_de(otra)
+    assert len(await _avisos(ceiba)) == 1
+    # Atendido, la siguiente deja un aviso nuevo con una espera nueva de 10 min.
+    [aviso] = await _avisos(ceiba)
+    assert (await ceiba.accion(f"/llamadas/{aviso.id}/atender")).status_code == 200
+    nueva = await _escanea(ceiba)
+    _espera_de(nueva)
+    vence = datetime.fromisoformat(nueva.json()["error"]["detalles"]["espera_vence_en"])
+    assert vence - datetime.now(UTC) > timedelta(minutes=9)
+    assert sorted(a.atendida_en is None for a in await _avisos(ceiba)) == [False, True]
+
+
+@pytest.mark.ac("AC-29.15")
+async def test_c2_espera_vence_en_es_el_mismo_en_la_primera_respuesta_y_en_la_pregunta(
+    ceiba: Ceiba,
+) -> None:
+    await _pagada(ceiba)
+    primera = await _escanea(ceiba)
+    pregunta = await _escanea(ceiba, _espera_de(primera))
+    _espera_de(pregunta)
+    assert (
+        primera.json()["error"]["detalles"]["espera_vence_en"]
+        == pregunta.json()["error"]["detalles"]["espera_vence_en"]
+    )
+
+
+@pytest.mark.ac("AC-29.13")
+async def test_b1_el_aviso_no_cuenta_en_las_llamadas_del_resumen_del_turno(ceiba: Ceiba) -> None:
+    ana = await _pagada(ceiba)
+
+    async def llamadas() -> int:
+        respuesta = await ceiba.cliente.get(f"{OP}/resumen", headers=ceiba.ernesto)
+        assert respuesta.status_code == 200, respuesta.text
+        return int(respuesta.json()["llamadas"])
+
+    antes = await llamadas()
+    _espera_de(await _escanea(ceiba))
+    assert await llamadas() == antes
+    assert (
+        await ceiba.cliente.post(f"{P}/llamar-mesero", headers=con_token(ana))
+    ).status_code == 201
+    assert await llamadas() == antes + 1
+
+
+@pytest.mark.ac("AC-29.15")
+async def test_b5_la_cookie_de_espera_no_vale_como_pase_ni_al_reves(ceiba: Ceiba) -> None:
+    ana = await _pagada(ceiba)
+    espera = _espera_de(await _escanea(ceiba))
+    [aviso] = await _avisos(ceiba)
+    assert (await ceiba.accion(f"/llamadas/{aviso.id}/atender")).status_code == 200
+    # La espera como pase de invitado: 401.
+    sesion = await ceiba.cliente.get(
+        f"{P}/sesion", headers={"Cookie": f"{COOKIE_INVITADO}={espera}"}
+    )
+    assert sesion.status_code == 401
+    # El pase de Ana como cookie de espera: no es una pregunta, es un escaneo (avisa otra vez).
+    _espera_de(await _escanea(ceiba, ana))
+    assert sorted(a.atendida_en is None for a in await _avisos(ceiba)) == [False, True]
+
+
+@pytest.mark.ac("AC-29.15")
+@pytest.mark.parametrize("cual", ["basura", "otra_llave", "caducada"])
+async def test_b5_una_cookie_de_espera_que_no_vale_es_un_escaneo(ceiba: Ceiba, cual: str) -> None:
+    ana = await _pagada(ceiba)
+    ahora = datetime.now(UTC)
+    if cual == "basura":
+        token = "a.b.c"
+    elif cual == "otra_llave":
+        token = jwt.encode(
+            {
+                "iss": "carta",
+                "aud": "carta:espera",
+                "sub": ceiba.sesion_id(ana),
+                "mid": str(ceiba.mesa_id),
+                "iat": int(ahora.timestamp()),
+                "exp": int((ahora + timedelta(minutes=10)).timestamp()),
+            },
+            "otra-llave-de-prueba-" + "x" * 20,
+            algorithm="HS256",
+        )
+    else:
+        desde = ahora - timedelta(hours=1)
+        token = emitir_token_espera(
+            PaseEspera(ceiba.mesa_id, UUID(ceiba.sesion_id(ana)), desde),
+            desde + timedelta(minutes=10),
+        )
+    _espera_de(await _escanea(ceiba, token))
+    assert len(await _avisos(ceiba)) == 1
+
+
+@pytest.mark.ac("AC-29.15")
+async def test_b5_get_op_mesas_publica_el_aviso_sin_atender_mas_reciente(ceiba: Ceiba) -> None:
+    await _pagada(ceiba)
+    _espera_de(await _escanea(ceiba))
+    [viejo] = await _avisos(ceiba)
+    assert (await ceiba.accion(f"/llamadas/{viejo.id}/atender")).status_code == 200
+    mesa, _ = await _mesa_7(ceiba)
+    assert mesa["aviso_por_limpiar"] is None  # el único, atendido
+    _espera_de(await _escanea(ceiba))
+    [nuevo] = [a for a in await _avisos(ceiba) if a.id != viejo.id]
+    mesa, _ = await _mesa_7(ceiba)
+    assert mesa["aviso_por_limpiar"]["llamada_id"] == str(nuevo.id)
+
+
+@pytest.mark.ac("AC-29.13")
+@pytest.mark.parametrize(
+    "caso, esperado",
+    [
+        ("personal_activo", True),
+        ("operador_activo", True),
+        ("operador_de_baja", False),
+        ("personal_de_otro_restaurante", False),
+        ("operador_de_otro_restaurante", False),
+    ],
+)
+async def test_b5_autor_activo(
+    sesion: AsyncSession,
+    fabrica_restaurante: Fabrica,
+    fabrica_personal: Fabrica,
+    fabrica_operador: Fabrica,
+    caso: str,
+    esperado: bool,
+) -> None:
+    propio, otro = await fabrica_restaurante(), await fabrica_restaurante()
+    donde = otro if caso.endswith("otro_restaurante") else propio
+    if caso.startswith("personal"):
+        persona = await fabrica_personal(donde)
+        autor = entrada.AutorPersonal(personal_id=persona.id)
+    else:
+        operador = await fabrica_operador(donde)
+        if caso == "operador_de_baja":
+            operador.activo = False
+            await sesion.commit()
+        autor = entrada.AutorPersonal(usuario_id=operador.usuario_id)
+    assert await entrada.autor_activo(sesion, propio.id, autor) is esperado

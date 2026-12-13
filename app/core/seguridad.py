@@ -391,6 +391,14 @@ def cabecera_cookie_espera(token: str, vence_en: datetime, *, ahora: datetime | 
     return respuesta.headers["set-cookie"]
 
 
+def cabecera_borrar_cookie_espera() -> str:
+    """El `Set-Cookie` que borra la espera, para la respuesta de error que la termina (409
+    `ESPERA_VENCIDA`), con los mismos atributos y `Path`."""
+    respuesta = Response()
+    borrar_cookie_espera(respuesta)
+    return respuesta.headers["set-cookie"]
+
+
 def borrar_cookie_espera(response: Response) -> None:
     response.delete_cookie(
         COOKIE_ESPERA, path=RUTA_COOKIE_INVITADO, secure=True, httponly=True, samesite="lax"

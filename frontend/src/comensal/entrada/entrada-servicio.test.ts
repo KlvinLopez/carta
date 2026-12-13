@@ -141,6 +141,8 @@ describe('clasificación de errores', () => {
     [new ErrorApi(404, 'MESA_NO_ENCONTRADA', ''), 'mesa_invalida'],
     [new ErrorApi(404, 'RECURSO_NO_ENCONTRADO', ''), 'no_disponible'],
     [new ErrorApi(409, 'SESION_LLENA', ''), 'llena'],
+    [new ErrorApi(409, 'MESA_POR_LIMPIAR', ''), 'mesa_cerrando'],
+    [new ErrorApi(409, 'ESPERA_VENCIDA', ''), 'mesa_cerrando'],
     [new ErrorApi(410, 'SESION_CERRADA', ''), 'cerrada'],
     [new ErrorApi(401, 'SIN_CREDENCIAL', ''), 'credencial'],
     [new ErrorApi(401, 'TOKEN_EXPIRADO', ''), 'credencial'],

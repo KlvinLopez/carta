@@ -71,8 +71,11 @@ export interface paths {
          *     llamada con `motivo = mesa_por_limpiar`, una por mesa mientras nadie la atienda). La pantalla
          *     de espera vuelve a llamar a esta misma ruta con el mismo `codigo_mesa` cada 5 s **sólo
          *     mientras se ve**: con la cookie no se repite el aviso; tras «mesa limpia» la llamada entra
-         *     como un escaneo normal (200, o cualquiera de las respuestas de arriba); pasado el plazo,
-         *     409 `ESPERA_VENCIDA` («habla con tu mesero»). Con la entrada cerrada, la mesa 2 h en
+         *     como un escaneo normal (200, o cualquiera de las respuestas de arriba). Pasado el plazo,
+         *     409 `ESPERA_VENCIDA` («habla con tu mesero») **termina la espera y borra la cookie**: la
+         *     pantalla deja de preguntar y cualquier llamada posterior es un escaneo nuevo. El plazo es
+         *     una cortesía del teléfono, no un control: sin la cookie la espera empieza de nuevo. Fuera
+         *     de horario con «rechazar», 403 `RESTAURANTE_CERRADO` sin aviso, también durante la espera. Con la entrada cerrada, la mesa 2 h en
          *     rojo (AC-30.9) o fuera de horario, 409 `SOLICITUD_NECESARIA` (`detalles.motivo`) si falta `alias`; con `alias`, 202
          *     con la solicitud y la cookie `carta_solicitud` (AC-33.2). Los rechazos traen en
          *     `detalles.restaurante` el `slug` para mostrar el menú.
