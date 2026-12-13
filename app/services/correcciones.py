@@ -291,6 +291,7 @@ async def cancelar_item(
     """Cancela un ítem de una comanda que la cocina no empezó (AC-31.5): queda
     «cancelado por el personal» con quién y cuándo, deja de sumar a la cuenta y la comanda baja
     su total estimado. Cancelarlo otra vez no hace nada. 404 si el ítem no es de la sesión; 409
+    `PAGO_YA_VALIDADO` o `CUENTA_CERRADA` si quien responde por él ya pagó o cerró su cuenta; 409
     `COCINA_YA_EMPEZO` con la comanda atendida, servida o cancelada; 409 `ITEM_SIN_COMANDA` si
     todavía no está en ninguna. Confirma."""
     momento = ciclo._ahora(ahora)
@@ -311,6 +312,23 @@ async def cancelar_item(
         if item.estado == "cancelado_personal":
             await sesion.rollback()
             return
+        # Ronda de revisión, A1: una cuenta pagada no cambia (AC-29.11) y una cerrada se reabre
+        # antes de corregirla, como en `quitar`. Manda quien responde por el cargo (tras pasar
+        # la cuenta, el destino), leído bajo el `FOR UPDATE` de la sesión.
+        responden = set(
+            (
+                await sesion.scalars(
+                    select(MiembroSesion.estado)
+                    .join(RepartoCargo, RepartoCargo.miembro_id == MiembroSesion.id)
+                    .where(RepartoCargo.item_id == item.id)
+                    .execution_options(populate_existing=True)
+                )
+            ).all()
+        )
+        if "pagada" in responden:
+            raise ciclo.pago_ya_validado()
+        if "cuenta_cerrada" in responden:
+            raise _cuenta_cerrada()
         comanda = await sesion.scalar(
             select(Comanda)
             .join(ComandaOrden, ComandaOrden.comanda_id == Comanda.id)

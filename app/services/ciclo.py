@@ -223,6 +223,10 @@ async def _del_personal(
     grupal = await _bloquear_viva(sesion, sesion_id)
     if grupal is None:
         raise sesion_no_vigente()
+    # Otra vez **después** del candado (ronda de revisión de T-3.11, C1): si la dieron de baja
+    # mientras esperaba, nada queda a su nombre.
+    if await sesion.scalar(del_restaurante) is None:
+        raise sesion_no_encontrada()
     return grupal
 
 

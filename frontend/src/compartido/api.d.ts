@@ -1111,7 +1111,8 @@ export interface paths {
         /**
          * Cancelar un ítem que la cocina no empezó (AC-31.5)
          * @description Queda «cancelado por el personal» con quién y cuándo, no desaparece (AC-31.5). 409
-         *     `COCINA_YA_EMPEZO` con la comanda atendida o servida; 409 `ITEM_SIN_COMANDA` si no ha
+         *     `PAGO_YA_VALIDADO` o `CUENTA_CERRADA` si quien responde por él ya pagó o cerró su cuenta
+         *     (se reabre antes); 409 `COCINA_YA_EMPEZO` con la comanda atendida o servida; 409 `ITEM_SIN_COMANDA` si no ha
          *     salido a la cocina. Exige `cancelar_item`.
          */
         post: operations["cancelar_item_api_v1_op_items__item_id__cancelar_post"];

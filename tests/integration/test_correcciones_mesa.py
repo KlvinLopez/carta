@@ -8,6 +8,7 @@ un comensal cambia su `ETag` (`sesion.etag_del_miembro`) y la versión del piso.
 
 from __future__ import annotations
 
+import asyncio
 from uuid import UUID
 
 import pytest
@@ -15,6 +16,7 @@ from sqlalchemy import select, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.errores import ErrorCarta
 from app.core.seguridad import verificar_token_invitado
 from app.db import async_session
 from app.db.models import (
@@ -23,11 +25,14 @@ from app.db.models import (
     MarcaCiclo,
     MiembroSesion,
     MovimientoCargo,
+    OrdenPersonal,
     RepartoCargo,
     Restaurante,
 )
-from app.services import avisos
+from app.services import avisos, correcciones
+from app.services import orden as orden_servicio
 from app.services import sesion as servicio_sesion
+from app.services.entrada import AutorPersonal
 from tests import fabricas
 from tests.avisos_pruebas import (
     LineaCruda,
@@ -39,7 +44,12 @@ from tests.avisos_pruebas import (
 from tests.conftest import Fabrica
 from tests.invitado_pruebas import P, con_token
 from tests.op_mesa_pruebas import OP, Ceiba, ceiba, codigo
-from tests.personal_pruebas import cabecera_de, con_cookie_personal, token_de
+from tests.personal_pruebas import (
+    alguien_espera_un_candado,
+    cabecera_de,
+    con_cookie_personal,
+    token_de,
+)
 
 __all__ = ["ceiba"]
 
@@ -345,6 +355,29 @@ async def test_pasar_la_cuenta_del_comensal_2_al_6(ceiba: Ceiba, sesion: AsyncSe
     assert "cuenta_pasada" in pasos
 
 
+@pytest.mark.ac("AC-31.7", "AC-37.5")
+async def test_la_propina_declarada_del_origen_no_pasa_al_destino(
+    ceiba: Ceiba, sesion: AsyncSession
+) -> None:
+    """Ronda de revisión, C3: la propina la declara quien paga (AC-37.5). Ana cerró con 5000 y
+    se pasa su cuenta a Beto: Beto responde por los dos platillos sin propina; la de Ana se
+    queda en su fila (retirada) y no cuenta."""
+    ana, beto = await ceiba.comensales(2)
+    await ceiba.ronda([ana, beto], cocina="servida")
+    cerrada = await ceiba.cliente.post(
+        f"{P}/cuenta/cerrar", json={"propina_centavos": 5000}, headers=con_token(ana)
+    )
+    assert cerrada.status_code == 200, cerrada.text
+    respuesta = await ceiba.en_miembro("pasar-cuenta", ana, destino_miembro_id=ceiba.miembro(beto))
+    assert respuesta.status_code == 200, respuesta.text
+    cuenta = _de(respuesta.json(), ceiba, beto)["cuenta"]
+    assert isinstance(cuenta, dict)
+    assert (cuenta["consumo_centavos"], cuenta["propina_centavos"]) == (20000, None)
+    assert cuenta["total_a_cobrar_centavos"] == 20000
+    origen = await _miembro(sesion, ceiba.miembro(ana))
+    assert (origen.estado, origen.propina_centavos) == ("retirado", 5000)
+
+
 @pytest.mark.ac("AC-31.7")
 async def test_pasar_la_cuenta_a_quien_ya_cerro_o_a_si_mismo_se_rechaza(ceiba: Ceiba) -> None:
     ana, beto = await ceiba.comensales(2)
@@ -511,3 +544,149 @@ async def test_un_cambio_solo_de_la_cuenta_cambia_el_etag_de_su_dueno(
     assert servicio_sesion.etag_del_miembro(despues, b) == servicio_sesion.etag_del_miembro(
         antes, b
     )
+
+
+# ---------------------------------------------------------------------------
+# Ronda de revisión, A1: cancelar no toca una cuenta pagada ni una cerrada
+# ---------------------------------------------------------------------------
+
+
+async def _nada_cambio(sesion: AsyncSession, ceiba: Ceiba, token: str, total: object) -> None:
+    [item] = await ceiba.items_de(token)
+    assert (item.estado, item.cancelado_en) == ("vigente", None)
+    comanda = await sesion.scalar(
+        select(Comanda)
+        .where(Comanda.mesa_id == ceiba.mesa_id)
+        .execution_options(populate_existing=True)
+    )
+    assert comanda is not None and comanda.total_estimado == total
+    canceladas = await sesion.scalar(
+        select(MarcaCiclo).where(
+            MarcaCiclo.sesion_id == UUID(ceiba.sesion_id(token)),
+            MarcaCiclo.paso == "item_cancelado",
+        )
+    )
+    assert canceladas is None
+
+
+@pytest.mark.ac("AC-31.5", "AC-29.11")
+async def test_no_se_cancela_un_platillo_de_una_cuenta_pagada_ni_de_una_cerrada(
+    ceiba: Ceiba, sesion: AsyncSession
+) -> None:
+    ana, beto = await ceiba.comensales(2)
+    await ceiba.ronda([ana, beto])  # la comanda sigue `abierta`
+    [item] = await ceiba.items_de(ana)
+    comanda = await sesion.scalar(select(Comanda).where(Comanda.mesa_id == ceiba.mesa_id))
+    assert comanda is not None
+    total = comanda.total_estimado
+    cuerpo = {"sesion_id": ceiba.sesion_id(ana)}
+    assert (await ceiba.en_miembro("cuenta/cerrar", ana)).status_code == 200
+    respuesta = await ceiba.accion(f"/items/{item.id}/cancelar", cuerpo)
+    assert codigo(respuesta) == (409, "CUENTA_CERRADA")
+    await _nada_cambio(sesion, ceiba, ana, total)
+    assert (await ceiba.en_miembro("pago/validar", ana)).status_code == 200
+    respuesta = await ceiba.accion(f"/items/{item.id}/cancelar", cuerpo)
+    assert codigo(respuesta) == (409, "PAGO_YA_VALIDADO")
+    await _nada_cambio(sesion, ceiba, ana, total)
+    # Con la cuenta de Beto: cerrar, reabrir y entonces sí se cancela.
+    [de_beto] = await ceiba.items_de(beto)
+    await ceiba.en_miembro("cuenta/cerrar", beto)
+    assert codigo(await ceiba.accion(f"/items/{de_beto.id}/cancelar", cuerpo)) == (
+        409,
+        "CUENTA_CERRADA",
+    )
+    assert (await ceiba.en_miembro("cuenta/reabrir", beto)).status_code == 200
+    respuesta = await ceiba.accion(f"/items/{de_beto.id}/cancelar", cuerpo)
+    assert respuesta.status_code == 200, respuesta.text
+
+
+@pytest.mark.ac("AC-31.5", "AC-31.7")
+async def test_tras_pasar_la_cuenta_manda_el_estado_del_destino(ceiba: Ceiba) -> None:
+    """El ítem lo pidió Ana, pero tras pasar su cuenta responde Beto: si Beto ya cerró, no se
+    cancela; con Beto pidiendo, sí."""
+    ana, beto, carla = await ceiba.comensales(3)
+    await ceiba.ronda([ana, beto, carla])
+    [item] = await ceiba.items_de(ana)
+    cuerpo = {"sesion_id": ceiba.sesion_id(ana)}
+    pasada = await ceiba.en_miembro("pasar-cuenta", ana, destino_miembro_id=ceiba.miembro(beto))
+    assert pasada.status_code == 200, pasada.text
+    assert (await ceiba.en_miembro("cuenta/cerrar", beto)).status_code == 200
+    assert codigo(await ceiba.accion(f"/items/{item.id}/cancelar", cuerpo)) == (
+        409,
+        "CUENTA_CERRADA",
+    )
+    await ceiba.en_miembro("cuenta/reabrir", beto)
+    respuesta = await ceiba.accion(f"/items/{item.id}/cancelar", cuerpo)
+    assert respuesta.status_code == 200, respuesta.text
+
+
+# ---------------------------------------------------------------------------
+# Ronda de revisión, C1: dada de baja mientras espera el candado
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.ac("AC-31.10")
+async def test_dada_de_baja_mientras_espera_el_candado_no_cancela_a_su_nombre(
+    esquema_migrado: str,
+) -> None:
+    """Con conexiones reales: una tiene la sesión `FOR UPDATE`; Marisol espera para cancelar;
+    otra la da de baja y confirma. Al soltar el candado, la cancelación da 404 y el ítem sigue
+    vigente."""
+    mesa = await MesaConfirmada.crear()
+    try:
+        async with async_session() as s:
+            restaurante = await s.get(Restaurante, mesa.restaurante)
+            assert restaurante is not None
+            categoria = await fabricas.crear_categoria(s, restaurante)
+            platillo = await fabricas.crear_platillo(s, restaurante, categoria)
+            marisol = await fabricas.crear_personal(s, restaurante, nombre="Marisol")
+            otro = await fabricas.crear_personal(s, restaurante)
+            ana = (await servicio_sesion.entrar(s, mesa.codigo)).invitado
+            beto = (await servicio_sesion.entrar(s, mesa.codigo)).invitado
+            await s.commit()
+            for invitado in (ana, beto):
+                await orden_servicio.agregar(s, invitado, platillo.id)
+            for invitado in (ana, beto):
+                await orden_servicio.confirmar(s, invitado)
+            item_id = await s.scalar(
+                select(ItemOrden.id)
+                .join(OrdenPersonal, OrdenPersonal.id == ItemOrden.orden_id)
+                .where(OrdenPersonal.miembro_id == ana.miembro_id)
+            )
+            assert item_id is not None
+        async with async_session() as candado:
+            await candado.execute(
+                text("SELECT id FROM sesion_grupal WHERE id = :s FOR UPDATE"),
+                {"s": ana.sesion_id},
+            )
+
+            async def cancelar() -> str:
+                async with async_session() as s:
+                    try:
+                        await correcciones.cancelar_item(
+                            s,
+                            mesa.restaurante,
+                            ana.sesion_id,
+                            item_id,
+                            AutorPersonal(personal_id=marisol.id),
+                        )
+                    except ErrorCarta as error:
+                        return f"{error.http} {error.codigo}"
+                    return "200"
+
+            tarea = asyncio.create_task(cancelar())
+            await alguien_espera_un_candado()
+            async with async_session() as baja:
+                await baja.execute(
+                    text("UPDATE personal_restaurante SET activo = false WHERE id = :p"),
+                    {"p": marisol.id},
+                )
+                await baja.commit()
+            await candado.commit()
+            assert await tarea == "404 SESION_NO_ENCONTRADA"
+        async with async_session() as s:
+            estado = await s.scalar(select(ItemOrden.estado).where(ItemOrden.id == item_id))
+            assert estado == "vigente"
+        del otro
+    finally:
+        await mesa.borrar()

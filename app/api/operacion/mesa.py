@@ -447,7 +447,8 @@ async def cancelar_item(
     sesion: AsyncSession = Depends(get_db_session),
 ) -> MesaDetalleOp:
     """Queda «cancelado por el personal» con quién y cuándo, no desaparece (AC-31.5). 409
-    `COCINA_YA_EMPEZO` con la comanda atendida o servida; 409 `ITEM_SIN_COMANDA` si no ha
+    `PAGO_YA_VALIDADO` o `CUENTA_CERRADA` si quien responde por él ya pagó o cerró su cuenta
+    (se reabre antes); 409 `COCINA_YA_EMPEZO` con la comanda atendida o servida; 409 `ITEM_SIN_COMANDA` si no ha
     salido a la cocina. Exige `cancelar_item`."""
     rid = persona.restaurante_id
     mesa_id = await _mesa_de_la_sesion(sesion, rid, cuerpo.sesion_id)
