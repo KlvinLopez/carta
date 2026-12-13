@@ -134,3 +134,27 @@ async def test_en_desarrollo_se_niega_sin_tocar_la_base(url_bd: str) -> None:
         assert resultado.returncode == 2, resultado.stderr
         assert "sólo corre con ENTORNO" in resultado.stderr + resultado.stdout
         assert await _consulta(url, TABLAS) == []
+
+
+def test_con_pruebas_y_una_base_que_no_es_de_pruebas_se_niega_sin_conectarse() -> None:
+    """T-4.10 (revisión): `ENTORNO=pruebas` en un Railway con la base de verdad no migra.
+
+    El servidor no existe: si el script intentara conectarse tardaría o fallaría con otro código.
+    """
+    url = "postgresql+asyncpg://carta:clave-que-no-debe-verse@127.0.0.1:1/railway"
+    resultado = _predespliegue(url)
+    assert resultado.returncode == 2, resultado.stderr
+    salida = resultado.stdout + resultado.stderr
+    assert "debe llevar `test` en el nombre" in salida
+    assert "clave-que-no-debe-verse" not in salida
+
+
+def test_la_regla_de_la_base_de_pruebas_es_la_de_bd_pruebas() -> None:
+    from scripts.predespliegue import PATRON_NOMBRE_DE_PRUEBAS as DEL_SCRIPT
+    from tests.bd_pruebas import PATRON_NOMBRE_DE_PRUEBAS as DE_LAS_PRUEBAS
+
+    assert DEL_SCRIPT.pattern == DE_LAS_PRUEBAS.pattern
+    for nombre in ("carta_test", "test_carta", "carta_test_pre_vacia_42"):
+        assert DEL_SCRIPT.search(nombre)
+    for nombre in ("railway", "carta_latest", "carta_db", "contest"):
+        assert not DEL_SCRIPT.search(nombre)

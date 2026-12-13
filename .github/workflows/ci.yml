@@ -145,18 +145,20 @@ jobs:
       - name: Sin ENTORNO la imagen no levanta (T-4.10)
         # `ENV ENTORNO=produccion` en el Dockerfile: sin la variable, `Settings` pide los secretos de
         # producción y el proceso muere. WORKERS=1: con varios, el supervisor de uvicorn reintentaría
-        # a los workers caídos y el contenedor no saldría.
+        # a los workers caídos y el contenedor no saldría. El mensaje que se afirma es el estable
+        # («para ENTORNO=produccion»); qué validador falla primero puede cambiar.
         run: |
           set +e
-          timeout 60 docker run --rm -e WORKERS=1 \
+          timeout 60 docker run --name carta-sin-entorno -e WORKERS=1 \
             -e DATABASE_URL=postgresql+asyncpg://carta:carta_ci@localhost:5432/carta_test \
             carta:test > "$RUNNER_TEMP/sin-entorno.txt" 2>&1
           estado=$?
           set -e
+          docker rm -f carta-sin-entorno > /dev/null 2>&1 || true   # si llegó al plazo, el contenedor sigue vivo
           echo "salida: $estado"
           test "$estado" != "0"
           test "$estado" != "124"   # 124 = seguía vivo al vencer el plazo: arrancó
-          grep -q 'Faltan .* para ENTORNO=produccion' "$RUNNER_TEMP/sin-entorno.txt"
+          grep -q 'para ENTORNO=produccion' "$RUNNER_TEMP/sin-entorno.txt"
 
       - name: docker run (la base del job, vista desde el contenedor como host.docker.internal)
         run: |
@@ -317,9 +319,10 @@ jobs:
           fi
 
   secretos:
-    # Escaneo de secretos (T-4.10): detect-secrets (Yelp, Apache-2.0) corre aquí mismo, sin subir el código a
-    # ningún servicio. El job se prueba a sí mismo en cada corrida (`autoprueba`): arma una llave falsa en un
-    # directorio temporal, fuera del repositorio, y falla si el escáner no la encuentra. No imprime valores.
+    # Escaneo de secretos (T-4.10): detect-secrets (Yelp, Apache-2.0, fijado con hash en uv.lock) corre aquí
+    # mismo, sin subir el código a ningún servicio. El job se prueba a sí mismo en cada corrida (`autoprueba`):
+    # arma un repositorio temporal con llaves falsas (añadida y borrada, en una fusión, en una rama sin
+    # fusionar y en el árbol) y falla si el escáner no las encuentra. No imprime valores.
     name: Escaneo de secretos
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -328,17 +331,22 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0 # el historial entero: lo que alguna vez entró sigue siendo público
+          persist-credentials: false
 
       - name: uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.11.32"
+          enable-cache: true
 
-      - name: Autoprueba del escáner (encuentra una llave falsa)
-        run: uv run --no-project --with detect-secrets==1.5.0 python scripts/escanear_secretos.py autoprueba
+      - name: Dependencias (uv sync --locked)
+        run: uv sync --locked
+
+      - name: Autoprueba del escáner (encuentra llaves falsas)
+        run: uv run --no-sync python scripts/escanear_secretos.py autoprueba
 
       - name: Árbol (archivos versionados)
-        run: uv run --no-project --with detect-secrets==1.5.0 python scripts/escanear_secretos.py arbol
+        run: uv run --no-sync python scripts/escanear_secretos.py arbol
 
       - name: Historial (líneas añadidas de todas las ramas)
-        run: uv run --no-project --with detect-secrets==1.5.0 python scripts/escanear_secretos.py historial
+        run: uv run --no-sync python scripts/escanear_secretos.py historial

@@ -105,7 +105,8 @@ Qué frena hoy cada ataque básico y qué tarea cierra cada hueco: [`seguridad/2
 - [ ] Límite de intentos de PIN probado; mensaje uniforme
 - [ ] Validación de archivos por contenido (PDF, JPG, PNG, HEIC); límites de tamaño
 - [ ] Límites de tasa activos en Cloudflare y en la API
-- [x] `pip-audit` y `npm audit` sin vulnerabilidades altas; Dependabot activo (T-4.10: `npm audit --audit-level=high` en el job `frontend`, Dependabot para `uv` y `npm`)
+- [x] `pip-audit` y `npm audit` sin vulnerabilidades altas; Dependabot activo (`pip-audit` ya corría en la CI; T-4.10 añadió `npm audit --audit-level=high` en el job `frontend` y Dependabot para `uv` y `npm`)
+  - **Si `npm audit` se pone en rojo** (un aviso nuevo `high` o el registro caído ponen en rojo todos los PR, también los ajenos), lo resuelve la sesión maestra: subir la dependencia afectada (`npm audit fix`, o la versión que dice el aviso), o fijar la transitiva con `overrides` en `frontend/package.json`; si sólo es el registro (error de red, no un aviso), reintentar el job. Nunca bajar el umbral ni saltar el paso para que pase.
 
 **Datos y legal**
 - [ ] Aviso de privacidad y términos publicados; página "Acerca de"
