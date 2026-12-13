@@ -93,8 +93,8 @@ describe('lista de mesas', () => {
   it('pinta cada mesa con su estado y el tiempo desde la comanda, calculado en el teléfono', async () => {
     const { op } = await montar();
     expect(tarjeta(1)).toHaveAttribute('data-estado', 'libre');
-    expect(tarjeta(2)).toHaveAttribute('data-estado', 'armando');
-    expect(tarjeta(2)).toHaveTextContent('1 listos');
+    expect(tarjeta(2)).toHaveAttribute('data-estado', 'abierta');
+    expect(tarjeta(2)).toHaveTextContent('1 de 2 listos');
     op.crearComanda(3, undefined, 4);
     const lista = await screen.findByRole('button', { name: 'Mesa 3, Comanda lista' });
     expect(lista).toHaveAttribute('data-estado', 'lista');
@@ -103,7 +103,7 @@ describe('lista de mesas', () => {
     await avanzar(60_000);
     expect(tarjeta(3)).toHaveTextContent('Hace 5 min');
     await op.servicio.atenderComanda(op.comandas[0]!.id);
-    expect(await screen.findByRole('button', { name: 'Mesa 3, Atendida' })).toHaveAttribute('data-estado', 'atendida');
+    expect(await screen.findByRole('button', { name: 'Mesa 3, En cocina' })).toHaveAttribute('data-estado', 'en_cocina');
   });
 
   // @ac AC-12.2
@@ -231,7 +231,7 @@ describe('detalle de mesa', () => {
     await vi.waitFor(() => expect(screen.queryByRole('button', { name: 'Servida' })).not.toBeInTheDocument());
     expect(op.comandas[0]!.estado).toBe('servida');
     await u.click(screen.getByRole('button', { name: '← Mesas' }));
-    expect(await screen.findByRole('button', { name: 'Mesa 3, Armando' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Mesa 3, Atendida' })).toBeInTheDocument();
   });
 
   it('un 409 al atender recarga la mesa y avisa, sin perder la comanda', async () => {
@@ -373,9 +373,9 @@ describe('ronda de revisión de la maestra', () => {
     op.crearComanda(3, [{ nombre: 'Flan de cajeta', cantidad: 1 }]);
     await u.click(await screen.findByRole('button', { name: 'Mesa 3, Comanda lista' }));
     await screen.findByRole('heading', { name: 'Mesa 3' });
-    expect(screen.queryByText('Atendida')).not.toBeInTheDocument();
+    expect(screen.queryByText('En cocina')).not.toBeInTheDocument();
     await op.servicio.atenderComanda(a.id);
-    await vi.waitFor(() => expect(screen.getAllByText('Atendida')).toHaveLength(1));
+    await vi.waitFor(() => expect(screen.getAllByText('En cocina')).toHaveLength(1));
     await avanzar(500);
     const antes = op.cuantas('mesa');
     await op.servicio.servirComanda(a.id);
@@ -527,7 +527,7 @@ describe('segunda ronda de la maestra', () => {
     op.comandas[op.comandas.length - 1]!.sesion_id = ajena.sesion_id;
     op.linea.avisar();
     await avanzar(1_000);
-    expect(tarjeta(2)).toHaveAttribute('data-estado', 'armando');
+    expect(tarjeta(2)).toHaveAttribute('data-estado', 'abierta');
   });
 
   it('B2: el detalle usa la misma regla que la lista', async () => {

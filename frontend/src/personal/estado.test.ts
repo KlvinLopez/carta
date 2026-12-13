@@ -12,10 +12,15 @@ describe('estado visual de la mesa', () => {
   // @ac AC-28.1
   it('libre, armando, lista (comanda abierta), atendida, cuenta cerrada y pagada', () => {
     expect(estadoVisual(con({ estado: 'libre' }))).toBe('libre');
-    expect(estadoVisual(con({ ultima_comanda: null }))).toBe('armando');
+    expect(estadoVisual(con({ ultima_comanda: null }))).toBe('abierta');
+    expect(estadoVisual(con({ platillos_sin_confirmar: true }))).toBe('armando');
     expect(estadoVisual(con({ ultima_comanda: comanda('abierta') }))).toBe('lista');
-    expect(estadoVisual(con({ ultima_comanda: comanda('atendida') }))).toBe('atendida');
-    expect(estadoVisual(con({ ultima_comanda: comanda('servida') }))).toBe('armando');
+    expect(estadoVisual(con({ ultima_comanda: comanda('atendida') }))).toBe('en_cocina');
+    expect(estadoVisual(con({ ultima_comanda: comanda('servida') }))).toBe('atendida');
+    expect(estadoVisual(con({ ultima_comanda: comanda('servida'), platillos_sin_confirmar: true }))).toBe('armando');
+    // Una comanda pendiente manda sobre la cuenta cerrada y la pagada (decisión del 7 de diciembre).
+    expect(estadoVisual(con({ estado: 'cuenta_cerrada', ultima_comanda: comanda('abierta') }))).toBe('lista');
+    expect(estadoVisual(con({ estado: 'pagada', ultima_comanda: comanda('atendida') }))).toBe('en_cocina');
     expect(estadoVisual(con({ estado: 'cuenta_cerrada' }))).toBe('cuenta_cerrada');
     expect(estadoVisual(con({ estado: 'pagada' }))).toBe('pagada');
   });
@@ -54,7 +59,7 @@ describe('estado de la mesa con las comandas pendientes de su sesión viva', () 
     const r2 = comanda(2, 'servida', '2026-12-06T10:20:00Z');
     const m = { ...mesa, ultima_comanda: ultima(r2) };
     // Sin las comandas (aún no llegaron) se usa la última, como antes.
-    expect(estadoVisual(m)).toBe('armando');
+    expect(estadoVisual(m)).toBe('atendida');
     expect(estadoVisual(m, [r1, r2])).toBe('lista');
     expect(comandaEnCurso(m, [r1, r2])?.creada_en).toBe(r1.creada_en);
   });
@@ -65,7 +70,7 @@ describe('estado de la mesa con las comandas pendientes de su sesión viva', () 
     const r2 = comanda(2, 'atendida', '2026-12-06T10:20:00Z');
     const m = { ...mesa, ultima_comanda: ultima(r2) };
     expect(estadoVisual(m, [r1, r2])).toBe('lista');
-    expect(estadoVisual(m, [r2])).toBe('atendida');
+    expect(estadoVisual(m, [r2])).toBe('en_cocina');
     expect(comandaEnCurso(m, [r2])?.creada_en).toBe(r2.creada_en);
     // Entre dos abiertas manda la más reciente.
     const r3 = comanda(3, 'abierta', '2026-12-06T10:30:00Z');
@@ -76,7 +81,7 @@ describe('estado de la mesa con las comandas pendientes de su sesión viva', () 
   it('una comanda pendiente de otra sesión de la misma mesa no cambia el estado', () => {
     const ajena = comanda(1, 'abierta', '2026-12-06T10:00:00Z', 'sesion-vieja');
     const m = { ...mesa, ultima_comanda: ultima(ajena) };
-    expect(estadoVisual(m, [ajena])).toBe('armando');
+    expect(estadoVisual(m, [ajena])).toBe('abierta');
     expect(comandaEnCurso(m, [ajena])).toBeNull();
     expect(estadoVisual({ ...m, sesion_id: null, estado: 'libre' }, [ajena])).toBe('libre');
   });
