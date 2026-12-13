@@ -121,7 +121,10 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
     ].join('|');
   const etagMesas = () => `"m:${firma()}"`;
   const etagComandas = () => `"c:${firma()}"`;
-  const avisar = () => servidor.avisar();
+  let silenciado = false;
+  const avisar = () => {
+    if (!silenciado) servidor.avisar();
+  };
 
   function sesion(): SesionPersonal {
     return {
@@ -646,6 +649,10 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
       x.cuenta.propina_centavos = centavosDePropina;
       recalcular(x);
       version += 1;
+    },
+    /** Sin avisos por la línea (como una línea caída): lo que cambie sólo se ve si el teléfono vuelve a leer. */
+    silenciarAvisos(silenciar = true) {
+      silenciado = silenciar;
     },
     /** La respuesta de este método llega tarde: la acción ya se aplicó, pero el teléfono no la recibe hasta soltarla. */
     retener(metodo: MetodoOp): () => void {

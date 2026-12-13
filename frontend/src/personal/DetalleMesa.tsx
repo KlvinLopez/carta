@@ -71,6 +71,8 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
   const [aviso, setAviso] = useState<string | null>(null);
   const [hoja, setHoja] = useState<Hoja | null>(null);
   const pedida = useRef(0);
+  /** Lecturas del detalle que siguen en vuelo (las invalidadas también, hasta que terminan). */
+  const leyendo = useRef(0);
   /** Cuántas escrituras de `vista` van (lecturas aplicadas y resultados de acciones): una acción que salió antes de la última no pinta lo viejo. */
   const escrituras = useRef(0);
   const permisos: readonly Permiso[] = piso.mesas?.yo.permisos ?? [];
@@ -79,6 +81,7 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
   const cargar = useCallback(
     async (signal?: AbortSignal) => {
       const mio = ++pedida.current;
+      leyendo.current++;
       try {
         const detalle = await servicio.mesa(mesaId, signal);
         if (mio === pedida.current && !signal?.aborted) {
@@ -92,6 +95,8 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
         if (error instanceof ErrorApi && error.estado === 404) return setVista({ fase: 'no_existe' });
         setFalloLectura(true);
         setVista((v) => (v.fase === 'lista' ? v : { fase: 'error', mensaje: clasificarFallo(error).texto }));
+      } finally {
+        leyendo.current--;
       }
     },
     [servicio, mesaId, alNoAutorizado],
@@ -133,8 +138,12 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
     // Si desde que salió ya se aplicó una lectura (el canal trajo algo más nuevo), la respuesta de la acción es vieja: se
     // vuelve a leer en vez de pintarla. Si no, se pinta ya y se invalidan las lecturas que seguían en vuelo.
     if (resultado && escrituras.current === salio) {
+      // La lectura que volaba puede ser más nueva que esta respuesta (otro cambió algo después): se invalida para que no
+      // la pise, y se lanza otra que sólo la confirma.
+      const habiaLectura = leyendo.current > 0;
       escrituras.current++;
       pedida.current++;
+      if (habiaLectura) void cargar();
       if ('mesa' in resultado) setVista({ fase: 'lista', detalle: resultado });
       else {
         const hecho = resultado;
@@ -383,7 +392,6 @@ interface PropsHojas {
 
 function Hojas({ hoja, alCerrar, detalle, puede, quedanPidiendo, hayFlotante, servicio, alHacer, abrir }: PropsHojas) {
   const mesa = detalle.mesa;
-  const [totalConfirmado, setTotalConfirmado] = useState<{ id: string; total: number } | null>(null);
   if (!hoja) return null;
   const miembro = 'miembroId' in hoja ? detalle.miembros.find((x) => x.id === hoja.miembroId) : undefined;
   switch (hoja.tipo) {
@@ -393,8 +401,7 @@ function Hojas({ hoja, alCerrar, detalle, puede, quedanPidiendo, hayFlotante, se
       const total = c.total_a_cobrar_centavos;
       // El comensal puede cambiar su propina hasta que el personal valide: si el total cambió con la hoja abierta, no se
       // confirma con el toque que venía en camino; se muestra el total nuevo y se pide tocar de nuevo.
-      const visto = totalConfirmado?.id === m.id ? totalConfirmado.total : hoja.visto;
-      const cambio = visto !== total;
+      const cambio = hoja.visto !== total;
       return (
         <Confirmar
           abierta
@@ -402,7 +409,7 @@ function Hojas({ hoja, alCerrar, detalle, puede, quedanPidiendo, hayFlotante, se
           titulo={`Validar el pago de ${nombreDe(m)}`}
           descripcion={`consumo ${pesos(c.consumo_centavos)} · propina ${pesos(c.propina_centavos ?? 0)} · cobrar ${pesos(total)}`}
           etiqueta={cambio ? `Ver el total nuevo (${pesos(total)})` : `Sí, cobré ${pesos(total)}`}
-          onConfirmar={() => (cambio ? setTotalConfirmado({ id: m.id, total }) : alHacer(m.id, (s) => servicio.validarPago(m.id, s)))}
+          onConfirmar={() => (cambio ? abrir({ tipo: 'validar', miembroId: m.id, visto: total }) : alHacer(m.id, (s) => servicio.validarPago(m.id, s)))}
         >
           {cambio && (
             <p className={estilos.estado} role="status">

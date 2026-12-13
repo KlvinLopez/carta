@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, within } from '@testing-library/react';
+import { act, cleanup, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ErrorApi } from '../compartido/http';
@@ -339,6 +339,29 @@ describe('la importe a cobrar con la hoja de validar abierta', () => {
     await vi.waitFor(() => expect(op.cuantas('validarPago')).toBe(1));
   });
 
+  // @ac AC-37.8
+  it('un total que se vio y se cerró no cuenta como visto al volver a abrir: el cambio con la hoja abierta sí avisa', async () => {
+    const { op, u } = await montarMesa(2, sembrar);
+    await u.click(screen.getByRole('button', { name: 'Validar el pago de Ana' }));
+    await screen.findByRole('button', { name: 'Sí, cobré $110.00' });
+    op.cambiarPropina(2, 'Ana', 5000);
+    op.linea.avisar();
+    await u.click(await screen.findByRole('button', { name: 'Ver el total nuevo ($150.00)' }));
+    await screen.findByRole('button', { name: 'Sí, cobré $150.00' });
+    // Se cancela: ese 150 ya no vale como «visto».
+    await u.keyboard('{Escape}');
+    op.cambiarPropina(2, 'Ana', 1000);
+    op.linea.avisar();
+    await vi.waitFor(() => expect(screen.getByLabelText('Comensal Ana')).toHaveTextContent('cobrar $110.00'));
+    await u.click(screen.getByRole('button', { name: 'Validar el pago de Ana' }));
+    await screen.findByRole('button', { name: 'Sí, cobré $110.00' });
+    op.cambiarPropina(2, 'Ana', 5000);
+    op.linea.avisar();
+    expect(await screen.findByText('La cuenta cambió mientras confirmabas: ahora son $150.00.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Sí, cobré $150.00' })).not.toBeInTheDocument();
+    expect(op.cuantas('validarPago')).toBe(0);
+  });
+
   // @ac AC-37.7
   it('si otra persona valida ese pago con la hoja abierta, la hoja se cierra y avisa que la mesa cambió', async () => {
     const { op, u } = await montarMesa(2, sembrar);
@@ -394,6 +417,40 @@ describe('respuestas lentas, doble toque y acciones a la vez', () => {
     expect(screen.getByRole('button', { name: 'Abrir la entrada' })).toBeInTheDocument();
   });
 
+  // @ac AC-29.4
+  it('la lectura que volaba, más nueva que la respuesta de la acción, no se pierde: se vuelve a leer', async () => {
+    const { op, u } = await montarMesa(2, (o) => o.abrirMesa(2, CUATRO), { rol: 'capitan' });
+    const soltarLectura = op.retener('mesa');
+    const soltar = op.retener('cambiarEntrada');
+    await u.click(screen.getByRole('button', { name: 'Cerrar la entrada' }));
+    await vi.waitFor(() => expect(op.cuantas('cambiarEntrada')).toBe(1));
+    const antes = op.cuantas('mesa');
+    op.crearComanda(2);
+    await vi.waitFor(() => expect(op.cuantas('mesa')).toBeGreaterThan(antes));
+    soltar();
+    expect(await screen.findByRole('button', { name: 'Abrir la entrada' })).toBeInTheDocument();
+    soltarLectura();
+    await avanzar(5000);
+    expect(screen.getByLabelText('Comanda 1')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Abrir la entrada' })).toBeInTheDocument();
+  });
+
+  // @ac AC-29.4
+  it('sin avisos de la línea, una lectura retenida de antes de la acción no pisa su respuesta', async () => {
+    const { op, u } = await montarMesa(2, (o) => o.abrirMesa(2, CUATRO), { rol: 'capitan' });
+    const soltarLectura = op.retener('mesa');
+    const antes = op.cuantas('mesa');
+    op.crearComanda(2);
+    await vi.waitFor(() => expect(op.cuantas('mesa')).toBeGreaterThan(antes));
+    op.silenciarAvisos();
+    await u.click(screen.getByRole('button', { name: 'Cerrar la entrada' }));
+    expect(await screen.findByRole('button', { name: 'Abrir la entrada' })).toBeInTheDocument();
+    soltarLectura();
+    await avanzar(500);
+    expect(screen.getByRole('button', { name: 'Abrir la entrada' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Comanda 1')).toBeInTheDocument();
+  });
+
   // @ac AC-33.8
   it('dos toques en «Rechazar» mandan una sola petición', async () => {
     const { op } = await montarMesa(2, (o) => {
@@ -404,11 +461,15 @@ describe('respuestas lentas, doble toque y acciones a la vez', () => {
     const soltarLectura = op.retener('mesa');
     const soltar = op.retener('rechazar');
     const boton = screen.getByRole('button', { name: 'Rechazar a Mateo' });
-    // Tres toques seguidos, sin dejar que React repinte entre ellos: la guarda es la de la ref, no la del botón.
-    fireEvent.click(boton);
-    fireEvent.click(boton);
-    fireEvent.click(boton);
+    // Tres toques dentro de un solo `act`: React no repinta entre ellos, así que el botón aún no está deshabilitado y sólo
+    // la guarda de la ref (`enVuelo`) evita las peticiones de más.
+    act(() => {
+      boton.click();
+      boton.click();
+      boton.click();
+    });
     await vi.waitFor(() => expect(op.cuantas('rechazar')).toBe(1));
+    expect(boton).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Aprobar a Mateo' })).toBeDisabled();
     soltar();
     soltarLectura();
