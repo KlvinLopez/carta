@@ -25,7 +25,7 @@ AVISO = "la base va por delante del código"
 
 
 def _correr(*orden: str, url: str) -> subprocess.CompletedProcess[str]:
-    entorno = {**os.environ, "DATABASE_URL": url}
+    entorno = {**os.environ, "DATABASE_URL": url, "ENTORNO": "pruebas"}
     entorno.pop("TEST_DATABASE_URL", None)
     return subprocess.run(
         list(orden), cwd=RAIZ, env=entorno, capture_output=True, text=True, timeout=120
@@ -116,3 +116,21 @@ def test_base_inalcanzable_sale_con_error() -> None:
         sys.executable, str(SCRIPT), url="postgresql+asyncpg://carta:x@127.0.0.1:1/nada"
     )
     assert resultado.returncode != 0
+
+
+async def test_en_desarrollo_se_niega_sin_tocar_la_base(url_bd: str) -> None:
+    """T-4.10: con `ENTORNO=desarrollo` sale con 2 y la base queda sin esquema (ni se conecta)."""
+    async with base_desechable(url_bd, "pre_desarrollo") as url:
+        entorno = {**os.environ, "DATABASE_URL": url, "ENTORNO": "desarrollo"}
+        entorno.pop("TEST_DATABASE_URL", None)
+        resultado = subprocess.run(
+            [sys.executable, str(SCRIPT)],
+            cwd=RAIZ,
+            env=entorno,
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        assert resultado.returncode == 2, resultado.stderr
+        assert "sólo corre con ENTORNO" in resultado.stderr + resultado.stdout
+        assert await _consulta(url, TABLAS) == []

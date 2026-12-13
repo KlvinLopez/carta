@@ -142,6 +142,22 @@ jobs:
       - name: docker build
         run: docker build -t carta:test .
 
+      - name: Sin ENTORNO la imagen no levanta (T-4.10)
+        # `ENV ENTORNO=produccion` en el Dockerfile: sin la variable, `Settings` pide los secretos de
+        # producción y el proceso muere. WORKERS=1: con varios, el supervisor de uvicorn reintentaría
+        # a los workers caídos y el contenedor no saldría.
+        run: |
+          set +e
+          timeout 60 docker run --rm -e WORKERS=1 \
+            -e DATABASE_URL=postgresql+asyncpg://carta:carta_ci@localhost:5432/carta_test \
+            carta:test > "$RUNNER_TEMP/sin-entorno.txt" 2>&1
+          estado=$?
+          set -e
+          echo "salida: $estado"
+          test "$estado" != "0"
+          test "$estado" != "124"   # 124 = seguía vivo al vencer el plazo: arrancó
+          grep -q 'Faltan .* para ENTORNO=produccion' "$RUNNER_TEMP/sin-entorno.txt"
+
       - name: docker run (la base del job, vista desde el contenedor como host.docker.internal)
         run: |
           docker run -d -p 127.0.0.1:8000:8000 --env-file .env.example -e ENTORNO=pruebas \
@@ -241,6 +257,11 @@ jobs:
       - name: Dependencias
         run: npm --prefix frontend ci
 
+      - name: "npm audit (high o peor, con devDependencies: Vite y Vitest corren aquí)"
+        # Corre aunque falle un paso anterior: una vulnerabilidad no debe esperar a las pruebas.
+        if: ${{ !cancelled() }}
+        run: npm --prefix frontend audit --audit-level=high
+
       - name: Pruebas (vitest; el código de salida decide, aunque todas pasen)
         run: npm --prefix frontend test -- --run
 
@@ -294,3 +315,30 @@ jobs:
             echo "::error title=Contrato desfasado::El backend cambió y frontend/src/mocks/openapi.json o frontend/src/compartido/api.d.ts no. Corre «npm --prefix frontend run sincronizar» y haz commit de los dos archivos."
             exit 1
           fi
+
+  secretos:
+    # Escaneo de secretos (T-4.10): detect-secrets (Yelp, Apache-2.0) corre aquí mismo, sin subir el código a
+    # ningún servicio. El job se prueba a sí mismo en cada corrida (`autoprueba`): arma una llave falsa en un
+    # directorio temporal, fuera del repositorio, y falla si el escáner no la encuentra. No imprime valores.
+    name: Escaneo de secretos
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # el historial entero: lo que alguna vez entró sigue siendo público
+
+      - name: uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.32"
+
+      - name: Autoprueba del escáner (encuentra una llave falsa)
+        run: uv run --no-project --with detect-secrets==1.5.0 python scripts/escanear_secretos.py autoprueba
+
+      - name: Árbol (archivos versionados)
+        run: uv run --no-project --with detect-secrets==1.5.0 python scripts/escanear_secretos.py arbol
+
+      - name: Historial (líneas añadidas de todas las ramas)
+        run: uv run --no-project --with detect-secrets==1.5.0 python scripts/escanear_secretos.py historial

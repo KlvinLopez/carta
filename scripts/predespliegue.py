@@ -12,6 +12,7 @@ Es el *Pre-deploy Command* del servicio `api` en Railway y el `command` del serv
   viejo funciona con el esquema nuevo: se avisa en el registro y se sale con 0 sin migrar.
   `alembic upgrade head` a secas fallaría ahí («Can't locate revision») y Railway no
   desplegaría la versión anterior.
+- `ENTORNO` distinto de `staging`, `produccion` y `pruebas` (desarrollo, o la variable perdida) → sale con 2 sin conectarse a la base (T-4.10).
 - Cualquier otro error (base inalcanzable, migración que falla) → código ≠ 0: no se despliega.
 
 La URL sale de `settings.DATABASE_URL`, como en `migrations/env.py`.
@@ -65,8 +66,19 @@ async def revisiones_en_la_base(url: str) -> set[str]:
         await motor.dispose()
 
 
+# `pruebas` también: la CI y `tests/integration/test_predespliegue.py` corren el script contra una
+# base desechable (decisión de la hija de T-4.10, a confirmar por Calvin).
+ENTORNOS_PERMITIDOS = ("staging", "produccion", "pruebas")
+
+
 def main() -> int:
     configurar_registro()
+    # Antes de tocar la base: en desarrollo o pruebas este comando migraría la base equivocada.
+    if settings.ENTORNO not in ENTORNOS_PERMITIDOS:
+        registro.error(
+            "el comando previo sólo corre con ENTORNO=staging, produccion o pruebas; no se toca la base"
+        )
+        return 2
     config = configuracion_alembic()
     conocidas = {
         revision.revision for revision in ScriptDirectory.from_config(config).walk_revisions()

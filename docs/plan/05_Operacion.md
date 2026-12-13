@@ -100,12 +100,12 @@ Qué frena hoy cada ataque básico y qué tarea cierra cada hueco: [`seguridad/2
 **Aplicación**
 - [ ] HSTS, CSP sin `unsafe-inline`, `nosniff`, `Referrer-Policy`, `Permissions-Policy` verificados con `curl -I`
 - [ ] Cookies `HttpOnly; Secure; SameSite=Lax`
-- [ ] La API se niega a arrancar en producción con `SECRET_KEY` por defecto o corto
+- [x] La API se niega a arrancar en producción con `SECRET_KEY` por defecto o corto (y la imagen sin `ENTORNO` arranca como producción: T-4.10)
 - [ ] Prueba parametrizada "otro restaurante → 404" en verde para todos los endpoints `/op` y `/admin`
 - [ ] Límite de intentos de PIN probado; mensaje uniforme
 - [ ] Validación de archivos por contenido (PDF, JPG, PNG, HEIC); límites de tamaño
 - [ ] Límites de tasa activos en Cloudflare y en la API
-- [ ] `pip-audit` y `npm audit` sin vulnerabilidades altas; Dependabot activo
+- [x] `pip-audit` y `npm audit` sin vulnerabilidades altas; Dependabot activo (T-4.10: `npm audit --audit-level=high` en el job `frontend`, Dependabot para `uv` y `npm`)
 
 **Datos y legal**
 - [ ] Aviso de privacidad y términos publicados; página "Acerca de"
