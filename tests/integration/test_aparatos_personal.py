@@ -1470,3 +1470,153 @@ async def test_las_mesas_dan_403_si_el_aparato_cae_entre_la_dependencia_y_la_lec
     respuesta = await cliente.get(f"{OP}/mesas", headers=cabecera)
     assert respuesta.status_code == 403
     assert _sin_id(respuesta)["codigo"] == "APARATO_NO_AUTORIZADO"
+
+
+# ---------------------------------------------------------------------------
+# Verificación de la maestra (mutaciones vivas sobre `0afa290`)
+# ---------------------------------------------------------------------------
+
+
+async def _aprobado_hace(sesion: AsyncSession, restaurante_id: UUID, minutos: int) -> None:
+    await sesion.execute(
+        text(
+            "UPDATE codigo_aparato SET creado_en = clock_timestamp() - interval '1 hour', "
+            "vence_en = clock_timestamp() - interval '50 minutes', "
+            "aprobado_en = clock_timestamp() - make_interval(mins => :m) "
+            "WHERE restaurante_id = :r AND aprobado_en IS NOT NULL"
+        ),
+        {"r": restaurante_id, "m": minutos},
+    )
+    await sesion.commit()
+
+
+@pytest.mark.ac("AC-41.8")
+@pytest.mark.ac("AC-41.10")
+async def test_descartar_no_toca_los_codigos_de_otro_restaurante(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    restaurante: Restaurante,
+    fabrica_restaurante: Fabrica,
+) -> None:
+    """Verificación 1: el dueño de A vence sólo los pendientes de A."""
+    a, b = restaurante, await fabrica_restaurante()
+    dueno_a = await _dueno(sesion, a)
+    dueno_b = await _dueno(sesion, b)
+    _, espera_a = await _pedir_codigo(cliente, a.slug)
+    _, espera_b = await _pedir_codigo(cliente, b.slug)
+    descartado = await cliente.post(
+        f"{A}/restaurantes/{a.id}/aparatos/codigos/descartar", headers=dueno_a
+    )
+    assert descartado.status_code == 204
+    assert (await _consultar(cliente, espera_a)).status_code == 410
+    sigue = await _consultar(cliente, espera_b)
+    assert sigue.status_code == 200 and sigue.json()["estado"] == "pendiente"
+    lista_b = await cliente.get(f"{A}/restaurantes/{b.id}/aparatos", headers=dueno_b)
+    assert lista_b.json()["pendientes"] == 1
+
+
+@pytest.mark.ac("AC-41.2")
+async def test_la_baja_sin_recoger_espera_el_margen(
+    cliente: AsyncClient, sesion: AsyncSession, restaurante: Restaurante
+) -> None:
+    """Verificación 2: aprobado hace 9 min y sin recoger no se da de baja; se sigue entregando."""
+    dueno = await _dueno(sesion, restaurante)
+    pedido, espera = await _pedir_codigo(cliente, restaurante.slug)
+    aprobado = await _aprobar(cliente, restaurante, dueno, pedido.json()["codigo"], "Barra")
+    assert aprobado.status_code == 201
+    await _aprobado_hace(sesion, restaurante.id, 9)
+    assert await aparatos.dar_de_baja_sin_recoger(sesion) == 0
+    fila = await sesion.get(AparatoPersonal, UUID(aprobado.json()["id"]), populate_existing=True)
+    assert fila is not None and fila.activo
+    entrega = await _consultar(cliente, espera)
+    assert entrega.status_code == 200 and entrega.json()["estado"] == "autorizado"
+
+
+@pytest.mark.ac("AC-41.8")
+async def test_pendientes_cuenta_solo_lo_que_espera_aprobacion(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    restaurante: Restaurante,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verificación 3: un pendiente vigente, uno aprobado sin recoger y uno vencido → 1."""
+    activar_borde(monkeypatch)
+    dueno = await _dueno(sesion, restaurante)
+    aprobado, _ = await _pedir_codigo(cliente, restaurante.slug, ip="203.0.113.40")
+    assert (
+        await _aprobar(cliente, restaurante, dueno, aprobado.json()["codigo"], "A")
+    ).status_code == 201
+    vencido = await aparatos.pedir_codigo(sesion, restaurante, None, None, "203.0.113.41")
+    await sesion.execute(
+        text(
+            "UPDATE codigo_aparato SET creado_en = clock_timestamp() - interval '1 hour', "
+            "vence_en = clock_timestamp() - interval '50 minutes' WHERE id = :c"
+        ),
+        {"c": vencido.credencial.id},
+    )
+    await sesion.commit()
+    assert (await _pedir_codigo(cliente, restaurante.slug, ip="203.0.113.42"))[0].status_code == 201
+    lista = await cliente.get(f"{A}/restaurantes/{restaurante.id}/aparatos", headers=dueno)
+    assert lista.json()["pendientes"] == 1
+
+
+@pytest.mark.ac("AC-41.2")
+async def test_el_ciclo_da_de_baja_lo_que_nadie_recogio(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    restaurante: Restaurante,
+    fabrica_sesion: Any,
+) -> None:
+    """Verificación 4: una vuelta de `CierreInactivas` llama a la baja automática."""
+    from app.services import sesion as servicio_sesion
+
+    dueno = await _dueno(sesion, restaurante)
+    pedido, _ = await _pedir_codigo(cliente, restaurante.slug)
+    aprobado = await _aprobar(cliente, restaurante, dueno, pedido.json()["codigo"], "Barra")
+    await _aprobado_hace(sesion, restaurante.id, 11)
+    await servicio_sesion.CierreInactivas(fabrica_sesion).ciclo()
+    fila = await sesion.get(AparatoPersonal, UUID(aprobado.json()["id"]), populate_existing=True)
+    assert fila is not None
+    assert (fila.activo, fila.motivo_baja) == (False, "sin_recoger")
+
+
+@pytest.mark.ac("AC-41.10")
+@pytest.mark.parametrize("accion", ["descartar", "aprobar", "renombrar", "dar_de_baja"])
+@pytest.mark.parametrize("quien", ["gerente", "dueno_de_baja"])
+async def test_el_servicio_vuelve_a_comprobar_al_propietario(
+    sesion: AsyncSession,
+    restaurante: Restaurante,
+    fabrica_operador: Fabrica,
+    accion: str,
+    quien: str,
+) -> None:
+    """Verificación 5: sin la dependencia de la ruta, el servicio da 404 a quien ya no es el
+    `propietario` activo y no cambia nada."""
+    from app.core.errores import ErrorCarta
+
+    if quien == "gerente":
+        operador = await fabrica_operador(restaurante, rol=RolOperador.gerente)
+    else:
+        operador = await fabrica_operador(restaurante, activo=False)
+    aparato, _ = await autorizar(sesion, restaurante.id, nombre="Tablet")
+    codigo = await aparatos.pedir_codigo(sesion, restaurante, None, None)
+    # Los ids antes de llamar: el servicio deshace la transacción y expira lo cargado.
+    rid, uid, aid = restaurante.id, operador.usuario_id, aparato.id
+    with pytest.raises(ErrorCarta) as error:
+        if accion == "descartar":
+            await aparatos.descartar_pendientes(sesion, rid, uid)
+        elif accion == "aprobar":
+            await aparatos.aprobar(sesion, rid, uid, codigo.codigo, "Otra")
+        elif accion == "renombrar":
+            await aparatos.renombrar(sesion, rid, uid, aid, "Otra")
+        else:
+            await aparatos.dar_de_baja(sesion, rid, uid, aid)
+    assert error.value.http == 404
+    fila = await sesion.get(AparatoPersonal, aid, populate_existing=True)
+    assert fila is not None and (fila.nombre, fila.activo) == ("Tablet", True)
+    assert await aparatos.pendientes_del_restaurante(sesion, rid) == 1
+    cuantos = await sesion.scalar(
+        text("SELECT count(*) FROM aparato_personal WHERE restaurante_id = :r"),
+        {"r": rid},
+    )
+    assert cuantos == 1
