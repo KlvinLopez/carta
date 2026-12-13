@@ -142,8 +142,7 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
     }
     m.solicitudes_pendientes = solicitudes.filter((x) => x.mesa_id === m.id).length;
   }
-  const centavos = (n: number) => Math.round(n);
-  function miembroDe(m: MesaOp, semilla: SemillaMiembro): MiembroOp {
+  function miembroDe(semilla: SemillaMiembro): MiembroOp {
     const n = ++nMiembro;
     const consumo = semilla.consumo ?? 0;
     const propina = semilla.propina ?? null;
@@ -423,7 +422,7 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
       if (i < 0) throw conflicto('SOLICITUD_RESUELTA', 'Esta solicitud ya se resolvió.');
       const [x] = solicitudes.splice(i, 1);
       const m = mesas.find((y) => y.id === x!.mesa_id)!;
-      gente(m).push(miembroDe(m, { alias: x!.alias, orden: 'armando' }));
+      gente(m).push(miembroDe({ alias: x!.alias, orden: 'armando' }));
       tocar(m);
       avisar();
       return detalleDe(m);
@@ -608,7 +607,7 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
       mesa.sesion_id ??= uuid('0f', numero);
       mesa.abierta_en ??= iso(30);
       mesa.ultima_accion_en ??= iso(5);
-      miembros[mesa.id] = semillas.map((x) => miembroDe(mesa, x));
+      miembros[mesa.id] = semillas.map((x) => miembroDe(x));
       Object.assign(mesa, parche);
       estadoDeLaMesa(mesa);
       if (parche.estado) mesa.estado = parche.estado;
