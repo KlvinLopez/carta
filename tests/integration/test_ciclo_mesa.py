@@ -192,10 +192,12 @@ async def test_con_un_flotante_la_mesa_no_pasa_a_cuenta_cerrada(
     )
     await sesion.commit()
     autor = marisol
-    assert (
-        await ciclo.cerrar_cuentas_de_la_mesa(sesion, m7.restaurante_id, m7.sesion_id, autor) == 1
-    )
+    # Desde T-3.11 (su «Verificar»: con una cuenta flotante, «cuenta cerrada» → 409): el atajo no
+    # cierra nada y dice por qué.
+    cerrar = ciclo.cerrar_cuentas_de_la_mesa(sesion, m7.restaurante_id, m7.sesion_id, autor)
+    assert await _codigo(cerrar) == "409 MESA_CON_PENDIENTES"
     assert (await grupal(sesion, m7.sesion_id)).estado == "lista_para_enviar"
+    assert (await miembro(sesion, m7.comensales[0].miembro_id)).estado == "activo"
 
 
 # ---------------------------------------------------------------------------

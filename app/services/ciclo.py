@@ -223,6 +223,10 @@ async def _del_personal(
     grupal = await _bloquear_viva(sesion, sesion_id)
     if grupal is None:
         raise sesion_no_vigente()
+    # Otra vez **después** del candado (ronda de revisión de T-3.11, C1): si la dieron de baja
+    # mientras esperaba, nada queda a su nombre.
+    if await sesion.scalar(del_restaurante) is None:
+        raise sesion_no_encontrada()
     return grupal
 
 
@@ -420,13 +424,27 @@ async def cerrar_cuentas_de_la_mesa(
     ahora: datetime | None = None,
 ) -> int:
     """El atajo del personal (AC-29.4): cierra de una vez la cuenta de cada comensal que sigue
-    pidiendo (descartando lo que no confirmó), con una marca por cuenta. Los flotantes no se
-    cierran y detienen la «cuenta cerrada» de la mesa (AC-31.8). Regresa cuántas cerró.
-    Confirma."""
+    pidiendo (descartando lo que no confirmó), con una marca por cuenta. Con una cuenta
+    flotante no cierra nada: 409 `MESA_CON_PENDIENTES` con los flotantes en `detalles` (AC-31.8,
+    T-3.11). Regresa cuántas cerró. Confirma."""
     momento = _ahora(ahora)
     cerradas = 0
     try:
         grupal = await _del_personal(sesion, restaurante_id, sesion_id, autor)
+        flotantes = (
+            await sesion.scalars(
+                select(MiembroSesion.id).where(
+                    MiembroSesion.sesion_id == grupal.id, MiembroSesion.estado == "flotante"
+                )
+            )
+        ).all()
+        if flotantes:  # AC-31.8: con una cuenta flotante no se cierra la mesa (T-3.11)
+            raise ErrorCarta(
+                "MESA_CON_PENDIENTES",
+                "Hay una cuenta flotante: pásala antes de cerrar la mesa.",
+                409,
+                {"estado": grupal.estado, "flotantes": [str(f) for f in flotantes]},
+            )
         miembros = (
             await sesion.scalars(
                 select(MiembroSesion)

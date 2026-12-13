@@ -135,6 +135,12 @@ class MesaOp(Esquema):
     avisos_pagado: int = Field(ge=0, default=0, description="Cuentas con «ya pagué».")
     llamadas_pendientes: int = Field(ge=0, default=0)
     ultima_comanda: ComandaResumenOp | None = None
+    platillos_sin_confirmar: bool = Field(
+        default=False,
+        description="Algún comensal en la mesa tiene platillos sin confirmar en una ronda nueva "
+        "(quien sólo mira el menú no cuenta: no se puede saber). Decisión de Calvin del 13 de "
+        "diciembre (T-3.11).",
+    )
 
 
 class MesasOp(Esquema):
@@ -193,6 +199,13 @@ class ComandasOp(Esquema):
     llamadas: list[LlamadaOp]
 
 
+# El estado de la orden de un comensal visto por el personal (decisión de Calvin del 13 de
+# diciembre, T-3.11): `armando` (su orden viva se arma, con o sin platillos), `lista` (confirmó con
+# platillos), `no_va_a_pedir` («No voy a pedir», AC-11.5) y `enviada` (sin orden viva y con su
+# última ronda en la cocina).
+EstadoOrdenOp = Literal["armando", "lista", "no_va_a_pedir", "enviada"]
+
+
 class MiembroOp(Esquema):
     """Un comensal visto por el personal. Dos con el mismo alias se distinguen por color y
     `numero_alias` («Ana ●1», «Ana ●2», AC-31.9)."""
@@ -201,6 +214,11 @@ class MiembroOp(Esquema):
     alias: str = Field(examples=["Ana"])
     color_avatar: ColorAvatar
     numero_alias: int | None = Field(default=None, ge=1, examples=[1])
+    orden: EstadoOrdenOp | None = Field(
+        default=None,
+        description="Estado de su orden. `null` sin ninguna orden todavía, con la cuenta cerrada "
+        "o pagada (lo dice `cuenta.estado`) y con la cuenta flotante (ya no pide).",
+    )
     cuenta: CuentaComensal
 
 

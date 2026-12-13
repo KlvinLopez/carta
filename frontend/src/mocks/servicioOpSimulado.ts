@@ -76,6 +76,7 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
     avisos_pagado: 0,
     llamadas_pendientes: 0,
     ultima_comanda: null,
+    platillos_sin_confirmar: false,
   }));
   const comandas: ComandaOp[] = [];
   const llamadas: LlamadaOp[] = [];

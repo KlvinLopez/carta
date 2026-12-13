@@ -786,11 +786,11 @@ export interface paths {
         put?: never;
         /**
          * Cerrar las cuentas de toda la mesa (atajo, AC-29.4)
-         * @description Cerrar las cuentas de toda la mesa (atajo, AC-29.4)
-         *
-         *     Contrato de T-3.0; la implementa **T-3.11**. Hasta entonces responde 404.
+         * @description Cierra de una vez la cuenta de cada comensal que sigue pidiendo, descartando lo que no
+         *     confirmó, con quién y cuándo en cada una; la mesa pasa a «cuenta cerrada» (AC-29.4). 409
+         *     `MESA_CON_PENDIENTES` con una cuenta flotante (AC-31.8). Exige `cerrar_cuentas_mesa`.
          */
-        post: operations["contrato_post__mesas__mesa_id__cuentas_cerrar_api_v1_op_mesas__mesa_id__cuentas_cerrar_post"];
+        post: operations["cerrar_cuentas_de_la_mesa_api_v1_op_mesas__mesa_id__cuentas_cerrar_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -808,11 +808,12 @@ export interface paths {
         put?: never;
         /**
          * Mesa limpia: termina la sesión y libera a todos (AC-29.9)
-         * @description Mesa limpia: termina la sesión y libera a todos (AC-29.9)
-         *
-         *     Contrato de T-3.0; la implementa **T-3.11**. Hasta entonces responde 404.
+         * @description Sobre una mesa «pagada» sin pendientes: termina la sesión y libera a la vez la mesa y a
+         *     cada comensal (AC-29.9). Si algo falta, 409 `MESA_CON_PENDIENTES` con lo que falta en
+         *     `detalles` (AC-29.10); con la sesión de antes, 409 `SESION_NO_VIGENTE`. Exige
+         *     `mesa_limpia`.
          */
-        post: operations["contrato_post__mesas__mesa_id__limpia_api_v1_op_mesas__mesa_id__limpia_post"];
+        post: operations["mesa_limpia_api_v1_op_mesas__mesa_id__limpia_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -830,11 +831,10 @@ export interface paths {
         put?: never;
         /**
          * Reabrir la mesa antes de «pagada» (AC-29.11)
-         * @description Reabrir la mesa antes de «pagada» (AC-29.11)
-         *
-         *     Contrato de T-3.0; la implementa **T-3.11**. Hasta entonces responde 404.
+         * @description Vuelve a «abierta» una mesa en «cuenta cerrada» y levanta el candado; las cuentas se
+         *     reabren una por una. 409 `MESA_PAGADA` con la mesa pagada. Exige `reabrir`.
          */
-        post: operations["contrato_post__mesas__mesa_id__reabrir_api_v1_op_mesas__mesa_id__reabrir_post"];
+        post: operations["reabrir_mesa_api_v1_op_mesas__mesa_id__reabrir_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -852,11 +852,12 @@ export interface paths {
         put?: never;
         /**
          * Liberar la mesa; con cargos, sólo con permiso (AC-29.12)
-         * @description Liberar la mesa; con cargos, sólo con permiso (AC-29.12)
-         *
-         *     Contrato de T-3.0; la implementa **T-3.11**. Hasta entonces responde 404.
+         * @description Sin cargos sin pagar la libera cualquiera; con cargos, 409 `CARGOS_SIN_PAGAR` salvo
+         *     `con_cargos`, que exige `liberar_con_cargos` (sin él, 404) y la deja «liberada sin pago
+         *     verificado» (AC-29.12). Con una ronda sin servir y sin `con_cargos`, 409
+         *     `MESA_CON_PENDIENTES`.
          */
-        post: operations["contrato_post__mesas__mesa_id__liberar_api_v1_op_mesas__mesa_id__liberar_post"];
+        post: operations["liberar_api_v1_op_mesas__mesa_id__liberar_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -874,11 +875,32 @@ export interface paths {
         put?: never;
         /**
          * «Todo bien con la mesa»: cuenta como acción (AC-30.7)
-         * @description «Todo bien con la mesa»: cuenta como acción (AC-30.7)
-         *
-         *     Contrato de T-3.0; la implementa **T-3.11**. Hasta entonces responde 404.
+         * @description El personal revisó la mesa: cuenta como una acción y el estatus vuelve a verde
+         *     (AC-30.7). Todo el personal.
          */
-        post: operations["contrato_post__mesas__mesa_id__todo_bien_api_v1_op_mesas__mesa_id__todo_bien_post"];
+        post: operations["todo_bien_api_v1_op_mesas__mesa_id__todo_bien_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/op/mesas/{mesa_id}/mandar-ronda": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mandar la ronda sin esperar a quien sigue armando (AC-12.6)
+         * @description Crea la comanda con las órdenes confirmadas con platillos; las que se arman se quedan
+         *     para la ronda siguiente. 409 `SIN_ORDENES_CONFIRMADAS` sin ninguna (nunca una comanda
+         *     vacía). Todo el personal (no está en la tabla de la Spec 001 §5).
+         */
+        post: operations["mandar_ronda_api_v1_op_mesas__mesa_id__mandar_ronda_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -896,165 +918,11 @@ export interface paths {
         put?: never;
         /**
          * Cerrar o abrir la entrada de la mesa (AC-33.1, AC-33.5)
-         * @description Cerrar o abrir la entrada de la mesa (AC-33.1, AC-33.5)
-         *
-         *     Contrato de T-3.0; la implementa **T-3.11**. Hasta entonces responde 404.
+         * @description Con la entrada cerrada, quien no es miembro deja una solicitud; los miembros siguen
+         *     entrando y pidiendo (AC-33.1). Abrirla vuelve a admitir directo (AC-33.5). Exige
+         *     `cambiar_entrada` (en la v1, capitán y dueño).
          */
-        post: operations["contrato_post__mesas__mesa_id__entrada_api_v1_op_mesas__mesa_id__entrada_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/op/miembros/{miembro_id}/cuenta/cerrar": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Cerrar la cuenta de un comensal por él (AC-31.3)
-         * @description Cerrar la cuenta de un comensal por él (AC-31.3)
-         *
-         *     Contrato de T-3.0; la implementa **T-3.11**. Hasta entonces responde 404.
-         */
-        post: operations["contrato_post__miembros__miembro_id__cuenta_cerrar_api_v1_op_miembros__miembro_id__cuenta_cerrar_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/op/miembros/{miembro_id}/cuenta/reabrir": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Reabrir la cuenta de un comensal (AC-29.11)
-         * @description Reabrir la cuenta de un comensal (AC-29.11)
-         *
-         *     Contrato de T-3.0; la implementa **T-3.11**. Hasta entonces responde 404.
-         */
-        post: operations["contrato_post__miembros__miembro_id__cuenta_reabrir_api_v1_op_miembros__miembro_id__cuenta_reabrir_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/op/miembros/{miembro_id}/pago/validar": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Validar el pago; la propina se anota a quien valida (AC-29.8, AC-37.7)
-         * @description Validar el pago; la propina se anota a quien valida (AC-29.8, AC-37.7)
-         *
-         *     Contrato de T-3.0; la implementa **T-3.11**. Hasta entonces responde 404.
-         */
-        post: operations["contrato_post__miembros__miembro_id__pago_validar_api_v1_op_miembros__miembro_id__pago_validar_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/op/miembros/{miembro_id}/quitar": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Quitar a un comensal sin cargos (AC-31.1)
-         * @description Quitar a un comensal sin cargos (AC-31.1)
-         *
-         *     Contrato de T-3.0; la implementa **T-3.11**. Hasta entonces responde 404.
-         */
-        post: operations["contrato_post__miembros__miembro_id__quitar_api_v1_op_miembros__miembro_id__quitar_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/op/miembros/{miembro_id}/flotante": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * «Perdió su lugar»: su cuenta queda flotante (AC-31.8)
-         * @description «Perdió su lugar»: su cuenta queda flotante (AC-31.8)
-         *
-         *     Contrato de T-3.0; la implementa **T-3.11**. Hasta entonces responde 404.
-         */
-        post: operations["contrato_post__miembros__miembro_id__flotante_api_v1_op_miembros__miembro_id__flotante_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/op/miembros/{miembro_id}/pasar-cuenta": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Pasar la cuenta a otro comensal (AC-31.7)
-         * @description Pasar la cuenta a otro comensal (AC-31.7)
-         *
-         *     Contrato de T-3.0; la implementa **T-3.11**. Hasta entonces responde 404.
-         */
-        post: operations["contrato_post__miembros__miembro_id__pasar_cuenta_api_v1_op_miembros__miembro_id__pasar_cuenta_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/op/items/{item_id}/cancelar": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Cancelar un ítem que la cocina no empezó (AC-31.5)
-         * @description Cancelar un ítem que la cocina no empezó (AC-31.5)
-         *
-         *     Contrato de T-3.0; la implementa **T-3.11**. Hasta entonces responde 404.
-         */
-        post: operations["contrato_post__items__item_id__cancelar_api_v1_op_items__item_id__cancelar_post"];
+        post: operations["cambiar_entrada_api_v1_op_mesas__mesa_id__entrada_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1072,11 +940,11 @@ export interface paths {
         put?: never;
         /**
          * Aprobar una solicitud de entrada (AC-33.3)
-         * @description Aprobar una solicitud de entrada (AC-33.3)
-         *
-         *     Contrato de T-3.0; la implementa **T-3.11**. Hasta entonces responde 404.
+         * @description La persona pasa a ser miembro de la mesa con su alias (AC-33.3); su teléfono entra solo.
+         *     409 `MESA_CERRANDO_CUENTA` o `SESION_LLENA` (la solicitud sigue pendiente), 409
+         *     `SOLICITUD_VENCIDA` o `SOLICITUD_RESUELTA`. Exige `resolver_solicitud`.
          */
-        post: operations["contrato_post__solicitudes__solicitud_id__aprobar_api_v1_op_solicitudes__solicitud_id__aprobar_post"];
+        post: operations["aprobar_api_v1_op_solicitudes__solicitud_id__aprobar_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1094,11 +962,160 @@ export interface paths {
         put?: never;
         /**
          * Rechazar una solicitud de entrada (AC-33.3)
-         * @description Rechazar una solicitud de entrada (AC-33.3)
-         *
-         *     Contrato de T-3.0; la implementa **T-3.11**. Hasta entonces responde 404.
+         * @description La persona ve un mensaje neutro en su espera (AC-33.3). Exige `resolver_solicitud`.
          */
-        post: operations["contrato_post__solicitudes__solicitud_id__rechazar_api_v1_op_solicitudes__solicitud_id__rechazar_post"];
+        post: operations["rechazar_api_v1_op_solicitudes__solicitud_id__rechazar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/op/miembros/{miembro_id}/cuenta/cerrar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cerrar la cuenta de un comensal por él (AC-31.3)
+         * @description Queda quién y cuándo, y el comensal lo ve al volver (AC-31.3); lo que no confirmó se
+         *     descarta. Exige `cerrar_cuenta_comensal`.
+         */
+        post: operations["cerrar_cuenta_api_v1_op_miembros__miembro_id__cuenta_cerrar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/op/miembros/{miembro_id}/cuenta/reabrir": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reabrir la cuenta de un comensal (AC-29.11)
+         * @description Vuelve a pedir; si la mesa estaba en «cuenta cerrada», vuelve a «abierta». 409
+         *     `PAGO_YA_VALIDADO` o `MESA_PAGADA`. Exige `reabrir`.
+         */
+        post: operations["reabrir_cuenta_api_v1_op_miembros__miembro_id__cuenta_reabrir_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/op/miembros/{miembro_id}/pago/validar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Validar el pago; la propina se anota a quien valida (AC-29.8, AC-37.7)
+         * @description La cuenta queda «pagada» con hora y quién validó; con la última, la mesa pasa a
+         *     «pagada» (AC-29.8). 409 `CUENTA_ABIERTA` o `PAGO_YA_VALIDADO`. Exige `validar_pago`.
+         */
+        post: operations["validar_pago_api_v1_op_miembros__miembro_id__pago_validar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/op/miembros/{miembro_id}/quitar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Quitar a un comensal sin cargos (AC-31.1)
+         * @description Pierde el acceso (su línea recibe `fin`), se descarta lo que no llegó a la cocina y queda
+         *     su registro (AC-31.1). 409 `CARGOS_POR_CANCELAR` o `CARGOS_VALIDADOS` con las opciones en
+         *     `detalles` (AC-31.2). Exige `quitar_comensal`.
+         */
+        post: operations["quitar_api_v1_op_miembros__miembro_id__quitar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/op/miembros/{miembro_id}/flotante": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * «Perdió su lugar»: su cuenta queda flotante (AC-31.8)
+         * @description Su cuenta sigue contando y la mesa no se cierra hasta pasarla (AC-31.8). 409
+         *     `SIN_CARGOS` si no tiene platillos en la cocina. Exige `quitar_comensal`.
+         */
+        post: operations["flotante_api_v1_op_miembros__miembro_id__flotante_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/op/miembros/{miembro_id}/pasar-cuenta": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pasar la cuenta a otro comensal (AC-31.7)
+         * @description Mueve todos sus cargos al destino sin pedirle aceptación, retira al origen y deja el
+         *     movimiento con quién y cuándo (AC-31.7). 409 `DESTINO_NO_DISPONIBLE`; 422
+         *     `MISMO_COMENSAL`. Exige `pasar_cuenta`.
+         */
+        post: operations["pasar_cuenta_api_v1_op_miembros__miembro_id__pasar_cuenta_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/op/items/{item_id}/cancelar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancelar un ítem que la cocina no empezó (AC-31.5)
+         * @description Queda «cancelado por el personal» con quién y cuándo, no desaparece (AC-31.5). 409
+         *     `PAGO_YA_VALIDADO` o `CUENTA_CERRADA` si quien responde por él ya pagó o cerró su cuenta
+         *     (se reabre antes); 409 `COCINA_YA_EMPEZO` con la comanda atendida o servida; 409 `ITEM_SIN_COMANDA` si no ha
+         *     salido a la cocina. Exige `cancelar_item`.
+         */
+        post: operations["cancelar_item_api_v1_op_items__item_id__cancelar_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1946,6 +1963,28 @@ export interface paths {
          *     Contrato de T-3.0; la implementa **T-3.7**. Hasta entonces responde 404.
          */
         post: operations["contrato_post__restaurantes__rid__pedidos_items__item_id__cancelar_api_v1_admin_restaurantes__rid__pedidos_items__item_id__cancelar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/restaurantes/{rid}/pedidos/mesas/{mesa_id}/mandar-ronda": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mandar la ronda sin esperar a quien sigue armando (AC-12.6)
+         * @description Mandar la ronda sin esperar a quien sigue armando (AC-12.6)
+         *
+         *     Contrato de T-3.0; la implementa **T-3.7**. Hasta entonces responde 404.
+         */
+        post: operations["contrato_post__restaurantes__rid__pedidos_mesas__mesa_id__mandar_ronda_api_v1_admin_restaurantes__rid__pedidos_mesas__mesa_id__mandar_ronda_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3011,6 +3050,12 @@ export interface components {
              */
             llamadas_pendientes: number;
             ultima_comanda?: components["schemas"]["ComandaResumenOp"] | null;
+            /**
+             * Platillos Sin Confirmar
+             * @description Algún comensal en la mesa tiene platillos sin confirmar en una ronda nueva (quien sólo mira el menú no cuenta: no se puede saber). Decisión de Calvin del 13 de diciembre (T-3.11).
+             * @default false
+             */
+            platillos_sin_confirmar: boolean;
         };
         /** MesaRespuesta */
         MesaRespuesta: {
@@ -3158,6 +3203,11 @@ export interface components {
              * @example 1
              */
             numero_alias?: number | null;
+            /**
+             * Orden
+             * @description Estado de su orden. `null` sin ninguna orden todavía, con la cuenta cerrada o pagada (lo dice `cuenta.estado`) y con la cuenta flotante (ya no pide).
+             */
+            orden?: ("armando" | "lista" | "no_va_a_pedir" | "enviada") | null;
             cuenta: components["schemas"]["CuentaComensal"];
         };
         /**
@@ -7090,7 +7140,7 @@ export interface operations {
             };
         };
     };
-    contrato_post__mesas__mesa_id__cuentas_cerrar_api_v1_op_mesas__mesa_id__cuentas_cerrar_post: {
+    cerrar_cuentas_de_la_mesa_api_v1_op_mesas__mesa_id__cuentas_cerrar_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -7179,7 +7229,7 @@ export interface operations {
             };
         };
     };
-    contrato_post__mesas__mesa_id__limpia_api_v1_op_mesas__mesa_id__limpia_post: {
+    mesa_limpia_api_v1_op_mesas__mesa_id__limpia_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -7268,7 +7318,7 @@ export interface operations {
             };
         };
     };
-    contrato_post__mesas__mesa_id__reabrir_api_v1_op_mesas__mesa_id__reabrir_post: {
+    reabrir_mesa_api_v1_op_mesas__mesa_id__reabrir_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -7357,7 +7407,7 @@ export interface operations {
             };
         };
     };
-    contrato_post__mesas__mesa_id__liberar_api_v1_op_mesas__mesa_id__liberar_post: {
+    liberar_api_v1_op_mesas__mesa_id__liberar_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -7446,7 +7496,7 @@ export interface operations {
             };
         };
     };
-    contrato_post__mesas__mesa_id__todo_bien_api_v1_op_mesas__mesa_id__todo_bien_post: {
+    todo_bien_api_v1_op_mesas__mesa_id__todo_bien_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -7535,7 +7585,96 @@ export interface operations {
             };
         };
     };
-    contrato_post__mesas__mesa_id__entrada_api_v1_op_mesas__mesa_id__entrada_post: {
+    mandar_ronda_api_v1_op_mesas__mesa_id__mandar_ronda_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mesa_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SobreSesion"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MesaDetalleOp"];
+                };
+            };
+            /** @description Falta la credencial o expiró */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description No existe o no es de tu restaurante (nunca 403, AC-15.3) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Choca con el estado actual */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+        };
+    };
+    cambiar_entrada_api_v1_op_mesas__mesa_id__entrada_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -7624,7 +7763,177 @@ export interface operations {
             };
         };
     };
-    contrato_post__miembros__miembro_id__cuenta_cerrar_api_v1_op_miembros__miembro_id__cuenta_cerrar_post: {
+    aprobar_api_v1_op_solicitudes__solicitud_id__aprobar_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                solicitud_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MesaDetalleOp"];
+                };
+            };
+            /** @description Falta la credencial o expiró */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description No existe o no es de tu restaurante (nunca 403, AC-15.3) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Choca con el estado actual */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+        };
+    };
+    rechazar_api_v1_op_solicitudes__solicitud_id__rechazar_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                solicitud_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MesaDetalleOp"];
+                };
+            };
+            /** @description Falta la credencial o expiró */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description No existe o no es de tu restaurante (nunca 403, AC-15.3) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Choca con el estado actual */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+        };
+    };
+    cerrar_cuenta_api_v1_op_miembros__miembro_id__cuenta_cerrar_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -7713,7 +8022,7 @@ export interface operations {
             };
         };
     };
-    contrato_post__miembros__miembro_id__cuenta_reabrir_api_v1_op_miembros__miembro_id__cuenta_reabrir_post: {
+    reabrir_cuenta_api_v1_op_miembros__miembro_id__cuenta_reabrir_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -7802,7 +8111,7 @@ export interface operations {
             };
         };
     };
-    contrato_post__miembros__miembro_id__pago_validar_api_v1_op_miembros__miembro_id__pago_validar_post: {
+    validar_pago_api_v1_op_miembros__miembro_id__pago_validar_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -7891,7 +8200,7 @@ export interface operations {
             };
         };
     };
-    contrato_post__miembros__miembro_id__quitar_api_v1_op_miembros__miembro_id__quitar_post: {
+    quitar_api_v1_op_miembros__miembro_id__quitar_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -7980,7 +8289,7 @@ export interface operations {
             };
         };
     };
-    contrato_post__miembros__miembro_id__flotante_api_v1_op_miembros__miembro_id__flotante_post: {
+    flotante_api_v1_op_miembros__miembro_id__flotante_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -8069,7 +8378,7 @@ export interface operations {
             };
         };
     };
-    contrato_post__miembros__miembro_id__pasar_cuenta_api_v1_op_miembros__miembro_id__pasar_cuenta_post: {
+    pasar_cuenta_api_v1_op_miembros__miembro_id__pasar_cuenta_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -8158,7 +8467,7 @@ export interface operations {
             };
         };
     };
-    contrato_post__items__item_id__cancelar_api_v1_op_items__item_id__cancelar_post: {
+    cancelar_item_api_v1_op_items__item_id__cancelar_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -8172,176 +8481,6 @@ export interface operations {
                 "application/json": components["schemas"]["SobreSesion"];
             };
         };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MesaDetalleOp"];
-                };
-            };
-            /** @description Falta la credencial o expiró */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorRespuesta"];
-                };
-            };
-            /** @description Credencial válida, acción no permitida; el código dice cuál */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorRespuesta"];
-                };
-            };
-            /** @description No existe o no es de tu restaurante (nunca 403, AC-15.3) */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorRespuesta"];
-                };
-            };
-            /** @description Choca con el estado actual */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorRespuesta"];
-                };
-            };
-            /** @description El archivo es demasiado grande */
-            413: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorRespuesta"];
-                };
-            };
-            /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorRespuesta"];
-                };
-            };
-            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorRespuesta"];
-                };
-            };
-        };
-    };
-    contrato_post__solicitudes__solicitud_id__aprobar_api_v1_op_solicitudes__solicitud_id__aprobar_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                solicitud_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MesaDetalleOp"];
-                };
-            };
-            /** @description Falta la credencial o expiró */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorRespuesta"];
-                };
-            };
-            /** @description Credencial válida, acción no permitida; el código dice cuál */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorRespuesta"];
-                };
-            };
-            /** @description No existe o no es de tu restaurante (nunca 403, AC-15.3) */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorRespuesta"];
-                };
-            };
-            /** @description Choca con el estado actual */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorRespuesta"];
-                };
-            };
-            /** @description El archivo es demasiado grande */
-            413: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorRespuesta"];
-                };
-            };
-            /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorRespuesta"];
-                };
-            };
-            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorRespuesta"];
-                };
-            };
-        };
-    };
-    contrato_post__solicitudes__solicitud_id__rechazar_api_v1_op_solicitudes__solicitud_id__rechazar_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                solicitud_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {
@@ -11414,6 +11553,78 @@ export interface operations {
             path: {
                 rid: string;
                 item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SobreSesion"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MesaDetalleOp"];
+                };
+            };
+            /** @description Falta la credencial o expiró */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description No existe o no es de tu restaurante (nunca 403, AC-15.3) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Choca con el estado actual */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+        };
+    };
+    contrato_post__restaurantes__rid__pedidos_mesas__mesa_id__mandar_ronda_api_v1_admin_restaurantes__rid__pedidos_mesas__mesa_id__mandar_ronda_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rid: string;
+                mesa_id: string;
             };
             cookie?: never;
         };
