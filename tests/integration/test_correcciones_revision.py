@@ -60,9 +60,10 @@ async def test_cada_correccion_invalida_la_memoria_de_estados(
     ana, flota, pasa = await ceiba.comensales(3)
     await ceiba.ronda([ana, flota, pasa], cocina="servida")
     sobra = await ceiba.comensal()
+    de_la_ronda_1 = {i.id for i in await ceiba.items_de(ana)}
     await ceiba.agrega(ana)
     assert (await ceiba.confirma(ana)).status_code == 200  # ronda 2, abierta
-    [_, del_postre] = await ceiba.items_de(ana)
+    [del_postre] = [i for i in await ceiba.items_de(ana) if i.id not in de_la_ronda_1]
 
     async def sin_304(accion: Callable[[], Awaitable[Any]]) -> None:
         antes = await ceiba.etag_comensal(ana, vaciar=False)  # la memoria queda llena
