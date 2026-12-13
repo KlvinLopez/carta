@@ -79,13 +79,20 @@ Objetivos: RPO ≤ 24 h (≤ 5 min con WAL), RTO ≤ 2 h (crear VM con `cloud-in
 
 ## 6. Lista de verificación de seguridad antes del primer restaurante
 
+Qué frena hoy cada ataque básico y qué tarea cierra cada hueco: [`seguridad/2026-12-13-lista-basica.md`](seguridad/2026-12-13-lista-basica.md).
+
 **Cuentas**
-- [ ] 2FA en GitHub, Cloudflare, proveedor de VM, Google/Firebase, consola de Claude, registrador del dominio
+- [ ] 2FA en GitHub, Cloudflare, Railway (o el proveedor de VM), Google/Firebase, consola de Claude, registrador del dominio
 - [ ] Llave SSH única; root deshabilitado; `fail2ban` activo
 - [ ] Cuenta de servicio aparte para GitHub Actions con el mínimo acceso
+- [ ] Protección de `master` en GitHub: PR con la CI en verde, sin push forzado ni borrado
+- [ ] Repositorio privado con la primera versión que sale a restaurantes (decisión de Calvin del 13 de diciembre); mientras sea público, *secret scanning* con *push protection*
+- [ ] Tope de gasto mensual en la consola de Claude
+- [ ] Llave de Firebase restringida a los dominios de Carta
 
 **Servidor**
 - [ ] `ufw` sólo 22/80/443; PostgreSQL y la API sin puertos publicados fuera de la red de Compose
+- [ ] En Railway: Postgres sin proxy TCP público (sólo red interna)
 - [ ] Actualizaciones automáticas de seguridad activas
 - [ ] `.env` con permisos 600; sin secretos en imágenes ni en logs
 - [ ] Usuarios de base separados (migrador / app / lector)
