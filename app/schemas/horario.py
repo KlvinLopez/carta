@@ -13,7 +13,7 @@ from functools import cache
 from typing import Annotated, Literal
 from zoneinfo import available_timezones
 
-from pydantic import AfterValidator, Field, model_validator
+from pydantic import AfterValidator, ConfigDict, Field, model_validator
 
 from app.schemas.comun import Entrada, Esquema
 
@@ -86,6 +86,24 @@ class Horario(Esquema):
         return self
 
 
+class TramoEntrada(Tramo):
+    """El tramo que manda el operador: un campo de más es 422 (M2 de la ronda de T-3.19). La
+    lectura (`Tramo`) sigue tolerante: un JSON guardado por una versión posterior, tras un
+    rollback, no se vuelve ilegible."""
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class HorarioEntrada(Horario):
+    """El horario que manda el operador, con la misma regla que `TramoEntrada`."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    dias: dict[DiaSemana, list[TramoEntrada]] = Field(  # type: ignore[assignment]
+        examples=[{"vie": [{"abre": "18:00", "cierra": "02:00"}]}]
+    )
+
+
 class HorarioRestaurante(Esquema):
     """Lo que el panel muestra del horario (T-3.19)."""
 
@@ -99,7 +117,7 @@ class HorarioRestaurante(Esquema):
 class HorarioCambios(Entrada):
     """`PATCH` parcial del horario (T-3.19): sólo cambia lo que viene."""
 
-    horario: Horario | None = None
+    horario: HorarioEntrada | None = None
     zona_horaria: ZonaHoraria | None = None
     fuera_de_horario: FueraDeHorario | None = None
 

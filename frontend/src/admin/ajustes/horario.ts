@@ -24,11 +24,19 @@ export const MAX_TRAMOS_POR_DIA = 4;
 export const TRAMO_NUEVO: Tramo = { abre: '13:00', cierra: '23:00' };
 export const ZONA_POR_DEFECTO = 'America/Mexico_City';
 
-/** Zonas de la lista corta del editor; la zona que ya tenga el restaurante se añade si no está. */
+/**
+ * Zonas de la lista corta del editor; la zona que ya tenga el restaurante se añade si no está. La frontera norte
+ * sigue el horario de verano de EE. UU. y el resto del país no: medido con `zoneinfo`, el desfase respecto de UTC
+ * (1 de julio y 13 de diciembre de 2026) es −6/−6 en Chihuahua, −6/−7 en Ciudad Juárez, −5/−6 en Ojinaga y
+ * Matamoros y −6/−6 en la Ciudad de México.
+ */
 export const ZONAS: readonly { id: string; nombre: string }[] = [
   { id: 'America/Mexico_City', nombre: 'Centro de México (CDMX)' },
   { id: 'America/Cancun', nombre: 'Quintana Roo (Cancún)' },
-  { id: 'America/Chihuahua', nombre: 'Chihuahua' },
+  { id: 'America/Chihuahua', nombre: 'Chihuahua (resto del estado)' },
+  { id: 'America/Ciudad_Juarez', nombre: 'Cd. Juárez (frontera)' },
+  { id: 'America/Ojinaga', nombre: 'Ojinaga (frontera)' },
+  { id: 'America/Matamoros', nombre: 'Frontera noreste (Reynosa)' },
   { id: 'America/Mazatlan', nombre: 'Pacífico (Mazatlán)' },
   { id: 'America/Hermosillo', nombre: 'Sonora (Hermosillo)' },
   { id: 'America/Tijuana', nombre: 'Baja California (Tijuana)' },
@@ -112,7 +120,10 @@ export function erroresDeHorario(b: BorradorHorario): Partial<Record<DiaSemana, 
 }
 
 /** Un cierre anterior a la apertura cierra en la madrugada siguiente (AC-38.5): se le dice a la persona. */
-export const cierraDeMadrugada = (d: DiaEditable): boolean => d.abierto && d.cierra < d.abre;
+export const cierraDeMadrugada = (d: DiaEditable): boolean => {
+  const hora = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
+  return d.abierto && hora.test(d.abre) && hora.test(d.cierra) && d.cierra < d.abre;
+};
 
 /** Un horario activo necesita al menos un día abierto: sin ninguno el QR quedaría cerrado para siempre. */
 export const sinDiaAbierto = (b: BorradorHorario): boolean => b.conHorario && !DIAS.some(({ clave }) => b.dias[clave].abierto);
