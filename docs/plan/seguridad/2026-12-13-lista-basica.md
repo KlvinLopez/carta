@@ -46,7 +46,7 @@ Estado al 13 de diciembre, repasado con Calvin al abrir la ola 3·6. «Comprobad
 |---|---|---|---|
 | 2FA en GitHub | GitHub → Settings → Password and authentication | Una contraseña robada no basta para entrar. | ✅ Calvin: activo. La API no deja leerlo. |
 | 2FA en la consola de Claude | Consola de Claude → cuenta | Igual. | ✅ Calvin: activo. |
-| 2FA en Cloudflare | Cloudflare → My Profile → Authentication | Igual; quien entra ahí mueve el DNS y las reglas del borde. | ❌ Comprobado con el conector de Cloudflare (`GET /user`: `two_factor_authentication_enabled: false`). |
+| 2FA en Cloudflare | Cloudflare → My Profile → Authentication | Igual; quien entra ahí mueve el DNS y las reglas del borde. | ⏳ Pendiente (Calvin). La sesión puede leerlo con el conector de Cloudflare (`GET /user`). |
 | 2FA en Railway | Railway → Account Settings → Security | Igual; ahí viven la base y los secretos. | ⏳ Pendiente (Calvin). No se puede leer desde la sesión. |
 | 2FA en Google/Firebase | Cuenta de Google → Seguridad | Igual; es la cuenta dueña de `carta-staging-743b1` y `carta-produccion`. | ⏳ Pendiente (Calvin). No se puede leer desde la sesión. |
 | 2FA en el registrador del dominio | El registrador de `carta.cooking` | Quien entra ahí se lleva el dominio. | ⏳ Pendiente (Calvin). El dominio no está en el registrador de Cloudflare (`GET /accounts/<id>/registrar/domains` devuelve una lista vacía). |
@@ -74,5 +74,5 @@ Estado al 13 de diciembre, repasado con Calvin al abrir la ola 3·6. «Comprobad
 |---|---|---|
 | Minutos de Actions al mes | Saber si el repositorio privado cabe en la cuota gratuita | **Medido el 13 de diciembre:** 738 corridas y 6 326 minutos de jobs en 30 días (API de corridas y jobs, cada job redondeado hacia arriba al minuto; detalle en la fila «Calvin (ciberseguridad básica)» de 04 §11). Es un mes de mucho desarrollo, con la Fase 3 en olas: se vuelve a medir antes de pasar a privado. |
 | Que el proxy TCP de Postgres está apagado en producción | Punto 14 | Calvin en el panel de Railway. Staging ya está comprobado (§3). |
-| Estado de 2FA en Railway, Google/Firebase y el registrador | §2.5 | Calvin, cuenta por cuenta. GitHub y la consola de Claude ya lo tienen; Cloudflare no (§3). |
+| Estado de 2FA en Railway, Google/Firebase y el registrador | §2.5 | Calvin, cuenta por cuenta. GitHub y la consola de Claude ya lo tienen. |
 | Que la regla de `master` quedó como la guía, y las llaves de Firebase restringidas | §2.2 y punto 3 | `python3 docs/plan/seguridad/comprobar_paneles.py` después de cada cambio de panel. |
