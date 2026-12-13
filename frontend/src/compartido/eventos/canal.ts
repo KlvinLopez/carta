@@ -108,6 +108,7 @@ const MOTIVOS: readonly MotivoFin[] = [
   'sesion_revocada',
   'restaurante_inactivo',
   'acceso_revocado',
+  'aparato_no_autorizado',
 ];
 
 /**

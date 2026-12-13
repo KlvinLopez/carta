@@ -50,6 +50,10 @@ export interface OpcionesOpSimulado {
   rol?: 'mesero' | 'capitan';
   /** Sin cookie: toda lectura da 401 hasta entrar con el PIN. */
   autenticado?: boolean;
+  /** El aparato (T-3.29): por omisión autorizado; `sin_autorizar` da 403 `APARATO_NO_AUTORIZADO` en toda ruta salvo las dos del código. */
+  aparato?: 'autorizado' | 'sin_autorizar';
+  /** `consulta_cada_s` que manda el servidor con el código (por omisión 5). */
+  consultaCadaS?: number;
   linea?: OpcionesLineas;
   /** Permisos de la persona (por omisión, los del rol). */
   permisos?: Permiso[];
@@ -65,6 +69,10 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
   const iso = (haceMin: number) => new Date(ahora() - haceMin * 60_000).toISOString();
   let rol = opciones.rol ?? 'mesero';
   let autenticado = opciones.autenticado ?? true;
+  let aparatoAutorizado = (opciones.aparato ?? 'autorizado') === 'autorizado';
+  /** Estado del código del aparato sin autorizar: `ninguno` (no se pidió), `pendiente`, `aprobado` (el dueño lo aprobó; falta recogerlo) o `vencido`. */
+  let codigoAparato: { codigo: string; estado: 'pendiente' | 'aprobado' | 'vencido' } | null = null;
+  let nCodigo = 0;
   let nComanda = 10;
   let nLlamada = 10;
   const llamadasHechas: { metodo: MetodoOp; argumentos: unknown[] }[] = [];
@@ -249,7 +257,11 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
     llamadasHechas.push({ metodo, argumentos });
     const fallo = fallos[metodo]?.shift();
     if (fallo) throw fallo;
-    if (metodo !== 'personal' && metodo !== 'entrar' && !autenticado) throw new ErrorApi(401, 'NO_AUTENTICADO', 'Entra con tu PIN.');
+    // El aparato va antes que la persona (ADR-019): sin él, el mismo 403 en toda ruta menos las dos del código.
+    if (metodo !== 'pedirCodigoAparato' && metodo !== 'consultarCodigoAparato' && !aparatoAutorizado) {
+      throw new ErrorApi(403, 'APARATO_NO_AUTORIZADO', 'Este aparato no está autorizado.');
+    }
+    if (metodo !== 'personal' && metodo !== 'entrar' && metodo !== 'pedirCodigoAparato' && metodo !== 'consultarCodigoAparato' && !autenticado) throw new ErrorApi(401, 'NO_AUTENTICADO', 'Entra con tu PIN.');
   }
   const encontrar = <T extends { id: string }>(lista: T[], id: string, codigo: string): T => {
     const x = lista.find((e) => e.id === id);
@@ -361,6 +373,26 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
       };
     },
     abrirLinea: () => servidor.abrir('/api/v1/op/eventos'),
+    async pedirCodigoAparato(slug) {
+      await entrar('pedirCodigoAparato', slug);
+      if (slug !== SLUG_SIMULADO) throw new ErrorApi(404, 'RESTAURANTE_NO_ENCONTRADO', 'No encontrado.');
+      if (aparatoAutorizado) throw new ErrorApi(409, 'APARATO_YA_AUTORIZADO', 'Este aparato ya está autorizado.');
+      const letras = 'K7QM3XRAHJNPTVWYZ2456';
+      const n = ++nCodigo;
+      const parte = (k: number) => Array.from({ length: 4 }, (_, i) => letras[(n * 7 + k + i * 3) % letras.length]).join('');
+      codigoAparato = { codigo: `${parte(0)}-${parte(11)}`, estado: 'pendiente' };
+      return { codigo: codigoAparato.codigo, vence_en: new Date(ahora() + 600_000).toISOString(), consulta_cada_s: opciones.consultaCadaS ?? 5 };
+    },
+    async consultarCodigoAparato() {
+      await entrar('consultarCodigoAparato');
+      if (!codigoAparato || codigoAparato.estado === 'vencido') throw new ErrorApi(410, 'CODIGO_VENCIDO', 'El código venció. Pide uno nuevo.');
+      if (codigoAparato.estado === 'aprobado') {
+        // La credencial viaja en una cookie `HttpOnly`: el teléfono sólo ve «autorizado» y a qué restaurante.
+        aparatoAutorizado = true;
+        return { estado: 'autorizado', restaurante: { nombre: 'La Ceiba', slug: SLUG_SIMULADO } };
+      }
+      return { estado: 'pendiente', vence_en: new Date(ahora() + 300_000).toISOString() };
+    },
     async cerrarCuentasMesa(mesaId, sesionId) {
       await entrar('cerrarCuentasMesa', mesaId, sesionId);
       const m = mesaDeSesion(mesaId, sesionId);
@@ -668,6 +700,30 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
     /** Cambios de reloj: la última acción de la mesa fue hace `min` minutos. */
     ultimaAccion(numero: number, haceMin: number) {
       mesas.find((m) => m.numero === numero)!.ultima_accion_en = iso(haceMin);
+    },
+    /** El aparato (T-3.29): lo que hace el dueño desde su panel y el tiempo, desde el punto de vista del teléfono. */
+    aparato: {
+      /** El dueño aprueba el código que pidió el aparato: la siguiente pregunta lo recoge. */
+      aprobar() {
+        if (codigoAparato) codigoAparato.estado = 'aprobado';
+      },
+      /** El aparato queda autorizado sin pasar por el código (otra pestaña, o el dueño lo hizo antes). */
+      autorizar() {
+        aparatoAutorizado = true;
+      },
+      /** Pasaron los 10 min (o el dueño descartó los pendientes): la siguiente pregunta da 410. */
+      vencerCodigo() {
+        if (codigoAparato) codigoAparato.estado = 'vencido';
+      },
+      /** Baja del aparato (o vencimiento a los 3 días): toda ruta da 403 y la línea abierta termina con su motivo. */
+      darDeBaja(avisarPorLinea = true) {
+        aparatoAutorizado = false;
+        codigoAparato = null;
+        if (avisarPorLinea) servidor.terminar('aparato_no_autorizado');
+      },
+      get autorizado() {
+        return aparatoAutorizado;
+      },
     },
     /** El servidor ya no reconoce la cookie (venció o la persona cambió de PIN). */
     vencerSesion() {
