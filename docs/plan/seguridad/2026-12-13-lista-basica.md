@@ -30,7 +30,7 @@
 ## 2. Lo esencial que la lista no trae
 
 1. **El repositorio es público** (`gh api repos/KlvinLopez/carta`: `visibility: public`). Cualquiera lee el código, el plan, la investigación de precios y de mercado, y cómo razonamos la seguridad. No hay secretos en él (punto 13). **Decisión de Calvin del 13 de diciembre:** se queda público mientras desarrollamos, para no pagar los minutos de Actions; pasa a privado cuando tengamos la primera versión que vamos a sacar (ver §4).
-2. **`master` no tiene protección** (`gh api repos/KlvinLopez/carta/branches/master`: `protected: false`). «Todo entra por PR» es una costumbre: un token filtrado podría hacer push directo o forzado y desplegar a staging. La protección de rama es gratuita en un repositorio público. La regla propuesta: exigir PR con los cuatro jobs de la CI en verde y bloquear el push forzado y el borrado; **sin** exigir aprobación, para que la maestra siga fusionando staging (07 §9).
+2. **`master` no tiene protección** (`gh api repos/KlvinLopez/carta/branches/master`: `protected: false`). «Todo entra por PR» es una costumbre: un token filtrado podría hacer push directo o forzado y desplegar a staging. Con el repositorio público, las reglas de repositorio son gratis ([precios de GitHub](https://github.com/pricing), fila «Repository rules»: «Free: Public repositories», leída el 13 de diciembre). **Calvin la activa** (13 de diciembre). La regla propuesta: exigir PR con los cuatro jobs de la CI en verde y bloquear el push forzado y el borrado; **sin** exigir aprobación, para que la maestra siga fusionando staging (07 §9).
 3. **Dependabot no cubre las librerías.** `.github/dependabot.yml` sólo vigila `github-actions` y `docker`; ni Python (`uv.lock`) ni npm (`frontend/package-lock.json`). `pip-audit` sí corre en la CI (`ci.yml:108-114`); `npm audit` no, aunque 05 §6 lo exige → **T-4.10**.
 4. **La API arranca abierta si falta `ENTORNO`.** `Settings.ENTORNO` vale `desarrollo` por defecto (`app/core/config.py:80`). Sin la variable: Swagger, `/almacen` y ninguna validación de `SECRET_KEY` ni del secreto del borde. El `Dockerfile` no fija el valor, y `scripts/predespliegue.py` no lo comprueba → **T-4.10** (anotado en T-4.1 desde T-1.1 y T-1.7).
 5. **Las cuentas de las personas** son el eslabón más débil: 2FA en GitHub, Cloudflare, Railway, Google/Firebase, la consola de Claude y el registrador del dominio (05 §6, «Cuentas»). Más un tope de gasto en la consola de Claude.
@@ -43,7 +43,7 @@
 | Acción | Dónde | Por qué |
 |---|---|---|
 | 2FA en todas las cuentas de §2.5 | Cada servicio | Una contraseña robada no basta para entrar. |
-| Protección de `master` (§2.2) | GitHub → Settings → Rules | Esta sesión no puede leer ni escribir reglas: la API se lo niega. |
+| Protección de `master` (§2.2) | GitHub → Settings → Rules → Rulesets | Gratis mientras el repositorio sea público. Esta sesión no puede leer ni escribir reglas: la API se lo niega. |
 | *Secret scanning* y *push protection* | GitHub → Settings → Code security | Gratis en un repositorio público; bloquea un push con una llave. |
 | Tope de gasto mensual | Consola de Claude | Acota lo que costaría un abuso de la importación. |
 | Proxy TCP público apagado en Postgres | Railway → Postgres → Settings → Networking | La base sólo se alcanza por la red interna. |
@@ -54,7 +54,7 @@
 **Cuándo:** con la primera versión que se vaya a sacar a restaurantes (T-4.8), y antes del primer restaurante real. **Qué cambia, a confirmar en la documentación de GitHub al hacerlo:**
 
 - En un repositorio público los minutos de Actions son gratis. En uno privado cuentan contra lo que incluye el plan: 12 USD al mes en el gratuito, unos 2 000 minutos de Linux a 0.006 USD el minuto. Lo que pase de ahí se cobra con un método de pago registrado, y se bloquea sin él ([facturación de Actions](https://docs.github.com/en/billing/managing-billing-for-your-products/managing-billing-for-github-actions/about-billing-for-github-actions), leída el 13 de diciembre). Con el consumo medido (§5), el mes del 13 de noviembre al 13 de diciembre habría costado unos 26 USD de excedente.
-- La protección de rama y las reglas en un repositorio privado piden un plan de pago ([ramas protegidas](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches)). Lo mismo el escaneo de secretos ([GitHub Secret Protection](https://docs.github.com/en/code-security/secret-scanning/introduction/about-secret-scanning)). Hay que decidir si se paga o se sustituye por la CI (el escaneo de secretos de T-4.10 ya corre ahí).
+- En privado, las ramas protegidas de una cuenta personal piden GitHub Pro ([planes de GitHub](https://docs.github.com/en/get-started/learning-about-github/githubs-plans)). La página de precios sólo da las reglas de repositorio gratis en público ([precios](https://github.com/pricing)). Lo mismo pasa con el escaneo de secretos ([GitHub Secret Protection](https://docs.github.com/en/code-security/secret-scanning/introduction/about-secret-scanning)). Hay que decidir si se paga o se sustituye por la CI (el escaneo de secretos de T-4.10 ya corre ahí).
 - La imagen en GHCR y los enlaces públicos al repositorio (README, informes) dejan de verse sin sesión.
 
 ## 5. Datos por conseguir
