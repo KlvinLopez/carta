@@ -113,10 +113,15 @@ async def test_alembic_a_secas_falla_con_la_base_por_delante(url_bd: str) -> Non
 
 
 def test_base_inalcanzable_sale_con_error() -> None:
+    """El nombre pasa la guarda de `pruebas` (lleva `test`): el fallo es de conexión de verdad,
+    no el 2 de la guarda. Si el script tragara el error, Railway desplegaría sin migrar."""
     resultado = _correr(
-        sys.executable, str(SCRIPT), url="postgresql+asyncpg://carta:x@127.0.0.1:1/nada"
+        sys.executable,
+        str(SCRIPT),
+        url="postgresql+asyncpg://carta:x@127.0.0.1:1/carta_test_inalcanzable",
     )
-    assert resultado.returncode != 0
+    assert resultado.returncode not in (0, 2), resultado.stdout + resultado.stderr
+    assert "sólo corre con ENTORNO" not in resultado.stdout + resultado.stderr
 
 
 async def test_en_desarrollo_se_niega_sin_tocar_la_base(url_bd: str) -> None:
