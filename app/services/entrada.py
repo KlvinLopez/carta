@@ -103,7 +103,9 @@ from app.db.models import (
     MarcaCiclo,
     Mesa,
     MiembroSesion,
+    OperadorRestaurante,
     OrdenPersonal,
+    PersonalRestaurante,
     RepartoCargo,
     Restaurante,
     SesionGrupal,
@@ -468,6 +470,8 @@ async def todo_bien(
         grupal = await _bloquear_viva(sesion, sesion_id)
         if grupal is None:
             raise _sesion_no_vigente()
+        if not await autor_activo(sesion, restaurante_id, autor):
+            raise _mesa_no_encontrada()
         sesion.add(_marca(grupal, "todo_bien", autor=autor))
         grupal.ultima_actividad_en = momento
         await sesion.flush()
@@ -988,6 +992,30 @@ class AutorPersonal:
         return "personal" if self.personal_id is not None else "operador"
 
 
+async def autor_activo(sesion: AsyncSession, restaurante_id: UUID, autor: AutorPersonal) -> bool:
+    """¿Quien actúa sigue siendo personal activo u operador activo de este restaurante? Toda
+    acción del personal lo vuelve a preguntar **después** de tomar su candado (ronda de revisión
+    de T-3.11, C1; nota 11 de la maestra en T-3.25): si la dieron de baja mientras su petición
+    esperaba, nada queda a su nombre y la acción da 404. Lo comparte `ciclo._del_personal`."""
+    if autor.personal_id is not None:
+        consulta = select(PersonalRestaurante.id).where(
+            PersonalRestaurante.id == autor.personal_id,
+            PersonalRestaurante.restaurante_id == restaurante_id,
+            PersonalRestaurante.activo.is_(True),
+        )
+    else:
+        consulta = select(OperadorRestaurante.id).where(
+            OperadorRestaurante.usuario_id == autor.usuario_id,
+            OperadorRestaurante.restaurante_id == restaurante_id,
+            OperadorRestaurante.activo.is_(True),
+        )
+    return await sesion.scalar(consulta) is not None
+
+
+def _mesa_no_encontrada() -> ErrorCarta:
+    return ErrorCarta("SESION_NO_ENCONTRADA", "No encontramos esa mesa.", 404)
+
+
 async def _solicitud_para_resolver(
     sesion: AsyncSession, restaurante_id: UUID, solicitud_id: UUID, momento: datetime
 ) -> SolicitudEntrada:
@@ -1050,6 +1078,8 @@ async def aprobar(
         # que se pidió con la mesa libre (fuera de horario).
         grupal, _ = await _sesion_de_la_mesa(sesion, mesa, momento, crear=vista.sesion_id is None)
         solicitud = await _solicitud_para_resolver(sesion, restaurante_id, solicitud_id, momento)
+        if not await autor_activo(sesion, restaurante_id, autor):
+            raise _solicitud_no_encontrada()  # el `rollback()` deshace la mesa que abrió
         if solicitud.sesion_id is not None and (grupal is None or grupal.id != solicitud.sesion_id):
             # A4: se pidió para una sesión que ya se cerró; no entra a la del grupo siguiente,
             # que nunca la vio. Queda vencida (se confirma antes de responder el 409).
@@ -1089,6 +1119,8 @@ async def rechazar(
     momento = ahora or servicio_sesion.hora_actual()
     try:
         solicitud = await _solicitud_para_resolver(sesion, restaurante_id, solicitud_id, momento)
+        if not await autor_activo(sesion, restaurante_id, autor):
+            raise _solicitud_no_encontrada()
         _resolver(solicitud, "rechazada", autor, momento)
         if solicitud.sesion_id is not None:
             grupal = await sesion.get(SesionGrupal, solicitud.sesion_id)
@@ -1125,6 +1157,8 @@ async def cambiar_entrada(
         grupal = await _bloquear_viva(sesion, sesion_id)
         if grupal is None:
             raise _sesion_no_vigente()
+        if not await autor_activo(sesion, restaurante_id, autor):
+            raise _mesa_no_encontrada()
         if grupal.entrada_cerrada != cerrada:
             grupal.entrada_cerrada = cerrada
             paso = "entrada_cerrada" if cerrada else "entrada_abierta"
