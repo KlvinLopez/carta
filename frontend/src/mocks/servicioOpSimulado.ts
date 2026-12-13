@@ -69,6 +69,7 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
   const iso = (haceMin: number) => new Date(ahora() - haceMin * 60_000).toISOString();
   let rol = opciones.rol ?? 'mesero';
   let autenticado = opciones.autenticado ?? true;
+  let permisosVigentes = opciones.permisos;
   let aparatoAutorizado = (opciones.aparato ?? 'autorizado') === 'autorizado';
   /** Estado del código del aparato sin autorizar: `ninguno` (no se pidió), `pendiente`, `aprobado` (el dueño lo aprobó; falta recogerlo) o `vencido`. */
   let codigoAparato: { codigo: string; estado: 'pendiente' | 'aprobado' | 'vencido' } | null = null;
@@ -138,7 +139,7 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
     return {
       persona: { id: persona.id, nombre: persona.nombre, rol },
       restaurante: { id: uuid('10', 1), nombre: 'La Ceiba', slug: SLUG_SIMULADO },
-      permisos: opciones.permisos ?? (rol === 'capitan' ? PERMISOS_CAPITAN : PERMISOS_MESERO),
+      permisos: permisosVigentes ?? (rol === 'capitan' ? PERMISOS_CAPITAN : PERMISOS_MESERO),
     };
   }
   function refrescarMesa(m: MesaOp) {
@@ -700,6 +701,11 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
     /** Cambios de reloj: la última acción de la mesa fue hace `min` minutos. */
     ultimaAccion(numero: number, haceMin: number) {
       mesas.find((m) => m.numero === numero)!.ultima_accion_en = iso(haceMin);
+    },
+    /** El dueño le quita permisos a la persona: la versión cambia, sin avisar (el teléfono se entera cuando vuelva a leer). */
+    cambiarPermisos(permisos: Permiso[]) {
+      permisosVigentes = permisos;
+      version += 1;
     },
     /** El aparato (T-3.29): lo que hace el dueño desde su panel y el tiempo, desde el punto de vista del teléfono. */
     aparato: {

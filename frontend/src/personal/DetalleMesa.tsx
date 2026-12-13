@@ -77,6 +77,15 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
   const escrituras = useRef(0);
   const permisos: readonly Permiso[] = piso.mesas?.yo.permisos ?? [];
   const puede = (p: Permiso) => permisos.includes(p);
+  /** Los permisos que se tenían cuando una acción dio 404 (T-3.13 responde el 404 de una ruta inexistente a quien ya no puede). */
+  const permisosDelFallo = useRef<readonly Permiso[] | null>(null);
+  useEffect(() => {
+    const antes = permisosDelFallo.current;
+    if (antes && antes.some((p) => !permisos.includes(p))) {
+      permisosDelFallo.current = null;
+      setAviso('Ya no puedes hacer esto.');
+    }
+  }, [permisos]);
 
   const cargar = useCallback(
     async (signal?: AbortSignal) => {
@@ -122,6 +131,7 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
     setHoja(null);
     setFallo(null);
     setAviso(null);
+    permisosDelFallo.current = null;
     const salio = escrituras.current;
     let resultado: MesaDetalleOp | ComandaOp | LlamadaOp | null = null;
     try {
@@ -129,6 +139,8 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
     } catch (error) {
       if (error instanceof ErrorApi && error.estado === 401) return alNoAutorizado();
       const f = clasificarFallo(error);
+      // Un 404 puede ser «la mesa cambió» o «ya no tienes ese permiso»: tras recargar el piso, si el permiso se fue, se dice.
+      if (error instanceof ErrorApi && error.estado === 404) permisosDelFallo.current = permisos;
       if (f.tipo === 'error') setFallo(f.texto);
       else setAviso(f.texto);
     } finally {
@@ -336,7 +348,7 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
       {detalle.miembros.length > 0 && (
         <section className={estilos.seccion} aria-label="Comensales">
           <h3>
-            Comensales · {mesa.listos} de {mesa.comensales} listos
+            {mesa.estado === 'cuenta_cerrada' || mesa.estado === 'pagada' ? 'Comensales' : `Comensales · ${mesa.listos} de ${mesa.comensales} listos`}
           </h3>
           {detalle.miembros
             .filter((m) => m.cuenta.estado !== 'retirado')

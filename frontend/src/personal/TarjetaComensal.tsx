@@ -80,7 +80,7 @@ export function TarjetaComensal({ miembro: m, puede, acciones, haciendo }: Props
           </Boton>
         )}
         {c.estado !== 'retirado' && c.estado !== 'pagada' && (puede('quitar_comensal') || puede('pasar_cuenta')) && (
-          <Boton compacto variante="fantasma" aria-label={`Correcciones de ${nombreDe(m)}`} onClick={() => acciones.correcciones(m)}>
+          <Boton compacto variante="fantasma" disabled={ocupado} aria-label={`Correcciones de ${nombreDe(m)}`} onClick={() => acciones.correcciones(m)}>
             Correcciones
           </Boton>
         )}
