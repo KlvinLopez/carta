@@ -74,7 +74,9 @@ NOMBRES_SECRETOS = (
     "RAILWAY_TOKEN_STAGING",
 )
 _ASIGNACION = re.compile(
-    r"\b(?:" + "|".join(NOMBRES_SECRETOS) + r")\b[\"']?\s*[:=]\s*[\"']?([^\s\"',;#()]{20,})"
+    r"\b(?:"
+    + "|".join(NOMBRES_SECRETOS)
+    + r")\b[\"']?\s*[:=]\s*[\"']?([^\s\"',;#()]{20,})(?![^\s\"',;#()]|\()"
 )
 # Valores que se ven a la legua como marcadores y no como llaves (por el principio o por una
 # palabra): los de `.env.example`, los de desarrollo y los centinelas de las pruebas.

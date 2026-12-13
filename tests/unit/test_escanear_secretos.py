@@ -100,6 +100,7 @@ def test_asignaciones_por_nombre_de_variable(variable: str, plantilla: str) -> N
         "SECRET_KEY: clave-solo-para-ci-de-github-actions-sin-valor-real-0123456789",
         "SECRETO_DEL_BORDE=${SECRETO_DEL_BORDE:-}",
         "SECRETO_DEL_BORDE=secrets.token_hex(32)",
+        '"SECRET_KEY": secrets.token_urlsafe(48),',
         "ANTHROPIC_API_KEY=<tu llave de la consola de Claude aquí, sin comillas>",
         "RAILWAY_TOKEN=xxxxxxxxxxxxxxxxxxxxxxxx",
         "R2_SECRET_ACCESS_KEY: corto",
