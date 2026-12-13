@@ -1,0 +1,117 @@
+/* Editor de horario (T-3.19) · teléfono primero (390 px). Regla «no-line»: tono y espacio, sin bordes. */
+.dias {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dia {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-2);
+  padding: var(--esp-3) var(--esp-4);
+  border-radius: var(--radio);
+  background: var(--crema-alta);
+}
+
+.cabeza {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--esp-3);
+}
+
+.nombreDia {
+  font-weight: 600;
+  color: var(--carbon);
+}
+
+.horas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--esp-3);
+}
+
+.hora {
+  display: flex;
+  flex: 1 1 120px;
+  flex-direction: column;
+  gap: var(--esp-1);
+}
+
+.etiquetaHora,
+.etiquetaCampo {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--carbon-suave);
+}
+
+.entradaHora,
+.selector {
+  min-height: var(--tactil);
+  padding: 0 var(--esp-4);
+  border: 0;
+  border-radius: var(--radio-pildora);
+  background: var(--superficie);
+  box-shadow: var(--sombra-suave);
+  color: var(--carbon);
+  font: inherit;
+}
+
+.entradaHora:focus-visible,
+.selector:focus-visible {
+  outline: 3px solid var(--vino-claro);
+  outline-offset: 2px;
+}
+
+.entradaHora[aria-invalid='true'] {
+  outline: 2px solid var(--error);
+}
+
+.campo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-2);
+}
+
+.opciones {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.opcion {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--esp-3);
+  min-height: var(--tactil);
+  padding: var(--esp-3) var(--esp-4);
+  border-radius: var(--radio);
+  background: var(--crema-alta);
+  cursor: pointer;
+}
+
+.opcion input {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin: 2px 0 0;
+  accent-color: var(--vino);
+}
+
+.opcion > span {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-1);
+}
+
+.tituloOpcion {
+  font-weight: 600;
+  color: var(--carbon);
+}

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from urllib.parse import urlsplit
 from uuid import UUID
 
@@ -16,12 +16,14 @@ from app.schemas.comun import (
     Esquema,
     Nombre200,
 )
+from app.schemas.horario import Horario, HorarioCambios, HorarioRestaurante
 
 Tema = Literal["vino", "verde", "azul", "ocre", "cafe"]
 
 
 class RestauranteRespuesta(Esquema):
-    """Lo que el panel muestra de un restaurante. Sin `plan` ni `horarios` (sin uso en v1)."""
+    """Lo que el panel muestra de un restaurante. Sin `plan` (sin uso en v1); el horario sale
+    ya en la forma de `Horario` (la columna `horarios` guarda `{}` cuando no hay)."""
 
     id: UUID
     nombre: str
@@ -33,6 +35,29 @@ class RestauranteRespuesta(Esquema):
     tema: Tema
     activo: bool
     creado_en: datetime
+    horario: HorarioRestaurante
+
+    @model_validator(mode="before")
+    @classmethod
+    def _horario_desde_el_modelo(cls, datos: Any) -> Any:
+        """El modelo ORM guarda `horarios` (JSONB), `zona_horaria` y `fuera_de_horario`
+        sueltos: se agrupan en `horario` (T-3.19). Un JSON ilegible se muestra como sin horario
+        (la evaluación al escanear hace lo mismo)."""
+        if isinstance(datos, dict) or not hasattr(datos, "horarios"):
+            return datos
+        try:
+            horario = Horario.model_validate(datos.horarios) if datos.horarios else None
+        except ValueError:
+            horario = None
+        campos = {
+            nombre: getattr(datos, nombre) for nombre in cls.model_fields if nombre != "horario"
+        }
+        campos["horario"] = {
+            "horario": horario,
+            "zona_horaria": datos.zona_horaria,
+            "fuera_de_horario": datos.fuera_de_horario,
+        }
+        return campos
 
 
 # ---------------------------------------------------------------------------
@@ -126,10 +151,13 @@ class RestauranteCambios(Entrada):
     email: Correo | None = None
     logo_url: UrlLogo | None = None
     tema: Tema | None = None
+    horario: HorarioCambios | None = Field(
+        default=None, description="Parcial: sólo cambia lo que el cuerpo trae (T-3.19, US-38)."
+    )
 
     @model_validator(mode="after")
     def _sin_nulos_en_obligatorios(self) -> RestauranteCambios:
-        for campo in ("nombre", "slug", "tema"):
+        for campo in ("nombre", "slug", "tema", "horario"):
             if campo in self.model_fields_set and getattr(self, campo) is None:
                 raise ValueError(f"{campo} no puede ser nulo")
         return self

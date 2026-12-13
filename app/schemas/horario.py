@@ -97,3 +97,12 @@ class HorarioCambios(Entrada):
     horario: Horario | None = None
     zona_horaria: ZonaHoraria | None = None
     fuera_de_horario: FueraDeHorario | None = None
+
+    @model_validator(mode="after")
+    def _sin_nulos_en_obligatorios(self) -> HorarioCambios:
+        """`horario: null` borra el horario (sin horario, AC-38.4); la zona y el ajuste no
+        tienen valor «vacío»."""
+        for campo in ("zona_horaria", "fuera_de_horario"):
+            if campo in self.model_fields_set and getattr(self, campo) is None:
+                raise ValueError(f"{campo} no puede ser nulo")
+        return self

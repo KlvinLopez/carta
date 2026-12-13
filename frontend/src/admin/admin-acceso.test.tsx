@@ -33,6 +33,7 @@ const REST_A = {
   tema: 'vino',
   activo: true,
   creado_en: '2026-11-06T12:00:00Z',
+  horario: { horario: null, zona_horaria: 'America/Mexico_City', fuera_de_horario: 'pedir_aprobacion' },
 };
 const REST_B = { ...REST_A, id: '00000000-0000-4000-8000-0000000000b2', nombre: 'Bar Norte' };
 const USUARIO = { correo: 'ana@ejemplo.mx', nombre: 'Ana' };

@@ -14,9 +14,19 @@ export const restauranteSemilla: Restaurante = {
   tema: 'vino',
   activo: true,
   creado_en: '2026-11-01T12:00:00Z',
+  horario: { horario: null, zona_horaria: 'America/Mexico_City', fuera_de_horario: 'pedir_aprobacion' },
 };
 
 type Metodo = keyof ServicioAjustes;
+
+function zonaValida(zona: string): boolean {
+  try {
+    new Intl.DateTimeFormat('es', { timeZone: zona });
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export interface OpcionesAjustesSimulado {
   restaurante?: Restaurante;
@@ -46,7 +56,25 @@ export function crearServicioAjustesSimulado(opciones: OpcionesAjustesSimulado =
       if (malos) throw new ErrorApi(422, 'PAYLOAD_INVALIDO', 'Dato inválido.', { errores: malos });
       if ('nombre' in cambios && !cambios.nombre?.trim()) throw invalido('nombre', 'El nombre no puede quedar vacío.');
       if (cambios.logo_url && !/^https:\/\/[^/@\s]+/.test(cambios.logo_url)) throw invalido('logo_url', 'el logo debe ser una URL https');
-      restaurante = { ...restaurante, ...cambios } as Restaurante;
+      const { horario, ...planos } = cambios;
+      restaurante = { ...restaurante, ...planos } as Restaurante;
+      if (horario) {
+        // `PATCH` parcial anidado: `horario: null` borra el horario; lo que no viene no cambia. El servidor
+        // guarda una sola forma: un día sin tramos es lo mismo que un día ausente.
+        if (horario.zona_horaria && !zonaValida(horario.zona_horaria)) {
+          throw invalido('horario.zona_horaria', 'Zona horaria desconocida: usa un nombre IANA, como America/Mexico_City.');
+        }
+        const dias = (h: NonNullable<typeof horario.horario>) =>
+          Object.fromEntries(Object.entries(h.dias).filter(([, tramos]) => (tramos ?? []).length > 0));
+        restaurante = {
+          ...restaurante,
+          horario: {
+            horario: 'horario' in horario ? (horario.horario ? { version: 1, dias: dias(horario.horario) } : null) : restaurante.horario.horario,
+            zona_horaria: horario.zona_horaria ?? restaurante.horario.zona_horaria,
+            fuera_de_horario: horario.fuera_de_horario ?? restaurante.horario.fuera_de_horario,
+          },
+        };
+      }
       return { ...restaurante };
     },
   };

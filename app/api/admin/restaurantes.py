@@ -15,6 +15,7 @@ from app.schemas.comun import errores
 from app.schemas.restaurante import RestauranteCambios, RestauranteCrear, RestauranteRespuesta
 from app.services import operadores
 from app.services.cache_menu import cache_menu
+from app.services.horario import columnas_del_horario
 
 router = APIRouter()
 
@@ -60,13 +61,14 @@ async def cambiar_restaurante(
     restaurante: Restaurante = Depends(restaurante_del_operador),
     sesion: AsyncSession = Depends(get_db_session),
 ) -> Restaurante:
-    """Nombre, logo, slug y datos de contacto; sólo cambian los campos enviados.
+    """Nombre, logo, slug, datos de contacto y horario (US-38); sólo cambian los campos enviados.
 
     El menú público muestra nombre y logo y vive bajo el `slug`: se invalida el anterior y
     el nuevo (T-1.3)."""
     slug_anterior = restaurante.slug
-    cambiado = await operadores.actualizar_restaurante(
-        sesion, restaurante, cambios.model_dump(exclude_unset=True)
-    )
+    valores = cambios.model_dump(exclude_unset=True, mode="json")
+    if "horario" in valores:
+        valores.update(columnas_del_horario(valores.pop("horario")))
+    cambiado = await operadores.actualizar_restaurante(sesion, restaurante, valores)
     cache_menu.invalidar(*{slug_anterior, cambiado.slug})
     return cambiado

@@ -1145,7 +1145,7 @@ export interface paths {
         head?: never;
         /**
          * Cambiar Restaurante
-         * @description Nombre, logo, slug y datos de contacto; sólo cambian los campos enviados.
+         * @description Nombre, logo, slug, datos de contacto y horario (US-38); sólo cambian los campos enviados.
          *
          *     El menú público muestra nombre y logo y vive bajo el `slug`: se invalida el anterior y
          *     el nuevo (T-1.3).
@@ -2550,6 +2550,68 @@ export interface components {
             ventana_reconexion_s: number;
         };
         /**
+         * Horario
+         * @description Días y tramos en que el QR admite comensales, en la zona del restaurante. Un día que
+         *     no aparece (o con lista vacía) está cerrado.
+         */
+        Horario: {
+            /**
+             * Version
+             * @default 1
+             */
+            version: number;
+            /**
+             * Dias
+             * @example {
+             *       "lun": [
+             *         {
+             *           "abre": "13:00",
+             *           "cierra": "23:00"
+             *         }
+             *       ],
+             *       "vie": [
+             *         {
+             *           "abre": "18:00",
+             *           "cierra": "02:00"
+             *         }
+             *       ]
+             *     }
+             */
+            dias: {
+                [key: string]: components["schemas"]["Tramo"][];
+            };
+        };
+        /**
+         * HorarioCambios
+         * @description `PATCH` parcial del horario (T-3.19): sólo cambia lo que viene.
+         */
+        HorarioCambios: {
+            horario?: components["schemas"]["Horario"] | null;
+            /** Zona Horaria */
+            zona_horaria?: string | null;
+            /** Fuera De Horario */
+            fuera_de_horario?: ("pedir_aprobacion" | "rechazar") | null;
+        };
+        /**
+         * HorarioRestaurante
+         * @description Lo que el panel muestra del horario (T-3.19).
+         */
+        HorarioRestaurante: {
+            /** @description `null` = sin horario: se admite siempre. */
+            horario: components["schemas"]["Horario"] | null;
+            /**
+             * Zona Horaria
+             * @example America/Mexico_City
+             */
+            zona_horaria: string;
+            /**
+             * Fuera De Horario
+             * @description Al escanear fuera del horario: dejar una solicitud (por defecto) o rechazar.
+             * @enum {string}
+             */
+            fuera_de_horario: "pedir_aprobacion" | "rechazar";
+        };
+        /**
          * ImportacionRespuesta
          * @description Estado de una importación. Sin `archivo_url` (bucket privado) ni tokens ni modelo.
          */
@@ -3667,6 +3729,8 @@ export interface components {
             logo_url?: string | null;
             /** Tema */
             tema?: ("vino" | "verde" | "azul" | "ocre" | "cafe") | null;
+            /** @description Parcial: sólo cambia lo que el cuerpo trae (T-3.19, US-38). */
+            horario?: components["schemas"]["HorarioCambios"] | null;
         };
         /**
          * RestauranteCrear
@@ -3762,7 +3826,8 @@ export interface components {
         };
         /**
          * RestauranteRespuesta
-         * @description Lo que el panel muestra de un restaurante. Sin `plan` ni `horarios` (sin uso en v1).
+         * @description Lo que el panel muestra de un restaurante. Sin `plan` (sin uso en v1); el horario sale
+         *     ya en la forma de `Horario` (la columna `horarios` guarda `{}` cuando no hay).
          */
         RestauranteRespuesta: {
             /**
@@ -3794,6 +3859,7 @@ export interface components {
              * Format: date-time
              */
             creado_en: string;
+            horario: components["schemas"]["HorarioRestaurante"];
         };
         /** ResultadoImportacion */
         "ResultadoImportacion-Input": {
@@ -4026,6 +4092,24 @@ export interface components {
          * @enum {string}
          */
         TipoImagen: "foto" | "ilustracion_categoria" | "ilustracion_generada";
+        /**
+         * Tramo
+         * @description Un tramo de apertura. `cierra` < `abre` = cierra en la madrugada siguiente (AC-38.5).
+         */
+        Tramo: {
+            /**
+             * Abre
+             * @description `HH:MM`
+             * @example 18:00
+             */
+            abre: string;
+            /**
+             * Cierra
+             * @description `HH:MM`
+             * @example 02:00
+             */
+            cierra: string;
+        };
         /** VarianteImportada */
         "VarianteImportada-Input": {
             /** Nombre */
