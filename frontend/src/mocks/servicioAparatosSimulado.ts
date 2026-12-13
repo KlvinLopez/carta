@@ -3,7 +3,6 @@ import type { Aparato, AparatosLista, ServicioAparatos } from '../admin/personal
 import { ErrorApi } from '../compartido/http';
 
 const AHORA = '2026-12-13T12:00:00Z';
-const MAX_APARATOS = 20;
 const NO_ENCONTRADO = () => new ErrorApi(404, 'RECURSO_NO_ENCONTRADO', 'No encontramos lo que buscas.');
 
 export function uuidAparato(n: number): string {
@@ -35,6 +34,8 @@ type Metodo = keyof ServicioAparatos;
 export interface OpcionesAparatosSimulado {
   aparatos?: Aparato[];
   pendientes?: number;
+  /** Tope de aparatos que dice el servidor (20 en la v1). */
+  maximo?: number;
   /** Códigos que el servidor acepta (sin guion y en mayúsculas); cualquier otro da 409 `CODIGO_NO_VALIDO`. */
   codigosValidos?: string[];
   /** `false` imita a un gerente: toda ruta responde 404 (AC-41.10). */
@@ -52,6 +53,7 @@ const normalizar = (codigo: string) => codigo.replace(/[\s-]/g, '').toUpperCase(
 export function crearServicioAparatosSimulado(opciones: OpcionesAparatosSimulado = {}) {
   let aparatos = (opciones.aparatos ?? aparatosSemilla).map((a) => ({ ...a }));
   let pendientes = opciones.pendientes ?? 0;
+  const MAX_APARATOS = opciones.maximo ?? 20;
   const validos = new Set((opciones.codigosValidos ?? ['K7QM3XRA']).map(normalizar));
   const llamadas: { metodo: Metodo; argumentos: unknown[] }[] = [];
   const pendientesDeFallo: Partial<Record<Metodo, ErrorApi[]>> = {};

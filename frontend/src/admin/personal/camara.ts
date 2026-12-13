@@ -12,10 +12,14 @@ export function hayLectorQr(): boolean {
     typeof navigator.mediaDevices?.getUserMedia === 'function';
 }
 
-/** Saca el código `XXXX-XXXX` de lo que lee el QR (el texto crudo o una URL que lo lleve). */
+/**
+ * El QR del aparato lleva el código tal cual (`XXXX-XXXX`), nunca una URL (decisión de la maestra, T-3.29
+ * lo dibuja así). Sólo vale un texto que, sin espacios alrededor, sea exactamente el código (con o sin guion,
+ * en cualquier caja); cualquier otro QR (una URL, el de una mesa) se ignora.
+ */
 export function codigoDeQr(texto: string): string | null {
-  const m = /[2-9A-HJ-NP-Z]{4}-?[2-9A-HJ-NP-Z]{4}/i.exec(texto.trim());
-  return m ? m[0] : null;
+  const limpio = texto.trim();
+  return /^[2-9A-HJ-NP-Z]{4}-?[2-9A-HJ-NP-Z]{4}$/i.test(limpio) ? limpio : null;
 }
 
 export interface Lectura {
@@ -23,40 +27,50 @@ export interface Lectura {
 }
 
 /**
- * Enciende la cámara trasera sobre `video` y llama a `alLeer` con el primer código que reconozca.
- * `alFallar` si no hay permiso o cámara. `detener()` apaga todas las pistas; es idempotente.
+ * Enciende la cámara trasera sobre `video` y llama a `alLeer` con el primer código válido que lea.
+ * Devuelve **de inmediato** el control: `detener()` vale aunque el navegador aún no haya abierto la cámara
+ * (el permiso puede tardar segundos). Tras `detener()` no se vuelve a llamar a `alLeer` ni a `alFallar`, y
+ * una cámara que abre tarde se apaga sola. `alFallar` si no hay permiso, cámara o detector.
  */
-export async function iniciarLectura(
-  video: HTMLVideoElement,
-  alLeer: (codigo: string) => void,
-  alFallar: () => void,
-): Promise<Lectura> {
+export function iniciarLectura(video: HTMLVideoElement, alLeer: (codigo: string) => void, alFallar: () => void): Lectura {
   let activa = true;
   let flujo: MediaStream | null = null;
-  const apagar = () => {
+  const detener = () => {
     activa = false;
     flujo?.getTracks().forEach((t) => t.stop());
     flujo = null;
     video.srcObject = null;
   };
-  try {
-    flujo = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
-    if (!activa) {
-      apagar();
-      return { detener: apagar };
+  void (async () => {
+    let abierto: MediaStream;
+    try {
+      abierto = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+    } catch {
+      if (activa) {
+        detener();
+        alFallar();
+      }
+      return;
     }
-    video.srcObject = flujo;
-    await video.play().catch(() => undefined);
-    const Detector = (globalThis as unknown as { BarcodeDetector: FabricaDetector }).BarcodeDetector;
-    const detector = new Detector({ formats: ['qr_code'] });
-    const ciclo = async () => {
+    if (!activa) {
+      abierto.getTracks().forEach((t) => t.stop());
+      return;
+    }
+    flujo = abierto;
+    try {
+      video.srcObject = abierto;
+      await video.play().catch(() => undefined);
+      if (!activa) return;
+      const Detector = (globalThis as unknown as { BarcodeDetector: FabricaDetector }).BarcodeDetector;
+      const detector = new Detector({ formats: ['qr_code'] });
       while (activa) {
         try {
           const hallados = await detector.detect(video);
+          if (!activa) return;
           for (const h of hallados) {
             const codigo = codigoDeQr(h.rawValue);
-            if (codigo && activa) {
-              apagar();
+            if (codigo) {
+              detener();
               alLeer(codigo);
               return;
             }
@@ -66,11 +80,12 @@ export async function iniciarLectura(
         }
         await new Promise((r) => setTimeout(r, 250));
       }
-    };
-    void ciclo();
-  } catch {
-    apagar();
-    alFallar();
-  }
-  return { detener: apagar };
+    } catch {
+      if (activa) {
+        detener();
+        alFallar();
+      }
+    }
+  })();
+  return { detener };
 }

@@ -40,13 +40,12 @@ function Escaner({ alLeer }: { alLeer: (codigo: string) => void }) {
     };
   }, []);
 
-  async function encender() {
+  function encender() {
+    // Un segundo toque no abre un segundo flujo; el control se guarda antes de cualquier espera.
+    if (lectura.current || !video.current) return;
     setFallo(false);
     setEncendida(true);
-    // El video existe ya en el siguiente cuadro; se espera a que React lo pinte.
-    await new Promise((r) => setTimeout(r, 0));
-    if (!video.current) return;
-    lectura.current = await iniciarLectura(
+    lectura.current = iniciarLectura(
       video.current,
       (codigo) => {
         lectura.current = null;
@@ -63,15 +62,13 @@ function Escaner({ alLeer }: { alLeer: (codigo: string) => void }) {
 
   return (
     <div className={c.escaner}>
+      <video ref={video} className={c.video} muted playsInline hidden={!encendida} aria-label="Cámara para leer el código QR" />
       {encendida ? (
-        <>
-          <video ref={video} className={c.video} muted playsInline aria-label="Cámara para leer el código QR" />
-          <Boton variante="fantasma" ancho onClick={apagar}>
-            Apagar la cámara
-          </Boton>
-        </>
+        <Boton variante="fantasma" ancho onClick={apagar}>
+          Apagar la cámara
+        </Boton>
       ) : (
-        <Boton variante="secundario" ancho onClick={() => void encender()}>
+        <Boton variante="secundario" ancho onClick={encender}>
           Escanear el QR con la cámara
         </Boton>
       )}
@@ -98,9 +95,11 @@ export function HojaAprobar({
   const [errorNombre, setErrorNombre] = useState<string | null>(null);
   const [errorEnvio, setErrorEnvio] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
+  const enCurso = useRef(false);
 
   async function enviar(evento: FormEvent) {
     evento.preventDefault();
+    if (enCurso.current) return;
     const limpioCodigo = codigo.trim();
     const limpioNombre = nombre.trim();
     const malCodigo = limpioCodigo ? null : 'Escribe el código que ves en el aparato.';
@@ -113,6 +112,7 @@ export function HojaAprobar({
     setErrorNombre(malNombre);
     setErrorEnvio(null);
     if (malCodigo || malNombre) return;
+    enCurso.current = true;
     setEnviando(true);
     try {
       await alAprobar({ codigo: limpioCodigo, nombre: limpioNombre });
@@ -129,6 +129,7 @@ export function HojaAprobar({
         setErrorEnvio(mensajeDe(e, 'No pudimos autorizar el aparato. Inténtalo de nuevo.'));
       }
     } finally {
+      enCurso.current = false;
       setEnviando(false);
     }
   }
@@ -211,8 +212,7 @@ export function HojaRenombrarAparato({
       await alGuardar(limpio);
       alCerrar();
     } catch (e) {
-      if (e instanceof ErrorApi && e.estado === 404) setErrorEnvio('Este aparato ya no está autorizado.');
-      else setErrorEnvio(mensajeDe(e, 'No pudimos guardar el nombre. Inténtalo de nuevo.'));
+      setErrorEnvio(mensajeDe(e, 'No pudimos guardar el nombre. Inténtalo de nuevo.'));
     } finally {
       setEnviando(false);
     }

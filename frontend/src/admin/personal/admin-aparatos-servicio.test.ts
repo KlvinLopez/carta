@@ -67,9 +67,32 @@ describe('contrato de aparatos (T-3.28)', () => {
     expect(new ErrorApi(404, 'X', 'x').estado).toBe(404);
   });
 
-  it('lee el código de un QR crudo o de una URL', () => {
+  it('GET sin cuerpo a la ruta exacta y PATCH con exactamente { nombre }', async () => {
+    const { servicio, fetchFalso } = montar();
+    await servicio.listar(RID);
+    let { url, init } = ultima(fetchFalso);
+    expect(url.pathname).toBe(`/api/v1/admin/restaurantes/${RID}/aparatos`);
+    expect(init.method).toBe('GET');
+    expect(init.body).toBeUndefined();
+    const otro = montar(() => json(aparatoDe(1)));
+    await otro.servicio.renombrar(RID, AID, 'Barra');
+    ({ url, init } = ultima(otro.fetchFalso));
+    expect(JSON.parse(String(init.body))).toEqual({ nombre: 'Barra' });
+  });
+
+  // @ac AC-41.2
+  it('el QR del aparato lleva el código tal cual: sólo un texto que sea exactamente el código vale', () => {
     expect(codigoDeQr('K7QM-3XRA')).toBe('K7QM-3XRA');
-    expect(codigoDeQr('https://x.mx/staff/la-ceiba?c=k7qm3xra')).toBe('k7qm3xra');
+    expect(codigoDeQr('k7qm3xra')).toBe('k7qm3xra');
+    expect(codigoDeQr('  K7QM-3XRA \n')).toBe('K7QM-3XRA');
+    expect(codigoDeQr('https://x.mx/staff/la-ceiba?c=k7qm3xra')).toBeNull();
+    expect(codigoDeQr('código K7QM-3XRA aquí')).toBeNull();
+    expect(codigoDeQr('K7QM-3XRAA')).toBeNull();
     expect(codigoDeQr('hola')).toBeNull();
+  });
+
+  it('la respuesta de renombrar del simulador también cumple el esquema', async () => {
+    const sim = crearServicioAparatosSimulado();
+    expect(validador('AparatoRespuesta')(await sim.servicio.renombrar(RID, aparatosSemilla[0]!.id, 'Otra')).valido).toBe(true);
   });
 });

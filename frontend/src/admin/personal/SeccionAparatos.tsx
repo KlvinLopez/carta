@@ -68,6 +68,8 @@ export function SeccionAparatos({
   );
 
   if (a.estado.tipo === 'oculto') return null;
+  // Hasta saber que responde 200 no se pinta nada: un gerente no ve aparecer el título y desaparecer.
+  if (a.estado.tipo === 'cargando' && a.estado.primera) return null;
   if (a.estado.tipo === 'cargando') {
     return (
       <section aria-label="Aparatos autorizados" aria-busy="true">
@@ -117,6 +119,14 @@ export function SeccionAparatos({
         <div className={c.exito} role="status">
           <span>{confirmacion}</span>
           <button type="button" className={c.cerrarAviso} onClick={() => setConfirmacion(null)} aria-label="Cerrar aviso">
+            <span aria-hidden="true">×</span>
+          </button>
+        </div>
+      )}
+      {a.nota && (
+        <div className={c.exito} role="status">
+          <span>{a.nota}</span>
+          <button type="button" className={c.cerrarAviso} onClick={a.descartarNota} aria-label="Cerrar aviso">
             <span aria-hidden="true">×</span>
           </button>
         </div>
