@@ -1,12 +1,17 @@
 #!/usr/bin/env node
 /**
- * Verificación de la app del personal (T-3.16: ciclo, solicitudes, correcciones y aviso de la mesa por limpiar) en un
- * Chromium real contra uvicorn con DOS workers. **No corre en la CI**: se corre a mano antes del PR.
+ * Verificación de la app del personal (T-3.16: ciclo, solicitudes, correcciones y aviso de la mesa por limpiar; T-3.29:
+ * el aparato sin autorizar) en un Chromium real contra uvicorn con DOS workers. **No corre en la CI**: se corre a mano antes del PR.
  *
  *   npm --prefix frontend run build
  *   uv run python scripts/seed.py                       # «La Ceiba» recién sembrada: 8 mesas, PIN de desarrollo 1234
- *   uv run uvicorn app.main:app --port 8000 --workers 2
+ *   uv run uvicorn <app> --port 8000 --workers 2   # con el verificador de Firebase sustituido (ver abajo)
  *   node frontend/scripts/verificar-personal.mjs [origen]  # por omisión http://localhost:8000
+ *
+ * Desde T-3.27 `/staff` no entra sin un aparato autorizado, y autorizarlo es cosa del dueño (Firebase): contra un
+ * servidor de desarrollo hay que arrancar uvicorn con una aplicación que sustituya `obtener_verificador` por uno que
+ * acepte el token de `TOKEN_DUENO` (por omisión `token-de-desarrollo`) como el operador de la semilla
+ * (`dev-operador-la-ceiba`), igual que hace `tests/conftest.py`. Ese módulo no vive en el repositorio.
  *
  * Necesita `psql` y `DATABASE_URL_SYNC` (códigos de las mesas y estado final). Los comensales son peticiones HTTP
  * con su propio pase; el personal (Marisol, capitana) es el navegador. **El código de mesa es una credencial y el PIN
@@ -16,7 +21,12 @@
  *   A. cerrar cuentas → validar los dos pagos → mesa limpia (la mesa queda libre en la base);
  *   B. cerrar la entrada, una solicitud con alias, «1 solicitud» en la lista y aprobarla (entra a la mesa);
  *   C. mandar la ronda y cancelar un ítem antes de la cocina (queda «cancelado»);
- *   D. aviso de la mesa por limpiar: una sola vez, arriba, y «mesa limpia» lo quita.
+ *   D. aviso de la mesa por limpiar: una sola vez, arriba, y «mesa limpia» lo quita;
+ *   E. otro aparato sin autorizar: aviso con código y QR, sin nombres ni teclado; el dueño lo aprueba por la API y el
+ *      aparato pasa solo a la lista de nombres (AC-41.1, AC-41.2);
+ *   F. el dueño da de baja ese aparato con la persona dentro: vuelve al aviso (AC-41.5), el primero sigue operando.
+ *
+ * El primer aparato (el que corre A–D) se autoriza igual antes de A, sin contar como paso.
  */
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -30,6 +40,8 @@ if (!/^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/.test(ORIGEN)) {
   process.exit(1);
 }
 const SLUG = 'la-ceiba';
+const TOKEN_DUENO = process.env.TOKEN_DUENO ?? 'token-de-desarrollo';
+const CODIGO = /[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}/;
 const PIN = '1234';
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 const codigos = [];
@@ -92,6 +104,33 @@ class Comensal {
   }
 }
 
+/** La API del dueño (`/admin`, sólo el propietario): con el verificador sustituido, el token de desarrollo basta. */
+async function admin(metodo, ruta, cuerpo) {
+  const r = await fetch(`${ORIGEN}/api/v1/admin${ruta}`, {
+    method: metodo,
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${TOKEN_DUENO}` },
+    body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo),
+  });
+  let datos = null;
+  try {
+    datos = await r.json();
+  } catch {
+    // sin cuerpo
+  }
+  return { estado: r.status, datos };
+}
+
+/** Lo que el dueño hace en su panel: escribe el código que ve en el aparato y le pone nombre. */
+async function aprobarEnElPanel(pagina, rid, nombre) {
+  await pagina.getByRole('img', { name: /^Código QR de / }).waitFor({ timeout: 8000 });
+  const codigo = (await pagina.locator('body').innerText()).match(CODIGO)?.[0];
+  if (!codigo) throw new Error('El aviso no mostró un código.');
+  codigos.push(codigo);
+  const r = await admin('POST', `/restaurantes/${rid}/aparatos`, { codigo, nombre });
+  if (r.estado !== 201 && r.estado !== 200) throw new Error(`El dueño no pudo aprobar el código (HTTP ${r.estado}).`);
+  return r.datos;
+}
+
 async function main() {
   const filas = psql(
     `select m.numero || '|' || m.codigo_publico from mesa m join restaurante r on r.id = m.restaurante_id left join sesion_grupal s on s.mesa_id = m.id and s.estado <> 'cerrada' where r.slug = '${SLUG}' and m.activa and s.id is null order by m.numero limit 4`,
@@ -105,11 +144,15 @@ async function main() {
   const menu = await (await fetch(`${ORIGEN}/api/v1/p/menu/${SLUG}`)).json();
   const platillo = menu.categorias.flatMap((c) => c.platillos).find((p) => p.disponible !== false).id;
 
+  const rid = psql(`select id from restaurante where slug = '${SLUG}'`);
   const navegador = await chromium.launch();
   const pagina = await (await navegador.newContext({ viewport: { width: 820, height: 1180 } })).newPage();
   const tarjeta = (n) => pagina.getByRole('button', { name: new RegExp(`^Mesa ${n},`) });
   try {
+    // La tablet de la barra: sin aparato autorizado, el dueño la aprueba y pasa a la lista de nombres.
     await pagina.goto(`${ORIGEN}/staff/${SLUG}`);
+    await aprobarEnElPanel(pagina, rid, 'Tablet de la barra');
+    await pagina.getByRole('heading', { name: '¿Quién eres?' }).waitFor({ timeout: 15_000 });
     await pagina.getByRole('button', { name: 'Entrar como Marisol' }).click();
     for (const d of PIN) await pagina.getByRole('button', { name: d, exact: true }).click();
     await pagina.getByRole('button', { name: 'Entrar', exact: true }).click();
@@ -201,6 +244,29 @@ async function main() {
     await pagina.getByText('Libre', { exact: true }).first().waitFor({ timeout: 8000 });
     const quedan = await pagina.getByText(aviso).count();
     anotar('D. el escaneo de la mesa pagada (409) deja un solo aviso arriba y «mesa limpia» lo quita', nuevo.estado === 409 && veces === 1 && quedan === 0, `entrar ${nuevo.estado}, veces ${veces}, quedan ${quedan}`);
+
+    // E. Otro aparato (el teléfono de un mesero): sin autorizar no ve nombres; al aprobarlo pasa solo a la lista.
+    const otro = await (await navegador.newContext({ viewport: { width: 375, height: 667 } })).newPage();
+    await otro.goto(`${ORIGEN}/staff/${SLUG}`);
+    await otro.getByRole('heading', { name: 'Este aparato no está autorizado' }).waitFor({ timeout: 8000 });
+    await otro.getByRole('img', { name: /^Código QR de / }).waitFor({ timeout: 8000 });
+    const textoAviso = await otro.locator('body').innerText();
+    const sinNombres = !/Marisol|Ernesto|¿Quién eres\?/.test(textoAviso) && !/La Ceiba/.test(textoAviso);
+    const aparato = await aprobarEnElPanel(otro, rid, 'Teléfono de Marisol');
+    const lista = await otro.getByRole('heading', { name: '¿Quién eres?' }).waitFor({ timeout: 15_000 }).then(() => true, () => false);
+    anotar('E. aparato sin autorizar: aviso con código y QR sin nombres; al aprobarlo pasa solo a la lista de nombres', sinNombres && lista, `sin nombres ${sinNombres}, lista ${lista}`);
+
+    // F. Dentro con su PIN; el dueño da de baja el aparato: vuelve al aviso. La tablet de la barra sigue operando.
+    await otro.getByRole('button', { name: 'Entrar como Marisol' }).click();
+    for (const d of PIN) await otro.getByRole('button', { name: d, exact: true }).click();
+    await otro.getByRole('button', { name: 'Entrar', exact: true }).click();
+    await otro.getByRole('heading', { name: 'Mesas' }).waitFor({ timeout: 8000 });
+    const baja = await admin('POST', `/restaurantes/${rid}/aparatos/${aparato.id}/baja`);
+    const vuelve = await otro.getByRole('heading', { name: 'Este aparato no está autorizado' }).waitFor({ timeout: 15_000 }).then(() => true, () => false);
+    const sinPin = (await otro.getByRole('button', { name: 'Entrar', exact: true }).count()) === 0;
+    await pagina.goto(`${ORIGEN}/staff/${SLUG}`);
+    const sigue = await pagina.getByRole('heading', { name: 'Mesas' }).waitFor({ timeout: 8000 }).then(() => true, () => false);
+    anotar('F. la baja del aparato con la persona dentro la devuelve al aviso; la otra tablet sigue en las mesas', baja.estado < 300 && vuelve && sinPin && sigue, `baja ${baja.estado}, aviso ${vuelve}, sin PIN ${sinPin}, otra tablet ${sigue}`);
   } catch (error) {
     if (process.env.VERBOSO) console.log(limpio(await pagina.locator('body').innerText().catch(() => '')).slice(0, 1500));
     anotar('guion interrumpido', false, limpio(error.message).split('\n').slice(0, 4).join(' '));
@@ -209,7 +275,7 @@ async function main() {
   }
   const fallos = resultados.filter((r) => !r).length;
   console.log(`${resultados.length - fallos} de ${resultados.length} pasos ok`);
-  process.exit(fallos === 0 && resultados.length === 4 ? 0 : 1);
+  process.exit(fallos === 0 && resultados.length === 6 ? 0 : 1);
 }
 await main().catch((e) => {
   console.error(limpio(e.message));

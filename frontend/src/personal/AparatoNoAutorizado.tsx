@@ -187,7 +187,7 @@ export function AparatoNoAutorizado({ servicio, slug, onAutorizado }: Props) {
         </p>
         <CodigoQr codigo={vista.codigo} />
         <p className={e.texto} role="status">
-          Vence a las {horaDe(vista.venceEn)}. Esta pantalla avanza sola en cuanto lo autorice.
+          El código vence a las {horaDe(vista.venceEn)} y esta pantalla avanza sola en cuanto lo autorice.
         </p>
         {vista.aviso && (
           <p className={estilos.aviso} role="status">

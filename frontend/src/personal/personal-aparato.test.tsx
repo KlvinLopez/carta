@@ -60,7 +60,7 @@ describe('aparato sin autorizar: el aviso con el código (AC-41.1)', () => {
     await sinAutorizar();
     await screen.findByRole('img', { name: /^Código QR de / });
     await vi.waitFor(() => expect(screen.getByRole('heading', { name: 'Este aparato no está autorizado' })).toHaveFocus());
-    expect(document.body.textContent).toMatch(/Vence a las \d{1,2}:\d{2}/);
+    expect(document.body.textContent).toMatch(/vence a las \d{1,2}:\d{2}/);
   });
 
   it('el QR lleva el código tal cual (XXXX-XXXX), nunca una URL', async () => {
