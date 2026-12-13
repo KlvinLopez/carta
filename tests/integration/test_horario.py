@@ -292,3 +292,51 @@ async def test_guardar_con_el_patch_y_entrar_por_la_ruta_sin_refrescar(
     await _patch(cliente, restaurante, {"horario": {"horario": None}})
     abierto = await escanear(cliente, libre, alias="Eva")
     assert abierto.status_code == 200, abierto.text
+
+
+@pytest.mark.parametrize(
+    "horario",
+    [
+        {"dias": {"vie": [{"abre": "18:00", "cierra": "23:00", "cierre": "02:00"}]}},
+        {"dias": {"vie": [{"abre": "18:00", "cierra": "23:00"}]}, "fechas_especiales": []},
+    ],
+)
+async def test_un_campo_de_mas_dentro_del_horario_es_422(
+    cliente: AsyncClient, restaurante: Restaurante, sesion: AsyncSession, horario: dict[str, Any]
+) -> None:
+    """M2: `Horario` y `Tramo` anidados también rechazan lo desconocido al escribir."""
+    antes = dict(restaurante.horarios)
+    respuesta = await _patch(cliente, restaurante, {"horario": {"horario": horario}})
+    assert respuesta.status_code == 422, respuesta.text
+    await sesion.refresh(restaurante)
+    assert dict(restaurante.horarios) == antes
+
+
+async def test_la_lectura_tolera_campos_de_una_version_posterior(
+    cliente: AsyncClient, restaurante: Restaurante, sesion: AsyncSession
+) -> None:
+    """M2: tras un rollback, lo que guardó una versión posterior sigue leyéndose."""
+    restaurante.horarios = {
+        "version": 1,
+        "dias": {"vie": [{"abre": "18:00", "cierra": "02:00", "nota": "x"}]},
+        "fechas_especiales": [],
+    }
+    await sesion.flush()
+    respuesta = await cliente.get(f"{A}/restaurantes/{restaurante.id}")
+    assert respuesta.status_code == 200
+    assert respuesta.json()["horario"]["horario"]["dias"] == {"vie": [NOCHE["dias"]["vie"][0]]}
+    assert entrada.en_horario(
+        restaurante.horarios, "America/Mexico_City", datetime(2026, 12, 5, 7, 30, tzinfo=UTC)
+    )
+
+
+@pytest.mark.parametrize(
+    "zona",
+    ["America/Chihuahua", "America/Ciudad_Juarez", "America/Ojinaga", "America/Matamoros"],
+)
+async def test_las_zonas_de_la_frontera_norte_valen(
+    cliente: AsyncClient, restaurante: Restaurante, zona: str
+) -> None:
+    """M1: la frontera norte sigue el horario de verano de EE. UU."""
+    respuesta = await _patch(cliente, restaurante, {"horario": {"zona_horaria": zona}})
+    assert respuesta.status_code == 200, respuesta.text

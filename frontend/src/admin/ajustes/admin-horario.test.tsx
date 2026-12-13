@@ -12,7 +12,7 @@ import {
 } from '../../mocks/servicioAjustesSimulado';
 import type { Restaurante } from '../armazon/RestauranteActivo';
 import { esquema, validador } from '../gestion/utilesContrato';
-import { borradorDe, cambiosDeHorario, DIAS, erroresDeHorario, type HorarioCambios, type HorarioRestaurante } from './horario';
+import { borradorDe, cambiosDeHorario, cierraDeMadrugada, DIAS, erroresDeHorario, ZONAS, type HorarioCambios, type HorarioRestaurante } from './horario';
 import { PantallaAjustesConServicio } from './PantallaAjustes';
 
 const NOCHE = { abre: '18:00', cierra: '02:00' };
@@ -268,5 +268,68 @@ describe('editor de horario (US-38)', () => {
       await expect(sim.servicio.cambiar('r', { horario: malo })).rejects.toMatchObject({ estado: 422 });
     }
     expect(sim.restaurante().horario).toEqual(SIN_HORARIO);
+  });
+
+  // M1: la frontera norte tiene su zona (sigue el horario de verano de EE. UU.).
+  it('la lista corta incluye las zonas de la frontera norte y distingue a Chihuahua', () => {
+    expect(ZONAS.map((z) => z.id)).toEqual([
+      'America/Mexico_City',
+      'America/Cancun',
+      'America/Chihuahua',
+      'America/Ciudad_Juarez',
+      'America/Ojinaga',
+      'America/Matamoros',
+      'America/Mazatlan',
+      'America/Hermosillo',
+      'America/Tijuana',
+    ]);
+    expect(ZONAS.find((z) => z.id === 'America/Chihuahua')?.nombre).toMatch(/resto del estado/);
+  });
+
+  it('con horario, el selector ofrece las nueve zonas', async () => {
+    const { u } = montar();
+    await u.click(seccion().getByRole('switch', { name: /Horario de atención/ }));
+    const opciones = within(seccion().getByLabelText('Zona horaria')).getAllByRole('option');
+    expect(opciones).toHaveLength(9);
+    expect(opciones.map((o) => (o as HTMLOptionElement).value)).toContain('America/Matamoros');
+  });
+
+  // M2: el cuerpo de entrada no admite campos de más, ni en el horario ni en el tramo.
+  it('el contrato de entrada prohíbe campos de más en el horario y en el tramo', () => {
+    expect(esquema('HorarioEntrada').additionalProperties).toBe(false);
+    expect(esquema('TramoEntrada').additionalProperties).toBe(false);
+    const dias = (esquema('HorarioEntrada').properties['dias'] as { propertyNames: { enum: string[] } }).propertyNames.enum;
+    expect(dias).toEqual(DIAS.map((d) => d.clave));
+  });
+
+  // M3: «cierra de madrugada» sólo con dos horas válidas.
+  it('cierraDeMadrugada es falso si alguna hora no tiene forma HH:MM', () => {
+    const dia = (abre: string, cierra: string) => ({ abierto: true, abre, cierra, extra: [] });
+    expect(cierraDeMadrugada(dia('18:00', '02:00'))).toBe(true);
+    expect(cierraDeMadrugada(dia('13:00', '23:00'))).toBe(false);
+    expect(cierraDeMadrugada(dia('18:00', ''))).toBe(false);
+    expect(cierraDeMadrugada(dia('', '02:00'))).toBe(false);
+    expect(cierraDeMadrugada({ ...dia('18:00', '02:00'), abierto: false })).toBe(false);
+  });
+
+  it('con «Cierra» vacío no dice que cierra de madrugada', async () => {
+    montar(CON_VIERNES);
+    hora('Viernes: cierra', '');
+    expect(seccion().queryByText(/Cierra de madrugada/)).not.toBeInTheDocument();
+  });
+
+  // M4: el foco va al aviso sólo desde «Guardar».
+  it('tras un guardado fallido, apagar el último día no mueve el foco del interruptor al aviso', async () => {
+    const { sim, u } = montar(CON_VIERNES);
+    hora('Viernes: abre', '19:00');
+    sim.fallarUnaVez('cambiar', new ErrorApi(503, 'SERVICIO_NO_DISPONIBLE', 'Sin servicio.'));
+    await u.click(guardarHorario());
+    await seccion().findByText('Sin servicio.');
+    const interruptor = seccion().getByRole('switch', { name: 'Abierto: Viernes' });
+    await u.click(interruptor);
+    const aviso = await seccion().findByText(/Marca al menos un día abierto/);
+    expect(aviso).toBeInTheDocument();
+    expect(interruptor).toHaveFocus();
+    expect(aviso).not.toHaveFocus();
   });
 });
