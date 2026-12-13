@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import type { ServicioOp } from './servicio';
+
 import { validador } from '../admin/gestion/utilesContrato';
 import { crearServicioOpSimulado, idMesa, PIN_SIMULADO, SLUG_SIMULADO } from '../mocks/servicioOpSimulado';
 import { crearServicioOp, esMesasOp } from './servicio';
@@ -71,7 +73,7 @@ describe('cliente de /api/v1/op', () => {
 
   it('un 304 es «sin cambios» y un 401 es un error del dominio', async () => {
     const servicio = (r: Response) => crearServicioOp((async () => r) as unknown as typeof fetch);
-    expect(await servicio(new Response(null, { status: 304 })).mesas('"m1"')).toEqual({ sinCambios: true });
+    expect(await servicio(new Response(null, { status: 304 })).mesas('"m1"')).toEqual({ sinCambios: true, fecha: null });
     const error = { error: { codigo: 'NO_AUTENTICADO', mensaje: 'x', detalles: {}, request_id: 'r' } };
     await expect(servicio(json(error, 401)).mesas(null)).rejects.toMatchObject({ estado: 401, codigo: 'NO_AUTENTICADO' });
     await expect(servicio(new Response('<html>borde</html>', { status: 200 })).mesas(null)).rejects.toMatchObject({ codigo: 'RESPUESTA_INVALIDA' });
@@ -131,5 +133,101 @@ describe('la versión de /op/mesas del mock sigue a la del servidor real (T-3.4)
     // La comanda `b` sigue pendiente: sigue contando.
     await op.servicio.atenderComanda(b.id);
     expect(op.etagMesas()).not.toBe(v5);
+  });
+});
+
+describe('la hora del servidor (cabecera Date) para el semáforo', () => {
+  // @ac AC-30.6
+  it('GET /op/mesas devuelve la hora del servidor, con 200 y con 304; sin cabecera o ilegible, null', async () => {
+    const fecha = 'Sun, 13 Dec 2026 22:00:00 GMT';
+    const con200 = crearServicioOp((async () => json(await crearServicioOpSimulado().servicio.mesas(null).then((r) => (r.sinCambios ? null : r.datos)), 200, { Date: fecha })) as unknown as typeof fetch);
+    expect(await con200.mesas(null)).toMatchObject({ fecha: Date.parse(fecha) });
+    const con304 = crearServicioOp((async () => new Response(null, { status: 304, headers: { Date: fecha } })) as unknown as typeof fetch);
+    expect(await con304.mesas('"m"')).toEqual({ sinCambios: true, fecha: Date.parse(fecha) });
+    const rota = crearServicioOp((async () => new Response(null, { status: 304, headers: { Date: 'no es una fecha' } })) as unknown as typeof fetch);
+    expect(await rota.mesas('"m"')).toEqual({ sinCambios: true, fecha: null });
+    const sin = crearServicioOp((async () => new Response(null, { status: 304 })) as unknown as typeof fetch);
+    expect(await sin.mesas('"m"')).toEqual({ sinCambios: true, fecha: null });
+  });
+});
+
+describe('las 16 acciones sobre la mesa: método, URL y cuerpo exactos', () => {
+  const S = '00000000-0000-4000-8000-0000000f0002';
+  const M = idMesa(2);
+  const X = '00000000-0000-4000-8000-000000110001';
+  const casos: [string, (s: ServicioOp) => Promise<unknown>, string, unknown][] = [
+    ['cerrarCuentasMesa', (s) => s.cerrarCuentasMesa(M, S), `/mesas/${M}/cuentas/cerrar`, { sesion_id: S }],
+    ['mesaLimpia', (s) => s.mesaLimpia(M, S), `/mesas/${M}/limpia`, { sesion_id: S }],
+    ['reabrirMesa', (s) => s.reabrirMesa(M, S), `/mesas/${M}/reabrir`, { sesion_id: S }],
+    ['liberar sin cargos', (s) => s.liberar(M, S, false), `/mesas/${M}/liberar`, { sesion_id: S, con_cargos: false }],
+    ['liberar con cargos', (s) => s.liberar(M, S, true), `/mesas/${M}/liberar`, { sesion_id: S, con_cargos: true }],
+    ['todoBien', (s) => s.todoBien(M, S), `/mesas/${M}/todo-bien`, { sesion_id: S }],
+    ['mandarRonda', (s) => s.mandarRonda(M, S), `/mesas/${M}/mandar-ronda`, { sesion_id: S }],
+    ['cerrar la entrada', (s) => s.cambiarEntrada(M, S, true), `/mesas/${M}/entrada`, { sesion_id: S, cerrada: true }],
+    ['abrir la entrada', (s) => s.cambiarEntrada(M, S, false), `/mesas/${M}/entrada`, { sesion_id: S, cerrada: false }],
+    ['aprobar (sin cuerpo)', (s) => s.aprobar(X), `/solicitudes/${X}/aprobar`, undefined],
+    ['rechazar (sin cuerpo)', (s) => s.rechazar(X), `/solicitudes/${X}/rechazar`, undefined],
+    ['cerrarCuenta', (s) => s.cerrarCuenta(X, S), `/miembros/${X}/cuenta/cerrar`, { sesion_id: S }],
+    ['reabrirCuenta', (s) => s.reabrirCuenta(X, S), `/miembros/${X}/cuenta/reabrir`, { sesion_id: S }],
+    ['validarPago', (s) => s.validarPago(X, S), `/miembros/${X}/pago/validar`, { sesion_id: S }],
+    ['quitar', (s) => s.quitar(X, S), `/miembros/${X}/quitar`, { sesion_id: S }],
+    ['perdioSuLugar', (s) => s.perdioSuLugar(X, S), `/miembros/${X}/flotante`, { sesion_id: S }],
+    ['pasarCuenta', (s) => s.pasarCuenta(X, S, M), `/miembros/${X}/pasar-cuenta`, { sesion_id: S, destino_miembro_id: M }],
+    ['cancelarItem', (s) => s.cancelarItem(X, S), `/items/${X}/cancelar`, { sesion_id: S }],
+  ];
+  it.each(casos)('%s', async (_nombre, llamar, ruta, cuerpo) => {
+    const op = crearServicioOpSimulado();
+    const detalle = await op.servicio.mesa(M);
+    const buscar = vi.fn(async () => json(detalle));
+    await llamar(crearServicioOp(buscar as unknown as typeof fetch));
+    expect(buscar).toHaveBeenCalledTimes(1);
+    const [url, init] = buscar.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe(`/api/v1/op${ruta}`);
+    expect(init.method).toBe('POST');
+    expect(init.credentials).toBe('same-origin');
+    expect(init.body === undefined ? undefined : JSON.parse(String(init.body))).toEqual(cuerpo);
+    expect((init.headers as Record<string, string>).Authorization).toBeUndefined();
+  });
+});
+
+describe('cada respuesta de las acciones del mock cumple MesaDetalleOp', () => {
+  it('las 16 acciones, en un orden que el ciclo admite', async () => {
+    const op = crearServicioOpSimulado({ rol: 'capitan' });
+    const ids = op.abrirMesa(2, [
+      { alias: 'Ana', orden: 'lista', consumo: 14500 },
+      { alias: 'Beto', consumo: 14500 },
+      { alias: 'Carla', consumo: 14500 },
+      { alias: 'Dani' },
+      { alias: 'Eva', consumo: 14500 },
+    ]);
+    op.crearComanda(2);
+    op.crearSolicitud(2, 'Mateo', 'entrada_cerrada', false);
+    op.crearSolicitud(2, 'Lola', 'entrada_cerrada', false);
+    const sesion = op.mesas[1]!.sesion_id!;
+    const s = op.servicio;
+    const ok = (nombre: string, valor: unknown) => {
+      const r = validador('MesaDetalleOp')(valor);
+      expect(r.valido, `${nombre}: ${r.errores}`).toBe(true);
+    };
+    ok('todoBien', await s.todoBien(idMesa(2), sesion));
+    ok('cambiarEntrada', await s.cambiarEntrada(idMesa(2), sesion, true));
+    ok('aprobar', await s.aprobar(op.solicitudes[0]!.id));
+    ok('rechazar', await s.rechazar(op.solicitudes[0]!.id));
+    ok('cancelarItem', await s.cancelarItem(op.comandas[0]!.por_comensal[0]!.items[0]!.item_id, sesion));
+    ok('mandarRonda', await s.mandarRonda(idMesa(2), sesion));
+    ok('quitar', await s.quitar(ids[3]!.id, sesion));
+    ok('pasarCuenta', await s.pasarCuenta(ids[2]!.id, sesion, ids[1]!.id));
+    ok('perdioSuLugar', await s.perdioSuLugar(ids[4]!.id, sesion));
+    ok('cerrarCuenta', await s.cerrarCuenta(ids[0]!.id, sesion));
+    ok('reabrirCuenta', await s.reabrirCuenta(ids[0]!.id, sesion));
+    ok('liberar', await s.liberar(idMesa(2), sesion, true));
+    // Una mesa nueva para el resto.
+    op.abrirMesa(3, [{ alias: 'Ana', consumo: 14500 }, { alias: 'Beto', consumo: 14500 }]);
+    const s3 = op.mesas[2]!.sesion_id!;
+    ok('cerrarCuentasMesa', await s.cerrarCuentasMesa(idMesa(3), s3));
+    ok('reabrirMesa', await s.reabrirMesa(idMesa(3), s3));
+    ok('cerrarCuentasMesa', await s.cerrarCuentasMesa(idMesa(3), s3));
+    for (const m of op.miembros[idMesa(3)]!) ok('validarPago', await s.validarPago(m.id, s3));
+    ok('mesaLimpia', await s.mesaLimpia(idMesa(3), s3));
   });
 });

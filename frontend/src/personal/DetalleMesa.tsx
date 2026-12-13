@@ -21,17 +21,41 @@ interface Props {
 
 type Vista = { fase: 'cargando' } | { fase: 'lista'; detalle: MesaDetalleOp } | { fase: 'no_existe' } | { fase: 'error'; mensaje: string };
 
-/** Lo que espera confirmación en una hoja inferior. */
+/** Lo que espera confirmación en una hoja inferior. Sólo ids: lo vigente se lee de `detalle` en cada render. */
 type Hoja =
-  | { tipo: 'validar'; miembro: MiembroOp }
+  | { tipo: 'validar'; miembroId: string; /** El total que se mostró al tocar: si cambia, se pide tocar de nuevo. */ visto: number }
   | { tipo: 'cerrar_todas' }
   | { tipo: 'limpia' }
-  | { tipo: 'liberar'; conCargos: boolean }
-  | { tipo: 'correcciones'; miembro: MiembroOp }
-  | { tipo: 'quitar'; miembro: MiembroOp }
-  | { tipo: 'perdio'; miembro: MiembroOp }
-  | { tipo: 'pasar'; miembro: MiembroOp }
-  | { tipo: 'cancelar'; itemId: string; nombre: string };
+  | { tipo: 'liberar' }
+  | { tipo: 'correcciones'; miembroId: string }
+  | { tipo: 'quitar'; miembroId: string }
+  | { tipo: 'perdio'; miembroId: string }
+  | { tipo: 'pasar'; miembroId: string }
+  | { tipo: 'cancelar'; itemId: string };
+
+/** ¿Sigue teniendo sentido la hoja con la mesa tal como está ahora? Si no, se cierra con el aviso de «la mesa cambió». */
+function hojaVigente(h: Hoja, d: MesaDetalleOp): boolean {
+  const m = (id: string) => d.miembros.find((x) => x.id === id);
+  switch (h.tipo) {
+    case 'validar':
+      return m(h.miembroId)?.cuenta.estado === 'cuenta_cerrada';
+    case 'cerrar_todas':
+      return d.mesa.estado === 'abierta';
+    case 'limpia':
+      return d.mesa.estado === 'pagada';
+    case 'liberar':
+      return d.mesa.sesion_id !== null;
+    case 'correcciones':
+    case 'quitar':
+    case 'perdio':
+    case 'pasar': {
+      const e = m(h.miembroId)?.cuenta.estado;
+      return e !== undefined && e !== 'retirado' && e !== 'pagada';
+    }
+    case 'cancelar':
+      return d.comandas.some((c) => c.estado === 'abierta' && c.por_comensal.some((p) => p.items.some((i) => i.item_id === h.itemId && i.estado === 'vigente')));
+  }
+}
 
 const ETIQUETA_COMANDA = { abierta: 'Nueva', atendida: 'En cocina', servida: 'Servida', cancelada: 'Cancelada' } as const;
 
@@ -40,11 +64,15 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
   const { mesaId = '', slug = '' } = useParams<{ mesaId: string; slug: string }>();
   const navegar = useNavigate();
   const [vista, setVista] = useState<Vista>({ fase: 'cargando' });
-  const [haciendo, setHaciendo] = useState<string | null>(null);
+  const [haciendo, setHaciendo] = useState<ReadonlySet<string>>(new Set());
+  const enVuelo = useRef(new Set<string>());
+  const [falloLectura, setFalloLectura] = useState(false);
   const [fallo, setFallo] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [hoja, setHoja] = useState<Hoja | null>(null);
   const pedida = useRef(0);
+  /** Cuántas escrituras de `vista` van (lecturas aplicadas y resultados de acciones): una acción que salió antes de la última no pinta lo viejo. */
+  const escrituras = useRef(0);
   const permisos: readonly Permiso[] = piso.mesas?.yo.permisos ?? [];
   const puede = (p: Permiso) => permisos.includes(p);
 
@@ -53,11 +81,16 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
       const mio = ++pedida.current;
       try {
         const detalle = await servicio.mesa(mesaId, signal);
-        if (mio === pedida.current && !signal?.aborted) setVista({ fase: 'lista', detalle });
+        if (mio === pedida.current && !signal?.aborted) {
+          escrituras.current++;
+          setFalloLectura(false);
+          setVista({ fase: 'lista', detalle });
+        }
       } catch (error) {
         if (signal?.aborted || mio !== pedida.current) return;
         if (error instanceof ErrorApi && error.estado === 401) return alNoAutorizado();
         if (error instanceof ErrorApi && error.estado === 404) return setVista({ fase: 'no_existe' });
+        setFalloLectura(true);
         setVista((v) => (v.fase === 'lista' ? v : { fase: 'error', mensaje: clasificarFallo(error).texto }));
       }
     },
@@ -77,10 +110,14 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
    * mensaje del servidor tal cual.
    */
   async function ejecutar(clave: string, hacer: () => Promise<MesaDetalleOp | ComandaOp | LlamadaOp>) {
+    // Una clave a la vez: un doble toque no manda dos peticiones (el estado llega tarde: la guarda es la ref).
+    if (enVuelo.current.has(clave)) return;
+    enVuelo.current.add(clave);
+    setHaciendo(new Set(enVuelo.current));
     setHoja(null);
-    setHaciendo(clave);
     setFallo(null);
     setAviso(null);
+    const salio = escrituras.current;
     let resultado: MesaDetalleOp | ComandaOp | LlamadaOp | null = null;
     try {
       resultado = await hacer();
@@ -90,32 +127,45 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
       if (f.tipo === 'error') setFallo(f.texto);
       else setAviso(f.texto);
     } finally {
-      setHaciendo(null);
+      enVuelo.current.delete(clave);
+      setHaciendo(new Set(enVuelo.current));
     }
-    if (resultado && 'mesa' in resultado) {
-      setVista({ fase: 'lista', detalle: resultado });
-      if (!piso.enLinea()) await piso.recargar();
-      return;
-    }
-    if (resultado) {
-      const hecho = resultado;
-      setVista((v) =>
-        v.fase !== 'lista'
-          ? v
-          : {
-              fase: 'lista',
-              detalle: {
-                ...v.detalle,
-                comandas: v.detalle.comandas.map((c) => (c.id === hecho.id && 'secuencia' in hecho ? hecho : c)),
-                llamadas: v.detalle.llamadas.map((l) => (l.id === hecho.id && !('secuencia' in hecho) ? hecho : l)),
+    // Si desde que salió ya se aplicó una lectura (el canal trajo algo más nuevo), la respuesta de la acción es vieja: se
+    // vuelve a leer en vez de pintarla. Si no, se pinta ya y se invalidan las lecturas que seguían en vuelo.
+    if (resultado && escrituras.current === salio) {
+      escrituras.current++;
+      pedida.current++;
+      if ('mesa' in resultado) setVista({ fase: 'lista', detalle: resultado });
+      else {
+        const hecho = resultado;
+        setVista((v) =>
+          v.fase !== 'lista'
+            ? v
+            : {
+                fase: 'lista',
+                detalle: {
+                  ...v.detalle,
+                  comandas: v.detalle.comandas.map((c) => (c.id === hecho.id && 'secuencia' in hecho ? hecho : c)),
+                  llamadas: v.detalle.llamadas.map((l) => (l.id === hecho.id && !('secuencia' in hecho) ? hecho : l)),
+                },
               },
-            },
-      );
+        );
+      }
       if (!piso.enLinea()) await piso.recargar();
       return;
     }
     await Promise.all([cargar(), piso.recargar()]);
   }
+
+  // La hoja abierta se cierra con el aviso de «la mesa cambió» si lo que confirmaba ya no existe o ya no aplica.
+  const detalleVigente = vista.fase === 'lista' ? vista.detalle : null;
+  const hojaSigue = hoja !== null && detalleVigente !== null && hojaVigente(hoja, detalleVigente);
+  useEffect(() => {
+    if (hoja !== null && detalleVigente !== null && !hojaSigue) {
+      setHoja(null);
+      setAviso('Esta mesa cambió mientras la veías. Ya la actualizamos.');
+    }
+  }, [hoja, detalleVigente, hojaSigue]);
 
   if (vista.fase === 'cargando') return <Cargando texto="Abriendo la mesa…" />;
   const volver = (
@@ -151,8 +201,8 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
   const acciones = {
     cerrar: (m: MiembroOp) => void ejecutar(m.id, sesionActual((s) => servicio.cerrarCuenta(m.id, s))),
     reabrir: (m: MiembroOp) => void ejecutar(m.id, sesionActual((s) => servicio.reabrirCuenta(m.id, s))),
-    validar: (m: MiembroOp) => setHoja({ tipo: 'validar', miembro: m }),
-    correcciones: (m: MiembroOp) => setHoja({ tipo: 'correcciones', miembro: m }),
+    validar: (m: MiembroOp) => setHoja({ tipo: 'validar', miembroId: m.id, visto: m.cuenta.total_a_cobrar_centavos }),
+    correcciones: (m: MiembroOp) => setHoja({ tipo: 'correcciones', miembroId: m.id }),
   };
 
   return (
@@ -174,6 +224,11 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
           {fallo}
         </p>
       )}
+      {falloLectura && (
+        <p className={estilos.estado} role="status">
+          No pudimos actualizar esta mesa. Seguimos intentando.
+        </p>
+      )}
       {aviso && (
         <p className={estilos.estado} role="status">
           {aviso}
@@ -186,11 +241,11 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
             <span>{textoMinutos(minutosDesde(l.creada_en, ahora))}</span>
           </div>
           {l.motivo === 'mesa_por_limpiar' && sesion && puede('mesa_limpia') && mesa.estado === 'pagada' ? (
-            <Boton compacto cargando={haciendo === l.id} onClick={() => setHoja({ tipo: 'limpia' })}>
+            <Boton compacto cargando={haciendo.has(l.id)} onClick={() => setHoja({ tipo: 'limpia' })}>
               Mesa limpia
             </Boton>
           ) : (
-            <Boton compacto cargando={haciendo === l.id} onClick={() => void ejecutar(l.id, () => servicio.atenderLlamada(l.id))}>
+            <Boton compacto cargando={haciendo.has(l.id)} onClick={() => void ejecutar(l.id, () => servicio.atenderLlamada(l.id))}>
               Atender
             </Boton>
           )}
@@ -199,7 +254,7 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
       {sesion && recordatorio && (
         <Tarjeta className={estilos.recordatorio}>
           <strong>Llevan {estatus?.minutos} min sin acciones. ¿Todo bien con la mesa?</strong>
-          <Boton compacto cargando={haciendo === 'todo_bien'} onClick={() => void ejecutar('todo_bien', sesionActual((s) => servicio.todoBien(mesa.id, s)))}>
+          <Boton compacto cargando={haciendo.has('todo_bien')} onClick={() => void ejecutar('todo_bien', sesionActual((s) => servicio.todoBien(mesa.id, s)))}>
             Todo bien con la mesa
           </Boton>
         </Tarjeta>
@@ -217,10 +272,10 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
               </div>
               {puede('resolver_solicitud') && (
                 <div className={estilos.barra}>
-                  <Boton compacto cargando={haciendo === x.id} aria-label={`Aprobar a ${x.alias}`} onClick={() => void ejecutar(x.id, () => servicio.aprobar(x.id))}>
+                  <Boton compacto cargando={haciendo.has(x.id)} aria-label={`Aprobar a ${x.alias}`} onClick={() => void ejecutar(x.id, () => servicio.aprobar(x.id))}>
                     Aprobar
                   </Boton>
-                  <Boton compacto variante="secundario" aria-label={`Rechazar a ${x.alias}`} onClick={() => void ejecutar(x.id, () => servicio.rechazar(x.id))}>
+                  <Boton compacto variante="secundario" cargando={haciendo.has(x.id)} aria-label={`Rechazar a ${x.alias}`} onClick={() => void ejecutar(x.id, () => servicio.rechazar(x.id))}>
                     Rechazar
                   </Boton>
                 </div>
@@ -232,22 +287,22 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
       {sesion && (
         <div className={estilos.barra} role="group" aria-label="Acciones de la mesa">
           {hayListos && (
-            <Boton compacto cargando={haciendo === 'ronda'} onClick={() => void ejecutar('ronda', sesionActual((s) => servicio.mandarRonda(mesa.id, s)))}>
+            <Boton compacto cargando={haciendo.has('ronda')} onClick={() => void ejecutar('ronda', sesionActual((s) => servicio.mandarRonda(mesa.id, s)))}>
               Mandar la ronda
             </Boton>
           )}
           {mesa.estado === 'abierta' && puede('cerrar_cuentas_mesa') && enMesa.length > 0 && (
-            <Boton compacto variante="secundario" onClick={() => setHoja({ tipo: 'cerrar_todas' })}>
+            <Boton compacto variante="secundario" cargando={haciendo.has('cerrar_todas')} onClick={() => setHoja({ tipo: 'cerrar_todas' })}>
               Cerrar todas las cuentas
             </Boton>
           )}
           {mesa.estado === 'cuenta_cerrada' && puede('reabrir') && (
-            <Boton compacto variante="secundario" cargando={haciendo === 'reabrir'} onClick={() => void ejecutar('reabrir', sesionActual((s) => servicio.reabrirMesa(mesa.id, s)))}>
+            <Boton compacto variante="secundario" cargando={haciendo.has('reabrir')} onClick={() => void ejecutar('reabrir', sesionActual((s) => servicio.reabrirMesa(mesa.id, s)))}>
               Reabrir la mesa
             </Boton>
           )}
           {mesa.estado === 'pagada' && puede('mesa_limpia') && (
-            <Boton compacto onClick={() => setHoja({ tipo: 'limpia' })}>
+            <Boton compacto cargando={haciendo.has('limpia')} onClick={() => setHoja({ tipo: 'limpia' })}>
               Mesa limpia
             </Boton>
           )}
@@ -255,14 +310,14 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
             <Boton
               compacto
               variante="fantasma"
-              cargando={haciendo === 'entrada'}
+              cargando={haciendo.has('entrada')}
               onClick={() => void ejecutar('entrada', sesionActual((s) => servicio.cambiarEntrada(mesa.id, s, !mesa.entrada_cerrada)))}
             >
               {mesa.entrada_cerrada ? 'Abrir la entrada' : 'Cerrar la entrada'}
             </Boton>
           )}
           {(!hayCargosSinPagar || puede('liberar_con_cargos')) && (
-            <Boton compacto variante="fantasma" onClick={() => setHoja({ tipo: 'liberar', conCargos: hayCargosSinPagar })}>
+            <Boton compacto variante="fantasma" cargando={haciendo.has('liberar')} onClick={() => setHoja({ tipo: 'liberar' })}>
               {hayCargosSinPagar ? 'Liberar con cargos' : 'Liberar la mesa'}
             </Boton>
           )}
@@ -295,12 +350,12 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
               onAccion={ejecutar}
               servicio={servicio}
               puedeCancelar={puede('cancelar_item') && sesion === c.sesion_id}
-              onCancelar={(itemId, nombre) => setHoja({ tipo: 'cancelar', itemId, nombre })}
+              onCancelar={(itemId) => setHoja({ tipo: 'cancelar', itemId })}
             />
           ))
       )}
       <Hojas
-        hoja={hoja}
+        hoja={hojaSigue ? hoja : null}
         alCerrar={() => setHoja(null)}
         detalle={detalle}
         puede={puede}
@@ -328,20 +383,32 @@ interface PropsHojas {
 
 function Hojas({ hoja, alCerrar, detalle, puede, quedanPidiendo, hayFlotante, servicio, alHacer, abrir }: PropsHojas) {
   const mesa = detalle.mesa;
+  const [totalConfirmado, setTotalConfirmado] = useState<{ id: string; total: number } | null>(null);
   if (!hoja) return null;
+  const miembro = 'miembroId' in hoja ? detalle.miembros.find((x) => x.id === hoja.miembroId) : undefined;
   switch (hoja.tipo) {
     case 'validar': {
-      const c = hoja.miembro.cuenta;
-      const m = hoja.miembro;
+      const m = miembro!;
+      const c = m.cuenta;
+      const total = c.total_a_cobrar_centavos;
+      // El comensal puede cambiar su propina hasta que el personal valide: si el total cambió con la hoja abierta, no se
+      // confirma con el toque que venía en camino; se muestra el total nuevo y se pide tocar de nuevo.
+      const visto = totalConfirmado?.id === m.id ? totalConfirmado.total : hoja.visto;
+      const cambio = visto !== total;
       return (
         <Confirmar
           abierta
           onCerrar={alCerrar}
           titulo={`Validar el pago de ${nombreDe(m)}`}
-          descripcion={`consumo ${pesos(c.consumo_centavos)} · propina ${pesos(c.propina_centavos ?? 0)} · cobrar ${pesos(c.total_a_cobrar_centavos)}`}
-          etiqueta={`Sí, cobré ${pesos(c.total_a_cobrar_centavos)}`}
-          onConfirmar={() => alHacer(m.id, (s) => servicio.validarPago(m.id, s))}
+          descripcion={`consumo ${pesos(c.consumo_centavos)} · propina ${pesos(c.propina_centavos ?? 0)} · cobrar ${pesos(total)}`}
+          etiqueta={cambio ? `Ver el total nuevo (${pesos(total)})` : `Sí, cobré ${pesos(total)}`}
+          onConfirmar={() => (cambio ? setTotalConfirmado({ id: m.id, total }) : alHacer(m.id, (s) => servicio.validarPago(m.id, s)))}
         >
+          {cambio && (
+            <p className={estilos.estado} role="status">
+              La cuenta cambió mientras confirmabas: ahora son {pesos(total)}.
+            </p>
+          )}
           <p className={estilos.nota}>Carta no cobra: sólo registra que ya cobraste. La propina se anota a tu nombre.</p>
         </Confirmar>
       );
@@ -370,60 +437,67 @@ function Hojas({ hoja, alCerrar, detalle, puede, quedanPidiendo, hayFlotante, se
           onConfirmar={() => alHacer('limpia', (s) => servicio.mesaLimpia(mesa.id, s))}
         />
       );
-    case 'liberar':
+    case 'liberar': {
+      const conCargos = detalle.miembros.some((x) => x.cuenta.estado !== 'retirado' && x.cuenta.estado !== 'pagada' && x.cuenta.consumo_centavos > 0);
       return (
         <Confirmar
           abierta
           onCerrar={alCerrar}
-          titulo={hoja.conCargos ? 'Liberar con cargos' : 'Liberar la mesa'}
+          titulo={conCargos ? 'Liberar con cargos' : 'Liberar la mesa'}
           descripcion={
-            hoja.conCargos
+            conCargos
               ? 'Queda anotada como «liberada sin pago verificado»: hay consumo que nadie validó.'
               : 'La mesa no tiene consumo por pagar: se libera y todos salen de ella.'
           }
-          etiqueta={hoja.conCargos ? 'Liberar con cargos' : 'Liberar'}
-          onConfirmar={() => alHacer('liberar', (s) => servicio.liberar(mesa.id, s, hoja.conCargos))}
+          etiqueta={conCargos ? 'Liberar con cargos' : 'Liberar'}
+          onConfirmar={() => alHacer('liberar', (s) => servicio.liberar(mesa.id, s, conCargos))}
         />
       );
-    case 'quitar':
+    }
+    case 'quitar': {
+      const m = miembro!;
       return (
         <Confirmar
           abierta
           onCerrar={alCerrar}
-          titulo={`Quitar a ${nombreDe(hoja.miembro)}`}
+          titulo={`Quitar a ${nombreDe(m)}`}
           descripcion="Sale de la mesa y su teléfono lo sabe. Sólo si no responde por ningún platillo."
           etiqueta="Quitar de la mesa"
-          onConfirmar={() => alHacer(hoja.miembro.id, (s) => servicio.quitar(hoja.miembro.id, s))}
+          onConfirmar={() => alHacer(m.id, (s) => servicio.quitar(m.id, s))}
         />
       );
+    }
     case 'perdio': {
-      const sola = !quedanPidiendo(hoja.miembro.id);
+      const m = miembro!;
+      const sola = !quedanPidiendo(m.id);
       return (
         <Confirmar
           abierta
           onCerrar={alCerrar}
-          titulo={`${nombreDe(hoja.miembro)} perdió su lugar`}
+          titulo={`${nombreDe(m)} perdió su lugar`}
           descripcion="Sale de la mesa y su cuenta queda flotante: sigue debiendo lo que pidió."
           etiqueta="Perdió su lugar"
-          onConfirmar={() => alHacer(hoja.miembro.id, (s) => servicio.perdioSuLugar(hoja.miembro.id, s))}
+          onConfirmar={() => alHacer(m.id, (s) => servicio.perdioSuLugar(m.id, s))}
         >
           {sola && <p className={estilos.nota}>Nadie más sigue pidiendo: su cuenta quedará flotante y sólo se libera con «Liberar con cargos».</p>}
         </Confirmar>
       );
     }
-    case 'cancelar':
+    case 'cancelar': {
+      const nombre = detalle.comandas.flatMap((c) => c.por_comensal.flatMap((p) => p.items)).find((i) => i.item_id === hoja.itemId)?.nombre ?? 'el platillo';
       return (
         <Confirmar
           abierta
           onCerrar={alCerrar}
-          titulo={`Cancelar ${hoja.nombre}`}
+          titulo={`Cancelar ${nombre}`}
           descripcion="Sólo antes de que la cocina empiece. Deja de contar en la cuenta."
           etiqueta="Cancelar el platillo"
           onConfirmar={() => alHacer(hoja.itemId, (s) => servicio.cancelarItem(hoja.itemId, s))}
         />
       );
+    }
     case 'pasar': {
-      const origen = hoja.miembro;
+      const origen = miembro!;
       const destinos = detalle.miembros.filter((m) => m.id !== origen.id && m.cuenta.estado === 'pidiendo');
       return (
         <HojaInferior abierta onCerrar={alCerrar} titulo={`Pasar la cuenta de ${nombreDe(origen)}`} descripcion="Todos sus cargos pasan a quien elijas, sin que tenga que aceptar.">
@@ -445,23 +519,23 @@ function Hojas({ hoja, alCerrar, detalle, puede, quedanPidiendo, hayFlotante, se
       );
     }
     case 'correcciones': {
-      const m = hoja.miembro;
+      const m = miembro!;
       const cargos = m.cuenta.partidas.some((p) => p.estado === 'vigente');
       return (
         <HojaInferior abierta onCerrar={alCerrar} titulo={`Correcciones de ${nombreDe(m)}`} descripcion={cargos ? 'Tiene platillos pedidos.' : 'No tiene platillos pedidos.'}>
           <div className={estilos.hoja}>
             {puede('quitar_comensal') && !cargos && (
-              <Boton ancho variante="secundario" onClick={() => abrir({ tipo: 'quitar', miembro: m })}>
+              <Boton ancho variante="secundario" onClick={() => abrir({ tipo: 'quitar', miembroId: m.id })}>
                 Quitar de la mesa
               </Boton>
             )}
             {puede('pasar_cuenta') && cargos && (
-              <Boton ancho variante="secundario" onClick={() => abrir({ tipo: 'pasar', miembro: m })}>
+              <Boton ancho variante="secundario" onClick={() => abrir({ tipo: 'pasar', miembroId: m.id })}>
                 Pasar la cuenta
               </Boton>
             )}
             {puede('quitar_comensal') && cargos && m.cuenta.estado === 'pidiendo' && (
-              <Boton ancho variante="secundario" onClick={() => abrir({ tipo: 'perdio', miembro: m })}>
+              <Boton ancho variante="secundario" onClick={() => abrir({ tipo: 'perdio', miembroId: m.id })}>
                 Perdió su lugar
               </Boton>
             )}
@@ -478,11 +552,11 @@ function Hojas({ hoja, alCerrar, detalle, puede, quedanPidiendo, hayFlotante, se
 interface PropsComanda {
   comanda: ComandaOp;
   ahora: number;
-  haciendo: string | null;
+  haciendo: ReadonlySet<string>;
   servicio: ServicioOp;
   puedeCancelar: boolean;
   onAccion: (clave: string, hacer: () => Promise<ComandaOp | LlamadaOp | MesaDetalleOp>) => Promise<void>;
-  onCancelar: (itemId: string, nombre: string) => void;
+  onCancelar: (itemId: string) => void;
 }
 
 function Comanda({ comanda, ahora, haciendo, servicio, puedeCancelar, onAccion, onCancelar }: PropsComanda) {
@@ -508,7 +582,7 @@ function Comanda({ comanda, ahora, haciendo, servicio, puedeCancelar, onAccion, 
                 {i.notas && <span className={estilos.nota}> — {i.notas}</span>}
                 {i.estado === 'cancelado_personal' && <span className={estilos.nota}> (cancelado)</span>}
                 {i.estado === 'vigente' && comanda.estado === 'abierta' && puedeCancelar && (
-                  <Boton compacto variante="fantasma" aria-label={`Cancelar ${i.nombre} de ${p.alias}`} onClick={() => onCancelar(i.item_id, i.nombre)}>
+                  <Boton compacto variante="fantasma" aria-label={`Cancelar ${i.nombre} de ${p.alias}`} onClick={() => onCancelar(i.item_id)}>
                     Cancelar
                   </Boton>
                 )}
@@ -519,12 +593,12 @@ function Comanda({ comanda, ahora, haciendo, servicio, puedeCancelar, onAccion, 
       ))}
       <span className={estilos.total}>Total estimado {dinero(comanda.total_estimado)}</span>
       {comanda.estado === 'abierta' && (
-        <Boton ancho cargando={haciendo === comanda.id} onClick={() => void onAccion(comanda.id, () => servicio.atenderComanda(comanda.id))}>
+        <Boton ancho cargando={haciendo.has(comanda.id)} onClick={() => void onAccion(comanda.id, () => servicio.atenderComanda(comanda.id))}>
           Atender
         </Boton>
       )}
       {comanda.estado === 'atendida' && (
-        <Boton ancho variante="secundario" cargando={haciendo === comanda.id} onClick={() => void onAccion(comanda.id, () => servicio.servirComanda(comanda.id))}>
+        <Boton ancho variante="secundario" cargando={haciendo.has(comanda.id)} onClick={() => void onAccion(comanda.id, () => servicio.servirComanda(comanda.id))}>
           Servida
         </Boton>
       )}

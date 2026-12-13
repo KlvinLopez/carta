@@ -56,6 +56,8 @@ export interface OpcionesOpSimulado {
   /** Lo que ya está en el piso al entrar: una comanda abierta por mesa y una llamada pendiente por mesa. */
   sembrar?: { comandas?: number[]; llamadas?: number[] };
   ahora?: () => number;
+  /** La hora del servidor que viaja en la cabecera `Date` de las lecturas; `false` = sin cabecera. Por omisión, `ahora()`. */
+  fechaServidor?: false | (() => number);
 }
 
 export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
@@ -67,6 +69,7 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
   let nLlamada = 10;
   const llamadasHechas: { metodo: MetodoOp; argumentos: unknown[] }[] = [];
   const fallos: Partial<Record<MetodoOp, ErrorApi[]>> = {};
+  const retenidas: Partial<Record<MetodoOp, Promise<void>>> = {};
 
   const personas: PersonalDelRestaurante['personas'] = [
     { id: idPersona(1), nombre: 'Valeria Ruiz' },
@@ -150,7 +153,7 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
     return {
       id: idMiembro(n),
       alias: semilla.alias,
-      color_avatar: 'vino',
+      color_avatar: '#6B2D3E',
       numero_alias: semilla.numeroAlias ?? null,
       orden: semilla.orden ?? (estadoCuenta === 'pidiendo' ? 'armando' : null),
       cuenta: {
@@ -273,19 +276,22 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
     },
     async mesas(etag): Promise<Leida<MesasOp>> {
       await entrar('mesas', etag);
-      if (etag === etagMesas()) return { sinCambios: true };
+      const fecha = opciones.fechaServidor === false ? null : (opciones.fechaServidor ?? ahora)();
+      if (etag === etagMesas()) return { sinCambios: true, fecha };
       mesas.forEach(refrescarMesa);
       return {
         sinCambios: false,
+        fecha,
         etag: etagMesas(),
         datos: { yo: sesion(), ajustes: { amarillo_min: 20, rojo_min: 40, recordatorio_min: 30 }, mesas: structuredClone(mesas) },
       };
     },
     async comandas(etag): Promise<Leida<ComandasOp>> {
       await entrar('comandas', etag);
-      if (etag === etagComandas()) return { sinCambios: true };
+      if (etag === etagComandas()) return { sinCambios: true, fecha: null };
       return {
         sinCambios: false,
+        fecha: null,
         etag: etagComandas(),
         datos: {
           comandas: structuredClone(comandas.filter((c) => c.estado !== 'servida' && c.estado !== 'cancelada')),
@@ -366,7 +372,7 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
     async mesaLimpia(mesaId, sesionId) {
       await entrar('mesaLimpia', mesaId, sesionId);
       const m = mesaDeSesion(mesaId, sesionId);
-      if (m.estado !== 'pagada') throw conflicto('MESA_NO_PAGADA', 'La mesa todavía no está pagada.');
+      if (m.estado !== 'pagada') throw conflicto('MESA_CON_PENDIENTES', 'La mesa todavía no está pagada.');
       cierraLaMesa(m);
       avisar();
       return detalleDe(m);
@@ -633,6 +639,25 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
       if (avisa) avisar();
       return structuredClone(l);
     },
+    /** El comensal cambia su propina declarada (hasta que el personal valide, AC-37.8): el total a cobrar cambia. */
+    cambiarPropina(numero: number, alias: string, centavosDePropina: number) {
+      const mesa = mesas.find((m) => m.numero === numero)!;
+      const x = gente(mesa).find((y) => y.alias === alias)!;
+      x.cuenta.propina_centavos = centavosDePropina;
+      recalcular(x);
+      version += 1;
+    },
+    /** La respuesta de este método llega tarde: la acción ya se aplicó, pero el teléfono no la recibe hasta soltarla. */
+    retener(metodo: MetodoOp): () => void {
+      let soltar = () => {};
+      retenidas[metodo] = new Promise<void>((r) => {
+        soltar = () => {
+          delete retenidas[metodo];
+          r();
+        };
+      });
+      return soltar;
+    },
     /** Cambios de reloj: la última acción de la mesa fue hace `min` minutos. */
     ultimaAccion(numero: number, haceMin: number) {
       mesas.find((m) => m.numero === numero)!.ultima_accion_en = iso(haceMin);
@@ -645,6 +670,17 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
       (fallos[metodo] ??= []).push(error);
     },
   };
+  // Una respuesta lenta: el resultado se toma al terminar la acción y se entrega cuando se suelta la compuerta.
+  for (const clave of Object.keys(servicio) as (keyof ServicioOp)[]) {
+    if (clave === 'abrirLinea') continue;
+    const original = servicio[clave] as (...a: unknown[]) => Promise<unknown>;
+    (servicio as unknown as Record<string, unknown>)[clave] = async (...a: unknown[]) => {
+      const r = await original(...a);
+      const compuerta = retenidas[clave as MetodoOp];
+      if (compuerta) await compuerta;
+      return r;
+    };
+  }
   // Lo que ya estaba al entrar: sin aviso, porque nadie lo estaba escuchando todavía.
   for (const n of opciones.sembrar?.comandas ?? []) api.crearComanda(n, undefined, 3, false);
   for (const n of opciones.sembrar?.llamadas ?? []) api.crearLlamada(n, false);

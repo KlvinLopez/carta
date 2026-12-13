@@ -23,7 +23,9 @@ export type CuentaComensal = components['schemas']['CuentaComensal'];
 export const RUTA_EVENTOS_PERSONAL = '/api/v1/op/eventos';
 
 /** Una lectura con `If-None-Match`: `sinCambios` con 304 (se conserva lo pintado). */
-export type Leida<T> = { sinCambios: true } | { sinCambios: false; datos: T; etag: string | null };
+export type Leida<T> =
+  | { sinCambios: true; fecha: number | null }
+  | { sinCambios: false; datos: T; etag: string | null; fecha: number | null };
 
 /** Lo que la app del personal necesita de `/api/v1/op` (la cookie viaja sola; nunca `Authorization`). */
 export interface ServicioOp {
@@ -137,15 +139,22 @@ const BASE_OP = '/api/v1/op/';
  * envoltura, `Retry-After`, sin `Authorization`) cambiando sólo el prefijo: la cookie `carta_personal` es `HttpOnly`.
  */
 export function crearServicioOp(buscar: typeof fetch = (...args) => fetch(...args)): ServicioOp {
-  const haciaOp: typeof fetch = (entrada, init) => {
+  // La hora del servidor (cabecera `Date` de la última respuesta): con ella el teléfono corrige su reloj sin pedir nada más.
+  let fechaDelServidor: number | null = null;
+  const haciaOp: typeof fetch = async (entrada, init) => {
     const url = String(entrada);
-    return buscar(url.startsWith(BASE_P) ? BASE_OP + url.slice(BASE_P.length) : url, init);
+    const respuesta = await buscar(url.startsWith(BASE_P) ? BASE_OP + url.slice(BASE_P.length) : url, init);
+    const t = Date.parse(respuesta.headers.get('Date') ?? '');
+    fechaDelServidor = Number.isFinite(t) ? t : null;
+    return respuesta;
   };
   const pedir = crearPeticion(haciaOp);
   const id = encodeURIComponent;
   async function leida<T>(ruta: string, valido: (v: unknown) => v is T, etag: string | null, signal?: AbortSignal): Promise<Leida<T>> {
+    fechaDelServidor = null;
     const r = await pedir('GET', ruta, valido, { etag, signal });
-    return r === null ? { sinCambios: true } : { sinCambios: false, datos: r.datos, etag: r.etag };
+    const fecha = fechaDelServidor;
+    return r === null ? { sinCambios: true, fecha } : { sinCambios: false, datos: r.datos, etag: r.etag, fecha };
   }
   const dato = async <T>(metodo: string, ruta: string, valido: (v: unknown) => v is T, cuerpo?: unknown, signal?: AbortSignal) =>
     (await pedir(metodo, ruta, valido, { cuerpo, signal }))!.datos;

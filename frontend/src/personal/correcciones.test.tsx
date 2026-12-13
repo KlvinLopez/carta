@@ -168,3 +168,18 @@ describe('lo que el permiso no da no se muestra', () => {
     }
   });
 });
+
+describe('permisos de las correcciones', () => {
+  // @ac AC-31.10
+  it('sin quitar_comensal no hay «Perdió su lugar» ni «Quitar de la mesa»; con pasar_cuenta sí hay «Pasar la cuenta»', async () => {
+    const { u } = await montarMesa(2, (o) => o.abrirMesa(2, [{ alias: 'Dani', consumo: 14500 }, { alias: 'Ana' }, { alias: 'Eva' }]), { permisos: ['pasar_cuenta'] });
+    await u.click(screen.getByRole('button', { name: 'Correcciones de Dani' }));
+    expect(await screen.findByRole('button', { name: 'Pasar la cuenta' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Perdió su lugar' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Quitar de la mesa' })).not.toBeInTheDocument();
+    await u.keyboard('{Escape}');
+    await u.click(await screen.findByRole('button', { name: 'Correcciones de Eva' }));
+    await screen.findByText('No tiene platillos pedidos.');
+    expect(screen.queryByRole('button', { name: 'Quitar de la mesa' })).not.toBeInTheDocument();
+  });
+});

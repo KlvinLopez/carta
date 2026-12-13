@@ -1,8 +1,8 @@
-import { within } from '@testing-library/react';
+import { cleanup, fireEvent, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ErrorApi } from '../compartido/http';
-import { idMesa } from '../mocks/servicioOpSimulado';
+import { idMesa, type OpSimulado } from '../mocks/servicioOpSimulado';
 import { avanzar, entrarConPin, montar, montarMesa, screen } from './utilesPrueba';
 
 beforeEach(() => {
@@ -293,5 +293,201 @@ describe('cambiar de persona en una tablet compartida', () => {
     await u.click(screen.getByRole('button', { name: 'Validar el pago de Ana' }));
     await u.click(await screen.findByRole('button', { name: 'Sí, cobré $480.00' }));
     await vi.waitFor(() => expect(screen.getByLabelText('Comensal Ana')).toHaveTextContent('Pagada · Valeria Ruiz'));
+  });
+});
+
+describe('el semáforo con la hora del servidor', () => {
+  const MIN = 60_000;
+  // @ac AC-30.6
+  it('con el teléfono 45 min adelantado o atrasado, 10 min sin acciones siguen siendo verde con «10 min»', async () => {
+    for (const desfase of [45 * MIN, -45 * MIN]) {
+      const { op, u } = await montar({ ahora: () => Date.now() - desfase, preparar: (o) => (o.abrirMesa(2, CUATRO), o.ultimaAccion(2, 10)) });
+      expect(within(tarjeta(2)).getByText('10 min sin acciones')).toHaveAttribute('data-estatus', 'verde');
+      expect(op.cuantas('mesas')).toBeGreaterThan(0);
+      void u;
+      cleanup();
+    }
+  });
+
+  // @ac AC-30.6
+  it('sin cabecera Date se queda como hoy: el reloj del teléfono manda', async () => {
+    await montar({ ahora: () => Date.now() - 45 * MIN, fechaServidor: false, preparar: (o) => (o.abrirMesa(2, CUATRO), o.ultimaAccion(2, 10)) });
+    expect(within(tarjeta(2)).getByText(/^55 min sin acciones/)).toHaveAttribute('data-estatus', 'rojo');
+  });
+});
+
+describe('la importe a cobrar con la hoja de validar abierta', () => {
+  const sembrar = (o: OpSimulado) =>
+    o.abrirMesa(2, [
+      { alias: 'Ana', cuenta: 'cuenta_cerrada', consumo: 10000, propina: 1000 },
+      { alias: 'Beto', cuenta: 'cuenta_cerrada', consumo: 5000 },
+    ]);
+
+  // @ac AC-37.8
+  it('si el comensal cambia su propina con la hoja abierta, la etiqueta y la descripción dicen el total nuevo y no confirma al primer toque', async () => {
+    const { op, u } = await montarMesa(2, sembrar);
+    await u.click(screen.getByRole('button', { name: 'Validar el pago de Ana' }));
+    expect(await screen.findByRole('button', { name: 'Sí, cobré $110.00' })).toBeInTheDocument();
+    op.cambiarPropina(2, 'Ana', 5000);
+    op.linea.avisar();
+    expect(await screen.findByText('La cuenta cambió mientras confirmabas: ahora son $150.00.')).toHaveAttribute('role', 'status');
+    expect(screen.getByText(/cobrar \$150\.00/, { selector: '[id]' })).toBeInTheDocument();
+    // El toque que venía en camino no valida: sólo muestra el total nuevo.
+    await u.click(screen.getByRole('button', { name: 'Ver el total nuevo ($150.00)' }));
+    expect(op.cuantas('validarPago')).toBe(0);
+    await u.click(await screen.findByRole('button', { name: 'Sí, cobré $150.00' }));
+    await vi.waitFor(() => expect(op.cuantas('validarPago')).toBe(1));
+  });
+
+  // @ac AC-37.7
+  it('si otra persona valida ese pago con la hoja abierta, la hoja se cierra y avisa que la mesa cambió', async () => {
+    const { op, u } = await montarMesa(2, sembrar);
+    await u.click(screen.getByRole('button', { name: 'Validar el pago de Ana' }));
+    await screen.findByRole('button', { name: 'Sí, cobré $110.00' });
+    const ana = op.miembros[idMesa(2)]![0]!;
+    await op.servicio.validarPago(ana.id, op.mesas[1]!.sesion_id!);
+    op.linea.avisar();
+    expect(await screen.findByText(/Esta mesa cambió mientras la veías/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Sí, cobré/ })).not.toBeInTheDocument();
+  });
+
+  // @ac AC-37.6
+  it('«cobrar» es el del servidor, aunque no sea consumo + propina', async () => {
+    const { op, u } = await montarMesa(2, (o) => {
+      sembrar(o);
+      o.miembros[idMesa(2)]![0]!.cuenta.total_a_cobrar_centavos = 12345;
+    });
+    void op;
+    expect(screen.getByLabelText('Comensal Ana')).toHaveTextContent('consumo $100.00 · propina $10.00 · cobrar $123.45');
+    await u.click(screen.getByRole('button', { name: 'Validar el pago de Ana' }));
+    expect(await screen.findByRole('button', { name: 'Sí, cobré $123.45' })).toBeInTheDocument();
+  });
+});
+
+describe('respuestas lentas, doble toque y acciones a la vez', () => {
+  // @ac AC-29.4
+  it('la respuesta lenta de una acción no pisa lo que el canal trajo después', async () => {
+    const { op, u } = await montarMesa(2, (o) => o.abrirMesa(2, CUATRO), { rol: 'capitan' });
+    const soltar = op.retener('cambiarEntrada');
+    await u.click(screen.getByRole('button', { name: 'Cerrar la entrada' }));
+    await vi.waitFor(() => expect(op.cuantas('cambiarEntrada')).toBe(1));
+    op.crearComanda(2);
+    expect(await screen.findByLabelText('Comanda 1')).toBeInTheDocument();
+    soltar();
+    await avanzar(300);
+    // La respuesta vieja (sin la comanda) no la borra del detalle.
+    expect(screen.getByLabelText('Comanda 1')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Abrir la entrada' })).toBeInTheDocument();
+  });
+
+  // @ac AC-29.4
+  it('se pinta la mesa que responde la acción sin esperar al canal, y una lectura vieja no la pisa', async () => {
+    const { op, u } = await montarMesa(2, (o) => o.abrirMesa(2, CUATRO), { rol: 'capitan' });
+    const soltar = op.retener('mesa');
+    op.crearComanda(2);
+    await vi.waitFor(() => expect(op.cuantas('mesa')).toBeGreaterThan(1));
+    await u.click(screen.getByRole('button', { name: 'Cerrar la entrada' }));
+    // La recarga sigue retenida y la respuesta de la acción ya se ve.
+    expect(await screen.findByRole('button', { name: 'Abrir la entrada' })).toBeInTheDocument();
+    soltar();
+    await avanzar(300);
+    expect(screen.getByRole('button', { name: 'Abrir la entrada' })).toBeInTheDocument();
+  });
+
+  // @ac AC-33.8
+  it('dos toques en «Rechazar» mandan una sola petición', async () => {
+    const { op } = await montarMesa(2, (o) => {
+      o.abrirMesa(2, CUATRO);
+      o.crearSolicitud(2, 'Mateo', 'entrada_cerrada', false);
+    });
+    // Las relecturas del detalle quedan retenidas: la pantalla no cambia mientras la respuesta vuela.
+    const soltarLectura = op.retener('mesa');
+    const soltar = op.retener('rechazar');
+    const boton = screen.getByRole('button', { name: 'Rechazar a Mateo' });
+    // Tres toques seguidos, sin dejar que React repinte entre ellos: la guarda es la de la ref, no la del botón.
+    fireEvent.click(boton);
+    fireEvent.click(boton);
+    fireEvent.click(boton);
+    await vi.waitFor(() => expect(op.cuantas('rechazar')).toBe(1));
+    expect(screen.getByRole('button', { name: 'Aprobar a Mateo' })).toBeDisabled();
+    soltar();
+    soltarLectura();
+    await vi.waitFor(() => expect(screen.queryByRole('button', { name: 'Rechazar a Mateo' })).not.toBeInTheDocument());
+    expect(op.cuantas('rechazar')).toBe(1);
+  });
+
+  // @ac AC-30.7
+  it('dos acciones distintas en vuelo conservan cada una su indicador hasta que termina la suya', async () => {
+    const { op, u } = await montarMesa(
+      2,
+      (o) => {
+        o.abrirMesa(2, CUATRO);
+        o.crearSolicitud(2, 'Mateo', 'entrada_cerrada', false);
+      },
+      { rol: 'capitan' },
+    );
+    const soltarLectura = op.retener('mesa');
+    const soltarAprobar = op.retener('aprobar');
+    const soltarEntrada = op.retener('cambiarEntrada');
+    await u.click(screen.getByRole('button', { name: 'Aprobar a Mateo' }));
+    await u.click(screen.getByRole('button', { name: 'Cerrar la entrada' }));
+    expect(screen.getByRole('button', { name: 'Aprobar a Mateo' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Cerrar la entrada' })).toBeDisabled();
+    soltarAprobar();
+    // La primera terminó (su respuesta se pinta: Mateo ya es comensal); la segunda sigue marcada como en vuelo.
+    await vi.waitFor(() => expect(screen.queryByRole('button', { name: 'Aprobar a Mateo' })).not.toBeInTheDocument());
+    expect(screen.getByRole('button', { name: 'Cerrar la entrada' })).toBeDisabled();
+    soltarEntrada();
+    soltarLectura();
+    await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Abrir la entrada' })).toBeEnabled());
+  });
+
+  it('una lectura que falla deja una línea discreta en el detalle y se va con la siguiente buena', async () => {
+    const { op } = await montarMesa(2, (o) => o.abrirMesa(2, CUATRO));
+    op.fallarSiguiente('mesa', new ErrorApi(500, 'ERROR_INTERNO', 'x'));
+    op.crearComanda(2);
+    expect(await screen.findByText('No pudimos actualizar esta mesa. Seguimos intentando.')).toBeInTheDocument();
+    op.crearComanda(2, [{ nombre: 'Flan de cajeta', cantidad: 1 }]);
+    await vi.waitFor(() => expect(screen.queryByText('No pudimos actualizar esta mesa. Seguimos intentando.')).not.toBeInTheDocument());
+  });
+});
+
+describe('textos de la lista y el detalle', () => {
+  // @ac AC-30.7
+  it('con 31 min la tarjeta de la lista pregunta «¿todo bien?»', async () => {
+    await montar({ preparar: (o) => (o.abrirMesa(2, CUATRO), o.ultimaAccion(2, 31)) });
+    expect(tarjeta(2)).toHaveTextContent('31 min sin acciones · ¿todo bien?');
+  });
+
+  // @ac AC-28.1
+  it('el encabezado de los comensales del detalle dice «N de M listos»', async () => {
+    await montarMesa(2, (o) => o.abrirMesa(2, CUATRO));
+    expect(screen.getByRole('heading', { name: 'Comensales · 2 de 3 listos' })).toBeInTheDocument();
+  });
+
+  // @ac AC-29.13
+  it('con el aviso de la mesa por limpiar y la mesa aún sin pagar no se ofrece «Mesa limpia»', async () => {
+    await montarMesa(2, (o) => {
+      o.abrirMesa(2, [{ alias: 'Ana', consumo: 14500 }]);
+      o.avisarMesaPorLimpiar(2, false);
+    });
+    expect(await screen.findByText('Mesa 2: alguien quiere sentarse. Márcala limpia')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Mesa limpia' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Atender' })).toBeInTheDocument();
+  });
+
+  // @ac AC-33.8
+  it('sin resolver_solicitud no hay «Aprobar» ni «Rechazar»', async () => {
+    await montarMesa(
+      2,
+      (o) => {
+        o.abrirMesa(2, CUATRO);
+        o.crearSolicitud(2, 'Mateo', 'entrada_cerrada', false);
+      },
+      { permisos: ['marcar_agotado'] },
+    );
+    expect(screen.getByText('Mateo')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Aprobar/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Rechazar/ })).not.toBeInTheDocument();
   });
 });

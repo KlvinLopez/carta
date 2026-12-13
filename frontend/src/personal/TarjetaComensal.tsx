@@ -40,14 +40,14 @@ interface Props {
   miembro: MiembroOp;
   puede: (p: Permiso) => boolean;
   acciones: AccionesComensal;
-  haciendo: string | null;
+  haciendo: ReadonlySet<string>;
 }
 
 /** Un comensal: su estado, su cuenta (consumo, propina declarada y total a cobrar, AC-37.6) y lo que el permiso deja. */
 export function TarjetaComensal({ miembro: m, puede, acciones, haciendo }: Props) {
   const c = m.cuenta;
   const verCuenta = c.estado !== 'retirado' && (c.consumo_centavos > 0 || c.estado === 'cuenta_cerrada' || c.estado === 'pagada');
-  const ocupado = haciendo === m.id;
+  const ocupado = haciendo.has(m.id);
   return (
     <Tarjeta className={estilos.cuenta} aria-label={`Comensal ${nombreDe(m)}`}>
       <div className={estilos.cuentaCabeza}>
