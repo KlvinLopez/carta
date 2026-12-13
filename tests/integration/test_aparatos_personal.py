@@ -56,6 +56,8 @@ from app.services import comanda as servicio_comanda
 from tests import auth_pruebas, fabricas
 from tests.aparato_pruebas import SIN_APARATO, autorizar, galleta
 from tests.avisos_pruebas import LineaCruda, escucha_en_proceso
+from tests.borde import activar as activar_borde
+from tests.borde import via_borde
 from tests.ciclo_pruebas import mesa_con_ronda
 from tests.conftest import Fabrica
 from tests.integration.test_auth_admin import rutas_api
@@ -97,12 +99,12 @@ async def _dueno(sesion: AsyncSession, restaurante: Restaurante) -> dict[str, st
 
 
 async def _pedir_codigo(
-    cliente: AsyncClient, slug: str, *cookies: str
+    cliente: AsyncClient, slug: str, *cookies: str, ip: str | None = None
 ) -> tuple[Response, str | None]:
-    """`POST /op/aparatos/codigo`; devuelve la respuesta y la cookie de espera."""
-    respuesta = await cliente.post(
-        f"{OP}/aparatos/codigo", json={"slug": slug}, headers=_cookie(*cookies)
-    )
+    """`POST /op/aparatos/codigo`; devuelve la respuesta y la cookie de espera. Con `ip`, «por
+    Cloudflare» (la prueba activa antes el borde con `activar_borde`)."""
+    cabeceras = {**_cookie(*cookies), **(via_borde(ip) if ip else {})}
+    respuesta = await cliente.post(f"{OP}/aparatos/codigo", json={"slug": slug}, headers=cabeceras)
     galletas = _galletas(respuesta)
     espera = galletas[COOKIE_CODIGO_APARATO].value if COOKIE_CODIGO_APARATO in galletas else None
     return respuesta, espera
@@ -408,8 +410,10 @@ async def test_el_aparato_pide_un_codigo_y_pasa_solo_a_la_lista_de_nombres(
     )
     assert nombres.status_code == 200
     assert [p["nombre"] for p in nombres.json()["personas"]] == ["Marisol"]
-    # La credencial se entrega una sola vez.
-    assert (await _consultar(cliente, espera)).status_code == 410
+    # Dentro del margen se puede recoger otra vez (respuesta perdida): la misma credencial.
+    otra_vez = await _consultar(cliente, espera)
+    assert otra_vez.status_code == 200
+    assert _galletas(otra_vez)[COOKIE_APARATO].value == aparato.value
     _ = marisol
 
 
@@ -487,15 +491,19 @@ async def test_pedir_otro_codigo_vence_el_anterior_y_uno_ya_autorizado_no_pide(
 
 @pytest.mark.ac("AC-41.8")
 async def test_topes_de_codigos_pendientes_y_de_aparatos(
-    cliente: AsyncClient, sesion: AsyncSession, restaurante: Restaurante
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    restaurante: Restaurante,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    activar_borde(monkeypatch)
     dueno = await _dueno(sesion, restaurante)
     codigos = []
-    for _ in range(aparatos.MAX_PENDIENTES):
-        pedido, _ = await _pedir_codigo(cliente, restaurante.slug)
+    for i in range(aparatos.MAX_PENDIENTES):  # desde 10 redes distintas: el tope del restaurante
+        pedido, _ = await _pedir_codigo(cliente, restaurante.slug, ip=f"203.0.113.{i + 1}")
         assert pedido.status_code == 201
         codigos.append(pedido.json()["codigo"])
-    lleno, espera = await _pedir_codigo(cliente, restaurante.slug)
+    lleno, espera = await _pedir_codigo(cliente, restaurante.slug, ip="198.51.100.1")
     assert lleno.status_code == 409 and espera is None
     assert _sin_id(lleno)["codigo"] == "DEMASIADOS_CODIGOS"
     assert "dueño" in _sin_id(lleno)["mensaje"]
@@ -529,7 +537,7 @@ RUTAS_DEL_DUENO = sorted(
 
 
 def test_las_rutas_del_dueno_salen_de_la_app() -> None:
-    assert len(RUTAS_DEL_DUENO) == 4
+    assert len(RUTAS_DEL_DUENO) == 5
 
 
 @pytest.mark.ac("AC-41.10")
@@ -922,7 +930,12 @@ async def test_autorizarlo_en_otro_restaurante_le_quita_el_primero(
     assert (await cliente.get(f"{OP}/mesas", headers=en_ceiba)).status_code == 200
     aprobado = await _aprobar(cliente, otro, dueno_otro, pedido.json()["codigo"], "Luis")
     assert aprobado.status_code == 201
-    # Ya no entra a La Ceiba desde ese teléfono, y Doña Lupe deja de verlo.
+    # Aprobar no basta (ronda de la maestra, B2): hasta recoger la credencial nueva, sigue
+    # valiendo en La Ceiba.
+    assert (await cliente.get(f"{OP}/mesas", headers=en_ceiba)).status_code == 200
+    listo = await _consultar(cliente, espera)
+    assert listo.status_code == 200
+    # Al recogerla, ya no entra a La Ceiba desde ese teléfono, y Doña Lupe deja de verlo.
     assert (await cliente.get(f"{OP}/mesas", headers=en_ceiba)).status_code == 403
     lista = await cliente.get(f"{A}/restaurantes/{ceiba.id}/aparatos", headers=lupe)
     assert lista.json()["aparatos"] == []
@@ -932,8 +945,7 @@ async def test_autorizarlo_en_otro_restaurante_le_quita_el_primero(
         .execution_options(populate_existing=True)
     )
     assert viejo is not None and (viejo.activo, viejo.motivo_baja) == (False, "otro_restaurante")
-    # El teléfono recoge su nueva credencial y opera el otro restaurante.
-    listo = await _consultar(cliente, espera)
+    # Con su nueva credencial opera el otro restaurante.
     nuevo = _galletas(listo)[COOKIE_APARATO].value
     assert (
         await cliente.get(f"{OP}/personal/{otro.slug}", headers=_cookie(galleta(nuevo)))
@@ -1058,3 +1070,223 @@ async def test_los_codigos_vencidos_se_purgan_tras_un_dia(
     )
     assert list(quedan.all()) == [reciente.credencial.id]
     assert await sesion.get(AparatoPersonal, aparato.id) is not None
+
+
+# ---------------------------------------------------------------------------
+# Ronda de la maestra: B1 (tope por IP y descartar), B2 (entrega), B3 (inmutable), C1
+# ---------------------------------------------------------------------------
+
+
+async def _pendientes(sesion: AsyncSession, restaurante: Restaurante) -> int:
+    return int(
+        await sesion.scalar(
+            text(
+                "SELECT count(*) FROM codigo_aparato WHERE restaurante_id = :r "
+                "AND aprobado_en IS NULL AND vence_en > clock_timestamp()"
+            ),
+            {"r": restaurante.id},
+        )
+        or 0
+    )
+
+
+@pytest.mark.ac("AC-41.8")
+async def test_una_red_no_llena_los_pendientes_del_restaurante(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    restaurante: Restaurante,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """B1 (a): 3 pendientes por IP; la cuarta petición sin cookie de la misma red, el mismo 409
+    sin crear nada. Otras redes siguen hasta el tope de 10, y recargar no acumula."""
+    activar_borde(monkeypatch)
+    for _ in range(aparatos.MAX_PENDIENTES_POR_IP):
+        assert (await _pedir_codigo(cliente, restaurante.slug, ip="203.0.113.9"))[
+            0
+        ].status_code == 201
+    cuarta, espera = await _pedir_codigo(cliente, restaurante.slug, ip="203.0.113.9")
+    assert cuarta.status_code == 409 and espera is None
+    assert _sin_id(cuarta)["codigo"] == "DEMASIADOS_CODIGOS"
+    assert await _pendientes(sesion, restaurante) == 3
+    # Otras dos redes llenan hasta 9; una cuarta red pone el 10.º y el siguiente ya no cabe.
+    for ip in ("203.0.113.10", "203.0.113.11"):
+        for _ in range(aparatos.MAX_PENDIENTES_POR_IP):
+            assert (await _pedir_codigo(cliente, restaurante.slug, ip=ip))[0].status_code == 201
+    assert (await _pedir_codigo(cliente, restaurante.slug, ip="203.0.113.12"))[0].status_code == 201
+    lleno, _ = await _pedir_codigo(cliente, restaurante.slug, ip="203.0.113.13")
+    assert lleno.status_code == 409
+    assert _sin_id(lleno) == _sin_id(cuarta)
+    assert await _pendientes(sesion, restaurante) == aparatos.MAX_PENDIENTES
+
+
+@pytest.mark.ac("AC-41.8")
+async def test_el_mismo_navegador_recargando_no_acumula(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    restaurante: Restaurante,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    activar_borde(monkeypatch)
+    _, espera = await _pedir_codigo(cliente, restaurante.slug, ip="203.0.113.20")
+    for _ in range(6):
+        pedido, espera = await _pedir_codigo(
+            cliente, restaurante.slug, f"{COOKIE_CODIGO_APARATO}={espera}", ip="203.0.113.20"
+        )
+        assert pedido.status_code == 201
+    assert await _pendientes(sesion, restaurante) == 1
+
+
+@pytest.mark.ac("AC-41.8")
+async def test_el_dueno_descarta_los_pendientes(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    restaurante: Restaurante,
+    fabrica_operador: Fabrica,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """B1 (b): la lista dice cuántos esperan; descartar los vence (204) y el aparato que
+    esperaba recibe 410 en su siguiente pregunta. Un gerente recibe 404 y no descarta nada."""
+    activar_borde(monkeypatch)
+    dueno = await _dueno(sesion, restaurante)
+    esperas = []
+    for i in range(4):
+        _, espera = await _pedir_codigo(cliente, restaurante.slug, ip=f"203.0.113.{30 + i}")
+        esperas.append(espera)
+    lista = await cliente.get(f"{A}/restaurantes/{restaurante.id}/aparatos", headers=dueno)
+    assert lista.json()["pendientes"] == 4
+    url = f"{A}/restaurantes/{restaurante.id}/aparatos/codigos/descartar"
+    gerente = await fabrica_operador(restaurante, rol=RolOperador.gerente)
+    usuario = await sesion.get(Usuario, gerente.usuario_id)
+    assert usuario is not None
+    ajeno = await cliente.post(url, headers=auth_pruebas.cabecera_de(usuario.firebase_uid))
+    assert ajeno.status_code == 404
+    assert await _pendientes(sesion, restaurante) == 4
+    descartado = await cliente.post(url, headers=dueno)
+    assert descartado.status_code == 204
+    assert await _pendientes(sesion, restaurante) == 0
+    for espera in esperas:
+        assert (await _consultar(cliente, espera)).status_code == 410
+    lista = await cliente.get(f"{A}/restaurantes/{restaurante.id}/aparatos", headers=dueno)
+    assert lista.json()["pendientes"] == 0
+    # Y se puede volver a pedir.
+    assert (await _pedir_codigo(cliente, restaurante.slug, ip="203.0.113.30"))[0].status_code == 201
+
+
+@pytest.mark.ac("AC-41.12")
+async def test_un_aparato_que_no_recoge_su_credencial_no_queda_fuera_de_los_dos(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    restaurante: Restaurante,
+    fabrica_restaurante: Fabrica,
+    fabrica_personal: Fabrica,
+) -> None:
+    """B2: aprobado en el otro restaurante y nunca recogido: sigue valiendo en el primero; tras
+    el margen, el aparato del otro queda de baja (`sin_recoger`), deja de contar y de salir en
+    el panel, y preguntar da 410."""
+    ceiba, otro = restaurante, await fabrica_restaurante()
+    lupe = await _dueno(sesion, ceiba)
+    dueno_otro = await _dueno(sesion, otro)
+    luis = await fabrica_personal(ceiba, nombre="Luis")
+    telefono = await _autorizar_por_codigo(cliente, ceiba, lupe, "Teléfono de Luis")
+    en_ceiba = _cookie(f"{COOKIE_PERSONAL}={await token_de(sesion, luis)}", galleta(telefono))
+    pedido, espera = await _pedir_codigo(cliente, otro.slug, galleta(telefono))
+    assert (
+        await _aprobar(cliente, otro, dueno_otro, pedido.json()["codigo"], "L")
+    ).status_code == 201
+    assert (await cliente.get(f"{OP}/mesas", headers=en_ceiba)).status_code == 200
+    en_otro = await cliente.get(f"{A}/restaurantes/{otro.id}/aparatos", headers=dueno_otro)
+    assert len(en_otro.json()["aparatos"]) == 1  # recién autorizado, todavía sin recoger
+    await sesion.execute(
+        text(
+            "UPDATE codigo_aparato SET creado_en = creado_en - interval '1 hour', "
+            "vence_en = vence_en - interval '1 hour', "
+            "aprobado_en = clock_timestamp() - interval '11 minutes' "
+            "WHERE restaurante_id = :r AND aprobado_en IS NOT NULL"
+        ),
+        {"r": otro.id},
+    )
+    await sesion.commit()
+    assert (await _consultar(cliente, espera)).status_code == 410
+    assert await aparatos.dar_de_baja_sin_recoger(sesion) == 1
+    fantasma = await sesion.scalar(
+        select(AparatoPersonal)
+        .where(AparatoPersonal.restaurante_id == otro.id)
+        .execution_options(populate_existing=True)
+    )
+    assert fantasma is not None
+    assert (fantasma.activo, fantasma.motivo_baja) == (False, "sin_recoger")
+    en_otro = await cliente.get(f"{A}/restaurantes/{otro.id}/aparatos", headers=dueno_otro)
+    assert en_otro.json()["aparatos"] == []
+    # El primero sigue valiendo, y otra pasada no toca nada.
+    assert (await cliente.get(f"{OP}/mesas", headers=en_ceiba)).status_code == 200
+    assert await aparatos.dar_de_baja_sin_recoger(sesion) == 0
+
+
+@pytest.mark.ac("AC-41.2")
+async def test_recoger_la_credencial_se_repite_dentro_del_margen(
+    cliente: AsyncClient, sesion: AsyncSession, restaurante: Restaurante
+) -> None:
+    dueno = await _dueno(sesion, restaurante)
+    pedido, espera = await _pedir_codigo(cliente, restaurante.slug)
+    assert (
+        await _aprobar(cliente, restaurante, dueno, pedido.json()["codigo"], "T")
+    ).status_code == 201
+    primera = _galletas(await _consultar(cliente, espera))[COOKIE_APARATO].value
+    segunda = _galletas(await _consultar(cliente, espera))[COOKIE_APARATO].value
+    assert primera == segunda
+    await sesion.execute(
+        text(
+            "UPDATE codigo_aparato SET creado_en = creado_en - interval '1 hour', "
+            "vence_en = vence_en - interval '1 hour', "
+            "aprobado_en = clock_timestamp() - interval '10 minutes' "
+            "WHERE restaurante_id = :r"
+        ),
+        {"r": restaurante.id},
+    )
+    await sesion.commit()
+    assert (await _consultar(cliente, espera)).status_code == 410
+    # Ya recogida, no se da de baja por «sin recoger».
+    assert await aparatos.dar_de_baja_sin_recoger(sesion) == 0
+    assert (
+        await cliente.get(f"{OP}/personal/{restaurante.slug}", headers=_cookie(galleta(primera)))
+    ).status_code == 200
+
+
+@pytest.mark.parametrize("tabla", ["aparato_personal", "codigo_aparato"])
+async def test_ni_un_aparato_ni_su_codigo_cambian_de_restaurante(
+    sesion: AsyncSession, restaurante: Restaurante, fabrica_restaurante: Fabrica, tabla: str
+) -> None:
+    """B3 (INV-10): `restaurante_id` es inmutable en las dos tablas."""
+    from sqlalchemy.exc import DBAPIError
+
+    otro = await fabrica_restaurante()
+    if tabla == "aparato_personal":
+        fila_id = (await autorizar(sesion, restaurante.id))[0].id
+    else:
+        fila_id = (await aparatos.pedir_codigo(sesion, restaurante, None, None)).credencial.id
+    with pytest.raises(DBAPIError, match="no puede cambiar de restaurante"):
+        async with sesion.begin_nested():
+            await sesion.execute(
+                text(f"UPDATE {tabla} SET restaurante_id = :r WHERE id = :i"),  # noqa: S608
+                {"r": otro.id, "i": fila_id},
+            )
+
+
+async def test_un_restaurante_inactivo_no_aprueba(
+    cliente: AsyncClient, sesion: AsyncSession, restaurante: Restaurante
+) -> None:
+    """C1: el código se pidió con el restaurante activo; al aprobarlo ya no lo está."""
+    dueno = await _dueno(sesion, restaurante)
+    pedido, _ = await _pedir_codigo(cliente, restaurante.slug)
+    await sesion.execute(
+        text("UPDATE restaurante SET activo = false WHERE id = :r"), {"r": restaurante.id}
+    )
+    await sesion.commit()
+    respuesta = await _aprobar(cliente, restaurante, dueno, pedido.json()["codigo"], "X")
+    assert respuesta.status_code == 409
+    assert _sin_id(respuesta)["codigo"] == "CODIGO_NO_VALIDO"
+    cuantos = await sesion.scalar(
+        text("SELECT count(*) FROM aparato_personal WHERE restaurante_id = :r"),
+        {"r": restaurante.id},
+    )
+    assert cuantos == 0

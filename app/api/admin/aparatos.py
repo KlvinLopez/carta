@@ -65,7 +65,11 @@ async def listar_aparatos(
     usarse, AC-41.11), los dados de baja y los que se autorizaron en otro restaurante
     (AC-41.12) ya no salen; su registro se conserva."""
     vistas = await aparatos.listar(sesion, restaurante.id)
-    return AparatosRespuesta(aparatos=[_respuesta(v) for v in vistas], maximo=aparatos.MAX_APARATOS)
+    return AparatosRespuesta(
+        aparatos=[_respuesta(v) for v in vistas],
+        maximo=aparatos.MAX_APARATOS,
+        pendientes=await aparatos.pendientes_del_restaurante(sesion, restaurante.id),
+    )
 
 
 @router.post(
@@ -122,3 +126,19 @@ async def dar_de_baja_aparato(
 
 
 __all__ = ["router"]
+
+
+@router.post(
+    "/restaurantes/{rid}/aparatos/codigos/descartar",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+async def descartar_codigos(
+    restaurante: Restaurante = Depends(restaurante_del_propietario),
+    usuario: Usuario = Depends(operador_actual),
+    sesion: AsyncSession = Depends(get_db_session),
+) -> Response:
+    """Vence todos los códigos que esperan aprobación (`pendientes` de la lista): si alguien
+    llenó los pendientes, el dueño los descarta y vuelve a autorizar. El aparato que esperaba
+    recibe 410 y pide uno nuevo. 404 para quien no es el propietario."""
+    await aparatos.descartar_pendientes(sesion, restaurante.id, usuario.id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

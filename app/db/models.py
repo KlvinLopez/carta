@@ -111,7 +111,7 @@ ESTADOS_ITEM = ("vigente", "cancelado_personal")
 ORIGENES_ITEM = ("comensal", "personal")
 MOTIVOS_SOLICITUD = ("entrada_cerrada", "rojo", "fuera_de_horario")
 ESTADOS_SOLICITUD = ("pendiente", "aprobada", "rechazada", "vencida")
-MOTIVOS_BAJA_APARATO = ("dueno", "otro_restaurante")
+MOTIVOS_BAJA_APARATO = ("dueno", "otro_restaurante", "sin_recoger")
 AUTORES_MARCA = ("comensal", "personal", "operador", "sistema")
 PASOS_CICLO = (
     "primer_escaneo",
@@ -1337,6 +1337,7 @@ class CodigoAparato(Base):
     restaurante_id: Mapped[uuid.UUID] = _fk_uuid("restaurante.id", ondelete="CASCADE")
     codigo_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     secreto_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    ip_hash: Mapped[str | None] = mapped_column(String(64))
     creado_en: Mapped[datetime] = _marca_tiempo()
     vence_en: Mapped[datetime] = _marca_tiempo()
     # La única referencia entre restaurantes del esquema, a propósito (AC-41.12).
@@ -1351,6 +1352,9 @@ class CodigoAparato(Base):
         _fk_compuesta("aparato_id", "aparato_personal", ondelete="SET NULL"),
         CheckConstraint("codigo_hash ~ '^[0-9a-f]{64}$'", name="ck_codigo_aparato_codigo_hash"),
         CheckConstraint("secreto_hash ~ '^[0-9a-f]{64}$'", name="ck_codigo_aparato_secreto_hash"),
+        CheckConstraint(
+            "ip_hash IS NULL OR ip_hash ~ '^[0-9a-f]{64}$'", name="ck_codigo_aparato_ip_hash"
+        ),
         CheckConstraint("vence_en > creado_en", name="ck_codigo_aparato_vence"),
         CheckConstraint(
             "(aprobado_en IS NOT NULL OR entregado_en IS NULL) "

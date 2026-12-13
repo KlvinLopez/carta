@@ -5,7 +5,7 @@
   (`<id>.<secreto>`); aquí sólo vive el SHA-256 del secreto (`secreto_hash`), nunca el secreto.
   Vence tras 3 días **sin usarse** (decisión de Calvin, AC-41.11): no es una columna, se calcula
   con `ultimo_uso_en`. La baja es lógica (regla dura 9): `activo = false` con `baja_en` y su
-  motivo (`dueno` o `otro_restaurante`); el registro se conserva y lo hecho desde el aparato
+  motivo (`dueno`, `otro_restaurante` o `sin_recoger`: aprobado y nunca recogido); el registro se conserva y lo hecho desde el aparato
   conserva su autor (AC-41.5). `ultima_persona_id` es quién entró por última vez (AC-41.6),
   con FK compuesta por restaurante (INV-10).
 - **`codigo_aparato`**: el código de un solo uso que muestra un aparato sin autorizar (AC-41.1).
@@ -41,7 +41,13 @@ down_revision: str | None = "0006_ultima_accion"
 branch_labels: Sequence[str] | None = None
 depends_on: Sequence[str] | None = None
 
-MOTIVOS_BAJA = ("dueno", "otro_restaurante")
+MOTIVOS_BAJA = ("dueno", "otro_restaurante", "sin_recoger")
+# INV-10 desde el padre (ronda de la maestra, B3): un aparato o un código no se mudan de
+# restaurante. La función es la de `0002`.
+TRIGGERS_RESTAURANTE_INMUTABLE = (
+    ("tr_aparato_personal_restaurante_inmutable", "aparato_personal"),
+    ("tr_codigo_aparato_restaurante_inmutable", "codigo_aparato"),
+)
 
 # La rama de `fn_avisar_cambio` (0004) a la que se suma la tabla nueva: se edita el texto vivo
 # de la función (`pg_get_functiondef`) en vez de copiar sus 70 líneas, y el `downgrade` quita
@@ -143,6 +149,8 @@ def upgrade() -> None:
         ),
         sa.Column("codigo_hash", sa.String(64), nullable=False),
         sa.Column("secreto_hash", sa.String(64), nullable=False),
+        # `analitica.hash_ip` de quien lo pidió: tope de pendientes por IP (ronda, B1).
+        sa.Column("ip_hash", sa.String(64), nullable=True),
         _hora("creado_en"),
         _hora("vence_en"),
         sa.Column(
@@ -169,6 +177,9 @@ def upgrade() -> None:
         sa.CheckConstraint(
             "secreto_hash ~ '^[0-9a-f]{64}$'", name="ck_codigo_aparato_secreto_hash"
         ),
+        sa.CheckConstraint(
+            "ip_hash IS NULL OR ip_hash ~ '^[0-9a-f]{64}$'", name="ck_codigo_aparato_ip_hash"
+        ),
         sa.CheckConstraint("vence_en > creado_en", name="ck_codigo_aparato_vence"),
         sa.CheckConstraint(
             "(aprobado_en IS NOT NULL OR entregado_en IS NULL) "
@@ -189,6 +200,11 @@ def upgrade() -> None:
         postgresql_where=sa.text("aprobado_en IS NULL"),
     )
 
+    for trigger, tabla in TRIGGERS_RESTAURANTE_INMUTABLE:
+        op.execute(
+            f"CREATE TRIGGER {trigger} BEFORE UPDATE OF restaurante_id ON {tabla} "
+            "FOR EACH ROW EXECUTE FUNCTION fn_restaurante_id_inmutable()"
+        )
     _cambiar_rama(RAMA_ANTES, RAMA_DESPUES)
     op.execute(
         "CREATE TRIGGER tr_aviso_aparato_personal AFTER DELETE OR UPDATE OF activo "
@@ -199,5 +215,7 @@ def upgrade() -> None:
 def downgrade() -> None:
     op.execute("DROP TRIGGER IF EXISTS tr_aviso_aparato_personal ON aparato_personal")
     _cambiar_rama(RAMA_DESPUES, RAMA_ANTES)
+    for trigger, tabla in TRIGGERS_RESTAURANTE_INMUTABLE:
+        op.execute(f"DROP TRIGGER IF EXISTS {trigger} ON {tabla}")
     op.drop_table("codigo_aparato")
     op.drop_table("aparato_personal")

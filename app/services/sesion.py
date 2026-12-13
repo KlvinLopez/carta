@@ -932,9 +932,12 @@ class CierreInactivas:
                 )
             if max(vencidas, borradas) < self.lote:
                 break
-        # Códigos de aparato vencidos hace más de un día (T-3.27, 03 §7).
+        # Aparatos aprobados que nadie recogió y códigos de aparato vencidos hace más de un día
+        # (T-3.27, 03 §7).
         from app.services import aparatos
 
+        async with self.fabrica() as sesion:
+            await aparatos.dar_de_baja_sin_recoger(sesion)
         while True:
             async with self.fabrica() as sesion:
                 borrados = await aparatos.purgar_codigos(sesion, lote=self.lote)

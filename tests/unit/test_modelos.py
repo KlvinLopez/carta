@@ -98,6 +98,17 @@ INDICES_GIN = {"idx_platillo_alergenos", "idx_platillo_etiquetas"}
 
 # Definición exacta (`pg_get_triggerdef`) de cada trigger.
 TRIGGERS = {
+    # T-3.27 (0007): ni un aparato ni su código cambian de restaurante (INV-10, ronda B3).
+    "tr_aparato_personal_restaurante_inmutable": (
+        "CREATE TRIGGER tr_aparato_personal_restaurante_inmutable BEFORE UPDATE OF "
+        "restaurante_id ON public.aparato_personal FOR EACH ROW "
+        "EXECUTE FUNCTION fn_restaurante_id_inmutable()"
+    ),
+    "tr_codigo_aparato_restaurante_inmutable": (
+        "CREATE TRIGGER tr_codigo_aparato_restaurante_inmutable BEFORE UPDATE OF "
+        "restaurante_id ON public.codigo_aparato FOR EACH ROW "
+        "EXECUTE FUNCTION fn_restaurante_id_inmutable()"
+    ),
     # T-3.27 (0007): la baja de un aparato corta su línea (AC-41.5); el uso no avisa.
     "tr_aviso_aparato_personal": (
         "CREATE TRIGGER tr_aviso_aparato_personal AFTER DELETE OR UPDATE OF activo "
@@ -334,7 +345,11 @@ TRIGGERS_0002 = {
     "tr_miembro_sesion_inmutable",
 }
 TRIGGERS_0006 = {"tr_sesion_grupal_ultima_accion", "tr_aviso_sesion_grupal_accion"}
-TRIGGERS_0007 = {"tr_aviso_aparato_personal"}
+TRIGGERS_0007 = {
+    "tr_aviso_aparato_personal",
+    "tr_aparato_personal_restaurante_inmutable",
+    "tr_codigo_aparato_restaurante_inmutable",
+}
 TRIGGERS_0004 = {
     nombre
     for nombre in TRIGGERS
@@ -1089,6 +1104,11 @@ CASOS_CHECK = {
     "codigo_aparato.código en claro": (
         "INSERT INTO codigo_aparato (restaurante_id, codigo_hash, secreto_hash, vence_en) "
         "VALUES (:restaurante, 'ABCD2345', repeat('a', 64), now() + interval '10 min')"
+    ),
+    "codigo_aparato.ip en claro": (
+        "INSERT INTO codigo_aparato (restaurante_id, codigo_hash, secreto_hash, ip_hash, "
+        "vence_en) VALUES (:restaurante, repeat('b', 64), repeat('a', 64), '203.0.113.7', "
+        "now() + interval '10 min')"
     ),
     "codigo_aparato.vence antes de nacer": (
         "INSERT INTO codigo_aparato (restaurante_id, codigo_hash, secreto_hash, vence_en) "

@@ -201,7 +201,7 @@ CREATE TABLE aparato_personal (            -- un navegador autorizado para UN re
     ultima_persona_id UUID,                             -- quién entró por última vez (AC-41.6)
     activo            BOOLEAN NOT NULL DEFAULT true,
     baja_en           TIMESTAMPTZ,
-    motivo_baja       VARCHAR(20),                      -- dueno · otro_restaurante (AC-41.12)
+    motivo_baja       VARCHAR(20),                      -- dueno · otro_restaurante (AC-41.12) · sin_recoger
     UNIQUE (id, restaurante_id),
     FOREIGN KEY (ultima_persona_id, restaurante_id)
         REFERENCES personal_restaurante (id, restaurante_id) ON DELETE SET NULL (ultima_persona_id),
@@ -213,6 +213,7 @@ CREATE TABLE codigo_aparato (              -- el código de un solo uso de un ap
     restaurante_id      UUID NOT NULL REFERENCES restaurante(id) ON DELETE CASCADE,
     codigo_hash         VARCHAR(64) NOT NULL,   -- HMAC-SHA256(SECRET_KEY, restaurante + código); nunca el código
     secreto_hash        VARCHAR(64) NOT NULL,   -- SHA-256 del secreto de la cookie de espera
+    ip_hash             VARCHAR(64),            -- analitica.hash_ip de quien lo pidió: 3 pendientes por IP
     creado_en, vence_en TIMESTAMPTZ NOT NULL,   -- 10 min [supuesto, Spec 003]
     aparato_anterior_id UUID REFERENCES aparato_personal(id) ON DELETE SET NULL,  -- AC-41.12, la única referencia entre restaurantes
     aprobado_en         TIMESTAMPTZ,
@@ -221,7 +222,7 @@ CREATE TABLE codigo_aparato (              -- el código de un solo uso de un ap
 );
 ```
 
-Índices en toda FK (`idx_aparato_restaurante`, `idx_aparato_ultima_persona`, `idx_codigo_aparato_{restaurante,anterior,aparato}`), `idx_codigo_aparato_purga (vence_en)` y `idx_codigo_aparato_pendiente (restaurante_id, codigo_hash) WHERE aprobado_en IS NULL`. INV-10 por FK compuestas. **Avisos:** `aparato_personal` es tabla observada (canal del restaurante) sólo por `activo` (`tr_aviso_aparato_personal`, `AFTER DELETE OR UPDATE OF activo`, rama añadida a `fn_avisar_cambio`): la baja corta la línea del personal en el siguiente aviso (AC-41.5); el último uso y quién entró no avisan, y el vencimiento por tiempo lo ve el latido, que relee de la base. `codigo_aparato` es excepción (no la lee ninguna línea).
+Índices en toda FK (`idx_aparato_restaurante`, `idx_aparato_ultima_persona`, `idx_codigo_aparato_{restaurante,anterior,aparato}`), `idx_codigo_aparato_purga (vence_en)` y `idx_codigo_aparato_pendiente (restaurante_id, codigo_hash) WHERE aprobado_en IS NULL`. INV-10 por FK compuestas, y `restaurante_id` inmutable en las dos tablas (`fn_restaurante_id_inmutable`, la de `0002`). **Avisos:** `aparato_personal` es tabla observada (canal del restaurante) sólo por `activo` (`tr_aviso_aparato_personal`, `AFTER DELETE OR UPDATE OF activo`, rama añadida a `fn_avisar_cambio`): la baja corta la línea del personal en el siguiente aviso (AC-41.5); el último uso y quién entró no avisan, y el vencimiento por tiempo lo ve el latido, que relee de la base. `codigo_aparato` es excepción (no la lee ninguna línea).
 
 ## 3. Alteraciones a tablas existentes
 

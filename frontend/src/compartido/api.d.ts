@@ -509,8 +509,9 @@ export interface paths {
         };
         /**
          * ¿Ya aprobó el dueño este aparato? (cada 5 s, sólo con la pantalla visible)
-         * @description `pendiente` mientras el dueño no lo apruebe. Al aprobarse, **una sola vez**:
-         *     `autorizado`, con la cookie `carta_aparato` y sin la de espera (AC-41.2). Vencido, ya
+         * @description `pendiente` mientras el dueño no lo apruebe. Al aprobarse:
+         *     `autorizado`, con la cookie `carta_aparato` y sin la de espera (AC-41.2); se repite igual
+         *     durante 10 min tras la aprobación, por si la respuesta se perdió. Vencido, ya
          *     entregado, sin cookie de espera o con el aparato ya dado de baja: 410 `CODIGO_VENCIDO`.
          */
         get: operations["consultar_codigo_api_v1_op_aparatos_codigo_get"];
@@ -521,7 +522,8 @@ export interface paths {
          *     `carta_aparato_codigo` (`HttpOnly; Secure; SameSite=Strict; Path=/api/v1/op`). Pedir otro
          *     vence el anterior de este aparato. 404 si el restaurante no existe o está inactivo; 409
          *     `APARATO_YA_AUTORIZADO` si este aparato ya opera ese restaurante; 409 `DEMASIADOS_CODIGOS`
-         *     con 10 códigos esperando en el restaurante (AC-41.8: «habla con el dueño»).
+         *     con 3 códigos esperando desde la misma IP o 10 en el restaurante (AC-41.8: «habla con el
+         *     dueño»).
          */
         post: operations["pedir_codigo_api_v1_op_aparatos_codigo_post"];
         delete?: never;
@@ -1648,6 +1650,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/restaurantes/{rid}/aparatos/codigos/descartar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Descartar Codigos
+         * @description Vence todos los códigos que esperan aprobación (`pendientes` de la lista): si alguien
+         *     llenó los pendientes, el dueño los descarta y vuelve a autorizar. El aparato que esperaba
+         *     recibe 410 y pide uno nuevo. 404 para quien no es el propietario.
+         */
+        post: operations["descartar_codigos_api_v1_admin_restaurantes__rid__aparatos_codigos_descartar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/restaurantes/{rid}/mesas-vivo": {
         parameters: {
             query?: never;
@@ -2254,6 +2278,12 @@ export interface components {
              * @example 20
              */
             maximo: number;
+            /**
+             * Pendientes
+             * @description Códigos que esperan aprobación; con alguno, el panel ofrece descartarlos (`POST .../aparatos/codigos/descartar`).
+             * @example 0
+             */
+            pendientes: number;
         };
         /**
          * AprobarAparato
@@ -2746,8 +2776,9 @@ export interface components {
         };
         /**
          * EstadoCodigoAparato
-         * @description `GET /op/aparatos/codigo`: `pendiente` hasta que el dueño lo apruebe; `autorizado` una
-         *     sola vez, con la cookie del aparato en la respuesta y el restaurante para ir a su entrada.
+         * @description `GET /op/aparatos/codigo`: `pendiente` hasta que el dueño lo apruebe; `autorizado`, con la
+         *     cookie del aparato en la respuesta y el restaurante para ir a su entrada (se repite igual
+         *     durante 10 min tras la aprobación, por si la respuesta se perdió).
          *     Vencido, usado o sin cookie de espera: 410 `CODIGO_VENCIDO` (pide uno nuevo).
          */
         EstadoCodigoAparato: {
@@ -10840,6 +10871,53 @@ export interface operations {
             header?: never;
             path: {
                 aparato_id: string;
+                rid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Falta la credencial o expiró */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description No existe o no es de tu restaurante (nunca 403, AC-15.3) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+        };
+    };
+    descartar_codigos_api_v1_admin_restaurantes__rid__aparatos_codigos_descartar_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
                 rid: string;
             };
             cookie?: never;

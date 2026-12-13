@@ -6,7 +6,8 @@ del dueño) y de T-3.29 (pantalla del aparato sin autorizar).
   `carta_aparato_codigo`; `GET` pregunta cada 5 s, sólo con la pantalla visible, si el dueño ya
   lo aprobó (AC-41.2). Al aprobarse responde `autorizado` y pone la cookie `carta_aparato`.
 - **Dueño** (`/api/v1/admin/restaurantes/{rid}/aparatos`, sólo el `propietario`, AC-41.10):
-  aprobar con el código y un nombre, listar, renombrar y dar de baja (AC-41.6).
+  aprobar con el código y un nombre, listar (con cuántos códigos esperan), renombrar, dar de
+  baja (AC-41.6) y descartar los códigos pendientes.
 - El resto de `/op` responde 403 `APARATO_NO_AUTORIZADO` a un aparato sin autorizar para ese
   restaurante, sea cual sea el motivo (AC-41.3, AC-41.9, AC-41.11), y la línea `/op/eventos`
   termina con `fin` y motivo `aparato_no_autorizado` (AC-41.5).
@@ -49,8 +50,9 @@ class RestauranteDelAparato(Esquema):
 
 
 class EstadoCodigoAparato(Esquema):
-    """`GET /op/aparatos/codigo`: `pendiente` hasta que el dueño lo apruebe; `autorizado` una
-    sola vez, con la cookie del aparato en la respuesta y el restaurante para ir a su entrada.
+    """`GET /op/aparatos/codigo`: `pendiente` hasta que el dueño lo apruebe; `autorizado`, con la
+    cookie del aparato en la respuesta y el restaurante para ir a su entrada (se repite igual
+    durante 10 min tras la aprobación, por si la respuesta se perdió).
     Vencido, usado o sin cookie de espera: 410 `CODIGO_VENCIDO` (pide uno nuevo)."""
 
     estado: Literal["pendiente", "autorizado"]
@@ -92,3 +94,10 @@ class AparatoRespuesta(Esquema):
 class AparatosRespuesta(Esquema):
     aparatos: list[AparatoRespuesta]
     maximo: int = Field(examples=[20], description="Tope de aparatos autorizados (AC-41.8).")
+    pendientes: int = Field(
+        examples=[0],
+        description=(
+            "Códigos que esperan aprobación; con alguno, el panel ofrece descartarlos "
+            "(`POST .../aparatos/codigos/descartar`)."
+        ),
+    )

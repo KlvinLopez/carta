@@ -7,9 +7,9 @@ los límites de `/op` y comprueban el origen como todas (`RutaOp`).
 
 - `POST /op/aparatos/codigo` crea un código de un solo uso para el restaurante del `slug` (10
   min) y pone la cookie de espera `carta_aparato_codigo`. El código sólo se ve en esta respuesta.
-- `GET /op/aparatos/codigo` (cada 5 s, sólo con la pantalla visible): `pendiente`; o, una sola
-  vez tras la aprobación, `autorizado` con la cookie `carta_aparato` y sin la de espera; o 410
-  `CODIGO_VENCIDO`.
+- `GET /op/aparatos/codigo` (cada 5 s, sólo con la pantalla visible): `pendiente`; o, durante
+  10 min tras la aprobación, `autorizado` con la cookie `carta_aparato` y sin la de espera; o
+  410 `CODIGO_VENCIDO`.
 """
 
 from __future__ import annotations
@@ -18,6 +18,7 @@ from fastapi import APIRouter, Depends, Request, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.operacion.limites import RutaOp
+from app.api.publico.limites import ip_de_peticion
 from app.core.seguridad import (
     borrar_cookie_codigo_aparato,
     credencial_aparato_de_peticion,
@@ -56,13 +57,15 @@ async def pedir_codigo(
     `carta_aparato_codigo` (`HttpOnly; Secure; SameSite=Strict; Path=/api/v1/op`). Pedir otro
     vence el anterior de este aparato. 404 si el restaurante no existe o está inactivo; 409
     `APARATO_YA_AUTORIZADO` si este aparato ya opera ese restaurante; 409 `DEMASIADOS_CODIGOS`
-    con 10 códigos esperando en el restaurante (AC-41.8: «habla con el dueño»)."""
+    con 3 códigos esperando desde la misma IP o 10 en el restaurante (AC-41.8: «habla con el
+    dueño»)."""
     restaurante = await comanda.restaurante_por_slug(sesion, cuerpo.slug)
     nuevo = await aparatos.pedir_codigo(
         sesion,
         restaurante,
         credencial_aparato_de_peticion(request),
         credencial_codigo_de_peticion(request),
+        ip_de_peticion(request),
     )
     poner_cookie_codigo_aparato(response, nuevo.credencial)
     response.headers["Cache-Control"] = SIN_CACHE
@@ -84,8 +87,9 @@ async def consultar_codigo(
     response: Response,
     sesion: AsyncSession = Depends(get_db_session),
 ) -> EstadoCodigoAparato:
-    """`pendiente` mientras el dueño no lo apruebe. Al aprobarse, **una sola vez**:
-    `autorizado`, con la cookie `carta_aparato` y sin la de espera (AC-41.2). Vencido, ya
+    """`pendiente` mientras el dueño no lo apruebe. Al aprobarse:
+    `autorizado`, con la cookie `carta_aparato` y sin la de espera (AC-41.2); se repite igual
+    durante 10 min tras la aprobación, por si la respuesta se perdió. Vencido, ya
     entregado, sin cookie de espera o con el aparato ya dado de baja: 410 `CODIGO_VENCIDO`."""
     estado = await aparatos.consultar_codigo(sesion, credencial_codigo_de_peticion(request))
     response.headers["Cache-Control"] = SIN_CACHE
