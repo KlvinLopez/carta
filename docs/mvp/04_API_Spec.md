@@ -263,6 +263,7 @@ Todos exigen Firebase ID token y una fila activa en `operador_restaurante`. El `
 | Método | Ruta | Descripción | Cubre |
 |---|---|---|---|
 | `GET` | `/admin/restaurantes` | Restaurantes del operador | AC-15.2 |
+| `PATCH` | `/admin/restaurantes/{rid}` | Datos del restaurante y, en `horario` (parcial), días y tramos, zona IANA y «fuera de horario»; `horario.horario: null` = sin horario (admite siempre), un horario activo necesita al menos un día con tramo (422), `localtime` y `Factory` no son zonas válidas; aplica en el siguiente escaneo | AC-38.4, AC-38.5, AC-38.7 |
 | `GET` | `/admin/restaurantes/{rid}/categorias` | Lista categorías | US-16 |
 | `POST` | `/admin/restaurantes/{rid}/categorias` | Crea categoría | AC-16.1 |
 | `PATCH` | `/admin/categorias/{id}` | Edita, reordena o desactiva | AC-16.1 |

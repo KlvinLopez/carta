@@ -676,3 +676,23 @@ def test_la_zona_horaria_se_valida_contra_iana_una_sola_vez() -> None:
     antes = horario._zonas_iana.cache_info().misses
     HorarioCambios(zona_horaria="Europe/Madrid")
     assert horario._zonas_iana.cache_info().misses == antes
+
+
+def test_horario_cambios_rechaza_nulos_en_zona_y_ajuste_y_zonas_que_no_son_un_lugar() -> None:
+    """Revisión de T-3.19 (B1, B3): lo salva el esquema, no sólo el NOT NULL de la base."""
+    from pydantic import ValidationError
+
+    from app.schemas.horario import HorarioCambios
+
+    for malo in (
+        {"zona_horaria": None},
+        {"fuera_de_horario": None},
+        {"zona_horaria": "localtime"},
+        {"zona_horaria": "Factory"},
+        {"horario": {"dias": {}}},
+        {"horario": {"dias": {"lun": []}}},
+    ):
+        with pytest.raises(ValidationError):
+            HorarioCambios.model_validate(malo)
+    assert HorarioCambios.model_validate({"horario": None}).horario is None
+    assert HorarioCambios.model_validate({"zona_horaria": "UTC"}).zona_horaria == "UTC"
