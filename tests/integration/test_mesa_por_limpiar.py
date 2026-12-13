@@ -384,6 +384,22 @@ async def test_b3_fuera_de_horario_con_rechazar_la_mesa_pagada_dice_cerrado_sin_
 
 
 @pytest.mark.ac("AC-29.13")
+async def test_b3_dentro_de_horario_con_rechazar_la_mesa_pagada_avisa_y_espera(
+    ceiba: Ceiba,
+) -> None:
+    """Con «rechazar» configurado pero en pleno servicio, la mesa pagada sigue avisando."""
+    await _pagada(ceiba)
+    local = datetime.now(ZoneInfo(ceiba.restaurante.zona_horaria))
+    # Abre al inicio de esta hora y cierra dos horas después (de madrugada si cruza la medianoche).
+    tramo = {"abre": f"{local.hour:02d}:00", "cierra": f"{(local.hour + 2) % 24:02d}:00"}
+    ceiba.restaurante.horarios = {"version": 1, "dias": {entrada.DIAS[local.weekday()]: [tramo]}}
+    ceiba.restaurante.fuera_de_horario = "rechazar"
+    await ceiba.sesion.commit()
+    _espera_de(await _escanea(ceiba))
+    assert len(await _avisos(ceiba)) == 1
+
+
+@pytest.mark.ac("AC-29.13")
 async def test_b3_fuera_de_horario_con_pedir_aprobacion_la_espera_sigue(ceiba: Ceiba) -> None:
     await _pagada(ceiba)
     _fuera_de_horario(ceiba, "pedir_aprobacion")
