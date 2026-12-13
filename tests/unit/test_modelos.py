@@ -58,6 +58,9 @@ TABLAS_V1 = {
     "marca_ciclo",
     "reparto_cargo",
     "movimiento_cargo",
+    # 0007 (T-3.27): aparatos autorizados del personal (Spec 003, 03 §2.5)
+    "aparato_personal",
+    "codigo_aparato",
 }
 TABLAS_RETIRADAS = {"escaneo", "vista_platillo", "ad_restaurante", "modelo_3d", "trabajo_modelo_3d"}
 
@@ -82,6 +85,7 @@ PREDICADOS = {
         "'pagada'::character varying])::text[]))"
     ),
     "idx_solicitud_pendiente": "((estado)::text = 'pendiente'::text)",
+    "idx_codigo_aparato_pendiente": "(aprobado_en IS NULL)",  # 0007
 }
 INDICES_UNICOS_PARCIALES = {
     "uq_sesion_viva_por_mesa",  # INV-1
@@ -94,6 +98,11 @@ INDICES_GIN = {"idx_platillo_alergenos", "idx_platillo_etiquetas"}
 
 # Definición exacta (`pg_get_triggerdef`) de cada trigger.
 TRIGGERS = {
+    # T-3.27 (0007): la baja de un aparato corta su línea (AC-41.5); el uso no avisa.
+    "tr_aviso_aparato_personal": (
+        "CREATE TRIGGER tr_aviso_aparato_personal AFTER DELETE OR UPDATE OF activo "
+        "ON public.aparato_personal FOR EACH ROW EXECUTE FUNCTION fn_avisar_cambio()"
+    ),
     # T-3.12 (0006): la última acción de la mesa y su aviso.
     "tr_sesion_grupal_ultima_accion": (
         "CREATE TRIGGER tr_sesion_grupal_ultima_accion BEFORE INSERT OR UPDATE OF "
@@ -292,6 +301,9 @@ _FK_INQUILINO_0004 = [
     ("reparto_cargo", "miembro_id", "miembro_sesion", S, "CASCADE"),
     ("movimiento_cargo", "de_miembro_id", "miembro_sesion", S, "CASCADE"),
     ("movimiento_cargo", "a_miembro_id", "miembro_sesion", S, "CASCADE"),
+    # 0007 (T-3.27)
+    ("aparato_personal", "ultima_persona_id", "personal_restaurante", R, "SET NULL"),
+    ("codigo_aparato", "aparato_id", "aparato_personal", R, "SET NULL"),
 ]
 # nombre → (padre, columna, clave, ON DELETE simple)
 FK_INQUILINO_0002 = {
@@ -313,6 +325,7 @@ PADRES_INQUILINO = (
     ("platillo", R),
     ("miembro_sesion", S),
     ("comanda", S),  # 0004
+    ("aparato_personal", R),  # 0007
 )
 TRIGGERS_0002 = {
     "tr_item_orden_mismo_restaurante",
@@ -321,10 +334,11 @@ TRIGGERS_0002 = {
     "tr_miembro_sesion_inmutable",
 }
 TRIGGERS_0006 = {"tr_sesion_grupal_ultima_accion", "tr_aviso_sesion_grupal_accion"}
+TRIGGERS_0007 = {"tr_aviso_aparato_personal"}
 TRIGGERS_0004 = {
     nombre
     for nombre in TRIGGERS
-    if nombre not in TRIGGERS_0006
+    if nombre not in TRIGGERS_0006 | TRIGGERS_0007
     and nombre.startswith("tr_aviso_")
     or nombre
     in {
@@ -509,7 +523,10 @@ async def test_0002_baja_a_0001_y_vuelve_a_subir(url_bd: str) -> None:
                 assert not {f"uq_{p}_id_{c}" for p, c in PADRES_INQUILINO} & unicas
                 triggers = await _triggers(conexion)
                 assert not TRIGGERS_0002 & triggers
-                assert set(TRIGGERS) - TRIGGERS_0002 - TRIGGERS_0004 - TRIGGERS_0006 == triggers
+                assert (
+                    set(TRIGGERS) - TRIGGERS_0002 - TRIGGERS_0004 - TRIGGERS_0006 - TRIGGERS_0007
+                    == triggers
+                )
                 funciones = await _funciones(conexion)
                 assert "fn_item_orden_mismo_restaurante" not in funciones
                 assert "fn_restaurante_id_inmutable" not in funciones
@@ -1053,6 +1070,35 @@ CASOS_CHECK = {
         "INSERT INTO reparto_cargo (item_id, sesion_id, miembro_id, posicion) "
         "VALUES (:item, :sesion, :miembro, 0)"
     ),
+    "aparato.nombre vacío": (
+        "INSERT INTO aparato_personal (restaurante_id, nombre, secreto_hash) "
+        "VALUES (:restaurante, '  ', repeat('a', 64))"
+    ),
+    "aparato.secreto en claro": (  # regla dura 11: sólo el SHA-256 en hexadecimal
+        "INSERT INTO aparato_personal (restaurante_id, nombre, secreto_hash) "
+        "VALUES (:restaurante, 'Tablet', 'secreto-en-claro')"
+    ),
+    "aparato.baja sin fecha": (
+        "INSERT INTO aparato_personal (restaurante_id, nombre, secreto_hash, activo) "
+        "VALUES (:restaurante, 'Tablet', repeat('a', 64), false)"
+    ),
+    "aparato.motivo de baja fuera de la lista": (
+        "INSERT INTO aparato_personal (restaurante_id, nombre, secreto_hash, activo, baja_en, "
+        "motivo_baja) VALUES (:restaurante, 'Tablet', repeat('a', 64), false, now(), 'robo')"
+    ),
+    "codigo_aparato.código en claro": (
+        "INSERT INTO codigo_aparato (restaurante_id, codigo_hash, secreto_hash, vence_en) "
+        "VALUES (:restaurante, 'ABCD2345', repeat('a', 64), now() + interval '10 min')"
+    ),
+    "codigo_aparato.vence antes de nacer": (
+        "INSERT INTO codigo_aparato (restaurante_id, codigo_hash, secreto_hash, vence_en) "
+        "VALUES (:restaurante, repeat('b', 64), repeat('a', 64), now() - interval '1 min')"
+    ),
+    "codigo_aparato.entregado sin aprobar": (
+        "INSERT INTO codigo_aparato (restaurante_id, codigo_hash, secreto_hash, vence_en, "
+        "entregado_en) VALUES (:restaurante, repeat('b', 64), repeat('a', 64), "
+        "now() + interval '10 min', now())"
+    ),
     "movimiento.tipo fuera de la lista": (
         "INSERT INTO movimiento_cargo (sesion_id, tipo, de_miembro_id) "
         "VALUES (:sesion, 'regalo', :miembro)"
@@ -1247,7 +1293,7 @@ async def test_0006_baja_a_0005_y_vuelve_a_subir(url_bd: str) -> None:
             alembic("upgrade", "head", url=url)
             alembic("downgrade", "0005_permiso_resumen_turno", url=url)
             async with motor.connect() as conexion:
-                assert await _triggers(conexion) == set(TRIGGERS) - TRIGGERS_0006
+                assert await _triggers(conexion) == set(TRIGGERS) - TRIGGERS_0006 - TRIGGERS_0007
                 assert "fn_sesion_ultima_accion" not in await _funciones(conexion)
                 columna = await conexion.scalar(
                     text(
