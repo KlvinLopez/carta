@@ -1029,3 +1029,26 @@ async def test_ni_el_codigo_ni_el_secreto_quedan_en_claro(
         assert en_claro not in volcado
         assert en_claro not in caplog.text
         assert en_claro not in salida
+
+
+async def test_los_codigos_vencidos_se_purgan_tras_un_dia(
+    sesion: AsyncSession, restaurante: Restaurante
+) -> None:
+    """03 §7: un código vencido hace más de un día se borra; un aparato, nunca."""
+    viejo = await aparatos.pedir_codigo(sesion, restaurante, None, None)
+    reciente = await aparatos.pedir_codigo(sesion, restaurante, None, None)
+    await sesion.execute(
+        text(
+            "UPDATE codigo_aparato SET creado_en = now() - interval '2 days', "
+            "vence_en = now() - interval '1 day 1 minute' WHERE id = :c"
+        ),
+        {"c": viejo.credencial.id},
+    )
+    await sesion.commit()
+    aparato, _ = await autorizar(sesion, restaurante.id)
+    assert await aparatos.purgar_codigos(sesion, lote=1) == 1
+    quedan = await sesion.scalars(
+        select(CodigoAparato.id).where(CodigoAparato.restaurante_id == restaurante.id)
+    )
+    assert list(quedan.all()) == [reciente.credencial.id]
+    assert await sesion.get(AparatoPersonal, aparato.id) is not None

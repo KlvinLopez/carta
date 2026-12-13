@@ -260,7 +260,9 @@ async def pedir_codigo(
         if guardado is not None and secreto_coincide(anterior.secreto, guardado):
             await sesion.execute(
                 update(CodigoAparato)
-                .where(CodigoAparato.id == anterior.id, CodigoAparato.vence_en > func.clock_timestamp())
+                .where(
+                    CodigoAparato.id == anterior.id, CodigoAparato.vence_en > func.clock_timestamp()
+                )
                 .values(vence_en=CodigoAparato.creado_en + timedelta(microseconds=1))
                 .execution_options(synchronize_session=False)
             )
@@ -550,11 +552,16 @@ async def dar_de_baja(
     await sesion.commit()
 
 
-async def purgar_codigos(sesion: AsyncSession) -> int:
-    """Borra los códigos que vencieron hace más de `PURGA_CODIGOS_TRAS` (03 §7): no son
-    historial, sólo una espera. Los aparatos no se borran nunca (regla dura 9)."""
-    resultado = await sesion.execute(
-        delete(CodigoAparato).where(CodigoAparato.vence_en < func.clock_timestamp() - PURGA_CODIGOS_TRAS)
+async def purgar_codigos(sesion: AsyncSession, *, lote: int = 500) -> int:
+    """Borra hasta `lote` códigos que vencieron hace más de `PURGA_CODIGOS_TRAS` (03 §7): no
+    son historial, sólo una espera (los aparatos no se borran nunca, regla dura 9). La llama
+    `sesion.CierreInactivas` en su ciclo, en lotes. Confirma."""
+    viejos = (
+        select(CodigoAparato.id)
+        .where(CodigoAparato.vence_en < func.clock_timestamp() - PURGA_CODIGOS_TRAS)
+        .limit(lote)
+        .scalar_subquery()
     )
+    resultado = await sesion.execute(delete(CodigoAparato).where(CodigoAparato.id.in_(viejos)))
     await sesion.commit()
     return int(resultado.rowcount or 0)  # type: ignore[attr-defined]

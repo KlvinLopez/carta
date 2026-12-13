@@ -931,6 +931,14 @@ class CierreInactivas:
                     sesion, ahora=self.reloj(), lote=self.lote
                 )
             if max(vencidas, borradas) < self.lote:
+                break
+        # Códigos de aparato vencidos hace más de un día (T-3.27, 03 §7).
+        from app.services import aparatos
+
+        while True:
+            async with self.fabrica() as sesion:
+                borrados = await aparatos.purgar_codigos(sesion, lote=self.lote)
+            if borrados < self.lote:
                 return total
 
     async def correr(self) -> None:
