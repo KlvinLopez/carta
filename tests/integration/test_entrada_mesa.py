@@ -133,12 +133,13 @@ async def test_el_primer_escaneo_abre_la_mesa_y_guarda_su_hora(
 
 
 @pytest.mark.ac("AC-29.5")
-@pytest.mark.parametrize("estado_mesa", ["cuenta_cerrada", "pagada"])
 async def test_con_la_cuenta_cerrada_un_no_miembro_no_entra_ni_deja_solicitud(
-    cliente: AsyncClient, sesion: AsyncSession, ceiba: Any, estado_mesa: str
+    cliente: AsyncClient, sesion: AsyncSession, ceiba: Any
 ) -> None:
+    """Con la mesa «pagada» ya no es este 409 sino la espera de AC-29.13 (enmienda del 13 de
+    diciembre, T-3.25): `test_mesa_por_limpiar.py`."""
     mesa = await ceiba(cliente, 3)
-    await poner_estado_sesion(sesion, mesa.sesion_id, estado_mesa)
+    await poner_estado_sesion(sesion, mesa.sesion_id, "cuenta_cerrada")
 
     for alias in (None, "Dani"):
         dani = await escanear(cliente, mesa.codigo, alias=alias)

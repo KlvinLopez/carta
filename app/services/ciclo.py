@@ -65,7 +65,6 @@ from app.db.models import (
     MarcaCiclo,
     Mesa,
     MiembroSesion,
-    OperadorRestaurante,
     OrdenPersonal,
     PersonalRestaurante,
     Platillo,
@@ -77,7 +76,7 @@ from app.db.models import (
 from app.schemas.ciclo import CuentaComensal, MarcaTiempo
 from app.services import orden as servicio_orden
 from app.services import sesion as servicio_sesion
-from app.services.entrada import AutorPersonal
+from app.services.entrada import AutorPersonal, autor_activo
 from app.services.estado_mesa import evaluar_mesa
 from app.services.marcas import nueva_marca
 
@@ -206,26 +205,14 @@ async def _del_personal(
     dura 6; la base lo rechazaría como INV-10, ronda de revisión de T-3.8, B4); 409
     `SESION_NO_VIGENTE` si ya no es la viva (ADR-017 punto 11)."""
     await _de_este_restaurante(sesion, sesion_id, restaurante_id)
-    if autor.personal_id is not None:
-        del_restaurante = select(PersonalRestaurante.id).where(
-            PersonalRestaurante.id == autor.personal_id,
-            PersonalRestaurante.restaurante_id == restaurante_id,
-            PersonalRestaurante.activo.is_(True),
-        )
-    else:
-        del_restaurante = select(OperadorRestaurante.id).where(
-            OperadorRestaurante.usuario_id == autor.usuario_id,
-            OperadorRestaurante.restaurante_id == restaurante_id,
-            OperadorRestaurante.activo.is_(True),
-        )
-    if await sesion.scalar(del_restaurante) is None:
+    if not await autor_activo(sesion, restaurante_id, autor):
         raise sesion_no_encontrada()
     grupal = await _bloquear_viva(sesion, sesion_id)
     if grupal is None:
         raise sesion_no_vigente()
     # Otra vez **después** del candado (ronda de revisión de T-3.11, C1): si la dieron de baja
     # mientras esperaba, nada queda a su nombre.
-    if await sesion.scalar(del_restaurante) is None:
+    if not await autor_activo(sesion, restaurante_id, autor):
         raise sesion_no_encontrada()
     return grupal
 

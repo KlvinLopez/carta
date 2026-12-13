@@ -62,7 +62,20 @@ export interface paths {
          *     `detalles`: `mesa_numero` y `restaurante`); 409 `MESA_CERRANDO_CUENTA` con la cuenta de la
          *     mesa cerrada (AC-29.5); 409 `SESION_LLENA` en el máximo de comensales (AC-33.7); 403
          *     `RESTAURANTE_CERRADO` fuera de horario si el restaurante rechaza (AC-38.2); 409
-         *     `MESA_OCUPADA` con el tope de solicitudes (AC-33.4). Con la entrada cerrada, la mesa 2 h en
+         *     `MESA_OCUPADA` con el tope de solicitudes (AC-33.4).
+         *
+         *     **Mesa pagada que nadie marcó limpia (AC-29.13–AC-29.15, T-3.25):** 409 `MESA_POR_LIMPIAR`
+         *     («ya le avisamos a tu mesero; en cuanto la mesa esté lista, entras») con `detalles`:
+         *     `mesa_numero`, `restaurante`, `espera_vence_en` (ISO 8601) y `preguntar_cada_s` (5), y la
+         *     cookie `carta_espera`. No crea sesión, miembro ni solicitud: deja un aviso al personal (una
+         *     llamada con `motivo = mesa_por_limpiar`, una por mesa mientras nadie la atienda). La pantalla
+         *     de espera vuelve a llamar a esta misma ruta con el mismo `codigo_mesa` cada 5 s **sólo
+         *     mientras se ve**: con la cookie no se repite el aviso; tras «mesa limpia» la llamada entra
+         *     como un escaneo normal (200, o cualquiera de las respuestas de arriba). Pasado el plazo,
+         *     409 `ESPERA_VENCIDA` («habla con tu mesero») **termina la espera y borra la cookie**: la
+         *     pantalla deja de preguntar y cualquier llamada posterior es un escaneo nuevo. El plazo es
+         *     una cortesía del teléfono, no un control: sin la cookie la espera empieza de nuevo. Fuera
+         *     de horario con «rechazar», 403 `RESTAURANTE_CERRADO` sin aviso, también durante la espera. Con la entrada cerrada, la mesa 2 h en
          *     rojo (AC-30.9) o fuera de horario, 409 `SOLICITUD_NECESARIA` (`detalles.motivo`) si falta `alias`; con `alias`, 202
          *     con la solicitud y la cookie `carta_solicitud` (AC-33.2). Los rechazos traen en
          *     `detalles.restaurante` el `slug` para mostrar el menú.
@@ -2112,6 +2125,26 @@ export interface components {
              */
             nombre?: string | null;
         };
+        /**
+         * AvisoPorLimpiarOp
+         * @description Alguien escaneó la mesa `pagada` que nadie marcó limpia y espera para sentarse
+         *     (AC-29.13, T-3.25): «Mesa 7: alguien quiere sentarse. Márcala limpia». Es una llamada con
+         *     `motivo = mesa_por_limpiar` (también sale en `GET /op/comandas` y cuenta en
+         *     `llamadas_pendientes`); se quita con «mesa limpia» o al atenderla
+         *     (`POST /op/llamadas/{llamada_id}/atender`).
+         */
+        AvisoPorLimpiarOp: {
+            /**
+             * Llamada Id
+             * Format: uuid
+             */
+            llamada_id: string;
+            /**
+             * Creada En
+             * Format: date-time
+             */
+            creada_en: string;
+        };
         /** Cambio */
         Cambio: {
             /**
@@ -2870,9 +2903,11 @@ export interface components {
             mesa_numero: number;
             /**
              * Motivo
+             * @description `mesa_por_limpiar`: el aviso de AC-29.13 (alguien quiere sentarse en una mesa pagada que nadie marcó limpia, T-3.25).
              * @example atencion
+             * @enum {string}
              */
-            motivo: string;
+            motivo: "atencion" | "mesa_por_limpiar";
             /**
              * Creada En
              * Format: date-time
@@ -3056,6 +3091,8 @@ export interface components {
              * @default false
              */
             platillos_sin_confirmar: boolean;
+            /** @description Alguien espera para sentarse en esta mesa pagada (AC-29.13); `null` si no. */
+            aviso_por_limpiar?: components["schemas"]["AvisoPorLimpiarOp"] | null;
         };
         /** MesaRespuesta */
         MesaRespuesta: {
