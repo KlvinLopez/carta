@@ -24,7 +24,7 @@ from uuid import UUID
 from httpx import ASGITransport, AsyncClient, Request
 from sqlalchemy import text
 
-from app.core.seguridad import COOKIE_INVITADO
+from app.core.seguridad import COOKIE_APARATO, COOKIE_INVITADO
 from app.db import async_session
 from app.db.database import get_db_session
 from app.db.models import Mesa, Restaurante
@@ -114,6 +114,8 @@ class LineaCruda:
     cabeceras: dict[str, str] = field(default_factory=dict)
     ruta: str = RUTA_LINEA
     cookie: str = COOKIE_INVITADO
+    # T-3.27: el valor de la cookie `carta_aparato` (la línea del personal la exige).
+    aparato: str | None = None
     estado: int | None = None
     cabeceras_respuesta: dict[str, str] = field(default_factory=dict)
     cuerpo: bytes = b""
@@ -126,8 +128,11 @@ class LineaCruda:
 
     async def abrir(self) -> LineaCruda:
         crudas = [(b"host", b"pruebas")]
-        if self.token:
-            crudas.append((b"cookie", f"{self.cookie}={self.token}".encode()))
+        galletas = [f"{self.cookie}={self.token}"] if self.token else []
+        if self.aparato:
+            galletas.append(f"{COOKIE_APARATO}={self.aparato}")
+        if galletas:
+            crudas.append((b"cookie", "; ".join(galletas).encode()))
         crudas += [(k.lower().encode(), v.encode()) for k, v in self.cabeceras.items()]
         scope = {
             "type": "http",

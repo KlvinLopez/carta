@@ -27,6 +27,7 @@ from app.api.publico.limites import ip_de_peticion
 from app.core.errores import ErrorCarta
 from app.core.seguridad import (
     borrar_cookie_personal,
+    credencial_personal_opcional,
     emitir_token_personal,
     poner_cookie_personal,
     token_personal_de_peticion,
@@ -134,11 +135,17 @@ async def personal_del_restaurante(
 
 
 @router.post("/salir", status_code=204, summary="Salir", responses=errores(401, 403))
-async def salir(request: Request) -> Response:
+async def salir(
+    request: Request, aparato: AparatoVigente = Depends(aparato_autorizado)
+) -> Response:
     """Borra la cookie de este aparato. Para revocar todas las de una persona, el operador la
-    da de baja o le reasigna el PIN (AC-26.3)."""
+    da de baja o le reasigna el PIN (AC-26.3). Desde un aparato autorizado para el restaurante
+    de la cookie (T-3.27): si no, el 403 del aparato, como toda ruta de `/op`."""
     if token_personal_de_peticion(request) is None:
         raise ErrorCarta("SIN_CREDENCIAL", "Entra con tu nombre y tu PIN.", 401)
+    credencial = credencial_personal_opcional(request)
+    if credencial is not None and credencial.restaurante_id != aparato.restaurante_id:
+        raise aparatos.rechazo()
     respuesta = Response(status_code=204, headers={"Cache-Control": SIN_CACHE})
     borrar_cookie_personal(respuesta)
     return respuesta

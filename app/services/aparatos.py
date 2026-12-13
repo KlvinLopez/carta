@@ -28,7 +28,8 @@ son supuestos de esta tarea (04 §11).
 (`_ESPACIO_CANDADO`) antes de contar; aprobar toma además el código `FOR UPDATE`, así que dos
 aprobaciones del mismo código a la vez dejan un solo aparato (la segunda ya no lo ve pendiente).
 
-**Hora:** toda la de la base (`now()` de la transacción): vencimientos y último uso comparten
+**Hora:** toda la de la base (`clock_timestamp()`, la hora real y no la del inicio de la
+transacción, como el sello de `personal`): vencimientos y último uso comparten
 reloj entre réplicas.
 """
 
@@ -110,7 +111,7 @@ def _vigente() -> list[Any]:
     """Condiciones de un aparato que sigue autorizado (activo y usado hace menos de 3 días)."""
     return [
         AparatoPersonal.activo.is_(True),
-        AparatoPersonal.ultimo_uso_en > func.now() - SIN_USO,
+        AparatoPersonal.ultimo_uso_en > func.clock_timestamp() - SIN_USO,
     ]
 
 
@@ -134,7 +135,7 @@ async def comprobar(sesion: AsyncSession, credencial: CredencialAparato | None) 
             select(
                 AparatoPersonal.restaurante_id,
                 AparatoPersonal.secreto_hash,
-                AparatoPersonal.ultimo_uso_en < func.now() - RENOVAR_USO_TRAS,
+                AparatoPersonal.ultimo_uso_en < func.clock_timestamp() - RENOVAR_USO_TRAS,
                 RestauranteFila.slug,
             )
             .join(RestauranteFila, RestauranteFila.id == AparatoPersonal.restaurante_id)
@@ -156,9 +157,9 @@ async def comprobar(sesion: AsyncSession, credencial: CredencialAparato | None) 
             update(AparatoPersonal)
             .where(
                 AparatoPersonal.id == credencial.id,
-                AparatoPersonal.ultimo_uso_en < func.now() - RENOVAR_USO_TRAS,
+                AparatoPersonal.ultimo_uso_en < func.clock_timestamp() - RENOVAR_USO_TRAS,
             )
-            .values(ultimo_uso_en=func.now())
+            .values(ultimo_uso_en=func.clock_timestamp())
             .execution_options(synchronize_session=False)
         )
         await sesion.commit()
@@ -193,7 +194,7 @@ async def anotar_entrada(
             AparatoPersonal.restaurante_id == restaurante_id,
             *_vigente(),
         )
-        .values(ultima_persona_id=personal_id, ultimo_uso_en=func.now())
+        .values(ultima_persona_id=personal_id, ultimo_uso_en=func.clock_timestamp())
         .returning(AparatoPersonal.id)
         .execution_options(synchronize_session=False)
     )
@@ -259,7 +260,7 @@ async def pedir_codigo(
         if guardado is not None and secreto_coincide(anterior.secreto, guardado):
             await sesion.execute(
                 update(CodigoAparato)
-                .where(CodigoAparato.id == anterior.id, CodigoAparato.vence_en > func.now())
+                .where(CodigoAparato.id == anterior.id, CodigoAparato.vence_en > func.clock_timestamp())
                 .values(vence_en=CodigoAparato.creado_en + timedelta(microseconds=1))
                 .execution_options(synchronize_session=False)
             )
@@ -269,7 +270,7 @@ async def pedir_codigo(
         .where(
             CodigoAparato.restaurante_id == rid,
             CodigoAparato.aprobado_en.is_(None),
-            CodigoAparato.vence_en > func.now(),
+            CodigoAparato.vence_en > func.clock_timestamp(),
         )
     )
     if (pendientes or 0) >= MAX_PENDIENTES:
@@ -287,7 +288,7 @@ async def pedir_codigo(
                 CodigoAparato.restaurante_id == rid,
                 CodigoAparato.codigo_hash == codigo_hash,
                 CodigoAparato.aprobado_en.is_(None),
-                CodigoAparato.vence_en > func.now(),
+                CodigoAparato.vence_en > func.clock_timestamp(),
             )
         )
         if repetido is None:
@@ -295,7 +296,7 @@ async def pedir_codigo(
     else:  # pragma: no cover - 5 colisiones seguidas entre 10 pendientes de 2^40
         raise RuntimeError("no se pudo generar un código único")
     secreto = nuevo_secreto()
-    ahora = await sesion.scalar(select(func.now()))
+    ahora = await sesion.scalar(select(func.clock_timestamp()))
     assert ahora is not None
     fila = CodigoAparato(
         restaurante_id=rid,
@@ -340,7 +341,7 @@ async def consultar_codigo(
     guardado = fila.secreto_hash if fila is not None else "0" * 64
     if not secreto_coincide(credencial.secreto, guardado) or fila is None:
         raise vencido
-    ahora = await sesion.scalar(select(func.now()))
+    ahora = await sesion.scalar(select(func.clock_timestamp()))
     assert ahora is not None
     if fila.aprobado_en is None:
         if fila.vence_en <= ahora:
@@ -466,7 +467,7 @@ async def aprobar(
             CodigoAparato.restaurante_id == restaurante_id,
             CodigoAparato.codigo_hash == hash_codigo(restaurante_id, normal),
             CodigoAparato.aprobado_en.is_(None),
-            CodigoAparato.vence_en > func.now(),
+            CodigoAparato.vence_en > func.clock_timestamp(),
         )
         .with_for_update()
         .execution_options(populate_existing=True)
@@ -490,7 +491,7 @@ async def aprobar(
         await sesion.execute(
             update(AparatoPersonal)
             .where(AparatoPersonal.id == fila.aparato_anterior_id, AparatoPersonal.activo.is_(True))
-            .values(activo=False, baja_en=func.now(), motivo_baja="otro_restaurante")
+            .values(activo=False, baja_en=func.clock_timestamp(), motivo_baja="otro_restaurante")
             .execution_options(synchronize_session=False)
         )
     aparato = AparatoPersonal(
@@ -498,7 +499,7 @@ async def aprobar(
     )
     sesion.add(aparato)
     await sesion.flush()
-    fila.aprobado_en = await sesion.scalar(select(func.now()))
+    fila.aprobado_en = await sesion.scalar(select(func.clock_timestamp()))
     fila.aparato_id = aparato.id
     await sesion.commit()
     return await _una_vista(sesion, restaurante_id, aparato.id)
@@ -539,7 +540,7 @@ async def dar_de_baja(
             AparatoPersonal.restaurante_id == restaurante_id,
             *_vigente(),
         )
-        .values(activo=False, baja_en=func.now(), motivo_baja="dueno")
+        .values(activo=False, baja_en=func.clock_timestamp(), motivo_baja="dueno")
         .returning(AparatoPersonal.id)
         .execution_options(synchronize_session=False)
     )
@@ -553,7 +554,7 @@ async def purgar_codigos(sesion: AsyncSession) -> int:
     """Borra los códigos que vencieron hace más de `PURGA_CODIGOS_TRAS` (03 §7): no son
     historial, sólo una espera. Los aparatos no se borran nunca (regla dura 9)."""
     resultado = await sesion.execute(
-        delete(CodigoAparato).where(CodigoAparato.vence_en < func.now() - PURGA_CODIGOS_TRAS)
+        delete(CodigoAparato).where(CodigoAparato.vence_en < func.clock_timestamp() - PURGA_CODIGOS_TRAS)
     )
     await sesion.commit()
     return int(resultado.rowcount or 0)  # type: ignore[attr-defined]
