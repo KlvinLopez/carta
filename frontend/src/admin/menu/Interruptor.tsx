@@ -11,12 +11,15 @@ export function Interruptor({
   activo,
   ocupado,
   alCambiar,
+  className,
 }: {
   etiqueta: string;
   platillo: string;
   activo: boolean;
   ocupado: boolean;
   alCambiar: (valor: boolean) => void;
+  /** Para que quien lo pone sobre otro fondo ajuste la pista (T-3.19: la tarjeta del día). */
+  className?: string;
 }) {
   return (
     <button
@@ -26,7 +29,7 @@ export function Interruptor({
       aria-label={`${etiqueta}: ${platillo}`}
       aria-busy={ocupado || undefined}
       disabled={ocupado}
-      className={c.interruptor}
+      className={className ? `${c.interruptor} ${className}` : c.interruptor}
       onClick={() => alCambiar(!activo)}
     >
       <span className={c.pista} aria-hidden="true" data-encendido={activo}>
