@@ -34,6 +34,12 @@ solicitud: una aprobación del último minuto todavía se recoge si el teléfono
 Va en `Path=/api/v1/p`, no sólo en `/p/solicitud`: volver a escanear dentro de los 10 min
 recupera la misma solicitud (F3-4), y eso lo decide `POST /p/sesion/entrar` con la cookie.
 
+**Token de la espera de la mesa por limpiar** (T-3.25, AC-29.13–AC-29.15): quien escanea una
+mesa `pagada` sin ser miembro no deja nada en el servidor más que el aviso al personal (regla
+dura 10). La cookie `carta_espera` lleva sólo la mesa, la sesión pagada que espera y la hora en
+que empezó (`aud = "carta:espera"`): con ella, la pregunta de cada 5 s (`POST /p/sesion/entrar`
+otra vez) no repite el aviso y la espera de **cada teléfono** vence a su propio plazo.
+
 `invitado_actual` sólo verifica la firma: **no consulta la base**, para que el sondeo de 3 s
 pueda responder 304 desde la memoria (02 §6). Lo que depende del estado (sesión cerrada →
 410) lo decide cada servicio con la fila en la mano.
@@ -311,6 +317,91 @@ def poner_cookie_solicitud(
         secure=True,
         httponly=True,
         samesite="lax",
+    )
+
+
+# ---------------------------------------------------------------------------
+# Espera de la mesa por limpiar (T-3.25)
+# ---------------------------------------------------------------------------
+
+COOKIE_ESPERA = "carta_espera"
+AUDIENCIA_ESPERA = "carta:espera"
+
+
+@dataclass(frozen=True)
+class PaseEspera:
+    """Lo que afirma la cookie `carta_espera`, ya verificado: la mesa, la sesión `pagada` que
+    se espera y cuándo empezó la espera de este teléfono."""
+
+    mesa_id: UUID
+    sesion_id: UUID
+    desde: datetime
+
+
+def emitir_token_espera(pase: PaseEspera, vence_en: datetime) -> str:
+    carga: dict[str, Any] = {
+        "iss": EMISOR,
+        "aud": AUDIENCIA_ESPERA,
+        "sub": str(pase.sesion_id),
+        "mid": str(pase.mesa_id),
+        "iat": int(pase.desde.timestamp()),
+        "exp": int((vence_en + MARGEN_SOLICITUD).timestamp()),
+    }
+    return jwt.encode(carga, settings.SECRET_KEY, algorithm=settings.JWT_ALGORITMO)
+
+
+def pase_de_espera(request: Request) -> PaseEspera | None:
+    """El pase de la cookie `carta_espera`, o `None` si no hay o no vale (vencido, manipulado o
+    de otra audiencia)."""
+    token = request.cookies.get(COOKIE_ESPERA)
+    if not token or len(token) > LARGO_MAXIMO_TOKEN:
+        return None
+    try:
+        carga = jwt.decode(
+            token,
+            settings.SECRET_KEY,
+            algorithms=[settings.JWT_ALGORITMO],
+            audience=AUDIENCIA_ESPERA,
+            issuer=EMISOR,
+            options={"require": ["exp", "iat", "iss", "aud", "sub", "mid"]},
+        )
+        return PaseEspera(
+            UUID(str(carga["mid"])),
+            UUID(str(carga["sub"])),
+            datetime.fromtimestamp(int(carga["iat"]), UTC),
+        )
+    except (jwt.PyJWTError, ValueError, TypeError):
+        return None
+
+
+def cabecera_cookie_espera(token: str, vence_en: datetime, *, ahora: datetime | None = None) -> str:
+    """El valor de `Set-Cookie` de la espera, para la respuesta de error que la lleva (409
+    `MESA_POR_LIMPIAR`): la misma forma que las otras cookies del comensal."""
+    restante = (vence_en + MARGEN_SOLICITUD) - (ahora or _ahora())
+    respuesta = Response()
+    respuesta.set_cookie(
+        COOKIE_ESPERA,
+        token,
+        max_age=max(int(restante.total_seconds()), 1),
+        path=RUTA_COOKIE_INVITADO,
+        secure=True,
+        httponly=True,
+        samesite="lax",
+    )
+    return respuesta.headers["set-cookie"]
+
+
+def cabecera_borrar_cookie_espera() -> str:
+    """El `Set-Cookie` que borra la espera, para la respuesta de error que la termina (409
+    `ESPERA_VENCIDA`), con los mismos atributos y `Path`."""
+    respuesta = Response()
+    borrar_cookie_espera(respuesta)
+    return respuesta.headers["set-cookie"]
+
+
+def borrar_cookie_espera(response: Response) -> None:
+    response.delete_cookie(
+        COOKIE_ESPERA, path=RUTA_COOKIE_INVITADO, secure=True, httponly=True, samesite="lax"
     )
 
 
