@@ -15,12 +15,17 @@ export type MesaDetalleOp = components['schemas']['MesaDetalleOp'];
 export type PlatilloOp = components['schemas']['PlatilloOp'];
 export type ResumenTurno = components['schemas']['ResumenTurno'];
 export type Permiso = SesionPersonal['permisos'][number];
+export type MiembroOp = components['schemas']['MiembroOp'];
+export type SolicitudOp = components['schemas']['SolicitudOp'];
+export type CuentaComensal = components['schemas']['CuentaComensal'];
 
 /** Sin restaurante, persona ni rol en la ruta: salen de la cookie `carta_personal` (regla dura 5). */
 export const RUTA_EVENTOS_PERSONAL = '/api/v1/op/eventos';
 
 /** Una lectura con `If-None-Match`: `sinCambios` con 304 (se conserva lo pintado). */
-export type Leida<T> = { sinCambios: true } | { sinCambios: false; datos: T; etag: string | null };
+export type Leida<T> =
+  | { sinCambios: true; fecha: number | null }
+  | { sinCambios: false; datos: T; etag: string | null; fecha: number | null };
 
 /** Lo que la app del personal necesita de `/api/v1/op` (la cookie viaja sola; nunca `Authorization`). */
 export interface ServicioOp {
@@ -39,6 +44,24 @@ export interface ServicioOp {
   marcarDisponible(platilloId: string, disponible: boolean, signal?: AbortSignal): Promise<PlatilloOp>;
   resumen(signal?: AbortSignal): Promise<ResumenTurno>;
   abrirLinea(): FuenteEventos;
+  // --- Ciclo de la mesa y correcciones (T-3.11): cada acción manda la sesión que se está viendo y responde con la mesa. ---
+  cerrarCuentasMesa(mesaId: string, sesionId: string): Promise<MesaDetalleOp>;
+  mesaLimpia(mesaId: string, sesionId: string): Promise<MesaDetalleOp>;
+  reabrirMesa(mesaId: string, sesionId: string): Promise<MesaDetalleOp>;
+  liberar(mesaId: string, sesionId: string, conCargos: boolean): Promise<MesaDetalleOp>;
+  todoBien(mesaId: string, sesionId: string): Promise<MesaDetalleOp>;
+  mandarRonda(mesaId: string, sesionId: string): Promise<MesaDetalleOp>;
+  cambiarEntrada(mesaId: string, sesionId: string, cerrada: boolean): Promise<MesaDetalleOp>;
+  /** Aprobar y rechazar no llevan `sesion_id`: la solicitud ya dice de qué sesión es. */
+  aprobar(solicitudId: string): Promise<MesaDetalleOp>;
+  rechazar(solicitudId: string): Promise<MesaDetalleOp>;
+  cerrarCuenta(miembroId: string, sesionId: string): Promise<MesaDetalleOp>;
+  reabrirCuenta(miembroId: string, sesionId: string): Promise<MesaDetalleOp>;
+  validarPago(miembroId: string, sesionId: string): Promise<MesaDetalleOp>;
+  quitar(miembroId: string, sesionId: string): Promise<MesaDetalleOp>;
+  perdioSuLugar(miembroId: string, sesionId: string): Promise<MesaDetalleOp>;
+  pasarCuenta(miembroId: string, sesionId: string, destinoMiembroId: string): Promise<MesaDetalleOp>;
+  cancelarItem(itemId: string, sesionId: string): Promise<MesaDetalleOp>;
 }
 
 const esLista = (v: unknown): v is unknown[] => Array.isArray(v);
@@ -116,18 +139,26 @@ const BASE_OP = '/api/v1/op/';
  * envoltura, `Retry-After`, sin `Authorization`) cambiando sólo el prefijo: la cookie `carta_personal` es `HttpOnly`.
  */
 export function crearServicioOp(buscar: typeof fetch = (...args) => fetch(...args)): ServicioOp {
-  const haciaOp: typeof fetch = (entrada, init) => {
+  // La hora del servidor (cabecera `Date` de la última respuesta): con ella el teléfono corrige su reloj sin pedir nada más.
+  let fechaDelServidor: number | null = null;
+  const haciaOp: typeof fetch = async (entrada, init) => {
     const url = String(entrada);
-    return buscar(url.startsWith(BASE_P) ? BASE_OP + url.slice(BASE_P.length) : url, init);
+    const respuesta = await buscar(url.startsWith(BASE_P) ? BASE_OP + url.slice(BASE_P.length) : url, init);
+    const t = Date.parse(respuesta.headers.get('Date') ?? '');
+    fechaDelServidor = Number.isFinite(t) ? t : null;
+    return respuesta;
   };
   const pedir = crearPeticion(haciaOp);
   const id = encodeURIComponent;
   async function leida<T>(ruta: string, valido: (v: unknown) => v is T, etag: string | null, signal?: AbortSignal): Promise<Leida<T>> {
+    fechaDelServidor = null;
     const r = await pedir('GET', ruta, valido, { etag, signal });
-    return r === null ? { sinCambios: true } : { sinCambios: false, datos: r.datos, etag: r.etag };
+    const fecha = fechaDelServidor;
+    return r === null ? { sinCambios: true, fecha } : { sinCambios: false, datos: r.datos, etag: r.etag, fecha };
   }
   const dato = async <T>(metodo: string, ruta: string, valido: (v: unknown) => v is T, cuerpo?: unknown, signal?: AbortSignal) =>
     (await pedir(metodo, ruta, valido, { cuerpo, signal }))!.datos;
+  const accion = (ruta: string, cuerpo?: unknown) => dato('POST', ruta, esMesaDetalleOp, cuerpo);
   return {
     personal: (slug, signal) => dato('GET', `/personal/${id(slug)}`, esPersonalDelRestaurante, undefined, signal),
     entrar: (slug, personalId, pin, signal) => dato('POST', '/entrar', esSesionPersonal, { slug, personal_id: personalId, pin }, signal),
@@ -148,6 +179,22 @@ export function crearServicioOp(buscar: typeof fetch = (...args) => fetch(...arg
     platillos: (q, signal) => dato('GET', q.trim() ? `/platillos?q=${encodeURIComponent(q.trim())}` : '/platillos', esListaDePlatillos, undefined, signal),
     marcarDisponible: (platilloId, disponible, signal) => dato('POST', `/platillos/${id(platilloId)}/disponible`, esPlatillo, { disponible }, signal),
     resumen: (signal) => dato('GET', '/resumen', esResumenTurno, undefined, signal),
+    cerrarCuentasMesa: (m, sesion) => accion(`/mesas/${id(m)}/cuentas/cerrar`, { sesion_id: sesion }),
+    mesaLimpia: (m, sesion) => accion(`/mesas/${id(m)}/limpia`, { sesion_id: sesion }),
+    reabrirMesa: (m, sesion) => accion(`/mesas/${id(m)}/reabrir`, { sesion_id: sesion }),
+    liberar: (m, sesion, conCargos) => accion(`/mesas/${id(m)}/liberar`, { sesion_id: sesion, con_cargos: conCargos }),
+    todoBien: (m, sesion) => accion(`/mesas/${id(m)}/todo-bien`, { sesion_id: sesion }),
+    mandarRonda: (m, sesion) => accion(`/mesas/${id(m)}/mandar-ronda`, { sesion_id: sesion }),
+    cambiarEntrada: (m, sesion, cerrada) => accion(`/mesas/${id(m)}/entrada`, { sesion_id: sesion, cerrada }),
+    aprobar: (solicitud) => accion(`/solicitudes/${id(solicitud)}/aprobar`),
+    rechazar: (solicitud) => accion(`/solicitudes/${id(solicitud)}/rechazar`),
+    cerrarCuenta: (mi, sesion) => accion(`/miembros/${id(mi)}/cuenta/cerrar`, { sesion_id: sesion }),
+    reabrirCuenta: (mi, sesion) => accion(`/miembros/${id(mi)}/cuenta/reabrir`, { sesion_id: sesion }),
+    validarPago: (mi, sesion) => accion(`/miembros/${id(mi)}/pago/validar`, { sesion_id: sesion }),
+    quitar: (mi, sesion) => accion(`/miembros/${id(mi)}/quitar`, { sesion_id: sesion }),
+    perdioSuLugar: (mi, sesion) => accion(`/miembros/${id(mi)}/flotante`, { sesion_id: sesion }),
+    pasarCuenta: (mi, sesion, destino) => accion(`/miembros/${id(mi)}/pasar-cuenta`, { sesion_id: sesion, destino_miembro_id: destino }),
+    cancelarItem: (item, sesion) => accion(`/items/${id(item)}/cancelar`, { sesion_id: sesion }),
     abrirLinea() {
       // Mismo origen: `EventSource` manda la cookie `carta_personal` sin `withCredentials`.
       return new EventSource(RUTA_EVENTOS_PERSONAL);

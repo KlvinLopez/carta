@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 
 import { ErrorApi } from '../compartido/http';
 import { Boton, Chip, Tarjeta, type TonoChip } from '../compartido/componentes';
-import { comandaEnCurso, ETIQUETA_ESTADO, estadoVisual, minutosDesde, textoMinutos, type EstadoVisual } from './estado';
+import { comandaEnCurso, ETIQUETA_ESTADO, estadoVisual, estatusDe, hayRecordatorio, minutosDesde, textoMinutos, type EstadoVisual } from './estado';
 import estilos from './Personal.module.css';
 import type { ServicioOp } from './servicio';
 import type { Piso } from './usePiso';
@@ -11,9 +11,11 @@ import { textoDeFallo } from './textos';
 
 const TONO: Record<EstadoVisual, TonoChip> = {
   libre: 'neutro',
+  abierta: 'neutro',
   armando: 'neutro',
   lista: 'vino',
-  atendida: 'dorado',
+  en_cocina: 'dorado',
+  atendida: 'neutro',
   cuenta_cerrada: 'exito',
   pagada: 'exito',
 };
@@ -64,12 +66,18 @@ export function Mesas({ servicio, piso, ahora, alNoAutorizado }: Props) {
           {llamadas.map((l) => (
             <Tarjeta key={l.id} className={`${estilos.llamada} ${piso.resaltadas.has(l.id) ? estilos.resaltada : ''}`} data-resaltada={piso.resaltadas.has(l.id) || undefined}>
               <div>
-                <strong>Mesa {l.mesa_numero} llama</strong>
+                <strong>{l.motivo === 'mesa_por_limpiar' ? `Mesa ${l.mesa_numero}: alguien quiere sentarse. Márcala limpia` : `Mesa ${l.mesa_numero} llama`}</strong>
                 <span>{textoMinutos(minutosDesde(l.creada_en, ahora))}</span>
               </div>
-              <Boton compacto cargando={atendiendo === l.id} onClick={() => void atender(l.id)} aria-label={`Atender la llamada de la mesa ${l.mesa_numero}`}>
-                Atender
-              </Boton>
+              {l.motivo === 'mesa_por_limpiar' ? (
+                <Boton compacto onClick={() => navegar(`/staff/${encodeURIComponent(slug)}/mesa/${l.mesa_id}`)} aria-label={`Ir a la mesa ${l.mesa_numero} para marcarla limpia`}>
+                  Ir a la mesa
+                </Boton>
+              ) : (
+                <Boton compacto cargando={atendiendo === l.id} onClick={() => void atender(l.id)} aria-label={`Atender la llamada de la mesa ${l.mesa_numero}`}>
+                  Atender
+                </Boton>
+              )}
             </Tarjeta>
           ))}
         </section>
@@ -86,6 +94,8 @@ export function Mesas({ servicio, piso, ahora, alNoAutorizado }: Props) {
                 const estado = estadoVisual(m, piso.comandas?.comandas);
                 const comanda = comandaEnCurso(m, piso.comandas?.comandas);
                 const resaltada = piso.resaltadas.has(m.id);
+                const estatus = estatusDe(m, piso.mesas!.ajustes, ahora);
+                const recordar = hayRecordatorio(estatus, piso.mesas!.ajustes);
                 return (
                   <Tarjeta
                     key={m.id}
@@ -99,8 +109,18 @@ export function Mesas({ servicio, piso, ahora, alNoAutorizado }: Props) {
                     <Chip tono={TONO[estado]}>{ETIQUETA_ESTADO[estado]}</Chip>
                     {m.comensales > 0 && (
                       <span className={estilos.mesaDatos}>
-                        {m.comensales} {m.comensales === 1 ? 'comensal' : 'comensales'}
-                        {estado === 'armando' ? ` · ${m.listos} listos` : ''}
+                        {estado === 'cuenta_cerrada' || estado === 'pagada'
+                          ? `${m.comensales} ${m.comensales === 1 ? 'comensal' : 'comensales'}`
+                          : `${m.listos} de ${m.comensales} listos`}
+                      </span>
+                    )}
+                    {m.solicitudes_pendientes > 0 && (
+                      <span className={estilos.mesaDatos}>{m.solicitudes_pendientes === 1 ? '1 solicitud' : `${m.solicitudes_pendientes} solicitudes`}</span>
+                    )}
+                    {m.avisos_pagado > 0 && <span className={estilos.mesaDatos}>Avisó que pagó</span>}
+                    {estatus && (
+                      <span className={estilos.estatus} data-estatus={estatus.color}>
+                        {estatus.minutos} min sin acciones{recordar ? ' · ¿todo bien?' : ''}
                       </span>
                     )}
                     {comanda && <span className={estilos.mesaDatos}>{textoMinutos(minutosDesde(comanda.creada_en, ahora))}</span>}
