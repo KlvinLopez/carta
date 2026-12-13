@@ -149,8 +149,9 @@ def test_la_excepcion_es_por_el_hash_del_valor_exacto(monkeypatch: pytest.Monkey
     assert esc.tipos_de(f'K = "{otra}"') == ["AWS Access Key"]
 
 
-def test_no_hay_excepciones_hoy() -> None:
-    assert esc.EXCEPCIONES_POR_VALOR == frozenset()
+def test_las_excepciones_son_hashes_de_valores_exactos() -> None:
+    assert len(esc.EXCEPCIONES_POR_VALOR) == 1
+    assert all(re.fullmatch(r"[0-9a-f]{64}", h) for h in esc.EXCEPCIONES_POR_VALOR)
     assert not hasattr(esc, "EXCEPCIONES") and not hasattr(esc, "EXCEPCIONES_CI")
 
 
@@ -501,3 +502,122 @@ def test_si_git_log_muere_a_media_lectura_no_se_declara_limpio(
     with pytest.raises(esc.ErrorDeHistorial, match="git log falló"):
         list(esc.lineas_del_historial(raiz))
     assert esc.main(["escanear", "historial"], raiz=raiz) == 3
+
+
+# ---------------------------------------------------------------------------------------------
+# Micro-ronda de la maestra: formas de asignación de config.py, comillas, marcadores, mensajes
+
+
+def _valor() -> str:
+    return "Zk3pQ8vN1xR7mT4c" + "Y9wB2hL6" + "dF5gJ0sA7uE3iO1p"  # 40 caracteres
+
+
+FORMAS_DE_CONFIG = [
+    'SECRET_KEY: str = "{v}"',
+    'RAILWAY_TOKEN: SecretStr = SecretStr("{v}")',
+    'SECRETO_DEL_BORDE: str = Field(default="{v}")',
+    'os.environ.get("SECRET_KEY", "{v}")',
+    'os.environ.setdefault("SECRET_KEY", "{v}")',
+    'monkeypatch.setenv("SECRET_KEY", "{v}")',
+    "SECRET_KEY='{v}'",
+]
+
+
+@pytest.mark.parametrize("plantilla", FORMAS_DE_CONFIG)
+def test_las_formas_de_config_con_un_valor_real_son_hallazgo(plantilla: str) -> None:
+    assert esc.tipos_de(plantilla.format(v=_valor())) == [esc.ASIGNACION_SECRETA]
+
+
+@pytest.mark.parametrize("plantilla", FORMAS_DE_CONFIG)
+@pytest.mark.parametrize(
+    "marcador", ["cambia-este-secreto-en-produccion", "CENTINELA-DE-LA-PRUEBA-1234"]
+)
+def test_las_mismas_formas_con_un_marcador_no(plantilla: str, marcador: str) -> None:
+    assert esc.tipos_de(plantilla.format(v=marcador)) == []
+
+
+def test_una_descripcion_con_espacios_no_salta() -> None:
+    linea = 'SECRET_KEY: str = Field(description="clave para firmar los pases del comensal")'
+    assert esc.tipos_de(linea) == []
+
+
+@pytest.mark.parametrize("separador", ["#", ",", "(", ")", ";"])
+def test_un_valor_entre_comillas_llega_hasta_la_comilla_de_cierre(separador: str) -> None:
+    valor = "Zk3pQ8vN1" + separador + "R7mT4cY9wB2hL6dF5gJ0"
+    assert esc.tipos_de(f'SECRET_KEY="{valor}"') == [esc.ASIGNACION_SECRETA]
+    assert esc.tipos_de(f"SECRET_KEY: '{valor}'") == [esc.ASIGNACION_SECRETA]
+
+
+@pytest.mark.parametrize("palabra", ["changein", "ChangeMe", "centinela", "CENTINELA", "your-"])
+def test_una_palabra_de_marcador_en_medio_de_un_valor_real_sigue_siendo_hallazgo(
+    palabra: str,
+) -> None:
+    valor = "Zk3pQ8vN1x" + palabra + "R7mT4cY9wB2hL6dF5gJ0sA"
+    assert esc.tipos_de(f"SECRET_KEY={valor}") == [esc.ASIGNACION_SECRETA]
+
+
+def test_los_marcadores_de_env_example_no_dan_hallazgo() -> None:
+    for linea in (RAIZ / ".env.example").read_text(encoding="utf-8").splitlines():
+        assert esc.tipos_de(linea) == [], linea.split("=")[0]
+
+
+def test_el_mensaje_de_un_commit_se_escanea(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    raiz = _repo(tmp_path)
+    (raiz / "a.txt").write_text("a\n", encoding="utf-8")
+    esc._git(raiz, "add", "-A")
+    esc._git(raiz, "commit", "-q", "-m", f"clave en el mensaje\n\nK = {aws()}")
+    hallazgos = _historial(raiz)
+    assert [(h.ruta, h.numero, h.tipo) for h in hallazgos] == [
+        ("mensaje de commit", 3, "AWS Access Key")
+    ]
+    assert esc.main(["escanear", "historial"], raiz=raiz) == 1
+    assert aws() not in capsys.readouterr().out
+
+
+def test_un_archivo_versionado_que_no_se_puede_leer_sale_con_3(tmp_path: Path) -> None:
+    raiz = _repo(tmp_path)
+    (raiz / "a.txt").write_text("a\n", encoding="utf-8")
+    _commit(raiz)
+    (raiz / "a.txt").unlink()  # sigue en el índice: versionado y ausente
+    assert esc.main(["escanear", "arbol"], raiz=raiz) == 3
+
+
+def test_un_enlace_simbolico_no_se_sigue_y_se_avisa(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    raiz = _repo(tmp_path)
+    (raiz / "real.txt").write_text(f'K = "{aws()}"\n', encoding="utf-8")
+    (raiz / "carpeta").mkdir()
+    (raiz / "carpeta" / "x.txt").write_text("x\n", encoding="utf-8")
+    (raiz / "enlace.txt").symlink_to("real.txt")
+    (raiz / "enlace-dir").symlink_to("carpeta")
+    _commit(raiz)
+    assert [h.ruta for h in _arbol(raiz)] == [
+        "real.txt"
+    ]  # el destino se escanea una vez, por su ruta
+    assert "se salta enlace.txt" in capsys.readouterr().err
+
+
+def test_la_ruta_entrecomillada_por_git_se_ve_sin_comillas(tmp_path: Path) -> None:
+    """C4: nombre con tabulación y con comilla: git lo entrecomilla aun con `quotePath=false`."""
+    raiz = _repo(tmp_path)
+    nombre = 'con\\ttab"y\\\\barra.txt'
+    (raiz / nombre).write_text(f'K = "{aws()}"\n', encoding="utf-8")
+    _commit(raiz)
+    (raiz / nombre).unlink()
+    _commit(raiz)
+    assert [h.ruta for h in _historial(raiz)] == [nombre]
+
+
+@pytest.mark.parametrize(
+    "literal", ["SECRETO_DEL_BORDE_NUEVO", "R2_SECRET_ACCESS_KEY_PRUEBA", "carta:ip_hash:{dia}-x"]
+)
+def test_un_literal_que_es_codigo_no_es_una_llave(literal: str) -> None:
+    assert esc.tipos_de(f'for nombre in ("SECRET_KEY", "{literal}"):') == []
+
+
+def test_un_valor_en_minusculas_con_guion_bajo_sigue_siendo_hallazgo() -> None:
+    valor = "zk3pq8vn1x_" + "r7mt4cy9wb2hl6"
+    assert esc.tipos_de(f'SECRET_KEY: str = "{valor}"') == [esc.ASIGNACION_SECRETA]

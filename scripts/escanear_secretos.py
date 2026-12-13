@@ -4,7 +4,9 @@
     uv run --locked python scripts/escanear_secretos.py historial
     uv run --locked python scripts/escanear_secretos.py autoprueba
 
-- `arbol`: cada archivo versionado de HEAD, línea por línea.
+- `arbol`: cada archivo versionado (`git ls-files`) tal como está en el directorio de trabajo, línea
+  por línea. Un archivo versionado que no se puede leer sale con 3; un enlace simbólico o un
+  submódulo no se sigue y se avisa por stderr.
 - `historial`: las líneas **añadidas** de todo `git log --all -p` (lo que alguna vez entró, aunque
   después se borrara). Un clon superficial no sirve: sale con 3 («historial incompleto»).
 - `autoprueba`: arma en un directorio temporal, fuera del repositorio, un repositorio con una
@@ -23,8 +25,11 @@ sale con 3 hasta que se amplíe el escáner.
 
 No hay excepciones por archivo (una excepción por archivo deja pasar cualquier llave pegada ahí):
 si un valor de ejemplo se confunde con una llave, se exceptúa por el SHA-256 del valor exacto en
-`EXCEPCIONES_POR_VALOR`, con un comentario que diga qué es. Hoy no hay ninguna. El pragma
+`EXCEPCIONES_POR_VALOR`, con un comentario que diga qué es. Hoy hay una (un centinela de pruebas). El pragma
 `# pragma: allowlist secret` de detect-secrets está desactivado a propósito.
+
+Límites: un UTF-16 con BOM sólo se ve en `arbol` (git lo da por binario en el historial, y el
+modo `historial` no lo lee); el árbol se lee del directorio de trabajo, no de HEAD.
 
 Lo que el escáner NO puede ver por forma: tokens que son un UUID o una cadena hexadecimal sin
 prefijo, y el PIN de un mesero. De eso se encarga el *secret scanning* con *push protection*
@@ -33,6 +38,7 @@ de GitHub, que activa Calvin en el panel (`docs/plan/seguridad/2026-12-13-lista-
 
 from __future__ import annotations
 
+import codecs
 import hashlib
 import io
 import re
@@ -77,15 +83,32 @@ NOMBRES_SECRETOS = (
     "RAILWAY_TOKEN",
     "RAILWAY_TOKEN_STAGING",
 )
-_ASIGNACION = re.compile(
-    r"\b(?:" + "|".join(NOMBRES_SECRETOS) + r")\b[\"']?\s*[:=]\s*[\"']?([^\s\"',;#()]{20,})"
-)
-# Valores que se ven a la legua como marcadores y no como llaves (por el principio o por una
-# palabra): los de `.env.example`, los de desarrollo y los centinelas de las pruebas.
+_NOMBRE = re.compile(r"\b(?:" + "|".join(NOMBRES_SECRETOS) + r")\b")
+# (a) `NOMBRE = valor` / `NOMBRE: valor` sin comillas: el valor se corta en espacio, coma, `;`, `#`
+# y paréntesis (y si lo sigue un `(` es una llamada, código y no un literal).
+_SIN_COMILLAS = re.compile(r"""^[\"']?\s*[:=]\s*([^\s\"',;#()]{20,})""")
+# (b) cualquier literal entre comillas, de 20 caracteres o más y sin espacios, que venga DESPUÉS
+# del nombre en la misma línea: cubre `SECRET_KEY: str = "…"`, `Field(default="…")`,
+# `os.environ.get("SECRET_KEY", "…")`, `monkeypatch.setenv(…)`. Dentro de las comillas entra
+# todo (`#`, `(`, `,`): sólo cierra la comilla.
+_LITERAL = re.compile(r"""(["'])([^"'\s]{20,})\1""")
+# Un literal que es otro NOMBRE_DE_VARIABLE (`"SECRETO_DEL_BORDE_NUEVO"`, en MAYÚSCULAS con guion bajo)
+# o una plantilla con `{…}` (`f"carta:ip_hash:{dia}"`) es código, no una llave.
+_NOMBRE_DE_CONSTANTE = re.compile(r"^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$")
+_PLANTILLA = re.compile(r"\{[^{}]*\}")
+
+
+def _es_codigo(valor: str) -> bool:
+    return bool(_NOMBRE_DE_CONSTANTE.match(valor) or _PLANTILLA.search(valor))
+
+
+# Valores que se ven a la legua como marcadores y no como llaves: los de `.env.example`, los de
+# desarrollo y los centinelas de las pruebas. TODO anclado al principio del valor: una llave real
+# que contenga la palabra en medio (`…changein…`) sigue siendo hallazgo.
 _MARCADOR = re.compile(
-    r"^(?:[$<{%]|\.\.\.|x{6,}|changeme|cambia|ejemplo|example|placeholder|tu[-_]|su[-_]|"
-    r"secreto[-_]de[-_]|clave[-_]solo[-_]para|solo[-_]para[-_]desarrollo|id[-_]de[-_]|your[-_])"
-    r"|centinela|change[-_]?(?:me|in)",
+    r"^(?:[$<{%]|\.\.\.|x{6,}|changeme|change[-_]in|cambia|ejemplo|example|placeholder|centinela|"
+    r"tu[-_]|su[-_]|secreto[-_]de[-_]|clave[-_]solo[-_]para|solo[-_]para[-_]desarrollo|"
+    r"id[-_]de[-_]|your[-_])",
     re.IGNORECASE,
 )
 
@@ -104,8 +127,15 @@ EXTRAS: dict[str, re.Pattern[str]] = {
 ASIGNACION_SECRETA = "VariableSecretaConValor"
 
 # SHA-256 de valores exactos que se confunden con una llave y no lo son (nunca el valor ni el
-# archivo). Cada entrada lleva un comentario que dice qué es. Hoy: ninguna.
-EXCEPCIONES_POR_VALOR: frozenset[str] = frozenset()
+# archivo). Cada entrada lleva un comentario que dice qué es.
+EXCEPCIONES_POR_VALOR: frozenset[str] = frozenset(
+    {
+        # Centinela de `tests/unit/test_un_error_de_arranque_no_vuelca_secretos` (test_config.py)
+        # en los commits viejos, antes de que T-4.10 lo cambiara por uno que empieza por el
+        # marcador; el historial no se reescribe.
+        "0ddabe675616e274afb538b621f63b7b9b0f83371c1c58ad21785ad165f04007",
+    }
+)
 
 # Los dos lockfiles se escanean: una URL `resolved` con credenciales es una fuga clásica.
 LECTURA_BINARIA = 8192  # el mismo criterio de git: un NUL en los primeros 8 KB es binario
@@ -143,12 +173,19 @@ def _tipos(texto: str) -> list[str]:
     valores = [(str(s.type), str(s.secret_value)) for s in scan_line(texto)]
     for nombre, patron in EXTRAS.items():
         valores += [(nombre, encontrado.group(0)) for encontrado in patron.finditer(texto)]
-    for encontrado in _ASIGNACION.finditer(texto):
-        valor = encontrado.group(1)
-        # Un valor seguido de `(` es una llamada (`secrets.token_urlsafe(48)`): código, no un literal.
-        es_llamada = texto[encontrado.end(1) : encontrado.end(1) + 1] == "("
-        if not es_llamada and not _MARCADOR.search(valor):
-            valores.append((ASIGNACION_SECRETA, valor))
+    for aparicion in _NOMBRE.finditer(texto):
+        resto = texto[aparicion.end() :]
+        candidatos: list[str] = []
+        if (sin := _SIN_COMILLAS.match(resto)) is not None:
+            # Un valor seguido de `(` es una llamada (`secrets.token_urlsafe(48)`): código.
+            if resto[sin.end(1) : sin.end(1) + 1] != "(":
+                candidatos.append(sin.group(1))
+        candidatos += [literal.group(2) for literal in _LITERAL.finditer(resto)]
+        valores += [
+            (ASIGNACION_SECRETA, valor)
+            for valor in candidatos
+            if not _MARCADOR.match(valor) and not _es_codigo(valor)
+        ]
     return [tipo for tipo, valor in valores if _hash(valor) not in EXCEPCIONES_POR_VALOR]
 
 
@@ -177,10 +214,14 @@ def lineas_del_arbol(raiz: Path) -> Iterator[Linea]:
     for ruta in salida.decode("utf-8", "replace").split("\0"):
         if not ruta:
             continue
-        try:
-            datos = (raiz / ruta).read_bytes()
-        except OSError:
+        destino = raiz / ruta
+        if destino.is_symlink() or destino.is_dir():
+            print(f"arbol: se salta {ruta} (enlace simbólico o submódulo)", file=sys.stderr)
             continue
+        try:
+            datos = destino.read_bytes()
+        except OSError as error:
+            raise ErrorDeHistorial(f"no se pudo leer el archivo versionado {ruta}") from error
         texto = texto_si_no_es_binario(datos)
         if texto is None:
             continue
@@ -190,6 +231,18 @@ def lineas_del_arbol(raiz: Path) -> Iterator[Linea]:
 
 _TROZO = re.compile(r"^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 _MARCA_COMMIT = "\x01COMMIT "
+
+
+def _ruta_de_cabecera(destino: str) -> str:
+    """Ruta de una línea `+++ `: git entrecomilla con escapes de C un nombre con tabulación,
+    comilla o barra invertida (aun con `core.quotePath=false`), y pone un TAB tras uno con espacios."""
+    if destino.startswith('"'):
+        fin = destino.rfind('"')
+        crudo = codecs.escape_decode(destino[1:fin].encode("utf-8"))[0]
+        destino = crudo.decode("utf-8", errors="replace")
+    else:
+        destino = destino.split("\t")[0]
+    return "" if destino == "/dev/null" else destino.removeprefix("b/")
 
 
 def lineas_del_diff(salida: Iterable[str]) -> Iterator[Linea]:
@@ -223,8 +276,7 @@ def lineas_del_diff(salida: Iterable[str]) -> Iterator[Linea]:
         elif linea.startswith("diff --git "):
             ruta = ""  # cada archivo reinicia la ruta: nunca hereda la del anterior
         elif linea.startswith("+++ "):
-            destino = linea[4:].split("\t")[0]
-            ruta = "" if destino == "/dev/null" else destino.removeprefix("b/")
+            ruta = _ruta_de_cabecera(linea[4:])
         elif (trozo := _TROZO.match(linea)) is not None:
             viejas = int(trozo.group(1)) if trozo.group(1) is not None else 1
             nuevas = int(trozo.group(3)) if trozo.group(3) is not None else 1
@@ -258,7 +310,8 @@ def lineas_del_historial(raiz: Path) -> Iterator[Linea]:
     # el diff contra cada padre y repetiría cada línea; el diff contra el segundo padre ya sale
     # en los commits de esa rama, que `--all` recorre. `--no-renames`: un renombrado puro no
     # esconde el archivo ni su ruta. Sin `--text`: lo que git llama binario (un NUL en los primeros
-    # 8 KB, el mismo criterio que `arbol`) no se escanea; con `--text` son 490 MB de ruido.
+    # 8 KB) no se escanea; con `--text` son 490 MB de ruido. `arbol` usa el mismo criterio salvo un
+    # UTF-16 con BOM, que sí lee: git lo da por binario y ese caso sólo se ve en `arbol`.
     proceso = subprocess.Popen(
         [
             "git",
@@ -282,6 +335,25 @@ def lineas_del_historial(raiz: Path) -> Iterator[Linea]:
     yield from lineas_del_diff(flujo)
     if proceso.wait() != 0:
         raise ErrorDeHistorial("git log falló: el historial no se pudo leer")
+    yield from lineas_de_mensajes(raiz)
+
+
+def lineas_de_mensajes(raiz: Path) -> Iterator[Linea]:
+    """Los mensajes de commit (también públicos), línea por línea, como «mensaje de commit»."""
+    proceso = subprocess.run(
+        ["git", "log", "--all", f"--format={_MARCA_COMMIT}%h%n%B"],
+        cwd=raiz,
+        capture_output=True,
+    )
+    if proceso.returncode != 0:
+        raise ErrorDeHistorial("git log falló: el historial no se pudo leer")
+    commit, numero = "", 0
+    for linea in proceso.stdout.decode("utf-8", errors="replace").splitlines():
+        if linea.startswith(_MARCA_COMMIT):
+            commit, numero = linea[len(_MARCA_COMMIT) :], 0
+        else:
+            numero += 1
+            yield Linea("mensaje de commit", numero, linea, commit)
 
 
 class ErrorDeHistorial(Exception):
