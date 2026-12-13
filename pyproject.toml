@@ -44,6 +44,8 @@ dev = [
     "pyyaml>=6",
     "moto[server]>=5.2.5",
     "zxing-cpp==3.1.1",
+    # Escáner de secretos de la CI (scripts/escanear_secretos.py, T-4.10): fijado y con hash en uv.lock.
+    "detect-secrets==1.5.0",
 ]
 
 [tool.hatch.build.targets.wheel]

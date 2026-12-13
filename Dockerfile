@@ -79,8 +79,12 @@ COPY --from=frontend /src/frontend/dist frontend/dist
 # X-Forwarded-For, el que escribe el cliente: no sirve para límites ni para `ip_hash`; la IP del
 # cliente sale de app.api.publico.limites.ip_de_peticion (T-2.8: CF-Connecting-IP sólo con la
 # cabecera secreta del borde, X-Carta-Borde = SECRETO_DEL_BORDE).
+# ENTORNO=produccion por defecto (T-4.10): una imagen sin la variable no arranca en desarrollo
+# (Swagger, /almacen, sin validar SECRET_KEY): `Settings` exige los secretos de producción y el
+# proceso muere. Staging y producción lo fijan en Railway; docker-compose y la CI lo pasan explícito.
 ENV UV_NO_SYNC=1 \
-    FORWARDED_ALLOW_IPS=*
+    FORWARDED_ALLOW_IPS=* \
+    ENTORNO=produccion
 
 USER carta
 EXPOSE 8000
