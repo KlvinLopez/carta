@@ -1,28 +1,22 @@
-"""Rutas de contrato del personal de la Fase 3 (T-3.0; ver `app/api/contrato.py`).
+"""Las acciones del personal de la Fase 3 (contrato de T-3.0; ver `app/api/contrato.py`).
 
-Las de T-3.4 ya son reales (`piso.py`). Las que quedan responden el 404 de una ruta que no
-existe **después** de la cookie del personal (`personal_actual`: 401 sin ella), con el límite
-de tasa y el tope de cuerpo de `/op` (`limites.RutaOp`). `ACCIONES_MESA` es la misma lista que
-el panel del dueño monta bajo `/admin/restaurantes/{rid}/pedidos` (T-3.7): mismas acciones y
-cuerpos, otra autenticación.
-
-Cada acción ya pasa por el punto único de permisos (T-3.13, `PERMISO_DE_ACCION`): sin el
-permiso, el mismo 404 **antes** de validar la ruta y el cuerpo. T-3.11 conserva la dependencia
-al ponerlas reales.
+En `/op` ya son todas reales: las de T-3.4 en `piso.py` y las de T-3.11 en `mesa.py`. Aquí queda
+la **definición** de cada acción (`ACCIONES_PISO`, `ACCIONES_MESA`), que el panel del dueño monta
+todavía como contrato bajo `/admin/restaurantes/{rid}/pedidos` (T-3.7): mismas acciones y
+cuerpos, otra autenticación; y el permiso de cada una (`PERMISO_DE_ACCION`, T-3.13) con su
+dependencia (`guarda_de`), que `mesa.py` usa: sin el permiso, el mismo 404 **antes** de validar
+la ruta y el cuerpo.
 """
 
 from collections.abc import Callable
 from typing import Any
 
-from fastapi import APIRouter
-
-from app.api.contrato import RutaDeContrato, registrar
+from app.api.contrato import RutaDeContrato
 from app.api.operacion.dependencias import (
     liberar_permitido,
     permiso_requerido,
     personal_actual,
 )
-from app.api.operacion.limites import RutaOp
 from app.schemas.personal_op import (
     ComandaOp,
     EntradaMesa,
@@ -135,6 +129,11 @@ ACCIONES_MESA = [
         "/items/{item_id}/cancelar", "T-3.11", "Cancelar un ítem que la cocina no empezó (AC-31.5)"
     ),
     _accion(
+        "/mesas/{mesa_id}/mandar-ronda",
+        "T-3.11",
+        "Mandar la ronda sin esperar a quien sigue armando (AC-12.6)",
+    ),
+    _accion(
         "/solicitudes/{solicitud_id}/aprobar",
         "T-3.11",
         "Aprobar una solicitud de entrada (AC-33.3)",
@@ -159,6 +158,7 @@ PERMISO_DE_ACCION: dict[str, str | None] = {
     "/mesas/{mesa_id}/reabrir": "reabrir",
     "/mesas/{mesa_id}/liberar": None,
     "/mesas/{mesa_id}/todo-bien": None,
+    "/mesas/{mesa_id}/mandar-ronda": None,
     "/mesas/{mesa_id}/entrada": "cambiar_entrada",
     "/miembros/{miembro_id}/cuenta/cerrar": "cerrar_cuenta_comensal",
     "/miembros/{miembro_id}/cuenta/reabrir": "reabrir",
@@ -172,16 +172,19 @@ PERMISO_DE_ACCION: dict[str, str | None] = {
 }
 assert set(PERMISO_DE_ACCION) == {r.ruta for r in RUTAS_PERSONAL}
 
-# Todos sus cuerpos miden menos de 1 KB: el tope corta por `Content-Length` sin leer (413) y el
-# *chunked* al pasarlo (ronda de revisión de T-3.0, B4). Mismo tope que el comensal.
-router = APIRouter(route_class=RutaOp)
-for _definicion in RUTAS_PERSONAL:
-    _guarda: Callable[..., Any]
-    _permiso = PERMISO_DE_ACCION[_definicion.ruta]
-    if _definicion.ruta == "/mesas/{mesa_id}/liberar":
-        _guarda = liberar_permitido
-    elif _permiso is None:
-        _guarda = personal_actual
-    else:
-        _guarda = permiso_requerido(_permiso)
-    registrar(router, [_definicion], dependencias=[_guarda])
+
+def guarda_de(ruta: str) -> Callable[..., Any]:
+    """La dependencia de permiso de cada acción (T-3.13): `liberar_permitido` para liberar,
+    `personal_actual` para lo que hace todo el personal y si no `permiso_requerido` (singleton
+    por permiso: la ruta real de T-3.11 y la prueba de permisos usan la misma)."""
+    if ruta == "/mesas/{mesa_id}/liberar":
+        return liberar_permitido
+    permiso = PERMISO_DE_ACCION[ruta]
+    if permiso is None:
+        return personal_actual
+    if permiso not in _GUARDAS:
+        _GUARDAS[permiso] = permiso_requerido(permiso)
+    return _GUARDAS[permiso]
+
+
+_GUARDAS: dict[str, Callable[..., Any]] = {}

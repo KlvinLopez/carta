@@ -83,6 +83,10 @@ NOMBRES_SECRETOS = (
     "RAILWAY_TOKEN",
     "RAILWAY_TOKEN_STAGING",
 )
+# Hasta dónde, después del nombre, se busca el valor: cubre `os.environ.setdefault("NOMBRE", "…")` y
+# `NOMBRE: SecretStr = SecretStr("…")`, y no llega a un literal cualquiera de una línea larga de
+# prosa (una fila de documento que menciona el nombre y, más allá, `America/Ciudad_Juarez`).
+VENTANA_DEL_VALOR = 80
 _NOMBRE = re.compile(r"\b(?:" + "|".join(NOMBRES_SECRETOS) + r")\b")
 # (a) `NOMBRE = valor` / `NOMBRE: valor` sin comillas: el valor se corta en espacio, coma, `;`, `#`
 # y paréntesis (y si lo sigue un `(` es una llamada, código y no un literal).
@@ -174,7 +178,7 @@ def _tipos(texto: str) -> list[str]:
     for nombre, patron in EXTRAS.items():
         valores += [(nombre, encontrado.group(0)) for encontrado in patron.finditer(texto)]
     for aparicion in _NOMBRE.finditer(texto):
-        resto = texto[aparicion.end() :]
+        resto = texto[aparicion.end() : aparicion.end() + VENTANA_DEL_VALOR]
         candidatos: list[str] = []
         if (sin := _SIN_COMILLAS.match(resto)) is not None:
             # Un valor seguido de `(` es una llamada (`secrets.token_urlsafe(48)`): código.

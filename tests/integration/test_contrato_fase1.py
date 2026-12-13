@@ -77,7 +77,7 @@ CONTRATO_FASE_1 = [
 PROHIBIDOS = {
     "PersonalRespuesta": {"pin", "pin_hash", "intentos_fallidos", "bloqueado_hasta"},  # INV-7
     "ImportacionRespuesta": {"archivo_url", "tokens_entrada", "tokens_salida", "modelo"},
-    "RestauranteRespuesta": {"plan", "horarios"},
+    "RestauranteRespuesta": {"plan", "horarios"},  # `horario` (T-3.19) es otra cosa
 }
 
 UUID_X = "00000000-0000-4000-8000-0000000000aa"
@@ -186,6 +186,7 @@ async def test_el_crud_heredado_responde_con_el_esquema_v1(
         "telefono",
         "email",
         "logo_url",
+        "horario",
         "tema",
         "activo",
         "creado_en",
@@ -614,8 +615,9 @@ CAMPOS = {
             "tema",
             "activo",
             "creado_en",
+            "horario",
         },
-        {"id", "nombre", "slug", "tema", "activo", "creado_en"},
+        {"id", "nombre", "slug", "tema", "activo", "creado_en", "horario"},
     ),
     "DetalleError": (
         {"codigo", "mensaje", "detalles", "request_id"},

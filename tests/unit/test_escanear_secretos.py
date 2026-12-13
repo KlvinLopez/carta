@@ -621,3 +621,11 @@ def test_un_literal_que_es_codigo_no_es_una_llave(literal: str) -> None:
 def test_un_valor_en_minusculas_con_guion_bajo_sigue_siendo_hallazgo() -> None:
     valor = "zk3pq8vn1x_" + "r7mt4cy9wb2hl6"
     assert esc.tipos_de(f'SECRET_KEY: str = "{valor}"') == [esc.ASIGNACION_SECRETA]
+
+
+def test_un_literal_lejos_del_nombre_en_una_linea_larga_no_cuenta() -> None:
+    valor = "Zk3pQ8vN1x" + "R7mT4cY9wB2hL6dF5g"
+    cerca = f'os.environ.setdefault("SECRET_KEY", "{valor}")'
+    lejos = f"SECRET_KEY se menciona en esta fila de documento y {'palabras ' * 20}luego '{valor}'"
+    assert esc.tipos_de(cerca) == [esc.ASIGNACION_SECRETA]
+    assert esc.tipos_de(lejos) == []

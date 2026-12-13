@@ -13,7 +13,7 @@ from functools import cache
 from typing import Annotated, Literal
 from zoneinfo import available_timezones
 
-from pydantic import AfterValidator, Field, model_validator
+from pydantic import AfterValidator, ConfigDict, Field, model_validator
 
 from app.schemas.comun import Entrada, Esquema
 
@@ -33,8 +33,13 @@ def _zonas_iana() -> frozenset[str]:
     return frozenset(available_timezones())
 
 
+# Nombres que `available_timezones()` lista pero que no son un lugar: `localtime` es la zona del
+# contenedor y `Factory` la de pruebas de tzdata (revisión de T-3.19, B1).
+ZONAS_EXCLUIDAS = frozenset({"localtime", "Factory"})
+
+
 def _zona_iana(valor: str) -> str:
-    if valor not in _zonas_iana():
+    if valor in ZONAS_EXCLUIDAS or valor not in _zonas_iana():
         raise ValueError("Zona horaria desconocida: usa un nombre IANA, como America/Mexico_City.")
     return valor
 
@@ -81,6 +86,24 @@ class Horario(Esquema):
         return self
 
 
+class TramoEntrada(Tramo):
+    """El tramo que manda el operador: un campo de más es 422 (M2 de la ronda de T-3.19). La
+    lectura (`Tramo`) sigue tolerante: un JSON guardado por una versión posterior, tras un
+    rollback, no se vuelve ilegible."""
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class HorarioEntrada(Horario):
+    """El horario que manda el operador, con la misma regla que `TramoEntrada`."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    dias: dict[DiaSemana, list[TramoEntrada]] = Field(  # type: ignore[assignment]
+        examples=[{"vie": [{"abre": "18:00", "cierra": "02:00"}]}]
+    )
+
+
 class HorarioRestaurante(Esquema):
     """Lo que el panel muestra del horario (T-3.19)."""
 
@@ -94,6 +117,22 @@ class HorarioRestaurante(Esquema):
 class HorarioCambios(Entrada):
     """`PATCH` parcial del horario (T-3.19): sólo cambia lo que viene."""
 
-    horario: Horario | None = None
+    horario: HorarioEntrada | None = None
     zona_horaria: ZonaHoraria | None = None
     fuera_de_horario: FueraDeHorario | None = None
+
+    @model_validator(mode="after")
+    def _sin_nulos_en_obligatorios(self) -> HorarioCambios:
+        """`horario: null` borra el horario (sin horario, AC-38.4); la zona y el ajuste no
+        tienen valor «vacío». Un horario activo necesita al menos un día con un tramo: sin
+        ninguno el QR quedaría cerrado para siempre (cerrar a propósito es la entrada cerrada,
+        US-33), así que se rechaza al **escribir**; leer lo que haya en la base no cambia."""
+        if self.horario is not None and not any(self.horario.dias.values()):
+            raise ValueError(
+                "Un horario necesita al menos un día con un tramo; para admitir siempre, "
+                "quita el horario."
+            )
+        for campo in ("zona_horaria", "fuera_de_horario"):
+            if campo in self.model_fields_set and getattr(self, campo) is None:
+                raise ValueError(f"{campo} no puede ser nulo")
+        return self

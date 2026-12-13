@@ -7,7 +7,7 @@ Firebase (pública, pero no hace falta), ni dominios o puertos de un proxy de Ra
 Qué mira y con qué:
 1. Regla de `master`: `gh api repos/<repo>/rules/branches/master` (reglas activas sobre la rama).
    Esperado: `deletion`, `non_fast_forward`, `pull_request` y `required_status_checks` con los
-   cuatro jobs de `.github/rulesets/master-protegida.json`.
+   cinco jobs de `.github/rulesets/master-protegida.json`.
 2. Proxy TCP público en staging de Railway: consulta `tcpProxies` de cada servicio, con el token
    de proyecto de staging que pone el proxy de la sesión (skill `/railway`). Esperado: 0 en
    `Postgres`. Producción no se ve desde aquí: el token es sólo de staging.
@@ -169,10 +169,21 @@ def llaves_de_firebase() -> None:
             dominios = json.loads(cuerpo).get("authorizedDomains", [])
         except json.JSONDecodeError:
             dominios = []
-        restringida = codigos["sin Referer"] == "403" and codigos["otro sitio"] == "403"
-        estado = "RESTRINGIDA" if restringida and codigos["Carta"] == "200" else "SIN RESTRINGIR"
-        if restringida and codigos["Carta"] != "200":
-            estado = "RESTRINGIDA DE MÁS: Carta tampoco pasa"
+        # Sólo se clasifica con respuestas de Google (200 o 403): un corte de red (`000`), un
+        # 400 o un 429 no dicen nada del panel y no se anotan como estado.
+        ajenos = (codigos["sin Referer"], codigos["otro sitio"])
+        if any(codigo not in ("200", "403") for codigo in codigos.values()):
+            estado = "NO SE PUDO COMPROBAR"
+        elif ajenos == ("403", "403"):
+            estado = (
+                "RESTRINGIDA"
+                if codigos["Carta"] == "200"
+                else "RESTRINGIDA DE MÁS: Carta tampoco pasa"
+            )
+        elif "403" in ajenos:
+            estado = "RESTRINGIDA A MEDIAS: un sitio ajeno pasa y otro no"
+        else:
+            estado = "SIN RESTRINGIR"
         print(f"   {sitio}: {codigos} → {estado}")
         if "localhost" in dominios:
             print("      aviso: «localhost» sigue entre los dominios autorizados de Firebase Auth")

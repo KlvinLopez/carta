@@ -8,6 +8,7 @@ import { useRestauranteActivo, type Restaurante } from '../armazon/RestauranteAc
 import { Campo } from '../alta/Campo';
 import { CopiarEnlace } from '../gestion/CopiarEnlace';
 import c from '../gestion/Gestion.module.css';
+import { EditorHorario } from './Horario';
 import { LimiteGestion } from '../gestion/LimiteGestion';
 import { errorDeCampo, largoEnPuntos, mensajeDe } from '../gestion/mensajes';
 import {
@@ -179,6 +180,8 @@ export function PantallaAjustesConServicio({
           Guardar cambios
         </Boton>
       </form>
+
+      <EditorHorario servicio={servicio} restaurante={restaurante} alGuardar={alGuardar} />
 
       <Enlaces restaurante={restaurante} />
 
