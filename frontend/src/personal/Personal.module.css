@@ -124,7 +124,7 @@
   display: block;
   font-size: 1.0625rem;
 }
-.llamada span {
+.llamada > div > span {
   color: var(--carbon-suave);
   font-size: 0.875rem;
 }
@@ -287,8 +287,8 @@
   gap: var(--esp-3);
 }
 .estatus {
-  display: inline-flex;
-  align-items: center;
+  display: flex;
+  align-items: flex-start;
   gap: var(--esp-2);
   font-size: 0.875rem;
   font-weight: 600;
@@ -296,6 +296,8 @@
 }
 .estatus::before {
   content: '';
+  flex: none;
+  margin-top: 0.3em;
   width: 12px;
   height: 12px;
   border-radius: 50%;
