@@ -1,0 +1,195 @@
+"""Comprueba, sólo leyendo, los pendientes de panel de `2026-12-13-lista-basica.md` §3 que se
+pueden ver desde una sesión. No cambia nada y no imprime ningún valor sensible: ni la llave de
+Firebase (pública, pero no hace falta), ni dominios o puertos de un proxy de Railway.
+
+    python3 docs/plan/seguridad/comprobar_paneles.py
+
+Qué mira y con qué:
+1. Regla de `master`: `gh api repos/<repo>/rules/branches/master` (reglas activas sobre la rama).
+   Esperado: `deletion`, `non_fast_forward`, `pull_request` y `required_status_checks` con los
+   cuatro jobs de `.github/rulesets/master-protegida.json`.
+2. Proxy TCP público en staging de Railway: consulta `tcpProxies` de cada servicio, con el token
+   de proyecto de staging que pone el proxy de la sesión (skill `/railway`). Esperado: 0 en
+   `Postgres`. Producción no se ve desde aquí: el token es sólo de staging.
+3. Llave web de Firebase de staging y de producción: se saca del bundle público y se pide la
+   configuración pública del proyecto sin `Referer`, con el de otro sitio y con el de Carta.
+   Esperado con la llave restringida: 403 en los dos primeros y 200 en el tercero.
+
+Lo que no se puede leer desde la sesión (lo confirma Calvin): 2FA de GitHub, Railway,
+Google/Firebase, la consola de Claude y el registrador; *secret scanning*; el tope de gasto de la
+consola de Claude; el proxy TCP de Postgres en producción. El 2FA de Cloudflare se lee con su
+conector (`GET /user`, campo `two_factor_authentication_enabled`).
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import subprocess
+from pathlib import Path
+
+REPO = "KlvinLopez/carta"
+RAILWAY = "https://backboard.railway.com/graphql/v2"
+SITIOS = ("staging.carta.cooking", "carta.cooking")
+REGLA = Path(__file__).resolve().parents[3] / ".github" / "rulesets" / "master-protegida.json"
+
+
+def curl(url: str, *extra: str) -> tuple[str, str]:
+    r = subprocess.run(
+        ["curl", "-sS", "--max-time", "30", "-w", "\n%{http_code}", *extra, url],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    cuerpo, _, codigo = r.stdout.rpartition("\n")
+    return codigo, cuerpo
+
+
+def regla_de_master() -> None:
+    print("1. Regla de master")
+    r = subprocess.run(
+        ["gh", "api", f"repos/{REPO}/rules/branches/master"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if r.returncode != 0:
+        print(f"   no se pudo leer: {(r.stdout or r.stderr).strip()[:160]}")
+        return
+    reglas = json.loads(r.stdout)
+    tipos = sorted({regla["type"] for regla in reglas})
+    esperada = json.loads(REGLA.read_text(encoding="utf-8"))
+    tipos_esperados = sorted(regla["type"] for regla in esperada["rules"])
+    jobs_esperados = sorted(
+        c["context"]
+        for regla in esperada["rules"]
+        if regla["type"] == "required_status_checks"
+        for c in regla["parameters"]["required_status_checks"]
+    )
+    jobs = sorted(
+        c["context"]
+        for regla in reglas
+        if regla["type"] == "required_status_checks"
+        for c in regla.get("parameters", {}).get("required_status_checks", [])
+    )
+    aprobaciones = [
+        regla.get("parameters", {}).get("required_approving_review_count")
+        for regla in reglas
+        if regla["type"] == "pull_request"
+    ]
+    print(f"   reglas activas: {tipos or 'ninguna'}")
+    print(f"   jobs exigidos: {jobs or 'ninguno'}")
+    bien = tipos == tipos_esperados and jobs == jobs_esperados and aprobaciones == [0]
+    print(f"   → {'COMO LA GUÍA' if bien else 'PENDIENTE o distinta de la guía'}")
+
+
+def gql(consulta: str, variables: dict[str, str] | None = None) -> dict:
+    cuerpo = json.dumps({"query": consulta, "variables": variables or {}})
+    _, salida = curl(RAILWAY, "-H", "Content-Type: application/json", "-d", cuerpo)
+    try:
+        return json.loads(salida)
+    except json.JSONDecodeError:
+        return {"errors": [{"message": salida[:160]}]}
+
+
+def proxy_tcp_de_staging() -> None:
+    print("2. Proxy TCP público en Railway (staging)")
+    t = gql("{ projectToken { environmentId project { name } environment { name } } }")
+    if t.get("errors"):
+        print(f"   Railway no respondió: {t['errors'][0]['message'][:160]}")
+        return
+    pt = t["data"]["projectToken"]
+    if pt["project"]["name"] != "carta" or pt["environment"]["name"] != "staging":
+        print("   el token no es de staging de carta: no se consulta nada más")
+        return
+    e = gql(
+        "query($id: String!) { environment(id: $id) { serviceInstances { edges { node "
+        "{ serviceId serviceName } } } } }",
+        {"id": pt["environmentId"]},
+    )
+    if e.get("errors"):
+        print(f"   Railway no respondió: {e['errors'][0]['message'][:160]}")
+        return
+    for arista in e["data"]["environment"]["serviceInstances"]["edges"]:
+        nodo = arista["node"]
+        p = gql(
+            "query($e: String!, $s: String!) { tcpProxies(environmentId: $e, serviceId: $s) "
+            "{ id } }",
+            {"e": pt["environmentId"], "s": nodo["serviceId"]},
+        )
+        if p.get("errors"):
+            print(f"   {nodo['serviceName']}: sin respuesta ({p['errors'][0]['message'][:120]})")
+        else:
+            n = len(p["data"]["tcpProxies"])
+            print(f"   {nodo['serviceName']}: {n} → {'BIEN' if n == 0 else 'TIENE PROXY PÚBLICO'}")
+
+
+def llave_del_bundle(sitio: str) -> str | None:
+    codigo, html = curl(f"https://{sitio}/admin")
+    if codigo != "200":
+        return None
+    cola = list(set(re.findall(r'(?:src|href)="(/assets/[^"]+\.js)"', html)))
+    vistos: set[str] = set()
+    while cola and len(vistos) < 60:
+        trozo = cola.pop()
+        if trozo in vistos:
+            continue
+        vistos.add(trozo)
+        codigo, js = curl(f"https://{sitio}{trozo}")
+        if codigo != "200":
+            continue
+        m = re.search(r"AIza[0-9A-Za-z_\-]{35}", js)
+        if m:
+            return m.group(0)
+        cola.extend(
+            "/assets/" + otro
+            for otro in re.findall(r'["\'](?:\./|/assets/)?([A-Za-z0-9_\-.]+\.js)["\']', js)
+        )
+    return None
+
+
+def llaves_de_firebase() -> None:
+    print("3. Llave web de Firebase: ¿responde a un sitio que no es Carta?")
+    for sitio in SITIOS:
+        llave = llave_del_bundle(sitio)
+        if llave is None:
+            print(f"   {sitio}: no encontré la llave en el bundle")
+            continue
+        url = (
+            "https://www.googleapis.com/identitytoolkit/v3/relyingparty/getProjectConfig"
+            f"?key={llave}"
+        )
+        codigos = {
+            "sin Referer": curl(url)[0],
+            "otro sitio": curl(url, "-H", "Referer: https://example.org/")[0],
+            "Carta": curl(url, "-H", f"Referer: https://{sitio}/")[0],
+        }
+        _, cuerpo = curl(url, "-H", f"Referer: https://{sitio}/")
+        try:
+            dominios = json.loads(cuerpo).get("authorizedDomains", [])
+        except json.JSONDecodeError:
+            dominios = []
+        # Sólo se clasifica con respuestas de Google (200 o 403): un corte de red (`000`), un
+        # 400 o un 429 no dicen nada del panel y no se anotan como estado.
+        ajenos = (codigos["sin Referer"], codigos["otro sitio"])
+        if any(codigo not in ("200", "403") for codigo in codigos.values()):
+            estado = "NO SE PUDO COMPROBAR"
+        elif ajenos == ("403", "403"):
+            estado = (
+                "RESTRINGIDA"
+                if codigos["Carta"] == "200"
+                else "RESTRINGIDA DE MÁS: Carta tampoco pasa"
+            )
+        elif "403" in ajenos:
+            estado = "RESTRINGIDA A MEDIAS: un sitio ajeno pasa y otro no"
+        else:
+            estado = "SIN RESTRINGIR"
+        print(f"   {sitio}: {codigos} → {estado}")
+        if "localhost" in dominios:
+            print("      aviso: «localhost» sigue entre los dominios autorizados de Firebase Auth")
+
+
+if __name__ == "__main__":
+    regla_de_master()
+    proxy_tcp_de_staging()
+    llaves_de_firebase()

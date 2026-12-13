@@ -110,6 +110,27 @@ try {
     await p.getByRole('button', { name: 'Guardar cambios' }).click();
     await p.getByText(/debe empezar con https/).waitFor();
     await guardar('ajustes-error', true);
+
+    // Horario (T-3.19): con interruptor por día, horas y zona; toda área tocable mide ≥ 44 px.
+    await p.getByRole('switch', { name: /Horario de atención/ }).click();
+    await p.getByRole('switch', { name: 'Cerrado: Viernes' }).click();
+    await p.getByLabel('Viernes: abre').fill('18:00');
+    await p.getByLabel('Viernes: cierra').fill('02:00');
+    await p.getByText('Cierra de madrugada, ya el día siguiente.').waitFor();
+    await reposo();
+    const chicos = await p.locator('section[aria-labelledby="titulo-horario"]').locator('button, input[type=time], select, label:has(input[type=radio])').evaluateAll((els) =>
+      els.map((el) => [el.getAttribute('aria-label') || el.textContent?.trim().slice(0, 30), el.getBoundingClientRect().height]).filter(([, alto]) => alto > 0 && alto < 44),
+    );
+    if (chicos.length > 0) throw new Error(`Horario: controles menores de 44 px (${nombre}): ${JSON.stringify(chicos)}`);
+    // B2: la pista apagada de un día se distingue de su tarjeta (no basta el círculo blanco).
+    const mismoColor = await p.evaluate(() => {
+      const apagada = document.querySelector('section[aria-labelledby="titulo-horario"] li span[data-encendido="false"]');
+      const tarjeta = apagada?.closest('li');
+      if (!apagada || !tarjeta) return 'sin pista apagada';
+      return getComputedStyle(apagada).backgroundColor === getComputedStyle(tarjeta).backgroundColor ? 'igual' : null;
+    });
+    if (mismoColor) throw new Error(`Horario: la pista apagada no se distingue de su tarjeta (${nombre}): ${mismoColor}`);
+    await p.locator('section[aria-labelledby="titulo-horario"]').screenshot({ path: join(salida, `${nombre}-ajustes-horario.png`) });
     await ctx.close();
   }
   console.log(`Capturas en ${salida}`);
