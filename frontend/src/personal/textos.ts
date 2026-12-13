@@ -20,3 +20,49 @@ export const MOTIVO_FIN: Record<string, string> = {
   restaurante_inactivo: 'Este restaurante no está activo.',
   acceso_revocado: 'Ya no tienes acceso a este restaurante.',
 };
+
+/** Centavos del contrato (`CuentaComensal`) a pesos para pintar. */
+export const pesos = (centavos: number) => dinero(centavos / 100);
+
+/** Doble toque o dos teléfonos a la vez: ya está hecho, se recarga la mesa y no se asusta a nadie. */
+const YA_HECHO = new Set(['SIN_ORDENES_CONFIRMADAS', 'SOLICITUD_RESUELTA', 'COMENSAL_FUERA_DE_LA_MESA']);
+
+/** Los 409 de `ciclo.py`, `correcciones.py` y `entrada.py` que explican por qué no se pudo: su mensaje se muestra tal cual. */
+const CON_MENSAJE_DEL_SERVIDOR = new Set([
+  'COCINA_YA_EMPEZO',
+  'ITEM_SIN_COMANDA',
+  'PAGO_YA_VALIDADO',
+  'CUENTA_CERRADA',
+  'CUENTA_ABIERTA',
+  'CARGOS_POR_CANCELAR',
+  'CARGOS_VALIDADOS',
+  'CARGOS_SIN_PAGAR',
+  'SIN_CARGOS',
+  'DESTINO_NO_DISPONIBLE',
+  'MESA_CON_PENDIENTES',
+  'PENDIENTES_SIN_CONFIRMAR',
+  'MESA_PAGADA',
+  'MESA_CERRANDO_CUENTA',
+  'SESION_LLENA',
+  'SOLICITUD_VENCIDA',
+]);
+
+export type FalloDeAccion =
+  | { tipo: 'ya_hecho'; texto: string }
+  | { tipo: 'recargar'; texto: string }
+  | { tipo: 'error'; texto: string };
+
+/**
+ * Qué hacer con el fallo de una acción sobre la mesa. Los 409 del ciclo y de las correcciones llevan el mensaje del
+ * servidor y se muestran **tal cual**; la sesión ya no vigente y el 404 recargan la mesa y avisan.
+ */
+export function clasificarFallo(error: unknown): FalloDeAccion {
+  if (error instanceof ErrorApi) {
+    if (error.estado === 409 && YA_HECHO.has(error.codigo)) return { tipo: 'ya_hecho', texto: 'Ya estaba hecho. Actualizamos la mesa.' };
+    if ((error.estado === 409 && error.codigo === 'SESION_NO_VIGENTE') || error.estado === 404) {
+      return { tipo: 'recargar', texto: 'Esta mesa cambió mientras la veías. Ya la actualizamos.' };
+    }
+    if (error.estado === 409 && CON_MENSAJE_DEL_SERVIDOR.has(error.codigo) && error.message) return { tipo: 'error', texto: error.message };
+  }
+  return { tipo: 'error', texto: textoDeFallo(error) };
+}

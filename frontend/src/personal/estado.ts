@@ -1,12 +1,18 @@
 import type { ComandaOp, MesaOp } from './servicio';
 
-/** Los estados que el personal ve en la lista (AC-28.1). Los del ciclo (cuenta cerrada, pagada) los pinta T-3.16. */
-export type EstadoVisual = 'libre' | 'armando' | 'lista' | 'atendida' | 'cuenta_cerrada' | 'pagada';
+/**
+ * Los estados que el personal ve en la lista (AC-28.1 y decisiones de Calvin del 7 y el 13 de diciembre):
+ * «Armando» → «Comanda lista» → «En cocina» → «Atendida», más los del ciclo. Una comanda pendiente manda sobre
+ * «Cuenta cerrada» y «Pagada». `abierta` es la mesa con gente y sin nada que decir todavía (nadie armando ni comandas).
+ */
+export type EstadoVisual = 'libre' | 'abierta' | 'armando' | 'lista' | 'en_cocina' | 'atendida' | 'cuenta_cerrada' | 'pagada';
 
 export const ETIQUETA_ESTADO: Record<EstadoVisual, string> = {
   libre: 'Libre',
+  abierta: 'Abierta',
   armando: 'Armando',
   lista: 'Comanda lista',
+  en_cocina: 'En cocina',
   atendida: 'Atendida',
   cuenta_cerrada: 'Cuenta cerrada',
   pagada: 'Pagada',
@@ -34,13 +40,34 @@ function pendientesDe(mesa: MesaOp, comandas?: readonly ComandaOp[] | null): { a
   };
 }
 
-/** Una abierta es «Comanda lista»; si no, una atendida es «Atendida»; si no, lo que diga la mesa (`servida` es «Armando»). */
+/** Una comanda abierta es «Comanda lista»; una atendida, «En cocina»; sin pendientes manda el ciclo y luego lo que arma la mesa. */
 export function estadoVisual(mesa: MesaOp, comandas?: readonly ComandaOp[] | null): EstadoVisual {
+  if (mesa.estado === 'libre') return 'libre';
   const { abierta, atendida } = pendientesDe(mesa, comandas);
   if (abierta) return 'lista';
-  if (atendida) return 'atendida';
-  return mesa.estado === 'abierta' ? 'armando' : mesa.estado;
+  if (atendida) return 'en_cocina';
+  if (mesa.estado === 'cuenta_cerrada' || mesa.estado === 'pagada') return mesa.estado;
+  if (mesa.platillos_sin_confirmar) return 'armando';
+  return mesa.ultima_comanda?.estado === 'servida' ? 'atendida' : 'abierta';
 }
+
+export type Estatus = 'verde' | 'amarillo' | 'rojo';
+
+/**
+ * Verde, amarillo o rojo por los minutos sin acciones (AC-30.6), **calculado aquí** con la hora de la última acción
+ * y los umbrales del restaurante: el reloj del teléfono mueve el color sin pedir nada al servidor. Una mesa libre no
+ * tiene estatus. Es **aparte** de la alerta de llamada o demora (Spec 001, lectura 10).
+ */
+export function estatusDe(mesa: MesaOp, ajustes: { amarillo_min: number; rojo_min: number }, ahora: number): { color: Estatus; minutos: number } | null {
+  if (mesa.estado === 'libre') return null;
+  const minutos = minutosDesde(mesa.ultima_accion_en ?? mesa.abierta_en, ahora);
+  if (minutos === null) return null;
+  return { color: minutos >= ajustes.rojo_min ? 'rojo' : minutos >= ajustes.amarillo_min ? 'amarillo' : 'verde', minutos };
+}
+
+/** El recordatorio de AC-30.7: unos 30 min sin acciones, hasta que alguien toque «todo bien» (cuenta como acción). */
+export const hayRecordatorio = (estatus: { minutos: number } | null, ajustes: { recordatorio_min: number }) =>
+  estatus !== null && estatus.minutos >= ajustes.recordatorio_min;
 
 /** La comanda cuyo tiempo corre: la abierta más reciente de la sesión (AC-28.1) y, sin ninguna, la atendida más reciente. */
 export function comandaEnCurso(mesa: MesaOp, comandas?: readonly ComandaOp[] | null): ResumenComanda | null {

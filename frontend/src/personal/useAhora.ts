@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react';
 
-/** La hora del teléfono, refrescada cada 30 s sólo con la página a la vista (los minutos se calculan aquí). */
-export function useAhora(cadaMs = 30_000): number {
+/**
+ * La hora del servidor según el teléfono: su reloj más el desfase que midió `usePiso` con la cabecera `Date` (0 sin ella),
+ * refrescada cada 30 s sólo con la página a la vista. Los minutos se calculan aquí, sin peticiones.
+ */
+export function useAhora(desfaseMs = 0, cadaMs = 30_000): number {
   const [ahora, setAhora] = useState(() => Date.now());
   useEffect(() => {
     let id: ReturnType<typeof setInterval> | null = null;
@@ -22,5 +25,5 @@ export function useAhora(cadaMs = 30_000): number {
       document.removeEventListener('visibilitychange', alCambiar);
     };
   }, [cadaMs]);
-  return ahora;
+  return ahora + desfaseMs;
 }

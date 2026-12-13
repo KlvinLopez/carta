@@ -20,6 +20,8 @@ export interface Piso {
   resaltadas: ReadonlySet<string>;
   /** Sube cuando una lectura trajo algo nuevo (200): el detalle abierto se vuelve a pedir; un 304 no lo mueve. */
   version: number;
+  /** Cuánto adelanta el servidor al reloj del teléfono (ms), de la cabecera `Date` de `GET /op/mesas`; 0 sin ella. */
+  desfaseMs: number;
   recargar(): Promise<void>;
   /** `true` con la línea de avisos sana: el servidor avisará de lo que acabamos de cambiar, sin leer a mano. */
   enLinea(): boolean;
@@ -45,6 +47,7 @@ export function usePiso({ servicio, alerta, alNoAutorizado, alFin }: OpcionesPis
   const [aviso, setAviso] = useState<AvisoPiso>(null);
   const [resaltadas, setResaltadas] = useState<ReadonlySet<string>>(new Set());
   const [version, setVersion] = useState(0);
+  const [desfaseMs, setDesfaseMs] = useState(0);
   const etagMesas = useRef<string | null>(null);
   const etagComandas = useRef<string | null>(null);
   const vistos = useRef<Set<string> | null>(null);
@@ -76,6 +79,8 @@ export function usePiso({ servicio, alerta, alNoAutorizado, alFin }: OpcionesPis
         let hayNovedad = false;
         const [m, c] = await Promise.all([s.mesas(etag, signal), s.comandas(etagComandas.current, signal)]);
         if (signal.aborted || !vivo.current) return { tipo: 'fallo', reintentarEnS: null };
+        // La hora del servidor llega con cada lectura de las mesas (200 o 304); al segundo, como el propio `Date`.
+        if (m.fecha !== null) setDesfaseMs(Math.round((m.fecha - Date.now()) / 1000) * 1000);
         if (!m.sinCambios) {
           etagMesas.current = m.etag;
           hayNovedad = true;
@@ -148,11 +153,14 @@ export function usePiso({ servicio, alerta, alNoAutorizado, alFin }: OpcionesPis
     };
   }, [leer]);
 
+  // Tras una acción: una lectura que empiece **después** de ella, no la que ya volaba (podría ser anterior).
   const recargar = useCallback(async () => {
+    const previa = enVuelo.current;
+    if (previa) await previa.catch(() => undefined);
     await leer(etagMesas.current, new AbortController().signal);
   }, [leer]);
 
   const enLinea = useCallback(() => canalRef.current?.modo === 'linea', []);
 
-  return { mesas, comandas, aviso, resaltadas, version, recargar, enLinea };
+  return { mesas, comandas, aviso, resaltadas, version, desfaseMs, recargar, enLinea };
 }
