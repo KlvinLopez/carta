@@ -421,3 +421,15 @@ describe('cliente y mock del aparato', () => {
 
 // El detalle de la mesa no cambia por el aparato: se monta con un idMesa conocido para que las pruebas de arriba lo usen.
 void idMesa;
+
+describe('el canal reconoce todo motivo de `fin` del contrato', () => {
+  // Regresión de T-3.29: un motivo que no estaba en `motivosDeFin` (canal.ts) se descartaba y la línea no volvía al aviso.
+  it('cada motivo del enum de Fin está en motivosDeFin', async () => {
+    const { esquema } = await import('../admin/gestion/utilesContrato');
+    const { motivosDeFin } = await import('../compartido/eventos/canal');
+    const enumDelContrato = (esquema('Fin').properties.motivo as { enum: string[] }).enum;
+    expect(enumDelContrato.length).toBeGreaterThan(0);
+    for (const m of enumDelContrato) expect(motivosDeFin).toContain(m);
+    expect(motivosDeFin).toContain('aparato_no_autorizado');
+  });
+});

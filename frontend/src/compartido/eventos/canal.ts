@@ -99,7 +99,7 @@ const RETROCESO_LECTURA_MAX_MS = 60_000;
 /** Entre dos vueltas (primer plano, `pageshow`, `resume`, `online`) al menos esto: una ráfaga cuenta una vez. */
 export const ESPERA_MINIMA_VUELTA_MS = 1000;
 
-const MOTIVOS: readonly MotivoFin[] = [
+export const motivosDeFin: readonly MotivoFin[] = [
   'reemplazada',
   'retirado',
   'sesion_cerrada',
@@ -146,7 +146,7 @@ export function leerMensaje(evento: string, datos: unknown): MensajeLinea | null
       if (m.etag === undefined || m.etag === null) return { evento: 'latido', etag: null };
       return esEtag(m.etag) ? { evento: 'latido', etag: m.etag } : null;
     case 'fin':
-      return MOTIVOS.includes(m.motivo as MotivoFin) ? { evento: 'fin', motivo: m.motivo as MotivoFin } : null;
+      return motivosDeFin.includes(m.motivo as MotivoFin) ? { evento: 'fin', motivo: m.motivo as MotivoFin } : null;
     default:
       return null;
   }
