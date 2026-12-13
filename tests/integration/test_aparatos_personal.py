@@ -62,7 +62,7 @@ from tests.ciclo_pruebas import mesa_con_ronda
 from tests.conftest import Fabrica
 from tests.integration.test_auth_admin import rutas_api
 from tests.integration.test_permisos_personal import CLASIFICACION, CODIGO_APARATO
-from tests.personal_pruebas import alguien_espera_un_candado, token_de
+from tests.personal_pruebas import alguien_espera_un_candado, cabecera_de, token_de
 
 OP = "/api/v1/op"
 A = "/api/v1/admin"
@@ -792,12 +792,19 @@ async def test_el_vencimiento_corta_la_linea_en_el_siguiente_latido(
         await linea.cerrar()
 
 
+ACCIONES_TRAS_CANDADO = ["atender", "servir", "atender_llamada", "disponible", "todo_bien"]
+
+
 @pytest.mark.ac("AC-41.5")
+@pytest.mark.parametrize("accion", ACCIONES_TRAS_CANDADO)
 async def test_una_baja_mientras_la_accion_espera_su_candado_no_deja_nada_hecho(
-    motor_pruebas: Any,
+    motor_pruebas: Any, accion: str
 ) -> None:
-    """Nota 11 de la maestra: atender espera el candado de la sesión; mientras, el dueño da de
-    baja el aparato. Al soltarse el candado, la acción no se hace (el 403 del aparato)."""
+    """Nota 11 de la maestra: la acción espera su candado (la sesión; el platillo en
+    «Agotado»); mientras, el dueño da de baja el aparato. Al soltarse, la acción no se hace (el
+    403 del aparato). `todo_bien` es una acción de la mesa (`entrada.autor_activo`, la misma
+    comprobación de todas las de `mesa.py`)."""
+    from app.services import entrada
     from tests.comanda_pruebas import mesa_confirmada
 
     async with mesa_confirmada(motor_pruebas) as real:
@@ -810,41 +817,75 @@ async def test_una_baja_mientras_la_accion_espera_su_candado_no_deja_nada_hecho(
             persona = await fabricas.crear_personal(s, restaurante)
             operador = await fabricas.crear_operador(s, restaurante)
             aparato, _ = await autorizar(s, real.restaurante_id)
+            llamada = await fabricas.crear_llamada(s, invitado.sesion_id)
             comanda_id = await s.scalar(
                 select(Comanda.id).where(Comanda.sesion_id == invitado.sesion_id)
             )
         assert comanda_id is not None
+        rid, sid = real.restaurante_id, invitado.sesion_id
+        try:
 
-        async def atender() -> object:
-            async with real.fabrica() as s:
-                return await servicio_comanda.atender(
-                    s, real.restaurante_id, comanda_id, persona.id, aparato_id=aparato.id
+            async def hacer() -> object:
+                async with real.fabrica() as s:
+                    if accion in ("atender", "servir"):
+                        funcion = getattr(servicio_comanda, accion)
+                        return await funcion(s, rid, comanda_id, persona.id, aparato_id=aparato.id)
+                    if accion == "atender_llamada":
+                        return await servicio_comanda.atender_llamada(
+                            s, rid, llamada.id, persona.id, aparato_id=aparato.id
+                        )
+                    if accion == "disponible":
+                        return await servicio_comanda.cambiar_disponible(
+                            s, rid, real.platillo_id, False, persona.id, aparato_id=aparato.id
+                        )
+                    autor = entrada.AutorPersonal(personal_id=persona.id, aparato_id=aparato.id)
+                    return await entrada.todo_bien(s, rid, sid, autor)
+
+            if accion == "disponible":
+                candado_sql, clave = (
+                    "SELECT id FROM platillo WHERE id = :x FOR UPDATE",
+                    real.platillo_id,
                 )
-
-        async with real.fabrica() as candado:
-            await candado.execute(
-                text("SELECT id FROM sesion_grupal WHERE id = :s FOR UPDATE"),
-                {"s": invitado.sesion_id},
-            )
-            tarea = asyncio.create_task(atender())
-            await alguien_espera_un_candado()
+            else:
+                candado_sql, clave = "SELECT id FROM sesion_grupal WHERE id = :x FOR UPDATE", sid
+            async with real.fabrica() as candado:
+                await candado.execute(text(candado_sql), {"x": clave})
+                tarea = asyncio.create_task(hacer())
+                await alguien_espera_un_candado()
+                async with real.fabrica() as s:
+                    await aparatos.dar_de_baja(s, rid, operador.usuario_id, aparato.id)
+                await candado.rollback()
+            with pytest.raises(Exception) as error:
+                await asyncio.wait_for(tarea, 5)
+            assert getattr(error.value, "codigo", None) == "APARATO_NO_AUTORIZADO"
             async with real.fabrica() as s:
-                await aparatos.dar_de_baja(s, real.restaurante_id, operador.usuario_id, aparato.id)
-            await candado.rollback()
-        with pytest.raises(Exception) as error:
-            await asyncio.wait_for(tarea, 5)
-        assert getattr(error.value, "codigo", None) == "APARATO_NO_AUTORIZADO"
-        async with real.fabrica() as s:
-            estado = await s.scalar(
-                text("SELECT estado::text FROM comanda WHERE id = :c"), {"c": comanda_id}
-            )
+                estado = await s.scalar(
+                    text("SELECT estado::text FROM comanda WHERE id = :c"), {"c": comanda_id}
+                )
+                atendida = await s.scalar(
+                    text("SELECT atendida_en FROM llamada_mesero WHERE id = :l"), {"l": llamada.id}
+                )
+                disponible = await s.scalar(
+                    text("SELECT disponible FROM platillo WHERE id = :p"), {"p": real.platillo_id}
+                )
+                marcas = await s.scalar(
+                    text(
+                        "SELECT count(*) FROM marca_ciclo WHERE sesion_id = :s "
+                        "AND paso = 'todo_bien'"
+                    ),
+                    {"s": sid},
+                )
+            assert (estado, atendida, disponible, marcas) == ("abierta", None, True, 0)
+        finally:
             # `mesa_confirmada` borra el restaurante (y al operador), no la cuenta del dueño.
-            await s.execute(
-                text("DELETE FROM operador_restaurante WHERE id = :o"), {"o": operador.id}
-            )
-            await s.execute(text("DELETE FROM usuario WHERE id = :u"), {"u": operador.usuario_id})
-            await s.commit()
-        assert estado == "abierta"
+            async with real.fabrica() as s:
+                await s.execute(
+                    text("DELETE FROM operador_restaurante WHERE id = :o"), {"o": operador.id}
+                )
+                await s.execute(
+                    text("DELETE FROM usuario WHERE id = :u"), {"u": operador.usuario_id}
+                )
+                await s.commit()
 
 
 # ---------------------------------------------------------------------------
@@ -1055,6 +1096,7 @@ async def test_los_codigos_vencidos_se_purgan_tras_un_dia(
     """03 §7: un código vencido hace más de un día se borra; un aparato, nunca."""
     viejo = await aparatos.pedir_codigo(sesion, restaurante, None, None)
     reciente = await aparatos.pedir_codigo(sesion, restaurante, None, None)
+    vencido_hace_poco = await aparatos.pedir_codigo(sesion, restaurante, None, None)
     await sesion.execute(
         text(
             "UPDATE codigo_aparato SET creado_en = now() - interval '2 days', "
@@ -1062,13 +1104,21 @@ async def test_los_codigos_vencidos_se_purgan_tras_un_dia(
         ),
         {"c": viejo.credencial.id},
     )
+    # Vencido hace 1 h: todavía no toca purgarlo (sólo tras un día).
+    await sesion.execute(
+        text(
+            "UPDATE codigo_aparato SET creado_en = now() - interval '2 hours', "
+            "vence_en = now() - interval '1 hour' WHERE id = :c"
+        ),
+        {"c": vencido_hace_poco.credencial.id},
+    )
     await sesion.commit()
     aparato, _ = await autorizar(sesion, restaurante.id)
     assert await aparatos.purgar_codigos(sesion, lote=1) == 1
     quedan = await sesion.scalars(
         select(CodigoAparato.id).where(CodigoAparato.restaurante_id == restaurante.id)
     )
-    assert list(quedan.all()) == [reciente.credencial.id]
+    assert set(quedan.all()) == {reciente.credencial.id, vencido_hace_poco.credencial.id}
     assert await sesion.get(AparatoPersonal, aparato.id) is not None
 
 
@@ -1234,17 +1284,28 @@ async def test_recoger_la_credencial_se_repite_dentro_del_margen(
     primera = _galletas(await _consultar(cliente, espera))[COOKIE_APARATO].value
     segunda = _galletas(await _consultar(cliente, espera))[COOKIE_APARATO].value
     assert primera == segunda
-    await sesion.execute(
-        text(
-            "UPDATE codigo_aparato SET creado_en = creado_en - interval '1 hour', "
-            "vence_en = vence_en - interval '1 hour', "
-            "aprobado_en = clock_timestamp() - interval '10 minutes' "
-            "WHERE restaurante_id = :r"
-        ),
-        {"r": restaurante.id},
-    )
-    await sesion.commit()
-    assert (await _consultar(cliente, espera)).status_code == 410
+
+    async def aprobado_hace(minutos: int) -> None:
+        await sesion.execute(
+            text(
+                "UPDATE codigo_aparato SET creado_en = clock_timestamp() - interval '1 hour', "
+                "vence_en = clock_timestamp() - interval '50 minutes', "
+                "aprobado_en = clock_timestamp() - make_interval(mins => :m) "
+                "WHERE restaurante_id = :r"
+            ),
+            {"r": restaurante.id, "m": minutos},
+        )
+        await sesion.commit()
+
+    # Borde de `MARGEN_ENTREGA` (10 min): a los 9 todavía se entrega; a los 11, ya no.
+    await aprobado_hace(9)
+    tarde = await _consultar(cliente, espera)
+    assert tarde.status_code == 200
+    assert _galletas(tarde)[COOKIE_APARATO].value == primera
+    await aprobado_hace(11)
+    vencido = await _consultar(cliente, espera)
+    assert vencido.status_code == 410
+    assert _sin_id(vencido)["codigo"] == "CODIGO_VENCIDO"
     # Ya recogida, no se da de baja por «sin recoger».
     assert await aparatos.dar_de_baja_sin_recoger(sesion) == 0
     assert (
@@ -1290,3 +1351,122 @@ async def test_un_restaurante_inactivo_no_aprueba(
         {"r": restaurante.id},
     )
     assert cuantos == 0
+
+
+def test_los_topes_y_plazos_son_los_de_la_spec() -> None:
+    """Anexo B4: las pruebas de topes cuentan con la constante; aquí se fijan las cifras de la
+    Spec 003 (AC-41.1, AC-41.8), la decisión de Calvin (AC-41.11) y los supuestos de la ronda."""
+    from datetime import timedelta
+
+    assert aparatos.MAX_PENDIENTES == 10
+    assert aparatos.MAX_APARATOS == 20
+    assert aparatos.MAX_PENDIENTES_POR_IP == 3
+    assert aparatos.VIGENCIA_CODIGO == timedelta(minutes=10)
+    assert aparatos.SIN_USO == timedelta(days=3)
+    assert aparatos.MARGEN_ENTREGA == timedelta(minutes=10)
+    assert aparatos.RENOVAR_USO_TRAS == timedelta(minutes=5)
+    assert aparatos.PURGA_CODIGOS_TRAS == timedelta(days=1)
+
+
+@pytest.mark.ac("AC-41.8")
+async def test_dos_aprobaciones_de_codigos_distintos_no_pasan_de_veinte(
+    esquema_migrado: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Anexo B4: con 19 aparatos vigentes, dos aprobaciones de códigos distintos a la vez,
+    cada una en su conexión, dejan 20 y una recibe el 409 del tope (lo sostiene el candado
+    consultivo del restaurante, no el `FOR UPDATE` del código)."""
+    async with async_session() as s:
+        restaurante = await fabricas.crear_restaurante(s)
+        operador = await fabricas.crear_operador(s, restaurante)
+        for i in range(19):
+            await autorizar(s, restaurante.id, nombre=f"Aparato {i}")
+        uno = await aparatos.pedir_codigo(s, restaurante, None, None)
+        dos = await aparatos.pedir_codigo(s, restaurante, None, None)
+    rid, uid = restaurante.id, operador.usuario_id
+    # Cada aprobación espera, tras contar los aparatos, a que la otra también haya contado (con
+    # un plazo corto): sin el candado las dos cuentan 19 y las dos crean el suyo; con él, la
+    # segunda ni siquiera llega a contar hasta que la primera confirma.
+    contaron: list[int] = []
+    original = AsyncSession.scalar
+
+    async def contar_y_esperar(self: AsyncSession, sentencia: Any, *args: Any, **kw: Any) -> Any:
+        resultado = await original(self, sentencia, *args, **kw)
+        texto = str(sentencia)
+        if "count(" in texto and "aparato_personal" in texto:
+            contaron.append(1)
+            limite = asyncio.get_running_loop().time() + 1.0
+            while len(contaron) < 2 and asyncio.get_running_loop().time() < limite:
+                await asyncio.sleep(0.01)
+        return resultado
+
+    monkeypatch.setattr(AsyncSession, "scalar", contar_y_esperar)
+    try:
+        listos = asyncio.Event()
+        juntos = 0
+
+        async def aprobar(codigo: str, nombre: str) -> str:
+            nonlocal juntos
+            async with async_session() as s:
+                await s.execute(text("SELECT 1"))
+                juntos += 1
+                if juntos == 2:
+                    listos.set()
+                await listos.wait()
+                try:
+                    await aparatos.aprobar(s, rid, uid, codigo, nombre)
+                    return "ok"
+                except Exception as error:  # noqa: BLE001
+                    return str(getattr(error, "codigo", error))
+
+        resultados = await asyncio.gather(aprobar(uno.codigo, "Uno"), aprobar(dos.codigo, "Dos"))
+        assert sorted(resultados) == ["DEMASIADOS_APARATOS", "ok"]
+        async with async_session() as s:
+            cuantos = await s.scalar(
+                text("SELECT count(*) FROM aparato_personal WHERE restaurante_id = :r AND activo"),
+                {"r": rid},
+            )
+        assert cuantos == 20
+    finally:
+        async with async_session() as s:
+            await s.execute(text("DELETE FROM restaurante WHERE id = :r"), {"r": rid})
+            await s.execute(text("DELETE FROM usuario WHERE id = :u"), {"u": uid})
+            await s.commit()
+
+
+@pytest.mark.ac("AC-41.3")
+async def test_un_aparato_de_un_restaurante_inactivo_recibe_el_mismo_rechazo(
+    cliente: AsyncClient, sesion: AsyncSession, restaurante: Restaurante
+) -> None:
+    """Anexo B4 (menor): con un aparato válido de un restaurante dado de baja, la lista de
+    nombres da la misma 403 que sin aparato (sin la condición, daría el 404 del `slug`)."""
+    _, valor = await autorizar(sesion, restaurante.id)
+    sin = await cliente.get(f"{OP}/personal/{restaurante.slug}", headers={SIN_APARATO: "1"})
+    await sesion.execute(
+        text("UPDATE restaurante SET activo = false WHERE id = :r"), {"r": restaurante.id}
+    )
+    await sesion.commit()
+    con = await cliente.get(f"{OP}/personal/{restaurante.slug}", headers=_cookie(galleta(valor)))
+    assert con.status_code == 403
+    assert _sin_id(con) == _sin_id(sin)
+
+
+@pytest.mark.ac("AC-41.5")
+async def test_las_mesas_dan_403_si_el_aparato_cae_entre_la_dependencia_y_la_lectura(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    restaurante: Restaurante,
+    fabrica_personal: Fabrica,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Anexo B4 (menor): `GET /op/mesas` traduce `SinAcceso("aparato_no_autorizado")` de la
+    versión al 403 del aparato (no al 401 de la persona)."""
+    persona = await fabrica_personal(restaurante)
+    cabecera = await cabecera_de(sesion, persona)
+
+    def sin_aparato(*_: object, **__: object) -> str:
+        raise avisos.SinAcceso("aparato_no_autorizado")
+
+    monkeypatch.setattr(servicio_comanda, "version_para", sin_aparato)
+    respuesta = await cliente.get(f"{OP}/mesas", headers=cabecera)
+    assert respuesta.status_code == 403
+    assert _sin_id(respuesta)["codigo"] == "APARATO_NO_AUTORIZADO"

@@ -86,11 +86,14 @@
   background: var(--crema-baja);
   box-shadow: none;
 }
+.mesa[data-estado='armando'] {
+  background: var(--crema-alta);
+}
+.mesa[data-estado='en_cocina'] {
+  background: var(--dorado-tenue);
+}
 .mesa[data-estado='lista'] {
   background: var(--vino-tenue);
-}
-.mesa[data-estado='atendida'] {
-  background: var(--dorado-tenue);
 }
 .mesa[data-estado='cuenta_cerrada'],
 .mesa[data-estado='pagada'] {
@@ -121,7 +124,7 @@
   display: block;
   font-size: 1.0625rem;
 }
-.llamada span {
+.llamada > div > span {
   color: var(--carbon-suave);
   font-size: 0.875rem;
 }
@@ -275,4 +278,71 @@
   display: flex;
   flex-direction: column;
   gap: var(--esp-3);
+}
+
+/* Ciclo, estatus y correcciones (T-3.16) */
+.hoja {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-3);
+}
+.estatus {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--esp-2);
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--carbon-suave);
+}
+.estatus::before {
+  content: '';
+  flex: none;
+  margin-top: 0.3em;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--exito);
+}
+.estatus[data-estatus='amarillo']::before {
+  background: var(--dorado);
+}
+.estatus[data-estatus='rojo']::before {
+  background: var(--error);
+}
+.recordatorio {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--esp-3);
+  background: var(--aviso-tenue);
+}
+.barra {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--esp-2);
+}
+.cuenta {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-2);
+}
+.cuentaCabeza {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--esp-2);
+  flex-wrap: wrap;
+}
+.cifrasCuenta {
+  font-weight: 700;
+}
+.opcion {
+  text-align: left;
+}
+.estado {
+  padding: var(--esp-3) var(--esp-4);
+  border-radius: var(--radio);
+  background: var(--crema-baja);
+  color: var(--carbon-suave);
+  font-size: 0.9375rem;
 }
