@@ -30,6 +30,7 @@ from app.services import sesion as servicio_sesion
 from app.services.entrada import AutorPersonal
 from tests import fabricas
 from tests.avisos_pruebas import MesaConfirmada
+from tests.comanda_pruebas import agregar
 from tests.conftest import Fabrica
 from tests.entrada_pruebas import escanear, solicitudes_de
 from tests.invitado_pruebas import P, con_token, entrar
@@ -539,3 +540,65 @@ async def test_liberar_con_cargos_deja_confirmada_la_orden_sin_enviar(
     por_miembro = {(str(m), e) for m, e in estados}
     assert (ceiba.miembro(ana), "confirmada") in por_miembro  # decisión C2 (04 §11)
     assert (ceiba.miembro(beto), "cerrada") in por_miembro  # la que se armaba se cierra
+
+
+# ---------------------------------------------------------------------------
+# Microrronda del code-review
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.ac("AC-31.7")
+async def test_pasar_la_cuenta_que_pasaria_del_tope_es_422_sin_cambiar_nada(
+    ceiba: Ceiba, sesion: AsyncSession
+) -> None:
+    """B1: Ana y Beto deben 1 250 000 000 centavos cada uno (cabe); juntos pasarían del tope de
+    una cuenta. Pasar la cuenta da 422 y nada cambia."""
+    await sesion.execute(
+        text("UPDATE platillo SET precio = 250000 WHERE id = :p"), {"p": ceiba.platillo_id}
+    )
+    await sesion.commit()
+    ana, beto = await ceiba.comensales(2)
+    for token in (ana, beto):
+        agregado = await agregar(ceiba.cliente, token, ceiba.platillo_id, 50)
+        assert agregado.status_code == 201, agregado.text
+    for token in (ana, beto):
+        assert (await ceiba.confirma(token)).status_code == 200
+    await ceiba.cocina("servida")
+    etag_piso = await ceiba.etag_mesas()
+    marcas_antes = (await ceiba.detalle())["historial"]
+    respuesta = await ceiba.en_miembro("pasar-cuenta", ana, destino_miembro_id=ceiba.miembro(beto))
+    assert codigo(respuesta) == (422, "TOTAL_FUERA_DE_RANGO")
+    detalle = await ceiba.detalle()
+    consumos = {m["id"]: m["cuenta"]["consumo_centavos"] for m in detalle["miembros"]}
+    assert consumos == {ceiba.miembro(ana): 1_250_000_000, ceiba.miembro(beto): 1_250_000_000}
+    assert detalle["historial"] == marcas_antes
+    assert (await sesion.scalars(select(MovimientoCargo.id))).all() == []
+    assert await ceiba.etag_mesas() == etag_piso
+
+
+@pytest.mark.ac("AC-31.1", "AC-31.8", "AC-29.11")
+async def test_quitar_o_flotar_a_quien_ya_pago_es_409_pago_ya_validado(ceiba: Ceiba) -> None:
+    """C1: una cuenta pagada no se reabre, así que no se pide reabrirla."""
+    ana, beto = await ceiba.comensales(2)
+    await ceiba.ronda([ana, beto], cocina="servida")
+    await ceiba.en_miembro("cuenta/cerrar", ana)
+    assert (await ceiba.en_miembro("pago/validar", ana)).status_code == 200
+    assert codigo(await ceiba.en_miembro("quitar", ana)) == (409, "PAGO_YA_VALIDADO")
+    assert codigo(await ceiba.en_miembro("flotante", ana)) == (409, "PAGO_YA_VALIDADO")
+
+
+@pytest.mark.ac("AC-31.5")
+async def test_cancelar_el_platillo_de_uno_baja_los_comensales_de_la_comanda(
+    ceiba: Ceiba,
+) -> None:
+    """C2: `num_comensales` cuenta las órdenes con algo vigente, como al crear la comanda."""
+    ana, beto = await ceiba.comensales(2)
+    await ceiba.ronda([ana, beto])
+    assert [c["num_comensales"] for c in (await ceiba.detalle())["comandas"]] == [2]
+    [item] = await ceiba.items_de(ana)
+    respuesta = await ceiba.accion(
+        f"/items/{item.id}/cancelar", {"sesion_id": ceiba.sesion_id(ana)}
+    )
+    assert respuesta.status_code == 200, respuesta.text
+    [comanda_op] = respuesta.json()["comandas"]
+    assert (comanda_op["estado"], comanda_op["num_comensales"]) == ("abierta", 1)

@@ -146,8 +146,11 @@ async def _miembro_que_pide(
     sesion: AsyncSession, grupal: SesionGrupal, miembro_id: UUID
 ) -> MiembroSesion:
     """El comensal en la mesa y pidiendo: 404 si no es de la sesión, 409
-    `COMENSAL_FUERA_DE_LA_MESA` si ya salió o está flotante, 409 `CUENTA_CERRADA` si cerró."""
+    `COMENSAL_FUERA_DE_LA_MESA` si ya salió o está flotante, 409 `PAGO_YA_VALIDADO` si ya pagó
+    (esa cuenta no se reabre, AC-29.11) y 409 `CUENTA_CERRADA` si la cerró (se reabre antes)."""
     miembro = await ciclo._miembro_del_personal(sesion, grupal, miembro_id)
+    if miembro.estado == "pagada":
+        raise ciclo.pago_ya_validado()
     if miembro.estado not in ESTADOS_MIEMBRO_PIDE:
         raise _cuenta_cerrada()
     return miembro
@@ -361,13 +364,16 @@ async def cancelar_item(
             )
         )
         await sesion.flush()
+        # Cuántos comensales siguen con algo vigente en la comanda (`num_comensales` cuenta las
+        # órdenes con ítems, como al crearla en `orden._crear_comanda`; microrronda C2).
         quedan = await sesion.scalar(
-            select(func.count())
-            .select_from(ItemOrden)
+            select(func.count(func.distinct(ItemOrden.orden_id)))
             .join(ComandaOrden, ComandaOrden.orden_id == ItemOrden.orden_id)
             .where(ComandaOrden.comanda_id == comanda.id, ItemOrden.estado == "vigente")
         )
-        if not quedan:  # la ronda entera se canceló: estado terminal (regla dura 8)
+        if quedan:
+            comanda.num_comensales = int(quedan)
+        else:  # la ronda entera se canceló: estado terminal (regla dura 8)
             comanda.estado = EstadoComanda.cancelada
         grupal.ultima_actividad_en = momento
         await sesion.flush()
@@ -397,7 +403,8 @@ async def pasar_cuenta(
     con quién lo hizo y el origen queda `retirado`. El origen puede estar pidiendo, con la cuenta
     cerrada o flotante (409 `PAGO_YA_VALIDADO` si ya pagó); el destino tiene que estar pidiendo
     (409 `DESTINO_NO_DISPONIBLE`: si cerró su cuenta, se reabre antes). Lo que el origen no
-    mandó a la cocina se descarta. 422 `MISMO_COMENSAL`. Confirma."""
+    mandó a la cocina se descarta. 422 `MISMO_COMENSAL`; 422 `TOTAL_FUERA_DE_RANGO` si la cuenta
+    del destino pasaría del tope, sin cambiar nada. Confirma."""
     if origen_id == destino_id:
         raise ErrorCarta("MISMO_COMENSAL", "Elige a otro comensal para pasarle la cuenta.", 422)
     momento = ciclo._ahora(ahora)
@@ -460,6 +467,10 @@ async def pasar_cuenta(
                     propuesto_por_usuario_id=autor.usuario_id,
                 )
             )
+        # El destino no pasa del tope de una cuenta (regla de la ronda de T-3.8; microrronda B1):
+        # si no, su cuenta no cabría en el contrato y la mesa no llegaría a «cuenta cerrada».
+        # El 422 deshace todo en el `except`.
+        await servicio_orden.comprobar_tope_del_miembro(sesion, grupal.id, destino.id)
         origen.estado = "retirado"
         origen.retirado_en = momento
         sesion.add(nueva_marca(grupal, "cuenta_pasada", autor=autor, miembro_id=origen.id))
