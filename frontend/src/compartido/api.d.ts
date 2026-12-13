@@ -2586,11 +2586,36 @@ export interface components {
          * @description `PATCH` parcial del horario (T-3.19): sólo cambia lo que viene.
          */
         HorarioCambios: {
-            horario?: components["schemas"]["Horario"] | null;
+            horario?: components["schemas"]["HorarioEntrada"] | null;
             /** Zona Horaria */
             zona_horaria?: string | null;
             /** Fuera De Horario */
             fuera_de_horario?: ("pedir_aprobacion" | "rechazar") | null;
+        };
+        /**
+         * HorarioEntrada
+         * @description El horario que manda el operador, con la misma regla que `TramoEntrada`.
+         */
+        HorarioEntrada: {
+            /**
+             * Version
+             * @default 1
+             */
+            version: number;
+            /**
+             * Dias
+             * @example {
+             *       "vie": [
+             *         {
+             *           "abre": "18:00",
+             *           "cierra": "02:00"
+             *         }
+             *       ]
+             *     }
+             */
+            dias: {
+                [key: string]: components["schemas"]["TramoEntrada"][];
+            };
         };
         /**
          * HorarioRestaurante
@@ -4097,6 +4122,26 @@ export interface components {
          * @description Un tramo de apertura. `cierra` < `abre` = cierra en la madrugada siguiente (AC-38.5).
          */
         Tramo: {
+            /**
+             * Abre
+             * @description `HH:MM`
+             * @example 18:00
+             */
+            abre: string;
+            /**
+             * Cierra
+             * @description `HH:MM`
+             * @example 02:00
+             */
+            cierra: string;
+        };
+        /**
+         * TramoEntrada
+         * @description El tramo que manda el operador: un campo de más es 422 (M2 de la ronda de T-3.19). La
+         *     lectura (`Tramo`) sigue tolerante: un JSON guardado por una versión posterior, tras un
+         *     rollback, no se vuelve ilegible.
+         */
+        TramoEntrada: {
             /**
              * Abre
              * @description `HH:MM`

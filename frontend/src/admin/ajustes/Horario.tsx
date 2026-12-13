@@ -48,9 +48,11 @@ export function EditorHorario({
   const errores = intentado ? erroresDeHorario(b) : {};
   const avisoSinDias = intentado && sinDiaAbierto(b);
   const refAviso = useRef<HTMLParagraphElement>(null);
+  // El foco va al aviso sólo cuando lo provoca «Guardar» (las demás apariciones las anuncia `role="alert"`).
+  const [enfocarAviso, setEnfocarAviso] = useState(0);
   useEffect(() => {
-    if (avisoSinDias) refAviso.current?.focus();
-  }, [avisoSinDias]);
+    if (enfocarAviso > 0) refAviso.current?.focus();
+  }, [enfocarAviso]);
   const zonas = ZONAS.some((z) => z.id === b.zona) ? ZONAS : [...ZONAS, { id: b.zona, nombre: b.zona }];
 
   const editar = (cambio: (previo: BorradorHorario) => BorradorHorario) => {
@@ -63,7 +65,11 @@ export function EditorHorario({
   async function guardar() {
     setIntentado(true);
     setErrorEnvio(null);
-    if (sinDiaAbierto(b) || Object.keys(erroresDeHorario(b)).length > 0 || !hayCambios) return;
+    if (sinDiaAbierto(b)) {
+      setEnfocarAviso((n) => n + 1);
+      return;
+    }
+    if (Object.keys(erroresDeHorario(b)).length > 0 || !hayCambios) return;
     setEnviando(true);
     try {
       const nuevo = await servicio.cambiar(restaurante.id, { horario: cambios });
