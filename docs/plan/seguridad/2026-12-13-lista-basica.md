@@ -30,7 +30,7 @@
 ## 2. Lo esencial que la lista no trae
 
 1. **El repositorio es público** (`gh api repos/KlvinLopez/carta`: `visibility: public`). Cualquiera lee el código, el plan, la investigación de precios y de mercado, y cómo razonamos la seguridad. No hay secretos en él (punto 13). **Decisión de Calvin del 13 de diciembre:** se queda público mientras desarrollamos, para no pagar los minutos de Actions; pasa a privado cuando tengamos la primera versión que vamos a sacar (ver §4).
-2. **`master` no tiene protección** (`gh api repos/KlvinLopez/carta/branches/master`: `protected: false`). «Todo entra por PR» es una costumbre: un token filtrado podría hacer push directo o forzado y desplegar a staging. Con el repositorio público, las reglas de repositorio son gratis ([precios de GitHub](https://github.com/pricing), fila «Repository rules»: «Free: Public repositories», leída el 13 de diciembre). **Calvin la activa** (13 de diciembre). La regla propuesta: exigir PR con los cuatro jobs de la CI en verde y bloquear el push forzado y el borrado; **sin** exigir aprobación, para que la maestra siga fusionando staging (07 §9).
+2. **`master` no tiene protección** (`gh api repos/KlvinLopez/carta/branches/master`: `protected: false`). «Todo entra por PR» es una costumbre: un token filtrado podría hacer push directo o forzado y desplegar a staging. Con el repositorio público, las reglas de repositorio son gratis ([precios de GitHub](https://github.com/pricing), fila «Repository rules»: «Free: Public repositories», leída el 13 de diciembre). **Calvin la activa** (13 de diciembre). La regla: exigir PR con los cuatro jobs de la CI en verde y bloquear el push forzado y el borrado; **sin** exigir aprobación, para que la maestra siga fusionando staging (07 §9). Está escrita en [`.github/rulesets/master-protegida.json`](../../../.github/rulesets/master-protegida.json), lista para importar (§3). No exige que la rama esté al día con `master` antes de fusionar: cada PR tendría que volver a correr la CI tras cada fusión ajena.
 3. **Dependabot no cubre las librerías.** `.github/dependabot.yml` sólo vigila `github-actions` y `docker`; ni Python (`uv.lock`) ni npm (`frontend/package-lock.json`). `pip-audit` sí corre en la CI (`ci.yml:108-114`); `npm audit` no, aunque 05 §6 lo exige → **T-4.10**.
 4. **La API arranca abierta si falta `ENTORNO`.** `Settings.ENTORNO` vale `desarrollo` por defecto (`app/core/config.py:80`). Sin la variable: Swagger, `/almacen` y ninguna validación de `SECRET_KEY` ni del secreto del borde. El `Dockerfile` no fija el valor, y `scripts/predespliegue.py` no lo comprueba → **T-4.10** (anotado en T-4.1 desde T-1.1 y T-1.7).
 5. **Las cuentas de las personas** son el eslabón más débil: 2FA en GitHub, Cloudflare, Railway, Google/Firebase, la consola de Claude y el registrador del dominio (05 §6, «Cuentas»). Más un tope de gasto en la consola de Claude.
@@ -40,14 +40,25 @@
 
 ## 3. Lo que sólo Calvin puede hacer, en los paneles
 
-| Acción | Dónde | Por qué |
-|---|---|---|
-| 2FA en todas las cuentas de §2.5 | Cada servicio | Una contraseña robada no basta para entrar. |
-| Protección de `master` (§2.2) | GitHub → Settings → Rules → Rulesets | Gratis mientras el repositorio sea público. Esta sesión no puede leer ni escribir reglas: la API se lo niega. |
-| *Secret scanning* y *push protection* | GitHub → Settings → Code security | Gratis en un repositorio público; bloquea un push con una llave. |
-| Tope de gasto mensual | Consola de Claude | Acota lo que costaría un abuso de la importación. |
-| Proxy TCP público apagado en Postgres | Railway → Postgres → Settings → Networking | La base sólo se alcanza por la red interna. |
-| Llave de Firebase restringida a los dominios de Carta | Google Cloud → APIs → Credenciales | Nadie usa la llave pública desde otro sitio. |
+Estado al 13 de diciembre, repasado con Calvin al abrir la ola 3·6. «Comprobado» es lo que la sesión leyó con [`comprobar_paneles.py`](comprobar_paneles.py) (sólo lectura; se vuelve a correr después de cada cambio de panel); «Calvin» es lo que él confirmó.
+
+| Acción | Dónde | Por qué | Estado |
+|---|---|---|---|
+| 2FA en GitHub | GitHub → Settings → Password and authentication | Una contraseña robada no basta para entrar. | ✅ Calvin: activo. La API no deja leerlo. |
+| 2FA en la consola de Claude | Consola de Claude → cuenta | Igual. | ✅ Calvin: activo. |
+| 2FA en Cloudflare | Cloudflare → My Profile → Authentication | Igual; quien entra ahí mueve el DNS y las reglas del borde. | ❌ Comprobado con el conector de Cloudflare (`GET /user`: `two_factor_authentication_enabled: false`). |
+| 2FA en Railway | Railway → Account Settings → Security | Igual; ahí viven la base y los secretos. | ⏳ Pendiente (Calvin). No se puede leer desde la sesión. |
+| 2FA en Google/Firebase | Cuenta de Google → Seguridad | Igual; es la cuenta dueña de `carta-staging-743b1` y `carta-produccion`. | ⏳ Pendiente (Calvin). No se puede leer desde la sesión. |
+| 2FA en el registrador del dominio | El registrador de `carta.cooking` | Quien entra ahí se lleva el dominio. | ⏳ Pendiente (Calvin). El dominio no está en el registrador de Cloudflare (`GET /accounts/<id>/registrar/domains` devuelve una lista vacía). |
+| Protección de `master` (§2.2) | GitHub → Settings → Rules → Rulesets → **New ruleset → Import a ruleset** con [`.github/rulesets/master-protegida.json`](../../../.github/rulesets/master-protegida.json) | Gratis mientras el repositorio sea público. | ❌ Comprobado: `gh api repos/KlvinLopez/carta/rules/branches/master` devuelve `[]`. Calvin pidió que la creara la sesión, pero el proxy de la sesión niega escribir reglas (403); leerlas sí puede. Queda la regla lista para importar. Si el importador no acepta el archivo (no se pudo probar desde aquí), se pone a mano con esos mismos valores: PR obligatorio con 0 aprobaciones, los cuatro jobs de la CI exigidos, sin push forzado ni borrado, sin nadie exento. |
+| *Secret scanning* y *push protection* | GitHub → Settings → Code security | Gratis en un repositorio público; bloquea un push con una llave. | ⏳ Pendiente (Calvin). El proxy de la sesión no deja leer ese ajuste. |
+| Tope de gasto mensual | Consola de Claude → Billing → límites | Acota lo que costaría un abuso de la importación. | ⏳ Pendiente (Calvin). |
+| Proxy TCP público apagado en Postgres | Railway → Postgres → Settings → Networking | La base sólo se alcanza por la red interna. | **Staging:** ✅ comprobado (la consulta `tcpProxies` de la API de Railway da 0 en `Postgres`, `api` y `respaldo`). **Producción:** ⏳ pendiente (Calvin); el token de la sesión sólo ve staging. |
+| Llave de Firebase restringida a los dominios de Carta | Google Cloud → APIs y servicios → Credenciales → la «Browser key» de cada proyecto → Restricciones de aplicación → Sitios web | Nadie usa la llave pública desde otro sitio. | ❌ Comprobado en las dos: la llave del bundle de `staging.carta.cooking` y la de `carta.cooking` responden 200 sin `Referer` y con el de otro sitio. |
+
+**Al restringir la llave de Firebase**, la lista de sitios lleva también el dominio de autenticación del proyecto, porque la ventana de acceso con Google se sirve desde ahí y llama a la API con la misma llave **[supuesto de la maestra, a comprobar entrando al panel de staging después del cambio]**: en staging, `staging.carta.cooking/*` y `carta-staging-743b1.firebaseapp.com/*`; en producción, `carta.cooking/*` y `carta-produccion.firebaseapp.com/*`. Orden propuesto: primero staging, entrar a `https://staging.carta.cooking/admin` con Google y con el enlace por correo, correr `comprobar_paneles.py` (debe decir «RESTRINGIDA») y sólo entonces producción.
+
+**Observación de la misma lectura (decide Calvin):** `localhost` sigue entre los dominios autorizados de Firebase Auth de los dos proyectos, también en producción. Quitarlo en producción (Firebase → Authentication → Settings → Authorized domains) impide iniciar el acceso desde una página servida en la máquina de quien ataca; en staging sirve para desarrollar en local y puede quedarse.
 
 ## 4. Pasar el repositorio a privado (decisión de Calvin del 13 de diciembre)
 
@@ -62,5 +73,6 @@
 | Dato | Para qué | Cómo se obtiene |
 |---|---|---|
 | Minutos de Actions al mes | Saber si el repositorio privado cabe en la cuota gratuita | **Medido el 13 de diciembre:** 738 corridas y 6 326 minutos de jobs en 30 días (API de corridas y jobs, cada job redondeado hacia arriba al minuto; detalle en la fila «Calvin (ciberseguridad básica)» de 04 §11). Es un mes de mucho desarrollo, con la Fase 3 en olas: se vuelve a medir antes de pasar a privado. |
-| Que el proxy TCP de Postgres está apagado en staging y en producción | Punto 14 | Calvin en el panel de Railway. |
-| Estado de 2FA en cada cuenta | §2.5 | Calvin, cuenta por cuenta. |
+| Que el proxy TCP de Postgres está apagado en producción | Punto 14 | Calvin en el panel de Railway. Staging ya está comprobado (§3). |
+| Estado de 2FA en Railway, Google/Firebase y el registrador | §2.5 | Calvin, cuenta por cuenta. GitHub y la consola de Claude ya lo tienen; Cloudflare no (§3). |
+| Que la regla de `master` quedó como la guía, y las llaves de Firebase restringidas | §2.2 y punto 3 | `python3 docs/plan/seguridad/comprobar_paneles.py` después de cada cambio de panel. |
