@@ -1,5 +1,5 @@
 [build-system]
-requires = ["hatchling==1.32.4"]
+requires = ["hatchling==1.33.0"]
 build-backend = "hatchling.build"
 
 [project]
@@ -11,39 +11,39 @@ requires-python = ">=3.12"
 authors = [{ name = "Calvin", email = "calvinisheamus20@gmail.com" }]
 
 dependencies = [
-    "fastapi>=0.115",
-    "uvicorn[standard]>=0.30",
+    "fastapi>=0.167.0",
+    "uvicorn[standard]>=0.56.0",
     "sqlalchemy[asyncio]>=2.0.36",
     "asyncpg>=0.30",
     "alembic>=1.14",
-    "pydantic>=2.9",
-    "pydantic-settings>=2.6",
-    "httpx>=0.27",
-    "anthropic>=2.5,<3",
+    "pydantic>=2.14.4",
+    "pydantic-settings>=2.16.4",
+    "httpx>=0.29.0",
+    "anthropic>=2.20.0,<3",
     "pillow>=10.4",
     "qrcode[pil]==8.2",
-    "reportlab==5.1.0",
+    "reportlab==5.1.3",
     "pypdf>=6,<7",
-    "boto3>=1.35",
+    "boto3>=1.44.22",
     "argon2-cffi>=23.1",
     "pyjwt[crypto]>=2.9",
-    "python-multipart>=0.0.12",
+    "python-multipart>=0.0.34",
     "sentry-sdk[fastapi]>=2.14",
-    "pillow-heif>=1.8.1",
+    "pillow-heif>=1.9.0",
 ]
 
 [dependency-groups]
 dev = [
     "pytest>=8.3",
-    "pytest-asyncio>=0.24",
+    "pytest-asyncio>=1.5.0",
     "pytest-cov>=5.0",
-    "ruff>=0.7",
+    "ruff>=0.17.7",
     "mypy>=1.13",
     "pip-audit>=2.7",
     "pytest-timeout>=2.4.0",
-    "pyyaml>=6",
+    "pyyaml>=6.0.4",
     "moto[server]>=5.2.5",
-    "zxing-cpp==3.1.1",
+    "zxing-cpp==3.2.2",
     # Escáner de secretos de la CI (scripts/escanear_secretos.py, T-4.10): fijado y con hash en uv.lock.
     "detect-secrets==1.5.0",
 ]

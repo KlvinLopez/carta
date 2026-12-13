@@ -925,10 +925,10 @@ async def tiene_items_vigentes(sesion: AsyncSession, orden_id: UUID) -> bool:
 
 async def _hubo_comanda(sesion: AsyncSession, sesion_id: UUID) -> bool:
     """Si la sesión ya tiene alguna comanda: decide la ronda 1 (AC-11.5, AC-29.2). Cuenta
-    **cualquier** comanda, `cancelada` incluida. Hoy nada escribe `cancelada`; la tarea que la
-    escriba decide si una mesa cuya única comanda se canceló sigue en la ronda 1 (si no se
-    cambia aquí, daría `RONDA_YA_ENVIADA` y trataría lo siguiente como ronda ≥ 2; revisión C4
-    de T-3.23, fila en 04 §11)."""
+    **cualquier** comanda, `cancelada` incluida. La escribe T-3.11 al cancelar el último ítem
+    vigente de una comanda (`correcciones.cancelar_item`) y decidió que esa ronda sigue contando
+    como enviada: «No voy a pedir» da `RONDA_YA_ENVIADA` y lo siguiente es ronda ≥ 2 (revisión C4
+    de T-3.23 y fila de T-3.11 en 04 §11)."""
     return (
         await sesion.scalar(select(Comanda.id).where(Comanda.sesion_id == sesion_id).limit(1))
     ) is not None
