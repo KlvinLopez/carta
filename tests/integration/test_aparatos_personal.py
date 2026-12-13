@@ -830,6 +830,12 @@ async def test_una_baja_mientras_la_accion_espera_su_candado_no_deja_nada_hecho(
             estado = await s.scalar(
                 text("SELECT estado::text FROM comanda WHERE id = :c"), {"c": comanda_id}
             )
+            # `mesa_confirmada` borra el restaurante (y al operador), no la cuenta del dueño.
+            await s.execute(
+                text("DELETE FROM operador_restaurante WHERE id = :o"), {"o": operador.id}
+            )
+            await s.execute(text("DELETE FROM usuario WHERE id = :u"), {"u": operador.usuario_id})
+            await s.commit()
         assert estado == "abierta"
 
 

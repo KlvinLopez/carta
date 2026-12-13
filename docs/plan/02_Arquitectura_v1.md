@@ -122,11 +122,15 @@ Convenciones (prefijos, envoltura de error, idempotencia, versionado) como en [`
 
 Las rutas del ciclo de la mesa de la Spec 001 (cerrar mi cuenta, propina declarada, «ya pagué», salir de la mesa, solicitud de entrada) las fija el contrato de T-3.0.
 
-### 5.2 Personal `/api/v1/op` (cookie `carta_personal`)
+### 5.2 Personal `/api/v1/op` (cookies `carta_aparato` y `carta_personal`)
+
+**Dos credenciales** (ADR-019, T-3.27): la del **aparato** (`carta_aparato`, opaca `<id>.<secreto>`, `HttpOnly; Secure; SameSite=Strict; Path=/api/v1/op`, revocable en la base, que guarda sólo el SHA-256 del secreto) dice que ese navegador está autorizado para **un** restaurante; la de la **persona** (`carta_personal`, 12 h) dice quién actúa. **Toda** ruta de `/op` salvo las dos del código exige la del aparato antes que la de la persona (dependencia del `include_router`), también la lista de nombres, `entrar` y la línea: sin aparato, mal formado, inexistente, con otro secreto, dado de baja, vencido (3 días sin usarse) o de otro restaurante, **el mismo** 403 `APARATO_NO_AUTORIZADO`, sin cookies. Orden de las comprobaciones: límites y tope del cuerpo (429, 413) → origen (403) → lectura del JSON (422; FastAPI lee el cuerpo antes de las dependencias) → aparato (403) → persona (401) → permiso (404) → ids y esquema (422). Cada acción vuelve a comprobar el aparato **después** de su candado (`entrada.autor_activo`, `comanda._aparato_tras_candado`). Costo: una consulta por índice más por petición (se mide en T-4.4).
 
 | Método y ruta | Qué hace | Historia |
 |---|---|---|
-| `GET /personal/{slug}` | Lista de nombres activos para la pantalla de entrada (sin PIN) | US-26 |
+| `POST /aparatos/codigo` `{slug}` | **Sin aparato autorizado.** Código de un solo uso (`ABCD-EFGH`, 10 min) y cookie de espera `carta_aparato_codigo`; vence el anterior de ese aparato; 409 `APARATO_YA_AUTORIZADO` o `DEMASIADOS_CODIGOS` (10 por restaurante) | US-41 |
+| `GET /aparatos/codigo` | **Sin aparato autorizado.** Cada 5 s, sólo con la pantalla visible: `pendiente`; o, una vez, `autorizado` con la cookie `carta_aparato`; o 410 `CODIGO_VENCIDO` | US-41 |
+| `GET /personal/{slug}` | Lista de nombres activos para la pantalla de entrada (sin PIN), sólo en un aparato de **ese** restaurante | US-26, US-41 |
 | `POST /entrar` `{slug, personal_id, pin}` | Cookie de 12 h. Límite 5/min | US-26 |
 | `POST /salir` | Cierra sesión | US-26 |
 | `GET /mesas` | Mesas con estado y tiempos (y la hora de la última acción, para los relojes del teléfono). ETag | US-28, US-30 |
@@ -151,6 +155,7 @@ Las rutas del ciclo de la mesa de la Spec 001 (cerrar mi cuenta, propina declara
 | `POST /platillos/{id}/foto` · `DELETE /platillos/{id}/foto` | Foto con variantes | US-17 |
 | `GET/POST /restaurantes/{rid}/mesas` · `POST /mesas/{id}/regenerar-codigo` · `GET /restaurantes/{rid}/mesas/qr.pdf` | Mesas y QR | US-21 |
 | `GET/POST /restaurantes/{rid}/personal` · `PATCH /personal/{id}` · `POST /personal/{id}/pin` | Personal y PIN | US-26 |
+| `GET/POST /restaurantes/{rid}/aparatos` `{codigo, nombre}` · `PATCH .../aparatos/{id}` `{nombre}` · `POST .../aparatos/{id}/baja` | Aparatos autorizados del personal: aprobar el código con nombre (409 `CODIGO_NO_VALIDO` vencido, usado o ajeno sin decir cuál; 409 `DEMASIADOS_APARATOS` con 20), listar los vigentes, renombrar, baja definitiva. **Sólo el `propietario`**: para cualquier otro, el 404 de siempre (T-3.27) | US-41 |
 | `GET /restaurantes/{rid}/resumen` | Escaneos y órdenes de hoy y de la semana | US-24 |
 | `GET /restaurantes/{rid}/mesas-vivo` | Misma vista que `/op/mesas`, con permisos de operador; desde la Spec 001 el dueño también actúa desde aquí (T-3.7). Se entera por eventos: pase de línea canjeado con el token y `GET /admin/eventos` (decidido por Calvin el 13 de noviembre, F3-2; ADR-018 punto 9) | US-13, US-36 |
 
@@ -409,7 +414,8 @@ El modelo de amenazas A1–A12 de [`08_Security_Compliance.md`](../mvp/08_Securi
 
 | Tema | v1 |
 |---|---|
-| PIN del personal | 4–6 dígitos, Argon2id, 5 intentos/min por restaurante+IP, bloqueo progresivo, mensaje uniforme; el operador desactiva a la persona para revocar |
+| PIN del personal | 4–6 dígitos, Argon2id, 5 intentos/min por restaurante+IP, bloqueo progresivo, mensaje uniforme; el operador desactiva a la persona para revocar. Desde T-3.27 sólo se puede teclear en un aparato autorizado: desde fuera nadie ve los nombres ni bloquea un PIN |
+| Aparatos del personal (ADR-019, T-3.27) | Toda ruta de `/op` exige un aparato que el `propietario` autorizó con un código de un solo uso. La credencial es opaca, de 256 bits, en cookie `SameSite=Strict`; la base guarda su SHA-256 y el código con HMAC-SHA256 y `SECRET_KEY` (40 bits a secas se recorren si la base se filtra); comparaciones con `hmac.compare_digest`; ningún log los lleva. Mientras espera, el aparato tiene otra cookie: pedir un código en otro restaurante no le quita el suyo hasta la aprobación, y el secreto lo genera el servidor (sin fijación de sesión). Vence tras 3 días sin usarse (decisión de Calvin); el último uso se escribe como mucho cada 5 min. La baja avisa a la línea (`tr_aviso_aparato_personal`) y el vencimiento lo ve el latido. Topes: 10 códigos pendientes y 20 aparatos por restaurante [supuestos de la Spec 003]. **No protege** contra quien tiene en la mano un aparato autorizado (Spec 003 §6): lo mitiga la baja |
 | PDF subido | Validación por contenido, límite de tamaño y páginas, bucket privado, nunca se ejecuta ni se renderiza en el servidor; el modelo recibe instrucciones de tratarlo como datos |
 | Datos sensibles del comensal | Ninguno en el servidor: los filtros de alérgenos y la propina por defecto viven en `localStorage`; la propina declarada llega sin nada del comensal (US-37) |
 | Líneas de avisos | Autenticadas con la cookie de su audiencia (otra mesa u otro restaurante: no hay línea); la del panel del dueño con un pase de línea de vida corta que sólo abre `/admin/eventos`, se emite sólo con un token de operador válido y para su restaurante, y la línea se corta si el operador pierde el acceso; abrir una cuenta en el límite de tasa como cualquier petición; el aviso no lleva datos del negocio; `no-store`; ningún log con el código de mesa (T-2.3) |

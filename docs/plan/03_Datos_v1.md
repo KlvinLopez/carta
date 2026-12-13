@@ -25,9 +25,10 @@
 | Importación | `importacion_menu` | **Nueva** | §2.2 |
 | Soporte | `clave_idempotencia` | **Nueva** | §2.3 |
 | Ciclo de la mesa | solicitudes de entrada, marcas de tiempo, ajustes por restaurante, permisos por rol, reparto del cargo y registro de movimientos | **Nuevas (Fase 3, T-3.0)** | §2.4 |
+| Aparatos del personal | `aparato_personal`, `codigo_aparato` | **Nuevas (Fase 3, T-3.27, `0007`)** | §2.5 |
 | Analítica | `evento_analitica` | Agosto | tipos de evento de [01 §7](01_Alcance_v1.md) |
 
-**No se crean en la v1:** `modelo_3d`, `trabajo_modelo_3d` (3D, v2), `dispositivo_restaurante` (el PIN lo sustituye), `ad_restaurante`, `escaneo`, `vista_platillo` (sustituidas por `evento_analitica`).
+**No se crean en la v1:** `modelo_3d`, `trabajo_modelo_3d` (3D, v2), `dispositivo_restaurante` del TDD de agosto (lo sustituyen el PIN y, desde la Spec 003, `aparato_personal`, §2.5), `ad_restaurante`, `escaneo`, `vista_platillo` (sustituidas por `evento_analitica`).
 
 ---
 
@@ -184,6 +185,43 @@ Una tarea periódica en proceso borra las filas de más de 24 h.
 | `evento_analitica`, `clave_idempotencia`, `importacion_menu`, `usuario`, `operador_restaurante` | **excepción** | No cambian lo que ve una mesa ni el personal (si T-3.7 adopta la línea del operador, `operador_restaurante` avisa para revalidarla) |
 
 **Seguridad del disparador:** la función es `SECURITY INVOKER` (por defecto; nunca `DEFINER`) con `SET search_path = pg_catalog, public`; sólo llama a `pg_notify(canal, id::text)` con ids de la propia fila (`NEW` u `OLD`), nunca con texto calculado de otra fuente. `item_orden` y `comanda_orden` no guardan la sesión: su id se lee por llave de la orden o de la comanda de la fila (también un `uuid`), y el restaurante, de la sesión. Los canales `carta_mesa` y `carta_restaurante` son de toda la base: cualquier sesión con permiso de conexión podría emitir un `NOTIFY` en ellos. Un aviso falso sólo provoca una lectura con ETag (que da `304` si nada cambió) porque el aviso no lleva datos y la versión se recalcula de la base; el usuario de la aplicación es el único que se conecta (03 §6) y la escucha ignora lo que no tenga forma de UUID.
+
+### 2.5 Fase 3: aparatos autorizados del personal (Spec 003, ADR-019)
+
+**Hecho en T-3.27** con `migrations/versions/0007_aparatos_del_personal.py`, sólo de expansión (dos tablas nuevas; ningún CHECK ni tipo enumerado ampliado: `deploy/rollback/v0.1.0.sql` no cambia).
+
+```sql
+CREATE TABLE aparato_personal (            -- un navegador autorizado para UN restaurante
+    id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    restaurante_id    UUID NOT NULL REFERENCES restaurante(id) ON DELETE CASCADE,
+    nombre            VARCHAR(40) NOT NULL,             -- «Tablet de la barra»
+    secreto_hash      VARCHAR(64) NOT NULL,             -- SHA-256 del secreto de la cookie; nunca el secreto
+    autorizado_en     TIMESTAMPTZ NOT NULL DEFAULT now(),
+    ultimo_uso_en     TIMESTAMPTZ NOT NULL DEFAULT now(),  -- vence a los 3 días sin usarse (AC-41.11), se calcula
+    ultima_persona_id UUID,                             -- quién entró por última vez (AC-41.6)
+    activo            BOOLEAN NOT NULL DEFAULT true,
+    baja_en           TIMESTAMPTZ,
+    motivo_baja       VARCHAR(20),                      -- dueno · otro_restaurante (AC-41.12)
+    UNIQUE (id, restaurante_id),
+    FOREIGN KEY (ultima_persona_id, restaurante_id)
+        REFERENCES personal_restaurante (id, restaurante_id) ON DELETE SET NULL (ultima_persona_id),
+    CONSTRAINT ck_aparato_secreto_hash CHECK (secreto_hash ~ '^[0-9a-f]{64}$'),
+    CONSTRAINT ck_aparato_baja CHECK (activo = (baja_en IS NULL) AND activo = (motivo_baja IS NULL) AND ...)
+);
+CREATE TABLE codigo_aparato (              -- el código de un solo uso de un aparato sin autorizar
+    id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    restaurante_id      UUID NOT NULL REFERENCES restaurante(id) ON DELETE CASCADE,
+    codigo_hash         VARCHAR(64) NOT NULL,   -- HMAC-SHA256(SECRET_KEY, restaurante + código); nunca el código
+    secreto_hash        VARCHAR(64) NOT NULL,   -- SHA-256 del secreto de la cookie de espera
+    creado_en, vence_en TIMESTAMPTZ NOT NULL,   -- 10 min [supuesto, Spec 003]
+    aparato_anterior_id UUID REFERENCES aparato_personal(id) ON DELETE SET NULL,  -- AC-41.12, la única referencia entre restaurantes
+    aprobado_en         TIMESTAMPTZ,
+    aparato_id          UUID,                   -- FK compuesta (aparato_id, restaurante_id)
+    entregado_en        TIMESTAMPTZ             -- la credencial se entrega una sola vez
+);
+```
+
+Índices en toda FK (`idx_aparato_restaurante`, `idx_aparato_ultima_persona`, `idx_codigo_aparato_{restaurante,anterior,aparato}`), `idx_codigo_aparato_purga (vence_en)` y `idx_codigo_aparato_pendiente (restaurante_id, codigo_hash) WHERE aprobado_en IS NULL`. INV-10 por FK compuestas. **Avisos:** `aparato_personal` es tabla observada (canal del restaurante) sólo por `activo` (`tr_aviso_aparato_personal`, `AFTER DELETE OR UPDATE OF activo`, rama añadida a `fn_avisar_cambio`): la baja corta la línea del personal en el siguiente aviso (AC-41.5); el último uso y quién entró no avisan, y el vencimiento por tiempo lo ve el latido, que relee de la base. `codigo_aparato` es excepción (no la lee ninguna línea).
 
 ## 3. Alteraciones a tablas existentes
 
@@ -369,6 +407,8 @@ Una inyección SQL con `carta_app` puede leer o alterar filas, pero no borrar el
 | `importacion_menu` y el PDF original | 90 días tras confirmar | borrado del bucket y de la fila |
 | `clave_idempotencia` | 24 h | purga horaria |
 | `solicitud_entrada` | 24 h después de vencer su plazo (`vence_en`; las resueltas antes esperan, como mucho, los 10 min de vigencia de más) [supuesto: igual que `clave_idempotencia`; el alias de quien pidió entrar no tiene por qué durar más] | purga periódica sobre `idx_solicitud_purga`; la pone T-3.10, que es quien crea solicitudes. Las de «fuera de horario» no tienen sesión y no las alcanza la purga de sesiones |
+| `codigo_aparato` (T-3.27) | 1 día después de vencer su plazo de 10 min [supuesto: es una espera, no historial; un día deja ver en la base un abuso reciente] | purga en lotes de `CierreInactivas` (`aparatos.purgar_codigos`) sobre `idx_codigo_aparato_purga` |
+| `aparato_personal` (T-3.27) | sin purga: la baja y el vencimiento conservan el registro (regla dura 9, AC-41.5) | — |
 | fotos originales | vida del platillo + 6 meses | borrado |
 | respaldos | 30 días | ciclo de vida del bucket |
 
