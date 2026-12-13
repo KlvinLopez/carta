@@ -142,6 +142,18 @@ jobs:
       - name: docker build
         run: docker build -t carta:test .
 
+      - name: La imagen trae la base de zonas horarias (horario del restaurante)
+        # `app/schemas/horario.py` valida la zona contra `zoneinfo.available_timezones()` y
+        # `entrada.en_horario` usa `ZoneInfo(zona)`; `tzdata` no es dependencia del proyecto, así que la
+        # base tiene que venir del sistema de la imagen. `America/Ciudad_Juarez` existe desde tzdata
+        # 2022g: prueba también que no es vieja. pytest corre fuera de la imagen y no lo vería.
+        run: |
+          docker run --rm --entrypoint python carta:test -c "
+          from zoneinfo import ZoneInfo, available_timezones
+          ZoneInfo('America/Mexico_City'); ZoneInfo('America/Ciudad_Juarez')
+          print('zonas en la imagen:', len(available_timezones()))
+          "
+
       - name: Sin ENTORNO la imagen no levanta (T-4.10)
         # `ENV ENTORNO=produccion` en el Dockerfile: sin la variable, `Settings` pide los secretos de
         # producción y el proceso muere. WORKERS=1: con varios, el supervisor de uvicorn reintentaría

@@ -17,6 +17,10 @@ hallazgos salen de la máquina. **Nunca imprime el valor**: sólo archivo, líne
 Sale con 0 limpio, 1 con algún hallazgo, 2 por uso incorrecto y 3 si el historial está
 incompleto o git falla.
 
+Límite conocido: un `.gitattributes` (`binary`, `-diff`) hace que git escriba «Binary files differ»
+y el modo `historial` no vea las líneas; por eso, si alguno aparece en el historial, el modo
+sale con 3 hasta que se amplíe el escáner.
+
 No hay excepciones por archivo (una excepción por archivo deja pasar cualquier llave pegada ahí):
 si un valor de ejemplo se confunde con una llave, se exceptúa por el SHA-256 del valor exacto en
 `EXCEPCIONES_POR_VALOR`, con un comentario que diga qué es. Hoy no hay ninguna. El pragma
@@ -74,9 +78,7 @@ NOMBRES_SECRETOS = (
     "RAILWAY_TOKEN_STAGING",
 )
 _ASIGNACION = re.compile(
-    r"\b(?:"
-    + "|".join(NOMBRES_SECRETOS)
-    + r")\b[\"']?\s*[:=]\s*[\"']?([^\s\"',;#()]{20,})(?![^\s\"',;#()]|\()"
+    r"\b(?:" + "|".join(NOMBRES_SECRETOS) + r")\b[\"']?\s*[:=]\s*[\"']?([^\s\"',;#()]{20,})"
 )
 # Valores que se ven a la legua como marcadores y no como llaves (por el principio o por una
 # palabra): los de `.env.example`, los de desarrollo y los centinelas de las pruebas.
@@ -143,7 +145,9 @@ def _tipos(texto: str) -> list[str]:
         valores += [(nombre, encontrado.group(0)) for encontrado in patron.finditer(texto)]
     for encontrado in _ASIGNACION.finditer(texto):
         valor = encontrado.group(1)
-        if not _MARCADOR.search(valor):
+        # Un valor seguido de `(` es una llamada (`secrets.token_urlsafe(48)`): código, no un literal.
+        es_llamada = texto[encontrado.end(1) : encontrado.end(1) + 1] == "("
+        if not es_llamada and not _MARCADOR.search(valor):
             valores.append((ASIGNACION_SECRETA, valor))
     return [tipo for tipo, valor in valores if _hash(valor) not in EXCEPCIONES_POR_VALOR]
 
@@ -236,6 +240,19 @@ def lineas_del_historial(raiz: Path) -> Iterator[Linea]:
     ).stdout.strip()
     if superficial == "true":
         raise ErrorDeHistorial("historial incompleto: el clon es superficial (usa fetch-depth: 0)")
+    atributos = subprocess.run(
+        ["git", "log", "--all", "--format=%h", "-1", "--", ".gitattributes", "**/.gitattributes"],
+        cwd=raiz,
+        capture_output=True,
+        text=True,
+    )
+    if atributos.returncode != 0:
+        raise ErrorDeHistorial("git log falló: el historial no se pudo leer")
+    if atributos.stdout.strip():
+        raise ErrorDeHistorial(
+            "hay un .gitattributes en el historial: puede marcar texto como binario y el modo "
+            "historial no lo vería; amplía el escáner (`git log --text`) antes de añadirlo"
+        )
     # `--diff-merges=first-parent`: de una fusión se ve lo que trae respecto de su primer padre
     # (lo metido al resolver un conflicto y lo que llegó de la otra rama). `-m` mostraría además
     # el diff contra cada padre y repetiría cada línea; el diff contra el segundo padre ya sale

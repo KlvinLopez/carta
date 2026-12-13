@@ -424,3 +424,80 @@ def test_autoprueba_falla_con_un_escaner_roto(
     elif mutacion == "pragma_activo":
         monkeypatch.setattr(esc, "_ajustes", lambda: __import__("contextlib").nullcontext())
     assert esc.autoprueba() == 1, capsys.readouterr()
+
+
+# ---------------------------------------------------------------------------------------------
+# Revisión de la maestra: llamadas, .gitattributes y fallos de git
+
+
+@pytest.mark.parametrize(
+    "linea",
+    [
+        '"SECRET_KEY": secrets.token_urlsafe(48),',
+        "R2_SECRET_ACCESS_KEY: os.environ.get_de_la_aplicacion_con_nombre_largo('X')",
+        "SECRETO_DEL_BORDE = generar_secreto_del_borde_con_nombre_largo(32)",
+    ],
+)
+def test_una_llamada_no_es_un_literal(linea: str) -> None:
+    assert esc.tipos_de(linea) == []
+
+
+@pytest.mark.parametrize(
+    "plantilla", ["SECRET_KEY={v}", 'SECRET_KEY = "{v}"', "SECRET_KEY: {v}", "SECRET_KEY={v} # x"]
+)
+def test_un_valor_largo_sigue_siendo_hallazgo(plantilla: str) -> None:
+    valor = "Zk3pQ8vN1x" + "R7mT4cY9wB2hL6"
+    assert esc.tipos_de(plantilla.format(v=valor)) == [esc.ASIGNACION_SECRETA]
+
+
+@pytest.mark.parametrize("nombre", [".gitattributes", "sub/.gitattributes"])
+def test_un_gitattributes_en_el_historial_es_un_error_no_un_historial_limpio(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], nombre: str
+) -> None:
+    """C5: `*.dat binary` / `*.gen -diff` dejan a git sin líneas que leer (`Binary files differ`)."""
+    raiz = _repo(tmp_path)
+    ruta = raiz / nombre
+    ruta.parent.mkdir(exist_ok=True)
+    ruta.write_text("*.dat binary\n*.gen -diff\n", encoding="utf-8")
+    (raiz / "a.dat").write_text(f'K = "{aws()}"\n', encoding="utf-8")
+    _commit(raiz)
+    assert esc.main(["escanear", "historial"], raiz=raiz) == 3
+    assert ".gitattributes" in capsys.readouterr().err
+
+
+def test_un_repositorio_sin_gitattributes_se_lee_normal(tmp_path: Path) -> None:
+    raiz = _repo(tmp_path)
+    (raiz / "a.txt").write_text("a\n", encoding="utf-8")
+    _commit(raiz)
+    assert esc.main(["escanear", "historial"], raiz=raiz) == 0
+
+
+@pytest.mark.parametrize("modo", ["arbol", "historial"])
+def test_si_git_falla_no_se_declara_limpio(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], modo: str
+) -> None:
+    """C6: un directorio que no es un repositorio da 3 y nunca «0 hallazgo(s)»."""
+    vacio = tmp_path / "no-es-un-repo"
+    vacio.mkdir()
+    assert esc.main(["escanear", modo], raiz=vacio) == 3
+    visto = capsys.readouterr()
+    assert "0 hallazgo" not in visto.out + visto.err
+
+
+def test_si_git_log_muere_a_media_lectura_no_se_declara_limpio(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """C6, la rama de `proceso.wait() != 0`: `git rev-parse` y el chequeo de atributos pasan y
+    sólo el `git log` principal falla (se le pasa una opción inválida)."""
+    raiz = _repo(tmp_path)
+    (raiz / "a.txt").write_text("a\n", encoding="utf-8")
+    _commit(raiz)
+    original = esc.subprocess.Popen
+
+    def roto(orden: list[str], **kw: object) -> subprocess.Popen[bytes]:
+        return original([*orden, "--opcion-que-no-existe"], **kw)  # type: ignore[call-overload]
+
+    monkeypatch.setattr(esc.subprocess, "Popen", roto)
+    with pytest.raises(esc.ErrorDeHistorial, match="git log falló"):
+        list(esc.lineas_del_historial(raiz))
+    assert esc.main(["escanear", "historial"], raiz=raiz) == 3
