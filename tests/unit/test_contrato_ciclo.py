@@ -87,6 +87,13 @@ CONTRATO_FASE_3 = [
     ("get", f"{OP}/resumen", "ResumenTurno"),
     *((m, f"{OP}{r}", e) for m, r, e in ACCIONES_PISO),
     *((m, f"{OP}{r}", "MesaDetalleOp") for m, r in ACCIONES_MESA),
+    # Aparatos autorizados del personal (T-3.27, Spec 003): el aparato y el dueño.
+    ("post", f"{OP}/aparatos/codigo", "CodigoAparatoRespuesta"),
+    ("get", f"{OP}/aparatos/codigo", "EstadoCodigoAparato"),
+    ("get", f"{A}{R}/aparatos", "AparatosRespuesta"),
+    ("post", f"{A}{R}/aparatos", "AparatoRespuesta"),
+    ("patch", f"{A}{R}/aparatos/{{aparato_id}}", "AparatoRespuesta"),
+    ("post", f"{A}{R}/aparatos/{{aparato_id}}/baja", None),
     # Dueño desde su panel (T-3.7)
     ("get", f"{A}{R}/mesas-vivo", "MesasOp"),
     ("get", f"{A}{R}/mesas-vivo/{{mesa_id}}", "MesaDetalleOp"),
@@ -390,6 +397,7 @@ RUTAS_DE_CONTRATO = [
     and not r.startswith(f"{P}/cuenta")  # T-3.8
     and r not in RUTAS_OP_T34  # T-3.4
     and not r.startswith(OP)  # T-3.11: en `/op` ya no queda ninguna ruta de contrato
+    and "/aparatos" not in r  # T-3.27: nacen reales (`test_aparatos_personal.py`)
 ]
 
 
@@ -503,7 +511,8 @@ def test_las_rutas_del_dueno_comprueban_su_restaurante() -> None:
         nombres = _dependencias(api.dependant) | {
             getattr(d.dependency, "__name__", "") for d in heredadas
         }
-        assert "restaurante_del_operador" in nombres, ruta
+        # Las de aparatos (T-3.27), sólo del `propietario`: la versión estricta (AC-41.10).
+        assert nombres & {"restaurante_del_operador", "restaurante_del_propietario"}, ruta
     assert vistas == del_dueno
 
 
@@ -580,6 +589,10 @@ CAMPOS_DE_ENTRADA = {
     "LiberarMesa": {"sesion_id", "con_cargos"},
     "EntradaMesa": {"sesion_id", "cerrada"},
     "PasarCuenta": {"sesion_id", "destino_miembro_id"},
+    # T-3.27: el aparato pide su código con el `slug`; el dueño aprueba con código y nombre.
+    "PedirCodigoAparato": {"slug"},
+    "AprobarAparato": {"codigo", "nombre"},
+    "RenombrarAparato": {"nombre"},
 }
 
 

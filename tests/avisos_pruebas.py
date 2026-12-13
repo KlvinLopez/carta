@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from typing import Any
 from uuid import UUID
 
-from httpx import ASGITransport, AsyncClient
+from httpx import ASGITransport, AsyncClient, Request
 from sqlalchemy import text
 
 from app.core.seguridad import COOKIE_INVITADO
@@ -32,6 +32,7 @@ from app.main import app
 from app.services import avisos
 from app.services import sesion as servicio_sesion
 from tests import fabricas
+from tests.aparato_pruebas import poner_aparato
 
 RUTA_LINEA = "/api/v1/p/sesion/eventos"
 
@@ -77,9 +78,19 @@ class MesaConfirmada:
 
 
 async def cliente_confirmado() -> AsyncClient:
+    """Cliente sobre la app con la base real (datos confirmados). Como el `cliente` de
+    `tests/conftest.py`, pone a cada petición a `/op` la cookie de un aparato autorizado de su
+    restaurante (T-3.27, `tests/aparato_pruebas.py`), aquí confirmado de verdad."""
     assert get_db_session not in app.dependency_overrides, "no se combina con `cliente`"
     transporte = ASGITransport(app=app, raise_app_exceptions=False)
-    return AsyncClient(transport=transporte, base_url="http://pruebas")
+
+    async def con_aparato(request: Request) -> None:
+        async with async_session() as sesion:
+            await poner_aparato(request, sesion)
+
+    return AsyncClient(
+        transport=transporte, base_url="http://pruebas", event_hooks={"request": [con_aparato]}
+    )
 
 
 def con_cookie(token: str) -> dict[str, str]:

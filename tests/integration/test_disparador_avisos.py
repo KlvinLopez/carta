@@ -55,6 +55,7 @@ OBSERVADAS = {
     "ajuste_restaurante",
     "permiso_rol",
     "personal_restaurante",
+    "aparato_personal",  # T-3.27: la baja corta la línea del personal (AC-41.5)
 }
 EXCEPCIONES = {
     "platillo": (
@@ -67,6 +68,7 @@ EXCEPCIONES = {
     "importacion_menu": "sólo la ve el operador, que pregunta mientras espera (ADR-018 §10)",
     "usuario": "cuenta del operador; no la lee ninguna línea",
     "operador_restaurante": "no la lee ninguna línea (T-3.7 la añade si su línea la revalida)",
+    "codigo_aparato": "la espera del aparato sin autorizar; la pantalla pregunta (ADR-018 §10)",
 }
 
 
@@ -92,6 +94,7 @@ class MesaViva:
     item: uuid.UUID
     comanda: uuid.UUID
     llamada: uuid.UUID
+    aparato: uuid.UUID
 
 
 async def _crear(conexion: asyncpg.Connection) -> MesaViva:
@@ -147,7 +150,12 @@ async def _crear(conexion: asyncpg.Connection) -> MesaViva:
         s,
         mb,
     )
-    return MesaViva(r, u, m, p, pr, s, mb, o, it, c, ll)
+    ap = await uno(
+        "INSERT INTO aparato_personal (restaurante_id, nombre, secreto_hash) "
+        "VALUES ($1, 'Tablet', repeat('a', 64)) RETURNING id",
+        r,
+    )
+    return MesaViva(r, u, m, p, pr, s, mb, o, it, c, ll, ap)
 
 
 async def _borrar(conexion: asyncpg.Connection, datos: MesaViva) -> None:
@@ -341,6 +349,14 @@ ESCRITURAS: dict[str, tuple[Escritura, bool]] = {
         _sql("UPDATE personal_restaurante SET rol = 'capitan' WHERE id = $1", "personal"),
         False,
     ),
+    "aparato_personal": (
+        _sql(
+            "UPDATE aparato_personal SET activo = false, baja_en = now(), motivo_baja = 'dueno' "
+            "WHERE id = $1",
+            "aparato",
+        ),
+        False,
+    ),
 }
 
 
@@ -433,6 +449,21 @@ async def test_los_intentos_de_pin_no_avisan(
             mesa_viva.personal,
         )
     assert await oyente.esperar(1) == [("carta_restaurante", str(mesa_viva.restaurante))]
+
+
+async def test_el_uso_de_un_aparato_no_avisa(
+    mesa_viva: MesaViva, oyente: Oyente, escritor: asyncpg.Connection
+) -> None:
+    """T-3.27: `aparato_personal` avisa sólo por la baja (lo que revalida la línea), no por el
+    último uso ni por quién entró (se escriben con el uso, como el último acceso del PIN)."""
+    async with escritor.transaction():
+        await escritor.execute(
+            "UPDATE aparato_personal SET ultimo_uso_en = now(), ultima_persona_id = $2, "
+            "nombre = 'Barra' WHERE id = $1",
+            mesa_viva.aparato,
+            mesa_viva.personal,
+        )
+    assert await oyente.esperar(1, plazo=0.3) == []
 
 
 async def test_un_restaurante_nuevo_avisa_con_su_siembra(

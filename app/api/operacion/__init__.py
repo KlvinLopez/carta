@@ -1,18 +1,23 @@
 """Personal (mesero y capitán): `/api/v1/op/*`, cookie `carta_personal` (ADR-013). Fase 3.
 
-`piso.py` tiene las de T-3.4 (piso, comandas, llamadas) y `mesa.py` las de T-3.11 (ciclo,
+`aparato.py` tiene el código del aparato sin autorizar (T-3.27); `piso.py` tiene las de T-3.4 (piso, comandas, llamadas) y `mesa.py` las de T-3.11 (ciclo,
 entrada y correcciones); `contrato.py`, la definición y el permiso de cada acción. Toda ruta cuenta en el límite de tasa de
 `/op` y tiene tope de cuerpo antes de leerlo (`limites.RutaOp`).
 """
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 
-from app.api.operacion import mesa, piso
+from app.api.operacion import aparato, mesa, piso
+from app.api.operacion.dependencias import aparato_autorizado
 from app.schemas.comun import errores
 
 # Como en las demás audiencias: el 422 sale con la envoltura, nunca el `HTTPValidationError`.
 router = APIRouter(tags=["personal"], responses=errores(422))
-router.include_router(piso.router)
-router.include_router(mesa.router)
+# T-3.27 (ADR-019): todo `/op` exige un aparato autorizado **antes** que la cookie de la
+# persona, salvo pedir y consultar el código del aparato (`aparato.py`), que es cómo se consigue.
+CON_APARATO = [Depends(aparato_autorizado)]
+router.include_router(aparato.router)
+router.include_router(piso.router, dependencies=CON_APARATO)
+router.include_router(mesa.router, dependencies=CON_APARATO)
 
 __all__ = ["router"]

@@ -1,5 +1,12 @@
 """Dependencias del personal (T-3.4): quién opera, a partir de la cookie `carta_personal`.
 
+- `aparato_autorizado` (T-3.27, ADR-019): **toda** ruta de `/op` salvo las del código del
+  aparato la exige, antes que la cookie de la persona (dependencia del `include_router` en
+  `app/api/operacion/__init__.py`). Un aparato sin autorizar, vencido, dado de baja o de otro
+  restaurante recibe **el mismo** 403 `APARATO_NO_AUTORIZADO` (`aparatos.rechazo`), sin
+  cookies en la respuesta. «De este restaurante» lo comprueban `personal_actual` (contra el
+  restaurante de la cookie de la persona) y las rutas por `slug` (`/personal/{slug}`, `entrar`).
+
 - `personal_actual`: verifica la firma (401 sin cookie o con una mala) y **consulta la base en
   cada petición** (03 §2.1): persona activa de su restaurante, restaurante activo y cookie
   emitida en o después de `sesiones_desde` (AC-26.3). El rol sale de la fila.
@@ -9,10 +16,13 @@
 - `liberar_permitido`: liberar con cargos sin pagar exige `liberar_con_cargos` (el permiso
   depende del cuerpo; FastAPI comparte el `cuerpo` con la ruta, sin cambiar el contrato).
 
-**Orden real de las comprobaciones** (ronda de la maestra, C2): límites y tope del cuerpo
-(`RutaOp`, 429 y 413) → origen (403 `ORIGEN_NO_PERMITIDO`) → cookie (`personal_actual`, 401) →
-lectura del JSON (422 `PAYLOAD_INVALIDO` si no se puede decodificar) → **permiso** (404) → ids
-de la ruta y esquema del cuerpo (422). Un método equivocado da 405 con `Allow` antes de todo.
+**Orden real de las comprobaciones** (medido en T-3.27 con FastAPI 0.167): límites y tope del
+cuerpo (`RutaOp`, 429 y 413) → origen (403 `ORIGEN_NO_PERMITIDO`) → lectura del JSON (422
+`PAYLOAD_INVALIDO` si no se puede decodificar: FastAPI lee el cuerpo antes de resolver
+cualquier dependencia) → **aparato** (403 `APARATO_NO_AUTORIZADO`) → cookie de la persona
+(`personal_actual`, 401) → **permiso** (404) → ids de la ruta y esquema del cuerpo (422). Un
+método equivocado da 405 con `Allow` antes de todo. Ninguno de los que van antes del aparato
+entrega datos del restaurante ni toca un PIN.
 El 404 del permiso esconde que **falta el permiso**, no que la ruta exista: `/openapi.json` es
 público, y el 405, el 413 y el 422 de un JSON mal formado tampoco la esconden (aceptado). En
 `liberar_permitido` el cuerpo se valida antes del permiso (lo necesita para leer
@@ -22,25 +32,46 @@ público, y el 405, el 413 y el 422 de un JSON mal formado tampoco la esconden (
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
+from dataclasses import replace
 
 from fastapi import Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errores import ErrorCarta
-from app.core.seguridad import token_personal_de_peticion, verificar_token_personal
+from app.core.seguridad import (
+    credencial_aparato_de_peticion,
+    token_personal_de_peticion,
+    verificar_token_personal,
+)
 from app.db import get_db_session
 from app.schemas.personal_op import LiberarMesa
-from app.services import comanda, permisos
+from app.services import aparatos, comanda, permisos
+from app.services.aparatos import AparatoVigente
 from app.services.comanda import PersonaActual
 
 
-async def personal_actual(
+async def aparato_autorizado(
     request: Request, sesion: AsyncSession = Depends(get_db_session)
+) -> AparatoVigente:
+    """El aparato de la cookie `carta_aparato`, si sigue autorizado (en algún restaurante)."""
+    return await aparatos.comprobar(sesion, credencial_aparato_de_peticion(request))
+
+
+async def personal_actual(
+    request: Request,
+    aparato: AparatoVigente = Depends(aparato_autorizado),
+    sesion: AsyncSession = Depends(get_db_session),
 ) -> PersonaActual:
     token = token_personal_de_peticion(request)
     if token is None:
         raise ErrorCarta("SIN_CREDENCIAL", "Entra con tu nombre y tu PIN.", 401)
-    return await comanda.persona_actual(sesion, verificar_token_personal(token))
+    credencial = verificar_token_personal(token)
+    if credencial.restaurante_id != aparato.restaurante_id:
+        # Una cookie de otro restaurante en este aparato: para ese restaurante el aparato no
+        # está autorizado (AC-41.9), con el mismo rechazo.
+        raise aparatos.rechazo()
+    persona = await comanda.persona_actual(sesion, credencial)
+    return replace(persona, aparato_id=aparato.id)
 
 
 def permiso_requerido(permiso: str) -> Callable[..., Awaitable[PersonaActual]]:

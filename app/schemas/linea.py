@@ -32,6 +32,7 @@ MotivoFin = Literal[
     "sesion_revocada",  # cambio de PIN o de rol (sello `sesiones_desde`, AC-26.3)
     "restaurante_inactivo",
     "acceso_revocado",  # el operador perdió el acceso al restaurante (línea del panel, T-3.7)
+    "aparato_no_autorizado",  # el aparato del personal fue dado de baja o venció (AC-41.5, T-3.27)
 ]
 
 
