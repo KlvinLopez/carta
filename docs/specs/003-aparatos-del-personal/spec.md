@@ -1,6 +1,6 @@
 # Spec 003 — Aparatos autorizados del personal
 
-**Fecha:** 2026-12-13 · **Estado:** borrador · **Pedida por:** Calvin (7 de diciembre: «que la página del personal sólo se vea desde un dispositivo autenticado o prevalidado»; 13 de diciembre: «sí, haz la especificación») · **Historia:** US-41 (nueva)
+**Fecha:** 2026-12-13 · **Estado:** aprobada (Calvin, 13-dic-2026) · **Pedida por:** Calvin (7 de diciembre: «que la página del personal sólo se vea desde un dispositivo autenticado o prevalidado»; 13 de diciembre: «sí, haz la especificación») · **Historia:** US-41 (nueva)
 
 ---
 
@@ -13,16 +13,16 @@
 - No hace falta tecnología nueva: PostgreSQL, una cookie del propio sitio y el panel que ya existe.
 - El comensal no cambia en nada, y el dueño sigue operando desde su panel con su cuenta (T-3.7) sin autorizar ningún aparato.
 
-**Abierto (cinco preguntas, cada una con recomendación en §8):**
-1. Si entra **antes del primer restaurante real** o en la v2, como dice hoy 01 §4. Se recomienda antes.
-2. Quién da el primer paso: el dueño genera un enlace, o el aparato muestra un código que el dueño aprueba. Se recomienda lo segundo.
-3. Si la autorización vence por falta de uso. Se recomienda 60 días sin usarse [supuesto].
-4. Qué pasa con las sesiones del personal abiertas al activarse. Se recomienda cerrarlas.
-5. Si un aparato puede estar autorizado en dos restaurantes a la vez. Se recomienda que no en la v1.
+**Decidido por Calvin el 13 de diciembre (las cinco preguntas de §8):**
+1. Entra **antes del primer restaurante real**.
+2. El aparato muestra un código y el dueño lo aprueba en su panel.
+3. La autorización vence tras **3 días sin usarse** (AC-41.11).
+4. Al activarse, las sesiones del personal abiertas dejan de servir (AC-41.3).
+5. Un aparato está autorizado en un solo restaurante a la vez (AC-41.12).
 
 **Tamaño (estimación, sin medir):** un ADR (que enmienda el punto 5 del ADR-013) y tres tareas: servidor 🔴 en Opus, pantalla del panel y pantalla del personal. La parte que más cuesta es comprobar el aparato en **cada** ruta del personal, no sólo en la entrada.
 
-**Choca con un documento vigente.** 01 §4 pone «Dispositivos autorizados (P16)» en la v2 con la razón «el PIN por persona lo sustituye», y el ADR-013 punto 5 dice «sin dispositivos autorizados». Esta spec no cambia esos documentos: si Calvin la aprueba para la v1, el ADR nuevo los enmienda (§9).
+**Chocaba con dos documentos vigentes.** 01 §4 ponía «Dispositivos autorizados (P16)» en la v2 y el ADR-013 punto 5 decía «sin dispositivos autorizados». Con la aprobación, el [ADR-019](../../mvp/adr/ADR-019-aparatos-del-personal.md) los enmienda y 01 §4 y §6 ya están al día.
 
 ---
 
@@ -64,18 +64,20 @@ Glosario:
 
 ## 4. Criterios de aceptación (EARS)
 
-Los escribo para el flujo recomendado en [ACLARAR-2]: el aparato muestra un código y el dueño lo aprueba. Si Calvin elige el otro flujo, sólo cambian AC-41.1 y AC-41.2.
+Siguen el flujo que eligió Calvin ([ACLARAR-2]): el aparato muestra un código y el dueño lo aprueba. «Usar» un aparato es cualquier petición del personal desde él: abrir la entrada, teclear un PIN o cualquier acción.
 
 - **AC-41.1** — CUANDO un aparato no autorizado abra la entrada del personal de un restaurante, EL sistema DEBERÁ mostrarle un aviso neutro con un código de autorización (y su QR) que vence a los 10 minutos [supuesto: el mismo plazo de una solicitud de entrada, AC-33.4], sin mostrar nombres del personal ni el teclado de PIN.
 - **AC-41.2** — CUANDO el dueño escriba ese código en su panel (o escanee su QR) y le ponga un nombre, EL sistema DEBERÁ autorizar ese aparato para su restaurante y el aparato DEBERÁ pasar solo a la lista de nombres y el teclado de PIN, sin volver a escanear nada.
 - **AC-41.3** — MIENTRAS un aparato no esté autorizado para un restaurante, EL sistema NO DEBERÁ entregarle la lista de nombres, aceptar un PIN ni atender ninguna acción ni línea de avisos del personal de ese restaurante, aunque presente una sesión de personal válida.
 - **AC-41.4** — MIENTRAS un aparato esté autorizado, EL sistema DEBERÁ mostrar la entrada del personal como hoy (US-26), y el PIN DEBERÁ seguir diciendo quién actúa en una tablet compartida (AC-39.4).
 - **AC-41.5** — CUANDO el dueño dé de baja un aparato, EL sistema DEBERÁ sacar de él a quien esté dentro en su siguiente petición, aviso o latido, y volver a mostrarle el aviso de AC-41.1. Lo que se hizo antes desde ese aparato conserva su autor.
-- **AC-41.6** — EL sistema DEBERÁ mostrar al dueño sus aparatos autorizados con su nombre, cuándo se autorizaron, cuándo se usaron por última vez y quién entró por última vez, y DEBERÁ permitirle renombrarlos y darlos de baja. La baja conserva el registro (regla dura 9).
+- **AC-41.6** — EL sistema DEBERÁ mostrar al dueño sus aparatos autorizados con su nombre, cuándo se autorizaron, cuándo se usaron por última vez, quién entró por última vez y cuándo vencen si no se usan (AC-41.11), y DEBERÁ permitirle renombrarlos y darlos de baja. La baja conserva el registro (regla dura 9).
 - **AC-41.7** — SI un código de autorización ya venció o ya se usó, ENTONCES EL sistema DEBERÁ rechazarlo con un mensaje que no diga cuál de las dos cosas pasó, y el aparato DEBERÁ poder pedir un código nuevo.
 - **AC-41.8** — EL sistema DEBERÁ limitar los códigos pendientes por restaurante (10 [supuesto]) y los aparatos autorizados por restaurante (20 [supuesto]). Pasado el tope, no crea más y se lo dice a quien lo intenta: al aparato, que hable con el dueño, y al dueño, que dé de baja alguno.
 - **AC-41.9** — SI un aparato autorizado para un restaurante abre la entrada del personal de otro, ENTONCES EL sistema DEBERÁ tratarlo como no autorizado en ese otro (AC-41.1).
 - **AC-41.10** — SOLAMENTE el dueño (el `propietario`) DEBERÁ poder autorizar, renombrar y dar de baja aparatos. Para cualquier otra persona, esas acciones no existen (el 404 de siempre, ADR-013).
+- **AC-41.11** — CUANDO un aparato autorizado pase 3 días sin usarse, EL sistema DEBERÁ retirarle la autorización y mostrarle el aviso de AC-41.1; el dueño lo autoriza de nuevo. *Decisión de Calvin del 13 de diciembre de 2026.*
+- **AC-41.12** — CUANDO el dueño de un restaurante autorice un aparato que ya estaba autorizado en otro, EL sistema DEBERÁ retirarle la autorización del primero: un aparato está autorizado en un solo restaurante a la vez. *Decisión de Calvin del 13 de diciembre de 2026.*
 
 ---
 
@@ -91,6 +93,8 @@ Los escribo para el flujo recomendado en [ACLARAR-2]: el aparato muestra un cód
 - **AC-41.8** · Dado 10 códigos pendientes de La Ceiba · Cuando un undécimo aparato abre la entrada · Entonces ve «Habla con el dueño del restaurante» sin código nuevo; con 20 aparatos autorizados, el panel le pide a Doña Lupe dar de baja uno antes de autorizar otro.
 - **AC-41.9** · Dado la tablet de La Ceiba autorizada · Cuando alguien abre en ella la entrada del personal de otro restaurante · Entonces ve el aviso de AC-41.1 de ese restaurante.
 - **AC-41.10** · Dado Ernesto (capitán) y un gerente con cuenta en el panel · Cuando intentan autorizar un aparato · Entonces la acción no existe para ellos.
+- **AC-41.11** · Dado «Tablet de la terraza», usada por última vez el domingo a las 23:00 · Cuando alguien la abre el jueves a las 12:00 · Entonces ve el aviso de AC-41.1 con un código nuevo, y en el panel de Doña Lupe ya no está entre los autorizados.
+- **AC-41.12** · Dado el teléfono de Luis autorizado en La Ceiba · Cuando el dueño de otro restaurante lo autoriza en el suyo · Entonces Luis ya no entra a La Ceiba desde ese teléfono y Doña Lupe deja de verlo entre sus aparatos.
 
 ---
 
@@ -99,6 +103,7 @@ Los escribo para el flujo recomendado en [ACLARAR-2]: el aparato muestra un cód
 - **Protege** contra quien no está en el restaurante: no ve nombres, no puede probar PINs y no puede bloquear a nadie. Una cookie de personal robada no sirve fuera de un aparato autorizado. Un PIN filtrado sólo sirve en un aparato del restaurante.
 - **No protege** contra quien tiene en la mano un aparato autorizado: un exmesero que se queda con la tablet de la barra entra con cualquier PIN que conozca. Por eso la baja (AC-41.5) existe y el dueño ve el último uso y quién entró (AC-41.6).
 - **No protege** contra un dueño engañado que aprueba el código de un desconocido («soy el mesero nuevo»). El código sólo lo ve quien tiene el aparato delante, así que aprobar exige estar junto a él o que alguien le dicte el código. La pantalla del panel lo dice al aprobar [la redacción se decide en la tarea].
+- **Con 3 días sin uso, un aparato que sólo se usa los fines de semana vence cada semana** (de lunes a jueves pasan 4 días). El dueño lo vuelve a autorizar en menos de un minuto; es el precio de que una tablet olvidada no quede abierta.
 - **El bloqueo progresivo del PIN se queda como está.** Con esta spec sólo se puede disparar desde un aparato autorizado, es decir, desde dentro del restaurante.
 
 ---
@@ -115,35 +120,44 @@ Los escribo para el flujo recomendado en [ACLARAR-2]: el aparato muestra un cód
 
 ---
 
-## 8. Preguntas abiertas
+## 8. Preguntas que Calvin decidió el 13 de diciembre
+
+Se conservan con su recomendación para que se vea por qué; cada una lleva su decisión.
 
 - **[ACLARAR-1] ¿Antes del primer restaurante real o en la v2?**
   - *Escenario:* el piloto abre con la entrada como hoy, y un comensal le bloquea el PIN a Marisol en su primer viernes.
   - *Recomendación:* antes del piloto. El costo estimado son tres tareas, y el bloqueo a propósito es fácil de hacer y difícil de explicar a un restaurante nuevo.
   - *Si es v2:* hasta entonces, mitigar con lo que ya existe. El dueño cambia el PIN, lo que limpia el bloqueo (`personal.py`, T-1.6), y se baja el tope del bloqueo (cifra de T-3.4, supuesto).
+  - **Decidido: antes del primer restaurante real.**
 
 - **[ACLARAR-2] ¿Quién da el primer paso?**
   - *(a)* El dueño genera en su panel un enlace o QR de un solo uso, y el aparato lo abre.
   - *(b)* El aparato muestra un código o QR, y el dueño lo aprueba en su panel.
   - *Recomendación: (b).* En el iPhone, una app añadida a la pantalla de inicio guarda sus cookies aparte de Safari [dato por conseguir: comprobarlo en el iPhone de Calvin con la PWA de staging]. Con (a), el QR se abre en Safari y la app de la pantalla de inicio seguiría sin autorizar. Con (b), el código lo pide la misma app que se va a usar. Además, en (b) el dueño aprueba lo que tiene delante.
   - *Costo de (b):* el aparato tiene que enterarse de que ya lo aprobaron. Pregunta cada 5 s sólo mientras la pantalla se ve, como la espera de una solicitud (ADR-018, punto 10).
+  - **Decidido: (b).**
 
 - **[ACLARAR-3] ¿La autorización vence?**
   - *Escenario:* una tablet vieja olvidada en un cajón sigue autorizada.
   - *Recomendación:* vence tras 60 días sin usarse [supuesto, sin dato: cuántos días pasa un aparato sin uso en un restaurante que abre de martes a domingo]. Mientras se use, no vence.
   - *Dato por conseguir:* días sin uso por aparato en el piloto (AC-41.6 ya guarda el último uso).
+  - **Decidido: vence tras 3 días sin usarse** (AC-41.11). Es decisión de producto de Calvin, no una cifra medida; la consecuencia está en §6.
 
 - **[ACLARAR-4] Al activarse, ¿qué pasa con las sesiones del personal ya abiertas?**
   - *Recomendación:* se cierran. El dueño autoriza sus aparatos y el personal vuelve a entrar con su PIN. No hay restaurantes reales todavía, así que el costo es sólo de staging.
   - *Alternativa:* conservarlas hasta que venzan sus 12 h. Durante ese tiempo una cookie robada seguiría sirviendo.
+  - **Decidido: se cierran.** Lo cumple AC-41.3: ninguna sesión del personal sirve sin un aparato autorizado.
 
 - **[ACLARAR-5] ¿Un aparato en dos restaurantes a la vez?**
   - *Escenario:* un mesero que trabaja en dos restaurantes con Carta usa su teléfono en los dos.
   - *Recomendación:* no en la v1. Autorizarlo en el segundo reemplaza la autorización del primero, y el dueño del primero lo ve como «sin uso» en su lista. Es raro antes de tener varios restaurantes, y guardar una sola autorización por aparato es más simple de probar.
+  - **Decidido: un solo restaurante a la vez** (AC-41.12).
 
 ---
 
-## 9. Impacto en el plan (propuesta, no decisión)
+## 9. Impacto en el plan
+
+Ya aplicado el 13 de diciembre: [ADR-019](../../mvp/adr/ADR-019-aparatos-del-personal.md), 01 §4 y §6, y las tareas T-3.27 a T-3.29 en 04 §7. Lo de abajo es la propuesta tal como se escribió.
 
 **ADR-019 «Aparatos autorizados del personal».** Va antes de las tareas, porque revierte una decisión aceptada. Enmienda:
 - el ADR-013, punto 5 («sin dispositivos autorizados»);
@@ -160,19 +174,20 @@ Fija qué es la credencial del aparato y cómo convive con la cookie `carta_pers
 - 03 §2: tablas nuevas para los aparatos y sus códigos pendientes. Se escriben con `/migracion`.
 - 03 §7: retención de los códigos vencidos.
 
-**Tareas propuestas** (IDs provisionales; van en la fase 3 si entran antes del piloto, [ACLARAR-1]):
+**Tareas** (en la fase 3, porque entran antes del piloto):
 
 - **🔴 T-3.27 — Aparatos autorizados: servidor**
   - **Carril:** A (migración, rutas del panel en `app/api/admin/`) y G (credencial y comprobación en `app/core/seguridad.py` parte personal y `app/api/operacion/`).
   - **Depende de:** T-3.11 (comparte el carril G).
   - **Modelo:** Opus, porque es autenticación.
-  - **Criterios:** AC-41.1–AC-41.10.
+  - **Criterios:** AC-41.1–AC-41.12.
   - **Verificar:**
     - una prueba parametrizada sobre **todas** las rutas de `/op`: sin aparato autorizado, nada responde con datos del restaurante;
     - un aparato dado de baja corta la línea en su siguiente aviso o latido;
     - un aparato de otro restaurante recibe el aviso neutro;
     - los topes de AC-41.8;
     - el dueño autoriza y nadie más (en la parametrización de permisos de T-3.13);
+    - un aparato vence tras 3 días sin usarse (reloj simulado) y autorizarlo en otro restaurante le quita el primero;
     - con dos conexiones reales, aprobar un código dos veces a la vez deja un solo aparato.
   - **Además:** amplía `deploy/rollback/v0.1.0.sql` y su prueba si toca un CHECK o un estado (regla de T-3.22).
 
@@ -196,7 +211,7 @@ Fija qué es la credencial del aparato y cómo convive con la cookie `carta_pers
 
 ---
 
-## 10. Lecturas que Calvin aprueba al fusionar
+## 10. Lecturas que Calvin aprobó (13 de diciembre)
 
 Las cinco respuestas de §8 y, además:
 
@@ -204,4 +219,4 @@ Las cinco respuestas de §8 y, además:
 2. La comprobación del aparato vale para **toda** acción del personal, no sólo para la pantalla de entrada (AC-41.3). Si no, una cookie robada seguiría sirviendo 12 h desde cualquier lugar.
 3. La baja es definitiva y conserva el registro: no hay «bloquear y reactivar» (§7).
 4. El PIN no cambia de forma ni de reglas (US-26). Sólo deja de estar al alcance de quien no tiene un aparato del restaurante.
-5. Las cifras marcadas [supuesto] (10 min, 10 pendientes, 20 aparatos, 60 días) se revisan con los datos del piloto.
+5. Las cifras marcadas [supuesto] (10 min, 10 pendientes, 20 aparatos) se revisan con los datos del piloto. Los 3 días son decisión de Calvin.

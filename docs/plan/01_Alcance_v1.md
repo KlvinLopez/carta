@@ -93,7 +93,7 @@ El capitán **no tiene pantallas propias** (C01–C08 del prototipo): es la mism
 | Asignación de mesas por mesero | Todos ven todas las mesas; en un local de 40 mesas no es un problema | v2 |
 | Carta en PDF embebida (P03b) | El PDF se usa para importar, no para mostrar | — |
 | Multi-idioma, multi-sucursal | Piloto en CDMX | v2 |
-| Dispositivos autorizados (P16) | El PIN por persona lo sustituye | v2 |
+| Dispositivos autorizados como en P16 (por persona, bloquear y reactivar) | Entra simplificado en la v1: aparatos del restaurante que autoriza el dueño, con PIN para quién es quién (Spec 003, ADR-019, decisión de Calvin del 13 de diciembre de 2026) | v2 lo demás |
 
 ---
 
@@ -149,7 +149,7 @@ Se agregan:
 #### US-26 — Entrar como personal con PIN
 > Como mesero, quiero entrar con mi nombre y un PIN desde mi teléfono, sin crear una cuenta.
 
-- **AC-26.1** — EL sistema DEBERÁ mostrar en `/staff/<restaurante>` la lista de personal activo y pedir un PIN de 4 a 6 dígitos.
+- **AC-26.1** — EL sistema DEBERÁ mostrar en `/staff/<restaurante>` la lista de personal activo y pedir un PIN de 4 a 6 dígitos. *Enmienda del 13 de diciembre de 2026 (Spec 003, ADR-019):* sólo en un aparato que el dueño autorizó (AC-41.3).
 - **AC-26.2** — EL sistema DEBERÁ limitar los intentos a 5 por minuto por restaurante y dirección, y nunca revelar si el nombre o el PIN fue el incorrecto.
 - **AC-26.3** — EL sistema DEBERÁ emitir una sesión de 12 h limitada al restaurante del personal; un operador puede revocarla desactivando a la persona.
 - **AC-26.4** — DONDE la persona tenga rol `capitan`, EL sistema DEBERÁ mostrar las opciones adicionales; a un mesero no se le muestran ni se le permiten por API.
@@ -201,6 +201,10 @@ Criterios derivados del [ADR-018](../mvp/adr/ADR-018-entrega-por-eventos.md) (ac
 - **AC-40.11** — CUANDO quien escucha una línea deje de tener acceso (retirado, mesa limpia, pase sin efecto, persona dada de baja o con PIN reasignado, restaurante inactivo), EL sistema DEBERÁ cerrar su línea con un aviso de fin en el siguiente aviso o latido, y NO DEBERÁ mandarle ningún mensaje más.
 - **AC-40.12** — EL sistema DEBERÁ limitar las líneas abiertas por miembro, por IP, por restaurante y por worker, responder 429 con `Retry-After` al pasar el tope y, con un mismo miembro, cerrar la línea más antigua al abrir una nueva sobre el tope (topes de supuesto en el ADR-018, punto 3).
 - **AC-40.10** — En staging y a través de Cloudflare, EL sistema DEBERÁ hacer visible un cambio en p95 ≤ 1 s con 1 evento por minuto por mesa, mantener una línea 12 min sin error 524 y dejar todo reconectado en ≤ 30 s tras un despliegue con 2,000 líneas abiertas (verificaciones 1 a 4 del ADR-018).
+
+#### US-41 — Aparatos autorizados del personal (Spec 003)
+
+El texto EARS vigente, con sus escenarios, está en [`docs/specs/003-aparatos-del-personal/spec.md` §4](../specs/003-aparatos-del-personal/spec.md) (aprobada por Calvin el 13 de diciembre de 2026; ADR-019). Criterios de la v1: AC-41.1, AC-41.2, AC-41.3, AC-41.4, AC-41.5, AC-41.6, AC-41.7, AC-41.8, AC-41.9, AC-41.10, AC-41.11, AC-41.12. La entrada del personal sólo se abre en aparatos que el dueño autorizó desde su panel con un código; el PIN sigue diciendo quién actúa; vence tras 3 días sin usarse; un aparato, un restaurante.
 
 ---
 

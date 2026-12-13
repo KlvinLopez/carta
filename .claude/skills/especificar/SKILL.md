@@ -60,4 +60,5 @@ Reglas: nada de tablas, endpoints, librerías ni pantallas concretas en los crit
 2. Si toca 02/03 o es una decisión costosa, propón el ADR antes de las tareas.
 3. Con la spec aprobada, el siguiente paso es agregar las tareas a `docs/plan/04_Fases_y_Tareas.md` citando sus criterios, y una fila en el registro de cambios. Hasta entonces, **nadie implementa**.
 4. Commit: `spec NNN: <nombre>`.
+   **Al aprobar una spec, o al enmendar una aprobada con criterios nuevos:** añade sus `AC` a 01 §6 (tabla de la Spec 001 o subsección propia con la lista de criterios). `verificar_trazabilidad.py` sólo lee 01 y el PRD: un criterio que sólo está en la spec sale «¡no existe en 01/PRD vigentes!» en cada tarea que lo cita (pasó con AC-29.13–15 el 13 de diciembre de 2026). Si la spec choca con 01 §4 o con un ADR, el ADR nuevo los enmienda y la línea «Estado» del anterior lo dice.
 5. Si Calvin no está, no uses `AskUserQuestion`: deja `[ACLARAR-n]` con escenario y recomendación, una sección 0 de una página (decidido, abierto, tamaño) y, al final, la lista de «lecturas que Calvin aprueba al fusionar»; el PR de la spec lo fusiona Calvin o la maestra cuando él lo diga.

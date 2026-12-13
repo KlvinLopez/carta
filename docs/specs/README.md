@@ -6,7 +6,7 @@ Aquí viven las specs de lo que **no está** en `docs/plan/04_Fases_y_Tareas.md`
 |---|---|---|---|
 | [001](001-ciclo-de-la-mesa/spec.md) | Ciclo de vida de la mesa y del comensal | aprobada (13-nov-2026), con enmiendas del 6, 7 y 13-dic-2026 | Fase 3 de 04 §7 (T-3.0 a T-3.26) |
 | 002 | Planes (reservada) | sin escribir | Calvin la nombró así para sus posturas sobre planes (04 §11, fila del 13-nov-2026) |
-| [003](003-aparatos-del-personal/spec.md) | Aparatos autorizados del personal | borrador (13-dic-2026) | propuesta: ADR-019 y T-3.27 a T-3.29 (§9 de la spec), si Calvin la aprueba |
+| [003](003-aparatos-del-personal/spec.md) | Aparatos autorizados del personal | aprobada (13-dic-2026) | ADR-019 y T-3.27 a T-3.29 en la fase 3 de 04 §7, antes del primer restaurante real |
 
 Convenciones:
 - Carpeta `NNN-nombre-en-espanol/` con `spec.md` (numeración consecutiva desde `001`).
