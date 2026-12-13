@@ -276,7 +276,7 @@ Definiciones:
 - **AC-29.2** — MIENTRAS la mesa esté abierta, EL sistema DEBERÁ permitir a cada comensal pedir en rondas sucesivas, y cada confirmación del grupo DEBERÁ generar su propia comanda.
 - **AC-29.3** — CUANDO un comensal cierre su cuenta, EL sistema DEBERÁ impedirle agregar o confirmar más ítems; SI tiene ítems sin confirmar, ENTONCES DEBERÁ pedirle confirmarlos o descartarlos antes.
 - **AC-29.4** — CUANDO todos los comensales activos hayan cerrado su cuenta (ellos o el personal por ellos), EL sistema DEBERÁ pasar la mesa a «cuenta cerrada» y guardar la hora; el personal DEBERÁ poder cerrar de una vez todas las cuentas como atajo.
-- **AC-29.5** — MIENTRAS la mesa esté en «cuenta cerrada» o posterior, EL sistema DEBERÁ rechazar a quien no es miembro con un mensaje que le pida hablar con el mesero, sin solicitud y sin ocupar lugar; los miembros conservan su acceso para ver su cuenta.
+- **AC-29.5** — MIENTRAS la mesa esté en «cuenta cerrada» o posterior, EL sistema DEBERÁ rechazar a quien no es miembro con un mensaje que le pida hablar con el mesero, sin solicitud y sin ocupar lugar; los miembros conservan su acceso para ver su cuenta. *Enmienda del 13 de diciembre de 2026 (decisión de Calvin):* con la mesa «pagada», el mensaje y el aviso al personal son los de AC-29.13.
 - **AC-29.6** — MIENTRAS la cuenta de un comensal esté cerrada, EL sistema DEBERÁ mostrarle el desglose: ítems, subtotal, propina (US-37) y total.
 - **AC-29.7** — CUANDO un comensal avise «ya pagué», EL sistema DEBERÁ mostrárselo al personal como aviso, sin considerar pagada la cuenta hasta que el personal la valide (que podrá validar sin aviso).
 - **AC-29.8** — CUANDO el personal valide el pago de una cuenta (efectivo o transferencia, hechos fuera de la app), EL sistema DEBERÁ marcarla «pagada» con hora y quién la validó; cuando todas lo estén, la mesa DEBERÁ pasar a «pagada».
@@ -284,6 +284,9 @@ Definiciones:
 - **AC-29.10** — SI hay comandas no terminales (abierta o atendida) o cuentas sin pagar o flotantes, ENTONCES EL sistema DEBERÁ impedir «mesa limpia» (regla dura 8).
 - **AC-29.11** — CUANDO el personal reabra una cuenta o la mesa antes de «pagada», EL sistema DEBERÁ volver a «abierta», levantar el candado y conservar el historial; después de «pagada» NO DEBERÁ permitir reabrir.
 - **AC-29.12** — CUANDO alguien con permiso libere una mesa con cargos sin pagar, EL sistema DEBERÁ cerrar la sesión y registrarla «liberada sin pago verificado»; una mesa sin cargos DEBERÁ poder liberarla cualquier mesero.
+- **AC-29.13** — MIENTRAS la mesa esté «pagada» y nadie haya marcado «mesa limpia», CUANDO alguien que no es miembro escanee su QR, EL sistema DEBERÁ avisar al personal que alguien quiere sentarse en esa mesa y decirle a esa persona que ya le avisaron a su mesero y que entrará en cuanto la mesa esté lista, sin abrir una sesión nueva, sin solicitud y sin ocupar lugar. *Enmienda del 13 de diciembre de 2026 (decisión de Calvin):* antes veía el mensaje de AC-29.5 y el personal no se enteraba de que la mesa seguía sin marcarse limpia.
+- **AC-29.14** — CUANDO el personal marque «mesa limpia» con alguien esperando por AC-29.13, EL sistema DEBERÁ dejarlo entrar sin volver a escanear, con las reglas de un escaneo normal (horario, US-38; máximo de comensales, AC-33.7): el primero en entrar abre la mesa (AC-29.1). Con la pantalla oculta, entra al volver a verla. *Enmienda del 13 de diciembre de 2026 (decisión de Calvin).*
+- **AC-29.15** — EL sistema DEBERÁ mantener un solo aviso de AC-29.13 por mesa mientras nadie lo atienda, aunque escaneen varias personas o la misma varias veces; el aviso DEBERÁ desaparecer al marcarse la mesa limpia, y la espera de cada teléfono DEBERÁ terminar a los 10 minutos sin «mesa limpia» con un mensaje que le pida hablar con el mesero (el mismo plazo de una solicitud, AC-33.4). *Enmienda del 13 de diciembre de 2026 (decisión de Calvin).*
 
 **Escenarios**
 - **AC-29.1** · Dado La Ceiba, mesa 7 libre · Cuando Ana escanea a las 20:58 · Entonces el personal ve la mesa 7 «abierta» con un comensal.
@@ -298,6 +301,9 @@ Definiciones:
 - **AC-29.10** · Dado una comanda de café sin servir · Cuando Marisol intenta «mesa limpia» · Entonces el sistema se lo impide y le dice cuál falta.
 - **AC-29.11** · Dado la mesa en «cuenta cerrada» y Carla que pide otro café · Cuando Marisol reabre su cuenta · Entonces la mesa vuelve a «abierta»; con la mesa «pagada», el botón no existe.
 - **AC-29.12** · Dado Beto que se fue sin pagar $480 · Cuando Doña Lupe libera la mesa · Entonces queda «liberada sin pago verificado»; si Ernesto (capitán) lo intenta, se le niega.
+- **AC-29.13** · Dado la mesa 7 pagada a las 23:30 y Marisol que olvidó marcarla limpia · Cuando Dani escanea · Entonces Marisol ve «Mesa 7: alguien quiere sentarse. Márcala limpia» y Dani ve «Ya le avisamos a tu mesero; en cuanto la mesa esté lista, entras»; no hay sesión nueva ni solicitud.
+- **AC-29.14** · Dado Dani esperando · Cuando Marisol marca la mesa 7 limpia · Entonces el teléfono de Dani entra solo a una mesa sin nada del grupo anterior, con Dani como su primer comensal.
+- **AC-29.15** · Dado Dani y Eva que escanean tres veces entre las dos · Entonces Marisol ve un solo aviso de la mesa 7; si a los 10 min nadie la marcó limpia, sus teléfonos dicen «habla con tu mesero».
 
 ### US-30 — El pase del comensal y el estatus de la mesa
 
