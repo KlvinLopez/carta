@@ -173,7 +173,7 @@ El texto EARS vigente, con sus escenarios, está en [`docs/specs/001-ciclo-de-la
 
 | Historia | Criterios de la v1 | De qué trata |
 |---|---|---|
-| US-29 — Ciclo de la mesa y candado | AC-29.1, AC-29.2, AC-29.3, AC-29.4, AC-29.5, AC-29.6, AC-29.7, AC-29.8, AC-29.9, AC-29.10, AC-29.11, AC-29.12 | Abrir con el primer escaneo, rondas, cuenta cerrada por comensal y de la mesa, candado, desglose, «ya pagué», validar pagos, mesa limpia, reabrir antes de «pagada», liberar con cargos sólo con permiso |
+| US-29 — Ciclo de la mesa y candado | AC-29.1, AC-29.2, AC-29.3, AC-29.4, AC-29.5, AC-29.6, AC-29.7, AC-29.8, AC-29.9, AC-29.10, AC-29.11, AC-29.12, AC-29.13, AC-29.14, AC-29.15 | Abrir con el primer escaneo, rondas, cuenta cerrada por comensal y de la mesa, candado, desglose, «ya pagué», validar pagos, mesa limpia (con aviso al personal si alguien escanea una mesa pagada que nadie marcó limpia), reabrir antes de «pagada», liberar con cargos sólo con permiso |
 | US-30 — Pase y estatus | AC-30.1, AC-30.2, AC-30.3, AC-30.4, AC-30.5, AC-30.6, AC-30.7, AC-30.8, AC-30.9 | Sin vigencia fija de la mesa, ningún reloj cierra, pase que caduca tras 24 h sin usarse, estatus verde/amarillo/rojo, recordatorio de 30 min, aprobación tras 2 h en rojo |
 | US-31 — El personal corrige la mesa | AC-31.1, AC-31.2, AC-31.3, AC-31.5, AC-31.7, AC-31.8, AC-31.9, AC-31.10 | Quitar a un comensal, cerrar su cuenta por él, cancelar lo que la cocina no empezó, pasar una cuenta, cuenta flotante, alias repetidos, otro restaurante → 404 |
 | US-33 — La entrada de la mesa | AC-33.1, AC-33.2, AC-33.3, AC-33.4, AC-33.5, AC-33.6, AC-33.7, AC-33.8 | Cerrar y abrir la entrada, solicitudes con tope y caducidad, aprobar o rechazar, regenerar sin cerrar, mesa llena |
