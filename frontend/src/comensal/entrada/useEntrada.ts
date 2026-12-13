@@ -32,6 +32,8 @@ export type VistaEntrada =
   /** La mesa pide pasar por el personal (entrada cerrada o fuera de horario): falta el nombre que verá (AC-33.2). */
   | { fase: 'pide_nombre'; detalles: DetallesRechazo }
   /** Solicitud enviada: se espera la respuesta del personal (F3-4). `aviso`: la última pregunta falló. */
+  /** Mesa pagada que nadie marcó limpia: se avisó al personal y este teléfono pregunta solo (AC-29.13, AC-29.14). */
+  | { fase: 'espera_mesa'; detalles: DetallesRechazo; aviso: 'red' | 'servidor' | null }
   | { fase: 'espera'; solicitud: SolicitudEstado; aviso: 'red' | 'servidor' | null }
   | { fase: 'error'; clase: ClaseError; restaurante: string | null; reintentarEn: number | null; detalles: DetallesRechazo | null };
 
@@ -149,6 +151,13 @@ export function useEntrada(codigo: string, servicio: ServicioEntrada, espejo: Es
         const detalles = detallesDeRechazo(error);
         restaurante.current = detalles.restauranteNombre ?? restaurante.current;
         setVista({ fase: 'pide_nombre', detalles });
+        return;
+      }
+      if (error instanceof ErrorApi && error.estado === 409 && error.codigo === 'MESA_POR_LIMPIAR') {
+        const detalles = detallesDeRechazo(error);
+        restaurante.current = detalles.restauranteNombre ?? restaurante.current;
+        faseRef.current = 'espera_mesa';
+        setVista({ fase: 'espera_mesa', detalles, aviso: null });
         return;
       }
       fallar(error);
@@ -373,6 +382,47 @@ export function useEntrada(codigo: string, servicio: ServicioEntrada, espejo: Es
     });
     return () => sondeo.detener();
   }, [esperando, servicio, entrar]);
+
+  // La espera de la mesa por limpiar (T-3.26): tampoco hay línea (no es miembro); pregunta con el mismo `entrar`
+  // cada `preguntar_cada_s` sólo mientras se ve. 200 entra solo (AC-29.14); `ESPERA_VENCIDA` y cualquier otro rechazo
+  // definitivo detienen la pregunta: otra sería un escaneo nuevo, con aviso y espera nuevos (AC-29.15).
+  const esperandoMesa = vista.fase === 'espera_mesa';
+  const cadaMesaMs = (vista.fase === 'espera_mesa' ? vista.detalles.preguntarCadaS : null) ?? 5;
+  useEffect(() => {
+    if (!esperandoMesa) return;
+    const sondeo = iniciarSondeo({
+      cada: cadaMesaMs * 1000,
+      leer: async (_etag, signal): Promise<Lectura> => {
+        try {
+          const r = await servicio.entrar(codigo, signal);
+          if (signal.aborted || !vivo.current) return { tipo: 'detenida' };
+          aplicar(r);
+          return { tipo: 'detenida' };
+        } catch (error) {
+          if (signal.aborted) return { tipo: 'fallo', reintentarEnS: null };
+          if (error instanceof ErrorApi && error.estado === 409 && error.codigo === 'MESA_POR_LIMPIAR') {
+            setVista((v) => (v.fase === 'espera_mesa' && v.aviso ? { ...v, aviso: null } : v));
+            return { tipo: 'ok', etag: null };
+          }
+          if (error instanceof ErrorApi && error.estado === 409 && error.codigo === 'SOLICITUD_NECESARIA') {
+            // Ya limpia, pero la mesa pide pasar por el personal (entrada cerrada o fuera de horario).
+            const detalles = detallesDeRechazo(error);
+            setVista({ fase: 'pide_nombre', detalles });
+            return { tipo: 'detenida' };
+          }
+          const clase = claseDeError(error);
+          if (clase === 'sin_conexion' || clase === 'limite' || clase === 'generico' || clase === 'credencial') {
+            const aviso = clase === 'sin_conexion' ? 'red' : 'servidor';
+            setVista((v) => (v.fase === 'espera_mesa' && v.aviso !== aviso ? { ...v, aviso } : v));
+            return { tipo: 'fallo', reintentarEnS: error instanceof ErrorApi ? error.reintentarEn : null };
+          }
+          fallar(error);
+          return { tipo: 'detenida' };
+        }
+      },
+    });
+    return () => sondeo.detener();
+  }, [esperandoMesa, cadaMesaMs, servicio, codigo, aplicar, fallar]);
 
   /** «Salir de la mesa» (AC-34.4). Con consumo por pagar o platillos por servir el servidor dice no, con su mensaje. */
   const salir = useCallback(async (): Promise<ResultadoSalir> => {
