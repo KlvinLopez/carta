@@ -243,3 +243,36 @@ describe('crearCliente: multipart y descargas (T-1.11)', () => {
     await expect(cliente.descargar('/x')).rejects.toBeInstanceOf(ErrorApi);
   });
 });
+
+describe('leerConVersion (pedidos en vivo del dueño, T-3.7)', () => {
+  const cabeceras = (llamada: unknown[]) => (llamada[1] as RequestInit).headers as Record<string, string>;
+  const FECHA = 'Mon, 14 Dec 2026 01:00:00 GMT';
+
+  it('manda If-None-Match con el etag dado y un 304 es «sin cambios» con la hora del servidor', async () => {
+    const { cliente, peticiones } = armar();
+    peticiones.mockResolvedValueOnce(new Response(null, { status: 304, headers: { ETag: '"v1"', Date: FECHA } }));
+    const r = await cliente.leerConVersion('/admin/restaurantes/r/mesas-vivo', { etag: '"v1"' });
+    expect(cabeceras(peticiones.mock.calls[0]!)['If-None-Match']).toBe('"v1"');
+    expect(r).toEqual({ sinCambios: true, fecha: Date.parse(FECHA) });
+  });
+
+  it('un 200 trae datos, ETag y hora; sin etag no manda If-None-Match', async () => {
+    const { cliente, peticiones } = armar();
+    peticiones.mockResolvedValueOnce(json({ mesas: [] }, 200, { ETag: '"v2"', Date: FECHA }));
+    const r = await cliente.leerConVersion('/admin/restaurantes/r/mesas-vivo');
+    expect(cabeceras(peticiones.mock.calls[0]!)['If-None-Match']).toBeUndefined();
+    expect(r).toEqual({ sinCambios: false, datos: { mesas: [] }, etag: '"v2"', fecha: Date.parse(FECHA) });
+  });
+
+  it('un 200 sin JSON es RESPUESTA_INVALIDA', async () => {
+    const { cliente, peticiones } = armar();
+    peticiones.mockResolvedValueOnce(new Response('<html>', { status: 200, headers: { 'Content-Type': 'text/html' } }));
+    await expect(cliente.leerConVersion('/admin/restaurantes/r/mesas-vivo', { etag: '"v1"' })).rejects.toMatchObject({ codigo: 'RESPUESTA_INVALIDA' });
+  });
+
+  it('un 304 sin haber mandado etag es un error, no «sin cambios»', async () => {
+    const { cliente, peticiones } = armar();
+    peticiones.mockResolvedValueOnce(new Response(null, { status: 304 }));
+    await expect(cliente.leerConVersion('/admin/restaurantes/r/mesas-vivo')).rejects.toBeInstanceOf(ErrorApi);
+  });
+});

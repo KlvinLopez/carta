@@ -47,7 +47,7 @@ function montar(preparar: (op: OpSimulado) => void = () => {}, opciones: Partial
   const vista = render(
     <MemoryRouter initialEntries={[opciones.ruta ?? '/admin/pedidos']}>
       <Routes>
-        <Route path="/admin/pedidos/*" element={<VistaPedidos servicio={servicio} rid={RID} nombre="Fonda Doña Lupe" alerta={alerta} />} />
+        <Route path="/admin/pedidos/*" element={<VistaPedidos servicio={servicio} nombre="Fonda Doña Lupe" alerta={alerta} />} />
       </Routes>
     </MemoryRouter>,
   );
@@ -437,10 +437,17 @@ describe('el servicio del panel', () => {
     ]);
   });
 
-  it('`mesas-vivo` del simulado cumple el contrato con `yo.persona = null` y todos los permisos', async () => {
-    const { peticiones } = montar();
-    await screen.findByRole('heading', { name: 'Mesas' });
-    expect(peticiones.some((p) => p.ruta === `${BASE}/mesas-vivo`)).toBe(true);
-    expect(PERMISOS_DUENO).toHaveLength(16);
+  it('el simulado valida con Ajv: una respuesta fuera del contrato hace fallar la prueba', async () => {
+    const op = crearServicioOpSimulado({ rol: 'capitan' });
+    const { buscar } = crearFetchPedidos(op, { rid: RID });
+    const bien = await buscar(`http://localhost${BASE}/mesas-vivo`, { headers: { Authorization: 'Bearer t' } });
+    expect(bien.status).toBe(200);
+    expect(((await bien.json()) as { yo: { permisos: unknown[] } }).yo.permisos).toEqual(PERMISOS_DUENO);
+    const original = op.servicio.mesas;
+    op.servicio.mesas = async (...a) => {
+      const r = await original(...a);
+      return r.sinCambios ? r : { ...r, datos: { ...r.datos, mesas: [{ numero: 'uno' }] as never } };
+    };
+    await expect(buscar(`http://localhost${BASE}/mesas-vivo`, { headers: { Authorization: 'Bearer t' } })).rejects.toThrow(/fuera del contrato \(MesasOp\)/);
   });
 });

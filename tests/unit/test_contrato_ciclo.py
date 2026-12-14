@@ -9,7 +9,7 @@ mientras el backend pone las rutas reales. Aquí se fija:
 - lo que **no** existe: editar permisos (AC-36.7), cobrar, repartir o reportar propinas
   (AC-37.9) y capturar descuentos o cualquier monto (AC-37.11);
 - que las marcas de tiempo y la propina no llevan nada del comensal (AC-35.5);
-- que una ruta de contrato no responde datos ni abre nada sin autenticación, en ningún entorno.
+- que, con la fase completa (T-3.7), no queda ni vuelve sin decirlo ninguna ruta de contrato.
 """
 
 from __future__ import annotations
@@ -20,14 +20,8 @@ from typing import Any
 
 import pytest
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import settings
-from app.db.models import Mesa, Restaurante
 from app.main import app
-from tests import fabricas
-from tests.invitado_pruebas import con_token, entrar
-from tests.personal_pruebas import cabecera_de
 
 P, OP, A = "/api/v1/p", "/api/v1/op", "/api/v1/admin"
 R = "/restaurantes/{rid}"
@@ -437,61 +431,34 @@ def test_cada_cuerpo_de_la_fase_tiene_su_ejemplo_valido() -> None:
     import app.schemas.orden as orden
     import app.schemas.personal_op as personal_op
 
-    # Desde T-3.7 no queda ninguna ruta de contrato: los cuerpos se comprueban igual (los usan
-    # las pruebas de 413 y de permisos).
-    usados = {_esquema_de_entrada(m, r) for m, r in RUTAS_DE_CONTRATO} - {None}
-    assert usados <= set(CUERPOS_VALIDOS)
+    # Desde T-3.7 no queda ninguna ruta de contrato: los cuerpos se atan a las acciones reales
+    # de `/op` y del panel del dueño, que los usan todos (C9: la guarda no pasa en vacío).
+    acciones = [
+        (m, f"{base}{r}")
+        for base in (OP, f"{A}{R}/pedidos")
+        for m, r in [*ACCIONES_MESA, *((m, r) for m, r, _ in ACCIONES_PISO)]
+    ]
+    usados = {_esquema_de_entrada(m, r) for m, r in acciones} - {None}
+    assert usados == set(CUERPOS_VALIDOS), usados
     for nombre, cuerpo in CUERPOS_VALIDOS.items():
         modelo = next(getattr(m, nombre) for m in (ciclo, orden, personal_op) if hasattr(m, nombre))
         TypeAdapter(modelo).validate_python(cuerpo)  # el cuerpo de la prueba es válido
 
 
-@pytest.fixture(params=["desarrollo", "staging", "produccion"])
-def entorno(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> str:
-    monkeypatch.setattr(settings, "ENTORNO", request.param)
-    return str(request.param)
+def test_toda_la_fase_3_esta_implementada_y_no_queda_ruta_de_contrato() -> None:
+    """Ronda de la maestra de T-3.7, C9: con T-3.7 la lista de rutas de contrato quedó vacía.
+    Antes, dos pruebas la recorrían (sin credencial 401; con credencial el 404 de una ruta que no
+    existe); con la lista vacía pasaban sin comprobar nada y se borraron. Lo que guardaban lo
+    prueba ahora cada tarea con datos reales; aquí queda que **no vuelva** una ruta de contrato
+    sin decirlo: ni en las listas de `app/api/publico/contrato.py` ni registrada en la app (la
+    infraestructura de `app/api/contrato.py` se conserva para la fase siguiente, contrato primero)."""
+    from app.api.publico import contrato as contrato_publico
+    from tests.integration.test_auth_admin import rutas_api
 
-
-async def test_sin_credencial_ninguna_ruta_de_contrato_responde_datos(
-    cliente: AsyncClient, entorno: str
-) -> None:
-    """Con un cuerpo válido y sin credencial: 401 en las tres audiencias (en `/op`, desde que
-    T-3.4 puso la cookie del personal). Nunca 404, 422 ni 2xx."""
-    for metodo, ruta in RUTAS_DE_CONTRATO:
-        respuesta = await cliente.request(metodo, _llenar(ruta), json=_cuerpo(metodo, ruta))
-        assert respuesta.status_code == 401, (entorno, metodo, ruta, respuesta.text)
-        assert respuesta.json()["error"]["codigo"] == "SIN_CREDENCIAL"
-
-
-async def test_con_credencial_una_ruta_de_contrato_es_un_404(
-    cliente: AsyncClient,
-    entorno: str,
-    restaurante: Restaurante,
-    mesa: Mesa,
-    cabecera_operador: dict[str, str],
-    sesion: AsyncSession,
-) -> None:
-    """Con la cookie del comensal, la del personal o el token del dueño (y su propio
-    restaurante) y un cuerpo válido, el mismo 404 que una ruta que no existe: nada de datos de
-    ejemplo, en ningún entorno."""
-    _, token = await entrar(cliente, mesa.codigo_publico)
-    assert token is not None
-    del_personal = await cabecera_de(sesion, await fabricas.crear_personal(sesion, restaurante))
-    for metodo, ruta in RUTAS_DE_CONTRATO:
-        if ruta == f"{A}/eventos/{{rid}}":
-            continue  # abre con el pase de línea, que no existe todavía: 401 (arriba)
-        if ruta.startswith(P):
-            cabeceras = con_token(token)
-        elif ruta.startswith(OP):
-            cabeceras = del_personal
-        else:
-            cabeceras = cabecera_operador
-        url = _llenar(ruta).replace(f"/restaurantes/{UUID_X}", f"/restaurantes/{restaurante.id}")
-        respuesta = await cliente.request(
-            metodo, url, json=_cuerpo(metodo, ruta), headers=cabeceras
-        )
-        assert respuesta.status_code == 404, (entorno, metodo, ruta, respuesta.text)
-        assert respuesta.json()["error"]["codigo"] == "RECURSO_NO_ENCONTRADO"
+    assert RUTAS_DE_CONTRATO == []
+    assert contrato_publico.RUTAS == []
+    registradas = [ruta for ruta, api, _ in rutas_api() if str(api.name).startswith("contrato:")]
+    assert registradas == []
 
 
 def _dependencias(dependant: Any) -> set[str]:
