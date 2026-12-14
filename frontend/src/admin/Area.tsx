@@ -7,7 +7,6 @@ import { NoEncontrada } from '../compartido/pantalla/NoEncontrada';
 import PantallaAcceso from './acceso/PantallaAcceso';
 import { SesionProvider, useSesion, type FabricaProveedor } from './acceso/Sesion';
 import Armazon from './armazon/Armazon';
-import { SeccionPedidos } from './secciones';
 
 // El asistente de alta (T-1.11) es un trozo aparte: sólo se descarga al entrar en /admin/alta.
 const AsistenteAlta = lazy(() => import('./alta/Asistente'));
@@ -17,6 +16,8 @@ const PantallaMenu = lazy(() => import('./menu/PantallaMenu'));
 const PantallaMesas = lazy(() => import('./mesas/PantallaMesas'));
 const PantallaPersonal = lazy(() => import('./personal/PantallaPersonal'));
 const PantallaAjustes = lazy(() => import('./ajustes/PantallaAjustes'));
+// Pedidos en vivo (T-3.7): la vista del personal (lista, detalle y su canal) en su propio trozo.
+const PantallaPedidos = lazy(() => import('./pedidos/PantallaPedidos'));
 
 /** Mientras baja el trozo de una sección. */
 function Preparando({ texto, children }: { texto: string; children: ReactNode }) {
@@ -90,7 +91,14 @@ export default function AreaOperador({ fabrica }: { fabrica?: FabricaProveedor }
                 </Preparando>
               }
             />
-            <Route path="pedidos" element={<SeccionPedidos />} />
+            <Route
+              path="pedidos/*"
+              element={
+                <Preparando texto="Preparando tus pedidos…">
+                  <PantallaPedidos />
+                </Preparando>
+              }
+            />
             <Route
               path="ajustes"
               element={

@@ -350,7 +350,9 @@ describe('baja o vencimiento del aparato: la vuelta al aviso desde cualquier pan
     const { op } = await montar();
     const suelta = op.retener('mesas');
     op.aparato.darDeBaja(false);
-    op.crearComanda(2);
+    op.crearComanda(2); // el piso relee: `mesas` dice 403 pero su respuesta queda en el aire
+    // Desde el heredado de T-3.7 las comandas se leen **después** de las mesas: el aviso lo abre el `fin` de la línea.
+    op.linea.terminar('aparato_no_autorizado');
     await aviso();
     op.aparato.aprobar(); // sin código pedido todavía: pide uno primero
     await avanzar(1);
@@ -465,7 +467,9 @@ describe('la generación: una respuesta anterior a la autorización no vuelve a 
     const { op } = await montar();
     const suelta = op.retener('mesas');
     op.aparato.darDeBaja(false);
-    op.crearComanda(2); // el piso relee: `comandas` da 403 al instante (aviso) y `mesas` queda en el aire
+    op.crearComanda(2); // el piso relee: `mesas` dice 403 pero su respuesta queda en el aire
+    // Desde el heredado de T-3.7 las comandas se leen **después** de las mesas: el aviso lo abre el `fin` de la línea.
+    op.linea.terminar('aparato_no_autorizado');
     await aviso();
     await screen.findByRole('img', { name: /^Código QR de / });
     op.aparato.aprobar();

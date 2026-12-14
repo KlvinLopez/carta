@@ -28,6 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errores import ErrorCarta
 from app.db.models import OperadorRestaurante, Platillo, Restaurante, RolOperador, Usuario
 from app.schemas.restaurante import SLUGS_RESERVADOS
+from app.services.permisos import ROLES_DUENO
 
 # Renovar `ultimo_login` en cada petición sería una escritura por petición.
 INTERVALO_ULTIMO_LOGIN = timedelta(hours=1)
@@ -101,6 +102,19 @@ async def restaurante_del_usuario(
     """El restaurante si el operador lo tiene asignado; `None` si no existe o es ajeno."""
     resultado: Restaurante | None = await sesion.scalar(
         _visibles_para(usuario_id).where(Restaurante.id == restaurante_id)
+    )
+    return resultado
+
+
+async def restaurante_del_dueno(
+    sesion: AsyncSession, usuario_id: UUID, restaurante_id: UUID
+) -> Restaurante | None:
+    """El restaurante si el operador es su dueño activo (`permisos.ROLES_DUENO`, T-3.7); `None`
+    si no existe, es ajeno o el rol no cuenta como dueño (la ruta da el mismo 404)."""
+    resultado: Restaurante | None = await sesion.scalar(
+        _visibles_para(usuario_id).where(
+            Restaurante.id == restaurante_id, OperadorRestaurante.rol.in_(ROLES_DUENO)
+        )
     )
     return resultado
 

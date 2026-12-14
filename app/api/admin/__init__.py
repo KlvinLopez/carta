@@ -5,7 +5,8 @@ envoltura única antes de validar nada más. `restaurantes.py` y `menu.py` (T-1.
 rutas de restaurantes, categorías y platillos, `fotos.py` (T-1.4) la foto del platillo,
 `mesas.py` (T-1.5) las mesas y su PDF de QR, `importaciones.py` (T-1.9) la importación de la
 carta, `personal.py` (T-1.6) el personal y su PIN y `aparatos.py` (T-3.27) los aparatos
-autorizados del personal (sólo el `propietario`), todas aisladas por restaurante
+autorizados del personal (sólo el `propietario`) y `pedidos.py` (T-3.7) los pedidos en vivo
+del dueño, todas aisladas por restaurante
 (`app.api.admin.dependencias`). Ya no quedan rutas de ejemplo (`ejemplos.py` y
 `solo_desarrollo` se quitaron con T-1.6).
 """
@@ -14,11 +15,11 @@ from fastapi import APIRouter, Depends
 
 from app.api.admin import (
     aparatos,
-    contrato,
     fotos,
     importaciones,
     menu,
     mesas,
+    pedidos,
     personal,
     restaurantes,
 )
@@ -39,7 +40,7 @@ router.include_router(importaciones.router)
 router.include_router(personal.router)
 # Aparatos autorizados del personal (T-3.27): sólo el `propietario`.
 router.include_router(aparatos.router)
-# Pedidos en vivo del dueño (T-3.7), sólo declarados por T-3.0: responden 404 tras el token.
-router.include_router(contrato.router)
+# Pedidos en vivo del dueño (T-3.7): mesas, comandas, acciones y el canje del pase de línea.
+router.include_router(pedidos.router)
 
 __all__ = ["router"]

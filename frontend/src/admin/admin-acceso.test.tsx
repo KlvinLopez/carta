@@ -106,8 +106,17 @@ function montarSesion(fabrica: FabricaProveedor) {
 }
 
 /** Las listas de Menú, Mesas y Personal (T-1.12, T-1.13) salen vacías; sólo `/admin/restaurantes` trae datos. */
-const deRuta = (url: URL | undefined, restaurantes: unknown[]) =>
-  /\/(categorias|platillos|mesas|personal)$/.test(url?.pathname ?? '') ? respuesta([]) : respuesta(restaurantes);
+const MESAS_VIVO = {
+  yo: { persona: null, restaurante: { id: 'r', nombre: 'La Cocina de Ana', slug: 'la-cocina-de-ana' }, permisos: [] },
+  ajustes: { amarillo_min: 20, rojo_min: 40, recordatorio_min: 30 },
+  mesas: [],
+};
+const deRuta = (url: URL | undefined, restaurantes: unknown[]) => {
+  const ruta = url?.pathname ?? '';
+  if (ruta.endsWith('/mesas-vivo')) return respuesta(MESAS_VIVO);
+  if (/\/restaurantes\/[^/]+\/comandas$/.test(ruta)) return respuesta({ comandas: [], llamadas: [] });
+  return /\/(categorias|platillos|mesas|personal)$/.test(ruta) ? respuesta([]) : respuesta(restaurantes);
+};
 
 const NO_AUTENTICADO = { error: { codigo: 'NO_AUTENTICADO', mensaje: 'x', detalles: {}, request_id: null } };
 
@@ -330,10 +339,29 @@ describe('armazón del panel', () => {
     await waitFor(() => expect(enlaces[0]).toHaveAttribute('aria-current', 'page'));
   });
 
+  it('quien no es el dueño (404 en `mesas-vivo`) no ve «Pedidos» en la navegación, sin error (T-3.7)', async () => {
+    const prov = crearProveedor();
+    pedir.mockImplementation(async (url?: URL) =>
+      (url?.pathname ?? '').endsWith('/mesas-vivo')
+        ? new Response(JSON.stringify({ error: { codigo: 'RECURSO_NO_ENCONTRADO', mensaje: 'x', detalles: {}, request_id: null } }), {
+            status: 404,
+            headers: { 'Content-Type': 'application/json' },
+          })
+        : deRuta(url, [REST_A]),
+    );
+    montar('/admin/menu', prov.fabrica);
+    await waitFor(() => expect(screen.getByRole('status')).toBeInTheDocument());
+    prov.emitir('token');
+    const nav = await screen.findByRole('navigation', { name: 'Secciones del panel' });
+    await waitFor(() => expect(within(nav).getAllByRole('link').map((a) => a.textContent)).toEqual(['Menú', 'Mesas', 'Personal', 'Ajustes']));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it.each([
     ['Mesas', 'Aún no hay mesas'],
     ['Personal', 'Aún no hay personal'],
-    ['Pedidos', 'Todavía no hay pedidos'],
+    // T-3.7: los pedidos en vivo; sin mesas, la lista de la vista del personal.
+    ['Pedidos', 'Mesas'],
     ['Ajustes', 'Tu restaurante'],
     ['Menú', 'Tu carta aparecerá aquí'],
   ])('%s muestra su estado vacío', async (seccion, vacio) => {

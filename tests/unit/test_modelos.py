@@ -114,6 +114,12 @@ TRIGGERS = {
         "CREATE TRIGGER tr_aviso_aparato_personal AFTER DELETE OR UPDATE OF activo "
         "ON public.aparato_personal FOR EACH ROW EXECUTE FUNCTION fn_avisar_cambio()"
     ),
+    # T-3.7 (0008): la baja o el cambio de rol de un operador corta su línea del panel.
+    "tr_aviso_operador_restaurante": (
+        "CREATE TRIGGER tr_aviso_operador_restaurante AFTER INSERT OR DELETE OR UPDATE OF "
+        "activo, rol ON public.operador_restaurante FOR EACH ROW "
+        "EXECUTE FUNCTION fn_avisar_cambio()"
+    ),
     # T-3.12 (0006): la última acción de la mesa y su aviso.
     "tr_sesion_grupal_ultima_accion": (
         "CREATE TRIGGER tr_sesion_grupal_ultima_accion BEFORE INSERT OR UPDATE OF "
@@ -350,10 +356,11 @@ TRIGGERS_0007 = {
     "tr_aparato_personal_restaurante_inmutable",
     "tr_codigo_aparato_restaurante_inmutable",
 }
+TRIGGERS_0008 = {"tr_aviso_operador_restaurante"}
 TRIGGERS_0004 = {
     nombre
     for nombre in TRIGGERS
-    if nombre not in TRIGGERS_0006 | TRIGGERS_0007
+    if nombre not in TRIGGERS_0006 | TRIGGERS_0007 | TRIGGERS_0008
     and nombre.startswith("tr_aviso_")
     or nombre
     in {
@@ -539,7 +546,12 @@ async def test_0002_baja_a_0001_y_vuelve_a_subir(url_bd: str) -> None:
                 triggers = await _triggers(conexion)
                 assert not TRIGGERS_0002 & triggers
                 assert (
-                    set(TRIGGERS) - TRIGGERS_0002 - TRIGGERS_0004 - TRIGGERS_0006 - TRIGGERS_0007
+                    set(TRIGGERS)
+                    - TRIGGERS_0002
+                    - TRIGGERS_0004
+                    - TRIGGERS_0006
+                    - TRIGGERS_0007
+                    - TRIGGERS_0008
                     == triggers
                 )
                 funciones = await _funciones(conexion)
@@ -1313,7 +1325,10 @@ async def test_0006_baja_a_0005_y_vuelve_a_subir(url_bd: str) -> None:
             alembic("upgrade", "head", url=url)
             alembic("downgrade", "0005_permiso_resumen_turno", url=url)
             async with motor.connect() as conexion:
-                assert await _triggers(conexion) == set(TRIGGERS) - TRIGGERS_0006 - TRIGGERS_0007
+                assert (
+                    await _triggers(conexion)
+                    == set(TRIGGERS) - TRIGGERS_0006 - TRIGGERS_0007 - TRIGGERS_0008
+                )
                 assert "fn_sesion_ultima_accion" not in await _funciones(conexion)
                 columna = await conexion.scalar(
                     text(
@@ -1325,5 +1340,32 @@ async def test_0006_baja_a_0005_y_vuelve_a_subir(url_bd: str) -> None:
             alembic("upgrade", "head", url=url)
             async with motor.connect() as conexion:
                 assert await _triggers(conexion) == set(TRIGGERS)
+        finally:
+            await motor.dispose()
+
+
+async def test_0008_baja_a_0007_y_vuelve_a_subir(url_bd: str) -> None:
+    """`downgrade` real de `0008_aviso_operador` (T-3.7): quita el disparador y la rama de
+    `operador_restaurante` en `fn_avisar_cambio` (la función vuelve a lanzar «Tabla sin canal»
+    para ella) y vuelve a subir."""
+    async with base_desechable(url_bd, "operador") as url:
+        motor = create_async_engine(url, poolclass=NullPool)
+        try:
+            alembic("upgrade", "head", url=url)
+            alembic("downgrade", "0007_aparatos_del_personal", url=url)
+            async with motor.connect() as conexion:
+                assert await _triggers(conexion) == set(TRIGGERS) - TRIGGERS_0008
+                definicion = await conexion.scalar(
+                    text("SELECT pg_get_functiondef('fn_avisar_cambio()'::regprocedure)")
+                )
+                assert "'operador_restaurante'" not in definicion
+                assert "'aparato_personal' THEN" in definicion
+            alembic("upgrade", "head", url=url)
+            async with motor.connect() as conexion:
+                assert await _triggers(conexion) == set(TRIGGERS)
+                definicion = await conexion.scalar(
+                    text("SELECT pg_get_functiondef('fn_avisar_cambio()'::regprocedure)")
+                )
+                assert "'aparato_personal', 'operador_restaurante' THEN" in definicion
         finally:
             await motor.dispose()

@@ -116,6 +116,7 @@ from app.services import aparatos, estado_mesa, mesas, orden
 from app.services import sesion as servicio_sesion
 from app.services.llamadas import MOTIVO_MESA_POR_LIMPIAR
 from app.services.marcas import nueva_marca
+from app.services.permisos import ROLES_DUENO
 from app.services.sesion import ESTADOS_MIEMBRO_SIN_LUGAR, Entrada
 
 log = logging.getLogger("carta.entrada")
@@ -1033,10 +1034,12 @@ async def autor_activo(sesion: AsyncSession, restaurante_id: UUID, autor: AutorP
             PersonalRestaurante.activo.is_(True),
         )
     else:
+        # El operador actúa como dueño (T-3.7): sólo los roles de `permisos.ROLES_DUENO`.
         consulta = select(OperadorRestaurante.id).where(
             OperadorRestaurante.usuario_id == autor.usuario_id,
             OperadorRestaurante.restaurante_id == restaurante_id,
             OperadorRestaurante.activo.is_(True),
+            OperadorRestaurante.rol.in_(ROLES_DUENO),
         )
     return await sesion.scalar(consulta) is not None
 

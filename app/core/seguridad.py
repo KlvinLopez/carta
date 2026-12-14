@@ -661,3 +661,103 @@ def borrar_cookie_codigo_aparato(response: Response) -> None:
         httponly=True,
         samesite="strict",
     )
+
+
+# ---------------------------------------------------------------------------
+# Pase de la línea del panel del dueño (T-3.7, ADR-018 punto 9, opción (b))
+# ---------------------------------------------------------------------------
+#
+# `EventSource` no manda `Authorization`: el panel canjea su token de operador
+# (`POST /admin/restaurantes/{rid}/linea`) por esta cookie, que **sólo** viaja a
+# `GET /api/v1/admin/eventos/{rid}` (`Path`, uno por restaurante: con un solo `Path` el navegador
+# guarda un solo pase y dos pestañas de dos restaurantes se pisaban; enmienda del ADR-018 §9) y
+# sólo desde el propio sitio (`SameSite=Strict`). Lleva el
+# usuario y el restaurante (regla dura 5) con una audiencia propia: ninguna otra ruta la lee y un
+# token de otra audiencia firmado con la misma llave no pasa por ella. Las acciones del dueño
+# siguen con `Authorization`: el pase no abre ninguna escritura (no añade superficie de CSRF).
+
+COOKIE_LINEA_PANEL = "carta_linea_panel"
+RUTA_COOKIE_LINEA_PANEL = "/api/v1/admin/eventos"
+AUDIENCIA_LINEA_PANEL = "carta:linea-panel"
+# [supuesto] 30 min: el ADR proponía 1 h sin medirla. Más corto acota lo que vale un pase
+# filtrado; la línea revalida además al operador en cada aviso y latido. El panel lo renueva
+# **con el token** cada `RENOVAR_PASE_LINEA_TRAS` mientras tenga la línea abierta (temporizador de
+# `FuenteConPase`, `frontend/src/admin/pedidos/servicio.ts`, con el mismo valor): el navegador
+# reconecta solo tras cada cierre programado sin pasar por el panel, así que la renovación no
+# puede depender de abrir una línea nueva. Se mide con el uso del piloto (04 §11).
+VIDA_PASE_LINEA = timedelta(minutes=30)
+RENOVAR_PASE_LINEA_TRAS = timedelta(minutes=15)
+
+
+@dataclass(frozen=True)
+class PaseLinea:
+    usuario_id: UUID
+    restaurante_id: UUID
+
+
+def emitir_pase_linea(pase: PaseLinea, *, ahora: datetime | None = None) -> str:
+    momento = ahora or _ahora()
+    carga: dict[str, Any] = {
+        "iss": EMISOR,
+        "aud": AUDIENCIA_LINEA_PANEL,
+        "sub": str(pase.usuario_id),
+        "rid": str(pase.restaurante_id),
+        "iat": int(momento.timestamp()),
+        "exp": int((momento + VIDA_PASE_LINEA).timestamp()),
+    }
+    return jwt.encode(carga, settings.SECRET_KEY, algorithm=settings.JWT_ALGORITMO)
+
+
+def _pase_invalido() -> ErrorCarta:
+    return ErrorCarta("TOKEN_INVALIDO", "Tu pase de la línea no es válido; vuelve a pedirlo.", 401)
+
+
+def sin_pase_de_linea() -> ErrorCarta:
+    """El 401 de una línea del panel sin pase (o con el pase de otro restaurante)."""
+    return ErrorCarta("SIN_CREDENCIAL", "Necesitas identificarte para hacer esto.", 401)
+
+
+def pase_linea_de_peticion(request: Request) -> PaseLinea:
+    """El pase de la cookie o `ErrorCarta` 401 (sin pase, vencido, manipulado o de otra
+    audiencia), sin consultar la base: la ruta comprueba después al operador."""
+    token = request.cookies.get(COOKIE_LINEA_PANEL)
+    if not token:
+        raise sin_pase_de_linea()
+    if len(token) > LARGO_MAXIMO_TOKEN:
+        raise _pase_invalido()
+    try:
+        carga = jwt.decode(
+            token,
+            settings.SECRET_KEY,
+            algorithms=[settings.JWT_ALGORITMO],
+            audience=AUDIENCIA_LINEA_PANEL,
+            issuer=EMISOR,
+            options={"require": ["exp", "iat", "iss", "aud", "sub", "rid"]},
+        )
+    except jwt.ExpiredSignatureError as error:
+        raise ErrorCarta(
+            "TOKEN_EXPIRADO", "Tu pase de la línea venció; vuelve a pedirlo.", 401
+        ) from error
+    except jwt.PyJWTError as error:
+        raise _pase_invalido() from error
+    try:
+        return PaseLinea(usuario_id=UUID(str(carga["sub"])), restaurante_id=UUID(str(carga["rid"])))
+    except (ValueError, TypeError) as error:
+        raise _pase_invalido() from error
+
+
+def ruta_cookie_linea_panel(restaurante_id: UUID) -> str:
+    return f"{RUTA_COOKIE_LINEA_PANEL}/{restaurante_id}"
+
+
+def poner_cookie_linea_panel(response: Response, token: str, restaurante_id: UUID) -> None:
+    """`HttpOnly; Secure; SameSite=Strict; Path=/api/v1/admin/eventos/<rid>`, `VIDA_PASE_LINEA`."""
+    response.set_cookie(
+        COOKIE_LINEA_PANEL,
+        token,
+        max_age=int(VIDA_PASE_LINEA.total_seconds()),
+        path=ruta_cookie_linea_panel(restaurante_id),
+        secure=True,
+        httponly=True,
+        samesite="strict",
+    )

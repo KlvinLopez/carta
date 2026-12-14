@@ -1,0 +1,453 @@
+/**
+ * T-3.7 · el dueño opera desde su panel (`/admin/pedidos`, AC-36.6, AC-39.2): la vista del personal sobre
+ * `/admin/restaurantes/{rid}` con su token, la línea con el pase de línea y el sondeo de 5 s sólo como modo degradado.
+ * El servidor es el simulado del personal (`mocks/servicioPedidosSimulado.ts`), que valida cada respuesta con Ajv.
+ */
+import { act, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { FUENTE_CERRADA, FUENTE_CONECTANDO, motivosDeFin, type FuenteEventos } from '../../compartido/eventos/canal';
+import { crearCliente } from '../../compartido/http';
+import { crearFetchPedidos, PERMISOS_DUENO, type OpcionesPedidosSimulado } from '../../mocks/servicioPedidosSimulado';
+import { crearServicioOpSimulado, idComanda, idLlamada, idMesa, type OpSimulado } from '../../mocks/servicioOpSimulado';
+import { FuenteSimulada } from '../../mocks/lineaSimulada';
+import { VistaPedidos } from './PantallaPedidos';
+import { crearServicioPedidos, FuenteConPase, RENOVAR_PASE_MS, rutaEventosDueno } from './servicio';
+
+const RID = '00000000-0000-4000-8000-0000000000a1';
+const BASE = `/api/v1/admin/restaurantes/${RID}`;
+
+beforeEach(() => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  Object.defineProperty(document, 'hidden', { configurable: true, get: () => false });
+});
+afterEach(() => vi.useRealTimers());
+
+const avanzar = (ms: number) =>
+  act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
+
+function montar(preparar: (op: OpSimulado) => void = () => {}, opciones: Partial<OpcionesPedidosSimulado> & { ruta?: string } = {}) {
+  const op = crearServicioOpSimulado({ rol: 'capitan', linea: { modo: 'normal' } });
+  preparar(op);
+  const fetchSimulado = crearFetchPedidos(op, { rid: RID, ...opciones });
+  const api = crearCliente({ token: () => 'token-de-lupe', fetch: fetchSimulado.buscar });
+  const fuentes: string[] = [];
+  const servicio = crearServicioPedidos(api, RID, {
+    crearFuente: (ruta) => {
+      fuentes.push(ruta);
+      return op.linea.abrir(ruta);
+    },
+  });
+  const alerta = { sonar: vi.fn<() => void>(), soltar: vi.fn<() => void>() };
+  const u = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+  const vista = render(
+    <MemoryRouter initialEntries={[opciones.ruta ?? '/admin/pedidos']}>
+      <Routes>
+        <Route path="/admin/pedidos/*" element={<VistaPedidos servicio={servicio} nombre="Fonda Doña Lupe" alerta={alerta} />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+  return { op, u, vista, peticiones: fetchSimulado.peticiones, fuentes };
+}
+
+const rutas = (p: { metodo: string; ruta: string }[]) => p.map((x) => `${x.metodo} ${x.ruta}`);
+
+describe('Doña Lupe sola atiende, valida pagos y limpia mesas desde su panel (AC-36.6)', () => {
+  // @ac AC-36.6
+  it('atiende la llamada, valida el pago con el total a cobrar y marca la mesa limpia, todo con su token', async () => {
+    const { op, u, peticiones } = montar((o) => {
+      o.abrirMesa(2, [{ alias: 'Ana', cuenta: 'cuenta_cerrada', consumo: 48000, propina: 7200 }]);
+      o.crearLlamada(2, false);
+    });
+    await screen.findByRole('heading', { name: 'Mesas' });
+    const sesion = op.mesas[1]!.sesion_id!;
+
+    await u.click(await screen.findByRole('button', { name: 'Atender la llamada de la mesa 2' }));
+    await vi.waitFor(() => expect(rutas(peticiones)).toContain(`POST ${BASE}/pedidos/llamadas/${idLlamada(11)}/atender`));
+
+    await u.click(screen.getByRole('button', { name: /^Mesa 2,/ }));
+    await screen.findByRole('heading', { name: 'Mesa 2' });
+    await u.click(screen.getByRole('button', { name: 'Validar el pago de Ana' }));
+    await u.click(await screen.findByRole('button', { name: 'Sí, cobré $552.00' }));
+    await vi.waitFor(() => expect(screen.getByLabelText('Comensal Ana')).toHaveTextContent('Pagada'));
+    await u.click(screen.getByRole('button', { name: 'Mesa limpia' }));
+    await u.click(await screen.findByRole('button', { name: 'Sí, está limpia' }));
+    expect(await screen.findAllByText('Libre')).not.toHaveLength(0);
+
+    const validar = peticiones.find((p) => p.ruta.endsWith('/pago/validar'))!;
+    expect(validar.ruta).toMatch(new RegExp(`^${BASE}/pedidos/miembros/[0-9a-f-]{36}/pago/validar$`));
+    expect(validar.cuerpo).toEqual({ sesion_id: sesion });
+    expect(peticiones.find((p) => p.ruta.endsWith('/limpia'))!.cuerpo).toEqual({ sesion_id: sesion });
+    // Ninguna petición sin el token, ninguna a `/op`.
+    expect(peticiones.every((p) => p.autorizacion === 'Bearer token-de-lupe')).toBe(true);
+    expect(peticiones.every((p) => p.ruta.startsWith(BASE))).toBe(true);
+  });
+
+  // @ac AC-36.6
+  it('ve todos los botones del dueño: reabrir y liberar con cargos, que el mesero no tiene', async () => {
+    montar((o) => o.abrirMesa(2, [{ alias: 'Ana', cuenta: 'cuenta_cerrada', consumo: 48000 }]), { ruta: `/admin/pedidos/mesa/${idMesa(2)}` });
+    await screen.findByRole('heading', { name: 'Mesa 2' });
+    expect(screen.getByRole('button', { name: 'Reabrir la mesa' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Liberar/ })).toBeInTheDocument();
+  });
+
+  it('atiende y sirve una comanda nueva con las rutas del panel', async () => {
+    const { u, peticiones } = montar((o) => {
+      o.abrirMesa(2, [{ alias: 'Ana', orden: 'lista' }]);
+      o.crearComanda(2, undefined, 0, false);
+    }, { ruta: `/admin/pedidos/mesa/${idMesa(2)}` });
+    await screen.findByRole('heading', { name: 'Mesa 2' });
+    await u.click(await screen.findByRole('button', { name: /^Atender/ }));
+    await vi.waitFor(() => expect(rutas(peticiones)).toContain(`POST ${BASE}/pedidos/comandas/${idComanda(11)}/atender`));
+  });
+});
+
+describe('lista y detalle a la vez (AC-39.2)', () => {
+  // @ac AC-39.2
+  it('con una mesa elegida se ven la lista de mesas y el detalle en la misma pantalla', async () => {
+    const { vista } = montar((o) => o.abrirMesa(2, [{ alias: 'Ana', consumo: 100 }]), { ruta: `/admin/pedidos/mesa/${idMesa(2)}` });
+    await screen.findByRole('heading', { name: 'Mesa 2' });
+    const columnas = vista.container.querySelector('[data-con-mesa]');
+    expect(columnas).not.toBeNull();
+    expect(within(columnas as HTMLElement).getByRole('heading', { name: 'Mesas' })).toBeInTheDocument();
+    expect(within(columnas as HTMLElement).getByRole('button', { name: /^Mesa 2,/ })).toBeInTheDocument();
+  });
+
+  // @ac AC-39.2
+  it('sin mesa elegida, el lado del detalle invita a elegir una y no hay `data-con-mesa`', async () => {
+    const { vista } = montar();
+    await screen.findByRole('heading', { name: 'Mesas' });
+    expect(screen.getByText(/Elige una mesa/)).toBeInTheDocument();
+    expect(vista.container.querySelector('[data-con-mesa]')).toBeNull();
+  });
+});
+
+describe('la línea del panel: el pase de línea antes de abrir (ADR-018 punto 9)', () => {
+  it('canjea el pase y después abre `/api/v1/admin/eventos`; un aviso relee `mesas-vivo`', async () => {
+    const { op, peticiones, fuentes } = montar();
+    await screen.findByRole('heading', { name: 'Mesas' });
+    await avanzar(50);
+    const canje = peticiones.findIndex((p) => p.metodo === 'POST' && p.ruta === `${BASE}/linea`);
+    expect(canje).toBeGreaterThanOrEqual(0);
+    expect(fuentes).toEqual([rutaEventosDueno(RID)]);
+    const antes = peticiones.filter((p) => p.ruta.endsWith('/mesas-vivo')).length;
+    op.crearLlamada(3);
+    expect(await screen.findByText('Mesa 3 llama')).toBeInTheDocument();
+    expect(peticiones.filter((p) => p.ruta.endsWith('/mesas-vivo')).length).toBeGreaterThan(antes);
+  });
+
+  it('sin línea (3 intentos fallidos) pregunta cada 5 s: el modo degradado', async () => {
+    const { op, peticiones } = montar((o) => o.linea.cambiarModo('no_existe'));
+    await screen.findByRole('heading', { name: 'Mesas' });
+    await avanzar(10_000);
+    const antes = peticiones.filter((p) => p.ruta.endsWith('/mesas-vivo')).length;
+    await avanzar(10_000);
+    const despues = peticiones.filter((p) => p.ruta.endsWith('/mesas-vivo')).length;
+    expect(despues - antes).toBeGreaterThanOrEqual(2);
+    expect(despues - antes).toBeLessThanOrEqual(3);
+    op.linea.cambiarModo('normal');
+  });
+
+  it('al abrir una línea sólo se canjea si el pase tiene 15 min o más; si la línea falla antes de abrir, se canjea otra vez', async () => {
+    let ahora = 0;
+    const canjes: number[] = [];
+    const api = {
+      solicitar: vi.fn(async (metodo: string, ruta: string) => {
+        if (metodo === 'POST' && ruta.endsWith('/linea')) canjes.push(ahora);
+        return undefined;
+      }),
+    } as unknown as Parameters<typeof crearServicioPedidos>[0];
+    const creadas: FuenteSimulada[] = [];
+    const servicio = crearServicioPedidos(api, RID, {
+      ahora: () => ahora,
+      crearFuente: (ruta) => {
+        const f = new FuenteSimulada(ruta);
+        creadas.push(f);
+        return f;
+      },
+    });
+    // Como el canal: cada línea nueva sustituye (y cierra) a la anterior.
+    let abierta: FuenteEventos | null = null;
+    const abrir = () => {
+      abierta?.close();
+      abierta = servicio.abrirLinea();
+    };
+    abrir();
+    await avanzar(1);
+    expect(canjes).toEqual([0]);
+    ahora = 10 * 60_000;
+    abrir();
+    await avanzar(1);
+    expect(canjes).toEqual([0]);
+    ahora = RENOVAR_PASE_MS;
+    abrir();
+    await avanzar(1);
+    expect(canjes).toEqual([0, RENOVAR_PASE_MS]);
+    // Un 401 de la línea (pase perdido o vencido): la fuente queda cerrada y el siguiente intento vuelve a canjear.
+    creadas.at(-1)!.rechazar();
+    ahora += 1000;
+    abrir();
+    await avanzar(1);
+    expect(canjes).toEqual([0, RENOVAR_PASE_MS, RENOVAR_PASE_MS + 1000]);
+    abierta!.close();
+  });
+
+  it('dos restaurantes abren cada uno su línea (`/admin/eventos/{rid}`) y canjean su propio pase', async () => {
+    const OTRO = '00000000-0000-4000-8000-0000000000b2';
+    const canjes: string[] = [];
+    const api = {
+      solicitar: vi.fn(async (_m: string, ruta: string) => {
+        canjes.push(ruta);
+        return undefined;
+      }),
+    } as unknown as Parameters<typeof crearServicioPedidos>[0];
+    const rutasAbiertas: string[] = [];
+    const crearFuente = (ruta: string) => {
+      rutasAbiertas.push(ruta);
+      return new FuenteSimulada(ruta);
+    };
+    crearServicioPedidos(api, RID, { crearFuente }).abrirLinea();
+    crearServicioPedidos(api, OTRO, { crearFuente }).abrirLinea();
+    await avanzar(1);
+    expect(rutasAbiertas).toEqual([`/api/v1/admin/eventos/${RID}`, `/api/v1/admin/eventos/${OTRO}`]);
+    expect(canjes).toEqual([`/admin/restaurantes/${RID}/linea`, `/admin/restaurantes/${OTRO}/linea`]);
+  });
+
+  it('si el canje falla, la fuente queda CLOSED con un error (como un 4xx del navegador) y no se crea la línea', async () => {
+    let creada = false;
+    const errores: string[] = [];
+    const f: FuenteEventos = new FuenteConPase(
+      Promise.reject(new Error('503')),
+      () => {
+        creada = true;
+        return new FuenteSimulada(rutaEventosDueno(RID));
+      },
+      () => errores.push('invalidar'),
+    );
+    f.addEventListener('error', () => errores.push('error'));
+    expect(f.readyState).toBe(FUENTE_CONECTANDO);
+    await avanzar(1);
+    expect(f.readyState).toBe(FUENTE_CERRADA);
+    expect(errores).toEqual(['invalidar', 'error']);
+    expect(creada).toBe(false);
+  });
+
+  it('cerrar antes de que termine el canje no abre la línea', async () => {
+    let soltar = () => {};
+    let creada = false;
+    const f = new FuenteConPase(
+      new Promise<void>((r) => (soltar = r)),
+      () => {
+        creada = true;
+        return new FuenteSimulada(rutaEventosDueno(RID));
+      },
+      () => {},
+    );
+    f.close();
+    soltar();
+    await avanzar(1);
+    expect(creada).toBe(false);
+    expect(f.readyState).toBe(FUENTE_CERRADA);
+  });
+
+  it('`fin` con `acceso_revocado` deja de leer y lo dice; el motivo ya estaba en `motivosDeFin`', async () => {
+    expect(motivosDeFin).toContain('acceso_revocado');
+    const { op, peticiones } = montar();
+    await screen.findByRole('heading', { name: 'Mesas' });
+    await avanzar(50);
+    op.linea.terminar('acceso_revocado');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Ya no tienes acceso a este restaurante.');
+    const antes = peticiones.length;
+    await avanzar(120_000);
+    expect(peticiones.length).toBe(antes);
+  });
+});
+
+describe('el pase se renueva con el token mientras la línea vive (ronda de la maestra, B2)', () => {
+  /**
+   * El servidor simulado de la línea con la regla del pase: cada cierre programado (10 min) el navegador reconecta solo,
+   * sin pasar por el panel, y la reconexión sólo entra si el último canje tiene menos de 30 min (si no, 401 y la fuente
+   * queda cerrada para siempre).
+   */
+  function conPaseQueVence() {
+    const VIDA_PASE_MS = 30 * 60_000;
+    let ultimoCanje: number | null = null;
+    let canjeFalla: number | null = null;
+    const r = montar((o) => o.abrirMesa(2, [{ alias: 'Ana', consumo: 100 }]), {
+      canjeFalla: () => {
+        if (canjeFalla !== null) return canjeFalla;
+        ultimoCanje = Date.now();
+        return null;
+      },
+    });
+    let rechazos = 0;
+    const cierreProgramado = () => {
+      const vigente = ultimoCanje !== null && Date.now() - ultimoCanje < VIDA_PASE_MS - 3000;
+      if (!vigente) rechazos += 1;
+      r.op.linea.cambiarModo(vigente ? 'normal' : 'prohibida');
+      r.op.linea.cortar('cortar');
+    };
+    const canjes = () => r.peticiones.filter((p) => p.metodo === 'POST' && p.ruta === `${BASE}/linea`).length;
+    return { ...r, cierreProgramado, canjes, rechazos: () => rechazos, fallarCanje: (estado: number | null) => (canjeFalla = estado) };
+  }
+
+  it('una línea viva 40 min, con cuatro reconexiones nativas, nunca llega con el pase vencido y no se recrea', async () => {
+    const { cierreProgramado, canjes, rechazos, fuentes } = conPaseQueVence();
+    await screen.findByRole('heading', { name: 'Mesas' });
+    await avanzar(100);
+    expect(canjes()).toBe(1);
+    for (let i = 0; i < 4; i++) {
+      await avanzar(10 * 60_000);
+      cierreProgramado();
+      await avanzar(4000);
+    }
+    expect(rechazos()).toBe(0);
+    // Ningún `EventSource` nuevo: el canal nunca tuvo que leer y recrear la línea por el pase.
+    expect(fuentes).toHaveLength(1);
+    // El canje inicial y uno cada 15 min con la línea abierta (a los 15 y a los 30): no uno por latido.
+    expect(canjes()).toBe(3);
+  });
+
+  it('un pase reusado al abrir otra línea se renueva cuando cumple sus 15 min, no 15 min después de abrir', async () => {
+    let ahora = 0;
+    const canjes: number[] = [];
+    const api = {
+      solicitar: vi.fn(async () => {
+        canjes.push(ahora);
+      }),
+    } as unknown as Parameters<typeof crearServicioPedidos>[0];
+    const servicio = crearServicioPedidos(api, RID, { ahora: () => ahora, crearFuente: (r) => new FuenteSimulada(r) });
+    servicio.abrirLinea().close();
+    await avanzar(1);
+    ahora = 14 * 60_000;
+    servicio.abrirLinea();
+    await avanzar(1);
+    expect(canjes).toEqual([0]);
+    ahora = 15 * 60_000;
+    await avanzar(60_000);
+    expect(canjes).toEqual([0, 15 * 60_000]);
+  });
+
+  it('con la página oculta no queda ninguna renovación pendiente', async () => {
+    const { canjes } = conPaseQueVence();
+    await screen.findByRole('heading', { name: 'Mesas' });
+    await avanzar(100);
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await avanzar(60 * 60_000);
+    expect(canjes()).toBe(1);
+  });
+
+  it('un fallo transitorio de la renovación no cierra la línea y se reintenta al minuto; un 404 no deja un bucle', async () => {
+    const { canjes, fallarCanje, fuentes, peticiones } = conPaseQueVence();
+    await screen.findByRole('heading', { name: 'Mesas' });
+    await avanzar(100);
+    fallarCanje(503);
+    await avanzar(15 * 60_000 + 100);
+    expect(canjes()).toBe(2);
+    await avanzar(30_000);
+    expect(canjes()).toBe(2);
+    fallarCanje(null);
+    await avanzar(31_000);
+    expect(canjes()).toBe(3);
+    expect(fuentes).toHaveLength(1);
+    // Un 404 (ya no es dueño): ni una renovación más mientras viva esta línea.
+    fallarCanje(404);
+    await avanzar(15 * 60_000 + 100);
+    const tras404 = canjes();
+    await avanzar(10 * 60_000);
+    expect(canjes()).toBe(tras404);
+    expect(peticiones.length).toBeLessThan(200);
+  });
+});
+
+describe('quien no es el dueño (decisión pendiente de Calvin: sólo el propietario)', () => {
+  it('con 404 en `mesas-vivo`, quien entra por la URL ve la sección que no existe, sin error ni reintento', async () => {
+    const { peticiones } = montar(() => {}, { acceso: 'no_dueno' });
+    await vi.waitFor(() => expect(peticiones.length).toBeGreaterThan(0));
+    expect(await screen.findByText('Esta sección no existe en tu panel. Vuelve al menú para seguir.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Ir a mi panel' })).toHaveAttribute('href', '/admin/menu');
+    expect(screen.queryByRole('heading', { name: 'Pedidos' })).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    const antes = peticiones.length;
+    await avanzar(120_000);
+    expect(peticiones.length).toBe(antes);
+  });
+});
+
+describe('el servicio del panel', () => {
+  // @ac AC-36.6
+  it('cada acción va a `/admin/restaurantes/{rid}/pedidos` con el mismo cuerpo que en `/op`', async () => {
+    const llamadas: [string, string, unknown][] = [];
+    const api = {
+      solicitar: vi.fn(async (metodo: string, ruta: string, op?: { cuerpo?: unknown }) => {
+        llamadas.push([metodo, ruta, op?.cuerpo]);
+        return ruta.includes('/comandas/') || ruta.includes('/llamadas/')
+          ? { id: 'x', mesa_id: 'm', estado: 'atendida', creada_en: 't', por_comensal: [] }
+          : { mesa: { id: 'm', numero: 1, estado: 'abierta' }, miembros: [], comandas: [], llamadas: [] };
+      }),
+    } as unknown as Parameters<typeof crearServicioPedidos>[0];
+    const s = crearServicioPedidos(api, RID);
+    const P = `/admin/restaurantes/${RID}/pedidos`;
+    await s.atenderComanda('c1');
+    await s.servirComanda('c1');
+    await s.atenderLlamada('l1');
+    await s.cerrarCuentasMesa('m1', 's1');
+    await s.mesaLimpia('m1', 's1');
+    await s.reabrirMesa('m1', 's1');
+    await s.liberar('m1', 's1', true);
+    await s.todoBien('m1', 's1');
+    await s.mandarRonda('m1', 's1');
+    await s.cambiarEntrada('m1', 's1', true);
+    await s.aprobar('q1');
+    await s.rechazar('q1');
+    await s.cerrarCuenta('i1', 's1');
+    await s.reabrirCuenta('i1', 's1');
+    await s.validarPago('i1', 's1');
+    await s.quitar('i1', 's1');
+    await s.perdioSuLugar('i1', 's1');
+    await s.pasarCuenta('i1', 's1', 'i2');
+    await s.cancelarItem('t1', 's1');
+    expect(llamadas).toEqual([
+      ['POST', `${P}/comandas/c1/atender`, undefined],
+      ['POST', `${P}/comandas/c1/servir`, undefined],
+      ['POST', `${P}/llamadas/l1/atender`, undefined],
+      ['POST', `${P}/mesas/m1/cuentas/cerrar`, { sesion_id: 's1' }],
+      ['POST', `${P}/mesas/m1/limpia`, { sesion_id: 's1' }],
+      ['POST', `${P}/mesas/m1/reabrir`, { sesion_id: 's1' }],
+      ['POST', `${P}/mesas/m1/liberar`, { sesion_id: 's1', con_cargos: true }],
+      ['POST', `${P}/mesas/m1/todo-bien`, { sesion_id: 's1' }],
+      ['POST', `${P}/mesas/m1/mandar-ronda`, { sesion_id: 's1' }],
+      ['POST', `${P}/mesas/m1/entrada`, { sesion_id: 's1', cerrada: true }],
+      ['POST', `${P}/solicitudes/q1/aprobar`, undefined],
+      ['POST', `${P}/solicitudes/q1/rechazar`, undefined],
+      ['POST', `${P}/miembros/i1/cuenta/cerrar`, { sesion_id: 's1' }],
+      ['POST', `${P}/miembros/i1/cuenta/reabrir`, { sesion_id: 's1' }],
+      ['POST', `${P}/miembros/i1/pago/validar`, { sesion_id: 's1' }],
+      ['POST', `${P}/miembros/i1/quitar`, { sesion_id: 's1' }],
+      ['POST', `${P}/miembros/i1/flotante`, { sesion_id: 's1' }],
+      ['POST', `${P}/miembros/i1/pasar-cuenta`, { sesion_id: 's1', destino_miembro_id: 'i2' }],
+      ['POST', `${P}/items/t1/cancelar`, { sesion_id: 's1' }],
+    ]);
+  });
+
+  it('el simulado valida con Ajv: una respuesta fuera del contrato hace fallar la prueba', async () => {
+    const op = crearServicioOpSimulado({ rol: 'capitan' });
+    const { buscar } = crearFetchPedidos(op, { rid: RID });
+    const bien = await buscar(`http://localhost${BASE}/mesas-vivo`, { headers: { Authorization: 'Bearer t' } });
+    expect(bien.status).toBe(200);
+    expect(((await bien.json()) as { yo: { permisos: unknown[] } }).yo.permisos).toEqual(PERMISOS_DUENO);
+    const original = op.servicio.mesas;
+    op.servicio.mesas = async (...a) => {
+      const r = await original(...a);
+      return r.sinCambios ? r : { ...r, datos: { ...r.datos, mesas: [{ numero: 'uno' }] as never } };
+    };
+    await expect(buscar(`http://localhost${BASE}/mesas-vivo`, { headers: { Authorization: 'Bearer t' } })).rejects.toThrow(/fuera del contrato \(MesasOp\)/);
+  });
+});
