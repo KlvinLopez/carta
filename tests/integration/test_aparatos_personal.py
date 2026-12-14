@@ -1620,3 +1620,103 @@ async def test_el_servicio_vuelve_a_comprobar_al_propietario(
         {"r": rid},
     )
     assert cuantos == 1
+
+
+# ---------------------------------------------------------------------------
+# Segunda ronda de la maestra: R1 (el intento del PIN bueno) y R2 (entrega frente a la baja)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.ac("AC-41.5")
+async def test_un_pin_bueno_no_cuenta_como_fallo_si_cae_el_aparato_mientras_se_verifica(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    restaurante: Restaurante,
+    fabrica_personal: Fabrica,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """R1: Marisol lleva 4 fallos y teclea su PIN bueno; mientras corre Argon2 el dueño da de
+    baja el aparato. Recibe el 403 del aparato, sin cookie, y **no** queda bloqueada."""
+    from app.services import personal as servicio_personal
+
+    marisol = await fabrica_personal(restaurante, nombre="Marisol")
+    await sesion.execute(
+        text("UPDATE personal_restaurante SET intentos_fallidos = 4 WHERE id = :p"),
+        {"p": marisol.id},
+    )
+    aparato, valor = await autorizar(sesion, restaurante.id)
+    original = servicio_personal.verificar_pin
+
+    async def baja_durante_el_hash(guardado: str, pin: str) -> bool:
+        await sesion.execute(
+            text(
+                "UPDATE aparato_personal SET activo = false, baja_en = now(), "
+                "motivo_baja = 'dueno' WHERE id = :a"
+            ),
+            {"a": aparato.id},
+        )
+        await sesion.commit()
+        return await original(guardado, pin)
+
+    monkeypatch.setattr(servicio_personal, "verificar_pin", baja_durante_el_hash)
+    respuesta = await cliente.post(
+        f"{OP}/entrar",
+        json={"slug": restaurante.slug, "personal_id": str(marisol.id), "pin": PIN},
+        headers=_cookie(galleta(valor)),
+    )
+    assert respuesta.status_code == 403, respuesta.text
+    assert _sin_id(respuesta)["codigo"] == "APARATO_NO_AUTORIZADO"
+    assert "set-cookie" not in respuesta.headers
+    fila = await _fila_persona(sesion, marisol)
+    assert (fila.intentos_fallidos, fila.bloqueado_hasta) == (4, None)
+
+
+@pytest.mark.ac("AC-41.12")
+async def test_la_baja_sin_recoger_salta_una_entrega_en_curso(esquema_migrado: str) -> None:
+    """R2, con dos conexiones reales: la entrega tiene tomada la fila del código; la baja
+    automática no espera (la salta) y, confirmada la entrega, ya no la da de baja."""
+    async with async_session() as s:
+        restaurante = await fabricas.crear_restaurante(s)
+        operador = await fabricas.crear_operador(s, restaurante)
+        nuevo = await aparatos.pedir_codigo(s, restaurante, None, None)
+        vista = await aparatos.aprobar(
+            s, restaurante.id, operador.usuario_id, nuevo.codigo, "Barra"
+        )
+        await s.execute(
+            text(
+                "UPDATE codigo_aparato SET creado_en = clock_timestamp() - interval '1 hour', "
+                "vence_en = clock_timestamp() - interval '50 minutes', "
+                "aprobado_en = clock_timestamp() - interval '11 minutes' WHERE id = :c"
+            ),
+            {"c": nuevo.credencial.id},
+        )
+        await s.commit()
+    rid, uid, codigo_id, aparato_id = (
+        restaurante.id,
+        operador.usuario_id,
+        nuevo.credencial.id,
+        vista.id,
+    )
+    try:
+        async with async_session() as entrega:
+            await entrega.execute(
+                text("SELECT id FROM codigo_aparato WHERE id = :c FOR UPDATE"), {"c": codigo_id}
+            )
+            async with async_session() as ciclo:
+                assert await asyncio.wait_for(aparatos.dar_de_baja_sin_recoger(ciclo), 3) == 0
+            await entrega.execute(
+                text("UPDATE codigo_aparato SET entregado_en = clock_timestamp() WHERE id = :c"),
+                {"c": codigo_id},
+            )
+            await entrega.commit()
+        async with async_session() as ciclo:
+            assert await aparatos.dar_de_baja_sin_recoger(ciclo) == 0
+            activo = await ciclo.scalar(
+                text("SELECT activo FROM aparato_personal WHERE id = :a"), {"a": aparato_id}
+            )
+        assert activo is True
+    finally:
+        async with async_session() as s:
+            await s.execute(text("DELETE FROM restaurante WHERE id = :r"), {"r": rid})
+            await s.execute(text("DELETE FROM usuario WHERE id = :u"), {"u": uid})
+            await s.commit()

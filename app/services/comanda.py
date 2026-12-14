@@ -372,6 +372,10 @@ async def entrar_con_pin(
             raise credenciales_invalidas()
         fallo = False  # el PIN era bueno: no cuenta como fallo de la dirección
         if not await aparatos.anotar_entrada(sesion, aparato_id, rid, personal_id):
+            # El PIN era bueno y sólo cayó el aparato: el intento reservado no cuenta (ni su
+            # bloqueo), como cuando el pool de Argon2 no atiende (segunda ronda de T-3.27, R1).
+            if antes is not None:
+                await _deshacer_intento(sesion, rid, personal_id, antes)
             raise aparatos.rechazo()
         await sesion.commit()
     except BaseException:

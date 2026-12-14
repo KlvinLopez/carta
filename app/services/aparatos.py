@@ -635,19 +635,30 @@ async def dar_de_baja(
 async def dar_de_baja_sin_recoger(sesion: AsyncSession) -> int:
     """Un aparato aprobado cuya credencial nadie recogió en `MARGEN_ENTREGA` se da de baja solo
     (`sin_recoger`): deja de salir en el panel y de contar contra los 20 (ronda de la maestra,
-    B2). La llama `sesion.CierreInactivas` antes de purgar los códigos. Confirma."""
-    sin_recoger = (
+    B2). La llama `sesion.CierreInactivas` antes de purgar los códigos. Confirma.
+
+    Toma las filas de `codigo_aparato` con `FOR UPDATE SKIP LOCKED` en una CTE `MATERIALIZED`
+    (el patrón de `sesion.cerrar_inactivas`) y da de baja sólo los aparatos de las filas que
+    tomó (segunda ronda, R2): una entrega en curso (`consultar_codigo` tiene la fila) se salta
+    y al siguiente ciclo ya tiene `entregado_en`; una que acaba de confirmar se reevalúa sobre
+    la fila nueva; y si gana la baja, la entrega espera su candado y responde 410."""
+    tomados = (
         select(CodigoAparato.aparato_id)
         .where(
             CodigoAparato.aparato_id.is_not(None),
             CodigoAparato.entregado_en.is_(None),
             CodigoAparato.aprobado_en < func.clock_timestamp() - MARGEN_ENTREGA,
         )
-        .scalar_subquery()
+        .with_for_update(skip_locked=True)
+        .cte("tomados")
+        .prefix_with("MATERIALIZED")
     )
     resultado = await sesion.execute(
         update(AparatoPersonal)
-        .where(AparatoPersonal.id.in_(sin_recoger), AparatoPersonal.activo.is_(True))
+        .where(
+            AparatoPersonal.id.in_(select(tomados.c.aparato_id)),
+            AparatoPersonal.activo.is_(True),
+        )
         .values(activo=False, baja_en=func.clock_timestamp(), motivo_baja="sin_recoger")
         .execution_options(synchronize_session=False)
     )
