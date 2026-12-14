@@ -220,3 +220,10 @@ La CI corre con `ENTORNO=pruebas` y la sesión de agente con `desarrollo`: una p
 4. **Un campo nuevo en un esquema de respuesta sale requerido en `api.d.ts`** (aunque tenga valor por omisión) y rompe los mocks tipados de `frontend/src/mocks/`. Tras `sincronizar`, corre `npm --prefix frontend run build` (no `tsc -p frontend`, que no los revisa) antes del push.
 5. **Nunca elijas «el segundo» de una lista ordenada por `id`:** los ids son UUID aleatorios y la posición cambia entre corridas (pasa en local y falla en la CI). Identifica la fila por diferencia (los ids de antes contra los de después) o por un dato propio.
 6. **Espera de la mesa por limpiar (T-3.25):** la mesa `pagada` se arma con `_pagada` de `tests/integration/test_mesa_por_limpiar.py` (ronda servida, cerrar, validar); la pregunta del teléfono es `POST /p/sesion/entrar` con `Cookie: carta_espera=…`. Los 10 min no se esperan: firma un pase con `emitir_token_espera(PaseEspera(mesa, sesion, ahora - 10 min 1 s), …)`. Con datos confirmados, cuenta avisos **de sesiones vivas** (tras «mesa limpia» la fila sigue, pero ya no se lista).
+
+## Pasadas en navegador del personal y del panel (trampas de T-3.29)
+
+- **Un texto que existe en dos pantallas no dice en cuál estás.** Antes de contar o de esperar un texto, espera un elemento que sólo exista en la pantalla de destino (un botón con su `aria-label`). El aviso de la mesa por limpiar sale en el detalle y en la lista.
+- **Playwright espera a que el elemento esté quieto antes del clic.** Una tarjeta con animación infinita (`.resaltada` late 10 s) retrasa el clic ese tiempo; no es un fallo.
+- **Una prueba de «desmontar» llama a `unmount()`**, y la de un `fin` de la línea no hace fallar a la vez todas las lecturas: si las dos cosas cambian juntas, la prueba pasa aunque se rompa la que dice probar.
+- **Todo `UPDATE` o `DELETE` masivo de un servicio lleva una prueba con dos restaurantes** (el de la acción y otro con filas iguales que no deben tocarse): en T-3.27, «descartar los códigos pendientes» sin el filtro por restaurante pasaba todas las pruebas.
