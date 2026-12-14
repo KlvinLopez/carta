@@ -1,0 +1,98 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Route, Routes, useMatch } from 'react-router-dom';
+
+import type { MotivoFin } from '../../compartido/eventos/canal';
+import { estilosPantalla as e } from '../../compartido/pantalla/Pantalla';
+import { Cargando } from '../../compartido/pantalla/Cargando';
+import { crearAlerta, type Alerta } from '../../personal/alerta';
+import { DetalleMesa } from '../../personal/DetalleMesa';
+import { Mesas } from '../../personal/Mesas';
+import { RutasPisoProvider, type RutasPiso } from '../../personal/rutasPiso';
+import type { ServicioPiso } from '../../personal/servicio';
+import { MOTIVO_FIN } from '../../personal/textos';
+import { useAhora } from '../../personal/useAhora';
+import { usePiso } from '../../personal/usePiso';
+import { useSesion } from '../acceso/Sesion';
+import { useRestauranteActivo } from '../armazon/RestauranteActivo';
+import estilos from './Pedidos.module.css';
+import { crearServicioPedidos, RUTA_EVENTOS_DUENO } from './servicio';
+
+const RUTAS: RutasPiso = { mesas: '/admin/pedidos', mesa: (id) => `/admin/pedidos/mesa/${id}` };
+
+/** `/admin/pedidos` (T-3.7, AC-36.6, AC-39.2): la vista del personal para ver y actuar, con el token del dueño. */
+export default function PantallaPedidos() {
+  const { api } = useSesion();
+  const { activo } = useRestauranteActivo();
+  const servicio = useMemo(() => (activo ? crearServicioPedidos(api, activo.id) : null), [api, activo]);
+  if (!activo || !servicio) return null;
+  // Otro restaurante, otra vista: nada de lo leído del anterior se queda.
+  return <VistaPedidos key={activo.id} servicio={servicio} nombre={activo.nombre} />;
+}
+
+type Acceso = 'si' | 'no' | { fin: string };
+
+export function VistaPedidos({ servicio, nombre, alerta: alertaDada }: { servicio: ServicioPiso; nombre: string; alerta?: Alerta }) {
+  const alerta = useMemo(() => alertaDada ?? crearAlerta(), [alertaDada]);
+  useEffect(() => () => alerta.soltar(), [alerta]);
+  const [acceso, setAcceso] = useState<Acceso>('si');
+  // 404 (no es el dueño: decisión pendiente de Calvin sobre qué roles cuentan) o 401 tras renovar el token: la vista no
+  // se pinta, sin error ni reintento (como la sección de aparatos). El 401 ya lo lleva la sesión al acceso.
+  const alNoAutorizado = useCallback(() => setAcceso('no'), []);
+  const alFin = useCallback((motivo: MotivoFin) => setAcceso({ fin: MOTIVO_FIN[motivo] ?? 'Ya no tienes acceso a los pedidos de este restaurante.' }), []);
+  const piso = usePiso({ servicio, alerta, alNoAutorizado, alFin, rutaLinea: RUTA_EVENTOS_DUENO });
+  const ahora = useAhora(piso.desfaseMs);
+  const conMesa = useMatch('/admin/pedidos/mesa/:mesaId') !== null;
+
+  if (acceso === 'no') return null;
+  const encabezado = (
+    <header className={e.encabezado}>
+      <p className={e.sobretitulo}>{nombre}</p>
+      <h1 className={e.titulo}>Pedidos</h1>
+    </header>
+  );
+  if (typeof acceso === 'object') {
+    return (
+      <>
+        {encabezado}
+        <p className={estilos.aviso} role="alert">
+          {acceso.fin}
+        </p>
+      </>
+    );
+  }
+  if (!piso.mesas) {
+    return (
+      <>
+        {encabezado}
+        {piso.aviso ? (
+          <p className={estilos.aviso} role="status">
+            {piso.aviso === 'red' ? 'Sin conexión. Reintentando…' : 'No pudimos cargar las mesas. Reintentando…'}
+          </p>
+        ) : (
+          <Cargando texto="Cargando las mesas…" />
+        )}
+      </>
+    );
+  }
+  return (
+    <RutasPisoProvider rutas={RUTAS}>
+      {encabezado}
+      {piso.aviso && (
+        <p className={estilos.aviso} role="status">
+          {piso.aviso === 'red' ? 'Sin conexión. Reintentando… Lo que ves es lo último que llegó.' : 'El servidor no responde. Reintentando…'}
+        </p>
+      )}
+      <div className={estilos.columnas} data-con-mesa={conMesa || undefined}>
+        <div className={estilos.lista}>
+          <Mesas servicio={servicio} piso={piso} ahora={ahora} alNoAutorizado={alNoAutorizado} />
+        </div>
+        <div className={estilos.detalle}>
+          <Routes>
+            <Route index element={<p className={estilos.elige}>Elige una mesa para ver sus comandas, sus cuentas y lo que puedes hacer.</p>} />
+            <Route path="mesa/:mesaId" element={<DetalleMesa servicio={servicio} piso={piso} ahora={ahora} alNoAutorizado={alNoAutorizado} />} />
+          </Routes>
+        </div>
+      </div>
+    </RutasPisoProvider>
+  );
+}

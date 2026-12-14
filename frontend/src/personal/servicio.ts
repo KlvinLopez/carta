@@ -71,6 +71,37 @@ export interface ServicioOp {
   cancelarItem(itemId: string, sesionId: string): Promise<MesaDetalleOp>;
 }
 
+/**
+ * Lo que la vista del piso (lista de mesas, detalle y su lectura) usa del servicio: lo mismo para el personal (`/op`,
+ * con la cookie y el aparato) y para el dueño en su panel (`/admin/restaurantes/{rid}`, con su token, T-3.7).
+ */
+export type ServicioPiso = Pick<
+  ServicioOp,
+  | 'mesas'
+  | 'comandas'
+  | 'mesa'
+  | 'atenderComanda'
+  | 'servirComanda'
+  | 'atenderLlamada'
+  | 'abrirLinea'
+  | 'cerrarCuentasMesa'
+  | 'mesaLimpia'
+  | 'reabrirMesa'
+  | 'liberar'
+  | 'todoBien'
+  | 'mandarRonda'
+  | 'cambiarEntrada'
+  | 'aprobar'
+  | 'rechazar'
+  | 'cerrarCuenta'
+  | 'reabrirCuenta'
+  | 'validarPago'
+  | 'quitar'
+  | 'perdioSuLugar'
+  | 'pasarCuenta'
+  | 'cancelarItem'
+>;
+
 const esLista = (v: unknown): v is unknown[] => Array.isArray(v);
 
 export function esPersonalDelRestaurante(v: unknown): v is PersonalDelRestaurante {
@@ -106,14 +137,14 @@ export function esMesasOp(v: unknown): v is MesasOp {
   );
 }
 
-const esComanda = (c: unknown): c is ComandaOp =>
+export const esComanda = (c: unknown): c is ComandaOp =>
   esObjetoJson(c) &&
   esTextoJson(c.id) &&
   esTextoJson(c.mesa_id) &&
   esTextoJson(c.estado) &&
   esTextoJson(c.creada_en) &&
   esLista(c.por_comensal);
-const esLlamada = (l: unknown): l is LlamadaOp => esObjetoJson(l) && esTextoJson(l.id) && esTextoJson(l.mesa_id) && esTextoJson(l.creada_en);
+export const esLlamada = (l: unknown): l is LlamadaOp => esObjetoJson(l) && esTextoJson(l.id) && esTextoJson(l.mesa_id) && esTextoJson(l.creada_en);
 
 export function esComandasOp(v: unknown): v is ComandasOp {
   return esObjetoJson(v) && esLista(v.comandas) && v.comandas.every(esComanda) && esLista(v.llamadas) && v.llamadas.every(esLlamada);

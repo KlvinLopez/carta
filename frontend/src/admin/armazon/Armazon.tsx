@@ -1,7 +1,8 @@
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link, NavLink, Outlet } from 'react-router-dom';
 
 import { Boton, clasesBoton } from '../../compartido/componentes/Boton';
+import { ErrorApi } from '../../compartido/http';
 import { estilosPantalla as e } from '../../compartido/pantalla/Pantalla';
 import { useSesion } from '../acceso/Sesion';
 import estilos from './Armazon.module.css';
@@ -71,19 +72,50 @@ function Contenido() {
   return <Outlet />;
 }
 
+/**
+ * ¿Ve los pedidos en vivo quien entró? El contrato no publica su rol: sólo el dueño (`propietario`, decisión pendiente de
+ * Calvin) recibe 200 de `mesas-vivo`; con 404 «Pedidos» no se pinta, sin error ni reintento (como los aparatos). Con
+ * cualquier otro fallo (sin red) se pinta: la pantalla misma reintenta.
+ */
+function usePedidosVisibles(): boolean {
+  const { api } = useSesion();
+  const { activo } = useRestauranteActivo();
+  const [ocultos, setOcultos] = useState<ReadonlySet<string>>(new Set());
+  const rid = activo?.id ?? null;
+  useEffect(() => {
+    if (!rid) return;
+    const control = new AbortController();
+    api.leerConVersion(`/admin/restaurantes/${encodeURIComponent(rid)}/mesas-vivo`, { signal: control.signal }).then(
+      () => undefined,
+      (error: unknown) => {
+        if (!control.signal.aborted && error instanceof ErrorApi && error.estado === 404) setOcultos((o) => new Set([...o, rid]));
+      },
+    );
+    return () => control.abort();
+  }, [api, rid]);
+  return rid === null || !ocultos.has(rid);
+}
+
+function Navegacion() {
+  const pedidos = usePedidosVisibles();
+  return (
+    <nav className={estilos.navegacion} aria-label="Secciones del panel">
+      {SECCIONES.filter(({ ruta }) => ruta !== 'pedidos' || pedidos).map(({ ruta, etiqueta, icono }) => (
+        <NavLink key={ruta} to={`/admin/${ruta}`} className={estilos.enlace}>
+          {icono}
+          {etiqueta}
+        </NavLink>
+      ))}
+    </nav>
+  );
+}
+
 /** Armazón del panel del operador: cabecera con selector, contenido y navegación de cinco secciones. */
 export default function Armazon() {
   return (
     <RestauranteProvider>
       <div className={estilos.armazon}>
-        <nav className={estilos.navegacion} aria-label="Secciones del panel">
-          {SECCIONES.map(({ ruta, etiqueta, icono }) => (
-            <NavLink key={ruta} to={`/admin/${ruta}`} className={estilos.enlace}>
-              {icono}
-              {etiqueta}
-            </NavLink>
-          ))}
-        </nav>
+        <Navegacion />
         <main className={`pantalla ${estilos.contenido}`}>
           <header className={estilos.cabecera}>
             <span className={estilos.marca}>Carta</span>

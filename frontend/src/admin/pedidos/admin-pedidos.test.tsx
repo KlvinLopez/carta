@@ -1,0 +1,315 @@
+/**
+ * T-3.7 · el dueño opera desde su panel (`/admin/pedidos`, AC-36.6, AC-39.2): la vista del personal sobre
+ * `/admin/restaurantes/{rid}` con su token, la línea con el pase de línea y el sondeo de 5 s sólo como modo degradado.
+ * El servidor es el simulado del personal (`mocks/servicioPedidosSimulado.ts`), que valida cada respuesta con Ajv.
+ */
+import { act, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { FUENTE_CERRADA, FUENTE_CONECTANDO, motivosDeFin, type FuenteEventos } from '../../compartido/eventos/canal';
+import { crearCliente } from '../../compartido/http';
+import { crearFetchPedidos, PERMISOS_DUENO, type OpcionesPedidosSimulado } from '../../mocks/servicioPedidosSimulado';
+import { crearServicioOpSimulado, idComanda, idLlamada, idMesa, type OpSimulado } from '../../mocks/servicioOpSimulado';
+import { FuenteSimulada } from '../../mocks/lineaSimulada';
+import { VistaPedidos } from './PantallaPedidos';
+import { crearServicioPedidos, FuenteConPase, RENOVAR_PASE_MS, RUTA_EVENTOS_DUENO } from './servicio';
+
+const RID = '00000000-0000-4000-8000-0000000000a1';
+const BASE = `/api/v1/admin/restaurantes/${RID}`;
+
+beforeEach(() => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  Object.defineProperty(document, 'hidden', { configurable: true, get: () => false });
+});
+afterEach(() => vi.useRealTimers());
+
+const avanzar = (ms: number) =>
+  act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
+
+function montar(preparar: (op: OpSimulado) => void = () => {}, opciones: Partial<OpcionesPedidosSimulado> & { ruta?: string } = {}) {
+  const op = crearServicioOpSimulado({ rol: 'capitan', linea: { modo: 'normal' } });
+  preparar(op);
+  const fetchSimulado = crearFetchPedidos(op, { rid: RID, ...opciones });
+  const api = crearCliente({ token: () => 'token-de-lupe', fetch: fetchSimulado.buscar });
+  const fuentes: string[] = [];
+  const servicio = crearServicioPedidos(api, RID, {
+    crearFuente: (ruta) => {
+      fuentes.push(ruta);
+      return op.linea.abrir(ruta);
+    },
+  });
+  const alerta = { sonar: vi.fn<() => void>(), soltar: vi.fn<() => void>() };
+  const u = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+  const vista = render(
+    <MemoryRouter initialEntries={[opciones.ruta ?? '/admin/pedidos']}>
+      <Routes>
+        <Route path="/admin/pedidos/*" element={<VistaPedidos servicio={servicio} nombre="Fonda Doña Lupe" alerta={alerta} />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+  return { op, u, vista, peticiones: fetchSimulado.peticiones, fuentes };
+}
+
+const rutas = (p: { metodo: string; ruta: string }[]) => p.map((x) => `${x.metodo} ${x.ruta}`);
+
+describe('Doña Lupe sola atiende, valida pagos y limpia mesas desde su panel (AC-36.6)', () => {
+  // @ac AC-36.6
+  it('atiende la llamada, valida el pago con el total a cobrar y marca la mesa limpia, todo con su token', async () => {
+    const { op, u, peticiones } = montar((o) => {
+      o.abrirMesa(2, [{ alias: 'Ana', cuenta: 'cuenta_cerrada', consumo: 48000, propina: 7200 }]);
+      o.crearLlamada(2, false);
+    });
+    await screen.findByRole('heading', { name: 'Mesas' });
+    const sesion = op.mesas[1]!.sesion_id!;
+
+    await u.click(await screen.findByRole('button', { name: 'Atender la llamada de la mesa 2' }));
+    await vi.waitFor(() => expect(rutas(peticiones)).toContain(`POST ${BASE}/pedidos/llamadas/${idLlamada(11)}/atender`));
+
+    await u.click(screen.getByRole('button', { name: /^Mesa 2,/ }));
+    await screen.findByRole('heading', { name: 'Mesa 2' });
+    await u.click(screen.getByRole('button', { name: 'Validar el pago de Ana' }));
+    await u.click(await screen.findByRole('button', { name: 'Sí, cobré $552.00' }));
+    await vi.waitFor(() => expect(screen.getByLabelText('Comensal Ana')).toHaveTextContent('Pagada'));
+    await u.click(screen.getByRole('button', { name: 'Mesa limpia' }));
+    await u.click(await screen.findByRole('button', { name: 'Sí, está limpia' }));
+    expect(await screen.findAllByText('Libre')).not.toHaveLength(0);
+
+    const validar = peticiones.find((p) => p.ruta.endsWith('/pago/validar'))!;
+    expect(validar.ruta).toMatch(new RegExp(`^${BASE}/pedidos/miembros/[0-9a-f-]{36}/pago/validar$`));
+    expect(validar.cuerpo).toEqual({ sesion_id: sesion });
+    expect(peticiones.find((p) => p.ruta.endsWith('/limpia'))!.cuerpo).toEqual({ sesion_id: sesion });
+    // Ninguna petición sin el token, ninguna a `/op`.
+    expect(peticiones.every((p) => p.autorizacion === 'Bearer token-de-lupe')).toBe(true);
+    expect(peticiones.every((p) => p.ruta.startsWith(BASE))).toBe(true);
+  });
+
+  // @ac AC-36.6
+  it('ve todos los botones del dueño: reabrir y liberar con cargos, que el mesero no tiene', async () => {
+    montar((o) => o.abrirMesa(2, [{ alias: 'Ana', cuenta: 'cuenta_cerrada', consumo: 48000 }]), { ruta: `/admin/pedidos/mesa/${idMesa(2)}` });
+    await screen.findByRole('heading', { name: 'Mesa 2' });
+    expect(screen.getByRole('button', { name: 'Reabrir la mesa' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Liberar/ })).toBeInTheDocument();
+  });
+
+  it('atiende y sirve una comanda nueva con las rutas del panel', async () => {
+    const { u, peticiones } = montar((o) => {
+      o.abrirMesa(2, [{ alias: 'Ana', orden: 'lista' }]);
+      o.crearComanda(2, undefined, 0, false);
+    }, { ruta: `/admin/pedidos/mesa/${idMesa(2)}` });
+    await screen.findByRole('heading', { name: 'Mesa 2' });
+    await u.click(await screen.findByRole('button', { name: /^Atender/ }));
+    await vi.waitFor(() => expect(rutas(peticiones)).toContain(`POST ${BASE}/pedidos/comandas/${idComanda(11)}/atender`));
+  });
+});
+
+describe('lista y detalle a la vez (AC-39.2)', () => {
+  // @ac AC-39.2
+  it('con una mesa elegida se ven la lista de mesas y el detalle en la misma pantalla', async () => {
+    const { vista } = montar((o) => o.abrirMesa(2, [{ alias: 'Ana', consumo: 100 }]), { ruta: `/admin/pedidos/mesa/${idMesa(2)}` });
+    await screen.findByRole('heading', { name: 'Mesa 2' });
+    const columnas = vista.container.querySelector('[data-con-mesa]');
+    expect(columnas).not.toBeNull();
+    expect(within(columnas as HTMLElement).getByRole('heading', { name: 'Mesas' })).toBeInTheDocument();
+    expect(within(columnas as HTMLElement).getByRole('button', { name: /^Mesa 2,/ })).toBeInTheDocument();
+  });
+
+  // @ac AC-39.2
+  it('sin mesa elegida, el lado del detalle invita a elegir una y no hay `data-con-mesa`', async () => {
+    const { vista } = montar();
+    await screen.findByRole('heading', { name: 'Mesas' });
+    expect(screen.getByText(/Elige una mesa/)).toBeInTheDocument();
+    expect(vista.container.querySelector('[data-con-mesa]')).toBeNull();
+  });
+});
+
+describe('la línea del panel: el pase de línea antes de abrir (ADR-018 punto 9)', () => {
+  it('canjea el pase y después abre `/api/v1/admin/eventos`; un aviso relee `mesas-vivo`', async () => {
+    const { op, peticiones, fuentes } = montar();
+    await screen.findByRole('heading', { name: 'Mesas' });
+    await avanzar(50);
+    const canje = peticiones.findIndex((p) => p.metodo === 'POST' && p.ruta === `${BASE}/linea`);
+    expect(canje).toBeGreaterThanOrEqual(0);
+    expect(fuentes).toEqual([RUTA_EVENTOS_DUENO]);
+    const antes = peticiones.filter((p) => p.ruta.endsWith('/mesas-vivo')).length;
+    op.crearLlamada(3);
+    expect(await screen.findByText('Mesa 3 llama')).toBeInTheDocument();
+    expect(peticiones.filter((p) => p.ruta.endsWith('/mesas-vivo')).length).toBeGreaterThan(antes);
+  });
+
+  it('sin línea (3 intentos fallidos) pregunta cada 5 s: el modo degradado', async () => {
+    const { op, peticiones } = montar((o) => o.linea.cambiarModo('no_existe'));
+    await screen.findByRole('heading', { name: 'Mesas' });
+    await avanzar(10_000);
+    const antes = peticiones.filter((p) => p.ruta.endsWith('/mesas-vivo')).length;
+    await avanzar(10_000);
+    const despues = peticiones.filter((p) => p.ruta.endsWith('/mesas-vivo')).length;
+    expect(despues - antes).toBeGreaterThanOrEqual(2);
+    expect(despues - antes).toBeLessThanOrEqual(3);
+    op.linea.cambiarModo('normal');
+  });
+
+  it('el pase se renueva al abrir una línea sólo si tiene más de 15 min; si la línea falla antes de abrir, se canjea otra vez', async () => {
+    let ahora = 0;
+    const canjes: number[] = [];
+    const api = {
+      solicitar: vi.fn(async (metodo: string, ruta: string) => {
+        if (metodo === 'POST' && ruta.endsWith('/linea')) canjes.push(ahora);
+        return undefined;
+      }),
+    } as unknown as Parameters<typeof crearServicioPedidos>[0];
+    const creadas: FuenteSimulada[] = [];
+    const servicio = crearServicioPedidos(api, RID, {
+      ahora: () => ahora,
+      crearFuente: (ruta) => {
+        const f = new FuenteSimulada(ruta);
+        creadas.push(f);
+        return f;
+      },
+    });
+    servicio.abrirLinea();
+    await avanzar(1);
+    expect(canjes).toEqual([0]);
+    ahora = RENOVAR_PASE_MS - 1;
+    servicio.abrirLinea();
+    await avanzar(1);
+    expect(canjes).toEqual([0]);
+    ahora = RENOVAR_PASE_MS;
+    servicio.abrirLinea();
+    await avanzar(1);
+    expect(canjes).toEqual([0, RENOVAR_PASE_MS]);
+    // Un 401 de la línea (pase perdido o vencido): la fuente queda cerrada y el siguiente intento vuelve a canjear.
+    creadas.at(-1)!.rechazar();
+    servicio.abrirLinea();
+    await avanzar(1);
+    expect(canjes).toEqual([0, RENOVAR_PASE_MS, RENOVAR_PASE_MS]);
+  });
+
+  it('si el canje falla, la fuente queda CLOSED con un error (como un 4xx del navegador) y no se crea la línea', async () => {
+    let creada = false;
+    const errores: string[] = [];
+    const f: FuenteEventos = new FuenteConPase(
+      Promise.reject(new Error('503')),
+      () => {
+        creada = true;
+        return new FuenteSimulada(RUTA_EVENTOS_DUENO);
+      },
+      () => errores.push('invalidar'),
+    );
+    f.addEventListener('error', () => errores.push('error'));
+    expect(f.readyState).toBe(FUENTE_CONECTANDO);
+    await avanzar(1);
+    expect(f.readyState).toBe(FUENTE_CERRADA);
+    expect(errores).toEqual(['invalidar', 'error']);
+    expect(creada).toBe(false);
+  });
+
+  it('cerrar antes de que termine el canje no abre la línea', async () => {
+    let soltar = () => {};
+    let creada = false;
+    const f = new FuenteConPase(
+      new Promise<void>((r) => (soltar = r)),
+      () => {
+        creada = true;
+        return new FuenteSimulada(RUTA_EVENTOS_DUENO);
+      },
+      () => {},
+    );
+    f.close();
+    soltar();
+    await avanzar(1);
+    expect(creada).toBe(false);
+    expect(f.readyState).toBe(FUENTE_CERRADA);
+  });
+
+  it('`fin` con `acceso_revocado` deja de leer y lo dice; el motivo ya estaba en `motivosDeFin`', async () => {
+    expect(motivosDeFin).toContain('acceso_revocado');
+    const { op, peticiones } = montar();
+    await screen.findByRole('heading', { name: 'Mesas' });
+    await avanzar(50);
+    op.linea.terminar('acceso_revocado');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Ya no tienes acceso a este restaurante.');
+    const antes = peticiones.length;
+    await avanzar(120_000);
+    expect(peticiones.length).toBe(antes);
+  });
+});
+
+describe('quien no es el dueño (decisión pendiente de Calvin: sólo el propietario)', () => {
+  it('con 404 en `mesas-vivo` no se pinta nada, ni error ni reintento', async () => {
+    const { vista, peticiones } = montar(() => {}, { acceso: 'no_dueno' });
+    await vi.waitFor(() => expect(peticiones.length).toBeGreaterThan(0));
+    await avanzar(500);
+    expect(vista.container).toBeEmptyDOMElement();
+    const antes = peticiones.length;
+    await avanzar(120_000);
+    expect(peticiones.length).toBe(antes);
+  });
+});
+
+describe('el servicio del panel', () => {
+  // @ac AC-36.6
+  it('cada acción va a `/admin/restaurantes/{rid}/pedidos` con el mismo cuerpo que en `/op`', async () => {
+    const llamadas: [string, string, unknown][] = [];
+    const api = {
+      solicitar: vi.fn(async (metodo: string, ruta: string, op?: { cuerpo?: unknown }) => {
+        llamadas.push([metodo, ruta, op?.cuerpo]);
+        return ruta.includes('/comandas/') || ruta.includes('/llamadas/')
+          ? { id: 'x', mesa_id: 'm', estado: 'atendida', creada_en: 't', por_comensal: [] }
+          : { mesa: { id: 'm', numero: 1, estado: 'abierta' }, miembros: [], comandas: [], llamadas: [] };
+      }),
+    } as unknown as Parameters<typeof crearServicioPedidos>[0];
+    const s = crearServicioPedidos(api, RID);
+    const P = `/admin/restaurantes/${RID}/pedidos`;
+    await s.atenderComanda('c1');
+    await s.servirComanda('c1');
+    await s.atenderLlamada('l1');
+    await s.cerrarCuentasMesa('m1', 's1');
+    await s.mesaLimpia('m1', 's1');
+    await s.reabrirMesa('m1', 's1');
+    await s.liberar('m1', 's1', true);
+    await s.todoBien('m1', 's1');
+    await s.mandarRonda('m1', 's1');
+    await s.cambiarEntrada('m1', 's1', true);
+    await s.aprobar('q1');
+    await s.rechazar('q1');
+    await s.cerrarCuenta('i1', 's1');
+    await s.reabrirCuenta('i1', 's1');
+    await s.validarPago('i1', 's1');
+    await s.quitar('i1', 's1');
+    await s.perdioSuLugar('i1', 's1');
+    await s.pasarCuenta('i1', 's1', 'i2');
+    await s.cancelarItem('t1', 's1');
+    expect(llamadas).toEqual([
+      ['POST', `${P}/comandas/c1/atender`, undefined],
+      ['POST', `${P}/comandas/c1/servir`, undefined],
+      ['POST', `${P}/llamadas/l1/atender`, undefined],
+      ['POST', `${P}/mesas/m1/cuentas/cerrar`, { sesion_id: 's1' }],
+      ['POST', `${P}/mesas/m1/limpia`, { sesion_id: 's1' }],
+      ['POST', `${P}/mesas/m1/reabrir`, { sesion_id: 's1' }],
+      ['POST', `${P}/mesas/m1/liberar`, { sesion_id: 's1', con_cargos: true }],
+      ['POST', `${P}/mesas/m1/todo-bien`, { sesion_id: 's1' }],
+      ['POST', `${P}/mesas/m1/mandar-ronda`, { sesion_id: 's1' }],
+      ['POST', `${P}/mesas/m1/entrada`, { sesion_id: 's1', cerrada: true }],
+      ['POST', `${P}/solicitudes/q1/aprobar`, undefined],
+      ['POST', `${P}/solicitudes/q1/rechazar`, undefined],
+      ['POST', `${P}/miembros/i1/cuenta/cerrar`, { sesion_id: 's1' }],
+      ['POST', `${P}/miembros/i1/cuenta/reabrir`, { sesion_id: 's1' }],
+      ['POST', `${P}/miembros/i1/pago/validar`, { sesion_id: 's1' }],
+      ['POST', `${P}/miembros/i1/quitar`, { sesion_id: 's1' }],
+      ['POST', `${P}/miembros/i1/flotante`, { sesion_id: 's1' }],
+      ['POST', `${P}/miembros/i1/pasar-cuenta`, { sesion_id: 's1', destino_miembro_id: 'i2' }],
+      ['POST', `${P}/items/t1/cancelar`, { sesion_id: 's1' }],
+    ]);
+  });
+
+  it('`mesas-vivo` del simulado cumple el contrato con `yo.persona = null` y todos los permisos', async () => {
+    const { peticiones } = montar();
+    await screen.findByRole('heading', { name: 'Mesas' });
+    expect(peticiones.some((p) => p.ruta === `${BASE}/mesas-vivo`)).toBe(true);
+    expect(PERMISOS_DUENO).toHaveLength(16);
+  });
+});

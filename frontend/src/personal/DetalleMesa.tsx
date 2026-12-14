@@ -7,13 +7,14 @@ import { Cargando } from '../compartido/pantalla/Cargando';
 import { ETIQUETA_ESTADO, estadoVisual, estatusDe, hayRecordatorio, minutosDesde, textoMinutos } from './estado';
 import { Confirmar } from './Confirmar';
 import estilos from './Personal.module.css';
-import type { ComandaOp, LlamadaOp, MesaDetalleOp, MiembroOp, Permiso, ServicioOp } from './servicio';
+import { useRutasPiso } from './rutasPiso';
+import type { ComandaOp, LlamadaOp, MesaDetalleOp, MiembroOp, Permiso, ServicioPiso } from './servicio';
 import { TarjetaComensal, nombreDe } from './TarjetaComensal';
 import { clasificarFallo, dinero, pesos } from './textos';
 import type { Piso } from './usePiso';
 
 interface Props {
-  servicio: ServicioOp;
+  servicio: ServicioPiso;
   piso: Piso;
   ahora: number;
   alNoAutorizado: () => void;
@@ -59,9 +60,10 @@ function hojaVigente(h: Hoja, d: MesaDetalleOp): boolean {
 
 const ETIQUETA_COMANDA = { abierta: 'Nueva', atendida: 'En cocina', servida: 'Servida', cancelada: 'Cancelada' } as const;
 
-/** `/staff/:slug/mesa/:mesaId`: el ciclo de la mesa, sus cuentas, las solicitudes y las correcciones. */
+/** `/staff/:slug/mesa/:mesaId` (y `/admin/pedidos/mesa/:mesaId` para el dueño, T-3.7): el ciclo de la mesa, sus cuentas, las solicitudes y las correcciones. */
 export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
-  const { mesaId = '', slug = '' } = useParams<{ mesaId: string; slug: string }>();
+  const { mesaId = '' } = useParams<{ mesaId: string }>();
+  const rutas = useRutasPiso();
   const navegar = useNavigate();
   const [vista, setVista] = useState<Vista>({ fase: 'cargando' });
   const [haciendo, setHaciendo] = useState<ReadonlySet<string>>(new Set());
@@ -184,7 +186,7 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
 
   if (vista.fase === 'cargando') return <Cargando texto="Abriendo la mesa…" />;
   const volver = (
-    <Boton variante="fantasma" compacto onClick={() => navegar(`/staff/${encodeURIComponent(slug)}`)}>
+    <Boton variante="fantasma" compacto onClick={() => navegar(rutas.mesas)}>
       ← Mesas
     </Boton>
   );
@@ -391,7 +393,7 @@ interface PropsHojas {
   puede: (p: Permiso) => boolean;
   quedanPidiendo: (excepto: string) => boolean;
   hayFlotante: boolean;
-  servicio: ServicioOp;
+  servicio: ServicioPiso;
   alHacer: (clave: string, fn: (sesion: string) => Promise<MesaDetalleOp>, permiso?: Permiso) => void;
   abrir: (h: Hoja) => void;
 }
@@ -566,7 +568,7 @@ interface PropsComanda {
   comanda: ComandaOp;
   ahora: number;
   haciendo: ReadonlySet<string>;
-  servicio: ServicioOp;
+  servicio: ServicioPiso;
   puedeCancelar: boolean;
   onAccion: (clave: string, hacer: () => Promise<ComandaOp | LlamadaOp | MesaDetalleOp>) => Promise<void>;
   onCancelar: (itemId: string) => void;

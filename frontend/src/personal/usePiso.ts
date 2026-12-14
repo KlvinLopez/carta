@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { iniciarCanal, type Canal, type Lectura, type MotivoFin } from '../compartido/eventos/canal';
 import { ErrorApi, ESTADO_SIN_RED } from '../compartido/http';
 import type { Alerta } from './alerta';
-import type { ComandasOp, MesasOp, Permiso, ServicioOp } from './servicio';
+import { RUTA_EVENTOS_PERSONAL, type ComandasOp, type MesasOp, type Permiso, type ServicioPiso } from './servicio';
 
 /** El modo degradado del personal pregunta cada 5 s (AC-28.3); sólo corre si la línea falla (ADR-018). */
 export const INTERVALO_DEGRADADO_PERSONAL_MS = 5000;
@@ -30,12 +30,14 @@ export interface Piso {
 }
 
 export interface OpcionesPiso {
-  servicio: ServicioOp;
+  servicio: ServicioPiso;
   alerta: Alerta;
   /** 401 o 404 de una lectura: la cookie ya no vale. */
   alNoAutorizado: () => void;
   /** La línea mandó `fin` por un motivo que cierra el acceso (baja, PIN o rol cambiado, restaurante inactivo). */
   alFin: (motivo: MotivoFin) => void;
+  /** La línea de la audiencia: `/api/v1/op/eventos` (personal) o `/api/v1/admin/eventos` (dueño, T-3.7). */
+  rutaLinea?: string;
 }
 
 /**
@@ -43,7 +45,7 @@ export interface OpcionesPiso {
  * (`GET /op/eventos`, T-3.21) avisa de una versión distinta de la propia, con el sondeo de 5 s únicamente como
  * modo degradado. Una comanda o llamada que no se había visto suena y se resalta 10 s.
  */
-export function usePiso({ servicio, alerta, alNoAutorizado, alFin }: OpcionesPiso): Piso {
+export function usePiso({ servicio, alerta, alNoAutorizado, alFin, rutaLinea = RUTA_EVENTOS_PERSONAL }: OpcionesPiso): Piso {
   const [mesas, setMesas] = useState<MesasOp | null>(null);
   const [comandas, setComandas] = useState<ComandasOp | null>(null);
   const [aviso, setAviso] = useState<AvisoPiso>(null);
@@ -145,7 +147,7 @@ export function usePiso({ servicio, alerta, alNoAutorizado, alFin }: OpcionesPis
   useEffect(() => {
     vivo.current = true;
     const canal = iniciarCanal({
-      ruta: '/api/v1/op/eventos',
+      ruta: rutaLinea,
       abrir: () => refs.current.servicio.abrirLinea(),
       leer,
       intervaloDegradado: () => INTERVALO_DEGRADADO_PERSONAL_MS,
@@ -160,7 +162,7 @@ export function usePiso({ servicio, alerta, alNoAutorizado, alFin }: OpcionesPis
       for (const t of timers) clearTimeout(t);
       timers.clear();
     };
-  }, [leer]);
+  }, [leer, rutaLinea]);
 
   // Tras una acción: una lectura que empiece **después** de ella, no la que ya volaba (podría ser anterior).
   const recargar = useCallback(async () => {
