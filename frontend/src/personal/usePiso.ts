@@ -80,7 +80,12 @@ export function usePiso({ servicio, alerta, alNoAutorizado, alFin }: OpcionesPis
       const { servicio: s, alerta: a } = refs.current;
       try {
         let hayNovedad = false;
-        const [m, c] = await Promise.all([s.mesas(etag, signal), s.comandas(etagComandas.current, signal)]);
+        // Primero las mesas y **después** las comandas (heredado de T-3.7): así las comandas nunca son más viejas que la
+        // versión que se guarda. A la vez, un cambio que confirmara entre las dos lecturas dejaba la versión nueva con
+        // las comandas viejas, y el `cambio` de ese evento (con la versión ya guardada) no volvía a leer.
+        const m = await s.mesas(etag, signal);
+        if (signal.aborted || !vivo.current) return { tipo: 'fallo', reintentarEnS: null };
+        const c = await s.comandas(etagComandas.current, signal);
         if (signal.aborted || !vivo.current) return { tipo: 'fallo', reintentarEnS: null };
         // La hora del servidor llega con cada lectura de las mesas (200 o 304); al segundo, como el propio `Date`.
         if (m.fecha !== null) setDesfaseMs(Math.round((m.fecha - Date.now()) / 1000) * 1000);
