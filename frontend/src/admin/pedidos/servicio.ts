@@ -82,7 +82,8 @@ export class FuenteConPase implements FuenteEventos {
           if (real.readyState === FUENTE_CERRADA) alFallar();
         });
         for (const [tipo, oyente] of this.oyentes) real.addEventListener(tipo, oyente);
-        if (renovar) this.programar(renovar, Math.max(0, primeraEn()));
+        // Entre 0 y 15 min: con el reloj hacia atrás la edad del pase no puede alejar la renovación.
+        if (renovar) this.programar(renovar, Math.min(RENOVAR_PASE_MS, Math.max(0, primeraEn())));
       },
       fallar,
     );
@@ -152,7 +153,9 @@ export function crearServicioPedidos(api: ClienteHttp, rid: string, opciones: Op
   const accion = (ruta: string, cuerpo?: unknown): Promise<MesaDetalleOp> => dato('POST', `${base}/pedidos${ruta}`, esMesaDetalleOp, cuerpo);
 
   async function canjear(forzar = false): Promise<void> {
-    if (!forzar && paseEn !== null && ahora() - paseEn < RENOVAR_PASE_MS) return;
+    // Una edad negativa (el reloj retrocedió) no cuenta como pase fresco: se canjea de nuevo.
+    const edad = paseEn === null ? null : ahora() - paseEn;
+    if (!forzar && edad !== null && edad >= 0 && edad < RENOVAR_PASE_MS) return;
     await api.solicitar<void>('POST', `${base}/linea`);
     paseEn = ahora();
   }

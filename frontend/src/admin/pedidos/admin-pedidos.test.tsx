@@ -332,6 +332,78 @@ describe('el pase se renueva con el token mientras la línea vive (ronda de la m
     expect(canjes).toEqual([0, 15 * 60_000]);
   });
 
+  it.each([
+    ['detenido', (n: number) => 0 * n],
+    ['que retrocede', (n: number) => -n * 1000],
+  ])('con el reloj %s la renovación programada se hace igual (canjear con forzar)', async (_nombre, reloj) => {
+    let llamadas = 0;
+    const canjes: number[] = [];
+    const api = {
+      solicitar: vi.fn(async () => {
+        canjes.push(llamadas);
+      }),
+    } as unknown as Parameters<typeof crearServicioPedidos>[0];
+    // En un navegador un temporizador puede dispararse antes de lo que dice `Date.now()`, o el reloj retroceder: la
+    // renovación no puede depender de que el reloj diga que ya pasaron 15 min.
+    const servicio = crearServicioPedidos(api, RID, { ahora: () => reloj(llamadas++), crearFuente: (r) => new FuenteSimulada(r) });
+    const fuente = servicio.abrirLinea();
+    await avanzar(1);
+    expect(canjes).toHaveLength(1);
+    // La primera se programa con la edad del pase: si el reloj retrocede, se atrasa lo que retrocedió (aquí segundos).
+    await avanzar(RENOVAR_PASE_MS + 10_000);
+    expect(canjes).toHaveLength(2);
+    await avanzar(RENOVAR_PASE_MS);
+    expect(canjes).toHaveLength(3);
+    fuente.close();
+  });
+
+  it('si el reloj retrocede 1 h entre el canje y abrir otra línea, se canjea al abrir y se renueva a los 15 min', async () => {
+    let ahora = 0;
+    const canjes: number[] = [];
+    const api = {
+      solicitar: vi.fn(async () => {
+        canjes.push(ahora);
+      }),
+    } as unknown as Parameters<typeof crearServicioPedidos>[0];
+    const servicio = crearServicioPedidos(api, RID, { ahora: () => ahora, crearFuente: (r) => new FuenteSimulada(r) });
+    servicio.abrirLinea().close();
+    await avanzar(1);
+    ahora = -60 * 60_000;
+    const fuente = servicio.abrirLinea();
+    await avanzar(1);
+    // Una edad negativa no es un pase fresco: canje nuevo al abrir.
+    expect(canjes).toEqual([0, -60 * 60_000]);
+    await avanzar(RENOVAR_PASE_MS);
+    expect(canjes).toHaveLength(3);
+    fuente.close();
+  });
+
+  it('la primera renovación nunca se programa más allá de 15 min, diga lo que diga la edad del pase', async () => {
+    let renovaciones = 0;
+    const f = new FuenteConPase(
+      Promise.resolve(),
+      () => new FuenteSimulada(rutaEventosDueno(RID)),
+      () => {},
+      async () => {
+        renovaciones += 1;
+      },
+      () => 75 * 60_000,
+    );
+    await avanzar(RENOVAR_PASE_MS + 1);
+    expect(renovaciones).toBe(1);
+    f.close();
+  });
+
+  it('cerrar la fuente no deja ningún temporizador vivo (ni el de la renovación)', async () => {
+    const api = { solicitar: vi.fn(async () => undefined) } as unknown as Parameters<typeof crearServicioPedidos>[0];
+    const servicio = crearServicioPedidos(api, RID, { crearFuente: (r) => new FuenteSimulada(r) });
+    const fuente = servicio.abrirLinea();
+    await avanzar(1);
+    expect(vi.getTimerCount()).toBe(1);
+    fuente.close();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('con la página oculta no queda ninguna renovación pendiente', async () => {
     const { canjes } = conPaseQueVence();
     await screen.findByRole('heading', { name: 'Mesas' });

@@ -212,6 +212,26 @@ async def test_el_pase_es_una_cookie_estricta_solo_para_la_linea(
     assert "set-cookie" not in sin_token.headers
 
 
+async def test_el_canje_pone_su_propio_cache_control_sin_contar_con_el_middleware() -> None:
+    """Microrronda de la maestra (M3): por HTTP la mutación que quita `Cache-Control` del canje
+    es equivalente, porque `app/core/cabeceras.py` pone `private, no-store` a lo que responde
+    `/api/v1/admin` sin el suyo. La respuesta que lleva el `Set-Cookie` del pase no depende de
+    eso: llamada sin la pila de middlewares, ya trae la cabecera."""
+    from uuid import uuid4
+
+    from app.api.admin.dependencias import DuenoActual
+    from app.api.admin.pedidos import SIN_CACHE, canjear_pase
+    from app.services import permisos
+
+    rid = uuid4()
+    restaurante = Restaurante(id=rid, nombre="x", slug="x")
+    dueno = DuenoActual(usuario_id=uuid4(), restaurante=restaurante, actor=permisos.Dueno(rid))
+    respuesta = await canjear_pase(dueno=dueno)
+    assert respuesta.status_code == 204
+    assert respuesta.headers["cache-control"] == SIN_CACHE == "private, no-store"
+    assert f"Path=/api/v1/admin/eventos/{rid}" in respuesta.headers["set-cookie"]
+
+
 async def test_el_pase_de_otro_restaurante_no_se_emite(
     fondas: tuple[Fonda, Fonda], http: AsyncClient
 ) -> None:
