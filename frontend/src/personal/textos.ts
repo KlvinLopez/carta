@@ -58,6 +58,8 @@ export type FalloDeAccion =
  */
 export function clasificarFallo(error: unknown): FalloDeAccion {
   if (error instanceof ErrorApi) {
+    // El aparato dejó de valer: la app ya vuelve al aviso del aparato; mientras tanto, nada de «inténtalo otra vez».
+    if (error.estado === 403 && error.codigo === 'APARATO_NO_AUTORIZADO') return { tipo: 'error', texto: 'Este aparato ya no está autorizado.' };
     if (error.estado === 409 && YA_HECHO.has(error.codigo)) return { tipo: 'ya_hecho', texto: 'Ya estaba hecho. Actualizamos la mesa.' };
     if ((error.estado === 409 && error.codigo === 'SESION_NO_VIGENTE') || error.estado === 404) {
       return { tipo: 'recargar', texto: 'Esta mesa cambió mientras la veías. Ya la actualizamos.' };

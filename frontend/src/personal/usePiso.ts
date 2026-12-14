@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { iniciarCanal, type Canal, type Lectura, type MotivoFin } from '../compartido/eventos/canal';
 import { ErrorApi, ESTADO_SIN_RED } from '../compartido/http';
 import type { Alerta } from './alerta';
-import type { ComandasOp, MesasOp, ServicioOp } from './servicio';
+import type { ComandasOp, MesasOp, Permiso, ServicioOp } from './servicio';
 
 /** El modo degradado del personal pregunta cada 5 s (AC-28.3); sólo corre si la línea falla (ADR-018). */
 export const INTERVALO_DEGRADADO_PERSONAL_MS = 5000;
@@ -22,6 +22,8 @@ export interface Piso {
   version: number;
   /** Cuánto adelanta el servidor al reloj del teléfono (ms), de la cabecera `Date` de `GET /op/mesas`; 0 sin ella. */
   desfaseMs: number;
+  /** Los permisos de la última lectura aplicada (ya, sin esperar a que se pinte); `null` si todavía no hay ninguna. */
+  permisosVigentes(): readonly Permiso[] | null;
   recargar(): Promise<void>;
   /** `true` con la línea de avisos sana: el servidor avisará de lo que acabamos de cambiar, sin leer a mano. */
   enLinea(): boolean;
@@ -49,6 +51,7 @@ export function usePiso({ servicio, alerta, alNoAutorizado, alFin }: OpcionesPis
   const [version, setVersion] = useState(0);
   const [desfaseMs, setDesfaseMs] = useState(0);
   const etagMesas = useRef<string | null>(null);
+  const permisosRef = useRef<readonly Permiso[] | null>(null);
   const etagComandas = useRef<string | null>(null);
   const vistos = useRef<Set<string> | null>(null);
   const temporizadores = useRef(new Set<ReturnType<typeof setTimeout>>());
@@ -83,6 +86,7 @@ export function usePiso({ servicio, alerta, alNoAutorizado, alFin }: OpcionesPis
         if (m.fecha !== null) setDesfaseMs(Math.round((m.fecha - Date.now()) / 1000) * 1000);
         if (!m.sinCambios) {
           etagMesas.current = m.etag;
+          permisosRef.current = m.datos.yo.permisos;
           hayNovedad = true;
           setMesas(m.datos);
         }
@@ -161,6 +165,7 @@ export function usePiso({ servicio, alerta, alNoAutorizado, alFin }: OpcionesPis
   }, [leer]);
 
   const enLinea = useCallback(() => canalRef.current?.modo === 'linea', []);
+  const permisosVigentes = useCallback(() => permisosRef.current, []);
 
-  return { mesas, comandas, aviso, resaltadas, version, desfaseMs, recargar, enLinea };
+  return { mesas, comandas, aviso, resaltadas, version, desfaseMs, recargar, enLinea, permisosVigentes };
 }
