@@ -60,3 +60,8 @@
     overflow-y: auto;
   }
 }
+
+/* «← Mesas» del detalle, a la izquierda de su columna (en la del personal ocupa todo el ancho del teléfono). */
+.detalle :global(section) > button:first-child {
+  align-self: flex-start;
+}

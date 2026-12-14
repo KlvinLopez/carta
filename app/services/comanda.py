@@ -957,7 +957,10 @@ def version_del_dueno(foto: FotoRestaurante, restaurante_id: UUID, usuario_id: U
         raise avisos.SinAcceso("restaurante_inactivo")
     if usuario_id not in foto.duenos:
         raise avisos.SinAcceso("acceso_revocado")
-    digesto = hashlib.sha256(f"{foto.huella}:dueno:{usuario_id}".encode()).hexdigest()
+    # Sin el usuario (ronda de la maestra, C3): `cuerpo_del_dueno` es el mismo para todo dueño
+    # del restaurante (sin persona y con todos los permisos), así que su versión también. El
+    # prefijo la separa de la de cualquier persona del personal (que lleva su id, rol y nombre).
+    digesto = hashlib.sha256(f"{foto.huella}:dueno".encode()).hexdigest()
     return f'"{digesto[:32]}"'
 
 

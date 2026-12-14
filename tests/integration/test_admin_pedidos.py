@@ -10,7 +10,7 @@ también.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 from uuid import UUID
 
@@ -206,17 +206,35 @@ async def test_mesas_vivo_responde_304_con_su_etag_y_cambia_con_el_piso(lupe: Lu
     assert nueva.headers["etag"] != etag
 
 
-async def test_la_version_del_dueno_no_es_la_de_una_persona_del_personal(
-    lupe: Lupe, fabrica_personal: Fabrica
+async def test_la_version_del_dueno_revalida_al_dueno_y_su_restaurante(
+    lupe: Lupe, fabrica_operador: Fabrica, fabrica_personal: Fabrica
 ) -> None:
-    """El ETag del panel es por dueño: no coincide con el de nadie del personal ni con el de
-    otro dueño del mismo restaurante (cada uno ve su `yo`)."""
+    """Ronda de la maestra, C3: `version_del_dueno` exige que el usuario sea dueño activo
+    (`acceso_revocado`) y que la foto sea de **su** restaurante (`restaurante_inactivo`); dos
+    dueños del mismo restaurante ven el mismo cuerpo y la misma versión, que nunca es la de una
+    persona del personal."""
+    from app.core.seguridad import CredencialPersonal
+    from app.services.avisos import SinAcceso
+
+    otro = await fabrica_operador(lupe.restaurante)
+    persona = await fabrica_personal(lupe.restaurante)
     foto = await servicio_comanda.leer_foto(lupe.sesion, lupe.restaurante.id)
-    otro = UUID("00000000-0000-4000-8000-0000000000bb")
-    propio = servicio_comanda.version_del_dueno(foto, lupe.restaurante.id, lupe.usuario_id)
-    assert propio.startswith('"')
-    with pytest.raises(Exception, match="acceso_revocado"):
-        servicio_comanda.version_del_dueno(foto, lupe.restaurante.id, otro)
+    rid = lupe.restaurante.id
+    propia = servicio_comanda.version_del_dueno(foto, rid, lupe.usuario_id)
+    assert propia == servicio_comanda.version_del_dueno(foto, rid, otro.usuario_id)
+    credencial = CredencialPersonal(
+        personal_id=persona.id, restaurante_id=rid, emitida_en=persona.sesiones_desde
+    )
+    foto_personal = replace(foto, aparatos=frozenset({persona.id}))
+    assert propia != servicio_comanda.version_para(foto_personal, credencial, persona.id)
+    with pytest.raises(SinAcceso) as revocado:
+        servicio_comanda.version_del_dueno(foto, rid, UUID("00000000-0000-4000-8000-0000000000bb"))
+    assert revocado.value.motivo == "acceso_revocado"
+    with pytest.raises(SinAcceso) as ajeno:
+        servicio_comanda.version_del_dueno(
+            foto, UUID("00000000-0000-4000-8000-0000000000cc"), lupe.usuario_id
+        )
+    assert ajeno.value.motivo == "restaurante_inactivo"
 
 
 # ---------------------------------------------------------------------------

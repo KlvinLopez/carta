@@ -368,11 +368,13 @@ describe('el pase se renueva con el token mientras la línea vive (ronda de la m
 });
 
 describe('quien no es el dueño (decisión pendiente de Calvin: sólo el propietario)', () => {
-  it('con 404 en `mesas-vivo` no se pinta nada, ni error ni reintento', async () => {
-    const { vista, peticiones } = montar(() => {}, { acceso: 'no_dueno' });
+  it('con 404 en `mesas-vivo`, quien entra por la URL ve la sección que no existe, sin error ni reintento', async () => {
+    const { peticiones } = montar(() => {}, { acceso: 'no_dueno' });
     await vi.waitFor(() => expect(peticiones.length).toBeGreaterThan(0));
-    await avanzar(500);
-    expect(vista.container).toBeEmptyDOMElement();
+    expect(await screen.findByText('Esta sección no existe en tu panel. Vuelve al menú para seguir.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Ir a mi panel' })).toHaveAttribute('href', '/admin/menu');
+    expect(screen.queryByRole('heading', { name: 'Pedidos' })).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
     const antes = peticiones.length;
     await avanzar(120_000);
     expect(peticiones.length).toBe(antes);

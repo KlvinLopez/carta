@@ -4,6 +4,7 @@ import { Route, Routes, useMatch } from 'react-router-dom';
 import type { MotivoFin } from '../../compartido/eventos/canal';
 import { estilosPantalla as e } from '../../compartido/pantalla/Pantalla';
 import { Cargando } from '../../compartido/pantalla/Cargando';
+import { NoEncontrada } from '../../compartido/pantalla/NoEncontrada';
 import { crearAlerta, type Alerta } from '../../personal/alerta';
 import { DetalleMesa } from '../../personal/DetalleMesa';
 import { Mesas } from '../../personal/Mesas';
@@ -35,15 +36,18 @@ export function VistaPedidos({ servicio, rid, nombre, alerta: alertaDada }: { se
   const alerta = useMemo(() => alertaDada ?? crearAlerta(), [alertaDada]);
   useEffect(() => () => alerta.soltar(), [alerta]);
   const [acceso, setAcceso] = useState<Acceso>('si');
-  // 404 (no es el dueño: decisión pendiente de Calvin sobre qué roles cuentan) o 401 tras renovar el token: la vista no
-  // se pinta, sin error ni reintento (como la sección de aparatos). El 401 ya lo lleva la sesión al acceso.
+  // 404 (no es el dueño: decisión pendiente de Calvin sobre qué roles cuentan) o 401 tras renovar el token: sin error ni
+  // reintento; quien llega por la URL ve lo mismo que en una sección que no existe en el panel (el enlace ya no se pinta).
+  // El 401 ya lo lleva la sesión al acceso.
   const alNoAutorizado = useCallback(() => setAcceso('no'), []);
   const alFin = useCallback((motivo: MotivoFin) => setAcceso({ fin: MOTIVO_FIN[motivo] ?? 'Ya no tienes acceso a los pedidos de este restaurante.' }), []);
   const piso = usePiso({ servicio, alerta, alNoAutorizado, alFin, rutaLinea: rutaEventosDueno(rid) });
   const ahora = useAhora(piso.desfaseMs);
   const conMesa = useMatch('/admin/pedidos/mesa/:mesaId') !== null;
 
-  if (acceso === 'no') return null;
+  if (acceso === 'no') {
+    return <NoEncontrada texto="Esta sección no existe en tu panel. Vuelve al menú para seguir." destino="/admin/menu" enlace="Ir a mi panel" />;
+  }
   const encabezado = (
     <header className={e.encabezado}>
       <p className={e.sobretitulo}>{nombre}</p>
