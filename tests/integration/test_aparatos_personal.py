@@ -1567,7 +1567,7 @@ async def test_el_ciclo_da_de_baja_lo_que_nadie_recogio(
     restaurante: Restaurante,
     fabrica_sesion: Any,
 ) -> None:
-    """Verificación 4: una vuelta de `CierreInactivas` llama a la baja automática."""
+    """Verificación 4: una vuelta de `TrabajoPeriodico` llama a la baja automática."""
     from app.services import sesion as servicio_sesion
 
     dueno = await _dueno(sesion, restaurante)

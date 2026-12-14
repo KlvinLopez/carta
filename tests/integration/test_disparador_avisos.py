@@ -743,7 +743,7 @@ async def test_el_detector_ve_una_lectura_escondida(sesion: AsyncSession, sql: s
 async def test_la_ultima_actividad_no_despierta_a_la_mesa(
     mesa_viva: MesaViva, oyente: Oyente, escritor: asyncpg.Connection
 ) -> None:
-    """B8: `entrar` al reanudar mueve `ultima_actividad_en` (el cierre de 3 h) sin cambiar lo que
+    """B8: `entrar` al reanudar mueve `ultima_actividad_en` (base de la última acción) sin cambiar lo que
     ven la mesa ni el personal, y un `NOTIFY` cuesta un candado global al confirmar. Desde T-3.12
     lo hace con `carta.sin_accion`: sin él, mover la actividad es una acción y avisa."""
     async with escritor.transaction():

@@ -108,7 +108,7 @@ async def test_un_pase_usado_a_las_21_sigue_valiendo_a_las_00_45(
 ) -> None:
     """Ana entró a las 21:00 y vuelve a las 00:45 (3 h 45 después; el pase viejo de 6 h también
     valía, pero ya no hay tope fijo): es la misma Ana con su cuenta intacta. La mesa siguió con
-    actividad de los demás (el cierre de 3 h sigue vivo hasta T-3.18)."""
+    actividad de los demás (ningún reloj cierra la mesa, T-3.18)."""
     ana = await _entrar(cliente, mesa)
     yo = _invitado(ana)
     pase_de_las_21 = _pase_de_hace(yo, timedelta(hours=3, minutes=45))
@@ -446,7 +446,7 @@ async def test_pedir_y_servir_son_acciones_y_reanudar_no(
     antes = await _ultima_accion(sesion, yo.sesion_id)
     etag = (await estado(cliente, ana["token"])).headers["etag"]
 
-    # Reanudar (volver a abrir la app) mueve la actividad del cierre de 3 h, no la acción, y
+    # Reanudar (volver a abrir la app) mueve la actividad, no la acción, y
     # no cambia lo que ve la mesa (no despierta a nadie).
     await _entrar(cliente, mesa, ana["token"])
     assert await _ultima_accion(sesion, yo.sesion_id) == antes
@@ -587,7 +587,7 @@ async def test_con_dos_horas_en_rojo_un_no_miembro_deja_solicitud_y_la_mesa_sigu
     cliente: AsyncClient, sesion: AsyncSession, mesa: Mesa
 ) -> None:
     """El mesero olvidó limpiar la mesa 7: lleva 40 min para entrar en rojo y 2 h más (2 h 41
-    min sin acciones; el cierre de 3 h todavía no llega). Dos clientes escanean: no entran a la
+    min sin acciones; ningún reloj cierra la mesa). Dos clientes escanean: no entran a la
     sesión de ayer, dejan una solicitud; nada de la mesa cambia."""
     ana = await _entrar(cliente, mesa)
     yo = _invitado(ana)

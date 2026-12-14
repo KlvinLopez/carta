@@ -899,14 +899,46 @@ class TrabajoPeriodico:
                 await self._tarea
 
     async def ciclo(self) -> int:
-        """Cierra lotes hasta que no quede ninguna; regresa cuántas cerró."""
+        """Corre los cuatro pasos (huérfanas, solicitudes, aparatos sin recoger, códigos de
+        aparato); el fallo de uno se registra y no detiene a los demás. Regresa cuántas
+        huérfanas cerró."""
+        total = 0
+        try:
+            total = await self._cerrar_huerfanas()
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.exception("trabajo periódico: falló el cierre de huérfanas")
+        try:
+            await self._purgar_solicitudes()
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.exception("trabajo periódico: falló la purga de solicitudes")
+        try:
+            await self._baja_de_aparatos_sin_recoger()
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.exception("trabajo periódico: falló la baja de aparatos sin recoger")
+        try:
+            await self._purgar_codigos()
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.exception("trabajo periódico: falló la purga de códigos de aparato")
+        return total
+
+    async def _cerrar_huerfanas(self) -> int:
         total = 0
         while True:
             async with self.fabrica() as sesion:
                 cerradas = await cerrar_huerfanas(sesion, lote=self.lote)
             total += len(cerradas)
             if len(cerradas) < self.lote:
-                break
+                return total
+
+    async def _purgar_solicitudes(self) -> None:
         # Solicitudes de entrada vencidas y su purga a las 24 h (T-3.10, 03 §7).
         from app.services import entrada  # importa este módulo: se resuelve al llamar
 
@@ -916,18 +948,24 @@ class TrabajoPeriodico:
                     sesion, ahora=self.reloj(), lote=self.lote
                 )
             if max(vencidas, borradas) < self.lote:
-                break
-        # Aparatos aprobados que nadie recogió y códigos de aparato vencidos hace más de un día
-        # (T-3.27, 03 §7).
+                return
+
+    async def _baja_de_aparatos_sin_recoger(self) -> None:
+        # Aparatos aprobados que nadie recogió (T-3.27, 03 §7).
         from app.services import aparatos
 
         async with self.fabrica() as sesion:
             await aparatos.dar_de_baja_sin_recoger(sesion)
+
+    async def _purgar_codigos(self) -> None:
+        # Códigos de aparato vencidos hace más de un día (T-3.27, 03 §7).
+        from app.services import aparatos
+
         while True:
             async with self.fabrica() as sesion:
                 borrados = await aparatos.purgar_codigos(sesion, lote=self.lote)
             if borrados < self.lote:
-                return total
+                return
 
     async def correr(self) -> None:
         log.info("trabajo periódico de sesiones en marcha")

@@ -383,11 +383,45 @@ async def test_una_sesion_en_uso_se_salta_y_no_se_cierra(
         await quien_escribe.rollback()
     assert en_uso not in cerradas
     async with fabrica() as s:
-        assert (
-            en_uso in await servicio.cerrar_huerfanas(s)
-            or (await s.scalar(select(SesionGrupal.estado).where(SesionGrupal.id == en_uso)))
-            == "cerrada"
+        await servicio.cerrar_huerfanas(s)
+        estado_final = await s.scalar(select(SesionGrupal.estado).where(SesionGrupal.id == en_uso))
+    assert estado_final == "cerrada"
+
+
+@pytest.mark.ac("AC-30.2")
+async def test_el_cierre_invalida_la_memoria_del_sondeo(
+    cliente: AsyncClient, sesion: AsyncSession, mesa: Mesa
+) -> None:
+    """El comensal con la foto en memoria recibe 410 en cuanto se cierra su sesión huérfana."""
+    (ana,) = await _mesa_con(cliente, mesa, 1)
+    assert (await estado(cliente, ana["token"])).status_code == 200  # foto en memoria
+    await sesion.execute(update(Mesa).where(Mesa.id == mesa.id).values(activa=False))
+    await sesion.commit()
+    assert UUID(ana["sesion"]["id"]) in await servicio.cerrar_huerfanas(sesion)
+    assert (await estado(cliente, ana["token"])).status_code == 410
+
+
+@pytest.mark.ac("AC-30.2")
+async def test_el_lote_limita_cuantas_cierra_una_sentencia(
+    mesas_reales: dict[str, Any],
+) -> None:
+    fabrica, ids = mesas_reales["fabrica"], set(mesas_reales["sesiones"])
+    async with fabrica() as s:
+        cerradas = set(await servicio.cerrar_huerfanas(s, lote=2))
+    assert len(cerradas) == 2
+    assert len(cerradas & ids) == 2
+
+
+@pytest.mark.ac("AC-30.2")
+async def test_la_tarea_periodica_cierra_por_lotes(mesas_reales: dict[str, Any]) -> None:
+    """Con lote 2, una sola llamada a `ciclo()` cierra las 6 del fixture (varios lotes)."""
+    fabrica, ids = mesas_reales["fabrica"], set(mesas_reales["sesiones"])
+    assert await servicio.TrabajoPeriodico(fabrica, lote=2).ciclo() >= 6
+    async with fabrica() as s:
+        estados = set(
+            (await s.scalars(select(SesionGrupal.estado).where(SesionGrupal.id.in_(ids)))).all()
         )
+    assert estados == {"cerrada"}
 
 
 # ---------------------------------------------------------------------------

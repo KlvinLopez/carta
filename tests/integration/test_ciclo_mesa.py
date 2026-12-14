@@ -519,6 +519,7 @@ async def test_beto_se_fue_sin_pagar_y_liberar_exige_el_permiso(
     assert [c.estado.value for c in await comandas_de(sesion, m7.sesion_id)] == ["servida"]
 
 
+# Notas del brief: estados vivos, retirados y sesiones huérfanas
 # ---------------------------------------------------------------------------
 # Notas del brief: estados vivos, retirados, inactividad
 # ---------------------------------------------------------------------------

@@ -65,6 +65,21 @@ async def _foto(sesion: AsyncSession, sesion_id: Any) -> tuple[Any, ...]:
     )
 
 
+async def _llegar_a(
+    sesion: AsyncSession, fabrica_personal: Any, mesa: Mesa, tres: Any, estado: str
+) -> None:
+    """Llega a `cuenta_cerrada` o `pagada` por el servicio real del ciclo."""
+    persona = await fabrica_personal(await sesion.get(Restaurante, mesa.restaurante_id))
+    autor = de_personal(persona.id)
+    await ciclo.cerrar_cuentas_de_la_mesa(sesion, mesa.restaurante_id, tres.sesion_id, autor)
+    if estado == "pagada":
+        for invitado in tres.comensales:
+            await ciclo.validar_pago(
+                sesion, mesa.restaurante_id, tres.sesion_id, invitado.miembro_id, autor
+            )
+    assert (await grupal(sesion, tres.sesion_id)).estado == estado
+
+
 async def _dejar_sin_actividad(sesion: AsyncSession, sesion_id: Any) -> None:
     await sesion.execute(
         text(
@@ -77,7 +92,7 @@ async def _dejar_sin_actividad(sesion: AsyncSession, sesion_id: Any) -> None:
 
 
 @pytest.mark.ac("AC-30.2", "AC-30.8")
-@pytest.mark.parametrize("estado", ["activa", "lista_para_enviar", "cuenta_cerrada"])
+@pytest.mark.parametrize("estado", ["activa", "lista_para_enviar", "cuenta_cerrada", "pagada"])
 async def test_una_mesa_sin_actividad_desde_las_22_30_sigue_abierta_a_las_02_00(
     sesion: AsyncSession,
     fabrica_sesion: async_sessionmaker[AsyncSession],
@@ -89,11 +104,8 @@ async def test_una_mesa_sin_actividad_desde_las_22_30_sigue_abierta_a_las_02_00(
     """Con el reloj simulado a las 02:00, en cualquiera de los cuatro estados vivos, una vuelta
     del trabajo periódico deja la mesa, sus órdenes, ítems, comandas y miembros como estaban."""
     tres = await mesa_con_ronda(sesion, mesa, platillo.id, servir=False)
-    if estado == "cuenta_cerrada":
-        persona = await fabrica_personal(await sesion.get(Restaurante, mesa.restaurante_id))
-        await ciclo.cerrar_cuentas_de_la_mesa(
-            sesion, mesa.restaurante_id, tres.sesion_id, de_personal(persona.id)
-        )
+    if estado in ("cuenta_cerrada", "pagada"):
+        await _llegar_a(sesion, fabrica_personal, mesa, tres, estado)
     elif estado != "activa":
         await sesion.execute(
             text("UPDATE sesion_grupal SET estado = :e WHERE id = :s"),
@@ -105,7 +117,7 @@ async def test_una_mesa_sin_actividad_desde_las_22_30_sigue_abierta_a_las_02_00(
     cerradas = await servicio_sesion.TrabajoPeriodico(
         fabrica_sesion, reloj=lambda: MADRUGADA
     ).ciclo()
-    assert cerradas >= 0
+    assert cerradas == 0  # en su transacción no hay huérfanas
     despues = await _foto(sesion, tres.sesion_id)
     assert despues == antes
     assert despues[0] != "cerrada" and despues[1] is None
@@ -132,7 +144,8 @@ async def test_una_mesa_de_baja_se_cierra_con_sus_ordenes_aunque_tenga_actividad
     await sesion.execute(text("UPDATE mesa SET activa = false WHERE id = :m"), {"m": mesa.id})
     await sesion.commit()
     assert ana.sesion_id in await servicio_sesion.cerrar_huerfanas(sesion)
-    assert (await grupal(sesion, ana.sesion_id)).estado == "cerrada"
+    cerrada = await grupal(sesion, ana.sesion_id)
+    assert cerrada.estado == "cerrada" and cerrada.fin is not None
     fila = await sesion.scalar(
         select(OrdenPersonal.estado).where(OrdenPersonal.miembro_id == ana.miembro_id)
     )
@@ -149,7 +162,8 @@ async def test_un_restaurante_inactivo_cierra_sus_sesiones_vivas(
     )
     await sesion.commit()
     assert ana.sesion_id in await servicio_sesion.cerrar_huerfanas(sesion)
-    assert (await grupal(sesion, ana.sesion_id)).estado == "cerrada"
+    cerrada = await grupal(sesion, ana.sesion_id)
+    assert cerrada.estado == "cerrada" and cerrada.fin is not None
 
 
 @pytest.mark.ac("AC-30.2")
@@ -160,3 +174,145 @@ async def test_una_mesa_viva_no_se_cierra_por_mucho_que_lleve_sin_actividad(
     await _dejar_sin_actividad(sesion, ana.sesion_id)
     assert ana.sesion_id not in await servicio_sesion.cerrar_huerfanas(sesion)
     assert (await grupal(sesion, ana.sesion_id)).estado == "activa"
+
+
+@pytest.mark.ac("AC-30.2")
+async def test_una_mesa_de_baja_pagada_se_cierra_y_no_toca_las_comandas(
+    sesion: AsyncSession, mesa: Mesa, platillo: Platillo, fabrica_personal: Any
+) -> None:
+    """Regla dura 8: las comandas y sus ítems quedan como estaban; la sesión `pagada` de una
+    mesa de baja se cierra con `fin`."""
+    tres = await mesa_con_ronda(sesion, mesa, platillo.id, servir=False)
+    await _llegar_a(sesion, fabrica_personal, mesa, tres, "pagada")
+
+    async def comandas_e_items() -> tuple[Any, Any]:
+        cs = (
+            await sesion.execute(
+                text("SELECT id, estado FROM comanda WHERE sesion_id = :s ORDER BY id"),
+                {"s": tres.sesion_id},
+            )
+        ).all()
+        its = (
+            await sesion.execute(
+                text(
+                    "SELECT i.id, i.estado FROM item_orden i JOIN orden_personal o "
+                    "ON o.id = i.orden_id WHERE o.sesion_id = :s ORDER BY i.id"
+                ),
+                {"s": tres.sesion_id},
+            )
+        ).all()
+        return [tuple(c) for c in cs], [tuple(i) for i in its]
+
+    antes = await comandas_e_items()
+    assert antes[0] and antes[1]
+    await sesion.execute(text("UPDATE mesa SET activa = false WHERE id = :m"), {"m": mesa.id})
+    await sesion.commit()
+    assert tres.sesion_id in await servicio_sesion.cerrar_huerfanas(sesion)
+    cerrada = await grupal(sesion, tres.sesion_id)
+    assert cerrada.estado == "cerrada" and cerrada.fin is not None
+    assert await comandas_e_items() == antes
+
+
+@pytest.mark.ac("AC-30.2")
+async def test_el_ciclo_corre_cada_paso_sin_parchear_nada(
+    sesion: AsyncSession,
+    fabrica_sesion: async_sessionmaker[AsyncSession],
+    mesa: Mesa,
+    restaurante: Restaurante,
+) -> None:
+    """Una vuelta cierra la huérfana, borra la solicitud vencida hace más de 24 h y el código
+    de aparato vencido hace más de un día, y devuelve cuántas huérfanas cerró."""
+    ana = await comensal(sesion, mesa)
+    await sesion.execute(text("UPDATE mesa SET activa = false WHERE id = :m"), {"m": mesa.id})
+    solicitud = (
+        await sesion.execute(
+            text(
+                "INSERT INTO solicitud_entrada (id, restaurante_id, mesa_id, alias, motivo, estado,"
+                " creada_en, vence_en, resuelta_en) VALUES (gen_random_uuid(), :r, :m, 'Luis',"
+                " 'entrada_cerrada', 'vencida', now() - interval '3 days',"
+                " now() - interval '2 days', now() - interval '2 days') RETURNING id"
+            ),
+            {"r": restaurante.id, "m": mesa.id},
+        )
+    ).scalar_one()
+    codigo = (
+        await sesion.execute(
+            text(
+                "INSERT INTO codigo_aparato (id, restaurante_id, codigo_hash, secreto_hash,"
+                " creado_en, vence_en) VALUES (gen_random_uuid(), :r, repeat('a', 64),"
+                " repeat('b', 64), now() - interval '3 days', now() - interval '2 days')"
+                " RETURNING id"
+            ),
+            {"r": restaurante.id},
+        )
+    ).scalar_one()
+    await sesion.commit()
+    cerradas = await servicio_sesion.TrabajoPeriodico(fabrica_sesion).ciclo()
+    assert cerradas >= 1  # otras huérfanas de la base de pruebas no se descartan
+    assert (await grupal(sesion, ana.sesion_id)).estado == "cerrada"
+    for tabla, fila in (("solicitud_entrada", solicitud), ("codigo_aparato", codigo)):
+        quedan = await sesion.scalar(
+            text(f"SELECT count(*) FROM {tabla} WHERE id = :i"), {"i": fila}
+        )
+        assert quedan == 0, tabla
+
+
+@pytest.mark.ac("AC-30.2")
+async def test_un_paso_que_falla_no_detiene_a_los_demas(
+    sesion: AsyncSession,
+    fabrica_sesion: async_sessionmaker[AsyncSession],
+    mesa: Mesa,
+    restaurante: Restaurante,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Con `cerrar_huerfanas` rota, las purgas corren y `ciclo()` no lanza (devuelve 0); con la
+    purga de solicitudes rota, el aparato sin recoger queda de baja."""
+    from app.services import entrada
+
+    await sesion.execute(
+        text(
+            "INSERT INTO codigo_aparato (id, restaurante_id, codigo_hash, secreto_hash,"
+            " creado_en, vence_en) VALUES (gen_random_uuid(), :r, repeat('a', 64),"
+            " repeat('b', 64), now() - interval '3 days', now() - interval '2 days')"
+        ),
+        {"r": restaurante.id},
+    )
+    await sesion.commit()
+
+    async def rota(*_: Any, **__: Any) -> Any:
+        raise RuntimeError("base caída")
+
+    monkeypatch.setattr(servicio_sesion, "cerrar_huerfanas", rota)
+    assert await servicio_sesion.TrabajoPeriodico(fabrica_sesion).ciclo() == 0
+    quedan = await sesion.scalar(
+        text("SELECT count(*) FROM codigo_aparato WHERE restaurante_id = :r"), {"r": restaurante.id}
+    )
+    assert quedan == 0
+    monkeypatch.undo()
+
+    # La purga de solicitudes rota no impide dar de baja un aparato aprobado que nadie recogió.
+    aparato = (
+        await sesion.execute(
+            text(
+                "INSERT INTO aparato_personal (id, restaurante_id, nombre, secreto_hash)"
+                " VALUES (gen_random_uuid(), :r, 'Barra', repeat('c', 64)) RETURNING id"
+            ),
+            {"r": restaurante.id},
+        )
+    ).scalar_one()
+    await sesion.execute(
+        text(
+            "INSERT INTO codigo_aparato (id, restaurante_id, codigo_hash, secreto_hash, creado_en,"
+            " vence_en, aprobado_en, aparato_id) VALUES (gen_random_uuid(), :r, repeat('d', 64),"
+            " repeat('e', 64), now() - interval '1 hour', now() - interval '50 minutes',"
+            " now() - interval '11 minutes', :a)"
+        ),
+        {"r": restaurante.id, "a": aparato},
+    )
+    await sesion.commit()
+    monkeypatch.setattr(entrada, "purgar_solicitudes", rota)
+    await servicio_sesion.TrabajoPeriodico(fabrica_sesion).ciclo()
+    activo = await sesion.scalar(
+        text("SELECT activo FROM aparato_personal WHERE id = :a"), {"a": aparato}
+    )
+    assert activo is False
