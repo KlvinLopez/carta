@@ -23,6 +23,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
 
+from app.api.operacion.dependencias import aparato_autorizado
 from app.core.errores import ErrorCarta
 from app.core.seguridad import verificar_token_personal
 from app.db.models import Mesa, PersonalRestaurante, Restaurante
@@ -58,11 +59,15 @@ TABLA_SPEC_001: dict[str, tuple[bool, bool]] = {
 }
 ROLES = ("mesero", "capitan")
 
-PUBLICA = "pública"  # sin cookie del personal (entrar, lista de nombres, salir)
+PUBLICA = "pública"  # sin cookie de la persona, con aparato (entrar, lista de nombres, salir)
+# T-3.27: las únicas sin aparato autorizado (es lo que vienen a conseguir, ADR-019 punto 2).
+CODIGO_APARATO = "código del aparato"
 PERSONAL = "personal"  # todo el personal: no está en la tabla de §5
 
 # (método, ruta bajo /op) → permiso de §5, `PERSONAL` o `PUBLICA`. Lista cerrada.
 CLASIFICACION: dict[tuple[str, str], str] = {
+    ("POST", "/aparatos/codigo"): CODIGO_APARATO,
+    ("GET", "/aparatos/codigo"): CODIGO_APARATO,
     ("POST", "/entrar"): PUBLICA,
     ("GET", "/personal/{slug}"): PUBLICA,
     ("POST", "/salir"): PUBLICA,
@@ -108,15 +113,20 @@ def _dependencias(dependant: Any) -> list[Any]:
     return llamadas
 
 
-def _rutas_op() -> dict[tuple[str, str], tuple[set[str], bool]]:
-    """(método, ruta) → (permisos que declara, ¿exige la cookie del personal?)."""
-    vistas: dict[tuple[str, str], tuple[set[str], bool]] = {}
+def _rutas_op() -> dict[tuple[str, str], tuple[set[str], bool, bool]]:
+    """(método, ruta) → (permisos que declara, ¿exige la cookie del personal?, ¿exige el
+    aparato autorizado **antes** que todo lo demás?, T-3.27)."""
+    vistas: dict[tuple[str, str], tuple[set[str], bool, bool]] = {}
     for ruta, api, heredadas in _iterar():
-        llamadas = _dependencias(api.dependant) + [d.dependency for d in heredadas]
+        primeras = [d.dependency for d in heredadas]
+        llamadas = _dependencias(api.dependant) + primeras
         declarados = {p for c in llamadas if (p := getattr(c, "permiso", None))}
         con_cookie = any(getattr(c, "__name__", "") == "personal_actual" for c in llamadas)
+        # La del aparato es la primera que hereda del `include_router`: FastAPI la resuelve
+        # antes que las de la ruta.
+        con_aparato = bool(primeras) and primeras[0] is aparato_autorizado
         for metodo in api.methods:
-            vistas[(metodo, ruta.removeprefix(OP))] = (declarados, con_cookie)
+            vistas[(metodo, ruta.removeprefix(OP))] = (declarados, con_cookie, con_aparato)
     return vistas
 
 
@@ -191,9 +201,12 @@ def test_toda_ruta_de_op_esta_clasificada() -> None:
     ya no existe)."""
     vistas = _rutas_op()
     assert set(vistas) == set(CLASIFICACION), "ruta de /op sin clasificar o que ya no existe"
-    for clave, (declarados, con_cookie) in vistas.items():
+    for clave, (declarados, con_cookie, con_aparato) in vistas.items():
         esperado = CLASIFICACION[clave]
-        if esperado == PUBLICA:
+        assert con_aparato is (esperado != CODIGO_APARATO), clave
+        if esperado == CODIGO_APARATO:
+            assert (declarados, con_cookie) == (set(), False), clave
+        elif esperado == PUBLICA:
             assert (declarados, con_cookie) == (set(), False), clave
         elif esperado == PERSONAL:
             assert (declarados, con_cookie) == (set(), True), clave
@@ -209,7 +222,7 @@ def test_toda_ruta_de_op_esta_clasificada() -> None:
 CASOS = [
     (metodo, ruta, rol)
     for (metodo, ruta), clase in CLASIFICACION.items()
-    if clase != PUBLICA and (metodo, ruta) not in NO_POR_HTTP
+    if clase not in (PUBLICA, CODIGO_APARATO) and (metodo, ruta) not in NO_POR_HTTP
     for rol in ROLES
 ]
 

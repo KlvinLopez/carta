@@ -32,6 +32,7 @@ from app.core.seguridad import (
 from app.db.models import Mesa, PersonalRestaurante, Restaurante
 from app.services import comanda, personal
 from tests import fabricas
+from tests.aparato_pruebas import cabecera_aparato
 from tests.conftest import Fabrica
 from tests.personal_pruebas import cabecera_de, con_cookie_personal
 
@@ -108,16 +109,20 @@ async def test_la_pantalla_de_entrada_lista_solo_los_nombres_activos(
 
 
 @pytest.mark.ac("AC-26.1")
-async def test_un_restaurante_inexistente_o_inactivo_da_404(
+@pytest.mark.ac("AC-41.3")
+async def test_un_restaurante_inexistente_o_inactivo_no_abre_la_entrada(
     cliente: AsyncClient, fabrica_restaurante: Fabrica, fabrica_personal: Fabrica
 ) -> None:
+    """Desde T-3.27 ningún aparato está autorizado para un restaurante inexistente o inactivo:
+    el mismo 403 del aparato que cualquier otro (antes, 404)."""
     inactivo = await fabrica_restaurante(activo=False)
     persona = await fabrica_personal(inactivo)
     for slug in ("no-existe", inactivo.slug, "x" * 300):
         respuesta = await cliente.get(f"{OP}/personal/{slug}")
-        assert respuesta.status_code == 404, respuesta.text
+        assert respuesta.status_code == 403, respuesta.text
+        assert respuesta.json()["error"]["codigo"] == "APARATO_NO_AUTORIZADO"
     respuesta = await _entrar(cliente, inactivo.slug, persona.id)
-    assert respuesta.status_code == 404
+    assert respuesta.status_code == 403
 
 
 # ---------------------------------------------------------------------------
@@ -395,7 +400,10 @@ async def test_un_restaurante_inactivo_deja_sin_acceso(
     cabecera = await cabecera_de(sesion, await fabrica_personal(restaurante))
     restaurante.activo = False
     await sesion.commit()
-    assert (await cliente.get(f"{OP}/mesas", headers=cabecera)).status_code == 401
+    # Desde T-3.27 lo frena antes el aparato (un restaurante inactivo no autoriza ninguno).
+    respuesta = await cliente.get(f"{OP}/mesas", headers=cabecera)
+    assert respuesta.status_code == 403
+    assert respuesta.json()["error"]["codigo"] == "APARATO_NO_AUTORIZADO"
 
 
 @pytest.mark.ac("AC-26.3")
@@ -427,18 +435,21 @@ async def test_una_cookie_de_otra_audiencia_o_manipulada_no_vale(
     )
     # Un token bien firmado pero de otro restaurante para esa persona.
     cruzado = emitir_token_personal(CredencialPersonal(persona.id, uuid4(), ahora))
-    for token, codigo in (
-        (invitado, "TOKEN_INVALIDO"),
-        (vencida, "TOKEN_EXPIRADO"),
-        (falsa, "TOKEN_INVALIDO"),
-        (cruzado, "SESION_PERSONAL_INVALIDA"),
-        ("x" * 2000, "TOKEN_INVALIDO"),
+    aparato = (await cabecera_aparato(sesion, restaurante.id))["Cookie"]
+    for token, estado, codigo in (
+        (invitado, 401, "TOKEN_INVALIDO"),
+        (vencida, 401, "TOKEN_EXPIRADO"),
+        (falsa, 401, "TOKEN_INVALIDO"),
+        # Otro restaurante que el del aparato: desde T-3.27, el rechazo del aparato (AC-41.9).
+        (cruzado, 403, "APARATO_NO_AUTORIZADO"),
+        ("x" * 2000, 401, "TOKEN_INVALIDO"),
     ):
-        respuesta = await cliente.get(f"{OP}/mesas", headers=con_cookie_personal(token))
-        assert respuesta.status_code == 401, (codigo, respuesta.text)
+        cookie = {"Cookie": f"{con_cookie_personal(token)['Cookie']}; {aparato}"}
+        respuesta = await cliente.get(f"{OP}/mesas", headers=cookie)
+        assert respuesta.status_code == estado, (codigo, respuesta.text)
         assert respuesta.json()["error"]["codigo"] == codigo
     assert settings.JWT_ALGORITMO == "HS256"
-    sin = await cliente.get(f"{OP}/mesas")
+    sin = await cliente.get(f"{OP}/mesas", headers={"Cookie": aparato})
     assert sin.json()["error"]["codigo"] == "SIN_CREDENCIAL"
 
 
@@ -480,7 +491,8 @@ async def test_el_resumen_es_solo_del_capitan(
 async def test_salir_borra_la_cookie(
     cliente: AsyncClient, sesion: AsyncSession, restaurante: Restaurante, fabrica_personal: Fabrica
 ) -> None:
-    assert (await cliente.post(f"{OP}/salir")).status_code == 401
+    solo_aparato = await cabecera_aparato(sesion, restaurante.id)
+    assert (await cliente.post(f"{OP}/salir", headers=solo_aparato)).status_code == 401
     cabecera = await cabecera_de(sesion, await fabrica_personal(restaurante))
     respuesta = await cliente.post(f"{OP}/salir", headers=cabecera)
     assert respuesta.status_code == 204

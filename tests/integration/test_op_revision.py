@@ -29,6 +29,7 @@ from app.db.models import Comanda, Mesa, PersonalRestaurante, Platillo, Restaura
 from app.services import avisos, ciclo, entrada, orden
 from app.services import comanda as servicio
 from tests import fabricas
+from tests.aparato_pruebas import autorizar
 from tests.borde import activar as activar_borde
 from tests.borde import via_borde
 from tests.ciclo_pruebas import de_personal, mesa_con_ronda
@@ -175,7 +176,7 @@ async def test_atender_la_comanda_de_una_mesa_cerrada_cambia_la_version(
 
 @pytest.mark.ac("AC-26.1")
 @pytest.mark.parametrize("slug", ["a\x00b", "A B", "a\nb", "ñandú", "../etc"])
-async def test_un_slug_mal_formado_es_404_sin_consultar(
+async def test_un_slug_mal_formado_no_consulta_el_restaurante(
     cliente: AsyncClient, slug: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     consultas: list[str] = []
@@ -189,9 +190,12 @@ async def test_un_slug_mal_formado_es_404_sin_consultar(
     entrar = await cliente.post(
         f"{OP}/entrar", json={"slug": slug, "personal_id": str(uuid4()), "pin": "1234"}
     )
-    assert entrar.status_code == 404, entrar.text
+    # Desde T-3.27 ningún aparato está autorizado para un `slug` sin forma: el rechazo del
+    # aparato (antes, 404), igual sin consultar el restaurante.
+    assert entrar.status_code == 403, entrar.text
     lista = await cliente.get(f"{OP}/personal/{quote(slug, safe='')}")
-    assert lista.status_code == 404, lista.text
+    # Con una barra (`../etc`) ninguna ruta casa: el 404 de una ruta inexistente.
+    assert lista.status_code == (404 if "/" in slug else 403), lista.text
     assert not [c for c in consultas if "restaurante" in c]
 
 
@@ -265,18 +269,24 @@ async def test_la_version_da_sin_acceso_con_la_cookie_vencida_o_de_otro_restaura
     sesion: AsyncSession, restaurante: Restaurante, fabrica_personal: Fabrica
 ) -> None:
     persona = await fabrica_personal(restaurante)
+    aparato, _ = await autorizar(sesion, restaurante.id)
     foto = await servicio.leer_foto(sesion, restaurante.id)
     ahora = datetime.now(UTC)
     vigente = CredencialPersonal(persona.id, restaurante.id, ahora)
-    assert servicio.version_para(foto, vigente).startswith('"')
+    assert servicio.version_para(foto, vigente, aparato.id).startswith('"')
     vencida = CredencialPersonal(persona.id, restaurante.id, ahora - timedelta(hours=12, seconds=1))
     with pytest.raises(avisos.SinAcceso) as error:
-        servicio.version_para(foto, vencida)
+        servicio.version_para(foto, vencida, aparato.id)
     assert error.value.motivo == "sesion_revocada"
     ajena = CredencialPersonal(persona.id, uuid4(), ahora)
     with pytest.raises(avisos.SinAcceso) as error:
-        servicio.version_para(foto, ajena)
+        servicio.version_para(foto, ajena, aparato.id)
     assert error.value.motivo == "restaurante_inactivo"
+    # T-3.27: sin aparato, o con uno que no es de los autorizados del restaurante.
+    for otro in (None, uuid4()):
+        with pytest.raises(avisos.SinAcceso) as error:
+            servicio.version_para(foto, vigente, otro)
+        assert error.value.motivo == "aparato_no_autorizado"
 
 
 # ---------------------------------------------------------------------------
@@ -464,7 +474,10 @@ async def test_sin_acceso_en_todas_las_rutas(
     for metodo, ruta, cuerpo in RUTAS_CON_COOKIE:
         url = OP + ruta.format(comanda=comanda_id, platillo=platillo.id)
         respuesta = await cliente.request(metodo, url, json=cuerpo, headers=cabecera)
-        assert respuesta.status_code == 401, (como, ruta, respuesta.text)
+        # Un restaurante inactivo no autoriza ningún aparato (T-3.27): lo frena antes el
+        # aparato, con su 403; una persona de baja, su cookie (401).
+        esperado = 403 if como == "restaurante_inactivo" else 401
+        assert respuesta.status_code == esperado, (como, ruta, respuesta.text)
     estado = await sesion.scalar(
         text("SELECT estado::text FROM comanda WHERE id = :c"), {"c": comanda_id}
     )

@@ -105,6 +105,7 @@ def sin_caracteres_de_control(permitidos: str = "") -> AfterValidator:
 SIN_CONTROL = sin_caracteres_de_control()
 SIN_CONTROL_SALVO_SALTOS = sin_caracteres_de_control("\n")
 
+Nombre40 = Annotated[str, _texto(40), SIN_CONTROL]
 Nombre60 = Annotated[str, _texto(60), SIN_CONTROL]
 Nombre100 = Annotated[str, _texto(100), SIN_CONTROL]
 Nombre200 = Annotated[str, _texto(200), SIN_CONTROL]
