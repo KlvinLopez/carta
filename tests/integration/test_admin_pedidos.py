@@ -394,3 +394,49 @@ async def test_el_operador_queda_registrado_como_dueno(lupe: Lupe) -> None:
         select(OperadorRestaurante).where(OperadorRestaurante.usuario_id == lupe.usuario_id)
     )
     assert fila is not None and fila.rol in permisos.ROLES_DUENO
+
+
+@pytest.mark.parametrize("rol", ["gerente", "carta_ops"])
+async def test_un_dueno_degradado_mientras_espera_el_candado_no_deja_nada_hecho(
+    lupe: Lupe, rol: str
+) -> None:
+    """Ronda de la maestra, B3: la comprobación tras el candado mira también el **rol**
+    (`permisos.ROLES_DUENO` en `entrada.autor_activo`), no sólo la baja. Si deja de ser dueño
+    mientras su petición espera, 404 y nada queda hecho, por los dos caminos: el de las comandas
+    (`comanda._aparato_tras_candado`) y el del ciclo (`ciclo._del_personal`, aquí con validar el
+    pago, y `entrada.todo_bien`)."""
+    token = await lupe.comensal_con_ronda()
+    comanda = await lupe.sesion.scalar(select(Comanda).where(Comanda.mesa_id == lupe.mesa_id))
+    assert comanda is not None
+    comanda_id, rid, uid = comanda.id, lupe.restaurante.id, lupe.usuario_id
+    sesion_id, miembro_id = UUID(_sesion_de(token)), UUID(_miembro_de(token))
+    # La cuenta queda cerrada (por la dueña) para que validar el pago tenga sentido.
+    cerrada = await lupe.pedidos(
+        f"/miembros/{miembro_id}/cuenta/cerrar", {"sesion_id": str(sesion_id)}
+    )
+    assert cerrada.status_code == 200, cerrada.text
+    await lupe.sesion.execute(
+        text(
+            "UPDATE operador_restaurante SET rol = CAST(:r AS rol_operador) WHERE usuario_id = :u"
+        ),
+        {"r": rol, "u": uid},
+    )
+    await lupe.sesion.commit()
+    from app.core.errores import ErrorCarta
+    from app.services import ciclo
+
+    autor = entrada.AutorPersonal(usuario_id=uid)
+    intentos = [
+        lambda: servicio_comanda.atender(lupe.sesion, rid, comanda_id, None, usuario_id=uid),
+        lambda: ciclo.validar_pago(lupe.sesion, rid, sesion_id, miembro_id, autor),
+        lambda: entrada.todo_bien(lupe.sesion, rid, sesion_id, autor),
+    ]
+    for intento in intentos:
+        with pytest.raises(ErrorCarta) as error:
+            await intento()
+        assert error.value.http == 404
+        await lupe.sesion.rollback()
+    fila = await lupe.sesion.get(Comanda, comanda_id, populate_existing=True)
+    assert fila is not None and fila.estado.value == "abierta"
+    miembro = await lupe.sesion.get(MiembroSesion, miembro_id, populate_existing=True)
+    assert miembro is not None and miembro.pago_validado_en is None
