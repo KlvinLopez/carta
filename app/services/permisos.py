@@ -26,13 +26,22 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errores import ErrorCarta, mensaje_por_http
-from app.db.models import PERMISOS_POR_ROL, PermisoRol
+from app.db.models import PERMISOS_POR_ROL, PermisoRol, RolOperador
 
 if TYPE_CHECKING:
     from app.services.comanda import PersonaActual
 
 # El orden de la Spec 001 §5, el mismo que publica `SesionPersonal.permisos`.
 PERMISOS: tuple[str, ...] = tuple(PERMISOS_POR_ROL)
+
+
+# Qué roles de `operador_restaurante.rol` cuentan como «dueño» en la Spec 001 §5 (T-3.7).
+# **Decisión de la maestra pendiente de Calvin** (pregunta abierta de T-3.13 en 04 §11): sólo el
+# `propietario`. Un `gerente` o `carta_ops` no opera desde el panel: las rutas de pedidos y la del
+# pase de línea le responden el 404 de una ruta que no existe. Admitir otro rol es añadirlo aquí
+# (lo leen la dependencia del panel, `entrada.autor_activo` y la foto del piso;
+# `tests/integration/test_admin_pedidos.py` lo vigila).
+ROLES_DUENO: frozenset[RolOperador] = frozenset({RolOperador.propietario})
 
 
 @dataclass(frozen=True)

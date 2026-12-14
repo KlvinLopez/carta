@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { iniciarCanal, type Canal, type Lectura, type MotivoFin } from '../compartido/eventos/canal';
 import { ErrorApi, ESTADO_SIN_RED } from '../compartido/http';
 import type { Alerta } from './alerta';
-import type { ComandasOp, MesasOp, Permiso, ServicioOp } from './servicio';
+import { RUTA_EVENTOS_PERSONAL, type ComandasOp, type MesasOp, type Permiso, type ServicioPiso } from './servicio';
 
 /** El modo degradado del personal pregunta cada 5 s (AC-28.3); sólo corre si la línea falla (ADR-018). */
 export const INTERVALO_DEGRADADO_PERSONAL_MS = 5000;
@@ -30,7 +30,7 @@ export interface Piso {
 }
 
 export interface OpcionesPiso {
-  servicio: ServicioOp;
+  servicio: ServicioPiso;
   alerta: Alerta;
   /** 401 o 404 de una lectura: la cookie ya no vale. */
   alNoAutorizado: () => void;
@@ -80,7 +80,12 @@ export function usePiso({ servicio, alerta, alNoAutorizado, alFin }: OpcionesPis
       const { servicio: s, alerta: a } = refs.current;
       try {
         let hayNovedad = false;
-        const [m, c] = await Promise.all([s.mesas(etag, signal), s.comandas(etagComandas.current, signal)]);
+        // Primero las mesas y **después** las comandas (heredado de T-3.7): así las comandas nunca son más viejas que la
+        // versión que se guarda. A la vez, un cambio que confirmara entre las dos lecturas dejaba la versión nueva con
+        // las comandas viejas, y el `cambio` de ese evento (con la versión ya guardada) no volvía a leer.
+        const m = await s.mesas(etag, signal);
+        if (signal.aborted || !vivo.current) return { tipo: 'fallo', reintentarEnS: null };
+        const c = await s.comandas(etagComandas.current, signal);
         if (signal.aborted || !vivo.current) return { tipo: 'fallo', reintentarEnS: null };
         // La hora del servidor llega con cada lectura de las mesas (200 o 304); al segundo, como el propio `Date`.
         if (m.fecha !== null) setDesfaseMs(Math.round((m.fecha - Date.now()) / 1000) * 1000);
@@ -140,7 +145,9 @@ export function usePiso({ servicio, alerta, alNoAutorizado, alFin }: OpcionesPis
   useEffect(() => {
     vivo.current = true;
     const canal = iniciarCanal({
-      ruta: '/api/v1/op/eventos',
+      // Sólo informativa: la línea la abre el servicio (`/op/eventos` el personal, `/admin/eventos/{rid}` el dueño, T-3.7),
+      // que es la única fuente de la ruta.
+      ruta: RUTA_EVENTOS_PERSONAL,
       abrir: () => refs.current.servicio.abrirLinea(),
       leer,
       intervaloDegradado: () => INTERVALO_DEGRADADO_PERSONAL_MS,

@@ -56,6 +56,7 @@ OBSERVADAS = {
     "permiso_rol",
     "personal_restaurante",
     "aparato_personal",  # T-3.27: la baja corta la línea del personal (AC-41.5)
+    "operador_restaurante",  # T-3.7: la baja o el cambio de rol corta la línea del panel
 }
 EXCEPCIONES = {
     "platillo": (
@@ -67,7 +68,6 @@ EXCEPCIONES = {
     "clave_idempotencia": "respuestas guardadas; no es estado de la mesa",
     "importacion_menu": "sólo la ve el operador, que pregunta mientras espera (ADR-018 §10)",
     "usuario": "cuenta del operador; no la lee ninguna línea",
-    "operador_restaurante": "no la lee ninguna línea (T-3.7 la añade si su línea la revalida)",
     "codigo_aparato": "la espera del aparato sin autorizar; la pantalla pregunta (ADR-018 §10)",
 }
 
@@ -357,6 +357,15 @@ ESCRITURAS: dict[str, tuple[Escritura, bool]] = {
         ),
         False,
     ),
+    "operador_restaurante": (
+        _sql(
+            "INSERT INTO operador_restaurante (usuario_id, restaurante_id, rol) "
+            "VALUES ($1, $2, 'gerente')",
+            "usuario",
+            "restaurante",
+        ),
+        False,
+    ),
 }
 
 
@@ -391,7 +400,7 @@ async def test_cada_tabla_observada_avisa_una_vez_por_canal_al_confirmar(
 
 
 # Inserciones que chocarían consigo mismas (llave primaria o única) si se repiten.
-_SOLO_UNA_VEZ = {"comanda_orden", "reparto_cargo"}
+_SOLO_UNA_VEZ = {"comanda_orden", "reparto_cargo", "operador_restaurante"}
 
 
 @pytest.mark.parametrize("tabla", sorted(ESCRITURAS))
@@ -612,11 +621,28 @@ async def _prepara_estado_del_personal(
     return leer
 
 
+async def _prepara_estado_del_dueno(
+    sesion: AsyncSession, restaurante: Restaurante, mesa: Mesa
+) -> Lectura:
+    """La del personal más un dueño: `mesas-vivo` y `GET /admin/eventos` leen la misma foto y
+    revalidan con `FotoRestaurante.duenos` (`operador_restaurante`, 0008)."""
+    leer_personal = await _prepara_estado_del_personal(sesion, restaurante, mesa)
+    operador = await fabricas.crear_operador(sesion, restaurante)
+
+    async def leer() -> Any:
+        foto = await leer_personal()
+        servicio_comanda.version_del_dueno(foto, restaurante.id, operador.usuario_id)
+        return foto
+
+    return leer
+
+
 # Lo que pinta cada línea de avisos: la del comensal (T-3.20) y la del personal
-# (`GET /op/mesas`, T-3.4); T-3.7 añade la del panel del dueño.
+# (`GET /op/mesas`, T-3.4) y la del panel del dueño (`mesas-vivo`, T-3.7).
 LECTORES: dict[str, Callable[[AsyncSession, Restaurante, Mesa], Awaitable[Lectura]]] = {
     "leer_estado (comensal)": _prepara_estado_del_comensal,
     "leer_foto (personal)": _prepara_estado_del_personal,
+    "leer_foto (dueño)": _prepara_estado_del_dueno,
 }
 
 _LECTURA = re.compile(r"\s*(select|with)\b", re.IGNORECASE)

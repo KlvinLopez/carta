@@ -633,7 +633,11 @@ DEPENDENCIAS_DEL_OPERADOR = {
     "mesa_del_operador",
     "personal_del_operador",
     "restaurante_del_propietario",  # T-3.27: aparatos, sólo el `propietario` (AC-41.10)
+    "dueno_del_restaurante",  # T-3.7: pedidos en vivo, sólo el dueño (`permisos.ROLES_DUENO`)
 }
+
+
+LINEA_DEL_PANEL = f"{A}/eventos/{{rid}}"
 
 
 def _dependencias(dependant: Any) -> set[str]:
@@ -661,10 +665,16 @@ def test_toda_ruta_admin_con_id_depende_del_operador() -> None:
     # GET/PATCH restaurante, categorías y platillos (T-1.3): GET/POST, reordenar, PATCH/DELETE
     assert len(rutas) >= 12
     for ruta, api in rutas:
+        if ruta == LINEA_DEL_PANEL:
+            # La única excepción, por nombre: abre con el pase firmado de **su** restaurante
+            # (el `rid` de la ruta debe coincidir con el del pase; T-3.7, enmienda del ADR-018
+            # §9). `test_admin_eventos.py` la prueba y fija que no hay otra sin el token.
+            assert _dependencias(api.dependant).isdisjoint(DEPENDENCIAS_DEL_OPERADOR)
+            continue
         nombres = _dependencias(api.dependant)
         assert nombres & DEPENDENCIAS_DEL_OPERADOR, (ruta, sorted(api.methods))
         assert all(
-            n.endswith(("_del_operador", "_del_propietario"))
+            n.endswith(("_del_operador", "_del_propietario", "_del_restaurante"))
             for n in nombres & DEPENDENCIAS_DEL_OPERADOR
         )
 

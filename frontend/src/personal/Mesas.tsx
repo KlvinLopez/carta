@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 
 import { ErrorApi } from '../compartido/http';
 import { Boton, Chip, Tarjeta, type TonoChip } from '../compartido/componentes';
 import { comandaEnCurso, ETIQUETA_ESTADO, estadoVisual, estatusDe, hayRecordatorio, minutosDesde, textoMinutos, type EstadoVisual } from './estado';
 import estilos from './Personal.module.css';
-import type { ServicioOp } from './servicio';
+import { useRutasPiso } from './rutasPiso';
+import type { ServicioPiso } from './servicio';
 import type { Piso } from './usePiso';
 import { textoDeFallo } from './textos';
 
@@ -21,7 +22,7 @@ const TONO: Record<EstadoVisual, TonoChip> = {
 };
 
 interface Props {
-  servicio: ServicioOp;
+  servicio: ServicioPiso;
   piso: Piso;
   ahora: number;
   alNoAutorizado: () => void;
@@ -30,7 +31,7 @@ interface Props {
 /** Llamadas arriba (con resaltado) y la lista de mesas con su estado por color y el tiempo desde la comanda. */
 export function Mesas({ servicio, piso, ahora, alNoAutorizado }: Props) {
   const navegar = useNavigate();
-  const { slug = '' } = useParams<{ slug: string }>();
+  const rutas = useRutasPiso();
   const [atendiendo, setAtendiendo] = useState<string | null>(null);
   const [fallo, setFallo] = useState<string | null>(null);
   const llamadas = (piso.comandas?.llamadas ?? []).filter((l) => !l.atendida_en);
@@ -70,7 +71,7 @@ export function Mesas({ servicio, piso, ahora, alNoAutorizado }: Props) {
                 <span>{textoMinutos(minutosDesde(l.creada_en, ahora))}</span>
               </div>
               {l.motivo === 'mesa_por_limpiar' ? (
-                <Boton compacto onClick={() => navegar(`/staff/${encodeURIComponent(slug)}/mesa/${l.mesa_id}`)} aria-label={`Ir a la mesa ${l.mesa_numero} para marcarla limpia`}>
+                <Boton compacto onClick={() => navegar(rutas.mesa(l.mesa_id))} aria-label={`Ir a la mesa ${l.mesa_numero} para marcarla limpia`}>
                   Ir a la mesa
                 </Boton>
               ) : (
@@ -102,7 +103,7 @@ export function Mesas({ servicio, piso, ahora, alNoAutorizado }: Props) {
                     className={`${estilos.mesa} ${resaltada ? estilos.resaltada : ''}`}
                     data-estado={estado}
                     data-resaltada={resaltada || undefined}
-                    onClick={() => navegar(`/staff/${encodeURIComponent(slug)}/mesa/${m.id}`)}
+                    onClick={() => navegar(rutas.mesa(m.id))}
                     aria-label={`Mesa ${m.numero}, ${ETIQUETA_ESTADO[estado]}`}
                   >
                     <span className={estilos.mesaNumero}>{m.numero}</span>

@@ -51,7 +51,14 @@ export interface OpcionesSolicitud {
   cuerpo?: unknown;
   consulta?: Record<string, string | number | boolean | undefined>;
   signal?: AbortSignal;
+  /** `If-None-Match` (sólo `leerConVersion`). */
+  etag?: string | null;
 }
+
+/** Una lectura con `If-None-Match`: `sinCambios` con 304; `fecha` es la cabecera `Date` del servidor (ms) o `null`. */
+export type LecturaConVersion<T> =
+  | { sinCambios: true; fecha: number | null }
+  | { sinCambios: false; datos: T; etag: string | null; fecha: number | null };
 
 export interface ClienteHttp {
   solicitar<T>(metodo: string, ruta: string, opciones?: OpcionesSolicitud): Promise<T>;
@@ -63,6 +70,8 @@ export interface ClienteHttp {
   descargar(ruta: string, opciones?: OpcionesSolicitud): Promise<Blob>;
   /** Como `descargar`, y además el nombre que sugiere el servidor en `Content-Disposition` (o `null`). */
   descargarArchivo(ruta: string, opciones?: OpcionesSolicitud): Promise<{ blob: Blob; nombre: string | null }>;
+  /** GET con `If-None-Match` y la hora del servidor (pedidos en vivo del dueño, T-3.7). */
+  leerConVersion<T>(ruta: string, opciones?: OpcionesSolicitud): Promise<LecturaConVersion<T>>;
 }
 
 /** Nombre de archivo de un `Content-Disposition`; sin separadores de ruta ni caracteres de control. */
@@ -157,7 +166,7 @@ export function crearCliente(opciones: OpcionesCliente): ClienteHttp {
   async function enviar(
     metodo: string,
     ruta: string,
-    { cuerpo, consulta, signal }: OpcionesSolicitud,
+    { cuerpo, consulta, signal, etag }: OpcionesSolicitud,
     token: string | null,
     archivo = false,
   ): Promise<Response> {
@@ -170,6 +179,7 @@ export function crearCliente(opciones: OpcionesCliente): ClienteHttp {
     }
     const cabeceras: Record<string, string> = { Accept: archivo ? '*/*' : 'application/json' };
     if (token) cabeceras.Authorization = `Bearer ${token}`;
+    if (etag) cabeceras['If-None-Match'] = etag;
     const esFormulario = typeof FormData !== 'undefined' && cuerpo instanceof FormData;
     if (cuerpo !== undefined && !esFormulario) cabeceras['Content-Type'] = 'application/json';
     try {
@@ -207,7 +217,7 @@ export function crearCliente(opciones: OpcionesCliente): ClienteHttp {
         throw await aErrorApi(respuesta);
       }
     }
-    if (!respuesta.ok) throw await aErrorApi(respuesta);
+    if (!respuesta.ok && !(respuesta.status === 304 && op.etag)) throw await aErrorApi(respuesta);
     return respuesta;
   }
 
@@ -240,5 +250,17 @@ export function crearCliente(opciones: OpcionesCliente): ClienteHttp {
     }
   }
 
-  return { solicitar, obtener: (ruta, op) => solicitar('GET', ruta, op), descargar, descargarArchivo };
+  async function leerConVersion<T>(ruta: string, op: OpcionesSolicitud = {}): Promise<LecturaConVersion<T>> {
+    const respuesta = await responder('GET', ruta, op, false);
+    const t = Date.parse(respuesta.headers.get('Date') ?? '');
+    const fecha = Number.isFinite(t) ? t : null;
+    if (respuesta.status === 304) return { sinCambios: true, fecha };
+    try {
+      return { sinCambios: false, datos: (await respuesta.json()) as T, etag: respuesta.headers.get('ETag'), fecha };
+    } catch {
+      throw new ErrorApi(respuesta.status, 'RESPUESTA_INVALIDA', MENSAJE_GENERICO, {}, respuesta.headers.get('X-Request-ID'));
+    }
+  }
+
+  return { solicitar, obtener: (ruta, op) => solicitar('GET', ruta, op), descargar, descargarArchivo, leerConVersion };
 }
