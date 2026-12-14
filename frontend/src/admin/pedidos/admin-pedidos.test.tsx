@@ -357,6 +357,43 @@ describe('el pase se renueva con el token mientras la línea vive (ronda de la m
     fuente.close();
   });
 
+  it('si el reloj retrocede 1 h entre el canje y abrir otra línea, se canjea al abrir y se renueva a los 15 min', async () => {
+    let ahora = 0;
+    const canjes: number[] = [];
+    const api = {
+      solicitar: vi.fn(async () => {
+        canjes.push(ahora);
+      }),
+    } as unknown as Parameters<typeof crearServicioPedidos>[0];
+    const servicio = crearServicioPedidos(api, RID, { ahora: () => ahora, crearFuente: (r) => new FuenteSimulada(r) });
+    servicio.abrirLinea().close();
+    await avanzar(1);
+    ahora = -60 * 60_000;
+    const fuente = servicio.abrirLinea();
+    await avanzar(1);
+    // Una edad negativa no es un pase fresco: canje nuevo al abrir.
+    expect(canjes).toEqual([0, -60 * 60_000]);
+    await avanzar(RENOVAR_PASE_MS);
+    expect(canjes).toHaveLength(3);
+    fuente.close();
+  });
+
+  it('la primera renovación nunca se programa más allá de 15 min, diga lo que diga la edad del pase', async () => {
+    let renovaciones = 0;
+    const f = new FuenteConPase(
+      Promise.resolve(),
+      () => new FuenteSimulada(rutaEventosDueno(RID)),
+      () => {},
+      async () => {
+        renovaciones += 1;
+      },
+      () => 75 * 60_000,
+    );
+    await avanzar(RENOVAR_PASE_MS + 1);
+    expect(renovaciones).toBe(1);
+    f.close();
+  });
+
   it('cerrar la fuente no deja ningún temporizador vivo (ni el de la renovación)', async () => {
     const api = { solicitar: vi.fn(async () => undefined) } as unknown as Parameters<typeof crearServicioPedidos>[0];
     const servicio = crearServicioPedidos(api, RID, { crearFuente: (r) => new FuenteSimulada(r) });
