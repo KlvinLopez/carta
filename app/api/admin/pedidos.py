@@ -49,6 +49,7 @@ from app.core.seguridad import (
     emitir_pase_linea,
     pase_linea_de_peticion,
     poner_cookie_linea_panel,
+    sin_pase_de_linea,
 )
 from app.db import get_db_session
 from app.schemas.comun import errores
@@ -220,33 +221,35 @@ async def comandas(
 )
 async def canjear_pase(dueno: DuenoActual = Depends(dueno_del_restaurante)) -> Response:
     """Pone la cookie `carta_linea_panel` (`HttpOnly; Secure; SameSite=Strict;
-    Path=/api/v1/admin/eventos`, 30 min [supuesto]) para **su** restaurante: sólo con un token
-    de dueño válido; otro restaurante o un operador que no es dueño, 404. El panel lo pide antes
-    de abrir cada línea si el suyo tiene más de 15 min."""
+    Path=/api/v1/admin/eventos/<rid>`, 30 min [supuesto]) para **su** restaurante: sólo con un
+    token de dueño válido; otro restaurante o un operador que no es dueño, 404. El panel lo pide
+    antes de abrir la línea y lo renueva con el token cada 15 min mientras la tenga abierta."""
     respuesta = Response(status_code=204, headers={"Cache-Control": SIN_CACHE})
     poner_cookie_linea_panel(
         respuesta,
         emitir_pase_linea(
             PaseLinea(usuario_id=dueno.usuario_id, restaurante_id=dueno.restaurante.id)
         ),
+        dueno.restaurante.id,
     )
     return respuesta
 
 
 @router_linea.get(
-    "/eventos",
+    "/eventos/{rid}",
     response_class=RespuestaEventos,
     response_model=None,
     summary="Línea de avisos del panel del dueño (`text/event-stream`), con el pase de línea",
     responses=respuestas_de_linea(MensajeLinea, 401, 403, 404),
 )
 async def linea_del_panel(
-    request: Request, sesion: AsyncSession = Depends(get_db_session)
+    rid: UUID, request: Request, sesion: AsyncSession = Depends(get_db_session)
 ) -> Response:
     """Las reglas de `GET /op/eventos`: `hola` con el `ETag` de `mesas-vivo`, `cambio` con cada
     aviso del restaurante, latido tras 25 s de silencio y cierre a los 10 min ± 20 %. Abre
-    **sólo** con el pase de línea (401 sin él, vencido o de otra audiencia); no acepta
-    parámetros de restaurante: sale del pase (regla dura 5). `fin` con `acceso_revocado` si el
+    **sólo** con el pase de línea (401 sin él, vencido o de otra audiencia). El `{rid}` de la ruta
+    sólo elige qué cookie manda el navegador (una por restaurante, enmienda del ADR-018 §9): si no
+    es el del pase firmado, el mismo 401 que sin pase; el restaurante sale del pase (regla 5). `fin` con `acceso_revocado` si el
     usuario deja de ser dueño activo del restaurante (en el siguiente aviso o latido, también al
     abrir) y `restaurante_inactivo` si el restaurante cierra. 403 `LINEA_NO_PERMITIDA` para una
     navegación o una petición de otro sitio; 429 `DEMASIADAS_LINEAS` al pasar un tope."""
@@ -255,6 +258,8 @@ async def linea_del_panel(
     if (sitio is not None and sitio != "same-origin") or (modo is not None and modo != "cors"):
         raise ErrorCarta("LINEA_NO_PERMITIDA", "La línea de avisos sólo se abre desde la app.", 403)
     pase = pase_linea_de_peticion(request)
+    if pase.restaurante_id != rid:
+        raise sin_pase_de_linea()
     rid = pase.restaurante_id
     version = comanda.version_de_dueno(rid, pase.usuario_id)
     registro = avisos.registro

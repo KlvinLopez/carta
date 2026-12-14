@@ -1746,9 +1746,9 @@ export interface paths {
         /**
          * Canjea el token por el pase de la línea del panel (cookie de vida corta)
          * @description Pone la cookie `carta_linea_panel` (`HttpOnly; Secure; SameSite=Strict;
-         *     Path=/api/v1/admin/eventos`, 30 min [supuesto]) para **su** restaurante: sólo con un token
-         *     de dueño válido; otro restaurante o un operador que no es dueño, 404. El panel lo pide antes
-         *     de abrir cada línea si el suyo tiene más de 15 min.
+         *     Path=/api/v1/admin/eventos/<rid>`, 30 min [supuesto]) para **su** restaurante: sólo con un
+         *     token de dueño válido; otro restaurante o un operador que no es dueño, 404. El panel lo pide
+         *     antes de abrir la línea y lo renueva con el token cada 15 min mientras la tenga abierta.
          */
         post: operations["canjear_pase_api_v1_admin_restaurantes__rid__linea_post"];
         delete?: never;
@@ -2087,7 +2087,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/eventos": {
+    "/api/v1/admin/eventos/{rid}": {
         parameters: {
             query?: never;
             header?: never;
@@ -2098,13 +2098,14 @@ export interface paths {
          * Línea de avisos del panel del dueño (`text/event-stream`), con el pase de línea
          * @description Las reglas de `GET /op/eventos`: `hola` con el `ETag` de `mesas-vivo`, `cambio` con cada
          *     aviso del restaurante, latido tras 25 s de silencio y cierre a los 10 min ± 20 %. Abre
-         *     **sólo** con el pase de línea (401 sin él, vencido o de otra audiencia); no acepta
-         *     parámetros de restaurante: sale del pase (regla dura 5). `fin` con `acceso_revocado` si el
+         *     **sólo** con el pase de línea (401 sin él, vencido o de otra audiencia). El `{rid}` de la ruta
+         *     sólo elige qué cookie manda el navegador (una por restaurante, enmienda del ADR-018 §9): si no
+         *     es el del pase firmado, el mismo 401 que sin pase; el restaurante sale del pase (regla 5). `fin` con `acceso_revocado` si el
          *     usuario deja de ser dueño activo del restaurante (en el siguiente aviso o latido, también al
          *     abrir) y `restaurante_inactivo` si el restaurante cierra. 403 `LINEA_NO_PERMITIDA` para una
          *     navegación o una petición de otro sitio; 429 `DEMASIADAS_LINEAS` al pasar un tope.
          */
-        get: operations["linea_del_panel_api_v1_admin_eventos_get"];
+        get: operations["linea_del_panel_api_v1_admin_eventos__rid__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -12790,11 +12791,13 @@ export interface operations {
             };
         };
     };
-    linea_del_panel_api_v1_admin_eventos_get: {
+    linea_del_panel_api_v1_admin_eventos__rid__get: {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                rid: string;
+            };
             cookie?: never;
         };
         requestBody?: never;

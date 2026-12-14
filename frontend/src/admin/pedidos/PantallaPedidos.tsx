@@ -15,7 +15,7 @@ import { usePiso } from '../../personal/usePiso';
 import { useSesion } from '../acceso/Sesion';
 import { useRestauranteActivo } from '../armazon/RestauranteActivo';
 import estilos from './Pedidos.module.css';
-import { crearServicioPedidos, RUTA_EVENTOS_DUENO } from './servicio';
+import { crearServicioPedidos, rutaEventosDueno } from './servicio';
 
 const RUTAS: RutasPiso = { mesas: '/admin/pedidos', mesa: (id) => `/admin/pedidos/mesa/${id}` };
 
@@ -26,12 +26,12 @@ export default function PantallaPedidos() {
   const servicio = useMemo(() => (activo ? crearServicioPedidos(api, activo.id) : null), [api, activo]);
   if (!activo || !servicio) return null;
   // Otro restaurante, otra vista: nada de lo leído del anterior se queda.
-  return <VistaPedidos key={activo.id} servicio={servicio} nombre={activo.nombre} />;
+  return <VistaPedidos key={activo.id} servicio={servicio} rid={activo.id} nombre={activo.nombre} />;
 }
 
 type Acceso = 'si' | 'no' | { fin: string };
 
-export function VistaPedidos({ servicio, nombre, alerta: alertaDada }: { servicio: ServicioPiso; nombre: string; alerta?: Alerta }) {
+export function VistaPedidos({ servicio, rid, nombre, alerta: alertaDada }: { servicio: ServicioPiso; rid: string; nombre: string; alerta?: Alerta }) {
   const alerta = useMemo(() => alertaDada ?? crearAlerta(), [alertaDada]);
   useEffect(() => () => alerta.soltar(), [alerta]);
   const [acceso, setAcceso] = useState<Acceso>('si');
@@ -39,7 +39,7 @@ export function VistaPedidos({ servicio, nombre, alerta: alertaDada }: { servici
   // se pinta, sin error ni reintento (como la sección de aparatos). El 401 ya lo lleva la sesión al acceso.
   const alNoAutorizado = useCallback(() => setAcceso('no'), []);
   const alFin = useCallback((motivo: MotivoFin) => setAcceso({ fin: MOTIVO_FIN[motivo] ?? 'Ya no tienes acceso a los pedidos de este restaurante.' }), []);
-  const piso = usePiso({ servicio, alerta, alNoAutorizado, alFin, rutaLinea: RUTA_EVENTOS_DUENO });
+  const piso = usePiso({ servicio, alerta, alNoAutorizado, alFin, rutaLinea: rutaEventosDueno(rid) });
   const ahora = useAhora(piso.desfaseMs);
   const conMesa = useMatch('/admin/pedidos/mesa/:mesaId') !== null;
 

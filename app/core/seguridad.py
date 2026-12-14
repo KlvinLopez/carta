@@ -669,7 +669,9 @@ def borrar_cookie_codigo_aparato(response: Response) -> None:
 #
 # `EventSource` no manda `Authorization`: el panel canjea su token de operador
 # (`POST /admin/restaurantes/{rid}/linea`) por esta cookie, que **sólo** viaja a
-# `GET /api/v1/admin/eventos` (`Path`) y sólo desde el propio sitio (`SameSite=Strict`). Lleva el
+# `GET /api/v1/admin/eventos/{rid}` (`Path`, uno por restaurante: con un solo `Path` el navegador
+# guarda un solo pase y dos pestañas de dos restaurantes se pisaban; enmienda del ADR-018 §9) y
+# sólo desde el propio sitio (`SameSite=Strict`). Lleva el
 # usuario y el restaurante (regla dura 5) con una audiencia propia: ninguna otra ruta la lee y un
 # token de otra audiencia firmado con la misma llave no pasa por ella. Las acciones del dueño
 # siguen con `Authorization`: el pase no abre ninguna escritura (no añade superficie de CSRF).
@@ -678,10 +680,11 @@ COOKIE_LINEA_PANEL = "carta_linea_panel"
 RUTA_COOKIE_LINEA_PANEL = "/api/v1/admin/eventos"
 AUDIENCIA_LINEA_PANEL = "carta:linea-panel"
 # [supuesto] 30 min: el ADR proponía 1 h sin medirla. Más corto acota lo que vale un pase
-# filtrado; la línea revalida además al operador en cada aviso y latido. El panel lo renueva al
-# abrir cada línea si tiene más de `RENOVAR_PASE_LINEA_TRAS` (el mismo valor vive en
-# `frontend/src/admin/pedidos/servicio.ts`): con la línea viva ≤ 12 min (10 min ± 20 %), un
-# pase renovado así nunca vence con la línea abierta. Se mide con el uso del piloto (04 §11).
+# filtrado; la línea revalida además al operador en cada aviso y latido. El panel lo renueva
+# **con el token** cada `RENOVAR_PASE_LINEA_TRAS` mientras tenga la línea abierta (temporizador de
+# `FuenteConPase`, `frontend/src/admin/pedidos/servicio.ts`, con el mismo valor): el navegador
+# reconecta solo tras cada cierre programado sin pasar por el panel, así que la renovación no
+# puede depender de abrir una línea nueva. Se mide con el uso del piloto (04 §11).
 VIDA_PASE_LINEA = timedelta(minutes=30)
 RENOVAR_PASE_LINEA_TRAS = timedelta(minutes=15)
 
@@ -709,7 +712,8 @@ def _pase_invalido() -> ErrorCarta:
     return ErrorCarta("TOKEN_INVALIDO", "Tu pase de la línea no es válido; vuelve a pedirlo.", 401)
 
 
-def _sin_pase() -> ErrorCarta:
+def sin_pase_de_linea() -> ErrorCarta:
+    """El 401 de una línea del panel sin pase (o con el pase de otro restaurante)."""
     return ErrorCarta("SIN_CREDENCIAL", "Necesitas identificarte para hacer esto.", 401)
 
 
@@ -718,7 +722,7 @@ def pase_linea_de_peticion(request: Request) -> PaseLinea:
     audiencia), sin consultar la base: la ruta comprueba después al operador."""
     token = request.cookies.get(COOKIE_LINEA_PANEL)
     if not token:
-        raise _sin_pase()
+        raise sin_pase_de_linea()
     if len(token) > LARGO_MAXIMO_TOKEN:
         raise _pase_invalido()
     try:
@@ -742,13 +746,17 @@ def pase_linea_de_peticion(request: Request) -> PaseLinea:
         raise _pase_invalido() from error
 
 
-def poner_cookie_linea_panel(response: Response, token: str) -> None:
-    """`HttpOnly; Secure; SameSite=Strict; Path=/api/v1/admin/eventos`, `VIDA_PASE_LINEA`."""
+def ruta_cookie_linea_panel(restaurante_id: UUID) -> str:
+    return f"{RUTA_COOKIE_LINEA_PANEL}/{restaurante_id}"
+
+
+def poner_cookie_linea_panel(response: Response, token: str, restaurante_id: UUID) -> None:
+    """`HttpOnly; Secure; SameSite=Strict; Path=/api/v1/admin/eventos/<rid>`, `VIDA_PASE_LINEA`."""
     response.set_cookie(
         COOKIE_LINEA_PANEL,
         token,
         max_age=int(VIDA_PASE_LINEA.total_seconds()),
-        path=RUTA_COOKIE_LINEA_PANEL,
+        path=ruta_cookie_linea_panel(restaurante_id),
         secure=True,
         httponly=True,
         samesite="strict",

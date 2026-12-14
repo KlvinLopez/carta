@@ -14,7 +14,7 @@ import { crearFetchPedidos, PERMISOS_DUENO, type OpcionesPedidosSimulado } from 
 import { crearServicioOpSimulado, idComanda, idLlamada, idMesa, type OpSimulado } from '../../mocks/servicioOpSimulado';
 import { FuenteSimulada } from '../../mocks/lineaSimulada';
 import { VistaPedidos } from './PantallaPedidos';
-import { crearServicioPedidos, FuenteConPase, RENOVAR_PASE_MS, RUTA_EVENTOS_DUENO } from './servicio';
+import { crearServicioPedidos, FuenteConPase, RENOVAR_PASE_MS, rutaEventosDueno } from './servicio';
 
 const RID = '00000000-0000-4000-8000-0000000000a1';
 const BASE = `/api/v1/admin/restaurantes/${RID}`;
@@ -47,7 +47,7 @@ function montar(preparar: (op: OpSimulado) => void = () => {}, opciones: Partial
   const vista = render(
     <MemoryRouter initialEntries={[opciones.ruta ?? '/admin/pedidos']}>
       <Routes>
-        <Route path="/admin/pedidos/*" element={<VistaPedidos servicio={servicio} nombre="Fonda Doña Lupe" alerta={alerta} />} />
+        <Route path="/admin/pedidos/*" element={<VistaPedidos servicio={servicio} rid={RID} nombre="Fonda Doña Lupe" alerta={alerta} />} />
       </Routes>
     </MemoryRouter>,
   );
@@ -133,7 +133,7 @@ describe('la línea del panel: el pase de línea antes de abrir (ADR-018 punto 9
     await avanzar(50);
     const canje = peticiones.findIndex((p) => p.metodo === 'POST' && p.ruta === `${BASE}/linea`);
     expect(canje).toBeGreaterThanOrEqual(0);
-    expect(fuentes).toEqual([RUTA_EVENTOS_DUENO]);
+    expect(fuentes).toEqual([rutaEventosDueno(RID)]);
     const antes = peticiones.filter((p) => p.ruta.endsWith('/mesas-vivo')).length;
     op.crearLlamada(3);
     expect(await screen.findByText('Mesa 3 llama')).toBeInTheDocument();
@@ -188,6 +188,27 @@ describe('la línea del panel: el pase de línea antes de abrir (ADR-018 punto 9
     expect(canjes).toEqual([0, RENOVAR_PASE_MS, RENOVAR_PASE_MS]);
   });
 
+  it('dos restaurantes abren cada uno su línea (`/admin/eventos/{rid}`) y canjean su propio pase', async () => {
+    const OTRO = '00000000-0000-4000-8000-0000000000b2';
+    const canjes: string[] = [];
+    const api = {
+      solicitar: vi.fn(async (_m: string, ruta: string) => {
+        canjes.push(ruta);
+        return undefined;
+      }),
+    } as unknown as Parameters<typeof crearServicioPedidos>[0];
+    const rutasAbiertas: string[] = [];
+    const crearFuente = (ruta: string) => {
+      rutasAbiertas.push(ruta);
+      return new FuenteSimulada(ruta);
+    };
+    crearServicioPedidos(api, RID, { crearFuente }).abrirLinea();
+    crearServicioPedidos(api, OTRO, { crearFuente }).abrirLinea();
+    await avanzar(1);
+    expect(rutasAbiertas).toEqual([`/api/v1/admin/eventos/${RID}`, `/api/v1/admin/eventos/${OTRO}`]);
+    expect(canjes).toEqual([`/admin/restaurantes/${RID}/linea`, `/admin/restaurantes/${OTRO}/linea`]);
+  });
+
   it('si el canje falla, la fuente queda CLOSED con un error (como un 4xx del navegador) y no se crea la línea', async () => {
     let creada = false;
     const errores: string[] = [];
@@ -195,7 +216,7 @@ describe('la línea del panel: el pase de línea antes de abrir (ADR-018 punto 9
       Promise.reject(new Error('503')),
       () => {
         creada = true;
-        return new FuenteSimulada(RUTA_EVENTOS_DUENO);
+        return new FuenteSimulada(rutaEventosDueno(RID));
       },
       () => errores.push('invalidar'),
     );
@@ -214,7 +235,7 @@ describe('la línea del panel: el pase de línea antes de abrir (ADR-018 punto 9
       new Promise<void>((r) => (soltar = r)),
       () => {
         creada = true;
-        return new FuenteSimulada(RUTA_EVENTOS_DUENO);
+        return new FuenteSimulada(rutaEventosDueno(RID));
       },
       () => {},
     );

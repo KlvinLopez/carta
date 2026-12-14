@@ -81,7 +81,7 @@ createRoot(document.getElementById('app')!).render(
         <header className={a.cabecera}><span className={a.marca}>Carta</span><span className={a.nombreFijo}>Fonda Doña Lupe</span></header>
         <div className={e.lista}>
           <Routes>
-            <Route path="/admin/pedidos/*" element={<VistaPedidos servicio={servicio} nombre="Fonda Doña Lupe" />} />
+            <Route path="/admin/pedidos/*" element={<VistaPedidos servicio={servicio} rid={RID} nombre="Fonda Doña Lupe" />} />
           </Routes>
         </div>
       </main>

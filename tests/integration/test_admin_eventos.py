@@ -54,7 +54,9 @@ from tests.comanda_pruebas import borrar_restaurante
 from tests.integration.test_auth_admin import rutas_api
 
 A = "/api/v1/admin"
-RUTA = f"{A}/eventos"
+# La línea del panel: una por restaurante (enmienda del ADR-018 §9, ronda de la maestra, B1). Es
+# la **única** ruta de `/admin` con `{rid}` que no depende del token: abre con el pase.
+RUTA_LINEA = f"{A}/eventos/{{rid}}"
 UUID_X = "00000000-0000-4000-8000-0000000000aa"
 # Lo único que puede viajar en un mensaje de la línea (ADR-018: ningún dato de negocio).
 CAMPOS_DE_LINEA = {"evento", "etag", "ventana_reconexion_s", "motivo"}
@@ -141,8 +143,17 @@ async def _canjear(http: AsyncClient, fonda: Fonda) -> str:
     return galleta.split(";", 1)[0].split("=", 1)[1]
 
 
-def _linea(pase: str | None, **extra: Any) -> LineaCruda:
-    return LineaCruda(pase, ruta=RUTA, cookie=COOKIE_LINEA_PANEL, **extra)
+def _rid_del(pase: str | None) -> str:
+    try:
+        return str(jwt.decode(pase or "", options={"verify_signature": False})["rid"])
+    except (jwt.PyJWTError, KeyError):
+        return UUID_X
+
+
+def _linea(pase: str | None, rid: UUID | str | None = None, **extra: Any) -> LineaCruda:
+    """La línea del restaurante `rid` (por omisión, el del pase) con ese pase en su cookie."""
+    ruta = RUTA_LINEA.replace("{rid}", str(rid) if rid is not None else _rid_del(pase))
+    return LineaCruda(pase, ruta=ruta, cookie=COOKIE_LINEA_PANEL, **extra)
 
 
 async def _etag_vivo(http: AsyncClient, fonda: Fonda) -> str:
@@ -193,7 +204,7 @@ async def test_el_pase_es_una_cookie_estricta_solo_para_la_linea(
     atributos = {a.strip().split("=", 1)[0].lower(): a for a in galleta.split(";")[1:]}
     assert {"httponly", "secure", "samesite", "path", "max-age"} <= set(atributos)
     assert atributos["samesite"].strip().lower() == "samesite=strict"
-    assert atributos["path"].strip() == "Path=/api/v1/admin/eventos"
+    assert atributos["path"].strip() == f"Path=/api/v1/admin/eventos/{uno.restaurante_id}"
     assert atributos["max-age"].strip() == "Max-Age=1800"
     # Sin token no hay pase.
     sin_token = await http.post(f"{uno.base}/linea")
@@ -365,6 +376,70 @@ async def test_sin_pase_vencido_o_de_otra_audiencia_no_hay_linea(
 
 
 # ---------------------------------------------------------------------------
+# Un pase por restaurante (ronda de la maestra, B1)
+# ---------------------------------------------------------------------------
+
+
+async def test_un_mismo_navegador_guarda_un_pase_por_restaurante_y_cada_linea_escucha_el_suyo(
+    fondas: tuple[Fonda, Fonda], http: AsyncClient, escucha: avisos.Escucha
+) -> None:
+    """La dueña de dos restaurantes, con **un solo** tarro de cookies (un navegador): canjear el
+    pase de B no pisa el de A (cada uno en su `Path`), cada línea saluda con el `ETag` de su
+    restaurante y un cambio en A sale por la línea de A y no por la de B."""
+    uno, otro = fondas
+    async with async_session() as s:
+        restaurante = await s.get(Restaurante, otro.restaurante_id)
+        usuario = await s.get(Usuario, uno.usuario_id)
+        assert restaurante is not None and usuario is not None
+        await fabricas.crear_operador(s, restaurante, usuario=usuario)
+    dos = Fonda(otro.mesa, otro.platillo_id, uno.usuario_id, uno.cabecera)
+    for fonda in (uno, dos):
+        respuesta = await http.post(f"{fonda.base}/linea", headers=fonda.cabecera)
+        assert respuesta.status_code == 204, respuesta.text
+        (galleta,) = respuesta.headers.get_list("set-cookie")
+        assert f"Path=/api/v1/admin/eventos/{fonda.restaurante_id}" in galleta
+    tarro = {c.path: c.value for c in http.cookies.jar if c.name == COOKIE_LINEA_PANEL}
+    assert set(tarro) == {
+        f"/api/v1/admin/eventos/{uno.restaurante_id}",
+        f"/api/v1/admin/eventos/{dos.restaurante_id}",
+    }
+    pase_a = tarro[f"/api/v1/admin/eventos/{uno.restaurante_id}"]
+    pase_b = tarro[f"/api/v1/admin/eventos/{dos.restaurante_id}"]
+    linea_a = await _linea(pase_a, uno.restaurante_id).abrir()
+    linea_b = await _linea(pase_b, dos.restaurante_id).abrir()
+    try:
+        assert (await linea_a.siguiente()).datos["etag"] == await _etag_vivo(http, uno)
+        assert (await linea_b.siguiente()).datos["etag"] == await _etag_vivo(http, dos)
+        await _comanda(http, uno)
+        cambio = await linea_a.siguiente()
+        assert cambio.evento == "cambio"
+        await linea_b.nada_en(0.5)
+    finally:
+        await linea_a.cerrar()
+        await linea_b.cerrar()
+    # El pase de A presentado a mano en la línea de B: el mismo 401 que sin pase.
+    cruzada = await _linea(pase_a, dos.restaurante_id).abrir()
+    await cruzada.esperar_fin()
+    assert cruzada.estado == 401
+    assert "SIN_CREDENCIAL" in cruzada.cuerpo.decode()
+    assert avisos.registro.total == 0
+
+
+def test_la_linea_es_la_unica_ruta_de_admin_con_rid_que_no_depende_del_token() -> None:
+    """Las guardas de las demás pruebas siguen en pie: toda ruta de `/admin` depende de
+    `operador_actual` salvo la línea del panel, que abre con el pase."""
+    sin_token = sorted(
+        ruta
+        for ruta, api, heredadas in rutas_api()
+        if ruta.startswith(f"{A}/")
+        and "operador_actual"
+        not in {getattr(d.dependency, "__name__", "") for d in heredadas}
+        | {getattr(sub.call, "__name__", "") for sub in api.dependant.dependencies}
+    )
+    assert sin_token == [RUTA_LINEA]
+
+
+# ---------------------------------------------------------------------------
 # El pase no abre ninguna otra ruta de `/admin`
 # ---------------------------------------------------------------------------
 
@@ -373,7 +448,7 @@ def _rutas_admin() -> list[tuple[str, str]]:
     return sorted(
         (metodo, ruta)
         for ruta, api, _ in rutas_api()
-        if ruta.startswith(f"{A}/") and ruta != RUTA
+        if ruta.startswith(f"{A}/") and ruta != RUTA_LINEA
         for metodo in api.methods
     )
 

@@ -100,7 +100,7 @@ CONTRATO_FASE_3 = [
     ("get", f"{A}{R}/mesas-vivo/{{mesa_id}}", "MesaDetalleOp"),
     ("get", f"{A}{R}/comandas", "ComandasOp"),
     ("post", f"{A}{R}/linea", None),
-    ("get", f"{A}/eventos", "evento:MensajeLinea"),
+    ("get", f"{A}/eventos/{{rid}}", "evento:MensajeLinea"),  # un pase por restaurante (B1)
     *((m, f"{A}{R}/pedidos{r}", e) for m, r, e in ACCIONES_PISO),
     *((m, f"{A}{R}/pedidos{r}", "MesaDetalleOp") for m, r in ACCIONES_MESA),
 ]
@@ -328,10 +328,13 @@ def test_las_lineas_de_avisos_no_llevan_datos_del_negocio(openapi: dict[str, Any
     assert set(esquemas["Latido"]["properties"]) == {"evento", "etag"}
     assert set(esquemas["Fin"]["properties"]) == {"evento", "motivo"}
     assert esquemas["MensajeLinea"]["discriminator"]["propertyName"] == "evento"
-    for ruta in (f"{P}/sesion/eventos", f"{OP}/eventos", f"{A}/eventos"):
+    for ruta in (f"{P}/sesion/eventos", f"{OP}/eventos", f"{A}/eventos/{{rid}}"):
         assert set(openapi["paths"][ruta]) == {"get"}
-        # La mesa o el restaurante salen del token: sin parámetros de ruta ni de consulta.
-        assert not openapi["paths"][ruta]["get"].get("parameters"), ruta
+        # La mesa o el restaurante salen del token: sin parámetros de consulta, y de ruta sólo el
+        # `rid` de la línea del panel, que elige la cookie y debe coincidir con el pase (B1).
+        parametros = openapi["paths"][ruta]["get"].get("parameters") or []
+        esperados = [("rid", "path")] if ruta.startswith(A) else []
+        assert [(x["name"], x["in"]) for x in parametros] == esperados, ruta
 
 
 @pytest.mark.parametrize(("metodo", "ruta"), ACCIONES_MESA, ids=[r for _, r in ACCIONES_MESA])
@@ -475,7 +478,7 @@ async def test_con_credencial_una_ruta_de_contrato_es_un_404(
     assert token is not None
     del_personal = await cabecera_de(sesion, await fabricas.crear_personal(sesion, restaurante))
     for metodo, ruta in RUTAS_DE_CONTRATO:
-        if ruta == f"{A}/eventos":
+        if ruta == f"{A}/eventos/{{rid}}":
             continue  # abre con el pase de línea, que no existe todavía: 401 (arriba)
         if ruta.startswith(P):
             cabeceras = con_token(token)

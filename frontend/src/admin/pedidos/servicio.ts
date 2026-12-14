@@ -12,8 +12,11 @@ import {
   type ServicioPiso,
 } from '../../personal/servicio';
 
-/** La línea del panel (ADR-018 punto 9): sin restaurante en la ruta, sale del pase. */
-export const RUTA_EVENTOS_DUENO = '/api/v1/admin/eventos';
+/**
+ * La línea del panel de un restaurante (ADR-018 punto 9 y su enmienda del 14 de diciembre): el `rid` de la ruta elige qué
+ * pase manda el navegador (uno por restaurante, cada uno en su `Path`) y el servidor exige que sea el del pase firmado.
+ */
+export const rutaEventosDueno = (rid: string) => `/api/v1/admin/eventos/${encodeURIComponent(rid)}`;
 /**
  * El pase de línea vive 30 min en el servidor (`VIDA_PASE_LINEA`, `app/core/seguridad.py`) [supuesto]; el panel lo pide
  * otra vez al abrir una línea si el suyo tiene más de esto (`RENOVAR_PASE_LINEA_TRAS`, el mismo valor). La línea vive
@@ -141,7 +144,7 @@ export function crearServicioPedidos(api: ClienteHttp, rid: string, opciones: Op
     abrirLinea: () =>
       new FuenteConPase(
         canjear(),
-        () => crearFuente(RUTA_EVENTOS_DUENO),
+        () => crearFuente(rutaEventosDueno(rid)),
         () => {
           paseEn = null;
         },
