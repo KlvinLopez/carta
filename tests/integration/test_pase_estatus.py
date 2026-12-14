@@ -336,8 +336,8 @@ async def test_un_pase_caducado_de_otra_mesa_no_toca_esa_cuenta(
 
     **Aceptado por escrito (T-3.18, decisión de la maestra a confirmar por Calvin):** Ana queda
     como miembro `activo` de la mesa A. Sólo ocurre si la sesión de A sigue viva más de 24 h
-    después (el pase caduca a las 24 h sin uso), una mesa que el personal ve en rojo desde las
-    2 h, y el personal tiene «quitar» y «mandar la ronda» para que no detenga a nadie. Ningún
+    después (el pase caduca a las 24 h sin uso), una mesa que el personal ve en rojo desde los
+    40 min (AC-30.6) y donde, tras 2 h en rojo, el escaneo deja solicitud (AC-30.9), y el personal tiene «quitar» y «mandar la ronda» para que no detenga a nadie. Ningún
     reloj la limpia."""
     ana = await _entrar(cliente, mesa)
     otra = await fabrica_mesa(await sesion.get(Restaurante, mesa.restaurante_id))

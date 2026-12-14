@@ -257,40 +257,34 @@ async def test_el_ciclo_corre_cada_paso_sin_parchear_nada(
         assert quedan == 0, tabla
 
 
-@pytest.mark.ac("AC-30.2")
-async def test_un_paso_que_falla_no_detiene_a_los_demas(
-    sesion: AsyncSession,
-    fabrica_sesion: async_sessionmaker[AsyncSession],
-    mesa: Mesa,
-    restaurante: Restaurante,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Con `cerrar_huerfanas` rota, las purgas corren y `ciclo()` no lanza (devuelve 0); con la
-    purga de solicitudes rota, el aparato sin recoger queda de baja."""
-    from app.services import entrada
-
-    await sesion.execute(
-        text(
-            "INSERT INTO codigo_aparato (id, restaurante_id, codigo_hash, secreto_hash,"
-            " creado_en, vence_en) VALUES (gen_random_uuid(), :r, repeat('a', 64),"
-            " repeat('b', 64), now() - interval '3 days', now() - interval '2 days')"
-        ),
-        {"r": restaurante.id},
-    )
-    await sesion.commit()
-
-    async def rota(*_: Any, **__: Any) -> Any:
-        raise RuntimeError("base caída")
-
-    monkeypatch.setattr(servicio_sesion, "cerrar_huerfanas", rota)
-    assert await servicio_sesion.TrabajoPeriodico(fabrica_sesion).ciclo() == 0
-    quedan = await sesion.scalar(
-        text("SELECT count(*) FROM codigo_aparato WHERE restaurante_id = :r"), {"r": restaurante.id}
-    )
-    assert quedan == 0
-    monkeypatch.undo()
-
-    # La purga de solicitudes rota no impide dar de baja un aparato aprobado que nadie recogió.
+async def _montar_los_cuatro_pasos(
+    sesion: AsyncSession, mesa: Mesa, restaurante: Restaurante, ana: Any
+) -> dict[str, Any]:
+    """Una huérfana, una solicitud vencida hace más de 24 h, un aparato aprobado que nadie
+    recogió y un código vencido hace más de un día."""
+    await sesion.execute(text("UPDATE mesa SET activa = false WHERE id = :m"), {"m": mesa.id})
+    solicitud = (
+        await sesion.execute(
+            text(
+                "INSERT INTO solicitud_entrada (id, restaurante_id, mesa_id, alias, motivo, estado,"
+                " creada_en, vence_en, resuelta_en) VALUES (gen_random_uuid(), :r, :m, 'Luis',"
+                " 'entrada_cerrada', 'vencida', now() - interval '3 days',"
+                " now() - interval '2 days', now() - interval '2 days') RETURNING id"
+            ),
+            {"r": restaurante.id, "m": mesa.id},
+        )
+    ).scalar_one()
+    codigo = (
+        await sesion.execute(
+            text(
+                "INSERT INTO codigo_aparato (id, restaurante_id, codigo_hash, secreto_hash,"
+                " creado_en, vence_en) VALUES (gen_random_uuid(), :r, repeat('a', 64),"
+                " repeat('b', 64), now() - interval '3 days', now() - interval '2 days')"
+                " RETURNING id"
+            ),
+            {"r": restaurante.id},
+        )
+    ).scalar_one()
     aparato = (
         await sesion.execute(
             text(
@@ -310,9 +304,52 @@ async def test_un_paso_que_falla_no_detiene_a_los_demas(
         {"r": restaurante.id, "a": aparato},
     )
     await sesion.commit()
-    monkeypatch.setattr(entrada, "purgar_solicitudes", rota)
-    await servicio_sesion.TrabajoPeriodico(fabrica_sesion).ciclo()
-    activo = await sesion.scalar(
-        text("SELECT activo FROM aparato_personal WHERE id = :a"), {"a": aparato}
-    )
-    assert activo is False
+    return {"ana": ana, "solicitud": solicitud, "codigo": codigo, "aparato": aparato}
+
+
+async def _hizo_su_trabajo(sesion: AsyncSession, paso: str, datos: dict[str, Any]) -> bool:
+    if paso == "huerfanas":
+        return (await grupal(sesion, datos["ana"].sesion_id)).estado == "cerrada"
+    if paso == "solicitudes":
+        fila = text("SELECT count(*) FROM solicitud_entrada WHERE id = :i")
+        return await sesion.scalar(fila, {"i": datos["solicitud"]}) == 0
+    if paso == "aparatos":
+        fila = text("SELECT activo FROM aparato_personal WHERE id = :i")
+        return await sesion.scalar(fila, {"i": datos["aparato"]}) is False
+    fila = text("SELECT count(*) FROM codigo_aparato WHERE id = :i")
+    return await sesion.scalar(fila, {"i": datos["codigo"]}) == 0
+
+
+@pytest.mark.ac("AC-30.2")
+@pytest.mark.parametrize("roto", ["huerfanas", "solicitudes", "aparatos", "codigos"])
+async def test_un_paso_que_falla_no_detiene_a_los_demas(
+    sesion: AsyncSession,
+    fabrica_sesion: async_sessionmaker[AsyncSession],
+    mesa: Mesa,
+    restaurante: Restaurante,
+    monkeypatch: pytest.MonkeyPatch,
+    roto: str,
+) -> None:
+    """Con uno de los cuatro pasos lanzando, `ciclo()` no lanza y los otros tres hacen su
+    trabajo (el del paso roto es el único que no se comprueba)."""
+    from app.services import aparatos, entrada
+
+    ana = await comensal(sesion, mesa)
+    datos = await _montar_los_cuatro_pasos(sesion, mesa, restaurante, ana)
+
+    async def rota(*_: Any, **__: Any) -> Any:
+        raise RuntimeError("base caída")
+
+    destino = {
+        "huerfanas": (servicio_sesion, "cerrar_huerfanas"),
+        "solicitudes": (entrada, "purgar_solicitudes"),
+        "aparatos": (aparatos, "dar_de_baja_sin_recoger"),
+        "codigos": (aparatos, "purgar_codigos"),
+    }[roto]
+    monkeypatch.setattr(destino[0], destino[1], rota)
+    cerradas = await servicio_sesion.TrabajoPeriodico(fabrica_sesion).ciclo()
+    if roto == "huerfanas":
+        assert cerradas == 0
+    for paso in ("huerfanas", "solicitudes", "aparatos", "codigos"):
+        if paso != roto:
+            assert await _hizo_su_trabajo(sesion, paso, datos), paso
