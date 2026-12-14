@@ -116,4 +116,35 @@ describe('ronda de la maestra: «Ya no puedes hacer esto.» sólo para la recarg
     });
     expect(screen.queryByText('Ya no puedes hacer esto.')).toBeNull();
   });
+
+  // Una acción que no exige permiso nunca dice «Ya no puedes hacer esto.»
+  it('liberar una mesa sin consumo (sin `liberar_con_cargos`) con un 404 dice «Esta mesa cambió…», no «Ya no puedes…»', async () => {
+    const { op, u } = await montarMesa(2, (o) => o.abrirMesa(2, [{ alias: 'Ana' }]));
+    op.fallarSiguiente('liberar', new ErrorApi(404, 'NO_ENCONTRADO', 'No encontrado.'));
+    await u.click(screen.getByRole('button', { name: 'Liberar la mesa' }));
+    await u.click(await screen.findByRole('button', { name: 'Liberar' }));
+    expect(await screen.findByText('Esta mesa cambió mientras la veías. Ya la actualizamos.')).toBeInTheDocument();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+    expect(screen.queryByText('Ya no puedes hacer esto.')).toBeNull();
+  });
+
+  it('«Todo bien con la mesa» (de todo el personal) con un 404, sin `marcar_agotado`, dice «Esta mesa cambió…», nunca «Ya no puedes…»', async () => {
+    const { op, u } = await montarMesa(
+      2,
+      (o) => {
+        o.abrirMesa(2, [{ alias: 'Ana' }]);
+        o.ultimaAccion(2, 32);
+      },
+      { permisos: ['validar_pago'] },
+    );
+    op.fallarSiguiente('todoBien', new ErrorApi(404, 'NO_ENCONTRADO', 'No encontrado.'));
+    await u.click(screen.getByRole('button', { name: 'Todo bien con la mesa' }));
+    expect(await screen.findByText('Esta mesa cambió mientras la veías. Ya la actualizamos.')).toBeInTheDocument();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+    expect(screen.queryByText('Ya no puedes hacer esto.')).toBeNull();
+  });
 });
