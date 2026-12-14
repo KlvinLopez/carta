@@ -744,9 +744,19 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
     if (clave === 'abrirLinea') continue;
     const original = servicio[clave] as (...a: unknown[]) => Promise<unknown>;
     (servicio as unknown as Record<string, unknown>)[clave] = async (...a: unknown[]) => {
-      const r = await original(...a);
+      let r: unknown;
+      let fallo: unknown;
+      let fallado = false;
+      try {
+        r = await original(...a);
+      } catch (error) {
+        fallado = true;
+        fallo = error;
+      }
+      // La respuesta (o el error) llega tarde: también una respuesta vieja que dice 403.
       const compuerta = retenidas[clave as MetodoOp];
       if (compuerta) await compuerta;
+      if (fallado) throw fallo;
       return r;
     };
   }

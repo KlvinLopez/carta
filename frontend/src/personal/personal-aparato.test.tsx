@@ -1,13 +1,15 @@
-import { act } from '@testing-library/react';
+import { act, render } from '@testing-library/react';
+import { StrictMode } from 'react';
 import qrcode from 'qrcode-generator';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { validador } from '../admin/gestion/utilesContrato';
 import { ErrorApi, ESTADO_SIN_RED } from '../compartido/http';
-import { crearServicioOpSimulado, idMesa, SLUG_SIMULADO } from '../mocks/servicioOpSimulado';
+import { crearServicioOpSimulado, SLUG_SIMULADO } from '../mocks/servicioOpSimulado';
 import { consultaCadaMs, esRechazoDeAparato } from './aparato';
 import { crearServicioOp } from './servicio';
 import { clasificarFallo } from './textos';
+import { AparatoNoAutorizado } from './AparatoNoAutorizado';
 import { avanzar, entrarConPin, montar, montarMesa, screen } from './utilesPrueba';
 
 let visibilidad: 'visible' | 'hidden' = 'visible';
@@ -419,8 +421,6 @@ describe('cliente y mock del aparato', () => {
   });
 });
 
-// El detalle de la mesa no cambia por el aparato: se monta con un idMesa conocido para que las pruebas de arriba lo usen.
-void idMesa;
 
 describe('el canal reconoce todo motivo de `fin` del contrato', () => {
   // Regresión de T-3.29: un motivo que no estaba en `motivosDeFin` (canal.ts) se descartaba y la línea no volvía al aviso.
@@ -431,5 +431,242 @@ describe('el canal reconoce todo motivo de `fin` del contrato', () => {
     expect(enumDelContrato.length).toBeGreaterThan(0);
     for (const m of enumDelContrato) expect(motivosDeFin).toContain(m);
     expect(motivosDeFin).toContain('aparato_no_autorizado');
+  });
+});
+
+
+// --- Ronda de la maestra (B2, C1, C2) ---------------------------------------------------------------------------------
+
+const montarAviso = (op: ReturnType<typeof crearServicioOpSimulado>, alAutorizar = vi.fn<() => void>(), estricto = false) => {
+  const el = <AparatoNoAutorizado servicio={op.servicio} slug={SLUG_SIMULADO} onAutorizado={alAutorizar} />;
+  return { alAutorizar, ...render(estricto ? <StrictMode>{el}</StrictMode> : el) };
+};
+
+describe('el `fin` solo, sin que las lecturas den 403 (AC-41.5)', () => {
+  // @ac AC-41.5
+  it('con las lecturas en 200, el `fin` con `aparato_no_autorizado` por sí solo vuelve al aviso y nada reentra', async () => {
+    const { op } = await montar();
+    const suelta = op.retener('pedirCodigoAparato'); // el aviso se queda en «preparando» y se pueden contar las llamadas
+    op.linea.terminar('aparato_no_autorizado');
+    await aviso();
+    expect(op.aparato.autorizado).toBe(true); // el servidor sigue contestando 200: sólo el `fin` mandó
+    const sellos = ['mesas', 'comandas', 'personal', 'entrar', 'mesa'] as const;
+    const antes = sellos.map((m) => op.cuantas(m));
+    await avanzar(120_000);
+    expect(sellos.map((m) => op.cuantas(m))).toEqual(antes);
+    expect(screen.queryByRole('heading', { name: '¿Quién eres?' })).toBeNull();
+    act(() => suelta());
+  });
+});
+
+describe('la generación: una respuesta anterior a la autorización no vuelve a tumbar (AC-41.11)', () => {
+  // @ac AC-41.11
+  it('una lectura vieja que tarda en decir 403 no devuelve al aviso a un aparato recién autorizado', async () => {
+    const { op } = await montar();
+    const suelta = op.retener('mesas');
+    op.aparato.darDeBaja(false);
+    op.crearComanda(2); // el piso relee: `comandas` da 403 al instante (aviso) y `mesas` queda en el aire
+    await aviso();
+    await screen.findByRole('img', { name: /^Código QR de / });
+    op.aparato.aprobar();
+    await avanzar(5000);
+    expect(await screen.findByRole('heading', { name: '¿Quién eres?' })).toBeInTheDocument();
+    act(() => suelta()); // llega el 403 viejo
+    await avanzar(2000);
+    expect(screen.getByRole('heading', { name: '¿Quién eres?' })).toBeInTheDocument();
+    expect(op.cuantas('pedirCodigoAparato')).toBe(1);
+  });
+});
+
+describe('desmontar de verdad el aviso', () => {
+  // @ac AC-41.1
+  it('con el código a la vista, desmontar frena la espera y aborta la pregunta en vuelo', async () => {
+    const op = crearServicioOpSimulado({ aparato: 'sin_autorizar' });
+    const consultar = op.servicio.consultarCodigoAparato;
+    const senales: (AbortSignal | undefined)[] = [];
+    op.servicio.consultarCodigoAparato = (signal) => {
+      senales.push(signal);
+      return consultar(signal);
+    };
+    const suelta = op.retener('consultarCodigoAparato');
+    const { unmount } = montarAviso(op);
+    await screen.findByRole('img', { name: /^Código QR de / });
+    await avanzar(5000);
+    expect(senales).toHaveLength(1);
+    unmount();
+    expect(senales[0]!.aborted).toBe(true);
+    act(() => suelta());
+    await avanzar(120_000);
+    expect(op.cuantas('consultarCodigoAparato')).toBe(1);
+    expect(op.cuantas('pedirCodigoAparato')).toBe(1);
+  });
+
+  // @ac AC-41.1
+  it('desmontar tras el código frena la espera aunque nada esté en vuelo', async () => {
+    const op = crearServicioOpSimulado({ aparato: 'sin_autorizar' });
+    const { unmount } = montarAviso(op);
+    await screen.findByRole('img', { name: /^Código QR de / });
+    unmount();
+    await avanzar(120_000);
+    expect(op.cuantas('consultarCodigoAparato')).toBe(0);
+    expect(op.cuantas('pedirCodigoAparato')).toBe(1);
+  });
+
+  // @ac AC-41.2
+  it('con el POST retenido, desmontar lo aborta y su respuesta tardía no hace nada (ni pasa a la lista)', async () => {
+    const op = crearServicioOpSimulado({ aparato: 'sin_autorizar' });
+    const pedir = op.servicio.pedirCodigoAparato;
+    let senal: AbortSignal | undefined;
+    op.servicio.pedirCodigoAparato = (slug, signal) => {
+      senal = signal;
+      return pedir(slug, signal);
+    };
+    op.fallarSiguiente('pedirCodigoAparato', new ErrorApi(409, 'APARATO_YA_AUTORIZADO', 'Ya autorizado.'));
+    const suelta = op.retener('pedirCodigoAparato');
+    const { unmount, alAutorizar } = montarAviso(op);
+    await avanzar(1);
+    expect(op.cuantas('pedirCodigoAparato')).toBe(1);
+    unmount();
+    expect(senal!.aborted).toBe(true);
+    act(() => suelta());
+    await avanzar(10_000);
+    expect(alAutorizar).not.toHaveBeenCalled();
+    expect(op.cuantas('consultarCodigoAparato')).toBe(0);
+  });
+
+  // @ac AC-41.1
+  it('si nace oculta y se desmonta, hacerse visible después no pide el código', async () => {
+    visibilidad = 'hidden';
+    const op = crearServicioOpSimulado({ aparato: 'sin_autorizar' });
+    const { unmount } = montarAviso(op);
+    await avanzar(1000);
+    unmount();
+    verse('visible');
+    await avanzar(1000);
+    expect(op.cuantas('pedirCodigoAparato')).toBe(0);
+  });
+});
+
+describe('no pedir el código con la página oculta (AC-41.1)', () => {
+  // @ac AC-41.1
+  it('el componente nace oculto: 0 POST hasta verse; entonces 1', async () => {
+    visibilidad = 'hidden';
+    const op = crearServicioOpSimulado({ aparato: 'sin_autorizar' });
+    montarAviso(op);
+    await avanzar(60_000);
+    expect(op.cuantas('pedirCodigoAparato')).toBe(0);
+    verse('visible');
+    await avanzar(1);
+    expect(await screen.findByRole('img', { name: /^Código QR de / })).toBeInTheDocument();
+    expect(op.cuantas('pedirCodigoAparato')).toBe(1);
+  });
+});
+
+describe('un solo POST por visita (C2)', () => {
+  it('montar y desmontar en el mismo tic no pide el código', async () => {
+    const op = crearServicioOpSimulado({ aparato: 'sin_autorizar' });
+    const { unmount } = montarAviso(op);
+    unmount();
+    await avanzar(1000);
+    expect(op.cuantas('pedirCodigoAparato')).toBe(0);
+  });
+
+  it('montar y dejar correr pide un código, también con StrictMode', async () => {
+    const op = crearServicioOpSimulado({ aparato: 'sin_autorizar' });
+    montarAviso(op, undefined, true);
+    await screen.findByRole('img', { name: /^Código QR de / });
+    await avanzar(1000);
+    expect(op.cuantas('pedirCodigoAparato')).toBe(1);
+  });
+});
+
+describe('fallos al pedir el código y 4xx definitivos al consultarlo', () => {
+  it('429 al pedir dice «Demasiados intentos seguidos» con «Volver a intentar»; 503 da el genérico', async () => {
+    const { u } = await sinAutorizar({ preparar: (o) => o.fallarSiguiente('pedirCodigoAparato', new ErrorApi(429, 'DEMASIADAS_PETICIONES', 'x', {}, null, 3)) });
+    expect(await screen.findByRole('alert')).toHaveTextContent('Demasiados intentos seguidos');
+    await u.click(screen.getByRole('button', { name: 'Volver a intentar' }));
+    await screen.findByRole('img', { name: /^Código QR de / });
+  });
+
+  it('503 al pedir el código: el mensaje genérico, sin el del servidor', async () => {
+    await sinAutorizar({ preparar: (o) => o.fallarSiguiente('pedirCodigoAparato', new ErrorApi(503, 'X', 'detalle interno')) });
+    const alerta = await screen.findByRole('alert');
+    expect(alerta).toHaveTextContent('No pudimos pedir el código');
+    expect(alerta).not.toHaveTextContent('detalle interno');
+  });
+
+  // @ac AC-41.1
+  it.each([400, 403, 404])('un %i al consultar el código no se cura reintentando: pide uno nuevo', async (estado) => {
+    const { op, u } = await sinAutorizar();
+    await screen.findByRole('img', { name: /^Código QR de / });
+    op.fallarSiguiente('consultarCodigoAparato', new ErrorApi(estado, 'OTRO', 'x'));
+    await avanzar(5000);
+    expect(await screen.findByRole('heading', { name: 'El código venció' })).toBeInTheDocument();
+    const preguntas = op.cuantas('consultarCodigoAparato');
+    await avanzar(60_000);
+    expect(op.cuantas('consultarCodigoAparato')).toBe(preguntas);
+    await u.click(screen.getByRole('button', { name: 'Pedir un código nuevo' }));
+    expect(await screen.findByRole('img', { name: /^Código QR de / })).toBeInTheDocument();
+  });
+
+  it.each([408, 429, 503])('un %i al consultar sigue en la espera con su aviso', async (estado) => {
+    const { op } = await sinAutorizar();
+    await screen.findByRole('img', { name: /^Código QR de / });
+    op.fallarSiguiente('consultarCodigoAparato', new ErrorApi(estado, 'X', 'x'));
+    await avanzar(5000);
+    expect(await screen.findByText('No pudimos revisar la autorización. Seguimos intentando.')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'El código venció' })).toBeNull();
+  });
+
+  it('sin red al consultar: «Sin conexión. Seguimos intentando.»', async () => {
+    const { op } = await sinAutorizar();
+    await screen.findByRole('img', { name: /^Código QR de / });
+    op.fallarSiguiente('consultarCodigoAparato', new ErrorApi(ESTADO_SIN_RED, 'SIN_RED', 'x'));
+    await avanzar(5000);
+    expect(await screen.findByText('Sin conexión. Seguimos intentando.')).toBeInTheDocument();
+  });
+
+  it('un 429 con Retry-After no vuelve a preguntar antes de ese plazo', async () => {
+    const { op } = await sinAutorizar();
+    await screen.findByRole('img', { name: /^Código QR de / });
+    op.fallarSiguiente('consultarCodigoAparato', new ErrorApi(429, 'DEMASIADAS_PETICIONES', 'x', {}, null, 30));
+    await avanzar(5000);
+    expect(op.cuantas('consultarCodigoAparato')).toBe(1);
+    await avanzar(25_000);
+    expect(op.cuantas('consultarCodigoAparato')).toBe(1);
+    await avanzar(6000);
+    expect(op.cuantas('consultarCodigoAparato')).toBe(2);
+  });
+});
+
+describe('cada llamada del servicio pasa por la guarda del aparato (AC-41.3)', () => {
+  // @ac AC-41.3
+  it('el 403 de una acción del detalle lleva al aviso', async () => {
+    const { op, u } = await montarMesa(2, (o) => o.abrirMesa(2, [{ alias: 'Ana' }]));
+    op.retener('pedirCodigoAparato'); // el aviso queda en «preparando» (el mock sigue autorizado)
+    op.fallarSiguiente('cerrarCuenta', rechazo());
+    await u.click(screen.getByRole('button', { name: 'Cerrar la cuenta de Ana' }));
+    await aviso();
+  });
+
+  // @ac AC-41.3
+  it('el 403 de `resumen` (Turno) lleva al aviso', async () => {
+    const { op, u } = await montar({ rol: 'capitan' });
+    op.retener('pedirCodigoAparato');
+    op.fallarSiguiente('resumen', rechazo());
+    await u.click(screen.getByRole('button', { name: 'Turno' }));
+    await aviso();
+  });
+
+  // @ac AC-41.3
+  it('el 403 de `marcarDisponible` (Agotado) lleva al aviso', async () => {
+    const { op, u } = await montar();
+    await u.click(screen.getByRole('button', { name: 'Agotado' }));
+    await avanzar(400);
+    const interruptor = await screen.findByRole('switch', { name: 'Cochinita pibil: agotado' });
+    op.retener('pedirCodigoAparato');
+    op.fallarSiguiente('marcarDisponible', rechazo());
+    await u.click(interruptor);
+    await aviso();
   });
 });

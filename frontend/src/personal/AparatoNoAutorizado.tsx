@@ -95,7 +95,10 @@ export function AparatoNoAutorizado({ servicio, slug, onAutorizado }: Props) {
       document.addEventListener('visibilitychange', alVer);
       espera = () => document.removeEventListener('visibilitychange', alVer);
     } else {
-      pedir();
+      // Un tic de espera que la limpieza cancela: con `StrictMode` (desarrollo) el efecto corre, se limpia y vuelve a
+      // correr, y un POST ya enviado no se puede retirar (gastaría el cupo de códigos de la red).
+      const t = setTimeout(pedir, 0);
+      espera = () => clearTimeout(t);
     }
     return () => {
       vivo = false;
@@ -124,7 +127,8 @@ export function AparatoNoAutorizado({ servicio, slug, onAutorizado }: Props) {
           return { tipo: 'ok', etag: null };
         } catch (error) {
           if (signal.aborted || !vivo) return { tipo: 'fallo', reintentarEnS: null };
-          if (error instanceof ErrorApi && error.estado === 410) {
+          // Un 4xx que no sea 408 ni 429 no se cura reintentando: 410 (vencido) y el resto piden un código nuevo.
+          if (error instanceof ErrorApi && error.estado >= 400 && error.estado < 500 && error.estado !== 408 && error.estado !== 429) {
             setVista({ fase: 'vencido' });
             return { tipo: 'detenida' };
           }

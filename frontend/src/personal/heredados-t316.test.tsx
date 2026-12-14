@@ -60,3 +60,60 @@ describe('heredados de T-3.16', () => {
     expect(screen.queryByText(/listos/)).toBeNull();
   });
 });
+
+describe('ronda de la maestra: «Ya no puedes hacer esto.» sólo para la recarga del propio 404 (B1)', () => {
+  const sinPasar: Permiso[] = ['marcar_agotado', 'cerrar_cuenta_comensal', 'validar_pago', 'quitar_comensal'];
+
+  it('un 404 con los mismos permisos y, después, que el dueño quite otro permiso, no dice «Ya no puedes hacer esto.»', async () => {
+    const { op, u } = await montarMesa(2, (o) => o.abrirMesa(2, [{ alias: 'Ana' }]));
+    op.fallarSiguiente('cerrarCuenta', new ErrorApi(404, 'NO_ENCONTRADO', 'No encontrado.'));
+    await u.click(screen.getByRole('button', { name: 'Cerrar la cuenta de Ana' }));
+    expect(await screen.findByText('Esta mesa cambió mientras la veías. Ya la actualizamos.')).toBeInTheDocument();
+    // Minutos después: el dueño le quita al rol OTRO permiso y el piso se recarga por un aviso.
+    op.cambiarPermisos(sinPasar);
+    op.crearComanda(2);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+    expect(screen.queryByText('Ya no puedes hacer esto.')).toBeNull();
+  });
+
+  it('lo mismo quitando después el MISMO permiso de la acción que había fallado: el botón desaparece y nada más', async () => {
+    const { op, u } = await montarMesa(2, (o) => o.abrirMesa(2, [{ alias: 'Ana' }]));
+    op.fallarSiguiente('cerrarCuenta', new ErrorApi(404, 'NO_ENCONTRADO', 'No encontrado.'));
+    await u.click(screen.getByRole('button', { name: 'Cerrar la cuenta de Ana' }));
+    await screen.findByText('Esta mesa cambió mientras la veías. Ya la actualizamos.');
+    op.cambiarPermisos(['marcar_agotado', 'validar_pago', 'quitar_comensal', 'pasar_cuenta']);
+    op.crearComanda(2);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+    expect(screen.queryByText('Ya no puedes hacer esto.')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Cerrar la cuenta de Ana' })).toBeNull();
+  });
+
+  it('sólo cuenta el permiso de la acción que falló: perder otro mientras tanto no dispara el aviso', async () => {
+    const { op, u } = await montarMesa(2, (o) => o.abrirMesa(2, [{ alias: 'Ana' }]));
+    op.cambiarPermisos(sinPasar); // quita `pasar_cuenta`, que «Cerrar su cuenta» no exige
+    op.fallarSiguiente('cerrarCuenta', new ErrorApi(404, 'NO_ENCONTRADO', 'No encontrado.'));
+    await u.click(screen.getByRole('button', { name: 'Cerrar la cuenta de Ana' }));
+    expect(await screen.findByText('Esta mesa cambió mientras la veías. Ya la actualizamos.')).toBeInTheDocument();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+    expect(screen.queryByText('Ya no puedes hacer esto.')).toBeNull();
+  });
+
+  it('un 409 de una acción seguido de una pérdida de permiso no dice «Ya no puedes hacer esto.»', async () => {
+    const { op, u } = await montarMesa(2, (o) => o.abrirMesa(2, [{ alias: 'Ana' }]));
+    op.fallarSiguiente('cerrarCuenta', new ErrorApi(409, 'SESION_NO_VIGENTE', 'x'));
+    await u.click(screen.getByRole('button', { name: 'Cerrar la cuenta de Ana' }));
+    await screen.findByText('Esta mesa cambió mientras la veías. Ya la actualizamos.');
+    op.cambiarPermisos(['marcar_agotado', 'validar_pago', 'quitar_comensal', 'pasar_cuenta']);
+    op.crearComanda(2);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+    expect(screen.queryByText('Ya no puedes hacer esto.')).toBeNull();
+  });
+});
