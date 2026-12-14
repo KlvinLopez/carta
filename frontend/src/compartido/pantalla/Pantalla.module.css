@@ -123,3 +123,8 @@
     opacity: 0.5;
   }
 }
+
+/* El título recibe el foco al aparecer la pantalla; no es un control, no lleva anillo (los botones y enlaces lo conservan). */
+.titulo:focus {
+  outline: none;
+}

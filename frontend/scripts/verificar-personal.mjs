@@ -236,9 +236,12 @@ async function main() {
     const nuevo = await new Comensal().entrar(cD);
     await pagina.getByRole('link', { name: '← Mesas' }).or(pagina.getByRole('button', { name: '← Mesas' })).click();
     const aviso = `Mesa ${nD}: alguien quiere sentarse. Márcala limpia`;
-    await pagina.getByText(aviso).waitFor({ timeout: 8000 });
+    // El texto del aviso existe también en el detalle: se espera a estar en la lista (su botón sólo existe ahí) y se cuenta después.
+    const irALaMesa = pagina.getByRole('button', { name: `Ir a la mesa ${nD} para marcarla limpia` });
+    await irALaMesa.waitFor({ timeout: 8000 });
+    await pagina.getByText(aviso).first().waitFor({ timeout: 8000 });
     const veces = await pagina.getByText(aviso).count();
-    await pagina.getByRole('button', { name: `Ir a la mesa ${nD} para marcarla limpia` }).click();
+    await irALaMesa.click();
     await pagina.getByRole('button', { name: 'Mesa limpia' }).first().click();
     await pagina.getByRole('button', { name: 'Sí, está limpia' }).click();
     await pagina.getByText('Libre', { exact: true }).first().waitFor({ timeout: 8000 });
