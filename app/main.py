@@ -36,8 +36,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     la tarea muere sola se relanza; al apagar se detiene y la importación en curso vuelve a
     `pendiente`.
 
-    Arranca también el cierre de sesiones inactivas (`app.services.sesion`, T-2.1): cada 5 min
-    cierra las sesiones de mesa sin actividad en 3 h; con N workers `SKIP LOCKED` las reparte.
+    Arranca también el trabajo periódico de sesiones (`app.services.sesion`, T-3.18): cada 5 min
+    cierra las sesiones huérfanas (mesa o restaurante de baja) y purga solicitudes y aparatos;
+    ningún reloj cierra una mesa. Con N workers `SKIP LOCKED` reparte las filas.
 
     Y la escucha de avisos de la base (`app.services.avisos`, T-3.20): una conexión propia con
     `LISTEN` que invalida la memoria de estados y avisa a las líneas abiertas de este worker.
@@ -45,8 +46,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     trabajador = procesador.Procesador(async_session, obtener_almacen)
     procesador.instalar(trabajador)
     trabajador.iniciar()
-    cierre = sesion.CierreInactivas(async_session)
-    cierre.iniciar()
+    trabajo = sesion.TrabajoPeriodico(async_session)
+    trabajo.iniciar()
     escucha = avisos.Escucha(settings.DATABASE_URL)
     avisos.instalar(escucha)
     escucha.iniciar()
@@ -56,7 +57,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         procesador.instalar(None)
         avisos.instalar(None)
         await escucha.detener()
-        await cierre.detener()
+        await trabajo.detener()
         await trabajador.detener()
         await close_db()
 

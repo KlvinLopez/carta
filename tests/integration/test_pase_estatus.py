@@ -8,8 +8,7 @@
   recordatorio los calcula el teléfono (T-3.16): ningún reloj del servidor avisa ni cambia nada.
 - «Todo bien con la mesa» cuenta como acción (AC-30.7; sólo el servicio, la ruta es de T-3.11).
 - Con la mesa 2 h en rojo quien no es miembro deja solicitud; la mesa no cambia (AC-30.9).
-- **El cierre de 3 h sigue vivo** hasta T-3.18 (sus pruebas de AC-02.4 siguen en
-  `test_sesion_estado.py`, `test_entrar.py` y `test_alias.py`).
+- El cierre de 3 h ya no existe (T-3.18): `tests/integration/test_sin_cierre_inactividad.py`.
 """
 
 from __future__ import annotations
@@ -77,7 +76,7 @@ async def _ultima_accion(sesion: AsyncSession, sesion_id: UUID) -> datetime:
 
 
 async def _sin_acciones_desde(sesion: AsyncSession, sesion_id: UUID, hace: timedelta) -> None:
-    """La mesa lleva `hace` sin acciones (y sin actividad: el cierre de 3 h la lee)."""
+    """La mesa lleva `hace` sin acciones (la actividad también, como si nadie hubiera tocado nada)."""
     momento = datetime.now(UTC) - hace
     await sesion.execute(
         update(SesionGrupal)
@@ -333,7 +332,13 @@ async def test_un_pase_caducado_de_otra_mesa_no_toca_esa_cuenta(
     cliente: AsyncClient, sesion: AsyncSession, mesa: Mesa, fabrica_mesa: Fabrica
 ) -> None:
     """El pase caducado sólo suelta a su dueño en **su** mesa: escanear otra entra como nuevo y
-    deja la cuenta de la primera como estaba (el personal la ve en su mesa)."""
+    deja la cuenta de la primera como estaba (el personal la ve en su mesa).
+
+    **Aceptado por escrito (T-3.18, decisión de la maestra a confirmar por Calvin):** Ana queda
+    como miembro `activo` de la mesa A. Sólo ocurre si la sesión de A sigue viva más de 24 h
+    después (el pase caduca a las 24 h sin uso), una mesa que el personal ve en rojo desde las
+    2 h, y el personal tiene «quitar» y «mandar la ronda» para que no detenga a nadie. Ningún
+    reloj la limpia."""
     ana = await _entrar(cliente, mesa)
     otra = await fabrica_mesa(await sesion.get(Restaurante, mesa.restaurante_id))
     caducado = _pase_de_hace(_invitado(ana), timedelta(hours=25))
@@ -669,9 +674,8 @@ async def test_el_reloj_no_cierra_una_mesa_con_la_cuenta_cerrada_ni_cambia_su_co
     platillo: Platillo,
     fabrica_personal: Fabrica,
 ) -> None:
-    """Mientras viva el cierre de 3 h (lo retira T-3.18) sólo toca mesas abiertas sin
-    actividad; una mesa con la cuenta cerrada 5 h sin acciones sigue igual, con todo en su
-    lugar."""
+    """Sin reloj (T-3.18): una mesa con la cuenta cerrada 5 h sin acciones sigue igual, con todo
+    en su lugar, después de una vuelta del trabajo periódico."""
     persona = await fabrica_personal(await sesion.get(Restaurante, mesa.restaurante_id))
     tres = await mesa_con_ronda(sesion, mesa, platillo.id)
     await ciclo.cerrar_cuentas_de_la_mesa(
@@ -679,7 +683,7 @@ async def test_el_reloj_no_cierra_una_mesa_con_la_cuenta_cerrada_ni_cambia_su_co
     )
     await _sin_acciones_desde(sesion, tres.sesion_id, timedelta(hours=5))
     antes = await _foto_de_la_mesa(sesion, tres.sesion_id)
-    await servicio_sesion.cerrar_inactivas(sesion)
+    await servicio_sesion.cerrar_huerfanas(sesion)
     assert await _foto_de_la_mesa(sesion, tres.sesion_id) == antes
 
 

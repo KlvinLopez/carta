@@ -41,7 +41,7 @@ de baja; ítem que no es de la orden que el comensal arma); 409 `PLATILLO_NO_DIS
    confirmar o deshacer) **empieza** por la fila de la sesión: `bloquear_para_pedir` toma
    `SELECT … FOR NO KEY UPDATE OF sesion_grupal` con la condición de INV-11 (sesión viva, mesa
    activa, restaurante activo), igual que `sesion.unirse`. No es el `FOR SHARE` de la nota de
-   T-2.1: la misma transacción mueve `ultima_actividad_en` (pedir es actividad, AC-02.4), y dos
+   T-2.1: la misma transacción mueve `ultima_actividad_en` (pedir mueve `ultima_actividad_en`, base de la última acción), y dos
    `FOR SHARE` que después escriben la fila se interbloquean al subir de candado.
    `FOR NO KEY UPDATE` serializa las escrituras de una mesa (son de milisegundos), es
    compatible con el `FOR KEY SHARE` de las llaves foráneas y choca con el `FOR UPDATE` de

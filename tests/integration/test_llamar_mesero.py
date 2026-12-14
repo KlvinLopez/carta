@@ -493,6 +493,3 @@ async def test_llamar_es_actividad_y_la_mesa_no_se_cierra_sola(
     )
     assert reciente is not None
     assert datetime.now(UTC) - reciente < timedelta(minutes=1)
-    # A las 3 h desde el inicio de la mesa, la sesión sigue viva.
-    ahora = datetime.now(UTC) + timedelta(minutes=2)
-    assert await servicio_sesion.cerrar_inactivas(sesion, ahora=ahora) == []

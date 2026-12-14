@@ -635,10 +635,10 @@ async def dar_de_baja(
 async def dar_de_baja_sin_recoger(sesion: AsyncSession) -> int:
     """Un aparato aprobado cuya credencial nadie recogió en `MARGEN_ENTREGA` se da de baja solo
     (`sin_recoger`): deja de salir en el panel y de contar contra los 20 (ronda de la maestra,
-    B2). La llama `sesion.CierreInactivas` antes de purgar los códigos. Confirma.
+    B2). La llama `sesion.TrabajoPeriodico` antes de purgar los códigos. Confirma.
 
     Toma las filas de `codigo_aparato` con `FOR UPDATE SKIP LOCKED` en una CTE `MATERIALIZED`
-    (el patrón de `sesion.cerrar_inactivas`) y da de baja sólo los aparatos de las filas que
+    (el patrón de `sesion.cerrar_huerfanas`) y da de baja sólo los aparatos de las filas que
     tomó (segunda ronda, R2): una entrega en curso (`consultar_codigo` tiene la fila) se salta
     y al siguiente ciclo ya tiene `entregado_en`; una que acaba de confirmar se reevalúa sobre
     la fila nueva; y si gana la baja, la entrega espera su candado y responde 410."""
@@ -669,7 +669,7 @@ async def dar_de_baja_sin_recoger(sesion: AsyncSession) -> int:
 async def purgar_codigos(sesion: AsyncSession, *, lote: int = 500) -> int:
     """Borra hasta `lote` códigos que vencieron hace más de `PURGA_CODIGOS_TRAS` (03 §7): no
     son historial, sólo una espera (los aparatos no se borran nunca, regla dura 9). La llama
-    `sesion.CierreInactivas` en su ciclo, en lotes. Confirma."""
+    `sesion.TrabajoPeriodico` en su ciclo, en lotes. Confirma."""
     viejos = (
         select(CodigoAparato.id)
         .where(CodigoAparato.vence_en < func.clock_timestamp() - PURGA_CODIGOS_TRAS)
