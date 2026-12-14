@@ -152,7 +152,7 @@ describe('la línea del panel: el pase de línea antes de abrir (ADR-018 punto 9
     op.linea.cambiarModo('normal');
   });
 
-  it('el pase se renueva al abrir una línea sólo si tiene más de 15 min; si la línea falla antes de abrir, se canjea otra vez', async () => {
+  it('al abrir una línea sólo se canjea si el pase tiene 15 min o más; si la línea falla antes de abrir, se canjea otra vez', async () => {
     let ahora = 0;
     const canjes: number[] = [];
     const api = {
@@ -170,22 +170,30 @@ describe('la línea del panel: el pase de línea antes de abrir (ADR-018 punto 9
         return f;
       },
     });
-    servicio.abrirLinea();
+    // Como el canal: cada línea nueva sustituye (y cierra) a la anterior.
+    let abierta: FuenteEventos | null = null;
+    const abrir = () => {
+      abierta?.close();
+      abierta = servicio.abrirLinea();
+    };
+    abrir();
     await avanzar(1);
     expect(canjes).toEqual([0]);
-    ahora = RENOVAR_PASE_MS - 1;
-    servicio.abrirLinea();
+    ahora = 10 * 60_000;
+    abrir();
     await avanzar(1);
     expect(canjes).toEqual([0]);
     ahora = RENOVAR_PASE_MS;
-    servicio.abrirLinea();
+    abrir();
     await avanzar(1);
     expect(canjes).toEqual([0, RENOVAR_PASE_MS]);
     // Un 401 de la línea (pase perdido o vencido): la fuente queda cerrada y el siguiente intento vuelve a canjear.
     creadas.at(-1)!.rechazar();
-    servicio.abrirLinea();
+    ahora += 1000;
+    abrir();
     await avanzar(1);
-    expect(canjes).toEqual([0, RENOVAR_PASE_MS, RENOVAR_PASE_MS]);
+    expect(canjes).toEqual([0, RENOVAR_PASE_MS, RENOVAR_PASE_MS + 1000]);
+    abierta!.close();
   });
 
   it('dos restaurantes abren cada uno su línea (`/admin/eventos/{rid}`) y canjean su propio pase', async () => {
@@ -256,6 +264,106 @@ describe('la línea del panel: el pase de línea antes de abrir (ADR-018 punto 9
     const antes = peticiones.length;
     await avanzar(120_000);
     expect(peticiones.length).toBe(antes);
+  });
+});
+
+describe('el pase se renueva con el token mientras la línea vive (ronda de la maestra, B2)', () => {
+  /**
+   * El servidor simulado de la línea con la regla del pase: cada cierre programado (10 min) el navegador reconecta solo,
+   * sin pasar por el panel, y la reconexión sólo entra si el último canje tiene menos de 30 min (si no, 401 y la fuente
+   * queda cerrada para siempre).
+   */
+  function conPaseQueVence() {
+    const VIDA_PASE_MS = 30 * 60_000;
+    let ultimoCanje: number | null = null;
+    let canjeFalla: number | null = null;
+    const r = montar((o) => o.abrirMesa(2, [{ alias: 'Ana', consumo: 100 }]), {
+      canjeFalla: () => {
+        if (canjeFalla !== null) return canjeFalla;
+        ultimoCanje = Date.now();
+        return null;
+      },
+    });
+    let rechazos = 0;
+    const cierreProgramado = () => {
+      const vigente = ultimoCanje !== null && Date.now() - ultimoCanje < VIDA_PASE_MS - 3000;
+      if (!vigente) rechazos += 1;
+      r.op.linea.cambiarModo(vigente ? 'normal' : 'prohibida');
+      r.op.linea.cortar('cortar');
+    };
+    const canjes = () => r.peticiones.filter((p) => p.metodo === 'POST' && p.ruta === `${BASE}/linea`).length;
+    return { ...r, cierreProgramado, canjes, rechazos: () => rechazos, fallarCanje: (estado: number | null) => (canjeFalla = estado) };
+  }
+
+  it('una línea viva 40 min, con cuatro reconexiones nativas, nunca llega con el pase vencido y no se recrea', async () => {
+    const { cierreProgramado, canjes, rechazos, fuentes } = conPaseQueVence();
+    await screen.findByRole('heading', { name: 'Mesas' });
+    await avanzar(100);
+    expect(canjes()).toBe(1);
+    for (let i = 0; i < 4; i++) {
+      await avanzar(10 * 60_000);
+      cierreProgramado();
+      await avanzar(4000);
+    }
+    expect(rechazos()).toBe(0);
+    // Ningún `EventSource` nuevo: el canal nunca tuvo que leer y recrear la línea por el pase.
+    expect(fuentes).toHaveLength(1);
+    // El canje inicial y uno cada 15 min con la línea abierta (a los 15 y a los 30): no uno por latido.
+    expect(canjes()).toBe(3);
+  });
+
+  it('un pase reusado al abrir otra línea se renueva cuando cumple sus 15 min, no 15 min después de abrir', async () => {
+    let ahora = 0;
+    const canjes: number[] = [];
+    const api = {
+      solicitar: vi.fn(async () => {
+        canjes.push(ahora);
+      }),
+    } as unknown as Parameters<typeof crearServicioPedidos>[0];
+    const servicio = crearServicioPedidos(api, RID, { ahora: () => ahora, crearFuente: (r) => new FuenteSimulada(r) });
+    servicio.abrirLinea().close();
+    await avanzar(1);
+    ahora = 14 * 60_000;
+    servicio.abrirLinea();
+    await avanzar(1);
+    expect(canjes).toEqual([0]);
+    ahora = 15 * 60_000;
+    await avanzar(60_000);
+    expect(canjes).toEqual([0, 15 * 60_000]);
+  });
+
+  it('con la página oculta no queda ninguna renovación pendiente', async () => {
+    const { canjes } = conPaseQueVence();
+    await screen.findByRole('heading', { name: 'Mesas' });
+    await avanzar(100);
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await avanzar(60 * 60_000);
+    expect(canjes()).toBe(1);
+  });
+
+  it('un fallo transitorio de la renovación no cierra la línea y se reintenta al minuto; un 404 no deja un bucle', async () => {
+    const { canjes, fallarCanje, fuentes, peticiones } = conPaseQueVence();
+    await screen.findByRole('heading', { name: 'Mesas' });
+    await avanzar(100);
+    fallarCanje(503);
+    await avanzar(15 * 60_000 + 100);
+    expect(canjes()).toBe(2);
+    await avanzar(30_000);
+    expect(canjes()).toBe(2);
+    fallarCanje(null);
+    await avanzar(31_000);
+    expect(canjes()).toBe(3);
+    expect(fuentes).toHaveLength(1);
+    // Un 404 (ya no es dueño): ni una renovación más mientras viva esta línea.
+    fallarCanje(404);
+    await avanzar(15 * 60_000 + 100);
+    const tras404 = canjes();
+    await avanzar(10 * 60_000);
+    expect(canjes()).toBe(tras404);
+    expect(peticiones.length).toBeLessThan(200);
   });
 });
 

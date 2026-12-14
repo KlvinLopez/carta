@@ -18,11 +18,17 @@ import {
  */
 export const rutaEventosDueno = (rid: string) => `/api/v1/admin/eventos/${encodeURIComponent(rid)}`;
 /**
- * El pase de línea vive 30 min en el servidor (`VIDA_PASE_LINEA`, `app/core/seguridad.py`) [supuesto]; el panel lo pide
- * otra vez al abrir una línea si el suyo tiene más de esto (`RENOVAR_PASE_LINEA_TRAS`, el mismo valor). La línea vive
- * ≤ 12 min: un pase así nunca vence con la línea abierta.
+ * El pase de línea vive 30 min en el servidor (`VIDA_PASE_LINEA`, `app/core/seguridad.py`) [supuesto]. El panel lo pide
+ * al abrir una línea si el suyo tiene más de esto, y **con el token** cada vez que pasa este tiempo con la línea abierta
+ * (`RENOVAR_PASE_LINEA_TRAS`, el mismo valor): tras cada cierre programado el navegador reconecta solo, sin pasar por el
+ * panel, así que renovar sólo al crear la línea la dejaba llegar con el pase vencido (ronda de la maestra, B2).
  */
 export const RENOVAR_PASE_MS = 15 * 60_000;
+/** Tras un fallo transitorio de la renovación (sin red, 5xx, 429), otro intento a este plazo; la línea sigue abierta. */
+export const REINTENTO_RENOVACION_MS = 60_000;
+
+/** Una renovación que no tiene sentido repetir: el token ya no vale o ya no es dueño (la línea se entera por su `fin`). */
+const esDefinitivo = (error: unknown) => error instanceof ErrorApi && [401, 403, 404].includes(error.estado);
 
 export interface OpcionesPedidos {
   /** `EventSource` real por omisión (mismo origen: la cookie del pase viaja sola). */
@@ -41,7 +47,20 @@ export class FuenteConPase implements FuenteEventos {
   private cerrada = false;
   private readonly oyentes: [string, (e: Event) => void][] = [];
 
-  constructor(canje: Promise<void>, crear: () => FuenteEventos, alFallar: () => void) {
+  private temporizador: ReturnType<typeof setTimeout> | undefined;
+
+  /**
+   * `renovar` vuelve a canjear el pase con el token; se llama cada `RENOVAR_PASE_MS` mientras la fuente esté abierta y
+   * nunca después de `close()` (con la página oculta el canal cierra la línea: no queda temporizador ni petición).
+   */
+  constructor(
+    canje: Promise<void>,
+    crear: () => FuenteEventos,
+    alFallar: () => void,
+    renovar?: () => Promise<void>,
+    /** Cuánto falta para la primera renovación (el pase reusado puede tener ya unos minutos). */
+    primeraEn: () => number = () => RENOVAR_PASE_MS,
+  ) {
     const fallar = () => {
       if (this.cerrada) return;
       alFallar();
@@ -63,9 +82,27 @@ export class FuenteConPase implements FuenteEventos {
           if (real.readyState === FUENTE_CERRADA) alFallar();
         });
         for (const [tipo, oyente] of this.oyentes) real.addEventListener(tipo, oyente);
+        if (renovar) this.programar(renovar, Math.max(0, primeraEn()));
       },
       fallar,
     );
+  }
+
+  private programar(renovar: () => Promise<void>, enMs: number) {
+    clearTimeout(this.temporizador);
+    this.temporizador = setTimeout(() => {
+      this.temporizador = undefined;
+      if (this.cerrada) return;
+      renovar().then(
+        () => {
+          if (!this.cerrada) this.programar(renovar, RENOVAR_PASE_MS);
+        },
+        (error: unknown) => {
+          // Un 401 o un 404 no se repite (sin bucle); lo transitorio se reintenta sin cerrar la línea.
+          if (!this.cerrada && !esDefinitivo(error)) this.programar(renovar, REINTENTO_RENOVACION_MS);
+        },
+      );
+    }, enMs);
   }
 
   get readyState(): number {
@@ -79,6 +116,8 @@ export class FuenteConPase implements FuenteEventos {
 
   close() {
     this.cerrada = true;
+    clearTimeout(this.temporizador);
+    this.temporizador = undefined;
     this.propio = FUENTE_CERRADA;
     this.real?.close();
   }
@@ -112,8 +151,8 @@ export function crearServicioPedidos(api: ClienteHttp, rid: string, opciones: Op
   }
   const accion = (ruta: string, cuerpo?: unknown): Promise<MesaDetalleOp> => dato('POST', `${base}/pedidos${ruta}`, esMesaDetalleOp, cuerpo);
 
-  async function canjear(): Promise<void> {
-    if (paseEn !== null && ahora() - paseEn < RENOVAR_PASE_MS) return;
+  async function canjear(forzar = false): Promise<void> {
+    if (!forzar && paseEn !== null && ahora() - paseEn < RENOVAR_PASE_MS) return;
     await api.solicitar<void>('POST', `${base}/linea`);
     paseEn = ahora();
   }
@@ -148,6 +187,8 @@ export function crearServicioPedidos(api: ClienteHttp, rid: string, opciones: Op
         () => {
           paseEn = null;
         },
+        () => canjear(true),
+        () => (paseEn === null ? 0 : RENOVAR_PASE_MS - (ahora() - paseEn)),
       ),
   };
 }
