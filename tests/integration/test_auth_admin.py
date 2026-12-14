@@ -633,6 +633,7 @@ DEPENDENCIAS_DEL_OPERADOR = {
     "mesa_del_operador",
     "personal_del_operador",
     "restaurante_del_propietario",  # T-3.27: aparatos, sólo el `propietario` (AC-41.10)
+    "dueno_del_restaurante",  # T-3.7: pedidos en vivo, sólo el dueño (`permisos.ROLES_DUENO`)
 }
 
 
@@ -664,7 +665,7 @@ def test_toda_ruta_admin_con_id_depende_del_operador() -> None:
         nombres = _dependencias(api.dependant)
         assert nombres & DEPENDENCIAS_DEL_OPERADOR, (ruta, sorted(api.methods))
         assert all(
-            n.endswith(("_del_operador", "_del_propietario"))
+            n.endswith(("_del_operador", "_del_propietario", "_del_restaurante"))
             for n in nombres & DEPENDENCIAS_DEL_OPERADOR
         )
 

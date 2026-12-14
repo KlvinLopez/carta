@@ -399,6 +399,7 @@ RUTAS_DE_CONTRATO = [
     and r not in RUTAS_OP_T34  # T-3.4
     and not r.startswith(OP)  # T-3.11: en `/op` ya no queda ninguna ruta de contrato
     and "/aparatos" not in r  # T-3.27: nacen reales (`test_aparatos_personal.py`)
+    and not r.startswith(A)  # T-3.7: en `/admin` ya no queda ninguna ruta de contrato
 ]
 
 
@@ -433,8 +434,10 @@ def test_cada_cuerpo_de_la_fase_tiene_su_ejemplo_valido() -> None:
     import app.schemas.orden as orden
     import app.schemas.personal_op as personal_op
 
+    # Desde T-3.7 no queda ninguna ruta de contrato: los cuerpos se comprueban igual (los usan
+    # las pruebas de 413 y de permisos).
     usados = {_esquema_de_entrada(m, r) for m, r in RUTAS_DE_CONTRATO} - {None}
-    assert usados == set(CUERPOS_VALIDOS)
+    assert usados <= set(CUERPOS_VALIDOS)
     for nombre, cuerpo in CUERPOS_VALIDOS.items():
         modelo = next(getattr(m, nombre) for m in (ciclo, orden, personal_op) if hasattr(m, nombre))
         TypeAdapter(modelo).validate_python(cuerpo)  # el cuerpo de la prueba es válido
@@ -513,7 +516,12 @@ def test_las_rutas_del_dueno_comprueban_su_restaurante() -> None:
             getattr(d.dependency, "__name__", "") for d in heredadas
         }
         # Las de aparatos (T-3.27), sólo del `propietario`: la versión estricta (AC-41.10).
-        assert nombres & {"restaurante_del_operador", "restaurante_del_propietario"}, ruta
+        # Las de pedidos (T-3.7), sólo del dueño (`permisos.ROLES_DUENO`).
+        assert nombres & {
+            "restaurante_del_operador",
+            "restaurante_del_propietario",
+            "dueno_del_restaurante",
+        }, ruta
     assert vistas == del_dueno
 
 
