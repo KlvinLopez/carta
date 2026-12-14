@@ -111,6 +111,7 @@ ESTADOS_ITEM = ("vigente", "cancelado_personal")
 ORIGENES_ITEM = ("comensal", "personal")
 MOTIVOS_SOLICITUD = ("entrada_cerrada", "rojo", "fuera_de_horario")
 ESTADOS_SOLICITUD = ("pendiente", "aprobada", "rechazada", "vencida")
+MOTIVOS_BAJA_APARATO = ("dueno", "otro_restaurante", "sin_recoger")
 AUTORES_MARCA = ("comensal", "personal", "operador", "sistema")
 PASOS_CICLO = (
     "primer_escaneo",
@@ -1282,4 +1283,92 @@ class MovimientoCargo(Base):
         Index("idx_movimiento_propuesto_por_usuario_id", "propuesto_por_usuario_id"),
         Index("idx_movimiento_propuesto_por_miembro_id", "propuesto_por_miembro_id"),
         Index("idx_movimiento_aceptado_por_miembro_id", "aceptado_por_miembro_id"),
+    )
+
+
+# ---------------------------------------------------------------------------
+# Aparatos autorizados del personal (T-3.27, Spec 003, ADR-019, migración 0007)
+# ---------------------------------------------------------------------------
+
+
+class AparatoPersonal(Base):
+    """Un navegador que el dueño autorizó para el piso de **un** restaurante (AC-41.2,
+    AC-41.12). Sólo el SHA-256 del secreto de su cookie, nunca el secreto. Vence tras 3 días sin
+    usarse (se calcula con `ultimo_uso_en`, AC-41.11); la baja es lógica (regla dura 9)."""
+
+    __tablename__ = "aparato_personal"
+
+    id: Mapped[uuid.UUID] = _id_uuid()
+    restaurante_id: Mapped[uuid.UUID] = _fk_uuid("restaurante.id", ondelete="CASCADE")
+    nombre: Mapped[str] = mapped_column(String(40), nullable=False)
+    secreto_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    autorizado_en: Mapped[datetime] = _marca_tiempo()
+    ultimo_uso_en: Mapped[datetime] = _marca_tiempo()
+    ultima_persona_id: Mapped[uuid.UUID | None] = _uuid_nulo()
+    activo: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default=text("true")
+    )
+    baja_en: Mapped[datetime | None] = _marca_tiempo(nullable=True)
+    motivo_baja: Mapped[str | None] = mapped_column(String(20))
+
+    __table_args__ = (
+        _unico_con(),
+        _fk_compuesta("ultima_persona_id", "personal_restaurante", ondelete="SET NULL"),
+        CheckConstraint("length(btrim(nombre)) > 0", name="ck_aparato_nombre"),
+        CheckConstraint("secreto_hash ~ '^[0-9a-f]{64}$'", name="ck_aparato_secreto_hash"),
+        CheckConstraint(
+            "(activo = (baja_en IS NULL)) AND (activo = (motivo_baja IS NULL)) "
+            f"AND (motivo_baja IS NULL OR motivo_baja IN ({_lista_sql(MOTIVOS_BAJA_APARATO)}))",
+            name="ck_aparato_baja",
+        ),
+        Index("idx_aparato_restaurante", "restaurante_id"),
+        Index("idx_aparato_ultima_persona", "ultima_persona_id"),
+    )
+
+
+class CodigoAparato(Base):
+    """El código de un solo uso de un aparato sin autorizar (AC-41.1): su HMAC y el SHA-256 del
+    secreto que el aparato guarda en su cookie de espera. `aparato_anterior_id` es la
+    autorización que el aparato tenía al pedirlo (en cualquier restaurante, AC-41.12)."""
+
+    __tablename__ = "codigo_aparato"
+
+    id: Mapped[uuid.UUID] = _id_uuid()
+    restaurante_id: Mapped[uuid.UUID] = _fk_uuid("restaurante.id", ondelete="CASCADE")
+    codigo_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    secreto_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    ip_hash: Mapped[str | None] = mapped_column(String(64))
+    creado_en: Mapped[datetime] = _marca_tiempo()
+    vence_en: Mapped[datetime] = _marca_tiempo()
+    # La única referencia entre restaurantes del esquema, a propósito (AC-41.12).
+    aparato_anterior_id: Mapped[uuid.UUID | None] = _fk_uuid(
+        "aparato_personal.id", ondelete="SET NULL", nullable=True
+    )
+    aprobado_en: Mapped[datetime | None] = _marca_tiempo(nullable=True)
+    aparato_id: Mapped[uuid.UUID | None] = _uuid_nulo()
+    entregado_en: Mapped[datetime | None] = _marca_tiempo(nullable=True)
+
+    __table_args__ = (
+        _fk_compuesta("aparato_id", "aparato_personal", ondelete="SET NULL"),
+        CheckConstraint("codigo_hash ~ '^[0-9a-f]{64}$'", name="ck_codigo_aparato_codigo_hash"),
+        CheckConstraint("secreto_hash ~ '^[0-9a-f]{64}$'", name="ck_codigo_aparato_secreto_hash"),
+        CheckConstraint(
+            "ip_hash IS NULL OR ip_hash ~ '^[0-9a-f]{64}$'", name="ck_codigo_aparato_ip_hash"
+        ),
+        CheckConstraint("vence_en > creado_en", name="ck_codigo_aparato_vence"),
+        CheckConstraint(
+            "(aprobado_en IS NOT NULL OR entregado_en IS NULL) "
+            "AND (aprobado_en IS NULL OR aprobado_en >= creado_en)",
+            name="ck_codigo_aparato_pasos",
+        ),
+        Index("idx_codigo_aparato_restaurante", "restaurante_id"),
+        Index("idx_codigo_aparato_anterior", "aparato_anterior_id"),
+        Index("idx_codigo_aparato_aparato", "aparato_id"),
+        Index("idx_codigo_aparato_purga", "vence_en"),
+        Index(
+            "idx_codigo_aparato_pendiente",
+            "restaurante_id",
+            "codigo_hash",
+            postgresql_where=text("aprobado_en IS NULL"),
+        ),
     )

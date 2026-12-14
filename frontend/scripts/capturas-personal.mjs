@@ -8,7 +8,7 @@
  * Como `capturas-comensal.mjs`: levanta Vite con una página temporal (`captura-personal.html` + `src/captura-personal.tsx`,
  * que se borran al terminar) y usa Playwright. Genera: lista, mesa-armando (recordatorio de 30 min), mesa-cuentas
  * (cuentas cerradas con consumo, propina y total, solicitudes), hoja-validar, hoja-correcciones, hoja-pasar y
- * mesa-por-limpiar. **Falla** (código ≠ 0) si hay scroll horizontal o si un control tocable mide menos de 44 px de alto.
+ * mesa-por-limpiar, y (T-3.29) aparato (el aviso con el código y su QR) y aparato-limite (el tope de códigos esperando). **Falla** (código ≠ 0) si hay scroll horizontal o si un control tocable mide menos de 44 px de alto.
  */
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -44,10 +44,12 @@ import './compartido/base.css';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { AppPersonal } from './personal/Area';
+import { ErrorApi } from './compartido/http';
 import { crearServicioOpSimulado, idMesa } from './mocks/servicioOpSimulado';
 
 const p = new URLSearchParams(location.search).get('p') ?? 'lista';
-const op = crearServicioOpSimulado({ linea: { modo: 'normal' }, rol: 'capitan' });
+const op = crearServicioOpSimulado({ linea: { modo: 'normal' }, rol: 'capitan', aparato: p.startsWith('aparato') ? 'sin_autorizar' : 'autorizado' });
+if (p === 'aparato-limite') op.fallarSiguiente('pedirCodigoAparato', new ErrorApi(409, 'DEMASIADOS_CODIGOS', 'Hay muchos códigos esperando en este restaurante. Habla con el dueño: él puede descartarlos.'));
 op.abrirMesa(2, [
   { alias: 'Ana', orden: 'lista', consumo: 48000 },
   { alias: 'Ana', orden: 'armando', consumo: 14500, numeroAlias: 2 },
@@ -129,8 +131,16 @@ createRoot(document.getElementById('app')!).render(
       await pagina.getByRole('heading', { name: 'Mesa 4' }).waitFor();
       await pagina.getByText('Mesa 4: alguien quiere sentarse. Márcala limpia').waitFor();
     },
+    aparato: async () => {
+      await pagina.getByRole('img', { name: /^Código QR de / }).waitFor();
+      await pagina.getByText('Enséñaselo en persona.', { exact: false }).waitFor();
+    },
+    'aparato-limite': async () => {
+      await pagina.getByRole('alert').getByText('Habla con el dueño', { exact: false }).waitFor();
+      await pagina.getByRole('button', { name: 'Volver a intentar' }).waitFor();
+    },
   };
-  const url = { lista: 'lista', 'mesa-armando': 'mesa-2', 'mesa-cuentas': 'mesa-3', 'hoja-validar': 'hoja-validar', 'hoja-correcciones': 'hoja-corr', 'hoja-pasar': 'hoja-pasar', 'mesa-por-limpiar': 'mesa-4' };
+  const url = { lista: 'lista', 'mesa-armando': 'mesa-2', 'mesa-cuentas': 'mesa-3', 'hoja-validar': 'hoja-validar', 'hoja-correcciones': 'hoja-corr', 'hoja-pasar': 'hoja-pasar', 'mesa-por-limpiar': 'mesa-4', aparato: 'aparato', 'aparato-limite': 'aparato-limite' };
   for (const [ancho, alto] of [[375, 667], [820, 1180]]) {
     await pagina.setViewportSize({ width: ancho, height: alto });
     for (const [nombre, esperar] of Object.entries(pasos)) {

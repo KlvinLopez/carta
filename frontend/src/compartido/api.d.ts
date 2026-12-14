@@ -500,6 +500,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/op/aparatos/codigo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * ¿Ya aprobó el dueño este aparato? (cada 5 s, sólo con la pantalla visible)
+         * @description `pendiente` mientras el dueño no lo apruebe. Al aprobarse:
+         *     `autorizado`, con la cookie `carta_aparato` y sin la de espera (AC-41.2); se repite igual
+         *     durante 10 min tras la aprobación, por si la respuesta se perdió. Vencido, ya
+         *     entregado, sin cookie de espera o con el aparato ya dado de baja: 410 `CODIGO_VENCIDO`.
+         */
+        get: operations["consultar_codigo_api_v1_op_aparatos_codigo_get"];
+        put?: never;
+        /**
+         * Pedir un código para que el dueño autorice este aparato
+         * @description Un código de un solo uso que vence a los 10 min (AC-41.1), con la cookie de espera
+         *     `carta_aparato_codigo` (`HttpOnly; Secure; SameSite=Strict; Path=/api/v1/op`). Pedir otro
+         *     vence el anterior de este aparato. 404 si el restaurante no existe o está inactivo; 409
+         *     `APARATO_YA_AUTORIZADO` si este aparato ya opera ese restaurante; 409 `DEMASIADOS_CODIGOS`
+         *     con 3 códigos esperando desde la misma IP o 10 en el restaurante (AC-41.8: «habla con el
+         *     dueño»).
+         */
+        post: operations["pedir_codigo_api_v1_op_aparatos_codigo_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/op/entrar": {
         parameters: {
             query?: never;
@@ -519,6 +551,9 @@ export interface paths {
          *     404 si el restaurante no existe; 429 `DEMASIADOS_INTENTOS` con `Retry-After` tras 5 fallos
          *     en un minuto desde la misma dirección, con demasiados fallos en el restaurante o con la
          *     persona bloqueada (bloqueo progresivo), sin comprobar el PIN.
+         *
+         *     Sólo desde un aparato autorizado **para este restaurante** (T-3.27, AC-41.3, AC-41.9): si
+         *     no, el 403 `APARATO_NO_AUTORIZADO` sin tocar la persona (ni el PIN, ni sus intentos).
          */
         post: operations["entrar_api_v1_op_entrar_post"];
         delete?: never;
@@ -536,8 +571,9 @@ export interface paths {
         };
         /**
          * Nombres activos para la pantalla de entrada (sin PIN)
-         * @description Los nombres del personal activo para elegir antes del PIN (AC-26.1). 404 si el
-         *     restaurante no existe o está inactivo.
+         * @description Los nombres del personal activo para elegir antes del PIN (AC-26.1), sólo en un aparato
+         *     autorizado para **este** restaurante (AC-41.3, AC-41.9; enmienda de AC-26.1): si no, el 403
+         *     `APARATO_NO_AUTORIZADO`, también si el `slug` no existe.
          */
         get: operations["personal_del_restaurante_api_v1_op_personal__slug__get"];
         put?: never;
@@ -560,7 +596,8 @@ export interface paths {
         /**
          * Salir
          * @description Borra la cookie de este aparato. Para revocar todas las de una persona, el operador la
-         *     da de baja o le reasigna el PIN (AC-26.3).
+         *     da de baja o le reasigna el PIN (AC-26.3). Desde un aparato autorizado para el restaurante
+         *     de la cookie (T-3.27): si no, el 403 del aparato, como toda ruta de `/op`.
          */
         post: operations["salir_api_v1_op_salir_post"];
         delete?: never;
@@ -1542,6 +1579,99 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/restaurantes/{rid}/aparatos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Listar Aparatos
+         * @description Los aparatos autorizados y vigentes, por nombre (AC-41.6). Los vencidos (3 días sin
+         *     usarse, AC-41.11), los dados de baja y los que se autorizaron en otro restaurante
+         *     (AC-41.12) ya no salen; su registro se conserva.
+         */
+        get: operations["listar_aparatos_api_v1_admin_restaurantes__rid__aparatos_get"];
+        put?: never;
+        /**
+         * Aprobar Aparato
+         * @description Autoriza el aparato que muestra ese código y le pone nombre (AC-41.2). 409
+         *     `CODIGO_NO_VALIDO` si venció, ya se usó o no es de este restaurante, sin decir cuál
+         *     (AC-41.7); 409 `DEMASIADOS_APARATOS` con 20 autorizados (AC-41.8). Si el aparato estaba
+         *     autorizado en otro restaurante, allí deja de estarlo (AC-41.12).
+         */
+        post: operations["aprobar_aparato_api_v1_admin_restaurantes__rid__aparatos_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/restaurantes/{rid}/aparatos/{aparato_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Renombrar Aparato
+         * @description Cambia el nombre (AC-41.6). 404 si no es de este restaurante o ya no está autorizado.
+         */
+        patch: operations["renombrar_aparato_api_v1_admin_restaurantes__rid__aparatos__aparato_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/admin/restaurantes/{rid}/aparatos/{aparato_id}/baja": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Dar De Baja Aparato
+         * @description Baja definitiva (AC-41.5): quien esté dentro sale en su siguiente petición, aviso o
+         *     latido, y lo hecho desde el aparato conserva su autor. El registro se conserva (regla dura
+         *     9). 404 si no es de este restaurante o ya no estaba autorizado.
+         */
+        post: operations["dar_de_baja_aparato_api_v1_admin_restaurantes__rid__aparatos__aparato_id__baja_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/restaurantes/{rid}/aparatos/codigos/descartar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Descartar Codigos
+         * @description Vence todos los códigos que esperan aprobación (`pendientes` de la lista): si alguien
+         *     llenó los pendientes, el dueño los descarta y vuelve a autorizar. El aparato que esperaba
+         *     recibe 410 y pide uno nuevo. 404 para quien no es el propietario.
+         */
+        post: operations["descartar_codigos_api_v1_admin_restaurantes__rid__aparatos_codigos_descartar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/restaurantes/{rid}/mesas-vivo": {
         parameters: {
             query?: never;
@@ -2109,6 +2239,70 @@ export interface components {
             recordatorio_min: number;
         };
         /**
+         * AparatoRespuesta
+         * @description Un aparato autorizado (AC-41.6): cuándo se autorizó, cuándo se usó por última vez, quién
+         *     entró por última vez y cuándo vence si no se usa (3 días sin usarse, AC-41.11).
+         */
+        AparatoRespuesta: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Nombre */
+            nombre: string;
+            /**
+             * Autorizado En
+             * Format: date-time
+             */
+            autorizado_en: string;
+            /**
+             * Ultimo Uso En
+             * Format: date-time
+             */
+            ultimo_uso_en: string;
+            /**
+             * Vence En
+             * Format: date-time
+             */
+            vence_en: string;
+            ultima_persona?: components["schemas"]["PersonaDelAparato"] | null;
+        };
+        /** AparatosRespuesta */
+        AparatosRespuesta: {
+            /** Aparatos */
+            aparatos: components["schemas"]["AparatoRespuesta"][];
+            /**
+             * Maximo
+             * @description Tope de aparatos autorizados (AC-41.8).
+             * @example 20
+             */
+            maximo: number;
+            /**
+             * Pendientes
+             * @description Códigos que esperan aprobación; con alguno, el panel ofrece descartarlos (`POST .../aparatos/codigos/descartar`).
+             * @example 0
+             */
+            pendientes: number;
+        };
+        /**
+         * AprobarAparato
+         * @description `POST /admin/restaurantes/{rid}/aparatos`: el código que muestra el aparato (con o sin
+         *     guion, sin distinguir mayúsculas) y el nombre que le pone el dueño.
+         */
+        AprobarAparato: {
+            /**
+             * Codigo
+             * @example K7QM-3XRA
+             */
+            codigo: string;
+            /**
+             * Nombre
+             * @example Tablet de la barra
+             */
+            nombre: string;
+        };
+        /**
          * Autor
          * @description Quién hizo un paso. `nombre` sólo para el personal o el operador (p. ej. «Marisol»):
          *     nunca el alias del comensal.
@@ -2270,6 +2464,28 @@ export interface components {
             propina_centavos?: number | null;
             /** Pendientes */
             pendientes?: ("confirmar" | "descartar") | null;
+        };
+        /**
+         * CodigoAparatoRespuesta
+         * @description El código para mostrar (y su QR, que arma la pantalla). Vence en `vence_en`; pregunta
+         *     cada `consulta_cada_s` segundos mientras la pantalla se ve.
+         */
+        CodigoAparatoRespuesta: {
+            /**
+             * Codigo
+             * @example K7QM-3XRA
+             */
+            codigo: string;
+            /**
+             * Vence En
+             * Format: date-time
+             */
+            vence_en: string;
+            /**
+             * Consulta Cada S
+             * @example 5
+             */
+            consulta_cada_s: number;
         };
         /**
          * ComandaDeSesion
@@ -2559,6 +2775,23 @@ export interface components {
             error: components["schemas"]["DetalleError"];
         };
         /**
+         * EstadoCodigoAparato
+         * @description `GET /op/aparatos/codigo`: `pendiente` hasta que el dueño lo apruebe; `autorizado`, con la
+         *     cookie del aparato en la respuesta y el restaurante para ir a su entrada (se repite igual
+         *     durante 10 min tras la aprobación, por si la respuesta se perdió).
+         *     Vencido, usado o sin cookie de espera: 410 `CODIGO_VENCIDO` (pide uno nuevo).
+         */
+        EstadoCodigoAparato: {
+            /**
+             * Estado
+             * @enum {string}
+             */
+            estado: "pendiente" | "autorizado";
+            /** Vence En */
+            vence_en?: string | null;
+            restaurante?: components["schemas"]["RestauranteDelAparato"] | null;
+        };
+        /**
          * EstadoImportacion
          * @enum {string}
          */
@@ -2600,7 +2833,7 @@ export interface components {
              * Motivo
              * @enum {string}
              */
-            motivo: "reemplazada" | "retirado" | "sesion_cerrada" | "pase_vencido" | "persona_inactiva" | "sesion_revocada" | "restaurante_inactivo" | "acceso_revocado";
+            motivo: "reemplazada" | "retirado" | "sesion_cerrada" | "pase_vencido" | "persona_inactiva" | "sesion_revocada" | "restaurante_inactivo" | "acceso_revocado" | "aparato_no_autorizado";
         };
         /** Hola */
         Hola: {
@@ -3349,6 +3582,27 @@ export interface components {
              */
             destino_miembro_id: string;
         };
+        /**
+         * PedirCodigoAparato
+         * @description `POST /op/aparatos/codigo`: el restaurante cuya entrada del personal abrió el aparato.
+         */
+        PedirCodigoAparato: {
+            /**
+             * Slug
+             * @example la-ceiba
+             */
+            slug: string;
+        };
+        /** PersonaDelAparato */
+        PersonaDelAparato: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Nombre */
+            nombre: string;
+        };
         /** PersonaOp */
         PersonaOp: {
             /**
@@ -3791,6 +4045,14 @@ export interface components {
              */
             propina_centavos: number;
         };
+        /** RenombrarAparato */
+        RenombrarAparato: {
+            /**
+             * Nombre
+             * @example Teléfono de Marisol
+             */
+            nombre: string;
+        };
         /**
          * Reordenar
          * @description Cuerpo de `POST .../reordenar`: los ids en el orden nuevo, sin repetir. Un campo
@@ -3897,6 +4159,13 @@ export interface components {
              * @example vino
              */
             tema: string;
+        };
+        /** RestauranteDelAparato */
+        RestauranteDelAparato: {
+            /** Nombre */
+            nombre: string;
+            /** Slug */
+            slug: string;
         };
         /** RestauranteOp */
         RestauranteOp: {
@@ -6278,6 +6547,140 @@ export interface operations {
             };
         };
     };
+    consultar_codigo_api_v1_op_aparatos_codigo_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EstadoCodigoAparato"];
+                };
+            };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description La sesión de la mesa ya se cerró (`SESION_CERRADA`): vuelve a escanear el QR */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+        };
+    };
+    pedir_codigo_api_v1_op_aparatos_codigo_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PedirCodigoAparato"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodigoAparatoRespuesta"];
+                };
+            };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description No existe o no es de tu restaurante (nunca 403, AC-15.3) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Choca con el estado actual */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+        };
+    };
     entrar_api_v1_op_entrar_post: {
         parameters: {
             query?: never;
@@ -6365,6 +6768,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PersonalDelRestaurante"];
+                };
+            };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
             /** @description No existe o no es de tu restaurante (nunca 403, AC-15.3) */
@@ -10251,6 +10663,266 @@ export interface operations {
                 "application/json": components["schemas"]["PinNuevo"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Falta la credencial o expiró */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description No existe o no es de tu restaurante (nunca 403, AC-15.3) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+        };
+    };
+    listar_aparatos_api_v1_admin_restaurantes__rid__aparatos_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AparatosRespuesta"];
+                };
+            };
+            /** @description Falta la credencial o expiró */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description No existe o no es de tu restaurante (nunca 403, AC-15.3) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+        };
+    };
+    aprobar_aparato_api_v1_admin_restaurantes__rid__aparatos_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AprobarAparato"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AparatoRespuesta"];
+                };
+            };
+            /** @description Falta la credencial o expiró */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description No existe o no es de tu restaurante (nunca 403, AC-15.3) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Choca con el estado actual */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+        };
+    };
+    renombrar_aparato_api_v1_admin_restaurantes__rid__aparatos__aparato_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                aparato_id: string;
+                rid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RenombrarAparato"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AparatoRespuesta"];
+                };
+            };
+            /** @description Falta la credencial o expiró */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description No existe o no es de tu restaurante (nunca 403, AC-15.3) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+        };
+    };
+    dar_de_baja_aparato_api_v1_admin_restaurantes__rid__aparatos__aparato_id__baja_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                aparato_id: string;
+                rid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Falta la credencial o expiró */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description No existe o no es de tu restaurante (nunca 403, AC-15.3) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+        };
+    };
+    descartar_codigos_api_v1_admin_restaurantes__rid__aparatos_codigos_descartar_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             204: {

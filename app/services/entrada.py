@@ -112,7 +112,7 @@ from app.db.models import (
     SolicitudEntrada,
 )
 from app.schemas.horario import DiaSemana, Horario
-from app.services import estado_mesa, mesas, orden
+from app.services import aparatos, estado_mesa, mesas, orden
 from app.services import sesion as servicio_sesion
 from app.services.llamadas import MOTIVO_MESA_POR_LIMPIAR
 from app.services.marcas import nueva_marca
@@ -998,10 +998,15 @@ class AutorPersonal:
 
     personal_id: UUID | None = None
     usuario_id: UUID | None = None
+    # El aparato autorizado desde el que actúa la persona (T-3.27, ADR-019); el operador no
+    # usa aparato (opera desde su panel).
+    aparato_id: UUID | None = None
 
     def __post_init__(self) -> None:
         if (self.personal_id is None) == (self.usuario_id is None):
             raise ValueError("Un autor es una persona del personal o un operador, no ambos.")
+        if self.aparato_id is not None and self.personal_id is None:
+            raise ValueError("Sólo el personal actúa desde un aparato.")
 
     @property
     def tipo(self) -> Literal["personal", "operador"]:
@@ -1012,7 +1017,15 @@ async def autor_activo(sesion: AsyncSession, restaurante_id: UUID, autor: AutorP
     """¿Quien actúa sigue siendo personal activo u operador activo de este restaurante? Toda
     acción del personal lo vuelve a preguntar **después** de tomar su candado (ronda de revisión
     de T-3.11, C1; nota 11 de la maestra en T-3.25): si la dieron de baja mientras su petición
-    esperaba, nada queda a su nombre y la acción da 404. Lo comparte `ciclo._del_personal`."""
+    esperaba, nada queda a su nombre y la acción da 404. Lo comparte `ciclo._del_personal`.
+
+    Desde T-3.27 pregunta también por su **aparato**: si lo dieron de baja (o venció) mientras
+    la petición esperaba, lanza el mismo `aparatos.rechazo()` que la entrada de `/op` y no queda
+    nada hecho (nota 11 de la maestra)."""
+    if autor.aparato_id is not None and not await aparatos.autorizacion_vigente(
+        sesion, autor.aparato_id, restaurante_id
+    ):
+        raise aparatos.rechazo()
     if autor.personal_id is not None:
         consulta = select(PersonalRestaurante.id).where(
             PersonalRestaurante.id == autor.personal_id,

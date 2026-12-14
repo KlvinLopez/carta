@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * Capturas de Mesas, Personal y Ajustes (T-1.13) contra los servicios simulados, a 390×844 y
- * 1280×800 con deviceScaleFactor 2. No es parte de la CI.
+ * Capturas de Mesas, Personal y Ajustes (T-1.13) contra los servicios simulados, a 375×667 y
+ * 1440×900 con deviceScaleFactor 2. No es parte de la CI.
  *
  *   node frontend/scripts/capturas-admin.mjs [carpeta-de-salida]
  *
@@ -41,11 +41,18 @@ import { Pantalla } from './compartido/pantalla/Pantalla';
 import { crearServicioAjustesSimulado, restauranteSemilla } from './mocks/servicioAjustesSimulado';
 import { crearServicioMesasSimulado } from './mocks/servicioMesasSimulado';
 import { crearServicioPersonalSimulado } from './mocks/servicioPersonalSimulado';
+import { crearServicioAparatosSimulado } from './mocks/servicioAparatosSimulado';
 
 const pantalla = new URLSearchParams(location.search).get('p');
 const r = restauranteSemilla;
 const vista =
-  pantalla === 'personal' ? (
+  pantalla === 'aparatos' ? (
+    <PantallaPersonalConServicio
+      servicio={crearServicioPersonalSimulado().servicio}
+      servicioAparatos={crearServicioAparatosSimulado({ pendientes: 2 }).servicio}
+      restaurante={r}
+    />
+  ) : pantalla === 'personal' ? (
     <PantallaPersonalConServicio servicio={crearServicioPersonalSimulado().servicio} restaurante={r} />
   ) : pantalla === 'ajustes' ? (
     <PantallaAjustesConServicio servicio={crearServicioAjustesSimulado().servicio} restaurante={r} alGuardar={() => {}} />
@@ -64,7 +71,7 @@ await servidor.listen();
 const origen = `http://127.0.0.1:${servidor.httpServer.address().port}`;
 const navegador = await chromium.launch();
 try {
-  for (const [nombre, ancho, alto] of [['movil', 390, 844], ['escritorio', 1280, 800]]) {
+  for (const [nombre, ancho, alto] of [['movil', 375, 667], ['escritorio', 1440, 900]]) {
     const ctx = await navegador.newContext({ viewport: { width: ancho, height: alto }, deviceScaleFactor: 2 });
     const p = await ctx.newPage();
     p.on('console', (m) => m.type() === 'error' && console.error('consola:', m.text()));
@@ -101,6 +108,34 @@ try {
     await p.keyboard.press('Escape');
     await p.getByRole('button', { name: /Dados de baja/ }).click();
     await guardar('personal-bajas');
+
+    // Aparatos autorizados (T-3.28): sin scroll horizontal y con controles de 44 px o más, también en las hojas.
+    const revisar = async (donde) => {
+      const ancho = await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      if (ancho > 0) throw new Error(`Aparatos: scroll horizontal de ${ancho} px (${nombre}, ${donde})`);
+      const chicos = await p.locator('section[aria-label="Aparatos autorizados"] button, [role=dialog] button, [role=dialog] input').evaluateAll((els) =>
+        els.map((el) => [el.getAttribute('aria-label') || el.textContent?.trim().slice(0, 30), el.getBoundingClientRect().height]).filter(([, alto]) => alto > 0 && alto < 44),
+      );
+      if (chicos.length > 0) throw new Error(`Aparatos: controles menores de 44 px (${nombre}, ${donde}): ${JSON.stringify(chicos)}`);
+    };
+    await p.goto(`${origen}/captura-admin.html?p=aparatos`);
+    await p.getByRole('heading', { name: 'Tablet de la barra' }).waitFor();
+    await reposo();
+    await revisar('lista');
+    await guardar('aparatos-lista', true);
+    await p.getByRole('button', { name: 'Autorizar un aparato' }).click();
+    await p.getByRole('dialog').waitFor();
+    await p.getByLabel('Código del aparato').fill('K7QM-3XRA');
+    await reposo();
+    await revisar('autorizar');
+    await guardar('aparatos-autorizar');
+    await p.keyboard.press('Escape');
+    await p.getByRole('button', { name: 'Dar de baja Tablet de la barra' }).click();
+    await p.getByRole('dialog').waitFor();
+    await reposo();
+    await revisar('baja');
+    await guardar('aparatos-baja');
+    await p.keyboard.press('Escape');
 
     await p.goto(`${origen}/captura-admin.html?p=ajustes`);
     await p.getByRole('heading', { name: 'Tu restaurante' }).waitFor();

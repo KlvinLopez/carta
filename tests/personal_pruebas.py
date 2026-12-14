@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.seguridad import COOKIE_PERSONAL, CredencialPersonal, emitir_token_personal
 from app.db import async_session
 from app.db.models import PersonalRestaurante
+from tests.aparato_pruebas import aparatos_de_prueba, galleta
 
 
 def con_cookie_personal(token: str) -> dict[str, str]:
@@ -32,8 +33,11 @@ async def token_de(
 
 
 async def cabecera_de(sesion: AsyncSession, persona: PersonalRestaurante) -> dict[str, str]:
-    """`Cookie` del personal para el `cliente` de la prueba."""
-    return con_cookie_personal(await token_de(sesion, persona))
+    """`Cookie` del personal para el `cliente` de la prueba, con la de un aparato autorizado de
+    su restaurante (T-3.27, `tests/aparato_pruebas.py`)."""
+    token = await token_de(sesion, persona)
+    aparato = await aparatos_de_prueba.de(sesion, persona.restaurante_id)
+    return {"Cookie": f"{COOKIE_PERSONAL}={token}; {galleta(aparato)}"}
 
 
 async def alguien_espera_un_candado(plazo: float = 5.0) -> None:
