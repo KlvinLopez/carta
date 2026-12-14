@@ -120,6 +120,50 @@ describe('lecturas ordenadas con las escrituras', () => {
   });
 });
 
+describe('una relectura que vuelve tarde (sin escrituras de por medio)', () => {
+  /** El 409 DEMASIADOS_APARATOS dispara una relectura sin que haya una escritura que la marque como vieja. */
+  async function conRelecturaRetenida() {
+    const simA = crearServicioAparatosSimulado({ aparatos: [aparatoDe(1, { nombre: 'Del restaurante A' })] });
+    const simB = crearServicioAparatosSimulado({ aparatos: [aparatoDe(2, { nombre: 'Del restaurante B' })] });
+    let soltar: () => void = () => undefined;
+    let tardias = 0;
+    const servicio: ServicioAparatos = {
+      ...simA.servicio,
+      async listar(rid, signal) {
+        if (rid === RID_B) return simB.servicio.listar(rid, signal);
+        if (tardias++ === 0) return simA.servicio.listar(rid, signal); // la carga inicial
+        const foto = await simA.servicio.listar(rid, signal);
+        return new Promise<AparatosLista>((r) => (soltar = () => r(foto)));
+      },
+      aprobar: async () => {
+        throw new ErrorApi(409, 'DEMASIADOS_APARATOS', 'Ya tienes 20 aparatos autorizados.');
+      },
+    };
+    const hook = renderHook(({ rid }) => useAparatos(servicio, rid), { initialProps: { rid: RID_A } });
+    await waitFor(() => expect(hook.result.current.estado.tipo).toBe('listo'));
+    await act(async () => {
+      await hook.result.current.aprobar({ codigo: 'K7QM3XRA', nombre: 'X' }).catch(() => undefined);
+    });
+    return { ...hook, soltar: () => soltar() };
+  }
+
+  it('tras cambiar de restaurante, la respuesta tardía de A no se pinta en B', async () => {
+    const { result, rerender, soltar } = await conRelecturaRetenida();
+    rerender({ rid: RID_B });
+    await waitFor(() => expect(result.current.aparatos.map((a) => a.nombre)).toEqual(['Del restaurante B']));
+    await act(async () => soltar());
+    expect(result.current.aparatos.map((a) => a.nombre)).toEqual(['Del restaurante B']);
+  });
+
+  it('tras desmontar, la respuesta tardía no escribe estado ni lanza', async () => {
+    const mal = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { unmount, soltar } = await conRelecturaRetenida();
+    unmount();
+    await act(async () => soltar());
+    expect(mal).not.toHaveBeenCalled();
+  });
+});
+
 describe('el aparato ya no estaba autorizado (404)', () => {
   it('renombrar: sale de la lista, se cierra la hoja y queda un aviso, sin petición de más', async () => {
     const { u, sim } = montarAparatos();
