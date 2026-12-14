@@ -7,6 +7,8 @@ import { EstadoVacio } from '../armazon/EstadoVacio';
 import { useRestauranteActivo, type Restaurante } from '../armazon/RestauranteActivo';
 import c from '../gestion/Gestion.module.css';
 import { LimiteGestion } from '../gestion/LimiteGestion';
+import { crearServicioAparatos, type ServicioAparatos } from './aparatos';
+import { SeccionAparatos } from './SeccionAparatos';
 import { HojaAlta, HojaBajaPersona, HojaEditar, HojaPin } from './HojaPersona';
 import { crearServicioPersonal, TOPES_PERSONAL, type Personal, type ServicioPersonal } from './servicio';
 import { usePersonal } from './usePersonal';
@@ -73,9 +75,12 @@ function FilaPersona({
 
 export function PantallaPersonalConServicio({
   servicio,
+  servicioAparatos,
   restaurante,
 }: {
   servicio: ServicioPersonal;
+  /** Sin él no hay sección de aparatos (las pruebas de personal no la necesitan). */
+  servicioAparatos?: ServicioAparatos;
   restaurante: Restaurante;
 }) {
   const p = usePersonal(servicio, restaurante.id);
@@ -211,6 +216,8 @@ export function PantallaPersonalConServicio({
         </div>
       )}
 
+      {servicioAparatos && <SeccionAparatos servicio={servicioAparatos} rid={restaurante.id} />}
+
       {hoja?.tipo === 'alta' && <HojaAlta alCrear={p.crear} alCerrar={() => setHoja(null)} />}
       {hoja?.tipo === 'editar' && enHoja && (
         <HojaEditar persona={enHoja} alGuardar={(cambios) => p.cambiar(enHoja.id, cambios)} alCerrar={() => setHoja(null)} />
@@ -244,10 +251,11 @@ export default function PantallaPersonal() {
   const { api } = useSesion();
   const { activo } = useRestauranteActivo();
   const servicio = useMemo(() => crearServicioPersonal(api), [api]);
+  const servicioAparatos = useMemo(() => crearServicioAparatos(api), [api]);
   if (!activo) return null;
   return (
     <LimiteGestion key={activo.id} nombre="tu equipo">
-      <PantallaPersonalConServicio servicio={servicio} restaurante={activo} />
+      <PantallaPersonalConServicio servicio={servicio} servicioAparatos={servicioAparatos} restaurante={activo} />
     </LimiteGestion>
   );
 }
