@@ -29,3 +29,20 @@ Aquí se registran los criterios de aceptación que se comprueban **a mano** (no
 ## «El iPhone y el aparato autorizado» (AC-41.2, supuesto del ADR-019) — T-3.29
 
 **Pendiente, no ejecutado** (paso manual de Calvin; necesita T-3.27 a T-3.29 en staging). Con la app del personal **añadida a la pantalla de inicio** del iPhone: (1) abrir `/staff/<slug>`: debe verse el aviso «Este aparato no está autorizado» con un código y su QR, sin nombres ni teclado; (2) en el panel del dueño (T-3.28), aprobar el código con el nombre «iPhone de Calvin»: el iPhone debe pasar solo a la lista de nombres, en ≤ 10 s; (3) cerrar la app y volver a abrirla **desde el icono de la pantalla de inicio** (y también desde Safari): la autorización debe valer en las dos (supuesto del ADR-019: la cookie del aparato se comparte entre Safari y la app añadida; si no, el aparato pide un código por cada una); (4) dar de baja «iPhone de Calvin» desde el panel con la persona dentro: el teléfono debe volver al aviso en su siguiente petición o latido. Se anotan fecha, versión de iOS y qué pasó en cada paso, con las dos formas de abrir la app en el (3).
+
+## «Mesa real de punta a punta» — T-3.18
+
+**Pendiente, no ejecutado** (paso manual de Calvin con teléfonos reales; es la dependencia de staging de T-3.18: hasta que esté hecho y anotado, el cierre de 3 h sigue siendo el amparo en `master` y el PR de T-3.18 no se abre). **El teléfono del mesero debe estar autorizado antes de empezar**, en Personal → Aparatos autorizados del panel (T-3.27 a T-3.29). En staging, con La Ceiba de la semilla: (1) tres teléfonos escanean la mesa 7; (2) piden dos rondas; (3) cada uno cierra su cuenta (uno con propina); (4) el mesero valida los tres pagos desde su teléfono; (5) el mesero marca la mesa limpia; (6) un cuarto teléfono escanea después y entra a una sesión nueva sin ver nada del grupo anterior. Se anotan fecha, quién lo hizo y las horas de cada paso que guardó el sistema.
+
+| Dato | Anotado |
+|---|---|
+| Fecha | |
+| Quién lo hizo | |
+| Aparato del mesero autorizado (nombre en el panel) | |
+| Hora del paso 1 (escaneo) | |
+| Hora del paso 2 (segunda ronda enviada) | |
+| Hora del paso 3 (cuentas cerradas) | |
+| Hora del paso 4 (tres pagos validados) | |
+| Hora del paso 5 (mesa limpia) | |
+| Hora del paso 6 (cuarto teléfono, sesión nueva) | |
+| Resultado | |

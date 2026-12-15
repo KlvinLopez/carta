@@ -7,8 +7,6 @@ personal es una persona de la fábrica; las rutas del personal son de T-3.11.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
-
 import pytest
 from httpx import AsyncClient
 from sqlalchemy import func, select, text
@@ -521,6 +519,7 @@ async def test_beto_se_fue_sin_pagar_y_liberar_exige_el_permiso(
     assert [c.estado.value for c in await comandas_de(sesion, m7.sesion_id)] == ["servida"]
 
 
+# Notas del brief: estados vivos, retirados y sesiones huérfanas
 # ---------------------------------------------------------------------------
 # Notas del brief: estados vivos, retirados, inactividad
 # ---------------------------------------------------------------------------
@@ -557,15 +556,15 @@ async def test_un_retirado_ya_no_lee_la_mesa_ni_su_cuenta(
     assert (await cliente.get(f"{P}/sesion", headers=con_token(ana))).status_code == 200
 
 
-async def test_la_inactividad_no_cierra_una_mesa_con_la_cuenta_cerrada(
+async def test_la_limpieza_no_cierra_una_mesa_viva_y_cierra_las_ordenes_de_una_huerfana(
     sesion: AsyncSession, mesa: Mesa, platillo: Platillo
 ) -> None:
-    """Nota de T-3.3: sólo las mesas abiertas; y cierra sus órdenes que se arman sin ítems."""
+    """Sin reloj (T-3.18): una mesa con la cuenta cerrada sigue viva; una mesa dada de baja se
+    cierra y sus órdenes que se arman quedan `cerradas` sin ítems."""
     pid = platillo.id
     ana = await comensal(sesion, mesa)
     await ciclo.cerrar_mi_cuenta(sesion, ana)
-    luego = datetime.now(UTC) + timedelta(hours=4)
-    assert ana.sesion_id not in await servicio_sesion.cerrar_inactivas(sesion, ahora=luego)
+    assert ana.sesion_id not in await servicio_sesion.cerrar_huerfanas(sesion)
     assert (await grupal(sesion, ana.sesion_id)).estado == "cuenta_cerrada"
     # Una mesa abierta con una orden a medias: se cierra y la orden queda `cerrada` sin ítems.
     await sesion.execute(
@@ -575,7 +574,9 @@ async def test_la_inactividad_no_cierra_una_mesa_con_la_cuenta_cerrada(
     await sesion.commit()
     beto = await comensal(sesion, mesa)
     await orden.agregar(sesion, beto, pid)
-    assert beto.sesion_id in await servicio_sesion.cerrar_inactivas(sesion, ahora=luego)
+    await sesion.execute(text("UPDATE mesa SET activa = false WHERE id = :m"), {"m": mesa.id})
+    await sesion.commit()
+    assert beto.sesion_id in await servicio_sesion.cerrar_huerfanas(sesion)
     fila = await sesion.scalar(
         select(OrdenPersonal)
         .where(OrdenPersonal.miembro_id == beto.miembro_id)

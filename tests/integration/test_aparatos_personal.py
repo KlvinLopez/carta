@@ -1567,14 +1567,14 @@ async def test_el_ciclo_da_de_baja_lo_que_nadie_recogio(
     restaurante: Restaurante,
     fabrica_sesion: Any,
 ) -> None:
-    """Verificación 4: una vuelta de `CierreInactivas` llama a la baja automática."""
+    """Verificación 4: una vuelta de `TrabajoPeriodico` llama a la baja automática."""
     from app.services import sesion as servicio_sesion
 
     dueno = await _dueno(sesion, restaurante)
     pedido, _ = await _pedir_codigo(cliente, restaurante.slug)
     aprobado = await _aprobar(cliente, restaurante, dueno, pedido.json()["codigo"], "Barra")
     await _aprobado_hace(sesion, restaurante.id, 11)
-    await servicio_sesion.CierreInactivas(fabrica_sesion).ciclo()
+    await servicio_sesion.TrabajoPeriodico(fabrica_sesion).ciclo()
     fila = await sesion.get(AparatoPersonal, UUID(aprobado.json()["id"]), populate_existing=True)
     assert fila is not None
     assert (fila.activo, fila.motivo_baja) == (False, "sin_recoger")

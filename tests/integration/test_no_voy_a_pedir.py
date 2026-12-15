@@ -456,7 +456,7 @@ async def test_confirmar_tras_no_voy_a_pedir_devuelve_la_orden_sin_cambios(
 async def test_al_terminar_la_sesion_las_ordenes_vacias_confirmadas_se_cierran(
     sesion: AsyncSession, mesa: Mesa
 ) -> None:
-    """Revisión B1, cierre en lote (`_terminar`, la inactividad): `cerrar_ordenes_armando`
+    """Revisión B1, cierre en lote (`_terminar`, las sesiones huérfanas): `cerrar_ordenes_armando`
     también cierra las confirmadas sin ítems vigentes."""
     ana, beto = [await comensal(sesion, mesa) for _ in range(2)]
     for invitado in (ana, beto):
