@@ -24,7 +24,26 @@ Aquí se registran los criterios de aceptación que se comprueban **a mano** (no
 
 ## «Tres teléfonos y un iPhone» (AC-40.10, verificación 7 del ADR-018) — T-3.5
 
-**Pendiente, no ejecutado.** Necesita T-3.4 y T-3.6 en staging (la línea del personal y su pantalla). Pasos en el brief de T-3.5 (`docs/plan/04_Fases_y_Tareas.md`): mesa 7 de La Ceiba con tres teléfonos (el iPhone de Calvin y un Android) y un mesero en primer plano; (1) uno agrega un ítem y los otros dos lo ven en ≤ 1 s, con video a 60 cuadros; (2) los tres confirman y el mesero oye la comanda en ≤ 1 s; (3) el iPhone se bloquea 5 min y, al desbloquearlo, la pantalla está al día en ≤ 3 s. Se anotan fecha, aparatos y los tres tiempos.
+**Pendiente, no ejecutado. Es la prueba manual que falta para cerrar la Fase 3:** Calvin la hace con la siguiente sesión maestra (lo pidió el 15 de diciembre de 2026, 04 §11). T-3.4 y T-3.6 ya están en staging. Se hace en una mesa de un restaurante de pruebas de Calvin en staging (La Ceiba, la de la semilla, no existe ahí), con tres teléfonos (el iPhone de Calvin y al menos un Android) y un mesero con la app en primer plano en un aparato autorizado. La misma corrida lleva lo que la «Mesa real de punta a punta» del 15 de diciembre no tuvo: un tercer comensal y una segunda ronda en la misma sesión.
+
+**Pasos** (los tres primeros son los del brief de T-3.5, `docs/plan/04_Fases_y_Tareas.md`): (1) uno agrega un ítem y los otros dos lo ven en ≤ 1 s, con video a 60 cuadros por segundo de las dos pantallas; (2) los tres confirman y el mesero oye la comanda en ≤ 1 s; (3) el iPhone se bloquea 5 min mientras otro agrega algo y, al desbloquearlo, la pantalla está al día en ≤ 3 s; (4) con la primera ronda servida, los tres piden una segunda ronda en la misma sesión; (5) cada uno cierra su cuenta, el mesero valida los tres pagos y marca la mesa limpia. Se anotan la fecha, los aparatos (modelo, sistema y navegador), el nombre del aparato del mesero en el panel y los tres tiempos.
+
+**El contador «N de M listos», en la misma corrida.** Es el hallazgo de Calvin del 15 de diciembre (04 §11, fila «Maestra (hallazgo de la mesa real…)», que trae la causa leída en el código). En cada momento de la tabla se anota **lo que dice el contador, tal cual se ve**, en el teléfono de un comensal (hoja «Mi orden») y en la app del mesero (tarjeta de la lista y detalle de la mesa). Con la tabla llena Calvin responde a la propuesta de esa fila: «N de M listos» sólo mientras se arma una ronda; con la ronda enviada, el estado de la ronda; al cobrar, cuántos pagaron.
+
+| Momento | Comensal (hoja «Mi orden») | Mesero (lista) | Mesero (detalle) |
+|---|---|---|---|
+| Los tres armando, nadie ha confirmado | | | |
+| Uno confirmó | | | |
+| Dos confirmaron | | | |
+| Los tres confirmaron y la ronda salió | | | |
+| Comanda atendida (en cocina) | | | |
+| Comanda servida | | | |
+| Segunda ronda: uno confirmó | | | |
+| Segunda ronda enviada | | | |
+| Una cuenta cerrada | | | |
+| Las tres cuentas cerradas | | | |
+| Un pago validado | | | |
+| Los tres pagos validados | | | |
 
 ## «El iPhone y el aparato autorizado» (AC-41.2, supuesto del ADR-019) — T-3.29
 
