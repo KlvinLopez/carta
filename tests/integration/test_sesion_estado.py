@@ -1,5 +1,5 @@
-"""T-2.1: `GET /p/sesion` (AC-02.3) con ETag en memoria (02 §6) y cierre por inactividad
-de 3 h (AC-02.4)."""
+"""T-2.1: `GET /p/sesion` (AC-02.3) con ETag en memoria (02 §6) y, desde T-3.18, el cierre de
+las sesiones huérfanas (sin reloj: AC-30.2)."""
 
 from __future__ import annotations
 
@@ -309,95 +309,14 @@ def test_coincide_etag(cabecera: str | None, coincide: bool) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Cierre por inactividad (AC-02.4)
+# Sesiones huérfanas (mesa de baja): sin reloj, AC-30.2
 # ---------------------------------------------------------------------------
-
-
-@pytest.mark.ac("AC-02.4")
-async def test_tres_horas_sin_actividad_cierran_la_sesion(
-    cliente: AsyncClient,
-    sesion: AsyncSession,
-    fabrica_mesa: Any,
-    restaurante: Restaurante,
-    mesa: Mesa,
-) -> None:
-    ahora = datetime.now(UTC)
-    mesas = [mesa] + [await fabrica_mesa(restaurante) for _ in range(3)]
-    dentro = [(await _mesa_con(cliente, m, 1))[0] for m in mesas]
-    vieja, casi, lista, cerrada = (d["sesion"]["id"] for d in dentro)
-    await _poner(sesion, vieja, ultima_actividad_en=ahora - timedelta(hours=3, minutes=1))
-    await _poner(sesion, casi, ultima_actividad_en=ahora - timedelta(hours=2, minutes=59))
-    await _poner(
-        sesion,
-        lista,
-        estado="lista_para_enviar",
-        ultima_actividad_en=ahora - timedelta(hours=4),
-    )
-    await _poner(sesion, cerrada, estado="cerrada", ultima_actividad_en=ahora - timedelta(hours=9))
-
-    cerradas = await servicio.cerrar_inactivas(sesion, ahora=ahora)
-    assert set(cerradas) == {UUID(vieja), UUID(lista)}
-    filas = {
-        str(s.id): s
-        for s in await sesion.scalars(
-            select(SesionGrupal)
-            .where(SesionGrupal.id.in_([UUID(x) for x in (vieja, casi, lista, cerrada)]))
-            .execution_options(populate_existing=True)
-        )
-    }
-    assert filas[vieja].estado == filas[lista].estado == "cerrada"
-    assert filas[vieja].fin == ahora
-    assert filas[casi].estado == "activa" and filas[casi].fin is None
-    assert filas[cerrada].fin is None  # no se toca lo ya cerrado
-
-    assert (await estado(cliente, dentro[0]["token"])).status_code == 410
-    assert (await estado(cliente, dentro[1]["token"])).status_code == 200
-    # Volver a escanear la mesa cerrada abre una sesión nueva.
-    respuesta, _ = await entrar(cliente, mesa.codigo_publico, dentro[0]["token"])
-    assert respuesta.json()["sesion"]["id"] != vieja
-
-
-@pytest.mark.ac("AC-02.4")
-async def test_el_cierre_invalida_la_memoria_del_sondeo(
-    cliente: AsyncClient, sesion: AsyncSession, mesa: Mesa
-) -> None:
-    (ana,) = await _mesa_con(cliente, mesa, 1)
-    assert (await estado(cliente, ana["token"])).status_code == 200  # foto en memoria
-    await sesion.execute(
-        update(SesionGrupal)
-        .where(SesionGrupal.id == UUID(ana["sesion"]["id"]))
-        .values(ultima_actividad_en=datetime.now(UTC) - timedelta(hours=4))
-    )
-    await sesion.commit()
-    await servicio.cerrar_inactivas(sesion)
-    assert (await estado(cliente, ana["token"])).status_code == 410
-
-
-@pytest.mark.ac("AC-02.4")
-async def test_la_tarea_periodica_cierra_por_lotes(
-    fabrica_sesion: async_sessionmaker[AsyncSession],
-    sesion: AsyncSession,
-    cliente: AsyncClient,
-    fabrica_mesa: Any,
-    restaurante: Restaurante,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    ahora = datetime.now(UTC)
-    ids = []
-    for _ in range(5):
-        (dentro,) = await _mesa_con(cliente, await fabrica_mesa(restaurante), 1)
-        ids.append(dentro["sesion"]["id"])
-        await _poner(sesion, dentro["sesion"]["id"], ultima_actividad_en=ahora - timedelta(hours=5))
-    cierre = servicio.CierreInactivas(fabrica_sesion, lote=2, reloj=lambda: ahora)
-    assert await cierre.ciclo() == 5
-    assert await cierre.ciclo() == 0
 
 
 @pytest.fixture
 async def mesas_reales(motor_pruebas: AsyncEngine) -> AsyncIterator[dict[str, Any]]:
-    """Restaurante con 6 sesiones vencidas, confirmadas de verdad; se borran al final."""
+    """Restaurante con 6 sesiones de mesas dadas de baja, confirmadas de verdad; se borran al final."""
     fabrica = async_sessionmaker(motor_pruebas, expire_on_commit=False)
-    vencida = datetime.now(UTC) - timedelta(hours=5)
     async with fabrica() as s:
         restaurante = Restaurante(nombre="Cierre", slug=f"cierre-{uuid4().hex[:8]}")
         s.add(restaurante)
@@ -405,13 +324,14 @@ async def mesas_reales(motor_pruebas: AsyncEngine) -> AsyncIterator[dict[str, An
         sesiones = []
         for numero in range(1, 7):
             mesa = Mesa(
-                restaurante_id=restaurante.id, numero=numero, codigo_publico=codigo_de_mesa()
+                restaurante_id=restaurante.id,
+                numero=numero,
+                codigo_publico=codigo_de_mesa(),
+                activa=False,
             )
             s.add(mesa)
             await s.flush()
-            grupal = SesionGrupal(
-                mesa_id=mesa.id, restaurante_id=restaurante.id, ultima_actividad_en=vencida
-            )
+            grupal = SesionGrupal(mesa_id=mesa.id, restaurante_id=restaurante.id)
             s.add(grupal)
             sesiones.append(grupal)
         await s.commit()
@@ -423,7 +343,7 @@ async def mesas_reales(motor_pruebas: AsyncEngine) -> AsyncIterator[dict[str, An
             await s.commit()
 
 
-@pytest.mark.ac("AC-02.4")
+@pytest.mark.ac("AC-30.2")
 async def test_dos_workers_cerrando_a_la_vez_no_se_estorban(
     mesas_reales: dict[str, Any],
 ) -> None:
@@ -432,7 +352,7 @@ async def test_dos_workers_cerrando_a_la_vez_no_se_estorban(
     fabrica, ids = mesas_reales["fabrica"], set(mesas_reales["sesiones"])
     async with fabrica() as a, fabrica() as b:
         uno, otro = await asyncio.wait_for(
-            asyncio.gather(servicio.cerrar_inactivas(a), servicio.cerrar_inactivas(b)),
+            asyncio.gather(servicio.cerrar_huerfanas(a), servicio.cerrar_huerfanas(b)),
             timeout=10,
         )
     # Otra corrida de la suite (su *lifespan* real) podría cerrar alguna también: lo que
@@ -447,34 +367,61 @@ async def test_dos_workers_cerrando_a_la_vez_no_se_estorban(
     assert estados == {"cerrada"}
 
 
-@pytest.mark.ac("AC-02.4")
+@pytest.mark.ac("AC-30.2")
 async def test_una_sesion_en_uso_se_salta_y_no_se_cierra(
     mesas_reales: dict[str, Any],
 ) -> None:
-    """Si alguien tiene la sesión bloqueada (está entrando), el cierre la salta en vez de
-    esperarlo; al confirmar con actividad nueva, ya no está vencida."""
+    """Si alguien tiene la sesión bloqueada (está escribiendo en ella), la limpieza la salta en
+    vez de esperarlo; con el candado suelto, la siguiente vuelta la cierra."""
     fabrica, ids = mesas_reales["fabrica"], mesas_reales["sesiones"]
     en_uso = ids[0]
-    async with fabrica() as quien_entra, fabrica() as cierre:
-        await servicio.unirse(quien_entra, en_uso)
-        cerradas = await asyncio.wait_for(servicio.cerrar_inactivas(cierre), timeout=5)
-        await quien_entra.execute(
-            update(SesionGrupal)
-            .where(SesionGrupal.id == en_uso)
-            .values(ultima_actividad_en=datetime.now(UTC))
+    async with fabrica() as quien_escribe, fabrica() as limpieza:
+        await quien_escribe.execute(
+            select(SesionGrupal.id).where(SesionGrupal.id == en_uso).with_for_update(key_share=True)
         )
-        await quien_entra.commit()
+        cerradas = await asyncio.wait_for(servicio.cerrar_huerfanas(limpieza), timeout=5)
+        await quien_escribe.rollback()
     assert en_uso not in cerradas
     async with fabrica() as s:
-        estados = dict(
-            (
-                await s.execute(
-                    select(SesionGrupal.id, SesionGrupal.estado).where(SesionGrupal.id.in_(ids))
-                )
-            ).all()
+        await servicio.cerrar_huerfanas(s)
+        estado_final = await s.scalar(select(SesionGrupal.estado).where(SesionGrupal.id == en_uso))
+    assert estado_final == "cerrada"
+
+
+@pytest.mark.ac("AC-30.2")
+async def test_el_cierre_invalida_la_memoria_del_sondeo(
+    cliente: AsyncClient, sesion: AsyncSession, mesa: Mesa
+) -> None:
+    """El comensal con la foto en memoria recibe 410 en cuanto se cierra su sesión huérfana."""
+    (ana,) = await _mesa_con(cliente, mesa, 1)
+    assert (await estado(cliente, ana["token"])).status_code == 200  # foto en memoria
+    await sesion.execute(update(Mesa).where(Mesa.id == mesa.id).values(activa=False))
+    await sesion.commit()
+    assert UUID(ana["sesion"]["id"]) in await servicio.cerrar_huerfanas(sesion)
+    assert (await estado(cliente, ana["token"])).status_code == 410
+
+
+@pytest.mark.ac("AC-30.2")
+async def test_el_lote_limita_cuantas_cierra_una_sentencia(
+    mesas_reales: dict[str, Any],
+) -> None:
+    fabrica, ids = mesas_reales["fabrica"], set(mesas_reales["sesiones"])
+    async with fabrica() as s:
+        cerradas = set(await servicio.cerrar_huerfanas(s, lote=2))
+    assert len(cerradas) == 2
+    assert len(cerradas & ids) == 2
+
+
+@pytest.mark.ac("AC-30.2")
+async def test_la_tarea_periodica_cierra_por_lotes(mesas_reales: dict[str, Any]) -> None:
+    """Con lote 2, una sola llamada a `ciclo()` cierra las 6 del fixture (varios lotes)."""
+    fabrica, ids = mesas_reales["fabrica"], set(mesas_reales["sesiones"])
+    assert await servicio.TrabajoPeriodico(fabrica, lote=2).ciclo() >= 6
+    async with fabrica() as s:
+        estados = set(
+            (await s.scalars(select(SesionGrupal.estado).where(SesionGrupal.id.in_(ids)))).all()
         )
-    assert estados.pop(en_uso) == "activa"
-    assert set(estados.values()) == {"cerrada"}
+    assert estados == {"cerrada"}
 
 
 # ---------------------------------------------------------------------------
@@ -488,7 +435,7 @@ async def test_el_lifespan_arranca_y_detiene_el_cierre(monkeypatch: pytest.Monke
     eventos: list[str] = []
     arranco = asyncio.Event()
 
-    async def correr(self: servicio.CierreInactivas) -> None:
+    async def correr(self: servicio.TrabajoPeriodico) -> None:
         eventos.append("arranca")
         arranco.set()
         try:
@@ -499,7 +446,7 @@ async def test_el_lifespan_arranca_y_detiene_el_cierre(monkeypatch: pytest.Monke
     async def quieto(self: Procesador) -> None:
         await asyncio.Event().wait()
 
-    monkeypatch.setattr(servicio.CierreInactivas, "correr", correr)
+    monkeypatch.setattr(servicio.TrabajoPeriodico, "correr", correr)
     monkeypatch.setattr(Procesador, "correr", quieto)
     async with app.router.lifespan_context(app):
         await asyncio.wait_for(arranco.wait(), timeout=5)
@@ -514,15 +461,15 @@ async def test_si_la_tarea_muere_se_relanza(
     corridas: list[int] = []
     segunda = asyncio.Event()
 
-    async def correr(self: servicio.CierreInactivas) -> None:
+    async def correr(self: servicio.TrabajoPeriodico) -> None:
         corridas.append(len(corridas) + 1)
         if len(corridas) == 1:
             raise RuntimeError("se cayó")
         segunda.set()
         await asyncio.Event().wait()
 
-    monkeypatch.setattr(servicio.CierreInactivas, "correr", correr)
-    cierre = servicio.CierreInactivas(fabrica_sesion)
+    monkeypatch.setattr(servicio.TrabajoPeriodico, "correr", correr)
+    cierre = servicio.TrabajoPeriodico(fabrica_sesion)
     cierre.iniciar()
     try:
         await asyncio.wait_for(segunda.wait(), timeout=5)
@@ -537,15 +484,15 @@ async def test_un_ciclo_que_falla_no_mata_la_tarea(
     ciclos: list[str] = []
     otra_vez = asyncio.Event()
 
-    async def ciclo(self: servicio.CierreInactivas) -> int:
+    async def ciclo(self: servicio.TrabajoPeriodico) -> int:
         ciclos.append("ciclo")
         if len(ciclos) == 1:
             raise RuntimeError("base caída")
         otra_vez.set()
         return 0
 
-    monkeypatch.setattr(servicio.CierreInactivas, "ciclo", ciclo)
-    cierre = servicio.CierreInactivas(fabrica_sesion, intervalo=0.0)
+    monkeypatch.setattr(servicio.TrabajoPeriodico, "ciclo", ciclo)
+    cierre = servicio.TrabajoPeriodico(fabrica_sesion, intervalo=0.0)
     cierre.iniciar()
     try:
         await asyncio.wait_for(otra_vez.wait(), timeout=5)
@@ -658,31 +605,3 @@ async def test_una_orden_no_confirmada_no_cuenta_como_lista(
     cuerpo = (await estado(cliente, ana["token"])).json()
     assert cuerpo["listos"] == 1
     assert [m["estado"] for m in cuerpo["miembros"]] == ["armando", "listo"]
-
-
-@pytest.mark.ac("AC-02.4")
-async def test_el_limite_de_tres_horas_es_exacto(
-    cliente: AsyncClient, sesion: AsyncSession, fabrica_mesa: Any, restaurante: Restaurante
-) -> None:
-    """B3e: justo 3 h no cierra; 3 h y un segundo sí."""
-    ahora = datetime(2026, 11, 11, 23, 0, tzinfo=UTC)
-    (justo,) = await _mesa_con(cliente, await fabrica_mesa(restaurante), 1)
-    (pasada,) = await _mesa_con(cliente, await fabrica_mesa(restaurante), 1)
-    await _poner(sesion, justo["sesion"]["id"], ultima_actividad_en=ahora - timedelta(hours=3))
-    await _poner(
-        sesion, pasada["sesion"]["id"], ultima_actividad_en=ahora - timedelta(hours=3, seconds=1)
-    )
-    cerradas = await servicio.cerrar_inactivas(sesion, ahora=ahora)
-    assert UUID(pasada["sesion"]["id"]) in cerradas
-    assert UUID(justo["sesion"]["id"]) not in cerradas
-
-
-@pytest.mark.ac("AC-02.4")
-async def test_el_lote_limita_cuantas_cierra_una_sentencia(
-    cliente: AsyncClient, sesion: AsyncSession, fabrica_mesa: Any, restaurante: Restaurante
-) -> None:
-    ahora = datetime.now(UTC)
-    for _ in range(5):
-        (dentro,) = await _mesa_con(cliente, await fabrica_mesa(restaurante), 1)
-        await _poner(sesion, dentro["sesion"]["id"], ultima_actividad_en=ahora - timedelta(hours=4))
-    assert len(await servicio.cerrar_inactivas(sesion, ahora=ahora, lote=2)) == 2

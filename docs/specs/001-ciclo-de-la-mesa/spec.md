@@ -695,6 +695,8 @@ El servidor conoce al comensal **sólo por su cookie**; no hay cuenta, nombre ni
 2. T-3.16 entrega al personal el flujo completo en su teléfono (amparo B, falta correrlo en staging).
 3. **T-3.18 quita el cierre de 3 h sólo después** de que el personal limpia una mesa real de punta a punta en staging. Hasta entonces una sobremesa larga sin pedidos puede cerrarse sola; no hay restaurante real todavía.
 
+**Cumplido el 15 de diciembre de 2026:** Calvin llevó una mesa real de punta a punta en staging (`docs/piloto/ensayo.md`) y T-3.18 entró a `master` ese día. Desde entonces ningún reloj cierra una mesa: vale el amparo B.
+
 **Tamaño.** Fase 3: 7 + 10 = **17 tareas** (T-3.13 y T-3.18 pequeñas); la propina declarada y las pantallas suman trabajo a tareas existentes, no tareas nuevas. **v1.1** (después, sobre las costuras): traspasos con su pantalla (2), permisos editables y delegación con su pantalla (1.5), edición de la orden por el personal y persona sin teléfono (2), invitar a medida (0.5), «rechazar esta noche» y fechas especiales (0.5): unas **6.5**.
 
 ## 13. Los prototipos: qué se toma y dónde chocan con «Qué NO construir»

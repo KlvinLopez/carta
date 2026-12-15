@@ -810,7 +810,7 @@ async def _entrar(
         miembro = await _miembro_en_lugar(sesion, aprobado, grupal)
     if miembro is not None:
         await _soltar_solicitud_de_otra_mesa(sesion, solicitud, mesa)
-        # Reanudar es actividad (cierre de 3 h, AC-02.4) pero no una acción de la mesa: no
+        # Reanudar mueve `ultima_actividad_en` pero no una acción de la mesa: no
         # mueve su estatus ni despierta a nadie (T-3.12, migración `0006`).
         await servicio_sesion.mover_actividad_sin_accion(sesion, grupal, momento)
         await sesion.commit()
@@ -1340,8 +1340,7 @@ async def purgar_solicitudes(
     """Marca `vencida` (con `resuelta_en = vence_en`) lo pendiente que ya pasó su plazo y borra
     lo que venció hace más de 24 h (03 §7: el alias no dura más). Hasta `lote` filas de cada
     cosa, con `SKIP LOCKED`: dos workers se reparten sin esperarse. Confirma. Regresa
-    (vencidas, borradas). La corre `sesion.CierreInactivas` en su ciclo; cuando T-3.18 retire
-    el cierre por inactividad, esta purga se queda."""
+    (vencidas, borradas). La corre `sesion.TrabajoPeriodico` en su ciclo."""
     momento = ahora or servicio_sesion.hora_actual()
     por_vencer = (
         select(SolicitudEntrada.id)

@@ -164,7 +164,6 @@ async def test_un_token_de_otro_restaurante_o_de_otra_sesion_no_cambia_el_alias(
     assert await _alias_en_base(sesion, otro_dentro.json()["miembro"]["id"]) == "Comensal 1"
 
 
-@pytest.mark.ac("AC-02.4")
 async def test_cambiar_el_alias_cuenta_como_actividad(
     cliente: AsyncClient, sesion: AsyncSession, comensal: dict[str, Any]
 ) -> None:
