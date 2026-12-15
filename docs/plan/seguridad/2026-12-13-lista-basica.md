@@ -46,7 +46,7 @@ Estado al 13 de diciembre, repasado con Calvin al abrir la ola 3·6; la regla de
 |---|---|---|---|
 | 2FA en GitHub | GitHub → Settings → Password and authentication | Una contraseña robada no basta para entrar. | ✅ Calvin: activo. La API no deja leerlo. |
 | 2FA en la consola de Claude | Consola de Claude → cuenta | Igual. | ✅ Calvin: activo. |
-| 2FA en Cloudflare | Cloudflare → My Profile → Authentication | Igual; quien entra ahí mueve el DNS y las reglas del borde. | ⏳ Pendiente (Calvin). La sesión lo lee con el conector de Cloudflare (`GET /user`): apagado el 15 de diciembre. |
+| 2FA en Cloudflare | Cloudflare → My Profile → Authentication | Igual; quien entra ahí mueve el DNS y las reglas del borde. | ⏳ Pendiente (Calvin). La sesión puede leerlo con el conector de Cloudflare (`GET /user`). |
 | 2FA en Railway | Railway → Account Settings → Security | Igual; ahí viven la base y los secretos. | ⏳ Pendiente (Calvin). No se puede leer desde la sesión. |
 | 2FA en Google/Firebase | Cuenta de Google → Seguridad | Igual; es la cuenta dueña de `carta-staging-743b1` y `carta-produccion`. | ⏳ Pendiente (Calvin). No se puede leer desde la sesión. |
 | 2FA en el registrador del dominio | El registrador de `carta.cooking` | Quien entra ahí se lleva el dominio. | ⏳ Pendiente (Calvin). El dominio no está en el registrador de Cloudflare (`GET /accounts/<id>/registrar/domains` devuelve una lista vacía). |

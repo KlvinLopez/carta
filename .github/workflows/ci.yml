@@ -21,10 +21,15 @@ on:
   pull_request:
   workflow_dispatch:
 
-# Un push a una rama con PR abierto cae en una sola corrida (`head_ref` es la rama en ambos
-# eventos); las corridas de `master` nunca se cancelan.
+# Un grupo por evento y rama: un push nuevo cancela la corrida anterior del mismo evento, pero
+# la del `push` y la del PR sobre la misma punta terminan las dos. Con un grupo común, abrir el
+# PR cancelaba la corrida del push, y la regla de `master`
+# (`.github/rulesets/master-protegida.json`) contaba esos cinco trabajos cancelados como no
+# pasados aunque los del PR estuvieran en verde: el PR no se podía fusionar y la sesión no
+# puede volver a correr trabajos (04_Fases_y_Tareas §11, 15 de diciembre de 2026).
+# Las corridas de `master` nunca se cancelan.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
 
 permissions:

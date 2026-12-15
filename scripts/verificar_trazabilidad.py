@@ -35,7 +35,9 @@ FRONTEND = RAIZ / "frontend" / "src"
 # Historias retiradas de la v1 (01_Alcance_v1.md §6): sus criterios no cuentan.
 HISTORIAS_RETIRADAS = {7, 8, 18, 19, 20, 22, 23}
 # Criterios de historias vigentes que dependen de algo pospuesto (cuenta del comensal).
-CRITERIOS_NO_APLICABLES = {"AC-05.4"}
+# AC-05.4: ver su fila en 04. AC-02.4 (cierre por 3 h de inactividad) se retiró en T-3.18: ningún
+# reloj cierra una mesa (Spec 001, AC-30.2 y AC-30.8); lo sustituyen esos dos criterios.
+CRITERIOS_NO_APLICABLES = {"AC-05.4", "AC-02.4"}
 
 RE_AC = re.compile(r"\bAC-(\d{1,2})\.(\d{1,2})\b")
 RE_RANGO = re.compile(r"\bAC-(\d{1,2})\.(\d{1,2})\s*[–-]\s*AC-(\d{1,2})\.(\d{1,2})\b")

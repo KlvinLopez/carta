@@ -27,7 +27,7 @@ uv run python scripts/railway.py estado                 # servicios, rama, últi
 uv run python scripts/railway.py despliegues api -n 10  # id, estado, rama, commit
 uv run python scripts/railway.py logs api               # ejecución del último despliegue
 uv run python scripts/railway.py logs api --tipo construccion --despliegue <id> -n 300
-uv run python scripts/railway.py logs api --tipo http --filtro "@httpStatus:500"
+uv run python scripts/railway.py logs api --tipo http --filtro "@httpStatus:500"   # hoy sólo la petición más reciente que casa (04 §11, 15 de diciembre)
 uv run python scripts/railway.py variables api          # secretos ocultos
 uv run python scripts/railway.py variable api WORKERS 2 --esperar
 uv run python scripts/railway.py redesplegar api --esperar
