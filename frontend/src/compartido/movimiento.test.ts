@@ -123,3 +123,22 @@ describe('el confeti (regla 15, 21 y 22)', () => {
     expect(Math.max(...duraciones) * 1000 + Math.max(...retardos)).toBeLessThanOrEqual(desmontaje);
   });
 });
+
+describe('CSS Modules no aísla los selectores de elemento (T-4.11, revisión del PR)', () => {
+  it('todo selector de un .module.css lleva una clase o un id: `path { … }` suelto sería global', () => {
+    const culpables: string[] = [];
+    for (const { ruta, css } of todos.filter((t) => t.ruta.endsWith('.module.css'))) {
+      // fuera comentarios y cuerpos de @keyframes (from, to y porcentajes no son selectores)
+      let limpio = css.replace(/\/\*[\s\S]*?\*\//g, '');
+      for (const k of keyframes(limpio)) limpio = limpio.replace(k.cuerpo, '');
+      for (const m of limpio.matchAll(/([^{};]+)\{/g)) {
+        if (m[1]!.trim().startsWith('@')) continue; // @media, @supports…
+        for (const selector of m[1]!.split(',')) {
+          const s = selector.trim();
+          if (s && !s.startsWith(':global') && !/[.#][\w-]/.test(s)) culpables.push(`${ruta}: ${s}`);
+        }
+      }
+    }
+    expect(culpables).toEqual([]);
+  });
+});
