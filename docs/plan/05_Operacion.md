@@ -85,7 +85,7 @@ Qué frena hoy cada ataque básico y qué tarea cierra cada hueco: [`seguridad/2
 - [ ] 2FA en GitHub, Cloudflare, Railway (o el proveedor de VM), Google/Firebase, consola de Claude, registrador del dominio
 - [ ] Llave SSH única; root deshabilitado; `fail2ban` activo
 - [ ] Cuenta de servicio aparte para GitHub Actions con el mínimo acceso
-- [x] Protección de `master` en GitHub: PR con la CI en verde (los cinco jobs), sin push forzado ni borrado (Calvin, 15 de diciembre; `comprobar_paneles.py`)
+- [x] Protección de `master` en GitHub: PR con la CI en verde (los siete jobs de `.github/rulesets/master-protegida.json`; en la regla viva siguen cinco hasta que Calvin añada los dos de T-4.9, 04 §11), sin push forzado ni borrado (Calvin, 15 de diciembre; `comprobar_paneles.py`)
 - [ ] Repositorio privado con la primera versión que sale a restaurantes (decisión de Calvin del 13 de diciembre); mientras sea público, *secret scanning* con *push protection*
 - [ ] Tope de gasto mensual en la consola de Claude
 - [ ] Llave de Firebase restringida a los dominios de Carta

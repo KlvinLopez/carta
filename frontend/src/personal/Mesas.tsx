@@ -66,6 +66,7 @@ export function Mesas({ servicio, piso, ahora, alNoAutorizado }: Props) {
           <h2>Llamadas</h2>
           {llamadas.map((l) => (
             <Tarjeta key={l.id} className={`${estilos.llamada} ${piso.resaltadas.has(l.id) ? estilos.resaltada : ''}`} data-resaltada={piso.resaltadas.has(l.id) || undefined}>
+              {piso.resaltadas.has(l.id) && <span className={estilos.alerta} aria-hidden="true" />}
               <div>
                 <strong>{l.motivo === 'mesa_por_limpiar' ? `Mesa ${l.mesa_numero}: alguien quiere sentarse. Márcala limpia` : `Mesa ${l.mesa_numero} llama`}</strong>
                 <span>{textoMinutos(minutosDesde(l.creada_en, ahora))}</span>
@@ -106,6 +107,7 @@ export function Mesas({ servicio, piso, ahora, alNoAutorizado }: Props) {
                     onClick={() => navegar(rutas.mesa(m.id))}
                     aria-label={`Mesa ${m.numero}, ${ETIQUETA_ESTADO[estado]}`}
                   >
+                    {resaltada && <span className={estilos.alerta} aria-hidden="true" />}
                     <span className={estilos.mesaNumero}>{m.numero}</span>
                     <Chip tono={TONO[estado]}>{ETIQUETA_ESTADO[estado]}</Chip>
                     {m.comensales > 0 && (

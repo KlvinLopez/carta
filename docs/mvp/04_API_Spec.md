@@ -214,7 +214,7 @@ Responden `CuentaComensal` (partidas de las que responde, también las cancelada
 Vincula la sesión de invitado a una cuenta Firebase sin perder la orden.
 **Cabecera:** `Authorization: Bearer <Firebase ID token>`. **Cubre:** AC-22.1, AC-22.2.
 
-#### `GET|PUT /p/perfil` — perfil alimentario. **Cubre:** AC-23.1, AC-05.4.
+#### `GET|PUT /p/perfil` — perfil alimentario. **Cubre:** AC-23.1; AC-05.4 **no aplica en la v1** (retirado con la cuenta del comensal, `docs/plan/01_Alcance_v1.md` §6).
 #### `GET /p/perfil/exportar` — descarga JSON con todos los datos del usuario. **Cubre:** AC-23.3.
 #### `DELETE /p/perfil` — borra la cuenta y anonimiza referencias. **Cubre:** AC-23.3.
 

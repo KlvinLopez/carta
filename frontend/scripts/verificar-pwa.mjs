@@ -163,7 +163,7 @@ async function main() {
     // Se elige un platillo disponible y se busca por su nombre completo: ningún otro platillo (agotado o no) casa con esa búsqueda.
     const elegido = psql(`select p.id || '|' || p.nombre from platillo p join restaurante r on r.id = p.restaurante_id where r.slug = '${SLUG}' and p.disponible and p.activo order by p.nombre limit 1 offset 3`).split('|');
     platilloAgotado = { id: elegido[0], nombre: elegido.slice(1).join('|') };
-    const ctx2 = await navegador.newContext({ viewport: { width: 390, height: 844 }, locale: 'es-MX', serviceWorkers: 'allow' });
+    const ctx2 = await navegador.newContext({ reducedMotion: 'reduce', viewport: { width: 390, height: 844 }, locale: 'es-MX', serviceWorkers: 'allow' });
     const p2 = await ctx2.newPage();
     await p2.clock.install();
     await p2.goto(`${ORIGEN}${rutaMenu}`, { waitUntil: 'load' });
@@ -214,7 +214,7 @@ async function main() {
 
     // ── a. primera visita ────────────────────────────────────────────────────
     decir('a. primera visita');
-    const contexto = await navegador.newContext({ viewport: { width: 390, height: 844 }, locale: 'es-MX' });
+    const contexto = await navegador.newContext({ reducedMotion: 'reduce', viewport: { width: 390, height: 844 }, locale: 'es-MX' });
     const pagina = await contexto.newPage();
     const menuPedidos = [];
     pagina.on('request', (p) => {
@@ -257,7 +257,7 @@ async function main() {
     await pagina.getByRole('heading', { name: 'La Ceiba', level: 1 }).waitFor({ timeout: 20000 });
     comprobar('con copia guardada, un 503 del menú muestra la copia y lo dice', await pagina.getByText(/última copia guardada del menú/).isVisible());
     comprobar('con copia, la página no ve el error del servidor', (await pagina.getByRole('heading', { name: /Algo salió mal/ }).count()) === 0);
-    const sinCopia = await navegador.newContext({ viewport: { width: 390, height: 844 }, locale: 'es-MX' });
+    const sinCopia = await navegador.newContext({ reducedMotion: 'reduce', viewport: { width: 390, height: 844 }, locale: 'es-MX' });
     const pSin = await sinCopia.newPage();
     const respuestasMenu = [];
     pSin.on('response', (r) => {
@@ -411,7 +411,7 @@ async function main() {
     decir('h. el arranque ofrece ayuda si el JS de entrada no llega (y sólo entonces)');
     {
       const ruta = `${ORIGEN}/m/${'A'.repeat(22)}/menu`; // forma de código válida: con JS daría «mesa inválida» sin llamar a la API
-      const roto = await navegador.newContext({ viewport: { width: 390, height: 844 }, locale: 'es-MX' });
+      const roto = await navegador.newContext({ reducedMotion: 'reduce', viewport: { width: 390, height: 844 }, locale: 'es-MX' });
       try {
         let entradasDelHtml = 0;
         const p = await roto.newPage();
@@ -442,7 +442,7 @@ async function main() {
       } finally {
         await roto.close();
       }
-      const normal = await navegador.newContext({ viewport: { width: 390, height: 844 }, locale: 'es-MX' });
+      const normal = await navegador.newContext({ reducedMotion: 'reduce', viewport: { width: 390, height: 844 }, locale: 'es-MX' });
       try {
         const p = await normal.newPage();
         await p.goto(ruta, { waitUntil: 'load' });

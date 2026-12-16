@@ -1,0 +1,18 @@
+.sacude {
+  animation: sacude 240ms ease-in-out;
+}
+@keyframes sacude {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  17%,
+  50%,
+  83% {
+    transform: translateX(-6px);
+  }
+  33%,
+  67% {
+    transform: translateX(6px);
+  }
+}

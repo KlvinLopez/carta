@@ -165,6 +165,9 @@
   margin: 0;
   color: var(--carbon-suave);
 }
+.estado svg {
+  color: var(--exito);
+}
 .rondas {
   display: flex;
   flex-direction: column;
@@ -175,8 +178,64 @@
 }
 .ronda {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--esp-3);
+}
+/* Brillo indeterminado de «En preparación»: una barra fina cuyo destello cruza de lado a lado con `transform`
+   (regla 19). Es una espera, no un control: el bucle está permitido (regla 22). */
+.preparando {
+  position: relative;
+  flex-basis: 100%;
+  height: 4px;
+  border-radius: var(--radio-pildora);
+  background: var(--crema-alta);
+  overflow: hidden;
+}
+.preparando::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 40%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, transparent, var(--dorado), transparent);
+  animation: cocina 1.4s ease-in-out infinite;
+}
+@keyframes cocina {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+/* Anillo que late junto al texto de la espera de «Llamar al mesero» (el botón está deshabilitado: no se toca). */
+.anillo {
+  position: relative;
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: var(--esp-2);
+  border-radius: 50%;
+  background: var(--vino-claro);
+}
+.anillo::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--vino-claro);
+  animation: anillo 1.3s ease-out infinite;
+}
+@keyframes anillo {
+  from {
+    opacity: 0.5;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(2.8);
+  }
 }
 .rondaIlustracion {
   display: inline-flex;
@@ -205,10 +264,27 @@
   white-space: normal; /* con el texto al 200 % el botón crece en alto en vez de cortarse */
   text-align: center;
 }
+/* «Agregado a tu orden»: entra con resorte (250 ms) y a los 2.2 s sale en 150 ms; el texto sigue en el DOM para el lector. */
 .agregado {
   margin: 0;
   color: var(--exito);
   font-weight: 600;
+  animation:
+    agregado-entra var(--duracion) var(--resorte) backwards,
+    agregado-sale 150ms ease-in 2.2s forwards;
+}
+@keyframes agregado-entra {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.96);
+  }
+}
+@keyframes agregado-sale {
+  to {
+    opacity: 0;
+    transform: translateY(-4px);
+    visibility: hidden;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .barraBoton {

@@ -12,7 +12,11 @@ from app.api.operacion.dependencias import aparato_autorizado
 from app.schemas.comun import errores
 
 # Como en las demás audiencias: el 422 sale con la envoltura, nunca el `HTTPValidationError`.
-router = APIRouter(tags=["personal"], responses=errores(422))
+# 400 (cuerpo que no es JSON), 403 (aparato no autorizado u origen no permitido) y 429 (límite
+# de `/op`) los puede dar cualquier ruta antes de llegar a su lógica. Quedan declarados de más en
+# las `GET` sin cuerpo (no hay JSON que malformar para el 400) y en `GET /op/aparatos/codigo`
+# (no pasa por el aparato): se acepta así a propósito, por no repetirlos ruta por ruta.
+router = APIRouter(tags=["personal"], responses=errores(400, 403, 422, 429))
 # T-3.27 (ADR-019): todo `/op` exige un aparato autorizado **antes** que la cookie de la
 # persona, salvo pedir y consultar el código del aparato (`aparato.py`), que es cómo se consigue.
 CON_APARATO = [Depends(aparato_autorizado)]
