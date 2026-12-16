@@ -70,6 +70,14 @@ Las cifras salen del prototipo (`prototipo/Prototipo Carta.html` líneas 37–41
     - nada se comunica únicamente con movimiento.
 22. **Bucles infinitos** sólo para dos casos: lo que pide atención (la llamada al mesero) y lo que espera (cargando). Nunca en un control que se toca. El clic de Playwright espera a que el elemento esté quieto, y un `transform` infinito lo cuelga. Los guiones de `frontend/scripts/` abren el navegador con `reducedMotion: 'reduce'`, salvo el que graba el movimiento.
 
+### Cómo se escribe (lecciones de T-4.11)
+
+- **Componentes, no CSS suelto:** `Rebota`, `Rotulo`, `Palomita`, `Sacudida` y `Celebracion` (`compartido/componentes/`). Animan sólo ante un **cambio** (`useCambios`), nunca al pintar por primera vez ni al reabrir una hoja. Algo que se desmonta y vuelve (la barra «Mi orden» no existe en el detalle) recibe una `memoria` desde arriba.
+- **Un cambio de rótulo es el mismo botón con otro texto.** Dos botones que se alternan en el JSX son dos montajes y no animan; si el botón conserva el foco, pásalo a donde el cambio se anuncia (`data-alterna`).
+- **Sin estilos en línea ni azar:** el confeti varía por `data-*` y clases (6 colores × 5 salidas), de modo que dos corridas se ven igual.
+- **`capturas-movimiento.mjs` es la prueba de verdad** (jsdom no anima): corre con la CPU a 1/4 y cuenta una tarea larga sólo si se traslapa con la animación ya en marcha. Una animación nueva entra a su lista y a `PROPIEDADES_OK` sólo si mueve `transform` u `opacity`. `movimiento.test.ts` vigila los `.css` (layout en `@keyframes`, > 300 ms, bucles).
+- **Dentro de un control se anima el control o nada:** un bucle en un hijo decorativo (`::after` del anillo, el punto de la onda) está bien; en el control mismo, no (regla 22).
+
 ### Catálogo
 
 | Microinteracción | Dónde | Cómo | Fuente | Estado |
