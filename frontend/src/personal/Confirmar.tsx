@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-import { Boton, HojaInferior } from '../compartido/componentes';
+import { Boton, HojaInferior, Rotulo } from '../compartido/componentes';
 import estilos from './Personal.module.css';
 
 interface Props {
@@ -21,7 +21,7 @@ export function Confirmar({ abierta, titulo, descripcion, etiqueta, children, on
       <div className={estilos.hoja}>
         {children}
         <Boton ancho onClick={onConfirmar}>
-          {etiqueta}
+          <Rotulo>{etiqueta}</Rotulo>
         </Boton>
         <Boton ancho variante="fantasma" onClick={onCerrar}>
           Ahora no

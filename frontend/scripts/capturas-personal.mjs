@@ -80,7 +80,7 @@ createRoot(document.getElementById('app')!).render(
   await servidor.listen();
   const origen = `http://127.0.0.1:${servidor.httpServer.address().port}`;
   navegador = await chromium.launch();
-  const ctx = await navegador.newContext({ viewport: { width: 375, height: 667 }, deviceScaleFactor: 2 });
+  const ctx = await navegador.newContext({ reducedMotion: 'reduce', viewport: { width: 375, height: 667 }, deviceScaleFactor: 2 });
   const pagina = await ctx.newPage();
   pagina.on('console', (m) => m.type() === 'error' && console.error('consola:', m.text()));
   const fallos = [];

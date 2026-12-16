@@ -137,7 +137,7 @@ function instrumentar() {
 
 /** Una pestaña de comensal en su mesa, con el registro de lo que pide a la API. */
 async function abrirMesa(navegador, codigo, { rutas = async () => undefined, bienvenida = true } = {}) {
-  const contexto = await navegador.newContext({ viewport: { width: 390, height: 844 }, locale: 'es-MX', serviceWorkers: 'allow' });
+  const contexto = await navegador.newContext({ reducedMotion: 'reduce', viewport: { width: 390, height: 844 }, locale: 'es-MX', serviceWorkers: 'allow' });
   await contexto.addInitScript(instrumentar);
   const pagina = await contexto.newPage();
   const peticiones = [];

@@ -1,0 +1,25 @@
+.palomita {
+  display: inline-block;
+  width: 1.25em;
+  height: 1.25em;
+  vertical-align: -0.2em;
+  margin-right: var(--esp-2);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+/* Con la clase delante: un selector de elemento suelto sería global (CSS Modules no lo aísla) y punteaba todo `path` de la app. */
+.palomita path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+}
+.trazo {
+  animation: traza 300ms ease-out backwards;
+}
+@keyframes traza {
+  from {
+    stroke-dashoffset: 1;
+  }
+}

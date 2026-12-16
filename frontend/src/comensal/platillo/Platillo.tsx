@@ -236,6 +236,8 @@ function DetalleListo({ platillo, aviso, onReintentar, onAgregar, onVerOrden, av
 function PieAgregar({ platilloId, precio, onAgregar, onVerOrden, avisoOrden }: { platilloId: string; precio: number; onAgregar?: PropsPlatilloVista['onAgregar']; onVerOrden?: () => void; avisoOrden?: string | null }) {
   const [cantidad, setCantidad] = useState(1);
   const [agregado, setAgregado] = useState(false);
+  // Cada éxito vuelve a montar el aviso: el anterior ya salió (animación `forwards` con `visibility: hidden`).
+  const [avisos, setAvisos] = useState(0);
   const [enCurso, setEnCurso] = useState(false);
   const [fallo, setFallo] = useState(false);
   const cambiar = (n: number) => {
@@ -249,6 +251,7 @@ function PieAgregar({ platilloId, precio, onAgregar, onVerOrden, avisoOrden }: {
     const ok = await onAgregar(platilloId, cantidad);
     setEnCurso(false);
     setAgregado(ok);
+    if (ok) setAvisos((n) => n + 1);
     setFallo(!ok);
     if (ok) setCantidad(1);
   };
@@ -275,7 +278,7 @@ function PieAgregar({ platilloId, precio, onAgregar, onVerOrden, avisoOrden }: {
         </p>
       )}
       {agregado && (
-        <p className={ordenEstilos.agregado} role="status">
+        <p key={avisos} className={ordenEstilos.agregado} role="status">
           Agregado a tu orden
         </p>
       )}

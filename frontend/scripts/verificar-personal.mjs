@@ -146,7 +146,7 @@ async function main() {
 
   const rid = psql(`select id from restaurante where slug = '${SLUG}'`);
   const navegador = await chromium.launch();
-  const pagina = await (await navegador.newContext({ viewport: { width: 820, height: 1180 } })).newPage();
+  const pagina = await (await navegador.newContext({ reducedMotion: 'reduce', viewport: { width: 820, height: 1180 } })).newPage();
   const tarjeta = (n) => pagina.getByRole('button', { name: new RegExp(`^Mesa ${n},`) });
   try {
     // La tablet de la barra: sin aparato autorizado, el dueño la aprueba y pasa a la lista de nombres.
@@ -249,7 +249,7 @@ async function main() {
     anotar('D. el escaneo de la mesa pagada (409) deja un solo aviso arriba y «mesa limpia» lo quita', nuevo.estado === 409 && veces === 1 && quedan === 0, `entrar ${nuevo.estado}, veces ${veces}, quedan ${quedan}`);
 
     // E. Otro aparato (el teléfono de un mesero): sin autorizar no ve nombres; al aprobarlo pasa solo a la lista.
-    const otro = await (await navegador.newContext({ viewport: { width: 375, height: 667 } })).newPage();
+    const otro = await (await navegador.newContext({ reducedMotion: 'reduce', viewport: { width: 375, height: 667 } })).newPage();
     await otro.goto(`${ORIGEN}/staff/${SLUG}`);
     await otro.getByRole('heading', { name: 'Este aparato no está autorizado' }).waitFor({ timeout: 8000 });
     await otro.getByRole('img', { name: /^Código QR de / }).waitFor({ timeout: 8000 });

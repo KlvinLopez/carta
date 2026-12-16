@@ -148,7 +148,7 @@ function MenuListo({ menu, controlador, mesa, aviso = null, onVolver, onAbrir }:
   const etiquetasOpciones = unir(ETIQUETAS_COMUNES, indice.etiquetas, filtros.etiquetas);
 
   return (
-    <Pantalla>
+    <Pantalla llega>
       <header className={e.encabezado}>
         <div className={estilos.cabecera}>
           <div className={estilos.marca}>
