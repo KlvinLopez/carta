@@ -41,13 +41,14 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app.api.admin.dependencias import operador_actual
 from app.api.publico.limites import VentanaMovil, demasiadas, ip_de_peticion
+from app.core.config import LIMITE_ADMIN_POR_IP_SPEC, settings
 from app.core.errores import ErrorCarta, mensaje_por_http, responder_error
 from app.core.firebase import VerificadorFirebase, obtener_verificador
 from app.db import Usuario
 
 PREFIJO = "/api/v1/admin"
 METODOS_QUE_ESCRIBEN = frozenset({"POST", "PUT", "PATCH", "DELETE"})
-LIMITE_POR_IP = 600  # 04_API_Spec §1.5, «Global por IP, /admin/**»
+LIMITE_POR_IP = LIMITE_ADMIN_POR_IP_SPEC  # 04_API_Spec §1.5, «Global por IP, /admin/**»
 LIMITE_ESCRITURAS_POR_OPERADOR = 60  # 04_API_Spec §1.5, «POST /admin/**»
 # [supuesto] Altas de personal y cambios de PIN por operador y minuto: un dueño que da de alta
 # a su equipo entero lo hace en menos de 10 por minuto (el tope de personal activo es 50,
@@ -55,7 +56,8 @@ LIMITE_ESCRITURAS_POR_OPERADOR = 60  # 04_API_Spec §1.5, «POST /admin/**»
 # (logs de `POST /admin/personal/{id}/pin` en staging tras T-4.7; 04 §11).
 LIMITE_PIN_POR_OPERADOR = 10
 
-por_ip = VentanaMovil(LIMITE_POR_IP)
+# `Settings.LIMITE_ADMIN_POR_IP`: el de la spec salvo en desarrollo y pruebas (contrato en la CI).
+por_ip = VentanaMovil(settings.LIMITE_ADMIN_POR_IP)
 escrituras_por_operador = VentanaMovil(LIMITE_ESCRITURAS_POR_OPERADOR)
 pin_por_operador = VentanaMovil(LIMITE_PIN_POR_OPERADOR)
 

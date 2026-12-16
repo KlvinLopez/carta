@@ -1,7 +1,7 @@
 """Prueba de contrato con `schemathesis` contra la API viva (T-4.9).
 
     ENTORNO=desarrollo uv run python scripts/seed.py            # base migrada y sembrada
-    ENTORNO=desarrollo uv run uvicorn app.main:app --port 8000   # la API sobre esa base
+    ENTORNO=desarrollo LIMITE_ADMIN_POR_IP=1000000 uv run uvicorn app.main:app --port 8000
     ENTORNO=desarrollo uv run python scripts/probar_contrato.py --url http://127.0.0.1:8000
 
 Lee `/openapi.json` de la API que corre y comprueba que cada ruta responde sólo lo que su

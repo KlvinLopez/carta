@@ -373,3 +373,16 @@ def test_secret_key_por_caracteres_distintos(entorno: str) -> None:
     with pytest.raises(ValidationError, match="SECRET_KEY"):
         crear(ENTORNO=entorno, SECRET_KEY=nueve, **R2_COMPLETO)
     assert crear(ENTORNO=entorno, SECRET_KEY=diez, **R2_COMPLETO).SECRET_KEY == diez
+
+
+def test_el_limite_de_admin_por_ip_solo_se_cambia_en_desarrollo_y_pruebas() -> None:
+    """La prueba de contrato de la CI lo sube; en staging y producción rige 04_API_Spec §1.5."""
+    assert (
+        crear(ENTORNO="desarrollo", LIMITE_ADMIN_POR_IP=1_000_000).LIMITE_ADMIN_POR_IP == 1_000_000
+    )
+    with pytest.raises(ValidationError, match="LIMITE_ADMIN_POR_IP"):
+        crear(ENTORNO="staging", SECRET_KEY=SECRETO_FUERTE, LIMITE_ADMIN_POR_IP=601, **R2_COMPLETO)
+    assert (
+        crear(ENTORNO="produccion", SECRET_KEY=SECRETO_FUERTE, **R2_COMPLETO).LIMITE_ADMIN_POR_IP
+        == 600
+    )

@@ -36,6 +36,7 @@ SECRET_KEY_LONGITUD_MINIMA = 32
 # «abab…»). `openssl rand -hex 32` da hasta 16 distintos y `-base64 32` unos 27, así que las dos
 # formas de la guía pasan con holgura.
 SECRET_KEY_DISTINTOS_MINIMOS = 10
+LIMITE_ADMIN_POR_IP_SPEC = 600  # 04_API_Spec §1.5, «Global por IP, /admin/**»
 
 # Las seis variables de R2: todas o ninguna (T-1.4).
 VARIABLES_R2 = (
@@ -173,6 +174,10 @@ class Settings(BaseSettings):
     # margen cubre una prueba o una carta mal empezada. Dato por conseguir: cuántos crea una cuenta
     # real en el piloto (base de staging tras T-4.7; 04 §11).
     MAX_RESTAURANTES_POR_CUENTA: int = Field(3, ge=1, le=50)
+    # Peticiones por minuto e IP a `/admin` (04_API_Spec §1.5). **Fuera de desarrollo y pruebas
+    # sólo vale el de la spec**: la prueba de contrato de la CI (`schemathesis`, T-4.9) manda miles
+    # de peticiones sin credencial en medio minuto desde una sola IP y lo sube en su job.
+    LIMITE_ADMIN_POR_IP: int = Field(LIMITE_ADMIN_POR_IP_SPEC, ge=1, le=1_000_000)
 
     # PWA construida que sirve la propia API (T-0.6). Relativa al directorio de trabajo:
     # `frontend/dist` en el repositorio y en la imagen (`WORKDIR /app`).
@@ -329,6 +334,11 @@ class Settings(BaseSettings):
             and self.LINEA_LATIDO_CON_VERSION != LATIDO_CON_VERSION_ADR
         ):
             fuera.append("LINEA_LATIDO_CON_VERSION")
+        if (
+            self.ENTORNO in ("staging", "produccion")
+            and self.LIMITE_ADMIN_POR_IP != LIMITE_ADMIN_POR_IP_SPEC
+        ):
+            fuera.append("LIMITE_ADMIN_POR_IP")
         if fuera:
             raise ValueError(
                 f"{', '.join(fuera)}: con ENTORNO={self.ENTORNO} rigen los valores de los ADR "
