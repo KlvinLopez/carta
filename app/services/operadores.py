@@ -8,7 +8,10 @@
   existe» para él (AC-15.3), y quien llama responde 404.
 - `crear_restaurante` crea el restaurante y al operador como `propietario` en una sola
   transacción, con un `slug` único: el pedido (409 si ya existe) o uno derivado del nombre
-  (`la-querencia`, `la-querencia-2`, ...).
+  (`la-querencia`, `la-querencia-2`, ...). Una cuenta crea a lo sumo
+  `MAX_RESTAURANTES_POR_CUENTA` (T-4.1, [supuesto] en `Settings`), contados con la fila del
+  `usuario` bloqueada: dos altas a la vez no se cuelan. Cuentan todos los que creó (filas
+  `propietario`, también las de un restaurante dado de baja): darlos de baja no abre cupo.
 """
 
 from __future__ import annotations
@@ -20,11 +23,12 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.core.errores import ErrorCarta
 from app.db.models import OperadorRestaurante, Platillo, Restaurante, RolOperador, Usuario
 from app.schemas.restaurante import SLUGS_RESERVADOS
@@ -35,6 +39,7 @@ INTERVALO_ULTIMO_LOGIN = timedelta(hours=1)
 LARGO_BASE_SLUG = 50  # deja sitio al sufijo dentro de los 60 de `RestauranteCrear`
 INTENTOS_SLUG = 5
 MENSAJE_SLUG_OCUPADO = "Esa dirección ya la usa otro restaurante; elige otra."
+MENSAJE_TOPE_RESTAURANTES = "Ya tienes el máximo de restaurantes que permite una cuenta."
 
 
 def slug_desde(nombre: str) -> str:
@@ -152,10 +157,30 @@ def _es_slug_repetido(error: IntegrityError) -> bool:
     return getattr(error.orig, "sqlstate", None) == "23505" and "slug" in str(error.orig)
 
 
+async def exigir_cupo_de_restaurantes(sesion: AsyncSession, usuario_id: UUID) -> None:
+    """Bloquea la fila del `usuario` (`FOR UPDATE`, hasta el `commit` del alta) y da 409
+    `TOPE_DE_RESTAURANTES` si ya es `propietario` de `MAX_RESTAURANTES_POR_CUENTA`."""
+    await sesion.execute(select(Usuario.id).where(Usuario.id == usuario_id).with_for_update())
+    creados = await sesion.scalar(
+        select(func.count())
+        .select_from(OperadorRestaurante)
+        .where(
+            OperadorRestaurante.usuario_id == usuario_id,
+            OperadorRestaurante.rol == RolOperador.propietario,
+        )
+    )
+    maximo = settings.MAX_RESTAURANTES_POR_CUENTA
+    if int(creados or 0) >= maximo:
+        await sesion.rollback()
+        raise ErrorCarta("TOPE_DE_RESTAURANTES", MENSAJE_TOPE_RESTAURANTES, 409, {"maximo": maximo})
+
+
 async def crear_restaurante(
     sesion: AsyncSession, usuario: Usuario, datos: dict[str, Any]
 ) -> Restaurante:
-    """Restaurante + su operador `propietario`, con `slug` único. 409 si el pedido existe."""
+    """Restaurante + su operador `propietario`, con `slug` único. 409 si el pedido existe;
+    409 `TOPE_DE_RESTAURANTES` si la cuenta ya creó `MAX_RESTAURANTES_POR_CUENTA`."""
+    await exigir_cupo_de_restaurantes(sesion, usuario.id)
     pedido: str | None = datos.pop("slug", None)
     for intento in range(INTENTOS_SLUG):
         if pedido is not None:

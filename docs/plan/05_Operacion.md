@@ -98,13 +98,13 @@ Qué frena hoy cada ataque básico y qué tarea cierra cada hueco: [`seguridad/2
 - [ ] Usuarios de base separados (migrador / app / lector)
 
 **Aplicación**
-- [ ] HSTS, CSP sin `unsafe-inline`, `nosniff`, `Referrer-Policy`, `Permissions-Policy` verificados con `curl -I`
-- [ ] Cookies `HttpOnly; Secure; SameSite=Lax`
+- [x] HSTS, CSP sin `unsafe-inline`, `nosniff`, `Referrer-Policy`, `Permissions-Policy` verificados con `curl -I` (staging, 16 de diciembre, T-4.1; en toda respuesta de la API, también los 413, 429 y 403 nuevos: `tests/integration/test_cabeceras.py` y `test_seguridad_headers.py`). Producción: pendiente de la maestra con el mismo `curl -I`
+- [x] Cookies `HttpOnly; Secure; SameSite=Lax` (`SameSite=Strict` las del aparato y la línea del panel), con prueba de atributos por cookie (`test_token_invitado.py`, `test_entrar.py`, `test_op_entrar.py`, `test_aparatos_personal.py`, `test_admin_eventos.py`); además, toda escritura de `/p` y `/op` de otro origen da 403 `ORIGEN_NO_PERMITIDO` (T-3.4, T-4.1)
 - [x] La API se niega a arrancar en producción con `SECRET_KEY` por defecto o corto (y la imagen sin `ENTORNO` arranca como producción: T-4.10)
-- [ ] Prueba parametrizada "otro restaurante → 404" en verde para todos los endpoints `/op` y `/admin`
-- [ ] Límite de intentos de PIN probado; mensaje uniforme
-- [ ] Validación de archivos por contenido (PDF, JPG, PNG, HEIC); límites de tamaño
-- [ ] Límites de tasa activos en Cloudflare y en la API
+- [x] Prueba parametrizada "otro restaurante → 404" en verde para todos los endpoints `/op` y `/admin` (y `/p`): `tests/integration/test_aislamiento.py`, generada del contrato (T-4.1)
+- [x] Límite de intentos de PIN probado; mensaje uniforme (T-3.4, `test_op_entrar.py`; sin aparato autorizado no se prueba ningún PIN, T-3.27); los cambios de PIN del dueño, 10 por minuto (T-4.1)
+- [x] Validación de archivos por contenido (PDF, JPG, PNG, HEIC); límites de tamaño (T-1.4, T-1.9; tope global del cuerpo antes de leerlo, T-4.1)
+- [x] Límites de tasa activos en Cloudflare y en la API (API: comensal T-2.3, personal T-3.4, operador T-4.1, cuota diaria de importaciones y tope de restaurantes por cuenta T-4.1; Cloudflare: 300 por 10 s por IP, valor final en T-4.4)
 - [x] `pip-audit` y `npm audit` sin vulnerabilidades altas; Dependabot activo (`pip-audit` ya corría en la CI; T-4.10 añadió `npm audit --audit-level=high` en el job `frontend` y Dependabot para `uv` y `npm`)
   - **Si `npm audit` se pone en rojo** (un aviso nuevo `high` o el registro caído ponen en rojo todos los PR, también los ajenos), lo resuelve la sesión maestra: subir la dependencia afectada (`npm audit fix`, o la versión que dice el aviso), o fijar la transitiva con `overrides` en `frontend/package.json`; si sólo es el registro (error de red, no un aviso), reintentar el job. Nunca bajar el umbral ni saltar el paso para que pase.
   - **Estado al 13 de diciembre de 2026:** `npm --prefix frontend audit --omit=dev` da 0 vulnerabilidades (lo que se sirve al comensal no lleva ninguna); `npm audit` a secas cuenta 4 moderadas, todas de desarrollo y de una sola cadena (`glob` y `minimatch`, y por depender de ellas `workbox-build` y `vite-plugin-pwa`), que Dependabot propondrá.

@@ -19,7 +19,11 @@ encontraría una importación sin archivo.
 
 **Cupo**: a lo sumo `MAX_EN_CURSO` importaciones `pendiente`/`procesando` por restaurante
 (409 `IMPORTACION_EN_CURSO`), comprobado antes de leer el cuerpo y otra vez con la fila del
-restaurante bloqueada al crear la importación. pypdf y Pillow comparten el semáforo de las
+restaurante bloqueada al crear la importación. **Cuota diaria** (T-4.1): a lo sumo
+`CUOTA_IMPORTACIONES_DIA` importaciones creadas por restaurante en las últimas 24 h (ventana
+móvil, hora de la base), contadas sobre `importacion_menu` en los mismos dos momentos; 429
+`CUOTA_DE_IMPORTACIONES` con `Retry-After` hasta que vence la más vieja. Cada una paga una
+llamada a la API de Claude. pypdf y Pillow comparten el semáforo de las
 fotos (revisión A1).
 
 **Reintentar** sólo una importación `fallido` y con menos de `MAX_CORRIDAS` corridas
@@ -46,9 +50,10 @@ from __future__ import annotations
 import asyncio
 import io
 import logging
+import math
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 from uuid import UUID, uuid4
@@ -57,6 +62,7 @@ from PIL import Image, ImageOps
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.core.errores import ErrorCarta, mensaje_por_http
 from app.db.models import (
     CategoriaMenu,
@@ -101,6 +107,8 @@ MENSAJE_YA_CONFIRMADA = "Esta carta ya se confirmó; sus platillos ya están en 
 MENSAJE_NO_LISTA = "Esta carta todavía no está lista para confirmar."
 MENSAJE_NO_REINTENTABLE = "Sólo se puede reintentar una lectura que falló."
 MENSAJE_EN_CURSO = "Ya tienes cartas leyéndose. Espera a que terminen antes de subir otra."
+MENSAJE_CUOTA = "Ya subiste muchas cartas hoy. Podrás subir otra más tarde."
+VENTANA_CUOTA = timedelta(hours=24)
 MENSAJE_SIN_CORRIDAS = (
     "Ya intentamos leer esta carta 3 veces. Sube otro archivo o captura el menú a mano."
 )
@@ -248,11 +256,38 @@ async def contar_en_curso(sesion: AsyncSession, restaurante_id: UUID) -> int:
     return int(cuantas or 0)
 
 
+async def exigir_cuota_del_dia(sesion: AsyncSession, restaurante_id: UUID) -> None:
+    """429 `CUOTA_DE_IMPORTACIONES` si el restaurante ya creó `CUOTA_IMPORTACIONES_DIA` en las
+    últimas 24 h (hora de la base), con `Retry-After` hasta que vence la más vieja."""
+    cuota = settings.CUOTA_IMPORTACIONES_DIA
+    fila = (
+        await sesion.execute(
+            select(func.count(), func.min(ImportacionMenu.creado_en), func.now()).where(
+                ImportacionMenu.restaurante_id == restaurante_id,
+                ImportacionMenu.creado_en > func.now() - VENTANA_CUOTA,
+            )
+        )
+    ).one()
+    cuantas, mas_vieja, ahora = int(fila[0] or 0), fila[1], fila[2]
+    if cuantas < cuota:
+        return
+    espera = (mas_vieja + VENTANA_CUOTA - ahora).total_seconds() if mas_vieja else 60.0
+    raise ErrorCarta(
+        "CUOTA_DE_IMPORTACIONES",
+        MENSAJE_CUOTA,
+        429,
+        {"cuota_diaria": cuota},
+        cabeceras={"Retry-After": str(max(1, math.ceil(espera)))},
+    )
+
+
 async def exigir_cupo(sesion: AsyncSession, restaurante_id: UUID) -> None:
-    """409 `IMPORTACION_EN_CURSO` si el restaurante ya tiene `MAX_EN_CURSO` en la cola. La ruta
-    lo llama **antes** de leer el cuerpo; `crear_importacion` lo repite bajo candado."""
+    """409 `IMPORTACION_EN_CURSO` si el restaurante ya tiene `MAX_EN_CURSO` en la cola y 429
+    `CUOTA_DE_IMPORTACIONES` si pasó su cuota del día. La ruta lo llama **antes** de leer el
+    cuerpo; `crear_importacion` lo repite bajo candado."""
     if await contar_en_curso(sesion, restaurante_id) >= MAX_EN_CURSO:
         raise _en_curso_error()
+    await exigir_cuota_del_dia(sesion, restaurante_id)
 
 
 def clave_del_archivo(restaurante_id: UUID, importacion_id: UUID, extension: str) -> str:
@@ -287,9 +322,11 @@ async def crear_importacion(
     await sesion.execute(
         select(Restaurante.id).where(Restaurante.id == restaurante_id).with_for_update()
     )
-    if await contar_en_curso(sesion, restaurante_id) >= MAX_EN_CURSO:
+    try:
+        await exigir_cupo(sesion, restaurante_id)
+    except ErrorCarta:
         await sesion.rollback()
-        raise _en_curso_error()
+        raise
     importacion = ImportacionMenu(
         id=importacion_id,
         restaurante_id=restaurante_id,

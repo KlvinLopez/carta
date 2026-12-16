@@ -40,6 +40,11 @@ const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 
 const SERVIDOR = (process.argv.find((a) => /^https?:/.test(a)) ?? 'http://localhost:8000').replace(/\/$/, '');
+// Marca un platillo agotado con psql y abre una mesa de la semilla: nunca contra staging ni producción (T-4.1).
+if (!/^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/.test(SERVIDOR)) {
+  console.error('verificar-pwa.mjs sólo corre contra http://localhost o http://127.0.0.1 (marca un platillo agotado en la base).');
+  process.exit(1);
+}
 /** Todo lo que ve el navegador pasa por un proxy mínimo delante del servidor (se llena en `main`): permite simular un 503 del menú. */
 let ORIGEN = SERVIDOR;
 const SOLO_F = process.argv.includes('--solo-f');
@@ -70,7 +75,12 @@ function comprobar(nombre, condicion, detalle = '') {
 function psql(sql) {
   const url = process.env.DATABASE_URL_SYNC;
   if (!url) throw new Error('Falta DATABASE_URL_SYNC (se usa psql para leer una mesa y marcar un platillo agotado).');
-  return execFileSync('psql', [url, '-Atq', '-c', sql], { encoding: 'utf8' }).trim();
+  try {
+    return execFileSync('psql', [url, '-Atq', '-c', sql], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  } catch {
+    // El error de execFileSync lleva la línea de comando con DATABASE_URL_SYNC y su contraseña: nunca se imprime (T-4.1).
+    throw new Error('psql falló (revisa DATABASE_URL_SYNC y que la base esté arriba).');
+  }
 }
 
 /** Todas las claves de todas las cachés del origen. */

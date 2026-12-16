@@ -41,6 +41,10 @@ export function claseDeError(error: unknown): ClaseError {
   if (error.estado === 409 && error.codigo === 'MESA_OCUPADA') return 'mesa_ocupada';
   if (error.estado === 403 && error.codigo === 'RESTAURANTE_CERRADO') return 'restaurante_cerrado';
   if (error.estado === 403 && error.codigo === 'FUERA_DE_LA_MESA') return 'fuera_de_la_mesa';
+  // Escritura desde otro sitio u origen (T-4.1): el teléfono, que llama a su propio origen, no la
+  // recibe. Si llegara (un proxy o extensión que reescribe cabeceras), es un fallo genérico: nunca
+  // «ya no estás en la mesa», que apagaría la orden y el canal.
+  if (error.estado === 403 && error.codigo === 'ORIGEN_NO_PERMITIDO') return 'generico';
   if (error.estado === 410) return 'cerrada';
   if (error.estado === 401) return 'credencial';
   if (error.estado === 429) return 'limite';

@@ -27,10 +27,12 @@ from app.api.admin.dependencias import operador_actual
 from app.schemas.comun import errores
 
 # Toda ruta del operador puede responder 401 (sin token), 404 (no existe o es de otro
-# restaurante) y 422 con la envoltura de 04_API_Spec §1.2; declararlo aquí sustituye el
+# restaurante), 413 y 429 (tope del cuerpo y límites de tasa, T-4.1) y 422 con la envoltura de 04_API_Spec §1.2; declararlo aquí sustituye el
 # `HTTPValidationError` que FastAPI publicaría por defecto y que la API nunca responde.
 router = APIRouter(
-    tags=["operador"], responses=errores(401, 404, 422), dependencies=[Depends(operador_actual)]
+    tags=["operador"],
+    responses=errores(401, 404, 413, 422, 429),
+    dependencies=[Depends(operador_actual)],
 )
 router.include_router(restaurantes.router)
 router.include_router(menu.router)

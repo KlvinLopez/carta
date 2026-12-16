@@ -239,7 +239,11 @@ async def test_alta_crea_el_restaurante_y_al_operador_como_propietario(
 
 
 @pytest.mark.ac("AC-15.2")
-async def test_el_slug_derivado_es_unico(cliente: AsyncClient) -> None:
+async def test_el_slug_derivado_es_unico(
+    cliente: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Cuatro altas de una cuenta: más que el tope de restaurantes por cuenta (T-4.1).
+    monkeypatch.setattr(settings, "MAX_RESTAURANTES_POR_CUENTA", 10)
     cabecera = cabecera_de("uid-slugs")
     slugs = []
     for _ in range(3):

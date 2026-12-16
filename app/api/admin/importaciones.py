@@ -69,7 +69,7 @@ async def importacion_del_operador(
     response_model=ImportacionRespuesta,
     status_code=status.HTTP_202_ACCEPTED,
     dependencies=[Depends(limite_por_cabecera)],
-    responses=errores(400, 408, 409, 413, 415, 503),
+    responses=errores(400, 408, 409, 413, 415, 429, 503),
     openapi_extra=subidas.cuerpo_multipart(
         "CartaImportada", "PDF (hasta 30 páginas), JPG o PNG de hasta 20 MB."
     ),

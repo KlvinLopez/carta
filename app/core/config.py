@@ -32,6 +32,10 @@ SECRETOS_DE_EJEMPLO = frozenset(
     }
 )
 SECRET_KEY_LONGITUD_MINIMA = 32
+# Caracteres distintos como mínimo (T-4.1): rechaza una llave larga pero trivial («aaaa…»,
+# «abab…»). `openssl rand -hex 32` da hasta 16 distintos y `-base64 32` unos 27, así que las dos
+# formas de la guía pasan con holgura.
+SECRET_KEY_DISTINTOS_MINIMOS = 10
 
 # Las seis variables de R2: todas o ninguna (T-1.4).
 VARIABLES_R2 = (
@@ -154,6 +158,17 @@ class Settings(BaseSettings):
     # Sólo se cambia en desarrollo y pruebas (para repetir la medición).
     LINEA_LATIDO_CON_VERSION: bool = LATIDO_CON_VERSION_ADR
 
+    # Abuso del operador (T-4.1). [supuesto] Importaciones de carta por restaurante en 24 h:
+    # cada una paga una llamada a la API de Claude (y hasta 3 corridas con «reintentar»). Dato
+    # por conseguir: cuántas sube un restaurante real en su alta (logs de staging en el piloto,
+    # T-4.7; 04 §11).
+    CUOTA_IMPORTACIONES_DIA: int = Field(10, ge=1, le=100)
+    # [supuesto] Restaurantes que una cuenta puede crear (como `propietario`, también los dados de
+    # baja). La v1 no tiene multi-sucursal («Qué NO construir»): una cuenta real tiene uno; el
+    # margen cubre una prueba o una carta mal empezada. Dato por conseguir: cuántos crea una cuenta
+    # real en el piloto (base de staging tras T-4.7; 04 §11).
+    MAX_RESTAURANTES_POR_CUENTA: int = Field(3, ge=1, le=50)
+
     # PWA construida que sirve la propia API (T-0.6). Relativa al directorio de trabajo:
     # `frontend/dist` en el repositorio y en la imagen (`WORKDIR /app`).
     FRONTEND_DIST: str = "frontend/dist"
@@ -251,9 +266,10 @@ class Settings(BaseSettings):
         if self.ENTORNO in ("staging", "produccion") and (
             self.SECRET_KEY in SECRETOS_DE_EJEMPLO
             or len(self.SECRET_KEY) < SECRET_KEY_LONGITUD_MINIMA
+            or len(set(self.SECRET_KEY)) < SECRET_KEY_DISTINTOS_MINIMOS
         ):
             raise ValueError(
-                "SECRET_KEY de ejemplo o demasiado corto para "
+                "SECRET_KEY de ejemplo, demasiado corto o trivial para "
                 f"ENTORNO={self.ENTORNO}: genera uno con `openssl rand -base64 32`."
             )
         return self

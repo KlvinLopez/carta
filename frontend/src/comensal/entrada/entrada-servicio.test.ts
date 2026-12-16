@@ -151,6 +151,7 @@ describe('clasificación de errores', () => {
     [new ErrorApi(408, 'SUBIDA_INCOMPLETA', ''), 'sin_conexion'],
     [new ErrorApi(0, 'SIN_RED', ''), 'sin_conexion'],
     [new ErrorApi(413, 'ARCHIVO_GRANDE', ''), 'generico'],
+    [new ErrorApi(403, 'ORIGEN_NO_PERMITIDO', ''), 'generico'],
     [new ErrorApi(500, 'ERROR_INTERNO', ''), 'generico'],
     [new Error('otra cosa'), 'generico'],
   ])('%j → %s', (error, clase) => {

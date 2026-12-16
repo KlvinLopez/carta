@@ -5,10 +5,12 @@ import secrets
 import pytest
 from pydantic import ValidationError
 
-from app.core.config import SECRET_KEY_LONGITUD_MINIMA, Settings
+from app.core.config import SECRET_KEY_DISTINTOS_MINIMOS, SECRET_KEY_LONGITUD_MINIMA, Settings
 from tests.borde import SECRETO as SECRETO_DE_PRUEBAS_DEL_BORDE
 
-SECRETO_FUERTE = "x" * SECRET_KEY_LONGITUD_MINIMA
+# Al azar en cada corrida (como `openssl rand -base64 32`): ninguna cadena con forma de llave
+# en el repositorio (T-4.10) y con caracteres distintos de sobra (T-4.1).
+SECRETO_FUERTE = secrets.token_urlsafe(32)
 R2_COMPLETO = {
     "R2_ENDPOINT": "https://cuenta.r2.cloudflarestorage.com",
     "R2_ACCESS_KEY_ID": "id",
@@ -55,6 +57,11 @@ def test_secreto_de_ejemplo_se_acepta_en_desarrollo() -> None:
         "dev-secret-key",
         "corto",
         "y" * (SECRET_KEY_LONGITUD_MINIMA - 1),
+        # Largas pero triviales (T-4.1): menos de `SECRET_KEY_DISTINTOS_MINIMOS` caracteres
+        # distintos.
+        "a" * 64,
+        "ab" * 32,
+        "0123456789"[: SECRET_KEY_DISTINTOS_MINIMOS - 1] * 8,
         # La de .github/workflows/ci.yml es pública aunque mida más de 32.
         "clave-solo-para-ci-de-github-actions-sin-valor-real-0123456789",
     ],

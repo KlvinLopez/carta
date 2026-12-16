@@ -19,6 +19,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import IntegrityError
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.types import Receive, Scope, Send
 
 from app.core.peticion import request_id_valido, ruta_para_log
 from app.core.registro import request_id_actual
@@ -294,3 +295,14 @@ def registrar_manejadores(app: FastAPI) -> None:
     app.add_exception_handler(RequestValidationError, manejar_validacion)
     app.add_exception_handler(IntegrityError, manejar_integridad)
     app.add_exception_handler(Exception, manejar_no_controlada)
+
+
+async def responder_error(scope: Scope, receive: Receive, send: Send, exc: ErrorCarta) -> None:
+    """Responde `exc` con la envoltura única desde un middleware ASGI (T-4.1).
+
+    Un middleware añadido con `add_middleware` queda por fuera de `ExceptionMiddleware`: una
+    excepción suya no llega a los manejadores y saldría como 500. Esto arma la respuesta con el
+    mismo manejador (`manejar_error_carta`), así que lleva `Cache-Control: no-store`, el
+    `X-Request-ID` y, si el middleware va por dentro del de cabeceras, las de seguridad."""
+    respuesta = await manejar_error_carta(Request(scope), exc)
+    await respuesta(scope, receive, send)
