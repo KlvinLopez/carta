@@ -11,7 +11,7 @@ requires-python = ">=3.12"
 authors = [{ name = "Calvin", email = "calvinisheamus20@gmail.com" }]
 
 dependencies = [
-    "fastapi>=0.167.0",
+    "fastapi>=0.168.0",
     "uvicorn[standard]>=0.56.0",
     "sqlalchemy[asyncio]>=2.0.36",
     "asyncpg>=0.30",
