@@ -1,13 +1,10 @@
 .base {
-  transform-origin: center;
+  transform-origin: left center;
 }
 .rebota {
   display: inline-block;
-  animation: rebota 300ms cubic-bezier(0.22, 1.6, 0.36, 1);
-}
-p.rebota {
-  display: block;
   transform-origin: left center;
+  animation: rebota 300ms cubic-bezier(0.22, 1.6, 0.36, 1);
 }
 @keyframes rebota {
   from {

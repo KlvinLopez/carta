@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CODIGO_SEMILLA, errorSimulado } from '../../mocks/servicioEntradaSimulado';
 import { PLATILLO_A, PLATILLO_B } from '../../mocks/servicioOrdenSimulado';
+import { ENFRIAMIENTO_TRAS_CAMBIO_MS } from '../../compartido/componentes';
 import { abrirMiOrden, avanzar, montarMesa } from './utilesPrueba';
 
 const RUTA_A = `/m/${CODIGO_SEMILLA}/platillo/${PLATILLO_A}`;
@@ -190,9 +191,27 @@ describe('confirmar', () => {
   it('mientras no salga la comanda se puede deshacer la confirmación', async () => {
     const { u, orden } = await conUnPlatillo();
     await u.click(screen.getByRole('button', { name: 'Confirmar mi orden' }));
-    await u.click(await screen.findByRole('button', { name: 'Deshacer confirmación' }));
+    const deshacer = await screen.findByRole('button', { name: 'Deshacer confirmación' });
+    await avanzar(ENFRIAMIENTO_TRAS_CAMBIO_MS + 1); // el botón que cambió de acción ignora los toques un instante (T-4.11)
+    await u.click(deshacer);
     expect(await screen.findByRole('button', { name: 'Confirmar mi orden' })).toBeInTheDocument();
     expect(orden.orden()!.estado).toBe('armando');
+  });
+
+  // T-4.11 (ronda de revisión): «Confirmar» y «Deshacer» son el mismo botón en el mismo sitio.
+  it('un toque justo después de confirmar no ejecuta «Deshacer»; uno pasado el enfriamiento sí', async () => {
+    const { u, orden } = await conUnPlatillo();
+    await u.click(screen.getByRole('button', { name: 'Confirmar mi orden' }));
+    const boton = await screen.findByRole('button', { name: 'Deshacer confirmación' });
+    expect(boton).not.toBeDisabled(); // no parece deshabilitado
+    await u.click(boton); // el segundo toque de un doble toque
+    expect(orden.orden()!.estado).toBe('confirmada');
+    await avanzar(ENFRIAMIENTO_TRAS_CAMBIO_MS - 100);
+    await u.click(boton);
+    expect(orden.orden()!.estado).toBe('confirmada');
+    await avanzar(150);
+    await u.click(boton);
+    await waitFor(() => expect(orden.orden()!.estado).toBe('armando'));
   });
 });
 

@@ -19,23 +19,40 @@ afterEach(() => {
 });
 
 describe('Rebota (número que rebota)', () => {
-  it('no anima al pintarse; anima sólo cuando el valor cambia, y el texto sigue siendo el mismo', () => {
+  it('no anima al pintarse; anima sólo cuando el valor cambia', () => {
     const { rerender } = render(<Rebota valor={1}>1 de 3 listos</Rebota>);
-    const texto = screen.getByText('1 de 3 listos');
-    expect(texto.className).not.toMatch(/rebota/);
+    expect(screen.getByText('1 de 3 listos').className).not.toMatch(/rebota/);
     rerender(<Rebota valor={1}>1 de 3 listos</Rebota>);
     expect(screen.getByText('1 de 3 listos').className).not.toMatch(/rebota/);
     rerender(<Rebota valor={2}>2 de 3 listos</Rebota>);
     expect(screen.getByText('2 de 3 listos').className).toMatch(/rebota/);
   });
 
-  it('conserva el rol para el lector de pantalla', () => {
-    render(
+  it('la región viva es siempre el mismo nodo: sólo cambia su texto (si se recreara, el lector no anunciaría el cambio)', () => {
+    const { rerender } = render(
       <Rebota como="p" role="status" valor={0}>
         0 de 2 listos
       </Rebota>,
     );
-    expect(screen.getByRole('status')).toHaveTextContent('0 de 2 listos');
+    const antes = screen.getByRole('status');
+    expect(antes).toHaveTextContent('0 de 2 listos');
+    rerender(
+      <Rebota como="p" role="status" valor={1}>
+        1 de 2 listos
+      </Rebota>,
+    );
+    const despues = screen.getByRole('status');
+    expect(despues).toBe(antes);
+    expect(despues).toHaveTextContent('1 de 2 listos');
+    expect(despues.firstElementChild!.className).toMatch(/rebota/);
+  });
+
+  it('pasar de «sin datos» (undefined) al primer dato no es un cambio; el siguiente sí', () => {
+    const { rerender } = render(<Rebota valor={undefined}>Mi orden</Rebota>);
+    rerender(<Rebota valor="Mi orden · 1">Mi orden · 1</Rebota>);
+    expect(screen.getByText('Mi orden · 1').className).not.toMatch(/rebota/);
+    rerender(<Rebota valor="Mi orden · 2">Mi orden · 2</Rebota>);
+    expect(screen.getByText('Mi orden · 2').className).toMatch(/rebota/);
   });
 });
 
@@ -71,6 +88,19 @@ describe('Palomita y Sacudida', () => {
       </Sacudida>,
     );
     expect(screen.getByRole('alert').parentElement!.className).toMatch(/sacude/);
+    expect(screen.getByRole('alert')).toHaveTextContent('PIN incorrecto');
+  });
+});
+
+describe('Sacudida con movimiento reducido', () => {
+  it('con prefers-reduced-motion: reduce no recibe la clase aunque haya un intento nuevo', () => {
+    movimientoReducido(true);
+    render(
+      <Sacudida intentos={3}>
+        <p role="alert">PIN incorrecto</p>
+      </Sacudida>,
+    );
+    expect(screen.getByRole('alert').parentElement!.className).not.toMatch(/sacude/);
     expect(screen.getByRole('alert')).toHaveTextContent('PIN incorrecto');
   });
 });

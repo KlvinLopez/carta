@@ -8,6 +8,7 @@ import {
   Palomita,
   Rebota,
   Rotulo,
+  useEnfriamientoTrasCambio,
 } from "../../compartido/componentes";
 import type { SesionEstado } from "../entrada/servicio";
 import estilos from "./Orden.module.css";
@@ -56,6 +57,8 @@ export function HojaOrden({
   // Una orden confirmada y vacía es «No voy a pedir»: se pinta «listo», no «orden vacía».
   const noVoy = confirmada && orden.items.length === 0;
   // Al confirmar o deshacer desaparece el botón que tenía el foco: pasa a la sección de mi orden, que anuncia el cambio.
+  // «Confirmar» y «Deshacer» comparten botón y lugar: un toque que llega justo después del cambio no ejecuta el contrario.
+  const enfriando = useEnfriamientoTrasCambio(orden ? armando : undefined);
   const refOrden = useRef<HTMLElement>(null);
   const estadoPrevio = useRef(orden?.estado);
   useEffect(() => {
@@ -124,7 +127,10 @@ export function HojaOrden({
             <Boton
               ancho
               variante={armando ? "primario" : "secundario"}
-              onClick={() => void (armando ? controlador.confirmar() : controlador.deshacer())}
+              onClick={() => {
+                if (enfriando()) return;
+                void (armando ? controlador.confirmar() : controlador.deshacer());
+              }}
               disabled={controlador.enCierre}
               data-alterna="confirmar"
             >

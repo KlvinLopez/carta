@@ -27,7 +27,7 @@ export function BarraOrden({
       <div className={estilos.espaciador} aria-hidden="true" />
       <div className={estilos.barra}>
         <button type="button" className={estilos.barraBoton} onClick={onAbrir}>
-          <Rebota valor={texto} memoria={memoria}>{texto}</Rebota>
+          <Rebota valor={orden ? texto : undefined} memoria={memoria}>{texto}</Rebota>
         </button>
       </div>
     </>

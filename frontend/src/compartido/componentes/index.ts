@@ -14,5 +14,5 @@ export { Palomita } from './Palomita';
 export { Rebota } from './Rebota';
 export type { PropsRebota } from './Rebota';
 export { Rotulo } from './Rotulo';
-export { prefiereMenosMovimiento, useCambios } from './movimiento';
+export { ENFRIAMIENTO_TRAS_CAMBIO_MS, prefiereMenosMovimiento, useCambios, useEnfriamientoTrasCambio } from './movimiento';
 export { Sacudida } from './Sacudida';

@@ -159,7 +159,9 @@ export function SesionMesa({ codigo, servicio = servicioEntradaReal, servicioMen
     </Routes>
     {/* Hitos del comensal (T-4.11): una ronda que pasa a servida y el pago que el personal valida. Lo que ya estaba al abrir no celebra. */}
     <Celebracion
-      lista={vista.fase === 'lista'}
+      // Una persona o una sesión nuevas empiezan sin lo ya visto; y no hay punto de partida hasta tener la mesa **y** mi cuenta.
+      key={vista.fase === 'lista' ? `${vista.sesion.id}:${vista.estado?.yo ?? ''}` : 'sin-mesa'}
+      lista={vista.fase === 'lista' && vista.estado !== null && (cuenta.cuenta !== null || cuenta.miCuenta === 'pidiendo')}
       claves={[
         ...(vista.fase === 'lista' ? (vista.estado?.comandas ?? []).filter((c) => c.estado === 'servida').map((c) => `ronda:${c.id}`) : []),
         ...(cuenta.cuenta?.pago_validado ? ['pago'] : []),
