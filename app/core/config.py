@@ -158,11 +158,16 @@ class Settings(BaseSettings):
     # Sólo se cambia en desarrollo y pruebas (para repetir la medición).
     LINEA_LATIDO_CON_VERSION: bool = LATIDO_CON_VERSION_ADR
 
-    # Abuso del operador (T-4.1). [supuesto] Importaciones de carta por restaurante en 24 h:
-    # cada una paga una llamada a la API de Claude (y hasta 3 corridas con «reintentar»). Dato
-    # por conseguir: cuántas sube un restaurante real en su alta (logs de staging en el piloto,
-    # T-4.7; 04 §11).
+    # Abuso del operador (T-4.1). [supuesto] Corridas de importación por restaurante en 24 h:
+    # cada una paga una llamada a la API de Claude (subir o «reintentar», revisión A7). Dato
+    # por conseguir: cuántas corridas gasta un restaurante real en su alta (logs de staging en
+    # el piloto, T-4.7; 04 §11).
     CUOTA_IMPORTACIONES_DIA: int = Field(10, ge=1, le=100)
+    # [supuesto] Corridas de importación (llamadas a la API de Claude) en 24 h en todo el
+    # servidor: el techo del gasto si muchas cuentas abusan a la vez (revisión A7 de T-4.1).
+    # Dato por conseguir: llamadas reales por día en el piloto (log `procesador: toma` en
+    # staging tras T-4.7; 04 §11).
+    TOPE_CORRIDAS_DIA: int = Field(200, ge=1, le=10_000)
     # [supuesto] Restaurantes que una cuenta puede crear (como `propietario`, también los dados de
     # baja). La v1 no tiene multi-sucursal («Qué NO construir»): una cuenta real tiene uno; el
     # margen cubre una prueba o una carta mal empezada. Dato por conseguir: cuántos crea una cuenta

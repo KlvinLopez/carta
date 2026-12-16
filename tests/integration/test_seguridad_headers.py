@@ -26,10 +26,11 @@ from httpx import ASGITransport, AsyncClient
 
 from app.api.admin import limites as limites_admin
 from app.api.publico import limites
+from app.api.topes import TOPE_JSON_ADMIN
 from app.core.config import settings
 from app.core.peticion import ruta_para_log
 from app.db.models import Mesa
-from app.main import TOPE_GLOBAL_CUERPO, create_app
+from app.main import create_app
 from tests.dist_pruebas import construir_dist
 from tests.invitado_pruebas import P, con_token, entrar
 
@@ -225,47 +226,22 @@ def _con_cabeceras_de_seguridad(respuesta: httpx.Response) -> None:
     assert error["request_id"] == respuesta.headers["x-request-id"]
 
 
-async def test_413_global_por_content_length_sin_leer(cliente: AsyncClient) -> None:
-    """Un anónimo declara un cuerpo enorme a una ruta JSON de `/admin`: 413 sin leer nada
-    (antes era leer todo y después el 401)."""
-
-    leido = False
+async def test_413_del_tope_por_ruta_lleva_las_cabeceras(cliente: AsyncClient) -> None:
+    """El 413 de `app.core.tope_cuerpo` (por `Content-Length`, sin leer) sale con la envoltura y
+    las cabeceras; los topes por ruta se prueban en `test_tope_cuerpo.py`."""
 
     async def cuerpo() -> AsyncIterator[bytes]:
-        nonlocal leido
-        leido = True
         yield b"{}"
 
     respuesta = await cliente.post(
         f"{A}/restaurantes",
         content=cuerpo(),
-        headers={"Content-Length": str(TOPE_GLOBAL_CUERPO + 1), "Content-Type": "application/json"},
+        headers={"Content-Length": str(TOPE_JSON_ADMIN + 1), "Content-Type": "application/json"},
     )
     assert respuesta.status_code == 413
     assert respuesta.json()["error"]["codigo"] == "ARCHIVO_EXCEDE_LIMITE"
-    assert respuesta.json()["error"]["detalles"] == {"max_bytes": TOPE_GLOBAL_CUERPO}
+    assert respuesta.json()["error"]["detalles"] == {"max_bytes": TOPE_JSON_ADMIN}
     _con_cabeceras_de_seguridad(respuesta)
-    assert not leido
-
-
-async def test_413_global_en_streaming_sin_longitud(cliente: AsyncClient) -> None:
-    """*Chunked* sin `Content-Length`: se corta al pasar el tope y la respuesta es el 413 (no el
-    400 de «cliente que se fue» con el que FastAPI respondería al cuerpo cortado). Una ruta que
-    no existe no lee el cuerpo: su 404 no cuesta nada."""
-    trozo = b"x" * (1024 * 1024)
-    enviados = 0
-
-    async def cuerpo() -> AsyncIterator[bytes]:
-        nonlocal enviados
-        while enviados <= TOPE_GLOBAL_CUERPO + len(trozo) * 4:
-            enviados += len(trozo)
-            yield trozo
-
-    respuesta = await cliente.post(f"{A}/restaurantes", content=cuerpo())
-    assert respuesta.status_code == 413, respuesta.text
-    assert respuesta.json()["error"]["codigo"] == "ARCHIVO_EXCEDE_LIMITE"
-    _con_cabeceras_de_seguridad(respuesta)
-    assert enviados <= TOPE_GLOBAL_CUERPO + len(trozo) * 4
 
 
 async def test_content_length_invalido_es_400(cliente: AsyncClient) -> None:

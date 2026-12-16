@@ -361,3 +361,15 @@ def test_el_nuevo_vacio_equivale_a_ausente(entorno: str, valor: str) -> None:
     extra = {"SECRET_KEY": SECRETO_FUERTE, **R2_COMPLETO} if entorno != "pruebas" else {}
     s = crear(ENTORNO=entorno, SECRETO_DEL_BORDE_NUEVO=valor, **extra)
     assert s.SECRETO_DEL_BORDE_NUEVO is None
+
+
+@pytest.mark.parametrize("entorno", ["staging", "produccion"])
+def test_secret_key_por_caracteres_distintos(entorno: str) -> None:
+    """Con literales fijos (revisión A6): 32 caracteres con 9 distintos no arranca; con 10
+    exactos, sí. Valores triviales a propósito: no tienen forma de llave."""
+    nueve = ("abcdefghi" * 4)[:32]
+    diez = ("abcdefghij" * 4)[:32]
+    assert len(set(nueve)) == 9 and len(set(diez)) == 10
+    with pytest.raises(ValidationError, match="SECRET_KEY"):
+        crear(ENTORNO=entorno, SECRET_KEY=nueve, **R2_COMPLETO)
+    assert crear(ENTORNO=entorno, SECRET_KEY=diez, **R2_COMPLETO).SECRET_KEY == diez

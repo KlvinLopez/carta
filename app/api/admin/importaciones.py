@@ -124,7 +124,7 @@ async def confirmar_importacion(
     "/restaurantes/{rid}/importaciones/{importacion_id}/reintentar",
     response_model=ImportacionRespuesta,
     status_code=status.HTTP_202_ACCEPTED,
-    responses=errores(409, 503),
+    responses=errores(409, 429, 503),
 )
 async def reintentar_importacion(
     importacion: ImportacionMenu = Depends(importacion_del_operador),

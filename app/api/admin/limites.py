@@ -18,6 +18,8 @@ usan la del tope de 16 KiB), así que un middleware cubre también las rutas nue
 El cubo del operador sale del token **verificado** con el mismo verificador de la dependencia
 `identidad_firebase` (respetando el que las pruebas sustituyen): un token falso, vencido o
 ajeno no cuenta en el cubo de nadie (sólo en el de su IP) y su 401 lo da la ruta, como siempre.
+La identidad verificada queda en `request.state` y la dependencia no vuelve a verificarla. Un
+429 de un cubo no gasta el otro.
 Contar por un `sub` sin verificar dejaría a quien conozca el `uid` de otro operador agotar su
 cubo con tokens falsos.
 
@@ -82,6 +84,8 @@ async def _uid_verificado(request: Request) -> str | None:
         identidad = await _verificador(request).verificar(token.strip())
     except ErrorCarta:
         return None  # el 401 lo da la ruta, con su mensaje (token vencido o inválido)
+    # La dependencia `identidad_firebase` la reutiliza si el token es el mismo (revisión B5).
+    request.state.identidad_firebase = (token.strip(), identidad)
     return identidad.uid
 
 
@@ -97,14 +101,20 @@ def _limitada(espera: float) -> ErrorCarta:
 
 async def contar(request: Request) -> None:
     """Cuenta la petición en la IP y, si escribe con un token válido, en el operador. 429 con
-    la envoltura y `Retry-After` al pasarse; lo rechazado no cuenta en el otro cubo."""
-    espera = por_ip.intentar(ip_de_peticion(request))
-    if espera is None and request.method in METODOS_QUE_ESCRIBEN:
-        uid = await _uid_verificado(request)
-        if uid is not None:
-            espera = escrituras_por_operador.intentar(uid)
-    if espera is not None:
-        raise _limitada(espera)
+    la envoltura y `Retry-After` al pasarse. Los dos cubos se comprueban **antes** de anotar en
+    ninguno (revisión B1): una petición rechazada por uno no gasta el otro. Entre comprobar y
+    anotar no hay `await`."""
+    uid = await _uid_verificado(request) if request.method in METODOS_QUE_ESCRIBEN else None
+    ip = ip_de_peticion(request)
+    esperas = [por_ip.espera(ip)]
+    if uid is not None:
+        esperas.append(escrituras_por_operador.espera(uid))
+    peores = [e for e in esperas if e is not None]
+    if peores:
+        raise _limitada(max(peores))
+    por_ip.anotar(ip)
+    if uid is not None:
+        escrituras_por_operador.anotar(uid)
 
 
 class MiddlewareLimitesAdmin:

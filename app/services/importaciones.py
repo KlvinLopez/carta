@@ -19,11 +19,13 @@ encontraría una importación sin archivo.
 
 **Cupo**: a lo sumo `MAX_EN_CURSO` importaciones `pendiente`/`procesando` por restaurante
 (409 `IMPORTACION_EN_CURSO`), comprobado antes de leer el cuerpo y otra vez con la fila del
-restaurante bloqueada al crear la importación. **Cuota diaria** (T-4.1): a lo sumo
-`CUOTA_IMPORTACIONES_DIA` importaciones creadas por restaurante en las últimas 24 h (ventana
-móvil, hora de la base), contadas sobre `importacion_menu` en los mismos dos momentos; 429
-`CUOTA_DE_IMPORTACIONES` con `Retry-After` hasta que vence la más vieja. Cada una paga una
-llamada a la API de Claude. pypdf y Pillow comparten el semáforo de las
+restaurante bloqueada al crear la importación. **Cuota diaria** (T-4.1, revisión A7): cada
+corrida paga una llamada a la API de Claude, así que se cuentan corridas, no filas
+(`_corridas_en_la_ventana`): a lo sumo `CUOTA_IMPORTACIONES_DIA` por restaurante y
+`TOPE_CORRIDAS_DIA` en todo el servidor en las últimas 24 h (hora de la base), antes de subir
+(antes de leer el cuerpo y otra vez bajo candado) y al reintentar; 429
+`CUOTA_DE_IMPORTACIONES` o 503 `SERVICIO_OCUPADO`, con `Retry-After`. Si la cuota o el cupo
+saltan bajo el candado, el archivo ya guardado se borra. pypdf y Pillow comparten el semáforo de las
 fotos (revisión A1).
 
 **Reintentar** sólo una importación `fallido` y con menos de `MAX_CORRIDAS` corridas
@@ -59,7 +61,7 @@ from typing import Any
 from uuid import UUID, uuid4
 
 from PIL import Image, ImageOps
-from sqlalchemy import func, select
+from sqlalchemy import case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -109,6 +111,9 @@ MENSAJE_NO_REINTENTABLE = "Sólo se puede reintentar una lectura que falló."
 MENSAJE_EN_CURSO = "Ya tienes cartas leyéndose. Espera a que terminen antes de subir otra."
 MENSAJE_CUOTA = "Ya subiste muchas cartas hoy. Podrás subir otra más tarde."
 VENTANA_CUOTA = timedelta(hours=24)
+MENSAJE_SERVIDOR_OCUPADO = "Estamos leyendo muchas cartas ahora mismo. Inténtalo más tarde."
+# Clave del candado consultivo que ordena el conteo de corridas de todo el servidor.
+CANDADO_CORRIDAS = 4_101_002
 MENSAJE_SIN_CORRIDAS = (
     "Ya intentamos leer esta carta 3 veces. Sube otro archivo o captura el menú a mano."
 )
@@ -256,38 +261,97 @@ async def contar_en_curso(sesion: AsyncSession, restaurante_id: UUID) -> int:
     return int(cuantas or 0)
 
 
+def _corridas_en_la_ventana() -> Any:
+    """Corridas que cuestan una llamada a la API de Claude en las últimas 24 h (revisión A7).
+
+    Sin migración no hay una fila por corrida, así que se cuentan las importaciones tocadas en
+    la ventana (creadas o tomadas por el procesador en ella) con sus `intentos` (cada corrida
+    que llegó a la API; las que fallaron sin culpa del archivo, `api_no_disponible` incluida, se
+    devuelven: `procesador.CAUSAS_QUE_NO_CUENTAN`) más una por cada `pendiente`, que va a
+    correr (una subida nueva o un `reintentar`). Una importación vieja reintentada hoy cuenta
+    también sus corridas de antes: el error es hacia el lado seguro."""
+    return func.coalesce(
+        func.sum(
+            ImportacionMenu.intentos
+            + case((ImportacionMenu.estado == EstadoImportacion.pendiente, 1), else_=0)
+        ),
+        0,
+    )
+
+
+def _en_la_ventana() -> Any:
+    desde = func.now() - VENTANA_CUOTA
+    return or_(ImportacionMenu.creado_en > desde, ImportacionMenu.iniciado_en > desde)
+
+
+def _espera(mas_vieja: datetime | None, ahora: datetime) -> str:
+    segundos = (mas_vieja + VENTANA_CUOTA - ahora).total_seconds() if mas_vieja else 60.0
+    return str(max(1, math.ceil(segundos)))
+
+
 async def exigir_cuota_del_dia(sesion: AsyncSession, restaurante_id: UUID) -> None:
-    """429 `CUOTA_DE_IMPORTACIONES` si el restaurante ya creó `CUOTA_IMPORTACIONES_DIA` en las
-    últimas 24 h (hora de la base), con `Retry-After` hasta que vence la más vieja."""
-    cuota = settings.CUOTA_IMPORTACIONES_DIA
-    fila = (
+    """Antes de una corrida nueva (subir o reintentar): 429 `CUOTA_DE_IMPORTACIONES` si el
+    restaurante ya gastó `CUOTA_IMPORTACIONES_DIA` corridas en 24 h, y 503 `SERVICIO_OCUPADO`
+    si todo el servidor gastó `TOPE_CORRIDAS_DIA` (no es culpa del operador: el panel ya lo
+    trata como «reintenta más tarde»), los dos con `Retry-After` hasta que vence la más vieja.
+    Con la hora de la base."""
+    mas_vieja = func.min(func.greatest(ImportacionMenu.creado_en, ImportacionMenu.iniciado_en))
+    propias, vieja, ahora = (
         await sesion.execute(
-            select(func.count(), func.min(ImportacionMenu.creado_en), func.now()).where(
-                ImportacionMenu.restaurante_id == restaurante_id,
-                ImportacionMenu.creado_en > func.now() - VENTANA_CUOTA,
+            select(_corridas_en_la_ventana(), mas_vieja, func.now()).where(
+                ImportacionMenu.restaurante_id == restaurante_id, _en_la_ventana()
             )
         )
     ).one()
-    cuantas, mas_vieja, ahora = int(fila[0] or 0), fila[1], fila[2]
-    if cuantas < cuota:
-        return
-    espera = (mas_vieja + VENTANA_CUOTA - ahora).total_seconds() if mas_vieja else 60.0
-    raise ErrorCarta(
-        "CUOTA_DE_IMPORTACIONES",
-        MENSAJE_CUOTA,
-        429,
-        {"cuota_diaria": cuota},
-        cabeceras={"Retry-After": str(max(1, math.ceil(espera)))},
+    cuota = settings.CUOTA_IMPORTACIONES_DIA
+    if int(propias) + 1 > cuota:
+        raise ErrorCarta(
+            "CUOTA_DE_IMPORTACIONES",
+            MENSAJE_CUOTA,
+            429,
+            {"cuota_diaria": cuota},
+            cabeceras={"Retry-After": _espera(vieja, ahora)},
+        )
+    todas, vieja, ahora = (
+        await sesion.execute(
+            select(_corridas_en_la_ventana(), mas_vieja, func.now()).where(_en_la_ventana())
+        )
+    ).one()
+    if int(todas) + 1 > settings.TOPE_CORRIDAS_DIA:
+        log.warning("importacion: el servidor llegó al tope diario de corridas")
+        raise ErrorCarta(
+            "SERVICIO_OCUPADO",
+            MENSAJE_SERVIDOR_OCUPADO,
+            503,
+            cabeceras={"Retry-After": _espera(vieja, ahora)},
+        )
+
+
+async def bloquear_cuota(sesion: AsyncSession, restaurante_id: UUID) -> None:
+    """Candados para recontar la cuota sin carreras: el del servidor (consultivo, por
+    transacción) y la fila del restaurante, en ese orden siempre."""
+    await sesion.execute(select(func.pg_advisory_xact_lock(CANDADO_CORRIDAS)))
+    await sesion.execute(
+        select(Restaurante.id).where(Restaurante.id == restaurante_id).with_for_update()
     )
 
 
 async def exigir_cupo(sesion: AsyncSession, restaurante_id: UUID) -> None:
-    """409 `IMPORTACION_EN_CURSO` si el restaurante ya tiene `MAX_EN_CURSO` en la cola y 429
-    `CUOTA_DE_IMPORTACIONES` si pasó su cuota del día. La ruta lo llama **antes** de leer el
-    cuerpo; `crear_importacion` lo repite bajo candado."""
+    """409 `IMPORTACION_EN_CURSO` si el restaurante ya tiene `MAX_EN_CURSO` en la cola y la
+    cuota de corridas (`exigir_cuota_del_dia`). La ruta lo llama **antes** de leer el cuerpo;
+    `crear_importacion` lo repite bajo los candados de `bloquear_cuota`."""
     if await contar_en_curso(sesion, restaurante_id) >= MAX_EN_CURSO:
         raise _en_curso_error()
     await exigir_cuota_del_dia(sesion, restaurante_id)
+
+
+async def _borrar_huerfano(almacen: Almacen, clave: str) -> None:
+    try:
+        async with asyncio.timeout(assets.PLAZO_ALMACEN_SEGUNDOS):
+            await almacen.borrar_privado(clave)
+    except (ErrorAlmacen, TimeoutError) as error:
+        # Queda para la retención de archivos huérfanos (04 §11, nota de T-1.4).
+        log.warning("importacion: no se pudo borrar un archivo huérfano: %s", type(error).__name__)
 
 
 def clave_del_archivo(restaurante_id: UUID, importacion_id: UUID, extension: str) -> str:
@@ -316,16 +380,17 @@ async def crear_importacion(
         log.error("importacion: no se pudo guardar el archivo: %s", type(error).__name__)
         raise ErrorCarta("ALMACEN_NO_DISPONIBLE", MENSAJE_ALMACEN, 503) from error
     if await operadores.restaurante_del_usuario(sesion, usuario_id, restaurante_id) is None:
+        await _borrar_huerfano(almacen, clave)
         raise _no_encontrada()
-    # Candado del restaurante: dos subidas a la vez no saltan el cupo (la segunda espera y
+    # Candados: dos subidas a la vez no saltan el cupo ni la cuota (la segunda espera y
     # cuenta la fila de la primera).
-    await sesion.execute(
-        select(Restaurante.id).where(Restaurante.id == restaurante_id).with_for_update()
-    )
+    await bloquear_cuota(sesion, restaurante_id)
     try:
         await exigir_cupo(sesion, restaurante_id)
     except ErrorCarta:
         await sesion.rollback()
+        # El archivo ya se guardó y nadie lo enlazará (revisión B4): se borra aquí.
+        await _borrar_huerfano(almacen, clave)
         raise
     importacion = ImportacionMenu(
         id=importacion_id,
@@ -367,7 +432,9 @@ async def obtener(
 async def reintentar(
     sesion: AsyncSession, restaurante_id: UUID, importacion_id: UUID
 ) -> ImportacionMenu:
-    """`fallido` → `pendiente` (AC-25.4). 409 si no falló o ya agotó sus corridas."""
+    """`fallido` → `pendiente` (AC-25.4). 409 si no falló o ya agotó sus corridas; la corrida
+    nueva cuenta en la cuota del día (revisión A7: 429 o 503 de `exigir_cuota_del_dia`)."""
+    await bloquear_cuota(sesion, restaurante_id)
     importacion = await obtener(sesion, restaurante_id, importacion_id, bloquear=True)
     if importacion.estado is not EstadoImportacion.fallido:
         await sesion.rollback()
@@ -377,6 +444,11 @@ async def reintentar(
         raise ErrorCarta(
             "IMPORTACION_SIN_REINTENTOS", MENSAJE_SIN_CORRIDAS, 409, {"intentos": MAX_CORRIDAS}
         )
+    try:
+        await exigir_cuota_del_dia(sesion, restaurante_id)
+    except ErrorCarta:
+        await sesion.rollback()
+        raise
     importacion.estado = EstadoImportacion.pendiente
     importacion.error_mensaje = None
     importacion.resultado = None

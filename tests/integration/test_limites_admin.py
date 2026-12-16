@@ -13,23 +13,37 @@ producción se fijan con literales en `test_los_valores_del_plan`.
 
 from __future__ import annotations
 
+import asyncio
+import re
 from collections.abc import AsyncIterator
 from datetime import timedelta
 from typing import Any
+from uuid import UUID, uuid4
 
 import pytest
 from httpx import AsyncClient
 from pydantic import SecretStr
 from sqlalchemy import func, select, text
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from app.api.admin import limites as limites_admin
+from app.api.admin import subidas
 from app.api.publico.limites import VentanaMovil
 from app.core.config import settings
-from app.db.models import OperadorRestaurante, Restaurante, Usuario
-from app.services import importaciones
-from tests import fabricas
-from tests.auth_pruebas import cabecera_de
+from app.core.errores import ErrorCarta
+from app.db.models import (
+    ImportacionMenu,
+    OperadorRestaurante,
+    Restaurante,
+    RolOperador,
+    Usuario,
+)
+from app.main import app
+from app.services import importaciones, operadores
+from app.services.assets import AlmacenLocal
+from tests import borde, fabricas
+from tests.auth_pruebas import VERIFICADOR_DE_PRUEBA, cabecera_de
+from tests.integration.test_importaciones import PDF_LA_CEIBA
 from tests.invitado_pruebas import con_token, entrar
 from tests.unit.test_importacion import LLAVE_DE_PRUEBA
 
@@ -43,6 +57,17 @@ def test_los_valores_del_plan() -> None:
     assert limites_admin.LIMITE_PIN_POR_OPERADOR == 10  # [supuesto] nota de T-1.6
     assert settings.CUOTA_IMPORTACIONES_DIA == 10  # [supuesto] nota de T-1.9
     assert settings.MAX_RESTAURANTES_POR_CUENTA == 3  # [supuesto] T-4.1
+    assert settings.TOPE_CORRIDAS_DIA == 200  # [supuesto] revisión A7
+    # Las ventanas de verdad nacen con esos límites (revisión A6): cablear otro número falla.
+    assert limites_admin.por_ip.limite == 600
+    assert limites_admin.escrituras_por_operador.limite == 60
+    assert limites_admin.pin_por_operador.limite == 10
+    for ventana in (
+        limites_admin.por_ip,
+        limites_admin.escrituras_por_operador,
+        limites_admin.pin_por_operador,
+    ):
+        assert ventana.ventana == 60.0
 
 
 # ---------------------------------------------------------------------------
@@ -147,6 +172,111 @@ async def test_cambios_de_pin_por_operador(
     assert editar.status_code == 200
 
 
+@pytest.mark.parametrize("metodo", ["POST", "PUT", "PATCH", "DELETE", "GET"])
+async def test_cada_metodo_que_escribe_cuenta_en_el_operador(
+    cliente: AsyncClient,
+    cabecera_operador: dict[str, str],
+    restaurante: Restaurante,
+    monkeypatch: pytest.MonkeyPatch,
+    metodo: str,
+) -> None:
+    """Revisión A6: cualquier `POST`, `PUT`, `PATCH` o `DELETE` sobre una ruta de `/admin` (sea
+    cual sea su respuesta, también un 405) gasta el cubo del operador; un `GET` no."""
+    monkeypatch.setattr(limites_admin, "escrituras_por_operador", VentanaMovil(1))
+    ruta = f"{A}/restaurantes/{restaurante.id}"
+    await cliente.request(
+        metodo, ruta, headers=cabecera_operador, json={} if metodo != "GET" else None
+    )
+    siguiente = await cliente.patch(ruta, json={}, headers=cabecera_operador)
+    assert siguiente.status_code == (200 if metodo == "GET" else 429), siguiente.text
+
+
+async def test_el_cubo_por_ip_sale_de_ip_de_peticion(
+    cliente: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Revisión A6: con la cabecera del borde, dos `CF-Connecting-IP` distintas tienen cubos
+    distintos; sin ella todo cae en el cubo `DIRECTO` (nunca `request.client.host`)."""
+    borde.activar(monkeypatch)
+    monkeypatch.setattr(limites_admin, "por_ip", VentanaMovil(1))
+    ruta = f"{A}/restaurantes"
+    assert (await cliente.get(ruta, headers=borde.via_borde("203.0.113.1"))).status_code == 401
+    assert (await cliente.get(ruta, headers=borde.via_borde("203.0.113.2"))).status_code == 401
+    assert (await cliente.get(ruta, headers=borde.via_borde("203.0.113.1"))).status_code == 429
+    directa = {"CF-Connecting-IP": "203.0.113.9"}  # sin la cabecera del borde no cuenta
+    assert (await cliente.get(ruta, headers=directa)).status_code == 401
+    assert (await cliente.get(ruta, headers={"CF-Connecting-IP": "203.0.113.8"})).status_code == 429
+
+
+async def test_un_429_del_operador_no_gasta_la_ip(
+    cliente: AsyncClient,
+    cabecera_operador: dict[str, str],
+    restaurante: Restaurante,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Revisión B1: los dos cubos se comprueban antes de anotar en ninguno."""
+    monkeypatch.setattr(limites_admin, "escrituras_por_operador", VentanaMovil(1))
+    monkeypatch.setattr(limites_admin, "por_ip", VentanaMovil(3))
+    ruta = f"{A}/restaurantes/{restaurante.id}"
+    assert (await cliente.patch(ruta, json={}, headers=cabecera_operador)).status_code == 200
+    for _ in range(3):
+        assert (await cliente.patch(ruta, json={}, headers=cabecera_operador)).status_code == 429
+    # La IP sólo gastó 1 de 3: dos lecturas más caben.
+    for _ in range(2):
+        assert (await cliente.get(ruta, headers=cabecera_operador)).status_code == 200
+
+
+async def test_el_token_se_verifica_una_sola_vez(
+    cliente: AsyncClient,
+    cabecera_operador: dict[str, str],
+    restaurante: Restaurante,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Revisión B5: el middleware guarda la identidad verificada y la dependencia la reusa."""
+    llamadas = 0
+    verificar = VERIFICADOR_DE_PRUEBA.verificar
+
+    async def contando(token: str) -> Any:
+        nonlocal llamadas
+        llamadas += 1
+        return await verificar(token)
+
+    monkeypatch.setattr(VERIFICADOR_DE_PRUEBA, "verificar", contando)
+    ruta = f"{A}/restaurantes/{restaurante.id}"
+    assert (await cliente.patch(ruta, json={}, headers=cabecera_operador)).status_code == 200
+    assert llamadas == 1
+    assert (await cliente.get(ruta, headers=cabecera_operador)).status_code == 200
+    assert llamadas == 2  # una lectura no pasa por el cubo del operador: la verifica la ruta
+
+
+async def test_el_limite_de_pin_es_por_operador(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    cabecera_operador: dict[str, str],
+    restaurante: Restaurante,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(limites_admin, "pin_por_operador", VentanaMovil(1))
+    persona = await fabricas.crear_personal(sesion, restaurante)
+    ruta = f"{A}/personal/{persona.id}/pin"
+    assert (
+        await cliente.post(ruta, json={"pin": "4321"}, headers=cabecera_operador)
+    ).status_code == 204
+    assert (
+        await cliente.post(ruta, json={"pin": "4321"}, headers=cabecera_operador)
+    ).status_code == 429
+    b = await fabricas.crear_restaurante(sesion)
+    dueno_b = await fabricas.crear_operador(sesion, b)
+    usuario_b = await sesion.get(Usuario, dueno_b.usuario_id)
+    assert usuario_b is not None
+    persona_b = await fabricas.crear_personal(sesion, b)
+    otro = await cliente.post(
+        f"{A}/personal/{persona_b.id}/pin",
+        json={"pin": "4321"},
+        headers=cabecera_de(usuario_b.firebase_uid),
+    )
+    assert otro.status_code == 204
+
+
 # ---------------------------------------------------------------------------
 # Cuota diaria de importaciones
 # ---------------------------------------------------------------------------
@@ -158,11 +288,26 @@ def con_llave(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 async def _importaciones(
-    sesion: AsyncSession, restaurante: Restaurante, usuario: Usuario, cuantas: int, hace: str
-) -> None:
+    sesion: AsyncSession,
+    restaurante: Restaurante,
+    usuario: Usuario,
+    cuantas: int,
+    hace: str,
+    *,
+    estado: str = "fallido",
+    intentos: int = 1,
+) -> list[ImportacionMenu]:
+    """`cuantas` importaciones creadas hace `hace`, con `intentos` corridas que llegaron a la
+    API (0: falló antes de llamarla, `api_no_disponible`)."""
+    hechas = []
     for _ in range(cuantas):
         importacion = await fabricas.crear_importacion(
-            sesion, restaurante, usuario, estado="fallido", error_mensaje="no"
+            sesion,
+            restaurante,
+            usuario,
+            estado=estado,
+            intentos=intentos,
+            error_mensaje="no" if estado == "fallido" else None,
         )
         await sesion.execute(
             text(
@@ -170,7 +315,15 @@ async def _importaciones(
             ),
             {"i": importacion.id},
         )
+        hechas.append(importacion)
     await sesion.commit()
+    return hechas
+
+
+async def _usuario(sesion: AsyncSession, operador: OperadorRestaurante) -> Usuario:
+    usuario = await sesion.get(Usuario, operador.usuario_id)
+    assert usuario is not None
+    return usuario
 
 
 async def test_cuota_diaria_de_importaciones(
@@ -183,9 +336,8 @@ async def test_cuota_diaria_de_importaciones(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(settings, "CUOTA_IMPORTACIONES_DIA", 3)
-    usuario = await sesion.get(Usuario, operador.usuario_id)
-    assert usuario is not None
-    # Las de hace más de 24 h no cuentan; las de la ventana sí, en cualquier estado.
+    usuario = await _usuario(sesion, operador)
+    # Las de hace más de 24 h no cuentan; las corridas de la ventana sí, en cualquier estado.
     await _importaciones(sesion, restaurante, usuario, 5, "25 hours")
     await _importaciones(sesion, restaurante, usuario, 3, "2 hours")
 
@@ -211,23 +363,112 @@ async def test_cuota_diaria_de_importaciones(
     assert not leido  # antes de leer el cuerpo
 
 
-async def test_la_cuota_se_vuelve_a_contar_bajo_el_candado(
+async def test_cuentan_corridas_no_filas(
     sesion: AsyncSession,
     operador: OperadorRestaurante,
     restaurante: Restaurante,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """`exigir_cupo` (la que repite `crear_importacion` con el restaurante bloqueado) cuenta la
-    cuota: una subida que llegó a leer su cuerpo mientras otra se creaba no se cuela."""
-    monkeypatch.setattr(settings, "CUOTA_IMPORTACIONES_DIA", 2)
-    usuario = await sesion.get(Usuario, operador.usuario_id)
-    assert usuario is not None
-    await importaciones.exigir_cupo(sesion, restaurante.id)
-    await _importaciones(sesion, restaurante, usuario, 2, "1 minute")
-    with pytest.raises(importaciones.ErrorCarta) as error:
+    """Revisión A7: una corrida que falló sin llegar a la API (`intentos` devuelto) no cuenta;
+    una importación con 2 corridas cuenta 2; una `pendiente` cuenta la que va a correr."""
+    monkeypatch.setattr(settings, "CUOTA_IMPORTACIONES_DIA", 3)
+    usuario = await _usuario(sesion, operador)
+    await _importaciones(sesion, restaurante, usuario, 5, "1 hour", intentos=0)
+    await importaciones.exigir_cupo(sesion, restaurante.id)  # 0 corridas: pasa
+    await _importaciones(sesion, restaurante, usuario, 1, "1 hour", intentos=2)
+    await importaciones.exigir_cupo(sesion, restaurante.id)  # 2 + 1 nueva = 3: pasa
+    await _importaciones(sesion, restaurante, usuario, 1, "1 hour", estado="pendiente", intentos=0)
+    with pytest.raises(ErrorCarta) as error:  # 2 + 1 pendiente + 1 nueva = 4
         await importaciones.exigir_cupo(sesion, restaurante.id)
-    assert error.value.codigo == "CUOTA_DE_IMPORTACIONES"
-    assert error.value.http == 429
+    assert (error.value.codigo, error.value.http) == ("CUOTA_DE_IMPORTACIONES", 429)
+
+
+async def test_otro_restaurante_no_cuenta_en_la_cuota(
+    sesion: AsyncSession,
+    operador: OperadorRestaurante,
+    restaurante: Restaurante,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "CUOTA_IMPORTACIONES_DIA", 1)
+    otro = await fabricas.crear_restaurante(sesion)
+    await _importaciones(sesion, otro, await _usuario(sesion, operador), 3, "1 hour")
+    await importaciones.exigir_cupo(sesion, restaurante.id)
+
+
+async def test_tope_diario_de_corridas_del_servidor(
+    sesion: AsyncSession,
+    operador: OperadorRestaurante,
+    restaurante: Restaurante,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Revisión A7: con el tope del servidor gastado por otros restaurantes, 503
+    `SERVICIO_OCUPADO` con `Retry-After` (no es culpa de este operador)."""
+    usuario = await _usuario(sesion, operador)
+    # Lo que ya haya en la base de pruebas también cuenta: el tope se fija sobre lo que hay.
+    ya = await sesion.scalar(
+        select(importaciones._corridas_en_la_ventana()).where(importaciones._en_la_ventana())
+    )
+    monkeypatch.setattr(settings, "TOPE_CORRIDAS_DIA", int(ya or 0) + 2)
+    for _ in range(2):
+        otro = await fabricas.crear_restaurante(sesion)
+        await _importaciones(sesion, otro, usuario, 1, "1 hour")
+    with pytest.raises(ErrorCarta) as error:
+        await importaciones.exigir_cupo(sesion, restaurante.id)
+    assert (error.value.codigo, error.value.http) == ("SERVICIO_OCUPADO", 503)
+    assert int(error.value.cabeceras["Retry-After"]) > 0
+
+
+async def test_reintentar_cuenta_en_la_cuota(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    operador: OperadorRestaurante,
+    cabecera_operador: dict[str, str],
+    restaurante: Restaurante,
+    con_llave: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "CUOTA_IMPORTACIONES_DIA", 2)
+    usuario = await _usuario(sesion, operador)
+    fallida, _ = await _importaciones(sesion, restaurante, usuario, 2, "1 hour")
+    ruta = f"{A}/restaurantes/{restaurante.id}/importaciones/{fallida.id}/reintentar"
+    limitada = await cliente.post(ruta, headers=cabecera_operador)
+    assert limitada.status_code == 429, limitada.text
+    assert limitada.json()["error"]["codigo"] == "CUOTA_DE_IMPORTACIONES"
+    await sesion.refresh(fallida)
+    assert fallida.estado.value == "fallido"  # nada cambió
+    monkeypatch.setattr(settings, "CUOTA_IMPORTACIONES_DIA", 3)
+    assert (await cliente.post(ruta, headers=cabecera_operador)).status_code == 202
+
+
+async def test_crear_importacion_recuenta_bajo_el_candado_y_borra_el_archivo(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    operador: OperadorRestaurante,
+    cabecera_operador: dict[str, str],
+    restaurante: Restaurante,
+    almacen: AlmacenLocal,
+    con_llave: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Con la cuota en 1, otra subida se crea mientras ésta lee su cuerpo: el recuento bajo el
+    candado da 429 y el archivo que ya se guardó se borra (revisión B4)."""
+    monkeypatch.setattr(settings, "CUOTA_IMPORTACIONES_DIA", 1)
+    usuario = await _usuario(sesion, operador)
+    leer = subidas.leer_archivo
+
+    async def leer_mientras_otra_entra(*args: Any) -> bytes:
+        await _importaciones(sesion, restaurante, usuario, 1, "1 second", estado="pendiente")
+        return await leer(*args)
+
+    monkeypatch.setattr(subidas, "leer_archivo", leer_mientras_otra_entra)
+    respuesta = await cliente.post(
+        f"{A}/restaurantes/{restaurante.id}/importaciones",
+        files={"archivo": ("carta.pdf", PDF_LA_CEIBA, "application/pdf")},
+        headers=cabecera_operador,
+    )
+    assert respuesta.status_code == 429, respuesta.text
+    privado = almacen.raiz / "privado"
+    assert not privado.exists() or not any(p.is_file() for p in privado.rglob("*"))
 
 
 # ---------------------------------------------------------------------------
@@ -266,6 +507,89 @@ async def test_tope_de_restaurantes_por_cuenta(
         f"{A}/restaurantes", json={"nombre": "De otra"}, headers=cabecera_de("uid-otra")
     )
     assert otra.status_code == 201
+
+
+async def test_un_gerente_de_restaurantes_ajenos_aun_crea_el_suyo(
+    cliente: AsyncClient, sesion: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """El tope cuenta los restaurantes que la cuenta **creó** (`propietario`), no aquellos en
+    los que otro dueño la hizo gerente."""
+    monkeypatch.setattr(settings, "MAX_RESTAURANTES_POR_CUENTA", 1)
+    usuario = await fabricas.crear_usuario(sesion, firebase_uid="uid-gerente")
+    for _ in range(3):
+        ajeno = await fabricas.crear_restaurante(sesion)
+        await fabricas.crear_operador(sesion, ajeno, usuario=usuario, rol=RolOperador.gerente)
+    alta = await cliente.post(
+        f"{A}/restaurantes", json={"nombre": "El mío"}, headers=cabecera_de("uid-gerente")
+    )
+    assert alta.status_code == 201, alta.text
+
+
+async def _esperando_candado(fabrica: async_sessionmaker[AsyncSession], cuantos: int) -> None:
+    async with fabrica() as s:
+        for _ in range(500):
+            esperando = await s.scalar(
+                text(
+                    "SELECT count(*) FROM pg_stat_activity "
+                    "WHERE datname = current_database() AND wait_event_type = 'Lock'"
+                )
+            )
+            if esperando >= cuantos:
+                return
+            await s.rollback()
+            await asyncio.sleep(0.01)
+    raise AssertionError("las altas nunca esperaron el candado del usuario")
+
+
+async def test_dos_altas_simultaneas_con_el_tope_en_uno(
+    motor_pruebas: AsyncEngine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Dos conexiones reales: una tercera retiene la fila del `usuario`, las dos altas esperan
+    su candado y, al soltarlo, una crea y la otra recibe 409. Sin el `FOR UPDATE` del usuario
+    ninguna esperaría y las dos contarían cero."""
+    monkeypatch.setattr(settings, "MAX_RESTAURANTES_POR_CUENTA", 1)
+    fabrica = async_sessionmaker(motor_pruebas, expire_on_commit=False)
+    uid = f"carrera-tope-{uuid4().hex[:8]}"
+    async with fabrica() as s:
+        usuario = Usuario(firebase_uid=uid, provider="google")
+        s.add(usuario)
+        await s.commit()
+        usuario_id = usuario.id
+    creados: list[UUID] = []
+    try:
+        async with fabrica() as retiene:
+            await retiene.execute(
+                select(Usuario.id).where(Usuario.id == usuario_id).with_for_update()
+            )
+
+            async def alta(nombre: str) -> Any:
+                async with fabrica() as s:
+                    propio = await s.get(Usuario, usuario_id)
+                    assert propio is not None
+                    return await operadores.crear_restaurante(s, propio, {"nombre": nombre})
+
+            tareas = [asyncio.create_task(alta(n)) for n in ("Uno", "Dos")]
+            await _esperando_candado(fabrica, 2)
+            await retiene.rollback()
+            resultados = await asyncio.gather(*tareas, return_exceptions=True)
+        exitos = [r for r in resultados if isinstance(r, Restaurante)]
+        errores = [r for r in resultados if isinstance(r, ErrorCarta)]
+        creados = [r.id for r in exitos]
+        assert len(exitos) == 1 and len(errores) == 1, resultados
+        assert errores[0].codigo == "TOPE_DE_RESTAURANTES"
+        async with fabrica() as s:
+            propietarios = await s.scalar(
+                select(func.count())
+                .select_from(OperadorRestaurante)
+                .where(OperadorRestaurante.usuario_id == usuario_id)
+            )
+        assert propietarios == 1
+    finally:
+        async with fabrica() as s:
+            for rid in creados:
+                await s.execute(text("DELETE FROM restaurante WHERE id = :r"), {"r": rid})
+            await s.execute(text("DELETE FROM usuario WHERE id = :u"), {"u": usuario_id})
+            await s.commit()
 
 
 # ---------------------------------------------------------------------------
@@ -337,4 +661,35 @@ async def test_entrar_tambien_mira_el_origen(cliente: AsyncClient, mesa: Any) ->
         headers={"Sec-Fetch-Site": "cross-site"},
     )
     assert respuesta.status_code == 403
+    assert respuesta.json()["error"]["codigo"] == "ORIGEN_NO_PERMITIDO"
+
+
+ESCRITURAS_P = [
+    (metodo.upper(), ruta)
+    for ruta, operaciones in app.openapi()["paths"].items()
+    if ruta.startswith(P + "/")
+    for metodo in operaciones
+    if metodo in ("post", "put", "patch", "delete")
+]
+
+
+def test_las_escrituras_del_comensal_estan_todas() -> None:
+    """Revisión A6: si una escritura sale del contrato (o cambia de método) esto lo dice."""
+    assert len(ESCRITURAS_P) == 14, ESCRITURAS_P
+    assert {m for m, _ in ESCRITURAS_P} == {"POST", "PUT", "PATCH", "DELETE"}
+
+
+@pytest.mark.parametrize(
+    ("metodo", "ruta"), ESCRITURAS_P, ids=[f"{m} {r}" for m, r in ESCRITURAS_P]
+)
+async def test_toda_escritura_del_comensal_mira_el_origen(
+    cliente: AsyncClient, metodo: str, ruta: str
+) -> None:
+    """Toda escritura de `/p` del contrato, con `Sec-Fetch-Site: cross-site`: 403 antes de
+    autenticar y de leer el cuerpo."""
+    url = re.sub(r"\{[^}]+\}", str(uuid4()), ruta)
+    respuesta = await cliente.request(
+        metodo, url, json={}, headers={"Sec-Fetch-Site": "cross-site"}
+    )
+    assert respuesta.status_code == 403, respuesta.text
     assert respuesta.json()["error"]["codigo"] == "ORIGEN_NO_PERMITIDO"
