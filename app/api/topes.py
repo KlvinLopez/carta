@@ -4,12 +4,13 @@
 |---|---|---|
 | `POST /admin/platillos/{id}/foto` | el doble del de la foto (15 MB + marco multipart) | el de la subida + 5 s |
 | `POST /admin/restaurantes/{rid}/importaciones` | el doble del de la carta (20 MB + marco) | el de la subida + 5 s |
-| `POST /admin/restaurantes/{rid}/importaciones/{id}/confirmar` | 2 MB + `MARGEN` | el de la ruta + 5 s |
+| `POST /admin/restaurantes/{rid}/importaciones/{id}/confirmar` | el doble del suyo (2 MB) | el de la ruta + 5 s |
 | cualquier otra de `/admin` | `TOPE_JSON_ADMIN` (64 KiB) | `PLAZO_JSON_ADMIN` (10 s) |
 | el resto (`/p`, `/op`, estáticos, rutas que no existen) | `TOPE_GLOBAL` | sin plazo aquí |
 
 Las tres primeras tienen su propio tope y su propio plazo dentro de la ruta (con su mensaje);
-aquí reciben uno estrictamente mayor, así que el de la ruta es el que responde (A3). Las subidas
+aquí reciben el doble, así que el de la ruta es el que responde (A3, E5), también en
+*chunked* con trozos grandes; su plazo de aquí arranca en la primera lectura (E2). Las subidas
 leen el cuerpo ellas mismas **después** del 401 y del 404, con su tope: aquí el doble, para que
 un archivo que se pasa por poco reciba el mensaje de la ruta («Tu carta pasa de 20 MB…») y un
 anónimo con un `Content-Length` de más reciba su 401 sin leer nada. `/p` y `/op`
@@ -52,7 +53,9 @@ TOPE_IMPORTAR = Tope(
     importaciones.PLAZO_SUBIDA_SEGUNDOS + MARGEN_PLAZO_S,
 )
 TOPE_CONFIRMAR = Tope(
-    importaciones.MAX_CUERPO_CONFIRMAR + MARGEN,
+    # El doble y no + `MARGEN` (revisión E5): en *chunked* un trozo de uvicorn puede ser de hasta
+    # 64 KiB y saltar los dos topes a la vez; con el doble, el 413 siempre es el de la ruta.
+    2 * importaciones.MAX_CUERPO_CONFIRMAR,
     importaciones.PLAZO_CUERPO_SEGUNDOS + MARGEN_PLAZO_S,
 )
 TOPE_ADMIN = Tope(TOPE_JSON_ADMIN, PLAZO_JSON_ADMIN)

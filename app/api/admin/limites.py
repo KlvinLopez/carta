@@ -43,7 +43,7 @@ from app.api.admin.dependencias import operador_actual
 from app.api.publico.limites import VentanaMovil, demasiadas, ip_de_peticion
 from app.core.config import LIMITE_ADMIN_POR_IP_SPEC, settings
 from app.core.errores import ErrorCarta, mensaje_por_http, responder_error
-from app.core.firebase import VerificadorFirebase, obtener_verificador
+from app.core.firebase import VerificadorFirebase, obtener_verificador, sin_credencial
 from app.db import Usuario
 
 PREFIJO = "/api/v1/admin"
@@ -103,11 +103,17 @@ def _limitada(espera: float) -> ErrorCarta:
 
 async def contar(request: Request) -> None:
     """Cuenta la petición en la IP y, si escribe con un token válido, en el operador. 429 con
-    la envoltura y `Retry-After` al pasarse. Los dos cubos se comprueban **antes** de anotar en
-    ninguno (revisión B1): una petición rechazada por uno no gasta el otro. Entre comprobar y
-    anotar no hay `await`."""
-    uid = await _uid_verificado(request) if request.method in METODOS_QUE_ESCRIBEN else None
+    la envoltura y `Retry-After` al pasarse.
+
+    Primero la IP, antes de verificar nada (revisión E3: con la IP llena, ni una verificación de
+    firma). Después los dos cubos se comprueban **antes** de anotar en ninguno (revisión B1): una
+    petición rechazada por uno no gasta el otro; entre esa comprobación y las anotaciones no hay
+    `await`."""
     ip = ip_de_peticion(request)
+    espera = por_ip.espera(ip)
+    if espera is not None:
+        raise _limitada(espera)
+    uid = await _uid_verificado(request) if request.method in METODOS_QUE_ESCRIBEN else None
     esperas = [por_ip.espera(ip)]
     if uid is not None:
         esperas.append(escrituras_por_operador.espera(uid))
@@ -117,6 +123,21 @@ async def contar(request: Request) -> None:
     por_ip.anotar(ip)
     if uid is not None:
         escrituras_por_operador.anotar(uid)
+
+
+async def identidad_antes_de_leer(request: Request) -> None:
+    """Para una ruta que lee su cuerpo antes de las dependencias (confirmar una importación,
+    hasta 2 MB): el 401 antes de leer un byte (revisión E4). Con la identidad que ya verificó
+    `contar`, nada; si no, verifica aquí, con el mismo verificador y los mismos errores
+    (`SIN_CREDENCIAL`, `TOKEN_EXPIRADO`) que la dependencia `identidad_firebase`."""
+    if getattr(request.state, "identidad_firebase", None) is not None:
+        return
+    autorizacion = request.headers.get("authorization", "")
+    esquema, _, token = autorizacion.partition(" ")
+    if esquema.lower() != "bearer" or not token.strip():
+        raise sin_credencial("sin Authorization: Bearer")
+    identidad = await _verificador(request).verificar(token.strip())
+    request.state.identidad_firebase = (token.strip(), identidad)
 
 
 class MiddlewareLimitesAdmin:

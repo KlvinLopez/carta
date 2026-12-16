@@ -164,11 +164,16 @@ class Settings(BaseSettings):
     # por conseguir: cuántas corridas gasta un restaurante real en su alta (logs de staging en
     # el piloto, T-4.7; 04 §11).
     CUOTA_IMPORTACIONES_DIA: int = Field(10, ge=1, le=100)
-    # [supuesto] Corridas de importación (llamadas a la API de Claude) en 24 h en todo el
-    # servidor: el techo del gasto si muchas cuentas abusan a la vez (revisión A7 de T-4.1).
-    # Dato por conseguir: llamadas reales por día en el piloto (log `procesador: toma` en
-    # staging tras T-4.7; 04 §11).
-    TOPE_CORRIDAS_DIA: int = Field(200, ge=1, le=10_000)
+    # [supuesto] Corridas por cuenta en 24 h: la suma de los restaurantes donde la cuenta es
+    # `propietario` (revisión E1: tres restaurantes no triplican la cuota). Dato por conseguir:
+    # el mismo de arriba.
+    CUOTA_IMPORTACIONES_CUENTA_DIA: int = Field(10, ge=1, le=100)
+    # [supuesto] Corridas en 24 h de todo el servidor a partir de las cuales sale un `log.error`
+    # (`CORRIDAS_DEL_SERVIDOR_ALTAS`) **sin cortar nada** (revisión E1: un corte global era una
+    # denegación del alta para todos). El techo duro del gasto es el tope mensual de la consola
+    # de Claude, en el panel (Calvin). Dato por conseguir: llamadas reales por día en el piloto
+    # (log `procesador: toma` en staging tras T-4.7; 04 §11).
+    UMBRAL_CORRIDAS_DIA: int = Field(200, ge=1, le=10_000)
     # [supuesto] Restaurantes que una cuenta puede crear (como `propietario`, también los dados de
     # baja). La v1 no tiene multi-sucursal («Qué NO construir»): una cuenta real tiene uno; el
     # margen cubre una prueba o una carta mal empezada. Dato por conseguir: cuántos crea una cuenta

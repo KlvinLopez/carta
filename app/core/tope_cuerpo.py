@@ -15,8 +15,8 @@ ellas mismas), así que el tope y el plazo de cada ruta los decide aquí una **p
    del tope deja de leer, le dice a la aplicación que el cliente se fue (`http.disconnect`) y la
    respuesta que ésta intente se cambia por el 413 con la envoltura.
 3. Con plazo, si el cuerpo no termina de llegar a tiempo, lo mismo con 408
-   `SUBIDA_INCOMPLETA`. El plazo sólo corre mientras falta cuerpo: una línea de avisos que se
-   queda esperando la desconexión no lo gasta.
+   `SUBIDA_INCOMPLETA`. El plazo arranca en la primera lectura y sólo corre mientras falta
+   cuerpo: una línea de avisos que se queda esperando la desconexión no lo gasta.
 
 Donde una ruta tiene su propio tope (las subidas multipart, confirmar una importación), la
 política le da uno **estrictamente mayor** (más `MARGEN`) y un plazo mayor: el 413 y el 408 de
@@ -83,7 +83,10 @@ class MiddlewareTopeCuerpo:
                 return
 
         bucle = asyncio.get_running_loop()
-        vence = None if tope.plazo is None else bucle.time() + tope.plazo
+        # El plazo arranca en la **primera lectura** del cuerpo, no al llegar la petición
+        # (revisión E2): en las subidas la ruta autentica y consulta antes de leer, y con
+        # `Expect: 100-continue` el cliente no manda nada hasta esa lectura.
+        vence: float | None = None
         leidos = 0
         completo = False
         fallo: ErrorCarta | None = None
@@ -91,9 +94,11 @@ class MiddlewareTopeCuerpo:
         tomado = False
 
         async def recibir() -> Message:
-            nonlocal leidos, completo, fallo
+            nonlocal leidos, completo, fallo, vence
             if fallo is not None:
                 return {"type": "http.disconnect"}
+            if vence is None and tope.plazo is not None and not completo:
+                vence = bucle.time() + tope.plazo
             if completo or vence is None:
                 mensaje = await receive()
             else:

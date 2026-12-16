@@ -23,7 +23,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import Select, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -155,6 +155,20 @@ async def _slug_libre(sesion: AsyncSession, base: str) -> str:
 
 def _es_slug_repetido(error: IntegrityError) -> bool:
     return getattr(error.orig, "sqlstate", None) == "23505" and "slug" in str(error.orig)
+
+
+def restaurantes_de_la_misma_cuenta(restaurante_id: UUID) -> Select[UUID]:
+    """Los restaurantes que creó la cuenta que creó éste (filas `propietario`): la cuenta a la
+    que se le cobra la cuota de importaciones (revisión E1 de T-4.1) y la que cuenta el tope de
+    restaurantes. Una subconsulta para usar con `in_`."""
+    creadores = select(OperadorRestaurante.usuario_id).where(
+        OperadorRestaurante.restaurante_id == restaurante_id,
+        OperadorRestaurante.rol == RolOperador.propietario,
+    )
+    return select(OperadorRestaurante.restaurante_id).where(
+        OperadorRestaurante.usuario_id.in_(creadores),
+        OperadorRestaurante.rol == RolOperador.propietario,
+    )
 
 
 async def exigir_cupo_de_restaurantes(sesion: AsyncSession, usuario_id: UUID) -> None:

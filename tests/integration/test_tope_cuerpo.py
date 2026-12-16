@@ -15,6 +15,7 @@ import contextlib
 import json
 import time
 from collections.abc import AsyncIterator
+from typing import Any
 
 import pytest
 import uvicorn
@@ -26,8 +27,10 @@ from app.api.admin import importaciones as admin_importaciones
 from app.core.config import settings
 from app.db.models import Restaurante
 from app.main import app
+from app.services import importaciones
 from tests.integration.test_cuerpo_comensal import _crudo
 from tests.integration.test_fotos import Cuerpo
+from tests.integration.test_importaciones import PDF_LA_CEIBA
 from tests.unit.test_importacion import LLAVE_DE_PRUEBA
 
 A = "/api/v1/admin"
@@ -150,3 +153,61 @@ async def test_cuerpo_que_no_llega_es_408(puerto: int) -> None:
     assert transcurrido <= 15
     cabeceras = await asyncio.wait_for(lector.readuntil(b"\r\n\r\n"), timeout=5)
     assert b"no-store" in cabeceras.lower()
+
+
+class CuerpoLento(Cuerpo):
+    """Entrega cada trozo tras `pausa` segundos."""
+
+    def __init__(self, trozos: list[bytes], pausa: float) -> None:
+        super().__init__(trozos)
+        self.pausa = pausa
+
+    async def __call__(self) -> dict[str, Any]:
+        if self.pedidos < len(self.trozos):
+            await asyncio.sleep(self.pausa)
+        return await super().__call__()
+
+
+async def test_el_plazo_de_aqui_arranca_en_la_primera_lectura(
+    cliente: AsyncClient,
+    cabecera_operador: dict[str, str],
+    restaurante: Restaurante,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Revisión E2, a escala (los segundos reales serían 6 s de consultas previas y una carta que
+    llega en 61 s): las consultas de la ruta antes de leer tardan 1 s, el cuerpo llega en 1.2 s,
+    el plazo de aquí es de 2 s y el de la ruta de 1.5 s. Contado desde la llegada vencería el de
+    aquí (2.2 s > 2 s); contado desde la primera lectura la subida entra (202)."""
+    monkeypatch.setattr(settings, "ANTHROPIC_API_KEY", SecretStr(LLAVE_DE_PRUEBA))
+    monkeypatch.setattr(topes, "TOPE_IMPORTAR", topes.Tope(topes.TOPE_IMPORTAR.maximo, 2.0))
+    monkeypatch.setattr(admin_importaciones, "PLAZO_SUBIDA_SEGUNDOS", 1.5)
+    exigir = importaciones.exigir_cupo
+
+    async def lento(*args: Any) -> None:
+        await asyncio.sleep(1.0)
+        await exigir(*args)
+
+    monkeypatch.setattr(importaciones, "exigir_cupo", lento)
+    limite = b"--limite"
+    cuerpo = (
+        limite
+        + b'\r\nContent-Disposition: form-data; name="archivo"; filename="carta.pdf"\r\n'
+        + b"Content-Type: application/pdf\r\n\r\n"
+        + PDF_LA_CEIBA
+        + b"\r\n"
+        + limite
+        + b"--\r\n"
+    )
+    cuarto = len(cuerpo) // 4 + 1
+    trozos = [cuerpo[i : i + cuarto] for i in range(0, len(cuerpo), cuarto)]
+    estado, respuesta = await _crudo(
+        "POST",
+        f"{A}/restaurantes/{restaurante.id}/importaciones",
+        {
+            **cabecera_operador,
+            "content-type": "multipart/form-data; boundary=limite",
+            "content-length": str(len(cuerpo)),
+        },
+        CuerpoLento(trozos, 0.3),
+    )
+    assert estado == 202, respuesta

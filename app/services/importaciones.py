@@ -22,9 +22,10 @@ encontraría una importación sin archivo.
 restaurante bloqueada al crear la importación. **Cuota diaria** (T-4.1, revisión A7): cada
 corrida paga una llamada a la API de Claude, así que se cuentan corridas, no filas
 (`_corridas_en_la_ventana`): a lo sumo `CUOTA_IMPORTACIONES_DIA` por restaurante y
-`TOPE_CORRIDAS_DIA` en todo el servidor en las últimas 24 h (hora de la base), antes de subir
-(antes de leer el cuerpo y otra vez bajo candado) y al reintentar; 429
-`CUOTA_DE_IMPORTACIONES` o 503 `SERVICIO_OCUPADO`, con `Retry-After`. Si la cuota o el cupo
+`CUOTA_IMPORTACIONES_CUENTA_DIA` por cuenta de su dueño en las últimas 24 h (hora de la base),
+antes de subir (antes de leer el cuerpo y otra vez bajo candado) y al reintentar; 429
+`CUOTA_DE_IMPORTACIONES` con `Retry-After`. Sin corte global: el servidor sólo avisa en el log
+(`exigir_cuota_del_dia`). Si la cuota o el cupo
 saltan bajo el candado, el archivo ya guardado se borra. pypdf y Pillow comparten el semáforo de las
 fotos (revisión A1).
 
@@ -111,8 +112,8 @@ MENSAJE_NO_REINTENTABLE = "Sólo se puede reintentar una lectura que falló."
 MENSAJE_EN_CURSO = "Ya tienes cartas leyéndose. Espera a que terminen antes de subir otra."
 MENSAJE_CUOTA = "Ya subiste muchas cartas hoy. Podrás subir otra más tarde."
 VENTANA_CUOTA = timedelta(hours=24)
-MENSAJE_SERVIDOR_OCUPADO = "Estamos leyendo muchas cartas ahora mismo. Inténtalo más tarde."
-# Clave del candado consultivo que ordena el conteo de corridas de todo el servidor.
+# Clave del candado consultivo que ordena el conteo de corridas (una cuenta reparte las suyas
+# entre varios restaurantes, así que el candado de uno no basta).
 CANDADO_CORRIDAS = 4_101_002
 MENSAJE_SIN_CORRIDAS = (
     "Ya intentamos leer esta carta 3 veces. Sube otro archivo o captura el menú a mano."
@@ -289,12 +290,28 @@ def _espera(mas_vieja: datetime | None, ahora: datetime) -> str:
     return str(max(1, math.ceil(segundos)))
 
 
+def _cuota_pasada(cuota: int, vieja: datetime | None, ahora: datetime) -> ErrorCarta:
+    return ErrorCarta(
+        "CUOTA_DE_IMPORTACIONES",
+        MENSAJE_CUOTA,
+        429,
+        {"cuota_diaria": cuota},
+        cabeceras={"Retry-After": _espera(vieja, ahora)},
+    )
+
+
 async def exigir_cuota_del_dia(sesion: AsyncSession, restaurante_id: UUID) -> None:
-    """Antes de una corrida nueva (subir o reintentar): 429 `CUOTA_DE_IMPORTACIONES` si el
-    restaurante ya gastó `CUOTA_IMPORTACIONES_DIA` corridas en 24 h, y 503 `SERVICIO_OCUPADO`
-    si todo el servidor gastó `TOPE_CORRIDAS_DIA` (no es culpa del operador: el panel ya lo
-    trata como «reintenta más tarde»), los dos con `Retry-After` hasta que vence la más vieja.
-    Con la hora de la base."""
+    """Antes de una corrida nueva (subir o reintentar), con la hora de la base: 429
+    `CUOTA_DE_IMPORTACIONES` con `Retry-After` hasta que vence la más vieja si el restaurante
+    ya gastó `CUOTA_IMPORTACIONES_DIA` corridas en 24 h, o si **la cuenta** de su dueño (la
+    suma de los restaurantes donde es `propietario`) gastó `CUOTA_IMPORTACIONES_CUENTA_DIA`
+    (revisión E1: así crear tres restaurantes no triplica la cuota).
+
+    No hay corte global (revisión E1: un tope del servidor dejaba que unas cuantas cuentas
+    gratuitas agotaran las corridas de todos durante 24 h). Si las corridas de todo el servidor
+    pasan de `UMBRAL_CORRIDAS_DIA`, un `log.error` con el código fijo
+    `CORRIDAS_DEL_SERVIDOR_ALTAS`, sin cortar nada; el techo duro del gasto es el tope mensual
+    de la consola de Claude (paso de panel de Calvin, lista básica §3)."""
     mas_vieja = func.min(func.greatest(ImportacionMenu.creado_en, ImportacionMenu.iniciado_en))
     propias, vieja, ahora = (
         await sesion.execute(
@@ -303,27 +320,24 @@ async def exigir_cuota_del_dia(sesion: AsyncSession, restaurante_id: UUID) -> No
             )
         )
     ).one()
-    cuota = settings.CUOTA_IMPORTACIONES_DIA
-    if int(propias) + 1 > cuota:
-        raise ErrorCarta(
-            "CUOTA_DE_IMPORTACIONES",
-            MENSAJE_CUOTA,
-            429,
-            {"cuota_diaria": cuota},
-            cabeceras={"Retry-After": _espera(vieja, ahora)},
-        )
-    todas, vieja, ahora = (
+    if int(propias) + 1 > settings.CUOTA_IMPORTACIONES_DIA:
+        raise _cuota_pasada(settings.CUOTA_IMPORTACIONES_DIA, vieja, ahora)
+    de_la_cuenta = operadores.restaurantes_de_la_misma_cuenta(restaurante_id)
+    cuenta, vieja, ahora = (
         await sesion.execute(
-            select(_corridas_en_la_ventana(), mas_vieja, func.now()).where(_en_la_ventana())
+            select(_corridas_en_la_ventana(), mas_vieja, func.now()).where(
+                ImportacionMenu.restaurante_id.in_(de_la_cuenta), _en_la_ventana()
+            )
         )
     ).one()
-    if int(todas) + 1 > settings.TOPE_CORRIDAS_DIA:
-        log.warning("importacion: el servidor llegó al tope diario de corridas")
-        raise ErrorCarta(
-            "SERVICIO_OCUPADO",
-            MENSAJE_SERVIDOR_OCUPADO,
-            503,
-            cabeceras={"Retry-After": _espera(vieja, ahora)},
+    if int(cuenta) + 1 > settings.CUOTA_IMPORTACIONES_CUENTA_DIA:
+        raise _cuota_pasada(settings.CUOTA_IMPORTACIONES_CUENTA_DIA, vieja, ahora)
+    todas = await sesion.scalar(select(_corridas_en_la_ventana()).where(_en_la_ventana()))
+    if int(todas or 0) + 1 > settings.UMBRAL_CORRIDAS_DIA:
+        log.error(
+            "importacion: CORRIDAS_DEL_SERVIDOR_ALTAS: %d corridas en 24 h (umbral %d)",
+            int(todas or 0) + 1,
+            settings.UMBRAL_CORRIDAS_DIA,
         )
 
 
@@ -433,7 +447,7 @@ async def reintentar(
     sesion: AsyncSession, restaurante_id: UUID, importacion_id: UUID
 ) -> ImportacionMenu:
     """`fallido` → `pendiente` (AC-25.4). 409 si no falló o ya agotó sus corridas; la corrida
-    nueva cuenta en la cuota del día (revisión A7: 429 o 503 de `exigir_cuota_del_dia`)."""
+    nueva cuenta en la cuota del día (revisión A7: el 429 de `exigir_cuota_del_dia`)."""
     await bloquear_cuota(sesion, restaurante_id)
     importacion = await obtener(sesion, restaurante_id, importacion_id, bloquear=True)
     if importacion.estado is not EstadoImportacion.fallido:
