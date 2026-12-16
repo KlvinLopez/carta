@@ -184,16 +184,22 @@ def cobertura_en_frontend() -> dict[str, list[str]]:
     return cobertura
 
 
-RE_PENDIENTE = re.compile(r"^\*\*Pendiente", re.MULTILINE)
+# «Pendiente» como primera palabra de una línea, tras viñeta, cita, énfasis o un «Estado:», sin
+# distinguir mayúsculas: `**Pendiente`, `- **Pendiente:**`, `> **Pendiente**`, `Estado: **Pendiente**`,
+# `**pendiente**`. Una forma que no se reconoce cuenta el paso como ejecutado: por eso es holgado.
+RE_PENDIENTE = re.compile(
+    r"^[ \t>*_-]*(?:estado\s*:\s*)?[*_]*pendiente\b", re.MULTILINE | re.IGNORECASE
+)
 
 
 def pasos_manuales() -> tuple[set[str], set[str]]:
     """(ejecutados, pendientes) de docs/piloto/ensayo.md.
 
     Cada sección `##` o `###` es un paso manual y sus criterios son los IDs de su título. Si su
-    texto trae una línea que empieza con `**Pendiente`, el paso no se ejecutó: sus criterios
+    texto trae una línea que empieza con «Pendiente» (`RE_PENDIENTE`), el paso no se ejecutó: sus criterios
     cuentan como pendientes, no como cubiertos. Una subsección `###` **sin ID** con `**Pendiente`
-    deja pendientes los criterios de la `##` que la contiene (lo seguro: parte del paso falta).
+    deja pendientes los criterios de la `##` que la contiene (lo seguro: parte del paso falta), y
+    todo `###` bajo una `##` pendiente es pendiente, tenga o no ID propio.
     El texto de la sección sólo cuenta para eso: un criterio nombrado de pasada en el cuerpo no
     queda cubierto. El mismo ID en dos secciones, una pendiente y otra ejecutada, cuenta como
     cubierto: alguien lo ejecutó."""
@@ -218,6 +224,12 @@ def pasos_manuales() -> tuple[set[str], set[str]]:
             padre = n
         elif padre is not None and not ids and pend:
             pendiente[padre] = True
+    padre = None
+    for n, (nivel, _, _) in enumerate(secciones):
+        if nivel == 2:
+            padre = n
+        elif padre is not None and pendiente[padre]:
+            pendiente[n] = True
     ejecutados = {
         ac for (_, ids, _), pend in zip(secciones, pendiente, strict=True) if not pend for ac in ids
     }

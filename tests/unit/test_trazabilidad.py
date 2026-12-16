@@ -330,3 +330,44 @@ def test_un_criterio_sin_prueba_ni_paso_falla_en_estricto(
     _ensayo(repo, monkeypatch, "# Nada\n")
     monkeypatch.setattr("sys.argv", ["v", "--tarea", "T-9.1", "--estricto"])
     assert traza.main() == 1
+
+
+@pytest.mark.parametrize(
+    "linea",
+    [
+        "**Pendiente, no ejecutado.**",
+        "- **Pendiente:** falta el iPhone.",
+        "> **Pendiente** del dueño.",
+        "Estado: **Pendiente**",
+        "**pendiente**",
+        "  * PENDIENTE",
+    ],
+)
+def test_pendiente_se_reconoce_con_holgura(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, linea: str
+) -> None:
+    _ensayo(repo, monkeypatch, f"## Paso (AC-40.10)\n\n{linea}\n")
+    assert traza.pasos_manuales() == (set(), {"AC-40.10"})
+
+
+@pytest.mark.parametrize(
+    "linea", ["Ejecutado; los pendientes están en 04.", "Pendientes: ninguno."]
+)
+def test_una_palabra_que_no_es_pendiente_no_deja_pendiente(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, linea: str
+) -> None:
+    _ensayo(repo, monkeypatch, f"## Paso (AC-40.10)\n\n{linea}\n")
+    assert traza.pasos_manuales() == ({"AC-40.10"}, set())
+
+
+def test_toda_hija_de_un_padre_pendiente_es_pendiente_aunque_tenga_su_id(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _ensayo(
+        repo,
+        monkeypatch,
+        "## Tres teléfonos (AC-40.10)\n\n**Pendiente, no ejecutado.**\n\n"
+        "### AC-40.11 detalle\n\nTexto sin marca.\n\n"
+        "## Otro paso (AC-41.2)\n\nEjecutado.\n\n### AC-41.3 hija\n\nEjecutada.\n",
+    )
+    assert traza.pasos_manuales() == ({"AC-41.2", "AC-41.3"}, {"AC-40.10", "AC-40.11"})
