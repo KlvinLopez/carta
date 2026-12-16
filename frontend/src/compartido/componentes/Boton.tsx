@@ -43,6 +43,11 @@ export interface PropsBoton extends ButtonHTMLAttributes<HTMLButtonElement> {
   ancho?: boolean;
   /** Estado de carga: muestra el indicador y bloquea el clic. */
   cargando?: boolean;
+  /**
+   * Con `cargando`, en vez de `disabled` (que le quita el foco al botón y el teclado o el lector se pierden) usa
+   * `aria-disabled` y deja de responder al toque: el botón sigue siendo donde estaba el foco.
+   */
+  conservarFoco?: boolean;
   icono?: ReactNode;
   children?: ReactNode;
 }
@@ -57,19 +62,24 @@ export function Boton({
   compacto = false,
   ancho = false,
   cargando = false,
+  conservarFoco = false,
   icono,
   children,
   className,
   disabled,
   type = 'button',
+  onClick,
   ...resto
 }: PropsBoton) {
+  const ocupadoConFoco = cargando && conservarFoco;
   return (
     <button
       type={type}
       className={clasesBoton({ variante, compacto, ancho, cargando, className })}
-      disabled={disabled || cargando}
+      disabled={disabled || (cargando && !conservarFoco)}
+      aria-disabled={ocupadoConFoco || undefined}
       aria-busy={cargando || undefined}
+      onClick={ocupadoConFoco ? undefined : onClick}
       {...resto}
     >
       {cargando && <span className={estilos.espera} aria-hidden="true" />}

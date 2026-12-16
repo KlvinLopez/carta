@@ -91,10 +91,12 @@ RUTAS = [("POST", f"{P}/sesion/entrar"), ("PATCH", f"{P}/miembro"), ("POST", f"{
 async def test_content_length_de_mas_es_413_sin_leer(
     cliente: AsyncClient, metodo: str, ruta: str
 ) -> None:
-    """Sin cookie y con 30 MB declarados: 413 y ni un trozo leído (antes del 401)."""
+    """Sin cookie y con 1 MB declarado: 413 de la ruta y ni un trozo leído (antes del 401). Por
+    encima del tope global de la API (T-4.1) el 413 lo da `app.core.tope_cuerpo`, también sin
+    leer (`tests/integration/test_seguridad_headers.py`)."""
     cuerpo = Cuerpo([b"x" * 1024])
     estado, respuesta = await _crudo(
-        metodo, ruta, {**JSON, "content-length": str(30 * 1024 * 1024)}, cuerpo
+        metodo, ruta, {**JSON, "content-length": str(1024 * 1024)}, cuerpo
     )
     assert estado == 413
     assert respuesta["error"]["codigo"] == "ARCHIVO_EXCEDE_LIMITE"

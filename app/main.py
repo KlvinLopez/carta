@@ -15,13 +15,16 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app import __version__
 from app.api import router as router_api_v1
+from app.api.admin.limites import MiddlewareLimitesAdmin
 from app.api.salud import router as router_salud
+from app.api.topes import tope_de
 from app.core.cabeceras import RUTAS_DOCS, cabeceras_seguridad, registrar_cabeceras_seguridad
 from app.core.config import settings
 from app.core.errores import registrar_manejadores
 from app.core.estaticos import EstaticosInmutables, montar_frontend
 from app.core.peticion import MiddlewareRequestId
 from app.core.registro import configurar_registro
+from app.core.tope_cuerpo import MiddlewareTopeCuerpo
 from app.db import async_session, close_db
 from app.services import avisos, procesador, sesion
 from app.services.assets import obtener_almacen
@@ -36,8 +39,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     la tarea muere sola se relanza; al apagar se detiene y la importación en curso vuelve a
     `pendiente`.
 
-    Arranca también el cierre de sesiones inactivas (`app.services.sesion`, T-2.1): cada 5 min
-    cierra las sesiones de mesa sin actividad en 3 h; con N workers `SKIP LOCKED` las reparte.
+    Arranca también el trabajo periódico de sesiones (`app.services.sesion`, T-3.18): cada 5 min
+    cierra las sesiones huérfanas (mesa o restaurante de baja) y purga solicitudes y aparatos;
+    ningún reloj cierra una mesa. Con N workers `SKIP LOCKED` reparte las filas.
 
     Y la escucha de avisos de la base (`app.services.avisos`, T-3.20): una conexión propia con
     `LISTEN` que invalida la memoria de estados y avisa a las líneas abiertas de este worker.
@@ -45,8 +49,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     trabajador = procesador.Procesador(async_session, obtener_almacen)
     procesador.instalar(trabajador)
     trabajador.iniciar()
-    cierre = sesion.CierreInactivas(async_session)
-    cierre.iniciar()
+    trabajo = sesion.TrabajoPeriodico(async_session)
+    trabajo.iniciar()
     escucha = avisos.Escucha(settings.DATABASE_URL)
     avisos.instalar(escucha)
     escucha.iniciar()
@@ -56,7 +60,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         procesador.instalar(None)
         avisos.instalar(None)
         await escucha.detener()
-        await cierre.detener()
+        await trabajo.detener()
         await trabajador.detener()
         await close_db()
 
@@ -105,6 +109,12 @@ def create_app() -> FastAPI:
         # dos workers reales saben qué proceso atendió cada petición (T-3.20). El más interno:
         # no cambia el orden de los de cabeceras y de request id.
         app.add_middleware(MiddlewareWorkerDePruebas)
+    # T-4.1, por dentro del de cabeceras (sus 413 y 429 llevan las de seguridad) y antes de
+    # leer el cuerpo: primero el límite de `/admin` (una petición limitada no envía ni un
+    # byte más) y después el tope y el plazo del cuerpo de cada ruta (`app.core.tope_cuerpo`,
+    # política en `app.api.topes`).
+    app.add_middleware(MiddlewareTopeCuerpo, politica=tope_de)
+    app.add_middleware(MiddlewareLimitesAdmin)
     registrar_cabeceras_seguridad(
         app, cabeceras_seguridad(settings), sin_csp=RUTAS_DOCS if con_docs else ()
     )

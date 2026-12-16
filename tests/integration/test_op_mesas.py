@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import Mesa, Platillo, Restaurante
 from app.services import ciclo, entrada, orden
 from tests import fabricas
+from tests.aparato_pruebas import cabecera_aparato
 from tests.ciclo_pruebas import de_personal, mesa_con_ronda
 from tests.conftest import Fabrica
 from tests.orden_pruebas import comensal
@@ -251,8 +252,12 @@ async def test_un_recurso_de_otro_restaurante_es_404_en_todo_op(
 
 
 @pytest.mark.ac("AC-28.1")
-async def test_sin_cookie_las_mesas_son_401(cliente: AsyncClient) -> None:
+async def test_sin_cookie_las_mesas_son_401(
+    cliente: AsyncClient, sesion: AsyncSession, restaurante: Restaurante
+) -> None:
+    """Desde un aparato autorizado (T-3.27) y sin la cookie de la persona."""
+    aparato = await cabecera_aparato(sesion, restaurante.id)
     for ruta in ("/mesas", f"/mesas/{uuid4()}", "/comandas", "/platillos", "/resumen", "/eventos"):
-        respuesta = await cliente.get(f"{OP}{ruta}")
+        respuesta = await cliente.get(f"{OP}{ruta}", headers=aparato)
         assert respuesta.status_code == 401, ruta
         assert respuesta.json()["error"]["codigo"] == "SIN_CREDENCIAL"

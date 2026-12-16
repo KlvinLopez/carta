@@ -39,7 +39,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from httpx import ASGITransport, AsyncClient
+from httpx import ASGITransport, AsyncClient, Request
 from sqlalchemy.ext.asyncio import (
     AsyncConnection,
     AsyncEngine,
@@ -58,6 +58,7 @@ settings.DATABASE_URL = URL_PRUEBAS
 
 # Sólo después de fijar la URL: importar cualquier `app.db.*` crea el motor global de la
 # aplicación, que así nace ya sobre la base de pruebas.
+from app.api.admin import limites as limites_admin  # noqa: E402
 from app.api.operacion import limites as limites_op  # noqa: E402
 from app.api.publico import limites  # noqa: E402
 from app.core.firebase import obtener_verificador  # noqa: E402
@@ -74,6 +75,7 @@ from app.db.models import (  # noqa: E402
 from app.main import app  # noqa: E402
 from app.services.assets import AlmacenLocal, obtener_almacen  # noqa: E402
 from tests import fabricas  # noqa: E402
+from tests.aparato_pruebas import aparatos_de_prueba, poner_aparato  # noqa: E402
 from tests.auth_pruebas import VERIFICADOR_DE_PRUEBA, cabecera_de  # noqa: E402
 
 # Una segunda conexión que choque con una fila sin confirmar de la prueba no debe esperar
@@ -163,9 +165,11 @@ def limites_en_cero() -> Iterator[None]:
     127.0.0.1), también las que arman su propia app."""
     limites.vaciar()
     limites_op.vaciar()
+    limites_admin.vaciar()
     yield
     limites.vaciar()
     limites_op.vaciar()
+    limites_admin.vaciar()
 
 
 @pytest.fixture
@@ -186,8 +190,19 @@ async def cliente(
     app.dependency_overrides[obtener_verificador] = lambda: VERIFICADOR_DE_PRUEBA
     app.dependency_overrides[obtener_almacen] = lambda: almacen
     transporte = ASGITransport(app=app, raise_app_exceptions=False)
+    aparatos_de_prueba.valores.clear()
+
+    async def con_aparato(request: Request) -> None:
+        # T-3.27: toda petición a `/op` lleva la cookie de un aparato autorizado de su
+        # restaurante salvo que la prueba diga otra cosa (`tests/aparato_pruebas.py`).
+        await poner_aparato(request, sesion)
+
     try:
-        async with AsyncClient(transport=transporte, base_url="http://pruebas") as c:
+        async with AsyncClient(
+            transport=transporte,
+            base_url="http://pruebas",
+            event_hooks={"request": [con_aparato]},
+        ) as c:
             yield c
     finally:
         app.dependency_overrides.pop(get_db_session, None)

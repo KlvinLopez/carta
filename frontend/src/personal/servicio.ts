@@ -18,6 +18,8 @@ export type Permiso = SesionPersonal['permisos'][number];
 export type MiembroOp = components['schemas']['MiembroOp'];
 export type SolicitudOp = components['schemas']['SolicitudOp'];
 export type CuentaComensal = components['schemas']['CuentaComensal'];
+export type CodigoAparato = components['schemas']['CodigoAparatoRespuesta'];
+export type EstadoCodigoAparato = components['schemas']['EstadoCodigoAparato'];
 
 /** Sin restaurante, persona ni rol en la ruta: salen de la cookie `carta_personal` (regla dura 5). */
 export const RUTA_EVENTOS_PERSONAL = '/api/v1/op/eventos';
@@ -44,6 +46,11 @@ export interface ServicioOp {
   marcarDisponible(platilloId: string, disponible: boolean, signal?: AbortSignal): Promise<PlatilloOp>;
   resumen(signal?: AbortSignal): Promise<ResumenTurno>;
   abrirLinea(): FuenteEventos;
+  // --- Aparato (T-3.29, ADR-019): las únicas dos rutas de `/op` que sirven sin aparato autorizado. ---
+  /** Un código de un solo uso (10 min) para que el dueño autorice este aparato; deja la cookie de espera. */
+  pedirCodigoAparato(slug: string, signal?: AbortSignal): Promise<CodigoAparato>;
+  /** `pendiente` o `autorizado`; al autorizarse el servidor deja la credencial en su cookie `HttpOnly` (el teléfono nunca la ve). */
+  consultarCodigoAparato(signal?: AbortSignal): Promise<EstadoCodigoAparato>;
   // --- Ciclo de la mesa y correcciones (T-3.11): cada acción manda la sesión que se está viendo y responde con la mesa. ---
   cerrarCuentasMesa(mesaId: string, sesionId: string): Promise<MesaDetalleOp>;
   mesaLimpia(mesaId: string, sesionId: string): Promise<MesaDetalleOp>;
@@ -63,6 +70,37 @@ export interface ServicioOp {
   pasarCuenta(miembroId: string, sesionId: string, destinoMiembroId: string): Promise<MesaDetalleOp>;
   cancelarItem(itemId: string, sesionId: string): Promise<MesaDetalleOp>;
 }
+
+/**
+ * Lo que la vista del piso (lista de mesas, detalle y su lectura) usa del servicio: lo mismo para el personal (`/op`,
+ * con la cookie y el aparato) y para el dueño en su panel (`/admin/restaurantes/{rid}`, con su token, T-3.7).
+ */
+export type ServicioPiso = Pick<
+  ServicioOp,
+  | 'mesas'
+  | 'comandas'
+  | 'mesa'
+  | 'atenderComanda'
+  | 'servirComanda'
+  | 'atenderLlamada'
+  | 'abrirLinea'
+  | 'cerrarCuentasMesa'
+  | 'mesaLimpia'
+  | 'reabrirMesa'
+  | 'liberar'
+  | 'todoBien'
+  | 'mandarRonda'
+  | 'cambiarEntrada'
+  | 'aprobar'
+  | 'rechazar'
+  | 'cerrarCuenta'
+  | 'reabrirCuenta'
+  | 'validarPago'
+  | 'quitar'
+  | 'perdioSuLugar'
+  | 'pasarCuenta'
+  | 'cancelarItem'
+>;
 
 const esLista = (v: unknown): v is unknown[] => Array.isArray(v);
 
@@ -99,14 +137,14 @@ export function esMesasOp(v: unknown): v is MesasOp {
   );
 }
 
-const esComanda = (c: unknown): c is ComandaOp =>
+export const esComanda = (c: unknown): c is ComandaOp =>
   esObjetoJson(c) &&
   esTextoJson(c.id) &&
   esTextoJson(c.mesa_id) &&
   esTextoJson(c.estado) &&
   esTextoJson(c.creada_en) &&
   esLista(c.por_comensal);
-const esLlamada = (l: unknown): l is LlamadaOp => esObjetoJson(l) && esTextoJson(l.id) && esTextoJson(l.mesa_id) && esTextoJson(l.creada_en);
+export const esLlamada = (l: unknown): l is LlamadaOp => esObjetoJson(l) && esTextoJson(l.id) && esTextoJson(l.mesa_id) && esTextoJson(l.creada_en);
 
 export function esComandasOp(v: unknown): v is ComandasOp {
   return esObjetoJson(v) && esLista(v.comandas) && v.comandas.every(esComanda) && esLista(v.llamadas) && v.llamadas.every(esLlamada);
@@ -129,6 +167,18 @@ const esListaDePlatillos = (v: unknown): v is PlatilloOp[] => esLista(v) && v.ev
 
 export function esResumenTurno(v: unknown): v is ResumenTurno {
   return esObjetoJson(v) && typeof v.comandas === 'number' && typeof v.comandas_servidas === 'number' && typeof v.mesas_atendidas === 'number' && typeof v.llamadas === 'number';
+}
+
+const CODIGO_APARATO = /^[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}$/;
+
+export function esCodigoAparato(v: unknown): v is CodigoAparato {
+  return esObjetoJson(v) && esTextoJson(v.codigo) && CODIGO_APARATO.test(v.codigo) && esTextoJson(v.vence_en) && typeof v.consulta_cada_s === 'number';
+}
+
+export function esEstadoCodigoAparato(v: unknown): v is EstadoCodigoAparato {
+  if (!esObjetoJson(v)) return false;
+  if (v.estado === 'pendiente') return true;
+  return v.estado === 'autorizado' && esObjetoJson(v.restaurante) && esTextoJson(v.restaurante.slug) && esTextoJson(v.restaurante.nombre);
 }
 
 const BASE_P = '/api/v1/p/';
@@ -179,6 +229,8 @@ export function crearServicioOp(buscar: typeof fetch = (...args) => fetch(...arg
     platillos: (q, signal) => dato('GET', q.trim() ? `/platillos?q=${encodeURIComponent(q.trim())}` : '/platillos', esListaDePlatillos, undefined, signal),
     marcarDisponible: (platilloId, disponible, signal) => dato('POST', `/platillos/${id(platilloId)}/disponible`, esPlatillo, { disponible }, signal),
     resumen: (signal) => dato('GET', '/resumen', esResumenTurno, undefined, signal),
+    pedirCodigoAparato: (slug, signal) => dato('POST', '/aparatos/codigo', esCodigoAparato, { slug }, signal),
+    consultarCodigoAparato: (signal) => dato('GET', '/aparatos/codigo', esEstadoCodigoAparato, undefined, signal),
     cerrarCuentasMesa: (m, sesion) => accion(`/mesas/${id(m)}/cuentas/cerrar`, { sesion_id: sesion }),
     mesaLimpia: (m, sesion) => accion(`/mesas/${id(m)}/limpia`, { sesion_id: sesion }),
     reabrirMesa: (m, sesion) => accion(`/mesas/${id(m)}/reabrir`, { sesion_id: sesion }),

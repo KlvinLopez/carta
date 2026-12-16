@@ -318,3 +318,43 @@ a.url {
   min-height: var(--tactil);
   color: var(--vino);
 }
+
+/* Aparatos autorizados (T-3.28) */
+.seccionAparatos {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-3);
+  margin-top: var(--esp-6, 1.5rem);
+}
+
+.pendientes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-3);
+}
+
+.seguridad {
+  margin: 0;
+  padding: var(--esp-3) var(--esp-4);
+  border-radius: var(--radio);
+  background: var(--superficie);
+  color: var(--carbon);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.escaner {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-3);
+}
+
+.video {
+  width: 100%;
+  max-height: 16rem;
+  border-radius: var(--radio);
+  background: #000;
+  object-fit: cover;
+}

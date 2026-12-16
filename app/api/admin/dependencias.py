@@ -9,13 +9,17 @@
   `restaurante_id` sale de aquí, nunca del cuerpo (regla dura 5).
 - `platillo_del_operador(platillo_id)` y `categoria_del_operador(categoria_id)`: lo mismo
   para las rutas por id de recurso (T-1.3).
+- `dueno_del_restaurante(rid)` (T-3.7): el **único** sitio que construye `permisos.Dueno`, a
+  partir del restaurante que el token deja ver con un rol de `permisos.ROLES_DUENO` (nunca del
+  `rid` de la URL a secas). Para cualquier otro operador o restaurante, el mismo 404.
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from uuid import UUID
 
-from fastapi import Depends
+from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -27,7 +31,7 @@ from app.core.firebase import (
     sin_credencial,
 )
 from app.db import CategoriaMenu, Platillo, Restaurante, Usuario, get_db_session
-from app.services import menu, operadores
+from app.services import menu, operadores, permisos
 
 # `auto_error=False`: el 401 lo da `identidad_firebase` con la envoltura única. Publica el
 # esquema `bearer` en `/openapi.json` para que el frontend sepa cómo autenticarse.
@@ -43,12 +47,18 @@ def no_encontrado() -> ErrorCarta:
 
 
 async def identidad_firebase(
+    request: Request,
     credenciales: HTTPAuthorizationCredentials | None = Depends(esquema_bearer),
     verificador: VerificadorFirebase = Depends(obtener_verificador),
 ) -> IdentidadFirebase:
     if credenciales is None or not credenciales.credentials.strip():
         raise sin_credencial("sin Authorization: Bearer")
-    return await verificador.verificar(credenciales.credentials.strip())
+    token = credenciales.credentials.strip()
+    # El límite de `/admin` (`app.api.admin.limites`) ya verificó este mismo token: se reusa.
+    ya = getattr(request.state, "identidad_firebase", None)
+    if isinstance(ya, tuple) and ya[0] == token and isinstance(ya[1], IdentidadFirebase):
+        return ya[1]
+    return await verificador.verificar(token)
 
 
 async def operador_actual(
@@ -91,3 +101,28 @@ async def categoria_del_operador(
     if categoria is None:
         raise no_encontrado()
     return categoria
+
+
+@dataclass(frozen=True)
+class DuenoActual:
+    """El dueño operando desde su panel (T-3.7): su cuenta, su restaurante y la capacidad
+    `permisos.Dueno` con la que pasa por el punto único de permisos (T-3.13)."""
+
+    usuario_id: UUID
+    restaurante: Restaurante
+    actor: permisos.Dueno
+
+
+async def dueno_del_restaurante(
+    rid: UUID,
+    usuario: Usuario = Depends(operador_actual),
+    sesion: AsyncSession = Depends(get_db_session),
+) -> DuenoActual:
+    restaurante = await operadores.restaurante_del_dueno(sesion, usuario.id, rid)
+    if restaurante is None:
+        raise no_encontrado()
+    return DuenoActual(
+        usuario_id=usuario.id,
+        restaurante=restaurante,
+        actor=permisos.Dueno(restaurante_id=restaurante.id),
+    )

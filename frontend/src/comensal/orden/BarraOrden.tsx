@@ -1,3 +1,6 @@
+import type { MutableRefObject } from "react";
+
+import { Rebota } from "../../compartido/componentes";
 import estilos from "./Orden.module.css";
 import { pesos } from "./textos";
 import type { ControladorOrden } from "./useOrden";
@@ -6,9 +9,12 @@ import type { ControladorOrden } from "./useOrden";
 export function BarraOrden({
   controlador,
   onAbrir,
+  memoria,
 }: {
   controlador: ControladorOrden;
   onAbrir: () => void;
+  /** Lo último que dijo la barra: no existe mientras se ve un platillo, y al volver el número rebota si cambió. */
+  memoria?: MutableRefObject<unknown>;
 }) {
   const { cantidad, orden } = controlador;
   const texto =
@@ -21,7 +27,7 @@ export function BarraOrden({
       <div className={estilos.espaciador} aria-hidden="true" />
       <div className={estilos.barra}>
         <button type="button" className={estilos.barraBoton} onClick={onAbrir}>
-          {texto}
+          <Rebota valor={orden ? texto : undefined} memoria={memoria}>{texto}</Rebota>
         </button>
       </div>
     </>

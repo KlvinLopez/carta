@@ -47,6 +47,10 @@ pueda responder 304 desde la memoria (02 §6). Lo que depende del estado (sesió
 
 from __future__ import annotations
 
+import hashlib
+import hmac
+import re
+import secrets
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -520,4 +524,240 @@ def poner_cookie_personal(response: Response, token: str) -> None:
 def borrar_cookie_personal(response: Response) -> None:
     response.delete_cookie(
         COOKIE_PERSONAL, path=RUTA_COOKIE_PERSONAL, secure=True, httponly=True, samesite="lax"
+    )
+
+
+# ---------------------------------------------------------------------------
+# Aparato del personal (T-3.27, ADR-019, Spec 003)
+# ---------------------------------------------------------------------------
+#
+# **Dos credenciales en `/op`** (ADR-019 punto 1): la del aparato dice que ese navegador está
+# autorizado para un restaurante; la de la persona (`carta_personal`) dice quién actúa. La del
+# aparato es **opaca** y revocable en la base: `<id del aparato>.<secreto>` con 256 bits de
+# azar. La base guarda sólo el SHA-256 del secreto (`aparato_personal.secreto_hash`): con 256
+# bits un hash sin llave basta y sobrevive a un cambio de `SECRET_KEY`. Se compara con
+# `hmac.compare_digest`.
+#
+# Mientras espera su aprobación, el aparato guarda **otra** cookie, `carta_aparato_codigo`
+# (`<id del código>.<secreto>`): pedir un código en otro restaurante no le pisa la autorización
+# que ya tiene hasta que el dueño lo apruebe (AC-41.9, AC-41.12). Al aprobarse, el mismo secreto
+# pasa a `carta_aparato` (el aparato nunca recibe un secreto que no generó el servidor: sin
+# fijación de sesión).
+#
+# El **código** que se teclea (8 símbolos de 32, 40 bits) se guarda con HMAC-SHA256 y
+# `SECRET_KEY` (más el restaurante): 40 bits a secas se recorren en minutos si la base se filtra.
+#
+# Las dos cookies: `HttpOnly; Secure; SameSite=Strict; Path=/api/v1/op` (ADR-019 punto 1).
+
+COOKIE_APARATO = "carta_aparato"
+COOKIE_CODIGO_APARATO = "carta_aparato_codigo"
+# 400 días: el tope de `Max-Age` de los navegadores (RFC 6265bis). La autorización vence antes
+# en la base (3 días sin usarse); la cookie sólo tiene que durar más que eso.
+VIDA_COOKIE_APARATO = timedelta(days=400)
+VIDA_COOKIE_CODIGO = timedelta(minutes=20)
+ALFABETO_CODIGO = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"  # sin 0/O ni 1/I: se dicta en voz alta
+LARGO_CODIGO = 8
+_SECRETO = re.compile(r"[A-Za-z0-9_-]{43}")
+_CODIGO = re.compile(f"[{ALFABETO_CODIGO}]{{{LARGO_CODIGO}}}")
+
+
+@dataclass(frozen=True)
+class CredencialAparato:
+    """Lo que trae una cookie de aparato o de código: el id de la fila y el secreto. Sólo forma;
+    si vale lo decide la base (`app.services.aparatos`)."""
+
+    id: UUID
+    secreto: str = field(repr=False)
+
+    @property
+    def valor(self) -> str:
+        return f"{self.id}.{self.secreto}"
+
+
+def nuevo_secreto() -> str:
+    """256 bits de azar en base64url (43 caracteres)."""
+    return secrets.token_urlsafe(32)
+
+
+def hash_secreto(secreto: str) -> str:
+    return hashlib.sha256(secreto.encode()).hexdigest()
+
+
+def secreto_coincide(secreto: str, guardado: str) -> bool:
+    """En tiempo constante (ADR-019): no delata cuántos caracteres del hash coinciden."""
+    return hmac.compare_digest(hash_secreto(secreto), guardado)
+
+
+def nuevo_codigo() -> str:
+    return "".join(secrets.choice(ALFABETO_CODIGO) for _ in range(LARGO_CODIGO))
+
+
+def normalizar_codigo(texto: str) -> str | None:
+    """El código como lo guarda la base, o `None` si no tiene su forma: mayúsculas, sin
+    espacios ni guiones (el aparato lo muestra como `ABCD-EFGH`)."""
+    limpio = re.sub(r"[\s-]", "", texto).upper()
+    return limpio if _CODIGO.fullmatch(limpio) else None
+
+
+def mostrar_codigo(codigo: str) -> str:
+    return f"{codigo[:4]}-{codigo[4:]}"
+
+
+def hash_codigo(restaurante_id: UUID, codigo: str) -> str:
+    """HMAC-SHA256 con `SECRET_KEY` del restaurante y el código normalizado."""
+    return hmac.new(
+        settings.SECRET_KEY.encode(),
+        f"carta:aparato:{restaurante_id}:{codigo}".encode(),
+        hashlib.sha256,
+    ).hexdigest()
+
+
+def leer_credencial_aparato(valor: str | None) -> CredencialAparato | None:
+    """`None` si no hay cookie o no tiene la forma `<uuid>.<secreto>` (sin consultar)."""
+    if not valor or len(valor) > 100 or "." not in valor:
+        return None
+    ident, _, secreto = valor.partition(".")
+    if _SECRETO.fullmatch(secreto) is None:
+        return None
+    try:
+        return CredencialAparato(UUID(ident), secreto)
+    except ValueError:
+        return None
+
+
+def credencial_aparato_de_peticion(request: Request) -> CredencialAparato | None:
+    return leer_credencial_aparato(request.cookies.get(COOKIE_APARATO))
+
+
+def credencial_codigo_de_peticion(request: Request) -> CredencialAparato | None:
+    return leer_credencial_aparato(request.cookies.get(COOKIE_CODIGO_APARATO))
+
+
+def _poner_estricta(response: Response, nombre: str, valor: str, vida: timedelta) -> None:
+    response.set_cookie(
+        nombre,
+        valor,
+        max_age=int(vida.total_seconds()),
+        path=RUTA_COOKIE_PERSONAL,
+        secure=True,
+        httponly=True,
+        samesite="strict",
+    )
+
+
+def poner_cookie_aparato(response: Response, credencial: CredencialAparato) -> None:
+    _poner_estricta(response, COOKIE_APARATO, credencial.valor, VIDA_COOKIE_APARATO)
+
+
+def poner_cookie_codigo_aparato(response: Response, credencial: CredencialAparato) -> None:
+    _poner_estricta(response, COOKIE_CODIGO_APARATO, credencial.valor, VIDA_COOKIE_CODIGO)
+
+
+def borrar_cookie_codigo_aparato(response: Response) -> None:
+    response.delete_cookie(
+        COOKIE_CODIGO_APARATO,
+        path=RUTA_COOKIE_PERSONAL,
+        secure=True,
+        httponly=True,
+        samesite="strict",
+    )
+
+
+# ---------------------------------------------------------------------------
+# Pase de la línea del panel del dueño (T-3.7, ADR-018 punto 9, opción (b))
+# ---------------------------------------------------------------------------
+#
+# `EventSource` no manda `Authorization`: el panel canjea su token de operador
+# (`POST /admin/restaurantes/{rid}/linea`) por esta cookie, que **sólo** viaja a
+# `GET /api/v1/admin/eventos/{rid}` (`Path`, uno por restaurante: con un solo `Path` el navegador
+# guarda un solo pase y dos pestañas de dos restaurantes se pisaban; enmienda del ADR-018 §9) y
+# sólo desde el propio sitio (`SameSite=Strict`). Lleva el
+# usuario y el restaurante (regla dura 5) con una audiencia propia: ninguna otra ruta la lee y un
+# token de otra audiencia firmado con la misma llave no pasa por ella. Las acciones del dueño
+# siguen con `Authorization`: el pase no abre ninguna escritura (no añade superficie de CSRF).
+
+COOKIE_LINEA_PANEL = "carta_linea_panel"
+RUTA_COOKIE_LINEA_PANEL = "/api/v1/admin/eventos"
+AUDIENCIA_LINEA_PANEL = "carta:linea-panel"
+# [supuesto] 30 min: el ADR proponía 1 h sin medirla. Más corto acota lo que vale un pase
+# filtrado; la línea revalida además al operador en cada aviso y latido. El panel lo renueva
+# **con el token** cada `RENOVAR_PASE_LINEA_TRAS` mientras tenga la línea abierta (temporizador de
+# `FuenteConPase`, `frontend/src/admin/pedidos/servicio.ts`, con el mismo valor): el navegador
+# reconecta solo tras cada cierre programado sin pasar por el panel, así que la renovación no
+# puede depender de abrir una línea nueva. Se mide con el uso del piloto (04 §11).
+VIDA_PASE_LINEA = timedelta(minutes=30)
+RENOVAR_PASE_LINEA_TRAS = timedelta(minutes=15)
+
+
+@dataclass(frozen=True)
+class PaseLinea:
+    usuario_id: UUID
+    restaurante_id: UUID
+
+
+def emitir_pase_linea(pase: PaseLinea, *, ahora: datetime | None = None) -> str:
+    momento = ahora or _ahora()
+    carga: dict[str, Any] = {
+        "iss": EMISOR,
+        "aud": AUDIENCIA_LINEA_PANEL,
+        "sub": str(pase.usuario_id),
+        "rid": str(pase.restaurante_id),
+        "iat": int(momento.timestamp()),
+        "exp": int((momento + VIDA_PASE_LINEA).timestamp()),
+    }
+    return jwt.encode(carga, settings.SECRET_KEY, algorithm=settings.JWT_ALGORITMO)
+
+
+def _pase_invalido() -> ErrorCarta:
+    return ErrorCarta("TOKEN_INVALIDO", "Tu pase de la línea no es válido; vuelve a pedirlo.", 401)
+
+
+def sin_pase_de_linea() -> ErrorCarta:
+    """El 401 de una línea del panel sin pase (o con el pase de otro restaurante)."""
+    return ErrorCarta("SIN_CREDENCIAL", "Necesitas identificarte para hacer esto.", 401)
+
+
+def pase_linea_de_peticion(request: Request) -> PaseLinea:
+    """El pase de la cookie o `ErrorCarta` 401 (sin pase, vencido, manipulado o de otra
+    audiencia), sin consultar la base: la ruta comprueba después al operador."""
+    token = request.cookies.get(COOKIE_LINEA_PANEL)
+    if not token:
+        raise sin_pase_de_linea()
+    if len(token) > LARGO_MAXIMO_TOKEN:
+        raise _pase_invalido()
+    try:
+        carga = jwt.decode(
+            token,
+            settings.SECRET_KEY,
+            algorithms=[settings.JWT_ALGORITMO],
+            audience=AUDIENCIA_LINEA_PANEL,
+            issuer=EMISOR,
+            options={"require": ["exp", "iat", "iss", "aud", "sub", "rid"]},
+        )
+    except jwt.ExpiredSignatureError as error:
+        raise ErrorCarta(
+            "TOKEN_EXPIRADO", "Tu pase de la línea venció; vuelve a pedirlo.", 401
+        ) from error
+    except jwt.PyJWTError as error:
+        raise _pase_invalido() from error
+    try:
+        return PaseLinea(usuario_id=UUID(str(carga["sub"])), restaurante_id=UUID(str(carga["rid"])))
+    except (ValueError, TypeError) as error:
+        raise _pase_invalido() from error
+
+
+def ruta_cookie_linea_panel(restaurante_id: UUID) -> str:
+    return f"{RUTA_COOKIE_LINEA_PANEL}/{restaurante_id}"
+
+
+def poner_cookie_linea_panel(response: Response, token: str, restaurante_id: UUID) -> None:
+    """`HttpOnly; Secure; SameSite=Strict; Path=/api/v1/admin/eventos/<rid>`, `VIDA_PASE_LINEA`."""
+    response.set_cookie(
+        COOKIE_LINEA_PANEL,
+        token,
+        max_age=int(VIDA_PASE_LINEA.total_seconds()),
+        path=ruta_cookie_linea_panel(restaurante_id),
+        secure=True,
+        httponly=True,
+        samesite="strict",
     )

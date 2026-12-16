@@ -25,6 +25,7 @@ from app.services import avisos, personal
 from app.services import comanda as servicio_comanda
 from app.services import sesion as servicio_sesion
 from tests import fabricas
+from tests.aparato_pruebas import autorizar
 from tests.avisos_pruebas import (
     LineaCruda,
     MesaConfirmada,
@@ -59,12 +60,14 @@ class Local:
     platillo_id: UUID
     persona: PersonalRestaurante
     token: str
+    aparato: str  # la cookie de un aparato autorizado del restaurante (T-3.27)
 
     @property
     def restaurante_id(self) -> UUID:
         return self.mesa.restaurante
 
     def linea(self, **extra: object) -> LineaCruda:
+        extra.setdefault("aparato", self.aparato)
         return LineaCruda(self.token, ruta=RUTA, cookie=COOKIE_PERSONAL, **extra)  # type: ignore[arg-type]
 
 
@@ -77,7 +80,8 @@ async def _local() -> Local:
         platillo = await fabricas.crear_platillo(s, restaurante, categoria)
         persona = await fabricas.crear_personal(s, restaurante, nombre="Marisol")
         token = await token_de(s, persona)
-    return Local(mesa, platillo.id, persona, token)
+        _, aparato = await autorizar(s, restaurante.id)
+    return Local(mesa, platillo.id, persona, token, aparato)
 
 
 @pytest.fixture
@@ -272,9 +276,13 @@ async def test_sin_cookie_o_desde_otro_sitio_no_hay_linea(
     locales: tuple[Local, Local], http: AsyncClient
 ) -> None:
     uno, _ = locales
-    sin = await LineaCruda(None, ruta=RUTA, cookie=COOKIE_PERSONAL).abrir()
+    sin = await LineaCruda(None, ruta=RUTA, cookie=COOKIE_PERSONAL, aparato=uno.aparato).abrir()
     await sin.esperar_fin()
     assert sin.estado == 401
+    # T-3.27: sin aparato autorizado, ni siquiera con la cookie de la persona (AC-41.3).
+    sin_aparato = await LineaCruda(uno.token, ruta=RUTA, cookie=COOKIE_PERSONAL).abrir()
+    await sin_aparato.esperar_fin()
+    assert sin_aparato.estado == 403
     otro_sitio = await uno.linea(cabeceras={"Sec-Fetch-Site": "cross-site"}).abrir()
     await otro_sitio.esperar_fin()
     assert otro_sitio.estado == 403
@@ -283,7 +291,7 @@ async def test_sin_cookie_o_desde_otro_sitio_no_hay_linea(
     assert navegacion.estado == 403
     # La cookie de un comensal no abre la línea del personal.
     token = await entrar(http, uno.mesa.codigo)
-    comensal = await LineaCruda(token, ruta=RUTA).abrir()
+    comensal = await LineaCruda(token, ruta=RUTA, aparato=uno.aparato).abrir()
     await comensal.esperar_fin()
     assert comensal.estado == 401
     assert avisos.registro.total == 0

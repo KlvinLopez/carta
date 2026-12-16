@@ -500,6 +500,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/op/aparatos/codigo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * ¿Ya aprobó el dueño este aparato? (cada 5 s, sólo con la pantalla visible)
+         * @description `pendiente` mientras el dueño no lo apruebe. Al aprobarse:
+         *     `autorizado`, con la cookie `carta_aparato` y sin la de espera (AC-41.2); se repite igual
+         *     durante 10 min tras la aprobación, por si la respuesta se perdió. Vencido, ya
+         *     entregado, sin cookie de espera o con el aparato ya dado de baja: 410 `CODIGO_VENCIDO`.
+         */
+        get: operations["consultar_codigo_api_v1_op_aparatos_codigo_get"];
+        put?: never;
+        /**
+         * Pedir un código para que el dueño autorice este aparato
+         * @description Un código de un solo uso que vence a los 10 min (AC-41.1), con la cookie de espera
+         *     `carta_aparato_codigo` (`HttpOnly; Secure; SameSite=Strict; Path=/api/v1/op`). Pedir otro
+         *     vence el anterior de este aparato. 404 si el restaurante no existe o está inactivo; 409
+         *     `APARATO_YA_AUTORIZADO` si este aparato ya opera ese restaurante; 409 `DEMASIADOS_CODIGOS`
+         *     con 3 códigos esperando desde la misma IP o 10 en el restaurante (AC-41.8: «habla con el
+         *     dueño»).
+         */
+        post: operations["pedir_codigo_api_v1_op_aparatos_codigo_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/op/entrar": {
         parameters: {
             query?: never;
@@ -519,6 +551,9 @@ export interface paths {
          *     404 si el restaurante no existe; 429 `DEMASIADOS_INTENTOS` con `Retry-After` tras 5 fallos
          *     en un minuto desde la misma dirección, con demasiados fallos en el restaurante o con la
          *     persona bloqueada (bloqueo progresivo), sin comprobar el PIN.
+         *
+         *     Sólo desde un aparato autorizado **para este restaurante** (T-3.27, AC-41.3, AC-41.9): si
+         *     no, el 403 `APARATO_NO_AUTORIZADO` sin tocar la persona (ni el PIN, ni sus intentos).
          */
         post: operations["entrar_api_v1_op_entrar_post"];
         delete?: never;
@@ -536,8 +571,9 @@ export interface paths {
         };
         /**
          * Nombres activos para la pantalla de entrada (sin PIN)
-         * @description Los nombres del personal activo para elegir antes del PIN (AC-26.1). 404 si el
-         *     restaurante no existe o está inactivo.
+         * @description Los nombres del personal activo para elegir antes del PIN (AC-26.1), sólo en un aparato
+         *     autorizado para **este** restaurante (AC-41.3, AC-41.9; enmienda de AC-26.1): si no, el 403
+         *     `APARATO_NO_AUTORIZADO`, también si el `slug` no existe.
          */
         get: operations["personal_del_restaurante_api_v1_op_personal__slug__get"];
         put?: never;
@@ -560,7 +596,8 @@ export interface paths {
         /**
          * Salir
          * @description Borra la cookie de este aparato. Para revocar todas las de una persona, el operador la
-         *     da de baja o le reasigna el PIN (AC-26.3).
+         *     da de baja o le reasigna el PIN (AC-26.3). Desde un aparato autorizado para el restaurante
+         *     de la cookie (T-3.27): si no, el 403 del aparato, como toda ruta de `/op`.
          */
         post: operations["salir_api_v1_op_salir_post"];
         delete?: never;
@@ -1542,6 +1579,99 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/restaurantes/{rid}/aparatos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Listar Aparatos
+         * @description Los aparatos autorizados y vigentes, por nombre (AC-41.6). Los vencidos (3 días sin
+         *     usarse, AC-41.11), los dados de baja y los que se autorizaron en otro restaurante
+         *     (AC-41.12) ya no salen; su registro se conserva.
+         */
+        get: operations["listar_aparatos_api_v1_admin_restaurantes__rid__aparatos_get"];
+        put?: never;
+        /**
+         * Aprobar Aparato
+         * @description Autoriza el aparato que muestra ese código y le pone nombre (AC-41.2). 409
+         *     `CODIGO_NO_VALIDO` si venció, ya se usó o no es de este restaurante, sin decir cuál
+         *     (AC-41.7); 409 `DEMASIADOS_APARATOS` con 20 autorizados (AC-41.8). Si el aparato estaba
+         *     autorizado en otro restaurante, allí deja de estarlo (AC-41.12).
+         */
+        post: operations["aprobar_aparato_api_v1_admin_restaurantes__rid__aparatos_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/restaurantes/{rid}/aparatos/{aparato_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Renombrar Aparato
+         * @description Cambia el nombre (AC-41.6). 404 si no es de este restaurante o ya no está autorizado.
+         */
+        patch: operations["renombrar_aparato_api_v1_admin_restaurantes__rid__aparatos__aparato_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/admin/restaurantes/{rid}/aparatos/{aparato_id}/baja": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Dar De Baja Aparato
+         * @description Baja definitiva (AC-41.5): quien esté dentro sale en su siguiente petición, aviso o
+         *     latido, y lo hecho desde el aparato conserva su autor. El registro se conserva (regla dura
+         *     9). 404 si no es de este restaurante o ya no estaba autorizado.
+         */
+        post: operations["dar_de_baja_aparato_api_v1_admin_restaurantes__rid__aparatos__aparato_id__baja_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/restaurantes/{rid}/aparatos/codigos/descartar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Descartar Codigos
+         * @description Vence todos los códigos que esperan aprobación (`pendientes` de la lista): si alguien
+         *     llenó los pendientes, el dueño los descarta y vuelve a autorizar. El aparato que esperaba
+         *     recibe 410 y pide uno nuevo. 404 para quien no es el propietario.
+         */
+        post: operations["descartar_codigos_api_v1_admin_restaurantes__rid__aparatos_codigos_descartar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/restaurantes/{rid}/mesas-vivo": {
         parameters: {
             query?: never;
@@ -1551,11 +1681,10 @@ export interface paths {
         };
         /**
          * Mesas en vivo, como `GET /op/mesas` (AC-36.6)
-         * @description Mesas en vivo, como `GET /op/mesas` (AC-36.6)
-         *
-         *     Contrato de T-3.0; la implementa **T-3.7**. Hasta entonces responde 404.
+         * @description Lo mismo que ve el personal, con `yo.persona = null` y todos los permisos. El `ETag` es
+         *     la versión que anuncia `GET /admin/eventos`; con `If-None-Match`, 304.
          */
-        get: operations["contrato_get__restaurantes__rid__mesas_vivo_api_v1_admin_restaurantes__rid__mesas_vivo_get"];
+        get: operations["mesas_vivo_api_v1_admin_restaurantes__rid__mesas_vivo_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1573,11 +1702,9 @@ export interface paths {
         };
         /**
          * Detalle de una mesa en vivo
-         * @description Detalle de una mesa en vivo
-         *
-         *     Contrato de T-3.0; la implementa **T-3.7**. Hasta entonces responde 404.
+         * @description Como `GET /op/mesas/{mesa_id}`; 404 si la mesa es de otro restaurante.
          */
-        get: operations["contrato_get__restaurantes__rid__mesas_vivo__mesa_id__api_v1_admin_restaurantes__rid__mesas_vivo__mesa_id__get"];
+        get: operations["detalle_vivo_api_v1_admin_restaurantes__rid__mesas_vivo__mesa_id__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1595,11 +1722,10 @@ export interface paths {
         };
         /**
          * Comandas y llamadas pendientes
-         * @description Comandas y llamadas pendientes
-         *
-         *     Contrato de T-3.0; la implementa **T-3.7**. Hasta entonces responde 404.
+         * @description Las pendientes (`abierta` y `atendida`) y las llamadas sin atender, como
+         *     `GET /op/comandas`. Con `ETag`.
          */
-        get: operations["contrato_get__restaurantes__rid__comandas_api_v1_admin_restaurantes__rid__comandas_get"];
+        get: operations["comandas_api_v1_admin_restaurantes__rid__comandas_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1619,11 +1745,12 @@ export interface paths {
         put?: never;
         /**
          * Canjea el token por el pase de la línea del panel (cookie de vida corta)
-         * @description Canjea el token por el pase de la línea del panel (cookie de vida corta)
-         *
-         *     Contrato de T-3.0; la implementa **T-3.7**. Hasta entonces responde 404.
+         * @description Pone la cookie `carta_linea_panel` (`HttpOnly; Secure; SameSite=Strict;
+         *     Path=/api/v1/admin/eventos/<rid>`, 30 min [supuesto]) para **su** restaurante: sólo con un
+         *     token de dueño válido; otro restaurante o un operador que no es dueño, 404. El panel lo pide
+         *     antes de abrir la línea y lo renueva con el token cada 15 min mientras la tenga abierta.
          */
-        post: operations["contrato_post__restaurantes__rid__linea_api_v1_admin_restaurantes__rid__linea_post"];
+        post: operations["canjear_pase_api_v1_admin_restaurantes__rid__linea_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1641,11 +1768,10 @@ export interface paths {
         put?: never;
         /**
          * Atender una comanda
-         * @description Atender una comanda
-         *
-         *     Contrato de T-3.0; la implementa **T-3.7**. Hasta entonces responde 404.
+         * @description `abierta` → `atendida`. `comanda.atendida_por_personal_id` sólo guarda personal: con el
+         *     dueño queda vacío (pregunta abierta en 04 §11).
          */
-        post: operations["contrato_post__restaurantes__rid__pedidos_comandas__comanda_id__atender_api_v1_admin_restaurantes__rid__pedidos_comandas__comanda_id__atender_post"];
+        post: operations["atender_api_v1_admin_restaurantes__rid__pedidos_comandas__comanda_id__atender_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1661,13 +1787,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Marcar una comanda servida
-         * @description Marcar una comanda servida
-         *
-         *     Contrato de T-3.0; la implementa **T-3.7**. Hasta entonces responde 404.
-         */
-        post: operations["contrato_post__restaurantes__rid__pedidos_comandas__comanda_id__servir_api_v1_admin_restaurantes__rid__pedidos_comandas__comanda_id__servir_post"];
+        /** Marcar una comanda servida */
+        post: operations["servir_api_v1_admin_restaurantes__rid__pedidos_comandas__comanda_id__servir_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1683,13 +1804,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Atender una llamada
-         * @description Atender una llamada
-         *
-         *     Contrato de T-3.0; la implementa **T-3.7**. Hasta entonces responde 404.
-         */
-        post: operations["contrato_post__restaurantes__rid__pedidos_llamadas__llamada_id__atender_api_v1_admin_restaurantes__rid__pedidos_llamadas__llamada_id__atender_post"];
+        /** Atender una llamada */
+        post: operations["atender_llamada_api_v1_admin_restaurantes__rid__pedidos_llamadas__llamada_id__atender_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1705,13 +1821,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Cerrar las cuentas de toda la mesa (atajo, AC-29.4)
-         * @description Cerrar las cuentas de toda la mesa (atajo, AC-29.4)
-         *
-         *     Contrato de T-3.0; la implementa **T-3.7**. Hasta entonces responde 404.
-         */
-        post: operations["contrato_post__restaurantes__rid__pedidos_mesas__mesa_id__cuentas_cerrar_api_v1_admin_restaurantes__rid__pedidos_mesas__mesa_id__cuentas_cerrar_post"];
+        /** Cerrar las cuentas de toda la mesa (atajo, AC-29.4) */
+        post: operations["cerrar_cuentas_de_la_mesa_api_v1_admin_restaurantes__rid__pedidos_mesas__mesa_id__cuentas_cerrar_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1727,13 +1838,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Mesa limpia: termina la sesión y libera a todos (AC-29.9)
-         * @description Mesa limpia: termina la sesión y libera a todos (AC-29.9)
-         *
-         *     Contrato de T-3.0; la implementa **T-3.7**. Hasta entonces responde 404.
-         */
-        post: operations["contrato_post__restaurantes__rid__pedidos_mesas__mesa_id__limpia_api_v1_admin_restaurantes__rid__pedidos_mesas__mesa_id__limpia_post"];
+        /** Mesa limpia: termina la sesión y libera a todos (AC-29.9) */
+        post: operations["mesa_limpia_api_v1_admin_restaurantes__rid__pedidos_mesas__mesa_id__limpia_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1749,13 +1855,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Reabrir la mesa antes de «pagada» (AC-29.11)
-         * @description Reabrir la mesa antes de «pagada» (AC-29.11)
-         *
-         *     Contrato de T-3.0; la implementa **T-3.7**. Hasta entonces responde 404.
-         */
-        post: operations["contrato_post__restaurantes__rid__pedidos_mesas__mesa_id__reabrir_api_v1_admin_restaurantes__rid__pedidos_mesas__mesa_id__reabrir_post"];
+        /** Reabrir la mesa antes de «pagada» (AC-29.11) */
+        post: operations["reabrir_mesa_api_v1_admin_restaurantes__rid__pedidos_mesas__mesa_id__reabrir_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1771,13 +1872,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Liberar la mesa; con cargos, sólo con permiso (AC-29.12)
-         * @description Liberar la mesa; con cargos, sólo con permiso (AC-29.12)
-         *
-         *     Contrato de T-3.0; la implementa **T-3.7**. Hasta entonces responde 404.
-         */
-        post: operations["contrato_post__restaurantes__rid__pedidos_mesas__mesa_id__liberar_api_v1_admin_restaurantes__rid__pedidos_mesas__mesa_id__liberar_post"];
+        /** Liberar la mesa; con cargos, sólo con permiso (AC-29.12) */
+        post: operations["liberar_api_v1_admin_restaurantes__rid__pedidos_mesas__mesa_id__liberar_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1793,13 +1889,25 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * «Todo bien con la mesa»: cuenta como acción (AC-30.7)
-         * @description «Todo bien con la mesa»: cuenta como acción (AC-30.7)
-         *
-         *     Contrato de T-3.0; la implementa **T-3.7**. Hasta entonces responde 404.
-         */
-        post: operations["contrato_post__restaurantes__rid__pedidos_mesas__mesa_id__todo_bien_api_v1_admin_restaurantes__rid__pedidos_mesas__mesa_id__todo_bien_post"];
+        /** «Todo bien con la mesa»: cuenta como acción (AC-30.7) */
+        post: operations["todo_bien_api_v1_admin_restaurantes__rid__pedidos_mesas__mesa_id__todo_bien_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/restaurantes/{rid}/pedidos/mesas/{mesa_id}/mandar-ronda": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mandar la ronda sin esperar a quien sigue armando (AC-12.6) */
+        post: operations["mandar_ronda_api_v1_admin_restaurantes__rid__pedidos_mesas__mesa_id__mandar_ronda_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1815,13 +1923,42 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Cerrar o abrir la entrada de la mesa (AC-33.1, AC-33.5)
-         * @description Cerrar o abrir la entrada de la mesa (AC-33.1, AC-33.5)
-         *
-         *     Contrato de T-3.0; la implementa **T-3.7**. Hasta entonces responde 404.
-         */
-        post: operations["contrato_post__restaurantes__rid__pedidos_mesas__mesa_id__entrada_api_v1_admin_restaurantes__rid__pedidos_mesas__mesa_id__entrada_post"];
+        /** Cerrar o abrir la entrada de la mesa (AC-33.1, AC-33.5) */
+        post: operations["cambiar_entrada_api_v1_admin_restaurantes__rid__pedidos_mesas__mesa_id__entrada_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/restaurantes/{rid}/pedidos/solicitudes/{solicitud_id}/aprobar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Aprobar una solicitud de entrada (AC-33.3) */
+        post: operations["aprobar_api_v1_admin_restaurantes__rid__pedidos_solicitudes__solicitud_id__aprobar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/restaurantes/{rid}/pedidos/solicitudes/{solicitud_id}/rechazar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Rechazar una solicitud de entrada (AC-33.3) */
+        post: operations["rechazar_api_v1_admin_restaurantes__rid__pedidos_solicitudes__solicitud_id__rechazar_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1837,13 +1974,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Cerrar la cuenta de un comensal por él (AC-31.3)
-         * @description Cerrar la cuenta de un comensal por él (AC-31.3)
-         *
-         *     Contrato de T-3.0; la implementa **T-3.7**. Hasta entonces responde 404.
-         */
-        post: operations["contrato_post__restaurantes__rid__pedidos_miembros__miembro_id__cuenta_cerrar_api_v1_admin_restaurantes__rid__pedidos_miembros__miembro_id__cuenta_cerrar_post"];
+        /** Cerrar la cuenta de un comensal por él (AC-31.3) */
+        post: operations["cerrar_cuenta_api_v1_admin_restaurantes__rid__pedidos_miembros__miembro_id__cuenta_cerrar_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1859,13 +1991,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Reabrir la cuenta de un comensal (AC-29.11)
-         * @description Reabrir la cuenta de un comensal (AC-29.11)
-         *
-         *     Contrato de T-3.0; la implementa **T-3.7**. Hasta entonces responde 404.
-         */
-        post: operations["contrato_post__restaurantes__rid__pedidos_miembros__miembro_id__cuenta_reabrir_api_v1_admin_restaurantes__rid__pedidos_miembros__miembro_id__cuenta_reabrir_post"];
+        /** Reabrir la cuenta de un comensal (AC-29.11) */
+        post: operations["reabrir_cuenta_api_v1_admin_restaurantes__rid__pedidos_miembros__miembro_id__cuenta_reabrir_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1883,11 +2010,9 @@ export interface paths {
         put?: never;
         /**
          * Validar el pago; la propina se anota a quien valida (AC-29.8, AC-37.7)
-         * @description Validar el pago; la propina se anota a quien valida (AC-29.8, AC-37.7)
-         *
-         *     Contrato de T-3.0; la implementa **T-3.7**. Hasta entonces responde 404.
+         * @description La propina validada queda a nombre del dueño (`pago_validado_por_usuario_id`).
          */
-        post: operations["contrato_post__restaurantes__rid__pedidos_miembros__miembro_id__pago_validar_api_v1_admin_restaurantes__rid__pedidos_miembros__miembro_id__pago_validar_post"];
+        post: operations["validar_pago_api_v1_admin_restaurantes__rid__pedidos_miembros__miembro_id__pago_validar_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1903,13 +2028,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Quitar a un comensal sin cargos (AC-31.1)
-         * @description Quitar a un comensal sin cargos (AC-31.1)
-         *
-         *     Contrato de T-3.0; la implementa **T-3.7**. Hasta entonces responde 404.
-         */
-        post: operations["contrato_post__restaurantes__rid__pedidos_miembros__miembro_id__quitar_api_v1_admin_restaurantes__rid__pedidos_miembros__miembro_id__quitar_post"];
+        /** Quitar a un comensal sin cargos (AC-31.1) */
+        post: operations["quitar_api_v1_admin_restaurantes__rid__pedidos_miembros__miembro_id__quitar_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1925,13 +2045,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * «Perdió su lugar»: su cuenta queda flotante (AC-31.8)
-         * @description «Perdió su lugar»: su cuenta queda flotante (AC-31.8)
-         *
-         *     Contrato de T-3.0; la implementa **T-3.7**. Hasta entonces responde 404.
-         */
-        post: operations["contrato_post__restaurantes__rid__pedidos_miembros__miembro_id__flotante_api_v1_admin_restaurantes__rid__pedidos_miembros__miembro_id__flotante_post"];
+        /** «Perdió su lugar»: su cuenta queda flotante (AC-31.8) */
+        post: operations["flotante_api_v1_admin_restaurantes__rid__pedidos_miembros__miembro_id__flotante_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1947,13 +2062,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Pasar la cuenta a otro comensal (AC-31.7)
-         * @description Pasar la cuenta a otro comensal (AC-31.7)
-         *
-         *     Contrato de T-3.0; la implementa **T-3.7**. Hasta entonces responde 404.
-         */
-        post: operations["contrato_post__restaurantes__rid__pedidos_miembros__miembro_id__pasar_cuenta_api_v1_admin_restaurantes__rid__pedidos_miembros__miembro_id__pasar_cuenta_post"];
+        /** Pasar la cuenta a otro comensal (AC-31.7) */
+        post: operations["pasar_cuenta_api_v1_admin_restaurantes__rid__pedidos_miembros__miembro_id__pasar_cuenta_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1969,86 +2079,15 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Cancelar un ítem que la cocina no empezó (AC-31.5)
-         * @description Cancelar un ítem que la cocina no empezó (AC-31.5)
-         *
-         *     Contrato de T-3.0; la implementa **T-3.7**. Hasta entonces responde 404.
-         */
-        post: operations["contrato_post__restaurantes__rid__pedidos_items__item_id__cancelar_api_v1_admin_restaurantes__rid__pedidos_items__item_id__cancelar_post"];
+        /** Cancelar un ítem que la cocina no empezó (AC-31.5) */
+        post: operations["cancelar_item_api_v1_admin_restaurantes__rid__pedidos_items__item_id__cancelar_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/restaurantes/{rid}/pedidos/mesas/{mesa_id}/mandar-ronda": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Mandar la ronda sin esperar a quien sigue armando (AC-12.6)
-         * @description Mandar la ronda sin esperar a quien sigue armando (AC-12.6)
-         *
-         *     Contrato de T-3.0; la implementa **T-3.7**. Hasta entonces responde 404.
-         */
-        post: operations["contrato_post__restaurantes__rid__pedidos_mesas__mesa_id__mandar_ronda_api_v1_admin_restaurantes__rid__pedidos_mesas__mesa_id__mandar_ronda_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/restaurantes/{rid}/pedidos/solicitudes/{solicitud_id}/aprobar": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Aprobar una solicitud de entrada (AC-33.3)
-         * @description Aprobar una solicitud de entrada (AC-33.3)
-         *
-         *     Contrato de T-3.0; la implementa **T-3.7**. Hasta entonces responde 404.
-         */
-        post: operations["contrato_post__restaurantes__rid__pedidos_solicitudes__solicitud_id__aprobar_api_v1_admin_restaurantes__rid__pedidos_solicitudes__solicitud_id__aprobar_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/restaurantes/{rid}/pedidos/solicitudes/{solicitud_id}/rechazar": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Rechazar una solicitud de entrada (AC-33.3)
-         * @description Rechazar una solicitud de entrada (AC-33.3)
-         *
-         *     Contrato de T-3.0; la implementa **T-3.7**. Hasta entonces responde 404.
-         */
-        post: operations["contrato_post__restaurantes__rid__pedidos_solicitudes__solicitud_id__rechazar_api_v1_admin_restaurantes__rid__pedidos_solicitudes__solicitud_id__rechazar_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/eventos": {
+    "/api/v1/admin/eventos/{rid}": {
         parameters: {
             query?: never;
             header?: never;
@@ -2057,11 +2096,16 @@ export interface paths {
         };
         /**
          * Línea de avisos del panel del dueño (`text/event-stream`), con el pase de línea
-         * @description Línea de avisos del panel del dueño (`text/event-stream`), con el pase de línea
-         *
-         *     Contrato de T-3.0; la implementa **T-3.7**. Hasta entonces responde 404.
+         * @description Las reglas de `GET /op/eventos`: `hola` con el `ETag` de `mesas-vivo`, `cambio` con cada
+         *     aviso del restaurante, latido tras 25 s de silencio y cierre a los 10 min ± 20 %. Abre
+         *     **sólo** con el pase de línea (401 sin él, vencido o de otra audiencia). El `{rid}` de la ruta
+         *     sólo elige qué cookie manda el navegador (una por restaurante, enmienda del ADR-018 §9): si no
+         *     es el del pase firmado, el mismo 401 que sin pase; el restaurante sale del pase (regla 5). `fin` con `acceso_revocado` si el
+         *     usuario deja de ser dueño activo del restaurante (en el siguiente aviso o latido, también al
+         *     abrir) y `restaurante_inactivo` si el restaurante cierra. 403 `LINEA_NO_PERMITIDA` para una
+         *     navegación o una petición de otro sitio; 429 `DEMASIADAS_LINEAS` al pasar un tope.
          */
-        get: operations["contrato_get__eventos_api_v1_admin_eventos_get"];
+        get: operations["linea_del_panel_api_v1_admin_eventos__rid__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2107,6 +2151,70 @@ export interface components {
              * @example 30
              */
             recordatorio_min: number;
+        };
+        /**
+         * AparatoRespuesta
+         * @description Un aparato autorizado (AC-41.6): cuándo se autorizó, cuándo se usó por última vez, quién
+         *     entró por última vez y cuándo vence si no se usa (3 días sin usarse, AC-41.11).
+         */
+        AparatoRespuesta: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Nombre */
+            nombre: string;
+            /**
+             * Autorizado En
+             * Format: date-time
+             */
+            autorizado_en: string;
+            /**
+             * Ultimo Uso En
+             * Format: date-time
+             */
+            ultimo_uso_en: string;
+            /**
+             * Vence En
+             * Format: date-time
+             */
+            vence_en: string;
+            ultima_persona?: components["schemas"]["PersonaDelAparato"] | null;
+        };
+        /** AparatosRespuesta */
+        AparatosRespuesta: {
+            /** Aparatos */
+            aparatos: components["schemas"]["AparatoRespuesta"][];
+            /**
+             * Maximo
+             * @description Tope de aparatos autorizados (AC-41.8).
+             * @example 20
+             */
+            maximo: number;
+            /**
+             * Pendientes
+             * @description Códigos que esperan aprobación; con alguno, el panel ofrece descartarlos (`POST .../aparatos/codigos/descartar`).
+             * @example 0
+             */
+            pendientes: number;
+        };
+        /**
+         * AprobarAparato
+         * @description `POST /admin/restaurantes/{rid}/aparatos`: el código que muestra el aparato (con o sin
+         *     guion, sin distinguir mayúsculas) y el nombre que le pone el dueño.
+         */
+        AprobarAparato: {
+            /**
+             * Codigo
+             * @example K7QM-3XRA
+             */
+            codigo: string;
+            /**
+             * Nombre
+             * @example Tablet de la barra
+             */
+            nombre: string;
         };
         /**
          * Autor
@@ -2270,6 +2378,28 @@ export interface components {
             propina_centavos?: number | null;
             /** Pendientes */
             pendientes?: ("confirmar" | "descartar") | null;
+        };
+        /**
+         * CodigoAparatoRespuesta
+         * @description El código para mostrar (y su QR, que arma la pantalla). Vence en `vence_en`; pregunta
+         *     cada `consulta_cada_s` segundos mientras la pantalla se ve.
+         */
+        CodigoAparatoRespuesta: {
+            /**
+             * Codigo
+             * @example K7QM-3XRA
+             */
+            codigo: string;
+            /**
+             * Vence En
+             * Format: date-time
+             */
+            vence_en: string;
+            /**
+             * Consulta Cada S
+             * @example 5
+             */
+            consulta_cada_s: number;
         };
         /**
          * ComandaDeSesion
@@ -2559,6 +2689,23 @@ export interface components {
             error: components["schemas"]["DetalleError"];
         };
         /**
+         * EstadoCodigoAparato
+         * @description `GET /op/aparatos/codigo`: `pendiente` hasta que el dueño lo apruebe; `autorizado`, con la
+         *     cookie del aparato en la respuesta y el restaurante para ir a su entrada (se repite igual
+         *     durante 10 min tras la aprobación, por si la respuesta se perdió).
+         *     Vencido, usado o sin cookie de espera: 410 `CODIGO_VENCIDO` (pide uno nuevo).
+         */
+        EstadoCodigoAparato: {
+            /**
+             * Estado
+             * @enum {string}
+             */
+            estado: "pendiente" | "autorizado";
+            /** Vence En */
+            vence_en?: string | null;
+            restaurante?: components["schemas"]["RestauranteDelAparato"] | null;
+        };
+        /**
          * EstadoImportacion
          * @enum {string}
          */
@@ -2600,7 +2747,7 @@ export interface components {
              * Motivo
              * @enum {string}
              */
-            motivo: "reemplazada" | "retirado" | "sesion_cerrada" | "pase_vencido" | "persona_inactiva" | "sesion_revocada" | "restaurante_inactivo" | "acceso_revocado";
+            motivo: "reemplazada" | "retirado" | "sesion_cerrada" | "pase_vencido" | "persona_inactiva" | "sesion_revocada" | "restaurante_inactivo" | "acceso_revocado" | "aparato_no_autorizado";
         };
         /** Hola */
         Hola: {
@@ -3349,6 +3496,27 @@ export interface components {
              */
             destino_miembro_id: string;
         };
+        /**
+         * PedirCodigoAparato
+         * @description `POST /op/aparatos/codigo`: el restaurante cuya entrada del personal abrió el aparato.
+         */
+        PedirCodigoAparato: {
+            /**
+             * Slug
+             * @example la-ceiba
+             */
+            slug: string;
+        };
+        /** PersonaDelAparato */
+        PersonaDelAparato: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Nombre */
+            nombre: string;
+        };
         /** PersonaOp */
         PersonaOp: {
             /**
@@ -3791,6 +3959,14 @@ export interface components {
              */
             propina_centavos: number;
         };
+        /** RenombrarAparato */
+        RenombrarAparato: {
+            /**
+             * Nombre
+             * @example Teléfono de Marisol
+             */
+            nombre: string;
+        };
         /**
          * Reordenar
          * @description Cuerpo de `POST .../reordenar`: los ids en el orden nuevo, sin repetir. Un campo
@@ -3897,6 +4073,13 @@ export interface components {
              * @example vino
              */
             tema: string;
+        };
+        /** RestauranteDelAparato */
+        RestauranteDelAparato: {
+            /** Nombre */
+            nombre: string;
+            /** Slug */
+            slug: string;
         };
         /** RestauranteOp */
         RestauranteOp: {
@@ -4660,6 +4843,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
             408: {
                 headers: {
@@ -4741,6 +4933,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description No existe o no es de tu restaurante (nunca 403, AC-15.3) */
             404: {
                 headers: {
@@ -4815,6 +5016,15 @@ export interface operations {
             };
             /** @description Falta la credencial o expiró */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4914,6 +5124,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description No existe o no es de tu restaurante (nunca 403, AC-15.3) */
             404: {
                 headers: {
@@ -4997,6 +5216,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description No existe o no es de tu restaurante (nunca 403, AC-15.3) */
             404: {
                 headers: {
@@ -5062,9 +5290,7 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": unknown;
-                };
+                content?: never;
             };
             /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
             400: {
@@ -5077,6 +5303,15 @@ export interface operations {
             };
             /** @description Falta la credencial o expiró */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6278,6 +6513,158 @@ export interface operations {
             };
         };
     };
+    consultar_codigo_api_v1_op_aparatos_codigo_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EstadoCodigoAparato"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description La sesión de la mesa ya se cerró (`SESION_CERRADA`): vuelve a escanear el QR */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+        };
+    };
+    pedir_codigo_api_v1_op_aparatos_codigo_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PedirCodigoAparato"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodigoAparatoRespuesta"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description No existe o no es de tu restaurante (nunca 403, AC-15.3) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Choca con el estado actual */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+        };
+    };
     entrar_api_v1_op_entrar_post: {
         parameters: {
             query?: never;
@@ -6298,6 +6685,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SesionPersonal"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
             /** @description Falta la credencial o expiró */
@@ -6367,6 +6763,24 @@ export interface operations {
                     "application/json": components["schemas"]["PersonalDelRestaurante"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description No existe o no es de tu restaurante (nunca 403, AC-15.3) */
             404: {
                 headers: {
@@ -6412,6 +6826,15 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -6432,6 +6855,15 @@ export interface operations {
             };
             /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6558,8 +6990,26 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6616,8 +7066,26 @@ export interface operations {
                     "application/json": components["schemas"]["MesaDetalleOp"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6681,8 +7149,26 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6737,6 +7223,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ComandaOp"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
             /** @description Falta la credencial o expiró */
@@ -6824,6 +7319,15 @@ export interface operations {
                     "application/json": components["schemas"]["ComandaOp"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -6907,6 +7411,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LlamadaOp"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
             /** @description Falta la credencial o expiró */
@@ -6994,8 +7507,26 @@ export interface operations {
                     "application/json": components["schemas"]["PlatilloOp"][];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7054,6 +7585,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PlatilloOp"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
             /** @description Falta la credencial o expiró */
@@ -7139,8 +7679,26 @@ export interface operations {
                     "application/json": components["schemas"]["ResumenTurno"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7199,6 +7757,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MesaDetalleOp"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
             /** @description Falta la credencial o expiró */
@@ -7290,6 +7857,15 @@ export interface operations {
                     "application/json": components["schemas"]["MesaDetalleOp"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -7377,6 +7953,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MesaDetalleOp"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
             /** @description Falta la credencial o expiró */
@@ -7468,6 +8053,15 @@ export interface operations {
                     "application/json": components["schemas"]["MesaDetalleOp"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -7555,6 +8149,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MesaDetalleOp"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
             /** @description Falta la credencial o expiró */
@@ -7646,6 +8249,15 @@ export interface operations {
                     "application/json": components["schemas"]["MesaDetalleOp"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -7735,6 +8347,15 @@ export interface operations {
                     "application/json": components["schemas"]["MesaDetalleOp"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -7820,6 +8441,15 @@ export interface operations {
                     "application/json": components["schemas"]["MesaDetalleOp"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -7903,6 +8533,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MesaDetalleOp"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
             /** @description Falta la credencial o expiró */
@@ -7994,6 +8633,15 @@ export interface operations {
                     "application/json": components["schemas"]["MesaDetalleOp"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -8081,6 +8729,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MesaDetalleOp"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
             /** @description Falta la credencial o expiró */
@@ -8172,6 +8829,15 @@ export interface operations {
                     "application/json": components["schemas"]["MesaDetalleOp"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -8259,6 +8925,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MesaDetalleOp"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
             /** @description Falta la credencial o expiró */
@@ -8350,6 +9025,15 @@ export interface operations {
                     "application/json": components["schemas"]["MesaDetalleOp"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -8437,6 +9121,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MesaDetalleOp"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
             /** @description Falta la credencial o expiró */
@@ -8528,6 +9221,15 @@ export interface operations {
                     "application/json": components["schemas"]["MesaDetalleOp"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -8611,6 +9313,15 @@ export interface operations {
                     "application/json": components["schemas"]["RestauranteRespuesta"][];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -8629,8 +9340,35 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8662,6 +9400,15 @@ export interface operations {
                     "application/json": components["schemas"]["RestauranteRespuesta"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -8680,6 +9427,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Choca con el estado actual */
             409: {
                 headers: {
@@ -8689,8 +9445,26 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description El archivo es demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8720,6 +9494,15 @@ export interface operations {
                     "application/json": components["schemas"]["RestauranteRespuesta"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -8738,8 +9521,35 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8773,6 +9583,15 @@ export interface operations {
                     "application/json": components["schemas"]["RestauranteRespuesta"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -8791,6 +9610,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Choca con el estado actual */
             409: {
                 headers: {
@@ -8800,8 +9628,26 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description El archivo es demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8835,6 +9681,15 @@ export interface operations {
                     "application/json": components["schemas"]["CategoriaRespuesta"][];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -8853,8 +9708,35 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8888,6 +9770,15 @@ export interface operations {
                     "application/json": components["schemas"]["CategoriaRespuesta"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -8906,6 +9797,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Choca con el estado actual */
             409: {
                 headers: {
@@ -8915,8 +9815,26 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description El archivo es demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8950,6 +9868,15 @@ export interface operations {
                     "application/json": components["schemas"]["CategoriaRespuesta"][];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -8968,8 +9895,35 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8997,6 +9951,15 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -9015,8 +9978,35 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9050,6 +10040,15 @@ export interface operations {
                     "application/json": components["schemas"]["CategoriaRespuesta"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -9068,6 +10067,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Choca con el estado actual */
             409: {
                 headers: {
@@ -9077,8 +10085,26 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description El archivo es demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9113,6 +10139,15 @@ export interface operations {
                     "application/json": components["schemas"]["PlatilloRespuesta"][];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -9131,8 +10166,35 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9166,6 +10228,15 @@ export interface operations {
                     "application/json": components["schemas"]["PlatilloRespuesta"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -9184,8 +10255,35 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9219,6 +10317,15 @@ export interface operations {
                     "application/json": components["schemas"]["PlatilloRespuesta"][];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -9237,6 +10344,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Choca con el estado actual */
             409: {
                 headers: {
@@ -9246,8 +10362,26 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description El archivo es demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9275,6 +10409,15 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -9293,8 +10436,35 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9328,6 +10498,15 @@ export interface operations {
                     "application/json": components["schemas"]["PlatilloRespuesta"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -9346,8 +10525,35 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9450,6 +10656,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Un servicio del que dependemos no responde; reintenta (`ALMACEN_NO_DISPONIBLE`, `IMPORTACION_NO_DISPONIBLE`, `SERVICIO_OCUPADO`) */
             503: {
                 headers: {
@@ -9481,6 +10696,15 @@ export interface operations {
                     "application/json": components["schemas"]["PlatilloRespuesta"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -9499,8 +10723,35 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9534,6 +10785,15 @@ export interface operations {
                     "application/json": components["schemas"]["MesaRespuesta"][];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -9552,8 +10812,35 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9587,6 +10874,15 @@ export interface operations {
                     "application/json": components["schemas"]["MesaRespuesta"][];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -9605,8 +10901,35 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9636,6 +10959,15 @@ export interface operations {
                     "application/json": components["schemas"]["MesaRespuesta"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -9654,6 +10986,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Choca con el estado actual */
             409: {
                 headers: {
@@ -9663,8 +11004,26 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description El archivo es demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9694,6 +11053,15 @@ export interface operations {
                     "application/pdf": unknown;
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -9712,6 +11080,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Choca con el estado actual */
             409: {
                 headers: {
@@ -9721,8 +11098,26 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description El archivo es demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9843,6 +11238,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Un servicio del que dependemos no responde; reintenta (`ALMACEN_NO_DISPONIBLE`, `IMPORTACION_NO_DISPONIBLE`, `SERVICIO_OCUPADO`) */
             503: {
                 headers: {
@@ -9875,6 +11279,15 @@ export interface operations {
                     "application/json": components["schemas"]["ImportacionRespuesta"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -9893,8 +11306,35 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9925,6 +11365,15 @@ export interface operations {
                     "application/json": components["schemas"]["ImportacionRespuesta"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -9943,6 +11392,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Choca con el estado actual */
             409: {
                 headers: {
@@ -9952,8 +11410,26 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description El archivo es demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -10060,6 +11536,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
         };
     };
     listar_personal_api_v1_admin_restaurantes__rid__personal_get: {
@@ -10084,6 +11569,15 @@ export interface operations {
                     "application/json": components["schemas"]["PersonalRespuesta"][];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -10102,8 +11596,35 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -10137,6 +11658,15 @@ export interface operations {
                     "application/json": components["schemas"]["PersonalRespuesta"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -10155,6 +11685,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Choca con el estado actual */
             409: {
                 headers: {
@@ -10164,8 +11703,26 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description El archivo es demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -10199,6 +11756,15 @@ export interface operations {
                     "application/json": components["schemas"]["PersonalRespuesta"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -10217,6 +11783,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Choca con el estado actual */
             409: {
                 headers: {
@@ -10226,8 +11801,26 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description El archivo es demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -10259,6 +11852,15 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -10277,6 +11879,24 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
             422: {
                 headers: {
@@ -10286,9 +11906,458 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
         };
     };
-    contrato_get__restaurantes__rid__mesas_vivo_api_v1_admin_restaurantes__rid__mesas_vivo_get: {
+    listar_aparatos_api_v1_admin_restaurantes__rid__aparatos_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AparatosRespuesta"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Falta la credencial o expiró */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description No existe o no es de tu restaurante (nunca 403, AC-15.3) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+        };
+    };
+    aprobar_aparato_api_v1_admin_restaurantes__rid__aparatos_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AprobarAparato"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AparatoRespuesta"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Falta la credencial o expiró */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description No existe o no es de tu restaurante (nunca 403, AC-15.3) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Choca con el estado actual */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+        };
+    };
+    renombrar_aparato_api_v1_admin_restaurantes__rid__aparatos__aparato_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                aparato_id: string;
+                rid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RenombrarAparato"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AparatoRespuesta"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Falta la credencial o expiró */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description No existe o no es de tu restaurante (nunca 403, AC-15.3) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+        };
+    };
+    dar_de_baja_aparato_api_v1_admin_restaurantes__rid__aparatos__aparato_id__baja_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                aparato_id: string;
+                rid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Falta la credencial o expiró */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description No existe o no es de tu restaurante (nunca 403, AC-15.3) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+        };
+    };
+    descartar_codigos_api_v1_admin_restaurantes__rid__aparatos_codigos_descartar_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Falta la credencial o expiró */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description No existe o no es de tu restaurante (nunca 403, AC-15.3) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+        };
+    };
+    mesas_vivo_api_v1_admin_restaurantes__rid__mesas_vivo_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -10315,6 +12384,15 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -10326,6 +12404,24 @@ export interface operations {
             };
             /** @description No existe o no es de tu restaurante (nunca 403, AC-15.3) */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -10353,13 +12449,13 @@ export interface operations {
             };
         };
     };
-    contrato_get__restaurantes__rid__mesas_vivo__mesa_id__api_v1_admin_restaurantes__rid__mesas_vivo__mesa_id__get: {
+    detalle_vivo_api_v1_admin_restaurantes__rid__mesas_vivo__mesa_id__get: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                rid: string;
                 mesa_id: string;
+                rid: string;
             };
             cookie?: never;
         };
@@ -10372,6 +12468,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MesaDetalleOp"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
             /** @description Falta la credencial o expiró */
@@ -10392,6 +12497,24 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
             422: {
                 headers: {
@@ -10401,9 +12524,18 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
         };
     };
-    contrato_get__restaurantes__rid__comandas_api_v1_admin_restaurantes__rid__comandas_get: {
+    comandas_api_v1_admin_restaurantes__rid__comandas_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -10430,6 +12562,15 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -10448,6 +12589,24 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
             422: {
                 headers: {
@@ -10457,9 +12616,18 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
         };
     };
-    contrato_post__restaurantes__rid__linea_api_v1_admin_restaurantes__rid__linea_post: {
+    canjear_pase_api_v1_admin_restaurantes__rid__linea_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -10477,6 +12645,15 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -10488,6 +12665,24 @@ export interface operations {
             };
             /** @description No existe o no es de tu restaurante (nunca 403, AC-15.3) */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -10515,13 +12710,13 @@ export interface operations {
             };
         };
     };
-    contrato_post__restaurantes__rid__pedidos_comandas__comanda_id__atender_api_v1_admin_restaurantes__rid__pedidos_comandas__comanda_id__atender_post: {
+    atender_api_v1_admin_restaurantes__rid__pedidos_comandas__comanda_id__atender_post: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                rid: string;
                 comanda_id: string;
+                rid: string;
             };
             cookie?: never;
         };
@@ -10536,6 +12731,15 @@ export interface operations {
                     "application/json": components["schemas"]["ComandaOp"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -10545,8 +12749,26 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description No existe o no es de tu restaurante (nunca 403, AC-15.3) */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -10563,6 +12785,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description El archivo es demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
             422: {
                 headers: {
@@ -10583,13 +12814,13 @@ export interface operations {
             };
         };
     };
-    contrato_post__restaurantes__rid__pedidos_comandas__comanda_id__servir_api_v1_admin_restaurantes__rid__pedidos_comandas__comanda_id__servir_post: {
+    servir_api_v1_admin_restaurantes__rid__pedidos_comandas__comanda_id__servir_post: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                rid: string;
                 comanda_id: string;
+                rid: string;
             };
             cookie?: never;
         };
@@ -10604,8 +12835,26 @@ export interface operations {
                     "application/json": components["schemas"]["ComandaOp"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -10622,8 +12871,26 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Choca con el estado actual */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -10651,13 +12918,13 @@ export interface operations {
             };
         };
     };
-    contrato_post__restaurantes__rid__pedidos_llamadas__llamada_id__atender_api_v1_admin_restaurantes__rid__pedidos_llamadas__llamada_id__atender_post: {
+    atender_llamada_api_v1_admin_restaurantes__rid__pedidos_llamadas__llamada_id__atender_post: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                rid: string;
                 llamada_id: string;
+                rid: string;
             };
             cookie?: never;
         };
@@ -10672,8 +12939,26 @@ export interface operations {
                     "application/json": components["schemas"]["LlamadaOp"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -10690,8 +12975,26 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Choca con el estado actual */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -10719,13 +13022,13 @@ export interface operations {
             };
         };
     };
-    contrato_post__restaurantes__rid__pedidos_mesas__mesa_id__cuentas_cerrar_api_v1_admin_restaurantes__rid__pedidos_mesas__mesa_id__cuentas_cerrar_post: {
+    cerrar_cuentas_de_la_mesa_api_v1_admin_restaurantes__rid__pedidos_mesas__mesa_id__cuentas_cerrar_post: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                rid: string;
                 mesa_id: string;
+                rid: string;
             };
             cookie?: never;
         };
@@ -10744,8 +13047,26 @@ export interface operations {
                     "application/json": components["schemas"]["MesaDetalleOp"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -10762,8 +13083,26 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Choca con el estado actual */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -10791,13 +13130,13 @@ export interface operations {
             };
         };
     };
-    contrato_post__restaurantes__rid__pedidos_mesas__mesa_id__limpia_api_v1_admin_restaurantes__rid__pedidos_mesas__mesa_id__limpia_post: {
+    mesa_limpia_api_v1_admin_restaurantes__rid__pedidos_mesas__mesa_id__limpia_post: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                rid: string;
                 mesa_id: string;
+                rid: string;
             };
             cookie?: never;
         };
@@ -10816,8 +13155,26 @@ export interface operations {
                     "application/json": components["schemas"]["MesaDetalleOp"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -10834,8 +13191,26 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Choca con el estado actual */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -10863,13 +13238,13 @@ export interface operations {
             };
         };
     };
-    contrato_post__restaurantes__rid__pedidos_mesas__mesa_id__reabrir_api_v1_admin_restaurantes__rid__pedidos_mesas__mesa_id__reabrir_post: {
+    reabrir_mesa_api_v1_admin_restaurantes__rid__pedidos_mesas__mesa_id__reabrir_post: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                rid: string;
                 mesa_id: string;
+                rid: string;
             };
             cookie?: never;
         };
@@ -10888,8 +13263,26 @@ export interface operations {
                     "application/json": components["schemas"]["MesaDetalleOp"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -10906,8 +13299,26 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Choca con el estado actual */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -10935,13 +13346,13 @@ export interface operations {
             };
         };
     };
-    contrato_post__restaurantes__rid__pedidos_mesas__mesa_id__liberar_api_v1_admin_restaurantes__rid__pedidos_mesas__mesa_id__liberar_post: {
+    liberar_api_v1_admin_restaurantes__rid__pedidos_mesas__mesa_id__liberar_post: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                rid: string;
                 mesa_id: string;
+                rid: string;
             };
             cookie?: never;
         };
@@ -10960,8 +13371,26 @@ export interface operations {
                     "application/json": components["schemas"]["MesaDetalleOp"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -10978,8 +13407,26 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Choca con el estado actual */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -11007,13 +13454,13 @@ export interface operations {
             };
         };
     };
-    contrato_post__restaurantes__rid__pedidos_mesas__mesa_id__todo_bien_api_v1_admin_restaurantes__rid__pedidos_mesas__mesa_id__todo_bien_post: {
+    todo_bien_api_v1_admin_restaurantes__rid__pedidos_mesas__mesa_id__todo_bien_post: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                rid: string;
                 mesa_id: string;
+                rid: string;
             };
             cookie?: never;
         };
@@ -11032,8 +13479,26 @@ export interface operations {
                     "application/json": components["schemas"]["MesaDetalleOp"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -11050,8 +13515,26 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Choca con el estado actual */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -11079,13 +13562,121 @@ export interface operations {
             };
         };
     };
-    contrato_post__restaurantes__rid__pedidos_mesas__mesa_id__entrada_api_v1_admin_restaurantes__rid__pedidos_mesas__mesa_id__entrada_post: {
+    mandar_ronda_api_v1_admin_restaurantes__rid__pedidos_mesas__mesa_id__mandar_ronda_post: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                rid: string;
                 mesa_id: string;
+                rid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SobreSesion"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MesaDetalleOp"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Falta la credencial o expiró */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description No existe o no es de tu restaurante (nunca 403, AC-15.3) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Choca con el estado actual */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+        };
+    };
+    cambiar_entrada_api_v1_admin_restaurantes__rid__pedidos_mesas__mesa_id__entrada_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mesa_id: string;
+                rid: string;
             };
             cookie?: never;
         };
@@ -11104,8 +13695,26 @@ export interface operations {
                     "application/json": components["schemas"]["MesaDetalleOp"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -11122,8 +13731,26 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Choca con el estado actual */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -11151,13 +13778,221 @@ export interface operations {
             };
         };
     };
-    contrato_post__restaurantes__rid__pedidos_miembros__miembro_id__cuenta_cerrar_api_v1_admin_restaurantes__rid__pedidos_miembros__miembro_id__cuenta_cerrar_post: {
+    aprobar_api_v1_admin_restaurantes__rid__pedidos_solicitudes__solicitud_id__aprobar_post: {
         parameters: {
             query?: never;
             header?: never;
             path: {
+                solicitud_id: string;
                 rid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MesaDetalleOp"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Falta la credencial o expiró */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description No existe o no es de tu restaurante (nunca 403, AC-15.3) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Choca con el estado actual */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+        };
+    };
+    rechazar_api_v1_admin_restaurantes__rid__pedidos_solicitudes__solicitud_id__rechazar_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                solicitud_id: string;
+                rid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MesaDetalleOp"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Falta la credencial o expiró */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description No existe o no es de tu restaurante (nunca 403, AC-15.3) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Choca con el estado actual */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+        };
+    };
+    cerrar_cuenta_api_v1_admin_restaurantes__rid__pedidos_miembros__miembro_id__cuenta_cerrar_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
                 miembro_id: string;
+                rid: string;
             };
             cookie?: never;
         };
@@ -11176,8 +14011,26 @@ export interface operations {
                     "application/json": components["schemas"]["MesaDetalleOp"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -11194,8 +14047,26 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Choca con el estado actual */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -11223,13 +14094,13 @@ export interface operations {
             };
         };
     };
-    contrato_post__restaurantes__rid__pedidos_miembros__miembro_id__cuenta_reabrir_api_v1_admin_restaurantes__rid__pedidos_miembros__miembro_id__cuenta_reabrir_post: {
+    reabrir_cuenta_api_v1_admin_restaurantes__rid__pedidos_miembros__miembro_id__cuenta_reabrir_post: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                rid: string;
                 miembro_id: string;
+                rid: string;
             };
             cookie?: never;
         };
@@ -11248,8 +14119,26 @@ export interface operations {
                     "application/json": components["schemas"]["MesaDetalleOp"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -11266,8 +14155,26 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Choca con el estado actual */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -11295,13 +14202,13 @@ export interface operations {
             };
         };
     };
-    contrato_post__restaurantes__rid__pedidos_miembros__miembro_id__pago_validar_api_v1_admin_restaurantes__rid__pedidos_miembros__miembro_id__pago_validar_post: {
+    validar_pago_api_v1_admin_restaurantes__rid__pedidos_miembros__miembro_id__pago_validar_post: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                rid: string;
                 miembro_id: string;
+                rid: string;
             };
             cookie?: never;
         };
@@ -11320,8 +14227,26 @@ export interface operations {
                     "application/json": components["schemas"]["MesaDetalleOp"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -11338,8 +14263,26 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Choca con el estado actual */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -11367,13 +14310,13 @@ export interface operations {
             };
         };
     };
-    contrato_post__restaurantes__rid__pedidos_miembros__miembro_id__quitar_api_v1_admin_restaurantes__rid__pedidos_miembros__miembro_id__quitar_post: {
+    quitar_api_v1_admin_restaurantes__rid__pedidos_miembros__miembro_id__quitar_post: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                rid: string;
                 miembro_id: string;
+                rid: string;
             };
             cookie?: never;
         };
@@ -11392,8 +14335,26 @@ export interface operations {
                     "application/json": components["schemas"]["MesaDetalleOp"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -11410,8 +14371,26 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Choca con el estado actual */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -11439,13 +14418,13 @@ export interface operations {
             };
         };
     };
-    contrato_post__restaurantes__rid__pedidos_miembros__miembro_id__flotante_api_v1_admin_restaurantes__rid__pedidos_miembros__miembro_id__flotante_post: {
+    flotante_api_v1_admin_restaurantes__rid__pedidos_miembros__miembro_id__flotante_post: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                rid: string;
                 miembro_id: string;
+                rid: string;
             };
             cookie?: never;
         };
@@ -11464,8 +14443,26 @@ export interface operations {
                     "application/json": components["schemas"]["MesaDetalleOp"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -11482,8 +14479,26 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Choca con el estado actual */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -11511,13 +14526,13 @@ export interface operations {
             };
         };
     };
-    contrato_post__restaurantes__rid__pedidos_miembros__miembro_id__pasar_cuenta_api_v1_admin_restaurantes__rid__pedidos_miembros__miembro_id__pasar_cuenta_post: {
+    pasar_cuenta_api_v1_admin_restaurantes__rid__pedidos_miembros__miembro_id__pasar_cuenta_post: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                rid: string;
                 miembro_id: string;
+                rid: string;
             };
             cookie?: never;
         };
@@ -11536,8 +14551,26 @@ export interface operations {
                     "application/json": components["schemas"]["MesaDetalleOp"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -11554,8 +14587,26 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Choca con el estado actual */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -11583,13 +14634,13 @@ export interface operations {
             };
         };
     };
-    contrato_post__restaurantes__rid__pedidos_items__item_id__cancelar_api_v1_admin_restaurantes__rid__pedidos_items__item_id__cancelar_post: {
+    cancelar_item_api_v1_admin_restaurantes__rid__pedidos_items__item_id__cancelar_post: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                rid: string;
                 item_id: string;
+                rid: string;
             };
             cookie?: never;
         };
@@ -11608,8 +14659,26 @@ export interface operations {
                     "application/json": components["schemas"]["MesaDetalleOp"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -11626,8 +14695,26 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Choca con el estado actual */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -11655,219 +14742,13 @@ export interface operations {
             };
         };
     };
-    contrato_post__restaurantes__rid__pedidos_mesas__mesa_id__mandar_ronda_api_v1_admin_restaurantes__rid__pedidos_mesas__mesa_id__mandar_ronda_post: {
+    linea_del_panel_api_v1_admin_eventos__rid__get: {
         parameters: {
             query?: never;
             header?: never;
             path: {
                 rid: string;
-                mesa_id: string;
             };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SobreSesion"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MesaDetalleOp"];
-                };
-            };
-            /** @description Falta la credencial o expiró */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorRespuesta"];
-                };
-            };
-            /** @description No existe o no es de tu restaurante (nunca 403, AC-15.3) */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorRespuesta"];
-                };
-            };
-            /** @description Choca con el estado actual */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorRespuesta"];
-                };
-            };
-            /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorRespuesta"];
-                };
-            };
-            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorRespuesta"];
-                };
-            };
-        };
-    };
-    contrato_post__restaurantes__rid__pedidos_solicitudes__solicitud_id__aprobar_api_v1_admin_restaurantes__rid__pedidos_solicitudes__solicitud_id__aprobar_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                rid: string;
-                solicitud_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MesaDetalleOp"];
-                };
-            };
-            /** @description Falta la credencial o expiró */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorRespuesta"];
-                };
-            };
-            /** @description No existe o no es de tu restaurante (nunca 403, AC-15.3) */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorRespuesta"];
-                };
-            };
-            /** @description Choca con el estado actual */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorRespuesta"];
-                };
-            };
-            /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorRespuesta"];
-                };
-            };
-            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorRespuesta"];
-                };
-            };
-        };
-    };
-    contrato_post__restaurantes__rid__pedidos_solicitudes__solicitud_id__rechazar_api_v1_admin_restaurantes__rid__pedidos_solicitudes__solicitud_id__rechazar_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                rid: string;
-                solicitud_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MesaDetalleOp"];
-                };
-            };
-            /** @description Falta la credencial o expiró */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorRespuesta"];
-                };
-            };
-            /** @description No existe o no es de tu restaurante (nunca 403, AC-15.3) */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorRespuesta"];
-                };
-            };
-            /** @description Choca con el estado actual */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorRespuesta"];
-                };
-            };
-            /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorRespuesta"];
-                };
-            };
-            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorRespuesta"];
-                };
-            };
-        };
-    };
-    contrato_get__eventos_api_v1_admin_eventos_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
             cookie?: never;
         };
         requestBody?: never;
@@ -11892,6 +14773,15 @@ export interface operations {
             };
             /** @description Falta la credencial o expiró */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description La línea de avisos no se abre desde una navegación ni desde otro sitio (`LINEA_NO_PERMITIDA`, por `Sec-Fetch-Site` y `Sec-Fetch-Mode`) */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

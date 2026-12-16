@@ -171,7 +171,7 @@ try {
   await servidor.listen();
   const origen = `http://127.0.0.1:${servidor.httpServer.address().port}`;
   navegador = await chromium.launch();
-  const ctx = await navegador.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+  const ctx = await navegador.newContext({ reducedMotion: 'reduce', viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
   const pagina = await ctx.newPage();
   pagina.on('console', (m) => m.type() === 'error' && console.error('consola:', m.text()));
   // Las fotos del menú simulado viven en un dominio inventado: se sirve una imagen de relleno para ver el diseño con foto.

@@ -23,6 +23,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
 
+from app.api.operacion.dependencias import aparato_autorizado
 from app.core.errores import ErrorCarta
 from app.core.seguridad import verificar_token_personal
 from app.db.models import Mesa, PersonalRestaurante, Restaurante
@@ -58,11 +59,15 @@ TABLA_SPEC_001: dict[str, tuple[bool, bool]] = {
 }
 ROLES = ("mesero", "capitan")
 
-PUBLICA = "pública"  # sin cookie del personal (entrar, lista de nombres, salir)
+PUBLICA = "pública"  # sin cookie de la persona, con aparato (entrar, lista de nombres, salir)
+# T-3.27: las únicas sin aparato autorizado (es lo que vienen a conseguir, ADR-019 punto 2).
+CODIGO_APARATO = "código del aparato"
 PERSONAL = "personal"  # todo el personal: no está en la tabla de §5
 
 # (método, ruta bajo /op) → permiso de §5, `PERSONAL` o `PUBLICA`. Lista cerrada.
 CLASIFICACION: dict[tuple[str, str], str] = {
+    ("POST", "/aparatos/codigo"): CODIGO_APARATO,
+    ("GET", "/aparatos/codigo"): CODIGO_APARATO,
     ("POST", "/entrar"): PUBLICA,
     ("GET", "/personal/{slug}"): PUBLICA,
     ("POST", "/salir"): PUBLICA,
@@ -108,15 +113,20 @@ def _dependencias(dependant: Any) -> list[Any]:
     return llamadas
 
 
-def _rutas_op() -> dict[tuple[str, str], tuple[set[str], bool]]:
-    """(método, ruta) → (permisos que declara, ¿exige la cookie del personal?)."""
-    vistas: dict[tuple[str, str], tuple[set[str], bool]] = {}
+def _rutas_op() -> dict[tuple[str, str], tuple[set[str], bool, bool]]:
+    """(método, ruta) → (permisos que declara, ¿exige la cookie del personal?, ¿exige el
+    aparato autorizado **antes** que todo lo demás?, T-3.27)."""
+    vistas: dict[tuple[str, str], tuple[set[str], bool, bool]] = {}
     for ruta, api, heredadas in _iterar():
-        llamadas = _dependencias(api.dependant) + [d.dependency for d in heredadas]
+        primeras = [d.dependency for d in heredadas]
+        llamadas = _dependencias(api.dependant) + primeras
         declarados = {p for c in llamadas if (p := getattr(c, "permiso", None))}
         con_cookie = any(getattr(c, "__name__", "") == "personal_actual" for c in llamadas)
+        # La del aparato es la primera que hereda del `include_router`: FastAPI la resuelve
+        # antes que las de la ruta.
+        con_aparato = bool(primeras) and primeras[0] is aparato_autorizado
         for metodo in api.methods:
-            vistas[(metodo, ruta.removeprefix(OP))] = (declarados, con_cookie)
+            vistas[(metodo, ruta.removeprefix(OP))] = (declarados, con_cookie, con_aparato)
     return vistas
 
 
@@ -191,9 +201,12 @@ def test_toda_ruta_de_op_esta_clasificada() -> None:
     ya no existe)."""
     vistas = _rutas_op()
     assert set(vistas) == set(CLASIFICACION), "ruta de /op sin clasificar o que ya no existe"
-    for clave, (declarados, con_cookie) in vistas.items():
+    for clave, (declarados, con_cookie, con_aparato) in vistas.items():
         esperado = CLASIFICACION[clave]
-        if esperado == PUBLICA:
+        assert con_aparato is (esperado != CODIGO_APARATO), clave
+        if esperado == CODIGO_APARATO:
+            assert (declarados, con_cookie) == (set(), False), clave
+        elif esperado == PUBLICA:
             assert (declarados, con_cookie) == (set(), False), clave
         elif esperado == PERSONAL:
             assert (declarados, con_cookie) == (set(), True), clave
@@ -209,7 +222,7 @@ def test_toda_ruta_de_op_esta_clasificada() -> None:
 CASOS = [
     (metodo, ruta, rol)
     for (metodo, ruta), clase in CLASIFICACION.items()
-    if clase != PUBLICA and (metodo, ruta) not in NO_POR_HTTP
+    if clase not in (PUBLICA, CODIGO_APARATO) and (metodo, ruta) not in NO_POR_HTTP
     for rol in ROLES
 ]
 
@@ -525,3 +538,102 @@ async def test_0005_siembra_el_resumen_y_baja_a_0004(url_bd: str) -> None:
                 assert await _filas_resumen(conexion, viejo) == {"mesero": False, "capitan": True}
         finally:
             await motor.dispose()
+
+
+# ---------------------------------------------------------------------------
+# T-3.7 · el dueño desde su panel: las mismas acciones, todas permitidas
+# ---------------------------------------------------------------------------
+
+A = "/api/v1/admin"
+RID = "/restaurantes/{rid}"
+# (método, ruta bajo /admin/restaurantes/{rid}) → permiso de §5 o `PERSONAL` (lo de todo el
+# personal). Lista cerrada: las acciones de `/op` bajo `/pedidos` más las lecturas y el canje.
+CLASIFICACION_DUENO: dict[tuple[str, str], str] = {
+    ("GET", "/mesas-vivo"): PERSONAL,
+    ("GET", "/mesas-vivo/{mesa_id}"): PERSONAL,
+    ("GET", "/comandas"): PERSONAL,
+    ("POST", "/linea"): PERSONAL,
+    **{
+        (metodo, f"/pedidos{ruta}"): clase
+        for (metodo, ruta), clase in CLASIFICACION.items()
+        if metodo == "POST"
+        and clase not in (PUBLICA, CODIGO_APARATO)
+        and ruta not in {"/salir", "/platillos/{platillo_id}/disponible"}
+    },
+}
+
+
+def _rutas_dueno() -> dict[tuple[str, str], tuple[set[str], set[str]]]:
+    """(método, ruta) → (permisos que declara su guarda, nombres de sus dependencias)."""
+    vistas: dict[tuple[str, str], tuple[set[str], set[str]]] = {}
+    prefijo = f"{A}/restaurantes/{{rid}}"
+    for ruta, api, heredadas in rutas_api():
+        if not ruta.startswith(prefijo):
+            continue
+        resto = ruta[len(prefijo) :]
+        if not resto.startswith(("/pedidos/", "/mesas-vivo", "/comandas", "/linea")):
+            continue
+        llamadas = _dependencias(api.dependant) + [d.dependency for d in heredadas]
+        declarados = {getattr(c, "permiso", None) for c in llamadas} - {None}
+        nombres = {getattr(c, "__name__", "") for c in llamadas}
+        for metodo in api.methods:
+            vistas[(metodo, resto)] = ({str(p) for p in declarados}, nombres)
+    return vistas
+
+
+@pytest.mark.ac("AC-36.6")
+def test_toda_ruta_de_pedidos_del_dueno_esta_clasificada() -> None:
+    """Las rutas del panel son las de `/op` (salvo entrar, salir, la lista de nombres, el
+    aparato, «Agotado» y el resumen) y cada una pasa por el dueño y por el punto de permisos
+    con el mismo permiso que en `/op`."""
+    vistas = _rutas_dueno()
+    assert set(vistas) == set(CLASIFICACION_DUENO)
+    for clave, (declarados, nombres) in vistas.items():
+        assert "dueno_del_restaurante" in nombres, clave
+        clase = CLASIFICACION_DUENO[clave]
+        assert declarados == (set() if clase == PERSONAL else {clase}), clave
+
+
+def test_ninguna_ruta_de_op_construye_un_dueno() -> None:
+    """`permisos.Dueno` es una capacidad pura (nota de T-3.13 en T-3.7): sólo la construye
+    `dueno_del_restaurante` en `app/api/admin/dependencias.py`. Ninguna ruta de `/op` depende de
+    ella y ningún módulo de `app/` fuera de ese la instancia."""
+    from pathlib import Path
+
+    for _ruta, api, heredadas in _iterar():
+        nombres = {getattr(c, "__name__", "") for c in _dependencias(api.dependant)}
+        nombres |= {getattr(d.dependency, "__name__", "") for d in heredadas}
+        assert "dueno_del_restaurante" not in nombres
+    raiz = Path(__file__).resolve().parents[2] / "app"
+    construyen = sorted(
+        str(p.relative_to(raiz))
+        for p in raiz.rglob("*.py")
+        if re.search(r"\bDueno\(", p.read_text(encoding="utf-8"))
+    )
+    assert construyen == ["api/admin/dependencias.py"], construyen
+
+
+CASOS_DUENO = sorted(CLASIFICACION_DUENO)
+
+
+@pytest.mark.ac("AC-36.6")
+@pytest.mark.parametrize(("metodo", "ruta"), CASOS_DUENO, ids=[f"{m} {r}" for m, r in CASOS_DUENO])
+async def test_el_dueno_llega_a_toda_ruta_de_su_panel(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    restaurante: Restaurante,
+    cabecera_operador: dict[str, str],
+    metodo: str,
+    ruta: str,
+) -> None:
+    """Sin ninguna fila en `permiso_rol` (el dueño no tiene filas, AC-36.6): ninguna ruta da el
+    404 del permiso; con el id sin forma, 422 (la ruta siguió), y sin id, la respuesta real."""
+    await sesion.execute(
+        text("DELETE FROM permiso_rol WHERE restaurante_id = :r"), {"r": restaurante.id}
+    )
+    await sesion.commit()
+    resto = ruta.removeprefix("/pedidos")
+    url = f"{A}/restaurantes/{restaurante.id}" + re.sub(r"\{[^}]+\}", SIN_FORMA, ruta)
+    respuesta = await _pedir(cliente, metodo, url, cabecera_operador, _cuerpo(resto))
+    esperado = 422 if "{" in ruta else (204 if ruta == "/linea" else 200)
+    assert respuesta.status_code == esperado, respuesta.text

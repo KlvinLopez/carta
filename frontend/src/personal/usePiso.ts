@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { iniciarCanal, type Canal, type Lectura, type MotivoFin } from '../compartido/eventos/canal';
 import { ErrorApi, ESTADO_SIN_RED } from '../compartido/http';
 import type { Alerta } from './alerta';
-import type { ComandasOp, MesasOp, ServicioOp } from './servicio';
+import { RUTA_EVENTOS_PERSONAL, type ComandasOp, type MesasOp, type Permiso, type ServicioPiso } from './servicio';
 
 /** El modo degradado del personal pregunta cada 5 s (AC-28.3); sólo corre si la línea falla (ADR-018). */
 export const INTERVALO_DEGRADADO_PERSONAL_MS = 5000;
@@ -22,13 +22,15 @@ export interface Piso {
   version: number;
   /** Cuánto adelanta el servidor al reloj del teléfono (ms), de la cabecera `Date` de `GET /op/mesas`; 0 sin ella. */
   desfaseMs: number;
+  /** Los permisos de la última lectura aplicada (ya, sin esperar a que se pinte); `null` si todavía no hay ninguna. */
+  permisosVigentes(): readonly Permiso[] | null;
   recargar(): Promise<void>;
   /** `true` con la línea de avisos sana: el servidor avisará de lo que acabamos de cambiar, sin leer a mano. */
   enLinea(): boolean;
 }
 
 export interface OpcionesPiso {
-  servicio: ServicioOp;
+  servicio: ServicioPiso;
   alerta: Alerta;
   /** 401 o 404 de una lectura: la cookie ya no vale. */
   alNoAutorizado: () => void;
@@ -49,6 +51,7 @@ export function usePiso({ servicio, alerta, alNoAutorizado, alFin }: OpcionesPis
   const [version, setVersion] = useState(0);
   const [desfaseMs, setDesfaseMs] = useState(0);
   const etagMesas = useRef<string | null>(null);
+  const permisosRef = useRef<readonly Permiso[] | null>(null);
   const etagComandas = useRef<string | null>(null);
   const vistos = useRef<Set<string> | null>(null);
   const temporizadores = useRef(new Set<ReturnType<typeof setTimeout>>());
@@ -77,12 +80,18 @@ export function usePiso({ servicio, alerta, alNoAutorizado, alFin }: OpcionesPis
       const { servicio: s, alerta: a } = refs.current;
       try {
         let hayNovedad = false;
-        const [m, c] = await Promise.all([s.mesas(etag, signal), s.comandas(etagComandas.current, signal)]);
+        // Primero las mesas y **después** las comandas (heredado de T-3.7): así las comandas nunca son más viejas que la
+        // versión que se guarda. A la vez, un cambio que confirmara entre las dos lecturas dejaba la versión nueva con
+        // las comandas viejas, y el `cambio` de ese evento (con la versión ya guardada) no volvía a leer.
+        const m = await s.mesas(etag, signal);
+        if (signal.aborted || !vivo.current) return { tipo: 'fallo', reintentarEnS: null };
+        const c = await s.comandas(etagComandas.current, signal);
         if (signal.aborted || !vivo.current) return { tipo: 'fallo', reintentarEnS: null };
         // La hora del servidor llega con cada lectura de las mesas (200 o 304); al segundo, como el propio `Date`.
         if (m.fecha !== null) setDesfaseMs(Math.round((m.fecha - Date.now()) / 1000) * 1000);
         if (!m.sinCambios) {
           etagMesas.current = m.etag;
+          permisosRef.current = m.datos.yo.permisos;
           hayNovedad = true;
           setMesas(m.datos);
         }
@@ -136,7 +145,9 @@ export function usePiso({ servicio, alerta, alNoAutorizado, alFin }: OpcionesPis
   useEffect(() => {
     vivo.current = true;
     const canal = iniciarCanal({
-      ruta: '/api/v1/op/eventos',
+      // Sólo informativa: la línea la abre el servicio (`/op/eventos` el personal, `/admin/eventos/{rid}` el dueño, T-3.7),
+      // que es la única fuente de la ruta.
+      ruta: RUTA_EVENTOS_PERSONAL,
       abrir: () => refs.current.servicio.abrirLinea(),
       leer,
       intervaloDegradado: () => INTERVALO_DEGRADADO_PERSONAL_MS,
@@ -161,6 +172,7 @@ export function usePiso({ servicio, alerta, alNoAutorizado, alFin }: OpcionesPis
   }, [leer]);
 
   const enLinea = useCallback(() => canalRef.current?.modo === 'linea', []);
+  const permisosVigentes = useCallback(() => permisosRef.current, []);
 
-  return { mesas, comandas, aviso, resaltadas, version, desfaseMs, recargar, enLinea };
+  return { mesas, comandas, aviso, resaltadas, version, desfaseMs, recargar, enLinea, permisosVigentes };
 }

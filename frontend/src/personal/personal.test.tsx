@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { ENFRIAMIENTO_TRAS_CAMBIO_MS } from '../compartido/componentes';
 import { ErrorApi, ESTADO_SIN_RED } from '../compartido/http';
 import { PIN_SIMULADO } from '../mocks/servicioOpSimulado';
+import { waitFor } from '@testing-library/react';
 import { avanzar, entrarConPin, montar, ocultar, screen } from './utilesPrueba';
 
 beforeEach(() => {
@@ -43,6 +45,41 @@ describe('entrada con PIN', () => {
     expect(JSON.stringify({ ...window.localStorage })).not.toContain(PIN_SIMULADO);
     expect(JSON.stringify({ ...window.sessionStorage })).not.toContain(PIN_SIMULADO);
     expect(op.cuantas('entrar')).toBe(2);
+  });
+
+  // T-4.11 (ronda de revisión): «Atender» y «Servida» son el mismo botón en el mismo sitio.
+  it('un toque justo después de Atender no marca la comanda Servida; uno pasado el enfriamiento sí; el cambio se anuncia', async () => {
+    const { op, u } = await montar();
+    op.crearComanda(3, [{ nombre: 'Cochinita pibil', cantidad: 2 }]);
+    await u.click(await screen.findByRole('button', { name: 'Mesa 3, Comanda lista' }));
+    await screen.findByRole('heading', { name: 'Mesa 3' });
+    // Mientras el servidor contesta el botón no se deshabilita: sigue siendo el elemento con el foco.
+    const soltar = op.retener('atenderComanda');
+    const atender = screen.getByRole('button', { name: 'Atender' });
+    atender.focus();
+    await u.click(atender);
+    await waitFor(() => expect(atender).toHaveAttribute('aria-busy', 'true'));
+    expect(atender).not.toBeDisabled();
+    expect(atender).toHaveAttribute('aria-disabled', 'true');
+    expect(document.activeElement).toBe(atender);
+    soltar();
+    const servida = await screen.findByRole('button', { name: 'Servida' });
+    expect(servida).not.toBeDisabled();
+    expect(screen.getByText('Comanda 1: En cocina', { selector: '[role="status"]' })).toBeInTheDocument();
+    await u.click(servida); // doble toque
+    expect(op.comandas[0]!.estado).toBe('atendida');
+    await avanzar(ENFRIAMIENTO_TRAS_CAMBIO_MS + 1);
+    await u.click(screen.getByRole('button', { name: 'Servida' }));
+    await vi.waitFor(() => expect(op.comandas[0]!.estado).toBe('servida'));
+  });
+
+  // T-4.11: la sacudida acompaña al error, nunca lo sustituye (regla 21): el texto en rojo y el rol de alerta bastan sin movimiento.
+  it('un PIN equivocado sacude los puntos y, además, lo dice con texto', async () => {
+    const { u } = await montar({ autenticado: false, esperarMesas: false });
+    const puntos = () => screen.getByRole('img', { name: /dígitos tecleados/ }).parentElement!;
+    await entrarConPin(u, 'Luis Ortega', '9999');
+    expect(await screen.findByRole('alert')).toHaveTextContent('PIN incorrecto. Revísalo e inténtalo de nuevo.');
+    expect(puntos().className).toMatch(/sacude/);
   });
 
   it('un 429 dice cuánto esperar y sin red conserva el PIN tecleado', async () => {
@@ -227,6 +264,7 @@ describe('detalle de mesa', () => {
     expect(await screen.findByRole('button', { name: 'Servida' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Atender' })).not.toBeInTheDocument();
     expect(screen.getByText(/atendió Luis Ortega/)).toBeInTheDocument();
+    await avanzar(ENFRIAMIENTO_TRAS_CAMBIO_MS + 1);
     await u.click(screen.getByRole('button', { name: 'Servida' }));
     await vi.waitFor(() => expect(screen.queryByRole('button', { name: 'Servida' })).not.toBeInTheDocument());
     expect(op.comandas[0]!.estado).toBe('servida');

@@ -162,9 +162,8 @@ async def llamar(
             creada_en=momento,
         )
         sesion.add(llamada)
-        # Llamar es actividad (AC-02.4, hasta T-3.18): sin esto la mesa que pide la cuenta a las
-        # 2 h 59 se cerraría sola a las 3 h. No despierta a nadie: el disparador de la sesión
-        # ignora `ultima_actividad_en`.
+        # Llamar mueve `ultima_actividad_en`. No despierta a nadie: el disparador de la sesión
+        # lo ignora.
         grupal.ultima_actividad_en = momento
         await sesion.flush()
         cuerpo = _cuerpo(llamada.id, momento)

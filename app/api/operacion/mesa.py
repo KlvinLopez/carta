@@ -62,7 +62,7 @@ RESPUESTAS = errores(*ERRORES_OP)
 
 
 def _autor(persona: PersonaActual) -> entrada.AutorPersonal:
-    return entrada.AutorPersonal(personal_id=persona.id)
+    return entrada.AutorPersonal(personal_id=persona.id, aparato_id=persona.aparato_id)
 
 
 async def _mesa_de_la_sesion(sesion: AsyncSession, restaurante_id: UUID, sesion_id: UUID) -> UUID:

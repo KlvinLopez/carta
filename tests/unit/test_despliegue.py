@@ -355,6 +355,19 @@ def test_ci_tiene_el_job_imagen_con_el_verificar_del_brief() -> None:
                 assert re.fullmatch(ACCION_POR_SHA, paso["uses"]), paso["uses"]
 
 
+def test_ci_no_cancela_la_corrida_de_otro_evento_sobre_la_misma_punta() -> None:
+    """La regla de `master` cuenta un trabajo exigido cancelado como no pasado.
+
+    Con un grupo común, abrir el PR cancelaba la corrida del push sobre la misma punta y el PR
+    no se podía fusionar con la corrida del PR en verde (04 §11, 15 de diciembre de 2026).
+    """
+    concurrencia = yaml.safe_load(CI.read_text(encoding="utf-8"))["concurrency"]
+    grupo = concurrencia["group"]
+    assert "github.event_name" in grupo, "push y pull_request no comparten grupo"
+    assert "github.head_ref || github.ref_name" in grupo, "una corrida por rama y evento"
+    assert concurrencia["cancel-in-progress"] == "${{ github.ref != 'refs/heads/master' }}"
+
+
 def test_script_de_respaldo_falla_pronto_y_no_trae_secretos() -> None:
     texto = RESPALDAR.read_text(encoding="utf-8")
     assert texto.startswith("#!/bin/sh")

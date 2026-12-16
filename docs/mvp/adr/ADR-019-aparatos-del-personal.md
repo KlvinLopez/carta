@@ -16,7 +16,7 @@ El ADR-013 descartó en noviembre el «token de dispositivo» del TDD de agosto 
 
 1. **Dos credenciales en `/op`.**
    - La del **aparato** dice que ese navegador está autorizado para un restaurante. Es una cookie `HttpOnly; Secure; SameSite=Strict` del propio sitio, de vida larga y revocable en la base.
-   - La de la **persona** es la cookie `carta_personal` de 12 h, sin cambios.
+   - La de la **persona** es la cookie `carta_personal` de 12 h. *Enmienda del 16 de diciembre de 2026 (decisión de Calvin; T-4.15, AC-41.13):* sólo vale con la misma autorización del aparato con la que se emitió. Antes de la enmienda, un aparato dado de baja y vuelto a autorizar antes de 12 h devolvía la sesión de la última persona al recargar, sin PIN.
    - Toda ruta de `/op` exige la del aparato, antes que la de la persona, con la misma respuesta para un aparato sin autorizar, vencido, dado de baja o de otro restaurante. Lo mismo vale para la lista de nombres, para `entrar` y para la línea de avisos.
 2. **El aparato da el primer paso** (Spec 003, decisión 2).
    - Sin autorización, el aparato recibe un código corto de un solo uso y su QR, que vence a los 10 min [supuesto].

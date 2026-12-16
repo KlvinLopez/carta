@@ -352,7 +352,6 @@ async def test_unirse_a_una_sesion_cerrada_es_410(
         await sesion.rollback()
 
 
-@pytest.mark.ac("AC-02.4")
 async def test_entrar_cuenta_como_actividad(
     cliente: AsyncClient, sesion: AsyncSession, mesa: Mesa
 ) -> None:

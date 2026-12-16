@@ -4,7 +4,9 @@ Todo el router depende de `operador_actual` (AC-15.1): sin token válido, 401 co
 envoltura única antes de validar nada más. `restaurantes.py` y `menu.py` (T-1.3) tienen las
 rutas de restaurantes, categorías y platillos, `fotos.py` (T-1.4) la foto del platillo,
 `mesas.py` (T-1.5) las mesas y su PDF de QR, `importaciones.py` (T-1.9) la importación de la
-carta y `personal.py` (T-1.6) el personal y su PIN, todas aisladas por restaurante
+carta, `personal.py` (T-1.6) el personal y su PIN y `aparatos.py` (T-3.27) los aparatos
+autorizados del personal (sólo el `propietario`) y `pedidos.py` (T-3.7) los pedidos en vivo
+del dueño, todas aisladas por restaurante
 (`app.api.admin.dependencias`). Ya no quedan rutas de ejemplo (`ejemplos.py` y
 `solo_desarrollo` se quitaron con T-1.6).
 """
@@ -12,22 +14,30 @@ carta y `personal.py` (T-1.6) el personal y su PIN, todas aisladas por restauran
 from fastapi import APIRouter, Depends
 
 from app.api.admin import (
-    contrato,
+    aparatos,
     fotos,
     importaciones,
     menu,
     mesas,
+    pedidos,
     personal,
     restaurantes,
 )
 from app.api.admin.dependencias import operador_actual
 from app.schemas.comun import errores
 
-# Toda ruta del operador puede responder 401 (sin token), 404 (no existe o es de otro
-# restaurante) y 422 con la envoltura de 04_API_Spec §1.2; declararlo aquí sustituye el
-# `HTTPValidationError` que FastAPI publicaría por defecto y que la API nunca responde.
+# Toda ruta del operador puede responder 400 (cuerpo que no es JSON, o multipart roto), 401 (sin
+# token), 404 (no existe o es de otro restaurante), 408 y 413 (plazo y tope del cuerpo por ruta,
+# T-4.1), 422 y 429 (límites de tasa de `/admin`, T-4.1) con la envoltura de 04_API_Spec §1.2;
+# declararlo aquí sustituye el `HTTPValidationError` que FastAPI publicaría por defecto y que la
+# API nunca responde. El 400 queda declarado de más en las `GET` sin cuerpo: se acepta así a
+# propósito, por no repetirlo ruta por ruta. Una respuesta nueva de toda `/admin` (429, 413…) se
+# declara aquí, en este `errores(...)`; una de una sola ruta, en el `responses=` de la ruta
+# (`schemathesis` en la CI, T-4.9, falla con «Undocumented status code» si falta).
 router = APIRouter(
-    tags=["operador"], responses=errores(401, 404, 422), dependencies=[Depends(operador_actual)]
+    tags=["operador"],
+    responses=errores(400, 401, 404, 408, 413, 422, 429),
+    dependencies=[Depends(operador_actual)],
 )
 router.include_router(restaurantes.router)
 router.include_router(menu.router)
@@ -35,7 +45,9 @@ router.include_router(fotos.router)
 router.include_router(mesas.router)
 router.include_router(importaciones.router)
 router.include_router(personal.router)
-# Pedidos en vivo del dueño (T-3.7), sólo declarados por T-3.0: responden 404 tras el token.
-router.include_router(contrato.router)
+# Aparatos autorizados del personal (T-3.27): sólo el `propietario`.
+router.include_router(aparatos.router)
+# Pedidos en vivo del dueño (T-3.7): mesas, comandas, acciones y el canje del pase de línea.
+router.include_router(pedidos.router)
 
 __all__ = ["router"]

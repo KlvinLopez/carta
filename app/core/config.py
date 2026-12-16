@@ -32,6 +32,11 @@ SECRETOS_DE_EJEMPLO = frozenset(
     }
 )
 SECRET_KEY_LONGITUD_MINIMA = 32
+# Caracteres distintos como mínimo (T-4.1): rechaza una llave larga pero trivial («aaaa…»,
+# «abab…»). `openssl rand -hex 32` da hasta 16 distintos y `-base64 32` unos 27, así que las dos
+# formas de la guía pasan con holgura.
+SECRET_KEY_DISTINTOS_MINIMOS = 10
+LIMITE_ADMIN_POR_IP_SPEC = 600  # 04_API_Spec §1.5, «Global por IP, /admin/**»
 
 # Las seis variables de R2: todas o ninguna (T-1.4).
 VARIABLES_R2 = (
@@ -154,6 +159,31 @@ class Settings(BaseSettings):
     # Sólo se cambia en desarrollo y pruebas (para repetir la medición).
     LINEA_LATIDO_CON_VERSION: bool = LATIDO_CON_VERSION_ADR
 
+    # Abuso del operador (T-4.1). [supuesto] Corridas de importación por restaurante en 24 h:
+    # cada una paga una llamada a la API de Claude (subir o «reintentar», revisión A7). Dato
+    # por conseguir: cuántas corridas gasta un restaurante real en su alta (logs de staging en
+    # el piloto, T-4.7; 04 §11).
+    CUOTA_IMPORTACIONES_DIA: int = Field(10, ge=1, le=100)
+    # [supuesto] Corridas por cuenta en 24 h: la suma de los restaurantes donde la cuenta es
+    # `propietario` (revisión E1: tres restaurantes no triplican la cuota). Dato por conseguir:
+    # el mismo de arriba.
+    CUOTA_IMPORTACIONES_CUENTA_DIA: int = Field(10, ge=1, le=100)
+    # [supuesto] Corridas en 24 h de todo el servidor a partir de las cuales sale un `log.error`
+    # (`CORRIDAS_DEL_SERVIDOR_ALTAS`) **sin cortar nada** (revisión E1: un corte global era una
+    # denegación del alta para todos). El techo duro del gasto es el tope mensual de la consola
+    # de Claude, en el panel (Calvin). Dato por conseguir: llamadas reales por día en el piloto
+    # (log `procesador: toma` en staging tras T-4.7; 04 §11).
+    UMBRAL_CORRIDAS_DIA: int = Field(200, ge=1, le=10_000)
+    # [supuesto] Restaurantes que una cuenta puede crear (como `propietario`, también los dados de
+    # baja). La v1 no tiene multi-sucursal («Qué NO construir»): una cuenta real tiene uno; el
+    # margen cubre una prueba o una carta mal empezada. Dato por conseguir: cuántos crea una cuenta
+    # real en el piloto (base de staging tras T-4.7; 04 §11).
+    MAX_RESTAURANTES_POR_CUENTA: int = Field(3, ge=1, le=50)
+    # Peticiones por minuto e IP a `/admin` (04_API_Spec §1.5). **Fuera de desarrollo y pruebas
+    # sólo vale el de la spec**: la prueba de contrato de la CI (`schemathesis`, T-4.9) manda miles
+    # de peticiones sin credencial en medio minuto desde una sola IP y lo sube en su job.
+    LIMITE_ADMIN_POR_IP: int = Field(LIMITE_ADMIN_POR_IP_SPEC, ge=1, le=1_000_000)
+
     # PWA construida que sirve la propia API (T-0.6). Relativa al directorio de trabajo:
     # `frontend/dist` en el repositorio y en la imagen (`WORKDIR /app`).
     FRONTEND_DIST: str = "frontend/dist"
@@ -251,9 +281,10 @@ class Settings(BaseSettings):
         if self.ENTORNO in ("staging", "produccion") and (
             self.SECRET_KEY in SECRETOS_DE_EJEMPLO
             or len(self.SECRET_KEY) < SECRET_KEY_LONGITUD_MINIMA
+            or len(set(self.SECRET_KEY)) < SECRET_KEY_DISTINTOS_MINIMOS
         ):
             raise ValueError(
-                "SECRET_KEY de ejemplo o demasiado corto para "
+                "SECRET_KEY de ejemplo, demasiado corto o trivial para "
                 f"ENTORNO={self.ENTORNO}: genera uno con `openssl rand -base64 32`."
             )
         return self
@@ -308,6 +339,11 @@ class Settings(BaseSettings):
             and self.LINEA_LATIDO_CON_VERSION != LATIDO_CON_VERSION_ADR
         ):
             fuera.append("LINEA_LATIDO_CON_VERSION")
+        if (
+            self.ENTORNO in ("staging", "produccion")
+            and self.LIMITE_ADMIN_POR_IP != LIMITE_ADMIN_POR_IP_SPEC
+        ):
+            fuera.append("LIMITE_ADMIN_POR_IP")
         if fuera:
             raise ValueError(
                 f"{', '.join(fuera)}: con ENTORNO={self.ENTORNO} rigen los valores de los ADR "

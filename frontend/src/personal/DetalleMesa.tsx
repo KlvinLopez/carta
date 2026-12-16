@@ -1,19 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
-import { Avatar, Boton, Chip, HojaInferior, Tarjeta } from '../compartido/componentes';
+import { Avatar, Boton, Chip, HojaInferior, Rotulo, Tarjeta, useEnfriamientoTrasCambio } from '../compartido/componentes';
 import { ErrorApi } from '../compartido/http';
 import { Cargando } from '../compartido/pantalla/Cargando';
 import { ETIQUETA_ESTADO, estadoVisual, estatusDe, hayRecordatorio, minutosDesde, textoMinutos } from './estado';
 import { Confirmar } from './Confirmar';
 import estilos from './Personal.module.css';
-import type { ComandaOp, LlamadaOp, MesaDetalleOp, MiembroOp, Permiso, ServicioOp } from './servicio';
+import { useRutasPiso } from './rutasPiso';
+import type { ComandaOp, LlamadaOp, MesaDetalleOp, MiembroOp, Permiso, ServicioPiso } from './servicio';
 import { TarjetaComensal, nombreDe } from './TarjetaComensal';
 import { clasificarFallo, dinero, pesos } from './textos';
 import type { Piso } from './usePiso';
 
 interface Props {
-  servicio: ServicioOp;
+  servicio: ServicioPiso;
   piso: Piso;
   ahora: number;
   alNoAutorizado: () => void;
@@ -59,9 +60,10 @@ function hojaVigente(h: Hoja, d: MesaDetalleOp): boolean {
 
 const ETIQUETA_COMANDA = { abierta: 'Nueva', atendida: 'En cocina', servida: 'Servida', cancelada: 'Cancelada' } as const;
 
-/** `/staff/:slug/mesa/:mesaId`: el ciclo de la mesa, sus cuentas, las solicitudes y las correcciones. */
+/** `/staff/:slug/mesa/:mesaId` (y `/admin/pedidos/mesa/:mesaId` para el dueño, T-3.7): el ciclo de la mesa, sus cuentas, las solicitudes y las correcciones. */
 export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
-  const { mesaId = '', slug = '' } = useParams<{ mesaId: string; slug: string }>();
+  const { mesaId = '' } = useParams<{ mesaId: string }>();
+  const rutas = useRutasPiso();
   const navegar = useNavigate();
   const [vista, setVista] = useState<Vista>({ fase: 'cargando' });
   const [haciendo, setHaciendo] = useState<ReadonlySet<string>>(new Set());
@@ -114,7 +116,7 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
    * «ya está hecho» o con la sesión ya no vigente se recarga la mesa y se avisa sin asustar; los demás 409 llevan el
    * mensaje del servidor tal cual.
    */
-  async function ejecutar(clave: string, hacer: () => Promise<MesaDetalleOp | ComandaOp | LlamadaOp>) {
+  async function ejecutar(clave: string, hacer: () => Promise<MesaDetalleOp | ComandaOp | LlamadaOp>, permiso?: Permiso) {
     // Una clave a la vez: un doble toque no manda dos peticiones (el estado llega tarde: la guarda es la ref).
     if (enVuelo.current.has(clave)) return;
     enVuelo.current.add(clave);
@@ -124,11 +126,15 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
     setAviso(null);
     const salio = escrituras.current;
     let resultado: MesaDetalleOp | ComandaOp | LlamadaOp | null = null;
+    /** El permiso que exigía la acción, si el servidor la rechazó con un 404 (T-3.13 lo responde a quien ya no puede). */
+    let rechazada: Permiso | null = null;
     try {
       resultado = await hacer();
     } catch (error) {
       if (error instanceof ErrorApi && error.estado === 401) return alNoAutorizado();
       const f = clasificarFallo(error);
+      // Un 404 puede ser «la mesa cambió» o «ya no tienes ese permiso»: tras recargar el piso, si el permiso se fue, se dice.
+      if (error instanceof ErrorApi && error.estado === 404 && permiso) rechazada = permiso;
       if (f.tipo === 'error') setFallo(f.texto);
       else setAviso(f.texto);
     } finally {
@@ -164,6 +170,8 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
       return;
     }
     await Promise.all([cargar(), piso.recargar()]);
+    // La marca vale sólo para esta recarga: si ya no tiene el permiso que la acción exigía, se dice; si no, sigue «la mesa cambió».
+    if (rechazada && !(piso.permisosVigentes() ?? permisos).includes(rechazada)) setAviso('Ya no puedes hacer esto.');
   }
 
   // La hoja abierta se cierra con el aviso de «la mesa cambió» si lo que confirmaba ya no existe o ya no aplica.
@@ -178,7 +186,7 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
 
   if (vista.fase === 'cargando') return <Cargando texto="Abriendo la mesa…" />;
   const volver = (
-    <Boton variante="fantasma" compacto onClick={() => navegar(`/staff/${encodeURIComponent(slug)}`)}>
+    <Boton variante="fantasma" compacto onClick={() => navegar(rutas.mesas)}>
       ← Mesas
     </Boton>
   );
@@ -208,8 +216,8 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
   const sesionActual = (hacer: (s: string) => Promise<MesaDetalleOp>) => () => (sesion ? hacer(sesion) : Promise.resolve(detalle));
 
   const acciones = {
-    cerrar: (m: MiembroOp) => void ejecutar(m.id, sesionActual((s) => servicio.cerrarCuenta(m.id, s))),
-    reabrir: (m: MiembroOp) => void ejecutar(m.id, sesionActual((s) => servicio.reabrirCuenta(m.id, s))),
+    cerrar: (m: MiembroOp) => void ejecutar(m.id, sesionActual((s) => servicio.cerrarCuenta(m.id, s)), 'cerrar_cuenta_comensal'),
+    reabrir: (m: MiembroOp) => void ejecutar(m.id, sesionActual((s) => servicio.reabrirCuenta(m.id, s)), 'reabrir'),
     validar: (m: MiembroOp) => setHoja({ tipo: 'validar', miembroId: m.id, visto: m.cuenta.total_a_cobrar_centavos }),
     correcciones: (m: MiembroOp) => setHoja({ tipo: 'correcciones', miembroId: m.id }),
   };
@@ -281,10 +289,10 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
               </div>
               {puede('resolver_solicitud') && (
                 <div className={estilos.barra}>
-                  <Boton compacto cargando={haciendo.has(x.id)} aria-label={`Aprobar a ${x.alias}`} onClick={() => void ejecutar(x.id, () => servicio.aprobar(x.id))}>
+                  <Boton compacto cargando={haciendo.has(x.id)} aria-label={`Aprobar a ${x.alias}`} onClick={() => void ejecutar(x.id, () => servicio.aprobar(x.id), 'resolver_solicitud')}>
                     Aprobar
                   </Boton>
-                  <Boton compacto variante="secundario" cargando={haciendo.has(x.id)} aria-label={`Rechazar a ${x.alias}`} onClick={() => void ejecutar(x.id, () => servicio.rechazar(x.id))}>
+                  <Boton compacto variante="secundario" cargando={haciendo.has(x.id)} aria-label={`Rechazar a ${x.alias}`} onClick={() => void ejecutar(x.id, () => servicio.rechazar(x.id), 'resolver_solicitud')}>
                     Rechazar
                   </Boton>
                 </div>
@@ -306,7 +314,7 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
             </Boton>
           )}
           {mesa.estado === 'cuenta_cerrada' && puede('reabrir') && (
-            <Boton compacto variante="secundario" cargando={haciendo.has('reabrir')} onClick={() => void ejecutar('reabrir', sesionActual((s) => servicio.reabrirMesa(mesa.id, s)))}>
+            <Boton compacto variante="secundario" cargando={haciendo.has('reabrir')} onClick={() => void ejecutar('reabrir', sesionActual((s) => servicio.reabrirMesa(mesa.id, s)), 'reabrir')}>
               Reabrir la mesa
             </Boton>
           )}
@@ -320,7 +328,7 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
               compacto
               variante="fantasma"
               cargando={haciendo.has('entrada')}
-              onClick={() => void ejecutar('entrada', sesionActual((s) => servicio.cambiarEntrada(mesa.id, s, !mesa.entrada_cerrada)))}
+              onClick={() => void ejecutar('entrada', sesionActual((s) => servicio.cambiarEntrada(mesa.id, s, !mesa.entrada_cerrada)), 'cambiar_entrada')}
             >
               {mesa.entrada_cerrada ? 'Abrir la entrada' : 'Cerrar la entrada'}
             </Boton>
@@ -336,7 +344,7 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
       {detalle.miembros.length > 0 && (
         <section className={estilos.seccion} aria-label="Comensales">
           <h3>
-            Comensales · {mesa.listos} de {mesa.comensales} listos
+            {mesa.estado === 'cuenta_cerrada' || mesa.estado === 'pagada' ? 'Comensales' : `Comensales · ${mesa.listos} de ${mesa.comensales} listos`}
           </h3>
           {detalle.miembros
             .filter((m) => m.cuenta.estado !== 'retirado')
@@ -370,7 +378,7 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
         puede={puede}
         quedanPidiendo={quedanPidiendo}
         hayFlotante={hayFlotante}
-        alHacer={(clave, fn) => void ejecutar(clave, sesionActual(fn))}
+        alHacer={(clave, fn, permiso) => void ejecutar(clave, sesionActual(fn), permiso)}
         servicio={servicio}
         abrir={setHoja}
       />
@@ -385,8 +393,8 @@ interface PropsHojas {
   puede: (p: Permiso) => boolean;
   quedanPidiendo: (excepto: string) => boolean;
   hayFlotante: boolean;
-  servicio: ServicioOp;
-  alHacer: (clave: string, fn: (sesion: string) => Promise<MesaDetalleOp>) => void;
+  servicio: ServicioPiso;
+  alHacer: (clave: string, fn: (sesion: string) => Promise<MesaDetalleOp>, permiso?: Permiso) => void;
   abrir: (h: Hoja) => void;
 }
 
@@ -409,7 +417,7 @@ function Hojas({ hoja, alCerrar, detalle, puede, quedanPidiendo, hayFlotante, se
           titulo={`Validar el pago de ${nombreDe(m)}`}
           descripcion={`consumo ${pesos(c.consumo_centavos)} · propina ${pesos(c.propina_centavos ?? 0)} · cobrar ${pesos(total)}`}
           etiqueta={cambio ? `Ver el total nuevo (${pesos(total)})` : `Sí, cobré ${pesos(total)}`}
-          onConfirmar={() => (cambio ? abrir({ tipo: 'validar', miembroId: m.id, visto: total }) : alHacer(m.id, (s) => servicio.validarPago(m.id, s)))}
+          onConfirmar={() => (cambio ? abrir({ tipo: 'validar', miembroId: m.id, visto: total }) : alHacer(m.id, (s) => servicio.validarPago(m.id, s), 'validar_pago'))}
         >
           {cambio && (
             <p className={estilos.estado} role="status">
@@ -428,7 +436,7 @@ function Hojas({ hoja, alCerrar, detalle, puede, quedanPidiendo, hayFlotante, se
           titulo="Cerrar todas las cuentas"
           descripcion="Se cierra la cuenta de cada comensal y se descarta lo que no confirmó."
           etiqueta="Cerrar todas"
-          onConfirmar={() => alHacer('cerrar_todas', (s) => servicio.cerrarCuentasMesa(mesa.id, s))}
+          onConfirmar={() => alHacer('cerrar_todas', (s) => servicio.cerrarCuentasMesa(mesa.id, s), 'cerrar_cuentas_mesa')}
         >
           {hayFlotante && <p className={estilos.nota}>Hay una cuenta flotante: primero hay que liberarla con cargos o pasarla.</p>}
         </Confirmar>
@@ -441,7 +449,7 @@ function Hojas({ hoja, alCerrar, detalle, puede, quedanPidiendo, hayFlotante, se
           titulo={`Mesa ${mesa.numero} limpia`}
           descripcion="Termina la sesión y deja pasar a quien esté esperando."
           etiqueta="Sí, está limpia"
-          onConfirmar={() => alHacer('limpia', (s) => servicio.mesaLimpia(mesa.id, s))}
+          onConfirmar={() => alHacer('limpia', (s) => servicio.mesaLimpia(mesa.id, s), 'mesa_limpia')}
         />
       );
     case 'liberar': {
@@ -457,7 +465,7 @@ function Hojas({ hoja, alCerrar, detalle, puede, quedanPidiendo, hayFlotante, se
               : 'La mesa no tiene consumo por pagar: se libera y todos salen de ella.'
           }
           etiqueta={conCargos ? 'Liberar con cargos' : 'Liberar'}
-          onConfirmar={() => alHacer('liberar', (s) => servicio.liberar(mesa.id, s, conCargos))}
+          onConfirmar={() => alHacer('liberar', (s) => servicio.liberar(mesa.id, s, conCargos), conCargos ? 'liberar_con_cargos' : undefined)}
         />
       );
     }
@@ -470,7 +478,7 @@ function Hojas({ hoja, alCerrar, detalle, puede, quedanPidiendo, hayFlotante, se
           titulo={`Quitar a ${nombreDe(m)}`}
           descripcion="Sale de la mesa y su teléfono lo sabe. Sólo si no responde por ningún platillo."
           etiqueta="Quitar de la mesa"
-          onConfirmar={() => alHacer(m.id, (s) => servicio.quitar(m.id, s))}
+          onConfirmar={() => alHacer(m.id, (s) => servicio.quitar(m.id, s), 'quitar_comensal')}
         />
       );
     }
@@ -484,7 +492,7 @@ function Hojas({ hoja, alCerrar, detalle, puede, quedanPidiendo, hayFlotante, se
           titulo={`${nombreDe(m)} perdió su lugar`}
           descripcion="Sale de la mesa y su cuenta queda flotante: sigue debiendo lo que pidió."
           etiqueta="Perdió su lugar"
-          onConfirmar={() => alHacer(m.id, (s) => servicio.perdioSuLugar(m.id, s))}
+          onConfirmar={() => alHacer(m.id, (s) => servicio.perdioSuLugar(m.id, s), 'quitar_comensal')}
         >
           {sola && <p className={estilos.nota}>Nadie más sigue pidiendo: su cuenta quedará flotante y sólo se libera con «Liberar con cargos».</p>}
         </Confirmar>
@@ -499,7 +507,7 @@ function Hojas({ hoja, alCerrar, detalle, puede, quedanPidiendo, hayFlotante, se
           titulo={`Cancelar ${nombre}`}
           descripcion="Sólo antes de que la cocina empiece. Deja de contar en la cuenta."
           etiqueta="Cancelar el platillo"
-          onConfirmar={() => alHacer(hoja.itemId, (s) => servicio.cancelarItem(hoja.itemId, s))}
+          onConfirmar={() => alHacer(hoja.itemId, (s) => servicio.cancelarItem(hoja.itemId, s), 'cancelar_item')}
         />
       );
     }
@@ -513,7 +521,7 @@ function Hojas({ hoja, alCerrar, detalle, puede, quedanPidiendo, hayFlotante, se
               <p className={estilos.nota}>Nadie más sigue pidiendo en la mesa.</p>
             ) : (
               destinos.map((d) => (
-                <Boton key={d.id} ancho variante="secundario" onClick={() => alHacer(origen.id, (s) => servicio.pasarCuenta(origen.id, s, d.id))}>
+                <Boton key={d.id} ancho variante="secundario" onClick={() => alHacer(origen.id, (s) => servicio.pasarCuenta(origen.id, s, d.id), 'pasar_cuenta')}>
                   Pasar a {nombreDe(d)}
                 </Boton>
               ))
@@ -560,18 +568,24 @@ interface PropsComanda {
   comanda: ComandaOp;
   ahora: number;
   haciendo: ReadonlySet<string>;
-  servicio: ServicioOp;
+  servicio: ServicioPiso;
   puedeCancelar: boolean;
   onAccion: (clave: string, hacer: () => Promise<ComandaOp | LlamadaOp | MesaDetalleOp>) => Promise<void>;
   onCancelar: (itemId: string) => void;
 }
 
 function Comanda({ comanda, ahora, haciendo, servicio, puedeCancelar, onAccion, onCancelar }: PropsComanda) {
+  // «Atender» y «Servida» comparten botón y lugar: un toque que llega justo después del cambio no ejecuta la acción contraria.
+  const enfriando = useEnfriamientoTrasCambio(comanda.estado);
   return (
     <Tarjeta className={estilos.comanda} aria-label={`Comanda ${comanda.secuencia}`}>
       <div className={estilos.comandaCabeza}>
         <strong>Comanda {comanda.secuencia}</strong>
         <Chip tono={comanda.estado === 'abierta' ? 'vino' : comanda.estado === 'atendida' ? 'dorado' : 'neutro'}>{ETIQUETA_COMANDA[comanda.estado]}</Chip>
+        {/* El paso de «Nueva» a «En cocina» a «Servida» se anuncia (un cambio en una región viva; no al montarse). */}
+        <span className={estilos.soloLectores} role="status">
+          Comanda {comanda.secuencia}: {ETIQUETA_COMANDA[comanda.estado]}
+        </span>
       </div>
       <span className={estilos.nota}>
         {textoMinutos(minutosDesde(comanda.creada_en, ahora))}
@@ -599,14 +613,19 @@ function Comanda({ comanda, ahora, haciendo, servicio, puedeCancelar, onAccion, 
         </div>
       ))}
       <span className={estilos.total}>Total estimado {dinero(comanda.total_estimado)}</span>
-      {comanda.estado === 'abierta' && (
-        <Boton ancho cargando={haciendo.has(comanda.id)} onClick={() => void onAccion(comanda.id, () => servicio.atenderComanda(comanda.id))}>
-          Atender
-        </Boton>
-      )}
-      {comanda.estado === 'atendida' && (
-        <Boton ancho variante="secundario" cargando={haciendo.has(comanda.id)} onClick={() => void onAccion(comanda.id, () => servicio.servirComanda(comanda.id))}>
-          Servida
+      {/* El mismo botón con otro rótulo («Atender» → «Servida»): el cambio de estado se ve sin que la pantalla se mueva. */}
+      {(comanda.estado === 'abierta' || comanda.estado === 'atendida') && (
+        <Boton
+          ancho
+          variante={comanda.estado === 'abierta' ? 'primario' : 'secundario'}
+          cargando={haciendo.has(comanda.id)}
+          conservarFoco
+          onClick={() => {
+            if (enfriando()) return;
+            void onAccion(comanda.id, () => (comanda.estado === 'abierta' ? servicio.atenderComanda(comanda.id) : servicio.servirComanda(comanda.id)));
+          }}
+        >
+          <Rotulo>{comanda.estado === 'abierta' ? 'Atender' : 'Servida'}</Rotulo>
         </Boton>
       )}
     </Tarjeta>

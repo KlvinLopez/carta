@@ -99,19 +99,38 @@
 .mesa[data-estado='pagada'] {
   background: var(--exito-tenue);
 }
-/* Resaltado de 10 s de una comanda o llamada nueva: sombra de Vino, sin borde. */
+/* Resaltado de 10 s de una comanda o llamada nueva: sombra de Vino, sin borde, y un punto con onda en la esquina.
+   La tarjeta de una mesa se toca: no lleva ningún bucle (regla 22); la onda vive sólo en el punto, que no es un control. */
 .resaltada {
+  position: relative;
   box-shadow: 0 0 0 4px var(--vino-claro), var(--sombra-flotante);
-  animation: latir 1.2s ease-in-out infinite;
 }
-@keyframes latir {
-  50% {
-    transform: scale(1.02);
+.alerta {
+  position: absolute;
+  top: var(--esp-3);
+  right: var(--esp-3);
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--vino-claro);
+  pointer-events: none;
+}
+.alerta::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--vino-claro);
+  animation: onda 1.2s ease-out infinite;
+}
+@keyframes onda {
+  from {
+    opacity: 0.55;
+    transform: scale(1);
   }
-}
-@media (prefers-reduced-motion: reduce) {
-  .resaltada {
-    animation: none;
+  to {
+    opacity: 0;
+    transform: scale(3);
   }
 }
 .llamada {
@@ -345,4 +364,38 @@
   background: var(--crema-baja);
   color: var(--carbon-suave);
   font-size: 0.9375rem;
+}
+
+/* Aparato sin autorizar (T-3.29): el código en grande y su QR sobre blanco (un QR necesita fondo claro). */
+.codigoAparato {
+  align-self: center;
+  padding: var(--esp-4) var(--esp-6);
+  border-radius: var(--radio);
+  background: var(--superficie);
+  box-shadow: var(--sombra-tarjeta);
+  font-family: var(--fuente-cuerpo);
+  font-size: 2.25rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  user-select: all;
+}
+.qr {
+  align-self: center;
+  width: min(60vw, 220px);
+  height: auto;
+  border-radius: var(--radio);
+  box-shadow: var(--sombra-tarjeta);
+}
+.centrar {
+  text-align: center;
+}
+
+/* Texto sólo para lectores de pantalla (regiones vivas). */
+.soloLectores {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }

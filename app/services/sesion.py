@@ -11,7 +11,7 @@ son el mismo 404, AC-01.3 y AC-21.3). Después:
    `uq_sesion_viva_por_mesa` lo rechaza, se vuelve al *savepoint* y se relee: se une a la que
    ganó.
 2. Se bloquea la sesión con `SELECT … FOR NO KEY UPDATE` **volviendo a comprobar que sigue
-   viva** (INV-11). Si entretanto se cerró (inactividad, personal), se vuelve al paso 1: el
+   viva** (INV-11). Si entretanto se cerró (personal, mesa de baja), se vuelve al paso 1: el
    comensal nunca queda en una sesión cerrada (`unirse` da 410 `SESION_CERRADA`).
    `FOR NO KEY UPDATE` y no el `FOR SHARE` que pide INV-11 porque el tope de 12 necesita
    serializar las uniones: con `FOR SHARE` dos uniones simultáneas verían 11 miembros y
@@ -41,13 +41,12 @@ T-3.20) todo worker invalida con el `NOTIFY` de la base y la memoria vive 60 s; 
 caída vuelve a 2 s. La generación por sesión impide guardar una lectura anterior a una
 escritura. `etag_del_miembro` es la única fuente de la versión que ve cada miembro.
 
-**Cierre por inactividad** (`cerrar_inactivas`, AC-02.4; vive hasta T-3.18): una sentencia cierra
-las sesiones **abiertas** (una con la cuenta cerrada o pagada la lleva el personal, salvo que su mesa o su
-restaurante estén de baja) sin actividad en `INACTIVIDAD_MAXIMA` (3 h). Toma las filas con
-`FOR NO KEY UPDATE SKIP LOCKED`: dos workers a la vez se reparten las filas sin esperarse ni
-cerrar dos veces, y una sesión que alguien está usando en ese instante se salta (está viva).
-Las comandas de la sesión no se tocan (regla dura 8). `CierreInactivas` la corre cada
-`INTERVALO_CIERRE_SEGUNDOS` en cada worker, con el patrón de `app.services.procesador`.
+**Sin cierre por reloj** (T-3.18, AC-30.2 y AC-30.8): ningún reloj cierra una mesa ni cambia su
+contenido; sólo el personal lo hace. Lo que sí queda es limpieza de lo que el personal ya no puede
+llevar: `cerrar_huerfanas` cierra las sesiones vivas (los cuatro estados de `ESTADOS_VIVOS`) cuya
+mesa o restaurante están de baja, con `FOR NO KEY UPDATE SKIP LOCKED`. Las comandas no se tocan
+(regla dura 8). `TrabajoPeriodico` la corre cada `INTERVALO_CIERRE_SEGUNDOS` en cada worker, junto
+con la purga de solicitudes (T-3.10) y la de aparatos y códigos (T-3.27).
 """
 
 from __future__ import annotations
@@ -62,12 +61,12 @@ import time
 import unicodedata
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import and_, func, or_, select, text, update
+from sqlalchemy import func, or_, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -93,14 +92,13 @@ log = logging.getLogger("carta.sesion")
 # miembros conservan su acceso para ver su cuenta (AC-29.5); se termina con «mesa limpia» o al
 # liberarla (`app.services.ciclo`).
 ESTADOS_VIVOS = ("activa", "lista_para_enviar", "cuenta_cerrada", "pagada")
-# La mesa «abierta»: los únicos estados que cierra la inactividad (nota de T-3.3 en el brief de
-# T-3.8: una mesa con la cuenta cerrada o pagada la lleva el personal, nunca el reloj).
+# La mesa «abierta»: los estados en que la mesa se arma (nota de T-3.3 en el brief de
+# T-3.8: una mesa con la cuenta cerrada o pagada la lleva el personal).
 ESTADOS_ABIERTOS = ("activa", "lista_para_enviar")
 # Miembros sin lugar en la mesa (Spec 001): no cuentan como activos ni en «N de M listos».
 # `app.services.orden` usa la misma constante.
 ESTADOS_MIEMBRO_SIN_LUGAR = ("retirado", "flotante")
 MAX_MIEMBROS = 12  # AC-02.5
-INACTIVIDAD_MAXIMA = timedelta(hours=3)  # AC-02.4
 VIDA_ESTADO_SEGUNDOS = 2.0  # 02 §6: sin la escucha de avisos de este worker
 VIDA_ESTADO_CON_ESCUCHA_SEGUNDOS = 60.0  # ADR-018 punto 2: con la escucha sana
 INTERVALO_CIERRE_SEGUNDOS = 300.0
@@ -161,7 +159,7 @@ def _iso(momento: datetime | None) -> str | None:
 async def mover_actividad_sin_accion(
     sesion: AsyncSession, grupal: SesionGrupal, momento: datetime
 ) -> None:
-    """Mueve `ultima_actividad_en` (cierre de 3 h, AC-02.4) **sin** que cuente como acción de la
+    """Mueve `ultima_actividad_en` (es la base de la última acción, AC-30.6) **sin** que cuente como acción de la
     mesa: lo usa `entrar` al reanudar, que no mueve el estatus ni despierta a nadie (migración
     `0006`: `carta.sin_accion` le dice al trigger que no copie). El ajuste se vuelve a apagar
     tras escribir: dura hasta el fin de la transacción y, dentro de un `SAVEPOINT` que se
@@ -801,40 +799,28 @@ def coincide_etag(si_no_coincide: str | None, etag: str) -> bool:
 
 
 # ---------------------------------------------------------------------------
-# Cierre por inactividad (AC-02.4)
+# Sesiones huérfanas (no es un reloj: AC-30.2, AC-30.8)
 # ---------------------------------------------------------------------------
 
 
-async def cerrar_inactivas(
-    sesion: AsyncSession, *, ahora: datetime | None = None, lote: int = LOTE_CIERRE
-) -> list[UUID]:
-    """Cierra hasta `lote` sesiones vivas sin actividad en 3 h. Confirma. Regresa sus ids."""
-    momento = ahora or hora_actual()
-    # CTE materializado: se evalúa una sola vez. Como subconsulta de `IN (…)`, PostgreSQL
-    # podía volver a ejecutarla y, con empates en `ultima_actividad_en`, el `LIMIT` daba filas
-    # distintas en cada vuelta: con `lote=2` se cerraban 5 (revisión de T-2.1, B3e).
+async def cerrar_huerfanas(sesion: AsyncSession, *, lote: int = LOTE_CIERRE) -> list[UUID]:
+    """Cierra hasta `lote` sesiones vivas cuya mesa está de baja o cuyo restaurante está
+    inactivo: el personal ya no puede llevarlas (`ciclo` exige los dos activos) y quedarían vivas
+    para siempre y reaparecerían al reactivar la mesa. Confirma. Regresa sus ids."""
+    # CTE materializado: se evalúa una sola vez (una subconsulta con `LIMIT` dentro de `IN`
+    # puede reevaluarse y dar filas distintas; revisión de T-2.1, B3e).
     candidatas = (
         select(SesionGrupal.id)
         .where(
+            SesionGrupal.estado.in_(ESTADOS_VIVOS),
             or_(
-                SesionGrupal.estado.in_(ESTADOS_ABIERTOS),
-                # Una mesa dada de baja o un restaurante inactivo ya no deja que el personal la
-                # lleve (`ciclo` exige los dos activos): sin esto, una sesión con la cuenta
-                # cerrada o pagada quedaba viva para siempre y reaparecía al reactivar la mesa
-                # (ronda de revisión de T-3.8, B1).
-                and_(
-                    SesionGrupal.estado.in_(ESTADOS_VIVOS),
-                    or_(
-                        SesionGrupal.mesa_id.in_(select(Mesa.id).where(Mesa.activa.is_(False))),
-                        SesionGrupal.restaurante_id.in_(
-                            select(Restaurante.id).where(Restaurante.activo.is_(False))
-                        ),
-                    ),
+                SesionGrupal.mesa_id.in_(select(Mesa.id).where(Mesa.activa.is_(False))),
+                SesionGrupal.restaurante_id.in_(
+                    select(Restaurante.id).where(Restaurante.activo.is_(False))
                 ),
             ),
-            SesionGrupal.ultima_actividad_en < momento - INACTIVIDAD_MAXIMA,
         )
-        .order_by(SesionGrupal.ultima_actividad_en, SesionGrupal.id)
+        .order_by(SesionGrupal.id)
         .limit(lote)
         .with_for_update(key_share=True, skip_locked=True)
         .cte("candidatas")
@@ -845,14 +831,14 @@ async def cerrar_inactivas(
             await sesion.scalars(
                 update(SesionGrupal)
                 .where(SesionGrupal.id.in_(select(candidatas.c.id)))
-                .values(estado="cerrada", fin=momento)
+                .values(estado="cerrada", fin=hora_actual())
                 .returning(SesionGrupal.id)
                 .execution_options(synchronize_session=False)
             )
         ).all()
     )
-    # En la misma transacción, sus órdenes que se arman se cierran (nota de T-3.3 en el brief de
-    # T-3.8; importación en la función: `orden` importa este módulo).
+    # En la misma transacción, sus órdenes que se arman se cierran (importación en la función:
+    # `orden` importa este módulo).
     from app.services import orden
 
     await orden.cerrar_ordenes_armando(sesion, cerradas)
@@ -860,16 +846,16 @@ async def cerrar_inactivas(
     for sesion_id in cerradas:
         cache_estados.invalidar(sesion_id)
     if cerradas:
-        log.info("cierre por inactividad: %d sesiones", len(cerradas))
+        log.info("sesiones huérfanas cerradas: %d", len(cerradas))
     return cerradas
 
 
 Reloj = Callable[[], datetime]
 
 
-class CierreInactivas:
+class TrabajoPeriodico:
     """Tarea de fondo de cada worker (la arranca el *lifespan* de `app.main`): al arrancar y
-    cada `INTERVALO_CIERRE_SEGUNDOS` corre `cerrar_inactivas` con una sesión nueva que suelta
+    cada `INTERVALO_CIERRE_SEGUNDOS` corre `cerrar_huerfanas` con una sesión nueva que suelta
     al terminar (sin conexión retenida entre ciclos). Si muere sin apagado se relanza a los
     `PAUSA_REINICIO_SEGUNDOS`, como `app.services.procesador.Procesador`. Segura con N
     workers: `SKIP LOCKED` reparte las filas."""
@@ -880,7 +866,7 @@ class CierreInactivas:
         *,
         intervalo: float = INTERVALO_CIERRE_SEGUNDOS,
         lote: int = LOTE_CIERRE,
-        reloj: Reloj = hora_actual,
+        reloj: Reloj = hora_actual,  # sólo para la purga de solicitudes
     ) -> None:
         self.fabrica = fabrica
         self.intervalo = intervalo
@@ -890,7 +876,7 @@ class CierreInactivas:
         self._tarea: asyncio.Task[None] | None = None
 
     def iniciar(self) -> asyncio.Task[None]:
-        self._tarea = asyncio.create_task(self.correr(), name="cierre-sesiones-inactivas")
+        self._tarea = asyncio.create_task(self.correr(), name="trabajo-periodico-sesiones")
         self._tarea.add_done_callback(self._al_terminar)
         return self._tarea
 
@@ -898,7 +884,7 @@ class CierreInactivas:
         if self._apagando:
             return
         motivo = "cancelada" if tarea.cancelled() else repr(tarea.exception())
-        log.error("cierre de sesiones: la tarea terminó sin apagado (%s); se relanza", motivo)
+        log.error("trabajo periódico: la tarea terminó sin apagado (%s); se relanza", motivo)
         asyncio.get_running_loop().call_later(PAUSA_REINICIO_SEGUNDOS, self._relanzar)
 
     def _relanzar(self) -> None:
@@ -913,16 +899,47 @@ class CierreInactivas:
                 await self._tarea
 
     async def ciclo(self) -> int:
-        """Cierra lotes hasta que no quede ninguna; regresa cuántas cerró."""
+        """Corre los cuatro pasos (huérfanas, solicitudes, aparatos sin recoger, códigos de
+        aparato); el fallo de uno se registra y no detiene a los demás. Regresa cuántas
+        huérfanas cerró."""
+        total = 0
+        try:
+            total = await self._cerrar_huerfanas()
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.exception("trabajo periódico: falló el cierre de huérfanas")
+        try:
+            await self._purgar_solicitudes()
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.exception("trabajo periódico: falló la purga de solicitudes")
+        try:
+            await self._baja_de_aparatos_sin_recoger()
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.exception("trabajo periódico: falló la baja de aparatos sin recoger")
+        try:
+            await self._purgar_codigos()
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.exception("trabajo periódico: falló la purga de códigos de aparato")
+        return total
+
+    async def _cerrar_huerfanas(self) -> int:
         total = 0
         while True:
             async with self.fabrica() as sesion:
-                cerradas = await cerrar_inactivas(sesion, ahora=self.reloj(), lote=self.lote)
+                cerradas = await cerrar_huerfanas(sesion, lote=self.lote)
             total += len(cerradas)
             if len(cerradas) < self.lote:
-                break
-        # Solicitudes de entrada vencidas y su purga a las 24 h (T-3.10, 03 §7). Se queda
-        # cuando T-3.18 retire el cierre por inactividad.
+                return total
+
+    async def _purgar_solicitudes(self) -> None:
+        # Solicitudes de entrada vencidas y su purga a las 24 h (T-3.10, 03 §7).
         from app.services import entrada  # importa este módulo: se resuelve al llamar
 
         while True:
@@ -931,15 +948,32 @@ class CierreInactivas:
                     sesion, ahora=self.reloj(), lote=self.lote
                 )
             if max(vencidas, borradas) < self.lote:
-                return total
+                return
+
+    async def _baja_de_aparatos_sin_recoger(self) -> None:
+        # Aparatos aprobados que nadie recogió (T-3.27, 03 §7).
+        from app.services import aparatos
+
+        async with self.fabrica() as sesion:
+            await aparatos.dar_de_baja_sin_recoger(sesion)
+
+    async def _purgar_codigos(self) -> None:
+        # Códigos de aparato vencidos hace más de un día (T-3.27, 03 §7).
+        from app.services import aparatos
+
+        while True:
+            async with self.fabrica() as sesion:
+                borrados = await aparatos.purgar_codigos(sesion, lote=self.lote)
+            if borrados < self.lote:
+                return
 
     async def correr(self) -> None:
-        log.info("cierre de sesiones inactivas en marcha")
+        log.info("trabajo periódico de sesiones en marcha")
         while True:
             try:
                 await self.ciclo()
             except asyncio.CancelledError:
                 raise
             except Exception:
-                log.exception("cierre de sesiones: el ciclo falló; se reintenta en el siguiente")
+                log.exception("trabajo periódico: el ciclo falló; se reintenta en el siguiente")
             await asyncio.sleep(self.intervalo)

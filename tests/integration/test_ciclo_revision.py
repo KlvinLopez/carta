@@ -244,8 +244,7 @@ async def test_una_mesa_de_baja_con_la_cuenta_cerrada_deja_de_estar_viva(
         await ciclo.cerrar_mi_cuenta(sesion, invitado)
     await sesion.execute(text("UPDATE mesa SET activa = false WHERE id = :m"), {"m": mesa.id})
     await sesion.commit()
-    luego = datetime.now(UTC) + timedelta(days=2)
-    cerradas = await servicio_sesion.cerrar_inactivas(sesion, ahora=luego)
+    cerradas = await servicio_sesion.cerrar_huerfanas(sesion)
     assert ana.sesion_id in cerradas and beto.sesion_id not in cerradas
     assert (await grupal(sesion, ana.sesion_id)).estado == "cerrada"
     assert (await grupal(sesion, beto.sesion_id)).estado == "cuenta_cerrada"
@@ -571,8 +570,7 @@ async def test_un_restaurante_inactivo_con_la_cuenta_cerrada_deja_de_estar_viva(
     await ciclo.cerrar_mi_cuenta(sesion, ana)
     await sesion.execute(text("UPDATE restaurante SET activo = false WHERE id = :r"), {"r": rid})
     await sesion.commit()
-    luego = datetime.now(UTC) + timedelta(days=2)
-    assert ana.sesion_id in await servicio_sesion.cerrar_inactivas(sesion, ahora=luego)
+    assert ana.sesion_id in await servicio_sesion.cerrar_huerfanas(sesion)
     assert (await grupal(sesion, ana.sesion_id)).estado == "cerrada"
 
 

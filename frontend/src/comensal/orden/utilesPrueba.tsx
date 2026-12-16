@@ -40,6 +40,8 @@ export async function montarMesa(
     /** Porcentaje de propina por defecto guardado en el teléfono; `null` = nunca eligió. */
     propinaPorDefecto?: number | null;
     esperarMesa?: boolean;
+    /** Deja la mesa como estaba «antes» de abrir la app (una recarga con el pago ya validado, una ronda ya servida…). */
+    preparar?: (s: { entrada: ReturnType<typeof crearServicioEntradaSimulado>; orden: ReturnType<typeof crearServicioOrdenSimulado>; cuenta: ReturnType<typeof crearServicioCuentaSimulado> }) => void;
     sims?: { entrada: ReturnType<typeof crearServicioEntradaSimulado>; orden: ReturnType<typeof crearServicioOrdenSimulado> };
   } = {},
 ) {
@@ -50,6 +52,7 @@ export async function montarMesa(
     alCambiar: (c) => entrada.fijarFase(c.estado === 'pagada' ? 'pagada' : c.estado === 'cuenta_cerrada' ? 'cuenta_cerrada' : 'armando'),
     ...opciones.cuenta,
   });
+  opciones.preparar?.({ entrada, orden, cuenta });
   const almacenPropina = almacenPropinaEnMemoria(opciones.propinaPorDefecto ?? null);
   const menu = crearServicioMenuSimulado();
   const platillo = crearServicioPlatilloSimulado();

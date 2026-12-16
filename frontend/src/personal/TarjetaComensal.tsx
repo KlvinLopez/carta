@@ -1,4 +1,4 @@
-import { Avatar, Boton, Chip, Tarjeta } from '../compartido/componentes';
+import { Avatar, Boton, Chip, Palomita, Tarjeta, useCambios } from '../compartido/componentes';
 import estilos from './Personal.module.css';
 import type { MiembroOp, Permiso } from './servicio';
 import { pesos } from './textos';
@@ -46,6 +46,7 @@ interface Props {
 /** Un comensal: su estado, su cuenta (consumo, propina declarada y total a cobrar, AC-37.6) y lo que el permiso deja. */
 export function TarjetaComensal({ miembro: m, puede, acciones, haciendo }: Props) {
   const c = m.cuenta;
+  const cambiosDeEstado = useCambios(c.estado);
   const verCuenta = c.estado !== 'retirado' && (c.consumo_centavos > 0 || c.estado === 'cuenta_cerrada' || c.estado === 'pagada');
   const ocupado = haciendo.has(m.id);
   return (
@@ -55,7 +56,12 @@ export function TarjetaComensal({ miembro: m, puede, acciones, haciendo }: Props
           <Avatar nombre={m.alias} tamano="chico" /> {nombreDe(m)} · {estadoDelComensal(m)}
         </strong>
         {c.aviso_pagado_en && c.estado !== 'pagada' && <Chip tono="dorado">Avisó que pagó</Chip>}
-        {c.estado === 'pagada' && <Chip tono="exito">Pagada{c.pago_validado?.por.nombre ? ` · ${c.pago_validado.por.nombre}` : ''}</Chip>}
+        {c.estado === 'pagada' && (
+          <Chip tono="exito">
+            <Palomita animada={cambiosDeEstado > 0} />
+            Pagada{c.pago_validado?.por.nombre ? ` · ${c.pago_validado.por.nombre}` : ''}
+          </Chip>
+        )}
       </div>
       {verCuenta && (
         <span className={estilos.cifrasCuenta}>
@@ -80,7 +86,7 @@ export function TarjetaComensal({ miembro: m, puede, acciones, haciendo }: Props
           </Boton>
         )}
         {c.estado !== 'retirado' && c.estado !== 'pagada' && (puede('quitar_comensal') || puede('pasar_cuenta')) && (
-          <Boton compacto variante="fantasma" aria-label={`Correcciones de ${nombreDe(m)}`} onClick={() => acciones.correcciones(m)}>
+          <Boton compacto variante="fantasma" disabled={ocupado} aria-label={`Correcciones de ${nombreDe(m)}`} onClick={() => acciones.correcciones(m)}>
             Correcciones
           </Boton>
         )}

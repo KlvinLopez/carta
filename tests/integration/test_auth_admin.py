@@ -239,7 +239,11 @@ async def test_alta_crea_el_restaurante_y_al_operador_como_propietario(
 
 
 @pytest.mark.ac("AC-15.2")
-async def test_el_slug_derivado_es_unico(cliente: AsyncClient) -> None:
+async def test_el_slug_derivado_es_unico(
+    cliente: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Cuatro altas de una cuenta: más que el tope de restaurantes por cuenta (T-4.1).
+    monkeypatch.setattr(settings, "MAX_RESTAURANTES_POR_CUENTA", 10)
     cabecera = cabecera_de("uid-slugs")
     slugs = []
     for _ in range(3):
@@ -632,7 +636,12 @@ DEPENDENCIAS_DEL_OPERADOR = {
     "categoria_del_operador",
     "mesa_del_operador",
     "personal_del_operador",
+    "restaurante_del_propietario",  # T-3.27: aparatos, sólo el `propietario` (AC-41.10)
+    "dueno_del_restaurante",  # T-3.7: pedidos en vivo, sólo el dueño (`permisos.ROLES_DUENO`)
 }
+
+
+LINEA_DEL_PANEL = f"{A}/eventos/{{rid}}"
 
 
 def _dependencias(dependant: Any) -> set[str]:
@@ -660,9 +669,18 @@ def test_toda_ruta_admin_con_id_depende_del_operador() -> None:
     # GET/PATCH restaurante, categorías y platillos (T-1.3): GET/POST, reordenar, PATCH/DELETE
     assert len(rutas) >= 12
     for ruta, api in rutas:
+        if ruta == LINEA_DEL_PANEL:
+            # La única excepción, por nombre: abre con el pase firmado de **su** restaurante
+            # (el `rid` de la ruta debe coincidir con el del pase; T-3.7, enmienda del ADR-018
+            # §9). `test_admin_eventos.py` la prueba y fija que no hay otra sin el token.
+            assert _dependencias(api.dependant).isdisjoint(DEPENDENCIAS_DEL_OPERADOR)
+            continue
         nombres = _dependencias(api.dependant)
         assert nombres & DEPENDENCIAS_DEL_OPERADOR, (ruta, sorted(api.methods))
-        assert all(n.endswith("_del_operador") for n in nombres & DEPENDENCIAS_DEL_OPERADOR)
+        assert all(
+            n.endswith(("_del_operador", "_del_propietario", "_del_restaurante"))
+            for n in nombres & DEPENDENCIAS_DEL_OPERADOR
+        )
 
 
 # --- B1 · logo_url sólo https -----------------------------------------------------------

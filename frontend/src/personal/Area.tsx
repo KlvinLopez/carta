@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Route, Routes, useParams } from 'react-router-dom';
 
 import { Avatar, Boton, Chip } from '../compartido/componentes';
 import { Cargando } from '../compartido/pantalla/Cargando';
 import { Pantalla, estilosPantalla as e } from '../compartido/pantalla/Pantalla';
 import { Agotado } from './Agotado';
+import { AparatoNoAutorizado } from './AparatoNoAutorizado';
+import { conAparato, MOTIVO_FIN_APARATO } from './aparato';
 import { crearAlerta, type Alerta } from './alerta';
 import { DetalleMesa } from './DetalleMesa';
 import { Entrada } from './Entrada';
@@ -31,20 +33,59 @@ interface PropsApp {
   alerta?: Alerta;
 }
 
-export function AppPersonal({ servicio, alerta: alertaDada }: PropsApp) {
+export function AppPersonal({ servicio: servicioCrudo, alerta: alertaDada }: PropsApp) {
   const { slug = '' } = useParams<{ slug: string }>();
   const alerta = useMemo(() => alertaDada ?? crearAlerta(), [alertaDada]);
   useEffect(() => () => alerta.soltar(), [alerta]);
-  // Se intenta el panel primero: la cookie de 12 h puede seguir vigente. Un 401 manda a la entrada.
+  // Se intenta el panel primero: la cookie de 12 h puede seguir vigente. Un 401 manda a la entrada; un 403
+  // `APARATO_NO_AUTORIZADO` (de cualquier ruta, o el `fin` de la línea) manda al aviso del aparato, que no es lo mismo.
   const [dentro, setDentro] = useState(true);
+  const [sinAparato, setSinAparato] = useState(false);
   const [motivo, setMotivo] = useState<string | null>(null);
   const [ciclo, setCiclo] = useState(0);
+  // Una respuesta que salió antes de volver a autorizar el aparato no lo vuelve a tumbar.
+  const generacion = useRef(0);
+  const vivo = useRef(true);
+  useEffect(() => {
+    vivo.current = true;
+    return () => {
+      vivo.current = false;
+    };
+  }, []);
+  const servicio = useMemo(
+    () =>
+      conAparato(
+        servicioCrudo,
+        () => generacion.current,
+        (g) => {
+          if (vivo.current && g === generacion.current) setSinAparato(true);
+        },
+      ),
+    [servicioCrudo],
+  );
 
   const salir = useCallback((texto: string | null) => {
     setMotivo(texto);
     setDentro(false);
   }, []);
+  const alSinAparato = useCallback(() => setSinAparato(true), []);
 
+  if (sinAparato) {
+    return (
+      <AparatoNoAutorizado
+        servicio={servicioCrudo}
+        slug={slug}
+        onAutorizado={() => {
+          // El dueño aprobó (AC-41.2): sin volver a escanear nada, a la lista de nombres y el teclado de PIN.
+          generacion.current += 1;
+          setSinAparato(false);
+          setMotivo(null);
+          setCiclo((c) => c + 1);
+          setDentro(false);
+        }}
+      />
+    );
+  }
   if (!dentro) {
     return (
       <Entrada
@@ -59,16 +100,16 @@ export function AppPersonal({ servicio, alerta: alertaDada }: PropsApp) {
       />
     );
   }
-  return <Panel key={ciclo} slug={slug} servicio={servicio} alerta={alerta} onSalir={salir} />;
+  return <Panel key={ciclo} slug={slug} servicio={servicio} alerta={alerta} onSalir={salir} onSinAparato={alSinAparato} />;
 }
 
 type Pestana = 'mesas' | 'turno';
 
-function Panel({ slug, servicio, alerta, onSalir }: { slug: string; servicio: ServicioOp; alerta: Alerta; onSalir: (motivo: string | null) => void }) {
+function Panel({ slug, servicio, alerta, onSalir, onSinAparato }: { slug: string; servicio: ServicioOp; alerta: Alerta; onSalir: (motivo: string | null) => void; onSinAparato: () => void }) {
   const [pestana, setPestana] = useState<Pestana>('mesas');
   const [agotado, setAgotado] = useState(false);
   const alNoAutorizado = useCallback(() => onSalir(null), [onSalir]);
-  const alFin = useCallback((m: string) => onSalir(MOTIVO_FIN[m] ?? null), [onSalir]);
+  const alFin = useCallback((m: string) => (m === MOTIVO_FIN_APARATO ? onSinAparato() : onSalir(MOTIVO_FIN[m] ?? null)), [onSalir, onSinAparato]);
   const piso = usePiso({ servicio, alerta, alNoAutorizado, alFin });
   const ahora = useAhora(piso.desfaseMs);
   const yo = piso.mesas?.yo;

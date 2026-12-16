@@ -123,3 +123,19 @@
     opacity: 0.5;
   }
 }
+
+/* El título recibe el foco al aparecer la pantalla; no es un control, no lleva anillo (los botones y enlaces lo conservan). */
+.titulo:focus {
+  outline: none;
+}
+
+/* Del esqueleto al contenido: fundido de 200 ms. `main.llega` gana a `.pantalla` (base.css) y sustituye su escala-fundido:
+   la lista de un menú entero no se escala. */
+main.llega {
+  animation: llega 200ms ease-out backwards;
+}
+@keyframes llega {
+  from {
+    opacity: 0;
+  }
+}

@@ -17,12 +17,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.contrato import RespuestaEventos, respuestas_de_linea
 from app.api.linea import RespuestaLinea
-from app.api.operacion.dependencias import permiso_requerido, personal_actual
+from app.api.operacion.dependencias import (
+    aparato_autorizado,
+    permiso_requerido,
+    personal_actual,
+)
 from app.api.operacion.limites import RutaEntrarOp, RutaOp, TopesDeEntrada
 from app.api.publico.limites import ip_de_peticion
 from app.core.errores import ErrorCarta
 from app.core.seguridad import (
     borrar_cookie_personal,
+    credencial_personal_opcional,
     emitir_token_personal,
     poner_cookie_personal,
     token_personal_de_peticion,
@@ -43,8 +48,9 @@ from app.schemas.personal_op import (
     ResumenTurno,
     SesionPersonal,
 )
-from app.services import avisos, comanda
+from app.services import aparatos, avisos, comanda
 from app.services import sesion as servicio_sesion
+from app.services.aparatos import AparatoVigente
 from app.services.comanda import PersonaActual
 
 SIN_CACHE = "private, no-store"
@@ -69,6 +75,7 @@ async def entrar(
     cuerpo: EntrarPersonal,
     request: Request,
     response: Response,
+    aparato: AparatoVigente = Depends(aparato_autorizado),
     sesion: AsyncSession = Depends(get_db_session),
 ) -> SesionPersonal:
     """Comprueba el PIN y pone la cookie `carta_personal` (12 h, sólo para `/api/v1/op`).
@@ -78,13 +85,19 @@ async def entrar(
     401 `CREDENCIALES_INVALIDAS` con el mismo mensaje si el nombre o el PIN no son (AC-26.2);
     404 si el restaurante no existe; 429 `DEMASIADOS_INTENTOS` con `Retry-After` tras 5 fallos
     en un minuto desde la misma dirección, con demasiados fallos en el restaurante o con la
-    persona bloqueada (bloqueo progresivo), sin comprobar el PIN."""
+    persona bloqueada (bloqueo progresivo), sin comprobar el PIN.
+
+    Sólo desde un aparato autorizado **para este restaurante** (T-3.27, AC-41.3, AC-41.9): si
+    no, el 403 `APARATO_NO_AUTORIZADO` sin tocar la persona (ni el PIN, ni sus intentos)."""
+    if cuerpo.slug != aparato.restaurante_slug:
+        raise aparatos.rechazo()
     acceso = await comanda.entrar_con_pin(
         sesion,
         cuerpo.slug,
         cuerpo.personal_id,
         cuerpo.pin,
         TopesDeEntrada(ip_de_peticion(request)),
+        aparato.id,
     )
     poner_cookie_personal(response, emitir_token_personal(acceso.credencial))
     response.headers["Cache-Control"] = SIN_CACHE
@@ -98,15 +111,19 @@ router.include_router(router_entrar)
     "/personal/{slug}",
     response_model=PersonalDelRestaurante,
     summary="Nombres activos para la pantalla de entrada (sin PIN)",
-    responses=errores(404, 429),
+    responses=errores(403, 404, 429),
 )
 async def personal_del_restaurante(
     slug: str,
     response: Response,
+    aparato: AparatoVigente = Depends(aparato_autorizado),
     sesion: AsyncSession = Depends(get_db_session),
 ) -> PersonalDelRestaurante:
-    """Los nombres del personal activo para elegir antes del PIN (AC-26.1). 404 si el
-    restaurante no existe o está inactivo."""
+    """Los nombres del personal activo para elegir antes del PIN (AC-26.1), sólo en un aparato
+    autorizado para **este** restaurante (AC-41.3, AC-41.9; enmienda de AC-26.1): si no, el 403
+    `APARATO_NO_AUTORIZADO`, también si el `slug` no existe."""
+    if slug != aparato.restaurante_slug:
+        raise aparatos.rechazo()
     restaurante, personas = await comanda.personal_para_entrar(sesion, slug)
     response.headers["Cache-Control"] = SIN_CACHE
     return PersonalDelRestaurante.model_validate(
@@ -118,11 +135,17 @@ async def personal_del_restaurante(
 
 
 @router.post("/salir", status_code=204, summary="Salir", responses=errores(401, 403))
-async def salir(request: Request) -> Response:
+async def salir(
+    request: Request, aparato: AparatoVigente = Depends(aparato_autorizado)
+) -> Response:
     """Borra la cookie de este aparato. Para revocar todas las de una persona, el operador la
-    da de baja o le reasigna el PIN (AC-26.3)."""
+    da de baja o le reasigna el PIN (AC-26.3). Desde un aparato autorizado para el restaurante
+    de la cookie (T-3.27): si no, el 403 del aparato, como toda ruta de `/op`."""
     if token_personal_de_peticion(request) is None:
         raise ErrorCarta("SIN_CREDENCIAL", "Entra con tu nombre y tu PIN.", 401)
+    credencial = credencial_personal_opcional(request)
+    if credencial is not None and credencial.restaurante_id != aparato.restaurante_id:
+        raise aparatos.rechazo()
     respuesta = Response(status_code=204, headers={"Cache-Control": SIN_CACHE})
     borrar_cookie_personal(respuesta)
     return respuesta
@@ -154,7 +177,7 @@ async def linea_del_restaurante(
     if (sitio is not None and sitio != "same-origin") or (modo is not None and modo != "cors"):
         raise ErrorCarta("LINEA_NO_PERMITIDA", "La línea de avisos sólo se abre desde la app.", 403)
     rid = persona.restaurante_id
-    version = comanda.version_de(persona.credencial)
+    version = comanda.version_de(persona.credencial, persona.aparato_id)
     registro = avisos.registro
     tope = await registro.tope_del_restaurante(sesion, rid)
     # Suscrita **antes** de leer el `hola`: un aviso entre la lectura y la suscripción no se
@@ -206,8 +229,10 @@ async def mesas(
     línea (`GET /op/eventos`); con `If-None-Match`, 304."""
     try:
         foto = await comanda.leer_foto(sesion, persona.restaurante_id)
-        etag = comanda.version_para(foto, persona.credencial)
+        etag = comanda.version_para(foto, persona.credencial, persona.aparato_id)
     except avisos.SinAcceso as error:  # cambió entre la dependencia y la lectura
+        if error.motivo == "aparato_no_autorizado":
+            raise aparatos.rechazo() from error
         raise comanda.sesion_revocada() from error
     cabeceras = {"ETag": etag, "Cache-Control": SIN_CACHE}
     if servicio_sesion.coincide_etag(request.headers.get("if-none-match"), etag):
@@ -280,7 +305,9 @@ async def atender(
     """Un toque: `abierta` → `atendida`, a nombre de quien la atiende (AC-13.3, AC-39.4).
     Repetirla responde la comanda como está; 409 `COMANDA_CANCELADA`; 404 si es ajena."""
     response.headers["Cache-Control"] = SIN_CACHE
-    return await comanda.atender(sesion, persona.restaurante_id, comanda_id, persona.id)
+    return await comanda.atender(
+        sesion, persona.restaurante_id, comanda_id, persona.id, aparato_id=persona.aparato_id
+    )
 
 
 @router.post(
@@ -298,7 +325,9 @@ async def servir(
     """→ `servida` (una abierta queda además atendida por quien sirve). Servir es lo que deja
     liberar la mesa sin pendientes (`MESA_CON_PENDIENTES`, T-3.8)."""
     response.headers["Cache-Control"] = SIN_CACHE
-    return await comanda.servir(sesion, persona.restaurante_id, comanda_id, persona.id)
+    return await comanda.servir(
+        sesion, persona.restaurante_id, comanda_id, persona.id, aparato_id=persona.aparato_id
+    )
 
 
 @router.post(
@@ -315,7 +344,9 @@ async def atender_llamada(
 ) -> LlamadaOp:
     """Marca la llamada atendida por quien la atiende (AC-14.1). 404 si es ajena."""
     response.headers["Cache-Control"] = SIN_CACHE
-    return await comanda.atender_llamada(sesion, persona.restaurante_id, llamada_id, persona.id)
+    return await comanda.atender_llamada(
+        sesion, persona.restaurante_id, llamada_id, persona.id, aparato_id=persona.aparato_id
+    )
 
 
 @router.get(
@@ -352,7 +383,12 @@ async def disponible(
     comensal lo refleja con un `ETag` nuevo (AC-27.1). Exige `marcar_agotado` (Spec 001 §5)."""
     response.headers["Cache-Control"] = SIN_CACHE
     return await comanda.cambiar_disponible(
-        sesion, persona.restaurante_id, platillo_id, cuerpo.disponible, persona.id
+        sesion,
+        persona.restaurante_id,
+        platillo_id,
+        cuerpo.disponible,
+        persona.id,
+        aparato_id=persona.aparato_id,
     )
 
 

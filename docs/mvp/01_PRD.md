@@ -162,7 +162,7 @@ Comensal escanea QR de mesa
 - **AC-02.1** — CUANDO un invitado abre una mesa que ya tiene una sesión `activa`, EL sistema DEBERÁ agregarlo como miembro de esa sesión. *Enmienda del 13 de noviembre de 2026 (Spec 001, ADR-017):* con la cuenta cerrada o después (candado), la entrada cerrada, 2 h en rojo o fuera de horario, la persona queda en solicitud o se rechaza (AC-29.5, AC-33.2, AC-38.2; T-3.10).
 - **AC-02.2** — CUANDO un invitado abre una mesa sin sesión activa, EL sistema DEBERÁ crear una sesión nueva y marcarlo como `host`. *Enmienda del 13 de noviembre de 2026 (Spec 001, ADR-017):* la mesa se abre con el primer escaneo y guarda su hora (AC-29.1); fuera de horario rige AC-38.2.
 - **AC-02.3** — MIENTRAS una sesión esté activa, EL sistema DEBERÁ mostrar a cada miembro el avatar y el estado (`armando` / `listo`) de todos los demás miembros, con una latencia de actualización ≤ 3 s. *Desde el ADR-018 (13 de noviembre de 2026) el estado llega por aviso y no por sondeo; el ≤ 3 s sigue siendo el criterio (AC-40.x).*
-- **AC-02.4** — CUANDO una sesión no registre actividad de ningún miembro durante 3 h, EL sistema DEBERÁ cerrarla automáticamente. *Enmienda del 13 de noviembre de 2026 (Spec 001, ADR-017):* **se elimina** cuando T-3.18 retire el cierre por inactividad (sólo el personal cierra la mesa; entran el estatus, el recordatorio y la aprobación tras 2 h en rojo, AC-30.2, AC-30.6–AC-30.9). **Rige hasta T-3.18**, para que en todo momento exista el cierre de 3 h o el flujo del personal (Spec 001 §12).
+- **AC-02.4** — **ELIMINADO** por T-3.18 (Spec 001 y ADR-017, enmienda del 13 de noviembre de 2026). Decía: «CUANDO una sesión no registre actividad de ningún miembro durante 3 h, EL sistema DEBERÁ cerrarla automáticamente». Sólo el personal cierra la mesa; rigen el estatus, el recordatorio y la aprobación tras 2 h en rojo (AC-30.2, AC-30.6–AC-30.9).
 - **AC-02.5** — EL sistema DEBERÁ permitir un máximo de 12 miembros por sesión. *Enmienda del 13 de noviembre de 2026 (Spec 001, ADR-017):* el máximo es un ajuste por restaurante con valor 12 en el piloto (AC-33.7).
 
 #### US-03 — Elegir un nombre para que me identifiquen
@@ -190,7 +190,7 @@ Comensal escanea QR de mesa
 - **AC-05.1** — EL sistema DEBERÁ ofrecer filtros por alérgeno (mínimo: nueces, lácteos, gluten, huevo, mariscos) y por etiqueta (vegetariano, vegano, picante).
 - **AC-05.2** — CUANDO se aplique un filtro de alérgeno, EL sistema DEBERÁ ocultar los platillos que lo contengan y mostrar el conteo de resultados.
 - **AC-05.3** — EL sistema DEBERÁ mostrar de forma persistente que la información de alérgenos es declarada por el restaurante y no sustituye a preguntar al personal.
-- **AC-05.4** — DONDE el comensal haya iniciado sesión (Capa 1), EL sistema DEBERÁ preseleccionar los filtros de su perfil alimentario.
+- **AC-05.4** — **NO APLICA EN LA v1** (depende de la cuenta del comensal, retirada; `docs/plan/01_Alcance_v1.md` §6). Decía: «DONDE el comensal haya iniciado sesión (Capa 1), EL sistema DEBERÁ preseleccionar los filtros de su perfil alimentario.»
 
 #### US-06 — Buscar un platillo por nombre
 - **AC-06.1** — CUANDO el comensal escriba ≥ 2 caracteres, EL sistema DEBERÁ mostrar coincidencias por nombre o descripción en ≤ 300 ms, insensible a acentos y mayúsculas.

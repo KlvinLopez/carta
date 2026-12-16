@@ -70,6 +70,7 @@ from app.db.models import (
     LlamadaMesero,
     Mesa,
     MiembroSesion,
+    OperadorRestaurante,
     OrdenPersonal,
     PersonalRestaurante,
     Platillo,
@@ -88,7 +89,7 @@ from app.schemas.personal_op import (
     ResumenTurno,
 )
 from app.schemas.restaurante import LARGO_MAXIMO_SLUG, PATRON_SLUG
-from app.services import avisos, ciclo, menu, personal
+from app.services import aparatos, avisos, ciclo, entrada, menu, personal
 from app.services import permisos as permisos_rol
 from app.services import sesion as servicio_sesion
 from app.services.llamadas import MOTIVO_ATENCION, MOTIVO_MESA_POR_LIMPIAR
@@ -152,6 +153,9 @@ class PersonaActual:
     restaurante_nombre: str
     restaurante_slug: str
     credencial: CredencialPersonal
+    # El aparato autorizado desde el que actúa (T-3.27, ADR-019): toda acción lo vuelve a
+    # comprobar después de su candado (`entrada.autor_activo`). Lo pone la dependencia.
+    aparato_id: UUID | None = None
 
 
 def sesion_revocada() -> ErrorCarta:
@@ -294,7 +298,12 @@ class Acceso:
 
 
 async def entrar_con_pin(
-    sesion: AsyncSession, slug: str, personal_id: UUID, pin: str, topes: Topes
+    sesion: AsyncSession,
+    slug: str,
+    personal_id: UUID,
+    pin: str,
+    topes: Topes,
+    aparato_id: UUID,
 ) -> Acceso:
     """Comprueba el PIN y devuelve la credencial para la cookie (AC-26.2, AC-26.3, AC-39.4).
 
@@ -306,7 +315,10 @@ async def entrar_con_pin(
     El intento se **anota en la base antes del hash** (revisión de T-3.4, A1): un solo
     `UPDATE` suma el fallo y, desde el `INTENTOS_ANTES_DE_BLOQUEO`.º, bloquea; sólo pasa si la
     persona no está bloqueada. Así N intentos simultáneos sobre la misma persona no calculan
-    más de `INTENTOS_ANTES_DE_BLOQUEO` hashes. El acierto lo deja en 0."""
+    más de `INTENTOS_ANTES_DE_BLOQUEO` hashes. El acierto lo deja en 0.
+
+    El acierto anota en el aparato quién entró (AC-41.6) en la misma transacción; si el aparato
+    dejó de estar autorizado mientras se verificaba el PIN, no hay cookie (`aparatos.rechazo`)."""
     restaurante = await restaurante_por_slug(sesion, slug)
     rid = restaurante.id
     datos_restaurante = (restaurante.nombre, restaurante.slug)
@@ -357,10 +369,16 @@ async def entrar_con_pin(
                 .execution_options(synchronize_session=False)
             )
         ).first()
-        await sesion.commit()
         if fila is None:  # baja o PIN reasignado mientras se verificaba
             raise credenciales_invalidas()
-        fallo = False
+        fallo = False  # el PIN era bueno: no cuenta como fallo de la dirección
+        if not await aparatos.anotar_entrada(sesion, aparato_id, rid, personal_id):
+            # El PIN era bueno y sólo cayó el aparato: el intento reservado no cuenta (ni su
+            # bloqueo), como cuando el pool de Argon2 no atiende (segunda ronda de T-3.27, R1).
+            if antes is not None:
+                await _deshacer_intento(sesion, rid, personal_id, antes)
+            raise aparatos.rechazo()
+        await sesion.commit()
     except BaseException:
         await sesion.rollback()
         raise
@@ -378,6 +396,7 @@ async def entrar_con_pin(
             restaurante_nombre=datos_restaurante[0],
             restaurante_slug=datos_restaurante[1],
             credencial=credencial,
+            aparato_id=aparato_id,
         ),
     )
 
@@ -737,10 +756,25 @@ class FotoRestaurante:
     huella: str
     personas: dict[UUID, tuple[str, str, datetime]] = field(default_factory=dict)
     permisos: dict[str, list[str]] = field(default_factory=dict)
+    # Los aparatos autorizados (T-3.27): fuera de la huella; sólo revalidan la línea (AC-41.5).
+    aparatos: frozenset[UUID] = frozenset()
+    # Los usuarios que son dueños activos (`permisos.ROLES_DUENO`, T-3.7): fuera de la huella;
+    # sólo revalidan la línea del panel (`version_del_dueno`).
+    duenos: frozenset[UUID] = frozenset()
 
     def cuerpo(self, persona_id: UUID) -> dict[str, Any]:
         nombre, rol, _ = self.personas[persona_id]
         yo = _yo(persona_id, nombre, rol, self.restaurante, self.permisos)
+        return {"yo": yo, **self.contenido}
+
+    def cuerpo_del_dueno(self) -> dict[str, Any]:
+        """`GET /admin/restaurantes/{rid}/mesas-vivo` (T-3.7): sin persona (el dueño no es
+        personal, Spec 001 [ACLARAR-6]) y con todos los permisos (AC-36.6)."""
+        yo = {
+            "persona": None,
+            "restaurante": self.restaurante,
+            "permisos": list(permisos_rol.PERMISOS),
+        }
         return {"yo": yo, **self.contenido}
 
 
@@ -803,6 +837,18 @@ async def leer_foto(sesion: AsyncSession, restaurante_id: UUID) -> FotoRestauran
         huella=huella,
         personas=personas,
         permisos=permisos,
+        aparatos=await aparatos.vigentes_del_restaurante(sesion, restaurante_id),
+        duenos=frozenset(
+            (
+                await sesion.scalars(
+                    select(OperadorRestaurante.usuario_id).where(
+                        OperadorRestaurante.restaurante_id == restaurante_id,
+                        OperadorRestaurante.activo.is_(True),
+                        OperadorRestaurante.rol.in_(permisos_rol.ROLES_DUENO),
+                    )
+                )
+            ).all()
+        ),
     )
 
 
@@ -877,11 +923,16 @@ async def _lo_que_cambia_el_piso(sesion: AsyncSession, restaurante_id: UUID) -> 
     }
 
 
-def version_para(foto: FotoRestaurante, credencial: CredencialPersonal) -> str:
+def version_para(
+    foto: FotoRestaurante, credencial: CredencialPersonal, aparato_id: UUID | None
+) -> str:
     """**La** versión que ve una persona: el `ETag` de `GET /op/mesas` y el de su línea.
-    `avisos.SinAcceso` si ya no vale (AC-40.11)."""
+    `avisos.SinAcceso` si ya no vale (AC-40.11) o si su aparato ya no está autorizado
+    (AC-41.5: dado de baja, vencido o autorizado en otro restaurante)."""
     if foto.restaurante_id != credencial.restaurante_id:
         raise avisos.SinAcceso("restaurante_inactivo")
+    if aparato_id is None or aparato_id not in foto.aparatos:
+        raise avisos.SinAcceso("aparato_no_autorizado")
     datos = foto.personas.get(credencial.personal_id)
     if datos is None:
         raise avisos.SinAcceso("persona_inactiva")
@@ -898,9 +949,31 @@ def version_para(foto: FotoRestaurante, credencial: CredencialPersonal) -> str:
     return f'"{digesto[:32]}"'
 
 
-def version_de(credencial: CredencialPersonal) -> avisos.Version:
+def version_del_dueno(foto: FotoRestaurante, restaurante_id: UUID, usuario_id: UUID) -> str:
+    """La versión que ve el dueño en su panel (T-3.7): el `ETag` de `mesas-vivo` y el de su
+    línea. `avisos.SinAcceso("acceso_revocado")` si ya no es dueño activo del restaurante (lo
+    dieron de baja o le cambiaron el rol), `restaurante_inactivo` si el restaurante cerró."""
+    if foto.restaurante_id != restaurante_id:
+        raise avisos.SinAcceso("restaurante_inactivo")
+    if usuario_id not in foto.duenos:
+        raise avisos.SinAcceso("acceso_revocado")
+    # Sin el usuario (ronda de la maestra, C3): `cuerpo_del_dueno` es el mismo para todo dueño
+    # del restaurante (sin persona y con todos los permisos), así que su versión también. El
+    # prefijo la separa de la de cualquier persona del personal (que lleva su id, rol y nombre).
+    digesto = hashlib.sha256(f"{foto.huella}:dueno".encode()).hexdigest()
+    return f'"{digesto[:32]}"'
+
+
+def version_de_dueno(restaurante_id: UUID, usuario_id: UUID) -> avisos.Version:
     def version(foto: FotoRestaurante) -> str:
-        return version_para(foto, credencial)
+        return version_del_dueno(foto, restaurante_id, usuario_id)
+
+    return version
+
+
+def version_de(credencial: CredencialPersonal, aparato_id: UUID | None) -> avisos.Version:
+    def version(foto: FotoRestaurante) -> str:
+        return version_para(foto, credencial, aparato_id)
 
     return version
 
@@ -1110,6 +1183,30 @@ async def _comanda_bloqueada(
     return comanda
 
 
+async def _aparato_tras_candado(
+    sesion: AsyncSession,
+    restaurante_id: UUID,
+    aparato_id: UUID | None,
+    usuario_id: UUID | None = None,
+) -> None:
+    """Nota 11 de la maestra (T-3.27): un aparato dado de baja mientras la petición esperaba el
+    candado no deja nada hecho (el mismo rechazo que en la entrada de `/op`). Con el dueño
+    (`usuario_id`, T-3.7, sin aparato) se comprueba que siga siéndolo: si no, 404."""
+    if aparato_id is not None and not await aparatos.autorizacion_vigente(
+        sesion, aparato_id, restaurante_id
+    ):
+        raise aparatos.rechazo()
+    if usuario_id is not None and not await entrada.autor_activo(
+        sesion, restaurante_id, entrada.AutorPersonal(usuario_id=usuario_id)
+    ):
+        raise _no_encontrado()
+
+
+def _quien(persona_id: UUID | None, usuario_id: UUID | None) -> None:
+    if (persona_id is None) == (usuario_id is None):
+        raise ValueError("Actúa una persona del personal o el dueño, no ambos.")
+
+
 def _cancelada() -> ErrorCarta:
     return ErrorCarta("COMANDA_CANCELADA", "Esta comanda se canceló.", 409)
 
@@ -1127,12 +1224,20 @@ async def _confirmar_comanda(sesion: AsyncSession, comanda: Comanda, cambio: boo
 
 
 async def atender(
-    sesion: AsyncSession, restaurante_id: UUID, comanda_id: UUID, persona_id: UUID
+    sesion: AsyncSession,
+    restaurante_id: UUID,
+    comanda_id: UUID,
+    persona_id: UUID | None,
+    *,
+    aparato_id: UUID | None = None,
+    usuario_id: UUID | None = None,
 ) -> ComandaOp:
     """`abierta` → `atendida` con quién y cuándo (AC-13.3). Una ya atendida o servida se
     responde como está; una cancelada es 409 `COMANDA_CANCELADA`. Confirma."""
+    _quien(persona_id, usuario_id)
     try:
         comanda = await _comanda_bloqueada(sesion, restaurante_id, comanda_id)
+        await _aparato_tras_candado(sesion, restaurante_id, aparato_id, usuario_id)
         if comanda.estado == EstadoComanda.cancelada:
             raise _cancelada()
         cambio = comanda.estado == EstadoComanda.abierta
@@ -1147,12 +1252,20 @@ async def atender(
 
 
 async def servir(
-    sesion: AsyncSession, restaurante_id: UUID, comanda_id: UUID, persona_id: UUID
+    sesion: AsyncSession,
+    restaurante_id: UUID,
+    comanda_id: UUID,
+    persona_id: UUID | None,
+    *,
+    aparato_id: UUID | None = None,
+    usuario_id: UUID | None = None,
 ) -> ComandaOp:
     """→ `servida` (desde `abierta` la deja atendida por quien sirve en la misma hora). Una ya
     servida se responde como está; una cancelada es 409. Confirma."""
+    _quien(persona_id, usuario_id)
     try:
         comanda = await _comanda_bloqueada(sesion, restaurante_id, comanda_id)
+        await _aparato_tras_candado(sesion, restaurante_id, aparato_id, usuario_id)
         if comanda.estado == EstadoComanda.cancelada:
             raise _cancelada()
         cambio = comanda.estado != EstadoComanda.servida
@@ -1170,10 +1283,17 @@ async def servir(
 
 
 async def atender_llamada(
-    sesion: AsyncSession, restaurante_id: UUID, llamada_id: UUID, persona_id: UUID
+    sesion: AsyncSession,
+    restaurante_id: UUID,
+    llamada_id: UUID,
+    persona_id: UUID | None,
+    *,
+    aparato_id: UUID | None = None,
+    usuario_id: UUID | None = None,
 ) -> LlamadaOp:
     """Marca la llamada atendida por quien la atiende (AC-14.1). Repetir no cambia nada.
     Confirma."""
+    _quien(persona_id, usuario_id)
     try:
         # La llamada de una mesa de baja ya no se atiende ni se lista (revisión de T-3.4, C1);
         # sus comandas sí siguen hasta su estado terminal (regla dura 8).
@@ -1199,6 +1319,7 @@ async def atender_llamada(
         )
         if llamada is None:
             raise _no_encontrado()
+        await _aparato_tras_candado(sesion, restaurante_id, aparato_id, usuario_id)
         cambio = llamada.atendida_en is None
         if cambio:
             llamada.atendida_en = func.clock_timestamp()
@@ -1382,6 +1503,8 @@ async def cambiar_disponible(
     platillo_id: UUID,
     disponible: bool,
     persona_id: UUID,
+    *,
+    aparato_id: UUID | None = None,
 ) -> PlatilloOp:
     """Agotado o de vuelta (AC-27.1, AC-27.2): registra quién y cuándo y purga el menú
     (memoria y borde) después del `commit()`. Repetir el mismo valor no cambia quién ni cuándo.
@@ -1399,6 +1522,7 @@ async def cambiar_disponible(
         )
         if platillo is None:
             raise _no_encontrado()
+        await _aparato_tras_candado(sesion, restaurante_id, aparato_id)
         if platillo.disponible is not disponible:
             platillo.disponible = disponible
             platillo.no_disponible_desde = None if disponible else func.clock_timestamp()

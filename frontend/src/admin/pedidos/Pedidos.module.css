@@ -1,0 +1,67 @@
+/* Pedidos en vivo del dueño (T-3.7, AC-39.2): en teléfono y tablet, la lista o la mesa elegida; en computadora,
+   las dos columnas a la vez (lista a la izquierda, detalle a la derecha), sin scroll horizontal. */
+.columnas {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-5);
+  min-width: 0;
+}
+
+.lista,
+.detalle {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-4);
+  min-width: 0;
+}
+
+.columnas[data-con-mesa] .lista {
+  display: none;
+}
+
+.columnas:not([data-con-mesa]) .detalle {
+  display: none;
+}
+
+.elige {
+  text-align: center;
+  color: var(--carbon-suave);
+  padding: var(--esp-8) var(--esp-4);
+  background: var(--crema-baja);
+  border-radius: var(--radio-grande);
+}
+
+.aviso {
+  padding: var(--esp-3) var(--esp-4);
+  border-radius: var(--radio);
+  background: var(--aviso-tenue);
+  color: var(--aviso);
+  font-weight: 600;
+  font-size: 0.9375rem;
+}
+
+@media (min-width: 1024px) {
+  .columnas {
+    display: grid;
+    grid-template-columns: minmax(300px, 380px) minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .columnas[data-con-mesa] .lista,
+  .columnas:not([data-con-mesa]) .detalle {
+    display: flex;
+  }
+
+  /* La lista acompaña al detalle mientras se desplaza. */
+  .lista {
+    position: sticky;
+    top: var(--esp-4);
+    max-height: calc(100dvh - 2 * var(--esp-4));
+    overflow-y: auto;
+  }
+}
+
+/* «← Mesas» del detalle, a la izquierda de su columna (en la del personal ocupa todo el ancho del teléfono). */
+.detalle :global(section) > button:first-child {
+  align-self: flex-start;
+}

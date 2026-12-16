@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, Outlet, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 
+import { Celebracion } from '../compartido/componentes';
 import type { Analitica } from './analitica/cola';
 import { avisoUnico, useSinRed } from './entrada/AvisoConexion';
 import { espejoLocal, marcaDeMesa, type Espejo } from './entrada/espejo';
@@ -55,6 +56,7 @@ export function SesionMesa({ codigo, servicio = servicioEntradaReal, servicioMen
   const navigate = useNavigate();
   const { vista } = entrada;
   const [ordenAbierta, setOrdenAbierta] = useState(false);
+  const memoriaBarra = useRef<unknown>(undefined);
   const [cuentaAbierta, setCuentaAbierta] = useState(false);
   const [ajustesAbiertos, setAjustesAbiertos] = useState(false);
   // La orden vive por encima de las rutas: el estado de la mesa le llega por el canal de `useEntrada`, sin sondeo propio.
@@ -155,7 +157,17 @@ export function SesionMesa({ codigo, servicio = servicioEntradaReal, servicioMen
       </Route>
       <Route path="*" element={<Navigate to={`/m/${codigo}`} replace />} />
     </Routes>
-    {vista.fase === 'lista' && !enDetalle && (cuenta.miCuenta === 'pidiendo' ? <BarraOrden controlador={orden} onAbrir={() => setOrdenAbierta(true)} /> : <BarraCuenta cuenta={cuenta.cuenta} onAbrir={() => setCuentaAbierta(true)} />)}
+    {/* Hitos del comensal (T-4.11): una ronda que pasa a servida y el pago que el personal valida. Lo que ya estaba al abrir no celebra. */}
+    <Celebracion
+      // Una persona o una sesión nuevas empiezan sin lo ya visto; y no hay punto de partida hasta tener la mesa **y** mi cuenta.
+      key={vista.fase === 'lista' ? `${vista.sesion.id}:${vista.estado?.yo ?? ''}` : 'sin-mesa'}
+      lista={vista.fase === 'lista' && vista.estado !== null && (cuenta.cuenta !== null || cuenta.miCuenta === 'pidiendo')}
+      claves={[
+        ...(vista.fase === 'lista' ? (vista.estado?.comandas ?? []).filter((c) => c.estado === 'servida').map((c) => `ronda:${c.id}`) : []),
+        ...(cuenta.cuenta?.pago_validado ? ['pago'] : []),
+      ]}
+    />
+    {vista.fase === 'lista' && !enDetalle && (cuenta.miCuenta === 'pidiendo' ? <BarraOrden controlador={orden} memoria={memoriaBarra} onAbrir={() => setOrdenAbierta(true)} /> : <BarraCuenta cuenta={cuenta.cuenta} onAbrir={() => setCuentaAbierta(true)} />)}
     {vista.fase === 'lista' && (
       <HojaOrden
         abierta={ordenAbierta}

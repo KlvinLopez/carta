@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 
 import { Boton } from '../../compartido/componentes';
-import { ErrorApi } from '../../compartido/http';
+import { mensajeDe } from '../gestion/mensajes';
 import { estilosPantalla as e } from '../../compartido/pantalla/Pantalla';
 import c from './Alta.module.css';
 import { ACEPTAR, pesoLegible, validarArchivo, validarFirma } from './archivo';
@@ -115,7 +115,7 @@ export default function PasoCarta({
     } catch (error) {
       if (control.signal.aborted) return;
       setErrorSubida(
-        error instanceof ErrorApi ? error.message : 'No pudimos subir tu carta. Inténtalo de nuevo.',
+        mensajeDe(error, 'No pudimos subir tu carta. Inténtalo de nuevo.'),
       );
     } finally {
       subidaEnCurso.current = null;
@@ -134,7 +134,7 @@ export default function PasoCarta({
       sondeo.reiniciar(nueva);
     } catch (error) {
       setErrorReintento(
-        error instanceof ErrorApi ? error.message : 'No pudimos reintentar. Inténtalo de nuevo.',
+        mensajeDe(error, 'No pudimos reintentar. Inténtalo de nuevo.'),
       );
     } finally {
       setReintentando(false);

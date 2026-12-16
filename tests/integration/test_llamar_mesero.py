@@ -467,7 +467,7 @@ async def test_la_hora_de_la_llamada_sale_de_la_base_no_del_reloj_del_worker(
 
 
 @pytest.mark.ac("AC-12.3")
-async def test_llamar_es_actividad_y_la_mesa_no_se_cierra_sola(
+async def test_llamar_mueve_la_actividad_e_invalida_la_foto(
     cliente: AsyncClient, sesion: AsyncSession, mesa: Mesa, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Micro-ronda A1 y B1: la última llamada mueve `ultima_actividad_en` y la foto se invalida."""
@@ -475,7 +475,7 @@ async def test_llamar_es_actividad_y_la_mesa_no_se_cierra_sola(
 
     (ana,) = await comensales(cliente, mesa.codigo_publico, 1)
     await sesion.execute(
-        text("UPDATE sesion_grupal SET ultima_actividad_en = now() - interval '2 hours 59 minutes'")
+        text("UPDATE sesion_grupal SET ultima_actividad_en = now() - interval '2 hours'")
     )
     await sesion.commit()
     invalidadas: list[UUID] = []
@@ -493,6 +493,3 @@ async def test_llamar_es_actividad_y_la_mesa_no_se_cierra_sola(
     )
     assert reciente is not None
     assert datetime.now(UTC) - reciente < timedelta(minutes=1)
-    # A las 3 h desde el inicio de la mesa, la sesión sigue viva.
-    ahora = datetime.now(UTC) + timedelta(minutes=2)
-    assert await servicio_sesion.cerrar_inactivas(sesion, ahora=ahora) == []
