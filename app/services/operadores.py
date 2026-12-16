@@ -23,7 +23,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Select, func, or_, select
+from sqlalchemy import Select, String, cast, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -167,6 +167,15 @@ def restaurantes_de_la_misma_cuenta(restaurante_id: UUID) -> Select[UUID]:
     )
     return select(OperadorRestaurante.restaurante_id).where(
         OperadorRestaurante.usuario_id.in_(creadores),
+        OperadorRestaurante.rol == RolOperador.propietario,
+    )
+
+
+def cuenta_del_restaurante(restaurante_id: UUID) -> Select[str | None]:
+    """La cuenta que creó el restaurante (el `usuario` `propietario`; con varios, el menor id,
+    como texto): la clave del candado de su cuota de importaciones (revisión F2 de T-4.1)."""
+    return select(func.min(cast(OperadorRestaurante.usuario_id, String))).where(
+        OperadorRestaurante.restaurante_id == restaurante_id,
         OperadorRestaurante.rol == RolOperador.propietario,
     )
 

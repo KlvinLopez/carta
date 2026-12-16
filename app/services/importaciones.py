@@ -62,7 +62,8 @@ from typing import Any
 from uuid import UUID, uuid4
 
 from PIL import Image, ImageOps
-from sqlalchemy import case, func, or_, select
+from sqlalchemy import case, func, or_, select, text
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -112,9 +113,10 @@ MENSAJE_NO_REINTENTABLE = "Sólo se puede reintentar una lectura que falló."
 MENSAJE_EN_CURSO = "Ya tienes cartas leyéndose. Espera a que terminen antes de subir otra."
 MENSAJE_CUOTA = "Ya subiste muchas cartas hoy. Podrás subir otra más tarde."
 VENTANA_CUOTA = timedelta(hours=24)
-# Clave del candado consultivo que ordena el conteo de corridas (una cuenta reparte las suyas
-# entre varios restaurantes, así que el candado de uno no basta).
-CANDADO_CORRIDAS = 4_101_002
+PLAZO_CANDADO_CUOTA = "5s"  # [supuesto] lo que espera una subida a otra operación del restaurante
+MENSAJE_RESTAURANTE_OCUPADO = (
+    "Hay otra operación en curso en tu restaurante; inténtalo en un momento."
+)
 MENSAJE_SIN_CORRIDAS = (
     "Ya intentamos leer esta carta 3 veces. Sube otro archivo o captura el menú a mano."
 )
@@ -281,8 +283,15 @@ def _corridas_en_la_ventana() -> Any:
 
 
 def _en_la_ventana() -> Any:
+    """Las importaciones que cuentan: tocadas en las últimas 24 h, y **toda** `pendiente` o
+    `procesando` sea cual sea su fecha (revisión F1: `reintentar` deja `iniciado_en` en `NULL`,
+    y una importación de hace días reintentada salía de la ventana con su corrida por venir)."""
     desde = func.now() - VENTANA_CUOTA
-    return or_(ImportacionMenu.creado_en > desde, ImportacionMenu.iniciado_en > desde)
+    return or_(
+        ImportacionMenu.creado_en > desde,
+        ImportacionMenu.iniciado_en > desde,
+        ImportacionMenu.estado.in_([EstadoImportacion.pendiente, EstadoImportacion.procesando]),
+    )
 
 
 def _espera(mas_vieja: datetime | None, ahora: datetime) -> str:
@@ -312,7 +321,22 @@ async def exigir_cuota_del_dia(sesion: AsyncSession, restaurante_id: UUID) -> No
     pasan de `UMBRAL_CORRIDAS_DIA`, un `log.error` con el código fijo
     `CORRIDAS_DEL_SERVIDOR_ALTAS`, sin cortar nada; el techo duro del gasto es el tope mensual
     de la consola de Claude (paso de panel de Calvin, lista básica §3)."""
-    mas_vieja = func.min(func.greatest(ImportacionMenu.creado_en, ImportacionMenu.iniciado_en))
+    # La más vieja de la ventana (una `pendiente` vieja cuenta como de ahora: vence al correr).
+    mas_vieja = func.min(
+        func.greatest(
+            ImportacionMenu.creado_en,
+            ImportacionMenu.iniciado_en,
+            case(
+                (
+                    ImportacionMenu.estado.in_(
+                        [EstadoImportacion.pendiente, EstadoImportacion.procesando]
+                    ),
+                    func.now(),
+                ),
+                else_=None,
+            ),
+        )
+    )
     propias, vieja, ahora = (
         await sesion.execute(
             select(_corridas_en_la_ventana(), mas_vieja, func.now()).where(
@@ -342,12 +366,32 @@ async def exigir_cuota_del_dia(sesion: AsyncSession, restaurante_id: UUID) -> No
 
 
 async def bloquear_cuota(sesion: AsyncSession, restaurante_id: UUID) -> None:
-    """Candados para recontar la cuota sin carreras: el del servidor (consultivo, por
-    transacción) y la fila del restaurante, en ese orden siempre."""
-    await sesion.execute(select(func.pg_advisory_xact_lock(CANDADO_CORRIDAS)))
-    await sesion.execute(
-        select(Restaurante.id).where(Restaurante.id == restaurante_id).with_for_update()
-    )
+    """Candados para recontar la cuota sin carreras, en el orden de siempre: la fila del
+    restaurante (`FOR UPDATE`, como confirmar) y después un consultivo **por cuenta** (sus
+    restaurantes comparten la cuota, así que el candado de uno no basta); la importación, si
+    hace falta, va después (revisión F2: un candado del servidor tomado antes de la fila dejaba
+    a todos esperando detrás de un restaurante ocupado). Con `lock_timeout` de
+    `PLAZO_CANDADO_CUOTA`: si otra operación larga retiene el restaurante, 503
+    `SERVICIO_OCUPADO` con `Retry-After` en vez de esperar sin plazo."""
+    anterior = await sesion.scalar(text("SHOW lock_timeout"))
+    await sesion.execute(text(f"SET LOCAL lock_timeout = '{PLAZO_CANDADO_CUOTA}'"))
+    try:
+        await sesion.execute(
+            select(Restaurante.id).where(Restaurante.id == restaurante_id).with_for_update()
+        )
+        cuenta = await sesion.scalar(operadores.cuenta_del_restaurante(restaurante_id))
+        if cuenta is not None:
+            await sesion.execute(
+                select(func.pg_advisory_xact_lock(func.hashtextextended(f"cuota:{cuenta}", 0)))
+            )
+    except DBAPIError as error:
+        if getattr(error.orig, "sqlstate", None) != "55P03":
+            raise
+        await sesion.rollback()
+        raise ErrorCarta(
+            "SERVICIO_OCUPADO", MENSAJE_RESTAURANTE_OCUPADO, 503, cabeceras={"Retry-After": "5"}
+        ) from None
+    await sesion.execute(text("SELECT set_config('lock_timeout', :v, true)"), {"v": anterior})
 
 
 async def exigir_cupo(sesion: AsyncSession, restaurante_id: UUID) -> None:
@@ -446,10 +490,15 @@ async def obtener(
 async def reintentar(
     sesion: AsyncSession, restaurante_id: UUID, importacion_id: UUID
 ) -> ImportacionMenu:
-    """`fallido` → `pendiente` (AC-25.4). 409 si no falló o ya agotó sus corridas; la corrida
-    nueva cuenta en la cuota del día (revisión A7: el 429 de `exigir_cuota_del_dia`)."""
+    """`fallido` → `pendiente` (AC-25.4). 409 si no falló o ya agotó sus corridas, 409
+    `IMPORTACION_EN_CURSO` con el cupo de en curso lleno (revisión F1); la corrida nueva cuenta
+    en la cuota del día (revisión A7: el 429 de `exigir_cuota_del_dia`)."""
     await bloquear_cuota(sesion, restaurante_id)
     importacion = await obtener(sesion, restaurante_id, importacion_id, bloquear=True)
+    if await contar_en_curso(sesion, restaurante_id) >= MAX_EN_CURSO:
+        # Revisión F1: reintentar también respeta el cupo de en curso.
+        await sesion.rollback()
+        raise _en_curso_error()
     if importacion.estado is not EstadoImportacion.fallido:
         await sesion.rollback()
         raise ErrorCarta("IMPORTACION_NO_REINTENTABLE", MENSAJE_NO_REINTENTABLE, 409)
