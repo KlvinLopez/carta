@@ -17,7 +17,7 @@ import {
   ZONAS,
   type BorradorHorario,
   type DiaSemana,
-} from './horario';
+} from './horarioDatos';
 import type { ServicioAjustes } from './servicio';
 import type { Restaurante } from '../armazon/RestauranteActivo';
 

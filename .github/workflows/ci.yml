@@ -266,6 +266,24 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      - name: Nombres repetidos en frontend/src (sin mayúsculas ni extensión)
+        # Windows y macOS por defecto no distinguen mayúsculas: dos módulos que se llaman igual (horario.ts y
+        # Horario.tsx) rompen el build allí aunque Linux pase (T-4.12). Falla y muestra los archivos en conflicto.
+        run: |
+          repetidos="$(git ls-files frontend/src | sed -E 's/\.(tsx?|jsx?|mjs)$//' | tr '[:upper:]' '[:lower:]' | sort | uniq -d)"
+          if [ -n "$repetidos" ]; then
+            echo "::error title=Nombres repetidos::Dos módulos de frontend/src se llaman igual sin contar mayúsculas ni extensión. Renombra uno."
+            echo "Nombre repetido (minúsculas, sin extensión):"
+            echo "$repetidos"
+            echo "Archivos en conflicto:"
+            git ls-files frontend/src | while IFS= read -r f; do
+              clave="$(printf '%s' "$f" | sed -E 's/\.(tsx?|jsx?|mjs)$//' | tr '[:upper:]' '[:lower:]')"
+              if printf '%s\n' "$repetidos" | grep -qxF "$clave"; then echo "  $f"; fi
+            done
+            exit 1
+          fi
+          echo "Sin nombres repetidos en frontend/src."
+
       - name: Node 22 (el de la imagen Docker)
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:

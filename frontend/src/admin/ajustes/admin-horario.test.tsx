@@ -12,7 +12,7 @@ import {
 } from '../../mocks/servicioAjustesSimulado';
 import type { Restaurante } from '../armazon/RestauranteActivo';
 import { esquema, validador } from '../gestion/utilesContrato';
-import { borradorDe, cambiosDeHorario, cierraDeMadrugada, DIAS, erroresDeHorario, ZONAS, type HorarioCambios, type HorarioRestaurante } from './horario';
+import { borradorDe, cambiosDeHorario, cierraDeMadrugada, DIAS, erroresDeHorario, ZONAS, type HorarioCambios, type HorarioRestaurante } from './horarioDatos';
 import { PantallaAjustesConServicio } from './PantallaAjustes';
 
 const NOCHE = { abre: '18:00', cierra: '02:00' };
