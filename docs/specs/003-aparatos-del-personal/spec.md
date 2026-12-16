@@ -78,6 +78,7 @@ Siguen el flujo que eligió Calvin ([ACLARAR-2]): el aparato muestra un código 
 - **AC-41.10** — SOLAMENTE el dueño (el `propietario`) DEBERÁ poder autorizar, renombrar y dar de baja aparatos. Para cualquier otra persona, esas acciones no existen (el 404 de siempre, ADR-013).
 - **AC-41.11** — CUANDO un aparato autorizado pase 3 días sin usarse, EL sistema DEBERÁ retirarle la autorización y mostrarle el aviso de AC-41.1; el dueño lo autoriza de nuevo. *Decisión de Calvin del 13 de diciembre de 2026.*
 - **AC-41.12** — CUANDO el dueño de un restaurante autorice un aparato que ya estaba autorizado en otro, EL sistema DEBERÁ retirarle la autorización del primero: un aparato está autorizado en un solo restaurante a la vez. *Decisión de Calvin del 13 de diciembre de 2026.*
+- **AC-41.13** — CUANDO un aparato se dé de baja, venza o se autorice en otro restaurante, EL sistema DEBERÁ invalidar para siempre las sesiones de persona emitidas con esa autorización: si el aparato se vuelve a autorizar, se pide el PIN otra vez. *Enmienda del ADR-019 del 16 de diciembre de 2026 (decisión de Calvin; T-4.15).*
 
 ---
 
@@ -95,6 +96,7 @@ Siguen el flujo que eligió Calvin ([ACLARAR-2]): el aparato muestra un código 
 - **AC-41.10** · Dado Ernesto (capitán) y un gerente con cuenta en el panel · Cuando intentan autorizar un aparato · Entonces la acción no existe para ellos.
 - **AC-41.11** · Dado «Tablet de la terraza», usada por última vez el domingo a las 23:00 · Cuando alguien la abre el jueves a las 12:00 · Entonces ve el aviso de AC-41.1 con un código nuevo, y en el panel de Doña Lupe ya no está entre los autorizados.
 - **AC-41.12** · Dado el teléfono de Luis autorizado en La Ceiba · Cuando el dueño de otro restaurante lo autoriza en el suyo · Entonces Luis ya no entra a La Ceiba desde ese teléfono y Doña Lupe deja de verlo entre sus aparatos.
+- **AC-41.13** · Dado Luis dentro de la app en la tablet de la barra · Cuando Doña Lupe la da de baja y la vuelve a autorizar a los 5 minutos · Entonces la tablet pide a Luis su PIN otra vez.
 
 ---
 

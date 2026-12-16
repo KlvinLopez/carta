@@ -367,6 +367,8 @@ Un QR impreso no puede guardar un secreto que rote: quien tiene la foto sigue en
 - **AC-33.6** — CUANDO se regenere el código, EL sistema DEBERÁ conservar la sesión abierta y el estado de la entrada (decisión vigente de T-2.1); el código anterior deja de abrir al instante (AC-21.3).
 - **AC-33.7** — CUANDO una mesa llegue al máximo de comensales (12), EL sistema DEBERÁ responder «mesa llena», sin solicitud.
 - **AC-33.8** — EL sistema DEBERÁ mostrar al personal cuántas solicitudes tiene cada mesa y quién las pidió.
+- **AC-33.9** — CUANDO desde una misma red (el mismo cubo de IP) entren a una misma mesa más personas nuevas de las que admite el tope [supuesto: 6 en 10 min, se fija con el piloto], EL sistema DEBERÁ pasar a solicitud (AC-33.2) a las siguientes, con el motivo «muchas entradas desde la misma red»; reanudar, entrar por una solicitud aprobada y abrir la mesa no cuentan. *Enmienda del 16 de diciembre de 2026 (decisión de Calvin; T-4.13).*
+- **AC-33.10** — CUANDO el personal vea una solicitud de entrada, EL sistema DEBERÁ decirle su motivo; y si la mesa está en rojo, DEBERÁ ofrecerle primero cerrar la sesión anterior («Mesa limpia» si está pagada, «Liberar» si no) y dejar «Aprobar» como acción secundaria. *Enmienda del 16 de diciembre de 2026 (decisión de Calvin; T-4.14).*
 
 **Escenarios**
 - **AC-33.1** · Dado la mesa 7 completa y un QR filtrado en un grupo · Cuando Ernesto (capitán) cierra la entrada · Entonces los seis siguen pidiendo normal.
@@ -377,6 +379,8 @@ Un QR impreso no puede guardar un secreto que rote: quien tiene la foto sigue en
 - **AC-33.6** · Dado la entrada cerrada y el QR filtrado · Cuando Doña Lupe regenera el código · Entonces los seis siguen, la entrada sigue cerrada y el QR viejo ya no abre nada.
 - **AC-33.7** · Dado la mesa 7 con 12 miembros · Cuando un decimotercero escanea · Entonces ve «mesa llena».
 - **AC-33.8** · Dado dos mesas con solicitudes · Cuando Marisol abre su lista · Entonces ve «Mesa 7 · 2 solicitudes».
+- **AC-33.9** · Dado seis personas que entraron a la mesa 7 por el wifi del restaurante en los últimos 10 min · Cuando una séptima escanea por el mismo wifi · Entonces deja una solicitud para Marisol en vez de entrar directo; otra persona con datos móviles entra directo.
+- **AC-33.10** · Dado la mesa 7 en rojo con la sesión de ayer y una solicitud de Luis · Cuando Marisol abre la mesa · Entonces la tarjeta dice «Luis quiere entrar · la mesa lleva más de 2 horas sin movimiento» y le ofrece primero «Liberar»; «Aprobar» queda como segunda opción.
 
 ### US-34 — Una mesa a la vez, también entre restaurantes
 
@@ -384,14 +388,14 @@ Un QR impreso no puede guardar un secreto que rote: quien tiene la foto sigue en
 
 **Decidido por Calvin:** es un candado de **dos partes**. Si el restaurante no valida el pago, tampoco puede usar esa mesa para clientes nuevos y tiene que terminar el ciclo; cuando el ciclo se cierra con todo en orden, se libera a la vez la sesión del comensal y la mesa del restaurante. Vale también entre restaurantes distintos.
 
-- **AC-34.1** — CUANDO un teléfono cuyo comensal está en una mesa abierta (de cualquier restaurante) escanea el QR de **otra** mesa, EL sistema NO DEBERÁ agregarlo ni moverlo, y DEBERÁ decirle «ya estás en la mesa N de <restaurante>» con una salida de regreso a ella.
+- **AC-34.1** — CUANDO un teléfono cuyo comensal está en una mesa abierta (de cualquier restaurante) escanea el QR de **otra** mesa, EL sistema NO DEBERÁ agregarlo ni moverlo, y DEBERÁ decirle «ya estás en la mesa N de <restaurante>» con una salida de regreso a ella. *Enmienda del 16 de diciembre de 2026 (decisión de Calvin; T-4.16):* la salida es siempre «Seguir en la mesa N», sin depender del historial del navegador; además, si nada le impide salir de la mesa N (los mismos cargos que niegan «salir»), DEBERÁ ofrecerle «Cambiarme a esta mesa», que lo saca de la mesa N y lo hace entrar a la nueva con las reglas de un escaneo normal; y si algo se lo impide, «Llamar a mi mesero», que avisa al personal de la mesa N.
 - **AC-34.2** — MIENTRAS su cuenta no esté pagada, EL sistema DEBERÁ mantener esa restricción.
 - **AC-34.3** — CUANDO el pago de su cuenta quede validado, la mesa quede limpia, el personal lo quite o se libere la mesa, EL sistema DEBERÁ dejarlo escanear otra mesa.
 - **AC-34.4** — DONDE el comensal no tenga cargos validados sin pagar **ni platillos vigentes en una comanda que el personal aún no sirve**, EL sistema DEBERÁ ofrecerle «salir de la mesa» para soltar su lugar y retirarlo de ella; SI los tiene, ENTONCES DEBERÁ mostrarle el nombre del restaurante y que hable con ellos. *Enmienda del 6 de diciembre de 2026 (decisión de Calvin):* antes sólo los cargos validados lo impedían, y un platillo enviado a cocina sin atender quedaba sin nadie que respondiera por él.
 - **AC-34.5** — EL sistema NO DEBERÁ presentar la restricción como control de seguridad: sólo conoce la cookie, y quien la borra o usa otro navegador entra como persona nueva (§9).
 
 **Escenarios**
-- **AC-34.1** · Dado Ana en la mesa 7 de La Ceiba · Cuando escanea la mesa 8, o una mesa de otro restaurante · Entonces ve «ya estás en la mesa 7 de La Ceiba» y un botón para volver.
+- **AC-34.1** · Dado Ana en la mesa 7 de La Ceiba · Cuando escanea la mesa 8, o una mesa de otro restaurante · Entonces ve «ya estás en la mesa 7 de La Ceiba» y «Seguir en la mesa 7»; si no debe nada en la 7, también «Cambiarme a esta mesa»; si ya pidió platillos que van a la cuenta, «Llamar a mi mesero» (enmienda del 16 de diciembre).
 - **AC-34.2** · Dado Ana con la cuenta cerrada sin pagar · Cuando escanea la mesa 8 · Entonces sigue viendo el aviso.
 - **AC-34.3** · Dado el pago de Ana validado · Cuando escanea la mesa 8 · Entonces entra normal.
 - **AC-34.4** · Dado Ana sin pedidos aún en la mesa 7 · Cuando toca «salir de la mesa» · Entonces queda libre y retirada; con una hamburguesa servida sin pagar, ve «habla con La Ceiba»; con unos tacos en una ronda enviada que el personal todavía no atiende, tampoco sale y ve «habla con La Ceiba».

@@ -405,7 +405,7 @@ Una inyección SQL con `carta_app` puede leer o alterar filas, pero no borrar el
 | Dato | Retención | Acción |
 |---|---|---|
 | `evento_analitica` | 13 meses | agregación diaria y purga |
-| sesiones, órdenes, comandas | 24 meses | purga |
+| sesiones, órdenes, comandas | 24 meses, contados desde el `fin` de la sesión o, si no lo tiene, desde su última acción (`sesion.ultimas_acciones`): desde T-3.18 una mesa que nadie limpia no tiene `fin` (decisión de Calvin del 16 de diciembre de 2026). El plan gratuito, cuando exista, guardará 30 días ([ADR-020](../mvp/adr/ADR-020-historial-del-plan-gratuito.md)) | purga (todavía sin código) |
 | `importacion_menu` y el PDF original | 90 días tras confirmar | borrado del bucket y de la fila |
 | `clave_idempotencia` | 24 h | purga horaria |
 | `solicitud_entrada` | 24 h después de vencer su plazo (`vence_en`; las resueltas antes esperan, como mucho, los 10 min de vigencia de más) [supuesto: igual que `clave_idempotencia`; el alias de quien pidió entrar no tiene por qué durar más] | purga periódica sobre `idx_solicitud_purga`; la pone T-3.10, que es quien crea solicitudes. Las de «fuera de horario» no tienen sesión y no las alcanza la purga de sesiones |
