@@ -608,7 +608,7 @@ def _staging(**extra: Any) -> Any:
     return Settings(
         ENTORNO="staging",
         DOMINIO="staging.carta.cooking",
-        SECRET_KEY="x" * 40,
+        SECRET_KEY=secrets.token_urlsafe(32),
         R2_ENDPOINT="https://cuenta.r2.cloudflarestorage.com",
         R2_ACCESS_KEY_ID="id",
         R2_SECRET_ACCESS_KEY="secreto",

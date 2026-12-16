@@ -27,7 +27,8 @@ from app.api.admin.dependencias import operador_actual
 from app.schemas.comun import errores
 
 # Toda ruta del operador puede responder 400 (cuerpo que no es JSON, o multipart roto), 401 (sin
-# token), 404 (no existe o es de otro restaurante) y 422 con la envoltura de 04_API_Spec §1.2;
+# token), 404 (no existe o es de otro restaurante), 408 y 413 (plazo y tope del cuerpo por ruta,
+# T-4.1), 422 y 429 (límites de tasa de `/admin`, T-4.1) con la envoltura de 04_API_Spec §1.2;
 # declararlo aquí sustituye el `HTTPValidationError` que FastAPI publicaría por defecto y que la
 # API nunca responde. El 400 queda declarado de más en las `GET` sin cuerpo: se acepta así a
 # propósito, por no repetirlo ruta por ruta. Una respuesta nueva de toda `/admin` (429, 413…) se
@@ -35,7 +36,7 @@ from app.schemas.comun import errores
 # (`schemathesis` en la CI, T-4.9, falla con «Undocumented status code» si falta).
 router = APIRouter(
     tags=["operador"],
-    responses=errores(400, 401, 404, 422),
+    responses=errores(400, 401, 404, 408, 413, 422, 429),
     dependencies=[Depends(operador_actual)],
 )
 router.include_router(restaurantes.router)

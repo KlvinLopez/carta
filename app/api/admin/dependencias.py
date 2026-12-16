@@ -19,7 +19,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from uuid import UUID
 
-from fastapi import Depends
+from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -47,12 +47,18 @@ def no_encontrado() -> ErrorCarta:
 
 
 async def identidad_firebase(
+    request: Request,
     credenciales: HTTPAuthorizationCredentials | None = Depends(esquema_bearer),
     verificador: VerificadorFirebase = Depends(obtener_verificador),
 ) -> IdentidadFirebase:
     if credenciales is None or not credenciales.credentials.strip():
         raise sin_credencial("sin Authorization: Bearer")
-    return await verificador.verificar(credenciales.credentials.strip())
+    token = credenciales.credentials.strip()
+    # El límite de `/admin` (`app.api.admin.limites`) ya verificó este mismo token: se reusa.
+    ya = getattr(request.state, "identidad_firebase", None)
+    if isinstance(ya, tuple) and ya[0] == token and isinstance(ya[1], IdentidadFirebase):
+        return ya[1]
+    return await verificador.verificar(token)
 
 
 async def operador_actual(

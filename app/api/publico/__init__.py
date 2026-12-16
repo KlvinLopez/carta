@@ -18,12 +18,13 @@ from app.api.publico import contrato, cuenta, entrada, eventos, llamadas, menu, 
 from app.schemas.comun import errores
 
 # Toda ruta del comensal puede responder 422 (cuerpo o ruta inválidos) y 429 (límite de tasa,
-# T-2.3) con la envoltura de 04_API_Spec §1.2, y 400/408/413 por el tope del cuerpo;
+# T-2.3) con la envoltura de 04_API_Spec §1.2, 400/408/413 por el tope del cuerpo y 403
+# `ORIGEN_NO_PERMITIDO` a una escritura de otro origen (T-4.1);
 # declararlo aquí sustituye el `HTTPValidationError` que FastAPI publicaría por defecto y que
 # la API nunca responde. El tope del cuerpo está en `tope.py`.
 router = APIRouter(
     tags=["comensal"],
-    responses=errores(400, 408, 413, 422, 429),
+    responses=errores(400, 403, 408, 413, 422, 429),
 )
 router.include_router(sesion.router)
 router.include_router(entrada.router)

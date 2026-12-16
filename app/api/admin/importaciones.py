@@ -14,12 +14,15 @@ Una importación de otro restaurante es 404 idéntico a una inexistente (AC-15.3
 
 from __future__ import annotations
 
+from collections.abc import Callable, Coroutine
+from typing import Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request, status
+from fastapi import APIRouter, Depends, Request, Response, status
+from fastapi.routing import APIRoute
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.admin import subidas
+from app.api.admin import limites, subidas
 from app.api.admin.dependencias import operador_actual, restaurante_del_operador
 from app.core.errores import ErrorCarta
 from app.db import ImportacionMenu, Restaurante, Usuario, get_db_session
@@ -36,9 +39,26 @@ router = APIRouter()
 # Pydantic con el worker congelado).
 MAX_CUERPO_CONFIRMAR = 2 * 1024 * 1024
 PLAZO_CUERPO_SEGUNDOS = 30.0
-router_confirmar = APIRouter(
-    route_class=subidas.ruta_con_tope(MAX_CUERPO_CONFIRMAR, PLAZO_CUERPO_SEGUNDOS)
+_RutaConTopeConfirmar: type[APIRoute] = subidas.ruta_con_tope(
+    MAX_CUERPO_CONFIRMAR, PLAZO_CUERPO_SEGUNDOS
 )
+
+
+class RutaConfirmar(_RutaConTopeConfirmar):  # type: ignore[misc,valid-type]
+    """La clase de ruta con tope lee el cuerpo (hasta 2 MB) antes de las dependencias: el 401
+    va antes de leer (revisión E4 de T-4.1; antes un anónimo hacía leer y analizar 2 MB)."""
+
+    def get_route_handler(self) -> Callable[[Request], Coroutine[Any, Any, Response]]:
+        con_tope = super().get_route_handler()
+
+        async def manejador(request: Request) -> Response:
+            await limites.identidad_antes_de_leer(request)
+            return await con_tope(request)
+
+        return manejador
+
+
+router_confirmar = APIRouter(route_class=RutaConfirmar)
 
 PLAZO_SUBIDA_SEGUNDOS = 60.0  # 20 MB en 60 s ≈ 2,8 Mbit/s
 
@@ -69,7 +89,7 @@ async def importacion_del_operador(
     response_model=ImportacionRespuesta,
     status_code=status.HTTP_202_ACCEPTED,
     dependencies=[Depends(limite_por_cabecera)],
-    responses=errores(400, 408, 409, 413, 415, 503),
+    responses=errores(400, 408, 409, 413, 415, 429, 503),
     openapi_extra=subidas.cuerpo_multipart(
         "CartaImportada", "PDF (hasta 30 páginas), JPG o PNG de hasta 20 MB."
     ),
@@ -124,7 +144,7 @@ async def confirmar_importacion(
     "/restaurantes/{rid}/importaciones/{importacion_id}/reintentar",
     response_model=ImportacionRespuesta,
     status_code=status.HTTP_202_ACCEPTED,
-    responses=errores(409, 503),
+    responses=errores(409, 429, 503),
 )
 async def reintentar_importacion(
     importacion: ImportacionMenu = Depends(importacion_del_operador),

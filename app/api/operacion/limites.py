@@ -24,17 +24,12 @@ hasta `MAX_EN_VUELO_POR_DIRECCION` personas entrando a la vez desde el wifi del 
 429 (revisión de T-3.4, C2); la carrera sobre una misma persona la frena la base
 (`comanda._reservar_intento`).
 
-**Origen** (revisión de T-3.4, B3): `SameSite=Lax` no frena una petición *same-site* (otro
-subdominio del mismo sitio). En los métodos que escriben, una petición con `Sec-Fetch-Site`
-distinto de `same-origin`, o con un `Origin` que no es el de la app (`https://{DOMINIO}`; en
-desarrollo y pruebas también `http://` y `http://localhost` o `http://127.0.0.1` con cualquier
-puerto), recibe 403 `ORIGEN_NO_PERMITIDO` antes de leer nada.
-Sin esas cabeceras (clientes viejos, pruebas) pasa: los navegadores actuales las mandan.
+**Origen** (revisión de T-3.4, B3): las escrituras pasan por `app.api.origen.comprobar_origen`
+(403 `ORIGEN_NO_PERMITIDO` antes de leer nada), la misma guarda que el comensal (T-4.1).
 """
 
 from __future__ import annotations
 
-import re
 import time
 from collections import Counter, OrderedDict, deque
 from collections.abc import Callable, Coroutine
@@ -46,6 +41,7 @@ from fastapi.routing import APIRoute
 
 from app.api.admin.subidas import ruta_con_tope
 from app.api.contrato import PLAZO_CUERPO, TOPE_CUERPO
+from app.api.origen import comprobar_origen
 from app.api.publico.limites import (
     DIRECTO,
     MAX_CLAVES,
@@ -54,8 +50,6 @@ from app.api.publico.limites import (
     demasiadas,
     ip_de_peticion,
 )
-from app.core.config import settings
-from app.core.errores import ErrorCarta
 from app.core.seguridad import credencial_personal_opcional
 from app.services.comanda import demasiados_intentos
 
@@ -72,7 +66,6 @@ MAX_EN_VUELO_POR_DIRECCION = 10
 # [supuesto] Fallos por restaurante desde todas las IP: frena a quien reparte el ataque entre
 # muchas direcciones (los fallos de cada persona ya los frena su bloqueo progresivo).
 LIMITE_FALLOS_POR_RESTAURANTE = 30
-METODOS_SEGUROS = frozenset({"GET", "HEAD", "OPTIONS"})
 
 
 class VentanaDeFallos:
@@ -156,40 +149,6 @@ def contar(request: Request, *, entrar: bool = False) -> None:
         espera = entrar_por_ip.intentar(ip)
     if espera is not None:
         raise demasiadas(espera)
-
-
-# En desarrollo y pruebas la app corre en cualquier puerto local (uvicorn, Vite en el 5173):
-# la propia PWA manda `Origin: http://localhost:<puerto>` (segunda ronda de T-3.4, B1).
-ORIGEN_LOCAL = re.compile(r"http://(localhost|127\.0\.0\.1)(:[0-9]{1,5})?")
-
-
-def origen_permitido(origen: str) -> bool:
-    if origen in origenes_permitidos():
-        return True
-    return (
-        settings.ENTORNO in ("desarrollo", "pruebas") and ORIGEN_LOCAL.fullmatch(origen) is not None
-    )
-
-
-def origenes_permitidos() -> frozenset[str]:
-    origenes = {f"https://{settings.DOMINIO}"}
-    if settings.ENTORNO in ("desarrollo", "pruebas"):
-        origenes.add(f"http://{settings.DOMINIO}")
-    return frozenset(origenes)
-
-
-def comprobar_origen(request: Request) -> None:
-    """403 `ORIGEN_NO_PERMITIDO` a una escritura que no viene de la propia app (B3)."""
-    if request.method in METODOS_SEGUROS:
-        return
-    sitio = request.headers.get("sec-fetch-site")
-    origen = request.headers.get("origin")
-    if (sitio is not None and sitio != "same-origin") or (
-        origen is not None and not origen_permitido(origen)
-    ):
-        raise ErrorCarta(
-            "ORIGEN_NO_PERMITIDO", "Esta acción sólo se puede hacer desde la app de Carta.", 403
-        )
 
 
 class TopesDeEntrada:
