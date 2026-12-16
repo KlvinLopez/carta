@@ -45,6 +45,15 @@ describe('entrada con PIN', () => {
     expect(op.cuantas('entrar')).toBe(2);
   });
 
+  // T-4.11: la sacudida acompaña al error, nunca lo sustituye (regla 21): el texto en rojo y el rol de alerta bastan sin movimiento.
+  it('un PIN equivocado sacude los puntos y, además, lo dice con texto', async () => {
+    const { u } = await montar({ autenticado: false, esperarMesas: false });
+    const puntos = () => screen.getByRole('img', { name: /dígitos tecleados/ }).parentElement!;
+    await entrarConPin(u, 'Luis Ortega', '9999');
+    expect(await screen.findByRole('alert')).toHaveTextContent('PIN incorrecto. Revísalo e inténtalo de nuevo.');
+    expect(puntos().className).toMatch(/sacude/);
+  });
+
   it('un 429 dice cuánto esperar y sin red conserva el PIN tecleado', async () => {
     const { u, op } = await montar({ autenticado: false, esperarMesas: false });
     op.fallarSiguiente('entrar', new ErrorApi(429, 'DEMASIADOS_INTENTOS', 'x', {}, null, 30));

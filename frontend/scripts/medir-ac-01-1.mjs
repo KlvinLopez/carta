@@ -98,7 +98,7 @@ const SONDA = () => {
 };
 
 async function contexto(navegador, cookies, perfil) {
-  const ctx = await navegador.newContext({ ...devices['iPhone 14'] });
+  const ctx = await navegador.newContext({ ...devices['iPhone 14'], reducedMotion: 'reduce' });
   if (cookies?.length) await ctx.addCookies(cookies);
   await ctx.addInitScript(SONDA);
   const pagina = await ctx.newPage();

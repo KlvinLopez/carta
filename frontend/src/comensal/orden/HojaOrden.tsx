@@ -5,6 +5,9 @@ import {
   Boton,
   HojaInferior,
   Ilustracion,
+  Palomita,
+  Rebota,
+  Rotulo,
 } from "../../compartido/componentes";
 import type { SesionEstado } from "../entrada/servicio";
 import estilos from "./Orden.module.css";
@@ -59,7 +62,9 @@ export function HojaOrden({
     const cambio = estadoPrevio.current !== orden?.estado;
     estadoPrevio.current = orden?.estado;
     const foco = document.activeElement;
-    if (cambio && abierta && (!foco || foco === document.body || !foco.isConnected)) refOrden.current?.focus();
+    // El botón que alterna «Confirmar» y «Deshacer» sigue en pantalla con otro rótulo: el foco pasa igual a la sección, que anuncia el cambio.
+    const eraElBoton = foco instanceof HTMLElement && foco.dataset.alterna === "confirmar";
+    if (cambio && abierta && (!foco || foco === document.body || !foco.isConnected || eraElBoton)) refOrden.current?.focus();
   }, [orden?.estado, abierta]);
   return (
     <HojaInferior
@@ -108,37 +113,27 @@ export function HojaOrden({
               <span>Subtotal</span>
               <strong data-testid="subtotal">{pesos(orden.subtotal)}</strong>
             </p>
-            {armando ? (
-              <>
-                <Boton
-                  ancho
-                  onClick={() => void controlador.confirmar()}
-                  disabled={controlador.enCierre}
-                >
-                  Confirmar mi orden
-                </Boton>
-                {puedeNoPedir && (
-                  <Boton ancho variante="secundario" onClick={() => void controlador.noVoyAPedir()} disabled={controlador.enCierre}>
-                    No voy a pedir
-                  </Boton>
-                )}
-              </>
-            ) : (
-              <>
-                <p className={estilos.estado} role="status">
-                  Tu orden está confirmada. Esperamos a los demás para enviarla
-                  al mesero.
-                </p>
-                {/* AC-11.3: mientras no salga la comanda, se puede deshacer. */}
-                <Boton
-                  ancho
-                  variante="secundario"
-                  onClick={() => void controlador.deshacer()}
-                  disabled={controlador.enCierre}
-                >
-                  Deshacer confirmación
-                </Boton>
-              </>
+            {confirmada && (
+              <p className={estilos.estado} role="status">
+                <Palomita />
+                Tu orden está confirmada. Esperamos a los demás para enviarla
+                al mesero.
+              </p>
+            )}
+            {/* El mismo botón con otro rótulo: «Confirmar mi orden» ↔ «Deshacer confirmación» (AC-11.3, mientras no salga la comanda). */}
+            <Boton
+              ancho
+              variante={armando ? "primario" : "secundario"}
+              onClick={() => void (armando ? controlador.confirmar() : controlador.deshacer())}
+              disabled={controlador.enCierre}
+              data-alterna="confirmar"
+            >
+              <Rotulo>{armando ? "Confirmar mi orden" : "Deshacer confirmación"}</Rotulo>
+            </Boton>
+            {armando && puedeNoPedir && (
+              <Boton ancho variante="secundario" onClick={() => void controlador.noVoyAPedir()} disabled={controlador.enCierre}>
+                No voy a pedir
+              </Boton>
             )}
           </section>
         ) : (
@@ -280,9 +275,9 @@ export function SesionGrupal({ estado, onAbrirPlatillo }: { estado: SesionEstado
   const otro = visibles.find((m) => m.id === elegido) ?? null;
   return (
     <section aria-label="La mesa" className={estilos.seccion}>
-      <p className={estilos.listos} role="status">
+      <Rebota como="p" role="status" valor={estado.listos} className={estilos.listos}>
         {estado.listos} de {estado.total_miembros} listos
-      </p>
+      </Rebota>
       <div className={estilos.avatares} role="group" aria-label="Comensales en la mesa">
         {visibles.map((m) => (
           <button
@@ -367,8 +362,12 @@ function EstadoRonda({
             </span>
             <span>
               Ronda {c.secuencia}:{" "}
-              <strong>{etiquetaDeComanda(c.estado)}</strong>
+              <Rebota como="strong" valor={c.estado}>
+                {etiquetaDeComanda(c.estado)}
+              </Rebota>
             </span>
+            {/* «En preparación»: brillo indeterminado. Sin porcentaje: no hay dato de avance real. */}
+            {c.estado === "atendida" && <span className={estilos.preparando} aria-hidden="true" />}
           </li>
         ))}
       </ul>
@@ -386,6 +385,7 @@ function LlamarMesero({ controlador }: { controlador: ControladorOrden }) {
         disabled={espera > 0}
         onClick={() => void controlador.llamarMesero()}
       >
+        {espera > 0 && <span className={estilos.anillo} aria-hidden="true" />}
         {espera > 0
           ? `Mesero avisado · otra llamada en ${espera} s`
           : "Llamar al mesero"}

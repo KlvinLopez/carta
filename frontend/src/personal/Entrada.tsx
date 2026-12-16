@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { Avatar, Boton, Tarjeta } from '../compartido/componentes';
+import { Avatar, Boton, Sacudida, Tarjeta } from '../compartido/componentes';
 import { ErrorApi, ESTADO_SIN_RED } from '../compartido/http';
 import { Cargando } from '../compartido/pantalla/Cargando';
 import { Pantalla, estilosPantalla as e } from '../compartido/pantalla/Pantalla';
@@ -138,6 +138,7 @@ function TecladoPin({ servicio, slug, persona, restaurante, onVolver, onEntrar }
   const [pin, setPin] = useState('');
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [fallos, setFallos] = useState(0);
   const vivo = useRef(true);
   useEffect(() => {
     vivo.current = true;
@@ -162,6 +163,7 @@ function TecladoPin({ servicio, slug, persona, restaurante, onVolver, onEntrar }
     } catch (falla) {
       if (!vivo.current) return;
       setError(mensajeDeError(falla));
+      setFallos((n) => n + 1);
       // Un PIN equivocado no se conserva; sin red, sí (nada se aplicó y teclearlo otra vez cuesta).
       if (!(falla instanceof ErrorApi && falla.estado === ESTADO_SIN_RED)) setPin('');
       setEnviando(false);
@@ -193,11 +195,14 @@ function TecladoPin({ servicio, slug, persona, restaurante, onVolver, onEntrar }
           <h1 className={e.titulo}>Hola, {persona.nombre}</h1>
           <p className={e.texto}>Teclea tu PIN de 4 a 6 dígitos.</p>
         </header>
-        <div className={estilos.puntos} role="img" aria-label={`${pin.length} dígitos tecleados`}>
-          {Array.from({ length: Math.max(PIN_MIN, pin.length) }, (_, i) => (
-            <span key={i} className={estilos.punto} data-lleno={i < pin.length} />
-          ))}
-        </div>
+        {/* PIN equivocado: los puntos se sacuden; el mensaje en rojo es lo que lo dice (también con movimiento reducido). */}
+        <Sacudida intentos={fallos}>
+          <div className={estilos.puntos} role="img" aria-label={`${pin.length} dígitos tecleados`}>
+            {Array.from({ length: Math.max(PIN_MIN, pin.length) }, (_, i) => (
+              <span key={i} className={estilos.punto} data-lleno={i < pin.length} />
+            ))}
+          </div>
+        </Sacudida>
         {error && (
           <p className={estilos.error} role="alert">
             {error}

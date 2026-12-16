@@ -99,19 +99,38 @@
 .mesa[data-estado='pagada'] {
   background: var(--exito-tenue);
 }
-/* Resaltado de 10 s de una comanda o llamada nueva: sombra de Vino, sin borde. */
+/* Resaltado de 10 s de una comanda o llamada nueva: sombra de Vino, sin borde, y un punto con onda en la esquina.
+   La tarjeta de una mesa se toca: no lleva ningún bucle (regla 22); la onda vive sólo en el punto, que no es un control. */
 .resaltada {
+  position: relative;
   box-shadow: 0 0 0 4px var(--vino-claro), var(--sombra-flotante);
-  animation: latir 1.2s ease-in-out infinite;
 }
-@keyframes latir {
-  50% {
-    transform: scale(1.02);
+.alerta {
+  position: absolute;
+  top: var(--esp-3);
+  right: var(--esp-3);
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--vino-claro);
+  pointer-events: none;
+}
+.alerta::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--vino-claro);
+  animation: onda 1.2s ease-out infinite;
+}
+@keyframes onda {
+  from {
+    opacity: 0.55;
+    transform: scale(1);
   }
-}
-@media (prefers-reduced-motion: reduce) {
-  .resaltada {
-    animation: none;
+  to {
+    opacity: 0;
+    transform: scale(3);
   }
 }
 .llamada {

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
-import { Avatar, Boton, Chip, HojaInferior, Tarjeta } from '../compartido/componentes';
+import { Avatar, Boton, Chip, HojaInferior, Rotulo, Tarjeta } from '../compartido/componentes';
 import { ErrorApi } from '../compartido/http';
 import { Cargando } from '../compartido/pantalla/Cargando';
 import { ETIQUETA_ESTADO, estadoVisual, estatusDe, hayRecordatorio, minutosDesde, textoMinutos } from './estado';
@@ -607,14 +607,15 @@ function Comanda({ comanda, ahora, haciendo, servicio, puedeCancelar, onAccion, 
         </div>
       ))}
       <span className={estilos.total}>Total estimado {dinero(comanda.total_estimado)}</span>
-      {comanda.estado === 'abierta' && (
-        <Boton ancho cargando={haciendo.has(comanda.id)} onClick={() => void onAccion(comanda.id, () => servicio.atenderComanda(comanda.id))}>
-          Atender
-        </Boton>
-      )}
-      {comanda.estado === 'atendida' && (
-        <Boton ancho variante="secundario" cargando={haciendo.has(comanda.id)} onClick={() => void onAccion(comanda.id, () => servicio.servirComanda(comanda.id))}>
-          Servida
+      {/* El mismo botón con otro rótulo («Atender» → «Servida»): el cambio de estado se ve sin que la pantalla se mueva. */}
+      {(comanda.estado === 'abierta' || comanda.estado === 'atendida') && (
+        <Boton
+          ancho
+          variante={comanda.estado === 'abierta' ? 'primario' : 'secundario'}
+          cargando={haciendo.has(comanda.id)}
+          onClick={() => void onAccion(comanda.id, () => (comanda.estado === 'abierta' ? servicio.atenderComanda(comanda.id) : servicio.servirComanda(comanda.id)))}
+        >
+          <Rotulo>{comanda.estado === 'abierta' ? 'Atender' : 'Servida'}</Rotulo>
         </Boton>
       )}
     </Tarjeta>

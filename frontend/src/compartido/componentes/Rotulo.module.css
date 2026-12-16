@@ -1,0 +1,16 @@
+.rotulo {
+  display: inline-block;
+}
+.entra {
+  animation: entra 200ms ease-out;
+}
+@keyframes entra {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}

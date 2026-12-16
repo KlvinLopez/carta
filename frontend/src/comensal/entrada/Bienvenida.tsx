@@ -56,7 +56,7 @@ export function Bienvenida({ datos, aviso = datos.aviso, onCambiarAlias, onVerMe
   const otros = estado?.miembros ?? [];
 
   return (
-    <Pantalla>
+    <Pantalla llega>
       <header className={e.encabezado}>
         <div className={estilos.marca}>
           <Logo nombre={restaurante.nombre} url={restaurante.logo_url} />
