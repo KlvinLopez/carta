@@ -5245,9 +5245,7 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": unknown;
-                };
+                content?: never;
             };
             /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
             400: {
@@ -6479,6 +6477,15 @@ export interface operations {
                     "application/json": components["schemas"]["EstadoCodigoAparato"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Credencial válida, acción no permitida; el código dice cuál */
             403: {
                 headers: {
@@ -6537,6 +6544,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CodigoAparatoRespuesta"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
             /** @description Credencial válida, acción no permitida; el código dice cuál */
@@ -6617,6 +6633,15 @@ export interface operations {
                     "application/json": components["schemas"]["SesionPersonal"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -6684,6 +6709,15 @@ export interface operations {
                     "application/json": components["schemas"]["PersonalDelRestaurante"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Credencial válida, acción no permitida; el código dice cuál */
             403: {
                 headers: {
@@ -6738,6 +6772,15 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -6758,6 +6801,15 @@ export interface operations {
             };
             /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6884,8 +6936,26 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6942,8 +7012,26 @@ export interface operations {
                     "application/json": components["schemas"]["MesaDetalleOp"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7007,8 +7095,26 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7063,6 +7169,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ComandaOp"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
             /** @description Falta la credencial o expiró */
@@ -7150,6 +7265,15 @@ export interface operations {
                     "application/json": components["schemas"]["ComandaOp"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -7233,6 +7357,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LlamadaOp"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
             /** @description Falta la credencial o expiró */
@@ -7320,8 +7453,26 @@ export interface operations {
                     "application/json": components["schemas"]["PlatilloOp"][];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7380,6 +7531,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PlatilloOp"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
             /** @description Falta la credencial o expiró */
@@ -7465,8 +7625,26 @@ export interface operations {
                     "application/json": components["schemas"]["ResumenTurno"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7525,6 +7703,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MesaDetalleOp"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
             /** @description Falta la credencial o expiró */
@@ -7616,6 +7803,15 @@ export interface operations {
                     "application/json": components["schemas"]["MesaDetalleOp"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -7703,6 +7899,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MesaDetalleOp"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
             /** @description Falta la credencial o expiró */
@@ -7794,6 +7999,15 @@ export interface operations {
                     "application/json": components["schemas"]["MesaDetalleOp"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -7881,6 +8095,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MesaDetalleOp"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
             /** @description Falta la credencial o expiró */
@@ -7972,6 +8195,15 @@ export interface operations {
                     "application/json": components["schemas"]["MesaDetalleOp"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -8061,6 +8293,15 @@ export interface operations {
                     "application/json": components["schemas"]["MesaDetalleOp"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -8146,6 +8387,15 @@ export interface operations {
                     "application/json": components["schemas"]["MesaDetalleOp"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -8229,6 +8479,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MesaDetalleOp"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
             /** @description Falta la credencial o expiró */
@@ -8320,6 +8579,15 @@ export interface operations {
                     "application/json": components["schemas"]["MesaDetalleOp"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -8407,6 +8675,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MesaDetalleOp"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
             /** @description Falta la credencial o expiró */
@@ -8498,6 +8775,15 @@ export interface operations {
                     "application/json": components["schemas"]["MesaDetalleOp"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -8585,6 +8871,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MesaDetalleOp"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
             /** @description Falta la credencial o expiró */
@@ -8676,6 +8971,15 @@ export interface operations {
                     "application/json": components["schemas"]["MesaDetalleOp"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -8763,6 +9067,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MesaDetalleOp"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
             /** @description Falta la credencial o expiró */
@@ -8854,6 +9167,15 @@ export interface operations {
                     "application/json": components["schemas"]["MesaDetalleOp"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -8937,6 +9259,15 @@ export interface operations {
                     "application/json": components["schemas"]["RestauranteRespuesta"][];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -8986,6 +9317,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RestauranteRespuesta"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
             /** @description Falta la credencial o expiró */
@@ -9046,6 +9386,15 @@ export interface operations {
                     "application/json": components["schemas"]["RestauranteRespuesta"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -9097,6 +9446,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RestauranteRespuesta"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
             /** @description Falta la credencial o expiró */
@@ -9161,6 +9519,15 @@ export interface operations {
                     "application/json": components["schemas"]["CategoriaRespuesta"][];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -9212,6 +9579,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CategoriaRespuesta"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
             /** @description Falta la credencial o expiró */
@@ -9276,6 +9652,15 @@ export interface operations {
                     "application/json": components["schemas"]["CategoriaRespuesta"][];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -9322,6 +9707,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
             };
             /** @description Falta la credencial o expiró */
             401: {
@@ -9374,6 +9768,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CategoriaRespuesta"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
             /** @description Falta la credencial o expiró */
@@ -9439,6 +9842,15 @@ export interface operations {
                     "application/json": components["schemas"]["PlatilloRespuesta"][];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -9492,6 +9904,15 @@ export interface operations {
                     "application/json": components["schemas"]["PlatilloRespuesta"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -9543,6 +9964,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PlatilloRespuesta"][];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
             /** @description Falta la credencial o expiró */
@@ -9601,6 +10031,15 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -9652,6 +10091,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PlatilloRespuesta"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
             /** @description Falta la credencial o expiró */
@@ -9807,6 +10255,15 @@ export interface operations {
                     "application/json": components["schemas"]["PlatilloRespuesta"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -9858,6 +10315,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MesaRespuesta"][];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
             /** @description Falta la credencial o expiró */
@@ -9913,6 +10379,15 @@ export interface operations {
                     "application/json": components["schemas"]["MesaRespuesta"][];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -9960,6 +10435,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MesaRespuesta"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
             /** @description Falta la credencial o expiró */
@@ -10018,6 +10502,15 @@ export interface operations {
                 };
                 content: {
                     "application/pdf": unknown;
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
             /** @description Falta la credencial o expiró */
@@ -10201,6 +10694,15 @@ export interface operations {
                     "application/json": components["schemas"]["ImportacionRespuesta"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -10249,6 +10751,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ImportacionRespuesta"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
             /** @description Falta la credencial o expiró */
@@ -10410,6 +10921,15 @@ export interface operations {
                     "application/json": components["schemas"]["PersonalRespuesta"][];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -10461,6 +10981,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PersonalRespuesta"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
             /** @description Falta la credencial o expiró */
@@ -10525,6 +11054,15 @@ export interface operations {
                     "application/json": components["schemas"]["PersonalRespuesta"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -10585,6 +11123,15 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -10632,6 +11179,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AparatosRespuesta"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
             /** @description Falta la credencial o expiró */
@@ -10685,6 +11241,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AparatoRespuesta"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
             /** @description Falta la credencial o expiró */
@@ -10750,6 +11315,15 @@ export interface operations {
                     "application/json": components["schemas"]["AparatoRespuesta"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -10798,6 +11372,15 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -10844,6 +11427,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
             };
             /** @description Falta la credencial o expiró */
             401: {
@@ -10900,6 +11492,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
             };
             /** @description Falta la credencial o expiró */
             401: {
@@ -10960,6 +11561,15 @@ export interface operations {
                     "application/json": components["schemas"]["MesaDetalleOp"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -11016,6 +11626,15 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -11062,6 +11681,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
             };
             /** @description Falta la credencial o expiró */
             401: {
@@ -11120,6 +11748,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ComandaOp"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
             /** @description Falta la credencial o expiró */
@@ -11208,6 +11845,15 @@ export interface operations {
                     "application/json": components["schemas"]["ComandaOp"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -11292,6 +11938,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LlamadaOp"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
             /** @description Falta la credencial o expiró */
@@ -11384,6 +12039,15 @@ export interface operations {
                     "application/json": components["schemas"]["MesaDetalleOp"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -11472,6 +12136,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MesaDetalleOp"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
             /** @description Falta la credencial o expiró */
@@ -11564,6 +12237,15 @@ export interface operations {
                     "application/json": components["schemas"]["MesaDetalleOp"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -11652,6 +12334,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MesaDetalleOp"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
             /** @description Falta la credencial o expiró */
@@ -11744,6 +12435,15 @@ export interface operations {
                     "application/json": components["schemas"]["MesaDetalleOp"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -11832,6 +12532,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MesaDetalleOp"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
             /** @description Falta la credencial o expiró */
@@ -11924,6 +12633,15 @@ export interface operations {
                     "application/json": components["schemas"]["MesaDetalleOp"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -12010,6 +12728,15 @@ export interface operations {
                     "application/json": components["schemas"]["MesaDetalleOp"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -12094,6 +12821,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MesaDetalleOp"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
             /** @description Falta la credencial o expiró */
@@ -12186,6 +12922,15 @@ export interface operations {
                     "application/json": components["schemas"]["MesaDetalleOp"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -12274,6 +13019,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MesaDetalleOp"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
             /** @description Falta la credencial o expiró */
@@ -12366,6 +13120,15 @@ export interface operations {
                     "application/json": components["schemas"]["MesaDetalleOp"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -12454,6 +13217,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MesaDetalleOp"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
             /** @description Falta la credencial o expiró */
@@ -12546,6 +13318,15 @@ export interface operations {
                     "application/json": components["schemas"]["MesaDetalleOp"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -12636,6 +13417,15 @@ export interface operations {
                     "application/json": components["schemas"]["MesaDetalleOp"];
                 };
             };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
             /** @description Falta la credencial o expiró */
             401: {
                 headers: {
@@ -12724,6 +13514,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MesaDetalleOp"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
             /** @description Falta la credencial o expiró */

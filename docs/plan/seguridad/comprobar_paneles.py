@@ -7,7 +7,7 @@ Firebase (pública, pero no hace falta), ni dominios o puertos de un proxy de Ra
 Qué mira y con qué:
 1. Regla de `master`: `gh api repos/<repo>/rules/branches/master` (reglas activas sobre la rama).
    Esperado: `deletion`, `non_fast_forward`, `pull_request` y `required_status_checks` con los
-   cinco jobs de `.github/rulesets/master-protegida.json`.
+   siete jobs de `.github/rulesets/master-protegida.json`.
 2. Proxy TCP público en staging de Railway: consulta `tcpProxies` de cada servicio, con el token
    de proyecto de staging que pone el proxy de la sesión (skill `/railway`). Esperado: 0 en
    `Postgres`. Producción no se ve desde aquí: el token es sólo de staging.
@@ -79,6 +79,14 @@ def regla_de_master() -> None:
     ]
     print(f"   reglas activas: {tipos or 'ninguna'}")
     print(f"   jobs exigidos: {jobs or 'ninguno'}")
+    for etiqueta, falta in (
+        ("reglas que faltan", sorted(set(tipos_esperados) - set(tipos))),
+        ("reglas de más", sorted(set(tipos) - set(tipos_esperados))),
+        ("jobs que faltan", sorted(set(jobs_esperados) - set(jobs))),
+        ("jobs de más", sorted(set(jobs) - set(jobs_esperados))),
+    ):
+        if falta:
+            print(f"   {etiqueta}: {falta}")
     bien = tipos == tipos_esperados and jobs == jobs_esperados and aprobaciones == [0]
     print(f"   → {'COMO LA GUÍA' if bien else 'PENDIENTE o distinta de la guía'}")
 
