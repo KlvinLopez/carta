@@ -5,7 +5,8 @@ con N workers, hasta N × el nominal; el techo grueso está en el borde (Cloudfl
 
 | Qué | Cubo | Límite |
 |---|---|---|
-| Toda petición a `/admin/**` (con o sin token, también la línea del panel) | la IP | 600 por minuto |
+| Escrituras, y lecturas sin token válido (también la línea del panel) | la IP | 600 por minuto |
+| Lecturas con un token válido (revisión F3) | el operador (`uid` de Firebase) | 1200 por minuto [supuesto] |
 | `POST`, `PUT`, `PATCH` y `DELETE` a `/admin/**` con un token válido | el operador (`uid` de Firebase) | 60 por minuto |
 | Alta de personal y cambio de PIN (Argon2id, revisión de T-1.6) | el operador (`usuario`) | 10 por minuto [supuesto] |
 
@@ -55,11 +56,18 @@ LIMITE_ESCRITURAS_POR_OPERADOR = 60  # 04_API_Spec §1.5, «POST /admin/**»
 # T-1.6). Dato por conseguir: cuántos cambios de PIN por minuto hace un dueño real en el piloto
 # (logs de `POST /admin/personal/{id}/pin` en staging tras T-4.7; 04 §11).
 LIMITE_PIN_POR_OPERADOR = 10
+# [supuesto] Lecturas por minuto de un operador con token válido (revisión F3). El panel de
+# Pedidos en vivo relee mesas y comandas en cada `cambio` (2 lecturas): con ~150 cambios por
+# minuto en pleno servicio y el panel abierto en dos aparatos son ~600 por minuto; el doble de
+# margen. Dato por conseguir: lecturas por minuto y operador en el piloto (log de acceso de
+# `GET /admin/…/pedidos` y `mesas-vivo` en staging tras T-4.7; 04 §11).
+LIMITE_LECTURAS_POR_OPERADOR = 1200
 
 # `Settings.LIMITE_ADMIN_POR_IP`: el de la spec salvo en desarrollo y pruebas (contrato en la CI).
 por_ip = VentanaMovil(settings.LIMITE_ADMIN_POR_IP)
 escrituras_por_operador = VentanaMovil(LIMITE_ESCRITURAS_POR_OPERADOR)
 pin_por_operador = VentanaMovil(LIMITE_PIN_POR_OPERADOR)
+lecturas_por_operador = VentanaMovil(LIMITE_LECTURAS_POR_OPERADOR)
 
 
 def vaciar() -> None:
@@ -67,6 +75,7 @@ def vaciar() -> None:
     por_ip.vaciar()
     escrituras_por_operador.vaciar()
     pin_por_operador.vaciar()
+    lecturas_por_operador.vaciar()
 
 
 def _verificador(request: Request) -> VerificadorFirebase:
@@ -102,18 +111,27 @@ def _limitada(espera: float) -> ErrorCarta:
 
 
 async def contar(request: Request) -> None:
-    """Cuenta la petición en la IP y, si escribe con un token válido, en el operador. 429 con
-    la envoltura y `Retry-After` al pasarse.
+    """Cuenta la petición y lanza 429 con la envoltura y `Retry-After` al pasarse.
 
-    Primero la IP, antes de verificar nada (revisión E3: con la IP llena, ni una verificación de
-    firma). Después los dos cubos se comprueban **antes** de anotar en ninguno (revisión B1): una
-    petición rechazada por uno no gasta el otro; entre esa comprobación y las anotaciones no hay
-    `await`."""
+    - **Escrituras:** primero la IP, antes de verificar nada (revisión E3: con la IP llena, ni
+      una verificación de firma); después la IP y el operador se comprueban **antes** de anotar
+      en ninguno (revisión B1), sin `await` entre la comprobación y las anotaciones.
+    - **Lecturas con un token válido:** cuentan en el operador (`lecturas_por_operador`) y
+      **no** en la IP (revisión F3: con el panel de Pedidos en vivo en una tablet y un teléfono
+      del mismo wifi, cada `cambio` relee mesas y comandas y llenaba el cubo de la IP en pleno
+      servicio, y con él el de sus escrituras). Como `/op` cuenta por persona.
+    - **Lecturas sin token válido** (y la línea del panel, que va con su pase): la IP."""
     ip = ip_de_peticion(request)
+    if request.method not in METODOS_QUE_ESCRIBEN:
+        uid = await _uid_verificado(request)
+        espera = lecturas_por_operador.intentar(uid) if uid is not None else por_ip.intentar(ip)
+        if espera is not None:
+            raise _limitada(espera)
+        return
     espera = por_ip.espera(ip)
     if espera is not None:
         raise _limitada(espera)
-    uid = await _uid_verificado(request) if request.method in METODOS_QUE_ESCRIBEN else None
+    uid = await _uid_verificado(request)
     esperas = [por_ip.espera(ip)]
     if uid is not None:
         esperas.append(escrituras_por_operador.espera(uid))

@@ -14,6 +14,7 @@ producción se fijan con literales en `test_los_valores_del_plan`.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import re
 from collections.abc import AsyncIterator
@@ -133,15 +134,22 @@ async def test_el_cubo_es_del_operador_verificado(
 
 
 async def test_techo_por_ip_para_todo_admin(
-    cliente: AsyncClient, cabecera_operador: dict[str, str], monkeypatch: pytest.MonkeyPatch
+    cliente: AsyncClient,
+    cabecera_operador: dict[str, str],
+    restaurante: Restaurante,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Con o sin token, lectura o escritura, también una ruta que no existe: todo cuenta en la
-    IP (`ip_de_peticion`)."""
+    """Escrituras y lecturas sin token válido, también una ruta que no existe, cuentan en la IP
+    (`ip_de_peticion`); las lecturas con token válido no (revisión F3)."""
     monkeypatch.setattr(limites_admin, "por_ip", VentanaMovil(3))
+    for _ in range(5):  # lecturas con token: no gastan la IP
+        respuesta = await cliente.get(f"{A}/restaurantes", headers=cabecera_operador)
+        assert respuesta.status_code == 200
     assert (await cliente.get(f"{A}/restaurantes")).status_code == 401
-    assert (await cliente.get(f"{A}/no-existe", headers=cabecera_operador)).status_code == 404
-    assert (await cliente.get(f"{A}/restaurantes", headers=cabecera_operador)).status_code == 200
-    limitada = await cliente.get(f"{A}/restaurantes", headers=cabecera_operador)
+    assert (await cliente.get(f"{A}/no-existe")).status_code == 404
+    ruta = f"{A}/restaurantes/{restaurante.id}"
+    assert (await cliente.patch(ruta, json={}, headers=cabecera_operador)).status_code == 200
+    limitada = await cliente.get(f"{A}/restaurantes")
     assert limitada.status_code == 429
     # El comensal y el personal no comparten este cubo.
     assert (await cliente.get(f"{P}/menu/no-existe")).status_code == 404
@@ -224,9 +232,10 @@ async def test_un_429_del_operador_no_gasta_la_ip(
     assert (await cliente.patch(ruta, json={}, headers=cabecera_operador)).status_code == 200
     for _ in range(3):
         assert (await cliente.patch(ruta, json={}, headers=cabecera_operador)).status_code == 429
-    # La IP sólo gastó 1 de 3: dos lecturas más caben.
+    # La IP sólo gastó 1 de 3: dos lecturas más sin token caben (401, no 429).
     for _ in range(2):
-        assert (await cliente.get(ruta, headers=cabecera_operador)).status_code == 200
+        assert (await cliente.get(ruta)).status_code == 401
+    assert (await cliente.get(ruta)).status_code == 429
 
 
 async def test_el_token_se_verifica_una_sola_vez(
@@ -757,7 +766,7 @@ async def test_con_la_ip_llena_no_se_verifica_ningun_token(
     """Revisión E3: la IP se mira antes de verificar la firma."""
     monkeypatch.setattr(limites_admin, "por_ip", VentanaMovil(1))
     ruta = f"{A}/restaurantes/{restaurante.id}"
-    assert (await cliente.get(ruta, headers=cabecera_operador)).status_code == 200
+    assert (await cliente.get(ruta)).status_code == 401  # llena la IP
     llamadas = 0
     verificar = VERIFICADOR_DE_PRUEBA.verificar
 
@@ -815,3 +824,158 @@ async def test_la_dependencia_vuelve_a_verificar_si_el_token_es_otro() -> None:
     assert identidad.uid == "uid-otro"
     mismo = HTTPAuthorizationCredentials(scheme="Bearer", credentials=token_de("uid-guardado"))
     assert await identidad_firebase(request, mismo, VERIFICADOR_DE_PRUEBA) is guardada
+
+
+async def test_el_panel_en_vivo_no_llena_el_cubo_de_la_ip(
+    cliente: AsyncClient, cabecera_operador: dict[str, str], restaurante: Restaurante
+) -> None:
+    """Revisión F3, con los límites reales: 700 lecturas de Pedidos en vivo en un minuto con un
+    token válido desde una IP no dan 429; 700 sin token, sí (a partir de la 601)."""
+    ruta = f"{A}/restaurantes/{restaurante.id}/mesas-vivo"
+    for _ in range(700):
+        respuesta = await cliente.get(ruta, headers=cabecera_operador)
+        assert respuesta.status_code == 200, respuesta.text
+    estados = [(await cliente.get(ruta)).status_code for _ in range(700)]
+    assert estados[:600] == [401] * 600
+    assert set(estados[600:]) == {429}
+
+
+# ---------------------------------------------------------------------------
+# Revisión del PR (F1, F2)
+# ---------------------------------------------------------------------------
+
+
+async def _viejas_fallidas(
+    sesion: AsyncSession, restaurante: Restaurante, usuario: Usuario, cuantas: int
+) -> list[ImportacionMenu]:
+    """Fallidas de hace dos días, sin corridas que cuenten: fuera de la ventana."""
+    hechas = await _importaciones(sesion, restaurante, usuario, cuantas, "2 days", intentos=0)
+    for importacion in hechas:
+        await sesion.execute(
+            text(
+                "UPDATE importacion_menu SET iniciado_en = now() - interval '2 days' WHERE id = :i"
+            ),
+            {"i": importacion.id},
+        )
+    await sesion.commit()
+    return hechas
+
+
+async def test_reintentar_importaciones_viejas_cuenta_en_la_cuota(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    operador: OperadorRestaurante,
+    cabecera_operador: dict[str, str],
+    restaurante: Restaurante,
+    con_llave: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Revisión F1: una `pendiente` cuenta sea cual sea su fecha; reintentar importaciones de
+    hace días no esquiva la cuota."""
+    monkeypatch.setattr(settings, "CUOTA_IMPORTACIONES_DIA", 3)
+    monkeypatch.setattr(importaciones, "MAX_EN_CURSO", 100)
+    viejas = await _viejas_fallidas(sesion, restaurante, await _usuario(sesion, operador), 5)
+    estados = []
+    for vieja in viejas:
+        ruta = f"{A}/restaurantes/{restaurante.id}/importaciones/{vieja.id}/reintentar"
+        estados.append((await cliente.post(ruta, headers=cabecera_operador)).status_code)
+    assert estados == [202, 202, 202, 429, 429]
+
+
+async def test_reintentar_respeta_el_cupo_de_en_curso(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    operador: OperadorRestaurante,
+    cabecera_operador: dict[str, str],
+    restaurante: Restaurante,
+    con_llave: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "CUOTA_IMPORTACIONES_DIA", 100)
+    monkeypatch.setattr(settings, "CUOTA_IMPORTACIONES_CUENTA_DIA", 100)
+    viejas = await _viejas_fallidas(sesion, restaurante, await _usuario(sesion, operador), 4)
+    respuestas = []
+    for vieja in viejas:
+        ruta = f"{A}/restaurantes/{restaurante.id}/importaciones/{vieja.id}/reintentar"
+        respuestas.append(await cliente.post(ruta, headers=cabecera_operador))
+    assert [r.status_code for r in respuestas] == [202, 202, 202, 409]
+    assert respuestas[-1].json()["error"]["codigo"] == "IMPORTACION_EN_CURSO"
+
+
+async def _dos_restaurantes_confirmados(
+    fabrica: async_sessionmaker[AsyncSession],
+) -> tuple[UUID, UUID, list[UUID]]:
+    async with fabrica() as s:
+        ids, usuarios = [], []
+        for _ in range(2):
+            r = await fabricas.crear_restaurante(s)
+            o = await fabricas.crear_operador(s, r)
+            ids.append(r.id)
+            usuarios.append(o.usuario_id)
+    return ids[0], ids[1], usuarios
+
+
+async def _limpiar(
+    fabrica: async_sessionmaker[AsyncSession], rids: list[UUID], uids: list[UUID]
+) -> None:
+    async with fabrica() as s:
+        for rid in rids:
+            await s.execute(text("DELETE FROM restaurante WHERE id = :r"), {"r": rid})
+        for uid in uids:
+            await s.execute(text("DELETE FROM usuario WHERE id = :u"), {"u": uid})
+        await s.commit()
+
+
+async def test_un_restaurante_ocupado_no_frena_las_subidas_de_otro(
+    motor_pruebas: AsyncEngine,
+) -> None:
+    """Revisión F2, con conexiones reales: la fila de A tomada por otra transacción (una
+    confirmación larga) deja esperando a la subida de A, pero no a la de B (antes la de A
+    esperaba con el candado del servidor en la mano)."""
+    fabrica = async_sessionmaker(motor_pruebas, expire_on_commit=False)
+    a, b, usuarios = await _dos_restaurantes_confirmados(fabrica)
+    espera_a: asyncio.Task[None] | None = None
+    try:
+        async with fabrica() as retiene, fabrica() as de_a, fabrica() as de_b:
+            try:
+                await retiene.execute(
+                    select(Restaurante.id).where(Restaurante.id == a).with_for_update()
+                )
+                espera_a = asyncio.create_task(importaciones.bloquear_cuota(de_a, a))
+                await _esperando_candado(fabrica, 1)
+                await asyncio.wait_for(importaciones.bloquear_cuota(de_b, b), timeout=3)
+                await de_b.rollback()
+                assert not espera_a.done()
+                await retiene.rollback()
+                await asyncio.wait_for(espera_a, timeout=5)
+            finally:
+                # Si algo falla a medias, nada queda esperando ni con candados: si no, la
+                # limpieza de abajo no borra y otras pruebas cuentan filas de más.
+                await retiene.rollback()
+                if espera_a is not None and not espera_a.done():
+                    espera_a.cancel()
+                    with contextlib.suppress(BaseException):
+                        await espera_a
+                await de_a.rollback()
+                await de_b.rollback()
+    finally:
+        await _limpiar(fabrica, [a, b], usuarios)
+
+
+async def test_un_restaurante_retenido_da_503_en_vez_de_esperar_sin_plazo(
+    motor_pruebas: AsyncEngine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(importaciones, "PLAZO_CANDADO_CUOTA", "200ms")
+    fabrica = async_sessionmaker(motor_pruebas, expire_on_commit=False)
+    a, b, usuarios = await _dos_restaurantes_confirmados(fabrica)
+    try:
+        async with fabrica() as retiene, fabrica() as de_a:
+            await retiene.execute(
+                select(Restaurante.id).where(Restaurante.id == a).with_for_update()
+            )
+            with pytest.raises(ErrorCarta) as error:
+                await importaciones.bloquear_cuota(de_a, a)
+            assert (error.value.codigo, error.value.http) == ("SERVICIO_OCUPADO", 503)
+            await retiene.rollback()
+    finally:
+        await _limpiar(fabrica, [a, b], usuarios)
