@@ -97,6 +97,10 @@ LIMITES_PYPDF: dict[str, int] = {
     "zlib_maximum_output_length": TOPE_FLUJO_PDF,
     "brotli_maximum_output_length": TOPE_FLUJO_PDF,
     "jbig2_maximum_output_length": TOPE_FLUJO_PDF,
+    # pypdf 7: el trabajo acumulado de decodificar un flujo (default 300 MB) y los filtros en
+    # cadena (default 16). Un PDF legítimo trae 1 o 2 filtros y flujos de pocos KB.
+    "stream_decoding_work_maximum_length": TOPE_FLUJO_PDF,
+    "stream_filters_maximum_length": 4,
 }
 
 TIEMPO_ESPERA_S = 120.0
