@@ -15,7 +15,7 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import Field
+from pydantic import Field, field_validator
 
 from app.schemas.comun import Entrada
 
@@ -30,6 +30,16 @@ class EventoEntrada(Entrada):
     ocurrido_en: datetime | None = Field(
         None, description="Hora del teléfono; el servidor la acota a la suya."
     )
+
+    @field_validator("ocurrido_en", mode="before")
+    @classmethod
+    def _solo_texto(cls, valor: object) -> object:
+        """El contrato publica una cadena de fecha y hora: Pydantic, por su cuenta, aceptaría
+        también un número (segundos desde 1970), que `schemathesis` (T-4.9) marcaba como un
+        cuerpo inválido aceptado. El teléfono manda ISO 8601 (`toISOString`)."""
+        if valor is not None and not isinstance(valor, str):
+            raise ValueError("ocurrido_en debe ser texto de fecha y hora (ISO 8601)")
+        return valor
 
 
 class EventosLote(Entrada):

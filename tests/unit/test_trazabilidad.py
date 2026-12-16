@@ -235,3 +235,98 @@ def test_los_criterios_retirados_los_dice_el_prd(
     monkeypatch.setattr(traza, "ALCANCE", repo / "no-existe.md")
     assert traza.criterios_no_aplicables() == {"AC-02.4", "AC-05.4"}
     assert traza.criterios_vigentes() == {"AC-05.1", "AC-06.1"}
+
+
+def test_la_prosa_con_no_aplica_o_eliminado_no_retira_un_criterio(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    prd = repo / "prd.md"
+    prd.write_text(
+        "Nota: AC-06.1 NO APLICA hoy, dicen.\n"
+        "- **AC-06.2** — EL sistema DEBERÁ responder; esto **NO APLICA** más abajo.\n"
+        "- **AC-06.3** — EL sistema DEBERÁ algo; **ELIMINADO** en prosa.\n"
+        "  - **AC-06.4** — **ELIMINADO** (viñeta sangrada: sí retira).\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(traza, "PRD", prd)
+    monkeypatch.setattr(traza, "ALCANCE", repo / "no-existe.md")
+    assert traza.criterios_no_aplicables() == {"AC-06.4"}
+    assert {"AC-06.1", "AC-06.2", "AC-06.3"} <= traza.criterios_vigentes()
+
+
+def _ensayo(repo: Path, monkeypatch: pytest.MonkeyPatch, texto: str) -> None:
+    archivo = repo / "ensayo.md"
+    archivo.write_text(texto, encoding="utf-8")
+    monkeypatch.setattr(traza, "ENSAYO", archivo)
+
+
+def test_un_titulo_con_dos_ids_cuenta_los_dos(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _ensayo(repo, monkeypatch, "## Paso (AC-01.1 y AC-01.2)\n\nHecho.\n")
+    assert traza.pasos_manuales() == ({"AC-01.1", "AC-01.2"}, set())
+
+
+def test_el_mismo_id_pendiente_en_una_seccion_y_ejecutado_en_otra_cuenta_como_cubierto(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _ensayo(
+        repo,
+        monkeypatch,
+        "## Paso A (AC-40.10)\n\n**Pendiente, no ejecutado.**\n\n"
+        "## Paso B (AC-40.10)\n\nEjecutado el 1 de enero.\n",
+    )
+    assert traza.pasos_manuales() == ({"AC-40.10"}, set())
+
+
+def test_un_pendiente_en_una_subseccion_sin_id_deja_pendiente_al_padre(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _ensayo(
+        repo,
+        monkeypatch,
+        "## Paso (AC-40.10)\n\nHecho casi todo.\n\n"
+        "### Parte del iPhone\n\n**Pendiente, no ejecutado.**\n\n"
+        "## Otro (AC-41.2)\n\nEjecutado.\n\n### Detalle sin pendientes\n\nBien.\n",
+    )
+    assert traza.pasos_manuales() == ({"AC-41.2"}, {"AC-40.10"})
+
+
+def test_un_pendiente_en_una_subseccion_con_id_solo_deja_pendiente_el_suyo(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _ensayo(
+        repo,
+        monkeypatch,
+        "## Padre (AC-01.1)\n\nEjecutado.\n\n### Hija (AC-01.2)\n\n**Pendiente.**\n",
+    )
+    assert traza.pasos_manuales() == ({"AC-01.1"}, {"AC-01.2"})
+
+
+def _repo_con_un_pendiente(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    (repo / "prd.md").write_text("- **AC-40.10** — EL sistema DEBERÁ algo.\n", encoding="utf-8")
+    (repo / "04.md").write_text(
+        "### T-9.1 — prueba\n\n**Criterios:** AC-40.10.\n", encoding="utf-8"
+    )
+    monkeypatch.setattr(traza, "PRD", repo / "prd.md")
+    monkeypatch.setattr(traza, "ALCANCE", repo / "no-existe.md")
+    monkeypatch.setattr(traza, "TAREAS", repo / "04.md")
+    _ensayo(repo, monkeypatch, "## Paso (AC-40.10)\n\n**Pendiente, no ejecutado.**\n")
+
+
+def test_estricto_tolera_un_pendiente_y_sin_pendientes_lo_rechaza(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _repo_con_un_pendiente(repo, monkeypatch)
+    monkeypatch.setattr("sys.argv", ["v", "--tarea", "T-9.1", "--estricto"])
+    assert traza.main() == 0
+    assert "PENDIENTE  AC-40.10" in capsys.readouterr().out
+    monkeypatch.setattr("sys.argv", ["v", "--tarea", "T-9.1", "--estricto", "--sin-pendientes"])
+    assert traza.main() == 1
+
+
+def test_un_criterio_sin_prueba_ni_paso_falla_en_estricto(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _repo_con_un_pendiente(repo, monkeypatch)
+    _ensayo(repo, monkeypatch, "# Nada\n")
+    monkeypatch.setattr("sys.argv", ["v", "--tarea", "T-9.1", "--estricto"])
+    assert traza.main() == 1

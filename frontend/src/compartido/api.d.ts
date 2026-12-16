@@ -5245,9 +5245,7 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": unknown;
-                };
+                content?: never;
             };
             /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
             400: {

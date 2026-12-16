@@ -470,4 +470,7 @@ jobs:
 
       - name: Detener la API
         if: ${{ always() }}
-        run: kill "$(cat "${RUNNER_TEMP}/api.pid")" || true
+        # `uv run` lanza uvicorn como hijo: matar sólo el PID de `uv` dejaría al servidor vivo.
+        run: |
+          kill "$(cat "${RUNNER_TEMP}/api.pid")" || true
+          pkill -f "uvicorn app.main:app" || true

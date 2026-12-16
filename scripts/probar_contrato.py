@@ -6,7 +6,8 @@
 
 Lee `/openapi.json` de la API que corre y comprueba que cada ruta responde sólo lo que su
 contrato declara (códigos, envoltura de error, esquema de la respuesta, cabeceras, sin 5xx):
-`--checks all` salvo `positive_data_acceptance` (abajo). Tres pasadas:
+todas las comprobaciones de la 4.36.2 listadas en `COMPROBACIONES`, menos
+`positive_data_acceptance` (abajo). Tres pasadas:
 
 1. **Sin credencial**, todas las rutas: cada una debe responder lo declarado (401, 403, 404, 422,
    429…) con la envoltura de error, nunca un 500.
@@ -21,17 +22,23 @@ contrato declara (códigos, envoltura de error, esquema de la respuesta, cabecer
 `/openapi.json` se publica igual en todos los entornos; lo que cambia en desarrollo es Swagger y
 `/almacen`, que esta prueba no toca. El script se niega si la API no responde como desarrollo.
 
-**Qué queda fuera.**
-- Las subidas `multipart` (`POST …/foto` y `POST …/importaciones`): `schemathesis` genera partes
-  de archivo al azar, que no son imágenes ni PDF y gastan el turno único de procesamiento; sus
-  respuestas las cubren `tests/integration/test_fotos.py` y `test_importaciones.py`.
-- Las líneas SSE (`…/eventos`): abren una respuesta que no termina (10 min); las cubren las
-  pruebas de `test_linea_*`.
+**Qué queda fuera** (por operación, método y ruta: `EXCLUIDAS`, cinco exactas).
+- Las subidas `multipart` (`POST …/platillos/{id}/foto` y `POST …/restaurantes/{rid}/importaciones`):
+  `schemathesis` genera partes de archivo al azar, que no son imágenes ni PDF y gastan el turno
+  único de procesamiento; sus respuestas las cubren `tests/integration/test_fotos.py` y
+  `test_importaciones.py`. `DELETE …/foto` sí se prueba.
+- Las tres líneas SSE (`GET /p/sesion/eventos`, `/op/eventos`, `/admin/eventos/{rid}`): abren una
+  respuesta que no termina (10 min); las cubren las pruebas de `test_linea_*`. `POST /p/eventos`
+  (la analítica) sí se prueba.
 - `positive_data_acceptance` («un dato válido según el esquema debe aceptarse»): varios campos
   de texto se validan con reglas de Pydantic que JSON Schema no expresa (sin caracteres de
   control, con al menos un carácter visible, `app/schemas/comun.py`) y rutas sin parámetros que
   responden 410 o 409 por el estado. El 422 o el 410 declarado es ahí la respuesta correcta.
-  Las demás comprobaciones de `--checks all` siguen encendidas.
+  Se pierde la señal «el esquema publicado es más estrecho que la validación» (04 §11, fila de
+  T-4.9, dice dónde avisa `schemathesis` y qué no se ve).
+
+**Mínimos.** Cada pasada falla si prueba menos operaciones de `MINIMO_*`: un `/openapi.json` que
+pierde rutas no puede pasar en verde.
 
 Cómo declarar una respuesta nueva para que esta prueba no falle: ver 04 §11, fila de T-4.9.
 
@@ -43,6 +50,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import re
 import subprocess
 import sys
 import tempfile
@@ -59,11 +67,46 @@ from app.db.models import Mesa, Platillo, Restaurante
 
 SLUG = "la-ceiba"
 SEMILLA = 20261216
-SIN_SUBIDAS = r"/(foto|importaciones)$"
-SIN_LINEAS = r"/eventos(/|$)"
-SALIR = r"/mesa/salir"
-COMPROBACIONES_FUERA = "positive_data_acceptance"
+# Operaciones que quedan fuera de las pasadas, por método y ruta (lista cerrada: un patrón sobre
+# la ruta atrapaba también `POST /p/eventos`, la analítica, y `DELETE …/foto`, que no son lo que
+# se quería sacar). `tests/unit/test_probar_contrato.py` la compara con `app.openapi()`: una ruta
+# SSE o multipart nueva, o una que desaparezca, la rompe.
+LINEAS_SSE = (
+    "GET /api/v1/p/sesion/eventos",
+    "GET /api/v1/op/eventos",
+    "GET /api/v1/admin/eventos/{rid}",
+)
+SUBIDAS = (
+    "POST /api/v1/admin/platillos/{platillo_id}/foto",
+    "POST /api/v1/admin/restaurantes/{rid}/importaciones",
+)
+EXCLUIDAS = (*LINEAS_SSE, *SUBIDAS)
+SALIR = "POST /api/v1/p/mesa/salir"
+# Todas las comprobaciones de `schemathesis` 4.36.2 menos `positive_data_acceptance` (ver arriba):
+# listadas a propósito para que la exclusión se vea en el comando.
+COMPROBACIONES = (
+    "not_a_server_error",
+    "status_code_conformance",
+    "content_type_conformance",
+    "response_headers_conformance",
+    "response_schema_conformance",
+    "negative_data_rejection",
+    "missing_required_header",
+    "unsupported_method",
+    "allow_header_conformance",
+    "use_after_free",
+    "ensure_resource_availability",
+    "ignored_auth",
+    "object_level_authorization",
+)
+# Mínimo de operaciones que cada pasada debe probar (línea «Tested: N» del resumen de
+# `schemathesis`): un `/openapi.json` que pierde rutas hace fallar el job en vez de pasar con menos.
+# Origen: medido el 16 de diciembre de 2026 en la corrida de T-4.9 (ver 04 §11, fila de T-4.9).
+MINIMO_SIN_CREDENCIAL = 105
+MINIMO_CON_COOKIE = 18
+MINIMO_SALIR = 1
 CODIGO_PREPARACION = 2
+RE_PROBADAS = re.compile(r"^\s*Tested:\s+(\d+)\s*$", re.MULTILINE)
 
 
 def esperar_api(url: str, segundos: int = 60) -> None:
@@ -149,33 +192,52 @@ def correr(
     *extra: str,
     ejemplos: int,
     semilla: int,
+    minimo: int,
     config: Path | None = None,
-    excluir: str = "",
-) -> int:
+    excluir: tuple[str, ...] = (),
+) -> bool:
+    """Una pasada de `schemathesis`. Falla si encuentra algo **o** si prueba menos de `minimo`
+    operaciones (una lista de rutas que se encoge no puede pasar en verde)."""
     print(f"\n=== {titulo} ===", flush=True)
-    fuera = "|".join(parte for parte in (SIN_SUBIDAS, SIN_LINEAS, excluir) if parte)
     orden = [
         "schemathesis",
         *(["--config-file", str(config)] if config else []),
         "run",
         f"{url}/openapi.json",
         "--checks",
-        "all",
-        "--exclude-checks",
-        COMPROBACIONES_FUERA,
+        ",".join(COMPROBACIONES),
         "--max-examples",
         str(ejemplos),
         "--seed",
         str(semilla),
         "--workers",
         "1",
-        "--exclude-path-regex",
-        fuera,
+        *(arg for nombre in (*EXCLUIDAS, *excluir) for arg in ("--exclude-name", nombre)),
         "--suppress-health-check",
         "all",
         *extra,
     ]
-    return subprocess.run(orden, check=False).returncode
+    salida: list[str] = []
+    with subprocess.Popen(
+        orden, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True
+    ) as proceso:
+        assert proceso.stdout is not None
+        for linea in proceso.stdout:
+            print(linea, end="", flush=True)
+            salida.append(linea)
+    probadas = RE_PROBADAS.findall("".join(salida))
+    n = int(probadas[-1]) if probadas else 0
+    if proceso.returncode != 0:
+        return False
+    if n < minimo:
+        print(
+            f"FALLA: la pasada probó {n} operaciones y se esperaban al menos {minimo}: "
+            "¿`/openapi.json` perdió rutas?",
+            file=sys.stderr,
+        )
+        return False
+    print(f"operaciones probadas: {n} (mínimo {minimo})")
+    return True
 
 
 def main() -> int:
@@ -201,45 +263,45 @@ def main() -> int:
         config.write_text(
             f'[parameters]\nslug = "{SLUG}"\nplatillo_id = "{platillo}"\n', encoding="utf-8"
         )
-        sin_credencial = correr(
-            url,
-            "Todas las rutas, sin credencial",
-            ejemplos=args.ejemplos,
-            semilla=args.semilla,
-            config=config,
-        )
-        con_cookie = correr(
-            url,
-            "Rutas de /p con la cookie de invitado de la mesa 1",
-            "-H",
-            f"Cookie: {cookie}",
-            "--include-path-regex",
-            r"^/api/v1/p/",
-            "--rate-limit",
-            "110/m",
-            ejemplos=args.ejemplos_con_cookie,
-            semilla=args.semilla,
-            config=config,
-            excluir=SALIR,
-        )
-        # Salir retira al miembro: va aparte y al final, porque después todo da 403.
-        saliendo = correr(
-            url,
-            "Salir de la mesa (retira al miembro de la cookie)",
-            "-H",
-            f"Cookie: {cookie}",
-            "--include-path-regex",
-            f"^/api/v1/p{SALIR}$",
-            ejemplos=args.ejemplos_con_cookie,
-            semilla=args.semilla,
-        )
-    pasadas = {
-        "sin credencial": sin_credencial,
-        "con cookie de invitado": con_cookie,
-        "salir": saliendo,
-    }
-    print("\n" + " · ".join(f"{n}: {'ok' if c == 0 else 'FALLA'}" for n, c in pasadas.items()))
-    return 0 if all(c == 0 for c in pasadas.values()) else 1
+        pasadas = {
+            "sin credencial": correr(
+                url,
+                "Todas las rutas, sin credencial",
+                ejemplos=args.ejemplos,
+                semilla=args.semilla,
+                minimo=MINIMO_SIN_CREDENCIAL,
+                config=config,
+            ),
+            "con cookie de invitado": correr(
+                url,
+                "Rutas de /p con la cookie de invitado de la mesa 1",
+                "-H",
+                f"Cookie: {cookie}",
+                "--include-path-regex",
+                r"^/api/v1/p/",
+                "--rate-limit",
+                "110/m",
+                ejemplos=args.ejemplos_con_cookie,
+                semilla=args.semilla,
+                minimo=MINIMO_CON_COOKIE,
+                config=config,
+                excluir=(SALIR,),
+            ),
+            # Salir retira al miembro: va aparte y al final, porque después todo da 403.
+            "salir": correr(
+                url,
+                "Salir de la mesa (retira al miembro de la cookie)",
+                "-H",
+                f"Cookie: {cookie}",
+                "--include-name",
+                SALIR,
+                ejemplos=args.ejemplos_con_cookie,
+                semilla=args.semilla,
+                minimo=MINIMO_SALIR,
+            ),
+        }
+    print("\n" + " · ".join(f"{n}: {'ok' if bien else 'FALLA'}" for n, bien in pasadas.items()))
+    return 0 if all(pasadas.values()) else 1
 
 
 if __name__ == "__main__":

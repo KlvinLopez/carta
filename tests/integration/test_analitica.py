@@ -241,6 +241,28 @@ async def test_la_hora_del_telefono_se_acota_a_la_del_servidor(
     assert timedelta(0) <= limite <= despues - antes  # nunca más de 6 h atrás
 
 
+@pytest.mark.parametrize("hora", [1700000000, 1700000000.5, True, 0])
+async def test_la_hora_del_telefono_es_texto_y_un_numero_es_422(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    mesa: Mesa,
+    restaurante: Restaurante,
+    hora: object,
+) -> None:
+    """Regresión de T-4.9: Pydantic aceptaba segundos desde 1970 donde el contrato dice texto."""
+    _, token = await _entrar(cliente, mesa)
+    respuesta = await cliente.post(
+        f"{P}/eventos",
+        json={"eventos": [{"tipo": "menu_view", "ocurrido_en": hora}]},
+        headers=con_token(token),
+    )
+    assert respuesta.status_code == 422
+    assert respuesta.json()["error"]["codigo"] == "PAYLOAD_INVALIDO"
+    assert [
+        e for e in await _eventos(sesion, restaurante_id=restaurante.id) if e.tipo == "menu_view"
+    ] == []
+
+
 async def test_eventos_sin_cookie_es_401_y_no_guarda(
     cliente: AsyncClient, sesion: AsyncSession, restaurante: Restaurante
 ) -> None:

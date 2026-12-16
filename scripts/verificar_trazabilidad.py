@@ -184,28 +184,46 @@ def cobertura_en_frontend() -> dict[str, list[str]]:
     return cobertura
 
 
-RE_SECCION = re.compile(r"^##\s+(?!#)(.+)$", re.MULTILINE)
 RE_PENDIENTE = re.compile(r"^\*\*Pendiente", re.MULTILINE)
 
 
 def pasos_manuales() -> tuple[set[str], set[str]]:
     """(ejecutados, pendientes) de docs/piloto/ensayo.md.
 
-    Cada sección `## …` es un paso manual y sus criterios son los del título. Si la sección
-    trae una línea que empieza con `**Pendiente`, el paso no se ejecutó: sus criterios cuentan
-    como pendientes, no como cubiertos. El texto de la sección sólo cuenta para el título: un
-    criterio nombrado de pasada en el cuerpo no queda cubierto por eso."""
+    Cada sección `##` o `###` es un paso manual y sus criterios son los IDs de su título. Si su
+    texto trae una línea que empieza con `**Pendiente`, el paso no se ejecutó: sus criterios
+    cuentan como pendientes, no como cubiertos. Una subsección `###` **sin ID** con `**Pendiente`
+    deja pendientes los criterios de la `##` que la contiene (lo seguro: parte del paso falta).
+    El texto de la sección sólo cuenta para eso: un criterio nombrado de pasada en el cuerpo no
+    queda cubierto. El mismo ID en dos secciones, una pendiente y otra ejecutada, cuenta como
+    cubierto: alguien lo ejecutó."""
     if not ENSAYO.exists():
         return set(), set()
     texto = ENSAYO.read_text(encoding="utf-8")
-    # `### AC-01.1 …` cae dentro de «## Pasos manuales vigentes»: su título también cuenta.
-    ejecutados: set[str] = set()
-    pendientes: set[str] = set()
     partes = re.split(r"^(#{2,3}\s+.+)$", texto, flags=re.MULTILINE)
+    secciones: list[tuple[int, set[str], bool]] = []  # (nivel, IDs del título, pendiente)
     for i in range(1, len(partes) - 1, 2):
         titulo, cuerpo = partes[i], partes[i + 1]
-        acs = expandir(titulo)
-        (pendientes if RE_PENDIENTE.search(cuerpo) else ejecutados).update(acs)
+        secciones.append(
+            (
+                len(titulo) - len(titulo.lstrip("#")),
+                expandir(titulo),
+                bool(RE_PENDIENTE.search(cuerpo)),
+            )
+        )
+    pendiente = [sec[2] for sec in secciones]
+    padre: int | None = None
+    for n, (nivel, ids, pend) in enumerate(secciones):
+        if nivel == 2:
+            padre = n
+        elif padre is not None and not ids and pend:
+            pendiente[padre] = True
+    ejecutados = {
+        ac for (_, ids, _), pend in zip(secciones, pendiente, strict=True) if not pend for ac in ids
+    }
+    pendientes = {
+        ac for (_, ids, _), pend in zip(secciones, pendiente, strict=True) if pend for ac in ids
+    }
     return ejecutados, pendientes - ejecutados
 
 

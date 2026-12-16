@@ -29,9 +29,10 @@ from app.schemas.comun import errores
 # Toda ruta del operador puede responder 400 (cuerpo que no es JSON, o multipart roto), 401 (sin
 # token), 404 (no existe o es de otro restaurante) y 422 con la envoltura de 04_API_Spec §1.2;
 # declararlo aquí sustituye el `HTTPValidationError` que FastAPI publicaría por defecto y que la
-# API nunca responde. Una respuesta nueva de toda `/admin` (429, 413…) se declara aquí, en este
-# `errores(...)`; una de una sola ruta, en el `responses=` de la ruta (`schemathesis` en la CI,
-# T-4.9, falla con «Undocumented status code» si falta).
+# API nunca responde. El 400 queda declarado de más en las `GET` sin cuerpo: se acepta así a
+# propósito, por no repetirlo ruta por ruta. Una respuesta nueva de toda `/admin` (429, 413…) se
+# declara aquí, en este `errores(...)`; una de una sola ruta, en el `responses=` de la ruta
+# (`schemathesis` en la CI, T-4.9, falla con «Undocumented status code» si falta).
 router = APIRouter(
     tags=["operador"],
     responses=errores(400, 401, 404, 422),
