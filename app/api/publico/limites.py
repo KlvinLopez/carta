@@ -255,29 +255,43 @@ class VentanaMovil:
                 return
             self._marcas.popitem(last=False)
 
-    def intentar(self, clave: str, peso: int = 1) -> float | None:
-        """`None` si caben `peso` intentos más (y los anota); si no, los segundos que faltan
-        para que quepan (sin anotar nada)."""
+    def espera(self, clave: str, peso: int = 1) -> float | None:
+        """`None` si caben `peso` intentos más; si no, los segundos que faltan para que quepan.
+        No anota nada (para comprobar varios cubos antes de gastar en ninguno, T-4.1)."""
         ahora = self.reloj()
         self._purgar(ahora)
         if peso > self.limite:
             return self.ventana
         marcas = self._marcas.get(clave)
         if marcas is None:
-            marcas = deque()
-        else:
-            while marcas and marcas[0] <= ahora - self.ventana:
-                marcas.popleft()
+            return None
+        while marcas and marcas[0] <= ahora - self.ventana:
+            marcas.popleft()
         exceso = len(marcas) + peso - self.limite
         if exceso > 0:
             # Cabrán cuando venzan las `exceso` marcas más viejas.
             return max(marcas[exceso - 1] + self.ventana - ahora, 0.001)
+        return None
+
+    def anotar(self, clave: str, peso: int = 1) -> None:
+        """Anota `peso` intentos sin comprobar (después de `espera`, sin `await` en medio)."""
+        ahora = self.reloj()
+        marcas = self._marcas.get(clave)
+        if marcas is None:
+            marcas = deque()
         marcas.extend([ahora] * peso)
         self._marcas[clave] = marcas
         self._marcas.move_to_end(clave)
         while len(self._marcas) > self.max_claves:
             self._marcas.popitem(last=False)
-        return None
+
+    def intentar(self, clave: str, peso: int = 1) -> float | None:
+        """`None` si caben `peso` intentos más (y los anota); si no, los segundos que faltan
+        para que quepan (sin anotar nada)."""
+        espera = self.espera(clave, peso)
+        if espera is None:
+            self.anotar(clave, peso)
+        return espera
 
 
 por_token = VentanaMovil(LIMITE_POR_TOKEN)

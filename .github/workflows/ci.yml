@@ -436,6 +436,9 @@ jobs:
     env:
       ENTORNO: desarrollo
       DATABASE_URL: postgresql+asyncpg://carta:carta_ci@localhost:5432/carta_api
+      # El límite por IP de `/admin` (600/min, T-4.1) lo agota la pasada sin credencial en medio
+      # minuto desde una sola IP; sólo se puede subir en desarrollo y pruebas (`Settings`).
+      LIMITE_ADMIN_POR_IP: "1000000"
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

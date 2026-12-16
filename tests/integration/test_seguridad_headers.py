@@ -5,6 +5,9 @@
   con la envoltura, `Cache-Control: no-store` y `Retry-After`.
 - El log de acceso nunca escribe el código de la mesa: toda ruta `/m/…` sale como
   `/m/<codigo>` (nota de T-2.4), tampoco en la traza de un 500.
+- T-4.1: las respuestas nuevas (413 del tope global, 429 de `/admin`, 403 de origen del
+  comensal) salen con la envoltura, `Cache-Control: no-store`, `X-Request-ID` y las mismas
+  cabeceras: sus middlewares van por dentro del de cabeceras y del de `X-Request-ID`.
 Los valores se comparan con literales.
 """
 
@@ -16,11 +19,14 @@ from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 
+from app.api.admin import limites as limites_admin
 from app.api.publico import limites
+from app.api.topes import TOPE_JSON_ADMIN
 from app.core.config import settings
 from app.core.peticion import ruta_para_log
 from app.db.models import Mesa
@@ -40,6 +46,7 @@ CABECERAS = {
     "referrer-policy": "strict-origin-when-cross-origin",
     "permissions-policy": "camera=(), microphone=(), geolocation=()",
 }
+A = "/api/v1/admin"
 CODIGO = "Zx9_secreto-de-la-mesa"  # 22 caracteres, como `token_urlsafe(16)`
 
 
@@ -204,3 +211,86 @@ async def test_la_traza_del_500_no_lleva_el_codigo(
             assert (await c.get(ruta)).status_code == 500
     assert any(r.name == "carta.errores" for r in caplog.records)
     _sin_codigo(caplog)
+
+
+# ---------------------------------------------------------------------------
+# T-4.1: 413 global, 429 de /admin y 403 de origen
+# ---------------------------------------------------------------------------
+
+
+def _con_cabeceras_de_seguridad(respuesta: httpx.Response) -> None:
+    _comprobar_sin_img(respuesta)
+    assert respuesta.headers.get("cache-control") == "no-store"
+    assert respuesta.headers.get("x-request-id")
+    error = respuesta.json()["error"]
+    assert error["request_id"] == respuesta.headers["x-request-id"]
+
+
+async def test_413_del_tope_por_ruta_lleva_las_cabeceras(cliente: AsyncClient) -> None:
+    """El 413 de `app.core.tope_cuerpo` (por `Content-Length`, sin leer) sale con la envoltura y
+    las cabeceras; los topes por ruta se prueban en `test_tope_cuerpo.py`."""
+
+    async def cuerpo() -> AsyncIterator[bytes]:
+        yield b"{}"
+
+    respuesta = await cliente.post(
+        f"{A}/restaurantes",
+        content=cuerpo(),
+        headers={"Content-Length": str(TOPE_JSON_ADMIN + 1), "Content-Type": "application/json"},
+    )
+    assert respuesta.status_code == 413
+    assert respuesta.json()["error"]["codigo"] == "ARCHIVO_EXCEDE_LIMITE"
+    assert respuesta.json()["error"]["detalles"] == {"max_bytes": TOPE_JSON_ADMIN}
+    _con_cabeceras_de_seguridad(respuesta)
+
+
+async def test_content_length_invalido_es_400(cliente: AsyncClient) -> None:
+    respuesta = await cliente.post(
+        f"{A}/restaurantes", content=b"{}", headers={"Content-Length": "dos"}
+    )
+    # httpx corrige la cabecera al mandar: se prueba la forma doble (dos `Content-Length`).
+    if respuesta.status_code != 400:
+        respuesta = await cliente.post(
+            f"{A}/restaurantes",
+            content=b"{}",
+            headers=[("Content-Length", "2"), ("Content-Length", "2")],
+        )
+    assert respuesta.status_code == 400, respuesta.text
+    assert respuesta.json()["error"]["codigo"] == "PAYLOAD_INVALIDO"
+
+
+async def test_los_topes_propios_siguen(cliente: AsyncClient) -> None:
+    """Por debajo del tope global, cada ruta conserva el suyo y su mensaje: el comensal 16 KB."""
+    respuesta = await cliente.patch(
+        "/api/v1/p/miembro", content=b"x" * (17 * 1024), headers={"Content-Type": "text/plain"}
+    )
+    assert respuesta.status_code == 413
+    assert respuesta.json()["error"]["mensaje"] == "El cuerpo pasa de 16 KB."
+
+
+async def test_429_de_admin_con_cabeceras(
+    cliente: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(limites_admin, "por_ip", limites.VentanaMovil(1))
+    primera = await cliente.get(f"{A}/restaurantes")
+    assert primera.status_code == 401
+    segunda = await cliente.get(f"{A}/restaurantes")
+    assert segunda.status_code == 429
+    assert segunda.json()["error"]["codigo"] == "DEMASIADAS_PETICIONES"
+    assert int(segunda.headers["retry-after"]) >= 1
+    _con_cabeceras_de_seguridad(segunda)
+
+
+async def test_403_de_origen_del_comensal_con_cabeceras(
+    cliente: AsyncClient, fabrica_restaurante, fabrica_mesa
+) -> None:
+    mesa = await fabrica_mesa(await fabrica_restaurante())
+    _, token = await entrar(cliente, mesa.codigo_publico)
+    assert token is not None
+    respuesta = await cliente.post(
+        "/api/v1/p/llamar-mesero",
+        headers={**con_token(token), "Sec-Fetch-Site": "cross-site"},
+    )
+    assert respuesta.status_code == 403
+    assert respuesta.json()["error"]["codigo"] == "ORIGEN_NO_PERMITIDO"
+    _con_cabeceras_de_seguridad(respuesta)

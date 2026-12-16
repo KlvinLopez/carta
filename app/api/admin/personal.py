@@ -3,7 +3,9 @@
 El restaurante sale de `{rid}` validado (`restaurante_del_operador`) y la persona por id de
 `personal_del_operador`: ajena = inexistente = 404 (regla dura 6, AC-15.3). El PIN entra en el
 cuerpo y no sale nunca: ni en las respuestas, ni en los errores (`manejar_validacion` no
-devuelve `input`), ni en el log. La lógica vive en `app.services.personal`, sin FastAPI.
+devuelve `input`), ni en el log. La lógica vive en `app.services.personal`, sin FastAPI. Alta y
+cambio de PIN cuentan además en `app.api.admin.limites.contar_pin` (10 por minuto y operador
+[supuesto], T-4.1).
 """
 
 from __future__ import annotations
@@ -14,6 +16,7 @@ from fastapi import APIRouter, Depends, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.admin.dependencias import no_encontrado, operador_actual, restaurante_del_operador
+from app.api.admin.limites import contar_pin
 from app.db import PersonalRestaurante, Restaurante, Usuario, get_db_session
 from app.schemas.comun import errores
 from app.schemas.personal import PersonalCambios, PersonalCrear, PersonalRespuesta, PinNuevo
@@ -53,6 +56,7 @@ async def crear_personal(
     datos: PersonalCrear,
     restaurante: Restaurante = Depends(restaurante_del_operador),
     sesion: AsyncSession = Depends(get_db_session),
+    _limite: None = Depends(contar_pin),
 ) -> PersonalRestaurante:
     """Alta con el PIN que elige el operador (4–6 dígitos); la respuesta no lo repite."""
     return await personal.crear_personal(sesion, restaurante.id, datos.nombre, datos.rol, datos.pin)
@@ -85,6 +89,7 @@ async def cambiar_pin(
     datos: PinNuevo,
     persona: PersonalRestaurante = Depends(personal_del_operador),
     sesion: AsyncSession = Depends(get_db_session),
+    _limite: None = Depends(contar_pin),
 ) -> Response:
     """Reasigna el PIN y revoca la sesión vigente. Sin cuerpo de respuesta."""
     await personal.reasignar_pin(sesion, persona.id, persona.restaurante_id, datos.pin)

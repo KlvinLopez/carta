@@ -1,8 +1,30 @@
 import { ErrorApi } from '../../compartido/http';
 
-/** Texto de un error de la API para mostrarlo al operador: el mensaje de la envoltura, nunca `detail`. */
+/** Cuánto esperar, en palabras, a partir de los segundos de `Retry-After` (T-4.1). */
+export function esperaEnPalabras(segundos: number): string {
+  if (segundos >= 6 * 3600) return 'Podrás volver a intentarlo mañana.';
+  if (segundos >= 3600) {
+    const horas = Math.round(segundos / 3600);
+    return `Podrás volver a intentarlo en ${horas === 1 ? 'una hora' : `unas ${horas} horas`}.`;
+  }
+  if (segundos >= 60) {
+    const minutos = Math.ceil(segundos / 60);
+    return `Podrás volver a intentarlo en ${minutos === 1 ? 'un minuto' : `${minutos} minutos`}.`;
+  }
+  const s = Math.max(1, Math.ceil(segundos));
+  return `Podrás volver a intentarlo en ${s === 1 ? 'un segundo' : `${s} segundos`}.`;
+}
+
+/**
+ * Texto de un error de la API para mostrarlo al operador: el mensaje de la envoltura, nunca `detail`.
+ * Un 429 (límite de `/admin` o cuota de importaciones, T-4.1) dice además cuánto esperar con su `Retry-After`.
+ */
 export function mensajeDe(error: unknown, porDefecto: string): string {
-  return error instanceof ErrorApi && error.message ? error.message : porDefecto;
+  if (!(error instanceof ErrorApi) || !error.message) return porDefecto;
+  if (error.estado === 429 && error.reintentarEn !== null && error.reintentarEn > 0) {
+    return `${error.message} ${esperaEnPalabras(error.reintentarEn)}`;
+  }
+  return error.message;
 }
 
 /** `true` si el error es un aborto de la petición (la pantalla se cerró): no hay nada que mostrar. */
@@ -36,7 +58,10 @@ export function tipoDeError(error: unknown): string | null {
 /** Largo en puntos de código (como `max_length` de Pydantic), no en unidades UTF-16 como `maxLength` del DOM. */
 export const largoEnPuntos = (texto: string): number => [...texto].length;
 
-/** El servidor no aplicó nada (503, 408 o la red cayó): el PIN tecleado sigue valiendo para reintentar. */
+/** El servidor no aplicó nada (503, 408, 429 o la red cayó): el PIN tecleado sigue valiendo para reintentar. */
 export function noSeAplico(error: unknown): boolean {
-  return error instanceof ErrorApi && (error.estado === 0 || error.estado === 503 || error.estado === 408);
+  return (
+    error instanceof ErrorApi &&
+    (error.estado === 0 || error.estado === 503 || error.estado === 408 || error.estado === 429)
+  );
 }

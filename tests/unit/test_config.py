@@ -5,10 +5,12 @@ import secrets
 import pytest
 from pydantic import ValidationError
 
-from app.core.config import SECRET_KEY_LONGITUD_MINIMA, Settings
+from app.core.config import SECRET_KEY_DISTINTOS_MINIMOS, SECRET_KEY_LONGITUD_MINIMA, Settings
 from tests.borde import SECRETO as SECRETO_DE_PRUEBAS_DEL_BORDE
 
-SECRETO_FUERTE = "x" * SECRET_KEY_LONGITUD_MINIMA
+# Al azar en cada corrida (como `openssl rand -base64 32`): ninguna cadena con forma de llave
+# en el repositorio (T-4.10) y con caracteres distintos de sobra (T-4.1).
+SECRETO_FUERTE = secrets.token_urlsafe(32)
 R2_COMPLETO = {
     "R2_ENDPOINT": "https://cuenta.r2.cloudflarestorage.com",
     "R2_ACCESS_KEY_ID": "id",
@@ -55,6 +57,11 @@ def test_secreto_de_ejemplo_se_acepta_en_desarrollo() -> None:
         "dev-secret-key",
         "corto",
         "y" * (SECRET_KEY_LONGITUD_MINIMA - 1),
+        # Largas pero triviales (T-4.1): menos de `SECRET_KEY_DISTINTOS_MINIMOS` caracteres
+        # distintos.
+        "a" * 64,
+        "ab" * 32,
+        "0123456789"[: SECRET_KEY_DISTINTOS_MINIMOS - 1] * 8,
         # La de .github/workflows/ci.yml es pública aunque mida más de 32.
         "clave-solo-para-ci-de-github-actions-sin-valor-real-0123456789",
     ],
@@ -354,3 +361,28 @@ def test_el_nuevo_vacio_equivale_a_ausente(entorno: str, valor: str) -> None:
     extra = {"SECRET_KEY": SECRETO_FUERTE, **R2_COMPLETO} if entorno != "pruebas" else {}
     s = crear(ENTORNO=entorno, SECRETO_DEL_BORDE_NUEVO=valor, **extra)
     assert s.SECRETO_DEL_BORDE_NUEVO is None
+
+
+@pytest.mark.parametrize("entorno", ["staging", "produccion"])
+def test_secret_key_por_caracteres_distintos(entorno: str) -> None:
+    """Con literales fijos (revisión A6): 32 caracteres con 9 distintos no arranca; con 10
+    exactos, sí. Valores triviales a propósito: no tienen forma de llave."""
+    nueve = ("abcdefghi" * 4)[:32]
+    diez = ("abcdefghij" * 4)[:32]
+    assert len(set(nueve)) == 9 and len(set(diez)) == 10
+    with pytest.raises(ValidationError, match="SECRET_KEY"):
+        crear(ENTORNO=entorno, SECRET_KEY=nueve, **R2_COMPLETO)
+    assert crear(ENTORNO=entorno, SECRET_KEY=diez, **R2_COMPLETO).SECRET_KEY == diez
+
+
+def test_el_limite_de_admin_por_ip_solo_se_cambia_en_desarrollo_y_pruebas() -> None:
+    """La prueba de contrato de la CI lo sube; en staging y producción rige 04_API_Spec §1.5."""
+    assert (
+        crear(ENTORNO="desarrollo", LIMITE_ADMIN_POR_IP=1_000_000).LIMITE_ADMIN_POR_IP == 1_000_000
+    )
+    with pytest.raises(ValidationError, match="LIMITE_ADMIN_POR_IP"):
+        crear(ENTORNO="staging", SECRET_KEY=SECRETO_FUERTE, LIMITE_ADMIN_POR_IP=601, **R2_COMPLETO)
+    assert (
+        crear(ENTORNO="produccion", SECRET_KEY=SECRETO_FUERTE, **R2_COMPLETO).LIMITE_ADMIN_POR_IP
+        == 600
+    )

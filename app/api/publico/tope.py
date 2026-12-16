@@ -10,6 +10,12 @@ Antes que nada, la petición cuenta en su cubo de `app.api.publico.limites` (T-2
 limitada recibe 429 sin que se lea ni se valide su cuerpo, y un JSON roto, un cuerpo de más o
 un 401 también cuentan. `RutaEntrar` cuenta siempre en el cubo de la IP (acuña identidades).
 
+Después del límite, toda escritura pasa la guarda de origen (`app.api.origen.comprobar_origen`,
+T-4.1, decisión de Calvin del 16 de diciembre): 403 `ORIGEN_NO_PERMITIDO` a un `POST`, `PUT`,
+`PATCH` o `DELETE` de otro sitio u origen, antes de leer el cuerpo. Los `POST` sin cuerpo
+(`/p/llamar-mesero`, `/p/orden/confirmar`, `/p/mesa/salir`, `/p/cuenta/*`) ya no dependen sólo
+de `SameSite=Lax`.
+
 Al responder, renueva el pase del comensal si `invitado_actual` lo pidió (T-3.12): vale para toda
 ruta del comensal, también el 304 del sondeo y la línea de avisos.
 """
@@ -21,6 +27,7 @@ from fastapi import Request, Response
 from fastapi.routing import APIRoute
 
 from app.api.admin.subidas import ruta_con_tope
+from app.api.origen import comprobar_origen
 from app.api.publico import limites
 from app.core.seguridad import renovar_pase
 
@@ -44,6 +51,7 @@ class RutaComensal(_RutaConTope):  # type: ignore[misc,valid-type]
 
         async def manejador(request: Request) -> Response:
             limites.contar(request, solo_ip=solo_ip)
+            comprobar_origen(request)
             respuesta = await con_tope(request)
             # Usar el pase lo renueva (T-3.12, AC-30.1): sólo si `invitado_actual` lo anotó.
             renovar_pase(request, respuesta)
