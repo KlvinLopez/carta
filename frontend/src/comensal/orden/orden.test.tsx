@@ -215,6 +215,23 @@ describe('confirmar', () => {
   });
 });
 
+// T-4.11 (revisión del PR): el aviso sale solo (`agregado-sale … forwards`, `visibility: hidden`) y el <p> seguía montado:
+// el segundo agregado no se veía. Cada éxito vuelve a montar el aviso.
+describe('aviso «Agregado a tu orden»', () => {
+  it('agregar el mismo platillo dos veces monta el aviso dos veces (nodo nuevo, role=status las dos)', async () => {
+    const { u } = await montarMesa(RUTA_A, { esperarMesa: false });
+    const boton = await screen.findByRole('button', { name: /^Agregar a mi orden/ });
+    await u.click(boton);
+    const primero = await screen.findByText('Agregado a tu orden');
+    expect(primero).toHaveAttribute('role', 'status');
+    await avanzar(3000); // ya salió (la animación de salida corre en el navegador; el nodo sigue)
+    await u.click(boton);
+    await waitFor(() => expect(screen.getByText('Agregado a tu orden')).not.toBe(primero));
+    expect(screen.getByText('Agregado a tu orden')).toHaveAttribute('role', 'status');
+    expect(primero.isConnected).toBe(false);
+  });
+});
+
 describe('rondas y estado de la mesa', () => {
   const fila = (estado: 'abierta' | 'atendida' | 'servida', n = 1) => ({ id: `00000000-0000-4000-8000-0000000c000${n}`, secuencia: n, estado, creada_en: '2026-11-30T20:15:00Z' });
 

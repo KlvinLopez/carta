@@ -10,7 +10,8 @@
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-path {
+/* Con la clase delante: un selector de elemento suelto sería global (CSS Modules no lo aísla) y punteaba todo `path` de la app. */
+.palomita path {
   stroke-dasharray: 1;
   stroke-dashoffset: 0;
 }
