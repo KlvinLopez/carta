@@ -47,7 +47,7 @@ Aquí se registran los criterios de aceptación que se comprueban **a mano** (no
 
 ## «El iPhone y el aparato autorizado» (AC-41.2, supuesto del ADR-019) — T-3.29
 
-**Pendiente, no ejecutado** (paso manual de Calvin; necesita T-3.27 a T-3.29 en staging). Con la app del personal **añadida a la pantalla de inicio** del iPhone: (1) abrir `/staff/<slug>`: debe verse el aviso «Este aparato no está autorizado» con un código y su QR, sin nombres ni teclado; (2) en el panel del dueño (T-3.28), aprobar el código con el nombre «iPhone de Calvin»: el iPhone debe pasar solo a la lista de nombres, en ≤ 10 s; (3) cerrar la app y volver a abrirla **desde el icono de la pantalla de inicio** (y también desde Safari): la autorización debe valer en las dos (supuesto del ADR-019: la cookie del aparato se comparte entre Safari y la app añadida; si no, el aparato pide un código por cada una); (4) dar de baja «iPhone de Calvin» desde el panel con la persona dentro: el teléfono debe volver al aviso en su siguiente petición o latido. Se anotan fecha, versión de iOS y qué pasó en cada paso, con las dos formas de abrir la app en el (3).
+**Pendiente, no ejecutado** (paso manual de Calvin; necesita T-3.27 a T-3.29 en staging). La noche del 15 de diciembre Calvin autorizó un aparato y entró con su PIN durante la «Mesa real de punta a punta»; según él (16 de diciembre), no hizo los pasos de abrir la app desde el icono de la pantalla de inicio ni de dar de baja el aparato con la persona dentro: siguen pendientes. Con la app del personal **añadida a la pantalla de inicio** del iPhone: (1) abrir `/staff/<slug>`: debe verse el aviso «Este aparato no está autorizado» con un código y su QR, sin nombres ni teclado; (2) en el panel del dueño (T-3.28), aprobar el código con el nombre «iPhone de Calvin»: el iPhone debe pasar solo a la lista de nombres, en ≤ 10 s; (3) cerrar la app y volver a abrirla **desde el icono de la pantalla de inicio** (y también desde Safari): la autorización debe valer en las dos (supuesto del ADR-019: la cookie del aparato se comparte entre Safari y la app añadida; si no, el aparato pide un código por cada una); (4) dar de baja «iPhone de Calvin» desde el panel con la persona dentro: el teléfono debe volver al aviso en su siguiente petición o latido. Se anotan fecha, versión de iOS y qué pasó en cada paso, con las dos formas de abrir la app en el (3).
 
 ## «Mesa real de punta a punta» — T-3.18
 
@@ -61,8 +61,8 @@ Aquí se registran los criterios de aceptación que se comprueban **a mano** (no
 |---|---|
 | Fecha | 15 de diciembre de 2026, de las 06:11 a las 06:32 UTC: tres vueltas completas del ciclo en la misma mesa |
 | Quién lo hizo | Calvin |
-| Aparato del mesero autorizado (nombre en el panel) | Autorizado a las 04:49 UTC; el nombre que le puso no quedó anotado |
-| Comensales y aparatos | Dos comensales en la primera vuelta (dos entradas, dos cuentas, dos pagos); qué teléfonos y navegadores usó, sin anotar |
+| Aparato del mesero autorizado (nombre en el panel) | Autorizado a las 04:49 UTC; el nombre que le puso no quedó anotado (Calvin no lo dio al preguntárselo el 16 de diciembre) |
+| Comensales y aparatos | Dos comensales en la primera vuelta (dos entradas, dos cuentas, dos pagos). Teléfonos, según Calvin el 16 de diciembre: un iPhone 16 Pro Max con Safari y un Samsung Galaxy A16; cuál hizo de mesero y el navegador del Samsung, sin anotar |
 | Hora del paso 1 (escaneo) | 06:11:51 y 06:13:10 |
 | Hora del paso 2 (ronda) | Confirmada a las 06:16:07 (la última de tres confirmaciones: una se deshizo y se repitió), atendida a las 06:16:40 y servida a las 06:17:30 |
 | Hora del paso 3 (cuentas cerradas por cada comensal) | 06:19:14 y 06:19:21; un cambio de propina a las 06:19:24; «Ya pagué» a las 06:19:27 y 06:19:40 |
