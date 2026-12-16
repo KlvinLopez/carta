@@ -39,6 +39,7 @@ uv run uvicorn app.main:app --reload --port 8000
 uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run pytest -q
 uv run python scripts/verificar_trazabilidad.py --tarea T-x.y --estricto   # criterio → prueba
 uv run python scripts/railway.py estado    # staging en Railway: servicios, rama, último despliegue (skill /railway)
+uv run python scripts/probar_contrato.py   # schemathesis contra la API viva sobre la semilla (job contrato-api); una respuesta nueva se declara con errores(...): 04 §11, fila T-4.9
 
 # Frontend (desde T-0.5)
 npm --prefix frontend run sincronizar     # contrato y tipos desde el backend, sin servidor (la CI falla si cambian)
