@@ -122,6 +122,13 @@ Cada conexión sale de `motor_pruebas.connect()` (dos conexiones asyncpg distint
 
 **Analítica después de la respuesta:** una escritura «que nunca debe tumbar la ruta» (analítica, `rollback()` en su `except`) va **después** de leer todo lo que la respuesta necesita de las filas ORM; si no, al fallar expira lo cargado y la ruta da 500 `MissingGreenlet` (regla 21). Pruébalo con un error real de la base (un valor que no cabe en la columna), no sólo con una excepción de Python: `test_si_la_base_rechaza_el_scan_entrar_responde_200_y_el_miembro_queda`.
 
+## 3a'''. Límites de `/admin`, aislamiento y `Settings` de staging (T-4.1)
+
+- `app.api.admin.limites` (por IP, escrituras por operador, PIN) también se vacía en la fixture autouse de `conftest`; un límite chico se prueba igual: `monkeypatch.setattr(limites_admin, "escrituras_por_operador", VentanaMovil(2))`. Una prueba que crea más de `MAX_RESTAURANTES_POR_CUENTA` restaurantes con la **misma** cuenta sube el tope con `monkeypatch.setattr(settings, ...)`.
+- Aislamiento: no fijes el código del 404 (los hay de dominio, `SESION_NO_ENCONTRADA`): compara la respuesta con ids de otro restaurante contra la de ids inexistentes y exige 404 (`tests/integration/test_aislamiento.py`). Una ruta nueva entra sola; si no tiene id, va a `SIN_ID` con su motivo.
+- `Settings(ENTORNO="staging", ...)` en una prueba: `SECRET_KEY=secrets.token_urlsafe(32)`, nunca `"x" * 40` (pide 32 caracteres y 10 distintos, y ninguna cadena con forma de llave entra al repositorio).
+- Antes de escribir un archivo de pruebas que el brief manda «ampliar», `ls` primero: `Write` sobre uno que existe lo sustituye entero.
+
 ## 3b. Rutas crudas (`..`, `%ZZ`, `%2F`)
 
 httpx normaliza la URL antes de enviarla (`/assets/../x` llega como `/x`, `/..` como `/`), así que un *path traversal* o un escape inválido no se pueden probar con `cliente.get(...)`. Llama a la aplicación con un `scope` ASGI escrito a mano (`_llamar_crudo` en `tests/integration/test_estaticos.py`): `asgi.spec_version = "2.4"` y un `receive` que devuelva `http.request` y después `http.disconnect`, o `FileResponse` se queda esperando la desconexión hasta el `timeout`.
