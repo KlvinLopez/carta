@@ -70,3 +70,31 @@ describe('Boton · indicador de espera y enlaces', () => {
     expect(screen.getByRole('link')).toHaveClass('boton', 'fantasma', 'ancho');
   });
 });
+
+describe('Boton · conservarFoco (T-4.11)', () => {
+  it('ocupado no llama a onClick y conserva el foco; sin cargando sí llama', async () => {
+    const u = userEvent.setup();
+    const alTocar = vi.fn();
+    const { rerender } = render(
+      <Boton cargando conservarFoco onClick={alTocar}>
+        Atender
+      </Boton>,
+    );
+    const boton = screen.getByRole('button', { name: 'Atender' });
+    boton.focus();
+    await u.click(boton);
+    expect(alTocar).not.toHaveBeenCalled();
+    expect(boton).not.toBeDisabled();
+    expect(boton).toHaveAttribute('aria-disabled', 'true');
+    expect(document.activeElement).toBe(boton);
+
+    rerender(
+      <Boton conservarFoco onClick={alTocar}>
+        Atender
+      </Boton>,
+    );
+    expect(screen.getByRole('button', { name: 'Atender' })).not.toHaveAttribute('aria-disabled');
+    await u.click(screen.getByRole('button', { name: 'Atender' }));
+    expect(alTocar).toHaveBeenCalledTimes(1);
+  });
+});

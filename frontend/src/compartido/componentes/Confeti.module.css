@@ -1,0 +1,100 @@
+/* Hasta 1.7 s: la única celebración del producto (regla 15). Sólo `transform` y `opacity` (regla 19). */
+.confeti {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  overflow: hidden;
+  pointer-events: none;
+}
+.pieza {
+  position: absolute;
+  top: -12px;
+  left: calc(50% + var(--x) + var(--cx));
+  width: 8px;
+  height: 14px;
+  border-radius: 2px;
+  opacity: 0;
+  animation: cae 1.7s cubic-bezier(0.3, 0.6, 0.4, 1) forwards;
+  will-change: transform, opacity;
+}
+.pieza[data-c='0'] {
+  background: var(--vino);
+  --giro: 540deg;
+  --cx: -3vw;
+  --caida: 72vh;
+  animation-delay: 0ms;
+  animation-duration: 1.7s;
+}
+.pieza[data-c='1'] {
+  background: var(--dorado);
+  --giro: -480deg;
+  --cx: 4vw;
+  --caida: 60vh;
+  animation-delay: 80ms;
+  animation-duration: 1.5s;
+}
+.pieza[data-c='2'] {
+  background: var(--vino-claro);
+  --giro: 420deg;
+  --cx: -6vw;
+  --caida: 82vh;
+  animation-delay: 30ms;
+  animation-duration: 1.7s;
+}
+.pieza[data-c='3'] {
+  background: #d4a017;
+  --giro: -600deg;
+  --cx: 7vw;
+  --caida: 66vh;
+  animation-delay: 120ms;
+  animation-duration: 1.6s;
+}
+.pieza[data-c='4'] {
+  background: var(--exito);
+  --giro: 360deg;
+  --cx: 1vw;
+  --caida: 78vh;
+  animation-delay: 60ms;
+  animation-duration: 1.7s;
+}
+.pieza[data-c='5'] {
+  background: var(--crema-alta);
+  --giro: -520deg;
+  --cx: -1vw;
+  --caida: 56vh;
+  animation-delay: 100ms;
+  animation-duration: 1.4s;
+}
+.pieza[data-x='0'] {
+  --x: -42vw;
+  --dx: 14vw;
+}
+.pieza[data-x='1'] {
+  --x: -21vw;
+  --dx: -8vw;
+}
+.pieza[data-x='2'] {
+  --x: 0vw;
+  --dx: 6vw;
+}
+.pieza[data-x='3'] {
+  --x: 21vw;
+  --dx: -12vw;
+}
+.pieza[data-x='4'] {
+  --x: 42vw;
+  --dx: -14vw;
+}
+@keyframes cae {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotate(0);
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--dx), var(--caida), 0) rotate(var(--giro));
+  }
+}

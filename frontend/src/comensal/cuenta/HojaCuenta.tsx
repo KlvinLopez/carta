@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 
-import { Boton, HojaInferior } from '../../compartido/componentes';
+import { Boton, HojaInferior, Palomita } from '../../compartido/componentes';
 import estilos from './Cuenta.module.css';
 import { pesosDeCentavos } from './formato';
 import { calcularPropina, eleccionInicial, PORCENTAJES_RAPIDOS, type AlmacenPropina, type EleccionPropina } from './propina';
@@ -253,6 +253,7 @@ function CuentaCerrada({ cuenta, controlador }: { cuenta: CuentaComensal; contro
         <Totales consumo={cuenta.consumo_centavos} propina={cuenta.propina_centavos ?? null} />
         {validado && (
           <p className={estilos.exito} role="status">
+            <Palomita />
             {cuenta.pago_validado?.por.nombre ? `${cuenta.pago_validado.por.nombre} validó tu pago.` : 'Tu pago está validado.'} ¡Gracias!
           </p>
         )}

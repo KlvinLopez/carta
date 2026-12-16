@@ -20,7 +20,7 @@ La interfaz es el marco; la comida es el arte. Calidez de comedor fino con preci
 | `--carbon-suave` | `#5B4A3D` | Texto secundario, etiquetas |
 | `--radio` | `20px` mínimo; botones `9999px` | Todo contenedor |
 | `--sombra` | `0 20px 40px rgba(29, 28, 23, 0.06)` | Sombra cálida, tintada |
-| `--resorte` / `--resorte-suave` | rigidez 300, amortiguación 20; hoy `cubic-bezier(0.22, 1.4, 0.36, 1)` y `cubic-bezier(0.22, 1.2, 0.36, 1)` (T-4.11 los pasa a `linear()`) | Toda animación de entrada y de toque. Sin librerías de animación (§Movimiento) |
+| `--resorte` / `--resorte-suave` | rigidez 300, amortiguación 20, como `linear()` generado por `frontend/scripts/resorte.mjs` (T-4.11; el Bézier `cubic-bezier(0.22, 1.4, 0.36, 1)` / `(0.22, 1.2, 0.36, 1)` queda de respaldo con `@supports not`) | Toda animación de entrada y de toque. Sin librerías de animación (§Movimiento) |
 
 ## Tipografía
 
@@ -70,6 +70,14 @@ Las cifras salen del prototipo (`prototipo/Prototipo Carta.html` líneas 37–41
     - nada se comunica únicamente con movimiento.
 22. **Bucles infinitos** sólo para dos casos: lo que pide atención (la llamada al mesero) y lo que espera (cargando). Nunca en un control que se toca. El clic de Playwright espera a que el elemento esté quieto, y un `transform` infinito lo cuelga. Los guiones de `frontend/scripts/` abren el navegador con `reducedMotion: 'reduce'`, salvo el que graba el movimiento.
 
+### Cómo se escribe (lecciones de T-4.11)
+
+- **Componentes, no CSS suelto:** `Rebota`, `Rotulo`, `Palomita`, `Sacudida` y `Celebracion` (`compartido/componentes/`). Animan sólo ante un **cambio** (`useCambios`), nunca al pintar por primera vez ni al reabrir una hoja. Algo que se desmonta y vuelve (la barra «Mi orden» no existe en el detalle) recibe una `memoria` desde arriba.
+- **Un cambio de rótulo es el mismo botón con otro texto.** Dos botones que se alternan en el JSX son dos montajes y no animan; si el botón conserva el foco, pásalo a donde el cambio se anuncia (`data-alterna`).
+- **Sin estilos en línea ni azar:** el confeti varía por `data-*` y clases (6 colores × 5 salidas), de modo que dos corridas se ven igual.
+- **`capturas-movimiento.mjs` es la prueba de verdad** (jsdom no anima): corre con la CPU a 1/4 y cuenta una tarea larga sólo si se traslapa con la animación ya en marcha. Una animación nueva entra a su lista y a `PROPIEDADES_OK` sólo si mueve `transform` u `opacity`. `movimiento.test.ts` vigila los `.css` (layout en `@keyframes`, > 300 ms, bucles).
+- **Dentro de un control se anima el control o nada:** un bucle en un hijo decorativo (`::after` del anillo, el punto de la onda) está bien; en el control mismo, no (regla 22).
+
 ### Catálogo
 
 | Microinteracción | Dónde | Cómo | Fuente | Estado |
@@ -77,16 +85,16 @@ Las cifras salen del prototipo (`prototipo/Prototipo Carta.html` líneas 37–41
 | Toque que se hunde | `Boton`, `Chip`, `Tarjeta`, cerrar de `HojaInferior` | `:active` → `scale(0.96)`, 120 ms, `--resorte` | prototipo `pressFx` | Existe |
 | Pantalla que entra | `.pantalla` | escala 0.96 → 1 y opacidad 0 → 1, 250 ms (`pantalla-entra`) | prototipo `screenIn` | Existe |
 | Hoja que sube | `HojaInferior` | `sube` 320 ms | prototipo `sheetUp` | Existe |
-| Esqueleto con brillo | entrada, menú, platillo | `brillo` | prototipo `shimmerMove` | Existe. Falta el paso del esqueleto al contenido con un fundido de 200 ms |
-| Número que rebota | barra «Mi orden · N · $», «N de M listos», número de ronda | `popIn` 380 ms, `cubic-bezier(0.22, 1.6, 0.36, 1)`, al cambiar el valor | prototipo `pop-in`, video «Number pop-in» | Falta |
-| Palomita de éxito | «Confirmar mi orden», «validó tu pago», «Sí, cobré» | trazo SVG con `stroke-dashoffset`, 300 ms | video «Success check» | Falta |
-| Sacudida de error | PIN incorrecto, código de aparato inválido | `translateX` ±6 px, 3 ciclos, ≤ 300 ms; con movimiento reducido sólo texto y color | video «Error state shake» | Falta |
-| Cambio de rótulo | «Confirmar mi orden» ↔ «Deshacer confirmación»; «Atender» → «Servida» | fundido cruzado con 4 px de desplazamiento vertical, 200 ms | video «Text state swaps» | Falta |
-| Aviso «Agregado a tu orden» | detalle del platillo | entra con resorte y sale en 150 ms | video «Toast» | Revisar el actual |
-| Celebración | ronda «Servida» y «<nombre> validó tu pago» | confeti CSS, ≤ 34 piezas en los colores de la marca, una vez por hito; nunca en el personal ni con movimiento reducido. El prototipo también lo lanza cuando «el mesero viene», pero ese estado no existe en la v1 | prototipo `Confetti` | Falta |
-| Anillo que late | junto a «Mesero avisado · otra llamada en N s», no sobre el botón | `ringPulse` 1.3 s mientras corre la espera (regla 22) | prototipo `ringPulse` | Falta |
-| Alerta de mesa | punto de estado de la mesa con llamada, lista del personal | `ripple` 1.2 s, sólo en esa mesa | prototipo `ripple` | Revisar contra `latir` |
-| «En preparación» | ronda en cocina, vista del comensal | brillo indeterminado. Sin porcentaje ni barra que «avanza»: no hay dato de avance real | prototipo `cookFill`, ajustado | Falta |
+| Esqueleto con brillo | entrada, menú, platillo | `brillo` | prototipo `shimmerMove` | Existe. T-4.11: el paso del esqueleto al contenido es un fundido de 200 ms (`<Pantalla llega>`, Menú y Bienvenida) |
+| Número que rebota | barra «Mi orden · N · $», «N de M listos», número de ronda | `popIn` **300 ms** (el prototipo dice 380: la regla 15 manda), `cubic-bezier(0.22, 1.6, 0.36, 1)`, al cambiar el valor. `compartido/componentes/Rebota` | prototipo `pop-in`, video «Number pop-in» | Hecha (T-4.11); en la barra «Mi orden» y «N de M listos» |
+| Palomita de éxito | «Confirmar mi orden», «validó tu pago», «Sí, cobré» | trazo SVG con `stroke-dashoffset`, 300 ms (`Palomita`) | video «Success check» | Hecha (T-4.11): «Tu orden está confirmada», «validó tu pago», «Pagada» del personal (sólo al cambiar) |
+| Sacudida de error | PIN incorrecto, código de aparato inválido | `translateX` ±6 px, 3 ciclos, ≤ 300 ms; con movimiento reducido sólo texto y color (`Sacudida`) | video «Error state shake» | Hecha (T-4.11) en el PIN del personal; el código de aparato lo escribe el dueño en el panel y queda para cuando se toque ese panel |
+| Cambio de rótulo | «Confirmar mi orden» ↔ «Deshacer confirmación»; «Atender» → «Servida» | entra con fundido y 4 px de desplazamiento vertical, 200 ms (`Rotulo`; el mismo botón con otro texto: dos botones distintos que se alternan no animan) | video «Text state swaps» | Hecha (T-4.11), sin la salida del rótulo viejo |
+| Aviso «Agregado a tu orden» | detalle del platillo | entra con resorte y sale en 150 ms, a los 2.2 s | video «Toast» | Hecha (T-4.11) |
+| Celebración | ronda «Servida» y «<nombre> validó tu pago» | confeti CSS, ≤ 34 piezas en los colores de la marca, una vez por hito; nunca en el personal ni con movimiento reducido. El prototipo también lo lanza cuando «el mesero viene», pero ese estado no existe en la v1. `Celebracion` sólo celebra lo que llega **después** de que la pantalla tuvo datos | prototipo `Confetti` | Hecha (T-4.11) |
+| Anillo que late | junto a «Mesero avisado · otra llamada en N s», no sobre el botón | `ringPulse` 1.3 s mientras corre la espera (regla 22) | prototipo `ringPulse` | Hecha (T-4.11) |
+| Alerta de mesa | punto de estado de la mesa con llamada, lista del personal | `ripple` 1.2 s, sólo en un punto de esa mesa: la tarjeta que se toca no lleva bucle (T-4.11 quitó `latir`) | prototipo `ripple` | Hecha (T-4.11) |
+| «En preparación» | ronda en cocina, vista del comensal | brillo indeterminado. Sin porcentaje ni barra que «avanza»: no hay dato de avance real | prototipo `cookFill`, ajustado | Hecha (T-4.11) |
 
 Fuera de la v1: `floaty` y la retícula del escáner (`reticlePulse`), porque son del 3D y de un escáner propio (ADR-011), y el punto que late en las mesas «Activa» (regla 17).
 

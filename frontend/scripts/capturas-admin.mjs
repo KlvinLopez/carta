@@ -72,7 +72,7 @@ const origen = `http://127.0.0.1:${servidor.httpServer.address().port}`;
 const navegador = await chromium.launch();
 try {
   for (const [nombre, ancho, alto] of [['movil', 375, 667], ['escritorio', 1440, 900]]) {
-    const ctx = await navegador.newContext({ viewport: { width: ancho, height: alto }, deviceScaleFactor: 2 });
+    const ctx = await navegador.newContext({ reducedMotion: 'reduce', viewport: { width: ancho, height: alto }, deviceScaleFactor: 2 });
     const p = await ctx.newPage();
     p.on('console', (m) => m.type() === 'error' && console.error('consola:', m.text()));
     const guardar = (que, completa = false) => p.screenshot({ path: join(salida, `${nombre}-${que}.png`), fullPage: completa });

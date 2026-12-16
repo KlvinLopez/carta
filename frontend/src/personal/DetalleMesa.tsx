@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
-import { Avatar, Boton, Chip, HojaInferior, Tarjeta } from '../compartido/componentes';
+import { Avatar, Boton, Chip, HojaInferior, Rotulo, Tarjeta, useEnfriamientoTrasCambio } from '../compartido/componentes';
 import { ErrorApi } from '../compartido/http';
 import { Cargando } from '../compartido/pantalla/Cargando';
 import { ETIQUETA_ESTADO, estadoVisual, estatusDe, hayRecordatorio, minutosDesde, textoMinutos } from './estado';
@@ -575,11 +575,17 @@ interface PropsComanda {
 }
 
 function Comanda({ comanda, ahora, haciendo, servicio, puedeCancelar, onAccion, onCancelar }: PropsComanda) {
+  // «Atender» y «Servida» comparten botón y lugar: un toque que llega justo después del cambio no ejecuta la acción contraria.
+  const enfriando = useEnfriamientoTrasCambio(comanda.estado);
   return (
     <Tarjeta className={estilos.comanda} aria-label={`Comanda ${comanda.secuencia}`}>
       <div className={estilos.comandaCabeza}>
         <strong>Comanda {comanda.secuencia}</strong>
         <Chip tono={comanda.estado === 'abierta' ? 'vino' : comanda.estado === 'atendida' ? 'dorado' : 'neutro'}>{ETIQUETA_COMANDA[comanda.estado]}</Chip>
+        {/* El paso de «Nueva» a «En cocina» a «Servida» se anuncia (un cambio en una región viva; no al montarse). */}
+        <span className={estilos.soloLectores} role="status">
+          Comanda {comanda.secuencia}: {ETIQUETA_COMANDA[comanda.estado]}
+        </span>
       </div>
       <span className={estilos.nota}>
         {textoMinutos(minutosDesde(comanda.creada_en, ahora))}
@@ -607,14 +613,19 @@ function Comanda({ comanda, ahora, haciendo, servicio, puedeCancelar, onAccion, 
         </div>
       ))}
       <span className={estilos.total}>Total estimado {dinero(comanda.total_estimado)}</span>
-      {comanda.estado === 'abierta' && (
-        <Boton ancho cargando={haciendo.has(comanda.id)} onClick={() => void onAccion(comanda.id, () => servicio.atenderComanda(comanda.id))}>
-          Atender
-        </Boton>
-      )}
-      {comanda.estado === 'atendida' && (
-        <Boton ancho variante="secundario" cargando={haciendo.has(comanda.id)} onClick={() => void onAccion(comanda.id, () => servicio.servirComanda(comanda.id))}>
-          Servida
+      {/* El mismo botón con otro rótulo («Atender» → «Servida»): el cambio de estado se ve sin que la pantalla se mueva. */}
+      {(comanda.estado === 'abierta' || comanda.estado === 'atendida') && (
+        <Boton
+          ancho
+          variante={comanda.estado === 'abierta' ? 'primario' : 'secundario'}
+          cargando={haciendo.has(comanda.id)}
+          conservarFoco
+          onClick={() => {
+            if (enfriando()) return;
+            void onAccion(comanda.id, () => (comanda.estado === 'abierta' ? servicio.atenderComanda(comanda.id) : servicio.servirComanda(comanda.id)));
+          }}
+        >
+          <Rotulo>{comanda.estado === 'abierta' ? 'Atender' : 'Servida'}</Rotulo>
         </Boton>
       )}
     </Tarjeta>
