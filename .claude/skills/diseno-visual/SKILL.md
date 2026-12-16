@@ -20,7 +20,7 @@ La interfaz es el marco; la comida es el arte. Calidez de comedor fino con preci
 | `--carbon-suave` | `#5B4A3D` | Texto secundario, etiquetas |
 | `--radio` | `20px` mínimo; botones `9999px` | Todo contenedor |
 | `--sombra` | `0 20px 40px rgba(29, 28, 23, 0.06)` | Sombra cálida, tintada |
-| `--resorte` | rigidez 300, amortiguación 20 | Animaciones (p. ej. `cubic-bezier(.2,.9,.3,1.2)` o Framer Motion `spring`) |
+| `--resorte` / `--resorte-suave` | rigidez 300, amortiguación 20; hoy `cubic-bezier(0.22, 1.4, 0.36, 1)` y `cubic-bezier(0.22, 1.2, 0.36, 1)` (T-4.11 los pasa a `linear()`) | Toda animación de entrada y de toque. Sin librerías de animación (§Movimiento) |
 
 ## Tipografía
 
@@ -45,6 +45,51 @@ La interfaz es el marco; la comida es el arte. Calidez de comedor fino con preci
 13. **Hojas y foco:** al abrir, foco al diálogo sólo si no está ya dentro (deps `[abierta]`, nunca la lambda `onCerrar`); el resto de la página `inert`; Tab circula dentro; al cerrar el foco vuelve al disparador. `HojaInferior` ya lo hace: no reimplementes hojas.
 14. **Dentro de una `Tarjeta` tocable** sí pueden ir chips o botones (es un `div role="button"`, no un `<button>`), pero un clic que nace en el control anidado no dispara la tarjeta. Nunca anides `<button>` dentro de `<button>`.
 
+## Movimiento
+
+Las cifras salen del prototipo (`prototipo/Prototipo Carta.html` líneas 37–41 y `prototipo/js/shared.jsx`). La maestra comparó el 15 de diciembre de 2026 el prototipo con `frontend/src/` y con tres videos de microinteracciones y principios de animación (`docs/research/2026-12-15-herramientas-y-stack.md`). La tarea que lo aplica es T-4.11.
+
+### Reglas
+
+15. **Duración.** En la interfaz, nada pasa de 300 ms:
+    - el toque, 120 ms;
+    - la pantalla que entra, 250 ms;
+    - la hoja que sube, 320 ms (la única excepción).
+    Lo que sale va más rápido que lo que entra. La celebración (confeti) dura hasta 1.7 s, pero sólo una vez por hito y nunca tapa un control.
+16. **Respuesta en menos de 400 ms.** Todo toque se ve de inmediato (`:active` con escala 0.96), aunque el servidor no haya contestado. La espera se dice con el estado de carga, no con una animación más larga.
+17. **Menos movimiento donde más se usa.**
+    - El personal toca la misma pantalla cientos de veces por turno. Lleva el toque, el cambio de estado y la alerta, nada más.
+    - El comensal usa la app una vez por visita. Ahí caben el número que rebota, la palomita y la celebración en los hitos.
+    - El panel del dueño se queda en lo compartido.
+18. **Una cosa a la vez.** Una sola animación llama la vista en cada pantalla. Dos elementos que rebotan juntos se anulan.
+19. **Sólo `transform` y `opacity`**, más `filter` con medida. Nunca animes `width`, `height`, `top` ni `left`: mueven el layout y bajan de 60 fps en un Android de gama media. Una barra de avance se anima con `transform: scaleX()`.
+20. **Sin JS de animación.** Se hace con `@keyframes`, `transition`, `@starting-style` y los tokens `--resorte`. No uses Motion, framer-motion, GSAP, Lottie ni Rive: cuestan bundle (250 KB) y el CSS cubre todo el catálogo. `<ViewTransition>` de React 19 queda para la siguiente fase.
+21. **`prefers-reduced-motion`.** `base.css` ya deja toda animación en 1 ms. Además:
+    - con esa preferencia el confeti no se monta;
+    - un error no se dice sólo con la sacudida, también con texto y color;
+    - nada se comunica únicamente con movimiento.
+22. **Bucles infinitos** sólo para dos casos: lo que pide atención (la llamada al mesero) y lo que espera (cargando). Nunca en un control que se toca. El clic de Playwright espera a que el elemento esté quieto, y un `transform` infinito lo cuelga. Los guiones de `frontend/scripts/` abren el navegador con `reducedMotion: 'reduce'`, salvo el que graba el movimiento.
+
+### Catálogo
+
+| Microinteracción | Dónde | Cómo | Fuente | Estado |
+|---|---|---|---|---|
+| Toque que se hunde | `Boton`, `Chip`, `Tarjeta`, cerrar de `HojaInferior` | `:active` → `scale(0.96)`, 120 ms, `--resorte` | prototipo `pressFx` | Existe |
+| Pantalla que entra | `.pantalla` | escala 0.96 → 1 y opacidad 0 → 1, 250 ms (`pantalla-entra`) | prototipo `screenIn` | Existe |
+| Hoja que sube | `HojaInferior` | `sube` 320 ms | prototipo `sheetUp` | Existe |
+| Esqueleto con brillo | entrada, menú, platillo | `brillo` | prototipo `shimmerMove` | Existe. Falta el paso del esqueleto al contenido con un fundido de 200 ms |
+| Número que rebota | barra «Mi orden · N · $», «N de M listos», número de ronda | `popIn` 380 ms, `cubic-bezier(0.22, 1.6, 0.36, 1)`, al cambiar el valor | prototipo `pop-in`, video «Number pop-in» | Falta |
+| Palomita de éxito | «Confirmar mi orden», «validó tu pago», «Sí, cobré» | trazo SVG con `stroke-dashoffset`, 300 ms | video «Success check» | Falta |
+| Sacudida de error | PIN incorrecto, código de aparato inválido | `translateX` ±6 px, 3 ciclos, ≤ 300 ms; con movimiento reducido sólo texto y color | video «Error state shake» | Falta |
+| Cambio de rótulo | «Confirmar mi orden» ↔ «Deshacer confirmación»; «Atender» → «Servida» | fundido cruzado con 4 px de desplazamiento vertical, 200 ms | video «Text state swaps» | Falta |
+| Aviso «Agregado a tu orden» | detalle del platillo | entra con resorte y sale en 150 ms | video «Toast» | Revisar el actual |
+| Celebración | ronda «Servida» y «<nombre> validó tu pago» | confeti CSS, ≤ 34 piezas en los colores de la marca, una vez por hito; nunca en el personal ni con movimiento reducido. El prototipo también lo lanza cuando «el mesero viene», pero ese estado no existe en la v1 | prototipo `Confetti` | Falta |
+| Anillo que late | junto a «Mesero avisado · otra llamada en N s», no sobre el botón | `ringPulse` 1.3 s mientras corre la espera (regla 22) | prototipo `ringPulse` | Falta |
+| Alerta de mesa | punto de estado de la mesa con llamada, lista del personal | `ripple` 1.2 s, sólo en esa mesa | prototipo `ripple` | Revisar contra `latir` |
+| «En preparación» | ronda en cocina, vista del comensal | brillo indeterminado. Sin porcentaje ni barra que «avanza»: no hay dato de avance real | prototipo `cookFill`, ajustado | Falta |
+
+Fuera de la v1: `floaty` y la retícula del escáner (`reticlePulse`), porque son del 3D y de un escáner propio (ADR-011), y el punto que late en las mesas «Activa» (regla 17).
+
 ## Checklist antes de dar por terminada una pantalla
 
 - [ ] Fondo `--crema`; ningún `#000` ni `#fff` como fondo de página
@@ -56,6 +101,7 @@ La interfaz es el marco; la comida es el arte. Calidez de comedor fino con preci
 - [ ] Radios ≥ 20 px; botones píldora
 - [ ] Sombra cálida, no negra
 - [ ] Estados vacío, cargando y error
+- [ ] Movimiento: ≤ 300 ms, sólo `transform`/`opacity`, ningún bucle en un control que se toca y la pantalla probada con `prefers-reduced-motion: reduce` (§Movimiento)
 - [ ] Probada a 390 px de ancho; áreas táctiles ≥ 44 px
 - [ ] Contraste AA verificado (`axe` o Lighthouse accesibilidad ≥ 90)
 - [ ] Captura de pantalla adjunta al PR
