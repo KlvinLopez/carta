@@ -32,7 +32,14 @@ def origen_de(request: Request) -> analitica.Origen:
     )
 
 
-@router.post("/eventos", status_code=status.HTTP_202_ACCEPTED, responses=errores(401))
+# `response_class=Response`: el 202 no lleva cuerpo ni `Content-Type`; sin esto el contrato lo
+# publicaba como `application/json` y `schemathesis` (T-4.9) lo marcaba.
+@router.post(
+    "/eventos",
+    status_code=status.HTTP_202_ACCEPTED,
+    response_class=Response,
+    responses=errores(401),
+)
 async def eventos(
     cuerpo: EventosLote,
     request: Request,

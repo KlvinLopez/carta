@@ -46,6 +46,9 @@ dev = [
     "zxing-cpp==3.2.2",
     # Escáner de secretos de la CI (scripts/escanear_secretos.py, T-4.10): fijado y con hash en uv.lock.
     "detect-secrets==1.5.0",
+    # Pruebas de contrato contra /openapi.json con la API viva (scripts/probar_contrato.py, T-4.9).
+    # MIT; trae hypothesis (MPL-2.0, sólo desarrollo: la imagen no instala el grupo dev).
+    "schemathesis==4.36.2",
 ]
 
 [tool.hatch.build.targets.wheel]
