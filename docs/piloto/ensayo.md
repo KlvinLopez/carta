@@ -1,6 +1,6 @@
 # Ensayo y pasos manuales
 
-Aquí se registran los criterios de aceptación que se comprueban **a mano** (no los cubre una prueba automatizada) y, a partir de T-4.7, los 12 pasos del ensayo en un restaurante real ([05 §9](../plan/05_Operacion.md)). `scripts/verificar_trazabilidad.py` cuenta como cobertura manual todo criterio que aparezca en este archivo con su ID.
+Aquí se registran los criterios de aceptación que se comprueban **a mano** (no los cubre una prueba automatizada) y, a partir de T-4.7, los 12 pasos del ensayo en un restaurante real ([05 §9](../plan/05_Operacion.md)). `scripts/verificar_trazabilidad.py` lee este archivo así (T-4.9): cada sección `##` o `###` es un paso manual y **sólo los IDs de su título** cuentan; un ID nombrado de pasada en el cuerpo no cubre nada. Una sección con una línea que empieza con `**Pendiente` es un paso **no ejecutado**: su criterio se lista como pendiente y no cuenta como cubierto (el resumen global con `--estricto` sale con 1 mientras haya uno; `--fase … --estricto` sólo falla si falta cobertura, y con `--sin-pendientes` también por los pendientes, para cerrar una fase o una versión). Al ejecutar el paso, la línea `**Pendiente…` se reemplaza por su registro (fecha, quién, resultado) y el criterio pasa a cubierto.
 
 ## Pasos manuales vigentes
 

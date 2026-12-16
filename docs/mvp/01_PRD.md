@@ -190,7 +190,7 @@ Comensal escanea QR de mesa
 - **AC-05.1** — EL sistema DEBERÁ ofrecer filtros por alérgeno (mínimo: nueces, lácteos, gluten, huevo, mariscos) y por etiqueta (vegetariano, vegano, picante).
 - **AC-05.2** — CUANDO se aplique un filtro de alérgeno, EL sistema DEBERÁ ocultar los platillos que lo contengan y mostrar el conteo de resultados.
 - **AC-05.3** — EL sistema DEBERÁ mostrar de forma persistente que la información de alérgenos es declarada por el restaurante y no sustituye a preguntar al personal.
-- **AC-05.4** — DONDE el comensal haya iniciado sesión (Capa 1), EL sistema DEBERÁ preseleccionar los filtros de su perfil alimentario.
+- **AC-05.4** — **NO APLICA EN LA v1** (depende de la cuenta del comensal, retirada; `01_Alcance_v1.md` §6). Decía: «DONDE el comensal haya iniciado sesión (Capa 1), EL sistema DEBERÁ preseleccionar los filtros de su perfil alimentario.»
 
 #### US-06 — Buscar un platillo por nombre
 - **AC-06.1** — CUANDO el comensal escriba ≥ 2 caracteres, EL sistema DEBERÁ mostrar coincidencias por nombre o descripción en ≤ 300 ms, insensible a acentos y mayúsculas.

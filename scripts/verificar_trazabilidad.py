@@ -34,10 +34,11 @@ FRONTEND = RAIZ / "frontend" / "src"
 
 # Historias retiradas de la v1 (01_Alcance_v1.md §6): sus criterios no cuentan.
 HISTORIAS_RETIRADAS = {7, 8, 18, 19, 20, 22, 23}
-# Criterios de historias vigentes que dependen de algo pospuesto (cuenta del comensal).
-# AC-05.4: ver su fila en 04. AC-02.4 (cierre por 3 h de inactividad) se retiró en T-3.18: ningún
-# reloj cierra una mesa (Spec 001, AC-30.2 y AC-30.8); lo sustituyen esos dos criterios.
-CRITERIOS_NO_APLICABLES = {"AC-05.4", "AC-02.4"}
+# Un criterio retirado o que no aplica lo dice su propia línea del PRD (no una lista aquí):
+# `- **AC-02.4** — **ELIMINADO** …` o `- **AC-05.4** — **NO APLICA EN LA v1** …`.
+RE_RETIRADO = re.compile(
+    r"^\s*[-*]\s+\*\*(AC-\d{1,2}\.\d{1,2})\*\*\s+—\s+\*\*(?:ELIMINADO|NO APLICA)", re.MULTILINE
+)
 
 RE_AC = re.compile(r"\bAC-(\d{1,2})\.(\d{1,2})\b")
 RE_RANGO = re.compile(r"\bAC-(\d{1,2})\.(\d{1,2})\s*[–-]\s*AC-(\d{1,2})\.(\d{1,2})\b")
@@ -68,6 +69,16 @@ def expandir(texto: str) -> set[str]:
     return ids
 
 
+def criterios_no_aplicables() -> set[str]:
+    """Criterios que el PRD marca como eliminados o no aplicables en la v1."""
+    if not PRD.exists():
+        return set()
+    return {
+        _id(*ac.removeprefix("AC-").split("."))
+        for ac in RE_RETIRADO.findall(PRD.read_text(encoding="utf-8"))
+    }
+
+
 def criterios_vigentes() -> set[str]:
     ids: set[str] = set()
     for archivo in (ALCANCE, PRD):
@@ -75,7 +86,7 @@ def criterios_vigentes() -> set[str]:
             for mayor, menor in RE_AC.findall(archivo.read_text(encoding="utf-8")):
                 if int(mayor) not in HISTORIAS_RETIRADAS:
                     ids.add(_id(mayor, menor))
-    return ids - CRITERIOS_NO_APLICABLES
+    return ids - criterios_no_aplicables()
 
 
 def criterios_por_tarea() -> dict[str, list[str]]:
@@ -86,7 +97,7 @@ def criterios_por_tarea() -> dict[str, list[str]]:
     for i in range(1, len(bloques) - 1, 2):
         tarea, cuerpo = bloques[i], bloques[i + 1]
         linea = next((ln for ln in cuerpo.splitlines() if ln.startswith("**Criterios:**")), "")
-        resultado[tarea] = sorted(expandir(linea) - CRITERIOS_NO_APLICABLES)
+        resultado[tarea] = sorted(expandir(linea) - criterios_no_aplicables())
     return resultado
 
 
@@ -173,8 +184,33 @@ def cobertura_en_frontend() -> dict[str, list[str]]:
     return cobertura
 
 
+RE_SECCION = re.compile(r"^##\s+(?!#)(.+)$", re.MULTILINE)
+RE_PENDIENTE = re.compile(r"^\*\*Pendiente", re.MULTILINE)
+
+
+def pasos_manuales() -> tuple[set[str], set[str]]:
+    """(ejecutados, pendientes) de docs/piloto/ensayo.md.
+
+    Cada sección `## …` es un paso manual y sus criterios son los del título. Si la sección
+    trae una línea que empieza con `**Pendiente`, el paso no se ejecutó: sus criterios cuentan
+    como pendientes, no como cubiertos. El texto de la sección sólo cuenta para el título: un
+    criterio nombrado de pasada en el cuerpo no queda cubierto por eso."""
+    if not ENSAYO.exists():
+        return set(), set()
+    texto = ENSAYO.read_text(encoding="utf-8")
+    # `### AC-01.1 …` cae dentro de «## Pasos manuales vigentes»: su título también cuenta.
+    ejecutados: set[str] = set()
+    pendientes: set[str] = set()
+    partes = re.split(r"^(#{2,3}\s+.+)$", texto, flags=re.MULTILINE)
+    for i in range(1, len(partes) - 1, 2):
+        titulo, cuerpo = partes[i], partes[i + 1]
+        acs = expandir(titulo)
+        (pendientes if RE_PENDIENTE.search(cuerpo) else ejecutados).update(acs)
+    return ejecutados, pendientes - ejecutados
+
+
 def cobertura_manual() -> set[str]:
-    return expandir(ENSAYO.read_text(encoding="utf-8")) if ENSAYO.exists() else set()
+    return pasos_manuales()[0]
 
 
 def main() -> int:
@@ -184,12 +220,18 @@ def main() -> int:
     p.add_argument("--tarea", action="append", help="T-x.y (repetible)")
     p.add_argument("--fase", action="append", type=int, help="fase N (repetible)")
     p.add_argument("--estricto", action="store_true", help="salir con 1 si falta cobertura")
+    p.add_argument(
+        "--sin-pendientes",
+        action="store_true",
+        help="con --estricto, un paso manual «Pendiente» también hace salir con 1 "
+        "(para cerrar una fase o sacar una versión)",
+    )
     args = p.parse_args()
 
     vigentes = criterios_vigentes()
     por_tarea = criterios_por_tarea()
     pruebas = cobertura_en_pruebas()
-    manual = cobertura_manual()
+    manual, pendientes = pasos_manuales()
 
     if args.tarea or args.fase:
         fases = {f"T-{f}." for f in (args.fase or [])}
@@ -202,6 +244,7 @@ def main() -> int:
             print("ninguna tarea coincide; revisa el ID o la fase", file=sys.stderr)
             return 2
         faltan = 0
+        n_pendientes = 0
         for tarea, acs in sorted(seleccion.items()):
             print(f"\n{tarea}: {len(acs)} criterio(s)")
             if not acs:
@@ -213,12 +256,17 @@ def main() -> int:
                     print(f"  ok      {ac}  ←  {', '.join(pruebas[ac])}")
                 elif ac in manual:
                     print(f"  manual  {ac}  ←  docs/piloto/ensayo.md")
+                elif ac in pendientes:
+                    n_pendientes += 1
+                    print(f"  PENDIENTE  {ac}  ←  docs/piloto/ensayo.md (paso manual sin ejecutar)")
                 else:
                     faltan += 1
                     aviso = "" if ac in vigentes else "  (¡no existe en 01/PRD vigentes!)"
                     print(f"  FALTA   {ac}{aviso}")
         print(f"\ncriterios sin cobertura: {faltan}")
-        return 1 if (args.estricto and faltan) else 0
+        print(f"pasos manuales pendientes: {n_pendientes}")
+        fallo = faltan or (args.sin_pendientes and n_pendientes)
+        return 1 if (args.estricto and fallo) else 0
 
     cubiertos = {ac for ac in vigentes if ac in pruebas or ac in manual}
     citados = {ac for acs in por_tarea.values() for ac in acs}
@@ -228,6 +276,14 @@ def main() -> int:
     print(f"criterios vigentes: {len(vigentes)}")
     print(f"citados por alguna tarea: {len(citados & vigentes)}")
     print(f"cubiertos por prueba o paso manual: {len(cubiertos)} ({porcentaje} %)")
+    sin_nada = sorted(vigentes - cubiertos - pendientes)
+    if sin_nada:
+        print(f"sin prueba ni paso manual ({len(sin_nada)}): {', '.join(sin_nada)}")
+    sin_ejecutar = sorted((vigentes & pendientes) - cubiertos)
+    if sin_ejecutar:
+        print(
+            f"pasos manuales pendientes, sin ejecutar ({len(sin_ejecutar)}): {', '.join(sin_ejecutar)}"
+        )
     if huerfanos:
         print(f"vigentes que ninguna tarea cita ({len(huerfanos)}): {', '.join(huerfanos)}")
     if desconocidos:

@@ -367,3 +367,89 @@ jobs:
 
       - name: Historial (líneas añadidas de todas las ramas)
         run: uv run --no-sync python scripts/escanear_secretos.py historial
+
+  trazabilidad:
+    # Criterio → prueba (T-4.9): cada criterio AC de las fases 1 a 3 tiene una prueba marcada
+    # (`@pytest.mark.ac` o `// @ac`) o un paso manual ejecutado en docs/piloto/ensayo.md. Sólo lee
+    # archivos: no necesita base ni dependencias. Un paso manual «Pendiente» se avisa pero no
+    # rompe (hoy: AC-40.10 y AC-41.2); `--sin-pendientes` lo rompería, para cerrar una versión.
+    name: Trazabilidad (criterio → prueba)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: .python-version
+
+      - name: Fases 1, 2 y 3 (estricto)
+        # El script sólo usa la biblioteca estándar.
+        run: python scripts/verificar_trazabilidad.py --fase 1 --fase 2 --fase 3 --estricto
+
+  contrato-api:
+    # `schemathesis` contra `/openapi.json` con la API viva sobre la semilla (T-4.9): cada ruta
+    # debe responder sólo lo que su contrato declara. Corre con `ENTORNO=desarrollo` porque la
+    # semilla se niega en cualquier otro entorno (razones en scripts/probar_contrato.py). Una
+    # respuesta nueva que el código da y el contrato no declara rompe este job: se declara con
+    # `errores(...)` (04 §11, fila de T-4.9).
+    name: Contrato de la API (schemathesis)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: carta
+          POSTGRES_PASSWORD: carta_ci
+          POSTGRES_DB: carta_api
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U carta -d carta_api"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      ENTORNO: desarrollo
+      DATABASE_URL: postgresql+asyncpg://carta:carta_ci@localhost:5432/carta_api
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.32"
+          enable-cache: true
+
+      - name: Dependencias (uv sync --locked)
+        run: uv sync --locked
+
+      - name: Migraciones y semilla (La Ceiba)
+        run: |
+          uv run --no-sync alembic upgrade head
+          uv run --no-sync python scripts/seed.py > /dev/null
+
+      - name: La API sobre la semilla
+        run: |
+          nohup uv run --no-sync uvicorn app.main:app --port 8000 > "${RUNNER_TEMP}/api.log" 2>&1 &
+          echo $! > "${RUNNER_TEMP}/api.pid"
+
+      - name: schemathesis (sin credencial, con cookie de invitado y saliendo)
+        run: uv run --no-sync python scripts/probar_contrato.py --url http://127.0.0.1:8000
+
+      - name: Registro de la API (si algo falló)
+        if: ${{ failure() }}
+        run: tail -n 100 "${RUNNER_TEMP}/api.log" || true
+
+      - name: Detener la API
+        if: ${{ always() }}
+        run: kill "$(cat "${RUNNER_TEMP}/api.pid")" || true

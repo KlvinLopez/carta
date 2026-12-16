@@ -185,3 +185,53 @@ def test_un_parametrize_largo_entre_el_marcador_y_la_funcion_no_pierde_el_nombre
         encoding="utf-8",
     )
     assert traza.cobertura_en_pruebas()["AC-11.2"] == ["tests/test_largo.py::test_con_muchos_casos"]
+
+
+ENSAYO = """\
+# Ensayo
+
+## Pasos manuales vigentes
+
+### AC-01.1 — medido
+
+Registro con fecha.
+
+## «Tres teléfonos» (AC-40.10) — T-3.5
+
+**Pendiente, no ejecutado.** Cita de pasada AC-99.9 en el cuerpo.
+
+## «Mesa real» (AC-29.4) — T-3.18
+
+**Ejecutado el 15 de diciembre.**
+"""
+
+
+def test_un_paso_manual_pendiente_no_cuenta_como_cubierto(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    archivo = repo / "ensayo.md"
+    archivo.write_text(ENSAYO, encoding="utf-8")
+    monkeypatch.setattr(traza, "ENSAYO", archivo)
+    ejecutados, pendientes = traza.pasos_manuales()
+    assert ejecutados == {"AC-01.1", "AC-29.4"}
+    assert pendientes == {"AC-40.10"}
+    # un criterio nombrado en el cuerpo de un paso no queda cubierto por eso
+    assert "AC-99.9" not in ejecutados | pendientes
+    assert traza.cobertura_manual() == ejecutados
+
+
+def test_los_criterios_retirados_los_dice_el_prd(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    prd = repo / "prd.md"
+    prd.write_text(
+        "- **AC-02.4** — **ELIMINADO** por T-3.18.\n"
+        "- **AC-05.4** — **NO APLICA EN LA v1** (cuenta).\n"
+        "- **AC-05.1** — EL sistema DEBERÁ buscar.\n"
+        "Se menciona AC-06.1 en prosa, no retirado.\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(traza, "PRD", prd)
+    monkeypatch.setattr(traza, "ALCANCE", repo / "no-existe.md")
+    assert traza.criterios_no_aplicables() == {"AC-02.4", "AC-05.4"}
+    assert traza.criterios_vigentes() == {"AC-05.1", "AC-06.1"}
