@@ -357,3 +357,23 @@ def test_la_politica_del_panel_solo_abre_la_camara_a_su_origen() -> None:
 
     assert PERMISSIONS_POLICY_PANEL == PANEL
     assert cabeceras_seguridad(_ajustes())["Permissions-Policy"] == GENERAL
+
+
+@pytest.mark.ac("AC-41.14")
+def test_solo_estaticos_marca_el_documento_de_la_spa() -> None:
+    """La cámara se abre por la marca: si otra parte de `app/` la encendiera, una ruta podría
+    relajar la política (regla de `poner_cabeceras`). Sólo `RespaldoSpa` la enciende."""
+    from pathlib import Path
+
+    raiz = Path(__file__).resolve().parents[2] / "app"
+    permitidos = {raiz / "core" / "estaticos.py", raiz / "core" / "cabeceras.py"}
+    usos = sorted(
+        str(archivo.relative_to(raiz.parent))
+        for archivo in raiz.rglob("*.py")
+        if "marcar_documento_spa" in archivo.read_text(encoding="utf-8")
+        and archivo not in permitidos
+    )
+    assert usos == []
+    assert "marcar_documento_spa(scope)" in (raiz / "core" / "estaticos.py").read_text(
+        encoding="utf-8"
+    )
