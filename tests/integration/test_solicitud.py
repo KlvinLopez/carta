@@ -15,7 +15,7 @@ from uuid import UUID
 import jwt
 import pytest
 from httpx import AsyncClient
-from sqlalchemy import update
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.publico import limites
@@ -34,6 +34,7 @@ from tests.entrada_pruebas import (
     cookies,
     escanear,
     galleta,
+    poner_estado_miembro,
     poner_estado_sesion,
     solicitudes_de,
     valor_de,
@@ -245,6 +246,41 @@ async def test_una_solicitud_aprobada_no_salta_la_regla_de_una_mesa_a_la_vez(
     assert respuesta.status_code == 409
     assert respuesta.json()["error"]["codigo"] == "YA_EN_OTRA_MESA"
     assert respuesta.json()["error"]["detalles"]["mesa_numero"] == 8
+
+
+@pytest.mark.ac("AC-34.1")
+async def test_con_el_pase_de_una_solicitud_aprobada_el_409_trae_el_codigo_pero_no_ofrece_acciones(
+    cliente: AsyncClient, sesion: AsyncSession, luis: dict[str, Any]
+) -> None:
+    """T-4.16, G5: Luis tiene aprobada la 7 sin canjear (no tiene `carta_invitado`) y escanea la
+    8. «Seguir en la mesa 7» canjea el pase al cargar; `salir` y llamar darían 401."""
+    await entrada.aprobar(
+        sesion, luis["restaurante_id"], luis["solicitud_id"], autor_personal(luis["personal_id"])
+    )
+    respuesta = await escanear(cliente, luis["otra"], solicitud=luis["cookie"])
+    assert respuesta.status_code == 409
+    detalles = respuesta.json()["error"]["detalles"]
+    assert detalles["mesa_numero"] == 7
+    assert detalles["codigo_mesa"] == luis["codigo"]
+    assert detalles["puede_cambiarse"] is False
+    assert detalles["puede_llamar"] is False
+
+
+@pytest.mark.ac("AC-34.1")
+async def test_si_el_miembro_de_la_aprobada_ya_salio_no_hay_409_ni_codigo(
+    cliente: AsyncClient, sesion: AsyncSession, luis: dict[str, Any]
+) -> None:
+    await entrada.aprobar(
+        sesion, luis["restaurante_id"], luis["solicitud_id"], autor_personal(luis["personal_id"])
+    )
+    miembro_id = await sesion.scalar(
+        select(SolicitudEntrada.miembro_id).where(SolicitudEntrada.id == luis["solicitud_id"])
+    )
+    assert miembro_id is not None
+    await poner_estado_miembro(sesion, miembro_id, "retirado")
+    respuesta = await escanear(cliente, luis["otra"], solicitud=luis["cookie"])
+    assert respuesta.status_code == 200
+    assert luis["codigo"] not in respuesta.text
 
 
 # ---------------------------------------------------------------------------

@@ -71,6 +71,8 @@ export interface DetallesRechazo {
    * `null` si el servidor no lo dijo (se trata como «no»: lo prudente es llamar al mesero).
    */
   puedeCambiarse: boolean | null;
+  /** Sólo en `YA_EN_OTRA_MESA`: `false` si el servidor sólo trae el pase de una solicitud (sin cookie de invitado, `salir` y llamar darían 401). `null` = no lo dijo: se supone que sí. */
+  puedeLlamar: boolean | null;
   /**
    * Sólo en `YA_EN_OTRA_MESA`: el código de **su propia** mesa (una credencial), que el servidor sólo da a quien ya es miembro
    * de ella. Sirve para «Seguir en la mesa 7» y **no se guarda** (ni en el espejo ni en ningún almacén): vive en la vista.
@@ -93,6 +95,7 @@ export function detallesDeRechazo(error: unknown): DetallesRechazo {
     // Lo que llega y se usa se acota: fuera de [2, 60] s cuenta como ausente (un valor diminuto o enorme dejaría al teléfono preguntando sin pausa).
     preguntarCadaS: typeof d.preguntar_cada_s === 'number' && Number.isFinite(d.preguntar_cada_s) && d.preguntar_cada_s >= 2 && d.preguntar_cada_s <= 60 ? d.preguntar_cada_s : null,
     puedeCambiarse: typeof d.puede_cambiarse === 'boolean' ? d.puede_cambiarse : null,
+    puedeLlamar: typeof d.puede_llamar === 'boolean' ? d.puede_llamar : null,
     codigoMesa: typeof d.codigo_mesa === 'string' && FORMA_CODIGO_MESA.test(d.codigo_mesa) ? d.codigo_mesa : null,
   };
 }

@@ -27,6 +27,8 @@ export interface PropsPantallaOtraMesa {
   onCambiarse: () => Promise<ResultadoCambio>;
   /** Sin el código de su mesa (el servidor no lo mandó) se regresa por el historial, y sólo si lo hay. */
   onSeguir?: (codigo: string) => void;
+  /** Vuelve a correr `entrar` en la mesa nueva: la otra mesa ya no es suya (401, 403 o 410 al llamar). */
+  onVolverAEntrar?: () => void;
   servicioOrden?: ServicioOrden;
 }
 
@@ -35,26 +37,34 @@ export interface PropsPantallaOtraMesa {
  * siempre «Seguir en la mesa N»; sin nada que le impida salir, «Cambiarme a esta mesa»; con algo que se lo impide,
  * «Llamar a mi mesero» (avisa al personal de la mesa N, con el enfriamiento de la llamada).
  */
-export function PantallaOtraMesa({ restaurante, detalles, onCambiarse, onSeguir = irAMesaPorOmision, servicioOrden = servicioOrdenReal }: PropsPantallaOtraMesa) {
+export function PantallaOtraMesa({ restaurante, detalles, onCambiarse, onSeguir = irAMesaPorOmision, onVolverAEntrar, servicioOrden = servicioOrdenReal }: PropsPantallaOtraMesa) {
   const titulo = useFocoEnTitulo();
   const numero = detalles?.mesaNumero ?? null;
   const donde = numero != null ? `la mesa ${numero}` : 'otra mesa';
   const de = detalles?.restauranteNombre ?? restaurante;
   const codigo = detalles?.codigoMesa ?? null;
   const puedeCambiarse = detalles?.puedeCambiarse === true;
+  // Sin cookie de invitado (sólo el pase de una solicitud) `salir` y llamar darían 401: sólo «Seguir», que canjea el pase.
+  const puedeLlamar = !puedeCambiarse && detalles?.puedeLlamar !== false;
+  const hayDondeVolver = codigo !== null || window.history.length > 1;
   const [cambiando, setCambiando] = useState(false);
   const [llamando, setLlamando] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null);
   const [llamado, setLlamado] = useState(false);
   const clave = useRef<string | null>(null);
+  // Guardas síncronas: dos toques en el mismo instante no lanzan dos salidas ni dos llamadas (el estado se actualiza después).
+  const cambiandoYa = useRef(false);
+  const llamandoYa = useRef(false);
 
   const cambiarse = async () => {
-    if (cambiando) return; // un segundo toque no lanza otra salida
+    if (cambiandoYa.current) return; // un segundo toque no lanza otra salida
+    cambiandoYa.current = true;
     setCambiando(true);
     setAviso(null);
     const r = await onCambiarse();
     // `ok`: la entrada a la mesa nueva ya cambió la vista y esta pantalla se desmonta.
     if (r.ok) return;
+    cambiandoYa.current = false;
     setCambiando(false);
     setAviso(
       r.motivo === 'cargos'
@@ -68,7 +78,8 @@ export function PantallaOtraMesa({ restaurante, detalles, onCambiarse, onSeguir 
   };
 
   const llamar = async () => {
-    if (llamando) return;
+    if (llamandoYa.current) return;
+    llamandoYa.current = true;
     setLlamando(true);
     setAviso(null);
     clave.current ??= nuevaClave();
@@ -78,25 +89,30 @@ export function PantallaOtraMesa({ restaurante, detalles, onCambiarse, onSeguir 
       setLlamado(true);
     } catch (error) {
       const clase = claseDeError(error);
+      const transitorio = clase === 'sin_conexion' || clase === 'limite' || (error instanceof ErrorApi && error.estado >= 500);
       if (clase === 'limite' && error instanceof ErrorApi && error.codigo === 'LLAMADA_RECIENTE') {
         clave.current = null;
         setLlamado(true);
         setAviso(`Ya avisamos a tu mesero hace un momento${error.reintentarEn ? `; podrás volver a llamar en ${Math.ceil(error.reintentarEn)} s` : ''}.`);
       } else if (clase === 'cerrada' || clase === 'fuera_de_la_mesa' || clase === 'credencial') {
+        // La otra mesa ya no es suya: se vuelve a la entrada de ésta (la vista que toque, con las pantallas de siempre).
         clave.current = null;
-        setAviso(`Esa mesa ya no está abierta para ti. Vuelve a escanear el QR de ${numero != null ? `la mesa que quieres` : 'tu mesa'}.`);
-      } else if (clase === 'sin_conexion' || clase === 'limite') {
+        if (onVolverAEntrar) onVolverAEntrar();
+        else setAviso('Esa mesa ya no está abierta para ti. Vuelve a escanear el QR.');
+      } else if (transitorio) {
         setAviso('No pudimos avisar. Revisa tu señal e inténtalo de nuevo.'); // la clave se conserva: es el mismo intento
       } else {
         clave.current = null;
         setAviso('No pudimos avisar a tu mesero. Inténtalo de nuevo.');
       }
     } finally {
+      llamandoYa.current = false;
       setLlamando(false);
     }
   };
 
   const seguir = () => {
+    if (cambiandoYa.current) return; // mientras `salir` está en vuelo, seguir llevaría a una mesa que ya se está dejando
     if (codigo) onSeguir(codigo);
     else window.history.back();
   };
@@ -112,17 +128,25 @@ export function PantallaOtraMesa({ restaurante, detalles, onCambiarse, onSeguir 
         </h1>
         <p className={e.texto}>
           {puedeCambiarse
-            ? `No te movimos de ahí. Puedes seguir en ${donde} o cambiarte a esta mesa: sales de ${donde} y entras a esta.`
-            : `No te movimos de ahí. Tienes pedidos en ${donde}, así que no podemos cambiarte solos: sigue en tu mesa o llama a tu mesero y te ayuda.`}
+            ? `No te movimos de ahí. Puedes seguir en ${donde} o cambiarte a esta mesa: sales de ${donde} y entras a esta. Lo que no hayas enviado a la cocina en ${donde} se pierde.`
+            : puedeLlamar
+              ? `No te movimos de ahí. Tienes pedidos en ${donde}, así que no podemos cambiarte solos: sigue en tu mesa o llama a tu mesero y te ayuda.`
+              : `No te movimos de ahí. Sigue en ${donde}: ahí está tu lugar.`}
+          {!hayDondeVolver && ' Escanea el QR de tu mesa para volver.'}
         </p>
-        {(codigo || window.history.length > 1) && <Boton onClick={seguir}>{numero != null ? `Seguir en la mesa ${numero}` : 'Seguir en mi mesa'}</Boton>}
-        {puedeCambiarse ? (
+        {hayDondeVolver && (
+          <Boton disabled={cambiando} onClick={seguir}>
+            {numero != null ? `Seguir en la mesa ${numero}` : 'Seguir en mi mesa'}
+          </Boton>
+        )}
+        {puedeCambiarse && (
           <Boton variante="secundario" cargando={cambiando} onClick={() => void cambiarse()}>
             Cambiarme a esta mesa
           </Boton>
-        ) : (
-          <Boton variante="secundario" cargando={llamando} disabled={llamado} onClick={() => void llamar()}>
-            {llamado ? 'Tu mesero ya sabe' : 'Llamar a mi mesero'}
+        )}
+        {puedeLlamar && (
+          <Boton variante="secundario" cargando={llamando} onClick={() => void llamar()}>
+            {llamado ? 'Volver a llamar' : 'Llamar a mi mesero'}
           </Boton>
         )}
         {llamado && !aviso && (
