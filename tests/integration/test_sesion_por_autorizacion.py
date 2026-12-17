@@ -27,6 +27,7 @@ from httpx import AsyncClient
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.operacion import limites as limites_op
 from app.core.config import settings
 from app.core.seguridad import COOKIE_PERSONAL, CredencialPersonal, verificar_token_personal
 from app.db import async_session
@@ -34,8 +35,10 @@ from app.db.models import Comanda, Mesa, PersonalRestaurante, Platillo, Restaura
 from app.services import aparatos, avisos, entrada
 from app.services import comanda as servicio_comanda
 from tests import fabricas
-from tests.aparato_pruebas import autorizar, galleta
+from tests.aparato_pruebas import SIN_APARATO, autorizar, galleta
 from tests.avisos_pruebas import LineaCruda, escucha_en_proceso
+from tests.borde import activar as activar_borde
+from tests.borde import via_borde
 from tests.ciclo_pruebas import mesa_con_ronda
 from tests.conftest import Fabrica
 from tests.integration.test_aparatos_personal import (
@@ -221,6 +224,48 @@ async def test_con_la_misma_autorizacion_sigue_dentro(
 
 
 @pytest.mark.ac("AC-41.13")
+async def test_la_cookie_del_aparato_de_baja_no_agota_el_cubo_del_aparato_nuevo(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    restaurante: Restaurante,
+    fabrica_personal: Fabrica,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Revisión de la maestra, B1: quien se lleva el teléfono dado de baja (AC-41.5) conserva una
+    cookie con firma válida 12 h. Si el cubo del límite fuera sólo de la persona, la gastaría
+    desde cualquier IP y sin aparato (403 cada vez) y dejaría a Luis con 429 en su aparato
+    nuevo. El cubo es de la persona **y** la autorización (`apa`)."""
+    lupe = await _dueno(sesion, restaurante)
+    luis = await fabrica_personal(restaurante, nombre="Luis")
+    robado = await _autorizar_por_codigo(cliente, restaurante, lupe, "Teléfono de Luis")
+    viejo = await _entrar(cliente, restaurante, luis, robado)
+    await _baja(cliente, restaurante, lupe, robado)
+    nuevo = await _autorizar_por_codigo(cliente, restaurante, lupe, "Teléfono nuevo")
+    token = await _entrar(cliente, restaurante, luis, nuevo)
+    activar_borde(monkeypatch)
+    monkeypatch.setattr(limites_op.por_persona, "limite", 5)
+    limites_op.vaciar()
+    for _ in range(5):
+        fuera = await cliente.get(
+            f"{OP}/mesas",
+            headers={
+                **_cookie(f"{COOKIE_PERSONAL}={viejo}"),
+                SIN_APARATO: "1",
+                **via_borde("198.51.100.7"),
+            },
+        )
+        assert fuera.status_code == 403, fuera.text
+    dentro = await cliente.get(
+        f"{OP}/mesas",
+        headers={
+            **_cookie(f"{COOKIE_PERSONAL}={token}", galleta(nuevo)),
+            **via_borde("203.0.113.20"),
+        },
+    )
+    assert dentro.status_code == 200, dentro.text
+
+
+@pytest.mark.ac("AC-41.13")
 async def test_una_cookie_de_antes_del_cambio_no_vale(
     cliente: AsyncClient, sesion: AsyncSession, restaurante: Restaurante, fabrica_personal: Fabrica
 ) -> None:
@@ -393,8 +438,11 @@ async def test_baja_y_nueva_autorizacion_mientras_la_accion_espera_su_candado(
 ) -> None:
     """La acción pasó la dependencia con la autorización A; mientras espera el candado de la
     sesión, el dueño da de baja A y autoriza el aparato otra vez (B). Al soltarse, la acción no
-    se hace: la comprobación tras el candado es por la autorización de la cookie, no por el
-    aparato (`comanda._aparato_tras_candado` y `entrada.autor_activo`)."""
+    se hace. Lo protege la comprobación de siempre tras el candado (`comanda._aparato_tras_candado`
+    y `entrada.autor_activo`, con `aparatos.autorizacion_vigente` sobre el id de la cookie del
+    aparato, que ya cubre AC-41.9), no el `apa` del token: como una autorización nueva es otra
+    fila y A nunca revive, esa comprobación es la garantía de AC-41.13 después del candado. Esta
+    prueba la fija para el caso de la baja seguida de una autorización nueva."""
     from tests.comanda_pruebas import mesa_confirmada
 
     async with mesa_confirmada(motor_pruebas) as real:

@@ -35,7 +35,7 @@ from tests.borde import via_borde
 from tests.ciclo_pruebas import de_personal, mesa_con_ronda
 from tests.conftest import Fabrica
 from tests.orden_pruebas import comensal
-from tests.personal_pruebas import cabecera_de, con_cookie_personal, token_de
+from tests.personal_pruebas import aparato_del_valor, cabecera_de, con_cookie_personal, token_de
 
 OP = "/api/v1/op"
 IP = "127.0.0.1"
@@ -308,8 +308,10 @@ async def test_limites_por_persona_por_ip_directo_y_techo(
     beto = await fabrica_personal(restaurante)
     de_ana = await cabecera_de(sesion, ana)
     de_beto = await cabecera_de(sesion, beto)
+    # El cubo es de la persona con la autorización del aparato de su cookie (T-4.15).
+    apa = aparato_del_valor(await aparatos_de_prueba.de(sesion, restaurante.id))
     for _ in range(limites_op.LIMITE_POR_PERSONA):
-        assert limites_op.por_persona.intentar(str(ana.id)) is None
+        assert limites_op.por_persona.intentar(f"{ana.id}:{apa}") is None
     agotada = await cliente.get(f"{OP}/mesas", headers=de_ana)
     assert agotada.status_code == 429
     assert int(agotada.headers["retry-after"]) >= 1
