@@ -19,6 +19,7 @@ from tests.entrada_pruebas import escanear, valor_de
 from tests.invitado_pruebas import P, con_token
 
 
+@pytest.mark.usefixtures("sin_tope_de_entradas")
 @pytest.mark.ac("AC-33.7")
 async def test_entrar_y_salir_no_crea_identidades_sin_limite(
     cliente: AsyncClient, sesion: AsyncSession, fabrica_restaurante: Any, fabrica_mesa: Any
@@ -45,6 +46,7 @@ async def test_entrar_y_salir_no_crea_identidades_sin_limite(
     assert ultima is not None and ultima.json()["error"]["codigo"] == "SESION_LLENA"
 
 
+@pytest.mark.usefixtures("sin_tope_de_entradas")
 @pytest.mark.ac("AC-01.4", "AC-33.7")
 async def test_en_el_tope_de_filas_un_miembro_en_lugar_sigue_entrando(
     cliente: AsyncClient, sesion: AsyncSession, fabrica_restaurante: Any, fabrica_mesa: Any

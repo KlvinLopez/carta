@@ -76,7 +76,8 @@ export interface paths {
          *     pantalla deja de preguntar y cualquier llamada posterior es un escaneo nuevo. El plazo es
          *     una cortesía del teléfono, no un control: sin la cookie la espera empieza de nuevo. Fuera
          *     de horario con «rechazar», 403 `RESTAURANTE_CERRADO` sin aviso, también durante la espera. Con la entrada cerrada, la mesa 2 h en
-         *     rojo (AC-30.9) o fuera de horario, 409 `SOLICITUD_NECESARIA` (`detalles.motivo`) si falta `alias`; con `alias`, 202
+         *     rojo (AC-30.9), fuera de horario o pasado el tope de personas nuevas desde la misma red en
+         *     la misma mesa (`muchas_entradas`, AC-33.9), 409 `SOLICITUD_NECESARIA` (`detalles.motivo`) si falta `alias`; con `alias`, 202
          *     con la solicitud y la cookie `carta_solicitud` (AC-33.2). Los rechazos traen en
          *     `detalles.restaurante` el `slug` para mostrar el menú.
          */
@@ -4313,7 +4314,7 @@ export interface components {
              * Motivo
              * @enum {string}
              */
-            motivo: "entrada_cerrada" | "rojo" | "fuera_de_horario";
+            motivo: "entrada_cerrada" | "rojo" | "fuera_de_horario" | "muchas_entradas";
             /**
              * Alias
              * @example Luis
@@ -4370,7 +4371,7 @@ export interface components {
              * Motivo
              * @enum {string}
              */
-            motivo: "entrada_cerrada" | "rojo" | "fuera_de_horario";
+            motivo: "entrada_cerrada" | "rojo" | "fuera_de_horario" | "muchas_entradas";
             /**
              * Creada En
              * Format: date-time

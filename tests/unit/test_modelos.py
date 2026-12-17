@@ -1369,3 +1369,57 @@ async def test_0008_baja_a_0007_y_vuelve_a_subir(url_bd: str) -> None:
                 assert "'aparato_personal', 'operador_restaurante' THEN" in definicion
         finally:
             await motor.dispose()
+
+
+async def test_0009_baja_a_0008_y_vuelve_a_subir(url_bd: str) -> None:
+    """`downgrade` real de `0009_solicitud_por_tope` (T-4.13): una solicitud con el motivo
+    `muchas_entradas` pasa a `entrada_cerrada` y el CHECK vuelve a la lista de `0004`, texto
+    exacto; al volver a subir, el motivo nuevo cabe otra vez."""
+    lista_0004 = (
+        "CHECK (((motivo)::text = ANY ((ARRAY['entrada_cerrada'::character varying, "
+        "'rojo'::character varying, 'fuera_de_horario'::character varying])::text[])))"
+    )
+    definicion_sql = (
+        "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'ck_solicitud_motivo'"
+    )
+    async with base_desechable(url_bd, "tope") as url:
+        motor = create_async_engine(url, poolclass=NullPool)
+        try:
+            alembic("upgrade", "head", url=url)
+            async with motor.begin() as conexion:
+                restaurante = await _uno(
+                    conexion,
+                    "INSERT INTO restaurante (nombre, slug) VALUES ('Tope', 'tope-0009') "
+                    "RETURNING id",
+                )
+                mesa = await _uno(
+                    conexion,
+                    "INSERT INTO mesa (restaurante_id, numero, codigo_publico) "
+                    "VALUES (:r, 1, repeat('a', 22)) RETURNING id",
+                    r=restaurante,
+                )
+                solicitud = await _uno(
+                    conexion,
+                    "INSERT INTO solicitud_entrada (restaurante_id, mesa_id, alias, motivo, "
+                    "vence_en) VALUES (:r, :m, 'Luis', 'muchas_entradas', "
+                    "now() + interval '10 minutes') RETURNING id",
+                    r=restaurante,
+                    m=mesa,
+                )
+            alembic("downgrade", "0008_aviso_operador", url=url)
+            async with motor.connect() as conexion:
+                assert await conexion.scalar(text(definicion_sql)) == lista_0004
+                motivo = await conexion.scalar(
+                    text("SELECT motivo FROM solicitud_entrada WHERE id = :s"), {"s": solicitud}
+                )
+                assert motivo == "entrada_cerrada"
+            alembic("upgrade", "head", url=url)
+            async with motor.begin() as conexion:
+                definicion = await conexion.scalar(text(definicion_sql))
+                assert "'muchas_entradas'::character varying" in definicion
+                await conexion.execute(
+                    text("UPDATE solicitud_entrada SET motivo = 'muchas_entradas' WHERE id = :s"),
+                    {"s": solicitud},
+                )
+        finally:
+            await motor.dispose()

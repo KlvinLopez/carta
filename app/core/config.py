@@ -179,6 +179,15 @@ class Settings(BaseSettings):
     # margen cubre una prueba o una carta mal empezada. Dato por conseguir: cuántos crea una cuenta
     # real en el piloto (base de staging tras T-4.7; 04 §11).
     MAX_RESTAURANTES_POR_CUENTA: int = Field(3, ge=1, le=50)
+    # Tope de personas nuevas por red y mesa (T-4.13, AC-33.9). [supuesto] 6 personas nuevas por
+    # cubo de IP y mesa en 10 min; pasado, la siguiente deja una solicitud. **Por worker**: con
+    # `WORKERS` = N el tope efectivo llega a N × 6; con los 2 de hoy, una sola red que reintenta
+    # puede llenar una mesa de 12 (medido por la maestra el 17 de diciembre: 9 de 20 entraron
+    # directo con 2 workers; decisión pendiente de Calvin, `app/services/tope_entradas.py`). Dato por
+    # conseguir: cuántos comensales de una misma mesa entran por el wifi del restaurante (ensayo
+    # del piloto, T-4.7; 04 §11).
+    TOPE_ENTRADAS_POR_RED: int = Field(6, ge=1, le=50)
+    TOPE_ENTRADAS_VENTANA_S: int = Field(600, ge=60, le=3600)
     # Peticiones por minuto e IP a `/admin` (04_API_Spec §1.5). **Fuera de desarrollo y pruebas
     # sólo vale el de la spec**: la prueba de contrato de la CI (`schemathesis`, T-4.9) manda miles
     # de peticiones sin credencial en medio minuto desde una sola IP y lo sube en su job.

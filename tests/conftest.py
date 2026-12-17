@@ -73,6 +73,7 @@ from app.db.models import (  # noqa: E402
     Usuario,
 )
 from app.main import app  # noqa: E402
+from app.services import tope_entradas  # noqa: E402
 from app.services.assets import AlmacenLocal, obtener_almacen  # noqa: E402
 from tests import fabricas  # noqa: E402
 from tests.aparato_pruebas import aparatos_de_prueba, poner_aparato  # noqa: E402
@@ -162,14 +163,25 @@ def almacen(tmp_path: Path) -> AlmacenLocal:
 def limites_en_cero() -> Iterator[None]:
     """Los límites de tasa del comensal (T-2.3) cuentan en memoria del proceso: cada prueba
     empieza y termina con las cuentas en cero (si no, la suite entera agota el cubo de
-    127.0.0.1), también las que arman su propia app."""
+    127.0.0.1), también las que arman su propia app. Igual el tope de entradas por red
+    (T-4.13)."""
     limites.vaciar()
     limites_op.vaciar()
     limites_admin.vaciar()
+    tope_entradas.vaciar()
     yield
     limites.vaciar()
     limites_op.vaciar()
     limites_admin.vaciar()
+    tope_entradas.vaciar()
+
+
+@pytest.fixture
+def sin_tope_de_entradas(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Sube el tope de personas nuevas por red y mesa (T-4.13) a su cota: para las pruebas que
+    llenan una mesa desde la misma IP y prueban otra cosa (mesa llena, límites de tasa, filas
+    por sesión). El tope tiene las suyas en `tests/integration/test_tope_entradas.py`."""
+    monkeypatch.setattr(settings, "TOPE_ENTRADAS_POR_RED", 50)
 
 
 @pytest.fixture
