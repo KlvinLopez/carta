@@ -156,22 +156,14 @@ describe('rechazos al entrar', () => {
   const otraMesa = (numero = 7, restaurante = 'La Ceiba', slug = 'la-ceiba') => new ErrorApi(409, 'YA_EN_OTRA_MESA', `Ya estás en la mesa ${numero} de ${restaurante}.`, { mesa_numero: numero, restaurante: { nombre: restaurante, slug } }, 'req', null);
 
   // @ac AC-34.1
-  it('escanear otra mesa estando en una: «Ya estás en la mesa 7 de La Ceiba» y cómo volver', async () => {
-    await rechazadaCon(otraMesa());
-    expect(await screen.findByRole('heading', { name: 'Ya estás en la mesa 7 de La Ceiba' })).toBeInTheDocument();
-    // Sin historial (el QR abierto desde la cámara llega en una pestaña nueva) no hay botón: el texto dice la salida.
-    expect(screen.queryByRole('button', { name: 'Volver a mi mesa' })).toBeNull();
-    expect(screen.getByText(/Vuelve a la pestaña de tu mesa o escanea otra vez su QR/)).toBeInTheDocument();
-  });
-
-  // @ac AC-34.1
-  it('con historial, «Volver a mi mesa» regresa por él', async () => {
+  it('escanear otra mesa estando en una: «Ya estás en la mesa 7 de La Ceiba» y cómo volver (sin código, por el historial)', async () => {
     vi.spyOn(window.history, 'length', 'get').mockReturnValue(3);
     const atras = vi.spyOn(window.history, 'back').mockImplementation(() => undefined);
     const m = await rechazadaCon(otraMesa());
-    await m.u.click(await screen.findByRole('button', { name: 'Volver a mi mesa' }));
+    expect(await screen.findByRole('heading', { name: 'Ya estás en la mesa 7 de La Ceiba' })).toBeInTheDocument();
+    // Un servidor viejo no manda el código de la mesa: «Seguir en la mesa 7» regresa por el historial, si lo hay.
+    await m.u.click(screen.getByRole('button', { name: 'Seguir en la mesa 7' }));
     expect(atras).toHaveBeenCalledTimes(1);
-    expect(screen.getByText(/Vuelve a la pestaña de tu mesa o escanea otra vez su QR/)).toBeInTheDocument();
   });
 
   // @ac AC-34.2

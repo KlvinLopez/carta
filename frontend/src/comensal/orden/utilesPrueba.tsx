@@ -42,6 +42,8 @@ export async function montarMesa(
     esperarMesa?: boolean;
     /** Deja la mesa como estaba «antes» de abrir la app (una recarga con el pago ya validado, una ronda ya servida…). */
     preparar?: (s: { entrada: ReturnType<typeof crearServicioEntradaSimulado>; orden: ReturnType<typeof crearServicioOrdenSimulado>; cuenta: ReturnType<typeof crearServicioCuentaSimulado> }) => void;
+    /** «Seguir en la mesa N» de «ya estás en otra mesa»: sin esto sería una carga completa de la página. */
+    irAMesa?: (codigo: string) => void;
     sims?: { entrada: ReturnType<typeof crearServicioEntradaSimulado>; orden: ReturnType<typeof crearServicioOrdenSimulado> };
   } = {},
 ) {
@@ -75,6 +77,7 @@ export async function montarMesa(
               almacenOrden={crearAlmacenOrden()}
               analitica={cola.analitica}
               almacenFiltros={almacenEnMemoria().almacen}
+              irAMesa={opciones.irAMesa}
             />
           }
         />

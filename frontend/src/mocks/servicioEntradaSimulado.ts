@@ -46,6 +46,8 @@ export interface OpcionesEntradaSimulado {
   mesaPorLimpiar?: 'esperando' | 'vencida';
   /** `preguntar_cada_s` que dice el 409 `MESA_POR_LIMPIAR` (5 por omisión; las pruebas de la cota mandan valores fuera de rango). */
   preguntarCadaS?: number;
+  /** T-4.16: `salir` es de **otra** mesa (la de antes de escanear ésta): responde 204 sin retirar a nadie de la simulada. */
+  salirEsDeOtraMesa?: boolean;
   /** Falla siempre ese método. */
   errores?: Partial<Record<Metodo, ErrorApi>>;
   /**
@@ -272,6 +274,7 @@ export function crearServicioEntradaSimulado(opciones: OpcionesEntradaSimulado =
       if (cargosPorPagar) {
         throw new ErrorApi(409, 'CARGOS_SIN_PAGAR', cargosPorPagar, { restaurante: { nombre: restaurante.nombre } }, 'req-simulado', null);
       }
+      if (opciones.salirEsDeOtraMesa) return;
       retirado = true;
       version += 1;
       lineas.terminar('retirado');
