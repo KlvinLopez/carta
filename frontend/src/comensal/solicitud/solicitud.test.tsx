@@ -114,12 +114,14 @@ describe('pedir entrada a una mesa cerrada (F3-4)', () => {
   });
 
   // @ac AC-33.11
-  it('el mesero liberó la mesa: «La mesa ya está libre» y «Entrar» lo sienta en una sesión nueva sin esperar a nadie', async () => {
+  it('el mesero liberó la mesa: «La mesa ya está libre» y «Entrar» lo sienta en una sesión nueva', async () => {
     const m = await pedirEntrada();
     m.entrada.liberarMesa();
     await avanzar(5000);
     expect(await screen.findByRole('heading', { name: 'La mesa ya está libre' })).toBeInTheDocument();
-    expect(screen.getByText(/La Ceiba liberó la mesa 7/)).toBeInTheDocument();
+    expect(screen.getByText('El personal de La Ceiba liberó la mesa 7. Toca «Entrar» para sentarte.')).toBeInTheDocument();
+    // Tras liberar, la entrada puede pedir nombre otra vez (horario, entrada cerrada, tope): el texto no promete lo contrario.
+    expect(screen.queryByText(/esperar a nadie/)).toBeNull();
     expect(screen.queryByText(/Nadie la atendió/)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Pedir de nuevo' })).toBeNull();
     // Ya no pregunta por la solicitud.

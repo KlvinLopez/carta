@@ -12,6 +12,7 @@ responde lo de antes de T-4.18 (409 `SOLICITUD_VENCIDA`). La acción gemela del 
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import timedelta
 from typing import Any
 from uuid import UUID
 
@@ -20,7 +21,9 @@ from httpx import Response
 from sqlalchemy import select
 
 from app.core.seguridad import COOKIE_SOLICITUD
-from app.db.models import PersonalRestaurante, SolicitudEntrada, Usuario
+from app.db.models import PersonalRestaurante, SesionGrupal, SolicitudEntrada, Usuario
+from app.services import entrada
+from app.services.entrada import AutorPersonal
 from tests.auth_pruebas import cabecera_de as cabecera_del_operador
 from tests.conftest import Fabrica
 from tests.entrada_pruebas import cookies, escanear, valor_de
@@ -258,3 +261,54 @@ async def _personal_id(ceiba: Ceiba, nombre: str) -> UUID:
     )
     assert persona is not None
     return persona
+
+
+@pytest.mark.ac("AC-33.11")
+async def test_liberar_no_toca_las_solicitudes_ya_resueltas_de_la_sesion(ceiba: Ceiba) -> None:
+    """Ronda de revisión, A2: sólo terminan las `pendiente`; una aprobada y una rechazada de la
+    misma sesión se quedan como estaban."""
+    ana, luis, pepe = await _mesa_7_con_dos_solicitudes(ceiba)
+    assert (await ceiba.accion(f"/solicitudes/{luis.id}/aprobar")).status_code == 200
+    assert (await ceiba.accion(f"/solicitudes/{pepe.id}/rechazar")).status_code == 200
+    antes = {p.alias: await _fila(ceiba, p) for p in (luis, pepe)}
+    huella = {
+        alias: (f.estado, f.cierre, f.resuelta_en, f.resuelta_por_personal_id)
+        for alias, f in antes.items()
+    }
+    respuesta = await ceiba.en_mesa("liberar", ana)
+    assert respuesta.status_code == 200, respuesta.text
+    for pedido in (luis, pepe):
+        fila = await _fila(ceiba, pedido)
+        actual = (fila.estado, fila.cierre, fila.resuelta_en, fila.resuelta_por_personal_id)
+        assert actual == huella[pedido.alias], pedido.alias
+    assert huella["Luis"][:2] == ("aprobada", None)
+    assert huella["Pepe"][:2] == ("rechazada", None)
+
+
+@pytest.mark.ac("AC-33.11")
+async def test_terminar_las_solicitudes_cambia_por_si_solo_la_version_del_piso(
+    ceiba: Ceiba,
+) -> None:
+    """Ronda de revisión, A3 (lección 120): sin cerrar la sesión, para que la versión no cambie
+    por la mesa libre. El servicio solo hace que el piso deje de contarlas y cambie su versión;
+    además `resuelta_en` nunca queda antes de `creada_en` aunque la hora del cierre se tomara
+    antes (A4)."""
+    ana, luis, pepe = await _mesa_7_con_dos_solicitudes(ceiba)
+    etag_antes, pendientes_antes = await _piso(ceiba)
+    assert pendientes_antes[str(ceiba.mesa_id)] == 2
+    grupal = await ceiba.sesion.get(SesionGrupal, UUID(ceiba.sesion_id(ana)))
+    assert grupal is not None
+    creadas = [(await _fila(ceiba, p)).creada_en for p in (luis, pepe)]
+    momento = min(creadas) - timedelta(seconds=30)  # tomada antes de que llegaran
+    autor = AutorPersonal(personal_id=await _personal_id(ceiba, "Marisol"))
+    assert (
+        await entrada.terminar_solicitudes_de_la_sesion(ceiba.sesion, grupal, momento, autor) == 2
+    )
+    await ceiba.sesion.commit()
+    etag, pendientes = await _piso(ceiba)
+    assert etag != etag_antes  # primero la versión: es lo que lee la pantalla del personal
+    assert pendientes[str(ceiba.mesa_id)] == 0
+    for pedido in (luis, pepe):
+        fila = await _fila(ceiba, pedido)
+        assert (fila.estado, fila.cierre) == ("vencida", "mesa_liberada")
+        assert fila.resuelta_en is not None and fila.resuelta_en >= fila.creada_en

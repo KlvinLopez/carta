@@ -34,7 +34,7 @@ export function PantallaSolicitud({ solicitud, aviso = null, onVerMenu, onPedirD
   const { estado, restaurante_nombre: restaurante, mesa_numero: mesa } = solicitud;
   const libre = mesaLiberada(solicitud);
   const copia = libre
-    ? { simbolo: '✓', titulo: 'La mesa ya está libre', texto: `El personal de ${restaurante} liberó la mesa ${mesa}. Toca «Entrar» para sentarte; no tienes que esperar a nadie.` }
+    ? { simbolo: '✓', titulo: 'La mesa ya está libre', texto: `El personal de ${restaurante} liberó la mesa ${mesa}. Toca «Entrar» para sentarte.` }
     : estado === 'rechazada'
       ? { simbolo: '!', titulo: 'No pudimos agregarte', texto: `El personal de ${restaurante} no pudo sumarte a la mesa ${mesa}. Habla con tu mesero y te ayuda a sentarte.` }
       : estado === 'vencida'

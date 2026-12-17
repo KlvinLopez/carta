@@ -1023,14 +1023,20 @@ async def terminar_solicitudes_de_la_sesion(
     una sesión nueva con un escaneo normal; el personal deja de verlas.
 
     Corre dentro de la transacción de `ciclo._terminar`, que ya tiene la sesión `FOR UPDATE`:
-    el `UPDATE` bloquea las solicitudes **después** de la sesión, el mismo orden que `entrar` y
-    `aprobar`. Las de otra sesión (y las de una mesa libre, sin `sesion_id`) no cambian; las que
-    ya pasaron su plazo las marca `purgar_solicitudes`, porque esa persona ya leyó «venció».
-    Devuelve cuántas terminó."""
+    el `UPDATE` bloquea las solicitudes **después** de la sesión. Es el orden de todo lo que
+    bloquea una solicitud y después toca su sesión: `entrar` y `aprobar` (la sesión viva y
+    después la solicitud) y `rechazar` (`FOR KEY SHARE` de la sesión de la solicitud antes de
+    bloquearla). Las de otra sesión (y las de una mesa libre, sin `sesion_id`) no cambian; las
+    que ya pasaron su plazo las marca `purgar_solicitudes`, porque esa persona ya leyó «venció».
+
+    La hora: `momento` se tomó antes del candado, y una solicitud que `entrar` confirmó
+    mientras este cierre esperaba la sesión puede ser más nueva; `resuelta_en` nunca queda antes
+    de `creada_en` (como en `aprobar`). Devuelve cuántas terminó."""
     resultado = await sesion.execute(
         update(SolicitudEntrada)
         .where(
             SolicitudEntrada.sesion_id == grupal.id,
+            # Defensa en profundidad: INV-10 (FK compuesta) ya ata la sesión a su restaurante.
             SolicitudEntrada.restaurante_id == grupal.restaurante_id,
             SolicitudEntrada.estado == "pendiente",
             SolicitudEntrada.vence_en > momento,
@@ -1038,7 +1044,7 @@ async def terminar_solicitudes_de_la_sesion(
         .values(
             estado="vencida",
             cierre="mesa_liberada",
-            resuelta_en=momento,
+            resuelta_en=func.greatest(momento, SolicitudEntrada.creada_en),
             resuelta_por_personal_id=autor.personal_id,
             resuelta_por_usuario_id=autor.usuario_id,
         )
@@ -1280,9 +1286,28 @@ async def rechazar(
     *,
     ahora: datetime | None = None,
 ) -> SolicitudEntrada:
-    """Rechaza la solicitud: la persona ve el mensaje neutro (AC-33.3). Confirma."""
+    """Rechaza la solicitud: la persona ve el mensaje neutro (AC-33.3). Confirma.
+
+    Orden de candados: sesión y después solicitud (ronda de revisión de T-4.18, A1). La marca
+    `solicitud_rechazada` lleva FK a `sesion_grupal` y pide `FOR KEY SHARE` de la sesión; si se
+    pidiera después de bloquear la solicitud, chocaría con `ciclo._terminar` («Liberar», «Mesa
+    limpia»), que tiene la sesión `FOR UPDATE` y espera la solicitud. Ese mismo candado se toma
+    aquí antes, en cualquier estado de la sesión: un cierre en curso termina primero y la
+    solicitud se ve con su `cierre` (409 `SOLICITUD_VENCIDA`)."""
     momento = ahora or servicio_sesion.hora_actual()
     try:
+        sesion_de_la_solicitud = await sesion.scalar(
+            select(SolicitudEntrada.sesion_id).where(
+                SolicitudEntrada.id == solicitud_id,
+                SolicitudEntrada.restaurante_id == restaurante_id,
+            )
+        )
+        if sesion_de_la_solicitud is not None:
+            await sesion.execute(
+                select(SesionGrupal.id)
+                .where(SesionGrupal.id == sesion_de_la_solicitud)
+                .with_for_update(key_share=True)
+            )
         solicitud = await _solicitud_para_resolver(sesion, restaurante_id, solicitud_id, momento)
         if not await autor_activo(sesion, restaurante_id, autor):
             raise _solicitud_no_encontrada()
