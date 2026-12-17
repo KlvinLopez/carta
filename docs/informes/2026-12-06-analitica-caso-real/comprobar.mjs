@@ -115,7 +115,7 @@ const afirmaciones = [
   ['el supuesto de la fila por visita es que todos los teléfonos la mandan', D.supuestos.telefonos_que_alcanzan_a_mandar_la_fila.valor === 1],
   ['la bitácora varía entre repeticiones menos que la tolerancia', D.determinismo.variacion_maxima_wal < D.determinismo.tolerancia_wal],
   ['las huellas de red distintas de la réplica son las de la app', D.camino_real.replica.ips_distintas_real === D.camino_real.replica.ips_distintas_replica],
-  ['hay una marca del ciclo por visita y claves de reintento en la operación medida', D.operacion.marca_ciclo_filas === D.metricas_del_dia.sesiones && D.operacion.idempotencia_filas > 0],
+  ['hay más de una marca del ciclo por visita (el ciclo completo) y claves de reintento en la operación medida', D.operacion.marca_ciclo_filas > D.metricas_del_dia.sesiones && D.operacion.idempotencia_filas > 0],
   ['las visitas de mesa no son las mesas', D.caso.visitas !== D.caso.mesas],
   ['con la carta máxima «contar por día» sigue pesando menos que hoy', D.capacidad.peor_caso_contar_por_dia.master_chef.mb_13_meses * 1e6 < bytes13('hoy')],
   ['la analítica pesa menos que sesiones y órdenes en el disco de un restaurante', CAPF.hoy.parte_analitica_vigente < 0.5],
