@@ -235,3 +235,8 @@ La CI corre con `ENTORNO=pruebas` y la sesión de agente con `desarrollo`: una p
 - **Playwright espera a que el elemento esté quieto antes del clic.** Una tarjeta con animación infinita (`.resaltada` late 10 s) retrasa el clic ese tiempo; no es un fallo.
 - **Una prueba de «desmontar» llama a `unmount()`**, y la de un `fin` de la línea no hace fallar a la vez todas las lecturas: si las dos cosas cambian juntas, la prueba pasa aunque se rompa la que dice probar.
 - **Todo `UPDATE` o `DELETE` masivo de un servicio lleva una prueba con dos restaurantes** (el de la acción y otro con filas iguales que no deben tocarse): en T-3.27, «descartar los códigos pendientes» sin el filtro por restaurante pasaba todas las pruebas.
+
+## Contadores en memoria y carreras (trampas de T-4.13)
+
+- **Una prueba de carrera que sólo espera el candado no ve «anotar después del `commit()`»:** el `commit()` vuelve antes de que la otra conexión lea, y la mutación pasa. Envuelve el `commit()` de las dos sesiones con uno que duerma tras confirmar (`_lento` en `tests/integration/test_tope_entradas.py`) y comprueba con las dos mutaciones (comprobar antes del candado; anotar tras confirmar) que la prueba falla.
+- **El tope de personas nuevas por red y mesa (T-4.13) corta a la 8.ª entrada de una mesa desde la misma IP** (todas las pruebas comparten cubo). Una prueba que llena una mesa por HTTP y prueba otra cosa (mesa llena, límites, filas por sesión) lleva `@pytest.mark.usefixtures("sin_tope_de_entradas")`; para IP distintas, `tests/borde.py`.
