@@ -40,25 +40,24 @@
 
 ## 3. Lo que sólo Calvin puede hacer, en los paneles
 
-Estado al 13 de diciembre, repasado con Calvin al abrir la ola 3·6; la regla de `master`, el proxy TCP de staging y las llaves de Firebase se releyeron el 15 de diciembre. Repasado otra vez con Calvin el 16 de diciembre, al abrir la Fase 4; `comprobar_paneles.py` no corrió ese día (la sesión no tenía salida a Railway) y lo corre la siguiente maestra. «Comprobado» es lo que la sesión leyó con [`comprobar_paneles.py`](comprobar_paneles.py) (sólo lectura; se vuelve a correr después de cada cambio de panel); «Calvin» es lo que él confirmó.
+**Aquí no se escribe cuál está hecho y cuál no.** El repositorio es público y esa lista le diría a quien ataca qué cuenta está más débil (lección 87 de `/orquestar`). La sesión maestra repasa el estado con Calvin **en el chat**, al abrir cada fase, y [`comprobar_paneles.py`](comprobar_paneles.py) comprueba lo que sí se puede leer desde la sesión (la regla de `master` y las llaves de Firebase; sólo lectura, se vuelve a correr después de cada cambio de panel).
 
-| Acción | Dónde | Por qué | Estado |
-|---|---|---|---|
-| 2FA en GitHub | GitHub → Settings → Password and authentication | Una contraseña robada no basta para entrar. | ✅ Calvin: activo. La API no deja leerlo. |
-| 2FA en la consola de Claude | Consola de Claude → cuenta | Igual. | ✅ Calvin: activo. |
-| 2FA en Cloudflare | Cloudflare → My Profile → Authentication | Igual; quien entra ahí mueve el DNS y las reglas del borde. | ✅ Calvin: activo (16 de diciembre). La sesión puede comprobarlo con el conector de Cloudflare (`GET /user`); todavía sin comprobar. |
-| 2FA en Railway | Railway → Account Settings → Security | Igual; ahí viven la base y los secretos. | ⏳ Pendiente (Calvin). No se puede leer desde la sesión. |
-| 2FA en Google/Firebase | Cuenta de Google → Seguridad | Igual; es la cuenta dueña de `carta-staging-743b1` y `carta-produccion`. | ⏳ Pendiente (Calvin). No se puede leer desde la sesión. |
-| 2FA en el registrador del dominio | El registrador de `carta.cooking` | Quien entra ahí se lleva el dominio. | ✅ Calvin: activo (16 de diciembre). El dominio no está en el registrador de Cloudflare (`GET /accounts/<id>/registrar/domains` devuelve una lista vacía), así que la sesión no puede leerlo. |
-| Protección de `master` (§2.2) | GitHub → Settings → Rules → Rulesets → **New ruleset → Import a ruleset** con [`.github/rulesets/master-protegida.json`](../../../.github/rulesets/master-protegida.json) | Gratis mientras el repositorio sea público. | ✅ Calvin la puso a mano en el panel (regla «master protegido») y quedó completa el 15 de diciembre. Comprobado ese día con `comprobar_paneles.py`: «COMO LA GUÍA» (borrado, push forzado, PR con 0 aprobaciones y los cinco jobs de la CI exigidos, todos de GitHub Actions), activa sobre la rama por defecto y sin nadie exento. La sesión no puede escribir reglas (el proxy responde 403), sólo leerlas. |
-| *Secret scanning* y *push protection* | GitHub → Settings → Code security | Gratis en un repositorio público; bloquea un push con una llave. | ✅ Calvin: activos (16 de diciembre). El proxy de la sesión no deja leer ese ajuste. |
-| Tope de gasto mensual | Consola de Claude → Billing → límites | Acota lo que costaría un abuso de la importación. | ⏳ Pendiente (Calvin). |
-| Proxy TCP público apagado en Postgres | Railway → Postgres → Settings → Networking | La base sólo se alcanza por la red interna. | **Staging:** ✅ comprobado (la consulta `tcpProxies` de la API de Railway da 0 en `Postgres`, `api` y `respaldo`). **Producción:** ⏳ pendiente (Calvin); el token de la sesión sólo ve staging. |
-| Llave de Firebase restringida a los dominios de Carta | Google Cloud → APIs y servicios → Credenciales → la «Browser key» de cada proyecto → Restricciones de aplicación → Sitios web | Nadie usa la llave pública desde otro sitio. | ❌ Comprobado en las dos (13 y 15 de diciembre): la llave del bundle de `staging.carta.cooking` y la de `carta.cooking` responden 200 sin `Referer` y con el de otro sitio. |
+| Acción | Dónde | Por qué |
+|---|---|---|
+| 2FA en GitHub | GitHub → Settings → Password and authentication | Una contraseña robada no basta para entrar. |
+| 2FA en la consola de Claude | Consola de Claude → cuenta | Igual. |
+| 2FA en Cloudflare | Cloudflare → My Profile → Authentication | Igual; quien entra ahí mueve el DNS y las reglas del borde. |
+| 2FA en Railway | Railway → Account Settings → Security | Igual; ahí viven la base y los secretos. |
+| 2FA en Google/Firebase | Cuenta de Google → Seguridad → Verificación en dos pasos | Igual; es la cuenta dueña de los dos proyectos de Firebase. |
+| 2FA en el registrador del dominio | El registrador de `carta.cooking` | Quien entra ahí se lleva el dominio. |
+| Protección de `master` (§2.2) | GitHub → Settings → Rules → Rulesets → **New ruleset → Import a ruleset** con [`.github/rulesets/master-protegida.json`](../../../.github/rulesets/master-protegida.json) | Gratis mientras el repositorio sea público. `comprobar_paneles.py` debe decir «COMO LA GUÍA». |
+| *Secret scanning* y *push protection* | GitHub → Settings → Code security | Gratis en un repositorio público; bloquea un push con una llave. |
+| Tope de gasto mensual | Consola de Claude → Billing → límites | Acota lo que costaría un abuso de la importación. |
+| Proxy TCP público apagado en Postgres, en los dos environments | Railway → Postgres → Settings → Networking | La base sólo se alcanza por la red interna (el respaldo usa la red privada: `DATABASE_URL=${{Postgres.DATABASE_URL}}`). |
+| Llave de Firebase restringida a los dominios de Carta | Google Cloud → APIs y servicios → Credenciales → la «Browser key» de cada proyecto → Restricciones de aplicación → Sitios web | Nadie usa la llave pública desde otro sitio. `comprobar_paneles.py` debe decir «RESTRINGIDA». |
+| `localhost` fuera de los dominios autorizados de producción | Firebase → Authentication → Settings → Authorized domains | Impide iniciar el acceso desde una página servida en la máquina de quien ataca. En staging puede quedarse para desarrollar en local. |
 
-**Al restringir la llave de Firebase**, la lista de sitios lleva también el dominio de autenticación del proyecto, porque la ventana de acceso con Google se sirve desde ahí y llama a la API con la misma llave **[supuesto de la maestra, a comprobar entrando al panel de staging después del cambio]**: en staging, `staging.carta.cooking/*` y `carta-staging-743b1.firebaseapp.com/*`; en producción, `carta.cooking/*` y `carta-produccion.firebaseapp.com/*`. Orden propuesto: primero staging, entrar a `https://staging.carta.cooking/admin` con Google y con el enlace por correo, correr `comprobar_paneles.py` (debe decir «RESTRINGIDA») y sólo entonces producción.
-
-**Observación de la misma lectura (decide Calvin):** `localhost` sigue entre los dominios autorizados de Firebase Auth de los dos proyectos, también en producción. Quitarlo en producción (Firebase → Authentication → Settings → Authorized domains) impide iniciar el acceso desde una página servida en la máquina de quien ataca; en staging sirve para desarrollar en local y puede quedarse.
+**Al restringir la llave de Firebase**, la lista de sitios lleva también el dominio de autenticación del proyecto, porque la ventana de acceso con Google se sirve desde ahí y llama a la API con la misma llave **[supuesto de la maestra, a comprobar entrando al panel de staging después del cambio]**: en staging, `staging.carta.cooking/*` y `carta-staging-743b1.firebaseapp.com/*`; en producción, `carta.cooking/*` y `carta-produccion.firebaseapp.com/*`. Orden: primero staging, entrar a `https://staging.carta.cooking/admin` con Google y con el enlace por correo, correr `comprobar_paneles.py` (debe decir «RESTRINGIDA») y sólo entonces producción.
 
 ## 4. Pasar el repositorio a privado (decisión de Calvin del 13 de diciembre)
 
@@ -73,6 +72,6 @@ Estado al 13 de diciembre, repasado con Calvin al abrir la ola 3·6; la regla de
 | Dato | Para qué | Cómo se obtiene |
 |---|---|---|
 | Minutos de Actions al mes | Saber si el repositorio privado cabe en la cuota gratuita | **Medido el 13 de diciembre:** 738 corridas y 6 326 minutos de jobs en 30 días (API de corridas y jobs, cada job redondeado hacia arriba al minuto; detalle en la fila «Calvin (ciberseguridad básica)» de 04 §11). Es un mes de mucho desarrollo, con la Fase 3 en olas: se vuelve a medir antes de pasar a privado. |
-| Que el proxy TCP de Postgres está apagado en producción | Punto 14 | Calvin en el panel de Railway. Staging ya está comprobado (§3). |
-| Estado de 2FA en Railway, Google/Firebase y el registrador | §2.5 | Calvin, cuenta por cuenta. GitHub y la consola de Claude ya lo tienen. |
+| Que el proxy TCP de Postgres está apagado en los dos environments | Punto 14 | Calvin en el panel de Railway; se repasa en el chat (§3). |
+| Estado de 2FA de cada cuenta | §2.5 | Calvin, cuenta por cuenta, en el chat con la maestra (§3). |
 | Que las llaves de Firebase quedaron restringidas, y que la regla de `master` sigue como la guía (lo está desde el 15 de diciembre) | §2.2 y punto 3 | `python3 docs/plan/seguridad/comprobar_paneles.py` después de cada cambio de panel. |
