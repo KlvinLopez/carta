@@ -214,6 +214,7 @@ async def test_con_la_sesion_cerrada_volver_a_escanear_abre_una_nueva(
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("sin_tope_de_entradas")
 @pytest.mark.ac("AC-02.5")
 async def test_el_decimotercero_recibe_409_sesion_llena(
     cliente: AsyncClient, sesion: AsyncSession, mesa: Mesa

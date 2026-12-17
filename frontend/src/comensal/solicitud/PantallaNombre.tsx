@@ -24,7 +24,7 @@ export interface PropsPantallaNombre {
   onVerMenu?: () => void;
 }
 
-/** La mesa pide pasar por el personal (entrada cerrada o fuera de horario): se escribe el nombre que verá el mesero (AC-33.2). */
+/** La mesa pide pasar por el personal (entrada cerrada, mesa en rojo, fuera de horario o muchas entradas desde la misma red, AC-33.9): se escribe el nombre que verá el mesero (AC-33.2). Sólo fuera de horario tiene texto propio; los demás motivos, y uno desconocido, usan el genérico. */
 export function PantallaNombre({ detalles, onEnviar, onVerMenu }: PropsPantallaNombre) {
   const titulo = useFocoEnTitulo();
   const [texto, setTexto] = useState('');

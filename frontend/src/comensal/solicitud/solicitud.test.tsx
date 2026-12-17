@@ -25,9 +25,9 @@ function verse(v: 'visible' | 'hidden') {
   });
 }
 
-async function pedirEntrada(motivo: 'entrada_cerrada' | 'fuera_de_horario' = 'entrada_cerrada') {
+async function pedirEntrada(motivo: 'entrada_cerrada' | 'fuera_de_horario' | 'muchas_entradas' = 'entrada_cerrada') {
   const m = await montarMesa(RUTA, { esperarMesa: false, entrada: { solicitud: motivo } });
-  await screen.findByRole('heading', { name: motivo === 'entrada_cerrada' ? 'Pide entrar a esta mesa' : 'Ahora estamos fuera de horario' });
+  await screen.findByRole('heading', { name: motivo === 'fuera_de_horario' ? 'Ahora estamos fuera de horario' : 'Pide entrar a esta mesa' });
   await avanzar(10); // el foco al título (efecto de montaje) llega antes de escribir: con relojes simulados se atrasa
   await m.u.type(screen.getByLabelText('Tu nombre'), 'Luis');
   await m.u.click(screen.getByRole('button', { name: 'Avisar a mi mesero' }));
@@ -47,6 +47,19 @@ describe('pedir entrada a una mesa cerrada (F3-4)', () => {
   it('fuera de horario con solicitud permitida lo dice y pide el nombre', async () => {
     await pedirEntrada('fuera_de_horario');
     expect(screen.getByRole('heading', { name: 'Esperando a tu mesero' })).toBeInTheDocument();
+  });
+
+  // @ac AC-33.9
+  it('muchas entradas desde la misma red: el texto genérico, sin hablar de horario ni de entrada cerrada', async () => {
+    const m = await montarMesa(RUTA, { esperarMesa: false, entrada: { solicitud: 'muchas_entradas' } });
+    await screen.findByRole('heading', { name: 'Pide entrar a esta mesa' });
+    expect(screen.getByText('Para entrar a esta mesa, escribe tu nombre y le avisamos a tu mesero.')).toBeInTheDocument();
+    expect(screen.queryByText(/horario|cerrad/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(PROHIBIDO)).not.toBeInTheDocument();
+    await avanzar(10);
+    await m.u.type(screen.getByLabelText('Tu nombre'), 'Luis');
+    await m.u.click(screen.getByRole('button', { name: 'Avisar a mi mesero' }));
+    await screen.findByRole('heading', { name: 'Esperando a tu mesero' });
   });
 
   it('un nombre no permitido se explica y se puede cambiar', async () => {

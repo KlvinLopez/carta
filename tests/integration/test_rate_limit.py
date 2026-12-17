@@ -136,6 +136,7 @@ async def test_sondeo_en_rafaga_de_un_cliente_que_reintenta_rapido_si_toca_el_li
     assert codigos[:120] == [200] * 120
 
 
+@pytest.mark.usefixtures("sin_tope_de_entradas")
 async def test_una_mesa_entera_detras_de_la_misma_ip_no_choca_con_el_limite_por_ip(
     cliente: AsyncClient, restaurante: Restaurante, fabrica_mesa: Fabrica, reloj: Reloj
 ) -> None:
@@ -301,6 +302,7 @@ async def test_entrar_con_cookie_valida_tambien_paga_en_el_cubo_de_la_ip(
     assert (await estado(cliente, token)).status_code == 200
 
 
+@pytest.mark.usefixtures("sin_tope_de_entradas")
 async def test_52_comensales_tras_una_ip_entran_recargan_y_sondean_sin_429(
     cliente: AsyncClient, restaurante: Restaurante, fabrica_mesa: Fabrica, reloj: Reloj
 ) -> None:
