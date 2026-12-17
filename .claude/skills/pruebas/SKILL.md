@@ -240,3 +240,8 @@ La CI corre con `ENTORNO=pruebas` y la sesión de agente con `desarrollo`: una p
 
 - **Una prueba de carrera que sólo espera el candado no ve «anotar después del `commit()`»:** el `commit()` vuelve antes de que la otra conexión lea, y la mutación pasa. Envuelve el `commit()` de las dos sesiones con uno que duerma tras confirmar (`_lento` en `tests/integration/test_tope_entradas.py`) y comprueba con las dos mutaciones (comprobar antes del candado; anotar tras confirmar) que la prueba falla.
 - **El tope de personas nuevas por red y mesa (T-4.13) corta a la 8.ª entrada de una mesa desde la misma IP** (todas las pruebas comparten cubo). Una prueba que llena una mesa por HTTP y prueba otra cosa (mesa llena, límites, filas por sesión) lleva `@pytest.mark.usefixtures("sin_tope_de_entradas")`; para IP distintas, `tests/borde.py`.
+
+## Lo que deja el piso y una sola acción en vuelo (trampas de T-4.18)
+
+- **La versión de `GET /op/mesas` cambia con cualquier cierre de sesión.** Para probar que algo deja el piso al liberar o limpiar una mesa (solicitudes, avisos), compara el dato que lo cuenta (`MesaOp.solicitudes_pendientes`, la lista del detalle), no sólo el `ETag`: la versión cambiaría igual sin el arreglo.
+- **«Una sola acción en vuelo» de un botón del comensal que llama a `entrar` no se prueba de punta a punta:** `entrarUnica` ya deduplica por código y la prueba pasa sin la guarda del botón. Monta la pantalla sola con un `vi.fn()` y dos `click()` dentro de un mismo `act`, y mírala fallar sin la guarda.
