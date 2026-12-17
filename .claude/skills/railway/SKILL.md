@@ -27,7 +27,9 @@ uv run python scripts/railway.py estado                 # servicios, rama, últi
 uv run python scripts/railway.py despliegues api -n 10  # id, estado, rama, commit
 uv run python scripts/railway.py logs api               # ejecución del último despliegue
 uv run python scripts/railway.py logs api --tipo construccion --despliegue <id> -n 300
-uv run python scripts/railway.py logs api --tipo http --filtro "@httpStatus:500"   # hoy sólo la petición más reciente que casa (04 §11, 15 de diciembre)
+uv run python scripts/railway.py logs api --tipo http -n 200 --filtro "@httpStatus:500"  # las 200 más recientes
+uv run python scripts/railway.py logs api --tipo http --horas 2 -n 1000                  # la última ventana de 2 h
+uv run python scripts/railway.py logs api --tipo http --desde 2026-12-15T10:00:00-06:00 --hasta 2026-12-15T11:00:00-06:00
 uv run python scripts/railway.py variables api          # secretos ocultos
 uv run python scripts/railway.py variable api WORKERS 2 --esperar
 uv run python scripts/railway.py redesplegar api --esperar
@@ -45,7 +47,7 @@ traza: un fallo sale en una línea que empieza por `railway:`.
 | Saber de qué proyecto y environment es el token | todas, siempre lo primero | `projectToken { projectId environmentId project { name } environment { name } }` |
 | Servicios, ramas que sigue cada uno, *Wait for CI*, cron, último despliegue | `estado` | `environment(id) { serviceInstances { … latestDeployment { id status createdAt } } deploymentTriggers { … branch checkSuites } }` |
 | Historial de despliegues | `despliegues <servicio>` | `deployments(first, input: { projectId, environmentId, serviceId }) { … id status createdAt meta }` |
-| Logs de ejecución, de construcción y de peticiones | `logs <servicio> [--tipo]` | `deploymentLogs`, `buildLogs`, `httpLogs` (`deploymentId`, `limit`, `filter`) |
+| Logs de ejecución, de construcción y de peticiones | `logs <servicio> [--tipo]` | `deploymentLogs`, `buildLogs`, `httpLogs` (`deploymentId`, `limit`, `filter`; `httpLogs`: `anchorDate`, `beforeLimit`, `afterLimit`, `filter`) |
 | Variables de un servicio | `variables <servicio>` | `variables(projectId, environmentId, serviceId, unrendered: true)` |
 | Corregir una variable al valor de la guía | `variable <servicio> NOMBRE VALOR` | `variableUpsert(input: { …, name, value, skipDeploys })` |
 | Repetir el último despliegue | `redesplegar <servicio>` | `deploymentRedeploy(id) { id status }` |
@@ -68,7 +70,13 @@ cambia el esquema, se lee por introspección (`{ __schema { queryType { fields {
    valor acabaría en el chat.
    `logs` tacha también el **código de mesa** (es la credencial de la mesa): toda ruta `/m/…`
    sale como `/m/<codigo>` y, en los logs HTTP, cualquier segmento de 22 caracteres con forma de
-   código sale como `<codigo>`. Los ids de petición y los UUID se siguen viendo.
+   código sale como `<codigo>`. Los ids de petición y los UUID se siguen viendo. Toda dirección
+   IPv4 o IPv6 (validada con `ipaddress`: también con puerto, tras un `:` o con `%3A`) sale como
+   `<ip>`, y el **valor de cada parámetro de una consulta** como `?apiKey=<v>&oobCode=<v>`
+   (conserva las claves): el enlace de acceso por correo del dueño lleva una credencial de un
+   solo uso. Todo en cualquier tipo de log; la consulta HTTP ni siquiera pide `srcIp` ni
+   `clientUa`. En el log HTTP cada campo pasa por `limpio` **antes** de tachar, para que un
+   carácter invisible no esquive el tachado.
 3. **Escribir es sólo dejar staging como dice la guía.** `variable` corrige una variable **que
    el servicio ya tiene** y sólo al valor que `deploy/railway/README.md` fija para staging
    (tabla `VALOR_FIJO`: dominio, buckets, proyecto y CSP de Firebase…) o, en `WORKERS` (1 a 8) y
@@ -86,6 +94,30 @@ cambia el esquema, se lee por introspección (`{ __schema { queryType { fields {
 6. **Lo que no hace:** cambiar la rama que sigue un servicio, los ajustes de *Deploy*, los
    dominios o el volumen; sellar, crear o borrar variables; *rollback* (`/desplegar` §Rollback,
    en el panel). Firebase no se automatiza. Si hace falta algo de esto, dilo y detente.
+
+## Logs HTTP: rango y topes
+
+`httpLogs` no pagina con `limit` (con él entrega una sola línea). Su forma, medida contra
+staging el 17 de diciembre de 2026: las filas con hora ≤ `anchorDate` son `beforeLimit` + 1 (la
+ancla entra) y las posteriores `afterLimit`, siempre en orden ascendente.
+
+- **Sin rango**: las `-n` más recientes (1 a 1000), en orden cronológico. Si había más, el último
+  renglón es `# aviso: hay más líneas que las N pedidas`.
+- **`--horas N`** (1 a 168, hacia atrás desde ahora; es lo que casi siempre hace falta) o
+  **`--desde ISO [--hasta ISO]`** (ISO-8601 **con zona**; sin ella, error; `--hasta` por omisión
+  no tiene techo si se omite). Años fuera de 2020–2100 o más allá de ahora + 1 día son un error de
+  uso. Se recorre hacia delante en páginas de 500 con `beforeLimit` 0, cada una anclada **un
+  nanosegundo antes** de la última hora vista (así las filas de una misma hora caen todas en
+  «> ancla»); la fila del borde llega dos veces y se descarta por su identidad. `--horas` y
+  `--desde` no van juntos, `--hasta` necesita uno de los dos y el rango sólo vale con `--tipo http`.
+- **Avisos** (líneas finales `# aviso: …`): el rango empieza antes del despliegue (`httpLogs` va
+  por `deploymentId`: lo anterior está en el despliegue previo, `despliegues <servicio>` los
+  lista y `--despliegue <id>` lo lee); más de 500 líneas con exactamente la misma hora (la API
+  no pagina dentro de una hora: las sobrantes no se ven y se dice); y los topes.
+- **Topes**: `-n` líneas (se lee una de más para
+  saber que había más) y 20 páginas (10 000 líneas leídas). Si salta uno, acorta la ventana o
+  añade `--filtro` en vez de subir los topes.
+- `--despliegue` debe ser del servicio pedido (`logs api --despliegue <id de Postgres>` da error).
 
 ## Cuándo usar cada cosa
 
