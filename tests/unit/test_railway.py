@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -232,10 +233,15 @@ class RailwayFalso:
         raise AssertionError(f"consulta inesperada: {consulta}")
 
 
+AHORA = datetime(2026, 11, 11, 5, 0, 0, tzinfo=UTC)
+
+
 def correr(falso: RailwayFalso, *argv: str) -> tuple[int, str]:
     lineas: list[str] = []
     with falso.cliente() as cliente:
-        codigo = railway.main(list(argv), cliente=cliente, salida=lineas.append)
+        codigo = railway.main(
+            list(argv), cliente=cliente, salida=lineas.append, ahora=lambda: AHORA
+        )
     return codigo, "\n".join(lineas)
 
 
@@ -245,6 +251,7 @@ ORDENES = [
     ("estado",),
     ("despliegues", "api"),
     ("logs", "api"),
+    ("logs", "api", "--tipo", "http", "--horas", "1"),
     ("variables", "api"),
     ("variable", "api", "WORKERS", "3"),
     ("redesplegar", "api"),
@@ -635,8 +642,12 @@ def test_logs_del_ultimo_despliegue_por_defecto(tipo: str, campo: str) -> None:
     assert falso.campos() == ["projectToken", "environment", "deployment", campo, "variables"]
     assert falso.peticiones[-2]["variables"] == {
         "despliegue": "d-api-1",
-        "n": 20,
         "filtro": "error",
+        **(
+            {"ancla": "2026-11-11T05:05:00.000000Z", "antes": 20, "despues": 0}
+            if tipo == "http"
+            else {"n": 20}
+        ),
     }
     assert "despliegue d-api-1" in salida.splitlines()[0]
     esperado = "200 GET /health 3 ms req-1" if tipo == "http" else f"error {campo}"
@@ -1618,3 +1629,264 @@ def test_estado_avisa_de_una_rotacion_a_medias_sin_mostrar_el_valor(valor: str |
     assert "variableUpsert" not in falso.campos()
     codigo, _ = correr(falso, "variable", "api", "SECRETO_DEL_BORDE_NUEVO", "x", "--sin-desplegar")
     assert codigo == 2 and falso.variables[API]["SECRETO_DEL_BORDE_NUEVO"] == valor
+
+
+# ── Logs HTTP por rango (carril I, 17 de diciembre de 2026) ──────────────────
+# `httpLogs` no pagina con `limit`: ancla + `beforeLimit`/`afterLimit`. Medido contra staging: las
+# filas con hora <= ancla son `beforeLimit` + 1 (la ancla entra) y las de hora > ancla,
+# `afterLimit`, en orden ascendente. El falso de abajo hace exactamente eso.
+
+
+def _fila(segundo: int, ruta: str = "/health", **extra: Any) -> dict[str, Any]:
+    return {
+        "timestamp": f"2026-11-11T04:{segundo // 60:02d}:{segundo % 60:02d}.500000000Z",
+        "method": "GET",
+        "path": ruta,
+        "httpStatus": 200,
+        "totalDuration": 3,
+        "requestId": f"req-{segundo}",
+        **extra,
+    }
+
+
+def _con_http(falso: RailwayFalso, filas: list[dict[str, Any]]) -> None:
+    def datos(cuerpo: dict[str, Any]) -> dict[str, Any]:
+        v = cuerpo["variables"]
+        ancla = railway._ns(v["ancla"])
+        previas = [f for f in filas if railway._ns(f["timestamp"]) <= ancla]
+        despues = [f for f in filas if railway._ns(f["timestamp"]) > ancla]
+        return {"httpLogs": previas[-(v["antes"] + 1) :] + despues[: v["despues"]]}
+
+    original = falso._datos
+
+    def manejar(cuerpo: dict[str, Any]) -> dict[str, Any]:
+        return datos(cuerpo) if "httpLogs" in cuerpo["query"] else original(cuerpo)
+
+    falso._datos = manejar  # type: ignore[method-assign]
+
+
+def _http(falso: RailwayFalso) -> list[dict[str, Any]]:
+    return [p for p in falso.peticiones if "httpLogs" in p["query"]]
+
+
+def _requests(salida: str) -> list[str]:
+    return [linea.split()[-1] for linea in salida.splitlines() if not linea.startswith("#")]
+
+
+@pytest.fixture
+def paginas_chicas(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(railway, "PAGINA_HTTP", 5)
+
+
+def test_sin_rango_http_da_las_n_mas_recientes_no_una() -> None:
+    falso = RailwayFalso()
+    _con_http(falso, [_fila(s) for s in range(1, 31)])
+    codigo, salida = correr(falso, "logs", "api", "--tipo", "http", "-n", "10")
+    assert codigo == 0
+    assert _requests(salida) == [f"req-{s}" for s in range(21, 31)], "las 10 últimas, en orden"
+    assert salida.splitlines()[0].endswith("10 líneas")
+    assert "# aviso: hay más líneas que las 10 pedidas" in salida
+    assert len(_http(falso)) == 1
+
+
+def test_sin_rango_y_con_menos_lineas_que_n_no_hay_aviso() -> None:
+    falso = RailwayFalso()
+    _con_http(falso, [_fila(s) for s in range(1, 4)])
+    codigo, salida = correr(falso, "logs", "api", "--tipo", "http", "-n", "10")
+    assert codigo == 0 and len(_requests(salida)) == 3 and "aviso" not in salida
+
+
+def test_rango_recorre_paginas_sin_duplicar_ni_saltar_el_borde(paginas_chicas: None) -> None:
+    falso = RailwayFalso()
+    _con_http(falso, [_fila(s) for s in range(1, 13)])  # 12 filas, páginas de 5
+    codigo, salida = correr(
+        falso, "logs", "api", "--tipo", "http", "--desde", "2026-11-11T04:00:00Z", "-n", "100"
+    )
+    assert codigo == 0
+    assert _requests(salida) == [f"req-{s}" for s in range(1, 13)], "ni repetidas ni saltadas"
+    assert salida.splitlines()[0].endswith("12 líneas") and "aviso" not in salida
+    anclas = [p["variables"]["ancla"] for p in _http(falso)]
+    assert anclas[0] == "2026-11-11T04:00:00.000000Z"
+    assert anclas[1] == _fila(5)["timestamp"], "la página 2 parte de la última fila de la 1"
+    assert anclas[2] == _fila(10)["timestamp"]
+    assert len(anclas) == 3, "la tercera trae 2 de 5: ya no queda nada"
+
+
+def test_el_borde_se_repite_en_la_api_y_el_guion_lo_descarta(paginas_chicas: None) -> None:
+    """Con 6 filas y páginas de 5, la fila 5 llega en las dos páginas: sale una vez."""
+    falso = RailwayFalso()
+    _con_http(falso, [_fila(s) for s in range(1, 7)])
+    codigo, salida = correr(falso, "logs", "api", "--tipo", "http", "--horas", "1")
+    assert codigo == 0
+    assert _requests(salida) == [f"req-{s}" for s in range(1, 7)]
+    segunda = _http(falso)[1]
+    assert railway._ns(segunda["variables"]["ancla"]) == railway._ns(_fila(5)["timestamp"])
+
+
+def test_lo_anterior_a_desde_y_posterior_a_hasta_no_sale(paginas_chicas: None) -> None:
+    falso = RailwayFalso()
+    _con_http(falso, [_fila(s) for s in range(1, 21)])
+    codigo, salida = correr(
+        falso,
+        "logs", "api", "--tipo", "http",
+        "--desde", "2026-11-11T04:00:07Z",
+        "--hasta", "2026-11-11T04:00:12.5Z",
+    )  # fmt: skip
+    assert codigo == 0
+    assert _requests(salida) == [f"req-{s}" for s in range(7, 13)]
+    assert len(_http(falso)) == 2, "al ver una fila posterior a --hasta ya no pide más"
+
+
+def test_zona_horaria_del_rango_se_convierte_a_utc(paginas_chicas: None) -> None:
+    falso = RailwayFalso()
+    _con_http(falso, [_fila(s) for s in range(1, 4)])
+    # 22:00 en -06:00 es 04:00 UTC del día siguiente
+    correr(falso, "logs", "api", "--tipo", "http", "--desde", "2026-11-10T22:00:00-06:00")
+    assert _http(falso)[0]["variables"]["ancla"] == "2026-11-11T04:00:00.000000Z"
+
+
+def test_tope_de_lineas_se_dice_y_corta(paginas_chicas: None) -> None:
+    falso = RailwayFalso()
+    _con_http(falso, [_fila(s) for s in range(1, 13)])
+    codigo, salida = correr(falso, "logs", "api", "--tipo", "http", "--horas", "1", "-n", "7")
+    assert codigo == 0
+    assert _requests(salida) == [f"req-{s}" for s in range(1, 8)]
+    assert salida.splitlines()[-1] == "# aviso: tope de 7 líneas (-n): hay más en el rango"
+
+
+def test_tope_de_paginas_se_dice_y_corta(
+    paginas_chicas: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(railway, "MAX_PAGINAS_HTTP", 2)
+    falso = RailwayFalso()
+    _con_http(falso, [_fila(s) for s in range(1, 30)])
+    codigo, salida = correr(falso, "logs", "api", "--tipo", "http", "--horas", "1", "-n", "100")
+    assert codigo == 0
+    assert len(_http(falso)) == 2
+    assert _requests(salida) == [f"req-{s}" for s in range(1, 11)]
+    assert "# aviso: tope de 2 páginas de 5" in salida.splitlines()[-1]
+
+
+def test_rango_vacio_sale_con_cero_lineas_y_sin_aviso() -> None:
+    falso = RailwayFalso()
+    _con_http(falso, [])
+    codigo, salida = correr(falso, "logs", "api", "--tipo", "http", "--horas", "2")
+    assert codigo == 0
+    assert salida.splitlines() == ["# api · despliegue d-api-1 · http · 0 líneas"]
+    assert len(_http(falso)) == 1
+
+
+def test_el_filtro_viaja_en_cada_pagina(paginas_chicas: None) -> None:
+    falso = RailwayFalso()
+    _con_http(falso, [_fila(s) for s in range(1, 9)])
+    correr(falso, "logs", "api", "--tipo", "http", "--horas", "1", "--filtro", "@httpStatus:500")
+    assert {p["variables"]["filtro"] for p in _http(falso)} == {"@httpStatus:500"}
+
+
+def test_la_consulta_http_no_pide_la_ip_ni_el_user_agent() -> None:
+    consulta = " ".join(railway.CONSULTA_LOGS_HTTP.split())
+    for campo in ("srcIp", "clientUa", "host", "upstreamAddress"):
+        assert campo not in consulta
+    assert "anchorDate: $ancla" in consulta and "limit:" not in consulta.replace("Limit", "")
+
+
+def test_http_con_rango_tacha_codigos_de_mesa_e_ips(paginas_chicas: None) -> None:
+    falso = RailwayFalso()
+    _con_http(
+        falso,
+        [
+            _fila(1, f"/m/{CODIGO_DE_MESA}"),
+            _fila(2, f"/api/v1/p/menu/{CODIGO_DE_MESA}?x=1"),
+            _fila(3, "/x/203.0.113.77/y"),
+            _fila(4, "/x/2001:db8:85a3::8a2e:370:7334"),
+            _fila(5, "/x/fe80::1"),
+            _fila(6, "/ok", requestId="203.0.113.9"),
+        ],
+    )
+    codigo, salida = correr(falso, "logs", "api", "--tipo", "http", "--horas", "1")
+    assert codigo == 0
+    for crudo in (CODIGO_DE_MESA, "203.0.113", "2001:db8", "8a2e", "fe80"):
+        assert crudo not in salida, crudo
+    assert salida.count("<codigo>") == 2 and salida.count("<ip>") == 4
+    assert "04:00:06 200 GET /ok" in salida, "la hora y lo demás se quedan"
+
+
+@pytest.mark.parametrize(
+    ("texto", "esperado"),
+    [
+        ("de 10.0.0.1 a 192.168.1.20:8080", "de <ip> a <ip>:8080"),
+        ("ip=::1 y ::ffff:1.2.3.4 y 2001:db8::", "ip=<ip> y ::ffff:<ip> y <ip>"),
+        ("2026-11-11T04:01:31 12:30:45 v1.2.3 0.1.0", "2026-11-11T04:01:31 12:30:45 v1.2.3 0.1.0"),
+        ("999.1.1.1 1.2.3.4.5 a1.2.3.4", "999.1.1.1 1.2.3.4.5 a1.2.3.4"),
+        ("de fe80::1. y 10.0.0.1.", "de <ip>. y <ip>."),
+    ],
+)
+def test_tachar_ips(texto: str, esperado: str) -> None:
+    assert railway.tachar_ips(texto) == esperado
+
+
+def test_los_logs_de_ejecucion_tambien_tachan_ips() -> None:
+    falso = RailwayFalso()
+    _alterar(
+        falso,
+        "deploymentLogs",
+        lambda d: d["deploymentLogs"][0].update(message="cliente 198.51.100.4 pidió algo"),
+    )
+    codigo, salida = correr(falso, "logs", "api")
+    assert codigo == 0 and "198.51.100.4" not in salida and "cliente <ip> pidió" in salida
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ("--tipo", "http", "--desde", "2026-11-11T04:00:00"),  # sin zona
+        ("--tipo", "http", "--desde", "ayer"),
+        ("--tipo", "http", "--horas", "0"),
+        ("--tipo", "http", "--horas", "169"),
+    ],
+)
+def test_argumentos_de_rango_invalidos_salen_con_2_sin_red(argv: tuple[str, ...]) -> None:
+    falso = RailwayFalso()
+    with pytest.raises(SystemExit) as salida:
+        correr(falso, "logs", "api", *argv)
+    assert salida.value.code == 2 and falso.peticiones == []
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ("--horas", "1"),  # tipo ejecucion
+        ("--tipo", "construccion", "--desde", "2026-11-11T04:00:00Z"),
+        ("--tipo", "http", "--horas", "1", "--desde", "2026-11-11T04:00:00Z"),
+        ("--tipo", "http", "--hasta", "2026-11-11T04:00:00Z"),
+        ("--tipo", "http", "--desde", "2026-11-11T04:00:00Z", "--hasta", "2026-11-11T04:00:00Z"),
+        ("--tipo", "http", "--desde", "2026-11-11T04:00:00Z", "--hasta", "2026-11-11T03:00:00Z"),
+    ],
+)
+def test_combinaciones_de_rango_incoherentes_se_rechazan(
+    argv: tuple[str, ...], capsys: pytest.CaptureFixture[str]
+) -> None:
+    falso = RailwayFalso()
+    _con_http(falso, [_fila(1)])
+    codigo, salida = correr(falso, "logs", "api", *argv)
+    assert (codigo, salida) == (2, "")
+    assert _http(falso) == []
+    assert capsys.readouterr().err.startswith("railway:")
+
+
+def test_una_hora_ilegible_en_el_rango_es_un_error_de_una_linea(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    falso = RailwayFalso()
+    _con_http(falso, [_fila(1, timestamp="mañana")])
+    codigo, _ = correr(falso, "logs", "api", "--tipo", "http", "--horas", "1")
+    assert codigo == 2 and "hora ilegible" in capsys.readouterr().err
+
+
+def test_un_rango_de_otro_despliegue_se_rechaza_antes_de_pedir_lineas() -> None:
+    falso = RailwayFalso()
+    falso.despliegue_environment = "e-produccion"
+    codigo, _ = correr(
+        falso, "logs", "api", "--tipo", "http", "--horas", "1", "--despliegue", "d-x"
+    )
+    assert codigo == 2 and _http(falso) == []
