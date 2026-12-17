@@ -112,6 +112,9 @@ ORIGENES_ITEM = ("comensal", "personal")
 # `muchas_entradas`: tope de personas nuevas por red y mesa (T-4.13, `0009`).
 MOTIVOS_SOLICITUD = ("entrada_cerrada", "rojo", "fuera_de_horario", "muchas_entradas")
 ESTADOS_SOLICITUD = ("pendiente", "aprobada", "rechazada", "vencida")
+# Por qué terminó una solicitud antes de su plazo sin que nadie la resolviera (`0010`, T-4.18):
+# el personal cerró la sesión para la que se pidió («Liberar» o «Mesa limpia», AC-33.11).
+CIERRES_SOLICITUD = ("mesa_liberada",)
 MOTIVOS_BAJA_APARATO = ("dueno", "otro_restaurante", "sin_recoger")
 AUTORES_MARCA = ("comensal", "personal", "operador", "sistema")
 PASOS_CICLO = (
@@ -1134,6 +1137,8 @@ class SolicitudEntrada(Base):
     miembro_id: Mapped[uuid.UUID | None] = _fk_uuid(
         "miembro_sesion.id", ondelete="SET NULL", nullable=True
     )
+    # Sólo con `estado = 'vencida'`: el personal cerró su sesión (AC-33.11, `0010`).
+    cierre: Mapped[str | None] = mapped_column(String(20), nullable=True)
 
     __table_args__ = (
         _fk_compuesta("mesa_id", "mesa", ondelete="CASCADE"),
@@ -1142,6 +1147,11 @@ class SolicitudEntrada(Base):
         CheckConstraint("length(btrim(alias)) > 0", name="ck_solicitud_alias"),
         CheckConstraint(f"motivo IN ({_lista_sql(MOTIVOS_SOLICITUD)})", name="ck_solicitud_motivo"),
         CheckConstraint(f"estado IN ({_lista_sql(ESTADOS_SOLICITUD)})", name="ck_solicitud_estado"),
+        CheckConstraint(
+            f"cierre IS NULL OR (cierre IN ({_lista_sql(CIERRES_SOLICITUD)}) "
+            "AND estado = 'vencida')",
+            name="ck_solicitud_cierre",
+        ),
         CheckConstraint(
             "(estado = 'pendiente') = (resuelta_en IS NULL) "
             "AND num_nonnulls(resuelta_por_personal_id, resuelta_por_usuario_id) <= 1",

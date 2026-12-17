@@ -66,6 +66,7 @@ def respuesta_de_solicitud(estado: entrada.EstadoSolicitud) -> SolicitudEstado:
     return SolicitudEstado(
         estado=estado.estado,  # type: ignore[arg-type]  # lista cerrada en la base (CHECK)
         motivo=estado.solicitud.motivo,  # type: ignore[arg-type]
+        cierre=estado.solicitud.cierre,  # type: ignore[arg-type]  # CHECK `ck_solicitud_cierre`
         alias=estado.solicitud.alias,
         mesa_numero=estado.mesa_numero,
         restaurante_nombre=estado.restaurante.nombre,

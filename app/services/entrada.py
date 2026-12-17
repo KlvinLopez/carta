@@ -1014,6 +1014,39 @@ async def _pedir(
     return Pendiente(solicitud, mesa, restaurante)
 
 
+async def terminar_solicitudes_de_la_sesion(
+    sesion: AsyncSession, grupal: SesionGrupal, momento: datetime, autor: AutorPersonal
+) -> int:
+    """El personal cierra la sesión («Liberar» o «Mesa limpia», AC-33.11): las solicitudes
+    `pendiente` **de esa sesión** que siguen en plazo quedan `vencida` con `cierre =
+    'mesa_liberada'`, a nombre de quien cerró. Quien pidió lee «La mesa ya está libre» y entra a
+    una sesión nueva con un escaneo normal; el personal deja de verlas.
+
+    Corre dentro de la transacción de `ciclo._terminar`, que ya tiene la sesión `FOR UPDATE`:
+    el `UPDATE` bloquea las solicitudes **después** de la sesión, el mismo orden que `entrar` y
+    `aprobar`. Las de otra sesión (y las de una mesa libre, sin `sesion_id`) no cambian; las que
+    ya pasaron su plazo las marca `purgar_solicitudes`, porque esa persona ya leyó «venció».
+    Devuelve cuántas terminó."""
+    resultado = await sesion.execute(
+        update(SolicitudEntrada)
+        .where(
+            SolicitudEntrada.sesion_id == grupal.id,
+            SolicitudEntrada.restaurante_id == grupal.restaurante_id,
+            SolicitudEntrada.estado == "pendiente",
+            SolicitudEntrada.vence_en > momento,
+        )
+        .values(
+            estado="vencida",
+            cierre="mesa_liberada",
+            resuelta_en=momento,
+            resuelta_por_personal_id=autor.personal_id,
+            resuelta_por_usuario_id=autor.usuario_id,
+        )
+        .execution_options(synchronize_session=False)
+    )
+    return int(getattr(resultado, "rowcount", 0) or 0)
+
+
 # ---------------------------------------------------------------------------
 # Estado de una solicitud (`GET /p/solicitud`)
 # ---------------------------------------------------------------------------
@@ -1158,6 +1191,10 @@ async def _solicitud_para_resolver(
     )
     if solicitud is None:
         raise _solicitud_no_encontrada()
+    if solicitud.cierre is not None:
+        # AC-33.11: la terminó el cierre de su sesión. Lo mismo que respondía antes de T-4.18
+        # el A4 de `aprobar` (se pidió para una sesión que ya se cerró).
+        raise _solicitud_vencida()
     if solicitud.estado != "pendiente":
         raise ErrorCarta("SOLICITUD_RESUELTA", "Esta solicitud ya se resolvió.", 409)
     if solicitud.vence_en <= momento:
