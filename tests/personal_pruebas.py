@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 from datetime import datetime
+from uuid import UUID
 
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -23,13 +24,28 @@ def con_cookie_personal(token: str) -> dict[str, str]:
     return {"Cookie": f"{COOKIE_PERSONAL}={token}"}
 
 
+def aparato_del_valor(valor: str) -> UUID:
+    """El id del aparato (la autorización) de una cookie `carta_aparato` (`<id>.<secreto>`)."""
+    return UUID(valor.partition(".")[0])
+
+
 async def token_de(
-    sesion: AsyncSession, persona: PersonalRestaurante, *, emitida_en: datetime | None = None
+    sesion: AsyncSession,
+    persona: PersonalRestaurante,
+    *,
+    emitida_en: datetime | None = None,
+    aparato_id: UUID | None = None,
 ) -> str:
+    """El token de la persona, emitido con la autorización `aparato_id` o, sin ella, con la del
+    aparato de prueba de su restaurante (el que pone el `cliente`; AC-41.13, T-4.15)."""
     if emitida_en is None:
         emitida_en = await sesion.scalar(select(func.clock_timestamp()))
         assert emitida_en is not None
-    return emitir_token_personal(CredencialPersonal(persona.id, persona.restaurante_id, emitida_en))
+    if aparato_id is None:
+        aparato_id = aparato_del_valor(await aparatos_de_prueba.de(sesion, persona.restaurante_id))
+    return emitir_token_personal(
+        CredencialPersonal(persona.id, persona.restaurante_id, emitida_en, aparato_id)
+    )
 
 
 async def cabecera_de(sesion: AsyncSession, persona: PersonalRestaurante) -> dict[str, str]:

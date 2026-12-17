@@ -62,7 +62,12 @@ from tests.ciclo_pruebas import mesa_con_ronda
 from tests.conftest import Fabrica
 from tests.integration.test_auth_admin import rutas_api
 from tests.integration.test_permisos_personal import CLASIFICACION, CODIGO_APARATO
-from tests.personal_pruebas import alguien_espera_un_candado, cabecera_de, token_de
+from tests.personal_pruebas import (
+    alguien_espera_un_candado,
+    aparato_del_valor,
+    cabecera_de,
+    token_de,
+)
 
 OP = "/api/v1/op"
 A = "/api/v1/admin"
@@ -140,6 +145,11 @@ async def _autorizar_por_codigo(
     listo = await _consultar(cliente, espera)
     assert listo.status_code == 200 and listo.json()["estado"] == "autorizado", listo.text
     return _galletas(listo)[COOKIE_APARATO].value
+
+
+async def _token(sesion: AsyncSession, persona: PersonalRestaurante, aparato: str) -> str:
+    """La cookie de la persona emitida con la autorización del aparato `aparato` (AC-41.13)."""
+    return await token_de(sesion, persona, aparato_id=aparato_del_valor(aparato))
 
 
 async def _fila_persona(sesion: AsyncSession, persona: PersonalRestaurante) -> PersonalRestaurante:
@@ -667,7 +677,9 @@ async def test_la_baja_saca_en_la_siguiente_peticion_y_conserva_al_autor(
     dueno = await _dueno(sesion, restaurante)
     marisol = await fabrica_personal(restaurante, nombre="Marisol")
     telefono = await _autorizar_por_codigo(cliente, restaurante, dueno, "Teléfono de Marisol")
-    cabecera = _cookie(f"{COOKIE_PERSONAL}={await token_de(sesion, marisol)}", galleta(telefono))
+    cabecera = _cookie(
+        f"{COOKIE_PERSONAL}={await _token(sesion, marisol, telefono)}", galleta(telefono)
+    )
     ronda = await mesa_con_ronda(sesion, mesa, platillo.id, servir=False)
     comanda_id = await sesion.scalar(select(Comanda.id).where(Comanda.sesion_id == ronda.sesion_id))
     hecho = await cliente.post(f"{OP}/comandas/{comanda_id}/atender", headers=cabecera)
@@ -717,8 +729,8 @@ async def confirmado(esquema_migrado: str) -> AsyncIterator[LocalConfirmado]:
         restaurante = await fabricas.crear_restaurante(s)
         operador = await fabricas.crear_operador(s, restaurante)
         persona = await fabricas.crear_personal(s, restaurante, nombre="Marisol")
-        token = await token_de(s, persona)
         aparato, cookie = await autorizar(s, restaurante.id, nombre="Teléfono de Marisol")
+        token = await token_de(s, persona, aparato_id=aparato.id)
         datos = LocalConfirmado(
             restaurante.id, operador.usuario_id, persona, token, aparato, cookie
         )
@@ -903,7 +915,9 @@ async def test_tres_dias_sin_usarse_lo_dejan_fuera_y_usarlo_lo_renueva(
     dueno = await _dueno(sesion, restaurante)
     persona = await fabrica_personal(restaurante)
     terraza, cookie = await autorizar(sesion, restaurante.id, nombre="Tablet de la terraza")
-    cabecera = _cookie(f"{COOKIE_PERSONAL}={await token_de(sesion, persona)}", galleta(cookie))
+    cabecera = _cookie(
+        f"{COOKIE_PERSONAL}={await _token(sesion, persona, cookie)}", galleta(cookie)
+    )
 
     async def mover(intervalo: str) -> None:
         await sesion.execute(
@@ -961,7 +975,9 @@ async def test_autorizarlo_en_otro_restaurante_le_quita_el_primero(
     dueno_otro = await _dueno(sesion, otro)
     luis = await fabrica_personal(ceiba, nombre="Luis")
     telefono = await _autorizar_por_codigo(cliente, ceiba, lupe, "Teléfono de Luis")
-    en_ceiba = _cookie(f"{COOKIE_PERSONAL}={await token_de(sesion, luis)}", galleta(telefono))
+    en_ceiba = _cookie(
+        f"{COOKIE_PERSONAL}={await _token(sesion, luis, telefono)}", galleta(telefono)
+    )
     assert (await cliente.get(f"{OP}/mesas", headers=en_ceiba)).status_code == 200
     # AC-41.9: en la entrada del otro, como no autorizado; pedir el código no le quita La Ceiba.
     ajena = await cliente.get(f"{OP}/personal/{otro.slug}", headers=_cookie(galleta(telefono)))
@@ -1238,7 +1254,9 @@ async def test_un_aparato_que_no_recoge_su_credencial_no_queda_fuera_de_los_dos(
     dueno_otro = await _dueno(sesion, otro)
     luis = await fabrica_personal(ceiba, nombre="Luis")
     telefono = await _autorizar_por_codigo(cliente, ceiba, lupe, "Teléfono de Luis")
-    en_ceiba = _cookie(f"{COOKIE_PERSONAL}={await token_de(sesion, luis)}", galleta(telefono))
+    en_ceiba = _cookie(
+        f"{COOKIE_PERSONAL}={await _token(sesion, luis, telefono)}", galleta(telefono)
+    )
     pedido, espera = await _pedir_codigo(cliente, otro.slug, galleta(telefono))
     assert (
         await _aprobar(cliente, otro, dueno_otro, pedido.json()["codigo"], "L")

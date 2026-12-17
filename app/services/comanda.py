@@ -385,7 +385,7 @@ async def entrar_con_pin(
     finally:
         topes.soltar(rid, fallo=fallo)
     emitida_en, nombre, rol = fila
-    credencial = CredencialPersonal(personal_id, rid, emitida_en)
+    credencial = CredencialPersonal(personal_id, rid, emitida_en, aparato_id)
     return Acceso(
         credencial,
         PersonaActual(
@@ -933,6 +933,12 @@ def version_para(
         raise avisos.SinAcceso("restaurante_inactivo")
     if aparato_id is None or aparato_id not in foto.aparatos:
         raise avisos.SinAcceso("aparato_no_autorizado")
+    if aparato_id != credencial.aparato_id:
+        # Defensa en profundidad (AC-41.13, T-4.15): hoy no se alcanza. `GET /op/mesas` y la
+        # línea fijan `aparato_id` con lo que `personal_actual` ya comparó contra el `apa` de la
+        # cookie; con la línea abierta, una baja o un vencimiento salen antes como `fin`
+        # `aparato_no_autorizado`. Queda por si una ruta nueva llama aquí con otro aparato.
+        raise avisos.SinAcceso("sesion_revocada")
     datos = foto.personas.get(credencial.personal_id)
     if datos is None:
         raise avisos.SinAcceso("persona_inactiva")
