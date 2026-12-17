@@ -176,7 +176,7 @@ Una fase o una sesión maestra se cierra **limpia** o no se cierra. «Limpia» s
 2. **PRs.** Ninguno abierto de la fase, ni de bots (Dependabot: fusionado, cerrado con motivo o con regla en `.github/dependabot.yml`). Suscripciones a PRs y check-ins (`send_later`, `list_triggers`) cancelados.
 3. **Sesiones.** Todas las hijas archivadas. Sin worktrees (`git worktree list` sólo la raíz). Las bases y archivos locales de la sesión son efímeros: no hace falta borrarlos, pero no deben guardar nada que la siguiente necesite.
 4. **Documentos al día.** CLAUDE.md «Estado del código» (≤ 150 líneas), `docs/plan/README.md` §Estado, 04 §11 con una fila por tarea y por ronda de revisión, `deploy/*/README.md` con los valores reales no secretos. Lecciones en el skill que toque (`/orquestar`, `/desplegar`, `/pruebas`…), nunca sólo en el chat.
-5. **Decisiones.** Ninguna «pendiente de la maestra» ni «pendiente de Calvin» sin resolver o sin fila con dueño y fecha. Las que cambian el alcance van a `/especificar`; las que cambian una regla, a un ADR.
+5. **Decisiones.** Ninguna «pendiente de la maestra» ni «pendiente de Calvin» sin resolver o sin su tarjeta en `docs/plan/decisiones/registro.json` (con «cuándo» y, si ya está decidida, «quién»), y la página del registro regenerada y republicada. Las que cambian el alcance van a `/especificar`; las que cambian una regla, a un ADR.
 6. **Operación.** Staging y producción responden (`/health`, `/ready`); la etiqueta `v*` publicada si la fase cambió código de producción; secretos sólo en Railway, el gestor de contraseñas y el formulario seguro; variables no secretas documentadas.
 7. **Reporte de cierre** al usuario: entregable observable de la fase cumplido (cómo se comprobó), tabla de tareas, decisiones tomadas, pendientes anotados y propuesta de la siguiente ola, más el **mensaje de arranque** literal para la sesión nueva.
 
@@ -203,7 +203,7 @@ Decisión de Calvin del 12 de noviembre de 2026: él no debe ser el cuello de bo
 ### 9.2 Lo que sigue esperando a Calvin
 
 - **Producción:** el PR de `VERSION` sólo se abre cuando él dice la versión, sólo lo fusiona él y el despliegue espera su aprobación en GitHub. La maestra no toca `deploy.yml`, `publicar.yml` ni nada del environment `produccion` sin pedírselo.
-- **Decisiones de producto y de alcance:** lo que contradice un documento, lo de «Qué NO construir», una regla dura o un ADR. Se anota como «Pendiente de Calvin» y el comportamiento actual no cambia.
+- **Decisiones de producto y de alcance:** lo que contradice un documento, lo de «Qué NO construir», una regla dura o un ADR. Se anota como tarjeta «por decidir» en `docs/plan/decisiones/registro.json`, con escenario, actores, dibujo y el efecto de cada opción (`LEEME.md` al lado), y el comportamiento actual no cambia. Ningún otro documento lleva su propia lista de pendientes de Calvin.
 - **Migraciones que no son compatibles hacia atrás** (rompen el rollback de producción), secretos, servicios de pago y cambios en los paneles (Railway, Cloudflare, Firebase, GitHub).
 
 ### 9.3 La revisión antes de producción
