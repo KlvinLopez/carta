@@ -1,0 +1,128 @@
+"""Tope de personas nuevas por red y mesa (T-4.13, AC-33.9). Sin FastAPI (regla dura 2).
+
+Sin el cierre de 3 h (T-3.18) nada libera sola una mesa: quien tenga su código podría llenarla
+con entradas sin cookie. Pasado el tope, la persona nueva **no** recibe un 429: deja una
+solicitud con el motivo `muchas_entradas` (decisión de Calvin del 16 de diciembre), así que un
+grupo real en el wifi del restaurante (todos con la misma IP) no se queda fuera y un ataque no
+llena la mesa sin el mesero.
+
+**Qué cuenta:** sólo una entrada que crea un miembro nuevo (`entrada._entrar`). Reanudar, la
+entrada de una solicitud aprobada (la crea el personal) y quien abre la mesa no cuentan.
+
+**Cubo:** el de `app.api.publico.limites.ip_de_peticion` (T-2.8); la ruta lo pasa como texto.
+Sin la cabecera del borde todo cae en `DIRECTO` y el tope se aplica a ese cubo. **Nada va a la
+base** (regla dura 10): ni la IP ni su hash.
+
+**Dónde se cuenta:** en la memoria de cada worker, como los límites de T-2.3. [Supuesto:] con N
+workers el tope efectivo por cubo y mesa es hasta N × `TOPE_ENTRADAS_POR_RED` (cada worker
+lleva su cuenta); una conexión *keep-alive* suele quedarse en un worker, pero personas distintas
+abren conexiones distintas. Se acepta para el piloto: lo que el tope corta es el llenado masivo
+de una mesa, no la séptima persona exacta.
+
+**Cuándo se apunta:** `reservar` comprueba y anota en una sola llamada síncrona (sin `await` en
+medio): dentro de un worker dos entradas simultáneas no pasan las dos el borde. Se llama con la
+sesión de la mesa ya bloqueada, justo cuando la entrada decidió crear un miembro. Si la entrada
+falla después (mesa llena, cuenta cerrada al soltar un pase caducado, el `commit()`), quien la
+reservó la devuelve con `soltar`: una entrada que no creó a nadie no gasta el tope. Mientras
+la reserva vive, otra entrada simultánea la ve ocupada (y deja solicitud): se prefiere de más
+una solicitud a dejar pasar a dos.
+"""
+
+from __future__ import annotations
+
+import time
+from collections import OrderedDict, deque
+from collections.abc import Callable
+from dataclasses import dataclass
+from uuid import UUID
+
+from app.core.config import settings
+
+# Claves (cubo, mesa) por worker; al pasarlo se olvida la que lleva más tiempo quieta. Con
+# 50 000 mesas distintas por worker no hay restaurante real que lo alcance.
+MAX_CLAVES = 50_000
+_PURGA_POR_LLAMADA = 64
+
+Clave = tuple[str, UUID]
+
+
+@dataclass(frozen=True)
+class Reserva:
+    clave: Clave
+    marca: float
+
+
+class TopeEntradas:
+    """`TOPE_ENTRADAS_POR_RED` personas nuevas por (cubo, mesa) en cualquier ventana de
+    `TOPE_ENTRADAS_VENTANA_S` segundos. Lee las cifras de `Settings` en cada llamada."""
+
+    def __init__(
+        self, *, reloj: Callable[[], float] = time.monotonic, max_claves: int = MAX_CLAVES
+    ) -> None:
+        self.reloj = reloj
+        self.max_claves = max_claves
+        self._marcas: OrderedDict[Clave, deque[float]] = OrderedDict()
+
+    def __len__(self) -> int:
+        return len(self._marcas)
+
+    def vaciar(self) -> None:
+        self._marcas.clear()
+
+    def _vigentes(self, clave: Clave, ahora: float) -> deque[float] | None:
+        ventana = float(settings.TOPE_ENTRADAS_VENTANA_S)
+        for _ in range(_PURGA_POR_LLAMADA):
+            if not self._marcas:
+                break
+            primera = next(iter(self._marcas.values()))
+            if primera and primera[-1] > ahora - ventana:
+                break
+            self._marcas.popitem(last=False)
+        marcas = self._marcas.get(clave)
+        if marcas is None:
+            return None
+        while marcas and marcas[0] <= ahora - ventana:
+            marcas.popleft()
+        return marcas
+
+    def excedido(self, cubo: str, mesa_id: UUID) -> bool:
+        """¿Ya no cabe otra persona nueva de `cubo` en la mesa? No anota nada."""
+        marcas = self._vigentes((cubo, mesa_id), self.reloj())
+        return marcas is not None and len(marcas) >= settings.TOPE_ENTRADAS_POR_RED
+
+    def reservar(self, cubo: str, mesa_id: UUID) -> Reserva | None:
+        """Anota una persona nueva y devuelve su reserva, o `None` si el tope ya está lleno
+        (sin anotar nada). Comprobar y anotar van sin `await` en medio."""
+        clave = (cubo, mesa_id)
+        ahora = self.reloj()
+        marcas = self._vigentes(clave, ahora)
+        if marcas is not None and len(marcas) >= settings.TOPE_ENTRADAS_POR_RED:
+            return None
+        if marcas is None:
+            marcas = deque()
+        marcas.append(ahora)
+        self._marcas[clave] = marcas
+        self._marcas.move_to_end(clave)
+        while len(self._marcas) > self.max_claves:
+            self._marcas.popitem(last=False)
+        return Reserva(clave, ahora)
+
+    def soltar(self, reserva: Reserva) -> None:
+        """Devuelve una reserva cuya entrada no creó a nadie (una sola vez por reserva)."""
+        marcas = self._marcas.get(reserva.clave)
+        if marcas is None:
+            return
+        try:
+            marcas.remove(reserva.marca)
+        except ValueError:
+            return
+        if not marcas:
+            del self._marcas[reserva.clave]
+
+
+tope = TopeEntradas()
+
+
+def vaciar() -> None:
+    """Olvida todas las cuentas de este worker (pruebas)."""
+    tope.vaciar()

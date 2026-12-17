@@ -29,7 +29,9 @@ Después, en este orden:
    (AC-33.7); fuera de horario con el ajuste «rechazar», 403 `RESTAURANTE_CERRADO` sin
    solicitud (AC-38.2); con la entrada cerrada, (el gancho de T-3.12: 2 h en rojo) o fuera de
    horario con «pedir aprobación», **una** solicitud con el primer motivo (las razones que
-   coinciden dan una sola, nota del brief). Si no, miembro nuevo.
+   coinciden dan una sola, nota del brief). Si no, y su red ya pasó el tope de personas nuevas
+   en esta mesa (`app.services.tope_entradas`, T-4.13, AC-33.9), solicitud con el motivo
+   `muchas_entradas`; quien abre la mesa no cuenta. Si no, miembro nuevo.
 
 **Espera de la mesa por limpiar** (`_esperar`, T-3.25, enmienda del 13 de diciembre): con la
 mesa `pagada` y sin «mesa limpia», quien no es miembro deja **un** aviso al personal (una fila
@@ -112,7 +114,7 @@ from app.db.models import (
     SolicitudEntrada,
 )
 from app.schemas.horario import DiaSemana, Horario
-from app.services import aparatos, estado_mesa, mesas, orden
+from app.services import aparatos, estado_mesa, mesas, orden, tope_entradas
 from app.services import sesion as servicio_sesion
 from app.services.llamadas import MOTIVO_MESA_POR_LIMPIAR
 from app.services.marcas import nueva_marca
@@ -142,7 +144,7 @@ LOTE_PURGA = 500
 # Espacio del candado consultivo de las solicitudes de un restaurante (no hay otro en Carta).
 _ESPACIO_CANDADO = 0x0310
 
-Motivo = Literal["entrada_cerrada", "rojo", "fuera_de_horario"]
+Motivo = Literal["entrada_cerrada", "rojo", "fuera_de_horario", "muchas_entradas"]
 
 
 # ---------------------------------------------------------------------------
@@ -695,11 +697,12 @@ def _sigue_haciendo_falta(
     restaurante: Restaurante,
     abierto: bool,
     en_rojo: bool = False,
+    tope_lleno: bool = False,
 ) -> bool:
     """¿La solicitud pendiente de esta mesa sigue siendo el camino? (micro-ronda, A3; AC-33.5).
     Su sesión es la viva (o pidió con la mesa libre y sigue libre) y el motivo se mantiene: la
-    entrada sigue cerrada, la mesa sigue 2 h en rojo (T-3.12) o sigue fuera de horario con
-    «pedir aprobación»."""
+    entrada sigue cerrada, la mesa sigue 2 h en rojo (T-3.12), sigue fuera de horario con
+    «pedir aprobación» o el tope de personas nuevas de su red sigue lleno (AC-33.9)."""
     pide_fuera = not abierto and restaurante.fuera_de_horario == "pedir_aprobacion"
     if solicitud.sesion_id is None:
         return grupal is None and pide_fuera
@@ -707,7 +710,7 @@ def _sigue_haciendo_falta(
         grupal is not None
         and grupal.id == solicitud.sesion_id
         and grupal.estado not in ESTADOS_CUENTA_CERRADA_MESA
-        and (grupal.entrada_cerrada or en_rojo or pide_fuera)
+        and (grupal.entrada_cerrada or en_rojo or pide_fuera or tope_lleno)
     )
 
 
@@ -720,6 +723,7 @@ async def entrar(
     pase: PaseSolicitud | None = None,
     caducado: Invitado | None = None,
     espera: PaseEspera | None = None,
+    cubo: str | None = None,
     ahora: datetime | None = None,
 ) -> Entrada | Pendiente | Espera:
     """Miembro nuevo o reanudado (`Entrada`), solicitud pendiente (`Pendiente`) o espera de la
@@ -728,7 +732,11 @@ async def entrar(
 
     `caducado` es lo que afirma un pase con la firma buena que pasó 24 h sin usarse (AC-30.5,
     `seguridad.pase_caducado`): no reanuda nada; si su miembro sigue pidiendo en esta mesa, su
-    cuenta queda flotante (o retirado, si no responde por nada) y la persona entra como nueva."""
+    cuenta queda flotante (o retirado, si no responde por nada) y la persona entra como nueva.
+
+    `cubo` es el cubo de IP de la petición (`limites.ip_de_peticion`): con él, pasado el tope de
+    personas nuevas por red y mesa, la entrada pasa a solicitud (`muchas_entradas`, AC-33.9).
+    Sin él (la semilla, un servicio sin red) no hay tope; la ruta siempre lo pasa."""
     momento = ahora or servicio_sesion.hora_actual()
     if not servicio_sesion.FORMA_CODIGO.fullmatch(codigo):
         raise servicio_sesion.no_encontrada()
@@ -741,7 +749,17 @@ async def entrar(
     vencidas: list[UUID] = []
     try:
         return await _entrar(
-            sesion, mesa, restaurante, invitado, alias, pase, caducado, espera, momento, vencidas
+            sesion,
+            mesa,
+            restaurante,
+            invitado,
+            alias,
+            pase,
+            caducado,
+            espera,
+            cubo,
+            momento,
+            vencidas,
         )
     except ErrorCarta:
         await sesion.rollback()  # suelta los candados; los detalles ya se armaron
@@ -768,6 +786,7 @@ async def _entrar(
     pase: PaseSolicitud | None,
     caducado: Invitado | None,
     espera: PaseEspera | None,
+    cubo: str | None,
     momento: datetime,
     vencidas: list[UUID],
 ) -> Entrada | Pendiente | Espera:
@@ -779,7 +798,7 @@ async def _entrar(
     ajustes = await _ajustes(sesion, restaurante.id)
     # Un pase caducado de esta mesa puede soltar a su miembro y completar la ronda de los demás
     # (`orden.enviar_si_todos_listos` exige el `FOR UPDATE` de la sesión): se toma desde ya.
-    grupal, _ = await _sesion_de_la_mesa(
+    grupal, creada = await _sesion_de_la_mesa(
         sesion, mesa, momento, crear=abierto, exclusivo=caducado is not None
     )
     en_rojo = grupal is not None and await _dos_horas_en_rojo(sesion, grupal, ajustes, momento)
@@ -789,7 +808,8 @@ async def _entrar(
         # entrada, su sesión se cerró), se vence antes de contar el tope y se sigue normal.
         fila = await _bloquear_solicitud(sesion, solicitud.id)
         if fila is not None and fila.estado == "pendiente" and fila.vence_en > momento:
-            if _sigue_haciendo_falta(fila, grupal, restaurante, abierto, en_rojo):
+            tope_lleno = cubo is not None and tope_entradas.tope.excedido(cubo, mesa.id)
+            if _sigue_haciendo_falta(fila, grupal, restaurante, abierto, en_rojo, tope_lleno):
                 await sesion.commit()
                 return Pendiente(fila, mesa, restaurante)
             _vencer(fila)
@@ -835,6 +855,37 @@ async def _entrar(
         motivo = "rojo"
     elif not abierto:
         motivo = "fuera_de_horario"
+    # Tope de personas nuevas por red y mesa (AC-33.9), con la sesión ya bloqueada y sólo para
+    # quien entraría directo: quien abre la mesa no cuenta. Comprobar y anotar son una sola
+    # llamada sin `await`; si la entrada no crea a nadie, la reserva se devuelve.
+    reserva: tope_entradas.Reserva | None = None
+    if motivo is None and cubo is not None and not creada:
+        reserva = tope_entradas.tope.reservar(cubo, mesa.id)
+        if reserva is None:
+            motivo = "muchas_entradas"
+    try:
+        return await _persona_nueva(
+            sesion, mesa, restaurante, grupal, solicitud, caducado, motivo, alias, ajustes, momento
+        )
+    except BaseException:
+        if reserva is not None:
+            tope_entradas.tope.soltar(reserva)
+        raise
+
+
+async def _persona_nueva(
+    sesion: AsyncSession,
+    mesa: Mesa,
+    restaurante: Restaurante,
+    grupal: SesionGrupal,
+    solicitud: SolicitudEntrada | None,
+    caducado: Invitado | None,
+    motivo: Motivo | None,
+    alias: str | None,
+    ajustes: AjusteRestaurante,
+    momento: datetime,
+) -> Entrada | Pendiente:
+    """Paso 5 con el motivo ya decidido: la solicitud o el miembro nuevo."""
     if motivo is None:
         # Pase caducado de un miembro de esta mesa (AC-30.5), **sólo si entra directo**: con una
         # solicitud no se toca su cuenta ni la última acción (AC-30.9 literal); si el personal la

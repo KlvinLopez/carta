@@ -268,6 +268,7 @@ async def test_aprobada_luis_es_el_septimo_y_rechazada_queda_el_mensaje_neutro(
     assert (repetida.value.http, repetida.value.codigo) == (409, "SOLICITUD_RESUELTA")
 
 
+@pytest.mark.usefixtures("sin_tope_de_entradas")
 @pytest.mark.ac("AC-33.3")
 async def test_aprobar_respeta_el_tope_y_otro_restaurante_es_404(
     cliente: AsyncClient,
@@ -453,6 +454,7 @@ async def test_regenerar_con_la_entrada_cerrada_la_deja_cerrada(
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("sin_tope_de_entradas")
 @pytest.mark.ac("AC-33.7")
 @pytest.mark.parametrize("entrada_cerrada", [False, True])
 async def test_el_decimotercero_ve_mesa_llena_sin_solicitud(

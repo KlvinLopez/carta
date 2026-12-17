@@ -69,7 +69,7 @@ PasoCiclo = Literal[
 ]
 EstadoPartida = Literal["vigente", "cancelado_personal"]
 OrigenPartida = Literal["comensal", "personal"]
-MotivoSolicitud = Literal["entrada_cerrada", "rojo", "fuera_de_horario"]
+MotivoSolicitud = Literal["entrada_cerrada", "rojo", "fuera_de_horario", "muchas_entradas"]
 EstadoSolicitud = Literal["pendiente", "aprobada", "rechazada", "vencida"]
 
 

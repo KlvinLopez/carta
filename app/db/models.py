@@ -109,7 +109,8 @@ ESTADOS_MIEMBRO = (
 ESTADOS_ORDEN = ("armando", "confirmada", "enviada", "cerrada")
 ESTADOS_ITEM = ("vigente", "cancelado_personal")
 ORIGENES_ITEM = ("comensal", "personal")
-MOTIVOS_SOLICITUD = ("entrada_cerrada", "rojo", "fuera_de_horario")
+# `muchas_entradas`: tope de personas nuevas por red y mesa (T-4.13, `0009`).
+MOTIVOS_SOLICITUD = ("entrada_cerrada", "rojo", "fuera_de_horario", "muchas_entradas")
 ESTADOS_SOLICITUD = ("pendiente", "aprobada", "rechazada", "vencida")
 MOTIVOS_BAJA_APARATO = ("dueno", "otro_restaurante", "sin_recoger")
 AUTORES_MARCA = ("comensal", "personal", "operador", "sistema")
