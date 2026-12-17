@@ -34,7 +34,7 @@ from app.services import comanda, personal
 from tests import fabricas
 from tests.aparato_pruebas import cabecera_aparato
 from tests.conftest import Fabrica
-from tests.personal_pruebas import cabecera_de, con_cookie_personal
+from tests.personal_pruebas import aparato_del_valor, cabecera_de, con_cookie_personal
 
 OP = "/api/v1/op"
 IP_PRUEBAS = "127.0.0.1"  # el par de la conexión de `ASGITransport` (sin secreto del borde)
@@ -150,8 +150,11 @@ async def test_entrar_pone_la_cookie_de_12_h_solo_para_op(
     assert "liberar_con_cargos" not in cuerpo["permisos"]  # sólo el capitán (Spec 001 §5)
     # El token no lleva rol ni nombre; su hora es la de la base, con microsegundos.
     carga = jwt.decode(_token(respuesta), options={"verify_signature": False})
-    assert set(carga) == {"iss", "aud", "sub", "rid", "emi", "iat", "exp"}
+    assert set(carga) == {"iss", "aud", "sub", "rid", "apa", "emi", "iat", "exp"}
     credencial = verificar_token_personal(_token(respuesta))
+    # La autorización del aparato con la que se emitió (AC-41.13, T-4.15).
+    aparato = (await cabecera_aparato(sesion, restaurante.id))["Cookie"].partition("=")[2]
+    assert credencial.aparato_id == aparato_del_valor(aparato)
     fila = await _fila(sesion, persona)
     assert credencial.emitida_en >= fila.sesiones_desde
     assert fila.ultimo_acceso_en is not None
@@ -417,8 +420,10 @@ async def test_una_cookie_de_otra_audiencia_o_manipulada_no_vale(
     persona = await fabrica_personal(restaurante)
     invitado = emitir_token_invitado(Invitado(persona.id, uuid4(), restaurante.id))
     ahora = datetime.now(UTC)
+    aparato = (await cabecera_aparato(sesion, restaurante.id))["Cookie"]
+    apa = aparato_del_valor(aparato.partition("=")[2])
     vencida = emitir_token_personal(
-        CredencialPersonal(persona.id, restaurante.id, ahora - timedelta(hours=13))
+        CredencialPersonal(persona.id, restaurante.id, ahora - timedelta(hours=13), apa)
     )
     falsa = jwt.encode(
         {
@@ -426,6 +431,7 @@ async def test_una_cookie_de_otra_audiencia_o_manipulada_no_vale(
             "aud": "carta:personal",
             "sub": str(persona.id),
             "rid": str(restaurante.id),
+            "apa": str(apa),
             "emi": 10**18,
             "iat": int(ahora.timestamp()),
             "exp": int(ahora.timestamp()) + 3600,
@@ -434,8 +440,7 @@ async def test_una_cookie_de_otra_audiencia_o_manipulada_no_vale(
         algorithm="HS256",
     )
     # Un token bien firmado pero de otro restaurante para esa persona.
-    cruzado = emitir_token_personal(CredencialPersonal(persona.id, uuid4(), ahora))
-    aparato = (await cabecera_aparato(sesion, restaurante.id))["Cookie"]
+    cruzado = emitir_token_personal(CredencialPersonal(persona.id, uuid4(), ahora, apa))
     for token, estado, codigo in (
         (invitado, 401, "TOKEN_INVALIDO"),
         (vencida, 401, "TOKEN_EXPIRADO"),
@@ -461,7 +466,9 @@ async def test_la_hora_de_emision_conserva_los_microsegundos(
     persona = await fabrica_personal(restaurante)
     sello = (await _fila(sesion, persona)).sesiones_desde
     for emitida, vale in ((sello - timedelta(microseconds=1), False), (sello, True)):
-        token = emitir_token_personal(CredencialPersonal(persona.id, restaurante.id, emitida))
+        token = emitir_token_personal(
+            CredencialPersonal(persona.id, restaurante.id, emitida, uuid4())
+        )
         credencial = verificar_token_personal(token)
         assert credencial.emitida_en == emitida
         assert personal.sesion_vigente(persona, credencial.emitida_en) is vale

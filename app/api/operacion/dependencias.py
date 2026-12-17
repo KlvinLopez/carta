@@ -6,6 +6,8 @@
   restaurante recibe **el mismo** 403 `APARATO_NO_AUTORIZADO` (`aparatos.rechazo`), sin
   cookies en la respuesta. «De este restaurante» lo comprueban `personal_actual` (contra el
   restaurante de la cookie de la persona) y las rutas por `slug` (`/personal/{slug}`, `entrar`).
+  La cookie de la persona sólo vale con **la misma autorización** del aparato con la que se
+  emitió (`apa` del token, AC-41.13, T-4.15): si no, 401 `SESION_REVOCADA` y el PIN otra vez.
 
 - `personal_actual`: verifica la firma (401 sin cookie o con una mala) y **consulta la base en
   cada petición** (03 §2.1): persona activa de su restaurante, restaurante activo y cookie
@@ -70,6 +72,11 @@ async def personal_actual(
         # Una cookie de otro restaurante en este aparato: para ese restaurante el aparato no
         # está autorizado (AC-41.9), con el mismo rechazo.
         raise aparatos.rechazo()
+    if credencial.aparato_id != aparato.id:
+        # Emitida con otra autorización (AC-41.13, T-4.15): el aparato se dio de baja, venció o
+        # se autorizó en otro restaurante y lo volvieron a autorizar. El aparato vale; la
+        # sesión de la persona no, para siempre: el PIN otra vez (401, como un PIN reasignado).
+        raise comanda.sesion_revocada()
     persona = await comanda.persona_actual(sesion, credencial)
     return replace(persona, aparato_id=aparato.id)
 

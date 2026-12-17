@@ -142,7 +142,10 @@ def contar(request: Request, *, entrar: bool = False) -> None:
     if credencial is not None:
         espera = techo_por_ip.intentar(ip)
         if espera is None:
-            espera = por_persona.intentar(str(credencial.personal_id))
+            # Persona **y** autorización del aparato (`apa`, T-4.15): una cookie de un aparato
+            # dado de baja (firma válida 12 h) sólo gasta el cubo de esa sesión muerta, no el de
+            # la persona en su aparato nuevo (AC-41.5, AC-41.13; 04_API_Spec §1.5).
+            espera = por_persona.intentar(f"{credencial.personal_id}:{credencial.aparato_id}")
     else:
         espera = por_ip.intentar(ip)
     if espera is None and entrar:
