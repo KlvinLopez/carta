@@ -46,6 +46,11 @@ export type ResultadoSalir =
   | { ok: false; motivo: 'cargos'; mensaje: string }
   | { ok: false; motivo: 'sin_conexion' | 'limite' | 'generico' | 'cerrada' | 'credencial' | 'ocupado' };
 
+/** «Cambiarme a esta mesa» (AC-34.1): `ok` sólo significa que salió y que la entrada a la mesa nueva ya corre (su resultado es la vista). */
+export type ResultadoCambio =
+  | { ok: true }
+  | { ok: false; motivo: 'cargos' | 'sin_conexion' | 'limite' | 'generico' };
+
 export type ResultadoAlias =
   | { ok: true }
   | { ok: false; motivo: 'alias_no_permitido' | 'invalido' | 'credencial' | 'sin_conexion' | 'limite' | 'generico' | 'ocupado' };
@@ -456,6 +461,30 @@ export function useEntrada(codigo: string, servicio: ServicioEntrada, espejo: Es
     }
   }, [servicio, espejo, fallar, reentrar]);
 
+  /**
+   * «Cambiarme a esta mesa» (AC-34.1, T-4.16): `POST /p/mesa/salir` con la cookie de la mesa de antes y luego `entrar` en esta.
+   * Si `salir` dice `CARGOS_SIN_PAGAR` (algo cambió entre medias) la pantalla pasa a la variante con deuda y no se entra. Si la
+   * otra mesa ya no lo tiene (401, 403 o 410) ya está libre y se entra igual. Si `entrar` falla, sale su pantalla de siempre.
+   */
+  const cambiarse = useCallback(async (): Promise<ResultadoCambio> => {
+    try {
+      await servicio.salir();
+    } catch (error) {
+      if (error instanceof ErrorApi && error.estado === 409 && error.codigo === 'CARGOS_SIN_PAGAR') {
+        setVista((v) => (v.fase === 'error' && v.clase === 'ya_en_otra_mesa' && v.detalles ? { ...v, detalles: { ...v.detalles, puedeCambiarse: false } } : v));
+        return { ok: false, motivo: 'cargos' };
+      }
+      const clase = claseDeError(error);
+      if (clase !== 'cerrada' && clase !== 'fuera_de_la_mesa' && clase !== 'credencial') {
+        return { ok: false, motivo: clase === 'sin_conexion' || clase === 'limite' ? clase : 'generico' };
+      }
+    }
+    if (!vivo.current) return { ok: true };
+    espejo.olvidar();
+    await entrar();
+    return { ok: true };
+  }, [servicio, espejo, entrar]);
+
   /** Una acción de la orden o de la cuenta supo por un 403 que el personal ya no lo tiene en la mesa. */
   const fueraDeLaMesa = useCallback(() => {
     // El primero en llegar gana: un 403 tardío no cambia «La mesa se cerró» (ni cualquier otra pantalla de error).
@@ -467,5 +496,5 @@ export function useEntrada(codigo: string, servicio: ServicioEntrada, espejo: Es
     if (vivo.current && faseRef.current !== 'error') fallar(new ErrorApi(410, 'SESION_CERRADA', 'La mesa se cerró.'));
   }, [fallar]);
 
-  return { vista, reintentar: entrar, cambiarAlias, cerrarMesa, fueraDeLaMesa, pedirNombre, salir };
+  return { vista, reintentar: entrar, cambiarAlias, cerrarMesa, fueraDeLaMesa, pedirNombre, salir, cambiarse };
 }

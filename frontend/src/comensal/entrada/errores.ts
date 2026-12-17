@@ -66,7 +66,20 @@ export interface DetallesRechazo {
   /** Sólo en `MESA_POR_LIMPIAR`: hasta cuándo espera este teléfono (ISO 8601) y cada cuántos segundos pregunta. */
   esperaVenceEn: string | null;
   preguntarCadaS: number | null;
+  /**
+   * Sólo en `YA_EN_OTRA_MESA` (AC-34.1, T-4.16): `salir` no se negaría hoy por cargos, así que se ofrece «Cambiarme a esta mesa».
+   * `null` si el servidor no lo dijo (se trata como «no»: lo prudente es llamar al mesero).
+   */
+  puedeCambiarse: boolean | null;
+  /**
+   * Sólo en `YA_EN_OTRA_MESA`: el código de **su propia** mesa (una credencial), que el servidor sólo da a quien ya es miembro
+   * de ella. Sirve para «Seguir en la mesa 7» y **no se guarda** (ni en el espejo ni en ningún almacén): vive en la vista.
+   */
+  codigoMesa: string | null;
 }
+
+/** Forma de un código de mesa (`token_urlsafe`); lo que no la tenga no se usa para navegar. */
+const FORMA_CODIGO_MESA = /^[A-Za-z0-9_-]{22,100}$/;
 
 export function detallesDeRechazo(error: unknown): DetallesRechazo {
   const d = error instanceof ErrorApi && esObjeto(error.detalles) ? error.detalles : {};
@@ -79,5 +92,7 @@ export function detallesDeRechazo(error: unknown): DetallesRechazo {
     esperaVenceEn: typeof d.espera_vence_en === 'string' ? d.espera_vence_en : null,
     // Lo que llega y se usa se acota: fuera de [2, 60] s cuenta como ausente (un valor diminuto o enorme dejaría al teléfono preguntando sin pausa).
     preguntarCadaS: typeof d.preguntar_cada_s === 'number' && Number.isFinite(d.preguntar_cada_s) && d.preguntar_cada_s >= 2 && d.preguntar_cada_s <= 60 ? d.preguntar_cada_s : null,
+    puedeCambiarse: typeof d.puede_cambiarse === 'boolean' ? d.puede_cambiarse : null,
+    codigoMesa: typeof d.codigo_mesa === 'string' && FORMA_CODIGO_MESA.test(d.codigo_mesa) ? d.codigo_mesa : null,
   };
 }

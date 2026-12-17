@@ -42,6 +42,8 @@ export interface PropsSesionMesa {
   analitica?: Analitica;
   almacenFiltros?: AlmacenFiltros;
   espejo?: Espejo;
+  /** «Seguir en la mesa N» de la pantalla «ya estás en otra mesa»; por omisión una carga completa de `/m/<codigo>` (T-4.16). */
+  irAMesa?: (codigo: string) => void;
 }
 
 /**
@@ -51,7 +53,7 @@ export interface PropsSesionMesa {
  * lista, sin esqueleto y sin otro `menu_view`). El menú se pide en cuanto `entrar` responde. Toda ruta
  * cuelga de `/m/<codigo>/…`.
  */
-export function SesionMesa({ codigo, servicio = servicioEntradaReal, servicioMenu = servicioMenuReal, servicioPlatillo = servicioPlatilloReal, servicioOrden = servicioOrdenReal, servicioCuenta = servicioCuentaReal, almacenPropina = almacenPropinaLocal, almacenOrden = almacenOrdenLocal, analitica, almacenFiltros, espejo = espejoLocal }: PropsSesionMesa) {
+export function SesionMesa({ codigo, servicio = servicioEntradaReal, servicioMenu = servicioMenuReal, servicioPlatillo = servicioPlatilloReal, servicioOrden = servicioOrdenReal, servicioCuenta = servicioCuentaReal, almacenPropina = almacenPropinaLocal, almacenOrden = almacenOrdenLocal, analitica, almacenFiltros, espejo = espejoLocal, irAMesa }: PropsSesionMesa) {
   const entrada = useEntrada(codigo, servicio, espejo);
   const navigate = useNavigate();
   const { vista } = entrada;
@@ -134,7 +136,7 @@ export function SesionMesa({ codigo, servicio = servicioEntradaReal, servicioMen
   return (
     <>
     <Routes>
-      <Route index element={<VistaEntrada entrada={entrada} aviso={avisoBienvenida} onVerMenu={() => navigate(`/m/${codigo}/menu`)} />} />
+      <Route index element={<VistaEntrada entrada={entrada} aviso={avisoBienvenida} onVerMenu={() => navigate(`/m/${codigo}/menu`)} otraMesa={{ servicioOrden, irAMesa }} />} />
       <Route
         element={
           // Un enlace directo al menú o al detalle espera la entrada (cookie y mesa); si falla, el mismo fallo de siempre.
@@ -148,7 +150,7 @@ export function SesionMesa({ codigo, servicio = servicioEntradaReal, servicioMen
               onVolver={() => navigate(`/m/${codigo}`)}
             />
           ) : (
-            pantallaSinMesa(entrada, () => navigate(`/m/${codigo}/menu`))
+            pantallaSinMesa(entrada, () => navigate(`/m/${codigo}/menu`), { servicioOrden, irAMesa })
           )
         }
       >

@@ -610,7 +610,7 @@ async def _no_esta_en_otra_mesa(
     for invitado in candidatos:
         fila = (
             await sesion.execute(
-                select(Mesa.numero, Restaurante.nombre, Restaurante.slug)
+                select(Mesa.numero, Restaurante.nombre, Restaurante.slug, Mesa.codigo_publico)
                 .select_from(MiembroSesion)
                 .join(SesionGrupal, SesionGrupal.id == MiembroSesion.sesion_id)
                 .join(Mesa, Mesa.id == SesionGrupal.mesa_id)
@@ -629,12 +629,27 @@ async def _no_esta_en_otra_mesa(
         ).first()
         if fila is None:
             continue
-        numero, nombre, slug = fila
+        numero, nombre, slug, codigo_de_su_mesa = fila
+        # Sólo lectura y **sin candados**: `entrar` ya tiene bloqueada la sesión de la mesa nueva
+        # y un `FOR SHARE` sobre las comandas de la otra abriría un orden de candados nuevo
+        # (T-4.16). Es una pista para ofrecer «Cambiarme a esta mesa»; `salir` decide de verdad.
+        puede_cambiarse = (
+            await _lo_que_impide_salir(sesion, invitado.miembro_id, bloquear=False) is None
+        )
+        # `codigo_mesa` es el código de **su propia** mesa (credencial): sólo sale aquí, donde el
+        # candidato ya fue verificado como miembro vivo de esa mesa (su cookie de invitado o el
+        # pase de su solicitud aprobada, comprobados en la consulta de arriba). Con eso «Seguir en
+        # la mesa 7» no depende del historial del navegador y el teléfono no guarda el código.
         raise ErrorCarta(
             "YA_EN_OTRA_MESA",
             f"Ya estás en la mesa {numero} de {nombre}.",
             409,
-            {"mesa_numero": numero, "restaurante": {"nombre": nombre, "slug": slug}},
+            {
+                "mesa_numero": numero,
+                "restaurante": {"nombre": nombre, "slug": slug},
+                "puede_cambiarse": puede_cambiarse,
+                "codigo_mesa": codigo_de_su_mesa,
+            },
         )
 
 
@@ -1359,28 +1374,27 @@ async def salir(sesion: AsyncSession, invitado: Invitado, *, ahora: datetime | N
 
 
 async def _lo_que_impide_salir(
-    sesion: AsyncSession, miembro_id: UUID
+    sesion: AsyncSession, miembro_id: UUID, *, bloquear: bool = True
 ) -> Literal["por_pagar", "por_servir"] | None:
     """¿Responde por algún ítem vigente de una comanda que impide salir (AC-34.4)? «por_pagar»
     si alguna ya la atendió la cocina (cargo validado), «por_servir» si sólo las hay sin
     empezar; `None` si nada lo detiene. Lee las comandas de sus ítems con `FOR SHARE` (B1): si
     el personal la está cambiando (atenderla, servirla o cancelarla) sin haber confirmado, esto
     espera y decide con el estado final. Una comanda nueva no se cuela: se crea bajo el
-    `FOR UPDATE` de la sesión que `salir` ya tiene."""
-    estados = {
-        str(getattr(e, "value", e))
-        for e in (
-            await sesion.scalars(
-                select(Comanda.estado)
-                .join(ComandaOrden, ComandaOrden.comanda_id == Comanda.id)
-                .join(ItemOrden, ItemOrden.orden_id == ComandaOrden.orden_id)
-                .join(RepartoCargo, RepartoCargo.item_id == ItemOrden.id)
-                .where(RepartoCargo.miembro_id == miembro_id, ItemOrden.estado == "vigente")
-                .with_for_update(read=True, of=Comanda)
-                .execution_options(populate_existing=True)
-            )
-        ).all()
-    }
+    `FOR UPDATE` de la sesión que `salir` ya tiene. Con `bloquear=False` es una lectura pura
+    (la pista `puede_cambiarse` del 409 de `entrar`, T-4.16): no toma ningún candado."""
+    consulta = (
+        select(Comanda.estado)
+        .join(ComandaOrden, ComandaOrden.comanda_id == Comanda.id)
+        .join(ItemOrden, ItemOrden.orden_id == ComandaOrden.orden_id)
+        .join(RepartoCargo, RepartoCargo.item_id == ItemOrden.id)
+        .where(RepartoCargo.miembro_id == miembro_id, ItemOrden.estado == "vigente")
+    )
+    if bloquear:
+        consulta = consulta.with_for_update(read=True, of=Comanda).execution_options(
+            populate_existing=True
+        )
+    estados = {str(getattr(e, "value", e)) for e in (await sesion.scalars(consulta)).all()}
     if estados & set(ESTADOS_COMANDA_VALIDADA):
         return "por_pagar"
     if estados & set(ESTADOS_COMANDA_IMPIDE_SALIR):

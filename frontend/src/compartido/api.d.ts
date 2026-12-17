@@ -59,7 +59,10 @@ export interface paths {
          *
          *     **Ciclo de la mesa (Spec 001, T-3.10)**, para quien no es miembro, sin crear nada:
          *     409 `YA_EN_OTRA_MESA` si su cookie es de otra mesa abierta sin pagar (AC-34.1;
-         *     `detalles`: `mesa_numero` y `restaurante`); 409 `MESA_CERRANDO_CUENTA` con la cuenta de la
+         *     `detalles`: `mesa_numero`, `restaurante`, `puede_cambiarse` (si `salir` no se negaría hoy
+         *     por cargos; sólo lectura) y `codigo_mesa`, el código de **su propia** mesa, que sólo sale
+         *     aquí porque quien lo recibe ya es miembro vivo de ella; T-4.16); 409 `MESA_CERRANDO_CUENTA`
+         *     con la cuenta de la
          *     mesa cerrada (AC-29.5); 409 `SESION_LLENA` en el máximo de comensales (AC-33.7); 403
          *     `RESTAURANTE_CERRADO` fuera de horario si el restaurante rechaza (AC-38.2); 409
          *     `MESA_OCUPADA` con el tope de solicitudes (AC-33.4).

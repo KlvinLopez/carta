@@ -103,6 +103,54 @@ async def test_ana_escanea_otra_mesa_y_no_se_mueve(
     assert vuelve.json()["miembro"]["id"] == str(ana["invitado"].miembro_id)
 
 
+@pytest.mark.ac("AC-34.1")
+async def test_sin_cargos_el_409_dice_que_puede_cambiarse_y_trae_el_codigo_de_su_mesa(
+    cliente: AsyncClient, sesion: AsyncSession, ana: dict[str, Any]
+) -> None:
+    """T-4.16: «Seguir en la mesa 7» (el código de **su** mesa) y «Cambiarme a esta mesa»."""
+    await orden.agregar(sesion, ana["invitado"], ana["platillo_id"])  # armando: no es un cargo
+    respuesta = await escanear(cliente, ana["ocho"], invitado=ana["token"])
+    detalles = respuesta.json()["error"]["detalles"]
+    assert detalles["puede_cambiarse"] is True
+    assert detalles["codigo_mesa"] == ana["siete"]
+    assert detalles["codigo_mesa"] != ana["ocho"]
+
+
+@pytest.mark.ac("AC-34.1")
+@pytest.mark.parametrize("estado", [EstadoComanda.abierta, EstadoComanda.atendida])
+async def test_con_cargos_el_409_dice_que_no_puede_cambiarse(
+    cliente: AsyncClient, sesion: AsyncSession, ana: dict[str, Any], estado: EstadoComanda
+) -> None:
+    await _comanda_de(sesion, ana, estado)
+    respuesta = await escanear(cliente, ana["ocho"], invitado=ana["token"])
+    detalles = respuesta.json()["error"]["detalles"]
+    assert detalles["puede_cambiarse"] is False
+    assert detalles["codigo_mesa"] == ana["siete"]
+
+
+@pytest.mark.ac("AC-34.1")
+async def test_puede_cambiarse_coincide_con_lo_que_salir_decide(
+    cliente: AsyncClient, sesion: AsyncSession, ana: dict[str, Any]
+) -> None:
+    """Quien puede cambiarse sale con 204; quien no, con el 409 de siempre."""
+    antes = await escanear(cliente, ana["ocho"], invitado=ana["token"])
+    assert antes.json()["error"]["detalles"]["puede_cambiarse"] is True
+    assert (
+        await cliente.post(f"{P}/mesa/salir", headers=con_token(ana["token"]))
+    ).status_code == 204
+    await _libre(cliente, ana)
+
+
+@pytest.mark.ac("AC-34.1")
+async def test_sin_cookie_de_esa_mesa_el_codigo_de_la_otra_no_sale(
+    cliente: AsyncClient, ana: dict[str, Any]
+) -> None:
+    """La pista nunca llega a quien no es miembro: una persona nueva entra y no ve el código."""
+    privada = await escanear(cliente, ana["ocho"])
+    assert privada.status_code == 200
+    assert ana["siete"] not in privada.text
+
+
 @pytest.mark.ac("AC-34.2")
 async def test_con_la_cuenta_cerrada_sin_pagar_sigue_el_aviso(
     cliente: AsyncClient, sesion: AsyncSession, ana: dict[str, Any]
