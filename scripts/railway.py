@@ -43,6 +43,7 @@ es incorrecto, y 130 si se interrumpe.
 from __future__ import annotations
 
 import argparse
+import ipaddress
 import json
 import math
 import os
@@ -163,7 +164,7 @@ query($n: Int!, $entrada: DeploymentListInput!) {
 """
 CONSULTA_DESPLIEGUE = """
 query($id: String!) {
-  deployment(id: $id) { id status environmentId serviceId }
+  deployment(id: $id) { id status createdAt environmentId serviceId }
 }
 """
 CONSULTA_LOGS_EJECUCION = """
@@ -197,9 +198,10 @@ query($despliegue: String!, $ancla: String, $antes: Int, $despues: Int, $filtro:
 """
 PAGINA_HTTP = 500  # líneas por página al recorrer un rango
 MAX_PAGINAS_HTTP = 20  # tope de páginas por orden (10 000 líneas leídas como mucho)
-FILAS_DE_BORDE = 4  # filas <= ancla que se piden de más: cubren horas idénticas en el borde
 ADELANTO_RECIENTES = timedelta(minutes=5)  # el reloj local puede ir atrasado
 HORAS_MAXIMAS = 168
+ANIO_MINIMO, ANIO_MAXIMO = 2020, 2100  # `--desde` y `--hasta` fuera de aquí son un error
+ADELANTO_MAXIMO = timedelta(days=1)  # y ninguno más allá de ahora + 1 día
 CONSULTA_VARIABLES = """
 query($proyecto: String!, $environment: String!, $servicio: String!) {
   variables(
@@ -428,21 +430,24 @@ class Railway:
         datos = self._consultar(CONSULTA_DESPLIEGUES, {"n": n, "entrada": entrada})
         return [arista["node"] for arista in datos["deployments"]["edges"]]
 
-    def despliegue(self, despliegue_id: str) -> dict[str, Any]:
-        """Un despliegue por id, sólo si es de staging (el token no debería ver otro)."""
+    def despliegue(self, despliegue_id: str, servicio_id: str | None = None) -> dict[str, Any]:
+        """Un despliegue por id, sólo si es de staging (el token no debería ver otro) y, si se
+        dice, del servicio pedido: sus logs se censuran con las variables de ese servicio."""
         contexto = self.contexto()
         despliegue = self._consultar(CONSULTA_DESPLIEGUE, {"id": despliegue_id})["deployment"]
         if despliegue["environmentId"] != contexto.environment_id:
             raise ErrorRailway(f"el despliegue {despliegue_id} no es de staging")
+        if servicio_id is not None and despliegue["serviceId"] != servicio_id:
+            raise ErrorRailway(f"el despliegue {despliegue_id} no es de ese servicio")
         return dict(despliegue)
 
     def ahora(self) -> datetime:
         return self._ahora()
 
     def logs(
-        self, despliegue_id: str, tipo: str, n: int, filtro: str | None
+        self, despliegue_id: str, servicio_id: str, tipo: str, n: int, filtro: str | None
     ) -> list[dict[str, Any]]:
-        self.despliegue(despliegue_id)
+        self.despliegue(despliegue_id, servicio_id)
         consulta, campo = {
             "ejecucion": (CONSULTA_LOGS_EJECUCION, "deploymentLogs"),
             "construccion": (CONSULTA_LOGS_CONSTRUCCION, "buildLogs"),
@@ -473,38 +478,48 @@ class Railway:
     def logs_http(
         self,
         despliegue_id: str,
+        servicio_id: str,
         n: int,
         filtro: str | None,
         desde: datetime | None = None,
         hasta: datetime | None = None,
-    ) -> tuple[list[dict[str, Any]], str | None]:
-        """Líneas del log HTTP en orden cronológico y, si hubo un tope, qué tope.
+    ) -> tuple[list[dict[str, Any]], list[str]]:
+        """Líneas del log HTTP en orden cronológico y los avisos (topes, cobertura).
 
-        Sin `desde`: las `n` más recientes (una consulta con la ancla en «ahora»). Con `desde`
-        (y `hasta`, por omisión ahora): se recorre hacia delante por páginas, cada una anclada
-        en la hora de la última fila de la anterior. La ancla es inclusiva, así que la fila
-        del borde llega dos veces y se descarta por su identidad (hora al nanosegundo, id de
-        petición, método, ruta y estado); lo anterior a `desde` o posterior a `hasta` no sale.
-        Se lee una línea de más que `n` para poder decir que había más. Con más de
-        `FILAS_DE_BORDE` + 1 líneas a la misma hora exacta, las sobrantes no se ven."""
-        self.despliegue(despliegue_id)
+        Sin `desde`: las `n` más recientes (una consulta con la ancla en «ahora» más un
+        adelanto). Con `desde` (y `hasta`; sin él no hay techo): se recorre hacia delante por
+        páginas con `beforeLimit` = 0, cada una anclada **un nanosegundo antes** de la última
+        hora vista, de modo que todas las filas de esa hora caen en «> ancla» aunque pasen de una
+        página; la fila repetida del borde se descarta por su identidad (hora al nanosegundo, id
+        de petición, método, ruta y estado). Se lee una línea de más que `n` para poder decir que
+        había más. Si más de una página entera comparte una misma hora, las sobrantes no caben:
+        se dice."""
+        despliegue = self.despliegue(despliegue_id, servicio_id)
         if desde is None:
             filas = self._pagina_http(
                 despliegue_id, self._ahora() + ADELANTO_RECIENTES, n, 0, filtro
             )[-(n + 1) :]
-            return filas[-n:], (f"hay más líneas que las {n} pedidas" if len(filas) > n else None)
-        piso, techo = _ns(_iso(desde)), _ns(_iso(hasta or self._ahora()))
+            return filas[-n:], ([f"hay más líneas que las {n} pedidas"] if len(filas) > n else [])
+        avisos: list[str] = []
+        piso = _ns(_iso(desde))
+        techo = _ns(_iso(hasta)) if hasta is not None else None
+        if _ns(despliegue["createdAt"]) > piso:
+            avisos.append(
+                f"el despliegue {despliegue_id} empezó el {_fecha(despliegue['createdAt'])} UTC: "
+                "lo anterior está en el despliegue previo (`despliegues <servicio>` los lista; "
+                "`logs --despliegue <id>`)"
+            )
         vistos: set[tuple[Any, ...]] = set()
         lineas: list[dict[str, Any]] = []
-        ancla: datetime | str = desde
+        inicio = piso  # la página trae las filas con hora >= inicio
         for pagina in range(1, MAX_PAGINAS_HTTP + 1):
-            ancla_ns = _ns(_iso(ancla) if isinstance(ancla, datetime) else ancla)
             filas = sorted(
-                self._pagina_http(despliegue_id, ancla, FILAS_DE_BORDE, PAGINA_HTTP, filtro),
+                self._pagina_http(despliegue_id, _iso_ns(inicio - 1), 0, PAGINA_HTTP, filtro),
                 key=lambda fila: _ns(fila["timestamp"]),
             )
-            completa = sum(1 for f in filas if _ns(f["timestamp"]) > ancla_ns) >= PAGINA_HTTP
+            completa = sum(1 for f in filas if _ns(f["timestamp"]) >= inicio) >= PAGINA_HTTP
             fin = False
+            nuevas = 0
             for fila in filas:
                 momento = _ns(fila["timestamp"])
                 clave = (
@@ -516,22 +531,30 @@ class Railway:
                 )
                 if clave in vistos or momento < piso:
                     continue
-                if momento > techo:
+                if techo is not None and momento > techo:
                     fin = True
                     break
                 vistos.add(clave)
                 lineas.append(fila)
+                nuevas += 1
             if len(lineas) > n:
-                return lineas[:n], f"tope de {n} líneas (-n): hay más en el rango"
+                return lineas[:n], [*avisos, f"tope de {n} líneas (-n): hay más en el rango"]
             if fin or not completa:
-                return lineas, None
-            ancla = filas[-1]["timestamp"]
+                return lineas, avisos
+            ultimo = _ns(filas[-1]["timestamp"])
+            if nuevas == 0 and ultimo == inicio:
+                avisos.append(
+                    f"más de {PAGINA_HTTP} líneas comparten la hora {filas[-1]['timestamp']}: "
+                    "las que sobran de esa hora no se ven"
+                )
+                ultimo += 1
+            inicio = ultimo
             if pagina == MAX_PAGINAS_HTTP:
-                return lineas, (
+                avisos.append(
                     f"tope de {MAX_PAGINAS_HTTP} páginas de {PAGINA_HTTP}: hay más en el rango; "
                     "acorta la ventana o añade --filtro"
                 )
-        return lineas, None  # pragma: no cover (el bucle siempre sale por dentro)
+        return lineas, avisos
 
     def _variables_en_claro(self, servicio: Servicio) -> dict[str, str | None]:
         """Lo que entrega la API: **incluye secretos sin sellar**. Nunca se imprime tal cual."""
@@ -784,6 +807,12 @@ def _iso(instante: datetime) -> str:
     return instante.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
 
 
+def _iso_ns(ns: int) -> str:
+    segundos, resto = divmod(ns, 1_000_000_000)
+    base = datetime.fromtimestamp(segundos, UTC).strftime("%Y-%m-%dT%H:%M:%S")
+    return f"{base}.{resto:09d}Z"
+
+
 def instante_con_zona(texto: str) -> datetime:
     """`--desde` y `--hasta`: ISO-8601 **con zona** (sin ella, ¿hora de quién?)."""
     try:
@@ -792,7 +821,14 @@ def instante_con_zona(texto: str) -> datetime:
         raise argparse.ArgumentTypeError(f"«{limpio(texto, 40)}» no es ISO-8601") from None
     if instante.tzinfo is None:
         raise argparse.ArgumentTypeError("falta la zona (p. ej. 2026-12-15T10:00:00Z o -06:00)")
-    return instante.astimezone(UTC)
+    if not ANIO_MINIMO <= instante.year <= ANIO_MAXIMO:
+        raise argparse.ArgumentTypeError(
+            f"el año tiene que estar entre {ANIO_MINIMO} y {ANIO_MAXIMO}"
+        )
+    try:
+        return instante.astimezone(UTC)
+    except (OverflowError, ValueError):
+        raise argparse.ArgumentTypeError("fecha fuera de rango") from None
 
 
 # El código de una mesa es su credencial (va en la ruta `/m/<codigo>` de la PWA): ni el log
@@ -808,20 +844,54 @@ def tachar_rutas_comensal(texto: str) -> str:
 
 
 IP_TACHADA = "<ip>"
-_OCTETO = r"(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)"
-_IPV4 = re.compile(rf"(?<![\w.]){_OCTETO}(?:\.{_OCTETO}){{3}}(?![\w]|\.\d)")
-_HEX = r"[0-9A-Fa-f]{1,4}"
-_HEX_OPC = rf"(?:{_HEX})?"
-_IPV6 = re.compile(
-    rf"(?<![\w:.])(?:(?:{_HEX}:){{7}}{_HEX}"
-    rf"|(?:{_HEX}:){{0,6}}{_HEX_OPC}::(?:{_HEX}:){{0,6}}{_HEX_OPC})(?![\w:]|\.\d)"
-)
+# Un tramo de caracteres de dirección (con `:` escrito como `%3A` también), que no toque letras o
+# cifras de más. Cada tramo se valida con `ipaddress`: así `04:01:31`, `v1.2.3` o `0.1.0` se
+# quedan y `ip:puerto`, `[2001:db8::1]` o `x:2001:db8::1` se tachan.
+_TRAMO_DE_IP = re.compile(r"(?<!\w)(?:[0-9A-Fa-f.:]|%3[Aa])++(?!\w)")
+_PUERTO = re.compile(r"(.+?)(:\d{1,5})")
+
+
+def _es_ip(texto: str) -> bool:
+    try:
+        ipaddress.ip_address(texto)
+    except ValueError:
+        return False
+    return True
+
+
+def _tachar_tramo(encontrado: re.Match[str]) -> str:
+    decodificado = encontrado.group(0).replace("%3A", ":").replace("%3a", ":")
+    cabeza = ""
+    if decodificado.startswith(":") and not decodificado.startswith("::"):
+        cabeza, decodificado = ":", decodificado[1:]
+    for punto in ("", "."):
+        if punto and not decodificado.endswith("."):
+            continue
+        nucleo = decodificado[: -len(punto)] if punto else decodificado
+        if _es_ip(nucleo):
+            return f"{cabeza}{IP_TACHADA}{punto}"
+        con_puerto = _PUERTO.fullmatch(nucleo)
+        if con_puerto and _es_ip(con_puerto.group(1)):
+            return f"{cabeza}{IP_TACHADA}{con_puerto.group(2)}{punto}"
+    return encontrado.group(0)
 
 
 def tachar_ips(texto: str) -> str:
-    """Toda dirección IPv4 o IPv6 de un texto. Los logs de Railway las traen (`srcIp`, rutas
-    pegadas a mano) y una IP es dato personal del comensal (regla dura 10)."""
-    return _IPV4.sub(IP_TACHADA, _IPV6.sub(IP_TACHADA, texto))
+    """Toda dirección IPv4 o IPv6 de un texto, también con puerto, tras un `:` o con `%3A`.
+    Los logs de Railway las pueden traer (rutas pegadas a mano) y una IP es dato personal del
+    comensal (regla dura 10)."""
+    return _TRAMO_DE_IP.sub(_tachar_tramo, texto)
+
+
+# El valor de cada parámetro de una consulta (`?apiKey=…&oobCode=…`) puede ser una credencial de
+# un solo uso (el enlace de acceso por correo del dueño) o un código de mesa: se quitan todos y
+# se conservan las claves, que sirven para diagnosticar.
+VALOR_TACHADO = "<v>"
+_PARAMETRO = re.compile(r"(?<=[?&])([^=&\s#\"'<>]+)=[^&\s#\"']*")
+
+
+def tachar_consulta(texto: str) -> str:
+    return _PARAMETRO.sub(rf"\1={VALOR_TACHADO}", texto)
 
 
 def ruta_sin_codigo(ruta: object) -> str:
@@ -1010,30 +1080,38 @@ def orden_logs(railway: Railway, args: argparse.Namespace, salida: Callable[[str
     despliegue_id = args.despliegue or servicio.despliegue_id
     if despliegue_id is None:
         raise ErrorRailway(f"«{servicio.nombre}» no tiene despliegues")
-    aviso: str | None = None
+    avisos: list[str] = []
     if args.tipo == "http":
         desde = args.desde or (
             railway.ahora() - timedelta(hours=args.horas) if args.horas else None
         )
+        techo = railway.ahora() + ADELANTO_MAXIMO
+        if any(t is not None and t > techo for t in (desde, args.hasta)):
+            raise ErrorRailway("el rango no puede estar en el futuro")
         if desde is not None and args.hasta is not None and args.hasta <= desde:
             raise ErrorRailway("--hasta tiene que ser posterior al inicio del rango")
-        lineas, aviso = railway.logs_http(despliegue_id, args.n, args.filtro, desde, args.hasta)
+        lineas, avisos = railway.logs_http(
+            despliegue_id, servicio.id, args.n, args.filtro, desde, args.hasta
+        )
     else:
-        lineas = railway.logs(despliegue_id, args.tipo, args.n, args.filtro)
+        lineas = railway.logs(despliegue_id, servicio.id, args.tipo, args.n, args.filtro)
     ocultos = railway.valores_ocultos(servicio)
     salida(f"# {servicio.nombre} · despliegue {despliegue_id} · {args.tipo} · {len(lineas)} líneas")
     for linea in lineas:
         if args.tipo == "http":
+            # Cada campo pasa por `limpio` antes de tachar: un carácter invisible dentro de un
+            # código o de una IP no puede esquivar el tachado y quedar recompuesto después.
             texto = (
-                f"{_hora(linea.get('timestamp'))} {linea.get('httpStatus')} "
-                f"{linea.get('method')} {ruta_sin_codigo(linea.get('path'))} "
-                f"{linea.get('totalDuration')} ms "
-                f"{linea.get('requestId')}"
+                f"{_hora(linea.get('timestamp'))} {limpio(str(linea.get('httpStatus')))} "
+                f"{limpio(str(linea.get('method')))} "
+                f"{ruta_sin_codigo(limpio(str(linea.get('path'))))} "
+                f"{limpio(str(linea.get('totalDuration')))} ms "
+                f"{limpio(str(linea.get('requestId')))}"
             )
         else:
             texto = tachar_rutas_comensal(linea_de_log(linea))
-        salida(tachar_ips(censurar(texto, ocultos)))
-    if aviso:
+        salida(tachar_consulta(tachar_ips(censurar(texto, ocultos))))
+    for aviso in avisos:
         salida(f"# aviso: {aviso}")
     return 0
 
