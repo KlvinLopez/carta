@@ -58,6 +58,15 @@ function hojaVigente(h: Hoja, d: MesaDetalleOp): boolean {
   }
 }
 
+/** El motivo de una solicitud en palabras de mesero; un motivo que no conocemos no lleva texto. */
+const MOTIVOS_SOLICITUD: Record<string, string> = {
+  entrada_cerrada: 'la entrada está cerrada',
+  rojo: 'la mesa lleva mucho sin movimiento',
+  fuera_de_horario: 'fuera de horario',
+  muchas_entradas: 'muchas entradas desde la misma red',
+};
+const textoMotivo = (motivo: string): string => Object.hasOwn(MOTIVOS_SOLICITUD, motivo) ? MOTIVOS_SOLICITUD[motivo]! : '';
+
 const ETIQUETA_COMANDA = { abierta: 'Nueva', atendida: 'En cocina', servida: 'Servida', cancelada: 'Cancelada' } as const;
 
 /** `/staff/:slug/mesa/:mesaId` (y `/admin/pedidos/mesa/:mesaId` para el dueño, T-3.7): el ciclo de la mesa, sus cuentas, las solicitudes y las correcciones. */
@@ -281,24 +290,39 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
           <h3>
             {detalle.solicitudes.length === 1 ? '1 solicitud' : `${detalle.solicitudes.length} solicitudes`}
           </h3>
-          {detalle.solicitudes.map((x) => (
-            <Tarjeta key={x.id} className={estilos.llamada}>
-              <div>
-                <strong>{x.alias}</strong>
-                <span>quiere entrar a la mesa</span>
-              </div>
-              {puede('resolver_solicitud') && (
-                <div className={estilos.barra}>
-                  <Boton compacto cargando={haciendo.has(x.id)} aria-label={`Aprobar a ${x.alias}`} onClick={() => void ejecutar(x.id, () => servicio.aprobar(x.id), 'resolver_solicitud')}>
-                    Aprobar
-                  </Boton>
-                  <Boton compacto variante="secundario" cargando={haciendo.has(x.id)} aria-label={`Rechazar a ${x.alias}`} onClick={() => void ejecutar(x.id, () => servicio.rechazar(x.id), 'resolver_solicitud')}>
-                    Rechazar
-                  </Boton>
+          {detalle.solicitudes.map((x) => {
+            const motivo = textoMotivo(x.motivo);
+            const enRojo = estatus?.color === 'rojo';
+            // En rojo la sesión anterior sigue ahí: primero se cierra («Mesa limpia» si está pagada, «Liberar» si no) y «Aprobar» queda segunda.
+            const cerrar: 'limpia' | 'liberar' | null =
+              !enRojo || !sesion ? null : mesa.estado === 'pagada' ? (puede('mesa_limpia') ? 'limpia' : null) : !hayCargosSinPagar || puede('liberar_con_cargos') ? 'liberar' : null;
+            const aprobar = (
+              <Boton compacto variante={cerrar ? 'secundario' : 'primario'} cargando={haciendo.has(x.id)} aria-label={`Aprobar a ${x.alias}`} onClick={() => void ejecutar(x.id, () => servicio.aprobar(x.id), 'resolver_solicitud')}>
+                Aprobar
+              </Boton>
+            );
+            return (
+              <Tarjeta key={x.id} className={estilos.llamada}>
+                <div>
+                  <strong>{x.alias}</strong>
+                  <span>quiere entrar a la mesa{motivo ? ` · ${motivo}` : ''}</span>
                 </div>
-              )}
-            </Tarjeta>
-          ))}
+                {puede('resolver_solicitud') && (
+                  <div className={estilos.barra}>
+                    {cerrar && (
+                      <Boton compacto cargando={haciendo.has(cerrar)} onClick={() => setHoja({ tipo: cerrar })}>
+                        {cerrar === 'limpia' ? 'Mesa limpia' : 'Liberar'}
+                      </Boton>
+                    )}
+                    {aprobar}
+                    <Boton compacto variante="secundario" cargando={haciendo.has(x.id)} aria-label={`Rechazar a ${x.alias}`} onClick={() => void ejecutar(x.id, () => servicio.rechazar(x.id), 'resolver_solicitud')}>
+                      Rechazar
+                    </Boton>
+                  </div>
+                )}
+              </Tarjeta>
+            );
+          })}
         </section>
       )}
       {sesion && (
