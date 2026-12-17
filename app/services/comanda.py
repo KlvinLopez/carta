@@ -385,7 +385,7 @@ async def entrar_con_pin(
     finally:
         topes.soltar(rid, fallo=fallo)
     emitida_en, nombre, rol = fila
-    credencial = CredencialPersonal(personal_id, rid, emitida_en)
+    credencial = CredencialPersonal(personal_id, rid, emitida_en, aparato_id)
     return Acceso(
         credencial,
         PersonaActual(
@@ -933,6 +933,9 @@ def version_para(
         raise avisos.SinAcceso("restaurante_inactivo")
     if aparato_id is None or aparato_id not in foto.aparatos:
         raise avisos.SinAcceso("aparato_no_autorizado")
+    if aparato_id != credencial.aparato_id:
+        # La cookie se emitió con otra autorización del aparato (AC-41.13, T-4.15).
+        raise avisos.SinAcceso("sesion_revocada")
     datos = foto.personas.get(credencial.personal_id)
     if datos is None:
         raise avisos.SinAcceso("persona_inactiva")

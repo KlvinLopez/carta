@@ -25,7 +25,7 @@ from app.services import avisos, personal
 from app.services import comanda as servicio_comanda
 from app.services import sesion as servicio_sesion
 from tests import fabricas
-from tests.aparato_pruebas import autorizar
+from tests.aparato_pruebas import aparatos_de_prueba
 from tests.avisos_pruebas import (
     LineaCruda,
     MesaConfirmada,
@@ -79,8 +79,10 @@ async def _local() -> Local:
         categoria = await fabricas.crear_categoria(s, restaurante)
         platillo = await fabricas.crear_platillo(s, restaurante, categoria)
         persona = await fabricas.crear_personal(s, restaurante, nombre="Marisol")
+        # El aparato de prueba del restaurante (el que pone el cliente `http` a toda petición
+        # de `/op`): la cookie de la persona sólo vale con esa autorización (AC-41.13).
+        aparato = await aparatos_de_prueba.de(s, restaurante.id)
         token = await token_de(s, persona)
-        _, aparato = await autorizar(s, restaurante.id)
     return Local(mesa, platillo.id, persona, token, aparato)
 
 

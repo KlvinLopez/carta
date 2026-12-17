@@ -223,7 +223,10 @@ async def test_la_version_del_dueno_revalida_al_dueno_y_su_restaurante(
     propia = servicio_comanda.version_del_dueno(foto, rid, lupe.usuario_id)
     assert propia == servicio_comanda.version_del_dueno(foto, rid, otro.usuario_id)
     credencial = CredencialPersonal(
-        personal_id=persona.id, restaurante_id=rid, emitida_en=persona.sesiones_desde
+        personal_id=persona.id,
+        restaurante_id=rid,
+        emitida_en=persona.sesiones_desde,
+        aparato_id=persona.id,
     )
     foto_personal = replace(foto, aparatos=frozenset({persona.id}))
     assert propia != servicio_comanda.version_para(foto_personal, credencial, persona.id)

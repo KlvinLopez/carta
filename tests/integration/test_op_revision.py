@@ -29,7 +29,7 @@ from app.db.models import Comanda, Mesa, PersonalRestaurante, Platillo, Restaura
 from app.services import avisos, ciclo, entrada, orden
 from app.services import comanda as servicio
 from tests import fabricas
-from tests.aparato_pruebas import autorizar
+from tests.aparato_pruebas import aparatos_de_prueba, autorizar
 from tests.borde import activar as activar_borde
 from tests.borde import via_borde
 from tests.ciclo_pruebas import de_personal, mesa_con_ronda
@@ -272,13 +272,15 @@ async def test_la_version_da_sin_acceso_con_la_cookie_vencida_o_de_otro_restaura
     aparato, _ = await autorizar(sesion, restaurante.id)
     foto = await servicio.leer_foto(sesion, restaurante.id)
     ahora = datetime.now(UTC)
-    vigente = CredencialPersonal(persona.id, restaurante.id, ahora)
+    vigente = CredencialPersonal(persona.id, restaurante.id, ahora, aparato.id)
     assert servicio.version_para(foto, vigente, aparato.id).startswith('"')
-    vencida = CredencialPersonal(persona.id, restaurante.id, ahora - timedelta(hours=12, seconds=1))
+    vencida = CredencialPersonal(
+        persona.id, restaurante.id, ahora - timedelta(hours=12, seconds=1), aparato.id
+    )
     with pytest.raises(avisos.SinAcceso) as error:
         servicio.version_para(foto, vencida, aparato.id)
     assert error.value.motivo == "sesion_revocada"
-    ajena = CredencialPersonal(persona.id, uuid4(), ahora)
+    ajena = CredencialPersonal(persona.id, uuid4(), ahora, aparato.id)
     with pytest.raises(avisos.SinAcceso) as error:
         servicio.version_para(foto, ajena, aparato.id)
     assert error.value.motivo == "restaurante_inactivo"
@@ -486,15 +488,17 @@ async def test_sin_acceso_en_todas_las_rutas(
 
 @pytest.mark.ac("AC-26.3")
 async def test_un_token_con_la_llave_buena_pero_otra_audiencia_o_emisor_no_vale(
-    cliente: AsyncClient, restaurante: Restaurante, fabrica_personal: Fabrica
+    cliente: AsyncClient, sesion: AsyncSession, restaurante: Restaurante, fabrica_personal: Fabrica
 ) -> None:
     persona = await fabrica_personal(restaurante)
+    aparato = await aparatos_de_prueba.de(sesion, restaurante.id)
     ahora = datetime.now(UTC)
     base = {
         "iss": "carta",
         "aud": "carta:personal",
         "sub": str(persona.id),
         "rid": str(restaurante.id),
+        "apa": aparato.partition(".")[0],
         "emi": int(ahora.timestamp() * 1_000_000),
         "iat": int(ahora.timestamp()) - 1,
         "exp": int(ahora.timestamp()) + 3600,

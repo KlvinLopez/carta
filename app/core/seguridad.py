@@ -425,11 +425,18 @@ class CredencialPersonal:
 
     `emitida_en` es la hora **de la base** (`clock_timestamp()`) al entrar, con microsegundos:
     la cookie vale sólo si no es anterior al sello `sesiones_desde` de la persona (nota de
-    T-1.6). Ni el rol ni el nombre viajan en el token: se leen de la fila en cada petición."""
+    T-1.6). Ni el rol ni el nombre viajan en el token: se leen de la fila en cada petición.
+
+    `aparato_id` es **la autorización** del aparato con la que se emitió (enmienda del ADR-019,
+    AC-41.13, T-4.15): cada aprobación crea una fila nueva de `aparato_personal`, así que su id
+    cambia con cada autorización y una baja, un vencimiento o una autorización en otro
+    restaurante dejan sin valor, para siempre, toda cookie emitida con la anterior. Un token
+    sin `apa` (emitido antes de T-4.15) no vale: la persona mete su PIN una vez más."""
 
     personal_id: UUID
     restaurante_id: UUID
     emitida_en: datetime
+    aparato_id: UUID
 
 
 def _microsegundos(momento: datetime) -> int:
@@ -446,6 +453,7 @@ def emitir_token_personal(credencial: CredencialPersonal) -> str:
         "aud": AUDIENCIA_PERSONAL,
         "sub": str(credencial.personal_id),
         "rid": str(credencial.restaurante_id),
+        "apa": str(credencial.aparato_id),
         "emi": _microsegundos(emitida),
         # `iat` con el reloj de esta réplica, no con el de la base: PyJWT rechaza un `iat`
         # futuro y la base puede ir adelantada (revisión de T-3.4, B4). El sello va en `emi`.
@@ -471,7 +479,7 @@ def verificar_token_personal(token: str) -> CredencialPersonal:
             algorithms=[settings.JWT_ALGORITMO],
             audience=AUDIENCIA_PERSONAL,
             issuer=EMISOR,
-            options={"require": ["exp", "iat", "iss", "aud", "sub", "rid", "emi"]},
+            options={"require": ["exp", "iat", "iss", "aud", "sub", "rid", "apa", "emi"]},
         )
     except jwt.ExpiredSignatureError as error:
         raise ErrorCarta(
@@ -487,6 +495,7 @@ def verificar_token_personal(token: str) -> CredencialPersonal:
             personal_id=UUID(str(carga["sub"])),
             restaurante_id=UUID(str(carga["rid"])),
             emitida_en=datetime(1970, 1, 1, tzinfo=UTC) + timedelta(microseconds=emi),
+            aparato_id=UUID(str(carga["apa"])),
         )
     except (ValueError, TypeError, OverflowError) as error:
         raise _personal_invalido() from error
