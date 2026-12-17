@@ -151,7 +151,8 @@ def llave_del_bundle(sitio: str) -> str | None:
             return m.group(0)
         cola.extend(
             "/assets/" + otro
-            for otro in re.findall(r'["\'](?:\./|/assets/)?([A-Za-z0-9_\-.]+\.js)["\']', js)
+            # Vite 8 nombra los trozos `"assets/…js"`, sin barra inicial; Vite 7, `"./…js"`.
+            for otro in re.findall(r'["\'](?:\./|/?assets/)?([A-Za-z0-9_\-.]+\.js)["\']', js)
         )
     return None
 
