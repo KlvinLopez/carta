@@ -158,22 +158,31 @@ describe('ofrecer cerrar sólo por una solicitud de rojo', () => {
 
 describe('la hoja de cerrar fija su sesión y caduca con su condición', () => {
   // @ac AC-33.10
-  it('si otro libera y alguien abre una sesión nueva con la hoja abierta, no se libera la sesión nueva', async () => {
+  it('desde la barra: si la mesa pasa a una sesión nueva con la hoja abierta, la hoja se cierra y no se libera la nueva', async () => {
+    const { op, u } = await montarMesa(2, (o) => {
+      o.abrirMesa(2, SIN_CARGOS);
+    });
+    await u.click(screen.getByRole('button', { name: 'Liberar la mesa' }));
+    await screen.findByRole('dialog');
+    // Otro mesero libera la sesión 1 y alguien abre la 2; el aviso hace que el teléfono vuelva a leer.
+    op.abrirMesa(2, SIN_CARGOS, { sesion_id: '00000000-0000-4000-8000-0f00000000ff' });
+    op.crearSolicitud(2, 'Otro', 'entrada_cerrada');
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.getByText(/Esta mesa cambió mientras la veías/)).toBeInTheDocument();
+    expect(op.llamadas.some((l) => l.metodo === 'liberar')).toBe(false);
+  });
+
+  // @ac AC-33.10
+  it('desde la tarjeta: al confirmar se manda la sesión que se vio al abrir la hoja', async () => {
     const { op, u } = await montarMesa(2, (o) => {
       o.abrirMesa(2, SIN_CARGOS);
       o.ultimaAccion(2, 60);
       o.crearSolicitud(2, 'Luis', 'rojo', false);
     });
-    const vieja = idSesion(2);
     await u.click(within0(screen.getByRole('button', { name: 'Aprobar a Luis' }).parentElement!, 'Liberar'));
-    const hoja = await screen.findByRole('dialog');
-    // La línea no avisa: el teléfono no se entera de que la mesa cambió de sesión.
-    op.silenciarAvisos();
-    op.abrirMesa(2, SIN_CARGOS, { sesion_id: '00000000-0000-4000-8000-0f00000000ff' });
-    await u.click(within0(hoja, 'Liberar'));
-    await avanzar(50);
-    const liberaciones = op.llamadas.filter((l) => l.metodo === 'liberar');
-    expect(liberaciones.every((l) => l.argumentos[1] === vieja)).toBe(true);
+    await u.click(within0(await screen.findByRole('dialog'), 'Liberar'));
+    await vi.waitFor(() => expect(op.llamadas.some((l) => l.metodo === 'liberar')).toBe(true));
+    expect(op.llamadas.filter((l) => l.metodo === 'liberar').every((l) => l.argumentos[1] === idSesion(2))).toBe(true);
   });
 
   // @ac AC-33.10
