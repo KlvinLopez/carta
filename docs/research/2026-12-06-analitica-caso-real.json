@@ -1,6 +1,6 @@
 {
- "version": "2026-12-06-r1",
- "medido_con": "PostgreSQL 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1), esquema 0004_ciclo_de_la_mesa, base desechable creada y migrada por este guion; Python 3.12",
+ "version": "2026-12-06-r2",
+ "medido_con": "PostgreSQL 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1), esquema 0008_aviso_operador, base desechable creada y migrada por este guion; Python 3.12",
  "caso": {
   "restaurante": "La Ceiba (datos de desarrollo de scripts/seed.py)",
   "platillos_en_el_menu": 21,
@@ -956,19 +956,19 @@
   "retencion_horas": 24
  },
  "operacion": {
-  "bytes_por_dia": 234584,
-  "bytes_por_visita": 3909.733333333333,
+  "bytes_por_dia": 384976,
+  "bytes_por_visita": 6416.266666666666,
   "idempotencia_bytes_por_dia": 118388,
   "idempotencia_filas": 125,
-  "marca_ciclo_filas": 60,
+  "marca_ciclo_filas": 600,
   "por_tabla": {
    "sesion_grupal": {
     "filas": 60,
-    "bytes": 13516
+    "bytes": 15924
    },
    "miembro_sesion": {
     "filas": 156,
-    "bytes": 36656
+    "bytes": 44192
    },
    "orden_personal": {
     "filas": 125,
@@ -984,15 +984,15 @@
    },
    "comanda": {
     "filas": 48,
-    "bytes": 15600
+    "bytes": 15416
    },
    "comanda_orden": {
     "filas": 125,
     "bytes": 16500
    },
    "marca_ciclo": {
-    "filas": 60,
-    "bytes": 16740
+    "filas": 600,
+    "bytes": 157372
    }
   }
  },
@@ -1236,49 +1236,49 @@
   },
   "formas": {
    "hoy": {
-    "mb_por_restaurante_vigente": 258.649204,
-    "caben_vigente": 19,
-    "mb_por_restaurante_30_dias": 14.241268000000002,
-    "caben_30_dias": 350,
+    "mb_por_restaurante_vigente": 366.93144399999994,
+    "caben_vigente": 13,
+    "mb_por_restaurante_30_dias": 18.753028,
+    "caben_30_dias": 266,
     "mb_analitica_13_meses": 89.456336,
-    "mb_operacion_vigente": 169.018868,
-    "parte_analitica_vigente": 0.3458596996107515
+    "mb_operacion_vigente": 277.301108,
+    "parte_analitica_vigente": 0.2437957756490338
    },
    "contar_por_dia": {
-    "mb_por_restaurante_vigente": 170.439076,
-    "caben_vigente": 29,
-    "mb_por_restaurante_30_dias": 7.4257800000000005,
-    "caben_30_dias": 672,
+    "mb_por_restaurante_vigente": 278.721316,
+    "caben_vigente": 17,
+    "mb_por_restaurante_30_dias": 11.937539999999998,
+    "caben_30_dias": 418,
     "mb_analitica_13_meses": 1.246208,
-    "mb_operacion_vigente": 169.018868,
-    "parte_analitica_vigente": 0.007311750504913556
+    "mb_operacion_vigente": 277.301108,
+    "parte_analitica_vigente": 0.004471161437828458
    },
    "cruda_7_dias_y_conteo": {
-    "mb_por_restaurante_vigente": 172.04688000000002,
-    "caben_vigente": 29,
-    "mb_por_restaurante_30_dias": 9.033584000000001,
-    "caben_30_dias": 552,
+    "mb_por_restaurante_vigente": 280.32912,
+    "caben_vigente": 17,
+    "mb_por_restaurante_30_dias": 13.545343999999998,
+    "caben_30_dias": 368,
     "mb_analitica_13_meses": 2.854012,
-    "mb_operacion_vigente": 169.018868,
-    "parte_analitica_vigente": 0.01658857167302307
+    "mb_operacion_vigente": 277.301108,
+    "parte_analitica_vigente": 0.01018093304042049
    },
    "fila_por_visita": {
-    "mb_por_restaurante_vigente": 177.014708,
-    "caben_vigente": 28,
-    "mb_por_restaurante_30_dias": 7.9315880000000005,
-    "caben_30_dias": 629,
+    "mb_por_restaurante_vigente": 285.296948,
+    "caben_vigente": 17,
+    "mb_por_restaurante_30_dias": 12.443347999999999,
+    "caben_30_dias": 401,
     "mb_analitica_13_meses": 7.82184,
-    "mb_operacion_vigente": 169.018868,
-    "parte_analitica_vigente": 0.044187514632964844
+    "mb_operacion_vigente": 277.301108,
+    "parte_analitica_vigente": 0.02741648676872632
    },
    "fila_por_visita_y_platillo": {
-    "mb_por_restaurante_vigente": 178.07683600000001,
-    "caben_vigente": 28,
-    "mb_por_restaurante_30_dias": 8.013300000000001,
-    "caben_30_dias": 623,
+    "mb_por_restaurante_vigente": 286.35907599999996,
+    "caben_vigente": 17,
+    "mb_por_restaurante_30_dias": 12.525059999999998,
+    "caben_30_dias": 398,
     "mb_analitica_13_meses": 8.883968,
-    "mb_operacion_vigente": 169.018868,
-    "parte_analitica_vigente": 0.049888397612814724
+    "mb_operacion_vigente": 277.301108,
+    "parte_analitica_vigente": 0.031023874375121954
    }
   },
   "peor_caso_contar_por_dia": {
@@ -1286,18 +1286,18 @@
     "platillos_del_tope": 50,
     "filas_por_dia": 54,
     "mb_13_meses": 2.69568,
-    "caben_vigente": 29,
-    "caben_30_dias": 662
+    "caben_vigente": 17,
+    "caben_30_dias": 414
    },
    "master_chef": {
     "platillos_del_tope": 300,
     "filas_por_dia": 304,
     "mb_13_meses": 15.17568,
-    "caben_vigente": 27,
-    "caben_30_dias": 587
+    "caben_vigente": 17,
+    "caben_30_dias": 383
    }
   },
-  "operacion_mb_mes": 7.03752,
+  "operacion_mb_mes": 11.54928,
   "crecimiento_de_hoy_por_mes_mb": 6.91136
  },
  "codigo_de_hoy": {
@@ -1319,9 +1319,9 @@
   "tipos_que_se_escriben": 5
  },
  "resumen": {
-  "parte_analitica_del_dia": 0.39815578941625007,
+  "parte_analitica_del_dia": 0.3168945657071203,
   "pilotos_de_la_meta_del_prd": 10,
-  "disco_de_10_restaurantes_como_la_ceiba_hoy_mb": 2586.49204
+  "disco_de_10_restaurantes_como_la_ceiba_hoy_mb": 3669.314439999999
  },
  "camino_real_por_visita": {
   "solicitudes_de_analitica": 11.4,

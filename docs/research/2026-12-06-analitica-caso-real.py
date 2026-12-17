@@ -51,7 +51,7 @@ from urllib.parse import unquote, urlparse
 
 RAIZ = Path(__file__).resolve().parents[2]
 AQUI = Path(__file__).resolve().parent
-VERSION = "2026-12-06-r1"
+VERSION = "2026-12-06-r2"
 PREFIJO = "carta_test_analitica_"
 SALIDA = AQUI / "2026-12-06-analitica-caso-real.json"
 SALIDA_BRUTA = AQUI / "2026-12-06-analitica-caso-real-medicion-bruta.json"
@@ -299,10 +299,20 @@ async def servicio_real(base_url_bd, salida):
     from app.api.publico import limites
     from app.db import async_session, engine
     from app.db.models import CategoriaMenu as Categoria
-    from app.db.models import Mesa, Platillo, Restaurante
+    from app.db.models import (
+        Comanda,
+        Mesa,
+        MiembroSesion,
+        PersonalRestaurante,
+        Platillo,
+        Restaurante,
+        SesionGrupal,
+    )
     from app.main import app
-    from app.services import analitica
-    from app.services import sesion as servicio_sesion
+    from app.services import analitica, ciclo
+    from app.services import comanda as servicio_comanda
+    from app.services.entrada import AutorPersonal
+    from app.services.sesion import ESTADOS_VIVOS
 
     url_cruda = base_url_bd.replace("postgresql+asyncpg://", "postgresql://")
     ctl = await asyncpg.connect(url_cruda)
@@ -389,6 +399,61 @@ async def servicio_real(base_url_bd, salida):
             ).all()
         )
         codigos = [m.codigo_publico for m in mesas]
+        mesero_id = await s.scalar(
+            select(PersonalRestaurante.id)
+            .where(
+                PersonalRestaurante.restaurante_id == rest.id,
+                PersonalRestaurante.activo,
+                PersonalRestaurante.rol == "mesero",
+            )
+            .order_by(PersonalRestaurante.nombre)
+            .limit(1)
+        )
+
+    async def el_personal_cierra_la_mesa(restaurante_id, personal_id, codigo_mesa):
+        """Lo que el mesero hace hoy entre dos visitas (T-3.18: ningún reloj cierra una mesa), con los servicios reales y
+        el camino de una mesa que sí pagó: sirve las rondas que quedaron abiertas (`comanda.servir`), cierra la cuenta de
+        cada comensal que sigue pidiendo (`ciclo.cerrar_cuentas_de_la_mesa`, sin propina), valida el pago de cada cuenta
+        (`ciclo.validar_pago`: con la última la mesa queda «pagada») y toca «mesa limpia» (`ciclo.mesa_limpia`), que
+        termina la sesión y libera la mesa para la visita siguiente. Se eligió ése y no `liberar` porque es el recorrido
+        de la mesa que paga (AC-29.8, AC-29.9) y deja las marcas del ciclo completas; `liberar` es la salida de la mesa
+        que se va sin pagar. Autor: una persona del personal activa del restaurante (la semilla trae tres), sin aparato:
+        el aparato (ADR-019) lo comprueba la ruta de `/op`, no estos servicios."""
+        autor = AutorPersonal(personal_id=personal_id)
+        async with async_session() as s:
+            sesion_id = await s.scalar(
+                select(SesionGrupal.id)
+                .join(Mesa, Mesa.id == SesionGrupal.mesa_id)
+                .where(
+                    Mesa.codigo_publico == codigo_mesa,
+                    SesionGrupal.estado.in_(ESTADOS_VIVOS),
+                )
+            )
+            if sesion_id is None:
+                raise RuntimeError(f"la visita no dejó una sesión viva en la mesa {codigo_mesa}")
+            comandas = (
+                await s.scalars(select(Comanda.id).where(Comanda.sesion_id == sesion_id))
+            ).all()
+        for comanda_id in comandas:
+            async with async_session() as s:
+                await servicio_comanda.servir(s, restaurante_id, comanda_id, personal_id)
+        async with async_session() as s:
+            await ciclo.cerrar_cuentas_de_la_mesa(s, restaurante_id, sesion_id, autor)
+        async with async_session() as s:
+            miembros = (
+                await s.scalars(
+                    select(MiembroSesion.id).where(
+                        MiembroSesion.sesion_id == sesion_id,
+                        MiembroSesion.estado == "cuenta_cerrada",
+                    )
+                )
+            ).all()
+        for miembro_id in miembros:
+            async with async_session() as s:
+                await ciclo.validar_pago(s, restaurante_id, sesion_id, miembro_id, autor)
+        async with async_session() as s:
+            await ciclo.mesa_limpia(s, restaurante_id, sesion_id, autor)
+
     visitas = generar_dia(0, len(platillos))
     ahora = datetime.now(UTC)
     peticiones = {"entrar": 0, "eventos": 0, "items": 0, "confirmar": 0}
@@ -451,11 +516,7 @@ async def servicio_real(base_url_bd, salida):
                     fallos.append(("confirmar", r.status_code, r.text[:200]))
         for cli in clientes:
             await cli.aclose()
-        # el personal cierra la mesa (hoy: cierre por inactividad de 3 h con el reloj adelantado): la siguiente visita usa esa mesa
-        async with async_session() as s:
-            await servicio_sesion.cerrar_inactivas(
-                s, ahora=servicio_sesion.hora_actual() + timedelta(hours=4)
-            )
+        await el_personal_cierra_la_mesa(rest.id, mesero_id, codigos[vis["mesa_idx"]])
     await ctl.close()
     await engine.dispose()
     Path(salida).write_text(
@@ -1157,7 +1218,7 @@ async def main():
         "comanda",
         "comanda_orden",
         "llamada_mesero",
-        "marca_ciclo",  # una por visita: la escribe la entrada a la mesa (T-3.10); las demás marcas llegan con T-3.8
+        "marca_ciclo",  # las marcas del ciclo completo (entrada, comanda, cuentas, pagos, mesa pagada y limpia), que el guion recorre con el personal (T-3.8)
     ):
         if await con.fetchval(f"select count(*) from {tabla}"):
             operacion[tabla] = await bytes_de_tabla(con, tabla)
