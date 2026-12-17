@@ -43,6 +43,7 @@ from starlette.responses import FileResponse, Response
 from starlette.staticfiles import NotModifiedResponse, StaticFiles
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from app.core.cabeceras import marcar_documento_spa
 from app.core.errores import ErrorCarta
 
 log = logging.getLogger("carta.estaticos")
@@ -115,6 +116,10 @@ class RespaldoSpa:
                 raise HTTPException(status_code=404)
             archivo = candidato
         respuesta: Response = _respuesta_revalidable(archivo, scope)
+        if archivo == self.indice:
+            # Sólo declara qué es; la política de permisos la decide `app.core.cabeceras`
+            # por la ruta (AC-41.14: la cámara, sólo en el documento de `/admin`).
+            marcar_documento_spa(scope)
         await respuesta(scope, receive, send)
 
     def _archivo_de_la_raiz(self, ruta: str) -> Path | None:
