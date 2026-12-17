@@ -1306,7 +1306,9 @@ async def rechazar(
             await sesion.execute(
                 select(SesionGrupal.id)
                 .where(SesionGrupal.id == sesion_de_la_solicitud)
-                .with_for_update(key_share=True)
+                # `FOR KEY SHARE` (en SQLAlchemy, `read=True` y `key_share=True`; sin `read` es
+                # `FOR NO KEY UPDATE` y esperaría a cualquier comensal que esté pidiendo).
+                .with_for_update(read=True, key_share=True)
             )
         solicitud = await _solicitud_para_resolver(sesion, restaurante_id, solicitud_id, momento)
         if not await autor_activo(sesion, restaurante_id, autor):

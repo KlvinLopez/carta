@@ -151,3 +151,23 @@ async def test_liberar_primero_y_rechazar_despues_da_solicitud_vencida(
     assert (rechazo.codigo, rechazo.http) == ("SOLICITUD_VENCIDA", 409)
     assert tuple(await _solicitud(mesa, solicitud_id)) == ("vencida", "mesa_liberada")
     assert await _estado_sesion(mesa, sesion_id) == "cerrada"
+
+
+@pytest.mark.ac("AC-33.11")
+async def test_rechazar_no_espera_a_quien_esta_pidiendo(mesa_real: MesaReal) -> None:
+    """Ronda B, B1: el candado previo de `rechazar` es `FOR KEY SHARE`, que no choca con el
+    `FOR NO KEY UPDATE` de `entrar` y de `orden.bloquear_para_pedir`."""
+    mesa = mesa_real
+    autor = await _persona(mesa)
+    sesion_id, solicitud_id = await _con_solicitud(mesa, autor)
+    async with mesa.fabrica() as comensal, mesa.fabrica() as personal:
+        await comensal.execute(
+            text("SELECT id FROM sesion_grupal WHERE id = :s FOR NO KEY UPDATE"), {"s": sesion_id}
+        )
+        try:
+            await asyncio.wait_for(
+                entrada.rechazar(personal, mesa.restaurante_id, solicitud_id, autor), 3
+            )
+        finally:
+            await comensal.rollback()
+    assert tuple(await _solicitud(mesa, solicitud_id)) == ("rechazada", None)
