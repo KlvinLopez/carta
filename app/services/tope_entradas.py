@@ -13,11 +13,15 @@ entrada de una solicitud aprobada (la crea el personal) y quien abre la mesa no 
 Sin la cabecera del borde todo cae en `DIRECTO` y el tope se aplica a ese cubo. **Nada va a la
 base** (regla dura 10): ni la IP ni su hash.
 
-**Dónde se cuenta:** en la memoria de cada worker, como los límites de T-2.3. [Supuesto:] con N
-workers el tope efectivo por cubo y mesa es hasta N × `TOPE_ENTRADAS_POR_RED` (cada worker
-lleva su cuenta); una conexión *keep-alive* suele quedarse en un worker, pero personas distintas
-abren conexiones distintas. Se acepta para el piloto: lo que el tope corta es el llenado masivo
-de una mesa, no la séptima persona exacta.
+**Dónde se cuenta:** en la memoria de cada worker, como los límites de T-2.3. **Con `WORKERS` = N
+el tope efectivo llega a N × `TOPE_ENTRADAS_POR_RED` personas contadas por red y mesa** (cada
+worker lleva su cuenta, y cada persona abre su propia conexión). Medido (revisión de la maestra del 17 de diciembre de 2026, `uvicorn --workers 2` real: de 20 `POST /p/sesion/entrar` desde una misma IP, cada uno en una conexión nueva, 9 entraron directo, cuando con un solo worker entran 7). Con los 2 workers
+de la imagen (`WORKERS` del `Dockerfile`) son 12 contadas más quien abre: **una sola red
+que reintenta puede llenar una mesa de 12** (quien cae en el worker lleno sin `alias` recibe el
+409 sin efecto y vuelve a intentar hasta caer en el otro). Con un worker AC-33.9 se cumple
+entero. Compartir la cuenta entre workers es decisión pendiente de Calvin (04 §11, fila de
+T-4.13): repartir el tope entre workers o contar fuera de la memoria, que choca con «ni la IP
+ni su hash en la base».
 
 **Cuándo se apunta:** `reservar` comprueba y anota en una sola llamada síncrona (sin `await` en
 medio): dentro de un worker dos entradas simultáneas no pasan las dos el borde. Se llama con la

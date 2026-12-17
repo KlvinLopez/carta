@@ -702,7 +702,8 @@ def _sigue_haciendo_falta(
     """¿La solicitud pendiente de esta mesa sigue siendo el camino? (micro-ronda, A3; AC-33.5).
     Su sesión es la viva (o pidió con la mesa libre y sigue libre) y el motivo se mantiene: la
     entrada sigue cerrada, la mesa sigue 2 h en rojo (T-3.12), sigue fuera de horario con
-    «pedir aprobación» o el tope de personas nuevas de su red sigue lleno (AC-33.9)."""
+    «pedir aprobación» o, sólo para una de `muchas_entradas`, el tope de personas nuevas de su
+    red sigue lleno (AC-33.9; quien llama decide `tope_lleno` con el motivo de la fila)."""
     pide_fuera = not abierto and restaurante.fuera_de_horario == "pedir_aprobacion"
     if solicitud.sesion_id is None:
         return grupal is None and pide_fuera
@@ -808,7 +809,14 @@ async def _entrar(
         # entrada, su sesión se cerró), se vence antes de contar el tope y se sigue normal.
         fila = await _bloquear_solicitud(sesion, solicitud.id)
         if fila is not None and fila.estado == "pendiente" and fila.vence_en > momento:
-            tope_lleno = cubo is not None and tope_entradas.tope.excedido(cubo, mesa.id)
+            # El tope sólo sostiene una pendiente de su propio motivo (ronda de la maestra, C2):
+            # una `entrada_cerrada` con la entrada ya abierta se vence aunque la red esté en su
+            # tope, y la entrada sigue su camino (deja otra con `muchas_entradas`).
+            tope_lleno = (
+                fila.motivo == "muchas_entradas"
+                and cubo is not None
+                and tope_entradas.tope.excedido(cubo, mesa.id)
+            )
             if _sigue_haciendo_falta(fila, grupal, restaurante, abierto, en_rojo, tope_lleno):
                 await sesion.commit()
                 return Pendiente(fila, mesa, restaurante)

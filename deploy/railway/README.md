@@ -369,6 +369,8 @@ Las líneas de avisos (`/api/v1/p/sesion/eventos`, y más adelante `/api/v1/op/e
 
 ## K. La cabecera secreta del borde (T-2.8)
 
+> **Tope de entradas por red (T-4.13).** Sin la cabecera del borde todo cae en un solo cubo (`DIRECTO`): pasado el tope (6 personas nuevas por mesa en cada worker, sin contar a quien abre la mesa), las siguientes entran por solicitud aunque vengan de redes distintas. Una regla del borde rota se nota también así.
+
 **Por qué.** El límite de peticiones por IP del comensal (04_API_Spec §1.5) y el `ip_hash` de la analítica leen la IP de `CF-Connecting-IP`, que pone Cloudflare. Pero quien entra **directo** al dominio de Railway (`<algo>.up.railway.app`, sin pasar por Cloudflare) puede escribir esa cabecera a su gusto y elegir su cubo (comprobado en staging el 11 de noviembre). Desde T-2.8 Cloudflare añade a cada petición una cabecera `X-Carta-Borde` con un valor secreto, y la API sólo cree en `CF-Connecting-IP` si ese valor coincide; todo lo demás cuenta junto, en un único cubo «directo». Hay **un secreto por environment**: uno para staging y otro, distinto, para producción. El valor vive sólo en dos sitios: la variable sellada de Railway y la regla de Cloudflare. Nunca en el repositorio, en un chat, en un correo ni en un documento.
 
 **Orden.** Hazlo en staging **antes** de que la maestra fusione T-2.8 a `master` (sin la variable, la API de staging no arranca: el despliegue sale en rojo con «Falta SECRETO_DEL_BORDE» y Railway deja la versión anterior), y en producción **antes** de fusionar el PR de `VERSION` que la lleve. Crearla antes no rompe nada: el código anterior la ignora.

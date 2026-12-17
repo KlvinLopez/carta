@@ -22,11 +22,11 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from app.core.config import settings
 from app.core.errores import ErrorCarta
-from app.core.seguridad import COOKIE_INVITADO, COOKIE_SOLICITUD
+from app.core.seguridad import COOKIE_INVITADO, COOKIE_SOLICITUD, verificar_token_invitado
 from app.db.models import AjusteRestaurante, Mesa, Restaurante, SesionGrupal, SolicitudEntrada
 from app.services import entrada, tope_entradas
 from tests import borde
-from tests.entrada_pruebas import valor_de
+from tests.entrada_pruebas import autor_personal, valor_de
 from tests.fabricas import codigo_de_mesa
 from tests.integration.test_entrada_mesa import _borrar_restaurante, _esperar_bloqueo
 from tests.invitado_pruebas import P
@@ -166,6 +166,23 @@ async def test_la_ventana_se_vence(
 
 
 @pytest.mark.ac("AC-33.9")
+async def test_la_ventana_es_deslizante(
+    cliente: AsyncClient, mesa: Mesa, via_borde: None, reloj: Reloj
+) -> None:
+    """Tres personas en t y tres en t + 300 s: en t + 600 s las tres primeras ya no cuentan y
+    caben tres más; la que sigue a esas tres deja solicitud (las de t + 300 aún cuentan)."""
+    await _llenar(cliente, mesa.codigo_publico, WIFI, 3)  # anfitrión y tres contadas en t
+    reloj.ahora += 300
+    for _ in range(3):
+        assert (await _entrar(cliente, mesa.codigo_publico, WIFI)).status_code == 200
+    _pide_por_tope(await _entrar(cliente, mesa.codigo_publico, WIFI))
+    reloj.ahora += 300  # t + 600: vencen las tres primeras
+    for _ in range(3):
+        assert (await _entrar(cliente, mesa.codigo_publico, WIFI)).status_code == 200
+    _pide_por_tope(await _entrar(cliente, mesa.codigo_publico, WIFI))
+
+
+@pytest.mark.ac("AC-33.9")
 async def test_volver_a_escanear_con_el_tope_lleno_devuelve_la_misma_solicitud(
     cliente: AsyncClient, mesa: Mesa, via_borde: None, reloj: Reloj, sesion: AsyncSession
 ) -> None:
@@ -187,6 +204,89 @@ async def test_volver_a_escanear_con_el_tope_lleno_devuelve_la_misma_solicitud(
         )
     ).all()
     assert estados == ["pendiente"]  # vencida por hora (`vence_en`), como en T-3.10
+
+
+@pytest.mark.ac("AC-33.9", "AC-33.5")
+async def test_una_pendiente_de_otro_motivo_no_la_sostiene_el_tope(
+    cliente: AsyncClient,
+    mesa: Mesa,
+    restaurante: Restaurante,
+    fabrica_personal: Any,
+    via_borde: None,
+    reloj: Reloj,
+    sesion: AsyncSession,
+) -> None:
+    """Ronda de la maestra, C2: con la red en su tope, Luis pidió con la entrada cerrada; al
+    reabrirla y volver a escanear, su pendiente `entrada_cerrada` se vence (el personal no debe
+    ver un motivo viejo) y deja otra con `muchas_entradas`."""
+    personal = await fabrica_personal(restaurante)
+    pases = await _llenar(cliente, mesa.codigo_publico, WIFI, 6)
+    sesion_id = verificar_token_invitado(pases[0]).sesion_id
+    await entrada.cambiar_entrada(
+        sesion, restaurante.id, sesion_id, True, autor_personal(personal.id)
+    )
+    pedida = await _entrar(cliente, mesa.codigo_publico, WIFI, alias="Luis")
+    assert pedida.status_code == 202 and pedida.json()["motivo"] == "entrada_cerrada"
+    await entrada.cambiar_entrada(
+        sesion, restaurante.id, sesion_id, False, autor_personal(personal.id)
+    )
+    otra_vez = await _entrar(
+        cliente,
+        mesa.codigo_publico,
+        WIFI,
+        alias="Luis",
+        solicitud=valor_de(pedida, COOKIE_SOLICITUD),
+    )
+    assert otra_vez.status_code == 202, otra_vez.json()
+    assert otra_vez.json()["motivo"] == "muchas_entradas"
+    filas = (
+        await sesion.execute(
+            select(SolicitudEntrada.motivo, SolicitudEntrada.vence_en, SolicitudEntrada.creada_en)
+            .where(SolicitudEntrada.mesa_id == mesa.id)
+            .order_by(SolicitudEntrada.creada_en)
+        )
+    ).all()
+    assert [f.motivo for f in filas] == ["entrada_cerrada", "muchas_entradas"]
+    assert filas[0].vence_en <= filas[1].creada_en  # la vieja quedó vencida
+
+
+@pytest.mark.ac("AC-33.9")
+async def test_aprobar_con_el_tope_lleno_lo_deja_en_la_mesa_sin_gastar_el_tope(
+    cliente: AsyncClient,
+    mesa: Mesa,
+    restaurante: Restaurante,
+    fabrica_personal: Any,
+    via_borde: None,
+    reloj: Reloj,
+    sesion: AsyncSession,
+) -> None:
+    """La entrada aprobada de una solicitud `muchas_entradas` la crea el personal y no pasa
+    por el tope: Luis queda en la mesa (su espera recibe el pase de invitado) y el tope de la
+    red sigue igual de lleno."""
+    personal = await fabrica_personal(restaurante)
+    await _llenar(cliente, mesa.codigo_publico, WIFI, 6)
+    pedida = await _entrar(cliente, mesa.codigo_publico, WIFI, alias="Luis")
+    assert pedida.status_code == 202 and pedida.json()["motivo"] == "muchas_entradas"
+    antes = len(tope_entradas.tope._marcas[(WIFI, mesa.id)])
+    solicitud_id = await sesion.scalar(
+        select(SolicitudEntrada.id).where(SolicitudEntrada.mesa_id == mesa.id)
+    )
+    assert solicitud_id is not None
+    await entrada.aprobar(sesion, restaurante.id, solicitud_id, autor_personal(personal.id))
+    espera = await cliente.get(
+        f"{P}/solicitud",
+        headers={
+            **borde.via_borde(WIFI),
+            "Cookie": f"{COOKIE_SOLICITUD}={valor_de(pedida, COOKIE_SOLICITUD)}",
+        },
+    )
+    assert espera.status_code == 200 and espera.json()["estado"] == "aprobada"
+    pase = valor_de(espera, COOKIE_INVITADO)
+    assert pase
+    vuelve = await _entrar(cliente, mesa.codigo_publico, WIFI, invitado=pase)
+    assert vuelve.status_code == 200, vuelve.json()
+    assert len(tope_entradas.tope._marcas[(WIFI, mesa.id)]) == antes
+    assert tope_entradas.tope.excedido(WIFI, mesa.id)
 
 
 @pytest.mark.ac("AC-33.9")
