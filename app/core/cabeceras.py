@@ -28,6 +28,18 @@ Decisiones:
   Cloudflare cachea por defecto los 404 de `.js`, `.css` y `.woff2`, y en el solape de un
   despliegue un 404 cacheado en el borde dejaría a todos sin ese trozo.
 
+- **La cámara, sólo en el documento del panel** (AC-41.14, T-4.17; 02 §12, enmienda del 17
+  de diciembre de 2026): toda respuesta lleva `camera=(), microphone=(), geolocation=()`,
+  salvo el `index.html` que `RespaldoSpa` sirve para una navegación a `/admin` o `/admin/…`,
+  que lleva `camera=(self)` para que el dueño lea con la cámara el QR de un aparato. La
+  excepción vive aquí y no en la ruta: `app.core.estaticos` sólo **declara** que lo que manda
+  es el documento de la SPA (`marcar_documento_spa`) y el middleware decide por la ruta de la
+  petición (`es_navegacion_al_panel`). Una ruta con `%` o con un segmento `.` o `..` se queda
+  con la política general aunque el enrutador la sirva como `/admin/…`: ningún navegador
+  manda una navegación así, y lo dudoso no relaja nada. La API (`/api/v1/admin/…` incluida),
+  los estáticos, los errores (que no marcan) y el 500 (por fuera del middleware) conservan
+  `camera=()`.
+
 `MiddlewareCabecerasSeguridad` es ASGI puro, como `MiddlewareRequestId`, y se añade **antes**
 que él en `create_app` (queda por dentro; el de `request_id` sigue siendo el más externo).
 Las cabeceras se calculan una vez al crear la aplicación, no por petición.
@@ -53,6 +65,10 @@ log = logging.getLogger("carta.cabeceras")
 HSTS = "max-age=31536000; includeSubDomains"
 REFERRER_POLICY = "strict-origin-when-cross-origin"
 PERMISSIONS_POLICY = "camera=(), microphone=(), geolocation=()"
+# Sólo el documento de la SPA para `/admin` y `/admin/…` (AC-41.14): el lector de QR del
+# aparato (T-3.28). Micrófono y ubicación siguen cerrados.
+PERMISSIONS_POLICY_PANEL = "camera=(self), microphone=(), geolocation=()"
+PREFIJO_PANEL = "/admin"
 
 # Sólo host (letras, dígitos, puntos y guiones) y puerto opcional: nada que pueda colarse
 # como otra directiva o romper la cabecera.
@@ -207,6 +223,51 @@ def es_ruta_privada(ruta: str, prefijos: Iterable[str] = PREFIJOS_PRIVADOS) -> b
     return any(ruta == p or ruta.startswith(p + "/") for p in prefijos)
 
 
+# Clave del `scope` donde el middleware deja la marca que `app.core.estaticos` enciende al
+# servir el `index.html` de la SPA. Es un objeto mutable: si algún middleware intermedio copia
+# el `scope` ({**scope}), la copia apunta a la misma marca.
+CLAVE_DOCUMENTO_SPA = "carta.documento_spa"
+# Un documento servido (o revalidado); cualquier otro estado es un error y no relaja nada.
+ESTADOS_DOCUMENTO = frozenset({200, 304})
+
+
+class _MarcaDocumento:
+    __slots__ = ("servido",)
+
+    def __init__(self) -> None:
+        self.servido = False
+
+
+def marcar_documento_spa(scope: Scope) -> None:
+    """La llama `RespaldoSpa` justo antes de mandar el `index.html` (200 o 304). No decide
+    nada: la política la elige el middleware con la ruta de la petición."""
+    marca = scope.get(CLAVE_DOCUMENTO_SPA)
+    if isinstance(marca, _MarcaDocumento):
+        marca.servido = True
+
+
+def es_navegacion_al_panel(scope: Scope) -> bool:
+    """`/admin` o `/admin/…` escrito llano: sin `%` en la ruta cruda y sin segmentos `.` o `..`.
+
+    `/administrador`, `/adminx`, `/m/admin` o `/api/v1/admin/…` no lo son. Una ruta con escapes
+    (`/admin%2Fx`, `/m/%2e%2e/admin`) o con `..` (`/admin/../m/x`) tampoco, aunque el enrutador
+    la sirva como `/admin/…`: el navegador normaliza antes de pedir, así que eso no es una
+    navegación real, y la duda se resuelve hacia la política general.
+    """
+    ruta: str = scope.get("path", "")
+    if not (ruta == PREFIJO_PANEL or ruta.startswith(PREFIJO_PANEL + "/")):
+        return False
+    if any(segmento in (".", "..") for segmento in ruta.split("/")):
+        return False
+    cruda = scope.get("raw_path")
+    if isinstance(cruda, bytes | bytearray):
+        # Algunos clientes ASGI (httpx) dejan la consulta en `raw_path`; uvicorn no.
+        cruda = bytes(cruda).split(b"?", 1)[0]
+        if b"%" in cruda or cruda.decode("latin-1") != ruta:
+            return False
+    return True
+
+
 class MiddlewareCabecerasSeguridad:
     def __init__(
         self,
@@ -222,6 +283,12 @@ class MiddlewareCabecerasSeguridad:
         self.cabeceras_sin_csp = {
             k: v for k, v in self.cabeceras.items() if k.lower() != "content-security-policy"
         }
+        # La excepción del panel sólo toca `Permissions-Policy`, y sólo si ya estaba en la
+        # política general (un middleware sin ella no la gana por esta vía).
+        self.cabeceras_panel = {
+            k: (PERMISSIONS_POLICY_PANEL if k.lower() == "permissions-policy" else v)
+            for k, v in self.cabeceras.items()
+        }
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
@@ -229,11 +296,20 @@ class MiddlewareCabecerasSeguridad:
             return
         a_poner = self.cabeceras_sin_csp if scope["path"] in self.sin_csp else self.cabeceras
         privada = es_ruta_privada(scope["path"], self.privadas)
+        marca: _MarcaDocumento | None = None
+        if a_poner is self.cabeceras and es_navegacion_al_panel(scope):
+            marca = _MarcaDocumento()
+            scope[CLAVE_DOCUMENTO_SPA] = marca
 
         async def enviar(mensaje: Message) -> None:
             if mensaje["type"] == "http.response.start":
                 cabeceras = MutableHeaders(raw=list(mensaje.get("headers", [])))
-                poner_cabeceras(cabeceras, a_poner)
+                panel = (
+                    marca is not None
+                    and marca.servido
+                    and mensaje.get("status") in ESTADOS_DOCUMENTO
+                )
+                poner_cabeceras(cabeceras, self.cabeceras_panel if panel else a_poner)
                 if privada and "cache-control" not in cabeceras:
                     cabeceras["Cache-Control"] = CACHE_PRIVADA
                 mensaje = {**mensaje, "headers": cabeceras.raw}

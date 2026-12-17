@@ -276,3 +276,204 @@ async def test_detras_del_proxy_el_esquema_es_el_de_x_forwarded_proto() -> None:
             "/esquema", headers={"X-Forwarded-Proto": "https", "X-Forwarded-For": "203.0.113.9"}
         )
     assert respuesta.json() == {"scheme": "https", "host": "203.0.113.9"}
+
+
+# --- AC-41.14 (T-4.17): la cámara, sólo en el documento de la SPA para /admin ---------------
+
+PERMISOS_GENERAL = "camera=(), microphone=(), geolocation=()"
+PERMISOS_PANEL = "camera=(self), microphone=(), geolocation=()"
+
+
+@pytest.fixture
+def aplicacion_panel(aplicacion: FastAPI) -> FastAPI:
+    """La aplicación real con una ruta bajo `/admin/…` que falla con la envoltura (409) y otra
+    que revienta (500): ninguna de las dos es el documento de la SPA."""
+    from app.core.errores import ErrorCarta
+
+    async def falla() -> None:
+        raise ErrorCarta("CONFLICTO_DE_PRUEBA", "Falla a propósito.", 409)
+
+    async def revienta() -> None:
+        raise RuntimeError("detalle interno")
+
+    aplicacion.add_api_route("/admin/falla", falla)
+    aplicacion.add_api_route("/admin/revienta", revienta)
+    return aplicacion
+
+
+def _comprobar_panel(respuesta: Any) -> None:
+    """Todo igual que la política general salvo `camera=(self)`."""
+    for nombre, valor in CABECERAS_SIEMPRE.items():
+        esperado = PERMISOS_PANEL if nombre == "permissions-policy" else valor
+        assert respuesta.headers.get(nombre) == esperado, (nombre, dict(respuesta.headers))
+    assert respuesta.headers.get_list("permissions-policy") == [PERMISOS_PANEL]
+
+
+@pytest.mark.ac("AC-41.14")
+@pytest.mark.parametrize(
+    ("metodo", "ruta"),
+    [
+        ("GET", "/admin"),
+        ("GET", "/admin/"),
+        ("GET", "/admin/personal"),
+        ("GET", "/admin/pedidos/mesa/3"),
+        ("GET", "/admin/personal?pestana=aparatos"),
+        ("HEAD", "/admin/personal"),
+    ],
+)
+async def test_el_documento_del_panel_permite_la_camara_a_su_origen(
+    cliente_app: AsyncClient, metodo: str, ruta: str
+) -> None:
+    respuesta = await cliente_app.request(metodo, ruta)
+    assert respuesta.status_code == 200, respuesta.text
+    assert respuesta.headers["content-type"].startswith("text/html")
+    _comprobar_panel(respuesta)
+
+
+@pytest.mark.ac("AC-41.14")
+async def test_el_documento_del_panel_revalidado_conserva_la_camara(
+    cliente_app: AsyncClient,
+) -> None:
+    primera = await cliente_app.get("/admin/personal")
+    segunda = await cliente_app.get(
+        "/admin/personal", headers={"If-None-Match": primera.headers["etag"]}
+    )
+    assert segunda.status_code == 304
+    _comprobar_panel(segunda)
+
+
+@pytest.mark.ac("AC-41.14")
+@pytest.mark.parametrize(
+    ("metodo", "ruta", "estado", "cuerpo"),
+    [
+        # La API, también la del panel.
+        ("POST", "/api/v1/admin/restaurantes", 401, {}),
+        ("GET", "/api/v1/admin/restaurantes", 401, None),
+        ("GET", "/api/v1/admin", 404, None),
+        ("GET", "/health", 200, None),
+        # Lo que se parece a /admin y no lo es.
+        ("GET", "/administrador", 404, None),
+        ("GET", "/adminx", 404, None),
+        ("GET", "/ADMIN", 404, None),
+        ("GET", "/m/admin", 200, None),
+        ("GET", "/staff/admin", 200, None),
+        # Las otras áreas y la raíz.
+        ("GET", "/", 200, None),
+        ("GET", "/m/abc", 200, None),
+        ("GET", "/staff/la-ceiba", 200, None),
+        ("GET", "/index.html", 200, None),  # el respaldo que precarga el service worker
+        # Estáticos.
+        ("GET", "/assets/Area-a1b2c3d4.js", 200, None),
+        ("GET", "/fonts/DMSans-variable-latin.woff2", 200, None),
+        ("GET", "/manifest.webmanifest", 200, None),
+        ("GET", "/assets/no-existe.js", 404, None),
+        # Errores bajo /admin: no son el documento.
+        ("POST", "/admin/personal", 404, None),  # la SPA sólo responde GET y HEAD
+        ("DELETE", "/admin", 404, None),
+        ("GET", "/admin/falla", 409, None),  # envoltura de un error manejado
+        ("GET", "/admin/revienta", 500, None),  # el 500 de ServerErrorMiddleware
+        ("DELETE", "/health", 405, None),
+    ],
+)
+async def test_todo_lo_demas_conserva_la_camara_cerrada(
+    aplicacion_panel: FastAPI, metodo: str, ruta: str, estado: int, cuerpo: Any
+) -> None:
+    async with _cliente_de(aplicacion_panel) as cliente:
+        respuesta = await cliente.request(metodo, ruta, json=cuerpo)
+    assert respuesta.status_code == estado, respuesta.text
+    _comprobar(respuesta)
+    assert respuesta.headers.get_list("permissions-policy") == [PERMISOS_GENERAL]
+
+
+@pytest.mark.ac("AC-41.14")
+async def test_el_413_de_la_api_del_panel_conserva_la_camara_cerrada(
+    cliente_app: AsyncClient,
+) -> None:
+    cuerpo = b"{" + b" " * (70 * 1024) + b"}"
+    respuesta = await cliente_app.post(
+        "/api/v1/admin/restaurantes",
+        content=cuerpo,
+        headers={"Content-Type": "application/json", "Authorization": "Bearer x"},
+    )
+    assert respuesta.status_code == 413, respuesta.text
+    _comprobar(respuesta)
+
+
+@pytest.mark.ac("AC-41.14")
+async def test_sin_dist_el_404_de_admin_conserva_la_camara_cerrada(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "FRONTEND_DIST", str(tmp_path / "no-existe"))
+    async with _cliente_de(create_app()) as cliente:
+        respuesta = await cliente.get("/admin")
+    assert respuesta.status_code == 404
+    assert respuesta.json()["error"]["codigo"] == "FRONTEND_NO_CONSTRUIDO"
+    _comprobar(respuesta)
+
+
+async def _pedir_crudo(aplicacion: FastAPI, ruta_cruda: bytes) -> tuple[int, dict[str, str]]:
+    """Como `uvicorn`: `path` decodificado y `raw_path` tal cual llegó, sin normalizar `..`
+    (httpx normaliza `..` y los escapes antes de enviar)."""
+    from urllib.parse import unquote
+
+    capturado: dict[str, Any] = {}
+    mensajes = [{"type": "http.request", "body": b"", "more_body": False}]
+
+    async def receive() -> dict[str, Any]:
+        return mensajes.pop(0) if mensajes else {"type": "http.disconnect"}
+
+    async def send(mensaje: dict[str, Any]) -> None:
+        if mensaje["type"] == "http.response.start":
+            capturado["estado"] = mensaje["status"]
+            capturado["cabeceras"] = {
+                k.decode("latin-1").lower(): v.decode("latin-1") for k, v in mensaje["headers"]
+            }
+
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0", "spec_version": "2.4"},
+        "http_version": "1.1",
+        "method": "GET",
+        "scheme": "http",
+        "path": unquote(ruta_cruda.decode("ascii")),
+        "raw_path": ruta_cruda,
+        "query_string": b"",
+        "root_path": "",
+        "headers": [(b"host", b"pruebas")],
+        "client": ("127.0.0.1", 1234),
+        "server": ("pruebas", 80),
+    }
+    await aplicacion(scope, receive, send)
+    return capturado["estado"], capturado["cabeceras"]
+
+
+@pytest.mark.ac("AC-41.14")
+@pytest.mark.parametrize(
+    "ruta_cruda",
+    [
+        b"/admin%2Fpersonal",  # el enrutador la sirve como /admin/personal
+        b"/admin/%2e%2e/m/abc",
+        b"/admin/../m/abc",
+        b"/admin/./personal",
+        b"/m/../admin",
+        b"/m/%2e%2e/admin",
+        b"/m/..%2Fadmin",
+        b"/%61dmin",  # /admin con una letra escapada
+        b"/admin/personal%3F",
+    ],
+)
+async def test_una_ruta_con_escapes_o_puntos_no_relaja_la_camara(
+    aplicacion: FastAPI, ruta_cruda: bytes
+) -> None:
+    estado, cabeceras = await _pedir_crudo(aplicacion, ruta_cruda)
+    assert estado in (200, 404), (ruta_cruda, estado)
+    assert cabeceras["permissions-policy"] == PERMISOS_GENERAL, ruta_cruda
+    assert cabeceras["content-security-policy"] == CSP
+
+
+@pytest.mark.ac("AC-41.14")
+async def test_la_misma_ruta_cruda_y_llana_si_permite_la_camara(aplicacion: FastAPI) -> None:
+    """Control de la prueba anterior: el mismo camino crudo, sin escapes, sí la permite."""
+    estado, cabeceras = await _pedir_crudo(aplicacion, b"/admin/personal")
+    assert estado == 200
+    assert cabeceras["permissions-policy"] == PERMISOS_PANEL

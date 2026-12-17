@@ -15,6 +15,8 @@ from app.core.cabeceras import (
     HSTS,
     MiddlewareCabecerasSeguridad,
     cabeceras_seguridad,
+    es_navegacion_al_panel,
+    marcar_documento_spa,
     origen_imagenes,
     politica_csp,
 )
@@ -264,3 +266,114 @@ async def test_las_demas_rutas_no_cambian_su_cache(ruta: str) -> None:
 async def test_una_ruta_privada_que_pone_su_cache_la_conserva() -> None:
     cabeceras = await _respuesta("/api/v1/admin/x", [(b"cache-control", b"no-store")])
     assert cabeceras["cache-control"] == "no-store"
+
+
+# ---------------------------------------------------------------------------
+# AC-41.14 (T-4.17): `camera=(self)` sólo en el documento de la SPA para /admin
+# ---------------------------------------------------------------------------
+
+GENERAL = "camera=(), microphone=(), geolocation=()"
+PANEL = "camera=(self), microphone=(), geolocation=()"
+
+
+@pytest.mark.ac("AC-41.14")
+@pytest.mark.parametrize(
+    ("ruta", "cruda", "esperado"),
+    [
+        ("/admin", b"/admin", True),
+        ("/admin/", b"/admin/", True),
+        ("/admin/personal", b"/admin/personal", True),
+        ("/admin/personal", b"/admin/personal?x=%20", True),  # httpx deja la consulta
+        ("/admin/personal", None, True),  # sin raw_path, decide `path`
+        ("/administrador", b"/administrador", False),
+        ("/adminx", b"/adminx", False),
+        ("/m/admin", b"/m/admin", False),
+        ("/api/v1/admin/restaurantes", b"/api/v1/admin/restaurantes", False),
+        ("/admin/personal", b"/admin%2Fpersonal", False),
+        ("/admin/../m/x", b"/admin/../m/x", False),
+        ("/admin/./x", b"/admin/./x", False),
+        ("/admin/../m/x", b"/admin/%2e%2e/m/x", False),
+        ("/admin", b"/%61dmin", False),
+        ("/admin/x", b"/admin/y", False),  # crudo y decodificado no casan
+    ],
+)
+def test_es_navegacion_al_panel(ruta: str, cruda: bytes | None, esperado: bool) -> None:
+    scope: dict[str, Any] = {"type": "http", "path": ruta}
+    if cruda is not None:
+        scope["raw_path"] = cruda
+    assert es_navegacion_al_panel(scope) is esperado
+
+
+async def _permisos(ruta: str, *, marca: bool, estado: int = 200) -> str:
+    """El middleware sobre una app que manda HTML y, si `marca`, declara que es la SPA."""
+
+    async def app(scope: Any, receive: Any, send: Any) -> None:
+        if marca:
+            marcar_documento_spa(scope)
+        await send({"type": "http.response.start", "status": estado, "headers": []})
+        await send({"type": "http.response.body", "body": b"<!doctype html>"})
+
+    middleware = MiddlewareCabecerasSeguridad(
+        app, cabeceras=cabeceras_seguridad(_ajustes(ENTORNO="pruebas"))
+    )
+    enviados: list[dict[str, Any]] = []
+
+    async def send(mensaje: dict[str, Any]) -> None:
+        enviados.append(mensaje)
+
+    async def receive() -> dict[str, Any]:
+        return {"type": "http.request", "body": b""}
+
+    await middleware({"type": "http", "path": ruta, "raw_path": ruta.encode()}, receive, send)
+    valores = [v.decode() for k, v in enviados[0]["headers"] if k.lower() == b"permissions-policy"]
+    assert len(valores) == 1
+    return valores[0]
+
+
+@pytest.mark.ac("AC-41.14")
+async def test_solo_el_documento_marcado_de_admin_lleva_la_camara() -> None:
+    assert await _permisos("/admin/personal", marca=True) == PANEL
+    assert await _permisos("/admin/personal", marca=True, estado=304) == PANEL
+    # Una ruta bajo /admin que no es el documento de la SPA no la gana.
+    assert await _permisos("/admin/personal", marca=False) == GENERAL
+    # Un error, aunque se haya marcado antes de fallar, tampoco.
+    for estado in (404, 409, 413, 500):
+        assert await _permisos("/admin/personal", marca=True, estado=estado) == GENERAL
+    # El documento de otra área, marcado, sigue cerrado.
+    for ruta in ("/m/abc", "/staff/la-ceiba", "/"):
+        assert await _permisos(ruta, marca=True) == GENERAL
+
+
+@pytest.mark.ac("AC-41.14")
+def test_marcar_sin_middleware_no_hace_nada() -> None:
+    scope: dict[str, Any] = {"type": "http", "path": "/admin"}
+    marcar_documento_spa(scope)
+    assert scope == {"type": "http", "path": "/admin"}
+
+
+@pytest.mark.ac("AC-41.14")
+def test_la_politica_del_panel_solo_abre_la_camara_a_su_origen() -> None:
+    from app.core.cabeceras import PERMISSIONS_POLICY_PANEL
+
+    assert PERMISSIONS_POLICY_PANEL == PANEL
+    assert cabeceras_seguridad(_ajustes())["Permissions-Policy"] == GENERAL
+
+
+@pytest.mark.ac("AC-41.14")
+def test_solo_estaticos_marca_el_documento_de_la_spa() -> None:
+    """La cámara se abre por la marca: si otra parte de `app/` la encendiera, una ruta podría
+    relajar la política (regla de `poner_cabeceras`). Sólo `RespaldoSpa` la enciende."""
+    from pathlib import Path
+
+    raiz = Path(__file__).resolve().parents[2] / "app"
+    permitidos = {raiz / "core" / "estaticos.py", raiz / "core" / "cabeceras.py"}
+    usos = sorted(
+        str(archivo.relative_to(raiz.parent))
+        for archivo in raiz.rglob("*.py")
+        if "marcar_documento_spa" in archivo.read_text(encoding="utf-8")
+        and archivo not in permitidos
+    )
+    assert usos == []
+    assert "marcar_documento_spa(scope)" in (raiz / "core" / "estaticos.py").read_text(
+        encoding="utf-8"
+    )
