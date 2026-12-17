@@ -1,9 +1,12 @@
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ErrorApi } from '../../compartido/http';
 import { errorSimulado } from '../../mocks/servicioEntradaSimulado';
 import { montarMesa } from '../orden/utilesPrueba';
+import type { DetallesRechazo } from './errores';
+import { PantallaOtraMesa } from './PantallaOtraMesa';
 
 /** AC-34.1 (T-4.16): «ya estás en la mesa 7» con «Seguir», «Cambiarme a esta mesa» o «Llamar a mi mesero». */
 const RUTA_OCHO = '/m/codigo-de-la-mesa-ocho-aaaa';
@@ -224,5 +227,37 @@ describe('ya estás en otra mesa (AC-34.1, T-4.16)', () => {
     await llamar();
     await waitFor(() => expect(clavesDe(orden)).toHaveLength(6));
     expect(clavesDe(orden)[5]).not.toBe(k5);
+  });
+
+  // @ac AC-34.1
+  it('si «entrar» en la 8 vuelve a dar YA_EN_OTRA_MESA con otros detalles, «Seguir» queda habilitado y lleva al código nuevo', async () => {
+    const OTRO = 'otro-codigo-de-mesa-nueve-cccc';
+    const { u, entrada, irAMesa } = await desdeOtraMesa(otraMesa());
+    entrada.fallarUnaVez('entrar', otraMesa({ mesa_numero: 9, puede_cambiarse: false, puede_llamar: false, codigo_mesa: OTRO }));
+    await u.click(screen.getByRole('button', { name: 'Cambiarme a esta mesa' }));
+    await screen.findByRole('heading', { name: 'Ya estás en la mesa 9 de La Ceiba' });
+    const seguir = screen.getByRole('button', { name: 'Seguir en la mesa 9' });
+    expect(seguir).toBeEnabled();
+    await u.click(seguir);
+    expect(irAMesa).toHaveBeenCalledWith(OTRO);
+  });
+
+  // @ac AC-34.1
+  it('si la pantalla se reutiliza con otros detalles tras un cambio «ok», sus guardas quedan sueltas (nivel componente)', async () => {
+    const irAMesa = vi.fn();
+    const detalles = (extra: Partial<DetallesRechazo>): DetallesRechazo => ({
+      restauranteNombre: 'La Ceiba', restauranteSlug: 'la-ceiba', mesaNumero: 7, motivo: null, esperaVenceEn: null, preguntarCadaS: null,
+      puedeCambiarse: true, puedeLlamar: true, codigoMesa: CODIGO_SIETE, ...extra,
+    });
+    const onCambiarse = vi.fn(async () => ({ ok: true as const }));
+    const u = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const { rerender } = render(<PantallaOtraMesa restaurante="La Ceiba" detalles={detalles({})} onCambiarse={onCambiarse} onSeguir={irAMesa} />);
+    await u.click(screen.getByRole('button', { name: 'Cambiarme a esta mesa' }));
+    // La entrada en la 8 dio otro rechazo y React reutiliza el mismo componente con otros detalles.
+    rerender(<PantallaOtraMesa restaurante="La Ceiba" detalles={detalles({ mesaNumero: 9, puedeCambiarse: false, puedeLlamar: false, codigoMesa: 'otro-codigo-de-mesa-nueve-cccc' })} onCambiarse={onCambiarse} onSeguir={irAMesa} />);
+    const seguir = screen.getByRole('button', { name: 'Seguir en la mesa 9' });
+    expect(seguir).toBeEnabled();
+    await u.click(seguir);
+    expect(irAMesa).toHaveBeenCalledWith('otro-codigo-de-mesa-nueve-cccc');
   });
 });

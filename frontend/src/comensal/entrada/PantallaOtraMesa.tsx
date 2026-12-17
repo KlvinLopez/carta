@@ -61,20 +61,26 @@ export function PantallaOtraMesa({ restaurante, detalles, onCambiarse, onSeguir 
     cambiandoYa.current = true;
     setCambiando(true);
     setAviso(null);
-    const r = await onCambiarse();
-    // `ok`: la entrada a la mesa nueva ya cambió la vista y esta pantalla se desmonta.
-    if (r.ok) return;
-    cambiandoYa.current = false;
-    setCambiando(false);
-    setAviso(
-      r.motivo === 'cargos'
-        ? `Mientras tanto pediste algo en ${donde}: ya no puedes cambiarte tú solo.`
-        : r.motivo === 'sin_conexion'
-          ? 'Sin conexión. Revisa tu señal e inténtalo de nuevo.'
-          : r.motivo === 'limite'
-            ? 'Hubo muchos intentos seguidos. Espera unos segundos.'
-            : 'No pudimos cambiarte de mesa. Inténtalo de nuevo.',
-    );
+    try {
+      const r = await onCambiarse();
+      // `ok`: la entrada a la mesa nueva ya terminó; si dio otro rechazo esta pantalla se reutiliza con otros detalles.
+      if (r.ok) return;
+      setAviso(
+        r.motivo === 'cargos'
+          ? `Mientras tanto pediste algo en ${donde}: ya no puedes cambiarte tú solo.`
+          : r.motivo === 'sin_conexion'
+            ? 'Sin conexión. Revisa tu señal e inténtalo de nuevo.'
+            : r.motivo === 'limite'
+              ? 'Hubo muchos intentos seguidos. Espera unos segundos.'
+              : 'No pudimos cambiarte de mesa. Inténtalo de nuevo.',
+      );
+    } catch {
+      setAviso('No pudimos cambiarte de mesa. Inténtalo de nuevo.');
+    } finally {
+      // Siempre se sueltan las guardas (elegido sobre un `key` por error): cuando `cambiarse` vuelve, la entrada ya terminó.
+      cambiandoYa.current = false;
+      setCambiando(false);
+    }
   };
 
   const llamar = async () => {
