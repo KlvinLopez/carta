@@ -18,7 +18,7 @@
  *
  * T-3.15 (cuenta, propina, solicitud y «ya estás en la mesa»), en 375×667 y 820×1180: cuenta-checkout,
  * cuenta-cerrada (para enseñar al mesero), cuenta-pagada, cuenta-pendientes, ajustes, solicitud-nombre,
- * solicitud-espera, mesa-por-limpiar, mesa-por-limpiar-vencida, solicitud-rechazada, solicitud-vencida, rechazo-otra-mesa (con «Cambiarme a esta mesa»), rechazo-otra-mesa-con-deuda (con «Llamar a mi mesero»), rechazo-otra-mesa-solo-seguir (pase de solicitud: sin acciones), rechazo-cerrado,
+ * solicitud-espera, mesa-por-limpiar, mesa-por-limpiar-vencida, solicitud-rechazada, solicitud-vencida, solicitud-mesa-libre (T-4.18), rechazo-otra-mesa (con «Cambiarme a esta mesa»), rechazo-otra-mesa-con-deuda (con «Llamar a mi mesero»), rechazo-otra-mesa-solo-seguir (pase de solicitud: sin acciones), rechazo-cerrado,
  * rechazo-cerrando, rechazo-ocupada, fuera-de-la-mesa y mi-orden-no-voy; fallan con scroll horizontal o con un control
  * tocable de menos de 44 px.
  *
@@ -437,6 +437,14 @@ try {
       await pagina.getByRole('heading', { name: 'Esperando a tu mesero' }).waitFor();
       await pagina.evaluate(() => window.__sim.responderSolicitud('vencida'));
       await pagina.getByRole('heading', { name: 'Tu solicitud venció' }).waitFor({ timeout: 9000 });
+    },
+    // T-4.18 (AC-33.11): el mesero liberó la mesa con la solicitud pendiente.
+    'solicitud-mesa-libre': async () => {
+      await pagina.getByLabel('Tu nombre').fill('Luis');
+      await pagina.getByRole('button', { name: 'Avisar a mi mesero' }).click();
+      await pagina.getByRole('heading', { name: 'Esperando a tu mesero' }).waitFor();
+      await pagina.evaluate(() => window.__sim.liberarMesa());
+      await pagina.getByRole('heading', { name: 'La mesa ya está libre' }).waitFor({ timeout: 9000 });
     },
     'mesa-por-limpiar': titulo('Ya le avisamos a tu mesero'),
     'mesa-por-limpiar-vencida': titulo('Tu mesa todavía no está lista'),

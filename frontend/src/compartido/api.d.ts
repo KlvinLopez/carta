@@ -4321,6 +4321,11 @@ export interface components {
              */
             motivo: "entrada_cerrada" | "rojo" | "fuera_de_horario" | "muchas_entradas";
             /**
+             * Cierre
+             * @description Con `estado = vencida`: por qué terminó antes de su plazo. `mesa_liberada`: el personal cerró la sesión para la que se pidió y la mesa quedó libre; se entra con un escaneo normal (AC-33.11).
+             */
+            cierre?: "mesa_liberada" | null;
+            /**
              * Alias
              * @example Luis
              */

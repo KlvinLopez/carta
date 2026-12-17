@@ -71,6 +71,8 @@ EstadoPartida = Literal["vigente", "cancelado_personal"]
 OrigenPartida = Literal["comensal", "personal"]
 MotivoSolicitud = Literal["entrada_cerrada", "rojo", "fuera_de_horario", "muchas_entradas"]
 EstadoSolicitud = Literal["pendiente", "aprobada", "rechazada", "vencida"]
+# Lista cerrada a la vez que `models.CIERRES_SOLICITUD` (`tests/unit/test_cierre_solicitud.py`).
+CierreSolicitud = Literal["mesa_liberada"]
 
 
 class Autor(Esquema):
@@ -180,6 +182,14 @@ class SolicitudEstado(Esquema):
 
     estado: EstadoSolicitud
     motivo: MotivoSolicitud
+    cierre: CierreSolicitud | None = Field(
+        default=None,
+        description=(
+            "Con `estado = vencida`: por qué terminó antes de su plazo. `mesa_liberada`: el "
+            "personal cerró la sesión para la que se pidió y la mesa quedó libre; se entra con "
+            "un escaneo normal (AC-33.11)."
+        ),
+    )
     alias: str = Field(examples=["Luis"])
     mesa_numero: int = Field(examples=[7])
     restaurante_nombre: str = Field(examples=["La Ceiba"])

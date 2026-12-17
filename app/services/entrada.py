@@ -1014,6 +1014,45 @@ async def _pedir(
     return Pendiente(solicitud, mesa, restaurante)
 
 
+async def terminar_solicitudes_de_la_sesion(
+    sesion: AsyncSession, grupal: SesionGrupal, momento: datetime, autor: AutorPersonal
+) -> int:
+    """El personal cierra la sesión («Liberar» o «Mesa limpia», AC-33.11): las solicitudes
+    `pendiente` **de esa sesión** que siguen en plazo quedan `vencida` con `cierre =
+    'mesa_liberada'`, a nombre de quien cerró. Quien pidió lee «La mesa ya está libre» y entra a
+    una sesión nueva con un escaneo normal; el personal deja de verlas.
+
+    Corre dentro de la transacción de `ciclo._terminar`, que ya tiene la sesión `FOR UPDATE`:
+    el `UPDATE` bloquea las solicitudes **después** de la sesión. Es el orden de todo lo que
+    bloquea una solicitud y después toca su sesión: `entrar` y `aprobar` (la sesión viva y
+    después la solicitud) y `rechazar` (`FOR KEY SHARE` de la sesión de la solicitud antes de
+    bloquearla). Las de otra sesión (y las de una mesa libre, sin `sesion_id`) no cambian; las
+    que ya pasaron su plazo las marca `purgar_solicitudes`, porque esa persona ya leyó «venció».
+
+    La hora: `momento` se tomó antes del candado, y una solicitud que `entrar` confirmó
+    mientras este cierre esperaba la sesión puede ser más nueva; `resuelta_en` nunca queda antes
+    de `creada_en` (como en `aprobar`). Devuelve cuántas terminó."""
+    resultado = await sesion.execute(
+        update(SolicitudEntrada)
+        .where(
+            SolicitudEntrada.sesion_id == grupal.id,
+            # Defensa en profundidad: INV-10 (FK compuesta) ya ata la sesión a su restaurante.
+            SolicitudEntrada.restaurante_id == grupal.restaurante_id,
+            SolicitudEntrada.estado == "pendiente",
+            SolicitudEntrada.vence_en > momento,
+        )
+        .values(
+            estado="vencida",
+            cierre="mesa_liberada",
+            resuelta_en=func.greatest(momento, SolicitudEntrada.creada_en),
+            resuelta_por_personal_id=autor.personal_id,
+            resuelta_por_usuario_id=autor.usuario_id,
+        )
+        .execution_options(synchronize_session=False)
+    )
+    return int(getattr(resultado, "rowcount", 0) or 0)
+
+
 # ---------------------------------------------------------------------------
 # Estado de una solicitud (`GET /p/solicitud`)
 # ---------------------------------------------------------------------------
@@ -1158,6 +1197,10 @@ async def _solicitud_para_resolver(
     )
     if solicitud is None:
         raise _solicitud_no_encontrada()
+    if solicitud.cierre is not None:
+        # AC-33.11: la terminó el cierre de su sesión. Lo mismo que respondía antes de T-4.18
+        # el A4 de `aprobar` (se pidió para una sesión que ya se cerró).
+        raise _solicitud_vencida()
     if solicitud.estado != "pendiente":
         raise ErrorCarta("SOLICITUD_RESUELTA", "Esta solicitud ya se resolvió.", 409)
     if solicitud.vence_en <= momento:
@@ -1243,9 +1286,30 @@ async def rechazar(
     *,
     ahora: datetime | None = None,
 ) -> SolicitudEntrada:
-    """Rechaza la solicitud: la persona ve el mensaje neutro (AC-33.3). Confirma."""
+    """Rechaza la solicitud: la persona ve el mensaje neutro (AC-33.3). Confirma.
+
+    Orden de candados: sesión y después solicitud (ronda de revisión de T-4.18, A1). La marca
+    `solicitud_rechazada` lleva FK a `sesion_grupal` y pide `FOR KEY SHARE` de la sesión; si se
+    pidiera después de bloquear la solicitud, chocaría con `ciclo._terminar` («Liberar», «Mesa
+    limpia»), que tiene la sesión `FOR UPDATE` y espera la solicitud. Ese mismo candado se toma
+    aquí antes, en cualquier estado de la sesión: un cierre en curso termina primero y la
+    solicitud se ve con su `cierre` (409 `SOLICITUD_VENCIDA`)."""
     momento = ahora or servicio_sesion.hora_actual()
     try:
+        sesion_de_la_solicitud = await sesion.scalar(
+            select(SolicitudEntrada.sesion_id).where(
+                SolicitudEntrada.id == solicitud_id,
+                SolicitudEntrada.restaurante_id == restaurante_id,
+            )
+        )
+        if sesion_de_la_solicitud is not None:
+            await sesion.execute(
+                select(SesionGrupal.id)
+                .where(SesionGrupal.id == sesion_de_la_solicitud)
+                # `FOR KEY SHARE` (en SQLAlchemy, `read=True` y `key_share=True`; sin `read` es
+                # `FOR NO KEY UPDATE` y esperaría a cualquier comensal que esté pidiendo).
+                .with_for_update(read=True, key_share=True)
+            )
         solicitud = await _solicitud_para_resolver(sesion, restaurante_id, solicitud_id, momento)
         if not await autor_activo(sesion, restaurante_id, autor):
             raise _solicitud_no_encontrada()

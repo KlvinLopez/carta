@@ -76,7 +76,11 @@ from app.db.models import (
 from app.schemas.ciclo import CuentaComensal, MarcaTiempo
 from app.services import orden as servicio_orden
 from app.services import sesion as servicio_sesion
-from app.services.entrada import AutorPersonal, autor_activo
+from app.services.entrada import (
+    AutorPersonal,
+    autor_activo,
+    terminar_solicitudes_de_la_sesion,
+)
 from app.services.estado_mesa import evaluar_mesa
 from app.services.marcas import nueva_marca
 
@@ -749,8 +753,11 @@ async def _terminar(
 ) -> None:
     """Termina la sesión: la mesa queda libre y cada comensal suelta su lugar a la vez (la
     sesión ya no está viva: «una mesa a la vez» los deja entrar a otra, AC-29.9). Las comandas
-    se quedan como están (regla dura 8); las órdenes que se armaban se cierran sin sus ítems."""
+    se quedan como están (regla dura 8); las órdenes que se armaban se cierran sin sus ítems, y
+    las solicitudes pendientes de la sesión terminan con ella (AC-33.11): bajo el candado de la
+    sesión que ya tiene quien llama, sesión y después solicitud."""
     await servicio_orden.cerrar_ordenes_armando(sesion, [grupal.id])
+    await terminar_solicitudes_de_la_sesion(sesion, grupal, momento, autor)
     grupal.estado = "cerrada"
     grupal.fin = momento
     grupal.liberada_sin_pago = sin_pago  # AC-35.4: fuera de los promedios

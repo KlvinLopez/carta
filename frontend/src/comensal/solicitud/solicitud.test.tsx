@@ -1,9 +1,10 @@
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CODIGO_SEMILLA, errorSimulado } from '../../mocks/servicioEntradaSimulado';
 import { ErrorApi } from '../../compartido/http';
 import { abrirMiOrden, avanzar, montarMesa } from '../orden/utilesPrueba';
+import { PantallaSolicitud } from './PantallaSolicitud';
 
 const RUTA = `/m/${CODIGO_SEMILLA}`;
 const PROHIBIDO = /segur|protec|bloque|prohib|no permitid|ilegal|fraude|trampa/i;
@@ -110,6 +111,73 @@ describe('pedir entrada a una mesa cerrada (F3-4)', () => {
     await screen.findByRole('heading', { name: 'Tu solicitud venció' });
     await m.u.click(screen.getByRole('button', { name: 'Pedir de nuevo' }));
     expect(await screen.findByRole('heading', { name: 'Pide entrar a esta mesa' })).toBeInTheDocument();
+  });
+
+  // @ac AC-33.11
+  it('el mesero liberó la mesa: «La mesa ya está libre» y «Entrar» lo sienta en una sesión nueva', async () => {
+    const m = await pedirEntrada();
+    m.entrada.liberarMesa();
+    await avanzar(5000);
+    expect(await screen.findByRole('heading', { name: 'La mesa ya está libre' })).toBeInTheDocument();
+    expect(screen.getByText('El personal de La Ceiba liberó la mesa 7. Toca «Entrar» para sentarte.')).toBeInTheDocument();
+    // Tras liberar, la entrada puede pedir nombre otra vez (horario, entrada cerrada, tope): el texto no promete lo contrario.
+    expect(screen.queryByText(/esperar a nadie/)).toBeNull();
+    expect(screen.queryByText(/Nadie la atendió/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Pedir de nuevo' })).toBeNull();
+    // Ya no pregunta por la solicitud.
+    const preguntas = llamadas(m, 'solicitud').length;
+    await avanzar(60_000);
+    expect(llamadas(m, 'solicitud')).toHaveLength(preguntas);
+    const entradas = llamadas(m, 'entrar').length;
+    await m.u.click(screen.getByRole('button', { name: 'Entrar' }));
+    expect(await screen.findByRole('heading', { name: 'Estás en la mesa 7' })).toBeInTheDocument();
+    // `entrar` con el código que el teléfono ya tenía, una sola vez.
+    const nuevas = llamadas(m, 'entrar').slice(entradas);
+    expect(nuevas).toHaveLength(1);
+    expect(nuevas[0]!.argumentos[0]).toBe(CODIGO_SEMILLA);
+    expect(m.entrada.llamadas.filter((l) => l.metodo === 'pedirEntrada')).toHaveLength(1);
+  });
+
+  // @ac AC-33.11
+  it('«Entrar» sigue las reglas de un escaneo normal: si la mesa nueva pide nombre, lo pide', async () => {
+    const m = await pedirEntrada();
+    m.entrada.liberarMesa();
+    m.entrada.exigirSolicitud('fuera_de_horario');
+    await avanzar(5000);
+    await screen.findByRole('heading', { name: 'La mesa ya está libre' });
+    await m.u.click(screen.getByRole('button', { name: 'Entrar' }));
+    expect(await screen.findByRole('heading', { name: 'Ahora estamos fuera de horario' })).toBeInTheDocument();
+  });
+
+  // @ac AC-33.11
+  it('la pantalla misma sólo deja salir un «Entrar» aunque lleguen dos toques antes de volver a pintarse', () => {
+    const onEntrar = vi.fn();
+    const solicitud = { estado: 'vencida', cierre: 'mesa_liberada', motivo: 'rojo', alias: 'Luis', mesa_numero: 7, restaurante_nombre: 'La Ceiba', restaurante_slug: 'la-ceiba', vence_en: '2026-12-17T21:10:00Z' } as const;
+    render(<PantallaSolicitud solicitud={solicitud} onVerMenu={() => undefined} onPedirDeNuevo={() => undefined} onEntrar={onEntrar} />);
+    const boton = screen.getByRole('button', { name: 'Entrar' });
+    act(() => {
+      boton.click();
+      boton.click();
+    });
+    expect(onEntrar).toHaveBeenCalledTimes(1);
+  });
+
+  // @ac AC-33.11
+  it('«Entrar» no sale dos veces con un doble toque (de punta a punta)', async () => {
+    const m = await pedirEntrada();
+    m.entrada.liberarMesa();
+    await avanzar(5000);
+    await screen.findByRole('heading', { name: 'La mesa ya está libre' });
+    const entradas = llamadas(m, 'entrar').length;
+    const soltar = m.entrada.retener('entrar');
+    const boton = screen.getByRole('button', { name: 'Entrar' });
+    act(() => {
+      boton.click();
+      boton.click();
+    });
+    soltar();
+    expect(await screen.findByRole('heading', { name: 'Estás en la mesa 7' })).toBeInTheDocument();
+    expect(llamadas(m, 'entrar').slice(entradas)).toHaveLength(1);
   });
 
   it('si el servidor ya no la conoce (404) se trata como vencida', async () => {
