@@ -8,7 +8,7 @@ Generado por [`2026-12-06-analitica-caso-real.py`](2026-12-06-analitica-caso-rea
 
 **Escenarios medidos:** `hoy`, `contar_por_dia`, `cruda_7_dias_y_conteo`, `fila_por_visita`, `fila_por_visita_y_platillo`, más la variante `contar_por_dia_con_ids` (contadores a prueba de lotes reintentados: una tabla de identificadores de lote de las últimas 24 h).
 
-**Operación medida:** las tablas de la visita, `marca_ciclo` (una por visita, de la entrada) y, aparte, `clave_idempotencia` (se purga a las 24 h: pesa un día). Las demás marcas del ciclo llegan con T-3.8.
+**Operación medida:** las tablas de la visita, `marca_ciclo` (las del ciclo completo: entre dos visitas el guion hace lo que hace hoy el personal, con los servicios reales de `ciclo.py` y `comanda.py`: servir las rondas, cerrar las cuentas, validar cada pago y «mesa limpia»; cuántas son sale de `operacion.marca_ciclo_filas` del JSON) y, aparte, `clave_idempotencia` (se purga a las 24 h: pesa un día). Desde T-3.18 ningún reloj cierra la mesa; antes (`r1` del 6 de diciembre) el guion la vaciaba con `sesion.cerrar_inactivas` y sólo quedaba la marca de la entrada, así que la operación medida entonces estaba corta (lo que cambió está en la fila del 17 de diciembre de 04 §11).
 
 **Las métricas M1–M5:** todas se pueden calcular desde la operación; el plan vigente (AC-24.1 a AC-24.3, T-4.6) las planea sobre eventos, así que pasarlas a la operación forma parte de la decisión.
 
