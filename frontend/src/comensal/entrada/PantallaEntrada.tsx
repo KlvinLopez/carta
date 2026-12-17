@@ -46,7 +46,7 @@ export function pantallaSinMesa(entrada: EntradaEnCurso, onVerMenu?: () => void,
     return <PantallaMesaPorLimpiar detalles={vista.detalles} aviso={vista.aviso} onVerMenu={onVerMenu} />;
   }
   if (vista.fase === 'espera') {
-    return <PantallaSolicitud solicitud={vista.solicitud} aviso={vista.aviso} onVerMenu={onVerMenu ?? (() => undefined)} onPedirDeNuevo={() => void reintentar()} />;
+    return <PantallaSolicitud solicitud={vista.solicitud} aviso={vista.aviso} onVerMenu={onVerMenu ?? (() => undefined)} onPedirDeNuevo={() => void reintentar()} onEntrar={() => void reintentar()} />;
   }
   if (vista.fase === 'error' && vista.clase === 'ya_en_otra_mesa') {
     return <PantallaOtraMesa restaurante={vista.restaurante} detalles={vista.detalles} onCambiarse={entrada.cambiarse} onSeguir={otraMesa.irAMesa} onVolverAEntrar={() => void entrada.reintentar()} servicioOrden={otraMesa.servicioOrden} />;

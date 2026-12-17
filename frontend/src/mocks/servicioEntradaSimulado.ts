@@ -264,7 +264,7 @@ export function crearServicioEntradaSimulado(opciones: OpcionesEntradaSimulado =
     async solicitud(etag): Promise<RespuestaSolicitud> {
       await registrar('solicitud', etag);
       if (!solicitudActual) throw errorSimulado(404, 'SOLICITUD_NO_ENCONTRADA', 'No encontramos esta solicitud.');
-      const actual = `"sol-${solicitudActual.estado}"`;
+      const actual = `"sol-${solicitudActual.estado}${solicitudActual.cierre ? '-' + solicitudActual.cierre : ''}"`;
       if (etag === actual) return { sinCambios: true };
       return { sinCambios: false, solicitud: structuredClone(solicitudActual), etag: actual };
     },
@@ -357,6 +357,16 @@ export function crearServicioEntradaSimulado(opciones: OpcionesEntradaSimulado =
         m.alias = solicitudActual.alias;
         yo = m.id;
       }
+    },
+    /** El personal cerró la sesión para la que se pidió («Liberar» o «Mesa limpia», AC-33.11): la solicitud termina con
+     *  `cierre = mesa_liberada` y la mesa queda libre, así que el siguiente `entrar` entra directo a una sesión nueva. */
+    liberarMesa() {
+      if (!solicitudActual) throw new Error('No hay solicitud pendiente.');
+      solicitudActual = { ...solicitudActual, estado: 'vencida', cierre: 'mesa_liberada' };
+      exigeSolicitud = null;
+      sesionN += 1;
+      miembros = [];
+      yo = null;
     },
     /** La mesa está pagada sin limpiar (`entrar` da 409 `MESA_POR_LIMPIAR`), pasó el plazo (`ESPERA_VENCIDA`) o ya está limpia (`null`). */
     ponerMesaPorLimpiar(estado: 'esperando' | 'vencida' | null) {

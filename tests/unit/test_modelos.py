@@ -1073,6 +1073,16 @@ CASOS_CHECK = {
         "INSERT INTO solicitud_entrada (restaurante_id, mesa_id, alias, motivo, vence_en, estado) "
         "VALUES (:restaurante, :mesa, 'Luis', 'rojo', now() + interval '10 minutes', 'aprobada')"
     ),
+    "solicitud.cierre fuera de la lista": (
+        "INSERT INTO solicitud_entrada (restaurante_id, mesa_id, alias, motivo, vence_en, estado, "
+        "resuelta_en, cierre) VALUES (:restaurante, :mesa, 'Luis', 'rojo', "
+        "now() + interval '10 minutes', 'vencida', now(), 'capricho')"
+    ),
+    "solicitud con cierre sin estar vencida": (
+        "INSERT INTO solicitud_entrada (restaurante_id, mesa_id, alias, motivo, vence_en, estado, "
+        "resuelta_en, cierre) VALUES (:restaurante, :mesa, 'Luis', 'rojo', "
+        "now() + interval '10 minutes', 'rechazada', now(), 'mesa_liberada')"
+    ),
     "solicitud que vence antes de crearse": (
         "INSERT INTO solicitud_entrada (restaurante_id, mesa_id, alias, motivo, vence_en) "
         "VALUES (:restaurante, :mesa, 'Luis', 'rojo', now() - interval '1 minute')"
@@ -1419,6 +1429,58 @@ async def test_0009_baja_a_0008_y_vuelve_a_subir(url_bd: str) -> None:
                 assert "'muchas_entradas'::character varying" in definicion
                 await conexion.execute(
                     text("UPDATE solicitud_entrada SET motivo = 'muchas_entradas' WHERE id = :s"),
+                    {"s": solicitud},
+                )
+        finally:
+            await motor.dispose()
+
+
+async def test_0010_baja_a_0009_y_vuelve_a_subir(url_bd: str) -> None:
+    """`downgrade` real de `0010_solicitud_cierre` (T-4.18): la columna y su CHECK se van y la
+    solicitud sigue `vencida`; al volver a subir, el cierre cabe otra vez."""
+    columna_sql = (
+        "SELECT count(*) FROM information_schema.columns "
+        "WHERE table_name = 'solicitud_entrada' AND column_name = 'cierre'"
+    )
+    check_sql = "SELECT count(*) FROM pg_constraint WHERE conname = 'ck_solicitud_cierre'"
+    async with base_desechable(url_bd, "cierre") as url:
+        motor = create_async_engine(url, poolclass=NullPool)
+        try:
+            alembic("upgrade", "head", url=url)
+            async with motor.begin() as conexion:
+                restaurante = await _uno(
+                    conexion,
+                    "INSERT INTO restaurante (nombre, slug) VALUES ('Cierre', 'cierre-0010') "
+                    "RETURNING id",
+                )
+                mesa = await _uno(
+                    conexion,
+                    "INSERT INTO mesa (restaurante_id, numero, codigo_publico) "
+                    "VALUES (:r, 1, repeat('a', 22)) RETURNING id",
+                    r=restaurante,
+                )
+                solicitud = await _uno(
+                    conexion,
+                    "INSERT INTO solicitud_entrada (restaurante_id, mesa_id, alias, motivo, "
+                    "vence_en, estado, resuelta_en, cierre) VALUES (:r, :m, 'Luis', 'rojo', "
+                    "now() + interval '10 minutes', 'vencida', now(), 'mesa_liberada') "
+                    "RETURNING id",
+                    r=restaurante,
+                    m=mesa,
+                )
+            alembic("downgrade", "0009_solicitud_por_tope", url=url)
+            async with motor.connect() as conexion:
+                assert await conexion.scalar(text(columna_sql)) == 0
+                assert await conexion.scalar(text(check_sql)) == 0
+                estado = await conexion.scalar(
+                    text("SELECT estado FROM solicitud_entrada WHERE id = :s"), {"s": solicitud}
+                )
+                assert estado == "vencida"
+            alembic("upgrade", "head", url=url)
+            async with motor.begin() as conexion:
+                assert await conexion.scalar(text(check_sql)) == 1
+                await conexion.execute(
+                    text("UPDATE solicitud_entrada SET cierre = 'mesa_liberada' WHERE id = :s"),
                     {"s": solicitud},
                 )
         finally:
