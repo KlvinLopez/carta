@@ -876,6 +876,8 @@ Máximo tres hijas a la vez (`/orquestar`). **Desde el 6 de diciembre** las olas
 ### T-4.13 — Tope de entradas por red y mesa
 **Depende de:** — (carriles D y A: `app/services/entrada.py`, `app/api/publico/`, `app/db/models.py` y `migrations/`) · **Modelo:** Opus (concurrencia en `entrar` y migración) · **Migración:** `0009_solicitud_por_tope`, sobre `0008_aviso_operador`
 
+**Criterios:** AC-33.9.
+
 **Origen:** consecuencia (a) de T-3.18, aceptada por Calvin el 16 de diciembre (§11). Sin el cierre de 3 h, quien tenga el código de una mesa puede llenarla con entradas sin cookie y nada la libera sola.
 
 **Entregable:**
@@ -898,6 +900,8 @@ Máximo tres hijas a la vez (`/orquestar`). **Desde el 6 de diciembre** las olas
 ### T-4.14 — La solicitud de entrada dice su motivo y, en rojo, ofrece cerrar antes de aprobar
 **Depende de:** T-4.11 (mismas pantallas) y T-4.13 (el motivo nuevo) · **Carril:** H (`frontend/src/personal/`) · **Modelo:** Sonnet
 
+**Criterios:** AC-33.10.
+
 **Origen:** consecuencia (b) de T-3.18, aceptada por Calvin el 16 de diciembre (§11). Hoy la tarjeta dice «Luis quiere entrar a la mesa» y nada más, aunque el contrato trae `SolicitudOp.motivo`. Si el mesero la aprueba con la mesa en rojo, el grupo nuevo entra a la sesión del anterior y ve sus alias y sus órdenes vivas. El prototipo no tiene esta tarjeta (`prototipo/js/mesero.jsx`).
 
 **Entregable:**
@@ -909,6 +913,8 @@ Máximo tres hijas a la vez (`/orquestar`). **Desde el 6 de diciembre** las olas
 
 ### T-4.15 — La sesión de la persona depende de la autorización del aparato
 **Depende de:** — (carril G: `app/core/seguridad.py` (personal), `app/api/operacion/`, `app/services/aparatos.py`) · **Modelo:** Opus (autenticación)
+
+**Criterios:** AC-41.13.
 
 **Origen:** enmienda del ADR-019 aceptada por Calvin el 16 de diciembre (§11). Hoy, si el dueño da de baja un aparato y lo vuelve a autorizar antes de 12 h, la sesión de la última persona vuelve a valer al recargar, sin PIN.
 
@@ -922,6 +928,8 @@ Máximo tres hijas a la vez (`/orquestar`). **Desde el 6 de diciembre** las olas
 ### T-4.16 — «Ya estás en otra mesa» con salidas
 **Depende de:** T-4.11 (carril E) y T-4.13 (las dos tocan `app/services/entrada.py`) · **Carriles:** D (sólo el detalle del 409) y E (`frontend/src/comensal/entrada/`) · **Modelo:** Sonnet
 
+**Criterios:** AC-34.1.
+
 **Origen:** enmienda de AC-34.1 aceptada por Calvin el 16 de diciembre (§11); recomendación de la maestra del 13 de diciembre. Hoy la pantalla dice «ya estás en la mesa 7» y ofrece «Volver a mi mesa» sólo si el navegador tiene historial.
 
 **Entregable:**
@@ -933,6 +941,25 @@ Máximo tres hijas a la vez (`/orquestar`). **Desde el 6 de diciembre** las olas
 3. Los textos nuevos y la clase de error siguen la regla de T-3.26 (`claseDeError`).
 
 **Verificar:** backend con `@pytest.mark.ac("AC-34.1")` (`puede_cambiarse` verdadero sin cargos y falso con cargos de una comanda abierta o con platillos por servir); vitest con `// @ac AC-34.1` para las tres variantes, el 409 de `salir` entre medias y el fallo de `entrar` en la 8; `capturas-comensal.mjs` con las dos pantallas.
+
+### T-4.17 — La cámara del lector de QR del aparato, sólo en `/admin`
+**Depende de:** — (carril I; toca `app/core/cabeceras.py` y, si hace falta, `app/core/estaticos.py`, que no son de ningún carril de la Fase 4) · **Modelo:** Opus (cabeceras de seguridad)
+
+**Criterios:** AC-41.14.
+
+**Origen:** pendiente de T-4.1 (fila «Maestra (integración de T-4.1)»); especificado por la maestra el 17 de diciembre a pedido de Calvin, con la enmienda de 02 §12 y AC-41.14 en la Spec 003. Hoy toda respuesta lleva `Permissions-Policy: camera=()`, así que en Chrome el botón «Escanear el QR con la cámara» de Personal → Aparatos autorizados (T-3.28) no puede abrir la cámara.
+
+**Entregable:**
+1. **AC-41.14:** el documento de la SPA que se sirve para una navegación a `/admin` o `/admin/…` lleva `camera=(self), microphone=(), geolocation=()`; todo lo demás conserva `camera=(), microphone=(), geolocation=()`.
+2. **Se decide por la ruta de la petición, sin relajar nada más.** Quedan con `camera=()`: `/api/v1/admin/…` y toda la API, `/administrador`, `/adminx`, `/m/admin`, una ruta con `%2F`, `%2e%2e` o `..` que el enrutador no trate como `/admin/…`, los estáticos de `/assets` y `/fonts`, y toda envoltura de error (404, 405, 413, el 500 del manejador). La regla de `poner_cabeceras` («una ruta no puede relajar la política») se conserva: la excepción vive en `cabeceras.py`, no en la ruta.
+3. **Service worker (T-2.7):** con el worker activo, la navegación es red primero, así que `/admin` recibe la cabecera de la red; el `index.html` precargado, que es el respaldo sin red, lleva la política general. Se comprueba, no se supone.
+
+**Fuera:** pedir el permiso de la cámara en `/staff` (ahí el aparato enseña su QR, no lo lee) y cualquier otro permiso.
+
+**Verificar:**
+- `uv run pytest tests/unit/test_cabeceras.py tests/integration -q -k "cabeceras"` con pruebas `@pytest.mark.ac("AC-41.14")` por HTTP para cada ruta del punto 2;
+- en Chromium contra uvicorn con dos workers y la semilla (guion en `frontend/scripts/`, no corre en la CI): `document.featurePolicy.allowsFeature('camera')` verdadero en `/admin` y falso en `/m/<codigo>` y en `/staff/<slug>`, en la primera carga y en la segunda con el service worker activo;
+- puerta completa y trazabilidad estricta de T-4.17.
 
 ### T-4.8 — Lanzamiento beta
 **Depende de:** T-4.7 · **Entregable:** etiqueta `v0.1.0` desplegada a producción; `README.md` y `docs/plan/README.md` con el estado; primer reporte semanal entregado; lista de "qué pedimos a los siguientes 4 restaurantes".

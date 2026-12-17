@@ -79,6 +79,7 @@ Siguen el flujo que eligió Calvin ([ACLARAR-2]): el aparato muestra un código 
 - **AC-41.11** — CUANDO un aparato autorizado pase 3 días sin usarse, EL sistema DEBERÁ retirarle la autorización y mostrarle el aviso de AC-41.1; el dueño lo autoriza de nuevo. *Decisión de Calvin del 13 de diciembre de 2026.*
 - **AC-41.12** — CUANDO el dueño de un restaurante autorice un aparato que ya estaba autorizado en otro, EL sistema DEBERÁ retirarle la autorización del primero: un aparato está autorizado en un solo restaurante a la vez. *Decisión de Calvin del 13 de diciembre de 2026.*
 - **AC-41.13** — CUANDO un aparato se dé de baja, venza o se autorice en otro restaurante, EL sistema DEBERÁ invalidar para siempre las sesiones de persona emitidas con esa autorización: si el aparato se vuelve a autorizar, se pide el PIN otra vez. *Enmienda del ADR-019 del 16 de diciembre de 2026 (decisión de Calvin; T-4.15).*
+- **AC-41.14** — EL sistema DEBERÁ permitir que el panel del dueño use la cámara del teléfono para leer el QR de un aparato (AC-41.2), y NO DEBERÁ permitir la cámara, el micrófono ni la ubicación en ninguna otra área (comensal y personal) ni en las respuestas de la API. *Enmienda del 17 de diciembre de 2026 pedida por Calvin (T-4.17; 02 §12): la política de permisos de T-0.6 bloqueaba la cámara también en el panel.*
 
 ---
 
@@ -97,6 +98,7 @@ Siguen el flujo que eligió Calvin ([ACLARAR-2]): el aparato muestra un código 
 - **AC-41.11** · Dado «Tablet de la terraza», usada por última vez el domingo a las 23:00 · Cuando alguien la abre el jueves a las 12:00 · Entonces ve el aviso de AC-41.1 con un código nuevo, y en el panel de Doña Lupe ya no está entre los autorizados.
 - **AC-41.12** · Dado el teléfono de Luis autorizado en La Ceiba · Cuando el dueño de otro restaurante lo autoriza en el suyo · Entonces Luis ya no entra a La Ceiba desde ese teléfono y Doña Lupe deja de verlo entre sus aparatos.
 - **AC-41.13** · Dado Luis dentro de la app en la tablet de la barra · Cuando Doña Lupe la da de baja y la vuelve a autorizar a los 5 minutos · Entonces la tablet pide a Luis su PIN otra vez.
+- **AC-41.14** · Dado Doña Lupe en su panel desde Chrome en Android, en Personal → Aparatos autorizados · Cuando toca «Escanear el QR con la cámara» · Entonces el teléfono le pide permiso para la cámara y lee el código; en la pantalla de una mesa (`/m/…`) y en la entrada del personal (`/staff/…`), la cámara sigue bloqueada.
 
 ---
 
