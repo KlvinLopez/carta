@@ -18,7 +18,7 @@
  *
  * T-3.15 (cuenta, propina, solicitud y «ya estás en la mesa»), en 375×667 y 820×1180: cuenta-checkout,
  * cuenta-cerrada (para enseñar al mesero), cuenta-pagada, cuenta-pendientes, ajustes, solicitud-nombre,
- * solicitud-espera, mesa-por-limpiar, mesa-por-limpiar-vencida, solicitud-rechazada, solicitud-vencida, rechazo-otra-mesa, rechazo-cerrado,
+ * solicitud-espera, mesa-por-limpiar, mesa-por-limpiar-vencida, solicitud-rechazada, solicitud-vencida, rechazo-otra-mesa (con «Cambiarme a esta mesa»), rechazo-otra-mesa-con-deuda (con «Llamar a mi mesero»), rechazo-otra-mesa-solo-seguir (pase de solicitud: sin acciones), rechazo-cerrado,
  * rechazo-cerrando, rechazo-ocupada, fuera-de-la-mesa y mi-orden-no-voy; fallan con scroll horizontal o con un control
  * tocable de menos de 44 px.
  *
@@ -89,7 +89,10 @@ try {
     const analitica = { registrar: () => undefined, vaciar: () => undefined, detener: () => undefined };
     const detalles = { mesa_numero: 7, restaurante: { nombre: 'La Ceiba', slug: 'la-ceiba' } };
     const rechazo = {
-      'rechazo-otra-mesa': new ErrorApi(409, 'YA_EN_OTRA_MESA', 'Ya estás en la mesa 7 de La Ceiba.', detalles, 'r', null),
+      // T-4.16 (AC-34.1): con y sin puede_cambiarse; el código de la mesa 7 sólo es para «Seguir en la mesa 7».
+      'rechazo-otra-mesa': new ErrorApi(409, 'YA_EN_OTRA_MESA', 'Ya estás en la mesa 7 de La Ceiba.', { ...detalles, puede_cambiarse: true, codigo_mesa: 'codigo-de-la-mesa-siete-bbbbbb' }, 'r', null),
+      'rechazo-otra-mesa-solo-seguir': new ErrorApi(409, 'YA_EN_OTRA_MESA', 'Ya estás en la mesa 7 de La Ceiba.', { ...detalles, puede_cambiarse: false, puede_llamar: false, codigo_mesa: 'codigo-de-la-mesa-siete-bbbbbb' }, 'r', null),
+      'rechazo-otra-mesa-con-deuda': new ErrorApi(409, 'YA_EN_OTRA_MESA', 'Ya estás en la mesa 7 de La Ceiba.', { ...detalles, puede_cambiarse: false, codigo_mesa: 'codigo-de-la-mesa-siete-bbbbbb' }, 'r', null),
       'rechazo-cerrado': new ErrorApi(403, 'RESTAURANTE_CERRADO', 'Ahora estamos cerrados.', detalles, 'r', null),
       'rechazo-cerrando': new ErrorApi(409, 'MESA_CERRANDO_CUENTA', 'Esta mesa está cerrando su cuenta.', detalles, 'r', null),
       'rechazo-ocupada': new ErrorApi(409, 'MESA_OCUPADA', 'Esta mesa está ocupada.', detalles, 'r', null),
@@ -438,6 +441,8 @@ try {
     'mesa-por-limpiar': titulo('Ya le avisamos a tu mesero'),
     'mesa-por-limpiar-vencida': titulo('Tu mesa todavía no está lista'),
     'rechazo-otra-mesa': titulo('Ya estás en la mesa 7 de La Ceiba'),
+    'rechazo-otra-mesa-solo-seguir': titulo('Ya estás en la mesa 7 de La Ceiba'),
+    'rechazo-otra-mesa-con-deuda': titulo('Ya estás en la mesa 7 de La Ceiba'),
     'rechazo-cerrado': titulo('Ahora estamos cerrados'),
     'rechazo-cerrando': titulo('Esta mesa está cerrando su cuenta'),
     'rechazo-ocupada': titulo('Esta mesa está ocupada'),

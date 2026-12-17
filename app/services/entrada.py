@@ -602,15 +602,24 @@ def _pase_aprobado(solicitud: SolicitudEntrada | None) -> Invitado | None:
 
 
 async def _no_esta_en_otra_mesa(
-    sesion: AsyncSession, candidatos: list[Invitado], mesa: Mesa
+    sesion: AsyncSession, candidatos: list[tuple[Invitado, bool]], mesa: Mesa
 ) -> None:
     """409 `YA_EN_OTRA_MESA` si alguno de los candidatos (la cookie de invitado o el miembro
     de una solicitud aprobada de la cookie `carta_solicitud`, A5) es un comensal que sigue en
-    otra mesa viva sin pagar (AC-34.1)."""
-    for invitado in candidatos:
+    otra mesa viva sin pagar (AC-34.1). Cada candidato trae si viene de la **cookie de invitado**
+    (`True`) o sólo del pase de una solicitud sin canjear (`False`): sólo el primero puede salir
+    de la otra mesa o llamar a su mesero (T-4.16, G5)."""
+    for invitado, con_cookie in candidatos:
         fila = (
             await sesion.execute(
-                select(Mesa.numero, Restaurante.nombre, Restaurante.slug)
+                select(
+                    Mesa.numero,
+                    Restaurante.nombre,
+                    Restaurante.slug,
+                    Mesa.codigo_publico,
+                    Mesa.codigo_revocado_en,
+                    MiembroSesion.unido_en,
+                )
                 .select_from(MiembroSesion)
                 .join(SesionGrupal, SesionGrupal.id == MiembroSesion.sesion_id)
                 .join(Mesa, Mesa.id == SesionGrupal.mesa_id)
@@ -629,12 +638,36 @@ async def _no_esta_en_otra_mesa(
         ).first()
         if fila is None:
             continue
-        numero, nombre, slug = fila
+        numero, nombre, slug, codigo_de_su_mesa, revocado_en, unido_en = fila
+        # Sólo lectura y **sin candados** (T-4.16): ni `FOR SHARE` sobre las comandas de la otra
+        # sesión ni nada que abra un orden de candados nuevo. En el camino normal esta llamada
+        # ocurre antes de tomar la sesión de la mesa nueva; sólo en la carrera de
+        # `_soltar_solicitud_de_otra_mesa` ya hay candados tomados, y tampoco se agrega ninguno.
+        # Es una pista para ofrecer «Cambiarme a esta mesa»; `salir` decide de verdad.
+        puede_cambiarse = (
+            con_cookie
+            and await _lo_que_impide_salir(sesion, invitado.miembro_id, bloquear=False) is None
+        )
+        # `codigo_mesa` es el código de **su propia** mesa (credencial): sólo sale aquí, donde el
+        # candidato ya fue verificado como miembro vivo de esa mesa (su cookie o el pase de su
+        # solicitud aprobada). **No** sale si el código se regeneró después de que entró (AC-21.3):
+        # el vigente ya no es el que escaneó y daría una identidad nueva a quien lo reciba. Los dos
+        # relojes son el de Python del proceso (`mesas.regenerar` con `datetime.now(UTC)` y
+        # `unido_en` con `sesion.hora_actual()`); entre workers puede haber una deriva de
+        # milisegundos, que como mucho esconde el código a quien entró justo después de regenerar.
+        codigo = None if revocado_en is not None and revocado_en > unido_en else codigo_de_su_mesa
         raise ErrorCarta(
             "YA_EN_OTRA_MESA",
             f"Ya estás en la mesa {numero} de {nombre}.",
             409,
-            {"mesa_numero": numero, "restaurante": {"nombre": nombre, "slug": slug}},
+            {
+                "mesa_numero": numero,
+                "restaurante": {"nombre": nombre, "slug": slug},
+                "puede_cambiarse": puede_cambiarse,
+                # Sin cookie de invitado (sólo el pase de una solicitud), `salir` y llamar dan 401.
+                "puede_llamar": con_cookie,
+                "codigo_mesa": codigo,
+            },
         )
 
 
@@ -686,7 +719,7 @@ async def _soltar_solicitud_de_otra_mesa(
         return
     if fila.estado == "aprobada":
         aprobado = _pase_aprobado(fila)
-        await _no_esta_en_otra_mesa(sesion, [aprobado] if aprobado else [], mesa)
+        await _no_esta_en_otra_mesa(sesion, [(aprobado, False)] if aprobado else [], mesa)
     elif fila.estado == "pendiente":
         _vencer(fila)
 
@@ -794,7 +827,11 @@ async def _entrar(
     solicitud = await _solicitud_del_pase(sesion, pase)
     aprobado = _pase_aprobado(solicitud)
     # Una mesa a la vez, con la cookie de invitado y con el miembro de una solicitud aprobada.
-    await _no_esta_en_otra_mesa(sesion, [c for c in (invitado, aprobado) if c], mesa)
+    await _no_esta_en_otra_mesa(
+        sesion,
+        [(c, con) for c, con in ((invitado, True), (aprobado, False)) if c is not None],
+        mesa,
+    )
     abierto = en_horario(restaurante.horarios, restaurante.zona_horaria, momento)
     ajustes = await _ajustes(sesion, restaurante.id)
     # Un pase caducado de esta mesa puede soltar a su miembro y completar la ronda de los demás
@@ -1359,28 +1396,27 @@ async def salir(sesion: AsyncSession, invitado: Invitado, *, ahora: datetime | N
 
 
 async def _lo_que_impide_salir(
-    sesion: AsyncSession, miembro_id: UUID
+    sesion: AsyncSession, miembro_id: UUID, *, bloquear: bool = True
 ) -> Literal["por_pagar", "por_servir"] | None:
     """¿Responde por algún ítem vigente de una comanda que impide salir (AC-34.4)? «por_pagar»
     si alguna ya la atendió la cocina (cargo validado), «por_servir» si sólo las hay sin
     empezar; `None` si nada lo detiene. Lee las comandas de sus ítems con `FOR SHARE` (B1): si
     el personal la está cambiando (atenderla, servirla o cancelarla) sin haber confirmado, esto
     espera y decide con el estado final. Una comanda nueva no se cuela: se crea bajo el
-    `FOR UPDATE` de la sesión que `salir` ya tiene."""
-    estados = {
-        str(getattr(e, "value", e))
-        for e in (
-            await sesion.scalars(
-                select(Comanda.estado)
-                .join(ComandaOrden, ComandaOrden.comanda_id == Comanda.id)
-                .join(ItemOrden, ItemOrden.orden_id == ComandaOrden.orden_id)
-                .join(RepartoCargo, RepartoCargo.item_id == ItemOrden.id)
-                .where(RepartoCargo.miembro_id == miembro_id, ItemOrden.estado == "vigente")
-                .with_for_update(read=True, of=Comanda)
-                .execution_options(populate_existing=True)
-            )
-        ).all()
-    }
+    `FOR UPDATE` de la sesión que `salir` ya tiene. Con `bloquear=False` es una lectura pura
+    (la pista `puede_cambiarse` del 409 de `entrar`, T-4.16): no toma ningún candado."""
+    consulta = (
+        select(Comanda.estado)
+        .join(ComandaOrden, ComandaOrden.comanda_id == Comanda.id)
+        .join(ItemOrden, ItemOrden.orden_id == ComandaOrden.orden_id)
+        .join(RepartoCargo, RepartoCargo.item_id == ItemOrden.id)
+        .where(RepartoCargo.miembro_id == miembro_id, ItemOrden.estado == "vigente")
+    )
+    if bloquear:
+        consulta = consulta.with_for_update(read=True, of=Comanda).execution_options(
+            populate_existing=True
+        )
+    estados = {str(getattr(e, "value", e)) for e in (await sesion.scalars(consulta)).all()}
     if estados & set(ESTADOS_COMANDA_VALIDADA):
         return "por_pagar"
     if estados & set(ESTADOS_COMANDA_IMPIDE_SALIR):
