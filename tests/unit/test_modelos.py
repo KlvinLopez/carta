@@ -202,6 +202,12 @@ TRIGGERS = {
         "'propuesto_por_personal_id', 'propuesto_por_usuario_id')"
     ),
     # Ronda 2 de revisión (B15, B16)
+    # 0011 (T-4.19): el dueño que atiende o sirve una comanda es operador activo del restaurante
+    "tr_comanda_autores": (
+        "CREATE TRIGGER tr_comanda_autores BEFORE INSERT OR UPDATE OF atendida_por_usuario_id, "
+        "servida_por_usuario_id ON public.comanda FOR EACH ROW EXECUTE FUNCTION "
+        "fn_autores_de_la_sesion('atendida_por_usuario_id', 'servida_por_usuario_id')"
+    ),
     "tr_sesion_grupal_autores": (
         "CREATE TRIGGER tr_sesion_grupal_autores BEFORE INSERT OR UPDATE OF "
         "cerrada_por_usuario_id ON public.sesion_grupal FOR EACH ROW "
@@ -321,6 +327,8 @@ _FK_INQUILINO_0004 = [
     # 0007 (T-3.27)
     ("aparato_personal", "ultima_persona_id", "personal_restaurante", R, "SET NULL"),
     ("codigo_aparato", "aparato_id", "aparato_personal", R, "SET NULL"),
+    # 0011 (T-4.19)
+    ("comanda", "servida_por_personal_id", "personal_restaurante", R, "SET NULL"),
 ]
 # nombre → (padre, columna, clave, ON DELETE simple)
 FK_INQUILINO_0002 = {
@@ -357,10 +365,11 @@ TRIGGERS_0007 = {
     "tr_codigo_aparato_restaurante_inmutable",
 }
 TRIGGERS_0008 = {"tr_aviso_operador_restaurante"}
+TRIGGERS_0011 = {"tr_comanda_autores"}
 TRIGGERS_0004 = {
     nombre
     for nombre in TRIGGERS
-    if nombre not in TRIGGERS_0006 | TRIGGERS_0007 | TRIGGERS_0008
+    if nombre not in TRIGGERS_0006 | TRIGGERS_0007 | TRIGGERS_0008 | TRIGGERS_0011
     and nombre.startswith("tr_aviso_")
     or nombre
     in {
@@ -552,6 +561,7 @@ async def test_0002_baja_a_0001_y_vuelve_a_subir(url_bd: str) -> None:
                     - TRIGGERS_0006
                     - TRIGGERS_0007
                     - TRIGGERS_0008
+                    - TRIGGERS_0011
                     == triggers
                 )
                 funciones = await _funciones(conexion)
@@ -1337,7 +1347,7 @@ async def test_0006_baja_a_0005_y_vuelve_a_subir(url_bd: str) -> None:
             async with motor.connect() as conexion:
                 assert (
                     await _triggers(conexion)
-                    == set(TRIGGERS) - TRIGGERS_0006 - TRIGGERS_0007 - TRIGGERS_0008
+                    == set(TRIGGERS) - TRIGGERS_0006 - TRIGGERS_0007 - TRIGGERS_0008 - TRIGGERS_0011
                 )
                 assert "fn_sesion_ultima_accion" not in await _funciones(conexion)
                 columna = await conexion.scalar(
@@ -1364,7 +1374,7 @@ async def test_0008_baja_a_0007_y_vuelve_a_subir(url_bd: str) -> None:
             alembic("upgrade", "head", url=url)
             alembic("downgrade", "0007_aparatos_del_personal", url=url)
             async with motor.connect() as conexion:
-                assert await _triggers(conexion) == set(TRIGGERS) - TRIGGERS_0008
+                assert await _triggers(conexion) == set(TRIGGERS) - TRIGGERS_0008 - TRIGGERS_0011
                 definicion = await conexion.scalar(
                     text("SELECT pg_get_functiondef('fn_avisar_cambio()'::regprocedure)")
                 )
@@ -1483,5 +1493,49 @@ async def test_0010_baja_a_0009_y_vuelve_a_subir(url_bd: str) -> None:
                     text("UPDATE solicitud_entrada SET cierre = 'mesa_liberada' WHERE id = :s"),
                     {"s": solicitud},
                 )
+        finally:
+            await motor.dispose()
+
+
+async def test_0011_baja_a_0010_y_vuelve_a_subir(url_bd: str) -> None:
+    """`downgrade` real de `0011_autores_de_la_comanda` (T-4.19): se van las tres columnas, sus
+    FK, sus CHECK, sus índices y `tr_comanda_autores`; lo de antes queda como estaba y, al volver
+    a subir, todo vuelve con su texto exacto."""
+    columnas_sql = (
+        "SELECT count(*) FROM information_schema.columns WHERE table_name = 'comanda' "
+        "AND column_name IN ('atendida_por_usuario_id', 'servida_por_personal_id', "
+        "'servida_por_usuario_id')"
+    )
+    restricciones_sql = (
+        "SELECT count(*) FROM pg_constraint WHERE conname IN ("
+        "'fk_comanda_atendida_por_usuario_id', 'fk_comanda_servida_por_personal_id', "
+        "'fk_comanda_servida_por_usuario_id', 'ck_comanda_atendida_un_autor', "
+        "'ck_comanda_servida_un_autor')"
+    )
+    indices_sql = (
+        "SELECT count(*) FROM pg_indexes WHERE indexname IN ("
+        "'idx_comanda_atendida_por_usuario', 'idx_comanda_servida_por_personal', "
+        "'idx_comanda_servida_por_usuario')"
+    )
+    async with base_desechable(url_bd, "autores") as url:
+        motor = create_async_engine(url, poolclass=NullPool)
+        try:
+            alembic("upgrade", "head", url=url)
+            alembic("downgrade", "0010_solicitud_cierre", url=url)
+            async with motor.connect() as conexion:
+                assert await conexion.scalar(text(columnas_sql)) == 0
+                assert await conexion.scalar(text(restricciones_sql)) == 0
+                assert await conexion.scalar(text(indices_sql)) == 0
+                assert await _triggers(conexion) == set(TRIGGERS) - TRIGGERS_0011
+                compuestas = await _fk_compuestas(conexion)
+                assert "fk_comanda_servida_por_personal_id" not in compuestas
+                assert "fk_comanda_atendida_por_personal_id" in compuestas
+            alembic("upgrade", "head", url=url)
+            async with motor.connect() as conexion:
+                assert await conexion.scalar(text(columnas_sql)) == 3
+                assert await conexion.scalar(text(restricciones_sql)) == 5
+                assert await conexion.scalar(text(indices_sql)) == 3
+                assert await _triggers(conexion) == set(TRIGGERS)
+                assert await _fk_compuestas(conexion) == _fk_compuestas_esperadas()
         finally:
             await motor.dispose()
