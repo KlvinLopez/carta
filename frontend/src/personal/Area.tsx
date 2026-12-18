@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Route, Routes, useParams } from 'react-router-dom';
 
 import { Avatar, Boton, Chip } from '../compartido/componentes';
+import { ErrorApi } from '../compartido/http';
 import { Cargando } from '../compartido/pantalla/Cargando';
 import { Pantalla, estilosPantalla as e } from '../compartido/pantalla/Pantalla';
 import { Agotado } from './Agotado';
@@ -108,8 +109,12 @@ type Pestana = 'mesas' | 'turno';
 function Panel({ slug, servicio, alerta, onSalir, onSinAparato }: { slug: string; servicio: ServicioOp; alerta: Alerta; onSalir: (motivo: string | null) => void; onSinAparato: () => void }) {
   const [pestana, setPestana] = useState<Pestana>('mesas');
   const [agotado, setAgotado] = useState(false);
-  const alNoAutorizado = useCallback(() => onSalir(null), [onSalir]);
   const alFin = useCallback((m: string) => (m === MOTIVO_FIN_APARATO ? onSinAparato() : onSalir(MOTIVO_FIN[m] ?? null)), [onSalir, onSinAparato]);
+  // El único punto de decisión de un 401: `SESION_REVOCADA` (PIN, rol o autorización del aparato) lleva el mismo texto que el `fin` de la línea.
+  const alNoAutorizado = useCallback(
+    (error?: unknown) => (error instanceof ErrorApi && error.estado === 401 && error.codigo === 'SESION_REVOCADA' ? alFin('sesion_revocada') : onSalir(null)),
+    [onSalir, alFin],
+  );
   const piso = usePiso({ servicio, alerta, alNoAutorizado, alFin });
   const ahora = useAhora(piso.desfaseMs);
   const yo = piso.mesas?.yo;

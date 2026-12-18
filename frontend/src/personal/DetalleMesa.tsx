@@ -17,7 +17,7 @@ interface Props {
   servicio: ServicioPiso;
   piso: Piso;
   ahora: number;
-  alNoAutorizado: () => void;
+  alNoAutorizado: (error?: unknown) => void;
 }
 
 type Vista = { fase: 'cargando' } | { fase: 'lista'; detalle: MesaDetalleOp } | { fase: 'no_existe' } | { fase: 'error'; mensaje: string };
@@ -113,7 +113,7 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
         }
       } catch (error) {
         if (signal?.aborted || mio !== pedida.current) return;
-        if (error instanceof ErrorApi && error.estado === 401) return alNoAutorizado();
+        if (error instanceof ErrorApi && error.estado === 401) return alNoAutorizado(error);
         if (error instanceof ErrorApi && error.estado === 404) return setVista({ fase: 'no_existe' });
         setFalloLectura(true);
         setVista((v) => (v.fase === 'lista' ? v : { fase: 'error', mensaje: clasificarFallo(error).texto }));
@@ -151,7 +151,7 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
     try {
       resultado = await hacer();
     } catch (error) {
-      if (error instanceof ErrorApi && error.estado === 401) return alNoAutorizado();
+      if (error instanceof ErrorApi && error.estado === 401) return alNoAutorizado(error);
       const f = clasificarFallo(error);
       // Un 404 puede ser «la mesa cambió» o «ya no tienes ese permiso»: tras recargar el piso, si el permiso se fue, se dice.
       if (error instanceof ErrorApi && error.estado === 404 && permiso) rechazada = permiso;

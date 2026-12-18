@@ -10,7 +10,7 @@ interface Props {
   servicio: ServicioOp;
   /** Cambia con cada lectura del piso: el resumen se vuelve a pedir, no se sondea. */
   version: number;
-  alNoAutorizado: () => void;
+  alNoAutorizado: (error?: unknown) => void;
 }
 
 /** Pestaña *Turno* del capitán (AC-26.4, US-26). Un mesero no la ve ni puede pedirla (404). */
@@ -28,7 +28,7 @@ export function Turno({ servicio, version, alNoAutorizado }: Props) {
       })
       .catch((error: unknown) => {
         if (control.signal.aborted) return;
-        if (error instanceof ErrorApi && error.estado === 401) return alNoAutorizado();
+        if (error instanceof ErrorApi && error.estado === 401) return alNoAutorizado(error);
         setFallo(textoDeFallo(error));
       });
     return () => control.abort();
