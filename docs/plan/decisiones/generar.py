@@ -19,6 +19,7 @@ cada regeneración engordaría la historia del repositorio).
 
 import base64
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -97,6 +98,8 @@ class Registro:
             self.error(i, "una tarjeta por hacer dice lo decidido en «decision»")
         if s == "hecho" and not t.get("pr"):
             self.error(i, "una tarjeta hecha lleva el enlace de su PR en «pr»")
+        if t.get("pr") and not re.fullmatch(r"https://github\.com/KlvinLopez/carta/pull/\d+", t["pr"]):
+            self.error(i, "«pr» es el enlace de un PR de KlvinLopez/carta")
         opciones = t.get("opciones") or []
         recomendadas = sum(1 for o in opciones if o.get("rec"))
         if recomendadas > 1 and not t.get("multiple"):
