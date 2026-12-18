@@ -142,6 +142,28 @@ describe('entrada con PIN', () => {
     op.linea.avisar('W/"nuevo"');
     expect(await screen.findByRole('heading', { name: '¿Quién eres?' })).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('Tu sesión terminó. Escribe tu PIN otra vez.');
+    expect(screen.queryByText(/Tu PIN o tu rol/)).toBeNull();
+  });
+
+  // @ac AC-41.13
+  it('un 401 SESION_REVOCADA en una acción del detalle pinta el texto nuevo y vuelve a pedir el PIN', async () => {
+    const { op, u } = await montar();
+    op.crearComanda(3);
+    await u.click(await screen.findByRole('button', { name: 'Mesa 3, Comanda lista' }));
+    await screen.findByRole('heading', { name: 'Mesa 3' });
+    op.fallarSiguiente('atenderComanda', new ErrorApi(401, 'SESION_REVOCADA', 'x'));
+    await u.click(screen.getByRole('button', { name: 'Atender' }));
+    expect(await screen.findByRole('heading', { name: '¿Quién eres?' })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Tu sesión terminó. Escribe tu PIN otra vez.');
+  });
+
+  it('un 401 con otro código vuelve al PIN sin texto de sesión', async () => {
+    const { op } = await montar();
+    await avanzar(10);
+    op.fallarSiguiente('mesas', new ErrorApi(401, 'NO_AUTENTICADO', 'x'));
+    op.linea.avisar('W/"nuevo"');
+    expect(await screen.findByRole('heading', { name: '¿Quién eres?' })).toBeInTheDocument();
+    expect(screen.queryByRole('status')).toBeNull();
   });
 });
 

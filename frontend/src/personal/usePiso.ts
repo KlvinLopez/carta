@@ -33,7 +33,7 @@ export interface OpcionesPiso {
   servicio: ServicioPiso;
   alerta: Alerta;
   /** 401 o 404 de una lectura: la cookie ya no vale. */
-  alNoAutorizado: () => void;
+  alNoAutorizado: (error?: unknown) => void;
   /** La línea mandó `fin` por un motivo que cierra el acceso (baja, PIN o rol cambiado, restaurante inactivo). */
   alFin: (motivo: MotivoFin) => void;
 }
@@ -119,9 +119,7 @@ export function usePiso({ servicio, alerta, alNoAutorizado, alFin }: OpcionesPis
       } catch (error) {
         if (signal.aborted || !vivo.current) return { tipo: 'fallo', reintentarEnS: null };
         if (error instanceof ErrorApi && (error.estado === 401 || error.estado === 404)) {
-          // 401 `SESION_REVOCADA` (PIN, rol o autorización del aparato): se dice en el mismo texto que el `fin` de la línea.
-          if (error.estado === 401 && error.codigo === 'SESION_REVOCADA') refs.current.alFin('sesion_revocada');
-          else refs.current.alNoAutorizado();
+          refs.current.alNoAutorizado(error);
           return { tipo: 'detenida' };
         }
         setAviso(error instanceof ErrorApi && error.estado === ESTADO_SIN_RED ? 'red' : 'servidor');

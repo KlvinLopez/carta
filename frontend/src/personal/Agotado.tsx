@@ -12,7 +12,7 @@ interface Props {
   servicio: ServicioOp;
   abierta: boolean;
   onCerrar: () => void;
-  alNoAutorizado: () => void;
+  alNoAutorizado: (error?: unknown) => void;
 }
 
 /** «Agotado»: búsqueda rápida con un interruptor por platillo (US-27). Optimista, con reversión si falla. */
@@ -33,7 +33,7 @@ export function Agotado({ servicio, abierta, onCerrar, alNoAutorizado }: Props) 
         })
         .catch((error: unknown) => {
           if (control.signal.aborted) return;
-          if (error instanceof ErrorApi && error.estado === 401) return alNoAutorizado();
+          if (error instanceof ErrorApi && error.estado === 401) return alNoAutorizado(error);
           setFallo(textoDeFallo(error));
         });
     }, ESPERA_BUSQUEDA_MS);
@@ -51,7 +51,7 @@ export function Agotado({ servicio, abierta, onCerrar, alNoAutorizado }: Props) 
       const nuevo = await servicio.marcarDisponible(p.id, disponible);
       setPlatillos((lista) => lista?.map((x) => (x.id === p.id ? nuevo : x)) ?? null);
     } catch (error) {
-      if (error instanceof ErrorApi && error.estado === 401) return alNoAutorizado();
+      if (error instanceof ErrorApi && error.estado === 401) return alNoAutorizado(error);
       setPlatillos((lista) => lista?.map((x) => (x.id === p.id ? p : x)) ?? null);
       setFallo(textoDeFallo(error));
     }
