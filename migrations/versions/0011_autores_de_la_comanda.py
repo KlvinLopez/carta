@@ -18,13 +18,17 @@ demás columnas de autor (`miembro_sesion.pago_validado_por_*`, `item_orden.canc
   defecto no reescribe la tabla y el código anterior (también `v0.1.0`) nombra sus columnas, no
   las lee ni las escribe;
 - las FK y los CHECK sólo restringen las columnas nuevas (nula siempre pasa); se añaden
-  `NOT VALID` y después `VALIDATE`, que no bloquea escrituras;
+  `NOT VALID` y después `VALIDATE`. Los dos pasos corren en la transacción de la migración,
+  así que el candado del `ADD CONSTRAINT` dura hasta el final: con las tablas del piloto es
+  breve y `lock_timeout` (`migrations/env.py`) lo acota;
 - `tr_comanda_autores` sólo se dispara al escribir las columnas nuevas (`UPDATE OF`) y al
   insertar, donde llegan nulas;
 - ningún CHECK de `0003` ni tipo enumerado cambia: el paso previo al rollback
   (`deploy/rollback/v0.1.0.sql`) no cambia.
 
-`downgrade()` quita el disparador, los índices, los CHECK, las FK y las columnas, en ese orden.
+`downgrade()` quita el disparador, los índices, los CHECK, las FK y las columnas, en ese orden:
+se pierden los autores escritos desde `0011` (lo esperado al bajar una expansión). Las comandas
+anteriores a `0011` quedan sin autor de «sirvió» y, si las atendió el dueño, sin el de «atendió».
 
 Revision ID: 0011_autores_de_la_comanda
 Revises: 0010_solicitud_cierre

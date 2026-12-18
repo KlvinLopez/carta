@@ -8,6 +8,7 @@ una misma acción y un autor de otro restaurante (INV-10).
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -15,14 +16,24 @@ import pytest
 from httpx import AsyncClient, Response
 from sqlalchemy import select, text
 from sqlalchemy.exc import DBAPIError, IntegrityError
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
-from app.db.models import Comanda, Mesa, OperadorRestaurante, Platillo, Restaurante, Usuario
+from app.core.errores import ErrorCarta
+from app.db.models import (
+    Comanda,
+    Mesa,
+    OperadorRestaurante,
+    PersonalRestaurante,
+    Platillo,
+    Restaurante,
+    Usuario,
+)
 from app.services import comanda as servicio
-from tests import auth_pruebas
+from tests import auth_pruebas, fabricas
 from tests.ciclo_pruebas import mesa_con_ronda
+from tests.comanda_pruebas import mesa_confirmada
 from tests.conftest import Fabrica
-from tests.personal_pruebas import cabecera_de
+from tests.personal_pruebas import alguien_espera_un_candado, cabecera_de
 
 OP = "/api/v1/op"
 A = "/api/v1/admin"
@@ -237,6 +248,57 @@ async def test_un_dueno_sin_nombre_visible_sale_sin_nombre(
     assert fila.atendida_por_usuario_id == operador.usuario_id
 
 
+@pytest.mark.ac("AC-13.6")
+@pytest.mark.parametrize("accion", ["atender", "servir"])
+async def test_una_persona_dada_de_baja_mientras_espera_el_candado_no_queda_como_autor(
+    motor_pruebas: AsyncEngine, accion: str
+) -> None:
+    """Ronda de revisión de T-4.19, A: con la comanda `FOR UPDATE` en otra conexión, la persona
+    pide atender o servir; mientras espera la dan de baja y se confirma. Al soltar el candado,
+    `entrada.autor_activo` (en `comanda._aparato_tras_candado`) la ve inactiva: 404 y nada
+    queda a su nombre."""
+    async with mesa_confirmada(motor_pruebas) as real:
+        invitado = await real.comensal()
+        await real.agregar(invitado)
+        await real.confirmar(invitado)
+        async with real.fabrica() as s:
+            persona = await fabricas.crear_personal(
+                s, await s.get(Restaurante, real.restaurante_id)
+            )
+            comanda_id = await s.scalar(
+                select(Comanda.id).where(Comanda.sesion_id == invitado.sesion_id)
+            )
+        assert comanda_id is not None
+        hacer = servicio.atender if accion == "atender" else servicio.servir
+        async with real.fabrica() as candado:
+            await candado.execute(
+                text("SELECT id FROM comanda WHERE id = :c FOR UPDATE"), {"c": comanda_id}
+            )
+
+            async def actuar() -> None:
+                async with real.fabrica() as s:
+                    await hacer(s, real.restaurante_id, comanda_id, persona.id)
+
+            tarea = asyncio.create_task(actuar())
+            await alguien_espera_un_candado()
+            assert not tarea.done(), f"{accion} no esperó el candado de la comanda"
+            async with real.fabrica() as baja:
+                await baja.execute(
+                    text("UPDATE personal_restaurante SET activo = false WHERE id = :p"),
+                    {"p": persona.id},
+                )
+                await baja.commit()
+            await candado.rollback()
+        with pytest.raises(ErrorCarta) as error:
+            await asyncio.wait_for(tarea, 5)
+        assert error.value.http == 404
+        async with real.fabrica() as s:
+            fila = await s.get(Comanda, comanda_id)
+            assert fila is not None and fila.estado.value == "abierta"
+            assert _autores(fila) == (None, None, None, None)
+            assert (await s.get(PersonalRestaurante, persona.id)) is not None
+
+
 # ---------------------------------------------------------------------------
 # La base: un autor por acción y del restaurante de la comanda (0011)
 # ---------------------------------------------------------------------------
@@ -310,6 +372,21 @@ async def test_la_base_rechaza_dos_autores_y_un_autor_de_otro_restaurante(
             p=persona_ajena.id,
             c=comanda,
         )
+        # El dueño del mismo restaurante dado de baja ya no firma (el disparador lo mira al
+        # escribir, `fn_autores_de_la_sesion` con los argumentos de `tr_comanda_autores`).
+        baja = await sesion.begin_nested()
+        await sesion.execute(
+            text("UPDATE operador_restaurante SET activo = false WHERE usuario_id = :u"),
+            {"u": dueno},
+        )
+        await _rechaza(
+            sesion,
+            "no es operador de este restaurante",
+            f"UPDATE comanda SET {accion}_por_usuario_id = :u WHERE id = :c",
+            u=dueno,
+            c=comanda,
+        )
+        await baja.rollback()
         # Lo legítimo pasa: el dueño del restaurante, o la persona del restaurante.
         async with sesion.begin_nested():
             await sesion.execute(

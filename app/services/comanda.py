@@ -1218,19 +1218,22 @@ async def _comanda_bloqueada(
 async def _aparato_tras_candado(
     sesion: AsyncSession,
     restaurante_id: UUID,
+    persona_id: UUID | None,
     aparato_id: UUID | None,
     usuario_id: UUID | None = None,
 ) -> None:
-    """Nota 11 de la maestra (T-3.27): un aparato dado de baja mientras la petición esperaba el
-    candado no deja nada hecho (el mismo rechazo que en la entrada de `/op`). Con el dueño
-    (`usuario_id`, T-3.7, sin aparato) se comprueba que siga siéndolo: si no, 404."""
-    if aparato_id is not None and not await aparatos.autorizacion_vigente(
-        sesion, aparato_id, restaurante_id
-    ):
-        raise aparatos.rechazo()
-    if usuario_id is not None and not await entrada.autor_activo(
-        sesion, restaurante_id, entrada.AutorPersonal(usuario_id=usuario_id)
-    ):
+    """Quien actúa sigue pudiendo hacerlo **después** del candado (regla de T-3.25, nota 11 de
+    la maestra en T-3.27; ronda de revisión de T-4.19, A): la persona sigue activa en el
+    restaurante y su aparato autorizado (si no, `aparatos.rechazo()`), o el dueño
+    (`usuario_id`, T-3.7, sin aparato) sigue siéndolo. Si la dieron de baja mientras la
+    petición esperaba, 404 y nada queda a su nombre."""
+    if persona_id is not None:
+        autor = entrada.AutorPersonal(personal_id=persona_id, aparato_id=aparato_id)
+    elif usuario_id is not None:
+        autor = entrada.AutorPersonal(usuario_id=usuario_id)
+    else:
+        raise ValueError("Actúa una persona del personal o el dueño.")
+    if not await entrada.autor_activo(sesion, restaurante_id, autor):
         raise _no_encontrado()
 
 
@@ -1270,7 +1273,7 @@ async def atender(
     _quien(persona_id, usuario_id)
     try:
         comanda = await _comanda_bloqueada(sesion, restaurante_id, comanda_id)
-        await _aparato_tras_candado(sesion, restaurante_id, aparato_id, usuario_id)
+        await _aparato_tras_candado(sesion, restaurante_id, persona_id, aparato_id, usuario_id)
         if comanda.estado == EstadoComanda.cancelada:
             raise _cancelada()
         cambio = comanda.estado == EstadoComanda.abierta
@@ -1300,7 +1303,7 @@ async def servir(
     _quien(persona_id, usuario_id)
     try:
         comanda = await _comanda_bloqueada(sesion, restaurante_id, comanda_id)
-        await _aparato_tras_candado(sesion, restaurante_id, aparato_id, usuario_id)
+        await _aparato_tras_candado(sesion, restaurante_id, persona_id, aparato_id, usuario_id)
         if comanda.estado == EstadoComanda.cancelada:
             raise _cancelada()
         cambio = comanda.estado != EstadoComanda.servida
@@ -1357,7 +1360,7 @@ async def atender_llamada(
         )
         if llamada is None:
             raise _no_encontrado()
-        await _aparato_tras_candado(sesion, restaurante_id, aparato_id, usuario_id)
+        await _aparato_tras_candado(sesion, restaurante_id, persona_id, aparato_id, usuario_id)
         cambio = llamada.atendida_en is None
         if cambio:
             llamada.atendida_en = func.clock_timestamp()
@@ -1560,7 +1563,7 @@ async def cambiar_disponible(
         )
         if platillo is None:
             raise _no_encontrado()
-        await _aparato_tras_candado(sesion, restaurante_id, aparato_id)
+        await _aparato_tras_candado(sesion, restaurante_id, persona_id, aparato_id)
         if platillo.disponible is not disponible:
             platillo.disponible = disponible
             platillo.no_disponible_desde = None if disponible else func.clock_timestamp()
