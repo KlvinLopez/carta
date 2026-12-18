@@ -20,7 +20,7 @@
 
 1.2. **Qué incluye el piloto:** `[N]` mesas con QR (hasta 500 por restaurante en el sistema), menú de hasta `[N]` platillos, el dueño y hasta `[N]` personas de personal (el sistema admite hasta 50), alta de la carta desde un PDF, ayuda de Carta en el arranque y en la primera semana.
 
-1.3. **Qué no incluye** (esta versión no lo hace): cobros ni comisión; custodia ni reparto de propinas; cuenta, perfil o historial del comensal; facturas (CFDI); analítica del restaurante (el resumen semanal del plan, `scripts/reporte_semanal.py`, **todavía no existe en el repositorio**: pendiente); realidad aumentada o 3D; asignación de mesas por mesero; multi-sucursal ni multi-idioma. Fuente: CLAUDE.md, «Qué NO construir».
+1.3. **Qué no incluye** (esta versión no lo hace): cobros ni comisión; custodia ni reparto de propinas; cuenta, perfil o historial del comensal; facturas (CFDI); analítica del restaurante (el resumen semanal del plan, `scripts/reporte_semanal.py`, **todavía no existe en el repositorio**: es parte de T-4.6, «Métricas mínimas y reporte», que está en el plan y aún no se construye); realidad aumentada o 3D; asignación de mesas por mesero; multi-sucursal ni multi-idioma. Fuente: CLAUDE.md, «Qué NO construir».
 
 1.4. **La cuenta que muestra la aplicación es informativa.** El restaurante cobra por sus medios y **valida** el pago en la aplicación; ese aviso no es un pago ni un comprobante.
 
