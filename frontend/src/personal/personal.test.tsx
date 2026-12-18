@@ -123,6 +123,26 @@ describe('entrada con PIN', () => {
     expect(await screen.findByRole('heading', { name: '¿Quién eres?' })).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('Tu cuenta se dio de baja');
   });
+
+  // @ac AC-41.13
+  it('la línea que cierra con sesion_revocada dice que la sesión terminó y pide el PIN otra vez', async () => {
+    const { op } = await montar();
+    await avanzar(10);
+    op.linea.terminar('sesion_revocada');
+    expect(await screen.findByRole('heading', { name: '¿Quién eres?' })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Tu sesión terminó. Escribe tu PIN otra vez.');
+    expect(screen.queryByText(/Tu PIN o tu rol/)).toBeNull();
+  });
+
+  // @ac AC-41.13
+  it('un 401 SESION_REVOCADA al leer las mesas pinta el texto nuevo y vuelve a pedir el PIN', async () => {
+    const { op } = await montar();
+    await avanzar(10);
+    op.fallarSiguiente('mesas', new ErrorApi(401, 'SESION_REVOCADA', 'x'));
+    op.linea.avisar('W/"nuevo"');
+    expect(await screen.findByRole('heading', { name: '¿Quién eres?' })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Tu sesión terminó. Escribe tu PIN otra vez.');
+  });
 });
 
 describe('lista de mesas', () => {

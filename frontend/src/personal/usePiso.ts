@@ -119,7 +119,9 @@ export function usePiso({ servicio, alerta, alNoAutorizado, alFin }: OpcionesPis
       } catch (error) {
         if (signal.aborted || !vivo.current) return { tipo: 'fallo', reintentarEnS: null };
         if (error instanceof ErrorApi && (error.estado === 401 || error.estado === 404)) {
-          refs.current.alNoAutorizado();
+          // 401 `SESION_REVOCADA` (PIN, rol o autorización del aparato): se dice en el mismo texto que el `fin` de la línea.
+          if (error.estado === 401 && error.codigo === 'SESION_REVOCADA') refs.current.alFin('sesion_revocada');
+          else refs.current.alNoAutorizado();
           return { tipo: 'detenida' };
         }
         setAviso(error instanceof ErrorApi && error.estado === ESTADO_SIN_RED ? 'red' : 'servidor');
