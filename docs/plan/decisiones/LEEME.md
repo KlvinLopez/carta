@@ -24,14 +24,15 @@ Una tarjeta que absorbe a otra lleva su id en `tambien`; el id absorbido ya no e
 ## Reglas del contenido
 
 - **Cifras con fuente.** Toda cifra dice de dónde sale (`fuente` de la tarjeta, y `fuente` obligatoria en las barras). Lo que es juicio se escribe como supuesto.
-- **Lo que se afirma del código se comprueba.** Si una tarjeta cita un valor del código (un tope, un texto, un plazo), entra en `verificaciones` con el archivo y el fragmento exacto; `generar.py` falla si el código cambió.
+- **Lo que se afirma del código o de una medición se comprueba.** Si una tarjeta cita un valor del código (un tope, un texto, un plazo), entra en `verificaciones` con el archivo y el fragmento exacto (`contiene`). Si cita una cifra de una medición guardada en JSON, entra con el archivo, la `ruta` de claves separadas por puntos, el `valor` y sus `decimales`. `generar.py` falla si el código o la medición cambiaron.
 - **Nada del estado de seguridad de una cuenta** (segundo factor, llaves, proxies, quién tiene acceso): el repositorio es público. Esos pasos se dan en el chat (lección 87 de `/orquestar`).
 - **Sin enlaces de mesa, tokens ni datos personales.**
 
 ## Regenerar y publicar
 
 ```bash
+python3 -I docs/plan/decisiones/generar.py --formatear   # tras editar registro.json con un guion
 python3 -I docs/plan/decisiones/generar.py
 ```
 
-Sale con 1 y la lista de errores si el registro no pasa. La sesión maestra republica `index.html` en el artefacto «Decisiones de Carta» con `publish_files` y su `base_version`. Las respuestas que Calvin marque se guardan en su navegador (`carta-decisiones-v2`) hasta que las copie.
+`--formatear` deja `registro.json` en su forma canónica (lo que cabe en 120 columnas va en una línea), para que la siguiente edición deje una diferencia corta. Sin argumento, sale con 1 y la lista de errores si el registro no pasa. La sesión maestra republica `index.html` en el artefacto «Decisiones de Carta» con `publish_files` y su `base_version`, y sube `actualizado` en cada vuelta de preguntas. Las respuestas que Calvin marque se guardan en su navegador con una clave por edición (`carta-decisiones-<actualizado>`): una tarjeta que vuelve con opciones nuevas no hereda la respuesta vieja.

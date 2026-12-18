@@ -203,7 +203,8 @@ textarea.nota:focus{outline:3px solid var(--dorado)}
 <script>
 {
 const R=JSON.parse(document.getElementById("registro").textContent);
-const CLAVE="carta-decisiones-v2";
+// Una clave por edición del registro: una tarjeta que vuelve con opciones nuevas no hereda la respuesta vieja.
+const CLAVE="carta-decisiones-"+R.actualizado;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmt=v=>Number(v).toLocaleString("es-MX",{maximumFractionDigits:1,minimumFractionDigits:Number.isInteger(v)?0:1});
@@ -314,7 +315,9 @@ async function copiarTexto(t,aviso){
  catch(e){aviso&&(aviso.textContent="No se pudo copiar solo: selecciona el texto y cópialo.");return false}
 }
 function iniciar(datos){
- estado=(datos&&datos.r?datos:null)||leerLocal()||{r:{},n:{}};
+ const deEstaEdicion=x=>x&&x.r&&x.e===R.actualizado?x:null;
+ estado=deEstaEdicion(datos)||deEstaEdicion(leerLocal())||{r:{},n:{}};
+ estado.e=R.actualizado;
  estado.r=estado.r||{};estado.n=estado.n||{};
  pintar();aplicar();
  window.claude?.hot?.snapshot?.(()=>estado);
