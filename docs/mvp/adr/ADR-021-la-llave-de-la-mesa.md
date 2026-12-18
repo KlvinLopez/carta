@@ -1,6 +1,6 @@
 # ADR-021 — El QR de la mesa enseña el menú; a la mesa se entra con una llave que da alguien de la sala
 
-**Estado:** propuesta (la acepta Calvin al aprobar la Spec 004) · **Fecha:** 2026-12-18 · **Enmienda:** [ADR-017](ADR-017-el-personal-lleva-el-ciclo.md), punto 1 («la mesa se abre con el primer escaneo»), la alternativa descartada «QR que rota o código corto por sesión» y, por la tarjeta A14, el punto 6 (la solicitud de entrada) · **Especificación:** [`docs/specs/004-la-llave-de-la-mesa/spec.md`](../../specs/004-la-llave-de-la-mesa/spec.md) (US-42) · **Decisiones:** A11 a A15 del registro (`docs/plan/decisiones/registro.json`), contestadas por Calvin el 18 de diciembre de 2026 · **Insumo:** `docs/research/2026-12-18-entrada-segura-por-qr.md`
+**Estado:** aceptada (Calvin, 2026-12-18, al aprobar la Spec 004) · **Fecha:** 2026-12-18 · **Enmienda:** [ADR-017](ADR-017-el-personal-lleva-el-ciclo.md), punto 1 («la mesa se abre con el primer escaneo»), la alternativa descartada «QR que rota o código corto por sesión» y, por la tarjeta A14, el punto 6 (la solicitud de entrada) · **Especificación:** [`docs/specs/004-la-llave-de-la-mesa/spec.md`](../../specs/004-la-llave-de-la-mesa/spec.md) (US-42) · **Decisiones:** A11 a A15 del registro (`docs/plan/decisiones/registro.json`), contestadas por Calvin el 18 de diciembre de 2026 · **Insumo:** `docs/research/2026-12-18-entrada-segura-por-qr.md`
 
 ## Contexto
 

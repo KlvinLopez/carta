@@ -1,7 +1,7 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-18",
-  "actualizado_texto": "18 de diciembre de 2026, respuestas A14 y A15",
+  "actualizado_texto": "18 de diciembre de 2026, Spec 004 aprobada",
   "edicion": "2026-12-18-8",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
@@ -332,7 +332,7 @@
         "Quedan tres casos que ningún diseño cierra (quien ve la pantalla del mesero desde dentro, quien reenvía su pantalla, quien se fue sin cerrar su cuenta): los frena A13."
       ],
       "contradiccion": "Choca con documentos que aprobaste: la mesa ya no se abre con el primer escaneo (Spec 001, AC-29.1; ADR-017, punto 1) y vuelve el «código corto por sesión» que el ADR-017 descartó. Se enmiendan la Spec 001 y un ADR nuevo antes de construir.",
-      "quien": "La spec ya está escrita: Spec 004 («La llave de la mesa», US-42) y ADR-021, que enmienda el ADR-017, con las notas en cada criterio de la Spec 001 que cambia. A14 y A15 ya están contestadas; falta que la apruebes al fusionar su PR. Después, cinco hijas: servidor (T-4.22 y T-4.23, en Opus), teléfono del comensal (T-4.24), app del personal y panel (T-4.25) y el retiro de lo que A14 deja sin uso (T-4.26).",
+      "quien": "La Spec 004 («La llave de la mesa», US-42) está aprobada desde el 18 de diciembre (PR 137), con el ADR-021 aceptado, que enmienda el ADR-017, y las notas en cada criterio de la Spec 001 que cambia. Sus tareas están en 04 §8: servidor (T-4.22 y T-4.23, en Opus), teléfono del comensal (T-4.24), app del personal y panel (T-4.25) y el retiro de lo que A14 deja sin uso (T-4.26). T-4.22 va primero, y T-4.22 a T-4.25 entran a master juntas. La maestra las lanza cuando digas.",
       "cuando": "Antes del piloto, para medirla alternando días",
       "relacion": ["A1", "A12", "A13", "A14", "A15", "A5"],
       "fuente": "docs/research/2026-12-18-entrada-segura-por-qr.md (§1 modelo de amenazas, §2 productos reales, §4 diseños, §5 ataques, §7 choques); frontend/src/comensal/entrada/useEntrada.ts; app/services/entrada.py; app/services/orden.py; docs/specs/001-ciclo-de-la-mesa/spec.md (AC-29.1, US-33); docs/mvp/adr/ADR-017-el-personal-lleva-el-ciclo.md; USEN, preguntas frecuentes de Mobile Order (usen.com, consultado el 18 de diciembre de 2026); Bank of America, Point of Sale Solution QR Codes, 28 de julio de 2026; Qamarero, «Evitar pedidos falsos», 8 de julio de 2025; 2Captcha y CapSolver, listas de precios consultadas el 18 de diciembre de 2026; docs/plan/01_Alcance_v1.md (§4, fila del perfil portable del mesero); docs/specs/001-ciclo-de-la-mesa/spec.md (§13); Qamarero, Bank of America y 2Captcha, releídos por la maestra el 18 de diciembre de 2026"

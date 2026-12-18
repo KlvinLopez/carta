@@ -1048,6 +1048,112 @@ Máximo tres hijas a la vez (`/orquestar`). **Desde el 6 de diciembre** las olas
 
 **Verificar:** `uv run python scripts/escanear_secretos.py arbol` sin hallazgos; cada borrador tiene su sección de fuentes y su lista de huecos; `grep -rn "@" docs/legal/ docs/piloto/acuerdo.md` no da ningún correo real.
 
+### 🔴 T-4.22 — La llave y unirse (servidor)
+
+> **[Spec 004](../specs/004-la-llave-de-la-mesa/spec.md) (la llave de la mesa, US-42), aprobada por Calvin el 18 de diciembre de 2026 con sus 13 lecturas (§8);** ADR-021. Decisiones A11 a A15 y A5 del [registro de decisiones](decisiones/registro.json). **Orden de la spec:** T-4.22 primero; después T-4.23, T-4.24 y T-4.25 en paralelo, cada una en su carril (las dos de pantallas sobre el contrato con datos simulados); T-4.26 al final. **T-4.22 a T-4.25 entran a `master` juntas, en un solo PR de integración:** con T-4.22 escanear ya no abre la mesa, así que sin T-4.24 nadie se une y sin T-4.23 y T-4.25 nadie da la entrada. Ningún PR de `VERSION` lleva una sin las demás (como T-3.27 a T-3.29). Todo antes del piloto (A11); `v0.3.0` no espera a esto, salvo A5, que puede ir en una tarea propia si `v0.3.0` sale antes.
+
+**Depende de:** nada nuevo · **Carriles:** A (`migrations/`, `app/db/models.py`, `app/services/qr_pdf.py`) y D (`app/services/entrada.py`, `app/services/sesion.py`, rutas de `/p`) · **Modelo:** Opus (migración y seguridad)
+
+**Criterios:** AC-29.1, AC-34.1, AC-42.1–AC-42.14, AC-42.23–AC-42.26.
+
+**Origen:** hoy `POST /p/sesion/entrar` con el código de la mesa abre la mesa o mete a quien escanea (`app/services/entrada.py`): la foto del QR es una llave (Spec 004 §1).
+
+**Entregable:**
+1. **Migración sólo de expansión** (la siguiente libre, `0012`), con el skill `/migracion`, y `03_Datos_v1.md` en el mismo cambio (Spec 004 §9, «Datos»):
+   - la llave: su hash, la mesa, quién la dio (persona, dueño o comensal), cupo, usados, vence, intentos y si perdió sus cifras;
+   - por qué vía entró cada persona (cifras o QR) y los minutos que miró el menú (AC-42.23, AC-42.24);
+   - la marca de la mesa con quién y cuándo (AC-42.20, la usa T-4.23);
+   - el ajuste de la variante del restaurante (AC-42.14).
+   Si nace un estado nuevo de sesión o de miembro, amplía `deploy/rollback/v0.1.0.sql` y su prueba (T-3.22).
+2. **Ver no es entrar** (AC-42.1 a AC-42.3, AC-42.12): leer una mesa por su código no escribe nada ni crea sesión, miembro, solicitud o aviso, y la respuesta es la misma con la mesa libre, abierta, con la cuenta cerrada o con una llave en curso. Desde aquí `entrar` deja de crear solicitudes y avisos de la mesa por limpiar (A14); el código que los atiende lo retira T-4.26.
+3. **La llave** (AC-42.4 a AC-42.11):
+   - el servicio que la da (personal, dueño o comensal), con una vigente del personal por mesa y una por comensal (lectura 2); la ruta de «Agregar a alguien» en `/p` es de esta tarea; la de «Dar entrada» en `/op` y su gemela del panel son de T-4.23, y aquí se prueba el servicio;
+   - unirse con las cifras, contra la mesa cuyo QR se escaneó (lectura 1), o con el QR de la llave, un enlace que abre Carta (lectura 3); lo armado sube con la persona;
+   - cinco cifras equivocadas apagan las cifras de esa llave y nunca su QR, sin avisar a nadie; «Ese código no es» para todo lo que no mete a nadie;
+   - las reglas de AC-42.7 (candado, máximo, una mesa a la vez, entrada cerrada) y la primera persona que entra con la llave del personal abre la mesa y es la anfitriona, sin poderes de más (lectura 4);
+   - la llave nunca en claro: ni en la base, ni en los registros, ni en el teléfono (AC-42.11); el registro de acceso la tacha como tacha el código de mesa (`app/core/peticion.py`).
+4. **La variante cómoda** como ajuste, segura por omisión (AC-42.13, AC-42.14), y **fuera de horario** (AC-42.26: la llave vale, escanear no une a nadie, lectura 13).
+5. **AC-34.1 con A5** (lectura 11): «Ya estás en otra mesa» sale al unirse, no al escanear; el 409 deja de traer `codigo_mesa` y «Seguir en la mesa N» vuelve con el pase.
+6. **Lo que mide el piloto** (AC-42.23 a AC-42.25): la red del local se reconoce por la de sus aparatos autorizados, comparada sin guardar direcciones (lectura 10); si en la prueba los aparatos no están en el Wi-Fi del local, el conteo da 0 y el PR lo dice.
+7. **El texto del acrílico** en el PDF de QR (`app/services/qr_pdf.py`): «Escanea y ve la carta. Para pedir desde tu teléfono, tu mesero te da la entrada a tu mesa».
+8. **El contrato de toda la spec**, como T-3.0: las rutas de T-4.23 se declaran en `app/api/{publico,operacion,admin}/contrato.py` con el 404 de una ruta inexistente, y cada tarea que implementa una borra su declaración; contrato y tipos con `npm --prefix frontend run sincronizar`.
+
+**Reglas que hereda:** toda ruta del comensal usa `RutaComensal` y toda escritura llama a `cache_estados.invalidar` después del `commit()`; lo que cambie el piso cambia la versión de `GET /op/mesas`; toda ruta con id entra en `tests/integration/test_aislamiento.py`; la revisión pasa la lente de abuso de la Spec 004 §6. Los códigos de error nuevos entran en `claseDeError` y `clasificarFallo` con T-4.24 y T-4.25, en la misma integración.
+
+**Verificar:** `uv run pytest tests/integration/test_llave_mesa.py -q` con `@pytest.mark.ac` por criterio; `alembic downgrade -1 && alembic upgrade head` limpio y `compare_metadata` sin diferencias; la prueba de rollback en verde; `uv run python scripts/probar_contrato.py`; puerta de calidad y `uv run python scripts/verificar_trazabilidad.py --tarea T-4.22 --estricto`.
+
+### 🔴 T-4.23 — Lo que hace la mesa y el personal (servidor)
+
+> Spec 004 (US-42; A11 y A13). Entra a `master` con T-4.22, T-4.24 y T-4.25 (ver T-4.22).
+
+**Depende de:** T-4.22 · **Carriles:** G (`app/services/comanda.py`, `orden.py`, `ciclo.py`) y F (`app/api/operacion/`, `app/api/admin/pedidos.py`) · **Modelo:** Opus
+
+**Criterios:** AC-42.4, AC-42.10, AC-42.15–AC-42.22.
+
+**Entregable:**
+1. **«Dar entrada»** en `/op` y su gemela bajo `/admin/…/pedidos` (AC-42.4, AC-42.10), con su permiso de T-3.13 y `entrada.autor_activo` después del candado. **Cerrar primero** (AC-42.18): con la sesión pagada se ofrece «Mesa limpia»; con 2 h en rojo, «Liberar»; dar entrada a esa misma sesión, sólo si sigue abierta, queda como secundaria.
+2. **«No había nadie»** al liberar marca la mesa (AC-42.20), y sólo el dueño la regresa (`permisos.ROLES_DUENO`).
+3. **La mesa se ve a sí misma:** «Entró <alias>» a los demás comensales; «No lo conozco» avisa al personal de esa mesa y pregunta a los demás (AC-42.15, AC-42.16); el segundo que confirma saca a la persona con las reglas de AC-31.1 y AC-31.2 (AC-42.17, lectura 5).
+4. **Lo que ve el personal:** cuántos teléfonos hay en la mesa en la tarjeta de cada comanda (AC-42.19), «Confirma en la mesa» como etiqueta y no como bloqueo (AC-42.21, lectura 6) y el tope de piezas por orden con su mensaje (AC-42.22). Los dos topes son supuestos (12 y 40 piezas) hasta D8.
+
+**Reglas que hereda:** toda ruta nueva de `/op` entra en `CLASIFICACION` (`tests/integration/test_permisos_personal.py`) y su gemela en `tests/integration/test_admin_pedidos_acciones.py`; toda ruta con id, en `test_aislamiento.py`; cada ruta implementada borra su declaración del contrato; lo que cambie el piso entra en `_lo_que_cambia_el_piso` y lo que sólo ve un comensal en `sesion.etag_del_miembro`. Un motivo nuevo de `fin` entra en `motivosDeFin` (`canal.ts`) con T-4.24 y T-4.25, en la misma integración.
+
+**Verificar:** `uv run pytest tests/integration/test_entrada_personal.py -q` con `@pytest.mark.ac` por criterio; las tres pruebas de listas de arriba; puerta de calidad y `uv run python scripts/verificar_trazabilidad.py --tarea T-4.23 --estricto`.
+
+### T-4.24 — El teléfono del comensal
+
+> Spec 004 (US-42; A11, A13 y A5). Entra a `master` con T-4.22, T-4.23 y T-4.25 (ver T-4.22).
+
+**Depende de:** el contrato de T-4.22 (con datos simulados validados con Ajv mientras tanto) · **Carril:** E (`frontend/src/comensal/`) · **Modelo:** Sonnet
+
+**Criterios:** AC-34.1, AC-42.1, AC-42.3, AC-42.5, AC-42.6, AC-42.9, AC-42.11, AC-42.15, AC-42.16, AC-42.22, AC-42.24.
+
+**Entregable:**
+1. **Ver y armar antes de unirse:** el menú y la orden en el teléfono, sin guardar el código de la mesa ni la llave (AC-42.11), y la misma pantalla para quien no es comensal, sea cual sea el estado de la mesa (AC-42.3).
+2. **«Unirme»:** seis casillas y la ayuda «apunta la cámara de tu teléfono al QR»; la cámara no se abre dentro de la página (`camera=()` del comensal se queda, T-4.17). El QR de la llave abre la pantalla de unirse; lo armado sube al entrar; «Ese código no es» y «Esa entrada ya no vale: pide otra» (AC-42.9).
+3. **«Agregar a alguien»:** el QR (con `qrcode-generator` por `import()`: el presupuesto de 250 KB lo vigila) y las cifras grandes, 2 min con su cuenta.
+4. **«Entró <alias>»** con «No lo conozco» y la pregunta a los demás comensales; el mensaje del tope de piezas (AC-42.22).
+5. **«Seguir en la mesa N»** con el pase, sin el código (A5, AC-34.1).
+6. **Los minutos que miró el menú** van al unirse, acotados también en el teléfono (AC-42.24, lectura 9).
+7. Todo código de error nuevo de T-4.22 y T-4.23 entra en `claseDeError` (`comensal/entrada/errores.ts`) y todo motivo nuevo de `fin`, en `motivosDeFin`.
+
+**Verificar:** `npm --prefix frontend test -- llave` con `// @ac` por criterio; `npx vitest run; echo $?`, build y `node frontend/scripts/presupuesto.mjs` en verde; `frontend/scripts/capturas-comensal.mjs` (controles de 44 px); `uv run python scripts/verificar_trazabilidad.py --tarea T-4.24 --estricto`.
+
+### T-4.25 — La app del personal y el panel
+
+> Spec 004 (US-42; A11 y A13). Entra a `master` con T-4.22, T-4.23 y T-4.24 (ver T-4.22).
+
+**Depende de:** el contrato de T-4.22 (con datos simulados validados con Ajv mientras tanto) · **Carriles:** H (`frontend/src/personal/`) y C (`frontend/src/admin/`) · **Modelo:** Sonnet
+
+**Criterios:** AC-42.4, AC-42.10, AC-42.14, AC-42.18, AC-42.19, AC-42.20, AC-42.21.
+
+**Entregable:**
+1. **«Dar entrada»:** cifras grandes, el QR y «Entraron N de M», con su cuenta de 3 min; desde la tablet autorizada y desde los pedidos en vivo del dueño (`ServicioPiso`, `RutasPiso`).
+2. **Cerrar primero:** con la sesión pagada, «Mesa limpia» primero; con 2 h en rojo, «Liberar»; dar entrada a esa sesión como secundaria. La hoja guarda la sesión que se vio y manda ésa (regla de T-4.14).
+3. **«No había nadie»** al liberar y la marca de la mesa; en el panel, regresar la mesa (sólo el dueño) y la variante en Ajustes.
+4. **«Confirma en la mesa»** y los teléfonos en la tarjeta de la comanda.
+5. Los 409 nuevos en `textos.clasificarFallo`; toda acción nueva sigue las reglas de `DetalleMesa.ejecutar`, y un 401 nuevo pasa por `Area.alNoAutorizado`.
+
+**Verificar:** `npm --prefix frontend test -- dar-entrada` con `// @ac` por criterio; vitest completo, build y presupuesto en verde; `frontend/scripts/capturas-personal.mjs`; `uv run python scripts/verificar_trazabilidad.py --tarea T-4.25 --estricto`.
+
+### T-4.26 — Retiro de lo que se encendía desde fuera
+
+> Spec 004, decisiones A14 y A15: nada que llegue de fuera llega a una persona, también en la variante cómoda, y fuera de horario vale la llave.
+
+**Depende de:** T-4.22 a T-4.25 integradas · **Carriles:** D (`app/services/entrada.py`), E, H y C · **Modelo:** Sonnet
+
+**Criterios:** AC-42.12, AC-42.26.
+
+**Entregable:**
+1. Retira el código que crea, muestra, aprueba y rechaza **las solicitudes de entrada**: AC-33.2 a AC-33.5, AC-33.8, AC-33.10, AC-33.11 y la solicitud de AC-30.9 y del tope por red de AC-33.9. El conteo del tope por red se queda: lo usa la ventana de la variante cómoda (AC-42.13).
+2. Retira **la espera de la mesa por limpiar** (AC-29.13 a AC-29.15): la cookie `carta_espera`, `MESA_POR_LIMPIAR`, `ESPERA_VENCIDA`, el aviso `mesa_por_limpiar` y `frontend/src/comensal/mesa-por-limpiar/`.
+3. Retira **el ajuste «fuera de horario»** del panel y de la API (AC-38.2, AC-38.3, AC-38.7); el horario se queda.
+4. Las filas guardadas y las columnas se quedan (regla dura 9; migraciones sólo de expansión). Las rutas que salen dejan `CLASIFICACION`, `CLASIFICACION_DUENO`, `test_aislamiento.py` y `test_contrato_ciclo.py`.
+5. Cada criterio retirado se marca **ELIMINADO** en el PRD, como hizo T-3.18 con AC-02.4, para que la trazabilidad de la Fase 3 siga en verde al irse sus pruebas; si conviene marcarlos en 01 §6, `criterios_no_aplicables` aprende a leerlos ahí en el mismo cambio.
+6. Lo que nombra lo retirado en `CLAUDE.md`, el skill `/pruebas` y `docs/piloto/` se actualiza.
+
+**Verificar:** la suite completa, `uv run python scripts/probar_contrato.py`, vitest completo, la trazabilidad de las fases 1 a 3 con `--estricto` y `uv run python scripts/verificar_trazabilidad.py --tarea T-4.26 --estricto`.
+
 ### T-4.8 — Lanzamiento beta
 **Depende de:** T-4.7 · **Entregable:** etiqueta `v0.1.0` desplegada a producción; `README.md` y `docs/plan/README.md` con el estado; primer reporte semanal entregado; lista de "qué pedimos a los siguientes 4 restaurantes".
 **Verificar:** `curl -sf https://<dominio>/health` y un restaurante operando en producción.
@@ -1428,3 +1534,4 @@ En orden tentativo de valor: ilustración generada por IA para platillos sin fot
 | 2026-12-18 | Maestra (integración de T-4.19) | Rama `agente/T-4.19-quien-sirvio` (`2b72c8e`, hija en Opus, 5.68 USD según `get_session`), en `master` por su propio PR (140). **Hecha** (registro B4, AC-13.6): migración `0011_autores_de_la_comanda`, sólo de expansión: `atendida_por_usuario_id`, `servida_por_personal_id` (FK compuesta por restaurante, `ON DELETE SET NULL` de esa columna) y `servida_por_usuario_id`, un autor por acción (`ck_comanda_{atendida,servida}_un_autor`, `num_nonnulls(…) <= 1`, `NOT VALID` y `VALIDATE` en la misma transacción) y `tr_comanda_autores` sobre `fn_autores_de_la_sesion` (el dueño es operador activo del restaurante). Atender y servir escriben su autor, sea persona o dueño, y `ComandaOp` publica `servida_por` junto a `atendida_por`. Bajar la migración pierde los autores (lo dice su docstring). **Revisión:** seguridad (Opus), sin bloqueantes; pruebas (Sonnet), 95 en verde y las mutaciones muertas; adversarial (Sonnet), un hallazgo: tras el candado, la acción de una persona sólo miraba su aparato y no que siguiera activa. En la ronda A, `_aparato_tras_candado` comprueba persona y aparato con `entrada.autor_activo` (también el dueño, con `usuario_id`) en atender, servir, atender llamada y `cambiar_disponible`, con una prueba de dos conexiones reales; la ronda B cubrió al operador inactivo del mismo restaurante y corrigió el docstring de `0011`. **Aceptado:** un dueño sin `nombre_display` sale como `atendida_por: null`, como pedía el brief. **Comprobado por la maestra:** `tests/integration/test_autores_comanda.py` 8 en verde; quitar `autor_activo` de la rama de la persona hace caer 2, y sin la mutación vuelve a verde; `/code-review low`, sin hallazgos. **Rollback a `v0.1.0`:** las columnas son nuevas y nulas, así que `deploy/rollback/v0.1.0.sql` no cambia; su prueba sigue en verde. | `migrations/versions/0011_autores_de_la_comanda.py` · `app/services/comanda.py` · `app/schemas/personal_op.py` · `03_Datos_v1.md` §2 · `.claude/skills/migracion/SKILL.md` |
 | 2026-12-18 | Pendientes al cierre de la ola 4·3 (07 §8.1) | **La ola está en `master`:** T-4.21 (PR 138), T-4.20 (PR 139) y T-4.19 (PR 140), cada una por su propio PR desde su rama `agente/*` (lección 128 de `/orquestar`). Este commit de estado va por una segunda rama de la maestra, `claude/estado-ola-4-3`, con su PR: lo eligió Calvin en el chat del 18 de diciembre para no mezclarlo con la Spec 004 del PR 137. Sus hijas están archivadas; las ramas `agente/*` se conservan y los worktrees de la maestra están quitados. En staging, el despliegue de `a6adf1a` (el PR 140, que lleva también el 138 y el 139) quedó en `SUCCESS` a las 06:49 UTC, con `predespliegue` migrando de `0010_solicitud_cierre` a la cabeza (`0011`); `/health` y `/ready` responden 200 y `/openapi.json` ya publica `servida_por`. Los PRs de Dependabot 87 y 94 siguen sin tocar, como pidió Calvin.<br>**Abierto, con dueño:**<br>(1) **PR 137** (Spec 004, la llave de la mesa, y ADR-021, en borrador): Calvin contesta A14 y A15 del registro y aprueba; entonces la maestra pasa la spec a `aprobada`, añade AC-42.x a 01 §6 y los briefs de T-4.22 a T-4.26 a §8, y lo fusiona cuando él lo diga.<br>(2) **Paso P7 del registro** (Calvin): los huecos H1 a H3 del inventario de datos y el abogado; H4 lo busca la maestra.<br>(3) **«Tres teléfonos y un iPhone»** (P1, domingo 20 de diciembre, con Calvin).<br>(4) **Sin tarea todavía** (de la integración de T-4.21): la purga del historial, la analítica y las importaciones; el texto libre de la nota para la cocina y del apodo; `08_Security_Compliance.md` §6 desactualizado; `05_Operacion.md` y `scripts/reporte_semanal.py` (T-4.6). La maestra los propone como tarjetas del registro en la siguiente vuelta.<br>(5) **Marcadores viejos en comentarios** para un brief futuro: `app/services/permisos.py:39`, `app/core/firebase.py:19`, `tests/unit/test_firebase.py:424`, `tests/integration/test_admin_pedidos.py:6`. | `docs/plan/README.md` §Estado · `.claude/skills/orquestar/SKILL.md` (lecciones 128 a 130) · `docs/plan/decisiones/registro.json` |
 | 2026-12-18 | Calvin (respuestas A14 y A15) | **Decidido, por hacer:** A14 y A15, las dos con la opción recomendada. **A14:** en las dos variantes, la entrada cerrada, la mesa 2 h en rojo, el tope por red, el horario y la mesa pagada sin limpiar piden la llave; ya no se crean solicitudes ni avisos por algo que llega de fuera, y T-4.26 retira lo construido (las filas guardadas se quedan, regla dura 9). **A15:** fuera de horario vale la llave del personal y escanear nunca mete a nadie (AC-42.26, criterio nuevo, en T-4.22); el ajuste «fuera de horario» sale del panel con T-4.26. **La maestra lo escribió en la rama del PR 137:** la Spec 004 sin sus dos [ACLARAR] (§0, AC-42.12, §8 sin preguntas abiertas, la fila «Fuera de horario» en la lente de abuso, T-4.26 sin condición y con los criterios que retira) y una lectura nueva, la 13, que Calvin aprueba al fusionar: fuera de horario vale también la llave de un comensal, porque la da alguien sentado en una mesa abierta, que el horario no cierra (AC-38.6); las notas de AC-29.13 a AC-29.15, AC-30.9, US-33, AC-38.2, AC-38.3, AC-38.7 y AC-38.8 en la Spec 001; ADR-021 (punto 3 y consecuencias) y la línea «Estado» del ADR-017, sin condiciones. En el registro, A14 y A15 pasan a `por_hacer`; A11 ya no espera sus respuestas, A12 dice que A14 sustituye su lectura, y A6 deja de nombrar «fuera de horario», «por limpiar» y «pide aprobación», que ya no detienen a nadie. **Sigue pendiente:** que Calvin apruebe la Spec 004 con sus 13 lecturas y diga cuándo se fusiona el PR 137; con eso la spec pasa a `aprobada`, ADR-021 a aceptada, AC-42.x entra a 01 §6 y los briefs de T-4.22 a T-4.26 a §8. |
+| 2026-12-18 | Calvin (aprobación de la Spec 004) | **Calvin aprobó la Spec 004 con sus 13 lecturas y pidió fusionar el PR 137** («Approve and merge»). **La maestra, en la rama del PR:** la spec pasa a `aprobada` y el ADR-021 a aceptada; los briefs de T-4.22 a T-4.26 entran a §8 desde la spec §9. La spec no daba los criterios de T-4.24 y T-4.25: la maestra los asignó por pantalla (el comensal, AC-34.1 y once de US-42; el personal y el panel, siete). **Regla de integración nueva:** T-4.22 a T-4.25 entran a `master` juntas en un solo PR de integración, porque con T-4.22 escanear ya no abre la mesa: sin T-4.24 nadie se une y sin T-4.23 y T-4.25 nadie da la entrada. Ningún PR de `VERSION` lleva una sin las demás (como T-3.27 a T-3.29). Los códigos de error y los motivos de `fin` nuevos de T-4.22 y T-4.23 entran en `claseDeError`, `clasificarFallo` y `motivosDeFin` con T-4.24 y T-4.25, en esa misma integración. T-4.26 marca **ELIMINADO** en el PRD lo que retira, como T-3.18 con AC-02.4, para que la trazabilidad de la Fase 3 siga en verde. Las AC-42 ya estaban en 01 §6 desde el PR. **Siguiente:** lanzar T-4.22 (Opus) cuando Calvin lo diga. No choca con P1 del domingo 20 de diciembre: nada de la spec llega a staging hasta que estén T-4.22 a T-4.25. |

@@ -1,6 +1,6 @@
 # Spec 004 — La llave de la mesa
 
-**Fecha:** 2026-12-18 · **Estado:** borrador (la aprueba Calvin al fusionar su PR) · **Pedida por:** Calvin (tarjetas A11 a A15 del registro de decisiones, contestadas el 18 de diciembre de 2026) · **Historia:** US-42 (nueva) · **Enmienda:** la [Spec 001](../001-ciclo-de-la-mesa/spec.md) (AC-29.1, AC-29.5, AC-29.13 a AC-29.15, AC-30.5, AC-30.9, AC-31.1, US-33, AC-34.1, AC-38.2, AC-38.3, AC-38.7 y AC-38.8) · **ADR:** [ADR-021](../../mvp/adr/ADR-021-la-llave-de-la-mesa.md), que enmienda el ADR-017 · **Insumo:** `docs/research/2026-12-18-entrada-segura-por-qr.md` (diseños, ataques y medidas), el prototipo (`prototipo/js/comensal-onboarding.jsx`, P17a; `prototipo/js/mesero.jsx`, P07) y `docs/plan/decisiones/registro.json` (A1, A5, A11, A12, A13, B14)
+**Fecha:** 2026-12-18 · **Estado:** aprobada (Calvin, 18 de diciembre de 2026, con sus 13 lecturas de §8) · **Pedida por:** Calvin (tarjetas A11 a A15 del registro de decisiones, contestadas el 18 de diciembre de 2026) · **Historia:** US-42 (nueva) · **Enmienda:** la [Spec 001](../001-ciclo-de-la-mesa/spec.md) (AC-29.1, AC-29.5, AC-29.13 a AC-29.15, AC-30.5, AC-30.9, AC-31.1, US-33, AC-34.1, AC-38.2, AC-38.3, AC-38.7 y AC-38.8) · **ADR:** [ADR-021](../../mvp/adr/ADR-021-la-llave-de-la-mesa.md), que enmienda el ADR-017 · **Insumo:** `docs/research/2026-12-18-entrada-segura-por-qr.md` (diseños, ataques y medidas), el prototipo (`prototipo/js/comensal-onboarding.jsx`, P17a; `prototipo/js/mesero.jsx`, P07) y `docs/plan/decisiones/registro.json` (A1, A5, A11, A12, A13, B14)
 
 ---
 
@@ -38,7 +38,7 @@ flowchart TD
 9. Lo ya construido que se enciende desde fuera pide la llave en las dos variantes: las solicitudes de entrada (entrada cerrada, 2 h en rojo, tope por red, fuera de horario) y el aviso de la mesa por limpiar ya no se crean, y T-4.26 retira lo construido (A14).
 10. Fuera de horario vale la llave del personal, y el ajuste «fuera de horario» sale del panel con T-4.26 (A15).
 
-**Abierto:** nada. Falta que Calvin apruebe la spec y sus lecturas (§8).
+**Abierto:** nada. Calvin aprobó la spec y sus 13 lecturas el 18 de diciembre de 2026; sus tareas están en `docs/plan/04_Fases_y_Tareas.md` §8.
 
 **Tamaño [supuesto, por comparación con la Spec 003 y la Fase 3]:** cinco tareas: dos de servidor en Opus, dos de pantallas en Sonnet y el retiro de lo que A14 deja sin uso (§9).
 
@@ -217,7 +217,7 @@ Ninguna. Las dos que quedaban las contestó Calvin el 18 de diciembre de 2026, c
 - **A14 · Lo ya construido que se enciende desde fuera.** En las dos variantes, la entrada cerrada, la mesa 2 h en rojo, el tope por red, el horario y la mesa pagada sin limpiar piden la llave (AC-42.12, 42.13 y 42.18). Ya no se crean solicitudes ni avisos, y T-4.26 retira lo construido. Sustituye lo que decía la tarjeta A12 («lo usa la variante cómoda»): cada una se encendía con la foto del QR y le llegaba a una persona (lente de abuso, §6).
 - **A15 · Fuera de horario.** La llave del personal vale fuera de horario, porque quien la da está en la sala, y escanear nunca mete a nadie fuera de horario, en ninguna variante (AC-42.26). El ajuste «fuera de horario» (pedir aprobación o rechazar siempre, AC-38.2) ya no decide nada y sale del panel con T-4.26.
 
-**Lecturas que Calvin aprueba al fusionar** (no son palabras suyas; completan sus decisiones):
+**Lecturas que Calvin aprobó con la spec** el 18 de diciembre de 2026 (no son palabras suyas; completan sus decisiones):
 1. **Las cifras se comprueban contra la mesa cuyo QR se escaneó; el QR de la llave, contra la suya.** Así, cinco intentos al azar cuentan contra las llaves de una mesa, y en las mesas juntadas se entra apuntando la cámara (informe §5, filas 8 y 12).
 2. **Una llave vigente del personal por mesa y una por comensal.** Dar otra sustituye la anterior.
 3. **El QR de la llave es un enlace que abre Carta** (lo lee la cámara del teléfono sin abrir nada dentro de la página), y la llave no queda escrita en ningún registro (AC-42.11).
@@ -237,7 +237,7 @@ Ninguna. Las dos que quedaban las contestó Calvin el 18 de diciembre de 2026, c
 - D1, D3 y D4: fijan los 3 min, los 2 min, los 5 intentos y los 20 min.
 - D5: decide si el Wi-Fi sirve algún día.
 
-## 9. Impacto en el plan (propuesta, no decisión)
+## 9. Impacto en el plan
 
 **Documentos (este PR):**
 - ADR-021, que enmienda el punto 1 y la alternativa «código corto por sesión» del ADR-017, y el punto 6 (A14).
@@ -253,7 +253,7 @@ Ninguna. Las dos que quedaban las contestó Calvin el 18 de diciembre de 2026, c
 
 Es una migración sólo de expansión. Si nace un estado nuevo de sesión o de miembro, se amplían `deploy/rollback/v0.1.0.sql` y su prueba (T-3.22).
 
-**Tareas propuestas** (IDs provisionales; van después de la ola 4·3):
+**Tareas** (sus briefs, con los criterios de cada una y la regla de integración, están en `docs/plan/04_Fases_y_Tareas.md` §8):
 
 - 🔴 **T-4.22 — La llave y unirse (servidor).**
   - Carriles A y D. Depende de: nada nuevo. Modelo: Opus.
