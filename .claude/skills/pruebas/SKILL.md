@@ -253,3 +253,5 @@ La CI corre con `ENTORNO=pruebas` y la sesión de agente con `desarrollo`: una p
 ## Al cambiar la firma de un ayudante de `tests/` (trampa de T-4.22)
 
 `uv run mypy` revisa sólo `app/` y `scripts/` (`pyproject.toml`): un argumento retirado de un ayudante (`escanear(..., alias=)`) no falla en la puerta estática, sino como `TypeError` en la suite, y sólo en la prueba que lo usa. Antes de correr la suite, busca los llamadores por el **argumento** viejo, no sólo por el nombre: `grep -rn "escanear(.*alias" tests`. Y `scripts/probar_contrato.py` se corre contra una API con `LIMITE_ADMIN_POR_IP=1000000` (su cabecera lo dice): sin eso, cada ruta nueva de `/admin` acerca la pasada sin credencial al 429.
+
+El hook de formato de la sesión corre `ruff --fix` después de cada `Write`/`Edit`: **un import que todavía no se usa desaparece**. Añádelo en el mismo cambio que su primer uso (o vuelve a ponerlo después); síntoma, un `NameError` en la prueba nueva. Y una prueba de servicio que espera un `ErrorCarta` guarda antes los ids que necesite: el `rollback()` del error expira las filas cargadas (`MissingGreenlet` al leer `mesa.codigo_publico` después).

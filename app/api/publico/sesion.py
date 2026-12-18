@@ -9,14 +9,17 @@ manda en `If-None-Match`; con 304 conserva lo que ya pintó.
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Request, Response
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Header, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.contrato import RespuestaEventos, respuestas_de_linea
+from app.api.contrato import MAX_IDEMPOTENCY_KEY, RespuestaEventos, respuestas_de_linea
 from app.api.linea import RespuestaLinea
 from app.api.publico import limites
 from app.api.publico.eventos import origen_de
 from app.api.publico.tope import RutaComensal, RutaEntrar
+from app.core import idempotencia
 from app.core.errores import ErrorCarta
 from app.core.seguridad import (
     COOKIE_ESPERA,
@@ -96,6 +99,21 @@ async def ver_mesa(
     )
 
 
+ClaveDeUnirse = Annotated[
+    str | None,
+    Header(
+        alias="Idempotency-Key",
+        max_length=MAX_IDEMPOTENCY_KEY,
+        description=(
+            "Una clave por intento de unirse (I1). Si la respuesta se pierde, repetir el intento "
+            "con la misma clave devuelve la misma entrada y vuelve a emitir su pase (con "
+            "`Idempotent-Replay: true`) sin gastar otro lugar de la llave; usa una clave nueva "
+            "en cada intento nuevo (otras cifras u otra llave)."
+        ),
+    ),
+]
+
+
 @router_entrar.post(
     "/sesion/entrar",
     response_model=EntrarRespuesta,
@@ -105,6 +123,7 @@ async def entrar(
     cuerpo: EntrarCuerpo,
     request: Request,
     response: Response,
+    clave: ClaveDeUnirse = None,
     sesion: AsyncSession = Depends(get_db_session),
 ) -> EntrarRespuesta:
     """**Unirse a la mesa** (Spec 004, ADR-021) y emitir la cookie `carta_invitado`: el pase
@@ -129,7 +148,11 @@ async def entrar(
     negaría hoy por cargos; sólo lectura) y `puede_llamar`; sin el código de la mesa: «Seguir en
     la mesa N» vuelve con el pase); 409 `MESA_CERRANDO_CUENTA` con la cuenta de la mesa cerrada
     (AC-29.5); 409 `SESION_LLENA` en el máximo de comensales (AC-33.7); 404
-    `MESA_NO_ENCONTRADA` para un código de mesa que no existe."""
+    `MESA_NO_ENCONTRADA` para un código de mesa que no existe.
+
+    `Idempotency-Key` (I1 de la ronda 1): si la respuesta se pierde y el teléfono repite el
+    intento con la misma clave, recibe la misma entrada y su pase otra vez, sin gastar otro
+    lugar de la llave ni crear otro comensal."""
     resultado = await entrada.entrar(
         sesion,
         cuerpo.codigo_mesa,
@@ -138,8 +161,12 @@ async def entrar(
         llave=cuerpo.llave,
         caducado=pase_caducado(request),
         cubo=(cubo := limites.ip_de_peticion(request)),  # tope de la ventana (AC-33.9)
-        red=None if cubo == limites.DIRECTO else cubo,  # red del local (AC-42.25)
+        red=limites.red_confiable(cubo),  # red del local (AC-42.25)
         minutos_menu=cuerpo.minutos_menu,
+        armados=[
+            orden.Armado(item.platillo_id, item.cantidad, item.notas) for item in cuerpo.orden
+        ],
+        clave=clave,
     )
     poner_cookie_invitado(response, emitir_token_invitado(resultado.invitado))
     if request.cookies.get(COOKIE_ESPERA):  # la espera de la mesa por limpiar ya no existe
@@ -155,16 +182,10 @@ async def entrar(
         ),
         miembro=MiembroRespuesta.model_validate(resultado.miembro),
     )
-    # Lo armado sube después del `commit()` de `entrar`, platillo por platillo con las reglas de
-    # siempre (precio de la base, disponible, de una categoría activa): lo que no se puede pedir
-    # no detiene a lo demás ni deshace la entrada (AC-42.6).
-    for item in cuerpo.orden if not resultado.reanudada else []:
-        try:
-            await orden.agregar(
-                sesion, resultado.invitado, item.platillo_id, item.cantidad, item.notas
-            )
-        except ErrorCarta:
-            respuesta.no_subieron.append(item.platillo_id)
+    # Lo armado ya subió dentro de la transacción de la entrada (B1, I5 de la ronda 1).
+    respuesta.no_subieron.extend(resultado.no_subieron)
+    if resultado.repetida:
+        response.headers[idempotencia.CABECERA_REPETICION] = "true"
     # Evento `scan` (US-24): siempre el del miembro nuevo y, al reanudar, uno por miembro y
     # minuto (recargar la bienvenida no escribe una fila cada vez). Va al final, después del `commit()` de `entrar` y de leer todo lo que
     # la respuesta necesita: si la analítica falla, su `rollback()` expira las filas cargadas
@@ -313,7 +334,7 @@ async def cambiar_alias(
     "/mesa/agregar",
     response_model=LlaveDada,
     status_code=201,
-    responses=errores(401, 403, 409, 410),
+    responses=errores(401, 403, 409, 410, 429),
 )
 async def agregar_a_alguien(
     response: Response,
@@ -325,8 +346,14 @@ async def agregar_a_alguien(
     enlace del QR sólo salen aquí (AC-42.11): el teléfono no los guarda. Vale fuera de horario
     (lectura 13). 409 `CUENTA_CERRADA` con la cuenta de la mesa cerrada o pagada; 409
     `ENTRADA_CERRADA` si el personal cerró la entrada (sólo su llave mete a alguien, lectura 8);
-    403 `FUERA_DE_LA_MESA` si ya no está en la mesa; 410 si la mesa se cerró."""
+    403 `FUERA_DE_LA_MESA` si ya no está en la mesa; 410 si la mesa se cerró; 429
+    `DEMASIADAS_PETICIONES` con `Retry-After` si pide otra antes de 10 s [supuesto] (M3)."""
+    clave = str(invitado.miembro_id)
+    espera = limites.agregar_por_miembro.espera(clave)
+    if espera is not None:
+        raise limites.demasiadas(espera)
     dada = await llaves.dar_del_comensal(sesion, invitado)
+    limites.agregar_por_miembro.anotar(clave)  # sólo cuenta la llave que sí se dio
     response.headers["Cache-Control"] = SIN_CACHE
     return LlaveDada(
         cifras=dada.cifras,

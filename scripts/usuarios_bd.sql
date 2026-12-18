@@ -55,7 +55,8 @@ ALTER DEFAULT PRIVILEGES FOR ROLE carta_migrador IN SCHEMA public
 
 -- Excepciones por tabla (sólo si la migración ya corrió; si no, las aplica la segunda pasada):
 -- - carta_app no toca el historial de migraciones;
--- - carta_lector no lee hashes de PIN, identificadores de Firebase ni hashes de IP.
+-- - carta_lector no lee hashes de PIN, identificadores de Firebase, hashes de IP ni los hashes
+--   de los secretos de los aparatos, de sus códigos y de las llaves de la mesa (T-4.22, S3).
 DO $$
 BEGIN
     IF to_regclass('public.alembic_version') IS NOT NULL THEN
@@ -77,5 +78,24 @@ BEGIN
         GRANT SELECT (id, restaurante_id, mesa_id, sesion_id, miembro_id, platillo_id, tipo,
                       propiedades, user_agent_fam, ocurrido_en)
             ON public.evento_analitica TO carta_lector;
+    END IF;
+    IF to_regclass('public.aparato_personal') IS NOT NULL THEN
+        REVOKE SELECT ON public.aparato_personal FROM carta_lector;
+        GRANT SELECT (id, restaurante_id, nombre, autorizado_en, ultimo_uso_en,
+                      ultima_persona_id, activo, baja_en, motivo_baja)
+            ON public.aparato_personal TO carta_lector;
+    END IF;
+    IF to_regclass('public.codigo_aparato') IS NOT NULL THEN
+        REVOKE SELECT ON public.codigo_aparato FROM carta_lector;
+        GRANT SELECT (id, restaurante_id, creado_en, vence_en, aparato_anterior_id, aprobado_en,
+                      aparato_id, entregado_en)
+            ON public.codigo_aparato TO carta_lector;
+    END IF;
+    IF to_regclass('public.llave_mesa') IS NOT NULL THEN
+        REVOKE SELECT ON public.llave_mesa FROM carta_lector;
+        GRANT SELECT (id, restaurante_id, mesa_id, sesion_id, dada_por, personal_id, usuario_id,
+                      miembro_id, aparato_id, cupo, entradas_cifras, entradas_qr, intentos,
+                      cifras_apagadas_en, creada_en, vence_en, sustituida_en)
+            ON public.llave_mesa TO carta_lector;
     END IF;
 END $$;

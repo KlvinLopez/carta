@@ -417,7 +417,12 @@ async def test_el_personal_recibe_la_hora_de_la_ultima_accion_y_los_umbrales(
     yo = _invitado(ana)
     await _sin_acciones_desde(sesion, yo.sesion_id, timedelta(minutes=25))
     cuerpo, vista = await _mesa_op(cliente, cabecera, mesa)
-    assert cuerpo["ajustes"] == {"amarillo_min": 20, "rojo_min": 40, "recordatorio_min": 30}
+    assert cuerpo["ajustes"] == {
+        "amarillo_min": 20,
+        "rojo_min": 40,
+        "recordatorio_min": 30,
+        "cerrar_primero_min": None,  # contrato de la Spec 004: lo llena T-4.23
+    }
     hora = datetime.fromisoformat(vista["ultima_accion_en"])
     assert timedelta(minutes=24) < datetime.now(UTC) - hora < timedelta(minutes=26)
     # El comensal ve la misma hora.

@@ -45,13 +45,12 @@ def _peticion(token: str) -> Request:
     return Request({"type": "http", "headers": [(b"cookie", f"{COOKIE_ESPERA}={token}".encode())]})
 
 
-@pytest.mark.ac("AC-29.15")
+# AC-29.15 ELIMINADO (Spec 004): la cookie `carta_espera` sigue hasta T-4.26.
 def test_una_espera_con_audiencia_de_invitado_no_es_una_espera() -> None:
     assert pase_de_espera(_peticion(_firmar(_carga_de_espera(AUDIENCIA_ESPERA)))) is not None
     assert pase_de_espera(_peticion(_firmar(_carga_de_espera(AUDIENCIA_INVITADO)))) is None
 
 
-@pytest.mark.ac("AC-29.15")
 def test_un_pase_con_audiencia_de_espera_no_es_un_pase() -> None:
     bueno = emitir_token_invitado(Invitado(uuid4(), uuid4(), uuid4()))
     carga = jwt.decode(bueno, options={"verify_signature": False})

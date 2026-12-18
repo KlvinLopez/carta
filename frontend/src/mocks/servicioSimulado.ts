@@ -65,6 +65,7 @@ export function crearServicioSimulado(opciones: OpcionesSimulado = {}) {
         tema: 'vino',
         activo: true,
         horario: { horario: null, zona_horaria: 'America/Mexico_City', fuera_de_horario: 'pedir_aprobacion' },
+        variante_entrada: 'segura',
         creado_en: AHORA,
       };
       return restaurante;

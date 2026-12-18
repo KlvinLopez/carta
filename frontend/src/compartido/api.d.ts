@@ -97,6 +97,10 @@ export interface paths {
          *     la mesa N» vuelve con el pase); 409 `MESA_CERRANDO_CUENTA` con la cuenta de la mesa cerrada
          *     (AC-29.5); 409 `SESION_LLENA` en el máximo de comensales (AC-33.7); 404
          *     `MESA_NO_ENCONTRADA` para un código de mesa que no existe.
+         *
+         *     `Idempotency-Key` (I1 de la ronda 1): si la respuesta se pierde y el teléfono repite el
+         *     intento con la misma clave, recibe la misma entrada y su pase otra vez, sin gastar otro
+         *     lugar de la llave ni crear otro comensal.
          */
         post: operations["entrar_api_v1_p_sesion_entrar_post"];
         delete?: never;
@@ -195,7 +199,8 @@ export interface paths {
          *     enlace del QR sólo salen aquí (AC-42.11): el teléfono no los guarda. Vale fuera de horario
          *     (lectura 13). 409 `CUENTA_CERRADA` con la cuenta de la mesa cerrada o pagada; 409
          *     `ENTRADA_CERRADA` si el personal cerró la entrada (sólo su llave mete a alguien, lectura 8);
-         *     403 `FUERA_DE_LA_MESA` si ya no está en la mesa; 410 si la mesa se cerró.
+         *     403 `FUERA_DE_LA_MESA` si ya no está en la mesa; 410 si la mesa se cerró; 429
+         *     `DEMASIADAS_PETICIONES` con `Retry-After` si pide otra antes de 10 s [supuesto] (M3).
          */
         post: operations["agregar_a_alguien_api_v1_p_mesa_agregar_post"];
         delete?: never;
@@ -1247,8 +1252,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * «Dar entrada»: la llave de la mesa, 3 min, para sus lugares (AC-42.4, AC-42.10, AC-42.18)
-         * @description «Dar entrada»: la llave de la mesa, 3 min, para sus lugares (AC-42.4, AC-42.10, AC-42.18)
+         * «Dar entrada»: la llave de la mesa, 3 min, para sus lugares (AC-42.4, AC-42.10, AC-42.18). Cerrar primero (AC-42.18) lo decide el teléfono con lo que ya trae el piso: con la mesa `pagada` ofrece «Mesa limpia»; con `ultima_accion_en` más vieja que `ajustes_estatus.cerrar_primero_min`, «Liberar»; dar la entrada a esa misma sesión queda como secundaria. Con la cuenta de la mesa cerrada o pagada el servidor responde 409 `CERRAR_PRIMERO` (`detalles.estado`) y no da llave
+         * @description «Dar entrada»: la llave de la mesa, 3 min, para sus lugares (AC-42.4, AC-42.10, AC-42.18). Cerrar primero (AC-42.18) lo decide el teléfono con lo que ya trae el piso: con la mesa `pagada` ofrece «Mesa limpia»; con `ultima_accion_en` más vieja que `ajustes_estatus.cerrar_primero_min`, «Liberar»; dar la entrada a esa misma sesión queda como secundaria. Con la cuenta de la mesa cerrada o pagada el servidor responde 409 `CERRAR_PRIMERO` (`detalles.estado`) y no da llave
          *
          *     Contrato de T-3.0; la implementa **T-4.23**. Hasta entonces responde 404.
          */
@@ -1299,7 +1304,12 @@ export interface paths {
         head?: never;
         /**
          * Cambiar Restaurante
-         * @description Nombre, logo, slug, datos de contacto y horario (US-38); sólo cambian los campos enviados.
+         * @description Nombre, logo, slug, datos de contacto, horario (US-38) y la variante de entrada
+         *     (AC-42.14); sólo cambian los campos enviados.
+         *
+         *     La variante de entrada la elige **el dueño** (`permisos.ROLES_DUENO`, registro R2; S1 de la
+         *     ronda 1 de T-4.22): la cómoda deja abrir una mesa vacía con la foto del QR. A cualquier otro
+         *     operador, con `variante_entrada` en el cuerpo, el 404 de siempre y no cambia nada.
          *
          *     El menú público muestra nombre y logo y vive bajo el `slug`: se invalida el anterior y
          *     el nuevo (T-1.3).
@@ -2183,8 +2193,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * «Dar entrada»: la llave de la mesa, 3 min, para sus lugares (AC-42.4, AC-42.10, AC-42.18)
-         * @description «Dar entrada»: la llave de la mesa, 3 min, para sus lugares (AC-42.4, AC-42.10, AC-42.18)
+         * «Dar entrada»: la llave de la mesa, 3 min, para sus lugares (AC-42.4, AC-42.10, AC-42.18). Cerrar primero (AC-42.18) lo decide el teléfono con lo que ya trae el piso: con la mesa `pagada` ofrece «Mesa limpia»; con `ultima_accion_en` más vieja que `ajustes_estatus.cerrar_primero_min`, «Liberar»; dar la entrada a esa misma sesión queda como secundaria. Con la cuenta de la mesa cerrada o pagada el servidor responde 409 `CERRAR_PRIMERO` (`detalles.estado`) y no da llave
+         * @description «Dar entrada»: la llave de la mesa, 3 min, para sus lugares (AC-42.4, AC-42.10, AC-42.18). Cerrar primero (AC-42.18) lo decide el teléfono con lo que ya trae el piso: con la mesa `pagada` ofrece «Mesa limpia»; con `ultima_accion_en` más vieja que `ajustes_estatus.cerrar_primero_min`, «Liberar»; dar la entrada a esa misma sesión queda como secundaria. Con la cuenta de la mesa cerrada o pagada el servidor responde 409 `CERRAR_PRIMERO` (`detalles.estado`) y no da llave
          *
          *     Contrato de T-3.0; la implementa **T-4.23**. Hasta entonces responde 404.
          */
@@ -2281,6 +2291,12 @@ export interface components {
              * @example 30
              */
             recordatorio_min: number;
+            /**
+             * Cerrar Primero Min
+             * @description Minutos sin acciones desde los que la mesa lleva «2 h en rojo» (`rojo_min` más el ajuste de 2 h del restaurante, AC-42.18): con eso el teléfono ofrece primero «Liberar» al tocar «Dar entrada»; con la mesa `pagada`, «Mesa limpia». Lo llena T-4.23.
+             * @example 160
+             */
+            cerrar_primero_min?: number | null;
         };
         /**
          * AparatoRespuesta
@@ -2617,6 +2633,17 @@ export interface components {
             num_comensales: number;
             /** Por Comensal */
             por_comensal: components["schemas"]["ComensalEnComanda"][];
+            /**
+             * Telefonos En La Mesa
+             * @description «N teléfonos en la mesa» (AC-42.19): los comensales en la mesa al leer (ni retirados ni flotantes). Lo llena T-4.23.
+             * @example 5
+             */
+            telefonos_en_la_mesa?: number | null;
+            /**
+             * Confirma En La Mesa
+             * @description «Confirma en la mesa» (AC-42.21): ítems de una sola persona, después de la primera ronda y con más de 12 piezas [supuesto]. Es una etiqueta: no impide atender. Lo llena T-4.23.
+             */
+            confirma_en_la_mesa?: boolean;
         };
         /** ComandaResumenOp */
         ComandaResumenOp: {
@@ -2744,6 +2771,27 @@ export interface components {
             disponible: boolean;
         };
         /**
+         * DudaDeLaMesa
+         * @description Un «No lo conozco» pendiente (AC-42.16). Los alias están en `miembros`. Lo llena T-4.23.
+         */
+        DudaDeLaMesa: {
+            /**
+             * Sobre Miembro Id
+             * Format: uuid
+             */
+            sobre_miembro_id: string;
+            /**
+             * Por Miembro Id
+             * Format: uuid
+             */
+            por_miembro_id: string;
+            /**
+             * Creada En
+             * Format: date-time
+             */
+            creada_en: string;
+        };
+        /**
          * EntradaMesa
          * @description Cerrar o abrir la entrada de la mesa (AC-33.1, AC-33.5).
          */
@@ -2787,7 +2835,7 @@ export interface components {
             minutos_menu?: number | null;
             /**
              * Orden
-             * @description Lo que armó antes de unirse: sube a su orden al entrar (AC-42.6). Lo que ya no está en el menú o no se puede pedir no sube y sale en `no_subieron`.
+             * @description Lo que armó antes de unirse: sube a su orden al entrar (AC-42.6). Lo que ya no está en el menú o no se puede pedir no sube y sale en `no_subieron`; también lo que pase de los primeros 50.
              */
             orden?: components["schemas"]["ItemArmado"][];
         };
@@ -2822,7 +2870,7 @@ export interface components {
             miembro: components["schemas"]["MiembroRespuesta"];
             /**
              * No Subieron
-             * @description Platillos de `orden` que no subieron a su orden (de baja, agotados o fuera de lo que se puede pedir): el teléfono los quita de lo armado y lo dice.
+             * @description Platillos de `orden` que no subieron a su orden (de baja, agotados o fuera de lo que se puede pedir, también lo que pase del tope de 40 piezas [supuesto] de AC-42.22 cuando T-4.23 lo implemente): el teléfono los quita de lo armado y lo dice.
              */
             no_subieron?: string[];
         };
@@ -3059,7 +3107,10 @@ export interface components {
         /**
          * ItemArmado
          * @description Un platillo de lo que el teléfono armó antes de unirse (AC-42.1, AC-42.6): sube a su orden
-         *     al entrar con el precio de la base (regla dura 4), nunca el del teléfono.
+         *     al entrar con el precio de la base (regla dura 4), nunca el del teléfono. Viene de una copia
+         *     del teléfono que puede ser vieja: una cantidad o una nota que no se pueden pedir no dejan
+         *     fuera a la persona (M1 de la ronda 1), su platillo sale en `no_subieron`. El esquema sólo
+         *     pone techos para que el cuerpo no crezca.
          */
         ItemArmado: {
             /**
@@ -3069,12 +3120,14 @@ export interface components {
             platillo_id: string;
             /**
              * Cantidad
+             * @description De 1 a 99; fuera de eso no sube (`no_subieron`).
              * @default 1
              * @example 2
              */
             cantidad: number;
             /**
              * Notas
+             * @description Hasta 140 caracteres sin caracteres de control; si no, el platillo no sube (`no_subieron`).
              * @example Sin cebolla
              */
             notas?: string | null;
@@ -3114,7 +3167,10 @@ export interface components {
         };
         /**
          * ItemCrear
-         * @description `POST /p/orden/items`. Sin precio: lo pone el servidor.
+         * @description `POST /p/orden/items`. Sin precio: lo pone el servidor. Con más de 40 piezas
+         *     [supuesto] en la orden (AC-42.22, lo implementa T-4.23), 409 `TOPE_DE_PIEZAS` («Para un
+         *     pedido así, habla con tu mesero») y la orden se queda como estaba; lo mismo al subir la
+         *     cantidad de un ítem (`ItemCambios`).
          */
         ItemCrear: {
             /**
@@ -3222,6 +3278,11 @@ export interface components {
              * @default false
              */
             con_cargos: boolean;
+            /**
+             * Motivo
+             * @description «No había nadie» (AC-42.20): además de liberar, marca la mesa hasta que el dueño la regresa. Lo implementa T-4.23: hasta entonces se acepta y no marca nada.
+             */
+            motivo?: "no_habia_nadie" | null;
         };
         /** LlamadaOp */
         LlamadaOp: {
@@ -3310,6 +3371,58 @@ export interface components {
              * @example 7
              */
             mesa_numero: number;
+        };
+        /**
+         * LlaveEnCursoOp
+         * @description La llave del personal (o del dueño) que hoy mete a esta mesa (AC-42.4, AC-42.10), sin
+         *     sus cifras ni su QR: esos sólo salen una vez, en la respuesta de «Dar entrada». Lo llena
+         *     T-4.23.
+         */
+        LlaveEnCursoOp: {
+            /**
+             * Cupo
+             * @example 4
+             */
+            cupo: number;
+            /**
+             * Entradas
+             * @description «Entraron N de M».
+             * @example 1
+             */
+            entradas: number;
+            /**
+             * Vence En
+             * Format: date-time
+             */
+            vence_en: string;
+            /**
+             * Dada Por
+             * @enum {string}
+             */
+            dada_por: "personal" | "operador";
+        };
+        /**
+         * MarcaMesaOp
+         * @description La marca «No había nadie» (AC-42.20): la mesa pide la llave aun en la variante cómoda
+         *     hasta que el dueño la regresa (`POST /admin/restaurantes/{rid}/pedidos/mesas/{mesa_id}/
+         *     regresar`). Lo llena T-4.23.
+         */
+        MarcaMesaOp: {
+            /**
+             * Marcada En
+             * Format: date-time
+             */
+            marcada_en: string;
+            /**
+             * Por
+             * @enum {string}
+             */
+            por: "personal" | "dueno";
+            /**
+             * Por Nombre
+             * @example Marisol
+             */
+            por_nombre?: string | null;
         };
         /**
          * MarcaTiempo
@@ -3472,6 +3585,15 @@ export interface components {
             platillos_sin_confirmar: boolean;
             /** @description Alguien espera para sentarse en esta mesa pagada (AC-29.13); `null` si no. */
             aviso_por_limpiar?: components["schemas"]["AvisoPorLimpiarOp"] | null;
+            /** @description La llave del personal vigente en esta mesa, para «Entraron N de M» mientras vive (AC-42.4); `null` si no hay. Al recargar en esos 3 min el teléfono ve cuántos entraron, pero no las cifras ni el QR: para volver a enseñarlos se toca «Dar entrada» otra vez, que sustituye a la anterior. Lo llena T-4.23. */
+            llave_en_curso?: components["schemas"]["LlaveEnCursoOp"] | null;
+            /** @description «No había nadie» (AC-42.20); `null` sin marca. Lo llena T-4.23. */
+            marcada?: components["schemas"]["MarcaMesaOp"] | null;
+            /**
+             * Dudas
+             * @description Comensales de la mesa de los que alguien dijo «No lo conozco» y siguen en ella (AC-42.16): el aviso al personal. Lo llena T-4.23.
+             */
+            dudas?: number;
         };
         /** MesaRespuesta */
         MesaRespuesta: {
@@ -3617,6 +3739,11 @@ export interface components {
              */
             estado: "armando" | "listo" | "cuenta_cerrada" | "pagada" | "flotante";
             /**
+             * Unido En
+             * @description Cuándo se unió (AC-42.15): el teléfono avisa «Entró <alias>» por cada comensal que aparece con `unido_en` posterior a su propia entrada, con «No lo conozco». Lo llena T-4.23.
+             */
+            unido_en?: string | null;
+            /**
              * Items
              * @description Su orden en modo consulta, platillo por platillo (F3-1, AC-09.1): los ítems de su **orden viva**, la que arma (`estado = armando`) o la confirmada que espera al resto de la mesa (`estado = listo`). Nunca los de órdenes ya enviadas en una comanda: esos están en `comandas`. `null` si no tiene orden viva (o es flotante); `[]` si su orden viva no tiene ítems. Así un miembro con `estado = armando` e ítems de verdad está armando (`otroArmando` de `fase.ts`, T-3.21).
              */
@@ -3655,6 +3782,11 @@ export interface components {
              */
             orden?: ("armando" | "lista" | "no_va_a_pedir" | "enviada") | null;
             cuenta: components["schemas"]["CuentaComensal"];
+            /**
+             * No Lo Conocen
+             * @description Cuántos comensales de la mesa dijeron «No lo conozco» de él (AC-42.16); con uno solo no sale. Lo llena T-4.23.
+             */
+            no_lo_conocen?: number;
         };
         /**
          * MiembroRespuesta
@@ -3682,6 +3814,22 @@ export interface components {
              * @enum {string}
              */
             rol: "host" | "miembro";
+        };
+        /**
+         * NoLoConozcoRespuesta
+         * @description `POST /p/miembros/{miembro_id}/no-lo-conozco` (AC-42.16, AC-42.17). Lo llena T-4.23:
+         *     `avisado` (el primero: avisa al personal y pregunta a los demás), `ya_avisado` (el mismo
+         *     comensal otra vez: nada cambia), `retirado` (el segundo confirma y la persona sale con las
+         *     reglas de AC-31.1 y AC-31.2), `con_el_personal` (el segundo confirma pero responde por algo
+         *     de una comanda: no sale y lo decide el personal). Sobre sí mismo, 409 `SOBRE_TI_MISMO`;
+         *     sobre alguien que ya no está en la mesa o de otra mesa, 404.
+         */
+        NoLoConozcoRespuesta: {
+            /**
+             * Resultado
+             * @enum {string}
+             */
+            resultado: "avisado" | "ya_avisado" | "retirado" | "con_el_personal";
         };
         /**
          * Partida
@@ -4548,6 +4696,11 @@ export interface components {
             mi_orden?: components["schemas"]["MiOrden"] | null;
             /** Comandas */
             comandas?: components["schemas"]["ComandaDeSesion"][];
+            /**
+             * Dudas
+             * @description «<por> no conoce a <sobre>. ¿Lo sacamos?» (AC-42.16), para los demás comensales: confirmar es `POST /p/miembros/{sobre}/no-lo-conozco` del segundo (AC-42.17). Una duda deja de salir cuando `sobre` ya no está en la mesa o el personal la resuelve. Lo llena T-4.23.
+             */
+            dudas?: components["schemas"]["DudaDeLaMesa"][];
         };
         /**
          * SesionPersonal
@@ -4892,7 +5045,10 @@ export interface operations {
     entrar_api_v1_p_sesion_entrar_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Una clave por intento de unirse (I1). Si la respuesta se pierde, repetir el intento con la misma clave devuelve la misma entrada y vuelve a emitir su pase (con `Idempotent-Replay: true`) sin gastar otro lugar de la llave; usa una clave nueva en cada intento nuevo (otras cifras u otra llave). */
+                "Idempotency-Key"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -7008,11 +7164,13 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Successful Response */
-            204: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["NoLoConozcoRespuesta"];
+                };
             };
             /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
             400: {

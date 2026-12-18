@@ -367,7 +367,7 @@ async def recalcular_total(sesion: AsyncSession, orden: OrdenPersonal) -> Decima
 # ---------------------------------------------------------------------------
 
 
-def _es_interbloqueo(error: DBAPIError) -> bool:
+def es_interbloqueo(error: DBAPIError) -> bool:
     for candidato in (error.orig, getattr(error.orig, "__cause__", None)):
         codigo = getattr(candidato, "sqlstate", None) or getattr(candidato, "pgcode", None)
         if codigo == INTERBLOQUEO:
@@ -385,7 +385,7 @@ async def _una_transaccion[T](
             await sesion.commit()
         except DBAPIError as error:
             await sesion.rollback()
-            if intento == 1 and _es_interbloqueo(error):
+            if intento == 1 and es_interbloqueo(error):
                 log.warning("orden: interbloqueo (40P01); se reintenta una vez")
                 continue
             raise
@@ -462,6 +462,65 @@ async def insertar_item(
     await comprobar_tope_del_miembro(sesion, contexto.grupal.id, contexto.miembro.id)
     contexto.grupal.ultima_actividad_en = ahora or _ahora()
     return item
+
+
+@dataclass(frozen=True)
+class Armado:
+    """Un platillo de lo que el teléfono armó antes de unirse (AC-42.6), tal como llegó: la
+    cantidad y la nota se validan aquí, ítem por ítem, para que uno sucio no deje fuera a la
+    persona (M1 de la ronda 1)."""
+
+    platillo_id: UUID
+    cantidad: int = 1
+    notas: str | None = None
+
+
+MAX_ARMADOS = 50  # lo que sube al unirse; lo demás va a `no_subieron`
+
+
+async def subir_lo_armado(
+    sesion: AsyncSession,
+    contexto: Contexto,
+    armados: Sequence[Armado],
+    *,
+    ahora: datetime | None = None,
+) -> list[UUID]:
+    """Sube lo armado a la orden del miembro que se acaba de unir, **dentro de la transacción
+    de la entrada** y sin confirmarla (B1 e I5 de la ronda 1): un solo `commit()` y una sola
+    ráfaga de avisos para la entrada y lo armado, y un fallo de un ítem nunca deshace la entrada
+    ni deja a la persona sin su pase. Cada ítem va en su propio savepoint: lo que no se puede
+    pedir (fuera del menú, agotado, de otro restaurante, cantidad o nota inválidas, el tope del
+    miembro, o un error de la base como un 40P01 o un `statement_timeout`) se deshace solo y su
+    platillo va a la lista que se devuelve, sin detener a los demás. Pasados `MAX_ARMADOS`, el
+    resto tampoco sube."""
+    no_subieron: list[UUID] = []
+    for posicion, armado in enumerate(armados):
+        if posicion >= MAX_ARMADOS:
+            no_subieron.append(armado.platillo_id)
+            continue
+        try:
+            async with sesion.begin_nested():
+                await insertar_item(
+                    sesion,
+                    contexto,
+                    armado.platillo_id,
+                    armado.cantidad,
+                    armado.notas,
+                    ahora=ahora,
+                )
+        except ErrorCarta:
+            no_subieron.append(armado.platillo_id)
+        except DBAPIError as error:
+            # Sin datos del platillo ni de la persona en el registro (regla de `registro`).
+            log.warning("orden: un platillo armado no subió por la base (%s)", type(error).__name__)
+            no_subieron.append(armado.platillo_id)
+    if no_subieron:
+        # Deshacer un savepoint expira lo que se tocó dentro (la sesión y la orden): se relee
+        # aquí, en la transacción, para que nadie lo cargue después sin `await` (regla 21 de
+        # `/pruebas`).
+        await sesion.refresh(contexto.grupal)
+        await sesion.refresh(contexto.miembro)
+    return no_subieron
 
 
 async def agregar(

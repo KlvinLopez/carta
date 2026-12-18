@@ -15,6 +15,7 @@ export const restauranteSemilla: Restaurante = {
   activo: true,
   creado_en: '2026-11-01T12:00:00Z',
   horario: { horario: null, zona_horaria: 'America/Mexico_City', fuera_de_horario: 'pedir_aprobacion' },
+  variante_entrada: 'segura',
 };
 
 type Metodo = keyof ServicioAjustes;

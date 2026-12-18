@@ -209,7 +209,7 @@ async def test_preguntar_cuenta_en_el_limite_de_tasa_del_comensal(
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.ac("AC-33.2")
+@pytest.mark.ac("AC-33.3")
 @pytest.mark.parametrize("que", ["mesa", "restaurante"])
 async def test_con_la_mesa_o_el_restaurante_dados_de_baja_la_solicitud_es_404(
     cliente: AsyncClient, sesion: AsyncSession, luis: dict[str, Any], que: str

@@ -63,6 +63,33 @@ VARIANTES = ("segura", "comoda")
 CUPO_MAXIMO = 12  # `ajuste_restaurante.max_comensales` ≤ 12 (`ck_ajuste_max_comensales`)
 
 
+# S4 de la ronda 1: la mesa de una llave no cambia, y su sesión, una vez atada (al darla con la
+# mesa abierta o al abrirla la primera persona), tampoco. Sin `pg_trigger_depth()`: las FK con
+# `ON DELETE CASCADE` borran la fila, no la cambian.
+SQL_FN_LLAVE_INMUTABLE = """
+CREATE OR REPLACE FUNCTION fn_llave_mesa_inmutable()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = pg_catalog, public
+AS $$
+BEGIN
+    IF NEW.mesa_id IS DISTINCT FROM OLD.mesa_id THEN
+        RAISE EXCEPTION 'la llave no cambia de mesa' USING ERRCODE = 'check_violation';
+    END IF;
+    IF OLD.sesion_id IS NOT NULL AND NEW.sesion_id IS DISTINCT FROM OLD.sesion_id THEN
+        RAISE EXCEPTION 'la llave no cambia de sesión' USING ERRCODE = 'check_violation';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+"""
+SQL_TR_LLAVE_INMUTABLE = (
+    "CREATE TRIGGER tr_llave_mesa_inmutable BEFORE UPDATE OF mesa_id, sesion_id ON llave_mesa "
+    "FOR EACH ROW EXECUTE FUNCTION fn_llave_mesa_inmutable()"
+)
+
+
 def _lista(valores: Sequence[str]) -> str:
     return ", ".join(f"'{v}'" for v in valores)
 
@@ -153,6 +180,8 @@ def upgrade() -> None:
     for nombre, (tabla, columna) in INDICES_TABLAS_VIEJAS.items():
         op.create_index(nombre, tabla, [columna])
 
+    # S4: la sesión de una llave es de **su** mesa (`fk_llave_mesa_sesion_id_mesa_id`).
+    op.create_unique_constraint("uq_sesion_grupal_id_mesa_id", "sesion_grupal", ["id", "mesa_id"])
     op.create_table(
         "llave_mesa",
         sa.Column(
@@ -195,6 +224,12 @@ def upgrade() -> None:
         sa.UniqueConstraint("token_hash", name="uq_llave_mesa_token_hash"),
         _fk("mesa_id", "mesa", accion="CASCADE"),
         _fk("sesion_id", "sesion_grupal", accion="CASCADE"),
+        sa.ForeignKeyConstraint(
+            ["sesion_id", "mesa_id"],
+            ["sesion_grupal.id", "sesion_grupal.mesa_id"],
+            ondelete="CASCADE",
+            name="fk_llave_mesa_sesion_id_mesa_id",
+        ),
         _fk("personal_id", "personal_restaurante", accion="SET NULL"),
         _fk("aparato_id", "aparato_personal", accion="SET NULL"),
         _fk("miembro_id", "miembro_sesion", "sesion_id", accion="SET NULL"),
@@ -246,6 +281,8 @@ def upgrade() -> None:
         "CREATE TRIGGER tr_llave_mesa_restaurante_inmutable BEFORE UPDATE OF restaurante_id "
         "ON llave_mesa FOR EACH ROW EXECUTE FUNCTION fn_restaurante_id_inmutable()"
     )
+    op.execute(SQL_FN_LLAVE_INMUTABLE)
+    op.execute(SQL_TR_LLAVE_INMUTABLE)
 
     op.create_table(
         "entrada_por_red",
@@ -269,8 +306,11 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.drop_table("entrada_por_red")
+    op.execute("DROP TRIGGER tr_llave_mesa_inmutable ON llave_mesa")
+    op.execute("DROP FUNCTION fn_llave_mesa_inmutable()")
     op.execute("DROP TRIGGER tr_llave_mesa_restaurante_inmutable ON llave_mesa")
     op.drop_table("llave_mesa")
+    op.drop_constraint("uq_sesion_grupal_id_mesa_id", "sesion_grupal", type_="unique")
     for nombre, (tabla, _) in INDICES_TABLAS_VIEJAS.items():
         op.drop_index(nombre, table_name=tabla)
     for tabla, restricciones in reversed(EN_TABLAS_VIEJAS.items()):

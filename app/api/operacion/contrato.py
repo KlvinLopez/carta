@@ -157,7 +157,12 @@ CONTRATO_DAR_ENTRADA = RutaDeContrato(
     "post",
     "/mesas/{mesa_id}/dar-entrada",
     "T-4.23",
-    "«Dar entrada»: la llave de la mesa, 3 min, para sus lugares (AC-42.4, AC-42.10, AC-42.18)",
+    "«Dar entrada»: la llave de la mesa, 3 min, para sus lugares (AC-42.4, AC-42.10, AC-42.18). "
+    "Cerrar primero (AC-42.18) lo decide el teléfono con lo que ya trae el piso: con la mesa "
+    "`pagada` ofrece «Mesa limpia»; con `ultima_accion_en` más vieja que "
+    "`ajustes_estatus.cerrar_primero_min`, «Liberar»; dar la entrada a esa misma sesión queda "
+    "como secundaria. Con la cuenta de la mesa cerrada o pagada el servidor responde 409 "
+    "`CERRAR_PRIMERO` (`detalles.estado`) y no da llave",
     cuerpo=DarEntrada,
     respuesta=LlaveDada,
     estado=201,

@@ -162,7 +162,7 @@ describe('B10/B11 · confirmar con 409', () => {
     render(
       <PasoConfirmar
         servicio={sim.servicio}
-        restaurante={{ id: 'r', nombre: 'X', slug: 'x', tema: 'vino', activo: true, creado_en: 'x', horario: { horario: null, zona_horaria: 'America/Mexico_City', fuera_de_horario: 'pedir_aprobacion' } }}
+        restaurante={{ id: 'r', nombre: 'X', slug: 'x', tema: 'vino', activo: true, creado_en: 'x', horario: { horario: null, zona_horaria: 'America/Mexico_City', fuera_de_horario: 'pedir_aprobacion' }, variante_entrada: 'segura' }}
         importacion={{ id: 'i', estado: 'listo', archivo_tipo: 'application/pdf', intentos: 1, creado_en: 'x' }}
         borrador={malo}
         alVolver={() => {}}
@@ -276,7 +276,7 @@ describe('B4 · enlaces del paso Listo', () => {
   });
 
   it('una url_publica con javascript: no es un <a href>, y el slug se codifica', () => {
-    const restaurante = { id: 'r', nombre: 'X', slug: 'a/b?c', tema: 'vino' as const, activo: true, creado_en: 'x', horario: { horario: null, zona_horaria: 'America/Mexico_City', fuera_de_horario: 'pedir_aprobacion' as const } };
+    const restaurante = { id: 'r', nombre: 'X', slug: 'a/b?c', tema: 'vino' as const, activo: true, creado_en: 'x', horario: { horario: null, zona_horaria: 'America/Mexico_City', fuera_de_horario: 'pedir_aprobacion' as const }, variante_entrada: 'segura' as const };
     const mesas = [{ id: 'm', numero: 1, codigo_publico: 'c', url_publica: 'javascript:alert(1)', capacidad: 4, activa: true }];
     render(
       <MemoryRouter>

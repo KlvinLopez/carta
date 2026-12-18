@@ -48,7 +48,8 @@ from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Literal
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, Update, case, func, insert, select, update
+from sqlalchemy import ColumnElement, Update, case, func, insert, select, text, update
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -77,6 +78,9 @@ VIGENCIA_PERSONAL = timedelta(minutes=3)  # [supuesto] Spec 004, AC-42.4
 VIGENCIA_COMENSAL = timedelta(minutes=2)  # [supuesto] Spec 004, AC-42.5
 INTENTOS_CIFRAS = 5  # [supuesto] Spec 004, AC-42.8
 VENTANA_COMODA = timedelta(minutes=20)  # [supuesto] Spec 004, AC-42.13
+# Cuánto después de su vigencia se reconocen las cifras de una llave que ya no vale (I3 de la
+# ronda 1): «Esa entrada ya no vale» en vez de un intento. [supuesto] de la maestra, 04 §11.
+RECIENTE = timedelta(minutes=10)
 LARGO_CIFRAS = 6
 FORMA_CIFRAS = re.compile(r"[0-9]{6}")
 # `secrets.token_urlsafe(32)` (`seguridad.nuevo_secreto`): 43 caracteres base64url.
@@ -255,7 +259,8 @@ async def dar_del_personal(
     cupo: int | None = None,
 ) -> LlaveDada:
     """«Dar entrada» (AC-42.4, AC-42.10): la llave del personal (o del dueño) para la mesa, que
-    sustituye a la anterior del personal en esa mesa. Cupo: los lugares de la mesa
+    sustituye a la anterior del personal en esa mesa. Toma la sesión viva de la mesa (si la hay)
+    `FOR NO KEY UPDATE` antes que nada (I6). Cupo: los lugares de la mesa
     (`mesa.capacidad`) o el que se ajustó antes de enseñarla, acotado al máximo de comensales.
     Mesa de otro restaurante, de baja o restaurante inactivo: 404. Toma la mesa
     `FOR NO KEY UPDATE` (dos «Dar entrada» a la vez dejan una sola vigente; no choca con el
@@ -269,6 +274,22 @@ async def dar_del_personal(
     from app.services import entrada  # importa este módulo: se resuelve al llamar
 
     try:
+        # Orden de candados (I6 de la ronda 1): la sesión viva de la mesa **antes** que la mesa
+        # y la llave, como `entrar` (sesión → llave) y como todo lo que toca una llave y después
+        # su sesión. Con la mesa libre no hay sesión que tomar.
+        viva_id = await sesion.scalar(
+            select(SesionGrupal.id).where(
+                SesionGrupal.mesa_id == mesa_id,
+                SesionGrupal.restaurante_id == restaurante_id,
+                SesionGrupal.estado.in_(servicio_sesion.ESTADOS_VIVOS),
+            )
+        )
+        if viva_id is not None:
+            await sesion.execute(
+                select(SesionGrupal.id)
+                .where(SesionGrupal.id == viva_id)
+                .with_for_update(key_share=True)
+            )
         mesa = await sesion.scalar(
             select(Mesa)
             .join(Restaurante, Restaurante.id == Mesa.restaurante_id)
@@ -292,12 +313,16 @@ async def dar_del_personal(
         )
         tope = min(int(maximo or servicio_sesion.MAX_MIEMBROS), CUPO_MAXIMO_LLAVE)
         cupo_final = max(1, min(cupo if cupo is not None else mesa.capacidad, tope))
-        viva = await sesion.scalar(
-            select(SesionGrupal.id).where(
-                SesionGrupal.mesa_id == mesa.id,
-                SesionGrupal.estado.in_(servicio_sesion.ESTADOS_VIVOS),
+        viva = None
+        if viva_id is not None:
+            # Releída con su candado ya tomado: si se cerró mientras esperaba, la llave no se
+            # ata a una sesión terminada (la abrirá la primera persona que entre).
+            viva = await sesion.scalar(
+                select(SesionGrupal.id).where(
+                    SesionGrupal.id == viva_id,
+                    SesionGrupal.estado.in_(servicio_sesion.ESTADOS_VIVOS),
+                )
             )
-        )
         await sesion.execute(
             _sustituir(LlaveMesa.mesa_id == mesa.id, LlaveMesa.dada_por != "comensal")
         )
@@ -339,7 +364,13 @@ async def dar_del_comensal(sesion: AsyncSession, invitado: Invitado) -> LlaveDad
             raise servicio_sesion.credencial_ajena()
         if miembro.estado in servicio_sesion.ESTADOS_MIEMBRO_SIN_LUGAR:
             raise orden.fuera_de_la_mesa()
-        if grupal.estado not in servicio_sesion.ESTADOS_ABIERTOS:
+        # Sólo quien sigue pidiendo mete a alguien (S2 de la ronda 1): con su cuenta cerrada o
+        # pagada su pase todavía sirve, pero ya no para traer gente desde fuera.
+        if (
+            grupal.estado not in servicio_sesion.ESTADOS_ABIERTOS
+            or miembro.estado not in orden.ESTADOS_MIEMBRO_PIDE
+            or miembro.cuenta_cerrada_en is not None
+        ):
             raise orden.cuenta_cerrada()
         if grupal.entrada_cerrada:
             raise entrada_cerrada()
@@ -373,6 +404,35 @@ def _con_lugar() -> ColumnElement[bool]:
     return LlaveMesa.entradas_cifras + LlaveMesa.entradas_qr < LlaveMesa.cupo
 
 
+async def de_token(sesion: AsyncSession, token: str) -> LlaveMesa | None:
+    """La llave del QR **en cualquier estado** (vigente, vencida, sustituida o sin lugares), sin
+    candado, o `None` si el secreto no tiene su forma o no es de ninguna llave. Sirve para saber
+    a qué mesa apunta antes de decidir si vale: quien ya está dentro reanuda aunque su llave ya no
+    valga (lectura 4), y la repetición de un intento la busca por su llave (`Idempotency-Key`)."""
+    if not FORMA_TOKEN.fullmatch(token):
+        return None
+    return await sesion.scalar(select(LlaveMesa).where(LlaveMesa.token_hash == hash_secreto(token)))
+
+
+async def reciente_por_cifras(sesion: AsyncSession, mesa: Mesa, cifras: str) -> LlaveMesa | None:
+    """La llave de **esta** mesa con esas cifras dada en los últimos `RECIENTE` minutos, en
+    cualquier estado y sin candado (la más nueva si hubiera dos). Para la repetición de un
+    intento y para reconocer las cifras de una llave que ya no vale (I3)."""
+    normales = normalizar_cifras(cifras)
+    if normales is None:
+        return None
+    return await sesion.scalar(
+        select(LlaveMesa)
+        .where(
+            LlaveMesa.mesa_id == mesa.id,
+            LlaveMesa.cifras_hash == hash_cifras(mesa.id, normales),
+            LlaveMesa.creada_en > func.clock_timestamp() - (VIGENCIA_PERSONAL + RECIENTE),
+        )
+        .order_by(LlaveMesa.creada_en.desc(), LlaveMesa.id)
+        .limit(1)
+    )
+
+
 async def por_token(sesion: AsyncSession, token: str) -> LlaveMesa:
     """La llave vigente del QR, sin candado; si no, `LLAVE_VENCIDA` (también un secreto sin su
     forma o que no existe: no se distingue de una vencida)."""
@@ -392,10 +452,18 @@ async def por_token(sesion: AsyncSession, token: str) -> LlaveMesa:
 
 
 async def por_cifras(sesion: AsyncSession, mesa: Mesa, cifras: str) -> LlaveMesa:
-    """La llave vigente de **esta** mesa con esas cifras, sin candado. Si ninguna las tiene
-    (o sus cifras se apagaron, o no le quedan lugares), cuenta un intento en cada llave vigente
-    de la mesa, apaga las cifras de la que llega a `INTENTOS_CIFRAS`, **confirma** y responde
-    `CODIGO_INCORRECTO` (AC-42.8). Nadie recibe aviso: sólo cambian las filas de las llaves."""
+    """La llave vigente de **esta** mesa con esas cifras, sin candado.
+
+    - Unas cifras que son las de una llave de esta mesa que ya no vale (sustituida, vencida o
+      sin lugares) y se dio en los últimos `RECIENTE` minutos responden `LLAVE_VENCIDA` y **no
+      cuentan como intento** (I3 de la ronda 1, dentro de AC-42.9): el mesero que toca «Dar
+      entrada» dos veces no deja la llave nueva apagada por quienes teclean la primera. Las de
+      una llave vigente con las cifras ya apagadas siguen siendo `CODIGO_INCORRECTO`: apagar no
+      avisa a nadie (AC-42.8).
+    - Si no, cuenta un intento en cada llave vigente de la mesa, apaga las cifras de la que
+      llega a `INTENTOS_CIFRAS`, **confirma** y responde `CODIGO_INCORRECTO` (AC-42.8). Nadie
+      recibe aviso: sólo cambian las filas de las llaves. Las filas se bloquean en orden de id
+      (dos intentos a la vez no se interbloquean) con un reintento ante 40P01."""
     normales = normalizar_cifras(cifras)
     fila = None
     if normales is not None:
@@ -409,22 +477,47 @@ async def por_cifras(sesion: AsyncSession, mesa: Mesa, cifras: str) -> LlaveMesa
         )
     if fila is not None:
         return fila
-    await sesion.execute(
-        update(LlaveMesa)
-        .where(*_vigentes_de_la_mesa(mesa.id), LlaveMesa.cifras_apagadas_en.is_(None))
-        .values(
-            intentos=LlaveMesa.intentos + 1,
-            cifras_apagadas_en=case(
-                (
-                    LlaveMesa.intentos + 1 >= INTENTOS_CIFRAS,
-                    func.greatest(func.clock_timestamp(), LlaveMesa.creada_en),
-                ),
-                else_=None,
-            ),
-        )
-        .execution_options(synchronize_session=False)
-    )
-    await sesion.commit()
+    if normales is not None:
+        vieja = await reciente_por_cifras(sesion, mesa, normales)
+        if vieja is not None and vieja.cifras_apagadas_en is None:
+            raise llave_vencida()
+    for intento in (1, 2):
+        try:
+            # S5 de la ronda 1: sin esperar al disco al confirmar, el fallo con llaves en curso
+            # tarda lo mismo que sin ninguna (si no, el `fsync` delataba una llave vigente).
+            # Perder el último intento si la base cae justo después es aceptable.
+            await sesion.execute(text("SET LOCAL synchronous_commit = off"))
+            ids = (
+                await sesion.scalars(
+                    select(LlaveMesa.id)
+                    .where(*_vigentes_de_la_mesa(mesa.id), LlaveMesa.cifras_apagadas_en.is_(None))
+                    .order_by(LlaveMesa.id)
+                    .with_for_update()
+                )
+            ).all()
+            if ids:
+                await sesion.execute(
+                    update(LlaveMesa)
+                    .where(LlaveMesa.id.in_(ids))
+                    .values(
+                        intentos=LlaveMesa.intentos + 1,
+                        cifras_apagadas_en=case(
+                            (
+                                LlaveMesa.intentos + 1 >= INTENTOS_CIFRAS,
+                                func.greatest(func.clock_timestamp(), LlaveMesa.creada_en),
+                            ),
+                            else_=None,
+                        ),
+                    )
+                    .execution_options(synchronize_session=False)
+                )
+            await sesion.commit()
+        except DBAPIError as error:
+            await sesion.rollback()
+            if intento == 1 and orden.es_interbloqueo(error):
+                continue
+            raise
+        break
     raise codigo_incorrecto()
 
 
@@ -461,7 +554,8 @@ async def dador_vigente(
       aparato desde el que la dio sigue autorizado (Spec 003): una credencial entregada por
       pertenencia compara la hora de su revocación, como el código de mesa de T-4.16;
     - el dueño sigue siendo propietario activo (`permisos.ROLES_DUENO`);
-    - el comensal sigue en la mesa de la sesión viva y la entrada no está cerrada (lectura 8)."""
+    - el comensal sigue pidiendo en la mesa de la sesión viva (no cerró su cuenta: S2) y la
+      entrada no está cerrada (lectura 8)."""
     if llave.dada_por == "personal":
         if llave.personal_id is None:
             return False
@@ -494,7 +588,8 @@ async def dador_vigente(
         select(MiembroSesion.id).where(
             MiembroSesion.id == llave.miembro_id,
             MiembroSesion.sesion_id == grupal.id,
-            MiembroSesion.estado.not_in(servicio_sesion.ESTADOS_MIEMBRO_SIN_LUGAR),
+            MiembroSesion.estado.in_(orden.ESTADOS_MIEMBRO_PIDE),
+            MiembroSesion.cuenta_cerrada_en.is_(None),
         )
     )
     return dador is not None
