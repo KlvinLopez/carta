@@ -53,7 +53,7 @@ El restaurante no debe: intentar acceder a datos de otros restaurantes; eludir l
 
 ## A7. Disponibilidad y soporte
 
-El servicio se presta **tal cual está («as is») durante el piloto**, sin garantía de continuidad. El objetivo interno es una disponibilidad de **99.5 % en horario de servicio (12:00 a 00:00)** (fuente: [02 §10.2](../plan/02_Arquitectura_v1.md)); es un **objetivo, no una promesa contractual**. **[Hueco, pregunta: si se ofrece o no un compromiso con consecuencia.]** Soporte por `[CORREO DE CONTACTO]`. Carta puede hacer mantenimiento y avisará cuando razonablemente pueda.
+El servicio se presta **tal cual está («as is») durante el piloto**, sin garantía de continuidad. El objetivo interno es una disponibilidad de **99.5 % en horario de servicio (12:00 a 00:00)** (fuente: [02 §10.2](../plan/02_Arquitectura_v1.md), tabla de objetivos, fila «Disponibilidad en horario de servicio (12:00–00:00) ≥ 99.5 %», medida con UptimeRobot); es un **objetivo, no una promesa contractual**. **[Hueco, pregunta: si se ofrece o no un compromiso con consecuencia.]** Soporte por `[CORREO DE CONTACTO]`. Carta puede hacer mantenimiento y avisará cuando razonablemente pueda.
 
 **El restaurante debe tener un plan alterno:** si el servicio falla, el restaurante sigue atendiendo en papel o de palabra. Carta recomienda no depender de la aplicación como único medio de comandas durante el piloto. (Regla de diseño: ninguna comanda confirmada se pierde, pero eso no es una garantía contractual de disponibilidad.)
 
@@ -65,7 +65,7 @@ El piloto es **sin costo** `[CONFIRMAR]`. La v1 no tiene planes ni cobro (CLAUDE
 
 1. El restaurante puede salir en cualquier momento con **`[15]` días de aviso** por `[CORREO DE CONTACTO]` (cifra heredada de [08 §6](../mvp/08_Security_Compliance.md); supuesto por confirmar).
 2. Carta puede terminar el servicio por incumplimiento o por cierre del producto, con **`[30]` días de aviso** salvo riesgo grave.
-3. **Qué pasa con los datos.** Hoy el repositorio **no** permite borrar físicamente a un restaurante: la baja es lógica (`activo = false`, regla dura 9), la base conserva el historial 24 meses y los respaldos 30 días. [`08_Security_Compliance.md`](../mvp/08_Security_Compliance.md) §6, punto 5 prometía «exportar y eliminar en 30 días»; **esa promesa contradice la regla dura 9 y todavía no está construida** (baja con botón y borrado: tarjeta E2 del registro de decisiones; ver pregunta 4). **Estos términos no prometen el borrado en 30 días hasta que exista.** El texto vigente de este apartado depende de lo que decida el abogado y de lo que se construya.
+3. **Qué pasa con los datos.** Hoy el repositorio **no** permite borrar físicamente a un restaurante: la baja es lógica (`activo = false`, regla dura 9), la base conserva el historial 24 meses (**sin código de purga al 18 de diciembre de 2026**: hoy nada lo borra) y los respaldos 30 días. [`08_Security_Compliance.md`](../mvp/08_Security_Compliance.md) §6, punto 5 prometía «exportar y eliminar en 30 días»; **esa promesa contradice la regla dura 9 y todavía no está construida** (baja con botón y borrado: tarjeta E2 del registro de decisiones; ver pregunta 4). **Estos términos no prometen el borrado en 30 días hasta que exista.** El texto vigente de este apartado depende de lo que decida el abogado y de lo que se construya.
 
 ## A10. Responsabilidad
 

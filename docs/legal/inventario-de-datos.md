@@ -50,17 +50,33 @@ Fuente: CLAUDE.md («Qué es Carta v1» y «Arquitectura en 10 líneas»); [ADR-
 | **Marcas del ciclo** (cuándo cerró su cuenta, cuándo avisó «ya pagué», cuándo se validó su pago, y qué persona del personal lo hizo) | `miembro_sesion.*_en`, `marca_ciclo` | Llevar la mesa de punta a punta y poder explicar qué pasó | Igual que la sesión | `app/db/models.py`; `app/services/marcas.py` |
 | **Llamadas al mesero** (hora y mesa; sin texto libre) | `llamada_mesero` | Atender la solicitud | Sin regla escrita en 03 §7 **[supuesto: igual que la sesión]** | `app/db/models.py` |
 | **Llave de idempotencia** (SHA-256 de la cabecera que manda el teléfono, más la respuesta guardada) | `clave_idempotencia` | Que repetir un envío no duplique una orden | 24 h, purga horaria | [03 §2.3 y §7](../plan/03_Datos_v1.md) |
-| **Eventos de analítica** (escaneo, vista de menú, vista de platillo, búsqueda, filtro; **sin** el término buscado ni los filtros elegidos) | `evento_analitica` | Medir uso del piloto (US-24) | 13 meses, con agregación diaria y purga ([03 §7](../plan/03_Datos_v1.md)); la purga **no tiene código todavía** [supuesto: verificar] | `app/services/analitica.py`; `app/schemas/eventos.py` |
+| **Eventos de analítica** (escaneo, vista de menú, vista de platillo, búsqueda, filtro; **sin** el término buscado ni los filtros elegidos). **Cada fila lleva también** `mesa_id`, `sesion_id`, `miembro_id`, `platillo_id` y `propiedades` (JSON; lo que cabe ahí lo fija `app/schemas/eventos.py`: sólo cuatro tipos, sin texto libre). **Con `miembro_id` el evento queda ligado al miembro y, por él, a su alias** (`miembro_sesion`); al borrar un miembro la llave pasa a `NULL` | `evento_analitica` | Medir uso del piloto (US-24) | 13 meses, con agregación diaria y purga ([03 §7](../plan/03_Datos_v1.md)); **sin código de purga al 18 de diciembre de 2026** (no hay ningún `delete` de analítica en `app/`; el único borrado físico del repositorio es `scripts/seed.py`) | `app/services/analitica.py`; `app/schemas/eventos.py` |
 | **Huella de IP** (`ip_hash`: HMAC-SHA256 de la IP con una sal que cambia cada día UTC y se deriva de `SECRET_KEY`) | `evento_analitica.ip_hash` | Contar escaneos únicos sin guardar la IP | 13 meses (la fila) | `app/services/analitica.py` (`sal_del_dia`, `hash_ip`) |
 | **Familia de navegador** (valor de una lista cerrada de 15; nunca el *user agent* completo) | `evento_analitica.user_agent_fam` | Saber qué navegadores usan | 13 meses | `app/services/analitica.py` (`FAMILIAS`) |
-| **Cookies** (todas del propio sitio, `HttpOnly`, `Secure`) | navegador | Ver §3.3 | 24 h sin usarse el pase de invitado (se renueva al usarlo); la cookie vive 7 días | `app/core/seguridad.py`; ADR-017 punto 4 |
+| **Cookies** (siete; todas del propio sitio, `HttpOnly`, `Secure`) | navegador | Cookie por cookie, con su duración, `Path` y `SameSite`: tabla de §3.3 | Ver §3.3 | `app/core/seguridad.py`; ADR-017 punto 4 |
 
 ### 3.2 Lo que **sí** puede llegar al servidor sin que Carta lo pida
 
 - **Notas para la cocina y alias en texto libre.** El comensal puede escribir «alérgico a las nueces» o su nombre completo. Carta no pide ese dato ni lo busca, pero **queda guardado** 24 meses junto con la orden y lo ve el personal. Es el hueco más claro entre «Carta no guarda datos sensibles» y lo que el código permite. **Pregunta 8** del documento de preguntas.
 - **Orden de un comensal que se queda sin nombre real**: si el alias es «Comensal 3», el dato sigue siendo una persona identificable **para el restaurante** (la ve en la mesa) aunque no lo sea para Carta. Ver pregunta 2 (roles).
 
-### 3.3 Lo que se guarda **sólo en el teléfono** del comensal
+### 3.3 Cookies que pone Carta
+
+Todas las pone `app/core/seguridad.py` con `Secure` y `HttpOnly`, y son del propio sitio. Ninguna es de publicidad ni de terceros.
+
+| Cookie | La recibe | Duración (`max_age`) | `Path` | `SameSite` | Para qué |
+|---|---|---|---|---|---|
+| `carta_invitado` | Comensal | 24 h sin usarse + 5 min de margen del pase, más 7 días para que `entrar` lea un pase caducado (`CONSERVAR_PASE_CADUCADO`); se renueva al usarla | `/api/v1/p` | `Lax` | Pase JWT del comensal: su lugar en la mesa |
+| `carta_solicitud` | Comensal que pide entrar | Lo que queda de la solicitud (10 min) | `/api/v1/p` | `Lax` | Seguir su solicitud de entrada (sólo ids) |
+| `carta_espera` | Comensal que escanea una mesa por limpiar | Lo que queda de la espera (10 min) | `/api/v1/p` | `Lax` | Esperar a que la mesa se libere (sin nada en la base) |
+| `carta_personal` | Mesero o capitán | 12 h | `/api/v1/op` | `Lax` | Sesión de la persona tras el PIN |
+| `carta_aparato` | Aparato del personal autorizado | 400 días en el navegador; el servidor la vence a los 3 días sin uso | `/api/v1/op` | `Strict` | Credencial opaca del aparato (la base guarda su SHA-256) |
+| `carta_aparato_codigo` | Aparato que pide autorización | 20 min | `/api/v1/op` | `Strict` | Espera del código de un solo uso |
+| `carta_linea_panel` | Operador (dueño) | 30 min | `/api/v1/admin/eventos/<id del restaurante>` | `Strict` | Pase de la línea de avisos del panel |
+
+(Valores de `RUTA_COOKIE_*`, `VIDA_COOKIE_*`, `VIGENCIA_PERSONAL`, `VIDA_PASE_LINEA` y `samesite=` del archivo, leídos el 18 de diciembre de 2026.) `carta_renovar_invitado` que aparece en el código **no es una cookie**: es una marca interna de la petición (`app/core/seguridad.py`, `_RENOVAR`).
+
+### 3.4 Lo que se guarda **sólo en el teléfono** del comensal
 
 | Dato | Clave en `localStorage` | Contenido | Fuente |
 |---|---|---|---|
@@ -68,11 +84,11 @@ Fuente: CLAUDE.md («Qué es Carta v1» y «Arquitectura en 10 líneas»); [ADR-
 | Propina por defecto | `carta:propina:v1` | Porcentaje elegido | `frontend/src/comensal/` |
 | Espejo de la sesión | `carta:invitado:v1` | Ids opacos; sin alias ni código de mesa | `frontend/src/comensal/entrada/` |
 | Orden en armado | `carta:orden:v1:<sesión>` | Lo que arma, 12 h de caducidad | `frontend/src/comensal/orden/` |
-| Marca de recarga | `carta:recargado:…` | Control interno | `frontend/src/comensal/` |
+| Marca de recarga | `carta:recargado:…` (en `sessionStorage`, no en `localStorage`) | Recargar una sola vez por URL | `frontend/src/recarga.ts` |
 
 Además, el *service worker* guarda una copia del **menú público** del restaurante (12 h, 20 menús como máximo; sin el código de mesa en ninguna clave) para que funcione sin red (`frontend/src/sw.ts`, ADR-016).
 
-### 3.4 Lo que **no** se guarda del comensal (regla dura 10)
+### 3.5 Lo que **no** se guarda del comensal (regla dura 10)
 
 Nombre real obligatorio, correo, teléfono, cuenta, perfil, historial entre visitas o entre restaurantes, filtros de alérgenos, el término que buscó, qué filtros usó, IP en claro, *user agent* completo, identificadores publicitarios, ubicación, datos de pago (Carta no cobra), dirección ni edad. El comensal **no tiene cuenta** (CLAUDE.md, «Qué NO construir»). Un comensal que vuelve en otra visita **no se reconoce**: el pase caduca a las 24 h sin usarse y no hay historial del comensal.
 
@@ -92,7 +108,7 @@ Nombre real obligatorio, correo, teléfono, cuenta, perfil, historial entre visi
 | **Intentos fallidos y bloqueo** | `intentos_fallidos`, `bloqueado_hasta` | Frenar a quien adivina PINs | Igual | `app/db/models.py`; T-3.4 |
 | **Último acceso** | `ultimo_acceso_en` | Control del dueño | Igual | `app/db/models.py` |
 | **Marcas de su actividad** (qué comanda atendió o sirvió, qué cuenta cerró o validó, qué propina anotó) | `comanda.atendida_por_personal_id`, `marca_ciclo.autor_personal_id`, `miembro_sesion.*_por_personal_id` | Saber qué pasó en la mesa; anotar la propina a quien valida | Igual que el historial de sesiones (24 meses) | `app/db/models.py`; US-37 |
-| **Cookie de persona** (`carta_personal`, 12 h) y **cookie de aparato** (`carta_aparato`, opaca; la base guarda sólo su SHA-256) | navegador / `aparato_personal.secreto_hash` | Autenticación | 12 h la persona; el aparato vence a los 3 días sin uso | ADR-019; `app/core/seguridad.py` |
+| **Cookie de persona** (`carta_personal`) y **cookie de aparato** (`carta_aparato`, opaca; la base guarda sólo su SHA-256); ver §3.3 | navegador / `aparato_personal.secreto_hash` | Autenticación | 12 h la persona; el aparato vence a los 3 días sin uso | ADR-019; `app/core/seguridad.py` |
 | **Aparato autorizado**: nombre que le pone el dueño, hora de autorización, último uso, última persona que lo usó | `aparato_personal` | Que el dueño sepa qué aparatos operan su piso | Sin purga: la baja conserva el registro (regla dura 9; [03 §7](../plan/03_Datos_v1.md)) | `app/db/models.py`; ADR-019 |
 | **Código de aparato** (hash del código, hash de la IP con sal diaria) | `codigo_aparato` | Autorizar un aparato nuevo | 1 día tras vencer su plazo de 10 min [supuesto de [03 §7](../plan/03_Datos_v1.md)] | `app/services/aparatos.py` |
 
@@ -110,11 +126,24 @@ Nombre real obligatorio, correo, teléfono, cuenta, perfil, historial entre visi
 
 ### 4.3 Dónde está el correo del operador
 
-Firebase Authentication (Google) guarda el correo y los datos de inicio de sesión. **En la tabla `usuario` de Carta no hay columna de correo** (`app/db/models.py`). Lo que sí se verifica es el ID token (`app/core/firebase.py`, sin SDK). **[supuesto]** que Carta no copia el correo en ningún otro lugar: confirmar al revisar `app/core/firebase.py` y los registros con el abogado y con quien opere la cuenta de Firebase.
+Firebase Authentication (Google) guarda el correo y los datos de inicio de sesión. **En la tabla `usuario` de Carta no hay columna de correo** (`app/db/models.py`). Lo que sí se verifica es el ID token (`app/core/firebase.py`, sin SDK). **Verificado:** `app/core/firebase.py` devuelve al resto de la API sólo lo que usa («sin correo ni foto en el servidor»); Carta no guarda el correo del operador (hueco H5 cerrado).
+
+### 4.3 bis Lo que el panel del operador guarda en su navegador
+
+Fuente: `frontend/src/admin/almacen.ts` y `frontend/src/admin/acceso/proveedor.ts`. El token propio de la API nunca se guarda: vive en memoria.
+
+| Dónde | Clave | Contenido | Duración |
+|---|---|---|---|
+| `sessionStorage` | `carta.acceso.correo` | **El correo del operador**, mientras completa el enlace por correo | Hasta 15 min (y al cerrar la pestaña) |
+| `localStorage` | `carta.admin.restaurante` | Restaurante elegido en el panel | Hasta cerrar sesión |
+| `sessionStorage` | `carta.alta.progreso` | Avance del asistente de alta (ids y paso; nunca el PIN ni el borrador) | Hasta cerrar la pestaña o la sesión |
+| IndexedDB | (la de Firebase) | **Sesión de Firebase** del operador | La que fije Firebase |
+
+El correo **no llega al servidor de Carta** (`app/core/firebase.py`: «sin correo ni foto en el servidor»), pero sí pasa por el navegador del operador y por Firebase.
 
 ### 4.4 Datos del restaurante
 
-Nombre, `slug`, dirección, teléfono, correo del negocio, logo, tema, horario y zona horaria (`restaurante`); carta (`categoria_menu`, `platillo`: nombres, descripciones, precios, fotos, alérgenos que declara el restaurante); mesas (`mesa`, `codigo_publico` de 128 bits). Son datos de la persona moral o física que contrata; **si el restaurante es una persona física, sus datos de contacto son datos personales**. Fuente: `app/db/models.py`; [03 §1–§3](../plan/03_Datos_v1.md). El menú, las fotos y los demás contenidos son **del restaurante** ([08 §6](../mvp/08_Security_Compliance.md), punto 1, escrito en agosto; verificar que siga vigente).
+Nombre, `slug`, dirección, teléfono, correo del negocio, logo, tema, horario y zona horaria (`restaurante`); carta (`categoria_menu`, `platillo`: nombres, descripciones, precios, fotos, alérgenos que declara el restaurante); mesas (`mesa`, `codigo_publico` de 128 bits). Son datos de la persona moral o física que contrata (más configuración que no es dato de una persona: `usuario.plan`, `ajuste_restaurante`, `permiso_rol`, y de `importacion_menu` los campos `resultado`, `archivo_url` y `error_mensaje`); **si el restaurante es una persona física, sus datos de contacto son datos personales**. Fuente: `app/db/models.py`; [03 §1–§3](../plan/03_Datos_v1.md). El menú, las fotos y los demás contenidos son **del restaurante** ([08 §6](../mvp/08_Security_Compliance.md), punto 1, escrito en agosto; verificar que siga vigente).
 
 ---
 
@@ -142,7 +171,7 @@ Nombre, `slug`, dirección, teléfono, correo del negocio, logo, tema, horario y
 | **Registros del borde (Cloudflare)** con IP | IP, ruta, país, etc. | **30 días** según [02 §12](../plan/02_Arquitectura_v1.md) **[supuesto]**: confirmar en el panel real; ver 04 T-4.5 («IPs en registros 30 días») | 02 §12; 04 §8 T-4.5 |
 | **Respaldos de la base** (`pg_dump` cifrado con `age`) | **Copia completa**, incluidos alias, notas y orden | **30 días** (ciclo de vida del bucket) | [03 §7](../plan/03_Datos_v1.md); [05 §4](../plan/05_Operacion.md) |
 | **Fotos originales** | Fotos de platillos | Vida del platillo + 6 meses | 03 §7 |
-| **PDF original y fila de importación** | La carta del restaurante | 90 días tras confirmar | 03 §7 (**sin código de purga** [supuesto: verificar con `app/services/importaciones.py`]) |
+| **PDF original y fila de importación** | La carta del restaurante | 90 días tras confirmar | 03 §7 (**sin código de purga al 18 de diciembre de 2026**: no hay ningún `delete` de importaciones en `app/`) |
 | **Historial de mesas, órdenes y comandas** | Ver §3.1 | **24 meses** (v1). El plan gratuito, cuando exista, 30 días (ADR-020); la v1 no tiene planes | 03 §7; ADR-020 |
 | **Analítica** | Ver §3.1 | 13 meses | 03 §7 |
 
@@ -178,9 +207,9 @@ Nombre, `slug`, dirección, teléfono, correo del negocio, logo, tema, horario y
 |---|---|---|
 | H1 | Región y país de los servidores de Railway y del bucket de R2 | Panel de Railway y de Cloudflare (Calvin) |
 | H2 | Retención real de los registros de Railway y de los registros con IP de Cloudflare (¿30 días?) | Documentación del plan contratado y el panel; anotar plan y fecha |
-| H3 | Si Sentry está activo en staging o producción y qué envía | `scripts/railway.py` (variables no secretas) y búsqueda de `sentry_sdk.init` en `app/` |
+| H3 | Sentry: **no hay `sentry_sdk.init` en `app/`** y `deploy/railway/README.md` dice que `SENTRY_DSN` «no se crea todavía». Falta confirmar que sigue sin activarse y, si se activa, qué envía | `scripts/railway.py` (variables no secretas) y `deploy/railway/README.md` |
 | H4 | Si Anthropic retiene el PDF y por cuánto tiempo, según el contrato de API vigente | Términos de la API y del acuerdo de datos de Anthropic (fuente primaria y fecha) |
-| H5 | Si el correo del operador se copia fuera de Firebase | Revisión de `app/core/firebase.py` y `app/services/` |
+| H5 | ~~Si el correo del operador se copia fuera de Firebase~~ **Cerrado:** el servidor no lo guarda (`app/core/firebase.py`); sigue pasando por el navegador (§4.3 bis) | — |
 | H6 | Retención de `llamada_mesero` y de `marca_ciclo` | Decisión de Calvin; hoy 03 §7 no las lista |
 | H7 | Que existan los códigos de purga (historial, analítica, PDF) | Tarea de purga (hoy «todavía sin código», 03 §7) |
 | H8 | Responsable legal de Carta (persona física o moral, domicilio, correo ARCO) | Calvin; no va en este repositorio |

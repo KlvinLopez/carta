@@ -98,11 +98,12 @@ Nombre, dirección, teléfono, correo, logo, horario, carta (platillos, precios,
 
 | Dato | Plazo | Fuente |
 |---|---|---|
-| Sesiones, órdenes, comandas (apodo, notas, propina) | 24 meses desde el fin de la sesión o su última acción | [03 §7](../plan/03_Datos_v1.md); [ADR-020](../mvp/adr/ADR-020-historial-del-plan-gratuito.md) |
-| Analítica | 13 meses | 03 §7 |
-| Llaves de idempotencia | 24 h | 03 §7 |
-| Solicitudes de entrada a la mesa | 24 h tras vencer | 03 §7 |
-| Respaldos de la base | 30 días | 03 §7 |
+| Sesiones, órdenes, comandas (apodo, notas, propina) | 24 meses desde el fin de la sesión o su última acción. **Sin código de purga al 18 de diciembre de 2026** | [03 §7](../plan/03_Datos_v1.md); [ADR-020](../mvp/adr/ADR-020-historial-del-plan-gratuito.md) |
+| Analítica (cada evento queda ligado a la mesa, la sesión y el miembro, y por éste a su apodo) | 13 meses. **Sin código de purga al 18 de diciembre de 2026** | 03 §7 |
+| Llaves de idempotencia | 24 h (purga horaria, según 03 §7) | 03 §7 |
+| Solicitudes de entrada a la mesa | 24 h tras vencer (purga periódica, según 03 §7) | 03 §7 |
+| Respaldos de la base | 30 días (ciclo de vida del bucket, según 03 §7) | 03 §7 |
+| PDF de la carta y su importación | 90 días tras confirmar. **Sin código de purga al 18 de diciembre de 2026** | 03 §7 |
 | Registros del borde con IP | **[30 días: por confirmar]** | [02 §12](../plan/02_Arquitectura_v1.md) |
 | Registros del personal y operadores | Mientras exista la cuenta; la baja es lógica | 03 §7; regla dura 9 |
 
@@ -127,24 +128,24 @@ No vendemos ni compartimos datos con fines publicitarios.
 
 ## 6. Seguridad (art. 18)
 
-Comunicación cifrada (HTTPS), cookies `HttpOnly` y `Secure`, PIN guardado como hash Argon2id, aislamiento de los datos de cada restaurante, aparatos del personal autorizados por el dueño, límites de uso, respaldos cifrados, y sin secretos en el repositorio. En caso de una vulneración que afecte de forma significativa los derechos patrimoniales o morales de las personas, **se les informará de forma inmediata** (art. 19). Fuente: [02 §12](../plan/02_Arquitectura_v1.md), [05 §6](../plan/05_Operacion.md), [`08_Security_Compliance.md`](../mvp/08_Security_Compliance.md) (§8, procedimiento de incidentes).
+Comunicación cifrada (HTTPS), cookies `HttpOnly` y `Secure`, PIN guardado como hash Argon2id, aislamiento de los datos de cada restaurante (`tests/integration/test_aislamiento.py`), aparatos del personal autorizados por el dueño ([ADR-019](../mvp/adr/ADR-019-aparatos-del-personal.md)), límites de uso (`app/api/publico/limites.py`, `app/api/admin/limites.py`), respaldos cifrados ([05 §4](../plan/05_Operacion.md)), y sin secretos en el repositorio. En caso de una vulneración que afecte de forma significativa los derechos patrimoniales o morales de las personas, **se les informará de forma inmediata** (art. 19). Fuente: [02 §12](../plan/02_Arquitectura_v1.md), [05 §6](../plan/05_Operacion.md), [`08_Security_Compliance.md`](../mvp/08_Security_Compliance.md) (§8, procedimiento de incidentes).
 
 ## 7. Opciones para limitar el uso o divulgación (art. 15, fr. IV)
 
 - No hay que registrarse para usar el menú.
 - Tus filtros de alérgenos nunca salen de tu teléfono.
-- Puedes cambiar o borrar tu apodo en la mesa, y salir de la mesa.
+- Puedes cambiar tu apodo en la mesa (por otro apodo válido; no se puede dejar vacío) y salir de la mesa.
 - Puedes pedir oposición escribiendo a `[CORREO DE CONTACTO]`.
 
 **[Hueco]** No hay hoy un mecanismo técnico para que el comensal pida que su apodo y sus notas se supriman del historial: no tiene cuenta ni forma de identificarse ante Carta. Ver sección 9 y pregunta 5.
 
 ## 8. Cookies y tecnologías similares
 
-Sólo cookies del propio sitio, necesarias para el funcionamiento: `carta_invitado` (identifica tu lugar en la mesa; 24 h sin usarse), `carta_solicitud` y `carta_espera` (esperar a entrar a la mesa), `carta_renovar_invitado`; y, sólo para el personal y los operadores, `carta_personal`, `carta_aparato`, `carta_aparato_codigo` y `carta_linea_panel`. El teléfono guarda además preferencias locales (filtros, propina por defecto, borrador de orden) y una copia del menú para verlo sin red. **No hay cookies de publicidad, de analítica de terceros ni píxeles.** **[Pregunta 7: si un aviso de cookies hace falta.]**
+Sólo cookies del propio sitio, necesarias para el funcionamiento: `carta_invitado` (identifica tu lugar en la mesa; 24 h sin usarse), `carta_solicitud` y `carta_espera` (esperar a entrar a la mesa); y, sólo para el personal y los operadores, `carta_personal`, `carta_aparato`, `carta_aparato_codigo` y `carta_linea_panel`. El teléfono guarda además preferencias locales (filtros, propina por defecto, borrador de orden) y una copia del menú para verlo sin red. La duración, la ruta y el `SameSite` de cada una están en [`inventario-de-datos.md` §3.3](inventario-de-datos.md). Todas son `HttpOnly` y `Secure`. **No hay cookies de publicidad, de analítica de terceros ni píxeles.** **[Pregunta 7: si un aviso de cookies hace falta.]**
 
 ## 9. Derechos ARCO y revocación (art. 15, fr. V; arts. 21 a 34)
 
-Quien tenga datos personales en Carta puede ejercer sus derechos de **acceso, rectificación, cancelación y oposición**, y revocar su consentimiento, escribiendo a **`[CORREO DE CONTACTO]`** con lo que pide el art. 28: su nombre y un medio para recibir notificaciones, los documentos que acrediten su identidad (o la de su representante), la descripción clara y precisa de los datos (salvo en el acceso), el derecho que quiere ejercer y cualquier elemento que ayude a localizar los datos. El ejercicio es **gratuito** (art. 34). Carta responde en un máximo de **veinte días**, y si procede, lo hace efectivo dentro de los quince días siguientes; el plazo puede ampliarse una sola vez por un periodo igual (art. 31; los días son hábiles, art. 2, fr. VIII).
+Quien tenga datos personales en Carta puede ejercer sus derechos de **acceso, rectificación, cancelación y oposición**, y revocar su consentimiento, escribiendo a **`[CORREO DE CONTACTO]`** con lo que pide el art. 28: su nombre y un medio para recibir notificaciones, los documentos que acrediten su identidad (o la de su representante), la descripción clara y precisa de los datos (salvo en el acceso), el derecho que quiere ejercer y cualquier elemento que ayude a localizar los datos. El ejercicio es **gratuito** (art. 34). Carta responde en un máximo de **veinte días** (compromiso **sin proceso detrás todavía**, huecos A1 y A6), y si procede, lo hace efectivo dentro de los quince días siguientes; el plazo puede ampliarse una sola vez por un periodo igual (art. 31; los días son hábiles, art. 2, fr. VIII).
 
 > **El problema del comensal anónimo [pregunta 5].** Carta no sabe quién es el comensal: sólo tiene un apodo, una cookie y la orden de una mesa y una hora. Para acreditar «su» registro, la persona tendría que dar la mesa, la hora y el apodo. **Propuesta para revisar:** el aviso lo dice y ofrece atender la solicitud con esos datos; el abogado decide si es razonable. **Para el personal y los operadores**, el procedimiento es directo: el responsable es identificable (pregunta 3).
 
@@ -183,7 +184,7 @@ Todas consultadas el **18 de diciembre de 2026**.
 | A3 | Cláusula de transferencia: si hace falta y cómo | Abogado, pregunta 1 |
 | A4 | País y retención real de Railway, R2, Cloudflare, Anthropic, Firebase | Calvin, huecos H1 a H5 del inventario |
 | A5 | Código de purga de las tablas del historial | Tarea técnica por abrir |
-| A6 | Procedimiento ARCO para el comensal anónimo | Abogado, pregunta 5 |
+| A6 | Procedimiento ARCO para el comensal anónimo. **Los 20 días de respuesta y la atención por correo de la sección 9 son compromisos sin proceso detrás**: hoy no hay quien reciba ni herramienta para suprimir un apodo; ligados a A1 (responsable y correo) y a esta fila | Abogado, pregunta 5 |
 | A7 | Enlace al DOF y sitio de la autoridad para solicitudes de protección | Quien revise la ley |
 | A8 | Vigencia del Reglamento y de lineamientos de aviso | Abogado, pregunta 10 |
 | A9 | Texto del aviso simplificado: ¿botón de aceptación o consentimiento tácito? | Abogado |

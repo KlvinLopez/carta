@@ -87,12 +87,12 @@ Cada pregunta termina con **«Lo que necesitamos del abogado»**: una decisión 
 
 ## 6. Analítica con huella de IP de sal diaria
 
-**Contexto.** Cada escaneo y cada vista guarda un evento con `ip_hash`: HMAC-SHA256 de la IP con una sal que cambia cada día UTC y que se deriva de la llave secreta del servidor (`app/services/analitica.py`). El dato permite **contar escaneos únicos dentro de un día** y no cruzar un día con otro sin la llave. Se guarda 13 meses. También la familia del navegador (lista cerrada). No hay identificadores publicitarios. El mismo mecanismo cuenta códigos de aparato del personal. El borde (Cloudflare) sí ve la IP y la guarda **[supuesto: 30 días]**.
+**Contexto.** Cada escaneo y cada vista guarda un evento con `ip_hash`: HMAC-SHA256 de la IP con una sal que cambia cada día UTC y que se deriva de la llave secreta del servidor (`app/services/analitica.py`). El dato permite **contar escaneos únicos dentro de un día** y no cruzar un día con otro sin la llave. Se guarda 13 meses. **Cada evento lleva además `mesa_id`, `sesion_id`, `miembro_id`, `platillo_id` y `propiedades`**: con `miembro_id` el evento se liga al miembro y, por él, a su apodo; con `sesion_id` y `ocurrido_en`, a una mesa y una hora. También la familia del navegador (lista cerrada). No hay identificadores publicitarios. El mismo mecanismo cuenta códigos de aparato del personal. El borde (Cloudflare) sí ve la IP y la guarda **[supuesto: 30 días]**.
 
 **La ley.** Es dato personal el que identifica o hace identificable a una persona (art. 2, fr. V). **Disociación** es el procedimiento por el que los datos no pueden asociarse a la persona ni, por su estructura o desagregación, identificarla (art. 2, fr. IX); el consentimiento no es necesario si los datos se someten a un procedimiento previo de disociación (art. 9, fr. III).
 
 **Preguntas.**
-1. ¿El `ip_hash` con sal diaria es **dato personal** (identificable mientras se tenga la llave) o está **disociado**? ¿Cambia la respuesta porque quien lo guarda también tiene la llave?
+1. ¿El `ip_hash` con sal diaria, **junto con** `miembro_id`, `sesion_id` y la hora de cada evento, es **dato personal** (¿sigue siendo disociado si el evento se liga a un miembro con apodo?) (identificable mientras se tenga la llave) o está **disociado**? ¿Cambia la respuesta porque quien lo guarda también tiene la llave?
 2. Si es personal, ¿la analítica de uso es una finalidad **necesaria** o **secundaria** (necesita consentimiento u opción de oposición)?
 3. ¿Hay que informarlo por separado en el aviso simplificado (art. 16, fr. II: fracciones I a IV del art. 15)?
 4. ¿13 meses es un plazo razonable para el dato y su finalidad (proporcionalidad, art. 12)?
@@ -101,7 +101,7 @@ Cada pregunta termina con **«Lo que necesitamos del abogado»**: una decisión 
 
 ## 7. ¿Hace falta un aviso de cookies?
 
-**Contexto.** Sólo cookies del propio sitio, `HttpOnly; Secure`, **estrictamente necesarias** para que funcione la mesa y la sesión del personal: `carta_invitado`, `carta_solicitud`, `carta_espera`, `carta_renovar_invitado`, `carta_personal`, `carta_aparato`, `carta_aparato_codigo`, `carta_linea_panel` (`app/core/seguridad.py`). El teléfono guarda preferencias y una copia del menú en `localStorage`/caché (service worker). **No hay cookies publicitarias, de analítica de terceros ni píxeles.** Ver [inventario §3.3](inventario-de-datos.md).
+**Contexto.** Sólo cookies del propio sitio, `HttpOnly; Secure`, **estrictamente necesarias** para que funcione la mesa y la sesión del personal: `carta_invitado`, `carta_solicitud`, `carta_espera`, `carta_personal`, `carta_aparato`, `carta_aparato_codigo`, `carta_linea_panel` (siete, `app/core/seguridad.py`; duración, ruta y `SameSite` de cada una en [inventario §3.3](inventario-de-datos.md)). El teléfono guarda preferencias y una copia del menú en `localStorage`/caché (service worker); el panel del operador guarda en el navegador su **correo** (en `sessionStorage`, mientras completa el enlace) y la sesión de Firebase (IndexedDB), ver [inventario §4.3 bis](inventario-de-datos.md). **No hay cookies publicitarias, de analítica de terceros ni píxeles.** Ver [inventario §3.3](inventario-de-datos.md).
 
 **La ley.** El texto de la ley **no menciona las cookies** (busqué la palabra en el texto vigente). **No pude verificar** si algún reglamento o lineamiento las trata ni si está vigente (pregunta 10).
 

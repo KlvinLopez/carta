@@ -20,13 +20,13 @@
 
 1.2. **Qué incluye el piloto:** `[N]` mesas con QR (hasta 500 por restaurante en el sistema), menú de hasta `[N]` platillos, el dueño y hasta `[N]` personas de personal (el sistema admite hasta 50), alta de la carta desde un PDF, ayuda de Carta en el arranque y en la primera semana.
 
-1.3. **Qué no incluye** (esta versión no lo hace): cobros ni comisión; custodia ni reparto de propinas; cuenta, perfil o historial del comensal; facturas (CFDI); analítica del restaurante más allá de un resumen semanal básico; realidad aumentada o 3D; asignación de mesas por mesero; multi-sucursal ni multi-idioma. Fuente: CLAUDE.md, «Qué NO construir».
+1.3. **Qué no incluye** (esta versión no lo hace): cobros ni comisión; custodia ni reparto de propinas; cuenta, perfil o historial del comensal; facturas (CFDI); analítica del restaurante (el resumen semanal del plan, `scripts/reporte_semanal.py`, **todavía no existe en el repositorio**: pendiente); realidad aumentada o 3D; asignación de mesas por mesero; multi-sucursal ni multi-idioma. Fuente: CLAUDE.md, «Qué NO construir».
 
 1.4. **La cuenta que muestra la aplicación es informativa.** El restaurante cobra por sus medios y **valida** el pago en la aplicación; ese aviso no es un pago ni un comprobante.
 
 ## 2. Duración
 
-2.1. El piloto empieza el `[FECHA DE INICIO]` y dura `[N]` semanas. **Criterio de éxito del plan:** un restaurante operando 7 días sin comandas perdidas ([04 §10](../plan/04_Fases_y_Tareas.md)); el ensayo de tres días está en [`docs/piloto/ensayo.md`](ensayo.md).
+2.1. El piloto empieza el `[FECHA DE INICIO]` y dura `[N]` semanas. **Criterio de éxito del plan:** un restaurante operando 7 días sin comandas perdidas ([04 §10](../plan/04_Fases_y_Tareas.md)); el ensayo en un restaurante real (T-4.7, con «ninguna comanda perdida en 3 días de operación») está planeado en [04 §8](../plan/04_Fases_y_Tareas.md); [`docs/piloto/ensayo.md`](ensayo.md) hoy sólo trae las pruebas manuales de criterios (por ejemplo AC-01.1 y la prueba «tres teléfonos y un iPhone», pendiente), **no** una lista de días ni los 12 pasos.
 
 2.2. Puede prorrogarse por escrito. **[Cifras de plazo: supuestos, decide Calvin.]**
 
@@ -34,7 +34,7 @@
 
 **Carta:**
 - mantiene el servicio con el objetivo de disponibilidad de 99.5 % en horario de servicio (12:00 a 00:00) — **es un objetivo, no una garantía** ([02 §10.2](../plan/02_Arquitectura_v1.md));
-- da soporte por `[CORREO DE CONTACTO]` y, durante los días del ensayo, en persona o por mensaje `[CONFIRMAR]`;
+- da soporte por `[CORREO DE CONTACTO]` y, durante el ensayo, en persona o por mensaje `[CONFIRMAR]`;
 - avisa de mantenimientos y de incidentes que afecten datos (§6.5);
 - trata los datos conforme a este acuerdo y al aviso de privacidad.
 
@@ -56,7 +56,7 @@
 
 ## 5. Qué mide Carta durante el piloto
 
-Escaneos, vistas de menú y de platillo, búsquedas y filtros (sin el término buscado ni el filtro elegido), órdenes y comandas, tiempos del ciclo de la mesa y resumen semanal, para las métricas M1–M4 y G1 de [05 §10](../plan/05_Operacion.md). Los eventos llevan una huella de IP con sal diaria, nunca la IP. Ver el [inventario](../legal/inventario-de-datos.md) §3.1.
+Escaneos, vistas de menú y de platillo, búsquedas y filtros (sin el término buscado ni el filtro elegido), órdenes y comandas, tiempos del ciclo de la mesa, para las métricas M1–M4 y G1. El **reporte semanal** de [05 §10](../plan/05_Operacion.md) (`scripts/reporte_semanal.py`) **todavía no existe** en el repositorio: pendiente (T-4.6). Cada evento queda ligado a la mesa, la sesión y el miembro (ver [inventario §3.1](../legal/inventario-de-datos.md)). Los eventos llevan una huella de IP con sal diaria, nunca la IP. Ver el [inventario](../legal/inventario-de-datos.md) §3.1.
 
 ## 6. Datos personales
 
@@ -79,7 +79,7 @@ Escaneos, vistas de menú y de platillo, búsquedas y filtros (sin el término b
 
 6.6. **Proveedores de Carta** (hospedaje y base de datos, borde y almacenamiento, inicio de sesión del dueño, API que convierte el PDF): ver [inventario §5](../legal/inventario-de-datos.md). El PDF de la carta se envía a la API de un proveedor de inteligencia artificial; el restaurante **acepta** esa transferencia al subir su PDF. `[PENDIENTE — pregunta 1]`.
 
-6.7. **Derechos ARCO.** Cada parte atiende a las personas titulares conforme a su aviso de privacidad. Carta ayudará al restaurante con las solicitudes que le lleguen (por ejemplo, si un comensal pide que se retire su apodo de una orden de una fecha y mesa conocidas).
+6.7. **Derechos ARCO.** Cada parte atiende a las personas titulares conforme a su aviso de privacidad. **[PENDIENTE]** Carta *querría* ayudar al restaurante con las solicitudes que le lleguen (por ejemplo, retirar un apodo de una orden o exportar los datos de una persona), pero **hoy no hay herramienta para ninguna de las dos** (el apodo sólo se cambia por otro válido; no existe exportación). Qué se promete depende de las preguntas [4](../legal/preguntas-para-el-abogado.md) y [5](../legal/preguntas-para-el-abogado.md) y de la tarjeta E2.
 
 ## 7. Cuando termine el piloto
 
@@ -118,7 +118,7 @@ Servicio **tal cual** durante el piloto. Dentro de lo que permita la ley, ningun
 
 - **A. Contactos operativos** (no van en el repositorio): `[CONTACTO DEL DUEÑO]`, `[CONTACTO DE CARTA PARA INCIDENTES]`.
 - **B. Mesas y personal del piloto:** `[N DE MESAS]`, `[N DE PERSONAS DE PERSONAL]`.
-- **C. Días del ensayo** (`docs/piloto/ensayo.md`): `[FECHAS]`.
+- **C. Fechas del ensayo** (T-4.7; el procedimiento todavía no está escrito en `docs/piloto/ensayo.md`): `[FECHAS]`.
 - **D. Lo que se pide a los siguientes restaurantes** (T-4.8): `[LISTA]`.
 
 ## Fuentes
