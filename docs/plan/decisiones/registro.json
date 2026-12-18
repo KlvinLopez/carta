@@ -1,8 +1,8 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-18",
-  "actualizado_texto": "18 de diciembre de 2026, tercera vuelta",
-  "edicion": "2026-12-18-3",
+  "actualizado_texto": "18 de diciembre de 2026, cuarta vuelta",
+  "edicion": "2026-12-18-4",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
     "comensal": {"nombre": "Comensal", "color": "#8A5A00"},
@@ -137,289 +137,131 @@
       "contiene": "(409 `DESTINO_NO_DISPONIBLE`: si cerró su cuenta, se reabre antes)"
     },
     {"tarjeta": "C9", "archivo": "frontend/src/personal/DetalleMesa.tsx", "contiene": "¿Todo bien con la mesa?"},
-    {"tarjeta": "C10", "archivo": "docs/specs/001-ciclo-de-la-mesa/spec.md", "contiene": "**AC-36.7**"}
+    {"tarjeta": "C10", "archivo": "docs/specs/001-ciclo-de-la-mesa/spec.md", "contiene": "**AC-36.7**"},
+    {
+      "tarjeta": "B15",
+      "archivo": "docs/specs/001-ciclo-de-la-mesa/spec.md",
+      "contiene": "| Traspasos entre comensales: pedir por otro, «pásale esto», invitar, «yo invito» | | ✔ |"
+    },
+    {"tarjeta": "A10", "archivo": "app/services/tope_entradas.py", "contiene": "TOPE_ENTRADAS_POR_RED"}
   ],
   "tarjetas": [
     {
-      "id": "A9", "seccion": "decidir", "grupo": "seguridad", "multiple": true,
-      "titulo": "Comensales fantasma: fricción sólo cuando hay un ataque",
-      "corto": "Fantasmas sin reimprimir el QR",
-      "cuando": "Después del piloto, antes de abrir a más restaurantes",
-      "tu_respuesta": "Me gustan el anfitrión, el captcha y el tope compartido, pero quiero reducir la fricción para comensales y meseros. Imagina a alguien con la foto del QR que ataca desde su casa sin parar: el mesero tiene que detectarlo, sacarlo, regenerar el QR y reimprimirlo. ¿Puede no cambiar la imagen del QR y sí el enlace o alguna llave detrás? ¿Pedir el Wi-Fi del restaurante para validar que estás en el lugar? ¿La ubicación? No tiene sentido ordenar si no estás ahí.",
-      "decision": "Ya elegiste (segunda vuelta): el anfitrión de la mesa, el captcha y que el tope por red cuente igual en todos los workers. Eso se queda. Esta vuelta decide cómo combinarlos para que la fricción sólo aparezca bajo ataque y nadie tenga que reimprimir.",
+      "id": "A10", "seccion": "decidir", "grupo": "seguridad", "multiple": true,
+      "titulo": "¿Se puede reconocer y marcar a quien ataca con datos móviles desde el navegador?",
+      "corto": "Marcar al atacante",
+      "cuando": "Junto con A9, después de la investigación",
+      "tu_respuesta": "¿Hay alguna forma de identificar a un usuario que se conecta con sus datos móviles, que no está registrado y que usa el navegador en vez de una aplicación? Profundiza bastante: encontrar algún tag que lo etiquete, para marcarlo y que ya no pueda intentarlo hasta un tiempo determinado.",
       "glosario": [
         {
-          "t": "Modo protegido",
-          "d": "Un estado de una mesa, por unas horas, en que entrar directo pide una prueba de que estás en el restaurante. Se enciende solo cuando hay señales de ataque."
+          "t": "Marca en el navegador",
+          "d": "Un dato firmado por el servidor que se guarda en el teléfono de quien fue rechazado: «no puede pedir entrada a la mesa 7 hasta las 21:40». El servidor no guarda nada."
         },
         {
-          "t": "Red del restaurante",
-          "d": "La dirección pública con la que el Wi-Fi del local sale a internet. El servidor la ve en cada petición; el navegador no deja leer el nombre de la red."
+          "t": "CGNAT",
+          "d": "Cuando la compañía telefónica saca a muchos teléfonos a internet por la misma dirección pública."
         },
-        {"t": "Anfitrión", "d": "El primero que escanea y abre la mesa (A5). Puede sacar a quien no es de la mesa."}
+        {
+          "t": "Huella del navegador",
+          "d": "Un identificador armado con rasgos del aparato (modelo, pantalla, cómo dibuja). No se guarda en el teléfono: se calcula cada vez."
+        }
       ],
       "escena": {
-        "titulo": "Sábado. La mesa 7 y alguien con la foto de su QR",
+        "titulo": "La mesa 7 en modo protegido y Luis, desde su casa con datos móviles",
         "pasos": [
+          {"a": "atacante", "como": "Luis", "t": "Pide entrar. Ana lo rechaza."},
           {
-            "a": "atacante",
-            "t": "Desde su casa, con la foto del QR, entra como «Luis» mientras el grupo de Ana arma su orden.",
-            "tipo": "alerta"
+            "a": "carta",
+            "t": "Le deja una marca en su navegador y cierra la puerta de la mesa 7 a quien no esté en el Wi-Fi por 1 min."
           },
           {
-            "a": "comensal",
-            "como": "Ana, la anfitriona",
-            "t": "Ve a Luis en la lista y toca «No es de la mesa». Luis sale.",
-            "tipo": "ok"
+            "a": "atacante",
+            "como": "Luis",
+            "t": "Abre una ventana privada: para Carta es otra persona. Pone y quita el modo avión: su compañía le da otra dirección.",
+            "tipo": "alerta"
           },
           {
             "a": "carta",
-            "t": "La mesa 7 pasa a modo protegido: entra directo sólo quien llega desde el Wi-Fi del restaurante. Los demás dejan solicitud."
-          },
-          {
-            "a": "atacante",
-            "t": "Vuelve a escanear desde su casa: le sale «Pide a la mesa que te deje entrar». Ana rechaza su solicitud. No vuelve a entrar.",
+            "t": "Da igual: la puerta de la mesa sigue cerrada y su solicitud no llega a Ana. Al siguiente rechazo se cierra 5 min.",
             "tipo": "ok"
           },
-          {
-            "a": "comensal",
-            "como": "Carla, que llega tarde con datos móviles",
-            "t": "Deja solicitud y Ana la admite con un toque. Beto, conectado al Wi-Fi, había entrado sin notar nada.",
-            "tipo": "ok"
-          },
-          {
-            "a": "mesero",
-            "t": "No regeneró ni reimprimió nada. Al cierre del día el modo protegido se apaga solo.",
-            "tipo": "ok"
-          }
+          {"a": "comensal", "como": "Carla, en el Wi-Fi", "t": "Entra directo. No notó nada.", "tipo": "ok"}
         ]
       },
       "visual": [
         {
-          "tipo": "arbol",
-          "titulo": "Alguien nuevo escanea la mesa 7",
-          "nodo": {
-            "pregunta": "¿La mesa está en modo protegido?",
-            "ramas": [
-              {"si": "No", "a": {"fin": "Entra directo, como hoy (con el tope por red)", "tipo": "ok"}},
-              {
-                "si": "Sí",
-                "a": {
-                  "pregunta": "¿Llega desde el Wi-Fi del restaurante?",
-                  "ramas": [
-                    {"si": "Sí", "a": {"fin": "Entra directo", "tipo": "ok"}},
-                    {"si": "No", "a": {"fin": "Captcha y solicitud: la aprueba el anfitrión o el mesero"}}
-                  ]
-                }
-              }
-            ]
-          }
-        },
-        {
-          "tipo": "lista",
-          "titulo": "Qué enciende el modo protegido de una mesa",
-          "items": [
-            {"t": "El anfitrión saca a alguien", "d": "«No es de la mesa», como elegiste."},
-            {
-              "t": "El mesero libera con «No había nadie»",
-              "d": "Alguien abrió la mesa desde fuera antes de que llegara el grupo."
-            },
-            {"t": "El personal rechaza una solicitud por intrusa", "d": "Un motivo nuevo al rechazar."},
-            {"t": "Se pasa el tope por red", "d": "Muchas personas nuevas desde la misma red en 10 min (A1)."},
-            {"t": "Un toque del personal", "d": "«Proteger mesa», o todo el restaurante si atacan varias mesas."}
-          ]
-        },
-        {
           "tipo": "comparar",
-          "titulo": "Cada idea frente a la foto del QR",
-          "columnas": ["¿Frena a quien ataca desde su casa?", "Para el comensal", "Para el personal"],
+          "titulo": "Lo que un navegador deja reconocer sin cuenta",
+          "columnas": [
+            "¿Sobrevive a una ventana privada?",
+            "¿Sobrevive al modo avión?",
+            "¿Puede marcar a un inocente?",
+            "¿Dato personal?"
+          ],
           "filas": [
+            ["Marca en el navegador (cookie)", "No", "Sí", "No", "No: vive en su teléfono"],
+            ["Dirección con datos móviles (IPv4)", "Sí", "No", "Sí: la comparten muchos", "Sí; sólo en memoria"],
+            ["Dirección con datos móviles (IPv6)", "Sí", "No", "Poco: es de su teléfono", "Sí; sólo en memoria"],
+            ["Huella del navegador", "Sí", "Sí", "Sí: iPhones iguales se ven iguales", "Sí: ADR y abogado"],
             [
-              "Cambiar el enlace detrás del QR, sin cambiar la imagen",
-              "No: la foto lleva al mismo enlace",
-              "Nada",
-              "Nada"
+              "Captcha con Private Access Tokens (iPhone)",
+              "No reconoce a nadie",
+              "—",
+              "No",
+              "No: dice «es un aparato real», nunca cuál"
             ],
-            ["Regenerar el código (hoy)", "Sí", "Nada", "Reimprimir la tarjeta"],
-            ["Tope por red igual en todos los workers (elegido)", "Sólo si entra muchas veces", "Nada", "Nada"],
-            ["Anfitrión (elegido)", "Sí, si el grupo lo ve", "Un toque de quien abrió la mesa", "Nada"],
-            ["Captcha (elegido)", "No: frena a los robots", "A veces un toque", "Nada"],
-            ["Red del restaurante (propuesta)", "Sí", "Nada, si está en el Wi-Fi", "Registrar la red una vez"],
-            [
-              "Ubicación (propuesta, opcional)",
-              "Al curioso sí; a quien la falsea, no",
-              "Una ventana de permiso",
-              "Nada"
-            ],
-            ["El mesero (hoy)", "Sí", "Esperar", "Revisar y aprobar"]
+            ["App nativa con DeviceCheck de Apple", "Sí", "Sí", "Poco", "No: dos bits por aparato"],
+            ["Número verificado con la compañía", "Sí", "Sí", "No", "Sí: es registrarse"]
           ]
         }
       ],
       "problema": [
-        "Un QR impreso es una llave que se puede fotografiar. Cambiar el enlace o la llave que hay detrás no ayuda: la foto es la misma imagen y lleva al mismo lugar que el QR de la mesa. Lo único que invalida la foto es cambiar el código, y eso es reimprimir. La prueba de que alguien está en el restaurante tiene que salir de algo que el atacante en su casa no tiene: la red del local, su ubicación o una persona en la mesa.",
-        "El navegador no deja leer el nombre del Wi-Fi. Lo que sí ve el servidor es la dirección pública desde la que llega cada petición (la que ya usa el tope por red). Si coincide con la del restaurante, la persona está en su Wi-Fi. No se le pide nada al comensal ni se guarda nada de él: se compara en memoria.",
-        "La red se registra con un toque desde un aparato conectado al Wi-Fi del local. Si se registrara desde datos móviles, la red registrada sería la de la compañía telefónica y dejaría pasar a sus otros clientes: la spec decide cómo evitarlo.",
-        "La red sólo suma, no es requisito: mucha gente entra con datos móviles, la dirección del local puede cambiar y algunos proveedores la comparten entre clientes. Si falla, falla hacia la solicitud, no hacia dejar pasar. Dato por conseguir en el piloto: cuántas entradas llegan desde el Wi-Fi del restaurante (sólo el conteo).",
-        "La ubicación pide una ventana de permiso, es un dato personal (regla dura 10: ADR, aviso de privacidad y compararla en el servidor sin guardarla), se falsea con facilidad y dentro de un local su precisión es incierta (dato por conseguir). Compararla en el teléfono no sirve: el atacante controla el suyo.",
-        "Propongo que el captcha que elegiste salga sólo en modo protegido: la entrada normal no cambia y el menú en 3 s (AC-01.1) no se toca. Si lo quieres en cada entrada, escríbelo en «Otra».",
-        "En modo protegido alguien todavía podría llenar a propósito el tope de 20 solicitudes por restaurante. Propuesta: ahí el tope cuenta por red, y quien llega desde el Wi-Fi del local no lo gasta.",
-        "Si el atacante abre una mesa vacía antes de que llegue el grupo, sería el anfitrión. El mesero la libera con «No había nadie» y eso enciende el modo protegido de esa mesa.",
-        "Invitar con un código que muestre el teléfono del anfitrión probaría presencia, pero «invitaciones por QR» está en «Qué NO construir». No lo propongo.",
-        "Pide enmendar la Spec 001 (AC-33) con /especificar y un ADR para la red del restaurante y el captcha (ADR-012: no atarse a un proveedor)."
+        "Puedes contestarla ya o esperar: la hija de investigación de A9 la va a profundizar y puede traer opciones mejores.",
+        "La respuesta corta: sin cuenta, no hay forma confiable de reconocer a la misma persona en un navegador con datos móviles. Cada identificador o lo borra él (cookies, ventana privada), o lo cambia en segundos (la dirección, con el modo avión), o lo comparte con inocentes (CGNAT), o es un dato personal que además se falsea (la huella).",
+        "Los navegadores lo cierran a propósito: Safari 26 protege contra la huella también fuera de la navegación privada, y Google retiró en 2023 su propuesta para que las páginas comprobaran el aparato (Web Environment Integrity).",
+        "Por eso A9 no depende de reconocerlo: la puerta de la mesa se cierra por un tiempo que crece tras cada rechazo, intente quien intente, y quien está en el Wi-Fi no se entera. Lo de esta tarjeta son capas encima, para que cada intento le cueste más.",
+        "El captcha (A9) es la mejor de esas capas: en iPhone usa los Private Access Tokens de Apple, que prueban que es un aparato real sin decir cuál. A un robot le cuesta cada intento; a una persona, casi nada.",
+        "Con IPv6 cada teléfono tiene su propio prefijo, que sí sirve para un castigo corto; con IPv4, la dirección es compartida. Dato por conseguir en el piloto: qué parte de las entradas llega por IPv6 y cada cuánto cambia la dirección con Telcel, AT&T y Movistar (con conteos, sin guardar direcciones).",
+        "Lo que sí reconoce a un aparato o a una persona existe, pero fuera de la v1: en una app nativa, Apple DeviceCheck guarda dos bits por aparato que el desarrollador define (por ejemplo, «marcado»); y la verificación del número con la compañía (Number Verification, que Telcel, AT&T y Movistar lanzaron en México en mayo de 2025) reconoce el número, pero es registrarse. Las dos van a la visión de B14.",
+        "La huella del navegador no la propongo: en una misma mesa marcaría a inocentes con el mismo iPhone, Safari la altera y es un dato personal (regla dura 10)."
       ],
       "opciones": [
         {
-          "t": "Modo protegido por mesa: fricción sólo bajo ataque",
+          "t": "Una marca firmada en su navegador tras cada rechazo",
           "rec": true,
           "efectos": [
-            "Sin ataque nada cambia: se entra directo, como hoy.",
-            "Lo encienden las cinco señales del dibujo; dura hasta el cierre del día (supuesto: lo fija la spec) y se apaga solo.",
-            "No hay que regenerar ni reimprimir el QR: regenerar queda como último recurso."
+            "Frena a quien no sabe borrar cookies, y alarga su espera a cada intento.",
+            "El servidor no guarda nada: vive en su teléfono y caduca sola.",
+            "Se salta con una ventana privada: es una capa, no el muro."
           ]
         },
         {
-          "t": "El Wi-Fi del restaurante como prueba de que estás ahí",
+          "t": "Un castigo corto por red, sólo en modo protegido",
           "rec": true,
           "efectos": [
-            "Quien llega desde el Wi-Fi del local entra directo aunque la mesa esté protegida, sin ningún paso.",
-            "Se registra la red una vez; no se guarda nada del comensal.",
-            "Si no coincide, deja solicitud: nunca deja pasar de más."
+            "Usa el tope por red que elegiste, contado igual en todos los workers.",
+            "Con IPv6, por el prefijo de ese teléfono; con IPv4 compartida, sólo minutos, para no castigar a otros clientes de su compañía.",
+            "Se salta con el modo avión: también es una capa."
           ]
         },
         {
-          "t": "El captcha sólo en modo protegido",
-          "rec": true,
+          "t": "La huella del navegador",
           "efectos": [
-            "La entrada normal y AC-01.1 no cambian.",
-            "Frena a los robots que llenarían las solicitudes; no frena a una persona.",
-            "ADR primero: proveedor y política de contenido."
+            "Marcaría a inocentes: los iPhones iguales se ven iguales.",
+            "Dato personal: ADR, aviso de privacidad y abogado (regla dura 10).",
+            "Safari 26 la altera a propósito."
           ]
         },
         {
-          "t": "La ubicación, opcional y sólo en modo protegido",
-          "efectos": [
-            "Una ventana de permiso; quien diga que no, deja solicitud.",
-            "Dato personal: ADR y aviso de privacidad (regla dura 10).",
-            "Frena al curioso, no al que la falsea. Su precisión dentro del local se mide en el piloto antes de activarla."
-          ]
+          "t": "Anotar en la visión (B14) la app nativa y el número verificado",
+          "rec": true,
+          "efectos": ["Son las únicas que reconocen al aparato o a la persona.", "Fuera de la v1: la v1 es web y sin cuenta."]
         },
         {"t": "Otra (escríbela)", "otra": true}
       ],
-      "recomendacion": "De la maestra: las tres primeras juntas. Sin ataque nadie nota nada; con ataque, quien está en el Wi-Fi del local ni se entera, y los demás esperan un toque del anfitrión o del mesero. La ubicación, sólo si el piloto muestra que hace falta.",
-      "relacion": ["A1", "A5"],
-      "fuente": "docs/specs/001-ciclo-de-la-mesa/spec.md (AC-33, AC-34.1 y AC-34.5); app/services/tope_entradas.py; app/api/publico/limites.py (ip_de_peticion); app/services/entrada.py (topes de solicitudes); CLAUDE.md (regla dura 10 y «Qué NO construir»); docs/mvp/adr/ADR-012-un-servidor-portable.md"
-    },
-    {
-      "id": "B15", "seccion": "decidir", "grupo": "mesa",
-      "titulo": "Cuando una cuenta queda en la mesa: los demás no cierran hasta que alguien la absorba",
-      "corto": "Absorber la cuenta que quedó",
-      "cuando": "Antes de v0.3.0",
-      "tu_respuesta": "(En B6) Que la cuenta quede en el aire y no pueda cerrarse la de los demás comensales hasta que alguno de ellos la absorba. Principalmente que la absorba, no que se la distribuyan, para minimizar la complejidad.",
-      "glosario": [
-        {
-          "t": "Absorber",
-          "d": "Que otro comensal se quede con la cuenta completa de quien se fue: todos sus platillos pasan a su cuenta."
-        },
-        {
-          "t": "Pasar la cuenta (hoy)",
-          "d": "Una corrección del mesero que mueve toda la cuenta de un comensal a otro, con registro de quién lo hizo."
-        }
-      ],
-      "escena": {
-        "titulo": "Mesa 2: Ana salió y no volvió",
-        "pasos": [
-          {"a": "comensal", "como": "Ana", "t": "Comió, salió y no volvió. Debe $320."},
-          {"a": "mesero", "t": "Toca «Dejar su cuenta en la mesa» (B6)."},
-          {
-            "a": "comensal",
-            "como": "Beto",
-            "t": "Quiere cerrar su cuenta. Su teléfono dice: «La cuenta de Ana quedó en la mesa. Alguien de la mesa tiene que quedársela antes de cerrar la tuya».",
-            "tipo": "alerta"
-          },
-          {"a": "comensal", "como": "Carla", "t": "Le dice al mesero: «Yo la pago»."},
-          {
-            "a": "mesero",
-            "t": "Pasa la cuenta de Ana a Carla con «Pasar la cuenta», que ya existe. Beto y Carla cierran su cuenta.",
-            "tipo": "ok"
-          },
-          {
-            "a": "dueno",
-            "t": "Si nadie la quiere, el mesero suelta el bloqueo y al final el dueño libera con cargos: los $320 quedan registrados como no cobrados."
-          }
-        ]
-      },
-      "visual": [
-        {
-          "tipo": "arbol",
-          "titulo": "Beto quiere cerrar su cuenta",
-          "nodo": {
-            "pregunta": "¿Hay una cuenta que quedó en la mesa?",
-            "ramas": [
-              {"si": "No", "a": {"fin": "Cierra, como hoy", "tipo": "ok"}},
-              {
-                "si": "Sí",
-                "a": {
-                  "pregunta": "¿Alguien ya la absorbió, o el mesero soltó el bloqueo?",
-                  "ramas": [
-                    {"si": "Sí", "a": {"fin": "Cierra", "tipo": "ok"}},
-                    {
-                      "si": "No",
-                      "a": {"fin": "Espera: alguien tiene que quedarse con la cuenta de Ana", "tipo": "alerta"}
-                    }
-                  ]
-                }
-              }
-            ]
-          }
-        },
-        {
-          "tipo": "comparar",
-          "titulo": "Hoy y la propuesta",
-          "columnas": ["Hoy", "Propuesta"],
-          "filas": [
-            ["Los demás cierran su cuenta", "Sí", "Cuando alguien absorbe la de Ana"],
-            ["La mesa llega a «Pagando»", "Cuando se pasa la de Ana", "Igual"],
-            [
-              "Si nadie la quiere",
-              "El dueño libera con cargos",
-              "El mesero suelta el bloqueo; el dueño (o el capitán, C10) libera con cargos"
-            ]
-          ]
-        }
-      ],
-      "problema": [
-        "Hoy la cuenta que queda en la mesa ya detiene a la mesa: no llega a «Pagando» ni a «Mesa limpia» hasta que se pasa (AC-31.8). Lo nuevo es detener también la cuenta de cada uno.",
-        "Para absorberla ya existe «Pasar la cuenta» (AC-31.7). Hoy exige que quien la recibe siga pidiendo; con el bloqueo, quien no ha cerrado su cuenta siempre puede recibirla.",
-        "El bloqueo puede atrapar a gente honesta: si nadie quiere la cuenta de Ana, Beto no puede pagar la suya. Por eso propongo que el mesero pueda soltarlo («Nadie la absorbe»), y esa cuenta queda para liberar con cargos.",
-        "Quien cerró su cuenta antes de que Ana se fuera no se reabre sola: el mesero la reabre si esa persona la absorbe. Quien ya pagó no se toca (AC-29.11).",
-        "Cualquier opción con bloqueo enmienda la Spec 001 con /especificar."
-      ],
-      "opciones": [
-        {
-          "t": "Bloquear; el mesero pasa la cuenta a quien la absorba",
-          "rec": true,
-          "efectos": [
-            "Reusa «Pasar la cuenta»: lo nuevo es el bloqueo, el aviso en el teléfono y el botón para soltarlo.",
-            "El mesero, que ya está cobrando en la mesa, hace el traspaso.",
-            "Una hija del servidor y otra de los teléfonos."
-          ]
-        },
-        {
-          "t": "Bloquear; el comensal la absorbe desde su teléfono («Yo pago la de Ana»)",
-          "efectos": [
-            "No espera al mesero.",
-            "Una acción nueva del comensal, con su ruta y su pantalla, y casos nuevos: dos que tocan a la vez, o Ana que vuelve."
-          ]
-        },
-        {
-          "t": "No bloquear: cada quien cierra la suya, como hoy",
-          "efectos": ["La mesa espera a que se pase la cuenta de Ana o se libere con cargos."]
-        },
-        {"t": "Otra (escríbela)", "otra": true}
-      ],
-      "recomendacion": "De la maestra: la primera. Hace lo que pides con lo que ya existe, y el mesero puede soltar el bloqueo para que nadie quede atrapado.",
-      "relacion": ["B6", "C10"],
-      "fuente": "docs/specs/001-ciclo-de-la-mesa/spec.md (AC-29.11, AC-31.7 y AC-31.8); app/services/correcciones.py (perdio_su_lugar y pasar_cuenta); app/services/ciclo.py (MESA_CON_PENDIENTES)"
+      "recomendacion": "De la maestra: la marca en el navegador y el castigo corto por red, encima de A9, y la app y el número verificado a la visión. El muro de verdad son la puerta que se cierra por tiempo creciente y el Wi-Fi del local: no dependen de reconocer a nadie.",
+      "relacion": ["A9", "A1", "B14"],
+      "fuente": "Apple, DeviceCheck (developer.apple.com/documentation/devicecheck, consultado el 18 de diciembre de 2026); Cloudflare, «Private Access Tokens: eliminating CAPTCHAs on iPhones and Macs with open standards» (blog.cloudflare.com); 9to5Mac, 29 de julio de 2025 (Safari 26 y la huella); The Register, 2 de noviembre de 2023 (Google retira Web Environment Integrity); GSMA, 28 de mayo de 2025 (Open Gateway en México); app/services/tope_entradas.py; CLAUDE.md (regla dura 10)"
     },
     {
       "id": "B11", "seccion": "por_hacer",
@@ -592,6 +434,81 @@
       "tu_parte": "Settings → General → Danger Zone → Change repository visibility → Private, y decidir Pro con la medición.",
       "cuando": "Con la primera versión para restaurantes (posiblemente v1.0.0)",
       "fuente": "docs.github.com, «Setting repository visibility» (consultado el 18 de diciembre); API de GitHub (0 forks, 0 estrellas y 0 observadores el 18 de diciembre); 04 §8, nota de T-4.8; consumo de Actions medido el 13 de diciembre; CLAUDE.md y 07 §9.1 (nunca un push forzado)"
+    },
+    {
+      "id": "A9", "seccion": "por_hacer",
+      "titulo": "Comensales fantasma: modo protegido por mesa, Wi-Fi del restaurante y captcha",
+      "tu_respuesta": "Modo protegido por mesa, el Wi-Fi del restaurante y el captcha sólo en modo protegido; la ubicación ya no. Las solicitudes que le llegan a Ana deben ser una a la vez, no notificaciones seguidas que saturen su teléfono si son robots. Si se rechaza, que haya una espera de 1 minuto, luego de 5, y así hasta horas. El Wi-Fi del restaurante es una opción que el restaurante habilita y que se le recomienda con fuerza, para dar una mejor experiencia a los comensales.",
+      "decision": "(1) Sin ataque nada cambia: se entra directo, como hoy. (2) Una mesa pasa a modo protegido cuando el anfitrión saca a alguien, el mesero libera con «No había nadie», el personal rechaza una solicitud por intrusa, se pasa el tope por red o el personal lo enciende con un toque (en una mesa o en todo el restaurante); se apaga solo al cierre del día (supuesto, lo fija la spec) o con un toque del personal. (3) En modo protegido, quien llega por el Wi-Fi del restaurante entra directo; los demás pasan el captcha y dejan solicitud. (4) El Wi-Fi del restaurante es una opción que el dueño activa; el alta y el panel se la recomiendan con fuerza porque da la mejor experiencia a sus comensales. (5) Al anfitrión le llega una solicitud a la vez: las demás esperan en fila, sin avisos seguidos. (6) Cada rechazo cierra la puerta de esa mesa a las solicitudes de fuera del Wi-Fi por un tiempo que crece: 1 min, 5 min y así hasta horas. (7) En modo protegido, el tope de 20 solicitudes por restaurante cuenta por red, y quien llega por el Wi-Fi no lo gasta. (8) La ubicación no. Regenerar el QR queda como último recurso.",
+      "visual": [
+        {
+          "tipo": "arbol",
+          "titulo": "Alguien nuevo escanea la mesa 7",
+          "nodo": {
+            "pregunta": "¿La mesa está en modo protegido?",
+            "ramas": [
+              {"si": "No", "a": {"fin": "Entra directo, como hoy (con el tope por red)", "tipo": "ok"}},
+              {
+                "si": "Sí",
+                "a": {
+                  "pregunta": "¿Llega por el Wi-Fi del restaurante (si el dueño lo activó)?",
+                  "ramas": [
+                    {"si": "Sí", "a": {"fin": "Entra directo", "tipo": "ok"}},
+                    {
+                      "si": "No",
+                      "a": {
+                        "pregunta": "¿La puerta de la mesa sigue cerrada por un rechazo?",
+                        "ramas": [
+                          {"si": "Sí", "a": {"fin": "«Espera unos minutos o conéctate al Wi-Fi»", "tipo": "alerta"}},
+                          {"si": "No", "a": {"fin": "Captcha y solicitud: el anfitrión la ve sola, una a la vez"}}
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "tipo": "cadena",
+          "titulo": "Cuánto se cierra la puerta tras cada rechazo",
+          "nodos": [
+            {"t": "1.er rechazo", "d": "1 min"},
+            {"t": "2.º", "d": "5 min"},
+            {"t": "3.º", "d": "15 min (supuesto)"},
+            {"t": "4.º", "d": "1 h (supuesto)"},
+            {"t": "Después", "d": "hasta el cierre del día (supuesto)"}
+          ]
+        }
+      ],
+      "problema": [
+        "La puerta que se cierra es la de la mesa, no la de una persona: no hace falta reconocer a nadie (A10). Mientras está cerrada, quien llega tarde con datos móviles entra por el Wi-Fi o le pide al mesero que apague el modo protegido con un toque.",
+        "El Wi-Fi se registra con un toque desde un aparato conectado al del local. Si se registrara desde datos móviles, dejaría pasar a otros clientes de esa compañía: la spec decide cómo evitarlo.",
+        "Si el Wi-Fi no coincide (datos móviles, la dirección del local cambió), falla hacia la solicitud, nunca hacia dejar pasar. Dato por conseguir en el piloto: cuántas entradas llegan por el Wi-Fi del restaurante (sólo el conteo).",
+        "El captcha depende de Cloudflare (ADR-012: no atarse a un proveedor). Como sólo sale en modo protegido, el menú en 3 s (AC-01.1) no se toca."
+      ],
+      "quien": "Antes de la spec, una hija de investigación en Fable (a pedido tuyo, 18 de diciembre) busca el diseño más seguro, incluso cambiando la dinámica: por ejemplo, que el QR sólo muestre el menú y el mesero asigne la mesa. Si encuentra algo mejor que esto, vuelve como tarjeta por decidir. Después, la maestra enmienda la Spec 001 (AC-33) con /especificar y escribe un ADR para el Wi-Fi del restaurante y el captcha; luego, hijas del servidor, del teléfono del comensal y de la app del personal.",
+      "tu_parte": "Aprobar la spec y el ADR. En Cloudflare, dar de alta el captcha: los pasos te los doy en el chat.",
+      "cuando": "Después del piloto, antes de abrir a más restaurantes",
+      "relacion": ["A10", "A1", "A5"],
+      "fuente": "docs/specs/001-ciclo-de-la-mesa/spec.md (AC-33, AC-34.1 y AC-34.5); app/services/tope_entradas.py; app/api/publico/limites.py (ip_de_peticion); app/services/entrada.py (topes de solicitudes); CLAUDE.md (regla dura 10 y «Qué NO construir»); docs/mvp/adr/ADR-012-un-servidor-portable.md"
+    },
+    {
+      "id": "B15", "seccion": "por_hacer",
+      "titulo": "«Yo pago la de Ana»: nadie cierra su cuenta hasta que alguien absorba la que quedó",
+      "tu_respuesta": "No hay que reinventar la rueda. En la app basta con que alguien ponga que invita a Ana (o a quien sea), y la cuenta queda absorbida. El sistema no deja avanzar, por diseño, hasta que alguien la absorba: sólo tiene que darle a «yo pago, yo invito a Ana».",
+      "contradiccion": "Adelanta a la v1 un caso de «yo invito» (US-32), que la Spec 001 dejó para la v1.1 por tu decisión del 12 de noviembre. Sólo el caso de absorber completa una cuenta que quedó en la mesa, sin oferta ni aceptación, porque Ana ya no está. Invitar a alguien presente, «pásale esto» y los montos a medida siguen en la v1.1. Cabe en la costura que la spec dejó lista (el reparto del cargo), así que no rehace nada; se enmienda la Spec 001 antes de construir.",
+      "decision": "Mientras haya una cuenta que quedó en la mesa, ningún comensal puede cerrar la suya. Cualquiera de la mesa toca «Yo pago la de Ana» (el texto lo fija la spec) y la cuenta completa de Ana pasa a la suya; si tocan dos a la vez, se la queda el primero. Desde ahí todos cierran como hoy.",
+      "problema": [
+        "Leo que el personal conserva sus salidas de hoy: «Pasar la cuenta» y, si nadie la absorbe, liberar con cargos (el dueño, o el capitán con C10). Si quieres que tampoco el personal pueda avanzar sin que alguien absorba, dímelo.",
+        "La spec resuelve los casos: quien ya cerró su cuenta antes de que Ana se fuera, la propina de Ana, y Ana que vuelve a escanear."
+      ],
+      "quien": "La maestra enmienda la Spec 001 (AC-31.8 y un caso de US-32) con /especificar. Después, una hija del servidor (la acción nueva del comensal) y otra del teléfono.",
+      "tu_parte": "Aprobar la enmienda.",
+      "cuando": "Antes de v0.3.0",
+      "relacion": ["B6", "C10"],
+      "fuente": "docs/specs/001-ciclo-de-la-mesa/spec.md (tabla de alcance, US-32, AC-31.7 y AC-31.8); 04 §11, decisiones de Calvin sobre la versión 2 de la Spec 001 (12 de noviembre); app/services/correcciones.py (perdio_su_lugar y pasar_cuenta)"
     },
     {
       "id": "A7", "seccion": "por_hacer",
