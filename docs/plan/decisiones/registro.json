@@ -541,13 +541,15 @@
       "fuente": "app/api/publico/menu.py; 04 §11, filas de T-2.2 (11 de noviembre) y preguntas de la Fase 2 (pregunta 18)"
     },
     {
-      "id": "A2", "seccion": "por_hacer",
+      "id": "A2", "seccion": "hecho",
       "titulo": "El texto que lee el personal cuando su sesión deja de valer",
       "tu_respuesta": "Sí: cambiar el texto a «Tu sesión terminó. Escribe tu PIN otra vez.»",
       "decision": "«Tu sesión terminó. Escribe tu PIN otra vez.» en lugar de «Tu PIN o tu rol cambió. Entra de nuevo.», que el día de v0.3.0 no será cierto: todo el personal vuelve a escribir su PIN una vez.",
-      "quien": "Una hija del carril del personal (frontend).",
+      "quien": "Una hija del carril del personal (T-4.20).",
       "cuando": "Antes de v0.3.0",
-      "fuente": "frontend/src/personal/textos.ts; 04 §11, fila «Maestra (integración de T-4.15)»"
+      "fuente": "frontend/src/personal/textos.ts; 04 §11, fila «Maestra (integración de T-4.15)»",
+      "pr": "https://github.com/KlvinLopez/carta/pull/139",
+      "fecha": "2026-12-18"
     },
     {
       "id": "A6", "seccion": "por_hacer",
@@ -591,13 +593,15 @@
       "fuente": "app/services/ciclo.py; frontend/src/comensal/cuenta/HojaCuenta.tsx; 04 §8, notas de T-3.7"
     },
     {
-      "id": "B4", "seccion": "por_hacer",
+      "id": "B4", "seccion": "hecho",
       "titulo": "Guardar quién atendió y quién sirvió cada comanda",
       "tu_respuesta": "Sí, era B4.",
       "decision": "Guardar quién atendió y quién sirvió cada comanda, sea alguien del personal o el dueño. Hoy sólo queda quién atendió, y vacío si fue el dueño.",
-      "quien": "Una hija, con una migración de expansión (columna de quién sirvió y el dueño como autor).",
+      "quien": "Una hija, con la migración de expansión 0011 (T-4.19).",
       "cuando": "Antes del primer restaurante",
-      "fuente": "app/db/models.py (comanda.atendida_por_personal_id); app/services/comanda.py; 04 §11, filas «T-3.7» y su ronda (14 de diciembre)"
+      "fuente": "app/db/models.py (comanda.atendida_por_personal_id); app/services/comanda.py; 04 §11, filas «T-3.7» y su ronda (14 de diciembre)",
+      "pr": "https://github.com/KlvinLopez/carta/pull/140",
+      "fecha": "2026-12-18"
     },
     {
       "id": "B5", "seccion": "por_hacer",
@@ -618,10 +622,10 @@
       "fuente": "docs/specs/003-aparatos-del-personal/spec.md; 04 §11, fila de T-3.28 (14 de diciembre), punto 5"
     },
     {
-      "id": "D5", "seccion": "por_hacer",
+      "id": "D5", "seccion": "hecho",
       "titulo": "El trabajo legal inicial (T-4.5)",
       "tu_respuesta": "Verlo ahora: empezar el trabajo legal inicial.",
-      "decision": "Empezar ya T-4.5 con borradores para que los revise un abogado.",
+      "decision": "Empezar ya T-4.5 con borradores para que los revise un abogado. Hechos: inventario de datos, aviso de privacidad, términos, acuerdo del piloto y las preguntas para el abogado (docs/legal/ y docs/piloto/acuerdo.md). Lo que sigue es tuyo: paso P7.",
       "visual": [
         {
           "tipo": "lista",
@@ -635,7 +639,7 @@
               "t": "Términos y condiciones, y la página «Acerca de»",
               "d": "Las tres páginas enlazadas desde el pie de la PWA."
             },
-            {"t": "El acuerdo del piloto", "d": "docs/piloto/acuerdo.md, todavía sin escribir."},
+            {"t": "El acuerdo del piloto", "d": "docs/piloto/acuerdo.md, ya en borrador (PR 138)."},
             {
               "t": "La muestra de cartas",
               "d": "Se leyeron 147 fichas de una plataforma de reparto sin revisar sus términos; otra los prohíbe y no se leyó."
@@ -648,10 +652,11 @@
           ]
         }
       ],
-      "quien": "Una hija escribe los borradores. Tú buscas un abogado de datos personales en México.",
-      "tu_parte": "Buscar un abogado de datos personales en México. Cuando lo tengas, la maestra te prepara el paquete.",
-      "cuando": "Ahora; la revisión del abogado, antes del primer restaurante",
-      "fuente": "04 §8, T-4.5; docs/research/2026-11-13-muestra-500-cartas.md; 04 §11, filas del 13 y 17 de noviembre"
+      "quien": "Una hija escribió los borradores (T-4.21). Tú buscas al abogado (P7).",
+      "cuando": "La revisión del abogado, antes del primer restaurante",
+      "fuente": "04 §8, T-4.5; docs/research/2026-11-13-muestra-500-cartas.md; 04 §11, filas del 13 y 17 de noviembre",
+      "pr": "https://github.com/KlvinLopez/carta/pull/138",
+      "fecha": "2026-12-18"
     },
     {
       "id": "D6", "seccion": "por_hacer",
@@ -902,7 +907,7 @@
       "id": "P5",
       "titulo": "El PR de VERSION para v0.3.0",
       "cuando": "Junto con P6, cuando lo pidas: después de P1 y de lo que entra antes de v0.3.0",
-      "por_que": "Producción es tuya: tú pides la versión, fusionas el PR y apruebas el despliegue. Antes de v0.3.0 entran A2, A3 (el subdominio del panel, que la retrasa), A4, A5, A7 y la revisión de XSS de C6.",
+      "por_que": "Producción es tuya: tú pides la versión, fusionas el PR y apruebas el despliegue. Antes de v0.3.0 entran A3 (el subdominio del panel, que la retrasa), A4, A5, A7 y la revisión de XSS de C6; A2 ya está en master (PR 139).",
       "pasos": [
         "Dime en el chat: «Abre el PR de VERSION para v0.3.0».",
         "La maestra abre un PR que sólo cambia el archivo VERSION. Su descripción es tu guía de revisión: los PR desde v0.2.0, en orden, con lo que cambia y su riesgo.",
@@ -921,6 +926,20 @@
       "por_que": "Son ajustes de tus cuentas.",
       "pasos": [
         "Los pasos te los doy en el chat, no aquí: este registro está en el repositorio, que es público (lección 87: el estado de seguridad de una cuenta no se escribe en el repositorio)."
+      ]
+    },
+    {
+      "id": "P7",
+      "titulo": "Llevar los borradores legales a un abogado",
+      "cuando": "Antes del primer restaurante",
+      "por_que": "Los borradores de T-4.5 ya están en master (PR 138), pero no valen hasta que los revise un abogado de datos personales en México, y les faltan cuatro datos que sólo tú puedes ver (huecos H1 a H4 del inventario).",
+      "pasos": [
+        "Abre docs/legal/inventario-de-datos.md en GitHub y busca la tabla de huecos (H1 a H4).",
+        "H1: en el panel de Railway y en el de Cloudflare (R2), anota en qué región y país corren los servidores y el bucket.",
+        "H2: en la documentación del plan que pagas en Railway y en Cloudflare, anota cuántos días guardan los registros (los de Cloudflare llevan IP), con el nombre del plan y la fecha.",
+        "H3: confirma si quieres activar Sentry; hoy no está encendido. H4: la maestra busca en los términos vigentes de la API de Anthropic si guarda el PDF y cuánto tiempo, y te enseña la fuente.",
+        "Escribe las respuestas de H1 a H3 en el chat de la sesión maestra: ella las pone en el inventario y en el aviso.",
+        "Busca un abogado de datos personales en México. Cuando lo tengas, dile a la maestra: te prepara el paquete con los cinco borradores y docs/legal/preguntas-para-el-abogado.md."
       ]
     }
   ]
