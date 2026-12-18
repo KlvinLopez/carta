@@ -11,6 +11,7 @@ El registro es la única fuente de lo pendiente y lo decidido (regla de Calvin d
 Uso (desde la raíz del repositorio):
 
     python3 -I docs/plan/decisiones/generar.py [salida.html]
+    python3 -I docs/plan/decisiones/generar.py --formatear   # deja registro.json en su forma canónica
 
 Sin argumento escribe `docs/plan/decisiones/index.html`, que no se versiona (lleva las fuentes incrustadas:
 cada regeneración engordaría la historia del repositorio).
@@ -170,7 +171,14 @@ class Registro:
                 self.error(i, f"falta «{clave}»")
 
     def verificar(self):
-        """Cada afirmación del registro sobre el código se comprueba contra el árbol de trabajo."""
+        """Cada afirmación del registro sobre el código o sobre una medición se comprueba contra el
+        árbol de trabajo. Dos formas:
+
+        - `{"tarjeta", "archivo", "contiene"}`: el archivo dice ese texto, tal cual;
+        - `{"tarjeta", "archivo", "ruta", "valor", "decimales"}`: en un JSON del repositorio, el número
+          de la `ruta` (claves separadas por puntos) redondeado a `decimales` es `valor`. Sirve para las
+          cifras que una tarjeta toma de una medición: si la medición se rehace, la tarjeta falla.
+        """
         for v in self.d.get("verificaciones") or []:
             ruta = RAIZ / v["archivo"]
             donde = f"verificación de {v.get('tarjeta', '?')}"
@@ -179,10 +187,66 @@ class Registro:
             if not ruta.is_file():
                 self.error(donde, f"{v['archivo']} no existe")
                 continue
-            if v["contiene"] not in ruta.read_text(encoding="utf-8"):
+            if "ruta" in v:
+                self.verificar_cifra(donde, ruta, v)
+            elif v.get("contiene", "") == "" or v["contiene"] not in ruta.read_text(
+                encoding="utf-8"
+            ):
                 self.error(
-                    donde, f"{v['archivo']} ya no dice {v['contiene']!r}: corrige la tarjeta"
+                    donde, f"{v['archivo']} ya no dice {v.get('contiene')!r}: corrige la tarjeta"
                 )
+
+    def verificar_cifra(self, donde, archivo, v):
+        try:
+            x = json.loads(archivo.read_text(encoding="utf-8"))
+            for clave in v["ruta"].split("."):
+                x = x[clave]
+        except (ValueError, KeyError, TypeError):
+            self.error(donde, f"{v['archivo']} no tiene «{v['ruta']}»")
+            return
+        if isinstance(x, bool) or not isinstance(x, (int, float)):
+            self.error(donde, f"«{v['ruta']}» no es un número")
+        elif round(x, v.get("decimales", 0)) != v["valor"]:
+            self.error(
+                donde,
+                f"«{v['ruta']}» vale {x}, no {v['valor']} con {v.get('decimales', 0)} decimales: "
+                "corrige la tarjeta",
+            )
+
+
+ANCHO = 120  # una línea del registro en su forma canónica
+
+
+def formatear(valor, sangria=0):
+    """La forma canónica de `registro.json`: lo que cabe en una línea va en una; lo demás se abre
+    con dos espacios por nivel. Una tarjeta o un paso empiezan con su id (y su sección y grupo) en la
+    primera línea. Así un guion que edita el registro deja una diferencia corta y legible."""
+    compacto = json.dumps(valor, ensure_ascii=False)
+    if not isinstance(valor, (dict, list)) or len(compacto) + sangria <= ANCHO:
+        return compacto
+    dentro = " " * (sangria + 2)
+    if isinstance(valor, list):
+        partes = [dentro + formatear(x, sangria + 2) for x in valor]
+        return "[\n" + ",\n".join(partes) + "\n" + " " * sangria + "]"
+    claves = list(valor)
+    cabeza = (
+        [k for k in ("id", "seccion", "grupo", "multiple") if k in valor] if "id" in valor else []
+    )
+    partes = []
+    if cabeza:
+        partes.append(
+            dentro
+            + ", ".join(
+                f"{json.dumps(k)}: {json.dumps(valor[k], ensure_ascii=False)}" for k in cabeza
+            )
+        )
+    for k in claves:
+        if k in cabeza:
+            continue
+        partes.append(
+            f"{dentro}{json.dumps(k, ensure_ascii=False)}: {formatear(valor[k], sangria + 2)}"
+        )
+    return "{\n" + ",\n".join(partes) + "\n" + " " * sangria + "}"
 
 
 def fuentes():
@@ -204,8 +268,12 @@ def fuentes():
 
 
 def main():
-    salida = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else AQUI / "index.html"
     datos = json.loads((AQUI / "registro.json").read_text(encoding="utf-8"))
+    if sys.argv[1:] == ["--formatear"]:
+        (AQUI / "registro.json").write_text(formatear(datos) + "\n", encoding="utf-8")
+        print("registro.json en su forma canónica")
+        return
+    salida = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else AQUI / "index.html"
     r = Registro(datos)
     r.validar()
     if not r.errores:
