@@ -192,7 +192,10 @@ class ComandaOp(Esquema):
     creada_en: datetime
     atendida_en: datetime | None = None
     servida_en: datetime | None = None
+    # Nombre de quien atendió o sirvió: la persona del personal o el dueño (`nombre_display`,
+    # puede faltar), como el historial del detalle de la mesa (AC-13.6, T-4.19).
     atendida_por: str | None = Field(default=None, examples=["Marisol"])
+    servida_por: str | None = Field(default=None, examples=["Marisol"])
     total_estimado: Precio
     num_comensales: int = Field(ge=1)
     por_comensal: list[ComensalEnComanda]

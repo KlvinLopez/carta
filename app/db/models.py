@@ -810,6 +810,14 @@ class Comanda(Base):
     atendida_en: Mapped[datetime | None] = _marca_tiempo(nullable=True)
     servida_en: Mapped[datetime | None] = _marca_tiempo(nullable=True)
     atendida_por_personal_id: Mapped[uuid.UUID | None] = _uuid_nulo()
+    # 0011 (T-4.19, AC-13.6): quién atendió desde el panel y quién sirvió (persona o dueño).
+    atendida_por_usuario_id: Mapped[uuid.UUID | None] = _fk_uuid(
+        "usuario.id", ondelete="SET NULL", nullable=True
+    )
+    servida_por_personal_id: Mapped[uuid.UUID | None] = _uuid_nulo()
+    servida_por_usuario_id: Mapped[uuid.UUID | None] = _fk_uuid(
+        "usuario.id", ondelete="SET NULL", nullable=True
+    )
     nota_cancelacion: Mapped[str | None] = mapped_column(Text)
 
     sesion: Mapped[SesionGrupal] = relationship(
@@ -821,6 +829,7 @@ class Comanda(Base):
         _fk_compuesta("sesion_id", "sesion_grupal", ondelete="CASCADE"),
         _fk_compuesta("mesa_id", "mesa", ondelete="CASCADE"),
         _fk_compuesta("atendida_por_personal_id", "personal_restaurante", ondelete="SET NULL"),
+        _fk_compuesta("servida_por_personal_id", "personal_restaurante", ondelete="SET NULL"),
         UniqueConstraint("sesion_id", "secuencia"),
         # 0004: destino de `marca_ciclo (comanda_id, sesion_id)` (INV-10).
         _unico_con("sesion_id"),
@@ -834,6 +843,19 @@ class Comanda(Base):
         ),
         Index("idx_comanda_restaurante", "restaurante_id"),
         Index("idx_comanda_atendida_por", "atendida_por_personal_id"),
+        # 0011: una acción, un autor (persona o dueño); el dueño es operador activo del
+        # restaurante al escribirse (`tr_comanda_autores`).
+        CheckConstraint(
+            "num_nonnulls(atendida_por_personal_id, atendida_por_usuario_id) <= 1",
+            name="ck_comanda_atendida_un_autor",
+        ),
+        CheckConstraint(
+            "num_nonnulls(servida_por_personal_id, servida_por_usuario_id) <= 1",
+            name="ck_comanda_servida_un_autor",
+        ),
+        Index("idx_comanda_atendida_por_usuario", "atendida_por_usuario_id"),
+        Index("idx_comanda_servida_por_personal", "servida_por_personal_id"),
+        Index("idx_comanda_servida_por_usuario", "servida_por_usuario_id"),
         Index(
             "idx_comanda_abierta",
             "restaurante_id",

@@ -56,6 +56,7 @@ description: Lista de comprobación para escribir o cambiar una migración de Al
 | CHECK | el nombre debe existir en el modelo (`CheckConstraint(..., name=...)`); si es de invariante, `FRAGMENTOS_CHECK`; una fila en `CASOS_CHECK` con un valor inválido |
 | Tabla | `TABLAS_V1` y el escenario (`escenario`) si hace falta para las pruebas de datos |
 | FK compuesta de INV-10 | `FK_INQUILINO` (texto exacto) y, si el padre es nuevo, `PADRES_INQUILINO` |
+| CHECK de «un autor» (`num_nonnulls(…_por_personal_id, …_por_usuario_id) <= 1`) en una tabla con `fn_autores_de_la_sesion` | **no** en `CASOS_CHECK`: el disparador `BEFORE` rechaza antes al usuario que no es operador y la prueba pasaría por otra razón. Pruébalo en integración con un operador real y comprueba el **nombre** de la restricción en el error (`tests/integration/test_autores_comanda.py`, T-4.19) |
 | Invariante (comportamiento) | `tests/integration/test_invariantes.py`: el caso que la viola **y** el legítimo que pasa, con `@pytest.mark.ac` |
 
 ## Verificar
