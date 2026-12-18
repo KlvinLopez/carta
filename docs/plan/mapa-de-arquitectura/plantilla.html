@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mapa de arquitectura</title>
+<meta name="claude:search" content="Mapa de arquitectura de Carta, el menú por QR para restaurantes: vista de contexto y de contenedores, los recorridos que importan con diagramas de secuencia, una ficha por componente (qué resuelve, archivos, stack, límites con fuente, señales de falla, runbook, cómo crecer y bajar, alternativas), qué falla primero al crecer, los 31 días del reto Advent of System Design, las diferencias entre documentos y código, y los datos por conseguir.">
+<style>
+/*FUENTES*/
+:root{
+ --crema:#FEF9F1;--crema2:#F7EFE2;--crema3:#EFE4D2;--papel:#FFFFFF;--tinta:#1A1A1A;--tinta2:#4A4540;--tinta3:#6E665E;
+ --vino:#4F1728;--vino2:#6B2D3E;--vinoT:#F4E6E8;--sobreVino:#FFFFFF;--dorado:#B8860B;--doradoT:#F8EED6;--doradoTx:#6b4e00;
+ --verdeT:#E3EFE7;--verde:#2F5D50;--rojoT:#F7E2E0;--rojo:#9B2226;--azulT:#E4ECF3;--azul:#34495E;
+ --sombra:0 10px 30px -12px rgba(79,23,40,.22),0 2px 8px -2px rgba(79,23,40,.08);
+ --resorte:cubic-bezier(.34,1.56,.64,1);
+ color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+ :root:not([data-theme="light"]){
+  --crema:#17130F;--crema2:#221D18;--crema3:#3A322A;--papel:#1E1915;--tinta:#F3ECE2;--tinta2:#D3C8BA;--tinta3:#A99C8D;
+  --vino:#EBB3C0;--vino2:#F3C6D0;--vinoT:#3B2329;--sobreVino:#17130F;--dorado:#E0B44A;--doradoT:#3A3020;--doradoTx:#F0D38A;
+  --verdeT:#1E2F28;--verde:#93CDAE;--rojoT:#3B2120;--rojo:#F29A93;--azulT:#1F2A35;--azul:#A9C2DA;
+  --sombra:0 10px 30px -12px rgba(0,0,0,.6),0 2px 8px -2px rgba(0,0,0,.4);
+  color-scheme:dark;
+ }
+}
+:root[data-theme="dark"]{
+ --crema:#17130F;--crema2:#221D18;--crema3:#3A322A;--papel:#1E1915;--tinta:#F3ECE2;--tinta2:#D3C8BA;--tinta3:#A99C8D;
+ --vino:#EBB3C0;--vino2:#F3C6D0;--vinoT:#3B2329;--sobreVino:#17130F;--dorado:#E0B44A;--doradoT:#3A3020;--doradoTx:#F0D38A;
+ --verdeT:#1E2F28;--verde:#93CDAE;--rojoT:#3B2120;--rojo:#F29A93;--azulT:#1F2A35;--azul:#A9C2DA;
+ --sombra:0 10px 30px -12px rgba(0,0,0,.6),0 2px 8px -2px rgba(0,0,0,.4);
+ color-scheme:dark;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:76px}
+body{margin:0;background:var(--crema);color:var(--tinta);font:16px/1.55 "DM Sans",system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-text-size-adjust:100%;overflow-wrap:break-word}
+h1,h2,h3{font-family:"DM Serif Display",Georgia,serif;font-weight:400;line-height:1.15;margin:0}
+h1{font-size:clamp(2rem,6vw,2.9rem);color:var(--vino)}
+h2{font-size:clamp(1.55rem,4.6vw,2.1rem);color:var(--vino);margin-bottom:6px}
+h3{font-size:1.32rem}
+h4{margin:0 0 8px;font-size:.78rem;letter-spacing:.07em;text-transform:uppercase;color:var(--tinta3);font-weight:700}
+h5{margin:0 0 6px;font-size:.9rem}
+a{color:var(--vino2)}
+code{font:.86em/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:var(--crema2);border-radius:8px;padding:1px 5px;overflow-wrap:anywhere}
+.envoltura{max-width:980px;margin:0 auto;padding:0 16px 120px}
+header.cabeza{padding:34px 0 10px}
+.sub{color:var(--tinta2);margin:10px 0 0;max-width:68ch}
+.fecha{color:var(--tinta3);font-size:.9rem;margin-top:8px}
+.regla{background:var(--doradoT);color:var(--doradoTx);border-radius:20px;padding:12px 14px;font-size:.92rem;max-width:72ch}
+.cuentas{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0 6px}
+.cuentas a{background:var(--papel);border-radius:22px;padding:12px 16px;box-shadow:var(--sombra);min-width:120px;text-decoration:none;color:var(--tinta2);font-size:.88rem}
+.cuentas b{display:block;font-family:"DM Serif Display",Georgia,serif;font-size:1.9rem;font-weight:400;color:var(--vino);line-height:1}
+.leyenda{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 0}
+nav.indice{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--crema) 94%,transparent);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);margin:18px -16px 0;padding:10px 16px;display:flex;gap:8px;overflow-x:auto;scrollbar-width:none}
+nav.indice::-webkit-scrollbar{display:none}
+nav.indice a{flex:none;text-decoration:none;color:var(--vino);background:var(--crema2);border-radius:999px;padding:0 16px;min-height:44px;display:inline-flex;align-items:center;font-weight:600;font-size:.92rem}
+section{padding-top:38px}
+p.intro{color:var(--tinta2);margin:8px 0 18px;max-width:70ch}
+.tarjeta,.ficha,.dia,.dif,.dato{background:var(--papel);border-radius:28px;box-shadow:var(--sombra);padding:22px 20px 20px;margin:0 0 22px}
+.ficha{padding-top:20px}
+.grupo-f{margin:0 0 4px;font-size:.78rem;letter-spacing:.08em;text-transform:uppercase;color:var(--dorado);font-weight:700}
+.resuelve{font-size:1.04rem;color:var(--tinta2);margin:8px 0 0}
+.campo{margin-top:18px}
+.items{margin:0;padding-left:20px}
+.items li{margin:6px 0}
+.items li::marker{color:var(--vino2)}
+ol.items li::marker{font-weight:700}
+.items.rutas{padding-left:0;list-style:none}
+.items.rutas li{background:var(--crema);border-radius:16px;padding:8px 12px}
+code.ruta{background:var(--vinoT);color:var(--vino)}
+.items.senales{padding-left:0;list-style:none}
+.items.senales li{background:var(--crema);border-radius:16px;padding:8px 12px}
+.tipo{display:inline-block;background:var(--azulT);color:var(--azul);border-radius:999px;padding:1px 9px;font-size:.74rem;font-weight:700;margin-right:8px;vertical-align:1px}
+.origen{display:block;margin-top:3px;font-size:.8rem;color:var(--tinta3)}
+.origen .fte{margin-right:8px}
+.sup{display:inline-flex;align-items:center;background:var(--doradoT);color:var(--doradoTx);border-radius:999px;padding:0 9px;font-weight:700;text-decoration:none;font-size:.76rem}
+[class^="sub-"]{display:block;margin-top:3px;font-size:.9rem;color:var(--tinta2)}
+.na{color:var(--tinta2);background:var(--crema);border-radius:16px;padding:8px 12px;margin:0}
+.estado{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+@media (max-width:760px){.estado{grid-template-columns:1fr}}
+.estado-col{background:var(--crema);border-radius:20px;padding:10px 12px}
+.estado-col .items{padding-left:16px;font-size:.92rem}
+.est{display:inline-block;border-radius:999px;padding:2px 10px;font-size:.76rem;font-weight:700;margin-right:6px;vertical-align:1px}
+.est-hay{background:var(--verdeT);color:var(--verde)}
+.est-viene{background:var(--doradoT);color:var(--doradoTx)}
+.est-doc{background:var(--rojoT);color:var(--rojo)}
+.alts{display:grid;gap:10px}
+.alt{background:var(--crema);border-radius:20px;padding:12px 14px}
+.alt dl,.dif dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;margin:8px 0 0;font-size:.92rem}
+.alt dt,.dif dt{font-weight:700;color:var(--tinta3)}
+.alt dd,.dif dd{margin:0}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 0}
+.chips-t{font-size:.82rem;color:var(--tinta3);align-self:center;margin-right:2px}
+.chip{display:inline-flex;align-items:center;min-height:36px;background:var(--crema2);border-radius:999px;padding:0 12px;text-decoration:none;font-weight:600;font-size:.86rem;color:var(--vino)}
+.indice-c{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;background:var(--papel);border-radius:28px;box-shadow:var(--sombra);padding:18px;margin-bottom:24px}
+.ind-g .chips{margin-top:4px}
+ol.primero{list-style:none;padding:0;margin:0;counter-reset:p;display:grid;gap:12px}
+ol.primero li{counter-increment:p;background:var(--papel);border-radius:24px;box-shadow:var(--sombra);padding:16px 16px 14px 62px;position:relative}
+ol.primero li:before{content:counter(p);position:absolute;left:16px;top:14px;width:34px;height:34px;border-radius:50%;background:var(--vino);color:var(--sobreVino);display:grid;place-items:center;font-weight:700}
+nav.dias{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-bottom:22px}
+nav.dias a{display:flex;gap:8px;align-items:center;min-height:44px;background:var(--papel);border-radius:18px;padding:6px 12px;text-decoration:none;color:var(--tinta);font-size:.86rem;box-shadow:0 1px 3px rgba(79,23,40,.08)}
+nav.dias a b{flex:none;width:28px;height:28px;border-radius:50%;background:var(--vino);color:var(--sobreVino);display:grid;place-items:center;font-size:.8rem}
+nav.dias a.na-d b{background:var(--crema3);color:var(--tinta2)}
+.n-dia{margin:0 0 2px;font-size:.78rem;letter-spacing:.08em;text-transform:uppercase;color:var(--dorado);font-weight:700}
+.cima{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 8px}
+.id{background:var(--vino);color:var(--sobreVino);border-radius:999px;padding:2px 11px;font-weight:700;font-size:.85rem}
+.ext-t{margin-top:28px}
+.ext li{font-size:.92rem}
+figure.dibujo{margin:18px 0}
+figure.dibujo figcaption{font-size:.86rem;color:var(--tinta2);margin-top:8px}
+.lienzo{overflow-x:auto;-webkit-overflow-scrolling:touch;border-radius:22px;background:var(--crema2);padding:10px}
+.lienzo svg{display:block;width:100%;min-width:660px;height:auto;color:var(--tinta)}
+.lienzo svg text{font-family:"DM Sans",system-ui,sans-serif;font-size:12.5px}
+.lienzo .tt{font-weight:700;font-size:13.5px}
+.lienzo .ch{font-size:11px}
+.lienzo .acento{color:var(--vino2)}
+.lienzo .dorado{color:var(--dorado)}
+.lienzo .verde{color:var(--verde)}
+.lienzo .tenue{color:var(--tinta3)}
+.desliza{font-size:.78rem;color:var(--tinta3);margin:4px 0 0}
+@media (min-width:700px){.desliza{display:none}}
+footer{color:var(--tinta3);font-size:.86rem;margin-top:40px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<div class="envoltura">
+ <header class="cabeza"><!--CABEZA--></header>
+ <nav class="indice" aria-label="Secciones"><!--NAV--></nav>
+ <main><!--CONTENIDO--></main>
+ <footer>Generado por <code>docs/plan/mapa-de-arquitectura/generar.py</code> desde <code>mapa.json</code>: cada afirmación sobre el código está en <code>verificaciones</code> y se comprueba al generar. Los diagramas son SVG a mano en <code>plantilla.html</code>.</footer>
+</div>
+<!--DIBUJOS-->
+
+<figure class="dibujo" id="d-contexto">
+<div class="lienzo">
+<svg viewBox="0 0 780 470" role="img" aria-label="Diagrama de contexto: el comensal, el personal y el dueño llegan a Carta a través de Cloudflare; Carta corre en Railway y usa Cloudflare R2 para fotos y respaldos, Firebase para el acceso del dueño y la API de Claude para leer el PDF de la carta.">
+<defs>
+<marker id="ctx-f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
+</defs>
+<g fill="currentColor" fill-opacity=".07" stroke="currentColor" stroke-opacity=".5">
+<rect x="20" y="20" width="200" height="66" rx="16"/>
+<rect x="250" y="20" width="200" height="66" rx="16"/>
+<rect x="480" y="20" width="200" height="66" rx="16"/>
+</g>
+<text x="120" y="46" text-anchor="middle" class="tt" fill="currentColor">Comensal</text>
+<text x="120" y="66" text-anchor="middle" class="ch" fill="currentColor">teléfono, sin cuenta (cookie)</text>
+<text x="350" y="46" text-anchor="middle" class="tt" fill="currentColor">Personal</text>
+<text x="350" y="66" text-anchor="middle" class="ch" fill="currentColor">aparato autorizado + PIN</text>
+<text x="580" y="46" text-anchor="middle" class="tt" fill="currentColor">Dueño</text>
+<text x="580" y="66" text-anchor="middle" class="ch" fill="currentColor">cuenta de Google o enlace por correo</text>
+<g class="dorado">
+<rect x="20" y="132" width="660" height="50" rx="16" fill="currentColor" fill-opacity=".12" stroke="currentColor"/>
+<text x="350" y="154" text-anchor="middle" class="tt" fill="currentColor">Cloudflare (plan gratis)</text>
+<text x="350" y="172" text-anchor="middle" class="ch" fill="currentColor">DNS · TLS · caché del menú y estáticos · límite por IP · añade X-Carta-Borde</text>
+</g>
+<g stroke="currentColor" stroke-width="1.6" fill="none" marker-end="url(#ctx-f)">
+<path d="M120 86V130"/><path d="M350 86V130"/><path d="M580 86V130"/>
+</g>
+<text x="128" y="114" class="ch" fill="currentColor">/m · /api/v1/p</text>
+<text x="358" y="114" class="ch" fill="currentColor">/staff · /api/v1/op</text>
+<text x="588" y="114" class="ch" fill="currentColor">/admin · /api/v1/admin</text>
+<g class="tenue"><rect x="20" y="222" width="430" height="228" rx="18" fill="none" stroke="currentColor" stroke-dasharray="6 5"/>
+<text x="36" y="442" class="ch" fill="currentColor">Railway · environments staging y produccion</text></g>
+<g class="acento">
+<rect x="44" y="250" width="382" height="150" rx="18" fill="currentColor" fill-opacity=".1" stroke="currentColor" stroke-width="1.6"/>
+<text x="235" y="278" text-anchor="middle" class="tt" fill="currentColor">Carta</text>
+</g>
+<text x="235" y="302" text-anchor="middle" fill="currentColor">una imagen Docker: API FastAPI + PWA</text>
+<text x="235" y="324" text-anchor="middle" fill="currentColor">PostgreSQL 18 con volumen</text>
+<text x="235" y="346" text-anchor="middle" fill="currentColor">servicio de respaldo diario</text>
+<text x="235" y="380" text-anchor="middle" class="ch" fill="currentColor">avisos por LISTEN/NOTIFY y líneas SSE</text>
+<path d="M235 182V248" stroke="currentColor" stroke-width="1.6" fill="none" marker-end="url(#ctx-f)"/>
+<text x="243" y="214" class="ch" fill="currentColor">proxy con la cabecera secreta del borde</text>
+<g fill="currentColor" fill-opacity=".07" stroke="currentColor" stroke-opacity=".5">
+<rect x="500" y="222" width="260" height="64" rx="16"/>
+<rect x="500" y="304" width="260" height="64" rx="16"/>
+<rect x="500" y="386" width="260" height="64" rx="16"/>
+</g>
+<text x="630" y="246" text-anchor="middle" class="tt" fill="currentColor">Cloudflare R2 (S3)</text>
+<text x="630" y="266" text-anchor="middle" class="ch" fill="currentColor">fotos públicas · originales y respaldos privados</text>
+<text x="630" y="328" text-anchor="middle" class="tt" fill="currentColor">Firebase Auth</text>
+<text x="630" y="348" text-anchor="middle" class="ch" fill="currentColor">sólo el acceso del dueño</text>
+<text x="630" y="410" text-anchor="middle" class="tt" fill="currentColor">API de Claude</text>
+<text x="630" y="430" text-anchor="middle" class="ch" fill="currentColor">el PDF de la carta → borrador del menú</text>
+<g stroke="currentColor" stroke-width="1.6" fill="none" marker-end="url(#ctx-f)">
+<path d="M640 182V220"/>
+<path d="M426 262H498"/>
+<path d="M426 336H498"/>
+<path d="M426 384L498 410"/>
+<path d="M680 44H768V336H762"/>
+</g>
+<text x="648" y="206" class="ch" fill="currentColor">fotos por img.</text>
+<text x="430" y="256" class="ch" fill="currentColor">sube</text>
+<text x="430" y="330" class="ch" fill="currentColor">llaves</text>
+<text x="430" y="378" class="ch" fill="currentColor">PDF</text>
+<text x="688" y="38" class="ch" fill="currentColor">inicia sesión</text>
+</svg>
+</div>
+<p class="desliza">Desliza para ver el diagrama completo.</p>
+<figcaption>Contexto (nivel 1 de C4). Todo lo que llega del navegador pasa por Cloudflare; el dueño obtiene su token de Firebase y la API lo verifica con las llaves públicas de Google, sin el SDK. Las cifras de cada flecha están en las fichas.</figcaption>
+</figure>
+
+<figure class="dibujo" id="d-contenedores">
+<div class="lienzo">
+<svg viewBox="0 0 840 600" role="img" aria-label="Diagrama de contenedores: el teléfono con la PWA y su service worker habla con Cloudflare, que pasa a la API en Railway; la API corre N workers, cada uno con sus rutas, su escucha de avisos, el procesador de importaciones, el trabajo periódico y su memoria; los workers usan PostgreSQL; el servicio de respaldo vuelca la base a R2; la API llama a la API de Claude y a Firebase.">
+<defs>
+<marker id="cnt-f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
+</defs>
+<rect x="20" y="30" width="190" height="200" rx="18" fill="currentColor" fill-opacity=".06" stroke="currentColor" stroke-opacity=".5"/>
+<text x="115" y="54" text-anchor="middle" class="tt" fill="currentColor">Teléfono o tablet</text>
+<g class="acento"><rect x="34" y="68" width="162" height="62" rx="14" fill="currentColor" fill-opacity=".1" stroke="currentColor"/></g>
+<text x="115" y="92" text-anchor="middle" fill="currentColor">PWA (React 18, Vite)</text>
+<text x="115" y="112" text-anchor="middle" class="ch" fill="currentColor">tres áreas: /m · /staff · /admin</text>
+<g class="acento"><rect x="34" y="142" width="162" height="74" rx="14" fill="currentColor" fill-opacity=".1" stroke="currentColor"/></g>
+<text x="115" y="164" text-anchor="middle" fill="currentColor">service worker</text>
+<text x="115" y="182" text-anchor="middle" class="ch" fill="currentColor">navegación red primero</text>
+<text x="115" y="198" text-anchor="middle" class="ch" fill="currentColor">copia del menú de respaldo</text>
+<g class="dorado"><rect x="240" y="30" width="150" height="200" rx="18" fill="currentColor" fill-opacity=".12" stroke="currentColor"/>
+<text x="315" y="54" text-anchor="middle" class="tt" fill="currentColor">Cloudflare</text></g>
+<text x="315" y="82" text-anchor="middle" class="ch" fill="currentColor">TLS y DNS</text>
+<text x="315" y="102" text-anchor="middle" class="ch" fill="currentColor">caché /api/v1/p/menu</text>
+<text x="315" y="122" text-anchor="middle" class="ch" fill="currentColor">assets y fuentes 1 año</text>
+<text x="315" y="142" text-anchor="middle" class="ch" fill="currentColor">límite por IP</text>
+<text x="315" y="162" text-anchor="middle" class="ch" fill="currentColor">X-Carta-Borde</text>
+<text x="315" y="182" text-anchor="middle" class="ch" fill="currentColor">purga por API</text>
+<g class="tenue"><rect x="420" y="16" width="396" height="476" rx="20" fill="none" stroke="currentColor" stroke-dasharray="6 5"/>
+<text x="436" y="484" class="ch" fill="currentColor">Railway · un environment (staging o produccion)</text></g>
+<rect x="438" y="36" width="360" height="270" rx="18" fill="currentColor" fill-opacity=".05" stroke="currentColor" stroke-opacity=".6"/>
+<text x="618" y="58" text-anchor="middle" class="tt" fill="currentColor">servicio api · uvicorn --workers N</text>
+<g class="acento"><rect x="452" y="72" width="160" height="220" rx="14" fill="currentColor" fill-opacity=".1" stroke="currentColor"/>
+<text x="532" y="94" text-anchor="middle" class="tt" fill="currentColor">worker 1</text></g>
+<g class="tenue"><rect x="624" y="72" width="160" height="220" rx="14" fill="none" stroke="currentColor" stroke-dasharray="5 4"/>
+<text x="704" y="94" text-anchor="middle" class="tt" fill="currentColor">worker N (igual)</text></g>
+<g fill="currentColor">
+<text x="464" y="120">rutas /p · /op · /admin</text>
+<text x="464" y="142">sirve la PWA</text>
+<text x="464" y="164">escucha LISTEN</text>
+<text x="464" y="186">líneas SSE abiertas</text>
+<text x="464" y="208">procesador de PDF</text>
+<text x="464" y="230">trabajo cada 5 min</text>
+<text x="464" y="252">caché, ETag y límites</text>
+<text x="464" y="274" class="ch">(en la memoria del worker)</text>
+<text x="636" y="120">mismas tareas</text>
+<text x="636" y="142">su propia memoria</text>
+<text x="636" y="164">su propia escucha</text>
+<text x="636" y="186" class="ch">los límites cuentan</text>
+<text x="636" y="202" class="ch">por worker</text>
+</g>
+<rect x="438" y="360" width="200" height="110" rx="18" fill="currentColor" fill-opacity=".06" stroke="currentColor" stroke-opacity=".6"/>
+<text x="538" y="384" text-anchor="middle" class="tt" fill="currentColor">PostgreSQL 18</text>
+<text x="538" y="406" text-anchor="middle" class="ch" fill="currentColor">volumen de Railway</text>
+<text x="538" y="424" text-anchor="middle" class="ch" fill="currentColor">candados · CHECK · triggers</text>
+<text x="538" y="442" text-anchor="middle" class="ch" fill="currentColor">pg_notify al confirmar</text>
+<text x="538" y="460" text-anchor="middle" class="ch" fill="currentColor">clave_idempotencia</text>
+<rect x="676" y="360" width="122" height="110" rx="18" fill="currentColor" fill-opacity=".06" stroke="currentColor" stroke-opacity=".6"/>
+<text x="737" y="384" text-anchor="middle" class="tt" fill="currentColor">respaldo</text>
+<text x="737" y="406" text-anchor="middle" class="ch" fill="currentColor">cron 04:00 UTC</text>
+<text x="737" y="424" text-anchor="middle" class="ch" fill="currentColor">pg_dump 18</text>
+<text x="737" y="442" text-anchor="middle" class="ch" fill="currentColor">cifra con age</text>
+<rect x="438" y="520" width="360" height="62" rx="18" fill="currentColor" fill-opacity=".06" stroke="currentColor" stroke-opacity=".6"/>
+<text x="618" y="544" text-anchor="middle" class="tt" fill="currentColor">Cloudflare R2</text>
+<text x="618" y="564" text-anchor="middle" class="ch" fill="currentColor">público: variantes WebP · privado: originales, PDF y respaldos</text>
+<rect x="20" y="330" width="190" height="60" rx="16" fill="currentColor" fill-opacity=".06" stroke="currentColor" stroke-opacity=".5"/>
+<text x="115" y="354" text-anchor="middle" class="tt" fill="currentColor">API de Claude</text>
+<text x="115" y="374" text-anchor="middle" class="ch" fill="currentColor">salida estructurada</text>
+<rect x="20" y="420" width="190" height="60" rx="16" fill="currentColor" fill-opacity=".06" stroke="currentColor" stroke-opacity=".5"/>
+<text x="115" y="444" text-anchor="middle" class="tt" fill="currentColor">Firebase (Google)</text>
+<text x="115" y="464" text-anchor="middle" class="ch" fill="currentColor">llaves públicas RS256</text>
+<g stroke="currentColor" stroke-width="1.6" fill="none" marker-end="url(#cnt-f)">
+<path d="M210 100H238"/>
+<path d="M390 100H436"/>
+<path d="M500 292V358"/>
+<path d="M676 415H640"/>
+<path d="M737 470V518"/>
+<path d="M315 230V551H436"/>
+<path d="M452 250L212 362"/>
+<path d="M452 270L212 448"/>
+<path d="M798 160H826V551H800"/>
+</g>
+<g class="acento"><path d="M590 358V294" stroke="currentColor" stroke-width="2" fill="none" marker-end="url(#cnt-f)"/>
+<text x="598" y="330" class="ch" fill="currentColor">NOTIFY</text></g>
+<text x="214" y="92" class="ch" fill="currentColor">HTTPS</text>
+<text x="394" y="92" class="ch" fill="currentColor">proxy</text>
+<text x="508" y="330" class="ch" fill="currentColor">SQL (pool)</text>
+<text x="644" y="408" class="ch" fill="currentColor">vuelca</text>
+<text x="745" y="500" class="ch" fill="currentColor">sube</text>
+<text x="323" y="400" class="ch" fill="currentColor">fotos (img.)</text>
+<text x="262" y="326" class="ch" fill="currentColor">PDF</text>
+<text x="232" y="468" class="ch" fill="currentColor">verifica token</text>
+<text x="804" y="152" class="ch" fill="currentColor">fotos</text>
+</svg>
+</div>
+<p class="desliza">Desliza para ver el diagrama completo.</p>
+<figcaption>Contenedores (nivel 2 de C4). Un solo servicio con N procesos iguales: lo que vive en la memoria de un worker (caché, ETag, límites, líneas) no lo ven los demás, y por eso el aviso viaja por PostgreSQL. Sin Redis, sin colas, sin un worker aparte.</figcaption>
+</figure>
+
+<figure class="dibujo" id="d-menu">
+<div class="lienzo">
+<svg viewBox="0 0 760 530" role="img" aria-label="Diagrama de secuencia: el comensal escanea el QR, el service worker pide la página a la red con plazo, Cloudflare la pasa a la API; después entrar crea o reanuda la sesión y el menú se sirve desde el borde o desde la caché del worker antes de tocar la base.">
+<defs>
+<marker id="mn-f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
+</defs>
+<g fill="currentColor" fill-opacity=".08" stroke="currentColor" stroke-opacity=".55">
+<rect x="10" y="14" width="120" height="40" rx="12"/><rect x="160" y="14" width="120" height="40" rx="12"/><rect x="310" y="14" width="120" height="40" rx="12"/><rect x="460" y="14" width="120" height="40" rx="12"/><rect x="620" y="14" width="120" height="40" rx="12"/>
+</g>
+<g text-anchor="middle" class="tt" fill="currentColor"><text x="70" y="39">Teléfono</text><text x="220" y="39">Service worker</text><text x="370" y="39">Cloudflare</text><text x="520" y="39">API (worker)</text><text x="680" y="39">PostgreSQL</text></g>
+<g class="tenue" stroke="currentColor" stroke-dasharray="4 5"><path d="M70 54V515"/><path d="M220 54V515"/><path d="M370 54V515"/><path d="M520 54V515"/><path d="M680 54V515"/></g>
+<g stroke="currentColor" stroke-width="1.6" fill="none" marker-end="url(#mn-f)">
+<path d="M70 90H218"/><path d="M220 125H368"/><path d="M370 160H518"/>
+<path d="M70 240H518"/><path d="M520 275H678"/>
+<path d="M70 350H218"/><path d="M220 385H368"/><path d="M370 420H518"/><path d="M520 455H678"/>
+</g>
+<g stroke="currentColor" stroke-width="1.4" fill="none" stroke-dasharray="5 4" marker-end="url(#mn-f)">
+<path d="M370 195H222"/><path d="M518 310H72"/><path d="M368 495H72"/>
+</g>
+<g text-anchor="middle" fill="currentColor">
+<text x="144" y="84">abre /m/‹código›</text>
+<text x="294" y="119">red primero, plazo 3 s</text>
+<text x="444" y="154">index.html no-cache</text>
+<text x="296" y="189" class="ch">assets y fuentes: caché de un año</text>
+<text x="294" y="234">POST /p/sesion/entrar (código, por el borde)</text>
+<text x="599" y="269" class="ch">sesión FOR NO KEY UPDATE</text>
+<text x="294" y="304">200 + slug + cookie carta_invitado (202 si queda en solicitud)</text>
+<text x="144" y="344">GET /p/menu/‹slug›</text>
+<text x="294" y="379">red primero, plazo 4 s</text>
+<text x="444" y="414" class="ch">sólo sin copia fresca</text>
+<text x="599" y="449" class="ch">sólo si su caché venció</text>
+<text x="220" y="489">menú + ETag · public, s-maxage 30 s · copia en el teléfono</text>
+</g>
+</svg>
+</div>
+<p class="desliza">Desliza para ver el diagrama completo.</p>
+<figcaption>Escanear y ver el menú, hoy. El menú es público por <code>slug</code> y sin cookie para que el borde lo pueda guardar; la base sólo lo arma cuando ni el borde ni la caché del worker tienen copia. Con la Spec 004 escanear deja de unir a la mesa (ver «viene» en el recorrido).</figcaption>
+</figure>
+
+<figure class="dibujo" id="d-orden">
+<div class="lienzo">
+<svg viewBox="0 0 760 560" role="img" aria-label="Diagrama de secuencia: dos comensales entran a la mesa, agregan platillos con el precio leído de la base y confirman con una llave de idempotencia; cuando el último confirma, la API crea la comanda bajo el candado de la sesión y el disparador avisa por pg_notify; un reintento con la misma llave recibe la respuesta guardada.">
+<defs>
+<marker id="or-f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
+</defs>
+<g fill="currentColor" fill-opacity=".08" stroke="currentColor" stroke-opacity=".55">
+<rect x="20" y="14" width="120" height="40" rx="12"/><rect x="180" y="14" width="120" height="40" rx="12"/><rect x="410" y="14" width="120" height="40" rx="12"/><rect x="620" y="14" width="120" height="40" rx="12"/>
+</g>
+<g text-anchor="middle" class="tt" fill="currentColor"><text x="80" y="39">Comensal A</text><text x="240" y="39">Comensal B</text><text x="470" y="39">API</text><text x="680" y="39">PostgreSQL</text></g>
+<g class="tenue" stroke="currentColor" stroke-dasharray="4 5"><path d="M80 54V545"/><path d="M240 54V545"/><path d="M470 54V545"/><path d="M680 54V545"/></g>
+<g stroke="currentColor" stroke-width="1.6" fill="none" marker-end="url(#or-f)">
+<path d="M80 88H468"/><path d="M240 123H468"/><path d="M80 160H468"/><path d="M470 195H678"/>
+<path d="M80 270H468"/><path d="M470 305H678"/>
+<path d="M240 380H468"/><path d="M470 415H678"/>
+</g>
+<g class="acento" stroke="currentColor" stroke-width="2" fill="none" marker-end="url(#or-f)"><path d="M680 440H730V466H682"/></g>
+<g stroke="currentColor" stroke-width="1.4" fill="none" stroke-dasharray="5 4" marker-end="url(#or-f)">
+<path d="M468 230H82"/><path d="M468 340H82"/><path d="M468 495H242"/><path d="M240 528H468"/>
+</g>
+<g text-anchor="middle" fill="currentColor">
+<text x="275" y="82">POST /p/sesion/entrar · abre la mesa</text>
+<text x="355" y="117">entrar · se une (12 como máximo)</text>
+<text x="275" y="154">POST /p/orden/items (platillo y cantidad, nunca el precio)</text>
+<text x="575" y="189" class="ch">precio leído de la base</text>
+<text x="275" y="224">200 mi orden</text>
+<text x="275" y="264">POST /p/orden/confirmar + Idempotency-Key</text>
+<text x="575" y="299" class="ch">sesión FOR UPDATE</text>
+<text x="275" y="334">200 · «1 de 2 listos»</text>
+<text x="355" y="374">POST /p/orden/confirmar + Idempotency-Key</text>
+<text x="575" y="409" class="ch">todos listos: comanda</text>
+<text x="575" y="424" class="ch">secuencia = máx + 1</text>
+<text x="355" y="489">200 + la respuesta queda guardada 24 h</text>
+<text x="355" y="522" class="ch">reintento con la misma llave → la misma respuesta</text>
+</g>
+<text x="672" y="458" text-anchor="end" class="ch acento" fill="currentColor">disparador: pg_notify</text>
+</svg>
+</div>
+<p class="desliza">Desliza para ver el diagrama completo.</p>
+<figcaption>Unirse a la mesa y confirmar hasta la comanda. El candado de la sesión serializa a los comensales de una mesa, no a las mesas entre sí; el aviso sale en la misma transacción que la escritura, así que ninguna escritura se olvida de avisar.</figcaption>
+</figure>
+
+<figure class="dibujo" id="d-aviso">
+<div class="lienzo">
+<svg viewBox="0 0 770 470" role="img" aria-label="Diagrama de secuencia: el teléfono del comensal tiene una línea abierta con el worker 2; el mesero atiende la comanda en el worker 1, la base confirma y avisa a todos los workers por NOTIFY; el worker 2 invalida su memoria, lee la mesa una vez y manda un cambio con el ETag; el teléfono pide el estado con If-None-Match.">
+<defs>
+<marker id="av-f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
+</defs>
+<g fill="currentColor" fill-opacity=".08" stroke="currentColor" stroke-opacity=".55">
+<rect x="10" y="14" width="120" height="40" rx="12"/><rect x="165" y="14" width="120" height="40" rx="12"/><rect x="320" y="14" width="120" height="40" rx="12"/><rect x="475" y="14" width="120" height="40" rx="12"/><rect x="630" y="14" width="130" height="40" rx="12"/>
+</g>
+<g text-anchor="middle" class="tt" fill="currentColor"><text x="70" y="39">Mesero</text><text x="225" y="39">API worker 1</text><text x="380" y="39">PostgreSQL</text><text x="535" y="39">API worker 2</text><text x="695" y="39">Comensal</text></g>
+<g class="tenue" stroke="currentColor" stroke-dasharray="4 5"><path d="M70 54V418"/><path d="M225 54V418"/><path d="M380 54V418"/><path d="M535 54V418"/><path d="M695 54V418"/></g>
+<g stroke="currentColor" stroke-width="1.6" fill="none" marker-end="url(#av-f)">
+<path d="M695 85H537"/><path d="M70 150H223"/><path d="M225 185H378"/><path d="M695 365H537"/>
+</g>
+<g stroke="currentColor" stroke-width="1.4" fill="none" stroke-dasharray="5 4" marker-end="url(#av-f)">
+<path d="M537 115H693"/><path d="M223 220H72"/><path d="M537 400H693"/>
+</g>
+<g class="acento" stroke="currentColor" stroke-width="2" fill="none" marker-end="url(#av-f)">
+<path d="M380 255H533"/><path d="M535 285H585V310H537"/><path d="M537 335H693"/>
+</g>
+<g text-anchor="middle" fill="currentColor">
+<text x="616" y="79" class="ch">GET /p/sesion/eventos</text>
+<text x="616" y="109" class="ch">hola + ETag</text>
+<text x="147" y="144" class="ch">POST /op/comandas/‹id›/atender</text>
+<text x="302" y="179" class="ch">UPDATE + trigger</text>
+<text x="147" y="214" class="ch">200 detalle</text>
+<text x="457" y="249" class="ch acento">NOTIFY al confirmar</text>
+<text x="616" y="329" class="ch acento">event: cambio (ETag)</text>
+<text x="616" y="359" class="ch">GET /p/sesion · If-None-Match</text>
+<text x="616" y="394" class="ch">200 «en preparación»</text>
+</g>
+<text x="594" y="302" class="ch acento" fill="currentColor">invalida y lee la mesa una vez</text>
+<text x="20" y="450" class="ch tenue" fill="currentColor">Sin línea (3 fallos seguidos): sondeo por fase del comensal y cada 5 s el personal, y la línea se reintenta cada 60 s.</text>
+</svg>
+</div>
+<p class="desliza">Desliza para ver el diagrama completo.</p>
+<figcaption>El mesero atiende y el teléfono del comensal se entera. El aviso no lleva datos: sólo el id de la sesión o del restaurante. Cada worker que tiene líneas de esa mesa lee el estado una vez y reparte el ETag de cada miembro.</figcaption>
+</figure>
+
+<figure class="dibujo" id="d-pdf">
+<div class="lienzo">
+<svg viewBox="0 0 790 580" role="img" aria-label="Diagrama de secuencia: el dueño sube el PDF, la API valida y guarda el original en R2 privado y una fila pendiente en la base; el procesador de un worker toma la fila con SKIP LOCKED, lee el archivo, llama a la API de Claude con plazo y guarda el borrador; el panel pregunta cada 3 s y el dueño confirma lo revisado en una transacción.">
+<defs>
+<marker id="pd-f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
+</defs>
+<g fill="currentColor" fill-opacity=".08" stroke="currentColor" stroke-opacity=".55">
+<rect x="10" y="14" width="110" height="40" rx="12"/><rect x="140" y="14" width="110" height="40" rx="12"/><rect x="270" y="14" width="110" height="40" rx="12"/><rect x="400" y="14" width="110" height="40" rx="12"/><rect x="530" y="14" width="110" height="40" rx="12"/><rect x="660" y="14" width="120" height="40" rx="12"/>
+</g>
+<g text-anchor="middle" class="tt" fill="currentColor"><text x="65" y="39">Panel</text><text x="195" y="39">API (ruta)</text><text x="325" y="39">R2 privado</text><text x="455" y="39">PostgreSQL</text><text x="585" y="39">Procesador</text><text x="720" y="39">API de Claude</text></g>
+<g class="tenue" stroke="currentColor" stroke-dasharray="4 5"><path d="M65 54V528"/><path d="M195 54V528"/><path d="M325 54V528"/><path d="M455 54V528"/><path d="M585 54V528"/><path d="M720 54V528"/></g>
+<g stroke="currentColor" stroke-width="1.6" fill="none" marker-end="url(#pd-f)">
+<path d="M65 88H193"/><path d="M195 135H323"/><path d="M195 170H453"/>
+<path d="M585 245H457"/><path d="M585 280H327"/><path d="M585 315H718"/><path d="M585 385H457"/>
+<path d="M65 430H193"/><path d="M65 480H193"/><path d="M195 515H453"/>
+</g>
+<g stroke="currentColor" stroke-width="1.4" fill="none" stroke-dasharray="5 4" marker-end="url(#pd-f)">
+<path d="M193 205H67"/><path d="M718 350H587"/>
+</g>
+<g text-anchor="middle" fill="currentColor">
+<text x="130" y="82" class="ch">POST importaciones</text>
+<text x="130" y="110" class="ch tenue">401 y 404 antes de leer</text>
+<text x="260" y="129" class="ch">el original</text>
+<text x="325" y="164" class="ch">INSERT pendiente (3 en curso como máximo)</text>
+<text x="130" y="199" class="ch">202 {id}</text>
+<text x="521" y="239" class="ch">FOR UPDATE SKIP LOCKED</text>
+<text x="455" y="274" class="ch">lee el archivo (sin conexión retenida)</text>
+<text x="652" y="309" class="ch">PDF + esquema</text>
+<text x="652" y="344" class="ch">JSON validado</text>
+<text x="521" y="379" class="ch">listo + borrador</text>
+<text x="130" y="424" class="ch">GET cada 3 s</text>
+<text x="130" y="474" class="ch">POST confirmar</text>
+<text x="325" y="509" class="ch">FOR UPDATE del restaurante · una transacción</text>
+</g>
+<text x="20" y="556" class="ch tenue" fill="currentColor">Nada entra al menú sin esa confirmación (INV-9). Al confirmar, la caché del menú se invalida y el borde se purga en segundo plano.</text>
+</svg>
+</div>
+<p class="desliza">Desliza para ver el diagrama completo.</p>
+<figcaption>El dueño importa un PDF. La cola es la propia tabla <code>importacion_menu</code>: cada worker corre un procesador y <code>SKIP LOCKED</code> evita que dos tomen la misma fila. La conexión vuelve al pool antes de llamar a Claude.</figcaption>
+</figure>
+
+<figure class="dibujo" id="d-despliegue">
+<div class="lienzo">
+<svg viewBox="0 0 780 440" role="img" aria-label="Diagrama de flujo del despliegue: push a master, CI, Railway construye, el comando previo migra con lock_timeout, el healthcheck pasa el tráfico a la versión nueva, la vieja recibe SIGTERM y cierra sus líneas a los 3 s, y cada teléfono reconecta solo y sólo lee si su ETag cambió. Si el comando previo falla, sigue la versión anterior.">
+<defs>
+<marker id="dp-f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
+</defs>
+<g fill="currentColor" fill-opacity=".07" stroke="currentColor" stroke-opacity=".55">
+<rect x="10" y="30" width="170" height="70" rx="16"/><rect x="205" y="30" width="170" height="70" rx="16"/><rect x="400" y="30" width="170" height="70" rx="16"/><rect x="595" y="30" width="175" height="70" rx="16"/>
+<rect x="595" y="170" width="175" height="70" rx="16"/><rect x="400" y="170" width="170" height="70" rx="16"/><rect x="205" y="170" width="170" height="70" rx="16"/><rect x="10" y="170" width="170" height="70" rx="16"/>
+</g>
+<g text-anchor="middle" fill="currentColor">
+<text x="95" y="60" class="tt">push a master</text><text x="95" y="80" class="ch">o etiqueta v* a producción</text>
+<text x="290" y="60" class="tt">CI en verde</text><text x="290" y="80" class="ch">Railway espera (Wait for CI)</text>
+<text x="485" y="60" class="tt">construye la imagen</text><text x="485" y="80" class="ch">Dockerfile multi-etapa</text>
+<text x="682" y="60" class="tt">predespliegue.py</text><text x="682" y="80" class="ch">alembic · lock_timeout 10 s</text>
+<text x="682" y="200" class="tt">/health en verde</text><text x="682" y="220" class="ch">el tráfico pasa a la nueva</text>
+<text x="485" y="200" class="tt">la vieja: SIGTERM</text><text x="485" y="220" class="ch">Railway espera 5 s</text>
+<text x="290" y="200" class="tt">uvicorn cierra</text><text x="290" y="220" class="ch">las líneas a los 3 s</text>
+<text x="95" y="200" class="tt">el teléfono vuelve</text><text x="95" y="220" class="ch">retry 3 s + azar del hola</text>
+</g>
+<g stroke="currentColor" stroke-width="1.6" fill="none" marker-end="url(#dp-f)">
+<path d="M180 65H203"/><path d="M375 65H398"/><path d="M570 65H593"/><path d="M682 100V168"/>
+<path d="M595 205H572"/><path d="M400 205H377"/><path d="M205 205H182"/><path d="M95 240V298"/>
+</g>
+<g class="verde"><rect x="10" y="300" width="360" height="56" rx="16" fill="currentColor" fill-opacity=".12" stroke="currentColor"/>
+<text x="190" y="324" text-anchor="middle" class="tt" fill="currentColor">hola con el ETag de cada quien</text>
+<text x="190" y="344" text-anchor="middle" class="ch" fill="currentColor">sólo lee quien quedó atrasado</text></g>
+<g class="acento"><path d="M770 65H776V292H600" stroke="currentColor" stroke-width="1.6" fill="none" stroke-dasharray="5 4" marker-end="url(#dp-f)"/>
+<rect x="400" y="270" width="200" height="56" rx="16" fill="currentColor" fill-opacity=".1" stroke="currentColor"/>
+<text x="500" y="294" text-anchor="middle" class="tt" fill="currentColor">si la migración falla</text>
+<text x="500" y="314" text-anchor="middle" class="ch" fill="currentColor">sigue la versión anterior</text></g>
+<text x="10" y="384" class="ch tenue" fill="currentColor">Marcha atrás: Railway → Deployments → Rollback, o deploy.yml con la etiqueta anterior.</text>
+<text x="10" y="402" class="ch tenue" fill="currentColor">El comando previo no migra si la base va por delante del código.</text>
+<text x="10" y="420" class="ch tenue" fill="currentColor">Nunca railway redeploy: repite el último despliegue.</text>
+</svg>
+</div>
+<p class="desliza">Desliza para ver el diagrama completo.</p>
+<figcaption>Un despliegue con líneas abiertas. El riesgo medido es la ola de reconexiones: cada teléfono vuelve a abrir su línea a la vez; el azar dentro de la ventana que dicta el <code>hola</code> y el ETag la abaratan.</figcaption>
+</figure>
+
+<figure class="dibujo" id="d-respaldo">
+<div class="lienzo">
+<svg viewBox="0 0 790 330" role="img" aria-label="Diagrama de flujo del respaldo y la restauración: cada día a las 04:00 UTC el servicio de respaldo vuelca la base con pg_dump, la cifra con la llave pública de age y la sube a R2 privado, comprueba el tamaño y poda lo de más de 30 días; para restaurar se descifra con la llave privada fuera del servidor, se restaura en una base temporal y se corren las pruebas de integración.">
+<defs>
+<marker id="rs-f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
+</defs>
+<text x="10" y="22" class="tt" fill="currentColor">Respaldo (hoy, cada día)</text>
+<g fill="currentColor" fill-opacity=".07" stroke="currentColor" stroke-opacity=".55">
+<rect x="10" y="36" width="140" height="74" rx="16"/><rect x="170" y="36" width="140" height="74" rx="16"/><rect x="330" y="36" width="140" height="74" rx="16"/><rect x="490" y="36" width="140" height="74" rx="16"/><rect x="650" y="36" width="130" height="74" rx="16"/>
+</g>
+<g text-anchor="middle" fill="currentColor">
+<text x="80" y="66" class="tt">cron 0 4 * * *</text><text x="80" y="86" class="ch">04:00 UTC, Railway</text>
+<text x="240" y="66" class="tt">pg_dump -Fc</text><text x="240" y="86" class="ch">cliente 18 = servidor</text>
+<text x="400" y="66" class="tt">age</text><text x="400" y="86" class="ch">sólo la llave pública</text>
+<text x="560" y="66" class="tt">rclone a R2</text><text x="560" y="86" class="ch">respaldos/‹entorno›/</text>
+<text x="715" y="66" class="tt">verifica</text><text x="715" y="86" class="ch">tamaño · poda 30 días</text>
+</g>
+<g stroke="currentColor" stroke-width="1.6" fill="none" marker-end="url(#rs-f)">
+<path d="M150 73H168"/><path d="M310 73H328"/><path d="M470 73H488"/><path d="M630 73H648"/>
+</g>
+<text x="96" y="152" class="tt" fill="currentColor">Restauración (manual hoy; el guion y la prueba mensual llegan con T-4.3)</text>
+<g class="dorado" fill="currentColor" fill-opacity=".1" stroke="currentColor" stroke-dasharray="5 4">
+<rect x="10" y="164" width="140" height="74" rx="16"/><rect x="170" y="164" width="140" height="74" rx="16"/><rect x="330" y="164" width="140" height="74" rx="16"/><rect x="490" y="164" width="140" height="74" rx="16"/><rect x="650" y="164" width="130" height="74" rx="16"/>
+</g>
+<g text-anchor="middle" fill="currentColor">
+<text x="80" y="194" class="tt">baja el .dump.age</text><text x="80" y="214" class="ch">del bucket privado</text>
+<text x="240" y="194" class="tt">age -d</text><text x="240" y="214" class="ch">llave privada, fuera</text>
+<text x="400" y="194" class="tt">pg_restore</text><text x="400" y="214" class="ch">base temporal, cliente 18</text>
+<text x="560" y="194" class="tt">pytest</text><text x="560" y="214" class="ch">tests/integration</text>
+<text x="715" y="194" class="tt">anotar</text><text x="715" y="214" class="ch">restauraciones.md</text>
+</g>
+<g stroke="currentColor" stroke-width="1.6" fill="none" marker-end="url(#rs-f)">
+<path d="M150 201H168"/><path d="M310 201H328"/><path d="M470 201H488"/><path d="M630 201H648"/>
+<path d="M560 110V128H80V162"/>
+</g>
+<text x="300" y="122" class="ch" fill="currentColor">el archivo del día</text>
+<text x="10" y="272" class="ch tenue" fill="currentColor">El bucket privado borra además todo lo de respaldos/ a los 90 días (red de seguridad de la poda de 30).</text>
+<text x="10" y="292" class="ch tenue" fill="currentColor">Sin WAL archivado: lo que pase entre dos respaldos se pierde si se pierde el volumen (RPO de un día).</text>
+<text x="10" y="312" class="ch tenue" fill="currentColor">Producción no se restaura encima: se restaura aparte, se comprueba con conteos y se cambia DATABASE_URL de api y de respaldo.</text>
+</svg>
+</div>
+<p class="desliza">Desliza para ver el diagrama completo.</p>
+<figcaption>Un respaldo y su restauración. La fila de arriba corre hoy en staging y producción; la de abajo, en dorado punteado, es el procedimiento que T-4.3 convierte en guion y en prueba mensual. Ojo: las pruebas vacían la base en la que corren, así que comprueban el esquema y no los datos; en una restauración real se comprueba con conteos (DF-27).</figcaption>
+</figure>
+
+<!--/DIBUJOS-->
+</body>
+</html>
