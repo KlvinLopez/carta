@@ -1,7 +1,8 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-18",
-  "actualizado_texto": "18 de diciembre de 2026",
+  "actualizado_texto": "18 de diciembre de 2026, tercera vuelta",
+  "edicion": "2026-12-18-3",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
     "comensal": {"nombre": "Comensal", "color": "#8A5A00"},
@@ -120,49 +121,76 @@
       "tarjeta": "A4",
       "archivo": "app/services/entrada.py",
       "contiene": "umbral = timedelta(minutes=ajustes.estatus_rojo_min + ajustes.rojo_aprobacion_min)"
-    }
+    },
+    {"tarjeta": "A9", "archivo": "app/services/entrada.py", "contiene": "solicitudes_por_mesa=5,"},
+    {"tarjeta": "A9", "archivo": "app/services/entrada.py", "contiene": "solicitudes_por_restaurante=20,"},
+    {"tarjeta": "A9", "archivo": "CLAUDE.md", "contiene": "invitaciones por QR"},
+    {"tarjeta": "A9", "archivo": "app/api/publico/limites.py", "contiene": "def ip_de_peticion("},
+    {
+      "tarjeta": "B15",
+      "archivo": "docs/specs/001-ciclo-de-la-mesa/spec.md",
+      "contiene": "NO DEBERÁ permitir «cuenta cerrada» ni «mesa limpia» mientras haya cuentas flotantes"
+    },
+    {
+      "tarjeta": "B15",
+      "archivo": "app/services/correcciones.py",
+      "contiene": "(409 `DESTINO_NO_DISPONIBLE`: si cerró su cuenta, se reabre antes)"
+    },
+    {"tarjeta": "C9", "archivo": "frontend/src/personal/DetalleMesa.tsx", "contiene": "¿Todo bien con la mesa?"},
+    {"tarjeta": "C10", "archivo": "docs/specs/001-ciclo-de-la-mesa/spec.md", "contiene": "**AC-36.7**"}
   ],
   "tarjetas": [
     {
       "id": "A9", "seccion": "decidir", "grupo": "seguridad", "multiple": true,
-      "titulo": "Comensales fantasma: que la propia mesa los detecte",
-      "corto": "Fantasmas, seguro por diseño",
+      "titulo": "Comensales fantasma: fricción sólo cuando hay un ataque",
+      "corto": "Fantasmas sin reimprimir el QR",
       "cuando": "Después del piloto, antes de abrir a más restaurantes",
-      "tu_respuesta": "Seguro por diseño: un captcha o algo parecido para saber que es humano; identificar el teléfono (dirección MAC o metadatos) para que sea un teléfono por persona; o que el mesero actúe por los comensales. Y en A5: que el primero que escanea sea el anfitrión. Como en Teams o Zoom, admite o saca gente mientras se arma la ronda. Nadie aprueba nada hasta que alguien rechace a un intruso; desde ahí, a los nuevos los aprueba el anfitrión o el mesero.",
-      "contradiccion": "Identificar el teléfono no lo construyo. Ningún navegador entrega la dirección MAC, y los teléfonos la cambian en cada red. Una huella armada con los metadatos del aparato sí se puede calcular, pero es un dato personal y la regla dura 10 prohíbe guardarla en el servidor. Pediría ADR, aviso de privacidad y abogado.",
+      "tu_respuesta": "Me gustan el anfitrión, el captcha y el tope compartido, pero quiero reducir la fricción para comensales y meseros. Imagina a alguien con la foto del QR que ataca desde su casa sin parar: el mesero tiene que detectarlo, sacarlo, regenerar el QR y reimprimirlo. ¿Puede no cambiar la imagen del QR y sí el enlace o alguna llave detrás? ¿Pedir el Wi-Fi del restaurante para validar que estás en el lugar? ¿La ubicación? No tiene sentido ordenar si no estás ahí.",
+      "decision": "Ya elegiste (segunda vuelta): el anfitrión de la mesa, el captcha y que el tope por red cuente igual en todos los workers. Eso se queda. Esta vuelta decide cómo combinarlos para que la fricción sólo aparezca bajo ataque y nadie tenga que reimprimir.",
       "glosario": [
         {
-          "t": "Fantasma",
-          "d": "Alguien que entra a la mesa sin estar sentado en ella, por ejemplo con una foto vieja del QR."
+          "t": "Modo protegido",
+          "d": "Un estado de una mesa, por unas horas, en que entrar directo pide una prueba de que estás en el restaurante. Se enciende solo cuando hay señales de ataque."
         },
         {
-          "t": "Anfitrión",
-          "d": "El primero que escanea el QR y abre la mesa. No necesita cuenta: es el primer miembro de la sesión."
+          "t": "Red del restaurante",
+          "d": "La dirección pública con la que el Wi-Fi del local sale a internet. El servidor la ve en cada petición; el navegador no deja leer el nombre de la red."
         },
-        {
-          "t": "Captcha invisible",
-          "d": "Una prueba que el navegador resuelve casi siempre solo, para demostrar que no es un robot. Cloudflare tiene uno (Turnstile); a veces pide un toque."
-        }
+        {"t": "Anfitrión", "d": "El primero que escanea y abre la mesa (A5). Puede sacar a quien no es de la mesa."}
       ],
       "escena": {
-        "titulo": "Viernes. Mesa 7, el grupo de Ana",
+        "titulo": "Sábado. La mesa 7 y alguien con la foto de su QR",
         "pasos": [
-          {"a": "comensal", "como": "Ana", "t": "Escanea primero y abre la mesa: es la anfitriona."},
-          {"a": "comensal", "como": "Beto y Carla", "t": "Escanean y entran directo, como hoy.", "tipo": "ok"},
-          {"a": "atacante", "t": "Con una foto vieja del QR entra desde su casa como «Luis».", "tipo": "alerta"},
+          {
+            "a": "atacante",
+            "t": "Desde su casa, con la foto del QR, entra como «Luis» mientras el grupo de Ana arma su orden.",
+            "tipo": "alerta"
+          },
           {
             "a": "comensal",
-            "como": "Ana",
-            "t": "Ve a Luis en la lista de la mesa, toca «No es de la mesa» y lo saca. Luis todavía no había pedido nada.",
+            "como": "Ana, la anfitriona",
+            "t": "Ve a Luis en la lista y toca «No es de la mesa». Luis sale.",
             "tipo": "ok"
           },
           {
             "a": "carta",
-            "t": "Desde ese rechazo, quien escanee la mesa 7 deja una solicitud que aprueba Ana o el mesero."
+            "t": "La mesa 7 pasa a modo protegido: entra directo sólo quien llega desde el Wi-Fi del restaurante. Los demás dejan solicitud."
+          },
+          {
+            "a": "atacante",
+            "t": "Vuelve a escanear desde su casa: le sale «Pide a la mesa que te deje entrar». Ana rechaza su solicitud. No vuelve a entrar.",
+            "tipo": "ok"
+          },
+          {
+            "a": "comensal",
+            "como": "Carla, que llega tarde con datos móviles",
+            "t": "Deja solicitud y Ana la admite con un toque. Beto, conectado al Wi-Fi, había entrado sin notar nada.",
+            "tipo": "ok"
           },
           {
             "a": "mesero",
-            "t": "Si Luis ya hubiera pedido algo, Ana no podría sacarlo: sólo el personal, con las correcciones de siempre."
+            "t": "No regeneró ni reimprimió nada. Al cierre del día el modo protegido se apaga solo.",
+            "tipo": "ok"
           }
         ]
       },
@@ -171,590 +199,227 @@
           "tipo": "arbol",
           "titulo": "Alguien nuevo escanea la mesa 7",
           "nodo": {
-            "pregunta": "¿Alguien de la mesa ya rechazó a un intruso?",
+            "pregunta": "¿La mesa está en modo protegido?",
             "ramas": [
-              {"si": "No", "a": {"fin": "Entra directo (con el tope por red de hoy)", "tipo": "ok"}},
-              {"si": "Sí", "a": {"fin": "Deja solicitud: la aprueba el anfitrión o el mesero"}}
+              {"si": "No", "a": {"fin": "Entra directo, como hoy (con el tope por red)", "tipo": "ok"}},
+              {
+                "si": "Sí",
+                "a": {
+                  "pregunta": "¿Llega desde el Wi-Fi del restaurante?",
+                  "ramas": [
+                    {"si": "Sí", "a": {"fin": "Entra directo", "tipo": "ok"}},
+                    {"si": "No", "a": {"fin": "Captcha y solicitud: la aprueba el anfitrión o el mesero"}}
+                  ]
+                }
+              }
             ]
           }
         },
         {
           "tipo": "lista",
-          "titulo": "Qué frena cada capa",
+          "titulo": "Qué enciende el modo protegido de una mesa",
           "items": [
+            {"t": "El anfitrión saca a alguien", "d": "«No es de la mesa», como elegiste."},
             {
-              "t": "Tope por red (hoy)",
-              "d": "A quien entra muchas veces desde la misma red. Se cuenta en cada worker (A1)."
+              "t": "El mesero libera con «No había nadie»",
+              "d": "Alguien abrió la mesa desde fuera antes de que llegara el grupo."
             },
-            {
-              "t": "Anfitrión (propuesta)",
-              "d": "A cualquier intruso que el grupo vea en su lista, venga de donde venga. No guarda nada de nadie."
-            },
-            {"t": "Captcha invisible (propuesta)", "d": "A los robots. No frena a una persona con la foto del QR."},
-            {"t": "El personal (hoy)", "d": "Cierra la entrada, rechaza solicitudes y quita a quien no pidió."}
+            {"t": "El personal rechaza una solicitud por intrusa", "d": "Un motivo nuevo al rechazar."},
+            {"t": "Se pasa el tope por red", "d": "Muchas personas nuevas desde la misma red en 10 min (A1)."},
+            {"t": "Un toque del personal", "d": "«Proteger mesa», o todo el restaurante si atacan varias mesas."}
+          ]
+        },
+        {
+          "tipo": "comparar",
+          "titulo": "Cada idea frente a la foto del QR",
+          "columnas": ["¿Frena a quien ataca desde su casa?", "Para el comensal", "Para el personal"],
+          "filas": [
+            [
+              "Cambiar el enlace detrás del QR, sin cambiar la imagen",
+              "No: la foto lleva al mismo enlace",
+              "Nada",
+              "Nada"
+            ],
+            ["Regenerar el código (hoy)", "Sí", "Nada", "Reimprimir la tarjeta"],
+            ["Tope por red igual en todos los workers (elegido)", "Sólo si entra muchas veces", "Nada", "Nada"],
+            ["Anfitrión (elegido)", "Sí, si el grupo lo ve", "Un toque de quien abrió la mesa", "Nada"],
+            ["Captcha (elegido)", "No: frena a los robots", "A veces un toque", "Nada"],
+            ["Red del restaurante (propuesta)", "Sí", "Nada, si está en el Wi-Fi", "Registrar la red una vez"],
+            [
+              "Ubicación (propuesta, opcional)",
+              "Al curioso sí; a quien la falsea, no",
+              "Una ventana de permiso",
+              "Nada"
+            ],
+            ["El mesero (hoy)", "Sí", "Esperar", "Revisar y aprobar"]
           ]
         }
       ],
       "problema": [
-        "«Un teléfono por persona» ya es así: cada teléfono es un miembro y está en una sola mesa a la vez (AC-34.1). Quien borra las cookies entra como persona nueva (AC-34.5). Eso es lo que frenan el anfitrión y el tope.",
-        "El anfitrión cambia la Spec 001 (AC-33) y pide /especificar. Ahí se decide qué pasa si el anfitrión se va o se queda sin batería, por ejemplo que pase al siguiente que entró.",
-        "Si el intruso abre la mesa antes de que llegue el grupo, el anfitrión sería él. El mesero ve la mesa abierta sin nadie y la libera, como hoy.",
-        "El captcha depende de Cloudflare (el ADR-012 pide no atarse a un proveedor), cambia la política de contenido y suma una llamada a Cloudflare por cada persona nueva. Pide ADR y medir antes su efecto en el menú en 3 s (AC-01.1)."
+        "Un QR impreso es una llave que se puede fotografiar. Cambiar el enlace o la llave que hay detrás no ayuda: la foto es la misma imagen y lleva al mismo lugar que el QR de la mesa. Lo único que invalida la foto es cambiar el código, y eso es reimprimir. La prueba de que alguien está en el restaurante tiene que salir de algo que el atacante en su casa no tiene: la red del local, su ubicación o una persona en la mesa.",
+        "El navegador no deja leer el nombre del Wi-Fi. Lo que sí ve el servidor es la dirección pública desde la que llega cada petición (la que ya usa el tope por red). Si coincide con la del restaurante, la persona está en su Wi-Fi. No se le pide nada al comensal ni se guarda nada de él: se compara en memoria.",
+        "La red se registra con un toque desde un aparato conectado al Wi-Fi del local. Si se registrara desde datos móviles, la red registrada sería la de la compañía telefónica y dejaría pasar a sus otros clientes: la spec decide cómo evitarlo.",
+        "La red sólo suma, no es requisito: mucha gente entra con datos móviles, la dirección del local puede cambiar y algunos proveedores la comparten entre clientes. Si falla, falla hacia la solicitud, no hacia dejar pasar. Dato por conseguir en el piloto: cuántas entradas llegan desde el Wi-Fi del restaurante (sólo el conteo).",
+        "La ubicación pide una ventana de permiso, es un dato personal (regla dura 10: ADR, aviso de privacidad y compararla en el servidor sin guardarla), se falsea con facilidad y dentro de un local su precisión es incierta (dato por conseguir). Compararla en el teléfono no sirve: el atacante controla el suyo.",
+        "Propongo que el captcha que elegiste salga sólo en modo protegido: la entrada normal no cambia y el menú en 3 s (AC-01.1) no se toca. Si lo quieres en cada entrada, escríbelo en «Otra».",
+        "En modo protegido alguien todavía podría llenar a propósito el tope de 20 solicitudes por restaurante. Propuesta: ahí el tope cuenta por red, y quien llega desde el Wi-Fi del local no lo gasta.",
+        "Si el atacante abre una mesa vacía antes de que llegue el grupo, sería el anfitrión. El mesero la libera con «No había nadie» y eso enciende el modo protegido de esa mesa.",
+        "Invitar con un código que muestre el teléfono del anfitrión probaría presencia, pero «invitaciones por QR» está en «Qué NO construir». No lo propongo.",
+        "Pide enmendar la Spec 001 (AC-33) con /especificar y un ADR para la red del restaurante y el captcha (ADR-012: no atarse a un proveedor)."
       ],
       "opciones": [
         {
-          "t": "El anfitrión de la mesa, como lo describes",
+          "t": "Modo protegido por mesa: fricción sólo bajo ataque",
           "rec": true,
           "efectos": [
-            "Enmienda de la Spec 001 con /especificar; una hija del comensal y otra del personal.",
-            "No se guarda nada nuevo de nadie: el anfitrión es el primer miembro.",
-            "Nadie aprueba nada mientras no haya un rechazo."
+            "Sin ataque nada cambia: se entra directo, como hoy.",
+            "Lo encienden las cinco señales del dibujo; dura hasta el cierre del día (supuesto: lo fija la spec) y se apaga solo.",
+            "No hay que regenerar ni reimprimir el QR: regenerar queda como último recurso."
           ]
         },
         {
-          "t": "Captcha invisible al entrar (Cloudflare Turnstile)",
+          "t": "El Wi-Fi del restaurante como prueba de que estás ahí",
+          "rec": true,
           "efectos": [
-            "ADR primero: proveedor y política de contenido.",
-            "Se mide su efecto en AC-01.1 antes de activarlo.",
-            "Frena robots, no a una persona."
+            "Quien llega desde el Wi-Fi del local entra directo aunque la mesa esté protegida, sin ningún paso.",
+            "Se registra la red una vez; no se guarda nada del comensal.",
+            "Si no coincide, deja solicitud: nunca deja pasar de más."
           ]
         },
         {
-          "t": "Aprobación desde la segunda persona, siempre",
+          "t": "El captcha sólo en modo protegido",
+          "rec": true,
           "efectos": [
-            "Lo más estricto: cada comensal espera a que el anfitrión o el mesero lo acepte.",
-            "Más lento para todos, también cuando no hay ataque."
+            "La entrada normal y AC-01.1 no cambian.",
+            "Frena a los robots que llenarían las solicitudes; no frena a una persona.",
+            "ADR primero: proveedor y política de contenido."
           ]
         },
         {
-          "t": "Que el tope por red cuente igual en todos los workers",
+          "t": "La ubicación, opcional y sólo en modo protegido",
           "efectos": [
-            "Corta exacto (era una opción de A1).",
-            "Pide guardar en la base algo derivado de la IP (regla dura 10, ADR) o un aviso entre workers que puede llegar tarde."
+            "Una ventana de permiso; quien diga que no, deja solicitud.",
+            "Dato personal: ADR y aviso de privacidad (regla dura 10).",
+            "Frena al curioso, no al que la falsea. Su precisión dentro del local se mide en el piloto antes de activarla."
           ]
         },
         {"t": "Otra (escríbela)", "otra": true}
       ],
-      "recomendacion": "De la maestra: el anfitrión. Es la única capa que frena a una persona con la foto del QR sin guardar nada de nadie. El captcha, sólo si T-4.4 o el piloto muestran robots.",
+      "recomendacion": "De la maestra: las tres primeras juntas. Sin ataque nadie nota nada; con ataque, quien está en el Wi-Fi del local ni se entera, y los demás esperan un toque del anfitrión o del mesero. La ubicación, sólo si el piloto muestra que hace falta.",
       "relacion": ["A1", "A5"],
-      "fuente": "docs/specs/001-ciclo-de-la-mesa/spec.md (AC-33, AC-34.1 y AC-34.5); app/services/tope_entradas.py; CLAUDE.md (regla dura 10); docs/mvp/adr/ADR-012-un-servidor-portable.md"
+      "fuente": "docs/specs/001-ciclo-de-la-mesa/spec.md (AC-33, AC-34.1 y AC-34.5); app/services/tope_entradas.py; app/api/publico/limites.py (ip_de_peticion); app/services/entrada.py (topes de solicitudes); CLAUDE.md (regla dura 10 y «Qué NO construir»); docs/mvp/adr/ADR-012-un-servidor-portable.md"
     },
     {
-      "id": "B12", "seccion": "decidir", "grupo": "datos",
-      "tambien": ["D7"],
-      "titulo": "Público o privado, y si conviene empezar un repositorio desde cero",
-      "corto": "Público o privado",
-      "cuando": "A más tardar con T-4.8, antes del primer restaurante",
-      "tu_respuesta": "Me preocupa que puedan ver la historia y lo que ya se borró. Si paso a privado, ¿qué se puede ver de antes? ¿Conviene bajar una versión que funcione y crear un repositorio desde cero, sin historia, para desarrollar sin pagar Pro, y pagarlo cuando ya haya versión inicial? (En D7: reescribir antes del piloto).",
-      "contradiccion": "Tu respuesta a D7 (reescribir la historia antes del piloto) pide un push forzado, que prohíben CLAUDE.md, 07 §9.1 y la regla de master. No lo hago: si lo confirmas aquí, primero se cambian esos documentos con tu aprobación.",
-      "glosario": [
-        {"t": "Privado", "d": "Sólo tú y quien invites ven el código, la historia, los PR y las corridas de Actions."},
-        {"t": "Copia", "d": "Un clon que alguien ya bajó. Vive en su computadora: GitHub no la puede borrar."}
-      ],
-      "escena": {
-        "titulo": "Si mañana pasas este repositorio a privado",
-        "pasos": [
-          {"a": "calvin", "t": "Settings → General → Danger Zone → Change repository visibility → Private."},
-          {
-            "a": "github",
-            "t": "Desde ese momento nadie más ve el código, la historia, lo borrado, los PR ni las corridas. Se borran las estrellas y los observadores (hoy hay 0 de cada uno, y 0 forks).",
-            "tipo": "ok"
-          },
-          {
-            "a": "atacante",
-            "como": "Quien ya hizo una copia",
-            "t": "La conserva con la historia hasta el día en que la bajó. Eso no se deshace ni con privado ni con un repositorio nuevo.",
-            "tipo": "alerta"
-          },
-          {
-            "a": "calvin",
-            "t": "Cuántas veces se clonó en los últimos 14 días lo ves en Insights → Traffic → Git clones (sólo números, no quién)."
-          }
-        ]
-      },
-      "visual": [
-        {
-          "tipo": "comparar",
-          "titulo": "Las cuatro salidas",
-          "columnas": ["Privado, el mismo", "Nuevo desde cero, privado", "Reescribir éste (D7) y privado", "Seguir público"],
-          "filas": [
-            ["Lo que el público ve desde el cambio", "Nada", "Nada", "Nada", "Todo, también la historia"],
-            ["Las copias que ya existen", "Siguen", "Siguen", "Siguen", "Siguen"],
-            ["Al mes, con el consumo del 13 de diciembre", "≈ 4 USD de Pro + ≈ 20 de minutos", "Igual", "Igual", "0"],
-            ["Privado sin pagar Pro", "≈ 26 USD de minutos y master sin proteger", "Igual", "Igual", "—"],
-            [
-              "Historia, PR y citas de 04 §11",
-              "Se conservan",
-              "Se pierden",
-              "Cambian los SHA: las citas se rompen",
-              "Se conservan"
-            ],
-            [
-              "Railway, etiquetas, environment produccion y regla de master",
-              "Siguen igual",
-              "Se rehacen todos",
-              "Se rehacen las etiquetas",
-              "Siguen igual"
-            ]
-          ]
-        }
-      ],
-      "problema": [
-        "Lo que cuesta es ser privado, no cuál repositorio: uno nuevo y privado paga lo mismo, y uno nuevo y público se ve igual que éste desde su primer commit.",
-        "Pasar a privado oculta toda la historia, también lo borrado, desde el momento del cambio. Lo que alguien ya copió no se recupera en ningún caso.",
-        "Con el consumo de diciembre, privado sin Pro sale más caro (≈ 26 USD de minutos) que con Pro (≈ 4 + 20), y deja master sin proteger. El consumo se mide otra vez antes de cambiar.",
-        "Empezar desde cero no ahorra Pro. Cuesta la trazabilidad (los PR, los SHA citados, las etiquetas que usa la prueba del rollback) y rehacer la conexión de Railway, el environment produccion con sus secretos y la regla de master."
-      ],
-      "opciones": [
-        {
-          "t": "Privado ya, en este mismo repositorio, con Pro",
-          "rec": true,
-          "efectos": [
-            "Desde ese día nadie más ve el código ni su historia.",
-            "≈ 4 USD de Pro más los minutos que pasen de 3,000 (≈ 20 USD con el consumo de diciembre; se vuelve a medir).",
-            "Nada se rompe: Railway, etiquetas, PR y citas siguen igual; master se protege como rama protegida clásica."
-          ]
-        },
-        {
-          "t": "Privado con T-4.8, como estaba; mientras, público",
-          "efectos": ["0 USD hasta entonces.", "Todo sigue visible hasta el cambio, también lo que se escriba ahora."]
-        },
-        {
-          "t": "Repositorio nuevo desde cero, privado",
-          "efectos": [
-            "El mismo costo que la primera.",
-            "Se pierden los PR y la historia; se rehacen Railway, el environment, los secretos y la regla."
-          ]
-        },
-        {
-          "t": "Reescribir la historia de éste (D7) y pasarlo a privado",
-          "efectos": [
-            "Lo mismo que la primera, más un clon más ligero.",
-            "Push forzado: cambia documentos y rompe las citas por SHA."
-          ]
-        },
-        {"t": "Otra (escríbela)", "otra": true}
-      ],
-      "recomendacion": "De la maestra: la primera. Oculta lo mismo que empezar de cero, cuesta lo mismo y no rompe nada.",
-      "fuente": "docs.github.com, «Setting repository visibility» (consultado el 18 de diciembre); API de GitHub (0 forks, 0 estrellas y 0 observadores el 18 de diciembre); 04 §8, nota de T-4.8; consumo de Actions medido el 13 de diciembre; CLAUDE.md y 07 §9.1 (nunca un push forzado)"
-    },
-    {
-      "id": "B9", "seccion": "decidir", "grupo": "datos",
-      "titulo": "La analítica: una fila por visita y un conteo por platillo y día",
-      "corto": "Cómo guardar la analítica",
-      "cuando": "Antes de T-4.6",
-      "tu_respuesta": "Una fila por visita, pero quiero también el conteo por día: qué platillos se ven y cuáles se buscan cada día, sin perder el tiempo de cada visita ni qué platillo se vio. ¿Cuánto tiempo pasa una mesa en el menú? Quizá con un contador del mesero. Ayúdame a encontrar dónde está mapeado y cómo se ve en la base.",
-      "escena": {
-        "titulo": "Lo que se guardaría de una cena (muestra de la medición del 6 de diciembre)",
-        "pasos": [
-          {
-            "a": "comensal",
-            "como": "Comensal 1",
-            "t": "Ve el menú 102 s, abre 1 platillo (28 s) y hace 1 búsqueda (13 s)."
-          },
-          {
-            "a": "carta",
-            "como": "Su fila de visita",
-            "t": "comensal 1 · menú 1 vez, 102 s · 1 platillo, 28 s · 1 búsqueda, 13 s"
-          },
-          {
-            "a": "carta",
-            "como": "El conteo del día",
-            "t": "Guacamole de la casa: 2 vistas · Tostadas de atún: 1 · Tuétanos a la leña: 2"
-          },
-          {
-            "a": "mesero",
-            "t": "Cuánto tardó la mesa en pedir ya está en la base: de que se abre la mesa a que sale su primera ronda. No hace falta el teléfono ni un contador del mesero.",
-            "tipo": "ok"
-          }
-        ]
-      },
-      "visual": [
-        {
-          "tipo": "comparar",
-          "titulo": "Las dos tablas, como se verían en la base",
-          "columnas": ["visita_comensal: una fila por teléfono y visita", "platillo_dia: una fila por platillo y día"],
-          "filas": [
-            [
-              "Qué guarda",
-              "Cuántas veces y cuánto tiempo vio el menú, platillos y búsquedas",
-              "Cuántas veces se vio cada platillo ese día, y cuántas búsquedas y filtros"
-            ],
-            [
-              "Ejemplo",
-              "comensal 2 · menú 1 vez, 192 s · 2 platillos, 74 s · sin búsquedas",
-              "Tuétanos a la leña · 2 vistas"
-            ],
-            ["Bytes por fila", "128", "128"]
-          ]
-        },
-        {
-          "tipo": "barras",
-          "titulo": "Disco de la analítica de un restaurante a 13 meses",
-          "unidad": "MB",
-          "barras": [
-            {"t": "Hoy: una fila por toque", "v": 89.5},
-            {"t": "Visita + conteo por platillo y día (lo que pides)", "v": 8.9},
-            {"t": "Sólo una fila por visita", "v": 7.8},
-            {"t": "Sólo contar por día", "v": 1.2}
-          ],
-          "fuente": "docs/research/2026-12-06-analitica-caso-real.json (capacidad.formas), medido el 6 de diciembre"
-        },
-        {
-          "tipo": "comparar",
-          "titulo": "Qué contesta cada forma",
-          "columnas": ["Hoy", "Visita + platillo y día", "Sólo por día"],
-          "filas": [
-            ["¿Qué platillos se ven cada día?", "Sí", "Sí", "Sí"],
-            ["¿Cuántas búsquedas y filtros cada día?", "Sí", "Sí", "Sí"],
-            ["¿Qué texto se buscó?", "No: se queda en el teléfono", "No", "No"],
-            ["¿Cuánto tiempo pasa cada teléfono en el menú?", "Sí", "Sí", "No"],
-            ["¿Qué platillos vio cada visita?", "Sí", "Cuántos, no cuáles", "No"],
-            [
-              "¿Cuánto tarda la mesa en pedir, en cocina y en pagar?",
-              "De la operación",
-              "De la operación",
-              "De la operación"
-            ]
-          ]
-        }
-      ],
-      "problema": [
-        "Lo que pides es una de las formas medidas: una fila por visita más un conteo por platillo y día. Ocupa 8.9 MB a 13 meses por restaurante, 90 % menos que hoy.",
-        "Si de cada visita quieres saber qué platillos vio, y no sólo cuántos, hace falta una fila por visita y platillo, que no se midió. Dato por conseguir: correr la misma medición con esa forma antes de decidir.",
-        "El texto que alguien busca nunca sale del teléfono (T-2.5): se cuentan las búsquedas, no qué se buscó. Guardarlo sería otra decisión: la persona puede escribir cualquier cosa.",
-        "El tiempo de cada fase de la mesa sale de horas que la operación ya guarda (ver B1).",
-        "Dónde está el mapa: «Historia de una mesa» dibuja cada fila que escribe una mesa, del escaneo a «mesa limpia» (el enlace te lo dejo en el chat; es del 5 de diciembre y no trae las migraciones 0005 a 0010). La medición de la analítica está en docs/research/2026-12-06-analitica-caso-real.md."
-      ],
-      "opciones": [
-        {
-          "t": "Una fila por visita y un conteo por platillo y día (ADR primero)",
-          "rec": true,
-          "efectos": [
-            "8.9 MB a 13 meses por restaurante: 90 % menos que hoy.",
-            "Conserva el tiempo de cada visita y los platillos vistos cada día. De cada visita sabe cuántos platillos vio, no cuáles.",
-            "Supone que cada teléfono manda su fila al salir (dato por conseguir en el piloto)."
-          ]
-        },
-        {
-          "t": "Lo mismo, más qué platillos vio cada visita (medir antes)",
-          "efectos": ["Sin medir: la maestra corre la medición con esa forma y vuelve con la cifra."]
-        },
-        {"t": "Sólo contar por día", "efectos": ["1.2 MB: 99 % menos que hoy.", "Se pierde el tiempo de cada visita."]},
-        {"t": "Otra (escríbela)", "otra": true}
-      ],
-      "relacion": ["B8", "B1"],
-      "fuente": "docs/research/2026-12-06-analitica-caso-real.md y .json (formas y muestra_de_las_formas); docs/research/2026-12-05-historia-de-una-mesa.md; frontend/src/comensal/analitica/cola.ts; app/db/models.py (sesion_grupal.inicio y comanda.creada_en)"
-    },
-    {
-      "id": "B1", "seccion": "decidir", "grupo": "mesa",
-      "titulo": "Un contador mientras piden y un reloj en cada fase",
-      "corto": "Contador por fase",
+      "id": "B15", "seccion": "decidir", "grupo": "mesa",
+      "titulo": "Cuando una cuenta queda en la mesa: los demás no cierran hasta que alguien la absorba",
+      "corto": "Absorber la cuenta que quedó",
       "cuando": "Antes de v0.3.0",
-      "tu_respuesta": "Los rótulos los veo bien. ¿Choca si dos cierran su cuenta y otra persona pide otra ronda? Quiero un contador mientras se arma la ronda, un reloj de la ronda en cocina, uno de sobremesa (ya no hay nada en cocina ni nadie pidiendo; se reinicia si piden algo) y uno de pagando. No un «2 de 4 listos para pagar» que sigue contando si los otros no cierran.",
-      "escena": {
-        "titulo": "No choca: mesa de 4, dos cierran y dos piden postre",
-        "pasos": [
-          {"a": "comensal", "como": "Ana y Beto", "t": "Cierran su cuenta. Ya no pueden pedir."},
-          {
-            "a": "comensal",
-            "como": "Carla y Dani",
-            "t": "Piden postres: ronda 2. Para mandarla sólo cuentan ellas.",
-            "tipo": "ok"
-          },
-          {
-            "a": "carta",
-            "t": "La mesa sigue en sus rondas hasta que las cuatro cierren; cada tarjeta dice quién ya cerró.",
-            "tipo": "ok"
-          },
-          {
-            "a": "carta",
-            "t": "Cuando Carla y Dani cierran, la mesa pasa a «cuenta cerrada» (AC-29.4). Así funciona hoy."
-          }
-        ]
-      },
-      "visual": [
-        {
-          "tipo": "cadena",
-          "titulo": "Propuesta: qué dice la mesa en cada fase",
-          "nodos": [
-            {"t": "Ordenando", "d": "«3 de 4 listos para ordenar»: el contador, para el comensal y el personal"},
-            {"t": "En cocina", "d": "«Ronda 1 en cocina · 12 min»: desde que salió la ronda"},
-            {
-              "t": "Sobremesa",
-              "d": "«Sobremesa · 25 min»: ya se sirvió todo y nadie arma otra ronda; vuelve a 0 si piden algo"
-            },
-            {"t": "Pagando", "d": "«Pagando · 6 min»: desde que todos cerraron su cuenta"},
-            {"t": "Por limpiar", "d": "«Por limpiar · 3 min»: desde que se validó el pago (el nombre, en C3)"}
-          ]
-        },
-        {
-          "tipo": "comparar",
-          "titulo": "De dónde sale cada reloj: horas que la base ya guarda",
-          "columnas": ["Empieza", "Dónde está hoy"],
-          "filas": [
-            ["En cocina", "Al salir la ronda", "comanda.creada_en"],
-            ["Sobremesa", "Al servir la última comanda", "comanda.servida_en"],
-            ["Pagando", "Al cerrar la última cuenta", "sesion_grupal.cuenta_cerrada_en"],
-            ["Por limpiar", "Al validar el último pago", "sesion_grupal.pagada_en"]
-          ]
-        }
-      ],
-      "problema": [
-        "Los relojes no piden datos nuevos, y las mismas horas le sirven a la analítica (B9) para saber cuánto dura cada fase.",
-        "La tarjeta del personal tendría dos relojes. El texto dice la fase y su reloj. El color sigue contando los minutos sin acciones (AC-30.6) y dice si la mesa necesita atención.",
-        "Se quitan «2 de 4 listos para pagar» y «3 de 4 pagaron», como pides."
-      ],
-      "opciones": [
-        {
-          "t": "Sí: contador al ordenar y relojes de cocina, sobremesa, pagando y por limpiar, sólo para el personal",
-          "rec": true,
-          "efectos": [
-            "Cambia la Spec 001 y las pantallas de T-4.11 (HojaOrden, Mesas y DetalleMesa).",
-            "Sin datos nuevos en la base."
-          ]
-        },
-        {
-          "t": "Lo mismo, y los relojes también en el teléfono del comensal",
-          "efectos": ["La mesa ve, por ejemplo, cuánto lleva su ronda en cocina."]
-        },
-        {"t": "Otra (escríbela)", "otra": true}
-      ],
-      "relacion": ["C3", "B9"],
-      "fuente": "docs/specs/001-ciclo-de-la-mesa/spec.md (AC-29.2, AC-29.4 y AC-30.6); app/db/models.py (comanda y sesion_grupal); frontend/src/comensal/orden/HojaOrden.tsx; frontend/src/personal/Mesas.tsx"
-    },
-    {
-      "id": "B6", "seccion": "decidir", "grupo": "mesa",
-      "titulo": "«Perdió su lugar»: otro nombre, y cobrar la deuda en otra visita",
-      "corto": "Se fue sin pagar",
-      "cuando": "Antes de v0.3.0",
-      "tu_respuesta": "No suena a «perdió su lugar»: es una situación muy específica. ¿Se podría, como en Uber o DiDi, que quien se va debiendo no pueda volver a usar Carta hasta pagar? Un seguro para que el restaurante no pierda, y viceversa para los usuarios.",
+      "tu_respuesta": "(En B6) Que la cuenta quede en el aire y no pueda cerrarse la de los demás comensales hasta que alguno de ellos la absorba. Principalmente que la absorba, no que se la distribuyan, para minimizar la complejidad.",
       "glosario": [
         {
-          "t": "«Perdió su lugar» (hoy)",
-          "d": "Una corrección del mesero para alguien con consumo que ya no está en la mesa. Su cuenta queda «flotante»: sigue contando en la mesa, pero ya no puede pedir."
+          "t": "Absorber",
+          "d": "Que otro comensal se quede con la cuenta completa de quien se fue: todos sus platillos pasan a su cuenta."
         },
         {
-          "t": "Liberar con cargos",
-          "d": "Cerrar la mesa aunque haya consumo sin pagar; queda registrado que no se cobró."
+          "t": "Pasar la cuenta (hoy)",
+          "d": "Una corrección del mesero que mueve toda la cuenta de un comensal a otro, con registro de quién lo hizo."
         }
       ],
       "escena": {
         "titulo": "Mesa 2: Ana salió y no volvió",
         "pasos": [
-          {"a": "comensal", "como": "Ana", "t": "Comió, salió «a fumar» y no volvió. Debe $320."},
-          {
-            "a": "mesero",
-            "t": "Toca el botón en sus correcciones. Su cuenta se queda en la mesa: alguien la paga, se pasa a otra cuenta o espera al dueño."
-          },
-          {"a": "dueno", "t": "Si nadie la paga, libera con cargos: los $320 quedan registrados como no cobrados."},
+          {"a": "comensal", "como": "Ana", "t": "Comió, salió y no volvió. Debe $320."},
+          {"a": "mesero", "t": "Toca «Dejar su cuenta en la mesa» (B6)."},
           {
             "a": "comensal",
-            "como": "Ana, una semana después",
-            "t": "Borró las cookies o cambió de teléfono: para Carta es una persona nueva.",
+            "como": "Beto",
+            "t": "Quiere cerrar su cuenta. Su teléfono dice: «La cuenta de Ana quedó en la mesa. Alguien de la mesa tiene que quedársela antes de cerrar la tuya».",
             "tipo": "alerta"
+          },
+          {"a": "comensal", "como": "Carla", "t": "Le dice al mesero: «Yo la pago»."},
+          {
+            "a": "mesero",
+            "t": "Pasa la cuenta de Ana a Carla con «Pasar la cuenta», que ya existe. Beto y Carla cierran su cuenta.",
+            "tipo": "ok"
+          },
+          {
+            "a": "dueno",
+            "t": "Si nadie la quiere, el mesero suelta el bloqueo y al final el dueño libera con cargos: los $320 quedan registrados como no cobrados."
           }
         ]
       },
       "visual": [
         {
-          "tipo": "comparar",
-          "titulo": "Nombres posibles",
-          "columnas": ["Se lee bien cuando…", "Se lee mal cuando…"],
-          "filas": [
-            [
-              "«Se fue sin pagar»",
-              "se fue con consumo",
-              "se le acabó la batería y sigue sentado: ahí el mesero usa «Pasar la cuenta» a un amigo"
-            ],
-            [
-              "«Dejar su cuenta en la mesa»",
-              "en los dos casos: dice qué pasa con el dinero",
-              "el dueño revisa después qué pasó"
-            ],
-            ["«Perdió su lugar» (hoy)", "—", "suena a que se le quitó la silla"]
-          ]
-        }
-      ],
-      "problema": [
-        "El botón sólo sale si la persona tiene consumo, y el dinero no se pierde de vista: Carta ya registra cada liberación con cargos sin cobrar. De ahí saldría cuánto pierde un restaurante por esto.",
-        "El bloqueo tipo Uber necesita reconocer a la persona en su siguiente visita, y Carta no puede: no hay cuenta del comensal (regla dura 10) y quien borra cookies entra como nuevo (AC-34.5). Queda en la visión de B14, para cuando exista la cuenta.",
-        "Si Ana es la última en la mesa, hoy se permite con aviso y la mesa espera al dueño. Si quieres cambiar eso, escríbelo en «Otra»."
-      ],
-      "opciones": [
-        {
-          "t": "«Se fue sin pagar»",
-          "rec": true,
-          "efectos": [
-            "Dice el caso de verdad; para la batería está «Pasar la cuenta».",
-            "Sólo cambia el texto (app del personal y panel del dueño)."
-          ]
+          "tipo": "arbol",
+          "titulo": "Beto quiere cerrar su cuenta",
+          "nodo": {
+            "pregunta": "¿Hay una cuenta que quedó en la mesa?",
+            "ramas": [
+              {"si": "No", "a": {"fin": "Cierra, como hoy", "tipo": "ok"}},
+              {
+                "si": "Sí",
+                "a": {
+                  "pregunta": "¿Alguien ya la absorbió, o el mesero soltó el bloqueo?",
+                  "ramas": [
+                    {"si": "Sí", "a": {"fin": "Cierra", "tipo": "ok"}},
+                    {
+                      "si": "No",
+                      "a": {"fin": "Espera: alguien tiene que quedarse con la cuenta de Ana", "tipo": "alerta"}
+                    }
+                  ]
+                }
+              }
+            ]
+          }
         },
-        {
-          "t": "«Dejar su cuenta en la mesa»",
-          "efectos": ["Neutro: sirve también si la persona sigue ahí sin teléfono."]
-        },
-        {"t": "Otra (escríbela)", "otra": true}
-      ],
-      "relacion": ["C2", "B14"],
-      "fuente": "app/services/correcciones.py; app/services/ciclo.py (liberar sin pago); frontend/src/personal/DetalleMesa.tsx; docs/specs/001-ciclo-de-la-mesa/spec.md (AC-34.5)"
-    },
-    {
-      "id": "C3", "seccion": "decidir", "grupo": "construido",
-      "titulo": "Los rótulos de las mesas en la app del personal",
-      "corto": "Rótulos del personal",
-      "cuando": "Antes de v0.3.0",
-      "tu_respuesta": "«Armando» → «Ordenando»; «Abierta» → «Ocupada»; quita «todo bien»; «cuenta cerrada» no existe para los meseros: sería «lista para limpiar» o «sucia», y al marcarla limpia vuelve a «Libre». El dueño puede dar al capitán el permiso de liberar. ¿Qué es «Correcciones»?",
-      "glosario": [
-        {
-          "t": "Correcciones",
-          "d": "El botón de cada comensal dentro de la mesa. Abre lo que el personal puede arreglar de esa persona: cancelar un platillo que la cocina no empezó, quitarla de la mesa si no pidió nada, «Perdió su lugar» (B6) y pasar su cuenta a otra persona."
-        },
-        {
-          "t": "Cuenta cerrada",
-          "d": "Todos cerraron su cuenta y falta cobrar: la gente sigue sentada, esperando pagar."
-        },
-        {
-          "t": "Pagada",
-          "d": "El personal validó el pago de todos: la gente ya se puede ir y la mesa queda por limpiar."
-        }
-      ],
-      "visual": [
         {
           "tipo": "comparar",
           "titulo": "Hoy y la propuesta",
           "columnas": ["Hoy", "Propuesta"],
           "filas": [
-            ["Nadie en la mesa", "Libre", "Libre"],
-            ["Hay gente y todavía nada que hacer", "Abierta", "Ocupada"],
-            ["Arman su orden", "Armando", "Ordenando"],
-            ["Salió una ronda y nadie del personal la tomó", "Comanda lista", "Comanda lista"],
-            ["El personal la tomó: la cocina la prepara", "En cocina", "En cocina"],
-            ["Ya se sirvió", "Atendida", "Atendida"],
-            ["Todos cerraron su cuenta: falta cobrar", "Cuenta cerrada", "Pagando"],
-            ["Se validó el pago: falta limpiar", "Pagada", "Por limpiar"]
-          ]
-        },
-        {
-          "tipo": "telefonos",
-          "items": [
-            {
-              "quien": "mesero",
-              "titulo": "Mesas (propuesta)",
-              "nota": "«Pagando» y «Por limpiar» son dos momentos distintos",
-              "tarjetas": [
-                {"t": "Mesa 1 · Libre"},
-                {"t": "Mesa 2 · Ordenando", "d": "2 de 4 listos · 6 min sin acciones", "color": "verde"},
-                {"t": "Mesa 3 · Comanda lista", "d": "25 min sin acciones", "color": "amarillo"},
-                {"t": "Mesa 4 · Ocupada", "d": "45 min sin acciones", "color": "rojo"},
-                {"t": "Mesa 5 · Pagando", "d": "todos cerraron su cuenta; falta cobrar"},
-                {"t": "Mesa 6 · Por limpiar", "d": "al marcarla limpia vuelve a «Libre»"}
-              ]
-            }
+            ["Los demás cierran su cuenta", "Sí", "Cuando alguien absorbe la de Ana"],
+            ["La mesa llega a «Pagando»", "Cuando se pasa la de Ana", "Igual"],
+            [
+              "Si nadie la quiere",
+              "El dueño libera con cargos",
+              "El mesero suelta el bloqueo; el dueño (o el capitán, C10) libera con cargos"
+            ]
           ]
         }
       ],
       "problema": [
-        "«Cuenta cerrada» sí existe como momento: la gente pidió la cuenta y falta cobrar. El rótulo se puede cambiar; el momento no, porque es cuando el mesero cobra y valida el pago.",
-        "Sólo cambian textos: el ciclo de la mesa (C1) no cambia.",
-        "«¿Todo bien?» va en C9 y el permiso del capitán en C10."
+        "Hoy la cuenta que queda en la mesa ya detiene a la mesa: no llega a «Pagando» ni a «Mesa limpia» hasta que se pasa (AC-31.8). Lo nuevo es detener también la cuenta de cada uno.",
+        "Para absorberla ya existe «Pasar la cuenta» (AC-31.7). Hoy exige que quien la recibe siga pidiendo; con el bloqueo, quien no ha cerrado su cuenta siempre puede recibirla.",
+        "El bloqueo puede atrapar a gente honesta: si nadie quiere la cuenta de Ana, Beto no puede pagar la suya. Por eso propongo que el mesero pueda soltarlo («Nadie la absorbe»), y esa cuenta queda para liberar con cargos.",
+        "Quien cerró su cuenta antes de que Ana se fuera no se reabre sola: el mesero la reabre si esa persona la absorbe. Quien ya pagó no se toca (AC-29.11).",
+        "Cualquier opción con bloqueo enmienda la Spec 001 con /especificar."
       ],
       "opciones": [
         {
-          "t": "Sí, estos rótulos",
-          "rec": true,
-          "efectos": ["Textos de la app del personal y del panel del dueño; se anotan en la Spec 001."]
-        },
-        {"t": "Lo mismo, con «Sucia» en lugar de «Por limpiar»"},
-        {"t": "Otra (escríbela)", "otra": true}
-      ],
-      "relacion": ["C9", "C10", "B1"],
-      "fuente": "frontend/src/personal/estado.ts, Mesas.tsx, DetalleMesa.tsx y TarjetaComensal.tsx; docs/specs/001-ciclo-de-la-mesa/spec.md (el prototipo dice «Pagando»)"
-    },
-    {
-      "id": "C9", "seccion": "decidir", "grupo": "construido",
-      "titulo": "El recordatorio «¿todo bien?» de los 30 minutos",
-      "corto": "«¿Todo bien?»",
-      "cuando": "Antes de v0.3.0",
-      "tu_respuesta": "Quítalo de «todo bien» (en C3).",
-      "glosario": [
-        {
-          "t": "Recordatorio",
-          "d": "A los 30 min sin acciones la tarjeta de la mesa dice «¿todo bien?», y el detalle trae el botón «Todo bien con la mesa». Tocarlo cuenta como acción: la mesa vuelve a verde (AC-30.7)."
-        }
-      ],
-      "escena": {
-        "titulo": "Una sobremesa larga",
-        "pasos": [
-          {"a": "comensal", "como": "Mesa 4", "t": "Comieron y se quedan platicando. Nadie pide nada."},
-          {"a": "carta", "t": "A los 30 min la tarjeta dice «¿todo bien?»; a los 40 se pinta roja."},
-          {
-            "a": "mesero",
-            "t": "Pasa, ve que todo está bien y toca «Todo bien con la mesa»: vuelve a verde.",
-            "tipo": "ok"
-          },
-          {
-            "a": "carta",
-            "t": "Con A4, a los 80 min sin acciones le llega además un aviso con sonido: «revisa o libera»."
-          }
-        ]
-      },
-      "opciones": [
-        {
-          "t": "Quitar el recordatorio de los 30 min; el botón se queda en el detalle de la mesa",
+          "t": "Bloquear; el mesero pasa la cuenta a quien la absorba",
           "rec": true,
           "efectos": [
-            "El aviso de los 80 min (A4) queda como el único recordatorio.",
-            "El mesero sigue pudiendo devolver a verde una sobremesa cuando quiera."
-          ]
-        },
-        {"t": "Quitar sólo el texto «¿todo bien?» de la tarjeta; el recordatorio sigue en el detalle"},
-        {
-          "t": "Quitar también el botón",
-          "efectos": ["Una sobremesa larga se queda en rojo hasta que pidan algo.", "Se borra AC-30.7."]
-        },
-        {"t": "Otra (escríbela)", "otra": true}
-      ],
-      "relacion": ["A4", "C3"],
-      "fuente": "frontend/src/personal/Mesas.tsx («· ¿todo bien?»); frontend/src/personal/DetalleMesa.tsx («¿Todo bien con la mesa?»); docs/specs/001-ciclo-de-la-mesa/spec.md (AC-30.7)"
-    },
-    {
-      "id": "C10", "seccion": "decidir", "grupo": "construido",
-      "titulo": "Que el dueño dé al capitán el permiso de liberar con cargos",
-      "corto": "Permiso del capitán",
-      "cuando": "Antes del primer restaurante",
-      "tu_respuesta": "En liberar la mesa, el dueño puede dar permiso al capitán de meseros.",
-      "glosario": [
-        {
-          "t": "Liberar con cargos",
-          "d": "Cerrar una mesa con consumo sin pagar; queda registrado como no cobrado. Hoy sólo el dueño. Liberar una mesa sin consumo lo puede hacer todo el personal."
-        }
-      ],
-      "problema": [
-        "Hoy ningún permiso se puede cambiar: la v1 los deja fijos (AC-36.7). Que el dueño dé o quite permisos al capitán es AC-36.1, que la Spec 001 dejó para la v1.1.",
-        "Cualquiera de las dos primeras opciones amplía la v1: pide enmendar la Spec 001 con /especificar."
-      ],
-      "opciones": [
-        {
-          "t": "Un interruptor en el panel sólo para ese permiso, en la v1",
-          "rec": true,
-          "efectos": [
-            "Enmienda de AC-36.7 y una tarea: el panel guarda quién lo cambió y cuándo.",
-            "Los demás permisos siguen fijos hasta la v1.1."
+            "Reusa «Pasar la cuenta»: lo nuevo es el bloqueo, el aviso en el teléfono y el botón para soltarlo.",
+            "El mesero, que ya está cobrando en la mesa, hace el traspaso.",
+            "Una hija del servidor y otra de los teléfonos."
           ]
         },
         {
-          "t": "Que el capitán lo tenga siempre, sin interruptor",
-          "efectos": ["Una migración pequeña que cambia el valor por omisión.", "El dueño no se lo puede quitar."]
+          "t": "Bloquear; el comensal la absorbe desde su teléfono («Yo pago la de Ana»)",
+          "efectos": [
+            "No espera al mesero.",
+            "Una acción nueva del comensal, con su ruta y su pantalla, y casos nuevos: dos que tocan a la vez, o Ana que vuelve."
+          ]
         },
         {
-          "t": "Dejarlo para la v1.1, con todos los permisos (AC-36.1)",
-          "efectos": ["Nada cambia en el piloto: el dueño libera con cargos."]
+          "t": "No bloquear: cada quien cierra la suya, como hoy",
+          "efectos": ["La mesa espera a que se pase la cuenta de Ana o se libere con cargos."]
         },
         {"t": "Otra (escríbela)", "otra": true}
       ],
-      "relacion": ["C3"],
-      "fuente": "app/db/models.py (permisos por omisión de capitán y mesero); docs/specs/001-ciclo-de-la-mesa/spec.md (AC-29.12, AC-36.1 y AC-36.7)"
+      "recomendacion": "De la maestra: la primera. Hace lo que pides con lo que ya existe, y el mesero puede soltar el bloqueo para que nadie quede atrapado.",
+      "relacion": ["B6", "C10"],
+      "fuente": "docs/specs/001-ciclo-de-la-mesa/spec.md (AC-29.11, AC-31.7 y AC-31.8); app/services/correcciones.py (perdio_su_lugar y pasar_cuenta); app/services/ciclo.py (MESA_CON_PENDIENTES)"
     },
     {
       "id": "B11", "seccion": "por_hacer",
@@ -845,6 +510,88 @@
       ],
       "relacion": ["A6", "A9"],
       "fuente": "docs/specs/001-ciclo-de-la-mesa/spec.md (AC-34.1); app/services/entrada.py; frontend/src/comensal/entrada/PantallaOtraMesa.tsx; 04 §11, fila «Maestra (integración de T-4.16)»"
+    },
+    {
+      "id": "B9", "seccion": "por_hacer",
+      "titulo": "Analítica: una fila por visita y un conteo por platillo y día",
+      "tu_respuesta": "Visita más platillo y día para los restaurantes premium, y sólo por día para los gratuitos: así no pesan casi nada. La purga, corta para los gratuitos y más larga para los premium, con más analítica. Se conservan ambos; qué puede ver cada restaurante depende de su categoría.",
+      "contradiccion": "La v1 no tiene planes, y «analytics del restaurante» está en «Qué NO construir»; R6 (ADR-020) guarda 24 meses para todos. Por eso el escalonado por plan no entra a la v1: va a la Spec 002 de planes.",
+      "decision": "El ADR (junto con B8) cambia las filas por evento de hoy por dos tablas: una fila por visita y un conteo por platillo y día. A 13 meses ocupan 8.9 MB por restaurante, frente a 89.5 MB hoy; sólo el conteo por día ocuparía 1.2 MB (medido el 6 de diciembre). En la v1 todos los restaurantes guardan las dos, 24 meses. Qué ve cada plan y cuánto guarda (premium, visita y platillo por día con historial largo; gratuito, sólo el conteo por día con purga corta) lo decide la Spec 002 de planes.",
+      "quien": "La maestra escribe el ADR con B8; después, una hija con el skill /migracion. La Spec 002 decide el escalonado cuando existan los planes.",
+      "cuando": "Antes de T-4.6",
+      "relacion": ["B8", "B1", "B14"],
+      "fuente": "docs/research/2026-12-06-analitica-caso-real.md y .json (formas y muestra_de_las_formas); docs/research/2026-12-05-historia-de-una-mesa.md; frontend/src/comensal/analitica/cola.ts; app/db/models.py (sesion_grupal.inicio y comanda.creada_en)"
+    },
+    {
+      "id": "B1", "seccion": "por_hacer",
+      "titulo": "Un contador mientras piden y un reloj por fase, sólo para el personal",
+      "tu_respuesta": "Sí: contador al ordenar y relojes de cocina, sobremesa, pagando y por limpiar, sólo para el personal.",
+      "decision": "La tarjeta de la mesa en la app del personal dice la fase y su reloj: «Ordenando · 3 de 4 listos», «En cocina · 12 min» (desde que salió la ronda), «Sobremesa · 25 min» (desde que se sirvió la última comanda; vuelve a 0 si piden algo), «Pagando · 6 min» (desde que todos cerraron su cuenta) y «Por limpiar · 3 min» (desde que se validó el último pago). El color sigue contando los minutos sin acciones (AC-30.6). Se quitan «2 de 4 listos para pagar» y «3 de 4 pagaron». Los relojes no se ven en el teléfono del comensal. No pide datos nuevos: salen de horas que la base ya guarda.",
+      "quien": "La maestra enmienda la Spec 001 con /especificar, junto con C3 y C9. Después, una hija de la app del personal.",
+      "cuando": "Antes de v0.3.0",
+      "relacion": ["C3", "C9", "B9"],
+      "fuente": "docs/specs/001-ciclo-de-la-mesa/spec.md (AC-29.2, AC-29.4 y AC-30.6); app/db/models.py (comanda y sesion_grupal); frontend/src/comensal/orden/HojaOrden.tsx; frontend/src/personal/Mesas.tsx"
+    },
+    {
+      "id": "B6", "seccion": "por_hacer",
+      "titulo": "«Dejar su cuenta en la mesa», el nombre nuevo de «Perdió su lugar»",
+      "tu_respuesta": "Me gusta «Dejar su cuenta en la mesa», y que quede en el aire: que los demás no puedan cerrar su cuenta hasta que alguno la absorba (mejor absorberla que repartirla). El bloqueo tipo Uber necesita reconocer a la persona: quien no se registre paga en efectivo o transferencia validada por el mesero; quien se registre por correo o teléfono, en el futuro, con tarjeta, y a ése sí se le puede bloquear.",
+      "decision": "La corrección y su marca se llaman «Dejar su cuenta en la mesa» en la app del personal y en el panel. Sólo cambia el texto. Qué pasa con las demás cuentas mientras ésa queda en el aire se decide en B15. Los pagos con tarjeta para registrados y el bloqueo tipo Uber quedan en la visión (B14).",
+      "quien": "La hija de la app del personal, con C3.",
+      "cuando": "Antes de v0.3.0",
+      "relacion": ["B15", "B14", "C2"],
+      "fuente": "app/services/correcciones.py; app/services/ciclo.py (liberar sin pago); frontend/src/personal/DetalleMesa.tsx; docs/specs/001-ciclo-de-la-mesa/spec.md (AC-34.5)"
+    },
+    {
+      "id": "C3", "seccion": "por_hacer",
+      "titulo": "Los rótulos nuevos de las mesas en la app del personal",
+      "tu_respuesta": "Sí, estos rótulos.",
+      "decision": "Libre, Ocupada (antes «Abierta»), Ordenando (antes «Armando»), Comanda lista, En cocina, Atendida, Pagando (antes «Cuenta cerrada») y Por limpiar (antes «Pagada»). Al marcarla limpia vuelve a «Libre». Cambian los textos de la app del personal y de los pedidos en vivo del panel, que usan las mismas pantallas. El ciclo de la mesa (C1) no cambia.",
+      "quien": "La hija de la app del personal, en la misma tarea que B1 y C9.",
+      "cuando": "Antes de v0.3.0",
+      "relacion": ["B1", "C9", "C10"],
+      "fuente": "frontend/src/personal/estado.ts, Mesas.tsx, DetalleMesa.tsx y TarjetaComensal.tsx; docs/specs/001-ciclo-de-la-mesa/spec.md (el prototipo dice «Pagando»)"
+    },
+    {
+      "id": "C9", "seccion": "por_hacer",
+      "titulo": "Quitar «¿todo bien?» de la tarjeta de la mesa",
+      "tu_respuesta": "Quitar sólo el texto «¿todo bien?» de la tarjeta; el recordatorio sigue en el detalle.",
+      "decision": "La tarjeta de la mesa deja de decir «· ¿todo bien?». El recordatorio de los 30 min sigue en el detalle de la mesa («¿Todo bien con la mesa?») con su botón, que cuenta como una acción (AC-30.7).",
+      "quien": "La hija de la app del personal, con B1 y C3.",
+      "cuando": "Antes de v0.3.0",
+      "relacion": ["A4", "C3"],
+      "fuente": "frontend/src/personal/Mesas.tsx («· ¿todo bien?»); frontend/src/personal/DetalleMesa.tsx («¿Todo bien con la mesa?»); docs/specs/001-ciclo-de-la-mesa/spec.md (AC-30.7)"
+    },
+    {
+      "id": "C10", "seccion": "por_hacer",
+      "titulo": "Un interruptor del dueño: el capitán puede liberar con cargos",
+      "tu_respuesta": "Un interruptor en el panel sólo para ese permiso, en la v1.",
+      "decision": "En el panel, en Personal, un interruptor «El capitán puede liberar mesas con consumo sin cobrar», apagado por omisión. Es el único permiso que se puede cambiar en la v1; los demás siguen fijos.",
+      "problema": [
+        "Amplía la v1: hoy ningún permiso se edita (AC-36.7). Antes de construirlo se enmienda la Spec 001 con /especificar.",
+        "La tabla de permisos por rol ya existe y el servidor la lee en cada acción: el cambio es la escritura desde el panel y su pantalla."
+      ],
+      "quien": "La maestra enmienda AC-36.7 con /especificar. Después, una hija del servidor y el panel.",
+      "tu_parte": "Aprobar la enmienda.",
+      "cuando": "Antes del primer restaurante",
+      "relacion": ["C3", "B15"],
+      "fuente": "app/db/models.py (permisos por omisión de capitán y mesero); docs/specs/001-ciclo-de-la-mesa/spec.md (AC-29.12, AC-36.1 y AC-36.7)"
+    },
+    {
+      "id": "B12", "seccion": "por_hacer",
+      "titulo": "Privado con la primera versión para restaurantes (posiblemente v1.0.0)",
+      "tambien": ["D7"],
+      "tu_respuesta": "Hagamos el cambio a privado cuando tengamos la primera versión desplegable lista para una aplicación funcional para restaurantes. Potencialmente la versión 1.0.0.",
+      "decision": "Este mismo repositorio pasa a privado cuando esté lista la primera versión desplegable para restaurantes, posiblemente v1.0.0. Hasta entonces se queda público, sabiendo que todo se ve, también la historia. No se reescribe la historia ni se empieza un repositorio nuevo: D7 no se hace.",
+      "problema": [
+        "Matiz: T-4.8 decía «antes del primer restaurante real». Si el piloto con un restaurante empieza antes de v1.0.0, el repositorio sigue público durante el piloto. Si lo quieres privado desde el piloto, dilo y cambio la fecha.",
+        "Antes del cambio, la maestra vuelve a medir los minutos de Actions y repasa lo que deja de ser gratis (la protección de master pide Pro en privado; el escaneo de secretos), como pide T-4.8.",
+        "Mientras sea público, nada del estado de seguridad de una cuenta, enlaces de mesa ni datos personales entra al repositorio."
+      ],
+      "quien": "Tú, en GitHub, con la medición de la maestra (T-4.8).",
+      "tu_parte": "Settings → General → Danger Zone → Change repository visibility → Private, y decidir Pro con la medición.",
+      "cuando": "Con la primera versión para restaurantes (posiblemente v1.0.0)",
+      "fuente": "docs.github.com, «Setting repository visibility» (consultado el 18 de diciembre); API de GitHub (0 forks, 0 estrellas y 0 observadores el 18 de diciembre); 04 §8, nota de T-4.8; consumo de Actions medido el 13 de diciembre; CLAUDE.md y 07 §9.1 (nunca un push forzado)"
     },
     {
       "id": "A7", "seccion": "por_hacer",
@@ -1016,7 +763,7 @@
       "id": "B14", "seccion": "se_queda",
       "titulo": "El perfil del comensal: visión para después de la v1",
       "tambien": ["D8"],
-      "decision": "La v1 se queda como está: nada del comensal en el servidor (regla dura 10). Tu visión queda anotada para después de la v1, con /especificar y ADR antes de construir. (1) Sin registro: sólo el menú, sin seguimiento. (2) Registrado: su perfil y su historial viven en su teléfono y se pueden exportar. (3) Premium: el perfil también en la nube de Carta, con términos aceptados y sin publicidad. La publicidad dirigida y el bloqueo por deuda (B6) entran en esa misma spec, con revisión de un abogado: el historial gastronómico es un dato personal y las alergias son datos de salud.",
+      "decision": "La v1 se queda como está: nada del comensal en el servidor (regla dura 10). Tu visión queda anotada para después de la v1, con /especificar y ADR antes de construir. (1) Sin registro: sólo el menú, sin seguimiento. (2) Registrado: su perfil y su historial viven en su teléfono y se pueden exportar. (3) Premium: el perfil también en la nube de Carta, con términos aceptados y sin publicidad. La publicidad dirigida y el bloqueo por deuda (B6) entran en esa misma spec, con revisión de un abogado: el historial gastronómico es un dato personal y las alergias son datos de salud. (4) Pagos (tu idea de B6): quien no se registre paga en efectivo o transferencia, validado por el mesero; quien se registre por correo o teléfono podría pagar con tarjeta, y como ya se le reconoce, el bloqueo tipo Uber a quien se va sin pagar sería posible. Pagar está en «Qué NO construir» de la v1.",
       "fecha": "2026-12-18",
       "fuente": "CLAUDE.md (regla dura 10 y «Qué NO construir»); 04 §11, filas del 22 y 23 de noviembre (visión); docs/research/2026-11-13-anuncios-y-capa-del-comensal.md (LFPDPPP); frontend/src/comensal/menu/filtros.ts"
     },
