@@ -48,7 +48,7 @@
     {
       "tarjeta": "A2",
       "archivo": "frontend/src/personal/textos.ts",
-      "contiene": "sesion_revocada: 'Tu PIN o tu rol cambió. Entra de nuevo.'"
+      "contiene": "sesion_revocada: 'Tu sesión terminó. Escribe tu PIN otra vez.'"
     },
     {
       "tarjeta": "A4",
