@@ -54,6 +54,8 @@ Lo que esta feature NO hace, aunque parezca natural.
 
 Reglas: nada de tablas, endpoints, librerías ni pantallas concretas en los criterios (eso va en 02/03 y en el brief); cada criterio es verificable por una prueba o un paso manual; un criterio = una idea; máximo 5 `[ACLARAR]`.
 
+**Lente de abuso** (investigación de la entrada por QR, 18 de diciembre de 2026): por cada bloqueo, tope, aviso a una persona o modo «sólo bajo ataque», escribe quién puede provocarlo desde fuera y a quién deja fuera. Un control que bloquea o avisa por algo que llega de fuera es una palanca para quien ataca (el bloqueo del PIN, ADR-019; la puerta que se cierra y las solicitudes de A9). Un modo que se enciende bajo ataque lo enciende el atacante cuando quiere: recórrelo también con un sábado lleno sin ataque.
+
 ## 3. Cerrar
 
 1. Muestra la spec al usuario y pregunta si la aprueba (cambia **Estado** a `aprobada`).
