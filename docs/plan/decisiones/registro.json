@@ -1,7 +1,7 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-18",
-  "actualizado_texto": "18 de diciembre de 2026, T-4.22 en marcha",
+  "actualizado_texto": "18 de diciembre de 2026, T-4.22 en marcha y esfuerzo de las hijas",
   "edicion": "2026-12-18-8",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
@@ -174,6 +174,12 @@
       "tarjeta": "A11",
       "archivo": "docs/specs/001-ciclo-de-la-mesa/spec.md",
       "contiene": "| Invitar mesero con QR que expira en 24 h | **Choca** con «invitaciones por QR»: fuera |"
+    },
+    {"tarjeta": "D11", "archivo": ".claude/agents/revisor-seguridad.md", "contiene": "effort: high"},
+    {
+      "tarjeta": "D11",
+      "archivo": ".claude/skills/orquestar/SKILL.md",
+      "contiene": "`xhigh` con Opus; `high` con Sonnet y con Haiku"
     }
   ],
   "tarjetas": [
@@ -732,6 +738,41 @@
       "cuando": "La revisión del abogado, antes del primer restaurante",
       "fuente": "04 §8, T-4.5; docs/research/2026-11-13-muestra-500-cartas.md; 04 §11, filas del 13 y 17 de noviembre",
       "pr": "https://github.com/KlvinLopez/carta/pull/138",
+      "fecha": "2026-12-18"
+    },
+    {
+      "id": "D11", "seccion": "hecho",
+      "titulo": "El esfuerzo de las hijas y de las lentes",
+      "tu_respuesta": "Aplicar esfuerzos.",
+      "decision": "Esfuerzo siempre explícito: hijas en Opus en xhigh, en Sonnet o Haiku en high; lentes en high (la de seguridad en Opus, xhigh); el explorador en medium; Fable en high, y xhigh sólo si pides esfuerzo extra. Sonnet y Haiku no pasan de high: si hace falta más, se sube de modelo.",
+      "visual": [
+        {
+          "tipo": "comparar",
+          "titulo": "Puntaje y costo por tarea en el índice de Artificial Analysis",
+          "columnas": ["Antes", "Ahora"],
+          "filas": [
+            ["Opus (hijas 🔴)", "medium: 44.7 · 2.91 USD", "xhigh: 53.6 · 7.40 USD"],
+            ["Sonnet (hijas y lentes)", "medium: 27.9 · 0.94 USD", "high: 37.7 · 1.98 USD"],
+            ["Haiku (tareas mecánicas)", "medium: 22.1 · 0.46 USD", "high: 26.3 · 0.84 USD"],
+            ["Fable (sólo lo difícil)", "xhigh: 59.0 · 18.26 USD", "high: 58.1 · 11.00 USD"]
+          ]
+        },
+        {
+          "tipo": "lista",
+          "titulo": "Por qué Sonnet y Haiku no pasan de high",
+          "items": [
+            {"t": "Sonnet en xhigh: 46.4 puntos por 4.96 USD", "d": "Opus en high da 47.6 por 4.17 USD: más por menos."},
+            {"t": "Haiku en xhigh: 31.2 puntos por 1.33 USD", "d": "Opus en low da 31.8 por 1.16 USD."},
+            {
+              "t": "Cuánto cuesta de más en Claude Code está por medir",
+              "d": "Supuesto: la lectura de caché domina el costo. Se mide con las tres hijas siguientes frente a T-4.19 (5.68 USD) y T-4.21 (3.15 USD)."
+            }
+          ]
+        }
+      ],
+      "quien": "La maestra lo aplicó en /orquestar, /revisar y las definiciones de los revisores; mide el costo real con las tres hijas siguientes. T-4.22 ya corría en medium y así sigue.",
+      "fuente": "Artificial Analysis Intelligence Index v5.1, artificialanalysis.ai/models/claude-opus-5-5 (y sonnet-5-5, haiku-5-5, fable-5-2), consultado el 18 de diciembre de 2026; docs/plan/README.md, decisión 10; 04 §11, fila del 18 de diciembre",
+      "pr": "https://github.com/KlvinLopez/carta/pull/143",
       "fecha": "2026-12-18"
     },
     {
