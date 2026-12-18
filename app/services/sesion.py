@@ -280,6 +280,10 @@ class Entrada:
     mesa: Mesa
     restaurante: Restaurante
     reanudada: bool
+    # Lo armado que no subió al unirse (AC-42.6; T-4.22). Vacío al reanudar.
+    no_subieron: tuple[UUID, ...] = ()
+    # La repetición de un intento de unirse con la misma `Idempotency-Key` (I1).
+    repetida: bool = False
 
     @property
     def invitado(self) -> Invitado:

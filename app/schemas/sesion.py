@@ -40,10 +40,13 @@ MAX_CODIGO_MESA = 200
 # de una llave responde como una llave que no vale (409), nunca 422: no se distingue.
 MAX_CIFRAS = 20
 MAX_LLAVE = 200
-MAX_MINUTOS_MENU_CUERPO = 1440  # se acota a 120 al guardar (AC-42.24)
-MAX_ITEMS_ARMADOS = 50
+MAX_MINUTOS_MENU_CUERPO = 10**6  # techo del cuerpo; se acota a [0, 120] al guardar (AC-42.24)
+MAX_ITEMS_ARMADOS = 50  # los que suben (`orden.MAX_ARMADOS`); los demás, a `no_subieron`
+MAX_ITEMS_CUERPO = 200  # techo del cuerpo (que además no pasa de 16 KiB)
 MAX_CANTIDAD_ARMADA = 99
+MAX_CANTIDAD_CUERPO = 10**6
 MAX_NOTA_ARMADA = 140  # `ck_item_orden_notas`
+MAX_NOTA_CUERPO = 1000
 
 ColorAvatar = Annotated[
     str, Field(pattern=r"^#[0-9A-F]{6}$", examples=["#B8860B"], description="`#RRGGBB`")
@@ -88,16 +91,28 @@ class MiembroRespuesta(Esquema):
 
 class ItemArmado(Entrada):
     """Un platillo de lo que el teléfono armó antes de unirse (AC-42.1, AC-42.6): sube a su orden
-    al entrar con el precio de la base (regla dura 4), nunca el del teléfono."""
+    al entrar con el precio de la base (regla dura 4), nunca el del teléfono. Viene de una copia
+    del teléfono que puede ser vieja: una cantidad o una nota que no se pueden pedir no dejan
+    fuera a la persona (M1 de la ronda 1), su platillo sale en `no_subieron`. El esquema sólo
+    pone techos para que el cuerpo no crezca."""
 
     platillo_id: UUID
-    cantidad: int = Field(default=1, ge=1, le=MAX_CANTIDAD_ARMADA, examples=[2])
-    notas: (
-        Annotated[
-            str, StringConstraints(strip_whitespace=True, max_length=MAX_NOTA_ARMADA), SIN_CONTROL
-        ]
-        | None
-    ) = Field(default=None, examples=["Sin cebolla"])
+    cantidad: int = Field(
+        default=1,
+        ge=-MAX_CANTIDAD_CUERPO,
+        le=MAX_CANTIDAD_CUERPO,
+        examples=[2],
+        description=f"De 1 a {MAX_CANTIDAD_ARMADA}; fuera de eso no sube (`no_subieron`).",
+    )
+    notas: str | None = Field(
+        default=None,
+        max_length=MAX_NOTA_CUERPO,
+        examples=["Sin cebolla"],
+        description=(
+            f"Hasta {MAX_NOTA_ARMADA} caracteres sin caracteres de control; si no, el platillo "
+            "no sube (`no_subieron`)."
+        ),
+    )
 
 
 class EntrarCuerpo(Entrada):
@@ -134,7 +149,7 @@ class EntrarCuerpo(Entrada):
     )
     minutos_menu: int | None = Field(
         default=None,
-        ge=0,
+        ge=-MAX_MINUTOS_MENU_CUERPO,
         le=MAX_MINUTOS_MENU_CUERPO,
         description=(
             "Los minutos que el teléfono lleva viendo el menú (AC-42.24): se guardan, acotados a "
@@ -143,10 +158,11 @@ class EntrarCuerpo(Entrada):
     )
     orden: list[ItemArmado] = Field(
         default_factory=list,
-        max_length=MAX_ITEMS_ARMADOS,
+        max_length=MAX_ITEMS_CUERPO,
         description=(
             "Lo que armó antes de unirse: sube a su orden al entrar (AC-42.6). Lo que ya no está "
-            "en el menú o no se puede pedir no sube y sale en `no_subieron`."
+            "en el menú o no se puede pedir no sube y sale en `no_subieron`; también lo que "
+            f"pase de los primeros {MAX_ITEMS_ARMADOS}."
         ),
     )
 

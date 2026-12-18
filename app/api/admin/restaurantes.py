@@ -9,7 +9,7 @@ responde el mismo 404 (AC-15.3). Las categorías y los platillos viven en `menu.
 from fastapi import APIRouter, Depends, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.admin.dependencias import operador_actual, restaurante_del_operador
+from app.api.admin.dependencias import no_encontrado, operador_actual, restaurante_del_operador
 from app.db import Restaurante, Usuario, get_db_session
 from app.schemas.comun import errores
 from app.schemas.restaurante import RestauranteCambios, RestauranteCrear, RestauranteRespuesta
@@ -59,14 +59,24 @@ async def ver_restaurante(
 async def cambiar_restaurante(
     cambios: RestauranteCambios,
     restaurante: Restaurante = Depends(restaurante_del_operador),
+    usuario: Usuario = Depends(operador_actual),
     sesion: AsyncSession = Depends(get_db_session),
 ) -> Restaurante:
-    """Nombre, logo, slug, datos de contacto y horario (US-38); sólo cambian los campos enviados.
+    """Nombre, logo, slug, datos de contacto, horario (US-38) y la variante de entrada
+    (AC-42.14); sólo cambian los campos enviados.
+
+    La variante de entrada la elige **el dueño** (`permisos.ROLES_DUENO`, registro R2; S1 de la
+    ronda 1 de T-4.22): la cómoda deja abrir una mesa vacía con la foto del QR. A cualquier otro
+    operador, con `variante_entrada` en el cuerpo, el 404 de siempre y no cambia nada.
 
     El menú público muestra nombre y logo y vive bajo el `slug`: se invalida el anterior y
     el nuevo (T-1.3)."""
     slug_anterior = restaurante.slug
     valores = cambios.model_dump(exclude_unset=True, mode="json")
+    if "variante_entrada" in valores and (
+        await operadores.restaurante_del_dueno(sesion, usuario.id, restaurante.id) is None
+    ):
+        raise no_encontrado()
     if "horario" in valores:
         valores.update(columnas_del_horario(valores.pop("horario")))
     cambiado = await operadores.actualizar_restaurante(sesion, restaurante, valores)

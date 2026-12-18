@@ -116,6 +116,11 @@ TRIGGERS = {
         "restaurante_id ON public.llave_mesa FOR EACH ROW "
         "EXECUTE FUNCTION fn_restaurante_id_inmutable()"
     ),
+    # Ronda 1 de T-4.22 (S4): la llave no cambia de mesa, ni de sesión una vez atada.
+    "tr_llave_mesa_inmutable": (
+        "CREATE TRIGGER tr_llave_mesa_inmutable BEFORE UPDATE OF mesa_id, sesion_id "
+        "ON public.llave_mesa FOR EACH ROW EXECUTE FUNCTION fn_llave_mesa_inmutable()"
+    ),
     # T-3.27 (0007): ni un aparato ni su código cambian de restaurante (INV-10, ronda B3).
     "tr_aparato_personal_restaurante_inmutable": (
         "CREATE TRIGGER tr_aparato_personal_restaurante_inmutable BEFORE UPDATE OF "
@@ -306,6 +311,7 @@ FUNCIONES_DE_TRIGGER = {
     "fn_solicitud_entrada_coherente",
     "fn_columna_inmutable",
     "fn_sesion_ultima_accion",  # 0006
+    "fn_llave_mesa_inmutable",  # 0012 (S4 de la ronda 1 de T-4.22)
 }
 
 # INV-10 (0002): cada FK compuesta `(columna, clave) → padre(id, clave)` y su `ON DELETE`.
@@ -366,6 +372,8 @@ FK_INQUILINO = {
         f"fk_{tabla}_{columna}": (padre, columna, clave, accion)
         for tabla, columna, padre, clave, accion in _FK_INQUILINO_0004
     },
+    # Ronda 1 de T-4.22 (S4): la sesión de una llave es de su mesa.
+    "fk_llave_mesa_sesion_id_mesa_id": ("sesion_grupal", "sesion_id", "mesa_id", "CASCADE"),
 }
 PADRES_INQUILINO = (
     ("sesion_grupal", R),
@@ -376,6 +384,7 @@ PADRES_INQUILINO = (
     ("miembro_sesion", S),
     ("comanda", S),  # 0004
     ("aparato_personal", R),  # 0007
+    ("sesion_grupal", "mesa_id"),  # 0012 (S4 de la ronda 1)
 )
 TRIGGERS_0002 = {
     "tr_item_orden_mismo_restaurante",
@@ -391,7 +400,7 @@ TRIGGERS_0007 = {
 }
 TRIGGERS_0008 = {"tr_aviso_operador_restaurante"}
 TRIGGERS_0011 = {"tr_comanda_autores"}
-TRIGGERS_0012 = {"tr_llave_mesa_restaurante_inmutable"}
+TRIGGERS_0012 = {"tr_llave_mesa_restaurante_inmutable", "tr_llave_mesa_inmutable"}
 TRIGGERS_0004 = {
     nombre
     for nombre in TRIGGERS
@@ -1178,6 +1187,67 @@ CASOS_CHECK = {
         "entregado_en) VALUES (:restaurante, repeat('b', 64), repeat('a', 64), "
         "now() + interval '10 min', now())"
     ),
+    # 0012 (T-4.22, ronda 1 de revisión, I10)
+    "llave.dada_por fuera de la lista": (
+        "INSERT INTO llave_mesa (restaurante_id, mesa_id, sesion_id, dada_por, personal_id, usuario_id, miembro_id, cupo, entradas_qr, intentos, cifras_hash, token_hash, vence_en) VALUES "
+        "(:restaurante, :mesa, NULL, 'gerente', NULL, NULL, NULL, 1, 0, 0, repeat('a', 64), repeat('b', 64), now() + interval '3 min')"
+    ),
+    "llave.comensal sin sesión": (
+        "INSERT INTO llave_mesa (restaurante_id, mesa_id, sesion_id, dada_por, personal_id, usuario_id, miembro_id, cupo, entradas_qr, intentos, cifras_hash, token_hash, vence_en) VALUES "
+        "(:restaurante, :mesa, NULL, 'comensal', NULL, NULL, NULL, 1, 0, 0, repeat('a', 64), repeat('b', 64), now() + interval '3 min')"
+    ),
+    "llave.dos dadores": (
+        "INSERT INTO llave_mesa (restaurante_id, mesa_id, sesion_id, dada_por, personal_id, usuario_id, miembro_id, cupo, entradas_qr, intentos, cifras_hash, token_hash, vence_en) VALUES "
+        "(:restaurante, :mesa, NULL, 'personal', :personal, :usuario, NULL, 1, 0, 0, repeat('a', 64), repeat('b', 64), now() + interval '3 min')"
+    ),
+    "llave.dador que no es de su tipo": (
+        "INSERT INTO llave_mesa (restaurante_id, mesa_id, sesion_id, dada_por, personal_id, usuario_id, miembro_id, cupo, entradas_qr, intentos, cifras_hash, token_hash, vence_en) VALUES "
+        "(:restaurante, :mesa, NULL, 'operador', :personal, NULL, NULL, 1, 0, 0, repeat('a', 64), repeat('b', 64), now() + interval '3 min')"
+    ),
+    "llave.cupo 0": (
+        "INSERT INTO llave_mesa (restaurante_id, mesa_id, sesion_id, dada_por, personal_id, usuario_id, miembro_id, cupo, entradas_qr, intentos, cifras_hash, token_hash, vence_en) VALUES "
+        "(:restaurante, :mesa, NULL, 'personal', :personal, NULL, NULL, 0, 0, 0, repeat('a', 64), repeat('b', 64), now() + interval '3 min')"
+    ),
+    "llave.cupo 13": (
+        "INSERT INTO llave_mesa (restaurante_id, mesa_id, sesion_id, dada_por, personal_id, usuario_id, miembro_id, cupo, entradas_qr, intentos, cifras_hash, token_hash, vence_en) VALUES "
+        "(:restaurante, :mesa, NULL, 'personal', :personal, NULL, NULL, 13, 0, 0, repeat('a', 64), repeat('b', 64), now() + interval '3 min')"
+    ),
+    "llave.más entradas que cupo": (
+        "INSERT INTO llave_mesa (restaurante_id, mesa_id, sesion_id, dada_por, personal_id, usuario_id, miembro_id, cupo, entradas_qr, intentos, cifras_hash, token_hash, vence_en) VALUES "
+        "(:restaurante, :mesa, NULL, 'personal', :personal, NULL, NULL, 1, 2, 0, repeat('a', 64), repeat('b', 64), now() + interval '3 min')"
+    ),
+    "llave.intentos negativos": (
+        "INSERT INTO llave_mesa (restaurante_id, mesa_id, sesion_id, dada_por, personal_id, usuario_id, miembro_id, cupo, entradas_qr, intentos, cifras_hash, token_hash, vence_en) VALUES "
+        "(:restaurante, :mesa, NULL, 'personal', :personal, NULL, NULL, 1, 0, -1, repeat('a', 64), repeat('b', 64), now() + interval '3 min')"
+    ),
+    "llave.cifras en claro": (
+        "INSERT INTO llave_mesa (restaurante_id, mesa_id, sesion_id, dada_por, personal_id, usuario_id, miembro_id, cupo, entradas_qr, intentos, cifras_hash, token_hash, vence_en) VALUES "
+        "(:restaurante, :mesa, NULL, 'personal', :personal, NULL, NULL, 1, 0, 0, '482913', repeat('b', 64), now() + interval '3 min')"
+    ),
+    "llave.vence antes de nacer": (
+        "INSERT INTO llave_mesa (restaurante_id, mesa_id, sesion_id, dada_por, personal_id, usuario_id, miembro_id, cupo, entradas_qr, intentos, cifras_hash, token_hash, vence_en) VALUES "
+        "(:restaurante, :mesa, NULL, 'personal', :personal, NULL, NULL, 1, 0, 0, repeat('a', 64), repeat('b', 64), now() - interval '1 min')"
+    ),
+    "entrada_por_red.desde el local más que unidos": (
+        "INSERT INTO entrada_por_red (restaurante_id, dia, unidos, desde_el_local) "
+        "VALUES (:restaurante, current_date, 1, 2)"
+    ),
+    "restaurante.variante fuera de la lista": (
+        "UPDATE restaurante SET variante_entrada = 'abierta' WHERE id = :restaurante"
+    ),
+    "mesa.marcada por dos": (
+        "UPDATE mesa SET marcada_en = now(), marcada_por_personal_id = :personal, "
+        "marcada_por_usuario_id = :usuario WHERE id = :mesa"
+    ),
+    "mesa.marcada sin hora": "UPDATE mesa SET marcada_por_usuario_id = :usuario WHERE id = :mesa",
+    "miembro.via_entrada fuera de la lista": (
+        "UPDATE miembro_sesion SET via_entrada = 'puerta' WHERE id = :miembro"
+    ),
+    "miembro.minutos_menu > 120": "UPDATE miembro_sesion SET minutos_menu = 121 WHERE id = :miembro",
+    "aparato.red en claro": (
+        "INSERT INTO aparato_personal (restaurante_id, nombre, secreto_hash, red_hash) "
+        "VALUES (:restaurante, 'Tablet', repeat('a', 64), '203.0.113.7')"
+    ),
     "movimiento.tipo fuera de la lista": (
         "INSERT INTO movimiento_cargo (sesion_id, tipo, de_miembro_id) "
         "VALUES (:sesion, 'regalo', :miembro)"
@@ -1206,6 +1276,88 @@ async def test_checks_de_dominio(
         orden=escenario.orden,
         item=escenario.item,
         pin_hash=PIN_HASH,
+    )
+
+
+def _llave_sql(dada_por: str, quien: str, **extra: str) -> str:
+    columnas = {"personal": "personal_id", "comensal": "miembro_id"}[dada_por]
+    sesion = ":sesion" if dada_por == "comensal" else "NULL"
+    return (
+        "INSERT INTO llave_mesa (restaurante_id, mesa_id, sesion_id, dada_por, "
+        f"{columnas}, cupo, cifras_hash, token_hash, vence_en, sustituida_en) VALUES "
+        f"(:restaurante, :mesa, {sesion}, '{dada_por}', {quien}, 1, "
+        "md5(random()::text) || md5(random()::text), md5(random()::text) || md5(random()::text), "
+        f"now() + interval '3 min', {extra.get('sustituida', 'NULL')})"
+    )
+
+
+async def test_una_vigente_del_personal_por_mesa_y_una_por_comensal(
+    conexion: AsyncConnection, escenario: Escenario
+) -> None:
+    """I10 (lectura 2 de la Spec 004): `uq_llave_mesa_del_personal` y
+    `uq_llave_mesa_del_comensal` impiden una segunda vigente; una sustituida no cuenta, y la del
+    personal convive con la de un comensal."""
+    datos = {
+        "restaurante": escenario.restaurante,
+        "mesa": escenario.mesa,
+        "sesion": escenario.sesion,
+        "personal": escenario.personal,
+        "miembro": escenario.miembro,
+    }
+    await conexion.execute(text(_llave_sql("personal", ":personal")), datos)
+    await conexion.execute(text(_llave_sql("comensal", ":miembro")), datos)
+    await _debe_fallar(conexion, _llave_sql("personal", ":personal"), **datos)
+    await _debe_fallar(conexion, _llave_sql("comensal", ":miembro"), **datos)
+    await conexion.execute(text(_llave_sql("personal", ":personal", sustituida="now()")), datos)
+    await conexion.execute(text(_llave_sql("comensal", ":miembro", sustituida="now()")), datos)
+
+
+async def test_la_llave_no_cambia_de_mesa_ni_de_sesion(
+    conexion: AsyncConnection, escenario: Escenario
+) -> None:
+    """S4 de la ronda 1: `tr_llave_mesa_inmutable` (la mesa no cambia; la sesión, una vez
+    atada, tampoco) y `fk_llave_mesa_sesion_id_mesa_id` (la sesión es de **su** mesa)."""
+    datos = {
+        "restaurante": escenario.restaurante,
+        "mesa": escenario.mesa,
+        "sesion": escenario.sesion,
+        "personal": escenario.personal,
+        "miembro": escenario.miembro,
+    }
+    llave = (
+        await conexion.execute(text(_llave_sql("personal", ":personal") + " RETURNING id"), datos)
+    ).scalar_one()
+    otra_mesa = (
+        await conexion.execute(
+            text(
+                "INSERT INTO mesa (restaurante_id, numero, codigo_publico) "
+                "VALUES (:r, 99, repeat('q', 22)) RETURNING id"
+            ),
+            {"r": escenario.restaurante},
+        )
+    ).scalar_one()
+    await _debe_fallar(
+        conexion, "UPDATE llave_mesa SET mesa_id = :m WHERE id = :l", m=otra_mesa, l=llave
+    )
+    await conexion.execute(
+        text("UPDATE llave_mesa SET sesion_id = :s WHERE id = :l"),
+        {"s": escenario.sesion, "l": llave},
+    )
+    await _debe_fallar(
+        conexion,
+        "UPDATE llave_mesa SET sesion_id = :s WHERE id = :l",
+        s=escenario.otra_sesion,
+        l=llave,
+    )
+    await _debe_fallar(
+        conexion,
+        "INSERT INTO llave_mesa (restaurante_id, mesa_id, sesion_id, dada_por, personal_id, "
+        "cupo, cifras_hash, token_hash, vence_en, sustituida_en) VALUES (:r, :m, :s, "
+        "'personal', :p, 1, repeat('a', 64), repeat('c', 64), now() + interval '3 min', now())",
+        r=escenario.restaurante,
+        m=otra_mesa,
+        s=escenario.sesion,
+        p=escenario.personal,
     )
 
 

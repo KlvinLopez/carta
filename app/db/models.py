@@ -597,6 +597,8 @@ class SesionGrupal(Base):
 
     __table_args__ = (
         _unico_con(),
+        # La llave de la mesa (T-4.22, S4): `llave_mesa` ata su sesión a su mesa.
+        UniqueConstraint("id", "mesa_id"),
         _fk_compuesta("mesa_id", "mesa", ondelete="CASCADE"),
         _fk_compuesta("cerrada_por_personal_id", "personal_restaurante", ondelete="SET NULL"),
         CheckConstraint(
@@ -1500,6 +1502,12 @@ class LlaveMesa(Base):
     __table_args__ = (
         _fk_compuesta("mesa_id", "mesa", ondelete="CASCADE"),
         _fk_compuesta("sesion_id", "sesion_grupal", ondelete="CASCADE"),
+        ForeignKeyConstraint(
+            ["sesion_id", "mesa_id"],
+            ["sesion_grupal.id", "sesion_grupal.mesa_id"],
+            ondelete="CASCADE",
+            name="fk_llave_mesa_sesion_id_mesa_id",
+        ),
         _fk_compuesta("personal_id", "personal_restaurante", ondelete="SET NULL"),
         _fk_compuesta("aparato_id", "aparato_personal", ondelete="SET NULL"),
         _fk_compuesta("miembro_id", "miembro_sesion", ondelete="SET NULL", clave="sesion_id"),

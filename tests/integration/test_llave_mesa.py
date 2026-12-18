@@ -19,6 +19,7 @@ from httpx import AsyncClient, Response
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.publico import limites
 from app.core.peticion import ruta_para_log
 from app.core.seguridad import verificar_token_invitado
 from app.db.models import (
@@ -258,16 +259,21 @@ async def test_la_misma_pantalla_y_la_misma_respuesta_sea_cual_sea_la_mesa(
 
 @pytest.mark.ac("AC-42.4")
 async def test_dar_entrada_ensena_qr_y_seis_cifras_para_los_lugares_de_la_mesa(
-    cliente: AsyncClient, sesion: AsyncSession, ceiba: dict[str, Any]
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    ceiba: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Escenario de AC-42.4: Marisol toca «Dar entrada» en la mesa 7 libre: un QR y seis cifras
     por 3 min para 4; si vuelve a tocarlo, la anterior deja de valer."""
+    sorteo = iter(["111111", "222222"])
+    monkeypatch.setattr(llaves, "nuevas_cifras", lambda: next(sorteo))
     primera = await _dar(sesion, ceiba)
     assert llaves.FORMA_CIFRAS.fullmatch(primera.cifras)
     assert primera.enlace.endswith(f"/m/llave#{primera.token}")
     assert (primera.cupo, primera.entradas, primera.mesa_numero) == (4, 0, 7)
     fila = await _llave(sesion, primera.id)
-    assert fila.vence_en - fila.creada_en == llaves.VIGENCIA_PERSONAL
+    assert fila.vence_en - fila.creada_en == timedelta(minutes=3)
     assert (fila.dada_por, fila.personal_id, fila.sesion_id) == (
         "personal",
         ceiba["marisol"].id,
@@ -281,8 +287,9 @@ async def test_dar_entrada_ensena_qr_y_seis_cifras_para_los_lugares_de_la_mesa(
     vieja_cifras, _ = await unirse(
         cliente, codigo_mesa=ceiba["siete"].codigo_publico, cifras=primera.cifras
     )
-    if primera.cifras != segunda.cifras:
-        assert _codigo(vieja_cifras) == "CODIGO_INCORRECTO"
+    # Las cifras de la sustituida dicen que ya no vale y no cuentan como intento (I3).
+    assert _codigo(vieja_cifras) == "LLAVE_VENCIDA"
+    assert (await _llave(sesion, segunda.id)).intentos == 0
     nueva, token = await unirse(cliente, llave=segunda.token)
     assert nueva.status_code == 200 and token
     # Una llave de otro restaurante o de una mesa que no existe: 404.
@@ -309,6 +316,7 @@ async def test_agregar_a_alguien_da_una_llave_para_una_persona(
         select(LlaveMesa).where(LlaveMesa.dada_por == "comensal", LlaveMesa.sustituida_en.is_(None))
     )
     assert fila is not None and fila.vence_en - fila.creada_en == llaves.VIGENCIA_COMENSAL
+    limites.agregar_por_miembro.vaciar()  # el enfriamiento de 10 s (M3) tiene su propia prueba
     otra = await cliente.post(f"{P}/mesa/agregar", headers=con_token(ana))
     assert otra.status_code == 201
     vieja, _ = await unirse(cliente, llave=cuerpo["enlace"].split("#", 1)[1])
@@ -322,6 +330,7 @@ async def test_agregar_a_alguien_da_una_llave_para_una_persona(
         "UPDATE sesion_grupal SET entrada_cerrada = true WHERE mesa_id = :m",
         m=ceiba["siete"].id,
     )
+    limites.agregar_por_miembro.vaciar()
     cerrada = await cliente.post(f"{P}/mesa/agregar", headers=con_token(ana))
     assert (cerrada.status_code, _codigo(cerrada)) == (409, "ENTRADA_CERRADA")
     sin_pase = await cliente.post(f"{P}/mesa/agregar")
@@ -877,8 +886,10 @@ async def test_quien_abre_la_mesa_deja_los_minutos_que_miro_el_menu(
         )
         == 120
     )
+    # Lo que diga una copia vieja del teléfono se acota; nunca deja fuera a la persona (M1).
     negativo, _ = await unirse(cliente, llave=otra.token, minutos_menu=-1)
-    assert negativo.status_code == 422
+    assert negativo.status_code == 200
+    assert entrada._minutos_menu(-1) == 0 and entrada._minutos_menu(10**6) == 120
 
 
 @pytest.mark.ac("AC-42.25")

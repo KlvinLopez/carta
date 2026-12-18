@@ -97,6 +97,10 @@ export interface paths {
          *     la mesa N» vuelve con el pase); 409 `MESA_CERRANDO_CUENTA` con la cuenta de la mesa cerrada
          *     (AC-29.5); 409 `SESION_LLENA` en el máximo de comensales (AC-33.7); 404
          *     `MESA_NO_ENCONTRADA` para un código de mesa que no existe.
+         *
+         *     `Idempotency-Key` (I1 de la ronda 1): si la respuesta se pierde y el teléfono repite el
+         *     intento con la misma clave, recibe la misma entrada y su pase otra vez, sin gastar otro
+         *     lugar de la llave ni crear otro comensal.
          */
         post: operations["entrar_api_v1_p_sesion_entrar_post"];
         delete?: never;
@@ -195,7 +199,8 @@ export interface paths {
          *     enlace del QR sólo salen aquí (AC-42.11): el teléfono no los guarda. Vale fuera de horario
          *     (lectura 13). 409 `CUENTA_CERRADA` con la cuenta de la mesa cerrada o pagada; 409
          *     `ENTRADA_CERRADA` si el personal cerró la entrada (sólo su llave mete a alguien, lectura 8);
-         *     403 `FUERA_DE_LA_MESA` si ya no está en la mesa; 410 si la mesa se cerró.
+         *     403 `FUERA_DE_LA_MESA` si ya no está en la mesa; 410 si la mesa se cerró; 429
+         *     `DEMASIADAS_PETICIONES` con `Retry-After` si pide otra antes de 10 s [supuesto] (M3).
          */
         post: operations["agregar_a_alguien_api_v1_p_mesa_agregar_post"];
         delete?: never;
@@ -1299,7 +1304,12 @@ export interface paths {
         head?: never;
         /**
          * Cambiar Restaurante
-         * @description Nombre, logo, slug, datos de contacto y horario (US-38); sólo cambian los campos enviados.
+         * @description Nombre, logo, slug, datos de contacto, horario (US-38) y la variante de entrada
+         *     (AC-42.14); sólo cambian los campos enviados.
+         *
+         *     La variante de entrada la elige **el dueño** (`permisos.ROLES_DUENO`, registro R2; S1 de la
+         *     ronda 1 de T-4.22): la cómoda deja abrir una mesa vacía con la foto del QR. A cualquier otro
+         *     operador, con `variante_entrada` en el cuerpo, el 404 de siempre y no cambia nada.
          *
          *     El menú público muestra nombre y logo y vive bajo el `slug`: se invalida el anterior y
          *     el nuevo (T-1.3).
@@ -2787,7 +2797,7 @@ export interface components {
             minutos_menu?: number | null;
             /**
              * Orden
-             * @description Lo que armó antes de unirse: sube a su orden al entrar (AC-42.6). Lo que ya no está en el menú o no se puede pedir no sube y sale en `no_subieron`.
+             * @description Lo que armó antes de unirse: sube a su orden al entrar (AC-42.6). Lo que ya no está en el menú o no se puede pedir no sube y sale en `no_subieron`; también lo que pase de los primeros 50.
              */
             orden?: components["schemas"]["ItemArmado"][];
         };
@@ -3059,7 +3069,10 @@ export interface components {
         /**
          * ItemArmado
          * @description Un platillo de lo que el teléfono armó antes de unirse (AC-42.1, AC-42.6): sube a su orden
-         *     al entrar con el precio de la base (regla dura 4), nunca el del teléfono.
+         *     al entrar con el precio de la base (regla dura 4), nunca el del teléfono. Viene de una copia
+         *     del teléfono que puede ser vieja: una cantidad o una nota que no se pueden pedir no dejan
+         *     fuera a la persona (M1 de la ronda 1), su platillo sale en `no_subieron`. El esquema sólo
+         *     pone techos para que el cuerpo no crezca.
          */
         ItemArmado: {
             /**
@@ -3069,12 +3082,14 @@ export interface components {
             platillo_id: string;
             /**
              * Cantidad
+             * @description De 1 a 99; fuera de eso no sube (`no_subieron`).
              * @default 1
              * @example 2
              */
             cantidad: number;
             /**
              * Notas
+             * @description Hasta 140 caracteres sin caracteres de control; si no, el platillo no sube (`no_subieron`).
              * @example Sin cebolla
              */
             notas?: string | null;
@@ -4892,7 +4907,10 @@ export interface operations {
     entrar_api_v1_p_sesion_entrar_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Una clave por intento de unirse (I1). Si la respuesta se pierde, repetir el intento con la misma clave devuelve la misma entrada y vuelve a emitir su pase (con `Idempotent-Replay: true`) sin gastar otro lugar de la llave; usa una clave nueva en cada intento nuevo (otras cifras u otra llave). */
+                "Idempotency-Key"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
