@@ -57,7 +57,7 @@ El capitán **no tiene pantallas propias** (C01–C08 del prototipo): es la mism
 - Estado tras confirmar: *enviada al mesero* → *en preparación* → *servida*.
 - Llamar al mesero (1 por minuto).
 - Pedir en rondas; cerrar su cuenta, ver su desglose con la propina que eligió (por defecto en sus ajustes, guardada en el teléfono) y avisar «ya pagué»; el personal valida (US-29, US-37).
-- Entrada cerrada o fuera de horario: deja una solicitud; «ya estás en la mesa N» si ya está en otra (US-33, US-34, US-38).
+- Entrada cerrada o fuera de horario: deja una solicitud; «ya estás en la mesa N» si ya está en otra (US-33, US-34, US-38). *Desde la [Spec 004](../specs/004-la-llave-de-la-mesa/spec.md) (18 de diciembre de 2026):* escanear enseña el menú y deja armar la orden en el teléfono; a la mesa se une con la llave que enseña el mesero («Dar entrada») o un compañero («Agregar a alguien»); la mesa ve «Entró <alias>» con «No lo conozco» (US-42).
 - Los cambios de la mesa llegan solos, sin recargar (US-40, ADR-018).
 - Funciona sin instalar nada, en teléfono y tablet, con pantallas de error (mesa inválida, sin conexión) en el lenguaje de la marca.
 
@@ -88,7 +88,7 @@ El capitán **no tiene pantallas propias** (C01–C08 del prototipo): es la mism
 | Cuenta del comensal, perfil alimentario en servidor, historial | Capa 1 del modelo de adopción; los filtros viven en el teléfono | v2 |
 | Carta+ ($29) | Monetizar al comensal antes de probar el valor | v3 |
 | Analytics del restaurante (P09, P12, P14) | Reporte semanal hecho con SQL durante el piloto | v2 |
-| Perfil portable del mesero, reputación, invitaciones por QR (P19, P20) | El PIN cubre la v1 | v3 |
+| Perfil portable del mesero, reputación, invitaciones por QR al personal (P19, P20) | El PIN cubre la v1 | v3 |
 | Pantallas propias del capitán (C01–C08) | Misma interfaz del mesero con opciones extra | — |
 | Asignación de mesas por mesero | Todos ven todas las mesas; en un local de 40 mesas no es un problema | v2 |
 | Carta en PDF embebida (P03b) | El PDF se usa para importar, no para mostrar | — |
@@ -173,7 +173,7 @@ El texto EARS vigente, con sus escenarios, está en [`docs/specs/001-ciclo-de-la
 
 | Historia | Criterios de la v1 | De qué trata |
 |---|---|---|
-| US-29 — Ciclo de la mesa y candado | AC-29.1, AC-29.2, AC-29.3, AC-29.4, AC-29.5, AC-29.6, AC-29.7, AC-29.8, AC-29.9, AC-29.10, AC-29.11, AC-29.12, AC-29.13, AC-29.14, AC-29.15 | Abrir con el primer escaneo, rondas, cuenta cerrada por comensal y de la mesa, candado, desglose, «ya pagué», validar pagos, mesa limpia (con aviso al personal si alguien escanea una mesa pagada que nadie marcó limpia), reabrir antes de «pagada», liberar con cargos sólo con permiso |
+| US-29 — Ciclo de la mesa y candado | AC-29.1, AC-29.2, AC-29.3, AC-29.4, AC-29.5, AC-29.6, AC-29.7, AC-29.8, AC-29.9, AC-29.10, AC-29.11, AC-29.12, AC-29.13, AC-29.14, AC-29.15 | Abrir cuando se une la primera persona (Spec 004), rondas, cuenta cerrada por comensal y de la mesa, candado, desglose, «ya pagué», validar pagos, mesa limpia (con aviso al personal si alguien escanea una mesa pagada que nadie marcó limpia), reabrir antes de «pagada», liberar con cargos sólo con permiso |
 | US-30 — Pase y estatus | AC-30.1, AC-30.2, AC-30.3, AC-30.4, AC-30.5, AC-30.6, AC-30.7, AC-30.8, AC-30.9 | Sin vigencia fija de la mesa, ningún reloj cierra, pase que caduca tras 24 h sin usarse, estatus verde/amarillo/rojo, recordatorio de 30 min, aprobación tras 2 h en rojo |
 | US-31 — El personal corrige la mesa | AC-31.1, AC-31.2, AC-31.3, AC-31.5, AC-31.7, AC-31.8, AC-31.9, AC-31.10 | Quitar a un comensal, cerrar su cuenta por él, cancelar lo que la cocina no empezó, pasar una cuenta, cuenta flotante, alias repetidos, otro restaurante → 404 |
 | US-33 — La entrada de la mesa | AC-33.1, AC-33.2, AC-33.3, AC-33.4, AC-33.5, AC-33.6, AC-33.7, AC-33.8, AC-33.9, AC-33.10, AC-33.11 | Cerrar y abrir la entrada, solicitudes con tope y caducidad, aprobar o rechazar, regenerar sin cerrar, mesa llena, solicitudes que terminan al cerrar la sesión |
@@ -183,6 +183,10 @@ El texto EARS vigente, con sus escenarios, está en [`docs/specs/001-ciclo-de-la
 | US-37 — Propina | AC-37.1, AC-37.2, AC-37.3, AC-37.4, AC-37.5, AC-37.6, AC-37.7, AC-37.8, AC-37.9, AC-37.10, AC-37.11 | Propina por defecto en el teléfono, declarada al cerrar la cuenta, total a cobrar, anotada a quien valida |
 | US-38 — Horario | AC-38.1, AC-38.2, AC-38.3, AC-38.4, AC-38.5, AC-38.6, AC-38.7 | Horario y zona horaria, fuera de horario: solicitud o rechazo |
 | US-39 — Pantallas | AC-39.1, AC-39.2, AC-39.3, AC-39.4 | Teléfono y tablet; computadora para el dueño; cambiar de persona en una tablet |
+
+#### US-42 — La llave de la mesa (Spec 004)
+
+El texto EARS vigente, con sus escenarios, está en [`docs/specs/004-la-llave-de-la-mesa/spec.md` §4](../specs/004-la-llave-de-la-mesa/spec.md) (decisiones A11, A12 y A13 de Calvin del 18 de diciembre de 2026; ADR-021). Criterios de la v1: AC-42.1, AC-42.2, AC-42.3, AC-42.4, AC-42.5, AC-42.6, AC-42.7, AC-42.8, AC-42.9, AC-42.10, AC-42.11, AC-42.12, AC-42.13, AC-42.14, AC-42.15, AC-42.16, AC-42.17, AC-42.18, AC-42.19, AC-42.20, AC-42.21, AC-42.22, AC-42.23, AC-42.24, AC-42.25. El QR enseña el menú; a la mesa se entra con una llave (QR y seis cifras) que enseña el personal o un compañero; nada que llegue de fuera llega a una persona; variante cómoda como ajuste; la mesa se ve a sí misma y el personal ve lo que necesita para decidir. Enmienda AC-29.1, AC-29.5, AC-29.13 a AC-29.15, AC-30.5, AC-30.9, AC-31.1, US-33, AC-34.1, AC-38.2 y AC-38.3 de la Spec 001.
 
 #### US-40 — Los cambios llegan solos (ADR-018)
 > Como comensal y como mesero, quiero ver al instante lo que cambia en la mesa sin recargar, y que la app no gaste batería ni datos preguntando cuando nada cambia.

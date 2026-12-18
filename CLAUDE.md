@@ -138,7 +138,7 @@ Cada lección se vuelve un artefacto: bug que regresa → test (`tests/`); halla
 
 ## Qué NO construir
 
-El alcance de la v1 está cerrado. No construyas, aunque parezca obvio o fácil: realidad aumentada o 3D; pagos o comisión; cobrar, custodiar o repartir propinas (sólo se calcula y se registra la propina declarada, US-37); cuenta, perfil o historial del comensal; Carta+; analytics del restaurante; perfil portable del mesero o invitaciones por QR; pantallas propias del capitán; asignación de mesas por mesero; multi-idioma; multi-sucursal; Redis, colas o Kubernetes. Si crees que algo de esto es necesario, dilo antes de escribir código.
+El alcance de la v1 está cerrado. No construyas, aunque parezca obvio o fácil: realidad aumentada o 3D; pagos o comisión; cobrar, custodiar o repartir propinas (sólo se calcula y se registra la propina declarada, US-37); cuenta, perfil o historial del comensal; Carta+; analytics del restaurante; perfil portable del mesero o invitaciones por QR al personal; pantallas propias del capitán; asignación de mesas por mesero; multi-idioma; multi-sucursal; Redis, colas o Kubernetes. Si crees que algo de esto es necesario, dilo antes de escribir código.
 
 ---
 
