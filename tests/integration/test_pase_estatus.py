@@ -46,6 +46,7 @@ from tests.ciclo_pruebas import de_personal, mesa_con_ronda, servir_comandas
 from tests.conftest import Fabrica
 from tests.entrada_pruebas import escanear, valor_de
 from tests.invitado_pruebas import P, con_token, estado
+from tests.llave_pruebas import entrar_con_llave
 from tests.personal_pruebas import cabecera_de
 
 OP = "/api/v1/op"
@@ -583,32 +584,38 @@ async def _foto_de_la_mesa(sesion: AsyncSession, sesion_id: UUID) -> tuple[Any, 
 
 
 @pytest.mark.ac("AC-30.9", "AC-30.8")
-async def test_con_dos_horas_en_rojo_un_no_miembro_deja_solicitud_y_la_mesa_sigue_igual(
+async def test_con_dos_horas_en_rojo_un_no_miembro_pide_la_llave_y_la_mesa_sigue_igual(
     cliente: AsyncClient, sesion: AsyncSession, mesa: Mesa
 ) -> None:
-    """El mesero olvidó limpiar la mesa 7: lleva 40 min para entrar en rojo y 2 h más (2 h 41
-    min sin acciones; ningún reloj cierra la mesa). Dos clientes escanean: no entran a la
-    sesión de ayer, dejan una solicitud; nada de la mesa cambia."""
+    """AC-30.9 en su sentido nuevo (Spec 004, A14): el mesero olvidó limpiar la mesa 7, que lleva
+    2 h 41 min sin acciones (ningún reloj la cierra). Dos clientes escanean y, sin llave, sólo
+    ven el menú: ni entran a la sesión de ayer ni dejan solicitud, también en la variante cómoda
+    (la mesa está fuera de su ventana); nada de la mesa cambia."""
     ana = await _entrar(cliente, mesa)
     yo = _invitado(ana)
     await _sin_acciones_desde(sesion, yo.sesion_id, timedelta(hours=2, minutes=41))
+    await sesion.execute(
+        text("UPDATE sesion_grupal SET inicio = now() - interval '3 hours' WHERE id = :s"),
+        {"s": yo.sesion_id},
+    )
+    await sesion.commit()
     antes = await _foto_de_la_mesa(sesion, yo.sesion_id)
 
-    sin_alias = await escanear(cliente, mesa.codigo_publico)
-    assert sin_alias.status_code == 409
-    error = sin_alias.json()["error"]
-    assert error["codigo"] == "SOLICITUD_NECESARIA"
-    assert error["detalles"]["motivo"] == "rojo"
-    con_alias = await escanear(cliente, mesa.codigo_publico, alias="Luis")
-    assert con_alias.status_code == 202, con_alias.text
-    assert con_alias.json()["motivo"] == "rojo"
-    otro = await escanear(cliente, mesa.codigo_publico, alias="Sara")
-    assert otro.status_code == 202
+    for variante in ("segura", "comoda"):
+        await sesion.execute(
+            update(Restaurante)
+            .where(Restaurante.id == mesa.restaurante_id)
+            .values(variante_entrada=variante)
+        )
+        await sesion.commit()
+        for _ in range(2):
+            sin_llave = await escanear(cliente, mesa.codigo_publico, sin_llave=True)
+            assert sin_llave.status_code == 409
+            assert sin_llave.json()["error"]["codigo"] == "LLAVE_NECESARIA"
     solicitudes = (
         await sesion.scalars(select(SolicitudEntrada).where(SolicitudEntrada.mesa_id == mesa.id))
     ).all()
-    assert {s.alias for s in solicitudes} == {"Luis", "Sara"}
-    assert {s.sesion_id for s in solicitudes} == {yo.sesion_id}
+    assert solicitudes == []
 
     assert await _foto_de_la_mesa(sesion, yo.sesion_id) == antes
     # Un miembro sigue entrando directo (AC-01.4), sin mover la última acción.
@@ -618,53 +625,18 @@ async def test_con_dos_horas_en_rojo_un_no_miembro_deja_solicitud_y_la_mesa_sigu
 
 
 @pytest.mark.ac("AC-30.9")
-async def test_antes_de_las_dos_horas_en_rojo_se_entra_directo(
+async def test_con_la_llave_se_entra_a_la_misma_sesion_en_rojo_o_no(
     cliente: AsyncClient, sesion: AsyncSession, mesa: Mesa
 ) -> None:
+    """Las 2 h en rojo ya no deciden la entrada: con la llave se entra a la sesión viva, antes y
+    después del umbral (cerrar primero la de ayer lo ofrece al personal T-4.23, AC-42.18)."""
     ana = await _entrar(cliente, mesa)
     await _sin_acciones_desde(sesion, _invitado(ana).sesion_id, timedelta(hours=2, minutes=39))
     nuevo = await _entrar(cliente, mesa)
     assert nuevo["sesion"]["id"] == ana["sesion"]["id"]
-
-
-@pytest.mark.ac("AC-30.9")
-async def test_las_dos_horas_en_rojo_son_un_ajuste_y_todo_bien_las_reinicia(
-    cliente: AsyncClient, sesion: AsyncSession, mesa: Mesa, fabrica_personal: Fabrica
-) -> None:
-    ana = await _entrar(cliente, mesa)
-    yo = _invitado(ana)
-    await sesion.execute(
-        update(AjusteRestaurante)
-        .where(AjusteRestaurante.restaurante_id == mesa.restaurante_id)
-        .values(rojo_aprobacion_min=30)
-    )
-    await sesion.commit()
-    await _sin_acciones_desde(sesion, yo.sesion_id, timedelta(minutes=75))  # 40 + 30 + 5
-    rojo = await escanear(cliente, mesa.codigo_publico)
-    assert rojo.json()["error"]["detalles"]["motivo"] == "rojo"
-    persona = await fabrica_personal(await sesion.get(Restaurante, mesa.restaurante_id))
-    await entrada.todo_bien(sesion, mesa.restaurante_id, yo.sesion_id, de_personal(persona.id))
-    assert (await _entrar(cliente, mesa))["sesion"]["id"] == ana["sesion"]["id"]
-
-
-@pytest.mark.ac("AC-30.9")
-async def test_una_solicitud_por_rojo_vence_si_la_mesa_deja_de_estar_en_rojo(
-    cliente: AsyncClient, sesion: AsyncSession, mesa: Mesa, fabrica_personal: Fabrica
-) -> None:
-    """Luis dejó solicitud con la mesa en rojo; el mesero toca «todo bien» y Luis vuelve a
-    escanear: ya no hace falta la solicitud, entra directo (AC-33.5)."""
-    ana = await _entrar(cliente, mesa)
-    yo = _invitado(ana)
-    await _sin_acciones_desde(sesion, yo.sesion_id, timedelta(hours=3) - timedelta(minutes=5))
-    pendiente = await escanear(cliente, mesa.codigo_publico, alias="Luis")
-    assert pendiente.status_code == 202
-    pase = valor_de(pendiente, "carta_solicitud")
-    otra_vez = await escanear(cliente, mesa.codigo_publico, alias="Luis", solicitud=pase)
-    assert otra_vez.status_code == 202  # sigue en rojo: la misma solicitud
-    persona = await fabrica_personal(await sesion.get(Restaurante, mesa.restaurante_id))
-    await entrada.todo_bien(sesion, mesa.restaurante_id, yo.sesion_id, de_personal(persona.id))
-    entra = await escanear(cliente, mesa.codigo_publico, alias="Luis", solicitud=pase)
-    assert entra.status_code == 200, entra.text
+    await _sin_acciones_desde(sesion, _invitado(ana).sesion_id, timedelta(hours=3))
+    otro = await _entrar(cliente, mesa)
+    assert otro["sesion"]["id"] == ana["sesion"]["id"]
 
 
 @pytest.mark.ac("AC-30.2", "AC-30.8")
@@ -732,7 +704,7 @@ async def test_toda_escritura_que_mueve_la_actividad_mueve_la_accion_salvo_con_e
 
 
 async def escanear_servicio(sesion: AsyncSession, mesa: Mesa) -> None:
-    await servicio_sesion.entrar(sesion, mesa.codigo_publico)
+    await entrar_con_llave(sesion, mesa.codigo_publico)
 
 
 async def _accion_cruda(sesion: AsyncSession, sesion_id: UUID | None) -> datetime:
@@ -756,15 +728,16 @@ def test_las_cookies_del_comensal_van_en_la_cabecera() -> None:
 
 @pytest.mark.ac("AC-30.9", "AC-30.5")
 @pytest.mark.parametrize("motivo", ["rojo", "entrada_cerrada"])
-async def test_pase_caducado_que_deja_solicitud_no_saca_la_mesa_del_rojo(
+async def test_pase_caducado_que_no_se_une_no_toca_nada(
     cliente: AsyncClient,
     sesion: AsyncSession,
     mesa: Mesa,
     fabrica_personal: Fabrica,
     motivo: str,
 ) -> None:
-    """A1: si la entrada de quien trae el pase caducado termina en solicitud, ni su cuenta ni la
-    última acción se tocan: la mesa sigue en rojo y un extraño sigue dejando solicitud."""
+    """A1 en su sentido nuevo (Spec 004): quien trae el pase caducado y no se une (sin llave)
+    sólo ve el menú: ni su cuenta ni la última acción se tocan, la mesa sigue en rojo y un
+    extraño sigue sin entrar."""
     ana = await _entrar(cliente, mesa)
     yo = _invitado(ana)
     if motivo == "entrada_cerrada":
@@ -775,14 +748,14 @@ async def test_pase_caducado_que_deja_solicitud_no_saca_la_mesa_del_rojo(
     await _sin_acciones_desde(sesion, yo.sesion_id, timedelta(hours=2, minutes=50))
     antes = await _foto_de_la_mesa(sesion, yo.sesion_id)
     caducado = _pase_de_hace(yo, timedelta(hours=25))
-    r = await escanear(cliente, mesa.codigo_publico, invitado=caducado, alias="Ana")
-    assert r.status_code == 202, r.text
-    assert r.json()["motivo"] == motivo
+    r = await escanear(cliente, mesa.codigo_publico, invitado=caducado, sin_llave=True)
+    assert r.status_code == 409, r.text
+    assert r.json()["error"]["codigo"] == "LLAVE_NECESARIA"
     assert await _foto_de_la_mesa(sesion, yo.sesion_id) == antes
     assert (await _miembro(sesion, yo.miembro_id)).estado == "activo"
-    extrano = await escanear(cliente, mesa.codigo_publico)
+    extrano = await escanear(cliente, mesa.codigo_publico, sin_llave=True)
     assert extrano.status_code == 409
-    assert extrano.json()["error"]["codigo"] == "SOLICITUD_NECESARIA"
+    assert extrano.json()["error"]["codigo"] == "LLAVE_NECESARIA"
 
 
 @pytest.mark.ac("AC-30.6")
@@ -976,35 +949,6 @@ async def test_el_piso_recibe_la_ultima_accion_y_no_la_actividad(
     assert datetime.now(UTC) - hora > timedelta(minutes=45)
 
 
-@pytest.mark.ac("AC-30.9", "AC-33.5")
-async def test_volver_a_escanear_en_rojo_devuelve_la_misma_solicitud(
-    cliente: AsyncClient, sesion: AsyncSession, mesa: Mesa
-) -> None:
-    """B5 (mutación: `_sigue_haciendo_falta` sin `en_rojo`)."""
-    ana = await _entrar(cliente, mesa)
-    yo = _invitado(ana)
-    await _sin_acciones_desde(sesion, yo.sesion_id, timedelta(hours=2, minutes=45))
-    primera = await escanear(cliente, mesa.codigo_publico, alias="Luis")
-    assert primera.status_code == 202
-    pase = valor_de(primera, "carta_solicitud")
-    solicitud = await sesion.scalar(
-        select(SolicitudEntrada).where(SolicitudEntrada.mesa_id == mesa.id)
-    )
-    assert solicitud is not None
-    vence_antes = solicitud.vence_en
-    otra_vez = await escanear(cliente, mesa.codigo_publico, alias="Luis", solicitud=pase)
-    assert otra_vez.status_code == 202
-    filas = (
-        await sesion.scalars(
-            select(SolicitudEntrada)
-            .where(SolicitudEntrada.mesa_id == mesa.id)
-            .execution_options(populate_existing=True)
-        )
-    ).all()
-    assert [s.id for s in filas] == [solicitud.id]
-    assert filas[0].estado == "pendiente" and filas[0].vence_en == vence_antes
-
-
 @pytest.mark.ac("AC-30.7")
 async def test_todo_bien_cambia_el_etag_del_comensal(
     cliente: AsyncClient, sesion: AsyncSession, mesa: Mesa, fabrica_personal: Fabrica
@@ -1024,12 +968,12 @@ async def test_todo_bien_cambia_el_etag_del_comensal(
     assert datetime.fromisoformat(segunda.json()["ultima_accion_en"]) == hora
 
 
-@pytest.mark.ac("AC-30.9")
 async def test_la_frontera_de_las_dos_horas_en_rojo_es_exacta(
     cliente: AsyncClient, sesion: AsyncSession, mesa: Mesa
 ) -> None:
     """B8 (mutación: `>` por `>=` en `_dos_horas_en_rojo`): justo en el umbral todavía no es
-    rojo; un microsegundo después, sí."""
+    rojo; un microsegundo después, sí. Desde T-4.22 la entrada ya no lo usa; lo usará «cerrar
+    primero» de T-4.23 (AC-42.18)."""
     ana = await _entrar(cliente, mesa)
     yo = _invitado(ana)
     grupal = await sesion.get(SesionGrupal, yo.sesion_id)

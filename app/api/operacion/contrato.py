@@ -17,6 +17,7 @@ from app.api.operacion.dependencias import (
     permiso_requerido,
     personal_actual,
 )
+from app.schemas.llave import DarEntrada, LlaveDada
 from app.schemas.personal_op import (
     ComandaOp,
     EntradaMesa,
@@ -148,6 +149,21 @@ ACCIONES_MESA = [
 ]
 
 RUTAS_PERSONAL = [*ACCIONES_MESA]
+
+# La llave de la mesa (contrato de T-4.22 para T-4.23, Spec 004): «Dar entrada» en `/op` y su
+# gemela bajo los pedidos del dueño. Responde el 404 de una ruta inexistente después de la
+# autenticación de su audiencia hasta que T-4.23 la implemente (y borre de aquí su declaración).
+CONTRATO_DAR_ENTRADA = RutaDeContrato(
+    "post",
+    "/mesas/{mesa_id}/dar-entrada",
+    "T-4.23",
+    "«Dar entrada»: la llave de la mesa, 3 min, para sus lugares (AC-42.4, AC-42.10, AC-42.18)",
+    cuerpo=DarEntrada,
+    respuesta=LlaveDada,
+    estado=201,
+    errores=ERRORES_OP,
+)
+CONTRATO_OP = [CONTRATO_DAR_ENTRADA]
 
 # Spec 001 §5: el permiso de cada acción. `None` = lo hace todo el personal («todo bien» no
 # está en la tabla); `liberar` depende del cuerpo (`liberar_permitido`). «Perdió su lugar» es

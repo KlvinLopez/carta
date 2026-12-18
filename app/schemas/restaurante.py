@@ -19,6 +19,14 @@ from app.schemas.comun import (
 from app.schemas.horario import Horario, HorarioCambios, HorarioRestaurante
 
 Tema = Literal["vino", "verde", "azul", "ocre", "cafe"]
+# Cómo se entra a una mesa (T-4.22, Spec 004, AC-42.13, AC-42.14).
+VarianteEntrada = Literal["segura", "comoda"]
+DESCRIPCION_VARIANTE = (
+    "Cómo se entra a una mesa (Spec 004): `segura` (por omisión), sólo con la llave que da "
+    "alguien de la sala; `comoda`, también con «Unirme» mientras la mesa es nueva (20 min o la "
+    "primera comanda atendida, AC-42.13). El cambio aplica a la siguiente persona que se une, "
+    "no a quien ya está en una mesa (AC-42.14)."
+)
 
 
 class RestauranteRespuesta(Esquema):
@@ -36,6 +44,7 @@ class RestauranteRespuesta(Esquema):
     activo: bool
     creado_en: datetime
     horario: HorarioRestaurante
+    variante_entrada: VarianteEntrada = Field(default="segura", description=DESCRIPCION_VARIANTE)
 
     @model_validator(mode="before")
     @classmethod
@@ -154,10 +163,11 @@ class RestauranteCambios(Entrada):
     horario: HorarioCambios | None = Field(
         default=None, description="Parcial: sólo cambia lo que el cuerpo trae (T-3.19, US-38)."
     )
+    variante_entrada: VarianteEntrada | None = Field(default=None, description=DESCRIPCION_VARIANTE)
 
     @model_validator(mode="after")
     def _sin_nulos_en_obligatorios(self) -> RestauranteCambios:
-        for campo in ("nombre", "slug", "tema", "horario"):
+        for campo in ("nombre", "slug", "tema", "horario", "variante_entrada"):
             if campo in self.model_fields_set and getattr(self, campo) is None:
                 raise ValueError(f"{campo} no puede ser nulo")
         return self

@@ -40,6 +40,7 @@ from app.db.models import (
 from app.services import comanda as servicio_comanda
 from tests.auth_pruebas import cabecera_de
 from tests.conftest import Fabrica
+from tests.fabricas import crear_solicitud
 from tests.integration.test_auth_admin import rutas_api
 from tests.invitado_pruebas import P, con_token
 from tests.op_mesa_pruebas import Ceiba, ceiba
@@ -244,17 +245,18 @@ async def _entrada(d: Dueno) -> None:
 
 
 async def _solicitud(d: Dueno) -> tuple[str, UUID]:
+    """Desde T-4.22 `entrar` ya no crea solicitudes (A14): la crea la fábrica, como la dejaba
+    un escaneo con la entrada cerrada (lo que sigue vivo hasta T-4.26)."""
     token = await d.ceiba.comensal()
     _ok(await d.en_mesa("entrada", token, cerrada=True))
-    pide = await d.ceiba.cliente.post(
-        f"{P}/sesion/entrar", json={"codigo_mesa": d.ceiba.codigo, "alias": "Mateo"}
+    solicitud = await crear_solicitud(
+        d.ceiba.sesion,
+        d.ceiba.mesa_id,
+        d.rid,
+        sesion_id=UUID(d.ceiba.sesion_id(token)),
+        alias="Mateo",
     )
-    assert pide.status_code == 202, pide.text
-    sid = await d.ceiba.sesion.scalar(
-        select(SolicitudEntrada.id).where(SolicitudEntrada.mesa_id == d.ceiba.mesa_id)
-    )
-    assert sid is not None
-    return token, sid
+    return token, solicitud.id
 
 
 async def _resolver(d: Dueno, accion: str, estado: str, paso: str) -> None:
@@ -356,6 +358,15 @@ async def _cancelar(d: Dueno) -> None:
     await _marca_del_dueno(d, token, "item_cancelado")
 
 
+def _de_contrato(accion: str) -> Callable[[Dueno], Awaitable[None]]:
+    async def escenario(d: Dueno) -> None:
+        respuesta = await d.accion(f"/mesas/{d.ceiba.mesa_id}/{accion}", {})
+        assert respuesta.status_code == 404, respuesta.text
+        assert respuesta.json()["error"]["codigo"] == "RECURSO_NO_ENCONTRADO"
+
+    return escenario
+
+
 ESCENARIOS: dict[str, Callable[[Dueno], Awaitable[None]]] = {
     "/comandas/{comanda_id}/atender": _atender,
     "/comandas/{comanda_id}/servir": _servir,
@@ -376,6 +387,10 @@ ESCENARIOS: dict[str, Callable[[Dueno], Awaitable[None]]] = {
     "/miembros/{miembro_id}/flotante": _flotante,
     "/miembros/{miembro_id}/pasar-cuenta": _pasar_cuenta,
     "/items/{item_id}/cancelar": _cancelar,
+    # Contrato de T-4.22 para T-4.23: hasta que T-4.23 las implemente, el 404 de una ruta
+    # inexistente con un dueño válido (y T-4.23 pone aquí su escenario con datos reales).
+    "/mesas/{mesa_id}/dar-entrada": _de_contrato("dar-entrada"),
+    "/mesas/{mesa_id}/regresar": _de_contrato("regresar"),
 }
 
 

@@ -20,13 +20,12 @@ import pytest
 from httpx import Response
 from sqlalchemy import select
 
-from app.core.seguridad import COOKIE_SOLICITUD
 from app.db.models import PersonalRestaurante, SesionGrupal, SolicitudEntrada, Usuario
-from app.services import entrada
+from app.services import entrada, mesas
 from app.services.entrada import AutorPersonal
 from tests.auth_pruebas import cabecera_de as cabecera_del_operador
 from tests.conftest import Fabrica
-from tests.entrada_pruebas import cookies, escanear, valor_de
+from tests.entrada_pruebas import cookies, escanear, pedir_entrar
 from tests.invitado_pruebas import P, con_token, entrar
 from tests.op_mesa_pruebas import OP, Ceiba, ceiba, codigo
 
@@ -48,20 +47,11 @@ class Mesa8:
 
 
 async def _pide(ceiba: Ceiba, codigo_mesa: str, alias: str) -> Pedido:
-    """Escanea con la entrada cerrada y deja una solicitud con su cookie."""
-    respuesta = await escanear(ceiba.cliente, codigo_mesa, alias=alias)
-    assert respuesta.status_code == 202, respuesta.text
-    cookie = valor_de(respuesta, COOKIE_SOLICITUD)
-    assert cookie
-    fila = await ceiba.sesion.scalar(
-        select(SolicitudEntrada)
-        .where(
-            SolicitudEntrada.restaurante_id == ceiba.restaurante.id,
-            SolicitudEntrada.alias == alias,
-        )
-        .execution_options(populate_existing=True)
-    )
-    assert fila is not None
+    """La solicitud pendiente de `alias` con la entrada cerrada y su cookie (desde T-4.22 la
+    escribe la fábrica: `entrar` ya no las crea, A14)."""
+    mesa = await mesas.mesa_por_codigo(ceiba.sesion, codigo_mesa)
+    assert mesa is not None
+    fila, cookie = await pedir_entrar(ceiba.sesion, mesa.id, ceiba.restaurante.id, alias)
     return Pedido(alias, cookie, fila.id)
 
 

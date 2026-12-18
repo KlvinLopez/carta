@@ -43,6 +43,7 @@ from tests.avisos_pruebas import (
 )
 from tests.conftest import Fabrica
 from tests.invitado_pruebas import P, con_token
+from tests.llave_pruebas import entrar_con_llave
 from tests.op_mesa_pruebas import OP, Ceiba, ceiba, codigo
 from tests.personal_pruebas import (
     alguien_espera_un_candado,
@@ -650,8 +651,8 @@ async def test_dada_de_baja_mientras_espera_el_candado_no_cancela_a_su_nombre(
             platillo = await fabricas.crear_platillo(s, restaurante, categoria)
             marisol = await fabricas.crear_personal(s, restaurante, nombre="Marisol")
             otro = await fabricas.crear_personal(s, restaurante)
-            ana = (await servicio_sesion.entrar(s, mesa.codigo)).invitado
-            beto = (await servicio_sesion.entrar(s, mesa.codigo)).invitado
+            ana = (await entrar_con_llave(s, mesa.codigo)).invitado
+            beto = (await entrar_con_llave(s, mesa.codigo)).invitado
             await s.commit()
             for invitado in (ana, beto):
                 await orden_servicio.agregar(s, invitado, platillo.id)

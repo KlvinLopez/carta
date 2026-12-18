@@ -27,6 +27,7 @@ from app.core.seguridad import (
     verificar_token_invitado,
 )
 from app.db.models import Mesa, MiembroSesion, Restaurante, SesionGrupal
+from app.services import entrada
 from app.services import sesion as servicio
 from tests.fabricas import codigo_de_mesa
 from tests.invitado_pruebas import (
@@ -36,6 +37,7 @@ from tests.invitado_pruebas import (
     set_cookie_invitado,
     sin_request_id,
 )
+from tests.llave_pruebas import entrar_con_llave, llave_nueva
 
 A = "/api/v1/admin"
 
@@ -436,6 +438,7 @@ async def test_carrera_a_cierra_y_abre_otra_mientras_b_se_une(
     a la vez y queda esperando el candado de la vieja. Al confirmar A, B vuelve a comprobar,
     ve la vieja cerrada y se une a la nueva: nunca a la cerrada."""
     fabrica, mesa = mesa_real["fabrica"], mesa_real["mesa"]
+    llave = await llave_nueva(fabrica, mesa)  # con la mesa libre: mete a la sesión que se abra
     async with fabrica() as s:
         vieja = SesionGrupal(mesa_id=mesa.id, restaurante_id=mesa.restaurante_id)
         s.add(vieja)
@@ -450,7 +453,7 @@ async def test_carrera_a_cierra_y_abre_otra_mientras_b_se_une(
         a.add(nueva)
         await a.flush()
         pid_b = await b.scalar(text("SELECT pg_backend_pid()"))
-        tarea_b = asyncio.create_task(servicio.entrar(b, mesa.codigo_publico))
+        tarea_b = asyncio.create_task(entrada.entrar(b, mesa.codigo_publico, llave=llave))
         await _esperar_bloqueo(fabrica, int(pid_b or 0))
         await a.commit()
         resultado = await asyncio.wait_for(tarea_b, timeout=10)
@@ -476,9 +479,11 @@ async def test_dos_que_abren_la_mesa_a_la_vez_quedan_en_una_sola_sesion(
     """INV-1: los dos crean sesión; el índice único rechaza la segunda, que relee y se une
     a la que ganó. Un host, un miembro."""
     fabrica, mesa = mesa_real["fabrica"], mesa_real["mesa"]
+    llave = await llave_nueva(fabrica, mesa)
     async with fabrica() as a, fabrica() as b:
         resultados = await asyncio.gather(
-            servicio.entrar(a, mesa.codigo_publico), servicio.entrar(b, mesa.codigo_publico)
+            entrada.entrar(a, mesa.codigo_publico, llave=llave),
+            entrada.entrar(b, mesa.codigo_publico, llave=llave),
         )
     assert resultados[0].sesion.id == resultados[1].sesion.id
     assert sorted(r.miembro.rol for r in resultados) == ["host", "miembro"]
@@ -495,11 +500,12 @@ async def test_dos_que_entran_por_el_lugar_doce_no_pasan_de_doce(
     fabrica, mesa = mesa_real["fabrica"], mesa_real["mesa"]
     async with fabrica() as s:
         for _ in range(11):
-            await servicio.entrar(s, mesa.codigo_publico)
+            await entrar_con_llave(s, mesa.codigo_publico)
+    llave = await llave_nueva(fabrica, mesa)  # con lugares: lo que se disputan es la mesa
     async with fabrica() as a, fabrica() as b:
         resultados = await asyncio.gather(
-            servicio.entrar(a, mesa.codigo_publico),
-            servicio.entrar(b, mesa.codigo_publico),
+            entrada.entrar(a, mesa.codigo_publico, llave=llave),
+            entrada.entrar(b, mesa.codigo_publico, llave=llave),
             return_exceptions=True,
         )
     errores = [r for r in resultados if isinstance(r, ErrorCarta)]
@@ -572,12 +578,12 @@ async def test_dos_entrar_a_la_vez_con_la_misma_cookie_no_duplican_el_miembro(
     dos reanudan al mismo miembro; nadie crea un fantasma."""
     fabrica, mesa = mesa_real["fabrica"], mesa_real["mesa"]
     async with fabrica() as s:
-        primera = await servicio.entrar(s, mesa.codigo_publico)
+        primera = await entrar_con_llave(s, mesa.codigo_publico)
     invitado = primera.invitado
     async with fabrica() as a, fabrica() as b:
         resultados = await asyncio.gather(
-            servicio.entrar(a, mesa.codigo_publico, invitado),
-            servicio.entrar(b, mesa.codigo_publico, invitado),
+            entrar_con_llave(a, mesa.codigo_publico, invitado),
+            entrar_con_llave(b, mesa.codigo_publico, invitado),
         )
     assert {r.miembro.id for r in resultados} == {primera.miembro.id}
     assert all(r.reanudada for r in resultados)

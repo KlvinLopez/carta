@@ -17,6 +17,7 @@ from tests import fabricas
 from tests.aparato_pruebas import cabecera_aparato
 from tests.ciclo_pruebas import de_personal, mesa_con_ronda
 from tests.conftest import Fabrica
+from tests.entrada_pruebas import pedir_entrar
 from tests.orden_pruebas import comensal
 from tests.personal_pruebas import cabecera_de
 
@@ -118,8 +119,8 @@ async def test_solicitudes_pendientes_y_la_comanda_abierta(
     await entrada.cambiar_entrada(
         sesion, restaurante.id, ronda.sesion_id, True, de_personal(persona.id)
     )
-    pedida = await entrada.entrar(sesion, mesa.codigo_publico, None, alias="Luis")
-    assert isinstance(pedida, entrada.Pendiente)
+    # Desde T-4.22 la solicitud la escribe la fábrica (`entrar` ya no las crea, A14).
+    await pedir_entrar(sesion, mesa.id, mesa.restaurante_id, "Luis")
     mesas = await _mesas(cliente, await cabecera_de(sesion, persona))
     vista = mesas[str(mesa.id)]
     assert vista["solicitudes_pendientes"] == 1

@@ -22,7 +22,7 @@ from app.core.errores import ErrorCarta
 from app.db.models import PersonalRestaurante
 from app.services import entrada
 from tests.comanda_pruebas import MesaReal, mesa_confirmada
-from tests.fabricas import hash_de_pin_de_prueba
+from tests.fabricas import crear_solicitud, hash_de_pin_de_prueba
 from tests.personal_pruebas import alguien_espera_un_candado
 
 Accion = Callable[[AsyncSession, entrada.AutorPersonal], Awaitable[Any]]
@@ -62,10 +62,11 @@ async def _con_solicitud(mesa: MesaReal, ernesto: UUID) -> tuple[UUID, UUID]:
         await entrada.cambiar_entrada(
             s, mesa.restaurante_id, ana.sesion_id, True, entrada.AutorPersonal(personal_id=ernesto)
         )
-    async with mesa.fabrica() as s:
-        pendiente = await entrada.entrar(s, mesa.mesa.codigo_publico, alias="Luis")
-    assert isinstance(pendiente, entrada.Pendiente)
-    return ana.sesion_id, pendiente.solicitud.id
+    async with mesa.fabrica() as s:  # desde T-4.22 la escribe la fábrica (A14)
+        solicitud = await crear_solicitud(
+            s, mesa.mesa.id, mesa.restaurante_id, sesion_id=ana.sesion_id, alias="Luis"
+        )
+    return ana.sesion_id, solicitud.id
 
 
 async def _con_baja_mientras_espera(

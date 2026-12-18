@@ -134,7 +134,9 @@ async def test_cada_tarjeta_dice_mesa_n_el_restaurante_y_la_leyenda(
     texto = _texto(pdf)
     for n in range(1, 9):
         assert f"Mesa {n}" in texto
-    assert texto.count("Escanea para ver la carta · Carta") == 8
+    # El texto del acrílico de la llave de la mesa (T-4.22, Spec 004 §9).
+    for renglon in qr_pdf.LEYENDA:
+        assert texto.count(renglon) == 8, renglon
     assert texto.count(restaurante.nombre) == 8
 
 

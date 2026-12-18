@@ -137,9 +137,13 @@ async def _candado(sesion: AsyncSession, restaurante_id: UUID) -> None:
 # ---------------------------------------------------------------------------
 
 
-async def comprobar(sesion: AsyncSession, credencial: CredencialAparato | None) -> AparatoVigente:
+async def comprobar(
+    sesion: AsyncSession, credencial: CredencialAparato | None, *, red: str | None = None
+) -> AparatoVigente:
     """El aparato de la cookie si sigue autorizado; si no, `rechazo()`. Confirma la renovación
-    del último uso (sólo si tocaba) antes de devolver."""
+    del último uso (sólo si tocaba) antes de devolver. Con la renovación guarda también la huella
+    de la red de la petición (`red`, el cubo de una IP confiable), con la sal del día y nunca la
+    dirección: la usa el conteo de entradas desde la red del local (T-4.22, AC-42.25)."""
     if credencial is None:
         raise rechazo()
     fila = (
@@ -171,7 +175,10 @@ async def comprobar(sesion: AsyncSession, credencial: CredencialAparato | None) 
                 AparatoPersonal.id == credencial.id,
                 AparatoPersonal.ultimo_uso_en < func.clock_timestamp() - RENOVAR_USO_TRAS,
             )
-            .values(ultimo_uso_en=func.clock_timestamp())
+            .values(
+                ultimo_uso_en=func.clock_timestamp(),
+                **({"red_hash": hash_ip(red, dia=datetime.now(UTC).date())} if red else {}),
+            )
             .execution_options(synchronize_session=False)
         )
         await sesion.commit()

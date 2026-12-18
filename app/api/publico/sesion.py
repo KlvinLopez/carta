@@ -10,7 +10,6 @@ manda en `If-None-Match`; con 304 conserva lo que ya pintó.
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Request, Response
-from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.contrato import RespuestaEventos, respuestas_de_linea
@@ -23,24 +22,18 @@ from app.core.seguridad import (
     COOKIE_ESPERA,
     Invitado,
     borrar_cookie_espera,
-    cabecera_borrar_cookie_espera,
-    cabecera_cookie_espera,
-    emitir_token_espera,
     emitir_token_invitado,
-    emitir_token_solicitud,
     invitado_actual,
     invitado_opcional,
     no_renovar,
     pase_caducado,
-    pase_de_espera,
-    pase_de_solicitud,
     poner_cookie_invitado,
-    poner_cookie_solicitud,
 )
 from app.db import get_db_session
 from app.schemas.ciclo import SolicitudEstado
 from app.schemas.comun import errores
 from app.schemas.linea import MensajeLinea
+from app.schemas.llave import LlaveDada, MesaVista, RestauranteDeLaMesa, VerMesa
 from app.schemas.sesion import (
     EntrarCuerpo,
     EntrarRespuesta,
@@ -51,12 +44,10 @@ from app.schemas.sesion import (
     SesionEstado,
     SesionResumen,
 )
-from app.services import analitica, avisos, entrada
+from app.services import analitica, avisos, entrada, llaves, orden
 from app.services import sesion as servicio
 
 SIN_CACHE = "private, no-store"
-# La espera de la mesa por limpiar pregunta como la de una solicitud (ADR-018, punto 10).
-PREGUNTAR_CADA_S = 5
 
 # `entrar` acuña identidades: cuenta siempre en el cubo de la IP (`RutaEntrar`, T-2.3).
 router_entrar = APIRouter(route_class=RutaEntrar)
@@ -76,110 +67,82 @@ def respuesta_de_solicitud(estado: entrada.EstadoSolicitud) -> SolicitudEstado:
 
 
 @router_entrar.post(
+    "/mesa/ver",
+    response_model=MesaVista,
+    responses=errores(404),
+)
+async def ver_mesa(
+    cuerpo: VerMesa,
+    request: Request,
+    response: Response,
+    sesion: AsyncSession = Depends(get_db_session),
+) -> MesaVista:
+    """**Escanear el QR de una mesa** (AC-42.1): el restaurante para enseñar su menú, si está en
+    horario y si la cookie es de un comensal de esta mesa. **No escribe nada**: no abre la mesa,
+    no crea comensal, solicitud ni aviso, y responde lo mismo con la mesa libre, abierta, con la
+    cuenta cerrada o con una llave en curso (AC-42.3). 404 `MESA_NO_ENCONTRADA` para un código
+    desconocido, revocado o de una mesa o restaurante dados de baja, siempre igual (AC-01.3).
+    Para pedir, `POST /p/sesion/entrar` con la llave."""
+    vista = await entrada.ver(sesion, cuerpo.codigo_mesa, invitado_opcional(request))
+    response.headers["Cache-Control"] = SIN_CACHE
+    return MesaVista(
+        mesa_numero=vista.mesa.numero,
+        restaurante=RestauranteDeLaMesa(
+            nombre=vista.restaurante.nombre, slug=vista.restaurante.slug
+        ),
+        abierto=vista.abierto,
+        variante=vista.restaurante.variante_entrada,  # type: ignore[arg-type]  # CHECK
+        soy_comensal=vista.soy_comensal,
+    )
+
+
+@router_entrar.post(
     "/sesion/entrar",
     response_model=EntrarRespuesta,
-    responses={
-        202: {
-            "model": SolicitudEstado,
-            "description": (
-                "Quedó (o ya estaba) una solicitud de entrada pendiente: no es miembro. Emite "
-                "la cookie `carta_solicitud`; la pantalla de espera pregunta `GET /p/solicitud`."
-            ),
-        },
-        **errores(403, 404, 409, 410),
-    },
+    responses=errores(403, 404, 409, 410),
 )
 async def entrar(
     cuerpo: EntrarCuerpo,
     request: Request,
     response: Response,
     sesion: AsyncSession = Depends(get_db_session),
-) -> EntrarRespuesta | JSONResponse:
-    """Crea o reanuda la sesión de la mesa y emite la cookie `carta_invitado`: el pase caduca tras
-    24 h sin usarse (AC-30.5) y cada uso lo renueva; con un pase caducado de un miembro de esta
-    mesa, su cuenta anterior queda flotante y entra como persona nueva.
+) -> EntrarRespuesta:
+    """**Unirse a la mesa** (Spec 004, ADR-021) y emitir la cookie `carta_invitado`: el pase
+    caduca tras 24 h sin usarse (AC-30.5) y cada uso lo renueva; con un pase caducado de un
+    miembro de esta mesa, su cuenta anterior queda flotante y entra como persona nueva.
 
-    404 `MESA_NO_ENCONTRADA` para un código desconocido, revocado o de una mesa o restaurante
-    dados de baja, siempre con el mismo cuerpo (AC-01.3, AC-21.3). Una cookie vigente de un
-    miembro de esta misma sesión lo reanuda siempre (AC-01.4); una vieja o ajena se ignora.
+    Con el QR de una llave (`llave`) entra a la mesa de quien la dio, sea cual sea el QR que
+    escaneó; con sus cifras (`cifras` y `codigo_mesa`), a la mesa de ese QR (AC-42.6). Lo que
+    armó antes (`orden`) sube a su orden con el precio de la base; lo que no subió sale en
+    `no_subieron`. La primera persona abre la mesa (AC-29.1) y la de la llave del personal queda
+    como anfitriona (AC-42.7). Sin llave, `codigo_mesa` sólo reanuda a un comensal de esta mesa
+    (AC-01.4) o une por la ventana de la variante cómoda (AC-42.13).
 
-    **Ciclo de la mesa (Spec 001, T-3.10)**, para quien no es miembro, sin crear nada:
-    409 `YA_EN_OTRA_MESA` si su cookie es de otra mesa abierta sin pagar (AC-34.1;
-    `detalles`: `mesa_numero`, `restaurante`, `puede_cambiarse` (si `salir` no se negaría hoy
-    por cargos; sólo lectura y sin candados), `puede_llamar` (falso si sólo trae el pase de una
-    solicitud aprobada, sin cookie de invitado: `salir` y llamar darían 401) y `codigo_mesa`, el
-    código de **su propia** mesa, que sólo sale aquí porque quien lo recibe ya es miembro vivo de
-    ella y **nulo** si el dueño lo regeneró después de que entró; T-4.16); 409 `MESA_CERRANDO_CUENTA`
-    con la cuenta de la
-    mesa cerrada (AC-29.5); 409 `SESION_LLENA` en el máximo de comensales (AC-33.7); 403
-    `RESTAURANTE_CERRADO` fuera de horario si el restaurante rechaza (AC-38.2); 409
-    `MESA_OCUPADA` con el tope de solicitudes (AC-33.4).
-
-    **Mesa pagada que nadie marcó limpia (AC-29.13–AC-29.15, T-3.25):** 409 `MESA_POR_LIMPIAR`
-    («ya le avisamos a tu mesero; en cuanto la mesa esté lista, entras») con `detalles`:
-    `mesa_numero`, `restaurante`, `espera_vence_en` (ISO 8601) y `preguntar_cada_s` (5), y la
-    cookie `carta_espera`. No crea sesión, miembro ni solicitud: deja un aviso al personal (una
-    llamada con `motivo = mesa_por_limpiar`, una por mesa mientras nadie la atienda). La pantalla
-    de espera vuelve a llamar a esta misma ruta con el mismo `codigo_mesa` cada 5 s **sólo
-    mientras se ve**: con la cookie no se repite el aviso; tras «mesa limpia» la llamada entra
-    como un escaneo normal (200, o cualquiera de las respuestas de arriba). Pasado el plazo,
-    409 `ESPERA_VENCIDA` («habla con tu mesero») **termina la espera y borra la cookie**: la
-    pantalla deja de preguntar y cualquier llamada posterior es un escaneo nuevo. El plazo es
-    una cortesía del teléfono, no un control: sin la cookie la espera empieza de nuevo. Fuera
-    de horario con «rechazar», 403 `RESTAURANTE_CERRADO` sin aviso, también durante la espera. Con la entrada cerrada, la mesa 2 h en
-    rojo (AC-30.9), fuera de horario o pasado el tope de personas nuevas desde la misma red en
-    la misma mesa (`muchas_entradas`, AC-33.9), 409 `SOLICITUD_NECESARIA` (`detalles.motivo`) si falta `alias`; con `alias`, 202
-    con la solicitud y la cookie `carta_solicitud` (AC-33.2). Los rechazos traen en
-    `detalles.restaurante` el `slug` para mostrar el menú."""
-    # También registra el evento `scan` (T-2.3), sin cambiar la descripción publicada.
-    try:
-        resultado = await entrada.entrar(
-            sesion,
-            cuerpo.codigo_mesa,
-            invitado_opcional(request),
-            alias=cuerpo.alias,
-            pase=pase_de_solicitud(request),
-            caducado=pase_caducado(request),
-            espera=pase_de_espera(request),
-            cubo=limites.ip_de_peticion(request),  # tope de personas nuevas por red (AC-33.9)
-        )
-    except ErrorCarta as error:
-        if error.codigo == "ESPERA_VENCIDA":  # la espera terminó: se borra su cookie (B4)
-            error.cabeceras["set-cookie"] = cabecera_borrar_cookie_espera()
-        raise
-    if isinstance(resultado, entrada.Espera):
-        token_espera = emitir_token_espera(resultado.pase, resultado.vence_en)
-        raise ErrorCarta(
-            "MESA_POR_LIMPIAR",
-            "Ya le avisamos a tu mesero; en cuanto la mesa esté lista, entras.",
-            409,
-            {
-                "mesa_numero": resultado.mesa.numero,
-                "restaurante": {
-                    "nombre": resultado.restaurante.nombre,
-                    "slug": resultado.restaurante.slug,
-                },
-                "espera_vence_en": resultado.vence_en.isoformat(),
-                "preguntar_cada_s": PREGUNTAR_CADA_S,
-            },
-            cabeceras={"set-cookie": cabecera_cookie_espera(token_espera, resultado.vence_en)},
-        )
-    if isinstance(resultado, entrada.Pendiente):
-        solicitud = resultado.solicitud
-        estado = entrada.EstadoSolicitud(
-            solicitud, "pendiente", resultado.mesa.numero, resultado.restaurante
-        )
-        cuerpo_202 = respuesta_de_solicitud(estado)
-        pendiente = JSONResponse(
-            cuerpo_202.model_dump(mode="json"),
-            status_code=202,
-            headers={"Cache-Control": SIN_CACHE},
-        )
-        token = emitir_token_solicitud(resultado.pase, solicitud.vence_en)
-        poner_cookie_solicitud(pendiente, token, solicitud.vence_en)
-        return pendiente
+    Errores, sin crear nada y sin avisar a nadie (AC-42.12):
+    409 `LLAVE_NECESARIA` (sin llave donde hace falta: variante segura, fuera de horario, mesa
+    marcada, entrada cerrada, ventana vencida o tope por red; `detalles.restaurante` con el
+    `slug` para seguir viendo el menú); 409 `CODIGO_INCORRECTO` («Ese código no es»: cifras que
+    no meten a nadie, siempre igual, AC-42.3; cinco seguidas en la mesa apagan las cifras de sus
+    llaves, nunca su QR, AC-42.8); 409 `LLAVE_VENCIDA` (el QR de una llave vencida, sin lugares o
+    sustituida, AC-42.9); 409 `YA_EN_OTRA_MESA` si su cookie es de otra mesa abierta sin pagar
+    (AC-34.1; `detalles`: `mesa_numero`, `restaurante`, `puede_cambiarse` (si `salir` no se
+    negaría hoy por cargos; sólo lectura) y `puede_llamar`; sin el código de la mesa: «Seguir en
+    la mesa N» vuelve con el pase); 409 `MESA_CERRANDO_CUENTA` con la cuenta de la mesa cerrada
+    (AC-29.5); 409 `SESION_LLENA` en el máximo de comensales (AC-33.7); 404
+    `MESA_NO_ENCONTRADA` para un código de mesa que no existe."""
+    resultado = await entrada.entrar(
+        sesion,
+        cuerpo.codigo_mesa,
+        invitado_opcional(request),
+        cifras=cuerpo.cifras,
+        llave=cuerpo.llave,
+        caducado=pase_caducado(request),
+        cubo=(cubo := limites.ip_de_peticion(request)),  # tope de la ventana (AC-33.9)
+        red=None if cubo == limites.DIRECTO else cubo,  # red del local (AC-42.25)
+        minutos_menu=cuerpo.minutos_menu,
+    )
     poner_cookie_invitado(response, emitir_token_invitado(resultado.invitado))
-    if request.cookies.get(COOKIE_ESPERA):  # la espera terminó: entró (AC-29.14)
+    if request.cookies.get(COOKIE_ESPERA):  # la espera de la mesa por limpiar ya no existe
         borrar_cookie_espera(response)
     response.headers["Cache-Control"] = SIN_CACHE
     mesa_id = resultado.mesa.id
@@ -192,6 +155,16 @@ async def entrar(
         ),
         miembro=MiembroRespuesta.model_validate(resultado.miembro),
     )
+    # Lo armado sube después del `commit()` de `entrar`, platillo por platillo con las reglas de
+    # siempre (precio de la base, disponible, de una categoría activa): lo que no se puede pedir
+    # no detiene a lo demás ni deshace la entrada (AC-42.6).
+    for item in cuerpo.orden if not resultado.reanudada else []:
+        try:
+            await orden.agregar(
+                sesion, resultado.invitado, item.platillo_id, item.cantidad, item.notas
+            )
+        except ErrorCarta:
+            respuesta.no_subieron.append(item.platillo_id)
     # Evento `scan` (US-24): siempre el del miembro nuevo y, al reanudar, uno por miembro y
     # minuto (recargar la bienvenida no escribe una fila cada vez). Va al final, después del `commit()` de `entrar` y de leer todo lo que
     # la respuesta necesita: si la analítica falla, su `rollback()` expira las filas cargadas
@@ -334,3 +307,32 @@ async def cambiar_alias(
     if miembro.estado == "retirado":
         no_renovar(request)  # ya no es de la mesa (ronda de la maestra, B2)
     return MiembroRespuesta.model_validate(miembro)
+
+
+@router.post(
+    "/mesa/agregar",
+    response_model=LlaveDada,
+    status_code=201,
+    responses=errores(401, 403, 409, 410),
+)
+async def agregar_a_alguien(
+    response: Response,
+    invitado: Invitado = Depends(invitado_actual),
+    sesion: AsyncSession = Depends(get_db_session),
+) -> LlaveDada:
+    """**«Agregar a alguien»** (AC-42.5): una llave para una persona, 2 min [supuesto], que el
+    comensal enseña en su pantalla; una nueva sustituye a la suya anterior. Las cifras y el
+    enlace del QR sólo salen aquí (AC-42.11): el teléfono no los guarda. Vale fuera de horario
+    (lectura 13). 409 `CUENTA_CERRADA` con la cuenta de la mesa cerrada o pagada; 409
+    `ENTRADA_CERRADA` si el personal cerró la entrada (sólo su llave mete a alguien, lectura 8);
+    403 `FUERA_DE_LA_MESA` si ya no está en la mesa; 410 si la mesa se cerró."""
+    dada = await llaves.dar_del_comensal(sesion, invitado)
+    response.headers["Cache-Control"] = SIN_CACHE
+    return LlaveDada(
+        cifras=dada.cifras,
+        enlace=dada.enlace,
+        vence_en=dada.vence_en,
+        cupo=dada.cupo,
+        entradas=dada.entradas,
+        mesa_numero=dada.mesa_numero,
+    )

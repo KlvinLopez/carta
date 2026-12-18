@@ -36,6 +36,7 @@ import pytest
 
 from app.core.seguridad import COOKIE_INVITADO
 from tests.avisos_pruebas import MesaConfirmada
+from tests.llave_pruebas import llave_confirmada
 
 PLAZO = 10.0
 
@@ -142,8 +143,12 @@ async def _nuevo() -> httpx.AsyncClient:
 
 
 async def _entrar(base: str, codigo: str) -> str:
+    """Unirse con la llave de pruebas de la mesa (T-4.22, `tests/llave_pruebas.py`)."""
+    llave = await llave_confirmada(codigo)
     async with await _nuevo() as c:
-        r = await c.post(f"{base}/api/v1/p/sesion/entrar", json={"codigo_mesa": codigo})
+        r = await c.post(
+            f"{base}/api/v1/p/sesion/entrar", json={"codigo_mesa": codigo, "llave": llave}
+        )
         assert r.status_code == 200, r.text
         return str(r.cookies[COOKIE_INVITADO])
 

@@ -26,10 +26,10 @@ from app.api.publico import limites
 from app.api.publico.eventos import origen_de
 from app.db.models import EventoAnalitica, Mesa, MiembroSesion, Platillo, Restaurante
 from app.services import analitica
-from app.services import sesion as servicio_sesion
 from tests.borde import SECRETO, activar, via_borde
 from tests.conftest import Fabrica
 from tests.invitado_pruebas import P, con_token, entrar, token_de
+from tests.llave_pruebas import entrar_con_llave
 
 IP = "198.51.101.77"
 IP_CF = "173.245.48.10"
@@ -590,7 +590,7 @@ async def test_el_ip_hash_usa_la_sal_del_dia_utc_del_evento(
 
 
 async def _sesion_y_miembro(sesion: AsyncSession, mesa: Mesa) -> tuple[UUID, UUID]:
-    entrada = await servicio_sesion.entrar(sesion, mesa.codigo_publico, None)
+    entrada = await entrar_con_llave(sesion, mesa.codigo_publico, None)
     return entrada.sesion.id, entrada.miembro.id
 
 

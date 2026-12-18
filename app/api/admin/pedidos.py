@@ -25,6 +25,7 @@ Ninguna respuesta se guarda en el navegador ni en el borde (`Cache-Control: priv
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
+from dataclasses import replace
 from typing import Any
 from uuid import UUID
 
@@ -37,10 +38,12 @@ from app.api.contrato import (
     PLAZO_CUERPO,
     TOPE_CUERPO,
     RespuestaEventos,
+    RutaDeContrato,
+    registrar,
     respuestas_de_linea,
 )
 from app.api.linea import RespuestaLinea
-from app.api.operacion.contrato import ERRORES_OP, PERMISO_DE_ACCION
+from app.api.operacion.contrato import CONTRATO_DAR_ENTRADA, ERRORES_OP, PERMISO_DE_ACCION
 from app.api.operacion.mesa import _de_esta_mesa, _mesa_de_la_sesion
 from app.api.publico.limites import ip_de_peticion
 from app.core.errores import ErrorCarta
@@ -676,3 +679,24 @@ async def cancelar_item(
     mesa_id = await _mesa_de_la_sesion(sesion, rid, cuerpo.sesion_id)
     await correcciones.cancelar_item(sesion, rid, cuerpo.sesion_id, item_id, _autor(dueno))
     return await _detalle(response, sesion, rid, mesa_id)
+
+
+# ---------------------------------------------------------------------------
+# La llave de la mesa: contrato de T-4.22 para T-4.23 (Spec 004)
+# ---------------------------------------------------------------------------
+
+# «Dar entrada» desde los pedidos en vivo (AC-42.10), gemela de la de `/op`, y regresar una mesa
+# marcada con «No había nadie» (AC-42.20: sólo el dueño). Responden el 404 de una ruta
+# inexistente, después de comprobar al dueño, hasta que T-4.23 las implemente (y borre esto).
+CONTRATO_PEDIDOS = [
+    replace(CONTRATO_DAR_ENTRADA, ruta=f"{P}{CONTRATO_DAR_ENTRADA.ruta}"),
+    RutaDeContrato(
+        "post",
+        f"{P}/mesas/{{mesa_id}}/regresar",
+        "T-4.23",
+        "Regresar una mesa marcada con «No había nadie»: sólo el dueño (AC-42.20)",
+        respuesta=MesaDetalleOp,
+        errores=ERRORES_OP,
+    ),
+]
+registrar(router, CONTRATO_PEDIDOS, dependencias=[dueno_del_restaurante])

@@ -1,26 +1,14 @@
 """Sesión de mesa del comensal (T-2.1, US-01, US-02, US-03). Sin FastAPI (regla dura 2).
 
-**Entrar** (`entrar`; desde la Fase 3 las reglas de la entrada de la Spec 001 viven en
-`app.services.entrada`, que usa lo de aquí: candado, entrada cerrada, solicitudes, una mesa a
-la vez, horario y el tope de comensales por restaurante; lo que sigue es la base de T-2.1): el código del QR se resuelve con `mesas.mesa_por_codigo` (sólo mesas
-activas de restaurantes activos con el código vigente; revocado, dado de baja y desconocido
-son el mismo 404, AC-01.3 y AC-21.3). Después:
-
-1. Se busca la sesión viva de la mesa (`activa` o `lista_para_enviar`, INV-1). Si no hay, se
-   crea dentro de un *savepoint*; si otra petición la creó a la vez, el índice único parcial
-   `uq_sesion_viva_por_mesa` lo rechaza, se vuelve al *savepoint* y se relee: se une a la que
-   ganó.
-2. Se bloquea la sesión con `SELECT … FOR NO KEY UPDATE` **volviendo a comprobar que sigue
-   viva** (INV-11). Si entretanto se cerró (personal, mesa de baja), se vuelve al paso 1: el
-   comensal nunca queda en una sesión cerrada (`unirse` da 410 `SESION_CERRADA`).
-   `FOR NO KEY UPDATE` y no el `FOR SHARE` que pide INV-11 porque el tope de 12 necesita
-   serializar las uniones: con `FOR SHARE` dos uniones simultáneas verían 11 miembros y
-   entrarían las dos. No choca con el `FOR KEY SHARE` que toman las llaves foráneas de los
-   miembros y las órdenes que se insertan en la sesión (fila T-2.1 de 04 §11).
-3. Si la cookie ya es de un miembro de esa sesión, se reanuda (AC-01.4: misma identidad, sin
-   miembro nuevo, aunque la sesión esté llena). Si no, miembro nuevo: «Comensal N», color N
-   de `COLORES` (estable: no cambia en toda la sesión), `host` el primero, 409
-   `SESION_LLENA` con 12 (AC-02.5).
+**Entrar** vive en `app.services.entrada` (Spec 001 y, desde T-4.22, la llave de la mesa de la
+Spec 004: escanear sólo enseña el menú y a la mesa se une con una llave); lo de aquí es la base
+de T-2.1 que usa: crear la sesión de la mesa dentro de un *savepoint* (`crear_sesion`: si otra
+petición la creó a la vez, `uq_sesion_viva_por_mesa` lo rechaza y se relee la que ganó),
+bloquearla **volviendo a comprobar que sigue viva** (INV-11; `FOR NO KEY UPDATE` y no el
+`FOR SHARE` que pide INV-11, porque el tope de comensales necesita serializar las uniones; no
+choca con el `FOR KEY SHARE` de las llaves foráneas de lo que se inserta en la sesión, fila
+T-2.1 de 04 §11) y el miembro nuevo (`nuevo_miembro`: «Comensal N», color N de `COLORES`,
+estable en toda la sesión, y `host` el primero).
 
 Entrar, cambiar el alias (y en la Fase 3, pedir) es **actividad**: mueve
 `ultima_actividad_en`. El sondeo no lo es: un teléfono olvidado en la mesa no la mantiene
@@ -28,8 +16,8 @@ abierta.
 
 **Regenerar el código con una sesión abierta** (decisión de T-2.1, AC-21.3): la sesión y sus
 miembros siguen; el código viejo deja de abrir la mesa (404) y el nuevo entra en la misma
-sesión viva. El token del comensal está atado a su sesión, no al código: regenerar sirve para
-que nadie **más** entre con un QR filtrado; para sacar a quien ya está, el personal libera la
+sesión viva. El token del comensal está atado a su sesión, no al código (y desde T-4.22 el
+código sólo enseña el menú: regenerarlo ya no cambia quién entra); para sacar a quien ya está, el personal libera la
 mesa (T-3.4), que cierra la sesión. Así ningún comensal pierde su orden a media comida por un
 cambio de tarjeta. Fila T-2.1 de 04 §11.
 
@@ -373,25 +361,6 @@ async def nuevo_miembro(
     )
     sesion.add(miembro)
     return miembro
-
-
-async def entrar(
-    sesion: AsyncSession,
-    codigo: str,
-    invitado: Invitado | None = None,
-    *,
-    ahora: datetime | None = None,
-) -> Entrada:
-    """Crea o reanuda la sesión de la mesa y el miembro del comensal. Confirma.
-
-    Las reglas de la entrada (Spec 001) viven en `app.services.entrada.entrar`; ésta es la
-    forma de siempre, sin alias ni solicitud previa: donde haría falta una solicitud responde
-    409 `SOLICITUD_NECESARIA` sin crear nada."""
-    from app.services import entrada  # importa este módulo: se resuelve al llamar
-
-    resultado = await entrada.entrar(sesion, codigo, invitado, ahora=ahora)
-    assert isinstance(resultado, Entrada)  # sin alias nunca queda una solicitud nueva
-    return resultado
 
 
 # ---------------------------------------------------------------------------

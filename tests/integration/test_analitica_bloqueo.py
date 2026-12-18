@@ -28,6 +28,7 @@ from app.services import analitica
 from app.services.sesion import cache_estados
 from tests.fabricas import codigo_de_mesa
 from tests.invitado_pruebas import P, con_token, token_de
+from tests.llave_pruebas import llave_confirmada
 
 
 @pytest.fixture
@@ -66,9 +67,13 @@ async def test_con_la_tabla_bloqueada_el_comensal_sigue_respondiendo_a_tiempo(
     mesa, otra = mesa_real["mesas"]
     transporte = ASGITransport(app=app, raise_app_exceptions=False)
     async with AsyncClient(transport=transporte, base_url="http://pruebas") as c:
-        entrada = await c.post(f"{P}/sesion/entrar", json={"codigo_mesa": mesa.codigo_publico})
+        entrada = await c.post(
+            f"{P}/sesion/entrar",
+            json={"llave": await llave_confirmada(mesa.codigo_publico)},  # T-4.22
+        )
         assert entrada.status_code == 200
         cookie = con_token(token_de(entrada))
+        llave_otra = await llave_confirmada(otra.codigo_publico)  # antes de bloquear la tabla
 
         async with motor_pruebas.connect() as candado:
             await candado.begin()
@@ -85,9 +90,7 @@ async def test_con_la_tabla_bloqueada_el_comensal_sigue_respondiendo_a_tiempo(
                             for _ in range(40)
                         ),
                         _cronometrado(c.get(f"{P}/sesion", headers=cookie)),
-                        _cronometrado(
-                            c.post(f"{P}/sesion/entrar", json={"codigo_mesa": otra.codigo_publico})
-                        ),
+                        _cronometrado(c.post(f"{P}/sesion/entrar", json={"llave": llave_otra})),
                     ),
                     timeout=10,
                 )

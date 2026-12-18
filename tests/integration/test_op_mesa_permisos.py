@@ -17,7 +17,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.operacion import mesa
 from app.api.operacion.contrato import PERMISO_DE_ACCION
 from tests.conftest import Fabrica
-from tests.entrada_pruebas import escanear, solicitudes_de
+from tests.entrada_pruebas import solicitudes_de
+from tests.fabricas import crear_solicitud
 from tests.integration.test_auth_admin import rutas_api
 from tests.integration.test_permisos_personal import _fijar, _ruta_inexistente, _sin_id
 from tests.op_mesa_pruebas import OP, Ceiba, ceiba
@@ -37,7 +38,9 @@ async def _mesa_7(ceiba: Ceiba, sesion: AsyncSession) -> dict[str, str]:
     await ceiba.ronda([ana, beto])
     cerrada = await ceiba.en_mesa("entrada", ana, quien=ceiba.ernesto, cerrada=True)
     assert cerrada.status_code == 200, cerrada.text
-    assert (await escanear(ceiba.cliente, ceiba.codigo, alias="Luis")).status_code == 202
+    await crear_solicitud(
+        sesion, ceiba.mesa_id, ceiba.restaurante.id, sesion_id=ceiba.sesion_id(ana)
+    )
     [solicitud] = await solicitudes_de(sesion, ceiba.mesa_id)
     [item] = await ceiba.items_de(ana)
     return {

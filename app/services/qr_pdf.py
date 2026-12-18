@@ -1,7 +1,8 @@
 """PDF imprimible con el QR de cada mesa (US-21, AC-21.2). Sin FastAPI (regla dura 2).
 
 Una tarjeta por mesa, cuatro por hoja A4: logo (si hay), nombre del restaurante, «Mesa 7»,
-el QR a `https://{DOMINIO}/m/{codigo}` y la leyenda «Escanea para ver la carta · Carta».
+el QR a `https://{DOMINIO}/m/{codigo}` y la leyenda del acrílico (T-4.22): «Escanea y ve la
+carta. Para pedir desde tu teléfono, tu mesero te da la entrada a tu mesa».
 
 - **El PDF sólo lleva lo que se imprime.** Ni la URL del logo, ni el slug, ni nada del
   comensal (no hay datos del comensal en el servidor, regla dura 10). Los metadatos son
@@ -69,7 +70,13 @@ _semaforos: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Semapho
     weakref.WeakKeyDictionary()
 )
 
-LEYENDA = "Escanea para ver la carta · Carta"
+# El texto del acrílico (T-4.22, Spec 004 §9): el QR enseña la carta; para pedir, la llave del
+# mesero (ADR-021). Tres renglones que caben en la tarjeta con Helvetica.
+LEYENDA = (
+    "Escanea y ve la carta.",
+    "Para pedir desde tu teléfono, tu mesero",
+    "te da la entrada a tu mesa.",
+)
 VINO = HexColor("#4F1728")
 CARBON = HexColor("#1A1A1A")
 GUIA = Color(0.75, 0.75, 0.75)
@@ -292,8 +299,11 @@ def _tarjeta(
     )
 
     pdf.setFillColor(CARBON)
-    pdf.setFont("Helvetica", 11)
-    pdf.drawCentredString(centro, y + 36, LEYENDA)
+    pdf.setFont("Helvetica-Bold", 11)
+    pdf.drawCentredString(centro, y + 44, LEYENDA[0])
+    pdf.setFont("Helvetica", 9.5)
+    pdf.drawCentredString(centro, y + 31, LEYENDA[1])
+    pdf.drawCentredString(centro, y + 20, LEYENDA[2])
 
 
 def generar_pdf(
