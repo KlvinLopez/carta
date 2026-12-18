@@ -348,7 +348,12 @@ async def test_admitir_otro_rol_es_cambiar_la_lista_en_un_solo_sitio(
     url = f"{lupe.base}/mesas-vivo"
     assert (await lupe.cliente.get(url, headers=cabecera)).status_code == 404
     con_gerente = frozenset({RolOperador.propietario, RolOperador.gerente})
-    for modulo in ("app.services.permisos", "app.services.operadores", "app.services.entrada"):
+    for modulo in (
+        "app.services.permisos",
+        "app.services.operadores",
+        "app.services.entrada",
+        "app.services.llaves",
+    ):
         monkeypatch.setattr(f"{modulo}.ROLES_DUENO", con_gerente)
     vivo = await lupe.cliente.get(url, headers=cabecera)
     assert vivo.status_code == 200, vivo.text
@@ -369,7 +374,7 @@ def test_la_lista_de_roles_de_dueno_vive_en_un_solo_sitio() -> None:
         if "import ROLES_DUENO" in p.read_text(encoding="utf-8")
     )
     # `comanda.py` lo lee como `permisos_rol.ROLES_DUENO` (lo cubre el parche de `permisos`).
-    assert importan == ["services/entrada.py", "services/operadores.py"]
+    assert importan == ["services/entrada.py", "services/llaves.py", "services/operadores.py"]
     roles_a_mano = sorted(
         str(p.relative_to(raiz))
         for p in raiz.rglob("*.py")

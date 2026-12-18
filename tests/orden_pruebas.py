@@ -11,12 +11,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.seguridad import Invitado
 from app.db.models import Mesa
-from app.services import sesion as servicio_sesion
+from tests.llave_pruebas import entrar_con_llave
 
 
 async def comensal(sesion: AsyncSession, mesa: Mesa) -> Invitado:
     """Un comensal nuevo en la sesión viva de la mesa (la abre si no hay). Confirma."""
-    entrada = await servicio_sesion.entrar(sesion, mesa.codigo_publico)
+    entrada = await entrar_con_llave(sesion, mesa.codigo_publico)
     return entrada.invitado
 
 

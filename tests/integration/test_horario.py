@@ -165,24 +165,22 @@ async def test_el_cambio_aplica_en_el_siguiente_escaneo(
     domingo_20 = datetime(2026, 12, 6, 20, 0, tzinfo=CDMX).astimezone(UTC)
     sabado_01_30 = datetime(2026, 12, 5, 1, 30, tzinfo=CDMX).astimezone(UTC)  # tramo del viernes
 
+    # Desde T-4.22 el horario sólo decide la ventana de la variante cómoda (AC-42.13, AC-42.26):
+    # es donde se ve que el cambio aplica en el siguiente escaneo.
+    await _patch(cliente, restaurante, {"variante_entrada": "comoda"})
+    await sesion.refresh(restaurante)
     # Sin horario se admite siempre (AC-38.4).
     assert isinstance(await entrada.entrar(sesion, codigo, ahora=domingo_20), entrada.Entrada)
 
-    # El dueño guarda el horario; el siguiente escaneo, fuera de él, deja una solicitud.
+    # El dueño guarda el horario; el siguiente escaneo, fuera de él, ya no une sin llave.
     await _patch(cliente, restaurante, {"horario": {"horario": NOCHE}})
     await sesion.refresh(restaurante)
-    pendiente = await entrada.entrar(sesion, codigo, ahora=domingo_20, alias="Luis")
-    assert isinstance(pendiente, entrada.Pendiente)
-
-    # Con «rechazar», el siguiente escaneo ya no deja solicitud: 403 cerrado.
-    await _patch(cliente, restaurante, {"horario": {"fuera_de_horario": "rechazar"}})
-    await sesion.refresh(restaurante)
     with pytest.raises(ErrorCarta) as error:
-        await entrada.entrar(sesion, codigo, ahora=domingo_20, alias="Eva")
-    assert error.value.codigo == "RESTAURANTE_CERRADO"
+        await entrada.entrar(sesion, codigo, ahora=domingo_20)
+    assert error.value.codigo == "LLAVE_NECESARIA"
 
     # Dentro del tramo de madrugada del viernes (AC-38.5) entra normal.
-    dentro = await entrada.entrar(sesion, codigo, ahora=sabado_01_30, alias="Eva")
+    dentro = await entrada.entrar(sesion, codigo, ahora=sabado_01_30)
     assert isinstance(dentro, entrada.Entrada)
 
 
@@ -270,27 +268,22 @@ async def test_guardar_con_el_patch_y_entrar_por_la_ruta_sin_refrescar(
     """AC-38.7 de punta a punta: sin `refresh` ni llamada directa al servicio, nada esconde
     una memoria intermedia entre lo que guarda el dueño y lo que lee el escaneo."""
     codigo = (await fabrica_mesa(restaurante, numero=3)).codigo_publico
-    sin_horario = await escanear(cliente, codigo, alias="Ana")
+    # Desde T-4.22 el horario decide la ventana de la variante cómoda (AC-42.13, AC-42.26).
+    await _patch(cliente, restaurante, {"variante_entrada": "comoda"})
+    sin_horario = await escanear(cliente, codigo, sin_llave=True)
     assert sin_horario.status_code == 200, sin_horario.text  # sin horario admite siempre
 
-    # Otra mesa libre: con el horario cerrado y «pedir aprobación», una solicitud (202).
+    # Otra mesa libre: con el horario cerrado, escanear ya no une a nadie sin llave.
     otra = (await fabrica_mesa(restaurante, numero=4)).codigo_publico
     await _patch(cliente, restaurante, {"horario": {"horario": _cerrado_ahora()}})
-    pide = await escanear(cliente, otra, alias="Luis")
-    assert pide.status_code == 202, pide.text
-    assert pide.json()["motivo"] == "fuera_de_horario"
-
-    # Con «rechazar», el siguiente escaneo (otra mesa libre) ya no deja solicitud: 403.
-    libre = (await fabrica_mesa(restaurante, numero=5)).codigo_publico
-    await _patch(cliente, restaurante, {"horario": {"fuera_de_horario": "rechazar"}})
-    rechaza = await escanear(cliente, libre, alias="Eva")
-    assert rechaza.status_code == 403, rechaza.text
-    assert rechaza.json()["error"]["codigo"] == "RESTAURANTE_CERRADO"
-    assert COOKIE_SOLICITUD not in rechaza.headers.get("set-cookie", "")
+    pide = await escanear(cliente, otra, sin_llave=True)
+    assert pide.status_code == 409, pide.text
+    assert pide.json()["error"]["codigo"] == "LLAVE_NECESARIA"
+    assert COOKIE_SOLICITUD not in pide.headers.get("set-cookie", "")
 
     # Y quitar el horario lo abre de inmediato.
     await _patch(cliente, restaurante, {"horario": {"horario": None}})
-    abierto = await escanear(cliente, libre, alias="Eva")
+    abierto = await escanear(cliente, otra, sin_llave=True)
     assert abierto.status_code == 200, abierto.text
 
 

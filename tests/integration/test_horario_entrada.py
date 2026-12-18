@@ -18,10 +18,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errores import ErrorCarta
 from app.core.seguridad import COOKIE_SOLICITUD
-from app.db.models import Restaurante, SesionGrupal, SolicitudEntrada
+from app.db.models import Restaurante
 from app.services import entrada, orden
-from tests.entrada_pruebas import autor_personal, escanear, solicitudes_de, valor_de
+from tests.entrada_pruebas import escanear, solicitudes_de, valor_de
 from tests.invitado_pruebas import P
+from tests.llave_pruebas import entrar_con_llave
 
 CDMX = ZoneInfo("America/Mexico_City")
 TODOS = ("lun", "mar", "mie", "jue", "vie", "sab", "dom")
@@ -117,7 +118,7 @@ async def _ajuste(sesion: AsyncSession, restaurante_id: Any, **valores: Any) -> 
 async def test_dentro_del_horario_ana_entra_normal(
     sesion: AsyncSession, ceiba: dict[str, Any]
 ) -> None:
-    resultado = await entrada.entrar(sesion, ceiba["siete"], ahora=en_cdmx(4, "20:58"))
+    resultado = await entrar_con_llave(sesion, ceiba["siete"], ahora=en_cdmx(4, "20:58"))
     assert isinstance(resultado, entrada.Entrada)
     assert resultado.miembro.rol == "host"
 
@@ -127,62 +128,28 @@ async def test_un_restaurante_sin_horario_admite_a_las_tres(
     sesion: AsyncSession, ceiba: dict[str, Any]
 ) -> None:
     await _ajuste(sesion, ceiba["id"], horarios={})
-    resultado = await entrada.entrar(sesion, ceiba["siete"], ahora=en_cdmx(5, "03:00"))
+    resultado = await entrar_con_llave(sesion, ceiba["siete"], ahora=en_cdmx(5, "03:00"))
     assert isinstance(resultado, entrada.Entrada)
 
 
-@pytest.mark.ac("AC-38.2", "AC-38.3")
-async def test_fuera_de_horario_con_pedir_aprobacion_luis_deja_solicitud(
-    sesion: AsyncSession, ceiba: dict[str, Any]
+@pytest.mark.ac("AC-38.2", "AC-42.26")
+@pytest.mark.parametrize("ajuste", ["pedir_aprobacion", "rechazar"])
+async def test_fuera_de_horario_escanear_no_mete_a_nadie_y_la_llave_si(
+    sesion: AsyncSession, ceiba: dict[str, Any], ajuste: str
 ) -> None:
+    """AC-38.2 en su sentido nuevo (Spec 004, A14 y A15): a las 02:10 Luis escanea la mesa 3 y
+    sin llave no entra ni deja solicitud, con cualquier ajuste «fuera de horario» (ya no decide
+    nada; sale del panel con T-4.26); el `slug` sigue para enseñar el menú. Con la llave del
+    personal, sí entra."""
+    await _ajuste(sesion, ceiba["id"], fuera_de_horario=ajuste)
     dos_diez = en_cdmx(5, "02:10")
-    with pytest.raises(ErrorCarta) as pide:
+    with pytest.raises(ErrorCarta) as sin_llave:
         await entrada.entrar(sesion, ceiba["tres"], ahora=dos_diez)
-    assert pide.value.codigo == "SOLICITUD_NECESARIA"
-    assert pide.value.detalles["motivo"] == "fuera_de_horario"
-    assert pide.value.detalles["restaurante"]["slug"] == ceiba["slug"]
-
-    luis = await entrada.entrar(sesion, ceiba["tres"], alias="Luis", ahora=dos_diez)
-    assert isinstance(luis, entrada.Pendiente)
-    assert luis.solicitud.motivo == "fuera_de_horario"
-    assert luis.solicitud.sesion_id is None  # la mesa sigue libre: no se abre nada
-    solicitud_id = luis.solicitud.id
-    # Doña Lupe la ve y, si la aprueba, abre la mesa con Luis dentro.
-    [(vista, numero)] = await entrada.pendientes(sesion, ceiba["id"], ahora=dos_diez)
-    assert (vista.alias, numero) == ("Luis", 3)
-    aprobada = await entrada.aprobar(
-        sesion, ceiba["id"], solicitud_id, autor_personal(ceiba["personal_id"]), ahora=dos_diez
-    )
-    assert aprobada.sesion_id is not None and aprobada.miembro_id is not None
-
-
-@pytest.mark.ac("AC-38.3")
-async def test_con_veinte_pendientes_en_el_restaurante_la_siguiente_ve_mesa_ocupada(
-    sesion: AsyncSession, ceiba: dict[str, Any], fabrica_mesa: Any
-) -> None:
-    restaurante = await sesion.get(Restaurante, ceiba["id"])
-    codigos = [(await fabrica_mesa(restaurante)).codigo_publico for _ in range(5)]
-    dos = en_cdmx(5, "02:00")
-    for codigo in codigos[:4]:
-        for n in range(5):
-            resultado = await entrada.entrar(sesion, codigo, alias=f"V{n}", ahora=dos)
-            assert isinstance(resultado, entrada.Pendiente)
-    with pytest.raises(ErrorCarta) as ocupada:
-        await entrada.entrar(sesion, codigos[4], alias="Veintiuno", ahora=dos)
-    assert ocupada.value.codigo == "MESA_OCUPADA"
-    assert len(await entrada.pendientes(sesion, ceiba["id"], ahora=dos)) == 20
-
-
-@pytest.mark.ac("AC-38.2")
-async def test_fuera_de_horario_con_rechazar_no_queda_solicitud(
-    sesion: AsyncSession, ceiba: dict[str, Any]
-) -> None:
-    await _ajuste(sesion, ceiba["id"], fuera_de_horario="rechazar")
-    for alias in (None, "Luis"):
-        with pytest.raises(ErrorCarta) as cerrado:
-            await entrada.entrar(sesion, ceiba["tres"], alias=alias, ahora=en_cdmx(5, "02:10"))
-        assert (cerrado.value.http, cerrado.value.codigo) == (403, "RESTAURANTE_CERRADO")
+    assert sin_llave.value.codigo == "LLAVE_NECESARIA"
+    assert sin_llave.value.detalles["restaurante"]["slug"] == ceiba["slug"]
     assert await solicitudes_de(sesion, ceiba["tres_id"]) == []
+    con_llave = await entrar_con_llave(sesion, ceiba["tres"], ahora=dos_diez)
+    assert isinstance(con_llave, entrada.Entrada) and con_llave.miembro.rol == "host"
 
 
 @pytest.mark.ac("AC-38.6")
@@ -193,19 +160,21 @@ async def test_cuando_termina_el_horario_la_mesa_abierta_sigue_igual(
     categoria = await fabrica_categoria(restaurante)
     platillo_id = (await fabrica_platillo(restaurante, categoria)).id
     diez = en_cdmx(4, "22:00")
-    ana = await entrada.entrar(sesion, ceiba["siete"], ahora=diez)
-    beto = await entrada.entrar(sesion, ceiba["siete"], ahora=diez)
+    ana = await entrar_con_llave(sesion, ceiba["siete"], ahora=diez)
+    beto = await entrar_con_llave(sesion, ceiba["siete"], ahora=diez)
     assert isinstance(ana, entrada.Entrada) and isinstance(beto, entrada.Entrada)
     invitados = (ana.invitado, beto.invitado)
     once = en_cdmx(4, "23:05")
     for invitado in invitados:
-        vuelve = await entrada.entrar(sesion, ceiba["siete"], invitado, ahora=once)
+        vuelve = await entrar_con_llave(sesion, ceiba["siete"], invitado, ahora=once)
         assert isinstance(vuelve, entrada.Entrada) and vuelve.reanudada
         await orden.agregar(sesion, invitado, platillo_id, ahora=once)
-    # Un no miembro, en cambio, sí ve el horario.
+    # Un no miembro, en cambio, sólo ve el menú sin llave (AC-42.26); con ella entra.
     with pytest.raises(ErrorCarta) as nuevo:
         await entrada.entrar(sesion, ceiba["siete"], ahora=once)
-    assert nuevo.value.detalles["motivo"] == "fuera_de_horario"
+    assert nuevo.value.codigo == "LLAVE_NECESARIA"
+    con_llave = await entrar_con_llave(sesion, ceiba["siete"], ahora=once)
+    assert isinstance(con_llave, entrada.Entrada) and not con_llave.reanudada
 
 
 # ---------------------------------------------------------------------------
@@ -221,33 +190,22 @@ def _cerrado_ahora() -> dict[str, Any]:
     return horario(abre.strftime("%H:%M"), cierra.strftime("%H:%M"))
 
 
-@pytest.mark.ac("AC-38.2")
-async def test_por_http_rechazado_ve_estamos_cerrados_y_el_menu(
-    cliente: AsyncClient, sesion: AsyncSession, ceiba: dict[str, Any]
+@pytest.mark.ac("AC-38.2", "AC-42.26")
+@pytest.mark.parametrize("ajuste", ["pedir_aprobacion", "rechazar"])
+async def test_por_http_fuera_de_horario_ve_estamos_cerrados_y_el_menu(
+    cliente: AsyncClient, sesion: AsyncSession, ceiba: dict[str, Any], ajuste: str
 ) -> None:
-    await _ajuste(sesion, ceiba["id"], horarios=_cerrado_ahora(), fuera_de_horario="rechazar")
-    respuesta = await escanear(cliente, ceiba["tres"], alias="Luis")
-    assert respuesta.status_code == 403
+    await _ajuste(sesion, ceiba["id"], horarios=_cerrado_ahora(), fuera_de_horario=ajuste)
+    vista = await cliente.post(f"{P}/mesa/ver", json={"codigo_mesa": ceiba["tres"]})
+    assert vista.status_code == 200 and vista.json()["abierto"] is False
+    respuesta = await escanear(cliente, ceiba["tres"], sin_llave=True)
+    assert respuesta.status_code == 409
     error = respuesta.json()["error"]
-    assert error["codigo"] == "RESTAURANTE_CERRADO"
-    assert "cerrados" in error["mensaje"]
+    assert error["codigo"] == "LLAVE_NECESARIA"
     assert valor_de(respuesta, COOKIE_SOLICITUD) is None
     assert await solicitudes_de(sesion, ceiba["tres_id"]) == []
     menu = await cliente.get(f"{P}/menu/{error['detalles']['restaurante']['slug']}")
     assert menu.status_code == 200
-
-
-@pytest.mark.ac("AC-38.2")
-async def test_por_http_con_pedir_aprobacion_queda_la_solicitud_y_el_menu(
-    cliente: AsyncClient, sesion: AsyncSession, ceiba: dict[str, Any]
-) -> None:
-    await _ajuste(sesion, ceiba["id"], horarios=_cerrado_ahora())
-    respuesta = await escanear(cliente, ceiba["tres"], alias="Luis")
-    assert respuesta.status_code == 202
-    assert respuesta.json()["motivo"] == "fuera_de_horario"
-    assert (
-        await cliente.get(f"{P}/menu/{respuesta.json()['restaurante_slug']}")
-    ).status_code == 200
 
 
 @pytest.mark.ac("AC-38.5")
@@ -260,32 +218,3 @@ def test_un_tramo_del_mismo_dia_abre_en_la_apertura_y_cierra_en_el_cierre(
 ) -> None:
     h = horario("09:00", "22:00")
     assert entrada.en_horario(h, "America/Mexico_City", en_cdmx(2, hora)) is abierto
-
-
-@pytest.mark.ac("AC-38.2", "AC-33.5")
-async def test_si_otro_abre_la_mesa_libre_la_solicitud_de_luis_pasa_a_la_sesion_viva(
-    sesion: AsyncSession, ceiba: dict[str, Any]
-) -> None:
-    """Nano-ronda, B3: Luis pidió fuera de horario con la mesa libre (sin sesión). Otra persona
-    la abre; Luis vuelve a escanear, todavía fuera de horario: una solicitud **nueva** de la
-    sesión viva, y la vieja ya no está pendiente."""
-    dos_diez = en_cdmx(5, "02:10")
-    primera = await entrada.entrar(sesion, ceiba["tres"], alias="Luis", ahora=dos_diez)
-    assert isinstance(primera, entrada.Pendiente) and primera.solicitud.sesion_id is None
-    pase, vieja_id = primera.pase, primera.solicitud.id
-    viva = SesionGrupal(
-        mesa_id=ceiba["tres_id"],
-        restaurante_id=ceiba["id"],
-        inicio=dos_diez,
-        ultima_actividad_en=dos_diez,
-    )
-    sesion.add(viva)
-    await sesion.commit()
-    viva_id = viva.id
-    otra_vez = await entrada.entrar(
-        sesion, ceiba["tres"], alias="Luis", pase=pase, ahora=en_cdmx(5, "02:12")
-    )
-    assert isinstance(otra_vez, entrada.Pendiente)
-    assert otra_vez.solicitud.id != vieja_id and otra_vez.solicitud.sesion_id == viva_id
-    vieja = await sesion.get(SolicitudEntrada, vieja_id, populate_existing=True)
-    assert vieja is not None and vieja.vence_en <= en_cdmx(5, "02:12")

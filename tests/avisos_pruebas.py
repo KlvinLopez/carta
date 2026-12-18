@@ -33,6 +33,7 @@ from app.services import avisos
 from app.services import sesion as servicio_sesion
 from tests import fabricas
 from tests.aparato_pruebas import poner_aparato
+from tests.llave_pruebas import llaves_confirmadas, poner_llave
 
 RUTA_LINEA = "/api/v1/p/sesion/eventos"
 
@@ -72,7 +73,28 @@ class MesaConfirmada:
             await sesion.execute(
                 text("DELETE FROM sesion_grupal WHERE restaurante_id = :r"), parametros
             )
+            # El dueño de pruebas que da la llave (T-4.22, `tests/llave_pruebas.py`): su usuario
+            # no se va con el restaurante.
+            usuarios = (
+                (
+                    await sesion.execute(
+                        text(
+                            "SELECT usuario_id FROM operador_restaurante WHERE restaurante_id = :r"
+                        ),
+                        parametros,
+                    )
+                )
+                .scalars()
+                .all()
+            )
             await sesion.execute(text("DELETE FROM restaurante WHERE id = :r"), parametros)
+            await sesion.execute(
+                text(
+                    "DELETE FROM usuario u WHERE u.id = ANY(:u) AND NOT EXISTS "
+                    "(SELECT 1 FROM operador_restaurante o WHERE o.usuario_id = u.id)"
+                ),
+                {"u": list(usuarios)},
+            )
             await sesion.commit()
             assert await sesion.get(Restaurante, self.restaurante) is None
 
@@ -87,6 +109,8 @@ async def cliente_confirmado() -> AsyncClient:
     async def con_aparato(request: Request) -> None:
         async with async_session() as sesion:
             await poner_aparato(request, sesion)
+            # T-4.22: unirse con la llave de pruebas de la mesa (`tests/llave_pruebas.py`).
+            await poner_llave(request, sesion, llaves_confirmadas)
 
     return AsyncClient(
         transport=transporte, base_url="http://pruebas", event_hooks={"request": [con_aparato]}

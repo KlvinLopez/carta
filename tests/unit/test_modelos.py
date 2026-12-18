@@ -61,6 +61,9 @@ TABLAS_V1 = {
     # 0007 (T-3.27): aparatos autorizados del personal (Spec 003, 03 §2.5)
     "aparato_personal",
     "codigo_aparato",
+    # 0012 (T-4.22): la llave de la mesa (Spec 004, 03 §2.6)
+    "llave_mesa",
+    "entrada_por_red",
 }
 TABLAS_RETIRADAS = {"escaneo", "vista_platillo", "ad_restaurante", "modelo_3d", "trabajo_modelo_3d"}
 
@@ -86,6 +89,13 @@ PREDICADOS = {
     ),
     "idx_solicitud_pendiente": "((estado)::text = 'pendiente'::text)",
     "idx_codigo_aparato_pendiente": "(aprobado_en IS NULL)",  # 0007
+    # 0012 (T-4.22): una llave vigente del personal por mesa y una por comensal (lectura 2)
+    "uq_llave_mesa_del_personal": (
+        "((sustituida_en IS NULL) AND ((dada_por)::text <> 'comensal'::text))"
+    ),
+    "uq_llave_mesa_del_comensal": (
+        "((sustituida_en IS NULL) AND ((dada_por)::text = 'comensal'::text))"
+    ),
 }
 INDICES_UNICOS_PARCIALES = {
     "uq_sesion_viva_por_mesa",  # INV-1
@@ -93,11 +103,19 @@ INDICES_UNICOS_PARCIALES = {
     "uq_categoria_activa_por_nombre",  # regla dura 9
     "uq_personal_activo_por_nombre",
     "uq_mesa_activa_por_numero",
+    "uq_llave_mesa_del_personal",  # 0012
+    "uq_llave_mesa_del_comensal",
 }
 INDICES_GIN = {"idx_platillo_alergenos", "idx_platillo_etiquetas"}
 
 # Definición exacta (`pg_get_triggerdef`) de cada trigger.
 TRIGGERS = {
+    # T-4.22 (0012): una llave no cambia de restaurante (INV-10).
+    "tr_llave_mesa_restaurante_inmutable": (
+        "CREATE TRIGGER tr_llave_mesa_restaurante_inmutable BEFORE UPDATE OF "
+        "restaurante_id ON public.llave_mesa FOR EACH ROW "
+        "EXECUTE FUNCTION fn_restaurante_id_inmutable()"
+    ),
     # T-3.27 (0007): ni un aparato ni su código cambian de restaurante (INV-10, ronda B3).
     "tr_aparato_personal_restaurante_inmutable": (
         "CREATE TRIGGER tr_aparato_personal_restaurante_inmutable BEFORE UPDATE OF "
@@ -329,6 +347,13 @@ _FK_INQUILINO_0004 = [
     ("codigo_aparato", "aparato_id", "aparato_personal", R, "SET NULL"),
     # 0011 (T-4.19)
     ("comanda", "servida_por_personal_id", "personal_restaurante", R, "SET NULL"),
+    # 0012 (T-4.22)
+    ("mesa", "marcada_por_personal_id", "personal_restaurante", R, "SET NULL"),
+    ("llave_mesa", "mesa_id", "mesa", R, "CASCADE"),
+    ("llave_mesa", "sesion_id", "sesion_grupal", R, "CASCADE"),
+    ("llave_mesa", "personal_id", "personal_restaurante", R, "SET NULL"),
+    ("llave_mesa", "aparato_id", "aparato_personal", R, "SET NULL"),
+    ("llave_mesa", "miembro_id", "miembro_sesion", S, "SET NULL"),
 ]
 # nombre → (padre, columna, clave, ON DELETE simple)
 FK_INQUILINO_0002 = {
@@ -366,10 +391,11 @@ TRIGGERS_0007 = {
 }
 TRIGGERS_0008 = {"tr_aviso_operador_restaurante"}
 TRIGGERS_0011 = {"tr_comanda_autores"}
+TRIGGERS_0012 = {"tr_llave_mesa_restaurante_inmutable"}
 TRIGGERS_0004 = {
     nombre
     for nombre in TRIGGERS
-    if nombre not in TRIGGERS_0006 | TRIGGERS_0007 | TRIGGERS_0008 | TRIGGERS_0011
+    if nombre not in TRIGGERS_0006 | TRIGGERS_0007 | TRIGGERS_0008 | TRIGGERS_0011 | TRIGGERS_0012
     and nombre.startswith("tr_aviso_")
     or nombre
     in {
@@ -562,6 +588,7 @@ async def test_0002_baja_a_0001_y_vuelve_a_subir(url_bd: str) -> None:
                     - TRIGGERS_0007
                     - TRIGGERS_0008
                     - TRIGGERS_0011
+                    - TRIGGERS_0012
                     == triggers
                 )
                 funciones = await _funciones(conexion)
@@ -1347,7 +1374,12 @@ async def test_0006_baja_a_0005_y_vuelve_a_subir(url_bd: str) -> None:
             async with motor.connect() as conexion:
                 assert (
                     await _triggers(conexion)
-                    == set(TRIGGERS) - TRIGGERS_0006 - TRIGGERS_0007 - TRIGGERS_0008 - TRIGGERS_0011
+                    == set(TRIGGERS)
+                    - TRIGGERS_0006
+                    - TRIGGERS_0007
+                    - TRIGGERS_0008
+                    - TRIGGERS_0011
+                    - TRIGGERS_0012
                 )
                 assert "fn_sesion_ultima_accion" not in await _funciones(conexion)
                 columna = await conexion.scalar(
@@ -1374,7 +1406,9 @@ async def test_0008_baja_a_0007_y_vuelve_a_subir(url_bd: str) -> None:
             alembic("upgrade", "head", url=url)
             alembic("downgrade", "0007_aparatos_del_personal", url=url)
             async with motor.connect() as conexion:
-                assert await _triggers(conexion) == set(TRIGGERS) - TRIGGERS_0008 - TRIGGERS_0011
+                assert await _triggers(conexion) == (
+                    set(TRIGGERS) - TRIGGERS_0008 - TRIGGERS_0011 - TRIGGERS_0012
+                )
                 definicion = await conexion.scalar(
                     text("SELECT pg_get_functiondef('fn_avisar_cambio()'::regprocedure)")
                 )
@@ -1526,7 +1560,7 @@ async def test_0011_baja_a_0010_y_vuelve_a_subir(url_bd: str) -> None:
                 assert await conexion.scalar(text(columnas_sql)) == 0
                 assert await conexion.scalar(text(restricciones_sql)) == 0
                 assert await conexion.scalar(text(indices_sql)) == 0
-                assert await _triggers(conexion) == set(TRIGGERS) - TRIGGERS_0011
+                assert await _triggers(conexion) == set(TRIGGERS) - TRIGGERS_0011 - TRIGGERS_0012
                 compuestas = await _fk_compuestas(conexion)
                 assert "fk_comanda_servida_por_personal_id" not in compuestas
                 assert "fk_comanda_atendida_por_personal_id" in compuestas
@@ -1535,6 +1569,44 @@ async def test_0011_baja_a_0010_y_vuelve_a_subir(url_bd: str) -> None:
                 assert await conexion.scalar(text(columnas_sql)) == 3
                 assert await conexion.scalar(text(restricciones_sql)) == 5
                 assert await conexion.scalar(text(indices_sql)) == 3
+                assert await _triggers(conexion) == set(TRIGGERS)
+                assert await _fk_compuestas(conexion) == _fk_compuestas_esperadas()
+        finally:
+            await motor.dispose()
+
+
+async def test_0012_baja_a_0011_y_vuelve_a_subir(url_bd: str) -> None:
+    """`downgrade` real de `0012_la_llave_de_la_mesa` (T-4.22): quita las dos tablas, las
+    columnas nuevas de `restaurante`, `mesa`, `miembro_sesion` y `aparato_personal` con sus CHECK,
+    FK e índices, y vuelve a subir con todo igual."""
+    columnas_sql = (
+        "SELECT count(*) FROM information_schema.columns WHERE (table_name, column_name) IN ("
+        "('restaurante', 'variante_entrada'), ('mesa', 'marcada_en'), "
+        "('mesa', 'marcada_por_personal_id'), ('mesa', 'marcada_por_usuario_id'), "
+        "('miembro_sesion', 'via_entrada'), ('miembro_sesion', 'minutos_menu'), "
+        "('aparato_personal', 'red_hash'))"
+    )
+    restricciones_sql = (
+        "SELECT count(*) FROM pg_constraint WHERE conname IN ("
+        "'ck_restaurante_variante_entrada', 'fk_mesa_marcada_por_personal_id', "
+        "'fk_mesa_marcada_por_usuario_id', 'ck_mesa_marcada', 'ck_miembro_sesion_via_entrada', "
+        "'ck_miembro_sesion_minutos_menu', 'ck_aparato_red_hash')"
+    )
+    async with base_desechable(url_bd, "llave") as url:
+        motor = create_async_engine(url, poolclass=NullPool)
+        try:
+            alembic("upgrade", "head", url=url)
+            alembic("downgrade", "0011_autores_de_la_comanda", url=url)
+            async with motor.connect() as conexion:
+                assert not {"llave_mesa", "entrada_por_red"} & await _tablas(conexion)
+                assert await conexion.scalar(text(columnas_sql)) == 0
+                assert await conexion.scalar(text(restricciones_sql)) == 0
+                assert await _triggers(conexion) == set(TRIGGERS) - TRIGGERS_0012
+            alembic("upgrade", "head", url=url)
+            async with motor.connect() as conexion:
+                assert {"llave_mesa", "entrada_por_red"} <= await _tablas(conexion)
+                assert await conexion.scalar(text(columnas_sql)) == 7
+                assert await conexion.scalar(text(restricciones_sql)) == 7
                 assert await _triggers(conexion) == set(TRIGGERS)
                 assert await _fk_compuestas(conexion) == _fk_compuestas_esperadas()
         finally:

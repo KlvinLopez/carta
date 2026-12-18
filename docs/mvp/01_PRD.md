@@ -327,6 +327,18 @@ Comensal escanea QR de mesa
 - **AC-24.2** — EL sistema DEBERÁ almacenar los eventos sin IP en claro (sólo hash con sal rotativa) y sin identificadores publicitarios.
 - **AC-24.3** — EL sistema DEBERÁ exponer un endpoint interno que devuelva las métricas M1–M5 por restaurante y rango de fechas.
 
+### Criterios de la Spec 001 que retiró la Spec 004
+
+El texto vigente de la Spec 001 está en [`docs/specs/001-ciclo-de-la-mesa/spec.md`](../specs/001-ciclo-de-la-mesa/spec.md) y su índice en [`01_Alcance_v1.md` §6](../plan/01_Alcance_v1.md). Con la [Spec 004](../specs/004-la-llave-de-la-mesa/spec.md) (la llave de la mesa, ADR-021, tarjetas A14 y A15 de Calvin del 18 de diciembre de 2026) escanear el QR ya no mete a nadie ni crea solicitudes o avisos: estos criterios quedan falsos enteros y los marca **ELIMINADO** T-4.22, que es la tarea que los apaga (como T-3.18 con AC-02.4). Lo que queda de su código lo retira T-4.26.
+
+- **AC-29.13** — **ELIMINADO** por T-4.22 (Spec 004, tarjeta A14, lectura 12). Decía: «MIENTRAS la mesa esté "pagada" y nadie haya marcado "mesa limpia", CUANDO alguien que no es miembro escanee su QR, EL sistema DEBERÁ avisar al personal». Escanear una mesa pagada ya no avisa a nadie: el mesero se entera al ir a dar la entrada (AC-42.18).
+- **AC-29.14** — **ELIMINADO** por T-4.22 (Spec 004, tarjeta A14). Decía: «CUANDO el personal marque "mesa limpia" con alguien esperando por AC-29.13, EL sistema DEBERÁ dejarlo entrar sin volver a escanear». Ya no hay espera: se entra con la llave.
+- **AC-29.15** — **ELIMINADO** por T-4.22 (Spec 004, tarjeta A14). Decía: «EL sistema DEBERÁ mantener un solo aviso de AC-29.13 por mesa mientras nadie lo atienda». Ya no hay aviso.
+- **AC-33.2** — **ELIMINADO** por T-4.22 (Spec 004, tarjeta A14). Decía: «MIENTRAS la entrada esté cerrada, EL sistema DEBERÁ convertir el escaneo de un no miembro en una solicitud con su alias». Con la entrada cerrada sólo la llave del personal mete a alguien (lectura 8, AC-42.7).
+- **AC-33.4** — **ELIMINADO** por T-4.22 (Spec 004, tarjeta A14). Decía: «EL sistema DEBERÁ limitar las solicitudes pendientes por mesa (5), caducar cada una a los 10 minutos…». Ya no se crean solicitudes (AC-42.12).
+- **AC-33.5** — **ELIMINADO** por T-4.22 (Spec 004). Decía: «CUANDO se reabra la entrada, EL sistema DEBERÁ volver a admitir personas con un escaneo». Escanear no admite a nadie; reabierta, vuelven a valer «Agregar a alguien» y la ventana de la variante cómoda (AC-42.13).
+- **AC-38.3** — **ELIMINADO** por T-4.22 (Spec 004, tarjetas A14 y A15). Decía: «CUANDO llegue una solicitud fuera de horario, EL sistema DEBERÁ mostrarla al dueño y al personal con permiso…». Fuera de horario vale la llave y escanear no mete a nadie (AC-42.26).
+
 ---
 
 ## 8. Supuestos y riesgos

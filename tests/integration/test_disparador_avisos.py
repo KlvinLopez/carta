@@ -69,6 +69,11 @@ EXCEPCIONES = {
     "importacion_menu": "sólo la ve el operador, que pregunta mientras espera (ADR-018 §10)",
     "usuario": "cuenta del operador; no la lee ninguna línea",
     "codigo_aparato": "la espera del aparato sin autorizar; la pantalla pregunta (ADR-018 §10)",
+    # T-4.22 (0012). Unirse con una llave crea un miembro, que sí avisa; dar la llave sólo la
+    # ve quien la enseña, en la respuesta. Si el piso llega a leerla (T-4.23, «Entraron N de
+    # M»), pasa a `OBSERVADAS` con su `tr_aviso_llave_mesa`.
+    "llave_mesa": "la ve sólo quien la da, en su respuesta; unirse avisa por `miembro_sesion`",
+    "entrada_por_red": "conteo del piloto (AC-42.25); no la lee ninguna línea",
 }
 
 

@@ -7,8 +7,11 @@ entrada y correcciones); `contrato.py`, la definición y el permiso de cada acci
 
 from fastapi import APIRouter, Depends
 
+from app.api.contrato import registrar
 from app.api.operacion import aparato, mesa, piso
-from app.api.operacion.dependencias import aparato_autorizado
+from app.api.operacion.contrato import CONTRATO_OP
+from app.api.operacion.dependencias import aparato_autorizado, personal_actual
+from app.api.operacion.limites import RutaOp
 from app.schemas.comun import errores
 
 # Como en las demás audiencias: el 422 sale con la envoltura, nunca el `HTTPValidationError`.
@@ -23,5 +26,9 @@ CON_APARATO = [Depends(aparato_autorizado)]
 router.include_router(aparato.router)
 router.include_router(piso.router, dependencies=CON_APARATO)
 router.include_router(mesa.router, dependencies=CON_APARATO)
+# Contrato de la llave de la mesa para T-4.23 (T-4.22): el 404 de una ruta inexistente.
+router_contrato = APIRouter(route_class=RutaOp)
+registrar(router_contrato, CONTRATO_OP, dependencias=[personal_actual])
+router.include_router(router_contrato, dependencies=CON_APARATO)
 
 __all__ = ["router"]

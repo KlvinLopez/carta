@@ -59,11 +59,13 @@ from pathlib import Path
 
 import httpx
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import create_async_engine
+from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from app.core.config import settings
 from app.core.seguridad import COOKIE_INVITADO
-from app.db.models import Mesa, Platillo, Restaurante
+from app.db.models import Mesa, OperadorRestaurante, Platillo, Restaurante
+from app.services import llaves, permisos
+from app.services.entrada import AutorPersonal
 
 SLUG = "la-ceiba"
 SEMILLA = 20261216
@@ -133,33 +135,46 @@ def exigir_desarrollo(url: str) -> None:
         raise SystemExit(CODIGO_PREPARACION)
 
 
-async def _datos_de_la_semilla() -> tuple[str, str] | None:
-    """(código público de la mesa 1, id de un platillo) de «La Ceiba», o `None` sin semilla."""
+async def _datos_de_la_semilla() -> tuple[str, str, str] | None:
+    """(código público de la mesa 1, id de un platillo, secreto del QR de una llave nueva del
+    dueño para esa mesa) de «La Ceiba», o `None` sin semilla. Desde T-4.22 escanear no une a
+    nadie (Spec 004): la cookie del comensal sale de unirse con la llave, que se pide aquí al
+    servicio, como el dueño, y sólo vive en memoria."""
     motor = create_async_engine(settings.DATABASE_URL)
     try:
-        async with motor.connect() as conexion:
-            codigo = (
-                await conexion.execute(
-                    select(Mesa.codigo_publico)
-                    .join(Restaurante, Restaurante.id == Mesa.restaurante_id)
-                    .where(Restaurante.slug == SLUG, Mesa.numero == 1)
+        async with AsyncSession(motor, expire_on_commit=False) as sesion:
+            mesa = await sesion.scalar(
+                select(Mesa)
+                .join(Restaurante, Restaurante.id == Mesa.restaurante_id)
+                .where(Restaurante.slug == SLUG, Mesa.numero == 1)
+            )
+            platillo = await sesion.scalar(
+                select(Platillo.id)
+                .join(Restaurante, Restaurante.id == Platillo.restaurante_id)
+                .where(Restaurante.slug == SLUG, Platillo.activo.is_(True))
+                .order_by(Platillo.id)
+                .limit(1)
+            )
+            if mesa is None or platillo is None:
+                return None
+            dueno = await sesion.scalar(
+                select(OperadorRestaurante.usuario_id).where(
+                    OperadorRestaurante.restaurante_id == mesa.restaurante_id,
+                    OperadorRestaurante.rol.in_(permisos.ROLES_DUENO),
+                    OperadorRestaurante.activo.is_(True),
                 )
-            ).scalar_one_or_none()
-            platillo = (
-                await conexion.execute(
-                    select(Platillo.id)
-                    .join(Restaurante, Restaurante.id == Platillo.restaurante_id)
-                    .where(Restaurante.slug == SLUG, Platillo.activo.is_(True))
-                    .order_by(Platillo.id)
-                    .limit(1)
-                )
-            ).scalar_one_or_none()
-            return None if codigo is None or platillo is None else (codigo, str(platillo))
+            )
+            if dueno is None:
+                return None
+            dada = await llaves.dar_del_personal(
+                sesion, mesa.restaurante_id, mesa.id, AutorPersonal(usuario_id=dueno)
+            )
+            return mesa.codigo_publico, str(platillo), dada.token
     finally:
         await motor.dispose()
 
 
-def datos_de_la_semilla() -> tuple[str, str]:
+def datos_de_la_semilla() -> tuple[str, str, str]:
     datos = asyncio.run(_datos_de_la_semilla())
     if datos is None:
         print("No hay «la-ceiba» sembrada: corre scripts/seed.py antes.", file=sys.stderr)
@@ -167,10 +182,13 @@ def datos_de_la_semilla() -> tuple[str, str]:
     return datos
 
 
-def cookie_de_invitado(url: str, codigo: str) -> str:
-    """Entra a la mesa 1 de la semilla y devuelve `carta_invitado=<pase>` listo para `-H Cookie`."""
+def cookie_de_invitado(url: str, codigo: str, llave: str) -> str:
+    """Se une a la mesa 1 de la semilla con la llave y devuelve `carta_invitado=<pase>` listo
+    para `-H Cookie`."""
     respuesta = httpx.post(
-        f"{url}/api/v1/p/sesion/entrar", json={"codigo_mesa": codigo}, timeout=10
+        f"{url}/api/v1/p/sesion/entrar",
+        json={"codigo_mesa": codigo, "llave": llave},
+        timeout=10,
     )
     if respuesta.status_code not in (200, 201):
         print(
@@ -253,8 +271,8 @@ def main() -> int:
 
     esperar_api(url)
     exigir_desarrollo(url)
-    codigo, platillo = datos_de_la_semilla()
-    cookie = cookie_de_invitado(url, codigo)
+    codigo, platillo, llave = datos_de_la_semilla()
+    cookie = cookie_de_invitado(url, codigo, llave)
 
     with tempfile.TemporaryDirectory() as carpeta:
         # Valores reales para los parámetros de ruta que el azar no acierta: sin ellos el menú

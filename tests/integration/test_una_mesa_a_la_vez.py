@@ -31,7 +31,7 @@ from app.db.models import (
     Restaurante,
     SesionGrupal,
 )
-from app.services import mesas, orden
+from app.services import orden
 from app.services import sesion as servicio_sesion
 from tests.entrada_pruebas import escanear, poner_estado_miembro, poner_estado_sesion, valor_de
 from tests.invitado_pruebas import P, con_token
@@ -82,7 +82,12 @@ async def _sesiones_de_mesa(sesion: AsyncSession, mesa_id: UUID) -> int:
 async def test_ana_escanea_otra_mesa_y_no_se_mueve(
     cliente: AsyncClient, sesion: AsyncSession, ana: dict[str, Any], destino: str
 ) -> None:
-    respuesta = await escanear(cliente, ana[destino], invitado=ana["token"], alias="Ana")
+    # Escanear la otra mesa sólo enseña su menú (lectura 11 de la Spec 004); el 409 sale al unirse.
+    vista = await cliente.post(
+        f"{P}/mesa/ver", json={"codigo_mesa": ana[destino]}, headers=con_token(ana["token"])
+    )
+    assert vista.status_code == 200 and vista.json()["soy_comensal"] is False
+    respuesta = await escanear(cliente, ana[destino], invitado=ana["token"])
     assert respuesta.status_code == 409
     error = respuesta.json()["error"]
     assert error["codigo"] == "YA_EN_OTRA_MESA"
@@ -104,16 +109,17 @@ async def test_ana_escanea_otra_mesa_y_no_se_mueve(
 
 
 @pytest.mark.ac("AC-34.1")
-async def test_sin_cargos_el_409_dice_que_puede_cambiarse_y_trae_el_codigo_de_su_mesa(
+async def test_sin_cargos_el_409_dice_que_puede_cambiarse_y_no_trae_ningun_codigo(
     cliente: AsyncClient, sesion: AsyncSession, ana: dict[str, Any]
 ) -> None:
-    """T-4.16: «Seguir en la mesa 7» (el código de **su** mesa) y «Cambiarme a esta mesa»."""
+    """T-4.16 con A5 (T-4.22): «Cambiarme a esta mesa» y «Seguir en la mesa 7», que vuelve con
+    el pase: el 409 ya no trae el código de su mesa, que dejó de ser una credencial."""
     await orden.agregar(sesion, ana["invitado"], ana["platillo_id"])  # armando: no es un cargo
     respuesta = await escanear(cliente, ana["ocho"], invitado=ana["token"])
     detalles = respuesta.json()["error"]["detalles"]
-    assert detalles["puede_cambiarse"] is True
-    assert detalles["codigo_mesa"] == ana["siete"]
-    assert detalles["codigo_mesa"] != ana["ocho"]
+    assert detalles["puede_cambiarse"] is True and detalles["puede_llamar"] is True
+    assert "codigo_mesa" not in detalles
+    assert ana["siete"] not in respuesta.text and ana["ocho"] not in respuesta.text
 
 
 @pytest.mark.ac("AC-34.1")
@@ -127,7 +133,7 @@ async def test_con_cargos_el_409_dice_que_no_puede_cambiarse(
     respuesta = await escanear(cliente, ana["ocho"], invitado=ana["token"])
     detalles = respuesta.json()["error"]["detalles"]
     assert detalles["puede_cambiarse"] is False
-    assert detalles["codigo_mesa"] == ana["siete"]
+    assert "codigo_mesa" not in detalles
 
 
 @pytest.mark.ac("AC-34.1")
@@ -181,39 +187,6 @@ async def test_la_pista_de_puede_cambiarse_no_toma_candados_sobre_la_comanda(
     sobre_comanda = [q for q in sentencias if "FROM comanda" in q or "JOIN comanda" in q]
     assert sobre_comanda, "la pista debe leer las comandas"
     assert not [q for q in sobre_comanda if " FOR SHARE" in q or " FOR UPDATE" in q]
-
-
-@pytest.mark.ac("AC-34.1")
-async def test_si_el_codigo_se_regenero_despues_de_entrar_el_409_no_lo_trae(
-    cliente: AsyncClient, sesion: AsyncSession, ana: dict[str, Any]
-) -> None:
-    """G1: Ana entró con el código viejo; el dueño regenera el de la 7. El vigente no es el que
-    ella escaneó (y daría una identidad nueva a quien lo reciba): el 409 no lo trae."""
-    mesa_id = await sesion.scalar(
-        select(SesionGrupal.mesa_id).where(SesionGrupal.id == ana["invitado"].sesion_id)
-    )
-    assert mesa_id is not None
-    await mesas.regenerar_codigo(sesion, mesa_id, ana["restaurante_id"])
-    respuesta = await escanear(cliente, ana["ocho"], invitado=ana["token"])
-    detalles = respuesta.json()["error"]["detalles"]
-    assert detalles["codigo_mesa"] is None
-    assert detalles["puede_cambiarse"] is True
-    assert detalles["mesa_numero"] == 7
-
-
-@pytest.mark.ac("AC-34.1")
-async def test_quien_entro_despues_de_regenerar_recibe_el_codigo_nuevo(
-    cliente: AsyncClient, sesion: AsyncSession, ana: dict[str, Any]
-) -> None:
-    mesa_id = await sesion.scalar(
-        select(SesionGrupal.mesa_id).where(SesionGrupal.id == ana["invitado"].sesion_id)
-    )
-    assert mesa_id is not None
-    nueva = await mesas.regenerar_codigo(sesion, mesa_id, ana["restaurante_id"])
-    beto = valor_de(await escanear(cliente, nueva.codigo_publico), "carta_invitado")
-    assert beto
-    respuesta = await escanear(cliente, ana["ocho"], invitado=beto)
-    assert respuesta.json()["error"]["detalles"]["codigo_mesa"] == nueva.codigo_publico
 
 
 @pytest.mark.ac("AC-34.1")

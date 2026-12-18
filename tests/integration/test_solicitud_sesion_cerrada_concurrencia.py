@@ -26,7 +26,7 @@ from app.core.errores import ErrorCarta
 from app.db.models import PersonalRestaurante
 from app.services import ciclo, entrada
 from tests.comanda_pruebas import MesaReal, mesa_confirmada
-from tests.fabricas import hash_de_pin_de_prueba
+from tests.fabricas import crear_solicitud, hash_de_pin_de_prueba
 
 
 @pytest.fixture
@@ -51,9 +51,10 @@ async def _con_solicitud(mesa: MesaReal, autor: entrada.AutorPersonal) -> tuple[
     async with mesa.fabrica() as s:
         await entrada.cambiar_entrada(s, mesa.restaurante_id, ana.sesion_id, True, autor)
     async with mesa.fabrica() as s:
-        pendiente = await entrada.entrar(s, mesa.mesa.codigo_publico, alias="Luis")
-        assert isinstance(pendiente, entrada.Pendiente)
-        return ana.sesion_id, pendiente.solicitud.id
+        solicitud = await crear_solicitud(
+            s, mesa.mesa.id, mesa.restaurante_id, sesion_id=ana.sesion_id, alias="Luis"
+        )
+        return ana.sesion_id, solicitud.id
 
 
 async def _pid(s: AsyncSession) -> int:

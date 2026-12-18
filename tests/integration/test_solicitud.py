@@ -3,7 +3,13 @@
 Luis pidió entrar a la mesa 7 con la entrada cerrada. Su teléfono tiene la cookie
 `carta_solicitud` (sólo ids, sin alias) y pregunta con `ETag`; aprobada por el personal (aquí,
 por el servicio), la siguiente lectura le entrega la cookie de invitado y ya es miembro, sin
-volver a escanear. Si vuelve a escanear dentro de los 10 min, recupera la misma solicitud.
+volver a escanear.
+
+**Desde T-4.22** (Spec 004, tarjeta A14) `entrar` ya no crea solicitudes ni lee esa cookie: la
+solicitud la escribe la fábrica y la cookie se firma aquí, como la dejaba un escaneo. Se fueron
+las pruebas de volver a escanear con la cookie (recuperar la misma, resucitarla, la de otra
+mesa, la regla de una mesa a la vez con el pase de una aprobada): ese camino ya no existe. Lo
+que queda (la espera, aprobar y rechazar) lo retira T-4.26.
 """
 
 from __future__ import annotations
@@ -15,30 +21,26 @@ from uuid import UUID
 import jwt
 import pytest
 from httpx import AsyncClient
-from sqlalchemy import select, update
+from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.publico import limites
 from app.core.config import settings
 from app.core.seguridad import (
     COOKIE_INVITADO,
-    COOKIE_SOLICITUD,
     PaseSolicitud,
     emitir_token_solicitud,
     verificar_token_invitado,
 )
-from app.db.models import Mesa, MiembroSesion, Restaurante, SesionGrupal, SolicitudEntrada
+from app.db.models import Mesa, MiembroSesion, Restaurante
 from app.services import entrada
 from tests.entrada_pruebas import (
     autor_personal,
     cookies,
     escanear,
-    galleta,
-    poner_estado_miembro,
-    poner_estado_sesion,
-    solicitudes_de,
     valor_de,
 )
+from tests.fabricas import crear_solicitud
 from tests.invitado_pruebas import P
 from tests.invitado_pruebas import estado as leer_estado
 
@@ -74,11 +76,10 @@ async def luis(
     await entrada.cambiar_entrada(
         sesion, restaurante.id, sesion_id, True, autor_personal(datos["personal_id"])
     )
-    respuesta = await escanear(cliente, datos["codigo"], alias="Luis")
-    assert respuesta.status_code == 202
-    datos["cookie"] = valor_de(respuesta, COOKIE_SOLICITUD)
-    datos["respuesta"] = respuesta
-    [solicitud] = await solicitudes_de(sesion, datos["mesa_id"])
+    solicitud = await crear_solicitud(sesion, mesa.id, restaurante.id, sesion_id=sesion_id)
+    datos["cookie"] = emitir_token_solicitud(
+        PaseSolicitud(solicitud.id, mesa.id), solicitud.vence_en
+    )
     datos["solicitud_id"] = solicitud.id
     return datos
 
@@ -87,16 +88,7 @@ async def _leer(cliente: AsyncClient, cookie: str | None, **cabeceras: str) -> A
     return await cliente.get(f"{P}/solicitud", headers={**cookies(solicitud=cookie), **cabeceras})
 
 
-@pytest.mark.ac("AC-33.2")
 async def test_la_cookie_de_la_solicitud_solo_lleva_ids(luis: dict[str, Any]) -> None:
-    g = galleta(luis["respuesta"], COOKIE_SOLICITUD)
-    assert g is not None
-    atributos = g[COOKIE_SOLICITUD]
-    assert atributos["httponly"] and atributos["secure"]
-    assert atributos["samesite"].lower() == "lax"
-    assert atributos["path"] == "/api/v1/p"
-    # 10 min de la solicitud más el margen para recoger una aprobación tardía.
-    assert 1100 <= int(atributos["max-age"]) <= 1200
     carga = jwt.decode(
         luis["cookie"], settings.SECRET_KEY, algorithms=["HS256"], audience="carta:solicitud"
     )
@@ -105,7 +97,7 @@ async def test_la_cookie_de_la_solicitud_solo_lleva_ids(luis: dict[str, Any]) ->
     assert "Luis" not in luis["cookie"]
 
 
-@pytest.mark.ac("AC-33.2", "AC-33.4")
+@pytest.mark.ac("AC-33.3")
 async def test_pendiente_responde_con_etag_y_304(
     cliente: AsyncClient, luis: dict[str, Any]
 ) -> None:
@@ -161,44 +153,29 @@ async def test_rechazada_ve_el_mensaje_neutro_sin_cookie(
     respuesta = await _leer(cliente, luis["cookie"])
     assert respuesta.json()["estado"] == "rechazada"
     assert valor_de(respuesta, COOKIE_INVITADO) is None
-    # Volver a escanear tras el rechazo pide otra vez (otra solicitud, con el tope de 5).
-    otra = await escanear(cliente, luis["codigo"], solicitud=luis["cookie"])
-    assert otra.json()["error"]["codigo"] == "SOLICITUD_NECESARIA"
 
 
-@pytest.mark.ac("AC-33.4")
+@pytest.mark.ac("AC-33.3")
 async def test_a_los_diez_minutos_se_ve_vencida(
     cliente: AsyncClient, sesion: AsyncSession, luis: dict[str, Any]
 ) -> None:
     hace_once = datetime.now(UTC) - timedelta(minutes=11)
-    vieja = await entrada.entrar(sesion, luis["codigo"], alias="Memo", ahora=hace_once)
-    assert isinstance(vieja, entrada.Pendiente)
-    cookie = emitir_token_solicitud(vieja.pase, vieja.solicitud.vence_en)
+    vieja = await crear_solicitud(
+        sesion,
+        luis["mesa_id"],
+        luis["restaurante_id"],
+        sesion_id=luis["sesion_id"],
+        alias="Memo",
+        creada_en=hace_once,
+        vence_en=hace_once + timedelta(minutes=10),
+    )
+    cookie = emitir_token_solicitud(PaseSolicitud(vieja.id, luis["mesa_id"]), vieja.vence_en)
     respuesta = await _leer(cliente, cookie)
     assert respuesta.status_code == 200
     assert respuesta.json()["estado"] == "vencida"
 
 
-@pytest.mark.ac("AC-33.2")
-async def test_volver_a_escanear_dentro_de_los_diez_minutos_recupera_la_misma(
-    cliente: AsyncClient, sesion: AsyncSession, luis: dict[str, Any]
-) -> None:
-    otra_vez = await escanear(cliente, luis["codigo"], solicitud=luis["cookie"])
-    assert otra_vez.status_code == 202
-    assert otra_vez.json()["alias"] == "Luis"
-    assert len(await solicitudes_de(sesion, luis["mesa_id"])) == 1
-    # Tras aprobarla, volver a escanear con su cookie lo deja entrar como ese miembro.
-    aprobada = await entrada.aprobar(
-        sesion, luis["restaurante_id"], luis["solicitud_id"], autor_personal(luis["personal_id"])
-    )
-    miembro_id = aprobada.miembro_id
-    entra = await escanear(cliente, luis["codigo"], solicitud=luis["cookie"])
-    assert entra.status_code == 200
-    assert entra.json()["miembro"]["id"] == str(miembro_id)
-    assert entra.json()["miembro"]["alias"] == "Luis"
-
-
-@pytest.mark.ac("AC-33.2")
+@pytest.mark.ac("AC-33.3")
 async def test_sin_cookie_o_con_la_de_otra_solicitud_es_404(
     cliente: AsyncClient, luis: dict[str, Any]
 ) -> None:
@@ -214,13 +191,8 @@ async def test_sin_cookie_o_con_la_de_otra_solicitud_es_404(
     # El pase de invitado de Ana no es un pase de solicitud.
     assert (await _leer(cliente, luis["ana"])).status_code == 404
     assert (await _leer(cliente, luis["cookie"] + "x")).status_code == 404
-    # La cookie de la solicitud tampoco abre la mesa 8.
-    ocho = await escanear(cliente, luis["otra"], solicitud=luis["cookie"])
-    assert ocho.status_code == 200
-    assert ocho.json()["miembro"]["rol"] == "host"
 
 
-@pytest.mark.ac("AC-33.4")
 async def test_preguntar_cuenta_en_el_limite_de_tasa_del_comensal(
     cliente: AsyncClient, luis: dict[str, Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -232,92 +204,9 @@ async def test_preguntar_cuenta_en_el_limite_de_tasa_del_comensal(
     assert "retry-after" in tercera.headers
 
 
-@pytest.mark.ac("AC-34.1")
-async def test_una_solicitud_aprobada_no_salta_la_regla_de_una_mesa_a_la_vez(
-    cliente: AsyncClient, sesion: AsyncSession, luis: dict[str, Any]
-) -> None:
-    """Luis pidió la mesa 7 y, mientras esperaba, entró a la 8: con la aprobación no pasa a la 7
-    sin dejar la 8."""
-    en_ocho = valor_de(await escanear(cliente, luis["otra"]), COOKIE_INVITADO)
-    await entrada.aprobar(
-        sesion, luis["restaurante_id"], luis["solicitud_id"], autor_personal(luis["personal_id"])
-    )
-    respuesta = await escanear(cliente, luis["codigo"], invitado=en_ocho, solicitud=luis["cookie"])
-    assert respuesta.status_code == 409
-    assert respuesta.json()["error"]["codigo"] == "YA_EN_OTRA_MESA"
-    assert respuesta.json()["error"]["detalles"]["mesa_numero"] == 8
-
-
-@pytest.mark.ac("AC-34.1")
-async def test_con_el_pase_de_una_solicitud_aprobada_el_409_trae_el_codigo_pero_no_ofrece_acciones(
-    cliente: AsyncClient, sesion: AsyncSession, luis: dict[str, Any]
-) -> None:
-    """T-4.16, G5: Luis tiene aprobada la 7 sin canjear (no tiene `carta_invitado`) y escanea la
-    8. «Seguir en la mesa 7» canjea el pase al cargar; `salir` y llamar darían 401."""
-    await entrada.aprobar(
-        sesion, luis["restaurante_id"], luis["solicitud_id"], autor_personal(luis["personal_id"])
-    )
-    respuesta = await escanear(cliente, luis["otra"], solicitud=luis["cookie"])
-    assert respuesta.status_code == 409
-    detalles = respuesta.json()["error"]["detalles"]
-    assert detalles["mesa_numero"] == 7
-    assert detalles["codigo_mesa"] == luis["codigo"]
-    assert detalles["puede_cambiarse"] is False
-    assert detalles["puede_llamar"] is False
-
-
-@pytest.mark.ac("AC-34.1")
-async def test_si_el_miembro_de_la_aprobada_ya_salio_no_hay_409_ni_codigo(
-    cliente: AsyncClient, sesion: AsyncSession, luis: dict[str, Any]
-) -> None:
-    await entrada.aprobar(
-        sesion, luis["restaurante_id"], luis["solicitud_id"], autor_personal(luis["personal_id"])
-    )
-    miembro_id = await sesion.scalar(
-        select(SolicitudEntrada.miembro_id).where(SolicitudEntrada.id == luis["solicitud_id"])
-    )
-    assert miembro_id is not None
-    await poner_estado_miembro(sesion, miembro_id, "retirado")
-    respuesta = await escanear(cliente, luis["otra"], solicitud=luis["cookie"])
-    assert respuesta.status_code == 200
-    assert luis["codigo"] not in respuesta.text
-
-
 # ---------------------------------------------------------------------------
 # Ronda de revisión (C2, C7, C10)
 # ---------------------------------------------------------------------------
-
-
-@pytest.mark.ac("AC-33.2", "AC-34.1")
-async def test_la_cookie_de_una_solicitud_de_otra_mesa_no_se_recupera_al_escanear(
-    cliente: AsyncClient, sesion: AsyncSession, luis: dict[str, Any]
-) -> None:
-    """Luis pidió la mesa 7; con esa cookie escanea la 8 (libre, sin entrada cerrada): entra a
-    la 8 como persona nueva, no se crea nada en la 8 y la de la 7 queda vencida (A5)."""
-    otra = await escanear(cliente, luis["otra"], solicitud=luis["cookie"])
-    assert otra.status_code == 200
-    [de_la_siete] = await solicitudes_de(sesion, luis["mesa_id"])
-    assert de_la_siete.vence_en <= datetime.now(UTC)
-    assert await solicitudes_de(sesion, luis["otra_mesa_id"]) == []
-
-
-@pytest.mark.ac("AC-33.2", "AC-33.4")
-async def test_escanear_con_la_cookie_de_una_solicitud_vencida_no_la_resucita(
-    cliente: AsyncClient, sesion: AsyncSession, luis: dict[str, Any]
-) -> None:
-    await sesion.execute(
-        update(SolicitudEntrada)
-        .where(SolicitudEntrada.id == luis["solicitud_id"])
-        .values(
-            creada_en=datetime.now(UTC) - timedelta(minutes=11),
-            vence_en=datetime.now(UTC) - timedelta(minutes=1),
-        )
-    )
-    await sesion.commit()
-    otra = await escanear(cliente, luis["codigo"], solicitud=luis["cookie"])
-    # Sin alias no se crea otra: pide el nombre; la vencida no vuelve a ser la de Luis.
-    assert otra.status_code == 409
-    assert otra.json()["error"]["codigo"] == "SOLICITUD_NECESARIA"
 
 
 @pytest.mark.ac("AC-33.2")
@@ -334,104 +223,3 @@ async def test_con_la_mesa_o_el_restaurante_dados_de_baja_la_solicitud_es_404(
     await sesion.commit()
     r = await cliente.get(f"{P}/solicitud", headers=cookies(solicitud=luis["cookie"]))
     assert r.status_code == 404
-
-
-# ---------------------------------------------------------------------------
-# Micro-ronda del code-review (A3, AC-33.5): la solicitud sólo se recupera si hace falta
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.ac("AC-33.5")
-async def test_con_la_entrada_reabierta_volver_a_escanear_entra_directo(
-    cliente: AsyncClient, sesion: AsyncSession, luis: dict[str, Any]
-) -> None:
-    await entrada.cambiar_entrada(
-        sesion,
-        luis["restaurante_id"],
-        luis["sesion_id"],
-        False,
-        autor_personal(luis["personal_id"]),
-    )
-    otra_vez = await escanear(cliente, luis["codigo"], solicitud=luis["cookie"])
-    assert otra_vez.status_code == 200, otra_vez.json()
-    token = valor_de(otra_vez, COOKIE_INVITADO)
-    assert token and verificar_token_invitado(token).sesion_id == luis["sesion_id"]
-    [solicitud] = await solicitudes_de(sesion, luis["mesa_id"])
-    assert solicitud.estado == "pendiente" and solicitud.vence_en <= datetime.now(UTC)
-    assert (await entrada.pendientes(sesion, luis["restaurante_id"])) == []
-
-
-@pytest.mark.ac("AC-33.5")
-async def test_si_su_sesion_se_cerro_y_otra_abrio_con_la_entrada_abierta_entra_a_la_nueva(
-    cliente: AsyncClient, sesion: AsyncSession, luis: dict[str, Any]
-) -> None:
-    await sesion.execute(
-        update(SesionGrupal)
-        .where(SesionGrupal.id == luis["sesion_id"])
-        .values(estado="cerrada", fin=datetime.now(UTC))
-    )
-    await sesion.commit()
-    otro_grupo = await escanear(cliente, luis["codigo"])
-    nueva = verificar_token_invitado(valor_de(otro_grupo, COOKIE_INVITADO) or "").sesion_id
-    otra_vez = await escanear(cliente, luis["codigo"], solicitud=luis["cookie"])
-    assert otra_vez.status_code == 200, otra_vez.json()
-    token = valor_de(otra_vez, COOKIE_INVITADO)
-    assert token and verificar_token_invitado(token).sesion_id == nueva
-
-
-@pytest.mark.ac("AC-33.2")
-async def test_con_la_entrada_todavia_cerrada_recupera_la_misma_solicitud(
-    cliente: AsyncClient, sesion: AsyncSession, luis: dict[str, Any]
-) -> None:
-    otra_vez = await escanear(cliente, luis["codigo"], solicitud=luis["cookie"])
-    assert otra_vez.status_code == 202
-    [solicitud] = await solicitudes_de(sesion, luis["mesa_id"])
-    assert solicitud.id == luis["solicitud_id"] and solicitud.vence_en > datetime.now(UTC)
-
-
-# ---------------------------------------------------------------------------
-# Nano-ronda (B1, B2): la rama de «ya no hace falta» de A3
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.ac("AC-33.2", "AC-33.5")
-async def test_si_su_sesion_se_cerro_y_la_nueva_tiene_la_entrada_cerrada_pide_de_nuevo(
-    cliente: AsyncClient, sesion: AsyncSession, luis: dict[str, Any]
-) -> None:
-    """B1: S1 se cierra con la solicitud de Luis pendiente; abre S2 y cierra la entrada. Luis
-    vuelve a escanear: una solicitud **nueva** para S2; la de S1 ya no está pendiente."""
-    await sesion.execute(
-        update(SesionGrupal)
-        .where(SesionGrupal.id == luis["sesion_id"])
-        .values(estado="cerrada", fin=datetime.now(UTC))
-    )
-    await sesion.commit()
-    otro_grupo = await escanear(cliente, luis["codigo"])
-    s2 = verificar_token_invitado(valor_de(otro_grupo, COOKIE_INVITADO) or "").sesion_id
-    await entrada.cambiar_entrada(
-        sesion, luis["restaurante_id"], s2, True, autor_personal(luis["personal_id"])
-    )
-    otra_vez = await escanear(cliente, luis["codigo"], alias="Luis", solicitud=luis["cookie"])
-    assert otra_vez.status_code == 202, otra_vez.json()
-    solicitudes = {s.id: s for s in await solicitudes_de(sesion, luis["mesa_id"])}
-    vieja = solicitudes.pop(luis["solicitud_id"])
-    [nueva] = solicitudes.values()
-    assert nueva.sesion_id == s2 and nueva.estado == "pendiente"
-    assert vieja.vence_en <= datetime.now(UTC)
-
-
-@pytest.mark.ac("AC-29.5", "AC-33.5")
-async def test_con_la_cuenta_cerrada_su_solicitud_pendiente_deja_de_valer(
-    cliente: AsyncClient, sesion: AsyncSession, luis: dict[str, Any]
-) -> None:
-    """B2: con la solicitud pendiente y la entrada cerrada, la mesa pasa a «cuenta cerrada».
-    Luis vuelve a escanear: el mismo rechazo que un recién llegado y su solicitud ya no está
-    pendiente."""
-    await poner_estado_sesion(sesion, luis["sesion_id"], "cuenta_cerrada")
-    otra_vez = await escanear(cliente, luis["codigo"], solicitud=luis["cookie"])
-    assert otra_vez.status_code == 409
-    assert otra_vez.json()["error"]["codigo"] == "MESA_CERRANDO_CUENTA"
-    [solicitud] = await solicitudes_de(sesion, luis["mesa_id"])
-    assert solicitud.vence_en <= datetime.now(UTC)
-    g = await cliente.get(f"{P}/solicitud", headers=cookies(solicitud=luis["cookie"]))
-    assert g.json()["estado"] == "vencida"

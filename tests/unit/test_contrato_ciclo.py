@@ -445,6 +445,18 @@ def test_cada_cuerpo_de_la_fase_tiene_su_ejemplo_valido() -> None:
         TypeAdapter(modelo).validate_python(cuerpo)  # el cuerpo de la prueba es válido
 
 
+# La llave de la mesa (T-4.22, Spec 004): las rutas que nacen reales y el contrato que T-4.22
+# publica para T-4.23 (el 404 de una ruta inexistente hasta que T-4.23 las implemente y las saque
+# de aquí y de `CONTRATO_SPEC_004`).
+RUTAS_SPEC_004 = {("post", f"{P}/mesa/ver"), ("post", f"{P}/mesa/agregar")}
+CONTRATO_SPEC_004 = {
+    ("post", f"{P}/miembros/{{miembro_id}}/no-lo-conozco"),
+    ("post", f"{OP}/mesas/{{mesa_id}}/dar-entrada"),
+    ("post", f"{A}/restaurantes/{{rid}}/pedidos/mesas/{{mesa_id}}/dar-entrada"),
+    ("post", f"{A}/restaurantes/{{rid}}/pedidos/mesas/{{mesa_id}}/regresar"),
+}
+
+
 def test_toda_la_fase_3_esta_implementada_y_no_queda_ruta_de_contrato() -> None:
     """Ronda de la maestra de T-3.7, C9: con T-3.7 la lista de rutas de contrato quedó vacía.
     Antes, dos pruebas la recorrían (sin credencial 401; con credencial el 404 de una ruta que no
@@ -456,9 +468,15 @@ def test_toda_la_fase_3_esta_implementada_y_no_queda_ruta_de_contrato() -> None:
     from tests.integration.test_auth_admin import rutas_api
 
     assert RUTAS_DE_CONTRATO == []
-    assert contrato_publico.RUTAS == []
-    registradas = [ruta for ruta, api, _ in rutas_api() if str(api.name).startswith("contrato:")]
-    assert registradas == []
+    # Desde T-4.22 sólo queda el contrato de la Spec 004 para T-4.23 (`CONTRATO_SPEC_004`).
+    assert {(r.metodo, f"{P}{r.ruta}") for r in contrato_publico.RUTAS} <= CONTRATO_SPEC_004
+    registradas = {
+        (metodo.lower(), ruta)
+        for ruta, api, _ in rutas_api()
+        if str(api.name).startswith("contrato:")
+        for metodo in api.methods
+    }
+    assert registradas == CONTRATO_SPEC_004
 
 
 def _dependencias(dependant: Any) -> set[str]:
@@ -550,7 +568,12 @@ def test_el_contrato_de_la_fase_no_tiene_rutas_de_mas(openapi: dict[str, Any]) -
         if ruta.startswith(("/api/v1/p/", "/api/v1/op/", "/api/v1/admin/"))
         for metodo in operaciones
     }
-    esperadas = RUTAS_ANTERIORES | {(m, r) for m, r, _ in CONTRATO_FASE_3}
+    esperadas = (
+        RUTAS_ANTERIORES
+        | {(m, r) for m, r, _ in CONTRATO_FASE_3}
+        | RUTAS_SPEC_004
+        | CONTRATO_SPEC_004
+    )
     assert publicadas - esperadas == set(), "rutas de más"
     assert esperadas - publicadas == set(), "rutas que faltan"
 
@@ -688,3 +711,18 @@ def test_horario_cambios_rechaza_nulos_en_zona_y_ajuste_y_zonas_que_no_son_un_lu
             HorarioCambios.model_validate(malo)
     assert HorarioCambios.model_validate({"horario": None}).horario is None
     assert HorarioCambios.model_validate({"zona_horaria": "UTC"}).zona_horaria == "UTC"
+
+
+# T-4.22 (Spec 004): los cuerpos de la llave de la mesa, escritos a mano. Unirse nunca lleva el
+# precio (regla dura 4) ni nada del comensal (regla dura 10).
+CAMPOS_DE_ENTRADA_SPEC_004 = {
+    "VerMesa": {"codigo_mesa"},
+    "EntrarCuerpo": {"codigo_mesa", "cifras", "llave", "minutos_menu", "orden"},
+    "ItemArmado": {"platillo_id", "cantidad", "notas"},
+    "DarEntrada": {"sesion_id", "cupo"},
+}
+
+
+def test_los_cuerpos_de_la_llave_de_la_mesa_son_los_esperados(openapi: dict[str, Any]) -> None:
+    for nombre, campos in CAMPOS_DE_ENTRADA_SPEC_004.items():
+        assert set(_esquemas(openapi)[nombre]["properties"]) == campos, nombre

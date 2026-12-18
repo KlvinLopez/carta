@@ -26,6 +26,7 @@
 | Soporte | `clave_idempotencia` | **Nueva** | §2.3 |
 | Ciclo de la mesa | solicitudes de entrada, marcas de tiempo, ajustes por restaurante, permisos por rol, reparto del cargo y registro de movimientos | **Nuevas (Fase 3, T-3.0)** | §2.4 |
 | Aparatos del personal | `aparato_personal`, `codigo_aparato` | **Nuevas (Fase 3, T-3.27, `0007`)** | §2.5 |
+| La llave de la mesa | `llave_mesa`, `entrada_por_red`; columnas nuevas en `restaurante`, `mesa`, `miembro_sesion` y `aparato_personal` | **Nuevas (Fase 4, T-4.22, `0012`)** | §2.6 |
 | Analítica | `evento_analitica` | Agosto | tipos de evento de [01 §7](01_Alcance_v1.md) |
 
 **No se crean en la v1:** `modelo_3d`, `trabajo_modelo_3d` (3D, v2), `dispositivo_restaurante` del TDD de agosto (lo sustituyen el PIN y, desde la Spec 003, `aparato_personal`, §2.5), `ad_restaurante`, `escaneo`, `vista_platillo` (sustituidas por `evento_analitica`).
@@ -226,6 +227,58 @@ CREATE TABLE codigo_aparato (              -- el código de un solo uso de un ap
 
 Índices en toda FK (`idx_aparato_restaurante`, `idx_aparato_ultima_persona`, `idx_codigo_aparato_{restaurante,anterior,aparato}`), `idx_codigo_aparato_purga (vence_en)` y `idx_codigo_aparato_pendiente (restaurante_id, codigo_hash) WHERE aprobado_en IS NULL`. INV-10 por FK compuestas, y `restaurante_id` inmutable en las dos tablas (`fn_restaurante_id_inmutable`, la de `0002`). **Avisos:** `aparato_personal` es tabla observada (canal del restaurante) sólo por `activo` (`tr_aviso_aparato_personal`, `AFTER DELETE OR UPDATE OF activo`, rama añadida a `fn_avisar_cambio`): la baja corta la línea del personal en el siguiente aviso (AC-41.5); el último uso y quién entró no avisan, y el vencimiento por tiempo lo ve el latido, que relee de la base. `codigo_aparato` es excepción (no la lee ninguna línea).
 
+### 2.6 Fase 4: la llave de la mesa (Spec 004, ADR-021)
+
+**Hecho en T-4.22** con `migrations/versions/0012_la_llave_de_la_mesa.py`, sólo de expansión (dos tablas nuevas y columnas nulas o con valor por omisión constante; ningún CHECK de `0003` ni tipo enumerado ampliado y ningún estado nuevo de sesión ni de miembro: `deploy/rollback/v0.1.0.sql` no cambia). El QR impreso sólo enseña el menú: escanear no escribe nada (AC-42.1). A la mesa se entra con una llave que enseña alguien de la sala.
+
+```sql
+CREATE TABLE llave_mesa (                  -- un QR y seis cifras que meten a UNA mesa (AC-42.4, AC-42.5)
+    id                 UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    restaurante_id     UUID NOT NULL REFERENCES restaurante(id) ON DELETE CASCADE,
+    mesa_id            UUID NOT NULL,       -- FK compuesta (mesa_id, restaurante_id) ON DELETE CASCADE
+    sesion_id          UUID,                -- la sesión a la que mete; nula con la mesa libre: la fija quien entra primero
+    dada_por           VARCHAR(10) NOT NULL,-- personal · operador (el dueño) · comensal
+    personal_id        UUID,                -- FK compuesta, SET NULL (personal_id)
+    usuario_id         UUID REFERENCES usuario(id) ON DELETE SET NULL,
+    miembro_id         UUID,                -- FK compuesta (miembro_id, sesion_id), SET NULL (miembro_id)
+    aparato_id         UUID,                -- el aparato autorizado desde el que la dio la persona (Spec 003)
+    cupo               SMALLINT NOT NULL,   -- 1..12: los lugares de la mesa (personal) o 1 (comensal)
+    entradas_cifras    SMALLINT NOT NULL DEFAULT 0,  -- quién no: sólo cuántos y por qué vía (AC-42.23)
+    entradas_qr        SMALLINT NOT NULL DEFAULT 0,
+    intentos           SMALLINT NOT NULL DEFAULT 0,  -- cifras equivocadas tecleadas en su mesa mientras vale
+    cifras_apagadas_en TIMESTAMPTZ,         -- a los 5 intentos [supuesto] las cifras dejan de valer; el QR no (AC-42.8)
+    cifras_hash        VARCHAR(64) NOT NULL,-- HMAC-SHA256(SECRET_KEY, mesa + cifras); nunca las cifras (AC-42.11)
+    token_hash         VARCHAR(64) NOT NULL UNIQUE,  -- SHA-256 del secreto del QR (256 bits); nunca el secreto
+    creada_en          TIMESTAMPTZ NOT NULL,-- hora de la base (`clock_timestamp()`), como el sello del personal
+    vence_en           TIMESTAMPTZ NOT NULL,-- 3 min del personal, 2 min del comensal [supuestos]
+    sustituida_en      TIMESTAMPTZ          -- dar otra la sustituye (lectura 2 de la Spec 004)
+);
+CREATE UNIQUE INDEX uq_llave_mesa_del_personal ON llave_mesa (mesa_id)
+    WHERE sustituida_en IS NULL AND dada_por <> 'comensal';   -- una del personal por mesa
+CREATE UNIQUE INDEX uq_llave_mesa_del_comensal ON llave_mesa (miembro_id)
+    WHERE sustituida_en IS NULL AND dada_por = 'comensal';    -- una por comensal
+
+CREATE TABLE entrada_por_red (             -- AC-42.25: sólo números, por restaurante y día de su zona
+    restaurante_id UUID NOT NULL REFERENCES restaurante(id) ON DELETE CASCADE,
+    dia            DATE NOT NULL,
+    unidos         INTEGER NOT NULL DEFAULT 0,      -- personas que se unieron a una mesa
+    desde_el_local INTEGER NOT NULL DEFAULT 0,      -- de ellas, desde la red pública de un aparato autorizado
+    PRIMARY KEY (restaurante_id, dia)
+);
+
+ALTER TABLE restaurante ADD COLUMN variante_entrada VARCHAR(10) NOT NULL DEFAULT 'segura';  -- segura · comoda (AC-42.14)
+ALTER TABLE mesa ADD COLUMN marcada_en TIMESTAMPTZ;                 -- «No había nadie» (AC-42.20; la escribe T-4.23)
+ALTER TABLE mesa ADD COLUMN marcada_por_personal_id UUID;           -- FK compuesta, SET NULL (…)
+ALTER TABLE mesa ADD COLUMN marcada_por_usuario_id UUID REFERENCES usuario(id) ON DELETE SET NULL;
+ALTER TABLE miembro_sesion ADD COLUMN via_entrada VARCHAR(10);      -- cifras · qr · ventana (la de la variante cómoda)
+ALTER TABLE miembro_sesion ADD COLUMN minutos_menu SMALLINT;        -- sólo de quien abre la mesa, [0, 120] (AC-42.24)
+ALTER TABLE aparato_personal ADD COLUMN red_hash VARCHAR(64);       -- analitica.hash_ip de su red, con la sal del día
+```
+
+CHECK con nombre: `ck_llave_mesa_dada_por`, `ck_llave_mesa_dador` (una sola columna de autor y la que corresponde a `dada_por`; la del comensal con su sesión), `ck_llave_mesa_cupo` (`entradas_cifras + entradas_qr <= cupo`), `ck_llave_mesa_intentos`, `ck_llave_mesa_hashes`, `ck_llave_mesa_horas`, `ck_entrada_por_red_conteo`, `ck_restaurante_variante_entrada`, `ck_mesa_marcada` (a lo más un autor y nunca sin hora), `ck_miembro_sesion_via_entrada`, `ck_miembro_sesion_minutos_menu` y `ck_aparato_red_hash`. Índice en toda FK (`idx_llave_mesa_{restaurante,mesa,sesion,personal,usuario,miembro,aparato}`, `idx_mesa_marcada_por_{personal,usuario}`). INV-10 por FK compuestas y `restaurante_id` inmutable en `llave_mesa` (`tr_llave_mesa_restaurante_inmutable`). Los minutos y la vía van en el miembro y no en `sesion_grupal`, cuyo `tr_aviso_sesion_grupal` vigila una lista cerrada de columnas.
+
+**Quién da la llave se vuelve a comprobar al usarla:** la persona sigue activa, su sello de revocación (`sesiones_desde`) no es posterior a la llave y su aparato sigue autorizado; el dueño sigue siendo propietario; el comensal sigue en la mesa. **Avisos:** las dos tablas son excepción (no las lee ninguna línea; unirse crea un miembro, que sí avisa); `red_hash` no avisa (el disparador de `aparato_personal` sólo vigila `activo`). **Red del local (AC-42.25, lectura 10):** el aparato guarda la huella de su red con la sal del día al renovar su último uso (como mucho cada 5 min); al unirse alguien, su huella se compara con las de los aparatos vigentes del restaurante y sólo se suma al conteo. Sin la cabecera del borde todo cae en el cubo `DIRECTO`, que nunca cuenta como red del local.
+
 ## 3. Alteraciones a tablas existentes
 
 ```sql
@@ -412,6 +465,8 @@ Una inyección SQL con `carta_app` puede leer o alterar filas, pero no borrar el
 | `solicitud_entrada` | 24 h después de vencer su plazo (`vence_en`; las resueltas antes esperan, como mucho, los 10 min de vigencia de más) [supuesto: igual que `clave_idempotencia`; el alias de quien pidió entrar no tiene por qué durar más] | purga periódica sobre `idx_solicitud_purga`; la pone T-3.10, que es quien crea solicitudes. Las de «fuera de horario» no tienen sesión y no las alcanza la purga de sesiones |
 | `codigo_aparato` (T-3.27) | 1 día después de vencer su plazo de 10 min [supuesto: es una espera, no historial; un día deja ver en la base un abuso reciente] | purga en lotes de `TrabajoPeriodico` (`aparatos.purgar_codigos`) sobre `idx_codigo_aparato_purga` |
 | `aparato_personal` (T-3.27) | sin purga: la baja y el vencimiento conservan el registro (regla dura 9, AC-41.5) | — |
+| `llave_mesa` (T-4.22) | sin purga mientras dure el piloto: son sus medidas D1 y D4 (AC-42.23) y no llevan nada del comensal; los hashes no sirven después de vencer [supuesto: se decide con el piloto, datos por conseguir] | — |
+| `entrada_por_red` (T-4.22) | sin purga: una fila de números por restaurante y día | — |
 | fotos originales | vida del platillo + 6 meses | borrado |
 | respaldos | 30 días | ciclo de vida del bucket |
 

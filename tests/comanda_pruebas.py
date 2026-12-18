@@ -22,6 +22,7 @@ from app.services import orden
 from app.services import sesion as servicio_sesion
 from tests.fabricas import codigo_de_mesa
 from tests.invitado_pruebas import P, con_token, entrar
+from tests.llave_pruebas import entrar_con_llave
 
 
 async def comensales(cliente: AsyncClient, codigo: str, cuantos: int) -> list[str]:
@@ -94,7 +95,7 @@ class MesaReal:
 
     async def comensal(self) -> Invitado:
         async with self.fabrica() as s:
-            return (await servicio_sesion.entrar(s, self.mesa.codigo_publico)).invitado
+            return (await entrar_con_llave(s, self.mesa.codigo_publico)).invitado
 
     async def agregar(self, invitado: Invitado) -> None:
         async with self.fabrica() as s:

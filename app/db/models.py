@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import enum
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 
@@ -25,6 +25,7 @@ from sqlalchemy import (
     BigInteger,
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
     Enum,
     ForeignKey,
@@ -142,6 +143,11 @@ PASOS_CICLO = (
 )
 TIPOS_MOVIMIENTO = ("pasar_cuenta", "flotante")
 FUERA_DE_HORARIO = ("pedir_aprobacion", "rechazar")
+# La llave de la mesa (T-4.22, Spec 004, `0012`).
+VARIANTES_ENTRADA = ("segura", "comoda")  # AC-42.13, AC-42.14: `segura` por omisión
+VIAS_ENTRADA = ("cifras", "qr", "ventana")  # `ventana`: «Unirme» en la variante cómoda
+DADORES_LLAVE = ("personal", "operador", "comensal")
+CUPO_MAXIMO_LLAVE = 12  # como `ck_ajuste_max_comensales`
 # Spec 001 §5, fija en la v1 (AC-36.7): permiso → (mesero, capitán). El dueño puede todo y no
 # tiene filas (AC-36.6). La migración 0004 y `tr_restaurante_siembra` siembran estos valores.
 PERMISOS_POR_ROL: dict[str, tuple[bool, bool]] = {
@@ -279,6 +285,10 @@ class Restaurante(Base):
     fuera_de_horario: Mapped[str] = mapped_column(
         String(20), nullable=False, default="pedir_aprobacion", server_default="pedir_aprobacion"
     )
+    # Cómo se entra a una mesa (T-4.22, AC-42.13, AC-42.14, `0012`).
+    variante_entrada: Mapped[str] = mapped_column(
+        String(10), nullable=False, default="segura", server_default="segura"
+    )
     activo: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=True, server_default=text("true")
     )
@@ -302,6 +312,10 @@ class Restaurante(Base):
         CheckConstraint(
             f"fuera_de_horario IN ({_lista_sql(FUERA_DE_HORARIO)})",
             name="ck_restaurante_fuera_de_horario",
+        ),
+        CheckConstraint(
+            f"variante_entrada IN ({_lista_sql(VARIANTES_ENTRADA)})",
+            name="ck_restaurante_variante_entrada",
         ),
         CheckConstraint("jsonb_typeof(horarios) = 'object'", name="ck_restaurante_horarios_objeto"),
         Index("idx_restaurante_activo", "activo", postgresql_where=text("activo")),
@@ -477,6 +491,13 @@ class Mesa(Base):
     activa: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=True, server_default=text("true")
     )
+    # «No había nadie» al liberar (AC-42.20, `0012`): la marca con quién y cuándo, hasta que el
+    # dueño la regresa. La escribe T-4.23; la lee la ventana de la variante cómoda (AC-42.13).
+    marcada_en: Mapped[datetime | None] = _marca_tiempo(nullable=True)
+    marcada_por_personal_id: Mapped[uuid.UUID | None] = _uuid_nulo()
+    marcada_por_usuario_id: Mapped[uuid.UUID | None] = _fk_uuid(
+        "usuario.id", ondelete="SET NULL", nullable=True
+    )
 
     restaurante: Mapped[Restaurante] = relationship(back_populates="mesas")
     sesiones: Mapped[list[SesionGrupal]] = relationship(
@@ -487,6 +508,15 @@ class Mesa(Base):
         _unico_con(),
         CheckConstraint("length(codigo_publico) >= 22", name="ck_codigo_largo"),
         CheckConstraint("capacidad > 0", name="ck_mesa_capacidad"),
+        _fk_compuesta("marcada_por_personal_id", "personal_restaurante", ondelete="SET NULL"),
+        CheckConstraint(
+            "num_nonnulls(marcada_por_personal_id, marcada_por_usuario_id) <= 1 "
+            "AND (marcada_en IS NOT NULL "
+            "OR num_nonnulls(marcada_por_personal_id, marcada_por_usuario_id) = 0)",
+            name="ck_mesa_marcada",
+        ),
+        Index("idx_mesa_marcada_por_personal", "marcada_por_personal_id"),
+        Index("idx_mesa_marcada_por_usuario", "marcada_por_usuario_id"),
         # Regla dura 9: el número sólo es único entre las mesas activas.
         Index(
             "uq_mesa_activa_por_numero",
@@ -632,6 +662,10 @@ class MiembroSesion(Base):
         "usuario.id", ondelete="SET NULL", nullable=True
     )
     retirado_en: Mapped[datetime | None] = _marca_tiempo(nullable=True)
+    # La llave de la mesa (T-4.22, `0012`): por qué vía se unió (AC-42.23) y, sólo de quien
+    # abrió la mesa, los minutos que su teléfono dice que miró el menú (AC-42.24).
+    via_entrada: Mapped[str | None] = mapped_column(String(10))
+    minutos_menu: Mapped[int | None] = mapped_column(SmallInteger)
 
     sesion: Mapped[SesionGrupal] = relationship(back_populates="miembros")
     ordenes: Mapped[list[OrdenPersonal]] = relationship(
@@ -667,6 +701,14 @@ class MiembroSesion(Base):
         CheckConstraint(
             "color_avatar IS NULL OR color_avatar ~ '^#[0-9A-Fa-f]{6}$'",
             name="ck_miembro_sesion_color",
+        ),
+        CheckConstraint(
+            f"via_entrada IS NULL OR via_entrada IN ({_lista_sql(VIAS_ENTRADA)})",
+            name="ck_miembro_sesion_via_entrada",
+        ),
+        CheckConstraint(
+            "minutos_menu IS NULL OR minutos_menu BETWEEN 0 AND 120",
+            name="ck_miembro_sesion_minutos_menu",
         ),
         Index("idx_miembro_sesion", "sesion_id"),
         Index("idx_miembro_usuario", "usuario_id"),
@@ -1343,10 +1385,16 @@ class AparatoPersonal(Base):
     )
     baja_en: Mapped[datetime | None] = _marca_tiempo(nullable=True)
     motivo_baja: Mapped[str | None] = mapped_column(String(20))
+    # La red desde la que se usó por última vez, con la sal del día (`analitica.hash_ip`), nunca
+    # la dirección (T-4.22, AC-42.25, `0012`).
+    red_hash: Mapped[str | None] = mapped_column(String(64))
 
     __table_args__ = (
         _unico_con(),
         _fk_compuesta("ultima_persona_id", "personal_restaurante", ondelete="SET NULL"),
+        CheckConstraint(
+            "red_hash IS NULL OR red_hash ~ '^[0-9a-f]{64}$'", name="ck_aparato_red_hash"
+        ),
         CheckConstraint("length(btrim(nombre)) > 0", name="ck_aparato_nombre"),
         CheckConstraint("secreto_hash ~ '^[0-9a-f]{64}$'", name="ck_aparato_secreto_hash"),
         CheckConstraint(
@@ -1403,5 +1451,127 @@ class CodigoAparato(Base):
             "restaurante_id",
             "codigo_hash",
             postgresql_where=text("aprobado_en IS NULL"),
+        ),
+    )
+
+
+# ---------------------------------------------------------------------------
+# La llave de la mesa (T-4.22, Spec 004, ADR-021, migración 0012)
+# ---------------------------------------------------------------------------
+
+
+class LlaveMesa(Base):
+    """Un QR y seis cifras que meten a una mesa unos minutos y para un cupo (AC-42.4, AC-42.5).
+    Nunca en claro (AC-42.11): el HMAC de las cifras con la mesa y el SHA-256 del secreto del QR.
+    Vigente = sin `sustituida_en`, antes de `vence_en` y con cupo; las cifras, además, sin
+    `cifras_apagadas_en` (AC-42.8)."""
+
+    __tablename__ = "llave_mesa"
+
+    id: Mapped[uuid.UUID] = _id_uuid()
+    restaurante_id: Mapped[uuid.UUID] = _fk_uuid("restaurante.id", ondelete="CASCADE")
+    mesa_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    # Nula mientras la mesa estaba libre: la fija la primera persona que entra con ella.
+    sesion_id: Mapped[uuid.UUID | None] = _uuid_nulo()
+    dada_por: Mapped[str] = mapped_column(String(10), nullable=False)
+    personal_id: Mapped[uuid.UUID | None] = _uuid_nulo()
+    usuario_id: Mapped[uuid.UUID | None] = _fk_uuid(
+        "usuario.id", ondelete="SET NULL", nullable=True
+    )
+    miembro_id: Mapped[uuid.UUID | None] = _uuid_nulo()
+    aparato_id: Mapped[uuid.UUID | None] = _uuid_nulo()
+    cupo: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    entradas_cifras: Mapped[int] = mapped_column(
+        SmallInteger, nullable=False, default=0, server_default="0"
+    )
+    entradas_qr: Mapped[int] = mapped_column(
+        SmallInteger, nullable=False, default=0, server_default="0"
+    )
+    intentos: Mapped[int] = mapped_column(
+        SmallInteger, nullable=False, default=0, server_default="0"
+    )
+    cifras_apagadas_en: Mapped[datetime | None] = _marca_tiempo(nullable=True)
+    cifras_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    token_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    creada_en: Mapped[datetime] = _marca_tiempo()
+    vence_en: Mapped[datetime] = _marca_tiempo()
+    sustituida_en: Mapped[datetime | None] = _marca_tiempo(nullable=True)
+
+    __table_args__ = (
+        _fk_compuesta("mesa_id", "mesa", ondelete="CASCADE"),
+        _fk_compuesta("sesion_id", "sesion_grupal", ondelete="CASCADE"),
+        _fk_compuesta("personal_id", "personal_restaurante", ondelete="SET NULL"),
+        _fk_compuesta("aparato_id", "aparato_personal", ondelete="SET NULL"),
+        _fk_compuesta("miembro_id", "miembro_sesion", ondelete="SET NULL", clave="sesion_id"),
+        CheckConstraint(
+            f"dada_por IN ({_lista_sql(DADORES_LLAVE)})", name="ck_llave_mesa_dada_por"
+        ),
+        CheckConstraint(
+            "num_nonnulls(personal_id, usuario_id, miembro_id) <= 1 "
+            "AND (personal_id IS NULL OR dada_por = 'personal') "
+            "AND (aparato_id IS NULL OR dada_por = 'personal') "
+            "AND (usuario_id IS NULL OR dada_por = 'operador') "
+            "AND (miembro_id IS NULL OR dada_por = 'comensal') "
+            "AND (dada_por <> 'comensal' OR sesion_id IS NOT NULL)",
+            name="ck_llave_mesa_dador",
+        ),
+        CheckConstraint(
+            f"cupo BETWEEN 1 AND {CUPO_MAXIMO_LLAVE} AND entradas_cifras >= 0 "
+            "AND entradas_qr >= 0 AND entradas_cifras + entradas_qr <= cupo",
+            name="ck_llave_mesa_cupo",
+        ),
+        CheckConstraint("intentos >= 0", name="ck_llave_mesa_intentos"),
+        CheckConstraint(
+            "cifras_hash ~ '^[0-9a-f]{64}$' AND token_hash ~ '^[0-9a-f]{64}$'",
+            name="ck_llave_mesa_hashes",
+        ),
+        CheckConstraint(
+            "vence_en > creada_en AND (sustituida_en IS NULL OR sustituida_en >= creada_en) "
+            "AND (cifras_apagadas_en IS NULL OR cifras_apagadas_en >= creada_en)",
+            name="ck_llave_mesa_horas",
+        ),
+        Index("idx_llave_mesa_restaurante", "restaurante_id"),
+        Index("idx_llave_mesa_mesa", "mesa_id"),
+        Index("idx_llave_mesa_sesion", "sesion_id"),
+        Index("idx_llave_mesa_personal", "personal_id"),
+        Index("idx_llave_mesa_usuario", "usuario_id"),
+        Index("idx_llave_mesa_miembro", "miembro_id"),
+        Index("idx_llave_mesa_aparato", "aparato_id"),
+        # Lectura 2 de la Spec 004: una vigente del personal por mesa y una por comensal.
+        Index(
+            "uq_llave_mesa_del_personal",
+            "mesa_id",
+            unique=True,
+            postgresql_where=text("sustituida_en IS NULL AND dada_por <> 'comensal'"),
+        ),
+        Index(
+            "uq_llave_mesa_del_comensal",
+            "miembro_id",
+            unique=True,
+            postgresql_where=text("sustituida_en IS NULL AND dada_por = 'comensal'"),
+        ),
+    )
+
+
+class EntradaPorRed(Base):
+    """Por restaurante y día (de su zona): cuántas personas se unieron a una mesa y cuántas
+    desde la red pública de alguno de sus aparatos autorizados (AC-42.25). Sólo números."""
+
+    __tablename__ = "entrada_por_red"
+
+    restaurante_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("restaurante.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    dia: Mapped[date] = mapped_column(Date, primary_key=True)
+    unidos: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    desde_el_local: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
+
+    __table_args__ = (
+        CheckConstraint(
+            "desde_el_local >= 0 AND unidos >= desde_el_local", name="ck_entrada_por_red_conteo"
         ),
     )

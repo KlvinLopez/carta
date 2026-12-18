@@ -32,8 +32,8 @@ from sqlalchemy.pool import NullPool
 
 from app.core.seguridad import Invitado
 from app.services import orden
-from app.services import sesion as servicio_sesion
 from tests.bd_pruebas import RAIZ, alembic, base_desechable
+from tests.llave_pruebas import entrar_con_llave
 
 ARCHIVO_SQL = RAIZ / "deploy" / "rollback" / "v0.1.0.sql"
 ETIQUETA = "v0.1.0"
@@ -519,10 +519,10 @@ async def test_el_codigo_de_hoy_reanuda_la_mesa_despues_del_paso_previo(url_bd: 
                 sesion_id=e.ids["sesion_A"],
                 restaurante_id=e.ids["restaurante"],
             )
-            vuelve = await servicio_sesion.entrar(sesion, e.codigos["A"], ana)
+            vuelve = await entrar_con_llave(sesion, e.codigos["A"], ana)
             assert (vuelve.sesion.id, vuelve.miembro.id) == (e.ids["sesion_A"], e.ids["ana"])
         async with AsyncSession(e.motor, expire_on_commit=False) as sesion:
-            nuevo = await servicio_sesion.entrar(sesion, e.codigos["A"])
+            nuevo = await entrar_con_llave(sesion, e.codigos["A"])
             assert nuevo.sesion.id == e.ids["sesion_A"]
             assert nuevo.miembro.id not in {e.ids[n] for n in ("ana", "beto", "caro", "dani")}
             e.ids["nuevo"] = nuevo.miembro.id
@@ -554,7 +554,7 @@ async def test_el_codigo_de_hoy_reanuda_la_mesa_despues_del_paso_previo(url_bd: 
         assert comanda is not None
         # La mesa B, pagada y ya cerrada por el paso previo: quien escanea abre una mesa nueva.
         async with AsyncSession(e.motor, expire_on_commit=False) as sesion:
-            otra = await servicio_sesion.entrar(sesion, e.codigos["B"])
+            otra = await entrar_con_llave(sesion, e.codigos["B"])
             assert otra.sesion.id != e.ids["sesion_B"]
 
 
