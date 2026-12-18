@@ -300,7 +300,7 @@ Es una migración sólo de expansión. Si nace un estado nuevo de sesión o de m
 - **T-4.26 — Retiro de lo que se encendía desde fuera** (A14 y A15).
   - Carriles D, E y H. Depende de: T-4.22 a T-4.25. Modelo: Sonnet.
   - Alcance: las solicitudes de entrada, la espera de la mesa por limpiar (cookie `carta_espera`) y el ajuste «fuera de horario» del panel. Las filas guardadas se quedan (regla dura 9).
-  - Criterios que retira: AC-29.13 a AC-29.15, la solicitud de AC-30.9, AC-33.2 a AC-33.5, AC-33.8, AC-33.10, AC-33.11 y AC-38.3, y el ajuste de AC-38.2 y AC-38.7.
+  - Criterios que retira: AC-33.3, AC-33.8, AC-33.10 y AC-33.11, y el ajuste de AC-38.2 y AC-38.7. AC-29.13 a AC-29.15, AC-33.2, AC-33.4, AC-33.5 y AC-38.3 los marca ELIMINADO T-4.22, que es la que los apaga, y AC-30.9 y AC-33.9 los reescribe a su sentido nuevo (corrección de la maestra del 18 de diciembre de 2026, 04 §11).
   - Verificar: la suite completa y `scripts/probar_contrato.py`.
 
 **Piloto (documentos de la maestra):**
