@@ -1,6 +1,6 @@
 # ADR-021 — El QR de la mesa enseña el menú; a la mesa se entra con una llave que da alguien de la sala
 
-**Estado:** propuesta (la acepta Calvin al aprobar la Spec 004) · **Fecha:** 2026-12-18 · **Enmienda:** [ADR-017](ADR-017-el-personal-lleva-el-ciclo.md), punto 1 («la mesa se abre con el primer escaneo»), la alternativa descartada «QR que rota o código corto por sesión» y, si la tarjeta A14 queda como se recomienda, el punto 6 (la solicitud de entrada) · **Especificación:** [`docs/specs/004-la-llave-de-la-mesa/spec.md`](../../specs/004-la-llave-de-la-mesa/spec.md) (US-42) · **Decisiones:** A11, A12 y A13 del registro (`docs/plan/decisiones/registro.json`), contestadas por Calvin el 18 de diciembre de 2026 · **Insumo:** `docs/research/2026-12-18-entrada-segura-por-qr.md`
+**Estado:** propuesta (la acepta Calvin al aprobar la Spec 004) · **Fecha:** 2026-12-18 · **Enmienda:** [ADR-017](ADR-017-el-personal-lleva-el-ciclo.md), punto 1 («la mesa se abre con el primer escaneo»), la alternativa descartada «QR que rota o código corto por sesión» y, por la tarjeta A14, el punto 6 (la solicitud de entrada) · **Especificación:** [`docs/specs/004-la-llave-de-la-mesa/spec.md`](../../specs/004-la-llave-de-la-mesa/spec.md) (US-42) · **Decisiones:** A11 a A15 del registro (`docs/plan/decisiones/registro.json`), contestadas por Calvin el 18 de diciembre de 2026 · **Insumo:** `docs/research/2026-12-18-entrada-segura-por-qr.md`
 
 ## Contexto
 
@@ -21,7 +21,7 @@ Calvin eligió el diseño del informe: «el mesero da la entrada» (A11), sin ca
    - Cinco códigos equivocados apagan las cifras de una llave, nunca su QR.
    - La llave no se guarda en claro en ningún sitio.
    - Los plazos y los intentos son supuestos que fija el piloto (AC-42.4 a AC-42.11).
-3. **Nada que llegue de fuera llega a una persona** (AC-42.12). Un escaneo, un código equivocado o un tope alcanzado no crean avisos ni solicitudes, ni bloquean a nadie. Pendiente de la tarjeta A14: si queda como se recomienda, *sustituye el punto 6 del ADR-017*. La entrada cerrada, las 2 h en rojo, el tope por red y el horario dejan de producir solicitudes, y piden la llave.
+3. **Nada que llegue de fuera llega a una persona** (AC-42.12). Un escaneo, un código equivocado o un tope alcanzado no crean avisos ni solicitudes, ni bloquean a nadie. Por la tarjeta A14 (18 de diciembre de 2026), *sustituye el punto 6 del ADR-017*: la entrada cerrada, las 2 h en rojo, el tope por red y el horario dejan de producir solicitudes, y piden la llave. Fuera de horario vale la llave, y el ajuste «fuera de horario» sale del panel (tarjeta A15, AC-42.26).
 4. **Dos variantes con el mismo mecanismo, como ajuste del restaurante.** La segura va por omisión y sólo la llave mete a alguien. En la cómoda se entra con sólo tocar «Unirme» mientras la mesa es nueva (20 min o la primera comanda atendida, si no está marcada, con la entrada abierta, en horario y bajo el tope por red); después, con la llave (AC-42.13, 42.14). El piloto alterna días entre las dos y decide cuál queda por omisión con D2 y D3 del informe.
 5. **La mesa se ve a sí misma.**
    - Cuando alguien entra, los demás ven «Entró <alias>», con «No lo conozco».
@@ -64,7 +64,7 @@ Calvin eligió el diseño del informe: «el mesero da la entrada» (A11), sin ca
 - En la variante segura, la primera ronda espera a que pase el mesero (supuesto del ataque operativo: 4 min de mediana y 10 en hora pico). Armar la orden mientras tanto quita casi toda esa espera.
 - El mesero da unos 3 toques y 20 s por sentada [supuesto].
 - Cinco tareas más antes del piloto (Spec 004 §9).
-- Si A14 queda como se recomienda, una parte de lo construido en la Fase 3 y en T-4.13, T-4.14 y T-4.18 se retira (T-4.26): las solicitudes de entrada, la espera de la mesa por limpiar y, según A15, el ajuste «fuera de horario».
+- Una parte de lo construido en la Fase 3 y en T-4.13, T-4.14 y T-4.18 se retira (T-4.26, tarjetas A14 y A15): las solicitudes de entrada, la espera de la mesa por limpiar y el ajuste «fuera de horario».
 
 **Lo que no cierra** (Spec 004 §6):
 - el que está dentro y ve la pantalla del mesero;

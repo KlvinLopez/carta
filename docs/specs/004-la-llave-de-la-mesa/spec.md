@@ -1,6 +1,6 @@
 # Spec 004 — La llave de la mesa
 
-**Fecha:** 2026-12-18 · **Estado:** borrador (la aprueba Calvin al fusionar su PR) · **Pedida por:** Calvin (tarjetas A11, A12 y A13 del registro de decisiones, contestadas el 18 de diciembre de 2026) · **Historia:** US-42 (nueva) · **Enmienda:** la [Spec 001](../001-ciclo-de-la-mesa/spec.md) (AC-29.1, AC-29.5, AC-29.13 a AC-29.15, AC-30.5, AC-30.9, AC-31.1, US-33, AC-34.1, AC-38.2 y AC-38.3) · **ADR:** [ADR-021](../../mvp/adr/ADR-021-la-llave-de-la-mesa.md), que enmienda el ADR-017 · **Insumo:** `docs/research/2026-12-18-entrada-segura-por-qr.md` (diseños, ataques y medidas), el prototipo (`prototipo/js/comensal-onboarding.jsx`, P17a; `prototipo/js/mesero.jsx`, P07) y `docs/plan/decisiones/registro.json` (A1, A5, A11, A12, A13, B14)
+**Fecha:** 2026-12-18 · **Estado:** borrador (la aprueba Calvin al fusionar su PR) · **Pedida por:** Calvin (tarjetas A11 a A15 del registro de decisiones, contestadas el 18 de diciembre de 2026) · **Historia:** US-42 (nueva) · **Enmienda:** la [Spec 001](../001-ciclo-de-la-mesa/spec.md) (AC-29.1, AC-29.5, AC-29.13 a AC-29.15, AC-30.5, AC-30.9, AC-31.1, US-33, AC-34.1, AC-38.2, AC-38.3, AC-38.7 y AC-38.8) · **ADR:** [ADR-021](../../mvp/adr/ADR-021-la-llave-de-la-mesa.md), que enmienda el ADR-017 · **Insumo:** `docs/research/2026-12-18-entrada-segura-por-qr.md` (diseños, ataques y medidas), el prototipo (`prototipo/js/comensal-onboarding.jsx`, P17a; `prototipo/js/mesero.jsx`, P07) y `docs/plan/decisiones/registro.json` (A1, A5, A11, A12, A13, B14)
 
 ---
 
@@ -34,11 +34,13 @@ flowchart TD
    - «Confirma en la mesa» en una comanda fuera de lo normal, y un tope de platillos por orden;
    - la tarjeta de la comanda dice cuántos teléfonos hay en la mesa.
 
-**Abierto** (dos tarjetas nuevas del registro; la spec escribe la opción recomendada):
-- **[ACLARAR-1] → A14.** Lo ya construido que se enciende desde fuera: las solicitudes de entrada (entrada cerrada, 2 h en rojo, tope por red, fuera de horario) y el aviso de la mesa por limpiar. ¿Pasan a pedir la llave en las dos variantes?
-- **[ACLARAR-2] → A15.** Fuera de horario, ¿vale la llave del personal? ¿Se retira el ajuste «fuera de horario»?
+**Decidido por Calvin después** (A14 y A15, 18 de diciembre de 2026, las dos con la opción recomendada):
+9. Lo ya construido que se enciende desde fuera pide la llave en las dos variantes: las solicitudes de entrada (entrada cerrada, 2 h en rojo, tope por red, fuera de horario) y el aviso de la mesa por limpiar ya no se crean, y T-4.26 retira lo construido (A14).
+10. Fuera de horario vale la llave del personal, y el ajuste «fuera de horario» sale del panel con T-4.26 (A15).
 
-**Tamaño [supuesto, por comparación con la Spec 003 y la Fase 3]:** cinco tareas: dos de servidor en Opus, dos de pantallas en Sonnet y el retiro de lo que A14 deje sin uso (§9).
+**Abierto:** nada. Falta que Calvin apruebe la spec y sus lecturas (§8).
+
+**Tamaño [supuesto, por comparación con la Spec 003 y la Fase 3]:** cinco tareas: dos de servidor en Opus, dos de pantallas en Sonnet y el retiro de lo que A14 deja sin uso (§9).
 
 ---
 
@@ -103,7 +105,7 @@ Hay además un daño sin atacante: quien sólo quería ver el menú queda como m
 - **AC-42.11** — EL sistema NO DEBERÁ guardar en claro una llave: ni en la base, ni en los registros, ni en el teléfono de quien ya se unió.
 
 **Nada de fuera llega a una persona**
-- **AC-42.12** — EL sistema NO DEBERÁ avisar a ninguna persona, crear una solicitud ni bloquear a nadie por algo que llegue de fuera de la mesa (un escaneo, un código equivocado o un tope alcanzado). [ACLARAR-1 → A14]
+- **AC-42.12** — EL sistema NO DEBERÁ avisar a ninguna persona, crear una solicitud ni bloquear a nadie por algo que llegue de fuera de la mesa (un escaneo, un código equivocado o un tope alcanzado). Con la entrada cerrada, la mesa 2 h en rojo, el tope por red alcanzado, fuera de horario o la mesa pagada sin limpiar, la persona necesita la llave (A14).
 
 **La variante cómoda**
 - **AC-42.13** — DONDE el restaurante tenga la variante cómoda, EL sistema DEBERÁ unir con sólo tocar «Unirme» a quien escaneó la mesa mientras se cumplan todas estas condiciones:
@@ -114,6 +116,9 @@ Hay además un daño sin atacante: quien sólo quería ver el menú queda como m
   - no se pasó el tope por red (AC-33.9).
   Fuera de esos casos, DEBERÁ pedir la llave.
 - **AC-42.14** — EL sistema DEBERÁ tener la variante segura por omisión y dejar que el dueño elija la cómoda en sus ajustes; el cambio DEBERÁ aplicar a la siguiente persona que se una, no a quien ya está en la mesa.
+
+**Fuera de horario**
+- **AC-42.26** — MIENTRAS el restaurante esté fuera de su horario (US-38), EL sistema DEBERÁ unir a quien use una llave vigente, como dentro de horario, y NO DEBERÁ unir a nadie sólo por escanear, en ninguna variante (A15).
 
 **Lo que ve la mesa**
 - **AC-42.15** — CUANDO alguien se una a una mesa, EL sistema DEBERÁ avisar a los demás comensales «Entró <alias>», con un toque «No lo conozco».
@@ -161,6 +166,7 @@ Semilla: La Ceiba, mesa 7 de 4 lugares, Marisol mesera, Doña Lupe dueña, varia
 - **AC-42.23** · Dado la llave de Marisol con la que entraron 3 (dos con cifras, uno con QR) · Entonces queda guardado cuándo la dio, que la dio Marisol, 3 entradas y sus vías, sin nada de quién entró.
 - **AC-42.24** · Dado Ana que miró el menú 6 min antes de unirse a la mesa 7 libre · Entonces queda guardado «6 min» con la apertura de la mesa.
 - **AC-42.25** · Dado la tablet autorizada de La Ceiba en el Wi-Fi del local · Cuando Ana se une desde ese Wi-Fi y Beto con datos móviles · Entonces el conteo del día de La Ceiba suma 1 de 2, y no queda ninguna dirección.
+- **AC-42.26** · Dado La Ceiba abierta de 13:00 a 23:00 · Cuando a las 23:20 Doña Lupe sienta a unos amigos en la mesa 4 y Marisol toca «Dar entrada» · Entonces entran con su llave y piden desde su teléfono; el mismo día con la variante cómoda, quien escanea la mesa 9 a las 23:20 sólo ve el menú.
 
 ## 6. Lo que protege y lo que no
 
@@ -176,6 +182,7 @@ Semilla: La Ceiba, mesa 7 de 4 lugares, Marisol mesera, Doña Lupe dueña, varia
 | Mesa marcada (AC-42.20) | Indirectamente: abrir mesas vacías en un día cómodo lleva al mesero a marcarlas | A nadie: esa mesa pide la llave, como en la variante segura | Por eso la variante segura tiene que ser vivible un sábado entero |
 | Tope de piezas (AC-42.22) | No: sólo un comensal | A quien pide mucho: lo hace con el mesero | — |
 | «Confirma en la mesa» (AC-42.21) | No | A nadie: es una etiqueta | — |
+| Fuera de horario (AC-42.26) | No: escanear no escribe nada a ninguna hora | A nadie: quien está en la sala da la llave | Quien ve la pantalla del mesero después del cierre, como de día |
 | Variante cómoda (AC-42.13) | Sí: con la foto se abre una mesa vacía o se entra en los primeros 20 min | — | El que se adelanta y el que entra en la ventana: se ven («Entró», teléfonos en la tarjeta), no se impiden. Riesgo que se acepta si se elige la cómoda |
 
 **No protege, y no lo promete:**
@@ -205,10 +212,10 @@ Los tres necesitan estar o haber estado en la sala y dejan rastro a la vista de 
 
 ## 8. Preguntas abiertas
 
-Cada una es una tarjeta del registro de decisiones. La spec escribe la opción recomendada; si Calvin elige la otra, se ajustan los criterios que dice cada una.
+Ninguna. Las dos que quedaban las contestó Calvin el 18 de diciembre de 2026, con la opción recomendada; el registro de decisiones guarda las tarjetas:
 
-- **[ACLARAR-1] → A14 · Lo ya construido que se enciende desde fuera.** Hoy un escaneo deja una solicitud al personal con la entrada cerrada, con la mesa 2 h en rojo, pasado el tope por red o fuera de horario, y deja un aviso con la mesa pagada sin limpiar (AC-29.13). **Recomendado:** en las dos variantes esos casos piden la llave (AC-42.12, 42.13 y 42.18); nada de eso se crea ya, y una tarea retira lo construido. **La otra opción:** en la variante cómoda se quedan como hoy, que es lo que decía la tarjeta A12 («lo usa la variante cómoda»). Por qué se recomienda: cada una se enciende con la foto del QR y le llega a una persona (lente de abuso, §6), y la llave ya cubre lo que protegían.
-- **[ACLARAR-2] → A15 · Fuera de horario.** **Recomendado:** la llave del personal vale fuera de horario (quien la da está en la sala) y escanear nunca mete a nadie fuera de horario, en ninguna variante. El ajuste «fuera de horario» (pedir aprobación o rechazar siempre, AC-38.2) sale del panel porque ya no decide nada. **La otra opción:** el ajuste se queda y «rechazar siempre» también niega la llave del personal.
+- **A14 · Lo ya construido que se enciende desde fuera.** En las dos variantes, la entrada cerrada, la mesa 2 h en rojo, el tope por red, el horario y la mesa pagada sin limpiar piden la llave (AC-42.12, 42.13 y 42.18). Ya no se crean solicitudes ni avisos, y T-4.26 retira lo construido. Sustituye lo que decía la tarjeta A12 («lo usa la variante cómoda»): cada una se encendía con la foto del QR y le llegaba a una persona (lente de abuso, §6).
+- **A15 · Fuera de horario.** La llave del personal vale fuera de horario, porque quien la da está en la sala, y escanear nunca mete a nadie fuera de horario, en ninguna variante (AC-42.26). El ajuste «fuera de horario» (pedir aprobación o rechazar siempre, AC-38.2) ya no decide nada y sale del panel con T-4.26.
 
 **Lecturas que Calvin aprueba al fusionar** (no son palabras suyas; completan sus decisiones):
 1. **Las cifras se comprueban contra la mesa cuyo QR se escaneó; el QR de la llave, contra la suya.** Así, cinco intentos al azar cuentan contra las llaves de una mesa, y en las mesas juntadas se entra apuntando la cámara (informe §5, filas 8 y 12).
@@ -222,7 +229,8 @@ Cada una es una tarjeta del registro de decisiones. La spec escribe la opción r
 9. **Los minutos que miró el menú los dice su teléfono al unirse** (AC-42.24). Así el servidor no escribe nada por un escaneo; es un dato de piloto, no de seguridad.
 10. **La red del local se reconoce por la de sus aparatos autorizados** (AC-42.25), comparada sin guardar direcciones. Por comprobar en la tarea: si los aparatos no están en el Wi-Fi del local, el conteo da 0 y D5 se mide de otra forma.
 11. **«Ya estás en otra mesa» sale al unirse, no al escanear** (AC-34.1). Escanear otra mesa sólo enseña su menú, como dice A5. En el mismo cambio entra A5: «Seguir en la mesa N» vuelve con el pase, sin el código.
-12. **Una mesa pagada que nadie marcó limpia ya no avisa al escanear.** El mesero se entera al ir a dar la entrada (AC-42.18, que sustituye a AC-29.13 a AC-29.15 si A14 queda como se recomienda).
+12. **Una mesa pagada que nadie marcó limpia ya no avisa al escanear.** El mesero se entera al ir a dar la entrada (AC-42.18, que sustituye a AC-29.13 a AC-29.15 por A14).
+13. **Fuera de horario vale también la llave de un comensal** («Agregar a alguien», AC-42.26). A15 habla de la del personal; la del comensal la da alguien sentado en una mesa abierta, que el horario no cierra (AC-38.6). El horario sólo apaga la ventana de la variante cómoda.
 
 **Datos por conseguir:**
 - D8: precio medio de un platillo y costo de sus insumos en el restaurante piloto. Se le pregunta al dueño, y la carta ya está en la base. Con eso, los dos topes de AC-42.21 y AC-42.22 pasan de piezas a pesos.
@@ -232,7 +240,7 @@ Cada una es una tarjeta del registro de decisiones. La spec escribe la opción r
 ## 9. Impacto en el plan (propuesta, no decisión)
 
 **Documentos (este PR):**
-- ADR-021, que enmienda el punto 1 y la alternativa «código corto por sesión» del ADR-017, y el punto 6 si A14 queda como se recomienda.
+- ADR-021, que enmienda el punto 1 y la alternativa «código corto por sesión» del ADR-017, y el punto 6 (A14).
 - Enmiendas, con una nota en cada criterio, en la Spec 001 y en PRD AC-02.1 y AC-02.2.
 - US-42 en `01_Alcance_v1.md` §6.
 - La frase «invitaciones por QR al personal» en `CLAUDE.md` y en 01 §4.
@@ -249,7 +257,7 @@ Es una migración sólo de expansión. Si nace un estado nuevo de sesión o de m
 
 - 🔴 **T-4.22 — La llave y unirse (servidor).**
   - Carriles A y D. Depende de: nada nuevo. Modelo: Opus.
-  - Criterios: AC-29.1 (enmendado), AC-42.1 a AC-42.14, AC-42.23 a AC-42.25.
+  - Criterios: AC-29.1 (enmendado), AC-42.1 a AC-42.14, AC-42.23 a AC-42.26.
   - Alcance:
     - migración y servicio de la llave;
     - leer el código de una mesa sin escribir nada;
@@ -289,9 +297,10 @@ Es una migración sólo de expansión. Si nace un estado nuevo de sesión o de m
     - en el panel, la variante y regresar una mesa;
     - el texto del acrílico en el PDF de QR («Escanea y ve la carta. Para pedir desde tu teléfono, tu mesero te da la entrada a tu mesa»; el PDF lo arma `app/services/qr_pdf.py`, carril A, que lo cambia T-4.22).
   - Verificar: `npm --prefix frontend test -- dar-entrada`.
-- **T-4.26 — Retiro de lo que se encendía desde fuera** (sólo si A14 queda como se recomienda).
+- **T-4.26 — Retiro de lo que se encendía desde fuera** (A14 y A15).
   - Carriles D, E y H. Depende de: T-4.22 a T-4.25. Modelo: Sonnet.
-  - Alcance: las solicitudes de entrada, la espera de la mesa por limpiar (cookie `carta_espera`) y el ajuste «fuera de horario» si A15 lo retira. Las filas guardadas se quedan (regla dura 9).
+  - Alcance: las solicitudes de entrada, la espera de la mesa por limpiar (cookie `carta_espera`) y el ajuste «fuera de horario» del panel. Las filas guardadas se quedan (regla dura 9).
+  - Criterios que retira: AC-29.13 a AC-29.15, la solicitud de AC-30.9, AC-33.2 a AC-33.5, AC-33.8, AC-33.10, AC-33.11 y AC-38.3, y el ajuste de AC-38.2 y AC-38.7.
   - Verificar: la suite completa y `scripts/probar_contrato.py`.
 
 **Piloto (documentos de la maestra):**
