@@ -24,7 +24,7 @@ Para cada tarea `T-x.y`, con `mcp__claude-code-remote__create_session` (mismo en
 - `prompt`:
 
 ```
-/tarea T-x.y
+Ejecuta la tarea T-x.y del plan de Carta con el skill tarea (invócalo con el argumento T-x.y).
 
 Contexto de la maestra: trabajas en la rama agente/T-x.y-<descripcion>, creada desde <rama base>.
 Tu carril es <letra> y sólo tocas sus carpetas (04 §2). Las tareas de las que dependes ya están

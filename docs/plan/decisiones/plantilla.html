@@ -212,6 +212,7 @@ const T=R.tarjetas;
 const porId=Object.fromEntries(T.map(t=>[t.id,t]));
 const enSeccion=s=>T.filter(t=>t.seccion===s);
 const preguntables=T.filter(t=>t.opciones&&t.opciones.length&&(t.seccion==="decidir"||t.seccion==="por_hacer"));
+if(!preguntables.length)document.querySelector(".barra").hidden=true; // sin nada que contestar, no hay qué copiar
 let estado={r:{},n:{}};
 
 function actorChip(k,como){const a=R.actores[k];return `<span class="actor" style="background:${a.color}"><i>${esc(a.nombre[0])}</i>${esc(como||a.nombre)}</span>`}

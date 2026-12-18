@@ -255,6 +255,7 @@ Comensal escanea QR de mesa
 - **AC-13.3** — EL sistema DEBERÁ permitir marcar una comanda como `atendida` con un solo toque y registrar quién y cuándo si hay usuario identificado.
 - **AC-13.4** — MIENTRAS la vista esté abierta, EL sistema DEBERÁ refrescar el listado al menos cada 5 s sin intervención del usuario. *Enmienda del 13 de noviembre de 2026 (ADR-018):* se cumple reflejando cada cambio en ≤ 5 s por aviso, sin preguntar periódicamente; preguntar cada 5 s queda como modo degradado (AC-28.3, AC-40.5).
 - **AC-13.5** — SI se pierde la conexión, ENTONCES EL sistema DEBERÁ mostrar un indicador visible de "sin conexión" y reintentar automáticamente.
+- **AC-13.6** — CUANDO alguien del personal o el dueño marque una comanda como `atendida` o `servida`, EL sistema DEBERÁ registrar quién lo hizo y cuándo, también cuando una sola acción la deja atendida y servida a la vez. *Enmienda del 18 de diciembre de 2026 (decisión de Calvin, tarjeta B4 del registro de decisiones; T-4.19).*
 
 #### US-14 — Ver una llamada de mesero
 - **AC-14.1** — CUANDO un comensal llame al mesero, EL sistema DEBERÁ mostrar una alerta de tipo `llamada` en la Vista de Comandas, distinguible de una comanda, con la mesa y la hora.
