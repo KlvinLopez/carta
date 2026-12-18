@@ -248,6 +248,7 @@ function tarjeta(t){
  let h=`<article class="tarjeta" id="t-${t.id}"><div class="cima"><span class="id">${esc(t.id)}</span><span class="corto">${esc(t.corto||"")}</span>${tambien}${t.cuando?`<span class="cuando">${esc(t.cuando)}</span>`:""}</div><h3>${esc(t.titulo)}</h3>`;
  if(t.tu_respuesta)h+=`<div class="bloque"><p class="dijiste">${esc(t.tu_respuesta)}</p></div>`;
  if(t.decision)h+=`<div class="bloque decidido"><b>Lo decidido: </b>${esc(t.decision)}</div>`;
+ if(t.pr)h+=`<p class="rel">Hecho el ${esc(fechaLarga(t.fecha))} · <a href="${esc(t.pr)}" target="_blank" rel="noopener">PR ${esc((t.pr.match(/\d+$/)||[""])[0])}</a></p>`;
  if(t.contradiccion)h+=`<div class="bloque contra"><b>Antes de seguir: </b>${esc(t.contradiccion)}</div>`;
  if(t.interpretacion)h+=`<div class="bloque contra"><b>¿Lo entendí bien? </b>${esc(t.interpretacion)}</div>`;
  if(t.glosario)h+=`<div class="bloque"><p class="etiqueta">Palabras</p><div class="glosario">${t.glosario.map(g=>`<div><b>${esc(g.t)}.</b> ${esc(g.d)}</div>`).join("")}</div></div>`;

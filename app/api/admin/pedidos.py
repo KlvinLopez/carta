@@ -310,8 +310,7 @@ async def atender(
     dueno: DuenoActual = Depends(dueno_del_restaurante),
     sesion: AsyncSession = Depends(get_db_session),
 ) -> ComandaOp:
-    """`abierta` → `atendida`. `comanda.atendida_por_personal_id` sólo guarda personal: con el
-    dueño queda vacío (pregunta abierta en 04 §11)."""
+    """`abierta` → `atendida`, con el dueño como quien atendió (`atendida_por`, AC-13.6)."""
     response.headers["Cache-Control"] = SIN_CACHE
     return await comanda.atender(
         sesion, dueno.restaurante.id, comanda_id, None, usuario_id=dueno.usuario_id

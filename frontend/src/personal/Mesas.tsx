@@ -25,7 +25,7 @@ interface Props {
   servicio: ServicioPiso;
   piso: Piso;
   ahora: number;
-  alNoAutorizado: () => void;
+  alNoAutorizado: (error?: unknown) => void;
 }
 
 /** Llamadas arriba (con resaltado) y la lista de mesas con su estado por color y el tiempo desde la comanda. */
@@ -44,7 +44,7 @@ export function Mesas({ servicio, piso, ahora, alNoAutorizado }: Props) {
       // Con la línea sana el aviso del servidor trae el cambio; a mano sólo si la línea no está.
       if (!piso.enLinea()) await piso.recargar();
     } catch (error) {
-      if (error instanceof ErrorApi && error.estado === 401) return alNoAutorizado();
+      if (error instanceof ErrorApi && error.estado === 401) return alNoAutorizado(error);
       setFallo(textoDeFallo(error));
       await piso.recargar();
     } finally {

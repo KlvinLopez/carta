@@ -1774,8 +1774,7 @@ export interface paths {
         put?: never;
         /**
          * Atender una comanda
-         * @description `abierta` → `atendida`. `comanda.atendida_por_personal_id` sólo guarda personal: con el
-         *     dueño queda vacío (pregunta abierta en 04 §11).
+         * @description `abierta` → `atendida`, con el dueño como quien atendió (`atendida_por`, AC-13.6).
          */
         post: operations["atender_api_v1_admin_restaurantes__rid__pedidos_comandas__comanda_id__atender_post"];
         delete?: never;
@@ -2479,6 +2478,11 @@ export interface components {
              * @example Marisol
              */
             atendida_por?: string | null;
+            /**
+             * Servida Por
+             * @example Marisol
+             */
+            servida_por?: string | null;
             /**
              * Total Estimado
              * @example 145

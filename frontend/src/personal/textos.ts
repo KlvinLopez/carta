@@ -16,7 +16,7 @@ export function textoDeFallo(error: unknown): string {
 
 export const MOTIVO_FIN: Record<string, string> = {
   persona_inactiva: 'Tu cuenta se dio de baja. Pide ayuda al dueño.',
-  sesion_revocada: 'Tu PIN o tu rol cambió. Entra de nuevo.',
+  sesion_revocada: 'Tu sesión terminó. Escribe tu PIN otra vez.',
   restaurante_inactivo: 'Este restaurante no está activo.',
   acceso_revocado: 'Ya no tienes acceso a este restaurante.',
 };
