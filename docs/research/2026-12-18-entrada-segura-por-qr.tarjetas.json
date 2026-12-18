@@ -1,0 +1,716 @@
+{
+ "nota": "Tarjetas por decidir de la investigación del 18 de diciembre de 2026 (entrada segura por QR), en el formato de docs/plan/decisiones/registro.json. La sesión maestra las integra: añade «tarjetas» y «verificaciones» a las listas del mismo nombre del registro y corre generar.py. Informe: docs/research/2026-12-18-entrada-segura-por-qr.md",
+ "tarjetas": [
+  {
+   "id": "A11",
+   "seccion": "decidir",
+   "grupo": "seguridad",
+   "titulo": "La foto del QR: que deje de ser la llave de la mesa",
+   "corto": "La llave de la mesa",
+   "cuando": "Sustituye a lo decidido en A9 si eliges la 1 o la 2. Después del piloto, antes de abrir a más restaurantes",
+   "tu_respuesta": "Quiero que busquemos algún ángulo nuevo, inclusive tal vez rehacer la dinámica de la aplicación, de que en vez de que el QR solamente permita ver el menú, pero el mesero te tenga que asignar a la mesa. Quiero encontrar la mejor solución posible para hacerlo lo más seguro.",
+   "glosario": [
+    {
+     "t": "Dar entrada",
+     "d": "Un toque del mesero sobre la mesa: su pantalla enseña por 3 minutos un QR y seis cifras, para tantas personas como lugares tiene la mesa. Lo hace una vez por mesa, no por persona."
+    },
+    {
+     "t": "Agregar a alguien",
+     "d": "Lo mismo, desde el teléfono de quien ya está en la mesa, para una persona y por 2 minutos. El que llega tarde no necesita al mesero."
+    },
+    {
+     "t": "Ver no es entrar",
+     "d": "Quien escanea ve el menú y va armando su orden en su teléfono, pero no es comensal de la mesa hasta que entra con la llave. No aparece en «N de M listos» ni detiene la ronda."
+    }
+   ],
+   "escena": {
+    "titulo": "Sábado, mesa 7: la familia de Ana en el restaurante y Luis, en su casa con la foto del QR",
+    "pasos": [
+     {
+      "a": "comensal",
+      "como": "Ana",
+      "t": "Escanea el QR de la mesa 7. Ve el menú al instante y empieza a elegir; lo que elige se guarda en su teléfono. Todavía no está en la mesa."
+     },
+     {
+      "a": "mesero",
+      "como": "Marisol",
+      "t": "Pasa a saludar, toca «Mesa 7 · Dar entrada» y les enseña su pantalla: un QR y seis cifras, por 3 minutos."
+     },
+     {
+      "a": "comensal",
+      "como": "Ana",
+      "t": "Teclea las seis cifras, o apunta su cámara al QR. Ya está en la mesa y lo que eligió sube solo. Los demás hacen lo mismo.",
+      "tipo": "ok"
+     },
+     {
+      "a": "comensal",
+      "como": "Beto, que llega tarde",
+      "t": "Ana toca «Agregar a alguien» y le enseña su pantalla. Entra sin esperar al mesero.",
+      "tipo": "ok"
+     },
+     {
+      "a": "atacante",
+      "como": "Luis",
+      "t": "Abre la foto desde su casa: ve el menú. Teclea cifras al azar: «Ese código no es».",
+      "tipo": "alerta"
+     },
+     {
+      "a": "carta",
+      "t": "No le avisa a nadie y no cierra nada. No hay solicitud que rechazar ni puerta que se cierre: Ana y Marisol no se enteran.",
+      "tipo": "ok"
+     }
+    ]
+   },
+   "visual": [
+    {
+     "tipo": "arbol",
+     "titulo": "Opción 1: alguien escanea el QR de la mesa 7",
+     "nodo": {
+      "pregunta": "¿Sólo quiere ver el menú?",
+      "ramas": [
+       {
+        "si": "Sí",
+        "a": {
+         "fin": "Lo ve al instante. No es comensal de la mesa y no detiene a nadie",
+         "tipo": "ok"
+        }
+       },
+       {
+        "si": "No, quiere pedir",
+        "a": {
+         "pregunta": "¿Alguien que está en la sala le enseñó su pantalla (el mesero o un compañero de mesa)?",
+         "ramas": [
+          {
+           "si": "Sí",
+           "a": {
+            "fin": "Teclea seis cifras o apunta su cámara: entra, y su orden sube con él",
+            "tipo": "ok"
+           }
+          },
+          {
+           "si": "No",
+           "a": {
+            "fin": "Sigue viendo el menú. No puede mandarle nada a nadie",
+            "tipo": "alerta"
+           }
+          }
+         ]
+        }
+       }
+      ]
+     }
+    },
+    {
+     "tipo": "telefonos",
+     "titulo": "Opción 1: las tres pantallas",
+     "items": [
+      {
+       "quien": "mesero",
+       "titulo": "Mesa 7 · Dar entrada",
+       "nota": "Una vez por mesa, al pasar a saludar",
+       "tarjetas": [
+        {
+         "t": "Entraron 3 de 4",
+         "d": "quedan 2:10",
+         "color": "verde"
+        },
+        {
+         "t": "Enseña esta pantalla a la mesa",
+         "d": "un QR y, debajo, seis cifras"
+        }
+       ],
+       "botones": [
+        {
+         "t": "482 913",
+         "primario": true,
+         "nota": "o que apunten su cámara al QR"
+        }
+       ]
+      },
+      {
+       "quien": "comensal",
+       "titulo": "Unirme a la mesa 7",
+       "nota": "Siempre la misma pantalla: no dice si la mesa está abierta",
+       "tarjetas": [
+        {
+         "t": "Escribe el código que te enseñe tu mesero o alguien de tu mesa",
+         "d": "o apunta tu cámara a su pantalla"
+        },
+        {
+         "t": "Tu orden: 2 platillos",
+         "d": "guardada en tu teléfono; sube al entrar"
+        }
+       ],
+       "botones": [
+        {
+         "t": "Entrar",
+         "primario": true
+        }
+       ]
+      },
+      {
+       "quien": "atacante",
+       "titulo": "Unirme a la mesa 7",
+       "nota": "Desde su casa: nadie se entera",
+       "tarjetas": [
+        {
+         "t": "Ese código no es",
+         "d": "Pide que te enseñen la pantalla",
+         "color": "rojo"
+        }
+       ],
+       "botones": [
+        {
+         "t": "Ver el menú"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "tipo": "comparar",
+     "titulo": "Las tres opciones",
+     "columnas": [
+      "La foto sola sirve para…",
+      "¿El primer golpe entra?",
+      "¿Algo de fuera le llega a una persona?",
+      "Mesero, sin ataque",
+      "Con ataque en curso"
+     ],
+     "filas": [
+      [
+       "1 · El mesero da la entrada",
+       "Ver el menú",
+       "No",
+       "No",
+       "Unos 20 s por mesa (supuesto)",
+       "Igual que sin ataque"
+      ],
+      [
+       "2 · Cómodo, con la llave de respaldo",
+       "Entrar, mientras la mesa es nueva",
+       "Sí: el que se adelanta a una mesa vacía",
+       "No",
+       "Nada",
+       "Las mesas tocadas pasan a la opción 1"
+      ],
+      [
+       "3 · A9 como está",
+       "Entrar, hasta la primera señal de cada día",
+       "Sí, cada día",
+       "Sí: solicitudes al anfitrión y al mesero",
+       "Nada",
+       "Solicitudes falsas y puertas cerradas"
+      ]
+     ]
+    }
+   ],
+   "problema": [
+    "Hoy escanear es entrar. Con la foto, alguien desde su casa abre la mesa vacía, entra a una ocupada, ve quién está y qué pide cada quien, detiene la primera ronda con sólo no confirmar y, después de la primera ronda, manda él solo una comanda que el mesero ve como cualquier otra. Eso último es lo que cuesta dinero.",
+    "Lo decidido en A9 lo atacaron dos revisores independientes y se rompe por cinco lados: el primer golpe entra, y entra cada día; quien se adelanta a la mesa vacía es el anfitrión y decide quién entra; los rechazos correctos le cierran la puerta también a quien llega tarde con datos móviles; se aprueba por un nombre que escribe quien pide; y resolver el captcha cuesta de 1.20 a 2 dólares por cada mil.",
+    "Quien ataca decide cuándo se enciende el modo protegido. Por eso ese modo tiene que ser cómodo un sábado entero de todos modos; y si lo es, la opción 1 quita además el primer golpe y las mesas fantasma.",
+    "Lo que cuesta la opción 1: hoy un grupo puede mandar su orden antes de que pase el mesero; con ella, la primera ronda espera a que pase una vez (mientras tanto ya van eligiendo). Cuánto se espera es un supuesto: se mide en el piloto, alternando días con la opción 2.",
+    "Con la 1 y la 2 nunca hay que reimprimir un QR por una foto. Y quien sólo quería ver el menú deja de contar como comensal y de detener la ronda, que hoy pasa sin ningún atacante.",
+    "Quienes cobran al final hacen algo parecido: en Japón el personal emite un QR nuevo al sentar a cada grupo; otros hacen que el mesero active la mesa o acepte el primer pedido. Los que no hacen nada, cobran antes, y cobrar está fuera de la v1.",
+    "Cambia documentos que aprobaste: la mesa ya no se abriría con el primer escaneo (AC-29.1, ADR-017), y revive el «código corto por sesión» que el ADR-017 descartó porque «añade fricción a cada mesa». La llave vive en pantallas, no en papel; la fricción es justo lo que mide el piloto.",
+    "Ninguna opción cierra tres casos: alguien dentro del local que alcanza a ver la pantalla del mesero, un comensal que le reenvía su pantalla a un amigo, y quien se fue sin cerrar su cuenta y pide desde su casa. Para ellos va A13."
+   ],
+   "opciones": [
+    {
+     "t": "El mesero da la entrada: el QR sólo enseña el menú; a la mesa se entra con la pantalla del mesero o de un compañero",
+     "rec": true,
+     "efectos": [
+      "Con la foto sólo se ve el menú. Nada de fuera le llega a nadie.",
+      "Al mesero le cuesta unos 20 s por mesa, una vez (supuesto). El que llega tarde entra con un compañero, sin mesero.",
+      "La primera ronda espera a la primera pasada del mesero. Se mide en el piloto, alternando días con la opción 2; si pedir por teléfono cae más de lo aceptable, queda la 2 por omisión."
+     ]
+    },
+    {
+     "t": "Cómodo, con la llave de respaldo: se entra con escanear mientras la mesa es nueva; la llave es para el que llega tarde y para la mesa que el personal marcó",
+     "efectos": [
+      "Sin ataque, nadie hace nada de más.",
+      "No cierra al que se adelanta a una mesa vacía en hora pico: el grupo real entra a su sesión sin notarlo.",
+      "Una mesa marcada («No había nadie») se queda con llave hasta que tú la regreses. El local tiene que poder trabajar así de todos modos."
+     ]
+    },
+    {
+     "t": "Lo decidido en A9, como está",
+     "efectos": [
+      "Sin ataque nada cambia.",
+      "Se rompe por los cinco lados de arriba; arreglarlos lo convierte en la opción 2.",
+      "Añade un proveedor, el captcha de Cloudflare, al camino de entrada (ADR-012)."
+     ]
+    },
+    {
+     "t": "Otra (escríbela)",
+     "otra": true
+    }
+   ],
+   "recomendacion": "De la investigación: la 1, construida de modo que la 2 sea un ajuste del restaurante (el mecanismo es el mismo y no se construye dos veces), y decidir cuál queda por omisión con la medición del piloto.",
+   "relacion": [
+    "A9",
+    "A10",
+    "A12",
+    "A13"
+   ],
+   "fuente": "docs/research/2026-12-18-entrada-segura-por-qr.md (§1 modelo de amenazas, §2 productos reales, §4 diseños, §5 ataques, §7 choques); frontend/src/comensal/entrada/useEntrada.ts; app/services/entrada.py; app/services/orden.py; docs/specs/001-ciclo-de-la-mesa/spec.md (AC-29.1, US-33); docs/mvp/adr/ADR-017-el-personal-lleva-el-ciclo.md; USEN, preguntas frecuentes de Mobile Order (usen.com, consultado el 18 de diciembre de 2026); Bank of America, Point of Sale Solution QR Codes, 28 de julio de 2026; Qamarero, «Evitar pedidos falsos», 8 de julio de 2025; 2Captcha y CapSolver, listas de precios consultadas el 18 de diciembre de 2026"
+  },
+  {
+   "id": "A12",
+   "seccion": "decidir",
+   "grupo": "seguridad",
+   "multiple": true,
+   "titulo": "Si la mesa tiene llave: qué piezas de A9 y A10 se dejan de construir",
+   "corto": "Lo que sobra de A9 y A10",
+   "cuando": "Junto con A11. Contesta también A10",
+   "glosario": [
+    {
+     "t": "Wi-Fi como pase",
+     "d": "Lo de A9: quien llega por la red del restaurante entra directo. Carta compara la dirección pública del teléfono con la del local."
+    },
+    {
+     "t": "Relevo privado de iCloud",
+     "d": "Una función de pago de Apple: Safari sale a internet por una dirección de Apple y no por la del Wi-Fi donde está."
+    }
+   ],
+   "escena": {
+    "titulo": "Sábado por la noche: alguien en la banqueta con la clave del Wi-Fi, y Carla dentro con su iPhone",
+    "pasos": [
+     {
+      "a": "atacante",
+      "como": "Alguien en la banqueta",
+      "t": "Se conecta al Wi-Fi del restaurante con la clave del letrero, que vio cuando comió ahí. Trae las fotos de los QR.",
+      "tipo": "alerta"
+     },
+     {
+      "a": "carta",
+      "como": "Carta, con el Wi-Fi como pase",
+      "t": "Su dirección es la del local: entra directo a todas las mesas, también en modo protegido, mientras el comensal real con datos móviles hace fila.",
+      "tipo": "alerta"
+     },
+     {
+      "a": "comensal",
+      "como": "Carla, dentro",
+      "t": "Está en el Wi-Fi, pero su Safari sale por el relevo privado de iCloud: Carta no la reconoce.",
+      "tipo": "alerta"
+     },
+     {
+      "a": "carta",
+      "como": "Carta, con la llave de mesa",
+      "t": "El Wi-Fi no cuenta. Los dos necesitan que alguien de la mesa les enseñe su pantalla: Carla la tiene a un metro; el de la banqueta, no.",
+      "tipo": "ok"
+     }
+    ]
+   },
+   "visual": [
+    {
+     "tipo": "comparar",
+     "titulo": "Qué prueba cada pieza",
+     "columnas": [
+      "¿Qué prueba?",
+      "¿Quién la pasa sin estar en la mesa?",
+      "¿A quién deja fuera por error?"
+     ],
+     "filas": [
+      [
+       "Wi-Fi del local",
+       "Que está en esa red, o cerca",
+       "Quien alcance la señal con la clave",
+       "El iPhone con relevo privado; quien sigue en datos móviles; todos, cuando cambia la dirección del local"
+      ],
+      [
+       "Captcha",
+       "Que no es un programa barato",
+       "Cualquier persona; un programa, por 1.20 a 2 dólares el millar",
+       "A quien tiene mala señal"
+      ],
+      [
+       "Solicitud con nombre",
+       "Que alguien escribió un nombre",
+       "Quien escriba el nombre del amigo que llega tarde",
+       "Al comensal real, si el atacante llenó el tope o la puerta está cerrada"
+      ],
+      [
+       "Marca en el navegador",
+       "Que ese navegador ya fue rechazado",
+       "Quien abra una ventana privada",
+       "A nadie"
+      ],
+      [
+       "Castigo por red",
+       "Que alguien de esa red atacó",
+       "Quien ponga y quite el modo avión",
+       "A otros clientes de la misma compañía"
+      ],
+      [
+       "Llave de mesa",
+       "Que alguien de la sala le enseñó su pantalla",
+       "Quien vea esa pantalla en esos minutos",
+       "A nadie: el respaldo es otro compañero o el mesero"
+      ]
+     ]
+    },
+    {
+     "tipo": "barras",
+     "titulo": "Parte de cada red móvil de México que usa IPv6 (lo único que sería «la dirección de un solo teléfono»)",
+     "unidad": "%",
+     "barras": [
+      {
+       "t": "Telcel",
+       "v": 50.06
+      },
+      {
+       "t": "AT&T",
+       "v": 18.29
+      },
+      {
+       "t": "Movistar",
+       "v": 0.42
+      }
+     ],
+     "fuente": "APNIC Labs, stats.labs.apnic.net/ipv6/MX, ventana de 30 días al 16 de diciembre de 2026"
+    }
+   ],
+   "problema": [
+    "Con la llave de mesa (A11, opciones 1 y 2), quien no está en la sala no puede mandarle nada a nadie. Las piezas de A9 y A10 que servían para filtrar o castigar lo que llegaba de fuera se quedan sin trabajo.",
+    "El Wi-Fi fue lo primero que se rompió al atacar el diseño: una dirección pública prueba, cuando mucho, que alguien está cerca. Y falla también hacia el otro lado: Safari con el relevo privado de iCloud sale por una dirección de Apple, y Telmex Negocio entrega dirección dinámica.",
+    "No sé si la red de un restaurante comparte su dirección pública con otros abonados (Izzi, Totalplay y Megacable no lo declaran). Si la comparte, el pase por Wi-Fi le sirve a un extraño desde su casa. Dato por conseguir en el piloto: mirar el módem.",
+    "A10: sin cuenta no se puede reconocer a la misma persona de forma confiable. La marca en el navegador se borra con una ventana privada; con datos móviles la dirección se comparte y cambia; Safari 26 estorba la huella. Con la llave, además, ya no hace falta.",
+    "Lo que sí probaría presencia sin que el mesero pase, una etiqueta NFC que firma cada toque o un QR que rota en una pantallita, es hardware: fuera de la v1. La etiqueta cuesta de 0.72 a 0.92 euros; la pantallita, unos 100 dólares por mesa según la prensa.",
+    "Si en A11 eliges quedarte con A9, esta tarjeta no aplica: esas piezas son A9."
+   ],
+   "opciones": [
+    {
+     "t": "No construir el captcha, las solicitudes a distancia ni la puerta que se cierra",
+     "rec": true,
+     "efectos": [
+      "Ningún proveedor nuevo en el camino de entrada (ADR-012).",
+      "Desaparece el bloqueo que el atacante podía usar contra un comensal real.",
+      "Lo ya construido para solicitudes (AC-33) se queda para la opción cómoda."
+     ]
+    },
+    {
+     "t": "No construir la marca en el navegador ni el castigo por red (contesta A10)",
+     "rec": true,
+     "efectos": [
+      "No hay a quién marcar: nada suyo llega a una persona.",
+      "Nadie inocente paga por compartir red con el atacante."
+     ]
+    },
+    {
+     "t": "El Wi-Fi no da entrada por ahora; el piloto cuenta cuántos llegan por la red del local y se decide con ese dato",
+     "rec": true,
+     "efectos": [
+      "Cambia lo que decidiste en A9 (recomendar el Wi-Fi con fuerza).",
+      "Sin registro de la red ni ADR. Se cuenta sólo cuántas entradas llegan por ella, sin guardar direcciones."
+     ]
+    },
+    {
+     "t": "El Wi-Fi, sólo para abrir una mesa vacía sin esperar al mesero",
+     "efectos": [
+      "Sirve donde uno se sienta solo y el mesero tarda.",
+      "Quien alcance la señal puede abrir mesas vacías; no entra a una ocupada.",
+      "Para quien el Wi-Fi no reconoce, el respaldo sigue siendo el mesero."
+     ]
+    },
+    {
+     "t": "El Wi-Fi como en A9: quien llega por él entra directo a cualquier mesa",
+     "efectos": [
+      "Desde la banqueta, con la clave del letrero, se entra a todas las mesas.",
+      "Es la misma comodidad de hoy para quien está dentro, cuando lo reconoce."
+     ]
+    },
+    {
+     "t": "Anotar en la visión (B14) el NFC y el QR que rota en la mesa",
+     "rec": true,
+     "efectos": [
+      "Le quitarían el código al comensal sin abrir ningún hueco.",
+      "Hardware: compra, programación y reposición por mesa."
+     ]
+    },
+    {
+     "t": "Otra (escríbela)",
+     "otra": true
+    }
+   ],
+   "recomendacion": "De la investigación: no construir el captcha, las solicitudes a distancia, la puerta que se cierra, la marca ni el castigo por red; dejar el Wi-Fi fuera hasta tener el conteo del piloto; y anotar el hardware de mesa en la visión.",
+   "relacion": [
+    "A9",
+    "A10",
+    "A11",
+    "A1",
+    "B14"
+   ],
+   "fuente": "docs/research/2026-12-18-entrada-segura-por-qr.md (§3 las piezas, §5 ataque 1, §9 A10, §10 fuentes); Apple, «Prepare your network or web server for iCloud Private Relay» (developer.apple.com, consultado el 18 de diciembre de 2026); Telmex, términos de Infinitum Negocio, versión V1-020125; APNIC Labs, 16 de diciembre de 2026; WebKit, «Tracking Prevention in WebKit»; Padmanabhan y otros, «DynamIPs», CoNEXT 2020; 2Captcha, CapSolver, CapMonster y Anti-Captcha, listas de precios consultadas el 18 de diciembre de 2026; Shop NFC, precio de la etiqueta NTAG 424 DNA, consultado el 18 de diciembre de 2026; invidis, 8 de mayo de 2025; docs/mvp/adr/ADR-012-un-servidor-portable.md; CLAUDE.md (regla dura 10)"
+  },
+  {
+   "id": "A13",
+   "seccion": "decidir",
+   "grupo": "seguridad",
+   "multiple": true,
+   "titulo": "Seis arreglos de fondo que valen con cualquier diseño de entrada",
+   "corto": "Arreglos de fondo",
+   "cuando": "Los que elijas, antes de abrir a más restaurantes; el 1 arregla algo que pasa hoy sin ningún atacante",
+   "escena": {
+    "titulo": "La mesa 7 a las 16:30: Dani ya se fue sin cerrar su cuenta, y antes alguien entró primero",
+    "pasos": [
+     {
+      "a": "atacante",
+      "como": "Dani, que comió y se fue",
+      "t": "Sigue siendo comensal de la mesa 7, que nadie ha limpiado. Desde su casa agrega cinco platillos y confirma.",
+      "tipo": "alerta"
+     },
+     {
+      "a": "carta",
+      "t": "Después de la primera ronda sólo cuenta quien tiene platillos: sale una comanda sólo de Dani.",
+      "tipo": "alerta"
+     },
+     {
+      "a": "mesero",
+      "como": "Marisol, hoy",
+      "t": "Ve «Mesa 7 · Comanda lista», igual que cualquier otra. La mesa tiene gente: la pasa a la cocina.",
+      "tipo": "alerta"
+     },
+     {
+      "a": "mesero",
+      "como": "Marisol, con el arreglo 5",
+      "t": "La tarjeta dice «Una sola persona · 5 platillos · confirma en la mesa». Pregunta, nadie los pidió, los cancela.",
+      "tipo": "ok"
+     },
+     {
+      "a": "comensal",
+      "como": "Ana y Beto, con los arreglos 2 y 3",
+      "t": "Cuando alguien que no conocen entra, les sale «Entró Comensal 5». Los dos tocan «No lo conozco» y queda fuera, sin esperar al mesero.",
+      "tipo": "ok"
+     }
+    ]
+   },
+   "visual": [
+    {
+     "tipo": "telefonos",
+     "titulo": "Lo que se vería",
+     "items": [
+      {
+       "quien": "mesero",
+       "titulo": "Mesa 7 · Comanda 3",
+       "nota": "Arreglos 5 y 6: la tarjeta avisa antes de «Atender»",
+       "tarjetas": [
+        {
+         "t": "Confirma en la mesa",
+         "d": "una sola persona · 5 platillos · después de la primera ronda",
+         "color": "amarillo"
+        },
+        {
+         "t": "5 teléfonos en la mesa",
+         "d": "la mesa es de 4"
+        },
+        {
+         "t": "Comensal 5",
+         "d": "5 × arrachera"
+        }
+       ],
+       "botones": [
+        {
+         "t": "Atender",
+         "primario": true
+        },
+        {
+         "t": "Cancelar platillos"
+        }
+       ]
+      },
+      {
+       "quien": "comensal",
+       "titulo": "Tu mesa",
+       "nota": "Arreglos 2 y 3: la mesa se entera y decide entre dos",
+       "tarjetas": [
+        {
+         "t": "Entró Comensal 5",
+         "d": "hace un momento",
+         "color": "amarillo"
+        },
+        {
+         "t": "Beto dice que no lo conoce",
+         "d": "si tú tampoco, sale de la mesa"
+        }
+       ],
+       "botones": [
+        {
+         "t": "No lo conozco",
+         "primario": true
+        },
+        {
+         "t": "Sí es de la mesa"
+        }
+       ]
+      },
+      {
+       "quien": "mesero",
+       "titulo": "Mesa 9 · Liberar",
+       "nota": "Arreglo 4: la mesa queda marcada hasta que el dueño la regrese",
+       "tarjetas": [
+        {
+         "t": "Abierta hace 35 min",
+         "d": "1 teléfono · nadie pidió"
+        }
+       ],
+       "botones": [
+        {
+         "t": "No había nadie",
+         "primario": true
+        },
+        {
+         "t": "Se fueron sin pedir"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "tipo": "lista",
+     "titulo": "Qué cierra cada uno",
+     "items": [
+      {
+       "t": "1 · Ver no es entrar",
+       "d": "Hoy quien escanea ya es comensal, y si sólo quería ver el menú detiene la primera ronda de todos, sin plazo, hasta que el mesero la manda o lo quita."
+      },
+      {
+       "t": "2 · «Entró Comensal 5»",
+       "d": "Hoy nadie recibe aviso: sólo cambia el contador. Es el momento en que es más fácil notar a un extraño."
+      },
+      {
+       "t": "3 · Sacar a alguien entre dos, o el mesero",
+       "d": "Si el primero que entra es el atacante y el anfitrión puede sacar solo, saca a los comensales reales. Pasó en los tres diseños que se atacaron."
+      },
+      {
+       "t": "4 · «No había nadie»",
+       "d": "Hoy liberar no dice por qué. Con el motivo, la mesa cuya foto anda suelta queda marcada y el ataque no se repite mañana."
+      },
+      {
+       "t": "5 · «Confirma en la mesa»",
+       "d": "Hoy caben 99 de cada platillo en una orden y no hay tope de renglones. Una comanda de una sola persona, después de la primera ronda y por encima de un tope, pide confirmarla de palabra."
+      },
+      {
+       "t": "6 · Cuántos teléfonos hay en la mesa",
+       "d": "El dato ya viaja con la comanda; la pantalla del mesero no lo pinta."
+      }
+     ]
+    }
+   ],
+   "problema": [
+    "Ningún diseño de entrada cierra tres casos: quien está dentro y alcanza a ver la pantalla del mesero, el comensal que le reenvía su pantalla a un amigo, y quien fue de la mesa, se fue sin cerrar su cuenta y pide desde su casa. Los tres estuvieron o están en la sala. Estos arreglos son para ellos.",
+    "El 3 cambia lo decidido en A5 y A9 («el anfitrión saca a alguien»). Si en A11 eliges la opción 1, el anfitrión es quien recibió la entrada del mesero y el riesgo baja mucho; con la 2 o la 3, el anfitrión puede ser quien se adelantó a la mesa vacía.",
+    "El tope del 5 es un supuesto hasta tener el precio medio de un platillo y el costo de sus insumos en el restaurante piloto. En la mesa habitual una persona pide una cerveza más: eso no debe saltar.",
+    "Todos son cambios pequeños en pantallas y reglas que ya existen; ninguno guarda nada del comensal ni depende de un proveedor."
+   ],
+   "opciones": [
+    {
+     "t": "1 · Ver no es entrar: se es comensal al tocar «Unirme» o al enviar la primera orden",
+     "rec": true,
+     "efectos": [
+      "Quien sólo mira deja de detener la ronda.",
+      "Cambia AC-29.1 (escanear abre la mesa) y lo que cuenta «N de M listos»."
+     ]
+    },
+    {
+     "t": "2 · Aviso a la mesa «Entró Comensal 5», con «No lo conozco»",
+     "rec": true,
+     "efectos": [
+      "La mesa nota al extraño cuando entra, no cuando llega la comida."
+     ]
+    },
+    {
+     "t": "3 · Sacar a alguien lo confirman dos de la mesa, o el mesero; uno solo, no",
+     "rec": true,
+     "efectos": [
+      "Quien se adelantó a la mesa no puede sacar a los comensales reales.",
+      "En una mesa de dos con un extraño, los dos lo sacan; quien está solo llama al mesero."
+     ]
+    },
+    {
+     "t": "4 · «No había nadie» al liberar, y la mesa queda marcada hasta que tú la regreses",
+     "rec": true,
+     "efectos": [
+      "Una foto suelta no vuelve a servir al día siguiente.",
+      "El piso enseña qué mesas están marcadas."
+     ]
+    },
+    {
+     "t": "5 · «Confirma en la mesa» en una comanda fuera de lo normal, y un tope de platillos por orden",
+     "rec": true,
+     "efectos": [
+      "Frena el caso que cuesta dinero, también el del que ya se fue.",
+      "Un viaje del mesero a la mesa cuando salta; el tope se fija con datos del piloto."
+     ]
+    },
+    {
+     "t": "6 · La tarjeta de la comanda dice cuántos teléfonos hay en la mesa",
+     "rec": true,
+     "efectos": [
+      "Cinco teléfonos en una mesa de cuatro se ven de un vistazo."
+     ]
+    },
+    {
+     "t": "Otra (escríbela)",
+     "otra": true
+    }
+   ],
+   "recomendacion": "De la investigación: los seis. El 1 y el 6 son los más baratos; el 5 es el que protege el dinero; el 3 es el único que cambia algo que ya decidiste.",
+   "relacion": [
+    "A11",
+    "A12",
+    "A5",
+    "A9",
+    "B15"
+   ],
+   "fuente": "docs/research/2026-12-18-entrada-segura-por-qr.md (§1.4 casos c y d, §4.4, §5 ataques 3 y 5); app/services/orden.py (la ronda 1 espera a todos los miembros; desde la 2.ª, sólo a quien tiene platillos); app/schemas/orden.py (99 por platillo); app/services/sesion.py (el primer miembro es «host»); app/schemas/personal_op.py (num_comensales); frontend/src/personal/DetalleMesa.tsx; docs/specs/001-ciclo-de-la-mesa/spec.md (§10, «Pedidos falsos de un desconocido»); Meituan, ayuda de 美团收银 (tope de importe para aceptar solo; consultado el 18 de diciembre de 2026, cita del buscador)"
+  }
+ ],
+ "verificaciones": [
+  {
+   "tarjeta": "A11",
+   "archivo": "frontend/src/comensal/entrada/useEntrada.ts",
+   "contiene": "void entrar();"
+  },
+  {
+   "tarjeta": "A11",
+   "archivo": "app/services/orden.py",
+   "contiene": "participantes = miembros.pidiendo"
+  },
+  {
+   "tarjeta": "A11",
+   "archivo": "docs/mvp/adr/ADR-017-el-personal-lleva-el-ciclo.md",
+   "contiene": "el código corto añade fricción a cada mesa"
+  },
+  {
+   "tarjeta": "A11",
+   "archivo": "docs/specs/001-ciclo-de-la-mesa/spec.md",
+   "contiene": "CUANDO se escanea el QR de una mesa libre, EL sistema DEBERÁ abrirla"
+  },
+  {
+   "tarjeta": "A12",
+   "archivo": "app/core/config.py",
+   "contiene": "TOPE_ENTRADAS_POR_RED: int = Field(6"
+  },
+  {
+   "tarjeta": "A13",
+   "archivo": "app/schemas/orden.py",
+   "contiene": "MAX_CANTIDAD = 99"
+  },
+  {
+   "tarjeta": "A13",
+   "archivo": "app/services/sesion.py",
+   "contiene": "rol=\"host\" if n == 1 else \"miembro\""
+  },
+  {
+   "tarjeta": "A13",
+   "archivo": "app/schemas/personal_op.py",
+   "contiene": "num_comensales: int = Field(ge=1)"
+  },
+  {
+   "tarjeta": "A13",
+   "archivo": "docs/specs/001-ciclo-de-la-mesa/spec.md",
+   "contiene": "Una comanda falsa puede llegar a cocina antes de verse"
+  }
+ ]
+}
