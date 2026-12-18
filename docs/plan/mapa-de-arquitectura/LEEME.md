@@ -50,3 +50,14 @@ El mapa describe sólo el estado vigente (regla de Calvin del 14 de noviembre de
 4. **Cuando T-4.4 (carga), T-4.3 (restauración) o T-4.2 (observabilidad) midan algo**, el dato sale de `datos_por_conseguir`, la cifra entra con su archivo de `docs/plan/perf/` como fuente y su verificación, y «Qué falla primero» se reordena si hace falta.
 5. **Cuando Calvin decida una diferencia**, la maestra corrige el documento (o el código) y la diferencia sale del mapa en el mismo cambio, con su fila en 04 §11.
 6. En cada actualización suben `actualizado`, `actualizado_texto` y `commit_base`. La sesión maestra republica `index.html` en el artefacto del mapa.
+
+## Al actualizarlo: lo que enseñó la primera versión
+
+La revisión independiente de la primera versión encontró 17 problemas; 16 eran reales. Para que no se repitan:
+
+1. **Las cifras de capacidad están en dos sitios:** `docs/plan/perf/` (CPU, líneas, latencias) y `docs/research/` (disco, costo, simulador). La primera versión olvidó el segundo y con él el primer muro real: el disco de la base.
+2. **Un runbook no contradice una decisión tomada:** antes de escribir «sube X» o «está pendiente», busca en `docs/plan/decisiones/registro.json`.
+3. **Mira qué versión corre en producción** (`docs/plan/README.md`) antes de escribir un runbook: lo de `master` puede estar sólo en staging.
+4. **Una verificación prueba que el fragmento existe, no que la frase sea cierta:** lee el código alrededor antes de explicar qué hace (la cuenta «30 + 30» del menú era falsa porque la respuesta descuenta la edad de la copia).
+5. **Un runbook se prueba contra las salvaguardas del código:** «comprueba con `pytest`» sobre una base restaurada la habría vaciado.
+6. **Repite la revisión independiente** en cada actualización grande: un subagente con sólo `mapa.json` y el código, sin tus conclusiones.
