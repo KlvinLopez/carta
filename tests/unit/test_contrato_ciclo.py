@@ -588,7 +588,7 @@ CAMPOS_DE_ENTRADA = {
     "EntrarPersonal": {"slug", "personal_id", "pin"},
     "DisponibleCuerpo": {"disponible"},
     "SobreSesion": {"sesion_id"},
-    "LiberarMesa": {"sesion_id", "con_cargos"},
+    "LiberarMesa": {"sesion_id", "con_cargos", "motivo"},  # `motivo`: T-4.23 (AC-42.20)
     "EntradaMesa": {"sesion_id", "cerrada"},
     "PasarCuenta": {"sesion_id", "destino_miembro_id"},
     # T-3.27: el aparato pide su código con el `slug`; el dueño aprueba con código y nombre.
@@ -726,3 +726,36 @@ CAMPOS_DE_ENTRADA_SPEC_004 = {
 def test_los_cuerpos_de_la_llave_de_la_mesa_son_los_esperados(openapi: dict[str, Any]) -> None:
     for nombre, campos in CAMPOS_DE_ENTRADA_SPEC_004.items():
         assert set(_esquemas(openapi)[nombre]["properties"]) == campos, nombre
+
+
+# T-4.22 (C1 de la ronda 1): los campos de respuesta de la Spec 004 que llena T-4.23, declarados
+# como el contrato de T-3.0. Opcionales en el contrato (sin `default` publicado): los tipos
+# generados los dejan opcionales y los datos simulados de antes siguen valiendo.
+CAMPOS_DE_RESPUESTA_SPEC_004 = {
+    "MesaOp": {"llave_en_curso", "marcada", "dudas"},
+    "ComandaOp": {"telefonos_en_la_mesa", "confirma_en_la_mesa"},
+    "MiembroOp": {"no_lo_conocen"},
+    "AjustesEstatus": {"cerrar_primero_min"},
+    "MiembroDeSesion": {"unido_en"},
+    "SesionEstado": {"dudas"},
+}
+ESQUEMAS_SPEC_004 = {
+    "LlaveEnCursoOp": {"cupo", "entradas", "vence_en", "dada_por"},
+    "MarcaMesaOp": {"marcada_en", "por", "por_nombre"},
+    "DudaDeLaMesa": {"sobre_miembro_id", "por_miembro_id", "creada_en"},
+    "NoLoConozcoRespuesta": {"resultado"},
+}
+
+
+def test_el_contrato_de_la_spec_004_para_t_4_23_esta_declarado(openapi: dict[str, Any]) -> None:
+    esquemas = _esquemas(openapi)
+    for nombre, campos in CAMPOS_DE_RESPUESTA_SPEC_004.items():
+        propiedades = esquemas[nombre]["properties"]
+        assert campos <= set(propiedades), nombre
+        for campo in campos:
+            assert campo not in esquemas[nombre].get("required", []), (nombre, campo)
+            assert "T-4.23" in propiedades[campo].get("description", ""), (nombre, campo)
+    for nombre, campos in ESQUEMAS_SPEC_004.items():
+        assert set(esquemas[nombre]["properties"]) == campos, nombre
+    # Ni las cifras ni el QR de la llave salen en el piso (AC-42.11).
+    assert not {"cifras", "token", "enlace"} & set(esquemas["LlaveEnCursoOp"]["properties"])

@@ -82,7 +82,12 @@ async def test_las_mesas_con_su_estado_del_ciclo(
     assert respuesta.headers["cache-control"] == "private, no-store"
     cuerpo = respuesta.json()
     assert cuerpo["yo"]["persona"]["id"] == str(persona.id)
-    assert cuerpo["ajustes"] == {"amarillo_min": 20, "rojo_min": 40, "recordatorio_min": 30}
+    assert cuerpo["ajustes"] == {
+        "amarillo_min": 20,
+        "rojo_min": 40,
+        "recordatorio_min": 30,
+        "cerrar_primero_min": None,  # contrato de la Spec 004: lo llena T-4.23
+    }
     mesas = {m["numero"]: m for m in cuerpo["mesas"]}
     assert sorted(mesas) == [1, 2, 3, 4]
     assert str(otra.id) not in respuesta.text

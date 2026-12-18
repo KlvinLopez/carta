@@ -16,6 +16,7 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import Field, StrictBool, StringConstraints
+from pydantic.json_schema import JsonDict
 
 from app.schemas.ciclo import (
     CuentaComensal,
@@ -99,6 +100,37 @@ class SesionPersonal(Esquema):
 # --- Piso: mesas, comandas, llamadas (T-3.4, T-3.12) -------------------------------------
 
 
+def _sin_default(esquema: JsonDict) -> None:
+    esquema.pop("default", None)
+
+
+# Contrato de la Spec 004 que llena T-4.23 (declarado por T-4.22, como T-3.0): opcional en el
+# contrato (`json_schema_extra=_sin_default`: sin `default` publicado), para que los tipos
+# generados lo dejen opcional y los datos simulados de antes sigan valiendo hasta que T-4.23 lo
+# llene.
+
+
+class LlaveEnCursoOp(Esquema):
+    """La llave del personal (o del dueño) que hoy mete a esta mesa (AC-42.4, AC-42.10), sin
+    sus cifras ni su QR: esos sólo salen una vez, en la respuesta de «Dar entrada». Lo llena
+    T-4.23."""
+
+    cupo: int = Field(ge=1, le=12, examples=[4])
+    entradas: int = Field(ge=0, le=12, examples=[1], description="«Entraron N de M».")
+    vence_en: datetime
+    dada_por: Literal["personal", "operador"]
+
+
+class MarcaMesaOp(Esquema):
+    """La marca «No había nadie» (AC-42.20): la mesa pide la llave aun en la variante cómoda
+    hasta que el dueño la regresa (`POST /admin/restaurantes/{rid}/pedidos/mesas/{mesa_id}/
+    regresar`). Lo llena T-4.23."""
+
+    marcada_en: datetime
+    por: Literal["personal", "dueno"]
+    por_nombre: str | None = Field(default=None, examples=["Marisol"])
+
+
 class AjustesEstatus(Esquema):
     """Umbrales por restaurante: el teléfono calcula el color y el recordatorio con la hora de
     la última acción (ADR-018 punto 4.4; AC-30.6, AC-30.7)."""
@@ -106,6 +138,17 @@ class AjustesEstatus(Esquema):
     amarillo_min: int = Field(examples=[20])
     rojo_min: int = Field(examples=[40])
     recordatorio_min: int = Field(examples=[30])
+    cerrar_primero_min: int | None = Field(
+        default=None,
+        examples=[160],
+        description=(
+            "Minutos sin acciones desde los que la mesa lleva «2 h en rojo» (`rojo_min` más el "
+            "ajuste de 2 h del restaurante, AC-42.18): con eso el teléfono ofrece primero "
+            "«Liberar» al tocar «Dar entrada»; con la mesa `pagada`, «Mesa limpia». Lo llena "
+            "T-4.23."
+        ),
+        json_schema_extra=_sin_default,
+    )
 
 
 class ComandaResumenOp(Esquema):
@@ -156,6 +199,30 @@ class MesaOp(Esquema):
         default=None,
         description="Alguien espera para sentarse en esta mesa pagada (AC-29.13); `null` si no.",
     )
+    llave_en_curso: LlaveEnCursoOp | None = Field(
+        default=None,
+        description=(
+            "La llave del personal vigente en esta mesa, para «Entraron N de M» mientras vive "
+            "(AC-42.4); `null` si no hay. Al recargar en esos 3 min el teléfono ve cuántos "
+            "entraron, pero no las cifras ni el QR: para volver a enseñarlos se toca «Dar "
+            "entrada» otra vez, que sustituye a la anterior. Lo llena T-4.23."
+        ),
+        json_schema_extra=_sin_default,
+    )
+    marcada: MarcaMesaOp | None = Field(
+        default=None,
+        description="«No había nadie» (AC-42.20); `null` sin marca. Lo llena T-4.23.",
+        json_schema_extra=_sin_default,
+    )
+    dudas: int = Field(
+        default=0,
+        ge=0,
+        description=(
+            "Comensales de la mesa de los que alguien dijo «No lo conozco» y siguen en ella "
+            "(AC-42.16): el aviso al personal. Lo llena T-4.23."
+        ),
+        json_schema_extra=_sin_default,
+    )
 
 
 class MesasOp(Esquema):
@@ -199,6 +266,25 @@ class ComandaOp(Esquema):
     total_estimado: Precio
     num_comensales: int = Field(ge=1)
     por_comensal: list[ComensalEnComanda]
+    telefonos_en_la_mesa: int | None = Field(
+        default=None,
+        ge=0,
+        examples=[5],
+        description=(
+            "«N teléfonos en la mesa» (AC-42.19): los comensales en la mesa al leer (ni "
+            "retirados ni flotantes). Lo llena T-4.23."
+        ),
+        json_schema_extra=_sin_default,
+    )
+    confirma_en_la_mesa: bool = Field(
+        default=False,
+        description=(
+            "«Confirma en la mesa» (AC-42.21): ítems de una sola persona, después de la primera "
+            "ronda y con más de 12 piezas [supuesto]. Es una etiqueta: no impide atender. Lo "
+            "llena T-4.23."
+        ),
+        json_schema_extra=_sin_default,
+    )
 
 
 class LlamadaOp(Esquema):
@@ -242,6 +328,15 @@ class MiembroOp(Esquema):
         "o pagada (lo dice `cuenta.estado`) y con la cuenta flotante (ya no pide).",
     )
     cuenta: CuentaComensal
+    no_lo_conocen: int = Field(
+        default=0,
+        ge=0,
+        description=(
+            "Cuántos comensales de la mesa dijeron «No lo conozco» de él (AC-42.16); con uno "
+            "solo no sale. Lo llena T-4.23."
+        ),
+        json_schema_extra=_sin_default,
+    )
 
 
 class MesaDetalleOp(Esquema):
@@ -303,6 +398,14 @@ class LiberarMesa(SobreSesion):
     «liberada sin pago verificado» (AC-29.12); sin cargos la libera cualquiera."""
 
     con_cargos: StrictBool = False
+    motivo: Literal["no_habia_nadie"] | None = Field(
+        default=None,
+        description=(
+            "«No había nadie» (AC-42.20): además de liberar, marca la mesa hasta que el dueño "
+            "la regresa. Lo implementa T-4.23: hasta entonces se acepta y no marca nada."
+        ),
+        json_schema_extra=_sin_default,
+    )
 
 
 class PasarCuenta(SobreSesion):

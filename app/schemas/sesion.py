@@ -186,7 +186,8 @@ class EntrarRespuesta(BaseModel):
         default_factory=list,
         description=(
             "Platillos de `orden` que no subieron a su orden (de baja, agotados o fuera de lo "
-            "que se puede pedir): el teléfono los quita de lo armado y lo dice."
+            "que se puede pedir, también lo que pase del tope de 40 piezas [supuesto] de "
+            "AC-42.22 cuando T-4.23 lo implemente): el teléfono los quita de lo armado y lo dice."
         ),
     )
 
@@ -197,8 +198,21 @@ class MiembroCambios(Entrada):
     alias: Alias = Field(examples=["Sofía"])
 
 
+def _sin_default(esquema: dict[str, Any]) -> None:
+    esquema.pop("default", None)
+
+
 class MiembroDeSesion(MiembroRespuesta):
     estado: EstadoMiembro
+    unido_en: datetime | None = Field(
+        default=None,
+        description=(
+            "Cuándo se unió (AC-42.15): el teléfono avisa «Entró <alias>» por cada comensal que "
+            "aparece con `unido_en` posterior a su propia entrada, con «No lo conozco». Lo llena "
+            "T-4.23."
+        ),
+        json_schema_extra=_sin_default,
+    )
     items: list[ItemDeMiembro] | None = Field(
         default=None,
         description=(
@@ -212,8 +226,23 @@ class MiembroDeSesion(MiembroRespuesta):
     )
 
 
-def _sin_default(esquema: dict[str, Any]) -> None:
-    esquema.pop("default", None)
+class DudaDeLaMesa(Esquema):
+    """Un «No lo conozco» pendiente (AC-42.16). Los alias están en `miembros`. Lo llena T-4.23."""
+
+    sobre_miembro_id: UUID
+    por_miembro_id: UUID
+    creada_en: datetime
+
+
+class NoLoConozcoRespuesta(Esquema):
+    """`POST /p/miembros/{miembro_id}/no-lo-conozco` (AC-42.16, AC-42.17). Lo llena T-4.23:
+    `avisado` (el primero: avisa al personal y pregunta a los demás), `ya_avisado` (el mismo
+    comensal otra vez: nada cambia), `retirado` (el segundo confirma y la persona sale con las
+    reglas de AC-31.1 y AC-31.2), `con_el_personal` (el segundo confirma pero responde por algo
+    de una comanda: no sale y lo decide el personal). Sobre sí mismo, 409 `SOBRE_TI_MISMO`;
+    sobre alguien que ya no está en la mesa o de otra mesa, 404."""
+
+    resultado: Literal["avisado", "ya_avisado", "retirado", "con_el_personal"]
 
 
 class SesionEstado(BaseModel):
@@ -253,3 +282,13 @@ class SesionEstado(BaseModel):
     )
     mi_orden: MiOrden | None = None
     comandas: list[ComandaDeSesion] = Field(default_factory=list)
+    dudas: list[DudaDeLaMesa] = Field(
+        default_factory=list,
+        description=(
+            "«<por> no conoce a <sobre>. ¿Lo sacamos?» (AC-42.16), para los demás comensales: "
+            "confirmar es `POST /p/miembros/{sobre}/no-lo-conozco` del segundo (AC-42.17). Una "
+            "duda deja de salir cuando `sobre` ya no está en la mesa o el personal la resuelve. "
+            "Lo llena T-4.23."
+        ),
+        json_schema_extra=_sin_default,
+    )
