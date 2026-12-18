@@ -48,6 +48,7 @@ class Registro:
             "titulo",
             "actualizado",
             "actualizado_texto",
+            "edicion",
             "regla",
             "actores",
             "grupos",
