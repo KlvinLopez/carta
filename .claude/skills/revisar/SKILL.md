@@ -25,6 +25,8 @@ Con el tool `Agent`, en la misma respuesta, un subagente por lente. A cada uno p
 | `revisor-pruebas` | Cada criterio de aceptación del brief tiene prueba; casos límite; la prueba fallaría sin el cambio; nada marcado `skip`; el comando de Verificar pasa |
 | `revisor-adversarial` | Concurrencia (dos confirmaciones a la vez), reintentos e idempotencia, estados vacíos, red intermitente, datos sucios del PDF, límites (12 miembros, 140 caracteres, 20 MB) |
 
+Cada definición fija su modelo y su esfuerzo (`model: sonnet`, `effort: high`, decisión 10 de `docs/plan/README.md`): lánzalas sin cambiarlos. La excepción la pone la sesión maestra: seguridad con `model: "opus"` y `effort: "xhigh"` cuando la tarea es 🔴 o toca autenticación, dinero o aislamiento entre restaurantes (el `effort` de la llamada gana sobre el de la definición).
+
 Pide a cada uno hallazgos en este formato: `severidad (bloqueante | importante | menor) · archivo:línea · qué falla · cómo reproducirlo · propuesta`.
 
 ## 3. Consolidar
