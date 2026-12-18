@@ -4,12 +4,13 @@ Aquí viven las specs de lo que **no está** en `docs/plan/04_Fases_y_Tareas.md`
 
 | Spec | Nombre | Estado | Entró al plan como |
 |---|---|---|---|
-| [001](001-ciclo-de-la-mesa/spec.md) | Ciclo de vida de la mesa y del comensal | aprobada (13-nov-2026), con enmiendas del 6, 7 y 13-dic-2026 | Fase 3 de 04 §7 (T-3.0 a T-3.26) |
+| [001](001-ciclo-de-la-mesa/spec.md) | Ciclo de vida de la mesa y del comensal | aprobada (13-nov-2026), con enmiendas del 6, 7, 13 y 18-dic-2026 (la del 18, por la Spec 004) | Fase 3 de 04 §7 (T-3.0 a T-3.26) |
 | 002 | Planes (reservada) | sin escribir | Calvin la nombró así para sus posturas sobre planes (04 §11, fila del 13-nov-2026) |
 | [003](003-aparatos-del-personal/spec.md) | Aparatos autorizados del personal | aprobada (13-dic-2026) | ADR-019 y T-3.27 a T-3.29 en la fase 3 de 04 §7, antes del primer restaurante real |
+| [004](004-la-llave-de-la-mesa/spec.md) | La llave de la mesa (enmienda la 001) | aprobada (18-dic-2026, Calvin, con sus 13 lecturas) | ADR-021; T-4.22 a T-4.26 en 04 §8, antes del piloto |
 
 Convenciones:
 - Carpeta `NNN-nombre-en-espanol/` con `spec.md` (numeración consecutiva desde `001`).
-- Los criterios usan IDs `AC-NN.y` con un número de historia nuevo (`US-NN`, continúa después de la última; hoy la siguiente libre es US-42) para que `scripts/verificar_trazabilidad.py` los rastree cuando entren al plan.
+- Los criterios usan IDs `AC-NN.y` con un número de historia nuevo (`US-NN`, continúa después de la última; hoy la siguiente libre es US-43) para que `scripts/verificar_trazabilidad.py` los rastree cuando entren al plan.
 - Una spec aprobada no se edita para cambiar su sentido: se escribe otra que la sustituye y se enlaza.
 - Excepción: una decisión de Calvin que ajusta un criterio se escribe en la misma spec, en el criterio, con «*Enmienda del <fecha> (decisión de Calvin)*», y con su fila en 04 §11.

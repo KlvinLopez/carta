@@ -1,8 +1,8 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-18",
-  "actualizado_texto": "18 de diciembre de 2026, respuestas sobre la entrada por QR",
-  "edicion": "2026-12-18-6",
+  "actualizado_texto": "18 de diciembre de 2026, Spec 004 aprobada",
+  "edicion": "2026-12-18-8",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
     "comensal": {"nombre": "Comensal", "color": "#8A5A00"},
@@ -168,7 +168,7 @@
     {
       "tarjeta": "A11",
       "archivo": "docs/plan/01_Alcance_v1.md",
-      "contiene": "| Perfil portable del mesero, reputación, invitaciones por QR (P19, P20) |"
+      "contiene": "| Perfil portable del mesero, reputación, invitaciones por QR al personal (P19, P20) |"
     },
     {
       "tarjeta": "A11",
@@ -177,6 +177,82 @@
     }
   ],
   "tarjetas": [
+    {
+      "id": "A14", "seccion": "por_hacer",
+      "titulo": "Las solicitudes de entrada y el aviso de la mesa por limpiar: ¿piden la llave también en la variante cómoda?",
+      "corto": "Lo que se enciende desde fuera",
+      "tu_respuesta": "La llave en las dos variantes.",
+      "decision": "En las dos variantes, la entrada cerrada, la mesa 2 h en rojo, el tope por red, el horario y la mesa pagada sin limpiar piden la llave. Ya no se crean solicitudes ni avisos por algo que llega de fuera, ningún día del piloto. Lo construido se retira (T-4.26); las filas guardadas se quedan (regla dura 9). La mesa pagada que nadie limpió ya no avisa al escanear: el mesero se entera al ir a dar la entrada, cuando se le ofrece primero «Mesa limpia» (AC-42.18).",
+      "visual": [
+        {
+          "tipo": "lista",
+          "titulo": "Lo que hoy se enciende con la foto del QR y retira T-4.26",
+          "items": [
+            {"t": "Entrada cerrada → solicitud al personal", "d": "AC-33.2 (T-3.10)."},
+            {"t": "Mesa 2 h en rojo → solicitud al personal", "d": "AC-30.9 (T-3.12; la tarjeta de T-4.14)."},
+            {"t": "Más de 6 personas nuevas desde la misma red en 10 min → solicitud", "d": "AC-33.9 (T-4.13)."},
+            {"t": "Fuera de horario → solicitud al dueño, sin sonido", "d": "AC-38.2 y AC-38.3 (T-3.10)."},
+            {
+              "t": "Mesa pagada sin limpiar → aviso al mesero y 10 minutos de espera en el teléfono",
+              "d": "AC-29.13 a AC-29.15 (T-3.25 y T-3.26)."
+            }
+          ]
+        },
+        {
+          "tipo": "telefonos",
+          "titulo": "Lo que ve quien no está en la mesa, en las dos variantes",
+          "items": [
+            {
+              "quien": "comensal",
+              "titulo": "Mesa 7",
+              "nota": "Lo mismo para cualquiera que no está en la mesa",
+              "tarjetas": [
+                {"t": "Ve el menú y arma tu orden", "d": "se guarda en tu teléfono"},
+                {"t": "Para pedir, que alguien de tu mesa o tu mesero te dé la entrada"}
+              ],
+              "botones": [{"t": "Unirme a la mesa", "primario": true, "nota": "seis cifras o la cámara"}]
+            }
+          ]
+        }
+      ],
+      "problema": [
+        "Con la llave (A11), cada uno de esos casos ya tiene quien lo resuelva dentro de la sala: el mesero da la entrada y un compañero agrega al que llega tarde. Lo que se encendía desde fuera lo encendía quien ataca cuando quería: es la lente de abuso que dejó la investigación.",
+        "Sustituye la lectura que escribí en A12 («se queda: lo usa la variante cómoda»).",
+        "Se retira código de T-3.10, T-3.25, T-3.26, T-4.13, T-4.14 y T-4.18."
+      ],
+      "quien": "Ya está en la Spec 004 (AC-42.12, AC-42.13 y AC-42.18), en ADR-021 (punto 3, que sustituye el punto 6 del ADR-017) y en las notas de la Spec 001. T-4.22 hace que escanear no escriba nada; T-4.26, una hija en Sonnet después de T-4.22 a T-4.25, retira las solicitudes de entrada y la espera de la mesa por limpiar.",
+      "cuando": "Con A11, antes del piloto",
+      "relacion": ["A11", "A12", "A15", "A1"],
+      "fuente": "docs/specs/004-la-llave-de-la-mesa/spec.md (§6 y §8); docs/specs/001-ciclo-de-la-mesa/spec.md (AC-29.13 a AC-29.15, AC-30.9, US-33, AC-38.2 y AC-38.3); docs/research/2026-12-18-entrada-segura-por-qr.md (§4.2, §4.5 y §6); docs/plan/04_Fases_y_Tareas.md (T-3.10, T-3.25, T-3.26, T-4.13, T-4.14 y T-4.18)"
+    },
+    {
+      "id": "A15", "seccion": "por_hacer",
+      "titulo": "Fuera de horario: ¿vale la llave del mesero, y sale del panel el ajuste «fuera de horario»?",
+      "corto": "Fuera de horario",
+      "tu_respuesta": "La llave vale fuera de horario y el ajuste sale del panel.",
+      "decision": "Fuera de horario vale la llave del personal: quien la da está en la sala. Escanear nunca mete a nadie fuera de horario, en ninguna variante (AC-42.26). El ajuste «fuera de horario» (pedir aprobación o rechazar siempre) ya no decide nada y sale del panel con T-4.26. El horario se queda: decide el texto «Estamos cerrados» y, en la variante cómoda, si escanear mete a alguien.",
+      "visual": [
+        {
+          "tipo": "arbol",
+          "titulo": "Alguien quiere unirse a la mesa 4 a las 23:20, fuera de horario",
+          "nodo": {
+            "pregunta": "¿Trae una llave de alguien de la sala?",
+            "ramas": [
+              {"si": "Sí", "a": {"fin": "Entra, como en horario", "tipo": "ok"}},
+              {"si": "No", "a": {"fin": "Ve el menú y «Estamos cerrados». No le llega nada a nadie", "tipo": "ok"}}
+            ]
+          }
+        }
+      ],
+      "problema": [
+        "El restaurante que se queda abierto un rato más da la entrada como siempre.",
+        "Una lectura mía que apruebas con la spec (§8, lectura 13): fuera de horario también vale la llave de un comensal («Agregar a alguien»), porque la da alguien sentado en una mesa abierta, que el horario no cierra."
+      ],
+      "quien": "Ya está en la Spec 004 (AC-42.26) y en las notas de AC-38.2, AC-38.3, AC-38.7 y AC-38.8 de la Spec 001. La construye T-4.22; el ajuste lo quita T-4.26.",
+      "cuando": "Con A11, antes del piloto",
+      "relacion": ["A14", "A11"],
+      "fuente": "docs/specs/004-la-llave-de-la-mesa/spec.md (AC-42.26 y §8); docs/specs/001-ciclo-de-la-mesa/spec.md (US-38: AC-38.2, AC-38.3 y AC-38.7); docs/plan/04_Fases_y_Tareas.md (T-3.19)"
+    },
     {
       "id": "A11", "seccion": "por_hacer",
       "titulo": "La foto del QR deja de ser llave: el mesero o un compañero dan la entrada a la mesa",
@@ -256,9 +332,9 @@
         "Quedan tres casos que ningún diseño cierra (quien ve la pantalla del mesero desde dentro, quien reenvía su pantalla, quien se fue sin cerrar su cuenta): los frena A13."
       ],
       "contradiccion": "Choca con documentos que aprobaste: la mesa ya no se abre con el primer escaneo (Spec 001, AC-29.1; ADR-017, punto 1) y vuelve el «código corto por sesión» que el ADR-017 descartó. Se enmiendan la Spec 001 y un ADR nuevo antes de construir.",
-      "quien": "La maestra enmienda la Spec 001 con /especificar (AC-29.1, US-33, AC-30.9, AC-33.9, AC-29.13 a AC-29.15, AC-38.2, AC-38.3 y AC-31.1), junto con A12 y A13, y escribe el ADR-021, que enmienda el ADR-017; los apruebas tú. Después, hijas del servidor, del teléfono del comensal y de la app del personal.",
+      "quien": "La Spec 004 («La llave de la mesa», US-42) está aprobada desde el 18 de diciembre (PR 137), con el ADR-021 aceptado, que enmienda el ADR-017, y las notas en cada criterio de la Spec 001 que cambia. Sus tareas están en 04 §8: servidor (T-4.22 y T-4.23, en Opus), teléfono del comensal (T-4.24), app del personal y panel (T-4.25) y el retiro de lo que A14 deja sin uso (T-4.26). T-4.22 va primero, y T-4.22 a T-4.25 entran a master juntas. La maestra las lanza cuando digas.",
       "cuando": "Antes del piloto, para medirla alternando días",
-      "relacion": ["A12", "A13", "A5", "A1"],
+      "relacion": ["A1", "A12", "A13", "A14", "A15", "A5"],
       "fuente": "docs/research/2026-12-18-entrada-segura-por-qr.md (§1 modelo de amenazas, §2 productos reales, §4 diseños, §5 ataques, §7 choques); frontend/src/comensal/entrada/useEntrada.ts; app/services/entrada.py; app/services/orden.py; docs/specs/001-ciclo-de-la-mesa/spec.md (AC-29.1, US-33); docs/mvp/adr/ADR-017-el-personal-lleva-el-ciclo.md; USEN, preguntas frecuentes de Mobile Order (usen.com, consultado el 18 de diciembre de 2026); Bank of America, Point of Sale Solution QR Codes, 28 de julio de 2026; Qamarero, «Evitar pedidos falsos», 8 de julio de 2025; 2Captcha y CapSolver, listas de precios consultadas el 18 de diciembre de 2026; docs/plan/01_Alcance_v1.md (§4, fila del perfil portable del mesero); docs/specs/001-ciclo-de-la-mesa/spec.md (§13); Qamarero, Bank of America y 2Captcha, releídos por la maestra el 18 de diciembre de 2026"
     },
     {
@@ -269,12 +345,12 @@
       "tu_respuesta": "No construir el captcha, las solicitudes a distancia ni la puerta que se cierra; no construir la marca en el navegador ni el castigo por red; el Wi-Fi no da entrada por ahora y el piloto cuenta cuántos llegan por la red del local; anotar en la visión la app nativa, el número verificado, el NFC y el QR que rota en la mesa.",
       "decision": "No se construyen el captcha, las solicitudes a distancia, la puerta que se cierra, la marca en el navegador ni el castigo por red (A10). El Wi-Fi del local no da entrada por ahora: el piloto cuenta cuántas entradas llegan por la red del local, sin guardar direcciones, y con ese dato se decide si algún día sirve. Lo que sí reconoce o prueba presencia (la app nativa, el número verificado, el NFC y el QR que rota en la mesa) queda en la visión, B14.",
       "problema": [
-        "Lo ya construido para solicitudes y el tope por red (AC-33) se queda: lo usa la variante cómoda de A11 en los días que la mide el piloto.",
-        "Cómo se cuenta la red del local sin registrarla lo decide la spec. Una idea de la maestra, por comprobar: comparar en memoria con la dirección de los aparatos autorizados del personal, que suelen estar en ese Wi-Fi."
+        "Cómo se cuenta la red del local sin registrarla lo decide la spec. Una idea de la maestra, por comprobar: comparar en memoria con la dirección de los aparatos autorizados del personal, que suelen estar en ese Wi-Fi.",
+        "Lo ya construido para solicitudes y el tope por red: lo decidiste en A14. En las dos variantes piden la llave, y T-4.26 retira lo construido."
       ],
-      "quien": "La maestra: la visión de B14, en este cambio; el conteo del Wi-Fi, en la enmienda de A11.",
+      "quien": "La visión de B14 ya está anotada. El conteo del Wi-Fi es AC-42.25 de la Spec 004: se cuentan las entradas desde la misma red que los aparatos autorizados del restaurante, sin guardar direcciones (T-4.22).",
       "cuando": "Con A11",
-      "relacion": ["A11", "A1", "B14"],
+      "relacion": ["A1", "A11", "A14", "B14"],
       "fuente": "docs/research/2026-12-18-entrada-segura-por-qr.md (§3 las piezas, §5 ataque 1, §9 A10, §10 fuentes); Apple, «Prepare your network or web server for iCloud Private Relay» (developer.apple.com, consultado el 18 de diciembre de 2026); Telmex, términos de Infinitum Negocio, versión V1-020125; APNIC Labs, 16 de diciembre de 2026; WebKit, «Tracking Prevention in WebKit»; Padmanabhan y otros, «DynamIPs», CoNEXT 2020; 2Captcha, CapSolver, CapMonster y Anti-Captcha, listas de precios consultadas el 18 de diciembre de 2026; Shop NFC, precio de la etiqueta NTAG 424 DNA, consultado el 18 de diciembre de 2026; invidis, 8 de mayo de 2025; docs/mvp/adr/ADR-012-un-servidor-portable.md; CLAUDE.md (regla dura 10); Apple, DeviceCheck (developer.apple.com/documentation/devicecheck, consultado el 18 de diciembre de 2026); Cloudflare, «Private Access Tokens: eliminating CAPTCHAs on iPhones and Macs with open standards» (blog.cloudflare.com); 9to5Mac, 29 de julio de 2025 (Safari 26 y la huella); The Register, 2 de noviembre de 2023 (Google retira Web Environment Integrity); GSMA, 28 de mayo de 2025 (Open Gateway en México); app/services/tope_entradas.py; CLAUDE.md (regla dura 10)"
     },
     {
@@ -329,7 +405,7 @@
         "Los dos topes del 5 son supuestos hasta tener el precio medio de un platillo y el costo de sus insumos en el restaurante piloto: en la mesa de siempre, una cerveza más no debe saltar."
       ],
       "contradiccion": "El 1 cambia AC-29.1 de la Spec 001 (escanear abre la mesa) y el 3 cambia lo decidido en A5 y A9 (el anfitrión saca a alguien): se enmienda la spec antes de construir.",
-      "quien": "En la misma enmienda de la Spec 001 que A11; después, en las tareas de A11 (servidor, comensal y personal).",
+      "quien": "Ya están en la Spec 004 (AC-42.1 a AC-42.3 y AC-42.15 a AC-42.22). Los construyen T-4.22 (ver no es entrar), T-4.23 (servidor), T-4.24 (comensal) y T-4.25 (personal). Los dos topes del 5 quedan como supuestos (12 y 40 piezas) hasta tener D8.",
       "cuando": "Con A11, antes del piloto",
       "relacion": ["A11", "A12", "A5", "B15"],
       "fuente": "docs/research/2026-12-18-entrada-segura-por-qr.md (§1.4 casos c y d, §4.4, §5 ataques 3 y 5); app/services/orden.py (la ronda 1 espera a todos los miembros; desde la 2.ª, sólo a quien tiene platillos); app/schemas/orden.py (99 por platillo); app/services/sesion.py (el primer miembro es «host»); app/schemas/personal_op.py (num_comensales); frontend/src/personal/DetalleMesa.tsx; docs/specs/001-ciclo-de-la-mesa/spec.md (§10, «Pedidos falsos de un desconocido»); Meituan, ayuda de 美团收银 (tope de importe para aceptar solo; consultado el 18 de diciembre de 2026, cita del buscador)"
@@ -414,7 +490,7 @@
       "titulo": "«Seguir en la mesa N» sin código, siempre",
       "tu_respuesta": "«Seguir en la mesa 3» la regresa sin mandarle el código ni depender del navegador; su sesión no cambia hasta que explícitamente se mueva de mesa. Lo que menos quiero es que el dueño tenga que regenerar los QR.",
       "decision": "«Seguir en la mesa N» siempre funciona y no usa el código: el teléfono vuelve a su mesa con su pase (la cookie que ya tiene), aunque el dueño haya regenerado el QR. El servidor deja de mandar el código de la mesa en «Ya estás en otra mesa». Escanear otra mesa no cambia nada. Sólo «Cambiarme a esta mesa» la mueve, con las comprobaciones de A6 y de cargos.",
-      "quien": "La maestra enmienda AC-34.1 (sustituye la aclaración del 17 de diciembre); una hija del carril del comensal, con el servidor.",
+      "quien": "La maestra enmendó AC-34.1 en el PR de la Spec 004 (sustituye la aclaración del 17 de diciembre). La construyen T-4.22 y T-4.24; si v0.3.0 tiene que salir antes, va en una tarea propia.",
       "cuando": "Antes de v0.3.0",
       "problema": [
         "Es factible: el pase basta para leer la mesa (GET /p/sesion no pide el código).",
@@ -555,7 +631,7 @@
       "id": "A6", "seccion": "por_hacer",
       "titulo": "«Cambiarme a esta mesa» en un solo paso",
       "tu_respuesta": "Hacerlo en un paso: validar si la mesa nueva acepta a la persona antes de dejar la anterior. No dejarlo como está.",
-      "decision": "Carta comprueba primero que la mesa nueva acepta a la persona y sólo entonces la saca de la anterior. Si la nueva está llena, fuera de horario, por limpiar o pide aprobación, la persona se queda donde estaba.",
+      "decision": "Carta comprueba primero que la mesa nueva acepta a la persona y sólo entonces la saca de la anterior. Si la nueva no la acepta (está llena, tiene la cuenta cerrada o la persona no trae una llave vigente: A11 y A14), la persona se queda donde estaba.",
       "visual": [
         {
           "tipo": "cadena",
