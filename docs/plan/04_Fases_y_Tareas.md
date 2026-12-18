@@ -989,6 +989,65 @@ Máximo tres hijas a la vez (`/orquestar`). **Desde el 6 de diciembre** las olas
 - vitest con `// @ac AC-33.11`: la pantalla nueva y su «Entrar».
 - La prueba de rollback sigue en verde.
 
+### T-4.19 — Quién atendió y quién sirvió cada comanda
+
+> **Decisión de Calvin, tarjeta B4 del [registro de decisiones](decisiones/registro.json);** lanzada en la ola 4·3 («Launch the wave», 18 de diciembre de 2026). AC-13.6 entra al PRD en el mismo cambio que este brief.
+
+**Depende de:** T-3.4 y T-3.7 (integradas) · **Carriles:** A (`migrations/`, `app/db/models.py`) y G (`app/services/comanda.py`, `app/schemas/personal_op.py`) · **Modelo:** Opus (migración)
+
+**Criterios:** AC-13.3, AC-13.6.
+
+**Origen:** hoy `comanda` sólo guarda `atendida_por_personal_id`, y queda vacío cuando atiende el dueño desde los pedidos en vivo (`comanda.atender` y `servir` reciben `persona_id` o `usuario_id`; fila de T-3.7 en §11). Nadie guarda quién sirvió.
+
+**Entregable:**
+1. **Migración sólo de expansión** (la siguiente libre, `0011`), con el skill `/migracion`: `comanda.atendida_por_usuario_id`, `comanda.servida_por_personal_id` y `comanda.servida_por_usuario_id`, nulas. El mismo patrón que las demás columnas de autor (`miembro_sesion.pago_validado_por_*`, `item_orden.cancelado_por_*`): la del personal con FK compuesta por restaurante (INV-10, como `atendida_por_personal_id`), la del usuario con FK a `usuario` y la comprobación de que es operador activo del restaurante (como `fn_autores_de_la_sesion` lo hace para las otras, o ese mismo disparador), un CHECK `num_nonnulls(…) <= 1` por acción e índice en cada FK. Si toca algo que `v0.1.0` lea, amplía `deploy/rollback/v0.1.0.sql` (regla de T-3.22); la prueba de rollback sigue en verde.
+2. **Servicio.** `comanda.atender` guarda quién atendió (persona o dueño); `servir` guarda quién sirvió y, si la comanda estaba `abierta`, el mismo autor como quien atendió. Repetir una acción ya hecha no cambia el autor guardado.
+3. **Contrato.** `ComandaOp` suma `servida_por` con el formato de `atendida_por`, y `atendida_por` deja de salir vacío cuando atendió el dueño: su nombre sale como en el historial del detalle de la mesa (`ciclo._nombres`, `nombre_display` del operador). Contrato regenerado con `npm --prefix frontend run sincronizar`; la pantalla del personal no cambia (enseñar «sirvió» queda para la tarea de la app del personal con B1, C3 y C9).
+
+**Verificar:**
+- `@pytest.mark.ac("AC-13.6")`:
+  - una persona atiende y otra sirve: se guardan las dos;
+  - el dueño atiende y sirve desde `/admin/…/pedidos`: se guarda su usuario en las dos;
+  - servir una comanda `abierta`: el mismo autor en las dos;
+  - repetir atender o servir no cambia el autor;
+  - la base rechaza dos autores en la misma acción y un operador de otro restaurante.
+- `alembic downgrade -1 && alembic upgrade head` limpio y `compare_metadata` sin diferencias; la prueba de rollback en verde.
+- Puerta de calidad y `uv run python scripts/verificar_trazabilidad.py --tarea T-4.19 --estricto`.
+
+### T-4.20 — El texto de la sesión del personal que dejó de valer
+
+> **Decisión de Calvin, tarjeta A2 del [registro de decisiones](decisiones/registro.json);** lanzada en la ola 4·3 (18 de diciembre de 2026).
+
+**Depende de:** T-4.15 (integrada) · **Carril:** H (`frontend/src/personal/`) · **Modelo:** Sonnet
+
+**Criterios:** AC-41.13.
+
+**Origen:** con el 401 `SESION_REVOCADA`, la app del personal dice «Tu PIN o tu rol cambió. Entra de nuevo.» (`frontend/src/personal/textos.ts`, clave `sesion_revocada`). Desde T-4.15 también sale cuando la sesión es de otra autorización del aparato, y el día que entre `v0.3.0` todo el personal la verá una vez: el texto no será cierto.
+
+**Entregable:** el texto pasa a «Tu sesión terminó. Escribe tu PIN otra vez.». Busca el texto viejo también fuera de `textos.ts` (`grep -rn "Tu PIN o tu rol" frontend/ docs/piloto/ scripts/`) y cámbialo donde lo describa.
+
+**Verificar:** vitest con `// @ac AC-41.13`: un 401 `SESION_REVOCADA` pinta el texto nuevo y vuelve a pedir el PIN. `npx vitest run; echo $?`, build y `node frontend/scripts/presupuesto.mjs` en verde; `uv run python scripts/verificar_trazabilidad.py --tarea T-4.20 --estricto`.
+
+### T-4.21 — Borradores legales para el abogado (primera parte de T-4.5)
+
+> **Decisión de Calvin, tarjeta D5 del [registro de decisiones](decisiones/registro.json):** T-4.5 empieza ya con borradores que revise un abogado de datos personales en México, que busca Calvin. Las páginas `/acerca`, `/privacidad` y `/terminos`, el aviso en la entrada y la revisión documentada siguen en T-4.5, cuando haya abogado. Lanzada en la ola 4·3 (18 de diciembre de 2026).
+
+**Depende de:** nada · **Carril:** documentos (`docs/legal/` y `docs/piloto/acuerdo.md`); no toca código · **Modelo:** Sonnet
+
+**Entregable** (todo en español, para que lo lea un abogado; nada es asesoría legal y cada documento lo dice arriba):
+1. `docs/legal/inventario-de-datos.md`: qué datos trata Carta, de quién (operador, personal, comensal), para qué, dónde se guardan, cuánto tiempo y qué terceros los tratan (proveedores de hospedaje, borde y almacenamiento, inicio de sesión del operador, la API que convierte el PDF del menú). Cada fila cita el archivo del repositorio que lo sostiene (código, ADR o 03_Datos); lo que no esté en el repositorio se marca **[supuesto]** y va a la lista de datos por conseguir. Incluye lo que **no** se guarda (regla dura 10).
+2. `docs/legal/aviso-de-privacidad.md`: borrador del aviso de privacidad (integral y, si la ley lo pide, simplificado) según la ley vigente de protección de datos en posesión de particulares de México.
+3. `docs/legal/terminos.md`: borrador de términos para el restaurante (operador) y de condiciones de uso para el comensal, con lo que Carta no hace en la v1 («Qué NO construir»: no cobra, no custodia propinas, sin cuenta del comensal).
+4. `docs/piloto/acuerdo.md`: plantilla del acuerdo de piloto con el restaurante (alcance, duración, datos, qué pasa al terminar).
+5. `docs/legal/preguntas-para-el-abogado.md`: lo que pide juicio de un abogado, con el contexto de cada punto. Como mínimo: transferencias a proveedores fuera de México; los datos del personal (nombre y PIN sólo como hash); la propina declarada (US-37); la baja del restaurante con borrado (tarjeta E2 y regla dura 9); el historial de 24 meses (ADR-020); la analítica con huella de IP de sal diaria; si hace falta aviso de cookies; menores de edad.
+
+**Reglas:**
+- **Cifras y leyes con fuente** (regla de Calvin del 13 de noviembre): cada afirmación sobre la ley o una autoridad lleva enlace a la fuente primaria (DOF, texto vigente de la ley o su reglamento, autoridad competente) y fecha de consulta. La ley y la autoridad cambiaron en 2025: verifica el texto vigente, no lo des por sabido.
+- **Sin datos personales en el repositorio, que es público:** el responsable, su domicilio y su contacto van como `[NOMBRE DEL RESPONSABLE]`, `[DOMICILIO]` y `[CORREO DE CONTACTO]`; la lista de huecos va al final de cada borrador.
+- Nada de esto cambia el alcance: si un borrador necesita algo que la v1 no hace, va a las preguntas, no al texto.
+
+**Verificar:** `uv run python scripts/escanear_secretos.py arbol` sin hallazgos; cada borrador tiene su sección de fuentes y su lista de huecos; `grep -rn "@" docs/legal/ docs/piloto/acuerdo.md` no da ningún correo real.
+
 ### T-4.8 — Lanzamiento beta
 **Depende de:** T-4.7 · **Entregable:** etiqueta `v0.1.0` desplegada a producción; `README.md` y `docs/plan/README.md` con el estado; primer reporte semanal entregado; lista de "qué pedimos a los siguientes 4 restaurantes".
 **Verificar:** `curl -sf https://<dominio>/health` y un restaurante operando en producción.
