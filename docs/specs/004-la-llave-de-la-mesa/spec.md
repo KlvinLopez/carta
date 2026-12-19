@@ -306,7 +306,7 @@ Es una migración sólo de expansión. Si nace un estado nuevo de sesión o de m
   - Criterios que retira: AC-33.3, AC-33.8, AC-33.10 y AC-33.11, y el ajuste de AC-38.2 y AC-38.7. AC-29.13 a AC-29.15, AC-33.2, AC-33.4, AC-33.5 y AC-38.3 los marca ELIMINADO T-4.22, que es la que los apaga, y AC-30.9 y AC-33.9 los reescribe a su sentido nuevo (corrección de la maestra del 18 de diciembre de 2026, 04 §11).
   - Verificar: la suite completa y `scripts/probar_contrato.py`.
 - 🔴 **T-4.27 — Sólo se duda de quien entró después** (A16).
-  - Carriles D (`app/services/dudas.py`) y E (`frontend/src/comensal/llave/`). Depende de: T-4.22 a T-4.25 integradas. Modelo: Sonnet. No corre a la vez que T-4.26, que también toca D y E.
+  - Carriles D (`app/services/dudas.py`) y E (`frontend/src/comensal/llave/`). Depende de: T-4.22 a T-4.25 integradas. Modelo: Opus (es 🔴: decisión 10 del plan). No corre a la vez que T-4.26, que también toca D y E.
   - Criterios: AC-42.27.
   - Verificar: `uv run pytest tests/integration/test_entrada_personal.py -q`, `npm --prefix frontend test -- llave` y la trazabilidad `--tarea T-4.27 --estricto`.
 
