@@ -199,8 +199,9 @@ export interface paths {
          *     con las reglas de «quitar» (`retirado`, y su línea recibe el `fin` `retirado` de siempre) o,
          *     si responde por algo de una comanda o ya cerró su cuenta, la deja al personal
          *     (`con_el_personal`). 409 `SOBRE_TI_MISMO`; 404 `MIEMBRO_NO_ENCONTRADO` si esa persona ya no
-         *     está en la mesa o es de otra; 403 `FUERA_DE_LA_MESA` si quien lo dice ya no está; 410 si la
-         *     mesa se cerró.
+         *     está en la mesa o es de otra; 409 `ENTRO_ANTES_QUE_TU` si entró a la mesa antes que quien lo
+         *     dice, o a la vez, para avisar y para confirmar (AC-42.27), sin guardar nada; 403
+         *     `FUERA_DE_LA_MESA` si quien lo dice ya no está; 410 si la mesa se cerró.
          */
         post: operations["no_lo_conozco_api_v1_p_miembros__miembro_id__no_lo_conozco_post"];
         delete?: never;
@@ -3748,7 +3749,7 @@ export interface components {
             estado: "armando" | "listo" | "cuenta_cerrada" | "pagada" | "flotante";
             /**
              * Unido En
-             * @description Cuándo se unió (AC-42.15): el teléfono avisa «Entró <alias>» por cada comensal que aparece con `unido_en` posterior a su propia entrada, con «No lo conozco».
+             * @description Cuándo se unió (AC-42.15): el teléfono avisa «Entró <alias>» por cada comensal que aparece con `unido_en` posterior a su propia entrada, con «No lo conozco». Sólo se duda de quien entró después (AC-42.27): sobre quien entró antes o a la vez, `no-lo-conozco` responde 409 `ENTRO_ANTES_QUE_TU`.
              */
             unido_en?: string | null;
             /**
@@ -3829,7 +3830,8 @@ export interface components {
          *     comensal otra vez: nada cambia), `retirado` (el segundo confirma y la persona sale con las
          *     reglas de AC-31.1 y AC-31.2), `con_el_personal` (el segundo confirma pero responde por algo
          *     de una comanda: no sale y lo decide el personal). Sobre sí mismo, 409 `SOBRE_TI_MISMO`;
-         *     sobre alguien que ya no está en la mesa o de otra mesa, 404.
+         *     sobre alguien que ya no está en la mesa o de otra mesa, 404; sobre quien entró a la mesa antes
+         *     o a la vez, para avisar o para confirmar, 409 `ENTRO_ANTES_QUE_TU` (AC-42.27).
          */
         NoLoConozcoRespuesta: {
             /**
@@ -4705,7 +4707,7 @@ export interface components {
             comandas?: components["schemas"]["ComandaDeSesion"][];
             /**
              * Dudas
-             * @description «<por> no conoce a <sobre>. ¿Lo sacamos?» (AC-42.16), para los demás comensales: a `sobre` no le llegan las suyas. Confirmar es `POST /p/miembros/{sobre}/no-lo-conozco` del segundo (AC-42.17). Una duda deja de salir cuando `sobre` o `por` ya no están en la mesa o el personal toca «Todo bien» de la mesa; ningún reloj la cierra.
+             * @description «<por> no conoce a <sobre>. ¿Lo sacamos?» (AC-42.16), para los demás comensales: a `sobre` no le llegan las suyas. Confirmar es `POST /p/miembros/{sobre}/no-lo-conozco` del segundo (AC-42.17), que sólo puede quien entró antes que `sobre` (AC-42.27): el teléfono no le pregunta a nadie más. Una duda deja de salir cuando `sobre` o `por` ya no están en la mesa o el personal toca «Todo bien» de la mesa; ningún reloj la cierra.
              */
             dudas?: components["schemas"]["DudaDeLaMesa"][];
         };

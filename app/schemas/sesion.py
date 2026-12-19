@@ -208,7 +208,9 @@ class MiembroDeSesion(MiembroRespuesta):
         default=None,
         description=(
             "Cuándo se unió (AC-42.15): el teléfono avisa «Entró <alias>» por cada comensal que "
-            "aparece con `unido_en` posterior a su propia entrada, con «No lo conozco»."
+            "aparece con `unido_en` posterior a su propia entrada, con «No lo conozco». Sólo se "
+            "duda de quien entró después (AC-42.27): sobre quien entró antes o a la vez, "
+            "`no-lo-conozco` responde 409 `ENTRO_ANTES_QUE_TU`."
         ),
         json_schema_extra=_sin_default,
     )
@@ -239,7 +241,8 @@ class NoLoConozcoRespuesta(Esquema):
     comensal otra vez: nada cambia), `retirado` (el segundo confirma y la persona sale con las
     reglas de AC-31.1 y AC-31.2), `con_el_personal` (el segundo confirma pero responde por algo
     de una comanda: no sale y lo decide el personal). Sobre sí mismo, 409 `SOBRE_TI_MISMO`;
-    sobre alguien que ya no está en la mesa o de otra mesa, 404."""
+    sobre alguien que ya no está en la mesa o de otra mesa, 404; sobre quien entró a la mesa antes
+    o a la vez, para avisar o para confirmar, 409 `ENTRO_ANTES_QUE_TU` (AC-42.27)."""
 
     resultado: Literal["avisado", "ya_avisado", "retirado", "con_el_personal"]
 
@@ -286,9 +289,10 @@ class SesionEstado(BaseModel):
         description=(
             "«<por> no conoce a <sobre>. ¿Lo sacamos?» (AC-42.16), para los demás comensales: "
             "a `sobre` no le llegan las suyas. Confirmar es `POST /p/miembros/{sobre}/"
-            "no-lo-conozco` del segundo (AC-42.17). Una duda deja de salir cuando `sobre` o "
-            "`por` ya no están en la mesa o el personal toca «Todo bien» de la mesa; ningún "
-            "reloj la cierra."
+            "no-lo-conozco` del segundo (AC-42.17), que sólo puede quien entró antes que "
+            "`sobre` (AC-42.27): el teléfono no le pregunta a nadie más. Una duda deja de salir "
+            "cuando `sobre` o `por` ya no están en la mesa o el personal toca «Todo bien» de la "
+            "mesa; ningún reloj la cierra."
         ),
         json_schema_extra=_sin_default,
     )

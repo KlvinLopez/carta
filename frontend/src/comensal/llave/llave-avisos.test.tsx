@@ -121,6 +121,71 @@ describe('«No lo conozco»: avisar y preguntar a la mesa (AC-42.16, AC-42.17)',
   });
 });
 
+describe('sólo se duda de quien entró después (AC-42.27, A16)', () => {
+  const hace = (minutos: number) => new Date(Date.now() - minutos * 60_000).toISOString();
+
+  // @ac AC-42.27
+  it('«¿Lo sacamos?» no le sale a quien entró después de la persona; sí sobre quien entró después que él', async () => {
+    const m = await conMesa();
+    const yo = m.entrada.yo()!;
+    const por = m.entrada.sentarOtro(); // Comensal 2
+    const antes = m.entrada.sentarOtro(); // Comensal 3: entró antes que yo
+    const despues = m.entrada.sentarOtro(); // Comensal 4: entró después que yo
+    act(() => {
+      m.entrada.fijarMiembro(por.id, { unido_en: hace(9) });
+      m.entrada.fijarMiembro(antes.id, { unido_en: hace(8) });
+      m.entrada.fijarMiembro(yo, { unido_en: hace(5) });
+      m.entrada.fijarMiembro(despues.id, { unido_en: hace(2) });
+      m.entrada.fijarDudas([
+        { sobre_miembro_id: antes.id, por_miembro_id: por.id, creada_en: hace(1) },
+        { sobre_miembro_id: despues.id, por_miembro_id: por.id, creada_en: hace(1) },
+      ]);
+    });
+    const region = await avisos();
+    expect(await within(region).findByText('Comensal 2 no conoce a Comensal 4. ¿Lo sacamos?')).toBeInTheDocument();
+    expect(within(region).queryByText(/no conoce a Comensal 3/)).toBeNull();
+    expect(within(region).getAllByRole('button', { name: 'Sí, sacarlo' })).toHaveLength(1);
+  });
+
+  // @ac AC-42.27
+  it('de quien entró a la vez no se ofrece «No lo conozco» ni se pregunta', async () => {
+    const m = await conMesa();
+    const yo = m.entrada.yo()!;
+    const por = m.entrada.sentarOtro(); // Comensal 2
+    const aLaVez = m.entrada.sentarOtro(); // Comensal 3: el mismo `unido_en` que yo
+    const despues = m.entrada.sentarOtro(); // Comensal 4
+    const llegada = hace(5);
+    act(() => {
+      m.entrada.fijarMiembro(por.id, { unido_en: hace(9) });
+      m.entrada.fijarMiembro(yo, { unido_en: llegada });
+      m.entrada.fijarMiembro(aLaVez.id, { unido_en: llegada });
+      m.entrada.fijarMiembro(despues.id, { unido_en: hace(2) });
+      m.entrada.fijarDudas([
+        { sobre_miembro_id: aLaVez.id, por_miembro_id: por.id, creada_en: hace(1) },
+        { sobre_miembro_id: despues.id, por_miembro_id: por.id, creada_en: hace(1) },
+      ]);
+    });
+    const region = await avisos();
+    expect(await within(region).findByText('Comensal 2 no conoce a Comensal 4. ¿Lo sacamos?')).toBeInTheDocument();
+    expect(within(region).queryByText(/Comensal 3/)).toBeNull(); // ni «Entró Comensal 3» ni la pregunta
+    expect(within(region).queryByRole('button', { name: 'No lo conozco' })).toBeNull();
+    expect(within(region).getAllByRole('button', { name: 'Sí, sacarlo' })).toHaveLength(1);
+  });
+
+  // @ac AC-42.27
+  it('si el servidor dice 409 ENTRO_ANTES_QUE_TU, lo explica sin «No pudimos avisar» y quita los botones', async () => {
+    const m = await conMesa();
+    m.entrada.sentarOtro();
+    const region = await avisos();
+    m.entrada.fallarUnaVez('noLoConozco', errorSimulado(409, 'ENTRO_ANTES_QUE_TU', 'x'));
+    await m.u.click(within(region).getByRole('button', { name: 'No lo conozco' }));
+    expect(await within(region).findByText('Sólo puedes decirlo de quien entró a la mesa después que tú.')).toBeInTheDocument();
+    expect(within(region).queryByRole('button', { name: 'No lo conozco' })).toBeNull();
+    expect(document.body.textContent).not.toContain('No pudimos avisar');
+    expect(document.body.textContent).not.toContain('Algo salió mal');
+  });
+});
+
 describe('una mesa que ya no es suya (B2, regla de T-3.15)', () => {
   // @ac AC-42.16
   it('403 FUERA_DE_LA_MESA de «No lo conozco» pasa a «Ya no estás en la mesa», no a «No pudimos avisar»', async () => {
