@@ -1,8 +1,8 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-19",
-  "actualizado_texto": "19 de diciembre de 2026, integración de T-4.22 a T-4.25 y tarjeta A16",
-  "edicion": "2026-12-19-1",
+  "actualizado_texto": "19 de diciembre de 2026, A16 contestada",
+  "edicion": "2026-12-19-3",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
     "comensal": {"nombre": "Comensal", "color": "#8A5A00"},
@@ -180,103 +180,37 @@
   ],
   "tarjetas": [
     {
-      "id": "A16", "seccion": "decidir", "grupo": "seguridad",
+      "id": "A16", "seccion": "por_hacer", "grupo": "seguridad",
       "titulo": "Sacar entre dos: ¿puede un intruso con un segundo teléfono propio sacar a quien llegó antes?",
       "corto": "Sacar entre dos",
       "cuando": "Antes del piloto",
-      "escena": {
-        "titulo": "Mesa 7 de La Ceiba, viernes 21:00: Ana abrió la mesa con la llave de Marisol",
-        "pasos": [
-          {
-            "a": "comensal",
-            "como": "Ana",
-            "t": "Entra con la llave que le dio Marisol y arma su orden. Todavía no manda nada a la cocina.",
-            "tipo": "ok"
-          },
-          {
-            "a": "atacante",
-            "como": "Beto, que se coló",
-            "t": "Consigue una llave que no era para él (vio unas cifras en una pantalla) y entra. Con «Agregar a alguien» mete un segundo teléfono suyo.",
-            "tipo": "alerta"
-          },
-          {
-            "a": "atacante",
-            "como": "Beto, con sus dos teléfonos",
-            "t": "Con uno toca «No lo conozco» sobre Ana; con el otro confirma «Sí, sacarlo».",
-            "tipo": "alerta"
-          },
-          {
-            "a": "carta",
-            "como": "Hoy",
-            "t": "Ana no responde por nada de una comanda, así que sale de la mesa. Vuelve con la llave de Marisol.",
-            "tipo": "alerta"
-          },
-          {
-            "a": "carta",
-            "como": "Opción 1",
-            "t": "Beto sólo puede dudar de quien entró después de él: Ana llegó antes, así que no la puede sacar. Ana sí puede dudar de Beto.",
-            "tipo": "ok"
-          }
-        ]
-      },
       "visual": [
         {
           "tipo": "arbol",
           "titulo": "Dos «No lo conozco» sobre Ana, que no responde por nada de una comanda",
           "nodo": {
-            "pregunta": "¿Qué opción elegiste?",
+            "pregunta": "¿Ana entró después de los dos que dudan de ella?",
             "ramas": [
+              {"si": "Sí", "a": {"fin": "Ana sale; lo ve el mesero", "tipo": "ok"}},
               {
-                "si": "Opción 1",
-                "a": {
-                  "pregunta": "¿Ana entró después de los dos que dudan de ella?",
-                  "ramas": [
-                    {"si": "Sí", "a": {"fin": "Ana sale; lo ve el mesero", "tipo": "ok"}},
-                    {
-                      "si": "No",
-                      "a": {
-                        "fin": "No pueden decir «No lo conozco» de ella; si hace falta, se lo dicen al mesero",
-                        "tipo": "ok"
-                      }
-                    }
-                  ]
-                }
-              },
-              {
-                "si": "Opción 2, se queda así",
-                "a": {"fin": "Ana sale aunque los dos teléfonos sean del mismo intruso", "tipo": "alerta"}
+                "si": "No (el intruso y su segundo teléfono llegaron después)",
+                "a": {"fin": "No pueden decir «No lo conozco» de ella: Ana se queda", "tipo": "ok"}
               }
             ]
           }
         }
       ],
       "problema": [
-        "La Spec 004 acepta que dos comensales de la mesa saquen a un tercero que no responde por nada de una comanda (AC-42.17), y su tabla de abuso supone que harían falta «dos intrusos dentro».",
-        "La hija de T-4.23 encontró que basta uno, y la revisión de seguridad lo confirmó: un comensal que ya entró mete un segundo teléfono propio con «Agregar a alguien» y con los dos confirma su propia duda. Quien sale vuelve con «Agregar a alguien» de un compañero o con el mesero; nadie pierde lo que ya mandó a la cocina, porque a quien responde por algo de una comanda no se le saca.",
-        "El teléfono ya ofrece el toque «No lo conozco» sólo sobre quien entró después de ti («Entró <alias>»), pero la pregunta «¿Lo sacamos?» les sale a todos y el servidor acepta la duda sobre cualquiera de la mesa.",
-        "Otro caso, peor, ya quedó corregido en T-4.23 sin esperar esta decisión: el voto de quien ya no estaba en la mesa (quitado, salido o con su lugar perdido) seguía contando, así que un solo comensal sacaba a otro."
-      ],
-      "opciones": [
-        {
-          "t": "Sólo se puede dudar de quien entró después de ti, y el servidor lo exige",
-          "rec": true,
-          "efectos": [
-            "El ataque del segundo teléfono deja de servir: el intruso y su segundo teléfono entraron después de quien quieren sacar.",
-            "Si el intruso llegó primero (por ejemplo, con la variante cómoda), los que llegan después no pueden decir «No lo conozco» de él: se lo dicen al mesero, que lo puede quitar.",
-            "Un cambio pequeño del servidor y su prueba, antes del piloto; en el teléfono, la pregunta «¿Lo sacamos?» deja de salirle a quien llegó después de esa persona."
-          ]
-        },
-        {
-          "t": "Se queda así: dos teléfonos de la mesa sacan a quien no responde por nada",
-          "efectos": [
-            "Un solo intruso con dos teléfonos puede sacar a un comensal sin cargos; vuelve con una llave nueva.",
-            "No cambia nada del código; la tabla de abuso de la Spec 004 se corrige para decir «un intruso con dos teléfonos»."
-          ]
-        },
-        {"t": "Otra (escríbela)", "otra": true}
+        "La Spec 004 acepta que dos comensales de la mesa saquen a un tercero que no responde por nada de una comanda (AC-42.17), y su tabla de abuso suponía que harían falta «dos intrusos dentro».",
+        "La hija de T-4.23 encontró que basta uno, y la revisión de seguridad lo confirmó: un comensal que ya entró mete un segundo teléfono propio con «Agregar a alguien» y con los dos confirma su propia duda.",
+        "El teléfono ya ofrece «No lo conozco» sólo sobre quien entró después de ti («Entró <alias>»), pero la pregunta «¿Lo sacamos?» les sale a todos y el servidor acepta la duda sobre cualquiera de la mesa: eso es lo que cambia T-4.27.",
+        "Otro caso, peor, ya quedó corregido en T-4.23: el voto de quien ya no estaba en la mesa (quitado, salido o con su lugar perdido) seguía contando, así que un solo comensal sacaba a otro."
       ],
       "relacion": ["A11", "A12"],
-      "fuente": "docs/specs/004-la-llave-de-la-mesa/spec.md (AC-42.15 a AC-42.17 y la tabla de abuso de §6); docs/plan/04_Fases_y_Tareas.md §11 (fila de la hija de T-4.23 del 19 de diciembre de 2026)"
+      "fuente": "docs/specs/004-la-llave-de-la-mesa/spec.md (AC-42.15 a AC-42.17, AC-42.27 y la tabla de abuso de §6); docs/plan/04_Fases_y_Tareas.md §8 (T-4.27) y §11 (filas de T-4.23 y de A16, 19 de diciembre de 2026)",
+      "tu_respuesta": "Sólo se puede dudar de quien entró después de ti, y el servidor lo exige.",
+      "decision": "(1) Un comensal sólo puede decir «No lo conozco» de quien entró a la mesa después que él; de quien llegó antes o a la vez, no. (2) Vale para los dos votos: el primero, que avisa al mesero y pregunta a la mesa, y el segundo, que saca a la persona si no responde por nada de una comanda. (3) Lo exige el servidor, no sólo el teléfono, y la pregunta «¿Lo sacamos?» deja de salirle a quien llegó después de esa persona. Así un intruso y su segundo teléfono, que llegaron después, no sacan a quien ya estaba. Al intruso que llegó primero lo quita el mesero (AC-31.1).",
+      "quien": "Ya está en la Spec 004 (AC-42.27, su escenario y la tabla de abuso de §6) y en 01 §6. La construye T-4.27 (04 §8), una hija en Opus para el servidor y el teléfono. No corre a la vez que T-4.26, que toca los mismos carriles."
     },
     {
       "id": "A14", "seccion": "por_hacer",
