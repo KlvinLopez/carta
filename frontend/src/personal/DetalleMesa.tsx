@@ -6,7 +6,7 @@ import { ErrorApi } from '../compartido/http';
 import { Cargando } from '../compartido/pantalla/Cargando';
 import { ETIQUETA_ESTADO, estadoVisual, estatusDe, hayRecordatorio, minutosDesde, textoMinutos } from './estado';
 import { Confirmar } from './Confirmar';
-import { HojaLlave, type LlaveEnPantalla } from './HojaLlave';
+import { HojaLlave, mismaLlave, type LlaveEnPantalla } from './HojaLlave';
 import estilos from './Personal.module.css';
 import { useRutasPiso } from './rutasPiso';
 import type { ComandaOp, LlamadaOp, LlaveDada, MesaDetalleOp, MiembroOp, Permiso, ServicioPiso, SolicitudOp } from './servicio';
@@ -157,7 +157,13 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
    * «ya está hecho» o con la sesión ya no vigente se recarga la mesa y se avisa sin asustar; los demás 409 llevan el
    * mensaje del servidor tal cual.
    */
-  async function ejecutar(clave: string, hacer: () => Promise<MesaDetalleOp | ComandaOp | LlamadaOp | LlaveDada>, permiso?: Permiso) {
+  async function ejecutar(
+    clave: string,
+    hacer: () => Promise<MesaDetalleOp | ComandaOp | LlamadaOp | LlaveDada>,
+    permiso?: Permiso,
+    /** Un fallo que la pantalla resuelve de otra manera que con su mensaje: devuelve lo que hay que hacer **después** de releer la mesa. */
+    alFallar?: (error: unknown) => (() => void) | null,
+  ) {
     // Una clave a la vez: un doble toque no manda dos peticiones (el estado llega tarde: la guarda es la ref).
     if (enVuelo.current.has(clave)) return;
     enVuelo.current.add(clave);
@@ -169,14 +175,18 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
     let resultado: MesaDetalleOp | ComandaOp | LlamadaOp | LlaveDada | null = null;
     /** El permiso que exigía la acción, si el servidor la rechazó con un 404 (T-3.13 lo responde a quien ya no puede). */
     let rechazada: Permiso | null = null;
+    let despues: (() => void) | null = null;
     try {
       resultado = await hacer();
     } catch (error) {
       if (error instanceof ErrorApi && error.estado === 401) return alNoAutorizado(error);
+      despues = alFallar?.(error) ?? null;
       const f = clasificarFallo(error);
       // Un 404 puede ser «la mesa cambió» o «ya no tienes ese permiso»: tras recargar el piso, si el permiso se fue, se dice.
       if (error instanceof ErrorApi && error.estado === 404 && permiso) rechazada = permiso;
-      if (f.tipo === 'error') setFallo(f.texto);
+      if (despues) {
+        // Resuelto por la pantalla: sin mensaje de error.
+      } else if (f.tipo === 'error') setFallo(f.texto);
       else setAviso(f.texto);
     } finally {
       enVuelo.current.delete(clave);
@@ -219,6 +229,7 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
       return;
     }
     await Promise.all([cargar(), piso.recargar()]);
+    despues?.();
     // La marca vale sólo para esta recarga: si ya no tiene el permiso que la acción exigía, se dice; si no, sigue «la mesa cambió».
     if (rechazada && !(piso.permisosVigentes() ?? permisos).includes(rechazada)) setAviso('Ya no puedes hacer esto.');
   }
@@ -235,14 +246,27 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
     }
   }, [hoja, detalleVigente, hojaSigue]);
 
-  // La llave se dio sobre una sesión que ya no es la de la mesa (se liberó o se limpió): la hoja se cierra y las cifras se borran.
-  const sesionVigente = detalleVigente?.mesa.sesion_id;
+  // La llave se dio sobre la sesión que se vio. Con la mesa libre no había ninguna: en cuanto alguien entra con esa llave la
+  // mesa abre su sesión y la llave la adopta (si no, «Dar otra llave» seguiría mandando `null` y daría 409). Si la llave del
+  // piso es de otro, o la sesión ya no es la que se vio, la hoja se cierra y las cifras se borran.
+  const mesaVigente = detalleVigente?.mesa;
   useEffect(() => {
-    if (llave !== null && llave.sesionId !== null && sesionVigente !== undefined && sesionVigente !== llave.sesionId) {
+    if (llave === null || mesaVigente === undefined) return;
+    const sesionNueva = mesaVigente.sesion_id;
+    if (llave.sesionId === null) {
+      if (!sesionNueva) return;
+      const enCurso = mesaVigente.llave_en_curso;
+      // Sin llave en el piso (gastada o vencida) tampoco hay otra: la sesión nueva es la que abrió la nuestra.
+      if (enCurso == null || mismaLlave(enCurso.vence_en, llave.venceEn)) setLlave({ ...llave, sesionId: sesionNueva });
+      else {
+        setLlave(null);
+        setAviso('Esta mesa cambió mientras la veías. Ya la actualizamos.');
+      }
+    } else if (sesionNueva !== llave.sesionId) {
       setLlave(null);
       setAviso('Esta mesa cambió mientras la veías. Ya la actualizamos.');
     }
-  }, [llave, sesionVigente]);
+  }, [llave, mesaVigente]);
 
   if (vista.fase === 'cargando') return <Cargando texto="Abriendo la mesa…" />;
   const volver = (
@@ -282,6 +306,12 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
       const dada = await servicio.darEntrada(mesa.id, sesionVista, cupo);
       setLlave({ sesionId: sesionVista, datos: dada, venceEn: dada.vence_en, cupo: dada.cupo, mesaNumero: dada.mesa_numero });
       return dada;
+    }, undefined, (error) => {
+      // La mesa cambió entre ver y tocar (B2): se abre «Cerrar primero» con la sesión que se vio, tras releer la mesa.
+      if (sesionVista === null || !(error instanceof ErrorApi) || error.estado !== 409 || error.codigo !== 'CERRAR_PRIMERO') return null;
+      const por = error.detalles?.estado;
+      if (por !== 'pagada' && por !== 'cuenta_cerrada') return null;
+      return () => setHoja({ tipo: 'cerrar_primero', sesionId: sesionVista, por, conCargos: false });
     });
   const alDarEntrada = () => {
     if (!sesion) return darEntrada(null);

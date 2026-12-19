@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ErrorApi } from '../compartido/http';
 import { idMesa, type OpSimulado } from '../mocks/servicioOpSimulado';
+import { mismaLlave } from './HojaLlave';
 import { avanzar, montar, montarMesa, screen } from './utilesPrueba';
 
 beforeEach(() => {
@@ -106,6 +107,8 @@ describe('«Dar entrada» enseña la llave en pantalla (AC-42.4)', () => {
     const { op, u } = await montarMesa(1, () => {});
     await u.click(screen.getByRole('button', { name: 'Dar entrada' }));
     await screen.findByRole('group', { name: /^Cifras de la llave/ });
+    // Pasan unos segundos (la tolerancia de «es la misma llave» es de 1 s) y otro aparato da la suya.
+    await avanzar(5_000);
     act(() => op.otraLlave(1, 4));
     expect(await screen.findByText(/Alguien más dio una llave nueva/)).toBeInTheDocument();
     expect(screen.queryByRole('group', { name: /^Cifras de la llave/ })).not.toBeInTheDocument();
@@ -186,6 +189,8 @@ describe('cerrar primero (AC-42.18)', () => {
     await u.click(within(hoja).getByRole('button', { name: 'Dar entrada a esta sesión' }));
     await screen.findByRole('dialog', { name: 'Mesa 2: dar entrada' });
     expect(llamadasA(op, 'darEntrada')[0]!.argumentos).toEqual([idMesa(2), sesion]);
+    // Una sola hoja inferior: la de «Cerrar primero» se cierra al pedir la llave.
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
   });
 
   // @ac AC-42.18
@@ -229,9 +234,9 @@ describe('cerrar primero (AC-42.18)', () => {
   });
 
   // @ac AC-42.18
-  it('el 409 CERRAR_PRIMERO del servidor (la vista iba atrasada) muestra su mensaje y no abre ninguna llave', async () => {
+  it('un 409 CERRAR_PRIMERO sin `detalles.estado` muestra el mensaje del servidor y no abre ninguna llave', async () => {
     const { op, u } = await montarMesa(2, (o) => o.abrirMesa(2, DOS));
-    op.fallarSiguiente('darEntrada', new ErrorApi(409, 'CERRAR_PRIMERO', 'La cuenta de esta mesa ya se cerró: ciérrala primero.', { estado: 'cuenta_cerrada' }));
+    op.fallarSiguiente('darEntrada', new ErrorApi(409, 'CERRAR_PRIMERO', 'La cuenta de esta mesa ya se cerró: ciérrala primero.'));
     await u.click(screen.getByRole('button', { name: 'Dar entrada' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('La cuenta de esta mesa ya se cerró: ciérrala primero.');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -343,5 +348,85 @@ describe('«No lo conozco» llega al personal (AC-42.16)', () => {
     await vi.waitFor(() => expect(llamadasA(op, 'todoBien')).toHaveLength(1));
     expect(llamadasA(op, 'todoBien')[0]!.argumentos).toEqual([idMesa(2), op.mesas[1]!.sesion_id]);
     await vi.waitFor(() => expect(screen.queryByLabelText('Dudas de la mesa')).not.toBeInTheDocument());
+  });
+});
+
+describe('la ronda 1 de revisión de T-4.25', () => {
+  // @ac AC-42.4
+  it('A1: la llave dada con la mesa libre adopta la sesión que abre quien entra, y «Un lugar más» ya no da 409', async () => {
+    const { op, u } = await montarMesa(1, () => {});
+    await u.click(screen.getByRole('button', { name: 'Dar entrada' }));
+    await screen.findByText('Entraron 0 de 4');
+    // Entra una persona con la llave: la mesa abre su sesión y la llave sigue siendo la misma.
+    act(() => {
+      op.abrirMesa(1, [{ alias: 'Ana' }]);
+      op.entraron(1, 1);
+    });
+    expect(await screen.findByText('Entraron 1 de 4')).toBeInTheDocument();
+    const sesion = op.mesas[0]!.sesion_id!;
+    await u.click(screen.getByRole('button', { name: 'Un lugar más' }));
+    await vi.waitFor(() => expect(llamadasA(op, 'darEntrada')).toHaveLength(2));
+    // La segunda llamada lleva la sesión nueva (no `null`) y la hoja enseña la llave nueva.
+    expect(llamadasA(op, 'darEntrada')[1]!.argumentos).toEqual([idMesa(1), sesion, 5]);
+    expect(await screen.findByText('Entraron 0 de 5')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  // @ac AC-42.4
+  it('A1: si la llave del piso ya no es la tuya cuando la mesa abre su sesión, la hoja se cierra con el aviso de siempre', async () => {
+    const { op, u } = await montarMesa(1, () => {});
+    await u.click(screen.getByRole('button', { name: 'Dar entrada' }));
+    await screen.findByText('Entraron 0 de 4');
+    await avanzar(5_000);
+    act(() => {
+      op.abrirMesa(1, [{ alias: 'Ana' }]);
+      op.otraLlave(1, 4);
+    });
+    expect(await screen.findByText('Esta mesa cambió mientras la veías. Ya la actualizamos.')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/482 9\d\d/);
+  });
+
+  // @ac AC-42.4
+  it('B1: dos `vence_en` que difieren en fracciones de segundo son la misma llave', async () => {
+    expect(mismaLlave('2026-12-18T20:03:00.123456Z', '2026-12-18T20:03:00.123Z')).toBe(true);
+    expect(mismaLlave('2026-12-18T20:03:00Z', '2026-12-18T20:03:00.900Z')).toBe(true);
+    expect(mismaLlave('2026-12-18T20:03:00Z', '2026-12-18T20:03:05Z')).toBe(false);
+    const { op, u } = await montarMesa(1, () => {});
+    await u.click(screen.getByRole('button', { name: 'Dar entrada' }));
+    await screen.findByText('Entraron 0 de 4');
+    // El piso serializa el vencimiento con medio segundo de diferencia: sigue siendo la llave buena.
+    op.mesas[0]!.llave_en_curso!.vence_en = new Date(Date.parse(op.mesas[0]!.llave_en_curso!.vence_en) + 500).toISOString();
+    act(() => op.entraron(1, 1));
+    expect(await screen.findByText('Entraron 1 de 4')).toBeInTheDocument();
+    expect(screen.queryByText(/Alguien más dio una llave nueva/)).not.toBeInTheDocument();
+    expect(screen.getByRole('group', { name: /^Cifras de la llave/ })).toBeInTheDocument();
+  });
+
+  // @ac AC-42.18
+  it('B2: un 409 CERRAR_PRIMERO con la mesa ya pagada abre «Cerrar primero» con la sesión que se vio', async () => {
+    const { op, u } = await montarMesa(2, (o) => o.abrirMesa(2, [{ alias: 'Ana', consumo: 14500 }]));
+    const sesion = op.mesas[1]!.sesion_id!;
+    // La mesa se pagó entre ver y tocar: el teléfono todavía la ve abierta.
+    op.mesas[1]!.estado = 'pagada';
+    await u.click(screen.getByRole('button', { name: 'Dar entrada' }));
+    const hoja = await screen.findByRole('dialog', { name: 'Mesa 2: ciérrala primero' });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    await u.click(within(hoja).getByRole('button', { name: 'Mesa limpia' }));
+    await u.click(await screen.findByRole('button', { name: 'Sí, está limpia' }));
+    await vi.waitFor(() => expect(llamadasA(op, 'mesaLimpia')).toHaveLength(1));
+    expect(llamadasA(op, 'mesaLimpia')[0]!.argumentos).toEqual([idMesa(2), sesion]);
+  });
+
+  // @ac AC-42.18
+  it('B2: con la cuenta ya cerrada ofrece «Reabrir la mesa» o «Liberar»', async () => {
+    const { op, u } = await montarMesa(2, (o) => o.abrirMesa(2, [{ alias: 'Ana' }]), { rol: 'capitan' });
+    op.mesas[1]!.estado = 'cuenta_cerrada';
+    await u.click(screen.getByRole('button', { name: 'Dar entrada' }));
+    const hoja = await screen.findByRole('dialog', { name: 'Mesa 2: ciérrala primero' });
+    expect(within(hoja).getByRole('button', { name: 'Reabrir la mesa' })).toBeInTheDocument();
+    expect(within(hoja).getByRole('button', { name: 'Liberar' })).toBeInTheDocument();
+    expect(within(hoja).queryByRole('button', { name: /Dar entrada a esta sesión/ })).not.toBeInTheDocument();
   });
 });

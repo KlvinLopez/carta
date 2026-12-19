@@ -29,6 +29,12 @@ export function cuenta(ms: number): string {
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
 }
 
+/**
+ * ¿Es la misma llave? El `vence_en` de la respuesta de «Dar entrada» y el de `llave_en_curso` del piso pueden salir de
+ * lecturas distintas y serializarse con otra precisión: se tolera un segundo (ronda 1 de T-4.25, B1).
+ */
+export const mismaLlave = (a: string, b: string) => Math.abs(Date.parse(a) - Date.parse(b)) <= 1000;
+
 /** «482913» se lee «482 913». */
 export const enSeisCifras = (cifras: string) => `${cifras.slice(0, 3)} ${cifras.slice(3)}`;
 
@@ -60,7 +66,7 @@ export function HojaLlave({ llave, enCurso, desfaseMs, cargando, fallo, alDarOtr
   }, [vencida, llave.datos]);
 
   // La llave del piso es la nuestra si vence a la misma hora; si no, otro aparato dio una nueva y la nuestra ya no vale.
-  const esLaMisma = enCurso !== null && Date.parse(enCurso.vence_en) === venceMs;
+  const esLaMisma = enCurso !== null && mismaLlave(enCurso.vence_en, llave.venceEn);
   const sustituida = enCurso !== null && !esLaMisma;
   const ultimo = useRef<{ entradas: number; cupo: number } | null>(null);
   if (esLaMisma) ultimo.current = { entradas: enCurso.entradas, cupo: enCurso.cupo };
