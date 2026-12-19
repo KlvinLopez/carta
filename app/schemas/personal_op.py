@@ -220,9 +220,9 @@ class MesaOp(Esquema):
         default=0,
         ge=0,
         description=(
-            "Comensales de la mesa de los que alguien dijo «No lo conozco» y siguen en ella "
-            "(AC-42.16): el aviso al personal. Deja de contar cuando esa persona sale de la "
-            "mesa o el personal toca «Todo bien»."
+            "Comensales de la mesa de los que alguien que sigue en ella dijo «No lo conozco» "
+            "(AC-42.16): el aviso al personal. Deja de contar cuando cualquiera de los dos sale "
+            "de la mesa o el personal toca «Todo bien»."
         ),
         json_schema_extra=_sin_default,
     )
@@ -334,7 +334,7 @@ class MiembroOp(Esquema):
         default=0,
         ge=0,
         description=(
-            "Cuántos comensales de la mesa dijeron «No lo conozco» de él y siguen pendientes "
+            "Cuántos comensales que siguen en la mesa dijeron «No lo conozco» de él, pendientes "
             "(AC-42.16); con uno solo no sale de la mesa: el segundo que lo confirma lo saca o, "
             "si responde por algo de una comanda, la decisión queda con el personal (AC-42.17)."
         ),

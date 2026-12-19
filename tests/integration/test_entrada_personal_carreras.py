@@ -6,6 +6,10 @@ transacción que cierra la sesión (sesión `FOR UPDATE` → fila de la mesa), a
 esa sesión vuelve a leer la marca después de su candado (`entrada._mesa_marcada`) y pide la llave.
 Regresar sólo toma la mesa: con «Liberar» y con «Dar entrada» (sesión → mesa) no hay ciclo.
 
+B3 de la ronda 1: «Dar entrada» con la mesa vista libre toma la mesa `FOR UPDATE` (choca con el
+`FOR KEY SHARE` de quien abre una sesión en ella) y relee la sesión viva; se prueba con quien la
+abre por la ventana y con una llave, en los dos órdenes.
+
 También: dos comensales que confirman a la vez el mismo «No lo conozco» sacan a la persona una
 sola vez (la sesión `FOR UPDATE` los ordena).
 """
@@ -22,11 +26,13 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.db.models import Mesa, MiembroSesion
 from app.services import ciclo, correcciones, dudas, entrada
+from app.services import llaves as llaves_servicio
 from app.services.entrada import AutorPersonal
 from tests.comanda_pruebas import MesaReal, mesa_confirmada
 from tests.integration.test_llave_mesa_carreras import (
     _codigo,
     _contar,
+    _dar,
     _esperar_bloqueo,
     _marisol,
     _pid,
@@ -240,3 +246,116 @@ async def test_dos_que_confirman_a_la_vez_lo_sacan_una_sola_vez(
             {"s": carla.sesion_id},
         )
     assert (estado, retiradas) == ("retirado", 1)
+
+
+# ---------------------------------------------------------------------------
+# B3 de la ronda 1: «Dar entrada» con la mesa vista libre y alguien que la abre a la vez
+# ---------------------------------------------------------------------------
+
+
+async def _abrir(mesa: MesaReal, s: Any, por: str, llave: str | None) -> Any:
+    if por == "ventana":
+        return await entrada.entrar(s, mesa.mesa.codigo_publico)
+    return await entrada.entrar(s, mesa.mesa.codigo_publico, llave=llave)
+
+
+async def _llaves_vigentes_del_personal(mesa: MesaReal) -> int:
+    async with mesa.fabrica() as s:
+        return int(
+            await s.scalar(
+                text(
+                    "SELECT count(*) FROM llave_mesa WHERE mesa_id = :m "
+                    "AND dada_por <> 'comensal' AND sustituida_en IS NULL"
+                ),
+                {"m": mesa.mesa.id},
+            )
+            or 0
+        )
+
+
+@pytest.mark.ac("AC-42.4")
+@pytest.mark.parametrize("por", ["ventana", "llave"])
+async def test_quien_abre_la_mesa_primero_y_dar_entrada_con_la_mesa_vista_libre_da_409(
+    mesa_real: MesaReal, monkeypatch: pytest.MonkeyPatch, por: str
+) -> None:
+    """Alguien abre la mesa libre (por la ventana de la variante cómoda, o con una llave dada
+    antes) y, con su sesión todavía sin confirmar, Marisol da la entrada a la mesa que vio libre.
+    «Dar entrada» espera el `FOR UPDATE` de la mesa (choca con el `FOR KEY SHARE` de la sesión
+    nueva), relee y responde `SESION_NO_VIGENTE`: no da una llave que metería gente en la sesión
+    del otro. Sin el `FOR UPDATE`, no esperaba (y `_esperar_bloqueo` falla)."""
+    await _comoda(mesa_real)
+    autor = await _marisol(mesa_real)
+    antes = await _dar(mesa_real, autor) if por == "llave" else None
+    pausa = (
+        (entrada, "_mesa_marcada") if por == "ventana" else (llaves_servicio, "bloquear_vigente")
+    )
+    original = getattr(*pausa)
+    dentro, seguir = asyncio.Event(), asyncio.Event()
+
+    async def lento(*a: Any, **k: Any) -> Any:
+        dentro.set()
+        await seguir.wait()
+        return await original(*a, **k)
+
+    monkeypatch.setattr(*pausa, lento)
+    async with mesa_real.fabrica() as a, mesa_real.fabrica() as b:
+        pid_b = await _pid(b)
+        abre = asyncio.create_task(_abrir(mesa_real, a, por, antes.token if antes else None))
+        await asyncio.wait_for(dentro.wait(), 5)
+        dar = asyncio.create_task(
+            llaves_servicio.dar_del_personal(
+                b, mesa_real.restaurante_id, mesa_real.mesa.id, autor, sesion_vista=None
+            )
+        )
+        await _esperar_bloqueo(mesa_real.fabrica, pid_b)
+        seguir.set()
+        resultados = await asyncio.wait_for(asyncio.gather(abre, dar, return_exceptions=True), 20)
+    assert not isinstance(resultados[0], BaseException), resultados
+    assert _codigo(resultados[1]) == "SESION_NO_VIGENTE", resultados
+    _, vivas, _ = await _contar(mesa_real)
+    assert vivas == 1
+    assert await _llaves_vigentes_del_personal(mesa_real) == (1 if por == "llave" else 0)
+
+
+@pytest.mark.ac("AC-42.4")
+@pytest.mark.parametrize("por", ["ventana", "llave"])
+async def test_dar_entrada_primero_con_la_mesa_vista_libre_y_quien_la_abre_despues(
+    mesa_real: MesaReal, monkeypatch: pytest.MonkeyPatch, por: str
+) -> None:
+    """El otro orden: «Dar entrada» ya tiene la mesa `FOR UPDATE` cuando alguien intenta abrirla;
+    quien abre espera (su sesión nueva pide `FOR KEY SHARE` de la mesa) y nadie se interbloquea.
+    Por la ventana entra después a la mesa nueva; con la llave de antes, ya sustituida, «ya no
+    vale» y no queda sesión."""
+    await _comoda(mesa_real)
+    autor = await _marisol(mesa_real)
+    antes = await _dar(mesa_real, autor) if por == "llave" else None
+    original = entrada.autor_activo
+    dentro, seguir = asyncio.Event(), asyncio.Event()
+
+    async def lento(*a: Any, **k: Any) -> bool:
+        dentro.set()
+        await seguir.wait()
+        return await original(*a, **k)
+
+    monkeypatch.setattr(entrada, "autor_activo", lento)
+    async with mesa_real.fabrica() as a, mesa_real.fabrica() as b:
+        pid_b = await _pid(b)
+        dar = asyncio.create_task(
+            llaves_servicio.dar_del_personal(
+                a, mesa_real.restaurante_id, mesa_real.mesa.id, autor, sesion_vista=None
+            )
+        )
+        await asyncio.wait_for(dentro.wait(), 5)
+        abre = asyncio.create_task(_abrir(mesa_real, b, por, antes.token if antes else None))
+        await _esperar_bloqueo(mesa_real.fabrica, pid_b)
+        seguir.set()
+        resultados = await asyncio.wait_for(asyncio.gather(dar, abre, return_exceptions=True), 20)
+    assert not isinstance(resultados[0], BaseException), resultados
+    _, vivas, _ = await _contar(mesa_real)
+    if por == "ventana":
+        assert not isinstance(resultados[1], BaseException), resultados
+        assert vivas == 1
+    else:
+        assert _codigo(resultados[1]) == "LLAVE_VENCIDA", resultados
+        assert vivas == 0
+    assert await _llaves_vigentes_del_personal(mesa_real) == 1

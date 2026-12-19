@@ -2779,8 +2779,8 @@ export interface components {
         };
         /**
          * DudaDeLaMesa
-         * @description Un «No lo conozco» pendiente (AC-42.16). Los alias están en `miembros` (el de `por` puede
-         *     faltar si quien lo dijo ya salió de la mesa).
+         * @description Un «No lo conozco» pendiente (AC-42.16). Los dos siguen en la mesa: sus alias están en
+         *     `miembros`.
          */
         DudaDeLaMesa: {
             /**
@@ -3599,7 +3599,7 @@ export interface components {
             marcada?: components["schemas"]["MarcaMesaOp"] | null;
             /**
              * Dudas
-             * @description Comensales de la mesa de los que alguien dijo «No lo conozco» y siguen en ella (AC-42.16): el aviso al personal. Deja de contar cuando esa persona sale de la mesa o el personal toca «Todo bien».
+             * @description Comensales de la mesa de los que alguien que sigue en ella dijo «No lo conozco» (AC-42.16): el aviso al personal. Deja de contar cuando cualquiera de los dos sale de la mesa o el personal toca «Todo bien».
              */
             dudas?: number;
         };
@@ -3792,7 +3792,7 @@ export interface components {
             cuenta: components["schemas"]["CuentaComensal"];
             /**
              * No Lo Conocen
-             * @description Cuántos comensales de la mesa dijeron «No lo conozco» de él y siguen pendientes (AC-42.16); con uno solo no sale de la mesa: el segundo que lo confirma lo saca o, si responde por algo de una comanda, la decisión queda con el personal (AC-42.17).
+             * @description Cuántos comensales que siguen en la mesa dijeron «No lo conozco» de él, pendientes (AC-42.16); con uno solo no sale de la mesa: el segundo que lo confirma lo saca o, si responde por algo de una comanda, la decisión queda con el personal (AC-42.17).
              */
             no_lo_conocen?: number;
         };
@@ -4705,7 +4705,7 @@ export interface components {
             comandas?: components["schemas"]["ComandaDeSesion"][];
             /**
              * Dudas
-             * @description «<por> no conoce a <sobre>. ¿Lo sacamos?» (AC-42.16), para los demás comensales: confirmar es `POST /p/miembros/{sobre}/no-lo-conozco` del segundo (AC-42.17). Una duda deja de salir cuando `sobre` ya no está en la mesa o el personal toca «Todo bien» de la mesa; ningún reloj la cierra.
+             * @description «<por> no conoce a <sobre>. ¿Lo sacamos?» (AC-42.16), para los demás comensales: a `sobre` no le llegan las suyas. Confirmar es `POST /p/miembros/{sobre}/no-lo-conozco` del segundo (AC-42.17). Una duda deja de salir cuando `sobre` o `por` ya no están en la mesa o el personal toca «Todo bien» de la mesa; ningún reloj la cierra.
              */
             dudas?: components["schemas"]["DudaDeLaMesa"][];
         };

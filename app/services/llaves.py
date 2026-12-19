@@ -301,7 +301,11 @@ async def dar_del_personal(
     **La sesión que se ve** (`sesion_vista`, la ruta de «Dar entrada» siempre la pasa; sólo las
     pruebas y los guiones la omiten): la viva de la mesa, decidida con su candado, o `None` con
     la mesa libre; si no coincide, 409 `SESION_NO_VIGENTE` (ADR-017 punto 11, regla de T-4.14):
-    quien vio la mesa libre no da la llave a una sesión que abrió otro mientras tanto."""
+    quien vio la mesa libre no da la llave a una sesión que abrió otro mientras tanto. Con la
+    mesa vista libre se toma `FOR UPDATE` de la mesa y se relee la sesión viva (B3 de la ronda 1):
+    quien la abre a la vez tiene su `FOR KEY SHARE`, así que o termina antes (y aquí se ve: 409) o
+    espera a que esta llave se confirme. Ninguno de los dos espera algo que el otro ya tenga
+    (`tests/integration/test_entrada_personal_carreras.py`, en los dos órdenes)."""
     from app.services import entrada  # importa este módulo: se resuelve al llamar
 
     try:
@@ -321,6 +325,11 @@ async def dar_del_personal(
                 .where(SesionGrupal.id == viva_id)
                 .with_for_update(key_share=True)
             )
+        # Con la mesa vista libre (B3 de la ronda 1 de T-4.23), `FOR UPDATE`: choca con el
+        # `FOR KEY SHARE` de quien abre una sesión en ella (la FK de `sesion_grupal`), así que una
+        # sesión que se abría a la vez ya está confirmada cuando se relee abajo. Si no, `FOR NO
+        # KEY UPDATE`, que convive con ese `FOR KEY SHARE`.
+        vista_libre = sesion_vista is None and viva_id is None
         mesa = await sesion.scalar(
             select(Mesa)
             .join(Restaurante, Restaurante.id == Mesa.restaurante_id)
@@ -330,7 +339,7 @@ async def dar_del_personal(
                 Mesa.activa.is_(True),
                 Restaurante.activo.is_(True),
             )
-            .with_for_update(key_share=True, of=Mesa)
+            .with_for_update(key_share=not vista_libre, of=Mesa)
             .execution_options(populate_existing=True)
         )
         if mesa is None:
@@ -360,6 +369,17 @@ async def dar_del_personal(
                 viva = fila.id
                 if fila.estado in ESTADOS_CERRAR_PRIMERO:
                     raise cerrar_primero(fila.estado)
+        elif vista_libre:
+            # Otra persona abrió la mesa (por la ventana de la variante cómoda o con otra llave)
+            # entre la primera lectura y el candado: quien la vio libre relee y decide.
+            abierta = await sesion.scalar(
+                select(SesionGrupal.id).where(
+                    SesionGrupal.mesa_id == mesa.id,
+                    SesionGrupal.estado.in_(servicio_sesion.ESTADOS_VIVOS),
+                )
+            )
+            if abierta is not None:
+                raise _sesion_no_vigente()
         if not isinstance(sesion_vista, EllipsisType) and sesion_vista != viva:
             raise _sesion_no_vigente()
         await sesion.execute(

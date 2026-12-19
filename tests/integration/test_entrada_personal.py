@@ -205,6 +205,10 @@ async def test_el_vence_en_del_piso_es_el_de_la_llave_que_se_dio(
     assert dada.status_code == 201, dada.text
     piso = await _mesa_del_piso(ceiba)
     assert piso["llave_en_curso"]["vence_en"] == dada.json()["vence_en"]
+    # B2 de la ronda 1: el mismo instante, no sólo el mismo texto.
+    assert datetime.fromisoformat(piso["llave_en_curso"]["vence_en"]) == datetime.fromisoformat(
+        dada.json()["vence_en"]
+    )
     [fila] = [ll for ll in await _llaves_del_personal(ceiba) if ll.sustituida_en is None]
     assert datetime.fromisoformat(dada.json()["vence_en"]) == fila.vence_en
 
@@ -495,6 +499,81 @@ async def test_no_lo_conozco_avisa_al_personal_y_pregunta_a_los_demas(ceiba: Cei
     assert (await _miembro(ceiba, tercero)).estado == "activo"
     assert _resultado(await _no_lo_conozco(ceiba, ana, tercero)) == "ya_avisado"
     assert (await _piso(ceiba))[1] == etag_despues
+
+
+@pytest.mark.ac("AC-42.16")
+async def test_la_duda_no_le_llega_a_quien_es_objeto_de_ella(ceiba: Ceiba) -> None:
+    """B1 de la ronda 1: la pregunta es «a los demás». «Comensal 3» no recibe la duda ni el id de
+    quien la dijo en `GET /p/sesion`; Beto y Ana sí. Y si Beto duda de Ana, Ana no ve esa, pero
+    sigue viendo la suya sobre «Comensal 3»."""
+    ana, beto, tercero = await ceiba.comensales(3)
+    assert _resultado(await _no_lo_conozco(ceiba, ana, tercero)) == "avisado"
+    servicio_sesion.cache_estados.vaciar()
+    assert (await estado(ceiba.cliente, tercero)).json()["dudas"] == []
+    del_tercero = (await estado(ceiba.cliente, tercero)).text
+    assert ceiba.miembro(ana) in del_tercero  # Ana sale en `miembros`...
+    assert '"por_miembro_id"' not in del_tercero  # ...pero nada dice que dudó de él
+    for quien in (ana, beto):
+        [duda] = (await estado(ceiba.cliente, quien)).json()["dudas"]
+        assert duda["sobre_miembro_id"] == ceiba.miembro(tercero)
+    assert _resultado(await _no_lo_conozco(ceiba, beto, ana)) == "avisado"
+    servicio_sesion.cache_estados.vaciar()
+    vistas_de_ana = (await estado(ceiba.cliente, ana)).json()["dudas"]
+    assert [d["sobre_miembro_id"] for d in vistas_de_ana] == [ceiba.miembro(tercero)]
+    vistas_de_tercero = (await estado(ceiba.cliente, tercero)).json()["dudas"]
+    assert [d["sobre_miembro_id"] for d in vistas_de_tercero] == [ceiba.miembro(ana)]
+
+
+async def _sin_la_duda_de_ana(c: Ceiba, beto: str) -> None:
+    """El piso, el detalle y el comensal ya no enseñan la duda de quien se fue."""
+    assert (await _mesa_del_piso(c))["dudas"] == 0
+    assert all(m["no_lo_conocen"] == 0 for m in (await c.detalle())["miembros"])
+    servicio_sesion.cache_estados.vaciar()
+    assert (await estado(c.cliente, beto)).json()["dudas"] == []
+
+
+@pytest.mark.ac("AC-42.16")
+async def test_la_duda_de_quien_el_personal_quito_no_cuenta_como_primer_voto(
+    ceiba: Ceiba,
+) -> None:
+    """A1 de la ronda 1, caso (a): Ana dudó de «Comensal 3» y el personal la quitó. La duda de
+    Ana ya no sale y no cuenta: Beto, solo, sólo avisa; «Comensal 3» sigue en la mesa."""
+    ana, beto, tercero = await ceiba.comensales(3)
+    assert _resultado(await _no_lo_conozco(ceiba, ana, tercero)) == "avisado"
+    quitada = await ceiba.en_miembro("quitar", ana)
+    assert quitada.status_code == 200, quitada.text
+    await _sin_la_duda_de_ana(ceiba, beto)
+    assert _resultado(await _no_lo_conozco(ceiba, beto, tercero)) == "avisado"
+    assert (await _miembro(ceiba, tercero)).estado == "activo"
+
+
+@pytest.mark.ac("AC-42.16")
+async def test_la_duda_de_quien_salio_de_la_mesa_no_cuenta_como_primer_voto(
+    ceiba: Ceiba,
+) -> None:
+    """A1, caso (b): lo mismo si Ana sale por su cuenta (`POST /p/mesa/salir`)."""
+    ana, beto, tercero = await ceiba.comensales(3)
+    assert _resultado(await _no_lo_conozco(ceiba, ana, tercero)) == "avisado"
+    salida = await ceiba.cliente.post(f"{P}/mesa/salir", headers=con_token(ana))
+    assert salida.status_code == 204, salida.text
+    await _sin_la_duda_de_ana(ceiba, beto)
+    assert _resultado(await _no_lo_conozco(ceiba, beto, tercero)) == "avisado"
+    assert (await _miembro(ceiba, tercero)).estado == "activo"
+
+
+@pytest.mark.ac("AC-42.16")
+async def test_la_duda_de_quien_perdio_su_lugar_no_cuenta_como_primer_voto(
+    ceiba: Ceiba,
+) -> None:
+    """A1, flotante: Ana dudó de «Comensal 3» y después perdió su lugar. Beto sólo avisa (si la
+    de Ana contara, «Comensal 3», con su ronda en la cocina, quedaría con el personal)."""
+    ana, beto, tercero = await ceiba.comensales(3)
+    await ceiba.ronda([ana, beto, tercero], cocina="servida")
+    assert _resultado(await _no_lo_conozco(ceiba, ana, tercero)) == "avisado"
+    flotante = await ceiba.en_miembro("flotante", ana)
+    assert flotante.status_code == 200, flotante.text
+    await _sin_la_duda_de_ana(ceiba, beto)
+    assert _resultado(await _no_lo_conozco(ceiba, beto, tercero)) == "avisado"
 
 
 @pytest.mark.ac("AC-42.16")

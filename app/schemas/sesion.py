@@ -226,8 +226,8 @@ class MiembroDeSesion(MiembroRespuesta):
 
 
 class DudaDeLaMesa(Esquema):
-    """Un «No lo conozco» pendiente (AC-42.16). Los alias están en `miembros` (el de `por` puede
-    faltar si quien lo dijo ya salió de la mesa)."""
+    """Un «No lo conozco» pendiente (AC-42.16). Los dos siguen en la mesa: sus alias están en
+    `miembros`."""
 
     sobre_miembro_id: UUID
     por_miembro_id: UUID
@@ -285,9 +285,10 @@ class SesionEstado(BaseModel):
         default_factory=list,
         description=(
             "«<por> no conoce a <sobre>. ¿Lo sacamos?» (AC-42.16), para los demás comensales: "
-            "confirmar es `POST /p/miembros/{sobre}/no-lo-conozco` del segundo (AC-42.17). Una "
-            "duda deja de salir cuando `sobre` ya no está en la mesa o el personal toca «Todo "
-            "bien» de la mesa; ningún reloj la cierra."
+            "a `sobre` no le llegan las suyas. Confirmar es `POST /p/miembros/{sobre}/"
+            "no-lo-conozco` del segundo (AC-42.17). Una duda deja de salir cuando `sobre` o "
+            "`por` ya no están en la mesa o el personal toca «Todo bien» de la mesa; ningún "
+            "reloj la cierra."
         ),
         json_schema_extra=_sin_default,
     )

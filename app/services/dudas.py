@@ -3,8 +3,8 @@
 **Qué es.** Cuando alguien se une a una mesa, los demás comensales ven «Entró <alias>» con un
 toque «No lo conozco» (AC-42.15: el teléfono compara `MiembroDeSesion.unido_en`). El **primer**
 comensal que lo toca avisa al personal de esa mesa (`MesaOp.dudas`, `MiembroOp.no_lo_conocen`) y
-pregunta a los demás («Ana no conoce a Comensal 3. ¿Lo sacamos?», `SesionEstado.dudas`); un solo
-comensal nunca saca a nadie (AC-42.16). El **segundo** que lo confirma (el mismo toque, sobre la
+pregunta a los demás («Ana no conoce a Comensal 3. ¿Lo sacamos?», `SesionEstado.dudas`, que no
+llega a «Comensal 3»: B1 de la ronda 1); un solo comensal nunca saca a nadie (AC-42.16). El **segundo** que lo confirma (el mismo toque, sobre la
 misma persona) la saca con las reglas de «quitar» del personal (AC-31.1, AC-31.2): si responde por
 algo de una comanda, o ya cerró su cuenta, no sale y la decisión queda con el personal
 (`con_el_personal`, AC-42.17, lectura 5).
@@ -16,8 +16,9 @@ lo dijo de esa persona, aunque el personal lo haya resuelto: un aviso por person
 que es de otra mesa, el mismo 404 `MIEMBRO_NO_ENCONTRADO`.
 
 **Cuánto vive una duda** (lectura de la maestra del 18 de diciembre, 04 §11): ningún reloj la
-cierra (T-3.18). Deja de salir cuando la persona sobre la que es ya no está en la mesa (sacada
-entre dos, quitada, «perdió su lugar» o su cuenta pasada) o cuando el personal toca «Todo bien»
+cierra (T-3.18). Deja de salir (y de contar como primer voto) cuando la persona sobre la que es
+**o quien la dijo** ya no está en la mesa (sacada entre dos, quitada, salió, «perdió su lugar» o
+su cuenta pasada; A1 de la ronda 1) o cuando el personal toca «Todo bien»
 de esa mesa (`sesion.resolver_dudas`, desde `entrada.todo_bien`): fue, vio y decide que se queda.
 
 **Lente de abuso** (Spec 004 §6): nadie de fuera lo provoca (hace falta ser comensal de la mesa,
@@ -105,13 +106,19 @@ async def _decidir(
         .where(DudaMesa.sobre_miembro_id == sobre.id, DudaMesa.por_miembro_id == yo.id)
         .execution_options(populate_existing=True)
     )
+    # Sólo cuenta como primer voto la duda de quien **sigue en la mesa** (A1 de la ronda 1): la de
+    # alguien que el personal quitó, que salió o que perdió su lugar ya no es de la mesa, y con
+    # ella un solo comensal sacaba a otro (AC-42.16). Con la sesión bloqueada, el estado de quien
+    # la dijo es el confirmado: quitar o salir también toman la sesión `FOR UPDATE`.
     otros = await sesion.scalar(
         select(func.count())
         .select_from(DudaMesa)
+        .join(MiembroSesion, MiembroSesion.id == DudaMesa.por_miembro_id)
         .where(
             DudaMesa.sobre_miembro_id == sobre.id,
             DudaMesa.por_miembro_id != yo.id,
             DudaMesa.resuelta_en.is_(None),
+            MiembroSesion.estado.not_in(servicio_sesion.ESTADOS_MIEMBRO_SIN_LUGAR),
         )
     )
     if mia is not None and (mia.resuelta_en is None or not otros):
