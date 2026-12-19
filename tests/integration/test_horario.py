@@ -1,7 +1,9 @@
-"""T-3.19: el dueño configura horario, zona y ajuste «fuera de horario» (US-38; AC-38.7).
+"""T-3.19: el dueño configura horario y zona (US-38; AC-38.7).
 
 La evaluación al escanear es de T-3.10 (`test_horario_entrada.py`); aquí se prueba que lo que
-guarda `PATCH /admin/restaurantes/{rid}` es lo que `entrar` lee en el siguiente escaneo.
+guarda `PATCH /admin/restaurantes/{rid}` es lo que `entrar` lee en el siguiente escaneo. El
+ajuste «fuera de horario» lo retiró T-4.26 (tarjeta A15): ya no se publica ni se acepta, y su
+columna se queda como estaba.
 """
 
 from __future__ import annotations
@@ -15,7 +17,6 @@ from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errores import ErrorCarta
-from app.core.seguridad import COOKIE_SOLICITUD
 from app.db.models import Restaurante
 from app.services import entrada
 from tests.conftest import Fabrica
@@ -45,11 +46,7 @@ async def test_un_horario_de_18_a_02_en_mexico_se_guarda_y_se_lee_igual(
         {"horario": {"horario": NOCHE, "zona_horaria": "America/Mexico_City"}},
     )
     assert respuesta.status_code == 200, respuesta.text
-    esperado = {
-        "horario": NOCHE,
-        "zona_horaria": "America/Mexico_City",
-        "fuera_de_horario": "pedir_aprobacion",
-    }
+    esperado = {"horario": NOCHE, "zona_horaria": "America/Mexico_City"}
     assert respuesta.json()["horario"] == esperado
     leido = await cliente.get(f"{A}/restaurantes/{restaurante.id}")
     assert leido.json()["horario"] == esperado
@@ -79,18 +76,20 @@ async def test_el_patch_es_parcial_y_un_dia_sin_tramos_queda_cerrado(
         {
             "horario": {
                 "horario": {"dias": {"lun": [{"abre": "13:00", "cierra": "23:00"}], "mar": []}},
-                "fuera_de_horario": "rechazar",
+                "zona_horaria": "America/Mexico_City",
             }
         },
     )
     sin_tocar = await _patch(cliente, restaurante, {"nombre": "Otro nombre"})
     horario = sin_tocar.json()["horario"]
-    assert horario["fuera_de_horario"] == "rechazar"
+    assert horario["zona_horaria"] == "America/Mexico_City"
     assert horario["horario"]["dias"] == {"lun": [{"abre": "13:00", "cierra": "23:00"}]}
     assert horario["horario"]["version"] == 1
     solo_zona = await _patch(cliente, restaurante, {"horario": {"zona_horaria": "Europe/Madrid"}})
-    assert solo_zona.json()["horario"]["fuera_de_horario"] == "rechazar"
     assert solo_zona.json()["horario"]["zona_horaria"] == "Europe/Madrid"
+    assert solo_zona.json()["horario"]["horario"]["dias"] == {
+        "lun": [{"abre": "13:00", "cierra": "23:00"}]
+    }
     await sesion.refresh(restaurante)
     assert restaurante.horarios["dias"] == {"lun": [{"abre": "13:00", "cierra": "23:00"}]}
 
@@ -100,7 +99,8 @@ async def test_el_patch_es_parcial_y_un_dia_sin_tramos_queda_cerrado(
     [
         {"zona_horaria": "Marte/Olympus"},
         {"zona_horaria": None},
-        {"fuera_de_horario": "ignorar"},
+        # El ajuste que retiró T-4.26 (A15): ya no es un campo, cualquier valor es de más.
+        {"fuera_de_horario": "rechazar"},
         {"fuera_de_horario": None},
         {"horario": {"dias": {"lun": [{"abre": "25:00", "cierra": "02:00"}]}}},
         {"horario": {"dias": {"lun": [{"abre": "10:00", "cierra": "10:00"}]}}},
@@ -120,6 +120,28 @@ async def test_lo_invalido_es_422_y_no_cambia_nada(
     assert (await _patch(cliente, restaurante, {"horario": None})).status_code == 422
 
 
+@pytest.mark.ac("AC-38.2")
+async def test_el_ajuste_fuera_de_horario_ya_no_se_publica_ni_se_cambia(
+    cliente: AsyncClient, restaurante: Restaurante, sesion: AsyncSession
+) -> None:
+    """T-4.26 (tarjeta A15): la columna `fuera_de_horario` se queda (migraciones sólo de
+    expansión), pero el panel ya no la ve y un `PATCH` del horario no la toca; mandarla es 422."""
+    restaurante.fuera_de_horario = "rechazar"
+    await sesion.commit()
+    leido = await cliente.get(f"{A}/restaurantes/{restaurante.id}")
+    assert set(leido.json()["horario"]) == {"horario", "zona_horaria"}
+    guardado = await _patch(
+        cliente, restaurante, {"horario": {"horario": NOCHE, "zona_horaria": "Europe/Madrid"}}
+    )
+    assert guardado.status_code == 200, guardado.text
+    assert set(guardado.json()["horario"]) == {"horario", "zona_horaria"}
+    con_ajuste = await _patch(cliente, restaurante, {"horario": {"fuera_de_horario": "rechazar"}})
+    assert con_ajuste.status_code == 422, con_ajuste.text
+    await sesion.refresh(restaurante)
+    assert restaurante.fuera_de_horario == "rechazar"
+    assert restaurante.zona_horaria == "Europe/Madrid"
+
+
 async def test_otro_restaurante_da_404(
     cliente: AsyncClient,
     fabrica_restaurante: Fabrica,
@@ -127,22 +149,14 @@ async def test_otro_restaurante_da_404(
     sesion: AsyncSession,
 ) -> None:
     ajeno = await fabrica_restaurante()
-    antes = (dict(ajeno.horarios), ajeno.zona_horaria, ajeno.fuera_de_horario)
+    antes = (dict(ajeno.horarios), ajeno.zona_horaria)
     respuesta = await _patch(
-        cliente,
-        ajeno,
-        {
-            "horario": {
-                "horario": NOCHE,
-                "zona_horaria": "Europe/Madrid",
-                "fuera_de_horario": "rechazar",
-            }
-        },
+        cliente, ajeno, {"horario": {"horario": NOCHE, "zona_horaria": "Europe/Madrid"}}
     )
     assert respuesta.status_code == 404
     assert (await cliente.get(f"{A}/restaurantes/{ajeno.id}")).status_code == 404
     await sesion.refresh(ajeno)
-    assert (dict(ajeno.horarios), ajeno.zona_horaria, ajeno.fuera_de_horario) == antes
+    assert (dict(ajeno.horarios), ajeno.zona_horaria) == antes
 
 
 async def test_el_restaurante_id_no_entra_por_el_cuerpo(
@@ -279,7 +293,7 @@ async def test_guardar_con_el_patch_y_entrar_por_la_ruta_sin_refrescar(
     pide = await escanear(cliente, otra, sin_llave=True)
     assert pide.status_code == 409, pide.text
     assert pide.json()["error"]["codigo"] == "LLAVE_NECESARIA"
-    assert COOKIE_SOLICITUD not in pide.headers.get("set-cookie", "")
+    assert "carta_solicitud" not in pide.headers.get("set-cookie", "")  # la retiró T-4.26
 
     # Y quitar el horario lo abre de inmediato.
     await _patch(cliente, restaurante, {"horario": {"horario": None}})

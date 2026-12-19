@@ -224,7 +224,7 @@ async def mesas(
     sesion: AsyncSession = Depends(get_db_session),
 ) -> Response:
     """Las mesas activas con su estado del ciclo, comensales, «listos», entrada cerrada,
-    solicitudes, avisos de pago, llamadas, la última comanda y la hora de la última acción
+    avisos de pago, llamadas, la última comanda y la hora de la última acción
     (AC-28.1), más quién opera y sus permisos (`yo`). El `ETag` es el mismo que anuncia la
     línea (`GET /op/eventos`); con `If-None-Match`, 304."""
     try:
@@ -256,8 +256,8 @@ async def detalle_de_mesa(
     sesion: AsyncSession = Depends(get_db_session),
 ) -> MesaDetalleOp:
     """La mesa, sus comensales con su cuenta (AC-31.9: dos con el mismo alias se distinguen
-    por `numero_alias`), sus comandas por comensal, sus llamadas, sus solicitudes pendientes y
-    el historial del ciclo. 404 si es de otro restaurante."""
+    por `numero_alias`), sus comandas por comensal, sus llamadas y el historial del ciclo. 404 si
+    es de otro restaurante."""
     response.headers["Cache-Control"] = SIN_CACHE
     return await comanda.detalle_de_mesa(sesion, persona.restaurante_id, mesa_id)
 

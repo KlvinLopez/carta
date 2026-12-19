@@ -8,7 +8,6 @@ export type SesionResumen = components['schemas']['SesionResumen'];
 export type SesionEstado = components['schemas']['SesionEstado'];
 export type MiembroRespuesta = components['schemas']['MiembroRespuesta'];
 export type MiembroDeSesion = components['schemas']['MiembroDeSesion'];
-export type SolicitudEstado = components['schemas']['SolicitudEstado'];
 export type MesaVista = components['schemas']['MesaVista'];
 export type LlaveDada = components['schemas']['LlaveDada'];
 export type ItemArmado = components['schemas']['ItemArmado'];
@@ -29,12 +28,6 @@ export interface DatosUnirse {
   /** Lo que armó antes de unirse; sube a su orden con el precio de la base. */
   orden: ItemArmado[];
 }
-
-/** Lo que responde `entrar` con un nombre: entró directo (200) o quedó una solicitud pendiente (202, AC-33.2). */
-export type ResultadoPedirEntrada = { tipo: 'entro'; respuesta: EntrarRespuesta } | { tipo: 'solicitud'; solicitud: SolicitudEstado };
-
-/** Resultado de `GET /p/solicitud`: el estado nuevo con su `ETag`, o «sin cambios» (304). */
-export type RespuestaSolicitud = { sinCambios: true } | { sinCambios: false; solicitud: SolicitudEstado; etag: string | null };
 
 /** Resultado de `GET /p/sesion`: el estado nuevo con su `ETag`, o «sin cambios» (304). */
 export type RespuestaEstado = { sinCambios: true } | { sinCambios: false; estado: SesionEstado; etag: string | null };
@@ -57,10 +50,6 @@ export interface ServicioEntrada {
   /** `etag` es el de la última respuesta pintada; con 304 se conserva lo pintado. */
   estado(etag: string | null, signal?: AbortSignal): Promise<RespuestaEstado>;
   cambiarAlias(alias: string, signal?: AbortSignal): Promise<MiembroRespuesta>;
-  /** Con la entrada cerrada o fuera de horario: vuelve a llamar a `entrar` con el nombre que verá el personal (AC-33.2). */
-  pedirEntrada(codigo: string, alias: string, signal?: AbortSignal): Promise<ResultadoPedirEntrada>;
-  /** La espera de la solicitud (cookie `carta_solicitud`); aprobada, la respuesta trae la cookie de invitado (F3-4). */
-  solicitud(etag: string | null, signal?: AbortSignal): Promise<RespuestaSolicitud>;
   /** «Salir de la mesa» (AC-34.4): 204, o 409 `CARGOS_SIN_PAGAR` con `detalles.restaurante.nombre`. */
   salir(signal?: AbortSignal): Promise<void>;
   /** La línea de avisos de la mesa (`GET /p/sesion/eventos`, ADR-018): la cookie del propio origen viaja sola. */
@@ -133,18 +122,6 @@ export function esSesionEstado(v: unknown): v is SesionEstado {
     typeof v.total_miembros === 'number' &&
     Array.isArray(v.miembros) &&
     v.miembros.every((m) => esObjeto(m) && esTexto(m.id) && esTexto(m.alias))
-  );
-}
-
-export function esSolicitudEstado(v: unknown): v is SolicitudEstado {
-  return (
-    esObjeto(v) &&
-    (v.estado === 'pendiente' || v.estado === 'aprobada' || v.estado === 'rechazada' || v.estado === 'vencida') &&
-    esTexto(v.motivo) &&
-    esTexto(v.alias) &&
-    typeof v.mesa_numero === 'number' &&
-    esTexto(v.restaurante_nombre) &&
-    esTexto(v.restaurante_slug)
   );
 }
 
@@ -290,17 +267,6 @@ export function crearServicioEntrada(buscar: typeof fetch = (...args) => fetch(.
     async cambiarAlias(alias, signal) {
       const r = await pedir('PATCH', '/miembro', esMiembroRespuesta, { cuerpo: { alias }, signal });
       return r!.datos;
-    },
-    async pedirEntrada(codigo, alias, signal) {
-      const r = await pedir('POST', '/sesion/entrar', (v): v is EntrarRespuesta | SolicitudEstado => esEntrarRespuesta(v) || esSolicitudEstado(v), {
-        cuerpo: { codigo_mesa: codigo, alias },
-        signal,
-      });
-      return esEntrarRespuesta(r!.datos) ? { tipo: 'entro', respuesta: r!.datos } : { tipo: 'solicitud', solicitud: r!.datos as SolicitudEstado };
-    },
-    async solicitud(etag, signal) {
-      const r = await pedir('GET', '/solicitud', esSolicitudEstado, { etag, signal });
-      return r === null ? { sinCambios: true } : { sinCambios: false, solicitud: r.datos, etag: r.etag };
     },
     async salir(signal) {
       await pedir('POST', '/mesa/salir', esVacio, { signal });

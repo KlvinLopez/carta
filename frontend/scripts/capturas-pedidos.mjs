@@ -64,7 +64,6 @@ op.abrirMesa(3, [
   { alias: 'Beto', cuenta: 'cuenta_cerrada', consumo: 48000, propina: 7200, avisoPagado: true },
   { alias: 'Carla', cuenta: 'cuenta_cerrada', consumo: 20000 },
 ]);
-op.crearSolicitud(3, 'Mateo', 'entrada_cerrada', false);
 op.abrirMesa(4, [{ alias: 'Eva', cuenta: 'pagada', consumo: 9000 }]);
 op.crearLlamada(2, false);
 const { buscar } = crearFetchPedidos(op, { rid: RID });

@@ -10,7 +10,6 @@ import type {
   MesasOp,
   MiembroOp,
   MotivoLiberar,
-  SolicitudOp,
   Permiso,
   PersonalDelRestaurante,
   PlatilloOp,
@@ -32,6 +31,7 @@ export const idPersona = (n: number) => uuid('0d', n);
 export const idPlatillo = (n: number) => uuid('0e', n);
 
 export const idMiembro = (n: number) => uuid('11', n);
+/** Como el servidor: `resolver_solicitud` sigue en la tabla y en `yo.permisos`, sin uso desde T-4.26 (ya no hay solicitudes). */
 const PERMISOS_MESERO: Permiso[] = ['marcar_agotado', 'cerrar_cuenta_comensal', 'validar_pago', 'mesa_limpia', 'cancelar_item', 'resolver_solicitud', 'quitar_comensal', 'pasar_cuenta'];
 const PERMISOS_CAPITAN: Permiso[] = [...PERMISOS_MESERO, 'cerrar_cuentas_mesa', 'cambiar_entrada', 'regenerar_codigo', 'reabrir', 'liberar_con_cargos', 'ver_resumen_turno'];
 
@@ -100,22 +100,18 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
     comensales: n === 1 ? 0 : 2,
     listos: n === 2 ? 1 : 0,
     entrada_cerrada: false,
-    solicitudes_pendientes: 0,
     avisos_pagado: 0,
     llamadas_pendientes: 0,
     ultima_comanda: null,
     platillos_sin_confirmar: false,
-    aviso_por_limpiar: null,
     llave_en_curso: null,
     marcada: null,
     dudas: 0,
   }));
   const miembros: Record<string, MiembroOp[]> = {};
-  const solicitudes: SolicitudOp[] = [];
   const historialDe: Record<string, MesaDetalleOp['historial']> = {};
   let version = 0;
   let nMiembro = 100;
-  let nSolicitud = 0;
   let nLlave = 0;
   const comandas: ComandaOp[] = [];
   const llamadas: LlamadaOp[] = [];
@@ -161,7 +157,6 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
       m.avisos_pagado = gente.filter((x) => x.cuenta.aviso_pagado_en && x.cuenta.estado !== 'pagada').length;
       m.platillos_sin_confirmar = enMesa.some((x) => x.orden === 'armando' && x.cuenta.partidas.length > 0);
     }
-    m.solicitudes_pendientes = solicitudes.filter((x) => x.mesa_id === m.id).length;
     // «No lo conozco» (AC-42.16): los comensales que siguen en la mesa y de los que alguien dudó.
     if (gente) m.dudas = gente.filter((x) => x.cuenta.estado !== 'retirado' && (x.no_lo_conocen ?? 0) > 0).length;
     // La llave que ya venció no sale (el servidor la deja de dar al vencer).
@@ -245,11 +240,9 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
     m.sesion_id = null;
     m.abierta_en = null;
     m.ultima_accion_en = null;
-    m.aviso_por_limpiar = null;
     m.llave_en_curso = null;
     m.dudas = 0;
     miembros[m.id] = [];
-    for (const l of llamadas) if (l.mesa_id === m.id && l.motivo === 'mesa_por_limpiar') l.atendida_en = iso(0);
     for (let i = comandas.length - 1; i >= 0; i--) if (comandas[i]!.mesa_id === m.id) comandas.splice(i, 1);
     version += 1;
   };
@@ -261,7 +254,6 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
       miembros: structuredClone(gente(m)),
       comandas: structuredClone(propias),
       llamadas: structuredClone(llamadas.filter((l) => l.mesa_id === m.id)),
-      solicitudes: structuredClone(solicitudes.filter((x) => x.mesa_id === m.id)),
       historial: structuredClone(historialDe[m.id] ?? []),
     };
   };
@@ -354,8 +346,6 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
       await entrar('atenderLlamada', llamadaId);
       const l = encontrar(llamadas, llamadaId, 'LLAMADA_NO_ENCONTRADA');
       l.atendida_en = iso(0);
-      const m = mesas.find((x) => x.id === l.mesa_id);
-      if (m && m.aviso_por_limpiar?.llamada_id === l.id) m.aviso_por_limpiar = null;
       version += 1;
       avisar();
       return structuredClone(l);
@@ -491,27 +481,6 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
       avisar();
       return detalleDe(m);
     },
-    async aprobar(solicitudId) {
-      await entrar('aprobar', solicitudId);
-      const i = solicitudes.findIndex((x) => x.id === solicitudId);
-      if (i < 0) throw conflicto('SOLICITUD_RESUELTA', 'Esta solicitud ya se resolvió.');
-      const [x] = solicitudes.splice(i, 1);
-      const m = mesas.find((y) => y.id === x!.mesa_id)!;
-      gente(m).push(miembroDe({ alias: x!.alias, orden: 'armando' }));
-      tocar(m);
-      avisar();
-      return detalleDe(m);
-    },
-    async rechazar(solicitudId) {
-      await entrar('rechazar', solicitudId);
-      const i = solicitudes.findIndex((x) => x.id === solicitudId);
-      if (i < 0) throw conflicto('SOLICITUD_RESUELTA', 'Esta solicitud ya se resolvió.');
-      const [x] = solicitudes.splice(i, 1);
-      const m = mesas.find((y) => y.id === x!.mesa_id)!;
-      tocar(m);
-      avisar();
-      return detalleDe(m);
-    },
     async cerrarCuenta(miembroId, sesionId) {
       await entrar('cerrarCuenta', miembroId, sesionId);
       const m = mesaDelMiembro(miembroId, sesionId);
@@ -619,7 +588,6 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
   const api = {
     servicio,
     miembros,
-    solicitudes,
     linea: servidor,
     llamadas: llamadasHechas,
     cuantas: (metodo: MetodoOp) => llamadasHechas.filter((l) => l.metodo === metodo).length,
@@ -689,25 +657,6 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
       if (parche.estado) mesa.estado = parche.estado;
       version += 1;
       return structuredClone(miembros[mesa.id]!);
-    },
-    /** Alguien pide entrar a la mesa (AC-33.8). */
-    crearSolicitud(numero: number, alias: string, motivo: SolicitudOp['motivo'] = 'entrada_cerrada', avisa = true): SolicitudOp {
-      const mesa = mesas.find((m) => m.numero === numero)!;
-      const x: SolicitudOp = { id: uuid('14', ++nSolicitud), mesa_id: mesa.id, mesa_numero: numero, alias, motivo, creada_en: iso(0), vence_en: new Date(ahora() + 600_000).toISOString() };
-      solicitudes.push(x);
-      version += 1;
-      if (avisa) avisar();
-      return structuredClone(x);
-    },
-    /** Un escaneo de la mesa pagada que nadie limpió (AC-29.13): el aviso va en la mesa y como llamada. */
-    avisarMesaPorLimpiar(numero: number, avisa = true): LlamadaOp {
-      const mesa = mesas.find((m) => m.numero === numero)!;
-      const l: LlamadaOp = { id: idLlamada(++nLlamada), mesa_id: mesa.id, mesa_numero: numero, motivo: 'mesa_por_limpiar', creada_en: iso(0), atendida_en: null };
-      llamadas.push(l);
-      mesa.aviso_por_limpiar = { llamada_id: l.id, creada_en: l.creada_en };
-      version += 1;
-      if (avisa) avisar();
-      return structuredClone(l);
     },
     /** El comensal cambia su propina declarada (hasta que el personal valide, AC-37.8): el total a cobrar cambia. */
     cambiarPropina(numero: number, alias: string, centavosDePropina: number) {

@@ -23,9 +23,7 @@ from app.api.publico.tope import RutaComensal, RutaEntrar
 from app.core import idempotencia
 from app.core.errores import ErrorCarta
 from app.core.seguridad import (
-    COOKIE_ESPERA,
     Invitado,
-    borrar_cookie_espera,
     emitir_token_invitado,
     invitado_actual,
     invitado_opcional,
@@ -34,7 +32,6 @@ from app.core.seguridad import (
     poner_cookie_invitado,
 )
 from app.db import get_db_session
-from app.schemas.ciclo import SolicitudEstado
 from app.schemas.comun import errores
 from app.schemas.linea import MensajeLinea
 from app.schemas.llave import LlaveDada, MesaVista, RestauranteDeLaMesa, VerMesa
@@ -56,19 +53,6 @@ SIN_CACHE = "private, no-store"
 
 # `entrar` acuña identidades: cuenta siempre en el cubo de la IP (`RutaEntrar`, T-2.3).
 router_entrar = APIRouter(route_class=RutaEntrar)
-
-
-def respuesta_de_solicitud(estado: entrada.EstadoSolicitud) -> SolicitudEstado:
-    return SolicitudEstado(
-        estado=estado.estado,  # type: ignore[arg-type]  # lista cerrada en la base (CHECK)
-        motivo=estado.solicitud.motivo,  # type: ignore[arg-type]
-        cierre=estado.solicitud.cierre,  # type: ignore[arg-type]  # CHECK `ck_solicitud_cierre`
-        alias=estado.solicitud.alias,
-        mesa_numero=estado.mesa_numero,
-        restaurante_nombre=estado.restaurante.nombre,
-        restaurante_slug=estado.restaurante.slug,
-        vence_en=estado.solicitud.vence_en,
-    )
 
 
 @router_entrar.post(
@@ -171,8 +155,6 @@ async def entrar(
         clave=clave,
     )
     poner_cookie_invitado(response, emitir_token_invitado(resultado.invitado))
-    if request.cookies.get(COOKIE_ESPERA):  # la espera de la mesa por limpiar ya no existe
-        borrar_cookie_espera(response)
     response.headers["Cache-Control"] = SIN_CACHE
     mesa_id = resultado.mesa.id
     respuesta = EntrarRespuesta(

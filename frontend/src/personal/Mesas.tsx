@@ -68,18 +68,12 @@ export function Mesas({ servicio, piso, ahora, alNoAutorizado }: Props) {
             <Tarjeta key={l.id} className={`${estilos.llamada} ${piso.resaltadas.has(l.id) ? estilos.resaltada : ''}`} data-resaltada={piso.resaltadas.has(l.id) || undefined}>
               {piso.resaltadas.has(l.id) && <span className={estilos.alerta} aria-hidden="true" />}
               <div>
-                <strong>{l.motivo === 'mesa_por_limpiar' ? `Mesa ${l.mesa_numero}: alguien quiere sentarse. Márcala limpia` : `Mesa ${l.mesa_numero} llama`}</strong>
+                <strong>{`Mesa ${l.mesa_numero} llama`}</strong>
                 <span>{textoMinutos(minutosDesde(l.creada_en, ahora))}</span>
               </div>
-              {l.motivo === 'mesa_por_limpiar' ? (
-                <Boton compacto onClick={() => navegar(rutas.mesa(l.mesa_id))} aria-label={`Ir a la mesa ${l.mesa_numero} para marcarla limpia`}>
-                  Ir a la mesa
-                </Boton>
-              ) : (
-                <Boton compacto cargando={atendiendo === l.id} onClick={() => void atender(l.id)} aria-label={`Atender la llamada de la mesa ${l.mesa_numero}`}>
-                  Atender
-                </Boton>
-              )}
+              <Boton compacto cargando={atendiendo === l.id} onClick={() => void atender(l.id)} aria-label={`Atender la llamada de la mesa ${l.mesa_numero}`}>
+                Atender
+              </Boton>
             </Tarjeta>
           ))}
         </section>
@@ -116,9 +110,6 @@ export function Mesas({ servicio, piso, ahora, alNoAutorizado }: Props) {
                           ? `${m.comensales} ${m.comensales === 1 ? 'comensal' : 'comensales'}`
                           : `${m.listos} de ${m.comensales} listos`}
                       </span>
-                    )}
-                    {m.solicitudes_pendientes > 0 && (
-                      <span className={estilos.mesaDatos}>{m.solicitudes_pendientes === 1 ? '1 solicitud' : `${m.solicitudes_pendientes} solicitudes`}</span>
                     )}
                     {m.avisos_pagado > 0 && <span className={estilos.mesaDatos}>Avisó que pagó</span>}
                     {m.llave_en_curso && Date.parse(m.llave_en_curso.vence_en) > ahora && (

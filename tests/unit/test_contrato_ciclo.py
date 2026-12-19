@@ -44,8 +44,7 @@ ACCIONES_MESA = [
     ("post", "/miembros/{miembro_id}/flotante"),
     ("post", "/miembros/{miembro_id}/pasar-cuenta"),
     ("post", "/items/{item_id}/cancelar"),
-    ("post", "/solicitudes/{solicitud_id}/aprobar"),
-    ("post", "/solicitudes/{solicitud_id}/rechazar"),
+    # Aprobar y rechazar una solicitud de entrada los retiró T-4.26 (Spec 004, A14).
 ]
 ACCIONES_PISO = [
     ("post", "/comandas/{comanda_id}/atender", "ComandaOp"),
@@ -56,7 +55,7 @@ CONTRATO_FASE_3 = [
     # Comensal
     ("get", f"{P}/sesion", "SesionEstado"),
     ("get", f"{P}/sesion/eventos", "evento:MensajeLinea"),
-    ("get", f"{P}/solicitud", "SolicitudEstado"),
+    # `GET /p/solicitud` (T-3.10) la retiró T-4.26 con las solicitudes de entrada.
     ("post", f"{P}/orden/items", "MiOrden"),
     ("patch", f"{P}/orden/items/{{item_id}}", "MiOrden"),
     ("delete", f"{P}/orden/items/{{item_id}}", "MiOrden"),
@@ -339,9 +338,6 @@ def test_las_acciones_sobre_la_mesa_llevan_la_sesion_que_se_ve(
     for prefijo in (OP, f"{A}{R}/pedidos"):
         operacion = openapi["paths"][prefijo + ruta][metodo]
         cuerpo = operacion.get("requestBody")
-        if ruta.startswith("/solicitudes/"):
-            assert cuerpo is None  # la solicitud se identifica sola y puede no haber sesión
-            continue
         esquema = cuerpo["content"]["application/json"]["schema"]["$ref"].rsplit("/", 1)[-1]
         assert "sesion_id" in _esquemas(openapi)[esquema]["required"], (prefijo, ruta)
         assert "409" in operacion["responses"], (prefijo, ruta)
@@ -392,7 +388,7 @@ RUTAS_DE_CONTRATO = [
     if r not in {f"{P}/sesion", f"{P}/sesion/eventos"}  # T-2.1, T-3.20
     and not r.startswith(f"{P}/orden/")  # T-3.2
     and r != f"{P}/llamar-mesero"  # T-3.3
-    and r not in {f"{P}/solicitud", f"{P}/mesa/salir"}  # T-3.10
+    and r != f"{P}/mesa/salir"  # T-3.10
     and not r.startswith(f"{P}/cuenta")  # T-3.8
     and r not in RUTAS_OP_T34  # T-3.4
     and not r.startswith(OP)  # T-3.11: en `/op` ya no queda ninguna ruta de contrato
@@ -695,7 +691,7 @@ def test_la_zona_horaria_se_valida_contra_iana_una_sola_vez() -> None:
     assert horario._zonas_iana.cache_info().misses == antes
 
 
-def test_horario_cambios_rechaza_nulos_en_zona_y_ajuste_y_zonas_que_no_son_un_lugar() -> None:
+def test_horario_cambios_rechaza_nulos_en_la_zona_y_zonas_que_no_son_un_lugar() -> None:
     """Revisión de T-3.19 (B1, B3): lo salva el esquema, no sólo el NOT NULL de la base."""
     from pydantic import ValidationError
 
@@ -703,7 +699,6 @@ def test_horario_cambios_rechaza_nulos_en_zona_y_ajuste_y_zonas_que_no_son_un_lu
 
     for malo in (
         {"zona_horaria": None},
-        {"fuera_de_horario": None},
         {"zona_horaria": "localtime"},
         {"zona_horaria": "Factory"},
         {"horario": {"dias": {}}},
@@ -713,6 +708,72 @@ def test_horario_cambios_rechaza_nulos_en_zona_y_ajuste_y_zonas_que_no_son_un_lu
             HorarioCambios.model_validate(malo)
     assert HorarioCambios.model_validate({"horario": None}).horario is None
     assert HorarioCambios.model_validate({"zona_horaria": "UTC"}).zona_horaria == "UTC"
+
+
+@pytest.mark.ac("AC-38.2")
+def test_el_ajuste_fuera_de_horario_ya_no_se_acepta_ni_se_publica(openapi: dict[str, Any]) -> None:
+    """T-4.26 (tarjeta A15): fuera de horario escanear no mete a nadie y la llave vale, así que el
+    ajuste «fuera de horario» (pedir aprobación o rechazar) ya no decide nada y sale de la API: ni
+    se publica en el restaurante ni se acepta en el `PATCH` (422 por campo de más). El horario y
+    la zona se quedan."""
+    from pydantic import ValidationError
+
+    from app.schemas.horario import HorarioCambios
+
+    for valor in ("pedir_aprobacion", "rechazar", None):
+        with pytest.raises(ValidationError):
+            HorarioCambios.model_validate({"fuera_de_horario": valor})
+    esquemas = _esquemas(openapi)
+    assert set(esquemas["HorarioRestaurante"]["properties"]) == {"horario", "zona_horaria"}
+    assert set(esquemas["HorarioCambios"]["properties"]) == {"horario", "zona_horaria"}
+
+
+# T-4.26 (Spec 004, A14): las solicitudes de entrada y la espera de la mesa por limpiar ya no
+# existen en la API, ni con otro nombre.
+def test_no_existe_ruta_ni_esquema_de_solicitudes_ni_de_la_espera(openapi: dict[str, Any]) -> None:
+    rutas = [r for r in openapi["paths"] if "solicitud" in r or "espera" in r or "limpiar" in r]
+    assert rutas == []
+    esquemas = _esquemas(openapi)
+    assert not {"SolicitudEstado", "SolicitudOp", "AvisoPorLimpiarOp"} & set(esquemas)
+    assert not {"solicitudes_pendientes", "aviso_por_limpiar"} & set(
+        esquemas["MesaOp"]["properties"]
+    )
+    # Sólo queda `MesaDetalleOp.solicitudes`, vacío y obsoleto una versión más (ronda 1, A1).
+    detalle = esquemas["MesaDetalleOp"]
+    assert {c for c in detalle["properties"] if "solicitud" in c} == {"solicitudes"}
+    assert "solicitudes" not in detalle.get("required", [])
+    # Una llamada sólo es de un comensal: el aviso `mesa_por_limpiar` ya no se lee (T-3.25).
+    assert esquemas["LlamadaOp"]["properties"]["motivo"]["const"] == "atencion"
+
+
+def test_las_solicitudes_del_detalle_quedan_vacias_y_obsoletas_una_version(
+    openapi: dict[str, Any],
+) -> None:
+    """Ronda 1 de la maestra en T-4.26 (A1): un teléfono con el JS de antes que siga abierto
+    durante el despliegue hace `detalle.solicitudes.length` sin comprobar el campo. El detalle lo
+    sigue mandando una versión más: opcional en el contrato, marcado `deprecated`, y siempre vacío
+    (`maxItems: 0`; el esquema rechaza cualquier elemento)."""
+    from pydantic import ValidationError
+
+    from app.schemas.personal_op import MesaDetalleOp
+
+    campo = _esquemas(openapi)["MesaDetalleOp"]["properties"]["solicitudes"]
+    assert campo["deprecated"] is True
+    assert campo["maxItems"] == 0 and campo["type"] == "array"
+    assert "default" not in campo
+    assert "Obsoleto" in campo["description"]
+    assert MesaDetalleOp.model_fields["solicitudes"].default_factory is not None
+    with pytest.raises(ValidationError):
+        MesaDetalleOp.model_validate(
+            {
+                "mesa": {},
+                "miembros": [],
+                "comandas": [],
+                "llamadas": [],
+                "historial": [],
+                "solicitudes": [{"id": "x"}],
+            }
+        )
 
 
 # T-4.22 (Spec 004): los cuerpos de la llave de la mesa, escritos a mano. Unirse nunca lleva el

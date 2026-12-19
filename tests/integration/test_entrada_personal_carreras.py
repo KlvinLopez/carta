@@ -87,7 +87,9 @@ async def test_liberar_con_no_habia_nadie_primero_y_la_ventana_despues_pide_la_l
     await _comoda(mesa_real)
     autor = await _marisol(mesa_real)
     ana = await _por_la_ventana(mesa_real)
-    original = ciclo.terminar_solicitudes_de_la_sesion
+    # El primer paso de `ciclo._terminar`, ya con la sesión `FOR UPDATE` (antes era el cierre de
+    # las solicitudes, que retiró T-4.26).
+    original = ciclo.servicio_orden.cerrar_ordenes_armando
     dentro, seguir = asyncio.Event(), asyncio.Event()
 
     async def lento(*a: Any, **k: Any) -> Any:
@@ -95,7 +97,7 @@ async def test_liberar_con_no_habia_nadie_primero_y_la_ventana_despues_pide_la_l
         await seguir.wait()
         return await original(*a, **k)
 
-    monkeypatch.setattr(ciclo, "terminar_solicitudes_de_la_sesion", lento)
+    monkeypatch.setattr(ciclo.servicio_orden, "cerrar_ordenes_armando", lento)
     async with mesa_real.fabrica() as a, mesa_real.fabrica() as b:
         pid_b = await _pid(b)
         liberar = asyncio.create_task(

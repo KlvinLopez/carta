@@ -3,10 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CODIGO_SEMILLA, errorSimulado } from '../mocks/servicioEntradaSimulado';
 import { PLATILLO_A } from '../mocks/servicioOrdenSimulado';
-import { abrirMiOrden, avanzar, montarMesa } from './orden/utilesPrueba';
+import { abrirMiOrden, montarMesa } from './orden/utilesPrueba';
 
 const RUTA = `/m/${CODIGO_SEMILLA}/menu`;
-const llamadas = (m: Awaited<ReturnType<typeof montarMesa>>, metodo: string) => m.entrada.llamadas.filter((l) => l.metodo === metodo);
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -87,37 +86,5 @@ describe('propuestas de la lente', () => {
     await screen.findByRole('heading', { name: 'Ya no estás en la mesa' });
     expect(Object.keys(window.localStorage).filter((k) => k.startsWith('carta:orden:v1'))).toEqual([]);
     expect(window.localStorage.getItem('carta:invitado:v1')).toBeNull();
-  });
-});
-
-describe('propuestas de la lente: la espera de la solicitud', () => {
-  async function esperar() {
-    const m = await montarMesa(`/m/${CODIGO_SEMILLA}`, { esperarMesa: false, entrada: { solicitud: 'entrada_cerrada' } });
-    await screen.findByRole('heading', { name: 'Pide entrar a esta mesa' });
-    await avanzar(10);
-    await m.u.type(screen.getByLabelText('Tu nombre'), 'Luis');
-    await m.u.click(screen.getByRole('button', { name: 'Avisar a mi mesero' }));
-    await screen.findByRole('heading', { name: 'Esperando a tu mesero' });
-    return m;
-  }
-
-  // @ac AC-33.2
-  it('las preguntas siguientes llevan el ETag de la anterior (If-None-Match)', async () => {
-    const m = await esperar();
-    await avanzar(5000);
-    await avanzar(5000);
-    const etags = llamadas(m, 'solicitud').map((l) => l.argumentos[0]);
-    expect(etags[0]).toBeNull();
-    expect(etags.slice(1).every((e) => e === '"sol-pendiente"')).toBe(true);
-    expect(etags.length).toBeGreaterThanOrEqual(3);
-  });
-
-  // @ac AC-33.2
-  it('al irse de la pantalla (desmontar) no se sigue preguntando por la solicitud', async () => {
-    const m = await esperar();
-    const antes = llamadas(m, 'solicitud').length;
-    m.vista.unmount();
-    await avanzar(60_000);
-    expect(llamadas(m, 'solicitud')).toHaveLength(antes);
   });
 });

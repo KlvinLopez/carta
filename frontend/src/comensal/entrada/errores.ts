@@ -12,14 +12,6 @@ export type ClaseError =
   | 'ya_en_otra_mesa'
   /** La mesa está cerrando su cuenta y él no es miembro (409 `MESA_CERRANDO_CUENTA`, AC-29.5). */
   | 'mesa_cerrando'
-  /** Mesa pagada que nadie marcó limpia (409 `MESA_POR_LIMPIAR`, AC-29.13): no es un fallo, es la espera de `useEntrada`. */
-  | 'mesa_por_limpiar'
-  /** La espera de la mesa por limpiar pasó de 10 min (409 `ESPERA_VENCIDA`, AC-29.15): «habla con tu mesero», sin volver a preguntar. */
-  | 'espera_vencida'
-  /** Demasiadas solicitudes pendientes en la mesa (409 `MESA_OCUPADA`, AC-33.4). */
-  | 'mesa_ocupada'
-  /** Fuera de horario con el ajuste «rechazar» (403 `RESTAURANTE_CERRADO`, AC-38.2): el menú sigue a la vista. */
-  | 'restaurante_cerrado'
   /** Acaba de salir de la mesa por su propio pie (`POST /p/mesa/salir`, AC-34.4): no es un fallo. */
   | 'salio'
   /** La mesa pide llave: escanear sólo enseña el menú (409 `LLAVE_NECESARIA`, AC-42.12); `detalles.restauranteSlug` sigue dando el menú. */
@@ -43,6 +35,11 @@ export type ClaseError =
   | 'limite'
   | 'generico';
 
+/**
+ * Un código nuevo del comensal entra aquí en el mismo cambio que lo crea, y uno que el servidor deja de producir sale en el
+ * mismo cambio que lo retira. Un código que no está aquí cae en lo genérico de su estado (un 409 o un 403 desconocido, «Algo
+ * salió mal»).
+ */
 export function claseDeError(error: unknown): ClaseError {
   if (!(error instanceof ErrorApi)) return 'generico';
   if (error.estado === 0 || error.codigo === 'SIN_RED') return 'sin_conexion';
@@ -52,9 +49,6 @@ export function claseDeError(error: unknown): ClaseError {
   if (error.estado === 409 && error.codigo === 'SESION_LLENA') return 'llena';
   if (error.estado === 409 && error.codigo === 'YA_EN_OTRA_MESA') return 'ya_en_otra_mesa';
   if (error.estado === 409 && error.codigo === 'MESA_CERRANDO_CUENTA') return 'mesa_cerrando';
-  if (error.estado === 409 && error.codigo === 'MESA_POR_LIMPIAR') return 'mesa_por_limpiar';
-  if (error.estado === 409 && error.codigo === 'ESPERA_VENCIDA') return 'espera_vencida';
-  if (error.estado === 409 && error.codigo === 'MESA_OCUPADA') return 'mesa_ocupada';
   if (error.estado === 409 && error.codigo === 'LLAVE_NECESARIA') return 'llave_necesaria';
   if (error.estado === 409 && error.codigo === 'CODIGO_INCORRECTO') return 'codigo_incorrecto';
   if (error.estado === 409 && error.codigo === 'LLAVE_VENCIDA') return 'llave_vencida';
@@ -62,7 +56,6 @@ export function claseDeError(error: unknown): ClaseError {
   if (error.estado === 409 && error.codigo === 'TOPE_DE_PIEZAS') return 'tope_de_piezas';
   if (error.estado === 409 && error.codigo === 'SOBRE_TI_MISMO') return 'sobre_ti_mismo';
   if (error.estado === 409 && error.codigo === 'ENTRO_ANTES_QUE_TU') return 'entro_antes_que_tu';
-  if (error.estado === 403 && error.codigo === 'RESTAURANTE_CERRADO') return 'restaurante_cerrado';
   if (error.estado === 403 && error.codigo === 'FUERA_DE_LA_MESA') return 'fuera_de_la_mesa';
   // Escritura desde otro sitio u origen (T-4.1): el teléfono, que llama a su propio origen, no la
   // recibe. Si llegara (un proxy o extensión que reescribe cabeceras), es un fallo genérico: nunca
@@ -94,16 +87,12 @@ export interface DetallesRechazo {
   restauranteNombre: string | null;
   restauranteSlug: string | null;
   mesaNumero: number | null;
-  motivo: string | null;
-  /** Sólo en `MESA_POR_LIMPIAR`: hasta cuándo espera este teléfono (ISO 8601) y cada cuántos segundos pregunta. */
-  esperaVenceEn: string | null;
-  preguntarCadaS: number | null;
   /**
    * Sólo en `YA_EN_OTRA_MESA` (AC-34.1, T-4.16): `salir` no se negaría hoy por cargos, así que se ofrece «Cambiarme a esta mesa».
    * `null` si el servidor no lo dijo (se trata como «no»: lo prudente es llamar al mesero).
    */
   puedeCambiarse: boolean | null;
-  /** Sólo en `YA_EN_OTRA_MESA`: `false` si el servidor sólo trae el pase de una solicitud (sin cookie de invitado, `salir` y llamar darían 401). `null` = no lo dijo: se supone que sí. */
+  /** Sólo en `YA_EN_OTRA_MESA`: `false` si el servidor dice que desde aquí no se puede llamar al mesero de esa mesa (queda sólo «Seguir»). `null` = no lo dijo: se supone que sí. */
   puedeLlamar: boolean | null;
 }
 
@@ -114,10 +103,6 @@ export function detallesDeRechazo(error: unknown): DetallesRechazo {
     restauranteNombre: typeof r.nombre === 'string' ? r.nombre : null,
     restauranteSlug: typeof r.slug === 'string' ? r.slug : null,
     mesaNumero: typeof d.mesa_numero === 'number' ? d.mesa_numero : null,
-    motivo: typeof d.motivo === 'string' ? d.motivo : null,
-    esperaVenceEn: typeof d.espera_vence_en === 'string' ? d.espera_vence_en : null,
-    // Lo que llega y se usa se acota: fuera de [2, 60] s cuenta como ausente (un valor diminuto o enorme dejaría al teléfono preguntando sin pausa).
-    preguntarCadaS: typeof d.preguntar_cada_s === 'number' && Number.isFinite(d.preguntar_cada_s) && d.preguntar_cada_s >= 2 && d.preguntar_cada_s <= 60 ? d.preguntar_cada_s : null,
     puedeCambiarse: typeof d.puede_cambiarse === 'boolean' ? d.puede_cambiarse : null,
     puedeLlamar: typeof d.puede_llamar === 'boolean' ? d.puede_llamar : null,
   };

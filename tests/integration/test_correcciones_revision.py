@@ -1,6 +1,7 @@
 """T-3.11 · adenda de la ronda de revisión: lo que una mutación rompía sin que ninguna prueba
 lo notara (memoria de estados, ítem de otra sesión, estados límite, carreras reales, datos del
-piso, el avance de la mesa, la huella de la cuenta, `aprobar` por HTTP y liberar con cargos).
+piso, el avance de la mesa, la huella de la cuenta y liberar con cargos). Las de `aprobar` por
+HTTP se fueron con las solicitudes de entrada (T-4.26, Spec 004).
 """
 
 from __future__ import annotations
@@ -32,7 +33,6 @@ from tests import fabricas
 from tests.avisos_pruebas import MesaConfirmada
 from tests.comanda_pruebas import agregar
 from tests.conftest import Fabrica
-from tests.entrada_pruebas import pedir_entrar
 from tests.invitado_pruebas import P, con_token, entrar
 from tests.llave_pruebas import entrar_con_llave
 from tests.op_mesa_pruebas import Ceiba, ceiba, codigo
@@ -443,67 +443,6 @@ async def test_cada_dato_de_la_cuenta_cambia_solo_el_etag_de_su_dueno(
     etag = servicio_sesion.etag_del_miembro
     assert etag(despues, a) != etag(antes, a)
     assert etag(despues, b) == etag(antes, b)
-
-
-# ---------------------------------------------------------------------------
-# C6 · aprobar por HTTP con sus 409
-# ---------------------------------------------------------------------------
-
-
-async def _con_luis(ceiba: Ceiba, sesion: AsyncSession, token: str) -> str:
-    await ceiba.en_mesa("entrada", token, quien=ceiba.ernesto, cerrada=True)
-    # Desde T-4.22 la solicitud la escribe la fábrica (`entrar` ya no las crea, A14).
-    solicitud, _ = await pedir_entrar(sesion, ceiba.mesa_id, ceiba.restaurante.id, "Luis")
-    return str(solicitud.id)
-
-
-async def _estado_solicitud(sesion: AsyncSession, solicitud_id: str) -> str:
-    estado = await sesion.scalar(
-        text("SELECT estado FROM solicitud_entrada WHERE id = :s"), {"s": solicitud_id}
-    )
-    return str(estado)
-
-
-@pytest.mark.ac("AC-33.3", "AC-33.7")
-async def test_aprobar_con_la_mesa_llena_es_409_y_la_solicitud_sigue(
-    ceiba: Ceiba, sesion: AsyncSession
-) -> None:
-    await sesion.execute(
-        text("UPDATE ajuste_restaurante SET max_comensales = 2 WHERE restaurante_id = :r"),
-        {"r": ceiba.restaurante.id},
-    )
-    await sesion.commit()
-    ana = await ceiba.comensal()
-    solicitud = await _con_luis(ceiba, sesion, ana)
-    otra, _ = await pedir_entrar(sesion, ceiba.mesa_id, ceiba.restaurante.id, "Sofía")
-    assert (await ceiba.accion(f"/solicitudes/{otra.id}/aprobar")).status_code == 200  # llena
-    respuesta = await ceiba.accion(f"/solicitudes/{solicitud}/aprobar")
-    assert codigo(respuesta) == (409, "SESION_LLENA")
-    assert await _estado_solicitud(sesion, solicitud) == "pendiente"
-
-
-@pytest.mark.ac("AC-33.3", "AC-29.5")
-async def test_aprobar_con_la_mesa_cerrando_su_cuenta_es_409(
-    ceiba: Ceiba, sesion: AsyncSession
-) -> None:
-    ana = await ceiba.comensal()
-    solicitud = await _con_luis(ceiba, sesion, ana)
-    await ceiba.en_mesa("cuentas/cerrar", ana)
-    respuesta = await ceiba.accion(f"/solicitudes/{solicitud}/aprobar")
-    assert codigo(respuesta) == (409, "MESA_CERRANDO_CUENTA")
-    assert await _estado_solicitud(sesion, solicitud) == "pendiente"
-
-
-@pytest.mark.ac("AC-33.3")
-async def test_aprobar_una_solicitud_de_una_sesion_que_ya_cerro_es_409_vencida(
-    ceiba: Ceiba, sesion: AsyncSession
-) -> None:
-    ana = await ceiba.comensal()
-    solicitud = await _con_luis(ceiba, sesion, ana)
-    assert (await ceiba.en_mesa("liberar", ana)).status_code == 200
-    respuesta = await ceiba.accion(f"/solicitudes/{solicitud}/aprobar")
-    assert codigo(respuesta) == (409, "SOLICITUD_VENCIDA")
-    assert await _estado_solicitud(sesion, solicitud) == "vencida"
 
 
 # ---------------------------------------------------------------------------

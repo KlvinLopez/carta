@@ -34,7 +34,6 @@ from tests.borde import activar as activar_borde
 from tests.borde import via_borde
 from tests.ciclo_pruebas import de_personal, mesa_con_ronda
 from tests.conftest import Fabrica
-from tests.entrada_pruebas import pedir_entrar
 from tests.orden_pruebas import comensal
 from tests.personal_pruebas import aparato_del_valor, cabecera_de, con_cookie_personal, token_de
 
@@ -114,9 +113,11 @@ async def test_la_version_cambia_con_cada_evento_del_piso(
         sesion, restaurante.id, ronda.sesion_id, True, de_personal(persona.id)
     )
     etag = await _cambia(cliente, cabecera, etag)
-    # Desde T-4.22 la solicitud la escribe la fábrica (`entrar` ya no las crea, A14).
-    await pedir_entrar(sesion, mesa.id, mesa.restaurante_id, "Luis")
-    etag = await _cambia(cliente, cabecera, etag)
+    # Una solicitud de entrada que quedó en la base (la fábrica; ya nadie las crea, T-4.22) ya no
+    # es del piso desde T-4.26: no cambia la versión.
+    await fabricas.crear_solicitud(sesion, mesa.id, mesa.restaurante_id, alias="Luis")
+    igual = await cliente.get(f"{OP}/mesas", headers={**cabecera, "If-None-Match": etag})
+    assert igual.status_code == 304, "una solicitud guardada cambió la versión del piso"
 
     # «Ya pagué» en otra mesa.
     otra = await mesa_con_ronda(sesion, otra_mesa, platillo.id, cuantos=2)
@@ -550,7 +551,7 @@ async def test_la_llamada_de_una_mesa_de_baja_no_se_lista_ni_se_atiende(
 
 
 @pytest.mark.ac("AC-28.1")
-async def test_solicitud_vencida_y_llamada_atendida_vuelven_a_cero(
+async def test_la_llamada_atendida_vuelve_a_cero(
     cliente: AsyncClient,
     sesion: AsyncSession,
     restaurante: Restaurante,
@@ -561,19 +562,9 @@ async def test_solicitud_vencida_y_llamada_atendida_vuelven_a_cero(
     cabecera = await cabecera_de(sesion, persona)
     invitado = await comensal(sesion, mesa)
     llamada = await fabricas.crear_llamada(sesion, invitado.sesion_id)
-    await sesion.execute(
-        text(
-            "INSERT INTO solicitud_entrada (restaurante_id, mesa_id, sesion_id, alias, motivo, "
-            "creada_en, vence_en) VALUES (:r, :m, :s, 'Luis', 'entrada_cerrada', "
-            "now() - interval '20 min', now() - interval '10 min')"
-        ),
-        {"r": restaurante.id, "m": mesa.id, "s": invitado.sesion_id},
-    )
-    await sesion.commit()
     vista = {
         m["id"]: m for m in (await cliente.get(f"{OP}/mesas", headers=cabecera)).json()["mesas"]
     }
-    assert vista[str(mesa.id)]["solicitudes_pendientes"] == 0
     assert vista[str(mesa.id)]["llamadas_pendientes"] == 1
     await cliente.post(f"{OP}/llamadas/{llamada.id}/atender", headers=cabecera)
     vista = {

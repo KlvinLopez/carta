@@ -373,8 +373,6 @@ CON_QUITAR = guarda_del_dueno("/miembros/{miembro_id}/quitar")
 CON_FLOTANTE = guarda_del_dueno("/miembros/{miembro_id}/flotante")
 CON_PASAR_CUENTA = guarda_del_dueno("/miembros/{miembro_id}/pasar-cuenta")
 CON_CANCELAR = guarda_del_dueno("/items/{item_id}/cancelar")
-CON_APROBAR = guarda_del_dueno("/solicitudes/{solicitud_id}/aprobar")
-CON_RECHAZAR = guarda_del_dueno("/solicitudes/{solicitud_id}/rechazar")
 
 
 @router.post(
@@ -501,7 +499,7 @@ async def mandar_ronda(
 @router.post(
     f"{P}/mesas/{{mesa_id}}/entrada",
     response_model=MesaDetalleOp,
-    summary="Cerrar o abrir la entrada de la mesa (AC-33.1, AC-33.5)",
+    summary="Cerrar o abrir la entrada de la mesa (AC-33.1)",
     responses=RESPUESTAS,
 )
 async def cambiar_entrada(
@@ -515,40 +513,6 @@ async def cambiar_entrada(
     await _de_esta_mesa(sesion, rid, mesa_id, cuerpo.sesion_id)
     await entrada.cambiar_entrada(sesion, rid, cuerpo.sesion_id, cuerpo.cerrada, _autor(dueno))
     return await _detalle(response, sesion, rid, mesa_id)
-
-
-@router.post(
-    f"{P}/solicitudes/{{solicitud_id}}/aprobar",
-    response_model=MesaDetalleOp,
-    summary="Aprobar una solicitud de entrada (AC-33.3)",
-    responses=RESPUESTAS,
-)
-async def aprobar(
-    solicitud_id: UUID,
-    response: Response,
-    dueno: DuenoActual = Depends(CON_APROBAR),
-    sesion: AsyncSession = Depends(get_db_session),
-) -> MesaDetalleOp:
-    rid = dueno.restaurante.id
-    solicitud = await entrada.aprobar(sesion, rid, solicitud_id, _autor(dueno))
-    return await _detalle(response, sesion, rid, solicitud.mesa_id)
-
-
-@router.post(
-    f"{P}/solicitudes/{{solicitud_id}}/rechazar",
-    response_model=MesaDetalleOp,
-    summary="Rechazar una solicitud de entrada (AC-33.3)",
-    responses=RESPUESTAS,
-)
-async def rechazar(
-    solicitud_id: UUID,
-    response: Response,
-    dueno: DuenoActual = Depends(CON_RECHAZAR),
-    sesion: AsyncSession = Depends(get_db_session),
-) -> MesaDetalleOp:
-    rid = dueno.restaurante.id
-    solicitud = await entrada.rechazar(sesion, rid, solicitud_id, _autor(dueno))
-    return await _detalle(response, sesion, rid, solicitud.mesa_id)
 
 
 @router.post(

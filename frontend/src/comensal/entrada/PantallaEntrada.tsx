@@ -1,11 +1,9 @@
 import type { ReactNode } from 'react';
 
 import { Boton } from '../../compartido/componentes';
-import { PantallaMesaPorLimpiar } from '../mesa-por-limpiar/PantallaMesaPorLimpiar';
-import { PantallaNombre } from '../solicitud/PantallaNombre';
-import { PantallaSolicitud } from '../solicitud/PantallaSolicitud';
 import type { AvisoSondeo } from './AvisoConexion';
 import { Bienvenida } from './Bienvenida';
+import type { ClaseError } from './errores';
 import { Esqueleto } from './Esqueleto';
 import { PantallaError } from './PantallaError';
 import { PantallaOtraMesa } from './PantallaOtraMesa';
@@ -17,20 +15,16 @@ export const servicioEntradaReal = crearServicioEntrada();
 
 export type EntradaEnCurso = ReturnType<typeof useEntrada>;
 
-/** Rechazos de entrada que dejan ver el menú del restaurante (F3-4, AC-38.2): cerrado, mesa cerrando cuenta, ocupada o llena. */
-const CLASES_CON_MENU = ['restaurante_cerrado', 'mesa_cerrando', 'espera_vencida', 'mesa_ocupada', 'llena'];
+/** Rechazos de entrada que dejan ver el menú del restaurante: la mesa cerrando su cuenta (AC-29.5) o llena. */
+const CLASES_CON_MENU: readonly ClaseError[] = ['mesa_cerrando', 'llena'];
 
-/** El `slug` del menú que se puede ver sin estar en la mesa (consulta): de la solicitud, del nombre que se pide o del rechazo. */
+/** El `slug` del menú que se puede ver sin estar en la mesa (consulta): de la mesa que se escaneó (AC-42.1) o del rechazo. */
 export function slugDeConsulta({ vista }: EntradaEnCurso): string | null {
   if (vista.fase === 'viendo') return vista.mesa.restaurante.slug;
-  if (vista.fase === 'pide_nombre') return vista.detalles.restauranteSlug;
-  if (vista.fase === 'espera_mesa') return vista.detalles.restauranteSlug;
-  if (vista.fase === 'espera') return vista.solicitud.restaurante_slug;
   if (vista.fase === 'error' && CLASES_CON_MENU.includes(vista.clase)) return vista.detalles?.restauranteSlug ?? null;
   return null;
 }
 
-/** Lo que se ve mientras la mesa no está lista (cargando, pidiendo entrada, esperando) o falló; `null` cuando ya hay mesa. */
 export interface AccionesOtraMesa {
   /** Pruebas y capturas inyectan los servicios; por omisión, los reales. */
   servicioOrden?: ServicioOrden;
@@ -38,18 +32,10 @@ export interface AccionesOtraMesa {
   irAMesa?: (restaurante: { nombre: string; slug: string } | null) => void;
 }
 
+/** Lo que se ve mientras la mesa no está lista (cargando) o falló; `null` cuando ya hay mesa o se está viendo el menú. */
 export function pantallaSinMesa(entrada: EntradaEnCurso, onVerMenu?: () => void, otraMesa: AccionesOtraMesa = {}): ReactNode | null {
   const { vista, reintentar } = entrada;
   if (vista.fase === 'cargando') return <Esqueleto />;
-  if (vista.fase === 'pide_nombre') {
-    return <PantallaNombre detalles={vista.detalles} onEnviar={entrada.pedirNombre} onVerMenu={vista.detalles.restauranteSlug ? onVerMenu : undefined} />;
-  }
-  if (vista.fase === 'espera_mesa') {
-    return <PantallaMesaPorLimpiar detalles={vista.detalles} aviso={vista.aviso} onVerMenu={onVerMenu} />;
-  }
-  if (vista.fase === 'espera') {
-    return <PantallaSolicitud solicitud={vista.solicitud} aviso={vista.aviso} onVerMenu={onVerMenu ?? (() => undefined)} onPedirDeNuevo={() => void reintentar()} onEntrar={() => void reintentar()} />;
-  }
   if (vista.fase === 'error' && vista.clase === 'ya_en_otra_mesa') {
     return <PantallaOtraMesa restaurante={vista.restaurante} detalles={vista.detalles} onCambiarse={entrada.cambiarse} onSeguir={otraMesa.irAMesa ? () => otraMesa.irAMesa!(vista.detalles?.restauranteSlug ? { nombre: vista.detalles.restauranteNombre ?? '', slug: vista.detalles.restauranteSlug } : null) : undefined} onVolverAEntrar={() => void entrada.reintentar()} servicioOrden={otraMesa.servicioOrden} />;
   }

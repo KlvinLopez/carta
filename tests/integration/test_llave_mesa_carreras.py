@@ -363,15 +363,17 @@ async def test_mesa_limpia_primero_y_unirse_despues_abre_una_sesion_nueva(
     sesión: espera y abre una sesión nueva; nunca dos vivas (INV-1)."""
     autor = await _marisol(mesa_real)
     dada, sesion_id = await _con_llave_sin_sesion(mesa_real, autor)
-    original = ciclo.terminar_solicitudes_de_la_sesion
+    # El primer paso de `ciclo._terminar`, ya con la sesión `FOR UPDATE` (antes era el cierre de
+    # las solicitudes, que retiró T-4.26).
+    original = ciclo.servicio_orden.cerrar_ordenes_armando
     dentro, seguir = asyncio.Event(), asyncio.Event()
 
-    async def lento(*a: Any, **k: Any) -> int:
+    async def lento(*a: Any, **k: Any) -> Any:
         dentro.set()
         await seguir.wait()
         return await original(*a, **k)
 
-    monkeypatch.setattr(ciclo, "terminar_solicitudes_de_la_sesion", lento)
+    monkeypatch.setattr(ciclo.servicio_orden, "cerrar_ordenes_armando", lento)
     async with mesa_real.fabrica() as a, mesa_real.fabrica() as b:
         pid_b = await _pid(b)
         limpia = asyncio.create_task(
