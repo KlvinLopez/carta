@@ -214,6 +214,13 @@ La CI corre con `ENTORNO=pruebas` y la sesión de agente con `desarrollo`: una p
 1. Saca también la ruta de `RUTAS_DE_CONTRATO` en `tests/unit/test_contrato_ciclo.py` (la suite completa lo avisa con tres fallos `test_con_credencial_una_ruta_de_contrato_es_un_404`; el archivo de la tarea no).
 2. `npm --prefix frontend run sincronizar` falla sin `frontend/node_modules`; con `| tail` el error se pierde y `api.d.ts` queda sin regenerar (la CI `contrato` falla). Corre antes `npm --prefix frontend ci` y comprueba que `git status` muestra **`api.d.ts` y `mocks/openapi.json`** si la ruta cambió sus respuestas.
 
+## Al retirar una ruta, un campo o un estado ya construidos (trampas de T-4.26)
+
+1. **Los pisos de conteo de rutas fallan lejos del archivo que tocaste.** Antes de la suite completa, `grep -rn "len(RUTAS\|len(ESCENARIOS\|len(RUTAS_MESA" tests/` y ajusta cada `>=`/`==` al número de hoy (T-4.26 olvidó `test_aparatos_personal.py` y lo encontró la suite al 11 %). `scripts/probar_contrato.py` tiene sus `MINIMO_*` (carril I): mira cuánto margen queda en su salida («operaciones probadas: N (mínimo M)») y avísalo si queda poco.
+2. **Una prueba de carrera que pausa con `monkeypatch` se ata al nombre de un paso interno** (`ciclo.terminar_solicitudes_de_la_sesion`): al retirar el paso, muévela al primero que quede **después** del mismo candado (hoy `ciclo.servicio_orden.cerrar_ordenes_armando` en `_terminar`) y comprueba que la conexión de enfrente sigue esperando (`_esperar_bloqueo`).
+3. **Si las filas se quedan (regla dura 9) y la lista cerrada del contrato se encoge, filtra toda lectura** con un solo predicado (`comanda._de_un_comensal`): el piso, su versión, el detalle, las listas, el resumen y la acción por id (404). Pruébalo escribiendo la fila vieja con la fábrica y exigiendo que no salga en ninguna, con el 304 de la versión.
+4. **`scripts/escanear_secretos.py arbol` falla con `ErrorDeHistorial`** si hay archivos borrados que no están en el índice: córrelo después de `git add -A`.
+
 ## Pantallas de entrada y cuenta del comensal (trampas de T-3.15)
 
 1. **Con relojes simulados, el foco al título llega tarde:** `useFocoEnTitulo` corre su efecto de montaje después del primer `userEvent` y le roba el foco al campo (se escribe sólo la primera letra). Tras `findByRole('heading')` y antes de escribir, `await avanzar(10)`.
