@@ -666,3 +666,46 @@ async def test_el_precio_sale_con_dos_decimales_de_la_base(
     [plato] = (await _menu(cliente, restaurante)).json()["categorias"][0]["platillos"]
     assert plato["precio"] == 245.5
     assert UUID(plato["id"])
+
+
+# ===========================================================================
+# T-4.2 · HEAD (registro B13)
+# ===========================================================================
+
+
+async def test_head_del_menu_da_las_mismas_cabeceras_sin_cuerpo(
+    cliente: AsyncClient, restaurante: Restaurante
+) -> None:
+    ruta = f"{P}/menu/{restaurante.slug}"
+    con_get = await cliente.get(ruta)
+    con_head = await cliente.head(ruta)
+    assert con_head.status_code == 200
+    assert con_head.content == b""
+    for cabecera in ("ETag", "Cache-Control", "Content-Type"):
+        assert con_head.headers[cabecera] == con_get.headers[cabecera]
+    assert int(con_head.headers["Content-Length"]) == len(con_get.content)
+
+
+async def test_head_del_menu_responde_304_con_el_etag_vigente(
+    cliente: AsyncClient, restaurante: Restaurante
+) -> None:
+    ruta = f"{P}/menu/{restaurante.slug}"
+    etag = (await cliente.get(ruta)).headers["ETag"]
+    respuesta = await cliente.head(ruta, headers={"If-None-Match": etag})
+    assert respuesta.status_code == 304
+    assert respuesta.content == b""
+
+
+async def test_head_del_menu_de_un_restaurante_inexistente_es_el_mismo_404(
+    cliente: AsyncClient,
+) -> None:
+    respuesta = await cliente.head(f"{P}/menu/{INEXISTENTE}")
+    assert respuesta.status_code == 404
+    assert "no-store" in respuesta.headers["Cache-Control"]
+
+
+async def test_head_no_publica_una_segunda_operacion_en_el_contrato() -> None:
+    from app.main import app
+
+    operaciones = app.openapi()["paths"][f"{P}/menu/{{slug}}"]
+    assert set(operaciones) == {"get"}

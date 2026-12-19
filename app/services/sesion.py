@@ -75,6 +75,7 @@ from app.db.models import (
     Restaurante,
     SesionGrupal,
 )
+from app.services.alertas import Vigilante
 
 log = logging.getLogger("carta.sesion")
 
@@ -942,8 +943,10 @@ class TrabajoPeriodico:
         intervalo: float = INTERVALO_CIERRE_SEGUNDOS,
         lote: int = LOTE_CIERRE,
         reloj: Reloj = hora_actual,  # sólo para la purga de solicitudes
+        vigilante: Vigilante | None = None,
     ) -> None:
         self.fabrica = fabrica
+        self.vigilante = vigilante  # G1 (T-4.2): `None` = sin revisión (pruebas)
         self.intervalo = intervalo
         self.lote = lote
         self.reloj = reloj
@@ -972,6 +975,8 @@ class TrabajoPeriodico:
             self._tarea.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await self._tarea
+        if self.vigilante is not None:
+            await self.vigilante.soltar()  # suelta el candado de G1 para quien venga
 
     async def ciclo(self) -> int:
         """Corre los cuatro pasos (huérfanas, solicitudes, aparatos sin recoger, códigos de
@@ -1002,6 +1007,13 @@ class TrabajoPeriodico:
             raise
         except Exception:
             log.exception("trabajo periódico: falló la purga de códigos de aparato")
+        if self.vigilante is not None:
+            try:
+                await self.vigilante.revisar()  # G1: comandas sin atender (T-4.2)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                log.exception("trabajo periódico: falló la revisión de G1")
         return total
 
     async def _cerrar_huerfanas(self) -> int:

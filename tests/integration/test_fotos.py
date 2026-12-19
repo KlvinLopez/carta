@@ -1442,3 +1442,84 @@ async def test_s3_caido_al_borrar_lanza_error_de_almacen() -> None:
     almacen = _s3("http://127.0.0.1:9", plazo_conexion=0.2, plazo_lectura=0.2, intentos=1)
     with pytest.raises(ErrorAlmacen):
         await almacen.borrar_publico("platillos/c/tres.webp")
+
+
+# ===========================================================================
+# T-4.2 · el 503 aislado de `/ready` (nota de la maestra del 13 de diciembre)
+# ===========================================================================
+
+
+class _SondaGuionada:
+    """Sustituye `_sondear` y el reloj de la sonda: cada llamada consume un resultado."""
+
+    def __init__(self, almacen: AlmacenS3, resultados: list[bool]) -> None:
+        self.resultados = resultados
+        self.llamadas = 0
+        almacen._sondear = self  # type: ignore[method-assign]
+
+    async def __call__(self) -> ErrorAlmacen | None:
+        bueno = self.resultados[self.llamadas]
+        self.llamadas += 1
+        return None if bueno else ErrorAlmacen("plazo")
+
+
+async def _comprobar_tras(almacen: AlmacenS3, segundos: float) -> None:
+    almacen._sondeado_en -= segundos  # «pasó este tiempo desde la última sonda»
+    await almacen.comprobar()
+
+
+async def test_un_fallo_suelto_de_la_sonda_no_es_503_y_dice_degradado() -> None:
+    almacen = _s3("http://127.0.0.1:9")
+    sonda = _SondaGuionada(almacen, [True, False, True])
+    await almacen.comprobar()
+    assert not almacen.degradado
+    await _comprobar_tras(almacen, assets.VIGENCIA_SONDA_SEGUNDOS)  # falla una vez
+    assert almacen.degradado
+    await almacen.comprobar()  # dentro del reintento: no vuelve a sondear
+    assert sonda.llamadas == 2
+    await _comprobar_tras(almacen, assets.REINTENTO_TRAS_FALLO_SEGUNDOS)  # y se recupera
+    assert not almacen.degradado
+    assert sonda.llamadas == 3
+
+
+async def test_dos_fallos_seguidos_son_el_503_y_se_reintenta_pronto() -> None:
+    almacen = _s3("http://127.0.0.1:9")
+    sonda = _SondaGuionada(almacen, [True, False, False, True])
+    await almacen.comprobar()
+    await _comprobar_tras(almacen, assets.VIGENCIA_SONDA_SEGUNDOS)
+    with pytest.raises(ErrorAlmacen):
+        await _comprobar_tras(almacen, assets.REINTENTO_TRAS_FALLO_SEGUNDOS)
+    assert not almacen.degradado  # ya no es «degradado»: está caído
+    with pytest.raises(ErrorAlmacen):  # el resultado malo se reutiliza hasta el siguiente reintento
+        await almacen.comprobar()
+    assert sonda.llamadas == 3
+    await _comprobar_tras(almacen, assets.REINTENTO_TRAS_FALLO_SEGUNDOS)  # no espera 20 s
+    assert sonda.llamadas == 4
+
+
+async def test_un_worker_que_nunca_vio_responder_al_almacen_falla_a_la_primera() -> None:
+    almacen = _s3("http://127.0.0.1:9")
+    _SondaGuionada(almacen, [False])
+    with pytest.raises(ErrorAlmacen):
+        await almacen.comprobar()
+
+
+async def test_ready_dice_degradado_con_un_fallo_suelto(cliente: AsyncClient) -> None:
+    almacen = _s3("http://127.0.0.1:9")
+    _SondaGuionada(almacen, [True, False])
+    app.dependency_overrides[obtener_almacen] = lambda: almacen
+    assert (await cliente.get("/ready")).json()["almacen"] == "ok"
+    almacen._sondeado_en -= assets.VIGENCIA_SONDA_SEGUNDOS
+    respuesta = await cliente.get("/ready")
+    assert respuesta.status_code == 200
+    assert respuesta.json()["almacen"] == "degradado"
+
+
+async def test_cada_sonda_deja_su_duracion_en_las_metricas(cliente: AsyncClient) -> None:
+    from app.core.metricas import metricas
+
+    almacen = _s3("http://127.0.0.1:9")
+    _SondaGuionada(almacen, [True])
+    await almacen.comprobar()
+    [lat] = [x for x in metricas.instantanea()["latencias"] if x["ruta"] == "almacen_r2"]
+    assert lat["metodo"] == "SONDA" and lat["n"] >= 1

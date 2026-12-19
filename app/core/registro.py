@@ -20,12 +20,27 @@ from datetime import UTC, datetime
 from typing import Any
 
 request_id_actual: ContextVar[str | None] = ContextVar("request_id_actual", default=None)
+# Las etiquetas de la petición en curso (`request_id`, y `restaurante_id` cuando la dependencia
+# que lo saca del token lo anota; T-4.2): un diccionario que fija el middleware y que se muta
+# en su sitio, así lo ve también quien corre en otra tarea o en un hilo con copia del contexto.
+etiquetas_actuales: ContextVar[dict[str, str] | None] = ContextVar(
+    "etiquetas_actuales", default=None
+)
 
 NOMBRE_MANEJADOR = "carta_json"
 NOMBRE_FILTRO_UVICORN = "carta_sin_traza_duplicada"
 
 # Campos `extra` que se copian a la línea cuando el registro los trae.
-CAMPOS_EXTRA = ("metodo", "ruta", "estado", "latencia_ms", "codigo", "http")
+CAMPOS_EXTRA = (
+    "metodo",
+    "ruta",
+    "plantilla",
+    "estado",
+    "latencia_ms",
+    "restaurante_id",
+    "codigo",
+    "http",
+)
 
 # Atributos estándar de `LogRecord`; todo lo demás que traiga el registro es `extra`.
 # `color_message` es el adorno con colores ANSI de uvicorn: no aporta nada a una línea JSON.

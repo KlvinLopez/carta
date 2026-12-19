@@ -1,0 +1,139 @@
+"""T-4.2: `GET /metrics`, la prueba de error de Sentry y la línea de acceso con plantilla.
+
+Contra la aplicación real. `/metrics` no está en `/openapi.json` (por eso no entra en el
+recorrido de `test_aislamiento.py`): su protección es un token y se prueba aquí."""
+
+from __future__ import annotations
+
+import json
+import secrets
+from collections.abc import Iterator
+
+import pytest
+from httpx import AsyncClient
+from pydantic import SecretStr
+
+from app.core.config import settings
+from app.core.metricas import metricas
+from app.main import app
+
+TOKEN = secrets.token_hex(32)
+
+
+@pytest.fixture
+def con_token(monkeypatch: pytest.MonkeyPatch) -> Iterator[dict[str, str]]:
+    monkeypatch.setattr(settings, "METRICAS_TOKEN", SecretStr(TOKEN))
+    yield {"Authorization": f"Bearer {TOKEN}"}
+
+
+def test_metrics_no_esta_en_el_contrato() -> None:
+    rutas = set(app.openapi()["paths"])
+    assert "/metrics" not in rutas
+    assert "/metrics/prueba-de-error" not in rutas
+
+
+async def test_sin_token_configurado_la_ruta_no_existe(
+    cliente: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "METRICAS_TOKEN", None)
+    inventada = await cliente.get("/no-existe-de-verdad")
+    for cabecera in ({}, {"Authorization": f"Bearer {TOKEN}"}, {"Authorization": "Bearer "}):
+        respuesta = await cliente.get("/metrics", headers=cabecera)
+        assert respuesta.status_code == 404
+        assert respuesta.json()["error"]["codigo"] == inventada.json()["error"]["codigo"]
+
+
+@pytest.mark.parametrize(
+    "autorizacion",
+    [None, "", "Bearer", "Bearer ", "Basic abc", "Bearer otro-token", f"Token {TOKEN}", TOKEN],
+)
+async def test_con_token_malo_o_ausente_es_un_404_igual_al_de_una_ruta_inventada(
+    cliente: AsyncClient, con_token: dict[str, str], autorizacion: str | None
+) -> None:
+    cabeceras = {} if autorizacion is None else {"Authorization": autorizacion}
+    respuesta = await cliente.get("/metrics", headers=cabeceras)
+    inventada = await cliente.get("/no-existe-de-verdad")
+    assert respuesta.status_code == 404
+    assert respuesta.json()["error"]["codigo"] == inventada.json()["error"]["codigo"]
+    assert respuesta.json()["error"]["mensaje"] == inventada.json()["error"]["mensaje"]
+
+
+async def test_con_el_token_da_las_cifras_de_la_ventana(
+    cliente: AsyncClient, con_token: dict[str, str]
+) -> None:
+    await cliente.get("/health")
+    await cliente.get("/health")
+    respuesta = await cliente.get("/metrics", headers=con_token)
+    assert respuesta.status_code == 200
+    assert respuesta.headers["Cache-Control"] == "no-store"
+    cuerpo = respuesta.json()
+    assert cuerpo["ventana_s"] == 300
+    assert isinstance(cuerpo["worker"], int)
+    cuentas = {(p["metodo"], p["ruta"], p["estado"]): p["n"] for p in cuerpo["peticiones"]}
+    assert cuentas[("GET", "/health", 200)] >= 2
+    [lat] = [x for x in cuerpo["latencias"] if (x["metodo"], x["ruta"]) == ("GET", "/health")]
+    assert 0 < lat["p50_ms"] <= lat["p95_ms"] <= lat["p99_ms"]
+    # nada del comensal: sólo plantillas, nunca un id, un código ni una IP
+    assert "pruebas" not in json.dumps(cuerpo)
+
+
+async def test_la_ruta_se_agrupa_por_plantilla_no_por_valor(
+    cliente: AsyncClient, con_token: dict[str, str]
+) -> None:
+    for slug in ("uno", "dos", "tres"):
+        await cliente.get(f"/api/v1/p/menu/{slug}")
+    cuerpo = (await cliente.get("/metrics", headers=con_token)).json()
+    rutas = {p["ruta"] for p in cuerpo["peticiones"]}
+    assert "/api/v1/p/menu/{slug}" in rutas
+    assert not any(r.endswith(("/uno", "/dos", "/tres")) for r in rutas)
+
+
+async def test_el_token_de_metricas_no_se_registra_en_el_log(
+    cliente: AsyncClient, con_token: dict[str, str], capfd: pytest.CaptureFixture[str]
+) -> None:
+    await cliente.get("/metrics", headers=con_token)
+    salida = capfd.readouterr()
+    assert TOKEN not in salida.out + salida.err
+
+
+async def test_la_prueba_de_error_exige_el_token_y_da_el_500_de_siempre(
+    cliente: AsyncClient, con_token: dict[str, str]
+) -> None:
+    assert (await cliente.post("/metrics/prueba-de-error")).status_code == 404
+    assert (
+        await cliente.post("/metrics/prueba-de-error", headers={"Authorization": "Bearer x"})
+    ).status_code == 404
+    assert (await cliente.get("/metrics/prueba-de-error", headers=con_token)).status_code == 405
+    respuesta = await cliente.post("/metrics/prueba-de-error", headers=con_token)
+    assert respuesta.status_code == 500
+    assert respuesta.json()["error"]["codigo"] == "ERROR_INTERNO"
+    assert "Prueba de error" not in respuesta.text  # el mensaje no sale al cliente
+
+
+def test_el_token_de_metricas_debe_parecer_un_secreto(monkeypatch: pytest.MonkeyPatch) -> None:
+    from pydantic import ValidationError
+
+    from app.core.config import Settings
+
+    for malo in ("corto", "a" * 40, "con espacios " * 4):
+        with pytest.raises(ValidationError) as error:
+            Settings(METRICAS_TOKEN=malo)
+        assert malo not in str(error.value)
+    assert Settings(METRICAS_TOKEN=TOKEN).METRICAS_TOKEN is not None
+    assert Settings(METRICAS_TOKEN="").METRICAS_TOKEN is None
+
+
+def test_el_contador_arranca_limpio_por_proceso() -> None:
+    assert metricas.instantanea()["ventana_s"] == 300
+
+
+async def test_las_rutas_de_op_y_admin_tambien_salen_con_su_plantilla_completa(
+    cliente: AsyncClient, con_token: dict[str, str]
+) -> None:
+    await cliente.get("/api/v1/admin/restaurantes/4d8ac1f0-0000-4000-8000-000000000001/mesas")
+    await cliente.get("/api/v1/op/mesas")
+    cuerpo = (await cliente.get("/metrics", headers=con_token)).json()
+    rutas = {p["ruta"] for p in cuerpo["peticiones"]}
+    assert "/api/v1/admin/restaurantes/{rid}/mesas" in rutas
+    assert "/api/v1/op/mesas" in rutas
+    assert not any("4d8ac1f0" in r for r in rutas)

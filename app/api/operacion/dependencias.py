@@ -40,6 +40,7 @@ from fastapi import Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.publico.limites import ip_de_peticion, red_confiable
+from app.core import observabilidad
 from app.core.errores import ErrorCarta
 from app.core.seguridad import (
     credencial_aparato_de_peticion,
@@ -83,6 +84,7 @@ async def personal_actual(
         # sesión de la persona no, para siempre: el PIN otra vez (401, como un PIN reasignado).
         raise comanda.sesion_revocada()
     persona = await comanda.persona_actual(sesion, credencial)
+    observabilidad.etiquetar_restaurante(persona.restaurante_id)
     return replace(persona, aparato_id=aparato.id)
 
 

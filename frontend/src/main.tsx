@@ -7,6 +7,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 
 import { App } from './App';
+import { iniciarObservabilidad } from './observabilidad';
 import { liberarServiceWorker, registrarServiceWorker } from './pwa/registro';
 import { instalarGuardiaDeRecarga } from './recarga';
 
@@ -15,6 +16,7 @@ import { instalarGuardiaDeRecarga } from './recarga';
 // (ver recarga.ts: un 404 cacheado en el borde no debe convertirse en una tormenta de recargas).
 instalarGuardiaDeRecarga(window, () => liberarServiceWorker());
 registrarServiceWorker();
+iniciarObservabilidad();
 
 const raiz = document.getElementById('app');
 if (!raiz) {

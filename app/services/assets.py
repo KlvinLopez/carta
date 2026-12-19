@@ -94,6 +94,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, settings
 from app.core.errores import ErrorCarta, mensaje_por_http
+from app.core.metricas import metricas
 from app.db.models import Platillo, TipoImagen
 from app.services import menu, operadores
 from app.services.cache_menu import CacheMenu
@@ -128,6 +129,13 @@ CALIDAD_WEBP = 82
 CACHE_INMUTABLE = "public, max-age=31536000, immutable"
 PLAZO_SONDA_SEGUNDOS = 3.0  # `/ready`: HEAD al bucket
 VIGENCIA_SONDA_SEGUNDOS = 20.0  # `/ready` es anónimo: una sonda real cada 20 s, no por llamada
+# T-4.2 (nota de la maestra del 13 de diciembre): un solo fallo de un worker que ya había
+# respondido no es un 503. Se vuelve a sondear pronto y sólo el segundo seguido lo es; mientras
+# tanto `/ready` dice «degradado». Un worker que **nunca** ha visto responder al almacén (un
+# despliegue con R2 mal puesto) falla desde la primera sonda, como siempre. No se toca el plazo
+# de la sonda (`PLAZO_SONDA_SEGUNDOS`): antes hay que medir su p95 en el entorno desplegado (04 §8, T-4.2).
+FALLOS_SEGUIDOS_PARA_503 = 2
+REINTENTO_TRAS_FALLO_SEGUNDOS = 5.0
 PLAZO_ALMACEN_SEGUNDOS = 25.0  # las tres subidas juntas; Cloudflare corta a los 100 s
 PLAZO_COLA_SEGUNDOS = 15.0  # espera máxima por el semáforo de Pillow
 HILOS_ALMACEN = 8
@@ -405,6 +413,11 @@ class Almacen(ABC):
     async def comprobar(self) -> None:
         """`/ready`: los buckets responden. Lanza `ErrorAlmacen`."""
 
+    @property
+    def degradado(self) -> bool:
+        """La última sonda falló pero aún no son dos seguidas: `/ready` responde 200 «degradado»."""
+        return False
+
 
 class AlmacenLocal(Almacen):
     """Carpeta local (`<raiz>/publico/…`, `<raiz>/privado/…`). Sólo desarrollo y pruebas.
@@ -524,6 +537,8 @@ class AlmacenS3(Almacen):
         # `/ready`: el último resultado de la sonda y cuándo; una sola sonda en vuelo.
         self._sondeado_en = -math.inf
         self._sondeo_error: ErrorAlmacen | None = None
+        self._respondio_alguna_vez = False
+        self._fallos_seguidos = 0
         self._candado_sonda = asyncio.Lock()
         credenciales: dict[str, Any] = {
             "endpoint_url": endpoint,
@@ -614,18 +629,53 @@ class AlmacenS3(Almacen):
             raise ErrorAlmacen("ObjetoDemasiadoGrande")
         return resultado
 
+    @property
+    def degradado(self) -> bool:
+        return self._fallos_seguidos > 0 and self._sondeo_error is None
+
     async def comprobar(self) -> None:
         """`HEAD` a los dos buckets, como mucho una vez cada `VIGENCIA_SONDA_SEGUNDOS`:
         `/ready` no tiene autenticación y cada `HEAD` es una operación facturable de R2
         (revisión B2). El resultado (bueno o malo) se reutiliza mientras está vigente y las
-        llamadas que llegan durante una sonda esperan a esa misma sonda."""
+        llamadas que llegan durante una sonda esperan a esa misma sonda.
+
+        Un fallo de un worker que ya había visto responder al almacén no lanza todavía: la
+        sonda se repite a los `REINTENTO_TRAS_FALLO_SEGUNDOS` y sólo el segundo fallo seguido
+        (`FALLOS_SEGUIDOS_PARA_503`) es el 503. Cada sonda deja su duración en el registro y en
+        las métricas (`SONDA almacen_r2`): de ahí sale el p95 que decide el plazo."""
         async with self._candado_sonda:
             bucle = asyncio.get_running_loop()
-            if bucle.time() - self._sondeado_en >= VIGENCIA_SONDA_SEGUNDOS:
-                self._sondeo_error = await self._sondear()
+            vigencia = (
+                REINTENTO_TRAS_FALLO_SEGUNDOS if self._fallos_seguidos else VIGENCIA_SONDA_SEGUNDOS
+            )
+            if bucle.time() - self._sondeado_en >= vigencia:
+                inicio = bucle.time()
+                error = await self._sondear()
                 self._sondeado_en = bucle.time()
+                self._anotar_sonda(error, (self._sondeado_en - inicio) * 1000)
             if self._sondeo_error is not None:
                 raise self._sondeo_error
+
+    def _anotar_sonda(self, error: ErrorAlmacen | None, latencia_ms: float) -> None:
+        latencia_ms = round(latencia_ms, 1)
+        metricas.registrar("SONDA", "almacen_r2", 200 if error is None else 503, latencia_ms)
+        if error is None:
+            self._respondio_alguna_vez = True
+            self._fallos_seguidos = 0
+            self._sondeo_error = None
+        else:
+            self._fallos_seguidos += 1
+            definitivo = (
+                not self._respondio_alguna_vez or self._fallos_seguidos >= FALLOS_SEGUIDOS_PARA_503
+            )
+            self._sondeo_error = error if definitivo else None
+        resultado = "ok" if error is None else (error.args[0] if error.args else "plazo")
+        log.info(
+            "sonda del almacén: %s (fallos seguidos: %d)",
+            resultado,
+            self._fallos_seguidos,
+            extra={"latencia_ms": latencia_ms, "estado": "ok" if error is None else "fallo"},
+        )
 
     async def _sondear(self) -> ErrorAlmacen | None:
         async def cabeza(bucket: str) -> None:

@@ -16,8 +16,10 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from app import __version__
 from app.api import router as router_api_v1
 from app.api.admin.limites import MiddlewareLimitesAdmin
+from app.api.metricas import router as router_metricas
 from app.api.salud import router as router_salud
 from app.api.topes import tope_de
+from app.core import observabilidad
 from app.core.cabeceras import RUTAS_DOCS, cabeceras_seguridad, registrar_cabeceras_seguridad
 from app.core.config import settings
 from app.core.errores import registrar_manejadores
@@ -26,7 +28,7 @@ from app.core.peticion import MiddlewareRequestId
 from app.core.registro import configurar_registro
 from app.core.tope_cuerpo import MiddlewareTopeCuerpo
 from app.db import async_session, close_db
-from app.services import avisos, procesador, sesion
+from app.services import alertas, avisos, procesador, sesion
 from app.services.assets import obtener_almacen
 
 
@@ -40,7 +42,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     `pendiente`.
 
     Arranca también el trabajo periódico de sesiones (`app.services.sesion`, T-3.18): cada 5 min
-    cierra las sesiones huérfanas (mesa o restaurante de baja) y purga aparatos y las solicitudes
+    (con la revisión de G1, `app.services.alertas`, T-4.2) cierra las sesiones huérfanas (mesa o restaurante de baja) y purga aparatos y las solicitudes
     de entrada que quedaron de antes de T-4.22;
     ningún reloj cierra una mesa. Con N workers `SKIP LOCKED` reparte las filas.
 
@@ -48,9 +50,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     `LISTEN` que invalida la memoria de estados y avisa a las líneas abiertas de este worker.
     """
     trabajador = procesador.Procesador(async_session, obtener_almacen)
+    app.openapi()  # arma y guarda el contrato: las métricas lo usan para las plantillas de ruta
     procesador.instalar(trabajador)
     trabajador.iniciar()
-    trabajo = sesion.TrabajoPeriodico(async_session)
+    trabajo = sesion.TrabajoPeriodico(
+        async_session, vigilante=alertas.Vigilante.desde_settings(async_session, settings)
+    )
     trabajo.iniciar()
     escucha = avisos.Escucha(settings.DATABASE_URL)
     avisos.instalar(escucha)
@@ -88,6 +93,9 @@ class MiddlewareWorkerDePruebas:
 
 def create_app() -> FastAPI:
     configurar_registro()
+    # Sentry (T-4.2): sin `SENTRY_DSN` no se importa ni manda nada. Antes de crear la
+    # aplicación: el SDK engancha Starlette al construirse.
+    observabilidad.iniciar(settings)
 
     # Swagger y ReDoc sólo en desarrollo: cargan desde un CDN con un script en línea y la CSP
     # los bloquea; en desarrollo sus rutas salen sin CSP. `/openapi.json` (lo que usa
@@ -122,6 +130,7 @@ def create_app() -> FastAPI:
     app.add_middleware(MiddlewareRequestId)
 
     app.include_router(router_salud)
+    app.include_router(router_metricas)
     app.include_router(router_api_v1, prefix="/api/v1")
     # Sólo en desarrollo con el almacén local: sus fotos (`AlmacenLocal`, URL `/almacen/…`)
     # se ven en el navegador. Fuera de desarrollo las sirve R2 y esta ruta no existe (404).
