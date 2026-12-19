@@ -99,7 +99,7 @@ Nombre, dirección, teléfono, correo, logo, horario, carta (platillos, precios,
 | Dato | Plazo | Fuente |
 |---|---|---|
 | Sesiones, órdenes, comandas (apodo, notas, propina) | 24 meses desde el fin de la sesión o su última acción. **Sin código de purga al 18 de diciembre de 2026** | [03 §7](../plan/03_Datos_v1.md); [ADR-020](../mvp/adr/ADR-020-historial-del-plan-gratuito.md) |
-| Analítica (cada evento queda ligado a la mesa, la sesión y el miembro, y por éste a su apodo) | 13 meses. **Sin código de purga al 18 de diciembre de 2026** | 03 §7 |
+| Analítica (cada evento queda ligado a la mesa, la sesión y el miembro, y por éste a su apodo) | 13 meses. **Sin código de purga al 18 de diciembre de 2026.** Con T-4.28 ([ADR-022](../mvp/adr/ADR-022-analitica-por-visita.md)): una fila por visita y un conteo por platillo y día, sin huella de IP, 24 meses, con su purga | 03 §7 |
 | Llaves de idempotencia | 24 h (purga horaria, según 03 §7) | 03 §7 |
 | Solicitudes de entrada a la mesa | 24 h tras vencer (purga periódica, según 03 §7) | 03 §7 |
 | Respaldos de la base | 30 días (ciclo de vida del bucket, según 03 §7) | 03 §7 |

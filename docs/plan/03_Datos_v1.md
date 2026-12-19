@@ -28,7 +28,7 @@
 | Aparatos del personal | `aparato_personal`, `codigo_aparato` | **Nuevas (Fase 3, T-3.27, `0007`)** | §2.5 |
 | La llave de la mesa | `llave_mesa`, `entrada_por_red`; columnas nuevas en `restaurante`, `mesa`, `miembro_sesion` y `aparato_personal` | **Nuevas (Fase 4, T-4.22, `0012`)** | §2.6 |
 | «No lo conozco» | `duda_mesa` | **Nueva (Fase 4, T-4.23, `0013`)** | §2.6 |
-| Analítica | `evento_analitica` | Agosto | tipos de evento de [01 §7](01_Alcance_v1.md). Desde T-4.22 (Spec 004) el evento `scan` se escribe **al unirse** a la mesa (`POST /p/sesion/entrar`), no al escanear: ver la mesa (`POST /p/mesa/ver`) no escribe nada (AC-42.1). Una cuenta de escaneos ya no sale de aquí |
+| Analítica | `evento_analitica` | Agosto | tipos de evento de [01 §7](01_Alcance_v1.md). Desde T-4.22 (Spec 004) el evento `scan` se escribe **al unirse** a la mesa (`POST /p/sesion/entrar`), no al escanear: ver la mesa (`POST /p/mesa/ver`) no escribe nada (AC-42.1). Una cuenta de escaneos ya no sale de aquí. **Desde T-4.28 ([ADR-022](../mvp/adr/ADR-022-analitica-por-visita.md)) la sustituyen la visita (una fila por miembro y día del restaurante, con sus cuentas y la familia del navegador), el conteo por platillo y día y los lotes recientes (`lote_id` de 24 h). Ninguna lleva IP ni huella de IP; la migración vacía `evento_analitica.ip_hash`, y la tabla deja de escribirse** |
 
 **No se crean en la v1:** `modelo_3d`, `trabajo_modelo_3d` (3D, v2), `dispositivo_restaurante` del TDD de agosto (lo sustituyen el PIN y, desde la Spec 003, `aparato_personal`, §2.5), `ad_restaurante`, `escaneo`, `vista_platillo` (sustituidas por `evento_analitica`).
 
@@ -477,7 +477,9 @@ Una inyección SQL con `carta_app` puede leer o alterar filas, pero no borrar el
 
 | Dato | Retención | Acción |
 |---|---|---|
-| `evento_analitica` | 13 meses | agregación diaria y purga |
+| la visita y el conteo por platillo y día (T-4.28, [ADR-022](../mvp/adr/ADR-022-analitica-por-visita.md)) | 24 meses desde su día, en la zona del restaurante (registro B9) | purga en `TrabajoPeriodico` |
+| lotes recientes de la analítica (T-4.28) | 24 h | purga en `TrabajoPeriodico` |
+| `evento_analitica` | 13 meses hasta T-4.28; desde ahí deja de escribirse y la retira una migración de contracción una versión después (ADR-016) | — |
 | sesiones, órdenes, comandas | 24 meses, contados desde el `fin` de la sesión o, si no lo tiene, desde su última acción (`sesion.ultimas_acciones`): desde T-3.18 una mesa que nadie limpia no tiene `fin` (decisión de Calvin del 16 de diciembre de 2026). El plan gratuito, cuando exista, guardará 30 días ([ADR-020](../mvp/adr/ADR-020-historial-del-plan-gratuito.md)) | purga (todavía sin código) |
 | `importacion_menu` y el PDF original | 90 días tras confirmar | borrado del bucket y de la fila |
 | `clave_idempotencia` | 24 h | purga horaria |

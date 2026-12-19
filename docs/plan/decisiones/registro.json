@@ -1,8 +1,8 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-19",
-  "actualizado_texto": "19 de diciembre de 2026, el ADR-022 de la analítica para que lo apruebes (B16)",
-  "edicion": "2026-12-19-9",
+  "actualizado_texto": "19 de diciembre de 2026, el ADR-022 aprobado (B16, dentro de B9) y T-4.28 en el plan",
+  "edicion": "2026-12-19-10",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
     "comensal": {"nombre": "Comensal", "color": "#8A5A00"},
@@ -176,32 +176,11 @@
       "contiene": "`xhigh` con Opus; `high` con Sonnet y con Haiku"
     },
     {
-      "tarjeta": "B16",
-      "archivo": "docs/research/2026-12-06-analitica-caso-real.json",
-      "ruta": "capacidad.formas.hoy.mb_analitica_13_meses",
-      "valor": 89.5,
-      "decimales": 1
-    },
-    {
-      "tarjeta": "B16",
-      "archivo": "docs/research/2026-12-06-analitica-caso-real.json",
-      "ruta": "capacidad.formas.fila_por_visita_y_platillo.mb_analitica_13_meses",
-      "valor": 8.9,
-      "decimales": 1
-    },
-    {
-      "tarjeta": "B16",
-      "archivo": "docs/research/2026-12-06-analitica-caso-real.json",
-      "ruta": "capacidad.formas.contar_por_dia.mb_analitica_13_meses",
-      "valor": 1.2,
-      "decimales": 1
-    },
-    {
-      "tarjeta": "B16",
+      "tarjeta": "B9",
       "archivo": "app/services/analitica.py",
       "contiene": "def hash_ip(ip: str | None, *, dia: date) -> str | None:"
     },
-    {"tarjeta": "B16", "archivo": "app/services/analitica.py", "contiene": "FAMILIAS = ("}
+    {"tarjeta": "B9", "archivo": "app/services/analitica.py", "contiene": "FAMILIAS = ("}
   ],
   "tarjetas": [
     {
@@ -534,7 +513,7 @@
       "titulo": "La huella de IP de la analítica, junto con B9",
       "tu_respuesta": "Resolverlo junto con B9, en el mismo ADR y la misma migración.",
       "decision": "Se resuelve con B9, en el mismo ADR y la misma migración: la huella de IP deja de poder revertirse con la llave del servidor.",
-      "quien": "La maestra, en el ADR-022 (propuesta: tarjeta B16), junto con B9; lo construye T-4.28.",
+      "quien": "T-4.28, con el ADR-022 que aprobaste el 19 de diciembre (B16, dentro de B9).",
       "cuando": "Antes del primer restaurante",
       "relacion": ["B9"],
       "fuente": "app/services/analitica.py; 04 §11, preguntas de la Fase 2 (12 de noviembre, pregunta 14) y fila «T-4.1» (16 de diciembre, punto d)"
@@ -575,85 +554,12 @@
       "titulo": "Analítica: una fila por visita y un conteo por platillo y día",
       "tu_respuesta": "Visita más platillo y día para los restaurantes premium, y sólo por día para los gratuitos: así no pesan casi nada. La purga, corta para los gratuitos y más larga para los premium, con más analítica. Se conservan ambos; qué puede ver cada restaurante depende de su categoría.",
       "contradiccion": "La v1 no tiene planes, y «analytics del restaurante» está en «Qué NO construir»; R6 (ADR-020) guarda 24 meses para todos. Por eso el escalonado por plan no entra a la v1: va a la Spec 002 de planes.",
-      "decision": "El ADR (junto con B8) cambia las filas por evento de hoy por dos tablas: una fila por visita y un conteo por platillo y día. A 13 meses ocupan 8.9 MB por restaurante, frente a 89.5 MB hoy; sólo el conteo por día ocuparía 1.2 MB (medido el 6 de diciembre). En la v1 todos los restaurantes guardan las dos, 24 meses. Qué ve cada plan y cuánto guarda (premium, visita y platillo por día con historial largo; gratuito, sólo el conteo por día con purga corta) lo decide la Spec 002 de planes.",
-      "quien": "La maestra escribió el ADR-022 con B8 (propuesta: tarjeta B16). Al aprobarlo, una hija con el skill /migracion (T-4.28) y después T-4.6. La Spec 002 decide el escalonado cuando existan los planes.",
+      "decision": "El ADR (junto con B8) cambia las filas por evento de hoy por dos tablas: una fila por visita y un conteo por platillo y día. A 13 meses ocupan 8.9 MB por restaurante, frente a 89.5 MB hoy; sólo el conteo por día ocuparía 1.2 MB (medido el 6 de diciembre). En la v1 todos los restaurantes guardan las dos, 24 meses. Qué ve cada plan y cuánto guarda (premium, visita y platillo por día con historial largo; gratuito, sólo el conteo por día con purga corta) lo decide la Spec 002 de planes. El 19 de diciembre aprobaste el ADR-022 (tarjeta B16), que lo escribe, con la familia del navegador en la fila de la visita.",
+      "quien": "T-4.28, una hija en Opus con el skill /migracion, cuando T-4.4 y T-4.2 estén integradas; después T-4.6. La Spec 002 decide el escalonado cuando existan los planes.",
       "cuando": "Antes de T-4.6",
       "relacion": ["B8", "B1", "B14"],
-      "fuente": "docs/research/2026-12-06-analitica-caso-real.md y .json (formas y muestra_de_las_formas); docs/research/2026-12-05-historia-de-una-mesa.md; frontend/src/comensal/analitica/cola.ts; app/db/models.py (sesion_grupal.inicio y comanda.creada_en)"
-    },
-    {
-      "id": "B16", "seccion": "decidir", "grupo": "datos",
-      "titulo": "La analítica en dos tablas (ADR-022): ¿lo apruebas, y con la familia del navegador en la visita?",
-      "corto": "Aprobar el ADR-022",
-      "cuando": "Antes de T-4.6",
-      "escena": {
-        "titulo": "Mesa 7 de La Ceiba, viernes 21:00: Ana entra con la llave y mira la carta",
-        "pasos": [
-          {
-            "a": "comensal",
-            "como": "Ana",
-            "t": "Abre el menú, busca «tacos» y abre tres platillos: el guacamole dos veces y las tostadas una.",
-            "tipo": "ok"
-          },
-          {
-            "a": "carta",
-            "como": "Hoy",
-            "t": "Se guardan seis filas de eventos, cada una con la mesa, la sesión, su lugar en la mesa y una huella de su IP que, con la llave del servidor, se puede revertir.",
-            "tipo": "alerta"
-          },
-          {
-            "a": "carta",
-            "como": "Con el ADR-022",
-            "t": "Se guarda una fila de su visita (1 menú, 3 platillos, 1 búsqueda, 0 filtros, «ios-safari») y dos conteos del día: guacamole 2 y tostadas 1. Ninguna IP ni huella.",
-            "tipo": "ok"
-          },
-          {
-            "a": "dueno",
-            "como": "El dueño, el lunes",
-            "t": "Ve en su resumen los platillos más vistos de la semana y cuántas mesas pidieron; lo demás (M1, M3, M4 y G1) sale de las mesas y las comandas.",
-            "tipo": "ok"
-          }
-        ]
-      },
-      "visual": [
-        {
-          "tipo": "barras",
-          "titulo": "Lo que ocupa la analítica de un restaurante como La Ceiba a 13 meses",
-          "unidad": "MB",
-          "barras": [
-            {"t": "Hoy: una fila por evento", "v": 89.5},
-            {"t": "ADR-022: una fila por visita y un conteo por platillo y día", "v": 8.9},
-            {"t": "Sólo el conteo por día (no responde M2)", "v": 1.2}
-          ],
-          "fuente": "docs/research/2026-12-06-analitica-caso-real.json, capacidad.formas.*.mb_analitica_13_meses (medido el 6 de diciembre de 2026, versión 2026-12-06-r2)"
-        }
-      ],
-      "problema": [
-        "Contestaste B9 y B8 el 18 de diciembre; el 19 pediste que la maestra escribiera el ADR antes de T-4.6. Está en docs/mvp/adr/ADR-022-analitica-por-visita.md como propuesta: sin tu visto bueno no se construye nada.",
-        "Lo que decide: la visita y el conteo sustituyen a la fila por evento, el día es el del restaurante, un lote repetido no cuenta dos veces, nada de IP ni de su huella (la migración vacía las que ya existen), 24 meses para todos y la tabla de hoy se retira una versión después. Los eventos de hoy no se migran: en producción sólo hay pruebas tuyas.",
-        "Una sola cosa no venía en B9: la familia del navegador (iPhone con Safari, Android con Chrome…) en la fila de la visita. Sin ella no se sabe qué teléfonos usan los comensales del piloto. Es un valor de una lista cerrada que ya existe, sin texto del teléfono.",
-        "Lo construye una tarea nueva, T-4.28, en Opus porque toca migrations/; se lanza cuando T-4.4 y T-4.2 estén integradas, y después va T-4.6."
-      ],
-      "opciones": [
-        {
-          "t": "Apruebo el ADR-022 con la familia del navegador en la visita",
-          "rec": true,
-          "efectos": [
-            "La maestra lo marca aceptado, enmienda 03, 01 §7, AC-24.1, AC-24.2 y los borradores legales en el mismo commit y escribe el brief de T-4.28 en 04.",
-            "El piloto dice qué parte de los comensales usa iPhone o Android; la fila pesa como mucho lo medido (8.9 MB a 13 meses), y T-4.28 vuelve a medirla."
-          ]
-        },
-        {
-          "t": "Apruebo el ADR-022 sin la familia del navegador",
-          "efectos": [
-            "Igual que la primera, sin esa columna.",
-            "No se sabrá qué teléfonos usan los comensales; si hace falta después, entra con una migración más."
-          ]
-        },
-        {"t": "Otra (escríbela)", "otra": true}
-      ],
-      "relacion": ["B9", "B8"],
-      "fuente": "docs/mvp/adr/ADR-022-analitica-por-visita.md; docs/research/2026-12-06-analitica-caso-real.json (capacidad y trabajo_de_un_dia); app/services/analitica.py (FAMILIAS y hash_ip)"
+      "fuente": "docs/research/2026-12-06-analitica-caso-real.md y .json (formas y muestra_de_las_formas); docs/research/2026-12-05-historia-de-una-mesa.md; frontend/src/comensal/analitica/cola.ts; app/db/models.py (sesion_grupal.inicio y comanda.creada_en); docs/mvp/adr/ADR-022-analitica-por-visita.md",
+      "tambien": ["B16"]
     },
     {
       "id": "B1", "seccion": "por_hacer",

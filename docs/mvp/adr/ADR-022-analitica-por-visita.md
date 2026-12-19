@@ -1,6 +1,6 @@
 # ADR-022 — La analítica guarda una fila por visita y un conteo por platillo y día, sin huella de IP
 
-**Estado:** propuesta (escrita por la maestra el 2026-12-19; la aprueba Calvin) · **Fecha:** 2026-12-19 · **Registro:** B9 y B8; su aprobación es la tarjeta B16 ([`registro.json`](../../plan/decisiones/registro.json)) · **Enmienda, al aceptarse:** [03 §2 y §7](../../plan/03_Datos_v1.md), [01 §7](../../plan/01_Alcance_v1.md), AC-24.1 y AC-24.2 del [PRD](../01_PRD.md), [`docs/legal/`](../../legal/) · **Tareas:** T-4.28 (nueva, por escribir en 04 al aceptarse) y después T-4.6
+**Estado:** aceptada (Calvin, 2026-12-19, tarjeta B16 del registro, con la familia del navegador en la visita) · **Fecha:** 2026-12-19 · **Registro:** B9 y B8 (B16, su aprobación, quedó dentro de B9) ([`registro.json`](../../plan/decisiones/registro.json)) · **Enmienda:** [03 §2 y §7](../../plan/03_Datos_v1.md), [01 §7](../../plan/01_Alcance_v1.md), AC-24.1 y AC-24.2 del [PRD](../01_PRD.md), [`docs/legal/`](../../legal/) · **Tareas:** T-4.28 y después T-4.6
 
 ## Contexto
 
@@ -25,7 +25,7 @@
    - **El conteo por platillo y día:** cuántas veces se abrió cada platillo ese día.
    - **El día es el del restaurante**, en su `zona_horaria` (T-3.19), para que «hoy» y «la semana» del resumen coincidan con su servicio.
    - **Los filtros cuentan en la visita**, no en el conteo: un filtro no es de un platillo.
-2. **La familia del navegador va en la fila de la visita**, como un valor de la lista cerrada `FAMILIAS` de hoy. Es lo único que la forma medida no traía, y la maestra lo recomienda. Sin ella se pierde qué parte de los comensales usa iPhone o Android, la pregunta «navegadores» de la investigación, que sólo respondía la forma de hoy. **[Calvin lo aprueba con este ADR o lo quita: tarjeta B16 del registro.]**
+2. **La familia del navegador va en la fila de la visita**, como un valor de la lista cerrada `FAMILIAS` de hoy. Es lo único que la forma medida no traía, y la maestra lo recomienda. Sin ella se pierde qué parte de los comensales usa iPhone o Android, la pregunta «navegadores» de la investigación, que sólo respondía la forma de hoy. **Calvin lo aprobó el 19 de diciembre (tarjeta B16).**
 3. **Lo que no se guarda.** No hay una fila por evento ni hora del evento: la hora pico sale de `miembro_sesion.unido_en`. No hay segundos en el menú: el contrato de hoy no los lleva y el teléfono no los mide (supuesto de la investigación: «el teléfono debe medirlo: hoy no existe»). La forma medida sí los traía, así que 8.88 MB es una cota de arriba. El servidor deja de escribir `scan`: la entrada a la mesa ya está en `miembro_sesion`.
 4. **Sin huella de IP (B8).**
    - Las tablas nuevas no llevan IP ni ningún hash de ella.
@@ -58,7 +58,7 @@
 - **Contrato:** `POST /p/eventos` admite `lote_id`, opcional durante una versión. Los cuatro tipos de evento no cambian. `cola.ts` genera un `lote_id` por lote.
 - **Esquema:** una migración sólo de expansión con las dos tablas y los lotes recientes. Lleva las FK compuestas de INV-10, índice en cada FK con cascada y CHECK en la base (skill `/migracion`), y vacía `ip_hash`. La contracción va una versión después.
 - **`deploy/rollback/`:** la migración no amplía ningún estado ni ningún CHECK de sesión o de miembro. Si la tarea encuentra que sí, amplía el guion y su prueba (regla de T-3.22).
-- **Documentos que se enmiendan al aceptarse**, en el mismo commit que la acepta:
+- **Documentos enmendados** en el mismo commit que la acepta:
   - 03 §2 (las tablas) y §7: la visita y el conteo a 24 meses, y `evento_analitica` retirada.
   - 01 §7 (los tipos de evento).
   - AC-24.1 («registrar lo que hizo cada visita y las vistas por platillo y día», en lugar de la lista de eventos) y AC-24.2 («sin IP ni huella de IP», en lugar de «hash con sal rotativa») en el PRD.

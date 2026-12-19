@@ -25,7 +25,7 @@ Registro de decisiones técnicas del MVP de Carta. Cada una documenta el context
 | [019](ADR-019-aparatos-del-personal.md) | La entrada del personal sólo se abre en aparatos que el dueño autorizó; el PIN dice quién es quién (Spec 003) | Aceptada · 2026-12-13; enmienda el punto 5 de ADR-013; enmendada el 2026-12-16 (la sesión de la persona depende de la autorización, T-4.15) |
 | [020](ADR-020-historial-del-plan-gratuito.md) | El plan gratuito guardará 30 días de historial de mesas; la v1 sigue con 24 meses | Aceptada · 2026-12-16 |
 | [021](ADR-021-la-llave-de-la-mesa.md) | El QR de la mesa enseña el menú; a la mesa se entra con una llave que da alguien de la sala (Spec 004) | Aceptada · 2026-12-18 (Calvin, al aprobar la Spec 004); enmienda ADR-017 |
-| [022](ADR-022-analitica-por-visita.md) | La analítica guarda una fila por visita y un conteo por platillo y día, sin huella de IP | Propuesta · 2026-12-19 (la aprueba Calvin: tarjeta B16 del registro) |
+| [022](ADR-022-analitica-por-visita.md) | La analítica guarda una fila por visita y un conteo por platillo y día, sin huella de IP | Aceptada · 2026-12-19 (Calvin, tarjeta B16, con la familia del navegador) |
 
 **Pospuestas a v2 por ADR-011:** 005 y 006 (3D). **Vigentes:** 001, 002, 003 (enmendada por 017), 008, 009, 011 a 020 (017 enmendada por 021); propuesta: 021; 004 sustituida por 018; 007 en espíritu (dos buckets) sobre R2.
 
