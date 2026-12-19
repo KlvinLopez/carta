@@ -115,7 +115,12 @@ class LlaveEnCursoOp(Esquema):
 
     cupo: int = Field(ge=1, le=12, examples=[4])
     entradas: int = Field(ge=0, le=12, examples=[1], description="«Entraron N de M».")
-    vence_en: datetime
+    vence_en: datetime = Field(
+        description=(
+            "El mismo valor que `LlaveDada.vence_en` de «Dar entrada», serializado igual: la "
+            "pantalla que dio la llave la reconoce en el piso por él."
+        )
+    )
     dada_por: Literal["personal", "operador"]
 
 

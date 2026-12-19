@@ -3400,6 +3400,7 @@ export interface components {
             /**
              * Vence En
              * Format: date-time
+             * @description El mismo valor que `LlaveDada.vence_en` de «Dar entrada», serializado igual: la pantalla que dio la llave la reconoce en el piso por él.
              */
             vence_en: string;
             /**

@@ -13,6 +13,7 @@ Las carreras con dos conexiones reales están en `test_entrada_personal_carreras
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
 from uuid import UUID
 
@@ -189,6 +190,40 @@ async def test_dar_entrada_desde_op_y_el_piso_cuenta_entraron_n_de_m(ceiba: Ceib
     vieja = await _unirse(ceiba, llave=_secreto(llave))
     assert codigo(vieja) == (409, "LLAVE_VENCIDA")
     assert (await _mesa_del_piso(ceiba))["llave_en_curso"]["entradas"] == 0
+
+
+@pytest.mark.ac("AC-42.4", "AC-42.10")
+async def test_el_vence_en_del_piso_es_el_de_la_llave_que_se_dio(
+    ceiba: Ceiba, fabrica_operador: Fabrica
+) -> None:
+    """Nota de la maestra (revisión de T-4.25): la pantalla reconoce su llave en el piso por
+    `vence_en` (el contrato no trae id), así que `LlaveDada.vence_en` y
+    `MesaOp.llave_en_curso.vence_en` salen de la misma columna y se serializan igual, al
+    microsegundo y con la misma zona: el texto de la respuesta es idéntico, en `/op` y en el
+    panel del dueño, y es la `vence_en` guardada."""
+    dada = await _dar_entrada(ceiba)
+    assert dada.status_code == 201, dada.text
+    piso = await _mesa_del_piso(ceiba)
+    assert piso["llave_en_curso"]["vence_en"] == dada.json()["vence_en"]
+    [fila] = [ll for ll in await _llaves_del_personal(ceiba) if ll.sustituida_en is None]
+    assert datetime.fromisoformat(dada.json()["vence_en"]) == fila.vence_en
+
+    _, cabecera = await _dueno(ceiba, fabrica_operador)
+    del_panel = await ceiba.cliente.post(
+        _pedidos(ceiba, f"/mesas/{ceiba.mesa_id}/dar-entrada"),
+        headers=cabecera,
+        json={"sesion_id": None},
+    )
+    assert del_panel.status_code == 201, del_panel.text
+    vivo = await ceiba.cliente.get(
+        f"{A}/restaurantes/{ceiba.restaurante.id}/mesas-vivo", headers=cabecera
+    )
+    mesa = next(m for m in vivo.json()["mesas"] if m["id"] == str(ceiba.mesa_id))
+    assert mesa["llave_en_curso"]["vence_en"] == del_panel.json()["vence_en"]
+    assert (await _mesa_del_piso(ceiba))["llave_en_curso"]["vence_en"] == del_panel.json()[
+        "vence_en"
+    ]
+    assert del_panel.json()["vence_en"] != dada.json()["vence_en"]  # la nueva sustituyó
 
 
 @pytest.mark.ac("AC-42.4")
