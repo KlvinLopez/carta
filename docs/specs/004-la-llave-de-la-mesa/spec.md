@@ -1,6 +1,6 @@
 # Spec 004 — La llave de la mesa
 
-**Fecha:** 2026-12-18 · **Estado:** aprobada (Calvin, 18 de diciembre de 2026, con sus 13 lecturas de §8) · **Pedida por:** Calvin (tarjetas A11 a A15 del registro de decisiones, contestadas el 18 de diciembre de 2026) · **Historia:** US-42 (nueva) · **Enmienda:** la [Spec 001](../001-ciclo-de-la-mesa/spec.md) (AC-29.1, AC-29.5, AC-29.13 a AC-29.15, AC-30.5, AC-30.9, AC-31.1, US-33, AC-34.1, AC-38.2, AC-38.3, AC-38.7 y AC-38.8) · **ADR:** [ADR-021](../../mvp/adr/ADR-021-la-llave-de-la-mesa.md), que enmienda el ADR-017 · **Insumo:** `docs/research/2026-12-18-entrada-segura-por-qr.md` (diseños, ataques y medidas), el prototipo (`prototipo/js/comensal-onboarding.jsx`, P17a; `prototipo/js/mesero.jsx`, P07) y `docs/plan/decisiones/registro.json` (A1, A5, A11, A12, A13, B14)
+**Fecha:** 2026-12-18 · **Estado:** aprobada (Calvin, 18 de diciembre de 2026, con sus 13 lecturas de §8; enmendada con A16 el 19 de diciembre de 2026: AC-42.27) · **Pedida por:** Calvin (tarjetas A11 a A15 del registro de decisiones, contestadas el 18 de diciembre de 2026, y A16, el 19) · **Historia:** US-42 (nueva) · **Enmienda:** la [Spec 001](../001-ciclo-de-la-mesa/spec.md) (AC-29.1, AC-29.5, AC-29.13 a AC-29.15, AC-30.5, AC-30.9, AC-31.1, US-33, AC-34.1, AC-38.2, AC-38.3, AC-38.7 y AC-38.8) · **ADR:** [ADR-021](../../mvp/adr/ADR-021-la-llave-de-la-mesa.md), que enmienda el ADR-017 · **Insumo:** `docs/research/2026-12-18-entrada-segura-por-qr.md` (diseños, ataques y medidas), el prototipo (`prototipo/js/comensal-onboarding.jsx`, P17a; `prototipo/js/mesero.jsx`, P07) y `docs/plan/decisiones/registro.json` (A1, A5, A11, A12, A13, B14)
 
 ---
 
@@ -124,6 +124,7 @@ Hay además un daño sin atacante: quien sólo quería ver el menú queda como m
 - **AC-42.15** — CUANDO alguien se una a una mesa, EL sistema DEBERÁ avisar a los demás comensales «Entró <alias>», con un toque «No lo conozco».
 - **AC-42.16** — CUANDO un comensal toque «No lo conozco» sobre otro, EL sistema DEBERÁ avisar al personal de esa mesa y preguntar a los demás comensales si lo sacan; un solo comensal NO DEBERÁ poder sacar a nadie.
 - **AC-42.17** — CUANDO un segundo comensal de la mesa confirme sacar a alguien, EL sistema DEBERÁ retirarlo con las reglas de AC-31.1 y AC-31.2: si responde por algo de una comanda, NO DEBERÁ retirarlo y la decisión DEBERÁ quedar con el personal.
+- **AC-42.27** — MIENTRAS un comensal esté en la mesa, EL sistema NO DEBERÁ ofrecerle ni aceptarle «No lo conozco», ni para avisar ni para confirmar, sobre quien entró a la mesa antes que él o a la vez (A16).
 
 **Lo que ve el personal**
 - **AC-42.18** — CUANDO el personal vaya a dar la entrada a una mesa con una sesión pagada o que lleva 2 h en rojo (ajuste por restaurante), EL sistema DEBERÁ ofrecerle primero cerrarla. Con la mesa pagada, la acción es «Mesa limpia»; con la sesión en rojo, «Liberar». Dar la entrada a esa misma sesión, sólo cuando sigue abierta, DEBERÁ quedar como acción secundaria.
@@ -158,6 +159,7 @@ Semilla: La Ceiba, mesa 7 de 4 lugares, Marisol mesera, Doña Lupe dueña, varia
 - **AC-42.15** · Dado Ana y Beto en la mesa 7 · Cuando entra alguien con la llave de Beto · Entonces Ana ve «Entró Comensal 3» con «No lo conozco».
 - **AC-42.16** · Dado «Comensal 3» que Ana no reconoce · Cuando Ana toca «No lo conozco» · Entonces Marisol ve el aviso en la mesa 7 y Beto ve «Ana no conoce a Comensal 3. ¿Lo sacamos?»; «Comensal 3» sigue en la mesa.
 - **AC-42.17** · Dado el aviso de Ana · Cuando Beto confirma · Entonces «Comensal 3» queda fuera de la mesa; si ya pidió una cerveza que está en una comanda, no sale y lo decide Marisol.
+- **AC-42.27** · Dado Ana, que entró a la mesa 7 con la llave de Marisol, y Beto, que se coló después y metió un segundo teléfono suyo con «Agregar a alguien» · Cuando Beto toca «No lo conozco» sobre Ana, o lo confirma, desde cualquiera de sus dos teléfonos · Entonces no lo puede hacer: Marisol no recibe aviso y Ana sigue en la mesa; Ana sí puede decir «No lo conozco» de Beto.
 - **AC-42.18** · Dado la mesa 7 pagada a las 23:30 sin marcar limpia · Cuando Marisol toca «Dar entrada» · Entonces ve primero «Mesa limpia»; dado la mesa 7 con la sesión de ayer 2 h en rojo, ve primero «Liberar».
 - **AC-42.19** · Dado la mesa 7 de 4 lugares con 5 teléfonos · Cuando llega su comanda · Entonces la tarjeta dice «5 teléfonos en la mesa».
 - **AC-42.20** · Dado la mesa 7 abierta por alguien que no estaba · Cuando Marisol libera con «No había nadie» · Entonces la mesa 7 sale marcada en el piso y en el panel, y en un día de variante cómoda pide la llave hasta que Doña Lupe la regresa.
@@ -178,7 +180,7 @@ Semilla: La Ceiba, mesa 7 de 4 lugares, Marisol mesera, Doña Lupe dueña, varia
 | Cifras que se apagan (AC-42.8) | Sí: un guion gasta los 5 intentos | A quien no puede apuntar su cámara: pide otra llave | El QR de la llave siempre vale. Acertar al azar: 0.0005 % por llave [cálculo del informe, §5 fila 8] |
 | Cupo y vigencia de la llave (AC-42.4, 42.5) | No: sólo quien tiene la pantalla | A quien llega tarde: un compañero lo agrega | Quien ve la pantalla del mesero en esos 3 min entra, a la vista de la mesa |
 | «No lo conozco» (AC-42.16) | No: sólo un comensal | A nadie: avisa, no saca | Un comensal puede mandar un aviso por persona |
-| Sacar entre dos (AC-42.17) | No | Al sacado, sólo si no responde por nada | Dos intrusos dentro podrían sacar a un comensal sin cargos; vuelve con «Agregar a alguien» o el mesero |
+| Sacar entre dos (AC-42.17, AC-42.27) | No | Al sacado, sólo si no responde por nada | Sólo dudan de alguien quienes ya estaban cuando entró: un intruso con dos teléfonos no saca a quien llegó antes (A16). Dos que llegaron antes que un comensal sin cargos sí podrían sacarlo; vuelve con «Agregar a alguien» o el mesero. Al intruso que llegó primero lo quita el mesero (AC-31.1) |
 | Mesa marcada (AC-42.20) | Indirectamente: abrir mesas vacías en un día cómodo lleva al mesero a marcarlas | A nadie: esa mesa pide la llave, como en la variante segura | Por eso la variante segura tiene que ser vivible un sábado entero |
 | Tope de piezas (AC-42.22) | No: sólo un comensal | A quien pide mucho: lo hace con el mesero | — |
 | «Confirma en la mesa» (AC-42.21) | No | A nadie: es una etiqueta | — |
@@ -212,10 +214,11 @@ Los tres necesitan estar o haber estado en la sala y dejan rastro a la vista de 
 
 ## 8. Preguntas abiertas
 
-Ninguna. Las dos que quedaban las contestó Calvin el 18 de diciembre de 2026, con la opción recomendada; el registro de decisiones guarda las tarjetas:
+Ninguna. Las que quedaban las contestó Calvin con la opción recomendada, A14 y A15 el 18 de diciembre de 2026 y A16 el 19; el registro de decisiones guarda las tarjetas:
 
 - **A14 · Lo ya construido que se enciende desde fuera.** En las dos variantes, la entrada cerrada, la mesa 2 h en rojo, el tope por red, el horario y la mesa pagada sin limpiar piden la llave (AC-42.12, 42.13 y 42.18). Ya no se crean solicitudes ni avisos, y T-4.26 retira lo construido. Sustituye lo que decía la tarjeta A12 («lo usa la variante cómoda»): cada una se encendía con la foto del QR y le llegaba a una persona (lente de abuso, §6).
 - **A15 · Fuera de horario.** La llave del personal vale fuera de horario, porque quien la da está en la sala, y escanear nunca mete a nadie fuera de horario, en ninguna variante (AC-42.26). El ajuste «fuera de horario» (pedir aprobación o rechazar siempre, AC-38.2) ya no decide nada y sale del panel con T-4.26.
+- **A16 · Sacar entre dos.** Sólo se puede decir «No lo conozco», para avisar o para confirmar, de quien entró a la mesa después de ti, y lo exige el servidor, no sólo el teléfono (AC-42.27). Salió de la revisión de T-4.23: un intruso que mete un segundo teléfono suyo con «Agregar a alguien» ya no saca a quien llegó antes. Lo construye T-4.27.
 
 **Lecturas que Calvin aprobó con la spec** el 18 de diciembre de 2026 (no son palabras suyas; completan sus decisiones):
 1. **Las cifras se comprueban contra la mesa cuyo QR se escaneó; el QR de la llave, contra la suya.** Así, cinco intentos al azar cuentan contra las llaves de una mesa, y en las mesas juntadas se entra apuntando la cámara (informe §5, filas 8 y 12).
@@ -302,6 +305,10 @@ Es una migración sólo de expansión. Si nace un estado nuevo de sesión o de m
   - Alcance: las solicitudes de entrada, la espera de la mesa por limpiar (cookie `carta_espera`) y el ajuste «fuera de horario» del panel. Las filas guardadas se quedan (regla dura 9).
   - Criterios que retira: AC-33.3, AC-33.8, AC-33.10 y AC-33.11, y el ajuste de AC-38.2 y AC-38.7. AC-29.13 a AC-29.15, AC-33.2, AC-33.4, AC-33.5 y AC-38.3 los marca ELIMINADO T-4.22, que es la que los apaga, y AC-30.9 y AC-33.9 los reescribe a su sentido nuevo (corrección de la maestra del 18 de diciembre de 2026, 04 §11).
   - Verificar: la suite completa y `scripts/probar_contrato.py`.
+- 🔴 **T-4.27 — Sólo se duda de quien entró después** (A16).
+  - Carriles D (`app/services/dudas.py`) y E (`frontend/src/comensal/llave/`). Depende de: T-4.22 a T-4.25 integradas. Modelo: Sonnet. No corre a la vez que T-4.26, que también toca D y E.
+  - Criterios: AC-42.27.
+  - Verificar: `uv run pytest tests/integration/test_entrada_personal.py -q`, `npm --prefix frontend test -- llave` y la trazabilidad `--tarea T-4.27 --estricto`.
 
 **Piloto (documentos de la maestra):**
 - el procedimiento de días alternos;
