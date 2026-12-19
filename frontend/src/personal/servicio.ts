@@ -20,6 +20,11 @@ export type SolicitudOp = components['schemas']['SolicitudOp'];
 export type CuentaComensal = components['schemas']['CuentaComensal'];
 export type CodigoAparato = components['schemas']['CodigoAparatoRespuesta'];
 export type EstadoCodigoAparato = components['schemas']['EstadoCodigoAparato'];
+export type LlaveDada = components['schemas']['LlaveDada'];
+export type LlaveEnCursoOp = components['schemas']['LlaveEnCursoOp'];
+export type MarcaMesaOp = components['schemas']['MarcaMesaOp'];
+/** El único motivo que acepta «liberar» (AC-42.20): sin motivo, se libera como siempre. */
+export type MotivoLiberar = NonNullable<components['schemas']['LiberarMesa']['motivo']>;
 
 /** Sin restaurante, persona ni rol en la ruta: salen de la cookie `carta_personal` (regla dura 5). */
 export const RUTA_EVENTOS_PERSONAL = '/api/v1/op/eventos';
@@ -55,7 +60,13 @@ export interface ServicioOp {
   cerrarCuentasMesa(mesaId: string, sesionId: string): Promise<MesaDetalleOp>;
   mesaLimpia(mesaId: string, sesionId: string): Promise<MesaDetalleOp>;
   reabrirMesa(mesaId: string, sesionId: string): Promise<MesaDetalleOp>;
-  liberar(mesaId: string, sesionId: string, conCargos: boolean): Promise<MesaDetalleOp>;
+  /** `motivo = 'no_habia_nadie'` además marca la mesa hasta que el dueño la regrese (AC-42.20). */
+  liberar(mesaId: string, sesionId: string, conCargos: boolean, motivo?: MotivoLiberar): Promise<MesaDetalleOp>;
+  /**
+   * «Dar entrada» (AC-42.4, AC-42.10): la llave de la mesa, 3 min. `sesionId` es la sesión que se vio (`null` con la mesa
+   * libre); `cupo` sólo si se ajusta (si no, los lugares de la mesa). Las cifras y el enlace sólo salen aquí, una vez.
+   */
+  darEntrada(mesaId: string, sesionId: string | null, cupo?: number): Promise<LlaveDada>;
   todoBien(mesaId: string, sesionId: string): Promise<MesaDetalleOp>;
   mandarRonda(mesaId: string, sesionId: string): Promise<MesaDetalleOp>;
   cambiarEntrada(mesaId: string, sesionId: string, cerrada: boolean): Promise<MesaDetalleOp>;
@@ -88,6 +99,7 @@ export type ServicioPiso = Pick<
   | 'mesaLimpia'
   | 'reabrirMesa'
   | 'liberar'
+  | 'darEntrada'
   | 'todoBien'
   | 'mandarRonda'
   | 'cambiarEntrada'
@@ -100,7 +112,10 @@ export type ServicioPiso = Pick<
   | 'perdioSuLugar'
   | 'pasarCuenta'
   | 'cancelarItem'
->;
+> & {
+  /** Regresar una mesa marcada con «No había nadie» (AC-42.20): sólo el dueño, desde su panel; el personal no lo trae. */
+  regresar?: (mesaId: string) => Promise<MesaDetalleOp>;
+};
 
 const esLista = (v: unknown): v is unknown[] => Array.isArray(v);
 
@@ -169,6 +184,21 @@ export function esResumenTurno(v: unknown): v is ResumenTurno {
   return esObjetoJson(v) && typeof v.comandas === 'number' && typeof v.comandas_servidas === 'number' && typeof v.mesas_atendidas === 'number' && typeof v.llamadas === 'number';
 }
 
+/** La llave de la mesa (`LlaveDada`): seis cifras y un enlace https para el QR, nada más se acepta. */
+export function esLlaveDada(v: unknown): v is LlaveDada {
+  return (
+    esObjetoJson(v) &&
+    esTextoJson(v.cifras) &&
+    /^[0-9]{6}$/.test(v.cifras) &&
+    esTextoJson(v.enlace) &&
+    v.enlace.startsWith('https://') &&
+    esTextoJson(v.vence_en) &&
+    typeof v.cupo === 'number' &&
+    typeof v.entradas === 'number' &&
+    typeof v.mesa_numero === 'number'
+  );
+}
+
 const CODIGO_APARATO = /^[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}$/;
 
 export function esCodigoAparato(v: unknown): v is CodigoAparato {
@@ -234,7 +264,8 @@ export function crearServicioOp(buscar: typeof fetch = (...args) => fetch(...arg
     cerrarCuentasMesa: (m, sesion) => accion(`/mesas/${id(m)}/cuentas/cerrar`, { sesion_id: sesion }),
     mesaLimpia: (m, sesion) => accion(`/mesas/${id(m)}/limpia`, { sesion_id: sesion }),
     reabrirMesa: (m, sesion) => accion(`/mesas/${id(m)}/reabrir`, { sesion_id: sesion }),
-    liberar: (m, sesion, conCargos) => accion(`/mesas/${id(m)}/liberar`, { sesion_id: sesion, con_cargos: conCargos }),
+    liberar: (m, sesion, conCargos, motivo) => accion(`/mesas/${id(m)}/liberar`, { sesion_id: sesion, con_cargos: conCargos, ...(motivo ? { motivo } : {}) }),
+    darEntrada: (m, sesion, cupo) => dato('POST', `/mesas/${id(m)}/dar-entrada`, esLlaveDada, { sesion_id: sesion, ...(cupo === undefined ? {} : { cupo }) }),
     todoBien: (m, sesion) => accion(`/mesas/${id(m)}/todo-bien`, { sesion_id: sesion }),
     mandarRonda: (m, sesion) => accion(`/mesas/${id(m)}/mandar-ronda`, { sesion_id: sesion }),
     cambiarEntrada: (m, sesion, cerrada) => accion(`/mesas/${id(m)}/entrada`, { sesion_id: sesion, cerrada }),

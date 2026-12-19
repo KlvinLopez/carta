@@ -3,7 +3,7 @@ import type { ClienteHttp } from '../../compartido/http';
 import type { Restaurante } from '../alta/tipos';
 
 export type CambiosRestaurante = Partial<
-  Pick<components['schemas']['RestauranteCambios'], 'nombre' | 'direccion' | 'telefono' | 'email' | 'logo_url' | 'horario'>
+  Pick<components['schemas']['RestauranteCambios'], 'nombre' | 'direccion' | 'telefono' | 'email' | 'logo_url' | 'horario' | 'variante_entrada'>
 >;
 
 /** Topes de `RestauranteCambios` (app/schemas/restaurante.py); una prueba los ata al contrato. */

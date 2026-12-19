@@ -56,6 +56,7 @@ export function TarjetaComensal({ miembro: m, puede, acciones, haciendo }: Props
           <Avatar nombre={m.alias} tamano="chico" /> {nombreDe(m)} · {estadoDelComensal(m)}
         </strong>
         {c.aviso_pagado_en && c.estado !== 'pagada' && <Chip tono="dorado">Avisó que pagó</Chip>}
+        {c.estado !== 'retirado' && (m.no_lo_conocen ?? 0) > 0 && <Chip tono="dorado">{m.no_lo_conocen === 1 ? 'Uno dice que no lo conoce' : `${m.no_lo_conocen} dicen que no lo conocen`}</Chip>}
         {c.estado === 'pagada' && (
           <Chip tono="exito">
             <Palomita animada={cambiosDeEstado > 0} />

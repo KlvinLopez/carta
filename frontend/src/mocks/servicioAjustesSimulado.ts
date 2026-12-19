@@ -32,6 +32,8 @@ function zonaValida(zona: string): boolean {
 export interface OpcionesAjustesSimulado {
   restaurante?: Restaurante;
   errores?: Partial<Record<Metodo, ErrorApi>>;
+  /** Quién es el operador: sólo el propietario cambia la variante de entrada (AC-42.14); a otro, el 404 de siempre. */
+  rol?: 'propietario' | 'otro';
 }
 
 function invalido(campo: string, mensaje: string): ErrorApi {
@@ -55,6 +57,7 @@ export function crearServicioAjustesSimulado(opciones: OpcionesAjustesSimulado =
       registrar('cambiar', cambios);
       const malos = erroresDePeticion('RestauranteCambios', cambios);
       if (malos) throw new ErrorApi(422, 'PAYLOAD_INVALIDO', 'Dato inválido.', { errores: malos });
+      if ('variante_entrada' in cambios && opciones.rol === 'otro') throw new ErrorApi(404, 'RECURSO_NO_ENCONTRADO', 'No encontramos lo que buscas.');
       if ('nombre' in cambios && !cambios.nombre?.trim()) throw invalido('nombre', 'El nombre no puede quedar vacío.');
       if (cambios.logo_url && !/^https:\/\/[^/@\s]+/.test(cambios.logo_url)) throw invalido('logo_url', 'el logo debe ser una URL https');
       const { horario, ...planos } = cambios;

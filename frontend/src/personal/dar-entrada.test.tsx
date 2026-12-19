@@ -1,0 +1,347 @@
+/**
+ * T-4.25 · la app del personal da la entrada a una mesa con la llave (Spec 004, US-42): cifras grandes, QR y «Entraron
+ * N de M» con su cuenta de 3 min, cerrar primero, «No había nadie» y la marca, y las etiquetas de la comanda. El servidor es
+ * el simulado del personal (`mocks/servicioOpSimulado.ts`), que valida cada respuesta contra el contrato.
+ */
+import { act, cleanup, within } from '@testing-library/react';
+import qrcode from 'qrcode-generator';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { ErrorApi } from '../compartido/http';
+import { idMesa, type OpSimulado } from '../mocks/servicioOpSimulado';
+import { avanzar, montar, montarMesa, screen } from './utilesPrueba';
+
+beforeEach(() => {
+  window.localStorage.clear();
+  window.sessionStorage.clear();
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  Object.defineProperty(document, 'hidden', { configurable: true, get: () => false });
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+const tarjeta = (numero: number) => screen.getByRole('button', { name: new RegExp(`^Mesa ${numero},`) });
+const llamadasA = (op: OpSimulado, metodo: string) => op.llamadas.filter((l) => l.metodo === metodo);
+const DOS = [{ alias: 'Ana' }, { alias: 'Luis' }];
+
+describe('«Dar entrada» enseña la llave en pantalla (AC-42.4)', () => {
+  // @ac AC-42.4
+  it('con la mesa libre: un toque, las cifras en grande, el QR, «Entraron 0 de 4» y la cuenta de 3 min', async () => {
+    const { op, u } = await montarMesa(1, () => {});
+    await u.click(screen.getByRole('button', { name: 'Dar entrada' }));
+    expect(await screen.findByRole('dialog', { name: 'Mesa 1: dar entrada' })).toBeInTheDocument();
+    // La sesión que se vio: la mesa libre no tiene ninguna.
+    expect(llamadasA(op, 'darEntrada')[0]!.argumentos).toEqual([idMesa(1), null]);
+    expect(screen.getByRole('group', { name: /^Cifras de la llave: 4 8 2 9 2 0$/ })).toHaveTextContent('482 920');
+    expect(screen.getByText('Entraron 0 de 4')).toBeInTheDocument();
+    expect(screen.getByRole('timer')).toHaveTextContent('Vence en 3:00');
+    await avanzar(61_000);
+    expect(screen.getByRole('timer')).toHaveTextContent(/Vence en 1:5\d/);
+  });
+
+  // @ac AC-42.4
+  it('el QR lleva el enlace de la llave (no las cifras), se pide por import() y no lo nombra para los lectores de pantalla', async () => {
+    const { u } = await montarMesa(1, () => {});
+    await u.click(screen.getByRole('button', { name: 'Dar entrada' }));
+    const qr = await screen.findByRole('img', { name: 'Código QR de la llave de la mesa' });
+    const esperado = qrcode(0, 'M');
+    esperado.addData('https://carta.cooking/m/llave#secreto1', 'Byte');
+    esperado.make();
+    const n = esperado.getModuleCount();
+    let d = '';
+    for (let f = 0; f < n; f++) for (let c = 0; c < n; c++) if (esperado.isDark(f, c)) d += `M${c + 4} ${f + 4}h1v1h-1z`;
+    expect(qr.querySelector('path')?.getAttribute('d')).toBe(d);
+    expect(qr.getAttribute('aria-label')).not.toMatch(/secreto|carta\.cooking/);
+  });
+
+  // @ac AC-42.4
+  it('«Entraron N de M» sube conforme entran, también desde el piso, y una llave nueva sustituye a la anterior', async () => {
+    const { op, u } = await montarMesa(1, () => {});
+    await u.click(screen.getByRole('button', { name: 'Dar entrada' }));
+    await screen.findByText('Entraron 0 de 4');
+    act(() => op.entraron(1, 2));
+    expect(await screen.findByText('Entraron 2 de 4')).toBeInTheDocument();
+    // Otra llave (con un lugar más): las cifras cambian y las anteriores ya no están.
+    await u.click(screen.getByRole('button', { name: 'Un lugar más' }));
+    await vi.waitFor(() => expect(llamadasA(op, 'darEntrada')).toHaveLength(2));
+    expect(llamadasA(op, 'darEntrada')[1]!.argumentos).toEqual([idMesa(1), null, 5]);
+    expect(await screen.findByText('Entraron 0 de 5')).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: /^Cifras de la llave: 4 8 2 9 2 7$/ })).toHaveTextContent('482 927');
+    expect(screen.queryByText('482 920')).not.toBeInTheDocument();
+  });
+
+  // @ac AC-42.4
+  it('la tarjeta de la mesa en el piso dice «Entraron N de M» mientras la llave vive', async () => {
+    const { op, u } = await montarMesa(1, () => {});
+    await u.click(screen.getByRole('button', { name: 'Dar entrada' }));
+    await screen.findByText('Entraron 0 de 4');
+    act(() => op.entraron(1, 1));
+    await screen.findByText('Entraron 1 de 4');
+    await u.click(screen.getByRole('button', { name: 'Listo' }));
+    await u.click(screen.getByRole('button', { name: '← Mesas' }));
+    expect(await within(tarjeta(1)).findByText('Entraron 1 de 4')).toBeInTheDocument();
+    // A los 3 min la llave ya no vale: deja de aparecer (el reloj de la lista da la hora cada 30 s) aunque nada más haya cambiado.
+    await avanzar(215_000);
+    expect(within(tarjeta(1)).queryByText(/Entraron/)).not.toBeInTheDocument();
+  });
+
+  // @ac AC-42.4
+  it('a los 3 min la llave vence: las cifras y el QR salen de la pantalla y se ofrece otra', async () => {
+    const { u } = await montarMesa(1, () => {});
+    await u.click(screen.getByRole('button', { name: 'Dar entrada' }));
+    await screen.findByRole('img', { name: 'Código QR de la llave de la mesa' });
+    await avanzar(181_000);
+    expect(await screen.findByText(/La llave venció/)).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: /^Cifras de la llave/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('img', { name: 'Código QR de la llave de la mesa' })).not.toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/482 9\d\d/);
+    expect(screen.getByRole('button', { name: 'Dar otra llave' })).toBeEnabled();
+  });
+
+  // @ac AC-42.4
+  it('si otro aparato da una llave nueva en la mesa, la tuya deja de enseñarse', async () => {
+    const { op, u } = await montarMesa(1, () => {});
+    await u.click(screen.getByRole('button', { name: 'Dar entrada' }));
+    await screen.findByRole('group', { name: /^Cifras de la llave/ });
+    act(() => op.otraLlave(1, 4));
+    expect(await screen.findByText(/Alguien más dio una llave nueva/)).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: /^Cifras de la llave/ })).not.toBeInTheDocument();
+  });
+
+  // @ac AC-42.4
+  it('un doble toque manda una sola petición', async () => {
+    const { op, u } = await montarMesa(1, () => {});
+    const suelta = op.retener('darEntrada');
+    const boton = screen.getByRole('button', { name: 'Dar entrada' });
+    await u.click(boton);
+    await u.click(boton);
+    suelta();
+    await screen.findByRole('dialog', { name: 'Mesa 1: dar entrada' });
+    expect(llamadasA(op, 'darEntrada')).toHaveLength(1);
+  });
+
+  // @ac AC-42.4
+  it('con una mesa abierta y en verde se da la entrada con la sesión que se vio', async () => {
+    const { op, u } = await montarMesa(2, (o) => o.abrirMesa(2, DOS));
+    await u.click(screen.getByRole('button', { name: 'Dar entrada' }));
+    await screen.findByRole('dialog', { name: 'Mesa 2: dar entrada' });
+    expect(llamadasA(op, 'darEntrada')[0]!.argumentos).toEqual([idMesa(2), op.mesas[1]!.sesion_id]);
+  });
+});
+
+describe('las cifras y el QR sólo viven en la pantalla (AC-42.11)', () => {
+  // @ac AC-42.11
+  it('no van a ningún almacenamiento del navegador, ni a la consola, ni a la URL', async () => {
+    const consola = [vi.spyOn(console, 'log'), vi.spyOn(console, 'info'), vi.spyOn(console, 'warn'), vi.spyOn(console, 'error'), vi.spyOn(console, 'debug')];
+    const { u } = await montarMesa(1, () => {});
+    await u.click(screen.getByRole('button', { name: 'Dar entrada' }));
+    await screen.findByRole('group', { name: /^Cifras de la llave/ });
+    await screen.findByRole('img', { name: 'Código QR de la llave de la mesa' });
+    const guardado = JSON.stringify({ ...window.localStorage }) + JSON.stringify({ ...window.sessionStorage });
+    expect(guardado).not.toMatch(/482|secreto|carta\.cooking/);
+    expect(window.location.href + window.location.hash).not.toMatch(/482|secreto/);
+    for (const espia of consola) expect(JSON.stringify(espia.mock.calls)).not.toMatch(/482|secreto/);
+    // Al cerrar la hoja las cifras salen de la pantalla.
+    await u.click(screen.getByRole('button', { name: 'Listo' }));
+    expect(document.body.textContent).not.toMatch(/482 9\d\d/);
+  });
+});
+
+describe('cerrar primero (AC-42.18)', () => {
+  // @ac AC-42.18
+  it('con la mesa pagada, «Mesa limpia» va primero y no se da ninguna llave', async () => {
+    const { op, u } = await montarMesa(2, (o) => o.abrirMesa(2, [{ alias: 'Ana', cuenta: 'pagada', consumo: 14500 }]));
+    const sesion = op.mesas[1]!.sesion_id!;
+    await u.click(screen.getByRole('button', { name: 'Dar entrada' }));
+    const hoja = await screen.findByRole('dialog', { name: 'Mesa 2: ciérrala primero' });
+    expect(within(hoja).queryByRole('button', { name: /Dar entrada/ })).not.toBeInTheDocument();
+    expect(llamadasA(op, 'darEntrada')).toHaveLength(0);
+    await u.click(within(hoja).getByRole('button', { name: 'Mesa limpia' }));
+    await u.click(await screen.findByRole('button', { name: 'Sí, está limpia' }));
+    await vi.waitFor(() => expect(llamadasA(op, 'mesaLimpia')).toHaveLength(1));
+    // La hoja mandó la sesión que se vio al tocar, no otra.
+    expect(llamadasA(op, 'mesaLimpia')[0]!.argumentos).toEqual([idMesa(2), sesion]);
+    // Ya libre, se da la entrada de un toque.
+    await u.click(await screen.findByRole('button', { name: 'Dar entrada' }));
+    expect(await screen.findByRole('dialog', { name: 'Mesa 2: dar entrada' })).toBeInTheDocument();
+    expect(llamadasA(op, 'darEntrada')[0]!.argumentos).toEqual([idMesa(2), null]);
+  });
+
+  // @ac AC-42.18
+  it('con 2 h en rojo, «Liberar» va primero y dar la entrada a esa sesión queda como secundaria, con la sesión que se vio', async () => {
+    const { op, u } = await montarMesa(2, (o) => {
+      o.abrirMesa(2, DOS);
+      o.ultimaAccion(2, 170);
+    });
+    const sesion = op.mesas[1]!.sesion_id!;
+    await u.click(screen.getByRole('button', { name: 'Dar entrada' }));
+    const hoja = await screen.findByRole('dialog', { name: 'Mesa 2: ciérrala primero' });
+    const botones = within(hoja).getAllByRole('button').map((b) => b.textContent);
+    expect(botones.indexOf('Liberar')).toBeGreaterThanOrEqual(0);
+    expect(botones.indexOf('Liberar')).toBeLessThan(botones.indexOf('Dar entrada a esta sesión'));
+    expect(llamadasA(op, 'darEntrada')).toHaveLength(0);
+    await u.click(within(hoja).getByRole('button', { name: 'Dar entrada a esta sesión' }));
+    await screen.findByRole('dialog', { name: 'Mesa 2: dar entrada' });
+    expect(llamadasA(op, 'darEntrada')[0]!.argumentos).toEqual([idMesa(2), sesion]);
+  });
+
+  // @ac AC-42.18
+  it('«Liberar» desde ahí libera la sesión que se vio', async () => {
+    const { op, u } = await montarMesa(2, (o) => {
+      o.abrirMesa(2, DOS);
+      o.ultimaAccion(2, 170);
+    });
+    const sesion = op.mesas[1]!.sesion_id!;
+    await u.click(screen.getByRole('button', { name: 'Dar entrada' }));
+    await u.click(await screen.findByRole('button', { name: 'Liberar' }));
+    await u.click(await screen.findByRole('button', { name: 'Liberar' }));
+    await vi.waitFor(() => expect(llamadasA(op, 'liberar')).toHaveLength(1));
+    expect(llamadasA(op, 'liberar')[0]!.argumentos).toEqual([idMesa(2), sesion, false]);
+  });
+
+  // @ac AC-42.18
+  it('con menos de 2 h sin acciones no se pide cerrar nada: se da la entrada', async () => {
+    const { op, u } = await montarMesa(2, (o) => {
+      o.abrirMesa(2, DOS);
+      o.ultimaAccion(2, 100);
+    });
+    await u.click(screen.getByRole('button', { name: 'Dar entrada' }));
+    await screen.findByRole('dialog', { name: 'Mesa 2: dar entrada' });
+    expect(llamadasA(op, 'darEntrada')).toHaveLength(1);
+  });
+
+  // @ac AC-42.18
+  it('si la mesa cambia de sesión con la hoja abierta, la hoja se cierra y no manda nada con la sesión vieja', async () => {
+    const { op, u } = await montarMesa(2, (o) => {
+      o.abrirMesa(2, DOS);
+      o.ultimaAccion(2, 170);
+    });
+    await u.click(screen.getByRole('button', { name: 'Dar entrada' }));
+    await screen.findByRole('dialog', { name: 'Mesa 2: ciérrala primero' });
+    op.mesas[1]!.sesion_id = '00000000-0000-4000-8000-0000000f9999';
+    act(() => op.entraron(2, 0));
+    expect(await screen.findByText('Esta mesa cambió mientras la veías. Ya la actualizamos.')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(llamadasA(op, 'darEntrada')).toHaveLength(0);
+  });
+
+  // @ac AC-42.18
+  it('el 409 CERRAR_PRIMERO del servidor (la vista iba atrasada) muestra su mensaje y no abre ninguna llave', async () => {
+    const { op, u } = await montarMesa(2, (o) => o.abrirMesa(2, DOS));
+    op.fallarSiguiente('darEntrada', new ErrorApi(409, 'CERRAR_PRIMERO', 'La cuenta de esta mesa ya se cerró: ciérrala primero.', { estado: 'cuenta_cerrada' }));
+    await u.click(screen.getByRole('button', { name: 'Dar entrada' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('La cuenta de esta mesa ya se cerró: ciérrala primero.');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+});
+
+describe('«No había nadie» y la mesa marcada (AC-42.20)', () => {
+  // @ac AC-42.20
+  it('al liberar se puede decir «No había nadie»: la mesa queda marcada en el piso y en su detalle', async () => {
+    const { op, u } = await montarMesa(2, (o) => o.abrirMesa(2, DOS));
+    const sesion = op.mesas[1]!.sesion_id!;
+    await u.click(screen.getByRole('button', { name: 'Liberar la mesa' }));
+    await u.click(await screen.findByRole('button', { name: 'No había nadie en la mesa' }));
+    await u.click(screen.getByRole('button', { name: 'Liberar' }));
+    await vi.waitFor(() => expect(llamadasA(op, 'liberar')).toHaveLength(1));
+    expect(llamadasA(op, 'liberar')[0]!.argumentos).toEqual([idMesa(2), sesion, false, 'no_habia_nadie']);
+    const marca = await screen.findByLabelText('Mesa marcada');
+    expect(marca).toHaveTextContent('Marcada: no había nadie');
+    expect(marca).toHaveTextContent('La marcó Luis Ortega');
+    // El personal no la regresa: es del dueño.
+    expect(within(marca).queryByRole('button', { name: 'Regresar la mesa' })).not.toBeInTheDocument();
+    await u.click(screen.getByRole('button', { name: '← Mesas' }));
+    expect(await within(tarjeta(2)).findByText('Marcada: no había nadie')).toBeInTheDocument();
+  });
+
+  // @ac AC-42.20
+  it('sin tocar «No había nadie» se libera como siempre, sin marca ni motivo', async () => {
+    const { op, u } = await montarMesa(2, (o) => o.abrirMesa(2, DOS));
+    await u.click(screen.getByRole('button', { name: 'Liberar la mesa' }));
+    await u.click(await screen.findByRole('button', { name: 'Liberar' }));
+    await vi.waitFor(() => expect(llamadasA(op, 'liberar')).toHaveLength(1));
+    expect(llamadasA(op, 'liberar')[0]!.argumentos).toEqual([idMesa(2), expect.any(String), false]);
+    expect(op.mesas[1]!.marcada).toBeNull();
+  });
+
+  // @ac AC-42.20
+  it('con consumo por pagar no se ofrece «No había nadie»', async () => {
+    const { u } = await montarMesa(2, (o) => o.abrirMesa(2, [{ alias: 'Ana', consumo: 14500 }]), { rol: 'capitan' });
+    await u.click(screen.getByRole('button', { name: 'Liberar con cargos' }));
+    await screen.findByRole('dialog', { name: 'Liberar con cargos' });
+    expect(screen.queryByRole('button', { name: 'No había nadie en la mesa' })).not.toBeInTheDocument();
+  });
+
+  // @ac AC-42.20
+  it('una mesa marcada por otra persona se ve marcada con su hora y su autor', async () => {
+    await montarMesa(1, (o) => o.marcar(1, 'personal', 'Marisol'));
+    const marca = await screen.findByLabelText('Mesa marcada');
+    expect(marca).toHaveTextContent('La marcó Marisol');
+    expect(marca).toHaveTextContent('Hace 10 min');
+    expect(marca).toHaveTextContent('Pide la llave hasta que el dueño la regrese');
+  });
+});
+
+describe('la tarjeta de la comanda (AC-42.19, AC-42.21)', () => {
+  const conComanda = (extra: Parameters<OpSimulado['crearComanda']>[4]) => (o: OpSimulado) => {
+    o.abrirMesa(2, DOS);
+    o.crearComanda(2, undefined, 0, false, extra);
+  };
+
+  // @ac AC-42.19
+  it('dice cuántos teléfonos hay en la mesa', async () => {
+    await montarMesa(2, conComanda({ telefonos_en_la_mesa: 5 }));
+    expect(within(await screen.findByLabelText('Comanda 1')).getByText('5 teléfonos en la mesa')).toBeInTheDocument();
+  });
+
+  // @ac AC-42.19
+  it('con un solo teléfono, en singular; sin el dato, nada', async () => {
+    await montarMesa(2, conComanda({ telefonos_en_la_mesa: 1 }));
+    expect(await screen.findByText('1 teléfono en la mesa')).toBeInTheDocument();
+    cleanup();
+    await montarMesa(2, conComanda({}));
+    await screen.findByLabelText('Comanda 1');
+    expect(screen.queryByText(/en la mesa$/)).not.toBeInTheDocument();
+  });
+
+  // @ac AC-42.21
+  it('«Confirma en la mesa» es una etiqueta: no impide atender la comanda', async () => {
+    const { op, u } = await montarMesa(2, conComanda({ confirma_en_la_mesa: true }));
+    const comanda = await screen.findByLabelText('Comanda 1');
+    expect(within(comanda).getByText('Confirma en la mesa')).toBeInTheDocument();
+    await u.click(within(comanda).getByRole('button', { name: 'Atender' }));
+    await vi.waitFor(() => expect(llamadasA(op, 'atenderComanda')).toHaveLength(1));
+    expect(await within(screen.getByLabelText('Comanda 1')).findByText('En cocina')).toBeInTheDocument();
+  });
+
+  // @ac AC-42.21
+  it('una comanda sin la etiqueta no la lleva', async () => {
+    await montarMesa(2, conComanda({ confirma_en_la_mesa: false }));
+    await screen.findByLabelText('Comanda 1');
+    expect(screen.queryByText('Confirma en la mesa')).not.toBeInTheDocument();
+  });
+});
+
+describe('«No lo conozco» llega al personal (AC-42.16)', () => {
+  // @ac AC-42.16
+  it('el piso lo avisa en la mesa y el detalle dice de quién; «Todo bien» lo quita', async () => {
+    const { op, u } = await montar({
+      preparar: (o) => {
+        o.abrirMesa(2, [{ alias: 'Ana' }, { alias: 'Luis' }, { alias: 'Beto' }]);
+        o.dudar(2, 'Beto', 2);
+      },
+    });
+    expect(within(tarjeta(2)).getByText('«No lo conozco»')).toBeInTheDocument();
+    await u.click(tarjeta(2));
+    const aviso = await screen.findByLabelText('Dudas de la mesa');
+    expect(aviso).toHaveTextContent('Dijeron «No lo conozco» de un comensal');
+    expect(within(screen.getByLabelText('Comensal Beto')).getByText('2 dicen que no lo conocen')).toBeInTheDocument();
+    await u.click(within(aviso).getByRole('button', { name: 'Todo bien' }));
+    await vi.waitFor(() => expect(llamadasA(op, 'todoBien')).toHaveLength(1));
+    expect(llamadasA(op, 'todoBien')[0]!.argumentos).toEqual([idMesa(2), op.mesas[1]!.sesion_id]);
+    await vi.waitFor(() => expect(screen.queryByLabelText('Dudas de la mesa')).not.toBeInTheDocument());
+  });
+});
