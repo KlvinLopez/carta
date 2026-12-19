@@ -62,6 +62,10 @@ cantidad, subir lo armado o confirmar, AC-42.22, T-4.23); 422
 4. Una operación del comensal es **una** transacción y un `commit()` (cada `NOTIFY` del
    disparador de T-3.0 toma un candado global al confirmar); después,
    `sesion.cache_estados.invalidar(sesion_id)`. Nadie llama a `pg_notify` a mano.
+5. Lo que se decide con una lectura **sin candado** hecha antes del paso 1 y que otra
+   transacción escribe junto con el cierre de la sesión que se espera (la marca de «No había
+   nadie», T-4.23) se vuelve a leer **después** del candado (`entrada._mesa_marcada`): la
+   lectura del principio ya es vieja cuando el candado se suelta.
 
 **Cerrar la cuenta** (T-3.8): `SELECT … FOR UPDATE` de la sesión y luego el `UPDATE` del
 miembro. Así, un `agregar` que llega a la vez espera y, al pasar, ve la cuenta cerrada (409), o
