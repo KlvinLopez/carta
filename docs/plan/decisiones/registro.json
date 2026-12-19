@@ -1,8 +1,8 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-19",
-  "actualizado_texto": "19 de diciembre de 2026, integración de T-4.3 y tus pasos de la primera restauración real",
-  "edicion": "2026-12-19-6",
+  "actualizado_texto": "19 de diciembre de 2026, integración de T-4.3 y T-4.26 y tus pasos de la primera restauración real",
+  "edicion": "2026-12-19-7",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
     "comensal": {"nombre": "Comensal", "color": "#8A5A00"},
@@ -118,8 +118,6 @@
     {"tarjeta": "C9", "archivo": "frontend/src/personal/Mesas.tsx", "contiene": "{recordar ? ' · ¿todo bien?' : ''}"},
     {"tarjeta": "C10", "archivo": "app/db/models.py", "contiene": "\"liberar_con_cargos\": (False, False)"},
     {"tarjeta": "A4", "archivo": "app/services/entrada.py", "contiene": "return estatus_rojo_min + rojo_aprobacion_min"},
-    {"tarjeta": "A11", "archivo": "app/services/entrada.py", "contiene": "solicitudes_por_mesa=5,"},
-    {"tarjeta": "A11", "archivo": "app/services/entrada.py", "contiene": "solicitudes_por_restaurante=20,"},
     {"tarjeta": "A11", "archivo": "CLAUDE.md", "contiene": "invitaciones por QR"},
     {"tarjeta": "A11", "archivo": "app/api/publico/limites.py", "contiene": "def ip_de_peticion("},
     {
@@ -375,7 +373,7 @@
       "fuente": "docs/research/2026-12-18-entrada-segura-por-qr.md (§1 modelo de amenazas, §2 productos reales, §4 diseños, §5 ataques, §7 choques); frontend/src/comensal/entrada/useEntrada.ts; app/services/entrada.py; app/services/orden.py; docs/specs/001-ciclo-de-la-mesa/spec.md (AC-29.1, US-33); docs/mvp/adr/ADR-017-el-personal-lleva-el-ciclo.md; USEN, preguntas frecuentes de Mobile Order (usen.com, consultado el 18 de diciembre de 2026); Bank of America, Point of Sale Solution QR Codes, 28 de julio de 2026; Qamarero, «Evitar pedidos falsos», 8 de julio de 2025; 2Captcha y CapSolver, listas de precios consultadas el 18 de diciembre de 2026; docs/plan/01_Alcance_v1.md (§4, fila del perfil portable del mesero); docs/specs/001-ciclo-de-la-mesa/spec.md (§13); Qamarero, Bank of America y 2Captcha, releídos por la maestra el 18 de diciembre de 2026"
     },
     {
-      "id": "A12", "seccion": "por_hacer",
+      "id": "A12", "seccion": "hecho",
       "titulo": "Lo que no se construye de A9 y A10, y el conteo del Wi-Fi en el piloto",
       "corto": "Lo que sobra de A9 y A10",
       "tambien": ["A10"],
@@ -388,10 +386,12 @@
       "quien": "La visión de B14 ya está anotada. El conteo del Wi-Fi es AC-42.25 de la Spec 004: se cuentan las entradas desde la misma red que los aparatos autorizados del restaurante, sin guardar direcciones (T-4.22).",
       "cuando": "Con A11",
       "relacion": ["A1", "A11", "A14", "B14"],
-      "fuente": "docs/research/2026-12-18-entrada-segura-por-qr.md (§3 las piezas, §5 ataque 1, §9 A10, §10 fuentes); Apple, «Prepare your network or web server for iCloud Private Relay» (developer.apple.com, consultado el 18 de diciembre de 2026); Telmex, términos de Infinitum Negocio, versión V1-020125; APNIC Labs, 16 de diciembre de 2026; WebKit, «Tracking Prevention in WebKit»; Padmanabhan y otros, «DynamIPs», CoNEXT 2020; 2Captcha, CapSolver, CapMonster y Anti-Captcha, listas de precios consultadas el 18 de diciembre de 2026; Shop NFC, precio de la etiqueta NTAG 424 DNA, consultado el 18 de diciembre de 2026; invidis, 8 de mayo de 2025; docs/mvp/adr/ADR-012-un-servidor-portable.md; CLAUDE.md (regla dura 10); Apple, DeviceCheck (developer.apple.com/documentation/devicecheck, consultado el 18 de diciembre de 2026); Cloudflare, «Private Access Tokens: eliminating CAPTCHAs on iPhones and Macs with open standards» (blog.cloudflare.com); 9to5Mac, 29 de julio de 2025 (Safari 26 y la huella); The Register, 2 de noviembre de 2023 (Google retira Web Environment Integrity); GSMA, 28 de mayo de 2025 (Open Gateway en México); app/services/tope_entradas.py; CLAUDE.md (regla dura 10)"
+      "fuente": "docs/research/2026-12-18-entrada-segura-por-qr.md (§3 las piezas, §5 ataque 1, §9 A10, §10 fuentes); Apple, «Prepare your network or web server for iCloud Private Relay» (developer.apple.com, consultado el 18 de diciembre de 2026); Telmex, términos de Infinitum Negocio, versión V1-020125; APNIC Labs, 16 de diciembre de 2026; WebKit, «Tracking Prevention in WebKit»; Padmanabhan y otros, «DynamIPs», CoNEXT 2020; 2Captcha, CapSolver, CapMonster y Anti-Captcha, listas de precios consultadas el 18 de diciembre de 2026; Shop NFC, precio de la etiqueta NTAG 424 DNA, consultado el 18 de diciembre de 2026; invidis, 8 de mayo de 2025; docs/mvp/adr/ADR-012-un-servidor-portable.md; CLAUDE.md (regla dura 10); Apple, DeviceCheck (developer.apple.com/documentation/devicecheck, consultado el 18 de diciembre de 2026); Cloudflare, «Private Access Tokens: eliminating CAPTCHAs on iPhones and Macs with open standards» (blog.cloudflare.com); 9to5Mac, 29 de julio de 2025 (Safari 26 y la huella); The Register, 2 de noviembre de 2023 (Google retira Web Environment Integrity); GSMA, 28 de mayo de 2025 (Open Gateway en México); app/services/tope_entradas.py; CLAUDE.md (regla dura 10)",
+      "pr": "https://github.com/KlvinLopez/carta/pull/145",
+      "fecha": "2026-12-19"
     },
     {
-      "id": "A13", "seccion": "por_hacer",
+      "id": "A13", "seccion": "hecho",
       "titulo": "Seis arreglos de fondo de la entrada: aviso, sacar entre dos, «No había nadie» y «Confirma en la mesa»",
       "corto": "Arreglos de fondo",
       "tu_respuesta": "Los seis: ver no es entrar; «Entró Comensal 5» con «No lo conozco»; sacar a alguien entre dos o el mesero; «No había nadie» al liberar; «Confirma en la mesa» y un tope de platillos por orden; cuántos teléfonos hay en la mesa.",
@@ -445,7 +445,9 @@
       "quien": "Ya están en la Spec 004 (AC-42.1 a AC-42.3 y AC-42.15 a AC-42.22). Los construyen T-4.22 (ver no es entrar), T-4.23 (servidor), T-4.24 (comensal) y T-4.25 (personal). Los dos topes del 5 quedan como supuestos (12 y 40 piezas) hasta tener D8.",
       "cuando": "Con A11, antes del piloto",
       "relacion": ["A11", "A12", "A5", "B15"],
-      "fuente": "docs/research/2026-12-18-entrada-segura-por-qr.md (§1.4 casos c y d, §4.4, §5 ataques 3 y 5); app/services/orden.py (la ronda 1 espera a todos los miembros; desde la 2.ª, sólo a quien tiene platillos); app/schemas/orden.py (99 por platillo); app/services/sesion.py (el primer miembro es «host»); app/schemas/personal_op.py (num_comensales); frontend/src/personal/DetalleMesa.tsx; docs/specs/001-ciclo-de-la-mesa/spec.md (§10, «Pedidos falsos de un desconocido»); Meituan, ayuda de 美团收银 (tope de importe para aceptar solo; consultado el 18 de diciembre de 2026, cita del buscador)"
+      "fuente": "docs/research/2026-12-18-entrada-segura-por-qr.md (§1.4 casos c y d, §4.4, §5 ataques 3 y 5); app/services/orden.py (la ronda 1 espera a todos los miembros; desde la 2.ª, sólo a quien tiene platillos); app/schemas/orden.py (99 por platillo); app/services/sesion.py (el primer miembro es «host»); app/schemas/personal_op.py (num_comensales); frontend/src/personal/DetalleMesa.tsx; docs/specs/001-ciclo-de-la-mesa/spec.md (§10, «Pedidos falsos de un desconocido»); Meituan, ayuda de 美团收银 (tope de importe para aceptar solo; consultado el 18 de diciembre de 2026, cita del buscador)",
+      "pr": "https://github.com/KlvinLopez/carta/pull/145",
+      "fecha": "2026-12-19"
     },
     {
       "id": "B11", "seccion": "por_hacer",
