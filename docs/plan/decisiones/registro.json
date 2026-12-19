@@ -1,8 +1,8 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-19",
-  "actualizado_texto": "19 de diciembre de 2026, el ADR-022 aprobado (B16, dentro de B9) y T-4.28 en el plan",
-  "edicion": "2026-12-19-10",
+  "actualizado_texto": "19 de diciembre de 2026, T-4.2 integrada (observabilidad) y dos tarjetas nuevas: B17 y B18",
+  "edicion": "2026-12-19-11",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
     "comensal": {"nombre": "Comensal", "color": "#8A5A00"},
@@ -180,7 +180,8 @@
       "archivo": "app/services/analitica.py",
       "contiene": "def hash_ip(ip: str | None, *, dia: date) -> str | None:"
     },
-    {"tarjeta": "B9", "archivo": "app/services/analitica.py", "contiene": "FAMILIAS = ("}
+    {"tarjeta": "B9", "archivo": "app/services/analitica.py", "contiene": "FAMILIAS = ("},
+    {"tarjeta": "B17", "archivo": "app/services/alertas.py", "contiene": "ALERTAS_CORREO_PARA"}
   ],
   "tarjetas": [
     {
@@ -1023,6 +1024,147 @@
       "decision": "Conserva la lectura de la mesa y de su cuenta.",
       "fecha": "2026-12-16",
       "fuente": "04 §11, respuestas de Calvin del 16 de diciembre"
+    },
+    {
+      "id": "B17", "seccion": "decidir", "grupo": "datos",
+      "titulo": "¿El correo de las comandas sin atender (G1) también le llega al dueño?",
+      "corto": "Correo de G1 al dueño",
+      "cuando": "Antes del piloto",
+      "escena": {
+        "titulo": "La Ceiba, viernes 21:00: la comanda de la mesa 7 lleva 12 minutos sin que nadie la atienda",
+        "pasos": [
+          {
+            "a": "comensal",
+            "como": "Ana",
+            "t": "Confirmó su orden a las 20:48; su teléfono dice «enviada».",
+            "tipo": "ok"
+          },
+          {"a": "mesero", "como": "El mesero", "t": "Está en la terraza y no ha mirado su teléfono.", "tipo": "alerta"},
+          {
+            "a": "carta",
+            "como": "Carta, a las 21:00",
+            "t": "La revisión de cada 5 minutos ve una comanda abierta de más de 10 minutos y manda un correo por Resend.",
+            "tipo": "ok"
+          },
+          {
+            "a": "calvin",
+            "como": "Hoy",
+            "t": "El correo te llega sólo a ti (a la dirección de alertas que pones en Railway): sabes que algo falló y puedes llamar al restaurante.",
+            "tipo": "ok"
+          },
+          {
+            "a": "dueno",
+            "como": "Si eliges «también al dueño»",
+            "t": "Le llega a él también, en el correo con que entra al panel; para eso Carta tiene que guardar ese correo, que hoy no guarda.",
+            "tipo": "alerta"
+          }
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "comparar",
+          "titulo": "A quién llega el correo de G1",
+          "columnas": ["Sólo a Carta (hoy)", "También al dueño"],
+          "filas": [
+            ["Quién se entera", "Tú", "Tú y el dueño"],
+            ["Dato nuevo en el servidor", "Ninguno", "El correo del dueño (hueco H5 del inventario de datos)"],
+            ["Aviso de privacidad", "Sin cambio", "Cambia y lo revisa el abogado"],
+            ["Trabajo", "Ya construido", "Una migración, guardar el correo al entrar y otra revisión"]
+          ]
+        }
+      ],
+      "problema": [
+        "El brief de T-4.2 pedía «correo al operador», pero el servidor no guarda el correo del dueño: sólo su identificador de Firebase (inventario de datos, hueco H5). Por eso la hija lo mandó a una sola dirección de Carta, que pones tú.",
+        "Mandarlo al dueño es un dato personal nuevo en el servidor: hay que guardarlo, decirlo en el aviso de privacidad y que lo revise el abogado (P7).",
+        "En el piloto hay un solo restaurante y tú lo sigues de cerca; el panel en vivo del dueño ya le enseña las comandas abiertas mientras lo tiene abierto."
+      ],
+      "relacion": ["B9"],
+      "fuente": "app/services/alertas.py; docs/legal/inventario-de-datos.md (H5); docs/plan/04_Fases_y_Tareas.md §8 (T-4.2) y §11 (fila de T-4.2, 19 de diciembre de 2026); docs/plan/01_Alcance_v1.md (G1)",
+      "opciones": [
+        {
+          "t": "Sólo a Carta en la v1; se revisa después del piloto",
+          "rec": true,
+          "efectos": [
+            "Nada nuevo que construir ni que guardar; el brief de T-4.2 se corrige a «correo a Carta».",
+            "El dueño no recibe el correo: se entera por el panel en vivo o porque tú le llamas."
+          ]
+        },
+        {
+          "t": "También al dueño, con el correo de su cuenta",
+          "efectos": [
+            "Una tarea nueva: guardar el correo del dueño al entrar al panel (migración), mandarle el aviso y actualizar el inventario y el aviso de privacidad antes del piloto.",
+            "El dueño se entera aunque no tenga el panel abierto."
+          ]
+        },
+        {"t": "Otra (escríbela)", "otra": true}
+      ]
+    },
+    {
+      "id": "B18", "seccion": "decidir", "grupo": "capacidad",
+      "titulo": "El aviso de caída: el plan gratis de UptimeRobot revisa cada 5 minutos y el criterio pide 3",
+      "corto": "UptimeRobot cada 5 min",
+      "cuando": "Antes de la prueba final de T-4.2",
+      "escena": {
+        "titulo": "Sábado 14:00: la API de producción deja de responder",
+        "pasos": [
+          {"a": "carta", "como": "14:00", "t": "La API se cae.", "tipo": "alerta"},
+          {
+            "a": "carta",
+            "como": "UptimeRobot gratis",
+            "t": "Pregunta por /health cada 5 minutos: en el peor caso se entera casi 5 minutos después.",
+            "tipo": "alerta"
+          },
+          {
+            "a": "calvin",
+            "como": "Tú",
+            "t": "La app de UptimeRobot te avisa en el teléfono. El criterio de T-4.2 dice «el aviso en ≤ 3 min»: con el plan gratis no se cumple.",
+            "tipo": "alerta"
+          },
+          {
+            "a": "calvin",
+            "como": "Con el plan de pago más barato (Solo)",
+            "t": "Pregunta cada minuto y el aviso llega en 1 o 2 minutos.",
+            "tipo": "ok"
+          }
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "barras",
+          "titulo": "Cada cuánto pregunta UptimeRobot, según el plan (minutos)",
+          "fuente": "uptimerobot.com/pricing y uptimerobot.com, consultados el 19 de diciembre de 2026 (los precios exactos, por confirmar en la página en vivo)",
+          "barras": [
+            {"t": "Gratis (50 monitores)", "v": 5},
+            {"t": "Solo, ≈ 9 USD al mes con pago anual", "v": 1},
+            {"t": "Criterio de T-4.2", "v": 3}
+          ]
+        }
+      ],
+      "problema": [
+        "El «Verificar» de T-4.2 pide apagar la API y recibir el aviso en el teléfono en 3 minutos o menos (04 §8).",
+        "Según la página de precios de UptimeRobot (consultada el 19 de diciembre de 2026), el plan gratis revisa cada 5 minutos y el más barato de pago, Solo, cada minuto.",
+        "Supuesto: en el piloto, con un restaurante, 5 minutos de retraso en el aviso no cambian lo que pasa en la mesa: el mesero ve la pantalla sin respuesta antes que nadie. Cuando haya restaurantes que pagan, sí importa."
+      ],
+      "relacion": ["P8"],
+      "fuente": "docs/plan/04_Fases_y_Tareas.md §8 (T-4.2, «Verificar»); https://uptimerobot.com/pricing/ (19 de diciembre de 2026)",
+      "opciones": [
+        {
+          "t": "Plan gratis en el piloto y el criterio pasa a «≤ 6 min»; pagar Solo cuando haya restaurantes que pagan",
+          "rec": true,
+          "efectos": [
+            "Sin gasto ahora; la maestra corrige el «Verificar» de T-4.2 y la prueba final mide el aviso real.",
+            "Una caída se sabe hasta 5 o 6 minutos después."
+          ]
+        },
+        {
+          "t": "Pagar Solo desde ya y dejar el criterio en 3 min",
+          "efectos": [
+            "≈ 9 USD al mes con pago anual (por confirmar en la página en vivo), con tu tarjeta.",
+            "El aviso llega en 1 o 2 minutos desde el piloto."
+          ]
+        },
+        {"t": "Otra (escríbela)", "otra": true}
+      ]
     }
   ],
   "pasos": [
@@ -1106,14 +1248,15 @@
     {
       "id": "P8",
       "titulo": "Las cuentas de T-4.2: errores, caídas y el correo de las comandas sin atender",
-      "cuando": "Mientras corre T-4.2 (lanzada el 19 de diciembre de 2026); su prueba final espera a estas cuentas",
+      "cuando": "Ya: T-4.2 quedó construida el 19 de diciembre de 2026 y está apagada hasta que pongas estas cuentas; su prueba final espera a ellas",
       "por_que": "T-4.2 (observabilidad, 04 §8) necesita tres servicios gratuitos que se abren con tu cuenta: Sentry para los errores de la API y de la PWA, UptimeRobot para enterarte en tu teléfono si la API se cae, y Resend para el correo de las comandas sin atender más de 10 minutos (G1), que 02 §3 ya eligió. La hija escribe el código; las cuentas y sus llaves son tuyas.",
       "pasos": [
-        "H3 ya está contestada (19 de diciembre de 2026): Sentry se enciende, y T-4.2 ya corre. El código queda apagado mientras no estén las llaves; sólo la prueba final espera a tus cuentas.",
-        "Sentry: crea una organización con dos proyectos, uno de Python para la API y otro de navegador para la PWA. En los ajustes de privacidad de cada proyecto, activa la opción que impide guardar direcciones IP (la hija te dirá cómo se llama ese día en el panel). El DSN de cada proyecto no es secreto: se lo pasas a la hija por el chat y ella dice en qué variable de Railway va.",
-        "UptimeRobot: un monitor HTTP sobre https://staging.carta.cooking/health y otro sobre /health de producción, con el aviso a la app de tu teléfono y el intervalo más corto que deje el plan gratis. Anota ese intervalo en el chat: si pasa de 3 minutos, el criterio de T-4.2 («el aviso en ≤ 3 min») no se cumple con el plan gratis y lo decidimos con una tarjeta.",
-        "Resend: crea la cuenta, agrega el dominio carta.cooking y pon en Cloudflare (DNS) los registros que te pida para verificarlo. Crea una llave de API sólo para enviar y guárdala tú en Railway como variable sellada del servicio api de staging, con el nombre que diga la hija. Nunca la pegues en el chat ni en el repositorio.",
-        "Avísale a la maestra en el chat cuando estén, con los dos DSN de Sentry y el intervalo de UptimeRobot: ella se los pasa a la hija de T-4.2."
+        "Sigue la sección L de deploy/railway/README.md, que la hija de T-4.2 dejó paso a paso y en PowerShell: ahí dice qué cuenta abrir, qué variable crear en Railway y cómo comprobar cada una.",
+        "Sentry: una organización con dos proyectos, uno de Python para la API y otro de navegador para la PWA, con la opción que impide guardar direcciones IP. En el de la PWA, «Allowed Domains» y un límite de eventos por llave, porque su DSN viaja en la página. Los dos DSN los pones tú en Railway (SENTRY_DSN y VITE_SENTRY_DSN): no hace falta pasarlos por el chat ni entran al repositorio.",
+        "UptimeRobot: un monitor sobre /health de staging y otro sobre el de producción, con el aviso a la app de tu teléfono. El plan gratis revisa cada 5 minutos según su página de precios: qué hacer con eso es la tarjeta B18.",
+        "Resend: la cuenta, el dominio carta.cooking verificado con los registros DNS que pida en Cloudflare, y una llave sólo para enviar que guardas tú en Railway como variable sellada (RESEND_API_KEY). Nunca en el chat ni en el repositorio. A quién llega el correo de las comandas sin atender es la tarjeta B17.",
+        "La prueba final (sección L, punto 4): el error forzado en Sentry, el correo de G1 y la lectura de /metrics cuando quieras. El paso que apaga staging para ver el aviso de UptimeRobot, desde el lunes 21 y avisándole antes a la maestra.",
+        "Avísale a la maestra en el chat cuando estén: ella marca la prueba final en el plan."
       ]
     },
     {
