@@ -120,6 +120,7 @@ La ley define **transferencia** como la comunicación de datos a una persona dis
 | Cloudflare R2 (archivos y respaldos cifrados) | Fotos, PDF de cartas, respaldos cifrados | Almacenamiento | **[por confirmar]** |
 | Firebase / Google | Correo y credenciales del operador | Inicio de sesión del operador | EE. UU. y otros [por confirmar] |
 | Anthropic (API de Claude) | **PDF de la carta del restaurante** | Convertirlo en borrador de menú, que el operador revisa; **no se envían datos del comensal** | EE. UU. [por confirmar] |
+| Sentry (reporte de errores) | **[Lo escribe T-4.2: qué datos lleva cada reporte de error, sin IP ni datos personales]** | Encontrar y corregir fallas | **[por confirmar]** |
 | El restaurante donde estás | Tu apodo, tu orden, tus notas y tu propina declarada | Que te atiendan | México |
 
 No vendemos ni compartimos datos con fines publicitarios.

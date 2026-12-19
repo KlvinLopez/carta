@@ -205,7 +205,7 @@ Nombre, `slug`, dirección, teléfono, correo del negocio, logo, tema, horario y
 |---|---|---|
 | H1 | Región y país de los servidores de Railway y del bucket de R2 | Panel de Railway y de Cloudflare (Calvin) |
 | H2 | Retención real de los registros de Railway y de los registros con IP de Cloudflare (¿30 días?) | Documentación del plan contratado y el panel; anotar plan y fecha |
-| H3 | Sentry: **no hay `sentry_sdk.init` en `app/`** y `deploy/railway/README.md` dice que `SENTRY_DSN` «no se crea todavía». Falta confirmar que sigue sin activarse y, si se activa, qué envía | `scripts/railway.py` (variables no secretas) y `deploy/railway/README.md` |
+| H3 | Sentry: **contestado por Calvin el 19 de diciembre de 2026: se enciende**, en la API y en la PWA, con T-4.2. Falta escribir qué envía exactamente, y eso lo hace T-4.2 al implementarlo (en esta tabla, en §8 y en el aviso, §5) | Código de T-4.2 y `deploy/railway/README.md` |
 | H4 | Si Anthropic retiene el PDF y por cuánto tiempo, según el contrato de API vigente | Términos de la API y del acuerdo de datos de Anthropic (fuente primaria y fecha) |
 | H5 | ~~Si el correo del operador se copia fuera de Firebase~~ **Cerrado:** el servidor no lo guarda (`app/core/firebase.py`); sigue pasando por el navegador (§4.3 bis) | — |
 | H6 | Retención de `llamada_mesero` y de `marca_ciclo` | Decisión de Calvin; hoy 03 §7 no las lista |
