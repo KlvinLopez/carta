@@ -45,6 +45,8 @@ const CON_MENSAJE_DEL_SERVIDOR = new Set([
   'MESA_CERRANDO_CUENTA',
   'SESION_LLENA',
   'SOLICITUD_VENCIDA',
+  // «Dar entrada» con la cuenta cerrada o pagada (AC-42.18): el servidor dice qué cerrar primero.
+  'CERRAR_PRIMERO',
 ]);
 
 export type FalloDeAccion =

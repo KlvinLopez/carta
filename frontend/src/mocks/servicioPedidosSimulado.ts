@@ -47,7 +47,8 @@ const ACCIONES: [RegExp, string, (m: RegExpMatchArray, cuerpo: Record<string, un
   [/^\/mesas\/([^/]+)\/cuentas\/cerrar$/, 'cerrarCuentasMesa', (m, c) => [m[1], c.sesion_id]],
   [/^\/mesas\/([^/]+)\/limpia$/, 'mesaLimpia', (m, c) => [m[1], c.sesion_id]],
   [/^\/mesas\/([^/]+)\/reabrir$/, 'reabrirMesa', (m, c) => [m[1], c.sesion_id]],
-  [/^\/mesas\/([^/]+)\/liberar$/, 'liberar', (m, c) => [m[1], c.sesion_id, c.con_cargos]],
+  [/^\/mesas\/([^/]+)\/liberar$/, 'liberar', (m, c) => [m[1], c.sesion_id, c.con_cargos, c.motivo]],
+  [/^\/mesas\/([^/]+)\/dar-entrada$/, 'darEntrada', (m, c) => [m[1], c.sesion_id ?? null, c.cupo]],
   [/^\/mesas\/([^/]+)\/todo-bien$/, 'todoBien', (m, c) => [m[1], c.sesion_id]],
   [/^\/mesas\/([^/]+)\/mandar-ronda$/, 'mandarRonda', (m, c) => [m[1], c.sesion_id]],
   [/^\/mesas\/([^/]+)\/entrada$/, 'cambiarEntrada', (m, c) => [m[1], c.sesion_id, c.cerrada]],
@@ -62,7 +63,7 @@ const ACCIONES: [RegExp, string, (m: RegExpMatchArray, cuerpo: Record<string, un
   [/^\/items\/([^/]+)\/cancelar$/, 'cancelarItem', (m, c) => [m[1], c.sesion_id]],
 ];
 
-const ESQUEMA_DE: Record<string, string> = { atenderComanda: 'ComandaOp', servirComanda: 'ComandaOp', atenderLlamada: 'LlamadaOp' };
+const ESQUEMA_DE: Record<string, string> = { atenderComanda: 'ComandaOp', servirComanda: 'ComandaOp', atenderLlamada: 'LlamadaOp', darEntrada: 'LlaveDada' };
 
 /**
  * `/api/v1/admin/restaurantes/{rid}/...` de los pedidos en vivo (T-3.7) sobre el servidor simulado del personal: la
@@ -119,11 +120,13 @@ export function crearFetchPedidos(op: OpSimulado, opciones: OpcionesPedidosSimul
       }
       if (metodo === 'POST' && resto.startsWith('/pedidos/')) {
         const accion = resto.slice('/pedidos'.length);
+        const regresar = accion.match(/^\/mesas\/([^/]+)\/regresar$/);
+        if (regresar) return json(200, comprobar('MesaDetalleOp', op.regresar(regresar[1]!)));
         for (const [patron, nombre, argumentos] of ACCIONES) {
           const a = accion.match(patron);
           if (!a) continue;
           const hacer = (op.servicio as unknown as Record<string, (...x: unknown[]) => Promise<unknown>>)[nombre]!;
-          return json(200, comprobar(ESQUEMA_DE[nombre] ?? 'MesaDetalleOp', await hacer(...argumentos(a, cuerpo))));
+          return json(nombre === 'darEntrada' ? 201 : 200, comprobar(ESQUEMA_DE[nombre] ?? 'MesaDetalleOp', await hacer(...argumentos(a, cuerpo))));
         }
       }
       return noEncontrado();

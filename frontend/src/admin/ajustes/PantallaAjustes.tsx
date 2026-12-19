@@ -10,6 +10,7 @@ import { CopiarEnlace } from '../gestion/CopiarEnlace';
 import c from '../gestion/Gestion.module.css';
 import { EditorHorario } from './Horario';
 import { LimiteGestion } from '../gestion/LimiteGestion';
+import { VarianteEntrada } from './VarianteEntrada';
 import { errorDeCampo, largoEnPuntos, mensajeDe } from '../gestion/mensajes';
 import {
   crearServicioAjustes,
@@ -182,6 +183,8 @@ export function PantallaAjustesConServicio({
       </form>
 
       <EditorHorario servicio={servicio} restaurante={restaurante} alGuardar={alGuardar} />
+
+      <VarianteEntrada servicio={servicio} restaurante={restaurante} alGuardar={alGuardar} />
 
       <Enlaces restaurante={restaurante} />
 
