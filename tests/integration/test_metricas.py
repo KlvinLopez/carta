@@ -6,6 +6,7 @@ recorrido de `test_aislamiento.py`): su protección es un token y se prueba aqu�
 from __future__ import annotations
 
 import json
+import logging
 import secrets
 from collections.abc import Iterator
 
@@ -15,6 +16,7 @@ from pydantic import SecretStr
 
 from app.core.config import settings
 from app.core.metricas import metricas
+from app.db.models import Mesa, Restaurante
 from app.main import app
 
 TOKEN = secrets.token_hex(32)
@@ -137,3 +139,61 @@ async def test_las_rutas_de_op_y_admin_tambien_salen_con_su_plantilla_completa(
     assert "/api/v1/admin/restaurantes/{rid}/mesas" in rutas
     assert "/api/v1/op/mesas" in rutas
     assert not any("4d8ac1f0" in r for r in rutas)
+
+
+# ---------------------------------------------------------------------------------------------
+# `restaurante_id` en la línea de acceso: lo anota la dependencia que lo saca del token (regla 5)
+
+
+def _lineas_con_restaurante(caplog: pytest.LogCaptureFixture) -> list[str]:
+    return [
+        r.restaurante_id
+        for r in caplog.records
+        if r.name == "carta.peticion" and getattr(r, "restaurante_id", None)
+    ]
+
+
+async def test_la_linea_de_acceso_del_comensal_lleva_el_restaurante_del_token(
+    cliente: AsyncClient,
+    mesa: Mesa,
+    restaurante: Restaurante,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    from tests.invitado_pruebas import entrar, estado
+
+    _, token = await entrar(cliente, mesa.codigo_publico)
+    assert token is not None
+    caplog.clear()
+    with caplog.at_level(logging.INFO, logger="carta.peticion"):
+        respuesta = await estado(cliente, token)
+    assert respuesta.status_code == 200
+    assert _lineas_con_restaurante(caplog) == [str(restaurante.id)]
+
+
+async def test_la_linea_de_acceso_del_panel_lleva_el_restaurante_de_la_ruta_ya_comprobado(
+    cliente: AsyncClient,
+    restaurante: Restaurante,
+    cabecera_operador: dict[str, str],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    with caplog.at_level(logging.INFO, logger="carta.peticion"):
+        respuesta = await cliente.get(
+            f"/api/v1/admin/restaurantes/{restaurante.id}/mesas", headers=cabecera_operador
+        )
+    assert respuesta.status_code == 200
+    assert _lineas_con_restaurante(caplog) == [str(restaurante.id)]
+
+
+async def test_un_restaurante_ajeno_no_deja_etiqueta(
+    cliente: AsyncClient,
+    cabecera_operador: dict[str, str],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """El id de la ruta sólo se anota después de comprobar que es del operador (404 si no)."""
+    with caplog.at_level(logging.INFO, logger="carta.peticion"):
+        respuesta = await cliente.get(
+            "/api/v1/admin/restaurantes/4d8ac1f0-0000-4000-8000-000000000001/mesas",
+            headers=cabecera_operador,
+        )
+    assert respuesta.status_code == 404
+    assert _lineas_con_restaurante(caplog) == []
