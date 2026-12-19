@@ -144,6 +144,10 @@ def test_la_carga_de_referencia_es_valida() -> None:
     "cambios",
     [
         {"aud": "carta:personal"},
+        # Las audiencias de las cookies que retiró T-4.26 (la solicitud y la espera de la mesa
+        # por limpiar): un token viejo de ésas, firmado con la misma llave, no es un pase.
+        {"aud": "carta:solicitud"},
+        {"aud": "carta:espera"},
         {"aud": None},
         {"iss": "otro"},
         {"sub": None},

@@ -118,7 +118,7 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
   else if (slugGuardado !== null) copiaActiva.current = slugGuardado;
   else if (vista.fase === 'error') copiaActiva.current = null;
   const slugCopia = copiaActiva.current;
-  // Sin mesa pero con menú a la vista: la solicitud en espera, el restaurante cerrado, la mesa ocupada (F3-4, AC-38.2).
+  // Sin mesa pero con menú a la vista: la mesa que se escaneó (AC-42.1) o un rechazo que deja verlo (cerrando su cuenta, llena).
   const slugSinMesa = slugDeConsulta(entrada) ?? slugCopia;
   const menu = useControladorMenu({
     slug: vista.fase === 'lista' ? vista.sesion.restaurante.slug : slugSinMesa,

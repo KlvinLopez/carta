@@ -64,15 +64,13 @@ PasoCiclo = Literal[
     "entrada_cerrada",
     "entrada_abierta",
     "todo_bien",
+    # Del historial de antes de T-4.26, que retiró las solicitudes de entrada (Spec 004, A14):
+    # ya nadie las escribe, pero el historial de una mesa vieja todavía puede traerlas.
     "solicitud_aprobada",
     "solicitud_rechazada",
 ]
 EstadoPartida = Literal["vigente", "cancelado_personal"]
 OrigenPartida = Literal["comensal", "personal"]
-MotivoSolicitud = Literal["entrada_cerrada", "rojo", "fuera_de_horario", "muchas_entradas"]
-EstadoSolicitud = Literal["pendiente", "aprobada", "rechazada", "vencida"]
-# Lista cerrada a la vez que `models.CIERRES_SOLICITUD` (`tests/unit/test_cierre_solicitud.py`).
-CierreSolicitud = Literal["mesa_liberada"]
 
 
 class Autor(Esquema):
@@ -174,38 +172,3 @@ class MarcaTiempo(Esquema):
     autor: Autor
     miembro_id: UUID | None = Field(default=None, description="Cuenta a la que se refiere.")
     comanda_id: UUID | None = None
-
-
-class SolicitudEstado(Esquema):
-    """`GET /p/solicitud`: la pantalla de espera de quien pidió entrar (T-3.10, F3-4). Con
-    `aprobada`, la misma respuesta emite la cookie de invitado."""
-
-    estado: EstadoSolicitud
-    motivo: MotivoSolicitud
-    cierre: CierreSolicitud | None = Field(
-        default=None,
-        description=(
-            "Con `estado = vencida`: por qué terminó antes de su plazo. `mesa_liberada`: el "
-            "personal cerró la sesión para la que se pidió y la mesa quedó libre; se entra con "
-            "un escaneo normal (AC-33.11)."
-        ),
-    )
-    alias: str = Field(examples=["Luis"])
-    mesa_numero: int = Field(examples=[7])
-    restaurante_nombre: str = Field(examples=["La Ceiba"])
-    restaurante_slug: str = Field(
-        examples=["la-ceiba"], description="El menú en consulta mientras espera (F3-4)."
-    )
-    vence_en: datetime
-
-
-class SolicitudOp(Esquema):
-    """Una solicitud de entrada vista por el personal (AC-33.8)."""
-
-    id: UUID
-    mesa_id: UUID
-    mesa_numero: int = Field(examples=[7])
-    alias: str = Field(examples=["Luis"])
-    motivo: MotivoSolicitud
-    creada_en: datetime
-    vence_en: datetime

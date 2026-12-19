@@ -63,7 +63,7 @@ Fuentes y fecha de consulta: sección «Fuentes» al final.
 | Propina declarada | Un monto que tú eliges al cerrar tu cuenta. Carta **no cobra ni custodia** la propina. |
 | Huellas de uso | Eventos de uso del menú (escaneo, vista de menú o de platillo, que buscaste o filtraste, **sin lo que escribiste ni los filtros**); un código derivado de tu IP con una sal que cambia cada día (no es tu IP); la familia de tu navegador (por ejemplo «ios-safari»). |
 | Registros técnicos | Tu IP y la ruta pedida aparecen en los registros del borde (Cloudflare) por un periodo de **[30 días — por confirmar, hueco H2 del inventario]**. |
-| Cookies del propio sitio | Una cookie de sesión (24 h sin usarse), y otras para esperar o entrar a la mesa. No se usan cookies de publicidad. Ver sección 8. |
+| Cookies del propio sitio | Una cookie de sesión (24 h sin usarse). No se usan cookies de publicidad. Ver sección 8. |
 
 **Datos que no tratamos:** nombre real, correo, teléfono, cuenta, perfil, historial entre visitas, ubicación, datos de pago, edad, ni tus filtros de alérgenos (se guardan **sólo en tu teléfono**).
 
@@ -141,7 +141,7 @@ Comunicación cifrada (HTTPS), cookies `HttpOnly` y `Secure`, PIN guardado como 
 
 ## 8. Cookies y tecnologías similares
 
-Sólo cookies del propio sitio, necesarias para el funcionamiento: `carta_invitado` (identifica tu lugar en la mesa; 24 h sin usarse), `carta_solicitud` y `carta_espera` (esperar a entrar a la mesa); y, sólo para el personal y los operadores, `carta_personal`, `carta_aparato`, `carta_aparato_codigo` y `carta_linea_panel`. El teléfono guarda además preferencias locales (filtros, propina por defecto, borrador de orden) y una copia del menú para verlo sin red. La duración, la ruta y el `SameSite` de cada una están en [`inventario-de-datos.md` §3.3](inventario-de-datos.md). Todas son `HttpOnly` y `Secure`. **No hay cookies de publicidad, de analítica de terceros ni píxeles.** **[Pregunta 7: si un aviso de cookies hace falta.]**
+Sólo cookies del propio sitio, necesarias para el funcionamiento: `carta_invitado` (identifica tu lugar en la mesa; 24 h sin usarse); y, sólo para el personal y los operadores, `carta_personal`, `carta_aparato`, `carta_aparato_codigo` y `carta_linea_panel`. El teléfono guarda además preferencias locales (filtros, propina por defecto, borrador de orden) y una copia del menú para verlo sin red. La duración, la ruta y el `SameSite` de cada una están en [`inventario-de-datos.md` §3.3](inventario-de-datos.md). Todas son `HttpOnly` y `Secure`. **No hay cookies de publicidad, de analítica de terceros ni píxeles.** **[Pregunta 7: si un aviso de cookies hace falta.]**
 
 ## 9. Derechos ARCO y revocación (art. 15, fr. V; arts. 21 a 34)
 

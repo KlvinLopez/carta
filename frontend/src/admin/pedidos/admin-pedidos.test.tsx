@@ -477,8 +477,6 @@ describe('el servicio del panel', () => {
     await s.todoBien('m1', 's1');
     await s.mandarRonda('m1', 's1');
     await s.cambiarEntrada('m1', 's1', true);
-    await s.aprobar('q1');
-    await s.rechazar('q1');
     await s.cerrarCuenta('i1', 's1');
     await s.reabrirCuenta('i1', 's1');
     await s.validarPago('i1', 's1');
@@ -497,8 +495,6 @@ describe('el servicio del panel', () => {
       ['POST', `${P}/mesas/m1/todo-bien`, { sesion_id: 's1' }],
       ['POST', `${P}/mesas/m1/mandar-ronda`, { sesion_id: 's1' }],
       ['POST', `${P}/mesas/m1/entrada`, { sesion_id: 's1', cerrada: true }],
-      ['POST', `${P}/solicitudes/q1/aprobar`, undefined],
-      ['POST', `${P}/solicitudes/q1/rechazar`, undefined],
       ['POST', `${P}/miembros/i1/cuenta/cerrar`, { sesion_id: 's1' }],
       ['POST', `${P}/miembros/i1/cuenta/reabrir`, { sesion_id: 's1' }],
       ['POST', `${P}/miembros/i1/pago/validar`, { sesion_id: 's1' }],
@@ -507,6 +503,8 @@ describe('el servicio del panel', () => {
       ['POST', `${P}/miembros/i1/pasar-cuenta`, { sesion_id: 's1', destino_miembro_id: 'i2' }],
       ['POST', `${P}/items/t1/cancelar`, { sesion_id: 's1' }],
     ]);
+    // Las solicitudes de entrada salieron con T-4.26 (Spec 004, A14): el panel tampoco las aprueba ni las rechaza.
+    expect(Object.keys(s).filter((m) => /solicitud|aprobar|rechazar/i.test(m))).toEqual([]);
   });
 
   it('el simulado valida con Ajv: una respuesta fuera del contrato hace fallar la prueba', async () => {

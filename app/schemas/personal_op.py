@@ -18,12 +18,7 @@ from uuid import UUID
 from pydantic import Field, StrictBool, StringConstraints
 from pydantic.json_schema import JsonDict
 
-from app.schemas.ciclo import (
-    CuentaComensal,
-    EstadoMesa,
-    MarcaTiempo,
-    SolicitudOp,
-)
+from app.schemas.ciclo import CuentaComensal, EstadoMesa, MarcaTiempo
 from app.schemas.comun import Entrada, Esquema, Precio
 from app.schemas.orden import EstadoComanda
 from app.schemas.sesion import ColorAvatar
@@ -39,6 +34,8 @@ Permiso = Literal[
     "cancelar_item",
     "pasar_cuenta",
     "quitar_comensal",
+    # Sin uso desde T-4.26 (se retiraron las solicitudes de entrada, Spec 004): la tabla lo sigue
+    # sembrando (migraciones sólo de expansión) y el dueño lo tiene, como `editar_orden`.
     "resolver_solicitud",
     "cambiar_entrada",
     "liberar_con_cargos",
@@ -160,17 +157,6 @@ class ComandaResumenOp(Esquema):
     creada_en: datetime
 
 
-class AvisoPorLimpiarOp(Esquema):
-    """Alguien escaneó la mesa `pagada` que nadie marcó limpia y espera para sentarse
-    (AC-29.13, T-3.25): «Mesa 7: alguien quiere sentarse. Márcala limpia». Es una llamada con
-    `motivo = mesa_por_limpiar` (también sale en `GET /op/comandas` y cuenta en
-    `llamadas_pendientes`); se quita con «mesa limpia» o al atenderla
-    (`POST /op/llamadas/{llamada_id}/atender`)."""
-
-    llamada_id: UUID
-    creada_en: datetime
-
-
 class MesaOp(Esquema):
     """Una mesa en la lista del personal. `sesion_id` es la sesión viva (la que se manda al
     actuar); `null` con la mesa libre."""
@@ -187,7 +173,6 @@ class MesaOp(Esquema):
     comensales: int = Field(ge=0, default=0)
     listos: int = Field(ge=0, default=0)
     entrada_cerrada: bool = False
-    solicitudes_pendientes: int = Field(ge=0, default=0)
     avisos_pagado: int = Field(ge=0, default=0, description="Cuentas con «ya pagué».")
     llamadas_pendientes: int = Field(ge=0, default=0)
     ultima_comanda: ComandaResumenOp | None = None
@@ -196,10 +181,6 @@ class MesaOp(Esquema):
         description="Algún comensal en la mesa tiene platillos sin confirmar en una ronda nueva "
         "(quien sólo mira el menú no cuenta: no se puede saber). Decisión de Calvin del 13 de "
         "diciembre (T-3.11).",
-    )
-    aviso_por_limpiar: AvisoPorLimpiarOp | None = Field(
-        default=None,
-        description="Alguien espera para sentarse en esta mesa pagada (AC-29.13); `null` si no.",
     )
     llave_en_curso: LlaveEnCursoOp | None = Field(
         default=None,
@@ -293,10 +274,10 @@ class LlamadaOp(Esquema):
     id: UUID
     mesa_id: UUID
     mesa_numero: int = Field(examples=[7])
-    motivo: Literal["atencion", "mesa_por_limpiar"] = Field(
+    motivo: Literal["atencion"] = Field(
         examples=["atencion"],
-        description="`mesa_por_limpiar`: el aviso de AC-29.13 (alguien quiere sentarse en una "
-        "mesa pagada que nadie marcó limpia, T-3.25).",
+        description="Siempre `atencion` (AC-12.3). El aviso de la mesa por limpiar "
+        "(`mesa_por_limpiar`, T-3.25) lo retiró T-4.26 (Spec 004): sus filas no se leen.",
     )
     creada_en: datetime
     atendida_en: datetime | None = None
@@ -349,7 +330,6 @@ class MesaDetalleOp(Esquema):
     miembros: list[MiembroOp]
     comandas: list[ComandaOp]
     llamadas: list[LlamadaOp]
-    solicitudes: list[SolicitudOp]
     historial: list[MarcaTiempo] = Field(description="Pasos del ciclo con hora y autor (US-35).")
 
 
@@ -391,7 +371,8 @@ class SobreSesion(Entrada):
 
 
 class EntradaMesa(SobreSesion):
-    """Cerrar o abrir la entrada de la mesa (AC-33.1, AC-33.5)."""
+    """Cerrar o abrir la entrada de la mesa (AC-33.1): cerrada, sólo la llave del personal mete
+    a alguien (lectura 8 de la Spec 004)."""
 
     cerrada: StrictBool
 

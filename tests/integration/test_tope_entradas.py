@@ -26,7 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from app.core.config import settings
 from app.core.errores import ErrorCarta
-from app.core.seguridad import COOKIE_INVITADO, COOKIE_SOLICITUD
+from app.core.seguridad import COOKIE_INVITADO
 from app.db.models import AjusteRestaurante, Mesa, Restaurante, SesionGrupal, SolicitudEntrada
 from app.services import entrada, tope_entradas
 from tests import borde
@@ -126,7 +126,7 @@ async def test_la_septima_persona_nueva_por_el_mismo_wifi_necesita_la_llave(
     await _llenar(cliente, mesa.codigo_publico, WIFI, 6)  # la sexta contada entra
     septima = await _entrar(cliente, mesa.codigo_publico, WIFI)
     _pide_por_tope(septima)
-    assert valor_de(septima, COOKIE_SOLICITUD) is None
+    assert valor_de(septima, "carta_solicitud") is None  # la cookie que retiró T-4.26
     assert (await sesion.scalars(select(SolicitudEntrada))).all() == []
     # Con la llave nadie queda fuera por el tope.
     con_llave = await _entrar(cliente, mesa.codigo_publico, WIFI, con_llave=True)
@@ -183,7 +183,7 @@ async def test_la_ventana_es_deslizante(
     cliente: AsyncClient, mesa: Mesa, via_borde: None, comoda: None, reloj: Reloj
 ) -> None:
     """Tres personas en t y tres en t + 300 s: en t + 600 s las tres primeras ya no cuentan y
-    caben tres más; la que sigue a esas tres deja solicitud (las de t + 300 aún cuentan)."""
+    caben tres más; la que sigue a esas tres necesita la llave (las de t + 300 aún cuentan)."""
     await _llenar(cliente, mesa.codigo_publico, WIFI, 3)  # anfitrión y tres contadas en t
     reloj.ahora += 300
     for _ in range(3):

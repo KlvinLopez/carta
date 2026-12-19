@@ -36,13 +36,11 @@ from app.db.models import (
     MiembroSesion,
     Restaurante,
     SesionGrupal,
-    SolicitudEntrada,
     Usuario,
 )
 from app.services import comanda as servicio_comanda
 from tests.auth_pruebas import cabecera_de
 from tests.conftest import Fabrica
-from tests.fabricas import crear_solicitud
 from tests.integration.test_auth_admin import rutas_api
 from tests.invitado_pruebas import P, con_token
 from tests.op_mesa_pruebas import Ceiba, ceiba
@@ -246,36 +244,11 @@ async def _entrada(d: Dueno) -> None:
     await _marca_del_dueno(d, token, "entrada_cerrada")
 
 
-async def _solicitud(d: Dueno) -> tuple[str, UUID]:
-    """Desde T-4.22 `entrar` ya no crea solicitudes (A14): la crea la fábrica, como la dejaba
-    un escaneo con la entrada cerrada (lo que sigue vivo hasta T-4.26)."""
+async def _con_la_entrada_cerrada(d: Dueno) -> str:
+    """Un comensal en la mesa 7 con la entrada cerrada por el dueño."""
     token = await d.ceiba.comensal()
     _ok(await d.en_mesa("entrada", token, cerrada=True))
-    solicitud = await crear_solicitud(
-        d.ceiba.sesion,
-        d.ceiba.mesa_id,
-        d.rid,
-        sesion_id=UUID(d.ceiba.sesion_id(token)),
-        alias="Mateo",
-    )
-    return token, solicitud.id
-
-
-async def _resolver(d: Dueno, accion: str, estado: str, paso: str) -> None:
-    token, sid = await _solicitud(d)
-    _ok(await d.accion(f"/solicitudes/{sid}/{accion}"))
-    fila = await d.ceiba.sesion.get(SolicitudEntrada, sid, populate_existing=True)
-    assert fila is not None
-    assert (fila.estado, fila.resuelta_por_usuario_id) == (estado, d.usuario_id)
-    await _marca_del_dueno(d, token, paso)
-
-
-async def _aprobar(d: Dueno) -> None:
-    await _resolver(d, "aprobar", "aprobada", "solicitud_aprobada")
-
-
-async def _rechazar(d: Dueno) -> None:
-    await _resolver(d, "rechazar", "rechazada", "solicitud_rechazada")
+    return token
 
 
 async def _cerrar_cuenta(d: Dueno) -> None:
@@ -404,8 +377,6 @@ ESCENARIOS: dict[str, Callable[[Dueno], Awaitable[None]]] = {
     "/mesas/{mesa_id}/todo-bien": _todo_bien,
     "/mesas/{mesa_id}/mandar-ronda": _mandar_ronda,
     "/mesas/{mesa_id}/entrada": _entrada,
-    "/solicitudes/{solicitud_id}/aprobar": _aprobar,
-    "/solicitudes/{solicitud_id}/rechazar": _rechazar,
     "/miembros/{miembro_id}/cuenta/cerrar": _cerrar_cuenta,
     "/miembros/{miembro_id}/cuenta/reabrir": _reabrir_cuenta,
     "/miembros/{miembro_id}/pago/validar": _validar_pago,
@@ -446,14 +417,14 @@ async def test_el_dueno_de_otro_restaurante_con_ids_reales_de_la_ceiba_recibe_40
     dueno: Dueno, fabrica_restaurante: Fabrica, fabrica_operador: Fabrica
 ) -> None:
     """La dueña de «Otra Fonda», con su token y **su** `rid`, y los ids reales de La Ceiba (mesa,
-    sesión, comanda, llamada, miembro, solicitud e ítem): el 404 de siempre en cada acción y en el
+    sesión, comanda, llamada, miembro e ítem): el 404 de siempre en cada acción y en el
     detalle, con la envoltura, y nada cambia en La Ceiba."""
     c = dueno.ceiba
     otro = await c.comensal()
     await c.ronda([otro])
     llamada = await c.cliente.post(f"{P}/llamar-mesero", headers=con_token(otro))
     assert llamada.status_code in {200, 201}
-    token, sid = await _solicitud(dueno)
+    token = await _con_la_entrada_cerrada(dueno)
     ids = {
         "mesa_id": str(c.mesa_id),
         "comanda_id": str((await _comanda_de(dueno)).id),
@@ -463,7 +434,6 @@ async def test_el_dueno_de_otro_restaurante_con_ids_reales_de_la_ceiba_recibe_40
             )
         ),
         "miembro_id": c.miembro(otro),
-        "solicitud_id": str(sid),
         "item_id": str((await c.items_de(otro))[0].id),
     }
     sesion_id = c.sesion_id(token)
@@ -473,12 +443,12 @@ async def test_el_dueno_de_otro_restaurante_con_ids_reales_de_la_ceiba_recibe_40
     antes = await c.sesion.scalar(text("SELECT count(*) FROM marca_ciclo"))
     for ruta in sorted(ESCENARIOS):
         url = base + "/pedidos" + re.sub(r"\{(\w+)\}", lambda m: ids[m.group(1)], ruta)
-        cuerpo: dict[str, Any] | None = None if "solicitudes" in ruta else {"sesion_id": sesion_id}
-        if cuerpo is not None and ruta.endswith("/entrada"):
+        cuerpo: dict[str, Any] = {"sesion_id": sesion_id}
+        if ruta.endswith("/entrada"):
             cuerpo["cerrada"] = False
-        if cuerpo is not None and ruta.endswith("/liberar"):
+        if ruta.endswith("/liberar"):
             cuerpo["con_cargos"] = True
-        if cuerpo is not None and ruta.endswith("/pasar-cuenta"):
+        if ruta.endswith("/pasar-cuenta"):
             cuerpo["destino_miembro_id"] = c.miembro(token)
         respuesta = await c.cliente.post(url, headers=intrusa.cabecera, json=cuerpo)
         assert respuesta.status_code == 404, (ruta, respuesta.text)
@@ -490,8 +460,6 @@ async def test_el_dueno_de_otro_restaurante_con_ids_reales_de_la_ceiba_recibe_40
     assert detalle.status_code == 404
     assert await c.sesion.scalar(text("SELECT count(*) FROM marca_ciclo")) == antes
     assert (await _comanda_de(dueno)).estado.value == "abierta"
-    fila = await c.sesion.get(SolicitudEntrada, sid, populate_existing=True)
-    assert fila is not None and fila.estado == "pendiente"
     assert (await _grupal(dueno, token)).entrada_cerrada
 
 

@@ -14,7 +14,7 @@ export const restauranteSemilla: Restaurante = {
   tema: 'vino',
   activo: true,
   creado_en: '2026-11-01T12:00:00Z',
-  horario: { horario: null, zona_horaria: 'America/Mexico_City', fuera_de_horario: 'pedir_aprobacion' },
+  horario: { horario: null, zona_horaria: 'America/Mexico_City' },
   variante_entrada: 'segura',
 };
 
@@ -78,7 +78,6 @@ export function crearServicioAjustesSimulado(opciones: OpcionesAjustesSimulado =
           horario: {
             horario: 'horario' in horario ? (horario.horario ? { version: 1, dias: dias(horario.horario) } : null) : restaurante.horario.horario,
             zona_horaria: horario.zona_horaria ?? restaurante.horario.zona_horaria,
-            fuera_de_horario: horario.fuera_de_horario ?? restaurante.horario.fuera_de_horario,
           },
         };
       }

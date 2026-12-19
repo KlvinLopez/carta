@@ -1,5 +1,4 @@
-"""Credenciales de la API: el token del comensal (invitado, T-2.1), el de la solicitud de
-entrada (T-3.10) y el del personal (T-3.4).
+"""Credenciales de la API: el token del comensal (invitado, T-2.1) y el del personal (T-3.4).
 
 **Token de invitado** (ADR-003, 04_API_Spec §1.1, AC-01.2): JWT HS256 firmado con
 `SECRET_KEY` en la cookie `carta_invitado` (`HttpOnly; Secure; SameSite=Lax; Path=/api/v1/p`).
@@ -27,18 +26,10 @@ más: ninguna otra ruta lo acepta.
 - 401 `SIN_CREDENCIAL` sin cookie; 401 `TOKEN_EXPIRADO` vencido; 401 `TOKEN_INVALIDO`
   manipulado, mal formado o de otra audiencia. Los tres sin pistas en el cuerpo.
 
-**Token de la solicitud de entrada** (T-3.10, US-33, F3-4): quien pide entrar a una mesa no es
-miembro y puede no haber sesión. La cookie `carta_solicitud` lleva sólo el id de la solicitud y
-el de su mesa (sin alias), `aud = "carta:solicitud"`, y vence `MARGEN_SOLICITUD` después que la
-solicitud: una aprobación del último minuto todavía se recoge si el teléfono estaba bloqueado.
-Va en `Path=/api/v1/p`, no sólo en `/p/solicitud`: volver a escanear dentro de los 10 min
-recupera la misma solicitud (F3-4), y eso lo decide `POST /p/sesion/entrar` con la cookie.
-
-**Token de la espera de la mesa por limpiar** (T-3.25, AC-29.13–AC-29.15): quien escanea una
-mesa `pagada` sin ser miembro no deja nada en el servidor más que el aviso al personal (regla
-dura 10). La cookie `carta_espera` lleva sólo la mesa, la sesión pagada que espera y la hora en
-que empezó (`aud = "carta:espera"`): con ella, la pregunta de cada 5 s (`POST /p/sesion/entrar`
-otra vez) no repite el aviso y la espera de **cada teléfono** vence a su propio plazo.
+Desde T-4.26 no hay otras cookies del comensal: la de la solicitud de entrada (`carta_solicitud`,
+T-3.10) y la de la espera de la mesa por limpiar (`carta_espera`, T-3.25) se retiraron con lo
+que se encendía desde fuera (Spec 004, A14). Un navegador que todavía las mande no cambia nada:
+ninguna ruta las lee.
 
 `invitado_actual` sólo verifica la firma: **no consulta la base**, para que el sondeo de 3 s
 pueda responder 304 desde la memoria (02 §6). Lo que depende del estado (sesión cerrada →
@@ -66,9 +57,6 @@ COOKIE_INVITADO = "carta_invitado"
 RUTA_COOKIE_INVITADO = "/api/v1/p"
 AUDIENCIA_INVITADO = "carta:invitado"
 EMISOR = "carta"
-COOKIE_SOLICITUD = "carta_solicitud"
-AUDIENCIA_SOLICITUD = "carta:solicitud"
-MARGEN_SOLICITUD = timedelta(minutes=10)
 # Renovar el pase en cada petición pondría un `Set-Cookie` en cada sondeo; con 5 min el pase
 # caduca entre 24 h y 24 h 5 min después del último uso. [Supuesto: 5 min.]
 RENOVAR_PASE_TRAS = timedelta(minutes=5)
@@ -262,154 +250,6 @@ def invitado_opcional(request: Request) -> Invitado | None:
 
 
 # ---------------------------------------------------------------------------
-# Solicitud de entrada (T-3.10)
-# ---------------------------------------------------------------------------
-
-
-@dataclass(frozen=True)
-class PaseSolicitud:
-    """Lo que afirma la cookie `carta_solicitud`, ya verificado."""
-
-    solicitud_id: UUID
-    mesa_id: UUID
-
-
-def emitir_token_solicitud(
-    pase: PaseSolicitud, vence_en: datetime, *, ahora: datetime | None = None
-) -> str:
-    momento = ahora or _ahora()
-    carga: dict[str, Any] = {
-        "iss": EMISOR,
-        "aud": AUDIENCIA_SOLICITUD,
-        "sub": str(pase.solicitud_id),
-        "mid": str(pase.mesa_id),
-        "iat": int(momento.timestamp()),
-        "exp": int((vence_en + MARGEN_SOLICITUD).timestamp()),
-    }
-    return jwt.encode(carga, settings.SECRET_KEY, algorithm=settings.JWT_ALGORITMO)
-
-
-def pase_de_solicitud(request: Request) -> PaseSolicitud | None:
-    """El pase de la cookie `carta_solicitud`, o `None` si no hay o no vale (vencido,
-    manipulado o de otra audiencia): para quien la lee, las tres cosas son «no hay»."""
-    token = request.cookies.get(COOKIE_SOLICITUD)
-    if not token or len(token) > LARGO_MAXIMO_TOKEN:
-        return None
-    try:
-        carga = jwt.decode(
-            token,
-            settings.SECRET_KEY,
-            algorithms=[settings.JWT_ALGORITMO],
-            audience=AUDIENCIA_SOLICITUD,
-            issuer=EMISOR,
-            options={"require": ["exp", "iat", "iss", "aud", "sub", "mid"]},
-        )
-        return PaseSolicitud(UUID(str(carga["sub"])), UUID(str(carga["mid"])))
-    except (jwt.PyJWTError, ValueError, TypeError):
-        return None
-
-
-def poner_cookie_solicitud(
-    response: Response, token: str, vence_en: datetime, *, ahora: datetime | None = None
-) -> None:
-    restante = (vence_en + MARGEN_SOLICITUD) - (ahora or _ahora())
-    response.set_cookie(
-        COOKIE_SOLICITUD,
-        token,
-        max_age=max(int(restante.total_seconds()), 1),
-        path=RUTA_COOKIE_INVITADO,
-        secure=True,
-        httponly=True,
-        samesite="lax",
-    )
-
-
-# ---------------------------------------------------------------------------
-# Espera de la mesa por limpiar (T-3.25)
-# ---------------------------------------------------------------------------
-
-COOKIE_ESPERA = "carta_espera"
-AUDIENCIA_ESPERA = "carta:espera"
-
-
-@dataclass(frozen=True)
-class PaseEspera:
-    """Lo que afirma la cookie `carta_espera`, ya verificado: la mesa, la sesión `pagada` que
-    se espera y cuándo empezó la espera de este teléfono."""
-
-    mesa_id: UUID
-    sesion_id: UUID
-    desde: datetime
-
-
-def emitir_token_espera(pase: PaseEspera, vence_en: datetime) -> str:
-    carga: dict[str, Any] = {
-        "iss": EMISOR,
-        "aud": AUDIENCIA_ESPERA,
-        "sub": str(pase.sesion_id),
-        "mid": str(pase.mesa_id),
-        "iat": int(pase.desde.timestamp()),
-        "exp": int((vence_en + MARGEN_SOLICITUD).timestamp()),
-    }
-    return jwt.encode(carga, settings.SECRET_KEY, algorithm=settings.JWT_ALGORITMO)
-
-
-def pase_de_espera(request: Request) -> PaseEspera | None:
-    """El pase de la cookie `carta_espera`, o `None` si no hay o no vale (vencido, manipulado o
-    de otra audiencia)."""
-    token = request.cookies.get(COOKIE_ESPERA)
-    if not token or len(token) > LARGO_MAXIMO_TOKEN:
-        return None
-    try:
-        carga = jwt.decode(
-            token,
-            settings.SECRET_KEY,
-            algorithms=[settings.JWT_ALGORITMO],
-            audience=AUDIENCIA_ESPERA,
-            issuer=EMISOR,
-            options={"require": ["exp", "iat", "iss", "aud", "sub", "mid"]},
-        )
-        return PaseEspera(
-            UUID(str(carga["mid"])),
-            UUID(str(carga["sub"])),
-            datetime.fromtimestamp(int(carga["iat"]), UTC),
-        )
-    except (jwt.PyJWTError, ValueError, TypeError):
-        return None
-
-
-def cabecera_cookie_espera(token: str, vence_en: datetime, *, ahora: datetime | None = None) -> str:
-    """El valor de `Set-Cookie` de la espera, para la respuesta de error que la lleva (409
-    `MESA_POR_LIMPIAR`): la misma forma que las otras cookies del comensal."""
-    restante = (vence_en + MARGEN_SOLICITUD) - (ahora or _ahora())
-    respuesta = Response()
-    respuesta.set_cookie(
-        COOKIE_ESPERA,
-        token,
-        max_age=max(int(restante.total_seconds()), 1),
-        path=RUTA_COOKIE_INVITADO,
-        secure=True,
-        httponly=True,
-        samesite="lax",
-    )
-    return respuesta.headers["set-cookie"]
-
-
-def cabecera_borrar_cookie_espera() -> str:
-    """El `Set-Cookie` que borra la espera, para la respuesta de error que la termina (409
-    `ESPERA_VENCIDA`), con los mismos atributos y `Path`."""
-    respuesta = Response()
-    borrar_cookie_espera(respuesta)
-    return respuesta.headers["set-cookie"]
-
-
-def borrar_cookie_espera(response: Response) -> None:
-    response.delete_cookie(
-        COOKIE_ESPERA, path=RUTA_COOKIE_INVITADO, secure=True, httponly=True, samesite="lax"
-    )
-
-
-# ---------------------------------------------------------------------------
 # Personal (T-3.4, ADR-013, AC-26.3)
 # ---------------------------------------------------------------------------
 
@@ -468,8 +308,8 @@ def _personal_invalido() -> ErrorCarta:
 
 
 def verificar_token_personal(token: str) -> CredencialPersonal:
-    """La credencial del token, o `ErrorCarta` 401. Un token de invitado o de solicitud (otra
-    audiencia) no pasa, ni al revés."""
+    """La credencial del token, o `ErrorCarta` 401. Un token de invitado (otra audiencia) no
+    pasa, ni al revés."""
     if not token or len(token) > LARGO_MAXIMO_TOKEN:
         raise _personal_invalido()
     try:

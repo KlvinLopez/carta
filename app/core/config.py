@@ -180,7 +180,8 @@ class Settings(BaseSettings):
     # real en el piloto (base de staging tras T-4.7; 04 §11).
     MAX_RESTAURANTES_POR_CUENTA: int = Field(3, ge=1, le=50)
     # Tope de personas nuevas por red y mesa (T-4.13, AC-33.9). [supuesto] 6 personas nuevas por
-    # cubo de IP y mesa en 10 min; pasado, la siguiente deja una solicitud. **Por worker**: con
+    # cubo de IP y mesa en 10 min; pasado, la ventana de la variante cómoda se cierra y la
+    # siguiente necesita la llave (Spec 004, AC-42.13). **Por worker**: con
     # `WORKERS` = N el tope efectivo llega a N × 6; con los 2 de hoy, una sola red que reintenta
     # puede llenar una mesa de 12 (medido por la maestra el 17 de diciembre: 9 de 20 entraron
     # directo con 2 workers; decisión pendiente de Calvin, `app/services/tope_entradas.py`). Dato por

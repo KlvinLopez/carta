@@ -11,10 +11,8 @@ import type {
   MiembroDeSesion,
   MiembroRespuesta,
   RespuestaEstado,
-  RespuestaSolicitud,
   ServicioEntrada,
   SesionEstado,
-  SolicitudEstado,
 } from '../comensal/entrada/servicio';
 
 export const CODIGO_SEMILLA = 'Jx3k9QwLmN2pR7sT4vY8zA';
@@ -45,12 +43,6 @@ export interface OpcionesEntradaSimulado {
   restaurante?: { nombre: string; slug?: string; logo_url?: string | null };
   /** Comensales ya sentados antes de entrar. */
   ocupados?: number;
-  /** La mesa pide pasar por el personal desde el primer escaneo (T-3.15, F3-4): el motivo que dice el servidor. */
-  solicitud?: SolicitudEstado['motivo'];
-  /** T-3.26: la mesa está pagada y sin limpiar desde el primer escaneo (`entrar` da 409 `MESA_POR_LIMPIAR`). */
-  mesaPorLimpiar?: 'esperando' | 'vencida';
-  /** `preguntar_cada_s` que dice el 409 `MESA_POR_LIMPIAR` (5 por omisión; las pruebas de la cota mandan valores fuera de rango). */
-  preguntarCadaS?: number;
   /** T-4.16: `salir` es de **otra** mesa (la de antes de escanear ésta): responde 204 sin retirar a nadie de la simulada. */
   salirEsDeOtraMesa?: boolean;
   /** Falla siempre ese método. */
@@ -124,12 +116,7 @@ export function crearServicioEntradaSimulado(opciones: OpcionesEntradaSimulado =
   let yo: string | null = null; // la «cookie»: id del miembro, o null si no hay
   let cerrada = false;
   let version = 0;
-  /** T-3.15: la mesa pide pasar por el personal (`entrada_cerrada`, `rojo`, `fuera_de_horario`); `null` = entra directo. */
-  let exigeSolicitud: SolicitudEstado['motivo'] | null = opciones.solicitud ?? null;
-  let solicitudActual: SolicitudEstado | null = null;
   let retirado = false;
-  /** T-3.26: la mesa está pagada y nadie la marcó limpia; `vencida` = pasaron los 10 min de la espera. */
-  let porLimpiar: 'esperando' | 'vencida' | null = opciones.mesaPorLimpiar ?? null;
   let cargosPorPagar: string | null = null;
   const modoLlave = opciones.modo === 'llave';
   let llaveVigente: (LlaveSimulada & { usadas: number }) | null = null;
@@ -312,15 +299,6 @@ export function crearServicioEntradaSimulado(opciones: OpcionesEntradaSimulado =
         yo = null;
       }
       let actual = miembros.find((m) => m.id === yo);
-      if (!actual && porLimpiar === 'esperando') {
-        throw new ErrorApi(409, 'MESA_POR_LIMPIAR', 'Ya le avisamos a tu mesero.', { mesa_numero: opciones.numeroMesa ?? 7, restaurante: { nombre: restaurante.nombre, slug: restaurante.slug }, espera_vence_en: '2026-12-13T23:40:00Z', preguntar_cada_s: opciones.preguntarCadaS ?? 5 }, 'req-simulado', null);
-      }
-      if (!actual && porLimpiar === 'vencida') {
-        throw new ErrorApi(409, 'ESPERA_VENCIDA', 'Tu mesa todavía no está lista; habla con tu mesero.', { mesa_numero: opciones.numeroMesa ?? 7, restaurante: { nombre: restaurante.nombre, slug: restaurante.slug } }, 'req-simulado', null);
-      }
-      if (!actual && exigeSolicitud && solicitudActual?.estado !== 'aprobada') {
-        throw new ErrorApi(409, 'SOLICITUD_NECESARIA', 'Para entrar a esta mesa, escribe tu nombre y le avisamos a tu mesero.', { motivo: exigeSolicitud, restaurante: { nombre: restaurante.nombre, slug: restaurante.slug } }, 'req-simulado', null);
-      }
       if (!actual) {
         if (miembros.length >= MAX_MIEMBROS) throw errorSimulado(409, 'SESION_LLENA', 'La mesa está llena.');
         actual = sentar();
@@ -397,31 +375,6 @@ export function crearServicioEntradaSimulado(opciones: OpcionesEntradaSimulado =
       avisar();
       return resumenMiembro(m);
     },
-    async pedirEntrada(c, alias) {
-      await registrar('pedirEntrada', c, alias);
-      if (c !== codigo) throw errorSimulado(404, 'MESA_NO_ENCONTRADA', 'No encontramos esta mesa.');
-      if (!exigeSolicitud) {
-        const r = await servicio.entrar(c);
-        return { tipo: 'entro', respuesta: r };
-      }
-      solicitudActual = {
-        estado: 'pendiente',
-        motivo: exigeSolicitud,
-        alias,
-        mesa_numero: opciones.numeroMesa ?? 7,
-        restaurante_nombre: restaurante.nombre,
-        restaurante_slug: restaurante.slug,
-        vence_en: '2026-12-07T21:10:00Z',
-      };
-      return { tipo: 'solicitud', solicitud: structuredClone(solicitudActual) };
-    },
-    async solicitud(etag): Promise<RespuestaSolicitud> {
-      await registrar('solicitud', etag);
-      if (!solicitudActual) throw errorSimulado(404, 'SOLICITUD_NO_ENCONTRADA', 'No encontramos esta solicitud.');
-      const actual = `"sol-${solicitudActual.estado}${solicitudActual.cierre ? '-' + solicitudActual.cierre : ''}"`;
-      if (etag === actual) return { sinCambios: true };
-      return { sinCambios: false, solicitud: structuredClone(solicitudActual), etag: actual };
-    },
     async salir() {
       await registrar('salir');
       if (cerrada) throw errorSimulado(410, 'SESION_CERRADA', 'La mesa se cerró.');
@@ -441,7 +394,7 @@ export function crearServicioEntradaSimulado(opciones: OpcionesEntradaSimulado =
   return {
     servicio,
     llamadas,
-    /** La mesa se cierra (el personal la liberó o pasaron 3 h): `estado` da 410. */
+    /** La mesa se cierra (el personal la liberó o la marcó limpia): `estado` da 410. */
     cerrar() {
       cerrada = true;
       lineas.terminar('sesion_cerrada');
@@ -497,38 +450,6 @@ export function crearServicioEntradaSimulado(opciones: OpcionesEntradaSimulado =
         soltar();
         delete retenidas[metodo];
       };
-    },
-    /** La mesa pide pasar por el personal: `entrar` sin nombre da 409 `SOLICITUD_NECESARIA`; con nombre queda pendiente. */
-    exigirSolicitud(motivo: SolicitudEstado['motivo'] | null) {
-      exigeSolicitud = motivo;
-    },
-    /** El personal respondió: aprobada sienta a quien pidió; las demás sólo cambian lo que la espera muestra. */
-    responderSolicitud(estado: 'aprobada' | 'rechazada' | 'vencida') {
-      if (!solicitudActual) throw new Error('No hay solicitud pendiente.');
-      solicitudActual = { ...solicitudActual, estado };
-      if (estado === 'aprobada') {
-        const m = sentar();
-        m.alias = solicitudActual.alias;
-        yo = m.id;
-      }
-    },
-    /** El personal cerró la sesión para la que se pidió («Liberar» o «Mesa limpia», AC-33.11): la solicitud termina con
-     *  `cierre = mesa_liberada` y la mesa queda libre, así que el siguiente `entrar` entra directo a una sesión nueva. */
-    liberarMesa() {
-      if (!solicitudActual) throw new Error('No hay solicitud pendiente.');
-      solicitudActual = { ...solicitudActual, estado: 'vencida', cierre: 'mesa_liberada' };
-      exigeSolicitud = null;
-      sesionN += 1;
-      miembros = [];
-      yo = null;
-    },
-    /** La mesa está pagada sin limpiar (`entrar` da 409 `MESA_POR_LIMPIAR`), pasó el plazo (`ESPERA_VENCIDA`) o ya está limpia (`null`). */
-    ponerMesaPorLimpiar(estado: 'esperando' | 'vencida' | null) {
-      porLimpiar = estado;
-    },
-    /** El personal marcó «mesa limpia»: la siguiente pregunta es un escaneo normal. */
-    marcarLimpia() {
-      porLimpiar = null;
     },
     /** El personal lo quitó de la mesa: `estado` da 403 y la línea manda `fin` con motivo `retirado`. */
     retirar() {

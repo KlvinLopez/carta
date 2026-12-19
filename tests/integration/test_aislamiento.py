@@ -7,7 +7,7 @@ del cuerpo que el escenario no conoce, o una ruta sin id que no está en `SIN_ID
 falla.
 
 **Escenario.** El restaurante A tiene de todo (categoría, platillo, mesa con una sesión viva,
-comensal, ítem, comanda, llamada, solicitud, personal, aparato e importación). El restaurante B
+comensal, ítem, comanda, llamada, personal, aparato e importación). El restaurante B
 tiene su dueño, un capitán **con todos los permisos** (si no, una acción sin permiso daría el
 404 de una ruta inexistente sin llegar a mirar el id) en un aparato autorizado de B, y un
 comensal sentado en una mesa de B. Cada ruta se llama con las credenciales de B y los ids de A,
@@ -25,7 +25,6 @@ from __future__ import annotations
 import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -37,7 +36,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.operacion import mesa as op_mesa
 from app.core.errores import ErrorCarta
 from app.core.seguridad import COOKIE_LINEA_PANEL, verificar_token_invitado
-from app.db.models import MOTIVOS_SOLICITUD, ItemOrden, OrdenPersonal, SolicitudEntrada, Usuario
+from app.db.models import ItemOrden, OrdenPersonal, Usuario
 from app.main import app
 from app.services import ciclo, entrada
 from tests import fabricas
@@ -95,7 +94,6 @@ SIN_ID: dict[tuple[str, str], tuple[str, str]] = {
     ("GET", f"{API}/p/sesion"): ("propia", "la sesión del pase"),
     ("GET", f"{API}/p/sesion/eventos"): ("propia", "la línea del pase"),
     ("PATCH", f"{API}/p/miembro"): ("propia", "el alias del pase"),
-    ("GET", f"{API}/p/solicitud"): ("propia", "la solicitud de la cookie"),
     ("POST", f"{API}/p/mesa/salir"): ("propia", "sale de la mesa del pase"),
     ("POST", f"{API}/p/eventos"): ("propia", "analítica del pase"),
     ("POST", f"{API}/p/orden/confirmar"): ("propia", "la orden del pase"),
@@ -179,16 +177,6 @@ async def _lado(cliente: AsyncClient, sesion: AsyncSession, nombre: str) -> Lado
         .where(OrdenPersonal.miembro_id == pase.miembro_id)
     )
     llamada = await fabricas.crear_llamada(sesion, pase.sesion_id)
-    solicitud = SolicitudEntrada(
-        restaurante_id=r.id,
-        mesa_id=mesa.id,
-        sesion_id=pase.sesion_id,
-        alias="Luis",
-        motivo=MOTIVOS_SOLICITUD[0],
-        vence_en=datetime.now(UTC) + timedelta(minutes=10),
-    )
-    sesion.add(solicitud)
-    await sesion.commit()
     ids = {
         "rid": str(r.id),
         "slug": r.slug,
@@ -200,7 +188,6 @@ async def _lado(cliente: AsyncClient, sesion: AsyncSession, nombre: str) -> Lado
         "aparato_id": str(aparato.id),
         "comanda_id": str(comanda.id),
         "llamada_id": str(llamada.id),
-        "solicitud_id": str(solicitud.id),
         "miembro_id": str(pase.miembro_id),
         "destino_miembro_id": str(verificar_token_invitado(token_2).miembro_id),
         "item_id": str(item),
@@ -225,7 +212,7 @@ async def escenario(cliente: AsyncClient, sesion: AsyncSession) -> Escenario:
 
 _NOMBRES_DE_ID = (
     "rid categoria_id platillo_id mesa_id importacion_id personal_id aparato_id comanda_id "
-    "llamada_id solicitud_id miembro_id destino_miembro_id item_id sesion_id"
+    "llamada_id miembro_id destino_miembro_id item_id sesion_id"
 ).split()
 
 
@@ -387,7 +374,8 @@ def _variantes(
 def test_el_recorrido_cubre_el_contrato() -> None:
     """Las tres audiencias tienen rutas (si FastAPI cambia cómo publica el contrato, esto falla
     en vez de dejar la parametrización vacía) y toda ruta sin id está explicada."""
-    assert len(RUTAS_OP) >= 31 and len(RUTAS_ADMIN) >= 57 and len(RUTAS_P) >= 20
+    # T-4.26 retiró aprobar y rechazar una solicitud (en `/op` y en el panel) y `GET /p/solicitud`.
+    assert len(RUTAS_OP) >= 30 and len(RUTAS_ADMIN) >= 57 and len(RUTAS_P) >= 20
     assert len(CON_ID) >= 80
     sin_id = {
         clave

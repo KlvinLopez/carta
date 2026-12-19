@@ -46,26 +46,6 @@ function copiaDe(clase: ClaseError, restaurante: string | null, detalles: Detall
         titulo: 'Esta mesa está cerrando su cuenta',
         texto: `${restaurante ? `Habla con tu mesero de ${restaurante}` : 'Habla con tu mesero'}: te ayuda a sumarte o a elegir otra mesa.`,
       };
-    case 'espera_vencida':
-      // AC-29.15: pasaron los 10 min sin «mesa limpia». Sin botón: volver a preguntar sería un escaneo nuevo (otro aviso, otra espera).
-      return {
-        simbolo: '·',
-        titulo: 'Tu mesa todavía no está lista',
-        texto: `${restaurante ? `Habla con tu mesero de ${restaurante}` : 'Habla con tu mesero'}: te ayuda a sentarte en cuanto la mesa esté lista. Si ya la preparó, vuelve a escanear el QR.`,
-      };
-    case 'mesa_ocupada':
-      return {
-        simbolo: '·',
-        titulo: 'Esta mesa está ocupada',
-        texto: 'Ahora mismo hay varias personas pidiendo entrar. Habla con tu mesero y te ayuda a sentarte.',
-        boton: 'Intentar de nuevo',
-      };
-    case 'restaurante_cerrado':
-      return {
-        simbolo: '☾',
-        titulo: 'Ahora estamos cerrados',
-        texto: `${restaurante ? `${restaurante} no está recibiendo pedidos por ahora. ` : ''}Puedes ver el menú mientras tanto.`,
-      };
     case 'mesa_invalida':
       // Misma pantalla para un código desconocido, revocado o de otro restaurante (AC-01.3).
       return {

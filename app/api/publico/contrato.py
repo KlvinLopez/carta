@@ -13,7 +13,7 @@ from app.core.seguridad import invitado_actual
 # Desde T-4.23 no queda ninguna: «No lo conozco» (Spec 004) está en `sesion.py`.
 CON_COOKIE: list[RutaDeContrato] = []
 
-SIN_COOKIE: list[RutaDeContrato] = []  # `GET /solicitud` ya la implementó T-3.10
+SIN_COOKIE: list[RutaDeContrato] = []  # `GET /solicitud`: la implementó T-3.10 y la retiró T-4.26
 
 router = APIRouter(route_class=RutaComensal)
 registrar(router, CON_COOKIE, dependencias=[invitado_actual])

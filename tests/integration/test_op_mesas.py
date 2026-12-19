@@ -17,7 +17,7 @@ from tests import fabricas
 from tests.aparato_pruebas import cabecera_aparato
 from tests.ciclo_pruebas import de_personal, mesa_con_ronda
 from tests.conftest import Fabrica
-from tests.entrada_pruebas import pedir_entrar
+from tests.fabricas import crear_solicitud
 from tests.orden_pruebas import comensal
 from tests.personal_pruebas import cabecera_de
 
@@ -111,7 +111,7 @@ async def test_las_mesas_con_su_estado_del_ciclo(
 
 
 @pytest.mark.ac("AC-28.1")
-async def test_solicitudes_pendientes_y_la_comanda_abierta(
+async def test_la_entrada_cerrada_y_la_comanda_abierta_sin_solicitudes(
     cliente: AsyncClient,
     sesion: AsyncSession,
     restaurante: Restaurante,
@@ -124,18 +124,17 @@ async def test_solicitudes_pendientes_y_la_comanda_abierta(
     await entrada.cambiar_entrada(
         sesion, restaurante.id, ronda.sesion_id, True, de_personal(persona.id)
     )
-    # Desde T-4.22 la solicitud la escribe la fábrica (`entrar` ya no las crea, A14).
-    await pedir_entrar(sesion, mesa.id, mesa.restaurante_id, "Luis")
+    # Una solicitud que quedó en la base (ya nadie las crea, T-4.22) no sale en el piso ni en el
+    # detalle desde T-4.26.
+    await crear_solicitud(sesion, mesa.id, mesa.restaurante_id, alias="Luis")
     mesas = await _mesas(cliente, await cabecera_de(sesion, persona))
     vista = mesas[str(mesa.id)]
-    assert vista["solicitudes_pendientes"] == 1
+    assert vista["entrada_cerrada"] is True
+    assert "solicitudes_pendientes" not in vista
     assert vista["ultima_comanda"]["estado"] == "abierta"
     detalle = await cliente.get(f"{OP}/mesas/{mesa.id}", headers=await cabecera_de(sesion, persona))
     assert detalle.status_code == 200, detalle.text
-    solicitudes = detalle.json()["solicitudes"]
-    assert [(s["alias"], s["motivo"], s["mesa_numero"]) for s in solicitudes] == [
-        ("Luis", "entrada_cerrada", mesa.numero)
-    ]
+    assert "solicitudes" not in detalle.json()
 
 
 @pytest.mark.ac("AC-28.1")

@@ -40,13 +40,14 @@ from app.services import sesion as servicio_sesion
 OPERACION = "llamar_mesero"
 ENFRIAMIENTO = timedelta(seconds=60)  # AC-12.3: 1 llamada por minuto por sesión
 CODIGO_ENFRIAMIENTO = "LLAMADA_RECIENTE"  # distinto de DEMASIADAS_PETICIONES (límite general)
-# Los motivos de una llamada (la columna no tiene CHECK). `mesa_por_limpiar` es el aviso de
-# AC-29.13 que deja quien llega a una mesa pagada (T-3.25, `entrada._esperar`), sin miembro.
+# Los motivos de una llamada (la columna no tiene CHECK). El aviso de la mesa por limpiar
+# (`mesa_por_limpiar`, T-3.25) lo retiró T-4.26 (Spec 004, A14): sus filas se quedan (regla
+# dura 9) y el piso sólo lee las de `atencion` (`comanda._de_un_comensal`).
 MOTIVO_ATENCION = "atencion"
-MOTIVO_MESA_POR_LIMPIAR = "mesa_por_limpiar"
-# **Todos** los motivos, atados por prueba al `Literal` de `LlamadaOp.motivo`: un motivo que se
-# escriba sin estar ahí sería un 500 en el piso (la columna no tiene CHECK; ronda de T-3.25, C1).
-MOTIVOS = (MOTIVO_ATENCION, MOTIVO_MESA_POR_LIMPIAR)
+# **Todos** los motivos que se escriben y se leen, atados por prueba al `Literal` de
+# `LlamadaOp.motivo`: un motivo que se escriba sin estar ahí sería un 500 en el piso (la columna
+# no tiene CHECK; ronda de T-3.25, C1).
+MOTIVOS = (MOTIVO_ATENCION,)
 # Los mismos estados vivos que `orden.bloquear_para_pedir` (pidiendo + cuenta cerrada de la mesa).
 ESTADOS_SESION_VIVA = servicio_orden.ESTADOS_PIDIENDO + servicio_orden.ESTADOS_CUENTA_CERRADA_MESA
 

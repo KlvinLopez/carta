@@ -16,11 +16,11 @@
  * detalle-no-encontrado, detalle-cargando, detalle-horizontal (844×390) y detalle-zoom200. T-2.7:
  * menu-copia-sin-conexion (la última copia guardada, sin mesa) y menu-banner-sin-conexion (sin red, menú fresco).
  *
- * T-3.15 (cuenta, propina, solicitud y «ya estás en la mesa»), en 375×667 y 820×1180: cuenta-checkout,
- * cuenta-cerrada (para enseñar al mesero), cuenta-pagada, cuenta-pendientes, ajustes, solicitud-nombre,
- * solicitud-espera, mesa-por-limpiar, mesa-por-limpiar-vencida, solicitud-rechazada, solicitud-vencida, solicitud-mesa-libre (T-4.18), rechazo-otra-mesa (con «Cambiarme a esta mesa»), rechazo-otra-mesa-con-deuda (con «Llamar a mi mesero»), rechazo-otra-mesa-solo-seguir (pase de solicitud: sin acciones), rechazo-cerrado,
- * rechazo-cerrando, rechazo-ocupada, fuera-de-la-mesa y mi-orden-no-voy; fallan con scroll horizontal o con un control
- * tocable de menos de 44 px.
+ * T-3.15 (cuenta, propina y «ya estás en la mesa»), en 375×667 y 820×1180: cuenta-checkout, cuenta-cerrada (para
+ * enseñar al mesero), cuenta-pagada, cuenta-pendientes, ajustes, rechazo-otra-mesa (con «Cambiarme a esta mesa»),
+ * rechazo-otra-mesa-con-deuda (con «Llamar a mi mesero»), rechazo-otra-mesa-solo-seguir (`puede_cambiarse` y
+ * `puede_llamar` falsos: sólo «Seguir»), rechazo-cerrando, fuera-de-la-mesa y mi-orden-no-voy; fallan con scroll
+ * horizontal o con un control tocable de menos de 44 px.
  *
  * T-4.24 (la llave de la mesa, Spec 004), con el servidor simulado en modo llave, en 375×667 y 820×1180:
  * llave-viendo (el menú sin unirse, con lo armado), llave-viendo-cerrado (fuera de horario), llave-unirme (las seis
@@ -91,8 +91,7 @@ try {
   const p = new URLSearchParams(location.search).get('p');
   const idDe = (nombre) => crearMenuSemilla().categorias.flatMap((c) => c.platillos).find((x) => x.nombre === nombre).id;
   if (p && p.startsWith('t315-')) {
-    // T-3.15: cuenta, propina, solicitud, rechazos al entrar y «ya no estás en la mesa». \`window.__sim\` deja que la página de
-    // captura haga lo que haría el personal (aprobar, rechazar) desde Playwright.
+    // T-3.15: cuenta, propina, rechazos al entrar y «ya no estás en la mesa».
     const modo = p.slice(5);
     const analitica = { registrar: () => undefined, vaciar: () => undefined, detener: () => undefined };
     const detalles = { mesa_numero: 7, restaurante: { nombre: 'La Ceiba', slug: 'la-ceiba' } };
@@ -101,11 +100,9 @@ try {
       'rechazo-otra-mesa': new ErrorApi(409, 'YA_EN_OTRA_MESA', 'Ya estás en la mesa 7 de La Ceiba.', { ...detalles, puede_cambiarse: true }, 'r', null),
       'rechazo-otra-mesa-solo-seguir': new ErrorApi(409, 'YA_EN_OTRA_MESA', 'Ya estás en la mesa 7 de La Ceiba.', { ...detalles, puede_cambiarse: false, puede_llamar: false, }, 'r', null),
       'rechazo-otra-mesa-con-deuda': new ErrorApi(409, 'YA_EN_OTRA_MESA', 'Ya estás en la mesa 7 de La Ceiba.', { ...detalles, puede_cambiarse: false, }, 'r', null),
-      'rechazo-cerrado': new ErrorApi(403, 'RESTAURANTE_CERRADO', 'Ahora estamos cerrados.', detalles, 'r', null),
       'rechazo-cerrando': new ErrorApi(409, 'MESA_CERRANDO_CUENTA', 'Esta mesa está cerrando su cuenta.', detalles, 'r', null),
-      'rechazo-ocupada': new ErrorApi(409, 'MESA_OCUPADA', 'Esta mesa está ocupada.', detalles, 'r', null),
     }[modo];
-    const opciones = { linea: { modo: 'normal' }, ...(modo.startsWith('solicitud') ? { solicitud: 'entrada_cerrada' } : {}), ...(modo === 'mesa-por-limpiar' ? { mesaPorLimpiar: 'esperando' } : {}), ...(modo === 'mesa-por-limpiar-vencida' ? { mesaPorLimpiar: 'vencida' } : {}), ...(rechazo ? { errores: { entrar: rechazo } } : {}), ...(modo === 'fuera-de-la-mesa' ? { errores: { estado: errorSimulado(403, 'FUERA_DE_LA_MESA') } } : {}) };
+    const opciones = { linea: { modo: 'normal' }, ...(rechazo ? { errores: { entrar: rechazo } } : {}), ...(modo === 'fuera-de-la-mesa' ? { errores: { estado: errorSimulado(403, 'FUERA_DE_LA_MESA') } } : {}) };
     const entrada = crearServicioEntradaSimulado({ ...opciones, ocupados: 2 });
     window.__sim = entrada;
     const orden = crearServicioOrdenSimulado({ alCambiar: (o) => entrada.fijarMiOrden(o) });
@@ -114,7 +111,7 @@ try {
     if (modo === 'cuenta-pagada') void cuenta.servicio.cerrar(7200, null).then(() => cuenta.validarPago('Marisol'));
     if (modo === 'mi-orden-no-voy' || modo === 'cuenta-checkout' || modo === 'ajustes') void 0;
     const almacenPropina = { leer: () => (modo === 'cuenta-checkout' ? 15 : null), guardar: () => undefined, olvidar: () => undefined };
-    const ruta = '/m/' + CODIGO_SEMILLA + (modo.startsWith('solicitud') || modo.startsWith('rechazo') || modo.startsWith('mesa-por-limpiar') || modo === 'fuera-de-la-mesa' ? '' : '/menu');
+    const ruta = '/m/' + CODIGO_SEMILLA + (modo.startsWith('rechazo') || modo === 'fuera-de-la-mesa' ? '' : '/menu');
     createRoot(document.getElementById('app')!).render(
       <MemoryRouter initialEntries={[ruta]}>
         <Routes>
@@ -415,7 +412,7 @@ try {
   }
   await pagina.setViewportSize({ width: 390, height: 844 });
 
-  // ── Cuenta, propina, solicitud y «ya estás en la mesa» (T-3.15): teléfono y tablet ───────────────────
+  // ── Cuenta, propina y «ya estás en la mesa» (T-3.15): teléfono y tablet ───────────────────
   const abrirHojaOrden = async () => {
     await pagina.getByRole('button', { name: /^Mi orden/ }).first().click();
     await pagina.getByRole('dialog', { name: 'Mi orden' }).waitFor();
@@ -457,45 +454,10 @@ try {
       await pagina.getByRole('button', { name: 'No voy a pedir' }).first().click();
       await pagina.getByText(/Listo: no vas a pedir/).waitFor();
     },
-    'solicitud-nombre': async () => {
-      await pagina.getByRole('heading', { name: 'Pide entrar a esta mesa' }).waitFor();
-      await pagina.getByLabel('Tu nombre').fill('Luis');
-    },
-    'solicitud-espera': async () => {
-      await pagina.getByLabel('Tu nombre').fill('Luis');
-      await pagina.getByRole('button', { name: 'Avisar a mi mesero' }).click();
-      await pagina.getByRole('heading', { name: 'Esperando a tu mesero' }).waitFor();
-    },
-    'solicitud-rechazada': async () => {
-      await pagina.getByLabel('Tu nombre').fill('Luis');
-      await pagina.getByRole('button', { name: 'Avisar a mi mesero' }).click();
-      await pagina.getByRole('heading', { name: 'Esperando a tu mesero' }).waitFor();
-      await pagina.evaluate(() => window.__sim.responderSolicitud('rechazada'));
-      await pagina.getByRole('heading', { name: 'No pudimos agregarte' }).waitFor({ timeout: 9000 });
-    },
-    'solicitud-vencida': async () => {
-      await pagina.getByLabel('Tu nombre').fill('Luis');
-      await pagina.getByRole('button', { name: 'Avisar a mi mesero' }).click();
-      await pagina.getByRole('heading', { name: 'Esperando a tu mesero' }).waitFor();
-      await pagina.evaluate(() => window.__sim.responderSolicitud('vencida'));
-      await pagina.getByRole('heading', { name: 'Tu solicitud venció' }).waitFor({ timeout: 9000 });
-    },
-    // T-4.18 (AC-33.11): el mesero liberó la mesa con la solicitud pendiente.
-    'solicitud-mesa-libre': async () => {
-      await pagina.getByLabel('Tu nombre').fill('Luis');
-      await pagina.getByRole('button', { name: 'Avisar a mi mesero' }).click();
-      await pagina.getByRole('heading', { name: 'Esperando a tu mesero' }).waitFor();
-      await pagina.evaluate(() => window.__sim.liberarMesa());
-      await pagina.getByRole('heading', { name: 'La mesa ya está libre' }).waitFor({ timeout: 9000 });
-    },
-    'mesa-por-limpiar': titulo('Ya le avisamos a tu mesero'),
-    'mesa-por-limpiar-vencida': titulo('Tu mesa todavía no está lista'),
     'rechazo-otra-mesa': titulo('Ya estás en la mesa 7 de La Ceiba'),
     'rechazo-otra-mesa-solo-seguir': titulo('Ya estás en la mesa 7 de La Ceiba'),
     'rechazo-otra-mesa-con-deuda': titulo('Ya estás en la mesa 7 de La Ceiba'),
-    'rechazo-cerrado': titulo('Ahora estamos cerrados'),
     'rechazo-cerrando': titulo('Esta mesa está cerrando su cuenta'),
-    'rechazo-ocupada': titulo('Esta mesa está ocupada'),
     'fuera-de-la-mesa': titulo('Ya no estás en la mesa'),
   };
   for (const [ancho, alto] of [[375, 667], [820, 1180]]) {

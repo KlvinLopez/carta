@@ -2,7 +2,7 @@
 
 `sesion.py` tiene las rutas de la sesión de mesa (T-2.1), `menu.py` las del menú público
 (T-2.2), `eventos.py` la analítica del teléfono (T-2.3), `orden.py` mi orden y la comanda (T-3.2),
-`entrada.py` la espera de una solicitud y «salir de la mesa» (T-3.10), `cuenta.py` mi cuenta,
+`entrada.py` «salir de la mesa» (T-3.10), `cuenta.py` mi cuenta,
 mi propina y «ya pagué» (T-3.8) y `contrato.py` las rutas de la
 Fase 3 declaradas por T-3.0 (responden 404 hasta que su tarea las implementa). Ya no quedan rutas de ejemplo: T-2.3
 borró `ejemplos.py` y `solo_desarrollo`.

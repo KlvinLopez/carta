@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Lectura } from './canal';
-import { iniciarSondeo, SONDEO_SOLICITUD_MS } from './sondeo';
+import { iniciarSondeo, SONDEO_CADA_MS } from './sondeo';
 
 let visibilidad: 'visible' | 'hidden' = 'visible';
 beforeEach(() => {
@@ -17,8 +17,8 @@ const cambiar = (v: 'visible' | 'hidden') => {
   document.dispatchEvent(new Event('visibilitychange'));
 };
 
-describe('propuestas de la lente: sondeo de la solicitud', () => {
-  // @ac AC-33.2
+describe('propuestas de la lente: sondeo sin línea', () => {
+  // @ac AC-40.6
   it('pagehide (iOS manda la página al fondo sin visibilitychange) cancela la lectura y apaga el temporizador', async () => {
     const leer = vi.fn(async (): Promise<Lectura> => ({ tipo: 'ok', etag: null }));
     const s = iniciarSondeo({ leer });
@@ -26,12 +26,11 @@ describe('propuestas de la lente: sondeo de la solicitud', () => {
     expect(vi.getTimerCount()).toBe(1);
     window.dispatchEvent(new Event('pagehide'));
     expect(vi.getTimerCount()).toBe(0);
-    await avanzar(SONDEO_SOLICITUD_MS * 5);
+    await avanzar(SONDEO_CADA_MS * 5);
     expect(leer).toHaveBeenCalledTimes(1);
     s.detener();
   });
 
-  // @ac AC-33.2
   it('la guarda de 1 s: visibilitychange y online casi a la vez dan una sola lectura', async () => {
     const leer = vi.fn(async (): Promise<Lectura> => ({ tipo: 'ok', etag: null }));
     const s = iniciarSondeo({ leer });
@@ -46,7 +45,7 @@ describe('propuestas de la lente: sondeo de la solicitud', () => {
     s.detener();
   });
 
-  // @ac AC-33.2
+  // @ac AC-40.6
   it('ocultar y mostrar en menos de 1 s no deja el sondeo muerto: la vuelta se programa para cuando cierre la guarda', async () => {
     const leer = vi.fn(async (): Promise<Lectura> => ({ tipo: 'ok', etag: null }));
     const s = iniciarSondeo({ leer });
@@ -60,7 +59,6 @@ describe('propuestas de la lente: sondeo de la solicitud', () => {
     s.detener();
   });
 
-  // @ac AC-33.2
   it('un Retry-After de 120 s se respeta entero (hasta 300 s), no se recorta a 30 s', async () => {
     const respuestas: Lectura[] = [{ tipo: 'fallo', reintentarEnS: 120 }];
     const leer = vi.fn(async (): Promise<Lectura> => respuestas.shift() ?? { tipo: 'ok', etag: null });
@@ -73,7 +71,6 @@ describe('propuestas de la lente: sondeo de la solicitud', () => {
     s.detener();
   });
 
-  // @ac AC-33.2
   it('tras un 429 de 60 s, ocultar y mostrar a los 5 s no lee hasta los 60 s', async () => {
     const respuestas: Lectura[] = [{ tipo: 'fallo', reintentarEnS: 60 }];
     const leer = vi.fn(async (): Promise<Lectura> => respuestas.shift() ?? { tipo: 'ok', etag: null });

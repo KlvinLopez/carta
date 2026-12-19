@@ -20,7 +20,6 @@ const SIN_HORARIO: HorarioRestaurante = restauranteSemilla.horario;
 const CON_VIERNES: HorarioRestaurante = {
   horario: { version: 1, dias: { vie: [NOCHE] } },
   zona_horaria: 'America/Mexico_City',
-  fuera_de_horario: 'pedir_aprobacion',
 };
 
 function Anfitrion({ sim, inicial }: { sim: AjustesSimulado; inicial: Restaurante }) {
@@ -47,13 +46,15 @@ describe('contrato del horario (T-3.19)', () => {
     expect(Object.keys(cambios)).toContain('horario');
     expect(Object.keys(esquema('RestauranteRespuesta').properties)).toContain('horario');
     expect(Object.keys(esquema('RestauranteRespuesta').properties)).not.toContain('horarios');
-    expect(Object.keys(esquema('HorarioCambios').properties).sort()).toEqual(['fuera_de_horario', 'horario', 'zona_horaria']);
+    // El ajuste «fuera de horario» salió con T-4.26 (tarjeta A15): ni se manda ni se publica.
+    expect(Object.keys(esquema('HorarioCambios').properties).sort()).toEqual(['horario', 'zona_horaria']);
+    expect(Object.keys(esquema('HorarioRestaurante').properties).sort()).toEqual(['horario', 'zona_horaria']);
     expect(DIAS.map((d) => d.clave)).toEqual(
       ((esquema('Horario').properties['dias'] as { propertyNames: { enum: string[] } }).propertyNames).enum,
     );
   });
 
-  it('el simulado devuelve un RestauranteRespuesta válido y rechaza zona, ajuste y horas inválidos', async () => {
+  it('el simulado devuelve un RestauranteRespuesta válido y rechaza zona y horas inválidas y el ajuste que ya no existe', async () => {
     const sim = crearServicioAjustesSimulado();
     const respuesta = validador('RestauranteRespuesta');
     const nuevo = await sim.servicio.cambiar('r', { horario: { horario: { version: 1, dias: { vie: [NOCHE] } } } });
@@ -61,7 +62,7 @@ describe('contrato del horario (T-3.19)', () => {
     expect(nuevo.horario.horario?.dias).toEqual({ vie: [NOCHE] });
     for (const malo of [
       { zona_horaria: 'Marte/Olympus' },
-      { fuera_de_horario: 'ignorar' },
+      { fuera_de_horario: 'rechazar' },
       { horario: { version: 1, dias: { lun: [{ abre: '25:00', cierra: '02:00' }] } } },
     ]) {
       await expect(sim.servicio.cambiar('r', { horario: malo as never })).rejects.toMatchObject({ estado: 422 });
@@ -83,7 +84,6 @@ describe('cambios del borrador', () => {
     const b = borradorDe(CON_VIERNES);
     expect(cambiosDeHorario(CON_VIERNES, b)).toEqual({});
     expect(cambiosDeHorario(CON_VIERNES, { ...b, zona: 'America/Cancun' })).toEqual({ zona_horaria: 'America/Cancun' });
-    expect(cambiosDeHorario(CON_VIERNES, { ...b, fuera: 'rechazar' })).toEqual({ fuera_de_horario: 'rechazar' });
     expect(cambiosDeHorario(CON_VIERNES, { ...b, conHorario: false })).toEqual({ horario: null });
   });
 
@@ -113,20 +113,36 @@ describe('editor de horario (US-38)', () => {
     expect(guardarHorario()).toBeDisabled();
   });
 
-  it('cambiar sólo la zona o sólo el ajuste manda sólo eso', async () => {
+  it('cambiar sólo la zona manda sólo eso', async () => {
     const { sim, u } = montar(CON_VIERNES);
     await u.selectOptions(seccion().getByLabelText('Zona horaria'), 'America/Cancun');
     await u.click(guardarHorario());
     await screen.findByRole('status');
     expect(sim.ultima('cambiar')?.argumentos[0]).toEqual({ horario: { zona_horaria: 'America/Cancun' } });
-    await u.click(seccion().getByRole('radio', { name: /Rechazar/ }));
-    await u.click(guardarHorario());
-    await waitFor(() => expect(sim.veces('cambiar')).toBe(2));
-    expect(sim.ultima('cambiar')?.argumentos[0]).toEqual({ horario: { fuera_de_horario: 'rechazar' } });
-    expect(sim.restaurante().horario).toEqual({ ...CON_VIERNES, zona_horaria: 'America/Cancun', fuera_de_horario: 'rechazar' });
+    expect(sim.restaurante().horario).toEqual({ ...CON_VIERNES, zona_horaria: 'America/Cancun' });
   });
 
-  it('«sin horario» borra el horario con null y conserva zona y ajuste', async () => {
+  // T-4.26 (tarjeta A15): fuera de horario vale la llave y escanear no mete a nadie, así que no queda nada que elegir.
+  it('ya no hay ajuste «fuera de horario»: ni se ofrece ni viaja en el PATCH, aunque el restaurante lo traiga de antes', async () => {
+    const viejo = { ...CON_VIERNES, fuera_de_horario: 'rechazar' } as HorarioRestaurante;
+    const { sim, u } = montar(viejo);
+    expect(seccion().queryAllByRole('radio')).toHaveLength(0);
+    expect(seccion().queryByText(/Si escanean fuera de horario|Pedir aprobación|solicitud/)).not.toBeInTheDocument();
+    expect(cambiosDeHorario(viejo, borradorDe(viejo))).toEqual({});
+    await u.selectOptions(seccion().getByLabelText('Zona horaria'), 'America/Cancun');
+    await u.click(seccion().getByRole('switch', { name: 'Cerrado: Sábado' }));
+    await u.click(guardarHorario());
+    await screen.findByRole('status');
+    await u.click(seccion().getByRole('switch', { name: /Horario de atención/ }));
+    await u.click(guardarHorario());
+    await waitFor(() => expect(sim.veces('cambiar')).toBe(2));
+    for (const { argumentos } of sim.llamadas) {
+      expect(validador('RestauranteCambios')(argumentos[0])).toMatchObject({ valido: true });
+      expect(JSON.stringify(argumentos[0])).not.toContain('fuera_de_horario');
+    }
+  });
+
+  it('«sin horario» borra el horario con null y conserva la zona', async () => {
     const { sim, u } = montar(CON_VIERNES);
     await u.click(seccion().getByRole('switch', { name: /Horario de atención/ }));
     expect(seccion().queryByLabelText('Zona horaria')).not.toBeInTheDocument();
@@ -244,7 +260,6 @@ describe('editor de horario (US-38)', () => {
     ['sólo la zona', async (u: ReturnType<typeof userEvent.setup>) => u.selectOptions(seccion().getByLabelText('Zona horaria'), 'America/Cancun')],
     ['sin horario (null)', async (u: ReturnType<typeof userEvent.setup>) => u.click(seccion().getByRole('switch', { name: /Horario de atención/ }))],
     ['un día', async (u: ReturnType<typeof userEvent.setup>) => u.click(seccion().getByRole('switch', { name: 'Cerrado: Lunes' }))],
-    ['el ajuste', async (u: ReturnType<typeof userEvent.setup>) => u.click(seccion().getByRole('radio', { name: /Rechazar/ }))],
   ])('el cuerpo del PATCH cumple RestauranteCambios y la respuesta RestauranteRespuesta: %s', async (_caso, accion) => {
     const { sim, u } = montar(CON_VIERNES);
     await accion(u);

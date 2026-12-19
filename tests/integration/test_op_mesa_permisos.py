@@ -1,5 +1,5 @@
 """T-3.11 · adenda de la ronda: todas las acciones de `app/api/operacion/mesa.py` con La Ceiba
-real (mesa, sesión, comensales, ítem y solicitud de verdad).
+real (mesa, sesión, comensales e ítem de verdad).
 
 - B3: una persona de otro restaurante recibe 404 en todas, y la base no cambia.
 - B4 (nota de T-3.13 del brief): sin la fila del permiso, el mismo 404 que una ruta que no
@@ -17,8 +17,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.operacion import mesa
 from app.api.operacion.contrato import PERMISO_DE_ACCION
 from tests.conftest import Fabrica
-from tests.entrada_pruebas import solicitudes_de
-from tests.fabricas import crear_solicitud
 from tests.integration.test_auth_admin import rutas_api
 from tests.integration.test_permisos_personal import _fijar, _ruta_inexistente, _sin_id
 from tests.op_mesa_pruebas import OP, Ceiba, ceiba
@@ -33,21 +31,16 @@ CON_PERMISO = [
 
 
 async def _mesa_7(ceiba: Ceiba, sesion: AsyncSession) -> dict[str, str]:
-    """Ana y Beto con su ronda en la cocina (abierta), la entrada cerrada y Luis esperando."""
+    """Ana y Beto con su ronda en la cocina (abierta) y la entrada cerrada."""
     ana, beto = await ceiba.comensales(2)
     await ceiba.ronda([ana, beto])
     cerrada = await ceiba.en_mesa("entrada", ana, quien=ceiba.ernesto, cerrada=True)
     assert cerrada.status_code == 200, cerrada.text
-    await crear_solicitud(
-        sesion, ceiba.mesa_id, ceiba.restaurante.id, sesion_id=ceiba.sesion_id(ana)
-    )
-    [solicitud] = await solicitudes_de(sesion, ceiba.mesa_id)
     [item] = await ceiba.items_de(ana)
     return {
         "mesa_id": str(ceiba.mesa_id),
         "miembro_id": ceiba.miembro(ana),
         "item_id": str(item.id),
-        "solicitud_id": str(solicitud.id),
         "sesion_id": ceiba.sesion_id(ana),
         "beto": ceiba.miembro(beto),
     }
@@ -55,8 +48,6 @@ async def _mesa_7(ceiba: Ceiba, sesion: AsyncSession) -> dict[str, str]:
 
 def _pedido(ruta: str, ids: dict[str, str]) -> tuple[str, dict[str, Any] | None]:
     url = OP + ruta.format(**ids)
-    if ruta.startswith("/solicitudes/"):
-        return url, None
     cuerpo: dict[str, Any] = {"sesion_id": ids["sesion_id"]}
     if ruta.endswith("/entrada"):
         cuerpo["cerrada"] = False
@@ -75,20 +66,19 @@ async def _foto(sesion: AsyncSession, ids: dict[str, str]) -> tuple[Any, ...]:
         "SELECT array_agg(estado::text ORDER BY id) FROM comanda WHERE sesion_id = :s",
         "SELECT count(*) FROM marca_ciclo WHERE sesion_id = :s",
         "SELECT count(*) FROM movimiento_cargo WHERE sesion_id = :s",
-        "SELECT estado FROM solicitud_entrada WHERE id = :sol",
     )
     filas = []
     for consulta in consultas:
-        resultado = await sesion.execute(
-            text(consulta), {"s": ids["sesion_id"], "sol": ids["solicitud_id"]}
-        )
+        resultado = await sesion.execute(text(consulta), {"s": ids["sesion_id"]})
         filas.append(tuple(resultado.one()))
     return tuple(filas)
 
 
-def test_las_rutas_de_mesa_py_son_las_16_acciones() -> None:
+def test_las_rutas_de_mesa_py_son_las_14_acciones() -> None:
     publicadas = {r for r, _, _ in rutas_api() if r.startswith(OP)}
-    assert len(RUTAS_MESA) == 16  # las 15 del contrato de T-3.0 y mandar la ronda
+    # Las 15 del contrato de T-3.0 y mandar la ronda, menos aprobar y rechazar una solicitud de
+    # entrada, que retiró T-4.26 (Spec 004, A14).
+    assert len(RUTAS_MESA) == 14
     assert {OP + r for r in RUTAS_MESA} <= publicadas
     assert set(RUTAS_MESA) == set(PERMISO_DE_ACCION)
 

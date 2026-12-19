@@ -16,7 +16,6 @@ export type PlatilloOp = components['schemas']['PlatilloOp'];
 export type ResumenTurno = components['schemas']['ResumenTurno'];
 export type Permiso = SesionPersonal['permisos'][number];
 export type MiembroOp = components['schemas']['MiembroOp'];
-export type SolicitudOp = components['schemas']['SolicitudOp'];
 export type CuentaComensal = components['schemas']['CuentaComensal'];
 export type CodigoAparato = components['schemas']['CodigoAparatoRespuesta'];
 export type EstadoCodigoAparato = components['schemas']['EstadoCodigoAparato'];
@@ -70,9 +69,6 @@ export interface ServicioOp {
   todoBien(mesaId: string, sesionId: string): Promise<MesaDetalleOp>;
   mandarRonda(mesaId: string, sesionId: string): Promise<MesaDetalleOp>;
   cambiarEntrada(mesaId: string, sesionId: string, cerrada: boolean): Promise<MesaDetalleOp>;
-  /** Aprobar y rechazar no llevan `sesion_id`: la solicitud ya dice de qué sesión es. */
-  aprobar(solicitudId: string): Promise<MesaDetalleOp>;
-  rechazar(solicitudId: string): Promise<MesaDetalleOp>;
   cerrarCuenta(miembroId: string, sesionId: string): Promise<MesaDetalleOp>;
   reabrirCuenta(miembroId: string, sesionId: string): Promise<MesaDetalleOp>;
   validarPago(miembroId: string, sesionId: string): Promise<MesaDetalleOp>;
@@ -103,8 +99,6 @@ export type ServicioPiso = Pick<
   | 'todoBien'
   | 'mandarRonda'
   | 'cambiarEntrada'
-  | 'aprobar'
-  | 'rechazar'
   | 'cerrarCuenta'
   | 'reabrirCuenta'
   | 'validarPago'
@@ -269,8 +263,6 @@ export function crearServicioOp(buscar: typeof fetch = (...args) => fetch(...arg
     todoBien: (m, sesion) => accion(`/mesas/${id(m)}/todo-bien`, { sesion_id: sesion }),
     mandarRonda: (m, sesion) => accion(`/mesas/${id(m)}/mandar-ronda`, { sesion_id: sesion }),
     cambiarEntrada: (m, sesion, cerrada) => accion(`/mesas/${id(m)}/entrada`, { sesion_id: sesion, cerrada }),
-    aprobar: (solicitud) => accion(`/solicitudes/${id(solicitud)}/aprobar`),
-    rechazar: (solicitud) => accion(`/solicitudes/${id(solicitud)}/rechazar`),
     cerrarCuenta: (mi, sesion) => accion(`/miembros/${id(mi)}/cuenta/cerrar`, { sesion_id: sesion }),
     reabrirCuenta: (mi, sesion) => accion(`/miembros/${id(mi)}/cuenta/reabrir`, { sesion_id: sesion }),
     validarPago: (mi, sesion) => accion(`/miembros/${id(mi)}/pago/validar`, { sesion_id: sesion }),

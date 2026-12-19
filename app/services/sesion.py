@@ -34,7 +34,8 @@ contenido; sólo el personal lo hace. Lo que sí queda es limpieza de lo que el 
 llevar: `cerrar_huerfanas` cierra las sesiones vivas (los cuatro estados de `ESTADOS_VIVOS`) cuya
 mesa o restaurante están de baja, con `FOR NO KEY UPDATE SKIP LOCKED`. Las comandas no se tocan
 (regla dura 8). `TrabajoPeriodico` la corre cada `INTERVALO_CIERRE_SEGUNDOS` en cada worker, junto
-con la purga de solicitudes (T-3.10) y la de aparatos y códigos (T-3.27).
+con la purga de las solicitudes de entrada que quedaron de antes de T-4.22 (T-3.10, 03 §7) y la
+de aparatos y códigos (T-3.27).
 """
 
 from __future__ import annotations
@@ -997,7 +998,7 @@ class TrabajoPeriodico:
                 return total
 
     async def _purgar_solicitudes(self) -> None:
-        # Solicitudes de entrada vencidas y su purga a las 24 h (T-3.10, 03 §7).
+        # Solicitudes de entrada de antes de T-4.22: vencidas y su purga a las 24 h (03 §7).
         from app.services import entrada  # importa este módulo: se resuelve al llamar
 
         while True:

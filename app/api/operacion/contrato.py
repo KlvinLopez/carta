@@ -95,7 +95,7 @@ ACCIONES_MESA = [
     _accion(
         "/mesas/{mesa_id}/entrada",
         "T-3.11",
-        "Cerrar o abrir la entrada de la mesa (AC-33.1, AC-33.5)",
+        "Cerrar o abrir la entrada de la mesa (AC-33.1)",
         EntradaMesa,
     ),
     _accion(
@@ -133,18 +133,8 @@ ACCIONES_MESA = [
         "T-3.11",
         "Mandar la ronda sin esperar a quien sigue armando (AC-12.6)",
     ),
-    _accion(
-        "/solicitudes/{solicitud_id}/aprobar",
-        "T-3.11",
-        "Aprobar una solicitud de entrada (AC-33.3)",
-        None,
-    ),
-    _accion(
-        "/solicitudes/{solicitud_id}/rechazar",
-        "T-3.11",
-        "Rechazar una solicitud de entrada (AC-33.3)",
-        None,
-    ),
+    # Aprobar y rechazar una solicitud de entrada se retiraron con T-4.26 (Spec 004, A14): ya no
+    # se crean solicitudes. El permiso `resolver_solicitud` se queda en la tabla, sin uso.
 ]
 
 RUTAS_PERSONAL = [*ACCIONES_MESA]
@@ -168,8 +158,6 @@ PERMISO_DE_ACCION: dict[str, str | None] = {
     "/miembros/{miembro_id}/flotante": "quitar_comensal",
     "/miembros/{miembro_id}/pasar-cuenta": "pasar_cuenta",
     "/items/{item_id}/cancelar": "cancelar_item",
-    "/solicitudes/{solicitud_id}/aprobar": "resolver_solicitud",
-    "/solicitudes/{solicitud_id}/rechazar": "resolver_solicitud",
 }
 assert set(PERMISO_DE_ACCION) == {r.ruta for r in RUTAS_PERSONAL}
 

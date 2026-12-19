@@ -1,6 +1,7 @@
 """Rutas del personal sobre una mesa (T-3.11): ciclo, entrada y correcciones (Spec 001 US-12,
-US-29, US-31, US-33). La lógica vive en `app.services.{ciclo,entrada,correcciones}`; aquí sólo la
-cookie, el permiso y la respuesta.
+US-29, US-31, US-33). Aprobar y rechazar solicitudes de entrada las retiró T-4.26 (Spec 004,
+A14). La lógica vive en `app.services.{ciclo,entrada,correcciones}`; aquí sólo la cookie, el
+permiso y la respuesta.
 
 **Permisos** (T-3.13): cada ruta declara la dependencia de su acción (`contrato.guarda_de`, la
 misma que la prueba de permisos recorre): sin el permiso, el 404 de una ruta inexistente antes de
@@ -55,8 +56,6 @@ CON_QUITAR = guarda_de("/miembros/{miembro_id}/quitar")
 CON_FLOTANTE = guarda_de("/miembros/{miembro_id}/flotante")
 CON_PASAR_CUENTA = guarda_de("/miembros/{miembro_id}/pasar-cuenta")
 CON_CANCELAR = guarda_de("/items/{item_id}/cancelar")
-CON_APROBAR = guarda_de("/solicitudes/{solicitud_id}/aprobar")
-CON_RECHAZAR = guarda_de("/solicitudes/{solicitud_id}/rechazar")
 
 RESPUESTAS = errores(*ERRORES_OP)
 
@@ -245,7 +244,7 @@ async def mandar_ronda(
 @router.post(
     "/mesas/{mesa_id}/entrada",
     response_model=MesaDetalleOp,
-    summary="Cerrar o abrir la entrada de la mesa (AC-33.1, AC-33.5)",
+    summary="Cerrar o abrir la entrada de la mesa (AC-33.1)",
     responses=RESPUESTAS,
 )
 async def cambiar_entrada(
@@ -255,51 +254,14 @@ async def cambiar_entrada(
     persona: PersonaActual = Depends(CON_ENTRADA),
     sesion: AsyncSession = Depends(get_db_session),
 ) -> MesaDetalleOp:
-    """Con la entrada cerrada, quien no es miembro deja una solicitud; los miembros siguen
-    entrando y pidiendo (AC-33.1). Abrirla vuelve a admitir directo (AC-33.5). Exige
-    `cambiar_entrada` (en la v1, capitán y dueño)."""
+    """Con la entrada cerrada sólo la llave del personal mete a alguien; los miembros siguen
+    entrando y pidiendo (AC-33.1, lectura 8 de la Spec 004). Abierta, vuelven a valer «Agregar a
+    alguien» y la ventana de la variante cómoda. Exige `cambiar_entrada` (en la v1, capitán y
+    dueño)."""
     rid = persona.restaurante_id
     await _de_esta_mesa(sesion, rid, mesa_id, cuerpo.sesion_id)
     await entrada.cambiar_entrada(sesion, rid, cuerpo.sesion_id, cuerpo.cerrada, _autor(persona))
     return await _detalle(response, sesion, rid, mesa_id)
-
-
-@router.post(
-    "/solicitudes/{solicitud_id}/aprobar",
-    response_model=MesaDetalleOp,
-    summary="Aprobar una solicitud de entrada (AC-33.3)",
-    responses=RESPUESTAS,
-)
-async def aprobar(
-    solicitud_id: UUID,
-    response: Response,
-    persona: PersonaActual = Depends(CON_APROBAR),
-    sesion: AsyncSession = Depends(get_db_session),
-) -> MesaDetalleOp:
-    """La persona pasa a ser miembro de la mesa con su alias (AC-33.3); su teléfono entra solo.
-    409 `MESA_CERRANDO_CUENTA` o `SESION_LLENA` (la solicitud sigue pendiente), 409
-    `SOLICITUD_VENCIDA` o `SOLICITUD_RESUELTA`. Exige `resolver_solicitud`."""
-    rid = persona.restaurante_id
-    solicitud = await entrada.aprobar(sesion, rid, solicitud_id, _autor(persona))
-    return await _detalle(response, sesion, rid, solicitud.mesa_id)
-
-
-@router.post(
-    "/solicitudes/{solicitud_id}/rechazar",
-    response_model=MesaDetalleOp,
-    summary="Rechazar una solicitud de entrada (AC-33.3)",
-    responses=RESPUESTAS,
-)
-async def rechazar(
-    solicitud_id: UUID,
-    response: Response,
-    persona: PersonaActual = Depends(CON_RECHAZAR),
-    sesion: AsyncSession = Depends(get_db_session),
-) -> MesaDetalleOp:
-    """La persona ve un mensaje neutro en su espera (AC-33.3). Exige `resolver_solicitud`."""
-    rid = persona.restaurante_id
-    solicitud = await entrada.rechazar(sesion, rid, solicitud_id, _autor(persona))
-    return await _detalle(response, sesion, rid, solicitud.mesa_id)
 
 
 # ---------------------------------------------------------------------------

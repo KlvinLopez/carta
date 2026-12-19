@@ -9,7 +9,7 @@ from app.schemas.personal_op import LlamadaOp
 from app.services import llamadas
 
 
-# AC-29.13 ELIMINADO (Spec 004): `mesa_por_limpiar` sigue en la lista hasta T-4.26.
+# AC-29.13 ELIMINADO (Spec 004): T-4.26 retiró `mesa_por_limpiar`; sólo queda `atencion`.
 def test_los_motivos_que_se_escriben_son_los_que_publica_el_contrato() -> None:
     publicados = set(get_args(LlamadaOp.model_fields["motivo"].annotation))
     assert publicados == set(llamadas.MOTIVOS)

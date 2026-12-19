@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
- * Verificación de la app del personal (T-3.16: ciclo, solicitudes, correcciones y aviso de la mesa por limpiar; T-3.29:
- * el aparato sin autorizar) en un Chromium real contra uvicorn con DOS workers. **No corre en la CI**: se corre a mano antes del PR.
+ * Verificación de la app del personal (T-3.16: ciclo y correcciones; T-3.29: el aparato sin autorizar) en un Chromium
+ * real contra uvicorn con DOS workers. **No corre en la CI**: se corre a mano antes del PR. Las solicitudes de entrada y
+ * el aviso de la mesa por limpiar (los antiguos pasos B y D) salieron con T-4.26 (Spec 004, A14).
  *
  *   npm --prefix frontend run build
  *   uv run python scripts/seed.py                       # «La Ceiba» recién sembrada: 8 mesas, PIN de desarrollo 1234
@@ -19,14 +20,12 @@
  *
  * Una línea `ok` o `FALLO` por paso; código 0 sólo si todos pasan:
  *   A. cerrar cuentas → validar los dos pagos → mesa limpia (la mesa queda libre en la base);
- *   B. cerrar la entrada, una solicitud con alias, «1 solicitud» en la lista y aprobarla (entra a la mesa);
- *   C. mandar la ronda y cancelar un ítem antes de la cocina (queda «cancelado»);
- *   D. aviso de la mesa por limpiar: una sola vez, arriba, y «mesa limpia» lo quita;
- *   E. otro aparato sin autorizar: aviso con código y QR, sin nombres ni teclado; el dueño lo aprueba por la API y el
+ *   B. mandar la ronda y cancelar un ítem antes de la cocina (queda «cancelado»);
+ *   C. otro aparato sin autorizar: aviso con código y QR, sin nombres ni teclado; el dueño lo aprueba por la API y el
  *      aparato pasa solo a la lista de nombres (AC-41.1, AC-41.2);
- *   F. el dueño da de baja ese aparato con la persona dentro: vuelve al aviso (AC-41.5), el primero sigue operando.
+ *   D. el dueño da de baja ese aparato con la persona dentro: vuelve al aviso (AC-41.5), el primero sigue operando.
  *
- * El primer aparato (el que corre A–D) se autoriza igual antes de A, sin contar como paso.
+ * El primer aparato (el que corre A y B) se autoriza igual antes de A, sin contar como paso.
  */
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -99,9 +98,6 @@ class Comensal {
   confirmar() {
     return this.pedir('POST', '/orden/confirmar', undefined, { 'Idempotency-Key': crypto.randomUUID() });
   }
-  cerrarCuenta() {
-    return this.pedir('POST', '/cuenta/cerrar', { propina_centavos: null, pendientes: null });
-  }
 }
 
 /** La API del dueño (`/admin`, sólo el propietario): con el verificador sustituido, el token de desarrollo basta. */
@@ -133,14 +129,14 @@ async function aprobarEnElPanel(pagina, rid, nombre) {
 
 async function main() {
   const filas = psql(
-    `select m.numero || '|' || m.codigo_publico from mesa m join restaurante r on r.id = m.restaurante_id left join sesion_grupal s on s.mesa_id = m.id and s.estado <> 'cerrada' where r.slug = '${SLUG}' and m.activa and s.id is null order by m.numero limit 4`,
+    `select m.numero || '|' || m.codigo_publico from mesa m join restaurante r on r.id = m.restaurante_id left join sesion_grupal s on s.mesa_id = m.id and s.estado <> 'cerrada' where r.slug = '${SLUG}' and m.activa and s.id is null order by m.numero limit 2`,
   )
     .split('\n')
     .filter(Boolean)
     .map((f) => f.split('|'));
-  if (filas.length < 4) throw new Error('Hacen falta 4 mesas libres de «La Ceiba»: corre `uv run python scripts/seed.py`.');
+  if (filas.length < 2) throw new Error('Hacen falta 2 mesas libres de «La Ceiba»: corre `uv run python scripts/seed.py`.');
   codigos.push(...filas.map((f) => f[1]));
-  const [[nA, cA], [nB, cB], [nC, cC], [nD, cD]] = filas;
+  const [[nA, cA], [nB, cB]] = filas;
   const menu = await (await fetch(`${ORIGEN}/api/v1/p/menu/${SLUG}`)).json();
   const platillo = menu.categorias.flatMap((c) => c.platillos).find((p) => p.disponible !== false).id;
 
@@ -186,69 +182,24 @@ async function main() {
     const viva = psql(`select count(*) from sesion_grupal s join mesa m on m.id = s.mesa_id where m.numero = ${nA} and s.estado <> 'cerrada' and m.codigo_publico = '${cA}'`);
     anotar('A. cerrar cuentas → validar pagos (a nombre de Marisol) → mesa limpia deja la mesa libre', viva === '0', `sesiones vivas: ${viva}`);
 
-    // B. Entrada cerrada y una solicitud.
-    await pagina.goto(`${ORIGEN}/staff/${SLUG}`);
+    // B. Mandar la ronda y cancelar un ítem antes de la cocina.
     const b1 = new Comensal();
+    const b2 = new Comensal();
     await b1.entrar(cB);
-    await pagina.getByRole('heading', { name: 'Mesas' }).waitFor();
+    await b2.entrar(cB);
+    await b1.agregar(platillo);
+    await b1.confirmar();
+    await pagina.goto(`${ORIGEN}/staff/${SLUG}`);
     await tarjeta(nB).click();
     await pagina.getByRole('heading', { name: `Mesa ${nB}` }).waitFor();
-    await pagina.getByRole('button', { name: 'Cerrar la entrada' }).click();
-    await pagina.getByRole('button', { name: 'Abrir la entrada' }).waitFor({ timeout: 8000 });
-    const b2 = new Comensal();
-    const sol = await b2.entrar(cB, 'Mateo');
-    await pagina.getByRole('heading', { name: '1 solicitud' }).waitFor({ timeout: 8000 });
-    await pagina.getByRole('button', { name: 'Aprobar a Mateo' }).click();
-    await pagina.getByLabel('Comensal Mateo').waitFor({ timeout: 8000 });
-    const miembros = psql(`select count(*) from miembro_sesion ms join sesion_grupal s on s.id = ms.sesion_id join mesa m on m.id = s.mesa_id where m.numero = ${nB} and s.estado <> 'cerrada' and ms.estado <> 'retirado'`);
-    anotar('B. cerrar la entrada, solicitud de Mateo (202) y aprobarla lo mete a la mesa', sol.estado === 202 && miembros === '2', `entrar ${sol.estado}, miembros ${miembros}`);
-
-    // C. Mandar la ronda y cancelar un ítem antes de la cocina.
-    const c1 = new Comensal();
-    const c2 = new Comensal();
-    await c1.entrar(cC);
-    await c2.entrar(cC);
-    await c1.agregar(platillo);
-    await c1.confirmar();
-    await pagina.goto(`${ORIGEN}/staff/${SLUG}`);
-    await tarjeta(nC).click();
-    await pagina.getByRole('heading', { name: `Mesa ${nC}` }).waitFor();
     await pagina.getByRole('button', { name: 'Mandar la ronda' }).click();
     await pagina.getByLabel('Comanda 1').waitFor({ timeout: 8000 });
     await pagina.getByRole('button', { name: /^Cancelar .* de / }).click();
     await pagina.getByRole('button', { name: 'Cancelar el platillo' }).click();
     await pagina.getByText('(cancelado)').waitFor({ timeout: 8000 });
-    anotar('C. mandar la ronda y cancelar un ítem antes de la cocina lo deja «cancelado»', true);
+    anotar('B. mandar la ronda y cancelar un ítem antes de la cocina lo deja «cancelado»', true);
 
-    // D. Aviso de la mesa por limpiar.
-    const d1 = new Comensal();
-    await d1.entrar(cD);
-    await d1.agregar(platillo);
-    await d1.confirmar();
-    await d1.cerrarCuenta();
-    await pagina.goto(`${ORIGEN}/staff/${SLUG}/mesa/${psql(`select id from mesa where numero = ${nD} and codigo_publico = '${cD}'`)}`);
-    await pagina.getByRole('heading', { name: `Mesa ${nD}` }).waitFor();
-    await pagina.getByRole('button', { name: 'Atender', exact: true }).click(); // la comanda
-    await pagina.getByRole('button', { name: 'Servida', exact: true }).click();
-    await pagina.getByRole('button', { name: /^Validar el pago de / }).click();
-    await pagina.getByRole('button', { name: /^Sí, cobré/ }).click();
-    await pagina.getByText('Pagada', { exact: true }).first().waitFor({ timeout: 8000 });
-    const nuevo = await new Comensal().entrar(cD);
-    await pagina.getByRole('link', { name: '← Mesas' }).or(pagina.getByRole('button', { name: '← Mesas' })).click();
-    const aviso = `Mesa ${nD}: alguien quiere sentarse. Márcala limpia`;
-    // El texto del aviso existe también en el detalle: se espera a estar en la lista (su botón sólo existe ahí) y se cuenta después.
-    const irALaMesa = pagina.getByRole('button', { name: `Ir a la mesa ${nD} para marcarla limpia` });
-    await irALaMesa.waitFor({ timeout: 8000 });
-    await pagina.getByText(aviso).first().waitFor({ timeout: 8000 });
-    const veces = await pagina.getByText(aviso).count();
-    await irALaMesa.click();
-    await pagina.getByRole('button', { name: 'Mesa limpia' }).first().click();
-    await pagina.getByRole('button', { name: 'Sí, está limpia' }).click();
-    await pagina.getByText('Libre', { exact: true }).first().waitFor({ timeout: 8000 });
-    const quedan = await pagina.getByText(aviso).count();
-    anotar('D. el escaneo de la mesa pagada (409) deja un solo aviso arriba y «mesa limpia» lo quita', nuevo.estado === 409 && veces === 1 && quedan === 0, `entrar ${nuevo.estado}, veces ${veces}, quedan ${quedan}`);
-
-    // E. Otro aparato (el teléfono de un mesero): sin autorizar no ve nombres; al aprobarlo pasa solo a la lista.
+    // C. Otro aparato (el teléfono de un mesero): sin autorizar no ve nombres; al aprobarlo pasa solo a la lista.
     const otro = await (await navegador.newContext({ reducedMotion: 'reduce', viewport: { width: 375, height: 667 } })).newPage();
     await otro.goto(`${ORIGEN}/staff/${SLUG}`);
     await otro.getByRole('heading', { name: 'Este aparato no está autorizado' }).waitFor({ timeout: 8000 });
@@ -257,9 +208,9 @@ async function main() {
     const sinNombres = !/Marisol|Ernesto|¿Quién eres\?/.test(textoAviso) && !/La Ceiba/.test(textoAviso);
     const aparato = await aprobarEnElPanel(otro, rid, 'Teléfono de Marisol');
     const lista = await otro.getByRole('heading', { name: '¿Quién eres?' }).waitFor({ timeout: 15_000 }).then(() => true, () => false);
-    anotar('E. aparato sin autorizar: aviso con código y QR sin nombres; al aprobarlo pasa solo a la lista de nombres', sinNombres && lista, `sin nombres ${sinNombres}, lista ${lista}`);
+    anotar('C. aparato sin autorizar: aviso con código y QR sin nombres; al aprobarlo pasa solo a la lista de nombres', sinNombres && lista, `sin nombres ${sinNombres}, lista ${lista}`);
 
-    // F. Dentro con su PIN; el dueño da de baja el aparato: vuelve al aviso. La tablet de la barra sigue operando.
+    // D. Dentro con su PIN; el dueño da de baja el aparato: vuelve al aviso. La tablet de la barra sigue operando.
     await otro.getByRole('button', { name: 'Entrar como Marisol' }).click();
     for (const d of PIN) await otro.getByRole('button', { name: d, exact: true }).click();
     await otro.getByRole('button', { name: 'Entrar', exact: true }).click();
@@ -269,7 +220,7 @@ async function main() {
     const sinPin = (await otro.getByRole('button', { name: 'Entrar', exact: true }).count()) === 0;
     await pagina.goto(`${ORIGEN}/staff/${SLUG}`);
     const sigue = await pagina.getByRole('heading', { name: 'Mesas' }).waitFor({ timeout: 8000 }).then(() => true, () => false);
-    anotar('F. la baja del aparato con la persona dentro la devuelve al aviso; la otra tablet sigue en las mesas', baja.estado < 300 && vuelve && sinPin && sigue, `baja ${baja.estado}, aviso ${vuelve}, sin PIN ${sinPin}, otra tablet ${sigue}`);
+    anotar('D. la baja del aparato con la persona dentro la devuelve al aviso; la otra tablet sigue en las mesas', baja.estado < 300 && vuelve && sinPin && sigue, `baja ${baja.estado}, aviso ${vuelve}, sin PIN ${sinPin}, otra tablet ${sigue}`);
   } catch (error) {
     if (process.env.VERBOSO) console.log(limpio(await pagina.locator('body').innerText().catch(() => '')).slice(0, 1500));
     anotar('guion interrumpido', false, limpio(error.message).split('\n').slice(0, 4).join(' '));
@@ -278,7 +229,7 @@ async function main() {
   }
   const fallos = resultados.filter((r) => !r).length;
   console.log(`${resultados.length - fallos} de ${resultados.length} pasos ok`);
-  process.exit(fallos === 0 && resultados.length === 6 ? 0 : 1);
+  process.exit(fallos === 0 && resultados.length === 4 ? 0 : 1);
 }
 await main().catch((e) => {
   console.error(limpio(e.message));

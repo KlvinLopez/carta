@@ -110,6 +110,8 @@ ESTADOS_MIEMBRO = (
 ESTADOS_ORDEN = ("armando", "confirmada", "enviada", "cerrada")
 ESTADOS_ITEM = ("vigente", "cancelado_personal")
 ORIGENES_ITEM = ("comensal", "personal")
+# Las solicitudes de entrada (T-3.10) ya no se crean (T-4.22) ni se resuelven (T-4.26): la tabla
+# y sus CHECK se quedan para las filas que quedaron, hasta su purga de 24 h (03 §7).
 # `muchas_entradas`: tope de personas nuevas por red y mesa (T-4.13, `0009`).
 MOTIVOS_SOLICITUD = ("entrada_cerrada", "rojo", "fuera_de_horario", "muchas_entradas")
 ESTADOS_SOLICITUD = ("pendiente", "aprobada", "rechazada", "vencida")
@@ -282,6 +284,8 @@ class Restaurante(Base):
         default="America/Mexico_City",
         server_default="America/Mexico_City",
     )
+    # Sin uso desde T-4.26 (Spec 004, A15): fuera de horario vale la llave y escanear no mete a
+    # nadie. La columna se queda (migraciones sólo de expansión); ni la API ni el panel la tocan.
     fuera_de_horario: Mapped[str] = mapped_column(
         String(20), nullable=False, default="pedir_aprobacion", server_default="pedir_aprobacion"
     )

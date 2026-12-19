@@ -64,7 +64,7 @@ export function crearServicioSimulado(opciones: OpcionesSimulado = {}) {
         logo_url: logo_url ?? null,
         tema: 'vino',
         activo: true,
-        horario: { horario: null, zona_horaria: 'America/Mexico_City', fuera_de_horario: 'pedir_aprobacion' },
+        horario: { horario: null, zona_horaria: 'America/Mexico_City' },
         variante_entrada: 'segura',
         creado_en: AHORA,
       };

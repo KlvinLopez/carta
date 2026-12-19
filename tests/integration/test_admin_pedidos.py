@@ -294,7 +294,6 @@ async def _ids_reales(lupe: Lupe, token: str) -> dict[str, str]:
         "llamada_id": str(llamada_id),
         "miembro_id": _miembro_de(token),
         "item_id": str(item_id),
-        "solicitud_id": "00000000-0000-4000-8000-0000000000cc",
     }
 
 

@@ -49,9 +49,9 @@ class RestauranteRespuesta(Esquema):
     @model_validator(mode="before")
     @classmethod
     def _horario_desde_el_modelo(cls, datos: Any) -> Any:
-        """El modelo ORM guarda `horarios` (JSONB), `zona_horaria` y `fuera_de_horario`
-        sueltos: se agrupan en `horario` (T-3.19). Un JSON ilegible se muestra como sin horario
-        (la evaluación al escanear hace lo mismo)."""
+        """El modelo ORM guarda `horarios` (JSONB) y `zona_horaria` sueltos: se agrupan en
+        `horario` (T-3.19); `fuera_de_horario` ya no se publica (T-4.26). Un JSON ilegible se
+        muestra como sin horario (la evaluación al escanear hace lo mismo)."""
         if isinstance(datos, dict) or not hasattr(datos, "horarios"):
             return datos
         try:
@@ -61,11 +61,7 @@ class RestauranteRespuesta(Esquema):
         campos = {
             nombre: getattr(datos, nombre) for nombre in cls.model_fields if nombre != "horario"
         }
-        campos["horario"] = {
-            "horario": horario,
-            "zona_horaria": datos.zona_horaria,
-            "fuera_de_horario": datos.fuera_de_horario,
-        }
+        campos["horario"] = {"horario": horario, "zona_horaria": datos.zona_horaria}
         return campos
 
 

@@ -1,14 +1,14 @@
-"""La mesa pagada que nadie marcó limpia (T-3.25; desde T-4.22, Spec 004 y tarjeta A14).
+"""La mesa pagada que nadie marcó limpia (T-3.25; desde T-4.22 y T-4.26, Spec 004 y tarjeta A14).
 
-Desde T-4.22 escanear una mesa pagada ya no avisa a nadie ni abre una espera: AC-29.13 a
-AC-29.15 están marcados ELIMINADO en el PRD y sus pruebas se fueron con ellos (el aviso, la
-espera, la cookie `carta_espera` y sus carreras). Lo que queda aquí:
+Desde T-4.22 escanear una mesa pagada ya no avisa a nadie ni abre una espera (AC-29.13 a AC-29.15,
+ELIMINADOS en el PRD), y T-4.26 retiró lo que quedaba: la cookie `carta_espera`, los 409
+`MESA_POR_LIMPIAR` y `ESPERA_VENCIDA` y el aviso `mesa_por_limpiar` del piso. Lo que queda aquí:
 
 - quien no es miembro y llega a una mesa con la cuenta cerrada o pagada no entra ni deja aviso
   (AC-29.5, AC-42.12) y los miembros siguen viendo su cuenta;
-- lo que el personal todavía hace con los avisos que ya existen, hasta que T-4.26 retire el
-  motivo `mesa_por_limpiar`: no cuentan en el resumen del turno y el piso publica el más
-  reciente sin atender (filas escritas con la fábrica);
+- los avisos que se guardaron antes (filas escritas con la fábrica; se quedan, regla dura 9) ya
+  no los ve nadie: ni el piso, ni el detalle, ni `GET /op/comandas`, ni el resumen del turno, y
+  no se pueden atender;
 - `entrada.autor_activo`, la comprobación única de quien actúa después del candado.
 """
 
@@ -22,9 +22,6 @@ from httpx import Response
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.seguridad import (
-    COOKIE_ESPERA,
-)
 from app.db.models import LlamadaMesero, MiembroSesion, SesionGrupal
 from app.services import entrada
 from tests.conftest import Fabrica
@@ -47,12 +44,13 @@ async def _pagada(ceiba: Ceiba) -> str:
     return ana
 
 
-async def _escanea(ceiba: Ceiba, espera: str | None = None) -> Response:
-    """Un escaneo (sin cookies) o, con `espera`, la pregunta del teléfono que espera."""
-    cabeceras = {"Cookie": f"{COOKIE_ESPERA}={espera}"} if espera else {}
-    return await ceiba.cliente.post(
-        f"{P}/sesion/entrar", json={"codigo_mesa": ceiba.codigo}, headers=cabeceras
-    )
+# La cookie de la espera que retiró T-4.26: ninguna respuesta la vuelve a poner.
+COOKIE_ESPERA_RETIRADA = "carta_espera"
+
+
+async def _escanea(ceiba: Ceiba) -> Response:
+    """Unirse sin cookies (con la llave del personal de `tests/llave_pruebas.py`)."""
+    return await ceiba.cliente.post(f"{P}/sesion/entrar", json={"codigo_mesa": ceiba.codigo})
 
 
 async def _mesa_7(ceiba: Ceiba) -> tuple[dict[str, Any], str]:
@@ -98,13 +96,6 @@ async def _cuantos_miembros(ceiba: Ceiba) -> int:
     )
 
 
-def _espera_de(respuesta: Response) -> str:
-    assert codigo(respuesta) == (409, "MESA_POR_LIMPIAR"), respuesta.text
-    token = valor_de(respuesta, COOKIE_ESPERA)
-    assert token
-    return token
-
-
 # ---------------------------------------------------------------------------
 # AC-29.5 y AC-42.12 · nadie de fuera entra ni avisa
 # ---------------------------------------------------------------------------
@@ -122,7 +113,7 @@ async def test_escanear_la_mesa_pagada_no_avisa_ni_abre_espera(ceiba: Ceiba) -> 
         f"{P}/sesion/entrar", json={"codigo_mesa": ceiba.codigo}, headers={SIN_LLAVE: "1"}
     )
     assert codigo(dani) == (409, "LLAVE_NECESARIA")
-    assert valor_de(dani, COOKIE_ESPERA) is None
+    assert valor_de(dani, COOKIE_ESPERA_RETIRADA) is None
     assert await _avisos(ceiba) == []
     assert await _cuantos_miembros(ceiba) == miembros
 
@@ -135,7 +126,7 @@ async def test_con_la_cuenta_cerrada_sigue_el_409_sin_aviso(ceiba: Ceiba) -> Non
     _, version = await _mesa_7(ceiba)
     dani = await _escanea(ceiba)  # con la llave del personal (`tests/llave_pruebas.py`)
     assert codigo(dani) == (409, "MESA_CERRANDO_CUENTA")
-    assert valor_de(dani, COOKIE_ESPERA) is None
+    assert valor_de(dani, COOKIE_ESPERA_RETIRADA) is None
     assert await _avisos(ceiba) == []
     _, version_despues = await _mesa_7(ceiba)
     assert version_despues == version
@@ -171,19 +162,35 @@ async def test_b1_el_aviso_no_cuenta_en_las_llamadas_del_resumen_del_turno(ceiba
     assert await llamadas() == antes + 1
 
 
-async def test_b5_get_op_mesas_publica_el_aviso_sin_atender_mas_reciente(ceiba: Ceiba) -> None:
-    """Los avisos que ya existen (T-4.22 dejó de crearlos; los escribe la fábrica)."""
+@pytest.mark.ac("AC-42.12")
+async def test_un_aviso_guardado_antes_no_lo_ve_ni_lo_atiende_nadie(ceiba: Ceiba) -> None:
+    """T-4.26: el aviso `mesa_por_limpiar` que quedó en la base de antes de T-4.22 (lo escribe la
+    fábrica) no sale en el piso, no cuenta en las llamadas pendientes ni cambia la versión, no lo
+    lista el detalle ni `GET /op/comandas`, y atenderlo es el 404 de una llamada que no existe;
+    la fila se queda como estaba (regla dura 9)."""
     ana = await _pagada(ceiba)
-    sesion_id = UUID(ceiba.sesion_id(ana))
-    await crear_llamada(ceiba.sesion, sesion_id, motivo="mesa_por_limpiar")
-    [viejo] = await _avisos(ceiba)
-    assert (await ceiba.accion(f"/llamadas/{viejo.id}/atender")).status_code == 200
+    mesa, version = await _mesa_7(ceiba)
+    assert "aviso_por_limpiar" not in mesa and "solicitudes_pendientes" not in mesa
+    pendientes = mesa["llamadas_pendientes"]
+    aviso = await crear_llamada(ceiba.sesion, UUID(ceiba.sesion_id(ana)), motivo="mesa_por_limpiar")
+    mesa, version_despues = await _mesa_7(ceiba)
+    assert mesa["llamadas_pendientes"] == pendientes
+    assert version_despues == version
+    detalle = await ceiba.detalle()
+    assert all(ll["id"] != str(aviso.id) for ll in detalle["llamadas"])
+    comandas = await ceiba.cliente.get(f"{OP}/comandas", headers=ceiba.marisol)
+    assert comandas.status_code == 200, comandas.text
+    assert all(ll["id"] != str(aviso.id) for ll in comandas.json()["llamadas"])
+    atender = await ceiba.accion(f"/llamadas/{aviso.id}/atender")
+    assert codigo(atender) == (404, "RECURSO_NO_ENCONTRADO"), atender.text
+    [guardado] = await _avisos(ceiba)
+    assert guardado.id == aviso.id and guardado.atendida_en is None
+    # Una llamada de un comensal sí sale y se atiende, como siempre (AC-12.3).
+    assert (
+        await ceiba.cliente.post(f"{P}/llamar-mesero", headers=con_token(ana))
+    ).status_code == 201
     mesa, _ = await _mesa_7(ceiba)
-    assert mesa["aviso_por_limpiar"] is None  # el único, atendido
-    await crear_llamada(ceiba.sesion, sesion_id, motivo="mesa_por_limpiar")
-    [nuevo] = [a for a in await _avisos(ceiba) if a.id != viejo.id]
-    mesa, _ = await _mesa_7(ceiba)
-    assert mesa["aviso_por_limpiar"]["llamada_id"] == str(nuevo.id)
+    assert mesa["llamadas_pendientes"] == pendientes + 1
 
 
 @pytest.mark.parametrize(

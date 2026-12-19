@@ -7,7 +7,8 @@
   `GET /op/mesas` (AC-30.6, AC-40.9); reanudar no es una acción. Los minutos, el color y el
   recordatorio los calcula el teléfono (T-3.16): ningún reloj del servidor avisa ni cambia nada.
 - «Todo bien con la mesa» cuenta como acción (AC-30.7; sólo el servicio, la ruta es de T-3.11).
-- Con la mesa 2 h en rojo quien no es miembro deja solicitud; la mesa no cambia (AC-30.9).
+- Con la mesa 2 h en rojo quien no es miembro necesita la llave; la mesa no cambia (AC-30.9,
+  reescrito por la Spec 004: ya no hay solicitudes).
 - El cierre de 3 h ya no existe (T-3.18): `tests/integration/test_sin_cierre_inactividad.py`.
 """
 
@@ -338,7 +339,7 @@ async def test_un_pase_caducado_de_otra_mesa_no_toca_esa_cuenta(
     **Aceptado por escrito (T-3.18, decisión de la maestra a confirmar por Calvin):** Ana queda
     como miembro `activo` de la mesa A. Sólo ocurre si la sesión de A sigue viva más de 24 h
     después (el pase caduca a las 24 h sin uso), una mesa que el personal ve en rojo desde los
-    40 min (AC-30.6) y donde, tras 2 h en rojo, el escaneo deja solicitud (AC-30.9), y el personal tiene «quitar» y «mandar la ronda» para que no detenga a nadie. Ningún
+    40 min (AC-30.6) y donde, tras 2 h en rojo, se entra sólo con la llave (AC-30.9), y el personal tiene «quitar» y «mandar la ronda» para que no detenga a nadie. Ningún
     reloj la limpia."""
     ana = await _entrar(cliente, mesa)
     otra = await fabrica_mesa(await sesion.get(Restaurante, mesa.restaurante_id))
@@ -567,7 +568,7 @@ async def test_todo_bien_de_otro_restaurante_es_404_y_de_una_mesa_cerrada_409(
 
 
 # ---------------------------------------------------------------------------
-# AC-30.9, AC-30.8 · 2 h en rojo: solicitud, y la mesa no cambia
+# AC-30.9, AC-30.8 · 2 h en rojo: la llave, y la mesa no cambia
 # ---------------------------------------------------------------------------
 
 

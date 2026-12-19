@@ -3,7 +3,7 @@ import { ErrorApi } from '../compartido/http';
 import type { MesasOp } from '../personal/servicio';
 import type { OpSimulado } from './servicioOpSimulado';
 
-/** Los permisos del dueño: todos (AC-36.6), en el orden de la Spec 001 §5 (el del servidor). */
+/** Los permisos del dueño: todos (AC-36.6), en el orden de la Spec 001 §5 (el del servidor; `resolver_solicitud` sigue ahí, sin uso desde T-4.26). */
 export const PERMISOS_DUENO: MesasOp['yo']['permisos'] = [
   'cerrar_cuenta_comensal',
   'cerrar_cuentas_mesa',
@@ -52,8 +52,6 @@ const ACCIONES: [RegExp, string, (m: RegExpMatchArray, cuerpo: Record<string, un
   [/^\/mesas\/([^/]+)\/todo-bien$/, 'todoBien', (m, c) => [m[1], c.sesion_id]],
   [/^\/mesas\/([^/]+)\/mandar-ronda$/, 'mandarRonda', (m, c) => [m[1], c.sesion_id]],
   [/^\/mesas\/([^/]+)\/entrada$/, 'cambiarEntrada', (m, c) => [m[1], c.sesion_id, c.cerrada]],
-  [/^\/solicitudes\/([^/]+)\/aprobar$/, 'aprobar', (m) => [m[1]]],
-  [/^\/solicitudes\/([^/]+)\/rechazar$/, 'rechazar', (m) => [m[1]]],
   [/^\/miembros\/([^/]+)\/cuenta\/cerrar$/, 'cerrarCuenta', (m, c) => [m[1], c.sesion_id]],
   [/^\/miembros\/([^/]+)\/cuenta\/reabrir$/, 'reabrirCuenta', (m, c) => [m[1], c.sesion_id]],
   [/^\/miembros\/([^/]+)\/pago\/validar$/, 'validarPago', (m, c) => [m[1], c.sesion_id]],
