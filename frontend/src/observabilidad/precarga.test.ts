@@ -1,0 +1,81 @@
+// T-4.2, ronda 1: un trozo de Sentry que no carga no puede recargar la página del comensal ni dar de baja el
+// service worker (la guardia de `recarga.ts` actúa por `vite:preloadError`, que Vite despacha también por él).
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const DSN = 'https://llavepublica@o4500000.ingest.us.sentry.io/4500001';
+
+function ventanaFalsa() {
+  const recargar = vi.fn();
+  const liberar = vi.fn().mockResolvedValue(undefined);
+  const almacen = new Map<string, string>();
+  return {
+    recargar,
+    liberar,
+    almacen,
+    v: {
+      location: { href: 'https://carta.cooking/m/x/menu', reload: recargar },
+      sessionStorage: { getItem: (k: string) => almacen.get(k) ?? null, setItem: (k: string, v: string) => void almacen.set(k, v) },
+      liberarServiceWorker: liberar,
+      navigator: { onLine: true },
+    },
+  };
+}
+
+function ventanaDeLaPagina() {
+  return {
+    addEventListener: () => undefined,
+    document: { readyState: 'complete' },
+    location: { hostname: 'carta.cooking' },
+  } as never;
+}
+
+describe('vite:preloadError mientras se pide el trozo de observabilidad', () => {
+  beforeEach(() => vi.resetModules());
+  afterEach(() => {
+    vi.doUnmock('./cargado');
+    vi.resetModules();
+  });
+
+  it('con el trozo viejo (rechaza el import) no recarga, no libera el worker y la app sigue', async () => {
+    vi.doMock('./cargado', () => {
+      throw new Error('Failed to fetch dynamically imported module');
+    });
+    const { iniciarObservabilidad, cargandoElTrozoDeObservabilidad } = await import('./index');
+    const { manejarPreloadError } = await import('../recarga');
+    const { recargar, liberar, almacen, v } = ventanaFalsa();
+
+    expect(() => iniciarObservabilidad({ VITE_SENTRY_DSN: DSN }, ventanaDeLaPagina(), true)).not.toThrow();
+    expect(cargandoElTrozoDeObservabilidad()).toBe(true);
+    // Vite despacha el evento mientras el `import()` todavía va a fallar.
+    const evento = new Event('vite:preloadError', { cancelable: true });
+    expect(manejarPreloadError(evento, v)).toBe(false);
+    expect(evento.defaultPrevented).toBe(false);
+    await vi.waitFor(() => expect(cargandoElTrozoDeObservabilidad()).toBe(false));
+    expect(recargar).not.toHaveBeenCalled();
+    expect(liberar).not.toHaveBeenCalled();
+    expect(almacen.size).toBe(0); // ni siquiera gastó la «una sola recarga» de esa URL
+  });
+
+  it('un trozo que tarda no deja la guardia apagada: al terminar, un trozo de la app que falla sí recarga', async () => {
+    vi.doMock('./cargado', () => ({ arrancar: () => undefined, capturar: () => undefined }));
+    const { iniciarObservabilidad, cargandoElTrozoDeObservabilidad } = await import('./index');
+    const { manejarPreloadError } = await import('../recarga');
+    const { recargar, liberar, v } = ventanaFalsa();
+    iniciarObservabilidad({ VITE_SENTRY_DSN: DSN }, ventanaDeLaPagina(), true);
+    await vi.waitFor(() => expect(cargandoElTrozoDeObservabilidad()).toBe(false));
+    const evento = new Event('vite:preloadError', { cancelable: true });
+    expect(manejarPreloadError(evento, v)).toBe(true);
+    await vi.waitFor(() => expect(recargar).toHaveBeenCalledTimes(1));
+    expect(liberar).toHaveBeenCalledTimes(1);
+  });
+
+  it('sin DSN la guardia actúa como siempre', async () => {
+    const { iniciarObservabilidad, cargandoElTrozoDeObservabilidad } = await import('./index');
+    const { manejarPreloadError } = await import('../recarga');
+    const { recargar, v } = ventanaFalsa();
+    iniciarObservabilidad({}, ventanaDeLaPagina(), true);
+    expect(cargandoElTrozoDeObservabilidad()).toBe(false);
+    expect(manejarPreloadError(new Event('vite:preloadError', { cancelable: true }), v)).toBe(true);
+    await vi.waitFor(() => expect(recargar).toHaveBeenCalled());
+  });
+});

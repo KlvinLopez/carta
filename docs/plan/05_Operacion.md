@@ -67,12 +67,13 @@ Objetivos: RPO ≤ 24 h (≤ 5 min con WAL), RTO ≤ 2 h (crear VM con `cloud-in
 
 | Señal | Herramienta | Alerta |
 |---|---|---|
-| `/health` cada 60 s desde fuera | UptimeRobot (gratis) | correo + push al teléfono tras 2 fallos |
-| Errores 5xx y excepciones (API y PWA) | Sentry (plan gratis) | correo al primer error nuevo; umbral de 10/min |
+| `/health` desde fuera, con el intervalo más corto del plan (**dato por conseguir:** lo que deje el plan gratuito de UptimeRobot; Calvin lo anota al abrir la cuenta, y si pasa de 3 min el criterio de T-4.2 «aviso en ≤ 3 min» no se cumple con el plan gratuito) | UptimeRobot (gratis) | correo + push al teléfono (app) tras el primer fallo que dé el monitor |
+| Errores 5xx y excepciones (API y PWA) | Sentry (plan gratis; sin IP ni datos personales: `app/core/observabilidad.py`) | correo al primer error nuevo; umbral de 10/min |
 | Disco, memoria, CPU de la VM | Agente del proveedor o `node_exporter` + alerta por correo | disco > 80 % |
-| Comandas sin atender > 10 min (G1) | Consulta programada en la API, cada 5 min | correo al operador y a Carta |
+| Comandas sin atender > 10 min (G1) | Consulta programada en la API, cada 5 min (`app/services/alertas.py`; un solo worker revisa y cada comanda avisa una vez) | correo por Resend a la dirección de operación de Carta (`ALERTAS_CORREO_PARA`). **Al operador no:** el servidor no guarda su correo; guardarlo es una decisión de Calvin (tarjeta propuesta en 04 §11) |
 | Importaciones fallidas | Sentry + consulta diaria | — |
-| Logs | JSON por línea con `request_id`, `restaurante_id`, latencia; `docker logs` con rotación 7 días; Caddy access log 30 días | — |
+| Peticiones por ruta y latencias | `GET /metrics` (token `METRICAS_TOKEN`; por worker, ventana de 5 min, p50/p95/p99 por plantilla de ruta) | — |
+| Logs | JSON por línea con `request_id`, `restaurante_id`, plantilla de ruta, latencia; `docker logs` con rotación 7 días; Caddy access log 30 días | — |
 | Costo | Alertas de presupuesto en Cloudflare y en la consola de Claude (p. ej. 20 USD/mes) | correo |
 
 ---

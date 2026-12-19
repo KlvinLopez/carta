@@ -54,6 +54,30 @@ describe('presupuesto.mjs: el SDK de Firebase no entra a la carga inicial', () =
   });
 });
 
+describe('presupuesto.mjs: el SDK de Sentry no entra a la carga inicial (T-4.2)', () => {
+  it('falla si el bundle inicial lleva el SDK de Sentry', () => {
+    const { codigo, salida } = correr(dist('const sdk = "sentry.javascript.browser";'));
+    expect(codigo).toBe(1);
+    expect(salida).toContain('El SDK de Sentry está en la carga inicial');
+  });
+
+  it('falla si el grafo de la precarga (un import estático de la entrada) lo arrastra', () => {
+    const raiz = dist('import "./sdk-1.js";');
+    writeFileSync(join(raiz, 'assets', 'sdk-1.js'), 'export const n = "sentry.javascript.browser";');
+    const { codigo, salida } = correr(raiz);
+    expect(codigo).toBe(1);
+    expect(salida).toMatch(/SDK de Sentry/);
+  });
+
+  it('un trozo suelto con el SDK (el que carga por import()) no entra en la cuenta', () => {
+    const raiz = dist('console.log("hola");');
+    writeFileSync(join(raiz, 'assets', 'cargado-1.js'), 'export const n = "sentry.javascript.browser";');
+    const { codigo, salida } = correr(raiz);
+    expect(salida).toContain('Presupuesto en verde');
+    expect(codigo).toBe(0);
+  });
+});
+
 describe('presupuesto.mjs: la pantalla Menú es su propio trozo (T-1.12)', () => {
   it('sin dist/assets/PantallaMenu-*.js falla (alguien quitó el React.lazy)', () => {
     const { codigo, salida } = correr(dist('console.log("hola");', []));

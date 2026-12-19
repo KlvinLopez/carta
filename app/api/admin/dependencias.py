@@ -23,6 +23,7 @@ from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import observabilidad
 from app.core.errores import ErrorCarta, mensaje_por_http
 from app.core.firebase import (
     IdentidadFirebase,
@@ -78,6 +79,7 @@ async def restaurante_del_operador(
     restaurante = await operadores.restaurante_del_usuario(sesion, usuario.id, rid)
     if restaurante is None:
         raise no_encontrado()
+    observabilidad.etiquetar_restaurante(restaurante.id)
     return restaurante
 
 

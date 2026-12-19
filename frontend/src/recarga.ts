@@ -7,6 +7,8 @@
 // una conveniencia por pestaña) y, si ya se recargó, se deja pasar el error para que
 // `LimiteError` muestre "Reintentar".
 
+import { cargandoElTrozoDeObservabilidad } from './observabilidad';
+
 const PREFIJO = 'carta:recargado:';
 
 export interface Ventana {
@@ -24,6 +26,9 @@ export interface Ventana {
 
 /** Devuelve `true` si recargó (y canceló el evento); `false` si dejó pasar el error. */
 export function manejarPreloadError(evento: Event, ventana: Ventana): boolean {
+  // El trozo de Sentry no es la app: si falla (se pide después de la carga, y la copia del `index.html` de antes puede
+  // apuntar a uno que ya no existe) no se recarga ni se da de baja el worker; `observabilidad/index.ts` lo atiende solo.
+  if (cargandoElTrozoDeObservabilidad()) return false;
   // Un trozo que falla porque no hay red no es un despliegue nuevo: se deja pasar el error (`LimiteError` con «Reintentar»).
   if (ventana.navigator?.onLine === false) return false;
   const clave = PREFIJO + ventana.location.href;
