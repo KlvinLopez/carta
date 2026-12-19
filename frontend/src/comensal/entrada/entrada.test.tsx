@@ -243,7 +243,8 @@ describe('pantallas de fallo en el lenguaje de la marca', () => {
     expect(screen.getByText(/Pide al personal que te comparta el QR/)).toBeInTheDocument();
     expect(screen.queryByRole('button')).toBeNull();
     expect(screen.queryByText('La Ceiba')).toBeNull();
-    expect(llamadasA(sim, 'entrar')).toHaveLength(1);
+    expect(llamadasA(sim, 'ver')).toHaveLength(1);
+    expect(llamadasA(sim, 'entrar')).toHaveLength(0);
   });
 
   it('una mesa inexistente borra el espejo viejo', async () => {

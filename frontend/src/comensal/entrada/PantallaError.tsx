@@ -37,7 +37,7 @@ function copiaDe(clase: ClaseError, restaurante: string | null, detalles: Detall
       return {
         simbolo: '↩',
         titulo: `Ya estás en ${donde}${de ? ` de ${de}` : ''}`,
-        texto: 'No te movimos de ahí y tu orden sigue donde la dejaste. Vuelve a la pestaña de tu mesa o escanea otra vez su QR; cuando termines, o si sales de ella, podrás sentarte en otra.',
+        texto: 'No te movimos de ahí y tu orden sigue donde la dejaste. Vuelve a tu mesa; cuando termines, o si sales de ella, podrás sentarte en otra.',
       };
     }
     case 'mesa_cerrando':
@@ -107,6 +107,30 @@ function copiaDe(clase: ClaseError, restaurante: string | null, detalles: Detall
         titulo: 'Vamos un poco rápido',
         texto: 'Hubo muchos intentos seguidos. Espera unos segundos y vuelve a probar.',
         boton: 'Reintentar',
+      };
+    case 'llave_necesaria':
+      // AC-42.12: nada de lo que llega de fuera avisa a alguien; la persona sigue viendo el menú.
+      return {
+        simbolo: '·',
+        titulo: 'Pide tu entrada a la mesa',
+        texto: 'Para pedir desde tu teléfono, tu mesero te da la entrada a tu mesa. Mientras tanto puedes ver el menú.',
+      };
+    case 'codigo_incorrecto':
+      return { simbolo: '·', titulo: 'Ese código no es', texto: 'Revisa las seis cifras en la pantalla de quien te da la entrada o apunta la cámara de tu teléfono a su QR.' };
+    case 'llave_vencida':
+      // AC-42.9: sin decir por qué (vencida, sin lugares o sustituida).
+      return { simbolo: '·', titulo: 'Esta entrada ya no vale', texto: 'Pide que te den otra.' };
+    case 'entrada_cerrada':
+      return { simbolo: '·', titulo: 'La entrada a esta mesa está cerrada', texto: 'Tu mesero puede dar la entrada.' };
+    case 'tope_de_piezas':
+      return { simbolo: '·', titulo: 'Para un pedido así, habla con tu mesero', texto: 'Tu orden ya tiene muchas piezas; tu mesero te ayuda con el resto.' };
+    case 'sobre_ti_mismo':
+      return { simbolo: '·', titulo: 'Eso no se puede', texto: 'No puedes decir que no te conoces a ti mismo.' };
+    case 'sin_pase':
+      return {
+        simbolo: '·',
+        titulo: 'Tu lugar en la mesa venció',
+        texto: `${restaurante ? `Escanea el QR de tu mesa para ver el menú de ${restaurante}` : 'Escanea el QR de tu mesa para ver el menú'}; tu mesero te da la entrada a tu mesa.`,
       };
     case 'credencial':
       return {

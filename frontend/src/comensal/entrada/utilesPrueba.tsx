@@ -12,5 +12,5 @@ export function montarEntrada(opciones: OpcionesEntradaSimulado = {}, codigo = C
   return { sim, u, ...vista };
 }
 
-export const llamadasA = (sim: ReturnType<typeof crearServicioEntradaSimulado>, metodo: 'entrar' | 'estado' | 'cambiarAlias') =>
+export const llamadasA = (sim: ReturnType<typeof crearServicioEntradaSimulado>, metodo: 'ver' | 'entrar' | 'estado' | 'cambiarAlias' | 'unirse') =>
   sim.llamadas.filter((l) => l.metodo === metodo);

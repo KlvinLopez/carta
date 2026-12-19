@@ -31,6 +31,8 @@ export function textoDeAviso(a: AvisoOrden): string {
       return "Ese platillo ya no está disponible hoy.";
     case "credencial":
       return "Tu lugar en la mesa venció. Vuelve a escanear el código de la mesa.";
+    case "tope_de_piezas":
+      return "Para un pedido así, habla con tu mesero.";
     case "con_platillos":
       return "Tu orden ya tiene platillos: confírmala o quita lo que agregaste.";
     case "vacia":

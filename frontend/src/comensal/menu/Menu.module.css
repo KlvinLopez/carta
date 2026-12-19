@@ -355,3 +355,12 @@
     transition: none;
   }
 }
+
+.cerrado {
+  margin: 0;
+  padding: var(--esp-3) var(--esp-4);
+  border-radius: var(--radio);
+  background: var(--crema-baja);
+  color: var(--carbon-suave);
+  font-size: 0.9375rem;
+}

@@ -10,10 +10,10 @@ import { PantallaOtraMesa } from './PantallaOtraMesa';
 
 /** AC-34.1 (T-4.16): «ya estás en la mesa 7» con «Seguir», «Cambiarme a esta mesa» o «Llamar a mi mesero». */
 const RUTA_OCHO = '/m/codigo-de-la-mesa-ocho-aaaa';
-const CODIGO_SIETE = 'codigo-de-la-mesa-siete-bbbbbb';
+const LA_CEIBA = { nombre: 'La Ceiba', slug: 'la-ceiba' };
 
 const otraMesa = (extra: Record<string, unknown> = {}) =>
-  new ErrorApi(409, 'YA_EN_OTRA_MESA', 'Ya estás en la mesa 7 de La Ceiba.', { mesa_numero: 7, restaurante: { nombre: 'La Ceiba', slug: 'la-ceiba' }, puede_cambiarse: true, codigo_mesa: CODIGO_SIETE, ...extra }, 'req', null);
+  new ErrorApi(409, 'YA_EN_OTRA_MESA', 'Ya estás en la mesa 7 de La Ceiba.', { mesa_numero: 7, restaurante: { nombre: 'La Ceiba', slug: 'la-ceiba' }, puede_cambiarse: true, ...extra }, 'req', null);
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -61,20 +61,22 @@ describe('ya estás en otra mesa (AC-34.1, T-4.16)', () => {
   });
 
   // @ac AC-34.1
-  it('«Seguir en la mesa 7» va a la mesa 7 con su código, sin depender del historial, y no lo guarda en el teléfono', async () => {
+  it('«Seguir en la mesa 7» vuelve con el pase, sin depender del historial ni de ningún código (A5)', async () => {
     vi.spyOn(window.history, 'length', 'get').mockReturnValue(1);
     const { u, irAMesa } = await desdeOtraMesa(otraMesa());
     await u.click(screen.getByRole('button', { name: 'Seguir en la mesa 7' }));
-    expect(irAMesa).toHaveBeenCalledWith(CODIGO_SIETE);
-    const guardado = JSON.stringify({ ...window.localStorage }) + JSON.stringify({ ...window.sessionStorage });
-    expect(guardado).not.toContain(CODIGO_SIETE);
+    expect(irAMesa).toHaveBeenCalledWith(LA_CEIBA);
   });
 
   // @ac AC-34.1
-  it('un código con forma rara no se usa para navegar', async () => {
+  it('aunque un servidor viejo mande el código de la otra mesa, no se usa para navegar ni se guarda', async () => {
     vi.spyOn(window.history, 'length', 'get').mockReturnValue(1);
-    await desdeOtraMesa(otraMesa({ codigo_mesa: '../../admin' }));
-    expect(screen.queryByRole('button', { name: /^Seguir en/ })).toBeNull();
+    const viejo = 'codigo-de-la-mesa-siete-bbbbbb';
+    const { u, irAMesa } = await desdeOtraMesa(otraMesa({ codigo_mesa: viejo }));
+    await u.click(screen.getByRole('button', { name: 'Seguir en la mesa 7' }));
+    expect(irAMesa).toHaveBeenCalledWith(LA_CEIBA);
+    expect(JSON.stringify(irAMesa.mock.calls)).not.toContain(viejo);
+    expect(JSON.stringify({ ...window.localStorage }) + JSON.stringify({ ...window.sessionStorage })).not.toContain(viejo);
   });
 
   // @ac AC-34.1
@@ -135,11 +137,11 @@ describe('ya estás en otra mesa (AC-34.1, T-4.16)', () => {
   });
 
   // @ac AC-34.1
-  it('con el código nulo (regenerado) y sin historial «Seguir» desaparece y el texto dice cómo volver', async () => {
+  it('aunque el dueño regenere el QR de la mesa y no haya historial, «Seguir» siempre está (A5)', async () => {
     vi.spyOn(window.history, 'length', 'get').mockReturnValue(1);
-    await desdeOtraMesa(otraMesa({ codigo_mesa: null }));
-    expect(screen.queryByRole('button', { name: /^Seguir en/ })).toBeNull();
-    expect(screen.getByText(/Escanea el QR de tu mesa para volver/)).toBeInTheDocument();
+    await desdeOtraMesa(otraMesa());
+    expect(screen.getByRole('button', { name: 'Seguir en la mesa 7' })).toBeEnabled();
+    expect(screen.queryByText(/Escanea el QR de tu mesa para volver/)).toBeNull();
     expect(screen.getByRole('button', { name: 'Cambiarme a esta mesa' })).toBeInTheDocument();
   });
 
@@ -230,16 +232,15 @@ describe('ya estás en otra mesa (AC-34.1, T-4.16)', () => {
   });
 
   // @ac AC-34.1
-  it('si «entrar» en la 8 vuelve a dar YA_EN_OTRA_MESA con otros detalles, «Seguir» queda habilitado y lleva al código nuevo', async () => {
-    const OTRO = 'otro-codigo-de-mesa-nueve-cccc';
+  it('si «entrar» en la 8 vuelve a dar YA_EN_OTRA_MESA con otros detalles, «Seguir» queda habilitado y vuelve a esa mesa', async () => {
     const { u, entrada, irAMesa } = await desdeOtraMesa(otraMesa());
-    entrada.fallarUnaVez('entrar', otraMesa({ mesa_numero: 9, puede_cambiarse: false, puede_llamar: false, codigo_mesa: OTRO }));
+    entrada.fallarUnaVez('entrar', otraMesa({ mesa_numero: 9, puede_cambiarse: false, puede_llamar: false }));
     await u.click(screen.getByRole('button', { name: 'Cambiarme a esta mesa' }));
     await screen.findByRole('heading', { name: 'Ya estás en la mesa 9 de La Ceiba' });
     const seguir = screen.getByRole('button', { name: 'Seguir en la mesa 9' });
     expect(seguir).toBeEnabled();
     await u.click(seguir);
-    expect(irAMesa).toHaveBeenCalledWith(OTRO);
+    expect(irAMesa).toHaveBeenCalledWith(LA_CEIBA);
   });
 
   // @ac AC-34.1
@@ -247,17 +248,17 @@ describe('ya estás en otra mesa (AC-34.1, T-4.16)', () => {
     const irAMesa = vi.fn();
     const detalles = (extra: Partial<DetallesRechazo>): DetallesRechazo => ({
       restauranteNombre: 'La Ceiba', restauranteSlug: 'la-ceiba', mesaNumero: 7, motivo: null, esperaVenceEn: null, preguntarCadaS: null,
-      puedeCambiarse: true, puedeLlamar: true, codigoMesa: CODIGO_SIETE, ...extra,
+      puedeCambiarse: true, puedeLlamar: true, ...extra,
     });
     const onCambiarse = vi.fn(async () => ({ ok: true as const }));
     const u = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     const { rerender } = render(<PantallaOtraMesa restaurante="La Ceiba" detalles={detalles({})} onCambiarse={onCambiarse} onSeguir={irAMesa} />);
     await u.click(screen.getByRole('button', { name: 'Cambiarme a esta mesa' }));
     // La entrada en la 8 dio otro rechazo y React reutiliza el mismo componente con otros detalles.
-    rerender(<PantallaOtraMesa restaurante="La Ceiba" detalles={detalles({ mesaNumero: 9, puedeCambiarse: false, puedeLlamar: false, codigoMesa: 'otro-codigo-de-mesa-nueve-cccc' })} onCambiarse={onCambiarse} onSeguir={irAMesa} />);
+    rerender(<PantallaOtraMesa restaurante="La Ceiba" detalles={detalles({ mesaNumero: 9, puedeCambiarse: false, puedeLlamar: false })} onCambiarse={onCambiarse} onSeguir={irAMesa} />);
     const seguir = screen.getByRole('button', { name: 'Seguir en la mesa 9' });
     expect(seguir).toBeEnabled();
     await u.click(seguir);
-    expect(irAMesa).toHaveBeenCalledWith('otro-codigo-de-mesa-nueve-cccc');
+    expect(irAMesa).toHaveBeenCalledTimes(1);
   });
 });

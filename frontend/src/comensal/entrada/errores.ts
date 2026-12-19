@@ -22,6 +22,20 @@ export type ClaseError =
   | 'restaurante_cerrado'
   /** Acaba de salir de la mesa por su propio pie (`POST /p/mesa/salir`, AC-34.4): no es un fallo. */
   | 'salio'
+  /** La mesa pide llave: escanear sólo enseña el menú (409 `LLAVE_NECESARIA`, AC-42.12); `detalles.restauranteSlug` sigue dando el menú. */
+  | 'llave_necesaria'
+  /** Unas cifras que no meten a nadie (409 `CODIGO_INCORRECTO`, AC-42.3): «Ese código no es», siempre igual. */
+  | 'codigo_incorrecto'
+  /** El QR de una llave vencida, sin lugares o sustituida (409 `LLAVE_VENCIDA`, AC-42.9). */
+  | 'llave_vencida'
+  /** El personal cerró la entrada: «Agregar a alguien» no puede (409 `ENTRADA_CERRADA`, lectura 8). */
+  | 'entrada_cerrada'
+  /** Más piezas de las que una persona puede tener en su orden (409 `TOPE_DE_PIEZAS`, AC-42.22). */
+  | 'tope_de_piezas'
+  /** «No lo conozco» sobre uno mismo (409 `SOBRE_TI_MISMO`, AC-42.16): el teléfono no ofrece el botón; si llega, es un fallo suave. */
+  | 'sobre_ti_mismo'
+  /** `/m/mesa` sin un pase que sirva (A5): el teléfono ya no es comensal; escanear el QR de la mesa lo lleva al menú. */
+  | 'sin_pase'
   | 'credencial'
   | 'sin_conexion'
   | 'limite'
@@ -39,6 +53,12 @@ export function claseDeError(error: unknown): ClaseError {
   if (error.estado === 409 && error.codigo === 'MESA_POR_LIMPIAR') return 'mesa_por_limpiar';
   if (error.estado === 409 && error.codigo === 'ESPERA_VENCIDA') return 'espera_vencida';
   if (error.estado === 409 && error.codigo === 'MESA_OCUPADA') return 'mesa_ocupada';
+  if (error.estado === 409 && error.codigo === 'LLAVE_NECESARIA') return 'llave_necesaria';
+  if (error.estado === 409 && error.codigo === 'CODIGO_INCORRECTO') return 'codigo_incorrecto';
+  if (error.estado === 409 && error.codigo === 'LLAVE_VENCIDA') return 'llave_vencida';
+  if (error.estado === 409 && error.codigo === 'ENTRADA_CERRADA') return 'entrada_cerrada';
+  if (error.estado === 409 && error.codigo === 'TOPE_DE_PIEZAS') return 'tope_de_piezas';
+  if (error.estado === 409 && error.codigo === 'SOBRE_TI_MISMO') return 'sobre_ti_mismo';
   if (error.estado === 403 && error.codigo === 'RESTAURANTE_CERRADO') return 'restaurante_cerrado';
   if (error.estado === 403 && error.codigo === 'FUERA_DE_LA_MESA') return 'fuera_de_la_mesa';
   // Escritura desde otro sitio u origen (T-4.1): el teléfono, que llama a su propio origen, no la
@@ -73,15 +93,7 @@ export interface DetallesRechazo {
   puedeCambiarse: boolean | null;
   /** Sólo en `YA_EN_OTRA_MESA`: `false` si el servidor sólo trae el pase de una solicitud (sin cookie de invitado, `salir` y llamar darían 401). `null` = no lo dijo: se supone que sí. */
   puedeLlamar: boolean | null;
-  /**
-   * Sólo en `YA_EN_OTRA_MESA`: el código de **su propia** mesa (una credencial), que el servidor sólo da a quien ya es miembro
-   * de ella. Sirve para «Seguir en la mesa 7» y **no se guarda** (ni en el espejo ni en ningún almacén): vive en la vista.
-   */
-  codigoMesa: string | null;
 }
-
-/** Forma de un código de mesa (`token_urlsafe`); lo que no la tenga no se usa para navegar. */
-const FORMA_CODIGO_MESA = /^[A-Za-z0-9_-]{22,100}$/;
 
 export function detallesDeRechazo(error: unknown): DetallesRechazo {
   const d = error instanceof ErrorApi && esObjeto(error.detalles) ? error.detalles : {};
@@ -96,6 +108,5 @@ export function detallesDeRechazo(error: unknown): DetallesRechazo {
     preguntarCadaS: typeof d.preguntar_cada_s === 'number' && Number.isFinite(d.preguntar_cada_s) && d.preguntar_cada_s >= 2 && d.preguntar_cada_s <= 60 ? d.preguntar_cada_s : null,
     puedeCambiarse: typeof d.puede_cambiarse === 'boolean' ? d.puede_cambiarse : null,
     puedeLlamar: typeof d.puede_llamar === 'boolean' ? d.puede_llamar : null,
-    codigoMesa: typeof d.codigo_mesa === 'string' && FORMA_CODIGO_MESA.test(d.codigo_mesa) ? d.codigo_mesa : null,
   };
 }

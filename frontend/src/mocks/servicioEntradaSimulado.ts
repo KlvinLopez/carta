@@ -1,8 +1,13 @@
 import { ErrorApi } from '../compartido/http';
 import type { FaseMesa } from '../comensal/canal/fase';
+import { erroresDePeticion } from '../admin/gestion/utilesContrato';
 import { crearServidorDeLineas, type OpcionesLineas } from './lineaSimulada';
 import type {
+  DatosUnirse,
+  DudaDeLaMesa,
   EntrarRespuesta,
+  LlaveDada,
+  MesaVista,
   MiembroDeSesion,
   MiembroRespuesta,
   RespuestaEstado,
@@ -56,7 +61,44 @@ export interface OpcionesEntradaSimulado {
    * (T-3.20). Las pruebas del canal piden `{ modo: 'normal' }`.
    */
   linea?: OpcionesLineas;
+  /**
+   * `legado` (por omisión): el teléfono ya es comensal en cuanto escanea (`ver` dice `soy_comensal: true` y `entrar` sienta a
+   * quien llegue), como antes de la Spec 004: las pruebas de lo que sigue igual no cambian. `llave`: el servidor de la Spec 004
+   * (T-4.22): `ver` no escribe nada, `entrar` sin llave sólo reanuda y a la mesa se une con `unirse`.
+   */
+  modo?: 'legado' | 'llave';
+  variante?: 'segura' | 'comoda';
+  /** `abierto` de `ver` (AC-42.26): `false` fuera del horario. */
+  abierto?: boolean;
+  /** Llena `unido_en` de cada comensal (AC-42.15): sólo lo hace el servidor de T-4.23; el modo `llave` lo trae. */
+  conUnidoEn?: boolean;
 }
+
+/** La llave en curso del servidor simulado: sus cifras y su secreto (lo que lleva el QR tras el `#`). */
+export interface LlaveSimulada {
+  cifras: string;
+  secreto: string;
+  cupo: number;
+}
+
+/**
+ * Para las pruebas que arman a mano un `ServicioEntrada` sólo con lo que ejercitan: escanear como antes de la Spec 004
+ * (`ver` dice que ya es comensal, así que `entrar` corre) y nada de llaves.
+ */
+export const sinLlaves: Pick<ServicioEntrada, 'ver' | 'unirse' | 'agregar' | 'noLoConozco'> = {
+  async ver() {
+    return { mesa_numero: 7, restaurante: { nombre: 'La Ceiba', slug: 'la-ceiba' }, abierto: true, variante: 'segura', soy_comensal: true };
+  },
+  async unirse() {
+    throw errorSimulado(404, 'RUTA_NO_ENCONTRADA', 'No existe.');
+  },
+  async agregar() {
+    throw errorSimulado(404, 'RUTA_NO_ENCONTRADA', 'No existe.');
+  },
+  async noLoConozco() {
+    throw errorSimulado(404, 'RUTA_NO_ENCONTRADA', 'No existe.');
+  },
+};
 
 /** Cuerpo de error con la envoltura del contrato. */
 export function errorSimulado(estado: number, codigo: string, mensaje = 'Mensaje del servidor.', reintentarEn: number | null = null) {
@@ -89,6 +131,18 @@ export function crearServicioEntradaSimulado(opciones: OpcionesEntradaSimulado =
   /** T-3.26: la mesa está pagada y nadie la marcó limpia; `vencida` = pasaron los 10 min de la espera. */
   let porLimpiar: 'esperando' | 'vencida' | null = opciones.mesaPorLimpiar ?? null;
   let cargosPorPagar: string | null = null;
+  const modoLlave = opciones.modo === 'llave';
+  let llaveVigente: (LlaveSimulada & { usadas: number }) | null = null;
+  let llavesDadas = 0;
+  /** Lo que subió a la orden de quien se unió y lo que el servidor dijo que no subía. */
+  let subidos: DatosUnirse['orden'] = [];
+  let noSubenIds: string[] = [];
+  /** `Idempotency-Key` → la respuesta guardada: repetir la clave no gasta otro lugar (I1). */
+  const respuestasPorClave = new Map<string, EntrarRespuesta>();
+  let dudasFijas: DudaDeLaMesa[] | undefined;
+  let resultadoNoLoConozco: 'avisado' | 'ya_avisado' | 'retirado' | 'con_el_personal' = 'avisado';
+  const noLoConozcoAvisados = new Set<string>();
+  let comodaAbierta = false;
   const llamadas: { metodo: Metodo; argumentos: unknown[] }[] = [];
   const pendientes: Partial<Record<Metodo, ErrorApi[]>> = {};
   const retenidas: Partial<Record<Metodo, Promise<void>>> = {};
@@ -108,6 +162,7 @@ export function crearServicioEntradaSimulado(opciones: OpcionesEntradaSimulado =
       color_avatar: COLORES[(miembroN - 1) % COLORES.length]!,
       rol: miembros.length === 0 ? 'host' : 'miembro',
       estado: 'armando',
+      ...(modoLlave || opciones.conUnidoEn ? { unido_en: new Date().toISOString() } : {}),
     };
     miembros = [...miembros, m];
     version += 1;
@@ -129,7 +184,7 @@ export function crearServicioEntradaSimulado(opciones: OpcionesEntradaSimulado =
   /** T-3.5: lo que el servidor real llenará con T-3.2 (mi orden, las rondas y los ítems de los demás). */
   let miOrdenFija: SesionEstado['mi_orden'] | undefined;
   let comandasFijas: SesionEstado['comandas'] | undefined;
-  const datosDeMiembro = new Map<string, Pick<MiembroDeSesion, 'items' | 'estado'>>();
+  const datosDeMiembro = new Map<string, Partial<Pick<MiembroDeSesion, 'items' | 'estado' | 'unido_en'>>>();
   const comandasDeFase = (): NonNullable<SesionEstado['comandas']> => {
     const estado = {
       armando: null,
@@ -146,12 +201,110 @@ export function crearServicioEntradaSimulado(opciones: OpcionesEntradaSimulado =
   /** Una escritura confirmada: el disparador de la base avisa a las líneas abiertas (ADR-018). */
   const avisar = () => lineas.avisar();
 
+  const sesionResumen = () => ({
+    id: idSesion(),
+    estado: 'activa' as const,
+    mesa: { numero: opciones.numeroMesa ?? 7, capacidad: 4 },
+    restaurante,
+  });
+  const llaveNecesaria = () =>
+    new ErrorApi(409, 'LLAVE_NECESARIA', 'Para pedir desde tu teléfono, tu mesero te da la entrada a tu mesa.', { restaurante: { nombre: restaurante.nombre, slug: restaurante.slug } }, 'req-simulado', null);
+
   const servicio: ServicioEntrada = {
+    async ver(c, signal) {
+      await registrar('ver', c);
+      if (signal?.aborted) throw new DOMException('cancelado', 'AbortError');
+      if (c !== codigo) throw errorSimulado(404, 'MESA_NO_ENCONTRADA', 'No encontramos esta mesa.');
+      const vista: MesaVista = {
+        mesa_numero: opciones.numeroMesa ?? 7,
+        restaurante: { nombre: restaurante.nombre, slug: restaurante.slug },
+        abierto: opciones.abierto ?? true,
+        variante: opciones.variante ?? 'segura',
+        // Antes de la Spec 004 escanear era entrar: el modo `legado` deja a las pruebas de lo que sigue igual como estaban.
+        soy_comensal: modoLlave ? !cerrada && !retirado && miembros.some((m) => m.id === yo) : true,
+      };
+      return vista;
+    },
+    async unirse(datos, clave, signal) {
+      await registrar('unirse', datos, clave);
+      if (signal?.aborted) throw new DOMException('cancelado', 'AbortError');
+      // Lo que el teléfono manda cumple el contrato (`EntrarCuerpo`), también aquí.
+      const cuerpo = { codigo_mesa: datos.llave === undefined ? datos.codigo : undefined, cifras: datos.cifras, llave: datos.llave, minutos_menu: datos.minutosMenu, orden: datos.orden };
+      const problemas = erroresDePeticion('EntrarCuerpo', JSON.parse(JSON.stringify(cuerpo)));
+      if (problemas) throw new ErrorApi(422, 'PAYLOAD_INVALIDO', 'Dato inválido.', { errores: problemas }, 'req-simulado', null);
+      const previa = respuestasPorClave.get(clave);
+      if (previa) return structuredClone(previa);
+      if (datos.llave === undefined && datos.codigo !== codigo) throw errorSimulado(404, 'MESA_NO_ENCONTRADA', 'No encontramos esta mesa.');
+      let actual = miembros.find((m) => m.id === yo);
+      if (!actual) {
+        if (datos.llave !== undefined) {
+          if (!llaveVigente || llaveVigente.secreto !== datos.llave || llaveVigente.usadas >= llaveVigente.cupo) throw errorSimulado(409, 'LLAVE_VENCIDA', 'Esta entrada ya no vale. Pide que te den otra.');
+        } else if (datos.cifras !== undefined) {
+          if (!llaveVigente || llaveVigente.cifras !== datos.cifras.replace(/[\s-]/g, '') || llaveVigente.usadas >= llaveVigente.cupo) throw errorSimulado(409, 'CODIGO_INCORRECTO', 'Ese código no es.');
+        } else if (!(opciones.variante === 'comoda' && comodaAbierta)) {
+          throw llaveNecesaria();
+        }
+        if (cerrada) {
+          sesionN += 1;
+          miembros = [];
+          cerrada = false;
+          yo = null;
+        }
+        if (miembros.length >= MAX_MIEMBROS) throw errorSimulado(409, 'SESION_LLENA', 'La mesa está llena.');
+        if (llaveVigente && (datos.llave !== undefined || datos.cifras !== undefined)) llaveVigente.usadas += 1;
+        actual = sentar();
+        yo = actual.id;
+        avisar();
+      }
+      subidos = datos.orden.filter((i) => !noSubenIds.includes(i.platillo_id));
+      const respuesta: EntrarRespuesta = {
+        sesion: sesionResumen(),
+        miembro: resumenMiembro(actual),
+        no_subieron: datos.orden.filter((i) => noSubenIds.includes(i.platillo_id)).map((i) => i.platillo_id),
+      };
+      respuestasPorClave.set(clave, structuredClone(respuesta));
+      return structuredClone(respuesta);
+    },
+    async agregar() {
+      await registrar('agregar');
+      if (cerrada) throw errorSimulado(410, 'SESION_CERRADA', 'La mesa se cerró.');
+      if (retirado) throw errorSimulado(403, 'FUERA_DE_LA_MESA', 'Ya no estás en la mesa.');
+      if (!yo || !miembros.some((m) => m.id === yo)) throw errorSimulado(401, 'TOKEN_EXPIRADO', 'Tu sesión venció.');
+      llavesDadas += 1;
+      const cifras = String(731900 + llavesDadas).padStart(6, '0');
+      const secreto = `secreto-de-la-llave-${llavesDadas}-aaaaaaaa`;
+      llaveVigente = { cifras, secreto, cupo: 1, usadas: 0 };
+      const dada: LlaveDada = {
+        cifras,
+        enlace: `https://carta.example/m/llave#${secreto}`,
+        vence_en: new Date(Date.now() + 120_000).toISOString(),
+        cupo: 1,
+        entradas: 0,
+        mesa_numero: opciones.numeroMesa ?? 7,
+      };
+      return dada;
+    },
+    async noLoConozco(miembroId) {
+      await registrar('noLoConozco', miembroId);
+      if (cerrada) throw errorSimulado(410, 'SESION_CERRADA', 'La mesa se cerró.');
+      if (!yo || !miembros.some((m) => m.id === yo)) throw errorSimulado(401, 'TOKEN_EXPIRADO', 'Tu sesión venció.');
+      if (miembroId === yo) throw errorSimulado(409, 'SOBRE_TI_MISMO', 'No puedes decir eso de ti.');
+      if (!miembros.some((m) => m.id === miembroId)) throw errorSimulado(404, 'MIEMBRO_NO_ENCONTRADO', 'No encontramos a esa persona.');
+      const ya = noLoConozcoAvisados.has(miembroId);
+      noLoConozcoAvisados.add(miembroId);
+      return { resultado: resultadoNoLoConozco === 'avisado' && ya ? 'ya_avisado' : resultadoNoLoConozco };
+    },
     async entrar(c, signal) {
       await registrar('entrar', c);
       // Como el cliente real: una entrada cancelada nunca llega a crear al comensal.
       if (signal?.aborted) throw new DOMException('cancelado', 'AbortError');
       if (c !== codigo) throw errorSimulado(404, 'MESA_NO_ENCONTRADA', 'No encontramos esta mesa.');
+      if (modoLlave) {
+        // Spec 004: sin llave `entrar` sólo reanuda a quien ya es comensal de esta mesa.
+        const propio = miembros.find((m) => m.id === yo);
+        if (!propio) throw llaveNecesaria();
+        return structuredClone({ sesion: sesionResumen(), miembro: resumenMiembro(propio), no_subieron: [] });
+      }
       if (cerrada) {
         sesionN += 1;
         miembros = [];
@@ -204,6 +357,7 @@ export function crearServicioEntradaSimulado(opciones: OpcionesEntradaSimulado =
           return m.id === yo && (fase === 'cuenta_cerrada' || fase === 'pagada') ? { ...propio, estado: fase } : propio;
         }),
         comandas: comandasFijas ?? comandasDeFase(),
+        ...(dudasFijas ? { dudas: structuredClone(dudasFijas) } : {}),
         mi_orden:
           miOrdenFija !== undefined
             ? miOrdenFija
@@ -322,7 +476,7 @@ export function crearServicioEntradaSimulado(opciones: OpcionesEntradaSimulado =
       avisar();
     },
     /** Lo que los demás ven de un miembro: su estado y su orden en modo consulta (F3-1). */
-    fijarMiembro(id: string, datos: Pick<MiembroDeSesion, 'items' | 'estado'>) {
+    fijarMiembro(id: string, datos: Partial<Pick<MiembroDeSesion, 'items' | 'estado' | 'unido_en'>>) {
       datosDeMiembro.set(id, datos);
       version += 1;
       avisar();
@@ -385,6 +539,34 @@ export function crearServicioEntradaSimulado(opciones: OpcionesEntradaSimulado =
     /** `salir` da 409 `CARGOS_SIN_PAGAR` con ese mensaje (consumo por pagar o platillos por servir). */
     conCargosPorPagar(mensaje: string | null) {
       cargosPorPagar = mensaje;
+    },
+    /** La llave del personal en curso (modo `llave`): lo que se teclea o lleva el QR para unirse. */
+    darLlave(llave: LlaveSimulada) {
+      llaveVigente = { ...llave, usadas: 0 };
+    },
+    /** La llave en curso ya no vale (venció o la sustituyó otra): sus cifras y su QR dan 409. */
+    vencerLlave() {
+      llaveVigente = null;
+    },
+    /** Variante cómoda: la ventana de la mesa nueva está abierta (`entrar` sin llave une) o ya se cerró. */
+    abrirVentanaComoda(abierta: boolean) {
+      comodaAbierta = abierta;
+    },
+    /** Platillos que el servidor no sube a la orden al unirse (de baja, agotados o por el tope de piezas). */
+    noSuben(ids: string[]) {
+      noSubenIds = ids;
+    },
+    /** Lo que subió a la orden de quien se unió. */
+    subidos: () => structuredClone(subidos),
+    /** Los «No lo conozco» pendientes que ve la mesa (AC-42.16): `GET /p/sesion` los trae en `dudas`. */
+    fijarDudas(dudas: DudaDeLaMesa[]) {
+      dudasFijas = dudas;
+      version += 1;
+      avisar();
+    },
+    /** Lo que responde `noLoConozco`: avisado, ya_avisado, retirado o con_el_personal. */
+    responderNoLoConozco(r: 'avisado' | 'ya_avisado' | 'retirado' | 'con_el_personal') {
+      resultadoNoLoConozco = r;
     },
     miembros: () => miembros.map((m) => ({ ...m })),
     yo: () => yo,

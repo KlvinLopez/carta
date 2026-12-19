@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { crearServidorDeLineas } from '../../mocks/lineaSimulada';
-import { CODIGO_SEMILLA, COLORES, crearServicioEntradaSimulado, errorSimulado } from '../../mocks/servicioEntradaSimulado';
+import { CODIGO_SEMILLA, COLORES, crearServicioEntradaSimulado, errorSimulado, sinLlaves } from '../../mocks/servicioEntradaSimulado';
 import { PantallaEntrada } from './PantallaEntrada';
 import type { EntrarRespuesta, MiembroDeSesion, ServicioEntrada, SesionEstado } from './servicio';
 import { llamadasA } from './utilesPrueba';
@@ -53,6 +53,7 @@ function servicioGuion(mesa = 7) {
     miembros: miembros.length ? miembros : [{ ...yo, alias, estado: 'armando' }],
   });
   const servicio: ServicioEntrada = {
+    ...sinLlaves,
     async entrar() {
       llamadas.entrar += 1;
       return { sesion, miembro: yo };
@@ -108,6 +109,7 @@ describe('entrada que cambia de mesa (carrera)', () => {
       miembro: { id: `m-${codigo}`, alias: `Yo ${codigo}`, color_avatar: '#4F1728', rol: 'host' },
     });
     const servicio: ServicioEntrada = {
+      ...sinLlaves,
       entrar(codigo, signal) {
         return new Promise((resolver, rechazar) => {
           soltar[codigo] = () => resolver(respuesta(codigo, codigo === 'MESA1' ? 1 : 3));

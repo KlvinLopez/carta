@@ -10,8 +10,25 @@ import { crearServicioCuentaSimulado, type OpcionesCuentaSimulado } from '../../
 import { crearServicioOrdenSimulado, type OpcionesOrdenSimulado } from '../../mocks/servicioOrdenSimulado';
 import { crearAlmacenPropina, type AlmacenPropina } from '../cuenta/propina';
 import { almacenEnMemoria, analiticaFalsa } from '../menu/utilesPrueba';
+import type { PaseInicial } from '../entrada/useEntrada';
 import { SesionMesa } from '../SesionMesa';
+import { crearAlmacenArmado, type AlmacenArmado } from '../armado/almacenArmado';
 import { crearAlmacenOrden } from './almacenOrden';
+
+/** Un `Storage` mínimo en memoria. */
+export function almacenamientoEnMemoria(): Storage {
+  const datos = new Map<string, string>();
+  return {
+    getItem: (k: string) => datos.get(k) ?? null,
+    setItem: (k: string, v: string) => void datos.set(k, v),
+    removeItem: (k: string) => void datos.delete(k),
+    key: (i: number) => [...datos.keys()][i] ?? null,
+    get length() {
+      return datos.size;
+    },
+    clear: () => datos.clear(),
+  } as unknown as Storage;
+}
 
 export const avanzar = (ms: number) =>
   act(async () => {
@@ -43,7 +60,13 @@ export async function montarMesa(
     /** Deja la mesa como estaba «antes» de abrir la app (una recarga con el pago ya validado, una ronda ya servida…). */
     preparar?: (s: { entrada: ReturnType<typeof crearServicioEntradaSimulado>; orden: ReturnType<typeof crearServicioOrdenSimulado>; cuenta: ReturnType<typeof crearServicioCuentaSimulado> }) => void;
     /** «Seguir en la mesa N» de «ya estás en otra mesa»: sin esto sería una carga completa de la página. */
-    irAMesa?: (codigo: string) => void;
+    irAMesa?: (restaurante: { nombre: string; slug: string } | null) => void;
+    /** Lo que se arma antes de unirse (AC-42.1); por omisión uno en memoria, para que ninguna prueba toque `localStorage`. */
+    almacenArmado?: AlmacenArmado;
+    /** `/m/mesa` (A5): la mesa se lee con el pase, sin código de mesa. */
+    pase?: PaseInicial;
+    /** Lo que `/m/llave` dejó sin subir (nombres): se dice una vez. */
+    noSubieron?: string[];
     sims?: { entrada: ReturnType<typeof crearServicioEntradaSimulado>; orden: ReturnType<typeof crearServicioOrdenSimulado> };
   } = {},
 ) {
@@ -59,6 +82,7 @@ export async function montarMesa(
   const menu = crearServicioMenuSimulado();
   const platillo = crearServicioPlatilloSimulado();
   const cola = analiticaFalsa();
+  const almacenArmado = opciones.almacenArmado ?? crearAlmacenArmado(() => almacenamientoEnMemoria());
   const u = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
   const vista = render(
     <MemoryRouter initialEntries={[ruta]}>
@@ -67,7 +91,9 @@ export async function montarMesa(
           path="/m/:codigo/*"
           element={
             <SesionMesa
-              codigo={CODIGO_SEMILLA}
+              codigo={opciones.pase ? null : CODIGO_SEMILLA}
+              pase={opciones.pase}
+              noSubieron={opciones.noSubieron}
               servicio={entrada.servicio}
               servicioMenu={menu.servicio}
               servicioPlatillo={platillo.servicio}
@@ -75,6 +101,7 @@ export async function montarMesa(
               servicioCuenta={cuenta.servicio}
               almacenPropina={almacenPropina}
               almacenOrden={crearAlmacenOrden()}
+              almacenArmado={almacenArmado}
               analitica={cola.analitica}
               almacenFiltros={almacenEnMemoria().almacen}
               irAMesa={opciones.irAMesa}
@@ -85,7 +112,7 @@ export async function montarMesa(
     </MemoryRouter>,
   );
   if (opciones.esperarMesa !== false) await screen.findByRole('button', { name: /^Mi orden/ });
-  return { entrada, orden, cuenta, almacenPropina, menu, platillo, u, vista };
+  return { entrada, orden, cuenta, almacenPropina, almacenArmado, menu, platillo, u, vista };
 }
 
 export async function abrirMiOrden(u: ReturnType<typeof userEvent.setup>) {

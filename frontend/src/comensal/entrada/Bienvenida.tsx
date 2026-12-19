@@ -44,10 +44,12 @@ export interface PropsBienvenida {
   onCambiarAlias: (alias: string) => Promise<ResultadoAlias>;
   /** Abre el menú de la mesa. */
   onVerMenu: () => void;
+  /** «Agregar a alguien» (AC-42.5). */
+  onAgregar?: () => void;
 }
 
 /** Tarjeta de bienvenida: restaurante, mesa, alias editable y aviso de privacidad. */
-export function Bienvenida({ datos, aviso = datos.aviso, onCambiarAlias, onVerMenu }: PropsBienvenida) {
+export function Bienvenida({ datos, aviso = datos.aviso, onCambiarAlias, onVerMenu, onAgregar }: PropsBienvenida) {
   const { sesion, yo, estado, regresa } = datos;
   const titulo = useFocoEnTitulo();
   const [editando, setEditando] = useState(false);
@@ -100,6 +102,11 @@ export function Bienvenida({ datos, aviso = datos.aviso, onCambiarAlias, onVerMe
         <Boton ancho onClick={onVerMenu}>
           Ver el menú
         </Boton>
+        {onAgregar && (
+          <Boton ancho variante="secundario" onClick={onAgregar}>
+            Agregar a alguien
+          </Boton>
+        )}
       </div>
 
       <p className={e.pie}>

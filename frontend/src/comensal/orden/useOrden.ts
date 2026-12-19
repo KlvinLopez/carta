@@ -21,6 +21,8 @@ export type AvisoOrden =
   | { tipo: "no_disponible" }
   | { tipo: "credencial" }
   | { tipo: "vacia" }
+  /** AC-42.22: más piezas de las que una persona puede tener en su orden (409 `TOPE_DE_PIEZAS`). */
+  | { tipo: "tope_de_piezas" }
   /** «No voy a pedir» con platillos en la orden (409 `ORDEN_CON_PLATILLOS`): se confirman o se quitan. */
   | { tipo: "con_platillos" }
   | { tipo: "generico" }
@@ -272,6 +274,7 @@ export function useOrden({
       if (clase === "sin_conexion") setAviso({ tipo: "sin_conexion" });
       else if (clase === "limite") setAviso({ tipo: "limite" });
       else if (clase === "credencial") setAviso({ tipo: "credencial" });
+      else if (clase === "tope_de_piezas") setAviso({ tipo: "tope_de_piezas" });
       else if (codigo === "ORDEN_CON_PLATILLOS") setAviso({ tipo: "con_platillos" });
       else if (codigo === "ORDEN_BLOQUEADA") setAviso({ tipo: "bloqueada" });
       else if (codigo === "CUENTA_CERRADA")
