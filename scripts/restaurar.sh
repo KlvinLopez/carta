@@ -39,6 +39,9 @@
 # Secretos: no imprime la llave, su contenido ni ninguna contraseña. Salidas: 0 todo bien; 2 argumentos
 # o entorno mal; 3 la base de destino no es temporal o ya tiene tablas; 4 el archivo no se pudo bajar o
 # no se pudo descifrar; 5 la restauración falló.
+# Finales de línea de Windows: con CRLF `set -eu` ya fallaría de forma incomprensible. Esta línea (que
+# termina en un comentario, para que el \r caiga dentro de él) es lo primero que se ejecuta y lo detecta.
+case "$(head -n 1 "$0" 2>/dev/null)" in *"$(printf '\r')"*) printf '%s\n' "restaurar: este guion tiene finales de línea de Windows (CRLF) y no puede correr; clona el repositorio con core.autocrlf=false (deploy/README.md §7)" >&2; exit 2 ;; esac # CRLF
 set -eu
 
 fallo() {
@@ -113,6 +116,11 @@ else
     [ -n "$valor" ] || fallo "para bajar de R2 falta la variable $variable (un token de sólo lectura basta)" 2
   done
   command -v rclone >/dev/null 2>&1 || fallo "falta rclone" 2
+  # Un archivo de variables escrito en Windows trae \r al final de cada valor.
+  R2_ENDPOINT="$(printf '%s' "$R2_ENDPOINT" | tr -d '\r')"
+  R2_ACCESS_KEY_ID="$(printf '%s' "$R2_ACCESS_KEY_ID" | tr -d '\r')"
+  R2_SECRET_ACCESS_KEY="$(printf '%s' "$R2_SECRET_ACCESS_KEY" | tr -d '\r')"
+  R2_BUCKET_PRIVADO="$(printf '%s' "$R2_BUCKET_PRIVADO" | tr -d '\r')"
 fi
 for herramienta in age psql mkfifo head; do
   command -v "$herramienta" >/dev/null 2>&1 || fallo "falta $herramienta" 2

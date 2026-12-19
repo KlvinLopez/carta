@@ -103,6 +103,11 @@ rechaza 3 "base inexistente sin --crear" -- scripts/restaurar.sh --llave "$TMP/l
 rechaza 2 "llave que no es privada" -- scripts/restaurar.sh --llave scripts/restaurar.sh --archivo "$TMP/respaldo.dump.age" --base "carta_test_rechazo_d_$SUFIJO"
 rechaza 2 "sin llave" -- scripts/restaurar.sh --archivo "$TMP/respaldo.dump.age" --base "carta_test_rechazo_d_$SUFIJO"
 rechaza 2 "fecha sin entorno" -- scripts/restaurar.sh 2026-12-19 --llave "$TMP/llave.txt" --base "carta_test_rechazo_d_$SUFIJO"
+# Finales de línea de Windows (Git for Windows hace checkout con CRLF por omisión): el guion se niega
+# con un mensaje que apunta a la guía, en vez de fallar en `set -eu`.
+sed 's/$/\r/' scripts/restaurar.sh >"$TMP/restaurar_crlf.sh"
+rechaza 2 "el guion con finales de línea de Windows (CRLF)" -- sh "$TMP/restaurar_crlf.sh" --llave "$TMP/llave.txt" --archivo "$TMP/respaldo.dump.age" --base "carta_test_crlf_$SUFIJO" --crear
+grep -q 'core.autocrlf=false' "$TMP/rechazo" || { echo "FALLO: el rechazo por CRLF no apunta a la guía"; exit 1; }
 # Bajar de R2 por fecha: sin rclone ni R2 en la sesión, un `rclone` de mentira (listar y copiar) sirve una
 # carpeta local como si fuera `r2:<bucket>/respaldos/<entorno>`; prueba cómo se elige el archivo.
 mkdir -p "$TMP/bin" "$TMP/r2/respaldos/staging"
