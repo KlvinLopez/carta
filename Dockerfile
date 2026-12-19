@@ -24,10 +24,14 @@ ARG VITE_FIREBASE_API_KEY
 ARG VITE_FIREBASE_AUTH_DOMAIN
 ARG VITE_FIREBASE_PROJECT_ID
 ARG VITE_FIREBASE_APP_ID
+# DSN de Sentry para la PWA (T-4.2; no es secreta): sin ella la PWA no lo carga. La API lee la misma
+# variable en ejecución para abrir `connect-src` de la CSP sólo a su host de ingesta.
+ARG VITE_SENTRY_DSN
 ENV VITE_FIREBASE_API_KEY=$VITE_FIREBASE_API_KEY \
     VITE_FIREBASE_AUTH_DOMAIN=$VITE_FIREBASE_AUTH_DOMAIN \
     VITE_FIREBASE_PROJECT_ID=$VITE_FIREBASE_PROJECT_ID \
-    VITE_FIREBASE_APP_ID=$VITE_FIREBASE_APP_ID
+    VITE_FIREBASE_APP_ID=$VITE_FIREBASE_APP_ID \
+    VITE_SENTRY_DSN=$VITE_SENTRY_DSN
 # Marcha atrás del service worker (T-2.7, deploy/README.md): con `VITE_SW_APAGADO=1` como variable del
 # servicio, el build genera un `sw.js` que se da de baja y vacía las cachés de los teléfonos, y la
 # página deja de registrar uno nuevo. Sin la variable (lo normal) sale el worker de siempre.

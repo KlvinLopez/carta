@@ -50,6 +50,7 @@ from uuid import UUID
 import jwt
 from fastapi import Request, Response
 
+from app.core import observabilidad
 from app.core.config import settings
 from app.core.errores import ErrorCarta
 
@@ -208,6 +209,7 @@ async def invitado_actual(request: Request) -> Invitado:
     if token is None:
         raise ErrorCarta("SIN_CREDENCIAL", "Escanea el QR de tu mesa para entrar.", 401)
     invitado = verificar_token_invitado(token)
+    observabilidad.etiquetar_restaurante(invitado.restaurante_id)
     if invitado.usado_en is None or _ahora() - invitado.usado_en >= RENOVAR_PASE_TRAS:
         request.scope.setdefault("state", {})[_RENOVAR] = invitado
     return invitado

@@ -7,6 +7,8 @@
 // una conveniencia por pestaña) y, si ya se recargó, se deja pasar el error para que
 // `LimiteError` muestre "Reintentar".
 
+import { cargandoElTrozoDeObservabilidad } from './observabilidad';
+
 const PREFIJO = 'carta:recargado:';
 
 export interface Ventana {
@@ -22,8 +24,30 @@ export interface Ventana {
   navigator?: { onLine: boolean };
 }
 
+const URL_EN_EL_MENSAJE = /(?:https?:\/\/[^\s"'()<>]+|\/assets\/[^\s"'()<>]+)/;
+// El trozo del SDK (`observabilidad/cargado.ts`) que Vite nombra `cargado-<hash>.js`.
+const TROZO_DE_OBSERVABILIDAD = /\/cargado-[A-Za-z0-9_-]+\.js(?:[?#].*)?$/;
+
+/** La URL del trozo que falló, si el `payload` de `vite:preloadError` la trae en su mensaje. */
+function urlDelTrozo(evento: Event): string | null {
+  const payload = (evento as Event & { payload?: unknown }).payload;
+  const mensaje = payload instanceof Error ? payload.message : typeof payload === 'string' ? payload : '';
+  return URL_EN_EL_MENSAJE.exec(mensaje)?.[0] ?? null;
+}
+
+function esElTrozoDeObservabilidad(url: string): boolean {
+  return TROZO_DE_OBSERVABILIDAD.test(url);
+}
+
 /** Devuelve `true` si recargó (y canceló el evento); `false` si dejó pasar el error. */
 export function manejarPreloadError(evento: Event, ventana: Ventana): boolean {
+  // El trozo de Sentry no es la app: si falla (se pide después de la carga, y la copia del `index.html` de antes puede
+  // apuntar a uno que ya no existe) no se recarga ni se da de baja el worker; `observabilidad/index.ts` lo atiende solo.
+  // Se decide por la URL del trozo que trae el `payload` (Chrome y Firefox la ponen en el mensaje); sólo si no la trae
+  // (Safari: «Importing a module script failed.») vale la bandera de que ese trozo se está pidiendo. Una bandera sola
+  // dejaría sin recargar a cualquier otro trozo que falle mientras tanto (el de `/staff` tras un despliegue).
+  const url = urlDelTrozo(evento);
+  if (url !== null ? esElTrozoDeObservabilidad(url) : cargandoElTrozoDeObservabilidad()) return false;
   // Un trozo que falla porque no hay red no es un despliegue nuevo: se deja pasar el error (`LimiteError` con «Reintentar»).
   if (ventana.navigator?.onLine === false) return false;
   const clave = PREFIJO + ventana.location.href;

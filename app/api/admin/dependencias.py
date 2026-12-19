@@ -23,6 +23,7 @@ from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import observabilidad
 from app.core.errores import ErrorCarta, mensaje_por_http
 from app.core.firebase import (
     IdentidadFirebase,
@@ -78,6 +79,7 @@ async def restaurante_del_operador(
     restaurante = await operadores.restaurante_del_usuario(sesion, usuario.id, rid)
     if restaurante is None:
         raise no_encontrado()
+    observabilidad.etiquetar_restaurante(restaurante.id)
     return restaurante
 
 
@@ -89,6 +91,7 @@ async def platillo_del_operador(
     platillo = await operadores.platillo_del_usuario(sesion, usuario.id, platillo_id)
     if platillo is None:
         raise no_encontrado()
+    observabilidad.etiquetar_restaurante(platillo.restaurante_id)
     return platillo
 
 
@@ -100,6 +103,7 @@ async def categoria_del_operador(
     categoria = await menu.categoria_del_usuario(sesion, usuario.id, categoria_id)
     if categoria is None:
         raise no_encontrado()
+    observabilidad.etiquetar_restaurante(categoria.restaurante_id)
     return categoria
 
 
@@ -121,6 +125,7 @@ async def dueno_del_restaurante(
     restaurante = await operadores.restaurante_del_dueno(sesion, usuario.id, rid)
     if restaurante is None:
         raise no_encontrado()
+    observabilidad.etiquetar_restaurante(restaurante.id)
     return DuenoActual(
         usuario_id=usuario.id,
         restaurante=restaurante,

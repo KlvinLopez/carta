@@ -58,6 +58,7 @@ from fastapi import FastAPI, Request, Response
 from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from app.core import observabilidad
 from app.core.config import Settings
 
 log = logging.getLogger("carta.cabeceras")
@@ -178,13 +179,26 @@ def politica_csp(
 CSP_SIN_IMAGENES_EXTERNAS = politica_csp(None)
 
 
+def _origen_de_sentry(ajustes: Settings) -> tuple[str, ...]:
+    """El host de ingesta del DSN de la PWA (T-4.2), y sólo él: la PWA manda ahí sus errores. Un
+    DSN con otra forma no abre nada (se avisa)."""
+    if not ajustes.SENTRY_DSN_PWA:
+        return ()
+    origen = observabilidad.host_de_ingesta(ajustes.SENTRY_DSN_PWA)
+    if origen is None:
+        log.warning("SENTRY_DSN_PWA no es un DSN por https; connect-src no se abre")
+        return ()
+    return (origen,)
+
+
 def cabeceras_seguridad(ajustes: Settings) -> dict[str, str]:
     """Las cabeceras que lleva toda respuesta en este entorno."""
     cabeceras = {
         "Content-Security-Policy": politica_csp(
             origen_imagenes(ajustes.R2_URL_PUBLICA),
-            connect_src=origenes_https(
-                ajustes.FIREBASE_CSP_CONNECT_SRC, "FIREBASE_CSP_CONNECT_SRC"
+            connect_src=(
+                *origenes_https(ajustes.FIREBASE_CSP_CONNECT_SRC, "FIREBASE_CSP_CONNECT_SRC"),
+                *_origen_de_sentry(ajustes),
             ),
             script_src=origenes_https(ajustes.FIREBASE_CSP_SCRIPT_SRC, "FIREBASE_CSP_SCRIPT_SRC"),
             frame_src=origenes_https(ajustes.FIREBASE_CSP_FRAME_SRC, "FIREBASE_CSP_FRAME_SRC"),

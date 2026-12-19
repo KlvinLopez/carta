@@ -6,6 +6,10 @@ regla de caché para `/api/v1/p/menu/*`). La lógica vive en `app.services.menu_
 - **Menú:** `ETag` (hash del contenido) y `Cache-Control: public, max-age=30, s-maxage=30`
   (menos, mientras envejece la copia de este worker: ver el servicio). Con `If-None-Match`
   vigente responde `304` sin cuerpo y, si la copia es de este worker, sin tocar la base.
+- **`HEAD /menu/{slug}`** (registro B13, T-4.2): lo mismo sin cuerpo (las mismas cabeceras, con
+  el `Content-Length` del cuerpo que daría el `GET`). Los monitores de disponibilidad y los
+  precalentadores del borde preguntan con `HEAD`; sin ruta daba 405. Fuera del contrato: la
+  operación es la del `GET`.
 - **Detalle:** `ETag` y `Cache-Control: private, no-cache`: el borde no lo guarda (la purga
   del operador sólo borra la URL del menú) y el navegador lo revalida con un `304` barato.
 """
@@ -47,7 +51,17 @@ async def menu(
     cabeceras = {"ETag": foto.etag, "Cache-Control": foto.cabecera_cache()}
     if coincide_etag(request.headers.get("if-none-match"), foto.etag):
         return Response(status_code=304, headers=cabeceras)
+    if request.method == "HEAD":
+        return Response(
+            media_type="application/json",
+            headers={**cabeceras, "Content-Length": str(len(foto.cuerpo))},
+        )
     return Response(content=foto.cuerpo, media_type="application/json", headers=cabeceras)
+
+
+# `HEAD` atiende con la misma función y la misma caché; va fuera del esquema (una operación por
+# ruta en `/openapi.json`, como `/health`).
+router.add_api_route("/menu/{slug}", menu, methods=["HEAD"], include_in_schema=False)
 
 
 @router.get(

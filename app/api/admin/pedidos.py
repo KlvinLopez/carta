@@ -44,6 +44,7 @@ from app.api.operacion import llave
 from app.api.operacion.contrato import ERRORES_OP, PERMISO_DE_ACCION
 from app.api.operacion.mesa import _de_esta_mesa, _mesa_de_la_sesion
 from app.api.publico.limites import ip_de_peticion
+from app.core import observabilidad
 from app.core.errores import ErrorCarta
 from app.core.seguridad import (
     PaseLinea,
@@ -263,6 +264,7 @@ async def linea_del_panel(
     if pase.restaurante_id != rid:
         raise sin_pase_de_linea()
     rid = pase.restaurante_id
+    observabilidad.etiquetar_restaurante(rid)  # el del pase firmado, no el de la ruta
     version = comanda.version_de_dueno(rid, pase.usuario_id)
     registro = avisos.registro
     # El dueño no cuenta en «2 × personal activo»: sus líneas caben aparte (hasta 3 por

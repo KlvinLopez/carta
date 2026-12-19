@@ -10,7 +10,7 @@ import logging
 import re
 from typing import Literal
 
-from pydantic import Field, SecretStr, field_validator, model_validator
+from pydantic import AliasChoices, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 log = logging.getLogger(__name__)
@@ -146,8 +146,28 @@ class Settings(BaseSettings):
     # para que ningún comensal caiga en el cubo «directo» durante el cambio. Vacío fuera de eso.
     SECRETO_DEL_BORDE_NUEVO: SecretStr | None = None
 
-    # Observabilidad
+    # Observabilidad (T-4.2). Sin DSN, Sentry queda apagado: el código no manda nada.
+    # El DSN no es un secreto (va en el paquete de la PWA); aun así no se registra.
     SENTRY_DSN: str | None = None
+    # DSN del proyecto de navegador de Sentry. Es **la misma variable** que la imagen usa al
+    # construir la PWA (`VITE_SENTRY_DSN`, `Dockerfile`; la plataforma pasa las variables del servicio
+    # como argumentos de construcción): así el paquete y la CSP (`connect-src`, sólo el host de
+    # ingesta) nunca discrepan.
+    SENTRY_DSN_PWA: str | None = Field(
+        None, validation_alias=AliasChoices("SENTRY_DSN_PWA", "VITE_SENTRY_DSN")
+    )
+    # Token con el que se lee `GET /metrics` (`Authorization: Bearer`). Sin él la ruta no existe
+    # (404). 32 a 256 caracteres de [A-Za-z0-9+/=_-]: `openssl rand -hex 32`.
+    METRICAS_TOKEN: SecretStr | None = None
+    # Correo de las alertas (G1, comandas sin atender): llave de Resend (variable sellada), el
+    # remitente (un correo de un dominio verificado en Resend) y la dirección de operación de
+    # Carta que las recibe. Sin las tres, G1 sólo escribe en el log. El servidor no guarda el
+    # correo del operador (inventario de datos, H5): a él no se le manda.
+    RESEND_API_KEY: SecretStr | None = None
+    ALERTAS_CORREO_DE: str | None = None
+    ALERTAS_CORREO_PARA: str | None = None
+    # G1 (01 §4): una comanda abierta sin `atendida_en` pasados estos minutos es una alerta.
+    G1_UMBRAL_MINUTOS: int = Field(10, ge=1, le=120)
 
     # Líneas de avisos (ADR-018, T-3.20). Cotas: latido 1–25 s, vida 5 s–12 min, ventana de
     # reconexión 5–600 s. **Fuera de `ENTORNO=pruebas` sólo valen los del ADR** (latido 25 s,
@@ -213,6 +233,12 @@ class Settings(BaseSettings):
         "CLOUDFLARE_API_TOKEN",
         "SECRETO_DEL_BORDE",
         "SECRETO_DEL_BORDE_NUEVO",
+        "SENTRY_DSN",
+        "SENTRY_DSN_PWA",
+        "METRICAS_TOKEN",
+        "RESEND_API_KEY",
+        "ALERTAS_CORREO_DE",
+        "ALERTAS_CORREO_PARA",
         *VARIABLES_R2,
         mode="before",
     )
@@ -326,6 +352,20 @@ class Settings(BaseSettings):
                 )
             if valor in SECRETOS_DE_EJEMPLO or valor == self.SECRET_KEY:
                 raise ValueError(f"{nombre} de ejemplo o igual a SECRET_KEY.")
+        return self
+
+    @model_validator(mode="after")
+    def _token_de_metricas(self) -> Settings:
+        """El token de `/metrics` con forma de secreto (el mensaje nunca lleva el valor)."""
+        if self.METRICAS_TOKEN is not None:
+            valor = self.METRICAS_TOKEN.get_secret_value()
+            if not SECRETO_DEL_BORDE_VALIDO.fullmatch(valor) or len(set(valor)) < (
+                SECRETO_DEL_BORDE_DISTINTOS
+            ):
+                raise ValueError(
+                    "METRICAS_TOKEN debe tener de 32 a 256 caracteres de [A-Za-z0-9+/=_-] y no "
+                    "ser trivial: genera uno con `openssl rand -hex 32`."
+                )
         return self
 
     @model_validator(mode="after")
