@@ -126,6 +126,8 @@ function copiaDe(clase: ClaseError, restaurante: string | null, detalles: Detall
       return { simbolo: '·', titulo: 'Para un pedido así, habla con tu mesero', texto: 'Tu orden ya tiene muchas piezas; tu mesero te ayuda con el resto.' };
     case 'sobre_ti_mismo':
       return { simbolo: '·', titulo: 'Eso no se puede', texto: 'No puedes decir que no te conoces a ti mismo.' };
+    case 'entro_antes_que_tu':
+      return { simbolo: '·', titulo: 'Eso no se puede', texto: 'Sólo puedes decirlo de quien entró a la mesa después que tú.' };
     case 'sin_pase':
       return {
         simbolo: '·',

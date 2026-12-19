@@ -352,8 +352,9 @@ async def no_lo_conozco(
     con las reglas de «quitar» (`retirado`, y su línea recibe el `fin` `retirado` de siempre) o,
     si responde por algo de una comanda o ya cerró su cuenta, la deja al personal
     (`con_el_personal`). 409 `SOBRE_TI_MISMO`; 404 `MIEMBRO_NO_ENCONTRADO` si esa persona ya no
-    está en la mesa o es de otra; 403 `FUERA_DE_LA_MESA` si quien lo dice ya no está; 410 si la
-    mesa se cerró."""
+    está en la mesa o es de otra; 409 `ENTRO_ANTES_QUE_TU` si entró a la mesa antes que quien lo
+    dice, o a la vez, para avisar y para confirmar (AC-42.27), sin guardar nada; 403
+    `FUERA_DE_LA_MESA` si quien lo dice ya no está; 410 si la mesa se cerró."""
     resultado = await dudas.no_lo_conozco(sesion, invitado, miembro_id)
     response.headers["Cache-Control"] = SIN_CACHE
     return NoLoConozcoRespuesta(resultado=resultado)

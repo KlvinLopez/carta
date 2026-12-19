@@ -28,7 +28,8 @@ export interface PropsAvisosDeLaMesa {
 /**
  * «Entró <alias>» con «No lo conozco» (AC-42.15) y la pregunta a los demás «<por> no conoce a <sobre>. ¿Lo sacamos?» (AC-42.16,
  * AC-42.17). Un solo comensal nunca saca a nadie: el primer toque avisa al mesero y pregunta a la mesa, y quien lo confirma
- * es el segundo. Nada de esto se guarda: lo ya visto sólo vive mientras la página está abierta.
+ * es el segundo. Los dos votos son sólo sobre quien entró a la mesa después que yo (AC-42.27, A16): «Entró» no sale de quien
+ * llegó antes o a la vez, y la pregunta tampoco. Nada de esto se guarda: lo ya visto sólo vive mientras la página está abierta.
  */
 export function AvisosDeLaMesa({ estado, servicio, ahora = Date.now, alSalirDeLaMesa, alCerrarse }: PropsAvisosDeLaMesa) {
   const [vistos, setVistos] = useState<ReadonlySet<string>>(new Set());
@@ -38,8 +39,13 @@ export function AvisosDeLaMesa({ estado, servicio, ahora = Date.now, alSalirDeLa
   const tarjetas = useMemo(() => {
     if (!estado) return [];
     const alias = (id: string) => estado.miembros.find((m) => m.id === id)?.alias ?? null;
-    const yo = estado.miembros.find((m) => m.id === estado.yo);
-    const miLlegada = yo?.unido_en ? Date.parse(yo.unido_en) : NaN;
+    const llegada = (m: { unido_en?: string | null } | undefined) => (m?.unido_en ? Date.parse(m.unido_en) : NaN);
+    const miLlegada = llegada(estado.miembros.find((m) => m.id === estado.yo));
+    /** AC-42.27 (A16): sólo se duda de quien entró a la mesa después que yo; de quien llegó antes o a la vez, no (el servidor responde 409 `ENTRO_ANTES_QUE_TU`). Sin las dos llegadas no se ofrece nada. */
+    const llegoDespuesQueYo = (m: { unido_en?: string | null } | undefined) => {
+      const llego = llegada(m);
+      return !Number.isNaN(miLlegada) && !Number.isNaN(llego) && llego > miLlegada;
+    };
     const lista: { clave: string; sobre: string; texto: string; pregunta: boolean; avise: boolean }[] = [];
     for (const d of estado.dudas ?? []) {
       const sobre = alias(d.sobre_miembro_id);
@@ -47,13 +53,13 @@ export function AvisosDeLaMesa({ estado, servicio, ahora = Date.now, alSalirDeLa
       if (!sobre || !por || d.sobre_miembro_id === estado.yo) continue;
       const clave = `duda:${d.sobre_miembro_id}:${d.por_miembro_id}`;
       if (d.por_miembro_id === estado.yo) lista.push({ clave, sobre: d.sobre_miembro_id, texto: `Avisaste que no conoces a ${sobre}. Esperamos a que otra persona de la mesa lo confirme.`, pregunta: false, avise: true });
-      else lista.push({ clave, sobre: d.sobre_miembro_id, texto: `${por} no conoce a ${sobre}. ¿Lo sacamos?`, pregunta: true, avise: false });
+      // «¿Lo sacamos?» sólo a quien ya estaba cuando entró esa persona: confirmar también es un voto (AC-42.27).
+      else if (llegoDespuesQueYo(estado.miembros.find((m) => m.id === d.sobre_miembro_id))) lista.push({ clave, sobre: d.sobre_miembro_id, texto: `${por} no conoce a ${sobre}. ¿Lo sacamos?`, pregunta: true, avise: false });
     }
     const conDuda = new Set((estado.dudas ?? []).map((d) => d.sobre_miembro_id));
     for (const m of estado.miembros) {
-      if (m.id === estado.yo || !m.unido_en || Number.isNaN(miLlegada) || conDuda.has(m.id)) continue;
-      const llego = Date.parse(m.unido_en);
-      if (!(llego > miLlegada) || ahora() - llego > VIGENCIA_AVISO_ENTRO_MS) continue;
+      if (m.id === estado.yo || conDuda.has(m.id) || !llegoDespuesQueYo(m)) continue;
+      if (ahora() - llegada(m) > VIGENCIA_AVISO_ENTRO_MS) continue;
       lista.push({ clave: `entro:${m.id}`, sobre: m.id, texto: `Entró ${m.alias}`, pregunta: false, avise: false });
     }
     return lista;
@@ -75,11 +81,13 @@ export function AvisosDeLaMesa({ estado, servicio, ahora = Date.now, alSalirDeLa
       texto =
         error instanceof ErrorApi && error.estado === 404
           ? 'Ya no está en la mesa.'
-          : clase === 'sin_conexion'
-            ? 'Sin conexión. Inténtalo de nuevo.'
-            : clase === 'limite'
-              ? 'Vamos un poco rápido. Espera unos segundos.'
-              : 'No pudimos avisar. Inténtalo de nuevo.';
+          : clase === 'entro_antes_que_tu'
+            ? 'Sólo puedes decirlo de quien entró a la mesa después que tú.'
+            : clase === 'sin_conexion'
+              ? 'Sin conexión. Inténtalo de nuevo.'
+              : clase === 'limite'
+                ? 'Vamos un poco rápido. Espera unos segundos.'
+                : 'No pudimos avisar. Inténtalo de nuevo.';
     } finally {
       setEnCurso(null);
     }
