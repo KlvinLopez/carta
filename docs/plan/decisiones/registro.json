@@ -1,8 +1,8 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-19",
-  "actualizado_texto": "19 de diciembre de 2026, A16 hecha (T-4.27)",
-  "edicion": "2026-12-19-4",
+  "actualizado_texto": "19 de diciembre de 2026, ola 4·4 (T-4.26 y T-4.3) y tus pasos de T-4.2",
+  "edicion": "2026-12-19-5",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
     "comensal": {"nombre": "Comensal", "color": "#8A5A00"},
@@ -1088,6 +1088,19 @@
         "H3: confirma si quieres activar Sentry; hoy no está encendido. H4: la maestra busca en los términos vigentes de la API de Anthropic si guarda el PDF y cuánto tiempo, y te enseña la fuente.",
         "Escribe las respuestas de H1 a H3 en el chat de la sesión maestra: ella las pone en el inventario y en el aviso.",
         "Busca un abogado de datos personales en México. Cuando lo tengas, dile a la maestra: te prepara el paquete con los cinco borradores y docs/legal/preguntas-para-el-abogado.md."
+      ]
+    },
+    {
+      "id": "P8",
+      "titulo": "Las cuentas de T-4.2: errores, caídas y el correo de las comandas sin atender",
+      "cuando": "Antes de lanzar T-4.2, que espera a que T-4.26 libere sus carriles",
+      "por_que": "T-4.2 (observabilidad, 04 §8) necesita tres servicios gratuitos que se abren con tu cuenta: Sentry para los errores de la API y de la PWA, UptimeRobot para enterarte en tu teléfono si la API se cae, y Resend para el correo de las comandas sin atender más de 10 minutos (G1), que 02 §3 ya eligió. La hija escribe el código; las cuentas y sus llaves son tuyas.",
+      "pasos": [
+        "Contesta primero H3 de P7: si se enciende Sentry (hoy está apagado). Si dices que no, T-4.2 va sin Sentry y te saltas el paso 2.",
+        "Sentry: crea una organización con dos proyectos, uno de Python para la API y otro de navegador para la PWA. En los ajustes de privacidad de cada proyecto, activa la opción que impide guardar direcciones IP (la hija te dirá cómo se llama ese día en el panel). El DSN de cada proyecto no es secreto: se lo pasas a la hija por el chat y ella dice en qué variable de Railway va.",
+        "UptimeRobot: un monitor HTTP sobre https://staging.carta.cooking/health y otro sobre /health de producción, con el aviso a la app de tu teléfono y el intervalo más corto que deje el plan gratis. Anota ese intervalo en el chat: si pasa de 3 minutos, el criterio de T-4.2 («el aviso en ≤ 3 min») no se cumple con el plan gratis y lo decidimos con una tarjeta.",
+        "Resend: crea la cuenta, agrega el dominio carta.cooking y pon en Cloudflare (DNS) los registros que te pida para verificarlo. Crea una llave de API sólo para enviar y guárdala tú en Railway como variable sellada del servicio api de staging, con el nombre que diga la hija. Nunca la pegues en el chat ni en el repositorio.",
+        "Avísale a la maestra en el chat cuando estén: lanza T-4.2 en cuanto T-4.26 entre a master."
       ]
     }
   ]
