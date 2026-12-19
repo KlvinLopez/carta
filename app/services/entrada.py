@@ -309,16 +309,35 @@ def _marca(
     )
 
 
+async def _hora_de_entrada(sesion: AsyncSession, grupal: SesionGrupal) -> datetime:
+    """`unido_en` del miembro nuevo, con la sesión **ya bloqueada** (A1 de la ronda 1 de T-4.27):
+    su orden es el orden en que cada quien entró a la mesa, no el orden en que empezó su petición,
+    y con él se decide de quién se puede dudar (AC-42.27). Es el reloj leído aquí (de Python, como
+    `codigo_revocado_en` de `mesas.py`) o, si no pasa del `unido_en` más alto de la sesión (otro
+    worker con el reloj atrasado), ese más 1 µs. Quien entró antes ya confirmó y soltó el candado,
+    así que esta lectura lo ve. La `momento` de la petición, aunque una prueba la inyecte, no
+    cuenta aquí."""
+    hora = servicio_sesion.hora_actual()
+    ultima = await sesion.scalar(
+        select(func.max(MiembroSesion.unido_en)).where(MiembroSesion.sesion_id == grupal.id)
+    )
+    if ultima is not None and hora <= ultima:
+        return ultima + timedelta(microseconds=1)
+    return hora
+
+
 async def _miembro_nuevo(
     sesion: AsyncSession,
     grupal: SesionGrupal,
-    momento: datetime,
     *,
     alias: str | None = None,
 ) -> MiembroSesion:
-    """El miembro nuevo (con el tope ya comprobado) y, si es el primero de la sesión, la marca
-    del primer escaneo (AC-29.1, AC-35.1)."""
-    miembro = await servicio_sesion.nuevo_miembro(sesion, grupal, momento)
+    """El miembro nuevo (con la sesión bloqueada y el tope ya comprobado), con su hora de entrada
+    (`_hora_de_entrada`) y, si es el primero de la sesión, la marca del primer escaneo (AC-29.1,
+    AC-35.1)."""
+    miembro = await servicio_sesion.nuevo_miembro(
+        sesion, grupal, await _hora_de_entrada(sesion, grupal)
+    )
     if alias is not None:
         miembro.alias = alias
     await sesion.flush()
@@ -998,7 +1017,7 @@ async def _persona_nueva(
         raise _candado(restaurante)
     if await _sin_lugar_para_otro(sesion, grupal, ajustes):
         raise _llena(restaurante)
-    miembro = await _miembro_nuevo(sesion, grupal, momento)
+    miembro = await _miembro_nuevo(sesion, grupal)
     miembro.via_entrada = via or "ventana"
     if miembro.rol == "host":
         miembro.minutos_menu = minutos_menu
@@ -1280,7 +1299,7 @@ async def aprobar(
         ajustes = await _ajustes(sesion, restaurante_id)
         if await _sin_lugar_para_otro(sesion, grupal, ajustes):
             raise _llena(restaurante)
-        miembro = await _miembro_nuevo(sesion, grupal, momento, alias=solicitud.alias)
+        miembro = await _miembro_nuevo(sesion, grupal, alias=solicitud.alias)
         _resolver(solicitud, "aprobada", autor, momento)
         solicitud.sesion_id = grupal.id
         solicitud.miembro_id = miembro.id

@@ -32,9 +32,14 @@ alguien quienes ya estaban cuando entró** (AC-42.27, A16): un intruso que mete 
 teléfono suyo con «Agregar a alguien» llegó, con los dos, después de quien ya estaba, así que no
 puede avisar ni confirmar sobre él (409 `ENTRO_ANTES_QUE_TU`); por lo mismo, el primer voto que
 completa el par es sólo el de quien entró antes que la persona (una duda guardada antes de T-4.27
-por quien llegó después no cuenta). Dos que llegaron antes que un comensal sin cargos sí pueden
+por quien llegó después ni sale ni cuenta: `sesion.dudas_pendientes`). Dos que llegaron antes que un comensal sin cargos sí pueden
 sacarlo (riesgo que la spec acepta); vuelve con «Agregar a alguien» o con el mesero. Al intruso
-que llegó primero lo quita el mesero (AC-31.1). Cada comensal manda como mucho un aviso por
+que llegó primero lo quita el mesero (AC-31.1). **La protección es por fila de la mesa
+(`miembro_sesion`), no por persona:** el comensal no tiene identidad en el servidor (regla dura
+10). Quien sale y vuelve, o entra de nuevo sin su cookie o con el pase vencido, es un comensal
+nuevo que llegó después, y los que ya estaban sí pueden dudar de él: si Ana sale y Marisol le da
+la llave otra vez, los dos teléfonos de Beto la sacan. Es el mismo riesgo aceptado de dos que
+llegaron antes que un comensal sin cargos. Cada comensal manda como mucho un aviso por
 persona (`uq_duda_mesa_sobre_por`), y cada par de comensales sólo en un sentido, así que una
 mesa de 12 deja como mucho 66 filas.
 
@@ -51,7 +56,7 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errores import ErrorCarta
@@ -105,8 +110,9 @@ async def no_lo_conozco(
         sobre = await ciclo._miembro(sesion, grupal.id, sobre_miembro_id)
         if sobre is None or sobre.estado in servicio_sesion.ESTADOS_MIEMBRO_SIN_LUGAR:
             raise ciclo.miembro_no_encontrado()
-        # AC-42.27: con la sesión ya bloqueada (los dos `unido_en` son los confirmados), para los
-        # dos votos, antes de guardar nada. Un intruso con dos teléfonos no saca a quien ya estaba.
+        # AC-42.27, para los dos votos y antes de guardar nada: un intruso con dos teléfonos no
+        # saca a quien ya estaba. `unido_en` no cambia nunca y se fijó con este mismo candado
+        # (`entrada._hora_de_entrada`), así que su orden es el orden en que cada quien entró.
         if not llego_despues(sobre, yo):
             raise entro_antes_que_tu()
         resultado = await _decidir(sesion, grupal, yo, sobre, momento)
@@ -137,23 +143,16 @@ async def _decidir(
         .where(DudaMesa.sobre_miembro_id == sobre.id, DudaMesa.por_miembro_id == yo.id)
         .execution_options(populate_existing=True)
     )
-    # Sólo cuenta como primer voto la duda de quien **sigue en la mesa** (A1 de la ronda 1): la de
+    # Cuenta como primer voto la duda de otro que todavía sale (`sesion.dudas_pendientes`, la
+    # única definición): la de quien **sigue en la mesa** (A1 de la ronda 1 de T-4.23: la de
     # alguien que el personal quitó, que salió o que perdió su lugar ya no es de la mesa, y con
-    # ella un solo comensal sacaba a otro (AC-42.16). Con la sesión bloqueada, el estado de quien
-    # la dijo es el confirmado: quitar o salir también toman la sesión `FOR UPDATE`. Y sólo la de
-    # quien entró **antes** que `sobre` (AC-42.27): `no_lo_conozco` ya no guarda otra, pero una
-    # guardada antes de T-4.27 tampoco completa el par.
-    otros = await sesion.scalar(
-        select(func.count())
-        .select_from(DudaMesa)
-        .join(MiembroSesion, MiembroSesion.id == DudaMesa.por_miembro_id)
-        .where(
-            DudaMesa.sobre_miembro_id == sobre.id,
-            DudaMesa.por_miembro_id != yo.id,
-            DudaMesa.resuelta_en.is_(None),
-            MiembroSesion.estado.not_in(servicio_sesion.ESTADOS_MIEMBRO_SIN_LUGAR),
-            MiembroSesion.unido_en < sobre.unido_en,
-        )
+    # ella un solo comensal sacaba a otro, AC-42.16) y entró **antes** que `sobre` (AC-42.27: una
+    # guardada antes de T-4.27 por quien llegó después tampoco completa el par). Con la sesión
+    # bloqueada, lo que se lee es lo confirmado: quitar o salir también toman la sesión
+    # `FOR UPDATE`.
+    otros = any(
+        d.sobre_miembro_id == sobre.id and d.por_miembro_id != yo.id
+        for d in await servicio_sesion.dudas_pendientes(sesion, [grupal.id])
     )
     if mia is not None and (mia.resuelta_en is None or not otros):
         # Un aviso por persona: lo que el personal ya resolvió no se vuelve a levantar solo; sí

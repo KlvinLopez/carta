@@ -173,6 +173,58 @@ describe('sólo se duda de quien entró después (AC-42.27, A16)', () => {
   });
 
   // @ac AC-42.27
+  it('sin `unido_en` mío o de la persona no se ofrece «No lo conozco» ni «¿Lo sacamos?»', async () => {
+    const m = await conMesa();
+    const yo = m.entrada.yo()!;
+    const por = m.entrada.sentarOtro(); // Comensal 2
+    const sinLlegada = m.entrada.sentarOtro(); // Comensal 3: sin `unido_en`
+    const despues = m.entrada.sentarOtro(); // Comensal 4: entró después que yo
+    act(() => {
+      m.entrada.fijarMiembro(por.id, { unido_en: hace(9) });
+      m.entrada.fijarMiembro(yo, { unido_en: hace(5) });
+      m.entrada.fijarMiembro(sinLlegada.id, { unido_en: null });
+      m.entrada.fijarMiembro(despues.id, { unido_en: hace(2) });
+      m.entrada.fijarDudas([
+        { sobre_miembro_id: sinLlegada.id, por_miembro_id: por.id, creada_en: hace(1) },
+        { sobre_miembro_id: despues.id, por_miembro_id: por.id, creada_en: hace(1) },
+      ]);
+    });
+    const region = await avisos();
+    // Control: con mi llegada, la pregunta sobre quien entró después sí sale.
+    expect(await within(region).findByText('Comensal 2 no conoce a Comensal 4. ¿Lo sacamos?')).toBeInTheDocument();
+    expect(within(region).queryByText(/Comensal 3/)).toBeNull();
+    // Sin mi propia llegada no se ofrece nada sobre nadie; sólo sigue «Avisaste…», que no depende de ella.
+    act(() => {
+      m.entrada.fijarMiembro(yo, { unido_en: null });
+      m.entrada.fijarDudas([
+        { sobre_miembro_id: despues.id, por_miembro_id: por.id, creada_en: hace(1) },
+        { sobre_miembro_id: por.id, por_miembro_id: yo, creada_en: hace(1) },
+      ]);
+    });
+    expect(await within(region).findByText(/Avisaste que no conoces a Comensal 2/)).toBeInTheDocument();
+    expect(within(region).queryByText(/¿Lo sacamos\?/)).toBeNull();
+    expect(within(region).queryByRole('button', { name: 'Sí, sacarlo' })).toBeNull();
+    expect(within(region).queryByRole('button', { name: 'No lo conozco' })).toBeNull();
+  });
+
+  // @ac AC-42.27
+  it('«Entró <alias>» sale sobre quien entró después que yo y no sobre quien entró antes', async () => {
+    const m = await conMesa();
+    const yo = m.entrada.yo()!;
+    const antes = m.entrada.sentarOtro(); // Comensal 2
+    const despues = m.entrada.sentarOtro(); // Comensal 3
+    act(() => {
+      m.entrada.fijarMiembro(antes.id, { unido_en: hace(8) }); // dentro de los 10 min de «Entró»: sólo la llegada lo deja fuera
+      m.entrada.fijarMiembro(yo, { unido_en: hace(5) });
+      m.entrada.fijarMiembro(despues.id, { unido_en: hace(2) });
+    });
+    const region = await avisos();
+    await waitFor(() => expect(within(region).queryByText('Entró Comensal 2')).toBeNull());
+    expect(within(region).getByText('Entró Comensal 3')).toBeInTheDocument();
+    expect(within(region).getAllByRole('button', { name: 'No lo conozco' })).toHaveLength(1);
+  });
+
+  // @ac AC-42.27
   it('si el servidor dice 409 ENTRO_ANTES_QUE_TU, lo explica sin «No pudimos avisar» y quita los botones', async () => {
     const m = await conMesa();
     m.entrada.sentarOtro();

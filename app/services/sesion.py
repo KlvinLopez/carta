@@ -634,8 +634,11 @@ async def dudas_pendientes(sesion: AsyncSession, sesion_ids: Sequence[UUID]) -> 
     (el personal no tocó «Todo bien») y con **los dos** comensales en la mesa (ni retirados ni
     flotantes): sobre quien es y quien la dijo. La de quien ya se fue no cuenta, ni para el
     personal ni como primer voto (A1 de la ronda 1: con ella, un solo comensal sacaba a otro).
-    Ningún reloj las cierra (T-3.18). Una consulta por índice (`idx_duda_mesa_sesion`); la leen el
-    estado del comensal, el piso, su detalle y `dudas.no_lo_conozco`."""
+    Tampoco la de quien entró a la mesa después de la persona, o a la vez (AC-42.27, B1 de la
+    ronda 1 de T-4.27): `dudas.no_lo_conozco` ya no guarda otra, y una guardada antes ni avisa ni
+    pregunta ni completa el par. **Es la única definición** de qué duda cuenta. Ningún reloj las
+    cierra (T-3.18). Una consulta por índice (`idx_duda_mesa_sesion`); la leen el estado del
+    comensal, el piso, su detalle y `dudas.no_lo_conozco`."""
     if not sesion_ids:
         return []
     sobre = aliased(MiembroSesion)
@@ -654,6 +657,7 @@ async def dudas_pendientes(sesion: AsyncSession, sesion_ids: Sequence[UUID]) -> 
             DudaMesa.resuelta_en.is_(None),
             sobre.estado.not_in(ESTADOS_MIEMBRO_SIN_LUGAR),
             por.estado.not_in(ESTADOS_MIEMBRO_SIN_LUGAR),
+            por.unido_en < sobre.unido_en,
         )
         .order_by(DudaMesa.creada_en, DudaMesa.id)
     )

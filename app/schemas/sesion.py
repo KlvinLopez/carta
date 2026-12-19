@@ -290,9 +290,9 @@ class SesionEstado(BaseModel):
             "«<por> no conoce a <sobre>. ¿Lo sacamos?» (AC-42.16), para los demás comensales: "
             "a `sobre` no le llegan las suyas. Confirmar es `POST /p/miembros/{sobre}/"
             "no-lo-conozco` del segundo (AC-42.17), que sólo puede quien entró antes que "
-            "`sobre` (AC-42.27): el teléfono no le pregunta a nadie más. Una duda deja de salir "
-            "cuando `sobre` o `por` ya no están en la mesa o el personal toca «Todo bien» de la "
-            "mesa; ningún reloj la cierra."
+            "`sobre` (AC-42.27): el teléfono no le pregunta a nadie más. Sólo sale la de un "
+            "`por` que entró antes que `sobre`; deja de salir cuando `sobre` o `por` ya no "
+            "están en la mesa o el personal toca «Todo bien» de la mesa; ningún reloj la cierra."
         ),
         json_schema_extra=_sin_default,
     )
