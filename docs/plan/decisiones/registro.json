@@ -213,7 +213,7 @@
       "fecha": "2026-12-19"
     },
     {
-      "id": "A14", "seccion": "por_hacer",
+      "id": "A14", "seccion": "hecho",
       "titulo": "Las solicitudes de entrada y el aviso de la mesa por limpiar: ¿piden la llave también en la variante cómoda?",
       "corto": "Lo que se enciende desde fuera",
       "tu_respuesta": "La llave en las dos variantes.",
@@ -258,10 +258,12 @@
       "quien": "Ya está en la Spec 004 (AC-42.12, AC-42.13 y AC-42.18), en ADR-021 (punto 3, que sustituye el punto 6 del ADR-017) y en las notas de la Spec 001. T-4.22 hace que escanear no escriba nada; T-4.26, una hija en Sonnet después de T-4.22 a T-4.25, retira las solicitudes de entrada y la espera de la mesa por limpiar.",
       "cuando": "Con A11, antes del piloto",
       "relacion": ["A11", "A12", "A15", "A1"],
-      "fuente": "docs/specs/004-la-llave-de-la-mesa/spec.md (§6 y §8); docs/specs/001-ciclo-de-la-mesa/spec.md (AC-29.13 a AC-29.15, AC-30.9, US-33, AC-38.2 y AC-38.3); docs/research/2026-12-18-entrada-segura-por-qr.md (§4.2, §4.5 y §6); docs/plan/04_Fases_y_Tareas.md (T-3.10, T-3.25, T-3.26, T-4.13, T-4.14 y T-4.18)"
+      "fuente": "docs/specs/004-la-llave-de-la-mesa/spec.md (§6 y §8); docs/specs/001-ciclo-de-la-mesa/spec.md (AC-29.13 a AC-29.15, AC-30.9, US-33, AC-38.2 y AC-38.3); docs/research/2026-12-18-entrada-segura-por-qr.md (§4.2, §4.5 y §6); docs/plan/04_Fases_y_Tareas.md (T-3.10, T-3.25, T-3.26, T-4.13, T-4.14 y T-4.18)",
+      "pr": "https://github.com/KlvinLopez/carta/pull/150",
+      "fecha": "2026-12-19"
     },
     {
-      "id": "A15", "seccion": "por_hacer",
+      "id": "A15", "seccion": "hecho",
       "titulo": "Fuera de horario: ¿vale la llave del mesero, y sale del panel el ajuste «fuera de horario»?",
       "corto": "Fuera de horario",
       "tu_respuesta": "La llave vale fuera de horario y el ajuste sale del panel.",
@@ -286,7 +288,9 @@
       "quien": "Ya está en la Spec 004 (AC-42.26) y en las notas de AC-38.2, AC-38.3, AC-38.7 y AC-38.8 de la Spec 001. La construye T-4.22; el ajuste lo quita T-4.26.",
       "cuando": "Con A11, antes del piloto",
       "relacion": ["A14", "A11"],
-      "fuente": "docs/specs/004-la-llave-de-la-mesa/spec.md (AC-42.26 y §8); docs/specs/001-ciclo-de-la-mesa/spec.md (US-38: AC-38.2, AC-38.3 y AC-38.7); docs/plan/04_Fases_y_Tareas.md (T-3.19)"
+      "fuente": "docs/specs/004-la-llave-de-la-mesa/spec.md (AC-42.26 y §8); docs/specs/001-ciclo-de-la-mesa/spec.md (US-38: AC-38.2, AC-38.3 y AC-38.7); docs/plan/04_Fases_y_Tareas.md (T-3.19)",
+      "pr": "https://github.com/KlvinLopez/carta/pull/150",
+      "fecha": "2026-12-19"
     },
     {
       "id": "A11", "seccion": "por_hacer",
