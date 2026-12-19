@@ -52,9 +52,10 @@ describe('App', () => {
 
   it('/m/:codigo no espera a un trozo de código: entra a la mesa con la API (T-2.4)', async () => {
     const sim = crearServicioEntradaSimulado();
+    // Escanear **ve** la mesa (Spec 004): primero `mesa/ver`, y sólo si ya es comensal, `sesion/entrar`.
     const fetchFalso = vi.fn(
-      async () =>
-        new Response(JSON.stringify(await sim.servicio.entrar(CODIGO_SEMILLA)), {
+      async (url: string) =>
+        new Response(JSON.stringify(url.endsWith('/mesa/ver') ? await sim.servicio.ver(CODIGO_SEMILLA) : await sim.servicio.entrar(CODIGO_SEMILLA)), {
           status: 200,
           headers: { 'Content-Type': 'application/json' },
         }),
@@ -65,7 +66,8 @@ describe('App', () => {
     // El comensal va en la entrada (T-2.5): sin estado de carga de área, directo a la entrada a la mesa.
     expect(screen.getByRole('status')).toHaveTextContent('Buscando tu mesa…');
     expect(await screen.findByRole('heading', { name: 'Estás en la mesa 7' })).toBeInTheDocument();
-    expect((fetchFalso.mock.calls[0] as unknown as [string])[0]).toBe('/api/v1/p/sesion/entrar');
+    expect((fetchFalso.mock.calls[0] as unknown as [string])[0]).toBe('/api/v1/p/mesa/ver');
+    expect((fetchFalso.mock.calls[1] as unknown as [string])[0]).toBe('/api/v1/p/sesion/entrar');
   });
 
   it('una ruta desconocida muestra el 404 en el lenguaje de la marca con un enlace-botón', () => {

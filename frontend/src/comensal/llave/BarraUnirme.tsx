@@ -1,0 +1,30 @@
+import estilos from './Llave.module.css';
+import { pesos } from '../orden/textos';
+
+export interface PropsBarraUnirme {
+  numeroMesa: number;
+  /** Platillos y subtotal de lo armado (sólo en este teléfono): sin nada armado, sólo «Unirme». */
+  cantidad: number;
+  subtotal: number | null;
+  onVerOrden: () => void;
+  onUnirme: () => void;
+}
+
+/** La barra de abajo mientras sólo se mira el menú (AC-42.1): lo armado y «Unirme a la mesa N». */
+export function BarraUnirme({ numeroMesa, cantidad, subtotal, onVerOrden, onUnirme }: PropsBarraUnirme) {
+  return (
+    <>
+      <div className={estilos.espaciador} aria-hidden="true" />
+      <div className={estilos.barra}>
+        {cantidad > 0 && (
+          <button type="button" className={estilos.botonClaro} onClick={onVerOrden}>
+            {`Mi orden · ${cantidad}${subtotal !== null ? ` · ${pesos(subtotal)}` : ''}`}
+          </button>
+        )}
+        <button type="button" className={estilos.botonVino} onClick={onUnirme}>
+          {`Unirme a la mesa ${numeroMesa}`}
+        </button>
+      </div>
+    </>
+  );
+}

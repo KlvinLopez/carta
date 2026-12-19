@@ -22,6 +22,7 @@ const CLASES_CON_MENU = ['restaurante_cerrado', 'mesa_cerrando', 'espera_vencida
 
 /** El `slug` del menú que se puede ver sin estar en la mesa (consulta): de la solicitud, del nombre que se pide o del rechazo. */
 export function slugDeConsulta({ vista }: EntradaEnCurso): string | null {
+  if (vista.fase === 'viendo') return vista.mesa.restaurante.slug;
   if (vista.fase === 'pide_nombre') return vista.detalles.restauranteSlug;
   if (vista.fase === 'espera_mesa') return vista.detalles.restauranteSlug;
   if (vista.fase === 'espera') return vista.solicitud.restaurante_slug;
@@ -33,7 +34,8 @@ export function slugDeConsulta({ vista }: EntradaEnCurso): string | null {
 export interface AccionesOtraMesa {
   /** Pruebas y capturas inyectan los servicios; por omisión, los reales. */
   servicioOrden?: ServicioOrden;
-  irAMesa?: (codigo: string) => void;
+  /** «Seguir en la mesa N» (A5): vuelve a su mesa con el pase; recibe el restaurante para pintar su menú. */
+  irAMesa?: (restaurante: { nombre: string; slug: string } | null) => void;
 }
 
 export function pantallaSinMesa(entrada: EntradaEnCurso, onVerMenu?: () => void, otraMesa: AccionesOtraMesa = {}): ReactNode | null {
@@ -49,7 +51,7 @@ export function pantallaSinMesa(entrada: EntradaEnCurso, onVerMenu?: () => void,
     return <PantallaSolicitud solicitud={vista.solicitud} aviso={vista.aviso} onVerMenu={onVerMenu ?? (() => undefined)} onPedirDeNuevo={() => void reintentar()} onEntrar={() => void reintentar()} />;
   }
   if (vista.fase === 'error' && vista.clase === 'ya_en_otra_mesa') {
-    return <PantallaOtraMesa restaurante={vista.restaurante} detalles={vista.detalles} onCambiarse={entrada.cambiarse} onSeguir={otraMesa.irAMesa} onVolverAEntrar={() => void entrada.reintentar()} servicioOrden={otraMesa.servicioOrden} />;
+    return <PantallaOtraMesa restaurante={vista.restaurante} detalles={vista.detalles} onCambiarse={entrada.cambiarse} onSeguir={otraMesa.irAMesa ? () => otraMesa.irAMesa!(vista.detalles?.restauranteSlug ? { nombre: vista.detalles.restauranteNombre ?? '', slug: vista.detalles.restauranteSlug } : null) : undefined} onVolverAEntrar={() => void entrada.reintentar()} servicioOrden={otraMesa.servicioOrden} />;
   }
   if (vista.fase === 'error') {
     const conMenu = onVerMenu && CLASES_CON_MENU.includes(vista.clase) && vista.detalles?.restauranteSlug;
@@ -68,14 +70,15 @@ export interface PropsVistaEntrada {
   aviso?: AvisoSondeo;
   onVerMenu: () => void;
   otraMesa?: AccionesOtraMesa;
+  onAgregar?: () => void;
 }
 
 /** La bienvenida (o el fallo) de una entrada que ya corre en otro sitio: el área la sube y la comparte. */
-export function VistaEntrada({ entrada, aviso, onVerMenu, otraMesa }: PropsVistaEntrada) {
+export function VistaEntrada({ entrada, aviso, onVerMenu, onAgregar, otraMesa }: PropsVistaEntrada) {
   const sinMesa = pantallaSinMesa(entrada, onVerMenu, otraMesa);
   if (sinMesa) return <>{sinMesa}</>;
   if (entrada.vista.fase !== 'lista') return null;
-  return <Bienvenida datos={entrada.vista} aviso={aviso} onCambiarAlias={entrada.cambiarAlias} onVerMenu={onVerMenu} />;
+  return <Bienvenida datos={entrada.vista} aviso={aviso} onCambiarAlias={entrada.cambiarAlias} onVerMenu={onVerMenu} onAgregar={onAgregar} />;
 }
 
 export interface PropsPantallaEntrada {

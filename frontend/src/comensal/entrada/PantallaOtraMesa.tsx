@@ -5,7 +5,7 @@ import { ErrorApi } from '../../compartido/http';
 import { Pantalla, estilosPantalla as e } from '../../compartido/pantalla/Pantalla';
 import { servicioOrdenReal, type ServicioOrden } from '../orden/servicioOrden';
 import estilos from './Entrada.module.css';
-import { claseDeError, type DetallesRechazo } from './errores';
+import { claseDeError, esTransitorio, type DetallesRechazo } from './errores';
 import type { ResultadoCambio } from './useEntrada';
 import { useFocoEnTitulo } from './useFocoEnTitulo';
 
@@ -17,16 +17,19 @@ const nuevaClave = () => {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 };
 
-/** «Seguir en la mesa 7»: una carga completa de `/m/<codigo>` de **esa** mesa (estado limpio; la cookie ya es suya). */
-export const irAMesaPorOmision = (codigo: string) => window.location.assign(`/m/${encodeURIComponent(codigo)}`);
+/**
+ * «Seguir en la mesa 7» (A5): una carga completa de `/m/mesa`, que lee **su** mesa con el pase (la cookie que ya tiene) sin
+ * código de mesa ni llave. La app la sustituye por una navegación dentro de la SPA que ya lleva el nombre del restaurante.
+ */
+export const irAMesaPorOmision = () => window.location.assign('/m/mesa');
 
 export interface PropsPantallaOtraMesa {
   restaurante: string | null;
   detalles: DetallesRechazo | null;
   /** `POST /p/mesa/salir` y luego entrar a la mesa nueva; el resultado de la entrada es la vista del padre. */
   onCambiarse: () => Promise<ResultadoCambio>;
-  /** Sin el código de su mesa (el servidor no lo mandó) se regresa por el historial, y sólo si lo hay. */
-  onSeguir?: (codigo: string) => void;
+  /** Vuelve a su mesa con el pase (A5): no necesita ningún código. */
+  onSeguir?: () => void;
   /** Vuelve a correr `entrar` en la mesa nueva: la otra mesa ya no es suya (401, 403 o 410 al llamar). */
   onVolverAEntrar?: () => void;
   servicioOrden?: ServicioOrden;
@@ -42,11 +45,9 @@ export function PantallaOtraMesa({ restaurante, detalles, onCambiarse, onSeguir 
   const numero = detalles?.mesaNumero ?? null;
   const donde = numero != null ? `la mesa ${numero}` : 'otra mesa';
   const de = detalles?.restauranteNombre ?? restaurante;
-  const codigo = detalles?.codigoMesa ?? null;
   const puedeCambiarse = detalles?.puedeCambiarse === true;
   // Sin cookie de invitado (sólo el pase de una solicitud) `salir` y llamar darían 401: sólo «Seguir», que canjea el pase.
   const puedeLlamar = !puedeCambiarse && detalles?.puedeLlamar !== false;
-  const hayDondeVolver = codigo !== null || window.history.length > 1;
   const [cambiando, setCambiando] = useState(false);
   const [llamando, setLlamando] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null);
@@ -95,7 +96,7 @@ export function PantallaOtraMesa({ restaurante, detalles, onCambiarse, onSeguir 
       setLlamado(true);
     } catch (error) {
       const clase = claseDeError(error);
-      const transitorio = clase === 'sin_conexion' || clase === 'limite' || (error instanceof ErrorApi && error.estado >= 500);
+      const transitorio = esTransitorio(error);
       if (clase === 'limite' && error instanceof ErrorApi && error.codigo === 'LLAMADA_RECIENTE') {
         clave.current = null;
         setLlamado(true);
@@ -119,8 +120,7 @@ export function PantallaOtraMesa({ restaurante, detalles, onCambiarse, onSeguir 
 
   const seguir = () => {
     if (cambiandoYa.current) return; // mientras `salir` está en vuelo, seguir llevaría a una mesa que ya se está dejando
-    if (codigo) onSeguir(codigo);
-    else window.history.back();
+    onSeguir();
   };
 
   return (
@@ -138,13 +138,10 @@ export function PantallaOtraMesa({ restaurante, detalles, onCambiarse, onSeguir 
             : puedeLlamar
               ? `No te movimos de ahí. Tienes pedidos en ${donde}, así que no podemos cambiarte solos: sigue en tu mesa o llama a tu mesero y te ayuda.`
               : `No te movimos de ahí. Sigue en ${donde}: ahí está tu lugar.`}
-          {!hayDondeVolver && ' Escanea el QR de tu mesa para volver.'}
         </p>
-        {hayDondeVolver && (
-          <Boton disabled={cambiando} onClick={seguir}>
-            {numero != null ? `Seguir en la mesa ${numero}` : 'Seguir en mi mesa'}
-          </Boton>
-        )}
+        <Boton disabled={cambiando} onClick={seguir}>
+          {numero != null ? `Seguir en la mesa ${numero}` : 'Seguir en mi mesa'}
+        </Boton>
         {puedeCambiarse && (
           <Boton variante="secundario" cargando={cambiando} onClick={() => void cambiarse()}>
             Cambiarme a esta mesa

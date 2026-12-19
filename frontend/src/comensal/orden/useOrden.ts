@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { ErrorApi } from "../../compartido/http";
-import { claseDeError } from "../entrada/errores";
+import { claseDeError, esTransitorio } from "../entrada/errores";
 import type { SesionEstado } from "../entrada/servicio";
 import { almacenOrdenLocal, type AlmacenOrden } from "./almacenOrden";
 import type {
@@ -21,6 +21,8 @@ export type AvisoOrden =
   | { tipo: "no_disponible" }
   | { tipo: "credencial" }
   | { tipo: "vacia" }
+  /** AC-42.22: más piezas de las que una persona puede tener en su orden (409 `TOPE_DE_PIEZAS`). */
+  | { tipo: "tope_de_piezas" }
   /** «No voy a pedir» con platillos en la orden (409 `ORDEN_CON_PLATILLOS`): se confirman o se quitan. */
   | { tipo: "con_platillos" }
   | { tipo: "generico" }
@@ -84,12 +86,6 @@ const nuevaClave = () => {
   if (typeof c.randomUUID === 'function') return c.randomUUID();
   const bytes = c.getRandomValues(new Uint8Array(16));
   return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
-};
-
-/** Fallos que se reintentan con la misma clave: red, 408, 429 y 5xx. El resto es una respuesta definitiva. */
-const esTransitorio = (error: unknown) => {
-  const clase = claseDeError(error);
-  return clase === 'sin_conexion' || clase === 'limite' || (error instanceof ErrorApi && error.estado >= 500);
 };
 
 /**
@@ -272,6 +268,7 @@ export function useOrden({
       if (clase === "sin_conexion") setAviso({ tipo: "sin_conexion" });
       else if (clase === "limite") setAviso({ tipo: "limite" });
       else if (clase === "credencial") setAviso({ tipo: "credencial" });
+      else if (clase === "tope_de_piezas") setAviso({ tipo: "tope_de_piezas" });
       else if (codigo === "ORDEN_CON_PLATILLOS") setAviso({ tipo: "con_platillos" });
       else if (codigo === "ORDEN_BLOQUEADA") setAviso({ tipo: "bloqueada" });
       else if (codigo === "CUENTA_CERRADA")

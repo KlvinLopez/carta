@@ -215,8 +215,8 @@ describe('pedir entrada a una mesa cerrada (F3-4)', () => {
 });
 
 describe('rechazos al entrar', () => {
-  async function rechazadaCon(error: ErrorApi) {
-    const m = await montarMesa(RUTA, { esperarMesa: false, entrada: { errores: { entrar: error } } });
+  async function rechazadaCon(error: ErrorApi, irAMesa?: () => void) {
+    const m = await montarMesa(RUTA, { esperarMesa: false, irAMesa, entrada: { errores: { entrar: error } } });
     return m;
   }
   const detalles = { restaurante: { nombre: 'La Ceiba', slug: 'la-ceiba' } };
@@ -224,14 +224,13 @@ describe('rechazos al entrar', () => {
   const otraMesa = (numero = 7, restaurante = 'La Ceiba', slug = 'la-ceiba') => new ErrorApi(409, 'YA_EN_OTRA_MESA', `Ya estás en la mesa ${numero} de ${restaurante}.`, { mesa_numero: numero, restaurante: { nombre: restaurante, slug } }, 'req', null);
 
   // @ac AC-34.1
-  it('escanear otra mesa estando en una: «Ya estás en la mesa 7 de La Ceiba» y cómo volver (sin código, por el historial)', async () => {
-    vi.spyOn(window.history, 'length', 'get').mockReturnValue(3);
-    const atras = vi.spyOn(window.history, 'back').mockImplementation(() => undefined);
-    const m = await rechazadaCon(otraMesa());
+  it('escanear otra mesa estando en una: «Ya estás en la mesa 7 de La Ceiba» y cómo volver (con el pase, sin código, A5)', async () => {
+    const irAMesa = vi.fn();
+    const m = await rechazadaCon(otraMesa(), irAMesa);
     expect(await screen.findByRole('heading', { name: 'Ya estás en la mesa 7 de La Ceiba' })).toBeInTheDocument();
-    // Un servidor viejo no manda el código de la mesa: «Seguir en la mesa 7» regresa por el historial, si lo hay.
+    // «Seguir en la mesa 7» vuelve con el pase (`/m/mesa`), con el restaurante para pintar su menú: ya no regresa por el historial.
     await m.u.click(screen.getByRole('button', { name: 'Seguir en la mesa 7' }));
-    expect(atras).toHaveBeenCalledTimes(1);
+    expect(irAMesa).toHaveBeenCalledWith({ nombre: 'La Ceiba', slug: 'la-ceiba' });
   });
 
   // @ac AC-34.2

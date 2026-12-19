@@ -1,0 +1,182 @@
+/* La llave de la mesa (T-4.24). Sin bordes de 1 px, radios ≥ 20 px, áreas táctiles ≥ 44 px, resorte sólo con movimiento permitido. */
+.hoja {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-5);
+  padding-bottom: var(--esp-4);
+}
+.texto {
+  margin: 0;
+  color: var(--carbon-suave);
+}
+.ayuda {
+  margin: 0;
+  font-size: 0.9375rem;
+  color: var(--carbon-suave);
+}
+.error {
+  margin: 0;
+  color: var(--error);
+  font-weight: 600;
+}
+.aviso {
+  margin: 0;
+  padding: var(--esp-3) var(--esp-4);
+  border-radius: var(--radio);
+  background: var(--crema-baja);
+  color: var(--carbon-suave);
+  font-size: 0.9375rem;
+}
+
+/* Seis casillas con un solo campo detrás: el teléfono ofrece el código del mensaje, el pegado y el teclado numérico. */
+.casillas {
+  position: relative;
+  display: flex;
+  gap: var(--esp-2);
+  justify-content: center;
+}
+.casilla {
+  flex: 1 1 0;
+  max-width: 56px;
+  min-height: 64px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radio);
+  background: var(--crema-baja);
+  color: var(--carbon);
+  font: 400 1.75rem var(--fuente-titulo);
+  transition: box-shadow 160ms ease;
+}
+.casillaActiva {
+  box-shadow: 0 0 0 3px var(--dorado);
+}
+.campoCifras {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  font-size: 1rem; /* ≥ 16 px: iOS no hace zoom al enfocar */
+  caret-color: transparent;
+  background: transparent;
+  color: transparent;
+  border: 0;
+}
+
+/* Las cifras y el QR de «Agregar a alguien»: grandes, sólo en pantalla mientras la hoja está abierta. */
+.llave {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--esp-4);
+}
+.cifras {
+  margin: 0;
+  font: 400 2.75rem/1.1 var(--fuente-titulo);
+  letter-spacing: 0.12em;
+  color: var(--vino);
+  font-variant-numeric: tabular-nums;
+}
+.qr {
+  width: min(60vw, 220px);
+  height: auto;
+  border-radius: var(--radio);
+  box-shadow: var(--sombra-tarjeta);
+}
+.cuenta {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--carbon-suave);
+  font-variant-numeric: tabular-nums;
+}
+
+/* La barra de abajo mientras sólo se mira el menú: «Mi orden» y «Unirme». */
+.barra {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--esp-3);
+  padding: var(--esp-3) var(--esp-4) calc(var(--esp-3) + env(safe-area-inset-bottom, 0px));
+  pointer-events: none;
+}
+.barra > * {
+  pointer-events: auto;
+}
+.espaciador {
+  height: calc(80px + env(safe-area-inset-bottom, 0px));
+}
+.boton {
+  min-height: 48px;
+  padding: 0 var(--esp-6);
+  border: 0;
+  border-radius: var(--radio-pildora);
+  font: 600 1rem var(--fuente-cuerpo);
+  box-shadow: var(--sombra-flotante);
+}
+.botonVino {
+  composes: boton;
+  background: var(--gradiente-vino);
+  color: var(--sobre-vino);
+}
+.botonClaro {
+  composes: boton;
+  background: var(--crema);
+  color: var(--vino);
+}
+
+/* «Entró <alias>» y «¿Lo sacamos?»: tarjetas arriba, bajo la barra del teléfono, sin tapar el menú. */
+.avisos {
+  position: fixed;
+  top: calc(var(--esp-3) + env(safe-area-inset-top, 0px));
+  left: var(--esp-4);
+  right: var(--esp-4);
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-3);
+  pointer-events: none;
+}
+.tarjeta {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-3);
+  padding: var(--esp-4);
+  border-radius: var(--radio);
+  background: var(--crema);
+  box-shadow: var(--sombra-flotante);
+}
+.tarjetaTexto {
+  margin: 0;
+  overflow-wrap: anywhere; /* el alias es de otra persona: texto, sin HTML, y no desborda */
+  font-weight: 600;
+  color: var(--carbon);
+}
+.acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--esp-2);
+}
+.accion {
+  min-height: 44px;
+  padding: 0 var(--esp-5);
+  border: 0;
+  border-radius: var(--radio-pildora);
+  background: var(--crema-baja);
+  color: var(--vino);
+  font: 600 0.9375rem var(--fuente-cuerpo);
+}
+.accionVino {
+  composes: accion;
+  background: var(--gradiente-vino);
+  color: var(--sobre-vino);
+}
