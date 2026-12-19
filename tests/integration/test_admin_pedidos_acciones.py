@@ -30,7 +30,9 @@ from app.db.models import (
     Comanda,
     ItemOrden,
     LlamadaMesero,
+    LlaveMesa,
     MarcaCiclo,
+    Mesa,
     MiembroSesion,
     Restaurante,
     SesionGrupal,
@@ -358,13 +360,37 @@ async def _cancelar(d: Dueno) -> None:
     await _marca_del_dueno(d, token, "item_cancelado")
 
 
-def _de_contrato(accion: str) -> Callable[[Dueno], Awaitable[None]]:
-    async def escenario(d: Dueno) -> None:
-        respuesta = await d.accion(f"/mesas/{d.ceiba.mesa_id}/{accion}", {})
-        assert respuesta.status_code == 404, respuesta.text
-        assert respuesta.json()["error"]["codigo"] == "RECURSO_NO_ENCONTRADO"
+async def _dar_entrada(d: Dueno) -> None:
+    """T-4.23 (AC-42.10): la llave del dueño entra a la mesa y queda a su nombre."""
+    respuesta = await d.accion(f"/mesas/{d.ceiba.mesa_id}/dar-entrada", {"sesion_id": None})
+    assert respuesta.status_code == 201, respuesta.text
+    assert respuesta.headers["cache-control"] == SIN_CACHE
+    llave = await d.ceiba.sesion.scalar(
+        select(LlaveMesa)
+        .where(LlaveMesa.mesa_id == d.ceiba.mesa_id, LlaveMesa.sustituida_en.is_(None))
+        .execution_options(populate_existing=True)
+    )
+    assert llave is not None
+    assert (llave.dada_por, llave.usuario_id) == ("operador", d.usuario_id)
+    unida = await d.ceiba.cliente.post(
+        f"{P}/sesion/entrar",
+        json={"codigo_mesa": d.ceiba.codigo, "cifras": respuesta.json()["cifras"]},
+    )
+    assert unida.status_code == 200, unida.text
 
-    return escenario
+
+async def _regresar(d: Dueno) -> None:
+    """T-4.23 (AC-42.20): la dueña libera con «No había nadie» (la marca queda a su nombre) y
+    después regresa la mesa."""
+    token = await d.ceiba.comensal()
+    _ok(await d.en_mesa("liberar", token, motivo="no_habia_nadie"))
+    mesa = await d.ceiba.sesion.get(Mesa, d.ceiba.mesa_id, populate_existing=True)
+    assert mesa is not None
+    assert (mesa.marcada_por_usuario_id, mesa.marcada_por_personal_id) == (d.usuario_id, None)
+    regresada = _ok(await d.accion(f"/mesas/{d.ceiba.mesa_id}/regresar"))
+    assert regresada["mesa"]["marcada"] is None
+    mesa = await d.ceiba.sesion.get(Mesa, d.ceiba.mesa_id, populate_existing=True)
+    assert mesa is not None and mesa.marcada_en is None
 
 
 ESCENARIOS: dict[str, Callable[[Dueno], Awaitable[None]]] = {
@@ -387,10 +413,9 @@ ESCENARIOS: dict[str, Callable[[Dueno], Awaitable[None]]] = {
     "/miembros/{miembro_id}/flotante": _flotante,
     "/miembros/{miembro_id}/pasar-cuenta": _pasar_cuenta,
     "/items/{item_id}/cancelar": _cancelar,
-    # Contrato de T-4.22 para T-4.23: hasta que T-4.23 las implemente, el 404 de una ruta
-    # inexistente con un dueño válido (y T-4.23 pone aquí su escenario con datos reales).
-    "/mesas/{mesa_id}/dar-entrada": _de_contrato("dar-entrada"),
-    "/mesas/{mesa_id}/regresar": _de_contrato("regresar"),
+    # T-4.23 (Spec 004): la llave de la mesa y regresar una mesa marcada.
+    "/mesas/{mesa_id}/dar-entrada": _dar_entrada,
+    "/mesas/{mesa_id}/regresar": _regresar,
 }
 
 

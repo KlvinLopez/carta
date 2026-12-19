@@ -179,11 +179,17 @@ async def liberar(
     """Sin cargos sin pagar la libera cualquiera; con cargos, 409 `CARGOS_SIN_PAGAR` salvo
     `con_cargos`, que exige `liberar_con_cargos` (sin él, 404) y la deja «liberada sin pago
     verificado» (AC-29.12). Con una ronda sin servir y sin `con_cargos`, 409
-    `MESA_CON_PENDIENTES`."""
+    `MESA_CON_PENDIENTES`. Con `motivo = no_habia_nadie`, además marca la mesa hasta que el
+    dueño la regrese (AC-42.20)."""
     rid = persona.restaurante_id
     await _de_esta_mesa(sesion, rid, mesa_id, cuerpo.sesion_id)
     await ciclo.liberar(
-        sesion, rid, cuerpo.sesion_id, _autor(persona), con_cargos=cuerpo.con_cargos
+        sesion,
+        rid,
+        cuerpo.sesion_id,
+        _autor(persona),
+        con_cargos=cuerpo.con_cargos,
+        no_habia_nadie=cuerpo.motivo == "no_habia_nadie",
     )
     return await _detalle(response, sesion, rid, mesa_id)
 

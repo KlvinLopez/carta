@@ -99,8 +99,8 @@ CLASIFICACION: dict[tuple[str, str], str] = {
     ("POST", "/items/{item_id}/cancelar"): "cancelar_item",
     ("POST", "/solicitudes/{solicitud_id}/aprobar"): "resolver_solicitud",
     ("POST", "/solicitudes/{solicitud_id}/rechazar"): "resolver_solicitud",
-    # Contrato de T-4.22 para T-4.23 («Dar entrada», Spec 004): hoy el 404 de una ruta
-    # inexistente tras la cookie de la persona; T-4.23 decide su permiso y lo cambia aquí.
+    # «Dar entrada» (T-4.23, Spec 004): todo el personal, como «Todo bien» (no está en la tabla
+    # de la Spec 001 §5); quien está en la sala da la llave (AC-42.4, AC-42.10).
     ("POST", "/mesas/{mesa_id}/dar-entrada"): PERSONAL,
 }
 

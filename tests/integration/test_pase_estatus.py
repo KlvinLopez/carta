@@ -421,7 +421,7 @@ async def test_el_personal_recibe_la_hora_de_la_ultima_accion_y_los_umbrales(
         "amarillo_min": 20,
         "rojo_min": 40,
         "recordatorio_min": 30,
-        "cerrar_primero_min": None,  # contrato de la Spec 004: lo llena T-4.23
+        "cerrar_primero_min": 160,  # rojo + 2 h (AC-42.18, T-4.23)
     }
     hora = datetime.fromisoformat(vista["ultima_accion_en"])
     assert timedelta(minutes=24) < datetime.now(UTC) - hora < timedelta(minutes=26)
@@ -977,8 +977,8 @@ async def test_la_frontera_de_las_dos_horas_en_rojo_es_exacta(
     cliente: AsyncClient, sesion: AsyncSession, mesa: Mesa
 ) -> None:
     """B8 (mutación: `>` por `>=` en `_dos_horas_en_rojo`): justo en el umbral todavía no es
-    rojo; un microsegundo después, sí. Desde T-4.22 la entrada ya no lo usa; lo usará «cerrar
-    primero» de T-4.23 (AC-42.18)."""
+    rojo; un microsegundo después, sí. Desde T-4.22 la entrada ya no lo usa; su umbral es el
+    `cerrar_primero_min` que publica el piso para «cerrar primero» (AC-42.18, T-4.23)."""
     ana = await _entrar(cliente, mesa)
     yo = _invitado(ana)
     grupal = await sesion.get(SesionGrupal, yo.sesion_id)

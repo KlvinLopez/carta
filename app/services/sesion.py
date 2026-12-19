@@ -57,11 +57,13 @@ from uuid import UUID
 from sqlalchemy import func, or_, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.orm import aliased
 
 from app.core.errores import ErrorCarta, restriccion_de
 from app.core.seguridad import Invitado
 from app.db.models import (
     Comanda,
+    DudaMesa,
     ItemOrden,
     LlamadaMesero,
     Mesa,
@@ -420,20 +422,35 @@ class FotoEstado:
     # partida cancelada por el personal, cargos que le pasaron, su propina, quién la cerró o
     # validó) cambia su `ETag` y su línea recibe `cambio` (nota de T-3.8 en el brief de T-3.11).
     cuentas: dict[UUID, str] = field(default_factory=dict)
+    # Los «No lo conozco» pendientes (T-4.23, AC-42.16), **fuera** de `contenido`: la pregunta es
+    # para los demás comensales, así que a quien es objeto de una duda no le llega ni ella ni el
+    # id de quien la dijo (B1 de la ronda 1 de T-4.23). Entran en el `ETag` de cada lector.
+    dudas: tuple[dict[str, str], ...] = ()
+
+    def dudas_para(self, miembro_id: UUID) -> list[dict[str, str]]:
+        """Las dudas que ve `miembro_id`: todas menos las que son sobre él."""
+        propio = str(miembro_id)
+        return [d for d in self.dudas if d["sobre_miembro_id"] != propio]
 
     def etag(self, miembro_id: UUID) -> str:
-        """`ETag` fuerte del cuerpo que ve `miembro_id` (lleva `yo`, su `mi_orden` y la huella
-        de su cuenta)."""
+        """`ETag` fuerte del cuerpo que ve `miembro_id` (lleva `yo`, su `mi_orden`, la huella
+        de su cuenta y las dudas que le tocan ver)."""
         mia = self.ordenes.get(miembro_id)
         cuenta = self.cuentas.get(miembro_id, "")
+        dudas = _hash(self.dudas_para(miembro_id)) if self.dudas else ""
         digesto = hashlib.sha256(
-            f"{self.huella}:{miembro_id}:{mia[1] if mia else ''}:{cuenta}".encode()
+            f"{self.huella}:{miembro_id}:{mia[1] if mia else ''}:{cuenta}:{dudas}".encode()
         ).hexdigest()
         return f'"{digesto[:32]}"'
 
     def cuerpo(self, miembro_id: UUID) -> dict[str, Any]:
         mia = self.ordenes.get(miembro_id)
-        return {**self.contenido, "yo": str(miembro_id), "mi_orden": mia[0] if mia else None}
+        return {
+            **self.contenido,
+            "yo": str(miembro_id),
+            "mi_orden": mia[0] if mia else None,
+            "dudas": self.dudas_para(miembro_id),
+        }
 
 
 @dataclass
@@ -569,6 +586,8 @@ async def leer_estado(sesion: AsyncSession, sesion_id: UUID) -> FotoEstado:
                 "rol": m.rol,
                 "estado": estado_de(m),
                 "items": items_de(m),
+                # «Entró <alias>» (AC-42.15, T-4.23): el teléfono avisa por quien llegó después.
+                "unido_en": _iso(m.unido_en),
             }
             for m in visibles
         ],
@@ -588,6 +607,68 @@ async def leer_estado(sesion: AsyncSession, sesion_id: UUID) -> FotoEstado:
         retirados=frozenset(m.id for m in miembros if m.estado == "retirado"),
         ordenes={m: (o, _hash(o)) for m, o in ordenes.items()},
         cuentas=await _huellas_de_cuenta(sesion, sesion_id, miembros),
+        # «<por> no conoce a <sobre>. ¿Lo sacamos?» (AC-42.16, T-4.23): por lector (`dudas_para`).
+        dudas=tuple(
+            {
+                "sobre_miembro_id": str(d.sobre_miembro_id),
+                "por_miembro_id": str(d.por_miembro_id),
+                "creada_en": str(_iso(d.creada_en)),
+            }
+            for d in await dudas_pendientes(sesion, [grupal.id])
+        ),
+    )
+
+
+@dataclass(frozen=True)
+class Duda:
+    """Un «No lo conozco» pendiente (T-4.23, AC-42.16)."""
+
+    sesion_id: UUID
+    sobre_miembro_id: UUID
+    por_miembro_id: UUID
+    creada_en: datetime
+
+
+async def dudas_pendientes(sesion: AsyncSession, sesion_ids: Sequence[UUID]) -> list[Duda]:
+    """Los «No lo conozco» que siguen saliendo en estas sesiones (T-4.23, AC-42.16): sin resolver
+    (el personal no tocó «Todo bien») y con **los dos** comensales en la mesa (ni retirados ni
+    flotantes): sobre quien es y quien la dijo. La de quien ya se fue no cuenta, ni para el
+    personal ni como primer voto (A1 de la ronda 1: con ella, un solo comensal sacaba a otro).
+    Ningún reloj las cierra (T-3.18). Una consulta por índice (`idx_duda_mesa_sesion`); la leen el
+    estado del comensal, el piso, su detalle y `dudas.no_lo_conozco`."""
+    if not sesion_ids:
+        return []
+    sobre = aliased(MiembroSesion)
+    por = aliased(MiembroSesion)
+    filas = await sesion.execute(
+        select(
+            DudaMesa.sesion_id,
+            DudaMesa.sobre_miembro_id,
+            DudaMesa.por_miembro_id,
+            DudaMesa.creada_en,
+        )
+        .join(sobre, sobre.id == DudaMesa.sobre_miembro_id)
+        .join(por, por.id == DudaMesa.por_miembro_id)
+        .where(
+            DudaMesa.sesion_id.in_(sesion_ids),
+            DudaMesa.resuelta_en.is_(None),
+            sobre.estado.not_in(ESTADOS_MIEMBRO_SIN_LUGAR),
+            por.estado.not_in(ESTADOS_MIEMBRO_SIN_LUGAR),
+        )
+        .order_by(DudaMesa.creada_en, DudaMesa.id)
+    )
+    return [Duda(*fila) for fila in filas.all()]
+
+
+async def resolver_dudas(sesion: AsyncSession, sesion_id: UUID) -> None:
+    """«Todo bien» de la mesa (AC-30.7, T-4.23): el personal fue, vio y decide que todos se
+    quedan; los «No lo conozco» pendientes de la sesión dejan de salir (lectura de la maestra del
+    18 de diciembre, 04 §11). Con el candado de la sesión que tiene quien llama; no confirma."""
+    await sesion.execute(
+        update(DudaMesa)
+        .where(DudaMesa.sesion_id == sesion_id, DudaMesa.resuelta_en.is_(None))
+        .values(resuelta_en=func.greatest(func.now(), DudaMesa.creada_en))
+        .execution_options(synchronize_session=False)
     )
 
 

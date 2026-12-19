@@ -30,7 +30,9 @@ sesión del token); 403 `FUERA_DE_LA_MESA` (el comensal ya no tiene lugar: `reti
 `flotante`, AC-31.1); 409 `CUENTA_CERRADA` (la cuenta
 del comensal, o la de toda la mesa, está cerrada o pagada: INV-11 extendida, AC-29.3); 403
 `ORDEN_BLOQUEADA`; 404 `RECURSO_NO_ENCONTRADO` (platillo inexistente, de otro restaurante o dado
-de baja; ítem que no es de la orden que el comensal arma); 409 `PLATILLO_NO_DISPONIBLE`; 422
+de baja; ítem que no es de la orden que el comensal arma); 409 `PLATILLO_NO_DISPONIBLE`; 409
+`TOPE_DE_PIEZAS` (más de `TOPE_PIEZAS` piezas en la orden que se arma al agregar, subir la
+cantidad, subir lo armado o confirmar, AC-42.22, T-4.23); 422
 `NOTAS_MUY_LARGAS` y 422 `PAYLOAD_INVALIDO` (cantidad fuera de rango o un total que no cabe en
 `NUMERIC(10,2)`).
 
@@ -60,6 +62,10 @@ de baja; ítem que no es de la orden que el comensal arma); 409 `PLATILLO_NO_DIS
 4. Una operación del comensal es **una** transacción y un `commit()` (cada `NOTIFY` del
    disparador de T-3.0 toma un candado global al confirmar); después,
    `sesion.cache_estados.invalidar(sesion_id)`. Nadie llama a `pg_notify` a mano.
+5. Lo que se decide con una lectura **sin candado** hecha antes del paso 1 y que otra
+   transacción escribe junto con el cierre de la sesión que se espera (la marca de «No había
+   nadie», T-4.23) se vuelve a leer **después** del candado (`entrada._mesa_marcada`): la
+   lectura del principio ya es vieja cuando el candado se suelta.
 
 **Cerrar la cuenta** (T-3.8): `SELECT … FOR UPDATE` de la sesión y luego el `UPDATE` del
 miembro. Así, un `agregar` que llega a la vez espera y, al pasar, ve la cuenta cerrada (409), o
@@ -124,6 +130,9 @@ MAX_NOTA = 140  # AC-10.1, `ck_item_orden_notas`
 MAX_CANTIDAD = 99  # `app.schemas.orden.MAX_CANTIDAD`
 PARTE_COMPLETA_PB = 10000  # 100 % en puntos base (`reparto_cargo.parte_pb`)
 TOTAL_MAXIMO = Decimal("99999999.99")  # NUMERIC(10,2) de `subtotal` y `total`
+# AC-42.22: más piezas que esto en la orden que se arma se piden con el mesero. [supuesto] de la
+# Spec 004 hasta D8 (con el precio medio del piloto pasa de piezas a pesos).
+TOPE_PIEZAS = 40
 # Lo más que puede deber un comensal: el tope de `Centavos` de `app.schemas.ciclo` (consumo y total
 # a cobrar). Un ítem solo cabe hasta 9 999 999 999 centavos (`NUMERIC(10,2)`), así que la orden
 # lo comprueba al agregar, subir la cantidad y confirmar (ronda de revisión de T-3.8, A1): nunca
@@ -181,6 +190,32 @@ async def comprobar_tope_del_miembro(
     consumo = await consumo_por_miembro(sesion, sesion_id, incluir_sin_confirmar=True)
     if consumo.por_miembro.get(miembro_id, 0) > TOPE_CUENTA_CENTAVOS:
         raise total_fuera_de_rango()
+
+
+def tope_de_piezas() -> ErrorCarta:
+    """AC-42.22: lo que pasa de `TOPE_PIEZAS` en la orden se rechaza y la orden se queda como
+    estaba; el pedido grande se hace con el mesero."""
+    return ErrorCarta("TOPE_DE_PIEZAS", "Para un pedido así, habla con tu mesero.", 409)
+
+
+async def _piezas(sesion: AsyncSession, orden_id: UUID) -> int:
+    """Las piezas vigentes de la orden (suma de cantidades), con lo pendiente ya en la base."""
+    await sesion.flush()
+    suma = await sesion.scalar(
+        select(func.coalesce(func.sum(ItemOrden.cantidad), 0)).where(
+            ItemOrden.orden_id == orden_id, ItemOrden.estado == "vigente"
+        )
+    )
+    return int(suma or 0)
+
+
+async def comprobar_tope_de_piezas(
+    sesion: AsyncSession, orden_id: UUID, *, mas: int = 0, menos: int = 0
+) -> None:
+    """409 `TOPE_DE_PIEZAS` si la orden, con `mas` piezas nuevas y `menos` que se van, pasaría de
+    `TOPE_PIEZAS` (AC-42.22). Con la orden ya bloqueada (paso 3 del protocolo); no confirma."""
+    if await _piezas(sesion, orden_id) - menos + mas > TOPE_PIEZAS:
+        raise tope_de_piezas()
 
 
 def orden_bloqueada() -> ErrorCarta:
@@ -429,12 +464,15 @@ async def insertar_item(
     *,
     ahora: datetime | None = None,
 ) -> ItemOrden:
-    """El cuerpo de `agregar`, sin confirmar (pasos 3 y 4 del protocolo sin el `commit`)."""
+    """El cuerpo de `agregar`, sin confirmar (pasos 3 y 4 del protocolo sin el `commit`). Lo
+    cruzan agregar y subir lo armado al unirse: con más de `TOPE_PIEZAS` en la orden, 409
+    `TOPE_DE_PIEZAS` y no se inserta nada (AC-42.22)."""
     cantidad = _validar_cantidad(cantidad)
     notas = _validar_notas(notas)
     platillo = await _platillo_para_pedir(sesion, contexto.grupal.restaurante_id, platillo_id)
     orden = await _orden_armando(sesion, contexto, crear=True)
     assert orden is not None
+    await comprobar_tope_de_piezas(sesion, orden.id, mas=cantidad)
     precio = Decimal(platillo.precio)  # regla dura 4: de la base, nunca del cliente
     item = ItemOrden(
         orden_id=orden.id,
@@ -609,6 +647,10 @@ async def _modificar_en(
     if nueva_cantidad is not None:
         if sube:
             await _platillo_para_pedir(sesion, contexto.grupal.restaurante_id, item.platillo_id)
+            # Subir la cantidad es pedir más: el mismo tope que agregar (AC-42.22).
+            await comprobar_tope_de_piezas(
+                sesion, orden.id, mas=nueva_cantidad, menos=item.cantidad
+            )
         item.cantidad = nueva_cantidad
         item.subtotal = _subtotal(item.precio_unitario, nueva_cantidad)
     if not isinstance(nuevas_notas, EllipsisType):
@@ -1223,6 +1265,9 @@ async def confirmar(
         cambios: list[CambioPrecio] = []
         congelo = orden.estado == "armando"
         if congelo:
+            # Una orden armada antes del tope (o por un camino que no lo comprobó) no sale a la
+            # cocina con más de `TOPE_PIEZAS` (AC-42.22): se reduce o se pide con el mesero.
+            await comprobar_tope_de_piezas(sesion, orden.id)
             cambios = await congelar(sesion, orden, contexto.grupal, ahora=ahora)
         comanda = await enviar_si_todos_listos(sesion, contexto.grupal, ahora=ahora)
         respuesta = _orden_json(await leer_orden(sesion, orden.id), cambios)

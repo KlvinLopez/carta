@@ -68,6 +68,7 @@ from app.db.models import (
     EstadoComanda,
     ItemOrden,
     LlamadaMesero,
+    LlaveMesa,
     Mesa,
     MiembroSesion,
     OperadorRestaurante,
@@ -113,6 +114,9 @@ ESTADOS_PENDIENTES = (EstadoComanda.abierta, EstadoComanda.atendida)
 # esto en la pantalla; la lista completa es del panel del dueño].
 MAX_SERVIDAS = 50
 MAX_PLATILLOS = 50  # búsqueda de «Agotado»
+# AC-42.21: una comanda de una sola persona, después de la primera ronda y con más de esto, sale
+# con «Confirma en la mesa» (una etiqueta, no un bloqueo). [supuesto] de la Spec 004 hasta D8.
+PIEZAS_CONFIRMA_EN_LA_MESA = 12
 
 
 def _no_encontrado() -> ErrorCarta:
@@ -605,7 +609,13 @@ async def _mesas(
     consulta = select(Mesa).where(Mesa.restaurante_id == restaurante_id, Mesa.activa.is_(True))
     if mesa_id is not None:
         consulta = consulta.where(Mesa.id == mesa_id)
-    mesas = (await sesion.scalars(consulta.order_by(Mesa.numero, Mesa.id))).all()
+    # `populate_existing`: la marca de «No había nadie» se escribe con un `UPDATE` sin sincronizar
+    # la sesión (`ciclo.marcar_mesa`), y el detalle que responde «Liberar» se lee en la misma.
+    mesas = (
+        await sesion.scalars(
+            consulta.order_by(Mesa.numero, Mesa.id).execution_options(populate_existing=True)
+        )
+    ).all()
     if not mesas:
         return [], {}, {}
     ids_mesa = [m.id for m in mesas]
@@ -720,6 +730,16 @@ async def _mesas(
         )
     ).all():
         solicitudes[mid] = cuantas
+    llaves_en_curso = await _llaves_en_curso(sesion, restaurante_id, ids_mesa, por_mesa)
+    marcas = await _marcas_de_mesa(sesion, mesas)
+    # Comensales de los que alguien dijo «No lo conozco» y siguen en la mesa (AC-42.16).
+    dudas: Counter[UUID] = Counter(
+        sid
+        for sid, _ in {
+            (d.sesion_id, d.sobre_miembro_id)
+            for d in await servicio_sesion.dudas_pendientes(sesion, ids_sesion)
+        }
+    )
     resultado = []
     for m in mesas:
         g = por_mesa.get(m.id)
@@ -741,9 +761,81 @@ async def _mesas(
                 "ultima_comanda": ultima.get(g.id) if g else None,
                 "platillos_sin_confirmar": g.id in sin_confirmar if g else False,
                 "aviso_por_limpiar": por_limpiar.get(g.id) if g else None,
+                "llave_en_curso": llaves_en_curso.get(m.id),
+                "marcada": marcas.get(m.id),
+                "dudas": dudas[g.id] if g else 0,
             }
         )
     return resultado, por_mesa, estados_orden
+
+
+async def _llaves_en_curso(
+    sesion: AsyncSession,
+    restaurante_id: UUID,
+    ids_mesa: Sequence[UUID],
+    por_mesa: dict[UUID, SesionGrupal],
+) -> dict[UUID, dict[str, Any]]:
+    """La llave del personal (o del dueño) que hoy mete a cada mesa, sin cifras ni QR (AC-42.4,
+    AC-42.11): «Entraron N de M» mientras vive. Una por mesa (`uq_llave_mesa_del_personal`). La
+    de una sesión que ya terminó no sale: no mete a nadie a la siguiente (I8 de T-4.22)."""
+    filas = (
+        await sesion.scalars(
+            select(LlaveMesa)
+            .where(
+                LlaveMesa.restaurante_id == restaurante_id,
+                LlaveMesa.mesa_id.in_(ids_mesa),
+                LlaveMesa.dada_por != "comensal",
+                LlaveMesa.sustituida_en.is_(None),
+                LlaveMesa.vence_en > func.clock_timestamp(),
+            )
+            .execution_options(populate_existing=True)
+        )
+    ).all()
+    en_curso: dict[UUID, dict[str, Any]] = {}
+    for llave in filas:
+        viva = por_mesa.get(llave.mesa_id)
+        if llave.sesion_id is not None and (viva is None or llave.sesion_id != viva.id):
+            continue
+        en_curso[llave.mesa_id] = {
+            "cupo": llave.cupo,
+            "entradas": llave.entradas_cifras + llave.entradas_qr,
+            "vence_en": _iso(llave.vence_en),
+            "dada_por": llave.dada_por,
+        }
+    return en_curso
+
+
+async def _marcas_de_mesa(
+    sesion: AsyncSession, mesas: Sequence[Mesa]
+) -> dict[UUID, dict[str, Any]]:
+    """La marca de «No había nadie» de cada mesa marcada, con quién la puso (AC-42.20)."""
+    marcadas = [m for m in mesas if m.marcada_en is not None]
+    if not marcadas:
+        return {}
+    personas = await _nombres_personal(
+        sesion, {m.marcada_por_personal_id for m in marcadas if m.marcada_por_personal_id}
+    )
+    usuarios = {u for m in marcadas if (u := m.marcada_por_usuario_id)}
+    visibles: dict[UUID, str | None] = {}
+    if usuarios:
+        filas = await sesion.execute(
+            select(Usuario.id, Usuario.nombre_display).where(Usuario.id.in_(usuarios))
+        )
+        visibles = {uid: nombre for uid, nombre in filas.all()}
+    return {
+        m.id: {
+            "marcada_en": _iso(m.marcada_en),
+            "por": "personal" if m.marcada_por_personal_id else "dueno",
+            "por_nombre": (
+                personas.get(m.marcada_por_personal_id)
+                if m.marcada_por_personal_id
+                else visibles.get(m.marcada_por_usuario_id)
+                if m.marcada_por_usuario_id
+                else None
+            ),
+        }
+        for m in marcadas
+    }
 
 
 @dataclass(frozen=True)
@@ -812,6 +904,11 @@ async def leer_foto(sesion: AsyncSession, restaurante_id: UUID) -> FotoRestauran
             "amarillo_min": ajustes.estatus_amarillo_min if ajustes else 20,
             "rojo_min": ajustes.estatus_rojo_min if ajustes else 40,
             "recordatorio_min": ajustes.recordatorio_min if ajustes else 30,
+            # «Cerrar primero» una sesión 2 h en rojo al «Dar entrada» (AC-42.18, T-4.23).
+            "cerrar_primero_min": entrada.minutos_para_cerrar_primero(
+                ajustes.estatus_rojo_min if ajustes else 40,
+                ajustes.rojo_aprobacion_min if ajustes else 120,
+            ),
         },
         "mesas": mesas,
     }
@@ -915,12 +1012,24 @@ async def _lo_que_cambia_el_piso(sesion: AsyncSession, restaurante_id: UUID) -> 
             .order_by(MiembroSesion.id)
         )
     ).all()
+    # «No lo conozco» (T-4.23): el detalle lo cuenta por comensal (`MiembroOp.no_lo_conocen`) y
+    # el piso sólo por mesa; una segunda duda sobre el mismo comensal no cambia el piso.
+    vivas = (
+        await sesion.scalars(
+            select(SesionGrupal.id).where(
+                SesionGrupal.restaurante_id == restaurante_id,
+                SesionGrupal.estado.in_(ESTADOS_VIVOS),
+            )
+        )
+    ).all()
+    dudas = await servicio_sesion.dudas_pendientes(sesion, vivas)
     return {
         "comandas": [[str(cid), _valor(estado)] for cid, estado in pendientes],
         "items": [[str(i), e, c, n] for i, e, c, n in items],
         "llamadas": [str(x) for x in llamadas],
         "solicitudes": [str(x) for x in solicitudes],
         "pagos": [str(x) for x in pagos],
+        "dudas": sorted([str(d.sobre_miembro_id), str(d.por_miembro_id)] for d in dudas),
     }
 
 
@@ -1075,7 +1184,13 @@ async def _comandas_op(sesion: AsyncSession, comandas: Sequence[Comanda]) -> lis
         )
     ).all()
     por_comanda: dict[UUID, dict[UUID, dict[str, Any]]] = defaultdict(dict)
+    # «Confirma en la mesa» (AC-42.21): quiénes tienen ítems vigentes y cuántas piezas.
+    con_items: dict[UUID, set[UUID]] = defaultdict(set)
+    piezas: Counter[UUID] = Counter()
     for comanda_id, miembro_id, alias, item, nombre in filas:
+        if item.estado == "vigente":
+            con_items[comanda_id].add(miembro_id)
+            piezas[comanda_id] += item.cantidad
         comensal = por_comanda[comanda_id].setdefault(
             miembro_id,
             {"miembro_id": str(miembro_id), "alias": alias or "Comensal", "items": []},
@@ -1090,6 +1205,7 @@ async def _comandas_op(sesion: AsyncSession, comandas: Sequence[Comanda]) -> lis
             }
         )
     nombres = await _nombres_de_autores(sesion, comandas)
+    telefonos = await _telefonos_en_la_mesa(sesion, {c.sesion_id for c in comandas})
     return [
         {
             "id": str(c.id),
@@ -1106,9 +1222,42 @@ async def _comandas_op(sesion: AsyncSession, comandas: Sequence[Comanda]) -> lis
             "total_estimado": str(c.total_estimado),
             "num_comensales": max(1, c.num_comensales),
             "por_comensal": list(por_comanda.get(c.id, {}).values()),
+            "telefonos_en_la_mesa": telefonos.get(c.sesion_id),
+            "confirma_en_la_mesa": (
+                c.secuencia > 1
+                and len(con_items[c.id]) == 1
+                and piezas[c.id] > PIEZAS_CONFIRMA_EN_LA_MESA
+            ),
         }
         for c in comandas
     ]
+
+
+async def _telefonos_en_la_mesa(sesion: AsyncSession, sesion_ids: set[UUID]) -> dict[UUID, int]:
+    """«N teléfonos en la mesa» (AC-42.19): los comensales en la mesa **al leer** (ni retirados
+    ni flotantes), por sesión viva; una comanda de una sesión que ya terminó no lleva el dato
+    (nadie está ya en esa mesa). Lectura de la maestra del 18 de diciembre (04 §11)."""
+    if not sesion_ids:
+        return {}
+    filas = await sesion.execute(
+        select(MiembroSesion.sesion_id, func.count())
+        .join(SesionGrupal, SesionGrupal.id == MiembroSesion.sesion_id)
+        .where(
+            MiembroSesion.sesion_id.in_(sesion_ids),
+            SesionGrupal.estado.in_(ESTADOS_VIVOS),
+            MiembroSesion.estado.not_in(ESTADOS_SIN_LUGAR),
+        )
+        .group_by(MiembroSesion.sesion_id)
+    )
+    cuantos = {sid: int(n) for sid, n in filas.all()}
+    vivas = (
+        await sesion.scalars(
+            select(SesionGrupal.id).where(
+                SesionGrupal.id.in_(sesion_ids), SesionGrupal.estado.in_(ESTADOS_VIVOS)
+            )
+        )
+    ).all()
+    return {sid: cuantos.get(sid, 0) for sid in vivas}
 
 
 async def _llamadas_op(
@@ -1406,6 +1555,9 @@ async def detalle_de_mesa(
         ).all()
         repetidos = Counter((m.alias or "Comensal").casefold() for m in filas)
         vistos: Counter[str] = Counter()
+        no_lo_conocen = Counter(
+            d.sobre_miembro_id for d in await servicio_sesion.dudas_pendientes(sesion, [grupal.id])
+        )
         for m in filas:
             if m.id not in cuentas:
                 continue
@@ -1423,6 +1575,7 @@ async def detalle_de_mesa(
                     "numero_alias": numero,
                     "orden": orden_para_el_personal(estados_orden.get(m.id)),
                     "cuenta": cuentas[m.id],
+                    "no_lo_conocen": no_lo_conocen[m.id],
                 }
             )
         comandas = await _comandas_op(

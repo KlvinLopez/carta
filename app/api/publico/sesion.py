@@ -10,6 +10,7 @@ manda en `If-None-Match`; con 304 conserva lo que ya pintó.
 from __future__ import annotations
 
 from typing import Annotated
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -43,11 +44,12 @@ from app.schemas.sesion import (
     MesaDeSesion,
     MiembroCambios,
     MiembroRespuesta,
+    NoLoConozcoRespuesta,
     RestauranteDeSesion,
     SesionEstado,
     SesionResumen,
 )
-from app.services import analitica, avisos, entrada, llaves, orden
+from app.services import analitica, avisos, dudas, entrada, llaves, orden
 from app.services import sesion as servicio
 
 SIN_CACHE = "private, no-store"
@@ -328,6 +330,33 @@ async def cambiar_alias(
     if miembro.estado == "retirado":
         no_renovar(request)  # ya no es de la mesa (ronda de la maestra, B2)
     return MiembroRespuesta.model_validate(miembro)
+
+
+@router.post(
+    "/miembros/{miembro_id}/no-lo-conozco",
+    response_model=NoLoConozcoRespuesta,
+    summary=(
+        "«No lo conozco»: avisa al personal y pregunta a los demás; el segundo que lo confirma "
+        "lo saca, si no responde por nada (AC-42.16, AC-42.17)"
+    ),
+    responses=errores(401, 403, 404, 409, 410),
+)
+async def no_lo_conozco(
+    miembro_id: UUID,
+    response: Response,
+    invitado: Invitado = Depends(invitado_actual),
+    sesion: AsyncSession = Depends(get_db_session),
+) -> NoLoConozcoRespuesta:
+    """El primer comensal que lo dice avisa al personal de la mesa y pregunta a los demás
+    (`avisado`); quien ya lo dijo de esa persona, `ya_avisado`; el segundo que lo confirma la saca
+    con las reglas de «quitar» (`retirado`, y su línea recibe el `fin` `retirado` de siempre) o,
+    si responde por algo de una comanda o ya cerró su cuenta, la deja al personal
+    (`con_el_personal`). 409 `SOBRE_TI_MISMO`; 404 `MIEMBRO_NO_ENCONTRADO` si esa persona ya no
+    está en la mesa o es de otra; 403 `FUERA_DE_LA_MESA` si quien lo dice ya no está; 410 si la
+    mesa se cerró."""
+    resultado = await dudas.no_lo_conozco(sesion, invitado, miembro_id)
+    response.headers["Cache-Control"] = SIN_CACHE
+    return NoLoConozcoRespuesta(resultado=resultado)
 
 
 @router.post(

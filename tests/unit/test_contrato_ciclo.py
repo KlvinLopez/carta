@@ -14,6 +14,7 @@ mientras el backend pone las rutas reales. Aquí se fija:
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Iterator
 from typing import Any
@@ -445,16 +446,17 @@ def test_cada_cuerpo_de_la_fase_tiene_su_ejemplo_valido() -> None:
         TypeAdapter(modelo).validate_python(cuerpo)  # el cuerpo de la prueba es válido
 
 
-# La llave de la mesa (T-4.22, Spec 004): las rutas que nacen reales y el contrato que T-4.22
-# publica para T-4.23 (el 404 de una ruta inexistente hasta que T-4.23 las implemente y las saque
-# de aquí y de `CONTRATO_SPEC_004`).
-RUTAS_SPEC_004 = {("post", f"{P}/mesa/ver"), ("post", f"{P}/mesa/agregar")}
-CONTRATO_SPEC_004 = {
+# La llave de la mesa (Spec 004): las rutas de T-4.22 y las del contrato que T-4.22 publicó para
+# T-4.23, ya reales (T-4.23 las sacó de `CONTRATO_SPEC_004`, que queda vacío).
+RUTAS_SPEC_004 = {
+    ("post", f"{P}/mesa/ver"),
+    ("post", f"{P}/mesa/agregar"),
     ("post", f"{P}/miembros/{{miembro_id}}/no-lo-conozco"),
     ("post", f"{OP}/mesas/{{mesa_id}}/dar-entrada"),
     ("post", f"{A}/restaurantes/{{rid}}/pedidos/mesas/{{mesa_id}}/dar-entrada"),
     ("post", f"{A}/restaurantes/{{rid}}/pedidos/mesas/{{mesa_id}}/regresar"),
 }
+CONTRATO_SPEC_004: set[tuple[str, str]] = set()
 
 
 def test_toda_la_fase_3_esta_implementada_y_no_queda_ruta_de_contrato() -> None:
@@ -468,7 +470,7 @@ def test_toda_la_fase_3_esta_implementada_y_no_queda_ruta_de_contrato() -> None:
     from tests.integration.test_auth_admin import rutas_api
 
     assert RUTAS_DE_CONTRATO == []
-    # Desde T-4.22 sólo queda el contrato de la Spec 004 para T-4.23 (`CONTRATO_SPEC_004`).
+    # Con T-4.23 tampoco queda el de la Spec 004 (`CONTRATO_SPEC_004` vacío).
     assert {(r.metodo, f"{P}{r.ruta}") for r in contrato_publico.RUTAS} <= CONTRATO_SPEC_004
     registradas = {
         (metodo.lower(), ruta)
@@ -588,7 +590,7 @@ CAMPOS_DE_ENTRADA = {
     "EntrarPersonal": {"slug", "personal_id", "pin"},
     "DisponibleCuerpo": {"disponible"},
     "SobreSesion": {"sesion_id"},
-    "LiberarMesa": {"sesion_id", "con_cargos", "motivo"},  # `motivo`: T-4.23 (AC-42.20)
+    "LiberarMesa": {"sesion_id", "con_cargos", "motivo"},  # `motivo`: AC-42.20 (T-4.23)
     "EntradaMesa": {"sesion_id", "cerrada"},
     "PasarCuenta": {"sesion_id", "destino_miembro_id"},
     # T-3.27: el aparato pide su código con el `slug`; el dueño aprueba con código y nombre.
@@ -728,9 +730,9 @@ def test_los_cuerpos_de_la_llave_de_la_mesa_son_los_esperados(openapi: dict[str,
         assert set(_esquemas(openapi)[nombre]["properties"]) == campos, nombre
 
 
-# T-4.22 (C1 de la ronda 1): los campos de respuesta de la Spec 004 que llena T-4.23, declarados
-# como el contrato de T-3.0. Opcionales en el contrato (sin `default` publicado): los tipos
-# generados los dejan opcionales y los datos simulados de antes siguen valiendo.
+# T-4.22 (C1 de la ronda 1): los campos de respuesta de la Spec 004, declarados como el contrato
+# de T-3.0, que T-4.23 llena. Siguen opcionales en el contrato (sin `default` publicado): los
+# tipos generados no cambian de forma y los datos simulados de antes siguen valiendo.
 CAMPOS_DE_RESPUESTA_SPEC_004 = {
     "MesaOp": {"llave_en_curso", "marcada", "dudas"},
     "ComandaOp": {"telefonos_en_la_mesa", "confirma_en_la_mesa"},
@@ -747,14 +749,19 @@ ESQUEMAS_SPEC_004 = {
 }
 
 
-def test_el_contrato_de_la_spec_004_para_t_4_23_esta_declarado(openapi: dict[str, Any]) -> None:
+def test_el_contrato_de_la_spec_004_para_t_4_23_esta_lleno(openapi: dict[str, Any]) -> None:
+    """T-4.23 llenó cada campo: ninguno dice ya «Lo llena T-4.23», y su forma no cambió (siguen
+    opcionales, sin `default` publicado)."""
     esquemas = _esquemas(openapi)
     for nombre, campos in CAMPOS_DE_RESPUESTA_SPEC_004.items():
         propiedades = esquemas[nombre]["properties"]
         assert campos <= set(propiedades), nombre
         for campo in campos:
             assert campo not in esquemas[nombre].get("required", []), (nombre, campo)
-            assert "T-4.23" in propiedades[campo].get("description", ""), (nombre, campo)
+            assert "default" not in propiedades[campo], (nombre, campo)
+            assert "T-4.23" not in propiedades[campo].get("description", ""), (nombre, campo)
+    for nombre in ("LiberarMesa", "NoLoConozcoRespuesta", "DarEntrada", "DudaDeLaMesa"):
+        assert "T-4.23" not in json.dumps(esquemas[nombre], ensure_ascii=False), nombre
     for nombre, campos in ESQUEMAS_SPEC_004.items():
         assert set(esquemas[nombre]["properties"]) == campos, nombre
     # Ni las cifras ni el QR de la llave salen en el piso (AC-42.11).

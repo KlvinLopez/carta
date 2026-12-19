@@ -104,27 +104,30 @@ def _sin_default(esquema: JsonDict) -> None:
     esquema.pop("default", None)
 
 
-# Contrato de la Spec 004 que llena T-4.23 (declarado por T-4.22, como T-3.0): opcional en el
-# contrato (`json_schema_extra=_sin_default`: sin `default` publicado), para que los tipos
-# generados lo dejen opcional y los datos simulados de antes sigan valiendo hasta que T-4.23 lo
-# llene.
+# Contrato de la Spec 004 (declarado por T-4.22 y lleno por T-4.23): opcional en el contrato
+# (`json_schema_extra=_sin_default`: sin `default` publicado), para que los tipos generados lo
+# dejen opcional y los datos simulados de antes sigan valiendo; el servidor siempre lo manda.
 
 
 class LlaveEnCursoOp(Esquema):
     """La llave del personal (o del dueño) que hoy mete a esta mesa (AC-42.4, AC-42.10), sin
-    sus cifras ni su QR: esos sólo salen una vez, en la respuesta de «Dar entrada». Lo llena
-    T-4.23."""
+    sus cifras ni su QR: esos sólo salen una vez, en la respuesta de «Dar entrada»."""
 
     cupo: int = Field(ge=1, le=12, examples=[4])
     entradas: int = Field(ge=0, le=12, examples=[1], description="«Entraron N de M».")
-    vence_en: datetime
+    vence_en: datetime = Field(
+        description=(
+            "El mismo valor que `LlaveDada.vence_en` de «Dar entrada», serializado igual: la "
+            "pantalla que dio la llave la reconoce en el piso por él."
+        )
+    )
     dada_por: Literal["personal", "operador"]
 
 
 class MarcaMesaOp(Esquema):
     """La marca «No había nadie» (AC-42.20): la mesa pide la llave aun en la variante cómoda
     hasta que el dueño la regresa (`POST /admin/restaurantes/{rid}/pedidos/mesas/{mesa_id}/
-    regresar`). Lo llena T-4.23."""
+    regresar`)."""
 
     marcada_en: datetime
     por: Literal["personal", "dueno"]
@@ -144,8 +147,7 @@ class AjustesEstatus(Esquema):
         description=(
             "Minutos sin acciones desde los que la mesa lleva «2 h en rojo» (`rojo_min` más el "
             "ajuste de 2 h del restaurante, AC-42.18): con eso el teléfono ofrece primero "
-            "«Liberar» al tocar «Dar entrada»; con la mesa `pagada`, «Mesa limpia». Lo llena "
-            "T-4.23."
+            "«Liberar» al tocar «Dar entrada»; con la mesa `pagada`, «Mesa limpia»."
         ),
         json_schema_extra=_sin_default,
     )
@@ -205,21 +207,22 @@ class MesaOp(Esquema):
             "La llave del personal vigente en esta mesa, para «Entraron N de M» mientras vive "
             "(AC-42.4); `null` si no hay. Al recargar en esos 3 min el teléfono ve cuántos "
             "entraron, pero no las cifras ni el QR: para volver a enseñarlos se toca «Dar "
-            "entrada» otra vez, que sustituye a la anterior. Lo llena T-4.23."
+            "entrada» otra vez, que sustituye a la anterior."
         ),
         json_schema_extra=_sin_default,
     )
     marcada: MarcaMesaOp | None = Field(
         default=None,
-        description="«No había nadie» (AC-42.20); `null` sin marca. Lo llena T-4.23.",
+        description="«No había nadie» (AC-42.20); `null` sin marca.",
         json_schema_extra=_sin_default,
     )
     dudas: int = Field(
         default=0,
         ge=0,
         description=(
-            "Comensales de la mesa de los que alguien dijo «No lo conozco» y siguen en ella "
-            "(AC-42.16): el aviso al personal. Lo llena T-4.23."
+            "Comensales de la mesa de los que alguien que sigue en ella dijo «No lo conozco» "
+            "(AC-42.16): el aviso al personal. Deja de contar cuando cualquiera de los dos sale "
+            "de la mesa o el personal toca «Todo bien»."
         ),
         json_schema_extra=_sin_default,
     )
@@ -272,7 +275,7 @@ class ComandaOp(Esquema):
         examples=[5],
         description=(
             "«N teléfonos en la mesa» (AC-42.19): los comensales en la mesa al leer (ni "
-            "retirados ni flotantes). Lo llena T-4.23."
+            "retirados ni flotantes); `null` si su sesión ya terminó."
         ),
         json_schema_extra=_sin_default,
     )
@@ -280,8 +283,7 @@ class ComandaOp(Esquema):
         default=False,
         description=(
             "«Confirma en la mesa» (AC-42.21): ítems de una sola persona, después de la primera "
-            "ronda y con más de 12 piezas [supuesto]. Es una etiqueta: no impide atender. Lo "
-            "llena T-4.23."
+            "ronda y con más de 12 piezas [supuesto]. Es una etiqueta: no impide atender."
         ),
         json_schema_extra=_sin_default,
     )
@@ -332,8 +334,9 @@ class MiembroOp(Esquema):
         default=0,
         ge=0,
         description=(
-            "Cuántos comensales de la mesa dijeron «No lo conozco» de él (AC-42.16); con uno "
-            "solo no sale. Lo llena T-4.23."
+            "Cuántos comensales que siguen en la mesa dijeron «No lo conozco» de él, pendientes "
+            "(AC-42.16); con uno solo no sale de la mesa: el segundo que lo confirma lo saca o, "
+            "si responde por algo de una comanda, la decisión queda con el personal (AC-42.17)."
         ),
         json_schema_extra=_sin_default,
     )
@@ -402,7 +405,7 @@ class LiberarMesa(SobreSesion):
         default=None,
         description=(
             "«No había nadie» (AC-42.20): además de liberar, marca la mesa hasta que el dueño "
-            "la regresa. Lo implementa T-4.23: hasta entonces se acepta y no marca nada."
+            "la regresa."
         ),
         json_schema_extra=_sin_default,
     )

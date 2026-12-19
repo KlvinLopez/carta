@@ -45,6 +45,7 @@ import re
 import secrets
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from types import EllipsisType
 from typing import TYPE_CHECKING, Literal
 from uuid import UUID
 
@@ -86,6 +87,8 @@ FORMA_CIFRAS = re.compile(r"[0-9]{6}")
 # `secrets.token_urlsafe(32)` (`seguridad.nuevo_secreto`): 43 caracteres base64url.
 FORMA_TOKEN = re.compile(r"[A-Za-z0-9_-]{43}")
 _VUELTAS_CIFRAS = 10  # cifras repetidas con otra llave vigente de la misma mesa
+# Con la sesión en uno de estos estados, «Dar entrada» pide cerrarla primero (AC-42.18).
+ESTADOS_CERRAR_PRIMERO = ("cuenta_cerrada", "pagada")
 
 Via = Literal["cifras", "qr"]
 
@@ -133,6 +136,23 @@ def entrada_cerrada() -> ErrorCarta:
 
 def _mesa_no_encontrada() -> ErrorCarta:
     return ErrorCarta("SESION_NO_ENCONTRADA", "No encontramos esa mesa.", 404)
+
+
+def cerrar_primero(estado: str) -> ErrorCarta:
+    """«Dar entrada» a una mesa cuya cuenta ya se cerró o se pagó (AC-42.18, T-4.23): primero se
+    cierra esa sesión («Mesa limpia» con la mesa pagada; con la cuenta cerrada, terminar de cobrar
+    o reabrir). No se da ninguna llave: con una mesa así nadie podría unirse (AC-42.7)."""
+    if estado == "pagada":
+        mensaje = "Esta mesa ya pagó: márcala limpia antes de dar la entrada."
+    else:
+        mensaje = "Esta mesa está cerrando su cuenta: termínala antes de dar la entrada."
+    return ErrorCarta("CERRAR_PRIMERO", mensaje, 409, {"estado": estado})
+
+
+def _sesion_no_vigente() -> ErrorCarta:
+    return ErrorCarta(
+        "SESION_NO_VIGENTE", "Esta mesa ya cambió; vuelve a abrirla para ver la actual.", 409
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -257,6 +277,7 @@ async def dar_del_personal(
     autor: AutorPersonal,
     *,
     cupo: int | None = None,
+    sesion_vista: UUID | None | EllipsisType = ...,
 ) -> LlaveDada:
     """«Dar entrada» (AC-42.4, AC-42.10): la llave del personal (o del dueño) para la mesa, que
     sustituye a la anterior del personal en esa mesa. Toma la sesión viva de la mesa (si la hay)
@@ -269,8 +290,22 @@ async def dar_del_personal(
     confirmó mientras esperaba no deja ninguna llave a su nombre. Confirma.
 
     Si la mesa tiene una sesión viva, la llave mete a **esa** sesión; si está libre, a la que
-    abra la primera persona que entre con ella. Cerrar primero una sesión pagada o en rojo
-    (AC-42.18) lo decide la ruta de T-4.23."""
+    abra la primera persona que entre con ella.
+
+    **Cerrar primero** (AC-42.18, T-4.23): con la sesión viva en «cuenta cerrada» o «pagada», 409
+    `CERRAR_PRIMERO` con `detalles.estado` y ninguna llave (también sin `sesion_vista`: lo decide
+    el servicio, no la ruta). Una sesión 2 h en rojo que sigue abierta sí recibe la llave: el
+    teléfono ofrece antes «Liberar» con `ajustes.cerrar_primero_min` y dar la entrada queda como
+    secundaria.
+
+    **La sesión que se ve** (`sesion_vista`, la ruta de «Dar entrada» siempre la pasa; sólo las
+    pruebas y los guiones la omiten): la viva de la mesa, decidida con su candado, o `None` con
+    la mesa libre; si no coincide, 409 `SESION_NO_VIGENTE` (ADR-017 punto 11, regla de T-4.14):
+    quien vio la mesa libre no da la llave a una sesión que abrió otro mientras tanto. Con la
+    mesa vista libre se toma `FOR UPDATE` de la mesa y se relee la sesión viva (B3 de la ronda 1):
+    quien la abre a la vez tiene su `FOR KEY SHARE`, así que o termina antes (y aquí se ve: 409) o
+    espera a que esta llave se confirme. Ninguno de los dos espera algo que el otro ya tenga
+    (`tests/integration/test_entrada_personal_carreras.py`, en los dos órdenes)."""
     from app.services import entrada  # importa este módulo: se resuelve al llamar
 
     try:
@@ -290,6 +325,11 @@ async def dar_del_personal(
                 .where(SesionGrupal.id == viva_id)
                 .with_for_update(key_share=True)
             )
+        # Con la mesa vista libre (B3 de la ronda 1 de T-4.23), `FOR UPDATE`: choca con el
+        # `FOR KEY SHARE` de quien abre una sesión en ella (la FK de `sesion_grupal`), así que una
+        # sesión que se abría a la vez ya está confirmada cuando se relee abajo. Si no, `FOR NO
+        # KEY UPDATE`, que convive con ese `FOR KEY SHARE`.
+        vista_libre = sesion_vista is None and viva_id is None
         mesa = await sesion.scalar(
             select(Mesa)
             .join(Restaurante, Restaurante.id == Mesa.restaurante_id)
@@ -299,7 +339,7 @@ async def dar_del_personal(
                 Mesa.activa.is_(True),
                 Restaurante.activo.is_(True),
             )
-            .with_for_update(key_share=True, of=Mesa)
+            .with_for_update(key_share=not vista_libre, of=Mesa)
             .execution_options(populate_existing=True)
         )
         if mesa is None:
@@ -317,12 +357,31 @@ async def dar_del_personal(
         if viva_id is not None:
             # Releída con su candado ya tomado: si se cerró mientras esperaba, la llave no se
             # ata a una sesión terminada (la abrirá la primera persona que entre).
-            viva = await sesion.scalar(
+            fila = (
+                await sesion.execute(
+                    select(SesionGrupal.id, SesionGrupal.estado).where(
+                        SesionGrupal.id == viva_id,
+                        SesionGrupal.estado.in_(servicio_sesion.ESTADOS_VIVOS),
+                    )
+                )
+            ).first()
+            if fila is not None:
+                viva = fila.id
+                if fila.estado in ESTADOS_CERRAR_PRIMERO:
+                    raise cerrar_primero(fila.estado)
+        elif vista_libre:
+            # Otra persona abrió la mesa (por la ventana de la variante cómoda o con otra llave)
+            # entre la primera lectura y el candado: quien la vio libre relee y decide.
+            abierta = await sesion.scalar(
                 select(SesionGrupal.id).where(
-                    SesionGrupal.id == viva_id,
+                    SesionGrupal.mesa_id == mesa.id,
                     SesionGrupal.estado.in_(servicio_sesion.ESTADOS_VIVOS),
                 )
             )
+            if abierta is not None:
+                raise _sesion_no_vigente()
+        if not isinstance(sesion_vista, EllipsisType) and sesion_vista != viva:
+            raise _sesion_no_vigente()
         await sesion.execute(
             _sustituir(LlaveMesa.mesa_id == mesa.id, LlaveMesa.dada_por != "comensal")
         )

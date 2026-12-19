@@ -547,10 +547,13 @@ async def test_liberar_con_cargos_deja_confirmada_la_orden_sin_enviar(
 
 @pytest.mark.ac("AC-31.7")
 async def test_pasar_la_cuenta_que_pasaria_del_tope_es_422_sin_cambiar_nada(
-    ceiba: Ceiba, sesion: AsyncSession
+    ceiba: Ceiba, sesion: AsyncSession, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """B1: Ana y Beto deben 1 250 000 000 centavos cada uno (cabe); juntos pasarían del tope de
     una cuenta. Pasar la cuenta da 422 y nada cambia."""
+    # El tope de piezas por orden (AC-42.22, 40 [supuesto], T-4.23) es otro control y saltaría
+    # antes: aquí se aísla el tope de la cuenta.
+    monkeypatch.setattr(orden_servicio, "TOPE_PIEZAS", 10_000)
     await sesion.execute(
         text("UPDATE platillo SET precio = 250000 WHERE id = :p"), {"p": ceiba.platillo_id}
     )
