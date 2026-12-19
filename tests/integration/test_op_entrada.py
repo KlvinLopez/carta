@@ -69,9 +69,10 @@ async def test_una_solicitud_guardada_no_la_ve_ni_la_resuelve_nadie(
     ceiba: Ceiba, sesion: AsyncSession
 ) -> None:
     """Una solicitud pendiente de antes de T-4.22 (la escribe la fábrica; la fila se queda, regla
-    dura 9) ya no sale en el piso ni en el detalle, aprobarla o rechazarla por `/op` es el 404 de
-    una ruta que no existe, la espera del comensal (`GET /p/solicitud`) tampoco existe, y la fila
-    sigue como estaba hasta su purga de 24 h (03 §7)."""
+    dura 9) ya no sale en el piso ni en el detalle (que sigue mandando `solicitudes` vacío una
+    versión más para los teléfonos de antes, ronda 1, A1), aprobarla o rechazarla por `/op` es el
+    404 de una ruta que no existe, la espera del comensal (`GET /p/solicitud`) tampoco existe, y
+    la fila sigue como estaba hasta su purga de 24 h (03 §7)."""
     ana = await ceiba.comensal()
     _, version = await _piso(ceiba)
     guardada = await crear_solicitud(
@@ -84,7 +85,11 @@ async def test_una_solicitud_guardada_no_la_ve_ni_la_resuelve_nadie(
     mesa, version_despues = await _piso(ceiba)
     assert "solicitudes_pendientes" not in mesa
     assert version_despues == version
-    assert "solicitudes" not in await ceiba.detalle()
+    assert (await ceiba.detalle())["solicitudes"] == []
+    # También en la respuesta de una acción sobre la mesa (el mismo `MesaDetalleOp`).
+    accion = await ceiba.en_mesa("todo-bien", ana)
+    assert accion.status_code == 200, accion.text
+    assert accion.json()["solicitudes"] == []
     for accion in ("aprobar", "rechazar"):
         respuesta = await ceiba.accion(f"/solicitudes/{guardada.id}/{accion}", quien=ceiba.ernesto)
         assert respuesta.status_code == 404, respuesta.text

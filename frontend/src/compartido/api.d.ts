@@ -3383,6 +3383,14 @@ export interface components {
             /** Llamadas */
             llamadas: components["schemas"]["LlamadaOp"][];
             /**
+             * Solicitudes
+             * @deprecated
+             * @description **Obsoleto** (T-4.26): las solicitudes de entrada ya no existen (Spec 004, A14). Siempre vacío; sólo se manda para los teléfonos con el código de antes y sale después de la próxima versión. No lo uses.
+             */
+            solicitudes?: {
+                [key: string]: unknown;
+            }[];
+            /**
              * Historial
              * @description Pasos del ciclo con hora y autor (US-35).
              */

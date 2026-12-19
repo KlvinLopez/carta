@@ -12,7 +12,7 @@ reportar propinas (AC-37.9), ni para capturar descuentos (AC-37.11).
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from pydantic import Field, StrictBool, StringConstraints
@@ -99,6 +99,13 @@ class SesionPersonal(Esquema):
 
 def _sin_default(esquema: JsonDict) -> None:
     esquema.pop("default", None)
+
+
+def _obsoleto_sin_default(esquema: JsonDict) -> None:
+    """Un campo que sólo se queda por los clientes de antes (ver `MesaDetalleOp.solicitudes`):
+    opcional en el contrato y marcado `deprecated`."""
+    esquema.pop("default", None)
+    esquema["deprecated"] = True
 
 
 # Contrato de la Spec 004 (declarado por T-4.22 y lleno por T-4.23): opcional en el contrato
@@ -330,6 +337,21 @@ class MesaDetalleOp(Esquema):
     miembros: list[MiembroOp]
     comandas: list[ComandaOp]
     llamadas: list[LlamadaOp]
+    # Ronda 1 de la maestra en T-4.26 (A1): el teléfono de antes de T-4.26 que siga abierto
+    # durante el despliegue (el service worker nuevo espera a que se cierren las pestañas,
+    # ADR-016) hace `detalle.solicitudes.length` y `.some` sin comprobar el campo: sin él, abrir
+    # una mesa lanza y tira la pantalla del personal o del panel. Se queda **una versión más**,
+    # siempre vacío, y se quita después de la próxima versión (04 §11, fila de T-4.26).
+    solicitudes: list[dict[str, Any]] = Field(
+        default_factory=list,
+        max_length=0,
+        description=(
+            "**Obsoleto** (T-4.26): las solicitudes de entrada ya no existen (Spec 004, A14). "
+            "Siempre vacío; sólo se manda para los teléfonos con el código de antes y sale "
+            "después de la próxima versión. No lo uses."
+        ),
+        json_schema_extra=_obsoleto_sin_default,
+    )
     historial: list[MarcaTiempo] = Field(description="Pasos del ciclo con hora y autor (US-35).")
 
 

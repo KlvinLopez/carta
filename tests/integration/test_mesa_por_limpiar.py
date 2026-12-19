@@ -14,6 +14,7 @@ ELIMINADOS en el PRD), y T-4.26 retiró lo que quedaba: la cookie `carta_espera`
 
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import Any
 from uuid import UUID
 
@@ -24,6 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import LlamadaMesero, MiembroSesion, SesionGrupal
 from app.services import entrada
+from app.services import sesion as servicio_sesion
 from tests.conftest import Fabrica
 from tests.entrada_pruebas import valor_de
 from tests.fabricas import crear_llamada
@@ -191,6 +193,29 @@ async def test_un_aviso_guardado_antes_no_lo_ve_ni_lo_atiende_nadie(ceiba: Ceiba
     ).status_code == 201
     mesa, _ = await _mesa_7(ceiba)
     assert mesa["llamadas_pendientes"] == pendientes + 1
+
+
+@pytest.mark.ac("AC-30.6")
+async def test_un_aviso_viejo_atendido_no_mueve_la_ultima_accion(ceiba: Ceiba) -> None:
+    """Ronda 1 de la maestra en T-4.26 (B1): la última acción de la mesa (el estatus verde,
+    amarillo o rojo del personal) cuenta atender una llamada de un comensal; un aviso viejo de la
+    mesa por limpiar ya atendido, más reciente que todo lo demás, no la mueve ni cambia la versión
+    del piso (`sesion.llamada_de_un_comensal` en `ultimas_acciones`)."""
+    ana = await ceiba.comensal()
+    sesion_id = UUID(ceiba.sesion_id(ana))
+    antes = (await servicio_sesion.ultimas_acciones(ceiba.sesion, [sesion_id]))[sesion_id]
+    mesa, version = await _mesa_7(ceiba)
+    await crear_llamada(
+        ceiba.sesion,
+        sesion_id,
+        motivo="mesa_por_limpiar",
+        creada_en=antes + timedelta(minutes=20),
+        atendida_en=antes + timedelta(minutes=30),
+    )
+    assert (await servicio_sesion.ultimas_acciones(ceiba.sesion, [sesion_id]))[sesion_id] == antes
+    mesa_despues, version_despues = await _mesa_7(ceiba)
+    assert mesa_despues["ultima_accion_en"] == mesa["ultima_accion_en"]
+    assert version_despues == version
 
 
 @pytest.mark.parametrize(

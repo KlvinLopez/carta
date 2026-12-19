@@ -738,9 +738,42 @@ def test_no_existe_ruta_ni_esquema_de_solicitudes_ni_de_la_espera(openapi: dict[
     assert not {"solicitudes_pendientes", "aviso_por_limpiar"} & set(
         esquemas["MesaOp"]["properties"]
     )
-    assert "solicitudes" not in esquemas["MesaDetalleOp"]["properties"]
+    # Sólo queda `MesaDetalleOp.solicitudes`, vacío y obsoleto una versión más (ronda 1, A1).
+    detalle = esquemas["MesaDetalleOp"]
+    assert {c for c in detalle["properties"] if "solicitud" in c} == {"solicitudes"}
+    assert "solicitudes" not in detalle.get("required", [])
     # Una llamada sólo es de un comensal: el aviso `mesa_por_limpiar` ya no se lee (T-3.25).
     assert esquemas["LlamadaOp"]["properties"]["motivo"]["const"] == "atencion"
+
+
+def test_las_solicitudes_del_detalle_quedan_vacias_y_obsoletas_una_version(
+    openapi: dict[str, Any],
+) -> None:
+    """Ronda 1 de la maestra en T-4.26 (A1): un teléfono con el JS de antes que siga abierto
+    durante el despliegue hace `detalle.solicitudes.length` sin comprobar el campo. El detalle lo
+    sigue mandando una versión más: opcional en el contrato, marcado `deprecated`, y siempre vacío
+    (`maxItems: 0`; el esquema rechaza cualquier elemento)."""
+    from pydantic import ValidationError
+
+    from app.schemas.personal_op import MesaDetalleOp
+
+    campo = _esquemas(openapi)["MesaDetalleOp"]["properties"]["solicitudes"]
+    assert campo["deprecated"] is True
+    assert campo["maxItems"] == 0 and campo["type"] == "array"
+    assert "default" not in campo
+    assert "Obsoleto" in campo["description"]
+    assert MesaDetalleOp.model_fields["solicitudes"].default_factory is not None
+    with pytest.raises(ValidationError):
+        MesaDetalleOp.model_validate(
+            {
+                "mesa": {},
+                "miembros": [],
+                "comandas": [],
+                "llamadas": [],
+                "historial": [],
+                "solicitudes": [{"id": "x"}],
+            }
+        )
 
 
 # T-4.22 (Spec 004): los cuerpos de la llave de la mesa, escritos a mano. Unirse nunca lleva el

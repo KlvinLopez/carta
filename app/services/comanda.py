@@ -54,7 +54,7 @@ from typing import Any, Protocol
 from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from sqlalchemy import ColumnElement, and_, case, func, or_, select, update
+from sqlalchemy import and_, case, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.errores import ErrorCarta, mensaje_por_http
@@ -93,7 +93,6 @@ from app.schemas.restaurante import LARGO_MAXIMO_SLUG, PATRON_SLUG
 from app.services import aparatos, avisos, ciclo, entrada, menu, personal
 from app.services import permisos as permisos_rol
 from app.services import sesion as servicio_sesion
-from app.services.llamadas import MOTIVO_ATENCION
 
 _SLUG = re.compile(PATRON_SLUG)
 log = logging.getLogger("carta.comanda")
@@ -534,13 +533,6 @@ def _valor(estado: Any) -> str:
     return str(estado.value if hasattr(estado, "value") else estado)
 
 
-def _de_un_comensal() -> ColumnElement[bool]:
-    """Sólo las llamadas de un comensal (`motivo = atencion`, AC-12.3). El aviso de la mesa por
-    limpiar (`mesa_por_limpiar`, T-3.25) lo retiró T-4.26 con su espera (Spec 004, A14): sus
-    filas se quedan (regla dura 9), pero nadie las ve, las cuenta ni las atiende."""
-    return LlamadaMesero.motivo == MOTIVO_ATENCION
-
-
 def _estado_de_mesa(grupal: SesionGrupal | None) -> str:
     if grupal is None:
         return "libre"
@@ -679,7 +671,7 @@ async def _mesas(
                 .where(
                     LlamadaMesero.sesion_id.in_(ids_sesion),
                     LlamadaMesero.atendida_en.is_(None),
-                    _de_un_comensal(),
+                    servicio_sesion.llamada_de_un_comensal(),
                 )
                 .group_by(LlamadaMesero.sesion_id)
             )
@@ -967,7 +959,7 @@ async def _lo_que_cambia_el_piso(sesion: AsyncSession, restaurante_id: UUID) -> 
             .where(
                 LlamadaMesero.restaurante_id == restaurante_id,
                 LlamadaMesero.atendida_en.is_(None),
-                _de_un_comensal(),
+                servicio_sesion.llamada_de_un_comensal(),
                 SesionGrupal.estado.in_(ESTADOS_VIVOS),
                 Mesa.activa.is_(True),
             )
@@ -1293,7 +1285,7 @@ async def comandas_pendientes(
             .where(
                 LlamadaMesero.restaurante_id == restaurante_id,
                 LlamadaMesero.atendida_en.is_(None),
-                _de_un_comensal(),
+                servicio_sesion.llamada_de_un_comensal(),
                 SesionGrupal.estado.in_(ESTADOS_VIVOS),
                 Mesa.activa.is_(True),
             )
@@ -1468,7 +1460,7 @@ async def atender_llamada(
             .where(
                 LlamadaMesero.id == llamada_id,
                 LlamadaMesero.restaurante_id == restaurante_id,
-                _de_un_comensal(),
+                servicio_sesion.llamada_de_un_comensal(),
                 Mesa.activa.is_(True),
             )
         )
@@ -1569,7 +1561,10 @@ async def detalle_de_mesa(
             (
                 await sesion.scalars(
                     select(LlamadaMesero)
-                    .where(LlamadaMesero.sesion_id == grupal.id, _de_un_comensal())
+                    .where(
+                        LlamadaMesero.sesion_id == grupal.id,
+                        servicio_sesion.llamada_de_un_comensal(),
+                    )
                     .order_by(LlamadaMesero.creada_en, LlamadaMesero.id)
                 )
             ).all(),
@@ -1730,7 +1725,7 @@ async def resumen_del_turno(sesion: AsyncSession, restaurante_id: UUID) -> Resum
             LlamadaMesero.creada_en >= desde,
             # Las llamadas de los comensales: el aviso de la mesa por limpiar (T-3.25, retirado por
             # T-4.26) no era una llamada de nadie.
-            _de_un_comensal(),
+            servicio_sesion.llamada_de_un_comensal(),
         )
     )
     media = fila[3]

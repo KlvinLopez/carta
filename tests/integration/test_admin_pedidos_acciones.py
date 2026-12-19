@@ -41,6 +41,7 @@ from app.db.models import (
 from app.services import comanda as servicio_comanda
 from tests.auth_pruebas import cabecera_de
 from tests.conftest import Fabrica
+from tests.fabricas import crear_solicitud
 from tests.integration.test_auth_admin import rutas_api
 from tests.invitado_pruebas import P, con_token
 from tests.op_mesa_pruebas import Ceiba, ceiba
@@ -537,3 +538,21 @@ async def test_las_comandas_del_panel_responden_304_y_cambian_con_una_llamada(
     assert nueva.status_code == 200
     assert nueva.headers["etag"] != etag
     assert len(nueva.json()["llamadas"]) == 1
+
+
+async def test_el_detalle_del_panel_manda_solicitudes_vacio_y_obsoleto(dueno: Dueno) -> None:
+    """Ronda 1 de la maestra en T-4.26 (A1): el panel de antes de T-4.26 abierto durante el
+    despliegue hace `detalle.solicitudes.length`; la gemela del panel lo sigue mandando vacío una
+    versión más, aunque quede una solicitud guardada de antes de T-4.22 (la fábrica)."""
+    c = dueno.ceiba
+    token = await _con_la_entrada_cerrada(dueno)
+    await crear_solicitud(
+        c.sesion, c.mesa_id, dueno.rid, sesion_id=UUID(c.sesion_id(token)), alias="Mateo"
+    )
+    detalle = await c.cliente.get(
+        f"{A}/restaurantes/{dueno.rid}/mesas-vivo/{c.mesa_id}", headers=dueno.cabecera
+    )
+    assert detalle.status_code == 200, detalle.text
+    assert detalle.json()["solicitudes"] == []
+    accion = _ok(await dueno.en_mesa("todo-bien", token))
+    assert accion["solicitudes"] == []

@@ -55,7 +55,7 @@ from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import func, or_, select, text, update
+from sqlalchemy import ColumnElement, func, or_, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import aliased
@@ -162,11 +162,27 @@ async def mover_actividad_sin_accion(
     await sesion.execute(text("SELECT set_config('carta.sin_accion', '', true)"))
 
 
+# El motivo de la llamada de un comensal (AC-12.3), el único que se escribe y se lee. El aviso de
+# la mesa por limpiar (`mesa_por_limpiar`, T-3.25) lo retiró T-4.26 con su espera (Spec 004, A14):
+# sus filas se quedan (regla dura 9) y ninguna lectura las ve (`llamada_de_un_comensal`).
+# `llamadas.MOTIVO_ATENCION` es éste.
+MOTIVO_LLAMADA_DEL_COMENSAL = "atencion"
+
+
+def llamada_de_un_comensal() -> ColumnElement[bool]:
+    """**La** condición de toda lectura de `llamada_mesero`: sólo las llamadas de un comensal. La
+    usan el piso, su versión, el detalle, `GET /op/comandas`, el resumen del turno, atender una
+    llamada por id y la última acción de la mesa (`ultimas_acciones`): un aviso viejo de la mesa
+    por limpiar no se ve, no se cuenta, no se atiende y no mueve el estatus."""
+    return LlamadaMesero.motivo == MOTIVO_LLAMADA_DEL_COMENSAL
+
+
 async def ultimas_acciones(sesion: AsyncSession, ids: Sequence[UUID]) -> dict[UUID, datetime]:
     """La hora de la **última acción** de comensales o personal de cada sesión (AC-30.6,
     AC-40.9): lo más reciente entre `ultima_accion_en` (toda escritura que mueve la actividad,
     salvo reanudar; la copia el trigger de `0006`), atender o servir una comanda y atender una
-    llamada (acciones del personal que no tocan la sesión). Las tres tablas avisan: si cambia,
+    llamada de un comensal (acciones del personal que no tocan la sesión; un aviso viejo de la
+    mesa por limpiar ya atendido no cuenta, T-4.26). Las tres tablas avisan: si cambia,
     llega un `cambio`. El servidor sólo entrega la hora; los minutos, el color y el
     recordatorio los calcula el teléfono, y ningún reloj del servidor avisa por tiempo."""
     if not ids:
@@ -179,7 +195,7 @@ async def ultimas_acciones(sesion: AsyncSession, ids: Sequence[UUID]) -> dict[UU
     )
     llamada = (
         select(func.max(LlamadaMesero.atendida_en))
-        .where(LlamadaMesero.sesion_id == SesionGrupal.id)
+        .where(LlamadaMesero.sesion_id == SesionGrupal.id, llamada_de_un_comensal())
         .correlate(SesionGrupal)
         .scalar_subquery()
     )

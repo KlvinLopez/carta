@@ -134,7 +134,7 @@ async def test_la_entrada_cerrada_y_la_comanda_abierta_sin_solicitudes(
     assert vista["ultima_comanda"]["estado"] == "abierta"
     detalle = await cliente.get(f"{OP}/mesas/{mesa.id}", headers=await cabecera_de(sesion, persona))
     assert detalle.status_code == 200, detalle.text
-    assert "solicitudes" not in detalle.json()
+    assert detalle.json()["solicitudes"] == []  # obsoleto, vacío una versión más (ronda 1, A1)
 
 
 @pytest.mark.ac("AC-28.1")
