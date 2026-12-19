@@ -78,6 +78,10 @@ def ruta_para_log(ruta: str | None) -> str | None:
 # sola clave.
 PLANTILLA_SIN_RUTA = "<sin_ruta>"
 PLANTILLA_SPA = "<spa>"
+# 408, 413 y 429 que responde un middleware antes de llegar a ninguna ruta (los topes de cuerpo y los
+# límites de `/admin`): no son un escaneo de rutas inventadas y se leen aparte.
+PLANTILLA_MIDDLEWARE = "<middleware>"
+ESTADOS_DE_MIDDLEWARE = (408, 413, 429)
 PREFIJOS_ESTATICOS = ("/assets/", "/fonts/", "/almacen/")
 
 
@@ -123,6 +127,8 @@ def plantilla_de(scope: Scope, estado: int) -> str:
         if completa is None:
             completa = _COMPLETAS[id(ruta)] = _completar(relativa, scope)
         return completa
+    if estado in ESTADOS_DE_MIDDLEWARE:
+        return PLANTILLA_MIDDLEWARE
     path = scope.get("path") or ""
     for prefijo in PREFIJOS_ESTATICOS:
         if path.startswith(prefijo):
@@ -172,11 +178,17 @@ class MiddlewareRequestId:
 
         inicio = time.perf_counter()
         estado = 500  # si nadie llega a responder, fue una excepción no controlada
+        es_linea = False  # `text/event-stream`: una línea de avisos, no una lectura
 
         async def enviar(mensaje: Message) -> None:
-            nonlocal estado
+            nonlocal estado, es_linea
             if mensaje["type"] == "http.response.start":
                 estado = mensaje["status"]
+                es_linea = (
+                    Headers(raw=list(mensaje.get("headers", [])))
+                    .get("content-type", "")
+                    .startswith("text/event-stream")
+                )
                 cabeceras = MutableHeaders(raw=list(mensaje.get("headers", [])))
                 cabeceras[CABECERA] = request_id
                 mensaje = {**mensaje, "headers": cabeceras.raw}
@@ -188,7 +200,9 @@ class MiddlewareRequestId:
             latencia_ms = round((time.perf_counter() - inicio) * 1000, 2)
             ruta = ruta_para_log(scope.get("path"))
             plantilla = plantilla_de(scope, estado)
-            metricas.registrar(scope.get("method", "-"), plantilla, estado, latencia_ms)
+            metricas.registrar(
+                scope.get("method", "-"), plantilla, estado, latencia_ms, sse=es_linea
+            )
             restaurante_id = etiquetas.get("restaurante_id")
             log.info(
                 "%s %s %s",

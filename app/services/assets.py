@@ -129,11 +129,11 @@ CALIDAD_WEBP = 82
 CACHE_INMUTABLE = "public, max-age=31536000, immutable"
 PLAZO_SONDA_SEGUNDOS = 3.0  # `/ready`: HEAD al bucket
 VIGENCIA_SONDA_SEGUNDOS = 20.0  # `/ready` es anónimo: una sonda real cada 20 s, no por llamada
-# T-4.2 (nota de la maestra del 13 de diciembre): un solo fallo de un worker que ya había
-# respondido no es un 503. Se vuelve a sondear pronto y sólo el segundo seguido lo es; mientras
-# tanto `/ready` dice «degradado». Un worker que **nunca** ha visto responder al almacén (un
-# despliegue con R2 mal puesto) falla desde la primera sonda, como siempre. No se toca el plazo
-# de la sonda (`PLAZO_SONDA_SEGUNDOS`): antes hay que medir su p95 en el entorno desplegado (04 §8, T-4.2).
+# T-4.2 (nota de la maestra del 13 de diciembre): un solo fallo no es un 503, tampoco el de la
+# primera sonda de un worker (el arranque en frío es justo cuando más tarda el primer `HEAD`). Se
+# vuelve a sondear a los 5 s y sólo el segundo seguido lo es; mientras tanto `/ready` dice
+# «degradado». Un despliegue con R2 mal puesto sigue sin pasar el *healthcheck*: el segundo fallo
+# llega en segundos, porque la plataforma repite la sonda. No se toca el plazo de la sonda (`PLAZO_SONDA_SEGUNDOS`): antes hay que medir su p95 en el entorno desplegado (04 §8, T-4.2).
 FALLOS_SEGUIDOS_PARA_503 = 2
 REINTENTO_TRAS_FALLO_SEGUNDOS = 5.0
 PLAZO_ALMACEN_SEGUNDOS = 25.0  # las tres subidas juntas; Cloudflare corta a los 100 s
@@ -537,7 +537,6 @@ class AlmacenS3(Almacen):
         # `/ready`: el último resultado de la sonda y cuándo; una sola sonda en vuelo.
         self._sondeado_en = -math.inf
         self._sondeo_error: ErrorAlmacen | None = None
-        self._respondio_alguna_vez = False
         self._fallos_seguidos = 0
         self._candado_sonda = asyncio.Lock()
         credenciales: dict[str, Any] = {
@@ -639,7 +638,7 @@ class AlmacenS3(Almacen):
         (revisión B2). El resultado (bueno o malo) se reutiliza mientras está vigente y las
         llamadas que llegan durante una sonda esperan a esa misma sonda.
 
-        Un fallo de un worker que ya había visto responder al almacén no lanza todavía: la
+        Un fallo no lanza todavía (tampoco el de la primera sonda): la
         sonda se repite a los `REINTENTO_TRAS_FALLO_SEGUNDOS` y sólo el segundo fallo seguido
         (`FALLOS_SEGUIDOS_PARA_503`) es el 503. Cada sonda deja su duración en el registro y en
         las métricas (`SONDA almacen_r2`): de ahí sale el p95 que decide el plazo."""
@@ -660,14 +659,11 @@ class AlmacenS3(Almacen):
         latencia_ms = round(latencia_ms, 1)
         metricas.registrar("SONDA", "almacen_r2", 200 if error is None else 503, latencia_ms)
         if error is None:
-            self._respondio_alguna_vez = True
             self._fallos_seguidos = 0
             self._sondeo_error = None
         else:
             self._fallos_seguidos += 1
-            definitivo = (
-                not self._respondio_alguna_vez or self._fallos_seguidos >= FALLOS_SEGUIDOS_PARA_503
-            )
+            definitivo = self._fallos_seguidos >= FALLOS_SEGUIDOS_PARA_503
             self._sondeo_error = error if definitivo else None
         resultado = "ok" if error is None else (error.args[0] if error.args else "plazo")
         log.info(

@@ -4,6 +4,7 @@
 import {
   captureException,
   dedupeIntegration,
+  eventFiltersIntegration,
   functionToStringIntegration,
   globalHandlersIntegration,
   init,
@@ -13,7 +14,33 @@ import {
 
 import { entornoDe, limpiarEvento, type EventoSentry } from './limpieza';
 
+/**
+ * [supuesto] Tope de eventos por carga de página: un bucle de errores en un teléfono no gasta la cuota del proyecto
+ * (la DSN de la PWA es pública y la manda cada navegador). Dato por conseguir: eventos por día y por carga en
+ * staging con el piloto (panel de Sentry, `Stats`, tras T-4.7).
+ */
+export const MAX_EVENTOS_POR_CARGA = 5;
+
+/** Lo que no es un fallo de Carta: la red del teléfono y las extensiones del navegador. */
+export const IGNORAR_ERRORES: Array<string | RegExp> = [
+  'Failed to fetch',
+  'Load failed',
+  'NetworkError when attempting to fetch resource.',
+  'Network request failed',
+  /^Script error\.?$/,
+  'ResizeObserver loop limit exceeded',
+  'ResizeObserver loop completed with undelivered notifications.',
+];
+export const IGNORAR_URLS: Array<string | RegExp> = [
+  /^chrome-extension:\/\//i,
+  /^moz-extension:\/\//i,
+  /^safari-(?:web-)?extension:\/\//i,
+  /^webkit-masked-url:\/\//i,
+];
+
+
 export function arrancar(dsn: string, host: string): void {
+  let enviados = 0;
   init({
     dsn,
     environment: entornoDe(host),
@@ -33,14 +60,21 @@ export function arrancar(dsn: string, host: string): void {
     // Sólo lo que da errores: nada de `Breadcrumbs`, `HttpContext` (pone `Referer` y `User-Agent`)
     // ni `BrowserSession`.
     defaultIntegrations: false,
+    ignoreErrors: IGNORAR_ERRORES,
+    denyUrls: IGNORAR_URLS,
     integrations: [
+      eventFiltersIntegration(),
       globalHandlersIntegration({ onerror: true, onunhandledrejection: true }),
       linkedErrorsIntegration(),
       dedupeIntegration(),
       functionToStringIntegration(),
     ],
-    beforeSend: (evento: ErrorEvent, pista) =>
-      limpiarEvento(evento as unknown as EventoSentry, pista) as unknown as ErrorEvent | null,
+    beforeSend: (evento: ErrorEvent, pista) => {
+      const limpio = limpiarEvento(evento as unknown as EventoSentry, pista) as unknown as ErrorEvent | null;
+      if (limpio === null) return null;
+      enviados += 1;
+      return enviados > MAX_EVENTOS_POR_CARGA ? null : limpio;
+    },
   });
 }
 

@@ -26,6 +26,7 @@ proceso se pierde (el borde caduca en 30 s). Las pruebas esperan la cola con
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import logging
 import time
 from collections import OrderedDict
@@ -188,7 +189,13 @@ class CacheMenu:
         self._pendientes.update(slugs)
         if self._tarea is None or self._tarea.done():
             try:
-                self._tarea = asyncio.get_running_loop().create_task(self._purgar_pendientes())
+                # `context=Context()`: la purga es de todos los slugs de este worker, no de la petición
+                # que la arrancó; sin un contexto vacío heredaría su alcance de Sentry (`request_id`,
+                # `restaurante_id`) y sus etiquetas para todas las purgas que le siguen. Regla para
+                # toda tarea compartida que nazca dentro de una petición (T-4.2, ronda 1).
+                self._tarea = asyncio.get_running_loop().create_task(
+                    self._purgar_pendientes(), context=contextvars.Context()
+                )
             except RuntimeError:  # sin bucle (script síncrono): sólo la caché local
                 self._pendientes.clear()
 

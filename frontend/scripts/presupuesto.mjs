@@ -108,11 +108,23 @@ console.log(`Límite (gzip): ${kb(LIMITE_BYTES)}  ·  usado: ${((totalGzip / LIM
 // arrastra a la carga inicial, sus URLs (`identitytoolkit`, `firebaseapp`) aparecen en el grafo
 // inicial. Se mira el contenido, no el código fuente: no hay sintaxis que lo esquive.
 const MARCAS_SDK = ['identitytoolkit', 'firebaseapp'];
+// El SDK de Sentry (T-4.2) pesa ~32 KB gzip y sólo entra con `import()` tras la carga, y sólo con DSN: ni la entrada
+// ni la precarga del worker pueden llevarlo. Su marca es el nombre del SDK que él mismo escribe en cada sobre.
+const MARCAS_SENTRY = ['sentry.javascript'];
 const conSdk = [...rutas]
   .map((ruta) => [ruta, readFileSync(archivoDe(ruta), 'utf8')])
   .concat([['/index.html', html]])
   .filter(([, contenido]) => MARCAS_SDK.some((marca) => contenido.includes(marca)))
   .map(([ruta]) => ruta);
+const conSentry = [...rutas]
+  .map((ruta) => [ruta, readFileSync(archivoDe(ruta), 'utf8')])
+  .filter(([, contenido]) => MARCAS_SENTRY.some((marca) => contenido.includes(marca)))
+  .map(([ruta]) => ruta);
+if (conSentry.length > 0) {
+  fallar(
+    `\nEl SDK de Sentry está en la carga inicial (${conSentry.join(', ')}): debe entrar sólo con import() desde observabilidad/index.ts.`,
+  );
+}
 if (conSdk.length > 0) {
   fallar(
     `\nEl SDK de Firebase está en la carga inicial (${conSdk.join(', ')}): debe entrar sólo con import() desde admin/acceso/proveedor.ts.`,
@@ -178,6 +190,7 @@ for (const ruta of [...grafoComensal.js, ...grafoComensal.css]) {
   const codigo = readFileSync(join(dist, ruta), 'utf8');
   if (MARCAS_SDK.some((marca) => codigo.includes(marca))) intrusos.push(`${ruta} (SDK de Firebase)`);
   if (MARCAS_MOCKS.some((marca) => codigo.includes(marca))) intrusos.push(`${ruta} (datos simulados)`);
+  if (MARCAS_SENTRY.some((marca) => codigo.includes(marca))) intrusos.push(`${ruta} (SDK de Sentry)`);
 }
 if (intrusos.length > 0) {
   fallar(`\nEl grafo del comensal arrastra lo que no es suyo: ${intrusos.join('; ')}.`);
@@ -189,6 +202,9 @@ let precargaCruda = 0;
 let precargaGzip = 0;
 for (const ruta of precarga) {
   const contenido = readFileSync(join(dist, ruta));
+  if (ruta.endsWith('.js') && MARCAS_SENTRY.some((marca) => contenido.includes(marca))) {
+    fallar(`\nLa precarga del service worker lleva el SDK de Sentry (${ruta}): sólo debe entrar con import(), tras la carga.`);
+  }
   precargaCruda += contenido.length;
   precargaGzip += gzip(contenido);
 }

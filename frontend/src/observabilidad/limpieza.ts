@@ -33,6 +33,8 @@ export function rutaSegura(url: unknown): string {
     ruta = url.split(/[?#]/, 1)[0] ?? '';
   }
   if (RUTA_DEL_COMENSAL.test(ruta)) return RUTA_COMENSAL;
+  // Los archivos del paquete (`/assets/index-<hash>.js`) llevan el nombre que Vite les da: sin códigos que tachar.
+  if (ruta.startsWith('/assets/')) return ruta;
   return ruta.replace(UUID, '<id>').replace(PALABRA_CODIGO, TACHADO);
 }
 
@@ -101,7 +103,14 @@ export function limpiarEvento(
   if (typeof evento.message === 'string') evento.message = textoSeguro(evento.message);
   for (const excepcion of valores) {
     excepcion.value = textoSeguro(excepcion.value);
-    for (const marco of excepcion.stacktrace?.frames ?? []) delete marco.vars;
+    for (const marco of excepcion.stacktrace?.frames ?? []) {
+      delete marco.vars;
+      // Un `ErrorEvent` sin archivo (o el `Script error.` de una extensión) deja como archivo la dirección de la
+      // página: `https://…/m/<codigo>/menu`, y con ella el código de la mesa.
+      for (const campo of ['filename', 'abs_path'] as const) {
+        if (typeof marco[campo] === 'string') marco[campo] = rutaSegura(marco[campo]);
+      }
+    }
   }
   const etiquetas: Record<string, unknown> = { ...(evento.tags ?? {}), area: areaDe(ruta) };
   const id = requestIdDe(pista);

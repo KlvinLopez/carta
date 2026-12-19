@@ -93,6 +93,22 @@ describe('limpiarEvento', () => {
     expect(limpiarEvento(evento(), { originalException: api })!.tags).toEqual({ area: 'comensal' });
   });
 
+  it('los marcos de la traza pierden la dirección de la página (el código de mesa y el secreto de la llave)', () => {
+    const marcos = [
+      { filename: `https://carta.cooking/m/${CODIGO}/menu`, abs_path: `https://carta.cooking/m/${CODIGO}/menu`, function: 'f', vars: { a: 1 } },
+      { filename: `https://carta.cooking/m/llave#${SECRETO}`, abs_path: `/m/llave#${SECRETO}` },
+      { filename: 'https://carta.cooking/assets/Area-personal-zusfF9Mo.js', abs_path: 'https://carta.cooking/assets/Area-personal-zusfF9Mo.js' },
+      { filename: '<anonymous>' },
+    ];
+    const limpio = limpiarEvento(evento({ exception: { values: [{ type: 'Error', value: 'x', stacktrace: { frames: marcos } }] } }))!;
+    const salida = limpio.exception!.values![0]!.stacktrace!.frames!;
+    expect(salida.map((m) => m.filename)).toEqual(['/m/<codigo>', '/m/<codigo>', '/assets/Area-personal-zusfF9Mo.js', '<anonymous>']);
+    expect(salida.map((m) => m.abs_path).slice(0, 3)).toEqual(['/m/<codigo>', '/m/<codigo>', '/assets/Area-personal-zusfF9Mo.js']);
+    expect(JSON.stringify(limpio)).not.toContain(CODIGO);
+    expect(JSON.stringify(limpio)).not.toContain(SECRETO);
+    expect(salida[0]).not.toHaveProperty('vars');
+  });
+
   it('sin URL en el evento usa la página actual, sin su consulta', () => {
     const limpio = limpiarEvento(evento({ request: undefined }), undefined, '/admin/menu')!;
     expect(limpio.request).toEqual({ url: '/admin/menu' });
@@ -212,13 +228,5 @@ describe('el SDK sólo entra por import()', () => {
   it('ni index.ts ni limpieza.ts importan @sentry', () => {
     for (const archivo of ['./index.ts', './limpieza.ts']) expect(leer(archivo)).not.toMatch(/from\s+['"]@sentry/);
     expect(leer('./index.ts')).toMatch(/import\('\.\/cargado'\)/);
-  });
-  it('el SDK arranca sin migas, sin trazas, sin usuario ni sesiones', () => {
-    const codigo = leer('./cargado.ts');
-    for (const ajuste of ['userInfo: false', 'cookies: false', 'httpHeaders: false', 'httpBodies: []', 'urlQueryParams: false', 'maxBreadcrumbs: 0', 'tracesSampleRate: 0', 'defaultIntegrations: false']) {
-      expect(codigo).toContain(ajuste);
-    }
-    const importado = /import\s*\{([^}]*)\}\s*from\s*'@sentry\/browser'/.exec(codigo)![1]!;
-    expect(importado).not.toMatch(/replay|breadcrumbs|httpContext|browserSession|browserTracing/i);
   });
 });

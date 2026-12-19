@@ -25,7 +25,6 @@ log (una línea por comanda, una vez). Las llaves nunca van al log ni al correo.
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -39,13 +38,22 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings
-from app.db.models import Comanda, EstadoComanda, Mesa, Restaurante
+from app.db.models import Comanda, EstadoComanda, Mesa, Restaurante, SesionGrupal
 
 log = logging.getLogger("carta.alertas")
 
 # `pg_try_advisory_lock(bigint)`: una sola clave de este servicio. Las demás (`aparatos`,
 # `importaciones`, la migración) usan `pg_advisory_xact_lock` con otras claves.
 CANDADO_G1 = 4_207_190_001
+# [supuesto] Una comanda abierta de hace más de esto ya no es una alerta, es un residuo: la sesión se
+# quedó sin cerrar o la comanda sin atender mientras la mesa se cerró, y reenviarla en cada despliegue
+# sería ruido. Dato por conseguir: cuántas comandas llegan a este límite en el piloto (la línea
+# `G1: comanda sin atender` de los logs de staging tras T-4.7; 04 §11).
+VENTANA_MAXIMA_HORAS = 6
+# [supuesto] Comandas por restaurante que entran a la consulta (las más nuevas): 200 comandas viejas
+# de un restaurante no dejan ciego a G1 para los demás. Mismo dato por conseguir.
+MAX_POR_RESTAURANTE = 20
+LIMITE_DE_LA_CONSULTA = 200
 # Una comanda del correo por línea; más de esto el correo dice «y N más».
 MAX_EN_EL_CORREO = 20
 PLAZO_CONEXION_S = 5.0
@@ -68,35 +76,55 @@ class ComandaSinAtender:
 
 
 async def comandas_sin_atender(
-    sesion: AsyncSession, umbral_minutos: int, limite: int = 200
+    sesion: AsyncSession, umbral_minutos: int, limite: int = LIMITE_DE_LA_CONSULTA
 ) -> list[ComandaSinAtender]:
-    """Las comandas abiertas sin atender desde hace más de `umbral_minutos`, con la hora de la
-    base. Las más viejas primero. `limite` acota la lectura; la tabla no tiene un índice para
-    esto (la consulta recorre `comanda` cada 5 min; con el volumen del piloto es poco, y un
-    índice parcial sería una migración de otra tarea: 04 §11)."""
+    """Las comandas abiertas sin atender desde hace más de `umbral_minutos` y menos de
+    `VENTANA_MAXIMA_HORAS`, de **sesiones vivas** (una comanda `abierta` de una mesa ya cerrada
+    sigue así para siempre: no es una alerta), con la hora de la base. Como mucho
+    `MAX_POR_RESTAURANTE` por restaurante (las más nuevas) y `limite` en total, las más viejas
+    primero. La tabla no tiene un índice para esto (la consulta recorre `comanda` cada 5 min; con
+    el volumen del piloto es poco, y un índice parcial sería una migración de otra tarea: 04 §11)."""
     transcurrido = func.now() - Comanda.creada_en
-    filas = await sesion.execute(
+    numerada = (
         select(
-            Comanda.id,
-            Restaurante.nombre,
-            Mesa.numero,
-            Comanda.secuencia,
-            func.floor(func.extract("epoch", transcurrido) / 60),
+            Comanda.id.label("id"),
+            Restaurante.nombre.label("restaurante"),
+            Mesa.numero.label("mesa"),
+            Comanda.secuencia.label("ronda"),
+            Comanda.creada_en.label("creada_en"),
+            func.floor(func.extract("epoch", transcurrido) / 60).label("minutos"),
+            func.row_number()
+            .over(partition_by=Comanda.restaurante_id, order_by=Comanda.creada_en.desc())
+            .label("posicion"),
         )
         .join(Restaurante, Restaurante.id == Comanda.restaurante_id)
         .join(Mesa, Mesa.id == Comanda.mesa_id)
+        .join(SesionGrupal, SesionGrupal.id == Comanda.sesion_id)
         .where(
             Comanda.estado == EstadoComanda.abierta,
             Comanda.atendida_en.is_(None),
+            SesionGrupal.fin.is_(None),
             Restaurante.activo.is_(True),
             transcurrido > timedelta(minutes=umbral_minutos),
+            transcurrido <= timedelta(hours=VENTANA_MAXIMA_HORAS),
         )
-        .order_by(Comanda.creada_en)
+        .subquery()
+    )
+    filas = await sesion.execute(
+        select(numerada)
+        .where(numerada.c.posicion <= MAX_POR_RESTAURANTE)
+        .order_by(numerada.c.creada_en)
         .limit(limite)
     )
     return [
-        ComandaSinAtender(comanda_id=i, restaurante=nombre, mesa=mesa, ronda=ronda, minutos=int(m))
-        for i, nombre, mesa, ronda, m in filas.all()
+        ComandaSinAtender(
+            comanda_id=f.id,
+            restaurante=f.restaurante,
+            mesa=f.mesa,
+            ronda=f.ronda,
+            minutos=int(f.minutos),
+        )
+        for f in filas.all()
     ]
 
 
@@ -139,7 +167,9 @@ class EnviadorResend:
         *,
         cliente: httpx.AsyncClient | None = None,
         url: str = URL_RESEND,
+        plazo: float = PLAZO_CORREO_S,
     ) -> None:
+        self.plazo = plazo
         self._llave = llave
         self.de = de
         self.para = para
@@ -147,16 +177,21 @@ class EnviadorResend:
         self._cliente = cliente
 
     async def enviar(self, asunto: str, texto: str) -> None:
+        """El plazo es **total** (`asyncio.timeout`): el de `httpx` es por operación y un servidor
+        a goteo lo alarga sin límite, y mientras tanto el resto del trabajo periódico espera."""
         cuerpo = {"from": self.de, "to": [self.para], "subject": asunto, "text": texto}
         cabeceras = {"Authorization": f"Bearer {self._llave}"}
         try:
-            if self._cliente is not None:
-                respuesta = await self._cliente.post(self.url, json=cuerpo, headers=cabeceras)
-            else:
-                async with httpx.AsyncClient(timeout=PLAZO_CORREO_S) as cliente:
-                    respuesta = await cliente.post(self.url, json=cuerpo, headers=cabeceras)
+            async with asyncio.timeout(self.plazo):
+                if self._cliente is not None:
+                    respuesta = await self._cliente.post(self.url, json=cuerpo, headers=cabeceras)
+                else:
+                    async with httpx.AsyncClient(timeout=self.plazo) as cliente:
+                        respuesta = await cliente.post(self.url, json=cuerpo, headers=cabeceras)
+        except TimeoutError:
+            raise ErrorCorreo(f"Resend no respondió en {self.plazo:g} s") from None
         except httpx.HTTPError as error:
-            raise ErrorCorreo(f"no se pudo llamar a Resend ({type(error).__name__})") from error
+            raise ErrorCorreo(f"no se pudo llamar a Resend ({type(error).__name__})") from None
         if respuesta.status_code >= 300:
             raise ErrorCorreo(f"Resend respondió {respuesta.status_code}")
 
@@ -211,7 +246,7 @@ class Vigilante:
                 return True
             except Exception:
                 log.warning("G1: el líder perdió su conexión; se vuelve a elegir")
-                await self.soltar()
+                self._cerrar_conexion()
         try:
             conexion = await self._conectar(self.dsn, timeout=PLAZO_CONEXION_S)
         except Exception as error:
@@ -225,21 +260,24 @@ class Vigilante:
             conexion.terminate()
             raise
         if not gano:
-            await conexion.close()
+            conexion.terminate()
             return False
         self._conexion = conexion
         log.info("G1: este worker revisa las comandas sin atender")
         return True
 
-    async def soltar(self) -> None:
-        """Suelta el liderazgo (cerrar la conexión libera el candado) y olvida lo avisado:
-        quien lo tome después empieza de cero."""
+    def _cerrar_conexion(self) -> None:
+        """Cierra la conexión del candado de golpe (el servidor lo libera al verla caer): sin
+        esperar a nadie, porque el apagado sólo da `--timeout-graceful-shutdown 3` s. **No olvida
+        lo avisado**: el mismo proceso que recupera el candado tras un parpadeo no repite."""
         conexion, self._conexion = self._conexion, None
-        self._avisadas.clear()
         if conexion is not None:
-            with contextlib.suppress(Exception):
-                await asyncio.wait_for(conexion.close(), PLAZO_CONSULTA_S)
             conexion.terminate()
+
+    async def soltar(self) -> None:
+        """Suelta el liderazgo (al apagar el worker): otro worker lo toma en su siguiente ciclo y,
+        sin memoria, repite una vez lo que siga sin atender."""
+        self._cerrar_conexion()
 
     async def revisar(self) -> list[ComandaSinAtender]:
         """Un ciclo. Regresa las comandas avisadas ahora (vacío si no es el líder, si no hay
@@ -268,7 +306,14 @@ class Vigilante:
             try:
                 await self.enviador.enviar(asunto, texto)
             except ErrorCorreo as error:
-                log.error("G1: el correo no salió (%s); se reintenta en el siguiente ciclo", error)
+                # Con la excepción: un `log.error` sin traza no llega a Sentry, y una llave de Resend
+                # revocada dejaría la alerta muda sin que nadie lo sepa (el mensaje de `ErrorCorreo`
+                # nunca lleva la llave ni el cuerpo de la respuesta).
+                log.error(
+                    "G1: el correo no salió (%s); se reintenta en el siguiente ciclo",
+                    error,
+                    exc_info=error,
+                )
                 return []
             log.warning("G1: correo enviado por %d comanda(s) sin atender", len(nuevas))
         self._avisadas |= {a.comanda_id for a in nuevas}

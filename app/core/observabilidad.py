@@ -21,7 +21,9 @@ import logging
 import os
 import re
 import sys
-from collections.abc import Mapping
+import time
+from collections import deque
+from collections.abc import Callable, Mapping
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -98,6 +100,52 @@ def _limpiar_peticion(peticion: Mapping[str, Any]) -> dict[str, Any]:
     return limpia
 
 
+# [supuesto] Eventos que un worker manda a Sentry por minuto: la ráfaga de un mismo error (una base
+# caída da uno por petición) no se come la cuota del plan gratuito, y 05 §5 pide la alerta a 10/min,
+# que este tope deja ver. Dato por conseguir: eventos por día en staging con el piloto (panel de
+# Sentry, Stats, tras T-4.7; 04 §11).
+MAX_EVENTOS_POR_MINUTO = 30
+VENTANA_DEL_LIMITE_S = 60.0
+
+
+class LimitadorDeEventos:
+    """Ventana móvil de un minuto por proceso (como los límites de tasa: sin Redis)."""
+
+    def __init__(
+        self, maximo: int = MAX_EVENTOS_POR_MINUTO, reloj: Callable[[], float] = time.monotonic
+    ) -> None:
+        self.maximo = maximo
+        self._reloj = reloj
+        self._horas: deque[float] = deque()
+
+    def permite(self) -> bool:
+        ahora = self._reloj()
+        while self._horas and ahora - self._horas[0] >= VENTANA_DEL_LIMITE_S:
+            self._horas.popleft()
+        if len(self._horas) >= self.maximo:
+            return False
+        self._horas.append(ahora)
+        return True
+
+
+limitador = LimitadorDeEventos()
+
+
+def antes_de_enviar(evento: Any, pista: Any = None) -> Any:
+    """`before_send` de la API: `limpiar_evento` y después el tope por minuto."""
+    limpio = limpiar_evento(evento, pista)
+    if limpio is None or not limitador.permite():
+        return None
+    return limpio
+
+
+def sin_trazas(_contexto: Any) -> float:
+    """`traces_sampler`: ninguna traza, **tampoco la que pide el cliente**. Con sólo
+    `traces_sample_rate=0.0` el SDK 3.x continúa la decisión de la cabecera `sentry-trace` de la
+    petición (`…-1`) y manda un `span` con la URL cruda sin pasar por `before_send`."""
+    return 0.0
+
+
 def limpiar_evento(evento: Any, pista: Any = None) -> Any:
     """`before_send`: deja el evento como dice la cabecera del módulo, o lo descarta.
 
@@ -165,10 +213,28 @@ def etiquetar_restaurante(restaurante_id: object) -> None:
     etiquetar("restaurante_id", restaurante_id)
 
 
+class _SoloErrores:
+    """Mixin del transporte: lo último que ve un sobre antes de salir.
+
+    Del sobre sólo sale el evento de error, **sin la cabecera `trace`** (el contexto de traza
+    dinámico: trae `transaction`, que en una petición que ninguna ruta reclamó es la URL cruda con
+    el código de mesa, y la decisión de muestreo de quien llamó). Cualquier otro ítem (spans,
+    transacciones, sesiones, informes de cliente, logs) se descarta aquí aunque una opción del
+    SDK o una cabecera `sentry-trace` de la petición lo pidieran: no pasan por `before_send`."""
+
+    def capture_envelope(self, envelope: Any) -> None:
+        envelope.items[:] = [i for i in envelope.items if i.type == "event"]
+        if not envelope.items:
+            return
+        envelope.headers.pop("trace", None)
+        super().capture_envelope(envelope)  # type: ignore[misc]
+
+
 def iniciar(ajustes: Settings, *, transporte: Any = None) -> bool:
     """Enciende Sentry en la API si hay DSN. Regresa si quedó encendido.
 
-    `transporte` sólo lo usan las pruebas (un transporte que guarda los sobres en memoria)."""
+    `transporte` sólo lo usan las pruebas: la **clase** de un transporte que guarda los sobres en
+    memoria (el de verdad es `HttpTransport`); en los dos casos va envuelto en `_SoloErrores`."""
     if not ajustes.SENTRY_DSN:
         return False
     os.environ.setdefault("SENTRY_AGENT_HINTS", "0")  # sin su recomendación impresa en el log
@@ -176,17 +242,24 @@ def iniciar(ajustes: Settings, *, transporte: Any = None) -> bool:
     from sentry_sdk.integrations.fastapi import FastApiIntegration
     from sentry_sdk.integrations.logging import LoggingIntegration
     from sentry_sdk.integrations.starlette import StarletteIntegration
+    from sentry_sdk.transport import HttpTransport
+
+    clase_de_transporte = type(
+        "TransporteSoloErrores", (_SoloErrores, transporte or HttpTransport), {}
+    )
 
     sin_5xx_de_http: set[int] = set()  # un `HTTPException` 5xx ya sale en la línea de acceso
     sentry_sdk.init(
         dsn=ajustes.SENTRY_DSN,
         release=f"carta@{__version__}",
         environment=ajustes.ENTORNO,
-        before_send=limpiar_evento,
+        before_send=antes_de_enviar,
         # Sin migas (traen URLs de las llamadas salientes), sin trazas de rendimiento, sin
         # sesiones ni informes de cliente: sólo errores.
         max_breadcrumbs=0,
-        traces_sample_rate=0.0,
+        traces_sampler=sin_trazas,
+        trace_propagation_targets=[],
+        auto_enabling_integrations=False,
         auto_session_tracking=False,
         send_client_reports=False,
         max_request_body_size="never",
@@ -201,8 +274,8 @@ def iniciar(ajustes: Settings, *, transporte: Any = None) -> bool:
             "stack_frame_variables": False,
         },
         server_name="",
-        shutdown_timeout=2,
-        transport=transporte,
+        shutdown_timeout=1,  # el apagado da `--timeout-graceful-shutdown 3` s en total
+        transport=clase_de_transporte,
         integrations=[
             # Los `log.exception` (también los de las tareas de fondo) son eventos; migas no.
             LoggingIntegration(level=None, event_level=logging.ERROR),

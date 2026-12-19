@@ -10,6 +10,7 @@ import pytest
 from app.core.metricas import (
     MAX_CLAVES,
     REBANADA_SEGUNDOS,
+    RESERVA_5XX,
     VENTANA_SEGUNDOS,
     Metricas,
     borde_alto,
@@ -125,3 +126,47 @@ def test_el_formateador_copia_plantilla_y_restaurante() -> None:
     linea = json.loads(FormateadorJson().format(registro))
     assert linea["plantilla"] == "/api/v1/p/menu/{slug}"
     assert linea["restaurante_id"] == "rid"
+
+
+def test_un_500_de_verdad_no_cae_en_otras_aunque_los_405_llenen_las_claves() -> None:
+    m, _ = nuevo()
+    for i in range(MAX_CLAVES + 182):
+        m.registrar("POST", f"/ruta/{i}", 405, 1.0)
+    m.registrar("GET", "/api/v1/p/menu/{slug}", 500, 20.0)
+    cuentas = {(p["metodo"], p["ruta"], p["estado"]): p["n"] for p in m.instantanea()["peticiones"]}
+    assert cuentas[("GET", "/api/v1/p/menu/{slug}", 500)] == 1
+    assert cuentas[("otras", "otras", 0)] == 182  # lo que no cupo de los 405
+
+
+def test_los_500_tienen_su_propio_tope_y_sus_otras() -> None:
+    m, _ = nuevo()
+    for i in range(RESERVA_5XX + 7):
+        m.registrar("GET", f"/ruta/{i}", 500, 1.0)
+    foto = m.instantanea()
+    assert sum(p["n"] for p in foto["peticiones"]) == RESERVA_5XX + 7
+    assert any(
+        (p["metodo"], p["ruta"], p["estado"]) == ("otras", "otras", 599) and p["n"] == 7
+        for p in foto["peticiones"]
+    )
+
+
+def test_la_duracion_de_una_linea_de_avisos_no_entra_al_p95_de_su_ruta() -> None:
+    m, _ = nuevo()
+    for _ in range(99):
+        m.registrar("GET", "/api/v1/p/sesion/eventos", 200, 2.0)
+    for _ in range(5):
+        m.registrar("GET", "/api/v1/p/sesion/eventos", 200, 600_000.0, sse=True)
+    lat = {(x["metodo"], x["ruta"]): x for x in m.instantanea()["latencias"]}
+    assert lat[("GET", "/api/v1/p/sesion/eventos")]["p99_ms"] < 10
+    assert lat[("SSE", "/api/v1/p/sesion/eventos")]["p50_ms"] >= 600_000
+    cuentas = {(p["metodo"], p["estado"]): p["n"] for p in m.instantanea()["peticiones"]}
+    assert cuentas[("GET", 200)] == 104  # las líneas siguen contando como peticiones
+
+
+@pytest.mark.parametrize("estado", [408, 413, 429])
+def test_lo_que_responde_un_middleware_no_se_mezcla_con_las_rutas_inventadas(estado: int) -> None:
+    assert (
+        plantilla_de({"path": "/api/v1/admin/restaurantes", "method": "POST"}, estado)
+        == "<middleware>"
+    )  # type: ignore[arg-type]
+    assert plantilla_de({"path": "/wp-admin", "method": "GET"}, 404) == PLANTILLA_SIN_RUTA  # type: ignore[arg-type]

@@ -699,9 +699,13 @@ async def test_head_del_menu_responde_304_con_el_etag_vigente(
 async def test_head_del_menu_de_un_restaurante_inexistente_es_el_mismo_404(
     cliente: AsyncClient,
 ) -> None:
-    respuesta = await cliente.head(f"{P}/menu/{INEXISTENTE}")
-    assert respuesta.status_code == 404
-    assert "no-store" in respuesta.headers["Cache-Control"]
+    ruta = f"{P}/menu/{INEXISTENTE}"
+    con_get = await cliente.get(ruta)
+    con_head = await cliente.head(ruta)
+    assert con_head.status_code == con_get.status_code == 404
+    assert "no-store" in con_head.headers["Cache-Control"]
+    assert con_head.headers["Cache-Control"] == con_get.headers["Cache-Control"]
+    assert con_get.json()["error"]["codigo"] == "RECURSO_NO_ENCONTRADO"
 
 
 async def test_head_no_publica_una_segunda_operacion_en_el_contrato() -> None:

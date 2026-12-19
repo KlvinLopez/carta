@@ -7,7 +7,7 @@ rebanadas de 30 s). Sin Redis ni base (CLAUDE.md): **cada worker cuenta lo suyo*
 lleva vivo; con dos workers dos lecturas seguidas pueden dar cifras distintas, y el total del
 servicio es la suma de los workers.
 
-Los percentiles salen de un histograma de cajones que crecen 10 % (de 0.1 ms a unos 400 s): el
+Los percentiles salen de un histograma de cajones que crecen 10 % (de 0.1 ms a unas 5 h): el
 valor que se informa es el borde alto del cajón, así que el error es de hasta +10 % y nunca
 subestima. La memoria es acotada: como mucho `MAX_CLAVES` combinaciones de método, ruta y estado
 por rebanada; las demás cuentan como `otras`.
@@ -24,12 +24,16 @@ from typing import Any
 VENTANA_SEGUNDOS = 300.0
 REBANADA_SEGUNDOS = 30.0
 MAX_CLAVES = 400
+# Cupo aparte para los 5xx: 582 peticiones a rutas reales con 405 llenan las 400 claves de una
+# rebanada y un 500 de verdad caería en `otras`, justo lo que la lectura necesita ver.
+RESERVA_5XX = 100
 FACTOR = 1.1
 BASE_MS = 0.1
-MAX_CAJON = 160  # BASE_MS * FACTOR ** 160 ≈ 420 s: pasa de cualquier plazo del servidor
+MAX_CAJON = 200  # BASE_MS * FACTOR ** 200 ≈ 5 h: cubre las líneas de avisos de 10 a 12 min y cualquier plazo
 CLAVE_OTRAS = ("otras", "otras", 0)
+CLAVE_OTRAS_5XX = ("otras", "otras", 599)
 # `SONDA` no es un método HTTP: son las comprobaciones propias del servidor (almacén, T-4.2).
-METODOS = frozenset({"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "SONDA"})
+METODOS = frozenset({"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "SONDA", "SSE"})
 
 _LN_FACTOR = math.log(FACTOR)
 
@@ -45,11 +49,12 @@ def borde_alto(cajon: int) -> float:
 
 
 class _Rebanada:
-    __slots__ = ("cuentas", "inicio", "latencias")
+    __slots__ = ("claves_5xx", "cuentas", "inicio", "latencias")
 
     def __init__(self, inicio: float) -> None:
         self.inicio = inicio
         self.cuentas: dict[tuple[str, str, int], int] = {}
+        self.claves_5xx = 0  # cuántas de `cuentas` son 5xx (cupo aparte, `RESERVA_5XX`)
         self.latencias: dict[tuple[str, str], dict[int, int]] = {}
 
 
@@ -66,16 +71,28 @@ class Metricas:
             self._rebanadas.append(_Rebanada(ahora))
         return self._rebanadas[-1]
 
-    def registrar(self, metodo: str, ruta: str, estado: int, latencia_ms: float) -> None:
-        """Una petición terminada. Nunca lanza: una métrica no tumba una petición."""
+    def registrar(
+        self, metodo: str, ruta: str, estado: int, latencia_ms: float, *, sse: bool = False
+    ) -> None:
+        """Una petición terminada. Nunca lanza: una métrica no tumba una petición.
+
+        Una línea de avisos (`sse`, vive unos 10 min) se cuenta como petición, pero su duración va
+        aparte (método `SSE`): mezclada con las lecturas de milisegundos arrastraría el p95 de su
+        ruta a minutos."""
         try:
             metodo = metodo if metodo in METODOS else "OTRO"
             rebanada = self._rebanada(self._reloj())
             clave = (metodo, ruta, estado)
-            if clave not in rebanada.cuentas and len(rebanada.cuentas) >= MAX_CLAVES:
-                clave = CLAVE_OTRAS
+            if clave not in rebanada.cuentas:
+                if estado >= 500:
+                    if rebanada.claves_5xx >= RESERVA_5XX:
+                        clave = CLAVE_OTRAS_5XX
+                    if clave not in rebanada.cuentas:
+                        rebanada.claves_5xx += 1
+                elif len(rebanada.cuentas) - rebanada.claves_5xx >= MAX_CLAVES:
+                    clave = CLAVE_OTRAS
             rebanada.cuentas[clave] = rebanada.cuentas.get(clave, 0) + 1
-            cajones = rebanada.latencias.setdefault((clave[0], clave[1]), {})
+            cajones = rebanada.latencias.setdefault(("SSE" if sse else clave[0], clave[1]), {})
             cajon = cajon_de(latencia_ms)
             cajones[cajon] = cajones.get(cajon, 0) + 1
         except Exception:  # pragma: no cover - defensivo

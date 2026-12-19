@@ -935,7 +935,9 @@ async def test_ready_es_503_si_r2_no_responde(
         else _s3(f"http://127.0.0.1:{_puerto_cerrado()}")
     )
     app.dependency_overrides[obtener_almacen] = lambda: almacen
-    respuesta = await cliente.get("/ready")
+    assert (await cliente.get("/ready")).json()["almacen"] == "degradado"  # el primer fallo
+    almacen._sondeado_en -= assets.REINTENTO_TRAS_FALLO_SEGUNDOS
+    respuesta = await cliente.get("/ready")  # el segundo seguido
     assert respuesta.status_code == 503
     assert _error(respuesta)["codigo"] == "ALMACEN_NO_DISPONIBLE"
 
@@ -969,9 +971,12 @@ async def test_ready_no_espera_mas_que_su_plazo_a_un_r2_colgado(
         almacen = _s3(f"http://127.0.0.1:{oyente.getsockname()[1]}", plazo_sonda=0.4)
         app.dependency_overrides[obtener_almacen] = lambda: almacen
         inicio = asyncio.get_running_loop().time()
+        primera = await cliente.get("/ready")
+        assert primera.json()["almacen"] == "degradado"  # la sonda venció su plazo de 0.4 s
+        almacen._sondeado_en -= assets.REINTENTO_TRAS_FALLO_SEGUNDOS
         respuesta = await cliente.get("/ready")
         assert respuesta.status_code == 503
-        assert asyncio.get_running_loop().time() - inicio < 2.5
+        assert asyncio.get_running_loop().time() - inicio < 3.5
     finally:
         parar.set()
         hilo.join()
@@ -1497,11 +1502,27 @@ async def test_dos_fallos_seguidos_son_el_503_y_se_reintenta_pronto() -> None:
     assert sonda.llamadas == 4
 
 
-async def test_un_worker_que_nunca_vio_responder_al_almacen_falla_a_la_primera() -> None:
+async def test_la_primera_sonda_de_un_worker_tambien_tiene_gracia() -> None:
+    """El arranque en frío es justo cuando más tarda el primer `HEAD`: un solo fallo no es 503."""
     almacen = _s3("http://127.0.0.1:9")
-    _SondaGuionada(almacen, [False])
-    with pytest.raises(ErrorAlmacen):
-        await almacen.comprobar()
+    sonda = _SondaGuionada(almacen, [False, True])
+    await almacen.comprobar()  # el primer fallo no lanza
+    assert almacen.degradado
+    await _comprobar_tras(almacen, assets.REINTENTO_TRAS_FALLO_SEGUNDOS)
+    assert not almacen.degradado and sonda.llamadas == 2
+
+
+async def test_un_despliegue_con_el_almacen_roto_no_pasa_el_ready(cliente: AsyncClient) -> None:
+    """Por HTTP: dos fallos seguidos desde el arranque son el 503 que frena el despliegue."""
+    almacen = _s3("http://127.0.0.1:9")
+    _SondaGuionada(almacen, [False, False])
+    app.dependency_overrides[obtener_almacen] = lambda: almacen
+    primera = await cliente.get("/ready")
+    assert (primera.status_code, primera.json()["almacen"]) == (200, "degradado")
+    almacen._sondeado_en -= assets.REINTENTO_TRAS_FALLO_SEGUNDOS
+    segunda = await cliente.get("/ready")
+    assert segunda.status_code == 503
+    assert segunda.json()["error"]["codigo"] == "ALMACEN_NO_DISPONIBLE"
 
 
 async def test_ready_dice_degradado_con_un_fallo_suelto(cliente: AsyncClient) -> None:
@@ -1523,3 +1544,23 @@ async def test_cada_sonda_deja_su_duracion_en_las_metricas(cliente: AsyncClient)
     await almacen.comprobar()
     [lat] = [x for x in metricas.instantanea()["latencias"] if x["ruta"] == "almacen_r2"]
     assert lat["metodo"] == "SONDA" and lat["n"] >= 1
+
+
+async def test_el_corte_de_ready_llega_despues_del_plazo_de_la_sonda(
+    cliente: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Si el corte de `/ready` (3 s) llegara antes que el de la sonda (3 s), cancelaría la sonda sin
+    anotar su fallo y el primer fallo sería un 503 sin gracia."""
+    from app.api import salud
+
+    monkeypatch.setattr(salud, "READY_TIMEOUT_SEGUNDOS", 0.3)
+    almacen = _s3("http://127.0.0.1:9")
+
+    async def sonda_lenta() -> ErrorAlmacen | None:
+        await asyncio.sleep(0.4)  # más que el corte de antes, menos que el de ahora
+        return ErrorAlmacen("plazo")
+
+    almacen._sondear = sonda_lenta  # type: ignore[method-assign]
+    app.dependency_overrides[obtener_almacen] = lambda: almacen
+    respuesta = await cliente.get("/ready")
+    assert (respuesta.status_code, respuesta.json()["almacen"]) == (200, "degradado")

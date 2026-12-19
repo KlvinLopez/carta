@@ -7,6 +7,8 @@ La consulta y el correo corren contra la base de pruebas y un servidor de Resend
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import json
 import logging
 from typing import Any
@@ -83,7 +85,17 @@ async def test_la_consulta_trae_las_abiertas_con_mas_de_10_minutos_y_nada_del_co
     asunto, cuerpo = redactar([alerta], 10)
     assert "1 comanda sin atender" in asunto
     assert str(mesa.numero) in cuerpo
-    assert "alias" not in cuerpo.lower() and "@" not in cuerpo
+    # Con los alias reales de quienes pidieron: ninguno sale en el correo.
+    alias = (
+        await sesion.scalars(
+            text("SELECT alias FROM miembro_sesion WHERE sesion_id = :s").bindparams(
+                s=tres.sesion_id
+            )
+        )
+    ).all()
+    assert len(alias) == 2 and all(a for a in alias)
+    assert not any(a in cuerpo or a in asunto for a in alias)
+    assert "@" not in cuerpo
 
 
 async def test_una_comanda_atendida_o_de_un_restaurante_inactivo_no_es_alerta(
@@ -305,3 +317,188 @@ def test_el_correo_dice_cuantas_y_corta_la_lista() -> None:
     assert "30 comandas" in asunto
     assert cuerpo.count("- La Ceiba") == alertas.MAX_EN_EL_CORREO
     assert "y 10 más" in cuerpo
+
+
+# ---------------------------------------------------------------------------------------------
+# Ronda 1 de revisión (T-4.2)
+
+
+async def _terminar_backend(v: Vigilante) -> None:
+    """`pg_terminate_backend` de la conexión del líder: lo que hace un parpadeo de la red o de la base."""
+    assert v._conexion is not None
+    pid = v._conexion.get_server_pid()
+    otra = await asyncpg.connect(URL_PRUEBAS.replace("postgresql+asyncpg://", "postgresql://"))
+    try:
+        await otra.execute("SELECT pg_terminate_backend($1)", pid)
+    finally:
+        await otra.close()
+    for _ in range(50):  # el cierre llega al cliente de forma asíncrona
+        if v._conexion.is_closed():
+            return
+        await asyncio.sleep(0.02)
+
+
+async def test_el_mismo_worker_que_recupera_el_candado_tras_un_parpadeo_no_repite(
+    sesion: AsyncSession,
+    fabrica_sesion: async_sessionmaker[AsyncSession],
+    mesa: Mesa,
+    platillo: Platillo,
+    vigilantes: list[Vigilante],
+) -> None:
+    tres = await mesa_con_ronda(sesion, mesa, platillo.id, servir=False)
+    await _comanda_vieja(sesion, tres.sesion_id, 12)
+    correo = CorreoEnMemoria()
+    a = _vigilante(fabrica_sesion, correo)
+    vigilantes.append(a)
+    assert len(await a.revisar()) == 1
+    await _terminar_backend(a)
+    assert await a.revisar() == []  # se reconecta, recupera el candado y recuerda lo avisado
+    assert a.es_lider
+    assert len(correo.enviados) == 1
+
+
+async def test_si_otro_worker_toma_el_candado_en_el_parpadeo_repite_una_sola_vez(
+    sesion: AsyncSession,
+    fabrica_sesion: async_sessionmaker[AsyncSession],
+    mesa: Mesa,
+    platillo: Platillo,
+    vigilantes: list[Vigilante],
+) -> None:
+    tres = await mesa_con_ronda(sesion, mesa, platillo.id, servir=False)
+    await _comanda_vieja(sesion, tres.sesion_id, 12)
+    correo_a, correo_b = CorreoEnMemoria(), CorreoEnMemoria()
+    a, b = _vigilante(fabrica_sesion, correo_a), _vigilante(fabrica_sesion, correo_b)
+    vigilantes.extend([a, b])
+    assert len(await a.revisar()) == 1
+    await _terminar_backend(a)
+    assert len(await b.revisar()) == 1  # B toma el candado y, sin memoria, avisa una vez
+    assert await a.revisar() == [] and not a.es_lider
+    assert await b.revisar() == []
+    assert (len(correo_a.enviados), len(correo_b.enviados)) == (1, 1)
+
+
+async def test_una_comanda_de_una_mesa_ya_cerrada_no_es_alerta(
+    sesion: AsyncSession, mesa: Mesa, platillo: Platillo
+) -> None:
+    tres = await mesa_con_ronda(sesion, mesa, platillo.id, servir=False)
+    await _comanda_vieja(sesion, tres.sesion_id, 30)
+    assert len(await comandas_sin_atender(sesion, 10)) == 1
+    await sesion.execute(
+        text("UPDATE sesion_grupal SET estado = 'cerrada', fin = now() WHERE id = :s"),
+        {"s": tres.sesion_id},
+    )
+    await sesion.commit()
+    assert await comandas_sin_atender(sesion, 10) == []
+
+
+async def test_una_comanda_mas_vieja_que_la_ventana_ya_no_es_alerta(
+    sesion: AsyncSession, mesa: Mesa, platillo: Platillo
+) -> None:
+    tres = await mesa_con_ronda(sesion, mesa, platillo.id, servir=False)
+    await _comanda_vieja(sesion, tres.sesion_id, alertas.VENTANA_MAXIMA_HORAS * 60 - 5)
+    assert len(await comandas_sin_atender(sesion, 10)) == 1
+    await _comanda_vieja(sesion, tres.sesion_id, alertas.VENTANA_MAXIMA_HORAS * 60 + 5)
+    assert await comandas_sin_atender(sesion, 10) == []
+
+
+async def test_las_comandas_viejas_de_un_restaurante_no_ciegan_a_los_demas(
+    sesion: AsyncSession,
+    mesa: Mesa,
+    platillo: Platillo,
+    fabrica_restaurante: Any,
+    fabrica_mesa: Any,
+    fabrica_categoria: Any,
+    fabrica_platillo: Any,
+) -> None:
+    a = await mesa_con_ronda(sesion, mesa, platillo.id, servir=False)
+    await _comanda_vieja(sesion, a.sesion_id, 60)
+    otro = await fabrica_restaurante()
+    mesa_b = await fabrica_mesa(otro)
+    platillo_b = await fabrica_platillo(otro, await fabrica_categoria(otro))
+    b = await mesa_con_ronda(sesion, mesa_b, platillo_b.id, servir=False)
+    await _comanda_vieja(sesion, b.sesion_id, 11)
+    # 250 comandas más del restaurante A, todas más viejas que la de B.
+    await sesion.execute(
+        text(
+            "INSERT INTO comanda (id, restaurante_id, mesa_id, sesion_id, secuencia, estado,"
+            " total_estimado, num_comensales, creada_en) "
+            "SELECT gen_random_uuid(), restaurante_id, mesa_id, sesion_id, 100 + g, 'abierta', 0, 1,"
+            " now() - interval '90 minutes' FROM comanda, generate_series(1, 250) g "
+            "WHERE sesion_id = :s AND secuencia = 1"
+        ),
+        {"s": a.sesion_id},
+    )
+    await sesion.commit()
+    alertas_vistas = await comandas_sin_atender(sesion, 10)
+    del_a = [x for x in alertas_vistas if x.restaurante != otro.nombre]
+    del_b = [x for x in alertas_vistas if x.restaurante == otro.nombre]
+    assert len(del_a) == alertas.MAX_POR_RESTAURANTE
+    assert len(del_b) == 1
+
+
+async def test_el_correo_tiene_un_plazo_total_aunque_el_servidor_gotee() -> None:
+    """Sin cliente inyectado (la rama que arma el cliente real): un servidor que contesta a
+    goteo no alarga el envío más allá de su plazo, y el error no lleva la llave."""
+
+    async def gotear(_leer: asyncio.StreamReader, escribir: asyncio.StreamWriter) -> None:
+        with contextlib.suppress(Exception):
+            escribir.write(b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n")
+            for _ in range(100):
+                await asyncio.sleep(0.1)
+                escribir.write(b"x")
+                await escribir.drain()
+
+    servidor = await asyncio.start_server(gotear, "127.0.0.1", 0)
+    puerto = servidor.sockets[0].getsockname()[1]
+    enviador = EnviadorResend(
+        LLAVE,
+        "a@carta.example",
+        "b@carta.example",
+        url=f"http://127.0.0.1:{puerto}/emails",
+        plazo=0.5,
+    )
+    inicio = asyncio.get_running_loop().time()
+    try:
+        with pytest.raises(ErrorCorreo) as error:
+            await enviador.enviar("a", "b")
+    finally:
+        servidor.close()
+    assert asyncio.get_running_loop().time() - inicio < 2.0
+    assert LLAVE not in str(error.value)
+
+
+async def test_un_correo_que_falla_llega_a_sentry_con_traza_y_sin_la_llave(
+    sesion: AsyncSession,
+    fabrica_sesion: async_sessionmaker[AsyncSession],
+    mesa: Mesa,
+    platillo: Platillo,
+    vigilantes: list[Vigilante],
+) -> None:
+    """Una llave de Resend revocada (401) no deja la alerta muda: el fallo es un evento."""
+    import sentry_sdk
+
+    from tests.unit.test_observabilidad import TransporteEnMemoria
+
+    tres = await mesa_con_ronda(sesion, mesa, platillo.id, servir=False)
+    await _comanda_vieja(sesion, tres.sesion_id, 12)
+    enviador, _ = _resend(
+        lambda _p: httpx.Response(401, text=f"llave {LLAVE} cuerpo-de-la-respuesta")
+    )
+    v = _vigilante(fabrica_sesion, enviador)
+    vigilantes.append(v)
+    from app.core import observabilidad
+
+    observabilidad.limitador = observabilidad.LimitadorDeEventos()
+    assert observabilidad.iniciar(
+        Settings(SENTRY_DSN="https://k@o1.ingest.sentry.io/2"), transporte=TransporteEnMemoria
+    )
+    try:
+        assert await v.revisar() == []
+        sentry_sdk.flush()
+        transporte = sentry_sdk.get_client().transport
+        [evento] = transporte.eventos  # type: ignore[union-attr]
+        assert "Resend respondió 401" in evento["exception"]["values"][0]["value"]
+        assert LLAVE not in repr(evento)
+        assert "cuerpo-de-la-respuesta" not in repr(evento)
+    finally:
+        sentry_sdk.init()

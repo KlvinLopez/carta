@@ -31,12 +31,14 @@ SECRETO_LLAVE = "Zx8cVb5nMq1wEr" + "4tYu7iOp0aSd3fGh6jKl9zXc2vB" + "q1"
 class TransporteEnMemoria(Transport):
     def __init__(self, options: Any = None) -> None:
         super().__init__(options)
-        self.eventos: list[dict[str, Any]] = []
+        self.sobres: list[Any] = []  # todos los sobres que llegarían a Sentry, con sus ítems
+
+    @property
+    def eventos(self) -> list[dict[str, Any]]:
+        return [e for e in (s.get_event() for s in self.sobres) if e]
 
     def capture_envelope(self, envelope: Any) -> None:
-        evento = envelope.get_event()
-        if evento:
-            self.eventos.append(evento)
+        self.sobres.append(envelope)
 
     def flush(self, *args: Any, **kwargs: Any) -> None:
         return None
@@ -47,8 +49,12 @@ class TransporteEnMemoria(Transport):
 
 @pytest.fixture
 def sentry() -> Iterator[TransporteEnMemoria]:
-    transporte = TransporteEnMemoria()
-    assert observabilidad.iniciar(Settings(SENTRY_DSN=DSN), transporte=transporte)
+    observabilidad.limitador = (
+        observabilidad.LimitadorDeEventos()
+    )  # el tope por minuto es del proceso
+    assert observabilidad.iniciar(Settings(SENTRY_DSN=DSN), transporte=TransporteEnMemoria)
+    transporte = sentry_sdk.get_client().transport
+    assert isinstance(transporte, TransporteEnMemoria)
     yield transporte
     sentry_sdk.init()  # el cliente apagado: ninguna prueba deja Sentry encendido a las demás
 
@@ -262,3 +268,153 @@ def test_el_nombre_de_la_transaccion_que_no_es_una_ruta_no_sale(nombre: str) -> 
     """En una tarea de fondo el SDK nombra la transacción con la última sentencia SQL."""
     evento = {"exception": {"values": [{"type": "X", "value": "x"}]}, "transaction": nombre}
     assert "transaction" not in observabilidad.limpiar_evento(evento)
+
+
+# ---------------------------------------------------------------------------------------------
+# Ronda 1 de revisión (T-4.2): lo que sale del sobre además del evento
+
+
+def aplicacion_con_spa_que_falla() -> TestClient:
+    """Una petición que ninguna ruta reclamó (la SPA de `/m/<codigo>/menu`) que además falla."""
+    app = FastAPI()
+    registrar_manejadores(app)
+
+    async def spa(scope: Any, receive: Any, send: Any) -> None:
+        raise RuntimeError("falla en la SPA")
+
+    app.router.default = spa
+    app.add_middleware(MiddlewareRequestId)
+    return TestClient(app, raise_server_exceptions=False)
+
+
+CABECERAS_DE_TRAZA = {
+    "sentry-trace": "771a43a4192642f0b136d5159a501700-1234567890abcdef-1",
+    "baggage": (
+        "sentry-trace_id=771a43a4192642f0b136d5159a501700,sentry-sampled=true,"
+        f"sentry-sample_rate=1.0,sentry-sample_rand=0.1,sentry-transaction=/m/{CODIGO_MESA}/menu"
+    ),
+}
+
+
+def test_un_sentry_trace_del_cliente_no_fuerza_spans(sentry: TransporteEnMemoria) -> None:
+    """Con sólo `traces_sample_rate=0.0` el SDK 3.x continúa la decisión del padre (`…-1`) y manda
+    un `span` con la URL cruda sin pasar por `before_send`."""
+    sentry_sdk.traces.continue_trace(CABECERAS_DE_TRAZA)
+    with sentry_sdk.traces.start_span(
+        name=f"/m/{CODIGO_MESA}/menu", attributes={"url.path": f"/m/{CODIGO_MESA}/menu"}
+    ):
+        pass
+    construir_app().get("/ruta/7", headers=CABECERAS_DE_TRAZA)
+    sentry_sdk.flush()
+    tipos = [i.type for s in sentry.sobres for i in s.items]
+    assert "span" not in tipos and "transaction" not in tipos
+    assert CODIGO_MESA not in repr([s.headers for s in sentry.sobres])
+
+
+def test_el_sobre_de_un_error_sin_ruta_no_lleva_la_cabecera_de_traza(
+    sentry: TransporteEnMemoria,
+) -> None:
+    """`trace.transaction` del DSC es la URL cruda con el código de mesa cuando ninguna ruta la
+    reclamó."""
+    respuesta = aplicacion_con_spa_que_falla().get(
+        f"/m/{CODIGO_MESA}/menu?a=1", headers=CABECERAS_DE_TRAZA
+    )
+    assert respuesta.status_code == 500
+    sentry_sdk.flush()
+    [sobre] = sentry.sobres
+    assert [i.type for i in sobre.items] == ["event"]
+    assert "trace" not in sobre.headers
+    assert CODIGO_MESA not in repr((sobre.headers, sobre.get_event()))
+
+
+def test_del_sobre_sólo_sale_el_evento(sentry: TransporteEnMemoria) -> None:
+    from sentry_sdk.envelope import Envelope
+
+    cliente = sentry_sdk.get_client()
+    sobre = Envelope(headers={"trace": {"transaction": f"/m/{CODIGO_MESA}"}})
+    sobre.add_item(sentry_sdk.envelope.Item(payload=b"{}", type="span"))
+    sobre.add_item(sentry_sdk.envelope.Item(payload=b"{}", type="client_report"))
+    cliente.transport.capture_envelope(sobre)  # type: ignore[union-attr]
+    assert sentry.sobres == []  # sin evento no sale nada
+
+
+def test_una_llamada_saliente_no_lleva_sentry_trace_ni_baggage(
+    sentry: TransporteEnMemoria,
+) -> None:
+    """Anthropic, Firebase, Cloudflare, R2 y Resend no deben recibir la traza ni el `baggage`
+    (release, entorno y la decisión de muestreo de la petición)."""
+    import httpx
+
+    vistas: list[httpx.Request] = []
+    app = FastAPI()
+
+    @app.get("/saliente")
+    async def saliente() -> dict[str, int]:
+        transporte = httpx.MockTransport(lambda p: (vistas.append(p), httpx.Response(200))[1])
+        async with httpx.AsyncClient(transport=transporte) as cliente:
+            await cliente.get("https://externo.example/v1")
+        return {"ok": 1}
+
+    app.add_middleware(MiddlewareRequestId)
+    assert TestClient(app).get("/saliente", headers=CABECERAS_DE_TRAZA).status_code == 200
+    [peticion_saliente] = vistas
+    assert "sentry-trace" not in peticion_saliente.headers
+    assert "baggage" not in peticion_saliente.headers
+
+
+def test_limpiar_evento_quita_todo_lo_sucio_aunque_el_sdk_no_lo_haya_recogido() -> None:
+    """El SDK ya no recoge variables locales por su configuración; `limpiar_evento` es la línea
+    que manda aunque una versión futura (o una integración) lo hiciera."""
+    sucio = {
+        "exception": {
+            "values": [
+                {
+                    "type": "ValueError",
+                    "value": "x",
+                    "stacktrace": {"frames": [{"function": "f", "vars": {"alias": "Ana"}}]},
+                }
+            ]
+        },
+        "request": {
+            "method": "POST",
+            "url": f"https://carta.example/m/{CODIGO_MESA}/menu?alias=Ana#{SECRETO_LLAVE}",
+            "cookies": {"carta_invitado": "jwt"},
+            "headers": {"Authorization": "Bearer t", "User-Agent": "N/1"},
+            "data": {"pin": "1234"},
+            "query_string": "alias=Ana",
+            "env": {"REMOTE_ADDR": "203.0.113.9"},
+        },
+        "user": {"ip_address": "203.0.113.9", "id": "u"},
+        "breadcrumbs": {"values": [{"message": "Ana pidió"}]},
+        "extra": {"alias": "Ana"},
+        "server_name": "host",
+    }
+    limpio = observabilidad.limpiar_evento(sucio)
+    assert limpio["request"] == {"method": "POST", "url": "/m/<codigo>"}
+    marco = limpio["exception"]["values"][0]["stacktrace"]["frames"][0]
+    assert "vars" not in marco
+    for campo in ("user", "breadcrumbs", "extra", "server_name"):
+        assert campo not in limpio
+    texto = repr(limpio)
+    for secreto in ("Ana", "jwt", "203.0.113.9", "1234", CODIGO_MESA, SECRETO_LLAVE):
+        assert secreto not in texto
+
+
+def test_el_limitador_deja_pasar_el_maximo_por_minuto_y_la_ventana_se_desliza() -> None:
+    reloj = {"t": 100.0}
+    limitador = observabilidad.LimitadorDeEventos(maximo=3, reloj=lambda: reloj["t"])
+    assert [limitador.permite() for _ in range(5)] == [True, True, True, False, False]
+    reloj["t"] += observabilidad.VENTANA_DEL_LIMITE_S - 1
+    assert limitador.permite() is False  # todavía dentro del minuto
+    reloj["t"] += 1
+    assert [limitador.permite() for _ in range(4)] == [True, True, True, False]
+
+
+def test_una_rafaga_de_un_mismo_error_no_pasa_del_tope(
+    sentry: TransporteEnMemoria, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(observabilidad, "limitador", observabilidad.LimitadorDeEventos(maximo=4))
+    cliente = construir_app()
+    for _ in range(15):
+        assert cliente.get("/ruta/7").status_code == 500
+    assert len(enviados(sentry)) == 4

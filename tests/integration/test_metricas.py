@@ -9,10 +9,12 @@ import json
 import logging
 import secrets
 from collections.abc import Iterator
+from typing import Any
 
 import pytest
 from httpx import AsyncClient
 from pydantic import SecretStr
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.metricas import metricas
@@ -105,7 +107,7 @@ async def test_la_prueba_de_error_exige_el_token_y_da_el_500_de_siempre(
     assert (
         await cliente.post("/metrics/prueba-de-error", headers={"Authorization": "Bearer x"})
     ).status_code == 404
-    assert (await cliente.get("/metrics/prueba-de-error", headers=con_token)).status_code == 405
+    assert (await cliente.get("/metrics/prueba-de-error", headers=con_token)).status_code == 404
     respuesta = await cliente.post("/metrics/prueba-de-error", headers=con_token)
     assert respuesta.status_code == 500
     assert respuesta.json()["error"]["codigo"] == "ERROR_INTERNO"
@@ -197,3 +199,108 @@ async def test_un_restaurante_ajeno_no_deja_etiqueta(
         )
     assert respuesta.status_code == 404
     assert _lineas_con_restaurante(caplog) == []
+
+
+async def test_la_linea_de_acceso_del_personal_lleva_el_restaurante_del_token(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    restaurante: Restaurante,
+    fabrica_personal: Any,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    from tests.personal_pruebas import cabecera_de as cabecera_del_personal
+
+    persona = await fabrica_personal(restaurante, nombre="Marisol")
+    cabecera = await cabecera_del_personal(sesion, persona)
+    with caplog.at_level(logging.INFO, logger="carta.peticion"):
+        respuesta = await cliente.get("/api/v1/op/mesas", headers=cabecera)
+    assert respuesta.status_code == 200, respuesta.text
+    assert _lineas_con_restaurante(caplog) == [str(restaurante.id)]
+
+
+async def test_la_purga_del_menu_no_hereda_el_contexto_de_la_peticion() -> None:
+    """Una tarea compartida que nace en una petición no se lleva sus variables de contexto."""
+    import asyncio
+
+    from app.core.registro import etiquetas_actuales
+    from app.services.cache_menu import CacheMenu
+
+    vistas: list[dict[str, str] | None] = []
+
+    class Espia(CacheMenu):
+        async def _purgar_pendientes(self) -> None:
+            vistas.append(etiquetas_actuales.get())
+
+    cache = Espia()
+    token = etiquetas_actuales.set({"request_id": "de-la-peticion", "restaurante_id": "rid"})
+    try:
+        cache.invalidar("la-ceiba")
+        await asyncio.sleep(0)
+        assert cache._tarea is not None
+        await cache._tarea
+    finally:
+        etiquetas_actuales.reset(token)
+    assert vistas == [None]
+
+
+@pytest.mark.parametrize(
+    ("metodo", "ruta"),
+    [
+        ("POST", "/metrics"),
+        ("PUT", "/metrics"),
+        ("PATCH", "/metrics"),
+        ("DELETE", "/metrics"),
+        ("OPTIONS", "/metrics"),
+        ("GET", "/metrics/"),
+        ("GET", "/metrics/prueba-de-error"),
+        ("HEAD", "/metrics"),
+        ("POST", "/metrics/"),
+        ("PUT", "/metrics/prueba-de-error"),
+    ],
+)
+async def test_ninguna_otra_combinacion_se_delata_ni_con_el_token(
+    cliente: AsyncClient, con_token: dict[str, str], metodo: str, ruta: str
+) -> None:
+    """Sin 405 con `Allow` ni 307: el mismo 404 que una ruta inventada con ese método."""
+    inventada = await cliente.request(
+        metodo, "/inventada-de-verdad" + ("/" if ruta.endswith("/") else "")
+    )
+    for cabeceras in ({}, con_token):
+        respuesta = await cliente.request(metodo, ruta, headers=cabeceras)
+        assert respuesta.status_code == inventada.status_code == 404
+        assert "allow" not in respuesta.headers and "location" not in respuesta.headers
+        if metodo != "HEAD":
+            assert respuesta.json()["error"]["codigo"] == inventada.json()["error"]["codigo"]
+            assert respuesta.json()["error"]["mensaje"] == inventada.json()["error"]["mensaje"]
+
+
+async def test_una_linea_de_avisos_deja_su_duracion_en_su_propio_renglon() -> None:
+    from fastapi import FastAPI
+    from fastapi.responses import StreamingResponse
+    from httpx import ASGITransport
+
+    from app.core.metricas import Metricas
+    from app.core.peticion import MiddlewareRequestId
+
+    propia = Metricas()
+    app_ = FastAPI()
+
+    @app_.get("/linea")
+    async def linea() -> StreamingResponse:
+        async def cuerpo() -> Any:
+            yield b"event: hola\ndata: {}\n\n"
+
+        return StreamingResponse(cuerpo(), media_type="text/event-stream")
+
+    app_.add_middleware(MiddlewareRequestId)
+    import app.core.peticion as peticion
+
+    original = peticion.metricas
+    peticion.metricas = propia
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app_), base_url="http://x") as c:
+            assert (await c.get("/linea")).status_code == 200
+    finally:
+        peticion.metricas = original
+    latencias = {(x["metodo"], x["ruta"]) for x in propia.instantanea()["latencias"]}
+    assert latencias == {("SSE", "/linea")}
