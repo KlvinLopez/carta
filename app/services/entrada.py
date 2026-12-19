@@ -332,18 +332,29 @@ async def _miembro_nuevo(
 # ---------------------------------------------------------------------------
 
 
+def minutos_para_cerrar_primero(estatus_rojo_min: int, rojo_aprobacion_min: int) -> int:
+    """Minutos sin acciones desde los que la mesa lleva «2 h en rojo»: entra en rojo a los
+    `estatus_rojo_min` (AC-30.6) y lleva ahí `rojo_aprobacion_min` (2 h en el piloto): con los
+    valores del piloto, 40 + 120. Lo publica el piso (`AjustesEstatus.cerrar_primero_min`,
+    T-4.23): con eso el teléfono ofrece primero «Liberar» al tocar «Dar entrada» (AC-42.18)."""
+    return estatus_rojo_min + rojo_aprobacion_min
+
+
 async def _dos_horas_en_rojo(
     sesion: AsyncSession, grupal: SesionGrupal, ajustes: AjusteRestaurante, momento: datetime
 ) -> bool:
-    """¿La mesa lleva `rojo_aprobacion_min` (2 h en el piloto) en rojo? Entra en rojo a los
-    `estatus_rojo_min` sin acciones (AC-30.6): con los valores del piloto, 40 + 120 min desde la
-    última acción. Nada más mira este reloj (AC-30.8). Sin llamadas desde T-4.22 (escanear ya no
-    deja solicitudes): lo usará T-4.23 para cerrar primero una sesión en rojo al «Dar entrada»
-    (AC-42.18); su frontera la prueba `test_la_frontera_de_las_dos_horas_en_rojo_es_exacta`."""
+    """¿La mesa lleva «2 h en rojo» (`minutos_para_cerrar_primero`)? Nada más mira este reloj
+    (AC-30.8). El servidor ya no decide nada con esto (desde T-4.22 escanear no deja solicitudes
+    y, con T-4.23, «cerrar primero» una sesión en rojo lo ofrece el teléfono con
+    `cerrar_primero_min`, AC-42.18); queda como la definición de la frontera, que prueba
+    `test_la_frontera_de_las_dos_horas_en_rojo_es_exacta` contra la misma función que publica el
+    piso."""
     ultima = (await servicio_sesion.ultimas_acciones(sesion, [grupal.id])).get(grupal.id)
     if ultima is None:
         return False
-    umbral = timedelta(minutes=ajustes.estatus_rojo_min + ajustes.rojo_aprobacion_min)
+    umbral = timedelta(
+        minutes=minutos_para_cerrar_primero(ajustes.estatus_rojo_min, ajustes.rojo_aprobacion_min)
+    )
     return momento - ultima > umbral
 
 
@@ -410,7 +421,8 @@ async def todo_bien(
 ) -> datetime:
     """«Todo bien con la mesa» (AC-30.7): el personal la revisó y cuenta como una acción; el
     estatus vuelve a verde y el recordatorio se reinicia (los calcula el teléfono). Deja la
-    marca `todo_bien` con su autor. 404 si la sesión es de otro restaurante o no existe; 409
+    marca `todo_bien` con su autor y resuelve los «No lo conozco» pendientes de la mesa (T-4.23:
+    el personal decidió que todos se quedan). 404 si la sesión es de otro restaurante o no existe; 409
     `SESION_NO_VIGENTE` si ya no es la viva. Devuelve la hora de la última acción. Confirma.
     La ruta del personal la monta T-3.11."""
     momento = ahora or servicio_sesion.hora_actual()
@@ -429,6 +441,9 @@ async def todo_bien(
             raise _mesa_no_encontrada()
         sesion.add(_marca(grupal, "todo_bien", autor=autor))
         grupal.ultima_actividad_en = momento
+        # El personal fue y decidió que todos se quedan: los «No lo conozco» pendientes dejan de
+        # salir (T-4.23, AC-42.16).
+        await servicio_sesion.resolver_dudas(sesion, grupal.id)
         await sesion.flush()
         ultima = (await servicio_sesion.ultimas_acciones(sesion, [grupal.id]))[grupal.id]
         await sesion.commit()
@@ -595,6 +610,13 @@ async def _ventana_abierta(sesion: AsyncSession, grupal: SesionGrupal, momento: 
         .limit(1)
     )
     return atendida is None
+
+
+async def _mesa_marcada(sesion: AsyncSession, mesa_id: UUID) -> bool:
+    """¿La mesa está marcada con «No había nadie» (AC-42.20)? Una sentencia nueva, sin candado
+    (READ COMMITTED: ve lo que confirmó quien tenía la sesión)."""
+    marcada = await sesion.scalar(select(Mesa.marcada_en).where(Mesa.id == mesa_id))
+    return marcada is not None
 
 
 def _minutos_menu(minutos: int | None) -> int | None:
@@ -909,6 +931,11 @@ async def _entrar(
             raise llaves.no_vale(via)  # la sesión para la que se dio ya se cerró
         if not await llaves.dador_vigente(sesion, usada, grupal):
             raise llaves.no_vale(via)
+    if usada is None and await _mesa_marcada(sesion, mesa.id):
+        # La marca se vuelve a leer después del candado de la sesión (nota 4 de la ronda de
+        # T-4.22, T-4.23): «Liberar» con «No había nadie» marca la mesa en la misma transacción
+        # que cierra la sesión que esta entrada esperaba; la lectura del principio ya es vieja.
+        raise llaves.llave_necesaria(restaurante)
     if grupal.estado in ESTADOS_CUENTA_CERRADA_MESA:
         raise _candado(restaurante)  # AC-29.5, AC-42.7: sólo lo ve quien trae una llave válida
     if grupal.entrada_cerrada and (usada is None or usada.dada_por == "comensal"):

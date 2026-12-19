@@ -9,22 +9,9 @@ from fastapi import APIRouter
 from app.api.contrato import RutaDeContrato, registrar
 from app.api.publico.tope import RutaComensal
 from app.core.seguridad import invitado_actual
-from app.schemas.sesion import NoLoConozcoRespuesta
 
-# La llave de la mesa (contrato de T-4.22 para T-4.23, Spec 004): «No lo conozco» y sacar entre
-# dos (lectura 5): el primero avisa al personal y pregunta a la mesa; el segundo confirma.
-CON_COOKIE: list[RutaDeContrato] = [
-    RutaDeContrato(
-        "post",
-        "/miembros/{miembro_id}/no-lo-conozco",
-        "T-4.23",
-        "«No lo conozco»: avisa al personal y pregunta a los demás; el segundo que lo confirma "
-        "lo saca, si no responde por nada (AC-42.16, AC-42.17)",
-        respuesta=NoLoConozcoRespuesta,
-        estado=200,
-        errores=(401, 403, 404, 409, 410),
-    ),
-]
+# Desde T-4.23 no queda ninguna: «No lo conozco» (Spec 004) está en `sesion.py`.
+CON_COOKIE: list[RutaDeContrato] = []
 
 SIN_COOKIE: list[RutaDeContrato] = []  # `GET /solicitud` ya la implementó T-3.10
 

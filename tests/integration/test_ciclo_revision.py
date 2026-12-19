@@ -89,8 +89,11 @@ async def caro(
 
 @pytest.mark.ac("AC-37.6")
 async def test_agregar_o_subir_la_cantidad_por_encima_del_tope_es_422(
-    cliente: AsyncClient, mesa: Mesa, caro: UUID
+    cliente: AsyncClient, mesa: Mesa, caro: UUID, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    # El tope de piezas por orden (AC-42.22, 40 [supuesto], T-4.23) es otro control y saltaría
+    # antes: aquí se aísla el tope de la cuenta.
+    monkeypatch.setattr(orden, "TOPE_PIEZAS", 10_000)
     _, beto = await entrar(cliente, mesa.codigo_publico)
     demasiado = await cliente.post(
         f"{P}/orden/items", json={"platillo_id": str(caro), "cantidad": 99}, headers=con_token(beto)
@@ -113,8 +116,11 @@ async def test_agregar_o_subir_la_cantidad_por_encima_del_tope_es_422(
 
 @pytest.mark.ac("AC-37.6")
 async def test_confirmar_con_un_precio_que_subio_por_encima_del_tope_es_422(
-    sesion: AsyncSession, mesa: Mesa, caro: UUID
+    sesion: AsyncSession, mesa: Mesa, caro: UUID, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    # El tope de piezas por orden (AC-42.22, 40 [supuesto], T-4.23) es otro control y saltaría
+    # antes: aquí se aísla el tope de la cuenta.
+    monkeypatch.setattr(orden, "TOPE_PIEZAS", 10_000)
     beto = await comensal(sesion, mesa)
     await orden.agregar(sesion, beto, caro, 79)  # 1 975 000 000: cabe
     await sesion.execute(text("UPDATE platillo SET precio = 260000 WHERE id = :p"), {"p": caro})

@@ -53,7 +53,7 @@ from datetime import datetime, timedelta
 from typing import Any, Literal
 from uuid import UUID
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errores import ErrorCarta
@@ -819,6 +819,7 @@ async def liberar(
     autor: AutorPersonal,
     *,
     con_cargos: bool = False,
+    no_habia_nadie: bool = False,
     ahora: datetime | None = None,
 ) -> None:
     """Libera la mesa antes de «pagada» (AC-29.12). Sin cargos sin pagar la libera cualquiera
@@ -828,7 +829,11 @@ async def liberar(
     verificado», fuera de los promedios (AC-35.4). Sin `con_cargos`, una ronda sin servir
     (comanda `abierta` o `atendida`) también la detiene: 409 `MESA_CON_PENDIENTES` con las
     comandas en `detalles`, como «mesa limpia» (code-review del PR 69). Una mesa pagada se termina
-    con «mesa limpia» (409 `MESA_PAGADA`). Confirma."""
+    con «mesa limpia» (409 `MESA_PAGADA`). Confirma.
+
+    **«No había nadie»** (`no_habia_nadie`, AC-42.20, T-4.23): además de liberarla, marca la mesa
+    (`marcar_mesa`) en la misma transacción, con quién y cuándo, hasta que el dueño la regrese:
+    una mesa marcada pide la llave aun en la variante cómoda (AC-42.13)."""
     momento = _ahora(ahora)
     try:
         grupal = await _del_personal(sesion, restaurante_id, sesion_id, autor)
@@ -868,10 +873,79 @@ async def liberar(
             await _terminar(sesion, grupal, momento, autor, "liberada_con_cargos", sin_pago=True)
         else:
             await _terminar(sesion, grupal, momento, autor, "liberada_sin_cargos")
+        if no_habia_nadie:
+            await marcar_mesa(sesion, grupal.mesa_id, momento, autor)
     except BaseException:
         await sesion.rollback()
         raise
     await _confirmar_y_avisar(sesion, sesion_id, None)
+
+
+# ---------------------------------------------------------------------------
+# La mesa marcada: «No había nadie» (AC-42.20, T-4.23, Spec 004)
+# ---------------------------------------------------------------------------
+#
+# **Orden de candados** (protocolo de `app.services.orden`): marcar va **dentro** de «Liberar»,
+# que ya tiene la sesión `FOR UPDATE`, y después toma la fila de la mesa con el `UPDATE`
+# (`FOR NO KEY UPDATE`): sesión → mesa, el mismo orden que `llaves.dar_del_personal`. Regresar
+# sólo toma la mesa. La ventana de la variante cómoda lee la marca sin candado al empezar y la
+# **vuelve a leer** después del candado de la sesión (`entrada._mesa_marcada`): quien esperaba la
+# sesión que «Liberar» cerraba ve la marca ya confirmada y pide la llave
+# (`tests/integration/test_entrada_personal_carreras.py`).
+
+
+async def marcar_mesa(
+    sesion: AsyncSession, mesa_id: UUID, momento: datetime, autor: AutorPersonal
+) -> None:
+    """Marca la mesa con quién y cuándo (`ck_mesa_marcada`: un autor y su hora). Una mesa ya
+    marcada queda con la marca más reciente. No confirma: va en la transacción de «Liberar»."""
+    await sesion.execute(
+        update(Mesa)
+        .where(Mesa.id == mesa_id)
+        .values(
+            marcada_en=momento,
+            marcada_por_personal_id=autor.personal_id,
+            marcada_por_usuario_id=autor.usuario_id,
+        )
+        .execution_options(synchronize_session=False)
+    )
+
+
+async def regresar_mesa(
+    sesion: AsyncSession, restaurante_id: UUID, mesa_id: UUID, autor: AutorPersonal
+) -> None:
+    """El dueño regresa una mesa marcada (AC-42.20): vuelve a admitir la ventana de la variante
+    cómoda. Sólo el dueño (`permisos.ROLES_DUENO`: lo exige la ruta y otra vez aquí, después del
+    candado de la mesa, con `entrada.autor_activo`); una persona del personal nunca. Mesa de otro
+    restaurante o de baja: 404. Regresar una mesa sin marca no hace nada. Confirma."""
+    if autor.personal_id is not None:
+        raise ValueError("Sólo el dueño regresa una mesa marcada.")
+    try:
+        mesa = await sesion.scalar(
+            select(Mesa)
+            .where(
+                Mesa.id == mesa_id,
+                Mesa.restaurante_id == restaurante_id,
+                Mesa.activa.is_(True),
+            )
+            .with_for_update(key_share=True)
+            .execution_options(populate_existing=True)
+        )
+        if mesa is None or not await autor_activo(sesion, restaurante_id, autor):
+            raise sesion_no_encontrada()
+        if mesa.marcada_en is None:
+            await sesion.rollback()
+            return
+        mesa.marcada_en = None
+        mesa.marcada_por_personal_id = None
+        mesa.marcada_por_usuario_id = None
+        await sesion.flush()
+    except BaseException:
+        await sesion.rollback()
+        raise
+    # Sin `cache_estados.invalidar`: la marca no está en lo que ve el comensal (sólo el piso, que
+    # se relee con el aviso de `tr_aviso_mesa`).
+    await sesion.commit()
 
 
 # ---------------------------------------------------------------------------

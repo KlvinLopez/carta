@@ -761,10 +761,17 @@ async def test_modificar_con_cantidad_fuera_de_rango_es_422(
 
 @pytest.mark.ac("AC-10.1")
 async def test_fronteras_de_cantidad_y_total(
-    sesion: AsyncSession, mesa: Mesa, restaurante: Restaurante, categoria: CategoriaMenu
+    sesion: AsyncSession,
+    mesa: Mesa,
+    restaurante: Restaurante,
+    categoria: CategoriaMenu,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """N04, N05: 99 unidades entran; una cuenta de exactamente 20,000,000.00 (el tope de
     T-3.8) entra y un centavo más es 422."""
+    # El tope de piezas por orden (AC-42.22, 40 [supuesto], T-4.23) es otro control y saltaría
+    # antes: aquí se aíslan la frontera de la cantidad de un ítem y el tope de la cuenta.
+    monkeypatch.setattr(orden, "TOPE_PIEZAS", 10_000)
     tope = (await crear_platillo(sesion, restaurante, categoria, precio=Decimal("20000000.00"))).id
     centavo = (await crear_platillo(sesion, restaurante, categoria, precio=Decimal("0.01"))).id
     invitado = await comensal(sesion, mesa)

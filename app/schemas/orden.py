@@ -24,9 +24,9 @@ EstadoComanda = Literal["abierta", "atendida", "servida", "cancelada"]
 
 class ItemCrear(Entrada):
     """`POST /p/orden/items`. Sin precio: lo pone el servidor. Con más de 40 piezas
-    [supuesto] en la orden (AC-42.22, lo implementa T-4.23), 409 `TOPE_DE_PIEZAS` («Para un
-    pedido así, habla con tu mesero») y la orden se queda como estaba; lo mismo al subir la
-    cantidad de un ítem (`ItemCambios`)."""
+    [supuesto] en la orden (AC-42.22), 409 `TOPE_DE_PIEZAS` («Para un pedido así, habla con tu
+    mesero») y la orden se queda como estaba; lo mismo al subir la cantidad de un ítem
+    (`ItemCambios`) y al confirmar una orden que ya pasa del tope."""
 
     platillo_id: UUID
     cantidad: int = Field(default=1, ge=1, le=MAX_CANTIDAD, examples=[1])

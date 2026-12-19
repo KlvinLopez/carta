@@ -1,9 +1,9 @@
 """La llave de la mesa (T-4.22, Spec 004, US-42, ADR-021): lo que se ve y lo que se manda.
 
-Contrato de toda la spec (como T-3.0): lo de aquí lo usan las rutas reales de T-4.22
-(`POST /p/mesa/ver`, `POST /p/sesion/entrar` con la llave y `POST /p/mesa/agregar`) y las rutas
-de contrato de T-4.23 («Dar entrada» en `/op` y en los pedidos del dueño, «No lo conozco» y
-regresar una mesa marcada), que responden 404 hasta que T-4.23 las implementa.
+Contrato de toda la spec (como T-3.0): lo de aquí lo usan las rutas de T-4.22
+(`POST /p/mesa/ver`, `POST /p/sesion/entrar` con la llave y `POST /p/mesa/agregar`) y las de
+T-4.23 («Dar entrada» en `/op` y en los pedidos del dueño, «No lo conozco» y regresar una mesa
+marcada).
 
 Nada de aquí lleva datos del comensal (regla dura 10). Las cifras y el enlace del QR sólo salen
 **una vez**, en la respuesta a quien da la llave: la base guarda su hash (AC-42.11).
@@ -86,8 +86,9 @@ class LlaveDada(Esquema):
 
 
 class DarEntrada(Entrada):
-    """«Dar entrada» (contrato para T-4.23, AC-42.4, AC-42.18): la sesión que el personal está
-    viendo (nula con la mesa libre) y, si se ajustó antes de enseñarla, el cupo."""
+    """«Dar entrada» (AC-42.4, AC-42.18): la sesión que el personal está viendo (nula con la mesa
+    libre; si no es la viva, 409 `SESION_NO_VIGENTE`) y, si se ajustó antes de enseñarla, el
+    cupo."""
 
     sesion_id: UUID | None = None
     cupo: int | None = Field(default=None, ge=1, le=CUPO_MAXIMO_LLAVE)

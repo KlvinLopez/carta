@@ -1,17 +1,14 @@
 """Personal (mesero y capitán): `/api/v1/op/*`, cookie `carta_personal` (ADR-013). Fase 3.
 
-`aparato.py` tiene el código del aparato sin autorizar (T-3.27); `piso.py` tiene las de T-3.4 (piso, comandas, llamadas) y `mesa.py` las de T-3.11 (ciclo,
-entrada y correcciones); `contrato.py`, la definición y el permiso de cada acción. Toda ruta cuenta en el límite de tasa de
+`aparato.py` tiene el código del aparato sin autorizar (T-3.27); `piso.py` tiene las de T-3.4 (piso, comandas, llamadas), `mesa.py` las de T-3.11 (ciclo,
+entrada y correcciones) y `llave.py` «Dar entrada» (T-4.23, Spec 004); `contrato.py`, la definición y el permiso de cada acción. Toda ruta cuenta en el límite de tasa de
 `/op` y tiene tope de cuerpo antes de leerlo (`limites.RutaOp`).
 """
 
 from fastapi import APIRouter, Depends
 
-from app.api.contrato import registrar
-from app.api.operacion import aparato, mesa, piso
-from app.api.operacion.contrato import CONTRATO_OP
-from app.api.operacion.dependencias import aparato_autorizado, personal_actual
-from app.api.operacion.limites import RutaOp
+from app.api.operacion import aparato, llave, mesa, piso
+from app.api.operacion.dependencias import aparato_autorizado
 from app.schemas.comun import errores
 
 # Como en las demás audiencias: el 422 sale con la envoltura, nunca el `HTTPValidationError`.
@@ -26,9 +23,6 @@ CON_APARATO = [Depends(aparato_autorizado)]
 router.include_router(aparato.router)
 router.include_router(piso.router, dependencies=CON_APARATO)
 router.include_router(mesa.router, dependencies=CON_APARATO)
-# Contrato de la llave de la mesa para T-4.23 (T-4.22): el 404 de una ruta inexistente.
-router_contrato = APIRouter(route_class=RutaOp)
-registrar(router_contrato, CONTRATO_OP, dependencias=[personal_actual])
-router.include_router(router_contrato, dependencies=CON_APARATO)
+router.include_router(llave.router, dependencies=CON_APARATO)
 
 __all__ = ["router"]

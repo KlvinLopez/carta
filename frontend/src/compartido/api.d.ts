@@ -183,6 +183,32 @@ export interface paths {
         patch: operations["cambiar_alias_api_v1_p_miembro_patch"];
         trace?: never;
     };
+    "/api/v1/p/miembros/{miembro_id}/no-lo-conozco": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * «No lo conozco»: avisa al personal y pregunta a los demás; el segundo que lo confirma lo saca, si no responde por nada (AC-42.16, AC-42.17)
+         * @description El primer comensal que lo dice avisa al personal de la mesa y pregunta a los demás
+         *     (`avisado`); quien ya lo dijo de esa persona, `ya_avisado`; el segundo que lo confirma la saca
+         *     con las reglas de «quitar» (`retirado`, y su línea recibe el `fin` `retirado` de siempre) o,
+         *     si responde por algo de una comanda o ya cerró su cuenta, la deja al personal
+         *     (`con_el_personal`). 409 `SOBRE_TI_MISMO`; 404 `MIEMBRO_NO_ENCONTRADO` si esa persona ya no
+         *     está en la mesa o es de otra; 403 `FUERA_DE_LA_MESA` si quien lo dice ya no está; 410 si la
+         *     mesa se cerró.
+         */
+        post: operations["no_lo_conozco_api_v1_p_miembros__miembro_id__no_lo_conozco_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/p/mesa/agregar": {
         parameters: {
             query?: never;
@@ -542,28 +568,6 @@ export interface paths {
          *     la cuenta no está cerrada. Repetirlo no cambia nada.
          */
         post: operations["ya_pague_api_v1_p_cuenta_ya_pague_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/p/miembros/{miembro_id}/no-lo-conozco": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * «No lo conozco»: avisa al personal y pregunta a los demás; el segundo que lo confirma lo saca, si no responde por nada (AC-42.16, AC-42.17)
-         * @description «No lo conozco»: avisa al personal y pregunta a los demás; el segundo que lo confirma lo saca, si no responde por nada (AC-42.16, AC-42.17)
-         *
-         *     Contrato de T-3.0; la implementa **T-4.23**. Hasta entonces responde 404.
-         */
-        post: operations["contrato_post__miembros__miembro_id__no_lo_conozco_api_v1_p_miembros__miembro_id__no_lo_conozco_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -975,7 +979,8 @@ export interface paths {
          * @description Sin cargos sin pagar la libera cualquiera; con cargos, 409 `CARGOS_SIN_PAGAR` salvo
          *     `con_cargos`, que exige `liberar_con_cargos` (sin él, 404) y la deja «liberada sin pago
          *     verificado» (AC-29.12). Con una ronda sin servir y sin `con_cargos`, 409
-         *     `MESA_CON_PENDIENTES`.
+         *     `MESA_CON_PENDIENTES`. Con `motivo = no_habia_nadie`, además marca la mesa hasta que el
+         *     dueño la regrese (AC-42.20).
          */
         post: operations["liberar_api_v1_op_mesas__mesa_id__liberar_post"];
         delete?: never;
@@ -1252,12 +1257,14 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * «Dar entrada»: la llave de la mesa, 3 min, para sus lugares (AC-42.4, AC-42.10, AC-42.18). Cerrar primero (AC-42.18) lo decide el teléfono con lo que ya trae el piso: con la mesa `pagada` ofrece «Mesa limpia»; con `ultima_accion_en` más vieja que `ajustes_estatus.cerrar_primero_min`, «Liberar»; dar la entrada a esa misma sesión queda como secundaria. Con la cuenta de la mesa cerrada o pagada el servidor responde 409 `CERRAR_PRIMERO` (`detalles.estado`) y no da llave
-         * @description «Dar entrada»: la llave de la mesa, 3 min, para sus lugares (AC-42.4, AC-42.10, AC-42.18). Cerrar primero (AC-42.18) lo decide el teléfono con lo que ya trae el piso: con la mesa `pagada` ofrece «Mesa limpia»; con `ultima_accion_en` más vieja que `ajustes_estatus.cerrar_primero_min`, «Liberar»; dar la entrada a esa misma sesión queda como secundaria. Con la cuenta de la mesa cerrada o pagada el servidor responde 409 `CERRAR_PRIMERO` (`detalles.estado`) y no da llave
-         *
-         *     Contrato de T-3.0; la implementa **T-4.23**. Hasta entonces responde 404.
+         * «Dar entrada»: la llave de la mesa, 3 min, para sus lugares (AC-42.4, AC-42.10)
+         * @description Un QR y seis cifras por 3 min [supuesto] para tantas personas como lugares tiene la mesa
+         *     (o el `cupo` ajustado), con «Entraron N de M»; sustituye a la llave anterior del personal en
+         *     esa mesa (AC-42.4). Desde cualquier aparato autorizado (AC-42.10). Con la cuenta de la mesa
+         *     cerrada o pagada, 409 `CERRAR_PRIMERO` (`detalles.estado`); con otra sesión que la que se ve,
+         *     409 `SESION_NO_VIGENTE`. Todo el personal.
          */
-        post: operations["contrato_post__mesas__mesa_id__dar_entrada_api_v1_op_mesas__mesa_id__dar_entrada_post"];
+        post: operations["dar_entrada_api_v1_op_mesas__mesa_id__dar_entrada_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2193,12 +2200,11 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * «Dar entrada»: la llave de la mesa, 3 min, para sus lugares (AC-42.4, AC-42.10, AC-42.18). Cerrar primero (AC-42.18) lo decide el teléfono con lo que ya trae el piso: con la mesa `pagada` ofrece «Mesa limpia»; con `ultima_accion_en` más vieja que `ajustes_estatus.cerrar_primero_min`, «Liberar»; dar la entrada a esa misma sesión queda como secundaria. Con la cuenta de la mesa cerrada o pagada el servidor responde 409 `CERRAR_PRIMERO` (`detalles.estado`) y no da llave
-         * @description «Dar entrada»: la llave de la mesa, 3 min, para sus lugares (AC-42.4, AC-42.10, AC-42.18). Cerrar primero (AC-42.18) lo decide el teléfono con lo que ya trae el piso: con la mesa `pagada` ofrece «Mesa limpia»; con `ultima_accion_en` más vieja que `ajustes_estatus.cerrar_primero_min`, «Liberar»; dar la entrada a esa misma sesión queda como secundaria. Con la cuenta de la mesa cerrada o pagada el servidor responde 409 `CERRAR_PRIMERO` (`detalles.estado`) y no da llave
-         *
-         *     Contrato de T-3.0; la implementa **T-4.23**. Hasta entonces responde 404.
+         * «Dar entrada»: la llave de la mesa, 3 min, para sus lugares (AC-42.4, AC-42.10)
+         * @description La gemela de `POST /op/mesas/{mesa_id}/dar-entrada` desde los pedidos en vivo (AC-42.10):
+         *     las mismas reglas (cerrar primero, la sesión que se ve), con el dueño como quien la da.
          */
-        post: operations["contrato_post__restaurantes__rid__pedidos_mesas__mesa_id__dar_entrada_api_v1_admin_restaurantes__rid__pedidos_mesas__mesa_id__dar_entrada_post"];
+        post: operations["dar_entrada_api_v1_admin_restaurantes__rid__pedidos_mesas__mesa_id__dar_entrada_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2216,11 +2222,11 @@ export interface paths {
         put?: never;
         /**
          * Regresar una mesa marcada con «No había nadie»: sólo el dueño (AC-42.20)
-         * @description Regresar una mesa marcada con «No había nadie»: sólo el dueño (AC-42.20)
-         *
-         *     Contrato de T-3.0; la implementa **T-4.23**. Hasta entonces responde 404.
+         * @description Quita la marca de «No había nadie»: la mesa vuelve a admitir la ventana de la variante
+         *     cómoda (AC-42.13, AC-42.20). Sólo el dueño (`permisos.ROLES_DUENO`); el personal no tiene
+         *     esta ruta. Sin marca no hace nada.
          */
-        post: operations["contrato_post__restaurantes__rid__pedidos_mesas__mesa_id__regresar_api_v1_admin_restaurantes__rid__pedidos_mesas__mesa_id__regresar_post"];
+        post: operations["regresar_api_v1_admin_restaurantes__rid__pedidos_mesas__mesa_id__regresar_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2293,7 +2299,7 @@ export interface components {
             recordatorio_min: number;
             /**
              * Cerrar Primero Min
-             * @description Minutos sin acciones desde los que la mesa lleva «2 h en rojo» (`rojo_min` más el ajuste de 2 h del restaurante, AC-42.18): con eso el teléfono ofrece primero «Liberar» al tocar «Dar entrada»; con la mesa `pagada`, «Mesa limpia». Lo llena T-4.23.
+             * @description Minutos sin acciones desde los que la mesa lleva «2 h en rojo» (`rojo_min` más el ajuste de 2 h del restaurante, AC-42.18): con eso el teléfono ofrece primero «Liberar» al tocar «Dar entrada»; con la mesa `pagada`, «Mesa limpia».
              * @example 160
              */
             cerrar_primero_min?: number | null;
@@ -2635,13 +2641,13 @@ export interface components {
             por_comensal: components["schemas"]["ComensalEnComanda"][];
             /**
              * Telefonos En La Mesa
-             * @description «N teléfonos en la mesa» (AC-42.19): los comensales en la mesa al leer (ni retirados ni flotantes). Lo llena T-4.23.
+             * @description «N teléfonos en la mesa» (AC-42.19): los comensales en la mesa al leer (ni retirados ni flotantes); `null` si su sesión ya terminó.
              * @example 5
              */
             telefonos_en_la_mesa?: number | null;
             /**
              * Confirma En La Mesa
-             * @description «Confirma en la mesa» (AC-42.21): ítems de una sola persona, después de la primera ronda y con más de 12 piezas [supuesto]. Es una etiqueta: no impide atender. Lo llena T-4.23.
+             * @description «Confirma en la mesa» (AC-42.21): ítems de una sola persona, después de la primera ronda y con más de 12 piezas [supuesto]. Es una etiqueta: no impide atender.
              */
             confirma_en_la_mesa?: boolean;
         };
@@ -2734,8 +2740,9 @@ export interface components {
         };
         /**
          * DarEntrada
-         * @description «Dar entrada» (contrato para T-4.23, AC-42.4, AC-42.18): la sesión que el personal está
-         *     viendo (nula con la mesa libre) y, si se ajustó antes de enseñarla, el cupo.
+         * @description «Dar entrada» (AC-42.4, AC-42.18): la sesión que el personal está viendo (nula con la mesa
+         *     libre; si no es la viva, 409 `SESION_NO_VIGENTE`) y, si se ajustó antes de enseñarla, el
+         *     cupo.
          */
         DarEntrada: {
             /** Sesion Id */
@@ -2772,7 +2779,8 @@ export interface components {
         };
         /**
          * DudaDeLaMesa
-         * @description Un «No lo conozco» pendiente (AC-42.16). Los alias están en `miembros`. Lo llena T-4.23.
+         * @description Un «No lo conozco» pendiente (AC-42.16). Los alias están en `miembros` (el de `por` puede
+         *     faltar si quien lo dijo ya salió de la mesa).
          */
         DudaDeLaMesa: {
             /**
@@ -2870,7 +2878,7 @@ export interface components {
             miembro: components["schemas"]["MiembroRespuesta"];
             /**
              * No Subieron
-             * @description Platillos de `orden` que no subieron a su orden (de baja, agotados o fuera de lo que se puede pedir, también lo que pase del tope de 40 piezas [supuesto] de AC-42.22 cuando T-4.23 lo implemente): el teléfono los quita de lo armado y lo dice.
+             * @description Platillos de `orden` que no subieron a su orden (de baja, agotados o fuera de lo que se puede pedir, también lo que pase del tope de 40 piezas [supuesto] de AC-42.22): el teléfono los quita de lo armado y lo dice.
              */
             no_subieron?: string[];
         };
@@ -3168,9 +3176,9 @@ export interface components {
         /**
          * ItemCrear
          * @description `POST /p/orden/items`. Sin precio: lo pone el servidor. Con más de 40 piezas
-         *     [supuesto] en la orden (AC-42.22, lo implementa T-4.23), 409 `TOPE_DE_PIEZAS` («Para un
-         *     pedido así, habla con tu mesero») y la orden se queda como estaba; lo mismo al subir la
-         *     cantidad de un ítem (`ItemCambios`).
+         *     [supuesto] en la orden (AC-42.22), 409 `TOPE_DE_PIEZAS` («Para un pedido así, habla con tu
+         *     mesero») y la orden se queda como estaba; lo mismo al subir la cantidad de un ítem
+         *     (`ItemCambios`) y al confirmar una orden que ya pasa del tope.
          */
         ItemCrear: {
             /**
@@ -3280,7 +3288,7 @@ export interface components {
             con_cargos: boolean;
             /**
              * Motivo
-             * @description «No había nadie» (AC-42.20): además de liberar, marca la mesa hasta que el dueño la regresa. Lo implementa T-4.23: hasta entonces se acepta y no marca nada.
+             * @description «No había nadie» (AC-42.20): además de liberar, marca la mesa hasta que el dueño la regresa.
              */
             motivo?: "no_habia_nadie" | null;
         };
@@ -3375,8 +3383,7 @@ export interface components {
         /**
          * LlaveEnCursoOp
          * @description La llave del personal (o del dueño) que hoy mete a esta mesa (AC-42.4, AC-42.10), sin
-         *     sus cifras ni su QR: esos sólo salen una vez, en la respuesta de «Dar entrada». Lo llena
-         *     T-4.23.
+         *     sus cifras ni su QR: esos sólo salen una vez, en la respuesta de «Dar entrada».
          */
         LlaveEnCursoOp: {
             /**
@@ -3405,7 +3412,7 @@ export interface components {
          * MarcaMesaOp
          * @description La marca «No había nadie» (AC-42.20): la mesa pide la llave aun en la variante cómoda
          *     hasta que el dueño la regresa (`POST /admin/restaurantes/{rid}/pedidos/mesas/{mesa_id}/
-         *     regresar`). Lo llena T-4.23.
+         *     regresar`).
          */
         MarcaMesaOp: {
             /**
@@ -3585,13 +3592,13 @@ export interface components {
             platillos_sin_confirmar: boolean;
             /** @description Alguien espera para sentarse en esta mesa pagada (AC-29.13); `null` si no. */
             aviso_por_limpiar?: components["schemas"]["AvisoPorLimpiarOp"] | null;
-            /** @description La llave del personal vigente en esta mesa, para «Entraron N de M» mientras vive (AC-42.4); `null` si no hay. Al recargar en esos 3 min el teléfono ve cuántos entraron, pero no las cifras ni el QR: para volver a enseñarlos se toca «Dar entrada» otra vez, que sustituye a la anterior. Lo llena T-4.23. */
+            /** @description La llave del personal vigente en esta mesa, para «Entraron N de M» mientras vive (AC-42.4); `null` si no hay. Al recargar en esos 3 min el teléfono ve cuántos entraron, pero no las cifras ni el QR: para volver a enseñarlos se toca «Dar entrada» otra vez, que sustituye a la anterior. */
             llave_en_curso?: components["schemas"]["LlaveEnCursoOp"] | null;
-            /** @description «No había nadie» (AC-42.20); `null` sin marca. Lo llena T-4.23. */
+            /** @description «No había nadie» (AC-42.20); `null` sin marca. */
             marcada?: components["schemas"]["MarcaMesaOp"] | null;
             /**
              * Dudas
-             * @description Comensales de la mesa de los que alguien dijo «No lo conozco» y siguen en ella (AC-42.16): el aviso al personal. Lo llena T-4.23.
+             * @description Comensales de la mesa de los que alguien dijo «No lo conozco» y siguen en ella (AC-42.16): el aviso al personal. Deja de contar cuando esa persona sale de la mesa o el personal toca «Todo bien».
              */
             dudas?: number;
         };
@@ -3740,7 +3747,7 @@ export interface components {
             estado: "armando" | "listo" | "cuenta_cerrada" | "pagada" | "flotante";
             /**
              * Unido En
-             * @description Cuándo se unió (AC-42.15): el teléfono avisa «Entró <alias>» por cada comensal que aparece con `unido_en` posterior a su propia entrada, con «No lo conozco». Lo llena T-4.23.
+             * @description Cuándo se unió (AC-42.15): el teléfono avisa «Entró <alias>» por cada comensal que aparece con `unido_en` posterior a su propia entrada, con «No lo conozco».
              */
             unido_en?: string | null;
             /**
@@ -3784,7 +3791,7 @@ export interface components {
             cuenta: components["schemas"]["CuentaComensal"];
             /**
              * No Lo Conocen
-             * @description Cuántos comensales de la mesa dijeron «No lo conozco» de él (AC-42.16); con uno solo no sale. Lo llena T-4.23.
+             * @description Cuántos comensales de la mesa dijeron «No lo conozco» de él y siguen pendientes (AC-42.16); con uno solo no sale de la mesa: el segundo que lo confirma lo saca o, si responde por algo de una comanda, la decisión queda con el personal (AC-42.17).
              */
             no_lo_conocen?: number;
         };
@@ -3817,8 +3824,7 @@ export interface components {
         };
         /**
          * NoLoConozcoRespuesta
-         * @description `POST /p/miembros/{miembro_id}/no-lo-conozco` (AC-42.16, AC-42.17). Lo llena T-4.23:
-         *     `avisado` (el primero: avisa al personal y pregunta a los demás), `ya_avisado` (el mismo
+         * @description `POST /p/miembros/{miembro_id}/no-lo-conozco` (AC-42.16, AC-42.17): `avisado` (el primero: avisa al personal y pregunta a los demás), `ya_avisado` (el mismo
          *     comensal otra vez: nada cambia), `retirado` (el segundo confirma y la persona sale con las
          *     reglas de AC-31.1 y AC-31.2), `con_el_personal` (el segundo confirma pero responde por algo
          *     de una comanda: no sale y lo decide el personal). Sobre sí mismo, 409 `SOBRE_TI_MISMO`;
@@ -4698,7 +4704,7 @@ export interface components {
             comandas?: components["schemas"]["ComandaDeSesion"][];
             /**
              * Dudas
-             * @description «<por> no conoce a <sobre>. ¿Lo sacamos?» (AC-42.16), para los demás comensales: confirmar es `POST /p/miembros/{sobre}/no-lo-conozco` del segundo (AC-42.17). Una duda deja de salir cuando `sobre` ya no está en la mesa o el personal la resuelve. Lo llena T-4.23.
+             * @description «<por> no conoce a <sobre>. ¿Lo sacamos?» (AC-42.16), para los demás comensales: confirmar es `POST /p/miembros/{sobre}/no-lo-conozco` del segundo (AC-42.17). Una duda deja de salir cuando `sobre` ya no está en la mesa o el personal toca «Todo bien» de la mesa; ningún reloj la cierra.
              */
             dudas?: components["schemas"]["DudaDeLaMesa"][];
         };
@@ -5392,6 +5398,118 @@ export interface operations {
             };
             /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
             408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description La sesión de la mesa ya se cerró (`SESION_CERRADA`): vuelve a escanear el QR */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+        };
+    };
+    no_lo_conozco_api_v1_p_miembros__miembro_id__no_lo_conozco_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                miembro_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoLoConozcoRespuesta"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Falta la credencial o expiró */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description No existe o no es de tu restaurante (nunca 403, AC-15.3) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Choca con el estado actual */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7089,118 +7207,6 @@ export interface operations {
             };
             /** @description Credencial válida, acción no permitida; el código dice cuál */
             403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorRespuesta"];
-                };
-            };
-            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
-            408: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorRespuesta"];
-                };
-            };
-            /** @description Choca con el estado actual */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorRespuesta"];
-                };
-            };
-            /** @description La sesión de la mesa ya se cerró (`SESION_CERRADA`): vuelve a escanear el QR */
-            410: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorRespuesta"];
-                };
-            };
-            /** @description El archivo es demasiado grande */
-            413: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorRespuesta"];
-                };
-            };
-            /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorRespuesta"];
-                };
-            };
-            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorRespuesta"];
-                };
-            };
-        };
-    };
-    contrato_post__miembros__miembro_id__no_lo_conozco_api_v1_p_miembros__miembro_id__no_lo_conozco_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                miembro_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NoLoConozcoRespuesta"];
-                };
-            };
-            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorRespuesta"];
-                };
-            };
-            /** @description Falta la credencial o expiró */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorRespuesta"];
-                };
-            };
-            /** @description Credencial válida, acción no permitida; el código dice cuál */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorRespuesta"];
-                };
-            };
-            /** @description No existe o no es de tu restaurante (nunca 403, AC-15.3) */
-            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -10046,7 +10052,7 @@ export interface operations {
             };
         };
     };
-    contrato_post__mesas__mesa_id__dar_entrada_api_v1_op_mesas__mesa_id__dar_entrada_post: {
+    dar_entrada_api_v1_op_mesas__mesa_id__dar_entrada_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -15591,13 +15597,13 @@ export interface operations {
             };
         };
     };
-    contrato_post__restaurantes__rid__pedidos_mesas__mesa_id__dar_entrada_api_v1_admin_restaurantes__rid__pedidos_mesas__mesa_id__dar_entrada_post: {
+    dar_entrada_api_v1_admin_restaurantes__rid__pedidos_mesas__mesa_id__dar_entrada_post: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                rid: string;
                 mesa_id: string;
+                rid: string;
             };
             cookie?: never;
         };
@@ -15699,13 +15705,13 @@ export interface operations {
             };
         };
     };
-    contrato_post__restaurantes__rid__pedidos_mesas__mesa_id__regresar_api_v1_admin_restaurantes__rid__pedidos_mesas__mesa_id__regresar_post: {
+    regresar_api_v1_admin_restaurantes__rid__pedidos_mesas__mesa_id__regresar_post: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                rid: string;
                 mesa_id: string;
+                rid: string;
             };
             cookie?: never;
         };

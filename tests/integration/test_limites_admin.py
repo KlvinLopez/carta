@@ -732,7 +732,7 @@ ESCRITURAS_P = [
 
 def test_las_escrituras_del_comensal_estan_todas() -> None:
     """Revisión A6: si una escritura sale del contrato (o cambia de método) esto lo dice."""
-    # T-4.22 suma `mesa/ver`, `mesa/agregar` y el contrato de «No lo conozco» (T-4.23).
+    # T-4.22 suma `mesa/ver` y `mesa/agregar`; T-4.23, «No lo conozco».
     assert len(ESCRITURAS_P) == 17, ESCRITURAS_P
     assert {m for m, _ in ESCRITURAS_P} == {"POST", "PUT", "PATCH", "DELETE"}
 

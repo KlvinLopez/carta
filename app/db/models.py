@@ -1561,6 +1561,35 @@ class LlaveMesa(Base):
     )
 
 
+class DudaMesa(Base):
+    """«No lo conozco» (T-4.23, `0013`, AC-42.16): un comensal (`por_miembro_id`) no reconoce a
+    otro de su sesión (`sobre_miembro_id`). Uno por pareja (un aviso por persona, Spec 004 §6); el
+    segundo comensal que confirma lo saca (AC-42.17). Deja de salir cuando la persona ya no está
+    en la mesa o el personal la resuelve con «Todo bien» (`resuelta_en`); ningún reloj la cierra.
+    Las FK compuestas atan a los dos miembros a la misma sesión (INV-10). Nada del comensal."""
+
+    __tablename__ = "duda_mesa"
+
+    id: Mapped[uuid.UUID] = _id_uuid()
+    sesion_id: Mapped[uuid.UUID] = _fk_uuid("sesion_grupal.id", ondelete="CASCADE")
+    sobre_miembro_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    por_miembro_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    creada_en: Mapped[datetime] = _marca_tiempo()
+    resuelta_en: Mapped[datetime | None] = _marca_tiempo(nullable=True)
+
+    __table_args__ = (
+        _fk_compuesta("sobre_miembro_id", "miembro_sesion", ondelete="CASCADE", clave="sesion_id"),
+        _fk_compuesta("por_miembro_id", "miembro_sesion", ondelete="CASCADE", clave="sesion_id"),
+        UniqueConstraint("sobre_miembro_id", "por_miembro_id", name="uq_duda_mesa_sobre_por"),
+        CheckConstraint("sobre_miembro_id <> por_miembro_id", name="ck_duda_mesa_sobre_otro"),
+        CheckConstraint(
+            "resuelta_en IS NULL OR resuelta_en >= creada_en", name="ck_duda_mesa_resuelta"
+        ),
+        Index("idx_duda_mesa_sesion", "sesion_id"),
+        Index("idx_duda_mesa_por", "por_miembro_id"),
+    )
+
+
 class EntradaPorRed(Base):
     """Por restaurante y día (de su zona): cuántas personas se unieron a una mesa y cuántas
     desde la red pública de alguno de sus aparatos autorizados (AC-42.25). Sólo números."""
