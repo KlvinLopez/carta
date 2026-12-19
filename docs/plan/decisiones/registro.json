@@ -181,7 +181,8 @@
       "contiene": "def hash_ip(ip: str | None, *, dia: date) -> str | None:"
     },
     {"tarjeta": "B9", "archivo": "app/services/analitica.py", "contiene": "FAMILIAS = ("},
-    {"tarjeta": "B17", "archivo": "app/services/alertas.py", "contiene": "ALERTAS_CORREO_PARA"}
+    {"tarjeta": "B17", "archivo": "app/services/alertas.py", "contiene": "ALERTAS_CORREO_PARA"},
+    {"tarjeta": "B13", "archivo": "app/api/publico/menu.py", "contiene": "methods=[\"HEAD\"]"}
   ],
   "tarjetas": [
     {
@@ -659,13 +660,15 @@
       "fuente": "docs/mvp/01_PRD.md (AC-12.3); app/services/llamadas.py (60 s hoy); frontend/src/comensal/entrada/PantallaOtraMesa.tsx"
     },
     {
-      "id": "B13", "seccion": "por_hacer",
+      "id": "B13", "seccion": "hecho",
       "titulo": "El menú público contesta a HEAD",
       "tu_respuesta": "Admitir HEAD (tarea pequeña).",
       "decision": "GET /p/menu/{slug} también contesta a HEAD: las mismas cabeceras, sin cuerpo.",
-      "quien": "Una hija del carril del comensal (tarea pequeña).",
+      "quien": "Lo construyó T-4.2 (observabilidad), una hija en Sonnet: HEAD atiende con la misma función, la misma caché y los mismos límites que el GET, sin cuerpo y fuera del contrato.",
       "cuando": "Sin prisa",
-      "fuente": "app/api/publico/menu.py; 04 §11, filas de T-2.2 (11 de noviembre) y preguntas de la Fase 2 (pregunta 18)"
+      "fuente": "app/api/publico/menu.py; 04 §11, filas de T-2.2 (11 de noviembre) y preguntas de la Fase 2 (pregunta 18); docs/plan/04_Fases_y_Tareas.md §11 (filas de T-4.2, 19 de diciembre de 2026)",
+      "pr": "https://github.com/KlvinLopez/carta/pull/151",
+      "fecha": "2026-12-19"
     },
     {
       "id": "A2", "seccion": "hecho",
