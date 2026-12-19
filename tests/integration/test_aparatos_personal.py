@@ -196,7 +196,7 @@ def test_la_lista_de_rutas_sale_de_la_app() -> None:
     todas dependen de `aparato_autorizado` antes que de nada más."""
     esperadas = {c for c, clase in CLASIFICACION.items() if clase != CODIGO_APARATO}
     assert set(RUTAS_CON_APARATO) == esperadas
-    assert len(RUTAS_CON_APARATO) >= 29
+    assert len(RUTAS_CON_APARATO) >= 28  # T-4.26 retiró aprobar y rechazar una solicitud
     for ruta, _api, heredadas in rutas_api():
         if ruta.startswith(OP + "/") and "/aparatos/" not in ruta:
             assert heredadas and heredadas[0].dependency is aparato_autorizado, ruta

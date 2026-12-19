@@ -1,9 +1,11 @@
-"""T-3.10: entrada de la mesa (Spec 001: US-29, US-33). Por HTTP con la transacción de la prueba
-y, para las carreras (INV-11 extendida: la entrada, el tope de comensales y el de solicitudes
-se deciden con la sesión bloqueada), con conexiones reales y datos confirmados (skill /pruebas §3).
+"""T-3.10: entrada de la mesa (Spec 001: US-29, US-33; desde T-4.22, con la llave de la Spec 004).
+Por HTTP con la transacción de la prueba y, para las carreras (INV-11 extendida: la entrada y el
+tope de comensales se deciden con la sesión bloqueada), con conexiones reales y datos confirmados
+(skill /pruebas §3).
 
-Cerrar o abrir la entrada y resolver solicitudes se llaman **por el servicio**: sus rutas son de
-T-3.11 (que cierra AC-33.1, AC-33.3, AC-33.5 y AC-33.8 por HTTP).
+Cerrar o abrir la entrada se llama **por el servicio**: su ruta es de T-3.11. Las solicitudes de
+entrada las dejó de crear T-4.22 y T-4.26 retiró lo que las mostraba, aprobaba y rechazaba; de
+ellas sólo queda la purga de las filas guardadas (03 §7), que se prueba aquí con la fábrica.
 """
 
 from __future__ import annotations
@@ -18,11 +20,11 @@ from uuid import UUID, uuid4
 
 import pytest
 from httpx import AsyncClient
-from sqlalchemy import delete, func, select, text, update
+from sqlalchemy import delete, select, text, update
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from app.core.errores import ErrorCarta
-from app.core.seguridad import COOKIE_SOLICITUD, PaseSolicitud, verificar_token_invitado
+from app.core.seguridad import verificar_token_invitado
 from app.db.models import (
     AjusteRestaurante,
     CategoriaMenu,
@@ -102,7 +104,7 @@ async def ceiba(
 
 async def _pedir(sesion: AsyncSession, mesa: Mesa7, alias: str, **valores: Any) -> SolicitudEntrada:
     """Una solicitud pendiente de la sesión de la mesa, con la fábrica: desde T-4.22 `entrar` ya
-    no las crea (A14), pero resolverlas sigue hasta que T-4.26 lo retire."""
+    no las crea (A14) y desde T-4.26 nadie las resuelve; sólo la purga las toca (03 §7)."""
     return await crear_solicitud(
         sesion, mesa.mesa_id, mesa.restaurante_id, sesion_id=mesa.sesion_id, alias=alias, **valores
     )
@@ -160,7 +162,7 @@ async def test_con_la_cuenta_cerrada_un_no_miembro_no_entra_ni_deja_solicitud(
         assert "habla con tu mesero" in error["mensaje"]
         assert error["detalles"]["restaurante"]["nombre"] == "La Ceiba"
         assert valor_de(dani, "carta_invitado") is None
-        assert valor_de(dani, COOKIE_SOLICITUD) is None
+        assert valor_de(dani, "carta_solicitud") is None  # la cookie que retiró T-4.26
     assert await solicitudes_de(sesion, mesa.mesa_id) == []
     assert await miembros_en_lugar(sesion, mesa.sesion_id) == 3
     # Los miembros conservan su acceso para ver su cuenta.
@@ -182,7 +184,7 @@ async def test_el_candado_gana_a_la_entrada_cerrada(
 
 
 # ---------------------------------------------------------------------------
-# AC-33.1, AC-33.2 · entrada cerrada: los miembros siguen, los demás piden
+# AC-33.1 · entrada cerrada: los miembros siguen y sólo la llave del personal mete a alguien
 # ---------------------------------------------------------------------------
 
 
@@ -225,111 +227,31 @@ async def test_con_la_entrada_cerrada_los_seis_siguen_y_solo_la_llave_del_person
 
 
 # ---------------------------------------------------------------------------
-# AC-33.3 · aprobar o rechazar (por el servicio; la ruta es de T-3.11)
+# La purga de las solicitudes que quedaron de antes de T-4.22 (03 §7)
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.ac("AC-33.3")
-async def test_aprobada_luis_es_el_septimo_y_rechazada_queda_el_mensaje_neutro(
+async def test_la_purga_marca_vencida_una_pendiente_justo_en_su_plazo(
     cliente: AsyncClient, sesion: AsyncSession, ceiba: Any
 ) -> None:
-    mesa = await ceiba(cliente, 6)
-    await _cerrar_entrada(sesion, mesa)
-    await _pedir(sesion, mesa, "Luis")
-    await _pedir(sesion, mesa, "Memo")
-    luis, memo = await solicitudes_de(sesion, mesa.mesa_id)
-    luis_id, memo_id = luis.id, memo.id
-    autor = autor_personal(mesa.personal_id)
-
-    aprobada = await entrada.aprobar(sesion, mesa.restaurante_id, luis_id, autor)
-    assert aprobada.estado == "aprobada"
-    assert aprobada.resuelta_por_personal_id == mesa.personal_id
-    miembro = await sesion.get(MiembroSesion, aprobada.miembro_id)
-    assert miembro is not None and miembro.alias == "Luis"
-    assert miembro.sesion_id == mesa.sesion_id
-    assert await miembros_en_lugar(sesion, mesa.sesion_id) == 7
-
-    rechazada = await entrada.rechazar(sesion, mesa.restaurante_id, memo_id, autor)
-    assert rechazada.estado == "rechazada"
-    assert rechazada.miembro_id is None
-    assert await miembros_en_lugar(sesion, mesa.sesion_id) == 7
-    pasos = set(
-        (
-            await sesion.scalars(
-                select(MarcaCiclo.paso).where(MarcaCiclo.sesion_id == mesa.sesion_id)
-            )
-        ).all()
-    )
-    assert {"entrada_cerrada", "solicitud_aprobada", "solicitud_rechazada"} <= pasos
-
-    with pytest.raises(ErrorCarta) as repetida:
-        await entrada.aprobar(sesion, mesa.restaurante_id, memo_id, autor)
-    assert (repetida.value.http, repetida.value.codigo) == (409, "SOLICITUD_RESUELTA")
-
-
-@pytest.mark.usefixtures("sin_tope_de_entradas")
-@pytest.mark.ac("AC-33.3")
-async def test_aprobar_respeta_el_tope_y_otro_restaurante_es_404(
-    cliente: AsyncClient,
-    sesion: AsyncSession,
-    ceiba: Any,
-    fabrica_restaurante: Any,
-    fabrica_personal: Any,
-) -> None:
-    mesa = await ceiba(cliente, 11)
-    await _cerrar_entrada(sesion, mesa)
-    await _pedir(sesion, mesa, "Luis")
-    await _pedir(sesion, mesa, "Memo")
-    luis_id, memo_id = [s.id for s in await solicitudes_de(sesion, mesa.mesa_id)]
-    otro = await fabrica_restaurante()
-    ajeno = await fabrica_personal(otro)
-    otro_id, ajeno_id = otro.id, ajeno.id
-    with pytest.raises(ErrorCarta) as ajena:
-        await entrada.aprobar(sesion, otro_id, luis_id, autor_personal(ajeno_id))
-    assert ajena.value.http == 404
-
-    autor = autor_personal(mesa.personal_id)
-    await entrada.aprobar(sesion, mesa.restaurante_id, luis_id, autor)
-    with pytest.raises(ErrorCarta) as llena:
-        await entrada.aprobar(sesion, mesa.restaurante_id, memo_id, autor)
-    assert (llena.value.http, llena.value.codigo) == (409, "SESION_LLENA")
-    memo = await sesion.get(SolicitudEntrada, memo_id, populate_existing=True)
-    assert memo is not None and memo.estado == "pendiente"
-
-
-# ---------------------------------------------------------------------------
-# AC-33.4 · tope de 5 pendientes por mesa y caducidad de 10 min
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.ac("AC-33.3")
-async def test_a_los_diez_minutos_una_solicitud_vence_y_ya_no_se_aprueba(
-    cliente: AsyncClient, sesion: AsyncSession, ceiba: Any
-) -> None:
-    """Lo que queda vivo hasta T-4.26 de las solicitudes (ya no las crea `entrar`, A14): una
-    pendiente vence a su plazo, ya no se aprueba, la purga la marca vencida y la lista del
-    personal sólo trae las vigentes."""
+    """La frontera de `vence_en` (antes la probaban `aprobar` y `estado_de_solicitud`, que retiró
+    T-4.26): un microsegundo antes sigue pendiente; en `vence_en` exacto la purga la marca
+    `vencida` con `resuelta_en = vence_en`, y la de después no cambia."""
     mesa = await ceiba(cliente, 1)
-    await _cerrar_entrada(sesion, mesa)
-    ahora = datetime.now(UTC)
-    for n in range(3):
-        hora = ahora + timedelta(minutes=n)
+    t0 = datetime.now(UTC)
+    for n in range(2):
+        hora = t0 + timedelta(minutes=n)
         await _pedir(sesion, mesa, f"V{n}", creada_en=hora, vence_en=hora + timedelta(minutes=10))
-    primera_id = (await solicitudes_de(sesion, mesa.mesa_id))[0].id
-    diez = ahora + timedelta(minutes=10)
-    with pytest.raises(ErrorCarta) as vencida:
-        await entrada.aprobar(
-            sesion, mesa.restaurante_id, primera_id, autor_personal(mesa.personal_id), ahora=diez
-        )
-    assert vencida.value.codigo == "SOLICITUD_VENCIDA"
-    # La purga la marca vencida; las de la lista del personal son sólo las vigentes.
-    assert await entrada.purgar_solicitudes(sesion, ahora=diez) == (1, 0)
-    primera = await sesion.get(SolicitudEntrada, primera_id, populate_existing=True)
-    assert primera is not None and primera.estado == "vencida"
-    assert primera.resuelta_en == primera.vence_en
-    vigentes = await entrada.pendientes(sesion, mesa.restaurante_id, ahora=diez)
-    assert primera_id not in {s.id for s, _ in vigentes}
-    assert len(vigentes) == 2
+    primera, segunda = await solicitudes_de(sesion, mesa.mesa_id)
+    vence = primera.vence_en
+    assert await entrada.purgar_solicitudes(sesion, ahora=vence - timedelta(microseconds=1)) == (
+        0,
+        0,
+    )
+    assert await entrada.purgar_solicitudes(sesion, ahora=vence) == (1, 0)
+    primera, segunda = await solicitudes_de(sesion, mesa.mesa_id)
+    assert primera.estado == "vencida" and primera.resuelta_en == primera.vence_en
+    assert segunda.estado == "pendiente" and segunda.resuelta_en is None
 
 
 async def test_la_purga_borra_las_solicitudes_un_dia_despues_de_vencer(
@@ -346,7 +268,7 @@ async def test_la_purga_borra_las_solicitudes_un_dia_despues_de_vencer(
 
 
 # ---------------------------------------------------------------------------
-# AC-33.5 · reabrir la entrada
+# AC-33.1 · reabrir la entrada (AC-33.5, eliminado por T-4.22, decía «con un escaneo»)
 # ---------------------------------------------------------------------------
 
 
@@ -501,26 +423,6 @@ async def test_un_retirado_o_flotante_que_vuelve_entra_como_persona_nueva(
 
 
 # ---------------------------------------------------------------------------
-# AC-33.8 · cuántas solicitudes tiene cada mesa y quién las pidió (servicio)
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.ac("AC-33.8")
-async def test_la_lista_del_personal_tiene_mesa_y_alias(
-    cliente: AsyncClient, sesion: AsyncSession, ceiba: Any
-) -> None:
-    siete = await ceiba(cliente, 1, numero=7)
-    tres = await ceiba(cliente, 1, numero=3)
-    for mesa in (siete, tres):
-        await _cerrar_entrada(sesion, mesa)
-    await _pedir(sesion, siete, "Luis")
-    await _pedir(sesion, siete, "Memo")
-    await _pedir(sesion, tres, "Rosa")
-    lista = await entrada.pendientes(sesion, siete.restaurante_id)
-    assert [(n, s.alias) for s, n in lista] == [(7, "Luis"), (7, "Memo"), (3, "Rosa")]
-
-
-# ---------------------------------------------------------------------------
 # Carreras con conexiones reales (INV-11 extendida)
 # ---------------------------------------------------------------------------
 
@@ -550,17 +452,11 @@ class MesaReal:
             )
             return dada.token
 
-    async def pedir(self, mesa: Mesa, sesion_id: UUID, alias: str) -> SolicitudEntrada:
-        async with self.fabrica() as s:
-            return await crear_solicitud(
-                s, mesa.id, self.restaurante_id, sesion_id=sesion_id, alias=alias
-            )
-
 
 @pytest.fixture
 async def mesa_real(motor_pruebas: AsyncEngine) -> AsyncIterator[MesaReal]:
     """Restaurante con cinco mesas, una persona y un platillo, confirmados; al final se borra
-    el restaurante (arrastra sesiones, miembros, solicitudes y marcas)."""
+    el restaurante (arrastra sesiones, miembros y marcas)."""
     fabrica = async_sessionmaker(motor_pruebas, expire_on_commit=False)
     async with fabrica() as s:
         restaurante = Restaurante(nombre="Carrera entrada", slug=f"carrera-ent-{uuid4().hex[:8]}")
@@ -671,80 +567,9 @@ async def test_quien_entra_con_la_llave_de_un_comensal_mientras_se_cierra_la_ent
         assert await miembros_en_lugar(s, host.sesion.id) == 1
 
 
-@pytest.mark.ac("AC-33.3", "AC-33.7")
-async def test_aprobar_y_entrar_a_la_vez_por_el_ultimo_lugar(mesa_real: MesaReal) -> None:
-    """La aprobación y quien se une con una llave compiten por el lugar 12: uno gana, el otro ve la mesa llena
-    y, si perdió la aprobación, la solicitud sigue pendiente."""
-    mesa = mesa_real.mesas[3]
-    for _ in range(11):
-        ultimo = await mesa_real.entrar(mesa)
-    async with mesa_real.fabrica() as s:
-        await entrada.cambiar_entrada(
-            s,
-            mesa_real.restaurante_id,
-            ultimo.sesion.id,
-            True,
-            autor_personal(mesa_real.personal_id),
-        )
-    solicitud = await mesa_real.pedir(mesa, ultimo.sesion.id, "Luis")
-    async with mesa_real.fabrica() as s:
-        await entrada.cambiar_entrada(
-            s,
-            mesa_real.restaurante_id,
-            ultimo.sesion.id,
-            False,
-            autor_personal(mesa_real.personal_id),
-        )
-    llave = await mesa_real.llave(mesa)
-
-    async def aprobar() -> Any:
-        async with mesa_real.fabrica() as s:
-            try:
-                return await entrada.aprobar(
-                    s,
-                    mesa_real.restaurante_id,
-                    solicitud.id,
-                    autor_personal(mesa_real.personal_id),
-                )
-            except ErrorCarta as error:
-                return error
-
-    resultados = await asyncio.gather(aprobar(), mesa_real.entrar(mesa, llave=llave))
-    errores = [r for r in resultados if isinstance(r, ErrorCarta)]
-    assert [e.codigo for e in errores] == ["SESION_LLENA"]
-    async with mesa_real.fabrica() as s:
-        assert await miembros_en_lugar(s, ultimo.sesion.id) == 12
-        en_sesion = await s.scalar(
-            select(func.count())
-            .select_from(MiembroSesion)
-            .where(MiembroSesion.sesion_id == ultimo.sesion.id)
-        )
-        assert en_sesion == 12
-
-
 # ---------------------------------------------------------------------------
 # Ronda de revisión: topes y fronteras (C1–C4)
 # ---------------------------------------------------------------------------
-
-
-@pytest.mark.ac("AC-33.3")
-async def test_en_el_instante_del_vencimiento_la_solicitud_ya_vencio(
-    cliente: AsyncClient, sesion: AsyncSession, ceiba: Any
-) -> None:
-    mesa = await ceiba(cliente, 1)
-    await _cerrar_entrada(sesion, mesa)
-    t0 = datetime.now(UTC)
-    primera = await _pedir(sesion, mesa, "Luis", creada_en=t0, vence_en=t0 + timedelta(minutes=10))
-    vence = primera.vence_en
-    pase, restaurante_id = PaseSolicitud(primera.id, mesa.mesa_id), mesa.restaurante_id
-    # Un microsegundo antes: sigue pendiente y en la lista del personal.
-    casi = vence - timedelta(microseconds=1)
-    assert (await entrada.estado_de_solicitud(sesion, pase, ahora=casi)).estado == "pendiente"
-    vigentes = await entrada.pendientes(sesion, restaurante_id, ahora=casi)
-    assert [s.id for s, _ in vigentes] == [pase.solicitud_id]
-    # En `vence_en` exacto: vencida y fuera de la lista.
-    assert (await entrada.estado_de_solicitud(sesion, pase, ahora=vence)).estado == "vencida"
-    assert await entrada.pendientes(sesion, restaurante_id, ahora=vence) == []
 
 
 async def test_la_purga_borra_estrictamente_despues_de_veinticuatro_horas(
@@ -761,88 +586,9 @@ async def test_la_purga_borra_estrictamente_despues_de_veinticuatro_horas(
     assert await sesion.get(SolicitudEntrada, id_, populate_existing=True) is None
 
 
-@pytest.mark.ac("AC-33.3")
-async def test_aprobar_con_la_cuenta_cerrada_da_409_y_la_solicitud_sigue_pendiente(
-    cliente: AsyncClient, sesion: AsyncSession, ceiba: Any
-) -> None:
-    mesa = await ceiba(cliente, 3)
-    await _cerrar_entrada(sesion, mesa)
-    await _pedir(sesion, mesa, "Luis")
-    [s] = await solicitudes_de(sesion, mesa.mesa_id)
-    sid = s.id
-    await poner_estado_sesion(sesion, mesa.sesion_id, "cuenta_cerrada")
-    with pytest.raises(ErrorCarta) as error:
-        await entrada.aprobar(sesion, mesa.restaurante_id, sid, autor_personal(mesa.personal_id))
-    assert (error.value.http, error.value.codigo) == (409, "MESA_CERRANDO_CUENTA")
-    despues = await sesion.get(SolicitudEntrada, sid, populate_existing=True)
-    assert despues is not None and despues.estado == "pendiente" and despues.miembro_id is None
-    filas = await sesion.scalars(
-        select(MiembroSesion.id).where(MiembroSesion.sesion_id == mesa.sesion_id)
-    )
-    assert len(filas.all()) == 3
-
-
-@pytest.mark.ac("AC-33.3")
-async def test_rechazar_con_la_solicitud_de_otro_restaurante_es_404_y_no_la_toca(
-    cliente: AsyncClient,
-    sesion: AsyncSession,
-    ceiba: Any,
-    fabrica_restaurante: Any,
-    fabrica_personal: Any,
-) -> None:
-    mesa = await ceiba(cliente, 1)
-    await _cerrar_entrada(sesion, mesa)
-    await _pedir(sesion, mesa, "Luis")
-    [s] = await solicitudes_de(sesion, mesa.mesa_id)
-    sid = s.id
-    otro = await fabrica_restaurante()
-    ajeno = await fabrica_personal(otro)
-    otro_id, ajeno_id = otro.id, ajeno.id
-    with pytest.raises(ErrorCarta) as error:
-        await entrada.rechazar(sesion, otro_id, sid, autor_personal(ajeno_id))
-    assert error.value.http == 404
-    despues = await sesion.get(SolicitudEntrada, sid, populate_existing=True)
-    assert despues is not None and despues.estado == "pendiente"
-
-
 # ---------------------------------------------------------------------------
 # Ronda de revisión: candados con dos conexiones (B1, C6, C9)
 # ---------------------------------------------------------------------------
-
-
-@pytest.mark.ac("AC-33.3")
-async def test_rechazar_toma_la_solicitud_for_update_y_espera_a_quien_la_tiene(
-    mesa_real: MesaReal,
-) -> None:
-    mesa = mesa_real.mesas[0]
-    host = await mesa_real.entrar(mesa)
-    async with mesa_real.fabrica() as s:
-        await entrada.cambiar_entrada(
-            s, mesa_real.restaurante_id, host.sesion.id, True, autor_personal(mesa_real.personal_id)
-        )
-    sid = (await mesa_real.pedir(mesa, host.sesion.id, "Luis")).id
-    async with mesa_real.fabrica() as a, mesa_real.fabrica() as b:
-        await a.execute(
-            text("SELECT 1 FROM solicitud_entrada WHERE id = :i FOR UPDATE"), {"i": sid}
-        )
-        pid_b = await b.scalar(text("SELECT pg_backend_pid()"))
-        tarea = asyncio.create_task(
-            entrada.rechazar(
-                b, mesa_real.restaurante_id, sid, autor_personal(mesa_real.personal_id)
-            )
-        )
-        await _esperar_bloqueo(mesa_real.fabrica, int(pid_b or 0))
-        await a.execute(
-            text(
-                "UPDATE solicitud_entrada SET estado = 'vencida', resuelta_en = now() WHERE id = :i"
-            ),
-            {"i": sid},
-        )
-        await a.commit()
-        # Releyó la fila tras el candado (ya vencida) y no la pisó como «rechazada».
-        with pytest.raises(ErrorCarta) as error:
-            await asyncio.wait_for(tarea, 10)
-    assert error.value.codigo == "SOLICITUD_RESUELTA"
 
 
 @pytest.mark.ac("AC-34.4")

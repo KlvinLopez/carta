@@ -24,8 +24,8 @@
 **Cifras:** `VIGENCIA_CODIGO` (10 min), `MAX_PENDIENTES` (10) y `MAX_APARATOS` (20) son supuestos
 de la Spec 003 (AC-41.1, AC-41.8) que se revisan con el piloto; `SIN_USO` (3 días) es decisión
 de Calvin del 13 de diciembre de 2026 (AC-41.11). `RENOVAR_USO_TRAS` (5 min, como
-`seguridad.RENOVAR_PASE_TRAS`) y `MARGEN_ENTREGA` (10 min, como `seguridad.MARGEN_SOLICITUD`)
-son supuestos de esta tarea (04 §11).
+`seguridad.RENOVAR_PASE_TRAS`) y `MARGEN_ENTREGA` (10 min, como el margen de la cookie de la
+solicitud de entrada que retiró T-4.26) son supuestos de esta tarea (04 §11).
 
 **Límite exacto del vencimiento** (ronda de la maestra, C3): los 3 días cuentan desde el
 último **sello** `ultimo_uso_en`, que sólo se mueve si tiene más de `RENOVAR_USO_TRAS` (puede ir

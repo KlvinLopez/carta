@@ -15,7 +15,7 @@ description: Cómo correr las pruebas de carga de Carta con k6 contra staging (e
 2. **No instales nada en los servidores** (ni k6 ni herramientas en Railway o en la VM). k6 corre en la máquina de quien lanza la prueba (o en un contenedor efímero local); el servidor sólo se mide por fuera.
 3. Avisa a Calvin antes de correrla: 1,000 clientes durante 10 min pueden disparar CPU y alertas, y el límite de tasa de Cloudflare puede cortar la prueba.
 4. Lo que siembre `sembrar_carga.py` va sólo a la base de staging; no toques restaurantes reales.
-5. **Tope de entradas por red (T-4.13):** más de 6 personas nuevas por mesa desde una misma IP (o todas en el cubo `DIRECTO`, sin la cabecera del borde) pasan a solicitud y no entran. Una prueba de carga así necesita `TOPE_ENTRADAS_POR_RED` alto en staging (cota 50) o repartir las personas entre más mesas.
+5. **Tope de entradas por red (T-4.13):** más de 6 personas nuevas por mesa desde una misma IP (o todas en el cubo `DIRECTO`, sin la cabecera del borde) no entran por la ventana de la variante cómoda (`LLAVE_NECESARIA`; desde la Spec 004 las solicitudes ya no existen y con una llave nadie queda fuera por el tope). Una prueba de carga por la ventana necesita `TOPE_ENTRADAS_POR_RED` alto en staging (cota 50) o repartir las personas entre más mesas.
 
 ## Procedimiento (05 §7)
 

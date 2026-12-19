@@ -40,7 +40,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     `pendiente`.
 
     Arranca también el trabajo periódico de sesiones (`app.services.sesion`, T-3.18): cada 5 min
-    cierra las sesiones huérfanas (mesa o restaurante de baja) y purga solicitudes y aparatos;
+    cierra las sesiones huérfanas (mesa o restaurante de baja) y purga aparatos y las solicitudes
+    de entrada que quedaron de antes de T-4.22;
     ningún reloj cierra una mesa. Con N workers `SKIP LOCKED` reparte las filas.
 
     Y la escucha de avisos de la base (`app.services.avisos`, T-3.20): una conexión propia con

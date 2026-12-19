@@ -6,7 +6,6 @@ export type Tramo = Esquemas['Tramo'];
 export type HorarioRestaurante = Esquemas['HorarioRestaurante'];
 export type HorarioCambios = Esquemas['HorarioCambios'];
 export type DiaSemana = keyof Horario['dias'] & string;
-export type FueraDeHorario = HorarioRestaurante['fuera_de_horario'];
 
 /** Orden y nombre de los días (la semana empieza en lunes, como `DiaSemana` del servidor). */
 export const DIAS: readonly { clave: DiaSemana; nombre: string }[] = [
@@ -42,19 +41,6 @@ export const ZONAS: readonly { id: string; nombre: string }[] = [
   { id: 'America/Tijuana', nombre: 'Baja California (Tijuana)' },
 ];
 
-export const FUERA_DE_HORARIO: readonly { valor: FueraDeHorario; titulo: string; ayuda: string }[] = [
-  {
-    valor: 'pedir_aprobacion',
-    titulo: 'Pedir aprobación',
-    ayuda: 'Quien escanee fuera de horario ve «estamos cerrados» y tu personal recibe una solicitud.',
-  },
-  {
-    valor: 'rechazar',
-    titulo: 'Rechazar',
-    ayuda: 'Quien escanee fuera de horario sólo ve «estamos cerrados» y el menú.',
-  },
-];
-
 /** Un día en el editor: `abierto` es el interruptor; `extra` son los tramos que el editor no toca. */
 export interface DiaEditable {
   abierto: boolean;
@@ -68,7 +54,6 @@ export interface BorradorHorario {
   conHorario: boolean;
   dias: Record<DiaSemana, DiaEditable>;
   zona: string;
-  fuera: FueraDeHorario;
 }
 
 export function borradorDe(r: HorarioRestaurante): BorradorHorario {
@@ -79,7 +64,7 @@ export function borradorDe(r: HorarioRestaurante): BorradorHorario {
       ? { abierto: true, abre: primero.abre, cierra: primero.cierra, extra }
       : { abierto: false, abre: TRAMO_NUEVO.abre, cierra: TRAMO_NUEVO.cierra, extra: [] };
   }
-  return { conHorario: r.horario !== null, dias, zona: r.zona_horaria, fuera: r.fuera_de_horario };
+  return { conHorario: r.horario !== null, dias, zona: r.zona_horaria };
 }
 
 /** El `Horario` que el servidor guarda: sólo los días abiertos, en orden de semana. */
@@ -95,13 +80,15 @@ function horarioDe(b: BorradorHorario): Horario {
 const normalizado = (h: Horario | null): string =>
   JSON.stringify(h === null ? null : DIAS.flatMap(({ clave }) => (h.dias[clave]?.length ? [[clave, h.dias[clave]]] : [])));
 
-/** `PATCH` parcial: sólo lo que cambió respecto de lo que el servidor tiene (`{}` si nada). */
+/**
+ * `PATCH` parcial: sólo lo que cambió respecto de lo que el servidor tiene (`{}` si nada). Sólo horario y zona: el ajuste
+ * «fuera de horario» ya no existe (T-4.26, tarjeta A15) y el servidor lo rechaza con 422.
+ */
 export function cambiosDeHorario(original: HorarioRestaurante, b: BorradorHorario): HorarioCambios {
   const cambios: HorarioCambios = {};
   const nuevo = b.conHorario ? horarioDe(b) : null;
   if (normalizado(nuevo) !== normalizado(original.horario)) cambios.horario = nuevo;
   if (b.zona !== original.zona_horaria) cambios.zona_horaria = b.zona;
-  if (b.fuera !== original.fuera_de_horario) cambios.fuera_de_horario = b.fuera;
   return cambios;
 }
 

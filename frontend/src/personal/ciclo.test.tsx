@@ -193,6 +193,38 @@ describe('cerrar cuentas, validar pago y mesa limpia', () => {
   });
 });
 
+describe('la hoja de liberar fija su sesión y su consumo', () => {
+  // @ac AC-29.12
+  it('si la mesa pasa a una sesión nueva con la hoja abierta, la hoja se cierra y no se libera la nueva', async () => {
+    const { op, u } = await montarMesa(2, (o) => o.abrirMesa(2, [{ alias: 'Ana', orden: 'armando' }]));
+    await u.click(screen.getByRole('button', { name: 'Liberar la mesa' }));
+    await screen.findByRole('dialog');
+    // Otro mesero libera la sesión y alguien abre otra; el aviso hace que el teléfono vuelva a leer.
+    op.abrirMesa(2, [{ alias: 'Ana', orden: 'armando' }], { sesion_id: '00000000-0000-4000-8000-0f00000000ff' });
+    op.linea.avisar();
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.getByText(/Esta mesa cambió mientras la veías/)).toBeInTheDocument();
+    expect(op.cuantas('liberar')).toBe(0);
+  });
+
+  // @ac AC-29.12
+  it('si aparece consumo por pagar con la hoja abierta, el primer toque sólo lo enseña y el segundo libera con cargos', async () => {
+    const { op, u } = await montarMesa(2, (o) => o.abrirMesa(2, [{ alias: 'Ana', orden: 'armando' }]), { rol: 'capitan' });
+    const sesion = op.mesas[1]!.sesion_id;
+    await u.click(screen.getByRole('button', { name: 'Liberar la mesa' }));
+    const hoja = await screen.findByRole('dialog');
+    // La misma sesión, ahora con consumo que nadie validó.
+    op.abrirMesa(2, [{ alias: 'Ana', orden: 'lista', consumo: 14500 }]);
+    op.linea.avisar();
+    await vi.waitFor(() => expect(within(hoja).getByRole('button', { name: 'Ver cómo quedó' })).toBeInTheDocument());
+    await u.click(within(hoja).getByRole('button', { name: 'Ver cómo quedó' }));
+    expect(op.cuantas('liberar')).toBe(0);
+    await u.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Liberar con cargos' }));
+    await vi.waitFor(() => expect(op.cuantas('liberar')).toBe(1));
+    expect(op.llamadas.find((l) => l.metodo === 'liberar')?.argumentos).toEqual([idMesa(2), sesion, true]);
+  });
+});
+
 describe('la sesión que se ve y los 409', () => {
   // @ac AC-29.11
   it('SESION_NO_VIGENTE recarga la mesa y avisa sin alarma', async () => {
@@ -206,78 +238,15 @@ describe('la sesión que se ve y los 409', () => {
   });
 });
 
-describe('solicitudes de entrada y entrada cerrada', () => {
-  // @ac AC-33.8
-  it('la lista dice «2 solicitudes» por mesa y el detalle quién las pidió', async () => {
-    const { u, op } = await montar({
-      preparar: (o) => {
-        o.abrirMesa(2, CUATRO);
-        o.abrirMesa(3, [{ alias: 'Ana' }]);
-        o.crearSolicitud(2, 'Mateo', 'entrada_cerrada', false);
-        o.crearSolicitud(2, 'Dani', 'rojo', false);
-        o.crearSolicitud(3, 'Eva', 'entrada_cerrada', false);
-      },
-    });
-    expect(tarjeta(2)).toHaveTextContent('2 solicitudes');
-    expect(tarjeta(3)).toHaveTextContent('1 solicitud');
-    await u.click(tarjeta(2));
-    await screen.findByRole('heading', { name: 'Mesa 2' });
-    expect(screen.getByRole('heading', { name: '2 solicitudes' })).toBeInTheDocument();
-    expect(screen.getByText('Mateo')).toBeInTheDocument();
-    await u.click(screen.getByRole('button', { name: 'Aprobar a Mateo' }));
-    await vi.waitFor(() => expect(screen.getByLabelText('Comensal Mateo')).toBeInTheDocument());
-    await u.click(screen.getByRole('button', { name: 'Rechazar a Dani' }));
-    await vi.waitFor(() => expect(screen.queryByRole('heading', { name: /solicitud/ })).not.toBeInTheDocument());
-    expect(op.solicitudes.map((x) => x.alias)).toEqual(['Eva']);
-    // Aprobar y rechazar no llevan sesión: la solicitud ya dice de cuál es.
-    expect(op.llamadas.find((l) => l.metodo === 'aprobar')?.argumentos).toHaveLength(1);
-  });
-
-  // @ac AC-33.8
-  it('aprobar lo ya resuelto (dos teléfonos) no es un error', async () => {
-    const { op, u } = await montarMesa(2, (o) => {
-      o.abrirMesa(2, CUATRO);
-      o.crearSolicitud(2, 'Mateo', 'entrada_cerrada', false);
-    });
-    op.fallarSiguiente('aprobar', new ErrorApi(409, 'SOLICITUD_RESUELTA', 'Esta solicitud ya se resolvió.'));
-    await u.click(screen.getByRole('button', { name: 'Aprobar a Mateo' }));
-    expect(await screen.findByRole('status')).toHaveTextContent('Ya estaba hecho');
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-  });
-
+describe('la entrada cerrada', () => {
   // @ac AC-39.3
   it('el capitán cierra y abre la entrada; el mesero no ve la opción', async () => {
     const { u, op } = await montarMesa(2, (o) => o.abrirMesa(2, CUATRO), { rol: 'capitan' });
     await u.click(screen.getByRole('button', { name: 'Cerrar la entrada' }));
     expect(await screen.findByRole('button', { name: 'Abrir la entrada' })).toBeInTheDocument();
-    expect(screen.getByText(/La entrada está cerrada/)).toBeInTheDocument();
+    // Con la entrada cerrada sólo la llave del personal mete a alguien (Spec 004, lectura 8): nadie «pide permiso».
+    expect(screen.getByText('La entrada está cerrada: sólo entra quien reciba la llave del personal.')).toBeInTheDocument();
     expect(op.llamadas.find((l) => l.metodo === 'cambiarEntrada')?.argumentos).toEqual([idMesa(2), op.mesas[1]!.sesion_id, true]);
-  });
-});
-
-describe('aviso de la mesa por limpiar', () => {
-  // @ac AC-29.13
-  it('sale una sola vez, arriba, como llamada, con alerta sonora, y «mesa limpia» lo quita', async () => {
-    const { op, alerta, u } = await montar({
-      preparar: (o) => {
-        o.abrirMesa(2, [{ alias: 'Ana', cuenta: 'pagada', consumo: 48000 }]);
-        o.ultimaAccion(2, 3);
-      },
-    });
-    op.avisarMesaPorLimpiar(2);
-    const texto = 'Mesa 2: alguien quiere sentarse. Márcala limpia';
-    expect(await screen.findByText(texto)).toBeInTheDocument();
-    expect(screen.getAllByText(texto)).toHaveLength(1);
-    expect(alerta.sonar).toHaveBeenCalledTimes(1);
-    expect(screen.getByLabelText('Llamadas')).toContainElement(screen.getByText(texto));
-    await u.click(screen.getByRole('button', { name: 'Ir a la mesa 2 para marcarla limpia' }));
-    await screen.findByRole('heading', { name: 'Mesa 2' });
-    // En el detalle también una sola vez, con el acceso directo a «mesa limpia».
-    expect(screen.getAllByText(texto)).toHaveLength(1);
-    await u.click(screen.getAllByRole('button', { name: 'Mesa limpia' })[0]!);
-    await u.click(await screen.findByRole('button', { name: 'Sí, está limpia' }));
-    await vi.waitFor(() => expect(screen.queryByText(texto)).not.toBeInTheDocument());
-    expect(op.mesas[1]!.aviso_por_limpiar).toBeNull();
   });
 });
 
@@ -451,16 +420,13 @@ describe('respuestas lentas, doble toque y acciones a la vez', () => {
     expect(screen.getByLabelText('Comanda 1')).toBeInTheDocument();
   });
 
-  // @ac AC-33.8
-  it('dos toques en «Rechazar» mandan una sola petición', async () => {
-    const { op } = await montarMesa(2, (o) => {
-      o.abrirMesa(2, CUATRO);
-      o.crearSolicitud(2, 'Mateo', 'entrada_cerrada', false);
-    });
+  // @ac AC-12.6
+  it('dos toques en «Mandar la ronda» mandan una sola petición', async () => {
+    const { op } = await montarMesa(2, (o) => o.abrirMesa(2, CUATRO));
     // Las relecturas del detalle quedan retenidas: la pantalla no cambia mientras la respuesta vuela.
     const soltarLectura = op.retener('mesa');
-    const soltar = op.retener('rechazar');
-    const boton = screen.getByRole('button', { name: 'Rechazar a Mateo' });
+    const soltar = op.retener('mandarRonda');
+    const boton = screen.getByRole('button', { name: 'Mandar la ronda' });
     // Tres toques dentro de un solo `act`: React no repinta entre ellos, así que el botón aún no está deshabilitado y sólo
     // la guarda de la ref (`enVuelo`) evita las peticiones de más.
     act(() => {
@@ -468,13 +434,13 @@ describe('respuestas lentas, doble toque y acciones a la vez', () => {
       boton.click();
       boton.click();
     });
-    await vi.waitFor(() => expect(op.cuantas('rechazar')).toBe(1));
+    await vi.waitFor(() => expect(op.cuantas('mandarRonda')).toBe(1));
     expect(boton).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Aprobar a Mateo' })).toBeDisabled();
     soltar();
     soltarLectura();
-    await vi.waitFor(() => expect(screen.queryByRole('button', { name: 'Rechazar a Mateo' })).not.toBeInTheDocument());
-    expect(op.cuantas('rechazar')).toBe(1);
+    await vi.waitFor(() => expect(screen.queryByRole('button', { name: 'Mandar la ronda' })).not.toBeInTheDocument());
+    expect(op.cuantas('mandarRonda')).toBe(1);
+    expect(op.comandas).toHaveLength(1);
   });
 
   // @ac AC-30.7
@@ -483,20 +449,20 @@ describe('respuestas lentas, doble toque y acciones a la vez', () => {
       2,
       (o) => {
         o.abrirMesa(2, CUATRO);
-        o.crearSolicitud(2, 'Mateo', 'entrada_cerrada', false);
+        o.ultimaAccion(2, 31);
       },
       { rol: 'capitan' },
     );
     const soltarLectura = op.retener('mesa');
-    const soltarAprobar = op.retener('aprobar');
+    const soltarTodoBien = op.retener('todoBien');
     const soltarEntrada = op.retener('cambiarEntrada');
-    await u.click(screen.getByRole('button', { name: 'Aprobar a Mateo' }));
+    await u.click(screen.getByRole('button', { name: 'Todo bien con la mesa' }));
     await u.click(screen.getByRole('button', { name: 'Cerrar la entrada' }));
-    expect(screen.getByRole('button', { name: 'Aprobar a Mateo' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Todo bien con la mesa' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Cerrar la entrada' })).toBeDisabled();
-    soltarAprobar();
-    // La primera terminó (su respuesta se pinta: Mateo ya es comensal); la segunda sigue marcada como en vuelo.
-    await vi.waitFor(() => expect(screen.queryByRole('button', { name: 'Aprobar a Mateo' })).not.toBeInTheDocument());
+    soltarTodoBien();
+    // La primera terminó (su respuesta se pinta: el recordatorio se va); la segunda sigue marcada como en vuelo.
+    await vi.waitFor(() => expect(screen.queryByRole('button', { name: 'Todo bien con la mesa' })).not.toBeInTheDocument());
     expect(screen.getByRole('button', { name: 'Cerrar la entrada' })).toBeDisabled();
     soltarEntrada();
     soltarLectura();
@@ -525,30 +491,40 @@ describe('textos de la lista y el detalle', () => {
     await montarMesa(2, (o) => o.abrirMesa(2, CUATRO));
     expect(screen.getByRole('heading', { name: 'Comensales · 2 de 3 listos' })).toBeInTheDocument();
   });
+});
 
-  // @ac AC-29.13
-  it('con el aviso de la mesa por limpiar y la mesa aún sin pagar no se ofrece «Mesa limpia»', async () => {
-    await montarMesa(2, (o) => {
-      o.abrirMesa(2, [{ alias: 'Ana', consumo: 14500 }]);
-      o.avisarMesaPorLimpiar(2, false);
-    });
-    expect(await screen.findByText('Mesa 2: alguien quiere sentarse. Márcala limpia')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Mesa limpia' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Atender' })).toBeInTheDocument();
-  });
-
-  // @ac AC-33.8
-  it('sin resolver_solicitud no hay «Aprobar» ni «Rechazar»', async () => {
-    await montarMesa(
-      2,
-      (o) => {
-        o.abrirMesa(2, CUATRO);
-        o.crearSolicitud(2, 'Mateo', 'entrada_cerrada', false);
+describe('nada que llegue de fuera de la mesa le llega al personal (Spec 004, A14)', () => {
+  // @ac AC-42.12
+  it('con la entrada cerrada y la mesa en rojo no hay solicitudes ni «Aprobar», aunque el permiso siga llegando y un servidor viejo las mande', async () => {
+    const { op, u } = await montar({
+      rol: 'capitan',
+      preparar: (o) => {
+        o.abrirMesa(2, CUATRO, { entrada_cerrada: true });
+        o.ultimaAccion(2, 60);
+        // Un servidor de antes de T-4.26 todavía mandaría solicitudes: el teléfono ya no las lee.
+        const mesas = o.servicio.mesas;
+        o.servicio.mesas = async (...a) => {
+          const r = await mesas(...a);
+          return r.sinCambios ? r : { ...r, datos: { ...r.datos, mesas: r.datos.mesas.map((m) => ({ ...m, solicitudes_pendientes: 2 })) } };
+        };
+        const mesa = o.servicio.mesa;
+        o.servicio.mesa = async (...a) => ({
+          ...(await mesa(...a)),
+          solicitudes: [{ id: 'q1', mesa_id: idMesa(2), mesa_numero: 2, alias: 'Mateo', motivo: 'entrada_cerrada', creada_en: new Date().toISOString(), vence_en: new Date().toISOString() }],
+        }) as never;
       },
-      { permisos: ['marcar_agotado'] },
-    );
-    expect(screen.getByText('Mateo')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^Aprobar/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^Rechazar/ })).not.toBeInTheDocument();
+    });
+    const leida = await op.servicio.mesas(null);
+    expect(leida.sinCambios ? [] : leida.datos.yo.permisos).toContain('resolver_solicitud');
+    expect(tarjeta(2)).not.toHaveTextContent(/solicitud/);
+    await u.click(tarjeta(2));
+    await screen.findByRole('heading', { name: 'Mesa 2' });
+    expect(screen.getByText('La entrada está cerrada: sólo entra quien reciba la llave del personal.')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Solicitudes de entrada')).not.toBeInTheDocument();
+    expect(screen.queryByText(/solicitud|quiere entrar|Mateo|alguien quiere sentarse/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^(Aprobar|Rechazar)/ })).not.toBeInTheDocument();
+    // El servicio ya no tiene a quién mandar una aprobación.
+    expect(op.servicio).not.toHaveProperty('aprobar');
+    expect(op.servicio).not.toHaveProperty('rechazar');
   });
 });

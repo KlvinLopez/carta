@@ -220,8 +220,9 @@ async def crear_solicitud(
     **valores: Any,
 ) -> SolicitudEntrada:
     """Una solicitud de entrada pendiente de 10 min, insertada directo (T-4.22): desde la Spec 004
-    `entrar` ya no las crea (A14), pero aprobarlas, rechazarlas, listarlas y cerrarlas sigue
-    hasta que T-4.26 las retire (AC-33.3, AC-33.8, AC-33.10, AC-33.11)."""
+    `entrar` ya no las crea (A14) y desde T-4.26 nadie las muestra ni las resuelve. Sirve para
+    las filas que quedaron de antes: la purga de 24 h (03 §7) y comprobar que el piso, el
+    detalle y la versión ya no las ven."""
     ahora = datetime.now(UTC)
     datos: dict[str, Any] = {
         "restaurante_id": restaurante_id,

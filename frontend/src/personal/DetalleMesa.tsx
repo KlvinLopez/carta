@@ -9,7 +9,7 @@ import { Confirmar } from './Confirmar';
 import { HojaLlave, mismaLlave, type LlaveEnPantalla } from './HojaLlave';
 import estilos from './Personal.module.css';
 import { useRutasPiso } from './rutasPiso';
-import type { ComandaOp, LlamadaOp, LlaveDada, MesaDetalleOp, MiembroOp, Permiso, ServicioPiso, SolicitudOp } from './servicio';
+import type { ComandaOp, LlamadaOp, LlaveDada, MesaDetalleOp, MiembroOp, Permiso, ServicioPiso } from './servicio';
 import { TarjetaComensal, nombreDe } from './TarjetaComensal';
 import { clasificarFallo, dinero, pesos } from './textos';
 import type { Piso } from './usePiso';
@@ -27,9 +27,9 @@ type Vista = { fase: 'cargando' } | { fase: 'lista'; detalle: MesaDetalleOp } | 
 type Hoja =
   | { tipo: 'validar'; miembroId: string; /** El total que se mostró al tocar: si cambia, se pide tocar de nuevo. */ visto: number }
   | { tipo: 'cerrar_todas' }
-  /** `sesionId` es la sesión que se vio al abrir la hoja; `solicitudId`, la tarjeta de la que salió (ofrecer cerrar, AC-33.10). */
-  | { tipo: 'limpia'; sesionId: string; solicitudId?: string }
-  | { tipo: 'liberar'; sesionId: string; /** Si había consumo por pagar al abrirla: si cambia con la hoja abierta, el primer toque sólo lo enseña. */ conCargos: boolean; solicitudId?: string }
+  /** `sesionId` es la sesión que se vio al abrir la hoja: la que se manda, nunca la vigente. */
+  | { tipo: 'limpia'; sesionId: string }
+  | { tipo: 'liberar'; sesionId: string; /** Si había consumo por pagar al abrirla: si cambia con la hoja abierta, el primer toque sólo lo enseña. */ conCargos: boolean }
   /**
    * «Dar entrada» a una mesa que antes pide cerrar la sesión (AC-42.18): `sesionId` es la sesión que se vio al tocar y la que
    * se manda, nunca la vigente. `por` dice qué se ve primero: «Mesa limpia» (pagada), «Reabrir» o «Liberar» (cuenta
@@ -53,15 +53,8 @@ const hayRojoDeDos = (mesa: MesaDetalleOp['mesa'], cerrarPrimeroMin: number | nu
 /** ¿Hay consumo por pagar que nadie validó? (lo que hace que liberar sea «con cargos») */
 const conCargosDe = (d: MesaDetalleOp) => d.miembros.some((x) => x.cuenta.estado !== 'retirado' && x.cuenta.estado !== 'pagada' && x.cuenta.consumo_centavos > 0);
 
-/** AC-33.10: ofrecer cerrar la sesión anterior sólo para una solicitud de motivo `rojo` y mientras la mesa siga en rojo. */
-const ofreceCerrar = (motivo: string, enRojo: boolean) => motivo === 'rojo' && enRojo;
-
-/** Una hoja que salió de la tarjeta de una solicitud sólo vale mientras esa solicitud siga ahí y se siga ofreciendo cerrar. */
-const sigueOfreciendo = (solicitudId: string | undefined, d: MesaDetalleOp, enRojo: boolean) =>
-  solicitudId === undefined || d.solicitudes.some((x) => x.id === solicitudId && ofreceCerrar(x.motivo, enRojo));
-
 /** ¿Sigue teniendo sentido la hoja con la mesa tal como está ahora? Si no, se cierra con el aviso de «la mesa cambió». */
-function hojaVigente(h: Hoja, d: MesaDetalleOp, enRojo: boolean, enRojoDeDos: boolean): boolean {
+function hojaVigente(h: Hoja, d: MesaDetalleOp, enRojoDeDos: boolean): boolean {
   const m = (id: string) => d.miembros.find((x) => x.id === id);
   switch (h.tipo) {
     case 'validar':
@@ -69,9 +62,9 @@ function hojaVigente(h: Hoja, d: MesaDetalleOp, enRojo: boolean, enRojoDeDos: bo
     case 'cerrar_todas':
       return d.mesa.estado === 'abierta';
     case 'limpia':
-      return d.mesa.sesion_id === h.sesionId && d.mesa.estado === 'pagada' && sigueOfreciendo(h.solicitudId, d, enRojo);
+      return d.mesa.sesion_id === h.sesionId && d.mesa.estado === 'pagada';
     case 'liberar':
-      return d.mesa.sesion_id === h.sesionId && sigueOfreciendo(h.solicitudId, d, enRojo);
+      return d.mesa.sesion_id === h.sesionId;
     case 'cerrar_primero':
       return d.mesa.sesion_id === h.sesionId && (h.por === 'rojo' ? d.mesa.estado === 'abierta' && enRojoDeDos : d.mesa.estado === h.por);
     case 'regresar':
@@ -88,18 +81,9 @@ function hojaVigente(h: Hoja, d: MesaDetalleOp, enRojo: boolean, enRojoDeDos: bo
   }
 }
 
-/** El motivo de una solicitud en palabras de mesero; un motivo que no conocemos no lleva texto. */
-const MOTIVOS_SOLICITUD: Record<string, string> = {
-  entrada_cerrada: 'la entrada está cerrada',
-  rojo: 'la mesa lleva mucho sin movimiento',
-  fuera_de_horario: 'fuera de horario',
-  muchas_entradas: 'muchas entradas desde la misma red',
-};
-const textoMotivo = (motivo: string): string => Object.hasOwn(MOTIVOS_SOLICITUD, motivo) ? MOTIVOS_SOLICITUD[motivo]! : '';
-
 const ETIQUETA_COMANDA = { abierta: 'Nueva', atendida: 'En cocina', servida: 'Servida', cancelada: 'Cancelada' } as const;
 
-/** `/staff/:slug/mesa/:mesaId` (y `/admin/pedidos/mesa/:mesaId` para el dueño, T-3.7): el ciclo de la mesa, sus cuentas, las solicitudes y las correcciones. */
+/** `/staff/:slug/mesa/:mesaId` (y `/admin/pedidos/mesa/:mesaId` para el dueño, T-3.7): el ciclo de la mesa, sus cuentas, la llave y las correcciones. */
 export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
   const { mesaId = '' } = useParams<{ mesaId: string }>();
   const rutas = useRutasPiso();
@@ -236,9 +220,8 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
 
   // La hoja abierta se cierra con el aviso de «la mesa cambió» si lo que confirmaba ya no existe o ya no aplica.
   const detalleVigente = vista.fase === 'lista' ? vista.detalle : null;
-  const enRojoVigente = detalleVigente !== null && piso.mesas ? estatusDe(detalleVigente.mesa, piso.mesas.ajustes, ahora)?.color === 'rojo' : false;
   const enRojoDeDosVigente = detalleVigente !== null && piso.mesas ? hayRojoDeDos(detalleVigente.mesa, piso.mesas.ajustes.cerrar_primero_min, ahora) : false;
-  const hojaSigue = hoja !== null && detalleVigente !== null && hojaVigente(hoja, detalleVigente, enRojoVigente, enRojoDeDosVigente);
+  const hojaSigue = hoja !== null && detalleVigente !== null && hojaVigente(hoja, detalleVigente, enRojoDeDosVigente);
   useEffect(() => {
     if (hoja !== null && detalleVigente !== null && !hojaSigue) {
       setHoja(null);
@@ -362,21 +345,16 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
           {aviso}
         </p>
       )}
+      {/* Una llamada es siempre de la mesa (AC-12.3): nada que llegue de fuera de ella avisa al personal (AC-42.12). */}
       {pendientes.map((l) => (
         <Tarjeta key={l.id} className={estilos.llamada}>
           <div>
-            <strong>{l.motivo === 'mesa_por_limpiar' ? `Mesa ${mesa.numero}: alguien quiere sentarse. Márcala limpia` : 'La mesa llama'}</strong>
+            <strong>La mesa llama</strong>
             <span>{textoMinutos(minutosDesde(l.creada_en, ahora))}</span>
           </div>
-          {l.motivo === 'mesa_por_limpiar' && sesion && puede('mesa_limpia') && mesa.estado === 'pagada' ? (
-            <Boton compacto cargando={haciendo.has('limpia')} onClick={() => setHoja({ tipo: 'limpia', sesionId: sesion })}>
-              Mesa limpia
-            </Boton>
-          ) : (
-            <Boton compacto cargando={haciendo.has(l.id)} onClick={() => void ejecutar(l.id, () => servicio.atenderLlamada(l.id))}>
-              Atender
-            </Boton>
-          )}
+          <Boton compacto cargando={haciendo.has(l.id)} onClick={() => void ejecutar(l.id, () => servicio.atenderLlamada(l.id))}>
+            Atender
+          </Boton>
         </Tarjeta>
       ))}
       {sesion && recordatorio && (
@@ -386,32 +364,6 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
             Todo bien con la mesa
           </Boton>
         </Tarjeta>
-      )}
-      {detalle.solicitudes.length > 0 && (
-        <section className={estilos.seccion} aria-label="Solicitudes de entrada">
-          <h3>
-            {detalle.solicitudes.length === 1 ? '1 solicitud' : `${detalle.solicitudes.length} solicitudes`}
-          </h3>
-          {detalle.solicitudes.map((x) => {
-            const cerrar: 'limpia' | 'liberar' | null =
-              !sesion || !ofreceCerrar(x.motivo, estatus?.color === 'rojo') ? null : mesa.estado === 'pagada' ? (puede('mesa_limpia') ? 'limpia' : null) : !hayCargosSinPagar || puede('liberar_con_cargos') ? 'liberar' : null;
-            return (
-              <TarjetaSolicitud
-                key={x.id}
-                solicitud={x}
-                cerrar={cerrar}
-                puedeResolver={puede('resolver_solicitud')}
-                haciendo={haciendo}
-                cerrando={hoja?.tipo === 'limpia' || hoja?.tipo === 'liberar' ? hoja.solicitudId === x.id : false}
-                servicio={servicio}
-                ejecutar={ejecutar}
-                alCerrar={() =>
-                  setHoja(cerrar === 'limpia' ? { tipo: 'limpia', sesionId: sesion!, solicitudId: x.id } : { tipo: 'liberar', sesionId: sesion!, conCargos: hayCargosSinPagar, solicitudId: x.id })
-                }
-              />
-            );
-          })}
-        </section>
       )}
       {mesa.marcada && (
         <Tarjeta className={`${estilos.llamada} ${estilos.marca}`} aria-label="Mesa marcada">
@@ -484,7 +436,7 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
           )}
         </div>
       )}
-      {mesa.entrada_cerrada && <p className={estilos.estado}>La entrada está cerrada: quien escanee pedirá permiso.</p>}
+      {mesa.entrada_cerrada && <p className={estilos.estado}>La entrada está cerrada: sólo entra quien reciba la llave del personal.</p>}
       {detalle.miembros.length > 0 && (
         <section className={estilos.seccion} aria-label="Comensales">
           <h3>
@@ -542,72 +494,6 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
         />
       )}
     </section>
-  );
-}
-
-interface PropsTarjetaSolicitud {
-  solicitud: SolicitudOp;
-  /** Qué se ofrece primero (AC-33.10): cerrar la sesión anterior, o nada. */
-  cerrar: 'limpia' | 'liberar' | null;
-  puedeResolver: boolean;
-  haciendo: ReadonlySet<string>;
-  /** La hoja de confirmar el cierre, abierta desde esta tarjeta. */
-  cerrando: boolean;
-  servicio: ServicioPiso;
-  ejecutar: (clave: string, hacer: () => Promise<MesaDetalleOp>, permiso?: Permiso) => Promise<void>;
-  alCerrar: () => void;
-}
-
-/** La tarjeta de una solicitud de entrada: quién, por qué y, en rojo, cerrar la sesión anterior antes de aprobar. */
-function TarjetaSolicitud({ solicitud: x, cerrar, puedeResolver, haciendo, cerrando, servicio, ejecutar, alCerrar }: PropsTarjetaSolicitud) {
-  // Los botones cambian de lugar cuando la mesa cruza el umbral del rojo: el toque que venía en camino no cuenta.
-  const enfriando = useEnfriamientoTrasCambio(cerrar);
-  const motivo = textoMotivo(x.motivo);
-  // Cerrar y aprobar no van a la vez: si «Aprobar» gana el candado, la persona entra a la sesión vieja y la liberación la cierra después.
-  const cerrandoAhora = haciendo.has('liberar') || haciendo.has('limpia') || cerrando;
-  const resolviendo = haciendo.has(x.id);
-  return (
-    <Tarjeta className={estilos.llamada}>
-      <div>
-        <strong>{x.alias}</strong>
-        <span>quiere entrar a la mesa{motivo ? ` · ${motivo}` : ''}</span>
-      </div>
-      {puedeResolver && (
-        <div className={estilos.barra}>
-          {cerrar && (
-            <Boton compacto cargando={haciendo.has(cerrar)} disabled={resolviendo} onClick={alCerrar}>
-              {cerrar === 'limpia' ? 'Mesa limpia' : 'Liberar'}
-            </Boton>
-          )}
-          <Boton
-            compacto
-            variante={cerrar ? 'secundario' : 'primario'}
-            cargando={resolviendo}
-            disabled={cerrandoAhora}
-            aria-label={`Aprobar a ${x.alias}`}
-            onClick={() => {
-              if (enfriando()) return;
-              void ejecutar(x.id, () => servicio.aprobar(x.id), 'resolver_solicitud');
-            }}
-          >
-            Aprobar
-          </Boton>
-          <Boton
-            compacto
-            variante="secundario"
-            cargando={resolviendo}
-            disabled={cerrandoAhora}
-            aria-label={`Rechazar a ${x.alias}`}
-            onClick={() => {
-              if (enfriando()) return;
-              void ejecutar(x.id, () => servicio.rechazar(x.id), 'resolver_solicitud');
-            }}
-          >
-            Rechazar
-          </Boton>
-        </div>
-      )}
-    </Tarjeta>
   );
 }
 
@@ -677,7 +563,7 @@ function Hojas({ hoja, alCerrar, detalle, puede, quedanPidiendo, hayFlotante, se
           abierta
           onCerrar={alCerrar}
           titulo={`Mesa ${mesa.numero} limpia`}
-          descripcion="Termina la sesión y deja pasar a quien esté esperando."
+          descripcion="Termina la sesión y deja la mesa libre para la siguiente."
           etiqueta="Sí, está limpia"
           onConfirmar={() => alHacerEn(hoja.sesionId, 'limpia', (s) => servicio.mesaLimpia(mesa.id, s), 'mesa_limpia')}
         />

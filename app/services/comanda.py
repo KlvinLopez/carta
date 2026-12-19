@@ -76,7 +76,6 @@ from app.db.models import (
     PersonalRestaurante,
     Platillo,
     SesionGrupal,
-    SolicitudEntrada,
     Usuario,
 )
 from app.db.models import Restaurante as RestauranteFila
@@ -94,7 +93,6 @@ from app.schemas.restaurante import LARGO_MAXIMO_SLUG, PATRON_SLUG
 from app.services import aparatos, avisos, ciclo, entrada, menu, personal
 from app.services import permisos as permisos_rol
 from app.services import sesion as servicio_sesion
-from app.services.llamadas import MOTIVO_ATENCION, MOTIVO_MESA_POR_LIMPIAR
 
 _SLUG = re.compile(PATRON_SLUG)
 log = logging.getLogger("carta.comanda")
@@ -634,7 +632,6 @@ async def _mesas(
     avisos_pagado: Counter[UUID] = Counter()
     listos: Counter[UUID] = Counter()
     llamadas: Counter[UUID] = Counter()
-    por_limpiar: dict[UUID, dict[str, Any]] = {}
     ultima: dict[UUID, dict[str, Any]] = {}
     sin_confirmar: set[UUID] = set()
     estados_orden = await estados_de_orden(sesion, ids_sesion)
@@ -668,22 +665,18 @@ async def _mesas(
         ).all():
             if miembro in en_lugar:
                 listos[sid] += 1
-        for lid, sid, motivo, creada_en in (
+        for sid, cuantas in (
             await sesion.execute(
-                select(
-                    LlamadaMesero.id,
-                    LlamadaMesero.sesion_id,
-                    LlamadaMesero.motivo,
-                    LlamadaMesero.creada_en,
+                select(LlamadaMesero.sesion_id, func.count())
+                .where(
+                    LlamadaMesero.sesion_id.in_(ids_sesion),
+                    LlamadaMesero.atendida_en.is_(None),
+                    servicio_sesion.llamada_de_un_comensal(),
                 )
-                .where(LlamadaMesero.sesion_id.in_(ids_sesion), LlamadaMesero.atendida_en.is_(None))
-                .order_by(LlamadaMesero.creada_en, LlamadaMesero.id)
+                .group_by(LlamadaMesero.sesion_id)
             )
         ).all():
-            llamadas[sid] += 1
-            # El aviso de la mesa por limpiar (AC-29.13, T-3.25): el más antiguo sin atender.
-            if motivo == MOTIVO_MESA_POR_LIMPIAR and sid not in por_limpiar:
-                por_limpiar[sid] = {"llamada_id": str(lid), "creada_en": _iso(creada_en)}
+            llamadas[sid] = cuantas
         ultimas = (
             select(Comanda.sesion_id, func.max(Comanda.secuencia).label("secuencia"))
             .where(Comanda.sesion_id.in_(ids_sesion))
@@ -716,20 +709,6 @@ async def _mesas(
     # La última acción de cada mesa (T-3.12): la pone el servidor, avisa y entra en la huella;
     # los minutos, el color y el recordatorio los calcula el teléfono (AC-30.6, AC-40.9).
     acciones = await servicio_sesion.ultimas_acciones(sesion, ids_sesion)
-    solicitudes: Counter[UUID] = Counter()
-    for mid, cuantas in (
-        await sesion.execute(
-            select(SolicitudEntrada.mesa_id, func.count())
-            .where(
-                SolicitudEntrada.restaurante_id == restaurante_id,
-                SolicitudEntrada.mesa_id.in_(ids_mesa),
-                SolicitudEntrada.estado == "pendiente",
-                SolicitudEntrada.vence_en > func.now(),
-            )
-            .group_by(SolicitudEntrada.mesa_id)
-        )
-    ).all():
-        solicitudes[mid] = cuantas
     llaves_en_curso = await _llaves_en_curso(sesion, restaurante_id, ids_mesa, por_mesa)
     marcas = await _marcas_de_mesa(sesion, mesas)
     # Comensales de los que alguien dijo «No lo conozco» y siguen en la mesa (AC-42.16).
@@ -755,12 +734,10 @@ async def _mesas(
                 "comensales": comensales[g.id] if g else 0,
                 "listos": listos[g.id] if g else 0,
                 "entrada_cerrada": bool(g.entrada_cerrada) if g else False,
-                "solicitudes_pendientes": solicitudes[m.id],
                 "avisos_pagado": avisos_pagado[g.id] if g else 0,
                 "llamadas_pendientes": llamadas[g.id] if g else 0,
                 "ultima_comanda": ultima.get(g.id) if g else None,
                 "platillos_sin_confirmar": g.id in sin_confirmar if g else False,
-                "aviso_por_limpiar": por_limpiar.get(g.id) if g else None,
                 "llave_en_curso": llaves_en_curso.get(m.id),
                 "marcada": marcas.get(m.id),
                 "dudas": dudas[g.id] if g else 0,
@@ -982,21 +959,11 @@ async def _lo_que_cambia_el_piso(sesion: AsyncSession, restaurante_id: UUID) -> 
             .where(
                 LlamadaMesero.restaurante_id == restaurante_id,
                 LlamadaMesero.atendida_en.is_(None),
+                servicio_sesion.llamada_de_un_comensal(),
                 SesionGrupal.estado.in_(ESTADOS_VIVOS),
                 Mesa.activa.is_(True),
             )
             .order_by(LlamadaMesero.id)
-        )
-    ).all()
-    solicitudes = (
-        await sesion.scalars(
-            select(SolicitudEntrada.id)
-            .where(
-                SolicitudEntrada.restaurante_id == restaurante_id,
-                SolicitudEntrada.estado == "pendiente",
-                SolicitudEntrada.vence_en > func.now(),
-            )
-            .order_by(SolicitudEntrada.id)
         )
     ).all()
     pagos = (
@@ -1027,7 +994,6 @@ async def _lo_que_cambia_el_piso(sesion: AsyncSession, restaurante_id: UUID) -> 
         "comandas": [[str(cid), _valor(estado)] for cid, estado in pendientes],
         "items": [[str(i), e, c, n] for i, e, c, n in items],
         "llamadas": [str(x) for x in llamadas],
-        "solicitudes": [str(x) for x in solicitudes],
         "pagos": [str(x) for x in pagos],
         "dudas": sorted([str(d.sobre_miembro_id), str(d.por_miembro_id)] for d in dudas),
     }
@@ -1319,6 +1285,7 @@ async def comandas_pendientes(
             .where(
                 LlamadaMesero.restaurante_id == restaurante_id,
                 LlamadaMesero.atendida_en.is_(None),
+                servicio_sesion.llamada_de_un_comensal(),
                 SesionGrupal.estado.in_(ESTADOS_VIVOS),
                 Mesa.activa.is_(True),
             )
@@ -1493,6 +1460,7 @@ async def atender_llamada(
             .where(
                 LlamadaMesero.id == llamada_id,
                 LlamadaMesero.restaurante_id == restaurante_id,
+                servicio_sesion.llamada_de_un_comensal(),
                 Mesa.activa.is_(True),
             )
         )
@@ -1534,7 +1502,7 @@ async def detalle_de_mesa(
     sesion: AsyncSession, restaurante_id: UUID, mesa_id: UUID
 ) -> MesaDetalleOp:
     """`GET /op/mesas/{mesa_id}`: la mesa, sus comensales con su cuenta, sus comandas y
-    llamadas, sus solicitudes pendientes y el historial del ciclo. 404 si la mesa es de otro
+    llamadas y el historial del ciclo. 404 si la mesa es de otro
     restaurante o está de baja. Sin sesión viva, las listas vienen vacías."""
     mesas, vivas, estados_orden = await _mesas(sesion, restaurante_id, mesa_id=mesa_id)
     if not mesas:
@@ -1593,42 +1561,21 @@ async def detalle_de_mesa(
             (
                 await sesion.scalars(
                     select(LlamadaMesero)
-                    .where(LlamadaMesero.sesion_id == grupal.id)
+                    .where(
+                        LlamadaMesero.sesion_id == grupal.id,
+                        servicio_sesion.llamada_de_un_comensal(),
+                    )
                     .order_by(LlamadaMesero.creada_en, LlamadaMesero.id)
                 )
             ).all(),
         )
         historial = await ciclo.historial(sesion, grupal.id, restaurante_id=restaurante_id)
-    solicitudes = (
-        await sesion.scalars(
-            select(SolicitudEntrada)
-            .where(
-                SolicitudEntrada.restaurante_id == restaurante_id,
-                SolicitudEntrada.mesa_id == mesa_id,
-                SolicitudEntrada.estado == "pendiente",
-                SolicitudEntrada.vence_en > func.now(),
-            )
-            .order_by(SolicitudEntrada.creada_en, SolicitudEntrada.id)
-        )
-    ).all()
     return MesaDetalleOp.model_validate(
         {
             "mesa": MesaOp.model_validate(mesas[0]),
             "miembros": [MiembroOp.model_validate(m) for m in miembros],
             "comandas": comandas,
             "llamadas": llamadas,
-            "solicitudes": [
-                {
-                    "id": s.id,
-                    "mesa_id": s.mesa_id,
-                    "mesa_numero": mesas[0]["numero"],
-                    "alias": s.alias,
-                    "motivo": s.motivo,
-                    "creada_en": s.creada_en,
-                    "vence_en": s.vence_en,
-                }
-                for s in solicitudes
-            ],
             "historial": historial,
         }
     )
@@ -1776,9 +1723,9 @@ async def resumen_del_turno(sesion: AsyncSession, restaurante_id: UUID) -> Resum
         .where(
             LlamadaMesero.restaurante_id == restaurante_id,
             LlamadaMesero.creada_en >= desde,
-            # Las llamadas de los comensales: el aviso de la mesa por limpiar (T-3.25) ya se ve
-            # en el piso y no es una llamada de nadie.
-            LlamadaMesero.motivo == MOTIVO_ATENCION,
+            # Las llamadas de los comensales: el aviso de la mesa por limpiar (T-3.25, retirado por
+            # T-4.26) no era una llamada de nadie.
+            servicio_sesion.llamada_de_un_comensal(),
         )
     )
     media = fila[3]

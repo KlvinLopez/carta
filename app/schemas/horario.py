@@ -4,7 +4,10 @@ La estructura guarda una **lista de tramos por día** y una versión (costura de
 la v1 edita un tramo por día; «rechazar esta noche» y fechas especiales son de la v1.1 y sólo
 añaden campos). Un tramo que cierra antes de abrir cierra en la madrugada del día siguiente
 (AC-38.5): «18:00 a 02:00». Sin horario (`null`, en la base `{}`) se admite siempre (AC-38.4).
-La evaluación al escanear es de T-3.10 y el editor del panel de T-3.19.
+La evaluación al escanear es de T-3.10 y el editor del panel de T-3.19. Desde la Spec 004 fuera de
+horario escanear no mete a nadie y la llave del personal vale (AC-42.26); el ajuste «fuera de
+horario» (pedir aprobación o rechazar, AC-38.2) ya no decidía nada y T-4.26 lo retiró de la API
+(la columna `restaurante.fuera_de_horario` se queda: migraciones sólo de expansión).
 """
 
 from __future__ import annotations
@@ -18,7 +21,6 @@ from pydantic import AfterValidator, ConfigDict, Field, model_validator
 from app.schemas.comun import Entrada, Esquema
 
 DiaSemana = Literal["lun", "mar", "mie", "jue", "vie", "sab", "dom"]
-FueraDeHorario = Literal["pedir_aprobacion", "rechazar"]
 HoraDelDia = Annotated[
     str,
     Field(pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$", examples=["18:00"], description="`HH:MM`"),
@@ -109,9 +111,6 @@ class HorarioRestaurante(Esquema):
 
     horario: Horario | None = Field(description="`null` = sin horario: se admite siempre.")
     zona_horaria: str = Field(examples=["America/Mexico_City"])
-    fuera_de_horario: FueraDeHorario = Field(
-        description="Al escanear fuera del horario: dejar una solicitud (por defecto) o rechazar."
-    )
 
 
 class HorarioCambios(Entrada):
@@ -119,12 +118,11 @@ class HorarioCambios(Entrada):
 
     horario: HorarioEntrada | None = None
     zona_horaria: ZonaHoraria | None = None
-    fuera_de_horario: FueraDeHorario | None = None
 
     @model_validator(mode="after")
     def _sin_nulos_en_obligatorios(self) -> HorarioCambios:
-        """`horario: null` borra el horario (sin horario, AC-38.4); la zona y el ajuste no
-        tienen valor «vacío». Un horario activo necesita al menos un día con un tramo: sin
+        """`horario: null` borra el horario (sin horario, AC-38.4); la zona no tiene valor
+        «vacío». Un horario activo necesita al menos un día con un tramo: sin
         ninguno el QR quedaría cerrado para siempre (cerrar a propósito es la entrada cerrada,
         US-33), así que se rechaza al **escribir**; leer lo que haya en la base no cambia."""
         if self.horario is not None and not any(self.horario.dias.values()):
@@ -132,7 +130,6 @@ class HorarioCambios(Entrada):
                 "Un horario necesita al menos un día con un tramo; para admitir siempre, "
                 "quita el horario."
             )
-        for campo in ("zona_horaria", "fuera_de_horario"):
-            if campo in self.model_fields_set and getattr(self, campo) is None:
-                raise ValueError(f"{campo} no puede ser nulo")
+        if "zona_horaria" in self.model_fields_set and self.zona_horaria is None:
+            raise ValueError("zona_horaria no puede ser nulo")
         return self

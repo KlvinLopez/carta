@@ -25,9 +25,9 @@ export const MOTIVO_FIN: Record<string, string> = {
 export const pesos = (centavos: number) => dinero(centavos / 100);
 
 /** Doble toque o dos teléfonos a la vez: ya está hecho, se recarga la mesa y no se asusta a nadie. */
-const YA_HECHO = new Set(['SIN_ORDENES_CONFIRMADAS', 'SOLICITUD_RESUELTA', 'COMENSAL_FUERA_DE_LA_MESA']);
+const YA_HECHO = new Set(['SIN_ORDENES_CONFIRMADAS', 'COMENSAL_FUERA_DE_LA_MESA']);
 
-/** Los 409 de `ciclo.py`, `correcciones.py` y `entrada.py` que explican por qué no se pudo: su mensaje se muestra tal cual. */
+/** Los 409 de `ciclo.py`, `correcciones.py` y `llaves.py` que explican por qué no se pudo: su mensaje se muestra tal cual. */
 const CON_MENSAJE_DEL_SERVIDOR = new Set([
   'COCINA_YA_EMPEZO',
   'ITEM_SIN_COMANDA',
@@ -42,9 +42,6 @@ const CON_MENSAJE_DEL_SERVIDOR = new Set([
   'MESA_CON_PENDIENTES',
   'PENDIENTES_SIN_CONFIRMAR',
   'MESA_PAGADA',
-  'MESA_CERRANDO_CUENTA',
-  'SESION_LLENA',
-  'SOLICITUD_VENCIDA',
   // «Dar entrada» con la cuenta cerrada o pagada (AC-42.18): el servidor dice qué cerrar primero.
   'CERRAR_PRIMERO',
 ]);

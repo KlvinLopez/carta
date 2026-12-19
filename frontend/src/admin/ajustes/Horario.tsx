@@ -12,7 +12,6 @@ import {
   cierraDeMadrugada,
   DIAS,
   erroresDeHorario,
-  FUERA_DE_HORARIO,
   sinDiaAbierto,
   ZONAS,
   type BorradorHorario,
@@ -22,10 +21,10 @@ import type { ServicioAjustes } from './servicio';
 import type { Restaurante } from '../armazon/RestauranteActivo';
 
 /**
- * Horario del restaurante (US-38, T-3.19): un tramo por día con interruptor y horas, la zona horaria y qué
- * hacer con quien escanea fuera de horario. Guarda con un `PATCH` parcial que sólo manda lo que cambió; si el
- * servidor no aplica nada, el borrador se queda como estaba para reintentar. El cambio aplica en el siguiente
- * escaneo (AC-38.7): no hay nada que «publicar».
+ * Horario del restaurante (US-38, T-3.19): un tramo por día con interruptor y horas, y la zona horaria. Guarda con un
+ * `PATCH` parcial que sólo manda lo que cambió; si el servidor no aplica nada, el borrador se queda como estaba para
+ * reintentar. El cambio aplica en el siguiente escaneo (AC-38.7): no hay nada que «publicar». Fuera de horario
+ * escanear no mete a nadie y la llave del personal sí vale (AC-42.26): ya no hay un ajuste que elegir (T-4.26).
  */
 export function EditorHorario({
   servicio,
@@ -81,7 +80,6 @@ export function EditorHorario({
       // Nada se aplicó (el servidor cambia todo o nada): el borrador queda para reintentar.
       setErrorEnvio(
         errorDeCampo(error, 'zona_horaria') ??
-          errorDeCampo(error, 'fuera_de_horario') ??
           errorDeCampo(error, 'horario') ??
           mensajeDe(error, 'No pudimos guardar el horario. Inténtalo de nuevo.'),
       );
@@ -96,8 +94,8 @@ export function EditorHorario({
         Horario
       </h2>
       <p className={c.ayuda}>
-        Cuando abres, tus mesas admiten a quien escanee. Fuera de horario, las mesas que ya están abiertas no se tocan.
-        El cambio aplica en el siguiente escaneo.
+        Fuera de horario, quien escanee ve «estamos cerrados» y el menú; tu personal sigue dando la entrada con la llave.
+        Las mesas que ya están abiertas no se tocan. El cambio aplica en el siguiente escaneo.
       </p>
 
       <Interruptor
@@ -205,25 +203,6 @@ export function EditorHorario({
           </div>
         </>
       )}
-
-      <fieldset className={h.opciones} disabled={enviando}>
-        <legend className={h.etiquetaCampo}>Si escanean fuera de horario</legend>
-        {FUERA_DE_HORARIO.map((o) => (
-          <label key={o.valor} className={h.opcion}>
-            <input
-              type="radio"
-              name="fuera-de-horario"
-              value={o.valor}
-              checked={b.fuera === o.valor}
-              onChange={() => editar((p) => ({ ...p, fuera: o.valor }))}
-            />
-            <span>
-              <span className={h.tituloOpcion}>{o.titulo}</span>
-              <span className={c.ayuda}>{o.ayuda}</span>
-            </span>
-          </label>
-        ))}
-      </fieldset>
 
       {errorEnvio && (
         <p className={c.error} role="alert">

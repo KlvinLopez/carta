@@ -12,9 +12,20 @@ describe('qué hacer con el fallo de una acción', () => {
     },
   );
 
-  it.each(['SIN_ORDENES_CONFIRMADAS', 'SOLICITUD_RESUELTA', 'COMENSAL_FUERA_DE_LA_MESA'])('409 %s es «ya estaba hecho»', (codigo) => {
+  it.each(['SIN_ORDENES_CONFIRMADAS', 'COMENSAL_FUERA_DE_LA_MESA'])('409 %s es «ya estaba hecho»', (codigo) => {
     expect(clasificarFallo(new ErrorApi(409, codigo, 'x')).tipo).toBe('ya_hecho');
   });
+
+  // T-4.26 (Spec 004, A14): sin solicitudes de entrada, ninguna acción del personal produce ya estos códigos. Si uno
+  // llegara (un servidor viejo durante un despliegue), es un 409 cualquiera: el texto propio, nunca el del servidor.
+  it.each(['SOLICITUD_VENCIDA', 'SOLICITUD_RESUELTA', 'SOLICITUD_NO_ENCONTRADA', 'MESA_CERRANDO_CUENTA', 'SESION_LLENA'])(
+    '409 %s ya no tiene trato propio',
+    (codigo) => {
+      const f = clasificarFallo(new ErrorApi(409, codigo, 'Mensaje del servidor.'));
+      expect(f.tipo).toBe('error');
+      expect(f.texto).toBe('Esto cambió mientras lo veías. Ya lo actualizamos: revísalo e inténtalo otra vez.');
+    },
+  );
 
   it('SESION_NO_VIGENTE y 404 recargan; lo demás dice un texto propio, sin el técnico', () => {
     expect(clasificarFallo(new ErrorApi(409, 'SESION_NO_VIGENTE', 'x')).tipo).toBe('recargar');

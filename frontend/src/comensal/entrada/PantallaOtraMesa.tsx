@@ -46,7 +46,7 @@ export function PantallaOtraMesa({ restaurante, detalles, onCambiarse, onSeguir 
   const donde = numero != null ? `la mesa ${numero}` : 'otra mesa';
   const de = detalles?.restauranteNombre ?? restaurante;
   const puedeCambiarse = detalles?.puedeCambiarse === true;
-  // Sin cookie de invitado (sólo el pase de una solicitud) `salir` y llamar darían 401: sólo «Seguir», que canjea el pase.
+  // Si el servidor dice que desde aquí no se puede llamar a esa mesa (`puede_llamar` falso), sólo queda «Seguir».
   const puedeLlamar = !puedeCambiarse && detalles?.puedeLlamar !== false;
   const [cambiando, setCambiando] = useState(false);
   const [llamando, setLlamando] = useState(false);

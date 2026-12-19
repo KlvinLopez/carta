@@ -146,7 +146,7 @@ describe('ya estás en otra mesa (AC-34.1, T-4.16)', () => {
   });
 
   // @ac AC-34.1
-  it('con sólo el pase de una solicitud (puede_cambiarse y puede_llamar falsos) queda sólo «Seguir en la mesa 7»', async () => {
+  it('si el servidor dice que no puede cambiarse ni llamar (puede_cambiarse y puede_llamar falsos), queda sólo «Seguir en la mesa 7»', async () => {
     await desdeOtraMesa(otraMesa({ puede_cambiarse: false, puede_llamar: false }));
     expect(screen.getByRole('button', { name: 'Seguir en la mesa 7' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Cambiarme a esta mesa' })).toBeNull();
@@ -247,7 +247,7 @@ describe('ya estás en otra mesa (AC-34.1, T-4.16)', () => {
   it('si la pantalla se reutiliza con otros detalles tras un cambio «ok», sus guardas quedan sueltas (nivel componente)', async () => {
     const irAMesa = vi.fn();
     const detalles = (extra: Partial<DetallesRechazo>): DetallesRechazo => ({
-      restauranteNombre: 'La Ceiba', restauranteSlug: 'la-ceiba', mesaNumero: 7, motivo: null, esperaVenceEn: null, preguntarCadaS: null,
+      restauranteNombre: 'La Ceiba', restauranteSlug: 'la-ceiba', mesaNumero: 7,
       puedeCambiarse: true, puedeLlamar: true, ...extra,
     });
     const onCambiarse = vi.fn(async () => ({ ok: true as const }));

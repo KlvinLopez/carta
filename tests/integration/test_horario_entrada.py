@@ -17,7 +17,6 @@ from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errores import ErrorCarta
-from app.core.seguridad import COOKIE_SOLICITUD
 from app.db.models import Restaurante
 from app.services import entrada, orden
 from tests.entrada_pruebas import escanear, solicitudes_de, valor_de
@@ -138,9 +137,9 @@ async def test_fuera_de_horario_escanear_no_mete_a_nadie_y_la_llave_si(
     sesion: AsyncSession, ceiba: dict[str, Any], ajuste: str
 ) -> None:
     """AC-38.2 en su sentido nuevo (Spec 004, A14 y A15): a las 02:10 Luis escanea la mesa 3 y
-    sin llave no entra ni deja solicitud, con cualquier ajuste «fuera de horario» (ya no decide
-    nada; sale del panel con T-4.26); el `slug` sigue para enseñar el menú. Con la llave del
-    personal, sí entra."""
+    sin llave no entra ni deja solicitud, diga lo que diga la columna del ajuste «fuera de
+    horario» (ya no decide nada y T-4.26 lo retiró de la API y del panel: la columna se queda);
+    el `slug` sigue para enseñar el menú. Con la llave del personal, sí entra."""
     await _ajuste(sesion, ceiba["id"], fuera_de_horario=ajuste)
     dos_diez = en_cdmx(5, "02:10")
     with pytest.raises(ErrorCarta) as sin_llave:
@@ -202,7 +201,7 @@ async def test_por_http_fuera_de_horario_ve_estamos_cerrados_y_el_menu(
     assert respuesta.status_code == 409
     error = respuesta.json()["error"]
     assert error["codigo"] == "LLAVE_NECESARIA"
-    assert valor_de(respuesta, COOKIE_SOLICITUD) is None
+    assert valor_de(respuesta, "carta_solicitud") is None  # la cookie que retiró T-4.26
     assert await solicitudes_de(sesion, ceiba["tres_id"]) == []
     menu = await cliente.get(f"{P}/menu/{error['detalles']['restaurante']['slug']}")
     assert menu.status_code == 200

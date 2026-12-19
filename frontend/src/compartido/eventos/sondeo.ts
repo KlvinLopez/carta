@@ -1,9 +1,10 @@
 /**
- * Sondeo de una pantalla que **no tiene línea de avisos** (T-3.15): la espera de la solicitud de entrada, cuyo
- * dueño todavía no es miembro y por eso no puede abrir `GET /p/sesion/eventos` (ADR-018, punto 10). Vive junto a
- * `canal.ts` porque es la misma regla: nada con la página oculta.
+ * Sondeo de una pantalla que **no tiene línea de avisos**: hoy, la espera del aparato del personal que el dueño todavía
+ * no autoriza (`personal/AparatoNoAutorizado.tsx`, AC-41.2), que sin credencial no puede abrir `GET /op/eventos`
+ * (ADR-018, punto 10). Vive junto a `canal.ts` porque es la misma regla: nada con la página oculta (AC-40.6).
  *
- * - Pregunta cada `cada` ms (5 s en la solicitud), esperando a que termine la lectura anterior: nunca dos a la vez.
+ * - Pregunta cada `cada` ms (5 s por omisión), esperando a que termine la lectura anterior: nunca dos a la vez. Con
+ *   `primeraLecturaTrasCada` la primera también espera `cada` (quien lo arranca acaba de preguntar).
  * - Con la página oculta (`visibilitychange`, `pagehide`, `freeze`) cancela la lectura en vuelo y no deja
  *   temporizador. Al volver a verse, o al volver la red (`online`, `pageshow`, `resume`), lee enseguida; una guarda
  *   de 1 s frena las ráfagas de esos eventos.
@@ -14,7 +15,7 @@
  */
 import type { Lectura } from './canal';
 
-export const SONDEO_SOLICITUD_MS = 5000;
+export const SONDEO_CADA_MS = 5000;
 export const SONDEO_RETROCESO_MAX_MS = 30_000;
 export const SONDEO_GUARDA_MS = 1000;
 /** Lo máximo que se respeta de un `Retry-After`: el mismo tope de `aErrorApi`. */
@@ -33,7 +34,7 @@ export interface Sondeo {
   detener(): void;
 }
 
-export function iniciarSondeo({ leer, cada = SONDEO_SOLICITUD_MS, primeraLecturaTrasCada = false, documento = document, ventana = window }: OpcionesSondeo): Sondeo {
+export function iniciarSondeo({ leer, cada = SONDEO_CADA_MS, primeraLecturaTrasCada = false, documento = document, ventana = window }: OpcionesSondeo): Sondeo {
   let parado = false;
   let temporizador: ReturnType<typeof setTimeout> | null = null;
   let control: AbortController | null = null;

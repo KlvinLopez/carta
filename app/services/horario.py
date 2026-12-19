@@ -1,7 +1,8 @@
 """Configuración del horario del restaurante (US-38, T-3.19). Sin FastAPI.
 
 Traduce el cuerpo parcial de `RestauranteCambios.horario` a las columnas de `restaurante`
-(`horarios`, `zona_horaria`, `fuera_de_horario`). La evaluación al escanear es de
+(`horarios` y `zona_horaria`; el ajuste `fuera_de_horario` lo retiró T-4.26 y su columna ya no
+se escribe). La evaluación al escanear es de
 `app.services.entrada.en_horario`, que lee el restaurante de la base en cada escaneo: lo que
 se guarda aquí aplica en el siguiente (AC-38.7), sin caché de por medio.
 """
@@ -26,7 +27,6 @@ def columnas_del_horario(cambios: dict[str, Any]) -> dict[str, Any]:
         else:
             dias = {dia: tramos for dia, tramos in horario["dias"].items() if tramos}
             columnas["horarios"] = {"version": VERSION_HORARIO, **horario, "dias": dias}
-    for campo in ("zona_horaria", "fuera_de_horario"):
-        if campo in cambios:
-            columnas[campo] = cambios[campo]
+    if "zona_horaria" in cambios:
+        columnas["zona_horaria"] = cambios["zona_horaria"]
     return columnas

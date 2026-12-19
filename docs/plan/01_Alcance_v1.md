@@ -57,16 +57,16 @@ El capitán **no tiene pantallas propias** (C01–C08 del prototipo): es la mism
 - Estado tras confirmar: *enviada al mesero* → *en preparación* → *servida*.
 - Llamar al mesero (1 por minuto).
 - Pedir en rondas; cerrar su cuenta, ver su desglose con la propina que eligió (por defecto en sus ajustes, guardada en el teléfono) y avisar «ya pagué»; el personal valida (US-29, US-37).
-- Entrada cerrada o fuera de horario: deja una solicitud; «ya estás en la mesa N» si ya está en otra (US-33, US-34, US-38). *Desde la [Spec 004](../specs/004-la-llave-de-la-mesa/spec.md) (18 de diciembre de 2026):* escanear enseña el menú y deja armar la orden en el teléfono; a la mesa se une con la llave que enseña el mesero («Dar entrada») o un compañero («Agregar a alguien»); la mesa ve «Entró <alias>» con «No lo conozco» (US-42). Ya no hay solicitudes: la entrada cerrada, las 2 h en rojo, el tope por red y el horario piden la llave, y fuera de horario la llave vale (tarjetas A14 y A15).
+- «Ya estás en la mesa N» si ya está en otra (US-34). *Desde la [Spec 004](../specs/004-la-llave-de-la-mesa/spec.md) (18 de diciembre de 2026):* escanear enseña el menú y deja armar la orden en el teléfono; a la mesa se une con la llave que enseña el mesero («Dar entrada») o un compañero («Agregar a alguien»); la mesa ve «Entró <alias>» con «No lo conozco» (US-42). Ya no hay solicitudes (T-4.26 retiró lo que quedaba de ellas): la entrada cerrada, las 2 h en rojo, el tope por red y el horario piden la llave, y fuera de horario la llave vale (tarjetas A14 y A15).
 - Los cambios de la mesa llegan solos, sin recargar (US-40, ADR-018).
 - Funciona sin instalar nada, en teléfono y tablet, con pantallas de error (mesa inválida, sin conexión) en el lenguaje de la marca.
 
 ### 3.3 Personal
-- Lista de mesas con estado (libre · armando · lista · atendida · cuenta cerrada · pagada), entrada cerrada, solicitudes pendientes, estatus de actividad (verde, amarillo, rojo) y tiempo desde la comanda.
+- Lista de mesas con estado (libre · armando · lista · atendida · cuenta cerrada · pagada), entrada cerrada, estatus de actividad (verde, amarillo, rojo) y tiempo desde la comanda.
 - Detalle de mesa: comanda por comensal, botones *atender* y *servida*.
 - Llamadas con alerta sonora y visual.
 - Marcar un platillo agotado desde una búsqueda rápida (vuelve a disponible desde ahí mismo).
-- Ciclo de la mesa: cerrar cuentas, validar pagos (con consumo, propina declarada y total a cobrar), mesa limpia, reabrir antes de «pagada»; correcciones (quitar a un comensal, cancelar lo que la cocina no empezó, pasar una cuenta, cuenta flotante); aprobar solicitudes de entrada (US-29, US-31, US-33).
+- Ciclo de la mesa: cerrar cuentas, validar pagos (con consumo, propina declarada y total a cobrar), mesa limpia, reabrir antes de «pagada»; correcciones (quitar a un comensal, cancelar lo que la cocina no empezó, pasar una cuenta, cuenta flotante); cerrar la entrada y «Dar entrada» con la llave (US-29, US-31, US-33, US-42).
 - Teléfono y tablet compartida (US-39).
 - Indicador "sin conexión" y reintento automático.
 - Capitán: resumen del turno (mesas atendidas, comandas, tiempo medio de atención).
@@ -163,7 +163,7 @@ Se agregan:
 #### US-28 — Ver el estado de las mesas
 > Como mesero, quiero ver de un vistazo qué mesas están armando, cuáles ya están listas y hace cuánto.
 
-- **AC-28.1** — EL sistema DEBERÁ listar las mesas del restaurante con estado `libre`, `armando`, `lista` (comanda abierta), `atendida`, `cuenta cerrada` o `pagada`, si tienen la entrada cerrada, sus solicitudes pendientes y su estatus de actividad, y el tiempo desde la última comanda abierta (Spec 001: AC-29.x, AC-30.6, AC-33.8).
+- **AC-28.1** — EL sistema DEBERÁ listar las mesas del restaurante con estado `libre`, `armando`, `lista` (comanda abierta), `atendida`, `cuenta cerrada` o `pagada`, si tienen la entrada cerrada, sus solicitudes pendientes y su estatus de actividad, y el tiempo desde la última comanda abierta (Spec 001: AC-29.x, AC-30.6, AC-33.8). *Enmienda del 19 de diciembre de 2026 (T-4.26; Spec 004, tarjeta A14):* ya no hay solicitudes pendientes que listar (AC-33.8 ELIMINADO).
 - **AC-28.2** — CUANDO el personal marque «mesa limpia» sobre una mesa pagada, o alguien con permiso la libere (AC-29.9, AC-29.12), EL sistema DEBERÁ cerrar su sesión; los comensales que sigan conectados verán "la mesa se cerró" y podrán volver a escanear.
 - **AC-28.3** — MIENTRAS la vista esté abierta, EL sistema DEBERÁ reflejar cada cambio en ≤ 5 s sin intervención del usuario (por aviso, ADR-018; en el modo degradado, preguntando cada 5 s) y no mantener la línea ni preguntar cuando la pantalla no esté visible.
 
@@ -176,12 +176,12 @@ El texto EARS vigente, con sus escenarios, está en [`docs/specs/001-ciclo-de-la
 | US-29 — Ciclo de la mesa y candado | AC-29.1, AC-29.2, AC-29.3, AC-29.4, AC-29.5, AC-29.6, AC-29.7, AC-29.8, AC-29.9, AC-29.10, AC-29.11, AC-29.12, AC-29.13, AC-29.14, AC-29.15 | Abrir cuando se une la primera persona (Spec 004), rondas, cuenta cerrada por comensal y de la mesa, candado, desglose, «ya pagué», validar pagos, mesa limpia, reabrir antes de «pagada», liberar con cargos sólo con permiso. **AC-29.13 a AC-29.15 ELIMINADOS** por la Spec 004 (T-4.22): escanear una mesa pagada ya no avisa ni espera |
 | US-30 — Pase y estatus | AC-30.1, AC-30.2, AC-30.3, AC-30.4, AC-30.5, AC-30.6, AC-30.7, AC-30.8, AC-30.9 | Sin vigencia fija de la mesa, ningún reloj cierra, pase que caduca tras 24 h sin usarse, estatus verde/amarillo/rojo, recordatorio de 30 min, aprobación tras 2 h en rojo |
 | US-31 — El personal corrige la mesa | AC-31.1, AC-31.2, AC-31.3, AC-31.5, AC-31.7, AC-31.8, AC-31.9, AC-31.10 | Quitar a un comensal, cerrar su cuenta por él, cancelar lo que la cocina no empezó, pasar una cuenta, cuenta flotante, alias repetidos, otro restaurante → 404 |
-| US-33 — La entrada de la mesa | AC-33.1, AC-33.2, AC-33.3, AC-33.4, AC-33.5, AC-33.6, AC-33.7, AC-33.8, AC-33.9, AC-33.10, AC-33.11 | Cerrar y abrir la entrada, aprobar o rechazar las solicitudes que queden hasta T-4.26, regenerar sin cerrar, mesa llena, solicitudes que terminan al cerrar la sesión. **AC-33.2, AC-33.4 y AC-33.5 ELIMINADOS** por la Spec 004 (T-4.22): con la entrada cerrada se pide la llave |
+| US-33 — La entrada de la mesa | AC-33.1, AC-33.2, AC-33.3, AC-33.4, AC-33.5, AC-33.6, AC-33.7, AC-33.8, AC-33.9, AC-33.10, AC-33.11 | Cerrar y abrir la entrada (cerrada, sólo la llave del personal mete a alguien), regenerar sin cerrar, mesa llena, tope por red de la variante cómoda. **AC-33.2, AC-33.4 y AC-33.5 ELIMINADOS** por la Spec 004 (T-4.22) y **AC-33.3, AC-33.8, AC-33.10 y AC-33.11** (las solicitudes de entrada) por T-4.26: con la entrada cerrada se pide la llave |
 | US-34 — Una mesa a la vez | AC-34.1, AC-34.2, AC-34.3, AC-34.4, AC-34.5 | «Ya estás en la mesa N de <restaurante>», también entre restaurantes; salir de la mesa sin cargos |
 | US-35 — Tiempos de la mesa | AC-35.1, AC-35.2, AC-35.3, AC-35.4, AC-35.5 | Marcas de tiempo sin sobrescribir y sin datos personales |
 | US-36 — Permisos del personal | AC-36.3, AC-36.4, AC-36.6, AC-36.7 | Tabla fija en un solo punto del servidor; el dueño opera desde su panel |
 | US-37 — Propina | AC-37.1, AC-37.2, AC-37.3, AC-37.4, AC-37.5, AC-37.6, AC-37.7, AC-37.8, AC-37.9, AC-37.10, AC-37.11 | Propina por defecto en el teléfono, declarada al cerrar la cuenta, total a cobrar, anotada a quien valida |
-| US-38 — Horario | AC-38.1, AC-38.2, AC-38.3, AC-38.4, AC-38.5, AC-38.6, AC-38.7 | Horario y zona horaria; fuera de horario escanear enseña el menú y la llave vale (Spec 004). **AC-38.3 ELIMINADO** por la Spec 004 (T-4.22) |
+| US-38 — Horario | AC-38.1, AC-38.2, AC-38.3, AC-38.4, AC-38.5, AC-38.6, AC-38.7 | Horario y zona horaria; fuera de horario escanear enseña el menú y la llave vale (Spec 004). **AC-38.3 ELIMINADO** por la Spec 004 (T-4.22); el ajuste «fuera de horario» de AC-38.2 y AC-38.7 lo retiró T-4.26 |
 | US-39 — Pantallas | AC-39.1, AC-39.2, AC-39.3, AC-39.4 | Teléfono y tablet; computadora para el dueño; cambiar de persona en una tablet |
 
 #### US-42 — La llave de la mesa (Spec 004)

@@ -151,7 +151,7 @@ describe('la hora del servidor (cabecera Date) para el semáforo', () => {
   });
 });
 
-describe('las 16 acciones sobre la mesa: método, URL y cuerpo exactos', () => {
+describe('las 14 acciones sobre la mesa: método, URL y cuerpo exactos', () => {
   const S = '00000000-0000-4000-8000-0000000f0002';
   const M = idMesa(2);
   const X = '00000000-0000-4000-8000-000000110001';
@@ -165,8 +165,6 @@ describe('las 16 acciones sobre la mesa: método, URL y cuerpo exactos', () => {
     ['mandarRonda', (s) => s.mandarRonda(M, S), `/mesas/${M}/mandar-ronda`, { sesion_id: S }],
     ['cerrar la entrada', (s) => s.cambiarEntrada(M, S, true), `/mesas/${M}/entrada`, { sesion_id: S, cerrada: true }],
     ['abrir la entrada', (s) => s.cambiarEntrada(M, S, false), `/mesas/${M}/entrada`, { sesion_id: S, cerrada: false }],
-    ['aprobar (sin cuerpo)', (s) => s.aprobar(X), `/solicitudes/${X}/aprobar`, undefined],
-    ['rechazar (sin cuerpo)', (s) => s.rechazar(X), `/solicitudes/${X}/rechazar`, undefined],
     ['cerrarCuenta', (s) => s.cerrarCuenta(X, S), `/miembros/${X}/cuenta/cerrar`, { sesion_id: S }],
     ['reabrirCuenta', (s) => s.reabrirCuenta(X, S), `/miembros/${X}/cuenta/reabrir`, { sesion_id: S }],
     ['validarPago', (s) => s.validarPago(X, S), `/miembros/${X}/pago/validar`, { sesion_id: S }],
@@ -188,10 +186,25 @@ describe('las 16 acciones sobre la mesa: método, URL y cuerpo exactos', () => {
     expect(init.body === undefined ? undefined : JSON.parse(String(init.body))).toEqual(cuerpo);
     expect((init.headers as Record<string, string>).Authorization).toBeUndefined();
   });
+
+  // T-4.26 (Spec 004, A14): aprobar y rechazar solicitudes de entrada salieron con sus rutas; nada las sustituye.
+  it('el cliente tiene exactamente estos métodos: ninguno sobre solicitudes', () => {
+    const metodos = Object.keys(crearServicioOp((async () => json({})) as unknown as typeof fetch)).sort();
+    expect(metodos).toEqual(
+      [
+        'personal', 'entrar', 'salir', 'mesas', 'comandas', 'mesa', 'atenderComanda', 'servirComanda', 'atenderLlamada', 'platillos',
+        'marcarDisponible', 'resumen', 'pedirCodigoAparato', 'consultarCodigoAparato', 'abrirLinea', 'darEntrada',
+        // Las 14 acciones de arriba.
+        'cerrarCuentasMesa', 'mesaLimpia', 'reabrirMesa', 'liberar', 'todoBien', 'mandarRonda', 'cambiarEntrada',
+        'cerrarCuenta', 'reabrirCuenta', 'validarPago', 'quitar', 'perdioSuLugar', 'pasarCuenta', 'cancelarItem',
+      ].sort(),
+    );
+    expect(metodos.filter((m) => /solicitud|aprobar|rechazar/i.test(m))).toEqual([]);
+  });
 });
 
 describe('cada respuesta de las acciones del mock cumple MesaDetalleOp', () => {
-  it('las 16 acciones, en un orden que el ciclo admite', async () => {
+  it('las 14 acciones, en un orden que el ciclo admite', async () => {
     const op = crearServicioOpSimulado({ rol: 'capitan' });
     const ids = op.abrirMesa(2, [
       { alias: 'Ana', orden: 'lista', consumo: 14500 },
@@ -201,8 +214,6 @@ describe('cada respuesta de las acciones del mock cumple MesaDetalleOp', () => {
       { alias: 'Eva', consumo: 14500 },
     ]);
     op.crearComanda(2);
-    op.crearSolicitud(2, 'Mateo', 'entrada_cerrada', false);
-    op.crearSolicitud(2, 'Lola', 'entrada_cerrada', false);
     const sesion = op.mesas[1]!.sesion_id!;
     const s = op.servicio;
     const ok = (nombre: string, valor: unknown) => {
@@ -211,8 +222,6 @@ describe('cada respuesta de las acciones del mock cumple MesaDetalleOp', () => {
     };
     ok('todoBien', await s.todoBien(idMesa(2), sesion));
     ok('cambiarEntrada', await s.cambiarEntrada(idMesa(2), sesion, true));
-    ok('aprobar', await s.aprobar(op.solicitudes[0]!.id));
-    ok('rechazar', await s.rechazar(op.solicitudes[0]!.id));
     ok('cancelarItem', await s.cancelarItem(op.comandas[0]!.por_comensal[0]!.items[0]!.item_id, sesion));
     ok('mandarRonda', await s.mandarRonda(idMesa(2), sesion));
     ok('quitar', await s.quitar(ids[3]!.id, sesion));

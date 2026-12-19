@@ -42,7 +42,7 @@ Fuente: CLAUDE.md («Qué es Carta v1» y «Arquitectura en 10 líneas»); [ADR-
 
 | Dato | Tabla / lugar | Para qué | Cuánto tiempo | Fuente en el repositorio |
 |---|---|---|---|---|
-| **Alias** (texto libre que escribe el comensal; por defecto «Comensal N»; pasa por una lista de bloqueo de palabras) | `miembro_sesion.alias`; `solicitud_entrada.alias` | Que los de la mesa se distingan y que el personal sepa a quién atiende | Sesión y orden: 24 meses ([03 §7](../plan/03_Datos_v1.md)). Solicitud de entrada: 24 h tras vencer | `app/db/models.py` (`MiembroSesion`, `SolicitudEntrada`); `app/services/sesion.py` (`alias_permitido`) |
+| **Alias** (texto libre que escribe el comensal; por defecto «Comensal N»; pasa por una lista de bloqueo de palabras) | `miembro_sesion.alias`; `solicitud_entrada.alias` (sólo las filas de antes de T-4.22: desde la Spec 004 ya no se piden solicitudes de entrada) | Que los de la mesa se distingan y que el personal sepa a quién atiende | Sesión y orden: 24 meses ([03 §7](../plan/03_Datos_v1.md)). Solicitud de entrada: 24 h tras vencer | `app/db/models.py` (`MiembroSesion`, `SolicitudEntrada`); `app/services/sesion.py` (`alias_permitido`) |
 | **Color de avatar** | `miembro_sesion.color_avatar` | Pintar la avatar | Igual que la sesión | `app/db/models.py` |
 | **Lo que pide** (platillo, cantidad, precio congelado, estado) | `orden_personal`, `item_orden`, `comanda`, `comanda_orden`, `reparto_cargo`, `movimiento_cargo` | Que el mesero reciba la comanda y se arme la cuenta | 24 meses desde el `fin` de la sesión o, sin `fin`, desde su última acción ([03 §7](../plan/03_Datos_v1.md), ADR-020 punto 3) | `app/db/models.py`; 03 §2.4 |
 | **Nota para la cocina** (texto libre, ≤ 140 caracteres) | `item_orden.notas` | Indicaciones de preparación | Igual que la orden | `app/db/models.py` (`ck_item_orden_notas`) |
@@ -67,8 +67,6 @@ Todas las pone `app/core/seguridad.py` con `Secure` y `HttpOnly`, y son del prop
 | Cookie | La recibe | Duración (`max_age`) | `Path` | `SameSite` | Para qué |
 |---|---|---|---|---|---|
 | `carta_invitado` | Comensal | 24 h sin usarse + 5 min de margen del pase, más 7 días para que `entrar` lea un pase caducado (`CONSERVAR_PASE_CADUCADO`); se renueva al usarla | `/api/v1/p` | `Lax` | Pase JWT del comensal: su lugar en la mesa |
-| `carta_solicitud` | Comensal que pide entrar | Lo que queda de la solicitud (10 min) | `/api/v1/p` | `Lax` | Seguir su solicitud de entrada (sólo ids) |
-| `carta_espera` | Comensal que escanea una mesa por limpiar | Lo que queda de la espera (10 min) | `/api/v1/p` | `Lax` | Esperar a que la mesa se libere (sin nada en la base) |
 | `carta_personal` | Mesero o capitán | 12 h | `/api/v1/op` | `Lax` | Sesión de la persona tras el PIN |
 | `carta_aparato` | Aparato del personal autorizado | 400 días en el navegador; el servidor la vence a los 3 días sin uso | `/api/v1/op` | `Strict` | Credencial opaca del aparato (la base guarda su SHA-256) |
 | `carta_aparato_codigo` | Aparato que pide autorización | 20 min | `/api/v1/op` | `Strict` | Espera del código de un solo uso |
