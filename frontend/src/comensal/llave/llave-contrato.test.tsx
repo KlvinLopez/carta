@@ -5,7 +5,7 @@ import { validador, esquema } from '../../admin/gestion/utilesContrato';
 import { motivosDeFin } from '../../compartido/eventos/canal';
 import { ErrorApi } from '../../compartido/http';
 import { crearServicioEntradaSimulado, CODIGO_SEMILLA } from '../../mocks/servicioEntradaSimulado';
-import { claseDeError, detallesDeRechazo, type ClaseError } from '../entrada/errores';
+import { claseDeError, detallesDeRechazo, esTransitorio, type ClaseError } from '../entrada/errores';
 import { PantallaError } from '../entrada/PantallaError';
 import { textoDeAviso } from '../orden/textos';
 import { CIFRAS, SECRETO } from './utilesPrueba';
@@ -58,6 +58,14 @@ describe('los códigos de error de la llave tienen su clase (T-4.22, T-4.23)', (
     const d = detallesDeRechazo(error(409, 'YA_EN_OTRA_MESA', { mesa_numero: 7, restaurante: { nombre: 'La Ceiba', slug: 'la-ceiba' }, puede_cambiarse: true, puede_llamar: true }));
     expect(d).toMatchObject({ mesaNumero: 7, restauranteNombre: 'La Ceiba', puedeCambiarse: true, puedeLlamar: true });
     expect(d).not.toHaveProperty('codigoMesa');
+  });
+});
+
+describe('esTransitorio: una sola definición (B1)', () => {
+  // @ac AC-42.6
+  it('sin red, 408, 429 y 5xx se reintentan con la misma clave; un 4xx definitivo, no', () => {
+    for (const e of [error(0, 'SIN_RED'), error(408, 'TIEMPO'), error(429, 'DEMASIADAS_PETICIONES'), error(500, 'ERROR_INTERNO'), error(503, 'NO_DISPONIBLE')]) expect(esTransitorio(e)).toBe(true);
+    for (const e of [error(409, 'LLAVE_VENCIDA'), error(422, 'PAYLOAD_INVALIDO'), error(404, 'MESA_NO_ENCONTRADA'), new Error('x')]) expect(esTransitorio(e)).toBe(false);
   });
 });
 

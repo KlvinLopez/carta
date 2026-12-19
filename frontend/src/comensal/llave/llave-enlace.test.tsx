@@ -109,6 +109,35 @@ describe('el QR de la llave abre Carta (AC-42.6, AC-42.9, AC-42.11)', () => {
   });
 });
 
+describe('un 5xx al unirse es transitorio, como en la hoja de cifras (B1)', () => {
+  // @ac AC-42.6
+  it('503 y reintento llevan la misma Idempotency-Key: si la respuesta se perdió, el servidor repite la entrada', async () => {
+    const { sim, u } = montar(`/m/llave#${SECRETO}`);
+    sim.darLlave({ cifras: '482913', secreto: SECRETO, cupo: 1 });
+    sim.fallarUnaVez('unirse', errorSimulado(503, 'NO_DISPONIBLE', 'Luego.'));
+    await u.click(await screen.findByRole('button', { name: 'Unirme a la mesa' }));
+    await screen.findByRole('alert');
+    await u.click(screen.getByRole('button', { name: 'Unirme a la mesa' }));
+    await screen.findByText(/En la mesa con el pase/);
+    const claves = sim.llamadas.filter((l) => l.metodo === 'unirse').map((l) => l.argumentos[1]);
+    expect(claves).toHaveLength(2);
+    expect(claves[0]).toBe(claves[1]);
+  });
+
+  // @ac AC-42.6
+  it('un 4xx definitivo suelta la clave: el siguiente intento es otro', async () => {
+    const { sim, u } = montar(`/m/llave#${SECRETO}`);
+    sim.darLlave({ cifras: '482913', secreto: SECRETO, cupo: 1 });
+    sim.fallarUnaVez('unirse', errorSimulado(422, 'PAYLOAD_INVALIDO', 'x'));
+    await u.click(await screen.findByRole('button', { name: 'Unirme a la mesa' }));
+    await screen.findByRole('alert');
+    await u.click(screen.getByRole('button', { name: 'Unirme a la mesa' }));
+    await screen.findByText(/En la mesa con el pase/);
+    const claves = sim.llamadas.filter((l) => l.metodo === 'unirse').map((l) => l.argumentos[1]);
+    expect(claves[0]).not.toBe(claves[1]);
+  });
+});
+
 describe('leerLlaveDelEnlace', () => {
   it('lo lee una vez: la segunda lectura sin fragmento nuevo recuerda lo leído y soltar lo olvida', () => {
     window.history.pushState(null, '', `/m/llave?x=1#${SECRETO}`);

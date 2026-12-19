@@ -5,7 +5,7 @@ import { iniciarSondeo } from '../../compartido/eventos/sondeo';
 import { ErrorApi } from '../../compartido/http';
 import { intervaloPorFase } from '../canal/fase';
 import { crearClaveDeIntento } from './claveDeIntento';
-import { claseDeError, detallesDeRechazo, type ClaseError, type DetallesRechazo } from './errores';
+import { claseDeError, detallesDeRechazo, esTransitorio, type ClaseError, type DetallesRechazo } from './errores';
 import { espejoLocal, marcaDeMesa, type Espejo } from './espejo';
 import { RUTA_EVENTOS_COMENSAL, type EntrarRespuesta, type ItemArmado, type MesaVista, type MiembroRespuesta, type ServicioEntrada, type SesionEstado, type SesionResumen, type SolicitudEstado } from './servicio';
 
@@ -590,8 +590,7 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
         return { ok: true, noSubieron: r.no_subieron ?? [] };
       } catch (error) {
         const clase = claseDeError(error);
-        const transitorio = clase === 'sin_conexion' || clase === 'limite' || (error instanceof ErrorApi && error.estado >= 500);
-        if (!transitorio) claveUnirse.soltar();
+        if (!esTransitorio(error)) claveUnirse.soltar();
         if (clase === 'codigo_incorrecto' || clase === 'llave_vencida' || clase === 'llave_necesaria' || clase === 'entrada_cerrada' || clase === 'sin_conexion' || clase === 'limite') return { ok: false, motivo: clase };
         // Mesa llena, cuenta cerrando, ya en otra mesa, mesa cerrada: cada una con su pantalla.
         if (vivo.current && (clase === 'llena' || clase === 'mesa_cerrando' || clase === 'ya_en_otra_mesa' || clase === 'mesa_invalida' || clase === 'cerrada')) fallar(error);

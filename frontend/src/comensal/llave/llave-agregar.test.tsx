@@ -80,6 +80,64 @@ describe('«Agregar a alguien» (AC-42.5)', () => {
   });
 });
 
+describe('cerrar y reabrir la hoja no sustituye la llave (AC-42.5)', () => {
+  const llaveNueva = (n: number) => ({ cifras: String(481000 + n), enlace: `https://carta.example/m/llave#secreto-${n}-aaaaaaaaaaaaaaa`, vence_en: new Date(Date.now() + 120_000).toISOString(), cupo: 1, entradas: 0, mesa_numero: 7 });
+  const montar = () => {
+    let n = 0;
+    const agregar = vi.fn(async () => llaveNueva(++n));
+    const alto = <T,>(abierta: boolean) => <HojaAgregar abierta={abierta} onCerrar={() => undefined} servicio={{ agregar }} /> as T;
+    const vista = render(alto(true));
+    return { agregar, vista, abrir: (a: boolean) => vista.rerender(alto(a)) };
+  };
+
+  // @ac AC-42.5
+  it('cerrar y reabrir a los 5 s enseña las mismas cifras con su cuenta y llama a «agregar» una sola vez', async () => {
+    const { agregar, abrir } = montar();
+    const primeras = (await screen.findByLabelText(/^Cifras:/)).textContent;
+    await avanzar(1000);
+    abrir(false);
+    await avanzar(5000);
+    abrir(true);
+    expect((await screen.findByLabelText(/^Cifras:/)).textContent).toBe(primeras);
+    expect(agregar).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('timer')).toHaveTextContent(/Vence en 1:5\d/);
+  });
+
+  // @ac AC-42.5
+  it('reabrir con la llave vencida pide otra', async () => {
+    const { agregar, abrir } = montar();
+    const primeras = (await screen.findByLabelText(/^Cifras:/)).textContent;
+    abrir(false);
+    await avanzar(121_000);
+    abrir(true);
+    await vi.waitFor(() => expect(agregar).toHaveBeenCalledTimes(2));
+    expect((await screen.findByLabelText(/^Cifras:/)).textContent).not.toBe(primeras);
+  });
+
+  // @ac AC-42.5
+  it('«Dar otra» sí sustituye la llave que está en pantalla', async () => {
+    const { agregar } = montar();
+    const primeras = (await screen.findByLabelText(/^Cifras:/)).textContent;
+    const u = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    await u.click(screen.getByRole('button', { name: 'Dar otra' }));
+    await vi.waitFor(() => expect(agregar).toHaveBeenCalledTimes(2));
+    expect((await screen.findByLabelText(/^Cifras:/)).textContent).not.toBe(primeras);
+  });
+
+  // @ac AC-42.5
+  it('si la hoja se cierra con la petición en vuelo, la llave que llega se enseña al reabrir y no se pide otra', async () => {
+    let soltar!: (l: ReturnType<typeof llaveNueva>) => void;
+    const agregar = vi.fn(() => new Promise<ReturnType<typeof llaveNueva>>((r) => (soltar = r)));
+    const hoja = (abierta: boolean) => <HojaAgregar abierta={abierta} onCerrar={() => undefined} servicio={{ agregar }} />;
+    const vista = render(hoja(true));
+    vista.rerender(hoja(false));
+    await act(async () => soltar(llaveNueva(1)));
+    vista.rerender(hoja(true));
+    expect((await screen.findByLabelText(/^Cifras:/)).textContent).toContain('481');
+    expect(agregar).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('«Agregar a alguien»: errores', () => {
   const montarHoja = (servicio: Parameters<typeof HojaAgregar>[0]['servicio'], extra: Partial<Parameters<typeof HojaAgregar>[0]> = {}) => {
     const u = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });

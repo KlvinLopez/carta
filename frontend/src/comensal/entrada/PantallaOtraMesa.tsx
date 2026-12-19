@@ -5,7 +5,7 @@ import { ErrorApi } from '../../compartido/http';
 import { Pantalla, estilosPantalla as e } from '../../compartido/pantalla/Pantalla';
 import { servicioOrdenReal, type ServicioOrden } from '../orden/servicioOrden';
 import estilos from './Entrada.module.css';
-import { claseDeError, type DetallesRechazo } from './errores';
+import { claseDeError, esTransitorio, type DetallesRechazo } from './errores';
 import type { ResultadoCambio } from './useEntrada';
 import { useFocoEnTitulo } from './useFocoEnTitulo';
 
@@ -96,7 +96,7 @@ export function PantallaOtraMesa({ restaurante, detalles, onCambiarse, onSeguir 
       setLlamado(true);
     } catch (error) {
       const clase = claseDeError(error);
-      const transitorio = clase === 'sin_conexion' || clase === 'limite' || (error instanceof ErrorApi && error.estado >= 500);
+      const transitorio = esTransitorio(error);
       if (clase === 'limite' && error instanceof ErrorApi && error.codigo === 'LLAMADA_RECIENTE') {
         clave.current = null;
         setLlamado(true);

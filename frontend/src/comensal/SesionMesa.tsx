@@ -261,7 +261,7 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
       </>
     )}
     {vista.fase === 'lista' && (
-      <AvisosDeLaMesa key={vista.sesion.id} estado={vista.estado} servicio={servicio} />
+      <AvisosDeLaMesa key={vista.sesion.id} estado={vista.estado} servicio={servicio} alSalirDeLaMesa={entrada.fueraDeLaMesa} alCerrarse={entrada.cerrarMesa} />
     )}
     {vista.fase === 'lista' && noSubieron.length > 0 && <AvisoNoSubieron nombres={noSubieron} onCerrar={() => setNoSubieron([])} />}
     {vista.fase === 'lista' && (

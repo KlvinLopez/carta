@@ -6,7 +6,7 @@ import { Pantalla, estilosPantalla as e } from '../../compartido/pantalla/Pantal
 import { almacenArmadoLocal, type AlmacenArmado } from '../armado/almacenArmado';
 import { ordenParaSubir } from '../armado/servicioArmado';
 import { crearClaveDeIntento } from '../entrada/claveDeIntento';
-import { claseDeError, detallesDeRechazo, type ClaseError, type DetallesRechazo } from '../entrada/errores';
+import { claseDeError, detallesDeRechazo, esTransitorio, type ClaseError, type DetallesRechazo } from '../entrada/errores';
 import estilosEntrada from '../entrada/Entrada.module.css';
 import { PantallaError } from '../entrada/PantallaError';
 import { PantallaOtraMesa } from '../entrada/PantallaOtraMesa';
@@ -73,8 +73,7 @@ export function PantallaLlave({ servicio = servicioEntradaReal, almacenArmado = 
       navigate('/m/mesa', { replace: true, state: { entrada: r, noSubieron: faltaron } });
     } catch (error) {
       const clase = claseDeError(error);
-      const transitorio = clase === 'sin_conexion' || clase === 'limite';
-      if (!transitorio) claveUnirse.soltar();
+      if (!esTransitorio(error)) claveUnirse.soltar();
       if (clase === 'ya_en_otra_mesa' || clase === 'llave_vencida' || clase === 'llena' || clase === 'mesa_cerrando' || clase === 'cerrada' || clase === 'mesa_invalida') {
         setFallo({ clase, detalles: detallesDeRechazo(error) });
       } else {

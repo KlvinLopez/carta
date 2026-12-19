@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { ErrorApi } from "../../compartido/http";
-import { claseDeError } from "../entrada/errores";
+import { claseDeError, esTransitorio } from "../entrada/errores";
 import type { SesionEstado } from "../entrada/servicio";
 import { almacenOrdenLocal, type AlmacenOrden } from "./almacenOrden";
 import type {
@@ -86,12 +86,6 @@ const nuevaClave = () => {
   if (typeof c.randomUUID === 'function') return c.randomUUID();
   const bytes = c.getRandomValues(new Uint8Array(16));
   return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
-};
-
-/** Fallos que se reintentan con la misma clave: red, 408, 429 y 5xx. El resto es una respuesta definitiva. */
-const esTransitorio = (error: unknown) => {
-  const clase = claseDeError(error);
-  return clase === 'sin_conexion' || clase === 'limite' || (error instanceof ErrorApi && error.estado >= 500);
 };
 
 /**

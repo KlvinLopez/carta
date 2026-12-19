@@ -26,8 +26,11 @@ type Estado =
   | { fase: 'error'; texto: string; espera: number | null };
 
 /**
- * «Agregar a alguien» (AC-42.5): una llave para una persona, 2 min, con su cuenta. Las cifras y el QR **sólo viven en esta
- * pantalla** mientras la hoja está abierta: al cerrarla se tiran del estado y no se escriben en ningún almacén (AC-42.11).
+ * «Agregar a alguien» (AC-42.5): una llave para una persona, 2 min, con su cuenta. Las cifras y el QR viven **sólo en la
+ * memoria de este componente** (nunca en un almacén, AC-42.11) y mientras la llave siga vigente se conservan al cerrar y
+ * reabrir la hoja: pedir otra la sustituye (AC-42.5) y dejaría sin entrada a quien ya la está tecleando, además de topar con el
+ * enfriamiento de 10 s. Sólo se pide otra al vencer o con «Dar otra», que sí sustituye la anterior. Si la hoja se cierra con la
+ * petición en vuelo, la llave que llegue es la vigente y se enseña al reabrir.
  */
 export function HojaAgregar({ abierta, onCerrar, servicio, alSalirDeLaMesa, alCerrarse }: PropsHojaAgregar) {
   const [estado, setEstado] = useState<Estado>({ fase: 'pidiendo' });
@@ -77,14 +80,20 @@ export function HojaAgregar({ abierta, onCerrar, servicio, alSalirDeLaMesa, alCe
     }
   }, [servicio, alSalirDeLaMesa, alCerrarse]);
 
-  // Al abrir la hoja se pide la llave; al cerrarla se tira todo.
+  // Al abrir la hoja: con una llave vigente (o una petición en vuelo) se enseña esa; si no, se pide otra.
+  const estadoRef = useRef(estado);
+  estadoRef.current = estado;
   useEffect(() => {
-    if (abierta) void pedir();
-    else setEstado({ fase: 'pidiendo' });
+    if (!abierta) return;
+    setAhora(Date.now());
+    if (pidiendo.current) return;
+    const actual = estadoRef.current;
+    if (actual.fase === 'llave' && Date.now() < actual.hasta) return;
+    void pedir();
   }, [abierta, pedir]);
 
-  // La cuenta atrás de la llave.
-  const hasta = estado.fase === 'llave' ? estado.hasta : null;
+  // La cuenta atrás de la llave, sólo con la hoja a la vista.
+  const hasta = estado.fase === 'llave' && abierta ? estado.hasta : null;
   useEffect(() => {
     if (hasta === null) return;
     const t = setInterval(() => setAhora(Date.now()), 1000);
@@ -111,6 +120,10 @@ export function HojaAgregar({ abierta, onCerrar, servicio, alSalirDeLaMesa, alCe
             <p className={estilos.cuenta} role="timer" aria-live="off">
               {`Vence en ${Math.floor(falta / 60)}:${String(falta % 60).padStart(2, '0')}`}
             </p>
+            {/* Pide otra y **sustituye** a ésta: la que ya está en pantalla deja de valer. */}
+            <Boton variante="fantasma" onClick={() => void pedir()}>
+              Dar otra
+            </Boton>
           </div>
         )}
         {vencida && (

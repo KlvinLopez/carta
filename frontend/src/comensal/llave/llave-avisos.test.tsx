@@ -120,3 +120,26 @@ describe('«No lo conozco»: avisar y preguntar a la mesa (AC-42.16, AC-42.17)',
     expect(document.body.textContent).not.toContain('Algo salió mal');
   });
 });
+
+describe('una mesa que ya no es suya (B2, regla de T-3.15)', () => {
+  // @ac AC-42.16
+  it('403 FUERA_DE_LA_MESA de «No lo conozco» pasa a «Ya no estás en la mesa», no a «No pudimos avisar»', async () => {
+    const m = await conMesa();
+    m.entrada.sentarOtro();
+    const region = await avisos();
+    m.entrada.fallarUnaVez('noLoConozco', errorSimulado(403, 'FUERA_DE_LA_MESA', 'x'));
+    await m.u.click(within(region).getByRole('button', { name: 'No lo conozco' }));
+    expect(await screen.findByRole('heading', { name: 'Ya no estás en la mesa' })).toBeInTheDocument();
+    expect(document.body.textContent).not.toContain('No pudimos avisar');
+  });
+
+  // @ac AC-42.16
+  it('410 de «No lo conozco» pasa a «La mesa se cerró»', async () => {
+    const m = await conMesa();
+    m.entrada.sentarOtro();
+    const region = await avisos();
+    m.entrada.fallarUnaVez('noLoConozco', errorSimulado(410, 'SESION_CERRADA', 'x'));
+    await m.u.click(within(region).getByRole('button', { name: 'No lo conozco' }));
+    expect(await screen.findByRole('heading', { name: 'La mesa se cerró' })).toBeInTheDocument();
+  });
+});

@@ -73,6 +73,15 @@ export function claseDeError(error: unknown): ClaseError {
   return 'generico';
 }
 
+/**
+ * Fallos que se reintentan con la misma `Idempotency-Key`: sin red, 408, 429 y 5xx (la respuesta pudo perderse con la acción ya
+ * hecha). Todo lo demás es una respuesta definitiva y el siguiente intento lleva otra clave.
+ */
+export function esTransitorio(error: unknown): boolean {
+  const clase = claseDeError(error);
+  return clase === 'sin_conexion' || clase === 'limite' || (error instanceof ErrorApi && error.estado >= 500);
+}
+
 export const MAX_ALIAS = 24;
 
 const esObjeto = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;

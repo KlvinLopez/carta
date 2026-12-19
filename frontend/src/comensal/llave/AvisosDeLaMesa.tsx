@@ -19,6 +19,10 @@ export interface PropsAvisosDeLaMesa {
   estado: SesionEstado | null;
   servicio: Pick<ServicioEntrada, 'noLoConozco'>;
   ahora?: () => number;
+  /** 403 `FUERA_DE_LA_MESA` de la acción: el personal ya no lo tiene en la mesa (T-3.15: un 403 o un 410 de una acción encienden el fin). */
+  alSalirDeLaMesa?: () => void;
+  /** 410 de la acción: la mesa se cerró. */
+  alCerrarse?: () => void;
 }
 
 /**
@@ -26,7 +30,7 @@ export interface PropsAvisosDeLaMesa {
  * AC-42.17). Un solo comensal nunca saca a nadie: el primer toque avisa al mesero y pregunta a la mesa, y quien lo confirma
  * es el segundo. Nada de esto se guarda: lo ya visto sólo vive mientras la página está abierta.
  */
-export function AvisosDeLaMesa({ estado, servicio, ahora = Date.now }: PropsAvisosDeLaMesa) {
+export function AvisosDeLaMesa({ estado, servicio, ahora = Date.now, alSalirDeLaMesa, alCerrarse }: PropsAvisosDeLaMesa) {
   const [vistos, setVistos] = useState<ReadonlySet<string>>(new Set());
   const [dichos, setDichos] = useState<ReadonlyMap<string, string>>(new Map());
   const [enCurso, setEnCurso] = useState<string | null>(null);
@@ -63,6 +67,11 @@ export function AvisosDeLaMesa({ estado, servicio, ahora = Date.now }: PropsAvis
       texto = MENSAJES[(await servicio.noLoConozco(sobre)).resultado];
     } catch (error) {
       const clase = claseDeError(error);
+      // Una mesa que ya no es suya no es un «no pudimos avisar»: pasa a su pantalla (la acción ya no sale).
+      if (clase === 'cerrada' || clase === 'fuera_de_la_mesa') {
+        (clase === 'cerrada' ? alCerrarse : alSalirDeLaMesa)?.();
+        return;
+      }
       texto =
         error instanceof ErrorApi && error.estado === 404
           ? 'Ya no está en la mesa.'
