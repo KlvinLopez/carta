@@ -14,6 +14,7 @@ mientras el backend pone las rutas reales. Aquí se fija:
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Iterator
 from typing import Any
@@ -445,6 +446,19 @@ def test_cada_cuerpo_de_la_fase_tiene_su_ejemplo_valido() -> None:
         TypeAdapter(modelo).validate_python(cuerpo)  # el cuerpo de la prueba es válido
 
 
+# La llave de la mesa (Spec 004): las rutas de T-4.22 y las del contrato que T-4.22 publicó para
+# T-4.23, ya reales (T-4.23 las sacó de `CONTRATO_SPEC_004`, que queda vacío).
+RUTAS_SPEC_004 = {
+    ("post", f"{P}/mesa/ver"),
+    ("post", f"{P}/mesa/agregar"),
+    ("post", f"{P}/miembros/{{miembro_id}}/no-lo-conozco"),
+    ("post", f"{OP}/mesas/{{mesa_id}}/dar-entrada"),
+    ("post", f"{A}/restaurantes/{{rid}}/pedidos/mesas/{{mesa_id}}/dar-entrada"),
+    ("post", f"{A}/restaurantes/{{rid}}/pedidos/mesas/{{mesa_id}}/regresar"),
+}
+CONTRATO_SPEC_004: set[tuple[str, str]] = set()
+
+
 def test_toda_la_fase_3_esta_implementada_y_no_queda_ruta_de_contrato() -> None:
     """Ronda de la maestra de T-3.7, C9: con T-3.7 la lista de rutas de contrato quedó vacía.
     Antes, dos pruebas la recorrían (sin credencial 401; con credencial el 404 de una ruta que no
@@ -456,9 +470,15 @@ def test_toda_la_fase_3_esta_implementada_y_no_queda_ruta_de_contrato() -> None:
     from tests.integration.test_auth_admin import rutas_api
 
     assert RUTAS_DE_CONTRATO == []
-    assert contrato_publico.RUTAS == []
-    registradas = [ruta for ruta, api, _ in rutas_api() if str(api.name).startswith("contrato:")]
-    assert registradas == []
+    # Con T-4.23 tampoco queda el de la Spec 004 (`CONTRATO_SPEC_004` vacío).
+    assert {(r.metodo, f"{P}{r.ruta}") for r in contrato_publico.RUTAS} <= CONTRATO_SPEC_004
+    registradas = {
+        (metodo.lower(), ruta)
+        for ruta, api, _ in rutas_api()
+        if str(api.name).startswith("contrato:")
+        for metodo in api.methods
+    }
+    assert registradas == CONTRATO_SPEC_004
 
 
 def _dependencias(dependant: Any) -> set[str]:
@@ -550,7 +570,12 @@ def test_el_contrato_de_la_fase_no_tiene_rutas_de_mas(openapi: dict[str, Any]) -
         if ruta.startswith(("/api/v1/p/", "/api/v1/op/", "/api/v1/admin/"))
         for metodo in operaciones
     }
-    esperadas = RUTAS_ANTERIORES | {(m, r) for m, r, _ in CONTRATO_FASE_3}
+    esperadas = (
+        RUTAS_ANTERIORES
+        | {(m, r) for m, r, _ in CONTRATO_FASE_3}
+        | RUTAS_SPEC_004
+        | CONTRATO_SPEC_004
+    )
     assert publicadas - esperadas == set(), "rutas de más"
     assert esperadas - publicadas == set(), "rutas que faltan"
 
@@ -565,7 +590,7 @@ CAMPOS_DE_ENTRADA = {
     "EntrarPersonal": {"slug", "personal_id", "pin"},
     "DisponibleCuerpo": {"disponible"},
     "SobreSesion": {"sesion_id"},
-    "LiberarMesa": {"sesion_id", "con_cargos"},
+    "LiberarMesa": {"sesion_id", "con_cargos", "motivo"},  # `motivo`: AC-42.20 (T-4.23)
     "EntradaMesa": {"sesion_id", "cerrada"},
     "PasarCuenta": {"sesion_id", "destino_miembro_id"},
     # T-3.27: el aparato pide su código con el `slug`; el dueño aprueba con código y nombre.
@@ -688,3 +713,56 @@ def test_horario_cambios_rechaza_nulos_en_zona_y_ajuste_y_zonas_que_no_son_un_lu
             HorarioCambios.model_validate(malo)
     assert HorarioCambios.model_validate({"horario": None}).horario is None
     assert HorarioCambios.model_validate({"zona_horaria": "UTC"}).zona_horaria == "UTC"
+
+
+# T-4.22 (Spec 004): los cuerpos de la llave de la mesa, escritos a mano. Unirse nunca lleva el
+# precio (regla dura 4) ni nada del comensal (regla dura 10).
+CAMPOS_DE_ENTRADA_SPEC_004 = {
+    "VerMesa": {"codigo_mesa"},
+    "EntrarCuerpo": {"codigo_mesa", "cifras", "llave", "minutos_menu", "orden"},
+    "ItemArmado": {"platillo_id", "cantidad", "notas"},
+    "DarEntrada": {"sesion_id", "cupo"},
+}
+
+
+def test_los_cuerpos_de_la_llave_de_la_mesa_son_los_esperados(openapi: dict[str, Any]) -> None:
+    for nombre, campos in CAMPOS_DE_ENTRADA_SPEC_004.items():
+        assert set(_esquemas(openapi)[nombre]["properties"]) == campos, nombre
+
+
+# T-4.22 (C1 de la ronda 1): los campos de respuesta de la Spec 004, declarados como el contrato
+# de T-3.0, que T-4.23 llena. Siguen opcionales en el contrato (sin `default` publicado): los
+# tipos generados no cambian de forma y los datos simulados de antes siguen valiendo.
+CAMPOS_DE_RESPUESTA_SPEC_004 = {
+    "MesaOp": {"llave_en_curso", "marcada", "dudas"},
+    "ComandaOp": {"telefonos_en_la_mesa", "confirma_en_la_mesa"},
+    "MiembroOp": {"no_lo_conocen"},
+    "AjustesEstatus": {"cerrar_primero_min"},
+    "MiembroDeSesion": {"unido_en"},
+    "SesionEstado": {"dudas"},
+}
+ESQUEMAS_SPEC_004 = {
+    "LlaveEnCursoOp": {"cupo", "entradas", "vence_en", "dada_por"},
+    "MarcaMesaOp": {"marcada_en", "por", "por_nombre"},
+    "DudaDeLaMesa": {"sobre_miembro_id", "por_miembro_id", "creada_en"},
+    "NoLoConozcoRespuesta": {"resultado"},
+}
+
+
+def test_el_contrato_de_la_spec_004_para_t_4_23_esta_lleno(openapi: dict[str, Any]) -> None:
+    """T-4.23 llenó cada campo: ninguno dice ya «Lo llena T-4.23», y su forma no cambió (siguen
+    opcionales, sin `default` publicado)."""
+    esquemas = _esquemas(openapi)
+    for nombre, campos in CAMPOS_DE_RESPUESTA_SPEC_004.items():
+        propiedades = esquemas[nombre]["properties"]
+        assert campos <= set(propiedades), nombre
+        for campo in campos:
+            assert campo not in esquemas[nombre].get("required", []), (nombre, campo)
+            assert "default" not in propiedades[campo], (nombre, campo)
+            assert "T-4.23" not in propiedades[campo].get("description", ""), (nombre, campo)
+    for nombre in ("LiberarMesa", "NoLoConozcoRespuesta", "DarEntrada", "DudaDeLaMesa"):
+        assert "T-4.23" not in json.dumps(esquemas[nombre], ensure_ascii=False), nombre
+    for nombre, campos in ESQUEMAS_SPEC_004.items():
+        assert set(esquemas[nombre]["properties"]) == campos, nombre
+    # Ni las cifras ni el QR de la llave salen en el piso (AC-42.11).
+    assert not {"cifras", "token", "enlace"} & set(esquemas["LlaveEnCursoOp"]["properties"])

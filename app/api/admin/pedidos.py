@@ -40,6 +40,7 @@ from app.api.contrato import (
     respuestas_de_linea,
 )
 from app.api.linea import RespuestaLinea
+from app.api.operacion import llave
 from app.api.operacion.contrato import ERRORES_OP, PERMISO_DE_ACCION
 from app.api.operacion.mesa import _de_esta_mesa, _mesa_de_la_sesion
 from app.api.publico.limites import ip_de_peticion
@@ -54,6 +55,7 @@ from app.core.seguridad import (
 from app.db import get_db_session
 from app.schemas.comun import errores
 from app.schemas.linea import MensajeLinea
+from app.schemas.llave import DarEntrada, LlaveDada
 from app.schemas.personal_op import (
     ComandaOp,
     ComandasOp,
@@ -65,7 +67,7 @@ from app.schemas.personal_op import (
     PasarCuenta,
     SobreSesion,
 )
-from app.services import avisos, ciclo, comanda, correcciones, entrada, permisos
+from app.services import avisos, ciclo, comanda, correcciones, entrada, llaves, permisos
 from app.services import sesion as servicio_sesion
 
 SIN_CACHE = "private, no-store"
@@ -447,7 +449,14 @@ async def liberar(
 ) -> MesaDetalleOp:
     rid = dueno.restaurante.id
     await _de_esta_mesa(sesion, rid, mesa_id, cuerpo.sesion_id)
-    await ciclo.liberar(sesion, rid, cuerpo.sesion_id, _autor(dueno), con_cargos=cuerpo.con_cargos)
+    await ciclo.liberar(
+        sesion,
+        rid,
+        cuerpo.sesion_id,
+        _autor(dueno),
+        con_cargos=cuerpo.con_cargos,
+        no_habia_nadie=cuerpo.motivo == "no_habia_nadie",
+    )
     return await _detalle(response, sesion, rid, mesa_id)
 
 
@@ -675,4 +684,53 @@ async def cancelar_item(
     rid = dueno.restaurante.id
     mesa_id = await _mesa_de_la_sesion(sesion, rid, cuerpo.sesion_id)
     await correcciones.cancelar_item(sesion, rid, cuerpo.sesion_id, item_id, _autor(dueno))
+    return await _detalle(response, sesion, rid, mesa_id)
+
+
+# ---------------------------------------------------------------------------
+# La llave de la mesa (T-4.23, Spec 004): «Dar entrada» y regresar una mesa marcada
+# ---------------------------------------------------------------------------
+
+
+@router.post(
+    f"{P}/mesas/{{mesa_id}}/dar-entrada",
+    response_model=LlaveDada,
+    status_code=201,
+    summary=llave.RESUMEN,
+    responses=RESPUESTAS,
+)
+async def dar_entrada(
+    mesa_id: UUID,
+    cuerpo: DarEntrada,
+    response: Response,
+    dueno: DuenoActual = Depends(dueno_del_restaurante),
+    sesion: AsyncSession = Depends(get_db_session),
+) -> LlaveDada:
+    """La gemela de `POST /op/mesas/{mesa_id}/dar-entrada` desde los pedidos en vivo (AC-42.10):
+    las mismas reglas (cerrar primero, la sesión que se ve), con el dueño como quien la da."""
+    rid = dueno.restaurante.id
+    vista = await llave.sesion_vista_de_la_mesa(sesion, rid, mesa_id, cuerpo)
+    dada = await llaves.dar_del_personal(
+        sesion, rid, mesa_id, _autor(dueno), cupo=cuerpo.cupo, sesion_vista=vista
+    )
+    return llave.respuesta_de_llave(dada, response)
+
+
+@router.post(
+    f"{P}/mesas/{{mesa_id}}/regresar",
+    response_model=MesaDetalleOp,
+    summary="Regresar una mesa marcada con «No había nadie»: sólo el dueño (AC-42.20)",
+    responses=RESPUESTAS,
+)
+async def regresar(
+    mesa_id: UUID,
+    response: Response,
+    dueno: DuenoActual = Depends(dueno_del_restaurante),
+    sesion: AsyncSession = Depends(get_db_session),
+) -> MesaDetalleOp:
+    """Quita la marca de «No había nadie»: la mesa vuelve a admitir la ventana de la variante
+    cómoda (AC-42.13, AC-42.20). Sólo el dueño (`permisos.ROLES_DUENO`); el personal no tiene
+    esta ruta. Sin marca no hace nada."""
+    rid = dueno.restaurante.id
+    await ciclo.regresar_mesa(sesion, rid, mesa_id, _autor(dueno))
     return await _detalle(response, sesion, rid, mesa_id)

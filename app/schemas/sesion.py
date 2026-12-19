@@ -17,7 +17,7 @@ from datetime import datetime
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, Field, StringConstraints, model_validator
 
 from app.schemas.comun import SIN_CONTROL, Entrada, Esquema
 from app.schemas.orden import ComandaDeSesion, ItemDeMiembro, MiOrden
@@ -36,6 +36,17 @@ MAX_ALIAS = 24  # `miembro_sesion.alias VARCHAR(24)`, AC-03.2
 # hasta este tope y lo que no exista es 404 `MESA_NO_ENCONTRADA`, nunca 422: un código mal
 # copiado y uno revocado se ven igual (AC-01.3).
 MAX_CODIGO_MESA = 200
+# La llave de la mesa (T-4.22): topes de lo que se manda al unirse. Lo que no tiene la forma
+# de una llave responde como una llave que no vale (409), nunca 422: no se distingue.
+MAX_CIFRAS = 20
+MAX_LLAVE = 200
+MAX_MINUTOS_MENU_CUERPO = 10**6  # techo del cuerpo; se acota a [0, 120] al guardar (AC-42.24)
+MAX_ITEMS_ARMADOS = 50  # los que suben (`orden.MAX_ARMADOS`); los demás, a `no_subieron`
+MAX_ITEMS_CUERPO = 200  # techo del cuerpo (que además no pasa de 16 KiB)
+MAX_CANTIDAD_ARMADA = 99
+MAX_CANTIDAD_CUERPO = 10**6
+MAX_NOTA_ARMADA = 140  # `ck_item_orden_notas`
+MAX_NOTA_CUERPO = 1000
 
 ColorAvatar = Annotated[
     str, Field(pattern=r"^#[0-9A-F]{6}$", examples=["#B8860B"], description="`#RRGGBB`")
@@ -78,21 +89,92 @@ class MiembroRespuesta(Esquema):
     rol: RolMiembro
 
 
-class EntrarCuerpo(Entrada):
-    """`POST /p/sesion/entrar`: el código que trae el QR (`/m/{codigo_mesa}`)."""
+class ItemArmado(Entrada):
+    """Un platillo de lo que el teléfono armó antes de unirse (AC-42.1, AC-42.6): sube a su orden
+    al entrar con el precio de la base (regla dura 4), nunca el del teléfono. Viene de una copia
+    del teléfono que puede ser vieja: una cantidad o una nota que no se pueden pedir no dejan
+    fuera a la persona (M1 de la ronda 1), su platillo sale en `no_subieron`. El esquema sólo
+    pone techos para que el cuerpo no crezca."""
 
-    codigo_mesa: str = Field(
-        min_length=1, max_length=MAX_CODIGO_MESA, examples=["Jx3k9QwLmN2pR7sT4vY8zA"]
+    platillo_id: UUID
+    cantidad: int = Field(
+        default=1,
+        ge=-MAX_CANTIDAD_CUERPO,
+        le=MAX_CANTIDAD_CUERPO,
+        examples=[2],
+        description=f"De 1 a {MAX_CANTIDAD_ARMADA}; fuera de eso no sube (`no_subieron`).",
     )
-    alias: Alias | None = Field(
+    notas: str | None = Field(
         default=None,
-        examples=["Luis"],
+        max_length=MAX_NOTA_CUERPO,
+        examples=["Sin cebolla"],
         description=(
-            "Sólo para pedir entrar (T-3.10, AC-33.2): con la entrada cerrada o fuera de "
-            "horario, `entrar` responde 409 `SOLICITUD_NECESARIA` y el teléfono vuelve a llamar "
-            "con el nombre que el personal verá. Se ignora si la persona entra directo."
+            f"Hasta {MAX_NOTA_ARMADA} caracteres sin caracteres de control; si no, el platillo "
+            "no sube (`no_subieron`)."
         ),
     )
+
+
+class EntrarCuerpo(Entrada):
+    """`POST /p/sesion/entrar`: **unirse** a la mesa (Spec 004). Escanear el QR no llama aquí:
+    sólo lee la mesa (`POST /p/mesa/ver`). Con el QR de una llave, `llave`; con sus cifras,
+    `codigo_mesa` (el QR de la mesa que se escaneó) y `cifras`; sin llave, `codigo_mesa` sólo
+    reanuda a un comensal de esa mesa o une por la ventana de la variante cómoda."""
+
+    codigo_mesa: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=MAX_CODIGO_MESA,
+        examples=["Jx3k9QwLmN2pR7sT4vY8zA"],
+    )
+    cifras: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=MAX_CIFRAS,
+        examples=["482913"],
+        description=(
+            "Las seis cifras de la llave, contra las llaves de la mesa de `codigo_mesa` (lectura "
+            "1). Espacios y guiones se ignoran. Todo lo que no mete a nadie responde 409 "
+            "`CODIGO_INCORRECTO`, siempre igual (AC-42.3); nunca se guardan en el teléfono."
+        ),
+    )
+    llave: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=MAX_LLAVE,
+        description=(
+            "El secreto del QR de la llave (lo que sigue a `#` en su enlace): vale sin importar "
+            "el QR escaneado (AC-42.6). Vencida, sin lugares o sustituida: 409 `LLAVE_VENCIDA`."
+        ),
+    )
+    minutos_menu: int | None = Field(
+        default=None,
+        ge=-MAX_MINUTOS_MENU_CUERPO,
+        le=MAX_MINUTOS_MENU_CUERPO,
+        description=(
+            "Los minutos que el teléfono lleva viendo el menú (AC-42.24): se guardan, acotados a "
+            "[0, 120], si esta persona abre la mesa."
+        ),
+    )
+    orden: list[ItemArmado] = Field(
+        default_factory=list,
+        max_length=MAX_ITEMS_CUERPO,
+        description=(
+            "Lo que armó antes de unirse: sube a su orden al entrar (AC-42.6). Lo que ya no está "
+            "en el menú o no se puede pedir no sube y sale en `no_subieron`; también lo que "
+            f"pase de los primeros {MAX_ITEMS_ARMADOS}."
+        ),
+    )
+
+    @model_validator(mode="after")
+    def _con_que_entrar(self) -> EntrarCuerpo:
+        if self.llave is None and self.codigo_mesa is None:
+            raise ValueError("falta `codigo_mesa` o `llave`")
+        if self.cifras is not None and self.codigo_mesa is None:
+            raise ValueError("las cifras van con el `codigo_mesa` que se escaneó")
+        if self.cifras is not None and self.llave is not None:
+            raise ValueError("`cifras` o `llave`, no las dos")
+        return self
 
 
 class EntrarRespuesta(BaseModel):
@@ -100,6 +182,14 @@ class EntrarRespuesta(BaseModel):
 
     sesion: SesionResumen
     miembro: MiembroRespuesta
+    no_subieron: list[UUID] = Field(
+        default_factory=list,
+        description=(
+            "Platillos de `orden` que no subieron a su orden (de baja, agotados o fuera de lo "
+            "que se puede pedir, también lo que pase del tope de 40 piezas [supuesto] de "
+            "AC-42.22): el teléfono los quita de lo armado y lo dice."
+        ),
+    )
 
 
 class MiembroCambios(Entrada):
@@ -108,8 +198,20 @@ class MiembroCambios(Entrada):
     alias: Alias = Field(examples=["Sofía"])
 
 
+def _sin_default(esquema: dict[str, Any]) -> None:
+    esquema.pop("default", None)
+
+
 class MiembroDeSesion(MiembroRespuesta):
     estado: EstadoMiembro
+    unido_en: datetime | None = Field(
+        default=None,
+        description=(
+            "Cuándo se unió (AC-42.15): el teléfono avisa «Entró <alias>» por cada comensal que "
+            "aparece con `unido_en` posterior a su propia entrada, con «No lo conozco»."
+        ),
+        json_schema_extra=_sin_default,
+    )
     items: list[ItemDeMiembro] | None = Field(
         default=None,
         description=(
@@ -123,8 +225,23 @@ class MiembroDeSesion(MiembroRespuesta):
     )
 
 
-def _sin_default(esquema: dict[str, Any]) -> None:
-    esquema.pop("default", None)
+class DudaDeLaMesa(Esquema):
+    """Un «No lo conozco» pendiente (AC-42.16). Los dos siguen en la mesa: sus alias están en
+    `miembros`."""
+
+    sobre_miembro_id: UUID
+    por_miembro_id: UUID
+    creada_en: datetime
+
+
+class NoLoConozcoRespuesta(Esquema):
+    """`POST /p/miembros/{miembro_id}/no-lo-conozco` (AC-42.16, AC-42.17): `avisado` (el primero: avisa al personal y pregunta a los demás), `ya_avisado` (el mismo
+    comensal otra vez: nada cambia), `retirado` (el segundo confirma y la persona sale con las
+    reglas de AC-31.1 y AC-31.2), `con_el_personal` (el segundo confirma pero responde por algo
+    de una comanda: no sale y lo decide el personal). Sobre sí mismo, 409 `SOBRE_TI_MISMO`;
+    sobre alguien que ya no está en la mesa o de otra mesa, 404."""
+
+    resultado: Literal["avisado", "ya_avisado", "retirado", "con_el_personal"]
 
 
 class SesionEstado(BaseModel):
@@ -164,3 +281,14 @@ class SesionEstado(BaseModel):
     )
     mi_orden: MiOrden | None = None
     comandas: list[ComandaDeSesion] = Field(default_factory=list)
+    dudas: list[DudaDeLaMesa] = Field(
+        default_factory=list,
+        description=(
+            "«<por> no conoce a <sobre>. ¿Lo sacamos?» (AC-42.16), para los demás comensales: "
+            "a `sobre` no le llegan las suyas. Confirmar es `POST /p/miembros/{sobre}/"
+            "no-lo-conozco` del segundo (AC-42.17). Una duda deja de salir cuando `sobre` o "
+            "`por` ya no están en la mesa o el personal toca «Todo bien» de la mesa; ningún "
+            "reloj la cierra."
+        ),
+        json_schema_extra=_sin_default,
+    )

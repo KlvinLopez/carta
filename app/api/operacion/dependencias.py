@@ -39,6 +39,7 @@ from dataclasses import replace
 from fastapi import Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.publico.limites import ip_de_peticion, red_confiable
 from app.core.errores import ErrorCarta
 from app.core.seguridad import (
     credencial_aparato_de_peticion,
@@ -55,8 +56,12 @@ from app.services.comanda import PersonaActual
 async def aparato_autorizado(
     request: Request, sesion: AsyncSession = Depends(get_db_session)
 ) -> AparatoVigente:
-    """El aparato de la cookie `carta_aparato`, si sigue autorizado (en algún restaurante)."""
-    return await aparatos.comprobar(sesion, credencial_aparato_de_peticion(request))
+    """El aparato de la cookie `carta_aparato`, si sigue autorizado (en algún restaurante). La
+    red de la petición (sólo con una IP confiable) sirve al conteo de AC-42.25 (T-4.22)."""
+    cubo = ip_de_peticion(request)
+    return await aparatos.comprobar(
+        sesion, credencial_aparato_de_peticion(request), red=red_confiable(cubo)
+    )
 
 
 async def personal_actual(

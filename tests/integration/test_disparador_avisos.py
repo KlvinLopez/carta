@@ -57,6 +57,8 @@ OBSERVADAS = {
     "personal_restaurante",
     "aparato_personal",  # T-3.27: la baja corta la línea del personal (AC-41.5)
     "operador_restaurante",  # T-3.7: la baja o el cambio de rol corta la línea del panel
+    "duda_mesa",  # T-4.23: «No lo conozco» lo ven los demás comensales y el personal
+    "llave_mesa",  # T-4.23: «Entraron N de M» en el piso (sólo las del personal o el dueño)
 }
 EXCEPCIONES = {
     "platillo": (
@@ -69,6 +71,8 @@ EXCEPCIONES = {
     "importacion_menu": "sólo la ve el operador, que pregunta mientras espera (ADR-018 §10)",
     "usuario": "cuenta del operador; no la lee ninguna línea",
     "codigo_aparato": "la espera del aparato sin autorizar; la pantalla pregunta (ADR-018 §10)",
+    # T-4.22 (0012). `llave_mesa` pasó a `OBSERVADAS` con T-4.23 (`0013`): el piso la lee.
+    "entrada_por_red": "conteo del piloto (AC-42.25); no la lee ninguna línea",
 }
 
 
@@ -95,6 +99,9 @@ class MesaViva:
     comanda: uuid.UUID
     llamada: uuid.UUID
     aparato: uuid.UUID
+    otro: uuid.UUID  # T-4.23: el segundo comensal, para la duda
+    duda: uuid.UUID
+    llave: uuid.UUID  # una llave del personal (la que ve el piso)
 
 
 async def _crear(conexion: asyncpg.Connection) -> MesaViva:
@@ -155,7 +162,24 @@ async def _crear(conexion: asyncpg.Connection) -> MesaViva:
         "VALUES ($1, 'Tablet', repeat('a', 64)) RETURNING id",
         r,
     )
-    return MesaViva(r, u, m, p, pr, s, mb, o, it, c, ll, ap)
+    otro = await uno("INSERT INTO miembro_sesion (sesion_id) VALUES ($1) RETURNING id", s)
+    duda = await uno(
+        "INSERT INTO duda_mesa (sesion_id, sobre_miembro_id, por_miembro_id) "
+        "VALUES ($1, $2, $3) RETURNING id",
+        s,
+        otro,
+        mb,
+    )
+    llave = await uno(
+        "INSERT INTO llave_mesa (restaurante_id, mesa_id, dada_por, personal_id, cupo, "
+        "cifras_hash, token_hash, vence_en) VALUES ($1, $2, 'personal', $3, 4, repeat('a', 64), "
+        "md5($4) || md5($4), now() + interval '3 min') RETURNING id",
+        r,
+        m,
+        pr,
+        sufijo,
+    )
+    return MesaViva(r, u, m, p, pr, s, mb, o, it, c, ll, ap, otro, duda, llave)
 
 
 async def _borrar(conexion: asyncpg.Connection, datos: MesaViva) -> None:
@@ -324,6 +348,10 @@ ESCRITURAS: dict[str, tuple[Escritura, bool]] = {
         ),
         True,
     ),
+    "duda_mesa": (
+        _sql("UPDATE duda_mesa SET resuelta_en = now() WHERE id = $1", "duda"),
+        True,
+    ),
     # Las de abajo avisan además a la sesión viva de la mesa o del restaurante (03 §2.4).
     "mesa": (_sql("UPDATE mesa SET capacidad = 6 WHERE id = $1", "mesa"), True),
     "restaurante": (
@@ -364,6 +392,11 @@ ESCRITURAS: dict[str, tuple[Escritura, bool]] = {
             "usuario",
             "restaurante",
         ),
+        False,
+    ),
+    # T-4.23: sólo al restaurante (el piso; la mesa no ve las llaves).
+    "llave_mesa": (
+        _sql("UPDATE llave_mesa SET entradas_qr = entradas_qr + 1 WHERE id = $1", "llave"),
         False,
     ),
 }
@@ -473,6 +506,36 @@ async def test_el_uso_de_un_aparato_no_avisa(
             mesa_viva.personal,
         )
     assert await oyente.esperar(1, plazo=0.3) == []
+
+
+async def test_los_intentos_de_cifras_y_las_llaves_de_un_comensal_no_avisan(
+    mesa_viva: MesaViva, oyente: Oyente, escritor: asyncpg.Connection
+) -> None:
+    """T-4.23 (lente de abuso de la Spec 004 §6): un guion que teclea códigos equivocados sólo
+    cambia `intentos` y `cifras_apagadas_en`, que el piso no ve, así que no hace releer el piso a
+    todo el personal; tampoco «Agregar a alguien», que sólo ve quien la da. Darla, una entrada y
+    sustituirla sí avisan."""
+    async with escritor.transaction():
+        await escritor.execute(
+            "UPDATE llave_mesa SET intentos = 5, cifras_apagadas_en = now() WHERE id = $1",
+            mesa_viva.llave,
+        )
+        await escritor.execute(
+            "INSERT INTO llave_mesa (restaurante_id, mesa_id, sesion_id, dada_por, miembro_id, "
+            "cupo, cifras_hash, token_hash, vence_en) VALUES ($1, $2, $3, 'comensal', $4, 1, "
+            "repeat('b', 64), md5($5) || md5($5), now() + interval '2 min')",
+            mesa_viva.restaurante,
+            mesa_viva.mesa,
+            mesa_viva.sesion,
+            mesa_viva.miembro,
+            uuid.uuid4().hex,
+        )
+    assert await oyente.esperar(1, plazo=0.3) == []
+    async with escritor.transaction():
+        await escritor.execute(
+            "UPDATE llave_mesa SET sustituida_en = now() WHERE id = $1", mesa_viva.llave
+        )
+    assert await oyente.esperar(1) == [("carta_restaurante", str(mesa_viva.restaurante))]
 
 
 async def test_un_restaurante_nuevo_avisa_con_su_siembra(

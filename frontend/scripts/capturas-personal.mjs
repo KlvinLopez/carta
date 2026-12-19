@@ -8,7 +8,7 @@
  * Como `capturas-comensal.mjs`: levanta Vite con una página temporal (`captura-personal.html` + `src/captura-personal.tsx`,
  * que se borran al terminar) y usa Playwright. Genera: lista, mesa-armando (recordatorio de 30 min), mesa-cuentas
  * (cuentas cerradas con consumo, propina y total, solicitudes), hoja-validar, hoja-correcciones, hoja-pasar y
- * mesa-por-limpiar, y (T-3.29) aparato (el aviso con el código y su QR) y aparato-limite (el tope de códigos esperando). **Falla** (código ≠ 0) si hay scroll horizontal o si un control tocable mide menos de 44 px de alto.
+ * mesa-por-limpiar, y (T-3.29) aparato (el aviso con el código y su QR) y aparato-limite (el tope de códigos esperando), y (T-4.25) dar-entrada (la llave con su QR), cerrar-primero y mesa-etiquetas (marca, dudas y etiquetas de la comanda). **Falla** (código ≠ 0) si hay scroll horizontal o si un control tocable mide menos de 44 px de alto.
  */
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -72,7 +72,12 @@ op.crearSolicitud(4, 'Pía', 'rojo', false);
 op.abrirMesa(1, [{ alias: 'Hugo', orden: 'armando' }]);
 op.ultimaAccion(1, 60);
 op.crearSolicitud(1, 'Luis', 'rojo', false);
-const mesa = p.startsWith('mesa-2') || p.startsWith('hoja-corr') || p.startsWith('hoja-pasar') ? 2 : p.startsWith('mesa-4') ? 4 : p === 'solicitud-rojo' ? 1 : p === 'solicitud-rojo-pagada' ? 4 : p.startsWith('mesa-3') || p.startsWith('hoja-validar') ? 3 : 0;
+if (p === 'mesa-etiquetas') {
+  op.crearComanda(2, undefined, 2, false, { telefonos_en_la_mesa: 5, confirma_en_la_mesa: true });
+  op.dudar(2, 'Sofía', 2);
+  op.marcar(2);
+}
+const mesa = p === 'dar-entrada' ? 1 : p === 'cerrar-primero' ? 4 : p === 'mesa-etiquetas' ? 2 : p.startsWith('mesa-2') || p.startsWith('hoja-corr') || p.startsWith('hoja-pasar') ? 2 : p.startsWith('mesa-4') ? 4 : p === 'solicitud-rojo' ? 1 : p === 'solicitud-rojo-pagada' ? 4 : p.startsWith('mesa-3') || p.startsWith('hoja-validar') ? 3 : 0;
 const ruta = '/staff/la-ceiba' + (mesa ? '/mesa/' + idMesa(mesa) : '');
 createRoot(document.getElementById('app')!).render(
   <MemoryRouter initialEntries={[ruta]}>
@@ -147,6 +152,23 @@ createRoot(document.getElementById('app')!).render(
       await pagina.getByRole('heading', { name: 'Mesa 4' }).waitFor();
       await pagina.getByRole('button', { name: 'Mesa limpia', exact: true }).first().waitFor();
     },
+    'dar-entrada': async () => {
+      await pagina.getByRole('heading', { name: 'Mesa 1' }).waitFor();
+      await pagina.getByRole('button', { name: 'Dar entrada', exact: true }).click();
+      await pagina.getByRole('dialog', { name: 'Mesa 1: dar entrada' }).waitFor();
+      await pagina.getByRole('img', { name: 'Código QR de la llave de la mesa' }).waitFor();
+    },
+    'cerrar-primero': async () => {
+      await pagina.getByRole('heading', { name: 'Mesa 4' }).waitFor();
+      await pagina.getByRole('button', { name: 'Dar entrada', exact: true }).click();
+      await pagina.getByRole('dialog', { name: 'Mesa 4: ciérrala primero' }).waitFor();
+    },
+    'mesa-etiquetas': async () => {
+      await pagina.getByRole('heading', { name: 'Mesa 2' }).waitFor();
+      await pagina.getByText('Confirma en la mesa').waitFor();
+      await pagina.getByText('5 teléfonos en la mesa').waitFor();
+      await pagina.getByText('Marcada: no había nadie').waitFor();
+    },
     aparato: async () => {
       await pagina.getByRole('img', { name: /^Código QR de / }).waitFor();
       await pagina.getByText('Enséñaselo en persona.', { exact: false }).waitFor();
@@ -156,7 +178,7 @@ createRoot(document.getElementById('app')!).render(
       await pagina.getByRole('button', { name: 'Volver a intentar' }).waitFor();
     },
   };
-  const url = { lista: 'lista', 'mesa-armando': 'mesa-2', 'mesa-cuentas': 'mesa-3', 'hoja-validar': 'hoja-validar', 'hoja-correcciones': 'hoja-corr', 'hoja-pasar': 'hoja-pasar', 'mesa-por-limpiar': 'mesa-4', 'solicitud-rojo': 'solicitud-rojo', 'solicitud-rojo-pagada': 'solicitud-rojo-pagada', aparato: 'aparato', 'aparato-limite': 'aparato-limite' };
+  const url = { lista: 'lista', 'mesa-armando': 'mesa-2', 'mesa-cuentas': 'mesa-3', 'hoja-validar': 'hoja-validar', 'hoja-correcciones': 'hoja-corr', 'hoja-pasar': 'hoja-pasar', 'mesa-por-limpiar': 'mesa-4', 'solicitud-rojo': 'solicitud-rojo', 'solicitud-rojo-pagada': 'solicitud-rojo-pagada', 'dar-entrada': 'dar-entrada', 'cerrar-primero': 'cerrar-primero', 'mesa-etiquetas': 'mesa-etiquetas', aparato: 'aparato', 'aparato-limite': 'aparato-limite' };
   for (const [ancho, alto] of [[375, 667], [820, 1180]]) {
     await pagina.setViewportSize({ width: ancho, height: alto });
     for (const [nombre, esperar] of Object.entries(pasos)) {

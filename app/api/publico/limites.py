@@ -159,6 +159,14 @@ def cubo_de(direccion: Direccion) -> str:
     return str(direccion)
 
 
+def red_confiable(cubo: str) -> str | None:
+    """El cubo como red pública **sólo si es una IP confiable** (T-4.22, AC-42.25): ni el cubo
+    `DIRECTO` (sin la cabecera del borde) ni `DESCONOCIDA` (sin `CF-Connecting-IP`) son una red;
+    si se contaran, un aparato y un comensal sin IP compartirían huella y sumarían «desde el
+    local» (I9 de la ronda 1)."""
+    return None if cubo in (DIRECTO, DESCONOCIDA) else cubo
+
+
 def ip_de_peticion(request: Request) -> str:
     """La IP de la petición para todo lo que decide por IP (límite, tope de líneas, `ip_hash`).
     Si cae en `DIRECTO` lo anota el vigía (revisión de T-2.8, ronda 2, C1), una sola vez por
@@ -299,6 +307,12 @@ por_ip = VentanaMovil(LIMITE_POR_IP)
 eventos_por_token = VentanaMovil(LIMITE_EVENTOS_POR_TOKEN)
 # Un `scan` por miembro y minuto: recargar la bienvenida no escribe una fila cada vez.
 scan_por_miembro = VentanaMovil(1)
+# «Agregar a alguien» (T-4.22, M3 de la ronda 1): una llave por comensal cada
+# `AGREGAR_CADA_S` segundos. [supuesto] El teléfono la pide al tocar el botón y dura 2 min, así
+# que nadie la pide más seguido; sin esto un comensal llenaba `llave_mesa` con el límite general
+# (unas 7200 filas por hora).
+AGREGAR_CADA_S = 10.0
+agregar_por_miembro = VentanaMovil(1, AGREGAR_CADA_S)
 vigia_directo = VigiaDirecto()
 
 
@@ -308,6 +322,7 @@ def vaciar() -> None:
     por_ip.vaciar()
     eventos_por_token.vaciar()
     scan_por_miembro.vaciar()
+    agregar_por_miembro.vaciar()
     vigia_directo.vaciar()
 
 

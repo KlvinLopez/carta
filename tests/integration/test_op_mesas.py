@@ -17,6 +17,7 @@ from tests import fabricas
 from tests.aparato_pruebas import cabecera_aparato
 from tests.ciclo_pruebas import de_personal, mesa_con_ronda
 from tests.conftest import Fabrica
+from tests.entrada_pruebas import pedir_entrar
 from tests.orden_pruebas import comensal
 from tests.personal_pruebas import cabecera_de
 
@@ -81,7 +82,12 @@ async def test_las_mesas_con_su_estado_del_ciclo(
     assert respuesta.headers["cache-control"] == "private, no-store"
     cuerpo = respuesta.json()
     assert cuerpo["yo"]["persona"]["id"] == str(persona.id)
-    assert cuerpo["ajustes"] == {"amarillo_min": 20, "rojo_min": 40, "recordatorio_min": 30}
+    assert cuerpo["ajustes"] == {
+        "amarillo_min": 20,
+        "rojo_min": 40,
+        "recordatorio_min": 30,
+        "cerrar_primero_min": 160,  # rojo + 2 h (AC-42.18, T-4.23)
+    }
     mesas = {m["numero"]: m for m in cuerpo["mesas"]}
     assert sorted(mesas) == [1, 2, 3, 4]
     assert str(otra.id) not in respuesta.text
@@ -118,8 +124,8 @@ async def test_solicitudes_pendientes_y_la_comanda_abierta(
     await entrada.cambiar_entrada(
         sesion, restaurante.id, ronda.sesion_id, True, de_personal(persona.id)
     )
-    pedida = await entrada.entrar(sesion, mesa.codigo_publico, None, alias="Luis")
-    assert isinstance(pedida, entrada.Pendiente)
+    # Desde T-4.22 la solicitud la escribe la fábrica (`entrar` ya no las crea, A14).
+    await pedir_entrar(sesion, mesa.id, mesa.restaurante_id, "Luis")
     mesas = await _mesas(cliente, await cabecera_de(sesion, persona))
     vista = mesas[str(mesa.id)]
     assert vista["solicitudes_pendientes"] == 1

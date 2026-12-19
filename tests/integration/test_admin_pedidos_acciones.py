@@ -30,7 +30,9 @@ from app.db.models import (
     Comanda,
     ItemOrden,
     LlamadaMesero,
+    LlaveMesa,
     MarcaCiclo,
+    Mesa,
     MiembroSesion,
     Restaurante,
     SesionGrupal,
@@ -40,6 +42,7 @@ from app.db.models import (
 from app.services import comanda as servicio_comanda
 from tests.auth_pruebas import cabecera_de
 from tests.conftest import Fabrica
+from tests.fabricas import crear_solicitud
 from tests.integration.test_auth_admin import rutas_api
 from tests.invitado_pruebas import P, con_token
 from tests.op_mesa_pruebas import Ceiba, ceiba
@@ -244,17 +247,18 @@ async def _entrada(d: Dueno) -> None:
 
 
 async def _solicitud(d: Dueno) -> tuple[str, UUID]:
+    """Desde T-4.22 `entrar` ya no crea solicitudes (A14): la crea la fábrica, como la dejaba
+    un escaneo con la entrada cerrada (lo que sigue vivo hasta T-4.26)."""
     token = await d.ceiba.comensal()
     _ok(await d.en_mesa("entrada", token, cerrada=True))
-    pide = await d.ceiba.cliente.post(
-        f"{P}/sesion/entrar", json={"codigo_mesa": d.ceiba.codigo, "alias": "Mateo"}
+    solicitud = await crear_solicitud(
+        d.ceiba.sesion,
+        d.ceiba.mesa_id,
+        d.rid,
+        sesion_id=UUID(d.ceiba.sesion_id(token)),
+        alias="Mateo",
     )
-    assert pide.status_code == 202, pide.text
-    sid = await d.ceiba.sesion.scalar(
-        select(SolicitudEntrada.id).where(SolicitudEntrada.mesa_id == d.ceiba.mesa_id)
-    )
-    assert sid is not None
-    return token, sid
+    return token, solicitud.id
 
 
 async def _resolver(d: Dueno, accion: str, estado: str, paso: str) -> None:
@@ -356,6 +360,39 @@ async def _cancelar(d: Dueno) -> None:
     await _marca_del_dueno(d, token, "item_cancelado")
 
 
+async def _dar_entrada(d: Dueno) -> None:
+    """T-4.23 (AC-42.10): la llave del dueño entra a la mesa y queda a su nombre."""
+    respuesta = await d.accion(f"/mesas/{d.ceiba.mesa_id}/dar-entrada", {"sesion_id": None})
+    assert respuesta.status_code == 201, respuesta.text
+    assert respuesta.headers["cache-control"] == SIN_CACHE
+    llave = await d.ceiba.sesion.scalar(
+        select(LlaveMesa)
+        .where(LlaveMesa.mesa_id == d.ceiba.mesa_id, LlaveMesa.sustituida_en.is_(None))
+        .execution_options(populate_existing=True)
+    )
+    assert llave is not None
+    assert (llave.dada_por, llave.usuario_id) == ("operador", d.usuario_id)
+    unida = await d.ceiba.cliente.post(
+        f"{P}/sesion/entrar",
+        json={"codigo_mesa": d.ceiba.codigo, "cifras": respuesta.json()["cifras"]},
+    )
+    assert unida.status_code == 200, unida.text
+
+
+async def _regresar(d: Dueno) -> None:
+    """T-4.23 (AC-42.20): la dueña libera con «No había nadie» (la marca queda a su nombre) y
+    después regresa la mesa."""
+    token = await d.ceiba.comensal()
+    _ok(await d.en_mesa("liberar", token, motivo="no_habia_nadie"))
+    mesa = await d.ceiba.sesion.get(Mesa, d.ceiba.mesa_id, populate_existing=True)
+    assert mesa is not None
+    assert (mesa.marcada_por_usuario_id, mesa.marcada_por_personal_id) == (d.usuario_id, None)
+    regresada = _ok(await d.accion(f"/mesas/{d.ceiba.mesa_id}/regresar"))
+    assert regresada["mesa"]["marcada"] is None
+    mesa = await d.ceiba.sesion.get(Mesa, d.ceiba.mesa_id, populate_existing=True)
+    assert mesa is not None and mesa.marcada_en is None
+
+
 ESCENARIOS: dict[str, Callable[[Dueno], Awaitable[None]]] = {
     "/comandas/{comanda_id}/atender": _atender,
     "/comandas/{comanda_id}/servir": _servir,
@@ -376,6 +413,9 @@ ESCENARIOS: dict[str, Callable[[Dueno], Awaitable[None]]] = {
     "/miembros/{miembro_id}/flotante": _flotante,
     "/miembros/{miembro_id}/pasar-cuenta": _pasar_cuenta,
     "/items/{item_id}/cancelar": _cancelar,
+    # T-4.23 (Spec 004): la llave de la mesa y regresar una mesa marcada.
+    "/mesas/{mesa_id}/dar-entrada": _dar_entrada,
+    "/mesas/{mesa_id}/regresar": _regresar,
 }
 
 

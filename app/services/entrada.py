@@ -1,69 +1,45 @@
-"""Entrada de la mesa (T-3.10, Spec 001: US-29, US-33, US-34, US-38). Sin FastAPI (regla dura 2).
+"""Entrada de la mesa (T-3.10, Spec 001: US-29, US-33, US-34, US-38; desde T-4.22, Spec 004:
+US-42, la llave de la mesa, ADR-021). Sin FastAPI (regla dura 2).
 
-**Quién entra y cómo** (`entrar`). El código del QR se resuelve como en la Fase 2 (un código sin
-forma válida es el mismo 404 sin consultar; revocado, de baja o desconocido, el mismo 404).
-Después, en este orden:
+**Ver no es entrar** (`ver`, AC-42.1–AC-42.3): escanear el QR de una mesa sólo lee: el
+restaurante para enseñar su menú, si está en horario y si la cookie es de un miembro de esta
+mesa. No crea sesión, miembro, solicitud ni aviso y responde lo mismo en cualquier estado de la
+mesa. Un código sin forma válida, revocado, de baja o desconocido es el mismo 404.
 
-1. **Una mesa a la vez** (AC-34.1–AC-34.3): si la cookie de invitado es de un comensal que sigue
-   en **otra** mesa viva (de este o de otro restaurante) y su cuenta no está pagada, 409
-   `YA_EN_OTRA_MESA` con el número de mesa y el restaurante; nada se crea ni se mueve. Queda
-   libre con el pago validado, la mesa limpia o liberada (sesión no viva) o si el personal lo
-   quitó (`retirado`, `flotante`). No es un control de seguridad (AC-34.5): sólo se conoce la
-   cookie, y quien la borra entra como persona nueva.
-2. **Solicitud previa** (F3-4): la cookie `carta_solicitud` de una solicitud de esta mesa que
-   sigue pendiente la devuelve tal cual (volver a escanear dentro de los 10 min no crea otra);
-   si ya se aprobó, la persona entra como el miembro que se creó al aprobarla.
-3. **Sesión viva de la mesa** (cualquiera de los cuatro estados vivos, INV-1). Sin sesión y en
-   horario, se crea con la hora del primer escaneo (`inicio`, AC-29.1) y su marca
-   `primer_escaneo`; sin sesión y fuera de horario, solicitud o rechazo (paso 5). Se bloquea
-   con `FOR NO KEY UPDATE` volviendo a comprobar que sigue viva (INV-11 extendida: todo lo que
-   sigue, también la cuenta de solicitudes, se decide con la sesión bloqueada).
-4. **Miembro de la mesa**: la cookie de un miembro que sigue en la mesa se reanuda siempre
+**Unirse** (`entrar`), en este orden:
+
+1. **La llave** (`app.services.llaves`): el QR de una llave mete a la mesa de quien la dio, sin
+   importar el QR escaneado; las cifras, a la mesa de `codigo` (lectura 1). Lo que no mete a
+   nadie responde siempre lo mismo (`CODIGO_INCORRECTO` o `LLAVE_VENCIDA`, AC-42.9).
+2. **Una mesa a la vez** (AC-34.1–AC-34.3): si la cookie de invitado es de un comensal que sigue
+   en **otra** mesa viva sin pagar, 409 `YA_EN_OTRA_MESA`; nada se crea ni se mueve. Sale al
+   unirse, no al escanear (lectura 11), y ya no trae el código de su mesa (A5).
+3. **Sesión viva de la mesa**, bloqueada con `FOR NO KEY UPDATE` volviendo a comprobar que sigue
+   viva (INV-11 extendida). Un miembro de esta sesión con cookie se **reanuda** siempre
    (AC-01.4), aunque la entrada esté cerrada, la mesa llena, fuera de horario o con la cuenta
-   cerrada (AC-29.5: los miembros conservan su acceso; AC-33.1, AC-38.6). Un miembro
-   `retirado` o `flotante` ya no se reanuda (nota de T-3.1): entra como persona nueva.
-5. **Persona nueva**, en este orden: con la mesa `pagada`, la **espera de la mesa por limpiar**
-   (abajo, AC-29.13–AC-29.15); con la cuenta de la mesa cerrada, 409
-   `MESA_CERRANDO_CUENTA` sin solicitud ni lugar (candado, AC-29.5); con la mesa en su máximo
-   de comensales (ajuste del restaurante, 12 en el piloto), 409 `SESION_LLENA` sin solicitud
-   (AC-33.7); fuera de horario con el ajuste «rechazar», 403 `RESTAURANTE_CERRADO` sin
-   solicitud (AC-38.2); con la entrada cerrada, (el gancho de T-3.12: 2 h en rojo) o fuera de
-   horario con «pedir aprobación», **una** solicitud con el primer motivo (las razones que
-   coinciden dan una sola, nota del brief). Si no, y su red ya pasó el tope de personas nuevas
-   en esta mesa (`app.services.tope_entradas`, T-4.13, AC-33.9), solicitud con el motivo
-   `muchas_entradas`; quien abre la mesa no cuenta. Si no, miembro nuevo.
+   cerrada (AC-29.5, AC-33.1, AC-38.6), sin gastar la llave que traiga.
+4. **Persona nueva:** necesita una llave vigente (bloqueada **después** de la sesión, con quien la
+   dio comprobado otra vez, `llaves.dador_vigente`) o, en la **variante cómoda** del
+   restaurante, la ventana de la mesa nueva (AC-42.13: libre, o abierta hace menos de 20 min y
+   sin comanda atendida, sin marca, con la entrada abierta, en horario y bajo el tope por red).
+   Si no, 409 `LLAVE_NECESARIA`, siempre igual y sin tomar candados cuando no hay nada que
+   reanudar (AC-42.3, AC-42.12). Con la llave: la sesión de la llave tiene que ser la viva; con
+   la cuenta de la mesa cerrada, 409 `MESA_CERRANDO_CUENTA` (candado, AC-29.5); en el máximo de
+   comensales, 409 `SESION_LLENA` (AC-33.7); con la entrada cerrada sólo vale la llave del
+   personal (lectura 8). Fuera de horario la llave vale y la ventana no (AC-42.26). La mesa
+   libre se abre con la primera persona que entra (AC-29.1, AC-42.7), que queda como anfitriona.
+   Se guardan la vía (cifras, QR o ventana), los minutos que miró el menú quien la abre
+   (AC-42.24) y el conteo de la red del local (AC-42.25).
 
-**Espera de la mesa por limpiar** (`_esperar`, T-3.25, enmienda del 13 de diciembre): con la
-mesa `pagada` y sin «mesa limpia», quien no es miembro deja **un** aviso al personal (una fila
-de `llamada_mesero` con `motivo = 'mesa_por_limpiar'` y sin miembro: el personal ya la ve, la
-atiende y la línea del restaurante ya la avisa) y recibe 409 `MESA_POR_LIMPIAR` con la hora en
-que vence su espera y la cookie `carta_espera`. No crea sesión, miembro ni solicitud. Un aviso
-por mesa mientras nadie lo atienda (AC-29.15), decidido bajo el candado de la sesión. La
-pregunta de la espera es otro `entrar` con la cookie: no vuelve a avisar (si el personal ya
-atendió el aviso, no lo repite) y, pasado el plazo de una solicitud (10 min en el piloto,
-AC-33.4) desde que **ese** teléfono empezó a esperar, responde 409 `ESPERA_VENCIDA` («habla
-con tu mesero»). Tras «mesa limpia» la sesión pagada deja de estar viva y la siguiente pregunta
-es un escaneo normal (AC-29.14). El aviso desaparece de la lista del personal al atenderlo o
-con «mesa limpia» (sólo se listan las llamadas de sesiones vivas).
-
-Los rechazos llevan en `detalles.restaurante` el nombre y el `slug`: el menú público sigue
-visible para consulta (AC-38.2) con `GET /p/menu/{slug}`.
-
-**Solicitud** (`_pedir`): no ocupa lugar (AC-33.2). Tope de pendientes por mesa (5) y por
-restaurante (20), ajustes del restaurante, contados bajo un candado consultivo del restaurante
-para que dos escaneos a la vez no pasen los dos del tope (AC-33.4, AC-38.3); superado, 409
-`MESA_OCUPADA` sin crear nada. Una pendiente vence a los 10 min (`vence_en`); se cuenta y se
-resuelve por esa hora, y `purgar_solicitudes` la marca `vencida` y la borra 24 h después
-(03 §7). Sin alias, 409 `SOLICITUD_NECESARIA` con el motivo: el teléfono pide un nombre y vuelve
-a llamar con él (la persona del personal ve «Mesa 7: solicitud de Luis»). Los intentos cuentan
-en el límite de tasa de `entrar` (cubo de la IP, `RutaEntrar`).
+**Nada de fuera llega a una persona** (A14, AC-42.12): desde T-4.22 `entrar` ya no crea
+solicitudes de entrada (entrada cerrada, 2 h en rojo, tope por red, fuera de horario) ni el
+aviso de la mesa pagada sin limpiar. Lo que todavía las muestra, aprueba y rechaza
+(`estado_de_solicitud`, `aprobar`, `rechazar`, `pendientes`, `terminar_solicitudes_de_la_sesion`,
+`purgar_solicitudes`) sigue hasta que T-4.26 lo retire.
 
 **Resolver** (`aprobar`, `rechazar`) y **cerrar o abrir la entrada** (`cambiar_entrada`) los
-llamará el personal (rutas de T-3.11, con el permiso de T-3.13); aquí sólo el servicio. Todo
-recurso de otro restaurante es 404 (regla dura 6). Aprobar convierte a la persona en miembro de
-la sesión viva de su mesa (la crea si no hay: una solicitud fuera de horario con la mesa libre),
-con el candado y el tope de la entrada; la persona entra sola con su siguiente lectura de
-`GET /p/solicitud`, que le emite la cookie de invitado. Rechazar sólo deja el mensaje neutro.
+llama el personal (rutas de T-3.11, con el permiso de T-3.13). Todo recurso de otro restaurante
+es 404 (regla dura 6).
 
 **Salir de la mesa** (`salir`, AC-34.4): sin cargos validados sin pagar (ítems vigentes de los
 que responde en una comanda que la cocina ya atendió) ni platillos vigentes suyos en una comanda
@@ -78,30 +54,34 @@ depende del código, sólo la mesa (decisión de T-2.1).
 
 **Horario** (`en_horario`, AC-38.1, AC-38.4–AC-38.6): en la zona del restaurante; un tramo que
 cierra antes de abrir cierra en la madrugada del día siguiente; sin horario se admite siempre.
-Sólo se evalúa para quien no es miembro.
 """
 
 from __future__ import annotations
 
 import logging
+from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
-from uuid import UUID
+from uuid import UUID, uuid5
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import delete, func, select, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import idempotencia
 from app.core.errores import ErrorCarta
-from app.core.seguridad import Invitado, PaseEspera, PaseSolicitud
+from app.core.seguridad import Invitado, PaseSolicitud
 from app.db.models import (
     ESTADOS_SESION_VIVA,
     AjusteRestaurante,
+    AparatoPersonal,
     Comanda,
     ComandaOrden,
+    EntradaPorRed,
     ItemOrden,
-    LlamadaMesero,
+    LlaveMesa,
     MarcaCiclo,
     Mesa,
     MiembroSesion,
@@ -114,9 +94,9 @@ from app.db.models import (
     SolicitudEntrada,
 )
 from app.schemas.horario import DiaSemana, Horario
-from app.services import aparatos, estado_mesa, mesas, orden, tope_entradas
+from app.services import aparatos, estado_mesa, llaves, mesas, orden, tope_entradas
 from app.services import sesion as servicio_sesion
-from app.services.llamadas import MOTIVO_MESA_POR_LIMPIAR
+from app.services.analitica import hash_ip
 from app.services.marcas import nueva_marca
 from app.services.permisos import ROLES_DUENO
 from app.services.sesion import ESTADOS_MIEMBRO_SIN_LUGAR, Entrada
@@ -142,9 +122,7 @@ DIAS: tuple[DiaSemana, ...] = ("lun", "mar", "mie", "jue", "vie", "sab", "dom")
 RETENCION_SOLICITUD = timedelta(hours=24)  # 03 §7
 LOTE_PURGA = 500
 # Espacio del candado consultivo de las solicitudes de un restaurante (no hay otro en Carta).
-_ESPACIO_CANDADO = 0x0310
-
-Motivo = Literal["entrada_cerrada", "rojo", "fuera_de_horario", "muchas_entradas"]
+MAX_MINUTOS_MENU = 120  # AC-42.24
 
 
 # ---------------------------------------------------------------------------
@@ -169,33 +147,6 @@ def _llena(restaurante: Restaurante) -> ErrorCarta:
     return ErrorCarta(
         "SESION_LLENA",
         "Esta mesa está llena; habla con tu mesero.",
-        409,
-        _del_restaurante(restaurante),
-    )
-
-
-def _cerrado(restaurante: Restaurante) -> ErrorCarta:
-    return ErrorCarta(
-        "RESTAURANTE_CERRADO",
-        "Ahora estamos cerrados. Puedes ver el menú.",
-        403,
-        _del_restaurante(restaurante),
-    )
-
-
-def _ocupada(restaurante: Restaurante) -> ErrorCarta:
-    return ErrorCarta(
-        "MESA_OCUPADA",
-        "Esta mesa está ocupada; habla con tu mesero.",
-        409,
-        _del_restaurante(restaurante),
-    )
-
-
-def _espera_vencida(restaurante: Restaurante) -> ErrorCarta:
-    return ErrorCarta(
-        "ESPERA_VENCIDA",
-        "Tu mesa todavía no está lista; habla con tu mesero.",
         409,
         _del_restaurante(restaurante),
     )
@@ -381,17 +332,29 @@ async def _miembro_nuevo(
 # ---------------------------------------------------------------------------
 
 
+def minutos_para_cerrar_primero(estatus_rojo_min: int, rojo_aprobacion_min: int) -> int:
+    """Minutos sin acciones desde los que la mesa lleva «2 h en rojo»: entra en rojo a los
+    `estatus_rojo_min` (AC-30.6) y lleva ahí `rojo_aprobacion_min` (2 h en el piloto): con los
+    valores del piloto, 40 + 120. Lo publica el piso (`AjustesEstatus.cerrar_primero_min`,
+    T-4.23): con eso el teléfono ofrece primero «Liberar» al tocar «Dar entrada» (AC-42.18)."""
+    return estatus_rojo_min + rojo_aprobacion_min
+
+
 async def _dos_horas_en_rojo(
     sesion: AsyncSession, grupal: SesionGrupal, ajustes: AjusteRestaurante, momento: datetime
 ) -> bool:
-    """¿La mesa lleva `rojo_aprobacion_min` (2 h en el piloto) en rojo? Entra en rojo a los
-    `estatus_rojo_min` sin acciones (AC-30.6): con los valores del piloto, 40 + 120 min desde la
-    última acción. Sólo decide si quien no es miembro deja solicitud (AC-30.9); nada más mira
-    este reloj (AC-30.8)."""
+    """¿La mesa lleva «2 h en rojo» (`minutos_para_cerrar_primero`)? Nada más mira este reloj
+    (AC-30.8). El servidor ya no decide nada con esto (desde T-4.22 escanear no deja solicitudes
+    y, con T-4.23, «cerrar primero» una sesión en rojo lo ofrece el teléfono con
+    `cerrar_primero_min`, AC-42.18); queda como la definición de la frontera, que prueba
+    `test_la_frontera_de_las_dos_horas_en_rojo_es_exacta` contra la misma función que publica el
+    piso."""
     ultima = (await servicio_sesion.ultimas_acciones(sesion, [grupal.id])).get(grupal.id)
     if ultima is None:
         return False
-    umbral = timedelta(minutes=ajustes.estatus_rojo_min + ajustes.rojo_aprobacion_min)
+    umbral = timedelta(
+        minutes=minutos_para_cerrar_primero(ajustes.estatus_rojo_min, ajustes.rojo_aprobacion_min)
+    )
     return momento - ultima > umbral
 
 
@@ -458,7 +421,8 @@ async def todo_bien(
 ) -> datetime:
     """«Todo bien con la mesa» (AC-30.7): el personal la revisó y cuenta como una acción; el
     estatus vuelve a verde y el recordatorio se reinicia (los calcula el teléfono). Deja la
-    marca `todo_bien` con su autor. 404 si la sesión es de otro restaurante o no existe; 409
+    marca `todo_bien` con su autor y resuelve los «No lo conozco» pendientes de la mesa (T-4.23:
+    el personal decidió que todos se quedan). 404 si la sesión es de otro restaurante o no existe; 409
     `SESION_NO_VIGENTE` si ya no es la viva. Devuelve la hora de la última acción. Confirma.
     La ruta del personal la monta T-3.11."""
     momento = ahora or servicio_sesion.hora_actual()
@@ -477,6 +441,9 @@ async def todo_bien(
             raise _mesa_no_encontrada()
         sesion.add(_marca(grupal, "todo_bien", autor=autor))
         grupal.ultima_actividad_en = momento
+        # El personal fue y decidió que todos se quedan: los «No lo conozco» pendientes dejan de
+        # salir (T-4.23, AC-42.16).
+        await servicio_sesion.resolver_dudas(sesion, grupal.id)
         await sesion.flush()
         ultima = (await servicio_sesion.ultimas_acciones(sesion, [grupal.id]))[grupal.id]
         await sesion.commit()
@@ -488,108 +455,71 @@ async def todo_bien(
 
 
 # ---------------------------------------------------------------------------
-# Entrar (AC-29.1, AC-29.5, AC-33.2, AC-33.4, AC-33.7, AC-34.1–AC-34.3, AC-38.1–AC-38.6)
+# Ver la mesa (AC-42.1–AC-42.3): no escribe nada
 # ---------------------------------------------------------------------------
 
 
 @dataclass(frozen=True)
-class Pendiente:
-    """Resultado de `entrar` cuando la persona queda en solicitud: no es miembro."""
-
-    solicitud: SolicitudEntrada
-    mesa: Mesa
-    restaurante: Restaurante
-
-    @property
-    def pase(self) -> PaseSolicitud:
-        return PaseSolicitud(self.solicitud.id, self.mesa.id)
-
-
-@dataclass(frozen=True)
-class Espera:
-    """Resultado de `entrar` con la mesa `pagada` y sin «mesa limpia» (AC-29.13): no es
-    miembro ni hay solicitud; la ruta responde 409 `MESA_POR_LIMPIAR` con la cookie de la
-    espera."""
+class MesaVista:
+    """Lo que ve quien escanea el QR de una mesa (`ver`): el menú del restaurante y nada del
+    estado de la mesa (AC-42.3). `soy_comensal` sólo es verdadero para la cookie de un miembro que
+    sigue en la sesión viva de **esta** mesa: es la de su dueño, que ya la conoce."""
 
     mesa: Mesa
     restaurante: Restaurante
-    sesion_id: UUID
-    desde: datetime
-    vence_en: datetime
-
-    @property
-    def pase(self) -> PaseEspera:
-        return PaseEspera(self.mesa.id, self.sesion_id, self.desde)
+    abierto: bool
+    soy_comensal: bool
 
 
-async def _esperar(
+async def _mesa_del_codigo(sesion: AsyncSession, codigo: str) -> tuple[Mesa, Restaurante]:
+    """La mesa activa del código y su restaurante; si no, el mismo 404 de siempre (AC-01.3)."""
+    if not servicio_sesion.FORMA_CODIGO.fullmatch(codigo):
+        raise servicio_sesion.no_encontrada()
+    mesa = await mesas.mesa_por_codigo(sesion, codigo)
+    if mesa is None:
+        raise servicio_sesion.no_encontrada()
+    restaurante = await sesion.get(Restaurante, mesa.restaurante_id)
+    if restaurante is None:  # la FK lo impide; por si acaso, el mismo 404
+        raise servicio_sesion.no_encontrada()
+    return mesa, restaurante
+
+
+async def ver(
     sesion: AsyncSession,
-    grupal: SesionGrupal,
-    mesa: Mesa,
-    restaurante: Restaurante,
-    espera: PaseEspera | None,
-    ajustes: AjusteRestaurante,
-    momento: datetime,
-) -> Espera:
-    """La espera de quien llega a una mesa pagada que nadie marcó limpia (AC-29.13, AC-29.15),
-    con la sesión ya bloqueada. Con la cookie de una espera de **esta** sesión pagada es la
-    pregunta del teléfono: no avisa otra vez y vence a su plazo. Sin ella es un escaneo: deja el
-    aviso si no hay uno sin atender. Confirma (aunque sólo haya leído: un `rollback()` expiraría
-    la mesa y el restaurante que la ruta todavía lee).
-
-    - El plazo es una **cortesía del teléfono, no un control**: sin la cookie (o borrándola) la
-      espera empieza de nuevo, como un escaneo.
-    - `ESPERA_VENCIDA` **termina** la espera: la ruta borra la cookie, la pantalla deja de
-      preguntar y cualquier llamada posterior es un escaneo nuevo (avisa si no hay un aviso sin
-      atender y abre otra espera; ronda de la maestra, B4).
-    - Fuera de horario con «rechazar», `_entrar` responde `RESTAURANTE_CERRADO` antes de llegar
-      aquí, también a una espera en curso (B3)."""
-    plazo = timedelta(minutes=ajustes.vigencia_solicitud_min)
-    # Al segundo, como el `iat` de la cookie: `espera_vence_en` es el mismo en la primera
-    # respuesta y en las preguntas que siguen (ronda de la maestra, C2).
-    momento = momento.replace(microsecond=0)
-    if espera is not None and espera.mesa_id == mesa.id and espera.sesion_id == grupal.id:
-        desde = min(espera.desde, momento)
-        if momento >= desde + plazo:
-            raise _espera_vencida(restaurante)
-        await sesion.commit()
-        return Espera(mesa, restaurante, grupal.id, desde, desde + plazo)
-    sin_atender = await sesion.scalar(
-        select(LlamadaMesero.id)
-        .where(
-            LlamadaMesero.sesion_id == grupal.id,
-            LlamadaMesero.motivo == MOTIVO_MESA_POR_LIMPIAR,
-            LlamadaMesero.atendida_en.is_(None),
-        )
-        .limit(1)
-    )
-    if sin_atender is None:
-        sesion.add(
-            LlamadaMesero(
-                restaurante_id=grupal.restaurante_id,
-                mesa_id=grupal.mesa_id,
-                sesion_id=grupal.id,
-                miembro_id=None,
-                motivo=MOTIVO_MESA_POR_LIMPIAR,  # nunca un literal suelto (C1)
-                creada_en=momento,
+    codigo: str,
+    invitado: Invitado | None = None,
+    *,
+    ahora: datetime | None = None,
+) -> MesaVista:
+    """Escanear el QR de una mesa (AC-42.1): sólo lee. No abre la mesa, no crea sesión,
+    miembro, solicitud ni aviso, no bloquea nada y responde lo mismo con la mesa libre, abierta,
+    con la cuenta cerrada o con una llave en curso (AC-42.3). Fuera de horario dice `abierto =
+    false` para que el teléfono muestre «estamos cerrados» con el menú (AC-42.26)."""
+    momento = ahora or servicio_sesion.hora_actual()
+    mesa, restaurante = await _mesa_del_codigo(sesion, codigo)
+    soy_comensal = False
+    if invitado is not None and invitado.restaurante_id == mesa.restaurante_id:
+        soy_comensal = (
+            await sesion.scalar(
+                select(MiembroSesion.id)
+                .join(SesionGrupal, SesionGrupal.id == MiembroSesion.sesion_id)
+                .where(
+                    MiembroSesion.id == invitado.miembro_id,
+                    MiembroSesion.sesion_id == invitado.sesion_id,
+                    MiembroSesion.estado.not_in(ESTADOS_MIEMBRO_SIN_LUGAR),
+                    SesionGrupal.mesa_id == mesa.id,
+                    SesionGrupal.estado.in_(ESTADOS_SESION_VIVA),
+                )
             )
-        )
-    await sesion.commit()
-    return Espera(mesa, restaurante, grupal.id, momento, momento + plazo)
+        ) is not None
+    abierto = en_horario(restaurante.horarios, restaurante.zona_horaria, momento)
+    return MesaVista(mesa, restaurante, abierto, soy_comensal)
 
 
-async def _solicitud_del_pase(
-    sesion: AsyncSession, pase: PaseSolicitud | None
-) -> SolicitudEntrada | None:
-    """La solicitud de la cookie `carta_solicitud` (de esta mesa o de otra): la fila cuyo id
-    y mesa coinciden con el pase, o `None`."""
-    if pase is None:
-        return None
-    return await sesion.scalar(
-        select(SolicitudEntrada)
-        .where(SolicitudEntrada.id == pase.solicitud_id, SolicitudEntrada.mesa_id == pase.mesa_id)
-        .execution_options(populate_existing=True)
-    )
+# ---------------------------------------------------------------------------
+# Unirse (AC-29.1, AC-29.5, AC-33.7, AC-34.1–AC-34.3, AC-42.6–AC-42.9, AC-42.12–AC-42.14,
+# AC-42.23–AC-42.26)
+# ---------------------------------------------------------------------------
 
 
 def _pase_aprobado(solicitud: SolicitudEntrada | None) -> Invitado | None:
@@ -602,73 +532,52 @@ def _pase_aprobado(solicitud: SolicitudEntrada | None) -> Invitado | None:
 
 
 async def _no_esta_en_otra_mesa(
-    sesion: AsyncSession, candidatos: list[tuple[Invitado, bool]], mesa: Mesa
+    sesion: AsyncSession, invitado: Invitado | None, mesa: Mesa
 ) -> None:
-    """409 `YA_EN_OTRA_MESA` si alguno de los candidatos (la cookie de invitado o el miembro
-    de una solicitud aprobada de la cookie `carta_solicitud`, A5) es un comensal que sigue en
-    otra mesa viva sin pagar (AC-34.1). Cada candidato trae si viene de la **cookie de invitado**
-    (`True`) o sólo del pase de una solicitud sin canjear (`False`): sólo el primero puede salir
-    de la otra mesa o llamar a su mesero (T-4.16, G5)."""
-    for invitado, con_cookie in candidatos:
-        fila = (
-            await sesion.execute(
-                select(
-                    Mesa.numero,
-                    Restaurante.nombre,
-                    Restaurante.slug,
-                    Mesa.codigo_publico,
-                    Mesa.codigo_revocado_en,
-                    MiembroSesion.unido_en,
-                )
-                .select_from(MiembroSesion)
-                .join(SesionGrupal, SesionGrupal.id == MiembroSesion.sesion_id)
-                .join(Mesa, Mesa.id == SesionGrupal.mesa_id)
-                .join(Restaurante, Restaurante.id == SesionGrupal.restaurante_id)
-                .where(
-                    MiembroSesion.id == invitado.miembro_id,
-                    MiembroSesion.sesion_id == invitado.sesion_id,
-                    SesionGrupal.restaurante_id == invitado.restaurante_id,
-                    SesionGrupal.estado.in_(ESTADOS_SESION_VIVA),
-                    SesionGrupal.mesa_id != mesa.id,
-                    MiembroSesion.estado.not_in(ESTADOS_MIEMBRO_LIBRE),
-                    Mesa.activa.is_(True),
-                    Restaurante.activo.is_(True),
-                )
+    """409 `YA_EN_OTRA_MESA` si la cookie de invitado es de un comensal que sigue en otra mesa
+    viva sin pagar (AC-34.1). Sale **al unirse**, nunca al escanear (lectura 11 de la Spec 004):
+    escanear otra mesa sólo enseña su menú. `puede_cambiarse` es una pista para «Cambiarme a
+    esta mesa» (sólo lectura y sin candados, T-4.16; `salir` decide de verdad) y «Seguir en la
+    mesa N» vuelve con el pase (A5): el 409 ya no trae el código de la mesa, que dejó de ser una
+    credencial."""
+    if invitado is None:
+        return
+    fila = (
+        await sesion.execute(
+            select(Mesa.numero, Restaurante.nombre, Restaurante.slug)
+            .select_from(MiembroSesion)
+            .join(SesionGrupal, SesionGrupal.id == MiembroSesion.sesion_id)
+            .join(Mesa, Mesa.id == SesionGrupal.mesa_id)
+            .join(Restaurante, Restaurante.id == SesionGrupal.restaurante_id)
+            .where(
+                MiembroSesion.id == invitado.miembro_id,
+                MiembroSesion.sesion_id == invitado.sesion_id,
+                SesionGrupal.restaurante_id == invitado.restaurante_id,
+                SesionGrupal.estado.in_(ESTADOS_SESION_VIVA),
+                SesionGrupal.mesa_id != mesa.id,
+                MiembroSesion.estado.not_in(ESTADOS_MIEMBRO_LIBRE),
+                Mesa.activa.is_(True),
+                Restaurante.activo.is_(True),
             )
-        ).first()
-        if fila is None:
-            continue
-        numero, nombre, slug, codigo_de_su_mesa, revocado_en, unido_en = fila
-        # Sólo lectura y **sin candados** (T-4.16): ni `FOR SHARE` sobre las comandas de la otra
-        # sesión ni nada que abra un orden de candados nuevo. En el camino normal esta llamada
-        # ocurre antes de tomar la sesión de la mesa nueva; sólo en la carrera de
-        # `_soltar_solicitud_de_otra_mesa` ya hay candados tomados, y tampoco se agrega ninguno.
-        # Es una pista para ofrecer «Cambiarme a esta mesa»; `salir` decide de verdad.
-        puede_cambiarse = (
-            con_cookie
-            and await _lo_que_impide_salir(sesion, invitado.miembro_id, bloquear=False) is None
         )
-        # `codigo_mesa` es el código de **su propia** mesa (credencial): sólo sale aquí, donde el
-        # candidato ya fue verificado como miembro vivo de esa mesa (su cookie o el pase de su
-        # solicitud aprobada). **No** sale si el código se regeneró después de que entró (AC-21.3):
-        # el vigente ya no es el que escaneó y daría una identidad nueva a quien lo reciba. Los dos
-        # relojes son el de Python del proceso (`mesas.regenerar` con `datetime.now(UTC)` y
-        # `unido_en` con `sesion.hora_actual()`); entre workers puede haber una deriva de
-        # milisegundos, que como mucho esconde el código a quien entró justo después de regenerar.
-        codigo = None if revocado_en is not None and revocado_en > unido_en else codigo_de_su_mesa
-        raise ErrorCarta(
-            "YA_EN_OTRA_MESA",
-            f"Ya estás en la mesa {numero} de {nombre}.",
-            409,
-            {
-                "mesa_numero": numero,
-                "restaurante": {"nombre": nombre, "slug": slug},
-                "puede_cambiarse": puede_cambiarse,
-                # Sin cookie de invitado (sólo el pase de una solicitud), `salir` y llamar dan 401.
-                "puede_llamar": con_cookie,
-                "codigo_mesa": codigo,
-            },
-        )
+    ).first()
+    if fila is None:
+        return
+    numero, nombre, slug = fila
+    puede_cambiarse = (
+        await _lo_que_impide_salir(sesion, invitado.miembro_id, bloquear=False) is None
+    )
+    raise ErrorCarta(
+        "YA_EN_OTRA_MESA",
+        f"Ya estás en la mesa {numero} de {nombre}.",
+        409,
+        {
+            "mesa_numero": numero,
+            "restaurante": {"nombre": nombre, "slug": slug},
+            "puede_cambiarse": puede_cambiarse,
+            "puede_llamar": True,
+        },
+    )
 
 
 async def _miembro_en_lugar(
@@ -687,127 +596,232 @@ async def _miembro_en_lugar(
     )
 
 
-def _vencer(solicitud: SolicitudEntrada) -> None:
-    """Deja vencida una solicitud pendiente sin estado nuevo en la base (no hay `cancelada`):
-    `vence_en` = `creada_en` + 1 µs. Cumple `ck_solicitud_vence` y queda vencida para
-    **cualquier** reloj posterior a su creación: con la hora de este proceso, un `aprobar` que
-    tomó la suya un instante antes todavía la vería vigente (micro-ronda, A1)."""
-    solicitud.vence_en = solicitud.creada_en + timedelta(microseconds=1)
-
-
-async def _bloquear_solicitud(sesion: AsyncSession, solicitud_id: UUID) -> SolicitudEntrada | None:
-    return await sesion.scalar(
-        select(SolicitudEntrada)
-        .where(SolicitudEntrada.id == solicitud_id)
-        .with_for_update()
-        .execution_options(populate_existing=True)
+async def _ventana_abierta(sesion: AsyncSession, grupal: SesionGrupal, momento: datetime) -> bool:
+    """¿La mesa sigue «nueva» para la variante cómoda (AC-42.13)? Abierta hace menos de
+    `llaves.VENTANA_COMODA`, todavía pidiendo, sin la entrada cerrada y sin ninguna comanda que
+    el personal ya atendió. Con la sesión bloqueada."""
+    if grupal.estado not in servicio_sesion.ESTADOS_ABIERTOS or grupal.entrada_cerrada:
+        return False
+    if momento - grupal.inicio >= llaves.VENTANA_COMODA:
+        return False
+    atendida = await sesion.scalar(
+        select(Comanda.id)
+        .where(Comanda.sesion_id == grupal.id, Comanda.estado.in_(ESTADOS_COMANDA_VALIDADA))
+        .limit(1)
     )
+    return atendida is None
 
 
-async def _soltar_solicitud_de_otra_mesa(
-    sesion: AsyncSession, solicitud: SolicitudEntrada | None, mesa: Mesa
+async def _mesa_marcada(sesion: AsyncSession, mesa_id: UUID) -> bool:
+    """¿La mesa está marcada con «No había nadie» (AC-42.20)? Una sentencia nueva, sin candado
+    (READ COMMITTED: ve lo que confirmó quien tenía la sesión)."""
+    marcada = await sesion.scalar(select(Mesa.marcada_en).where(Mesa.id == mesa_id))
+    return marcada is not None
+
+
+def _minutos_menu(minutos: int | None) -> int | None:
+    """AC-42.24: lo que dice el teléfono, acotado a [0, 120]."""
+    if minutos is None:
+        return None
+    return max(0, min(int(minutos), MAX_MINUTOS_MENU))
+
+
+async def _contar_red(
+    sesion: AsyncSession, restaurante: Restaurante, red: str | None, momento: datetime
 ) -> None:
-    """Quien entra a esta mesa con el pase de una solicitud de **otra** la suelta en la misma
-    transacción (A5: si después se aprobara, quedaría en dos mesas). La fila se bloquea después
-    de la sesión, como en `aprobar`, y se decide con lo que dice **tras** el candado (la lectura
-    de `_entrar` pudo quedar vieja): pendiente, se vence; aprobada entretanto y con su miembro
-    todavía en la otra mesa, 409 `YA_EN_OTRA_MESA` (micro-ronda, A1)."""
-    if solicitud is None or solicitud.mesa_id == mesa.id:
-        return
-    fila = await _bloquear_solicitud(sesion, solicitud.id)
-    if fila is None:
-        return
-    if fila.estado == "aprobada":
-        aprobado = _pase_aprobado(fila)
-        await _no_esta_en_otra_mesa(sesion, [(aprobado, False)] if aprobado else [], mesa)
-    elif fila.estado == "pendiente":
-        _vencer(fila)
-
-
-def _sigue_haciendo_falta(
-    solicitud: SolicitudEntrada,
-    grupal: SesionGrupal | None,
-    restaurante: Restaurante,
-    abierto: bool,
-    en_rojo: bool = False,
-    tope_lleno: bool = False,
-) -> bool:
-    """¿La solicitud pendiente de esta mesa sigue siendo el camino? (micro-ronda, A3; AC-33.5).
-    Su sesión es la viva (o pidió con la mesa libre y sigue libre) y el motivo se mantiene: la
-    entrada sigue cerrada, la mesa sigue 2 h en rojo (T-3.12), sigue fuera de horario con
-    «pedir aprobación» o, sólo para una de `muchas_entradas`, el tope de personas nuevas de su
-    red sigue lleno (AC-33.9; quien llama decide `tope_lleno` con el motivo de la fila)."""
-    pide_fuera = not abierto and restaurante.fuera_de_horario == "pedir_aprobacion"
-    if solicitud.sesion_id is None:
-        return grupal is None and pide_fuera
-    return (
-        grupal is not None
-        and grupal.id == solicitud.sesion_id
-        and grupal.estado not in ESTADOS_CUENTA_CERRADA_MESA
-        and (grupal.entrada_cerrada or en_rojo or pide_fuera or tope_lleno)
+    """AC-42.25 (lectura 10): suma una persona unida al día del restaurante y, si su red pública
+    es la de alguno de sus aparatos autorizados (comparada por la huella del día, nunca por la
+    dirección), una desde el local. `red` es `None` sin una IP confiable (cubo `DIRECTO`)."""
+    desde_el_local = 0
+    if red is not None:
+        # La sal de `hash_ip` cambia con el día UTC (a las 18:00 en México): el aparato pudo
+        # guardar su huella con la sal de ayer y no renovarla hasta 5 min después (I9 de la
+        # ronda 1). Se compara con las dos.
+        hoy = momento.astimezone(UTC).date()
+        huellas = [hash_ip(red, dia=hoy), hash_ip(red, dia=hoy - timedelta(days=1))]
+        encontrado = await sesion.scalar(
+            select(AparatoPersonal.id)
+            .where(
+                AparatoPersonal.restaurante_id == restaurante.id,
+                AparatoPersonal.red_hash.in_(huellas),
+                AparatoPersonal.activo.is_(True),
+                AparatoPersonal.ultimo_uso_en > func.clock_timestamp() - aparatos.SIN_USO,
+            )
+            .limit(1)
+        )
+        desde_el_local = int(encontrado is not None)
+    try:
+        dia = momento.astimezone(ZoneInfo(restaurante.zona_horaria)).date()
+    except (ValueError, KeyError):
+        dia = momento.astimezone(UTC).date()
+    nueva = pg_insert(EntradaPorRed).values(
+        restaurante_id=restaurante.id, dia=dia, unidos=1, desde_el_local=desde_el_local
     )
+    await sesion.execute(
+        nueva.on_conflict_do_update(
+            index_elements=[EntradaPorRed.restaurante_id, EntradaPorRed.dia],
+            set_={
+                "unidos": EntradaPorRed.unidos + 1,
+                "desde_el_local": EntradaPorRed.desde_el_local + nueva.excluded.desde_el_local,
+            },
+        )
+    )
+
+
+OPERACION_UNIRSE = "unirse"
+
+
+def _ambito_de_la_repeticion(base: UUID, clave: str) -> str:
+    """El ámbito de una `Idempotency-Key` de unirse (I1 de la ronda 1). Todavía no hay miembro
+    al que atarla: se ata a la llave usada (o a la mesa, en la ventana de la variante cómoda) y a
+    la propia clave, así que cada intento tiene su ámbito y el recorte a
+    `idempotencia.MAX_CLAVES_POR_AMBITO` no borra el de otra persona que entró con la misma
+    llave. Sólo la repite quien tiene la llave **y** la clave de ese intento."""
+    return idempotencia.ambito(OPERACION_UNIRSE, uuid5(base, idempotencia.huella(clave)))
+
+
+async def _repeticion(
+    sesion: AsyncSession,
+    ambito_: str | None,
+    clave: str | None,
+    mesa: Mesa,
+    restaurante: Restaurante,
+) -> Entrada | None:
+    """La entrada que ya hizo este intento (misma clave), si su miembro sigue en la mesa de una
+    sesión viva: se devuelve tal cual, sin gastar otro lugar, y la ruta vuelve a emitir el pase
+    de ese miembro. Si ya no está, `None` y la petición sigue como nueva."""
+    if ambito_ is None or clave is None:
+        return None
+    guardada = await idempotencia.buscar(sesion, ambito_, clave)
+    if guardada is None:
+        return None
+    try:
+        sesion_id = UUID(str(guardada.respuesta["sesion_id"]))
+        miembro_id = UUID(str(guardada.respuesta["miembro_id"]))
+        no_subieron = tuple(UUID(str(x)) for x in guardada.respuesta.get("no_subieron", []))
+    except (KeyError, TypeError, ValueError):
+        return None
+    grupal = await sesion.scalar(
+        select(SesionGrupal).where(
+            SesionGrupal.id == sesion_id,
+            SesionGrupal.mesa_id == mesa.id,
+            SesionGrupal.estado.in_(servicio_sesion.ESTADOS_VIVOS),
+        )
+    )
+    if grupal is None:
+        return None
+    miembro = await sesion.scalar(
+        select(MiembroSesion).where(
+            MiembroSesion.id == miembro_id,
+            MiembroSesion.sesion_id == grupal.id,
+            MiembroSesion.estado.not_in(ESTADOS_MIEMBRO_SIN_LUGAR),
+        )
+    )
+    if miembro is None:
+        return None
+    return Entrada(
+        grupal, miembro, mesa, restaurante, reanudada=True, no_subieron=no_subieron, repetida=True
+    )
+
+
+async def _de_esta_mesa(sesion: AsyncSession, invitado: Invitado | None, mesa: Mesa) -> bool:
+    """¿La cookie es de una sesión viva de **esta** mesa? Sin candado: sólo decide si vale la
+    pena tomar el de la sesión para reanudar (M2 de la ronda 1; AC-42.12: sin nada que reanudar,
+    ningún candado)."""
+    if invitado is None or invitado.restaurante_id != mesa.restaurante_id:
+        return False
+    encontrada = await sesion.scalar(
+        select(SesionGrupal.id).where(
+            SesionGrupal.id == invitado.sesion_id,
+            SesionGrupal.mesa_id == mesa.id,
+            SesionGrupal.estado.in_(servicio_sesion.ESTADOS_VIVOS),
+        )
+    )
+    return encontrada is not None
 
 
 async def entrar(
     sesion: AsyncSession,
-    codigo: str,
+    codigo: str | None,
     invitado: Invitado | None = None,
     *,
-    alias: str | None = None,
-    pase: PaseSolicitud | None = None,
+    cifras: str | None = None,
+    llave: str | None = None,
     caducado: Invitado | None = None,
-    espera: PaseEspera | None = None,
     cubo: str | None = None,
+    red: str | None = None,
+    minutos_menu: int | None = None,
+    armados: Sequence[orden.Armado] = (),
+    clave: str | None = None,
     ahora: datetime | None = None,
-) -> Entrada | Pendiente | Espera:
-    """Miembro nuevo o reanudado (`Entrada`), solicitud pendiente (`Pendiente`) o espera de la
-    mesa por limpiar (`Espera`, que sólo deja el aviso al personal); si no, un `ErrorCarta` sin
-    haber creado nada. Confirma lo que crea. `espera` es el pase de la cookie `carta_espera`.
+) -> Entrada:
+    """Unirse a la mesa (Spec 004): el miembro nuevo o el reanudado; si no, un `ErrorCarta`
+    sin haber creado nada. Confirma lo que crea. Nunca crea solicitudes ni avisos (A14).
 
-    `caducado` es lo que afirma un pase con la firma buena que pasó 24 h sin usarse (AC-30.5,
-    `seguridad.pase_caducado`): no reanuda nada; si su miembro sigue pidiendo en esta mesa, su
-    cuenta queda flotante (o retirado, si no responde por nada) y la persona entra como nueva.
+    El orden importa (ronda 1 de la revisión):
 
-    `cubo` es el cubo de IP de la petición (`limites.ip_de_peticion`): con él, pasado el tope de
-    personas nuevas por red y mesa, la entrada pasa a solicitud (`muchas_entradas`, AC-33.9).
-    Sin él (la semilla, un servicio sin red) no hay tope; la ruta siempre lo pasa."""
+    1. La mesa: la de la llave del QR (`llave`, en cualquier estado: vale sin importar el QR
+       escaneado, AC-42.6) o la del `codigo` escaneado.
+    2. Una mesa a la vez (AC-34.1), antes de tocar ninguna llave.
+    3. **Reanudar** (AC-01.4): quien ya está dentro de esta mesa reanuda aunque traiga una llave
+       que ya no vale, sin gastarla ni contar un intento de cifras (I2).
+    4. **La repetición** del mismo intento (`clave`, la `Idempotency-Key`; I1): devuelve la
+       misma entrada sin gastar otro lugar.
+    5. La llave: `llave` o `cifras` (contra las llaves de la mesa de `codigo`, lectura 1); sin
+       ninguna, sólo la ventana de la variante cómoda (AC-42.13); si no, 409
+       `LLAVE_NECESARIA`.
+    6. La sesión, la llave bloqueada, quien la dio y las reglas de la mesa; el miembro nuevo y
+       lo `armados` que subió, en **una** transacción (B1, I5).
+
+    - `caducado` es lo que afirma un pase con la firma buena que pasó 24 h sin usarse (AC-30.5):
+      si su miembro sigue pidiendo en esta mesa y la persona se **une** (con llave o por la
+      ventana), su cuenta queda flotante (o retirado) y entra como nueva; sin unirse no se toca
+      nada (AC-30.9, reescrito).
+    - `cubo` es el cubo de IP de la petición, para el tope de personas nuevas por red y mesa,
+      que ahora sólo cierra la ventana de la variante cómoda (AC-33.9, reescrito); `red`, el
+      mismo cubo si es una IP confiable, para el conteo de la red del local (AC-42.25).
+    - `minutos_menu`: lo que el teléfono dice que miró el menú; se guarda si abre la mesa."""
     momento = ahora or servicio_sesion.hora_actual()
-    if not servicio_sesion.FORMA_CODIGO.fullmatch(codigo):
-        raise servicio_sesion.no_encontrada()
-    mesa = await mesas.mesa_por_codigo(sesion, codigo)
-    if mesa is None:
-        raise servicio_sesion.no_encontrada()
-    restaurante = await sesion.get(Restaurante, mesa.restaurante_id)
-    if restaurante is None:  # la FK lo impide; por si acaso, el mismo 404
-        raise servicio_sesion.no_encontrada()
-    vencidas: list[UUID] = []
+    candidata: LlaveMesa | None = None
+    if llave is not None:
+        candidata = await llaves.de_token(sesion, llave)
+        if candidata is None:
+            raise llaves.llave_vencida()
+        mesa = await sesion.scalar(
+            select(Mesa)
+            .join(Restaurante, Restaurante.id == Mesa.restaurante_id)
+            .where(
+                Mesa.id == candidata.mesa_id, Mesa.activa.is_(True), Restaurante.activo.is_(True)
+            )
+        )
+        if mesa is None:
+            raise llaves.llave_vencida()
+        restaurante = await sesion.get(Restaurante, mesa.restaurante_id)
+        assert restaurante is not None
+    else:
+        if codigo is None:
+            raise servicio_sesion.no_encontrada()
+        mesa, restaurante = await _mesa_del_codigo(sesion, codigo)
     try:
+        await _no_esta_en_otra_mesa(sesion, invitado, mesa)
         return await _entrar(
             sesion,
             mesa,
             restaurante,
             invitado,
-            alias,
-            pase,
+            llave,
+            candidata,
+            cifras,
             caducado,
-            espera,
             cubo,
+            red,
+            minutos_menu,
+            armados,
+            clave,
             momento,
-            vencidas,
         )
     except ErrorCarta:
         await sesion.rollback()  # suelta los candados; los detalles ya se armaron
-        if vencidas:
-            # La solicitud que ya no hacía falta (A3) se vence aunque la persona se quede
-            # fuera (cuenta cerrada, mesa llena…): si no, el `rollback()` la dejaba pendiente
-            # en la lista del personal y en su pantalla de espera (nano-ronda, B2).
-            await sesion.execute(
-                update(SolicitudEntrada)
-                .where(SolicitudEntrada.id.in_(vencidas), SolicitudEntrada.estado == "pendiente")
-                .values(vence_en=SolicitudEntrada.creada_en + timedelta(microseconds=1))
-                .execution_options(synchronize_session=False)
-            )
-            await sesion.commit()
         raise
 
 
@@ -816,101 +830,141 @@ async def _entrar(
     mesa: Mesa,
     restaurante: Restaurante,
     invitado: Invitado | None,
-    alias: str | None,
-    pase: PaseSolicitud | None,
+    llave: str | None,
+    candidata: LlaveMesa | None,
+    cifras: str | None,
     caducado: Invitado | None,
-    espera: PaseEspera | None,
     cubo: str | None,
+    red: str | None,
+    minutos_menu: int | None,
+    armados: Sequence[orden.Armado],
+    clave: str | None,
     momento: datetime,
-    vencidas: list[UUID],
-) -> Entrada | Pendiente | Espera:
-    solicitud = await _solicitud_del_pase(sesion, pase)
-    aprobado = _pase_aprobado(solicitud)
-    # Una mesa a la vez, con la cookie de invitado y con el miembro de una solicitud aprobada.
-    await _no_esta_en_otra_mesa(
-        sesion,
-        [(c, con) for c, con in ((invitado, True), (aprobado, False)) if c is not None],
-        mesa,
-    )
+) -> Entrada:
     abierto = en_horario(restaurante.horarios, restaurante.zona_horaria, momento)
-    ajustes = await _ajustes(sesion, restaurante.id)
+    con_llave = llave is not None or cifras is not None
+    # La ventana de la variante cómoda (AC-42.13): nunca fuera de horario (AC-42.26) ni con la
+    # mesa marcada (AC-42.20). Lo que depende de la sesión se decide con ella bloqueada.
+    ventana = (
+        not con_llave
+        and restaurante.variante_entrada == "comoda"
+        and abierto
+        and mesa.marcada_en is None
+    )
+    puede_reanudar = await _de_esta_mesa(sesion, invitado, mesa)
+    if not con_llave and not ventana and not puede_reanudar:
+        # Sin llave, sin ventana y sin nada que reanudar: la misma respuesta en cualquier estado
+        # de la mesa y sin tomar ningún candado (AC-42.3, AC-42.12).
+        raise llaves.llave_necesaria(restaurante)
     # Un pase caducado de esta mesa puede soltar a su miembro y completar la ronda de los demás
     # (`orden.enviar_si_todos_listos` exige el `FOR UPDATE` de la sesión): se toma desde ya.
-    grupal, creada = await _sesion_de_la_mesa(
-        sesion, mesa, momento, crear=abierto, exclusivo=caducado is not None
-    )
-    en_rojo = grupal is not None and await _dos_horas_en_rojo(sesion, grupal, ajustes, momento)
-    if solicitud is not None and solicitud.mesa_id == mesa.id and solicitud.estado == "pendiente":
-        # F3-4: volver a escanear recupera la misma **mientras haga falta**, decidido con la
-        # sesión ya bloqueada y la solicitud después (A3). Si ya no hace falta (se reabrió la
-        # entrada, su sesión se cerró), se vence antes de contar el tope y se sigue normal.
-        fila = await _bloquear_solicitud(sesion, solicitud.id)
-        if fila is not None and fila.estado == "pendiente" and fila.vence_en > momento:
-            # El tope sólo sostiene una pendiente de su propio motivo (ronda de la maestra, C2):
-            # una `entrada_cerrada` con la entrada ya abierta se vence aunque la red esté en su
-            # tope, y la entrada sigue su camino (deja otra con `muchas_entradas`).
-            tope_lleno = (
-                fila.motivo == "muchas_entradas"
-                and cubo is not None
-                and tope_entradas.tope.excedido(cubo, mesa.id)
-            )
-            if _sigue_haciendo_falta(fila, grupal, restaurante, abierto, en_rojo, tope_lleno):
-                await sesion.commit()
-                return Pendiente(fila, mesa, restaurante)
-            _vencer(fila)
-            vencidas.append(fila.id)
-        elif fila is not None and fila.estado == "aprobada":
-            aprobado = _pase_aprobado(fila)  # se aprobó entretanto: se reanuda abajo
-    if grupal is None:  # mesa libre fuera de horario
-        await _soltar_solicitud_de_otra_mesa(sesion, solicitud, mesa)
-        return await _pedir(
-            sesion, mesa, restaurante, None, "fuera_de_horario", alias, ajustes, momento
+    exclusivo = caducado is not None
+    grupal: SesionGrupal | None = None
+    if puede_reanudar:
+        # Reanudar (AC-01.4), decidido con la sesión viva en la mano (A3): siempre, aunque la
+        # mesa esté cerrada, llena o fuera de horario, y **antes** de mirar la llave que traiga
+        # (I2): ni se gasta ni cuenta un intento de cifras.
+        grupal, _ = await _sesion_de_la_mesa(
+            sesion, mesa, momento, crear=False, exclusivo=exclusivo
         )
+        if grupal is not None:
+            miembro = await _miembro_en_lugar(sesion, invitado, grupal)
+            if miembro is not None:
+                # Reanudar mueve `ultima_actividad_en` pero no una acción de la mesa: no
+                # mueve su estatus ni despierta a nadie (T-3.12, migración `0006`).
+                await servicio_sesion.mover_actividad_sin_accion(sesion, grupal, momento)
+                await sesion.commit()
+                servicio_sesion.cache_estados.invalidar(grupal.id)
+                return Entrada(grupal, miembro, mesa, restaurante, reanudada=True)
 
-    # Reanudar (AC-01.4), decidido con la sesión viva en la mano (A3): primero la cookie de
-    # invitado; si no, el miembro de la solicitud aprobada de esta sesión. Siempre, aunque la
-    # mesa esté cerrada, llena o fuera de horario.
-    miembro = await _miembro_en_lugar(sesion, invitado, grupal)
-    if miembro is None:
-        miembro = await _miembro_en_lugar(sesion, aprobado, grupal)
-    if miembro is not None:
-        await _soltar_solicitud_de_otra_mesa(sesion, solicitud, mesa)
-        # Reanudar mueve `ultima_actividad_en` pero no una acción de la mesa: no
-        # mueve su estatus ni despierta a nadie (T-3.12, migración `0006`).
-        await servicio_sesion.mover_actividad_sin_accion(sesion, grupal, momento)
-        await sesion.commit()
-        servicio_sesion.cache_estados.invalidar(grupal.id)
-        return Entrada(grupal, miembro, mesa, restaurante, reanudada=True)
+    # La repetición de este intento (I1): antes de validar la llave, que la primera vez pudo
+    # gastar su último lugar.
+    base: UUID | None = None
+    if candidata is None and cifras is not None:
+        candidata = await llaves.reciente_por_cifras(sesion, mesa, cifras)
+    if candidata is not None:
+        base = candidata.id
+    elif ventana:
+        base = mesa.id
+    ambito_ = _ambito_de_la_repeticion(base, clave) if base is not None and clave else None
+    repetida = await _repeticion(sesion, ambito_, clave, mesa, restaurante)
+    if repetida is not None:
+        if sesion.in_transaction():
+            await sesion.commit()  # suelta el candado de la sesión, si se tomó
+        return repetida
 
-    if grupal.estado == "pagada":  # nadie la marcó limpia: aviso y espera (AC-29.13)
-        if not abierto and restaurante.fuera_de_horario == "rechazar":
-            # Al limpiarse, el escaneo normal la rechazaría igual (AC-29.14, AC-38.2): no se
-            # promete una entrada que no va a ocurrir ni se avisa al personal (ronda de la
-            # maestra, B3). También a una espera en curso que cruza la hora de cierre.
-            raise _cerrado(restaurante)
-        return await _esperar(sesion, grupal, mesa, restaurante, espera, ajustes, momento)
+    usada: LlaveMesa | None = None
+    via: llaves.Via | None = None
+    if llave is not None:
+        usada, via = await llaves.por_token(sesion, llave), "qr"
+    elif cifras is not None:
+        usada, via = await llaves.por_cifras(sesion, mesa, cifras), "cifras"  # confirma un fallo
+    if usada is None and not ventana:
+        raise llaves.llave_necesaria(restaurante)
+    ajustes = await _ajustes(sesion, restaurante.id)
+    if grupal is None:
+        grupal, _ = await _sesion_de_la_mesa(
+            sesion, mesa, momento, crear=False, exclusivo=exclusivo
+        )
+    if usada is None and grupal is not None and not await _ventana_abierta(sesion, grupal, momento):
+        raise llaves.llave_necesaria(restaurante)
+    creada = False
+    if grupal is None:
+        # La mesa libre se abre aquí (AC-29.1). Con una llave, **antes** de bloquearla: dos
+        # personas con la misma llave y la mesa libre se encuentran en la misma sesión (la
+        # segunda espera a la primera en el índice de INV-1 y relee la suya). Si después la llave
+        # no vale, el `rollback()` deshace la sesión (I4).
+        grupal, creada = await _sesion_de_la_mesa(
+            sesion, mesa, momento, crear=True, exclusivo=exclusivo
+        )
+        assert grupal is not None  # con `crear` la crea o lanza 410
+        if not creada and usada is None and not await _ventana_abierta(sesion, grupal, momento):
+            raise llaves.llave_necesaria(restaurante)  # otra persona la abrió a la vez
+    if usada is not None:
+        assert via is not None
+        # La llave, **después** del candado de la sesión y decidida con su fila bloqueada.
+        bloqueada = await llaves.bloquear_vigente(sesion, usada.id, via)
+        if bloqueada is None:
+            raise llaves.no_vale(via)
+        usada = bloqueada
+        if usada.sesion_id is not None and usada.sesion_id != grupal.id:
+            raise llaves.no_vale(via)  # la sesión para la que se dio ya se cerró
+        if not await llaves.dador_vigente(sesion, usada, grupal):
+            raise llaves.no_vale(via)
+    if usada is None and await _mesa_marcada(sesion, mesa.id):
+        # La marca se vuelve a leer después del candado de la sesión (nota 4 de la ronda de
+        # T-4.22, T-4.23): «Liberar» con «No había nadie» marca la mesa en la misma transacción
+        # que cierra la sesión que esta entrada esperaba; la lectura del principio ya es vieja.
+        raise llaves.llave_necesaria(restaurante)
     if grupal.estado in ESTADOS_CUENTA_CERRADA_MESA:
-        raise _candado(restaurante)
-    # El motivo no depende de soltar el pase caducado: decidirlo antes impide que soltar (una
-    # acción) saque a la mesa del rojo (ronda de la maestra, A1).
-    motivo: Motivo | None = None
-    if grupal.entrada_cerrada:
-        motivo = "entrada_cerrada"
-    elif en_rojo:  # 2 h en rojo (AC-30.9): solicitud; la mesa y sus cuentas no cambian
-        motivo = "rojo"
-    elif not abierto:
-        motivo = "fuera_de_horario"
-    # Tope de personas nuevas por red y mesa (AC-33.9), con la sesión ya bloqueada y sólo para
-    # quien entraría directo: quien abre la mesa no cuenta. Comprobar y anotar son una sola
-    # llamada sin `await`; si la entrada no crea a nadie, la reserva se devuelve.
+        raise _candado(restaurante)  # AC-29.5, AC-42.7: sólo lo ve quien trae una llave válida
+    if grupal.entrada_cerrada and (usada is None or usada.dada_por == "comensal"):
+        # Con la entrada cerrada sólo la llave del personal mete a alguien (lectura 8).
+        raise llaves.llave_necesaria(restaurante) if usada is None else llaves.no_vale(via or "qr")
+    # Tope de personas nuevas por red y mesa (AC-33.9, reescrito): sólo cierra la ventana de
+    # la variante cómoda; con una llave nadie queda fuera por él (AC-42.12). Quien abre la mesa
+    # no cuenta. Comprobar y anotar son una sola llamada sin `await`; si la entrada no crea a
+    # nadie, la reserva se devuelve.
     reserva: tope_entradas.Reserva | None = None
-    if motivo is None and cubo is not None and not creada:
+    if usada is None and cubo is not None and not creada:
         reserva = tope_entradas.tope.reservar(cubo, mesa.id)
         if reserva is None:
-            motivo = "muchas_entradas"
+            raise llaves.llave_necesaria(restaurante)
     try:
         return await _persona_nueva(
-            sesion, mesa, restaurante, grupal, solicitud, caducado, motivo, alias, ajustes, momento
+            sesion,
+            mesa,
+            restaurante,
+            grupal,
+            usada,
+            via,
+            caducado,
+            red,
+            _minutos_menu(minutos_menu) if creada else None,
+            ajustes,
+            armados,
+            (ambito_, clave) if ambito_ is not None and clave is not None else None,
+            momento,
         )
     except BaseException:
         if reserva is not None:
@@ -923,95 +977,57 @@ async def _persona_nueva(
     mesa: Mesa,
     restaurante: Restaurante,
     grupal: SesionGrupal,
-    solicitud: SolicitudEntrada | None,
+    usada: LlaveMesa | None,
+    via: llaves.Via | None,
     caducado: Invitado | None,
-    motivo: Motivo | None,
-    alias: str | None,
+    red: str | None,
+    minutos_menu: int | None,
     ajustes: AjusteRestaurante,
+    armados: Sequence[orden.Armado],
+    repeticion: tuple[str, str] | None,
     momento: datetime,
-) -> Entrada | Pendiente:
-    """Paso 5 con el motivo ya decidido: la solicitud o el miembro nuevo."""
-    if motivo is None:
-        # Pase caducado de un miembro de esta mesa (AC-30.5), **sólo si entra directo**: con una
-        # solicitud no se toca su cuenta ni la última acción (AC-30.9 literal); si el personal la
-        # aprueba, decide con «perdió su lugar» (T-3.11). Antes de contar lugares: soltarlo
-        # libera el suyo. Si con eso la mesa avanzó a «cuenta cerrada», el candado deshace todo.
-        await _soltar_pase_caducado(sesion, caducado, grupal, momento)
-        if grupal.estado in ESTADOS_CUENTA_CERRADA_MESA:
-            raise _candado(restaurante)
+) -> Entrada:
+    """La persona se une con todo ya decidido: el miembro nuevo, la llave descontada, el conteo
+    de la red, lo armado y la clave de la repetición, en **una** transacción (B1, I5): una
+    entrada confirmada siempre llega con su pase, y un ítem que no sube no la deshace."""
+    # Pase caducado de un miembro de esta mesa (AC-30.5): antes de contar lugares, porque
+    # soltarlo libera el suyo. Si con eso la mesa avanzó a «cuenta cerrada», el candado deshace
+    # todo.
+    await _soltar_pase_caducado(sesion, caducado, grupal, momento)
+    if grupal.estado in ESTADOS_CUENTA_CERRADA_MESA:
+        raise _candado(restaurante)
     if await _sin_lugar_para_otro(sesion, grupal, ajustes):
         raise _llena(restaurante)
-    await _soltar_solicitud_de_otra_mesa(sesion, solicitud, mesa)
-    if motivo is not None:
-        return await _pedir(sesion, mesa, restaurante, grupal.id, motivo, alias, ajustes, momento)
     miembro = await _miembro_nuevo(sesion, grupal, momento)
+    miembro.via_entrada = via or "ventana"
+    if miembro.rol == "host":
+        miembro.minutos_menu = minutos_menu
+    if usada is not None:
+        assert via is not None
+        llaves.consumir(usada, via, grupal.id)
     grupal.ultima_actividad_en = momento
+    await _contar_red(sesion, restaurante, red, momento)
+    await sesion.flush()
+    no_subieron = await orden.subir_lo_armado(
+        sesion, orden.Contexto(grupal, miembro), armados, ahora=momento
+    )
+    if repeticion is not None:
+        await idempotencia.guardar(
+            sesion,
+            repeticion[0],
+            repeticion[1],
+            200,
+            {
+                "sesion_id": str(grupal.id),
+                "miembro_id": str(miembro.id),
+                "no_subieron": [str(x) for x in no_subieron],
+            },
+        )
     await sesion.commit()
     servicio_sesion.cache_estados.invalidar(grupal.id)
-    return Entrada(grupal, miembro, mesa, restaurante, reanudada=False)
-
-
-async def _pedir(
-    sesion: AsyncSession,
-    mesa: Mesa,
-    restaurante: Restaurante,
-    sesion_id: UUID | None,
-    motivo: Motivo,
-    alias: str | None,
-    ajustes: AjusteRestaurante,
-    momento: datetime,
-) -> Pendiente:
-    """La solicitud nueva (AC-33.2, AC-38.2), con los topes contados bajo el candado del
-    restaurante (AC-33.4, AC-38.3). Fuera de horario con «rechazar», 403 sin solicitud."""
-    if not en_horario(restaurante.horarios, restaurante.zona_horaria, momento) and (
-        restaurante.fuera_de_horario == "rechazar"
-    ):
-        raise _cerrado(restaurante)
-    clave = int.from_bytes(restaurante.id.bytes[:4], "big", signed=True)
-    await sesion.execute(select(func.pg_advisory_xact_lock(_ESPACIO_CANDADO, clave)))
-    vigentes = (
-        select(SolicitudEntrada.mesa_id)
-        .where(
-            SolicitudEntrada.restaurante_id == restaurante.id,
-            SolicitudEntrada.estado == "pendiente",
-            SolicitudEntrada.vence_en > momento,
-        )
-        .subquery()
+    return Entrada(
+        grupal, miembro, mesa, restaurante, reanudada=False, no_subieron=tuple(no_subieron)
     )
-    por_restaurante, por_mesa = (
-        await sesion.execute(
-            select(
-                func.count(),
-                func.count().filter(vigentes.c.mesa_id == mesa.id),
-            ).select_from(vigentes)
-        )
-    ).one()
-    if por_mesa >= ajustes.solicitudes_por_mesa or (
-        por_restaurante >= ajustes.solicitudes_por_restaurante
-    ):
-        raise _ocupada(restaurante)
-    if alias is None:
-        raise ErrorCarta(
-            "SOLICITUD_NECESARIA",
-            "Para entrar a esta mesa, escribe tu nombre y le avisamos a tu mesero.",
-            409,
-            {"motivo": motivo, **_del_restaurante(restaurante)},
-        )
-    if not servicio_sesion.alias_permitido(alias):
-        raise ErrorCarta("ALIAS_NO_PERMITIDO", "Ese alias no está permitido; prueba con otro.", 422)
-    solicitud = SolicitudEntrada(
-        restaurante_id=restaurante.id,
-        mesa_id=mesa.id,
-        sesion_id=sesion_id,
-        alias=alias,
-        motivo=motivo,
-        estado="pendiente",
-        creada_en=momento,
-        vence_en=momento + timedelta(minutes=ajustes.vigencia_solicitud_min),
-    )
-    sesion.add(solicitud)
-    await sesion.commit()
-    return Pendiente(solicitud, mesa, restaurante)
 
 
 async def terminar_solicitudes_de_la_sesion(

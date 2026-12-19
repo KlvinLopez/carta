@@ -11,7 +11,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errores import ErrorCarta
-from app.core.seguridad import COOKIE_INVITADO, COOKIE_SOLICITUD, verificar_token_invitado
+from app.core.seguridad import COOKIE_INVITADO, verificar_token_invitado
 from app.db.models import SolicitudEntrada
 from app.services import entrada
 from tests.entrada_pruebas import (
@@ -19,7 +19,7 @@ from tests.entrada_pruebas import (
     cookies,
     escanear,
     miembros_en_lugar,
-    solicitudes_de,
+    pedir_entrar,
     valor_de,
 )
 from tests.invitado_pruebas import P
@@ -55,10 +55,8 @@ async def luis(
     await entrada.cambiar_entrada(
         sesion, restaurante.id, sesion_id, True, autor_personal(persona.id)
     )
-    respuesta = await escanear(cliente, datos["codigo"], alias="Luis")
-    assert respuesta.status_code == 202
-    datos["cookie"] = valor_de(respuesta, COOKIE_SOLICITUD)
-    [solicitud] = await solicitudes_de(sesion, datos["mesa_id"])
+    # Desde T-4.22 la solicitud la escribe la fábrica (`entrar` ya no las crea, A14).
+    solicitud, datos["cookie"] = await pedir_entrar(sesion, mesa.id, restaurante.id, "Luis")
     datos["solicitud_id"] = solicitud.id
     return datos
 
@@ -136,49 +134,3 @@ async def test_hallazgo_3_solicitud_de_sesion_cerrada_no_entra_a_la_siguiente(
     assert await miembros_en_lugar(sesion, nueva) == 1, "el desconocido entró a la sesión nueva"
     vieja = await sesion.get(SolicitudEntrada, luis["solicitud_id"], populate_existing=True)
     assert vieja is not None and vieja.estado == "vencida" and vieja.miembro_id is None
-
-
-@pytest.mark.ac("AC-34.1")
-async def test_hallazgo_4_aprobar_no_deja_a_luis_en_dos_mesas(
-    cliente: AsyncClient, sesion: AsyncSession, luis: dict[str, Any]
-) -> None:
-    """Luis tiene una solicitud pendiente en la mesa 7 y entra a la mesa 8 con su cookie de
-    solicitud: la de la 7 queda vencida y aprobarla da 409; Luis sólo está en la 8."""
-    r8 = await escanear(cliente, luis["otra"], solicitud=luis["cookie"])
-    t8 = valor_de(r8, COOKIE_INVITADO)
-    assert t8
-    # La `sesion` de la prueba comparte conexión con las peticiones (savepoints): se cierra su
-    # transacción antes de que el servicio haga `rollback()`, o desharía lo de la petición.
-    await sesion.commit()
-    with pytest.raises(ErrorCarta) as error:
-        await entrada.aprobar(
-            sesion,
-            luis["restaurante_id"],
-            luis["solicitud_id"],
-            autor_personal(luis["personal_id"]),
-        )
-    assert error.value.codigo == "SOLICITUD_VENCIDA"
-    g = await cliente.get(f"{P}/solicitud", headers=cookies(t8, luis["cookie"]))
-    assert g.json()["estado"] == "vencida"
-    assert valor_de(g, COOKIE_INVITADO) is None
-    sid8 = verificar_token_invitado(t8).sesion_id
-    assert await miembros_en_lugar(sesion, sid8) == 1
-    assert await miembros_en_lugar(sesion, luis["sesion_id"]) == 1  # sólo Ana
-
-
-@pytest.mark.ac("AC-34.1")
-async def test_hallazgo_4b_aprobada_antes_no_entra_a_la_otra_mesa(
-    cliente: AsyncClient, sesion: AsyncSession, luis: dict[str, Any]
-) -> None:
-    """Orden inverso: se aprueba la 7 y, sin haber recogido su pase, Luis escanea la 8 con la
-    cookie de la solicitud: ya es miembro en lugar de la 7, así que «ya estás en la mesa 7»."""
-    await entrada.aprobar(
-        sesion, luis["restaurante_id"], luis["solicitud_id"], autor_personal(luis["personal_id"])
-    )
-    r8 = await escanear(cliente, luis["otra"], solicitud=luis["cookie"])
-    assert r8.status_code == 409
-    assert r8.json()["error"]["codigo"] == "YA_EN_OTRA_MESA"
-    assert r8.json()["error"]["detalles"]["mesa_numero"] == 7
-    # Y volviendo a la 7 con esa cookie entra como el miembro aprobado.
-    r7 = await escanear(cliente, luis["codigo"], solicitud=luis["cookie"])
-    assert r7.status_code == 200 and r7.json()["miembro"]["alias"] == "Luis"

@@ -22,6 +22,12 @@
  * rechazo-cerrando, rechazo-ocupada, fuera-de-la-mesa y mi-orden-no-voy; fallan con scroll horizontal o con un control
  * tocable de menos de 44 px.
  *
+ * T-4.24 (la llave de la mesa, Spec 004), con el servidor simulado en modo llave, en 375×667 y 820×1180:
+ * llave-viendo (el menú sin unirse, con lo armado), llave-viendo-cerrado (fuera de horario), llave-unirme (las seis
+ * casillas), llave-unirme-error («Ese código no es»), llave-agregar (QR y cifras de «Agregar a alguien»), llave-avisos
+ * («Entró Comensal 2» y «¿Lo sacamos?»), llave-pantalla (el destino del QR de una llave, \`/m/llave#…\`) y llave-sin-pase;
+ * mismas comprobaciones de 44 px y de desbordes.
+ *
  * También **comprueba** y sale con código ≠ 0 si: algún control tocable del menú o de la hoja mide menos
  * de 44 px de alto, el botón «Ver N platillos» queda fuera de la ventana al abrir la hoja, o el detalle del platillo
  * se desborda a lo ancho (también apaisado y al 200 %).
@@ -79,6 +85,8 @@ try {
   import { crearServicioOrdenSimulado, PLATILLO_A, PLATILLO_B } from './mocks/servicioOrdenSimulado';
   import { crearServicioCuentaSimulado } from './mocks/servicioCuentaSimulado';
   import { ErrorApi } from './compartido/http';
+  import { crearAlmacenArmado } from './comensal/armado/almacenArmado';
+  import { PantallaLlave } from './comensal/llave/PantallaLlave';
   
   const p = new URLSearchParams(location.search).get('p');
   const idDe = (nombre) => crearMenuSemilla().categorias.flatMap((c) => c.platillos).find((x) => x.nombre === nombre).id;
@@ -90,9 +98,9 @@ try {
     const detalles = { mesa_numero: 7, restaurante: { nombre: 'La Ceiba', slug: 'la-ceiba' } };
     const rechazo = {
       // T-4.16 (AC-34.1): con y sin puede_cambiarse; el código de la mesa 7 sólo es para «Seguir en la mesa 7».
-      'rechazo-otra-mesa': new ErrorApi(409, 'YA_EN_OTRA_MESA', 'Ya estás en la mesa 7 de La Ceiba.', { ...detalles, puede_cambiarse: true, codigo_mesa: 'codigo-de-la-mesa-siete-bbbbbb' }, 'r', null),
-      'rechazo-otra-mesa-solo-seguir': new ErrorApi(409, 'YA_EN_OTRA_MESA', 'Ya estás en la mesa 7 de La Ceiba.', { ...detalles, puede_cambiarse: false, puede_llamar: false, codigo_mesa: 'codigo-de-la-mesa-siete-bbbbbb' }, 'r', null),
-      'rechazo-otra-mesa-con-deuda': new ErrorApi(409, 'YA_EN_OTRA_MESA', 'Ya estás en la mesa 7 de La Ceiba.', { ...detalles, puede_cambiarse: false, codigo_mesa: 'codigo-de-la-mesa-siete-bbbbbb' }, 'r', null),
+      'rechazo-otra-mesa': new ErrorApi(409, 'YA_EN_OTRA_MESA', 'Ya estás en la mesa 7 de La Ceiba.', { ...detalles, puede_cambiarse: true }, 'r', null),
+      'rechazo-otra-mesa-solo-seguir': new ErrorApi(409, 'YA_EN_OTRA_MESA', 'Ya estás en la mesa 7 de La Ceiba.', { ...detalles, puede_cambiarse: false, puede_llamar: false, }, 'r', null),
+      'rechazo-otra-mesa-con-deuda': new ErrorApi(409, 'YA_EN_OTRA_MESA', 'Ya estás en la mesa 7 de La Ceiba.', { ...detalles, puede_cambiarse: false, }, 'r', null),
       'rechazo-cerrado': new ErrorApi(403, 'RESTAURANTE_CERRADO', 'Ahora estamos cerrados.', detalles, 'r', null),
       'rechazo-cerrando': new ErrorApi(409, 'MESA_CERRANDO_CUENTA', 'Esta mesa está cerrando su cuenta.', detalles, 'r', null),
       'rechazo-ocupada': new ErrorApi(409, 'MESA_OCUPADA', 'Esta mesa está ocupada.', detalles, 'r', null),
@@ -114,6 +122,40 @@ try {
         </Routes>
       </MemoryRouter>,
     );
+  } else if (p && p.startsWith('t424-')) {
+    // T-4.24: la llave de la mesa. El servidor simulado va en modo llave: escanear sólo ve la mesa y a la mesa se une con la llave.
+    const modo = p.slice(5);
+    const analitica = { registrar: () => undefined, vaciar: () => undefined, detener: () => undefined };
+    const entrada = crearServicioEntradaSimulado({ modo: 'llave', linea: { modo: 'normal' }, abierto: modo !== 'viendo-cerrado' });
+    entrada.darLlave({ cifras: '482913', secreto: 'secreto-de-prueba-aaaaaaaa', cupo: 12 });
+    window.__sim = entrada;
+    const orden = crearServicioOrdenSimulado({ alCambiar: (o) => entrada.fijarMiOrden(o) });
+    const almacenArmado = crearAlmacenArmado();
+    almacenArmado.limpiar();
+    if (modo.startsWith('viendo') || modo.startsWith('unirme')) {
+      almacenArmado.marcarVisto('la-ceiba');
+      almacenArmado.guardar('la-ceiba', { id: 'armado', estado: 'armando', subtotal: 330, items: [
+        { id: 'armado-1', platillo_id: PLATILLO_A, nombre: 'Guacamole de la casa', cantidad: 1, notas: null, precio_unitario: 145, subtotal: 145 },
+        { id: 'armado-2', platillo_id: PLATILLO_B, nombre: 'Tostadas de atún', cantidad: 1, notas: null, precio_unitario: 185, subtotal: 185 },
+      ] });
+    }
+    if (modo === 'pantalla-llave') {
+      createRoot(document.getElementById('app')!).render(
+        <MemoryRouter initialEntries={['/m/llave']}>
+          <Routes>
+            <Route path="/m/llave" element={<PantallaLlave servicio={entrada.servicio} almacenArmado={almacenArmado} />} />
+          </Routes>
+        </MemoryRouter>,
+      );
+    } else {
+      createRoot(document.getElementById('app')!).render(
+        <MemoryRouter initialEntries={[modo === 'sin-pase' ? '/m/mesa' : '/m/' + CODIGO_SEMILLA + '/menu']}>
+          <Routes>
+            <Route path="/m/:codigo/*" element={<SesionMesa codigo={modo === 'sin-pase' ? null : CODIGO_SEMILLA} servicio={entrada.servicio} servicioMenu={crearServicioMenuSimulado().servicio} servicioPlatillo={crearServicioPlatilloSimulado().servicio} servicioOrden={orden.servicio} almacenArmado={almacenArmado} analitica={analitica} />} />
+          </Routes>
+        </MemoryRouter>,
+      );
+    }
   } else if (p && p.startsWith('orden-')) {
     // Mi orden (T-3.5): la mesa completa con el servicio de orden simulado. \`orden-detalle\` = detalle del platillo con el pie fijo;
     // \`orden-hoja\` = la hoja con mi orden y las rondas; \`orden-hoja-12\` = la mesa llena (12 avatares).
@@ -464,6 +506,71 @@ try {
       await preparar();
       await pagina.waitForTimeout(500);
       await guardar(modo + '-' + ancho + 'x' + alto);
+      await medir(etiqueta);
+      await sinDesbordeAncho(etiqueta);
+    }
+  }
+  await pagina.setViewportSize({ width: 390, height: 844 });
+
+  // ── T-4.24: la llave de la mesa ─────────────────────────────────────────────────────────
+  const unirmeConCifras = async (cifras) => {
+    await pagina.getByRole('button', { name: 'Unirme a la mesa 7' }).click();
+    await pagina.getByRole('dialog', { name: 'Unirme a la mesa 7' }).waitFor();
+    await pagina.getByLabel('Las seis cifras de la entrada').fill(cifras);
+  };
+  const dentroDeLaMesa = async () => {
+    await unirmeConCifras('482913');
+    await pagina.getByRole('button', { name: 'Entrar a la mesa' }).click();
+    await pagina.getByRole('button', { name: /^Mi orden/ }).waitFor();
+  };
+  const t424 = {
+    viendo: async () => {
+      await pagina.getByRole('button', { name: 'Unirme a la mesa 7' }).waitFor();
+      await pagina.getByRole('button', { name: /^Mi orden · 2/ }).waitFor();
+    },
+    'viendo-cerrado': async () => {
+      await pagina.getByText(/Ahora estamos cerrados/).waitFor();
+    },
+    unirme: async () => {
+      await unirmeConCifras('482');
+      await pagina.waitForTimeout(400);
+    },
+    'unirme-error': async () => {
+      await unirmeConCifras('000000');
+      await pagina.getByRole('button', { name: 'Entrar a la mesa' }).click();
+      await pagina.getByText('Ese código no es.').waitFor();
+    },
+    agregar: async () => {
+      await dentroDeLaMesa();
+      await pagina.getByRole('button', { name: /^Mi orden/ }).click();
+      await pagina.getByRole('button', { name: 'Agregar a alguien' }).click();
+      await pagina.getByRole('img', { name: 'Código QR de la llave' }).waitFor();
+      await pagina.waitForTimeout(400);
+    },
+    avisos: async () => {
+      await dentroDeLaMesa();
+      await pagina.evaluate(() => {
+        const otro = window.__sim.sentarOtro();
+        const intruso = window.__sim.sentarOtro();
+        window.__sim.fijarDudas([{ sobre_miembro_id: intruso.id, por_miembro_id: otro.id, creada_en: new Date().toISOString() }]);
+      });
+      await pagina.getByText(/no conoce a Comensal 3/).waitFor({ timeout: 9000 });
+    },
+    'pantalla-llave': async () => {
+      await pagina.getByRole('button', { name: 'Unirme a la mesa' }).waitFor();
+    },
+    'sin-pase': async () => {
+      await pagina.getByRole('heading', { name: 'Tu lugar en la mesa venció' }).waitFor();
+    },
+  };
+  for (const [ancho, alto] of [[375, 667], [820, 1180]]) {
+    await pagina.setViewportSize({ width: ancho, height: alto });
+    for (const [modo, preparar] of Object.entries(t424)) {
+      const etiqueta = 'llave-' + modo + ' ' + ancho + '×' + alto;
+      await pagina.goto(origen + '/captura-comensal.html?p=t424-' + modo + (modo === 'pantalla-llave' ? '#secreto-de-prueba-aaaaaaaa' : ''));
+      await preparar();
+      await pagina.waitForTimeout(500);
+      await guardar('llave-' + modo + '-' + ancho + 'x' + alto);
       await medir(etiqueta);
       await sinDesbordeAncho(etiqueta);
     }

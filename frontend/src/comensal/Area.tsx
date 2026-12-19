@@ -1,17 +1,44 @@
-import { useParams } from 'react-router-dom';
+import { useState } from 'react';
+import { useLocation, useParams } from 'react-router-dom';
 
+import type { EntrarRespuesta } from './entrada/servicio';
 import { PantallaError } from './entrada/PantallaError';
+import type { PaseInicial } from './entrada/useEntrada';
+import { PantallaLlave } from './llave/PantallaLlave';
 import { SesionMesa } from './SesionMesa';
 
 /** Forma de `mesa.codigo_publico` (03 §2: ≥ 22 caracteres, columna de 100). */
 export const CODIGO_MESA = /^[A-Za-z0-9_-]{22,100}$/;
 
+/** Lo que `navigate('/m/mesa', { state })` lleva: una entrada recién hecha (`/m/llave`) o el restaurante de «Seguir en la mesa N». */
+interface EstadoDePase {
+  entrada?: EntrarRespuesta;
+  noSubieron?: string[];
+  restaurante?: { nombre: string; slug: string } | null;
+}
+
+const esTextos = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
+
+/** `/m/mesa`: vuelve a su mesa con el pase, sin código de mesa ni llave (A5); un estado de la navegación mal formado se ignora. */
+function AreaMesa() {
+  const { state } = useLocation() as { state: EstadoDePase | null };
+  const [inicio] = useState(() => {
+    const e = state && typeof state === 'object' ? state : {};
+    const pase: PaseInicial = { entrada: e.entrada, restaurante: e.restaurante ?? null };
+    return { pase, noSubieron: esTextos(e.noSubieron) ? e.noSubieron : [] };
+  });
+  return <SesionMesa codigo={null} pase={inicio.pase} noSubieron={inicio.noSubieron} />;
+}
+
 /**
- * Área del comensal (`/m/:codigo/*`): la entrada a la mesa y el menú; el detalle del platillo (T-2.6) y
- * la orden (Fase 3) cuelgan de la misma sesión.
+ * Área del comensal (`/m/:codigo/*`): escanear el QR enseña el menú (AC-42.1) y a la mesa se une con una llave. `/m/llave` es
+ * el destino del QR de una llave y `/m/mesa` vuelve a la mesa con el pase; ninguna de las dos es un código de mesa (los
+ * códigos miden ≥ 22 caracteres).
  */
 export default function AreaComensal() {
   const { codigo } = useParams<{ codigo: string }>();
+  if (codigo === 'llave') return <PantallaLlave />;
+  if (codigo === 'mesa') return <AreaMesa />;
 
   // Un código que no puede ser de una mesa no llega a la API: la misma pantalla que un 404.
   if (!codigo || !CODIGO_MESA.test(codigo)) {

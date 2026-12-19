@@ -9,7 +9,7 @@ const MARGEN = 4; // módulos de zona de silencio que pide el estándar
  * cámara no abre nada, y el panel del dueño sólo acepta un QR cuyo texto sea exactamente el código. El generador entra
  * por `import()` (sólo en el trozo de `/staff`) y, mientras llega, el código escrito ya se ve.
  */
-export function CodigoQr({ codigo }: { codigo: string }) {
+export function CodigoQr({ codigo, modo = 'Alphanumeric', etiqueta }: { codigo: string; modo?: 'Alphanumeric' | 'Byte'; /** Lo que lee el lector de pantalla: sin él, «Código QR de <código>». Un texto secreto (la llave de la mesa) lleva siempre la suya. */ etiqueta?: string }) {
   const [trazo, setTrazo] = useState<{ lado: number; d: string } | null>(null);
   useEffect(() => {
     let vivo = true;
@@ -18,7 +18,7 @@ export function CodigoQr({ codigo }: { codigo: string }) {
       .then(({ default: qrcode }) => {
         if (!vivo) return;
         const qr = qrcode(0, 'M');
-        qr.addData(codigo, 'Alphanumeric');
+        qr.addData(codigo, modo);
         qr.make();
         const n = qr.getModuleCount();
         let d = '';
@@ -31,10 +31,10 @@ export function CodigoQr({ codigo }: { codigo: string }) {
     return () => {
       vivo = false;
     };
-  }, [codigo]);
+  }, [codigo, modo]);
   if (!trazo) return null;
   return (
-    <svg className={estilos.qr} viewBox={`0 0 ${trazo.lado} ${trazo.lado}`} role="img" aria-label={`Código QR de ${codigo}`} shapeRendering="crispEdges">
+    <svg className={estilos.qr} viewBox={`0 0 ${trazo.lado} ${trazo.lado}`} role="img" aria-label={etiqueta ?? `Código QR de ${codigo}`} shapeRendering="crispEdges">
       <rect width={trazo.lado} height={trazo.lado} fill="#ffffff" />
       <path d={trazo.d} fill="#1a1a1a" />
     </svg>

@@ -3,11 +3,18 @@ import { Navigate, Outlet, Route, Routes, useLocation, useNavigate, useParams } 
 
 import { Celebracion } from '../compartido/componentes';
 import type { Analitica } from './analitica/cola';
+import { almacenArmadoLocal, type AlmacenArmado } from './armado/almacenArmado';
+import { crearServicioArmado, ordenParaSubir } from './armado/servicioArmado';
 import { avisoUnico, useSinRed } from './entrada/AvisoConexion';
 import { espejoLocal, marcaDeMesa, type Espejo } from './entrada/espejo';
 import { pantallaSinMesa, servicioEntradaReal, slugDeConsulta, VistaEntrada } from './entrada/PantallaEntrada';
 import type { ServicioEntrada } from './entrada/servicio';
-import { useEntrada } from './entrada/useEntrada';
+import { useEntrada, type ComoUnirse, type PaseInicial, type ResultadoUnirse } from './entrada/useEntrada';
+import { AvisoNoSubieron } from './llave/AvisoNoSubieron';
+import { AvisosDeLaMesa } from './llave/AvisosDeLaMesa';
+import { BarraUnirme } from './llave/BarraUnirme';
+import { HojaAgregar } from './llave/HojaAgregar';
+import { HojaUnirme, MENSAJES_UNIRSE } from './llave/HojaUnirme';
 import { HojaAjustes } from './cuenta/HojaAjustes';
 import { BarraCuenta } from './cuenta/BarraCuenta';
 import { HojaCuenta } from './cuenta/HojaCuenta';
@@ -29,7 +36,14 @@ import { CapaPlatillo, EsqueletoPlatillo, PlatilloNoExiste, PlatilloVista } from
 import { servicioPlatilloReal, type ServicioPlatillo } from './platillo/servicioPlatillo';
 
 export interface PropsSesionMesa {
-  codigo: string;
+  /** El código del QR de la mesa; `null` en `/m/mesa`, que vuelve a su mesa con el pase y no necesita ninguno (A5). */
+  codigo: string | null;
+  /** Sólo con `codigo = null`: lo que ya se sabe de la mesa al llegar (una entrada recién hecha o el restaurante de «Seguir»). */
+  pase?: PaseInicial;
+  /** Platillos armados antes de unirse que no subieron (de `/m/llave`): se dicen una vez. */
+  noSubieron?: string[];
+  /** Lo que se arma antes de unirse (AC-42.1): sólo en el teléfono. */
+  almacenArmado?: AlmacenArmado;
   /** Pruebas y capturas inyectan los servicios simulados. */
   servicio?: ServicioEntrada;
   servicioMenu?: ServicioMenu;
@@ -42,8 +56,8 @@ export interface PropsSesionMesa {
   analitica?: Analitica;
   almacenFiltros?: AlmacenFiltros;
   espejo?: Espejo;
-  /** «Seguir en la mesa N» de la pantalla «ya estás en otra mesa»; por omisión una carga completa de `/m/<codigo>` (T-4.16). */
-  irAMesa?: (codigo: string) => void;
+  /** «Seguir en la mesa N» de la pantalla «ya estás en otra mesa» (A5): por omisión navega a `/m/mesa`, que la lee con el pase. */
+  irAMesa?: (restaurante: { nombre: string; slug: string } | null) => void;
 }
 
 /**
@@ -53,11 +67,18 @@ export interface PropsSesionMesa {
  * lista, sin esqueleto y sin otro `menu_view`). El menú se pide en cuanto `entrar` responde. Toda ruta
  * cuelga de `/m/<codigo>/…`.
  */
-export function SesionMesa({ codigo, servicio = servicioEntradaReal, servicioMenu = servicioMenuReal, servicioPlatillo = servicioPlatilloReal, servicioOrden = servicioOrdenReal, servicioCuenta = servicioCuentaReal, almacenPropina = almacenPropinaLocal, almacenOrden = almacenOrdenLocal, analitica, almacenFiltros, espejo = espejoLocal, irAMesa }: PropsSesionMesa) {
-  const entrada = useEntrada(codigo, servicio, espejo);
+export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almacenArmado = almacenArmadoLocal, servicio = servicioEntradaReal, servicioMenu = servicioMenuReal, servicioPlatillo = servicioPlatilloReal, servicioOrden = servicioOrdenReal, servicioCuenta = servicioCuentaReal, almacenPropina = almacenPropinaLocal, almacenOrden = almacenOrdenLocal, analitica, almacenFiltros, espejo = espejoLocal, irAMesa }: PropsSesionMesa) {
+  const entrada = useEntrada(codigo, servicio, espejo, pase);
   const navigate = useNavigate();
   const { vista } = entrada;
+  /** `/m/<codigo>` o, con el pase, `/m/mesa`: toda ruta de la mesa cuelga de aquí. */
+  const base = codigo === null ? '/m/mesa' : `/m/${codigo}`;
   const [ordenAbierta, setOrdenAbierta] = useState(false);
+  const [unirmeAbierta, setUnirmeAbierta] = useState(false);
+  const [avisoUnirme, setAvisoUnirme] = useState<string | null>(null);
+  const [agregarAbierta, setAgregarAbierta] = useState(false);
+  const [noSubieron, setNoSubieron] = useState<string[]>(noSubieronInicial ?? []);
+  const irAMesaPase = irAMesa ?? ((restaurante: { nombre: string; slug: string } | null) => navigate('/m/mesa', { state: { restaurante } }));
   const memoriaBarra = useRef<unknown>(undefined);
   const [cuentaAbierta, setCuentaAbierta] = useState(false);
   const [ajustesAbiertos, setAjustesAbiertos] = useState(false);
@@ -81,12 +102,12 @@ export function SesionMesa({ codigo, servicio = servicioEntradaReal, servicioMen
   });
   const { pathname: ruta } = useLocation();
   // `menu_view` sólo con la pantalla del menú a la vista: ni la bienvenida ni el detalle de un platillo cuentan.
-  const menuALaVista = ruta.replace(/\/+$/, '') === `/m/${codigo}/menu`;
+  const menuALaVista = ruta.replace(/\/+$/, '') === `${base}/menu`;
   // Sin red la entrada falla (no hay cookie ni `slug` que esperar). Si el espejo recuerda que este mismo código
   // fue de ese restaurante, el menú se pide igual: el service worker lo sirve de su copia y lo dice en pantalla.
   const sinConexionEntrada = vista.fase === 'error' && vista.clase === 'sin_conexion';
   const slugGuardado = useMemo(() => {
-    if (!sinConexionEntrada) return null;
+    if (!sinConexionEntrada || codigo === null) return null;
     const huella = espejo.leer();
     return huella?.slug && huella.mesa === marcaDeMesa(codigo) ? huella.slug : null;
   }, [sinConexionEntrada, espejo, codigo]);
@@ -106,6 +127,49 @@ export function SesionMesa({ codigo, servicio = servicioEntradaReal, servicioMen
     almacen: almacenFiltros,
     aLaVista: menuALaVista,
   });
+
+  // Antes de unirse (AC-42.1): lo que se arma vive sólo en este teléfono, con la misma orden de siempre y un servicio local.
+  const slugViendo = vista.fase === 'viendo' ? vista.mesa.restaurante.slug : null;
+  const menuListo = menu.estado.fase === 'listo' ? menu.estado.menu : null;
+  const menuRef = useRef(menuListo);
+  menuRef.current = menuListo;
+  useEffect(() => {
+    // Desde cuándo mira el menú este teléfono (AC-42.24): se anota la primera vez que lo ve.
+    if (slugViendo) almacenArmado.marcarVisto(slugViendo);
+  }, [slugViendo, almacenArmado]);
+  const servicioArmado = useMemo(() => crearServicioArmado({ slug: slugViendo ?? '', menu: () => menuRef.current, almacen: almacenArmado }), [slugViendo, almacenArmado]);
+  const armado = useOrden({ sesionId: slugViendo, estado: null, servicio: servicioArmado, almacen: almacenArmado });
+  const controladorActivo = vista.fase === 'lista' ? orden : armado;
+
+  /** Unirse con lo armado y los minutos que miró el menú (AC-42.6, AC-42.24); lo que no subió se dice con su nombre. */
+  const unirse = async (como: ComoUnirse): Promise<ResultadoUnirse> => {
+    const armadoAhora = armado.orden;
+    const r = await entrada.unirse(como, { orden: ordenParaSubir(armadoAhora), minutosMenu: almacenArmado.minutosVistos() });
+    if (r.ok) {
+      setNoSubieron(r.noSubieron.map((id) => armadoAhora?.items.find((i) => i.platillo_id === id)?.nombre).filter((n): n is string => Boolean(n)));
+      almacenArmado.limpiar();
+      setUnirmeAbierta(false);
+      setOrdenAbierta(false);
+    }
+    return r;
+  };
+  /** «Unirme»: en la variante cómoda se intenta sin llave y, si ya no se puede, se piden las cifras; en la segura, siempre cifras. */
+  const alUnirme = async () => {
+    if (vista.fase !== 'viendo') return;
+    setOrdenAbierta(false);
+    if (vista.mesa.variante === 'comoda') {
+      const r = await unirse({});
+      if (!r.ok) {
+        setAvisoUnirme(r.motivo === 'llave_necesaria' || r.motivo === 'ocupado' ? MENSAJES_UNIRSE.llave_necesaria : MENSAJES_UNIRSE[r.motivo]);
+        setUnirmeAbierta(true);
+      }
+      return;
+    }
+    setAvisoUnirme(null);
+    setUnirmeAbierta(true);
+  };
+  /** Con las cifras de la llave y el código de la mesa que se escaneó (AC-42.6). */
+  const unirseConCifras = (cifras: string) => unirse({ cifras });
 
   // Al volver del detalle el menú se coloca solo donde estaba: el navegador no debe adelantarse.
   useEffect(() => {
@@ -127,37 +191,44 @@ export function SesionMesa({ codigo, servicio = servicioEntradaReal, servicioMen
   /** Del menú al detalle: se anota cuál tarjeta se tocó (el menú sigue montado bajo la capa). */
   const abrirPlatillo = (id: string) => {
     menu.recordarTarjeta(id);
-    navigate(`/m/${codigo}/platillo/${id}`, { state: { desdeMenu: true } });
+    navigate(`${base}/platillo/${id}`, { state: { desdeMenu: true } });
   };
   // Con un enlace directo no hay a dónde «regresar»: se sustituye el detalle por el menú, sin apilar otra entrada.
-  const volverAlMenu = () => navigate(`/m/${codigo}/menu`, { replace: true });
+  const volverAlMenu = () => navigate(`${base}/menu`, { replace: true });
 
-  const enDetalle = ruta.startsWith(`/m/${codigo}/platillo/`);
+  const enDetalle = ruta.startsWith(`${base}/platillo/`);
   return (
     <>
     <Routes>
-      <Route index element={<VistaEntrada entrada={entrada} aviso={avisoBienvenida} onVerMenu={() => navigate(`/m/${codigo}/menu`)} otraMesa={{ servicioOrden, irAMesa }} />} />
+      <Route
+        index
+        element={
+          // Escanear enseña el menú (AC-42.1): sin ser comensal no hay bienvenida de la mesa, la pantalla es el menú.
+          vista.fase === 'viendo' ? <Navigate to={`${base}/menu`} replace /> : <VistaEntrada entrada={entrada} aviso={avisoBienvenida} onVerMenu={() => navigate(`${base}/menu`)} onAgregar={() => setAgregarAbierta(true)} otraMesa={{ servicioOrden, irAMesa: irAMesaPase }} />
+        }
+      />
       <Route
         element={
           // Un enlace directo al menú o al detalle espera la entrada (cookie y mesa); si falla, el mismo fallo de siempre.
           vista.fase === 'lista' || slugSinMesa !== null ? (
             <MenuConCapa
-              codigo={codigo}
+              codigo={base}
               controlador={menu}
-              mesa={vista.fase === 'lista' ? vista.sesion.mesa.numero : null}
+              mesa={vista.fase === 'lista' ? vista.sesion.mesa.numero : vista.fase === 'viendo' ? vista.mesa.mesa_numero : null}
               aviso={avisoMenu}
               onAbrir={abrirPlatillo}
-              onVolver={() => navigate(`/m/${codigo}`)}
+              onVolver={vista.fase === 'lista' ? () => navigate(base) : undefined}
+              cerrado={vista.fase === 'viendo' && !vista.mesa.abierto}
             />
           ) : (
-            pantallaSinMesa(entrada, () => navigate(`/m/${codigo}/menu`), { servicioOrden, irAMesa })
+            pantallaSinMesa(entrada, () => navigate(`${base}/menu`), { servicioOrden, irAMesa: irAMesaPase })
           )
         }
       >
         <Route path="menu" element={null} />
-        <Route path="platillo/:id" element={<RutaPlatillo servicio={servicioPlatillo} controlador={menu} analitica={analitica} onAgregar={(id, n) => orden.agregar(id, n)} onVerOrden={() => setOrdenAbierta(true)} avisoOrden={orden.aviso ? textoDeAviso(orden.aviso) : null} onVolver={volverAlMenu} />} />
+        <Route path="platillo/:id" element={<RutaPlatillo servicio={servicioPlatillo} controlador={menu} analitica={analitica} onAgregar={(id, n) => controladorActivo.agregar(id, n)} onVerOrden={() => setOrdenAbierta(true)} avisoOrden={controladorActivo.aviso ? textoDeAviso(controladorActivo.aviso) : null} onVolver={volverAlMenu} />} />
       </Route>
-      <Route path="*" element={<Navigate to={`/m/${codigo}`} replace />} />
+      <Route path="*" element={<Navigate to={base} replace />} />
     </Routes>
     {/* Hitos del comensal (T-4.11): una ronda que pasa a servida y el pago que el personal valida. Lo que ya estaba al abrir no celebra. */}
     <Celebracion
@@ -170,6 +241,32 @@ export function SesionMesa({ codigo, servicio = servicioEntradaReal, servicioMen
       ]}
     />
     {vista.fase === 'lista' && !enDetalle && (cuenta.miCuenta === 'pidiendo' ? <BarraOrden controlador={orden} memoria={memoriaBarra} onAbrir={() => setOrdenAbierta(true)} /> : <BarraCuenta cuenta={cuenta.cuenta} onAbrir={() => setCuentaAbierta(true)} />)}
+    {vista.fase === 'viendo' && !enDetalle && (
+      <BarraUnirme numeroMesa={vista.mesa.mesa_numero} cantidad={armado.cantidad} subtotal={armado.orden?.subtotal ?? null} onVerOrden={() => setOrdenAbierta(true)} onUnirme={() => void alUnirme()} />
+    )}
+    {vista.fase === 'viendo' && (
+      <>
+        <HojaOrden
+          abierta={ordenAbierta}
+          onCerrar={() => setOrdenAbierta(false)}
+          controlador={armado}
+          estado={null}
+          previa={{ onUnirme: () => void alUnirme() }}
+          onPedir={() => {
+            setOrdenAbierta(false);
+            navigate(`${base}/menu`);
+          }}
+        />
+        <HojaUnirme abierta={unirmeAbierta} onCerrar={() => setUnirmeAbierta(false)} numeroMesa={vista.mesa.mesa_numero} aviso={avisoUnirme} onUnirse={unirseConCifras} />
+      </>
+    )}
+    {vista.fase === 'lista' && (
+      <AvisosDeLaMesa key={vista.sesion.id} estado={vista.estado} servicio={servicio} alSalirDeLaMesa={entrada.fueraDeLaMesa} alCerrarse={entrada.cerrarMesa} />
+    )}
+    {vista.fase === 'lista' && noSubieron.length > 0 && <AvisoNoSubieron nombres={noSubieron} onCerrar={() => setNoSubieron([])} />}
+    {vista.fase === 'lista' && (
+      <HojaAgregar abierta={agregarAbierta} onCerrar={() => setAgregarAbierta(false)} servicio={servicio} alSalirDeLaMesa={entrada.fueraDeLaMesa} alCerrarse={entrada.cerrarMesa} />
+    )}
     {vista.fase === 'lista' && (
       <HojaOrden
         abierta={ordenAbierta}
@@ -178,11 +275,11 @@ export function SesionMesa({ codigo, servicio = servicioEntradaReal, servicioMen
         estado={vista.estado}
         onAbrirPlatillo={(id) => {
           setOrdenAbierta(false);
-          navigate(`/m/${codigo}/platillo/${id}`);
+          navigate(`${base}/platillo/${id}`);
         }}
         onPedir={() => {
           setOrdenAbierta(false);
-          navigate(`/m/${codigo}/menu`);
+          navigate(`${base}/menu`);
         }}
         onCerrarCuenta={() => {
           setOrdenAbierta(false);
@@ -191,6 +288,10 @@ export function SesionMesa({ codigo, servicio = servicioEntradaReal, servicioMen
         onAjustes={() => {
           setOrdenAbierta(false);
           setAjustesAbiertos(true);
+        }}
+        onAgregar={() => {
+          setOrdenAbierta(false);
+          setAgregarAbierta(true);
         }}
       />
     )}
@@ -219,9 +320,9 @@ export function SesionMesa({ codigo, servicio = servicioEntradaReal, servicioMen
  * quedan como estaban, así que volver deja la tarjeta exactamente donde se tocó, con 22 o con 222 platillos.
  * Mientras la capa está abierta el menú no se puede leer ni tocar (`inert` y `aria-hidden`).
  */
-function MenuConCapa({ codigo, controlador, ...resto }: Omit<PropsMenuVista, 'onAbrir'> & { codigo: string; onAbrir: (id: string) => void }) {
+function MenuConCapa({ codigo: base, controlador, ...resto }: Omit<PropsMenuVista, 'onAbrir'> & { codigo: string; onAbrir: (id: string) => void }) {
   const { pathname } = useLocation();
-  const abierto = pathname.startsWith(`/m/${codigo}/platillo/`);
+  const abierto = pathname.startsWith(`${base}/platillo/`);
   const estabaAbierto = useRef(abierto);
   const { devolverFoco } = controlador;
   useEffect(() => {

@@ -3,11 +3,13 @@ import type {
   ComandaOp,
   ComandasOp,
   LlamadaOp,
+  LlaveDada,
   Leida,
   MesaDetalleOp,
   MesaOp,
   MesasOp,
   MiembroOp,
+  MotivoLiberar,
   SolicitudOp,
   Permiso,
   PersonalDelRestaurante,
@@ -104,6 +106,9 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
     ultima_comanda: null,
     platillos_sin_confirmar: false,
     aviso_por_limpiar: null,
+    llave_en_curso: null,
+    marcada: null,
+    dudas: 0,
   }));
   const miembros: Record<string, MiembroOp[]> = {};
   const solicitudes: SolicitudOp[] = [];
@@ -111,6 +116,7 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
   let version = 0;
   let nMiembro = 100;
   let nSolicitud = 0;
+  let nLlave = 0;
   const comandas: ComandaOp[] = [];
   const llamadas: LlamadaOp[] = [];
   const platillos: PlatilloOp[] = [
@@ -156,6 +162,10 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
       m.platillos_sin_confirmar = enMesa.some((x) => x.orden === 'armando' && x.cuenta.partidas.length > 0);
     }
     m.solicitudes_pendientes = solicitudes.filter((x) => x.mesa_id === m.id).length;
+    // «No lo conozco» (AC-42.16): los comensales que siguen en la mesa y de los que alguien dudó.
+    if (gente) m.dudas = gente.filter((x) => x.cuenta.estado !== 'retirado' && (x.no_lo_conocen ?? 0) > 0).length;
+    // La llave que ya venció no sale (el servidor la deja de dar al vencer).
+    if (m.llave_en_curso && Date.parse(m.llave_en_curso.vence_en) <= ahora()) m.llave_en_curso = null;
   }
   function miembroDe(semilla: SemillaMiembro): MiembroOp {
     const n = ++nMiembro;
@@ -236,6 +246,8 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
     m.abierta_en = null;
     m.ultima_accion_en = null;
     m.aviso_por_limpiar = null;
+    m.llave_en_curso = null;
+    m.dudas = 0;
     miembros[m.id] = [];
     for (const l of llamadas) if (l.mesa_id === m.id && l.motivo === 'mesa_por_limpiar') l.atendida_en = iso(0);
     for (let i = comandas.length - 1; i >= 0; i--) if (comandas[i]!.mesa_id === m.id) comandas.splice(i, 1);
@@ -299,7 +311,7 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
         sinCambios: false,
         fecha,
         etag: etagMesas(),
-        datos: { yo: sesion(), ajustes: { amarillo_min: 20, rojo_min: 40, recordatorio_min: 30 }, mesas: structuredClone(mesas) },
+        datos: { yo: sesion(), ajustes: { amarillo_min: 20, rojo_min: 40, recordatorio_min: 30, cerrar_primero_min: 160 }, mesas: structuredClone(mesas) },
       };
     },
     async comandas(etag): Promise<Leida<ComandasOp>> {
@@ -423,18 +435,39 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
       avisar();
       return detalleDe(m);
     },
-    async liberar(mesaId, sesionId, conCargos) {
-      await entrar('liberar', mesaId, sesionId, conCargos);
+    async liberar(mesaId, sesionId, conCargos, motivo?: MotivoLiberar) {
+      await (motivo ? entrar('liberar', mesaId, sesionId, conCargos, motivo) : entrar('liberar', mesaId, sesionId, conCargos));
       const m = mesaDeSesion(mesaId, sesionId);
       const hayCargos = vivos(m).some((x) => x.cuenta.estado !== 'pagada' && x.cuenta.consumo_centavos > 0);
       if (hayCargos && !conCargos) throw conflicto('CARGOS_SIN_PAGAR', 'Hay consumo por pagar: confirma el pago o libérala con cargos.');
       cierraLaMesa(m);
+      // «No había nadie» (AC-42.20): la mesa queda marcada hasta que el dueño la regrese.
+      if (motivo === 'no_habia_nadie') m.marcada = { marcada_en: iso(0), por: 'personal', por_nombre: persona.nombre };
       avisar();
       return detalleDe(m);
+    },
+    async darEntrada(mesaId, sesionId, cupo) {
+      await (cupo === undefined ? entrar('darEntrada', mesaId, sesionId) : entrar('darEntrada', mesaId, sesionId, cupo));
+      const m = encontrar(mesas, mesaId, 'MESA_NO_ENCONTRADA');
+      if (m.sesion_id !== sesionId) throw sinSesion();
+      if (m.estado === 'cuenta_cerrada' || m.estado === 'pagada') {
+        throw new ErrorApi(409, 'CERRAR_PRIMERO', 'Esta mesa tiene la cuenta cerrada: ciérrala primero (mesa limpia o liberar).', { estado: m.estado });
+      }
+      const lugares = cupo ?? Math.min(12, Math.max(1, m.capacidad));
+      const n = ++nLlave;
+      const vence = new Date(ahora() + 180_000).toISOString();
+      // Una llave nueva del personal sustituye a la anterior de la mesa (AC-42.4).
+      m.llave_en_curso = { cupo: lugares, entradas: 0, vence_en: vence, dada_por: 'personal' };
+      tocar(m);
+      avisar();
+      const cifras = String(482913 + n * 7).padStart(6, '0').slice(-6);
+      return { cifras, enlace: `https://carta.cooking/m/llave#secreto${n}`, vence_en: vence, cupo: lugares, entradas: 0, mesa_numero: m.numero } satisfies LlaveDada;
     },
     async todoBien(mesaId, sesionId) {
       await entrar('todoBien', mesaId, sesionId);
       const m = mesaDeSesion(mesaId, sesionId);
+      // Las dudas de «No lo conozco» se quitan al tocar «Todo bien» (lectura de la maestra, T-4.23).
+      for (const x of gente(m)) x.no_lo_conocen = 0;
       tocar(m);
       avisar();
       return detalleDe(m);
@@ -595,7 +628,7 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
     platillos,
     etagMesas,
     /** Un comensal confirma su orden: nace una comanda abierta y el servidor avisa por la línea. */
-    crearComanda(numero: number, items: { nombre: string; cantidad: number; notas?: string }[] = [{ nombre: 'Cochinita pibil', cantidad: 2 }], haceMin = 0, avisa = true): ComandaOp {
+    crearComanda(numero: number, items: { nombre: string; cantidad: number; notas?: string }[] = [{ nombre: 'Cochinita pibil', cantidad: 2 }], haceMin = 0, avisa = true, extra: Partial<ComandaOp> = {}): ComandaOp {
       const mesa = mesas.find((m) => m.numero === numero)!;
       const secuencia = comandas.filter((c) => c.mesa_id === mesa.id).length + 1;
       const n = ++nComanda;
@@ -621,6 +654,7 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
           },
         ],
       };
+      Object.assign(c, extra);
       mesa.estado = mesa.estado === 'libre' ? 'abierta' : mesa.estado;
       mesa.sesion_id ??= c.sesion_id;
       comandas.push(c);
@@ -682,6 +716,40 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
       x.cuenta.propina_centavos = centavosDePropina;
       recalcular(x);
       version += 1;
+    },
+    /** Entraron `n` personas con la llave del personal (AC-42.4): «Entraron N de M» sube y la versión cambia. */
+    entraron(numero: number, n: number, avisa = true) {
+      const mesa = mesas.find((m) => m.numero === numero)!;
+      if (mesa.llave_en_curso) mesa.llave_en_curso.entradas = Math.min(mesa.llave_en_curso.cupo, mesa.llave_en_curso.entradas + n);
+      version += 1;
+      if (avisa) avisar();
+    },
+    /** Otro aparato dio una llave nueva en la mesa: sustituye a la anterior (AC-42.4). */
+    otraLlave(numero: number, cupo = 4, dadaPor: 'personal' | 'operador' = 'personal') {
+      const mesa = mesas.find((m) => m.numero === numero)!;
+      mesa.llave_en_curso = { cupo, entradas: 0, vence_en: new Date(ahora() + 180_000).toISOString(), dada_por: dadaPor };
+      version += 1;
+      avisar();
+    },
+    /** `cuantos` comensales dijeron «No lo conozco» de `alias` (AC-42.16): el piso lo cuenta en `dudas`. */
+    dudar(numero: number, alias: string, cuantos = 2) {
+      const mesa = mesas.find((m) => m.numero === numero)!;
+      gente(mesa).find((x) => x.alias === alias)!.no_lo_conocen = cuantos;
+      version += 1;
+    },
+    /** La mesa marcada con «No había nadie» por `por` (AC-42.20), sin pasar por «liberar». */
+    marcar(numero: number, por: 'personal' | 'dueno' = 'personal', nombre: string | null = 'Marisol') {
+      const mesa = mesas.find((m) => m.numero === numero)!;
+      mesa.marcada = { marcada_en: iso(10), por, por_nombre: nombre };
+      version += 1;
+    },
+    /** Regresar la mesa marcada: sólo el dueño, desde su panel (AC-42.20). */
+    regresar(mesaId: string): MesaDetalleOp {
+      const mesa = encontrar(mesas, mesaId, 'MESA_NO_ENCONTRADA');
+      mesa.marcada = null;
+      version += 1;
+      avisar();
+      return detalleDe(mesa);
     },
     /** Sin avisos por la línea (como una línea caída): lo que cambie sólo se ve si el teléfono vuelve a leer. */
     silenciarAvisos(silenciar = true) {

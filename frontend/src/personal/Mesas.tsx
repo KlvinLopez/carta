@@ -121,6 +121,13 @@ export function Mesas({ servicio, piso, ahora, alNoAutorizado }: Props) {
                       <span className={estilos.mesaDatos}>{m.solicitudes_pendientes === 1 ? '1 solicitud' : `${m.solicitudes_pendientes} solicitudes`}</span>
                     )}
                     {m.avisos_pagado > 0 && <span className={estilos.mesaDatos}>Avisó que pagó</span>}
+                    {m.llave_en_curso && Date.parse(m.llave_en_curso.vence_en) > ahora && (
+                      <span className={estilos.mesaDatos}>
+                        Entraron {m.llave_en_curso.entradas} de {m.llave_en_curso.cupo}
+                      </span>
+                    )}
+                    {m.marcada && <span className={estilos.mesaDatos}>Marcada: no había nadie</span>}
+                    {(m.dudas ?? 0) > 0 && <span className={estilos.mesaDatos}>«No lo conozco»</span>}
                     {estatus && (
                       <span className={estilos.estatus} data-estatus={estatus.color}>
                         {estatus.minutos} min sin acciones{recordar ? ' · ¿todo bien?' : ''}

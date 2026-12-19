@@ -9,6 +9,26 @@ export type SesionEstado = components['schemas']['SesionEstado'];
 export type MiembroRespuesta = components['schemas']['MiembroRespuesta'];
 export type MiembroDeSesion = components['schemas']['MiembroDeSesion'];
 export type SolicitudEstado = components['schemas']['SolicitudEstado'];
+export type MesaVista = components['schemas']['MesaVista'];
+export type LlaveDada = components['schemas']['LlaveDada'];
+export type ItemArmado = components['schemas']['ItemArmado'];
+export type NoLoConozcoRespuesta = components['schemas']['NoLoConozcoRespuesta'];
+export type DudaDeLaMesa = components['schemas']['DudaDeLaMesa'];
+
+/**
+ * Con qué se une alguien a la mesa (Spec 004): las cifras de la llave **con el código de la mesa que escaneó**, o el
+ * secreto del QR de la llave (que vale sin importar la mesa escaneada). Con ninguna de las dos, `codigo` sólo reanuda
+ * a quien ya es comensal de esa mesa o une por la ventana de la variante cómoda. Nada de esto se guarda en el teléfono.
+ */
+export interface DatosUnirse {
+  codigo?: string;
+  cifras?: string;
+  llave?: string;
+  /** Los minutos que este teléfono lleva viendo el menú, ya acotados a [0, 120] (AC-42.24). */
+  minutosMenu: number;
+  /** Lo que armó antes de unirse; sube a su orden con el precio de la base. */
+  orden: ItemArmado[];
+}
 
 /** Lo que responde `entrar` con un nombre: entró directo (200) o quedó una solicitud pendiente (202, AC-33.2). */
 export type ResultadoPedirEntrada = { tipo: 'entro'; respuesta: EntrarRespuesta } | { tipo: 'solicitud'; solicitud: SolicitudEstado };
@@ -21,7 +41,19 @@ export type RespuestaEstado = { sinCambios: true } | { sinCambios: false; estado
 
 /** Lo que la pantalla de entrada necesita de la API del comensal (la cookie viaja sola). */
 export interface ServicioEntrada {
+  /** Escanear el QR de la mesa (AC-42.1): lee el restaurante y si este teléfono ya es comensal; no escribe nada. */
+  ver(codigo: string, signal?: AbortSignal): Promise<MesaVista>;
+  /** Reanuda a quien ya es comensal de esa mesa (sin llave); unirse a alguien nuevo es `unirse`. */
   entrar(codigo: string, signal?: AbortSignal): Promise<EntrarRespuesta>;
+  /**
+   * Unirse con una llave (Spec 004). `clave` es el `Idempotency-Key` del **intento**: el mismo valor mientras se repite el
+   * mismo intento tras un fallo transitorio, uno nuevo con otras cifras u otra llave.
+   */
+  unirse(datos: DatosUnirse, clave: string, signal?: AbortSignal): Promise<EntrarRespuesta>;
+  /** «Agregar a alguien» (AC-42.5): una llave para una persona, 2 min. Las cifras y el enlace sólo salen aquí, una vez. */
+  agregar(signal?: AbortSignal): Promise<LlaveDada>;
+  /** «No lo conozco» sobre otro comensal, o confirmar sacarlo (AC-42.16, AC-42.17). */
+  noLoConozco(miembroId: string, signal?: AbortSignal): Promise<NoLoConozcoRespuesta>;
   /** `etag` es el de la última respuesta pintada; con 304 se conserva lo pintado. */
   estado(etag: string | null, signal?: AbortSignal): Promise<RespuestaEstado>;
   cambiarAlias(alias: string, signal?: AbortSignal): Promise<MiembroRespuesta>;
@@ -62,6 +94,35 @@ export function esEntrarRespuesta(v: unknown): v is EntrarRespuesta {
     esTexto(miembro.id) &&
     esTexto(miembro.alias)
   );
+}
+
+export function esMesaVista(v: unknown): v is MesaVista {
+  return (
+    esObjeto(v) &&
+    typeof v.mesa_numero === 'number' &&
+    esObjeto(v.restaurante) &&
+    esTexto(v.restaurante.nombre) &&
+    esTexto(v.restaurante.slug) &&
+    typeof v.abierto === 'boolean' &&
+    (v.variante === 'segura' || v.variante === 'comoda') &&
+    typeof v.soy_comensal === 'boolean'
+  );
+}
+
+export function esLlaveDada(v: unknown): v is LlaveDada {
+  return (
+    esObjeto(v) &&
+    esTexto(v.cifras) &&
+    /^[0-9]{6}$/.test(v.cifras) &&
+    esTexto(v.enlace) &&
+    esTexto(v.vence_en) &&
+    typeof v.cupo === 'number' &&
+    typeof v.mesa_numero === 'number'
+  );
+}
+
+export function esNoLoConozcoRespuesta(v: unknown): v is NoLoConozcoRespuesta {
+  return esObjeto(v) && (v.resultado === 'avisado' || v.resultado === 'ya_avisado' || v.resultado === 'retirado' || v.resultado === 'con_el_personal');
 }
 
 export function esSesionEstado(v: unknown): v is SesionEstado {
@@ -195,8 +256,31 @@ export function crearPeticion(buscar: typeof fetch = (...args) => fetch(...args)
 export function crearServicioEntrada(buscar: typeof fetch = (...args) => fetch(...args)): ServicioEntrada {
   const pedir = crearPeticion(buscar);
   return {
+    async ver(codigo, signal) {
+      const r = await pedir('POST', '/mesa/ver', esMesaVista, { cuerpo: { codigo_mesa: codigo }, signal });
+      return r!.datos;
+    },
     async entrar(codigo, signal) {
       const r = await pedir('POST', '/sesion/entrar', esEntrarRespuesta, { cuerpo: { codigo_mesa: codigo }, signal });
+      return r!.datos;
+    },
+    async unirse({ codigo, cifras, llave, minutosMenu, orden }, clave, signal) {
+      // Con el QR de la llave no se manda el código de la mesa: la llave vale sin importar el QR escaneado (AC-42.6).
+      const cuerpo: Record<string, unknown> = { minutos_menu: minutosMenu, orden };
+      if (llave !== undefined) cuerpo.llave = llave;
+      else {
+        if (codigo !== undefined) cuerpo.codigo_mesa = codigo;
+        if (cifras !== undefined) cuerpo.cifras = cifras;
+      }
+      const r = await pedir('POST', '/sesion/entrar', esEntrarRespuesta, { cuerpo, cabeceras: { 'Idempotency-Key': clave }, signal });
+      return r!.datos;
+    },
+    async agregar(signal) {
+      const r = await pedir('POST', '/mesa/agregar', esLlaveDada, { signal });
+      return r!.datos;
+    },
+    async noLoConozco(miembroId, signal) {
+      const r = await pedir('POST', `/miembros/${encodeURIComponent(miembroId)}/no-lo-conozco`, esNoLoConozcoRespuesta, { signal });
       return r!.datos;
     },
     async estado(etag, signal) {

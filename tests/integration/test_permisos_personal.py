@@ -99,6 +99,9 @@ CLASIFICACION: dict[tuple[str, str], str] = {
     ("POST", "/items/{item_id}/cancelar"): "cancelar_item",
     ("POST", "/solicitudes/{solicitud_id}/aprobar"): "resolver_solicitud",
     ("POST", "/solicitudes/{solicitud_id}/rechazar"): "resolver_solicitud",
+    # «Dar entrada» (T-4.23, Spec 004): todo el personal, como «Todo bien» (no está en la tabla
+    # de la Spec 001 §5); quien está en la sala da la llave (AC-42.4, AC-42.10).
+    ("POST", "/mesas/{mesa_id}/dar-entrada"): PERSONAL,
 }
 
 # Las que la prueba HTTP no recorre: la línea es un flujo (sus reglas, en `test_op_linea.py`).
@@ -553,6 +556,9 @@ CLASIFICACION_DUENO: dict[tuple[str, str], str] = {
     ("GET", "/mesas-vivo/{mesa_id}"): PERSONAL,
     ("GET", "/comandas"): PERSONAL,
     ("POST", "/linea"): PERSONAL,
+    # Contrato de T-4.22 para T-4.23: regresar una mesa marcada con «No había nadie» (AC-42.20),
+    # sólo el dueño (no tiene gemela en `/op`).
+    ("POST", "/pedidos/mesas/{mesa_id}/regresar"): PERSONAL,
     **{
         (metodo, f"/pedidos{ruta}"): clase
         for (metodo, ruta), clase in CLASIFICACION.items()

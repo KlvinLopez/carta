@@ -1,26 +1,14 @@
 """Sesión de mesa del comensal (T-2.1, US-01, US-02, US-03). Sin FastAPI (regla dura 2).
 
-**Entrar** (`entrar`; desde la Fase 3 las reglas de la entrada de la Spec 001 viven en
-`app.services.entrada`, que usa lo de aquí: candado, entrada cerrada, solicitudes, una mesa a
-la vez, horario y el tope de comensales por restaurante; lo que sigue es la base de T-2.1): el código del QR se resuelve con `mesas.mesa_por_codigo` (sólo mesas
-activas de restaurantes activos con el código vigente; revocado, dado de baja y desconocido
-son el mismo 404, AC-01.3 y AC-21.3). Después:
-
-1. Se busca la sesión viva de la mesa (`activa` o `lista_para_enviar`, INV-1). Si no hay, se
-   crea dentro de un *savepoint*; si otra petición la creó a la vez, el índice único parcial
-   `uq_sesion_viva_por_mesa` lo rechaza, se vuelve al *savepoint* y se relee: se une a la que
-   ganó.
-2. Se bloquea la sesión con `SELECT … FOR NO KEY UPDATE` **volviendo a comprobar que sigue
-   viva** (INV-11). Si entretanto se cerró (personal, mesa de baja), se vuelve al paso 1: el
-   comensal nunca queda en una sesión cerrada (`unirse` da 410 `SESION_CERRADA`).
-   `FOR NO KEY UPDATE` y no el `FOR SHARE` que pide INV-11 porque el tope de 12 necesita
-   serializar las uniones: con `FOR SHARE` dos uniones simultáneas verían 11 miembros y
-   entrarían las dos. No choca con el `FOR KEY SHARE` que toman las llaves foráneas de los
-   miembros y las órdenes que se insertan en la sesión (fila T-2.1 de 04 §11).
-3. Si la cookie ya es de un miembro de esa sesión, se reanuda (AC-01.4: misma identidad, sin
-   miembro nuevo, aunque la sesión esté llena). Si no, miembro nuevo: «Comensal N», color N
-   de `COLORES` (estable: no cambia en toda la sesión), `host` el primero, 409
-   `SESION_LLENA` con 12 (AC-02.5).
+**Entrar** vive en `app.services.entrada` (Spec 001 y, desde T-4.22, la llave de la mesa de la
+Spec 004: escanear sólo enseña el menú y a la mesa se une con una llave); lo de aquí es la base
+de T-2.1 que usa: crear la sesión de la mesa dentro de un *savepoint* (`crear_sesion`: si otra
+petición la creó a la vez, `uq_sesion_viva_por_mesa` lo rechaza y se relee la que ganó),
+bloquearla **volviendo a comprobar que sigue viva** (INV-11; `FOR NO KEY UPDATE` y no el
+`FOR SHARE` que pide INV-11, porque el tope de comensales necesita serializar las uniones; no
+choca con el `FOR KEY SHARE` de las llaves foráneas de lo que se inserta en la sesión, fila
+T-2.1 de 04 §11) y el miembro nuevo (`nuevo_miembro`: «Comensal N», color N de `COLORES`,
+estable en toda la sesión, y `host` el primero).
 
 Entrar, cambiar el alias (y en la Fase 3, pedir) es **actividad**: mueve
 `ultima_actividad_en`. El sondeo no lo es: un teléfono olvidado en la mesa no la mantiene
@@ -28,8 +16,8 @@ abierta.
 
 **Regenerar el código con una sesión abierta** (decisión de T-2.1, AC-21.3): la sesión y sus
 miembros siguen; el código viejo deja de abrir la mesa (404) y el nuevo entra en la misma
-sesión viva. El token del comensal está atado a su sesión, no al código: regenerar sirve para
-que nadie **más** entre con un QR filtrado; para sacar a quien ya está, el personal libera la
+sesión viva. El token del comensal está atado a su sesión, no al código (y desde T-4.22 el
+código sólo enseña el menú: regenerarlo ya no cambia quién entra); para sacar a quien ya está, el personal libera la
 mesa (T-3.4), que cierra la sesión. Así ningún comensal pierde su orden a media comida por un
 cambio de tarjeta. Fila T-2.1 de 04 §11.
 
@@ -69,11 +57,13 @@ from uuid import UUID
 from sqlalchemy import func, or_, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.orm import aliased
 
 from app.core.errores import ErrorCarta, restriccion_de
 from app.core.seguridad import Invitado
 from app.db.models import (
     Comanda,
+    DudaMesa,
     ItemOrden,
     LlamadaMesero,
     Mesa,
@@ -292,6 +282,10 @@ class Entrada:
     mesa: Mesa
     restaurante: Restaurante
     reanudada: bool
+    # Lo armado que no subió al unirse (AC-42.6; T-4.22). Vacío al reanudar.
+    no_subieron: tuple[UUID, ...] = ()
+    # La repetición de un intento de unirse con la misma `Idempotency-Key` (I1).
+    repetida: bool = False
 
     @property
     def invitado(self) -> Invitado:
@@ -375,25 +369,6 @@ async def nuevo_miembro(
     return miembro
 
 
-async def entrar(
-    sesion: AsyncSession,
-    codigo: str,
-    invitado: Invitado | None = None,
-    *,
-    ahora: datetime | None = None,
-) -> Entrada:
-    """Crea o reanuda la sesión de la mesa y el miembro del comensal. Confirma.
-
-    Las reglas de la entrada (Spec 001) viven en `app.services.entrada.entrar`; ésta es la
-    forma de siempre, sin alias ni solicitud previa: donde haría falta una solicitud responde
-    409 `SOLICITUD_NECESARIA` sin crear nada."""
-    from app.services import entrada  # importa este módulo: se resuelve al llamar
-
-    resultado = await entrada.entrar(sesion, codigo, invitado, ahora=ahora)
-    assert isinstance(resultado, Entrada)  # sin alias nunca queda una solicitud nueva
-    return resultado
-
-
 # ---------------------------------------------------------------------------
 # Alias (AC-03.2, AC-03.3)
 # ---------------------------------------------------------------------------
@@ -447,20 +422,35 @@ class FotoEstado:
     # partida cancelada por el personal, cargos que le pasaron, su propina, quién la cerró o
     # validó) cambia su `ETag` y su línea recibe `cambio` (nota de T-3.8 en el brief de T-3.11).
     cuentas: dict[UUID, str] = field(default_factory=dict)
+    # Los «No lo conozco» pendientes (T-4.23, AC-42.16), **fuera** de `contenido`: la pregunta es
+    # para los demás comensales, así que a quien es objeto de una duda no le llega ni ella ni el
+    # id de quien la dijo (B1 de la ronda 1 de T-4.23). Entran en el `ETag` de cada lector.
+    dudas: tuple[dict[str, str], ...] = ()
+
+    def dudas_para(self, miembro_id: UUID) -> list[dict[str, str]]:
+        """Las dudas que ve `miembro_id`: todas menos las que son sobre él."""
+        propio = str(miembro_id)
+        return [d for d in self.dudas if d["sobre_miembro_id"] != propio]
 
     def etag(self, miembro_id: UUID) -> str:
-        """`ETag` fuerte del cuerpo que ve `miembro_id` (lleva `yo`, su `mi_orden` y la huella
-        de su cuenta)."""
+        """`ETag` fuerte del cuerpo que ve `miembro_id` (lleva `yo`, su `mi_orden`, la huella
+        de su cuenta y las dudas que le tocan ver)."""
         mia = self.ordenes.get(miembro_id)
         cuenta = self.cuentas.get(miembro_id, "")
+        dudas = _hash(self.dudas_para(miembro_id)) if self.dudas else ""
         digesto = hashlib.sha256(
-            f"{self.huella}:{miembro_id}:{mia[1] if mia else ''}:{cuenta}".encode()
+            f"{self.huella}:{miembro_id}:{mia[1] if mia else ''}:{cuenta}:{dudas}".encode()
         ).hexdigest()
         return f'"{digesto[:32]}"'
 
     def cuerpo(self, miembro_id: UUID) -> dict[str, Any]:
         mia = self.ordenes.get(miembro_id)
-        return {**self.contenido, "yo": str(miembro_id), "mi_orden": mia[0] if mia else None}
+        return {
+            **self.contenido,
+            "yo": str(miembro_id),
+            "mi_orden": mia[0] if mia else None,
+            "dudas": self.dudas_para(miembro_id),
+        }
 
 
 @dataclass
@@ -596,6 +586,8 @@ async def leer_estado(sesion: AsyncSession, sesion_id: UUID) -> FotoEstado:
                 "rol": m.rol,
                 "estado": estado_de(m),
                 "items": items_de(m),
+                # «Entró <alias>» (AC-42.15, T-4.23): el teléfono avisa por quien llegó después.
+                "unido_en": _iso(m.unido_en),
             }
             for m in visibles
         ],
@@ -615,6 +607,68 @@ async def leer_estado(sesion: AsyncSession, sesion_id: UUID) -> FotoEstado:
         retirados=frozenset(m.id for m in miembros if m.estado == "retirado"),
         ordenes={m: (o, _hash(o)) for m, o in ordenes.items()},
         cuentas=await _huellas_de_cuenta(sesion, sesion_id, miembros),
+        # «<por> no conoce a <sobre>. ¿Lo sacamos?» (AC-42.16, T-4.23): por lector (`dudas_para`).
+        dudas=tuple(
+            {
+                "sobre_miembro_id": str(d.sobre_miembro_id),
+                "por_miembro_id": str(d.por_miembro_id),
+                "creada_en": str(_iso(d.creada_en)),
+            }
+            for d in await dudas_pendientes(sesion, [grupal.id])
+        ),
+    )
+
+
+@dataclass(frozen=True)
+class Duda:
+    """Un «No lo conozco» pendiente (T-4.23, AC-42.16)."""
+
+    sesion_id: UUID
+    sobre_miembro_id: UUID
+    por_miembro_id: UUID
+    creada_en: datetime
+
+
+async def dudas_pendientes(sesion: AsyncSession, sesion_ids: Sequence[UUID]) -> list[Duda]:
+    """Los «No lo conozco» que siguen saliendo en estas sesiones (T-4.23, AC-42.16): sin resolver
+    (el personal no tocó «Todo bien») y con **los dos** comensales en la mesa (ni retirados ni
+    flotantes): sobre quien es y quien la dijo. La de quien ya se fue no cuenta, ni para el
+    personal ni como primer voto (A1 de la ronda 1: con ella, un solo comensal sacaba a otro).
+    Ningún reloj las cierra (T-3.18). Una consulta por índice (`idx_duda_mesa_sesion`); la leen el
+    estado del comensal, el piso, su detalle y `dudas.no_lo_conozco`."""
+    if not sesion_ids:
+        return []
+    sobre = aliased(MiembroSesion)
+    por = aliased(MiembroSesion)
+    filas = await sesion.execute(
+        select(
+            DudaMesa.sesion_id,
+            DudaMesa.sobre_miembro_id,
+            DudaMesa.por_miembro_id,
+            DudaMesa.creada_en,
+        )
+        .join(sobre, sobre.id == DudaMesa.sobre_miembro_id)
+        .join(por, por.id == DudaMesa.por_miembro_id)
+        .where(
+            DudaMesa.sesion_id.in_(sesion_ids),
+            DudaMesa.resuelta_en.is_(None),
+            sobre.estado.not_in(ESTADOS_MIEMBRO_SIN_LUGAR),
+            por.estado.not_in(ESTADOS_MIEMBRO_SIN_LUGAR),
+        )
+        .order_by(DudaMesa.creada_en, DudaMesa.id)
+    )
+    return [Duda(*fila) for fila in filas.all()]
+
+
+async def resolver_dudas(sesion: AsyncSession, sesion_id: UUID) -> None:
+    """«Todo bien» de la mesa (AC-30.7, T-4.23): el personal fue, vio y decide que todos se
+    quedan; los «No lo conozco» pendientes de la sesión dejan de salir (lectura de la maestra del
+    18 de diciembre, 04 §11). Con el candado de la sesión que tiene quien llama; no confirma."""
+    await sesion.execute(
+        update(DudaMesa)
+        .where(DudaMesa.sesion_id == sesion_id, DudaMesa.resuelta_en.is_(None))
+        .values(resuelta_en=func.greatest(func.now(), DudaMesa.creada_en))
+        .execution_options(synchronize_session=False)
     )
 
 

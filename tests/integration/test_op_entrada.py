@@ -12,10 +12,9 @@ from typing import Any
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.seguridad import COOKIE_SOLICITUD
 from app.db.models import Mesa, Restaurante
 from tests.conftest import Fabrica
-from tests.entrada_pruebas import cookies, escanear, solicitudes_de, valor_de
+from tests.entrada_pruebas import cookies, escanear, pedir_entrar, solicitudes_de
 from tests.invitado_pruebas import P
 from tests.op_mesa_pruebas import OP, Ceiba, ceiba, codigo
 from tests.personal_pruebas import cabecera_de
@@ -24,11 +23,9 @@ __all__ = ["ceiba"]
 
 
 async def _pide_entrar(ceiba: Ceiba, alias: str) -> str:
-    """Escanea con la entrada cerrada y deja una solicitud; regresa su cookie."""
-    respuesta = await escanear(ceiba.cliente, ceiba.codigo, alias=alias)
-    assert respuesta.status_code == 202, respuesta.text
-    cookie = valor_de(respuesta, COOKIE_SOLICITUD)
-    assert cookie
+    """La solicitud de `alias` con la entrada cerrada; regresa su cookie. Desde T-4.22 la
+    escribe la fábrica (`entrar` ya no las crea, A14)."""
+    _, cookie = await pedir_entrar(ceiba.sesion, ceiba.mesa_id, ceiba.restaurante.id, alias)
     return cookie
 
 
@@ -65,8 +62,8 @@ async def test_ernesto_cierra_la_entrada_y_marisol_recibe_404(ceiba: Ceiba) -> N
     assert (await ceiba.detalle())["mesa"]["comensales"] == 6
 
 
-@pytest.mark.ac("AC-33.5")
-async def test_ernesto_reabre_la_entrada_y_escanear_vuelve_a_admitir_directo(
+@pytest.mark.ac("AC-33.1")
+async def test_ernesto_reabre_la_entrada_y_la_llave_vuelve_a_meter_a_cualquiera(
     ceiba: Ceiba,
 ) -> None:
     ana = await ceiba.comensal()
@@ -75,7 +72,7 @@ async def test_ernesto_reabre_la_entrada_y_escanear_vuelve_a_admitir_directo(
     respuesta = await ceiba.en_mesa("entrada", ana, quien=ceiba.ernesto, cerrada=False)
     assert respuesta.status_code == 200, respuesta.text
     assert respuesta.json()["mesa"]["entrada_cerrada"] is False
-    directo = await escanear(ceiba.cliente, ceiba.codigo)
+    directo = await escanear(ceiba.cliente, ceiba.codigo)  # con la llave (T-4.22)
     assert directo.status_code == 200, directo.text
     pasos = [h["paso"] for h in respuesta.json()["historial"]]
     assert pasos.count("entrada_cerrada") == 1 and pasos.count("entrada_abierta") == 1

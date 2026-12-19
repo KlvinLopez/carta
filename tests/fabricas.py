@@ -12,6 +12,7 @@ misma prueba (slug, `codigo_publico`, `firebase_uid`).
 from __future__ import annotations
 
 import secrets
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from functools import cache
 from itertools import count
@@ -31,6 +32,7 @@ from app.db.models import (
     Restaurante,
     RolOperador,
     SesionGrupal,
+    SolicitudEntrada,
     Usuario,
 )
 
@@ -205,3 +207,34 @@ async def crear_llamada(sesion: AsyncSession, sesion_id: Any, **valores: Any) ->
     await sesion.commit()
     await sesion.refresh(llamada)
     return llamada
+
+
+async def crear_solicitud(
+    sesion: AsyncSession,
+    mesa_id: Any,
+    restaurante_id: Any,
+    *,
+    sesion_id: Any = None,
+    alias: str = "Luis",
+    motivo: str = "entrada_cerrada",
+    **valores: Any,
+) -> SolicitudEntrada:
+    """Una solicitud de entrada pendiente de 10 min, insertada directo (T-4.22): desde la Spec 004
+    `entrar` ya no las crea (A14), pero aprobarlas, rechazarlas, listarlas y cerrarlas sigue
+    hasta que T-4.26 las retire (AC-33.3, AC-33.8, AC-33.10, AC-33.11)."""
+    ahora = datetime.now(UTC)
+    datos: dict[str, Any] = {
+        "restaurante_id": restaurante_id,
+        "mesa_id": mesa_id,
+        "sesion_id": sesion_id,
+        "alias": alias,
+        "motivo": motivo,
+        "estado": "pendiente",
+        "creada_en": ahora,
+        "vence_en": ahora + timedelta(minutes=10),
+    }
+    datos.update(valores)
+    solicitud = SolicitudEntrada(**datos)
+    sesion.add(solicitud)
+    await sesion.commit()
+    return solicitud

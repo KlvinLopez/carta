@@ -55,6 +55,8 @@ async def test_cada_miembro_ve_avatar_y_estado_de_todos(cliente: AsyncClient, me
     respuesta = await estado(cliente, ana["token"])
     assert respuesta.status_code == 200
     assert respuesta.headers["cache-control"] == "private, no-store"
+    unidos = [m["unido_en"] for m in respuesta.json()["miembros"]]
+    assert all(unidos) and unidos[0] <= unidos[1]
     assert respuesta.json() == {
         "id": ana["sesion"]["id"],
         "estado": "activa",
@@ -63,8 +65,9 @@ async def test_cada_miembro_ve_avatar_y_estado_de_todos(cliente: AsyncClient, me
         "listos": 0,
         "total_miembros": 2,
         "miembros": [
-            {**ana["miembro"], "estado": "armando", "items": None},
-            {**beto["miembro"], "estado": "armando", "items": None},
+            # `unido_en` (AC-42.15, T-4.23): cuándo se unió, para «Entró <alias>».
+            {**ana["miembro"], "estado": "armando", "items": None, "unido_en": unidos[0]},
+            {**beto["miembro"], "estado": "armando", "items": None, "unido_en": unidos[1]},
         ],
         # Campos de la Fase 3 que publicó el contrato de T-3.0 (cambio compatible, 04_API_Spec
         # §1.6): salen con su valor neutro hasta que T-3.8, T-3.10 y T-3.12 los llenen; los de
@@ -74,6 +77,7 @@ async def test_cada_miembro_ve_avatar_y_estado_de_todos(cliente: AsyncClient, me
         "ultima_accion_en": respuesta.json()["ultima_accion_en"],
         "mi_orden": None,
         "comandas": [],
+        "dudas": [],  # «No lo conozco» (AC-42.16, T-4.23): nadie dudó de nadie
     }
     de_beto = await estado(cliente, beto["token"])
     assert de_beto.json()["yo"] == beto["miembro"]["id"]

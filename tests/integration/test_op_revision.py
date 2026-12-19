@@ -34,6 +34,7 @@ from tests.borde import activar as activar_borde
 from tests.borde import via_borde
 from tests.ciclo_pruebas import de_personal, mesa_con_ronda
 from tests.conftest import Fabrica
+from tests.entrada_pruebas import pedir_entrar
 from tests.orden_pruebas import comensal
 from tests.personal_pruebas import aparato_del_valor, cabecera_de, con_cookie_personal, token_de
 
@@ -113,8 +114,8 @@ async def test_la_version_cambia_con_cada_evento_del_piso(
         sesion, restaurante.id, ronda.sesion_id, True, de_personal(persona.id)
     )
     etag = await _cambia(cliente, cabecera, etag)
-    pedida = await entrada.entrar(sesion, mesa.codigo_publico, None, alias="Luis")
-    assert isinstance(pedida, entrada.Pendiente)
+    # Desde T-4.22 la solicitud la escribe la fábrica (`entrar` ya no las crea, A14).
+    await pedir_entrar(sesion, mesa.id, mesa.restaurante_id, "Luis")
     etag = await _cambia(cliente, cabecera, etag)
 
     # «Ya pagué» en otra mesa.

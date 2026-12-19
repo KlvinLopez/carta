@@ -149,6 +149,7 @@ ACCIONES_MESA = [
 
 RUTAS_PERSONAL = [*ACCIONES_MESA]
 
+
 # Spec 001 §5: el permiso de cada acción. `None` = lo hace todo el personal («todo bien» no
 # está en la tabla); `liberar` depende del cuerpo (`liberar_permitido`). «Perdió su lugar» es
 # la salida de quitar a un comensal con cargos validados (AC-31.8): `quitar_comensal`.

@@ -38,6 +38,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/p/mesa/ver": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ver Mesa
+         * @description **Escanear el QR de una mesa** (AC-42.1): el restaurante para enseñar su menú, si está en
+         *     horario y si la cookie es de un comensal de esta mesa. **No escribe nada**: no abre la mesa,
+         *     no crea comensal, solicitud ni aviso, y responde lo mismo con la mesa libre, abierta, con la
+         *     cuenta cerrada o con una llave en curso (AC-42.3). 404 `MESA_NO_ENCONTRADA` para un código
+         *     desconocido, revocado o de una mesa o restaurante dados de baja, siempre igual (AC-01.3).
+         *     Para pedir, `POST /p/sesion/entrar` con la llave.
+         */
+        post: operations["ver_mesa_api_v1_p_mesa_ver_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/p/sesion/entrar": {
         parameters: {
             query?: never;
@@ -49,42 +74,33 @@ export interface paths {
         put?: never;
         /**
          * Entrar
-         * @description Crea o reanuda la sesión de la mesa y emite la cookie `carta_invitado`: el pase caduca tras
-         *     24 h sin usarse (AC-30.5) y cada uso lo renueva; con un pase caducado de un miembro de esta
-         *     mesa, su cuenta anterior queda flotante y entra como persona nueva.
+         * @description **Unirse a la mesa** (Spec 004, ADR-021) y emitir la cookie `carta_invitado`: el pase
+         *     caduca tras 24 h sin usarse (AC-30.5) y cada uso lo renueva; con un pase caducado de un
+         *     miembro de esta mesa, su cuenta anterior queda flotante y entra como persona nueva.
          *
-         *     404 `MESA_NO_ENCONTRADA` para un código desconocido, revocado o de una mesa o restaurante
-         *     dados de baja, siempre con el mismo cuerpo (AC-01.3, AC-21.3). Una cookie vigente de un
-         *     miembro de esta misma sesión lo reanuda siempre (AC-01.4); una vieja o ajena se ignora.
+         *     Con el QR de una llave (`llave`) entra a la mesa de quien la dio, sea cual sea el QR que
+         *     escaneó; con sus cifras (`cifras` y `codigo_mesa`), a la mesa de ese QR (AC-42.6). Lo que
+         *     armó antes (`orden`) sube a su orden con el precio de la base; lo que no subió sale en
+         *     `no_subieron`. La primera persona abre la mesa (AC-29.1) y la de la llave del personal queda
+         *     como anfitriona (AC-42.7). Sin llave, `codigo_mesa` sólo reanuda a un comensal de esta mesa
+         *     (AC-01.4) o une por la ventana de la variante cómoda (AC-42.13).
          *
-         *     **Ciclo de la mesa (Spec 001, T-3.10)**, para quien no es miembro, sin crear nada:
-         *     409 `YA_EN_OTRA_MESA` si su cookie es de otra mesa abierta sin pagar (AC-34.1;
-         *     `detalles`: `mesa_numero`, `restaurante`, `puede_cambiarse` (si `salir` no se negaría hoy
-         *     por cargos; sólo lectura y sin candados), `puede_llamar` (falso si sólo trae el pase de una
-         *     solicitud aprobada, sin cookie de invitado: `salir` y llamar darían 401) y `codigo_mesa`, el
-         *     código de **su propia** mesa, que sólo sale aquí porque quien lo recibe ya es miembro vivo de
-         *     ella y **nulo** si el dueño lo regeneró después de que entró; T-4.16); 409 `MESA_CERRANDO_CUENTA`
-         *     con la cuenta de la
-         *     mesa cerrada (AC-29.5); 409 `SESION_LLENA` en el máximo de comensales (AC-33.7); 403
-         *     `RESTAURANTE_CERRADO` fuera de horario si el restaurante rechaza (AC-38.2); 409
-         *     `MESA_OCUPADA` con el tope de solicitudes (AC-33.4).
+         *     Errores, sin crear nada y sin avisar a nadie (AC-42.12):
+         *     409 `LLAVE_NECESARIA` (sin llave donde hace falta: variante segura, fuera de horario, mesa
+         *     marcada, entrada cerrada, ventana vencida o tope por red; `detalles.restaurante` con el
+         *     `slug` para seguir viendo el menú); 409 `CODIGO_INCORRECTO` («Ese código no es»: cifras que
+         *     no meten a nadie, siempre igual, AC-42.3; cinco seguidas en la mesa apagan las cifras de sus
+         *     llaves, nunca su QR, AC-42.8); 409 `LLAVE_VENCIDA` (el QR de una llave vencida, sin lugares o
+         *     sustituida, AC-42.9); 409 `YA_EN_OTRA_MESA` si su cookie es de otra mesa abierta sin pagar
+         *     (AC-34.1; `detalles`: `mesa_numero`, `restaurante`, `puede_cambiarse` (si `salir` no se
+         *     negaría hoy por cargos; sólo lectura) y `puede_llamar`; sin el código de la mesa: «Seguir en
+         *     la mesa N» vuelve con el pase); 409 `MESA_CERRANDO_CUENTA` con la cuenta de la mesa cerrada
+         *     (AC-29.5); 409 `SESION_LLENA` en el máximo de comensales (AC-33.7); 404
+         *     `MESA_NO_ENCONTRADA` para un código de mesa que no existe.
          *
-         *     **Mesa pagada que nadie marcó limpia (AC-29.13–AC-29.15, T-3.25):** 409 `MESA_POR_LIMPIAR`
-         *     («ya le avisamos a tu mesero; en cuanto la mesa esté lista, entras») con `detalles`:
-         *     `mesa_numero`, `restaurante`, `espera_vence_en` (ISO 8601) y `preguntar_cada_s` (5), y la
-         *     cookie `carta_espera`. No crea sesión, miembro ni solicitud: deja un aviso al personal (una
-         *     llamada con `motivo = mesa_por_limpiar`, una por mesa mientras nadie la atienda). La pantalla
-         *     de espera vuelve a llamar a esta misma ruta con el mismo `codigo_mesa` cada 5 s **sólo
-         *     mientras se ve**: con la cookie no se repite el aviso; tras «mesa limpia» la llamada entra
-         *     como un escaneo normal (200, o cualquiera de las respuestas de arriba). Pasado el plazo,
-         *     409 `ESPERA_VENCIDA` («habla con tu mesero») **termina la espera y borra la cookie**: la
-         *     pantalla deja de preguntar y cualquier llamada posterior es un escaneo nuevo. El plazo es
-         *     una cortesía del teléfono, no un control: sin la cookie la espera empieza de nuevo. Fuera
-         *     de horario con «rechazar», 403 `RESTAURANTE_CERRADO` sin aviso, también durante la espera. Con la entrada cerrada, la mesa 2 h en
-         *     rojo (AC-30.9), fuera de horario o pasado el tope de personas nuevas desde la misma red en
-         *     la misma mesa (`muchas_entradas`, AC-33.9), 409 `SOLICITUD_NECESARIA` (`detalles.motivo`) si falta `alias`; con `alias`, 202
-         *     con la solicitud y la cookie `carta_solicitud` (AC-33.2). Los rechazos traen en
-         *     `detalles.restaurante` el `slug` para mostrar el menú.
+         *     `Idempotency-Key` (I1 de la ronda 1): si la respuesta se pierde y el teléfono repite el
+         *     intento con la misma clave, recibe la misma entrada y su pase otra vez, sin gastar otro
+         *     lugar de la llave ni crear otro comensal.
          */
         post: operations["entrar_api_v1_p_sesion_entrar_post"];
         delete?: never;
@@ -165,6 +181,58 @@ export interface paths {
          *     `ALIAS_NO_PERMITIDO` y el anterior se conserva (AC-03.3).
          */
         patch: operations["cambiar_alias_api_v1_p_miembro_patch"];
+        trace?: never;
+    };
+    "/api/v1/p/miembros/{miembro_id}/no-lo-conozco": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * «No lo conozco»: avisa al personal y pregunta a los demás; el segundo que lo confirma lo saca, si no responde por nada (AC-42.16, AC-42.17)
+         * @description El primer comensal que lo dice avisa al personal de la mesa y pregunta a los demás
+         *     (`avisado`); quien ya lo dijo de esa persona, `ya_avisado`; el segundo que lo confirma la saca
+         *     con las reglas de «quitar» (`retirado`, y su línea recibe el `fin` `retirado` de siempre) o,
+         *     si responde por algo de una comanda o ya cerró su cuenta, la deja al personal
+         *     (`con_el_personal`). 409 `SOBRE_TI_MISMO`; 404 `MIEMBRO_NO_ENCONTRADO` si esa persona ya no
+         *     está en la mesa o es de otra; 403 `FUERA_DE_LA_MESA` si quien lo dice ya no está; 410 si la
+         *     mesa se cerró.
+         */
+        post: operations["no_lo_conozco_api_v1_p_miembros__miembro_id__no_lo_conozco_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/p/mesa/agregar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Agregar A Alguien
+         * @description **«Agregar a alguien»** (AC-42.5): una llave para una persona, 2 min [supuesto], que el
+         *     comensal enseña en su pantalla; una nueva sustituye a la suya anterior. Las cifras y el
+         *     enlace del QR sólo salen aquí (AC-42.11): el teléfono no los guarda. Vale fuera de horario
+         *     (lectura 13). 409 `CUENTA_CERRADA` con la cuenta de la mesa cerrada o pagada; 409
+         *     `ENTRADA_CERRADA` si el personal cerró la entrada (sólo su llave mete a alguien, lectura 8);
+         *     403 `FUERA_DE_LA_MESA` si ya no está en la mesa; 410 si la mesa se cerró; 429
+         *     `DEMASIADAS_PETICIONES` con `Retry-After` si pide otra antes de 10 s [supuesto] (M3).
+         */
+        post: operations["agregar_a_alguien_api_v1_p_mesa_agregar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/p/solicitud": {
@@ -911,7 +979,8 @@ export interface paths {
          * @description Sin cargos sin pagar la libera cualquiera; con cargos, 409 `CARGOS_SIN_PAGAR` salvo
          *     `con_cargos`, que exige `liberar_con_cargos` (sin él, 404) y la deja «liberada sin pago
          *     verificado» (AC-29.12). Con una ronda sin servir y sin `con_cargos`, 409
-         *     `MESA_CON_PENDIENTES`.
+         *     `MESA_CON_PENDIENTES`. Con `motivo = no_habia_nadie`, además marca la mesa hasta que el
+         *     dueño la regrese (AC-42.20).
          */
         post: operations["liberar_api_v1_op_mesas__mesa_id__liberar_post"];
         delete?: never;
@@ -1178,6 +1247,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/op/mesas/{mesa_id}/dar-entrada": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * «Dar entrada»: la llave de la mesa, 3 min, para sus lugares (AC-42.4, AC-42.10)
+         * @description Un QR y seis cifras por 3 min [supuesto] para tantas personas como lugares tiene la mesa
+         *     (o el `cupo` ajustado), con «Entraron N de M»; sustituye a la llave anterior del personal en
+         *     esa mesa (AC-42.4). Desde cualquier aparato autorizado (AC-42.10). Con la cuenta de la mesa
+         *     cerrada o pagada, 409 `CERRAR_PRIMERO` (`detalles.estado`); con otra sesión que la que se ve,
+         *     409 `SESION_NO_VIGENTE`. Todo el personal.
+         */
+        post: operations["dar_entrada_api_v1_op_mesas__mesa_id__dar_entrada_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/restaurantes": {
         parameters: {
             query?: never;
@@ -1218,7 +1311,12 @@ export interface paths {
         head?: never;
         /**
          * Cambiar Restaurante
-         * @description Nombre, logo, slug, datos de contacto y horario (US-38); sólo cambian los campos enviados.
+         * @description Nombre, logo, slug, datos de contacto, horario (US-38) y la variante de entrada
+         *     (AC-42.14); sólo cambian los campos enviados.
+         *
+         *     La variante de entrada la elige **el dueño** (`permisos.ROLES_DUENO`, registro R2; S1 de la
+         *     ronda 1 de T-4.22): la cómoda deja abrir una mesa vacía con la foto del QR. A cualquier otro
+         *     operador, con `variante_entrada` en el cuerpo, el 404 de siempre y no cambia nada.
          *
          *     El menú público muestra nombre y logo y vive bajo el `slug`: se invalida el anterior y
          *     el nuevo (T-1.3).
@@ -2092,6 +2190,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/restaurantes/{rid}/pedidos/mesas/{mesa_id}/dar-entrada": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * «Dar entrada»: la llave de la mesa, 3 min, para sus lugares (AC-42.4, AC-42.10)
+         * @description La gemela de `POST /op/mesas/{mesa_id}/dar-entrada` desde los pedidos en vivo (AC-42.10):
+         *     las mismas reglas (cerrar primero, la sesión que se ve), con el dueño como quien la da.
+         */
+        post: operations["dar_entrada_api_v1_admin_restaurantes__rid__pedidos_mesas__mesa_id__dar_entrada_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/restaurantes/{rid}/pedidos/mesas/{mesa_id}/regresar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Regresar una mesa marcada con «No había nadie»: sólo el dueño (AC-42.20)
+         * @description Quita la marca de «No había nadie»: la mesa vuelve a admitir la ventana de la variante
+         *     cómoda (AC-42.13, AC-42.20). Sólo el dueño (`permisos.ROLES_DUENO`); el personal no tiene
+         *     esta ruta. Sin marca no hace nada.
+         */
+        post: operations["regresar_api_v1_admin_restaurantes__rid__pedidos_mesas__mesa_id__regresar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/eventos/{rid}": {
         parameters: {
             query?: never;
@@ -2156,6 +2297,12 @@ export interface components {
              * @example 30
              */
             recordatorio_min: number;
+            /**
+             * Cerrar Primero Min
+             * @description Minutos sin acciones desde los que la mesa lleva «2 h en rojo» (`rojo_min` más el ajuste de 2 h del restaurante, AC-42.18): con eso el teléfono ofrece primero «Liberar» al tocar «Dar entrada»; con la mesa `pagada`, «Mesa limpia».
+             * @example 160
+             */
+            cerrar_primero_min?: number | null;
         };
         /**
          * AparatoRespuesta
@@ -2492,6 +2639,17 @@ export interface components {
             num_comensales: number;
             /** Por Comensal */
             por_comensal: components["schemas"]["ComensalEnComanda"][];
+            /**
+             * Telefonos En La Mesa
+             * @description «N teléfonos en la mesa» (AC-42.19): los comensales en la mesa al leer (ni retirados ni flotantes); `null` si su sesión ya terminó.
+             * @example 5
+             */
+            telefonos_en_la_mesa?: number | null;
+            /**
+             * Confirma En La Mesa
+             * @description «Confirma en la mesa» (AC-42.21): ítems de una sola persona, después de la primera ronda y con más de 12 piezas [supuesto]. Es una etiqueta: no impide atender.
+             */
+            confirma_en_la_mesa?: boolean;
         };
         /** ComandaResumenOp */
         ComandaResumenOp: {
@@ -2580,6 +2738,18 @@ export interface components {
             /** @description Quién validó el pago; a esa persona se anota la propina. */
             pago_validado?: components["schemas"]["AccionRegistrada"] | null;
         };
+        /**
+         * DarEntrada
+         * @description «Dar entrada» (AC-42.4, AC-42.18): la sesión que el personal está viendo (nula con la mesa
+         *     libre; si no es la viva, 409 `SESION_NO_VIGENTE`) y, si se ajustó antes de enseñarla, el
+         *     cupo.
+         */
+        DarEntrada: {
+            /** Sesion Id */
+            sesion_id?: string | null;
+            /** Cupo */
+            cupo?: number | null;
+        };
         /** DetalleError */
         DetalleError: {
             /**
@@ -2608,6 +2778,28 @@ export interface components {
             disponible: boolean;
         };
         /**
+         * DudaDeLaMesa
+         * @description Un «No lo conozco» pendiente (AC-42.16). Los dos siguen en la mesa: sus alias están en
+         *     `miembros`.
+         */
+        DudaDeLaMesa: {
+            /**
+             * Sobre Miembro Id
+             * Format: uuid
+             */
+            sobre_miembro_id: string;
+            /**
+             * Por Miembro Id
+             * Format: uuid
+             */
+            por_miembro_id: string;
+            /**
+             * Creada En
+             * Format: date-time
+             */
+            creada_en: string;
+        };
+        /**
          * EntradaMesa
          * @description Cerrar o abrir la entrada de la mesa (AC-33.1, AC-33.5).
          */
@@ -2622,20 +2814,38 @@ export interface components {
         };
         /**
          * EntrarCuerpo
-         * @description `POST /p/sesion/entrar`: el código que trae el QR (`/m/{codigo_mesa}`).
+         * @description `POST /p/sesion/entrar`: **unirse** a la mesa (Spec 004). Escanear el QR no llama aquí:
+         *     sólo lee la mesa (`POST /p/mesa/ver`). Con el QR de una llave, `llave`; con sus cifras,
+         *     `codigo_mesa` (el QR de la mesa que se escaneó) y `cifras`; sin llave, `codigo_mesa` sólo
+         *     reanuda a un comensal de esa mesa o une por la ventana de la variante cómoda.
          */
         EntrarCuerpo: {
             /**
              * Codigo Mesa
              * @example Jx3k9QwLmN2pR7sT4vY8zA
              */
-            codigo_mesa: string;
+            codigo_mesa?: string | null;
             /**
-             * Alias
-             * @description Sólo para pedir entrar (T-3.10, AC-33.2): con la entrada cerrada o fuera de horario, `entrar` responde 409 `SOLICITUD_NECESARIA` y el teléfono vuelve a llamar con el nombre que el personal verá. Se ignora si la persona entra directo.
-             * @example Luis
+             * Cifras
+             * @description Las seis cifras de la llave, contra las llaves de la mesa de `codigo_mesa` (lectura 1). Espacios y guiones se ignoran. Todo lo que no mete a nadie responde 409 `CODIGO_INCORRECTO`, siempre igual (AC-42.3); nunca se guardan en el teléfono.
+             * @example 482913
              */
-            alias?: string | null;
+            cifras?: string | null;
+            /**
+             * Llave
+             * @description El secreto del QR de la llave (lo que sigue a `#` en su enlace): vale sin importar el QR escaneado (AC-42.6). Vencida, sin lugares o sustituida: 409 `LLAVE_VENCIDA`.
+             */
+            llave?: string | null;
+            /**
+             * Minutos Menu
+             * @description Los minutos que el teléfono lleva viendo el menú (AC-42.24): se guardan, acotados a [0, 120], si esta persona abre la mesa.
+             */
+            minutos_menu?: number | null;
+            /**
+             * Orden
+             * @description Lo que armó antes de unirse: sube a su orden al entrar (AC-42.6). Lo que ya no está en el menú o no se puede pedir no sube y sale en `no_subieron`; también lo que pase de los primeros 50.
+             */
+            orden?: components["schemas"]["ItemArmado"][];
         };
         /**
          * EntrarPersonal
@@ -2666,6 +2876,11 @@ export interface components {
         EntrarRespuesta: {
             sesion: components["schemas"]["SesionResumen"];
             miembro: components["schemas"]["MiembroRespuesta"];
+            /**
+             * No Subieron
+             * @description Platillos de `orden` que no subieron a su orden (de baja, agotados o fuera de lo que se puede pedir, también lo que pase del tope de 40 piezas [supuesto] de AC-42.22): el teléfono los quita de lo armado y lo dice.
+             */
+            no_subieron?: string[];
         };
         /**
          * ErrorRespuesta
@@ -2898,6 +3113,34 @@ export interface components {
             confirmado_en?: string | null;
         };
         /**
+         * ItemArmado
+         * @description Un platillo de lo que el teléfono armó antes de unirse (AC-42.1, AC-42.6): sube a su orden
+         *     al entrar con el precio de la base (regla dura 4), nunca el del teléfono. Viene de una copia
+         *     del teléfono que puede ser vieja: una cantidad o una nota que no se pueden pedir no dejan
+         *     fuera a la persona (M1 de la ronda 1), su platillo sale en `no_subieron`. El esquema sólo
+         *     pone techos para que el cuerpo no crezca.
+         */
+        ItemArmado: {
+            /**
+             * Platillo Id
+             * Format: uuid
+             */
+            platillo_id: string;
+            /**
+             * Cantidad
+             * @description De 1 a 99; fuera de eso no sube (`no_subieron`).
+             * @default 1
+             * @example 2
+             */
+            cantidad: number;
+            /**
+             * Notas
+             * @description Hasta 140 caracteres sin caracteres de control; si no, el platillo no sube (`no_subieron`).
+             * @example Sin cebolla
+             */
+            notas?: string | null;
+        };
+        /**
          * ItemCambios
          * @description `PATCH /p/orden/items/{item_id}`: cantidad o nota (sólo con la orden armando).
          */
@@ -2932,7 +3175,10 @@ export interface components {
         };
         /**
          * ItemCrear
-         * @description `POST /p/orden/items`. Sin precio: lo pone el servidor.
+         * @description `POST /p/orden/items`. Sin precio: lo pone el servidor. Con más de 40 piezas
+         *     [supuesto] en la orden (AC-42.22), 409 `TOPE_DE_PIEZAS` («Para un pedido así, habla con tu
+         *     mesero») y la orden se queda como estaba; lo mismo al subir la cantidad de un ítem
+         *     (`ItemCambios`) y al confirmar una orden que ya pasa del tope.
          */
         ItemCrear: {
             /**
@@ -3040,6 +3286,11 @@ export interface components {
              * @default false
              */
             con_cargos: boolean;
+            /**
+             * Motivo
+             * @description «No había nadie» (AC-42.20): además de liberar, marca la mesa hasta que el dueño la regresa.
+             */
+            motivo?: "no_habia_nadie" | null;
         };
         /** LlamadaOp */
         LlamadaOp: {
@@ -3088,6 +3339,98 @@ export interface components {
              * Format: date-time
              */
             creada_en: string;
+        };
+        /**
+         * LlaveDada
+         * @description La llave que se enseña en pantalla (AC-42.4, AC-42.5). **Sólo sale aquí y una vez**: ni
+         *     las cifras ni el enlace se pueden volver a leer.
+         */
+        LlaveDada: {
+            /**
+             * Cifras
+             * @description Se muestran «482 913».
+             * @example 482913
+             */
+            cifras: string;
+            /**
+             * Enlace
+             * @description Lo que lleva el QR de la llave: abre Carta con la cámara del teléfono (lectura 3). El secreto va en el fragmento (`#`), que el navegador nunca manda: la pantalla lo pone en `llave` al unirse.
+             * @example https://carta.cooking/m/llave#<secreto>
+             */
+            enlace: string;
+            /**
+             * Vence En
+             * Format: date-time
+             */
+            vence_en: string;
+            /**
+             * Cupo
+             * @example 4
+             */
+            cupo: number;
+            /**
+             * Entradas
+             * @default 0
+             * @example 0
+             */
+            entradas: number;
+            /**
+             * Mesa Numero
+             * @example 7
+             */
+            mesa_numero: number;
+        };
+        /**
+         * LlaveEnCursoOp
+         * @description La llave del personal (o del dueño) que hoy mete a esta mesa (AC-42.4, AC-42.10), sin
+         *     sus cifras ni su QR: esos sólo salen una vez, en la respuesta de «Dar entrada».
+         */
+        LlaveEnCursoOp: {
+            /**
+             * Cupo
+             * @example 4
+             */
+            cupo: number;
+            /**
+             * Entradas
+             * @description «Entraron N de M».
+             * @example 1
+             */
+            entradas: number;
+            /**
+             * Vence En
+             * Format: date-time
+             * @description El mismo valor que `LlaveDada.vence_en` de «Dar entrada», serializado igual: la pantalla que dio la llave la reconoce en el piso por él.
+             */
+            vence_en: string;
+            /**
+             * Dada Por
+             * @enum {string}
+             */
+            dada_por: "personal" | "operador";
+        };
+        /**
+         * MarcaMesaOp
+         * @description La marca «No había nadie» (AC-42.20): la mesa pide la llave aun en la variante cómoda
+         *     hasta que el dueño la regresa (`POST /admin/restaurantes/{rid}/pedidos/mesas/{mesa_id}/
+         *     regresar`).
+         */
+        MarcaMesaOp: {
+            /**
+             * Marcada En
+             * Format: date-time
+             */
+            marcada_en: string;
+            /**
+             * Por
+             * @enum {string}
+             */
+            por: "personal" | "dueno";
+            /**
+             * Por Nombre
+             * @example Marisol
+             */
+            por_nombre?: string | null;
         };
         /**
          * MarcaTiempo
@@ -3250,6 +3593,15 @@ export interface components {
             platillos_sin_confirmar: boolean;
             /** @description Alguien espera para sentarse en esta mesa pagada (AC-29.13); `null` si no. */
             aviso_por_limpiar?: components["schemas"]["AvisoPorLimpiarOp"] | null;
+            /** @description La llave del personal vigente en esta mesa, para «Entraron N de M» mientras vive (AC-42.4); `null` si no hay. Al recargar en esos 3 min el teléfono ve cuántos entraron, pero no las cifras ni el QR: para volver a enseñarlos se toca «Dar entrada» otra vez, que sustituye a la anterior. */
+            llave_en_curso?: components["schemas"]["LlaveEnCursoOp"] | null;
+            /** @description «No había nadie» (AC-42.20); `null` sin marca. */
+            marcada?: components["schemas"]["MarcaMesaOp"] | null;
+            /**
+             * Dudas
+             * @description Comensales de la mesa de los que alguien que sigue en ella dijo «No lo conozco» (AC-42.16): el aviso al personal. Deja de contar cuando cualquiera de los dos sale de la mesa o el personal toca «Todo bien».
+             */
+            dudas?: number;
         };
         /** MesaRespuesta */
         MesaRespuesta: {
@@ -3272,6 +3624,36 @@ export interface components {
              * @example https://carta.cooking/m/Jx3k9QwLmN2pR7sT4vY8zA
              */
             readonly url_publica: string;
+        };
+        /**
+         * MesaVista
+         * @description Lo que ve quien escanea el QR de una mesa (AC-42.1): el menú y nada del estado de la mesa,
+         *     la misma respuesta con la mesa libre, abierta, con la cuenta cerrada o con una llave en curso
+         *     (AC-42.3).
+         */
+        MesaVista: {
+            /**
+             * Mesa Numero
+             * @example 7
+             */
+            mesa_numero: number;
+            restaurante: components["schemas"]["RestauranteDeLaMesa"];
+            /**
+             * Abierto
+             * @description `false` fuera del horario del restaurante (US-38): «estamos cerrados» y el menú; una llave vale igual, escanear no une a nadie (AC-42.26).
+             */
+            abierto: boolean;
+            /**
+             * Variante
+             * @description `segura`: sólo la llave mete a la mesa. `comoda`: «Unirme» sin llave mientras la mesa es nueva (AC-42.13); si ya no lo es, `entrar` responde `LLAVE_NECESARIA`.
+             * @enum {string}
+             */
+            variante: "segura" | "comoda";
+            /**
+             * Soy Comensal
+             * @description La cookie es de un comensal que sigue en esta mesa: el teléfono la reanuda con `POST /p/sesion/entrar` sin llave.
+             */
+            soy_comensal: boolean;
         };
         /**
          * MesasCrear
@@ -3365,6 +3747,11 @@ export interface components {
              */
             estado: "armando" | "listo" | "cuenta_cerrada" | "pagada" | "flotante";
             /**
+             * Unido En
+             * @description Cuándo se unió (AC-42.15): el teléfono avisa «Entró <alias>» por cada comensal que aparece con `unido_en` posterior a su propia entrada, con «No lo conozco».
+             */
+            unido_en?: string | null;
+            /**
              * Items
              * @description Su orden en modo consulta, platillo por platillo (F3-1, AC-09.1): los ítems de su **orden viva**, la que arma (`estado = armando`) o la confirmada que espera al resto de la mesa (`estado = listo`). Nunca los de órdenes ya enviadas en una comanda: esos están en `comandas`. `null` si no tiene orden viva (o es flotante); `[]` si su orden viva no tiene ítems. Así un miembro con `estado = armando` e ítems de verdad está armando (`otroArmando` de `fase.ts`, T-3.21).
              */
@@ -3403,6 +3790,11 @@ export interface components {
              */
             orden?: ("armando" | "lista" | "no_va_a_pedir" | "enviada") | null;
             cuenta: components["schemas"]["CuentaComensal"];
+            /**
+             * No Lo Conocen
+             * @description Cuántos comensales que siguen en la mesa dijeron «No lo conozco» de él, pendientes (AC-42.16); con uno solo no sale de la mesa: el segundo que lo confirma lo saca o, si responde por algo de una comanda, la decisión queda con el personal (AC-42.17).
+             */
+            no_lo_conocen?: number;
         };
         /**
          * MiembroRespuesta
@@ -3430,6 +3822,21 @@ export interface components {
              * @enum {string}
              */
             rol: "host" | "miembro";
+        };
+        /**
+         * NoLoConozcoRespuesta
+         * @description `POST /p/miembros/{miembro_id}/no-lo-conozco` (AC-42.16, AC-42.17): `avisado` (el primero: avisa al personal y pregunta a los demás), `ya_avisado` (el mismo
+         *     comensal otra vez: nada cambia), `retirado` (el segundo confirma y la persona sale con las
+         *     reglas de AC-31.1 y AC-31.2), `con_el_personal` (el segundo confirma pero responde por algo
+         *     de una comanda: no sale y lo decide el personal). Sobre sí mismo, 409 `SOBRE_TI_MISMO`;
+         *     sobre alguien que ya no está en la mesa o de otra mesa, 404.
+         */
+        NoLoConozcoRespuesta: {
+            /**
+             * Resultado
+             * @enum {string}
+             */
+            resultado: "avisado" | "ya_avisado" | "retirado" | "con_el_personal";
         };
         /**
          * Partida
@@ -4029,6 +4436,11 @@ export interface components {
             tema?: ("vino" | "verde" | "azul" | "ocre" | "cafe") | null;
             /** @description Parcial: sólo cambia lo que el cuerpo trae (T-3.19, US-38). */
             horario?: components["schemas"]["HorarioCambios"] | null;
+            /**
+             * Variante Entrada
+             * @description Cómo se entra a una mesa (Spec 004): `segura` (por omisión), sólo con la llave que da alguien de la sala; `comoda`, también con «Unirme» mientras la mesa es nueva (20 min o la primera comanda atendida, AC-42.13). El cambio aplica a la siguiente persona que se une, no a quien ya está en una mesa (AC-42.14).
+             */
+            variante_entrada?: ("segura" | "comoda") | null;
         };
         /**
          * RestauranteCrear
@@ -4054,6 +4466,20 @@ export interface components {
              * @enum {string}
              */
             tema: "vino" | "verde" | "azul" | "ocre" | "cafe";
+        };
+        /** RestauranteDeLaMesa */
+        RestauranteDeLaMesa: {
+            /**
+             * Nombre
+             * @example La Ceiba
+             */
+            nombre: string;
+            /**
+             * Slug
+             * @description Para `GET /api/v1/p/menu/{slug}`.
+             * @example la-ceiba
+             */
+            slug: string;
         };
         /**
          * RestauranteDeSesion
@@ -4165,6 +4591,13 @@ export interface components {
              */
             creado_en: string;
             horario: components["schemas"]["HorarioRestaurante"];
+            /**
+             * Variante Entrada
+             * @description Cómo se entra a una mesa (Spec 004): `segura` (por omisión), sólo con la llave que da alguien de la sala; `comoda`, también con «Unirme» mientras la mesa es nueva (20 min o la primera comanda atendida, AC-42.13). El cambio aplica a la siguiente persona que se une, no a quien ya está en una mesa (AC-42.14).
+             * @default segura
+             * @enum {string}
+             */
+            variante_entrada: "segura" | "comoda";
         };
         /** ResultadoImportacion */
         "ResultadoImportacion-Input": {
@@ -4270,6 +4703,11 @@ export interface components {
             mi_orden?: components["schemas"]["MiOrden"] | null;
             /** Comandas */
             comandas?: components["schemas"]["ComandaDeSesion"][];
+            /**
+             * Dudas
+             * @description «<por> no conoce a <sobre>. ¿Lo sacamos?» (AC-42.16), para los demás comensales: a `sobre` no le llegan las suyas. Confirmar es `POST /p/miembros/{sobre}/no-lo-conozco` del segundo (AC-42.17). Una duda deja de salir cuando `sobre` o `por` ya no están en la mesa o el personal toca «Todo bien» de la mesa; ningún reloj la cierra.
+             */
+            dudas?: components["schemas"]["DudaDeLaMesa"][];
         };
         /**
          * SesionPersonal
@@ -4460,6 +4898,17 @@ export interface components {
              */
             precio: number;
         };
+        /**
+         * VerMesa
+         * @description `POST /p/mesa/ver`: el código que trae el QR impreso (`/m/{codigo_mesa}`).
+         */
+        VerMesa: {
+            /**
+             * Codigo Mesa
+             * @example Jx3k9QwLmN2pR7sT4vY8zA
+             */
+            codigo_mesa: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -4513,10 +4962,100 @@ export interface operations {
             };
         };
     };
-    entrar_api_v1_p_sesion_entrar_post: {
+    ver_mesa_api_v1_p_mesa_ver_post: {
         parameters: {
             query?: never;
             header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VerMesa"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MesaVista"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description No existe o no es de tu restaurante (nunca 403, AC-15.3) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+        };
+    };
+    entrar_api_v1_p_sesion_entrar_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Una clave por intento de unirse (I1). Si la respuesta se pierde, repetir el intento con la misma clave devuelve la misma entrada y vuelve a emitir su pase (con `Idempotent-Replay: true`) sin gastar otro lugar de la llave; usa una clave nueva en cada intento nuevo (otras cifras u otra llave). */
+                "Idempotency-Key"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -4533,15 +5072,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EntrarRespuesta"];
-                };
-            };
-            /** @description Quedó (o ya estaba) una solicitud de entrada pendiente: no es miembro. Emite la cookie `carta_solicitud`; la pantalla de espera pregunta `GET /p/solicitud`. */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SolicitudEstado"];
                 };
             };
             /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
@@ -4869,6 +5399,219 @@ export interface operations {
             };
             /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
             408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description La sesión de la mesa ya se cerró (`SESION_CERRADA`): vuelve a escanear el QR */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+        };
+    };
+    no_lo_conozco_api_v1_p_miembros__miembro_id__no_lo_conozco_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                miembro_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoLoConozcoRespuesta"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Falta la credencial o expiró */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description No existe o no es de tu restaurante (nunca 403, AC-15.3) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Choca con el estado actual */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description La sesión de la mesa ya se cerró (`SESION_CERRADA`): vuelve a escanear el QR */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+        };
+    };
+    agregar_a_alguien_api_v1_p_mesa_agregar_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LlaveDada"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Falta la credencial o expiró */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Choca con el estado actual */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9234,6 +9977,104 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MesaDetalleOp"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Falta la credencial o expiró */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description No existe o no es de tu restaurante (nunca 403, AC-15.3) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Choca con el estado actual */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+        };
+    };
+    dar_entrada_api_v1_op_mesas__mesa_id__dar_entrada_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mesa_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DarEntrada"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LlaveDada"];
                 };
             };
             /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
@@ -14664,6 +15505,218 @@ export interface operations {
                 "application/json": components["schemas"]["SobreSesion"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MesaDetalleOp"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Falta la credencial o expiró */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description No existe o no es de tu restaurante (nunca 403, AC-15.3) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Choca con el estado actual */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+        };
+    };
+    dar_entrada_api_v1_admin_restaurantes__rid__pedidos_mesas__mesa_id__dar_entrada_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mesa_id: string;
+                rid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DarEntrada"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LlaveDada"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Falta la credencial o expiró */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description No existe o no es de tu restaurante (nunca 403, AC-15.3) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Choca con el estado actual */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+        };
+    };
+    regresar_api_v1_admin_restaurantes__rid__pedidos_mesas__mesa_id__regresar_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mesa_id: string;
+                rid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

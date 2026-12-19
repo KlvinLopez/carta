@@ -84,8 +84,14 @@ SIN_ID: dict[tuple[str, str], tuple[str, str]] = {
     ("POST", f"{API}/admin/restaurantes"): ("propia", "crea uno nuevo del token"),
     ("POST", f"{API}/p/sesion/entrar"): (
         "propia",
-        "el código de mesa es la credencial de entrada (128 bits): con él se entra a esa mesa",
+        "se une con la llave de la mesa (T-4.22): su secreto o sus cifras contra el código "
+        "de la mesa escaneada; sin llave, sólo reanuda la mesa del pase",
     ),
+    ("POST", f"{API}/p/mesa/ver"): (
+        "propia",
+        "el código de mesa sólo enseña el menú de su restaurante y no escribe nada (AC-42.1)",
+    ),
+    ("POST", f"{API}/p/mesa/agregar"): ("propia", "la llave de la mesa del pase (AC-42.5)"),
     ("GET", f"{API}/p/sesion"): ("propia", "la sesión del pase"),
     ("GET", f"{API}/p/sesion/eventos"): ("propia", "la línea del pase"),
     ("PATCH", f"{API}/p/miembro"): ("propia", "el alias del pase"),

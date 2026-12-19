@@ -61,6 +61,11 @@ TABLAS_V1 = {
     # 0007 (T-3.27): aparatos autorizados del personal (Spec 003, 03 §2.5)
     "aparato_personal",
     "codigo_aparato",
+    # 0012 (T-4.22): la llave de la mesa (Spec 004, 03 §2.6)
+    "llave_mesa",
+    "entrada_por_red",
+    # 0013 (T-4.23): «No lo conozco» (Spec 004, 03 §2.6)
+    "duda_mesa",
 }
 TABLAS_RETIRADAS = {"escaneo", "vista_platillo", "ad_restaurante", "modelo_3d", "trabajo_modelo_3d"}
 
@@ -86,6 +91,13 @@ PREDICADOS = {
     ),
     "idx_solicitud_pendiente": "((estado)::text = 'pendiente'::text)",
     "idx_codigo_aparato_pendiente": "(aprobado_en IS NULL)",  # 0007
+    # 0012 (T-4.22): una llave vigente del personal por mesa y una por comensal (lectura 2)
+    "uq_llave_mesa_del_personal": (
+        "((sustituida_en IS NULL) AND ((dada_por)::text <> 'comensal'::text))"
+    ),
+    "uq_llave_mesa_del_comensal": (
+        "((sustituida_en IS NULL) AND ((dada_por)::text = 'comensal'::text))"
+    ),
 }
 INDICES_UNICOS_PARCIALES = {
     "uq_sesion_viva_por_mesa",  # INV-1
@@ -93,11 +105,39 @@ INDICES_UNICOS_PARCIALES = {
     "uq_categoria_activa_por_nombre",  # regla dura 9
     "uq_personal_activo_por_nombre",
     "uq_mesa_activa_por_numero",
+    "uq_llave_mesa_del_personal",  # 0012
+    "uq_llave_mesa_del_comensal",
 }
 INDICES_GIN = {"idx_platillo_alergenos", "idx_platillo_etiquetas"}
 
 # Definición exacta (`pg_get_triggerdef`) de cada trigger.
 TRIGGERS = {
+    # T-4.22 (0012): una llave no cambia de restaurante (INV-10).
+    "tr_llave_mesa_restaurante_inmutable": (
+        "CREATE TRIGGER tr_llave_mesa_restaurante_inmutable BEFORE UPDATE OF "
+        "restaurante_id ON public.llave_mesa FOR EACH ROW "
+        "EXECUTE FUNCTION fn_restaurante_id_inmutable()"
+    ),
+    # Ronda 1 de T-4.22 (S4): la llave no cambia de mesa, ni de sesión una vez atada.
+    "tr_llave_mesa_inmutable": (
+        "CREATE TRIGGER tr_llave_mesa_inmutable BEFORE UPDATE OF mesa_id, sesion_id "
+        "ON public.llave_mesa FOR EACH ROW EXECUTE FUNCTION fn_llave_mesa_inmutable()"
+    ),
+    # T-4.23 (0013): la duda no cambia de sesión; avisa a la mesa y al restaurante; la llave
+    # avisa al restaurante sólo por lo que el piso ve de una llave del personal o del dueño.
+    "tr_duda_mesa_sesion_inmutable": (
+        "CREATE TRIGGER tr_duda_mesa_sesion_inmutable BEFORE UPDATE OF sesion_id "
+        "ON public.duda_mesa FOR EACH ROW EXECUTE FUNCTION fn_sesion_id_inmutable()"
+    ),
+    "tr_aviso_duda_mesa": (
+        "CREATE TRIGGER tr_aviso_duda_mesa AFTER INSERT OR DELETE OR UPDATE ON public.duda_mesa "
+        "FOR EACH ROW EXECUTE FUNCTION fn_avisar_cambio()"
+    ),
+    "tr_aviso_llave_mesa": (
+        "CREATE TRIGGER tr_aviso_llave_mesa AFTER INSERT OR UPDATE OF entradas_cifras, "
+        "entradas_qr, sustituida_en ON public.llave_mesa FOR EACH ROW "
+        "WHEN (((new.dada_por)::text <> 'comensal'::text)) EXECUTE FUNCTION fn_avisar_cambio()"
+    ),
     # T-3.27 (0007): ni un aparato ni su código cambian de restaurante (INV-10, ronda B3).
     "tr_aparato_personal_restaurante_inmutable": (
         "CREATE TRIGGER tr_aparato_personal_restaurante_inmutable BEFORE UPDATE OF "
@@ -288,6 +328,7 @@ FUNCIONES_DE_TRIGGER = {
     "fn_solicitud_entrada_coherente",
     "fn_columna_inmutable",
     "fn_sesion_ultima_accion",  # 0006
+    "fn_llave_mesa_inmutable",  # 0012 (S4 de la ronda 1 de T-4.22)
 }
 
 # INV-10 (0002): cada FK compuesta `(columna, clave) → padre(id, clave)` y su `ON DELETE`.
@@ -329,6 +370,16 @@ _FK_INQUILINO_0004 = [
     ("codigo_aparato", "aparato_id", "aparato_personal", R, "SET NULL"),
     # 0011 (T-4.19)
     ("comanda", "servida_por_personal_id", "personal_restaurante", R, "SET NULL"),
+    # 0012 (T-4.22)
+    ("mesa", "marcada_por_personal_id", "personal_restaurante", R, "SET NULL"),
+    ("llave_mesa", "mesa_id", "mesa", R, "CASCADE"),
+    ("llave_mesa", "sesion_id", "sesion_grupal", R, "CASCADE"),
+    ("llave_mesa", "personal_id", "personal_restaurante", R, "SET NULL"),
+    ("llave_mesa", "aparato_id", "aparato_personal", R, "SET NULL"),
+    ("llave_mesa", "miembro_id", "miembro_sesion", S, "SET NULL"),
+    # 0013 (T-4.23)
+    ("duda_mesa", "sobre_miembro_id", "miembro_sesion", S, "CASCADE"),
+    ("duda_mesa", "por_miembro_id", "miembro_sesion", S, "CASCADE"),
 ]
 # nombre → (padre, columna, clave, ON DELETE simple)
 FK_INQUILINO_0002 = {
@@ -341,6 +392,8 @@ FK_INQUILINO = {
         f"fk_{tabla}_{columna}": (padre, columna, clave, accion)
         for tabla, columna, padre, clave, accion in _FK_INQUILINO_0004
     },
+    # Ronda 1 de T-4.22 (S4): la sesión de una llave es de su mesa.
+    "fk_llave_mesa_sesion_id_mesa_id": ("sesion_grupal", "sesion_id", "mesa_id", "CASCADE"),
 }
 PADRES_INQUILINO = (
     ("sesion_grupal", R),
@@ -351,6 +404,7 @@ PADRES_INQUILINO = (
     ("miembro_sesion", S),
     ("comanda", S),  # 0004
     ("aparato_personal", R),  # 0007
+    ("sesion_grupal", "mesa_id"),  # 0012 (S4 de la ronda 1)
 )
 TRIGGERS_0002 = {
     "tr_item_orden_mismo_restaurante",
@@ -366,10 +420,18 @@ TRIGGERS_0007 = {
 }
 TRIGGERS_0008 = {"tr_aviso_operador_restaurante"}
 TRIGGERS_0011 = {"tr_comanda_autores"}
+TRIGGERS_0012 = {"tr_llave_mesa_restaurante_inmutable", "tr_llave_mesa_inmutable"}
+TRIGGERS_0013 = {"tr_duda_mesa_sesion_inmutable", "tr_aviso_duda_mesa", "tr_aviso_llave_mesa"}
 TRIGGERS_0004 = {
     nombre
     for nombre in TRIGGERS
-    if nombre not in TRIGGERS_0006 | TRIGGERS_0007 | TRIGGERS_0008 | TRIGGERS_0011
+    if nombre
+    not in TRIGGERS_0006
+    | TRIGGERS_0007
+    | TRIGGERS_0008
+    | TRIGGERS_0011
+    | TRIGGERS_0012
+    | TRIGGERS_0013
     and nombre.startswith("tr_aviso_")
     or nombre
     in {
@@ -562,6 +624,8 @@ async def test_0002_baja_a_0001_y_vuelve_a_subir(url_bd: str) -> None:
                     - TRIGGERS_0007
                     - TRIGGERS_0008
                     - TRIGGERS_0011
+                    - TRIGGERS_0012
+                    - TRIGGERS_0013
                     == triggers
                 )
                 funciones = await _funciones(conexion)
@@ -1151,6 +1215,72 @@ CASOS_CHECK = {
         "entregado_en) VALUES (:restaurante, repeat('b', 64), repeat('a', 64), "
         "now() + interval '10 min', now())"
     ),
+    # 0012 (T-4.22, ronda 1 de revisión, I10)
+    "llave.dada_por fuera de la lista": (
+        "INSERT INTO llave_mesa (restaurante_id, mesa_id, sesion_id, dada_por, personal_id, usuario_id, miembro_id, cupo, entradas_qr, intentos, cifras_hash, token_hash, vence_en) VALUES "
+        "(:restaurante, :mesa, NULL, 'gerente', NULL, NULL, NULL, 1, 0, 0, repeat('a', 64), repeat('b', 64), now() + interval '3 min')"
+    ),
+    "llave.comensal sin sesión": (
+        "INSERT INTO llave_mesa (restaurante_id, mesa_id, sesion_id, dada_por, personal_id, usuario_id, miembro_id, cupo, entradas_qr, intentos, cifras_hash, token_hash, vence_en) VALUES "
+        "(:restaurante, :mesa, NULL, 'comensal', NULL, NULL, NULL, 1, 0, 0, repeat('a', 64), repeat('b', 64), now() + interval '3 min')"
+    ),
+    "llave.dos dadores": (
+        "INSERT INTO llave_mesa (restaurante_id, mesa_id, sesion_id, dada_por, personal_id, usuario_id, miembro_id, cupo, entradas_qr, intentos, cifras_hash, token_hash, vence_en) VALUES "
+        "(:restaurante, :mesa, NULL, 'personal', :personal, :usuario, NULL, 1, 0, 0, repeat('a', 64), repeat('b', 64), now() + interval '3 min')"
+    ),
+    "llave.dador que no es de su tipo": (
+        "INSERT INTO llave_mesa (restaurante_id, mesa_id, sesion_id, dada_por, personal_id, usuario_id, miembro_id, cupo, entradas_qr, intentos, cifras_hash, token_hash, vence_en) VALUES "
+        "(:restaurante, :mesa, NULL, 'operador', :personal, NULL, NULL, 1, 0, 0, repeat('a', 64), repeat('b', 64), now() + interval '3 min')"
+    ),
+    "llave.cupo 0": (
+        "INSERT INTO llave_mesa (restaurante_id, mesa_id, sesion_id, dada_por, personal_id, usuario_id, miembro_id, cupo, entradas_qr, intentos, cifras_hash, token_hash, vence_en) VALUES "
+        "(:restaurante, :mesa, NULL, 'personal', :personal, NULL, NULL, 0, 0, 0, repeat('a', 64), repeat('b', 64), now() + interval '3 min')"
+    ),
+    "llave.cupo 13": (
+        "INSERT INTO llave_mesa (restaurante_id, mesa_id, sesion_id, dada_por, personal_id, usuario_id, miembro_id, cupo, entradas_qr, intentos, cifras_hash, token_hash, vence_en) VALUES "
+        "(:restaurante, :mesa, NULL, 'personal', :personal, NULL, NULL, 13, 0, 0, repeat('a', 64), repeat('b', 64), now() + interval '3 min')"
+    ),
+    "llave.más entradas que cupo": (
+        "INSERT INTO llave_mesa (restaurante_id, mesa_id, sesion_id, dada_por, personal_id, usuario_id, miembro_id, cupo, entradas_qr, intentos, cifras_hash, token_hash, vence_en) VALUES "
+        "(:restaurante, :mesa, NULL, 'personal', :personal, NULL, NULL, 1, 2, 0, repeat('a', 64), repeat('b', 64), now() + interval '3 min')"
+    ),
+    "llave.intentos negativos": (
+        "INSERT INTO llave_mesa (restaurante_id, mesa_id, sesion_id, dada_por, personal_id, usuario_id, miembro_id, cupo, entradas_qr, intentos, cifras_hash, token_hash, vence_en) VALUES "
+        "(:restaurante, :mesa, NULL, 'personal', :personal, NULL, NULL, 1, 0, -1, repeat('a', 64), repeat('b', 64), now() + interval '3 min')"
+    ),
+    "llave.cifras en claro": (
+        "INSERT INTO llave_mesa (restaurante_id, mesa_id, sesion_id, dada_por, personal_id, usuario_id, miembro_id, cupo, entradas_qr, intentos, cifras_hash, token_hash, vence_en) VALUES "
+        "(:restaurante, :mesa, NULL, 'personal', :personal, NULL, NULL, 1, 0, 0, '482913', repeat('b', 64), now() + interval '3 min')"
+    ),
+    "llave.vence antes de nacer": (
+        "INSERT INTO llave_mesa (restaurante_id, mesa_id, sesion_id, dada_por, personal_id, usuario_id, miembro_id, cupo, entradas_qr, intentos, cifras_hash, token_hash, vence_en) VALUES "
+        "(:restaurante, :mesa, NULL, 'personal', :personal, NULL, NULL, 1, 0, 0, repeat('a', 64), repeat('b', 64), now() - interval '1 min')"
+    ),
+    "entrada_por_red.desde el local más que unidos": (
+        "INSERT INTO entrada_por_red (restaurante_id, dia, unidos, desde_el_local) "
+        "VALUES (:restaurante, current_date, 1, 2)"
+    ),
+    "restaurante.variante fuera de la lista": (
+        "UPDATE restaurante SET variante_entrada = 'abierta' WHERE id = :restaurante"
+    ),
+    "mesa.marcada por dos": (
+        "UPDATE mesa SET marcada_en = now(), marcada_por_personal_id = :personal, "
+        "marcada_por_usuario_id = :usuario WHERE id = :mesa"
+    ),
+    "mesa.marcada sin hora": "UPDATE mesa SET marcada_por_usuario_id = :usuario WHERE id = :mesa",
+    "miembro.via_entrada fuera de la lista": (
+        "UPDATE miembro_sesion SET via_entrada = 'puerta' WHERE id = :miembro"
+    ),
+    "miembro.minutos_menu > 120": "UPDATE miembro_sesion SET minutos_menu = 121 WHERE id = :miembro",
+    "aparato.red en claro": (
+        "INSERT INTO aparato_personal (restaurante_id, nombre, secreto_hash, red_hash) "
+        "VALUES (:restaurante, 'Tablet', repeat('a', 64), '203.0.113.7')"
+    ),
+    # 0013 (T-4.23)
+    "duda.sobre sí mismo": (
+        "INSERT INTO duda_mesa (sesion_id, sobre_miembro_id, por_miembro_id) "
+        "VALUES (:sesion, :miembro, :miembro)"
+    ),
     "movimiento.tipo fuera de la lista": (
         "INSERT INTO movimiento_cargo (sesion_id, tipo, de_miembro_id) "
         "VALUES (:sesion, 'regalo', :miembro)"
@@ -1179,6 +1309,88 @@ async def test_checks_de_dominio(
         orden=escenario.orden,
         item=escenario.item,
         pin_hash=PIN_HASH,
+    )
+
+
+def _llave_sql(dada_por: str, quien: str, **extra: str) -> str:
+    columnas = {"personal": "personal_id", "comensal": "miembro_id"}[dada_por]
+    sesion = ":sesion" if dada_por == "comensal" else "NULL"
+    return (
+        "INSERT INTO llave_mesa (restaurante_id, mesa_id, sesion_id, dada_por, "
+        f"{columnas}, cupo, cifras_hash, token_hash, vence_en, sustituida_en) VALUES "
+        f"(:restaurante, :mesa, {sesion}, '{dada_por}', {quien}, 1, "
+        "md5(random()::text) || md5(random()::text), md5(random()::text) || md5(random()::text), "
+        f"now() + interval '3 min', {extra.get('sustituida', 'NULL')})"
+    )
+
+
+async def test_una_vigente_del_personal_por_mesa_y_una_por_comensal(
+    conexion: AsyncConnection, escenario: Escenario
+) -> None:
+    """I10 (lectura 2 de la Spec 004): `uq_llave_mesa_del_personal` y
+    `uq_llave_mesa_del_comensal` impiden una segunda vigente; una sustituida no cuenta, y la del
+    personal convive con la de un comensal."""
+    datos = {
+        "restaurante": escenario.restaurante,
+        "mesa": escenario.mesa,
+        "sesion": escenario.sesion,
+        "personal": escenario.personal,
+        "miembro": escenario.miembro,
+    }
+    await conexion.execute(text(_llave_sql("personal", ":personal")), datos)
+    await conexion.execute(text(_llave_sql("comensal", ":miembro")), datos)
+    await _debe_fallar(conexion, _llave_sql("personal", ":personal"), **datos)
+    await _debe_fallar(conexion, _llave_sql("comensal", ":miembro"), **datos)
+    await conexion.execute(text(_llave_sql("personal", ":personal", sustituida="now()")), datos)
+    await conexion.execute(text(_llave_sql("comensal", ":miembro", sustituida="now()")), datos)
+
+
+async def test_la_llave_no_cambia_de_mesa_ni_de_sesion(
+    conexion: AsyncConnection, escenario: Escenario
+) -> None:
+    """S4 de la ronda 1: `tr_llave_mesa_inmutable` (la mesa no cambia; la sesión, una vez
+    atada, tampoco) y `fk_llave_mesa_sesion_id_mesa_id` (la sesión es de **su** mesa)."""
+    datos = {
+        "restaurante": escenario.restaurante,
+        "mesa": escenario.mesa,
+        "sesion": escenario.sesion,
+        "personal": escenario.personal,
+        "miembro": escenario.miembro,
+    }
+    llave = (
+        await conexion.execute(text(_llave_sql("personal", ":personal") + " RETURNING id"), datos)
+    ).scalar_one()
+    otra_mesa = (
+        await conexion.execute(
+            text(
+                "INSERT INTO mesa (restaurante_id, numero, codigo_publico) "
+                "VALUES (:r, 99, repeat('q', 22)) RETURNING id"
+            ),
+            {"r": escenario.restaurante},
+        )
+    ).scalar_one()
+    await _debe_fallar(
+        conexion, "UPDATE llave_mesa SET mesa_id = :m WHERE id = :l", m=otra_mesa, l=llave
+    )
+    await conexion.execute(
+        text("UPDATE llave_mesa SET sesion_id = :s WHERE id = :l"),
+        {"s": escenario.sesion, "l": llave},
+    )
+    await _debe_fallar(
+        conexion,
+        "UPDATE llave_mesa SET sesion_id = :s WHERE id = :l",
+        s=escenario.otra_sesion,
+        l=llave,
+    )
+    await _debe_fallar(
+        conexion,
+        "INSERT INTO llave_mesa (restaurante_id, mesa_id, sesion_id, dada_por, personal_id, "
+        "cupo, cifras_hash, token_hash, vence_en, sustituida_en) VALUES (:r, :m, :s, "
+        "'personal', :p, 1, repeat('a', 64), repeat('c', 64), now() + interval '3 min', now())",
+        r=escenario.restaurante,
+        m=otra_mesa,
+        s=escenario.sesion,
+        p=escenario.personal,
     )
 
 
@@ -1347,7 +1559,13 @@ async def test_0006_baja_a_0005_y_vuelve_a_subir(url_bd: str) -> None:
             async with motor.connect() as conexion:
                 assert (
                     await _triggers(conexion)
-                    == set(TRIGGERS) - TRIGGERS_0006 - TRIGGERS_0007 - TRIGGERS_0008 - TRIGGERS_0011
+                    == set(TRIGGERS)
+                    - TRIGGERS_0006
+                    - TRIGGERS_0007
+                    - TRIGGERS_0008
+                    - TRIGGERS_0011
+                    - TRIGGERS_0012
+                    - TRIGGERS_0013
                 )
                 assert "fn_sesion_ultima_accion" not in await _funciones(conexion)
                 columna = await conexion.scalar(
@@ -1374,7 +1592,9 @@ async def test_0008_baja_a_0007_y_vuelve_a_subir(url_bd: str) -> None:
             alembic("upgrade", "head", url=url)
             alembic("downgrade", "0007_aparatos_del_personal", url=url)
             async with motor.connect() as conexion:
-                assert await _triggers(conexion) == set(TRIGGERS) - TRIGGERS_0008 - TRIGGERS_0011
+                assert await _triggers(conexion) == (
+                    set(TRIGGERS) - TRIGGERS_0008 - TRIGGERS_0011 - TRIGGERS_0012 - TRIGGERS_0013
+                )
                 definicion = await conexion.scalar(
                     text("SELECT pg_get_functiondef('fn_avisar_cambio()'::regprocedure)")
                 )
@@ -1386,7 +1606,7 @@ async def test_0008_baja_a_0007_y_vuelve_a_subir(url_bd: str) -> None:
                 definicion = await conexion.scalar(
                     text("SELECT pg_get_functiondef('fn_avisar_cambio()'::regprocedure)")
                 )
-                assert "'aparato_personal', 'operador_restaurante' THEN" in definicion
+                assert "'aparato_personal', 'operador_restaurante'" in definicion
         finally:
             await motor.dispose()
 
@@ -1526,7 +1746,9 @@ async def test_0011_baja_a_0010_y_vuelve_a_subir(url_bd: str) -> None:
                 assert await conexion.scalar(text(columnas_sql)) == 0
                 assert await conexion.scalar(text(restricciones_sql)) == 0
                 assert await conexion.scalar(text(indices_sql)) == 0
-                assert await _triggers(conexion) == set(TRIGGERS) - TRIGGERS_0011
+                assert await _triggers(conexion) == (
+                    set(TRIGGERS) - TRIGGERS_0011 - TRIGGERS_0012 - TRIGGERS_0013
+                )
                 compuestas = await _fk_compuestas(conexion)
                 assert "fk_comanda_servida_por_personal_id" not in compuestas
                 assert "fk_comanda_atendida_por_personal_id" in compuestas
@@ -1537,5 +1759,75 @@ async def test_0011_baja_a_0010_y_vuelve_a_subir(url_bd: str) -> None:
                 assert await conexion.scalar(text(indices_sql)) == 3
                 assert await _triggers(conexion) == set(TRIGGERS)
                 assert await _fk_compuestas(conexion) == _fk_compuestas_esperadas()
+        finally:
+            await motor.dispose()
+
+
+async def test_0012_baja_a_0011_y_vuelve_a_subir(url_bd: str) -> None:
+    """`downgrade` real de `0012_la_llave_de_la_mesa` (T-4.22): quita las dos tablas, las
+    columnas nuevas de `restaurante`, `mesa`, `miembro_sesion` y `aparato_personal` con sus CHECK,
+    FK e índices, y vuelve a subir con todo igual."""
+    columnas_sql = (
+        "SELECT count(*) FROM information_schema.columns WHERE (table_name, column_name) IN ("
+        "('restaurante', 'variante_entrada'), ('mesa', 'marcada_en'), "
+        "('mesa', 'marcada_por_personal_id'), ('mesa', 'marcada_por_usuario_id'), "
+        "('miembro_sesion', 'via_entrada'), ('miembro_sesion', 'minutos_menu'), "
+        "('aparato_personal', 'red_hash'))"
+    )
+    restricciones_sql = (
+        "SELECT count(*) FROM pg_constraint WHERE conname IN ("
+        "'ck_restaurante_variante_entrada', 'fk_mesa_marcada_por_personal_id', "
+        "'fk_mesa_marcada_por_usuario_id', 'ck_mesa_marcada', 'ck_miembro_sesion_via_entrada', "
+        "'ck_miembro_sesion_minutos_menu', 'ck_aparato_red_hash')"
+    )
+    async with base_desechable(url_bd, "llave") as url:
+        motor = create_async_engine(url, poolclass=NullPool)
+        try:
+            alembic("upgrade", "head", url=url)
+            alembic("downgrade", "0011_autores_de_la_comanda", url=url)
+            async with motor.connect() as conexion:
+                assert not {"llave_mesa", "entrada_por_red"} & await _tablas(conexion)
+                assert await conexion.scalar(text(columnas_sql)) == 0
+                assert await conexion.scalar(text(restricciones_sql)) == 0
+                assert await _triggers(conexion) == set(TRIGGERS) - TRIGGERS_0012 - TRIGGERS_0013
+            alembic("upgrade", "head", url=url)
+            async with motor.connect() as conexion:
+                assert {"llave_mesa", "entrada_por_red"} <= await _tablas(conexion)
+                assert await conexion.scalar(text(columnas_sql)) == 7
+                assert await conexion.scalar(text(restricciones_sql)) == 7
+                assert await _triggers(conexion) == set(TRIGGERS)
+                assert await _fk_compuestas(conexion) == _fk_compuestas_esperadas()
+        finally:
+            await motor.dispose()
+
+
+async def test_0013_baja_a_0012_y_vuelve_a_subir(url_bd: str) -> None:
+    """`downgrade` real de `0013_dudas_de_la_mesa` (T-4.23): quita `duda_mesa` con sus tres
+    disparadores y las dos ramas de `fn_avisar_cambio` (`duda_mesa` y `llave_mesa`), y vuelve a
+    subir con todo igual."""
+    async with base_desechable(url_bd, "dudas") as url:
+        motor = create_async_engine(url, poolclass=NullPool)
+        try:
+            alembic("upgrade", "head", url=url)
+            alembic("downgrade", "0012_la_llave_de_la_mesa", url=url)
+            async with motor.connect() as conexion:
+                assert "duda_mesa" not in await _tablas(conexion)
+                assert await _triggers(conexion) == set(TRIGGERS) - TRIGGERS_0013
+                definicion = await conexion.scalar(
+                    text("SELECT pg_get_functiondef('fn_avisar_cambio()'::regprocedure)")
+                )
+                assert "'duda_mesa'" not in definicion and "'llave_mesa'" not in definicion
+                assert "'movimiento_cargo' THEN" in definicion
+                assert "'operador_restaurante' THEN" in definicion
+            alembic("upgrade", "head", url=url)
+            async with motor.connect() as conexion:
+                assert "duda_mesa" in await _tablas(conexion)
+                assert await _triggers(conexion) == set(TRIGGERS)
+                assert await _fk_compuestas(conexion) == _fk_compuestas_esperadas()
+                definicion = await conexion.scalar(
+                    text("SELECT pg_get_functiondef('fn_avisar_cambio()'::regprocedure)")
+                )
+                assert "'movimiento_cargo', 'duda_mesa' THEN" in definicion
+                assert "'operador_restaurante', 'llave_mesa' THEN" in definicion
         finally:
             await motor.dispose()

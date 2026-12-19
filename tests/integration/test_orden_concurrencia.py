@@ -26,6 +26,7 @@ from app.db.models import CategoriaMenu, Mesa, Platillo, Restaurante
 from app.services import orden
 from app.services import sesion as servicio_sesion
 from tests.fabricas import codigo_de_mesa
+from tests.llave_pruebas import entrar_con_llave
 
 
 @dataclass
@@ -37,7 +38,7 @@ class MesaReal:
 
     async def comensal(self) -> Invitado:
         async with self.fabrica() as s:
-            return (await servicio_sesion.entrar(s, self.mesa.codigo_publico)).invitado
+            return (await entrar_con_llave(s, self.mesa.codigo_publico)).invitado
 
 
 @pytest.fixture

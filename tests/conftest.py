@@ -78,6 +78,11 @@ from app.services.assets import AlmacenLocal, obtener_almacen  # noqa: E402
 from tests import fabricas  # noqa: E402
 from tests.aparato_pruebas import aparatos_de_prueba, poner_aparato  # noqa: E402
 from tests.auth_pruebas import VERIFICADOR_DE_PRUEBA, cabecera_de  # noqa: E402
+from tests.llave_pruebas import (  # noqa: E402
+    borrar_duenos_creados,
+    llaves_de_prueba,
+    poner_llave,
+)
 
 # Una segunda conexión que choque con una fila sin confirmar de la prueba no debe esperar
 # hasta el final de la transacción (cuelgue sin diagnóstico): mejor un error pronto.
@@ -169,11 +174,20 @@ def limites_en_cero() -> Iterator[None]:
     limites_op.vaciar()
     limites_admin.vaciar()
     tope_entradas.vaciar()
+    llaves_de_prueba.vaciar()
     yield
     limites.vaciar()
     limites_op.vaciar()
     limites_admin.vaciar()
     tope_entradas.vaciar()
+
+
+@pytest.fixture(autouse=True)
+async def duenos_de_llave_fuera() -> AsyncIterator[None]:
+    """T-4.22: los dueños de pruebas que dan la llave (`tests/llave_pruebas.py`) no dejan
+    usuarios confirmados al final de una carrera con conexiones reales."""
+    yield
+    await borrar_duenos_creados()
 
 
 @pytest.fixture
@@ -208,6 +222,9 @@ async def cliente(
         # T-3.27: toda petición a `/op` lleva la cookie de un aparato autorizado de su
         # restaurante salvo que la prueba diga otra cosa (`tests/aparato_pruebas.py`).
         await poner_aparato(request, sesion)
+        # T-4.22: `POST /p/sesion/entrar` con el código de la mesa entra con la llave del dueño
+        # de pruebas de esa mesa salvo que la prueba diga otra cosa (`tests/llave_pruebas.py`).
+        await poner_llave(request, sesion)
 
     try:
         async with AsyncClient(

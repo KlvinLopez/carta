@@ -1,13 +1,13 @@
 """Personal (mesero y capitán): `/api/v1/op/*`, cookie `carta_personal` (ADR-013). Fase 3.
 
-`aparato.py` tiene el código del aparato sin autorizar (T-3.27); `piso.py` tiene las de T-3.4 (piso, comandas, llamadas) y `mesa.py` las de T-3.11 (ciclo,
-entrada y correcciones); `contrato.py`, la definición y el permiso de cada acción. Toda ruta cuenta en el límite de tasa de
+`aparato.py` tiene el código del aparato sin autorizar (T-3.27); `piso.py` tiene las de T-3.4 (piso, comandas, llamadas), `mesa.py` las de T-3.11 (ciclo,
+entrada y correcciones) y `llave.py` «Dar entrada» (T-4.23, Spec 004); `contrato.py`, la definición y el permiso de cada acción. Toda ruta cuenta en el límite de tasa de
 `/op` y tiene tope de cuerpo antes de leerlo (`limites.RutaOp`).
 """
 
 from fastapi import APIRouter, Depends
 
-from app.api.operacion import aparato, mesa, piso
+from app.api.operacion import aparato, llave, mesa, piso
 from app.api.operacion.dependencias import aparato_autorizado
 from app.schemas.comun import errores
 
@@ -23,5 +23,6 @@ CON_APARATO = [Depends(aparato_autorizado)]
 router.include_router(aparato.router)
 router.include_router(piso.router, dependencies=CON_APARATO)
 router.include_router(mesa.router, dependencies=CON_APARATO)
+router.include_router(llave.router, dependencies=CON_APARATO)
 
 __all__ = ["router"]

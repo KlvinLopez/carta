@@ -399,3 +399,36 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* «Dar entrada» (T-4.25): las cifras de la llave en grande y el QR, sólo mientras la hoja está abierta. */
+.llaveCifras {
+  align-self: center;
+  padding: var(--esp-4) var(--esp-6);
+  border-radius: var(--radio);
+  background: var(--superficie);
+  box-shadow: var(--sombra-tarjeta);
+  font-family: var(--fuente-cuerpo);
+  font-size: 2.75rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  font-variant-numeric: tabular-nums;
+}
+.llaveCuenta {
+  text-align: center;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.llaveLugares {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--esp-3);
+}
+.marca {
+  background: var(--aviso-tenue);
+}
+
+/* En una hoja (la llave de la mesa) el QR cede espacio para que «Listo» quede a la vista en un teléfono chico. */
+.hoja .qr {
+  width: min(44vw, 160px);
+}

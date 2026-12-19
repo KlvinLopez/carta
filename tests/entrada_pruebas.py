@@ -15,11 +15,18 @@ from httpx import AsyncClient, Response
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.seguridad import COOKIE_INVITADO, COOKIE_SOLICITUD
+from app.core.seguridad import (
+    COOKIE_INVITADO,
+    COOKIE_SOLICITUD,
+    PaseSolicitud,
+    emitir_token_solicitud,
+)
 from app.db.models import MiembroSesion, SesionGrupal, SolicitudEntrada
 from app.services import sesion as servicio_sesion
 from app.services.entrada import AutorPersonal
+from tests.fabricas import crear_solicitud
 from tests.invitado_pruebas import P
+from tests.llave_pruebas import SIN_LLAVE
 
 
 def cookies(invitado: str | None = None, solicitud: str | None = None) -> dict[str, str]:
@@ -49,16 +56,18 @@ async def escanear(
     cliente: AsyncClient,
     codigo: str,
     *,
-    alias: str | None = None,
     invitado: str | None = None,
     solicitud: str | None = None,
+    sin_llave: bool = False,
 ) -> Response:
-    cuerpo: dict[str, Any] = {"codigo_mesa": codigo}
-    if alias is not None:
-        cuerpo["alias"] = alias
-    return await cliente.post(
-        f"{P}/sesion/entrar", json=cuerpo, headers=cookies(invitado, solicitud)
-    )
+    """`POST /p/sesion/entrar` con el código de la mesa. Desde T-4.22 el `cliente` pone la llave
+    del dueño de pruebas (`tests/llave_pruebas.py`): es unirse como antes se entraba al escanear.
+    Con `sin_llave`, se une sin llave (sólo reanuda o entra por la ventana de la variante
+    cómoda)."""
+    cabeceras = cookies(invitado, solicitud)
+    if sin_llave:
+        cabeceras[SIN_LLAVE] = "1"
+    return await cliente.post(f"{P}/sesion/entrar", json={"codigo_mesa": codigo}, headers=cabeceras)
 
 
 async def miembros_en_lugar(sesion: AsyncSession, sesion_id: UUID) -> int:
@@ -117,3 +126,27 @@ async def poner_estado_miembro(sesion: AsyncSession, miembro_id: UUID, estado: s
 
 def autor_personal(personal_id: UUID) -> AutorPersonal:
     return AutorPersonal(personal_id=personal_id)
+
+
+async def pedir_entrar(
+    sesion: AsyncSession,
+    mesa_id: UUID,
+    restaurante_id: UUID,
+    alias: str,
+    **valores: Any,
+) -> tuple[SolicitudEntrada, str]:
+    """La solicitud de entrada pendiente de `alias` en la sesión viva de la mesa (o sin sesión,
+    con la mesa libre) y la cookie `carta_solicitud` que le dejaba el escaneo. Desde T-4.22
+    `entrar` ya no las crea (Spec 004, A14): la escribe la fábrica, para lo que sigue vivo hasta
+    T-4.26 (la espera, aprobar, rechazar, la lista del personal y el cierre de la sesión)."""
+    sesion_id = await sesion.scalar(
+        select(SesionGrupal.id).where(
+            SesionGrupal.mesa_id == mesa_id,
+            SesionGrupal.estado.in_(servicio_sesion.ESTADOS_VIVOS),
+        )
+    )
+    solicitud = await crear_solicitud(
+        sesion, mesa_id, restaurante_id, sesion_id=sesion_id, alias=alias, **valores
+    )
+    cookie = emitir_token_solicitud(PaseSolicitud(solicitud.id, mesa_id), solicitud.vence_en)
+    return solicitud, cookie

@@ -26,7 +26,9 @@
 | Soporte | `clave_idempotencia` | **Nueva** | §2.3 |
 | Ciclo de la mesa | solicitudes de entrada, marcas de tiempo, ajustes por restaurante, permisos por rol, reparto del cargo y registro de movimientos | **Nuevas (Fase 3, T-3.0)** | §2.4 |
 | Aparatos del personal | `aparato_personal`, `codigo_aparato` | **Nuevas (Fase 3, T-3.27, `0007`)** | §2.5 |
-| Analítica | `evento_analitica` | Agosto | tipos de evento de [01 §7](01_Alcance_v1.md) |
+| La llave de la mesa | `llave_mesa`, `entrada_por_red`; columnas nuevas en `restaurante`, `mesa`, `miembro_sesion` y `aparato_personal` | **Nuevas (Fase 4, T-4.22, `0012`)** | §2.6 |
+| «No lo conozco» | `duda_mesa` | **Nueva (Fase 4, T-4.23, `0013`)** | §2.6 |
+| Analítica | `evento_analitica` | Agosto | tipos de evento de [01 §7](01_Alcance_v1.md). Desde T-4.22 (Spec 004) el evento `scan` se escribe **al unirse** a la mesa (`POST /p/sesion/entrar`), no al escanear: ver la mesa (`POST /p/mesa/ver`) no escribe nada (AC-42.1). Una cuenta de escaneos ya no sale de aquí |
 
 **No se crean en la v1:** `modelo_3d`, `trabajo_modelo_3d` (3D, v2), `dispositivo_restaurante` del TDD de agosto (lo sustituyen el PIN y, desde la Spec 003, `aparato_personal`, §2.5), `ad_restaurante`, `escaneo`, `vista_platillo` (sustituidas por `evento_analitica`).
 
@@ -184,7 +186,9 @@ Una tarea periódica en proceso borra las filas de más de 24 h.
 | `permiso_rol` | restaurante | La lee el estado del personal (lo que puede hacer quien entra); fija en la v1, pero avisar es gratis y la v1.1 la edita. **0005 (T-3.13):** añade `ver_resumen_turno` (mesero no, capitán sí) a la lista del CHECK, a la siembra y a los restaurantes existentes; la lee un solo punto, `app/services/permisos.puede` |
 | `platillo`, `categoria_menu` | **excepción** | El menú no viaja por la línea: es público y cacheable en el borde y se refresca cada 25 s (ADR-016). `leer_estado` lee sólo el **nombre** del platillo de lo que se pide (T-3.2: `mi_orden` y los ítems de cada miembro); renombrar un platillo con órdenes en curso no despierta a la mesa y el nombre nuevo se ve en el siguiente cambio de la mesa o al vencer la memoria (60 s) |
 | `operador_restaurante` (`INSERT`, `DELETE` y `UPDATE OF activo, rol`; **0008, T-3.7**) | restaurante | La línea del panel del dueño (`GET /admin/eventos`) revalida en cada aviso y latido que el usuario siga siendo dueño activo (`permisos.ROLES_DUENO`); la baja o el cambio de rol la cierran con `fin` (`acceso_revocado`) en el acto. El disparador no ve un cambio de `usuario_id` o `restaurante_id` de la fila: ningún código los escribe (un operador se da de alta o de baja, no se muda); si alguno llegara a escribirlos, se amplía la lista de columnas |
-| `evento_analitica`, `clave_idempotencia`, `importacion_menu`, `usuario` | **excepción** | No cambian lo que ve una mesa ni el personal |
+| `duda_mesa` (**0013, T-4.23**) | mesa (la sesión de la fila) y restaurante | «No lo conozco» lo ven los demás comensales (`SesionEstado.dudas`) y el personal (`MesaOp.dudas`, `MiembroOp.no_lo_conocen`) |
+| `llave_mesa` (**0013, T-4.23**: `INSERT` y `UPDATE OF entradas_cifras, entradas_qr, sustituida_en`, `WHEN (NEW.dada_por <> 'comensal')`) | restaurante | El piso enseña «Entraron N de M» (`MesaOp.llave_en_curso`). Ni las llaves de un comensal ni los intentos de cifras avisan: un guion que teclea códigos no hace releer el piso a todo el personal (lente de abuso de la Spec 004 §6) |
+| `evento_analitica`, `clave_idempotencia`, `importacion_menu`, `usuario`, `entrada_por_red`, `codigo_aparato` | **excepción** | No cambian lo que ve una mesa ni el personal |
 
 **Seguridad del disparador:** la función es `SECURITY INVOKER` (por defecto; nunca `DEFINER`) con `SET search_path = pg_catalog, public`; sólo llama a `pg_notify(canal, id::text)` con ids de la propia fila (`NEW` u `OLD`), nunca con texto calculado de otra fuente. `item_orden` y `comanda_orden` no guardan la sesión: su id se lee por llave de la orden o de la comanda de la fila (también un `uuid`), y el restaurante, de la sesión. Los canales `carta_mesa` y `carta_restaurante` son de toda la base: cualquier sesión con permiso de conexión podría emitir un `NOTIFY` en ellos. Un aviso falso sólo provoca una lectura con ETag (que da `304` si nada cambió) porque el aviso no lleva datos y la versión se recalcula de la base; el usuario de la aplicación es el único que se conecta (03 §6) y la escucha ignora lo que no tenga forma de UUID.
 
@@ -225,6 +229,74 @@ CREATE TABLE codigo_aparato (              -- el código de un solo uso de un ap
 ```
 
 Índices en toda FK (`idx_aparato_restaurante`, `idx_aparato_ultima_persona`, `idx_codigo_aparato_{restaurante,anterior,aparato}`), `idx_codigo_aparato_purga (vence_en)` y `idx_codigo_aparato_pendiente (restaurante_id, codigo_hash) WHERE aprobado_en IS NULL`. INV-10 por FK compuestas, y `restaurante_id` inmutable en las dos tablas (`fn_restaurante_id_inmutable`, la de `0002`). **Avisos:** `aparato_personal` es tabla observada (canal del restaurante) sólo por `activo` (`tr_aviso_aparato_personal`, `AFTER DELETE OR UPDATE OF activo`, rama añadida a `fn_avisar_cambio`): la baja corta la línea del personal en el siguiente aviso (AC-41.5); el último uso y quién entró no avisan, y el vencimiento por tiempo lo ve el latido, que relee de la base. `codigo_aparato` es excepción (no la lee ninguna línea).
+
+### 2.6 Fase 4: la llave de la mesa (Spec 004, ADR-021)
+
+**Hecho en T-4.22** con `migrations/versions/0012_la_llave_de_la_mesa.py`, sólo de expansión (dos tablas nuevas y columnas nulas o con valor por omisión constante; ningún CHECK de `0003` ni tipo enumerado ampliado y ningún estado nuevo de sesión ni de miembro: `deploy/rollback/v0.1.0.sql` no cambia). El QR impreso sólo enseña el menú: escanear no escribe nada (AC-42.1). A la mesa se entra con una llave que enseña alguien de la sala.
+
+```sql
+CREATE TABLE llave_mesa (                  -- un QR y seis cifras que meten a UNA mesa (AC-42.4, AC-42.5)
+    id                 UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    restaurante_id     UUID NOT NULL REFERENCES restaurante(id) ON DELETE CASCADE,
+    mesa_id            UUID NOT NULL,       -- FK compuesta (mesa_id, restaurante_id) ON DELETE CASCADE
+    sesion_id          UUID,                -- la sesión a la que mete; nula con la mesa libre: la fija quien entra primero
+    dada_por           VARCHAR(10) NOT NULL,-- personal · operador (el dueño) · comensal
+    personal_id        UUID,                -- FK compuesta, SET NULL (personal_id)
+    usuario_id         UUID REFERENCES usuario(id) ON DELETE SET NULL,
+    miembro_id         UUID,                -- FK compuesta (miembro_id, sesion_id), SET NULL (miembro_id)
+    aparato_id         UUID,                -- el aparato autorizado desde el que la dio la persona (Spec 003)
+    cupo               SMALLINT NOT NULL,   -- 1..12: los lugares de la mesa (personal) o 1 (comensal)
+    entradas_cifras    SMALLINT NOT NULL DEFAULT 0,  -- quién no: sólo cuántos y por qué vía (AC-42.23)
+    entradas_qr        SMALLINT NOT NULL DEFAULT 0,
+    intentos           SMALLINT NOT NULL DEFAULT 0,  -- cifras equivocadas tecleadas en su mesa mientras vale
+    cifras_apagadas_en TIMESTAMPTZ,         -- a los 5 intentos [supuesto] las cifras dejan de valer; el QR no (AC-42.8)
+    cifras_hash        VARCHAR(64) NOT NULL,-- HMAC-SHA256(SECRET_KEY, mesa + cifras); nunca las cifras (AC-42.11)
+    token_hash         VARCHAR(64) NOT NULL UNIQUE,  -- SHA-256 del secreto del QR (256 bits); nunca el secreto
+    creada_en          TIMESTAMPTZ NOT NULL,-- hora de la base (`clock_timestamp()`), como el sello del personal
+    vence_en           TIMESTAMPTZ NOT NULL,-- 3 min del personal, 2 min del comensal [supuestos]
+    sustituida_en      TIMESTAMPTZ          -- dar otra la sustituye (lectura 2 de la Spec 004)
+);
+CREATE UNIQUE INDEX uq_llave_mesa_del_personal ON llave_mesa (mesa_id)
+    WHERE sustituida_en IS NULL AND dada_por <> 'comensal';   -- una del personal por mesa
+CREATE UNIQUE INDEX uq_llave_mesa_del_comensal ON llave_mesa (miembro_id)
+    WHERE sustituida_en IS NULL AND dada_por = 'comensal';    -- una por comensal
+
+CREATE TABLE entrada_por_red (             -- AC-42.25: sólo números, por restaurante y día de su zona
+    restaurante_id UUID NOT NULL REFERENCES restaurante(id) ON DELETE CASCADE,
+    dia            DATE NOT NULL,
+    unidos         INTEGER NOT NULL DEFAULT 0,      -- personas que se unieron a una mesa
+    desde_el_local INTEGER NOT NULL DEFAULT 0,      -- de ellas, desde la red pública de un aparato autorizado
+    PRIMARY KEY (restaurante_id, dia)
+);
+
+ALTER TABLE restaurante ADD COLUMN variante_entrada VARCHAR(10) NOT NULL DEFAULT 'segura';  -- segura · comoda (AC-42.14)
+ALTER TABLE mesa ADD COLUMN marcada_en TIMESTAMPTZ;                 -- «No había nadie» (AC-42.20; la escribe T-4.23)
+ALTER TABLE mesa ADD COLUMN marcada_por_personal_id UUID;           -- FK compuesta, SET NULL (…)
+ALTER TABLE mesa ADD COLUMN marcada_por_usuario_id UUID REFERENCES usuario(id) ON DELETE SET NULL;
+ALTER TABLE miembro_sesion ADD COLUMN via_entrada VARCHAR(10);      -- cifras · qr · ventana (la de la variante cómoda)
+ALTER TABLE miembro_sesion ADD COLUMN minutos_menu SMALLINT;        -- sólo de quien abre la mesa, [0, 120] (AC-42.24)
+ALTER TABLE aparato_personal ADD COLUMN red_hash VARCHAR(64);       -- analitica.hash_ip de su red, con la sal del día
+```
+
+CHECK con nombre: `ck_llave_mesa_dada_por`, `ck_llave_mesa_dador` (una sola columna de autor y la que corresponde a `dada_por`; la del comensal con su sesión), `ck_llave_mesa_cupo` (`entradas_cifras + entradas_qr <= cupo`), `ck_llave_mesa_intentos`, `ck_llave_mesa_hashes`, `ck_llave_mesa_horas`, `ck_entrada_por_red_conteo`, `ck_restaurante_variante_entrada`, `ck_mesa_marcada` (a lo más un autor y nunca sin hora), `ck_miembro_sesion_via_entrada`, `ck_miembro_sesion_minutos_menu` y `ck_aparato_red_hash`. Índice en toda FK (`idx_llave_mesa_{restaurante,mesa,sesion,personal,usuario,miembro,aparato}`, `idx_mesa_marcada_por_{personal,usuario}`). INV-10 por FK compuestas y `restaurante_id` inmutable en `llave_mesa` (`tr_llave_mesa_restaurante_inmutable`); la sesión de una llave es de **su** mesa (`fk_llave_mesa_sesion_id_mesa_id` contra `uq_sesion_grupal_id_mesa_id`) y ni la mesa ni la sesión ya atada cambian (`tr_llave_mesa_inmutable`, S4 de la ronda 1). `usuario_id` (y `mesa.marcada_por_usuario_id`) no se comprueba en la base contra un operador del restaurante: lo escribe sólo el servicio con el usuario del token, y `llaves.dador_vigente` exige al usarla que siga siendo propietario activo [riesgo aceptado]. Los minutos y la vía van en el miembro y no en `sesion_grupal`, cuyo `tr_aviso_sesion_grupal` vigila una lista cerrada de columnas.
+
+**Quién da la llave se vuelve a comprobar al usarla:** la persona sigue activa, su sello de revocación (`sesiones_desde`) no es posterior a la llave y su aparato sigue autorizado; el dueño sigue siendo propietario; el comensal sigue en la mesa. **Avisos:** `entrada_por_red` es excepción (no la lee ninguna línea; unirse crea un miembro, que sí avisa); `llave_mesa` lo era hasta T-4.23, que la hace avisar al restaurante (§2.4: el piso enseña «Entraron N de M»); `red_hash` no avisa (el disparador de `aparato_personal` sólo vigila `activo`). **Red del local (AC-42.25, lectura 10):** el aparato guarda la huella de su red con la sal del día al renovar su último uso (como mucho cada 5 min); al unirse alguien, su huella se compara con las de los aparatos vigentes del restaurante y sólo se suma al conteo. Sin la cabecera del borde todo cae en el cubo `DIRECTO`, que nunca cuenta como red del local.
+
+**«No lo conozco» (T-4.23, `migrations/versions/0013_dudas_de_la_mesa.py`, sólo de expansión: una tabla nueva y dos disparadores de avisos; ningún CHECK de `0003` ni estado nuevo):**
+
+```sql
+CREATE TABLE duda_mesa (                   -- un comensal no reconoce a otro de su mesa (AC-42.16)
+    id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    sesion_id        UUID NOT NULL REFERENCES sesion_grupal(id) ON DELETE CASCADE,
+    sobre_miembro_id UUID NOT NULL,         -- FK compuesta (sobre_miembro_id, sesion_id) ON DELETE CASCADE
+    por_miembro_id   UUID NOT NULL,         -- FK compuesta (por_miembro_id, sesion_id) ON DELETE CASCADE
+    creada_en        TIMESTAMPTZ NOT NULL DEFAULT now(),
+    resuelta_en      TIMESTAMPTZ,           -- el personal tocó «Todo bien» en la mesa
+    CONSTRAINT uq_duda_mesa_sobre_por UNIQUE (sobre_miembro_id, por_miembro_id)  -- un aviso por persona
+);
+```
+
+CHECK con nombre: `ck_duda_mesa_sobre_otro` (nadie duda de sí mismo) y `ck_duda_mesa_resuelta` (`resuelta_en >= creada_en`). Índices: `idx_duda_mesa_sesion`, `idx_duda_mesa_por` y `uq_duda_mesa_sobre_por` (empieza por `sobre_miembro_id`). INV-10: las dos FK compuestas atan a los dos miembros a **la misma** sesión, y `sesion_id` no cambia (`tr_duda_mesa_sesion_inmutable`). Sin nada del comensal: dos ids opacos de la sesión. **Cuándo deja de salir** (lectura de la maestra del 18 de diciembre, 04 §11): no caduca por reloj (ningún reloj decide en la mesa, T-3.18); deja de salir, y de contar como primer voto, cuando la persona sobre la que es **o quien la dijo** ya no está en la mesa (retirado o flotante, por «sacar entre dos», «quitar», salir, «perdió su lugar» o «pasar la cuenta»; ronda 1, A1) o cuando el personal toca «Todo bien» de esa mesa (`resuelta_en`). A quien es objeto de una duda no le llega en `GET /p/sesion` (ronda 1, B1). Retención: la de la sesión (24 meses, §7); cae con ella en cascada.
 
 ## 3. Alteraciones a tablas existentes
 
@@ -395,7 +467,7 @@ Presupuesto: ninguna consulta del camino crítico del comensal o del personal su
 |---|---|---|
 | `carta_migrador` | dueño del esquema | sólo el paso de migraciones del despliegue |
 | `carta_app` | `SELECT, INSERT, UPDATE, DELETE` sobre las tablas; sin `CREATE`, `ALTER`, `DROP`; **sin acceso a `alembic_version`** | la API |
-| `carta_lector` | `SELECT`, **sin** `personal_restaurante.pin_hash`, `usuario.firebase_uid` ni `evento_analitica.ip_hash` (permisos por columna) | reportes y el capitán del futuro panel de analítica |
+| `carta_lector` | `SELECT`, **sin** `personal_restaurante.pin_hash`, `usuario.firebase_uid`, `evento_analitica.ip_hash`, `aparato_personal.secreto_hash` y `red_hash`, `codigo_aparato.codigo_hash`, `secreto_hash` e `ip_hash`, ni `llave_mesa.cifras_hash` y `token_hash` (permisos por columna) | reportes y el capitán del futuro panel de analítica |
 
 Una inyección SQL con `carta_app` puede leer o alterar filas, pero no borrar el esquema. El script es `scripts/usuarios_bd.sql`: lee las contraseñas de variables de entorno (`\getenv`), silencia el log del servidor mientras crea los roles, y se corre dos veces en un servidor nuevo (antes de la primera migración, para que `carta_migrador` sea el dueño; después, para los permisos por tabla y columna).
 
@@ -412,6 +484,9 @@ Una inyección SQL con `carta_app` puede leer o alterar filas, pero no borrar el
 | `solicitud_entrada` | 24 h después de vencer su plazo (`vence_en`; las resueltas antes esperan, como mucho, los 10 min de vigencia de más) [supuesto: igual que `clave_idempotencia`; el alias de quien pidió entrar no tiene por qué durar más] | purga periódica sobre `idx_solicitud_purga`; la pone T-3.10, que es quien crea solicitudes. Las de «fuera de horario» no tienen sesión y no las alcanza la purga de sesiones |
 | `codigo_aparato` (T-3.27) | 1 día después de vencer su plazo de 10 min [supuesto: es una espera, no historial; un día deja ver en la base un abuso reciente] | purga en lotes de `TrabajoPeriodico` (`aparatos.purgar_codigos`) sobre `idx_codigo_aparato_purga` |
 | `aparato_personal` (T-3.27) | sin purga: la baja y el vencimiento conservan el registro (regla dura 9, AC-41.5) | — |
+| `llave_mesa` (T-4.22) | sin purga mientras dure el piloto: son sus medidas D1 y D4 (AC-42.23) y no llevan nada del comensal; los hashes no sirven después de vencer [supuesto: se decide con el piloto, datos por conseguir]. Crece con «Dar entrada» y con «Agregar a alguien», que tiene un enfriamiento de 10 s por comensal [supuesto]: como mucho 360 filas por comensal y hora; **ninguna tarea construye todavía su purga** (como la del historial) | — |
+| `entrada_por_red` (T-4.22) | sin purga: una fila de números por restaurante y día | — |
+| `duda_mesa` (T-4.23) | la de su sesión (24 meses): cae con ella en cascada. Sin nada del comensal; como mucho un aviso por pareja de comensales de la mesa | la purga de sesiones (todavía sin código) |
 | fotos originales | vida del platillo + 6 meses | borrado |
 | respaldos | 30 días | ciclo de vida del bucket |
 

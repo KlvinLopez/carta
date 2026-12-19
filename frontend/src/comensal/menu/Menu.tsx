@@ -24,7 +24,10 @@ export interface PropsMenuVista {
   mesa: number | null;
   /** El último sondeo de la mesa falló (`useEntrada`): se avisa sin tapar la lista. */
   aviso?: AvisoSondeo;
-  onVolver: () => void;
+  /** «Mi mesa»; sin ella (todavía sólo se mira el menú) no hay a dónde volver. */
+  onVolver?: () => void;
+  /** Fuera del horario del restaurante (AC-42.26): se dice, el menú sigue a la vista y una llave vale igual. */
+  cerrado?: boolean;
   /** Abre un platillo (T-2.6). Sin ella las tarjetas son de sólo lectura. */
   onAbrir?: (id: string) => void;
 }
@@ -78,7 +81,7 @@ function unir(comunes: string[], presentes: Iterable<string>, elegidos: string[]
   return [...new Set([...comunes, ...presentes, ...elegidos])];
 }
 
-function MenuListo({ menu, controlador, mesa, aviso = null, onVolver, onAbrir }: Omit<PropsMenuVista, 'controlador'> & { menu: MenuPublico; controlador: ControladorMenu }) {
+function MenuListo({ menu, controlador, mesa, aviso = null, onVolver, onAbrir, cerrado = false }: Omit<PropsMenuVista, 'controlador'> & { menu: MenuPublico; controlador: ControladorMenu }) {
   const titulo = useFocoEnTitulo();
   const idTop = useId();
   const { escrito, setEscrito, consulta, filtros, aplicarFiltros, limpiarTodo } = controlador;
@@ -155,9 +158,11 @@ function MenuListo({ menu, controlador, mesa, aviso = null, onVolver, onAbrir }:
             <Logo nombre={menu.restaurante.nombre} url={menu.restaurante.logo_url} />
             {mesa !== null && <p className={e.sobretitulo}>Mesa {mesa}</p>}
           </div>
-          <Boton variante="secundario" compacto onClick={onVolver}>
-            Mi mesa
-          </Boton>
+          {onVolver && (
+            <Boton variante="secundario" compacto onClick={onVolver}>
+              Mi mesa
+            </Boton>
+          )}
         </div>
         <h1 ref={titulo} tabIndex={-1} className={`${e.titulo} ${estilos.titulo}`}>
           {menu.restaurante.nombre}
@@ -165,6 +170,11 @@ function MenuListo({ menu, controlador, mesa, aviso = null, onVolver, onAbrir }:
       </header>
 
       <AvisoConexion aviso={aviso} />
+      {cerrado && (
+        <p className={estilos.cerrado} role="status">
+          Ahora estamos cerrados. Puedes ver el menú; para pedir desde tu teléfono, tu mesero te da la entrada a tu mesa.
+        </p>
+      )}
 
       {indice.total > 0 && (
         <div className={estilos.herramientas}>

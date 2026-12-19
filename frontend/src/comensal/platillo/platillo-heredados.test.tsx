@@ -113,6 +113,10 @@ describe('Area: key={codigo}', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url: string, init?: RequestInit) => {
+        if (url === '/api/v1/p/mesa/ver') {
+          const codigo = (JSON.parse(String(init?.body)) as { codigo_mesa: string }).codigo_mesa;
+          return respuestaJson(await crearServicioEntradaSimulado({ codigo, numeroMesa: codigo === CODIGO_SEMILLA ? 7 : 8 }).servicio.ver(codigo));
+        }
         if (url === '/api/v1/p/sesion/entrar') {
           const codigo = (JSON.parse(String(init?.body)) as { codigo_mesa: string }).codigo_mesa;
           entradas.push(codigo);

@@ -1,0 +1,86 @@
+import { useEffect, useRef, useState } from 'react';
+
+import { Boton, HojaInferior } from '../../compartido/componentes';
+import type { ResultadoUnirse } from '../entrada/useEntrada';
+import { CasillasCifras } from './CasillasCifras';
+import { CIFRAS_DE_LA_LLAVE } from './cifras';
+import estilos from './Llave.module.css';
+
+export const MENSAJES_UNIRSE: Record<Exclude<Extract<ResultadoUnirse, { ok: false }>['motivo'], 'ocupado'>, string> = {
+  codigo_incorrecto: 'Ese código no es.',
+  llave_vencida: 'Esa entrada ya no vale: pide otra.',
+  llave_necesaria: 'Para pedir desde tu teléfono, tu mesero te da la entrada a tu mesa.',
+  entrada_cerrada: 'La entrada a esta mesa está cerrada; tu mesero puede dar la entrada.',
+  sin_conexion: 'Sin conexión. Revisa tu señal e inténtalo de nuevo.',
+  limite: 'Vamos un poco rápido. Espera unos segundos e inténtalo de nuevo.',
+  generico: 'No pudimos unirte a la mesa. Inténtalo de nuevo.',
+};
+
+export interface PropsHojaUnirme {
+  abierta: boolean;
+  onCerrar: () => void;
+  numeroMesa: number | null;
+  /** Lo que ya se sabe al abrir (la variante cómoda ya no admitió sin llave): se explica sin borrar nada. */
+  aviso?: string | null;
+  onUnirse: (cifras: string) => Promise<ResultadoUnirse>;
+}
+
+/**
+ * «Unirme» (AC-42.6): seis casillas y la ayuda «apunta la cámara de tu teléfono al QR». La cámara **no** se abre dentro de la
+ * página (`camera=()` del comensal, T-4.17): la cámara del teléfono abre el enlace del QR y el enlace abre Carta. Las cifras
+ * sólo viven en este estado mientras la hoja está abierta.
+ */
+export function HojaUnirme({ abierta, onCerrar, numeroMesa, aviso = null, onUnirse }: PropsHojaUnirme) {
+  const [cifras, setCifras] = useState('');
+  const [problema, setProblema] = useState<string | null>(null);
+  const [enCurso, setEnCurso] = useState(false);
+  const yaEnviando = useRef(false);
+  useEffect(() => {
+    if (!abierta) {
+      setCifras('');
+      setProblema(null);
+    }
+  }, [abierta]);
+
+  const completa = cifras.length === CIFRAS_DE_LA_LLAVE;
+  const enviar = async () => {
+    if (!completa || yaEnviando.current) return;
+    yaEnviando.current = true;
+    setEnCurso(true);
+    setProblema(null);
+    try {
+      const r = await onUnirse(cifras);
+      if (r.ok) return;
+      if (r.motivo === 'ocupado') return;
+      setProblema(MENSAJES_UNIRSE[r.motivo]);
+      // Con unas cifras que no valen se vuelve a escribir desde el principio; con un fallo de red se conservan para reintentar.
+      if (r.motivo === 'codigo_incorrecto' || r.motivo === 'llave_vencida') setCifras('');
+    } finally {
+      yaEnviando.current = false;
+      setEnCurso(false);
+    }
+  };
+
+  return (
+    <HojaInferior abierta={abierta} onCerrar={() => !enCurso && onCerrar()} titulo={numeroMesa !== null ? `Unirme a la mesa ${numeroMesa}` : 'Unirme a la mesa'} etiquetaCerrar="Cerrar">
+      <div className={estilos.hoja}>
+        {aviso && (
+          <p className={estilos.aviso} role="status">
+            {aviso}
+          </p>
+        )}
+        <p className={estilos.texto}>Pídele a tu mesero, o a alguien de tu mesa, que te dé la entrada y escribe las seis cifras que ve en su pantalla.</p>
+        <CasillasCifras valor={cifras} onCambio={(c) => (setCifras(c), setProblema(null))} onEnviar={() => void enviar()} disabled={enCurso} />
+        <p className={estilos.ayuda}>O apunta la cámara de tu teléfono al QR de su pantalla.</p>
+        {problema && (
+          <p className={estilos.error} role="alert">
+            {problema}
+          </p>
+        )}
+        <Boton ancho cargando={enCurso} disabled={!completa} onClick={() => void enviar()}>
+          Entrar a la mesa
+        </Boton>
+      </div>
+    </HojaInferior>
+  );
+}

@@ -32,6 +32,13 @@ export interface PropsHojaOrden {
   onCerrarCuenta?: () => void;
   /** Abre los ajustes del comensal: propina por defecto y salir de la mesa (T-3.15). */
   onAjustes?: () => void;
+  /** «Agregar a alguien» (AC-42.5): una llave de dos minutos para una persona. */
+  onAgregar?: () => void;
+  /**
+   * Antes de unirse (AC-42.1): la orden sólo vive en este teléfono y no hay mesa. No hay confirmar, «no voy a pedir» ni llamar
+   * al mesero: el botón principal es «Unirme a la mesa», y lo armado sube con la persona.
+   */
+  previa?: { onUnirme: () => void };
 }
 
 /** Hoja «Mi orden»: la mesa (quién está listo, la orden de cada quien en consulta), mi orden y la ronda en curso. */
@@ -44,6 +51,8 @@ export function HojaOrden({
   onAbrirPlatillo,
   onCerrarCuenta,
   onAjustes,
+  onAgregar,
+  previa,
 }: PropsHojaOrden) {
   const { orden, aviso } = controlador;
   const armando = orden?.estado === "armando";
@@ -53,7 +62,7 @@ export function HojaOrden({
   // AC-11.5: «No voy a pedir» sólo en la ronda 1 (la mesa aún no mandó ninguna comanda) y con la orden vacía.
   const ordenVacia = !orden || (armando && orden.items.length === 0);
   // Con el estado de la mesa aún sin llegar no se sabe si ya hay comanda: no se ofrece (una recarga en la ronda 2).
-  const puedeNoPedir = estado !== null && !ultima && !controlador.rondaYaEnviada && ordenVacia;
+  const puedeNoPedir = !previa && estado !== null && !ultima && !controlador.rondaYaEnviada && ordenVacia;
   // Una orden confirmada y vacía es «No voy a pedir»: se pinta «listo», no «orden vacía».
   const noVoy = confirmada && orden.items.length === 0;
   // Al confirmar o deshacer desaparece el botón que tenía el foco: pasa a la sección de mi orden, que anuncia el cambio.
@@ -124,18 +133,27 @@ export function HojaOrden({
               </p>
             )}
             {/* El mismo botón con otro rótulo: «Confirmar mi orden» ↔ «Deshacer confirmación» (AC-11.3, mientras no salga la comanda). */}
-            <Boton
-              ancho
-              variante={armando ? "primario" : "secundario"}
-              onClick={() => {
-                if (enfriando()) return;
-                void (armando ? controlador.confirmar() : controlador.deshacer());
-              }}
-              disabled={controlador.enCierre}
-              data-alterna="confirmar"
-            >
-              <Rotulo>{armando ? "Confirmar mi orden" : "Deshacer confirmación"}</Rotulo>
-            </Boton>
+            {previa ? (
+              <>
+                <p className={estilos.estado}>Tu orden está en este teléfono. Cuando entres a la mesa, sube contigo.</p>
+                <Boton ancho onClick={previa.onUnirme} disabled={orden.items.length === 0}>
+                  Unirme a la mesa
+                </Boton>
+              </>
+            ) : (
+              <Boton
+                ancho
+                variante={armando ? "primario" : "secundario"}
+                onClick={() => {
+                  if (enfriando()) return;
+                  void (armando ? controlador.confirmar() : controlador.deshacer());
+                }}
+                disabled={controlador.enCierre}
+                data-alterna="confirmar"
+              >
+                <Rotulo>{armando ? "Confirmar mi orden" : "Deshacer confirmación"}</Rotulo>
+              </Boton>
+            )}
             {armando && puedeNoPedir && (
               <Boton ancho variante="secundario" onClick={() => void controlador.noVoyAPedir()} disabled={controlador.enCierre}>
                 No voy a pedir
@@ -162,10 +180,15 @@ export function HojaOrden({
 
         {ultima && <EstadoRonda comandas={comandas} />}
 
-        <LlamarMesero controlador={controlador} />
+        {!previa && <LlamarMesero controlador={controlador} />}
 
-        {(onCerrarCuenta || onAjustes) && (
+        {(onCerrarCuenta || onAjustes || onAgregar) && (
           <section aria-label="Mi cuenta" className={estilos.seccion}>
+            {onAgregar && (
+              <Boton ancho variante="secundario" onClick={onAgregar}>
+                Agregar a alguien
+              </Boton>
+            )}
             {onCerrarCuenta && (
               <Boton ancho variante="secundario" onClick={onCerrarCuenta}>
                 Cerrar mi cuenta

@@ -10,7 +10,7 @@ from app.api.contrato import RutaDeContrato, registrar
 from app.api.publico.tope import RutaComensal
 from app.core.seguridad import invitado_actual
 
-# Las rutas de mi cuenta (T-3.8) ya están en `cuenta.py`: no queda ninguna con cookie.
+# Desde T-4.23 no queda ninguna: «No lo conozco» (Spec 004) está en `sesion.py`.
 CON_COOKIE: list[RutaDeContrato] = []
 
 SIN_COOKIE: list[RutaDeContrato] = []  # `GET /solicitud` ya la implementó T-3.10

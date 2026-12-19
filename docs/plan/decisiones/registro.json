@@ -1,8 +1,8 @@
 {
   "titulo": "Decisiones de Carta",
-  "actualizado": "2026-12-18",
-  "actualizado_texto": "18 de diciembre de 2026, T-4.22 en marcha y esfuerzo de las hijas",
-  "edicion": "2026-12-18-8",
+  "actualizado": "2026-12-19",
+  "actualizado_texto": "19 de diciembre de 2026, integración de T-4.22 a T-4.25 y tarjeta A16",
+  "edicion": "2026-12-19-1",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
     "comensal": {"nombre": "Comensal", "color": "#8A5A00"},
@@ -117,11 +117,7 @@
     {"tarjeta": "C3", "archivo": "frontend/src/personal/estado.ts", "contiene": "abierta: 'Abierta',"},
     {"tarjeta": "C9", "archivo": "frontend/src/personal/Mesas.tsx", "contiene": "{recordar ? ' · ¿todo bien?' : ''}"},
     {"tarjeta": "C10", "archivo": "app/db/models.py", "contiene": "\"liberar_con_cargos\": (False, False)"},
-    {
-      "tarjeta": "A4",
-      "archivo": "app/services/entrada.py",
-      "contiene": "umbral = timedelta(minutes=ajustes.estatus_rojo_min + ajustes.rojo_aprobacion_min)"
-    },
+    {"tarjeta": "A4", "archivo": "app/services/entrada.py", "contiene": "return estatus_rojo_min + rojo_aprobacion_min"},
     {"tarjeta": "A11", "archivo": "app/services/entrada.py", "contiene": "solicitudes_por_mesa=5,"},
     {"tarjeta": "A11", "archivo": "app/services/entrada.py", "contiene": "solicitudes_por_restaurante=20,"},
     {"tarjeta": "A11", "archivo": "CLAUDE.md", "contiene": "invitaciones por QR"},
@@ -183,6 +179,105 @@
     }
   ],
   "tarjetas": [
+    {
+      "id": "A16", "seccion": "decidir", "grupo": "seguridad",
+      "titulo": "Sacar entre dos: ¿puede un intruso con un segundo teléfono propio sacar a quien llegó antes?",
+      "corto": "Sacar entre dos",
+      "cuando": "Antes del piloto",
+      "escena": {
+        "titulo": "Mesa 7 de La Ceiba, viernes 21:00: Ana abrió la mesa con la llave de Marisol",
+        "pasos": [
+          {
+            "a": "comensal",
+            "como": "Ana",
+            "t": "Entra con la llave que le dio Marisol y arma su orden. Todavía no manda nada a la cocina.",
+            "tipo": "ok"
+          },
+          {
+            "a": "atacante",
+            "como": "Beto, que se coló",
+            "t": "Consigue una llave que no era para él (vio unas cifras en una pantalla) y entra. Con «Agregar a alguien» mete un segundo teléfono suyo.",
+            "tipo": "alerta"
+          },
+          {
+            "a": "atacante",
+            "como": "Beto, con sus dos teléfonos",
+            "t": "Con uno toca «No lo conozco» sobre Ana; con el otro confirma «Sí, sacarlo».",
+            "tipo": "alerta"
+          },
+          {
+            "a": "carta",
+            "como": "Hoy",
+            "t": "Ana no responde por nada de una comanda, así que sale de la mesa. Vuelve con la llave de Marisol.",
+            "tipo": "alerta"
+          },
+          {
+            "a": "carta",
+            "como": "Opción 1",
+            "t": "Beto sólo puede dudar de quien entró después de él: Ana llegó antes, así que no la puede sacar. Ana sí puede dudar de Beto.",
+            "tipo": "ok"
+          }
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "arbol",
+          "titulo": "Dos «No lo conozco» sobre Ana, que no responde por nada de una comanda",
+          "nodo": {
+            "pregunta": "¿Qué opción elegiste?",
+            "ramas": [
+              {
+                "si": "Opción 1",
+                "a": {
+                  "pregunta": "¿Ana entró después de los dos que dudan de ella?",
+                  "ramas": [
+                    {"si": "Sí", "a": {"fin": "Ana sale; lo ve el mesero", "tipo": "ok"}},
+                    {
+                      "si": "No",
+                      "a": {
+                        "fin": "No pueden decir «No lo conozco» de ella; si hace falta, se lo dicen al mesero",
+                        "tipo": "ok"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "si": "Opción 2, se queda así",
+                "a": {"fin": "Ana sale aunque los dos teléfonos sean del mismo intruso", "tipo": "alerta"}
+              }
+            ]
+          }
+        }
+      ],
+      "problema": [
+        "La Spec 004 acepta que dos comensales de la mesa saquen a un tercero que no responde por nada de una comanda (AC-42.17), y su tabla de abuso supone que harían falta «dos intrusos dentro».",
+        "La hija de T-4.23 encontró que basta uno, y la revisión de seguridad lo confirmó: un comensal que ya entró mete un segundo teléfono propio con «Agregar a alguien» y con los dos confirma su propia duda. Quien sale vuelve con «Agregar a alguien» de un compañero o con el mesero; nadie pierde lo que ya mandó a la cocina, porque a quien responde por algo de una comanda no se le saca.",
+        "El teléfono ya ofrece el toque «No lo conozco» sólo sobre quien entró después de ti («Entró <alias>»), pero la pregunta «¿Lo sacamos?» les sale a todos y el servidor acepta la duda sobre cualquiera de la mesa.",
+        "Otro caso, peor, ya quedó corregido en T-4.23 sin esperar esta decisión: el voto de quien ya no estaba en la mesa (quitado, salido o con su lugar perdido) seguía contando, así que un solo comensal sacaba a otro."
+      ],
+      "opciones": [
+        {
+          "t": "Sólo se puede dudar de quien entró después de ti, y el servidor lo exige",
+          "rec": true,
+          "efectos": [
+            "El ataque del segundo teléfono deja de servir: el intruso y su segundo teléfono entraron después de quien quieren sacar.",
+            "Si el intruso llegó primero (por ejemplo, con la variante cómoda), los que llegan después no pueden decir «No lo conozco» de él: se lo dicen al mesero, que lo puede quitar.",
+            "Un cambio pequeño del servidor y su prueba, antes del piloto; en el teléfono, la pregunta «¿Lo sacamos?» deja de salirle a quien llegó después de esa persona."
+          ]
+        },
+        {
+          "t": "Se queda así: dos teléfonos de la mesa sacan a quien no responde por nada",
+          "efectos": [
+            "Un solo intruso con dos teléfonos puede sacar a un comensal sin cargos; vuelve con una llave nueva.",
+            "No cambia nada del código; la tabla de abuso de la Spec 004 se corrige para decir «un intruso con dos teléfonos»."
+          ]
+        },
+        {"t": "Otra (escríbela)", "otra": true}
+      ],
+      "relacion": ["A11", "A12"],
+      "fuente": "docs/specs/004-la-llave-de-la-mesa/spec.md (AC-42.15 a AC-42.17 y la tabla de abuso de §6); docs/plan/04_Fases_y_Tareas.md §11 (fila de la hija de T-4.23 del 19 de diciembre de 2026)"
+    },
     {
       "id": "A14", "seccion": "por_hacer",
       "titulo": "Las solicitudes de entrada y el aviso de la mesa por limpiar: ¿piden la llave también en la variante cómoda?",
@@ -484,12 +579,12 @@
       "tu_parte": "Confirmar en la spec las cifras por omisión.",
       "cuando": "Antes de v0.3.0",
       "problema": [
-        "Hoy la solicitud se exige a los 160 min sin acciones (40 en rojo + 120); con tu cifra baja a 120.",
+        "Hoy, con 160 min sin acciones (40 en rojo + 120), «Dar entrada» ofrece primero «Liberar» (AC-42.18, `cerrar_primero_min` del piso); desde la Spec 004 escanear ya no deja solicitud. Con tu cifra baja a 120.",
         "Carta no manda notificaciones push: el aviso suena y se pinta en la app del personal abierta, como las llamadas.",
         "Hoy no hay pantalla para los umbrales: el dueño los podrá cambiar en Ajustes."
       ],
       "relacion": ["C9"],
-      "fuente": "docs/specs/001-ciclo-de-la-mesa/spec.md (AC-33.10); app/services/entrada.py (motivo «rojo»); app/db/models.py (umbrales); frontend/src/personal/DetalleMesa.tsx; 04 §11, fila «Maestra (integración de T-4.14)»"
+      "fuente": "docs/specs/001-ciclo-de-la-mesa/spec.md (AC-33.10); app/services/entrada.py (`minutos_para_cerrar_primero`); app/db/models.py (umbrales); frontend/src/personal/DetalleMesa.tsx; 04 §11, fila «Maestra (integración de T-4.14)»"
     },
     {
       "id": "A5", "seccion": "por_hacer",

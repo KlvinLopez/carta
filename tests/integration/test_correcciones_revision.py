@@ -32,8 +32,9 @@ from tests import fabricas
 from tests.avisos_pruebas import MesaConfirmada
 from tests.comanda_pruebas import agregar
 from tests.conftest import Fabrica
-from tests.entrada_pruebas import escanear, solicitudes_de
+from tests.entrada_pruebas import pedir_entrar
 from tests.invitado_pruebas import P, con_token, entrar
+from tests.llave_pruebas import entrar_con_llave
 from tests.op_mesa_pruebas import Ceiba, ceiba, codigo
 from tests.orden_pruebas import poner_miembro
 from tests.personal_pruebas import alguien_espera_un_candado
@@ -205,7 +206,7 @@ async def _mesa_con_comanda(mesa: MesaConfirmada) -> tuple[Any, Any, UUID, UUID,
         categoria = await fabricas.crear_categoria(s, restaurante)
         platillo = await fabricas.crear_platillo(s, restaurante, categoria)
         persona = await fabricas.crear_personal(s, restaurante, nombre="Marisol")
-        ana = (await servicio_sesion.entrar(s, mesa.codigo)).invitado
+        ana = (await entrar_con_llave(s, mesa.codigo)).invitado
         await s.commit()
         await orden_servicio.agregar(s, ana, platillo.id)
         await orden_servicio.confirmar(s, ana)
@@ -451,9 +452,8 @@ async def test_cada_dato_de_la_cuenta_cambia_solo_el_etag_de_su_dueno(
 
 async def _con_luis(ceiba: Ceiba, sesion: AsyncSession, token: str) -> str:
     await ceiba.en_mesa("entrada", token, quien=ceiba.ernesto, cerrada=True)
-    pide = await escanear(ceiba.cliente, ceiba.codigo, alias="Luis")
-    assert pide.status_code == 202, pide.text
-    [solicitud] = [s for s in await solicitudes_de(sesion, ceiba.mesa_id) if s.alias == "Luis"]
+    # Desde T-4.22 la solicitud la escribe la fábrica (`entrar` ya no las crea, A14).
+    solicitud, _ = await pedir_entrar(sesion, ceiba.mesa_id, ceiba.restaurante.id, "Luis")
     return str(solicitud.id)
 
 
@@ -475,9 +475,7 @@ async def test_aprobar_con_la_mesa_llena_es_409_y_la_solicitud_sigue(
     await sesion.commit()
     ana = await ceiba.comensal()
     solicitud = await _con_luis(ceiba, sesion, ana)
-    sofia = await escanear(ceiba.cliente, ceiba.codigo, alias="Sofía")
-    assert sofia.status_code == 202, sofia.text
-    [otra] = [s for s in await solicitudes_de(sesion, ceiba.mesa_id) if s.alias == "Sofía"]
+    otra, _ = await pedir_entrar(sesion, ceiba.mesa_id, ceiba.restaurante.id, "Sofía")
     assert (await ceiba.accion(f"/solicitudes/{otra.id}/aprobar")).status_code == 200  # llena
     respuesta = await ceiba.accion(f"/solicitudes/{solicitud}/aprobar")
     assert codigo(respuesta) == (409, "SESION_LLENA")
@@ -549,10 +547,13 @@ async def test_liberar_con_cargos_deja_confirmada_la_orden_sin_enviar(
 
 @pytest.mark.ac("AC-31.7")
 async def test_pasar_la_cuenta_que_pasaria_del_tope_es_422_sin_cambiar_nada(
-    ceiba: Ceiba, sesion: AsyncSession
+    ceiba: Ceiba, sesion: AsyncSession, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """B1: Ana y Beto deben 1 250 000 000 centavos cada uno (cabe); juntos pasarían del tope de
     una cuenta. Pasar la cuenta da 422 y nada cambia."""
+    # El tope de piezas por orden (AC-42.22, 40 [supuesto], T-4.23) es otro control y saltaría
+    # antes: aquí se aísla el tope de la cuenta.
+    monkeypatch.setattr(orden_servicio, "TOPE_PIEZAS", 10_000)
     await sesion.execute(
         text("UPDATE platillo SET precio = 250000 WHERE id = :p"), {"p": ceiba.platillo_id}
     )
