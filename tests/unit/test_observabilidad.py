@@ -25,6 +25,8 @@ from app.core.registro import etiquetas_actuales
 DSN = "https://llavepublica@o4500000.ingest.us.sentry.io/4500001"
 # Armada de mitades: ninguna cadena completa con forma de llave entra al repositorio.
 CODIGO_MESA = "Ab3dEf6hIj9lMn" + "0pQr2tUv"
+# Un dato de una persona que el código fuente de una traza (`context_line`) no repite junto.
+VALOR_DE_LA_PERSONA = "-".join(("zeta", "quimera"))
 SECRETO_LLAVE = "Zx8cVb5nMq1wEr" + "4tYu7iOp0aSd3fGh6jKl9zXc2vB" + "q1"
 
 
@@ -418,3 +420,82 @@ def test_una_rafaga_de_un_mismo_error_no_pasa_del_tope(
     for _ in range(15):
         assert cliente.get("/ruta/7").status_code == 500
     assert len(enviados(sentry)) == 4
+
+
+# ---------------------------------------------------------------------------------------------
+# Ronda 2: el valor que mandó una persona no sale en el mensaje de ninguna excepción
+
+
+def test_un_response_validation_error_no_saca_el_alias_ni_la_nota_de_su_input(
+    sentry: TransporteEnMemoria,
+) -> None:
+    """Una cota `le=` de un esquema de respuesta más chica que la columna: FastAPI no puede validar
+    la respuesta y su mensaje trae `'input': <valor>` en la segunda línea."""
+    from pydantic import BaseModel, Field
+
+    class Respuesta(BaseModel):
+        alias: str
+        nota: str
+        piezas: int = Field(le=10)
+
+    app = FastAPI()
+    registrar_manejadores(app)
+
+    @app.get("/mesa", response_model=Respuesta)
+    async def mesa() -> dict[str, object]:
+        return {"alias": "Ana Pérez", "nota": "sin cacahuate, soy alérgica", "piezas": 99}
+
+    app.add_middleware(MiddlewareRequestId)
+    assert TestClient(app, raise_server_exceptions=False).get("/mesa").status_code == 500
+    [evento] = enviados(sentry)
+    texto = repr(evento)
+    assert evento["exception"]["values"][0]["type"] == "ResponseValidationError"
+    for dato in ("Ana Pérez", "cacahuate", "alérgica"):
+        assert dato not in texto
+
+
+@pytest.mark.parametrize(
+    "mensaje",
+    [
+        "invalid input for query argument $2: 'Ana Pérez' (expected str, got int)",
+        'invalid input syntax for type uuid: "Ana Pérez"',
+        "1 validation error for Orden\n  Input should be less than 10 [type=less_than, input_value='Ana Pérez', input_type=str]",
+        "x: {'type': 'less_than', 'loc': ('response', 'piezas'), 'input': 'Ana Pérez'}",
+        "falló con Ana Pérez\nsegunda línea con Ana Pérez",
+    ],
+)
+def test_ninguna_primera_linea_con_el_valor_de_la_persona_sale_entera(mensaje: str) -> None:
+    evento = {
+        "exception": {
+            "values": [{"type": "DataError", "module": "asyncpg.exceptions", "value": mensaje}]
+        }
+    }
+    limpio = observabilidad.limpiar_evento(evento)
+    valor = limpio["exception"]["values"][0]["value"]
+    if mensaje.startswith("falló"):
+        # un mensaje propio: la primera línea se queda, las demás no
+        assert "segunda" not in valor
+    else:
+        assert "Ana" not in valor
+    assert "\n" not in valor
+
+
+def test_un_data_error_de_asyncpg_no_saca_el_valor_que_la_base_rechazo(
+    sentry: TransporteEnMemoria,
+) -> None:
+    import asyncpg
+
+    app = FastAPI()
+    registrar_manejadores(app)
+
+    @app.get("/base")
+    async def base() -> None:
+        raise asyncpg.DataError(f"invalid input for query argument $1: '{VALOR_DE_LA_PERSONA}'")
+
+    app.add_middleware(MiddlewareRequestId)
+    assert TestClient(app, raise_server_exceptions=False).get("/base").status_code == 500
+    [evento] = enviados(sentry)
+    assert VALOR_DE_LA_PERSONA not in repr(evento)
+    assert (
+        evento["exception"]["values"][0]["value"] == "invalid input for query argument $1: <valor>"
+    )

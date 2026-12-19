@@ -304,3 +304,49 @@ async def test_una_linea_de_avisos_deja_su_duracion_en_su_propio_renglon() -> No
         peticion.metricas = original
     latencias = {(x["metodo"], x["ruta"]) for x in propia.instantanea()["latencias"]}
     assert latencias == {("SSE", "/linea")}
+
+
+# ---------------------------------------------------------------------------------------------
+# Ronda 2: toda dependencia que saca el restaurante del token lo anota
+
+
+async def test_las_dependencias_del_panel_que_resuelven_un_recurso_anotan_su_restaurante(
+    cliente: AsyncClient,
+    restaurante: Restaurante,
+    categoria: Any,
+    platillo: Any,
+    cabecera_operador: dict[str, str],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    A = "/api/v1/admin"
+    casos = [
+        # `dueno_del_restaurante`: todo `/admin/restaurantes/{rid}/pedidos/*` y el pase de la línea
+        ("GET", f"{A}/restaurantes/{restaurante.id}/mesas-vivo", None),
+        # `platillo_del_operador` y `categoria_del_operador`
+        ("PATCH", f"{A}/platillos/{platillo.id}", {"nombre": "Sopa nueva"}),
+        ("PATCH", f"{A}/categorias/{categoria.id}", {"nombre": "Entradas nuevas"}),
+    ]
+    for metodo, ruta, cuerpo in casos:
+        caplog.clear()
+        with caplog.at_level(logging.INFO, logger="carta.peticion"):
+            respuesta = await cliente.request(metodo, ruta, json=cuerpo, headers=cabecera_operador)
+        assert respuesta.status_code == 200, (ruta, respuesta.text)
+        assert _lineas_con_restaurante(caplog) == [str(restaurante.id)], ruta
+
+
+async def test_el_aparato_autorizado_anota_el_restaurante_de_su_autorizacion(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    restaurante: Restaurante,
+    fabrica_personal: Any,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """`POST /op/salir` sólo pasa por `aparato_autorizado`: no resuelve a la persona."""
+    from tests.personal_pruebas import cabecera_de as cabecera_del_personal
+
+    persona = await fabrica_personal(restaurante, nombre="Marisol")
+    cabecera = await cabecera_del_personal(sesion, persona)
+    with caplog.at_level(logging.INFO, logger="carta.peticion"):
+        respuesta = await cliente.post("/api/v1/op/salir", headers=cabecera)
+    assert respuesta.status_code == 204
+    assert _lineas_con_restaurante(caplog) == [str(restaurante.id)]

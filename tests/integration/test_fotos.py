@@ -935,9 +935,7 @@ async def test_ready_es_503_si_r2_no_responde(
         else _s3(f"http://127.0.0.1:{_puerto_cerrado()}")
     )
     app.dependency_overrides[obtener_almacen] = lambda: almacen
-    assert (await cliente.get("/ready")).json()["almacen"] == "degradado"  # el primer fallo
-    almacen._sondeado_en -= assets.REINTENTO_TRAS_FALLO_SEGUNDOS
-    respuesta = await cliente.get("/ready")  # el segundo seguido
+    respuesta = await cliente.get("/ready")  # la primera sonda de un worker que nunca vio responder
     assert respuesta.status_code == 503
     assert _error(respuesta)["codigo"] == "ALMACEN_NO_DISPONIBLE"
 
@@ -971,12 +969,9 @@ async def test_ready_no_espera_mas_que_su_plazo_a_un_r2_colgado(
         almacen = _s3(f"http://127.0.0.1:{oyente.getsockname()[1]}", plazo_sonda=0.4)
         app.dependency_overrides[obtener_almacen] = lambda: almacen
         inicio = asyncio.get_running_loop().time()
-        primera = await cliente.get("/ready")
-        assert primera.json()["almacen"] == "degradado"  # la sonda venció su plazo de 0.4 s
-        almacen._sondeado_en -= assets.REINTENTO_TRAS_FALLO_SEGUNDOS
         respuesta = await cliente.get("/ready")
         assert respuesta.status_code == 503
-        assert asyncio.get_running_loop().time() - inicio < 3.5
+        assert asyncio.get_running_loop().time() - inicio < 2.5
     finally:
         parar.set()
         hilo.join()
@@ -1502,27 +1497,39 @@ async def test_dos_fallos_seguidos_son_el_503_y_se_reintenta_pronto() -> None:
     assert sonda.llamadas == 4
 
 
-async def test_la_primera_sonda_de_un_worker_tambien_tiene_gracia() -> None:
-    """El arranque en frío es justo cuando más tarda el primer `HEAD`: un solo fallo no es 503."""
+async def test_un_worker_recien_arrancado_cuya_primera_sonda_falla_da_503() -> None:
+    """La prueba de humo del despliegue hace una sola llamada a `/ready`: con llaves de R2 malas el
+    primer fallo tiene que ser el 503 (ronda 2 de revisión; la gracia se pidió en la ronda 1)."""
     almacen = _s3("http://127.0.0.1:9")
-    sonda = _SondaGuionada(almacen, [False, True])
-    await almacen.comprobar()  # el primer fallo no lanza
-    assert almacen.degradado
-    await _comprobar_tras(almacen, assets.REINTENTO_TRAS_FALLO_SEGUNDOS)
-    assert not almacen.degradado and sonda.llamadas == 2
+    sonda = _SondaGuionada(almacen, [False])
+    with pytest.raises(ErrorAlmacen):
+        await almacen.comprobar()
+    assert sonda.llamadas == 1 and not almacen.degradado
 
 
-async def test_un_despliegue_con_el_almacen_roto_no_pasa_el_ready(cliente: AsyncClient) -> None:
-    """Por HTTP: dos fallos seguidos desde el arranque son el 503 que frena el despliegue."""
+async def test_el_despliegue_con_el_almacen_roto_no_pasa_el_ready_por_http(
+    cliente: AsyncClient,
+) -> None:
     almacen = _s3("http://127.0.0.1:9")
-    _SondaGuionada(almacen, [False, False])
+    _SondaGuionada(almacen, [False])
     app.dependency_overrides[obtener_almacen] = lambda: almacen
+    respuesta = await cliente.get("/ready")
+    assert respuesta.status_code == 503
+    assert respuesta.json()["error"]["codigo"] == "ALMACEN_NO_DISPONIBLE"
+
+
+async def test_dos_fallos_seguidos_tras_una_sonda_buena_son_503_por_http(
+    cliente: AsyncClient,
+) -> None:
+    almacen = _s3("http://127.0.0.1:9")
+    _SondaGuionada(almacen, [True, False, False])
+    app.dependency_overrides[obtener_almacen] = lambda: almacen
+    assert (await cliente.get("/ready")).json()["almacen"] == "ok"
+    almacen._sondeado_en -= assets.VIGENCIA_SONDA_SEGUNDOS
     primera = await cliente.get("/ready")
     assert (primera.status_code, primera.json()["almacen"]) == (200, "degradado")
     almacen._sondeado_en -= assets.REINTENTO_TRAS_FALLO_SEGUNDOS
-    segunda = await cliente.get("/ready")
-    assert segunda.status_code == 503
-    assert segunda.json()["error"]["codigo"] == "ALMACEN_NO_DISPONIBLE"
+    assert (await cliente.get("/ready")).status_code == 503
 
 
 async def test_ready_dice_degradado_con_un_fallo_suelto(cliente: AsyncClient) -> None:
@@ -1561,6 +1568,7 @@ async def test_el_corte_de_ready_llega_despues_del_plazo_de_la_sonda(
         return ErrorAlmacen("plazo")
 
     almacen._sondear = sonda_lenta  # type: ignore[method-assign]
+    almacen._respondio_alguna_vez = True  # el worker ya vio responder al almacén
     app.dependency_overrides[obtener_almacen] = lambda: almacen
     respuesta = await cliente.get("/ready")
     assert (respuesta.status_code, respuesta.json()["almacen"]) == (200, "degradado")

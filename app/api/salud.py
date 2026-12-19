@@ -7,9 +7,10 @@
   Cloudflare, guía de despliegue, paso K.4). Sale con `Cache-Control: no-store`: el
   borde no debe guardar la respuesta de una petición para darla a otra.
 - `GET /ready`: la base responde a `SELECT 1` y, cuando el almacén es R2 (T-1.4), los dos
-  buckets responden a un `HEAD` en ≤ 3 s; **un solo fallo de la sonda de un worker (tampoco el
-  de la primera) no es 503**: dice `"almacen":"degradado"`, se vuelve a sondear a los
-  5 s y sólo el segundo fallo seguido es 503 (T-4.2). Lo usa el despliegue antes de enviar tráfico.
+  buckets responden a un `HEAD` en ≤ 3 s; **un solo fallo de la sonda de un worker que ya había
+  visto responder al almacén no es 503**: dice `"almacen":"degradado"`, se vuelve a sondear a los
+  5 s y sólo el segundo fallo seguido es 503 (T-4.2); un worker que **nunca** lo ha visto responder da 503 desde
+  la primera sonda (la prueba de humo del despliegue hace una sola llamada). Lo usa el despliegue antes de enviar tráfico.
   Responde `{"db":"ok"}` (y `"almacen":"ok"` con R2): la prueba de humo busca `"db":"ok"`.
   Si el procesador de importaciones corre en este worker (T-1.9), añade
   `"procesador": {"ultimo_ciclo_hace_s": n}` y responde 503 `PROCESADOR_DETENIDO` si el bucle

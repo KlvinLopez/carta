@@ -42,9 +42,6 @@ _PALABRA_CODIGO = re.compile(
     r"(?<![A-Za-z0-9_-])(?:[A-Za-z0-9_-]{22}|[A-Za-z0-9_-]{43})(?![A-Za-z0-9_-])"
 )
 TACHADO = "<tachado>"
-# Los errores de estas librerías llevan en las líneas siguientes a la primera los parámetros de
-# la sentencia (`[parameters: …]`) o el valor recibido (`input_value=…`).
-MODULOS_DE_MENSAJE_CORTO = ("sqlalchemy", "asyncpg", "psycopg", "pydantic", "pydantic_core")
 LARGO_MAXIMO_MENSAJE = 500
 ETIQUETAS = ("request_id", "restaurante_id")
 
@@ -78,12 +75,30 @@ def tachar_texto(texto: str) -> str:
     return _PALABRA_CODIGO.sub(TACHADO, texto)
 
 
-def _limpiar_mensaje(valor: Any, modulo: str | None) -> Any:
+# Primeras líneas que traen el valor recibido: el de un parámetro que la base rechazó (asyncpg:
+# `invalid input for query argument $1: 'Ana' (expected str, got int)`), el de un texto que no cabe
+# en un tipo (`invalid input syntax for type uuid: "Ana"`) y el de Pydantic (`input_value=…`).
+_VALOR_EN_LA_LINEA = (
+    re.compile(r"(?i)(argument \$\d+:).*"),
+    re.compile(r"(?i)(invalid input (?:syntax|value)[^:\n]*:).*"),
+    re.compile(r"(?i)(input_value=).*"),
+    re.compile(r"(?i)('input':).*"),
+)
+
+
+def _limpiar_mensaje(valor: Any) -> Any:
+    """**Cerrado por defecto:** sólo la primera línea de todo mensaje de excepción, sea de la
+    librería que sea. Las siguientes llevan los parámetros de la sentencia, el valor recibido
+    (`ResponseValidationError` de FastAPI: `{'type': …, 'input': <valor>}`) o el `DETAIL` de la base;
+    una cota de un esquema de respuesta más chica que la columna ya pasó en este repositorio y el
+    `input` era un alias o la nota para la cocina. De la primera línea se quitan los formatos que
+    traen el valor."""
     if not isinstance(valor, str):
         return valor
-    if modulo and modulo.split(".", 1)[0] in MODULOS_DE_MENSAJE_CORTO:
-        valor = valor.split("\n", 1)[0]
-    return tachar_texto(valor)[:LARGO_MAXIMO_MENSAJE]
+    linea = valor.split("\n", 1)[0]
+    for patron in _VALOR_EN_LA_LINEA:
+        linea = patron.sub(r"\1 <valor>", linea)
+    return tachar_texto(linea)[:LARGO_MAXIMO_MENSAJE]
 
 
 def _limpiar_peticion(peticion: Mapping[str, Any]) -> dict[str, Any]:
@@ -170,13 +185,13 @@ def limpiar_evento(evento: Any, pista: Any = None) -> Any:
     registro = evento.get("logentry")
     if isinstance(registro, dict):
         evento["logentry"] = {
-            "message": _limpiar_mensaje(registro.get("formatted") or registro.get("message"), None)
+            "message": _limpiar_mensaje(registro.get("formatted") or registro.get("message"))
         }
     if isinstance(evento.get("message"), str):
-        evento["message"] = _limpiar_mensaje(evento["message"], None)
+        evento["message"] = _limpiar_mensaje(evento["message"])
     valores = (evento["exception"] or {}).get("values") or []
     for excepcion in valores:
-        excepcion["value"] = _limpiar_mensaje(excepcion.get("value"), excepcion.get("module"))
+        excepcion["value"] = _limpiar_mensaje(excepcion.get("value"))
         for marco in (excepcion.get("stacktrace") or {}).get("frames") or []:
             marco.pop("vars", None)
     etiquetas = evento.get("tags")

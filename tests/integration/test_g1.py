@@ -144,7 +144,7 @@ async def test_un_mismo_aviso_no_se_repite_en_cada_ciclo(
     )
     await sesion.commit()
     assert await v.revisar() == []
-    assert v._avisadas == set()
+    assert len(v._avisadas) == 1  # se poda por antigüedad, no por lo que trae la consulta
 
 
 async def test_un_correo_que_falla_se_reintenta_en_el_ciclo_siguiente(
@@ -203,6 +203,7 @@ async def test_con_dos_workers_sólo_uno_revisa_y_otro_toma_el_relevo(
     assert (len(correo_a.enviados), len(correo_b.enviados)) == (1, 0)
     # A deja de existir (apagado o caída): B toma el candado y, sin memoria, repite una vez.
     await a.soltar()
+    await _esperar_candado_libre()
     assert len(await b.revisar()) == 1 and b.es_lider
     assert await b.revisar() == []
     assert len(correo_b.enviados) == 1
@@ -217,8 +218,13 @@ async def test_el_candado_vive_en_una_conexion_propia_y_se_libera_al_cerrarla(
     prueba = await asyncpg.connect(URL_PRUEBAS.replace("postgresql+asyncpg://", "postgresql://"))
     try:
         assert await prueba.fetchval("SELECT pg_try_advisory_lock($1)", CANDADO_G1) is False
-        await v.soltar()
-        assert await prueba.fetchval("SELECT pg_try_advisory_lock($1)", CANDADO_G1) is True
+        await v.soltar()  # `terminate()`: el servidor libera el candado al ver caer la conexión
+        for _ in range(100):
+            if await prueba.fetchval("SELECT pg_try_advisory_lock($1)", CANDADO_G1):
+                break
+            await asyncio.sleep(0.02)
+        else:
+            raise AssertionError("el candado no se liberó al cerrar la conexión del líder")
     finally:
         await prueba.close()
 
@@ -321,6 +327,21 @@ def test_el_correo_dice_cuantas_y_corta_la_lista() -> None:
 
 # ---------------------------------------------------------------------------------------------
 # Ronda 1 de revisión (T-4.2)
+
+
+async def _esperar_candado_libre() -> None:
+    """El servidor libera el candado cuando ve caer la conexión del líder (`terminate()`, sin
+    esperar): se mira desde otra conexión hasta que se pueda tomar (y se suelta al instante)."""
+    otra = await asyncpg.connect(URL_PRUEBAS.replace("postgresql+asyncpg://", "postgresql://"))
+    try:
+        for _ in range(150):
+            if await otra.fetchval("SELECT pg_try_advisory_lock($1)", CANDADO_G1):
+                await otra.execute("SELECT pg_advisory_unlock($1)", CANDADO_G1)
+                return
+            await asyncio.sleep(0.02)
+    finally:
+        await otra.close()
+    raise AssertionError("el candado de G1 no se liberó")
 
 
 async def _terminar_backend(v: Vigilante) -> None:
@@ -502,3 +523,66 @@ async def test_un_correo_que_falla_llega_a_sentry_con_traza_y_sin_la_llave(
         assert "cuerpo-de-la-respuesta" not in repr(evento)
     finally:
         sentry_sdk.init()
+
+
+async def test_una_comanda_avisada_que_sale_del_tope_y_vuelve_no_se_reenvia(
+    sesion: AsyncSession,
+    fabrica_sesion: async_sessionmaker[AsyncSession],
+    mesa: Mesa,
+    platillo: Platillo,
+    vigilantes: list[Vigilante],
+) -> None:
+    """21 comandas de un restaurante: la consulta trae las 20 más nuevas. Al llegar 2 más, las 2 más
+    viejas salen del tope; al atenderse esas 2, vuelven a entrar. Una memoria que olvida lo que no
+    trajo la consulta las avisaría otra vez."""
+    tres = await mesa_con_ronda(sesion, mesa, platillo.id, servir=False)
+
+    async def clonar(desde: int, hasta: int, minutos: int) -> None:
+        await sesion.execute(
+            text(
+                "INSERT INTO comanda (id, restaurante_id, mesa_id, sesion_id, secuencia, estado,"
+                " total_estimado, num_comensales, creada_en) "
+                "SELECT gen_random_uuid(), restaurante_id, mesa_id, sesion_id, g, 'abierta', 0, 1,"
+                " now() - make_interval(mins => CAST(:m AS int) + (g - CAST(:d AS int))) "
+                "FROM comanda, generate_series(CAST(:d AS int), CAST(:h AS int)) g WHERE sesion_id = :s AND secuencia = 1"
+            ),
+            {"s": tres.sesion_id, "d": desde, "h": hasta, "m": minutos},
+        )
+        await sesion.commit()
+
+    await _comanda_vieja(sesion, tres.sesion_id, 60)  # la secuencia 1: la más vieja de todas
+    await clonar(100, 119, 20)  # 19 más, de 20 a 38 min: 20 en total
+    correo = CorreoEnMemoria()
+    v = _vigilante(fabrica_sesion, correo)
+    vigilantes.append(v)
+    assert len(await v.revisar()) == 20
+    await clonar(200, 201, 11)  # 2 más nuevas: la más vieja y la siguiente salen del tope
+    assert len(await v.revisar()) == 2
+    await sesion.execute(
+        text(
+            "UPDATE comanda SET estado = 'atendida', atendida_en = now() "
+            "WHERE sesion_id = :s AND secuencia IN (200, 201)"
+        ),
+        {"s": tres.sesion_id},
+    )
+    await sesion.commit()
+    assert await v.revisar() == []  # las 2 viejas vuelven a entrar al tope: ya estaban avisadas
+    assert sum(len(c[1].splitlines()) for c in correo.enviados) > 0
+    assert len(correo.enviados) == 2
+
+
+async def test_la_memoria_de_g1_olvida_lo_que_pasa_de_la_ventana(
+    fabrica_sesion: async_sessionmaker[AsyncSession], vigilantes: list[Vigilante]
+) -> None:
+    from uuid import uuid4
+
+    reloj = {"t": 1000.0}
+    v = Vigilante(fabrica_sesion, URL_PRUEBAS, CorreoEnMemoria(), 10, reloj=lambda: reloj["t"])
+    vigilantes.append(v)
+    vieja, reciente = uuid4(), uuid4()
+    v._avisadas = {vieja: 1000.0}
+    reloj["t"] += alertas.VENTANA_MAXIMA_HORAS * 3600 - 10
+    v._avisadas[reciente] = reloj["t"]
+    reloj["t"] += 20  # la vieja ya pasó de la ventana; la reciente no
+    await v.revisar()
+    assert set(v._avisadas) == {reciente}

@@ -69,6 +69,44 @@ describe('vite:preloadError mientras se pide el trozo de observabilidad', () => 
     expect(liberar).toHaveBeenCalledTimes(1);
   });
 
+  function eventoConMensaje(mensaje: string | null): Event {
+    const evento = new Event('vite:preloadError', { cancelable: true });
+    if (mensaje !== null) Object.assign(evento, { payload: new Error(mensaje) });
+    return evento;
+  }
+
+  it('por la URL del payload: el trozo de Sentry no recarga y otro trozo, con la bandera puesta, sí', async () => {
+    vi.doMock('./cargado', () => new Promise(() => undefined)); // el SDK sigue cargando: la bandera está arriba
+    const { iniciarObservabilidad, cargandoElTrozoDeObservabilidad } = await import('./index');
+    const { manejarPreloadError } = await import('../recarga');
+    iniciarObservabilidad({ VITE_SENTRY_DSN: DSN }, ventanaDeLaPagina(), true);
+    expect(cargandoElTrozoDeObservabilidad()).toBe(true);
+
+    const sentry = ventanaFalsa();
+    expect(manejarPreloadError(eventoConMensaje('Failed to fetch dynamically imported module: https://carta.cooking/assets/cargado-D9zmZrvh.js'), sentry.v)).toBe(false);
+    expect(sentry.recargar).not.toHaveBeenCalled();
+
+    const staff = ventanaFalsa();
+    expect(manejarPreloadError(eventoConMensaje('Failed to fetch dynamically imported module: https://carta.cooking/assets/Area-personal-zusfF9Mo.js'), staff.v)).toBe(true);
+    await vi.waitFor(() => expect(staff.recargar).toHaveBeenCalledTimes(1));
+  });
+
+  it('sin URL en el payload (Safari) y con la bandera puesta no recarga; sin la bandera sí', async () => {
+    vi.doMock('./cargado', () => new Promise(() => undefined));
+    const { iniciarObservabilidad } = await import('./index');
+    const { manejarPreloadError } = await import('../recarga');
+    iniciarObservabilidad({ VITE_SENTRY_DSN: DSN }, ventanaDeLaPagina(), true);
+    const con = ventanaFalsa();
+    expect(manejarPreloadError(eventoConMensaje('Importing a module script failed.'), con.v)).toBe(false);
+    expect(manejarPreloadError(eventoConMensaje(null), con.v)).toBe(false);
+    expect(con.recargar).not.toHaveBeenCalled();
+
+    vi.resetModules();
+    const { manejarPreloadError: guardiaLimpia } = await import('../recarga');
+    const sin = ventanaFalsa();
+    expect(guardiaLimpia(eventoConMensaje('Importing a module script failed.'), sin.v)).toBe(true);
+  });
+
   it('sin DSN la guardia actúa como siempre', async () => {
     const { iniciarObservabilidad, cargandoElTrozoDeObservabilidad } = await import('./index');
     const { manejarPreloadError } = await import('../recarga');
