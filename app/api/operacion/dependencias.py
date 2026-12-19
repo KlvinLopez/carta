@@ -60,9 +60,12 @@ async def aparato_autorizado(
     """El aparato de la cookie `carta_aparato`, si sigue autorizado (en algún restaurante). La
     red de la petición (sólo con una IP confiable) sirve al conteo de AC-42.25 (T-4.22)."""
     cubo = ip_de_peticion(request)
-    return await aparatos.comprobar(
+    vigente = await aparatos.comprobar(
         sesion, credencial_aparato_de_peticion(request), red=red_confiable(cubo)
     )
+    # El restaurante de la autorización del aparato (no el de la ruta): la línea de acceso y Sentry.
+    observabilidad.etiquetar_restaurante(vigente.restaurante_id)
+    return vigente
 
 
 async def personal_actual(

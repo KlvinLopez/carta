@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import timedelta
@@ -218,6 +219,7 @@ class Vigilante:
         umbral_minutos: int,
         *,
         conectar: Callable[..., Awaitable[asyncpg.Connection]] = asyncpg.connect,
+        reloj: Callable[[], float] = time.monotonic,
     ) -> None:
         self.fabrica = fabrica
         self.dsn = dsn.replace("postgresql+asyncpg://", "postgresql://", 1)
@@ -225,7 +227,8 @@ class Vigilante:
         self.umbral_minutos = umbral_minutos
         self._conectar = conectar
         self._conexion: asyncpg.Connection | None = None
-        self._avisadas: set[UUID] = set()
+        self._avisadas: dict[UUID, float] = {}  # comanda → cuándo se avisó (reloj monótono)
+        self._reloj = reloj
 
     @classmethod
     def desde_settings(
@@ -286,8 +289,12 @@ class Vigilante:
             return []
         async with self.fabrica() as sesion:
             vigentes = await comandas_sin_atender(sesion, self.umbral_minutos)
-        # Lo atendido deja de recordarse: la memoria sigue lo que está sin atender.
-        self._avisadas &= {a.comanda_id for a in vigentes}
+        # La memoria se poda **por antigüedad**, nunca por lo que trajo esta consulta: ésta trae como
+        # mucho `MAX_POR_RESTAURANTE` por restaurante y una comanda avisada que sale de ese tope (por
+        # llegar otras más nuevas) y vuelve a entrar (al atenderse ellas) se avisaría otra vez. Pasada
+        # la ventana la consulta ya no la trae, así que olvidarla entonces no repite nada.
+        limite = self._reloj() - VENTANA_MAXIMA_HORAS * 3600
+        self._avisadas = {i: t for i, t in self._avisadas.items() if t > limite}
         nuevas = [a for a in vigentes if a.comanda_id not in self._avisadas]
         if not nuevas:
             return []
@@ -316,5 +323,6 @@ class Vigilante:
                 )
                 return []
             log.warning("G1: correo enviado por %d comanda(s) sin atender", len(nuevas))
-        self._avisadas |= {a.comanda_id for a in nuevas}
+        ahora = self._reloj()
+        self._avisadas.update({a.comanda_id: ahora for a in nuevas})
         return nuevas
