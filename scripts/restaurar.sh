@@ -1,0 +1,254 @@
+#!/bin/sh
+# Restaura un respaldo de Carta (05_Operacion §4, T-4.3) en una base TEMPORAL.
+#
+#   scripts/restaurar.sh --llave llave.txt --base carta_restauracion_20261219 \
+#       (--archivo ruta/2026-12-19T040015Z.dump.age | --entorno staging --fecha 2026-12-19|ultimo) \
+#       [--crear] [--sin-datos] [--pg-restore /ruta/a/pg_restore]
+#   scripts/restaurar.sh <fecha|ultimo> --entorno staging ...      (atajo: la fecha como primer argumento)
+#
+# Qué hace, en este orden, y se detiene en el primer paso que falle (nada se restaura a medias:
+# `pg_restore --single-transaction`):
+#   1. Valida argumentos y herramientas. La base de destino debe llevar `temporal`, `restauracion`,
+#      `restaura` o `test` como segmento de su nombre (`carta_restauracion_20261219`).
+#   2. Si hace falta, baja el archivo de R2 con rclone (variables R2_*; un token de SÓLO LECTURA basta).
+#   3. Comprueba que la llave privada abre el archivo y que lo que sale es un volcado de PostgreSQL
+#      (`PGDMP`), antes de tocar ninguna base.
+#   4. Se niega si la base ya tiene tablas (en cualquier esquema de usuario). Con --crear la crea si
+#      no existe; sin --crear, debe existir.
+#   5. Descifra POR TUBERÍA (mkfifo): el volcado en claro nunca se escribe en disco; sólo el archivo
+#      cifrado (que ya es lo que hay en R2) pasa por un directorio temporal. Lo lee `pg_restore`.
+#   6. Dice qué versión de Alembic trae la base y si esta copia del repositorio la conoce, y cuenta las
+#      filas de cada tabla (DF-27: las pruebas de integración comprueban el esquema, no los datos;
+#      los conteos son lo que dice si el respaldo trae lo que tenía la base).
+#
+# --sin-datos: restaura sólo el esquema del respaldo y la fila de `alembic_version`, sin ninguna otra
+# fila. Las pruebas de integración suponen una base vacía (varias leen tablas enteras: sobre una copia
+# con datos reales fallan por eso, no porque el respaldo esté mal; medido en docs/plan/perf/
+# restauraciones.md), así que se corren sobre esta copia: prueban que el ESQUEMA que trae el respaldo
+# es el que espera el código. Que los datos volvieron lo dicen los conteos de la restauración completa.
+#
+# Conexión a la base de destino: variables estándar de libpq (PGHOST, PGPORT, PGUSER, PGPASSWORD,
+# PGSSLMODE…); la contraseña nunca viaja por la línea de comandos (sería visible en /proc). Sin ellas,
+# el socket local con el usuario del sistema.
+#
+# PostgreSQL: un `pg_restore` más viejo que el `pg_dump` que hizo el volcado NO lo lee. Los respaldos de
+# staging y producción son de PostgreSQL 18 (la base de Railway): la restauración real se hace con el
+# `pg_restore` de la imagen de `deploy/respaldo/` (`docker run … carta-respaldo`; véase
+# deploy/README.md §«Restaurar un respaldo») o con uno de la versión 18 en el PATH, o con --pg-restore.
+#
+# Secretos: no imprime la llave, su contenido ni ninguna contraseña. Salidas: 0 todo bien; 2 argumentos
+# o entorno mal; 3 la base de destino no es temporal o ya tiene tablas; 4 el archivo no se pudo bajar o
+# no se pudo descifrar; 5 la restauración falló.
+# Finales de línea de Windows: con CRLF `set -eu` ya fallaría de forma incomprensible. Esta línea (que
+# termina en un comentario, para que el \r caiga dentro de él) es lo primero que se ejecuta y lo detecta.
+case "$(head -n 1 "$0" 2>/dev/null)" in *"$(printf '\r')"*) printf '%s\n' "restaurar: este guion tiene finales de línea de Windows (CRLF) y no puede correr; clona el repositorio con core.autocrlf=false (deploy/README.md §7)" >&2; exit 2 ;; esac # CRLF
+set -eu
+
+fallo() {
+  echo "restaurar: $1" >&2
+  exit "${2:-1}"
+}
+
+uso() {
+  sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//' >&2
+  exit 2
+}
+
+llave=""
+base=""
+archivo=""
+entorno=""
+fecha=""
+crear=0
+sin_datos=0
+PG_RESTORE="pg_restore"
+
+# La fecha puede ir como primer argumento (la forma que usa 04 §8: `scripts/restaurar.sh <fecha>`).
+if [ "$#" -gt 0 ]; then
+  case "$1" in
+    -*) ;;
+    *) fecha="$1"; shift ;;
+  esac
+fi
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --llave) [ "$#" -ge 2 ] || uso; llave="$2"; shift 2 ;;
+    --base) [ "$#" -ge 2 ] || uso; base="$2"; shift 2 ;;
+    --archivo) [ "$#" -ge 2 ] || uso; archivo="$2"; shift 2 ;;
+    --entorno) [ "$#" -ge 2 ] || uso; entorno="$2"; shift 2 ;;
+    --fecha) [ "$#" -ge 2 ] || uso; fecha="$2"; shift 2 ;;
+    --pg-restore) [ "$#" -ge 2 ] || uso; PG_RESTORE="$2"; shift 2 ;;
+    --crear) crear=1; shift ;;
+    --sin-datos) sin_datos=1; shift ;;
+    -h | --help) uso ;;
+    *) fallo "argumento desconocido: $1" 2 ;;
+  esac
+done
+
+# --- 1. Argumentos y herramientas. -------------------------------------------------------
+[ -n "$llave" ] || fallo "falta --llave (ruta de la llave PRIVADA de age)" 2
+[ -f "$llave" ] && [ -r "$llave" ] || fallo "la llave no existe o no se puede leer: $llave" 2
+grep -q '^AGE-SECRET-KEY-' "$llave" || fallo "el archivo de --llave no trae una llave privada de age (AGE-SECRET-KEY-…)" 2
+[ -n "$base" ] || fallo "falta --base (nombre de la base temporal de destino)" 2
+case "$base" in
+  *[!A-Za-z0-9_]* | '') fallo "el nombre de la base sólo admite letras, dígitos y _" 2 ;;
+esac
+# `temporal`, `restaura`, `restauracion` o `test` como segmento del nombre; nunca `railway`, `postgres`…
+if ! printf '%s' "$base" | grep -Eq '(^|_)(temporal|restaura|restauracion|test)(_|$)'; then
+  fallo "'$base' no parece una base temporal: su nombre debe llevar temporal, restaura, restauracion o test como segmento (p. ej. carta_restauracion_20261219)" 3
+fi
+if [ -n "$archivo" ]; then
+  [ -z "$entorno$fecha" ] || fallo "--archivo no se combina con --entorno ni --fecha" 2
+  [ -f "$archivo" ] && [ -r "$archivo" ] || fallo "el archivo no existe o no se puede leer: $archivo" 2
+else
+  [ -n "$entorno" ] && [ -n "$fecha" ] || fallo "dime qué restaurar: --archivo, o --entorno y la fecha (AAAA-MM-DD o ultimo)" 2
+  case "$entorno" in
+    staging | produccion) ;;
+    *) fallo "--entorno debe ser staging o produccion, no '$entorno'" 2 ;;
+  esac
+  case "$fecha" in
+    ultimo) ;;
+    [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) ;;
+    *) fallo "la fecha debe ser AAAA-MM-DD o ultimo, no '$fecha'" 2 ;;
+  esac
+  for variable in R2_ENDPOINT R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_BUCKET_PRIVADO; do
+    eval "valor=\${$variable:-}"
+    [ -n "$valor" ] || fallo "para bajar de R2 falta la variable $variable (un token de sólo lectura basta)" 2
+  done
+  command -v rclone >/dev/null 2>&1 || fallo "falta rclone" 2
+  # Un archivo de variables escrito en Windows trae \r al final de cada valor.
+  R2_ENDPOINT="$(printf '%s' "$R2_ENDPOINT" | tr -d '\r')"
+  R2_ACCESS_KEY_ID="$(printf '%s' "$R2_ACCESS_KEY_ID" | tr -d '\r')"
+  R2_SECRET_ACCESS_KEY="$(printf '%s' "$R2_SECRET_ACCESS_KEY" | tr -d '\r')"
+  R2_BUCKET_PRIVADO="$(printf '%s' "$R2_BUCKET_PRIVADO" | tr -d '\r')"
+fi
+for herramienta in age psql mkfifo head; do
+  command -v "$herramienta" >/dev/null 2>&1 || fallo "falta $herramienta" 2
+done
+command -v "$PG_RESTORE" >/dev/null 2>&1 || [ -x "$PG_RESTORE" ] || fallo "no encuentro pg_restore ($PG_RESTORE)" 2
+
+TMP="$(mktemp -d)"
+trap 'if [ -n "${PID_AGE:-}" ]; then kill "$PID_AGE" 2>/dev/null || true; fi; rm -rf "$TMP"' EXIT INT TERM
+INICIO="$(date +%s)"
+
+# --- 2. Bajar de R2 (sólo el archivo CIFRADO toca el disco). ------------------------------------
+if [ -z "$archivo" ]; then
+  export RCLONE_CONFIG_R2_TYPE=s3
+  export RCLONE_CONFIG_R2_PROVIDER=Cloudflare
+  export RCLONE_CONFIG_R2_ENDPOINT="$R2_ENDPOINT"
+  export RCLONE_CONFIG_R2_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID"
+  export RCLONE_CONFIG_R2_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY"
+  export RCLONE_CONFIG_R2_ACL=private
+  export RCLONE_CONFIG_R2_NO_CHECK_BUCKET=true
+  origen="r2:${R2_BUCKET_PRIVADO}/respaldos/${entorno}"
+  # `--log-level ERROR`: sin el aviso de rclone.conf ausente. Los nombres son <fecha>T<hora>Z.dump.age.
+  if ! rclone lsf --log-level ERROR "$origen" >"$TMP/lista" 2>"$TMP/error"; then
+    fallo "no pude listar $origen (credenciales, endpoint o bucket)" 4
+  fi
+  if [ "$fecha" = "ultimo" ]; then
+    elegido="$(grep '\.dump\.age$' "$TMP/lista" | sort | tail -n 1 || true)"
+  else
+    elegido="$(grep "^${fecha}T.*\.dump\.age\$" "$TMP/lista" | sort | tail -n 1 || true)"
+  fi
+  [ -n "$elegido" ] || fallo "no hay respaldo de '$fecha' en $origen" 4
+  echo "restaurar: bajando $elegido de $origen"
+  rclone copyto --log-level ERROR --retries 3 "$origen/$elegido" "$TMP/descargado.dump.age" || fallo "no pude bajar $elegido" 4
+  archivo="$TMP/descargado.dump.age"
+fi
+[ -s "$archivo" ] || fallo "el archivo está vacío" 4
+TAMANO="$(wc -c <"$archivo" | tr -d ' ')"
+
+# --- 3. ¿La llave abre el archivo y lo que sale es un volcado de PostgreSQL? ---------------------
+# Sólo se leen 5 bytes ("PGDMP" abre todo volcado -Fc); age muere por SIGPIPE y eso no es un error.
+CABECERA="$(age --decrypt --identity "$llave" "$archivo" 2>/dev/null | head -c 5 || true)"
+[ "$CABECERA" = "PGDMP" ] || fallo "la llave no abre el archivo, o lo que trae no es un volcado de pg_dump -Fc" 4
+
+# --- 4. La base de destino: existe (o se crea) y está vacía. ---------------------------------------
+existe="$(psql --no-psqlrc --no-password -X -At -d postgres -c "SELECT 1 FROM pg_database WHERE datname = '$base'" 2>/dev/null || true)"
+if [ "$existe" != "1" ]; then
+  if [ "$crear" = 1 ]; then
+    psql --no-psqlrc --no-password -X -q -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE \"$base\" TEMPLATE template0" >/dev/null \
+      || fallo "no pude crear la base $base" 5
+    echo "restaurar: base $base creada"
+  else
+    fallo "la base $base no existe (créala vacía, o usa --crear)" 3
+  fi
+fi
+export PGDATABASE="$base"
+tablas="$(psql --no-psqlrc --no-password -X -At -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind IN ('r','p','v','m','S','f') AND n.nspname NOT IN ('pg_catalog','information_schema','pg_toast') AND n.nspname NOT LIKE 'pg_temp%' AND n.nspname NOT LIKE 'pg_toast_temp%'" 2>/dev/null)" \
+  || fallo "no pude conectarme a la base $base" 5
+[ "$tablas" = "0" ] || fallo "la base $base ya tiene objetos ($tablas): restaura sobre una base vacía y nueva" 3
+
+# --- 5. Descifrar por tubería y restaurar. -------------------------------------------------------
+# Una pasada = un descifrado y un `pg_restore` en una sola transacción. Con --sin-datos son dos
+# (esquema; y sólo la fila de alembic_version), cada una con su propio descifrado.
+pasada() {
+  rm -f "$TMP/volcado"
+  mkfifo "$TMP/volcado"
+  age --decrypt --identity "$llave" "$archivo" >"$TMP/volcado" 2>"$TMP/error_age" &
+  PID_AGE=$!
+  set +e
+  "$PG_RESTORE" --no-password --no-owner --no-privileges --exit-on-error --single-transaction \
+    "$@" --dbname="$base" <"$TMP/volcado" 2>"$TMP/error_restore"
+  codigo_restore=$?
+  if [ "$codigo_restore" -ne 0 ]; then
+    kill "$PID_AGE" 2>/dev/null
+  fi
+  wait "$PID_AGE"
+  codigo_age=$?
+  PID_AGE=""
+  set -e
+  if [ "$codigo_restore" -ne 0 ] || [ "$codigo_age" -ne 0 ]; then
+    echo "restaurar: pg_restore salió con $codigo_restore y age con $codigo_age; su mensaje (sin datos del volcado):" >&2
+    # Los mensajes de pg_restore dicen el objeto que falló, no el contenido de las filas.
+    head -n 15 "$TMP/error_restore" >&2 || true
+    head -n 5 "$TMP/error_age" >&2 || true
+    if [ "$codigo_restore" -ne 0 ]; then
+      fallo "la restauración falló; la base $base quedó sin cambios (una sola transacción)" 5
+    fi
+    # age verifica el final del archivo DESPUÉS de entregar los datos: un archivo truncado justo en un
+    # límite de bloque puede dejar a pg_restore con un volcado completo y confirmado.
+    fallo "age no pudo verificar el archivo completo: la base $base NO es confiable; descártala y vuelve a bajar el respaldo" 5
+  fi
+}
+if [ "$sin_datos" = 1 ]; then
+  pasada --schema-only
+  pasada --data-only --table=alembic_version
+else
+  pasada
+fi
+FIN="$(date +%s)"
+
+# --- 6. Qué trae la base. ------------------------------------------------------------------------
+consulta() {
+  psql --no-psqlrc --no-password -X -At -v ON_ERROR_STOP=1 -d "$base" -c "$1"
+}
+version="$(consulta "SELECT version_num FROM alembic_version" 2>/dev/null || true)"
+echo "restaurar: listo en $((FIN - INICIO)) s · archivo cifrado de $TAMANO bytes · base $base"
+if [ -z "$version" ]; then
+  echo "restaurar: la base no trae alembic_version (¿no es una base de Carta?)" >&2
+  exit 5
+fi
+echo "alembic: $version"
+raiz="$(cd "$(dirname "$0")/.." && pwd)"
+if [ -d "$raiz/migrations/versions" ]; then
+  if grep -qs "^revision.*= \"$version\"" "$raiz"/migrations/versions/*.py; then
+    # La cabeza es la revisión que ninguna otra nombra como down_revision.
+    cabeza=""
+    for f in "$raiz"/migrations/versions/*.py; do
+      r="$(sed -n 's/^revision[^=]*= "\(.*\)"/\1/p' "$f" | head -n 1)"
+      [ -n "$r" ] || continue
+      if ! grep -qs "^down_revision.*= \"$r\"" "$raiz"/migrations/versions/*.py; then cabeza="$r"; fi
+    done
+    if [ "$version" = "$cabeza" ]; then
+      echo "alembic: esta copia del repositorio la conoce y es su cabeza"
+    else
+      echo "alembic: esta copia del repositorio la conoce; la cabeza es $cabeza (alembic upgrade head la sube)"
+    fi
+  else
+    echo "alembic: AVISO: esta copia del repositorio NO conoce la revisión $version; usa una rama de master más nueva" >&2
+  fi
+fi
+echo "filas por tabla (sólo conteos, sin datos):"
+consulta "SELECT format('  %s.%s', table_schema, table_name) || ' ' || (xpath('/row/c/text()', query_to_xml(format('SELECT count(*) AS c FROM %I.%I', table_schema, table_name), false, true, '')))[1]::text FROM information_schema.tables WHERE table_type = 'BASE TABLE' AND table_schema NOT IN ('pg_catalog','information_schema') ORDER BY table_schema, table_name"
+echo "restaurar: ahora corre las pruebas SOBRE ESTA BASE: TEST_DATABASE_URL=<url de $base> uv run pytest tests/integration -q (ENTORNO=desarrollo)"

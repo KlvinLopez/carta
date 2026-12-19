@@ -53,11 +53,11 @@ flowchart LR
 
 | Qué | Cómo | Cuándo |
 |---|---|---|
-| Base de datos | Contenedor `respaldo` con `pg_dump -Fc` de cada base → R2 privado (`respaldos/<entorno>/<fecha>.dump`), cifrado con `age` | Diario a las 04:00; ciclo de vida de 30 días en R2 |
+| Base de datos | Contenedor `respaldo` con `pg_dump -Fc` de cada base → R2 privado (`respaldos/<entorno>/<fecha>.dump.age`), cifrado con `age` | Diario a las 04:00; ciclo de vida de 30 días en R2 |
 | Archivos WAL (opcional, Etapa 1.5) | `wal-g` a R2 para recuperación a un punto en el tiempo | Cuando haya > 10 restaurantes |
 | Fotos y PDFs | Ya están en R2 (durable por diseño); *versioning* del bucket activado | — |
 | Configuración | `deploy/` en git; `.env` copiado a un gestor de contraseñas | Al cambiar |
-| **Prueba de restauración** | `scripts/restaurar.sh <fecha>` levanta una base temporal, restaura y corre `pytest tests/integration -q` contra ella | **Mensual**, con registro en `docs/plan/perf/restauraciones.md` |
+| **Prueba de restauración** | `scripts/restaurar.sh <fecha>` baja el respaldo, lo descifra por tubería y lo restaura en una base temporal vacía, y dice la revisión de Alembic y las filas por tabla (así se comprueba que **los datos** volvieron); una segunda restauración con `--sin-datos` (esquema y `alembic_version`) es la base donde corre `pytest tests/integration -q` (las pruebas suponen una base vacía: sobre la copia con datos fallan 37 de 2,895; así se comprueba que **el esquema** del respaldo es el que espera el código). Pasos: `deploy/README.md` §7 | **Mensual**, con registro en `docs/plan/perf/restauraciones.md` |
 
 Objetivos: RPO ≤ 24 h (≤ 5 min con WAL), RTO ≤ 2 h (crear VM con `cloud-init` + restaurar).
 

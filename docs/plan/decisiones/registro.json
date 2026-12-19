@@ -1,8 +1,8 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-19",
-  "actualizado_texto": "19 de diciembre de 2026, A16 hecha (T-4.27)",
-  "edicion": "2026-12-19-4",
+  "actualizado_texto": "19 de diciembre de 2026, integración de T-4.3 y tus pasos de la primera restauración real",
+  "edicion": "2026-12-19-6",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
     "comensal": {"nombre": "Comensal", "color": "#8A5A00"},
@@ -1088,6 +1088,33 @@
         "H3: confirma si quieres activar Sentry; hoy no está encendido. H4: la maestra busca en los términos vigentes de la API de Anthropic si guarda el PDF y cuánto tiempo, y te enseña la fuente.",
         "Escribe las respuestas de H1 a H3 en el chat de la sesión maestra: ella las pone en el inventario y en el aviso.",
         "Busca un abogado de datos personales en México. Cuando lo tengas, dile a la maestra: te prepara el paquete con los cinco borradores y docs/legal/preguntas-para-el-abogado.md."
+      ]
+    },
+    {
+      "id": "P8",
+      "titulo": "Las cuentas de T-4.2: errores, caídas y el correo de las comandas sin atender",
+      "cuando": "Antes de lanzar T-4.2, que espera a que T-4.26 libere sus carriles",
+      "por_que": "T-4.2 (observabilidad, 04 §8) necesita tres servicios gratuitos que se abren con tu cuenta: Sentry para los errores de la API y de la PWA, UptimeRobot para enterarte en tu teléfono si la API se cae, y Resend para el correo de las comandas sin atender más de 10 minutos (G1), que 02 §3 ya eligió. La hija escribe el código; las cuentas y sus llaves son tuyas.",
+      "pasos": [
+        "Contesta primero H3 de P7: si se enciende Sentry (hoy está apagado). Si dices que no, T-4.2 va sin Sentry y te saltas el paso 2.",
+        "Sentry: crea una organización con dos proyectos, uno de Python para la API y otro de navegador para la PWA. En los ajustes de privacidad de cada proyecto, activa la opción que impide guardar direcciones IP (la hija te dirá cómo se llama ese día en el panel). El DSN de cada proyecto no es secreto: se lo pasas a la hija por el chat y ella dice en qué variable de Railway va.",
+        "UptimeRobot: un monitor HTTP sobre https://staging.carta.cooking/health y otro sobre /health de producción, con el aviso a la app de tu teléfono y el intervalo más corto que deje el plan gratis. Anota ese intervalo en el chat: si pasa de 3 minutos, el criterio de T-4.2 («el aviso en ≤ 3 min») no se cumple con el plan gratis y lo decidimos con una tarjeta.",
+        "Resend: crea la cuenta, agrega el dominio carta.cooking y pon en Cloudflare (DNS) los registros que te pida para verificarlo. Crea una llave de API sólo para enviar y guárdala tú en Railway como variable sellada del servicio api de staging, con el nombre que diga la hija. Nunca la pegues en el chat ni en el repositorio.",
+        "Avísale a la maestra en el chat cuando estén: lanza T-4.2 en cuanto T-4.26 entre a master."
+      ]
+    },
+    {
+      "id": "P9",
+      "titulo": "La primera restauración real de un respaldo",
+      "cuando": "Una vez al mes; la primera, antes del primer restaurante real",
+      "por_que": "Un respaldo que nadie ha restaurado no es un respaldo. T-4.3 probó el guion en la sesión con una llave desechable y una base local; que el respaldo de Railway se abre con tu llave sólo lo puede probar tu laptop, porque la sesión no tiene tu llave privada de age ni las credenciales de R2, y no debe tenerlas. Mientras no la hagas, la casilla «Una restauración de respaldo hecha y registrada» de 05 §6 sigue vacía.",
+      "pasos": [
+        "Sigue deploy/README.md §7 en tu laptop. «Una sola vez»: Docker Desktop con WSL 2, un clon aparte con core.autocrlf=false (con los finales de línea de Windows el guion se niega), un token de R2 de sólo lectura y tu llave de age, los dos fuera del repositorio. Cada comando trae su variante de PowerShell.",
+        "Restaura el último respaldo de staging dos veces, como dice la guía: la completa (apunta el tiempo, la revisión de Alembic y los conteos por tabla; las filas no se copian a ningún documento) y la de sólo esquema, con las pruebas de integración dentro de su contenedor.",
+        "Anota la fila en docs/plan/perf/restauraciones.md §3, o dime los números y la anoto yo, y marca la casilla de 05 §6.",
+        "En Cloudflare → R2 → carta-privado-produccion → respaldos/produccion/: comprueba que esté el archivo .dump.age de hoy.",
+        "En Cloudflare → R2 → cada bucket carta-privado-* → Settings → Object lifecycle rules: dime si hay una regla que borre a los 30 días. Sin ella, la poda depende de que el servicio de respaldo corra cada día.",
+        "Si un paso falla, pega en el chat el mensaje del guion: nunca imprime la llave ni el token, y tú tampoco los pegues."
       ]
     }
   ]
