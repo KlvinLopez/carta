@@ -1,10 +1,12 @@
-"""T-4.23 · Lo que hace la mesa y el personal (Spec 004, US-42; AC-42.4, AC-42.10, AC-42.15 a
-AC-42.22), con La Ceiba real por HTTP (fixture `ceiba` de `tests/op_mesa_pruebas.py`).
+"""T-4.23 y T-4.27 · Lo que hace la mesa y el personal (Spec 004, US-42; AC-42.4, AC-42.10,
+AC-42.15 a AC-42.22 y AC-42.27), con La Ceiba real por HTTP (fixture `ceiba` de
+`tests/op_mesa_pruebas.py`).
 
 - «Dar entrada» desde `/op` y desde los pedidos del dueño, con la sesión que se ve y «cerrar
   primero» (AC-42.4, AC-42.10, AC-42.18);
 - «No había nadie» marca la mesa y sólo el dueño la regresa (AC-42.20);
-- «Entró <alias>», «No lo conozco» y sacar entre dos (AC-42.15 a AC-42.17);
+- «Entró <alias>», «No lo conozco» y sacar entre dos (AC-42.15 a AC-42.17), sólo sobre quien
+  entró después (AC-42.27: la escena de la tarjeta A16);
 - los teléfonos en la tarjeta de la comanda, «Confirma en la mesa» y el tope de piezas (AC-42.19,
   AC-42.21, AC-42.22).
 
@@ -13,7 +15,7 @@ Las carreras con dos conexiones reales están en `test_entrada_personal_carreras
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID
 
@@ -503,25 +505,31 @@ async def test_no_lo_conozco_avisa_al_personal_y_pregunta_a_los_demas(ceiba: Cei
 
 @pytest.mark.ac("AC-42.16")
 async def test_la_duda_no_le_llega_a_quien_es_objeto_de_ella(ceiba: Ceiba) -> None:
-    """B1 de la ronda 1: la pregunta es «a los demás». «Comensal 3» no recibe la duda ni el id de
-    quien la dijo en `GET /p/sesion`; Beto y Ana sí. Y si Beto duda de Ana, Ana no ve esa, pero
-    sigue viendo la suya sobre «Comensal 3»."""
+    """B1 de la ronda 1 de T-4.23: la pregunta es «a los demás». Con la cadena Ana → Beto y
+    Beto → «Comensal 3» (cada uno duda de quien entró después que él, AC-42.27): «Comensal 3» no
+    recibe la de Beto ni el id de quien la dijo en `GET /p/sesion`, y Ana y Beto sí. Y cuando Ana
+    duda de Beto, Beto no ve esa, pero sigue viendo la suya sobre «Comensal 3» (B2 de la ronda 1
+    de T-4.27); «Comensal 3» ve la de Ana sobre Beto."""
     ana, beto, tercero = await ceiba.comensales(3)
-    assert _resultado(await _no_lo_conozco(ceiba, ana, tercero)) == "avisado"
+    assert _resultado(await _no_lo_conozco(ceiba, beto, tercero)) == "avisado"
     servicio_sesion.cache_estados.vaciar()
     assert (await estado(ceiba.cliente, tercero)).json()["dudas"] == []
     del_tercero = (await estado(ceiba.cliente, tercero)).text
-    assert ceiba.miembro(ana) in del_tercero  # Ana sale en `miembros`...
+    assert ceiba.miembro(beto) in del_tercero  # Beto sale en `miembros`...
     assert '"por_miembro_id"' not in del_tercero  # ...pero nada dice que dudó de él
     for quien in (ana, beto):
         [duda] = (await estado(ceiba.cliente, quien)).json()["dudas"]
         assert duda["sobre_miembro_id"] == ceiba.miembro(tercero)
-    assert _resultado(await _no_lo_conozco(ceiba, beto, ana)) == "avisado"
+    assert _resultado(await _no_lo_conozco(ceiba, ana, beto)) == "avisado"
     servicio_sesion.cache_estados.vaciar()
-    vistas_de_ana = (await estado(ceiba.cliente, ana)).json()["dudas"]
-    assert [d["sobre_miembro_id"] for d in vistas_de_ana] == [ceiba.miembro(tercero)]
+    vistas_de_beto = (await estado(ceiba.cliente, beto)).json()["dudas"]
+    assert [(d["sobre_miembro_id"], d["por_miembro_id"]) for d in vistas_de_beto] == [
+        (ceiba.miembro(tercero), ceiba.miembro(beto))
+    ]
     vistas_de_tercero = (await estado(ceiba.cliente, tercero)).json()["dudas"]
-    assert [d["sobre_miembro_id"] for d in vistas_de_tercero] == [ceiba.miembro(ana)]
+    assert [(d["sobre_miembro_id"], d["por_miembro_id"]) for d in vistas_de_tercero] == [
+        (ceiba.miembro(beto), ceiba.miembro(ana))
+    ]
 
 
 async def _sin_la_duda_de_ana(c: Ceiba, beto: str) -> None:
@@ -705,6 +713,151 @@ async def test_todo_bien_resuelve_las_dudas_y_cada_quien_avisa_una_vez(ceiba: Ce
     assert (await _mesa_del_piso(ceiba))["dudas"] == 0
     assert _resultado(await _no_lo_conozco(ceiba, beto, tercero)) == "avisado"
     assert _resultado(await _no_lo_conozco(ceiba, ana, tercero)) == "retirado"
+
+
+# ---------------------------------------------------------------------------
+# AC-42.27 · sólo se duda de quien entró después (A16)
+# ---------------------------------------------------------------------------
+
+
+def _token(respuesta: Response) -> str:
+    assert respuesta.status_code == 200, respuesta.text
+    return token_de(respuesta)
+
+
+async def _escena_a16(c: Ceiba, sesion_id: str | None = None) -> tuple[str, str, str]:
+    """La escena de la tarjeta A16, por las rutas reales: Ana entra con la llave que le da
+    Marisol (`sesion_id`, la que ve Marisol: nula con la mesa libre); Beto se cuela después con
+    las mismas cifras y mete su segundo teléfono con «Agregar a alguien» (su propia llave)."""
+    dada = await _dar_entrada(c, sesion_id)
+    assert dada.status_code == 201, dada.text
+    llave = dada.json()
+    ana = _token(await _unirse(c, cifras=llave["cifras"]))
+    beto = _token(await _unirse(c, cifras=llave["cifras"]))
+    agregar_a_alguien = await c.cliente.post(f"{P}/mesa/agregar", headers=con_token(beto))
+    assert agregar_a_alguien.status_code == 201, agregar_a_alguien.text
+    beto_2 = _token(await _unirse(c, llave=_secreto(agregar_a_alguien.json())))
+    return ana, beto, beto_2
+
+
+async def _dudas_guardadas(c: Ceiba) -> list[tuple[str, str]]:
+    filas = (
+        await c.sesion.execute(
+            select(DudaMesa.por_miembro_id, DudaMesa.sobre_miembro_id).execution_options(
+                populate_existing=True
+            )
+        )
+    ).all()
+    return sorted((str(por), str(sobre)) for por, sobre in filas)
+
+
+def _entro_antes(respuesta: Response) -> None:
+    assert codigo(respuesta) == (409, "ENTRO_ANTES_QUE_TU"), respuesta.text
+    assert respuesta.headers["cache-control"] == "no-store"  # toda envoltura de error
+
+
+@pytest.mark.ac("AC-42.27")
+async def test_ninguno_de_los_telefonos_de_beto_duda_de_ana_y_ana_si_de_beto(
+    ceiba: Ceiba,
+) -> None:
+    """La tarjeta A16: desde cualquiera de sus dos teléfonos, Beto no puede decir «No lo conozco»
+    de Ana, que llegó antes: 409 `ENTRO_ANTES_QUE_TU` y nada se guarda; Marisol no recibe aviso
+    (ni el piso ni su versión cambian), la mesa de Ana sigue igual y Ana sigue en la mesa. Ana sí
+    puede decirlo de Beto."""
+    ana, beto, beto_2 = await _escena_a16(ceiba)
+    _, etag_piso = await _piso(ceiba)
+    etag_ana = await ceiba.etag_comensal(ana)
+    for telefono in (beto, beto_2):
+        _entro_antes(await _no_lo_conozco(ceiba, telefono, ana))
+    assert await _dudas_guardadas(ceiba) == []
+    assert (await _piso(ceiba))[1] == etag_piso
+    assert (await _mesa_del_piso(ceiba))["dudas"] == 0
+    assert await ceiba.etag_comensal(ana) == etag_ana
+    assert (await _miembro(ceiba, ana)).estado == "activo"
+    assert _resultado(await _no_lo_conozco(ceiba, ana, beto)) == "avisado"
+    assert await _dudas_guardadas(ceiba) == [(ceiba.miembro(ana), ceiba.miembro(beto))]
+    assert (await _mesa_del_piso(ceiba))["dudas"] == 1
+
+
+@pytest.mark.ac("AC-42.27")
+async def test_los_telefonos_de_beto_tampoco_confirman_la_duda_sobre_ana(ceiba: Ceiba) -> None:
+    """El segundo voto tampoco: Zoe, que llegó antes que Ana, duda de ella; ninguno de los
+    teléfonos de Beto puede confirmarlo (409, nada se guarda) y Ana sigue en la mesa con una sola
+    duda en el detalle de Marisol."""
+    zoe = await ceiba.comensal()
+    ana, beto, beto_2 = await _escena_a16(ceiba, ceiba.sesion_id(zoe))
+    assert _resultado(await _no_lo_conozco(ceiba, zoe, ana)) == "avisado"
+    _, etag_piso = await _piso(ceiba)
+    for telefono in (beto, beto_2):
+        _entro_antes(await _no_lo_conozco(ceiba, telefono, ana))
+    assert (await _miembro(ceiba, ana)).estado == "activo"
+    assert await _dudas_guardadas(ceiba) == [(ceiba.miembro(zoe), ceiba.miembro(ana))]
+    assert (await _piso(ceiba))[1] == etag_piso
+    detalle = await ceiba.detalle()
+    assert {m["id"]: m["no_lo_conocen"] for m in detalle["miembros"]}[ceiba.miembro(ana)] == 1
+
+
+@pytest.mark.ac("AC-42.27")
+async def test_quienes_entraron_a_la_vez_no_dudan_uno_del_otro(ceiba: Ceiba) -> None:
+    """Lectura de la maestra: «a la vez» (el mismo `unido_en`) tampoco vale; para eso queda el
+    mesero. Ni Ana de Beto ni Beto de Ana, y nada se guarda."""
+    ana, beto = await ceiba.comensales(2)
+    llegada = (await _miembro(ceiba, ana)).unido_en
+    await ceiba.sesion.execute(
+        text("UPDATE miembro_sesion SET unido_en = :t WHERE id = :m"),
+        {"t": llegada, "m": UUID(ceiba.miembro(beto))},
+    )
+    await ceiba.sesion.commit()
+    servicio_sesion.cache_estados.vaciar()
+    _entro_antes(await _no_lo_conozco(ceiba, ana, beto))
+    _entro_antes(await _no_lo_conozco(ceiba, beto, ana))
+    assert await _dudas_guardadas(ceiba) == []
+
+
+@pytest.mark.ac("AC-42.27")
+async def test_la_duda_de_quien_entro_despues_no_cuenta_como_primer_voto(ceiba: Ceiba) -> None:
+    """Una duda guardada antes de T-4.27 por quien entró después de la persona (la de Beto sobre
+    Ana) ya no es una duda de la mesa (B1 de la ronda 1, una sola definición:
+    `sesion.dudas_pendientes`): no avisa al personal (piso y detalle), no le pregunta a nadie ni
+    le dice «Avisaste…» a Beto, y no completa el par: Zoe, que sí llegó antes, sólo avisa, y Ana
+    sigue en la mesa."""
+    zoe, ana, beto = await ceiba.comensales(3)
+    ceiba.sesion.add(
+        DudaMesa(
+            sesion_id=UUID(ceiba.sesion_id(ana)),
+            sobre_miembro_id=UUID(ceiba.miembro(ana)),
+            por_miembro_id=UUID(ceiba.miembro(beto)),
+        )
+    )
+    await ceiba.sesion.commit()
+    servicio_sesion.cache_estados.vaciar()
+    assert (await _mesa_del_piso(ceiba))["dudas"] == 0
+    assert all(m["no_lo_conocen"] == 0 for m in (await ceiba.detalle())["miembros"])
+    for quien in (zoe, beto):
+        assert (await estado(ceiba.cliente, quien)).json()["dudas"] == []
+    assert _resultado(await _no_lo_conozco(ceiba, zoe, ana)) == "avisado"
+    assert (await _miembro(ceiba, ana)).estado == "activo"
+    assert (await _mesa_del_piso(ceiba))["dudas"] == 1
+
+
+@pytest.mark.ac("AC-42.27")
+async def test_quien_entra_con_el_reloj_atrasado_queda_despues_de_quien_ya_estaba(
+    ceiba: Ceiba,
+) -> None:
+    """A1 de la ronda 1: `unido_en` se fija con la sesión bloqueada y nunca queda antes del más
+    alto de la mesa (otro worker con el reloj atrasado): si el reloj no pasa del de Ana, Beto
+    queda 1 µs después. Así Ana puede dudar de Beto y Beto no de Ana."""
+    ana = await ceiba.comensal()
+    adelantada = servicio_sesion.hora_actual() + timedelta(hours=1)
+    await ceiba.sesion.execute(
+        text("UPDATE miembro_sesion SET unido_en = :t WHERE id = :m"),
+        {"t": adelantada, "m": UUID(ceiba.miembro(ana))},
+    )
+    await ceiba.sesion.commit()
+    beto = await ceiba.comensal()
+    assert (await _miembro(ceiba, beto)).unido_en == adelantada + timedelta(microseconds=1)
+    _entro_antes(await _no_lo_conozco(ceiba, beto, ana))
+    assert _resultado(await _no_lo_conozco(ceiba, ana, beto)) == "avisado"
 
 
 # ---------------------------------------------------------------------------

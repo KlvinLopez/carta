@@ -11,7 +11,9 @@ B3 de la ronda 1: «Dar entrada» con la mesa vista libre toma la mesa `FOR UPDA
 abre por la ventana y con una llave, en los dos órdenes.
 
 También: dos comensales que confirman a la vez el mismo «No lo conozco» sacan a la persona una
-sola vez (la sesión `FOR UPDATE` los ordena).
+sola vez (la sesión `FOR UPDATE` los ordena), y el orden de `unido_en`, con el que se decide de
+quién se puede dudar (AC-42.27), es el orden en que cada quien entró a la mesa, no el orden en que
+empezó su petición (A1 de la ronda 1 de T-4.27).
 """
 
 from __future__ import annotations
@@ -37,7 +39,7 @@ from tests.integration.test_llave_mesa_carreras import (
     _marisol,
     _pid,
 )
-from tests.llave_pruebas import llaves_confirmadas
+from tests.llave_pruebas import llave_nueva, llaves_confirmadas
 
 
 @pytest.fixture
@@ -246,6 +248,56 @@ async def test_dos_que_confirman_a_la_vez_lo_sacan_una_sola_vez(
             {"s": carla.sesion_id},
         )
     assert (estado, retiradas) == ("retirado", 1)
+
+
+@pytest.mark.ac("AC-42.27")
+async def test_unido_en_es_el_orden_en_que_cada_quien_entro_a_la_mesa(
+    mesa_real: MesaReal, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A1 de la ronda 1 de T-4.27: Beto empieza a unirse antes que Carla, pero se detiene entre el
+    principio de su petición y el candado de la sesión (en `entrada._ajustes`); Carla entra y
+    confirma mientras tanto. Beto entró **después**: su `unido_en` es mayor que el de Carla, así
+    que Carla puede dudar de él y él no de ella. Con la hora tomada al empezar la petición, Beto
+    quedaba «antes» y podía dudar de quien ya estaba."""
+    await mesa_real.comensal()  # Ana abre la mesa
+    llave = await llave_nueva(mesa_real.fabrica, mesa_real.mesa)
+    codigo_mesa = mesa_real.mesa.codigo_publico
+    original = entrada._ajustes
+    dentro, seguir = asyncio.Event(), asyncio.Event()
+    llamadas = 0
+
+    async def lento(*a: Any, **k: Any) -> Any:
+        nonlocal llamadas
+        llamadas += 1
+        if llamadas == 1:  # la de Beto
+            dentro.set()
+            await seguir.wait()
+        return await original(*a, **k)
+
+    monkeypatch.setattr(entrada, "_ajustes", lento)
+    async with mesa_real.fabrica() as a, mesa_real.fabrica() as b:
+        de_beto = asyncio.create_task(entrada.entrar(a, codigo_mesa, llave=llave))
+        await asyncio.wait_for(dentro.wait(), 5)
+        carla = await asyncio.wait_for(entrada.entrar(b, codigo_mesa, llave=llave), 20)
+        seguir.set()
+        beto = await asyncio.wait_for(de_beto, 20)
+    async with mesa_real.fabrica() as s:
+        llegadas = dict(
+            (
+                await s.execute(
+                    select(MiembroSesion.id, MiembroSesion.unido_en).where(
+                        MiembroSesion.id.in_([beto.miembro.id, carla.miembro.id])
+                    )
+                )
+            ).all()
+        )
+    assert llegadas[beto.miembro.id] > llegadas[carla.miembro.id]
+    async with mesa_real.fabrica() as s:
+        with pytest.raises(Exception) as error:
+            await dudas.no_lo_conozco(s, beto.invitado, carla.miembro.id)
+    assert _codigo(error.value) == "ENTRO_ANTES_QUE_TU"
+    async with mesa_real.fabrica() as s:
+        assert await dudas.no_lo_conozco(s, carla.invitado, beto.miembro.id) == "avisado"
 
 
 # ---------------------------------------------------------------------------

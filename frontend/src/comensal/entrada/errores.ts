@@ -34,6 +34,8 @@ export type ClaseError =
   | 'tope_de_piezas'
   /** «No lo conozco» sobre uno mismo (409 `SOBRE_TI_MISMO`, AC-42.16): el teléfono no ofrece el botón; si llega, es un fallo suave. */
   | 'sobre_ti_mismo'
+  /** «No lo conozco» sobre quien entró a la mesa antes o a la vez (409 `ENTRO_ANTES_QUE_TU`, AC-42.27): el teléfono no lo ofrece; si llega, es un fallo suave. */
+  | 'entro_antes_que_tu'
   /** `/m/mesa` sin un pase que sirva (A5): el teléfono ya no es comensal; escanear el QR de la mesa lo lleva al menú. */
   | 'sin_pase'
   | 'credencial'
@@ -59,6 +61,7 @@ export function claseDeError(error: unknown): ClaseError {
   if (error.estado === 409 && error.codigo === 'ENTRADA_CERRADA') return 'entrada_cerrada';
   if (error.estado === 409 && error.codigo === 'TOPE_DE_PIEZAS') return 'tope_de_piezas';
   if (error.estado === 409 && error.codigo === 'SOBRE_TI_MISMO') return 'sobre_ti_mismo';
+  if (error.estado === 409 && error.codigo === 'ENTRO_ANTES_QUE_TU') return 'entro_antes_que_tu';
   if (error.estado === 403 && error.codigo === 'RESTAURANTE_CERRADO') return 'restaurante_cerrado';
   if (error.estado === 403 && error.codigo === 'FUERA_DE_LA_MESA') return 'fuera_de_la_mesa';
   // Escritura desde otro sitio u origen (T-4.1): el teléfono, que llama a su propio origen, no la

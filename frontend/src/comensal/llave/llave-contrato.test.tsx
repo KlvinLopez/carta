@@ -22,12 +22,13 @@ describe('los códigos de error de la llave tienen su clase (T-4.22, T-4.23)', (
     ['MESA_CERRANDO_CUENTA', 'mesa_cerrando'],
     ['TOPE_DE_PIEZAS', 'tope_de_piezas'],
     ['SOBRE_TI_MISMO', 'sobre_ti_mismo'],
+    ['ENTRO_ANTES_QUE_TU', 'entro_antes_que_tu'],
   ] as const)('409 %s es «%s»', (codigo, clase) => {
     expect(claseDeError(error(409, codigo))).toBe(clase);
   });
 
   // @ac AC-42.9
-  it.each(['llave_necesaria', 'codigo_incorrecto', 'llave_vencida', 'entrada_cerrada', 'mesa_cerrando', 'tope_de_piezas', 'sobre_ti_mismo', 'sin_pase'] as ClaseError[])(
+  it.each(['llave_necesaria', 'codigo_incorrecto', 'llave_vencida', 'entrada_cerrada', 'mesa_cerrando', 'tope_de_piezas', 'sobre_ti_mismo', 'entro_antes_que_tu', 'sin_pase'] as ClaseError[])(
     'la pantalla de «%s» tiene su propia copia: nunca «Algo salió mal»',
     (clase) => {
       const { unmount } = render(<PantallaError clase={clase} onReintentar={() => undefined} />);

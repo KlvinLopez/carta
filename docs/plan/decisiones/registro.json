@@ -1,8 +1,8 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-19",
-  "actualizado_texto": "19 de diciembre de 2026, A16 contestada",
-  "edicion": "2026-12-19-3",
+  "actualizado_texto": "19 de diciembre de 2026, A16 hecha (T-4.27)",
+  "edicion": "2026-12-19-4",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
     "comensal": {"nombre": "Comensal", "color": "#8A5A00"},
@@ -180,7 +180,7 @@
   ],
   "tarjetas": [
     {
-      "id": "A16", "seccion": "por_hacer", "grupo": "seguridad",
+      "id": "A16", "seccion": "hecho", "grupo": "seguridad",
       "titulo": "Sacar entre dos: ¿puede un intruso con un segundo teléfono propio sacar a quien llegó antes?",
       "corto": "Sacar entre dos",
       "cuando": "Antes del piloto",
@@ -210,7 +210,9 @@
       "fuente": "docs/specs/004-la-llave-de-la-mesa/spec.md (AC-42.15 a AC-42.17, AC-42.27 y la tabla de abuso de §6); docs/plan/04_Fases_y_Tareas.md §8 (T-4.27) y §11 (filas de T-4.23 y de A16, 19 de diciembre de 2026)",
       "tu_respuesta": "Sólo se puede dudar de quien entró después de ti, y el servidor lo exige.",
       "decision": "(1) Un comensal sólo puede decir «No lo conozco» de quien entró a la mesa después que él; de quien llegó antes o a la vez, no. (2) Vale para los dos votos: el primero, que avisa al mesero y pregunta a la mesa, y el segundo, que saca a la persona si no responde por nada de una comanda. (3) Lo exige el servidor, no sólo el teléfono, y la pregunta «¿Lo sacamos?» deja de salirle a quien llegó después de esa persona. Así un intruso y su segundo teléfono, que llegaron después, no sacan a quien ya estaba. Al intruso que llegó primero lo quita el mesero (AC-31.1).",
-      "quien": "Ya está en la Spec 004 (AC-42.27, su escenario y la tabla de abuso de §6) y en 01 §6. La construye T-4.27 (04 §8), una hija en Opus para el servidor y el teléfono. No corre a la vez que T-4.26, que toca los mismos carriles."
+      "quien": "Lo construyó T-4.27 (04 §8), una hija en Opus para el servidor y el teléfono. En su revisión, la hora de entrada a la mesa pasó a fijarse con la mesa ya bloqueada, para que «quién entró antes» sea el orden real de llegada.",
+      "pr": "https://github.com/KlvinLopez/carta/pull/147",
+      "fecha": "2026-12-19"
     },
     {
       "id": "A14", "seccion": "por_hacer",
