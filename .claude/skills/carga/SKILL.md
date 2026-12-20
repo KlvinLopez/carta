@@ -45,6 +45,7 @@ Escenarios (`--escenario`): `sabado` (restaurantes en pico con el ciclo completo
 3. **No cambies `app/` mientras corre una cola con `--redesplegar-en`:** el `SIGHUP` arranca workers nuevos con el código que haya en el disco y la corrida mezcla versiones. Prepara el cambio y aplícalo al terminar la cola.
 4. **Una corrida repetida con la misma etiqueta:** al juntar los datos, la anterior pasa a `previo-<etiqueta>` con su `motivo`; el informe la lista aparte («Corridas que no cuentan»).
 5. **El «cambio visible»** cuenta con el criterio de T-3.20: una lectura (200 o 304) que empezó después de que terminó la escritura, o un aviso con el ETag propio al menos 1 s después. Una lectura que salió antes de la escritura no cuenta: sin eso aparecen colas de 10 s que no existen.
+6. **Una cola que se añade después a los mismos datos** (como la serie de 40 mesas de B19) lleva su línea `{"tipo":"cola", "decision", "commit", "desde"}` escrita con `git rev-parse` y la hora del arranque de su API, y su propio `registro.py`: el informe toma el primer `registro` para los ajustes y lista uno por cola. Las corridas de 40 mesas se etiquetan `mixto-<N>x40` y el generador saca el umbral de ellas; un barrido se corta en la primera que no cumple (`pasa.mjs`, de menos a más).
 
 Comprobación: `node pruebas/carga/informe.mjs --datos <datos.jsonl> > /dev/null && echo ok` sale con 0 y el informe no tiene «sin corrida» en las filas que corriste.
 
