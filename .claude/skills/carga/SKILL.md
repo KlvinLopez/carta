@@ -32,10 +32,11 @@ taskset -c 2 node pruebas/carga/carga.mjs --escenario sabado --manifiesto $SCRAT
 uv run python -m pruebas.carga.explicar --manifiesto $SCRATCH/manifiesto.json --salida $SCRATCH/explicar.jsonl   # EXPLAIN ANALYZE, ≤ 20 ms (los logs de la app van a stdout)
 uv run python -m pruebas.carga.avalancha > $SCRATCH/avalancha.jsonl && cat $SCRATCH/explicar.jsonl $SCRATCH/avalancha.jsonl >> datos.jsonl
 python3 -I pruebas/carga/registro.py <log de la API> datos.jsonl <hora del arranque de la API> >> datos.jsonl   # caídas de la escucha, 503, 5xx
+uv run python -m pruebas.carga.constantes >> datos.jsonl   # las constantes del código que cita el informe: sin esta línea no genera
 node pruebas/carga/informe.mjs --datos datos.jsonl > docs/plan/perf/<fecha>.md                 # ninguna cifra a mano
 ```
 
-Escenarios (`--escenario`): `sabado` (restaurantes en pico con el ciclo completo de la mesa: mixto, personal, umbral B11), `rafaga`, `lineas` (con `--redesplegar-en T`: un `SIGHUP` al maestro de uvicorn reemplaza los workers uno a uno, como un despliegue; con `--matar-escucha-en T`: la pérdida de la escucha, necesita `PGURL`), `degradado`, `confirmaciones`, `abuso`, `costo` (ms de CPU por ruta) y `candado` (una transacción colgada sobre la mesa). Cada corrida imprime una línea JSON.
+Escenarios (`--escenario`): `sabado` (restaurantes en pico con el ciclo completo de la mesa: mixto, personal, umbral B11), `rafaga`, `lineas` (con `--redesplegar-en T`: un `SIGHUP` al maestro de uvicorn reemplaza los workers uno a uno, como un despliegue; con `--matar-escucha-en T`: la pérdida de la escucha, necesita `PGURL`, y el guion se niega con 2 si no es una base local con `carga` en el nombre), `degradado`, `confirmaciones`, `abuso`, `costo` (ms de CPU por ruta) y `candado` (una transacción colgada sobre la mesa). Cada corrida imprime una línea JSON.
 
 **Colas de medición en local** (lo que costó corridas en T-4.4):
 
@@ -47,7 +48,7 @@ Escenarios (`--escenario`): `sabado` (restaurantes en pico con el ciclo completo
 
 Comprobación: `node pruebas/carga/informe.mjs --datos <datos.jsonl> > /dev/null && echo ok` sale con 0 y el informe no tiene «sin corrida» en las filas que corriste.
 
-**Staging** (`--base https://staging.carta.cooking`): no antes del lunes 21 de diciembre de 2026 y **cada corrida la avisa la maestra a Calvin**. La siembra de staging la hace Calvin (`ENTORNO=staging … --confirmo-staging`); para medir capacidad hace falta generar desde varias IP (lo decide Calvin): los topes por IP de la app son constantes del código y la regla de Cloudflare corta a 300 peticiones por 10 s (paso 2 de «Lo que falta en staging» del informe). Sin `/proc` de Railway: la CPU sale del panel **Metrics**.
+**Staging** (`--base https://staging.carta.cooking`): no antes del lunes 21 de diciembre de 2026 y **cada corrida la avisa la maestra a Calvin**. La siembra de staging la hace Calvin (`ENTORNO=staging … --confirmo-staging --base-esperada <nombre>`: el guion se niega si `current_database()` no es ése, y sólo toca restaurantes `carga-NNN` cuyo propietario es el sintético de la siembra); para medir capacidad hace falta generar desde varias IP (lo decide Calvin): los topes por IP de la app son constantes del código y la regla de Cloudflare corta a 300 peticiones por 10 s (paso 2 de «Lo que falta en staging» del informe). Sin `/proc` de Railway: la CPU sale del panel **Metrics**.
 
 ## Cuándo repetirla
 

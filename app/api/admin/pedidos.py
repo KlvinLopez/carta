@@ -183,8 +183,9 @@ async def mesas_vivo(
     la versión que anuncia `GET /admin/eventos`; con `If-None-Match`, 304."""
     rid = dueno.restaurante.id
     try:
-        foto = await comanda.foto_del_piso(sesion, rid)
-        etag = comanda.version_del_dueno(foto, rid, dueno.usuario_id)
+        foto, etag = await comanda.decidir_con_el_piso(
+            sesion, rid, lambda f: comanda.version_del_dueno(f, rid, dueno.usuario_id)
+        )
     except avisos.SinAcceso as error:
         raise _sin_acceso_de_lectura(error) from error
     cabeceras = {"ETag": etag, "Cache-Control": SIN_CACHE}
@@ -308,7 +309,7 @@ async def linea_del_panel(
         registro.cerrar(linea)
 
     try:
-        etag = version(await comanda.foto_del_piso(sesion, rid))
+        _, etag = await comanda.decidir_con_el_piso(sesion, rid, version)
         await sesion.close()  # la línea dura minutos: no retiene una conexión del pool
     except avisos.SinAcceso as sin_acceso:
         soltar()

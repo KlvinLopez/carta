@@ -391,3 +391,83 @@ async def test_con_workers_2_el_supervisor_y_la_reapertura_tras_sigkill(
         assert linea.worker != victima
     finally:
         await linea.cerrar()
+
+
+# ---------------------------------------------------------------------------
+# La memoria del piso entre procesos (revisión de T-4.4, B4)
+# ---------------------------------------------------------------------------
+
+
+async def _cookie_del_personal(mesa: MesaConfirmada) -> dict[str, str]:
+    """La cookie de una persona del restaurante y la de su aparato, con datos confirmados."""
+    from app.core.seguridad import COOKIE_APARATO, COOKIE_PERSONAL
+    from app.db import async_session
+    from app.db.models import Restaurante
+    from tests import fabricas
+    from tests.aparato_pruebas import aparatos_de_prueba
+    from tests.personal_pruebas import token_de
+
+    async with async_session() as s:
+        restaurante = await s.get(Restaurante, mesa.restaurante)
+        assert restaurante is not None
+        persona = await fabricas.crear_personal(s, restaurante, nombre="Marisol")
+        aparato = await aparatos_de_prueba.de(s, restaurante.id)
+        token = await token_de(s, persona)
+    return {"Cookie": f"{COOKIE_PERSONAL}={token}; {COOKIE_APARATO}={aparato}"}
+
+
+async def _piso(base: str, cookie: dict[str, str], etag: str | None = None) -> httpx.Response:
+    async with await _nuevo() as c:
+        cabeceras = {**cookie, **({"If-None-Match": etag} if etag else {})}
+        r = await c.get(f"{base}/api/v1/op/mesas", headers=cabeceras)
+        assert r.status_code in (200, 304), r.text
+        return r
+
+
+async def _hasta_que_cambie(base: str, cookie: dict[str, str], etag: str) -> float:
+    """Segundos hasta que `GET /op/mesas` en `base` da otro `ETag` (como mucho 2 s)."""
+    inicio = time.monotonic()
+    while True:
+        r = await _piso(base, cookie, etag)
+        if r.status_code == 200 and r.headers["etag"] != etag:
+            return time.monotonic() - inicio
+        assert time.monotonic() - inicio < 2, "el piso del otro worker no cambió en 2 s"
+        await asyncio.sleep(0.05)
+
+
+@pytest.mark.timeout(60)
+async def test_una_escritura_en_un_worker_invalida_el_piso_del_otro(
+    workers: tuple[Worker, Worker], mesa: MesaConfirmada
+) -> None:
+    """El supuesto central de la memoria del piso (T-4.4): una escritura atendida por un worker
+    invalida, por el `NOTIFY` de `carta_restaurante`, la foto del piso que guarda el **otro**. La
+    llamada al mesero la atiende A; el `GET /op/mesas` de B cambia de `ETag` en menos de 2 s.
+    Después, una escritura que no pasa por `/op` ni por pedidos (la de los ajustes del panel, aquí
+    directa en la base: el subproceso usa el verificador real de Firebase) también lo cambia."""
+    from sqlalchemy import text
+
+    from app.db import async_session
+
+    a, b = workers
+    cookie = await _cookie_del_personal(mesa)
+    primero = await _piso(b.base, cookie)
+    assert primero.headers["x-carta-worker"] == b.pid
+    etag = primero.headers["etag"]
+    assert (await _piso(b.base, cookie, etag)).status_code == 304  # la foto, en la memoria de B
+    comensal = await _entrar(a.base, mesa.codigo)
+    async with await _nuevo() as c:
+        llamada = await c.post(f"{a.base}/api/v1/p/llamar-mesero", headers=_cookie(comensal))
+        assert llamada.status_code == 201, llamada.text
+        assert llamada.headers["x-carta-worker"] == a.pid
+    assert await _hasta_que_cambie(b.base, cookie, etag) < 2
+    etag = (await _piso(b.base, cookie)).headers["etag"]
+    async with async_session() as s:
+        await s.execute(
+            text(
+                "UPDATE ajuste_restaurante SET estatus_amarillo_min = estatus_amarillo_min + 1 "
+                "WHERE restaurante_id = :r"
+            ),
+            {"r": mesa.restaurante},
+        )
+        await s.commit()
+    assert await _hasta_que_cambie(b.base, cookie, etag) < 2

@@ -237,10 +237,31 @@ function programarRedespliegue(inicio, enS, extra) {
   }, enS * 1000);
 }
 
+/**
+ * La URL de `PGURL` para `psql`, sólo si es una base **local de carga** (la guarda de
+ * `explicar.py`, revisión de T-4.4, M5): estos escenarios corren `pg_terminate_backend` y
+ * `FOR UPDATE … pg_sleep` contra ella. Se comprueba antes de cualquier SQL.
+ */
+export function pgurlDeCarga(valor = process.env.PGURL) {
+  if (!valor) throw new Error("este escenario necesita PGURL (la URL de la base de carga, para psql)");
+  let url;
+  try {
+    url = new URL(valor);
+  } catch {
+    throw new Error("PGURL no es una URL");
+  }
+  const base = decodeURIComponent(url.pathname.replace(/^\//, ""));
+  const local = ["127.0.0.1", "localhost", "[::1]", "::1"].includes(url.hostname);
+  if (!["postgres:", "postgresql:"].includes(url.protocol) || !local || !base.includes("carga")) {
+    console.error("carga.mjs: PGURL sólo puede ser una base local cuyo nombre lleve «carga».");
+    process.exit(2);
+  }
+  return valor;
+}
+
 /** Pérdida de la escucha: `pg_terminate_backend` de la conexión `carta-escucha-<pid>` de UN worker cada 0.3 s. */
 function programarCorteDeEscucha(enS, durante, extra) {
-  const pgurl = process.env.PGURL;
-  if (!pgurl) throw new Error("--matar-escucha-en necesita PGURL (la URL de la base de carga, para psql)");
+  const pgurl = pgurlDeCarga();
   setTimeout(async () => {
     const sql =
       "select pid, application_name from pg_stat_activity where application_name like 'carta-escucha-%' order by application_name limit 1";
@@ -479,8 +500,7 @@ async function costo() {
 }
 
 function psql(sql) {
-  const pgurl = process.env.PGURL;
-  if (!pgurl) throw new Error("este escenario necesita PGURL (la URL de la base de carga, para psql)");
+  const pgurl = pgurlDeCarga();
   return new Promise((res, rej) => execFile("psql", [pgurl, "-Atc", sql], (e, out) => (e ? rej(e) : res(out.trim()))));
 }
 
@@ -531,6 +551,8 @@ const ESCENARIOS = { sabado, rafaga, lineas, degradado, confirmaciones, abuso, c
 
 async function main() {
   if (!ESCENARIOS[ESC]) throw new Error(`escenario desconocido: ${ESC}`);
+  // Antes de sembrar mesas o abrir líneas: el escenario que va a correr SQL valida su base.
+  if (ESC === "candado" || a["matar-escucha-en"] !== undefined) pgurlDeCarga();
   cpu.iniciar();
   const inicio = new Date().toISOString();
   const r = await ESCENARIOS[ESC]();
@@ -541,6 +563,7 @@ async function main() {
     inicio,
     base: red.local ? "local" : new URL(BASE).hostname,
     params: r.params,
+    calentar_s: CALENTAR,
     ...med.salida(),
     cpu: cpu.utilizacion(r.t0, r.t1),
     rafagas_10s_por_ip: med.rafagasPorIp(10_000, r.t0, r.t1),

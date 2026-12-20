@@ -47,7 +47,7 @@ import logging
 import re
 import unicodedata
 from collections import Counter, defaultdict
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, Protocol
@@ -966,6 +966,26 @@ async def foto_del_piso(
     return foto
 
 
+async def decidir_con_el_piso[T](
+    sesion: AsyncSession, restaurante_id: UUID, decidir: Callable[[FotoRestaurante], T]
+) -> tuple[FotoRestaurante, T]:
+    """`decidir(foto)` con la foto del piso de la memoria y, si rechaza (`avisos.SinAcceso`),
+    con una **recién leída**: sólo una foto recién leída puede rechazar (revisión de T-4.4, B2;
+    la misma regla que `sesion.estado`). Un aparato recién autorizado, una persona recién dada
+    de alta o un dueño recién añadido no avisan siempre (el `INSERT` de `aparato_personal` no
+    pasa por el disparador) y, con N workers, una invalidación local no basta: sin esto la foto
+    de la memoria los rechazaba hasta 60 s. Un rechazo con la foto recién leída es definitivo
+    (no se relee dos veces). Devuelve la foto con la que se decidió."""
+    guardada: FotoRestaurante | None = avisos.memoria_piso.obtener(restaurante_id)
+    if guardada is not None and guardada.restaurante_id == restaurante_id:
+        try:
+            return guardada, decidir(guardada)
+        except avisos.SinAcceso:
+            pass  # de la base una sola vez, también al rechazar
+    foto = await foto_del_piso(sesion, restaurante_id, de_la_base=True)
+    return foto, decidir(foto)
+
+
 async def _lo_que_cambia_el_piso(sesion: AsyncSession, restaurante_id: UUID) -> dict[str, Any]:
     """Lo que sirven `GET /op/mesas` y `GET /op/comandas` y no siempre cambia el contenido de
     las mesas (revisión de T-3.4, B1): atender la comanda 1 con la 2 abierta en la misma mesa,
@@ -1347,10 +1367,19 @@ async def comandas_del_piso(sesion: AsyncSession, restaurante_id: UUID) -> tuple
     """`GET /op/comandas` sin `estado` (las pendientes) y su `ETag`, calculadas una vez por foto
     del piso (T-4.4: se armaban enteras en cada petición, también para el 304, y cada pantalla
     las lee tras cada aviso; su costo, en el informe de T-4.4). Viven lo que la foto en
-    `avisos.memoria_piso`: el mismo
-    aviso que invalida la foto las invalida. Sin la foto en memoria (la pantalla lee antes
-    `GET /op/mesas`, que la deja), se calculan como antes, sin leer la foto entera."""
+    `avisos.memoria_piso`: el mismo aviso que invalida la foto las invalida. Sin la foto en
+    memoria (la pantalla lee antes `GET /op/mesas`, que la deja), se calculan como antes, sin leer
+    la foto entera. Una foto de otro restaurante cuenta como si no hubiera foto (revisión de
+    T-4.4, B1: es la única lectura de la memoria que no pasa por `version_para`).
+
+    **Lo que no avisa** (revisión de T-4.4, M3; `EXCEPCIONES` de
+    `tests/integration/test_disparador_avisos.py`): el nombre de un platillo (`platillo`) y el
+    `nombre_display` del dueño que atendió o sirvió (`usuario`; en la foto, también el de quien
+    marcó «No había nadie»). Renombrarlos no avisa al piso: el nombre viejo se sirve, con el mismo
+    `ETag`, hasta el siguiente aviso del restaurante o hasta que la foto venza (60 s)."""
     foto: FotoRestaurante | None = avisos.memoria_piso.obtener(restaurante_id)
+    if foto is not None and foto.restaurante_id != restaurante_id:
+        foto = None
     guardadas = None if foto is None else foto.extras.get("comandas")
     if guardadas is None:
         cuerpo = await comandas_pendientes(sesion, restaurante_id, None)
@@ -1805,6 +1834,7 @@ __all__ = [
     "cambiar_disponible",
     "comandas_del_piso",
     "comandas_pendientes",
+    "decidir_con_el_piso",
     "detalle_de_mesa",
     "entrar_con_pin",
     "foto_del_piso",

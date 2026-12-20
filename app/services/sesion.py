@@ -513,8 +513,14 @@ class CacheEstados[F]:
     _piso: int = 0
 
     def obtener(self, sesion_id: UUID) -> F | None:
+        """La foto de `sesion_id` si está viva. Lo vencido sale al leerlo (si no, cada worker
+        conservaba una foto, con sus `extras`, por clave leída desde el último `vaciar`), y una
+        foto que no es de esa clave nunca sale (revisión de T-4.4, B1: defensa en profundidad)."""
         entrada = self._fotos.get(sesion_id)
-        if entrada is None or entrada.expira <= self.reloj():
+        if entrada is None:
+            return None
+        if entrada.expira <= self.reloj() or getattr(entrada.foto, self.clave) != sesion_id:
+            del self._fotos[sesion_id]
             return None
         foto: F = entrada.foto
         return foto
@@ -532,8 +538,9 @@ class CacheEstados[F]:
         self._fotos.pop(clave, None)
         if len(self._fotos) >= self.maximo:
             ahora = self.reloj()
-            for clave in [k for k, v in self._fotos.items() if v.expira <= ahora]:
-                del self._fotos[clave]
+            # Otra variable: con `clave`, la foto nueva quedaba bajo la última vencida (B1).
+            for vencida in [k for k, v in self._fotos.items() if v.expira <= ahora]:
+                del self._fotos[vencida]
             while len(self._fotos) >= self.maximo:
                 del self._fotos[next(iter(self._fotos))]
         vida = self.vida if vida_maxima is None else max(0.0, min(self.vida, vida_maxima))

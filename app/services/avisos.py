@@ -251,6 +251,10 @@ class Canal:
         self.nombre = nombre
         self.registro = registro
         self.intervalo = intervalo
+        # El reloj y la pausa del intervalo, sustituibles en las pruebas (revisión de T-4.4, M8);
+        # sin reloj propio, el del bucle.
+        self.reloj: Callable[[], float] | None = None
+        self.dormir: Callable[[float], Awaitable[None]] = asyncio.sleep
         self.lector: Lector | None = None
         self.lineas: dict[UUID, set[Linea]] = {}
         self._sucias: set[UUID] = set()
@@ -277,11 +281,13 @@ class Canal:
             return await self.lector(clave)
 
     async def version_fresca(self, linea: Linea, foto: Any) -> str:
-        """La versión de `linea` con `foto`; si la foto es anterior a su entrada, con una
-        lectura de la base. Si tampoco está ahí, ya no es de la mesa."""
+        """La versión de `linea` con `foto`; si la foto es anterior a su entrada, o la rechaza,
+        con una lectura de la base: sólo una foto recién leída puede rechazar (revisión de T-4.4,
+        B2: el aparato recién autorizado no está en la foto de la memoria). Si tampoco está ahí,
+        ya no es de la mesa."""
         try:
             return linea.version(foto)
-        except FotoVieja:
+        except (FotoVieja, SinAcceso):
             pass
         try:
             return linea.version(await self.leer(linea.clave, de_la_base=True))
@@ -300,13 +306,13 @@ class Canal:
     async def _esperar_intervalo(self, clave: UUID) -> None:
         """Si la última lectura de `clave` fue hace menos de `intervalo`, espera lo que falta:
         los avisos que lleguen entretanto se juntan en la siguiente lectura."""
-        bucle = asyncio.get_running_loop()
-        pausa = self._ultima_lectura.get(clave, -math.inf) + self.intervalo - bucle.time()
+        ahora = self.reloj or asyncio.get_running_loop().time
+        pausa = self._ultima_lectura.get(clave, -math.inf) + self.intervalo - ahora()
         if pausa > 0:
-            await asyncio.sleep(pausa)
-        self._ultima_lectura[clave] = bucle.time()
+            await self.dormir(pausa)
+        self._ultima_lectura[clave] = ahora()
         if len(self._ultima_lectura) > 10_000:
-            viejas = bucle.time() - self.intervalo
+            viejas = ahora() - self.intervalo
             self._ultima_lectura = {k: t for k, t in self._ultima_lectura.items() if t > viejas}
 
     async def _repartir_mientras_haya(self, clave: UUID) -> None:
@@ -335,10 +341,10 @@ class Canal:
             for linea in list(self.lineas.get(clave, ())):
                 try:
                     linea.avisar_cambio(linea.version(foto))
-                except FotoVieja:
-                    viejas.append(linea)  # entró después de que empezó esta lectura
-                except SinAcceso as sin_acceso:
-                    linea.terminar(sin_acceso.motivo)
+                except (FotoVieja, SinAcceso):
+                    # Entró después de que empezó esta lectura, o la foto (que pudo salir de la
+                    # memoria) la rechaza: decide la relectura de la base (B2 de T-4.4).
+                    viejas.append(linea)
                 except Exception as error:  # una línea defectuosa no deja sin `cambio` al resto
                     log.warning("avisos: una línea no recibió el cambio (%s)", type(error).__name__)
             if viejas and not await self._releer_para(clave, viejas) and not reintentada:

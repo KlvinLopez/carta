@@ -197,7 +197,7 @@ async def linea_del_restaurante(
         registro.cerrar(linea)
 
     try:
-        etag = version(await comanda.foto_del_piso(sesion, rid))
+        _, etag = await comanda.decidir_con_el_piso(sesion, rid, version)
         await sesion.close()  # la línea dura minutos: no retiene una conexión del pool
     except avisos.SinAcceso as sin_acceso:
         soltar()
@@ -228,8 +228,11 @@ async def mesas(
     (AC-28.1), más quién opera y sus permisos (`yo`). El `ETag` es el mismo que anuncia la
     línea (`GET /op/eventos`); con `If-None-Match`, 304."""
     try:
-        foto = await comanda.foto_del_piso(sesion, persona.restaurante_id)
-        etag = comanda.version_para(foto, persona.credencial, persona.aparato_id)
+        foto, etag = await comanda.decidir_con_el_piso(
+            sesion,
+            persona.restaurante_id,
+            lambda f: comanda.version_para(f, persona.credencial, persona.aparato_id),
+        )
     except avisos.SinAcceso as error:  # cambió entre la dependencia y la lectura
         if error.motivo == "aparato_no_autorizado":
             raise aparatos.rechazo() from error

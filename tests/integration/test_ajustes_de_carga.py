@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import asyncio
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterator
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
@@ -30,9 +30,10 @@ from httpx import AsyncClient
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import Platillo, Restaurante
+from app.db.models import Platillo, Restaurante, Usuario
 from app.services import avisos, comanda, orden
 from app.services import sesion as servicio_sesion
+from tests.auth_pruebas import cabecera_de as cabecera_admin
 from tests.avisos_pruebas import MesaConfirmada, cliente_confirmado, con_cookie, entrar, esperar
 from tests.conftest import Fabrica
 from tests.personal_pruebas import cabecera_de
@@ -41,11 +42,11 @@ OP = "/api/v1/op"
 
 
 @pytest.fixture
-def con_memoria() -> AsyncIterator[None]:
+def con_memoria() -> Iterator[None]:
     """La memoria del piso con la vida de la escucha sana (60 s)."""
     avisos.memoria_piso.vida = servicio_sesion.VIDA_ESTADO_CON_ESCUCHA_SEGUNDOS
     avisos.memoria_piso.vaciar()
-    yield  # type: ignore[misc]
+    yield
     avisos.memoria_piso.vida = 0.0
     avisos.memoria_piso.vaciar()
 
@@ -171,6 +172,54 @@ async def test_una_escritura_del_personal_invalida_la_memoria_de_este_worker(
     assert lecturas_del_piso == [restaurante.id, restaurante.id]
 
 
+async def test_una_escritura_del_dueno_invalida_la_memoria_de_este_worker(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    restaurante: Restaurante,
+    fabrica_mesa: Fabrica,
+    fabrica_operador: Fabrica,
+    con_memoria: None,
+    lecturas_del_piso: list[UUID],
+) -> None:
+    """La de `/op` con la credencial del dueño (`RutaPedidos`): `mesas-vivo`, una acción del
+    dueño («Dar entrada» en una mesa libre) y `mesas-vivo` otra vez leen la foto dos veces."""
+    mesa = await fabrica_mesa(restaurante)
+    usuario = await sesion.get(Usuario, (await fabrica_operador(restaurante)).usuario_id)
+    assert usuario is not None
+    cabecera = cabecera_admin(usuario.firebase_uid)
+    base = f"/api/v1/admin/restaurantes/{restaurante.id}"
+    assert (await cliente.get(f"{base}/mesas-vivo", headers=cabecera)).status_code == 200
+    entrada = await cliente.post(
+        f"{base}/pedidos/mesas/{mesa.id}/dar-entrada", headers=cabecera, json={"sesion_id": None}
+    )
+    assert entrada.status_code == 201, entrada.text
+    assert (await cliente.get(f"{base}/mesas-vivo", headers=cabecera)).status_code == 200
+    assert lecturas_del_piso == [restaurante.id, restaurante.id]
+
+
+async def test_un_aviso_a_mitad_de_la_lectura_del_piso_no_deja_la_foto_en_memoria(
+    sesion: AsyncSession,
+    restaurante: Restaurante,
+    fabrica_mesa: Fabrica,
+    con_memoria: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """`foto_del_piso` toma la generación **antes** de leer: un `invalidar` (el aviso de una
+    escritura) que llega mientras `leer_foto` lee hace que `guardar` la descarte."""
+    await fabrica_mesa(restaurante)
+    original = comanda.leer_foto
+
+    async def con_aviso(s: AsyncSession, rid: UUID) -> comanda.FotoRestaurante:
+        foto = await original(s, rid)
+        avisos.memoria_piso.invalidar(rid)  # el aviso llega mientras se lee
+        return foto
+
+    monkeypatch.setattr(comanda, "leer_foto", con_aviso)
+    foto = await comanda.foto_del_piso(sesion, restaurante.id)
+    assert foto.restaurante_id == restaurante.id
+    assert avisos.memoria_piso.obtener(restaurante.id) is None
+
+
 async def test_una_lectura_del_personal_no_invalida_la_memoria(
     cliente: AsyncClient,
     sesion: AsyncSession,
@@ -272,9 +321,11 @@ async def test_la_foto_del_piso_no_vive_mas_que_la_llave_que_vence_primero(
         return foto
 
     monkeypatch.setattr(comanda, "leer_foto", leer)
+    reloj = [1000.0]
+    monkeypatch.setattr(avisos.memoria_piso, "reloj", lambda: reloj[0])
     assert await comanda.foto_del_piso(sesion, restaurante.id) is foto
     assert avisos.memoria_piso.obtener(restaurante.id) is foto
-    await asyncio.sleep(0.5)
+    reloj[0] += 0.5  # la llave venció (0.4 s); la vida de la memoria es de 60 s
     assert avisos.memoria_piso.obtener(restaurante.id) is None
 
 
@@ -353,13 +404,21 @@ async def test_una_rafaga_de_avisos_se_junta_en_una_lectura_por_intervalo(canal:
     """200 avisos de una clave en 1 s (la avalancha de la revisión de T-3.20 hacía ≈ 21 lecturas
     por segundo): como mucho una lectura por intervalo, más la primera y la última."""
     momentos: list[float] = []
+    orden_de: list[str] = []  # lecturas y pausas, en el orden en que pasan
 
     async def lector(_clave: UUID) -> str:
         momentos.append(time.monotonic())
+        orden_de.append("leer")
         return f"v{len(momentos)}"
 
     registro = _registro(lector)
     elegido = getattr(registro, canal)
+
+    async def dormir(segundos: float) -> None:
+        orden_de.append("dormir")
+        await asyncio.sleep(segundos)
+
+    elegido.dormir = dormir
     clave = uuid4()
     linea = _abrir(registro, elegido, clave)
     inicio = time.monotonic()
@@ -368,7 +427,7 @@ async def test_una_rafaga_de_avisos_se_junta_en_una_lectura_por_intervalo(canal:
         await asyncio.sleep(0.005)
     duracion = time.monotonic() - inicio
     await esperar(lambda: not elegido._tareas, 5)
-    assert momentos[0] - inicio < 0.05  # el primero, al instante
+    assert orden_de[0] == "leer"  # el primero, sin pausa: al instante (sin depender del reloj)
     assert len(momentos) <= duracion / elegido.intervalo + 2
     separaciones = [b - a for a, b in zip(momentos, momentos[1:], strict=False)]
     assert all(s >= elegido.intervalo * 0.95 for s in separaciones)
@@ -383,15 +442,27 @@ async def test_el_primer_aviso_de_una_clave_quieta_se_lee_al_instante() -> None:
         return "v"
 
     registro = _registro(lector)
+    reloj = [100.0]
+    pausas: list[float] = []
+
+    async def dormir(segundos: float) -> None:
+        pausas.append(segundos)
+
+    registro.mesa.reloj = lambda: reloj[0]
+    registro.mesa.dormir = dormir
     clave = uuid4()
     _abrir(registro, registro.mesa, clave)
     registro.mesa.avisar(clave)
     await esperar(lambda: not registro.mesa._tareas)
-    await asyncio.sleep(registro.mesa.intervalo + 0.05)  # quieta más que el intervalo
-    antes = time.monotonic()
+    reloj[0] += registro.mesa.intervalo + 0.01  # quieta más que el intervalo
     registro.mesa.avisar(clave)
     await esperar(lambda: len(momentos) == 2)
-    assert momentos[1] - antes < 0.05
+    assert pausas == []  # ninguna de las dos esperó
+    # Y un aviso antes de cumplirse el intervalo sí espera lo que falta.
+    reloj[0] += registro.mesa.intervalo / 2
+    registro.mesa.avisar(clave)
+    await esperar(lambda: len(momentos) == 3)
+    assert pausas == [pytest.approx(registro.mesa.intervalo / 2)]
 
 
 async def test_el_intervalo_es_por_clave() -> None:
@@ -403,14 +474,20 @@ async def test_el_intervalo_es_por_clave() -> None:
         return "v"
 
     registro = _registro(lector)
+    pausas: list[float] = []
+
+    async def dormir(segundos: float) -> None:
+        pausas.append(segundos)
+
+    registro.mesa.reloj = lambda: 100.0
+    registro.mesa.dormir = dormir
     una, otra = uuid4(), uuid4()
     for clave in (una, otra):
         _abrir(registro, registro.mesa, clave)
-    inicio = time.monotonic()
     registro.mesa.avisar(una)
     registro.mesa.avisar(otra)
     await esperar(lambda: len(momentos) == 2)
-    assert max(momentos.values()) - inicio < 0.05
+    assert pausas == []  # la otra mesa no espera el intervalo de la primera
 
 
 # ---------------------------------------------------------------------------
@@ -541,14 +618,16 @@ async def test_una_escritura_del_comensal_no_espera_la_mesa_mas_que_el_plazo(
                 json={"platillo_id": str(platillo), "cantidad": 1},
             )
             assert agregado.status_code == 201, agregado.text
+        miembro = estado.json()["yo"]
+        antes = await _lo_que_deja(sesion_id, miembro)
+        clave = f"plazo-{uuid4().hex}"
+        cabeceras = {**con_cookie(token), "Idempotency-Key": clave}
         conexion = await _retener_la_sesion(url_bd, sesion_id)
         try:
             inicio = time.monotonic()
-            respuesta = await http.request(
-                metodo,
-                ruta,
-                headers={**con_cookie(token), "Idempotency-Key": f"plazo-{uuid4().hex}"},
-                json=cuerpo,
+            # Con un tope: si el plazo se pierde, la prueba es un rojo y no una CI colgada.
+            respuesta = await asyncio.wait_for(
+                http.request(metodo, ruta, headers=cabeceras, json=cuerpo), 10
             )
             tardo = time.monotonic() - inicio
         finally:
@@ -559,9 +638,53 @@ async def test_una_escritura_del_comensal_no_espera_la_mesa_mas_que_el_plazo(
         assert respuesta.headers["retry-after"] == "2"
         assert respuesta.headers["cache-control"] == "no-store"
         assert tardo < 2.5  # el plazo (0.3 s), no lo que dura la transacción colgada
-        # Soltado el candado, la misma escritura pasa.
-        otra = await http.get("/api/v1/p/sesion", headers=con_cookie(token))
-        assert otra.status_code == 200
+        # El 503 no dejó nada: ni ítem, ni orden confirmada, ni llamada, ni cuenta cerrada, ni
+        # respuesta guardada para la clave.
+        assert await _lo_que_deja(sesion_id, miembro) == antes
+        # Soltado el candado, la misma escritura con la misma clave pasa una sola vez: es lo que
+        # el informe le promete al teléfono (conserva la `Idempotency-Key` ante un 5xx).
+        otra = await asyncio.wait_for(
+            http.request(metodo, ruta, headers=cabeceras, json=cuerpo), 10
+        )
+        assert 200 <= otra.status_code < 300, otra.text
+        despues = await _lo_que_deja(sesion_id, miembro)
+        if ruta.endswith("/items"):
+            assert despues["items"] == antes["items"] + 1
+        if ruta.endswith("/confirmar"):
+            assert despues["confirmadas"] == antes["confirmadas"] + 1
+        if ruta.endswith("/llamar-mesero"):
+            assert despues["llamadas"] == antes["llamadas"] + 1
+        if ruta.endswith("/cuenta/cerrar"):
+            assert despues["cuenta_cerrada"] is True
+        repetida = await http.request(metodo, ruta, headers=cabeceras, json=cuerpo)
+        if not ruta.endswith(("/items", "/cuenta/cerrar")):  # las que guardan su respuesta
+            assert repetida.status_code == otra.status_code, repetida.text
+            assert await _lo_que_deja(sesion_id, miembro) == despues  # sin duplicar
+
+
+async def _lo_que_deja(sesion_id: str, miembro: str) -> dict[str, Any]:
+    """Lo que una escritura del comensal deja en la base para esa sesión y ese miembro."""
+    from app.db import async_session
+
+    async with async_session() as s:
+        fila = (
+            await s.execute(
+                text(
+                    "SELECT "
+                    "(SELECT count(*) FROM item_orden i JOIN orden_personal o ON o.id = i.orden_id "
+                    " WHERE o.miembro_id = :m AND i.estado = 'vigente') AS items, "
+                    "(SELECT count(*) FROM orden_personal WHERE miembro_id = :m "
+                    " AND estado IN ('confirmada', 'enviada')) AS confirmadas, "
+                    "(SELECT count(*) FROM llamada_mesero WHERE sesion_id = :s) AS llamadas, "
+                    "(SELECT estado = 'cuenta_cerrada' FROM miembro_sesion WHERE id = :m) "
+                    " AS cuenta_cerrada, "
+                    "(SELECT count(*) FROM clave_idempotencia WHERE ambito LIKE '%' || :m || '%') "
+                    " AS claves"
+                ),
+                {"s": sesion_id, "m": miembro},
+            )
+        ).one()
+    return dict(fila._mapping)
 
 
 async def _un_platillo(restaurante_id: UUID) -> UUID:
@@ -612,6 +735,36 @@ async def test_un_pool_agotado_responde_503_y_no_500(url_bd: str) -> None:
     assert respuesta.headers["retry-after"] == "2"
     assert respuesta.headers["cache-control"] == "no-store"
     assert json_.loads(bytes(respuesta.body))["error"]["codigo"] == "SERVICIO_OCUPADO"
+
+
+async def test_un_pool_agotado_en_una_peticion_real_responde_503(url_bd: str) -> None:
+    """Lo mismo por una ruta real (`GET /p/menu/{slug}`): un motor de una conexión, ocupada, en
+    lugar del de la aplicación. Sin `add_exception_handler(PoolLleno, …)` sale un 500."""
+    from httpx import ASGITransport
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+    from app.db.database import get_db_session
+    from app.main import app
+
+    motor = create_async_engine(url_bd, pool_size=1, max_overflow=0, pool_timeout=0.2)
+    fabrica = async_sessionmaker(motor, expire_on_commit=False)
+
+    async def del_pool_chico() -> AsyncIterator[AsyncSession]:
+        async with fabrica() as s:
+            yield s
+
+    app.dependency_overrides[get_db_session] = del_pool_chico
+    try:
+        async with motor.connect():  # la única conexión, ocupada
+            transporte = ASGITransport(app=app, raise_app_exceptions=False)
+            async with AsyncClient(transport=transporte, base_url="http://pruebas") as http:
+                respuesta = await http.get(f"/api/v1/p/menu/sin-pool-{uuid4().hex[:8]}")
+    finally:
+        app.dependency_overrides.pop(get_db_session, None)
+        await motor.dispose()
+    assert respuesta.status_code == 503, respuesta.text
+    assert respuesta.json()["error"]["codigo"] == "SERVICIO_OCUPADO"
+    assert respuesta.headers["retry-after"] == "2"
 
 
 def test_la_ventana_de_reconexion_usa_el_costo_medido_de_reabrir() -> None:

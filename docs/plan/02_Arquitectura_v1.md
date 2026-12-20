@@ -347,6 +347,8 @@ Lo que manda es la **foto del piso**: cada escritura de un comensal avisa al res
 
 **Costo de un `304`** (ms de CPU de los workers por petición, mismo informe): el del comensal (`GET /p/sesion`) ≈ 0.6 ms; el del piso (`GET /op/mesas`) ≈ 2.5–3.2 ms con la foto en la memoria del worker y ≈ 25 ms cuando hay que volver a armarla, que era lo que costaba siempre antes de T-4.4. La estimación anterior (0.3–0.5 ms y 40–60 restaurantes en una VM de $10) no contaba el piso.
 
+**Lo que la memoria del piso no ve hasta el siguiente aviso** (revisión de T-4.4, M3): renombrar un platillo, o el `nombre_display` del dueño que atendió, sirvió o marcó «No había nadie», no avisa al restaurante; `GET /op/mesas` y `GET /op/comandas` sirven el nombre viejo, con el mismo `ETag`, hasta el siguiente aviso de ese restaurante o hasta que la foto vence (60 s). La excepción está escrita en `EXCEPCIONES` de `tests/integration/test_disparador_avisos.py`.
+
 ### 10.2 Objetivos (SLOs)
 
 | Indicador | Objetivo | Dónde se mide |
@@ -374,7 +376,7 @@ Lo que manda es la **foto del piso**: cada escritura de un comensal avisa al res
 | Personal | 100 dispositivos con su línea y `GET /op/mesas` al aviso (y cada 5 s en modo degradado) | ETag con consultas por restaurante |
 | Mixto realista | 10 restaurantes en pico, 30 min | Todo junto; se registra en `docs/plan/perf/` |
 
-Se corre contra staging **antes del primer restaurante** y se repite cada vez que cambie algo del camino crítico (skill `/carga`; k6 no tiene SSE y no corre en la sesión de nube). Palancas en orden: `workers` de uvicorn = vCPU (hoy 2, registro B11), `pool_size` 10 por worker (agotado responde 503 `SERVICIO_OCUPADO` desde T-4.4), índices de 03 §5 (T-4.4: ninguna consulta crítica pasa de 20 ms), ETag en memoria invalidado por `NOTIFY` (desde T-4.4 también la foto del piso), **una foto del piso que se rearme menos o cueste menos** (la siguiente que pide la medición; sus dos caminos, en el informe de T-4.4, «Palancas que quedan»), réplicas al acercarse a ≈ 10,000 líneas, VM más grande. (El sondeo adaptativo dejó de ser palanca con el ADR-018.)
+Se corre contra staging **antes del primer restaurante** y se repite cada vez que cambie algo del camino crítico (skill `/carga`; k6 no tiene SSE y no corre en la sesión de nube). Palancas en orden: `workers` de uvicorn = vCPU (hoy 2, registro B11), `pool_size` 10 por worker (agotado responde 503 `SERVICIO_OCUPADO` desde T-4.4, en cualquier ruta, también las que no lo declaran), índices de 03 §5 (T-4.4: ninguna consulta crítica pasa de 20 ms), ETag en memoria invalidado por `NOTIFY` (desde T-4.4 también la foto del piso), **una foto del piso que se rearme menos o cueste menos** (la siguiente que pide la medición; sus dos caminos, en el informe de T-4.4, «Palancas que quedan»), réplicas al acercarse a ≈ 10,000 líneas, VM más grande. (El sondeo adaptativo dejó de ser palanca con el ADR-018.)
 
 ---
 

@@ -70,6 +70,17 @@ class MesaConfirmada:
             await sesion.execute(
                 text("DELETE FROM evento_analitica WHERE restaurante_id = :r"), parametros
             )
+            # Las claves de idempotencia no cuelgan del restaurante (`<operación>:<miembro>`,
+            # `app.core.idempotencia.ambito`): se borran por sus miembros, o las pruebas que
+            # cuentan todas las claves de una operación (`test_idempotencia.py`) ven las de ésta.
+            await sesion.execute(
+                text(
+                    "DELETE FROM clave_idempotencia WHERE split_part(ambito, ':', 2) IN "
+                    "(SELECT m.id::text FROM miembro_sesion m "
+                    " JOIN sesion_grupal g ON g.id = m.sesion_id WHERE g.restaurante_id = :r)"
+                ),
+                parametros,
+            )
             await sesion.execute(
                 text("DELETE FROM sesion_grupal WHERE restaurante_id = :r"), parametros
             )

@@ -12,6 +12,7 @@ Robots que hacen lo que hace la app, para los escenarios de [02 §10.3](../../do
 | [`explicar.py`](explicar.py) | `EXPLAIN (ANALYZE, BUFFERS)` de cada sentencia que emiten las rutas calientes, en una transacción que se deshace; la que lee una tabla entera se repite con `enable_seqscan = off` para saber si le falta un índice. |
 | [`avalancha.py`](avalancha.py) | 2,000 avisos de una mesa contra el `Canal` real, con y sin el intervalo entre lecturas. |
 | [`registro.py`](registro.py) | Cuenta en el registro de la API de una cola las caídas de la escucha (aparte las de un worker que se apaga), los plazos de candado, el pool lleno y los 5xx. |
+| [`constantes.py`](constantes.py) | Imprime la línea `constantes` del archivo de datos: los plazos, topes, intervalos y el pool tal como están en el código, para que el informe no copie ninguno a mano. |
 | [`informe.mjs`](informe.mjs) | Escribe el informe con las líneas JSON: ninguna cifra a mano. |
 | [`local/`](local/) | Los generadores de antes (modelo de capacidad, entrega por eventos, cabecera del borde, líneas en staging). `local/medir.mjs` y `local/eventos/conexiones.mjs` entran con el código de la mesa, que desde la Spec 004 ya no une a nadie: para entrar usa `carga.mjs`. |
 
