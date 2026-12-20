@@ -3340,7 +3340,7 @@
     },
     {
       "t": "Lo que no se rompe primero",
-      "cuando": "La CPU de la base y las consultas críticas: con 10,100 platillos y 9,286 sesiones ninguna pasa de 20 ms (la más lenta, 2.9 ms). El disco de la base sí: va arriba.",
+      "cuando": "La CPU de la base y las consultas críticas: con 10,100 platillos y 9,288 sesiones ninguna pasa de 20 ms (la más lenta, 2.6 ms), y G1 va por el índice parcial de las comandas pendientes. El disco de la base sí: va arriba.",
       "remedio": "Nada por ahora.",
       "medir": "La memoria con muchos menús en caché en Railway.",
       "fuente": "docs/plan/perf/2026-12-19-carga-local.md",

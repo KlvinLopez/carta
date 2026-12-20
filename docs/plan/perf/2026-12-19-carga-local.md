@@ -55,9 +55,9 @@ Por qué 3 s: en la última cola (`lineas-5000-sin-personal`, `barrido-15`, `sen
 
 **6. El costo de reabrir una línea en la ventana de reconexión** (`avisos.COSTO_APERTURA_S`, ADR-018 punto 8). La ventana al azar que manda el `hola` se calculaba con 4.2 ms por línea (medido en noviembre, antes de la Fase 3); con ella las 2,034 líneas volvieron casi a la vez y saturaron los dos núcleos. Ahora es 10 ms [supuesto de esta corrida, contrastado abajo]; la corrida del despliegue con el código final midió ≈ 8.9 ms de CPU por línea reabierta (la CPU de los 30 s de después menos la de los 30 s de antes, entre las líneas reabiertas), con 0 respuestas 5xx y CPU pico 97 %. Con 2 workers y 5,000 líneas cada uno, la ventana es de ≈ 100 s.
 
-**7. Índice para `GET /op/comandas?estado=servida`** (nota de la integración de T-3.4): **no hizo falta**: sus 11 sentencias tardan como mucho 2.9 ms con la base de abajo; el planificador lee entera restaurante:151, restaurante:1, mesa:49, orden_personal:10685, comanda_orden:148, usuario:1, porque con esta base le sale más barato: con `enable_seqscan = off` usa índices (1.7 ms) («Consultas críticas»).
+**7. Índice para `GET /op/comandas?estado=servida`** (nota de la integración de T-3.4): **no hizo falta**: sus 11 sentencias tardan como mucho 2.6 ms con la base de abajo; el planificador lee entera restaurante:151, restaurante:1, mesa:47, orden_personal:10687, comanda_orden:144, usuario:1, porque con esta base le sale más barato: con `enable_seqscan = off` usa índices (1.4 ms) («Consultas críticas»).
 
-**8. Al confirmar, los platillos que ya no se piden** (`orden._items_que_ya_no_se_piden`; carril F). La comprobación usaba `NOT IN` sobre los platillos pedibles de **todos** los restaurantes: 3.4 ms con `Seq Scan` en platillo:10100, categoria_menu:755, un costo que crece con los inquilinos. Ahora es un `NOT EXISTS` por el platillo de cada ítem (`platillo_id` es NOT NULL: mismo resultado, y lo cubren las tres variantes de `test_un_platillo_que_salio_del_menu_no_se_confirma`): 0.035 ms, sin `Seq Scan`.
+**8. Al confirmar, los platillos que ya no se piden** (`orden._items_que_ya_no_se_piden`; carril F). La comprobación usaba `NOT IN` sobre los platillos pedibles de **todos** los restaurantes: 3.4 ms con `Seq Scan` en platillo:10100, categoria_menu:755, un costo que crece con los inquilinos. Ahora es un `NOT EXISTS` por el platillo de cada ítem (`platillo_id` es NOT NULL: mismo resultado, y lo cubren las tres variantes de `test_un_platillo_que_salio_del_menu_no_se_confirma`): 0.039 ms, sin `Seq Scan`.
 
 
 ## Escenarios de 02 §10.3
@@ -141,40 +141,43 @@ Decisión de Calvin del 13 de noviembre: la regla se deja como está y se mide a
 
 ## Consultas críticas (`EXPLAIN ANALYZE`)
 
-Base: 10,100 platillos, 9,286 sesiones, 28,059 comensales, 17,467 ítems, 2,331 comandas, 2,490 mesas en 151 restaurantes. 246 sentencias distintas de 18 rutas calientes; 232 explicadas (las demás son escrituras que chocan con una clave única al repetirlas: se miden en las corridas). **La más lenta: 2.9 ms** (límite: 20 ms): **ninguna pasa de 20 ms**.
+Base: 10,100 platillos, 9,288 sesiones, 28,061 comensales, 17,469 ítems, 2,333 comandas, 2,490 mesas en 151 restaurantes. 246 sentencias distintas de 19 rutas calientes; 232 explicadas (las demás son escrituras que chocan con una clave única al repetirlas: se miden en las corridas). **La más lenta: 2.6 ms** (límite: 20 ms): **ninguna pasa de 20 ms**.
 
 Un `Seq Scan` se repite con `enable_seqscan = off`: si desaparece, hay índice y el planificador leyó la tabla entera porque con esta base le sale más barato; si queda, **no hay índice que la sirva**.
 
 | Ruta | Sentencias | La más lenta (ejecución) | Planeación máx. | Con `Seq Scan` (tabla:filas) | Sin índice que la sirva |
 |---|---|---|---|---|---|
-| `POST /op/entrar` | 8 | 0.1 ms | 0.2 ms | `restaurante:151`, `restaurante:1` | ninguno |
+| `POST /op/entrar` | 7 | 0.093 ms | 0.1 ms | `restaurante:151`, `restaurante:1` | ninguno |
 | `POST /op/mesas/{id}/dar-entrada` | 12 | 0.3 ms | 0.1 ms | `restaurante:151`, `restaurante:1`, `restaurante:1`, `ajuste_restaurante:1` | ninguno |
-| `POST /p/mesa/ver` | 2 | 0.087 ms | 0.2 ms | `restaurante:151`, `restaurante:1` | ninguno |
+| `POST /p/mesa/ver` | 2 | 0.050 ms | 0.1 ms | `restaurante:151`, `restaurante:1` | ninguno |
 | `GET /p/menu/{slug}` | 2 | 0.2 ms | 0.2 ms | `restaurante:1` | ninguno |
-| `POST /p/sesion/entrar` | 21 | 0.3 ms | 0.2 ms | `restaurante:151`, `restaurante:1`, `ajuste_restaurante:1`, `restaurante:151` | ninguno |
-| `GET /p/sesion` | 7 | 0.058 ms | 0.2 ms | `restaurante:151` | ninguno |
-| `POST /p/orden/items` | 15 | 0.1 ms | 0.2 ms | `restaurante:151` | ninguno |
-| `PATCH /p/orden/items/{id}` | 14 | 0.1 ms | 0.2 ms | `restaurante:151` | ninguno |
+| `POST /p/sesion/entrar` | 21 | 0.3 ms | 0.3 ms | `restaurante:151`, `restaurante:1`, `ajuste_restaurante:1`, `restaurante:151` | ninguno |
+| `GET /p/sesion` | 7 | 0.057 ms | 0.2 ms | `restaurante:151` | ninguno |
+| `POST /p/orden/items` | 15 | 0.2 ms | 0.3 ms | `restaurante:151` | ninguno |
+| `PATCH /p/orden/items/{id}` | 14 | 0.2 ms | 0.3 ms | `restaurante:151` | ninguno |
 | `POST /p/orden/confirmar` | 28 | 0.2 ms | 0.2 ms | `restaurante:151` | ninguno |
 | `POST /p/llamar-mesero` | 6 | 0.1 ms | 0.3 ms | `restaurante:151` | ninguno |
-| `GET /op/mesas` | 25 | 0.2 ms | 0.3 ms | `restaurante:151`, `restaurante:1`, `restaurante:1`, `ajuste_restaurante:1`, `operador_restaurante:1` | ninguno |
-| `GET /op/comandas` | 8 | 0.087 ms | 0.6 ms | `restaurante:151`, `restaurante:1` | ninguno |
-| `GET /op/comandas?estado=servida` | 11 | 2.9 ms | 0.6 ms | `restaurante:151`, `restaurante:1`, `mesa:49`, `orden_personal:10685`, `comanda_orden:148`, `usuario:1` | ninguno |
-| `GET /op/mesas/{id}` | 27 | 0.095 ms | 0.4 ms | `restaurante:151`, `restaurante:1` | ninguno |
-| `POST /op/comandas/{id}/atender` | 14 | 0.055 ms | 0.4 ms | `restaurante:151`, `restaurante:1` | ninguno |
-| `POST /op/comandas/{id}/servir` | 15 | 0.2 ms | 0.5 ms | `restaurante:151`, `restaurante:1` | ninguno |
-| `POST /p/cuenta/cerrar` | 16 | 0.2 ms | 0.4 ms | `restaurante:151` | ninguno |
-| `GET /op/mesas (20 mesas)` | 15 | 0.085 ms | 0.2 ms | `restaurante:151`, `restaurante:1`, `restaurante:1`, `ajuste_restaurante:1`, `operador_restaurante:1` | ninguno |
+| `GET /op/mesas` | 25 | 0.1 ms | 0.3 ms | `restaurante:151`, `restaurante:1`, `restaurante:1`, `ajuste_restaurante:1`, `operador_restaurante:1` | ninguno |
+| `GET /op/comandas` | 8 | 0.1 ms | 0.5 ms | `restaurante:151`, `restaurante:1` | ninguno |
+| `GET /op/comandas?estado=servida` | 11 | 2.6 ms | 0.6 ms | `restaurante:151`, `restaurante:1`, `mesa:47`, `orden_personal:10687`, `comanda_orden:144`, `usuario:1` | ninguno |
+| `GET /op/mesas/{id}` | 27 | 0.053 ms | 0.4 ms | `restaurante:151`, `restaurante:1` | ninguno |
+| `POST /op/comandas/{id}/atender` | 14 | 0.053 ms | 0.4 ms | `restaurante:151`, `restaurante:1` | ninguno |
+| `POST /op/comandas/{id}/servir` | 15 | 0.2 ms | 0.4 ms | `restaurante:151`, `restaurante:1` | ninguno |
+| `POST /p/cuenta/cerrar` | 16 | 0.2 ms | 0.3 ms | `restaurante:151` | ninguno |
+| `GET /op/mesas (20 mesas)` | 15 | 0.082 ms | 0.2 ms | `restaurante:151`, `restaurante:1`, `restaurante:1`, `ajuste_restaurante:1`, `operador_restaurante:1` | ninguno |
+| `G1 alertas.comandas_sin_atender` | 1 | 0.095 ms | 0.4 ms | `restaurante:0` | ninguno |
+
+**G1** (`alertas.comandas_sin_atender`, de T-4.2: recorre las comandas abiertas cada 5 min en el worker que tiene el candado; nota de su integración para esta tarea): 0.095 ms con `idx_comanda_abierta`, `uq_mesa_id_restaurante_id`, `uq_sesion_grupal_id_mesa_id`: el índice parcial de las comandas pendientes ya la sirve (su tamaño va con las comandas sin servir, no con el historial), así que **no hace falta una migración**. En esta base no queda ninguna comanda abierta (el sembrador las sirve antes de liberar): el plan es el de una cocina al día.
 
 Las cinco más lentas:
 
 | Ruta | Ejecución | Sentencia (inicio) |
 |---|---|---|
-| `GET /op/comandas?estado=servida` | 2.9 ms | `SELECT comanda_orden.comanda_id, miembro_sesion.id, miembro_sesion.alias, item_orden.id AS id_1, item_orden.or…` |
-| `POST /p/sesion/entrar` | 0.3 ms | `INSERT INTO evento_analitica (restaurante_id, mesa_id, sesion_id, miembro_id, tipo, propiedades, ip_hash, user…` |
+| `GET /op/comandas?estado=servida` | 2.6 ms | `SELECT comanda_orden.comanda_id, miembro_sesion.id, miembro_sesion.alias, item_orden.id AS id_1, item_orden.or…` |
+| `POST /p/sesion/entrar` | 0.3 ms | `UPDATE llave_mesa SET sesion_id=$1::UUID, entradas_qr=$2::SMALLINT WHERE llave_mesa.id = $3::UUID…` |
 | `POST /op/mesas/{id}/dar-entrada` | 0.3 ms | `UPDATE llave_mesa SET sustituida_en=greatest(clock_timestamp(), llave_mesa.creada_en) WHERE llave_mesa.sustitu…` |
-| `GET /op/comandas?estado=servida` | 0.2 ms | `SELECT comanda.id, comanda.restaurante_id, comanda.mesa_id, comanda.sesion_id, comanda.secuencia, comanda.esta…` |
-| `POST /p/sesion/entrar` | 0.2 ms | `UPDATE miembro_sesion SET via_entrada=$1::VARCHAR, minutos_menu=$2::SMALLINT WHERE miembro_sesion.id = $3::UUI…` |
+| `POST /p/sesion/entrar` | 0.3 ms | `INSERT INTO evento_analitica (restaurante_id, mesa_id, sesion_id, miembro_id, tipo, propiedades, ip_hash, user…` |
+| `GET /op/comandas?estado=servida` | 0.3 ms | `SELECT comanda.id, comanda.restaurante_id, comanda.mesa_id, comanda.sesion_id, comanda.secuencia, comanda.esta…` |
 
 ## Palancas que quedan (en orden de ganancia)
 
@@ -222,5 +225,6 @@ En staging `carga.mjs` no lee la CPU (`/proc` es de la máquina local): la CPU y
 - **El reparto real de Railway** (cuántos núcleos entrega a 2 workers, el proxy delante): la corrida 1 de staging; hasta entonces el umbral es local.
 - **Duración real del ciclo de una mesa y personas por mesa en sábado de quincena:** del piloto (las horas de cada paso del ciclo están en `marca_ciclo`); el informe usa 15 min y 3 personas como cota alta [supuesto].
 - **El plazo de candado y los intervalos** (3 s; 0.25 y 0.5 s) se revisan con los 503 `SERVICIO_OCUPADO` y los avisos por segundo del log del piloto.
+- **Sentry encendido** [documento: 04 §11, integración de T-4.2; supuesto para staging]: cada `log.exception` cuesta ≈ 1.7 ms más en el bucle (SDK 3.1.0). Aquí `SENTRY_DSN` está vacío y no aplica; las corridas de staging lo miden si hay excepciones.
 - **`comandas_pendientes` sin tope** (nota de la integración de T-3.4): una mesa liberada con comandas sin servir las deja pendientes para siempre en `GET /op/comandas` (regla dura 8: ninguna comanda se pierde). En esta medición se vio crecer corrida tras corrida hasta que el sembrador las sirvió antes de liberar. Dato por conseguir: cuántas quedan así en el piloto (consulta de G1).
 

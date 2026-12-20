@@ -85,12 +85,15 @@ async def explicar(
             await transaccion.rollback()
     plan = (json.loads(fila) if isinstance(fila, str) else fila)[0]
     secuenciales: list[str] = []
+    indices: list[str] = []
     filas_max = 0
 
     def recorrer(nodo: dict[str, Any]) -> None:
         nonlocal filas_max
         if nodo.get("Node Type") == "Seq Scan":
             secuenciales.append(f"{nodo.get('Relation Name')}:{nodo.get('Actual Rows')}")
+        if nodo.get("Index Name") and nodo["Index Name"] not in indices:
+            indices.append(nodo["Index Name"])
         filas_max = max(filas_max, int(nodo.get("Actual Rows", 0) or 0))
         for hijo in nodo.get("Plans", []):
             recorrer(hijo)
@@ -102,6 +105,7 @@ async def explicar(
         "ejecucion_ms": round(plan.get("Execution Time", 0.0), 3),
         "nodo": plan["Plan"].get("Node Type"),
         "seq_scan": secuenciales,
+        "indices": indices,
         "filas_max": filas_max,
         "bloques_leidos": plan["Plan"].get("Shared Read Blocks", 0),
     }
@@ -109,6 +113,7 @@ async def explicar(
         otro = await explicar(statement, parameters, sin_secuencial=True)
         if otro.get("explicable"):
             resultado["seq_scan_sin_opcion"] = otro["seq_scan"]  # los que no tienen índice
+            resultado["indices_sin_secuencial"] = otro["indices"]
             resultado["ejecucion_ms_con_indices"] = otro["ejecucion_ms"]
     return resultado
 
@@ -239,6 +244,22 @@ async def correr(manifiesto: dict[str, Any]) -> list[dict[str, Any]]:
             f"GET /op/mesas ({len(piso['mesas'])} mesas)",
             lambda: http.get("/api/v1/op/mesas", cookies=cookies_chef),
         )
+
+    # El trabajo de G1 (T-4.2): recorre `comanda` cada 5 min en el worker que tiene el candado
+    # (nota de la integración de T-4.2 para T-4.4: si su plan la pone arriba, el índice parcial
+    # es una migración del carril A).
+    from app.db.database import async_session
+    from app.services import alertas
+
+    async def g1() -> None:
+        async with async_session() as sesion:
+            await alertas.comandas_sin_atender(sesion, settings.G1_UMBRAL_MINUTOS)
+
+    ficha = RUTA_ACTUAL.set("G1 alertas.comandas_sin_atender")
+    try:
+        await g1()
+    finally:
+        RUTA_ACTUAL.reset(ficha)
 
     salida: list[dict[str, Any]] = []
     vistas: set[tuple[str, str]] = set()

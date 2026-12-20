@@ -10,8 +10,8 @@
 
 | # | Métrica | Definición | Meta | Fuente |
 |---|---|---|---|---|
-| M1 | Tasa de escaneo | Sesiones de mesa creadas ÷ mesas servidas (dato del restaurante) | ≥ 40 % | `evento_analitica` + reporte del restaurante |
-| M2 | Exploración | Sesiones que abren ≥ 3 detalles de platillo ÷ sesiones | ≥ 50 % | `evento_analitica` |
+| M1 | Tasa de escaneo | Sesiones de mesa creadas ÷ mesas servidas (dato del restaurante) | ≥ 40 % | `sesion_grupal` + reporte del restaurante (ADR-022) |
+| M2 | Exploración | Sesiones que abren ≥ 3 detalles de platillo ÷ sesiones | ≥ 50 % | la visita (ADR-022) |
 | M3 | Tasa de orden | Sesiones que confirman orden ÷ sesiones | ≥ 25 % | `comanda` |
 | M4 | Tiempo hasta comanda | Mediana desde el primer escaneo de la mesa hasta la comanda | medir, sin meta en v1 | `sesion_grupal`, `comanda` |
 | M5 | Retención | Restaurantes activos a las 6 semanas | ≥ 70 % | manual |
@@ -73,7 +73,7 @@ El capitán **no tiene pantallas propias** (C01–C08 del prototipo): es la mism
 
 ### 3.4 Plataforma
 - Dominio propio con HTTPS, página "Acerca de Carta" y aviso de privacidad desde el primer despliegue (lección de Alerta Roja MX: la confianza se construye el día uno).
-- Analítica mínima para M1–M4 y G1, sin IP en claro.
+- Analítica mínima para M1–M4 y G1, sin IP ni huella de IP (ADR-022).
 - Respaldos diarios probados, monitoreo de disponibilidad y errores.
 
 ---
@@ -214,7 +214,12 @@ El texto EARS vigente, con sus escenarios, está en [`docs/specs/003-aparatos-de
 
 ## 7. Eventos de analítica de la v1
 
-`scan`, `menu_view`, `dish_view`, `search`, `filter`, `item_add`, `item_remove`, `order_confirm`, `order_unconfirm`, `session_ready`, `waiter_call`, `staff_attend`, `staff_serve`, `dish_sold_out`. Sin `model_view` ni `ar_open`.
+El teléfono manda `menu_view`, `dish_view`, `search` y `filter`. Desde T-4.28 ([ADR-022](../mvp/adr/ADR-022-analitica-por-visita.md), aceptado por Calvin el 19 de diciembre de 2026) el servidor no guarda una fila por evento, sino dos cosas:
+
+- **Una fila por visita** (miembro de la mesa y día del restaurante): cuántas veces abrió el menú, abrió un platillo, buscó y filtró, y la familia de su navegador.
+- **Un conteo por platillo y día:** cuántas veces se abrió cada platillo.
+
+Nada de IP ni de su huella. Unirse a la mesa, pedir, confirmar, llamar al mesero, atender, servir y agotar no se registran como eventos: salen de la operación (`miembro_sesion`, `item_orden`, `comanda`, `llamada_mesero`, `marca_ciclo`). Sin `model_view` ni `ar_open`. Hasta T-4.28 sigue `evento_analitica`, con `scan` y los cuatro tipos del teléfono.
 
 ---
 

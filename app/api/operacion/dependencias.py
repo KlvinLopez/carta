@@ -40,6 +40,7 @@ from fastapi import Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.publico.limites import ip_de_peticion, red_confiable
+from app.core import observabilidad
 from app.core.errores import ErrorCarta
 from app.core.seguridad import (
     credencial_aparato_de_peticion,
@@ -59,9 +60,12 @@ async def aparato_autorizado(
     """El aparato de la cookie `carta_aparato`, si sigue autorizado (en algún restaurante). La
     red de la petición (sólo con una IP confiable) sirve al conteo de AC-42.25 (T-4.22)."""
     cubo = ip_de_peticion(request)
-    return await aparatos.comprobar(
+    vigente = await aparatos.comprobar(
         sesion, credencial_aparato_de_peticion(request), red=red_confiable(cubo)
     )
+    # El restaurante de la autorización del aparato (no el de la ruta): la línea de acceso y Sentry.
+    observabilidad.etiquetar_restaurante(vigente.restaurante_id)
+    return vigente
 
 
 async def personal_actual(
@@ -83,6 +87,7 @@ async def personal_actual(
         # sesión de la persona no, para siempre: el PIN otra vez (401, como un PIN reasignado).
         raise comanda.sesion_revocada()
     persona = await comanda.persona_actual(sesion, credencial)
+    observabilidad.etiquetar_restaurante(persona.restaurante_id)
     return replace(persona, aparato_id=aparato.id)
 
 

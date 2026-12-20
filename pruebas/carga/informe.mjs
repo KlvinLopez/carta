@@ -387,6 +387,16 @@ if (base) {
     const sinIndice = ex.flatMap((q) => q.seq_scan_sin_opcion ?? []);
     p(`| \`${ruta}\` | ${qs.length} | ${lenta ? ms(lenta.ejecucion_ms) : "—"} | ${ex.length ? ms(Math.max(...ex.map((q) => q.planeacion_ms))) : "—"} | ${seq.length ? seq.map((s) => `\`${s}\``).join(", ") : "ninguno"} | ${seq.length ? (sinIndice.length ? sinIndice.map((s) => `\`${s}\``).join(", ") : "ninguno") : "—"} |`);
   }
+  const g1 = consultas.filter((q) => q.ruta?.startsWith("G1") && q.explicable);
+  if (g1.length) {
+    const lentaG1 = g1.reduce((m, q) => (q.ejecucion_ms > m.ejecucion_ms ? q : m));
+    const usa = [...new Set(g1.flatMap((q) => q.indices ?? []))];
+    const sinIndiceG1 = g1.flatMap((q) => q.seq_scan_sin_opcion ?? []);
+    p(
+      "",
+      `**G1** (\`alertas.comandas_sin_atender\`, de T-4.2: recorre las comandas abiertas cada 5 min en el worker que tiene el candado; nota de su integración para esta tarea): ${ms(lentaG1.ejecucion_ms)}${usa.length ? ` con ${usa.map((i) => `\`${i}\``).join(", ")}` : ""}${sinIndiceG1.length ? `; **sin índice que sirva a** ${sinIndiceG1.join(", ")}: el índice parcial es una migración del carril A` : usa.includes("idx_comanda_abierta") ? ": el índice parcial de las comandas pendientes ya la sirve (su tamaño va con las comandas sin servir, no con el historial), así que **no hace falta una migración**" : ""}. En esta base no queda ninguna comanda abierta (el sembrador las sirve antes de liberar): el plan es el de una cocina al día.`,
+    );
+  }
   const lentas = consultas.filter((q) => q.explicable).sort((x, y) => y.ejecucion_ms - x.ejecucion_ms).slice(0, 5);
   p("", "Las cinco más lentas:", "", "| Ruta | Ejecución | Sentencia (inicio) |", "|---|---|---|");
   for (const q of lentas) p(`| \`${q.ruta}\` | ${ms(q.ejecucion_ms)} | \`${q.resumen.slice(0, 110).replaceAll("|", "\\|")}…\` |`);
@@ -454,6 +464,7 @@ p(
   "- **El reparto real de Railway** (cuántos núcleos entrega a 2 workers, el proxy delante): la corrida 1 de staging; hasta entonces el umbral es local.",
   "- **Duración real del ciclo de una mesa y personas por mesa en sábado de quincena:** del piloto (las horas de cada paso del ciclo están en `marca_ciclo`); el informe usa 15 min y 3 personas como cota alta [supuesto].",
   "- **El plazo de candado y los intervalos** (3 s; 0.25 y 0.5 s) se revisan con los 503 `SERVICIO_OCUPADO` y los avisos por segundo del log del piloto.",
+  "- **Sentry encendido** [documento: 04 §11, integración de T-4.2; supuesto para staging]: cada `log.exception` cuesta ≈ 1.7 ms más en el bucle (SDK 3.1.0). Aquí `SENTRY_DSN` está vacío y no aplica; las corridas de staging lo miden si hay excepciones.",
   "- **`comandas_pendientes` sin tope** (nota de la integración de T-3.4): una mesa liberada con comandas sin servir las deja pendientes para siempre en `GET /op/comandas` (regla dura 8: ninguna comanda se pierde). En esta medición se vio crecer corrida tras corrida hasta que el sembrador las sirvió antes de liberar. Dato por conseguir: cuántas quedan así en el piloto (consulta de G1).",
   "",
 );

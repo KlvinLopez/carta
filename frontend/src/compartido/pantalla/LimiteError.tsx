@@ -1,5 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 
+import { capturarError } from '../../observabilidad';
 import { Boton } from '../componentes/Boton';
 import { Pantalla, estilosPantalla as e } from './Pantalla';
 
@@ -21,6 +22,7 @@ export class LimiteError extends Component<{ children: ReactNode }, Estado> {
 
   componentDidCatch(error: Error, info: ErrorInfo): void {
     console.error('Carta: fallo al cargar una pantalla', error, info.componentStack);
+    capturarError(error); // sin DSN no hace nada (T-4.2)
   }
 
   render() {

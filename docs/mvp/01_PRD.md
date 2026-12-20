@@ -323,8 +323,8 @@ Comensal escanea QR de mesa
 ### Épica H — Analítica del piloto
 
 #### US-24 — Medir qué funciona
-- **AC-24.1** — EL sistema DEBERÁ registrar los eventos: `scan`, `menu_view`, `dish_view`, `model_view`, `ar_open`, `item_add`, `order_confirm`, `session_ready`, `waiter_call`.
-- **AC-24.2** — EL sistema DEBERÁ almacenar los eventos sin IP en claro (sólo hash con sal rotativa) y sin identificadores publicitarios.
+- **AC-24.1** — EL sistema DEBERÁ registrar, por cada visita (miembro de la mesa y día del restaurante), cuántas veces abrió el menú, abrió un platillo, buscó y filtró y la familia de su navegador, y, por cada platillo y día, cuántas veces se abrió (enmendado el 19 de diciembre de 2026 por el ADR-022; antes, una lista de eventos).
+- **AC-24.2** — EL sistema DEBERÁ almacenar la analítica sin IP ni huella de IP y sin identificadores publicitarios (enmendado el 19 de diciembre de 2026 por el ADR-022; antes admitía un hash con sal rotativa).
 - **AC-24.3** — EL sistema DEBERÁ exponer un endpoint interno que devuelva las métricas M1–M5 por restaurante y rango de fechas.
 
 ### Criterios de la Spec 001 que retiró la Spec 004

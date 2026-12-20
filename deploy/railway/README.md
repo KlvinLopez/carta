@@ -116,7 +116,7 @@ Desde aquí, **mira siempre el selector antes de tocar algo**: los ajustes y las
    - `RAILWAY_DEPLOYMENT_DRAINING_SECONDS=5` son los segundos que Railway espera entre el aviso de apagado (`SIGTERM`) y el corte (`SIGKILL`) del contenedor viejo en cada despliegue; por defecto son 0. La aplicación cierra en orden sus líneas de avisos a los 3 s (`--timeout-graceful-shutdown 3` del `Dockerfile`) y el teléfono vuelve solo; sin esta variable el corte llega antes (ADR-018 punto 8, T-3.20). La crea Calvin en el panel, en `api` de staging y de producción (no en `respaldo`); `scripts/railway.py estado` avisa si falta en staging y `variable` sólo la corrige si ya existe.
    - `FIREBASE_PROJECT_ID` es el *Project ID* de Firebase (consola de Firebase → ⚙ **Project settings** → **General**), no es secreto. **Con su sufijo**, por ejemplo `carta-staging-743b1`, no `carta-staging`: con el id incompleto la API rechaza todos los tokens y el panel deja entrar unos segundos y expulsa con «Tu sesión terminó» (pasó el 11 de noviembre de 2026 en staging). Sin él nadie entra al panel del operador. Las tres `FIREBASE_CSP_*` abren la política de seguridad del navegador a Firebase Auth (inicio de sesión con Google y enlace por correo); vacías, el panel no puede iniciar sesión. Los valores vienen de `docs/plan/04_Fases_y_Tareas.md` §11 (filas T-1.2 y T-1.10).
    - Las cuatro `VITE_FIREBASE_*` son la configuración web de Firebase (paso 5 de «Antes de empezar»; `VITE_FIREBASE_AUTH_DOMAIN` es el `authDomain` del bloque, normalmente `<id del proyecto>.firebaseapp.com`) y **se hornean en la imagen al construirla**: Railway las pasa al `Dockerfile` como *build args*. Sin ellas el panel dice «acceso sin configurar»; si las cambias después, redespliega (**Deployments → ⋮ → Redeploy**) para que el panel las vea.
-   - `ANTHROPIC_API_KEY` (paso 6 de «Antes de empezar»; **es secreto**) activa la importación de cartas en PDF; sin ella la aplicación arranca y esa función responde 503 «no disponible». `SENTRY_DSN` **no se crea todavía**: se agrega aquí mismo cuando llegue su tarea.
+   - `ANTHROPIC_API_KEY` (paso 6 de «Antes de empezar»; **es secreto**) activa la importación de cartas en PDF; sin ella la aplicación arranca y esa función responde 503 «no disponible». Las variables de errores, métricas y alertas (`SENTRY_DSN`, `VITE_SENTRY_DSN`, `METRICAS_TOKEN`, `RESEND_API_KEY`, `ALERTAS_CORREO_*`) tienen su paso: **sección L** (T-4.2).
    - `CLOUDFLARE_ZONE_ID` (32 caracteres hexadecimales: Cloudflare → `carta.cooking` → **Overview**, columna derecha, **Zone ID**; no es secreto) y `CLOUDFLARE_API_TOKEN` (Cloudflare → **My Profile → API Tokens → Create Token → Custom token**, permiso **Zone · Cache Purge · Purge** sólo para la zona `carta.cooking`; **es secreto**) dejan que la API purgue el menú público del borde al editarlo. Sin ellas el menú editado tarda hasta 60 s en verse.
    - `SECRETO_DEL_BORDE` **no va en este bloque**: se crea aparte, sellada y con el mismo valor que la regla de Cloudflare, siguiendo el paso K. Sin ella, desde T-2.8 la API no arranca en staging ni en producción.
 5. **Sella los secretos**: en la lista de variables, en `SECRET_KEY` → menú **⋮** → **Seal**. Igual con `R2_SECRET_ACCESS_KEY`, `CLOUDFLARE_API_TOKEN`, `ANTHROPIC_API_KEY` y `SECRETO_DEL_BORDE`. Una variable sellada ya no se puede ver, ni des-sellar, ni cambiar con el **RAW Editor**: si vuelves a pegar el bloque, los valores sellados **no cambian**. Para cambiar un secreto sellado: **⋮ → Edit** en esa variable, una por una. Si la necesitas, está en tu gestor de contraseñas.
@@ -472,3 +472,86 @@ Para cada environment (primero `staging`, después `produccion`):
    4. **Antes de quitar el viejo, comprueba que el borde ya manda el nuevo.** Espera unos minutos (el borde tarda en propagar la regla por todos sus centros) y pide `/health` como en el punto 4 a): **debe decir `nuevo`**. Si dice `vigente`, la regla aún no se propagó o no se guardó: espera y repite. Si dice nada o `null`, el valor de Cloudflare no es el de `SECRETO_DEL_BORDE_NUEVO`: **no quites el viejo**; vuelve a pegar en **Value** el valor del portapapeles (si ya no lo tienes, empieza la rotación de nuevo con otro valor, cambiando también `SECRETO_DEL_BORDE_NUEVO`). En producción, repite la comprobación al cabo de 10 minutos antes de seguir.
    5. Railway → `api` → **Variables** → en `SECRETO_DEL_BORDE`, **⋮ → Edit** → pega el valor nuevo → guarda; en `SECRETO_DEL_BORDE_NUEVO`, **⋮ → Delete**. **Deploy**. Cuando el despliegue quede **Active**, `/health` (punto 4 a) **debe decir `vigente`**: el valor nuevo ya es el vigente. Si dice nada o `null`, el valor pegado en `SECRETO_DEL_BORDE` no es el de Cloudflare: vuelve a pegarlo (o, si ya no lo tienes, rota otra vez desde el punto 7.1).
    6. Vacía el portapapeles como en el punto 5 (en Windows, si tienes el historial encendido, también **Borrar datos del Portapapeles**; en Mac, `printf '' | pbcopy`). `uv run python scripts/railway.py estado` (staging) ya no debe decir `SECRETO_DEL_BORDE_NUEVO sigue puesta`.
+
+---
+
+## L. Errores, caídas, métricas y alertas (T-4.2)
+
+**Qué hace cada servicio.** *Sentry* recibe los errores de la API y de la PWA (sin IP, usuario, cookies, cabeceras ni cuerpos: qué lleva cada reporte está en `docs/legal/inventario-de-datos.md` §5). *UptimeRobot* pregunta desde fuera si `/health` responde y te avisa al teléfono. *Resend* manda el correo de las comandas sin atender más de 10 minutos (G1) a la dirección de operación de Carta. Todo está **apagado mientras falte su variable**: la API y la PWA arrancan igual sin ellas.
+
+**Variables del servicio `api`** (en `staging` primero y después en `produccion`; **las crea Calvin en el panel**, ninguna sesión las toca; las que son secreto se **sellan**, paso 5 de la sección C):
+
+| Variable | Qué es | ¿Secreto? | De dónde sale |
+|---|---|---|---|
+| `SENTRY_DSN` | DSN del proyecto de **Python** de Sentry (la API) | No | Sentry → proyecto de la API → **Settings → Client Keys (DSN)** |
+| `VITE_SENTRY_DSN` | DSN del proyecto de **navegador** de Sentry (la PWA). La imagen la hornea al construirse (como las `VITE_FIREBASE_*`: **redespliega** después de crearla o cambiarla) y la API la lee en ejecución para abrir `connect-src` de la CSP sólo a su host de ingesta | No | Sentry → proyecto de la PWA → **Client Keys (DSN)** |
+| `METRICAS_TOKEN` | Contraseña de `GET /metrics` y de la prueba de error. Sin ella ninguna de las dos rutas existe (404) | **Sí** (sellada) | El mismo comando de PowerShell del paso 3 de «Antes de empezar» (sale una línea de 44 caracteres); en Mac o Linux, `openssl rand -base64 32`. Guárdala en tu gestor de contraseñas como «Carta METRICAS_TOKEN staging». Un valor distinto en cada environment |
+| `RESEND_API_KEY` | Llave de Resend **sólo de envío** | **Sí** (sellada) | Resend → **API Keys → Create API Key → Sending access** |
+| `ALERTAS_CORREO_DE` | Remitente de las alertas, de un dominio verificado en Resend, p. ej. `alertas@carta.cooking` | No | tú |
+| `ALERTAS_CORREO_PARA` | Dirección de operación de Carta que recibe las alertas de G1 (no el correo del operador del restaurante: el servidor no lo guarda) | No | tú |
+
+Sin las tres de correo, G1 sólo escribe una línea `G1: comanda sin atender` en el log. Nunca pegues una llave en un chat ni en un archivo del repositorio.
+
+**Cómo se crea una variable en Railway** (las seis de la tabla, una vez por environment): [railway.com](https://railway.com) → tu proyecto → arriba, el selector de **environment** (`staging` o `produccion`) → la tarjeta **api** → pestaña **Variables** → **New Variable** → escribe el nombre a mano y pega el valor → **Add**. Las que son secreto, después: **⋮** a la derecha de la variable → **Seal** (como en el paso 5 de la sección C). Al terminar pulsa **Deploy** en la franja de cambios pendientes: `VITE_SENTRY_DSN` se hornea en la imagen, así que sin ese despliegue la PWA no la ve.
+
+**1. Sentry.**
+1. Entra a [sentry.io](https://sentry.io) → **Get started** → crea tu cuenta. En **Create Organization** pon un nombre y **elige la región de los datos** (EE. UU. o UE): anótala, va en el aviso de privacidad (`docs/legal/inventario-de-datos.md` §5).
+2. **Create Project** con plataforma **Python**, nombre `carta-api`. Repite con plataforma **Browser JavaScript**, nombre `carta-pwa`. Si Sentry te enseña código para pegar, ignóralo: Carta ya lo trae.
+3. El DSN de cada proyecto: **Settings** (engrane, abajo a la izquierda) → **Projects** → el proyecto → **Client Keys (DSN)** → copia el campo **DSN**. El de `carta-api` va en `SENTRY_DSN` y el de `carta-pwa` en `VITE_SENTRY_DSN`. No son secretos.
+4. En **cada** proyecto: **Settings → Projects → el proyecto → Security & Privacy** (el nombre de la sección puede cambiar) → activa **Prevent Storing of IP Addresses**. El código ya no manda la IP; esto es el cinturón de seguridad del lado de Sentry.
+5. **Sólo en `carta-pwa`** (su DSN es público: cualquiera que abra la página la ve):
+   - En **Security & Privacy → Allowed Domains** escribe `carta.cooking` y `staging.carta.cooking`: Sentry rechaza lo que venga de otro origen.
+   - En **Client Keys (DSN) → Configure → Rate Limits**, pon un tope de eventos por ventana, p. ej. **60 por hora** [supuesto: no hay medición; el código ya manda como mucho 5 por carga de página y 30 por minuto por worker en la API (`MAX_EVENTOS_POR_CARGA`, `MAX_EVENTOS_POR_MINUTO`), y 05 §5 pide alertar a 10 por minuto; **dato por conseguir:** eventos por día en staging con el piloto (panel de Sentry → **Stats**), con el que se ajusta].
+6. Alertas (05 §5): en cada proyecto, **Alerts → Create Alert** → **Issues**: una regla que mande **correo al primer error nuevo** (la regla por defecto *New issue* sirve) y otra con umbral de **10 eventos por minuto**.
+7. Pásale a la maestra los dos DSN por el chat (no son secretos) o créalos tú en Railway.
+
+**2. UptimeRobot.**
+1. Entra a [uptimerobot.com](https://uptimerobot.com) → **Register** → confirma tu correo → **Dashboard**.
+2. **+ New monitor**. **Monitor Type:** `HTTP(s)`. **Friendly Name:** `Carta staging`. **URL:** `https://staging.carta.cooking/health`. **Monitoring Interval:** el valor **más bajo** que te deje elegir tu plan (**anótalo**: 05 §5 pedía 60 s, y 04 §8 T-4.2 pide enterarte **en ≤ 3 minutos**; si el plan gratuito no baja de 3 minutos, el criterio no se cumple con el plan gratuito y la maestra lo lleva a una tarjeta del registro, sin cambiar el criterio). **Alert Contacts To Notify:** marca tu correo. **Create Monitor**.
+3. Repite con `Carta producción` y `https://carta.cooking/health`.
+4. **La app del teléfono:** instala **UptimeRobot** desde la App Store o Google Play, entra con la misma cuenta y acepta las notificaciones. Después, en el sitio: **Integrations & Team** (o **My Settings → Alert Contacts**) → el contacto del teléfono debe aparecer como **Mobile App**; ábrelo y asegúrate de que está activo, y edita cada monitor (**⋮ → Edit**) para marcarlo también en **Alert Contacts To Notify**.
+5. `/health` responde `{"status":"ok","borde":…}` sin ningún dato de nadie y acepta `HEAD`. El menú público también contesta a `HEAD` (`HEAD /api/v1/p/menu/<slug>`).
+
+**3. Resend.**
+1. Entra a [resend.com](https://resend.com) → **Sign up** → confirma tu correo.
+2. **Domains → Add Domain** → escribe `carta.cooking` → **Add**. Resend te enseña una tabla de registros DNS (normalmente un `MX` y dos `TXT`: SPF y DKIM).
+3. En otra pestaña: [dash.cloudflare.com](https://dash.cloudflare.com) → `carta.cooking` → **DNS → Records → Add record**, uno por cada fila de la tabla de Resend: copia **Type**, **Name** y **Content/Value** tal cual (en un `MX` pon también la **Priority** que diga la tabla). Deja **Proxy status** en **DNS only** (nube gris).
+4. De vuelta en Resend, en el dominio: **Verify DNS Records**. Cuando termina, el dominio dice **Verified** en verde (puede tardar unos minutos; si sigue en **Pending**, espera y vuelve a pulsar).
+5. **API Keys → Create API Key** → **Name:** `carta-staging` → **Permission:** **Sending access** → **Domain:** `carta.cooking` → **Add**. Resend enseña la llave **una sola vez**: cópiala y pégala directo en Railway como `RESEND_API_KEY` (y **Seal**). Nunca en un chat ni en un archivo.
+6. `ALERTAS_CORREO_DE` es una dirección de ese dominio, p. ej. `alertas@carta.cooking`, y `ALERTAS_CORREO_PARA` la tuya de operación.
+
+**4. La prueba final de staging** (la hija la dejó lista; necesita las cuentas de arriba y un despliegue de `master` con esta tarea). **Calendario:** los pasos 1, 2, 4 y 5 no molestan a nadie y se pueden hacer cuando las cuentas estén; **el paso 3 (la caída) baja la API de staging, así que sólo desde el lunes 21 de diciembre y coordinado con la maestra**: el domingo 20 es la prueba de «Tres teléfonos y un iPhone» en staging y desde el lunes T-4.4 mide carga ahí. Nunca en producción.
+
+Antes de los pasos 1 y 4, deja tu `METRICAS_TOKEN` de staging en una variable de la terminal **sin que se vea**:
+- **Windows (PowerShell):**
+  ```powershell
+  $t = Read-Host "METRICAS_TOKEN de staging" -AsSecureString
+  $token = [System.Net.NetworkCredential]::new("", $t).Password
+  ```
+- **Mac / Linux:**
+  ```bash
+  printf 'METRICAS_TOKEN de staging: '; read -rs TOKEN; echo
+  ```
+Al terminar cierra la ventana de la terminal: la variable no queda guardada en ningún archivo.
+
+1. **Un error forzado llega a Sentry.**
+   - **Windows (PowerShell):**
+     ```powershell
+     $r = try { Invoke-WebRequest -Method Post -UseBasicParsing -Uri https://staging.carta.cooking/metrics/prueba-de-error -Headers @{ Authorization = "Bearer $token" } } catch { $_.Exception.Response }
+     $r.StatusCode
+     ```
+     Debe decir `500` (o `InternalServerError`). Su número de petición: en PowerShell 5, `$r.Headers['X-Request-ID']`; en PowerShell 7, `$r.Headers.GetValues('X-Request-ID')`.
+   - **Mac / Linux:**
+     ```bash
+     curl -si -X POST -H "Authorization: Bearer $TOKEN" https://staging.carta.cooking/metrics/prueba-de-error | head -8
+     ```
+   El cuerpo es el de siempre (`ERROR_INTERNO`) y la cabecera `X-Request-ID` trae el número de la petición. En **Sentry → `carta-api` → Issues** debe aparecer en segundos `RuntimeError: Prueba de error de Carta (T-4.2)…` con la etiqueta `request_id` **igual** a esa cabecera. Comprueba que el evento **no** muestra IP, usuario, cookies ni cabeceras. Un 404 en lugar del 500 es que `METRICAS_TOKEN` no está o no coincide con el que escribiste.
+2. **La PWA.** Abre `https://staging.carta.cooking/` en el navegador de tu computadora → tecla **F12** → pestaña **Console** → escribe `setTimeout(() => { throw new Error('prueba de la PWA') })` y Enter. Debe llegar a **Sentry → `carta-pwa` → Issues** con la etiqueta `area` y sin IP. (El SDK se descarga después de la carga, sólo si la imagen se construyó con `VITE_SENTRY_DSN`; si no llega, revisa que redesplegaste tras crear la variable.)
+3. **La caída** (sólo desde el lunes 21, con la maestra enterada, sólo staging). **Railway → `api` de staging → Deployments → ⋮ del despliegue activo → Remove** y empieza a contar el tiempo. Debe sonar el teléfono (la app de UptimeRobot) y llegar el correo en **≤ 3 minutos** (si tu intervalo es mayor, anótalo: es el punto 2 de arriba). Después **⋮ → Redeploy** en el último despliegue y comprueba que `https://staging.carta.cooking/health` vuelve a responder `ok` y que UptimeRobot avisa de que ya está arriba. Este paso no se ha probado: si la pantalla de Railway no se parece a lo escrito, para y pregunta.
+4. **Las métricas.**
+   - **Windows (PowerShell):** `Invoke-RestMethod -Uri https://staging.carta.cooking/metrics -Headers @{ Authorization = "Bearer $token" } | ConvertTo-Json -Depth 6`
+   - **Mac / Linux:** `curl -s -H "Authorization: Bearer $TOKEN" https://staging.carta.cooking/metrics`
+
+   Da peticiones por método, plantilla de ruta y estado, y latencias p50, p95 y p99 de los últimos 5 minutos **de un worker** (la respuesta dice cuál con `worker`; con dos workers dos lecturas pueden diferir, el total es la suma). Las líneas de avisos van con método `SSE`; las sondas a R2, con método `SONDA`. Nunca va a un monitor público.
+5. **G1.** Con una comanda abierta de la mesa de pruebas que nadie atienda, a los 10 minutos (y como mucho 5 más) llega **un** correo a `ALERTAS_CORREO_PARA`; no se repite en los ciclos siguientes ni tras un despliegue (la memoria sólo se pierde si el worker que revisa muere). Sólo cuentan las comandas de mesas abiertas y de las últimas 6 horas. Con Resend sin configurar, la línea `G1: comanda sin atender` sale en el log. Si Resend rechaza la llave, **Sentry** recibe un `ErrorCorreo: Resend respondió 401` (sin la llave).
+6. **El p95 del `HEAD` a R2** (para decidir el plazo de `/ready`, 04 §8 T-4.2): tras uno o dos días de staging, `uv run python scripts/railway.py logs api | uv run python scripts/p95_sonda_almacen.py` (desde una sesión con acceso, no desde tu computadora) da el conteo, el p50, p95, p99 y el máximo de las sondas, con los fallos aparte.
