@@ -95,15 +95,17 @@ const out = [];
 const p = (...x) => out.push(...x);
 
 // ---- Encabezado ----
-const regIni = lineas.find((l) => l.tipo === "registro")?.desde;
+const registros = lineas.filter((l) => l.tipo === "registro");
+const regIni = registros[0]?.desde;
 const regCtx = regIni ? regIni.slice(11, 16) : null;
-const regCorr = lineas.find((l) => l.tipo === "registro")?.corridas ?? [];
+const regCorr = registros[0]?.corridas ?? [];
+const colaB19 = lineas.find((l) => l.tipo === "cola" && l.decision === "B19");
 p(
   "# Carga local y ajuste (T-4.4)",
   "",
   `**Fecha:** 19 de diciembre de 2026 · **Tarea:** T-4.4 · **Datos:** [\`${nombreDatos}\`](${nombreDatos}) (una línea JSON por corrida, salida tal cual de los generadores) · **Este informe lo escribe** [\`pruebas/carga/informe.mjs\`](../../../pruebas/carga/informe.mjs) **con esos datos: ninguna cifra está escrita a mano.**`,
   "",
-  `**Dónde se midió** [medida local]: ${contexto.nucleos ? `el contenedor de la sesión, con ${f(contexto.nucleos)} núcleos (${contexto.cpu}) y ${f(contexto.memoria_gb, 1)} GB` : "el contenedor de la sesión"}; la API con \`uvicorn --workers 2\` fijada a los núcleos 0 y 1 (\`taskset\`), el generador en el núcleo 2 y PostgreSQL ${contexto.postgres ?? "16"} local sin fijar. **Sin Cloudflare ni Railway:** las cifras de red, del borde y de la regla de tasa por IP son las del origen; lo de staging queda en «Lo que falta en staging». **Antes** = el commit base \`${contexto.commit_antes ?? "?"}\` (rama \`master\` más la nota de lanzamiento); **después** = la rama \`agente/T-4.4-carga-y-ajuste\` con los ajustes de este informe${regCtx ? `. Los ajustes 5 y 6 sólo actúan en una reconexión masiva y seguro los tienen las corridas de la última cola (desde las ${regCtx} UTC: ${regCorr.map((et) => `\`${et}\``).join(", ")}); ninguna corrida tiene el 8, que sólo cambia el plan de una sentencia (lo mide \`explicar.py\`, «Consultas críticas»)` : ""}. Base: \`carta_carga_t44\`, sembrada con [\`scripts/sembrar_carga.py\`](../../../scripts/sembrar_carga.py).`,
+  `**Dónde se midió** [medida local]: ${contexto.nucleos ? `el contenedor de la sesión, con ${f(contexto.nucleos)} núcleos (${contexto.cpu}) y ${f(contexto.memoria_gb, 1)} GB` : "el contenedor de la sesión"}; la API con \`uvicorn --workers 2\` fijada a los núcleos 0 y 1 (\`taskset\`), el generador en el núcleo 2 y PostgreSQL ${contexto.postgres ?? "16"} local sin fijar. **Sin Cloudflare ni Railway:** las cifras de red, del borde y de la regla de tasa por IP son las del origen; lo de staging queda en «Lo que falta en staging». **Antes** = el commit base \`${contexto.commit_antes ?? "?"}\` (rama \`master\` más la nota de lanzamiento); **después** = la rama \`agente/T-4.4-carga-y-ajuste\` con los ajustes de este informe${regCtx ? `. Los ajustes 5 y 6 sólo actúan en una reconexión masiva y seguro los tienen las corridas de la cola de los ajustes (desde las ${regCtx} UTC: ${regCorr.map((et) => `\`${et}\``).join(", ")}); ninguna corrida tiene el 8, que sólo cambia el plan de una sentencia (lo mide \`explicar.py\`, «Consultas críticas»)` : ""}. ${colaB19 ? `Las corridas de restaurantes de 40 mesas que pidió la decisión B19 corren aparte, sobre el commit \`${colaB19.commit}\` (la ronda 1 de revisión, con su regla de «sólo una foto recién leída rechaza»), desde las ${colaB19.desde.slice(11, 16)} UTC del ${colaB19.desde.slice(8, 10)}. ` : ""}Base: \`carta_carga_t44\`, sembrada con [\`scripts/sembrar_carga.py\`](../../../scripts/sembrar_carga.py).`,
   "",
   "**Generadores:** [`pruebas/carga/carga.mjs`](../../../pruebas/carga/carga.mjs) (robots que hacen lo que hace la app: el personal con aparato autorizado y PIN da la llave, los comensales entran con ella, piden, confirman, cierran su cuenta; las pantallas leen con su ETag en cada aviso de su línea como `canal.ts`), [`pruebas/carga/explicar.py`](../../../pruebas/carga/explicar.py) (`EXPLAIN ANALYZE` del SQL que emiten las rutas calientes) y [`pruebas/carga/avalancha.py`](../../../pruebas/carga/avalancha.py) (la avalancha de avisos con el `Canal` real). k6 no corre en la sesión de nube y no tiene SSE (04 §11, fila de T-4.4): el generador en Node lo sustituye.",
   "",
@@ -122,10 +124,20 @@ if (tope) {
 } else if (barrido.length) {
   p(`- **Ningún punto del barrido cumple todos los SLO** (el menor: ${barrido[0].params.restaurantes} restaurantes).`);
 }
-const mixtos = ["mixto-5x40", "mixto-10x40"].map((et) => corridas.get(et)).filter(Boolean);
+const mixtos = [...corridas.values()]
+  .filter((c) => /^mixto-\d+x40$/.test(c.etiqueta ?? ""))
+  .sort((x, y) => x.params.restaurantes - y.params.restaurantes);
+const primero40 = mixtos.find((c) => !evaluar(c).todos) ?? null;
+const tope40 = mixtos.filter((c) => evaluar(c).todos && (!primero40 || c.params.restaurantes < primero40.params.restaurantes)).at(-1) ?? null;
+const antesDeB19 = (c) => Boolean(colaB19) && new Date(c.inicio) < new Date(colaB19.desde);
+const unoOVarios = (k) => `${n(k)} ${k === 1 ? "restaurante" : "restaurantes"}`;
 if (mixtos.length) {
-  const linea = (c) => `con ${c.params.restaurantes} a la vez (${f(comensales(c))} comensales, ${f(pantallas(c))} pantallas) ${evaluar(c).todos ? "**cumple**" : `**no cumple** (${fallidos(evaluar(c)).join(", ")})`}, con la CPU en ${f(c.cpu?.api_pct_de_2_nucleos, 1)} % (pico ${f(c.cpu?.api_pct_pico_5s, 0)} %) y el cambio visible p95 en ${ms(c.visible?.comensal?.p95)} el comensal y ${ms(c.visible?.piso?.p95)} el piso`;
-  p(`- **Restaurantes de 40 mesas** (el mixto realista de 02 §10.3, 6 pantallas del personal cada uno, ciclo de 25 min): ${mixtos.map(linea).join("; ")}. Lo que manda es la foto del piso, que cada escritura de un comensal obliga a rearmar y que crece con las mesas («Palancas que quedan», 1).`);
+  const linea = (c) => `con ${c.params.restaurantes} a la vez${antesDeB19(c) ? " (de la cola de los ajustes, antes de la ronda 1)" : ""} (${f(comensales(c))} comensales, ${f(pantallas(c))} pantallas) ${evaluar(c).todos ? "**cumple**" : `**no cumple** (${fallidos(evaluar(c)).join(", ")})`}, con la CPU en ${f(c.cpu?.api_pct_de_2_nucleos, 1)} % (pico ${f(c.cpu?.api_pct_pico_5s, 0)} %) y el cambio visible p95 en ${ms(c.visible?.comensal?.p95)} el comensal y ${ms(c.visible?.piso?.p95)} el piso`;
+  const m0 = mixtos[0].params;
+  const umbral = tope40
+    ? `**${unoOVarios(tope40.params.restaurantes)} de 40 mesas a la vez ${tope40.params.restaurantes === 1 ? "cumple" : "cumplen"} todos los SLO de 02 §10.2**${primero40 ? `; con ${n(primero40.params.restaurantes)} ya no` : " (ninguna corrida falló: el umbral es al menos ése)"}`
+    : `**ni uno de 40 mesas cumple todos los SLO de 02 §10.2** (con ${n(mixtos[0].params.restaurantes)}: ${fallidos(evaluar(mixtos[0])).join(", ")})`;
+  p(`- **Restaurantes de 40 mesas** (el mixto realista de 02 §10.3: ${n(m0.pantallas)} pantallas del personal cada uno, ${n(m0.por_mesa)} comensales por mesa, ciclo de ${n(m0.ciclo_s / 60)} min y la sala entera en la misma fase; la serie 1, 2, 3… la pidió la decisión B19 de Calvin [documento: registro de decisiones, B19]): ${umbral}. Las corridas, de menos a más: ${mixtos.map(linea).join("; ")}. Lo que manda es la foto del piso, que cada escritura de un comensal obliga a rearmar y que crece con las mesas («Palancas que quedan», 1).`);
 }
 p(
   `- **Restaurante Chef al tope** [documento: decisión de Calvin del 21 de noviembre, 04 §11]: 6 mesas, el dueño y 3 meseros (3 pantallas del personal con su línea), 50 platillos. **Sábado de quincena** [supuesto, cota alta]: todas las mesas ocupadas a la vez y sin descanso entre grupos, ${n(barrido[0]?.params.por_mesa ?? 0)} comensales por mesa (el máximo del perfil «chico» del simulador de uso: 1.8–2.3–3.0 personas por mesa, \`docs/research/2026-11-13-simulador-de-uso.py\`), todos con la app abierta, y el ciclo de la mesa comprimido a ${n((barrido[0]?.params.ciclo_s ?? 0) / 60)} min (de la llave a la mesa limpia; el simulador da 20–35 min para un chico) para que la fase de armado dé ≈ 3 escrituras por minuto por mesa, el pico de «toda la sala armando a la vez» del ADR-018. Todas las mesas empiezan en el primer minuto (la sala entera en la misma fase) y la ventana de medición es un ciclo entero (${n((barrido[0]?.duracion_s ?? 0) / 60)} min, ${barrido[0]?.calentar_s != null ? `después de ${n(barrido[0].calentar_s / 60)} min de calentamiento` : "después del calentamiento"}): cada punto pasa por el armado, la comanda, el cobro y la mesa limpia de todas las mesas a la vez. El barrido sube desde 20 mientras cumple y, si 20 no cumple, baja (15, 10, 5) hasta el primero que cumple.`,
@@ -189,11 +201,11 @@ p(
   `| \`POST /p/orden/items\` | ${filaCandado(cA?.p_item)} | ${filaCandado(cD?.p_item)} |`,
   "",
 );
-const regUlt = lineas.find((l) => l.tipo === "registro");
+const regUlt = registros[0];
 const maxUlt = Math.max(0, ...(regUlt?.corridas ?? []).map((et) => corridas.get(et)?.clases?.escritura?.max ?? 0));
 const llamarD = cD?.p_llamar;
 p(
-  `Por qué ${n(K.plazo_candado_ms / 1000)} s: ${regUlt ? `en la última cola (${regUlt.corridas.map((et) => `\`${et}\``).join(", ")}) hubo escrituras de hasta ${ms(maxUlt)} en total y el plazo no venció ninguna vez (${f(regUlt.plazo_candado)} en el registro de la API): lo lento no era la espera del candado; y` : "el plazo"} corta mucho antes de lo que una persona espera frente al teléfono.${llamarD && llamarD.ms > 1.5 * K.plazo_candado_ms ? ` **Una segunda escritura sobre la misma mesa puede tardar dos plazos** (la llamada de la tabla, ${ms(llamarD.ms)}): \`lock_timeout\` cuenta por espera, y la segunda espera primero el turno de la fila, que tiene la primera, y después a la transacción que la retiene.` : ""} **No entran** \`entrar\`, salir de la mesa ni el alias: comparten el candado con acciones del personal y quedan como estaban (dato por conseguir: si el piloto ve esperas ahí).`,
+  `Por qué ${n(K.plazo_candado_ms / 1000)} s: ${regUlt ? `en la cola de los ajustes (${regUlt.corridas.map((et) => `\`${et}\``).join(", ")}) hubo escrituras de hasta ${ms(maxUlt)} en total y el plazo no venció ninguna vez (${f(regUlt.plazo_candado)} en el registro de la API): lo lento no era la espera del candado; y` : "el plazo"} corta mucho antes de lo que una persona espera frente al teléfono.${llamarD && llamarD.ms > 1.5 * K.plazo_candado_ms ? ` **Una segunda escritura sobre la misma mesa puede tardar dos plazos** (la llamada de la tabla, ${ms(llamarD.ms)}): \`lock_timeout\` cuenta por espera, y la segunda espera primero el turno de la fila, que tiene la primera, y después a la transacción que la retiene.` : ""} **No entran** \`entrar\`, salir de la mesa ni el alias: comparten el candado con acciones del personal y quedan como estaban (dato por conseguir: si el piloto ve esperas ahí).`,
   "",
   `**4. Tope de líneas por restaurante** (\`avisos.MAX_POR_RESTAURANTE\` = ${n(K.max_por_restaurante)} por worker, ${{ 2: "la mitad", 3: "la tercera parte", 4: "la cuarta parte" }[K.fraccion_del_worker_por_restaurante] ?? `1/${K.fraccion_del_worker_por_restaurante}`} de los ${n(K.max_por_worker)}; carril D; nota de la revisión de T-3.20). La fórmula (${n(K.lineas_por_mesa_activa)} × mesas activas + ${n(K.lineas_por_personal_activo)} × personal) dejaba que un inquilino de ${n(K.max_por_worker)} ÷ ${n(K.lineas_por_mesa_activa)} = ${n(Math.floor(K.max_por_worker / K.lineas_por_mesa_activa))} mesas llenara un worker. Con ${n(K.max_por_restaurante)} por worker caben ${n(K.max_por_restaurante / 2)} comensales del mismo restaurante por worker aun con dos líneas cada uno durante una reconexión [supuesto: el solape de la reconexión], más que el plan de paga más grande (40 mesas × 12 = 480 personas, decisión de Calvin del 13 de noviembre, 04 §11), y un restaurante lleno no deja sin líneas a los demás (prueba \`test_un_restaurante_lleno_no_deja_sin_lineas_a_los_demas\`).`,
 );
@@ -256,8 +268,7 @@ p(
 for (const c of barrido) p(filaSlo(`Sábado, ${c.params.restaurantes} Chef (${f(comensales(c))} comensales, ${f(pantallas(c))} pantallas)`, c));
 for (const [et, nombre] of [
   ["sensibilidad-20-llegada-repartida", "Sensibilidad: 20 Chef con la llegada repartida en 7.5 min (medio ciclo) en lugar de la sala en fase"],
-  ["mixto-10x40", "Mixto realista: 10 restaurantes de 40 mesas (02 §10.1), 6 pantallas, ciclo de 25 min, 30 min"],
-  ["mixto-5x40", "Mixto con la mitad: 5 restaurantes de 40 mesas, 6 pantallas, ciclo de 25 min, 25 min"],
+  ...mixtos.map((c) => [c.etiqueta, `Mixto: ${unoOVarios(c.params.restaurantes)} de 40 mesas${c.params.restaurantes === 10 ? " (el de 02 §10.1)" : ""}, ${n(c.params.pantallas)} pantallas, ciclo de ${n(c.params.ciclo_s / 60)} min, ${n(c.duracion_s / 60)} min`]),
   ["personal-degradado", "Personal en modo degradado (sondeo de 5 s, sin línea), 34 Chef; el piso visible se compara con el intervalo del sondeo más una lectura (5.15 s)"],
   ["lineas-5000", "Líneas sostenidas: 5,000 comensales, 1 escritura por minuto por mesa, 10 min"],
   ["degradado-1000", "Modo degradado: 1,000 comensales con sondeo de 3 s, 10 min"],
@@ -283,7 +294,7 @@ if (ref?.visible_por_tipo) {
 }
 
 // Qué ruta pesa en el p95 del 304: el primer punto del barrido que falla y el que cumple.
-const con304 = [primeroQueFalla, tope, corridas.get("sensibilidad-20-llegada-repartida")].filter((c) => c?.rutas_304 && Object.keys(c.rutas_304).length);
+const con304 = [primeroQueFalla, tope, corridas.get("sensibilidad-20-llegada-repartida"), tope40, primero40].filter((c) => c?.rutas_304 && Object.keys(c.rutas_304).length);
 if (con304.length) {
   p("**Qué ruta pesa en el 304** (la del piso vuelve a armar la foto cuando un aviso la invalidó; la del comensal lee la memoria de estados):", "", "| Corrida | Ruta | n | p50 | p95 | p99 |", "|---|---|---|---|---|---|");
   for (const c of con304) for (const [k, v] of Object.entries(c.rutas_304)) p(`| ${c.etiqueta} | \`${k}\` | ${f(v.n)} | ${ms(v.p50)} | ${ms(v.p95)} | ${ms(v.p99)} |`);
@@ -326,14 +337,15 @@ p("| 6c · Drenado de Railway | staging, 5 de diciembre | sus cifras, en [`2026-
 
 
 // Lo que dice el registro de la API de las corridas finales.
-const reg = lineas.find((l) => l.tipo === "registro");
-if (reg) {
+for (const [i, reg] of registros.entries()) {
   const conCpu = reg.corridas.map((et) => corridas.get(et)).filter((c) => c?.cpu);
   const pico = conCpu.length ? Math.max(...conCpu.map((c) => c.cpu.api_pct_pico_5s)) : null;
   p(
     `**Del registro de la API** (las corridas ${reg.corridas.map((et) => `\`${et}\``).join(", ")}, con la CPU pico en ${f(pico, 0)} %; [\`pruebas/carga/registro.py\`](../../../pruebas/carga/registro.py) cuenta sus líneas):`,
     "",
-    `- **La nota 3 de la revisión de T-3.20** (un bucle de eventos bloqueado más de ${n(K.plazo_sondeo_s)} s cuenta como escucha caída, vacía la memoria y reparte otra vez): ${f(reg.escucha_caida)} caídas de la escucha con los workers en marcha, también con la CPU al tope. ${reg.escucha_caida_al_apagar ? `Las ${f(reg.escucha_caida_al_apagar)} que registra son de workers que se apagan, en el despliegue y al parar la API al terminar (salen menos de 2 s después de su «Waiting for application shutdown.»): la escucha se cierra con su worker y lo anota como caída. **Para T-4.2:** una alerta sobre «escucha de avisos caída» sonaría en cada despliegue.` : ""}`,
+    i === 0
+      ? `- **La nota 3 de la revisión de T-3.20** (un bucle de eventos bloqueado más de ${n(K.plazo_sondeo_s)} s cuenta como escucha caída, vacía la memoria y reparte otra vez): ${f(reg.escucha_caida)} caídas de la escucha con los workers en marcha, también con la CPU al tope. ${reg.escucha_caida_al_apagar ? `Las ${f(reg.escucha_caida_al_apagar)} que registra son de workers que se apagan, en el despliegue y al parar la API al terminar (salen menos de 2 s después de su «Waiting for application shutdown.»): la escucha se cierra con su worker y lo anota como caída. **Para T-4.2:** una alerta sobre «escucha de avisos caída» sonaría en cada despliegue.` : ""}`
+      : `- Caídas de la escucha con los workers en marcha: ${f(reg.escucha_caida)}${reg.escucha_caida_al_apagar ? `; ${f(reg.escucha_caida_al_apagar)} más de workers que se apagan al parar la API` : ""}.`,
     `- Plazos de candado vencidos: ${f(reg.plazo_candado)}; pool de conexiones lleno: ${f(reg.pool_lleno)}; respuestas 5xx registradas: ${f(reg.respuestas_5xx)}.`,
     "",
   );
