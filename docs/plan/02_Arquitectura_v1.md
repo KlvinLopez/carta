@@ -37,7 +37,7 @@ flowchart LR
   R2[("Cloudflare R2<br/>S3 compatible · egreso gratis<br/>fotos públicas · originales privados · respaldos")]
   LLM["API de Claude<br/>PDF → borrador de menú"]
   FB["Firebase Auth<br/>sólo operadores"]
-  SEN["Sentry · UptimeRobot<br/>errores · disponibilidad"]
+  SEN["Sentry · HetrixTools<br/>errores · disponibilidad"]
 
   C --> CF
   P --> CF
@@ -72,7 +72,7 @@ flowchart LR
 | Autenticación | Comensal: JWT de invitado en cookie (ADR-003) · Personal: PIN → cookie de 12 h (ADR-013) · Operador: Firebase Auth (Google y enlace por correo) | Tres audiencias, tres mecanismos, ninguno comparte credenciales |
 | IA | API de Claude: `claude-opus-5-5` con documento PDF y salida estructurada | Ver §7 |
 | Correo | Resend (3,000 correos/mes gratis) | Enlaces de acceso del operador y avisos |
-| Monitoreo | Sentry (gratis) · UptimeRobot (gratis) · logs JSON con `request_id` | Ver 05 |
+| Monitoreo | Sentry (gratis, con su monitor de caídas) · HetrixTools (gratis, cada minuto; decisión B18) · logs JSON con `request_id` | Ver 05 |
 | CI/CD | GitHub Actions → imagen en GHCR → `ssh` a la VM → `docker compose pull && up` | Sin agentes ni runners propios |
 | Infraestructura como código | `deploy/` con `docker-compose.prod.yml`, `Caddyfile`, `cloud-init.yml` para crear la VM | Terraform de GCP se archiva en `deploy/etapa2-gcp/` para la Etapa 2 |
 
@@ -289,7 +289,7 @@ Los 44 temas del mazo "System Design Basics", con la decisión de la v1 y qué l
 | CDN y borde | Cloudflare gratis para estáticos, menú y fotos (R2) | — |
 | Búsqueda | En el cliente (menú ≤ 300 platillos, sin acentos); en el servidor `ILIKE` con `unaccent` para el personal | — |
 | Microservicios vs monolito | Monolito modular (ADR-001) | — |
-| Observabilidad | Logs JSON con `request_id`, Sentry, UptimeRobot, `/metrics` básico | Varias instancias → Prometheus/Grafana Cloud gratis |
+| Observabilidad | Logs JSON con `request_id`, Sentry, HetrixTools, `/metrics` básico | Varias instancias → Prometheus/Grafana Cloud gratis |
 | Balanceo de carga | Ninguno: Cloudflare → una VM | 2+ VMs → balanceador de Cloudflare o del proveedor |
 | DNS y enrutamiento | Cloudflare DNS; `carta.<tld>`, `staging.`, `img.` | — |
 | Autenticación y autorización | Tres identidades (§3); `restaurante_id` siempre del token; recurso ajeno → 404 | — |
@@ -360,7 +360,7 @@ Lo que manda es la **foto del piso**: cada escritura de un comensal avisa al res
 | Lecturas con cuerpo en el origen (p95 / p99) | ≤ 150 ms / ≤ 400 ms | `carga.mjs` |
 | Escrituras (confirmar, agregar) (p95 / p99) | ≤ 300 ms / ≤ 800 ms | `carga.mjs` |
 | Tasa de error 5xx | < 0.1 % | Sentry + Caddy |
-| Disponibilidad en horario de servicio (12:00–00:00) | ≥ 99.5 % | UptimeRobot |
+| Disponibilidad en horario de servicio (12:00–00:00) | ≥ 99.5 % | HetrixTools (el plan gratis guarda 15 días de registro, según su página de precios) |
 | Comandas perdidas | 0 | Consulta diaria (G1) |
 
 ### 10.3 Pruebas de carga (T-4.4: `pruebas/carga/carga.mjs`)
@@ -389,7 +389,7 @@ Se corre contra staging **antes del primer restaurante** y se repite cada vez qu
 | VM 2 vCPU / 4 GB (Hetzner en Ashburn o Vultr en Ciudad de México) | 8–12 USD | 24–48 USD (4–8 vCPU) |
 | Cloudflare (DNS, CDN, TLS, R2 hasta 10 GB) | 0 | 0–5 |
 | Dominio | ~1 | ~1 |
-| Sentry, UptimeRobot, Resend, Firebase Auth | 0 | 0–26 |
+| Sentry, HetrixTools, Resend, Firebase Auth | 0 | 0–26 |
 | API de Claude (importaciones) | < 3 | < 25 |
 | **Total** | **≈ 10–15 USD** | **≈ 30–100 USD** |
 

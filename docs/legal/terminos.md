@@ -53,7 +53,7 @@ El restaurante no debe: intentar acceder a datos de otros restaurantes; eludir l
 
 ## A7. Disponibilidad y soporte
 
-El servicio se presta **tal cual está («as is») durante el piloto**, sin garantía de continuidad. El objetivo interno es una disponibilidad de **99.5 % en horario de servicio (12:00 a 00:00)** (fuente: [02 §10.2](../plan/02_Arquitectura_v1.md), tabla de objetivos, fila «Disponibilidad en horario de servicio (12:00–00:00) ≥ 99.5 %», medida con UptimeRobot); es un **objetivo, no una promesa contractual**. **[Hueco, pregunta: si se ofrece o no un compromiso con consecuencia.]** Soporte por `[CORREO DE CONTACTO]`. Carta puede hacer mantenimiento y avisará cuando razonablemente pueda.
+El servicio se presta **tal cual está («as is») durante el piloto**, sin garantía de continuidad. El objetivo interno es una disponibilidad de **99.5 % en horario de servicio (12:00 a 00:00)** (fuente: [02 §10.2](../plan/02_Arquitectura_v1.md), tabla de objetivos, fila «Disponibilidad en horario de servicio (12:00–00:00) ≥ 99.5 %», medida con HetrixTools); es un **objetivo, no una promesa contractual**. **[Hueco, pregunta: si se ofrece o no un compromiso con consecuencia.]** Soporte por `[CORREO DE CONTACTO]`. Carta puede hacer mantenimiento y avisará cuando razonablemente pueda.
 
 **El restaurante debe tener un plan alterno:** si el servicio falla, el restaurante sigue atendiendo en papel o de palabra. Carta recomienda no depender de la aplicación como único medio de comandas durante el piloto. (Regla de diseño: ninguna comanda confirmada se pierde, pero eso no es una garantía contractual de disponibilidad.)
 

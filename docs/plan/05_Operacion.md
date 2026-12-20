@@ -67,7 +67,7 @@ Objetivos: RPO ≤ 24 h (≤ 5 min con WAL), RTO ≤ 2 h (crear VM con `cloud-in
 
 | Señal | Herramienta | Alerta |
 |---|---|---|
-| `/health` desde fuera, con el intervalo más corto del plan (**dato por conseguir:** lo que deje el plan gratuito de UptimeRobot; Calvin lo anota al abrir la cuenta, y si pasa de 3 min el criterio de T-4.2 «aviso en ≤ 3 min» no se cumple con el plan gratuito) | UptimeRobot (gratis) | correo + push al teléfono (app) tras el primer fallo que dé el monitor |
+| `/health` desde fuera, cada minuto (decisión B18 de Calvin del 20 de diciembre de 2026) | HetrixTools (gratis, 4 ciudades, staging y producción) y el monitor de caídas de Sentry (gratis, uno: producción) | Telegram y correo (HetrixTools) y correo (Sentry). Criterio de T-4.2: el aviso en ≤ 3 min [supuesto: ≈ 2 min con 2 ciudades o 2 fallos seguidos; **dato por conseguir:** los minutos que mida Calvin en la prueba de la caída, `deploy/railway/README.md` §L, punto 4, paso 3] |
 | Errores 5xx y excepciones (API y PWA) | Sentry (plan gratis; sin IP ni datos personales: `app/core/observabilidad.py`) | correo al primer error nuevo; umbral de 10/min |
 | Disco, memoria, CPU de la VM | Agente del proveedor o `node_exporter` + alerta por correo | disco > 80 % |
 | Comandas sin atender > 10 min (G1) | Consulta programada en la API, cada 5 min (`app/services/alertas.py`; un solo worker revisa y cada comanda avisa una vez) | correo por Resend a la dirección de operación de Carta (`ALERTAS_CORREO_PARA`). **Al operador no:** el servidor no guarda su correo; guardarlo es una decisión de Calvin (tarjeta propuesta en 04 §11) |
@@ -116,7 +116,7 @@ Qué frena hoy cada ataque básico y qué tarea cierra cada hueco: [`seguridad/2
 - [ ] Acuerdo de piloto firmado
 
 **Operación**
-- [ ] UptimeRobot y Sentry recibiendo datos
+- [ ] HetrixTools y Sentry (errores y monitor de caídas) recibiendo datos
 - [ ] Una restauración de respaldo hecha y registrada
 - [ ] `deploy/README.md` permite recrear la VM desde cero
 
@@ -137,7 +137,7 @@ Procedimiento y escenarios de T-4.4 (skill `/carga`; la primera medición, local
 
 | Síntoma | Primera acción | Después |
 |---|---|---|
-| UptimeRobot: caído | Desde el teléfono: reiniciar la VM en el panel del proveedor; si no vuelve en 5 min, `ssh` y `docker compose ps / logs` | Causa raíz en `docs/incidentes/` |
+| HetrixTools o el monitor de Sentry: caído | Desde el teléfono: reiniciar la VM en el panel del proveedor; si no vuelve en 5 min, `ssh` y `docker compose ps / logs` | Causa raíz en `docs/incidentes/` |
 | Errores 5xx en Sentry tras un despliegue | *Rollback* a la imagen anterior | Arreglar en rama, pasar CI, redesplegar |
 | Comandas sin atender (G1) | Llamar al restaurante; verificar que la vista del personal sondea | Revisar logs de `/op/mesas` |
 | Disco lleno | `docker system prune`; revisar logs y respaldos locales | Alerta más temprana |

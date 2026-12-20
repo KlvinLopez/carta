@@ -1,8 +1,8 @@
 {
   "titulo": "Decisiones de Carta",
-  "actualizado": "2026-12-19",
-  "actualizado_texto": "19 de diciembre de 2026, T-4.2 integrada (observabilidad) y dos tarjetas nuevas: B17 y B18",
-  "edicion": "2026-12-19-11",
+  "actualizado": "2026-12-20",
+  "actualizado_texto": "20 de diciembre de 2026: tus respuestas a B17, B18 y B19, el límite medido de los restaurantes de 40 mesas y las tareas T-4.29 y T-4.30",
+  "edicion": "2026-12-20-4",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
     "comensal": {"nombre": "Comensal", "color": "#8A5A00"},
@@ -182,7 +182,53 @@
     },
     {"tarjeta": "B9", "archivo": "app/services/analitica.py", "contiene": "FAMILIAS = ("},
     {"tarjeta": "B17", "archivo": "app/services/alertas.py", "contiene": "ALERTAS_CORREO_PARA"},
-    {"tarjeta": "B13", "archivo": "app/api/publico/menu.py", "contiene": "methods=[\"HEAD\"]"}
+    {"tarjeta": "B13", "archivo": "app/api/publico/menu.py", "contiene": "methods=[\"HEAD\"]"},
+    {"tarjeta": "B19", "archivo": "docs/plan/perf/2026-12-19-carga-local.md", "contiene": "| 261 ms | 418 ms |"},
+    {"tarjeta": "B19", "archivo": "docs/plan/perf/2026-12-19-carga-local.md", "contiene": "| 305 ms | 461 ms |"},
+    {"tarjeta": "B19", "archivo": "docs/plan/perf/2026-12-19-carga-local.md", "contiene": "| 549 ms | 1.57 s |"},
+    {"tarjeta": "B19", "archivo": "docs/plan/perf/2026-12-19-carga-local.md", "contiene": "| 6.43 s | 9.82 s |"},
+    {"tarjeta": "B19", "archivo": "docs/plan/perf/2026-12-19-carga-local.md", "contiene": "74.7 % (pico 99 %)"},
+    {
+      "tarjeta": "B19",
+      "archivo": "docs/plan/perf/2026-12-19-carga-local.md",
+      "contiene": "25 sentencias SQL en `GET /op/mesas`"
+    },
+    {"tarjeta": "B11", "archivo": "docs/plan/perf/2026-12-19-carga-local.md", "contiene": "| 22.1 % (pico 64 %) | sí |"},
+    {
+      "tarjeta": "B17",
+      "archivo": "app/db/models.py",
+      "contiene": "email: Mapped[str | None] = mapped_column(String(200))"
+    },
+    {
+      "tarjeta": "B17",
+      "archivo": "frontend/src/admin/ajustes/PantallaAjustes.tsx",
+      "contiene": "<Campo etiqueta=\"Correo\""
+    },
+    {
+      "tarjeta": "B18",
+      "archivo": "deploy/railway/README.md",
+      "contiene": "**2. El aviso de caída: HetrixTools y el monitor de Sentry**"
+    },
+    {
+      "tarjeta": "B18",
+      "archivo": "docs/plan/05_Operacion.md",
+      "contiene": "| HetrixTools (gratis, 4 ciudades, staging y producción)"
+    },
+    {
+      "tarjeta": "B17",
+      "archivo": "docs/plan/04_Fases_y_Tareas.md",
+      "contiene": "### T-4.29 — Las alertas de G1 al correo de cada restaurante (B17)"
+    },
+    {
+      "tarjeta": "B19",
+      "archivo": "docs/plan/04_Fases_y_Tareas.md",
+      "contiene": "### T-4.30 — La foto del piso y sus comandas con menos consultas"
+    },
+    {
+      "tarjeta": "B19",
+      "archivo": "docs/plan/perf/2026-12-19-carga-local.md",
+      "contiene": "**2 restaurantes de 40 mesas a la vez cumplen todos los SLO de 02 §10.2**; con 3 ya no"
+    }
   ],
   "tarjetas": [
     {
@@ -465,11 +511,11 @@
       "id": "B11", "seccion": "por_hacer",
       "titulo": "Antes de escalar: hasta dónde llega lo que ya se paga",
       "tu_respuesta": "Todavía no subir workers. Primero ver hasta dónde exprimimos la infraestructura que ya pagamos (el sábado de quincena con cientos de teléfonos) y definir ese umbral; luego decidir con la medición de T-4.4.",
-      "decision": "Se queda en 2 workers. T-4.4 mide en staging cuánto aguanta lo que ya se paga, con el sábado de quincena como escenario, y fija el umbral: cuántos restaurantes típicos caben antes de salir de los SLO. La cifra del modelo de noviembre (148 restaurantes gratuitos típicos con 2 workers) nunca se midió: T-4.4 la sustituye. Sólo con esa medida se decide escalar.",
+      "decision": "Se queda en 2 workers. T-4.4 mide en staging cuánto aguanta lo que ya se paga, con el sábado de quincena como escenario, y fija el umbral: cuántos restaurantes típicos caben antes de salir de los SLO. La cifra del modelo de noviembre (148 restaurantes gratuitos típicos con 2 workers) nunca se midió: T-4.4 la sustituye. Sólo con esa medida se decide escalar. **Medido en local el 19 de diciembre (T-4.4):** caben 15 restaurantes Chef al tope con todos los SLO en verde y la CPU en 22.1 %; con 20, el `304` p95 pasa de 30 ms. Falta confirmarlo en staging (desde el lunes 21). Lo de 40 mesas, en B19.",
       "quien": "T-4.4, una hija del carril de capacidad.",
       "cuando": "Antes del primer restaurante",
-      "relacion": ["B10"],
-      "fuente": "04 §8, T-4.4; docs/plan/perf/2026-11-13-modelo-de-capacidad.md; docs/research/2026-11-13-mapa-de-procesos-y-costos.md"
+      "relacion": ["B10", "B19"],
+      "fuente": "04 §8, T-4.4; docs/plan/perf/2026-11-13-modelo-de-capacidad.md; docs/research/2026-11-13-mapa-de-procesos-y-costos.md; docs/plan/perf/2026-12-19-carga-local.md"
     },
     {
       "id": "B10", "seccion": "por_hacer",
@@ -1029,145 +1075,45 @@
       "fuente": "04 §11, respuestas de Calvin del 16 de diciembre"
     },
     {
-      "id": "B17", "seccion": "decidir", "grupo": "datos",
-      "titulo": "¿El correo de las comandas sin atender (G1) también le llega al dueño?",
-      "corto": "Correo de G1 al dueño",
+      "id": "B17", "seccion": "por_hacer",
+      "titulo": "El correo de las comandas sin atender (G1) le llega a cada restaurante; a Carta, sólo un fallo de todos",
       "cuando": "Antes del piloto",
-      "escena": {
-        "titulo": "La Ceiba, viernes 21:00: la comanda de la mesa 7 lleva 12 minutos sin que nadie la atienda",
-        "pasos": [
-          {
-            "a": "comensal",
-            "como": "Ana",
-            "t": "Confirmó su orden a las 20:48; su teléfono dice «enviada».",
-            "tipo": "ok"
-          },
-          {"a": "mesero", "como": "El mesero", "t": "Está en la terraza y no ha mirado su teléfono.", "tipo": "alerta"},
-          {
-            "a": "carta",
-            "como": "Carta, a las 21:00",
-            "t": "La revisión de cada 5 minutos ve una comanda abierta de más de 10 minutos y manda un correo por Resend.",
-            "tipo": "ok"
-          },
-          {
-            "a": "calvin",
-            "como": "Hoy",
-            "t": "El correo te llega sólo a ti (a la dirección de alertas que pones en Railway): sabes que algo falló y puedes llamar al restaurante.",
-            "tipo": "ok"
-          },
-          {
-            "a": "dueno",
-            "como": "Si eliges «también al dueño»",
-            "t": "Le llega a él también, en el correo con que entra al panel; para eso Carta tiene que guardar ese correo, que hoy no guarda.",
-            "tipo": "alerta"
-          }
-        ]
-      },
-      "visual": [
-        {
-          "tipo": "comparar",
-          "titulo": "A quién llega el correo de G1",
-          "columnas": ["Sólo a Carta (hoy)", "También al dueño"],
-          "filas": [
-            ["Quién se entera", "Tú", "Tú y el dueño"],
-            ["Dato nuevo en el servidor", "Ninguno", "El correo del dueño (hueco H5 del inventario de datos)"],
-            ["Aviso de privacidad", "Sin cambio", "Cambia y lo revisa el abogado"],
-            ["Trabajo", "Ya construido", "Una migración, guardar el correo al entrar y otra revisión"]
-          ]
-        }
-      ],
       "problema": [
-        "El brief de T-4.2 pedía «correo al operador», pero el servidor no guarda el correo del dueño: sólo su identificador de Firebase (inventario de datos, hueco H5). Por eso la hija lo mandó a una sola dirección de Carta, que pones tú.",
-        "Mandarlo al dueño es un dato personal nuevo en el servidor: hay que guardarlo, decirlo en el aviso de privacidad y que lo revise el abogado (P7).",
-        "En el piloto hay un solo restaurante y tú lo sigues de cerca; el panel en vivo del dueño ya le enseña las comandas abiertas mientras lo tiene abierto."
+        "Hoy (T-4.2) el correo de G1 va sólo a la dirección de alertas de Carta, con las comandas de todos los restaurantes.",
+        "El correo del restaurante ya existe (`restaurante.email`, el campo «Correo» de Ajustes) y el inventario lo lista como «correo del negocio»: usarlo para avisos de operación es un uso nuevo que el aviso de privacidad debe decir."
       ],
       "relacion": ["B9"],
-      "fuente": "app/services/alertas.py; docs/legal/inventario-de-datos.md (H5); docs/plan/04_Fases_y_Tareas.md §8 (T-4.2) y §11 (fila de T-4.2, 19 de diciembre de 2026); docs/plan/01_Alcance_v1.md (G1)",
-      "opciones": [
-        {
-          "t": "Sólo a Carta en la v1; se revisa después del piloto",
-          "rec": true,
-          "efectos": [
-            "Nada nuevo que construir ni que guardar; el brief de T-4.2 se corrige a «correo a Carta».",
-            "El dueño no recibe el correo: se entera por el panel en vivo o porque tú le llamas."
-          ]
-        },
-        {
-          "t": "También al dueño, con el correo de su cuenta",
-          "efectos": [
-            "Una tarea nueva: guardar el correo del dueño al entrar al panel (migración), mandarle el aviso y actualizar el inventario y el aviso de privacidad antes del piloto.",
-            "El dueño se entera aunque no tenga el panel abierto."
-          ]
-        },
-        {"t": "Otra (escríbela)", "otra": true}
-      ]
+      "fuente": "app/services/alertas.py; docs/legal/inventario-de-datos.md (H5); docs/plan/04_Fases_y_Tareas.md §8 (T-4.2) y §11 (fila de T-4.2, 19 de diciembre de 2026); docs/plan/01_Alcance_v1.md (G1); app/db/models.py (`Restaurante.email`); frontend/src/admin/ajustes/PantallaAjustes.tsx (campo «Correo»)",
+      "tu_respuesta": "Otra: el correo de las comandas sin atender le debe llegar al dueño y no a mí. Yo estoy creando la plataforma, pero si hay algún fallo, no voy a estar llamando a todos los restaurantes que tengan Carta. A menos de que sea un fallo global de todos los restaurantes. Pensemos como plataforma.",
+      "decision": "Cada restaurante recibe sus propias alertas de G1 (restaurante, mesa, ronda y minutos, nada del comensal) en el **correo del restaurante**: el que el dueño ya escribe en Ajustes → Correo y que Carta ya guarda (`restaurante.email`). Así no entra ningún dato nuevo al servidor y el dueño elige a qué buzón le llega. Un restaurante sin correo no recibe nada: el panel se lo pide en Ajustes y en el alta. A Carta (la dirección de alertas que pones en Railway) sólo le llega un resumen cuando el fallo parece de la plataforma: comandas sin atender en al menos 2 restaurantes y en la mitad o más de los que tienen mesas abiertas en la misma revisión [supuesto: el umbral; dato por conseguir: cuántas alertas manda el piloto]. Las caídas y los errores siguen llegándote por Sentry y por el monitor de B18. Si prefieres el correo de la cuenta con que el dueño entra al panel, es otra tarjeta: ese sí es un dato nuevo (el inventario lo tiene cerrado como H5).",
+      "quien": "La hija de **T-4.29** (04 §8, escrita por la maestra el 20 de diciembre), con su revisión; el aviso de privacidad lo revisa el abogado (P7).",
+      "tu_parte": "Nada más que confirmar que el correo del restaurante te sirve; el abogado lo ve en P7 con el resto del aviso."
     },
     {
-      "id": "B18", "seccion": "decidir", "grupo": "capacidad",
-      "titulo": "El aviso de caída: el plan gratis de UptimeRobot revisa cada 5 minutos y el criterio pide 3",
-      "corto": "UptimeRobot cada 5 min",
-      "cuando": "Antes de la prueba final de T-4.2",
-      "escena": {
-        "titulo": "Sábado 14:00: la API de producción deja de responder",
-        "pasos": [
-          {"a": "carta", "como": "14:00", "t": "La API se cae.", "tipo": "alerta"},
-          {
-            "a": "carta",
-            "como": "UptimeRobot gratis",
-            "t": "Pregunta por /health cada 5 minutos: en el peor caso se entera casi 5 minutos después.",
-            "tipo": "alerta"
-          },
-          {
-            "a": "calvin",
-            "como": "Tú",
-            "t": "La app de UptimeRobot te avisa en el teléfono. El criterio de T-4.2 dice «el aviso en ≤ 3 min»: con el plan gratis no se cumple.",
-            "tipo": "alerta"
-          },
-          {
-            "a": "calvin",
-            "como": "Con el plan de pago más barato (Solo)",
-            "t": "Pregunta cada minuto y el aviso llega en 1 o 2 minutos.",
-            "tipo": "ok"
-          }
-        ]
-      },
-      "visual": [
-        {
-          "tipo": "barras",
-          "titulo": "Cada cuánto pregunta UptimeRobot, según el plan (minutos)",
-          "fuente": "uptimerobot.com/pricing y uptimerobot.com, consultados el 19 de diciembre de 2026 (los precios exactos, por confirmar en la página en vivo)",
-          "barras": [
-            {"t": "Gratis (50 monitores)", "v": 5},
-            {"t": "Solo, ≈ 9 USD al mes con pago anual", "v": 1},
-            {"t": "Criterio de T-4.2", "v": 3}
-          ]
-        }
-      ],
+      "id": "B18", "seccion": "por_hacer",
+      "titulo": "El aviso de caída: HetrixTools cada minuto y el monitor de Sentry de respaldo, gratis los dos",
+      "cuando": "Antes de la prueba final de T-4.2 (P8)",
       "problema": [
-        "El «Verificar» de T-4.2 pide apagar la API y recibir el aviso en el teléfono en 3 minutos o menos (04 §8).",
-        "Según la página de precios de UptimeRobot (consultada el 19 de diciembre de 2026), el plan gratis revisa cada 5 minutos y el más barato de pago, Solo, cada minuto.",
-        "Supuesto: en el piloto, con un restaurante, 5 minutos de retraso en el aviso no cambian lo que pasa en la mesa: el mesero ve la pantalla sin respuesta antes que nadie. Cuando haya restaurantes que pagan, sí importa."
+        "El «Verificar» de T-4.2 pide recibir el aviso en 3 minutos o menos tras apagar la API (04 §8). Lo que dijiste: menos de 1 minuto sería lo ideal, 3 es aceptable y 5 ya no.",
+        "El plan gratis de UptimeRobot revisa cada 5 minutos. HetrixTools gratis revisa cada minuto «en todos los planes» y el monitor de Sentry, también cada minuto; menos de un minuto sólo está en planes de pago (Checkly Team, 64 USD al mes).",
+        "El monitor de Sentry vigila sólo producción, así que la prueba de la caída en staging comprueba HetrixTools."
       ],
       "relacion": ["P8"],
-      "fuente": "docs/plan/04_Fases_y_Tareas.md §8 (T-4.2, «Verificar»); https://uptimerobot.com/pricing/ (19 de diciembre de 2026)",
-      "opciones": [
-        {
-          "t": "Plan gratis en el piloto y el criterio pasa a «≤ 6 min»; pagar Solo cuando haya restaurantes que pagan",
-          "rec": true,
-          "efectos": [
-            "Sin gasto ahora; la maestra corrige el «Verificar» de T-4.2 y la prueba final mide el aviso real.",
-            "Una caída se sabe hasta 5 o 6 minutos después."
-          ]
-        },
-        {
-          "t": "Pagar Solo desde ya y dejar el criterio en 3 min",
-          "efectos": [
-            "≈ 9 USD al mes con pago anual (por confirmar en la página en vivo), con tu tarjeta.",
-            "El aviso llega en 1 o 2 minutos desde el piloto."
-          ]
-        },
-        {"t": "Otra (escríbela)", "otra": true}
-      ]
+      "fuente": "docs/plan/04_Fases_y_Tareas.md §8 (T-4.2, «Verificar»); deploy/railway/README.md §L, punto 2; hetrixtools.com/pricing/uptime-monitor y docs.hetrixtools.com (alta de un monitor, listas de contactos, Telegram), docs.sentry.io/product/monitors-and-alerts/monitors/uptime-monitoring y sentry.io/pricing, leídos el 20 de diciembre de 2026",
+      "tu_respuesta": "HetrixTools gratis como vigía principal y el monitor gratis de Sentry de respaldo",
+      "decision": "Dos vigías gratis sobre `/health`. **HetrixTools** pregunta cada minuto desde 4 ciudades por staging y por producción y te avisa al teléfono por **Telegram** y por correo cuando fallan 2 de las 4 ciudades [supuesto: el número de ciudades; su documentación no da el valor por defecto]. El **monitor de Sentry** (el plan gratis trae uno) vigila producción cada minuto y avisa por correo tras 2 fallos seguidos (el valor por defecto es 3). El criterio de T-4.2, el aviso en ≤ 3 minutos, se queda; cuánto tarda de verdad lo mides tú en la prueba de la caída (P8). La maestra cambió tus pasos de P8, la guía §L (punto 2) y los documentos que nombraban UptimeRobot (02, 05 y los borradores legales).",
+      "quien": "Tú abres la cuenta de HetrixTools y el monitor de Sentry con la guía §L (P8); la maestra ya dejó los documentos.",
+      "tu_parte": "Antes del piloto, leer los términos de HetrixTools y confirmar que el plan gratis admite un negocio: su página de precios no lo dice y sus términos no se pudieron leer desde aquí. Si no lo admite, se pasa a UptimeRobot Solo (12 USD al mes con pago anual). Y entrar a su panel una vez cada 90 días, la condición del plan gratis."
+    },
+    {
+      "id": "B19", "seccion": "por_hacer",
+      "titulo": "Restaurantes de 40 mesas: la pantalla del mesero se rearma con cada platillo que agrega un comensal",
+      "cuando": "La palanca (b), T-4.30, antes de vender el plan de 40 mesas",
+      "relacion": ["B11"],
+      "fuente": "docs/plan/perf/2026-12-19-carga-local.md («Restaurantes de 40 mesas», la tabla de SLO y «Palancas que quedan»); docs/plan/02_Arquitectura_v1.md §10.1 y §10.2; docs/plan/04_Fases_y_Tareas.md §8 (T-4.4, «Verificar»)",
+      "tu_respuesta": "Medir ya 1, 2 y 3 restaurantes de 40 mesas en local, escribir el límite medido en 02 §10 y en el «Verificar» de T-4.4, y dejar la palanca (b) como tarea para antes de vender el plan de 40 mesas",
+      "decision": "La hija de T-4.4 mide el mixto de 02 §10.3 con 1, 2 y 3 restaurantes de 40 mesas sobre el código final de su ronda 1 y escribe el límite medido en 02 §10.1 y en el «Verificar» de T-4.4 (los dos umbrales: 15 Chef al tope y los que quepan de 40 mesas). La palanca (b), armar la foto del piso con menos consultas, es **T-4.30** en 04 §8, para antes de vender el plan de 40 mesas. **Medido el 20 de diciembre** (informe de T-4.4, «Resultado», en local con 2 workers): con 1 y con 2 restaurantes de 40 mesas a la vez se cumplen todos los SLO de 02 §10.2; con 3 ya no, sólo por el `304` p95 (34 ms, con un SLO de 30 ms), que empuja sobre todo `GET /op/comandas` (18,299 respuestas `304` con p95 de 40 ms). Por eso T-4.30 cubre también las comandas, que viven con la foto del piso. Si con T-4.30 el límite no pasa de 2, la tarjeta vuelve a decidirse con esa cifra.",
+      "quien": "La hija de T-4.4 midió; la palanca (b) la hace la hija de **T-4.30**."
     }
   ],
   "pasos": [
@@ -1252,13 +1198,13 @@
       "id": "P8",
       "titulo": "Las cuentas de T-4.2: errores, caídas y el correo de las comandas sin atender",
       "cuando": "Ya: T-4.2 quedó construida el 19 de diciembre de 2026 y está apagada hasta que pongas estas cuentas; su prueba final espera a ellas",
-      "por_que": "T-4.2 (observabilidad, 04 §8) necesita tres servicios gratuitos que se abren con tu cuenta: Sentry para los errores de la API y de la PWA, UptimeRobot para enterarte en tu teléfono si la API se cae, y Resend para el correo de las comandas sin atender más de 10 minutos (G1), que 02 §3 ya eligió. La hija escribe el código; las cuentas y sus llaves son tuyas.",
+      "por_que": "T-4.2 (observabilidad, 04 §8) necesita servicios gratuitos que se abren con tu cuenta: Sentry para los errores de la API y de la PWA, HetrixTools y el monitor de caídas de Sentry para enterarte si la API se cae (decisión B18), y Resend para el correo de las comandas sin atender más de 10 minutos (G1), que 02 §3 ya eligió. La hija escribió el código; las cuentas y sus llaves son tuyas.",
       "pasos": [
         "Sigue la sección L de deploy/railway/README.md, que la hija de T-4.2 dejó paso a paso y en PowerShell: ahí dice qué cuenta abrir, qué variable crear en Railway y cómo comprobar cada una.",
         "Sentry: una organización con dos proyectos, uno de Python para la API y otro de navegador para la PWA, con la opción que impide guardar direcciones IP. En el de la PWA, «Allowed Domains» y un límite de eventos por llave, porque su DSN viaja en la página. Los dos DSN los pones tú en Railway (SENTRY_DSN y VITE_SENTRY_DSN): no hace falta pasarlos por el chat ni entran al repositorio.",
-        "UptimeRobot: un monitor sobre /health de staging y otro sobre el de producción, con el aviso a la app de tu teléfono. El plan gratis revisa cada 5 minutos según su página de precios: qué hacer con eso es la tarjeta B18.",
-        "Resend: la cuenta, el dominio carta.cooking verificado con los registros DNS que pida en Cloudflare, y una llave sólo para enviar que guardas tú en Railway como variable sellada (RESEND_API_KEY). Nunca en el chat ni en el repositorio. A quién llega el correo de las comandas sin atender es la tarjeta B17.",
-        "La prueba final (sección L, punto 4): el error forzado en Sentry, el correo de G1 y la lectura de /metrics cuando quieras. El paso que apaga staging para ver el aviso de UptimeRobot, desde el lunes 21 y avisándole antes a la maestra.",
+        "El aviso de caída (B18): una cuenta gratis de HetrixTools con un monitor sobre /health de staging y otro sobre el de producción, cada minuto, con el aviso a tu teléfono por Telegram (el bot hetrixtools_bot te da el número que pide), y en Sentry el monitor de caídas sobre producción con 2 fallos seguidos y aviso por correo. Antes del piloto, confirma en los términos de HetrixTools que el plan gratis admite un negocio, y entra a su panel una vez cada 90 días.",
+        "Resend: la cuenta, el dominio carta.cooking verificado con los registros DNS que pida en Cloudflare, y una llave sólo para enviar que guardas tú en Railway como variable sellada (RESEND_API_KEY). Nunca en el chat ni en el repositorio. El correo de las comandas sin atender irá a cada restaurante (B17, tarea T-4.29); mientras tanto llega a tu dirección de alertas.",
+        "La prueba final (sección L, punto 4): el error forzado en Sentry, el correo de G1 y la lectura de /metrics cuando quieras. El paso que apaga staging para ver el aviso de HetrixTools, desde el lunes 21 y avisándole antes a la maestra: anota cuántos minutos tardó en llegarte.",
         "Avísale a la maestra en el chat cuando estén: ella marca la prueba final en el plan."
       ]
     },
