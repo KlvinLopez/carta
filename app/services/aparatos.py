@@ -223,12 +223,25 @@ async def anotar_entrada(
 async def vigentes_del_restaurante(sesion: AsyncSession, restaurante_id: UUID) -> frozenset[UUID]:
     """Los aparatos autorizados del restaurante: la línea del personal revalida el suyo con
     cada aviso o latido (AC-41.5)."""
-    filas = await sesion.scalars(
-        select(AparatoPersonal.id).where(
-            AparatoPersonal.restaurante_id == restaurante_id, *_vigente()
+    vigentes, _ = await vigentes_y_primer_vencimiento(sesion, restaurante_id)
+    return vigentes
+
+
+async def vigentes_y_primer_vencimiento(
+    sesion: AsyncSession, restaurante_id: UUID
+) -> tuple[frozenset[UUID], datetime | None]:
+    """Los aparatos autorizados y cuándo vence el primero por no usarse (AC-41.11): ese
+    vencimiento no avisa (es el reloj), así que la memoria del piso no guarda la foto más allá
+    (T-4.4). Una sola consulta."""
+    filas = (
+        await sesion.execute(
+            select(AparatoPersonal.id, AparatoPersonal.ultimo_uso_en).where(
+                AparatoPersonal.restaurante_id == restaurante_id, *_vigente()
+            )
         )
-    )
-    return frozenset(filas.all())
+    ).all()
+    primero = min((uso for _, uso in filas), default=None)
+    return frozenset(i for i, _ in filas), None if primero is None else primero + SIN_USO
 
 
 # ---------------------------------------------------------------------------

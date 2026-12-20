@@ -33,8 +33,9 @@ SIN_CACHE = "private, no-store"
 
 router = APIRouter(route_class=RutaComensal)
 
-ERRORES_ITEMS = errores(401, 403, 404, 409, 410)
-ERRORES_CONFIRMAR = errores(401, 403, 409, 410)
+# 503 `SERVICIO_OCUPADO`: el plazo del candado de la mesa (T-4.4).
+ERRORES_ITEMS = errores(401, 403, 404, 409, 410, 503)
+ERRORES_CONFIRMAR = errores(401, 403, 409, 410, 503)
 
 ClaveIdempotencia = Annotated[
     str | None,

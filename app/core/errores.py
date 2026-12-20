@@ -17,7 +17,8 @@ from typing import Any
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DBAPIError, IntegrityError
+from sqlalchemy.exc import TimeoutError as PoolLleno
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.types import Receive, Scope, Send
 
@@ -239,13 +240,13 @@ MENSAJES_POR_RESTRICCION: dict[str, str] = {
 }
 
 
-def _causa_db(error: IntegrityError) -> Any:
+def _causa_db(error: DBAPIError) -> Any:
     """La excepción del driver (asyncpg) detrás de la de SQLAlchemy, o la de DBAPI."""
     origen = error.orig
     return getattr(origen, "__cause__", None) or origen
 
 
-def sqlstate_de(error: IntegrityError) -> str | None:
+def sqlstate_de(error: DBAPIError) -> str | None:
     for candidato in (error.orig, _causa_db(error)):
         valor = getattr(candidato, "sqlstate", None) or getattr(candidato, "pgcode", None)
         if isinstance(valor, str):
@@ -289,11 +290,62 @@ async def manejar_integridad(request: Request, exc: Exception) -> JSONResponse:
     return _respuesta(request, http, codigo, mensaje, detalles)
 
 
+# El plazo de un candado venció (`lock_timeout`, T-4.4): la base cortó la espera.
+PLAZO_DE_CANDADO = "55P03"
+RETRY_AFTER_OCUPADO_S = 2
+MENSAJE_OCUPADO = "Hay otro cambio en curso en tu mesa; inténtalo en un momento."
+
+
+async def manejar_base(request: Request, exc: Exception) -> JSONResponse:
+    """`DBAPIError` que llegó hasta aquí (no `IntegrityError`, que tiene el suyo). El plazo de un
+    candado (55P03: una escritura del comensal esperó más de `orden.PLAZO_CANDADO_COMENSAL_MS`
+    la mesa, T-4.4) es 503 `SERVICIO_OCUPADO` con `Retry-After`; el teléfono reintenta. Lo demás
+    es un 500, como cualquier excepción no controlada."""
+    assert isinstance(exc, DBAPIError)
+    if sqlstate_de(exc) != PLAZO_DE_CANDADO:
+        return await manejar_no_controlada(request, exc)
+    log.warning(
+        "plazo de candado vencido en %s %s",
+        request.method,
+        ruta_para_log(request.url.path),
+        extra={"request_id": request_id_de(request), "codigo": "SERVICIO_OCUPADO", "http": 503},
+    )
+    return _respuesta(
+        request,
+        503,
+        "SERVICIO_OCUPADO",
+        MENSAJE_OCUPADO,
+        headers={"Retry-After": str(RETRY_AFTER_OCUPADO_S)},
+    )
+
+
+async def manejar_pool_lleno(request: Request, exc: Exception) -> JSONResponse:
+    """El pool de conexiones del worker no dio una conexión a tiempo (`POOL_TIMEOUT_SEGUNDOS`):
+    503 `SERVICIO_OCUPADO` con `Retry-After`, no un 500. Pasa en una ráfaga, como la reconexión
+    de todas las líneas tras un despliegue (medido en T-4.4); el teléfono reintenta."""
+    assert isinstance(exc, PoolLleno)
+    log.warning(
+        "pool de conexiones lleno en %s %s",
+        request.method,
+        ruta_para_log(request.url.path),
+        extra={"request_id": request_id_de(request), "codigo": "SERVICIO_OCUPADO", "http": 503},
+    )
+    return _respuesta(
+        request,
+        503,
+        "SERVICIO_OCUPADO",
+        "Estamos atendiendo a muchas personas; inténtalo en un momento.",
+        headers={"Retry-After": str(RETRY_AFTER_OCUPADO_S)},
+    )
+
+
 def registrar_manejadores(app: FastAPI) -> None:
     app.add_exception_handler(ErrorCarta, manejar_error_carta)
     app.add_exception_handler(StarletteHTTPException, manejar_http_exception)
     app.add_exception_handler(RequestValidationError, manejar_validacion)
     app.add_exception_handler(IntegrityError, manejar_integridad)
+    app.add_exception_handler(DBAPIError, manejar_base)
+    app.add_exception_handler(PoolLleno, manejar_pool_lleno)
     app.add_exception_handler(Exception, manejar_no_controlada)
 
 

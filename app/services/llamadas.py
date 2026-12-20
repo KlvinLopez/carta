@@ -81,7 +81,9 @@ def llamada_reciente(espera: float) -> ErrorCarta:
 
 async def _bloquear(sesion: AsyncSession, invitado: Invitado) -> SesionGrupal:
     # Las reglas de quién está en la mesa viven también en `orden.bloquear_para_pedir`; si
-    # cambias una, cambia la otra (aquí vale también con la cuenta cerrada).
+    # cambias una, cambia la otra (aquí vale también con la cuenta cerrada). El mismo plazo de
+    # candado (T-4.4).
+    await servicio_orden.con_plazo_de_candado(sesion)
     grupal = await sesion.scalar(
         select(SesionGrupal)
         .join(Mesa, Mesa.id == SesionGrupal.mesa_id)

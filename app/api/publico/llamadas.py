@@ -31,7 +31,7 @@ router = APIRouter(route_class=RutaComensal)
     status_code=201,
     summary="Llama al mesero (una por minuto por sesión, `Idempotency-Key`)",
     responses={
-        **errores(401, 403, 410),
+        **errores(401, 403, 410, 503),
         429: {
             "model": ErrorRespuesta,
             "description": (

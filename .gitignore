@@ -91,4 +91,7 @@ cookie.json
 
 # Códigos de mesa de la medición local (pruebas/carga/local), aunque sean de una base local
 pruebas/carga/local/codigos*
+# Manifiestos de la siembra de carga (credenciales de prueba) y salidas locales (T-4.4)
+pruebas/carga/manifiesto*
+pruebas/carga/*.jsonl
 .schemathesis/

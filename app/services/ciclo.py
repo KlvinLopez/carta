@@ -183,7 +183,9 @@ async def _del_comensal(
     sesion: AsyncSession, invitado: Invitado
 ) -> tuple[SesionGrupal, MiembroSesion]:
     """La sesión bloqueada y el miembro del token. 410 si la mesa ya se cerró; 401 si el token no
-    es de esa sesión; 403 `FUERA_DE_LA_MESA` si el personal lo quitó o perdió su lugar."""
+    es de esa sesión; 403 `FUERA_DE_LA_MESA` si el personal lo quitó o perdió su lugar. Con el
+    plazo de candado del comensal (T-4.4): pasado, 503 `SERVICIO_OCUPADO`."""
+    await servicio_orden.con_plazo_de_candado(sesion)
     grupal = await _bloquear_viva(sesion, invitado.sesion_id)
     if grupal is None:
         raise servicio_sesion.sesion_cerrada()
