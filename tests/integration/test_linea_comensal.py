@@ -239,11 +239,12 @@ def test_con_el_plazo_del_adr_la_vida_va_de_8_a_12_minutos(azar: float, segundos
 
 @pytest.mark.ac("AC-40.4")
 def test_la_ventana_de_reconexion_crece_con_las_lineas(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Líneas del worker × 4.2 ms ÷ 0.5 núcleo, mínimo 5 s (ADR-018 punto 8)."""
+    """Líneas del worker × el costo de reabrir una ÷ 0.5 núcleo, mínimo 5 s (ADR-018 punto 8; el
+    costo lo midió T-4.4: 10 ms)."""
     registro = avisos.Registro()
     assert registro.ventana_reconexion() == 5
     monkeypatch.setattr(registro, "total", 5000)
-    assert registro.ventana_reconexion() == 42
+    assert registro.ventana_reconexion() == 100
     monkeypatch.setattr(registro, "total", 10**6)
     assert registro.ventana_reconexion() == 600  # el esquema publica `le=600`
 

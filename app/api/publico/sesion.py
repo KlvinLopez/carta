@@ -321,7 +321,8 @@ async def cambiar_alias(
         "«No lo conozco»: avisa al personal y pregunta a los demás; el segundo que lo confirma "
         "lo saca, si no responde por nada (AC-42.16, AC-42.17)"
     ),
-    responses=errores(401, 403, 404, 409, 410),
+    # 503: el plazo del candado de la mesa (`ciclo._del_comensal`, T-4.4).
+    responses=errores(401, 403, 404, 409, 410, 503),
 )
 async def no_lo_conozco(
     miembro_id: UUID,

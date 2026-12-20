@@ -63,13 +63,20 @@ OBSERVADAS = {
 EXCEPCIONES = {
     "platillo": (
         "el menú no viaja por la línea: es público, cacheable y se refresca (ADR-016); "
-        "`leer_estado` sólo lee el nombre de lo pedido (T-3.2), que se ve en el siguiente cambio"
+        "`leer_estado` sólo lee el nombre de lo pedido (T-3.2), que se ve en el siguiente cambio; "
+        "`comanda.comandas_del_piso` también (T-4.4, M3 de su revisión): renombrar un platillo con "
+        "una comanda abierta no avisa y el nombre viejo sale, con el mismo `ETag`, hasta el "
+        "siguiente aviso del restaurante o hasta que la foto del piso vence (60 s)"
     ),
     "categoria_menu": "ídem: parte del menú público",
     "evento_analitica": "no cambia lo que ve una mesa ni el personal",
     "clave_idempotencia": "respuestas guardadas; no es estado de la mesa",
     "importacion_menu": "sólo la ve el operador, que pregunta mientras espera (ADR-018 §10)",
-    "usuario": "cuenta del operador; no la lee ninguna línea",
+    "usuario": (
+        "cuenta del operador; el piso y sus comandas sólo leen el `nombre_display` del dueño que "
+        "atendió, sirvió o marcó «No había nadie» (T-4.19, T-4.23): cambiarlo no avisa, como el "
+        "nombre de un platillo (M3 de la revisión de T-4.4)"
+    ),
     "codigo_aparato": "la espera del aparato sin autorizar; la pantalla pregunta (ADR-018 §10)",
     # T-4.22 (0012). `llave_mesa` pasó a `OBSERVADAS` con T-4.23 (`0013`): el piso la lee.
     "entrada_por_red": "conteo del piloto (AC-42.25); no la lee ninguna línea",
@@ -700,11 +707,26 @@ async def _prepara_estado_del_dueno(
     return leer
 
 
+async def _prepara_comandas_del_piso(
+    sesion: AsyncSession, restaurante: Restaurante, mesa: Mesa
+) -> Lectura:
+    """Las comandas pendientes que vive con la foto del piso (`comanda.comandas_del_piso`, T-4.4):
+    las de `GET /op/comandas`, que la pantalla relee con cada `cambio` de su línea."""
+    await _prepara_estado_del_personal(sesion, restaurante, mesa)
+
+    async def leer() -> Any:
+        return await servicio_comanda.comandas_del_piso(sesion, restaurante.id)
+
+    return leer
+
+
 # Lo que pinta cada línea de avisos: la del comensal (T-3.20) y la del personal
-# (`GET /op/mesas`, T-3.4) y la del panel del dueño (`mesas-vivo`, T-3.7).
+# (`GET /op/mesas`, T-3.4), las comandas que la pantalla del personal relee con cada aviso
+# (`GET /op/comandas`, T-4.4) y la del panel del dueño (`mesas-vivo`, T-3.7).
 LECTORES: dict[str, Callable[[AsyncSession, Restaurante, Mesa], Awaitable[Lectura]]] = {
     "leer_estado (comensal)": _prepara_estado_del_comensal,
     "leer_foto (personal)": _prepara_estado_del_personal,
+    "comandas_del_piso (personal)": _prepara_comandas_del_piso,
     "leer_foto (dueño)": _prepara_estado_del_dueno,
 }
 

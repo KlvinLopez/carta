@@ -67,7 +67,7 @@ Objetivos: RPO ≤ 24 h (≤ 5 min con WAL), RTO ≤ 2 h (crear VM con `cloud-in
 
 | Señal | Herramienta | Alerta |
 |---|---|---|
-| `/health` desde fuera, con el intervalo más corto del plan (**dato por conseguir:** lo que deje el plan gratuito de UptimeRobot; Calvin lo anota al abrir la cuenta, y si pasa de 3 min el criterio de T-4.2 «aviso en ≤ 3 min» no se cumple con el plan gratuito) | UptimeRobot (gratis) | correo + push al teléfono (app) tras el primer fallo que dé el monitor |
+| `/health` desde fuera, cada minuto (decisión B18 de Calvin del 20 de diciembre de 2026) | HetrixTools (gratis, 4 ciudades, staging y producción) y el monitor de caídas de Sentry (gratis, uno: producción) | Telegram y correo (HetrixTools) y correo (Sentry). Criterio de T-4.2: el aviso en ≤ 3 min [supuesto: ≈ 2 min con 2 ciudades o 2 fallos seguidos; **dato por conseguir:** los minutos que mida Calvin en la prueba de la caída, `deploy/railway/README.md` §L, punto 4, paso 3] |
 | Errores 5xx y excepciones (API y PWA) | Sentry (plan gratis; sin IP ni datos personales: `app/core/observabilidad.py`) | correo al primer error nuevo; umbral de 10/min |
 | Disco, memoria, CPU de la VM | Agente del proveedor o `node_exporter` + alerta por correo | disco > 80 % |
 | Comandas sin atender > 10 min (G1) | Consulta programada en la API, cada 5 min (`app/services/alertas.py`; un solo worker revisa y cada comanda avisa una vez) | correo por Resend a la dirección de operación de Carta (`ALERTAS_CORREO_PARA`). **Al operador no:** el servidor no guarda su correo; guardarlo es una decisión de Calvin (tarjeta propuesta en 04 §11) |
@@ -116,7 +116,7 @@ Qué frena hoy cada ataque básico y qué tarea cierra cada hueco: [`seguridad/2
 - [ ] Acuerdo de piloto firmado
 
 **Operación**
-- [ ] UptimeRobot y Sentry recibiendo datos
+- [ ] HetrixTools y Sentry (errores y monitor de caídas) recibiendo datos
 - [ ] Una restauración de respaldo hecha y registrada
 - [ ] `deploy/README.md` permite recrear la VM desde cero
 
@@ -124,9 +124,11 @@ Qué frena hoy cada ataque básico y qué tarea cierra cada hueco: [`seguridad/2
 
 ## 7. Pruebas de carga
 
-1. `uv run python scripts/sembrar_carga.py --restaurantes 10 --mesas 40` sobre staging.
-2. `k6 run pruebas/carga/<escenario>.js -e BASE=https://staging.<dominio>` para cada escenario de [02 §10.3](02_Arquitectura_v1.md).
-3. Registrar p50/p95/p99, tasa de error, CPU y memoria de la VM (`docker stats`) en `docs/plan/perf/<fecha>.md`.
+Procedimiento y escenarios de T-4.4 (skill `/carga`; la primera medición, local, en [`perf/2026-12-19-carga-local.md`](perf/2026-12-19-carga-local.md)). Nunca contra producción: los generadores se niegan.
+
+1. **Sembrar.** `scripts/sembrar_carga.py` crea los restaurantes de prueba `carga-NNN` con sus mesas, su personal con PIN y un aparato autorizado, y escribe un manifiesto con esas credenciales **fuera del repositorio** (0600). En local, contra una base nueva cuyo nombre lleve `carga`; en staging lo corre **Calvin** con `ENTORNO=staging`, `--confirmo-staging` y `--base-esperada <nombre>` (se niega si la base a la que se conecta no es ésa; la sesión no tiene acceso a ella). `--solo-liberar` deja libres las mesas entre corridas y `--retirar` da de baja los restaurantes de prueba al terminar.
+2. **Correr** cada escenario de [02 §10.3](02_Arquitectura_v1.md) con `node pruebas/carga/carga.mjs --escenario <escenario> --manifiesto <manifiesto>` (robots del personal y de los comensales que hacen lo que hace la app; k6 no tiene SSE y no corre en la sesión de nube). En staging, cada corrida la avisa la maestra a Calvin antes; para medir capacidad hace falta generar desde varias IP (lo decide Calvin): los topes por IP de la app son constantes del código y la regla de Cloudflare corta a 300 peticiones por 10 s (informe de T-4.4, «Lo que falta en staging»).
+3. **Registrar** con el generador: las líneas JSON de las corridas, `pruebas/carga/explicar.py`, `pruebas/carga/avalancha.py`, `pruebas/carga/registro.py` y `pruebas/carga/constantes.py` (los plazos y topes del código que el informe cita) van a `docs/plan/perf/<fecha>-…-datos.jsonl` y `node pruebas/carga/informe.mjs` escribe el informe (ninguna cifra a mano). En staging, la CPU y la memoria salen del panel **Metrics** de Railway.
 4. Si algún objetivo falla, aplicar las palancas en orden y repetir. No se pasa a producción con un objetivo en rojo.
 
 ---
@@ -135,7 +137,7 @@ Qué frena hoy cada ataque básico y qué tarea cierra cada hueco: [`seguridad/2
 
 | Síntoma | Primera acción | Después |
 |---|---|---|
-| UptimeRobot: caído | Desde el teléfono: reiniciar la VM en el panel del proveedor; si no vuelve en 5 min, `ssh` y `docker compose ps / logs` | Causa raíz en `docs/incidentes/` |
+| HetrixTools o el monitor de Sentry: caído | Desde el teléfono: reiniciar la VM en el panel del proveedor; si no vuelve en 5 min, `ssh` y `docker compose ps / logs` | Causa raíz en `docs/incidentes/` |
 | Errores 5xx en Sentry tras un despliegue | *Rollback* a la imagen anterior | Arreglar en rama, pasar CI, redesplegar |
 | Comandas sin atender (G1) | Llamar al restaurante; verificar que la vista del personal sondea | Revisar logs de `/op/mesas` |
 | Disco lleno | `docker system prune`; revisar logs y respaldos locales | Alerta más temprana |

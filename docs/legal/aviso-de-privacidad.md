@@ -121,7 +121,7 @@ La ley define **transferencia** como la comunicación de datos a una persona dis
 | Firebase / Google | Correo y credenciales del operador | Inicio de sesión del operador | EE. UU. y otros [por confirmar] |
 | Anthropic (API de Claude) | **PDF de la carta del restaurante** | Convertirlo en borrador de menú, que el operador revisa; **no se envían datos del comensal** | EE. UU. [por confirmar] |
 | Sentry (reporte de errores) | Cuando la aplicación falla: el tipo y el mensaje del error, en qué parte del programa ocurrió, la ruta de la pantalla (sin el código de tu mesa) y un identificador interno de la petición y del restaurante. **No** recibe tu IP, tu apodo, tu orden, tus notas, tus cookies ni lo que escribes | Encontrar y corregir fallas | **[por confirmar]** |
-| UptimeRobot (aviso si el servicio se cae) | Nada tuyo: sólo pregunta cada pocos minutos si el servicio responde | Enterarnos de una caída | **[por confirmar]** |
+| HetrixTools y el monitor de caídas de Sentry (aviso si el servicio se cae) | Nada tuyo: sólo preguntan cada minuto si el servicio responde | Enterarnos de una caída | **[por confirmar]** |
 | Resend (correo de alertas internas) | El texto de un aviso para Carta (restaurante, número de mesa y minutos de espera de una comanda). **Ningún dato del comensal** | Avisarnos de una comanda sin atender | **[por confirmar]** |
 | El restaurante donde estás | Tu apodo, tu orden, tus notas y tu propina declarada | Que te atiendan | México |
 
