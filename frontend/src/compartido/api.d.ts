@@ -5923,6 +5923,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description Un servicio del que dependemos no responde; reintenta (`ALMACEN_NO_DISPONIBLE`, `IMPORTACION_NO_DISPONIBLE`, `SERVICIO_OCUPADO`) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
         };
     };
     quitar_item_api_v1_p_orden_items__item_id__delete: {
@@ -6028,6 +6037,15 @@ export interface operations {
             };
             /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Un servicio del que dependemos no responde; reintenta (`ALMACEN_NO_DISPONIBLE`, `IMPORTACION_NO_DISPONIBLE`, `SERVICIO_OCUPADO`) */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6151,6 +6169,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description Un servicio del que dependemos no responde; reintenta (`ALMACEN_NO_DISPONIBLE`, `IMPORTACION_NO_DISPONIBLE`, `SERVICIO_OCUPADO`) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
         };
     };
     confirmar_api_v1_p_orden_confirmar_post: {
@@ -6248,6 +6275,15 @@ export interface operations {
             };
             /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Un servicio del que dependemos no responde; reintenta (`ALMACEN_NO_DISPONIBLE`, `IMPORTACION_NO_DISPONIBLE`, `SERVICIO_OCUPADO`) */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6359,6 +6395,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description Un servicio del que dependemos no responde; reintenta (`ALMACEN_NO_DISPONIBLE`, `IMPORTACION_NO_DISPONIBLE`, `SERVICIO_OCUPADO`) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
         };
     };
     deshacer_api_v1_p_orden_deshacer_post: {
@@ -6460,6 +6505,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description Un servicio del que dependemos no responde; reintenta (`ALMACEN_NO_DISPONIBLE`, `IMPORTACION_NO_DISPONIBLE`, `SERVICIO_OCUPADO`) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
         };
     };
     llamar_mesero_api_v1_p_llamar_mesero_post: {
@@ -6548,6 +6602,15 @@ export interface operations {
             };
             /** @description `LLAMADA_RECIENTE`: la sesión ya llamó en los últimos 60 s (de cualquier miembro). Lleva `Retry-After` (1–60 s) y `detalles.espera_s`; no es el límite general `DEMASIADAS_PETICIONES`, que también puede responder. */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Un servicio del que dependemos no responde; reintenta (`ALMACEN_NO_DISPONIBLE`, `IMPORTACION_NO_DISPONIBLE`, `SERVICIO_OCUPADO`) */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6759,6 +6822,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description Un servicio del que dependemos no responde; reintenta (`ALMACEN_NO_DISPONIBLE`, `IMPORTACION_NO_DISPONIBLE`, `SERVICIO_OCUPADO`) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
         };
     };
     cambiar_mi_propina_api_v1_p_cuenta_propina_put: {
@@ -6864,6 +6936,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
+            /** @description Un servicio del que dependemos no responde; reintenta (`ALMACEN_NO_DISPONIBLE`, `IMPORTACION_NO_DISPONIBLE`, `SERVICIO_OCUPADO`) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
         };
     };
     ya_pague_api_v1_p_cuenta_ya_pague_post: {
@@ -6958,6 +7039,15 @@ export interface operations {
             };
             /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Un servicio del que dependemos no responde; reintenta (`ALMACEN_NO_DISPONIBLE`, `IMPORTACION_NO_DISPONIBLE`, `SERVICIO_OCUPADO`) */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

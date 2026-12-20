@@ -1,13 +1,13 @@
 ---
 name: carga
-description: Cómo correr las pruebas de carga de Carta con k6 contra staging (escenarios de 02 §10.3, registro en docs/plan/perf/). Úsala cuando el usuario diga "/carga", "prueba de carga", "corre k6" o antes de abrir el primer restaurante.
+description: Cómo correr las pruebas de carga de Carta (robots de pruebas/carga/carga.mjs, escenarios de 02 §10.3, informe generado en docs/plan/perf/) en local y contra staging. Úsala cuando el usuario diga "/carga", "prueba de carga", "corre k6" o antes de abrir el primer restaurante.
 ---
 
-# /carga — k6 contra staging, nunca contra producción
+# /carga — local o staging, nunca producción
 
 > Fuente de verdad: [`docs/plan/05_Operacion.md`](../../../docs/plan/05_Operacion.md) §7 (procedimiento) y
 > [`docs/plan/02_Arquitectura_v1.md`](../../../docs/plan/02_Arquitectura_v1.md) §10.3 (escenarios y objetivos). Esta skill no los duplica.
-> Los escenarios (`pruebas/carga/*.js`) y `scripts/sembrar_carga.py` los crea **T-4.4**; mientras no existan, di que faltan y no los inventes aquí.
+> Los generadores los dejó **T-4.4**: `scripts/sembrar_carga.py`, `pruebas/carga/carga.mjs` (robots; k6 no tiene SSE y en la sesión de nube no corre un binario descargado), `pruebas/carga/explicar.py`, `pruebas/carga/avalancha.py` y `pruebas/carga/informe.mjs`. Primera medición: [`docs/plan/perf/2026-12-19-carga-local.md`](../../../docs/plan/perf/2026-12-19-carga-local.md), que trae los comandos de staging con su duración.
 
 ## Reglas
 
@@ -19,14 +19,25 @@ description: Cómo correr las pruebas de carga de Carta con k6 contra staging (e
 
 ## Procedimiento (05 §7)
 
+**Entrar a una mesa exige la llave** (Spec 004): los robots del personal entran con el aparato y el PIN del manifiesto, dan la llave («Dar entrada») y los comensales entran con su secreto. El manifiesto (credenciales de prueba) vive **fuera del repositorio** y nunca va al chat.
+
 ```bash
-uv run python scripts/sembrar_carga.py --restaurantes 10 --mesas 40      # contra la base de staging
-k6 run pruebas/carga/<escenario>.js -e BASE=https://staging.carta.cooking
+# Local: base nueva con «carga» en el nombre (el hook no deja borrar bases) y la API con 2 workers en 2 núcleos
+psql "$DATABASE_URL_SYNC" -c "CREATE DATABASE carta_carga_<algo>"
+export DATABASE_URL=…/carta_carga_<algo> ENTORNO=desarrollo && uv run alembic upgrade head
+uv run python scripts/sembrar_carga.py --restaurantes 100 --mesas 20 --salida $SCRATCH/manifiesto.json
+taskset -c 0,1 .venv/bin/uvicorn app.main:app --workers 2 --timeout-graceful-shutdown 3 --no-access-log &   # nohup y su PID en el scratchpad
+uv run python scripts/sembrar_carga.py --solo-liberar          # antes de cada corrida: mesas libres, comandas servidas
+taskset -c 2 node pruebas/carga/carga.mjs --escenario sabado --manifiesto $SCRATCH/manifiesto.json --padre <pid del maestro de uvicorn> --restaurantes 20 --ciclo-s 900 --etiqueta barrido-20 >> datos.jsonl
+uv run python -m pruebas.carga.explicar --manifiesto $SCRATCH/manifiesto.json --salida $SCRATCH/explicar.jsonl   # EXPLAIN ANALYZE, ≤ 20 ms (los logs de la app van a stdout)
+uv run python -m pruebas.carga.avalancha > $SCRATCH/avalancha.jsonl && cat $SCRATCH/explicar.jsonl $SCRATCH/avalancha.jsonl >> datos.jsonl
+python3 -I pruebas/carga/registro.py <log de la API> datos.jsonl <hora del arranque de la API> >> datos.jsonl   # caídas de la escucha, 503, 5xx
+node pruebas/carga/informe.mjs --datos datos.jsonl > docs/plan/perf/<fecha>.md                 # ninguna cifra a mano
 ```
 
-Escenarios de 02 §10.3: ráfaga de escaneos, sondeo sostenido, confirmaciones (idempotencia), personal, mixto realista.
+Escenarios (`--escenario`): `sabado` (restaurantes en pico con el ciclo completo de la mesa: mixto, personal, umbral B11), `rafaga`, `lineas` (con `--redesplegar-en T`: un `SIGHUP` al maestro de uvicorn reemplaza los workers uno a uno, como un despliegue; con `--matar-escucha-en T`: la pérdida de la escucha, necesita `PGURL`), `degradado`, `confirmaciones`, `abuso`, `costo` (ms de CPU por ruta) y `candado` (una transacción colgada sobre la mesa). Cada corrida imprime una línea JSON.
 
-Registrar en `docs/plan/perf/AAAA-MM-DD.md`: p50/p95/p99, tasa de error, CPU y memoria de la VM (`docker stats`) y el commit probado. Si un objetivo falla, aplicar las palancas **en el orden de 02 §10.3** y repetir; **no se pasa a producción con un objetivo en rojo**.
+**Staging** (`--base https://staging.carta.cooking`): no antes del lunes 21 de diciembre de 2026 y **cada corrida la avisa la maestra a Calvin**. La siembra de staging la hace Calvin (`ENTORNO=staging … --confirmo-staging`); para medir capacidad hace falta generar desde varias IP (lo decide Calvin): los topes por IP de la app son constantes del código y la regla de Cloudflare corta a 300 peticiones por 10 s (paso 2 de «Lo que falta en staging» del informe). Sin `/proc` de Railway: la CPU sale del panel **Metrics**.
 
 ## Cuándo repetirla
 

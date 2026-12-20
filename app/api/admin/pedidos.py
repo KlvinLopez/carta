@@ -24,6 +24,7 @@ Ninguna respuesta se guarda en el navegador ni en el borde (`Cache-Control: priv
 
 from __future__ import annotations
 
+import contextlib
 from collections.abc import Awaitable, Callable
 from typing import Any
 from uuid import UUID
@@ -43,6 +44,7 @@ from app.api.linea import RespuestaLinea
 from app.api.operacion import llave
 from app.api.operacion.contrato import ERRORES_OP, PERMISO_DE_ACCION
 from app.api.operacion.mesa import _de_esta_mesa, _mesa_de_la_sesion
+from app.api.origen import METODOS_SEGUROS
 from app.api.publico.limites import ip_de_peticion
 from app.core.errores import ErrorCarta
 from app.core.seguridad import (
@@ -74,7 +76,28 @@ SIN_CACHE = "private, no-store"
 RESPUESTAS = errores(*ERRORES_OP)
 P = "/restaurantes/{rid}/pedidos"
 
-router = APIRouter(route_class=ruta_con_tope(TOPE_CUERPO, PLAZO_CUERPO))
+_RutaConTope = ruta_con_tope(TOPE_CUERPO, PLAZO_CUERPO)
+
+
+class RutaPedidos(_RutaConTope):  # type: ignore[misc,valid-type]
+    """Las rutas del dueño sobre el piso: tras una escritura, la memoria del piso de este worker
+    olvida el restaurante de la ruta (T-4.4), como `RutaOp` con el personal."""
+
+    def get_route_handler(self) -> Callable[[Request], Awaitable[Response]]:
+        con_tope = super().get_route_handler()
+
+        async def manejador(request: Request) -> Response:
+            respuesta = await con_tope(request)
+            rid = request.path_params.get("rid")
+            if request.method not in METODOS_SEGUROS and rid is not None:
+                with contextlib.suppress(ValueError):
+                    avisos.memoria_piso.invalidar(UUID(str(rid)))
+            return respuesta
+
+        return manejador
+
+
+router = APIRouter(route_class=RutaPedidos)
 # Sin el token: `GET /admin/eventos` abre con el pase (`EventSource` no manda `Authorization`).
 router_linea = APIRouter(tags=["operador"])
 
@@ -159,7 +182,7 @@ async def mesas_vivo(
     la versión que anuncia `GET /admin/eventos`; con `If-None-Match`, 304."""
     rid = dueno.restaurante.id
     try:
-        foto = await comanda.leer_foto(sesion, rid)
+        foto = await comanda.foto_del_piso(sesion, rid)
         etag = comanda.version_del_dueno(foto, rid, dueno.usuario_id)
     except avisos.SinAcceso as error:
         raise _sin_acceso_de_lectura(error) from error
@@ -200,8 +223,8 @@ async def comandas(
 ) -> Response:
     """Las pendientes (`abierta` y `atendida`) y las llamadas sin atender, como
     `GET /op/comandas`. Con `ETag`."""
-    cuerpo = await comanda.comandas_pendientes(sesion, dueno.restaurante.id, None)
-    etag = comanda.etag_de(cuerpo)
+    # De la memoria del piso (T-4.4), como `GET /op/comandas`.
+    cuerpo, etag = await comanda.comandas_del_piso(sesion, dueno.restaurante.id)
     cabeceras = {"ETag": etag, "Cache-Control": SIN_CACHE}
     if servicio_sesion.coincide_etag(request.headers.get("if-none-match"), etag):
         return Response(status_code=304, headers=cabeceras)
@@ -283,7 +306,7 @@ async def linea_del_panel(
         registro.cerrar(linea)
 
     try:
-        etag = version(await comanda.leer_foto(sesion, rid))
+        etag = version(await comanda.foto_del_piso(sesion, rid))
         await sesion.close()  # la línea dura minutos: no retiene una conexión del pool
     except avisos.SinAcceso as sin_acceso:
         soltar()

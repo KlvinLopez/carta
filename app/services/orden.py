@@ -98,7 +98,7 @@ from types import EllipsisType
 from typing import Any, cast
 from uuid import UUID
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -150,6 +150,15 @@ ESTADOS_MIEMBRO_SIN_LUGAR = servicio_sesion.ESTADOS_MIEMBRO_SIN_LUGAR
 ESTADOS_ORDEN_VIVA = ("armando", "confirmada")  # `uq_orden_viva_por_miembro`
 
 INTERBLOQUEO = "40P01"
+
+# Plazo del candado de la mesa en las escrituras del comensal (T-4.4, nota del code-review del
+# PR 61): una transacción colgada que retiene la sesión ya no deja a la mesa esperando sin plazo
+# (la llamada al mesero respondió a los 14 s, al soltarse el candado). Pasado el plazo, la base
+# corta con 55P03 y `app.core.errores` responde 503 `SERVICIO_OCUPADO` con `Retry-After`: el
+# teléfono lo trata como un fallo transitorio (`esTransitorio`) y reintenta con la misma clave.
+# Medido en T-4.4 (`docs/plan/perf/2026-12-19-carga-local.md`): ninguna escritura del comensal de
+# las corridas esperó tanto; deja margen sobre la más lenta y corta mucho antes que el teléfono.
+PLAZO_CANDADO_COMENSAL_MS = 3000
 
 
 # ---------------------------------------------------------------------------
@@ -303,13 +312,22 @@ class Contexto:
     miembro: MiembroSesion
 
 
+async def con_plazo_de_candado(sesion: AsyncSession) -> None:
+    """`lock_timeout` de `PLAZO_CANDADO_COMENSAL_MS` para el resto de la transacción (T-4.4).
+    Lo llaman los tres sitios donde una escritura del comensal toma el candado de la mesa:
+    `bloquear_para_pedir`, `llamadas._bloquear` y `ciclo._del_comensal`."""
+    await sesion.execute(text(f"SET LOCAL lock_timeout = '{PLAZO_CANDADO_COMENSAL_MS}ms'"))
+
+
 async def bloquear_para_pedir(
     sesion: AsyncSession, invitado: Invitado, *, exclusivo: bool = False
 ) -> Contexto:
     """Pasos 1 y 2 del protocolo. `exclusivo=True` toma `FOR UPDATE` (confirmar, T-3.2).
+    Con el plazo de candado del comensal (`con_plazo_de_candado`, T-4.4).
 
     Las reglas de quién está en la mesa viven también en `llamadas._bloquear`; si cambias una,
     cambia la otra."""
+    await con_plazo_de_candado(sesion)
     grupal = await sesion.scalar(
         select(SesionGrupal)
         .join(Mesa, Mesa.id == SesionGrupal.mesa_id)
@@ -890,15 +908,19 @@ def _platillos_fuera_del_menu(item_ids: list[UUID]) -> ErrorCarta:
 async def _items_que_ya_no_se_piden(sesion: AsyncSession, orden: OrdenPersonal) -> list[UUID]:
     """Los ítems vigentes cuyo platillo ya no está en el menú (de baja, sin categoría activa) o
     está agotado: la misma condición que `_platillo_para_pedir` (nota 2 de la revisión de
-    T-3.1). `refrescar_precios` no lo comprueba."""
-    pedibles = (
+    T-3.1). `refrescar_precios` no lo comprueba. Correlacionada por el platillo de cada ítem
+    (T-4.4: con `NOT IN` leía los platillos pedibles de **todos** los restaurantes, un `Seq Scan`
+    que crece con los inquilinos; `platillo_id` es NOT NULL, así que el resultado es el mismo)."""
+    pedible = (
         select(Platillo.id)
         .join(CategoriaMenu, CategoriaMenu.id == Platillo.categoria_id)
         .where(
+            Platillo.id == ItemOrden.platillo_id,
             Platillo.activo.is_(True),
             Platillo.disponible.is_(True),
             CategoriaMenu.activa.is_(True),
         )
+        .exists()
     )
     return list(
         (
@@ -907,7 +929,7 @@ async def _items_que_ya_no_se_piden(sesion: AsyncSession, orden: OrdenPersonal) 
                 .where(
                     ItemOrden.orden_id == orden.id,
                     ItemOrden.estado == "vigente",
-                    ItemOrden.platillo_id.not_in(pedibles),
+                    ~pedible,
                 )
                 .order_by(ItemOrden.id)
             )

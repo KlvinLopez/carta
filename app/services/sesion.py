@@ -472,7 +472,7 @@ class FotoEstado:
 
 @dataclass
 class _Entrada:
-    foto: FotoEstado
+    foto: Any
     expira: float
 
 
@@ -484,8 +484,12 @@ def etag_del_miembro(foto: FotoEstado, miembro_id: UUID) -> str:
 
 
 @dataclass
-class CacheEstados:
+class CacheEstados[F]:
     """`sesion_id` → foto del estado, viva `vida` segundos. Por worker, sin Redis.
+
+    La clave sale del atributo `clave` de la foto (`sesion_id`; la memoria del piso del personal,
+    `avisos.memoria_piso`, usa `restaurante_id`, T-4.4) y `guardar` acepta una vida máxima para
+    esa foto (lo que cambia con la hora sin escribir nada, como el vencimiento de una llave).
 
     `vida` es de 2 s (02 §6) mientras este worker no escucha los avisos de la base y de 60 s
     con la escucha sana (ADR-018, T-3.20): entonces todo worker invalida con el `NOTIFY`.
@@ -501,33 +505,38 @@ class CacheEstados:
     vida: float = VIDA_ESTADO_SEGUNDOS
     reloj: Callable[[], float] = time.monotonic
     maximo: int = 5000
+    clave: str = "sesion_id"
     _fotos: dict[UUID, _Entrada] = field(default_factory=dict)
     _generaciones: dict[UUID, int] = field(default_factory=dict)
     _contador: int = 0
     _piso: int = 0
 
-    def obtener(self, sesion_id: UUID) -> FotoEstado | None:
+    def obtener(self, sesion_id: UUID) -> F | None:
         entrada = self._fotos.get(sesion_id)
         if entrada is None or entrada.expira <= self.reloj():
             return None
-        return entrada.foto
+        foto: F = entrada.foto
+        return foto
 
     def generacion(self, sesion_id: UUID) -> int:
         return self._generaciones.get(sesion_id, self._piso)
 
-    def guardar(self, foto: FotoEstado, generacion: int) -> None:
+    def guardar(self, foto: F, generacion: int, *, vida_maxima: float | None = None) -> None:
         """Descarta la foto si hubo una escritura (o un `vaciar`) desde que se tomó
-        `generacion`. Lleno, suelta primero lo vencido y después lo más antiguo."""
-        if generacion != self.generacion(foto.sesion_id):
+        `generacion`. Lleno, suelta primero lo vencido y después lo más antiguo. Con
+        `vida_maxima`, la foto vive como mucho eso (nunca más que `vida`)."""
+        clave: UUID = getattr(foto, self.clave)
+        if generacion != self.generacion(clave):
             return
-        self._fotos.pop(foto.sesion_id, None)
+        self._fotos.pop(clave, None)
         if len(self._fotos) >= self.maximo:
             ahora = self.reloj()
             for clave in [k for k, v in self._fotos.items() if v.expira <= ahora]:
                 del self._fotos[clave]
             while len(self._fotos) >= self.maximo:
                 del self._fotos[next(iter(self._fotos))]
-        self._fotos[foto.sesion_id] = _Entrada(foto, self.reloj() + self.vida)
+        vida = self.vida if vida_maxima is None else max(0.0, min(self.vida, vida_maxima))
+        self._fotos[clave] = _Entrada(foto, self.reloj() + vida)
 
     def invalidar(self, sesion_id: UUID) -> None:
         self._fotos.pop(sesion_id, None)
@@ -546,7 +555,7 @@ class CacheEstados:
         self._piso = self._contador
 
 
-cache_estados = CacheEstados()
+cache_estados: CacheEstados[FotoEstado] = CacheEstados()
 
 
 async def leer_estado(sesion: AsyncSession, sesion_id: UUID) -> FotoEstado:

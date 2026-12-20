@@ -32,10 +32,18 @@ con la versión que ya mandó.
 foto del restaurante una vez por aviso) y `registro.abrir(registro.restaurante, ...)` con una
 función `version(foto) -> etag` que lance `SinAcceso(motivo)` si la persona ya no vale.
 
-**Topes** (ADR-018 punto 3, todos supuestos que ajusta T-4.4), en la memoria de cada worker:
+**Topes** (ADR-018 punto 3, supuestos que midió T-4.4), en la memoria de cada worker:
 3 líneas por identidad (la nueva cierra la más antigua con `fin`, motivo `reemplazada`), 300
-por IP, 2 × (12 × mesas activas) + 2 × personal activo por restaurante y 6,000 por worker;
-pasado un tope, 429 `DEMASIADAS_LINEAS` con `Retry-After`.
+por IP, 2 × (12 × mesas activas) + 2 × personal activo por restaurante sin pasar de la cuarta
+parte del worker (`MAX_POR_RESTAURANTE`, T-4.4) y 6,000 por worker; pasado un tope, 429
+`DEMASIADAS_LINEAS` con `Retry-After`.
+
+**Intervalo entre lecturas** (T-4.4): una clave no se lee dos veces en menos de
+`INTERVALO_LECTURA_MESA_S` o `INTERVALO_LECTURA_RESTAURANTE_S`; el primer aviso de una clave
+quieta sale al instante y una ráfaga se junta en una lectura por intervalo.
+
+**Memoria del piso** (`memoria_piso`, T-4.4): la foto del restaurante que leen la línea del
+personal y `GET /op/mesas`, con la vida y la invalidación de `sesion.cache_estados`.
 
 **Lo que queda por tiempo** (`flujo`): latido sólo tras `LINEA_LATIDO_S` (25 s) sin ningún
 otro mensaje, con la versión si `LINEA_LATIDO_CON_VERSION` (decisión 4.2, medida en T-3.20);
@@ -87,12 +95,21 @@ MAX_POR_IP = 300
 MAX_POR_WORKER = 6000
 LINEAS_POR_MESA_ACTIVA = 2 * 12
 LINEAS_POR_PERSONAL_ACTIVO = 2
+# Un restaurante nunca ocupa más de esta parte de un worker (T-4.4, nota de la revisión de T-3.20):
+# con la fórmula sola, un inquilino de ≈ 250 mesas llenaba el worker y los comensales de los demás
+# recibían 429. Medido en T-4.4 (`docs/plan/perf/2026-12-19-carga-local.md`): la cuarta parte de un
+# worker son 1,500 líneas, ≈ 750 comensales del mismo restaurante por worker con la reconexión.
+FRACCION_DEL_WORKER_POR_RESTAURANTE = 4
+MAX_POR_RESTAURANTE = MAX_POR_WORKER // FRACCION_DEL_WORKER_POR_RESTAURANTE
 VIDA_TOPE_RESTAURANTE_S = 60.0  # cada cuánto se recuentan mesas y personal activos
 RETRY_AFTER_S = 30
 
-# Ventana de reconexión tras un corte masivo (ADR-018 punto 8): líneas del worker × 4.2 ms
-# [medida local] ÷ 0.5 núcleo [supuesto], con el mínimo de `LINEA_VENTANA_MIN_S`.
-COSTO_APERTURA_S = 0.0042
+# Ventana de reconexión tras un corte masivo (ADR-018 punto 8): líneas del worker × el costo de
+# reabrir una línea ÷ 0.5 núcleo [supuesto], con el mínimo de `LINEA_VENTANA_MIN_S`. El costo era
+# 4.2 ms [medida local, noviembre]; T-4.4 midió ≈ 10 ms con la Fase 3 (reabrir la línea y leer el
+# estado; `docs/plan/perf/2026-12-19-carga-local.md`, verificación 3): con 4.2 ms la ráfaga de un
+# despliegue con 2,000 líneas saturó los 2 núcleos y agotó el pool de conexiones.
+COSTO_APERTURA_S = 0.010
 NUCLEO_PARA_RECONECTAR = 0.5
 VENTANA_MAXIMA_S = 600
 
@@ -108,6 +125,13 @@ RETROCESO_S = (0.5, 1.0, 2.0, 4.0, 5.0)
 REPARTO_S = 30.0  # al recuperar la escucha, los avisos se reparten en ≈ 30 s (AC-40.8)
 LECTURAS_SIMULTANEAS = 4
 PAUSA_TRAS_FALLO_S = 0.5
+# Intervalo mínimo entre dos lecturas de la misma clave en un worker (T-4.4): el primer aviso de
+# una clave quieta se lee al instante; los que llegan mientras tanto se juntan en una lectura al
+# cumplirse el intervalo. Sin esto, una ráfaga de avisos de una mesa hacía ≈ 21 lecturas por
+# segundo y worker (revisión de T-3.20) y cada escritura de un comensal, una foto del piso por
+# worker con líneas del personal. Medidos en T-4.4 (informe de arriba).
+INTERVALO_LECTURA_MESA_S = 0.25
+INTERVALO_LECTURA_RESTAURANTE_S = 0.5
 # Una línea registrada cuyo flujo no arrancó en este plazo (falló un middleware o se canceló
 # la tarea antes de mandar la respuesta) sale del registro: el `finally` del flujo no corre si
 # el generador nunca arrancó (revisión de T-3.20, ronda 3).
@@ -223,13 +247,15 @@ class Linea:
 class Canal:
     """Las líneas abiertas por clave y el reparto de un aviso: una lectura por clave."""
 
-    def __init__(self, nombre: str, registro: Registro) -> None:
+    def __init__(self, nombre: str, registro: Registro, *, intervalo: float = 0.0) -> None:
         self.nombre = nombre
         self.registro = registro
+        self.intervalo = intervalo
         self.lector: Lector | None = None
         self.lineas: dict[UUID, set[Linea]] = {}
         self._sucias: set[UUID] = set()
         self._tareas: dict[UUID, asyncio.Task[None]] = {}
+        self._ultima_lectura: dict[UUID, float] = {}  # hora del bucle de la última lectura
 
     def avisar(self, clave: UUID) -> None:
         """Un aviso de la base para `clave`: si hay líneas aquí, se programa el reparto."""
@@ -271,9 +297,22 @@ class Canal:
             if self._tareas.get(clave) is asyncio.current_task():
                 del self._tareas[clave]
 
+    async def _esperar_intervalo(self, clave: UUID) -> None:
+        """Si la última lectura de `clave` fue hace menos de `intervalo`, espera lo que falta:
+        los avisos que lleguen entretanto se juntan en la siguiente lectura."""
+        bucle = asyncio.get_running_loop()
+        pausa = self._ultima_lectura.get(clave, -math.inf) + self.intervalo - bucle.time()
+        if pausa > 0:
+            await asyncio.sleep(pausa)
+        self._ultima_lectura[clave] = bucle.time()
+        if len(self._ultima_lectura) > 10_000:
+            viejas = bucle.time() - self.intervalo
+            self._ultima_lectura = {k: t for k, t in self._ultima_lectura.items() if t > viejas}
+
     async def _repartir_mientras_haya(self, clave: UUID) -> None:
         reintentada = False  # una relectura compartida fallida se reintenta una vez
         while clave in self._sucias:
+            await self._esperar_intervalo(clave)
             self._sucias.discard(clave)
             if not self.lineas.get(clave):
                 return
@@ -360,8 +399,8 @@ class _Tope:
 class Registro:
     def __init__(self, *, reloj: Reloj = time.monotonic) -> None:
         self.reloj = reloj
-        self.mesa = Canal("mesa", self)
-        self.restaurante = Canal("restaurante", self)
+        self.mesa = Canal("mesa", self, intervalo=INTERVALO_LECTURA_MESA_S)
+        self.restaurante = Canal("restaurante", self, intervalo=INTERVALO_LECTURA_RESTAURANTE_S)
         self.lecturas = asyncio.Semaphore(LECTURAS_SIMULTANEAS)
         self.lecturas_hechas = 0
         self._por_identidad: dict[UUID, list[Linea]] = {}
@@ -378,7 +417,8 @@ class Registro:
         return tope.valor if tope is not None and tope.vence > self.reloj() else None
 
     async def tope_del_restaurante(self, sesion: AsyncSession, restaurante_id: UUID) -> int:
-        """2 × (12 × mesas activas) + 2 × personal activo, recontado cada minuto."""
+        """2 × (12 × mesas activas) + 2 × personal activo, recontado cada minuto, y nunca más
+        de `MAX_POR_RESTAURANTE` (la cuarta parte de un worker, T-4.4)."""
         conocido = self.tope_conocido(restaurante_id)
         if conocido is not None:
             return conocido
@@ -395,8 +435,10 @@ class Registro:
                 PersonalRestaurante.activo.is_(True),
             )
         )
-        valor = LINEAS_POR_MESA_ACTIVA * int(mesas or 0) + LINEAS_POR_PERSONAL_ACTIVO * int(
-            personal or 0
+        valor = min(
+            MAX_POR_RESTAURANTE,
+            LINEAS_POR_MESA_ACTIVA * int(mesas or 0)
+            + LINEAS_POR_PERSONAL_ACTIVO * int(personal or 0),
         )
         self._topes[restaurante_id] = _Tope(valor, self.reloj() + VIDA_TOPE_RESTAURANTE_S)
         if len(self._topes) > 10_000:
@@ -519,6 +561,14 @@ class Registro:
 
 
 registro = Registro()
+
+# La foto del piso de cada restaurante (`comanda.foto_del_piso`, T-4.4), con las reglas de
+# `sesion.cache_estados`: 60 s con la escucha sana (todo worker la invalida con el `NOTIFY` de
+# `carta_restaurante`), 2 s y vacía mientras está caída. Sin ella cada `GET /op/mesas` (también el
+# que responde 304) y cada aviso armaban la foto entera (costo medido en el informe de T-4.4).
+memoria_piso: servicio_sesion.CacheEstados[Any] = servicio_sesion.CacheEstados(
+    clave="restaurante_id", maximo=2000
+)
 
 
 # ---------------------------------------------------------------------------
@@ -721,12 +771,13 @@ class Escucha:
             servicio_sesion.cache_estados.invalidar(clave)
             self.registro.mesa.avisar(clave)
         elif canal == CANAL_RESTAURANTE:
+            memoria_piso.invalidar(clave)
             self.registro.restaurante.avisar(clave)
 
     def _al_recuperar(self) -> None:
-        memoria = servicio_sesion.cache_estados
-        memoria.vaciar()  # pudo perder avisos mientras no escuchaba
-        memoria.vida = servicio_sesion.VIDA_ESTADO_CON_ESCUCHA_SEGUNDOS
+        for memoria in (servicio_sesion.cache_estados, memoria_piso):
+            memoria.vaciar()  # pudo perder avisos mientras no escuchaba
+            memoria.vida = servicio_sesion.VIDA_ESTADO_CON_ESCUCHA_SEGUNDOS
         self.sana = True
         self.caida_desde = None
         self.conectada.set()
@@ -740,9 +791,9 @@ class Escucha:
     def _al_caer(self) -> None:
         if self.sana:
             log.warning("escucha de avisos caída; la memoria de estados vuelve a 2 s")
-        memoria = servicio_sesion.cache_estados
-        memoria.vida = servicio_sesion.VIDA_ESTADO_SEGUNDOS
-        memoria.vaciar()
+        for memoria in (servicio_sesion.cache_estados, memoria_piso):
+            memoria.vida = servicio_sesion.VIDA_ESTADO_SEGUNDOS
+            memoria.vaciar()
         self.registro.cancelar_reparto()
         if self.sana or self.caida_desde is None:
             self.caida_desde = self.reloj()

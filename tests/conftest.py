@@ -73,7 +73,7 @@ from app.db.models import (  # noqa: E402
     Usuario,
 )
 from app.main import app  # noqa: E402
-from app.services import tope_entradas  # noqa: E402
+from app.services import avisos, tope_entradas  # noqa: E402
 from app.services.assets import AlmacenLocal, obtener_almacen  # noqa: E402
 from tests import fabricas  # noqa: E402
 from tests.aparato_pruebas import aparatos_de_prueba, poner_aparato  # noqa: E402
@@ -180,6 +180,19 @@ def limites_en_cero() -> Iterator[None]:
     limites_op.vaciar()
     limites_admin.vaciar()
     tope_entradas.vaciar()
+
+
+@pytest.fixture(autouse=True)
+def memoria_del_piso_sin_vida() -> Iterator[None]:
+    """La memoria del piso (T-4.4, `avisos.memoria_piso`) sin vida: las pruebas que cambian la
+    base directo (fábricas, servicios, SQL) y después leen `GET /op/mesas` ven siempre lo de la
+    base, como antes de T-4.4. Las pruebas de la memoria le dan vida
+    (`tests/integration/test_ajustes_de_carga.py`)."""
+    avisos.memoria_piso.vida = 0.0
+    avisos.memoria_piso.vaciar()
+    yield
+    avisos.memoria_piso.vida = 0.0
+    avisos.memoria_piso.vaciar()
 
 
 @pytest.fixture(autouse=True)

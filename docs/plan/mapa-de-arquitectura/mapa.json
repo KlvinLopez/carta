@@ -1,6 +1,6 @@
 {
   "titulo": "Mapa de arquitectura de Carta",
-  "actualizado": "2026-12-18",
+  "actualizado": "2026-12-19",
   "actualizado_texto": "18 de diciembre de 2026",
   "commit_base": "7c591a3",
   "proposito": "Para validar con detalle el sistema que se está construyendo, componente por componente. Dice cómo se resuelve cada pieza y con qué stack, qué límites cabe esperar, cómo se sabe que falla y qué hacer entonces, cómo crecerla y cómo bajarla, y qué alternativas habría. Lleva arc42 en espíritu, diagramas al estilo C4, runbooks cortos y el plan de capacidad, y cruza todo con los 31 días del reto «Advent of System Design» de Devmaxx.",
@@ -1052,9 +1052,8 @@
           "fuente": "migrations/env.py; deploy/README.md §3 punto 7"
         },
         {
-          "t": "Las escrituras del comensal esperan el candado de la sesión sin `lock_timeout`: una transacción colgada dejó una llamada esperando 14 s.",
-          "fuente": "docs/plan/04_Fases_y_Tareas.md, T-4.4 (nota del PR 61)",
-          "supuesto": "DC-11"
+          "t": "Las escrituras del comensal que toman la mesa (pedir, confirmar, llamar, la cuenta) esperan su candado 3 s por espera (la segunda escritura de la misma mesa, hasta dos plazos: primero el turno de la fila); pasado el plazo, 503 `SERVICIO_OCUPADO` con `Retry-After: 2`. El pool de conexiones agotado también es 503, no 500.",
+          "fuente": "app/services/orden.py (`PLAZO_CANDADO_COMENSAL_MS`); app/core/errores.py (`manejar_base`, `manejar_pool_lleno`)"
         }
       ],
       "senales": [
@@ -1219,8 +1218,8 @@
             "fuente": "app/services/sesion.py (`VIDA_ESTADO_CON_ESCUCHA_SEGUNDOS`, `VIDA_ESTADO_SEGUNDOS`)"
           },
           {
-            "t": "El piso del personal no tiene memoria: `comanda.leer_foto` va siempre a la base (≈ 10 consultas por aviso, worker y restaurante con líneas).",
-            "fuente": "docs/plan/04_Fases_y_Tareas.md, T-4.4 (integración de T-3.4)"
+            "t": "La foto del piso (`comanda.foto_del_piso`) vive en la memoria de cada worker con las reglas del estado de la mesa (60 s con la escucha sana, 2 s sin ella); la invalidan el aviso del restaurante y, en el worker que atendió, toda escritura del personal y del dueño, y nunca pasa de la primera llave en curso o el primer aparato que vence. Las comandas pendientes se arman una vez por foto.",
+            "fuente": "app/services/comanda.py (`foto_del_piso`, `comandas_del_piso`); app/services/avisos.py (`memoria_piso`)"
           }
         ],
         "viene": [
@@ -1291,9 +1290,9 @@
       ],
       "crecer": [
         {
-          "t": "Memoria para el piso del personal (`comanda.leer_foto`), invalidada por el mismo aviso.",
-          "costo": "Una tarea; se mide primero con 50 mesas vivas.",
-          "supuesto": "DC-10"
+          "t": "Una foto del piso que se rearme menos (la última acción al minuto y el aviso del restaurante sólo por lo que el piso enseña) o que cueste menos: rearmarla tras cada escritura de un comensal es lo que manda en la carga medida.",
+          "costo": "Una tarea; con decisión si cambia lo que ve el piso.",
+          "fuente": "docs/plan/perf/2026-12-19-carga-local.md"
         },
         {
           "t": "Con réplicas, nada cambia para el estado (`NOTIFY` llega a todas); el menú sigue con su TTL por réplica.",
@@ -1641,10 +1640,9 @@
           "fuente": "docs/plan/02_Arquitectura_v1.md §11.3"
         },
         {
-          "t": "Abaratar la apertura (hoy 4.2 ms) y la memoria del piso del personal.",
+          "t": "Abaratar la reapertura de una línea (la ventana del `hola` la cuenta a 10 ms por línea desde T-4.4) y la foto del piso.",
           "costo": "Una tarea cada una.",
-          "fuente": "docs/plan/perf/2026-11-13-eventos-frente-a-sondeo.md §3.3",
-          "supuesto": "DC-10"
+          "fuente": "app/services/avisos.py (`COSTO_APERTURA_S`); docs/plan/perf/2026-12-19-carga-local.md"
         }
       ],
       "bajar": [
@@ -3271,6 +3269,13 @@
       "supuesto": "DC-04"
     },
     {
+      "t": "La foto del piso tras cada escritura de un comensal",
+      "cuando": "Medido en local con 2 workers (T-4.4): con la sala entera en la misma fase, 15 restaurantes Chef al tope cumplen todos los SLO y con 20 el `304` p95 pasa de 30 ms; 10 restaurantes de 40 mesas no cumplen (CPU media ≈ 75 %, cambio visible p95 de segundos), y 5,000 líneas con una pantalla del personal por restaurante tampoco, mientras que sin el personal sí.",
+      "remedio": "Que la foto se rearme menos o cueste menos (dos caminos, con su tarea y su decisión); después, más workers o réplicas con la medición de staging.",
+      "medir": "Las corridas 1, 2 y 4 de staging (informe de T-4.4, «Lo que falta en staging»).",
+      "fuente": "docs/plan/perf/2026-12-19-carga-local.md"
+    },
+    {
       "t": "El disco de la base",
       "cuando": "Con ≈ 28 restaurantes registrados, sin purga del historial: el volumen de 5 GB se llena antes que cualquier otro recurso. Es el primer muro por número de restaurantes; el de arriba puede llegar con un solo restaurante grande.",
       "remedio": "Agrandar el volumen como salida inmediata; las purgas de 03 §7 y el archivo del historial en R2 como palanca de fondo (con ADR).",
@@ -3280,27 +3285,27 @@
     },
     {
       "t": "La ola de reconexiones en cada despliegue",
-      "cuando": "Con miles de líneas abiertas: con 5,000, los 2 núcleos al ≈ 100 % durante ≈ 9 s; con 10,000 se estiman ≈ 20 s.",
-      "remedio": "El azar dentro de la ventana del `hola` (que no alcanza a las líneas con más de ≈ 8 min de vida: esas vuelven a los 3 s sin azar), el ETag que evita lecturas y, si hace falta, el solape de despliegues.",
-      "medir": "Verificación 3 del ADR-018: 2,000 líneas y un despliegue, reconexión en ≤ 30 s, 0 errores 5xx, CPU ≤ 85 %.",
-      "fuente": "docs/plan/perf/2026-11-13-eventos-frente-a-sondeo.md §3.4",
+      "cuando": "En local, con 2,000 líneas y los workers reemplazados uno a uno: 0 respuestas 5xx con el código final, pero el 99 % vuelve a los 33 s y la CPU toca el 97 %; reabrir una línea cuesta ≈ 9 ms.",
+      "remedio": "El azar dentro de la ventana del `hola` (10 ms por línea desde T-4.4), el pool agotado como 503 y, si hace falta, el solape de despliegues.",
+      "medir": "La corrida 3 de staging (Railway cambia el contenedor entero de una vez).",
+      "fuente": "docs/plan/perf/2026-12-19-carga-local.md",
       "supuesto": "DC-05"
     },
     {
       "t": "El tope de líneas por worker y por restaurante",
-      "cuando": "Un restaurante de ≈ 250 mesas llenaría las 6000 líneas de un worker y los comensales de los demás recibirían 429; 300 por IP topa antes en un WiFi grande.",
-      "remedio": "Topes como fracción del worker y más workers o réplicas.",
-      "medir": "La verificación 6b completa (el 429 del tope por IP y la CPU) y el reparto real con 2 workers detrás del proxy de Railway.",
-      "fuente": "app/services/avisos.py; docs/plan/04_Fases_y_Tareas.md, T-4.4",
+      "cuando": "300 por IP y worker topa antes en un WiFi grande; desde T-4.4 un restaurante no pasa de 1,500 líneas por worker (la cuarta parte), así que uno grande ya no deja sin líneas a los demás.",
+      "remedio": "Más workers o réplicas.",
+      "medir": "El reparto real con 2 workers detrás del proxy de Railway.",
+      "fuente": "app/services/avisos.py (`MAX_POR_RESTAURANTE`); docs/plan/perf/2026-12-19-carga-local.md",
       "supuesto": "DC-17"
     },
     {
       "t": "La CPU de los workers",
-      "cuando": "Con eventos, ≈ 8,000–10,000 comensales con la app abierta con 2 workers (≈ 3,700 si toda la sala arma a la vez); con el sondeo de antes eran ≈ 1,200–1,600.",
+      "cuando": "Sin el personal, 5,000 comensales con su línea y una escritura por minuto por mesa caben con 2 workers en local (CPU ≈ 52 %); con el personal manda la foto del piso (arriba).",
       "remedio": "`WORKERS` 2 → 4 con el pool reducido (×1.8–2), y las palancas de código.",
-      "medir": "El costo real por petición y los vCPU que da Railway (verificaciones 4 y 5 del ADR-018, mediciones 1 a 4 del modelo de capacidad).",
-      "fuente": "docs/plan/perf/2026-11-13-eventos-frente-a-sondeo.md §2; docs/plan/perf/2026-11-13-modelo-de-capacidad.md §4",
-      "supuesto": "DC-01"
+      "medir": "Los vCPU que da Railway y el costo por petición allí (corridas de staging de T-4.4).",
+      "fuente": "docs/plan/perf/2026-12-19-carga-local.md",
+      "supuesto": "DC-02"
     },
     {
       "t": "El reparto desigual entre workers",
@@ -3319,20 +3324,11 @@
       "supuesto": "DC-03"
     },
     {
-      "t": "El piso del personal sin memoria",
-      "cuando": "Con muchas mesas vivas: cada aviso del restaurante relee el piso en cada worker con líneas (≈ 10 consultas), también en cada latido.",
-      "remedio": "Memoria del piso invalidada por el mismo aviso.",
-      "medir": "`comanda.leer_foto` con 50 mesas vivas.",
-      "fuente": "docs/plan/04_Fases_y_Tareas.md, T-4.4 (integración de T-3.4)",
-      "supuesto": "DC-10"
-    },
-    {
       "t": "Las escrituras bajo el candado de la sesión",
-      "cuando": "Una transacción colgada deja esperando a toda la mesa (una llamada esperó 14 s); no tienen `lock_timeout`.",
-      "remedio": "Un `lock_timeout` con 503 `SERVICIO_OCUPADO` y `Retry-After`.",
-      "medir": "50 confirmaciones por minuto con 20 % de reintentos (escenario de 02 §10.3) y el p95 de las escrituras (objetivo ≤ 300 ms).",
-      "fuente": "docs/plan/04_Fases_y_Tareas.md, T-4.4; docs/plan/02_Arquitectura_v1.md §10.2",
-      "supuesto": "DC-11"
+      "cuando": "Una transacción colgada sobre la mesa: desde T-4.4 la escritura del comensal se corta a los 3 s con 503 `SERVICIO_OCUPADO` (la segunda en la fila de la misma mesa, a los 6 s: el plazo cuenta por espera) en lugar de esperar lo que dure la transacción (medido: la llamada respondía a los 7.5 s).",
+      "remedio": "Hecho; el plazo se revisa con los 503 del piloto.",
+      "medir": "Los 503 `SERVICIO_OCUPADO` del registro del piloto.",
+      "fuente": "docs/plan/perf/2026-12-19-carga-local.md"
     },
     {
       "t": "El tope de conexiones de Railway",
@@ -3344,10 +3340,10 @@
     },
     {
       "t": "Lo que no se rompe primero",
-      "cuando": "La CPU de la base (consultas de 0.01–0.08 ms), la memoria (≈ 160 MB por worker en reposo) y el menú (lo sirve el borde; el origen cuesta 0.8 ms por petición). El disco de la base sí: va arriba.",
+      "cuando": "La CPU de la base y las consultas críticas: con 10,100 platillos y 9,286 sesiones ninguna pasa de 20 ms (la más lenta, 2.9 ms). El disco de la base sí: va arriba.",
       "remedio": "Nada por ahora.",
-      "medir": "`EXPLAIN ANALYZE` de las consultas críticas con 10,000 platillos y 1,000 sesiones; memoria con muchos menús en caché.",
-      "fuente": "docs/plan/perf/2026-11-13-modelo-de-capacidad.md §3 y M5",
+      "medir": "La memoria con muchos menús en caché en Railway.",
+      "fuente": "docs/plan/perf/2026-12-19-carga-local.md",
       "supuesto": "DC-12"
     }
   ],
@@ -3660,13 +3656,6 @@
       "encontre": "`TrabajoPeriodico` corre cuatro pasos (huérfanas, solicitudes, aparatos sin recoger y códigos) y ninguno es G1 (`app/services/sesion.py`); Carta no envía correos. Es T-4.2."
     },
     {
-      "id": "DF-15",
-      "archivo": "docs/plan/05_Operacion.md",
-      "seccion": "§7 «Pruebas de carga»",
-      "dice": "`uv run python scripts/sembrar_carga.py` y `k6 run pruebas/carga/<escenario>.js`.",
-      "encontre": "No existen: sólo `pruebas/carga/local/` con los generadores de las mediciones locales. Son T-4.4."
-    },
-    {
       "id": "DF-16",
       "archivo": "docs/plan/05_Operacion.md",
       "seccion": "§8, fila «La API de Claude falla»",
@@ -3721,13 +3710,6 @@
       "seccion": "§5.4 «Infraestructura»",
       "dice": "`/ready` comprueba la base («el almacenamiento se añade en T-1.4») y `/acerca`, `/privacidad` y `/terminos` se sirven como estáticos.",
       "encontre": "`/ready` ya comprueba la base, R2, el procesador y la escucha (`app/api/salud.py`); las tres páginas no existen en `frontend/` (T-4.5)."
-    },
-    {
-      "id": "DF-24",
-      "archivo": "docs/plan/02_Arquitectura_v1.md",
-      "seccion": "§10.1, «Costo de un `304`»",
-      "dice": "Con 2 workers en 2 vCPU caben «unos 40–60 restaurantes en pico simultáneo en una VM de $10».",
-      "encontre": "La medición local (`docs/plan/perf/2026-11-13-modelo-de-capacidad.md`) da un sondeo de 1.8–3.5 ms de CPU y ≈ 10 restaurantes con sondeo; con eventos, 70–80. La propia 02 §10.1 avisa que T-4.4 sustituye esas cifras, pero el texto sigue."
     },
     {
       "id": "DF-25",
@@ -3791,7 +3773,7 @@
     {
       "id": "DC-01",
       "que": "El costo real por petición en Railway (ms de CPU de `GET /p/sesion` con y sin memoria, de la mezcla y de abrir una línea).",
-      "como": "Generador de `pruebas/carga/local/` o k6 desde fuera contra staging, con la CPU del panel **Metrics**; corrige el factor ×0.6–×1.5 del modelo.",
+      "como": "`pruebas/carga/carga.mjs --escenario costo` contra staging, con la CPU del panel **Metrics**; en local ya está medido (informe de T-4.4).",
       "donde": "T-4.4, medición 1 del modelo de capacidad"
     },
     {
@@ -3815,8 +3797,8 @@
     {
       "id": "DC-05",
       "que": "La reconexión con 2,000 líneas abiertas en un despliegue: tiempo, 5xx y CPU.",
-      "como": "Verificación 3 del ADR-018 con `pruebas/carga/local/eventos/lineas.mjs` y un redespliegue.",
-      "donde": "T-4.4"
+      "como": "La corrida 3 de staging del informe de T-4.4 (en local ya está medida, con los workers reemplazados uno a uno).",
+      "donde": "T-4.4: medido en local; lo de staging, desde el 21 de diciembre"
     },
     {
       "id": "DC-06",
@@ -3827,7 +3809,7 @@
     {
       "id": "DC-07",
       "que": "Los topes de líneas (3 por identidad, 300 por IP, 6000 por worker): el 429 del tope por IP y la CPU mientras tanto.",
-      "como": "Verificación 6b completa: más de 300 identidades tras una IP (≈ 25 mesas de prueba) y la CPU del panel.",
+      "como": "La 6b ya está medida en local (informe de T-4.4); en staging, desde varias IP.",
       "donde": "T-4.4 (`docs/plan/perf/2026-12-05-lineas-staging.md`, «Datos por conseguir»)"
     },
     {
@@ -3845,20 +3827,20 @@
     {
       "id": "DC-10",
       "que": "El costo de releer el piso del personal (`comanda.leer_foto`) por aviso y por latido.",
-      "como": "50 mesas vivas en staging con líneas del personal y avisos por minuto.",
-      "donde": "T-4.4 (integración de T-3.4)"
+      "como": "Medido en local (informe de T-4.4): con memoria cuesta lo de un 304; rearmarla tras cada escritura de un comensal es lo que manda. En staging, las corridas 1 y 2.",
+      "donde": "T-4.4: medido en local; lo de staging, desde el 21 de diciembre"
     },
     {
       "id": "DC-11",
       "que": "El p95 de las escrituras reales (confirmar con reintentos, cuenta y pago) y un `lock_timeout` para las del comensal.",
-      "como": "Escenario «50 confirmar por minuto con 20 % de reintentos» de 02 §10.3.",
-      "donde": "T-4.4 (nota del PR 61)"
+      "como": "Medido en local (informe de T-4.4): el plazo de 3 s y el 503 están en el código; falta el p95 de staging (corrida 2).",
+      "donde": "T-4.4: medido en local; lo de staging, desde el 21 de diciembre"
     },
     {
       "id": "DC-12",
       "que": "La memoria por worker con muchos menús en caché y en un pico de fotos; el `EXPLAIN ANALYZE` de las consultas críticas.",
-      "como": "Sembrar muchos restaurantes en staging y leer la memoria en **Metrics**; `EXPLAIN ANALYZE` con 10,000 platillos y 1,000 sesiones.",
-      "donde": "T-4.4, mediciones 10 y 11"
+      "como": "El `EXPLAIN ANALYZE` ya está (informe de T-4.4); falta la memoria con muchos menús en caché en **Metrics**.",
+      "donde": "T-4.4: medido en local; lo de staging, desde el 21 de diciembre"
     },
     {
       "id": "DC-13",
@@ -3887,8 +3869,8 @@
     {
       "id": "DC-17",
       "que": "Si un restaurante grande acapara un worker (líneas, lecturas del piso) y qué fracción del worker darle.",
-      "como": "Un restaurante sembrado con ≈ 250 mesas y otro pequeño a la vez; medir los 429 del pequeño.",
-      "donde": "T-4.4 (revisión de T-3.20)"
+      "como": "El tope de la cuarta parte de un worker ya está con su prueba (T-4.4); falta ver el reparto con el proxy de Railway.",
+      "donde": "T-4.4: medido en local; lo de staging, desde el 21 de diciembre"
     },
     {
       "id": "DC-18",
@@ -3935,7 +3917,7 @@
     {
       "id": "DC-25",
       "que": "El p95 de `GET /p/menu` desde el borde y la proporción de aciertos de caché.",
-      "como": "k6 desde fuera contra staging y Cloudflare → Analytics de la zona.",
+      "como": "La corrida 7 de staging del informe de T-4.4 (`carga.mjs --escenario rafaga`) y Cloudflare → Analytics de la zona.",
       "donde": "T-4.4"
     },
     {
@@ -4681,7 +4663,6 @@
       "archivo": "app/services/sesion.py",
       "contiene": "Corre los cuatro pasos (huérfanas, solicitudes, aparatos sin recoger, códigos de"
     },
-    {"ref": "DF-15", "archivo": "scripts/sembrar_carga.py", "no_existe": true},
     {
       "ref": "DF-16",
       "archivo": "app/services/procesador.py",
@@ -4703,11 +4684,6 @@
     },
     {"ref": "DF-22", "archivo": "docs/plan/02_Arquitectura_v1.md", "contiene": "rotación trimestral del secreto JWT"},
     {"ref": "DF-23", "archivo": "docs/plan/02_Arquitectura_v1.md", "contiene": "el almacenamiento se añade en T-1.4"},
-    {
-      "ref": "DF-24",
-      "archivo": "docs/plan/02_Arquitectura_v1.md",
-      "contiene": "**unos 40–60 restaurantes en pico simultáneo en una VM de $10**"
-    },
     {"ref": "DF-25", "archivo": "CLAUDE.md", "contiene": "`comanda` (`abierta` → `atendida` → `servida`)"},
     {"ref": "DF-26", "archivo": "docs/plan/05_Operacion.md", "contiene": "reiniciar la VM en el panel del proveedor"},
     {"ref": "observabilidad", "archivo": "docs/incidentes", "no_existe": true},
@@ -4809,6 +4785,16 @@
       "archivo": "docs/plan/02_Arquitectura_v1.md",
       "contiene": "en el servidor `ILIKE` con `unaccent` para el personal"
     },
-    {"ref": "DF-32", "archivo": "app/services/comanda.py", "contiene": "def _sin_acentos(texto: str) -> str:"}
+    {"ref": "DF-32", "archivo": "app/services/comanda.py", "contiene": "def _sin_acentos(texto: str) -> str:"},
+    {"ref": "cache", "archivo": "app/services/avisos.py", "contiene": "memoria_piso"},
+    {"ref": "postgres", "archivo": "app/services/orden.py", "contiene": "PLAZO_CANDADO_COMENSAL_MS = 3000"},
+    {"ref": "avisos", "archivo": "app/services/avisos.py", "contiene": "COSTO_APERTURA_S = 0.010"},
+    {
+      "ref": "avisos",
+      "archivo": "docs/plan/perf/2026-12-19-carga-local-datos.jsonl",
+      "filtro": {"etiqueta": "barrido-15"},
+      "ruta": "params.restaurantes",
+      "valor": 15
+    }
   ]
 }

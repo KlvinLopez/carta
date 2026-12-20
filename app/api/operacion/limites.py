@@ -41,7 +41,7 @@ from fastapi.routing import APIRoute
 
 from app.api.admin.subidas import ruta_con_tope
 from app.api.contrato import PLAZO_CUERPO, TOPE_CUERPO
-from app.api.origen import comprobar_origen
+from app.api.origen import METODOS_SEGUROS, comprobar_origen
 from app.api.publico.limites import (
     DIRECTO,
     MAX_CLAVES,
@@ -51,6 +51,7 @@ from app.api.publico.limites import (
     ip_de_peticion,
 )
 from app.core.seguridad import credencial_personal_opcional
+from app.services import avisos
 from app.services.comanda import demasiados_intentos
 
 LIMITE_POR_PERSONA = 600  # 04_API_Spec §1.5
@@ -201,7 +202,14 @@ class RutaOp(_RutaConTope):  # type: ignore[misc,valid-type]
         async def manejador(request: Request) -> Response:
             contar(request, entrar=entrar)
             comprobar_origen(request)
-            return await con_tope(request)
+            respuesta = await con_tope(request)
+            if request.method not in METODOS_SEGUROS:
+                # Lo que escribió esta persona lo ve ya su siguiente lectura en este worker,
+                # aunque el `NOTIFY` todavía no haya llegado a su escucha (memoria del piso, T-4.4).
+                credencial = credencial_personal_opcional(request)
+                if credencial is not None:
+                    avisos.memoria_piso.invalidar(credencial.restaurante_id)
+            return respuesta
 
         return manejador
 

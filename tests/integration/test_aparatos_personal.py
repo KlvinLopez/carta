@@ -782,7 +782,12 @@ async def test_la_baja_corta_la_linea_en_el_siguiente_aviso(
 async def test_el_vencimiento_corta_la_linea_en_el_siguiente_latido(
     confirmado: LocalConfirmado, escucha: avisos.Escucha, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """3 días sin usarse no avisan (es el reloj): lo ve el latido, que relee de la base."""
+    """3 días sin usarse no avisan (es el reloj): lo ve el latido, que relee de la base. La
+    prueba adelanta el reloj moviendo `ultimo_uso_en` hacia atrás; el de la memoria del piso
+    (T-4.4) se adelanta lo mismo: la foto no vive más allá del primer aparato que vence
+    (`FotoRestaurante.caduca_en`), así que el latido vuelve a la base."""
+    import time
+
     from app.core.config import settings
 
     monkeypatch.setattr(settings, "LINEA_LATIDO_S", 0.5)
@@ -798,6 +803,8 @@ async def test_el_vencimiento_corta_la_linea_en_el_siguiente_latido(
                 {"a": confirmado.aparato.id},
             )
             await s.commit()
+        adelanto = 3 * 86_400 + 1
+        monkeypatch.setattr(avisos.memoria_piso, "reloj", lambda: time.monotonic() + adelanto)
         fin = await linea.siguiente()
         assert (fin.evento, fin.datos["motivo"]) == ("fin", "aparato_no_autorizado")
     finally:

@@ -335,25 +335,33 @@ Los 44 temas del mazo "System Design Basics", con la decisión de la v1 y qué l
 | Escrituras (ítems, confirmaciones, eventos) | ~10 por comensal por visita en ~40 min | 0.5 rps | 5 rps | 50 rps |
 | Fotos | ~2 MB por sesión, desde R2 | 0 al origen | 0 | 0 |
 
-> **Desde el ADR-018** las filas de sondeo de esta tabla describen el modelo anterior y el modo degradado; con avisos, cada comensal hace ≈ 165 peticiones en 90 min en lugar de ≈ 1,800 y con 2 workers caben ≈ 5,000 comensales con la app abierta con margen y 10,000 es el techo medido en local (frente a ≈ 1,200–1,600 con el sondeo; el pico de toda la sala no se midió y lo mide T-4.4) ([`perf/2026-11-13-eventos-frente-a-sondeo.md`](perf/2026-11-13-eventos-frente-a-sondeo.md) §2 y §3; local, sin Cloudflare ni Railway, ±2×). El costo medido del sondeo de hoy está en [`perf/2026-11-13-modelo-de-capacidad.md`](perf/2026-11-13-modelo-de-capacidad.md). Las cifras de esta sección no se cambian aquí: las sustituye T-4.4 al medir en Railway.
+> **Desde el ADR-018** las filas de sondeo de esta tabla describen el modelo anterior y el modo degradado; el costo medido del sondeo está en [`perf/2026-11-13-modelo-de-capacidad.md`](perf/2026-11-13-modelo-de-capacidad.md) y la comparación con los avisos en [`perf/2026-11-13-eventos-frente-a-sondeo.md`](perf/2026-11-13-eventos-frente-a-sondeo.md), sin la Fase 3.
 
-**Costo de un `304`:** verificar la cookie, leer el ETag en memoria o hacer una consulta por índice. ~0.3–0.5 ms de CPU. Una API en uvicorn con 2 *workers* en 2 vCPU sostiene ≈ 1,500–2,500 rps de este tipo, es decir, **unos 40–60 restaurantes en pico simultáneo en una VM de $10**. Con 4 vCPU, ~100. Son estimaciones: la tarea T-4.4 las sustituye por mediciones.
+**Lo que caben, medido en T-4.4** (local: 2 workers en 2 núcleos, sin Cloudflare ni Railway; cifras, supuestos y comandos en [`perf/2026-12-19-carga-local.md`](perf/2026-12-19-carga-local.md), que escribe su generador). Con la Fase 3 entera (el personal con su línea, la llave, el ciclo de la mesa):
+
+- **Restaurantes Chef al tope** (6 mesas, 3 comensales por mesa, el dueño y 3 meseros) en un sábado de quincena con toda la sala en la misma fase: **15** con todos los SLO de §10.2; con 20 el `304` p95 pasa de 30 ms.
+- **Restaurantes de 40 mesas** (la fila de arriba), con la sala entera en la misma fase: ni 10 a la vez (CPU media 74.7 %, cambio visible p95 6.4 s) ni 5 (CPU media 42.8 % con picos del 97 %; escrituras p95 627 ms y el piso p95 1.57 s) cumplen. Detrás de una sola IP, uno de 40 mesas hace 365 peticiones en 10 s: **pasa la regla de 300 de Cloudflare** (informe, «La regla de tasa de Cloudflare»).
+- **Líneas sostenidas** (verificación 4 del ADR-018): 5,000 comensales con una pantalla del personal por restaurante **no** cumplen (CPU 89.8 %); las mismas 5,000 sin el personal, **sí** (CPU 51.8 %, visible p95 392 ms).
+
+Lo que manda es la **foto del piso**: cada escritura de un comensal avisa al restaurante y cada worker con líneas del personal la vuelve a armar (la palanca siguiente, abajo). La cifra de noviembre (≈ 5,000 comensales con margen) no tenía el piso. En Railway lo miden las corridas de staging, desde el 21 de diciembre.
+
+**Costo de un `304`** (ms de CPU de los workers por petición, mismo informe): el del comensal (`GET /p/sesion`) ≈ 0.6 ms; el del piso (`GET /op/mesas`) ≈ 2.5–3.2 ms con la foto en la memoria del worker y ≈ 25 ms cuando hay que volver a armarla, que era lo que costaba siempre antes de T-4.4. La estimación anterior (0.3–0.5 ms y 40–60 restaurantes en una VM de $10) no contaba el piso.
 
 ### 10.2 Objetivos (SLOs)
 
 | Indicador | Objetivo | Dónde se mide |
 |---|---|---|
 | Menú visible (p75, 4G, teléfono medio) | ≤ 3 s | Lighthouse móvil + campo |
-| `GET /p/menu` desde el borde (p95) | ≤ 100 ms | k6 desde fuera |
-| Lectura condicional `304` en el origen (tras un aviso, de respaldo o en modo degradado) (p95 / p99) | ≤ 30 ms / ≤ 80 ms | k6 + logs de Caddy |
-| Cambio visible tras una escritura, a través de Cloudflare (p95) | ≤ 1 s (AC-40.10) | generador del informe o k6 en staging |
-| Lecturas con cuerpo en el origen (p95 / p99) | ≤ 150 ms / ≤ 400 ms | k6 |
-| Escrituras (confirmar, agregar) (p95 / p99) | ≤ 300 ms / ≤ 800 ms | k6 |
+| `GET /p/menu` desde el borde (p95) | ≤ 100 ms | `carga.mjs` contra staging |
+| Lectura condicional `304` en el origen (tras un aviso, de respaldo o en modo degradado) (p95 / p99) | ≤ 30 ms / ≤ 80 ms | `carga.mjs` + logs |
+| Cambio visible tras una escritura, a través de Cloudflare (p95) | ≤ 1 s (AC-40.10) | `carga.mjs` en staging (en local, sin Cloudflare) |
+| Lecturas con cuerpo en el origen (p95 / p99) | ≤ 150 ms / ≤ 400 ms | `carga.mjs` |
+| Escrituras (confirmar, agregar) (p95 / p99) | ≤ 300 ms / ≤ 800 ms | `carga.mjs` |
 | Tasa de error 5xx | < 0.1 % | Sentry + Caddy |
 | Disponibilidad en horario de servicio (12:00–00:00) | ≥ 99.5 % | UptimeRobot |
 | Comandas perdidas | 0 | Consulta diaria (G1) |
 
-### 10.3 Pruebas de carga (k6, tarea T-4.4)
+### 10.3 Pruebas de carga (T-4.4: `pruebas/carga/carga.mjs`)
 
 | Escenario | Carga | Lo que prueba |
 |---|---|---|
@@ -366,7 +374,7 @@ Los 44 temas del mazo "System Design Basics", con la decisión de la v1 y qué l
 | Personal | 100 dispositivos con su línea y `GET /op/mesas` al aviso (y cada 5 s en modo degradado) | ETag con consultas por restaurante |
 | Mixto realista | 10 restaurantes en pico, 30 min | Todo junto; se registra en `docs/plan/perf/` |
 
-Se corre contra staging **antes del primer restaurante** y se repite cada vez que cambie algo del camino crítico. Palancas en orden: `workers` de uvicorn = vCPU, `pool_size` 10 por worker, índices de 03 §5, ETag en memoria invalidado por `NOTIFY`, réplicas al acercarse a ≈ 10,000 líneas, VM más grande. (El sondeo adaptativo dejó de ser palanca con el ADR-018.)
+Se corre contra staging **antes del primer restaurante** y se repite cada vez que cambie algo del camino crítico (skill `/carga`; k6 no tiene SSE y no corre en la sesión de nube). Palancas en orden: `workers` de uvicorn = vCPU (hoy 2, registro B11), `pool_size` 10 por worker (agotado responde 503 `SERVICIO_OCUPADO` desde T-4.4), índices de 03 §5 (T-4.4: ninguna consulta crítica pasa de 20 ms), ETag en memoria invalidado por `NOTIFY` (desde T-4.4 también la foto del piso), **una foto del piso que se rearme menos o cueste menos** (la siguiente que pide la medición; sus dos caminos, en el informe de T-4.4, «Palancas que quedan»), réplicas al acercarse a ≈ 10,000 líneas, VM más grande. (El sondeo adaptativo dejó de ser palanca con el ADR-018.)
 
 ---
 

@@ -831,6 +831,13 @@ class FotoRestaurante:
     # Los usuarios que son dueños activos (`permisos.ROLES_DUENO`, T-3.7): fuera de la huella;
     # sólo revalidan la línea del panel (`version_del_dueno`).
     duenos: frozenset[UUID] = frozenset()
+    # Cuándo cambia la foto sin que nadie escriba (T-4.4): vence la primera llave en curso (deja
+    # de salir en `llave_en_curso`) o el primer aparato por no usarse (AC-41.11). La memoria del
+    # piso no la guarda más allá de esa hora.
+    caduca_en: datetime | None = None
+    # Lo que se calcula una vez por foto y vive lo que ella en la memoria del piso (T-4.4): las
+    # comandas pendientes de `GET /op/comandas` con su `ETag` (`comandas_del_piso`).
+    extras: dict[str, Any] = field(default_factory=dict, compare=False, repr=False)
 
     def cuerpo(self, persona_id: UUID) -> dict[str, Any]:
         nombre, rol, _ = self.personas[persona_id]
@@ -905,14 +912,23 @@ async def leer_foto(sesion: AsyncSession, restaurante_id: UUID) -> FotoRestauran
             "o": sorted([str(m), e] for m, e in estados_orden.items()),
         }
     )
+    vigentes, vence_aparato = await aparatos.vigentes_y_primer_vencimiento(sesion, restaurante_id)
+    vencimientos = [
+        datetime.fromisoformat(m["llave_en_curso"]["vence_en"])
+        for m in mesas
+        if m.get("llave_en_curso") and m["llave_en_curso"].get("vence_en")
+    ]
+    if vence_aparato is not None:
+        vencimientos.append(vence_aparato)
     return FotoRestaurante(
         restaurante_id=restaurante_id,
         restaurante=datos_restaurante,
         contenido=contenido,
         huella=huella,
+        caduca_en=min(vencimientos) if vencimientos else None,
         personas=personas,
         permisos=permisos,
-        aparatos=await aparatos.vigentes_del_restaurante(sesion, restaurante_id),
+        aparatos=vigentes,
         duenos=frozenset(
             (
                 await sesion.scalars(
@@ -925,6 +941,29 @@ async def leer_foto(sesion: AsyncSession, restaurante_id: UUID) -> FotoRestauran
             ).all()
         ),
     )
+
+
+async def foto_del_piso(
+    sesion: AsyncSession, restaurante_id: UUID, *, de_la_base: bool = False
+) -> FotoRestaurante:
+    """La foto del piso de la memoria del worker si está vigente; si no (o con `de_la_base`), de
+    la base, y se guarda con la generación tomada **antes** de leer (`avisos.memoria_piso`, las
+    reglas de `sesion.foto_de_sesion`). La usan `GET /op/mesas`, las líneas del personal y del
+    panel y `mesas-vivo` (T-4.4: la foto son ≈ 23 consultas y la armaban cada pantalla y cada
+    aviso; su costo, en `docs/plan/perf/2026-12-19-carga-local.md`). Nunca vive más allá de
+    `caduca_en` (la primera llave en curso o el primer aparato que vence: el reloj no avisa)."""
+    memoria = avisos.memoria_piso
+    if not de_la_base:
+        guardada: FotoRestaurante | None = memoria.obtener(restaurante_id)
+        if guardada is not None:
+            return guardada
+    generacion = memoria.generacion(restaurante_id)
+    foto = await leer_foto(sesion, restaurante_id)
+    vida = None
+    if foto.caduca_en is not None:
+        vida = (foto.caduca_en - datetime.now(UTC)).total_seconds()
+    memoria.guardar(foto, generacion, vida_maxima=vida)
+    return foto
 
 
 async def _lo_que_cambia_el_piso(sesion: AsyncSession, restaurante_id: UUID) -> dict[str, Any]:
@@ -1062,12 +1101,11 @@ def version_de(credencial: CredencialPersonal, aparato_id: UUID | None) -> aviso
 
 def lector_de_restaurante(fabrica: async_sessionmaker[AsyncSession]) -> avisos.Lector:
     """El lector del canal del restaurante (`avisos.registro.restaurante`): una sesión propia
-    que suelta al terminar; siempre de la base."""
+    que suelta al terminar; de la memoria del piso si está vigente (T-4.4)."""
 
     async def leer(restaurante_id: UUID, *, de_la_base: bool = False) -> FotoRestaurante:
-        del de_la_base  # sin memoria: cada lectura va a la base
         async with fabrica() as sesion:
-            return await leer_foto(sesion, restaurante_id)
+            return await foto_del_piso(sesion, restaurante_id, de_la_base=de_la_base)
 
     return leer
 
@@ -1303,6 +1341,23 @@ async def comandas_pendientes(
 def etag_de(cuerpo: Any) -> str:
     """`ETag` fuerte de un cuerpo de respuesta (`GET /op/comandas`)."""
     return f'"{hashlib.sha256(cuerpo.model_dump_json().encode()).hexdigest()[:32]}"'
+
+
+async def comandas_del_piso(sesion: AsyncSession, restaurante_id: UUID) -> tuple[ComandasOp, str]:
+    """`GET /op/comandas` sin `estado` (las pendientes) y su `ETag`, calculadas una vez por foto
+    del piso (T-4.4: se armaban enteras en cada petición, también para el 304, y cada pantalla
+    las lee tras cada aviso; su costo, en el informe de T-4.4). Viven lo que la foto en
+    `avisos.memoria_piso`: el mismo
+    aviso que invalida la foto las invalida. Sin la foto en memoria (la pantalla lee antes
+    `GET /op/mesas`, que la deja), se calculan como antes, sin leer la foto entera."""
+    foto: FotoRestaurante | None = avisos.memoria_piso.obtener(restaurante_id)
+    guardadas = None if foto is None else foto.extras.get("comandas")
+    if guardadas is None:
+        cuerpo = await comandas_pendientes(sesion, restaurante_id, None)
+        guardadas = (cuerpo, etag_de(cuerpo))
+        if foto is not None:
+            foto.extras["comandas"] = guardadas
+    return guardadas
 
 
 async def _comanda_bloqueada(
@@ -1748,9 +1803,11 @@ __all__ = [
     "atender_llamada",
     "buscar_platillos",
     "cambiar_disponible",
+    "comandas_del_piso",
     "comandas_pendientes",
     "detalle_de_mesa",
     "entrar_con_pin",
+    "foto_del_piso",
     "leer_foto",
     "persona_actual",
     "personal_para_entrar",
