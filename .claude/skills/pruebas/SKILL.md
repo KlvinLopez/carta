@@ -200,6 +200,8 @@ uv run python scripts/pruebas_en_grupos.py --cobertura   # como la CI
 uv run python scripts/pruebas_en_grupos.py tests/unit    # acotada a archivos o carpetas
 ```
 
+Lanzada con `&` desde `sh` (o `nohup sh -c '…' &`), la suite hereda SIGINT ignorado y las dos pruebas `[atiende_sigint]` de `test_pruebas_en_grupos.py` fallan sin que nada esté roto: compruébalas en primer plano (T-4.6).
+
 - Pone `ENTORNO=pruebas`, crea **una base nueva por grupo** junto a `carta_test` (no borra ninguna) y deja las salidas en la carpeta temporal que imprime (`--carpeta` la fija). Sale con 0 sólo si todo pasó **y** lo que corrieron los grupos es lo que pytest recogió; el resumen de fallos va al final.
 - **Un archivo nuevo entra solo.** El reparto sale de `scripts/tiempos_de_pruebas.json` (sin dato, el tamaño): sólo afecta al equilibrio; se regenera con `--guardar-tiempos` cuando un grupo tarda mucho más que los otros.
 - **La suma se cuadra por id:** un `parametrize` con valores al azar o con la hora (un token, un `uuid4()`) necesita `ids=` fijos; sin ellos el paso sale en rojo y lo dice.
