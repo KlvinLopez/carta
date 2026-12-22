@@ -108,6 +108,32 @@ async def _vueltas(n: int = 50) -> None:
         await asyncio.sleep(0)
 
 
+async def _con_el_reloj(condicion: Any) -> None:
+    """Hasta que se cumple, con el reloj de verdad (el plazo de la espera vence así), 1 s como
+    mucho."""
+    for _ in range(100):
+        if condicion():
+            return
+        await asyncio.sleep(0.01)
+    raise AssertionError("no llegó")
+
+
+def _contar_esperas(monkeypatch: pytest.MonkeyPatch) -> list[Any]:
+    """Las lecturas ajenas que se esperaron, en orden: `_esperable` da la que se espera justo
+    antes de esperarla, así que se cuentan las esperas sin medir segundos."""
+    esperadas: list[Any] = []
+    original = servicio_comanda._esperable
+
+    def contada(memoria: Any, rid: UUID) -> Any:
+        curso = original(memoria, rid)
+        if curso is not None:
+            esperadas.append(curso)
+        return curso
+
+    monkeypatch.setattr(servicio_comanda, "_esperable", contada)
+    return esperadas
+
+
 @pytest.fixture
 def lecturas(monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
     def poner(resultados: list[Any]) -> Lecturas:
@@ -343,11 +369,7 @@ async def test_un_lider_colgado_no_cuelga_a_los_que_llegan(
     lider = asyncio.create_task(servicio_comanda.foto_del_piso(SESION, rid))
     await _hasta_que(lambda: len(hechas.hechas) == 1)
     espera = asyncio.create_task(servicio_comanda.foto_del_piso(SESION, rid))
-    for _ in range(100):  # el plazo vence con el reloj de verdad
-        if len(hechas.hechas) == 2:
-            break
-        await asyncio.sleep(0.01)
-    assert len(hechas.hechas) == 2  # leyó la suya
+    await _con_el_reloj(lambda: len(hechas.hechas) == 2)  # venció el plazo y leyó la suya
     despues = [asyncio.create_task(servicio_comanda.foto_del_piso(SESION, rid)) for _ in range(3)]
     await _vueltas()
     assert len(hechas.hechas) == 2  # esperan a la que ocupó el sitio
@@ -357,6 +379,61 @@ async def test_un_lider_colgado_no_cuelga_a_los_que_llegan(
     assert not lider.done()
     hechas.soltar(0)
     assert await lider is colgada  # la colgada termina sin estorbar ni borrar el sitio ajeno
+    assert servicio_comanda._en_curso == {}
+
+
+async def test_quien_vencio_el_plazo_no_vuelve_a_esperar_a_la_colgada_tras_su_conexion(
+    lecturas: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Punto 2: al vencer el plazo, quien esperaba lee la suya. Tras conseguir su conexión no
+    vuelve a esperar a la misma colgada, que sigue anunciada: tardaría dos plazos y no uno."""
+    monkeypatch.setattr(servicio_comanda, "PLAZO_LECTURA_AJENA_S", 0.05)
+    esperadas = _contar_esperas(monkeypatch)
+    rid = uuid4()
+    colgada, buena = _foto(rid, "colgada"), _foto(rid, "buena")
+    hechas = lecturas([colgada, buena])
+    lider = asyncio.create_task(servicio_comanda.foto_del_piso(SESION, rid))
+    await _hasta_que(lambda: len(hechas.hechas) == 1)
+    la_colgada = servicio_comanda._en_curso[rid]
+    espera = asyncio.create_task(servicio_comanda.foto_del_piso(SESION, rid))
+    await _con_el_reloj(lambda: len(hechas.hechas) == 2)
+    assert esperadas == [la_colgada]  # una sola espera: un plazo
+    hechas.soltar(1)
+    assert await espera is buena
+    hechas.soltar(0)
+    assert await lider is colgada
+
+
+@pytest.mark.parametrize("termina_con", ["foto", "error"])
+async def test_la_colgada_que_por_fin_termina_no_borra_el_anuncio_de_quien_la_sustituyo(
+    lecturas: Any, monkeypatch: pytest.MonkeyPatch, termina_con: str
+) -> None:
+    """Punto 2: la colgada termina mientras la lectura de quien ocupó su sitio sigue en curso.
+    Su anuncio se queda y quien llega la espera a ella. Con un error la colgada no guarda nada
+    en la memoria, así que quien llega leería una tercera vez si el anuncio se hubiera borrado."""
+    monkeypatch.setattr(servicio_comanda, "PLAZO_LECTURA_AJENA_S", 0.05)
+    rid = uuid4()
+    colgada, buena = _foto(rid, "colgada"), _foto(rid, "buena")
+    final = colgada if termina_con == "foto" else RuntimeError("tarde")
+    hechas = lecturas([final, buena, _foto(rid, "tercera")])
+    lider = asyncio.create_task(servicio_comanda.foto_del_piso(SESION, rid))
+    await _hasta_que(lambda: len(hechas.hechas) == 1)
+    sustituta = asyncio.create_task(servicio_comanda.foto_del_piso(SESION, rid))
+    await _con_el_reloj(lambda: len(hechas.hechas) == 2)
+    anuncio = servicio_comanda._en_curso[rid]
+    hechas.soltar(0)  # la colgada termina antes que la sustituta
+    if termina_con == "foto":
+        assert await lider is colgada
+    else:
+        with pytest.raises(RuntimeError):
+            await lider
+    assert servicio_comanda._en_curso.get(rid) is anuncio
+    despues = asyncio.create_task(servicio_comanda.foto_del_piso(SESION, rid))
+    await _vueltas()
+    assert len(hechas.hechas) == 2  # quien llega no lee
+    hechas.soltar(1)
+    assert await sustituta is buena
+    assert await despues is (colgada if termina_con == "foto" else buena)
     assert servicio_comanda._en_curso == {}
 
 
