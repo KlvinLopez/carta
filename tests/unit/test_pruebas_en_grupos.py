@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import re
 import secrets
 import signal
 import subprocess
@@ -205,9 +206,11 @@ def test_en_github_solo_se_pliega_lo_verde(
 
     assert correr(raiz, tmp_path / "salida", "--grupos", "2") == 1
 
-    bloques = capsys.readouterr().out.split("::endgroup::")
-    assert len(bloques) == 2  # sólo el verde se pliega
-    assert not any("def test_rota():" in b for b in bloques if "::group::" in b)
+    salida = capsys.readouterr().out
+    # Los grupos se imprimen según terminan: se mira cada bloque plegado, no su orden.
+    plegados = re.findall(r"::group::.*?::endgroup::", salida, re.DOTALL)
+    assert len(plegados) == 1  # sólo el verde se pliega
+    assert "def test_rota():" not in plegados[0]
 
 
 def test_una_prueba_que_falla_es_rojo_aunque_pytest_salga_con_0(
@@ -604,11 +607,12 @@ def test_un_grupo_colgado_se_detiene_imprime_su_salida_y_es_rojo(
     assert (raiz / "desmontado").exists() is not sordo
 
 
+@pytest.mark.parametrize("sordo", [False, True], ids=["atiende_sigint", "ignora_sigint"])
 def test_una_corrida_interrumpida_dice_por_donde_iba_y_no_deja_procesos(
-    proyecto: Callable[..., Path], tmp_path: Path
+    proyecto: Callable[..., Path], tmp_path: Path, sordo: bool
 ) -> None:
     """Como al cancelar el trabajo en la CI: SIGTERM al guion, en un proceso aparte."""
-    raiz = proyecto({"tests/test_cuelga.py": colgada(sordo=False)})
+    raiz = proyecto({"tests/test_cuelga.py": colgada(sordo=sordo)})
     conductor = (
         "import signal, sys\n"
         "from pathlib import Path\n"
@@ -639,7 +643,7 @@ def test_una_corrida_interrumpida_dice_por_donde_iba_y_no_deja_procesos(
     assert "interrumpido antes de terminar" in salida
     hijo = int((raiz / "hijo.pid").read_text(encoding="utf-8"))
     hasta(lambda: not sigue_vivo(hijo), 5)
-    assert (raiz / "desmontado").exists()  # SIGINT dejó correr el desmontaje
+    assert (raiz / "desmontado").exists() is not sordo  # SIGINT deja correr el desmontaje
 
 
 # ---------------------------------------------------------------------------
