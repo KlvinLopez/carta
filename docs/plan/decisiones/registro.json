@@ -1,8 +1,8 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-22",
-  "actualizado_texto": "22 de diciembre de 2026: la maestra y las hijas pasan a Opus 5.6 y Sonnet 5.6 (D12 y D13; Haiku sigue en 5.5), y queda una pregunta sobre probar con el motor de Safari (D14)",
-  "edicion": "2026-12-22-4",
+  "actualizado_texto": "22 de diciembre de 2026: dos preguntas nuevas, el aviso de seguridad de Pillow que detiene la CI (D15) y probar con el motor de Safari (D14); la maestra y las hijas ya van en Opus 5.6 y Sonnet 5.6 (D12 y D13)",
+  "edicion": "2026-12-22-5",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
     "comensal": {"nombre": "Comensal", "color": "#8A5A00"},
@@ -231,6 +231,73 @@
     }
   ],
   "tarjetas": [
+    {
+      "id": "D15", "seccion": "decidir", "grupo": "repositorio",
+      "corto": "Aviso de Pillow",
+      "titulo": "La librería de fotos tiene un aviso de seguridad sin arreglo publicado: ¿excepción con fecha o esperar?",
+      "cuando": "Detiene: hasta resolverlo, ningún cambio entra a master ni a staging",
+      "escena": {
+        "titulo": "La maestra quiere fusionar el PR 153",
+        "pasos": [
+          {
+            "a": "carta",
+            "como": "21 de diciembre",
+            "t": "Pillow, la librería con la que Carta lee las fotos, publica un aviso: una función de cálculo entre imágenes (ImageMath) puede tumbar el proceso si divide entre -1.",
+            "tipo": "alerta"
+          },
+          {
+            "a": "carta",
+            "como": "22 de diciembre, la CI",
+            "t": "Pasan las 4,491 pruebas, pero la auditoría de dependencias encuentra el aviso y pone el PR en rojo. Pasará en todos los PR.",
+            "tipo": "alerta"
+          },
+          {
+            "a": "carta",
+            "como": "El arreglo",
+            "t": "Vendrá en Pillow 13.1.0, que todavía no sale. Todas las versiones anteriores tienen el fallo, así que bajar de versión no sirve.",
+            "tipo": "alerta"
+          }
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "comparar",
+          "titulo": "Qué pasa con cada camino",
+          "columnas": ["Excepción con fecha", "Esperar a Pillow 13.1.0"],
+          "filas": [
+            ["Los cambios entran a staging", "Hoy", "Cuando salga; su calendario marca el 2 de enero"],
+            ["La auditoría vigila las demás dependencias", "Sí", "Sí"],
+            ["Riesgo para Carta con este aviso", "Ninguno conocido: no usa esa función", "El mismo"]
+          ]
+        }
+      ],
+      "problema": [
+        "Carta no usa ImageMath: no aparece en su código, y la librería de los QR sólo la nombra en un comentario. Sus autores la clasifican de severidad baja; GitHub, moderada.",
+        "05 §6 dice que nunca se salta un paso de la auditoría para que pase, pero no prevé un aviso sin arreglo publicado. Por eso te pregunto en vez de cambiarlo yo.",
+        "Las hijas siguen trabajando; lo que se detiene es la entrada a master."
+      ],
+      "relacion": ["C6"],
+      "fuente": "github.com/python-pillow/Pillow/security/advisories/GHSA-rr9w-vmjp-9cg9, osv.dev y pillow.readthedocs.io/en/latest/releasenotes, consultados el 22 de diciembre de 2026; corrida 51009228634 de la CI; docs/plan/05 §6",
+      "opciones": [
+        {
+          "t": "Excepción sólo para ese aviso, hasta que salga Pillow 13.1.0",
+          "rec": true,
+          "efectos": [
+            "La CI vuelve a verde y los cambios entran a staging.",
+            "Una prueba falla si alguien usa ImageMath en Carta, o si Pillow cambia de versión y la excepción sigue puesta.",
+            "05 §6 dice cuándo se vale una excepción así y cuándo no."
+          ]
+        },
+        {
+          "t": "Esperar a Pillow 13.1.0",
+          "efectos": [
+            "Nada entra a master hasta entonces, tampoco v0.3.0.",
+            "Las tareas terminadas se acumulan y se integran juntas."
+          ]
+        },
+        {"t": "Otra (escríbela)", "otra": true}
+      ]
+    },
     {
       "id": "D14", "seccion": "decidir", "grupo": "detalles",
       "corto": "Teléfonos simulados",
