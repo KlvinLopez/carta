@@ -30,10 +30,8 @@
  *      (que recarga); con la carga normal nunca;
  *   g. `sw.js` se sirve `no-cache`; el manifest tiene nombre, start_url, display, íconos 192/512, maskable y
  *      theme_color; y Chromium no reporta errores de instalabilidad (`Page.getInstallabilityErrors`).
- *
- * **No se comprueba, porque hoy falla en la app** (T-4.34, 04 §11): quien sólo escaneó, sin unirse, y recarga sin red ve
- * «Sin conexión» en lugar del menú (ADR-016). El paso b lo mide con un comensal sentado; al corregir la app, añade el
- * caso tras el paso a.
+ *   j. (T-4.36) quien sólo escaneó, sin unirse, corta la red y recarga: ve el menú de la copia en /m/<código>, /menu y
+ *      /platillo/<id>, y sólo por esa mesa; nada de lo que guarda el teléfono lleva el código.
  */
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, request as peticionHttp } from 'node:http';
@@ -392,6 +390,36 @@ async function main() {
       comprobar('con la llave, ninguna petición lleva en la URL las cifras ni el secreto', pedidas.length > 0 && llevaAlguna(pedidas, [llave.cifras, llave.clave]) === 0, `${llevaAlguna(pedidas, [llave.cifras, llave.clave])} de ${pedidas.length}`);
       await conQr.close();
     }
+
+    // ── j. sólo escaneó y se queda sin red (T-4.36, AC-42.1) ─────────────────
+    decir('j. quien sólo escaneó recarga sin red');
+    const soloMira = await contextoNuevo(navegador);
+    const pm = await soloMira.newPage();
+    await pm.goto(`${ORIGEN}/m/${codigo}`, { waitUntil: 'load' });
+    await menuDeLaCeiba(pm).waitFor({ timeout: 20000 });
+    // Bien antes del turno de 25 s: la copia sale de la lectura que se repite al tomar la página el worker.
+    comprobar('la copia queda guardada sin esperar el turno de 25 s', await esperarA(() => copiaDelMenu(pm), { plazo: 15000 }));
+    const platillo = servidor.sql(`select p.id || '|' || p.nombre from platillo p join restaurante r on r.id = p.restaurante_id where r.slug = '${SLUG}' and p.disponible and p.activo order by p.nombre limit 1`).split('|');
+    const almacenado = await pm.evaluate(() => JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage }));
+    comprobar('nada de lo que guarda el teléfono lleva el código de la mesa', almacenado.includes('carta:armado:v1') && !almacenado.includes(codigo));
+    await soloMira.setOffline(true);
+    const recargar = async (ruta) => {
+      await pm.goto(`${ORIGEN}${ruta}`, { waitUntil: 'load' }).catch(() => {});
+    };
+    const aparece = (l) => l.first().waitFor({ timeout: 15000 }).then(() => true, () => false);
+    for (const [nombre, ruta, visible] of [
+      ['/m/<código>', `/m/${codigo}`, () => menuDeLaCeiba(pm)],
+      ['/m/<código>/menu', `/m/${codigo}/menu`, () => menuDeLaCeiba(pm)],
+      ['/m/<código>/platillo/<id>', `/m/${codigo}/platillo/${platillo[0]}`, () => pm.getByRole('heading', { name: platillo.slice(1).join('|') })],
+    ]) {
+      await recargar(ruta);
+      comprobar(`sin red, ${nombre} enseña la copia`, await aparece(visible()));
+    }
+    await recargar(`/m/${codigo}/menu`);
+    comprobar('con su aviso', await aparece(pm.getByText(/última copia guardada del menú|^Sin conexión\./)));
+    await recargar(`/m/${mesaDos.codigo}/menu`);
+    comprobar('otra mesa, sin red, sigue en «Sin conexión»', await aparece(pm.getByRole('heading', { name: 'Sin conexión' })));
+    await soloMira.close();
 
     // ── instalabilidad ───────────────────────────────────────────────────────
     decir('g. instalabilidad (CDP)');
