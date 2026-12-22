@@ -2,7 +2,7 @@
 
 **Estado:** propuesta · **Fecha:** 2026-12-22 · **Enmienda, si se acepta:** [ADR-016](ADR-016-service-worker-red-primero.md) (el *service worker* deja de cubrir el panel) y [02 §12](../../plan/02_Arquitectura_v1.md) (cabeceras y permisos por dirección) · **No cambia:** ADR-012, ADR-015, ADR-018 ni ADR-019 · **Especificación:** [`docs/specs/005-panel-en-su-subdominio/spec.md`](../../specs/005-panel-en-su-subdominio/spec.md) (US-43) · **Decisiones:** A3 y C6, puntos 1 y 4, del registro (`docs/plan/decisiones/registro.json`)
 
-Las direcciones de este documento usan el nombre recomendado, `panel.carta.cooking` (staging: `panel-staging.carta.cooking`). Lo confirma Calvin en ACLARAR-1 de la spec.
+Las direcciones de este documento usan el nombre recomendado, `panel.carta.cooking` (staging: `panel-staging.carta.cooking`). Lo confirma Calvin en la tarjeta A18.
 
 ## Contexto
 
@@ -25,7 +25,7 @@ T-4.17 dejó la cámara sólo en el documento de `/admin`, pero `Permissions-Pol
 
 El mismo servicio `api` de Railway contesta en `carta.cooking` y en `panel.carta.cooking`. Una variable nueva, `DOMINIO_PANEL`, es obligatoria en staging y producción y distinta de `DOMINIO`; sin ella la API no arranca (AC-43.5).
 
-**Costo:** 0 USD más al mes si cabe en el plan de hoy. Railway limita Hobby a [«2 custom domains per service»](https://docs.railway.com/networking/domains/working-with-domains) (consultado el 22 de diciembre de 2026) y no dice si cuenta por *environment*. Con el panel, `api` tendría dos en staging y dos en producción. Es un dato por conseguir en el panel de Railway, y se prueba primero en staging (spec, ACLARAR-4).
+**Costo:** 0 USD más al mes si cabe en el plan de hoy. Railway limita Hobby a [«2 custom domains per service»](https://docs.railway.com/networking/domains/working-with-domains) (consultado el 22 de diciembre de 2026) y no dice si cuenta por *environment*. Con el panel, `api` tendría dos en staging y dos en producción. Es un dato por conseguir en el panel de Railway, y se prueba primero en staging (tarjeta B23).
 
 ### 2. El servidor reparte por dirección y niega por omisión
 
@@ -59,7 +59,7 @@ El enlace `/staff/<slug>` que enseña el panel deja de salir de `window.location
 
 - `index.html` (comensal y personal) y `panel.html` (panel) salen del mismo build de Vite. Un prototipo fuera del repositorio lo construyó: la carga inicial de la carta pasa de 114.4 a 117.8 KB gzip y la del panel baja de 114.4 a 63.1 KB; la precarga no trae nada del panel.
 - El panel conserva el prefijo `/admin/…`: la dirección nueva es la vieja con otro nombre delante.
-- El panel no registra *service worker*, y al arrancar quita el que encuentre. Tras una marcha atrás aparece uno: la versión de antes lo instala también en la dirección del panel (comprobado, junto con su limpieza).
+- El panel no registra *service worker*, y al arrancar quita el que encuentre **con sus cachés** (`liberarServiceWorker`, que ya existe). Esa primera carga, con la red lenta, puede ser todavía la vieja: la sirve el worker que se va a quitar. Tras una marcha atrás aparece uno: la versión de antes lo instala también en la dirección del panel (comprobado, junto con su limpieza).
 - Con eso deja de aplicar parte de un pendiente de T-4.17: sin worker no hay copia del documento que, con la red lenta, deje al dueño sin cámara a los 3 s.
 
 ### 5. Cabeceras por dirección
@@ -71,7 +71,7 @@ El enlace `/staff/<slug>` que enseña el panel deja de salir de `window.location
 | `frame-src` | `'none'` | `https://<proyecto>.firebaseapp.com` |
 | `Permissions-Policy` | `camera=()` | `camera=(self)`, sólo en el documento |
 | `Cross-Origin-Opener-Policy` | — | `same-origin-allow-popups` |
-| Trusted Types | `require-trusted-types-for 'script'; trusted-types carta` | `require-trusted-types-for 'script'; trusted-types firebase-js-sdk-policy gapi#gapi goog#html 'allow-duplicates'` |
+| Trusted Types | `require-trusted-types-for 'script'; trusted-types carta` | `require-trusted-types-for 'script'`, sin lista de nombres (punto 8) |
 
 En las dos, `object-src 'none'` y `base-uri 'none'`. Lo demás queda como está. **Ante la duda, la política de la carta**, que es la más estrecha: la llevan cualquier otro nombre y el 500, que hoy sale por fuera del middleware con cabeceras fijas (`registrar_cabeceras_seguridad`) y pasa a elegirlas también por `Host`.
 
@@ -79,30 +79,35 @@ En las dos, `object-src 'none'` y `base-uri 'none'`. Lo demás queda como está.
 
 ### 6. La mudanza: una redirección temporal, un mensaje y una limpieza
 
-1. `carta.cooking/admin…` responde **302 con `no-store`** hacia la misma ruta y consulta del panel. No es 301 ni 308: el navegador los recuerda, y una marcha atrás dejaría a los dueños fuera. El destino es fijo; nada de la petición elige el dominio. Con el worker de hoy instalado la redirección pasa, también con un enlace de correo ya enviado (comprobado).
-2. `carta.cooking/api/v1/admin…` responde 410 `PANEL_EN_OTRA_DIRECCION`, con la dirección en el mensaje. La pestaña vieja ya pinta el mensaje del servidor en Menú, Mesas y Personal (comprobado). Es la compatibilidad que pide el ADR-016: no opera, pero dice qué hacer. Pedidos es la excepción: sólo dice «Reintentando…». No le toca a ningún dueño, porque producción sigue en v0.2.0, que no trae esa pantalla (comprobado en la etiqueta); en staging se arregla recargando.
-3. **Toda página de la carta vacía al arrancar la sesión que Firebase dejó en ese origen**, y las claves `carta.acceso.*`, `carta.admin.*` y `carta.alta.*`. Vacía el almacén en vez de borrar la base: el borrado se queda bloqueado mientras haya una pestaña vieja abierta (comprobado). Un script que lea en el mismo instante encuentra cero sesiones, porque IndexedDB atiende en orden. La limpieza se **pide** antes de montar la aplicación y no se espera: un IndexedDB colgado no puede dejar al comensal con la pantalla en blanco. Donde esa base no existe, no la crea.
+1. `carta.cooking/admin…` responde **302 con `no-store`** hacia la misma ruta y consulta del panel. No es 301 ni 308: el navegador los recuerda, y una marcha atrás dejaría a los dueños fuera. El destino es fijo; nada de la petición elige el dominio. Se arma con `raw_path` y `query_string` **sin decodificar** y sólo para GET y HEAD; el filtro, en cambio, decide con `scope["path"]`, lo mismo que ve el enrutador. Con la ruta decodificada, `/admin/a%3Fb%23c?oobCode=…` manda el código del enlace al fragmento, y un `%0d%0a` hace fallar a uvicorn con un 500 (comprobado con uvicorn 0.56.0). Con el worker de hoy instalado la redirección pasa, también con un enlace de correo ya enviado (comprobado).
+2. `carta.cooking/api/v1/admin…` responde 410 `PANEL_EN_OTRA_DIRECCION`, con la dirección en el mensaje. **Lo da el filtro, no una ruta: no entra al contrato** (`/openapi.json`), y `scripts/probar_contrato.py` habla con la dirección del panel para `/api/v1/admin`. La pestaña vieja ya pinta el mensaje del servidor en Menú, Mesas y Personal (comprobado). Es la compatibilidad que pide el ADR-016: no opera, pero dice qué hacer. Pedidos es la excepción: sólo dice «Reintentando…». No le toca a ningún dueño, porque producción sigue en v0.2.0, que no trae esa pantalla (comprobado en la etiqueta); en staging se arregla recargando.
+3. **Toda página de la carta vacía, al arrancar y cada vez que se vuelve a su pestaña (`visibilitychange`), la sesión que Firebase dejó en ese origen**, y las claves `carta.acceso.*`, `carta.admin.*` y `carta.alta.*`. Vacía el almacén en vez de borrar la base: el borrado se queda bloqueado mientras haya una pestaña vieja abierta (comprobado). Un script que lea en el mismo instante encuentra cero sesiones, porque IndexedDB atiende en orden. La limpieza se **pide** antes de montar la aplicación y no se espera: un IndexedDB colgado no puede dejar al comensal con la pantalla en blanco. Donde esa base no existe, no la crea.
+
+   **Por qué también al volver.** La pestaña vieja de v0.2.0 lleva otro SDK de Firebase (`@firebase/auth` 1.13.9; hoy, 1.13.12). Al vaciarse el almacén vuelve sola al acceso de siempre, sin decir la dirección nueva. Si el dueño entra ahí con Google, la sesión queda **otra vez en la carta** mientras `carta.cooking` siga autorizado (comprobado con el build de v0.2.0; el regreso de Google, simulado). Ya dentro, el 410 le enseña la dirección nueva. El segundo vaciado la quita; queda un resto: un script que ya corra en una pestaña de la carta en segundo plano podría leerla antes. Se cierra al quitar `carta.cooking` de Firebase (punto 7). Con el enlace por correo no pasa: el enlace abre el panel nuevo.
 
 Los puntos 1 y 3 se quedan sin fecha de retiro: un marcador no caduca y cuestan pocas líneas.
 
 ### 7. Firebase
 
-Se añade la dirección del panel a los dominios autorizados de cada proyecto. `authDomain` no cambia: la ventana emergente devuelve el resultado por mensaje, como hoy. El dueño entra una vez más, porque la sesión es [«single host origin»](https://firebase.google.com/docs/auth/web/auth-state-persistence).
+Se añade la dirección del panel a los dominios autorizados de cada proyecto: el de staging al empezar, y el de producción la víspera de publicar, cuando la prueba en staging ya salió bien. `authDomain` no cambia: la ventana emergente devuelve el resultado por mensaje, como hoy. El dueño entra una vez más, porque la sesión es [«single host origin»](https://firebase.google.com/docs/auth/web/auth-state-persistence).
 
 Otras dos listas nombran direcciones y hay que ampliarlas a la vez: **la llave de navegador de Firebase**, si está restringida por sitio web ([`example.com/*` no cubre subdominios](https://docs.cloud.google.com/docs/authentication/api-keys)), porque sin eso nadie entra; y **Allowed Domains de Sentry** en `carta-pwa` ([compara `Origin` o `Referer`](https://docs.sentry.io/concepts/data-management/filtering/)), porque sin eso los errores del panel se pierden y «cero avisos» sale en verde sin serlo.
 
-**Después de la mudanza se quita `carta.cooking` de la lista de Firebase**, cuando ya no haga falta poder volver atrás. Mientras siga ahí, alguien puede pedir un enlace de acceso para el correo del dueño que aterrice en la carta. Se quita en ese orden porque la versión anterior lo necesita.
+**Una semana después de la mudanza se quita `carta.cooking` de la lista de Firebase**, cuando ya no haga falta poder volver atrás. Mientras siga ahí, alguien puede pedir un enlace de acceso para el correo del dueño que aterrice en la carta. Se quita en ese orden porque la versión anterior lo necesita.
 
 ### 8. Trusted Types: se informa mientras se prepara y se exige desde v0.3.0
 
-- **Qué rompería hoy, medido con el build de hoy:** una sola cosa propia, `navigator.serviceWorker.register('/sw.js')`, que necesita una política `carta` que sólo acepte esa ruta. React, React Router, Workbox, los `import()`, el QR del aparato y el SDK de Sentry no dan ningún aviso, y con la política exigida el menú sigue abriendo sin red. El SDK de Firebase trae su política; el cargador de Google necesita otras dos. Entrar con el enlace por correo no necesita ninguna.
+- **Qué rompería hoy, medido con el build de hoy:** una sola cosa propia, `navigator.serviceWorker.register('/sw.js')`, que necesita una política `carta` que sólo acepte esa ruta. React, React Router, Workbox, los `import()`, el QR del aparato y el SDK de Sentry no dan ningún aviso, y con la política exigida el menú sigue abriendo sin red. Firebase y el cargador de Google traen las suyas (`firebase-js-sdk-policy`, `gapi#gapi` y `goog#html`).
+- **La lista cerrada de nombres, sólo en la carta.** En el panel esos nombres los pone Google. En un teléfono, el SDK carga el código de Google al arrancar, aunque el dueño ya tenga sesión. Con la lista cerrada y `gapi#gapi` renombrada, el dueño lee «No pudimos conectar. Revisa tu conexión e inténtalo de nuevo.» con Google **y** el correo apagados, en cada carga. En esta prueba duró 30 s; en la lectura de seguridad independiente, 83. Sin lista, el panel abre en 0.4 s (comprobado con un Pixel 7 emulado).
+- **Qué se pierde y por qué se acepta.** Sin lista, un script que ya corra dentro del panel puede crear su propia política y saltarse la regla. No es lo que esta regla detiene: ese script ya tiene la sesión. Lo que sí detiene, igual que con lista, es que un texto se convierta en código sin pasar por una política, que es lo que un comensal o un PDF podrían intentar. A cambio, un cambio de nombre en Google no deja a los dueños fuera.
+- **Un fallo de hoy, con el mismo síntoma:** si el segundo archivo de Google no carga, el teléfono del dueño se queda igual 30 s, sin Trusted Types de por medio (comprobado). Darle el `popupRedirectResolver` sólo a `signInWithPopup`, y no al iniciar, quita los dos casos en la prueba: el panel abre en 0.4 s. Falta estudiar el regreso por redirección, que hoy usa el del inicio (`proveedor.ts`); va en la tarea de Trusted Types.
 - **Orden:** en modo informe mientras se hace la tarea; exigido en staging al integrarla, para que la prueba de teléfonos de Calvin ya corra así; exigido en v0.3.0. Una variable, `TRUSTED_TYPES` (`exigir`, `informar` o `apagado`), permite bajar a `informar` sin desplegar código.
-- **A quién informa:** a Sentry, por el evento `securitypolicyviolation` y la limpieza que ya tiene la PWA. Manda sólo la directiva, si bloqueó o informó, y el archivo con su línea. **Nunca `report-uri` ni `report-to`**: ese informe lo manda el navegador sin pasar por nosotros, y lleva la dirección completa, que en la mesa incluye su código. Tampoco `sample`, que trae el texto detenido (visto en la prueba). Como mucho un aviso por regla y carga de página.
+- **A quién informa:** a Sentry, por el evento `securitypolicyviolation`. **Tal como está la PWA, no llegaría ninguno:** `limpiarEvento` descarta todo lo que no traiga una excepción, y el SDK carga después de `load`. Van como una excepción propia; un escucha en la entrada guarda los que lleguen antes, con un tope de 10, y se descartan los que vengan de una extensión del navegador. Manda sólo la directiva, si bloqueó o informó, y el archivo con su línea. **Nunca `report-uri` ni `report-to`**: ese informe lo manda el navegador sin pasar por nosotros, y lleva la dirección completa, que en la mesa incluye su código. Tampoco `sample`, que trae el texto detenido (visto en la prueba). Como mucho un aviso por regla y carga de página.
 - **Alcance:** es [Baseline desde febrero de 2026](https://developer.mozilla.org/en-US/docs/Web/API/Trusted_Types_API) (Chrome y Edge 83, Safari 26, Firefox 148). Un navegador anterior ignora la directiva.
 
 ### 9. Las cabeceras se comprueban contra lo desplegado
 
-Un guion sin dependencias compara, en las dos direcciones y por tipo de respuesta, cada cabecera con **su propia tabla**: no importa `app/core/cabeceras.py`, porque un error compartido se aprobaría solo. También comprueba el reparto: la API del panel no contesta en la carta, ni la del comensal en el panel. Lo corre la maestra en staging y, si Calvin acepta el cambio de `deploy.yml` (spec, ACLARAR-3), el trabajo `humo` en producción. Falla y avisa; no deshace nada solo.
+Un guion sin dependencias compara, en las dos direcciones y por tipo de respuesta, cada cabecera con **su propia tabla**: no importa `app/core/cabeceras.py`, porque un error compartido se aprobaría solo. También comprueba el reparto: la API del panel no contesta en la carta, ni la del comensal en el panel. Lo corre la maestra en staging y, si Calvin acepta el cambio de `deploy.yml` (tarjeta A20), el trabajo `humo` en producción. Falla y avisa; no deshace nada solo. **No puede quedar en verde sin correr:** se salta sólo con las etiquetas `v0.1.*` y `v0.2.*`, que son anteriores; con cualquier otra, si falta el guion, falla.
 
 ## Alternativas consideradas
 
@@ -118,7 +123,7 @@ Un guion sin dependencias compara, en las dos direcciones y por tipo de respuest
 | **Un solo `index.html` para las dos** | El panel seguiría intentando instalar el worker de la carta y cargando el código del comensal |
 | **`Clear-Site-Data: "storage"`** para limpiar la sesión vieja | [Borra todo el origen](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Clear-Site-Data), también la orden que un comensal está armando |
 | **Una versión de gracia** con la API del panel en las dos direcciones | Deja abierto justo lo que se quiere cerrar, para ahorrar un inicio de sesión |
-| **Mover también `/staff`** | Fuera de A3. Cada aparato tendría que autorizarse otra vez y haría falta un tercer dominio. Lo pregunta ACLARAR-2; la tabla del punto 2 lo admite sin rediseño |
+| **Mover también `/staff`** | Fuera de A3. Cada aparato tendría que autorizarse otra vez y haría falta un tercer dominio. Lo pregunta la tarjeta A19; la tabla del punto 2 lo admite sin rediseño |
 
 ## Consecuencias
 
@@ -132,13 +137,16 @@ Un guion sin dependencias compara, en las dos direcciones y por tipo de respuest
 - **Un `Host` cambiado por el camino deja todo en 404** salvo `/health`. Se detecta con `sitio` en staging y con la prueba de humo.
 - **Se gasta el último dominio que Hobby admite** por servicio.
 - **Cloudflare se configura por nombre de host.** El secreto del borde, la tasa y las excepciones tienen que nombrar también al panel **antes** de abrirlo; si no, el panel entero cuenta como un solo cliente.
-- `gapi#gapi` y `goog#html` son políticas de Google que no controlamos: si cambian de nombre, el botón de Google falla. Queda el enlace por correo, y `TRUSTED_TYPES=informar`.
+- **El panel depende al arrancar, en teléfonos, de un código de Google que no controlamos.** Ya es así hoy. Sin lista de nombres, Trusted Types no lo empeora si Google renombra sus políticas; si Google escribiera texto como código sin ninguna política, sí lo bloquearía, y para eso está `TRUSTED_TYPES=informar`.
+- **El panel puede caerse solo:** tiene su propio DNS, certificado, dominio en Railway y regla del borde. Los dos vigías de hoy sólo preguntan por la carta y staging. Se añade un monitor de `https://panel.carta.cooking/health` que exige `"sitio":"panel"`. HetrixTools admite [15 gratis](https://hetrixtools.com/pricing/uptime-monitor/) (consultado el 22 de diciembre de 2026) y la guía usa 2.
 
 **Lo que no arregla** (spec §7): un texto malicioso guardado que llegue al panel; `/staff` y `/m`, que siguen compartiendo origen; cookies puestas desde la carta o desde otro subdominio que impidan abrir el panel en ese navegador; y un fallo del servidor, que sigue siendo un solo proceso.
 
-**Marcha atrás:** el *Rollback* de Railway. La versión anterior contesta en las dos direcciones y la sesión del panel nuevo sigue valiendo. DNS, dominio y reglas se quedan: la versión anterior los ignora. Se comprobó con el código de `313c60d`; v0.2.0 tiene el mismo acceso y el mismo worker (`git diff` sin cambios en `admin/acceso`, `sw.ts` y `pwa/`), y T-4.40 lo repite con la etiqueta. Dos condiciones:
-- **Sólo mientras `carta.cooking` siga en los dominios autorizados de Firebase.** Si ya se quitó, hay que volver a añadirlo antes. El paso entra en `deploy/README.md` §4.
+**Marcha atrás:** el *Rollback* de Railway. La versión anterior contesta en las dos direcciones y la sesión del panel nuevo sigue valiendo. DNS, dominio y reglas se quedan: la versión anterior los ignora. Se comprobó con el código de `313c60d`; T-4.41 lo repite con la etiqueta v0.2.0, que tiene el mismo código propio en `admin/acceso`, `sw.ts` y `pwa/` pero otro SDK de Firebase.
+- **Mientras dure, el aislamiento se pierde.** La versión anterior sirve las tres áreas en las dos direcciones: en `panel.carta.cooking` vuelve a haber una carta con el mismo origen que la sesión del dueño. Se recupera al volver a avanzar.
+- **Sólo funciona mientras `carta.cooking` siga en los dominios autorizados de Firebase.** Si ya se quitó, hay que volver a añadirlo antes. El paso entra en `deploy/README.md` §4.
 - **Railway repone la imagen «y sus variables»** (`deploy/README.md` §4). Volver a un despliegue anterior a `DOMINIO_PANEL` puede quitarla, y la siguiente versión no arrancaría: se revisa después de cada *Rollback*.
+- **Para retirar la dirección del todo:** primero el CNAME y el TXT, después el dominio en Railway y al final el nombre en Firebase. Al revés queda un CNAME que apunta a un dominio libre y que Firebase todavía acepta para entrar.
 
 ## Verificación
 
