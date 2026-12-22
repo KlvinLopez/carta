@@ -25,6 +25,8 @@ type Usuario = ReturnType<typeof userEvent.setup>;
 
 const YA_SE_ENVIO = 'Cerrar: el pago ya se envió';
 const NO_SE_VALIDO = 'El pago no se validó: la cuenta cambió. Revisa el total nuevo.';
+/** Lo que queda a la vista en la mesa cuando la hoja ya no está (T-4.32, punto 9). */
+const SIN_REGISTRAR = 'El pago de Beto no quedó registrado: su cuenta cambió. Revísala y vuelve a validarlo.';
 /** Beto debe $480 y declaró $48 de propina; Ana sigue sin cerrar, para que la mesa no pase a «pagada». */
 const sembrar = (o: OpSimulado) =>
   o.abrirMesa(2, [
@@ -123,7 +125,7 @@ describe('el pago se valida sobre el total que se vio', () => {
   });
 
   // @ac AC-29.16
-  it('si la hoja se cerró mientras la petición volaba, no reaparece: la mesa dice que no se validó, y nada más', async () => {
+  it('si la hoja se cerró mientras la petición volaba, no reaparece: la mesa dice que no quedó registrado, y nada más', async () => {
     const { op, u } = await conLaHojaAbierta();
     op.cambiarPropina(2, 'Beto', 7200);
     const soltar = op.retener('validarPago');
@@ -132,8 +134,9 @@ describe('el pago se valida sobre el total que se vio', () => {
     await u.click(within(hoja()).getByRole('button', { name: YA_SE_ENVIO }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     soltar();
-    expect(await screen.findByText(NO_SE_VALIDO)).toHaveAttribute('role', 'alert');
+    expect(await screen.findByText(SIN_REGISTRAR)).toHaveAttribute('role', 'alert');
     expect(screen.queryByText(/ya se envió/)).not.toBeInTheDocument();
+    expect(screen.queryByText(NO_SE_VALIDO)).not.toBeInTheDocument(); // un solo aviso, el que se queda
     await vi.waitFor(() => expect(beto()).toHaveTextContent('cobrar $552.00'));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
@@ -475,5 +478,122 @@ describe('abrir la mesa sin red', () => {
     op.fallarSiguiente('mesa', new ErrorApi(ESTADO_SIN_RED, 'SIN_RED', 'x'));
     act(() => screen.getByRole('button', { name: /^Mesa 2,/ }).click());
     expect(await screen.findByText('Sin conexión. Inténtalo de nuevo al volver la red.')).toHaveAttribute('role', 'alert');
+  });
+});
+
+/**
+ * T-4.32, punto 9: un pago rechazado no se pierde detrás de otra hoja. Se cobra a Beto, se cierra su hoja con el pago en
+ * camino y se sigue con Ana: el aviso de Beto se queda hasta que alguien toca su cuenta.
+ */
+describe('un pago que no quedó registrado no se pierde detrás de otra hoja', () => {
+  /** Beto y Ana ya cerraron; Carla sigue pidiendo, para que la mesa no pase a «pagada». */
+  const trio = (o: OpSimulado) =>
+    o.abrirMesa(2, [
+      { alias: 'Beto', cuenta: 'cuenta_cerrada', consumo: 48000, propina: 4800 },
+      { alias: 'Ana', cuenta: 'cuenta_cerrada', consumo: 10000 },
+      { alias: 'Carla', consumo: 5000 },
+    ]);
+  const hojaDeAna = () => screen.getByRole('dialog', { name: 'Validar el pago de Ana' });
+  const abrirAna = (u: Usuario) => u.click(screen.getByRole('button', { name: 'Validar el pago de Ana' }));
+
+  /** El pago de Beto sale, su hoja se cierra a mano y la respuesta queda retenida. */
+  async function cobrarYCerrar(preparar?: (op: OpSimulado) => void) {
+    const m = await montarMesa(2, trio, { rol: 'capitan' });
+    await m.u.click(screen.getByRole('button', { name: 'Validar el pago de Beto' }));
+    await screen.findByRole('button', { name: 'Sí, cobré $528.00' });
+    preparar?.(m.op);
+    const soltar = m.op.retener('validarPago');
+    await m.u.click(screen.getByRole('button', { name: 'Sí, cobré $528.00' }));
+    await vi.waitFor(() => expect(m.op.cuantas('validarPago')).toBe(1));
+    await m.u.click(within(hoja()).getByRole('button', { name: YA_SE_ENVIO }));
+    return { ...m, soltar };
+  }
+  const cambiaLaPropina = (op: OpSimulado) => op.cambiarPropina(2, 'Beto', 7200);
+
+  // @ac AC-29.16
+  it('el rechazo llega con la hoja de Ana abierta: sigue a la vista después de confirmar la de Ana', async () => {
+    const { u, soltar } = await cobrarYCerrar(cambiaLaPropina);
+    await abrirAna(u);
+    soltar();
+    expect(await screen.findByText(SIN_REGISTRAR)).toHaveAttribute('role', 'alert');
+    await u.click(within(hojaDeAna()).getByRole('button', { name: 'Sí, cobré $100.00' }));
+    await vi.waitFor(() => expect(screen.getByLabelText('Comensal Ana')).toHaveTextContent('Pagada'));
+    expect(screen.getByText(SIN_REGISTRAR)).toHaveAttribute('role', 'alert');
+  });
+
+  // @ac AC-29.16
+  it('el rechazo llega antes de abrir la hoja de Ana: sigue a la vista con ella abierta, al cerrarla y al confirmarla', async () => {
+    const { u, soltar } = await cobrarYCerrar(cambiaLaPropina);
+    soltar();
+    expect(await screen.findByText(SIN_REGISTRAR)).toBeInTheDocument();
+    await abrirAna(u);
+    expect(screen.getByText(SIN_REGISTRAR)).toBeInTheDocument();
+    await u.click(within(hojaDeAna()).getByRole('button', { name: 'Ahora no' }));
+    expect(screen.getByText(SIN_REGISTRAR)).toBeInTheDocument();
+    await abrirAna(u);
+    await u.click(within(hojaDeAna()).getByRole('button', { name: 'Sí, cobré $100.00' }));
+    await vi.waitFor(() => expect(screen.getByLabelText('Comensal Ana')).toHaveTextContent('Pagada'));
+    expect(screen.getByText(SIN_REGISTRAR)).toBeInTheDocument();
+  });
+
+  // @ac AC-29.16
+  it.each([
+    ['volver a validarlo', 'Validar el pago de Beto'],
+    ['sus correcciones', 'Correcciones de Beto'],
+    ['reabrir su cuenta', 'Reabrir la cuenta de Beto'],
+  ])('se quita cuando alguien toca la cuenta de Beto: %s', async (_caso, boton) => {
+    const { u, soltar } = await cobrarYCerrar(cambiaLaPropina);
+    soltar();
+    expect(await screen.findByText(SIN_REGISTRAR)).toBeInTheDocument();
+    await u.click(screen.getByRole('button', { name: boton }));
+    expect(screen.queryByText(SIN_REGISTRAR)).not.toBeInTheDocument();
+  });
+
+  // @ac AC-29.16
+  it('si otro teléfono lo valida después, el aviso se quita solo', async () => {
+    const { op, soltar } = await cobrarYCerrar(cambiaLaPropina);
+    soltar();
+    expect(await screen.findByText(SIN_REGISTRAR)).toBeInTheDocument();
+    await op.servicio.validarPago(op.miembros[idMesa(2)]![0]!.id, op.mesas[1]!.sesion_id!, 55200);
+    await vi.waitFor(() => expect(screen.getByLabelText('Comensal Beto')).toHaveTextContent('Pagada'));
+    expect(screen.queryByText(SIN_REGISTRAR)).not.toBeInTheDocument();
+  });
+
+  // @ac AC-29.16
+  it('sin respuesta no dice que no se aplicó: no se sabe, y también se queda', async () => {
+    const texto = 'No sabemos si quedó registrado el pago de Beto: revisa su cuenta antes de repetirlo.';
+    const { u, soltar } = await cobrarYCerrar((op) => op.fallarSiguiente('validarPago', new ErrorApi(ESTADO_SIN_RED, 'SIN_RED', 'x')));
+    await abrirAna(u);
+    soltar();
+    expect(await screen.findByText(texto)).toHaveAttribute('role', 'alert');
+    await u.click(within(hojaDeAna()).getByRole('button', { name: 'Sí, cobré $100.00' }));
+    await vi.waitFor(() => expect(screen.getByLabelText('Comensal Ana')).toHaveTextContent('Pagada'));
+    expect(screen.getByText(texto)).toBeInTheDocument();
+    expect(screen.queryByText(/no se aplicó|no se validó|no quedó registrado/)).not.toBeInTheDocument();
+  });
+
+  // @ac AC-29.16
+  it('un servidor de otra versión (422): dice que no quedó y que hay que abrir la app otra vez', async () => {
+    const { soltar } = await cobrarYCerrar((op) => op.fallarSiguiente('validarPago', new ErrorApi(422, 'DATOS_INVALIDOS', 'x')));
+    soltar();
+    expect(await screen.findByText('El pago de Beto no quedó registrado. Cierra la app, vuelve a abrirla y valídalo otra vez.')).toHaveAttribute('role', 'alert');
+  });
+
+  // @ac AC-29.16
+  it('con otro grupo en la mesa el aviso ya no es de nadie', async () => {
+    const { op, soltar } = await cobrarYCerrar(cambiaLaPropina);
+    soltar();
+    expect(await screen.findByText(SIN_REGISTRAR)).toBeInTheDocument();
+    op.mesas[1]!.sesion_id = '00000000-0000-4000-8000-0f0000009999';
+    op.linea.avisar();
+    await vi.waitFor(() => expect(screen.queryByText(SIN_REGISTRAR)).not.toBeInTheDocument());
+  });
+
+  // @ac AC-29.16
+  it('si ya lo había validado otra persona no es un pago perdido', async () => {
+    const { soltar } = await cobrarYCerrar((op) => op.fallarSiguiente('validarPago', new ErrorApi(409, 'PAGO_YA_VALIDADO', 'Ese pago ya se validó.')));
+    soltar();
+    expect(await screen.findByText('Ese pago ya se validó.')).toBeInTheDocument();
+    expect(screen.queryByText(/quedó registrado/)).not.toBeInTheDocument();
   });
 });

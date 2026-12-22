@@ -1,21 +1,21 @@
 import type { ComandaOp, MesaOp } from './servicio';
 
 /**
- * Los estados que el personal ve en la lista (AC-28.1 y decisiones de Calvin del 7 y el 13 de diciembre):
- * «Armando» → «Comanda lista» → «En cocina» → «Atendida», más los del ciclo. Una comanda pendiente manda sobre
- * «Cuenta cerrada» y «Pagada». `abierta` es la mesa con gente y sin nada que decir todavía (nadie armando ni comandas).
+ * Las fases que el personal ve en la lista y en el detalle (AC-28.1, AC-30.10; decisiones B1 y C3 de Calvin):
+ * «Ocupada» → «Ordenando» → «Comanda lista» → «En cocina» → «Atendida» → «Pagando» → «Por limpiar». Una comanda
+ * pendiente manda sobre «Pagando» y «Por limpiar». `abierta` es la mesa con gente y sin nada que decir todavía.
  */
 export type EstadoVisual = 'libre' | 'abierta' | 'armando' | 'lista' | 'en_cocina' | 'atendida' | 'cuenta_cerrada' | 'pagada';
 
 export const ETIQUETA_ESTADO: Record<EstadoVisual, string> = {
   libre: 'Libre',
-  abierta: 'Abierta',
-  armando: 'Armando',
+  abierta: 'Ocupada',
+  armando: 'Ordenando',
   lista: 'Comanda lista',
   en_cocina: 'En cocina',
   atendida: 'Atendida',
-  cuenta_cerrada: 'Cuenta cerrada',
-  pagada: 'Pagada',
+  cuenta_cerrada: 'Pagando',
+  pagada: 'Por limpiar',
 };
 
 /** Lo mínimo de una comanda para pintar la mesa. */
@@ -40,15 +40,57 @@ function pendientesDe(mesa: MesaOp, comandas?: readonly ComandaOp[] | null): { a
   };
 }
 
-/** Una comanda abierta es «Comanda lista»; una atendida, «En cocina»; sin pendientes manda el ciclo y luego lo que arma la mesa. */
+/**
+ * Una comanda abierta es «Comanda lista»; una atendida, «En cocina»; sin pendientes manda el ciclo, luego la ronda
+ * que se arma (alguien con platillos sin confirmar o ya listo sin que haya salido) y, ya servido algo, «Atendida».
+ * Se mira la última hora servida y no la última comanda: una segunda ronda cancelada no borra la primera.
+ */
 export function estadoVisual(mesa: MesaOp, comandas?: readonly ComandaOp[] | null): EstadoVisual {
   if (mesa.estado === 'libre') return 'libre';
   const { abierta, atendida } = pendientesDe(mesa, comandas);
   if (abierta) return 'lista';
   if (atendida) return 'en_cocina';
   if (mesa.estado === 'cuenta_cerrada' || mesa.estado === 'pagada') return mesa.estado;
-  if (mesa.platillos_sin_confirmar) return 'armando';
-  return mesa.ultima_comanda?.estado === 'servida' ? 'atendida' : 'abierta';
+  if (mesa.platillos_sin_confirmar || mesa.listos > 0) return 'armando';
+  return mesa.ultima_servida_en ? 'atendida' : 'abierta';
+}
+
+export interface Fase {
+  estado: EstadoVisual;
+  /** Minutos que lleva el reloj de la fase (AC-30.11); `null` si la fase no tiene reloj o falta su hora. */
+  minutos: number | null;
+}
+
+/** La fase de la mesa y lo que lleva en ella. Sólo lee horas del servidor: no escribe ni pide nada (AC-30.8). */
+export function faseDe(mesa: MesaOp, comandas: readonly ComandaOp[] | null | undefined, ahora: number): Fase {
+  const estado = estadoVisual(mesa, comandas);
+  const desde =
+    estado === 'lista' || estado === 'en_cocina'
+      ? comandaEnCurso(mesa, comandas)?.creada_en
+      : estado === 'atendida'
+        ? mesa.ultima_servida_en
+        : estado === 'cuenta_cerrada'
+          ? mesa.cuenta_cerrada_en
+          : estado === 'pagada'
+            ? mesa.pagada_en
+            : null;
+  return { estado, minutos: minutosDesde(desde, ahora) };
+}
+
+/**
+ * Lo que se lee de una fase. `chip` es su nombre con lo que lo acompaña en el mismo renglón: el reloj, o el conteo
+ * «N de M listos» sólo mientras ordenan (AC-30.12; sin `conteo`, sólo el nombre). La sobremesa va en `aparte`,
+ * porque su reloj no se llama como la fase.
+ * Si no cabe, parte después del «·»: ni el dato se parte ni un renglón empieza con el punto (espacios de no separación).
+ */
+export function rotulosDeFase(fase: Fase, conteo?: Pick<MesaOp, 'listos' | 'comensales'>): { chip: string; aparte: string | null } {
+  const nombre = ETIQUETA_ESTADO[fase.estado];
+  const min = fase.minutos === null ? null : `${fase.minutos}\u00a0min`;
+  if (fase.estado === 'armando') {
+    return { chip: conteo ? `${nombre}\u00a0· ${conteo.listos}\u00a0de\u00a0${conteo.comensales}\u00a0listos` : nombre, aparte: null };
+  }
+  if (fase.estado === 'atendida') return { chip: nombre, aparte: min === null ? null : `Sobremesa\u00a0· ${min}` };
+  return { chip: min === null ? nombre : `${nombre}\u00a0· ${min}`, aparte: null };
 }
 
 export type Estatus = 'verde' | 'amarillo' | 'rojo';

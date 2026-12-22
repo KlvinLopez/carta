@@ -437,3 +437,17 @@
 .enPausa {
   opacity: 0.6;
 }
+/* La fase de la mesa lleva su reloj o su conteo (T-4.32): en una tarjeta angosta se parte en dos renglones, no se corta. */
+.mesa .fase {
+  white-space: normal;
+}
+/* La tarjeta que ordena es del mismo tono que la píldora neutra: se aclara para que se siga leyendo como píldora. */
+.mesa[data-estado='armando'] .fase {
+  background: var(--crema);
+}
+.faseCabecera {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--esp-2);
+}

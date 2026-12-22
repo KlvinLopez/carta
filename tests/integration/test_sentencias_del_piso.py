@@ -1,24 +1,10 @@
-"""T-4.30: la foto del piso y sus comandas con menos consultas dan **lo mismo que antes**.
+"""T-4.30: la foto del piso lee **una sentencia por tabla** para todo el restaurante.
 
-La lectura nueva (`comanda.leer_foto` por restaurante, sus comandas pendientes de la misma
-lectura y la lectura compartida entre peticiones) se compara contra el código de antes de la
-tarea, copiado tal cual en `tests/piso_de_antes.py`, no contra una copia de la nueva:
-
-- **Servicio:** la foto entera (contenido, huella, personal, permisos, aparatos, dueños y
-  `caduca_en`), las comandas pendientes con su `ETag`, los filtros por estado, la mesa y el
-  detalle de cada mesa.
-- **HTTP:** cuerpo y `ETag` de `GET /op/mesas` (también el 304), `GET /op/comandas` con y sin
-  filtro, `GET /op/mesas/{id}`, `mesas-vivo`, su detalle y las comandas del panel, con el código
-  nuevo y con el de antes puesto en su lugar. El `hola` de las líneas lleva la versión, que es la
-  misma porque la huella lo es (`version_para`, `version_del_dueno`).
-
-Sobre la semilla (`scripts/seed.py`) con comensales que entran con la llave, piden, confirman y
-llaman, y sobre un restaurante de 40 mesas con todas las fases de la mesa (escrito directo en la
-base: libre, armando con y sin platillos, lista, «No voy a pedir», enviada, atendida, servida,
-cancelada, cuenta cerrada, pagada, flotantes, retirados, llamadas, avisos de pago, dudas, llaves
-en curso, mesas marcadas, la comanda pendiente de una mesa ya cerrada y la sesión viva de una mesa
-de baja), con otro restaurante al lado: nada de uno sale en el otro. Una mutación de la lectura
-nueva hace fallar la comparación (`test_una_mutacion_de_la_lectura_nueva_se_nota`).
+Sobre un restaurante escrito directo en la base con las fases de la mesa (libre, armando, enviada,
+servida, cuenta cerrada, dudas y llave, atendida por el dueño, marcada…), la foto manda el mismo
+número de sentencias con 6 mesas ocupadas que con 40: sin esto, un N+1 vuelve sin que nadie lo
+note. T-4.32 retiró la comparación con el código de antes de T-4.30 (`tests/piso_de_antes.py`):
+cambió a propósito lo que ve el piso (las tres horas), y esta cuenta es lo que se queda.
 """
 
 from __future__ import annotations
@@ -26,157 +12,19 @@ from __future__ import annotations
 import itertools
 from collections.abc import Awaitable, Callable, Iterator, Sequence
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
-import pytest
-from httpx import AsyncClient
 from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Mesa, PersonalRestaurante, Restaurante, Usuario
-from app.services import assets
 from app.services import comanda as servicio_comanda
-from scripts import seed
 from tests import fabricas
-from tests import piso_de_antes as antes
-from tests.auth_pruebas import cabecera_de as cabecera_admin
-from tests.comanda_pruebas import agregar, comensales, confirmar, no_voy_a_pedir
-from tests.invitado_pruebas import P, con_token
-from tests.personal_pruebas import cabecera_de
-
-OP = "/api/v1/op"
-A = "/api/v1/admin"
 
 # ---------------------------------------------------------------------------
-# La comparación
-# ---------------------------------------------------------------------------
-
-
-async def _comandas_del_piso_de_antes(sesion: AsyncSession, rid: UUID) -> Any:
-    return await antes.comandas_del_piso(sesion, rid)
-
-
-async def diferencias_de_servicio(sesion: AsyncSession, rid: UUID) -> list[str]:
-    """Lo que la lectura nueva da distinto de la de antes, en el servicio."""
-    fallos: list[str] = []
-    nueva = await servicio_comanda.leer_foto(sesion, rid)
-    vieja = await antes.leer_foto(sesion, rid)
-    for campo in (
-        "restaurante_id",
-        "restaurante",
-        "contenido",
-        "huella",
-        "personas",
-        "permisos",
-        "aparatos",
-        "duenos",
-        "caduca_en",
-    ):
-        if getattr(nueva, campo) != getattr(vieja, campo):
-            fallos.append(f"foto.{campo}")
-    guardadas = servicio_comanda._comandas_de_la_foto(nueva)
-    assert guardadas is not None
-    cuerpo, etag = guardadas
-    viejo, etag_viejo = await _comandas_del_piso_de_antes(sesion, rid)
-    if cuerpo.model_dump_json() != viejo.model_dump_json():
-        fallos.append("comandas.cuerpo")
-    if etag != etag_viejo:
-        fallos.append("comandas.etag")
-    nuevo_del_piso, etag_del_piso = await servicio_comanda.comandas_del_piso(sesion, rid)
-    if (nuevo_del_piso.model_dump_json(), etag_del_piso) != (viejo.model_dump_json(), etag_viejo):
-        fallos.append("comandas_del_piso")
-    for estado in (None, "abierta", "atendida", "servida"):
-        a = await servicio_comanda.comandas_pendientes(sesion, rid, estado)
-        b = await antes.comandas_pendientes(sesion, rid, estado)
-        if a.model_dump_json() != b.model_dump_json():
-            fallos.append(f"comandas_pendientes({estado})")
-    for mesa_id in await _mesas_de(sesion, rid):
-        m_nueva, vivas_nueva, estados_nueva = await servicio_comanda._mesas(
-            sesion, rid, mesa_id=mesa_id
-        )
-        m_vieja, vivas_vieja, estados_vieja = await antes._mesas(sesion, rid, mesa_id=mesa_id)
-        if m_nueva != m_vieja or estados_nueva != estados_vieja:
-            fallos.append(f"_mesas({mesa_id})")
-        if {k: v.id for k, v in vivas_nueva.items()} != {k: v.id for k, v in vivas_vieja.items()}:
-            fallos.append(f"_mesas({mesa_id}).vivas")
-        try:
-            d_nuevo = (
-                await servicio_comanda.detalle_de_mesa(sesion, rid, mesa_id)
-            ).model_dump_json()
-        except Exception as error:  # noqa: BLE001 - el 404 de una mesa de baja, en los dos
-            d_nuevo = type(error).__name__
-        try:
-            d_viejo = (await antes.detalle_de_mesa(sesion, rid, mesa_id)).model_dump_json()
-        except Exception as error:  # noqa: BLE001
-            d_viejo = type(error).__name__
-        if d_nuevo != d_viejo:
-            fallos.append(f"detalle({mesa_id})")
-    return fallos
-
-
-async def _mesas_de(sesion: AsyncSession, rid: UUID) -> list[UUID]:
-    """Todas las mesas del restaurante, también las de baja (su detalle da 404 en los dos)."""
-    filas = await sesion.execute(
-        text("SELECT id FROM mesa WHERE restaurante_id = :r ORDER BY numero, id"), {"r": rid}
-    )
-    return [fila.id for fila in filas]
-
-
-@dataclass
-class Visitas:
-    """Las cabeceras con las que se lee un restaurante por HTTP."""
-
-    rid: UUID
-    personal: dict[str, str]
-    dueno: dict[str, str]
-    mesas: list[UUID] = field(default_factory=list)
-
-
-async def lecturas_http(cliente: AsyncClient, visitas: Visitas) -> dict[str, Any]:
-    """Cuerpo y `ETag` de cada lectura del piso, como las ven el personal y el dueño."""
-    vistas: dict[str, Any] = {}
-
-    async def leer(clave: str, url: str, cabeceras: dict[str, str]) -> None:
-        r = await cliente.get(url, headers=cabeceras)
-        vistas[clave] = (r.status_code, r.text, r.headers.get("etag"))
-        if r.headers.get("etag"):
-            r304 = await cliente.get(url, headers={**cabeceras, "If-None-Match": r.headers["etag"]})
-            vistas[f"{clave} 304"] = (r304.status_code, r304.headers.get("etag"))
-
-    await leer("op mesas", f"{OP}/mesas", visitas.personal)
-    await leer("op comandas", f"{OP}/comandas", visitas.personal)
-    for estado in ("abierta", "atendida", "servida"):
-        await leer(f"op comandas {estado}", f"{OP}/comandas?estado={estado}", visitas.personal)
-    base = f"{A}/restaurantes/{visitas.rid}"
-    await leer("admin mesas-vivo", f"{base}/mesas-vivo", visitas.dueno)
-    await leer("admin comandas", f"{base}/comandas", visitas.dueno)
-    for mesa_id in visitas.mesas:
-        await leer(f"op detalle {mesa_id}", f"{OP}/mesas/{mesa_id}", visitas.personal)
-        await leer(f"admin detalle {mesa_id}", f"{base}/mesas-vivo/{mesa_id}", visitas.dueno)
-    return vistas
-
-
-async def diferencias_http(
-    cliente: AsyncClient, visitas: Visitas, monkeypatch: pytest.MonkeyPatch
-) -> list[str]:
-    """Lo que las rutas responden distinto con el código nuevo y con el de antes en su lugar."""
-    nuevas = await lecturas_http(cliente, visitas)
-    with monkeypatch.context() as m:
-        m.setattr(servicio_comanda, "leer_foto", antes.leer_foto)
-        m.setattr(servicio_comanda, "comandas_del_piso", antes.comandas_del_piso)
-        m.setattr(servicio_comanda, "comandas_pendientes", antes.comandas_pendientes)
-        m.setattr(servicio_comanda, "detalle_de_mesa", antes.detalle_de_mesa)
-        viejas = await lecturas_http(cliente, visitas)
-    assert nuevas.keys() == viejas.keys()
-    for clave, (estado, *_resto) in nuevas.items():
-        assert estado in (200, 304), (clave, nuevas[clave])
-    return [clave for clave in nuevas if nuevas[clave] != viejas[clave]]
-
-
-# ---------------------------------------------------------------------------
-# Un restaurante de 40 mesas con todas las fases, escrito directo en la base
+# Un restaurante con las fases de la mesa, escrito directo en la base
 # ---------------------------------------------------------------------------
 
 _contador = itertools.count(1)
@@ -634,17 +482,6 @@ FASES: tuple[Fase, ...] = (
     _atendida_por_dueno,
 )
 
-# El restaurante de al lado: sin ninguna mesa marcada, así que el nombre del dueño que atendió
-# una comanda pendiente sólo llega por esa comanda (ronda 1, punto 4e).
-FASES_SIN_MARCAS: tuple[Fase, ...] = (
-    _libre,
-    _armando,
-    _atendida_por_dueno,
-    _enviada,
-    _reutilizada,
-    _servida_y_otra,
-)
-
 
 async def armar_piso(
     sesion: AsyncSession,
@@ -680,154 +517,6 @@ async def armar_piso(
         await _hacer(sesion, "UPDATE mesa SET activa = false WHERE id = :m", m=de_baja.id)
     await sesion.commit()
     return piso
-
-
-async def visitas_de(sesion: AsyncSession, rid: UUID) -> Visitas:
-    restaurante = await sesion.get(Restaurante, rid)
-    assert restaurante is not None
-    persona = await sesion.scalar(
-        text(
-            "SELECT id FROM personal_restaurante WHERE restaurante_id = :r AND activo "
-            "ORDER BY nombre LIMIT 1"
-        ),
-        {"r": rid},
-    )
-    fila = await sesion.get(PersonalRestaurante, persona)
-    assert fila is not None
-    operador = await fabricas.crear_operador(sesion, restaurante)
-    usuario = await sesion.get(Usuario, operador.usuario_id)
-    assert usuario is not None
-    return Visitas(
-        rid=rid,
-        personal=await cabecera_de(sesion, fila),
-        dueno=cabecera_admin(usuario.firebase_uid),
-        # Las de baja dan 404 en los dos (lo compara `diferencias_de_servicio`); por HTTP su
-        # cuerpo lleva un `request_id` distinto en cada petición.
-        mesas=[
-            fila.id
-            for fila in await sesion.execute(
-                text("SELECT id FROM mesa WHERE restaurante_id = :r AND activa ORDER BY numero"),
-                {"r": rid},
-            )
-        ],
-    )
-
-
-# ---------------------------------------------------------------------------
-# Las pruebas
-# ---------------------------------------------------------------------------
-
-
-async def test_cuarenta_mesas_en_todas_las_fases_dan_lo_mismo_que_antes(
-    cliente: AsyncClient, sesion: AsyncSession, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    piso = await armar_piso(sesion)
-    otro = await armar_piso(sesion, mesas=6, nombre="Fonda de al lado", fases=FASES_SIN_MARCAS)
-    # El de al lado sin fila de ajustes: los valores por omisión de la foto.
-    await _hacer(
-        sesion, "DELETE FROM ajuste_restaurante WHERE restaurante_id = :r", r=otro.restaurante.id
-    )
-    await sesion.commit()
-    for rid in (piso.restaurante.id, otro.restaurante.id):
-        assert await diferencias_de_servicio(sesion, rid) == [], rid
-    visitas = await visitas_de(sesion, piso.restaurante.id)
-    assert await diferencias_http(cliente, visitas, monkeypatch) == []
-    # Nada de un restaurante sale en el otro (la foto, sus comandas y sus llamadas).
-    foto = await servicio_comanda.leer_foto(sesion, otro.restaurante.id)
-    propias = {str(m.id) for m in otro.mesas}
-    assert {m["id"] for m in foto.contenido["mesas"]} <= propias
-    cuerpo, _ = await servicio_comanda.comandas_del_piso(sesion, otro.restaurante.id)
-    assert {c.mesa_id for c in cuerpo.comandas} | {ll.mesa_id for ll in cuerpo.llamadas} <= {
-        UUID(x) for x in propias
-    } | {m.id for m in await _mesas_de_baja(sesion, otro.restaurante.id)}
-
-
-async def _mesas_de_baja(sesion: AsyncSession, rid: UUID) -> list[Any]:
-    return list(
-        (
-            await sesion.execute(
-                text("SELECT id FROM mesa WHERE restaurante_id = :r AND NOT activa"), {"r": rid}
-            )
-        ).all()
-    )
-
-
-async def test_la_semilla_con_comensales_da_lo_mismo_que_antes(
-    cliente: AsyncClient,
-    sesion: AsyncSession,
-    almacen: assets.AlmacenLocal,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    resumen = await seed.sembrar(sesion, almacen)
-    rid = resumen.restaurante_id
-    assert await diferencias_de_servicio(sesion, rid) == []  # recién sembrada: todo libre
-    mesas = (
-        await sesion.scalars(
-            text("SELECT codigo_publico FROM mesa WHERE restaurante_id = :r ORDER BY numero"),
-            {"r": rid},
-        )
-    ).all()
-    platillo = await sesion.scalar(
-        text(
-            "SELECT id FROM platillo WHERE restaurante_id = :r AND disponible AND activo "
-            "ORDER BY nombre LIMIT 1"
-        ),
-        {"r": rid},
-    )
-    uno, dos = await comensales(cliente, mesas[0], 2)
-    assert (await agregar(cliente, uno, platillo, 2, notas="sin chile")).status_code == 201
-    assert (await confirmar(cliente, uno)).status_code == 200
-    assert (await no_voy_a_pedir(cliente, dos)).status_code == 200  # sale la ronda 1
-    (tres,) = await comensales(cliente, mesas[1], 1)
-    assert (await agregar(cliente, tres, platillo)).status_code == 201  # armando
-    llamada = await cliente.post(f"{P}/llamar-mesero", headers=con_token(tres))
-    assert llamada.status_code in (200, 201), llamada.text
-    await sesion.commit()
-    assert await diferencias_de_servicio(sesion, rid) == []
-    visitas = await visitas_de(sesion, rid)
-    assert await diferencias_http(cliente, visitas, monkeypatch) == []
-
-
-async def test_una_mutacion_de_la_lectura_nueva_se_nota(
-    sesion: AsyncSession, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """La comparación no es ciega: si la lectura nueva deja de contar los avisos de pago de un
-    retirado, o lee «armando» donde antes había una orden vacía, la foto ya no es la de antes; y
-    si las comandas dejan de llevar el nombre de quien atendió, su cuerpo y su `ETag` tampoco."""
-    piso = await armar_piso(sesion, mesas=len(FASES))
-    rid = piso.restaurante.id
-    assert await diferencias_de_servicio(sesion, rid) == []
-    original = servicio_comanda._lo_que_cambia_el_piso
-
-    def sin_pagos(lectura: Any, pendientes: Any, items: Any) -> dict[str, Any]:
-        return {**original(lectura, pendientes, items), "pagos": []}
-
-    with monkeypatch.context() as m:
-        m.setattr(servicio_comanda, "_lo_que_cambia_el_piso", sin_pagos)
-        assert "foto.huella" in await diferencias_de_servicio(sesion, rid)
-    estados = servicio_comanda._estados_de_orden
-
-    def sin_vacias(filas: Any, sesiones: Any) -> dict[UUID, str]:
-        return {
-            k: ("armando" if v == "armando_vacia" else v)
-            for k, v in estados(filas, sesiones).items()
-        }
-
-    with monkeypatch.context() as m:
-        m.setattr(servicio_comanda, "_estados_de_orden", sin_vacias)
-        diferencias = await diferencias_de_servicio(sesion, rid)
-    armar = servicio_comanda._armar_comandas
-
-    def sin_autor(*args: Any, **kwargs: Any) -> Any:
-        return [{**c, "atendida_por": None} for c in armar(*args, **kwargs)]
-
-    with monkeypatch.context() as m:
-        m.setattr(servicio_comanda, "_armar_comandas", sin_autor)
-        sin_autores = await diferencias_de_servicio(sesion, rid)
-    assert "comandas.cuerpo" in sin_autores and "comandas.etag" in sin_autores
-    # La orden vacía sólo cambia la versión (clave `o`) y el estado de la orden en la mesa.
-    assert "foto.huella" in diferencias
-    assert any(d.startswith("_mesas(") for d in diferencias)
 
 
 # ---------------------------------------------------------------------------

@@ -177,6 +177,24 @@ class MesaOp(Esquema):
     ultima_accion_en: datetime | None = Field(
         default=None, description="Para el estatus verde, amarillo y rojo del teléfono."
     )
+    ultima_servida_en: datetime | None = Field(
+        default=None,
+        description=(
+            "Cuándo se sirvió la última comanda de la sesión viva, aunque después haya otra "
+            "cancelada: «Atendida» y el reloj «Sobremesa» (AC-30.11)."
+        ),
+        json_schema_extra=_sin_default,
+    )
+    cuenta_cerrada_en: datetime | None = Field(
+        default=None,
+        description="Desde cuándo están cerradas todas las cuentas: el reloj «Pagando» (AC-30.11).",
+        json_schema_extra=_sin_default,
+    )
+    pagada_en: datetime | None = Field(
+        default=None,
+        description="Desde cuándo se validó el último pago: el reloj «Por limpiar» (AC-30.11).",
+        json_schema_extra=_sin_default,
+    )
     comensales: int = Field(ge=0, default=0)
     listos: int = Field(ge=0, default=0)
     entrada_cerrada: bool = False

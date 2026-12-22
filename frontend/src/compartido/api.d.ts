@@ -3496,6 +3496,21 @@ export interface components {
              */
             ultima_accion_en?: string | null;
             /**
+             * Ultima Servida En
+             * @description Cuándo se sirvió la última comanda de la sesión viva, aunque después haya otra cancelada: «Atendida» y el reloj «Sobremesa» (AC-30.11).
+             */
+            ultima_servida_en?: string | null;
+            /**
+             * Cuenta Cerrada En
+             * @description Desde cuándo están cerradas todas las cuentas: el reloj «Pagando» (AC-30.11).
+             */
+            cuenta_cerrada_en?: string | null;
+            /**
+             * Pagada En
+             * @description Desde cuándo se validó el último pago: el reloj «Por limpiar» (AC-30.11).
+             */
+            pagada_en?: string | null;
+            /**
              * Comensales
              * @default 0
              */
