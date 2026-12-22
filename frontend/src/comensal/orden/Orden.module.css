@@ -213,6 +213,7 @@
 .anillo {
   position: relative;
   display: inline-block;
+  flex: none;
   width: 10px;
   height: 10px;
   margin-right: var(--esp-2);
@@ -236,6 +237,19 @@
     opacity: 0;
     transform: scale(2.8);
   }
+}
+/* La espera no cabe en una línea a 320 px (el botón es `nowrap`): aquí sí parte, con el doble de especificidad. */
+.llamada.llamada {
+  white-space: normal;
+  text-align: center;
+}
+.soloLectores {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .rondaIlustracion {
   display: inline-flex;

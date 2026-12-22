@@ -1,9 +1,10 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CODIGO_SEMILLA, errorSimulado } from '../../mocks/servicioEntradaSimulado';
 import { PLATILLO_A, PLATILLO_B } from '../../mocks/servicioOrdenSimulado';
 import { ENFRIAMIENTO_TRAS_CAMBIO_MS } from '../../compartido/componentes';
+import { crearServicioOrden } from './servicioOrden';
 import { abrirMiOrden, avanzar, montarMesa } from './utilesPrueba';
 
 const RUTA_A = `/m/${CODIGO_SEMILLA}/platillo/${PLATILLO_A}`;
@@ -11,6 +12,7 @@ const RUTA_B = `/m/${CODIGO_SEMILLA}/platillo/${PLATILLO_B}`;
 
 beforeEach(() => {
   window.localStorage.clear();
+  window.sessionStorage.clear(); // la cuenta de la llamada dura 3 minutos y se guarda aquí
   vi.useFakeTimers({ shouldAdvanceTime: true });
 });
 afterEach(() => vi.useRealTimers());
@@ -280,28 +282,91 @@ describe('rondas y estado de la mesa', () => {
   });
 });
 
+/** La cifra que se ve en el botón (lo que oye el lector va aparte, por minutos). */
+const cuentaVisible = () => screen.getByRole('button', { name: /^Mesero avisado/ }).querySelector('[aria-hidden="true"]:not(:empty)')!.textContent;
+
+async function llamarUnaVez() {
+  const mesa = await montarMesa(`/m/${CODIGO_SEMILLA}/menu`);
+  await abrirMiOrden(mesa.u);
+  await mesa.u.click(screen.getByRole('button', { name: 'Llamar al mesero' }));
+  await screen.findByRole('button', { name: /Mesero avisado/ });
+  return mesa;
+}
+
 describe('llamar al mesero', () => {
   // @ac AC-12.3
-  it('avisa al mesero con Idempotency-Key y bloquea el botón con la cuenta atrás visible un minuto', async () => {
-    const { u, orden } = await montarMesa(`/m/${CODIGO_SEMILLA}/menu`);
-    await abrirMiOrden(u);
-    await u.click(screen.getByRole('button', { name: 'Llamar al mesero' }));
-    const boton = await screen.findByRole('button', { name: /Mesero avisado · otra llamada en 60 s/ });
+  it('avisa al mesero con Idempotency-Key y bloquea el botón con la cuenta atrás visible tres minutos', async () => {
+    const { orden } = await llamarUnaVez();
+    const boton = screen.getByRole('button', { name: /Mesero avisado/ });
     expect(boton).toBeDisabled();
     expect(orden.llamadas.filter((l) => l.metodo === 'llamarMesero')).toHaveLength(1);
-    await avanzar(30_000);
-    expect(screen.getByRole('button', { name: /otra llamada en (29|30) s/ })).toBeDisabled();
-    await avanzar(31_000);
+    expect(cuentaVisible()).toBe('Mesero avisado · otra llamada en 3:00');
+    await avanzar(25_000);
+    expect(cuentaVisible()).toMatch(/otra llamada en 2:3[45]$/);
+    await avanzar(40_000); // a los 65 s el teléfono de antes ya ofrecía el botón: éste no
+    expect(screen.getByRole('button', { name: /Mesero avisado/ })).toBeDisabled();
+    await avanzar(110_000);
+    expect(screen.getByRole('button', { name: /Mesero avisado/ })).toBeDisabled();
+    await avanzar(6_000);
     expect(await screen.findByRole('button', { name: 'Llamar al mesero' })).toBeEnabled();
   });
 
   // @ac AC-12.3
-  it('si el servidor dice que ya se llamó hace poco (429), respeta su espera', async () => {
+  it('el lector de pantalla oye los minutos, no la cifra que cambia cada segundo', async () => {
+    await llamarUnaVez();
+    const nombre = () => screen.getByRole('button', { name: /Mesero avisado/ }).textContent!.replace(/Mesero avisado · otra llamada en \d+:\d\d/, '');
+    const boton = screen.getByRole('button', { name: 'Mesero avisado. Otra llamada en 3 minutos.' });
+    await avanzar(10_000);
+    expect(screen.getByRole('button', { name: 'Mesero avisado. Otra llamada en 3 minutos.' })).toBe(boton);
+    expect(nombre()).toBe('Mesero avisado. Otra llamada en 3 minutos.');
+    await avanzar(55_000);
+    expect(screen.getByRole('button', { name: 'Mesero avisado. Otra llamada en 2 minutos.' })).toBe(boton);
+    // Ni la cifra ni el botón están en una región viva: nada se anuncia solo.
+    expect(boton.closest('[aria-live], [role="status"], [role="alert"]')).toBeNull();
+  });
+
+  // @ac AC-12.3
+  it('con la pestaña oculta los temporizadores no corren: al volver sale la cifra que toca', async () => {
+    await llamarUnaVez();
+    vi.setSystemTime(Date.now() + 100_000); // pasa el tiempo sin que corra ningún temporizador
+    act(() => void document.dispatchEvent(new Event('visibilitychange')));
+    expect(cuentaVisible()).toMatch(/otra llamada en 1:(19|20)$/);
+    vi.setSystemTime(Date.now() + 200_000);
+    act(() => void window.dispatchEvent(new Event('pageshow')));
+    // Sin esperar ningún tic: `pageshow` solo (una página que vuelve de la caché de atrás) ya pone el botón.
+    expect(screen.getByRole('button', { name: 'Llamar al mesero' })).toBeEnabled();
+    // Vencida la cuenta, se olvida: ni temporizador ni marca guardada.
+    expect(Object.keys(window.sessionStorage).filter((k) => k.startsWith('carta:llamada:'))).toEqual([]);
+  });
+
+  // Lo mismo que le pasa a una pestaña con el JS de antes (vuelve a ofrecer el botón a los 60 s): lo que manda es el
+  // `Retry-After` del servidor, leído por el cliente HTTP real, y no la cuenta del teléfono.
+  // @ac AC-12.3
+  it('si el servidor dice que ya se llamó hace poco (429), pinta lo que falta según Retry-After', async () => {
+    const respuesta = new Response(JSON.stringify({ error: { codigo: 'LLAMADA_RECIENTE', mensaje: 'Ya avisamos al mesero.', detalles: { espera_s: 120 } } }), {
+      status: 429,
+      headers: { 'Content-Type': 'application/json', 'Retry-After': '120' },
+    });
+    const real = crearServicioOrden(() => Promise.resolve(respuesta));
+    const { u } = await montarMesa(`/m/${CODIGO_SEMILLA}/menu`, {
+      preparar: ({ orden }) => {
+        orden.servicio.llamarMesero = real.llamarMesero;
+      },
+    });
+    await abrirMiOrden(u);
+    await u.click(screen.getByRole('button', { name: 'Llamar al mesero' }));
+    expect(await screen.findByRole('button', { name: 'Mesero avisado. Otra llamada en 2 minutos.' })).toBeDisabled();
+    expect(cuentaVisible()).toBe('Mesero avisado · otra llamada en 2:00');
+  });
+
+  // @ac AC-12.3
+  it('un 429 que no es el de la llamada (un borde, sin envoltura) no dice que el mesero esté avisado', async () => {
     const { u, orden } = await montarMesa(`/m/${CODIGO_SEMILLA}/menu`);
     await abrirMiOrden(u);
-    orden.fallarUnaVez('llamarMesero', errorSimulado(429, 'LLAMADA_RECIENTE', 'Ya llamaste hace poco.', 20));
+    orden.fallarUnaVez('llamarMesero', errorSimulado(429, 'ERROR_INTERNO', 'Demasiadas peticiones.', 10));
     await u.click(screen.getByRole('button', { name: 'Llamar al mesero' }));
-    expect(await screen.findByRole('button', { name: /otra llamada en 20 s/ })).toBeDisabled();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Vamos un poco rápido');
+    expect(screen.getByRole('button', { name: 'Llamar al mesero' })).toBeEnabled();
   });
 });
 

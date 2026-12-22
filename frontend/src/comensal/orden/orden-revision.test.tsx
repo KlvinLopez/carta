@@ -226,7 +226,7 @@ describe('avisos y estados', () => {
     vista.unmount();
     const otra = await montarMesa(RUTA_MENU, { sims: { entrada, orden } });
     await abrirMiOrden(otra.u);
-    expect(await screen.findByRole('button', { name: /otra llamada en/ })).toBeDisabled();
+    expect(await screen.findByRole('button', { name: /Otra llamada en 3 minutos/ })).toBeDisabled();
   });
 });
 

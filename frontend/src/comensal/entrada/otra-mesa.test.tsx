@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ErrorApi } from '../../compartido/http';
 import { errorSimulado } from '../../mocks/servicioEntradaSimulado';
-import { montarMesa } from '../orden/utilesPrueba';
+import { avanzar, montarMesa } from '../orden/utilesPrueba';
 import type { DetallesRechazo } from './errores';
 import { PantallaOtraMesa } from './PantallaOtraMesa';
 
@@ -123,11 +123,46 @@ describe('ya estás en otra mesa (AC-34.1, T-4.16)', () => {
   });
 
   // @ac AC-34.1
-  it('el enfriamiento de la llamada (429 LLAMADA_RECIENTE) se dice sin tratarlo como fallo', async () => {
+  // @ac AC-12.3
+  it('el enfriamiento de la llamada (429 LLAMADA_RECIENTE) se dice sin tratarlo como fallo, con la cuenta atrás en minutos y segundos', async () => {
     const { u, orden } = await desdeOtraMesa(otraMesa({ puede_cambiarse: false }));
-    orden.fallarUnaVez('llamarMesero', errorSimulado(429, 'LLAMADA_RECIENTE', 'Ya llamaste.', 42));
+    orden.fallarUnaVez('llamarMesero', errorSimulado(429, 'LLAMADA_RECIENTE', 'Ya llamaste.', 155));
     await u.click(screen.getByRole('button', { name: 'Llamar a mi mesero' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent(/Ya avisamos a tu mesero hace un momento; podrás volver a llamar en 42 s/);
+    const aviso = await screen.findByRole('alert');
+    expect(aviso).toHaveTextContent('Ya avisamos a tu mesero hace un momento; podrás volver a llamar en 2:35');
+    const cifra = () => aviso.querySelector('[aria-hidden="true"]')!.textContent;
+    const paraElLector = () => aviso.textContent!.replace(cifra()!, '');
+    const anunciado = 'Ya avisamos a tu mesero hace un momento; podrás volver a llamar en 3 minutos.';
+    expect(paraElLector()).toBe(anunciado);
+    await avanzar(36_000);
+    expect(cifra()).toMatch(/^1:5[89]$/);
+    expect(paraElLector()).toBe(anunciado); // lo que se anuncia no cambia cada segundo
+    // Con la pestaña oculta no corre ningún temporizador: al volver sale la cifra que toca.
+    vi.setSystemTime(Date.now() + 60_000);
+    act(() => void document.dispatchEvent(new Event('visibilitychange')));
+    expect(cifra()).toMatch(/^0:5[89]$/);
+    await avanzar(60_000);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByText(/va para allá/)).toBeNull(); // el aviso vencido no se convierte en uno nuevo
+    expect(screen.getByRole('button', { name: 'Volver a llamar' })).toBeEnabled();
+  });
+
+  // @ac AC-12.3
+  it('si el 429 de la llamada no dice cuánto falta, se avisa sin cifra', async () => {
+    const { u, orden } = await desdeOtraMesa(otraMesa({ puede_cambiarse: false }));
+    orden.fallarUnaVez('llamarMesero', new ErrorApi(429, 'LLAMADA_RECIENTE', 'Ya llamaste.'));
+    await u.click(screen.getByRole('button', { name: 'Llamar a mi mesero' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('Ya avisamos a tu mesero hace un momento.');
+  });
+
+  // @ac AC-12.3
+  it('el límite general (DEMASIADAS_PETICIONES) es otro mensaje, sin cuenta atrás', async () => {
+    const { u, orden } = await desdeOtraMesa(otraMesa({ puede_cambiarse: false }));
+    orden.fallarUnaVez('llamarMesero', errorSimulado(429, 'DEMASIADAS_PETICIONES', 'Vamos rápido.', 30));
+    await u.click(screen.getByRole('button', { name: 'Llamar a mi mesero' }));
+    const aviso = await screen.findByRole('alert');
+    expect(aviso).toHaveTextContent('No pudimos avisar');
+    expect(aviso.textContent).not.toMatch(/Ya avisamos|\d:\d\d/);
   });
 
   // @ac AC-34.1
