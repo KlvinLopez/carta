@@ -119,7 +119,7 @@ Lo hace Calvin con [`deploy/README.md` §8.14](../../../deploy/README.md), el mi
 | Puerta cerrada | 8.6, 8 | | | |
 | Aplicación apagada | 8.7, 1 | | | |
 | Variables cambiadas en `api` y `respaldo` | 8.7, 2–4 | | | |
-| `/ready` dice `"db":"ok"` | 8.7, 4 | | | |
+| `/ready` dice `"db":"ok"` | 8.7, 5 | | | |
 | Comprobado: lo de la víspera está y lo de hoy no | 8.14, 7 | | | |
 | Staging de vuelta en su base de siempre | 8.14, 8 | | | |
 
@@ -130,7 +130,9 @@ Lo que la documentación de Railway no dice y hay que mirar (los **[ensayo]** de
 | Pregunta | Respuesta |
 |---|---|
 | Con `api` en **Remove**, ¿la dirección da 502 o 404? ¿Lo que ven un comensal que escanea, un mesero que ya estaba dentro y el dueño en su panel es lo que dice 8.9? | |
-| Tras **Deploy**, ¿`api` (en **Remove**) encendió sola? ¿Cuánto tardó? | |
+| Tras **Deploy** con la tecla Alt, ¿`api` (en **Remove**) se quedó apagada? ¿Los cambios salieron de la franja? | |
+| Después del **Redeploy** de `api` y el de `respaldo`, ¿cada uno tomó el `DATABASE_URL` nuevo? ¿Cuánto tardó `api`? ¿`respaldo` corrió un respaldo en ese momento? | |
+| Con `api` en **Remove**, ¿su último despliegue todavía deja pulsar **Redeploy**? | |
 | ¿La imagen de la base nueva termina en `:18`? ¿Se ve antes de desplegar? | |
 | ¿Con qué botón se quita **Public Access**? ¿La dirección dejó de contestar? | |
 | Al pulsar el ojo de `DATABASE_URL`, ¿salen los `${{…}}` ya cambiados? | |

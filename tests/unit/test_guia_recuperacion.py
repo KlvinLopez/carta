@@ -149,12 +149,13 @@ def test_lo_que_se_escribe_o_se_pulsa_en_la_operacion_existe() -> None:
     for literal, en_el_workflow in {
         "**Despliegue a producción**": "name: Despliegue a producción\n",
         "en `etiqueta`": "\n      etiqueta:\n",
-        "«Prueba de humo»": "name: Prueba de humo ",
+        "«Railway (produccion)…»": "\n    name: Railway (produccion)",
         "marca `produccion`": "name: produccion\n",
     }.items():
         assert literal in SECCIONES["8.7"], literal
         assert en_el_workflow in publicar, literal
 
+    assert "«Railway (produccion)…» quedó en verde" in SECCIONES["8.3"]
     assert "lugar del que hay en `RAILWAY_TOKEN`" in SECCIONES["8.1"]
     assert "secrets.RAILWAY_TOKEN" in publicar
 
