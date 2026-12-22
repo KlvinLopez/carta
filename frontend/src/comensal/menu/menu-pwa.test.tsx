@@ -195,6 +195,100 @@ describe('AC-04.4: el menú se vuelve a pedir mientras se ve', () => {
   });
 });
 
+// T-4.36: la copia del menú sólo se guarda si el worker ya controlaba la página al pedirlo (ADR-016).
+describe('primera visita: la copia se guarda en cuanto el worker controla la página (AC-42.1)', () => {
+  /** El `navigator.serviceWorker` de una página: sin control hasta que `toma()`. */
+  function trabajador({ controlada = false } = {}) {
+    const escuchas = new Set<() => void>();
+    let controller: object | null = controlada ? {} : null;
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      value: {
+        get controller() {
+          return controller;
+        },
+        addEventListener: (_: string, f: () => void) => escuchas.add(f),
+        removeEventListener: (_: string, f: () => void) => escuchas.delete(f),
+      },
+    });
+    return {
+      toma: () =>
+        act(async () => {
+          controller = {};
+          escuchas.forEach((f) => f());
+        }),
+    };
+  }
+  /** Un menú que no llega hasta que se suelta. */
+  function menuLento() {
+    const menu = crearServicioMenuSimulado();
+    const pedir = menu.servicio.menu.bind(menu.servicio);
+    let soltar = () => {};
+    const puerta = new Promise<void>((r) => (soltar = r));
+    menu.servicio.menu = async (...a: Parameters<typeof pedir>) => {
+      const respuesta = pedir(...a);
+      await puerta;
+      return respuesta;
+    };
+    return { menu, llega: () => act(async () => soltar()) };
+  }
+  afterEach(() => void Reflect.deleteProperty(navigator, 'serviceWorker'));
+
+  // @ac AC-42.1
+  it('el worker toma la página antes de que llegue el menú: al llegar se pide una vez más, sin esperar 25 s', async () => {
+    const w = trabajador();
+    const { menu, llega } = menuLento();
+    montar(RUTA_MENU, { menu });
+    await asentar();
+    expect(menu.llamadas).toHaveLength(1);
+    await w.toma();
+    expect(menu.llamadas).toHaveLength(1); // nada que repetir mientras la primera sigue en vuelo
+    await llega();
+    await asentar();
+    titulo();
+    expect(menu.llamadas).toHaveLength(2);
+    await avanzar(24_999);
+    expect(menu.llamadas).toHaveLength(2);
+  });
+
+  // @ac AC-42.1
+  it('lo toma después: se pide una vez más, y otro aviso ya no repite', async () => {
+    const w = trabajador();
+    const { menu } = montar(RUTA_MENU);
+    await asentar();
+    expect(menu.llamadas).toHaveLength(1);
+    await w.toma();
+    await asentar();
+    expect(menu.llamadas).toHaveLength(2);
+    await w.toma();
+    expect(menu.llamadas).toHaveLength(2);
+  });
+
+  // @ac AC-42.1
+  it('con la página ya controlada al pedir el menú no se pide dos veces, ni cuando entra un worker nuevo', async () => {
+    const w = trabajador({ controlada: true });
+    const { menu } = montar(RUTA_MENU);
+    await asentar();
+    await w.toma();
+    await asentar();
+    expect(menu.llamadas).toHaveLength(1);
+  });
+
+  // @ac AC-42.1
+  it('si ya se releyó con la página controlada, un aviso tardío no pide otra vez', async () => {
+    const w = trabajador();
+    const { menu } = montar(RUTA_MENU);
+    await asentar();
+    // El control llega sin que el aviso se haya entregado todavía; el turno de los 25 s ya guarda la copia.
+    const s = navigator.serviceWorker as unknown as object;
+    Object.defineProperty(s, 'controller', { configurable: true, value: {} });
+    await avanzar(25_000);
+    expect(menu.llamadas).toHaveLength(2);
+    await w.toma();
+    expect(menu.llamadas).toHaveLength(2);
+  });
+});
+
 describe('el reloj del menú (AC-04.4)', () => {
   // @ac AC-04.4
   it('tras ocultar la pestaña 3 min y volver, el menú sigue pidiéndose en cada turno', async () => {

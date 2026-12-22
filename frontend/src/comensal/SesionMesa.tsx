@@ -24,7 +24,7 @@ import { useCuenta } from './cuenta/useCuenta';
 import type { AlmacenFiltros } from './menu/filtros';
 import { MenuVista, type PropsMenuVista } from './menu/Menu';
 import { servicioMenuReal, type ServicioMenu } from './menu/servicioMenu';
-import { useControladorMenu, type ControladorMenu } from './menu/useControladorMenu';
+import { INTERVALO_COPIA_MS, useControladorMenu, type ControladorMenu } from './menu/useControladorMenu';
 import { almacenOrdenLocal, type AlmacenOrden } from './orden/almacenOrden';
 import { BarraOrden } from './orden/BarraOrden';
 import { HojaOrden } from './orden/HojaOrden';
@@ -34,6 +34,9 @@ import { useOrden } from './orden/useOrden';
 import estilosCapa from './platillo/Platillo.module.css';
 import { CapaPlatillo, EsqueletoPlatillo, PlatilloNoExiste, PlatilloVista } from './platillo/Platillo';
 import { servicioPlatilloReal, type ServicioPlatillo } from './platillo/servicioPlatillo';
+
+/** Con la copia a la vista no hay mesa ni orden donde guardar: se dice en vez de perder el platillo en silencio. */
+const AVISO_AGREGAR_SIN_RED = 'Sin conexión. Podrás agregarlo cuando vuelva la red.';
 
 export interface PropsSesionMesa {
   /** El código del QR de la mesa; `null` en `/m/mesa`, que vuelve a su mesa con el pase y no necesita ninguno (A5). */
@@ -103,21 +106,34 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
   const { pathname: ruta } = useLocation();
   // `menu_view` sólo con la pantalla del menú a la vista: ni la bienvenida ni el detalle de un platillo cuentan.
   const menuALaVista = ruta.replace(/\/+$/, '') === `${base}/menu`;
-  // Sin red la entrada falla (no hay cookie ni `slug` que esperar). Si el espejo recuerda que este mismo código
-  // fue de ese restaurante, el menú se pide igual: el service worker lo sirve de su copia y lo dice en pantalla.
+  // Sin red la entrada falla (no hay cookie ni `slug` que esperar). Si el teléfono recuerda que este mismo código
+  // fue de ese restaurante (se unió: el espejo; sólo escaneó: lo armado), el menú se pide igual: el service worker
+  // lo sirve de su copia y lo dice en pantalla. De la mesa sólo se compara su huella.
   const sinConexionEntrada = vista.fase === 'error' && vista.clase === 'sin_conexion';
   const slugGuardado = useMemo(() => {
     if (!sinConexionEntrada || codigo === null) return null;
+    const marca = marcaDeMesa(codigo);
     const huella = espejo.leer();
-    return huella?.slug && huella.mesa === marcaDeMesa(codigo) ? huella.slug : null;
-  }, [sinConexionEntrada, espejo, codigo]);
+    return huella?.slug && huella.mesa === marca ? huella.slug : almacenArmado.slugVisto(marca);
+  }, [sinConexionEntrada, espejo, almacenArmado, codigo]);
   // Al volver la red `entrar` se reintenta y la vista pasa un instante por «cargando»: el menú de la copia sigue a
-  // la vista hasta que haya mesa (sin esqueleto ni parpadeo). Una ref basta: sólo se lee al pintar.
+  // la vista hasta que haya respuesta (sin esqueleto ni parpadeo). Una ref basta: sólo se lee al pintar.
   const copiaActiva = useRef<string | null>(null);
-  if (vista.fase === 'lista') copiaActiva.current = null;
+  if (vista.fase === 'lista' || vista.fase === 'viendo') copiaActiva.current = null;
   else if (slugGuardado !== null) copiaActiva.current = slugGuardado;
   else if (vista.fase === 'error') copiaActiva.current = null;
   const slugCopia = copiaActiva.current;
+  // Con la copia a la vista y el navegador diciendo que hay red (un fallo suelto, una red lenta) no llegará ningún
+  // `online`: se vuelve a preguntar solo, porque con red manda el servidor. Con la red caída u oculta, nada.
+  const conCopiaSinRespuesta = slugCopia !== null && sinConexionEntrada;
+  const { reintentar } = entrada;
+  useEffect(() => {
+    if (!conCopiaSinRespuesta) return;
+    const t = setInterval(() => {
+      if (!document.hidden && navigator.onLine) void reintentar();
+    }, INTERVALO_COPIA_MS);
+    return () => clearInterval(t);
+  }, [conCopiaSinRespuesta, reintentar]);
   // Sin mesa pero con menú a la vista: la mesa que se escaneó (AC-42.1) o un rechazo que deja verlo (cerrando su cuenta, llena).
   const slugSinMesa = slugDeConsulta(entrada) ?? slugCopia;
   const menu = useControladorMenu({
@@ -134,9 +150,16 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
   const menuRef = useRef(menuListo);
   menuRef.current = menuListo;
   useEffect(() => {
-    // Desde cuándo mira el menú este teléfono (AC-42.24): se anota la primera vez que lo ve.
-    if (slugViendo) almacenArmado.marcarVisto(slugViendo);
-  }, [slugViendo, almacenArmado]);
+    // Desde cuándo mira el menú este teléfono (AC-42.24): se anota la primera vez que lo ve, con la huella de la mesa.
+    if (slugViendo) almacenArmado.marcarVisto(slugViendo, codigo === null ? undefined : marcaDeMesa(codigo));
+  }, [slugViendo, almacenArmado, codigo]);
+  // Lo que el servidor niega se olvida: un código que ya no vale (regenerado, mesa de baja) deja de enseñar la copia;
+  // una mesa cerrada o un lugar que ya no es nuestro no dejan recuerdo, como el espejo (AC-28.2, AC-34.4).
+  const rechazo = vista.fase === 'error' ? vista.clase : null;
+  useEffect(() => {
+    if (rechazo === 'mesa_invalida' && codigo !== null) almacenArmado.olvidarMesa(marcaDeMesa(codigo));
+    else if (rechazo === 'cerrada' || rechazo === 'fuera_de_la_mesa' || rechazo === 'salio') almacenArmado.olvidarMesa();
+  }, [rechazo, codigo, almacenArmado]);
   const servicioArmado = useMemo(() => crearServicioArmado({ slug: slugViendo ?? '', menu: () => menuRef.current, almacen: almacenArmado }), [slugViendo, almacenArmado]);
   const armado = useOrden({ sesionId: slugViendo, estado: null, servicio: servicioArmado, almacen: almacenArmado });
   const controladorActivo = vista.fase === 'lista' ? orden : armado;
@@ -204,7 +227,8 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
         index
         element={
           // Escanear enseña el menú (AC-42.1): sin ser comensal no hay bienvenida de la mesa, la pantalla es el menú.
-          vista.fase === 'viendo' ? <Navigate to={`${base}/menu`} replace /> : <VistaEntrada entrada={entrada} aviso={avisoBienvenida} onVerMenu={() => navigate(`${base}/menu`)} onAgregar={() => setAgregarAbierta(true)} otraMesa={{ servicioOrden, irAMesa: irAMesaPase }} />
+          // Sin red y con la copia de esta mesa, también.
+          vista.fase === 'viendo' || slugCopia !== null ? <Navigate to={`${base}/menu`} replace /> : <VistaEntrada entrada={entrada} aviso={avisoBienvenida} onVerMenu={() => navigate(`${base}/menu`)} onAgregar={() => setAgregarAbierta(true)} otraMesa={{ servicioOrden, irAMesa: irAMesaPase }} />
         }
       />
       <Route
@@ -226,7 +250,7 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
         }
       >
         <Route path="menu" element={null} />
-        <Route path="platillo/:id" element={<RutaPlatillo servicio={servicioPlatillo} controlador={menu} analitica={analitica} onAgregar={(id, n) => controladorActivo.agregar(id, n)} onVerOrden={() => setOrdenAbierta(true)} avisoOrden={controladorActivo.aviso ? textoDeAviso(controladorActivo.aviso) : null} onVolver={volverAlMenu} />} />
+        <Route path="platillo/:id" element={<RutaPlatillo servicio={servicioPlatillo} controlador={menu} analitica={analitica} onAgregar={(id, n) => (slugCopia !== null ? Promise.resolve(false) : controladorActivo.agregar(id, n))} onVerOrden={() => setOrdenAbierta(true)} avisoOrden={slugCopia !== null ? AVISO_AGREGAR_SIN_RED : controladorActivo.aviso ? textoDeAviso(controladorActivo.aviso) : null} onVolver={volverAlMenu} />} />
       </Route>
       <Route path="*" element={<Navigate to={base} replace />} />
     </Routes>
