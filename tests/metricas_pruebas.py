@@ -94,18 +94,9 @@ class Sala:
         )
         self.sesion.add(miembro)
         await self.sesion.flush()
-        for dia, platillos in (visitas or {}).items():
-            self.sesion.add(
-                VisitaAnalitica(
-                    miembro_id=miembro.id,
-                    dia=dia,
-                    veces_menu=1,
-                    veces_platillo=platillos,
-                    veces_busqueda=0,
-                    veces_filtro=0,
-                )
-            )
         await self.sesion.commit()
+        for dia, platillos in (visitas or {}).items():
+            await self.visita(miembro.id, dia, platillos)
         return miembro.id
 
     async def comanda(
@@ -116,11 +107,10 @@ class Sala:
         pide: Sequence[tuple[UUID, int]],
         *,
         atendida_a_los: timedelta | None = None,
-        cancelada_a_los: timedelta | None = None,
-        cancela_el_primero: bool = False,
+        cancela: Sequence[timedelta | None] = (),
     ) -> UUID:
-        """La comanda con lo que pidió un comensal. Con `cancelada_a_los`, el personal canceló todo a
-        esa hora; con `cancela_el_primero`, sólo el primer platillo y al minuto."""
+        """La comanda con lo que pidió un comensal. `cancela` dice, platillo por platillo, a cuánto de
+        salir lo canceló el personal (`None`: no lo canceló); con todos, la comanda queda cancelada."""
         s = self.sesion
         orden = OrdenPersonal(sesion_id=sesion_id, miembro_id=miembro_id, creada_en=creada_en)
         s.add(orden)
@@ -160,24 +150,38 @@ class Sala:
         await s.flush()
         s.add(ComandaOrden(comanda_id=comanda.id, orden_id=orden.id))
         await s.flush()
-        cancelados = items if cancelada_a_los is not None else items[:1] * cancela_el_primero
-        for item in cancelados:
+        cancelados = [(i, t) for i, t in zip(items, cancela, strict=False) if t is not None]
+        for item, a_los in cancelados:
             await s.execute(
                 update(ItemOrden)
                 .where(ItemOrden.id == item.id)
                 .values(
                     estado="cancelado_personal",
-                    cancelado_en=creada_en + (cancelada_a_los or minutos(1)),
+                    cancelado_en=creada_en + a_los,
                     cancelado_por_personal_id=self.personal_id,
                 )
             )
-        if cancelada_a_los is not None:
+        if len(cancelados) == len(items):
             comanda.estado = EstadoComanda.cancelada
         elif atendida_a_los is not None:
             comanda.estado = EstadoComanda.atendida
             comanda.atendida_en = creada_en + atendida_a_los
         await s.commit()
         return comanda.id
+
+    async def visita(self, miembro_id: UUID, dia: date, platillos: int = 0) -> None:
+        """Lo que un comensal abrió ese día (0 es que sólo vio el menú)."""
+        self.sesion.add(
+            VisitaAnalitica(
+                miembro_id=miembro_id,
+                dia=dia,
+                veces_menu=1,
+                veces_platillo=platillos,
+                veces_busqueda=0,
+                veces_filtro=0,
+            )
+        )
+        await self.sesion.commit()
 
     async def vistas(self, platillo_id: UUID, por_dia: Mapping[date, int]) -> None:
         for dia, vistas in por_dia.items():
@@ -203,7 +207,7 @@ VIERNES = date(2026, 11, 20)
 DOMINGO = date(2026, 11, 22)
 
 
-async def sembrar_semana(sala: Sala, tacos: UUID, sopa: UUID, flan: UUID) -> None:
+async def sembrar_semana(sala: Sala, tacos: UUID, sopa: UUID, flan: UUID) -> UUID:
     """La semana del 16 al 22 de noviembre de 2026, vista el viernes 20 a las 20:00 (UTC−8):
 
     | mesa | nace | comensales (platillos que abrieron) | comandas: espera, quién la vio |
@@ -222,7 +226,9 @@ async def sembrar_semana(sala: Sala, tacos: UUID, sopa: UUID, flan: UUID) -> Non
     - M4: 10, 20, 30 y 30 min → mediana **25 min** = 1500 s.
     - G1: la de A (11 min), la cancelada a los 12 y la de F (30 min) = **3**.
     - Piezas: tacos 2 + 1 + 1 + 1 = 5 (y 3 canceladas); sopa 4 (y 1 cancelada); flan, 2 canceladas:
-      pedido, con 0 piezas."""
+      pedido, con 0 piezas.
+
+    Regresa al comensal de la F: con una visita suya, las mesas con visita pasan de 4 a 5."""
     a = await sala.mesa(sala.hora(date(2026, 11, 15), "23:59:59.999999"))
     await sala.comensal(a, sala.hora(date(2026, 11, 15), "23:59:59.999999"), {LUNES: 9})
     tarde = await sala.comensal(a, sala.hora(LUNES, "00:30"), {LUNES: 0})
@@ -239,10 +245,10 @@ async def sembrar_semana(sala: Sala, tacos: UUID, sopa: UUID, flan: UUID) -> Non
         sala.hora(LUNES, "00:10"),
         [(sopa, 1), (tacos, 1)],
         atendida_a_los=minutos(10),
-        cancela_el_primero=True,
+        cancela=[minutos(1)],
     )
     await sala.comanda(b, ana, sala.hora(LUNES, "01:00"), [(sopa, 4)], atendida_a_los=minutos(5))
-    await sala.comanda(b, ana, sala.hora(LUNES, "02:00"), [(tacos, 3)], cancelada_a_los=minutos(12))
+    await sala.comanda(b, ana, sala.hora(LUNES, "02:00"), [(tacos, 3)], cancela=[minutos(12)])
 
     c = await sala.mesa(sala.hora(MIERCOLES, "23:50"))
     carla = await sala.comensal(c, sala.hora(MIERCOLES, "23:50"), {MIERCOLES: 2, JUEVES: 1})
@@ -252,7 +258,7 @@ async def sembrar_semana(sala: Sala, tacos: UUID, sopa: UUID, flan: UUID) -> Non
 
     d = await sala.mesa(sala.hora(JUEVES, "14:00"))
     dani = await sala.comensal(d, sala.hora(JUEVES, "14:00"), {JUEVES: 2})
-    await sala.comanda(d, dani, sala.hora(JUEVES, "14:30"), [(flan, 2)], cancelada_a_los=minutos(5))
+    await sala.comanda(d, dani, sala.hora(JUEVES, "14:30"), [(flan, 2)], cancela=[minutos(5)])
 
     e = await sala.mesa(sala.hora(VIERNES, "13:00"))
     await sala.comensal(e, sala.hora(VIERNES, "13:00"), {VIERNES: 1}, se_fue=True)
@@ -261,3 +267,4 @@ async def sembrar_semana(sala: Sala, tacos: UUID, sopa: UUID, flan: UUID) -> Non
     f = await sala.mesa(sala.hora(VIERNES, "19:00"), viva=True)
     fer = await sala.comensal(f, sala.hora(VIERNES, "19:00"))
     await sala.comanda(f, fer, sala.hora(VIERNES, "19:30"), [(tacos, 1)])
+    return fer

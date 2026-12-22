@@ -7,16 +7,19 @@ la propia prueba. Hay siempre dos restaurantes: lo del otro nunca cambia un núm
 
 from __future__ import annotations
 
+import asyncio
+from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
-from typing import Any
+from typing import Any, cast
 from uuid import UUID, uuid4
 
 import pytest
 from httpx import AsyncClient
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import DBAPIError
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
+from sqlalchemy.pool import QueuePool
 
 from app.core.errores import ErrorCarta
 from app.db.models import Restaurante, RolOperador
@@ -24,8 +27,15 @@ from app.services import metricas
 from app.services.analitica import dia_del_restaurante
 from app.services.metricas import Cuentas, Metricas
 from tests.auth_pruebas import cabecera_de
+from tests.avisos_pruebas import esperar
 from tests.conftest import Fabrica
-from tests.fabricas import crear_operador, crear_personal, crear_platillo, crear_usuario
+from tests.fabricas import (
+    crear_categoria,
+    crear_operador,
+    crear_personal,
+    crear_platillo,
+    crear_usuario,
+)
 from tests.metricas_pruebas import (
     DOMINGO,
     JUEVES,
@@ -247,13 +257,43 @@ async def test_g1_en_el_borde_del_plazo(
         salio,
         [(salas.platillos[0], 1), (salas.platillos[1], 1)],
         atendida_a_los=None if atendida is None else timedelta(seconds=atendida),
-        cancelada_a_los=None if cancelada is None else timedelta(seconds=cancelada),
+        cancela=() if cancelada is None else [timedelta(seconds=cancelada)] * 2,
     )
     ahora = salio + (timedelta(hours=5) if abierta is None else timedelta(seconds=abierta))
     m = await _de(sala, LUNES, LUNES, ahora=ahora)
     assert (m.comandas, m.g1_comandas_sin_atender) == (1, cuenta)
     # Cancelada o no, la mesa mandó su orden: M3 y M4 la cuentan.
     assert (m.m3_tasa_de_orden, m.m4_segundos_hasta_comanda) == (1.0, 600.0)
+
+
+async def _g1_de(salas: DosSalas, cancela: list[timedelta | None], ahora: timedelta) -> int | None:
+    """G1 de una comanda de dos platillos que nadie atendió, `ahora` después de que salió."""
+    sala = salas.una
+    salio = sala.hora(LUNES, "14:00")
+    mesa = await sala.mesa(salio, viva=True)
+    quien = await sala.comensal(mesa, salio)
+    tacos, sopa, _ = salas.platillos
+    await sala.comanda(mesa, quien, salio, [(tacos, 1), (sopa, 1)], cancela=cancela)
+    return (await _de(sala, LUNES, LUNES, ahora=salio + ahora)).g1_comandas_sin_atender
+
+
+async def test_g1_un_item_cancelado_no_es_que_vieran_la_comanda(salas: DosSalas) -> None:
+    """Sigue abierta: el otro platillo lleva media hora esperando."""
+    assert await _g1_de(salas, [minutos(1), None], minutos(30)) == 1
+
+
+async def test_g1_la_hora_de_una_cancelada_es_la_del_ultimo_item(salas: DosSalas) -> None:
+    """Quedó cancelada al minuto 30, no al 1."""
+    assert await _g1_de(salas, [minutos(1), minutos(30)], minutos(40)) == 1
+
+
+async def test_g1_usa_el_umbral_configurado(
+    salas: DosSalas, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(metricas.settings, "G1_UMBRAL_MINUTOS", 45)
+    assert await _g1_de(salas, [], minutos(40)) == 0
+    m = await _de(salas.una, LUNES, LUNES, ahora=salas.una.hora(LUNES, "14:46"))
+    assert (m.g1_comandas_sin_atender, m.g1_umbral_minutos) == (1, 45)
 
 
 # ---------------------------------------------------------------------------
@@ -340,6 +380,96 @@ async def test_los_bordes_del_dia(
 
 
 # ---------------------------------------------------------------------------
+# Lo que sólo sale en el reporte: platillos y horas
+# ---------------------------------------------------------------------------
+
+
+async def _reporte(sala: Sala) -> metricas.Reporte:
+    r = await metricas.reporte(
+        sala.sesion, sala.restaurante_id, sala.zona, LUNES, DOMINGO, plazo_ms=10_000, ahora=AHORA
+    )
+    await sala.sesion.rollback()
+    return r
+
+
+async def test_los_pedidos_son_los_de_las_comandas_de_la_semana(salas: DosSalas) -> None:
+    """Cuenta la hora de la comanda, no la de la mesa: las cuatro son de una mesa que nació antes."""
+    sala = salas.una
+    tacos, sopa, flan = salas.platillos
+    antes, despues = LUNES - timedelta(days=1), DOMINGO + timedelta(days=1)
+    mesa = await sala.mesa(sala.hora(antes, "20:00"))
+    quien = await sala.comensal(mesa, sala.hora(antes, "20:00"))
+    for cuando, pide in (
+        (sala.hora(LUNES, "00:00") - UNO, (flan, 7)),
+        (sala.hora(LUNES, "00:00"), (tacos, 2)),
+        (sala.hora(despues, "00:00") - UNO, (tacos, 1)),
+        (sala.hora(despues, "00:00"), (sopa, 5)),
+    ):
+        await sala.comanda(mesa, quien, cuando, [pide], atendida_a_los=minutos(1))
+    assert [(p.nombre, p.vistas, p.piezas) for p in (await _reporte(sala)).platillos] == [
+        ("Tacos", 0, 3)
+    ]
+
+
+async def test_las_horas_son_las_de_quien_entro_en_la_semana(salas: DosSalas) -> None:
+    """Dos mesas que cruzan la medianoche del domingo, una por cada borde: de la primera sólo cuenta
+    quien entró el lunes, y de la segunda, quien entró el domingo."""
+    sala = salas.una
+    for domingo in (LUNES - timedelta(days=1), DOMINGO):
+        mesa = await sala.mesa(sala.hora(domingo, "23:50"))
+        await sala.comensal(mesa, sala.hora(domingo, "23:50"))
+        await sala.comensal(mesa, sala.hora(domingo + timedelta(days=1), "00:10"))
+    assert (await _reporte(sala)).entradas_por_hora == ((0, 1), (23, 1))
+
+
+async def test_las_horas_en_una_zona_de_media_hora(
+    sesion: AsyncSession, fabrica_restaurante: Fabrica
+) -> None:
+    """En Calcuta (UTC+5:30), las 13:45 y las 14:15 caen en la misma hora de UTC."""
+    restaurante: Restaurante = await fabrica_restaurante(zona_horaria="Asia/Kolkata")
+    sala = Sala.de(sesion, restaurante, restaurante.id)
+    mesa = await sala.mesa(sala.hora(LUNES, "13:00"))
+    for reloj in ("13:00", "13:45", "14:15"):
+        await sala.comensal(mesa, sala.hora(LUNES, reloj))
+    assert (await _reporte(sala)).entradas_por_hora == ((13, 2), (14, 1))
+
+
+async def test_un_platillo_dado_de_baja_y_vuelto_a_crear_es_uno(
+    sesion: AsyncSession, fabrica_restaurante: Fabrica
+) -> None:
+    """Dos filas de `platillo` con el mismo nombre se suman; el mismo nombre en otra categoría va
+    aparte, pero ya no se puede decir que nadie lo pidió."""
+    restaurante: Restaurante = await fabrica_restaurante()
+    persona = await crear_personal(sesion, restaurante)
+    tacos_ = await crear_categoria(sesion, restaurante, nombre="Tacos")
+    especiales = await crear_categoria(sesion, restaurante, nombre="Especiales")
+    viejo, nuevo, especial, flan = [
+        (await crear_platillo(sesion, restaurante, categoria, nombre=nombre, activo=activo)).id
+        for nombre, categoria, activo in (
+            ("Tacos al pastor", tacos_, False),
+            ("tacos  al Pastor", tacos_, True),
+            ("Tacos al pastor", especiales, True),
+            ("Flan", None, True),
+        )
+    ]
+    sala = Sala.de(sesion, restaurante, persona.id)
+    for platillo, vistas in ((viejo, 40), (nuevo, 30), (especial, 5), (flan, 3)):
+        await sala.vistas(platillo, {LUNES: vistas})
+    mesa = await sala.mesa(sala.hora(LUNES, "14:00"))
+    quien = await sala.comensal(mesa, sala.hora(LUNES, "14:00"))
+    await sala.comanda(mesa, quien, sala.hora(LUNES, "14:10"), [(viejo, 4), (nuevo, 8)])
+    platillos = {
+        (p.nombre.casefold().replace("  ", " "), p.categoria): (p.vistas, p.piezas, p.pedido)
+        for p in (await _reporte(sala)).platillos
+    }
+    assert platillos == {
+        ("tacos al pastor", "Tacos"): (70, 12, True),
+        ("tacos al pastor", "Especiales"): (5, 0, True),
+        ("flan", None): (3, 0, False),
+    }
+
+
+# ---------------------------------------------------------------------------
 # La ruta
 # ---------------------------------------------------------------------------
 
@@ -394,20 +524,30 @@ async def test_la_ruta_da_las_metricas_del_rango(
         assert set(periodo) == {"desde", "hasta", "mesas", "comensales", "comandas"}
 
 
+async def _hoy_en(sesion: AsyncSession, zona: str) -> date:
+    ahora = await sesion.scalar(select(func.clock_timestamp()))
+    assert ahora is not None
+    return dia_del_restaurante(ahora, zona)
+
+
 async def test_la_ruta_cuenta_hoy_con_la_hora_de_la_base(
     cliente: AsyncClient, sesion: AsyncSession, salas: DosSalas, cabeceras: dict[str, str]
 ) -> None:
     sala = salas.una
-    ahora = await sesion.scalar(select(func.clock_timestamp()))
-    assert ahora is not None
-    hoy = dia_del_restaurante(ahora, sala.zona)
-    lunes = hoy - timedelta(days=hoy.weekday())
-    for dia in {hoy, lunes, lunes - timedelta(days=1)}:
-        mesa = await sala.mesa(sala.hora(dia, "00:00"), viva=True)
-        await sala.comensal(mesa, sala.hora(dia, "00:00"))
-    r = await cliente.get(_ruta(sala.restaurante_id), headers=cabeceras)
-    assert r.status_code == 200, r.text
-    semana = 1 if hoy == lunes else 2  # la del domingo pasado no es de esta semana
+    sembrados: set[date] = set()
+    while True:
+        hoy = await _hoy_en(sesion, sala.zona)
+        lunes = hoy - timedelta(days=hoy.weekday())
+        for dia in {hoy, lunes, lunes - timedelta(days=1)} - sembrados:
+            mesa = await sala.mesa(sala.hora(dia, "00:00"), viva=True)
+            await sala.comensal(mesa, sala.hora(dia, "00:00"))
+            sembrados.add(dia)
+        r = await cliente.get(_ruta(sala.restaurante_id), headers=cabeceras)
+        assert r.status_code == 200, r.text
+        if await _hoy_en(sesion, sala.zona) == hoy:
+            break  # si no, pasó la medianoche entre las dos lecturas: otra vuelta
+    # Una mesa por día sembrado: la del domingo pasado no es de esta semana.
+    semana = len({d for d in sembrados if lunes <= d <= hoy})
     assert r.json() == {
         "zona_horaria": TIJUANA,
         "hoy": {
@@ -499,17 +639,121 @@ async def test_noventa_y_dos_dias_si_caben(
 
 
 # ---------------------------------------------------------------------------
-# No estorba: sólo lectura y con plazo
+# Que no estorbe: sólo lectura, con plazo, por turnos y con límite
 # ---------------------------------------------------------------------------
 
 
-async def test_la_transaccion_del_resumen_no_puede_escribir(salas: DosSalas) -> None:
-    sala = salas.una
-    await metricas.resumen(sala.sesion, sala.restaurante_id, sala.zona)
+async def test_la_transaccion_del_resumen_no_puede_escribir(
+    salas: DosSalas, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(metricas, "consulta_cuentas", lambda *_: text("DELETE FROM lote_analitica"))
     with pytest.raises(DBAPIError) as fallo:
-        await sala.sesion.execute(text("DELETE FROM lote_analitica"))
+        await metricas.resumen(salas.una.sesion, salas.una.restaurante_id, salas.una.zona)
     assert getattr(fallo.value.orig, "sqlstate", None) == "25006"  # read_only_sql_transaction
-    await sala.sesion.rollback()
+
+
+@pytest.fixture
+async def motor_con_pool(url_bd: str, esquema_migrado: str) -> AsyncIterator[AsyncEngine]:
+    """Con pool de verdad, para contar las conexiones tomadas."""
+    motor = create_async_engine(url_bd, pool_size=5, max_overflow=0)
+    yield motor
+    await motor.dispose()
+
+
+def _tomadas(motor: AsyncEngine) -> int:
+    return cast(QueuePool, motor.pool).checkedout()
+
+
+async def test_quien_espera_turno_no_tiene_conexion_tomada(motor_con_pool: AsyncEngine) -> None:
+    async with (
+        AsyncSession(motor_con_pool) as una,
+        AsyncSession(motor_con_pool) as otra,
+        AsyncSession(motor_con_pool) as tercera,
+    ):
+        async with metricas._turno(una), metricas._turno(otra):
+            await tercera.execute(select(1))  # como la ruta, que ya leyó quién pregunta
+            assert _tomadas(motor_con_pool) == 1
+            espera = asyncio.create_task(metricas.resumen(tercera, uuid4(), TIJUANA))
+            await esperar(lambda: _tomadas(motor_con_pool) == 0)
+            await una.execute(select(1))
+            assert (_tomadas(motor_con_pool), espera.done()) == (1, False)
+        # Se soltaron los dos turnos: ahora lee, y al terminar no se queda con nada.
+        assert (await espera).hoy.mesas == 0
+        assert _tomadas(motor_con_pool) == 0
+
+
+async def test_sin_turno_a_tiempo_es_un_503(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    salas: DosSalas,
+    cabeceras: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(metricas, "ESPERA_TURNO_S", 0.05)
+    async with metricas._turno(sesion), metricas._turno(sesion):
+        r = await cliente.get(_ruta(salas.una.restaurante_id), headers=cabeceras)
+    assert (r.status_code, r.json()["error"]["codigo"]) == (503, "SERVICIO_OCUPADO")
+    assert r.headers["retry-after"] == "5"
+    r = await cliente.get(_ruta(salas.una.restaurante_id), headers=cabeceras)
+    assert r.status_code == 200, r.text
+
+
+@pytest.mark.parametrize("como", ["falla", "se cancela leyendo", "se cancela esperando"])
+async def test_el_turno_se_suelta_siempre(
+    motor_con_pool: AsyncEngine, monkeypatch: pytest.MonkeyPatch, como: str
+) -> None:
+    """Más veces que turnos: con uno solo que se perdiera por vuelta, la última no leería."""
+    monkeypatch.setattr(metricas, "ESPERA_TURNO_S", 1.0)
+    lenta, rota = text("SELECT pg_sleep(30)"), text("SELECT 1/0")
+    async with AsyncSession(motor_con_pool) as sesion, AsyncSession(motor_con_pool) as otra:
+        for _ in range(metricas.LECTURAS_A_LA_VEZ + 1):
+            with monkeypatch.context() as m:
+                m.setattr(
+                    metricas, "consulta_cuentas", lambda *_: rota if como == "falla" else lenta
+                )
+                if como == "falla":
+                    with pytest.raises(DBAPIError):
+                        await metricas.resumen(sesion, uuid4(), TIJUANA)
+                elif como == "se cancela leyendo":
+                    leyendo = asyncio.create_task(metricas.resumen(sesion, uuid4(), TIJUANA))
+                    await esperar(lambda: _tomadas(motor_con_pool) == 1)
+                    await _cancelar(leyendo)
+                else:
+                    async with metricas._turno(otra), metricas._turno(otra):
+                        esperando = asyncio.create_task(metricas.resumen(sesion, uuid4(), TIJUANA))
+                        await asyncio.sleep(0.05)
+                        await _cancelar(esperando)
+        assert _tomadas(motor_con_pool) == 0
+        assert (await metricas.resumen(sesion, uuid4(), TIJUANA)).hoy.mesas == 0
+
+
+async def _cancelar(tarea: asyncio.Task[Any]) -> None:
+    tarea.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await tarea
+
+
+async def test_treinta_por_minuto_y_operador(
+    cliente: AsyncClient, sesion: AsyncSession, salas: DosSalas, cabeceras: dict[str, str]
+) -> None:
+    ruta = _ruta(salas.una.restaurante_id)
+    # El 404 de un restaurante ajeno también cuenta: el límite va antes de leer nada suyo.
+    assert (
+        await cliente.get(_ruta(salas.otra.restaurante_id), headers=cabeceras)
+    ).status_code == 404
+    estados = {(await cliente.get(ruta, headers=cabeceras)).status_code for _ in range(29)}
+    assert estados == {200}
+    r = await cliente.get(ruta, headers=cabeceras)
+    assert (r.status_code, r.json()["error"]["codigo"]) == (429, "DEMASIADAS_PETICIONES")
+    assert 1 <= int(r.headers["retry-after"]) <= 60
+    # Es del operador: ni las demás rutas ni otro operador del mismo restaurante se quedan sin leer.
+    assert (await cliente.get("/api/v1/admin/restaurantes", headers=cabeceras)).status_code == 200
+    restaurante = await sesion.get(Restaurante, salas.una.restaurante_id)
+    assert restaurante is not None
+    usuario = await crear_usuario(sesion)
+    uid = usuario.firebase_uid
+    await crear_operador(sesion, restaurante, usuario, rol=RolOperador.propietario)
+    assert (await cliente.get(ruta, headers=cabecera_de(uid))).status_code == 200
 
 
 async def test_pasado_el_plazo_es_un_503_y_no_un_500(
@@ -531,7 +775,6 @@ async def test_otro_fallo_de_la_base_no_se_disfraza_de_ocupado(
     monkeypatch.setattr(metricas, "consulta_cuentas", lambda *_: text("SELECT 1/0"))
     with pytest.raises(DBAPIError):
         await metricas.resumen(salas.una.sesion, salas.una.restaurante_id, salas.una.zona)
-    await salas.una.sesion.rollback()
 
 
 def test_una_zona_que_no_existe_cuenta_como_la_de_la_analitica() -> None:

@@ -26,7 +26,11 @@ Es la misma regla con la que `analitica.dia_del_restaurante` fecha cada visita y
 - *Comandas* cuenta todas, también las canceladas, como el resumen del turno del capitán.
 - *M2* suma aperturas de platillo de toda la mesa: la visita no guarda cuáles (ADR-022), así que
   abrir tres veces el mismo cuenta tres. Sin ninguna visita registrada en el rango es `None`: no se
-  sabe si exploraron. Lo que alguien miró **antes** de unirse a la mesa no llega al servidor.
+  sabe si exploraron. Lo que alguien miró **antes** de unirse a la mesa no llega al servidor. En la
+  semana en que se desplegó T-4.28, las mesas de antes no tienen visita y cuentan como que no
+  exploraron.
+- *M1* puede pasar de 1 sin que el dato del restaurante esté mal: quien se cambia de mesa deja dos
+  sesiones. Una mesa liberada con «No había nadie» también es una sesión.
 - *M3* y *M4* cuentan la comanda que después se canceló: la mesa sí mandó su orden.
 - *G1* cuenta la comanda que estuvo más de `Settings.G1_UMBRAL_MINUTOS` sin que nadie la atendiera,
   aunque se atendiera después. La que el personal canceló antes de ese plazo no cuenta (alguien la
@@ -36,18 +40,27 @@ Es la misma regla con la que `analitica.dia_del_restaurante` fecha cada visita y
 M3; sin comandas, no hay M4 ni G1 (cero perdidas de cero comandas no dice nada). Con el denominador
 puesto, un 0 es un 0: el restaurante sirvió 40 mesas y ninguna usó Carta.
 
-**No estorba al servicio.** Todo corre en una transacción de sólo lectura (la base rechaza una
-escritura), con plazo por sentencia y sin candados. Pasado el plazo, 503 `SERVICIO_OCUPADO`.
+**Que no estorbe al servicio** lo cuidan cuatro cosas. Todo corre en una transacción de sólo lectura
+(la base rechaza una escritura), sin candados y con plazo por sentencia. La ruta, además, lee de a
+`LECTURAS_A_LA_VEZ` por worker (`_turno`): los demás esperan **sin conexión tomada**, porque un rango
+largo pedido muchas veces a la vez se quedaba con todas las del worker y las demás rutas daban 503. Y
+un operador tiene su propio límite por minuto (`app.api.admin.limites.contar_resumen`), para que quien
+abusa no llene esa fila. Pasado el plazo o la espera, 503 `SERVICIO_OCUPADO`. Lo que se midió, antes y
+después: docs/plan/perf/2026-12-22-metricas-del-restaurante.md.
 
-**Nada de una persona:** de aquí sólo salen cuentas y nombres de platillos.
+**Nada de una persona:** de aquí sólo salen cuentas y nombres de platillos. Con pocas mesas, hasta una
+cuenta señala a alguien, y por eso el reporte calla lo que se miró (`scripts/reporte_semanal.py`). La
+ruta no tiene ese mínimo: no nombra platillos, y uno por rango se saltaría restando dos rangos.
 """
 
 from __future__ import annotations
 
+import asyncio
+import weakref
 from collections import Counter
 from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 from uuid import UUID
@@ -85,6 +98,9 @@ PLATILLOS_PARA_EXPLORAR = 3
 # docs/plan/perf/2026-12-22-metricas-del-restaurante.md.
 PLAZO_SENTENCIA_MS = 2_000
 RETRY_AFTER_S = 5
+# Cuántos resúmenes lee a la vez cada worker y cuánto espera el siguiente [supuestos].
+LECTURAS_A_LA_VEZ = 2
+ESPERA_TURNO_S = 2.0
 _SENTENCIA_CANCELADA = "57014"  # `statement_timeout`
 # Toda zona vigente dista de UTC un múltiplo de 15 minutos: con esa rejilla la hora local se calcula
 # en Python, con las mismas zonas que el resto del módulo.
@@ -132,8 +148,9 @@ class Resumen:
 
 @dataclass(frozen=True)
 class PlatilloDelRango:
-    """Un platillo con movimiento en el rango. `piezas` son las vigentes; `pedido` dice si salió en
-    alguna comanda, aunque después se cancelara (alguien lo quiso)."""
+    """Un nombre de la carta con movimiento en el rango (`_por_nombre`). `piezas` son las vigentes;
+    `pedido` dice si salió en alguna comanda, en esta o en otra categoría y aunque después se
+    cancelara (alguien lo quiso)."""
 
     nombre: str
     categoria: str | None
@@ -193,12 +210,46 @@ def lunes_de(dia: date) -> date:
 
 
 # ---------------------------------------------------------------------------
-# Sólo lectura y con plazo
+# Por turnos, sólo lectura y con plazo
 # ---------------------------------------------------------------------------
+
+_turnos: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Semaphore] = (
+    weakref.WeakKeyDictionary()
+)
+
+
+def _ocupado() -> ErrorCarta:
+    return ErrorCarta(
+        "SERVICIO_OCUPADO",
+        "No pudimos calcular el resumen a tiempo; inténtalo en un momento.",
+        503,
+        cabeceras={"Retry-After": str(RETRY_AFTER_S)},
+    )
 
 
 @asynccontextmanager
-async def _lectura(sesion: AsyncSession) -> AsyncIterator[datetime]:
+async def _turno(sesion: AsyncSession) -> AsyncIterator[None]:
+    """Uno de los `LECTURAS_A_LA_VEZ` turnos del worker. La conexión de `sesion` se devuelve **antes**
+    de esperar, y otra vez antes de soltar el turno: así, entre los que leen y los que esperan nunca
+    hay más conexiones tomadas que turnos. Deshace la transacción de quien llama."""
+    await sesion.rollback()
+    turnos = _turnos.setdefault(asyncio.get_running_loop(), asyncio.Semaphore(LECTURAS_A_LA_VEZ))
+    try:
+        async with asyncio.timeout(ESPERA_TURNO_S):
+            await turnos.acquire()
+    except TimeoutError:
+        raise _ocupado() from None
+    try:
+        yield
+    finally:
+        try:
+            await sesion.rollback()
+        finally:
+            turnos.release()
+
+
+@asynccontextmanager
+async def _lectura(sesion: AsyncSession, plazo_ms: int) -> AsyncIterator[datetime]:
     """Deja la transacción en sólo lectura y con plazo por sentencia, y da la hora de la base (la que
     fecha las comandas). Vale hasta el final de la transacción: quien llama no escribe después."""
     try:
@@ -210,19 +261,14 @@ async def _lectura(sesion: AsyncSession) -> AsyncIterator[datetime]:
                 # Con dos años de historial, compilarlas tardaba tanto como correrlas.
                 "set_config('jit', 'off', true)) AS ajustes"
             ),
-            {"plazo": f"{PLAZO_SENTENCIA_MS}ms"},
+            {"plazo": f"{plazo_ms}ms"},
         )
         assert isinstance(ahora, datetime)
         yield ahora
     except DBAPIError as error:
         if sqlstate_de(error) != _SENTENCIA_CANCELADA:
             raise
-        raise ErrorCarta(
-            "SERVICIO_OCUPADO",
-            "No pudimos calcular el resumen a tiempo; inténtalo en un momento.",
-            503,
-            cabeceras={"Retry-After": str(RETRY_AFTER_S)},
-        ) from error
+        raise _ocupado() from error
 
 
 # ---------------------------------------------------------------------------
@@ -358,17 +404,35 @@ def consulta_platillos(
     restaurante_id: UUID, desde: date, hasta: date, inicio: datetime, fin: datetime
 ) -> Select[*tuple[Any, ...]]:
     """Un renglón por platillo del restaurante con vistas o pedidos en el rango, también los que ya
-    no están en la carta. Vistas y piezas se suman aparte, por lo mismo que en `consulta_mesas`."""
+    no están en la carta. Vistas y piezas se suman aparte, por lo mismo que en `consulta_mesas`. Las
+    vistas entran por los platillos del restaurante y la llave `(platillo_id, dia)`: por el día se
+    leían los conteos de todos los restaurantes."""
     vistas = (
-        select(ConteoPlatilloDia.platillo_id, func.sum(ConteoPlatilloDia.vistas).label("vistas"))
-        .join(Platillo, Platillo.id == ConteoPlatilloDia.platillo_id)
+        select(func.sum(ConteoPlatilloDia.vistas))
         .where(
-            Platillo.restaurante_id == restaurante_id,
-            ConteoPlatilloDia.restaurante_id == restaurante_id,
+            ConteoPlatilloDia.platillo_id == Platillo.id,
             ConteoPlatilloDia.dia.between(desde, hasta),
         )
-        .group_by(ConteoPlatilloDia.platillo_id)
-        .subquery("v")
+        .correlate(Platillo)
+        .scalar_subquery()
+    )
+    suyos = (
+        select(
+            Platillo.id,
+            Platillo.nombre,
+            CategoriaMenu.nombre.label("categoria"),
+            vistas.label("vistas"),
+        )
+        .outerjoin(
+            CategoriaMenu,
+            and_(
+                CategoriaMenu.id == Platillo.categoria_id,
+                CategoriaMenu.restaurante_id == Platillo.restaurante_id,
+            ),
+        )
+        .where(Platillo.restaurante_id == restaurante_id)
+        .cte("s")
+        .prefix_with("MATERIALIZED")
     )
     pedidos = (
         select(
@@ -389,27 +453,16 @@ def consulta_platillos(
     )
     return (
         select(
-            Platillo.nombre,
-            CategoriaMenu.nombre.label("categoria"),
-            func.coalesce(vistas.c.vistas, 0).label("vistas"),
+            suyos.c.nombre,
+            suyos.c.categoria,
+            func.coalesce(suyos.c.vistas, 0).label("vistas"),
             func.coalesce(pedidos.c.piezas, 0).label("piezas"),
             pedidos.c.platillo_id.is_not(None).label("pedido"),
         )
-        .select_from(Platillo)
-        .outerjoin(
-            CategoriaMenu,
-            and_(
-                CategoriaMenu.id == Platillo.categoria_id,
-                CategoriaMenu.restaurante_id == Platillo.restaurante_id,
-            ),
-        )
-        .outerjoin(vistas, vistas.c.platillo_id == Platillo.id)
-        .outerjoin(pedidos, pedidos.c.platillo_id == Platillo.id)
-        .where(
-            Platillo.restaurante_id == restaurante_id,
-            or_(vistas.c.platillo_id.is_not(None), pedidos.c.platillo_id.is_not(None)),
-        )
-        .order_by(Platillo.nombre, Platillo.id)
+        .select_from(suyos)
+        .outerjoin(pedidos, pedidos.c.platillo_id == suyos.c.id)
+        .where(or_(suyos.c.vistas.is_not(None), pedidos.c.platillo_id.is_not(None)))
+        .order_by(suyos.c.nombre, suyos.c.id)
     )
 
 
@@ -509,13 +562,14 @@ async def resumen(
     ahora: datetime | None = None,
 ) -> Resumen:
     """Hoy y la semana en curso (de lunes a hoy) y, con `desde` y `hasta`, las métricas de ese rango.
-    422 si el rango no vale o si llegan `mesas_servidas` sin rango."""
+    422 si el rango no vale o si llegan `mesas_servidas` sin rango. **Deshace la transacción de
+    `sesion`** antes y después de leer (`_turno`): lo que quien llama haya cargado con ella caduca."""
     rango = comprobar_rango(desde, hasta)
     if rango is None and mesas_servidas is not None:
         raise _rango_invalido("`mesas_servidas` son las de un rango: manda `desde` y `hasta`.")
     if rango is not None:
         limites(zona, *rango)  # fuera del calendario: 422 antes de tocar la base
-    async with _lectura(sesion) as hora:
+    async with _turno(sesion), _lectura(sesion, PLAZO_SENTENCIA_MS) as hora:
         momento = ahora or hora
         hoy = dia_del_restaurante(momento, zona)
         semana, de_hoy = await _cuentas(sesion, restaurante_id, zona, lunes_de(hoy), hoy, hoy)
@@ -534,14 +588,16 @@ async def reporte(
     desde: date,
     hasta: date,
     *,
+    plazo_ms: int,
     mesas_servidas: int | None = None,
     ahora: datetime | None = None,
 ) -> Reporte:
-    """Todo lo del reporte de un rango. Son varias sentencias: quien llama abre la transacción en
-    `REPEATABLE READ` para que todas vean la misma foto."""
+    """Todo lo del reporte de un rango, con el plazo por sentencia de quien llama. Son varias
+    sentencias: quien llama abre la transacción en `REPEATABLE READ` para que todas vean la misma
+    foto. Sin turno: el guion corre en su propio proceso, con una sola conexión."""
     comprobar_rango(desde, hasta)
     inicio, fin = limites(zona, desde, hasta)
-    async with _lectura(sesion) as hora:
+    async with _lectura(sesion, plazo_ms) as hora:
         momento = ahora or hora
         cuentas, _ = await _cuentas(sesion, restaurante_id, zona, desde, hasta, hasta)
         metricas = await _metricas(
@@ -556,12 +612,36 @@ async def reporte(
         hoy=dia_del_restaurante(momento, zona),
         cuentas=cuentas,
         metricas=metricas,
-        platillos=tuple(
-            PlatilloDelRango(p.nombre, p.categoria, int(p.vistas), int(p.piezas), p.pedido)
-            for p in platillos
+        platillos=_por_nombre(
+            [
+                PlatilloDelRango(p.nombre, p.categoria, int(p.vistas), int(p.piezas), p.pedido)
+                for p in platillos
+            ]
         ),
         entradas_por_hora=_por_hora([(c.cuarto, c.entradas) for c in cuartos], zona),
     )
+
+
+def _sin_forma(texto: str | None) -> str:
+    """«Tacos  al Pastor» y «tacos al pastor» son el mismo nombre."""
+    return " ".join((texto or "").split()).casefold()
+
+
+def _por_nombre(filas: Sequence[PlatilloDelRango]) -> tuple[PlatilloDelRango, ...]:
+    """Una sola fila por nombre y categoría, en el orden en que llegan: un platillo dado de baja y
+    vuelto a crear son dos filas de `platillo`, y por separado saldría dos veces, una de ellas como
+    «nadie lo pidió». `pedido` se mira por nombre en toda la carta: ante la duda es peor afirmar que
+    nadie lo pidió que callarlo."""
+    pedidos = {_sin_forma(f.nombre) for f in filas if f.pedido}
+    juntas: dict[tuple[str, str], PlatilloDelRango] = {}
+    for f in filas:
+        nombre = _sin_forma(f.nombre)
+        clave = (nombre, _sin_forma(f.categoria))
+        antes = juntas.get(clave, PlatilloDelRango(f.nombre, f.categoria, 0, 0, nombre in pedidos))
+        juntas[clave] = replace(
+            antes, vistas=antes.vistas + f.vistas, piezas=antes.piezas + f.piezas
+        )
+    return tuple(juntas.values())
 
 
 def _por_hora(

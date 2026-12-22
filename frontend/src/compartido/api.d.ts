@@ -2145,7 +2145,8 @@ export interface paths {
          * Ver Resumen
          * @description Mesas, comensales que entraron y comandas de hoy y de la semana en curso (de lunes a hoy), sin
          *     importes. Con `desde` y `hasta`, además M1–M4 y G1 de ese rango: una métrica sin datos es `null`,
-         *     nunca 0. 503 `SERVICIO_OCUPADO` si la base no contesta a tiempo.
+         *     nunca 0. Como mucho 30 por minuto y operador (429). 503 `SERVICIO_OCUPADO` si hay demasiados a la
+         *     vez o la base no contesta a tiempo.
          */
         get: operations["ver_resumen_api_v1_admin_restaurantes__rid__resumen_get"];
         put?: never;

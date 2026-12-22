@@ -335,7 +335,7 @@ describe('armazón del panel', () => {
   it('al entrar, el panel enseña las cuentas del restaurante encima del menú (T-4.6)', async () => {
     await entrar('/admin');
     const tabla = await screen.findByRole('table', { name: 'Tu restaurante hoy y esta semana' });
-    expect(await within(tabla).findByRole('row', { name: 'Hoy 12 31 19' })).toBeInTheDocument();
+    expect(await within(tabla).findByRole('row', { name: 'Hoy 18 nov 12 31 19' })).toBeInTheDocument();
     const pedidas = pedir.mock.calls.map(([url]) => (url as URL).pathname).filter((ruta) => ruta.endsWith('/resumen'));
     expect(pedidas).toEqual([`/api/v1/admin/restaurantes/${REST_A.id}/resumen`]);
   });

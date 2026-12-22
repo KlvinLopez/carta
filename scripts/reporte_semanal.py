@@ -1,8 +1,10 @@
 """Reporte semanal del piloto (T-4.6, AC-24.3, 05 §10): M1–M4 y G1 de un restaurante en una semana
 ISO, los platillos y las horas pico, en Markdown.
 
-    uv run python scripts/reporte_semanal.py --restaurante la-ceiba --semana 2026-W47 \\
+    uv run python scripts/reporte_semanal.py --restaurante la-ceiba [--semana 2026-W47] \\
         [--mesas-servidas 120]
+
+Sin `--semana` es la última que ya terminó, en la zona del restaurante.
 
 **Imprime y no escribe ningún archivo**: el reporte son datos de un negocio ajeno y este repositorio
 es público. Quien lo corre lo guarda fuera de él. Contra producción se corre **dentro** del contenedor
@@ -11,14 +13,16 @@ de la API (05 §10): la URL de la base no sale de Railway.
 Los números salen de `app/services/metricas.py`, que dice qué se cuenta y qué se eligió donde una
 definición admite dos lecturas. Aquí sólo se escriben, cada uno con su definición en una línea; el
 que no tiene datos lo dice con palabras, nunca con un 0. **Nada de una persona**: ni alias, ni nombres
-del personal, ni ids.
+del personal, ni ids. Con menos de `MESAS_PARA_LAS_VISTAS` mesas con visita tampoco dice qué se miró
+(M2 y las dos listas de vistas): quien atendió esas mesas sabría de quién habla. Lo demás sale igual,
+porque es la operación que el restaurante ya ve.
 
 **No compite con la API.** Abre una sola conexión propia, fuera del pool, de sólo lectura y con plazo,
 y la suelta al terminar. Todo el reporte sale de una misma foto de la base (`REPEATABLE READ`), así
 que sus números cuadran entre sí aunque la sala esté trabajando.
 
-Sale con 0 si imprimió el reporte; con 1 si el restaurante no existe o la base no respondió; con 2 si
-los argumentos no valen (también una semana que todavía no empieza).
+Sale con 0 si imprimió el reporte; con 1 si el restaurante no existe, la base no respondió o faltan
+variables de la API; con 2 si los argumentos no valen (también una semana que todavía no empieza).
 """
 
 from __future__ import annotations
@@ -32,7 +36,8 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from sqlalchemy import select
+from pydantic import ValidationError
+from sqlalchemy import func, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
@@ -41,19 +46,38 @@ RAIZ = Path(__file__).resolve().parents[1]
 if str(RAIZ) not in sys.path:  # `python scripts/reporte_semanal.py` no pone la raíz en el path
     sys.path.insert(0, str(RAIZ))
 
-from app.core.config import settings  # noqa: E402
+PATRON_VARIABLE = re.compile(r"\b(?:[A-Z][A-Z0-9]*_[A-Z0-9_]+|DOMINIO)\b")
+try:
+    from app.core.config import settings
+except ValidationError as error:
+    # Los nombres y nada más: el mensaje de una variable que no vale puede traer su valor. El de las
+    # comprobaciones que miran varias a la vez no trae `loc`: las nombra antes de decir el entorno.
+    _nombres: set[str] = set()
+    for _e in error.errors():
+        _antes = _e["msg"].partition("ENTORNO")[0]
+        _nombres |= {str(_e["loc"][0])} if _e["loc"] else set(PATRON_VARIABLE.findall(_antes))
+    raise SystemExit(
+        f"Faltan variables de la API o no valen: {', '.join(sorted(_nombres))}. "
+        "El guion las toma del servicio donde corre (05 §10)."
+    ) from None
+
 from app.core.errores import ErrorCarta  # noqa: E402
 from app.db.models import Restaurante  # noqa: E402
 from app.services import metricas  # noqa: E402
+from app.services.alertas import sin_enlaces  # noqa: E402
+from app.services.analitica import dia_del_restaurante  # noqa: E402
 from app.services.metricas import Metricas, PlatilloDelRango, Reporte  # noqa: E402
 
 EN_LA_LISTA = 10  # platillos por lista [supuesto: lo que se lee de un vistazo]
 HORAS_PICO = 3
+# Con menos mesas con visita que estas no se dice qué se miró [supuesto].
+MESAS_PARA_LAS_VISTAS = 5
 CONEXION_TIMEOUT_S = 10
+PLAZO_SENTENCIA_MS = 10_000  # nadie espera una pantalla: más holgado que el de la ruta [supuesto]
 AJUSTES_DE_LA_CONEXION = {
     "application_name": "carta-reporte-semanal",  # para reconocerla en `pg_stat_activity`
     "default_transaction_read_only": "on",
-    "statement_timeout": "10000",
+    "statement_timeout": str(PLAZO_SENTENCIA_MS),
 }
 PATRON_SEMANA = re.compile(r"^(\d{4})-W(\d{2})$")
 MESES = (
@@ -61,6 +85,8 @@ MESES = (
     "octubre", "noviembre", "diciembre",
 )  # fmt: skip
 SIN_DATOS = "sin datos"
+POCAS_MESAS = "muy pocas mesas con visita para mostrarlo sin señalar a nadie"
+SIN_VISTAS = f"{SIN_DATOS.capitalize()}: no se registró que alguien abriera un platillo."
 # Desde la Spec 004 el menú se mira antes de unirse, y sin pase esos eventos no llegan al servidor.
 ANTES_DE_ENTRAR = "Lo que se mira antes de entrar a la mesa no se registra."
 
@@ -77,6 +103,12 @@ class SinReporte(Exception):
 class Semana:
     nombre: str
     lunes: date
+
+    @classmethod
+    def ultima_completa(cls, hoy: date) -> Semana:
+        lunes = metricas.lunes_de(hoy) - timedelta(days=7)
+        anio, numero, _ = lunes.isocalendar()
+        return cls(f"{anio}-W{numero:02d}", lunes)
 
     @property
     def domingo(self) -> date:
@@ -108,8 +140,10 @@ def _mesas_servidas(valor: str) -> int:
 
 
 def _texto(valor: str) -> str:
-    """Un nombre que escribió el restaurante, en una línea y sin que Markdown lo interprete."""
-    return re.sub(r"([\\`*_\[\]<>#|~&])", r"\\\1", " ".join(valor.split()))
+    """Un nombre que escribió el restaurante, en una línea, sin nada que se vuelva enlace y sin que
+    Markdown lo interprete: tampoco como otra lista (`- `, `+ `, `1. `, `1) `) si empieza así."""
+    limpio = re.sub(r"([\\`*_\[\]<>#|~&])", r"\\\1", sin_enlaces(valor))
+    return re.sub(r"^(\d*)([-+.)])(?=\s|$)", r"\1\\\2", limpio)
 
 
 def _fechas(desde: date, hasta: date) -> str:
@@ -142,8 +176,13 @@ def _de_las_mesas(m: Metricas) -> list[str]:
     else:
         m1 = _tasa(m.m1_tasa_de_escaneo, m.mesas, m.mesas_servidas)
         if m.m1_tasa_de_escaneo > 1:
-            m1 += ", más de 100 %: el dato de las mesas servidas se queda corto"
-    if m.m2_exploracion is not None:
+            m1 += (
+                ", más de 100 %: o el dato de las mesas servidas se queda corto, o alguien se cambió "
+                "de mesa, que cuenta como dos"
+            )
+    if 0 < m.mesas_con_visita < MESAS_PARA_LAS_VISTAS:
+        m2 = POCAS_MESAS
+    elif m.m2_exploracion is not None:
         m2 = _tasa(m.m2_exploracion, m.mesas_que_exploraron, m.mesas)
     elif m.mesas:
         m2 = f"{SIN_DATOS}: no se registró ninguna visita de esas mesas"
@@ -210,6 +249,14 @@ def _horas(entradas: Sequence[tuple[int, int]]) -> list[str]:
 def escribir(nombre: str, semana: Semana, r: Reporte) -> str:
     """El reporte entero en Markdown. `r.platillos` llega ordenado por nombre."""
     en_curso = r.hoy <= semana.domingo
+    # Qué dicen las dos listas de vistas si no pueden decir nada; `None` si sí pueden.
+    hay_vistas = any(p.vistas for p in r.platillos)
+    pocas = r.metricas.mesas_con_visita < MESAS_PARA_LAS_VISTAS
+    callan = None
+    if pocas and (hay_vistas or r.metricas.mesas_con_visita):
+        callan = f"{POCAS_MESAS.capitalize()}."
+    elif not hay_vistas:
+        callan = SIN_VISTAS
     no_pedidos = [p for p in r.platillos if not p.pedido]
     lineas = [
         f"# Reporte semanal de {_texto(nombre)}",
@@ -224,7 +271,8 @@ def escribir(nombre: str, semana: Semana, r: Reporte) -> str:
         ),
         "## La semana en cuentas",
         "",
-        f"- **Mesas:** {r.cuentas.mesas:,}. Grupos que empezaron una mesa en Carta.",
+        f"- **Mesas:** {r.cuentas.mesas:,}. Grupos que empezaron una mesa en Carta. También "
+        "cuentan las mesas que el personal liberó con «No había nadie».",
         f"- **Comensales que entraron:** {r.cuentas.comensales:,}. Quien sale de la mesa y vuelve "
         "cuenta dos veces.",
         f"- **Comandas:** {r.cuentas.comandas:,}. Las que salieron a la cocina, también las que se "
@@ -237,8 +285,8 @@ def escribir(nombre: str, semana: Semana, r: Reporte) -> str:
         *_lista(
             "Los más vistos",
             f"Veces que alguien abrió el platillo en su teléfono. {ANTES_DE_ENTRAR}",
-            _primeros(r.platillos, "vistas"),
-            f"{SIN_DATOS.capitalize()}: no se registró que alguien abriera un platillo.",
+            [] if callan else _primeros(r.platillos, "vistas"),
+            callan or SIN_VISTAS,
         ),
         *_lista(
             "Los más pedidos",
@@ -249,10 +297,8 @@ def escribir(nombre: str, semana: Semana, r: Reporte) -> str:
         *_lista(
             "Los más vistos que nadie pidió",
             f"Veces que se abrieron los platillos que no salieron en ninguna comanda. {ANTES_DE_ENTRAR}",
-            _primeros(no_pedidos, "vistas"),
-            "Ninguno: todo lo que alguien abrió, alguien lo pidió."
-            if any(p.vistas for p in r.platillos)
-            else f"{SIN_DATOS.capitalize()}: no se registró que alguien abriera un platillo.",
+            [] if callan else _primeros(no_pedidos, "vistas"),
+            callan or "Ninguno: todo lo que alguien abrió, alguien lo pidió.",
         ),
         "## Las horas pico",
         "",
@@ -277,11 +323,12 @@ def escribir(nombre: str, semana: Semana, r: Reporte) -> str:
 async def armar(
     sesion: AsyncSession,
     slug: str,
-    semana: Semana,
+    semana: Semana | None,
     mesas_servidas: int | None = None,
     *,
     ahora: datetime | None = None,
 ) -> str:
+    """El reporte de esa semana; sin ella, el de la última que ya terminó."""
     restaurante = (
         await sesion.execute(
             select(Restaurante.id, Restaurante.nombre, Restaurante.zona_horaria).where(
@@ -291,12 +338,16 @@ async def armar(
     ).one_or_none()
     if restaurante is None:
         raise SinReporte(f"No hay ningún restaurante con el slug {slug!r}.")
+    if semana is None:
+        momento = ahora or (await sesion.execute(select(func.clock_timestamp()))).scalar_one()
+        semana = Semana.ultima_completa(dia_del_restaurante(momento, restaurante.zona_horaria))
     r = await metricas.reporte(
         sesion,
         restaurante.id,
         restaurante.zona_horaria,
         semana.lunes,
         semana.domingo,
+        plazo_ms=PLAZO_SENTENCIA_MS,
         mesas_servidas=mesas_servidas,
         ahora=ahora,
     )
@@ -305,7 +356,7 @@ async def armar(
     return escribir(restaurante.nombre, semana, r)
 
 
-async def _correr(slug: str, semana: Semana, mesas_servidas: int | None) -> str:
+async def _correr(slug: str, semana: Semana | None, mesas_servidas: int | None) -> str:
     motor = create_async_engine(
         settings.DATABASE_URL,
         poolclass=NullPool,
@@ -325,7 +376,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         description="Reporte semanal de un restaurante, en Markdown por la salida estándar."
     )
     p.add_argument("--restaurante", required=True, metavar="SLUG")
-    p.add_argument("--semana", required=True, type=leer_semana, metavar="2026-W47")
+    p.add_argument(
+        "--semana",
+        type=leer_semana,
+        metavar="2026-W47",
+        help="semana ISO, de lunes a domingo; sin ella, la última que ya terminó",
+    )
     p.add_argument(
         "--mesas-servidas",
         type=_mesas_servidas,

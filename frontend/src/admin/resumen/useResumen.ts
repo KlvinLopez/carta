@@ -1,17 +1,24 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { ErrorApi } from '../../compartido/http';
 import { fueAbortado, mensajeDe } from '../gestion/mensajes';
 import type { Cuentas, Resumen, ServicioResumen } from './servicio';
 
 const ERROR = 'No pudimos cargar las cuentas de hoy.';
 
-export type EstadoResumen = { tipo: 'cargando' } | { tipo: 'error'; mensaje: string } | { tipo: 'listo'; resumen: Resumen };
+/** `ausente`: el servidor no tiene el resumen (un 404, p. ej. tras volver a la versión anterior); no hay nada que pintar. */
+export type EstadoResumen =
+  | { tipo: 'cargando' }
+  | { tipo: 'error'; mensaje: string }
+  | { tipo: 'ausente' }
+  | { tipo: 'listo'; resumen: Resumen };
 
-const sonCuentas = (c: Cuentas | undefined) => [c?.mesas, c?.comensales, c?.comandas].every((n) => typeof n === 'number');
+const sonCuentas = (c: Cuentas | undefined) =>
+  [c?.mesas, c?.comensales, c?.comandas, Date.parse(`${c?.desde}T00:00:00Z`)].every(Number.isFinite);
 
 /**
- * Las cuentas se leen al entrar y al volver a la pestaña; **sin sondeo** (T-4.6). Si la lectura falla se dice,
- * y las de antes no se quedan: un «Hoy» viejo pasaría por el de hoy. Una respuesta sin las cuentas es un fallo
+ * Las cuentas se leen al entrar y al volver a la pestaña; **sin sondeo** (T-4.6). Al volver, las de antes se quedan
+ * con su fecha hasta que llega la lectura nueva; si falla, se dice y se quitan. Una respuesta sin las cuentas es un fallo
  * de carga: la tarjeta va encima del menú y no puede llevárselo.
  */
 export function useResumen(servicio: ServicioResumen, rid: string) {
@@ -31,7 +38,8 @@ export function useResumen(servicio: ServicioResumen, rid: string) {
       })
       .catch((error: unknown) => {
         if (control.signal.aborted || fueAbortado(error)) return;
-        setEstado({ tipo: 'error', mensaje: mensajeDe(error, ERROR) });
+        const ausente = error instanceof ErrorApi && error.estado === 404;
+        setEstado(ausente ? { tipo: 'ausente' } : { tipo: 'error', mensaje: mensajeDe(error, ERROR) });
       });
   }, [servicio, rid]);
 
