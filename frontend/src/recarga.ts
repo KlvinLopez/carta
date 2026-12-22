@@ -5,8 +5,10 @@
 // borde cacheó un 404 del trozo nuevo durante el solape del despliegue, recargar sin límite es
 // una tormenta de recargas: aquí se recarga **una sola vez por URL** (clave en sessionStorage,
 // una conveniencia por pestaña) y, si ya se recargó, se deja pasar el error para que
-// `LimiteError` muestre "Reintentar".
+// `LimiteError` muestre "Reintentar". La clave lleva la huella de la URL, nunca la URL: la de una mesa es su
+// credencial (AC-42.11).
 
+import { marcaDeMesa } from './comensal/entrada/espejo';
 import { cargandoElTrozoDeObservabilidad } from './observabilidad';
 
 const PREFIJO = 'carta:recargado:';
@@ -50,7 +52,7 @@ export function manejarPreloadError(evento: Event, ventana: Ventana): boolean {
   if (url !== null ? esElTrozoDeObservabilidad(url) : cargandoElTrozoDeObservabilidad()) return false;
   // Un trozo que falla porque no hay red no es un despliegue nuevo: se deja pasar el error (`LimiteError` con «Reintentar»).
   if (ventana.navigator?.onLine === false) return false;
-  const clave = PREFIJO + ventana.location.href;
+  const clave = PREFIJO + marcaDeMesa(ventana.location.href);
   try {
     if (ventana.sessionStorage.getItem(clave) !== null) return false;
     ventana.sessionStorage.setItem(clave, String(Date.now()));
