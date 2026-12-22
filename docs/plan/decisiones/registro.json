@@ -2,7 +2,7 @@
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-22",
   "actualizado_texto": "22 de diciembre de 2026: excepción sólo para el aviso de Pillow (D15), Opus 5.6 y Sonnet 5.6 en las sesiones (D12 y D13), y queda una pregunta sobre probar con el motor de Safari (D14)",
-  "edicion": "2026-12-22-7",
+  "edicion": "2026-12-22-8",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
     "comensal": {"nombre": "Comensal", "color": "#8A5A00"},
@@ -659,21 +659,6 @@
       "fuente": "docs/specs/001-ciclo-de-la-mesa/spec.md (AC-33.10); app/services/entrada.py (`minutos_para_cerrar_primero`); app/db/models.py (umbrales); frontend/src/personal/DetalleMesa.tsx; 04 §11, fila «Maestra (integración de T-4.14)»"
     },
     {
-      "id": "A5", "seccion": "por_hacer",
-      "titulo": "«Seguir en la mesa N» sin código, siempre",
-      "tu_respuesta": "«Seguir en la mesa 3» la regresa sin mandarle el código ni depender del navegador; su sesión no cambia hasta que explícitamente se mueva de mesa. Lo que menos quiero es que el dueño tenga que regenerar los QR.",
-      "decision": "«Seguir en la mesa N» siempre funciona y no usa el código: el teléfono vuelve a su mesa con su pase (la cookie que ya tiene), aunque el dueño haya regenerado el QR. El servidor deja de mandar el código de la mesa en «Ya estás en otra mesa». Escanear otra mesa no cambia nada. Sólo «Cambiarme a esta mesa» la mueve, con las comprobaciones de A6 y de cargos.",
-      "quien": "La maestra enmendó AC-34.1 en el PR de la Spec 004 (sustituye la aclaración del 17 de diciembre). La construyen T-4.22 y T-4.24; si v0.3.0 tiene que salir antes, va en una tarea propia.",
-      "cuando": "Antes de v0.3.0",
-      "problema": [
-        "Es factible: el pase basta para leer la mesa (GET /p/sesion no pide el código).",
-        "Es más seguro que hoy: el código de la mesa deja de viajar en esa respuesta.",
-        "La segunda parte de tu respuesta, el anfitrión de la mesa, la resolvieron A11 y A13: el anfitrión es quien entra con la llave del mesero, y sacar a alguien lo confirman dos de la mesa o el mesero."
-      ],
-      "relacion": ["A6", "A11", "A13"],
-      "fuente": "docs/specs/001-ciclo-de-la-mesa/spec.md (AC-34.1); app/services/entrada.py; frontend/src/comensal/entrada/PantallaOtraMesa.tsx; 04 §11, fila «Maestra (integración de T-4.16)»"
-    },
-    {
       "id": "B9", "seccion": "por_hacer",
       "titulo": "Analítica: una fila por visita y un conteo por platillo y día",
       "tu_respuesta": "Visita más platillo y día para los restaurantes premium, y sólo por día para los gratuitos: así no pesan casi nada. La purga, corta para los gratuitos y más larga para los premium, con más analítica. Se conservan ambos; qué puede ver cada restaurante depende de su categoría.",
@@ -777,7 +762,7 @@
       "titulo": "Llamar al mesero: una vez cada 3 minutos",
       "tu_respuesta": "3 minutos en toda llamada al mesero.",
       "decision": "3 minutos entre llamadas al mesero, en toda llamada: desde la mesa o desde «Ya estás en otra mesa». Cambia AC-12.3 del PRD (hoy, 1 por minuto por sesión).",
-      "quien": "La maestra enmienda AC-12.3; una hija cambia app/services/llamadas.py y el texto de la pantalla.",
+      "quien": "La maestra enmendó AC-12.3 el 22 de diciembre de 2026. La construye T-4.33 (servidor y pantalla del comensal).",
       "cuando": "Antes de v0.3.0",
       "fuente": "docs/mvp/01_PRD.md (AC-12.3); app/services/llamadas.py (60 s hoy); frontend/src/comensal/entrada/PantallaOtraMesa.tsx"
     },
@@ -954,6 +939,22 @@
       "fuente": "Artificial Analysis Intelligence Index v5.1, artificialanalysis.ai/models/claude-sonnet-5-6 y claude-sonnet-5-5, consultado el 22 de diciembre de 2026; platform.claude.com/docs/en/about-claude/models/overview (Haiku), consultado el mismo día; docs/plan/README.md, decisión 10",
       "pr": "https://github.com/KlvinLopez/carta/pull/153",
       "fecha": "2026-12-22"
+    },
+    {
+      "id": "A5", "seccion": "hecho",
+      "titulo": "«Seguir en la mesa N» sin código, siempre",
+      "tu_respuesta": "«Seguir en la mesa 3» la regresa sin mandarle el código ni depender del navegador; su sesión no cambia hasta que explícitamente se mueva de mesa. Lo que menos quiero es que el dueño tenga que regenerar los QR.",
+      "decision": "«Seguir en la mesa N» siempre funciona y no usa el código: el teléfono vuelve a su mesa con su pase (la cookie que ya tiene), aunque el dueño haya regenerado el QR. El servidor deja de mandar el código de la mesa en «Ya estás en otra mesa». Escanear otra mesa no cambia nada. Sólo «Cambiarme a esta mesa» la mueve, con las comprobaciones de A6 y de cargos.",
+      "quien": "La maestra enmendó AC-34.1 en el PR de la Spec 004 (sustituye la aclaración del 17 de diciembre). La construyeron T-4.22 y T-4.24.",
+      "problema": [
+        "Es factible: el pase basta para leer la mesa (GET /p/sesion no pide el código).",
+        "Es más seguro que hoy: el código de la mesa deja de viajar en esa respuesta.",
+        "La segunda parte de tu respuesta, el anfitrión de la mesa, la resolvieron A11 y A13: el anfitrión es quien entra con la llave del mesero, y sacar a alguien lo confirman dos de la mesa o el mesero."
+      ],
+      "relacion": ["A6", "A11", "A13"],
+      "fuente": "docs/specs/001-ciclo-de-la-mesa/spec.md (AC-34.1); app/services/entrada.py; frontend/src/comensal/entrada/PantallaOtraMesa.tsx; 04 §11, fila «Maestra (integración de T-4.16)»",
+      "pr": "https://github.com/KlvinLopez/carta/pull/145",
+      "fecha": "2026-12-18"
     },
     {
       "id": "D11", "seccion": "hecho",

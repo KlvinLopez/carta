@@ -55,7 +55,7 @@ El capitán **no tiene pantallas propias** (C01–C08 del prototipo): es la mism
 - Mi orden: cantidad, nota de 140 caracteres, subtotal; confirmar y deshacer.
 - Sesión grupal: avatares, "3 de 4 listos", ver (no editar) la orden de otro.
 - Estado tras confirmar: *enviada al mesero* → *en preparación* → *servida*.
-- Llamar al mesero (1 por minuto).
+- Llamar al mesero (una vez cada 3 minutos por mesa, decisión A7; el código la aplica con T-4.33).
 - Pedir en rondas; cerrar su cuenta, ver su desglose con la propina que eligió (por defecto en sus ajustes, guardada en el teléfono) y avisar «ya pagué»; el personal valida (US-29, US-37).
 - «Ya estás en la mesa N» si ya está en otra (US-34). *Desde la [Spec 004](../specs/004-la-llave-de-la-mesa/spec.md) (18 de diciembre de 2026):* escanear enseña el menú y deja armar la orden en el teléfono; a la mesa se une con la llave que enseña el mesero («Dar entrada») o un compañero («Agregar a alguien»); la mesa ve «Entró <alias>» con «No lo conozco» (US-42). Ya no hay solicitudes (T-4.26 retiró lo que quedaba de ellas): la entrada cerrada, las 2 h en rojo, el tope por red y el horario piden la llave, y fuera de horario la llave vale (tarjetas A14 y A15).
 - Los cambios de la mesa llegan solos, sin recargar (US-40, ADR-018).
