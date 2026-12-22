@@ -36,7 +36,7 @@ uv run python scripts/seed.py             # datos de desarrollo
 uv run uvicorn app.main:app --reload --port 8000
 
 # Calidad — deben pasar antes de cada commit
-uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run pytest -q
+uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run python scripts/pruebas_en_grupos.py   # la suite en 4 grupos, como la CI (/pruebas); un archivo suelto, con `uv run pytest`
 uv run python scripts/verificar_trazabilidad.py --tarea T-x.y --estricto   # criterio → prueba
 uv run python scripts/railway.py estado    # staging en Railway: servicios, rama, último despliegue (skill /railway)
 uv run python scripts/probar_contrato.py   # schemathesis contra la API viva sobre la semilla (job contrato-api); una respuesta nueva se declara con errores(...): 04 §11, fila T-4.9
