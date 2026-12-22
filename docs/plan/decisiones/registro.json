@@ -1708,7 +1708,8 @@
       "cuando": "Junto con P5",
       "por_que": "Son ajustes de tus cuentas.",
       "pasos": [
-        "Los pasos te los doy en el chat, no aquí: este registro está en el repositorio, que es público (lección 87: el estado de seguridad de una cuenta no se escribe en el repositorio)."
+        "Los pasos te los doy en el chat, no aquí: este registro está en el repositorio, que es público (lección 87: el estado de seguridad de una cuenta no se escribe en el repositorio).",
+        "Más adelante, cuando te avise (dos semanas sin un rojo falso): GitHub → el repositorio → Settings → Rules → Rulesets → «master protegido» → Require status checks to pass → Add checks → «Guiones de Chromium (verificar-*)» → Save changes. Desde ese día un PR que rompa la entrada, la línea de avisos, el menú sin red o la cámara del panel no se puede fusionar."
       ]
     },
     {
