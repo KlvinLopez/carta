@@ -30,10 +30,9 @@
  *      (que recarga); con la carga normal nunca;
  *   g. `sw.js` se sirve `no-cache`; el manifest tiene nombre, start_url, display, íconos 192/512, maskable y
  *      theme_color; y Chromium no reporta errores de instalabilidad (`Page.getInstallabilityErrors`).
- *
- * **No se comprueba, porque hoy falla en la app** (T-4.34, 04 §11): quien sólo escaneó, sin unirse, y recarga sin red ve
- * «Sin conexión» en lugar del menú (ADR-016). El paso b lo mide con un comensal sentado; al corregir la app, añade el
- * caso tras el paso a.
+ *   j. (T-4.36) quien sólo escaneó, sin unirse, corta la red y recarga: ve el menú de la copia en /m/<código>, /menu y
+ *      /platillo/<id>, y sólo por esa mesa; nada de lo que guarda el teléfono lleva el código. El primer menú va demorado
+ *      2.5 s, para que el worker tome la página antes de que llegue: así la copia no puede depender del turno de 25 s.
  */
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, request as peticionHttp } from 'node:http';
@@ -76,22 +75,27 @@ const hayServiceWorkerActivo = (pagina) =>
 /** Proxy mínimo delante del servidor: reenvía todo y, cuando se pide, contesta 503 al menú público (un despliegue de Railway). */
 function levantarProxy() {
   const destino = new URL(servidor.origen);
-  const estado = { menu503: false };
+  const estado = { menu503: false, demoraMenuMs: 0 };
+  const esElMenu = (url) => /^\/api\/v1\/p\/menu\//.test(url ?? '');
   const frente = createServer((req, res) => {
-    if (estado.menu503 && /^\/api\/v1\/p\/menu\//.test(req.url ?? '')) {
+    if (estado.menu503 && esElMenu(req.url)) {
       res.writeHead(503, { 'content-type': 'application/json', 'retry-after': '7', 'cache-control': 'no-store' });
       res.end('{"error":{"codigo":"SERVICIO_NO_DISPONIBLE","mensaje":"x","detalles":{},"request_id":"proxy"}}');
       return;
     }
-    const saliente = peticionHttp({ host: destino.hostname, port: destino.port, path: req.url, method: req.method, headers: req.headers }, (r) => {
-      res.writeHead(r.statusCode ?? 502, r.headers);
-      r.pipe(res);
-    });
-    saliente.on('error', () => {
-      res.writeHead(502);
-      res.end();
-    });
-    req.pipe(saliente);
+    const reenviar = () => {
+      const saliente = peticionHttp({ host: destino.hostname, port: destino.port, path: req.url, method: req.method, headers: req.headers }, (r) => {
+        res.writeHead(r.statusCode ?? 502, r.headers);
+        r.pipe(res);
+      });
+      saliente.on('error', () => {
+        res.writeHead(502);
+        res.end();
+      });
+      req.pipe(saliente);
+    };
+    if (estado.demoraMenuMs && esElMenu(req.url)) setTimeout(reenviar, estado.demoraMenuMs);
+    else reenviar();
   });
   return new Promise((listo) => frente.listen(0, '127.0.0.1', () => listo({ frente, estado, origen: `http://localhost:${frente.address().port}` })));
 }
@@ -392,6 +396,39 @@ async function main() {
       comprobar('con la llave, ninguna petición lleva en la URL las cifras ni el secreto', pedidas.length > 0 && llevaAlguna(pedidas, [llave.cifras, llave.clave]) === 0, `${llevaAlguna(pedidas, [llave.cifras, llave.clave])} de ${pedidas.length}`);
       await conQr.close();
     }
+
+    // ── j. sólo escaneó y se queda sin red (T-4.36, AC-42.1) ─────────────────
+    decir('j. quien sólo escaneó recarga sin red');
+    const soloMira = await contextoNuevo(navegador);
+    const pm = await soloMira.newPage();
+    // Menú lento: así el worker toma la página antes de que llegue el primero, que es el caso en que la copia se perdía.
+    proxy.estado.demoraMenuMs = 2500;
+    await pm.goto(`${ORIGEN}/m/${codigo}`, { waitUntil: 'load' });
+    await menuDeLaCeiba(pm).waitFor({ timeout: 20000 });
+    // Bien antes del turno de 25 s: la copia sale de la lectura que se repite al tomar la página el worker.
+    comprobar('la copia queda guardada sin esperar el turno de 25 s', await esperarA(() => copiaDelMenu(pm), { plazo: 15000 }));
+    proxy.estado.demoraMenuMs = 0;
+    const platillo = servidor.sql(`select p.id || '|' || p.nombre from platillo p join restaurante r on r.id = p.restaurante_id where r.slug = '${SLUG}' and p.disponible and p.activo order by p.nombre limit 1`).split('|');
+    const almacenado = await pm.evaluate(() => JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage }));
+    comprobar('nada de lo que guarda el teléfono lleva el código de la mesa', almacenado.includes('carta:armado:v1') && !almacenado.includes(codigo));
+    await soloMira.setOffline(true);
+    const recargar = async (ruta) => {
+      await pm.goto(`${ORIGEN}${ruta}`, { waitUntil: 'load' }).catch(() => {});
+    };
+    const aparece = (l) => l.first().waitFor({ timeout: 15000 }).then(() => true, () => false);
+    for (const [nombre, ruta, visible] of [
+      ['/m/<código>', `/m/${codigo}`, () => menuDeLaCeiba(pm)],
+      ['/m/<código>/menu', `/m/${codigo}/menu`, () => menuDeLaCeiba(pm)],
+      ['/m/<código>/platillo/<id>', `/m/${codigo}/platillo/${platillo[0]}`, () => pm.getByRole('heading', { name: platillo.slice(1).join('|') })],
+    ]) {
+      await recargar(ruta);
+      comprobar(`sin red, ${nombre} enseña la copia`, await aparece(visible()));
+    }
+    await recargar(`/m/${codigo}/menu`);
+    comprobar('con su aviso', await aparece(pm.getByText(/última copia guardada del menú|^Sin conexión\./)));
+    await recargar(`/m/${mesaDos.codigo}/menu`);
+    comprobar('otra mesa, sin red, sigue en «Sin conexión»', await aparece(pm.getByRole('heading', { name: 'Sin conexión' })));
+    await soloMira.close();
 
     // ── instalabilidad ───────────────────────────────────────────────────────
     decir('g. instalabilidad (CDP)');

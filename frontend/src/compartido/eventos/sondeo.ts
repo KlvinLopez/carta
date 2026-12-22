@@ -1,7 +1,8 @@
 /**
- * Sondeo de una pantalla que **no tiene línea de avisos**: hoy, la espera del aparato del personal que el dueño todavía
- * no autoriza (`personal/AparatoNoAutorizado.tsx`, AC-41.2), que sin credencial no puede abrir `GET /op/eventos`
- * (ADR-018, punto 10). Vive junto a `canal.ts` porque es la misma regla: nada con la página oculta (AC-40.6).
+ * Sondeo de una pantalla que **no tiene línea de avisos**: la espera del aparato del personal que el dueño todavía no
+ * autoriza (`personal/AparatoNoAutorizado.tsx`, AC-41.2), que sin credencial no puede abrir `GET /op/eventos` (ADR-018,
+ * punto 10), y el reintento del comensal que mira la copia del menú sin que la mesa le haya contestado
+ * (`comensal/SesionMesa.tsx`, T-4.36). Vive junto a `canal.ts` porque es la misma regla: nada con la página oculta (AC-40.6).
  *
  * - Pregunta cada `cada` ms (5 s por omisión), esperando a que termine la lectura anterior: nunca dos a la vez. Con
  *   `primeraLecturaTrasCada` la primera también espera `cada` (quien lo arranca acaba de preguntar).
@@ -12,6 +13,8 @@
  *   volver a verse no se salta esa espera. Una vuelta que cae dentro de la guarda, si no queda nada vivo, se programa para
  *   cuando ésta cierre (como `volver` de `canal.ts`): nunca deja el sondeo muerto. `detenida` apaga el
  *   sondeo (la pantalla ya sabe qué mostrar); `otra_vez` vuelve a leer sin esperar.
+ * - Con `azar` (0 a 1) cada espera se mueve al azar en esa proporción, para que los teléfonos de un local no pregunten a
+ *   la vez cuando el servidor vuelve; lo que pida `Retry-After` sólo se alarga, nunca se adelanta.
  */
 import type { Lectura } from './canal';
 
@@ -26,6 +29,14 @@ export interface OpcionesSondeo {
   cada?: number;
   /** La primera lectura espera `cada` en vez de ser inmediata (quien ya acaba de preguntar). Volver a verse sigue leyendo al instante. */
   primeraLecturaTrasCada?: boolean;
+  /** Hasta dónde crece la espera entre fallos; por omisión, `SONDEO_RETROCESO_MAX_MS`. */
+  retrocesoMax?: number;
+  /** Cuánto se mueve cada espera al azar (0.2 = ±20 %); por omisión, nada. */
+  azar?: number;
+  /** `Retry-After` es sólo un mínimo: la espera sigue creciendo aunque el servidor pida menos. Por omisión, lo sustituye. */
+  retryAfterComoMinimo?: boolean;
+  /** Lo que pidió el servidor en la lectura que llevó a arrancar el sondeo: con `primeraLecturaTrasCada`, no se adelanta. */
+  pedidoAlEmpezarS?: number | null;
   documento?: Document;
   ventana?: Window;
 }
@@ -34,7 +45,10 @@ export interface Sondeo {
   detener(): void;
 }
 
-export function iniciarSondeo({ leer, cada = SONDEO_CADA_MS, primeraLecturaTrasCada = false, documento = document, ventana = window }: OpcionesSondeo): Sondeo {
+export function iniciarSondeo({ leer, cada = SONDEO_CADA_MS, primeraLecturaTrasCada = false, retrocesoMax = SONDEO_RETROCESO_MAX_MS, azar = 0, retryAfterComoMinimo = false, pedidoAlEmpezarS = null, documento = document, ventana = window }: OpcionesSondeo): Sondeo {
+  const conAzar = (ms: number) => (azar ? Math.round(ms * (1 + azar * (2 * Math.random() - 1))) : ms);
+  /** Lo que pide `Retry-After`, con tope; el azar sólo lo alarga. */
+  const loPedido = (s: number | null) => (s ? Math.round(Math.min(s * 1000, SONDEO_RETRY_AFTER_MAX_MS) * (1 + azar * Math.random())) : null);
   let parado = false;
   let temporizador: ReturnType<typeof setTimeout> | null = null;
   let control: AbortController | null = null;
@@ -74,7 +88,7 @@ export function iniciarSondeo({ leer, cada = SONDEO_CADA_MS, primeraLecturaTrasC
         fallos = 0;
         proximoPermitidoEn = 0;
         etag = lectura.etag ?? etag;
-        programar(cada);
+        programar(conAzar(cada));
         return;
       case 'otra_vez':
         programar(0);
@@ -84,8 +98,9 @@ export function iniciarSondeo({ leer, cada = SONDEO_CADA_MS, primeraLecturaTrasC
         return;
       case 'fallo': {
         fallos += 1;
-        const retroceso = Math.min(cada * 2 ** fallos, SONDEO_RETROCESO_MAX_MS);
-        const espera = lectura.reintentarEnS ? Math.min(lectura.reintentarEnS * 1000, SONDEO_RETRY_AFTER_MAX_MS) : retroceso;
+        const pedida = loPedido(lectura.reintentarEnS);
+        const retroceso = () => conAzar(Math.min(cada * 2 ** fallos, retrocesoMax));
+        const espera = pedida === null ? retroceso() : retryAfterComoMinimo ? Math.max(pedida, retroceso()) : pedida;
         proximoPermitidoEn = Date.now() + espera;
         programar(espera);
         return;
@@ -145,7 +160,11 @@ export function iniciarSondeo({ leer, cada = SONDEO_CADA_MS, primeraLecturaTrasC
   // La primera lectura es inmediata si se ve; si nace oculta, espera a verse.
   if (!oculto()) {
     ultimaVuelta = Date.now();
-    if (primeraLecturaTrasCada) programar(cada);
+    if (primeraLecturaTrasCada) {
+      const pedida = loPedido(pedidoAlEmpezarS);
+      if (pedida !== null) proximoPermitidoEn = ultimaVuelta + pedida;
+      programar(Math.max(pedida ?? 0, conAzar(cada)));
+    }
     else void ronda();
   }
 
