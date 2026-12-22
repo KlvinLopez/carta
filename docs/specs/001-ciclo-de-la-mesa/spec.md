@@ -290,6 +290,8 @@ Definiciones:
 - **AC-29.14** — CUANDO el personal marque «mesa limpia» con alguien esperando por AC-29.13, EL sistema DEBERÁ dejarlo entrar sin volver a escanear, con las reglas de un escaneo normal (horario, US-38; máximo de comensales, AC-33.7): el primero en entrar abre la mesa (AC-29.1). Con la pantalla oculta, entra al volver a verla. *Enmienda del 13 de diciembre de 2026 (decisión de Calvin).*
 - **AC-29.15** — EL sistema DEBERÁ mantener un solo aviso de AC-29.13 por mesa mientras nadie lo atienda, aunque escaneen varias personas o la misma varias veces; el aviso DEBERÁ desaparecer al marcarse la mesa limpia, y la espera de cada teléfono DEBERÁ terminar a los 10 minutos sin «mesa limpia» con un mensaje que le pida hablar con el mesero (el mismo plazo de una solicitud, AC-33.4). *Enmienda del 13 de diciembre de 2026 (decisión de Calvin).*
 - **AC-29.13 a AC-29.15** — *Enmienda del 18 de diciembre de 2026 (decisiones A11 a A13 de Calvin; [Spec 004](../004-la-llave-de-la-mesa/spec.md), ADR-021; tarjeta A14):* escanear una mesa pagada ya no avisa a nadie ni deja a nadie esperando: el mesero se entera al ir a dar la entrada, cuando se le ofrece primero «Mesa limpia» (AC-42.18), y estos tres criterios los retiró T-4.26 (19 de diciembre de 2026).
+- **AC-29.16** — CUANDO el personal valide el pago de una cuenta y el total que vio en su pantalla no coincida con el total vigente, EL sistema NO DEBERÁ validarla y DEBERÁ enseñarle el total nuevo antes de que vuelva a confirmar. *Añadido el 22 de diciembre de 2026 (decisión B5 de Calvin, 17 de diciembre).*
+- **AC-29.17** — CUANDO el dueño o un gerente cierre o valide la cuenta de un comensal, o cancele uno de sus platillos, desde su panel, EL sistema DEBERÁ decirle al comensal que lo hizo «el encargado», nunca el nombre de su cuenta; si lo hizo alguien del personal, su nombre como hoy. *Añadido el 22 de diciembre de 2026 (decisión B3 de Calvin, 17 de diciembre).*
 
 **Escenarios**
 - **AC-29.1** · Dado La Ceiba, mesa 7 libre · Cuando Ana escanea a las 20:58 · Entonces el personal ve la mesa 7 «abierta» con un comensal.
@@ -307,6 +309,8 @@ Definiciones:
 - **AC-29.13** · Dado la mesa 7 pagada a las 23:30 y Marisol que olvidó marcarla limpia · Cuando Dani escanea · Entonces Marisol ve «Mesa 7: alguien quiere sentarse. Márcala limpia» y Dani ve «Ya le avisamos a tu mesero; en cuanto la mesa esté lista, entras»; no hay sesión nueva ni solicitud.
 - **AC-29.14** · Dado Dani esperando · Cuando Marisol marca la mesa 7 limpia · Entonces el teléfono de Dani entra solo a una mesa sin nada del grupo anterior, con Dani como su primer comensal.
 - **AC-29.15** · Dado Dani y Eva que escanean tres veces entre las dos · Entonces Marisol ve un solo aviso de la mesa 7; si a los 10 min nadie la marcó limpia, sus teléfonos dicen «habla con tu mesero».
+- **AC-29.16** · Dado Beto con $480 y propina de $48 en la pantalla de Marisol ($528) · Cuando Beto sube su propina a $72 y, antes de que la pantalla se entere, Marisol toca «Sí, cobré $528» · Entonces la cuenta sigue «por pagar» y Marisol ve que ahora son $552.
+- **AC-29.17** · Dado que Doña Lupe valida el pago de Beto desde su panel, con el nombre completo de su cuenta de Google · Entonces el teléfono de Beto dice «El encargado validó tu pago»; si lo valida Marisol, dice «Marisol validó tu pago».
 
 ### US-30 — El pase del comensal y el estatus de la mesa
 

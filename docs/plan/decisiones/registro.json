@@ -1,8 +1,8 @@
 {
   "titulo": "Decisiones de Carta",
-  "actualizado": "2026-12-20",
-  "actualizado_texto": "20 de diciembre de 2026: tus respuestas a B17, B18 y B19, el límite medido de los restaurantes de 40 mesas y las tareas T-4.29 y T-4.30",
-  "edicion": "2026-12-20-4",
+  "actualizado": "2026-12-22",
+  "actualizado_texto": "22 de diciembre de 2026: la maestra y las hijas pasan a Opus 5.6 (D12), queda una pregunta sobre Sonnet (D13), y B3 y B5 ya se construyen en T-4.31",
+  "edicion": "2026-12-22-1",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
     "comensal": {"nombre": "Comensal", "color": "#8A5A00"},
@@ -231,6 +231,76 @@
     }
   ],
   "tarjetas": [
+    {
+      "id": "D13", "seccion": "decidir", "grupo": "detalles",
+      "titulo": "¿Las tareas en Sonnet 5.5 pasan también a Sonnet 5.6?",
+      "corto": "Sonnet 5.6",
+      "cuando": "No detiene nada: antes de la próxima tarea que vaya en Sonnet",
+      "escena": {
+        "titulo": "La maestra lanza una tarea de pantallas, de las que no tocan dinero ni permisos",
+        "pasos": [
+          {
+            "a": "calvin",
+            "como": "Tú, el 24 de noviembre",
+            "t": "Decidiste que esas tareas van en Sonnet, para gastar menos que con Opus.",
+            "tipo": "ok"
+          },
+          {
+            "a": "carta",
+            "como": "Hoy",
+            "t": "La hija nace en Sonnet 5.5 con esfuerzo high, como dice la decisión 10. Las tres revisiones de cada entrega también usan Sonnet.",
+            "tipo": "ok"
+          },
+          {
+            "a": "carta",
+            "como": "Desde el 21 de diciembre",
+            "t": "Existe Sonnet 5.6: cuesta lo mismo por token y saca más puntos en el índice.",
+            "tipo": "alerta"
+          }
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "comparar",
+          "titulo": "Sonnet en high, el esfuerzo que usan las hijas y las revisiones",
+          "columnas": ["Sonnet 5.5 (hoy)", "Sonnet 5.6"],
+          "filas": [
+            ["Puntaje", "38", "54"],
+            ["Precio por millón de tokens (entrada · salida)", "2 · 10 USD", "2 · 10 USD"],
+            ["Tokens de salida por tarea", "73.1 mil", "56.7 mil"]
+          ]
+        }
+      ],
+      "problema": [
+        "Tu respuesta del 22 de diciembre habla de Opus. Sonnet es otra fila de la misma decisión y no la cambié sin preguntarte.",
+        "El índice no publica el costo por tarea en este esfuerzo; el precio por token es el mismo y usa menos tokens de salida.",
+        "Si Anthropic limitó también a Sonnet 5.6 en desarrollo de IA, no está comprobado; aplicaría la misma excepción de D12."
+      ],
+      "relacion": ["D11", "D12"],
+      "fuente": "Artificial Analysis Intelligence Index v5.1, artificialanalysis.ai/models/claude-sonnet-5-6 y claude-sonnet-5-5, consultado el 22 de diciembre de 2026; docs/plan/README.md, decisión 10",
+      "opciones": [
+        {
+          "t": "Sí, Sonnet 5.6 con el mismo esfuerzo",
+          "rec": true,
+          "efectos": [
+            "Más puntos por el mismo precio por token; la maestra cambia la decisión 10 y /orquestar.",
+            "Opus queda para lo delicado, como hoy."
+          ]
+        },
+        {
+          "t": "No, seguir en Sonnet 5.5",
+          "efectos": ["Nada cambia; se vuelve a preguntar cuando Sonnet 5.5 se retire."]
+        },
+        {
+          "t": "Todo en Opus 5.6, también las pantallas",
+          "efectos": [
+            "El mejor puntaje en todo (62 en xhigh).",
+            "Cada token cuesta el doble que en Sonnet y tu límite de uso se acaba antes."
+          ]
+        },
+        {"t": "Otra (escríbela)", "otra": true}
+      ]
+    },
     {
       "id": "A16", "seccion": "hecho", "grupo": "seguridad",
       "titulo": "Sacar entre dos: ¿puede un intruso con un segundo teléfono propio sacar a quien llegó antes?",
@@ -764,7 +834,7 @@
       "titulo": "El comensal nunca ve el nombre de la cuenta de Google del dueño",
       "tu_respuesta": "Mostrar al encargado o a la persona que atendió la orden, nunca el nombre de la cuenta de Google.",
       "decision": "Si cierra o valida la cuenta alguien del personal, el comensal ve su nombre. Si lo hace el dueño desde su panel, ve «el encargado».",
-      "quien": "Una hija (el servidor arma ese nombre en app/services/ciclo.py; el teléfono lo pinta en HojaCuenta).",
+      "quien": "La hija de T-4.31 (04 §8, desde el 22 de diciembre): el servidor manda «El encargado» y el teléfono no cambia. Criterio AC-29.17.",
       "cuando": "Antes del primer restaurante",
       "fuente": "app/services/ciclo.py; frontend/src/comensal/cuenta/HojaCuenta.tsx; 04 §8, notas de T-3.7"
     },
@@ -784,7 +854,7 @@
       "titulo": "Validar un pago comprueba el total que vio el mesero",
       "tu_respuesta": "Agregar la comprobación.",
       "decision": "Al validar un pago, el teléfono manda el total que vio el mesero. Si no coincide con el de la base, el servidor responde 409 y el mesero ve el total nuevo antes de volver a tocar.",
-      "quien": "Una hija: contrato, servidor y teléfono del personal.",
+      "quien": "La hija de T-4.31 (04 §8, desde el 22 de diciembre): contrato, servidor, teléfono del personal y panel. Criterio AC-29.16.",
       "cuando": "Antes del primer restaurante",
       "fuente": "04 §11, filas «T-3.16» y su integración (13 de diciembre)"
     },
@@ -868,6 +938,27 @@
       "fuente": "Artificial Analysis Intelligence Index v5.1, artificialanalysis.ai/models/claude-opus-5-5 (y sonnet-5-5, haiku-5-5, fable-5-2), consultado el 18 de diciembre de 2026; docs/plan/README.md, decisión 10; 04 §11, fila del 18 de diciembre",
       "pr": "https://github.com/KlvinLopez/carta/pull/143",
       "fecha": "2026-12-18"
+    },
+    {
+      "id": "D12", "seccion": "por_hacer",
+      "titulo": "Opus 5.6 en lugar de Opus 5.5, salvo desarrollo de IA",
+      "tu_respuesta": "Sí, pasa las hijas que faltan a Opus 5.6 y cambiamos esta configuración para ya mejor usar este modelo, siempre y cuando no trabajemos cosas de desarrollo de AI.",
+      "decision": "La sesión maestra y las hijas en Opus corren en Opus 5.6, con el mismo esfuerzo (xhigh). Una tarea de desarrollo de IA (entrenar, ajustar u optimizar modelos) iría en Opus 5.5; hoy el plan no tiene ninguna. Importar la carta con la API de Claude es usar un modelo, no desarrollarlo.",
+      "visual": [
+        {
+          "tipo": "comparar",
+          "titulo": "Opus en xhigh, el esfuerzo de las hijas",
+          "columnas": ["Opus 5.5", "Opus 5.6"],
+          "filas": [
+            ["Puntaje", "54", "62"],
+            ["Precio por millón de tokens (entrada · salida)", "4 · 20 USD", "4 · 20 USD"],
+            ["Tokens de salida por tarea", "125 mil", "68.2 mil"]
+          ]
+        }
+      ],
+      "quien": "La maestra ya cambió la decisión 10, /orquestar y CLAUDE.md. T-4.28 y T-4.30 ya corrían en Opus 5.5 y así terminan; T-4.31 y las siguientes nacen en Opus 5.6.",
+      "cuando": "Desde el 22 de diciembre",
+      "fuente": "Artificial Analysis Intelligence Index v5.1, artificialanalysis.ai/models/claude-opus-5-6 y claude-opus-5-5, consultado el 22 de diciembre de 2026; docs/plan/README.md, decisión 10"
     },
     {
       "id": "D6", "seccion": "por_hacer",
