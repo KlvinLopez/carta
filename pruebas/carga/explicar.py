@@ -14,6 +14,12 @@ Imprime una línea JSON por sentencia (ruta, resumen del SQL sin parámetros, ti
 de ejecución, nodos con `Seq Scan` y filas) y una final con el tamaño de la base (platillos,
 sesiones, miembros, ítems, comandas). `informe.mjs` las cuenta: **ninguna consulta crítica pasa de
 20 ms** (02 §10, verificación de T-4.4). Sólo contra una base local de carga (nombre con `carga`).
+
+Con `--fase <nombre>` (T-4.30: el antes y el después de la foto del piso) las líneas salen como
+`tipo: consulta_fase` y `base_fase` con su `fase` (las de T-4.4 no se cuentan dos veces) y, por
+paso, una `tipo: sentencias` con las **ejecutadas** (con repeticiones) y las distintas. Con
+`CARGA_RAIZ=<checkout>` la app se importa de ese checkout (el código de antes, en un
+`git worktree` del commit base), como en `instrumentada.py`.
 """
 
 from __future__ import annotations
@@ -23,19 +29,26 @@ import asyncio
 import contextvars
 import hashlib
 import json
+import os
 import re
 import sys
+from collections import Counter
 from collections.abc import Awaitable, Callable
+from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from httpx import ASGITransport, AsyncClient
-from sqlalchemy import event, text
+if os.environ.get("CARGA_RAIZ"):
+    sys.path.insert(0, str(Path(os.environ["CARGA_RAIZ"]).resolve()))
 
-from app.core.config import settings
+from httpx import ASGITransport, AsyncClient  # noqa: E402
+from sqlalchemy import event, text  # noqa: E402
+
+from app.core.config import settings  # noqa: E402
 
 RUTA_ACTUAL: contextvars.ContextVar[str | None] = contextvars.ContextVar("ruta", default=None)
 CAPTURADAS: dict[str, list[tuple[str, Any]]] = {}
+EJECUTADAS: Counter[str] = Counter()  # por paso, con repeticiones (T-4.30)
 LIMITE_MS = 20.0
 
 
@@ -58,6 +71,7 @@ def instalar_captura() -> None:
         if cabeza not in {"SELECT", "WITH", "UPDATE", "INSERT", "DELETE"}:
             return
         CAPTURADAS.setdefault(ruta, []).append((statement, parameters))
+        EJECUTADAS[ruta] += 1
 
 
 async def explicar(
@@ -213,6 +227,14 @@ async def correr(manifiesto: dict[str, Any]) -> list[dict[str, Any]]:
         comandas = await paso(
             "GET /op/comandas", lambda: http.get("/api/v1/op/comandas", cookies=cookies_staff)
         )
+
+        async def vuelta() -> None:
+            # Lo que hace una pantalla del personal tras cada aviso (T-3.6): las dos lecturas
+            # seguidas, con la memoria vaciada sólo antes de la primera (T-4.30).
+            await http.get("/api/v1/op/mesas", cookies=cookies_staff)
+            await http.get("/api/v1/op/comandas", cookies=cookies_staff)
+
+        await paso("GET /op/mesas + GET /op/comandas", vuelta)
         await paso(
             "GET /op/comandas?estado=servida",
             lambda: http.get("/api/v1/op/comandas?estado=servida", cookies=cookies_staff),
@@ -298,7 +320,7 @@ async def tamano() -> dict[str, int]:
     return dict(zip((*claves, "eventos"), (int(x) for x in filas), strict=True))
 
 
-async def principal(rutas: list[str], salida: str) -> None:
+async def principal(rutas: list[str], salida: str, fase: str | None = None) -> None:
     from app.db.database import close_db
 
     manifiesto: dict[str, Any] = {"restaurantes": []}
@@ -308,11 +330,27 @@ async def principal(rutas: list[str], salida: str) -> None:
     try:
         filas = await correr(manifiesto)
         explicadas = [f for f in filas if f.get("explicable")]
-        lineas = [json.dumps({"tipo": "consulta", **fila}, ensure_ascii=False) for fila in filas]
+        consulta = {"tipo": "consulta"} if fase is None else {"tipo": "consulta_fase", "fase": fase}
+        lineas = [json.dumps({**consulta, **fila}, ensure_ascii=False) for fila in filas]
+        if fase is not None:
+            distintas = Counter(fila["ruta"] for fila in filas)
+            lineas += [
+                json.dumps(
+                    {
+                        "tipo": "sentencias",
+                        "fase": fase,
+                        "ruta": ruta,
+                        "ejecutadas": EJECUTADAS[ruta],
+                        "distintas": distintas[ruta],
+                    },
+                    ensure_ascii=False,
+                )
+                for ruta in EJECUTADAS
+            ]
         lineas.append(
             json.dumps(
                 {
-                    "tipo": "base",
+                    **({"tipo": "base"} if fase is None else {"tipo": "base_fase", "fase": fase}),
                     **(await tamano()),
                     "consultas": len(filas),
                     "explicadas": len(explicadas),
@@ -333,12 +371,13 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0] if __doc__ else None)
     p.add_argument("--manifiesto", required=True, action="append", help="uno o más")
     p.add_argument("--salida", required=True, help="las líneas JSON")
+    p.add_argument("--fase", help="antes o después de un cambio (T-4.30): otro tipo de línea")
     a = p.parse_args(argv)
     base = urlsplit(settings.DATABASE_URL).path.lstrip("/")
     if settings.ENTORNO != "desarrollo" or "carga" not in base:
         print("explicar: sólo con ENTORNO=desarrollo y una base de carga.", file=sys.stderr)
         return 2
-    asyncio.run(principal(a.manifiesto, a.salida))
+    asyncio.run(principal(a.manifiesto, a.salida, a.fase))
     return 0
 
 

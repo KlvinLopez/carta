@@ -438,13 +438,18 @@ def _separar_punto(punto: re.Match[str]) -> str:
     return punto[0] if antes and despues else f"{punto[0]} "
 
 
+def sin_enlaces(texto: str) -> str:
+    """Un texto que escribió el dueño, en una línea (sin caracteres de control ni saltos) y sin nada que
+    un programa vuelva enlace. También lo usa `scripts/reporte_semanal.py`."""
+    limpio = str(limpiar_texto(texto)).replace("://", " ")
+    return " ".join(_PUNTO_PEGADO.sub(_separar_punto, limpio).split())
+
+
 def _nombre_citado(nombre: str) -> str:
-    """El nombre que escribió el dueño, entre comillas que él no puede cerrar, en una línea (sin
-    caracteres de control ni saltos), sin nada que un programa de correo vuelva enlace y con
+    """El nombre que escribió el dueño, entre comillas que él no puede cerrar, `sin_enlaces` y con
     `LARGO_DEL_NOMBRE` caracteres como mucho."""
     # Las comillas, primero: quitarlas después podría volver a pegar «http:»//evil».
-    limpio = re.sub("[«»]", "", str(limpiar_texto(nombre))).replace("://", " ")
-    limpio = " ".join(_PUNTO_PEGADO.sub(_separar_punto, limpio).split())
+    limpio = sin_enlaces(re.sub("[«»]", "", nombre))
     if len(limpio) > LARGO_DEL_NOMBRE:
         limpio = f"{limpio[: LARGO_DEL_NOMBRE - 1].rstrip()}…"
     return f"«{limpio}»"

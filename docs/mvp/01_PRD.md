@@ -325,7 +325,7 @@ Comensal escanea QR de mesa
 #### US-24 — Medir qué funciona
 - **AC-24.1** — EL sistema DEBERÁ registrar, por cada visita (miembro de la mesa y día del restaurante), cuántas veces abrió el menú, abrió un platillo, buscó y filtró y la familia de su navegador, y, por cada platillo y día, cuántas veces se abrió (enmendado el 19 de diciembre de 2026 por el ADR-022; antes, una lista de eventos).
 - **AC-24.2** — EL sistema DEBERÁ almacenar la analítica sin IP ni huella de IP y sin identificadores publicitarios (enmendado el 19 de diciembre de 2026 por el ADR-022; antes admitía un hash con sal rotativa).
-- **AC-24.3** — EL sistema DEBERÁ exponer un endpoint interno que devuelva las métricas M1–M5 por restaurante y rango de fechas.
+- **AC-24.3** — EL sistema DEBERÁ exponer un endpoint interno que devuelva, por restaurante y rango de fechas, las métricas M1–M4 y G1 con las definiciones de [01 §1 del plan](../plan/01_Alcance_v1.md) (precisado el 22 de diciembre de 2026, T-4.6; antes decía «M1–M5»: la retención, M5, son los restaurantes activos a las 6 semanas y se cuenta a mano).
 
 ### Criterios de la Spec 001 que retiró la Spec 004
 

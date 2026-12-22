@@ -574,6 +574,9 @@ def test_las_rutas_del_dueno_comprueban_su_restaurante() -> None:
     assert vistas == del_dueno
 
 
+# El resumen del restaurante (T-4.6, AC-24.3): sólo cuentas, sin importes ni propinas.
+RUTAS_T_4_6 = {("get", f"{A}/restaurantes/{{rid}}/resumen")}
+
 # ---------------------------------------------------------------------------
 # B13 · listas cerradas: ni rutas ni campos de entrada de más
 # ---------------------------------------------------------------------------
@@ -634,6 +637,7 @@ def test_el_contrato_de_la_fase_no_tiene_rutas_de_mas(openapi: dict[str, Any]) -
         | {(m, r) for m, r, _ in CONTRATO_FASE_3}
         | RUTAS_SPEC_004
         | CONTRATO_SPEC_004
+        | RUTAS_T_4_6
     )
     assert publicadas - esperadas == set(), "rutas de más"
     assert esperadas - publicadas == set(), "rutas que faltan"
