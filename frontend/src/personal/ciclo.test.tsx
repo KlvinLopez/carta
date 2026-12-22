@@ -337,7 +337,7 @@ describe('la importe a cobrar con la hoja de validar abierta', () => {
     await u.click(screen.getByRole('button', { name: 'Validar el pago de Ana' }));
     await screen.findByRole('button', { name: 'Sí, cobré $110.00' });
     const ana = op.miembros[idMesa(2)]![0]!;
-    await op.servicio.validarPago(ana.id, op.mesas[1]!.sesion_id!);
+    await op.servicio.validarPago(ana.id, op.mesas[1]!.sesion_id!, 11000);
     op.linea.avisar();
     expect(await screen.findByText(/Esta mesa cambió mientras la veías/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Sí, cobré/ })).not.toBeInTheDocument();

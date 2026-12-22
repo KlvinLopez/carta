@@ -502,12 +502,14 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
       avisar();
       return detalleDe(m);
     },
-    async validarPago(miembroId, sesionId) {
-      await entrar('validarPago', miembroId, sesionId);
+    async validarPago(miembroId, sesionId, totalVistoCentavos) {
+      await entrar('validarPago', miembroId, sesionId, totalVistoCentavos);
       const m = mesaDelMiembro(miembroId, sesionId);
       const x = miembroDeMesa(m, miembroId);
       if (x.cuenta.estado === 'pagada') throw conflicto('PAGO_YA_VALIDADO', 'El pago de esta cuenta ya se validó.');
       if (x.cuenta.estado !== 'cuenta_cerrada') throw conflicto('CUENTA_ABIERTA', 'Primero cierra la cuenta.');
+      // Como el servidor (AC-29.16): sólo compara, después de los otros dos 409, y no cambia nada.
+      if (totalVistoCentavos !== x.cuenta.total_a_cobrar_centavos) throw conflicto('TOTAL_CAMBIADO', 'El pago no se validó: la cuenta cambió. Revisa el total nuevo.');
       x.cuenta.estado = 'pagada';
       x.cuenta.pago_validado = { en: iso(0), por: { tipo: 'personal', nombre: persona.nombre } };
       estadoDeLaMesa(m);

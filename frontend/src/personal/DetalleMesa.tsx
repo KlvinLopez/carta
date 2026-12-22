@@ -23,9 +23,18 @@ interface Props {
 
 type Vista = { fase: 'cargando' } | { fase: 'lista'; detalle: MesaDetalleOp } | { fase: 'no_existe' } | { fase: 'error'; mensaje: string };
 
-/** Lo que espera confirmación en una hoja inferior. Sólo ids: lo vigente se lee de `detalle` en cada render. */
+type HojaValidar = Extract<Hoja, { tipo: 'validar' }>;
+
+/** Lo que espera confirmación en una hoja inferior. Sólo ids y lo que se vio al tocar: lo vigente se lee de `detalle` en cada render. */
 type Hoja =
-  | { tipo: 'validar'; miembroId: string; /** El total que se mostró al tocar: si cambia, se pide tocar de nuevo. */ visto: number }
+  | {
+      tipo: 'validar';
+      miembroId: string;
+      /** El total que se mostró al tocar: viaja con la petición (AC-29.16) y, si cambia, se pide tocar de nuevo. */
+      visto: number;
+      /** Lo que respondió el servidor si ese total ya no era el de la cuenta (409 `TOTAL_CAMBIADO`): el pago no se validó. */
+      rechazo?: string;
+    }
   | { tipo: 'cerrar_todas' }
   /** `sesionId` es la sesión que se vio al abrir la hoja: la que se manda, nunca la vigente. */
   | { tipo: 'limpia'; sesionId: string }
@@ -95,6 +104,11 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
   const [fallo, setFallo] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [hoja, setHoja] = useState<Hoja | null>(null);
+  /** La hoja que se ve ahora, para saber al llegar una respuesta si la que la pidió sigue abierta. */
+  const hojaRef = useRef<Hoja | null>(null);
+  useEffect(() => {
+    hojaRef.current = hoja;
+  }, [hoja]);
   /** La llave que se está enseñando (AC-42.4): sólo en el estado de esta pantalla, nunca en el navegador ni en un registro (AC-42.11). */
   const [llave, setLlave] = useState<LlaveEnPantalla | null>(null);
   const pedida = useRef(0);
@@ -140,6 +154,9 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
    * Una acción de la mesa. La respuesta es la mesa ya cambiada: se pinta al instante, sin esperar al canal. Con 409 de
    * «ya está hecho» o con la sesión ya no vigente se recarga la mesa y se avisa sin asustar; los demás 409 llevan el
    * mensaje del servidor tal cual.
+   *
+   * La hoja se cierra al tocar, salvo la de validar el pago (`enHoja`): ésa espera la respuesta abierta y, si el total que
+   * se vio ya no es el de la cuenta, se queda, dice que el pago no se validó y relee **antes** de soltar el botón (AC-29.16).
    */
   async function ejecutar(
     clave: string,
@@ -147,12 +164,16 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
     permiso?: Permiso,
     /** Un fallo que la pantalla resuelve de otra manera que con su mensaje: devuelve lo que hay que hacer **después** de releer la mesa. */
     alFallar?: (error: unknown) => (() => void) | null,
+    /** La hoja de validar el pago que lanzó la acción, tal como se tocó. */
+    enHoja?: HojaValidar,
   ) {
     // Una clave a la vez: un doble toque no manda dos peticiones (el estado llega tarde: la guarda es la ref).
     if (enVuelo.current.has(clave)) return;
     enVuelo.current.add(clave);
     setHaciendo(new Set(enVuelo.current));
-    setHoja(null);
+    // Sólo cierra la hoja que lanzó la acción: si mientras tanto se cerró a mano o se abrió otra, no se toca.
+    const cerrarHoja = () => setHoja((h) => (enHoja === undefined || h === enHoja ? null : h));
+    if (!enHoja) cerrarHoja();
     setFallo(null);
     setAviso(null);
     const salio = escrituras.current;
@@ -162,10 +183,19 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
     let despues: (() => void) | null = null;
     try {
       resultado = await hacer();
+      if (enHoja) cerrarHoja();
     } catch (error) {
       if (error instanceof ErrorApi && error.estado === 401) return alNoAutorizado(error);
       despues = alFallar?.(error) ?? null;
       const f = clasificarFallo(error);
+      if (enHoja) {
+        if (error instanceof ErrorApi && error.estado === 409 && error.codigo === 'TOTAL_CAMBIADO' && hojaRef.current === enHoja) {
+          setHoja({ ...enHoja, rechazo: f.texto });
+          await Promise.all([cargar(), piso.recargar()]);
+          return;
+        }
+        cerrarHoja();
+      }
       // Un 404 puede ser «la mesa cambió» o «ya no tienes ese permiso»: tras recargar el piso, si el permiso se fue, se dice.
       if (error instanceof ErrorApi && error.estado === 404 && permiso) rechazada = permiso;
       if (despues) {
@@ -222,12 +252,14 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
   const detalleVigente = vista.fase === 'lista' ? vista.detalle : null;
   const enRojoDeDosVigente = detalleVigente !== null && piso.mesas ? hayRojoDeDos(detalleVigente.mesa, piso.mesas.ajustes.cerrar_primero_min, ahora) : false;
   const hojaSigue = hoja !== null && detalleVigente !== null && hojaVigente(hoja, detalleVigente, enRojoDeDosVigente);
+  // Con el pago en camino, que la cuenta salga «pagada» en una lectura es lo que hizo este mismo toque: decide la respuesta.
+  const hojaEspera = hoja?.tipo === 'validar' && haciendo.has(hoja.miembroId);
   useEffect(() => {
-    if (hoja !== null && detalleVigente !== null && !hojaSigue) {
+    if (hoja !== null && detalleVigente !== null && !hojaSigue && !hojaEspera) {
       setHoja(null);
       setAviso('Esta mesa cambió mientras la veías. Ya la actualizamos.');
     }
-  }, [hoja, detalleVigente, hojaSigue]);
+  }, [hoja, detalleVigente, hojaSigue, hojaEspera]);
 
   // La llave se dio sobre la sesión que se vio. Con la mesa libre no había ninguna: en cuanto alguien entra con esa llave la
   // mesa abre su sesión y la llave la adopta (si no, «Dar otra llave» seguiría mandando `null` y daría 409). Si la llave del
@@ -476,6 +508,8 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
         hayFlotante={hayFlotante}
         alHacer={(clave, fn, permiso) => void ejecutar(clave, sesionActual(fn), permiso)}
         alHacerEn={(sesionId, clave, fn, permiso) => void ejecutar(clave, () => fn(sesionId), permiso)}
+        alValidar={(h) => void ejecutar(h.miembroId, sesionActual((s) => servicio.validarPago(h.miembroId, s, h.visto)), 'validar_pago', undefined, h)}
+        validando={hojaEspera}
         alDarEntrada={darEntrada}
         alRegresar={() => void ejecutar('regresar', () => servicio.regresar!(mesa.id))}
         servicio={servicio}
@@ -508,13 +542,16 @@ interface PropsHojas {
   alHacer: (clave: string, fn: (sesion: string) => Promise<MesaDetalleOp>, permiso?: Permiso) => void;
   /** Como `alHacer`, pero con la sesión que vio la hoja: si ya no es la vigente, el servidor responde 409 `SESION_NO_VIGENTE`. */
   alHacerEn: (sesionId: string, clave: string, fn: (sesion: string) => Promise<MesaDetalleOp>, permiso?: Permiso) => void;
+  /** Valida el pago con el total que enseñaba la hoja al tocar; la hoja espera la respuesta abierta (AC-29.16). */
+  alValidar: (h: HojaValidar) => void;
+  validando: boolean;
   /** «Dar entrada» a la sesión que vio la hoja (la de «Cerrar primero»: AC-42.18). */
   alDarEntrada: (sesionId: string | null) => void;
   alRegresar: () => void;
   abrir: (h: Hoja) => void;
 }
 
-function Hojas({ hoja, alCerrar, detalle, puede, quedanPidiendo, hayFlotante, servicio, alHacer, alHacerEn, alDarEntrada, alRegresar, abrir }: PropsHojas) {
+function Hojas({ hoja, alCerrar, detalle, puede, quedanPidiendo, hayFlotante, servicio, alHacer, alHacerEn, alValidar, validando, alDarEntrada, alRegresar, abrir }: PropsHojas) {
   const mesa = detalle.mesa;
   if (!hoja) return null;
   const miembro = 'miembroId' in hoja ? detalle.miembros.find((x) => x.id === hoja.miembroId) : undefined;
@@ -533,11 +570,17 @@ function Hojas({ hoja, alCerrar, detalle, puede, quedanPidiendo, hayFlotante, se
           titulo={`Validar el pago de ${nombreDe(m)}`}
           descripcion={`consumo ${pesos(c.consumo_centavos)} · propina ${pesos(c.propina_centavos ?? 0)} · cobrar ${pesos(total)}`}
           etiqueta={cambio ? `Ver el total nuevo (${pesos(total)})` : `Sí, cobré ${pesos(total)}`}
-          onConfirmar={() => (cambio ? abrir({ tipo: 'validar', miembroId: m.id, visto: total }) : alHacer(m.id, (s) => servicio.validarPago(m.id, s), 'validar_pago'))}
+          cargando={validando}
+          onConfirmar={() => (cambio ? abrir({ tipo: 'validar', miembroId: m.id, visto: total }) : alValidar(hoja))}
         >
+          {hoja.rechazo && (
+            <p className={estilos.error} role="alert">
+              {hoja.rechazo}
+            </p>
+          )}
           {cambio && (
             <p className={estilos.estado} role="status">
-              La cuenta cambió mientras confirmabas: ahora son {pesos(total)}.
+              {hoja.rechazo ? 'Ahora' : 'La cuenta cambió mientras confirmabas: ahora'} son {pesos(total)}.
             </p>
           )}
           <p className={estilos.nota}>Carta no cobra: sólo registra que ya cobraste. La propina se anota a tu nombre.</p>

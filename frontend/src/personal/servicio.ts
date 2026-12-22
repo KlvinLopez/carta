@@ -71,7 +71,8 @@ export interface ServicioOp {
   cambiarEntrada(mesaId: string, sesionId: string, cerrada: boolean): Promise<MesaDetalleOp>;
   cerrarCuenta(miembroId: string, sesionId: string): Promise<MesaDetalleOp>;
   reabrirCuenta(miembroId: string, sesionId: string): Promise<MesaDetalleOp>;
-  validarPago(miembroId: string, sesionId: string): Promise<MesaDetalleOp>;
+  /** `totalVistoCentavos` es el total a cobrar que enseñaba la hoja al tocar: si ya es otro, 409 `TOTAL_CAMBIADO` (AC-29.16). */
+  validarPago(miembroId: string, sesionId: string, totalVistoCentavos: number): Promise<MesaDetalleOp>;
   quitar(miembroId: string, sesionId: string): Promise<MesaDetalleOp>;
   perdioSuLugar(miembroId: string, sesionId: string): Promise<MesaDetalleOp>;
   pasarCuenta(miembroId: string, sesionId: string, destinoMiembroId: string): Promise<MesaDetalleOp>;
@@ -265,7 +266,7 @@ export function crearServicioOp(buscar: typeof fetch = (...args) => fetch(...arg
     cambiarEntrada: (m, sesion, cerrada) => accion(`/mesas/${id(m)}/entrada`, { sesion_id: sesion, cerrada }),
     cerrarCuenta: (mi, sesion) => accion(`/miembros/${id(mi)}/cuenta/cerrar`, { sesion_id: sesion }),
     reabrirCuenta: (mi, sesion) => accion(`/miembros/${id(mi)}/cuenta/reabrir`, { sesion_id: sesion }),
-    validarPago: (mi, sesion) => accion(`/miembros/${id(mi)}/pago/validar`, { sesion_id: sesion }),
+    validarPago: (mi, sesion, visto) => accion(`/miembros/${id(mi)}/pago/validar`, { sesion_id: sesion, total_visto_centavos: visto }),
     quitar: (mi, sesion) => accion(`/miembros/${id(mi)}/quitar`, { sesion_id: sesion }),
     perdioSuLugar: (mi, sesion) => accion(`/miembros/${id(mi)}/flotante`, { sesion_id: sesion }),
     pasarCuenta: (mi, sesion, destino) => accion(`/miembros/${id(mi)}/pasar-cuenta`, { sesion_id: sesion, destino_miembro_id: destino }),

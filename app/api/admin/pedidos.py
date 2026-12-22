@@ -69,6 +69,7 @@ from app.schemas.personal_op import (
     MesasOp,
     PasarCuenta,
     SobreSesion,
+    ValidarPago,
 )
 from app.services import avisos, ciclo, comanda, correcciones, entrada, llaves, permisos
 from app.services import sesion as servicio_sesion
@@ -587,15 +588,23 @@ async def reabrir_cuenta(
 )
 async def validar_pago(
     miembro_id: UUID,
-    cuerpo: SobreSesion,
+    cuerpo: ValidarPago,
     response: Response,
     dueno: DuenoActual = Depends(CON_VALIDAR_PAGO),
     sesion: AsyncSession = Depends(get_db_session),
 ) -> MesaDetalleOp:
-    """La propina validada queda a nombre del dueño (`pago_validado_por_usuario_id`)."""
+    """La propina validada queda a nombre del dueño (`pago_validado_por_usuario_id`). 409
+    `TOTAL_CAMBIADO` si `total_visto_centavos` ya no es el total a cobrar (AC-29.16)."""
     rid = dueno.restaurante.id
     mesa_id = await _mesa_de_la_sesion(sesion, rid, cuerpo.sesion_id)
-    await ciclo.validar_pago(sesion, rid, cuerpo.sesion_id, miembro_id, _autor(dueno))
+    await ciclo.validar_pago(
+        sesion,
+        rid,
+        cuerpo.sesion_id,
+        miembro_id,
+        _autor(dueno),
+        total_visto_centavos=cuerpo.total_visto_centavos,
+    )
     return await _detalle(response, sesion, rid, mesa_id)
 
 

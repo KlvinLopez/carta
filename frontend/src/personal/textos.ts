@@ -32,6 +32,8 @@ const CON_MENSAJE_DEL_SERVIDOR = new Set([
   'COCINA_YA_EMPEZO',
   'ITEM_SIN_COMANDA',
   'PAGO_YA_VALIDADO',
+  // El total que enseñaba la hoja ya no es el de la cuenta (AC-29.16): la hoja se queda abierta y pide tocar de nuevo.
+  'TOTAL_CAMBIADO',
   'CUENTA_CERRADA',
   'CUENTA_ABIERTA',
   'CARGOS_POR_CANCELAR',

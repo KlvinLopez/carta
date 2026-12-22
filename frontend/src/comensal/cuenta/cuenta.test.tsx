@@ -178,6 +178,19 @@ describe('«Ya pagué» y el pago validado', () => {
     expect(within(hoja).queryByRole('button', { name: 'Ya pagué' })).toBeNull();
   });
 
+  // @ac AC-29.17
+  it.each([
+    ['la dueña desde su panel', 'operador' as const, 'El encargado'],
+    ['Marisol', 'personal' as const, 'Marisol'],
+  ])('si cerró y validó %s, el teléfono pinta el nombre que manda el servidor', async (_quien, tipo, nombre) => {
+    const { u, cuenta } = await montarMesa(RUTA);
+    const hoja = await abrirCuenta(u);
+    cuenta.cerrarPorPersonal(nombre, 7200, tipo);
+    expect(await within(hoja).findByRole('heading', { name: `${nombre} cerró tu cuenta.` })).toBeInTheDocument();
+    cuenta.validarPago(nombre, tipo);
+    expect(await within(hoja).findByText(`${nombre} validó tu pago. ¡Gracias!`)).toBeInTheDocument();
+  });
+
   // @ac AC-37.8
   it('si el personal validó justo antes de cambiar, la propina queda como estaba y se explica', async () => {
     const { u, cuenta, hoja } = await conCuentaCerrada();

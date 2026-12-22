@@ -129,13 +129,16 @@ export function crearServicioCuentaSimulado(opciones: OpcionesCuentaSimulado = {
     servicio,
     llamadas,
     cuenta: copia,
-    /** El personal cerró la cuenta de este comensal (AC-29.8, AC-31.3: «Marisol cerró tu cuenta»). */
-    cerrarPorPersonal(nombre: string, propina: number | null = null) {
-      actualizar({ estado: 'cuenta_cerrada', propina_centavos: propina, cerrada: { en: '2026-12-07T21:00:00Z', por: { tipo: 'personal', nombre } } });
+    /**
+     * El personal cerró la cuenta de este comensal (AC-29.8, AC-31.3: «Marisol cerró tu cuenta»). Con `operador` fue el
+     * dueño desde su panel: el servidor manda «El encargado», nunca el nombre de su cuenta (AC-29.17).
+     */
+    cerrarPorPersonal(nombre: string, propina: number | null = null, tipo: 'personal' | 'operador' = 'personal') {
+      actualizar({ estado: 'cuenta_cerrada', propina_centavos: propina, cerrada: { en: '2026-12-07T21:00:00Z', por: { tipo, nombre } } });
     },
     /** El personal validó el pago: la propina ya no se puede cambiar (AC-37.8). */
-    validarPago(nombre: string) {
-      actualizar({ estado: 'pagada', pago_validado: { en: '2026-12-07T21:10:00Z', por: { tipo: 'personal', nombre } } });
+    validarPago(nombre: string, tipo: 'personal' | 'operador' = 'personal') {
+      actualizar({ estado: 'pagada', pago_validado: { en: '2026-12-07T21:10:00Z', por: { tipo, nombre } } });
     },
     /** El personal reabrió la cuenta (AC-29.x): vuelve a pedir. */
     reabrir() {
