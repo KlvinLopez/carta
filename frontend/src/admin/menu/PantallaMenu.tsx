@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 
 import { Boton, Chip } from '../../compartido/componentes';
@@ -7,6 +7,8 @@ import { estilosPantalla as e } from '../../compartido/pantalla/Pantalla';
 import { useSesion } from '../acceso/Sesion';
 import { EstadoVacio } from '../armazon/EstadoVacio';
 import { useRestauranteActivo, type Restaurante } from '../armazon/RestauranteActivo';
+import { TarjetaResumen } from '../resumen/TarjetaResumen';
+import { crearServicioResumen } from '../resumen/servicio';
 import { CLAVE_SIN_CATEGORIA, GrupoCategoria } from './GrupoCategoria';
 import { HojaBaja } from './HojaBaja';
 import { LimiteMenu } from './LimiteMenu';
@@ -42,7 +44,14 @@ function agrupar(categorias: Categoria[], platillos: Platillo[]): Grupo[] {
   return grupos.filter((g) => g.filas.length > 0);
 }
 
-export function PantallaMenuConServicio({ servicio, restaurante }: { servicio: ServicioMenu; restaurante: Restaurante }) {
+interface PropsPantallaMenu {
+  servicio: ServicioMenu;
+  restaurante: Restaurante;
+  /** La tarjeta con las cuentas de hoy y de la semana (T-4.6): el menú es el inicio del panel. */
+  resumen?: ReactNode;
+}
+
+export function PantallaMenuConServicio({ servicio, restaurante, resumen }: PropsPantallaMenu) {
   const menu = useMenu(servicio, restaurante.id);
   const [busqueda, setBusqueda] = useState('');
   const [vista, setVista] = useState<Vista>('activos');
@@ -107,11 +116,15 @@ export function PantallaMenuConServicio({ servicio, restaurante }: { servicio: S
   const enEdicion = editando?.id ? (platillos.find((p) => p.id === editando.id) ?? null) : null;
   const platilloABaja = aBaja ? (platillos.find((p) => p.id === aBaja) ?? null) : null;
 
+  // En los tres estados va en el mismo lugar: la tarjeta no se desmonta (ni vuelve a leer) cuando llega el menú.
   const encabezado = (
-    <header className={e.encabezado}>
-      <p className={e.sobretitulo}>{restaurante.nombre}</p>
-      <h1 className={e.titulo}>Menú</h1>
-    </header>
+    <>
+      <header className={e.encabezado}>
+        <p className={e.sobretitulo}>{restaurante.nombre}</p>
+        <h1 className={e.titulo}>Menú</h1>
+      </header>
+      {resumen}
+    </>
   );
 
   if (menu.estado.tipo === 'cargando') {
@@ -280,10 +293,15 @@ export default function PantallaMenu() {
   const { api } = useSesion();
   const { activo } = useRestauranteActivo();
   const servicio = useMemo(() => crearServicioMenu(api), [api]);
+  const cuentas = useMemo(() => crearServicioResumen(api), [api]);
   if (!activo) return null;
   return (
     <LimiteMenu key={activo.id}>
-      <PantallaMenuConServicio servicio={servicio} restaurante={activo} />
+      <PantallaMenuConServicio
+        servicio={servicio}
+        restaurante={activo}
+        resumen={<TarjetaResumen servicio={cuentas} rid={activo.id} />}
+      />
     </LimiteMenu>
   );
 }
