@@ -544,7 +544,7 @@
       "id": "B22", "seccion": "decidir", "grupo": "seguridad",
       "corto": "Buzón comprobado",
       "titulo": "¿Comprobamos que el correo de los avisos es del dueño?",
-      "cuando": "No detiene el piloto: hace falta antes de abrir el alta a restaurantes que no conoces",
+      "cuando": "Antes de poner la llave de los correos en producción: hoy cualquiera con una cuenta de Google puede dar de alta un restaurante",
       "escena": {
         "titulo": "Alguien da de alta un restaurante falso",
         "pasos": [
@@ -575,6 +575,7 @@
           "columnas": ["Comprobar", "Sólo topes"],
           "filas": [
             ["Correos a alguien que no los pidió", "1, para preguntarle", "Hasta 24 al día"],
+            ["Los avisos de los restaurantes de verdad", "Siguen saliendo", "Unos falsos pueden callarlos"],
             ["Un dueño con un error de dedo", "Se entera: no le llega la confirmación", "No se entera"],
             ["Pasos de más para el dueño", "Un toque; cero si es el correo con el que entra", "Cero"],
             ["Trabajo", "Una tarea con un cambio en la base", "Nada"]
@@ -583,18 +584,19 @@
       ],
       "problema": [
         "El correo de Ajustes lo escribe el dueño y nadie comprueba que sea suyo.",
+        "Además, los restaurantes falsos gastan los 80 correos que comparten todos: con cuatro, en unas dos horas los de verdad se quedan sólo con su primer aviso del día. Con el buzón comprobado, uno sin comprobar no gasta de ahí.",
         "La ronda de T-4.29 ya quita lo más peligroso: el mensaje empieza con un texto fijo de Carta y el nombre del restaurante no puede llevar enlaces.",
         "Google o el enlace de acceso ya comprobaron el correo con el que entra el dueño. Hoy Carta no lo guarda, y puede compararlo sin guardarlo."
       ],
       "relacion": ["B17", "B21"],
-      "fuente": "Revisión de seguridad de T-4.29, 22 de diciembre de 2026 (docs/plan/04_Fases_y_Tareas.md §11); app/services/alertas.py; app/core/firebase.py; docs/legal/inventario-de-datos.md (H5)",
+      "fuente": "Revisión de seguridad de T-4.29 y `/code-review` de su mezcla, 22 de diciembre de 2026 (docs/plan/04_Fases_y_Tareas.md §11); app/services/alertas.py (`MAX_CORREOS_DEL_PROCESO`); app/services/operadores.py (3 restaurantes por cuenta); app/core/firebase.py; docs/legal/inventario-de-datos.md (H5)",
       "opciones": [
         {
           "t": "Comprobarlo: un correo con un botón, y sin paso extra si es el correo con el que entra",
           "rec": true,
           "efectos": [
             "Carta manda un solo correo: «¿Quieres recibir aquí los avisos de La Ceiba?». Sin el toque, no manda más.",
-            "La maestra escribe la tarea para después del piloto y antes de abrir el alta.",
+            "La maestra escribe la tarea para antes de encender los correos en producción; en staging se pueden probar ya.",
             "Al abogado le quita una pregunta abierta: qué pasa si el buzón es de otra persona."
           ]
         },
@@ -602,7 +604,8 @@
           "t": "Dejar sólo los topes",
           "efectos": [
             "No se construye nada.",
-            "Una persona ajena puede recibir hasta 24 correos en un día; el mensaje le dice cómo dejar de recibirlos, pero lo quita el dueño, no ella."
+            "Una persona ajena puede recibir hasta 24 correos en un día; el mensaje le dice cómo dejar de recibirlos, pero lo quita el dueño, no ella.",
+            "Quien cree restaurantes falsos puede dejar sin avisos a los demás ese día."
           ]
         },
         {
