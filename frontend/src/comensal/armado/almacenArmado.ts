@@ -31,12 +31,15 @@ const FORMA_MARCA = /^[0-9a-f]{1,14}$/;
  * de la última mesa escaneada.
  */
 export interface AlmacenArmado extends AlmacenOrden {
-  /** Anota que se ve el menú de este restaurante (y por qué mesa); la primera vez fija desde cuándo se mira. */
+  /**
+   * Anota que se ve el menú de este restaurante (y por qué mesa); la primera vez fija desde cuándo se mira. Con una orden ya
+   * guardada no alarga su caducidad: las 12 h cuentan desde el último cambio de la orden (un teléfono puede ser de varios).
+   */
   marcarVisto(slug: string, mesa?: string): void;
   /** El `slug` del menú que se vio al escanear la mesa de esta huella; `null` si no es la que se escaneó. */
   slugVisto(mesa: string): string | null;
-  /** Olvida la huella, sin tocar lo demás; con `mesa`, sólo si es la guardada. */
-  olvidarMesa(mesa?: string): void;
+  /** Olvida la huella, sin tocar lo demás, sólo si es la guardada: la de otra mesa no se toca. */
+  olvidarMesa(mesa: string): void;
   /** Los minutos que este teléfono lleva mirando el menú, enteros y acotados a [0, 120]. */
   minutosVistos(): number;
   /** Lo armado sea de quien sea (el QR de la llave no sabe de qué restaurante venía): `null` si no hay nada. */
@@ -110,8 +113,10 @@ export function crearAlmacenArmado(
     marcarVisto: (slug, mesa) =>
       con((s) => {
         const r = registro(s);
-        if (!r || r.slug !== slug) poner(s, { slug, desde: ahora(), guardado_en: 0, orden: null, mesa });
-        else poner(s, { ...r, desde: r.desde ?? ahora(), mesa: mesa ?? r.mesa });
+        if (!r || r.slug !== slug) return poner(s, { slug, desde: ahora(), guardado_en: 0, orden: null, mesa });
+        const visto = { ...r, desde: r.desde ?? ahora(), mesa: mesa ?? r.mesa };
+        if (r.orden) s.setItem(CLAVE, JSON.stringify(visto));
+        else poner(s, visto);
       }, undefined),
     slugVisto: (mesa) =>
       con((s) => {
@@ -121,7 +126,7 @@ export function crearAlmacenArmado(
     olvidarMesa: (mesa) =>
       con((s) => {
         const r = registro(s);
-        if (!r?.mesa || (mesa !== undefined && r.mesa !== mesa)) return;
+        if (!r?.mesa || r.mesa !== mesa) return;
         // Sin visita ni orden no queda nada que guardar. Si queda, su caducidad no se alarga.
         if (r.desde === null && r.orden === null) s.removeItem(CLAVE);
         else s.setItem(CLAVE, JSON.stringify({ ...r, mesa: undefined }));

@@ -18,8 +18,7 @@ function almacen() {
   return { memoria, crudo, a: crearAlmacenArmado(() => memoria, () => t), pasan: (ms: number) => (t += ms) };
 }
 
-describe('la huella de la mesa escaneada (AC-42.1)', () => {
-  // @ac AC-42.1
+describe('la huella de la mesa escaneada (T-4.36)', () => {
   it('se guarda al ver el menú, sobrevive a la orden y sólo responde por esa mesa', () => {
     const { a } = almacen();
     a.marcarVisto('la-ceiba', MARCA);
@@ -34,7 +33,6 @@ describe('la huella de la mesa escaneada (AC-42.1)', () => {
     expect(a.slugVisto(OTRA)).toBeNull();
   });
 
-  // @ac AC-42.1
   // @ac AC-42.24
   it('unirse limpia lo armado y el reloj, y deja la huella; la siguiente visita cuenta desde cero', () => {
     const { a, crudo, pasan } = almacen();
@@ -52,7 +50,6 @@ describe('la huella de la mesa escaneada (AC-42.1)', () => {
     expect(a.minutosVistos()).toBe(2);
   });
 
-  // @ac AC-42.1
   it('olvidar la mesa conserva la orden y el reloj y no alarga su caducidad', () => {
     const { a, crudo, pasan } = almacen();
     a.marcarVisto('la-ceiba', MARCA);
@@ -68,16 +65,14 @@ describe('la huella de la mesa escaneada (AC-42.1)', () => {
     expect(a.minutosVistos()).toBe(3);
   });
 
-  // @ac AC-42.1
   it('si sólo quedaba la huella, olvidarla no deja nada guardado', () => {
     const { a, memoria } = almacen();
     a.marcarVisto('la-ceiba', MARCA);
     a.limpiar();
-    a.olvidarMesa();
+    a.olvidarMesa(MARCA);
     expect(memoria.getItem(CLAVE)).toBeNull();
   });
 
-  // @ac AC-42.1
   it('la huella caduca con el resto del registro', () => {
     const { a, pasan } = almacen();
     a.marcarVisto('la-ceiba', MARCA);
@@ -85,7 +80,6 @@ describe('la huella de la mesa escaneada (AC-42.1)', () => {
     expect(a.slugVisto(MARCA)).toBeNull();
   });
 
-  // @ac AC-42.1
   it('un registro de antes (sin huella) o con una huella manipulada sigue valiendo para lo demás', () => {
     for (const mesa of [undefined, '<script>', 7, 'ABCDEF', 'a'.repeat(40)]) {
       const { a, memoria } = almacen();
@@ -96,5 +90,60 @@ describe('la huella de la mesa escaneada (AC-42.1)', () => {
       a.limpiar();
       expect(memoria.getItem(CLAVE)).toBeNull();
     }
+  });
+
+  it('guardar la orden de otro restaurante no arrastra la huella del anterior', () => {
+    const { a } = almacen();
+    a.marcarVisto('la-ceiba', MARCA);
+    a.guardar('otro-lugar', orden);
+    expect(a.slugVisto(MARCA)).toBeNull();
+  });
+
+  it('volver a escanear no alarga una orden guardada: sus 12 h cuentan desde el último cambio', () => {
+    const { a, crudo, pasan } = almacen();
+    a.marcarVisto('la-ceiba', MARCA);
+    a.guardar('la-ceiba', orden);
+    const cambiada = crudo()!.guardado_en;
+    pasan(CADUCIDAD_ARMADO_MS - 60_000);
+    a.marcarVisto('la-ceiba', OTRA); // otra persona, el mismo teléfono
+    expect(crudo()!.guardado_en).toBe(cambiada);
+    expect(a.slugVisto(OTRA)).toBe('la-ceiba');
+    pasan(120_000);
+    expect(a.leerCualquiera()).toBeNull();
+    expect(a.slugVisto(OTRA)).toBeNull();
+  });
+
+  it('sin orden, volver a escanear sí renueva la huella; y tocar la orden renueva sus 12 h', () => {
+    const { a, pasan } = almacen();
+    a.marcarVisto('la-ceiba', MARCA);
+    pasan(CADUCIDAD_ARMADO_MS - 60_000);
+    a.marcarVisto('la-ceiba', MARCA);
+    pasan(120_000);
+    expect(a.slugVisto(MARCA)).toBe('la-ceiba');
+    a.guardar('la-ceiba', orden);
+    pasan(CADUCIDAD_ARMADO_MS - 60_000);
+    a.guardar('la-ceiba', orden);
+    pasan(120_000);
+    expect(a.leerCualquiera()?.items).toHaveLength(1);
+  });
+
+  it('unirse renueva las 12 h de la huella', () => {
+    const { a, pasan } = almacen();
+    a.marcarVisto('la-ceiba', MARCA);
+    a.guardar('la-ceiba', orden);
+    pasan(CADUCIDAD_ARMADO_MS - 60_000);
+    a.limpiar();
+    pasan(120_000);
+    expect(a.slugVisto(MARCA)).toBe('la-ceiba');
+  });
+
+  it('un registro fechado más de un minuto en el futuro se descarta (reloj movido)', () => {
+    const { a, memoria } = almacen();
+    const base = { slug: 'la-ceiba', desde: null, orden, mesa: MARCA };
+    memoria.setItem(CLAVE, JSON.stringify({ ...base, guardado_en: 1_000_000_000_000 + 59_000 }));
+    expect(a.slugVisto(MARCA)).toBe('la-ceiba');
+    memoria.setItem(CLAVE, JSON.stringify({ ...base, guardado_en: 1_000_000_000_000 + 61_000 }));
+    expect(a.slugVisto(MARCA)).toBeNull();
+    expect(memoria.getItem(CLAVE)).toBeNull();
   });
 });

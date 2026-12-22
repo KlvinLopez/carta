@@ -29,6 +29,19 @@ describe('guardia de recarga ante vite:preloadError', () => {
     expect(segundo.defaultPrevented).toBe(false);
   });
 
+  // @ac AC-42.11
+  it('lo que guarda no lleva la URL: ni el código de la mesa ni el secreto de una llave', () => {
+    const codigo = 'Jx3k9QwLmN2pR7sT4vY8zA';
+    const secreto = 'secreto-de-prueba-aaaaaaaa';
+    for (const href of [`https://carta.test/m/${codigo}/menu`, `https://carta.test/m/llave#${secreto}`]) {
+      const { ventana, evento, almacen } = ventanaFalsa(href);
+      expect(manejarPreloadError(evento, ventana)).toBe(true);
+      const guardado = JSON.stringify([...almacen]);
+      expect(almacen.size).toBe(1);
+      for (const prohibido of [codigo, secreto, '/m/']) expect(guardado).not.toContain(prohibido);
+    }
+  });
+
   it('otra URL de la misma pestaña sí puede recargar una vez', () => {
     const almacen = new Map<string, string>();
     const primera = ventanaFalsa('https://carta.test/m/ABC', almacen);
