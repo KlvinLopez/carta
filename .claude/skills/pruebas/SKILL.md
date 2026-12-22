@@ -243,6 +243,7 @@ La CI corre con `ENTORNO=pruebas` y la sesión de agente con `desarrollo`: una p
 6. **La mesa pagada sin limpiar:** se arma con `_pagada` de `tests/integration/test_mesa_por_limpiar.py` (ronda servida, cerrar, validar). La espera y su aviso los retiró T-4.26: un aviso viejo se escribe con `fabricas.crear_llamada(..., motivo="mesa_por_limpiar")` y ninguna lectura del piso lo ve (`sesion.llamada_de_un_comensal`).
 7. **Un cargo repartido a mano** (`RepartoCargo`): la fila que crea la app es la `posicion = 1`, así que la que añadas lleva 2 o más. Con dos iguales el centavo del resto va según el id, y la prueba pasa o falla según la corrida. Un precio con centavos impares (33.33) se pone en `platillo` **antes** de pedir: INV-3 no deja tocar un ítem confirmado.
 8. **«No se escribió nada»** se prueba con una foto de cada fila de la mesa y su `xmin` (`_foto` en `tests/integration/test_pago_total_visto.py`): cambia aunque se reescriban los mismos valores.
+9. **«La hoja se cerró» puede ser obra de la línea** (pantalla del personal con el simulador): el aviso trae la mesa ya cambiada y quita la hoja aunque el código no la cierre. Para probar que la cierra el toque o la respuesta, `op.silenciarAvisos()` antes. Y un `$` seguido de letras o números en el título de un `it.each` se interpola (`$552` sale «undefined»).
 
 ## Pasadas en navegador del personal y del panel (trampas de T-3.29)
 

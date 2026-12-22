@@ -125,20 +125,23 @@ export function crearServicioCuentaSimulado(opciones: OpcionesCuentaSimulado = {
     },
   };
 
+  /** Como `ciclo._cuenta_del_comensal`: el nombre de un operador nunca llega al comensal. */
+  const autor = (tipo: 'personal' | 'operador', nombre: string) => ({ tipo, nombre: tipo === 'operador' ? 'El encargado' : nombre });
+
   return {
     servicio,
     llamadas,
     cuenta: copia,
     /**
-     * El personal cerró la cuenta de este comensal (AC-29.8, AC-31.3: «Marisol cerró tu cuenta»). Con `operador` fue el
-     * dueño desde su panel: el servidor manda «El encargado», nunca el nombre de su cuenta (AC-29.17).
+     * El personal cerró la cuenta de este comensal (AC-29.8, AC-31.3: «Marisol cerró tu cuenta»). `nombre` es el de la
+     * cuenta de quien lo hizo; con `operador` fue el dueño desde su panel y sale como «El encargado» (AC-29.17).
      */
     cerrarPorPersonal(nombre: string, propina: number | null = null, tipo: 'personal' | 'operador' = 'personal') {
-      actualizar({ estado: 'cuenta_cerrada', propina_centavos: propina, cerrada: { en: '2026-12-07T21:00:00Z', por: { tipo, nombre } } });
+      actualizar({ estado: 'cuenta_cerrada', propina_centavos: propina, cerrada: { en: '2026-12-07T21:00:00Z', por: autor(tipo, nombre) } });
     },
     /** El personal validó el pago: la propina ya no se puede cambiar (AC-37.8). */
     validarPago(nombre: string, tipo: 'personal' | 'operador' = 'personal') {
-      actualizar({ estado: 'pagada', pago_validado: { en: '2026-12-07T21:10:00Z', por: { tipo, nombre } } });
+      actualizar({ estado: 'pagada', pago_validado: { en: '2026-12-07T21:10:00Z', por: autor(tipo, nombre) } });
     },
     /** El personal reabrió la cuenta (AC-29.x): vuelve a pedir. */
     reabrir() {

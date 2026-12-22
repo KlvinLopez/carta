@@ -180,14 +180,14 @@ describe('«Ya pagué» y el pago validado', () => {
 
   // @ac AC-29.17
   it.each([
-    ['la dueña desde su panel', 'operador' as const, 'El encargado'],
-    ['Marisol', 'personal' as const, 'Marisol'],
-  ])('si cerró y validó %s, el teléfono pinta el nombre que manda el servidor', async (_quien, tipo, nombre) => {
+    ['la dueña desde su panel', 'operador' as const, 'Guadalupe Prueba Prueba', 'El encargado'],
+    ['Marisol', 'personal' as const, 'Marisol', 'Marisol'],
+  ])('si cerró y validó %s, el teléfono pinta el nombre que manda el servidor', async (_quien, tipo, cuentaDe, nombre) => {
     const { u, cuenta } = await montarMesa(RUTA);
     const hoja = await abrirCuenta(u);
-    cuenta.cerrarPorPersonal(nombre, 7200, tipo);
+    cuenta.cerrarPorPersonal(cuentaDe, 7200, tipo);
     expect(await within(hoja).findByRole('heading', { name: `${nombre} cerró tu cuenta.` })).toBeInTheDocument();
-    cuenta.validarPago(nombre, tipo);
+    cuenta.validarPago(cuentaDe, tipo);
     expect(await within(hoja).findByText(`${nombre} validó tu pago. ¡Gracias!`)).toBeInTheDocument();
   });
 

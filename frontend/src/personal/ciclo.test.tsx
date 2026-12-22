@@ -304,7 +304,9 @@ describe('la importe a cobrar con la hoja de validar abierta', () => {
     // El toque que venía en camino no valida: sólo muestra el total nuevo.
     await u.click(screen.getByRole('button', { name: 'Ver el total nuevo ($150.00)' }));
     expect(op.cuantas('validarPago')).toBe(0);
-    await u.click(await screen.findByRole('button', { name: 'Sí, cobré $150.00' }));
+    const cobrar = await screen.findByRole('button', { name: 'Sí, cobré $150.00' });
+    await vi.waitFor(() => expect(cobrar).not.toHaveAttribute('aria-disabled')); // recién cambió: todavía no responde
+    await u.click(cobrar);
     await vi.waitFor(() => expect(op.cuantas('validarPago')).toBe(1));
   });
 

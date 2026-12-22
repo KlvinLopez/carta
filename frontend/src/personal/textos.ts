@@ -6,13 +6,19 @@ export const dinero = (valor: number) => MXN.format(Number.isFinite(valor) ? val
 /** Qué le decimos al personal cuando una acción falla (nunca el mensaje técnico del servidor). */
 export function textoDeFallo(error: unknown): string {
   if (error instanceof ErrorApi) {
-    if (error.estado === ESTADO_SIN_RED) return 'Sin conexión. La acción no se aplicó: inténtalo de nuevo al volver la red.';
+    if (error.estado === ESTADO_SIN_RED) return 'Sin conexión. Inténtalo de nuevo al volver la red.';
     if (error.estado === 409) return 'Esto cambió mientras lo veías. Ya lo actualizamos: revísalo e inténtalo otra vez.';
     if (error.estado === 404) return 'Esto ya no existe o ya no es tuyo. Ya lo actualizamos.';
     if (error.estado === 429) return 'Demasiadas acciones seguidas. Espera un momento.';
   }
   return 'No pudimos hacerlo. Inténtalo de nuevo en un momento.';
 }
+
+/**
+ * Un 422 al validar un pago: esta pantalla manda un campo que el servidor no conoce (se volvió a una versión anterior,
+ * `deploy/README.md` §4). Repetir falla siempre; sólo se arregla con la app cargada de nuevo.
+ */
+export const VALIDAR_EN_OTRA_VERSION = 'El pago no se validó. Cierra la app, vuelve a abrirla y valídalo otra vez.';
 
 export const MOTIVO_FIN: Record<string, string> = {
   persona_inactiva: 'Tu cuenta se dio de baja. Pide ayuda al dueño.',
@@ -59,6 +65,8 @@ export type FalloDeAccion =
  */
 export function clasificarFallo(error: unknown): FalloDeAccion {
   if (error instanceof ErrorApi) {
+    // La respuesta se perdió, no la petición: la acción pudo haberse aplicado.
+    if (error.estado === ESTADO_SIN_RED) return { tipo: 'error', texto: 'Sin conexión: no sabemos si se aplicó. Revisa la mesa antes de repetirlo.' };
     // El aparato dejó de valer: la app ya vuelve al aviso del aparato; mientras tanto, nada de «inténtalo otra vez».
     if (error.estado === 403 && error.codigo === 'APARATO_NO_AUTORIZADO') return { tipo: 'error', texto: 'Este aparato ya no está autorizado.' };
     if (error.estado === 409 && YA_HECHO.has(error.codigo)) return { tipo: 'ya_hecho', texto: 'Ya estaba hecho. Actualizamos la mesa.' };
@@ -69,3 +77,7 @@ export function clasificarFallo(error: unknown): FalloDeAccion {
   }
   return { tipo: 'error', texto: textoDeFallo(error) };
 }
+
+/** El texto de una **lectura** de la mesa que falló: no se intentó cambiar nada, así que no hay nada que revisar. */
+export const textoDeLectura = (error: unknown): string =>
+  error instanceof ErrorApi && error.estado === ESTADO_SIN_RED ? textoDeFallo(error) : clasificarFallo(error).texto;

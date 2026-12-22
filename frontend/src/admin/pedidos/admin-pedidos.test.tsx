@@ -101,8 +101,11 @@ describe('Doña Lupe sola atiende, valida pagos y limpia mesas desde su panel (A
     const nuevo = await within(hoja).findByRole('button', { name: 'Ver el total nuevo ($552.00)' });
     expect(screen.getByLabelText('Comensal Beto')).toHaveTextContent('Beto · cuenta cerrada');
     await vi.waitFor(() => expect(nuevo).not.toHaveAttribute('aria-disabled'));
-    await u.click(nuevo);
-    await u.click(await screen.findByRole('button', { name: 'Sí, cobré $552.00' }));
+    await u.dblClick(nuevo); // el segundo toque no cobra lo que apenas se está enseñando
+    const cobrar = await screen.findByRole('button', { name: 'Sí, cobré $552.00' });
+    expect(peticiones.filter((p) => p.ruta.endsWith('/pago/validar'))).toHaveLength(1);
+    await vi.waitFor(() => expect(cobrar).not.toHaveAttribute('aria-disabled'));
+    await u.click(cobrar);
     await vi.waitFor(() => expect(screen.getByLabelText('Comensal Beto')).toHaveTextContent('Pagada'));
     const sesion_id = op.mesas[1]!.sesion_id;
     expect(peticiones.filter((p) => p.ruta.endsWith('/pago/validar')).map((p) => p.cuerpo)).toEqual([

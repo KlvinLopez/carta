@@ -508,8 +508,9 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
       const x = miembroDeMesa(m, miembroId);
       if (x.cuenta.estado === 'pagada') throw conflicto('PAGO_YA_VALIDADO', 'El pago de esta cuenta ya se validó.');
       if (x.cuenta.estado !== 'cuenta_cerrada') throw conflicto('CUENTA_ABIERTA', 'Primero cierra la cuenta.');
-      // Como el servidor (AC-29.16): sólo compara, después de los otros dos 409, y no cambia nada.
-      if (totalVistoCentavos !== x.cuenta.total_a_cobrar_centavos) throw conflicto('TOTAL_CAMBIADO', 'El pago no se validó: la cuenta cambió. Revisa el total nuevo.');
+      // Como el servidor (AC-29.16): sólo compara, después de los otros dos 409, y no cambia nada. Sin el campo (el JS de la
+      // versión anterior) valida sin comparar.
+      if (totalVistoCentavos !== undefined && totalVistoCentavos !== x.cuenta.total_a_cobrar_centavos) throw conflicto('TOTAL_CAMBIADO', 'El pago no se validó: la cuenta cambió. Revisa el total nuevo.');
       x.cuenta.estado = 'pagada';
       x.cuenta.pago_validado = { en: iso(0), por: { tipo: 'personal', nombre: persona.nombre } };
       estadoDeLaMesa(m);
