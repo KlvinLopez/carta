@@ -134,7 +134,7 @@ footer{color:var(--tinta3);font-size:.86rem;margin-top:40px}
 
 <figure class="dibujo" id="d-contexto">
 <div class="lienzo">
-<svg viewBox="0 0 780 470" role="img" aria-label="Diagrama de contexto: el comensal, el personal y el dueño llegan a Carta a través de Cloudflare; Carta corre en Railway y usa Cloudflare R2 para fotos y respaldos, Firebase para el acceso del dueño y la API de Claude para leer el PDF de la carta.">
+<svg viewBox="0 0 780 580" role="img" aria-label="Diagrama de contexto: el comensal, el personal y el dueño llegan a Carta a través de Cloudflare; Carta corre en Railway y usa Cloudflare R2 para fotos y respaldos, Firebase para el acceso del dueño y la API de Claude para leer el PDF de la carta. Aparte, sin encender todavía: Resend para el correo de las comandas sin atender, Sentry para los errores y HetrixTools para vigilar, a través de Cloudflare, que el servicio conteste.">
 <defs>
 <marker id="ctx-f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
 </defs>
@@ -161,7 +161,7 @@ footer{color:var(--tinta3);font-size:.86rem;margin-top:40px}
 <text x="358" y="114" class="ch" fill="currentColor">/staff · /api/v1/op</text>
 <text x="588" y="114" class="ch" fill="currentColor">/admin · /api/v1/admin</text>
 <g class="tenue"><rect x="20" y="222" width="430" height="228" rx="18" fill="none" stroke="currentColor" stroke-dasharray="6 5"/>
-<text x="36" y="442" class="ch" fill="currentColor">Railway · environments staging y produccion</text></g>
+<text x="46" y="442" class="ch" fill="currentColor">Railway · environments staging y produccion</text></g>
 <g class="acento">
 <rect x="44" y="250" width="382" height="150" rx="18" fill="currentColor" fill-opacity=".1" stroke="currentColor" stroke-width="1.6"/>
 <text x="235" y="278" text-anchor="middle" class="tt" fill="currentColor">Carta</text>
@@ -195,15 +195,31 @@ footer{color:var(--tinta3);font-size:.86rem;margin-top:40px}
 <text x="430" y="330" class="ch" fill="currentColor">llaves</text>
 <text x="430" y="378" class="ch" fill="currentColor">PDF</text>
 <text x="688" y="38" class="ch" fill="currentColor">inicia sesión</text>
+<g class="tenue"><rect x="10" y="472" width="760" height="100" rx="18" fill="none" stroke="currentColor" stroke-dasharray="6 5"/>
+<text x="390" y="564" text-anchor="middle" class="ch" fill="currentColor">sin encender hasta que existan las cuentas</text></g>
+<g fill="currentColor" fill-opacity=".07" stroke="currentColor" stroke-opacity=".5">
+<rect x="28" y="486" width="228" height="62" rx="16"/><rect x="276" y="486" width="228" height="62" rx="16"/><rect x="524" y="486" width="228" height="62" rx="16"/>
+</g>
+<text x="142" y="510" text-anchor="middle" class="tt" fill="currentColor">HetrixTools</text>
+<text x="142" y="530" text-anchor="middle" class="ch" fill="currentColor">pregunta /health cada minuto</text>
+<text x="390" y="510" text-anchor="middle" class="tt" fill="currentColor">Resend</text>
+<text x="390" y="530" text-anchor="middle" class="ch" fill="currentColor">correo: comandas sin atender</text>
+<text x="638" y="510" text-anchor="middle" class="tt" fill="currentColor">Sentry</text>
+<text x="638" y="530" text-anchor="middle" class="ch" fill="currentColor">errores · también pide /health</text>
+<g stroke="currentColor" stroke-width="1.6" fill="none" marker-end="url(#ctx-f)">
+<path d="M390 400V484"/>
+<path d="M420 400V462H638V484"/>
+<path d="M32 492V184" stroke-dasharray="5 4"/>
+</g>
 </svg>
 </div>
 <p class="desliza">Desliza para ver el diagrama completo.</p>
-<figcaption>Contexto (nivel 1 de C4). Todo lo que llega del navegador pasa por Cloudflare; el dueño obtiene su token de Firebase y la API lo verifica con las llaves públicas de Google, sin el SDK. Las cifras de cada flecha están en las fichas.</figcaption>
+<figcaption>Contexto (nivel 1 de C4). Todo lo que llega del navegador pasa por Cloudflare; el dueño obtiene su token de Firebase y la API lo verifica con las llaves públicas de Google, sin el SDK. HetrixTools y el monitor de caídas de Sentry preguntan por <code>/health</code> a través de Cloudflare, como cualquier visitante: si avisan con la API arriba, se mira el borde. Las cifras de cada flecha están en las fichas.</figcaption>
 </figure>
 
 <figure class="dibujo" id="d-contenedores">
 <div class="lienzo">
-<svg viewBox="0 0 840 600" role="img" aria-label="Diagrama de contenedores: el teléfono con la PWA y su service worker habla con Cloudflare, que pasa a la API en Railway; la API corre N workers, cada uno con sus rutas, su escucha de avisos, el procesador de importaciones, el trabajo periódico y su memoria; los workers usan PostgreSQL; el servicio de respaldo vuelca la base a R2; la API llama a la API de Claude y a Firebase.">
+<svg viewBox="0 0 840 600" role="img" aria-label="Diagrama de contenedores: el teléfono con la PWA y su service worker habla con Cloudflare, que pasa a la API en Railway; la API corre N workers, cada uno con sus rutas, su escucha de avisos, el procesador de importaciones, el trabajo periódico y su memoria; los workers usan PostgreSQL; el servicio de respaldo vuelca la base a R2; la API llama a la API de Claude y a Firebase, y, cuando existan las cuentas, a Resend y a Sentry.">
 <defs>
 <marker id="cnt-f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
 </defs>
@@ -238,7 +254,7 @@ footer{color:var(--tinta3);font-size:.86rem;margin-top:40px}
 <text x="464" y="164">escucha LISTEN</text>
 <text x="464" y="186">líneas SSE abiertas</text>
 <text x="464" y="208">procesador de PDF</text>
-<text x="464" y="230">trabajo cada 5 min</text>
+<text x="464" y="230">limpiezas y G1</text>
 <text x="464" y="252">caché, ETag y límites</text>
 <text x="464" y="274" class="ch">(en la memoria del worker)</text>
 <text x="636" y="120">mismas tareas</text>
@@ -267,6 +283,11 @@ footer{color:var(--tinta3);font-size:.86rem;margin-top:40px}
 <rect x="20" y="420" width="190" height="60" rx="16" fill="currentColor" fill-opacity=".06" stroke="currentColor" stroke-opacity=".5"/>
 <text x="115" y="444" text-anchor="middle" class="tt" fill="currentColor">Firebase (Google)</text>
 <text x="115" y="464" text-anchor="middle" class="ch" fill="currentColor">llaves públicas RS256</text>
+<g class="tenue"><rect x="20" y="510" width="190" height="72" rx="16" fill="none" stroke="currentColor" stroke-dasharray="5 4"/>
+<text x="115" y="534" text-anchor="middle" class="tt" fill="currentColor">Resend · Sentry</text>
+<text x="115" y="554" text-anchor="middle" class="ch" fill="currentColor">correo G1 · errores</text>
+<text x="115" y="572" text-anchor="middle" class="ch" fill="currentColor">apagados sin cuenta</text></g>
+<path d="M452 288L404 336V546H212" stroke="currentColor" stroke-width="1.6" fill="none" stroke-dasharray="5 4" marker-end="url(#cnt-f)"/>
 <g stroke="currentColor" stroke-width="1.6" fill="none" marker-end="url(#cnt-f)">
 <path d="M210 100H238"/>
 <path d="M390 100H436"/>
@@ -297,7 +318,7 @@ footer{color:var(--tinta3);font-size:.86rem;margin-top:40px}
 
 <figure class="dibujo" id="d-menu">
 <div class="lienzo">
-<svg viewBox="0 0 760 530" role="img" aria-label="Diagrama de secuencia: el comensal escanea el QR, el service worker pide la página a la red con plazo, Cloudflare la pasa a la API; después entrar crea o reanuda la sesión y el menú se sirve desde el borde o desde la caché del worker antes de tocar la base.">
+<svg viewBox="0 0 760 530" role="img" aria-label="Diagrama de secuencia: el comensal escanea el QR, el service worker pide la página a la red con plazo, Cloudflare la pasa a la API; después el teléfono pregunta por la mesa con una lectura que no crea nada y el menú se sirve desde el borde o desde la caché del worker antes de tocar la base.">
 <defs>
 <marker id="mn-f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
 </defs>
@@ -319,9 +340,9 @@ footer{color:var(--tinta3);font-size:.86rem;margin-top:40px}
 <text x="294" y="119">red primero, plazo 3 s</text>
 <text x="444" y="154">index.html no-cache</text>
 <text x="296" y="189" class="ch">assets y fuentes: caché de un año</text>
-<text x="294" y="234">POST /p/sesion/entrar (código, por el borde)</text>
-<text x="599" y="269" class="ch">sesión FOR NO KEY UPDATE</text>
-<text x="294" y="304">200 + slug + cookie carta_invitado (202 si queda en solicitud)</text>
+<text x="294" y="234">POST /p/mesa/ver (código, por el borde)</text>
+<text x="599" y="269" class="ch">sólo lee</text>
+<text x="294" y="304">200 · restaurante y slug · no crea sesión ni comensal</text>
 <text x="144" y="344">GET /p/menu/‹slug›</text>
 <text x="294" y="379">red primero, plazo 4 s</text>
 <text x="444" y="414" class="ch">sólo sin copia fresca</text>
@@ -331,49 +352,55 @@ footer{color:var(--tinta3);font-size:.86rem;margin-top:40px}
 </svg>
 </div>
 <p class="desliza">Desliza para ver el diagrama completo.</p>
-<figcaption>Escanear y ver el menú, hoy. El menú es público por <code>slug</code> y sin cookie para que el borde lo pueda guardar; la base sólo lo arma cuando ni el borde ni la caché del worker tienen copia. Con la Spec 004 escanear deja de unir a la mesa (ver «viene» en el recorrido).</figcaption>
+<figcaption>Escanear y ver el menú. Escanear no une a nadie a la mesa: para eso hace falta una llave (diagrama siguiente). El menú es público por <code>slug</code> y sin cookie para que el borde lo pueda guardar; la base sólo lo arma cuando ni el borde ni la caché del worker tienen copia.</figcaption>
 </figure>
 
 <figure class="dibujo" id="d-orden">
 <div class="lienzo">
-<svg viewBox="0 0 760 560" role="img" aria-label="Diagrama de secuencia: dos comensales entran a la mesa, agregan platillos con el precio leído de la base y confirman con una llave de idempotencia; cuando el último confirma, la API crea la comanda bajo el candado de la sesión y el disparador avisa por pg_notify; un reintento con la misma llave recibe la respuesta guardada.">
+<svg viewBox="0 0 760 700" role="img" aria-label="Diagrama de secuencia: el mesero da la entrada y enseña una llave; el primer comensal abre la mesa con ella y el segundo se une con otra llave que le enseña el primero; agregan platillos con el precio leído de la base y confirman con una llave de idempotencia; cuando confirma el último, la API crea la comanda bajo el candado de la sesión y el disparador avisa por pg_notify.">
 <defs>
 <marker id="or-f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
 </defs>
 <g fill="currentColor" fill-opacity=".08" stroke="currentColor" stroke-opacity=".55">
-<rect x="20" y="14" width="120" height="40" rx="12"/><rect x="180" y="14" width="120" height="40" rx="12"/><rect x="410" y="14" width="120" height="40" rx="12"/><rect x="620" y="14" width="120" height="40" rx="12"/>
+<rect x="10" y="14" width="120" height="40" rx="12"/><rect x="150" y="14" width="120" height="40" rx="12"/><rect x="290" y="14" width="120" height="40" rx="12"/><rect x="470" y="14" width="120" height="40" rx="12"/><rect x="630" y="14" width="120" height="40" rx="12"/>
 </g>
-<g text-anchor="middle" class="tt" fill="currentColor"><text x="80" y="39">Comensal A</text><text x="240" y="39">Comensal B</text><text x="470" y="39">API</text><text x="680" y="39">PostgreSQL</text></g>
-<g class="tenue" stroke="currentColor" stroke-dasharray="4 5"><path d="M80 54V545"/><path d="M240 54V545"/><path d="M470 54V545"/><path d="M680 54V545"/></g>
+<g text-anchor="middle" class="tt" fill="currentColor"><text x="70" y="39">Mesero</text><text x="210" y="39">Comensal A</text><text x="350" y="39">Comensal B</text><text x="530" y="39">API</text><text x="690" y="39">PostgreSQL</text></g>
+<g class="tenue" stroke="currentColor" stroke-dasharray="4 5"><path d="M70 54V685"/><path d="M210 54V685"/><path d="M350 54V685"/><path d="M530 54V685"/><path d="M690 54V685"/></g>
 <g stroke="currentColor" stroke-width="1.6" fill="none" marker-end="url(#or-f)">
-<path d="M80 88H468"/><path d="M240 123H468"/><path d="M80 160H468"/><path d="M470 195H678"/>
-<path d="M80 270H468"/><path d="M470 305H678"/>
-<path d="M240 380H468"/><path d="M470 415H678"/>
+<path d="M70 90H528"/><path d="M210 190H528"/><path d="M530 222H688"/><path d="M350 292H528"/>
+<path d="M210 334H528"/><path d="M530 366H688"/>
+<path d="M210 436H528"/><path d="M530 468H688"/>
+<path d="M350 540H528"/><path d="M530 574H688"/>
 </g>
-<g class="acento" stroke="currentColor" stroke-width="2" fill="none" marker-end="url(#or-f)"><path d="M680 440H730V466H682"/></g>
+<g class="acento" stroke="currentColor" stroke-width="2" fill="none" marker-end="url(#or-f)"><path d="M690 598H740V624H692"/></g>
 <g stroke="currentColor" stroke-width="1.4" fill="none" stroke-dasharray="5 4" marker-end="url(#or-f)">
-<path d="M468 230H82"/><path d="M468 340H82"/><path d="M468 495H242"/><path d="M240 528H468"/>
+<path d="M528 124H72"/><path d="M70 156H208"/><path d="M210 258H348"/><path d="M528 398H212"/><path d="M528 500H212"/><path d="M528 646H352"/><path d="M350 678H528"/>
 </g>
 <g text-anchor="middle" fill="currentColor">
-<text x="275" y="82">POST /p/sesion/entrar · abre la mesa</text>
-<text x="355" y="117">entrar · se une (12 como máximo)</text>
-<text x="275" y="154">POST /p/orden/items (platillo y cantidad, nunca el precio)</text>
-<text x="575" y="189" class="ch">precio leído de la base</text>
-<text x="275" y="224">200 mi orden</text>
-<text x="275" y="264">POST /p/orden/confirmar + Idempotency-Key</text>
-<text x="575" y="299" class="ch">sesión FOR UPDATE</text>
-<text x="275" y="334">200 · «1 de 2 listos»</text>
-<text x="355" y="374">POST /p/orden/confirmar + Idempotency-Key</text>
-<text x="575" y="409" class="ch">todos listos: comanda</text>
-<text x="575" y="424" class="ch">secuencia = máx + 1</text>
-<text x="355" y="489">200 + la respuesta queda guardada 24 h</text>
-<text x="355" y="522" class="ch">reintento con la misma llave → la misma respuesta</text>
+<text x="300" y="84">«Dar entrada»: POST /op/mesas/‹id›/dar-entrada</text>
+<text x="300" y="118">llave: 6 cifras y un QR, 3 min</text>
+<text x="140" y="150" class="ch">A la lee en su pantalla</text>
+<text x="370" y="184">POST /p/sesion/entrar (código + llave) · abre la mesa</text>
+<text x="610" y="216" class="ch">candado de la sesión</text>
+<text x="280" y="252" class="ch">A enseña otra llave (2 min)</text>
+<text x="440" y="286">entrar · se une</text>
+<text x="370" y="328">POST /p/orden/items (nunca el precio)</text>
+<text x="610" y="360" class="ch">precio de la base</text>
+<text x="370" y="392">200 mi orden</text>
+<text x="370" y="430">POST /p/orden/confirmar + Idempotency-Key</text>
+<text x="610" y="462" class="ch">sesión FOR UPDATE</text>
+<text x="370" y="494">200 · «1 de 2 listos»</text>
+<text x="440" y="534" class="ch">POST …/confirmar + clave</text>
+<text x="610" y="568" class="ch">todos listos: comanda</text>
+<text x="610" y="590" class="ch">secuencia = máx + 1</text>
+<text x="440" y="640" class="ch">200 · guardada 24 h</text>
+<text x="440" y="672" class="ch">reintento: misma respuesta</text>
 </g>
-<text x="672" y="458" text-anchor="end" class="ch acento" fill="currentColor">disparador: pg_notify</text>
+<text x="684" y="616" text-anchor="end" class="ch acento" fill="currentColor">disparador: pg_notify</text>
 </svg>
 </div>
 <p class="desliza">Desliza para ver el diagrama completo.</p>
-<figcaption>Unirse a la mesa y confirmar hasta la comanda. El candado de la sesión serializa a los comensales de una mesa, no a las mesas entre sí; el aviso sale en la misma transacción que la escritura, así que ninguna escritura se olvida de avisar.</figcaption>
+<figcaption>Unirse a la mesa y confirmar hasta la comanda. La llave la da el personal o un compañero: sin ella, escanear sólo enseña el menú (salvo en la variante cómoda, con la mesa recién abierta). El candado de la sesión serializa a los comensales de una mesa, no a las mesas entre sí, y el aviso sale en la misma transacción que la escritura.</figcaption>
 </figure>
 
 <figure class="dibujo" id="d-aviso">
@@ -498,7 +525,7 @@ footer{color:var(--tinta3);font-size:.86rem;margin-top:40px}
 
 <figure class="dibujo" id="d-respaldo">
 <div class="lienzo">
-<svg viewBox="0 0 790 330" role="img" aria-label="Diagrama de flujo del respaldo y la restauración: cada día a las 04:00 UTC el servicio de respaldo vuelca la base con pg_dump, la cifra con la llave pública de age y la sube a R2 privado, comprueba el tamaño y poda lo de más de 30 días; para restaurar se descifra con la llave privada fuera del servidor, se restaura en una base temporal y se corren las pruebas de integración.">
+<svg viewBox="0 0 790 330" role="img" aria-label="Diagrama de flujo del respaldo y la restauración: cada día a las 04:00 UTC el servicio de respaldo vuelca la base con pg_dump, la cifra con la llave pública de age y la sube a R2 privado, comprueba el tamaño y poda lo de más de 30 días; para restaurar se descifra con la llave privada fuera del servidor, con un guion se restaura en una base temporal y se cuentan las filas, y en una segunda copia sin datos se corren las pruebas de integración.">
 <defs>
 <marker id="rs-f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
 </defs>
@@ -516,16 +543,16 @@ footer{color:var(--tinta3);font-size:.86rem;margin-top:40px}
 <g stroke="currentColor" stroke-width="1.6" fill="none" marker-end="url(#rs-f)">
 <path d="M150 73H168"/><path d="M310 73H328"/><path d="M470 73H488"/><path d="M630 73H648"/>
 </g>
-<text x="96" y="152" class="tt" fill="currentColor">Restauración (manual hoy; el guion y la prueba mensual llegan con T-4.3)</text>
+<text x="130" y="152" class="tt" fill="currentColor">Restauración con scripts/restaurar.sh (con un respaldo real, todavía sin hacer)</text>
 <g class="dorado" fill="currentColor" fill-opacity=".1" stroke="currentColor" stroke-dasharray="5 4">
 <rect x="10" y="164" width="140" height="74" rx="16"/><rect x="170" y="164" width="140" height="74" rx="16"/><rect x="330" y="164" width="140" height="74" rx="16"/><rect x="490" y="164" width="140" height="74" rx="16"/><rect x="650" y="164" width="130" height="74" rx="16"/>
 </g>
 <g text-anchor="middle" fill="currentColor">
 <text x="80" y="194" class="tt">baja el .dump.age</text><text x="80" y="214" class="ch">del bucket privado</text>
 <text x="240" y="194" class="tt">age -d</text><text x="240" y="214" class="ch">llave privada, fuera</text>
-<text x="400" y="194" class="tt">pg_restore</text><text x="400" y="214" class="ch">base temporal, cliente 18</text>
-<text x="560" y="194" class="tt">pytest</text><text x="560" y="214" class="ch">tests/integration</text>
-<text x="715" y="194" class="tt">anotar</text><text x="715" y="214" class="ch">restauraciones.md</text>
+<text x="400" y="194" class="tt">pg_restore</text><text x="400" y="214" class="ch">base temporal y vacía</text>
+<text x="560" y="194" class="tt">conteos</text><text x="560" y="214" class="ch">revisión y filas</text>
+<text x="715" y="194" class="tt">pytest</text><text x="715" y="214" class="ch">copia sin datos</text>
 </g>
 <g stroke="currentColor" stroke-width="1.6" fill="none" marker-end="url(#rs-f)">
 <path d="M150 201H168"/><path d="M310 201H328"/><path d="M470 201H488"/><path d="M630 201H648"/>
@@ -534,11 +561,11 @@ footer{color:var(--tinta3);font-size:.86rem;margin-top:40px}
 <text x="300" y="122" class="ch" fill="currentColor">el archivo del día</text>
 <text x="10" y="272" class="ch tenue" fill="currentColor">El bucket privado borra además todo lo de respaldos/ a los 90 días (red de seguridad de la poda de 30).</text>
 <text x="10" y="292" class="ch tenue" fill="currentColor">Sin WAL archivado: lo que pase entre dos respaldos se pierde si se pierde el volumen (RPO de un día).</text>
-<text x="10" y="312" class="ch tenue" fill="currentColor">Producción no se restaura encima: se restaura aparte, se comprueba con conteos y se cambia DATABASE_URL de api y de respaldo.</text>
+<text x="10" y="312" class="ch tenue" fill="currentColor">Recuperar producción desde un respaldo no tiene todavía un procedimiento escrito (DF-34).</text>
 </svg>
 </div>
 <p class="desliza">Desliza para ver el diagrama completo.</p>
-<figcaption>Un respaldo y su restauración. La fila de arriba corre hoy en staging y producción; la de abajo, en dorado punteado, es el procedimiento que T-4.3 convierte en guion y en prueba mensual. Ojo: las pruebas vacían la base en la que corren, así que comprueban el esquema y no los datos; en una restauración real se comprueba con conteos (DF-27).</figcaption>
+<figcaption>Un respaldo y su restauración. La fila de arriba corre hoy en staging y producción; la de abajo, en dorado punteado, es lo que hace a mano quien tiene la llave privada, una vez al mes. Las pruebas vacían la base en la que corren: por eso van sobre una segunda copia sin datos, y que los datos volvieron se comprueba con los conteos.</figcaption>
 </figure>
 
 <!--/DIBUJOS-->
