@@ -38,6 +38,10 @@ from tests.fabricas import codigo_de_mesa
 from tests.invitado_pruebas import P, con_token, token_de
 from tests.llave_pruebas import llave_confirmada
 
+# Aperturas repetidas del mismo platillo, a lo largo de la comida (la ventana de un minuto
+# se prueba en `test_analitica.py`).
+pytestmark = pytest.mark.usefixtures("vistas_espaciadas")
+
 
 @pytest.fixture
 async def mesa_real(motor_pruebas: AsyncEngine) -> AsyncIterator[dict[str, Any]]:

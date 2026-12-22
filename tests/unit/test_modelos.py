@@ -1874,6 +1874,7 @@ async def test_0013_baja_a_0012_y_vuelve_a_subir(url_bd: str) -> None:
             await motor.dispose()
 
 
+@pytest.mark.ac("AC-24.2")
 async def test_0014_baja_a_0013_y_vuelve_a_subir(url_bd: str) -> None:
     """`downgrade` real de `0014_analitica_en_dos_tablas` (T-4.28): quita las tres tablas, el
     disparador sin huella de IP y su función, y vuelve a subir con todo igual. Al subir vacía la
@@ -1918,6 +1919,98 @@ async def test_0014_baja_a_0013_y_vuelve_a_subir(url_bd: str) -> None:
                     {"r": restaurante},
                 )
                 await conexion.execute(text("UPDATE evento_analitica SET ip_hash = 'x'"))
+                huellas = await conexion.scalar(
+                    text("SELECT count(*) FROM evento_analitica WHERE ip_hash IS NOT NULL")
+                )
+                assert huellas == 0
+        finally:
+            await motor.dispose()
+
+
+async def _esperar_candado(conexion: AsyncConnection, patron: str) -> None:
+    """Espera (sin `sleep` fijo) a que una sesión cuya consulta casa con `patron` (de `LIKE`)
+    esté esperando un candado en esta base. Cierra la transacción en cada vuelta: dentro de una
+    misma transacción `pg_stat_activity` devuelve siempre la misma foto."""
+    for _ in range(400):
+        esperando = await conexion.scalar(
+            text(
+                "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() "
+                "AND wait_event_type = 'Lock' AND query LIKE :q"
+            ),
+            {"q": patron},
+        )
+        await conexion.rollback()
+        if esperando:
+            return
+        await asyncio.sleep(0.025)
+    raise AssertionError(f"nadie esperó el candado: {patron}")
+
+
+@pytest.mark.ac("AC-24.2")
+async def test_0014_vacia_la_huella_reescribiendo_la_tabla_aunque_el_codigo_anterior_escriba(
+    url_bd: str,
+) -> None:
+    """Ronda 1, I1: la migración vacía `ip_hash` **reescribiendo** `evento_analitica` (archivo
+    nuevo: la versión vieja de cada fila no queda en el disco) y el disparador va en la misma
+    transacción. Con la versión anterior escribiendo: una inserción sin confirmar antes de la
+    migración (la migración la espera) y otra que llega mientras migra (espera a la migración y
+    entra ya con el disparador). Ninguna conserva su huella; bajar y volver a subir, tampoco."""
+    async with base_desechable(url_bd, "huella") as url:
+        motor = create_async_engine(url, poolclass=NullPool)
+        try:
+            alembic("upgrade", "0013_dudas_de_la_mesa", url=url)
+            async with motor.begin() as conexion:
+                restaurante = await _uno(
+                    conexion,
+                    "INSERT INTO restaurante (nombre, slug) VALUES ('R', 'r') RETURNING id",
+                )
+                await conexion.execute(
+                    text(
+                        "INSERT INTO evento_analitica (restaurante_id, tipo, ip_hash) "
+                        "SELECT :r, 'scan', repeat('a', 64) FROM generate_series(1, 500)"
+                    ),
+                    {"r": restaurante},
+                )
+                archivo_antes = await conexion.scalar(
+                    text("SELECT pg_relation_filenode('evento_analitica')")
+                )
+            insertar = text(
+                "INSERT INTO evento_analitica (restaurante_id, tipo, ip_hash) "
+                "VALUES (:r, 'scan', repeat('c', 64))"
+            )
+            async with (
+                motor.connect() as abierta,
+                motor.connect() as tardia,
+                motor.connect() as mira,
+            ):
+                transaccion = await abierta.begin()
+                await abierta.execute(insertar, {"r": restaurante})  # sin confirmar
+                migracion = asyncio.create_task(
+                    asyncio.to_thread(alembic, "upgrade", "head", url=url)
+                )
+                await _esperar_candado(mira, "% evento_analitica %")  # la migración
+                llega_tarde = asyncio.create_task(tardia.execute(insertar, {"r": restaurante}))
+                await _esperar_candado(mira, "INSERT INTO evento_analitica%")
+                await transaccion.commit()
+                await migracion
+                await llega_tarde
+                await tardia.commit()
+            async with motor.begin() as conexion:
+                assert await conexion.scalar(text("SELECT count(*) FROM evento_analitica")) == 502
+                huellas = await conexion.scalar(
+                    text("SELECT count(*) FROM evento_analitica WHERE ip_hash IS NOT NULL")
+                )
+                assert huellas == 0
+                archivo_despues = await conexion.scalar(
+                    text("SELECT pg_relation_filenode('evento_analitica')")
+                )
+                assert archivo_despues != archivo_antes  # reescrita: el archivo viejo se borra
+                assert await _triggers(conexion) == set(TRIGGERS)
+            alembic("downgrade", "0013_dudas_de_la_mesa", url=url)
+            async with motor.begin() as conexion:
+                await conexion.execute(insertar, {"r": restaurante})
+            alembic("upgrade", "head", url=url)
+            async with motor.connect() as conexion:
                 huellas = await conexion.scalar(
                     text("SELECT count(*) FROM evento_analitica WHERE ip_hash IS NOT NULL")
                 )

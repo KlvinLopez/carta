@@ -17,6 +17,17 @@
   descartes). Dos copias a la vez en dos workers: la segunda espera en el índice único a que la
   primera confirme y se descarta; si la primera falla, la segunda cuenta. Sin `lote_id` (la
   pestaña con el JS de antes, durante una versión, ADR-016) cuenta cada vez.
+- **Un platillo cuenta una vez por minuto y comensal** (ronda 1 de revisión, I4): la misma regla
+  que `cola.ts`, ahora también en el servidor, porque «los más vistos» no se puede limpiar
+  después (el conteo no guarda quién): un `dish_view` del mismo miembro y platillo cuenta como
+  mucho una vez cada `VENTANA_VISTA_S`, también dentro del mismo lote, y el que sobra se descarta
+  entero (ni visita ni conteo). La ventana vive **en la memoria de cada worker**
+  (`vistas_recientes`, como era `scan_por_miembro`), así que con N workers un comensal suma como
+  mucho N por minuto; está acotada a `MAX_VISTAS_RECORDADAS` pares (al pasarse, olvida el más
+  viejo). Se mide con la hora del servidor al decidir, no con la del teléfono.
+- **Sólo cuenta quien está en la mesa**: un miembro `retirado` o de una sesión que ya no está
+  viva (`sesion.ESTADOS_VIVOS`) no suma nada; un `flotante` sí, porque todavía lee la mesa
+  (`sesion.exigir_lugar`).
 - **Dos lotes a la vez suman bien y no se traban**: cada suma es un `INSERT … ON CONFLICT DO
   UPDATE` sobre la fila (nunca leer y escribir), y todas las transacciones toman las filas en el
   mismo orden (el lote, las visitas por día y los conteos por platillo y día): dos lotes del
@@ -45,7 +56,9 @@ import hashlib
 import hmac
 import logging
 import re
-from collections.abc import Sequence
+import time
+from collections import OrderedDict
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
@@ -68,6 +81,10 @@ from app.db.models import (
     VisitaAnalitica,
 )
 
+# `sesion` importa este módulo (sus purgas son pasos de `TrabajoPeriodico`): sólo se leen sus
+# constantes al llamar, nunca al importar.
+from app.services import sesion as servicio_sesion
+
 log = logging.getLogger("carta.analitica")
 
 # La hora del teléfono se acota a la del servidor: nunca en el futuro ni antes de lo que dura
@@ -89,6 +106,14 @@ TOPE_VECES = 32767
 TOPE_VISTAS = 2147483647
 
 FAMILIAS = FAMILIAS_NAVEGADOR
+
+# Un `dish_view` por miembro y platillo en esta ventana (la de `cola.ts`, `VENTANA_DISH_VIEW_MS`).
+VENTANA_VISTA_S = 60.0
+# Pares (miembro, platillo) recordados por worker. [supuesto] Cada par vive un minuto: 20,000
+# son más de 300 comensales abriendo un platillo nuevo cada segundo en un solo worker. Con el
+# tope lleno pesa 2.79 MB (medido con `tracemalloc` en Python 3.12, 04 §11, ronda 1 de T-4.28).
+MAX_VISTAS_RECORDADAS = 20_000
+_PURGA_POR_LOTE = 64
 
 # Qué contador de la visita mueve cada tipo de evento del teléfono.
 _CONTADOR_DE = {
@@ -128,6 +153,61 @@ class _Turnos:
 
 
 turnos = _Turnos(MAX_ESCRITURAS_SIMULTANEAS)
+
+
+class _VistasRecientes:
+    """Cuándo contó, en este worker, el último `dish_view` de cada (miembro, platillo).
+
+    Por orden del último que contó: el primero es el más viejo y se olvida en cuanto pasa su
+    ventana (o si hay más de `maximo`). Decidir y anotar van sin `await` en medio: dos lotes del
+    mismo comensal en el mismo worker no cuentan el mismo platillo dos veces."""
+
+    def __init__(
+        self,
+        ventana: float = VENTANA_VISTA_S,
+        *,
+        maximo: int = MAX_VISTAS_RECORDADAS,
+        reloj: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self.ventana = ventana
+        self.maximo = maximo
+        self.reloj = reloj
+        self._cuando: OrderedDict[bytes, float] = OrderedDict()
+
+    def __len__(self) -> int:
+        return len(self._cuando)
+
+    def vaciar(self) -> None:
+        self._cuando.clear()
+
+    def contar(self, miembro_id: UUID, platillo_id: UUID) -> bool:
+        """`True` (y lo anota) si este `dish_view` cuenta; `False` si el mismo miembro ya contó
+        ese platillo dentro de la ventana."""
+        ahora = self.reloj()
+        for _ in range(_PURGA_POR_LOTE):
+            if not self._cuando:
+                break
+            if next(iter(self._cuando.values())) > ahora - self.ventana:
+                break
+            self._cuando.popitem(last=False)
+        clave = miembro_id.bytes + platillo_id.bytes
+        ultimo = self._cuando.get(clave)
+        if ultimo is not None and ahora - ultimo < self.ventana:
+            return False
+        self._cuando[clave] = ahora
+        self._cuando.move_to_end(clave)
+        while len(self._cuando) > self.maximo:
+            self._cuando.popitem(last=False)
+        return True
+
+    def olvidar(self, miembro_id: UUID, platillo_id: UUID) -> None:
+        """Deshace un `contar` que no llegó a la base (el lote falló o estaba repetido): si no,
+        la copia de un lote que falló perdería sus platillos. Basta con quitar la marca: sólo se
+        anotó porque la anterior, si la había, ya había vencido."""
+        self._cuando.pop(miembro_id.bytes + platillo_id.bytes, None)
+
+
+vistas_recientes = _VistasRecientes()
 
 
 async def _con_plazo(sesion: AsyncSession) -> None:
@@ -255,12 +335,18 @@ class Sumas:
 
 
 def sumar(
-    eventos: Sequence[EventoCliente], validos: set[UUID], *, zona: str | None, ahora: datetime
+    eventos: Sequence[EventoCliente],
+    validos: set[UUID],
+    *,
+    zona: str | None,
+    ahora: datetime,
+    cuenta_vista: Callable[[UUID], bool] = lambda _platillo: True,
 ) -> Sumas:
     """Agrupa el lote (una fila de `ON CONFLICT` no se toca dos veces en una sentencia).
 
-    `dish_view` sólo cuenta con un platillo de `validos` (del restaurante); si no, el evento se
-    descarta entero (tampoco suma a la visita). Los demás tipos no llevan platillo.
+    `dish_view` sólo cuenta con un platillo de `validos` (del restaurante) y si `cuenta_vista`
+    lo deja (la ventana de un minuto por comensal); si no, el evento se descarta entero (tampoco
+    suma a la visita). Los demás tipos no llevan platillo.
     """
     visitas: dict[date, dict[str, int]] = {}
     vistas: dict[tuple[UUID, date], int] = {}
@@ -270,7 +356,9 @@ def sumar(
         if contador is None:
             continue
         platillo_id = evento.platillo_id if evento.tipo == "dish_view" else None
-        if evento.tipo == "dish_view" and (platillo_id is None or platillo_id not in validos):
+        if evento.tipo == "dish_view" and (
+            platillo_id is None or platillo_id not in validos or not cuenta_vista(platillo_id)
+        ):
             continue
         dia = dia_del_restaurante(acotar_hora(evento.ocurrido_en, ahora), zona)
         visita = visitas.setdefault(dia, dict.fromkeys(_CONTADORES, 0))
@@ -284,8 +372,9 @@ def sumar(
 async def _zona_del_miembro(
     sesion: AsyncSession, *, restaurante_id: UUID, sesion_id: UUID, miembro_id: UUID
 ) -> tuple[bool, str | None]:
-    """Si el miembro es de la sesión y la sesión del restaurante (los tres del token), y la
-    zona del restaurante. Una sola lectura."""
+    """Si el miembro es de la sesión y la sesión del restaurante (los tres del token), el
+    miembro sigue en la mesa (no `retirado`) y la sesión sigue viva; y la zona del restaurante.
+    Una sola lectura."""
     fila = (
         await sesion.execute(
             select(Restaurante.zona_horaria)
@@ -295,6 +384,8 @@ async def _zona_del_miembro(
                 MiembroSesion.id == miembro_id,
                 SesionGrupal.id == sesion_id,
                 Restaurante.id == restaurante_id,
+                MiembroSesion.estado != "retirado",
+                SesionGrupal.estado.in_(servicio_sesion.ESTADOS_VIVOS),
             )
         )
     ).first()
@@ -320,35 +411,61 @@ def _saturar(columna: Any, sumando: Any, tipo: Any, tope: int) -> Any:
     return func.least(cast(columna, tipo) + sumando, tope)
 
 
+def _upsert_visitas() -> Any:
+    """La suma a la visita, sin valores: las filas viajan como parámetros (ronda 1, I3). Así la
+    sentencia es la misma en cada lote y SQLAlchemy la compila una vez por proceso; con
+    `.values(filas)` no tiene llave de caché y se compilaba en cada lote."""
+    # La tabla (Core) y no el modelo: con el modelo, `execute(sentencia, filas)` tomaría el
+    # camino de inserción masiva del ORM, que quita las columnas en `None` y agrupa las filas.
+    sentencia = pg_insert(VisitaAnalitica.metadata.tables[VisitaAnalitica.__tablename__])
+    nueva = sentencia.excluded
+    return sentencia.on_conflict_do_update(
+        index_elements=[VisitaAnalitica.miembro_id, VisitaAnalitica.dia],
+        set_={
+            **{
+                contador: _saturar(
+                    getattr(VisitaAnalitica, contador),
+                    getattr(nueva, contador),
+                    Integer,
+                    TOPE_VECES,
+                )
+                for contador in _CONTADORES
+            },
+            # La primera familia del día se queda.
+            "familia_navegador": func.coalesce(
+                VisitaAnalitica.familia_navegador, nueva.familia_navegador
+            ),
+        },
+    )
+
+
+def _upsert_vistas() -> Any:
+    """La suma al conteo, sin valores (como `_upsert_visitas`)."""
+    sentencia = pg_insert(ConteoPlatilloDia.metadata.tables[ConteoPlatilloDia.__tablename__])
+    return sentencia.on_conflict_do_update(
+        index_elements=[ConteoPlatilloDia.platillo_id, ConteoPlatilloDia.dia],
+        set_={
+            "vistas": _saturar(
+                ConteoPlatilloDia.vistas, sentencia.excluded.vistas, BigInteger, TOPE_VISTAS
+            )
+        },
+    )
+
+
+UPSERT_VISITAS = _upsert_visitas()
+UPSERT_VISTAS = _upsert_vistas()
+
+
 async def _sumar_visitas(
     sesion: AsyncSession, *, miembro_id: UUID, sumas: Sumas, familia: str | None
 ) -> None:
+    # Ordenadas por día: el orden de los candados (docstring del módulo). Con varias filas es un
+    # solo `executemany` de asyncpg (un viaje, en tubería) que las escribe en este orden.
     filas = [
         {"miembro_id": miembro_id, "dia": dia, "familia_navegador": familia, **contadores}
         for dia, contadores in sorted(sumas.visitas.items())
     ]
-    sentencia = pg_insert(VisitaAnalitica).values(filas)
-    nueva = sentencia.excluded
-    await sesion.execute(
-        sentencia.on_conflict_do_update(
-            index_elements=[VisitaAnalitica.miembro_id, VisitaAnalitica.dia],
-            set_={
-                **{
-                    contador: _saturar(
-                        getattr(VisitaAnalitica, contador),
-                        getattr(nueva, contador),
-                        Integer,
-                        TOPE_VECES,
-                    )
-                    for contador in _CONTADORES
-                },
-                # La primera familia del día se queda.
-                "familia_navegador": func.coalesce(
-                    VisitaAnalitica.familia_navegador, nueva.familia_navegador
-                ),
-            },
-        )
-    )
+    await sesion.execute(UPSERT_VISITAS, filas)
 
 
 async def _sumar_vistas(sesion: AsyncSession, *, restaurante_id: UUID, sumas: Sumas) -> None:
@@ -356,17 +473,7 @@ async def _sumar_vistas(sesion: AsyncSession, *, restaurante_id: UUID, sumas: Su
         {"platillo_id": platillo_id, "dia": dia, "restaurante_id": restaurante_id, "vistas": n}
         for (platillo_id, dia), n in sorted(sumas.vistas.items())
     ]
-    sentencia = pg_insert(ConteoPlatilloDia).values(filas)
-    await sesion.execute(
-        sentencia.on_conflict_do_update(
-            index_elements=[ConteoPlatilloDia.platillo_id, ConteoPlatilloDia.dia],
-            set_={
-                "vistas": _saturar(
-                    ConteoPlatilloDia.vistas, sentencia.excluded.vistas, BigInteger, TOPE_VISTAS
-                )
-            },
-        )
-    )
+    await sesion.execute(UPSERT_VISTAS, filas)
 
 
 async def registrar_lote(
@@ -391,7 +498,24 @@ async def registrar_lote(
       en toda transacción: ver el docstring del módulo.
     """
     momento = ahora or _ahora()
+    anotadas: list[UUID] = []  # platillos que este lote anotó en `vistas_recientes`
+
+    def cuenta_vista(platillo_id: UUID) -> bool:
+        if not vistas_recientes.contar(miembro_id, platillo_id):
+            return False
+        anotadas.append(platillo_id)
+        return True
+
+    def olvidar_anotadas() -> None:
+        for platillo_id in anotadas:
+            vistas_recientes.olvidar(miembro_id, platillo_id)
+
     if not turnos.tomar():
+        # Sin ids del comensal: sólo que se perdió un lote y por qué (ronda 1).
+        log.warning(
+            "analítica: lote descartado, cupo de escrituras lleno",
+            extra={"codigo": "ANALITICA_DESCARTADA"},
+        )
         return 0
     try:
         await _con_plazo(sesion)
@@ -411,7 +535,9 @@ async def registrar_lote(
                     )
                 )
             )
-        sumas = sumar(eventos, validos, zona=zona, ahora=momento)
+        # La ventana decide y anota sin `await` en medio; lo anotado se olvida si el lote no
+        # se confirma.
+        sumas = sumar(eventos, validos, zona=zona, ahora=momento, cuenta_vista=cuenta_vista)
         if sumas.contados == 0:
             await sesion.rollback()
             return 0
@@ -419,6 +545,7 @@ async def registrar_lote(
             sesion, miembro_id=miembro_id, lote_id=lote_id
         ):
             await sesion.rollback()
+            olvidar_anotadas()
             log.info("analítica: lote repetido descartado", extra={"codigo": "LOTE_REPETIDO"})
             return 0
         await _sumar_visitas(
@@ -431,6 +558,7 @@ async def registrar_lote(
             await _sumar_vistas(sesion, restaurante_id=restaurante_id, sumas=sumas)
         await sesion.commit()
     except Exception as error:  # noqa: BLE001 — regla de 04_API_Spec §2.6
+        olvidar_anotadas()
         await _fallo(sesion, "un lote de eventos", error)
         return 0
     finally:

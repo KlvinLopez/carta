@@ -41,16 +41,16 @@ const MAXIMO_EN_COLA = 100;
 /** Un platillo se cuenta una vez por pestaña y minuto: ir y venir por el historial no infla `dish_view`. */
 export const VENTANA_DISH_VIEW_MS = 60_000;
 
-/**
- * Un UUID v4 al azar. `crypto.randomUUID` existe sólo en un contexto seguro (HTTPS o `localhost`)
- * y en Safari desde 15.4; si falta, se arma con `getRandomValues` (RFC 9562 §5.4).
- */
 /** Lo que `idDeLote` usa de `crypto` (las pruebas lo sustituyen). */
 export interface FuenteAzar {
   getRandomValues(bytes: Uint8Array): Uint8Array;
   randomUUID?: () => string;
 }
 
+/**
+ * Un UUID v4 al azar. `crypto.randomUUID` existe sólo en un contexto seguro (HTTPS o `localhost`)
+ * y en Safari desde 15.4; si falta, se arma con `getRandomValues` (RFC 9562 §5.4).
+ */
 export function idDeLote(cripto: FuenteAzar = crypto): string {
   if (typeof cripto.randomUUID === 'function') return cripto.randomUUID();
   const b = cripto.getRandomValues(new Uint8Array(16));

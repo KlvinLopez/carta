@@ -106,6 +106,20 @@ describe('cola de analítica del comensal', () => {
     expect(idDeLote(unos)).toBe('ffffffff-ffff-4fff-bfff-ffffffffffff');
   });
 
+  // @ac AC-24.1
+  it('sin inyectar nuevoLoteId, dos lotes de la misma cola llevan lote_id distintos', async () => {
+    // Con uno fijo, el servidor descartaría como repetidos todos los lotes de la pestaña.
+    const { cola, enviar } = montar();
+    cola.registrar('menu_view');
+    await vi.advanceTimersByTimeAsync(5000);
+    cola.registrar('search');
+    cola.vaciar();
+    const ids = enviar.mock.calls.map(([, { loteId }]) => loteId);
+    expect(ids).toHaveLength(2);
+    expect(new Set(ids).size).toBe(2);
+    for (const id of ids) expect(id).toMatch(FORMA_UUID_V4);
+  });
+
   it('manda de 50 en 50 y no guarda más de 100 en el teléfono', async () => {
     const { cola, enviar } = montar();
     for (let i = 0; i < 130; i += 1) cola.registrar('search');
@@ -208,6 +222,7 @@ describe('cola de analítica del comensal', () => {
 });
 
 describe('envío real a POST /api/v1/p/eventos', () => {
+  // @ac AC-24.1
   it('con la cookie del propio origen, JSON y keepalive; la respuesta (202, 401, 429) no importa', async () => {
     for (const estado of [202, 401, 429, 500]) {
       const buscar = vi.fn(async () => new Response(null, { status: estado }));

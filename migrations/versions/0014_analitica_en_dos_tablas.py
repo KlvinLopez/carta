@@ -12,9 +12,20 @@ platillo y día, y los lotes recientes; sin huella de IP.
   restaurante (INV-10); su índice es la llave primaria `(platillo_id, dia)`.
 - **`lote_analitica`** (tabla nueva): los lotes de `POST /p/eventos` de las últimas 24 h, por
   miembro (`lote_id` vale sólo dentro de su miembro), para no contar dos veces un reintento.
-- **Sin huella de IP en `evento_analitica`** (B8): se vacía `ip_hash` en todas las filas y
-  `tr_evento_analitica_sin_ip` la vacía en cada escritura, también la del código anterior que
-  sigue corriendo durante el despliegue o tras un Rollback (que la escribía en cada evento).
+- **Sin huella de IP en `evento_analitica`** (B8): `ALTER COLUMN ip_hash TYPE … USING NULL`
+  reescribe la tabla entera (archivo nuevo: las versiones viejas de cada fila no se quedan en
+  el disco, como dejaría un `UPDATE`) y `tr_evento_analitica_sin_ip` la vacía en cada escritura,
+  también la del código anterior que sigue corriendo durante el despliegue o tras un Rollback
+  (que la escribía en cada evento).
+
+**Orden de `upgrade()`** (ronda 1 de revisión, I1): primero lo que barre `evento_analitica`,
+después las tablas nuevas. La reescritura toma `ACCESS EXCLUSIVE` sobre `evento_analitica`
+(nadie la lee; el código anterior que inserta espera su `lock_timeout` de 1 s y descarta en
+silencio) y el disparador va justo detrás, en la misma transacción: no queda hueco por donde
+entre una huella. Va **antes** del disparador porque su `WHEN` usa la columna (PostgreSQL no deja
+cambiar el tipo de una columna de un disparador). Las FK de las tablas nuevas toman
+`SHARE ROW EXCLUSIVE` sobre `miembro_sesion` y `platillo` hasta el `commit`: van al final para
+que unirse a una mesa o editar el menú no esperen a la reescritura.
 
 Ninguna tabla nueva avisa (`fn_avisar_cambio`): ninguna línea las lee (excepciones de
 `tests/integration/test_disparador_avisos.py`).
@@ -91,6 +102,22 @@ def _contador(nombre: str) -> sa.Column:
 
 
 def upgrade() -> None:
+    # 1. Vaciar la huella reescribiendo la tabla (mismo tipo; `USING NULL` obliga a reescribir).
+    op.execute(
+        "ALTER TABLE evento_analitica ALTER COLUMN ip_hash TYPE VARCHAR(64) USING NULL::varchar"
+    )
+    # 2. El disparador, en la misma transacción: lo que escriba después el código anterior
+    #    llega sin huella.
+    op.execute(SQL_FN_SIN_IP)
+    op.execute(
+        "CREATE TRIGGER tr_evento_analitica_sin_ip "
+        "BEFORE INSERT OR UPDATE OF ip_hash ON evento_analitica "
+        "FOR EACH ROW WHEN (NEW.ip_hash IS NOT NULL) "
+        "EXECUTE FUNCTION fn_evento_analitica_sin_ip()"
+    )
+
+    # 3. Las tablas nuevas, al final: sus FK bloquean `miembro_sesion` y `platillo` hasta el
+    #    `commit`.
     lista = ", ".join(f"'{familia}'" for familia in FAMILIAS)
     op.create_table(
         "visita_analitica",
@@ -156,17 +183,6 @@ def upgrade() -> None:
         ),
     )
     op.create_index("idx_lote_analitica_recibido", "lote_analitica", ["recibido_en"])
-
-    # Primero el disparador (lo que escriba el código anterior desde aquí ya llega sin huella) y
-    # después el vaciado de lo que ya estaba.
-    op.execute(SQL_FN_SIN_IP)
-    op.execute(
-        "CREATE TRIGGER tr_evento_analitica_sin_ip "
-        "BEFORE INSERT OR UPDATE OF ip_hash ON evento_analitica "
-        "FOR EACH ROW WHEN (NEW.ip_hash IS NOT NULL) "
-        "EXECUTE FUNCTION fn_evento_analitica_sin_ip()"
-    )
-    op.execute("UPDATE evento_analitica SET ip_hash = NULL WHERE ip_hash IS NOT NULL")
 
 
 def downgrade() -> None:

@@ -21,7 +21,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from httpx import AsyncClient
-from sqlalchemy import func, select, text, update
+from sqlalchemy import event, func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.api.publico import limites
@@ -191,6 +191,7 @@ def reloj(monkeypatch: pytest.MonkeyPatch) -> Reloj:
 
 
 @pytest.mark.ac("AC-24.1")
+@pytest.mark.usefixtures("vistas_espaciadas")
 async def test_un_lote_suma_a_la_visita_y_al_conteo_con_lo_que_dice_el_token(
     cliente: AsyncClient,
     sesion: AsyncSession,
@@ -269,6 +270,7 @@ async def test_dish_view_de_otro_restaurante_o_inexistente_se_descarta(
 
 
 @pytest.mark.ac("AC-24.1")
+@pytest.mark.usefixtures("vistas_espaciadas")
 async def test_el_dia_es_el_del_restaurante_y_no_el_utc(
     sesion: AsyncSession,
     mesa: Mesa,
@@ -359,6 +361,7 @@ async def test_la_familia_del_navegador_es_la_primera_del_dia(
 
 
 @pytest.mark.ac("AC-24.1")
+@pytest.mark.usefixtures("vistas_espaciadas")
 async def test_el_mismo_lote_dos_veces_cuenta_una_y_sin_lote_id_cada_vez(
     cliente: AsyncClient,
     sesion: AsyncSession,
@@ -423,6 +426,13 @@ async def test_un_lote_de_hace_mas_de_24_h_vuelve_a_contar(
         )
 
     assert await mandar() == 1
+    assert await mandar() == 0
+    # A las 23 h 59 min todavía es el mismo lote.
+    await sesion.execute(
+        update(LoteAnalitica)
+        .where(LoteAnalitica.lote_id == lote_id)
+        .values(recibido_en=func.now() - timedelta(hours=23, minutes=59))
+    )
     assert await mandar() == 0
     await sesion.execute(
         update(LoteAnalitica)
@@ -559,12 +569,88 @@ async def test_registrar_lote_devuelve_cuantos_contaron(
     assert await sesion.get(LoteAnalitica, (mid, lote_id)) is None
 
 
+@pytest.mark.ac("AC-24.1")
+@pytest.mark.usefixtures("vistas_espaciadas")
+async def test_las_sumas_se_compilan_una_vez_y_van_en_una_sentencia_por_tabla(
+    sesion: AsyncSession,
+    mesa: Mesa,
+    restaurante: Restaurante,
+    platillo: Platillo,
+    fabrica_platillo: Fabrica,
+) -> None:
+    """Ronda 1, I3: las filas viajan como parámetros de una sentencia fija, así que desde el
+    segundo lote los dos upserts salen de la caché de SQLAlchemy (con `.values(filas)` no tienen
+    llave de caché y se compilan en cada lote, casi el doble de CPU). Un lote de dos días y dos
+    platillos sigue siendo **un** `INSERT` por tabla, con las filas en el orden de los candados."""
+    otro = await fabrica_platillo(restaurante)
+    sid, mid = await _sesion_y_miembro(sesion, mesa)
+    rid = restaurante.id
+    platillos = sorted([platillo.id, otro.id])
+    conexion = await sesion.connection()
+    vistas: list[tuple[str, str, Any]] = []
+
+    def ver(_c: Any, _cursor: Any, sentencia: str, parametros: Any, contexto: Any, _m: Any) -> None:
+        if sentencia.startswith(
+            ("INSERT INTO visita_analitica", "INSERT INTO conteo_platillo_dia")
+        ):
+            vistas.append((sentencia, contexto._get_cache_stats(), parametros))
+
+    ahora = datetime(2026, 11, 12, 7, 0, tzinfo=UTC)  # 01:00 en la CDMX
+    ayer = ahora - timedelta(hours=2)  # 23:00 del 11 en la CDMX
+    eventos = [
+        EventoCliente("dish_view", platillos[1], ahora),
+        EventoCliente("dish_view", platillos[0], ayer),
+        EventoCliente("menu_view", ahora),
+        EventoCliente("dish_view", platillos[0], ahora),
+    ]
+    motor = conexion.sync_connection.engine  # type: ignore[union-attr]
+    event.listen(motor, "before_cursor_execute", ver)
+    try:
+        for _ in range(3):
+            contados = await analitica.registrar_lote(
+                sesion,
+                restaurante_id=rid,
+                sesion_id=sid,
+                miembro_id=mid,
+                eventos=eventos,
+                user_agent=None,
+                lote_id=uuid4(),
+                ahora=ahora,
+            )
+            assert contados == 4
+    finally:
+        event.remove(motor, "before_cursor_execute", ver)
+    assert len(vistas) == 6  # una sentencia por tabla y lote
+    for sentencia, cache, _ in vistas[2:]:
+        assert cache.startswith("cached"), (sentencia[:40], cache)
+    # Las filas, en el orden de los candados (días de la visita; platillo y día del conteo) y
+    # todas las columnas (también la familia en nulo).
+    dia_hoy = analitica.dia_del_restaurante(ahora, ZONA_CDMX)
+    dia_ayer = analitica.dia_del_restaurante(ayer, ZONA_CDMX)
+    assert dia_ayer < dia_hoy
+    visita, _, filas_visita = vistas[0]
+    assert "familia_navegador)" in visita.split("VALUES")[0]
+    assert [fila[1] for fila in filas_visita] == [dia_ayer, dia_hoy]
+    _, _, filas_conteo = vistas[1]
+    assert [(fila[0], fila[1]) for fila in filas_conteo] == [
+        (platillos[0], dia_ayer),
+        (platillos[0], dia_hoy),
+        (platillos[1], dia_hoy),
+    ]
+    assert await _conteos_por_dia(sesion, rid) == {
+        (platillos[0], dia_ayer): 3,
+        (platillos[0], dia_hoy): 3,
+        (platillos[1], dia_hoy): 3,
+    }
+
+
 def test_los_contadores_saturan_en_vez_de_desbordar() -> None:
     """`smallint` en la visita: la suma va en `integer` y se queda en el tope (32767)."""
     assert analitica.TOPE_VECES == 2**15 - 1
     assert analitica.TOPE_VISTAS == 2**31 - 1
 
 
+@pytest.mark.usefixtures("vistas_espaciadas")
 async def test_una_visita_en_el_tope_se_queda_en_el_tope(
     sesion: AsyncSession, mesa: Mesa, restaurante: Restaurante, platillo: Platillo
 ) -> None:
@@ -660,6 +746,178 @@ async def test_el_miembro_de_otra_sesion_no_guarda(
 
 
 # ---------------------------------------------------------------------------
+# Ronda 1, I4 · un platillo cuenta una vez por minuto y comensal; sólo quien está en la mesa
+# ---------------------------------------------------------------------------
+
+
+class RelojVistas:
+    """El reloj de `analitica.vistas_recientes`, a mano."""
+
+    def __init__(self) -> None:
+        self.ahora = 1000.0
+
+    def __call__(self) -> float:
+        return self.ahora
+
+
+@pytest.fixture
+def reloj_vistas(monkeypatch: pytest.MonkeyPatch) -> RelojVistas:
+    r = RelojVistas()
+    monkeypatch.setattr(analitica.vistas_recientes, "reloj", r)
+    return r
+
+
+async def _registrar(
+    sesion: AsyncSession,
+    restaurante_id: UUID,
+    sid: UUID,
+    mid: UUID,
+    eventos: list[EventoCliente],
+    lote_id: UUID | None = None,
+) -> int:
+    return await analitica.registrar_lote(
+        sesion,
+        restaurante_id=restaurante_id,
+        sesion_id=sid,
+        miembro_id=mid,
+        eventos=eventos,
+        user_agent=None,
+        lote_id=lote_id,
+    )
+
+
+@pytest.mark.ac("AC-24.1")
+async def test_un_platillo_cuenta_una_vez_por_minuto_y_comensal(
+    sesion: AsyncSession,
+    mesa: Mesa,
+    restaurante: Restaurante,
+    platillo: Platillo,
+    fabrica_platillo: Fabrica,
+    reloj_vistas: RelojVistas,
+) -> None:
+    """La regla de `cola.ts` también en el servidor: el `dish_view` que sobra se descarta entero
+    (ni visita ni conteo), también dentro del mismo lote; otro platillo u otro comensal sí
+    cuentan, y a los 60 s el mismo vuelve a contar."""
+    otro = await fabrica_platillo(restaurante)
+    sid, ana = await _sesion_y_miembro(sesion, mesa)
+    _, beto = await _sesion_y_miembro(sesion, mesa)
+    rid, pid, oid = restaurante.id, platillo.id, otro.id
+    abre = EventoCliente("dish_view", pid)
+
+    assert await _registrar(sesion, rid, sid, ana, [abre, abre, EventoCliente("menu_view")]) == 2
+    assert await _veces(sesion, ana) == (1, 1, 0, 0)
+    reloj_vistas.ahora += 59.9
+    assert await _registrar(sesion, rid, sid, ana, [abre] * 3) == 0
+    assert await _registrar(sesion, rid, sid, ana, [abre, EventoCliente("dish_view", oid)]) == 1
+    assert await _registrar(sesion, rid, sid, beto, [abre]) == 1
+    assert await _veces(sesion, ana) == (1, 2, 0, 0)
+    assert await _vistas(sesion, rid) == {pid: 2, oid: 1}
+    reloj_vistas.ahora += 0.1  # 60 s después de la primera
+    assert await _registrar(sesion, rid, sid, ana, [abre, abre]) == 1
+    assert await _vistas(sesion, rid) == {pid: 3, oid: 1}
+
+
+@pytest.mark.ac("AC-24.1")
+async def test_por_http_un_comensal_no_decide_los_mas_vistos(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    mesa: Mesa,
+    restaurante: Restaurante,
+    platillo: Platillo,
+    reloj: Reloj,
+) -> None:
+    """La revisión sumó 1,200 vistas del mismo platillo en 10 min por HTTP: ahora, una por
+    minuto (10 en 10 min), aunque cada lote traiga 12."""
+    cuerpo, token = await _entrar(cliente, mesa)
+    for minuto in range(10):
+        reloj.ahora += 60  # el límite de 120 eventos por minuto del miembro
+        with pytest.MonkeyPatch.context() as m:
+            m.setattr(
+                analitica.vistas_recientes, "reloj", lambda minuto=minuto: 5000.0 + 60 * minuto
+            )
+            for _ in range(10):
+                await _lote(
+                    cliente,
+                    token,
+                    [{"tipo": "dish_view", "platillo_id": str(platillo.id)}] * 12,
+                    uuid4(),
+                )
+    assert await _vistas(sesion, restaurante.id) == {platillo.id: 10}
+    assert await _veces(sesion, cuerpo["miembro"]["id"]) == (0, 10, 0, 0)
+
+
+def test_la_ventana_de_vistas_esta_acotada_y_olvida_lo_vencido() -> None:
+    r = RelojVistas()
+    ventana = analitica._VistasRecientes(60, maximo=3, reloj=r)
+    miembro = uuid4()
+    platillos = [uuid4() for _ in range(5)]
+    for p in platillos:
+        assert ventana.contar(miembro, p)
+        r.ahora += 1
+    assert len(ventana) == 3
+    # Los dos más viejos se olvidaron (vuelven a contar); el más nuevo, no.
+    assert ventana.contar(miembro, platillos[0])
+    assert not ventana.contar(miembro, platillos[4])
+    # Pasada su ventana se olvidan solos, sin llegar al máximo.
+    r.ahora += 61
+    assert ventana.contar(uuid4(), uuid4())
+    assert len(ventana) == 1
+    # El tope por omisión y la ventana del teléfono.
+    assert analitica.VENTANA_VISTA_S == 60
+    assert analitica.vistas_recientes.maximo == analitica.MAX_VISTAS_RECORDADAS == 20_000
+
+
+async def test_un_lote_repetido_no_gasta_el_minuto_de_sus_platillos(
+    sesion: AsyncSession,
+    mesa: Mesa,
+    restaurante: Restaurante,
+    platillo: Platillo,
+    reloj_vistas: RelojVistas,
+) -> None:
+    """La copia de un lote que ya contó (mismo `lote_id`, a los 61 s) se descarta y olvida lo
+    que anotó: el platillo que el comensal abre un segundo después sí cuenta."""
+    sid, mid = await _sesion_y_miembro(sesion, mesa)
+    rid, pid = restaurante.id, platillo.id
+    lote_id = uuid4()
+    abre = [EventoCliente("dish_view", pid)]
+    assert await _registrar(sesion, rid, sid, mid, abre, lote_id) == 1
+    reloj_vistas.ahora += 61
+    assert await _registrar(sesion, rid, sid, mid, abre, lote_id) == 0  # repetido
+    reloj_vistas.ahora += 1
+    assert await _registrar(sesion, rid, sid, mid, abre, uuid4()) == 1
+    assert await _vistas(sesion, rid) == {pid: 2}
+
+
+@pytest.mark.ac("AC-24.1")
+async def test_no_cuenta_quien_ya_no_esta_en_la_mesa(
+    sesion: AsyncSession, mesa: Mesa, restaurante: Restaurante, platillo: Platillo
+) -> None:
+    """Un miembro `retirado`, o de una sesión que ya no está viva, no suma nada (y no gasta el
+    minuto de su platillo); un `flotante` sí, porque todavía lee la mesa."""
+    sid, retirado = await _sesion_y_miembro(sesion, mesa)
+    _, flotante = await _sesion_y_miembro(sesion, mesa)
+    rid, pid = restaurante.id, platillo.id
+    eventos = [EventoCliente("menu_view"), EventoCliente("dish_view", pid)]
+    await sesion.execute(
+        text("UPDATE miembro_sesion SET estado = 'retirado', retirado_en = now() WHERE id = :m"),
+        {"m": retirado},
+    )
+    await sesion.execute(
+        text("UPDATE miembro_sesion SET estado = 'flotante' WHERE id = :m"), {"m": flotante}
+    )
+    assert await _registrar(sesion, rid, sid, retirado, eventos) == 0
+    assert await _veces(sesion, retirado) == (0, 0, 0, 0)
+    assert len(analitica.vistas_recientes) == 0
+    assert await _registrar(sesion, rid, sid, flotante, eventos) == 2
+    await sesion.execute(
+        text("UPDATE sesion_grupal SET estado = 'cerrada', fin = now() WHERE id = :s"), {"s": sid}
+    )
+    analitica.vistas_recientes.vaciar()
+    assert await _registrar(sesion, rid, sid, flotante, eventos) == 0
+    assert await _vistas(sesion, rid) == {pid: 1}
+
+
+# ---------------------------------------------------------------------------
 # AC-24.2 · sin IP ni huella de IP
 # ---------------------------------------------------------------------------
 
@@ -729,11 +987,8 @@ async def test_ninguna_tabla_de_la_analitica_guarda_una_ip_ni_su_huella(
             "recibido_en",
         ]
     )
-    # Tras la migración (y con el disparador, tampoco del código anterior): ninguna huella.
-    assert (
-        await sesion.scalar(text("SELECT count(*) FROM evento_analitica WHERE ip_hash IS NOT NULL"))
-        == 0
-    )
+    # Que la migración vacía la huella que ya había lo prueba, con filas y con el código
+    # anterior escribiendo, `test_0014_vacia_la_huella_…` de `tests/unit/test_modelos.py`.
 
 
 @pytest.mark.ac("AC-24.2")
@@ -937,22 +1192,87 @@ async def test_un_error_de_la_base_deshace_el_lote_entero_y_el_reintento_cuenta(
 
 
 async def test_con_el_cupo_lleno_el_lote_se_descarta_sin_esperar(
-    sesion: AsyncSession, mesa: Mesa, restaurante: Restaurante, monkeypatch: pytest.MonkeyPatch
+    sesion: AsyncSession,
+    mesa: Mesa,
+    restaurante: Restaurante,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
+    """Y deja rastro (ronda 1): una línea `ANALITICA_DESCARTADA`, sin ids del comensal."""
     sid, mid = await _sesion_y_miembro(sesion, mesa)
     monkeypatch.setattr(analitica.turnos, "en_curso", analitica.MAX_ESCRITURAS_SIMULTANEAS)
-    contados = await analitica.registrar_lote(
-        sesion,
-        restaurante_id=restaurante.id,
-        sesion_id=sid,
-        miembro_id=mid,
-        eventos=[EventoCliente("menu_view")],
-        user_agent=None,
-    )
+    with caplog.at_level(logging.INFO, logger="carta.analitica"):
+        contados = await analitica.registrar_lote(
+            sesion,
+            restaurante_id=restaurante.id,
+            sesion_id=sid,
+            miembro_id=mid,
+            eventos=[EventoCliente("menu_view")],
+            user_agent=None,
+            lote_id=uuid4(),
+        )
     assert contados == 0
+    (aviso,) = [r for r in caplog.records if r.name == "carta.analitica"]
+    assert getattr(aviso, "codigo", None) == "ANALITICA_DESCARTADA"
+    linea = aviso.getMessage() + repr(aviso.__dict__)
+    for prohibido in (str(sid), str(mid), str(restaurante.id)):
+        assert prohibido not in linea
     assert analitica.turnos.en_curso == analitica.MAX_ESCRITURAS_SIMULTANEAS
     monkeypatch.setattr(analitica.turnos, "en_curso", 0)
     assert await _veces(sesion, mid) == (0, 0, 0, 0)
+
+
+async def test_cada_lote_corre_con_sus_plazos_y_el_cupo_es_de_dos(
+    sesion: AsyncSession, mesa: Mesa, restaurante: Restaurante, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Revisión de T-2.3, A1: la escritura corre con `lock_timeout` 1 s y `statement_timeout`
+    1.5 s en su transacción, y como mucho dos a la vez por worker."""
+    sid, mid = await _sesion_y_miembro(sesion, mesa)
+    original = analitica._sumar_visitas
+    vistos: dict[str, str | None] = {}
+
+    async def espia(s: AsyncSession, **kwargs: Any) -> None:
+        vistos["lock_timeout"] = await s.scalar(text("SELECT current_setting('lock_timeout')"))
+        vistos["statement_timeout"] = await s.scalar(
+            text("SELECT current_setting('statement_timeout')")
+        )
+        await original(s, **kwargs)
+
+    monkeypatch.setattr(analitica, "_sumar_visitas", espia)
+    assert await _registrar(sesion, restaurante.id, sid, mid, [EventoCliente("menu_view")]) == 1
+    assert vistos == {"lock_timeout": "1s", "statement_timeout": "1500ms"}
+    assert analitica.MAX_ESCRITURAS_SIMULTANEAS == 2
+    assert analitica.turnos.maximo == 2
+
+
+def test_la_hora_del_telefono_vale_hasta_6_h_atras_y_nunca_en_el_futuro() -> None:
+    ahora = datetime(2026, 11, 12, 18, 0, tzinfo=UTC)
+    assert analitica.acotar_hora(ahora - timedelta(hours=7), ahora) == ahora - timedelta(hours=6)
+    casi = ahora - timedelta(hours=5, minutes=59)
+    assert analitica.acotar_hora(casi, ahora) == casi
+    assert analitica.acotar_hora(ahora + timedelta(minutes=1), ahora) == ahora
+    assert analitica.acotar_hora(None, ahora) == ahora
+    # Sin zona se toma como UTC.
+    assert analitica.acotar_hora(casi.replace(tzinfo=None), ahora) == casi
+
+
+@pytest.mark.parametrize(
+    ("momento", "dia"),
+    [
+        # Tijuana: UTC-7 con horario de verano (hasta el 1 de noviembre), UTC-8 sin él.
+        (datetime(2026, 10, 15, 7, 30, tzinfo=UTC), date(2026, 10, 15)),
+        (datetime(2026, 12, 15, 7, 30, tzinfo=UTC), date(2026, 12, 14)),
+    ],
+)
+def test_el_dia_sigue_el_horario_de_verano_de_la_zona(momento: datetime, dia: date) -> None:
+    assert analitica.dia_del_restaurante(momento, "America/Tijuana") == dia
+
+
+@pytest.mark.parametrize("zona", ["No/Existe", "", None, "../../etc/passwd", "UTC+99"])
+def test_una_zona_invalida_cuenta_en_la_de_la_ciudad_de_mexico(zona: str | None) -> None:
+    momento = datetime(2026, 11, 12, 3, 0, tzinfo=UTC)  # el 11 en la CDMX, el 12 en UTC
+    assert analitica.dia_del_restaurante(momento, zona) == date(2026, 11, 11)
+    assert analitica.ZONA_POR_OMISION == ZONA_CDMX
 
 
 # ---------------------------------------------------------------------------
@@ -1045,6 +1365,78 @@ async def test_la_purga_va_por_lotes(
     assert await analitica.purgar_visitas(sesion, lote=2, ahora=ahora) == 2
     assert await analitica.purgar_visitas(sesion, lote=2, ahora=ahora) == 1
     assert await analitica.purgar_visitas(sesion, lote=2, ahora=ahora) == 0
+
+
+async def test_la_purga_de_conteos_y_de_lotes_va_por_lotes(
+    sesion: AsyncSession, mesa: Mesa, restaurante: Restaurante, platillo: Platillo
+) -> None:
+    ahora = datetime(2026, 12, 22, 18, 0, tzinfo=UTC)
+    _, mid = await _sesion_y_miembro(sesion, mesa)
+    for n in range(3):
+        sesion.add(
+            ConteoPlatilloDia(
+                platillo_id=platillo.id,
+                dia=date(2023, 1, 1 + n),
+                restaurante_id=restaurante.id,
+                vistas=1,
+            )
+        )
+        await _lote_viejo(sesion, mid, horas=25)
+    await sesion.flush()
+    assert [await analitica.purgar_conteos(sesion, lote=2, ahora=ahora) for _ in range(3)] == [
+        2,
+        1,
+        0,
+    ]
+    assert [await analitica.purgar_lotes(sesion, lote=2) for _ in range(3)] == [2, 1, 0]
+
+
+async def _lote_viejo(sesion: AsyncSession, miembro: UUID, *, horas: float) -> UUID:
+    lote_id = uuid4()
+    sesion.add(LoteAnalitica(miembro_id=miembro, lote_id=lote_id))
+    await sesion.flush()
+    await sesion.execute(
+        update(LoteAnalitica)
+        .where(LoteAnalitica.lote_id == lote_id)
+        .values(recibido_en=func.now() - timedelta(hours=horas))
+    )
+    return lote_id
+
+
+async def test_el_trabajo_periodico_purga_todo_lo_vencido_aunque_pase_del_lote(
+    fabrica_sesion: async_sessionmaker[AsyncSession],
+    sesion: AsyncSession,
+    mesa: Mesa,
+    restaurante: Restaurante,
+    platillo: Platillo,
+    fabrica_mesa: Fabrica,
+) -> None:
+    """Ronda 1, I5: cada purga repite hasta vaciar (5 filas con `lote=2` son tres vueltas) y
+    los lotes también son un paso del trabajo."""
+    ahora = datetime(2026, 12, 22, 18, 0, tzinfo=UTC)
+    rid, pid = restaurante.id, platillo.id
+    miembros = [
+        (await _sesion_y_miembro(sesion, await fabrica_mesa(restaurante)))[1] for _ in range(5)
+    ]
+    for n, miembro in enumerate(miembros):
+        await _visita(sesion, miembro, date(2023, 1, 1))
+        await _lote_viejo(sesion, miembro, horas=25)
+        sesion.add(
+            ConteoPlatilloDia(
+                platillo_id=pid, dia=date(2023, 1, 1 + n), restaurante_id=rid, vistas=1
+            )
+        )
+    await sesion.flush()
+    await TrabajoPeriodico(fabrica_sesion, lote=2, reloj=lambda: ahora).ciclo()
+    for miembro in miembros:
+        assert await _visitas_por_dia(sesion, miembro) == {}
+    assert await _conteos_por_dia(sesion, rid) == {}
+    quedan = await sesion.scalar(
+        select(func.count())
+        .select_from(LoteAnalitica)
+        .where(LoteAnalitica.miembro_id.in_(miembros))
+    )
+    assert quedan == 0
 
 
 async def test_la_purga_de_lotes_borra_los_de_mas_de_24_h(sesion: AsyncSession, mesa: Mesa) -> None:

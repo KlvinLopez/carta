@@ -52,6 +52,10 @@ UA_ANDROID = (
     "Chrome/130.0.0.0 Mobile Safari/537.36"
 )
 
+# Aperturas repetidas del mismo platillo, a lo largo de la comida (la ventana de un minuto
+# se prueba en `test_analitica.py`).
+pytestmark = pytest.mark.usefixtures("vistas_espaciadas")
+
 
 @dataclass
 class Escenario:
