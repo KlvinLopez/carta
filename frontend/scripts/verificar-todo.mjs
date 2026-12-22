@@ -19,7 +19,7 @@ import { psqlEn, urlDeLaBase } from './comun.mjs';
 
 const CARPETA = fileURLToPath(new URL('.', import.meta.url));
 const GUIONES = ['verificar-eventos', 'verificar-pwa', 'verificar-personal', 'verificar-camara'];
-const PLAZO_MS = 8 * 60_000;
+const PLAZO_MS = 6 * 60_000;
 
 const CON_FORMA_DE_CREDENCIAL = [
   ['una llave en una dirección', /llave#[A-Za-z0-9_-]{8,}/],

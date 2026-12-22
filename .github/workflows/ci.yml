@@ -493,7 +493,9 @@ jobs:
     # No está entre los checks exigidos de `.github/rulesets`: se lee en cada PR.
     name: Guiones de Chromium (verificar-*)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # Medido: 4 min 10 s (22 de diciembre, 04 §11); el límite es el doble. Cada guion tiene además 6 min en
+    # `verificar-todo.mjs`, para que un colgado se diga con nombre antes de que GitHub corte el trabajo.
+    timeout-minutes: 9
 
     services:
       postgres:
