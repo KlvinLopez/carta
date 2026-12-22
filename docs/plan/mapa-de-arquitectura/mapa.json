@@ -1,10 +1,10 @@
 {
   "titulo": "Mapa de arquitectura de Carta",
-  "actualizado": "2026-12-19",
-  "actualizado_texto": "18 de diciembre de 2026",
-  "commit_base": "7c591a3",
+  "actualizado": "2026-12-22",
+  "actualizado_texto": "22 de diciembre de 2026",
+  "commit_base": "dd48436",
   "proposito": "Para validar con detalle el sistema que se está construyendo, componente por componente. Dice cómo se resuelve cada pieza y con qué stack, qué límites cabe esperar, cómo se sabe que falla y qué hacer entonces, cómo crecerla y cómo bajarla, y qué alternativas habría. Lleva arc42 en espíritu, diagramas al estilo C4, runbooks cortos y el plan de capacidad, y cruza todo con los 31 días del reto «Advent of System Design» de Devmaxx.",
-  "regla": "Cada cifra dice de dónde sale: medida (un archivo de `docs/plan/perf/`), documento del repositorio o fuente externa con enlace y fecha. Lo que es juicio se marca como supuesto y entra en «Datos por conseguir». Lo que se toma del código está en `verificaciones` y `generar.py` falla si el código cambia. En cada ficha se separa lo que está en `master`, lo que viene con la Spec 004 (la llave de la mesa, T-4.22 a T-4.26) y lo que sólo está escrito en un documento.",
+  "regla": "Cada cifra dice de dónde sale: medida (un archivo de `docs/plan/perf/`), documento del repositorio o fuente externa con enlace y fecha. Lo que es juicio se marca como supuesto y entra en «Datos por conseguir». Lo que se toma del código está en `verificaciones` y `generar.py` falla si el código cambia. En cada ficha se separa lo que está en `master`, lo que está decidido y todavía no en `master`, y lo que sólo está escrito en un documento. Estar en `master` no es estar en producción: la versión que corre ahí se dice en la primera página.",
   "vista": {
     "intro": "Carta es un monolito modular en un solo servicio (ADR-001): una imagen Docker sirve la API y la PWA, corre en Railway con PostgreSQL al lado y Cloudflare delante (ADR-012, ADR-015). No hay Redis, colas ni un worker aparte: lo que en otros sistemas es una cola o un bus aquí es una tabla con `SKIP LOCKED` o un `NOTIFY` de PostgreSQL. Tres audiencias entran por tres prefijos con tres credenciales distintas.",
     "dibujos": ["contexto", "contenedores"],
@@ -14,24 +14,28 @@
         "fuente": "Dockerfile (`WORKERS:-2`); deploy/railway/README.md, pasos C y D y «Valores reales»"
       },
       {
-        "t": "**Producción corre `v0.2.0` desde el 6 de diciembre de 2026, con la parte del comensal; staging sigue `master`.** Lo posterior (la app del personal, el ciclo de la mesa, los aparatos autorizados, los pedidos en vivo del dueño) sólo está en staging hasta el PR de `VERSION` siguiente: los runbooks de `/op` y de aparatos valen hoy en staging.",
-        "fuente": "docs/plan/README.md, fila de la Fase 3"
+        "t": "**Producción corre `v0.2.0` desde el 6 de diciembre de 2026, con la parte del comensal de antes de la llave; staging sigue `master`.** Todo lo posterior (la app del personal, el ciclo de la mesa, los aparatos autorizados, los pedidos en vivo del dueño, la llave de la mesa, las métricas y la observabilidad) sólo está en staging hasta el PR de `VERSION` siguiente. En producción, escanear todavía abre o reanuda la mesa, y los runbooks de `/op`, de aparatos, de la llave y de G1 valen hoy sólo en staging.",
+        "fuente": "docs/plan/README.md, fila de la Fase 3; VERSION; docs/plan/04_Fases_y_Tareas.md §8"
       },
       {
         "t": "Las lecturas públicas (menú, estáticos, fotos) las absorbe el borde; el estado de la mesa llega por aviso y el teléfono sólo lo pide cuando cambió.",
         "fuente": "docs/plan/02_Arquitectura_v1.md §1 principio 3; ADR-018"
       },
       {
-        "t": "Lo que vive en la memoria de un worker (cachés, ETags, límites de tasa, líneas abiertas) no lo ve otro worker: por eso los avisos viajan por PostgreSQL y por eso los límites valen hasta N veces el nominal.",
+        "t": "Lo que vive en la memoria de un worker (cachés, ETags, la foto del piso, límites de tasa, líneas abiertas) no lo ve otro worker: por eso los avisos viajan por PostgreSQL y por eso los límites valen hasta N veces el nominal.",
         "fuente": "app/api/publico/limites.py (docstring); app/services/avisos.py (docstring)"
       },
       {
-        "t": "Tres audiencias, tres credenciales que no se mezclan: comensal con JWT de invitado en cookie, personal con aparato autorizado más PIN, dueño con el token de Firebase.",
-        "fuente": "app/core/seguridad.py; app/core/firebase.py"
+        "t": "Tres audiencias, tres credenciales que no se mezclan: comensal con JWT de invitado en cookie, personal con aparato autorizado más PIN, dueño con el token de Firebase. Y a una mesa sólo se entra con una llave que alguien de la sala enseña en su pantalla: el QR impreso enseña el menú.",
+        "fuente": "app/core/seguridad.py; app/core/firebase.py; docs/mvp/adr/ADR-021-la-llave-de-la-mesa.md"
       },
       {
-        "t": "Lo que hay de fondo corre dentro de cada worker y lo arranca el *lifespan*: el procesador de importaciones, el trabajo periódico y la escucha de avisos, todos seguros con N workers. La purga de idempotencia la corre quien escribe.",
-        "fuente": "app/main.py (lifespan)"
+        "t": "Lo que hay de fondo corre dentro de cada worker y lo arranca el *lifespan*: el procesador de importaciones, el trabajo periódico (limpiezas y, en un solo worker, el aviso de comandas sin atender) y la escucha de avisos, todos seguros con N workers. La purga de idempotencia la corre quien escribe.",
+        "fuente": "app/main.py (lifespan); app/services/sesion.py (`TrabajoPeriodico`); app/services/alertas.py (docstring)"
+      },
+      {
+        "t": "De fuera hay además Sentry (errores), HetrixTools (vigía de caídas) y Resend (el correo de las comandas sin atender). Lo que necesita código ya está en `master`, pero nada de esto se enciende hasta que Calvin cree las cuentas (registro P8).",
+        "fuente": "deploy/railway/README.md §L; docs/plan/decisiones/registro.json (P8, B18)"
       }
     ]
   },
@@ -39,7 +43,7 @@
     {
       "id": "menu",
       "titulo": "Escanear y ver el menú",
-      "intro": "El camino más caliente y el que más tráfico absorbe el borde. Hoy escanear también abre o reanuda la mesa.",
+      "intro": "El camino más caliente y el que más tráfico absorbe el borde. Desde la Spec 004 escanear sólo enseña el menú: no abre la mesa ni crea a nadie.",
       "dibujo": "menu",
       "pasos": [
         {
@@ -51,8 +55,8 @@
           "fuente": "app/core/estaticos.py (`CACHE_INMUTABLE`, `CACHE_REVALIDAR`)"
         },
         {
-          "t": "`POST /p/sesion/entrar` con el código crea o reanuda la sesión bajo `FOR NO KEY UPDATE`, con tope de 12 comensales, y deja la cookie `carta_invitado`.",
-          "fuente": "app/services/sesion.py (`MAX_MIEMBROS`); app/core/seguridad.py"
+          "t": "`POST /p/mesa/ver` con el código **sólo lee**: el restaurante para enseñar su menú, si está en horario, la variante de entrada y si la cookie ya es de un comensal de esa mesa. No crea sesión, comensal ni aviso y responde igual con la mesa libre, abierta o con la cuenta cerrada; un código que no vale es el mismo 404.",
+          "fuente": "app/services/entrada.py (`ver`); app/api/publico/sesion.py"
         },
         {
           "t": "`GET /p/menu/{slug}`: el service worker va a la red con 4 s de plazo; el borde guarda la respuesta lo que le quede de sus 30 s; si no la tiene, la API la sirve de su caché de 30 s y sólo la arma en la base cuando venció, con una sola petición en vuelo por `slug`.",
@@ -63,18 +67,19 @@
           "fuente": "frontend/src/pwa/rutas.ts (`MENU_MAX_EDAD_S`, `MENU_MAX_ENTRADAS`); CLAUDE.md, T-2.7"
         },
         {
-          "t": "Medido en staging: menú visible en 2.31 s p75 con Slow 4G y procesador ×4 (criterio: ≤ 3 s).",
+          "t": "Lo que la persona arma mirando el menú vive sólo en su teléfono, sin el código de la mesa, caduca a las 12 h sin tocarlo y sube a la mesa cuando se une.",
+          "fuente": "frontend/src/comensal/armado/almacenArmado.ts (`CADUCIDAD_ARMADO_MS`)"
+        },
+        {
+          "t": "Medido en staging el 12 de noviembre, todavía con el camino de antes de la llave: menú visible en 2.31 s p75 con Slow 4G y procesador ×4 (criterio: ≤ 3 s).",
           "fuente": "docs/piloto/ensayo.md (12 de noviembre de 2026)"
         }
       ],
       "viene": [
         {
-          "t": "**Ver no es entrar** (Spec 004, T-4.22): leer una mesa por su código no escribe nada ni crea sesión, miembro, solicitud ni aviso, y responde igual con la mesa libre, abierta o con la cuenta cerrada. Para unirse hace falta la llave que da el personal o un compañero.",
-          "estado": "viene"
-        },
-        {
-          "t": "El texto del acrílico cambia en el PDF de QR: «Escanea y ve la carta. Para pedir desde tu teléfono, tu mesero te da la entrada a tu mesa».",
-          "estado": "viene"
+          "t": "**Sin red, quien sólo escaneó no ve la copia del menú que su teléfono ya tiene** (tampoco quien ya estaba en la mesa y vuelve a escanear sin red): falla desde T-4.24, contra el ADR-016. Lo corrige T-4.36, antes de `v0.3.0`.",
+          "estado": "viene",
+          "fuente": "docs/plan/04_Fases_y_Tareas.md §11, «encargo de T-4.36 y T-4.32 al día»"
         }
       ],
       "fichas": ["borde", "estaticos", "pwa", "cache", "autenticacion"]
@@ -86,12 +91,26 @@
       "dibujo": "orden",
       "pasos": [
         {
-          "t": "Cada comensal entra (`POST /p/sesion/entrar`); la primera persona abre la mesa y las demás se unen hasta 12.",
-          "fuente": "app/services/sesion.py (`MAX_MIEMBROS`)"
+          "t": "Para unirse hace falta **la llave**: el personal la da con «Dar entrada» (vale 3 min, para tantas personas como lugares tiene la mesa) o un comensal con «Agregar a alguien» (2 min, una persona). Son seis cifras y un QR; la base guarda sólo sus huellas.",
+          "fuente": "app/services/llaves.py (`VIGENCIA_PERSONAL`, `VIGENCIA_COMENSAL`); docs/specs/004-la-llave-de-la-mesa",
+          "supuesto": "DC-30"
         },
         {
-          "t": "Agregar un platillo manda el id y la cantidad, nunca el precio: la API lo lee de la base (platillo activo, disponible y de categoría activa) y lo congela al confirmar (regla dura 4).",
-          "fuente": "app/services/orden.py (docstring); CLAUDE.md, reglas duras"
+          "t": "`POST /p/sesion/entrar` con las cifras o con el secreto del QR: la API toma la sesión y después la llave, vuelve a comprobar a quien la dio y crea al comensal. La mesa libre la abre la primera persona, que queda de anfitriona, hasta 12.",
+          "fuente": "app/services/entrada.py (docstring); app/services/llaves.py (`dador_vigente`); app/services/sesion.py (`MAX_MIEMBROS`)"
+        },
+        {
+          "t": "Con la variante cómoda (la elige el dueño; viene en la segura), una mesa libre o abierta hace menos de 20 min, sin comanda atendida, admite además sin llave, dentro del horario y bajo un tope por red.",
+          "fuente": "app/services/entrada.py (`_ventana_abierta`); app/services/llaves.py (`VENTANA_COMODA`); app/db/models.py (`variante_entrada`)",
+          "supuesto": "DC-30"
+        },
+        {
+          "t": "A los demás les sale «Entró <alias>» con «No lo conozco»: el primero avisa al personal; el segundo, si quien entró no responde por nada de una comanda, lo saca. Sólo se duda de quien entró después.",
+          "fuente": "app/services/dudas.py (docstring)"
+        },
+        {
+          "t": "Agregar un platillo manda el id y la cantidad, nunca el precio: la API lo lee de la base (platillo activo, disponible y de categoría activa) y lo congela al confirmar (regla dura 4). Una orden admite hasta 40 piezas.",
+          "fuente": "app/services/orden.py (docstring, `TOPE_PIEZAS`); CLAUDE.md, reglas duras"
         },
         {
           "t": "Confirmar lleva `Idempotency-Key`: la API toma la sesión `FOR UPDATE` y después la orden, confirma, y si todos los de la mesa están listos crea la comanda con `secuencia = máx + 1` bajo ese mismo candado.",
@@ -106,14 +125,7 @@
           "fuente": "app/core/idempotencia.py (`VIGENCIA`, `MAX_CLAVES_POR_AMBITO`)"
         }
       ],
-      "viene": [
-        {
-          "t": "Unirse pasa a ser con la llave: seis cifras o el QR de la llave; lo que la persona armó viendo el menú sube con ella al entrar (Spec 004, T-4.22 y T-4.24).",
-          "estado": "viene"
-        },
-        {"t": "«Entró <alias>» a los demás comensales, con «No lo conozco» (T-4.23).", "estado": "viene"}
-      ],
-      "fichas": ["postgres", "idempotencia", "avisos"]
+      "fichas": ["autenticacion", "postgres", "idempotencia", "avisos"]
     },
     {
       "id": "aviso",
@@ -209,8 +221,13 @@
           "fuente": "docs/plan/perf/2026-12-05-lineas-staging.md (verificación 6c)"
         },
         {
-          "t": "Medido en local: con 5,000 líneas la reconexión dejó los 2 núcleos al ≈ 100 % durante ≈ 9 s; es el riesgo mayor del diseño y la razón del azar.",
-          "fuente": "docs/plan/perf/2026-11-13-eventos-frente-a-sondeo.md §3.4"
+          "t": "Medido en local con la Fase 3 (2,034 líneas): la mitad reconectó a los 17 s y el 99 % a los 33 s, sin ningún 5xx y con la CPU en 97 % de pico; **no cumple** la verificación 3 del ADR-018 (99 % en 30 s y CPU de 85 % como mucho). En staging falta medirlo.",
+          "fuente": "docs/plan/perf/2026-12-19-carga-local.md («Verificaciones del ADR-018»)"
+        },
+        {
+          "t": "El azar de la ventana se calcula con 10 ms de servidor por línea reabierta (medidos ≈ 8.9 ms): con 2 workers y 5,000 líneas cada uno, la ventana es de ≈ 100 s.",
+          "fuente": "docs/plan/perf/2026-12-19-carga-local.md (ajuste 6); app/services/avisos.py (`COSTO_APERTURA_S`)",
+          "supuesto": "DC-02"
         }
       ],
       "fichas": ["despliegue", "avisos", "api"]
@@ -218,7 +235,7 @@
     {
       "id": "respaldo",
       "titulo": "Un respaldo y su restauración",
-      "intro": "El respaldo corre solo cada día; la restauración todavía es un procedimiento a mano y su prueba mensual es T-4.3.",
+      "intro": "El respaldo corre solo cada día. Restaurarlo ya tiene guion y prueba de ida y vuelta; la primera restauración de un respaldo real todavía no se ha hecho.",
       "dibujo": "respaldo",
       "pasos": [
         {
@@ -234,14 +251,23 @@
           "fuente": "deploy/respaldo/respaldar.sh (`--retries 3`, `RESPALDO_DIAS`)"
         },
         {
-          "t": "Para restaurar: `age -d -i llave.txt archivo.dump.age | pg_restore -d <base>` con el `pg_restore` de esa misma imagen, en una base nueva; se comprueba con conteos y después se cambia `DATABASE_URL` en `api` y en `respaldo`.",
-          "fuente": "deploy/respaldo/README.md; deploy/railway/README.md, pasos C y D"
+          "t": "Para restaurar, en la computadora de quien tiene la llave privada: `scripts/restaurar.sh` baja el archivo, comprueba que la llave lo abre, se niega si la base no es temporal o ya tiene tablas, descifra por tubería (el volcado en claro no toca el disco), restaura en una sola transacción y dice la revisión de Alembic y las filas por tabla.",
+          "fuente": "scripts/restaurar.sh; deploy/README.md §7"
+        },
+        {
+          "t": "Se hacen dos restauraciones del mismo respaldo: la completa, para los conteos (que los datos volvieron), y otra con `--sin-datos`, donde corren las pruebas de integración (que el esquema es el que espera el código). En la prueba de la sesión pasaron 2,895 sobre la copia sin datos; sobre la copia con la semilla fallaban 37.",
+          "fuente": "docs/plan/perf/restauraciones.md §2"
+        },
+        {
+          "t": "Recuperar producción desde un respaldo no tiene todavía un procedimiento escrito: la guía restaura en un contenedor de tu computadora y el guion sólo acepta una base cuyo nombre diga que es temporal (DF-34).",
+          "fuente": "deploy/README.md §7; scripts/restaurar.sh"
         }
       ],
       "viene": [
         {
-          "t": "No es de la Spec 004: `scripts/restaurar.sh`, la primera restauración contra una base temporal con las pruebas de integración y su registro mensual llegan con T-4.3.",
-          "estado": "doc"
+          "t": "La primera restauración de un respaldo real, con la llave de Calvin, todavía no está hecha (registro P9): hasta entonces no está probado que el respaldo de Railway se pueda leer.",
+          "estado": "doc",
+          "fuente": "docs/plan/perf/restauraciones.md §3; docs/plan/decisiones/registro.json (P9)"
         }
       ],
       "fichas": ["respaldo", "postgres"]
@@ -307,18 +333,13 @@
           {
             "t": "Cabecera secreta del borde en staging y producción: sin `SECRETO_DEL_BORDE` la API no arranca fuera de desarrollo y pruebas.",
             "fuente": "app/core/config.py (`_secreto_del_borde`)"
-          }
-        ],
-        "viene": [
-          {
-            "t": "Con la Spec 004 escanear sólo enseña el menú: la ráfaga de un restaurante lleno pega en `GET /p/menu`, que el borde ya absorbe, y la llave entra por `/api/v1/p` como cualquier escritura. Es una lectura de la spec, sin medir.",
-            "estado": "viene"
           },
           {
-            "t": "T-4.4 fija el valor definitivo de la regla de tasa midiendo la reconexión de todo un restaurante detrás de un WiFi (decisión de Calvin del 13 de noviembre de 2026).",
-            "fuente": "docs/plan/04_Fases_y_Tareas.md, T-4.4"
+            "t": "Con la llave de la mesa, escanear hace un `POST /p/mesa/ver`, que siempre llega al origen, además del `GET` del menú, que el borde guarda. En la ráfaga medida en local (100 entradas en un minuto), de escanear a tener el estado de la mesa, p95 de 55 ms.",
+            "fuente": "docs/plan/perf/2026-12-19-carga-local.md"
           }
         ],
+        "viene": "No aplica: no hay un cambio del borde decidido y por hacer; el valor de la regla de tasa sale de la medición de staging, que sigue pendiente.",
         "doc": [
           {
             "t": "05 §2 da la regla de tasa por minuto; la viva es por 10 s (DF-10).",
@@ -342,8 +363,8 @@
           "fuente": "deploy/railway/README.md punto 4; docs/plan/04_Fases_y_Tareas.md T-4.4"
         },
         {
-          "t": "Un restaurante detrás de un solo WiFi comparte IP: con el sondeo de 3 s eran ≈ 90 teléfonos por IP antes del 429; con eventos cada teléfono pide unas 10 veces menos, salvo al reconectar todos tras un despliegue.",
-          "fuente": "docs/plan/perf/2026-11-13-modelo-de-capacidad.md §3; docs/plan/perf/2026-11-13-eventos-frente-a-sondeo.md §2",
+          "t": "Un restaurante detrás de un solo WiFi comparte IP. En local, la peor ventana de 10 s llegó a 365 peticiones con 126 teléfonos en una IP (40 mesas por restaurante, sobre la regla de 300); con el peor caso por teléfono, ≈ 6.6, una IP aguanta ≈ 45 teléfonos. El borde suma estáticos y fotos, así que ahí las cifras son mayores; en staging falta medirlo.",
+          "fuente": "docs/plan/perf/2026-12-19-carga-local.md («La regla de tasa de Cloudflare»)",
           "supuesto": "DC-04"
         },
         {
@@ -386,8 +407,8 @@
         },
         {
           "tipo": "telefono",
-          "t": "Los comensales ven «Demasiadas peticiones» o el tope de entradas por red salta para todos: todo cae en el cubo `directo`.",
-          "fuente": "deploy/railway/README.md, paso K.6"
+          "t": "Los comensales ven «Demasiadas peticiones» con poco tráfico y, en la variante cómoda, mesas con varias entradas empiezan a pedir la llave: todo cae en el cubo `directo`.",
+          "fuente": "deploy/railway/README.md, paso K.6; app/services/tope_entradas.py"
         }
       ],
       "falla": [
@@ -399,8 +420,8 @@
           "t": "Con `\"borde\": null`, repite el paso K.4 de `deploy/railway/README.md`; si el valor no casa, rota con el paso K.7, que acepta dos secretos a la vez y no deja a nadie en el cubo `directo`."
         },
         {
-          "t": "Si un restaurante recibe 429 del borde, anota la hora y no subas la regla a ciegas: el valor lo decide T-4.4 con la medición y el visto bueno de Calvin.",
-          "fuente": "docs/plan/04_Fases_y_Tareas.md, T-4.4"
+          "t": "Si un restaurante recibe 429 del borde, anota la hora y avisa a la maestra: la regla se sube o se excluye una ruta con el visto bueno de Calvin, y su valor definitivo sale de la corrida 6 de staging.",
+          "fuente": "docs/plan/perf/2026-12-19-carga-local.md («Lo que falta en staging»)"
         },
         {
           "t": "Si Cloudflare cae, la API sigue viva pero inalcanzable: esperar (05 §8). No anuncies el dominio de Railway: sin la cabecera del borde todos comparten un cubo.",
@@ -412,9 +433,10 @@
       ],
       "crecer": [
         {
-          "t": "Afinar la regla de tasa con lo que mida T-4.4: por ruta, más alta o excluyendo `/api/v1/p/sesion`.",
+          "t": "Subir la regla de tasa o excluir de ella la lectura del estado antes de vender el plan de 40 mesas: en local, una sala así de llena la rebasa.",
           "costo": "Minutos en el panel; sin costo.",
-          "fuente": "docs/plan/perf/2026-11-13-modelo-de-capacidad.md §4, palanca 0"
+          "fuente": "docs/plan/perf/2026-12-19-carga-local.md",
+          "supuesto": "DC-04"
         },
         {
           "t": "La regla sin búfer de las líneas (paso J), sólo si el `cambio` empieza a llegar en bloque.",
@@ -429,7 +451,7 @@
       ],
       "bajar": [
         {
-          "t": "El plan es gratis: no hay qué achicar. Se puede quitar la purga por API: sin `CLOUDFLARE_*` el menú editado tarda hasta ≈ 55 s en verse (la guía de Railway dice 60).",
+          "t": "El plan es gratis: no hay qué achicar. Se puede quitar la purga por API: sin `CLOUDFLARE_*` el menú editado tarda hasta ≈ 55 s en verse.",
           "senal": "Que el dueño casi no edite el menú y el token sea una credencial más que rotar.",
           "fuente": "app/services/menu_publico.py (docstring); deploy/railway/README.md, paso C"
         }
@@ -496,7 +518,13 @@
             "fuente": "frontend/scripts/presupuesto.mjs (`LIMITE_BYTES`)"
           }
         ],
-        "viene": "No aplica a la Spec 004: no cambia cómo se sirven los estáticos ni las cabeceras; la cámara del comensal sigue cerrada (`camera=()`, T-4.17).",
+        "viene": [
+          {
+            "t": "El panel `/admin` se muda a su propio subdominio antes de `v0.3.0` (registro A3, con su ADR): ninguna otra página de Carta podrá abrirlo ni usar su cámara.",
+            "estado": "viene",
+            "fuente": "docs/plan/decisiones/registro.json (A3)"
+          }
+        ],
         "doc": [
           {
             "t": "02 §2, §3, §4 y §13 siguen describiendo a Caddy sirviendo los estáticos y haciendo de proxy (DF-01).",
@@ -504,11 +532,6 @@
           },
           {
             "t": "Las páginas `/acerca`, `/privacidad` y `/terminos` de 02 §5.4 no existen todavía (T-4.5, DF-23).",
-            "estado": "doc"
-          },
-          {
-            "t": "El panel `/admin` se muda a su propio subdominio antes de `v0.3.0` (registro A3, decidido y por hacer): ninguna otra página de Carta podrá abrirlo ni usar su cámara.",
-            "fuente": "docs/plan/decisiones/registro.json (A3)",
             "estado": "doc"
           }
         ]
@@ -615,6 +638,10 @@
           "d": "El único sitio donde una pantalla se entera de cambios: línea SSE, respaldo, modo degradado y pausa con la página oculta."
         },
         {
+          "ruta": "frontend/src/comensal/armado/almacenArmado.ts",
+          "d": "Lo que se arma antes de unirse a la mesa, sólo en el teléfono y sin el código ni la llave."
+        },
+        {
           "ruta": "frontend/src/comensal/menu/useControladorMenu.ts",
           "d": "Datos del menú, búsqueda local sin acentos y filtros guardados sólo en el teléfono."
         }
@@ -647,26 +674,29 @@
           {
             "t": "Marcha atrás del worker con `VITE_SW_APAGADO=1`: un `sw.js` de apagado que se da de baja y vacía las cachés.",
             "fuente": "deploy/README.md §4"
+          },
+          {
+            "t": "La llave en el teléfono (T-4.24 y T-4.25): ver el menú y armar la orden antes de unirse, «Unirme» con seis cifras o el QR, «Agregar a alguien» y, en la app del personal, «Dar entrada». El secreto del QR va en el fragmento de la dirección y sale de la barra antes de pintar; las cifras y el secreto no se guardan.",
+            "fuente": "frontend/src/comensal/llave/enlace.ts; frontend/src/comensal/armado/almacenArmado.ts; CLAUDE.md, T-4.24 y T-4.25"
+          },
+          {
+            "t": "Los cuatro guiones `verificar-*` de Chromium corren en la CI (trabajo «Guiones de Chromium»); la regla de `master` todavía no lo exige.",
+            "fuente": ".github/workflows/ci.yml; CLAUDE.md, T-4.34"
           }
         ],
         "viene": [
           {
-            "t": "Ver y armar la orden antes de unirse, «Unirme» con seis casillas, «Agregar a alguien» con el QR de la llave y «Seguir en la mesa N» con el pase, sin guardar el código de la mesa ni la llave en el teléfono (T-4.24).",
-            "estado": "viene"
+            "t": "T-4.36: que quien sólo escaneó vea sin red la copia del menú que su teléfono ya tiene (hoy no, contra el ADR-016).",
+            "estado": "viene",
+            "fuente": "docs/plan/04_Fases_y_Tareas.md §11"
           },
           {
-            "t": "El QR de la llave se dibuja con `qrcode-generator` por `import()`: el presupuesto de 250 KB lo vigila.",
-            "fuente": "docs/plan/04_Fases_y_Tareas.md, T-4.24",
-            "estado": "viene"
+            "t": "T-4.32: en la app del personal, cada mesa dice en qué fase va y desde hace cuánto.",
+            "estado": "viene",
+            "fuente": "docs/specs/001-ciclo-de-la-mesa/spec.md (AC-30.10 a AC-30.12); docs/plan/04_Fases_y_Tareas.md §11"
           }
         ],
-        "doc": [
-          {
-            "t": "`verificar-pwa.mjs` y `verificar-eventos.mjs` comprueban el worker y el canal en Chromium contra dos workers, pero no corren en la CI: vitest no evalúa `sw.ts`.",
-            "fuente": "CLAUDE.md, T-2.7 y T-3.21",
-            "estado": "doc"
-          }
-        ]
+        "doc": "No aplica: lo que los documentos prometen y la app no hace es lo de T-4.36, arriba."
       },
       "limites": [
         {
@@ -682,6 +712,10 @@
           "fuente": "CLAUDE.md, T-3.21; ext:chrome-timers"
         },
         {"t": "La copia local de la orden caduca a las 12 h y se valida ítem por ítem.", "fuente": "CLAUDE.md, T-3.5"},
+        {
+          "t": "Lo armado antes de unirse caduca a las 12 h sin tocarlo.",
+          "fuente": "frontend/src/comensal/armado/almacenArmado.ts (`CADUCIDAD_ARMADO_MS`)"
+        },
         {
           "t": "En el iPhone, una app añadida a la pantalla de inicio guarda sus cookies aparte de Safari, sin comprobar todavía.",
           "fuente": "docs/mvp/adr/ADR-019-aparatos-del-personal.md",
@@ -809,33 +843,31 @@
           {
             "t": "Orden de las comprobaciones en `/op` según 02 §5.2: límites y tope (429, 413) → origen (403) → JSON (422) → aparato (403) → persona (401) → permiso (404) → ids y esquema (422). En el código el 413 del tope llega después del 403 de origen.",
             "fuente": "docs/plan/02_Arquitectura_v1.md §5.2; app/api/operacion/limites.py (`get_route_handler`)"
+          },
+          {
+            "t": "La llave de la mesa: `POST /p/mesa/ver`, la entrada con llave, «Agregar a alguien», «No lo conozco» y «Dar entrada» en `/op` y en el panel (T-4.22 a T-4.27).",
+            "fuente": "app/api/publico/sesion.py; app/api/operacion/llave.py; app/services/llaves.py"
+          },
+          {
+            "t": "El pool de conexiones agotado y una mesa ocupada demasiado tiempo responden 503 `SERVICIO_OCUPADO`, no 500 (T-4.4).",
+            "fuente": "app/core/errores.py (`manejar_pool_lleno`, `manejar_base`)"
           }
         ],
-        "viene": [
-          {
-            "t": "Rutas nuevas de la Spec 004 en `/p` (unirse con la llave, «Agregar a alguien»), en `/op` («Dar entrada») y su gemela en `/admin/…/pedidos`, declaradas primero en el contrato (T-4.22, T-4.23).",
-            "estado": "viene"
-          }
-        ],
-        "doc": [
-          {
-            "t": "El agotamiento del pool responde 500 `ERROR_INTERNO`, no un 503 con `Retry-After`; el modelo de capacidad lo dejó como pendiente.",
-            "fuente": "docs/plan/perf/2026-11-13-modelo-de-capacidad.md §3; app/core/errores.py",
-            "estado": "doc"
-          }
-        ]
+        "viene": "No aplica: no hay un cambio decidido y por hacer en cómo corre la API.",
+        "doc": "No aplica: lo que este mapa tenía anotado aquí (el 500 con el pool agotado) lo corrigió T-4.4."
       },
       "limites": [
         {
-          "t": "Medido en local, un sondeo `304` cuesta 1.8–3.5 ms de CPU, no los 0.4 que estimaba 02 §10.1; con 2 workers el tope con holgura (70 % de CPU) era ≈ 10 restaurantes en pico con sondeo de 3 s.",
-          "fuente": "docs/plan/perf/2026-11-13-modelo-de-capacidad.md §1"
+          "t": "Medido en local: un `304` del comensal cuesta ≈ 0.6 ms de CPU; el piso del personal, ≈ 2.5–3.2 ms si sale de la memoria y ≈ 25 ms si hay que rearmarlo.",
+          "fuente": "docs/plan/02_Arquitectura_v1.md §10.1"
         },
         {
-          "t": "Con eventos, el tope con 2 workers pasa a ≈ 8,000–10,000 comensales con la app abierta (70–80 restaurantes), ±2× hasta medir en Railway.",
-          "fuente": "docs/plan/perf/2026-11-13-eventos-frente-a-sondeo.md §2"
+          "t": "Con 2 workers en 2 núcleos, medido en local: 15 restaurantes Chef con la sala en fase cumplen todos los objetivos (CPU 22.1 %) y 20 ya no (el `304` llega a 34 ms en p95). Con 40 mesas por restaurante caben 2 a la vez y 3 no. En Railway falta medirlo.",
+          "fuente": "docs/plan/perf/2026-12-19-carga-local.md",
+          "supuesto": "DC-02"
         },
         {
-          "t": "A partir de ≈ 80 % de CPU se desploma: pasar de 600 a 800 peticiones por segundo llevó el p95 de 63 ms a 730 ms.",
+          "t": "A partir de ≈ 80 % de CPU se desploma (medido antes de la Fase 3): pasar de 600 a 800 peticiones por segundo llevó el p95 de 63 ms a 730 ms.",
           "fuente": "docs/plan/perf/2026-11-13-modelo-de-capacidad.md §3"
         },
         {
@@ -854,7 +886,7 @@
       "senales": [
         {
           "tipo": "error",
-          "t": "500 `ERROR_INTERNO` en ráfaga con la CPU arriba: el pool de conexiones agotado (espera 5 s por una conexión) o un error de programación.",
+          "t": "503 `SERVICIO_OCUPADO` en ráfaga: el pool de conexiones está agotado (espera 5 s por una) o una mesa tardó demasiado en soltarse. Un 500 `ERROR_INTERNO` es un error de programación y llega a Sentry cuando esté encendido.",
           "fuente": "app/db/database.py (`POOL_TIMEOUT_SEGUNDOS`); app/core/errores.py"
         },
         {
@@ -866,6 +898,11 @@
           "tipo": "metrica",
           "t": "Railway → **api** → **Metrics**: CPU sostenida por encima del 70 % en pico, o memoria cerca del límite del plan.",
           "fuente": "docs/plan/02_Arquitectura_v1.md §11.3"
+        },
+        {
+          "tipo": "metrica",
+          "t": "`GET /metrics` (con `METRICAS_TOKEN`): peticiones y latencias p50, p95 y p99 por ruta en los últimos 5 min, de un solo worker cada vez.",
+          "fuente": "app/api/metricas.py; docs/plan/05_Operacion.md §5"
         },
         {
           "tipo": "ready",
@@ -881,8 +918,8 @@
           "fuente": "docs/plan/05_Operacion.md §8; deploy/README.md §4"
         },
         {
-          "t": "Si es carga: confirma la CPU en **Metrics**. Lo decidido es quedarse en 2 workers hasta que T-4.4 mida dónde está el umbral (registro B11); subir `WORKERS` es una palanca de emergencia que decide Calvin, bajando `DB_POOL_SIZE` y `DB_MAX_OVERFLOW` para no pasar de las conexiones del Postgres. Cambiar una variable redespliega en 2 a 4 min.",
-          "fuente": "docs/plan/decisiones/registro.json (B11); deploy/README.md §6; docs/plan/perf/2026-11-13-modelo-de-capacidad.md §4"
+          "t": "Si es carga: confirma la CPU en **Metrics**. Lo decidido es quedarse en 2 workers (registro B11); subir `WORKERS` es una palanca de emergencia que decide Calvin, bajando `DB_POOL_SIZE` y `DB_MAX_OVERFLOW` para no pasar de las conexiones del Postgres. Cambiar una variable redespliega en 2 a 4 min.",
+          "fuente": "docs/plan/decisiones/registro.json (B11); deploy/README.md §6; docs/plan/perf/2026-12-19-carga-local.md"
         },
         {
           "t": "Si un worker murió (`kill`, memoria), uvicorn levanta otro solo; en la medición local las líneas volvieron en ≈ 6 s.",
@@ -892,7 +929,7 @@
       ],
       "crecer": [
         {
-          "t": "`WORKERS` 2 → 4 con el pool reducido a 5 + 5 por worker, cuando T-4.4 fije el umbral (registro B11).",
+          "t": "`WORKERS` 2 → 4 con el pool reducido a 5 + 5 por worker, sólo después de medir en staging (registro B11).",
           "costo": "Cero código; Railway cobra la CPU usada (≈ 20 USD por vCPU-mes, precio de noviembre de 2026). Sube ×1.8–2.",
           "fuente": "docs/plan/perf/2026-11-13-modelo-de-capacidad.md §4; docs/plan/06_Hosting.md §2; docs/plan/decisiones/registro.json (B11)"
         },
@@ -902,9 +939,9 @@
           "fuente": "docs/plan/perf/2026-11-13-modelo-de-capacidad.md §4"
         },
         {
-          "t": "Réplicas del servicio al acercarse a ≈ 10,000 líneas en un servicio; `NOTIFY` ya llega a todas, pero los límites de tasa y el tope de entradas se multiplican.",
+          "t": "Réplicas del servicio al acercarse a ≈ 10,000 líneas; `NOTIFY` ya llega a todas, pero los límites de tasa, el tope de entradas por red y los topes de correo se multiplican.",
           "costo": "Lineal en CPU y RAM; más de 3 instancias piden Redis para los límites (02 §11.3).",
-          "fuente": "docs/plan/02_Arquitectura_v1.md §11.3"
+          "fuente": "docs/plan/02_Arquitectura_v1.md §11.3; app/services/alertas.py (docstring)"
         }
       ],
       "bajar": [
@@ -938,7 +975,7 @@
           "t": "Gunicorn con workers de uvicorn, o Granian",
           "gana": "Supervisor maduro con reciclado de workers (gunicorn) o menos CPU por petición (Granian, escrito en Rust).",
           "pierde": "Otra pieza que configurar para el apagado ordenado de las líneas, ya medido con uvicorn.",
-          "senal": "Que T-4.4 mida que el servidor ASGI, y no la aplicación, se lleva la CPU.",
+          "senal": "Que una medición en staging muestre que el servidor ASGI, y no la aplicación, se lleva la CPU.",
           "supuesto": "DC-01"
         }
       ]
@@ -970,6 +1007,10 @@
           "d": "El protocolo de candados: la sesión `FOR NO KEY UPDATE` (o `FOR UPDATE` para confirmar) antes que la orden, con un reintento ante interbloqueo (`40P01`)."
         },
         {
+          "ruta": "migrations/versions/0012_la_llave_de_la_mesa.py",
+          "d": "La llave, la vía de entrada de cada persona y la marca «no había nadie», sólo de expansión; `0013` añade las dudas y `0014` la analítica agregada."
+        },
+        {
           "ruta": "scripts/predespliegue.py",
           "d": "`alembic upgrade head` antes de cada despliegue, salvo con la base por delante del código."
         }
@@ -988,7 +1029,7 @@
       "estado": {
         "hay": [
           {
-            "t": "Once migraciones (`0001` a `0011`), todas commiteadas; nunca `create_all` (regla dura 3).",
+            "t": "Catorce migraciones (`0001` a `0014`), todas en el repositorio; nunca `create_all` (regla dura 3).",
             "fuente": "migrations/versions/"
           },
           {
@@ -1000,17 +1041,7 @@
             "fuente": "migrations/versions/0001_base_v1.py; skill `/migracion`"
           }
         ],
-        "viene": [
-          {
-            "t": "La migración `0012`, sólo de expansión: la llave (su hash, mesa, quién la dio, cupo, usados, vencimiento, intentos), por qué vía entró cada persona y la marca «no había nadie» (T-4.22).",
-            "fuente": "docs/plan/04_Fases_y_Tareas.md, T-4.22",
-            "estado": "viene"
-          },
-          {
-            "t": "Si nace un estado nuevo de sesión o de miembro, se amplía `deploy/rollback/v0.1.0.sql` y su prueba (regla de T-3.22).",
-            "estado": "viene"
-          }
-        ],
+        "viene": "No aplica: no hay una migración decidida y por escribir.",
         "doc": [
           {
             "t": "Usuarios de base separados (migrador, app, lector) de 03 §6 y 05 §6: hay un guion (`scripts/usuarios_bd.sql`), pero la casilla de 05 §6 sigue sin marcar.",
@@ -1018,16 +1049,16 @@
             "estado": "doc"
           },
           {
-            "t": "La purga a los 24 meses de sesiones, órdenes y comandas (03 §7) no tiene código.",
-            "fuente": "docs/plan/03_Datos_v1.md §7",
-            "estado": "doc"
+            "t": "La purga a los 24 meses de sesiones, órdenes y comandas (03 §7) no tiene código; la de la analítica sí (24 meses, T-4.28).",
+            "estado": "doc",
+            "fuente": "docs/plan/03_Datos_v1.md §7; app/services/analitica.py (`MESES_DE_HISTORIA`)"
           }
         ]
       },
       "limites": [
         {
-          "t": "**El disco manda hoy.** Con el historial que pide 03 §7 (24 meses de sesiones y comandas, 13 de analítica) y nada que purgue, el volumen de 5 GB se llena con ≈ 28 restaurantes registrados; una visita pesa 7.1–8.5 KB y 43–51 % es analítica.",
-          "fuente": "docs/research/2026-11-14-recursos-y-palancas.md; docs/research/2026-11-14-disco-e-historial.md §0; CLAUDE.md, planos del 14 al 23 de noviembre",
+          "t": "**El disco manda hoy.** Con 24 meses de sesiones y comandas y nada que las purgue, el volumen de 5 GB se llenaba con ≈ 28 restaurantes registrados (cuenta de noviembre, con la analítica registro por registro). La analítica agregada de T-4.28 pesa 14.36 MB en 24 meses por restaurante; el tope nuevo no se ha recalculado.",
+          "fuente": "docs/research/2026-11-14-recursos-y-palancas.md; docs/research/2026-12-22-analitica-dos-tablas.md",
           "supuesto": "DC-28"
         },
         {
@@ -1059,13 +1090,13 @@
       "senales": [
         {
           "tipo": "ready",
-          "t": "`/ready` en 503 `BASE_NO_DISPONIBLE` si `SELECT 1` no responde en 3 s; el log dice sólo el tipo del error. Ojo: con el pool agotado sale el mismo 503 (su plazo de 3 s es menor que la espera del pool, 5 s): mira la CPU de la API antes de culpar a la base.",
+          "t": "`/ready` en 503 `BASE_NO_DISPONIBLE` si `SELECT 1` no responde en 3 s. Ojo: con el pool agotado sale lo mismo (ese plazo es menor que la espera del pool, 5 s): mira la CPU de la API antes de culpar a la base.",
           "fuente": "app/api/salud.py (`READY_TIMEOUT_SEGUNDOS`); app/db/database.py (`POOL_TIMEOUT_SEGUNDOS`)"
         },
         {
           "tipo": "error",
-          "t": "500 `ERROR_INTERNO` en ráfaga: el pool se agotó (`QueuePool` esperó 5 s); se ve con la CPU de la API alta o con una transacción larga.",
-          "fuente": "app/db/database.py; app/core/errores.py"
+          "t": "503 `SERVICIO_OCUPADO` en ráfaga: el pool se agotó (esperó 5 s) o una escritura no consiguió el candado de su mesa a tiempo.",
+          "fuente": "app/core/errores.py (`manejar_pool_lleno`, `manejar_base`)"
         },
         {
           "tipo": "log",
@@ -1079,7 +1110,7 @@
         },
         {
           "tipo": "metrica",
-          "t": "Railway → **Postgres** → **Metrics**: el disco del volumen creciendo hacia su tope (la medición da ≈ 13.5 MB al mes por restaurante mediano), o conexiones cerca del máximo. Con el disco lleno las escrituras fallan con 500.",
+          "t": "Railway → **Postgres** → **Metrics**: el disco del volumen creciendo hacia su tope, o conexiones cerca del máximo. Con el disco lleno las escrituras fallan con 500.",
           "fuente": "docs/research/2026-11-14-disco-e-historial.md §0",
           "supuesto": "DC-28"
         }
@@ -1099,24 +1130,24 @@
           "supuesto": "DC-03"
         },
         {
-          "t": "Si se perdió el volumen: restaurar el último respaldo en una base nueva (ficha «Respaldo y restauración»)."
+          "t": "Si se perdió el volumen: hay respaldo diario, pero la recuperación de producción no está escrita (ficha «Respaldo y restauración», DF-34)."
         },
         {
-          "t": "Disco casi lleno: primero `SELECT pg_size_pretty(pg_total_relation_size('evento_analitica'))` para ver cuánto es analítica; la salida inmediata es agrandar el volumen en el plan de Railway; las de fondo son las purgas de 03 §7 (empezando por la analítica) y archivar el historial en R2, que piden ADR (regla dura 9).",
+          "t": "Disco casi lleno: mira qué tablas pesan con `pg_total_relation_size` (empieza por `comanda`, `item_orden` y la `evento_analitica` de antes, que ya no se escribe). La salida inmediata es agrandar el volumen en el plan de Railway; las de fondo son las purgas de 03 §7 y archivar el historial en R2, que piden ADR (regla dura 9).",
           "fuente": "docs/research/2026-11-14-disco-e-historial.md §0; docs/plan/03_Datos_v1.md §7",
           "supuesto": "DC-28"
         }
       ],
       "crecer": [
         {
-          "t": "Las purgas de 03 §7 (analítica a los 13 meses primero) y archivar el historial viejo en R2: es la palanca grande del disco.",
-          "costo": "Una tarea de fondo y, para borrar sesiones y comandas, un ADR (regla dura 9). En R2 el archivo cuesta ≈ 0.0002 USD al mes por año de historial de un restaurante.",
+          "t": "Archivar en R2 y purgar el historial viejo de sesiones y comandas: es la palanca grande del disco (la analítica ya se redujo y se purga).",
+          "costo": "Una tarea de fondo y un ADR (regla dura 9). En R2 el archivo cuesta ≈ 0.0002 USD al mes por año de historial de un restaurante.",
           "fuente": "docs/research/2026-11-14-disco-e-historial.md §0"
         },
         {
-          "t": "Índices donde `EXPLAIN ANALYZE` lo pida con 10,000 platillos y 1,000 sesiones (T-4.4); por ejemplo, `GET /op/comandas?estado=servida` no tiene índice propio.",
+          "t": "Índices nuevos sólo si una consulta real lo pide: con 10,100 platillos y 9,288 sesiones ninguna pasó de 2.6 ms en la medición local.",
           "costo": "Una migración de expansión.",
-          "fuente": "docs/plan/04_Fases_y_Tareas.md, T-4.4"
+          "fuente": "docs/plan/perf/2026-12-19-carga-local.md («Consultas críticas»)"
         },
         {
           "t": "Más recursos del Postgres de Railway (escala vertical del plan).",
@@ -1141,9 +1172,9 @@
           "supuesto": "DC-03"
         },
         {
-          "t": "No se borra historial (regla dura 9): lo que se puede achicar es lo que ya tiene purga (idempotencia 24 h, solicitudes 24 h, códigos de aparato 1 día).",
+          "t": "No se borra historial (regla dura 9): lo que se achica es lo que ya tiene purga (idempotencia 24 h, códigos de aparato 1 día, analítica 24 meses).",
           "senal": "Que el volumen crezca más rápido que lo previsto en el disco por registro.",
-          "fuente": "docs/plan/03_Datos_v1.md §7"
+          "fuente": "docs/plan/03_Datos_v1.md §7; app/services/sesion.py (`TrabajoPeriodico`)"
         }
       ],
       "alternativas": [
@@ -1220,14 +1251,13 @@
           {
             "t": "La foto del piso (`comanda.foto_del_piso`) vive en la memoria de cada worker con las reglas del estado de la mesa (60 s con la escucha sana, 2 s sin ella); la invalidan el aviso del restaurante y, en el worker que atendió, toda escritura del personal y del dueño, y nunca pasa de la primera llave en curso o el primer aparato que vence. Las comandas pendientes se arman una vez por foto.",
             "fuente": "app/services/comanda.py (`foto_del_piso`, `comandas_del_piso`); app/services/avisos.py (`memoria_piso`)"
-          }
-        ],
-        "viene": [
+          },
           {
-            "t": "La lectura de una mesa por su código para quien no es comensal (Spec 004) es la misma para todos los estados: no entra en el ETag de nadie y se puede servir como el menú, sin escribir.",
-            "estado": "viene"
+            "t": "La lectura de una mesa por su código para quien no se ha unido (`POST /p/mesa/ver`) no usa caché ni entra en el ETag de nadie: es una lectura que no escribe.",
+            "fuente": "app/services/entrada.py (`ver`)"
           }
         ],
+        "viene": "No aplica: la siguiente palanca (una foto del piso que se rearme menos) está en «Cómo crecer» y no está decidida.",
         "doc": [
           {
             "t": "02 §9 dice «Menú en Cloudflare (60 s)»; el código y 02 §4 dicen 30 s (DF-03).",
@@ -1253,6 +1283,10 @@
           "t": "Con la caché de 2000 menús llena, la memoria de un worker puede subir hasta ≈ 360 MB más.",
           "fuente": "docs/plan/perf/2026-11-13-modelo-de-capacidad.md M5",
           "supuesto": "DC-12"
+        },
+        {
+          "t": "Intervalo entre dos lecturas por aviso: 0.25 s por mesa y 0.5 s por restaurante (el primer aviso sale al instante). Con 2,000 avisos en 2.3 s, las lecturas bajaron de 112 a 11.",
+          "fuente": "app/services/avisos.py (`INTERVALO_LECTURA_MESA_S`, `INTERVALO_LECTURA_RESTAURANTE_S`); docs/plan/perf/2026-12-19-carga-local.md"
         }
       ],
       "senales": [
@@ -1275,6 +1309,11 @@
           "tipo": "metrica",
           "t": "Memoria de los workers subiendo en **Metrics** sin más tráfico: caché de menús llena.",
           "supuesto": "DC-12"
+        },
+        {
+          "tipo": "telefono",
+          "t": "El personal tarda en ver que un platillo cambió de nombre o el nombre visible del encargado: la foto del piso no los ve hasta el siguiente aviso, como mucho 60 s.",
+          "fuente": "docs/plan/02_Arquitectura_v1.md §10.1"
         }
       ],
       "falla": [
@@ -1345,7 +1384,11 @@
         {"ruta": "app/services/comanda.py", "d": "Bloqueo progresivo del PIN en la base, anotado **antes** del hash."},
         {
           "ruta": "app/services/tope_entradas.py",
-          "d": "Personas nuevas por cubo de IP y mesa (pasado el tope, la entrada es una solicitud)."
+          "d": "Personas nuevas por cubo de IP y mesa en la variante cómoda: pasado el tope, sólo se entra con la llave."
+        },
+        {
+          "ruta": "app/services/llaves.py",
+          "d": "Las cifras de una llave se apagan tras los intentos fallidos; su QR sigue valiendo."
         }
       ],
       "stack": [
@@ -1378,18 +1421,22 @@
             "fuente": "app/services/comanda.py (`INTENTOS_ANTES_DE_BLOQUEO`, `BLOQUEO_MAXIMO_MIN`)"
           },
           {
-            "t": "El tope de personas nuevas por red y mesa (6 en 10 min) cuenta en cada worker: con 2 workers una sola red llegó a meter 9 de 20 personas directo. Calvin decidió dejarlo así para el piloto (registro A1).",
-            "fuente": "app/core/config.py (`TOPE_ENTRADAS_POR_RED`); docs/plan/decisiones/registro.json (A1)"
-          }
-        ],
-        "viene": [
+            "t": "El tope de personas nuevas por red y mesa (6 en 10 min) sólo cierra la ventana de la variante cómoda y cuenta en cada worker: medido, de 20 intentos desde una red con 2 workers entraron 9. Calvin decidió dejarlo así para el piloto (registro A1).",
+            "fuente": "app/services/tope_entradas.py (docstring); app/core/config.py (`TOPE_ENTRADAS_POR_RED`); docs/plan/decisiones/registro.json (A1)"
+          },
           {
-            "t": "La llave de la mesa: cinco cifras equivocadas apagan las cifras de esa llave (nunca su QR), sin avisar a nadie; el conteo del tope por red se queda para la variante cómoda (T-4.22, T-4.26).",
-            "fuente": "docs/plan/04_Fases_y_Tareas.md, T-4.22 y T-4.26",
-            "estado": "viene"
+            "t": "La llave de la mesa: tras 5 cifras equivocadas se apagan las cifras de esa llave (nunca su QR), sin avisar a nadie.",
+            "fuente": "app/services/llaves.py (`INTENTOS_CIFRAS`)",
+            "supuesto": "DC-30"
+          },
+          {
+            "t": "El resumen de métricas del panel: 30 por minuto por operador, además de los límites de `/admin`.",
+            "fuente": "app/api/admin/limites.py (`LIMITE_RESUMEN_POR_OPERADOR`)",
+            "supuesto": "DC-23"
           }
         ],
-        "doc": [{"t": "No aplica: lo que los documentos dicen de los límites ya está en el código.", "estado": "doc"}]
+        "viene": "No aplica: no hay un límite decidido y por programar.",
+        "doc": "No aplica: lo que los documentos dicen de los límites ya está en el código."
       },
       "limites": [
         {
@@ -1405,12 +1452,12 @@
           "fuente": "app/api/publico/limites.py (`contar`); app/api/operacion/limites.py (`contar`, `LIMITE_FALLOS_POR_DIRECCION`); app/services/avisos.py (`MAX_POR_IP`)"
         },
         {
-          "t": "La llamada al mesero tiene su propio enfriamiento: una cada 3 minutos por sesión (429 `LLAMADA_RECIENTE`).",
+          "t": "La llamada al mesero tiene su propio enfriamiento: una cada 3 minutos por sesión (429 `LLAMADA_RECIENTE`), que el teléfono cuenta hacia atrás.",
           "fuente": "app/services/llamadas.py (`ENFRIAMIENTO`)"
         },
         {
-          "t": "Los topes de líneas (3 por identidad, 300 por IP, 6000 por worker) son supuestos que ajusta T-4.4.",
-          "fuente": "app/services/avisos.py",
+          "t": "Líneas abiertas, por worker: 3 por identidad, 300 por IP, 6,000 en total y, por restaurante, lo que sea menor entre 1,500 y 24 por mesa activa más 2 por persona activa (429 `DEMASIADAS_LINEAS`). El tope por IP ya se probó en local; los valores son supuestos.",
+          "fuente": "app/services/avisos.py (`MAX_POR_IDENTIDAD`, `MAX_POR_IP`, `MAX_POR_RESTAURANTE`, `MAX_POR_WORKER`, `LINEAS_POR_MESA_ACTIVA`)",
           "supuesto": "DC-07"
         }
       ],
@@ -1444,8 +1491,8 @@
           "fuente": "app/services/comanda.py (`BLOQUEO_MAXIMO_MIN`)"
         },
         {
-          "t": "Un límite mal puesto se corrige con un PR (son constantes del código, no variables): los de `/admin` por IP sólo cambian en desarrollo y pruebas.",
-          "fuente": "app/core/config.py (`_plazos_de_linea_del_adr`)"
+          "t": "Un límite de tasa mal puesto se corrige con un PR: son constantes del código, y los de `/admin` por IP sólo cambian en desarrollo y pruebas. Sí son variables el tope de entradas por red (`TOPE_ENTRADAS_POR_RED` y `TOPE_ENTRADAS_VENTANA_S`), las dos cuotas de importación y `MAX_RESTAURANTES_POR_CUENTA`.",
+          "fuente": "app/core/config.py"
         }
       ],
       "crecer": [
@@ -1460,7 +1507,7 @@
           "supuesto": "DC-02"
         }
       ],
-      "bajar": "No aplica: los límites cuestan casi nada (un diccionario por worker) y quitarlos abre la puerta al abuso; lo que se ajusta es su valor, con la medición de T-4.4.",
+      "bajar": "No aplica: los límites cuestan casi nada (un diccionario por worker) y quitarlos abre la puerta al abuso; lo que se ajusta es su valor, con lo que deje la medición de staging.",
       "alternativas": [
         {
           "t": "slowapi o un limitador con Redis",
@@ -1527,21 +1574,15 @@
             "fuente": "app/services/avisos.py (`REPARTO_S`, `CAIDA_MAXIMA_S`)"
           },
           {
-            "t": "Verificaciones del ADR-018 en staging: la 1 y la 6c cumplidas; la 2 y la 6b, sólo en parte.",
-            "fuente": "docs/plan/perf/2026-12-05-lineas-staging.md"
-          }
-        ],
-        "viene": [
-          {
-            "t": "Motivos nuevos de `fin` y avisos nuevos de la Spec 004 («Entró <alias>», «No lo conozco»): entran en `motivosDeFin` de `canal.ts` en la misma integración (T-4.23 a T-4.25).",
-            "estado": "viene"
+            "t": "Verificaciones del ADR-018: en staging se cumplieron la 1 y la 6c. En local se cumplen la 5 (pérdida de la escucha), la 6 (modo degradado) y la 6b (abuso desde una IP); **no** se cumplen la 3 (reconexión tras un despliegue) ni la 4 con 5,000 líneas y el personal trabajando. La 2 sigue a medias y la 7 (iPhone) la hace Calvin.",
+            "fuente": "docs/plan/perf/2026-12-19-carga-local.md («Verificaciones del ADR-018»); docs/plan/perf/2026-12-05-lineas-staging.md"
           },
           {
-            "t": "T-4.26 retira la espera de la mesa por limpiar, que pregunta cada 5 s fuera de la línea.",
-            "estado": "viene",
-            "fuente": "CLAUDE.md, T-3.26 (`preguntar_cada_s`)"
+            "t": "Intervalo entre dos lecturas de la misma mesa (0.25 s) o del mismo restaurante (0.5 s): una ráfaga de avisos se junta en pocas lecturas; el primer aviso sale al instante.",
+            "fuente": "app/services/avisos.py (`INTERVALO_LECTURA_MESA_S`, `INTERVALO_LECTURA_RESTAURANTE_S`)"
           }
         ],
+        "viene": "No aplica: no hay un cambio decidido y por hacer en la entrega de avisos.",
         "doc": [
           {
             "t": "Push para el mesero con la pantalla bloqueada: sólo evaluado (alternativa D del ADR-018), sin spec.",
@@ -1551,7 +1592,7 @@
       },
       "limites": [
         {
-          "t": "Un aviso entregado y su lectura cuestan ≈ 5.5 ms de CPU por comensal avisado; los eventos salen más baratos que el sondeo de 3 s mientras la mesa tenga menos de ≈ 9–10 eventos por minuto (el ciclo real tiene ≈ 0.7 de promedio).",
+          "t": "Un aviso entregado y su lectura cuestan ≈ 5.5 ms de CPU por comensal avisado (medido antes de la Fase 3); los eventos salen más baratos que el sondeo de 3 s mientras la mesa tenga menos de ≈ 9–10 eventos por minuto (el ciclo real tiene ≈ 0.7 de promedio).",
           "fuente": "docs/plan/perf/2026-11-13-eventos-frente-a-sondeo.md §3.3"
         },
         {
@@ -1559,8 +1600,8 @@
           "fuente": "docs/plan/perf/2026-11-13-eventos-frente-a-sondeo.md §3.3"
         },
         {
-          "t": "Topes por worker: 3 líneas por identidad (la cuarta cierra la más antigua), 300 por IP, 2 × 12 por mesa activa más 2 por persona activa por restaurante, y 6000 por worker.",
-          "fuente": "app/services/avisos.py",
+          "t": "Topes por worker: 3 líneas por identidad (la cuarta cierra la más antigua), 300 por IP, por restaurante el menor entre 2 por comensal de sus mesas activas más 2 por persona activa y 1,500, y 6,000 en total.",
+          "fuente": "app/services/avisos.py (`MAX_POR_IDENTIDAD`, `MAX_POR_IP`, `MAX_POR_RESTAURANTE`, `MAX_POR_WORKER`)",
           "supuesto": "DC-07"
         },
         {
@@ -1574,6 +1615,11 @@
         {
           "t": "Una escucha congelada se detecta en ≤ 8 s (un `SELECT 1` cada 5 s con plazo de 3 s).",
           "fuente": "app/services/avisos.py (`SONDEO_ESCUCHA_S`, `PLAZO_SONDEO_S`)"
+        },
+        {
+          "t": "Con 5,000 líneas y el personal trabajando, medido en local: cambio visible p95 de 5.32 s y CPU de 89.8 %; sin el personal, 392 ms y 51.8 %.",
+          "fuente": "docs/plan/02_Arquitectura_v1.md §10.1; docs/plan/perf/2026-12-19-carga-local.md",
+          "supuesto": "DC-06"
         }
       ],
       "senales": [
@@ -1618,7 +1664,7 @@
           "fuente": "docs/plan/perf/2026-12-05-lineas-staging.md; deploy/railway/README.md, paso J"
         },
         {
-          "t": "Para un restaurante que se queda sin líneas por el tope por IP, la mesa sigue por sondeo; anota el caso para T-4.4.",
+          "t": "Para un restaurante que se queda sin líneas por el tope por IP o por restaurante, la mesa sigue por sondeo; anota el caso para ajustar el tope con la medición de staging.",
           "supuesto": "DC-07"
         }
       ],
@@ -1634,9 +1680,9 @@
           "fuente": "docs/plan/02_Arquitectura_v1.md §11.3"
         },
         {
-          "t": "Abaratar la reapertura de una línea (la ventana del `hola` la cuenta a 10 ms por línea desde T-4.4) y la foto del piso.",
-          "costo": "Una tarea cada una.",
-          "fuente": "app/services/avisos.py (`COSTO_APERTURA_S`); docs/plan/perf/2026-12-19-carga-local.md"
+          "t": "Que la foto del piso se rearme menos o cueste menos: rearmarla tras cada escritura de un comensal es lo que manda con muchas líneas y el personal trabajando.",
+          "costo": "Una tarea; con decisión si cambia lo que ve el piso.",
+          "fuente": "docs/plan/perf/2026-12-19-carga-local.md («Palancas que quedan»)"
         }
       ],
       "bajar": [
@@ -1693,6 +1739,10 @@
         },
         {"ruta": "app/services/llamadas.py", "d": "Llamar al mesero con su llave (`llamar_mesero:<miembro>`)."},
         {
+          "ruta": "app/api/publico/sesion.py",
+          "d": "Unirse con la llave acepta `Idempotency-Key`: repetir el intento devuelve la misma entrada sin gastar otro lugar de la llave."
+        },
+        {
           "ruta": "frontend/src/comensal/orden/useOrden.ts",
           "d": "La llave es de un intento: se conserva sólo tras un fallo transitorio y se anula al editar, al deshacer o con un 4xx definitivo."
         }
@@ -1714,16 +1764,15 @@
             "fuente": "app/core/idempotencia.py"
           },
           {
+            "t": "Unirse a la mesa lleva su clave por intento (T-4.22): si la respuesta se pierde, el reintento no gasta otro lugar de la llave ni crea otra persona.",
+            "fuente": "app/api/publico/sesion.py (`ClaveDeUnirse`)"
+          },
+          {
             "t": "El lote de analítica lleva su propio identificador (`lote_id`): el mismo lote del mismo miembro en 24 h no cuenta dos veces (T-4.28).",
             "fuente": "app/services/analitica.py (`registrar_lote`)"
           }
         ],
-        "viene": [
-          {
-            "t": "Unirse con la llave y «Dar entrada» son escrituras nuevas: cada una decide si lleva `Idempotency-Key` (la Spec 004 no lo fija).",
-            "estado": "viene"
-          }
-        ],
+        "viene": "No aplica: no hay una escritura decidida y por construir que pida idempotencia.",
         "doc": [{"t": "No aplica: lo que los documentos piden de idempotencia está construido.", "estado": "doc"}]
       },
       "limites": [
@@ -1794,7 +1843,7 @@
       "id": "autenticacion",
       "nombre": "Autenticación de las tres audiencias",
       "grupo": "seguridad",
-      "resuelve": "Saber quién pide sin pedirle cuenta al comensal, sin que el personal escriba su PIN en un aparato ajeno y sin guardar contraseñas del dueño, con tres credenciales que nunca se mezclan.",
+      "resuelve": "Saber quién pide sin pedirle cuenta al comensal, sin que el personal escriba su PIN en un aparato ajeno y sin guardar contraseñas del dueño, con tres credenciales que nunca se mezclan; y que a una mesa sólo se una quien tiene enfrente a alguien que ya está en ella o que atiende.",
       "como": [
         {
           "ruta": "app/core/seguridad.py",
@@ -1819,6 +1868,14 @@
         {
           "ruta": "app/services/mesas.py",
           "d": "El código público de la mesa (`secrets.token_urlsafe(16)`), su regeneración con revocación inmediata y `mesa_por_codigo`."
+        },
+        {
+          "ruta": "app/services/llaves.py",
+          "d": "La llave de la mesa: seis cifras guardadas como HMAC y el secreto del QR como SHA-256; nunca en claro."
+        },
+        {
+          "ruta": "app/services/dudas.py",
+          "d": "«No lo conozco»: quien ya estaba avisa de quien entró después; dos avisos lo sacan."
         }
       ],
       "stack": [
@@ -1849,19 +1906,17 @@
           {
             "t": "Dueño: ID token RS256 de Firebase con `aud` e `iss` del proyecto; sin `FIREBASE_PROJECT_ID` ningún token vale.",
             "fuente": "app/core/firebase.py (`ALGORITMO`)"
-          }
-        ],
-        "viene": [
-          {
-            "t": "**La llave de la mesa** (Spec 004, ADR-021): el QR sólo enseña el menú; para unirse hacen falta seis cifras o el QR de una llave que da el personal, el dueño o un comensal de la mesa, con cupo y vencimiento. La llave nunca se guarda en claro, ni en la base, ni en los registros, ni en el teléfono.",
-            "fuente": "docs/plan/04_Fases_y_Tareas.md, T-4.22",
-            "estado": "viene"
           },
           {
-            "t": "T-4.26 retira las solicitudes de entrada, la cookie `carta_espera` y el ajuste «fuera de horario»: nada que llegue de fuera llega a una persona (A14).",
-            "estado": "viene"
+            "t": "**La llave de la mesa** (Spec 004, ADR-021): el QR impreso sólo enseña el menú; para unirse hacen falta seis cifras o el QR de una llave que da el personal, el dueño o un comensal de la mesa, con cupo y vencimiento. La llave no se guarda en claro ni en la base, ni en los registros, ni en el teléfono.",
+            "fuente": "app/services/llaves.py; app/core/peticion.py; docs/mvp/adr/ADR-021-la-llave-de-la-mesa.md"
+          },
+          {
+            "t": "Nada que llegue de fuera llega a una persona: no hay solicitudes de entrada, ni avisos desde el QR, ni ajuste «fuera de horario» (T-4.26, A14 y A15). La llave vale también fuera de horario.",
+            "fuente": "docs/plan/decisiones/registro.json (A14, A15)"
           }
         ],
+        "viene": "No aplica: no hay un cambio de credenciales decidido y por hacer.",
         "doc": [
           {
             "t": "02 §12 pide «rotación trimestral del secreto JWT», sin procedimiento escrito en `deploy/` (DF-22).",
@@ -1871,8 +1926,9 @@
       },
       "limites": [
         {
-          "t": "El código de mesa tiene 128 bits (`token_urlsafe(16)`): no se adivina, pero quien tiene la foto del QR entra hoy a la mesa; por eso viene la llave.",
-          "fuente": "docs/plan/02_Arquitectura_v1.md §9; docs/plan/04_Fases_y_Tareas.md, T-4.22"
+          "t": "El código de mesa tiene 128 bits (`token_urlsafe(16)`): no se adivina, y quien tiene una foto del QR impreso sólo ve el menú. La llave son seis cifras de minutos de vida, con 5 intentos.",
+          "fuente": "app/services/mesas.py; app/services/llaves.py (`INTENTOS_CIFRAS`)",
+          "supuesto": "DC-30"
         },
         {
           "t": "Un hash de Argon2id tarda ≈ 40 ms y ocupa 64 MiB; una ráfaga de 20–30 cambios de PIN subió `/health` a ≈ 300 ms antes del límite de 10 por minuto.",
@@ -1898,6 +1954,11 @@
           "fuente": "app/api/operacion/dependencias.py; app/core/firebase.py"
         },
         {
+          "tipo": "telefono",
+          "t": "Quien intenta unirse ve que necesita una llave, que las cifras no son o que la llave venció (409 `LLAVE_NECESARIA`, `CODIGO_INCORRECTO`, `LLAVE_VENCIDA`, `ENTRADA_CERRADA`).",
+          "fuente": "app/services/llaves.py; app/services/entrada.py"
+        },
+        {
           "tipo": "error",
           "t": "503 `SERVICIO_OCUPADO` al dar de alta o cambiar un PIN: la cola de Argon2 está llena.",
           "fuente": "app/services/personal.py (`ESPERA_ARGON2_SEG`)"
@@ -1920,8 +1981,8 @@
       ],
       "falla": [
         {
-          "t": "Un aparato perdido o robado: Personal → Aparatos autorizados → baja; la línea de ese aparato recibe `fin` y su persona vuelve a pedir PIN.",
-          "fuente": "app/services/aparatos.py"
+          "t": "Un aparato perdido o robado: Personal → Aparatos autorizados → baja. Su línea recibe `fin` y todo `/op` le responde 403; para volver a usarlo hace falta un código nuevo que apruebe el dueño y, después, el PIN.",
+          "fuente": "app/services/aparatos.py; frontend/src/personal/Area.tsx"
         },
         {
           "t": "Sospecha de fuga: rota `SECRET_KEY` **fuera del horario de servicio** (invalida pases del comensal, cookies de la persona y pases de línea; los comensales que vuelvan entran como personas nuevas y su lugar viejo queda en la mesa) y **da de baja los aparatos**: su secreto se guarda sin llave y sobrevive al cambio (DF-17).",
@@ -1933,6 +1994,10 @@
         },
         {
           "t": "Google caído: el dueño no entra (401), pero la mesa y el personal siguen; no hay nada que hacer en Carta."
+        },
+        {
+          "t": "Nadie puede unirse: el personal da una llave nueva con «Dar entrada»; si la mesa tiene la cuenta cerrada, primero se cierra la mesa anterior. Si entró alguien ajeno, los comensales tienen «No lo conozco» y el personal, «quitar» (en su app o en el panel). Con platillos en una comanda, «quitar» responde 409: antes se cancelan, se marca que perdió su lugar o se pasa la cuenta.",
+          "fuente": "app/api/operacion/llave.py; app/services/dudas.py; app/services/correcciones.py"
         }
       ],
       "crecer": [
@@ -2014,15 +2079,13 @@
           {
             "t": "La prueba de aislamiento cubre todo el contrato; una ruta nueva sin id entra en su `SIN_ID` con su motivo, o la prueba falla.",
             "fuente": "tests/integration/test_aislamiento.py"
-          }
-        ],
-        "viene": [
+          },
           {
-            "t": "Toda ruta nueva de la Spec 004 con id entra en `test_aislamiento.py`; la red del local se reconoce por la de sus aparatos autorizados sin guardar direcciones (T-4.22 punto 6).",
-            "fuente": "docs/plan/04_Fases_y_Tareas.md, T-4.22",
-            "estado": "viene"
+            "t": "La llave, las dudas y «Dar entrada» están en la prueba de aislamiento; la red del local se reconoce por una huella diaria de la red de sus aparatos, sin guardar direcciones.",
+            "fuente": "tests/integration/test_aislamiento.py; app/services/entrada.py (`_contar_red`)"
           }
         ],
+        "viene": "No aplica: no hay un cambio de aislamiento decidido y por hacer.",
         "doc": [
           {
             "t": "El usuario de base sin permiso de alterar el esquema (02 §12) depende de los usuarios separados de 03 §6, sin marcar en 05 §6.",
@@ -2032,8 +2095,8 @@
       },
       "limites": [
         {
-          "t": "Todos los restaurantes comparten base, pool y workers: un restaurante muy grande consume la CPU y los topes de los demás (un inquilino con ≈ 250 mesas llenaría un worker de líneas).",
-          "fuente": "docs/plan/04_Fases_y_Tareas.md, T-4.4 (revisión de T-3.20)",
+          "t": "Todos los restaurantes comparten base, pool y workers. Las líneas ya tienen tope por restaurante (la cuarta parte de un worker); la CPU y las conexiones a la base, no.",
+          "fuente": "app/services/avisos.py (`MAX_POR_RESTAURANTE`); docs/plan/04_Fases_y_Tareas.md, T-4.4",
           "supuesto": "DC-17"
         },
         {
@@ -2064,15 +2127,14 @@
           "fuente": "docs/plan/05_Operacion.md §8"
         },
         {
-          "t": "Un restaurante que acapara: no hay cuota de CPU por inquilino; lo que hay son los topes por restaurante (líneas, solicitudes, importaciones). Los logs no llevan `restaurante_id` (sólo método, ruta, estado, latencia, código y HTTP): identifícalo en la base (sesiones y comandas por restaurante) o por el `rid` de las rutas de `/admin`.",
-          "fuente": "app/core/registro.py (`CAMPOS_EXTRA`)"
+          "t": "Un restaurante que acapara: no hay cuota de CPU por inquilino; hay topes por restaurante (líneas, importaciones, correos). La línea de acceso de los logs lleva `restaurante_id` cuando la credencial lo dice: fíltralo en **View Logs**.",
+          "fuente": "app/core/registro.py (`CAMPOS_EXTRA`); app/core/observabilidad.py"
         }
       ],
       "crecer": [
         {
-          "t": "Topes por inquilino donde la medición muestre acaparamiento (líneas por restaurante como fracción del worker).",
-          "costo": "Una tarea; T-4.4 propone mín(fórmula, fracción del worker).",
-          "fuente": "docs/plan/04_Fases_y_Tareas.md, T-4.4",
+          "t": "Más topes por inquilino donde la medición muestre acaparamiento (por ejemplo, sus lecturas del piso o sus conexiones).",
+          "costo": "Una tarea cada uno.",
           "supuesto": "DC-17"
         },
         {
@@ -2148,7 +2210,7 @@
             "fuente": "app/core/config.py (`UMBRAL_CORRIDAS_DIA`)"
           }
         ],
-        "viene": "No aplica a la Spec 004: la importación no cambia.",
+        "viene": "No aplica: no hay un cambio decidido y por hacer en la importación.",
         "doc": [
           {
             "t": "La purga de las importaciones y su PDF a los 90 días tras confirmar (03 §7) no tiene código.",
@@ -2213,15 +2275,16 @@
       ],
       "falla": [
         {
-          "t": "Si la API de Claude falla, la importación queda `fallido` con su mensaje (y la corrida no cuenta): el dueño pulsa «reintentar» o captura a mano. No se reintenta sola (DF-16).",
-          "fuente": "app/services/procesador.py"
+          "t": "Si la API de Claude falla, la importación queda `fallido` con su mensaje; el dueño pulsa «reintentar» o captura a mano. No se reintenta sola (DF-16). La corrida no cuenta sólo si la causa es de configuración o de disponibilidad: un rechazo o una respuesta inservible sí cuentan.",
+          "fuente": "app/services/procesador.py (`CAUSAS_QUE_NO_CUENTAN`)"
         },
         {
           "t": "Si está atascada en `procesando`, el siguiente ciclo la recupera pasados 4 min; tras un despliegue, la vuelve a tomar el primer procesador.",
           "fuente": "app/services/procesador.py (docstring)"
         },
         {
-          "t": "Con `CORRIDAS_DEL_SERVIDOR_ALTAS`, revisa en la base qué restaurante gasta y baja su cuota o el tope de la consola (lo hace Calvin)."
+          "t": "Con `CORRIDAS_DEL_SERVIDOR_ALTAS`, revisa en la base qué restaurante gasta. La cuota es una variable global (`CUOTA_IMPORTACIONES_DIA`): bajarla afecta a todos. La otra palanca es el tope de la consola (lo hace Calvin).",
+          "fuente": "app/core/config.py"
         },
         {
           "t": "Si la llave de Anthropic se filtra: rótala en la consola y en Railway (variable sellada, **⋮ → Edit**).",
@@ -2312,7 +2375,7 @@
             "fuente": "app/services/assets.py; app/api/admin/fotos.py"
           }
         ],
-        "viene": "No aplica a la Spec 004: las fotos no cambian.",
+        "viene": "No aplica: no hay un cambio decidido y por hacer en las fotos.",
         "doc": [
           {
             "t": "02 §9: URLs firmadas de 15 min para lo privado, sin código (DF-06).",
@@ -2336,8 +2399,8 @@
           "fuente": "app/services/assets.py"
         },
         {
-          "t": "La sonda de `/ready` hace un `HEAD` real cada 20 s con plazo de 3 s; un `HEAD` lento deja ese worker en 503 hasta la siguiente sonda (1 de 46 lecturas en producción y 1 de 40 en staging, el 13 de diciembre).",
-          "fuente": "app/services/assets.py (`VIGENCIA_SONDA_SEGUNDOS`, `PLAZO_SONDA_SEGUNDOS`); docs/plan/04_Fases_y_Tareas.md, T-4.2",
+          "t": "La sonda de `/ready` hace un `HEAD` real a R2 cada 20 s con plazo de 3 s. Un fallo suelto se dice como `degradado` sin dar 503; dos seguidos, o un worker que nunca vio responder a R2, dan 503.",
+          "fuente": "app/services/assets.py (`VIGENCIA_SONDA_SEGUNDOS`, `PLAZO_SONDA_SEGUNDOS`); app/api/salud.py",
           "supuesto": "DC-09"
         },
         {"t": "R2 gratis hasta 10 GB-mes, con la salida a internet gratis.", "fuente": "ext:r2-precios"}
@@ -2373,8 +2436,8 @@
           "t": "R2 lento o caído: las fotos ya servidas siguen en el borde; las subidas fallan con 503 y el dueño reintenta. Revisa el estado de Cloudflare."
         },
         {
-          "t": "Un 503 aislado de `/ready` por la sonda no es una caída (T-4.2 decide si exigir dos fallos seguidos).",
-          "fuente": "docs/plan/04_Fases_y_Tareas.md, T-4.2"
+          "t": "`\"almacen\":\"degradado\"` en `/ready` es una sonda que falló sola: no es una caída. Un 503 `ALMACEN_NO_DISPONIBLE` son dos fallos seguidos (o un worker recién arrancado que no llega a R2): revisa Cloudflare y las llaves.",
+          "fuente": "app/api/salud.py"
         },
         {
           "t": "Llaves de R2 filtradas: crea un token nuevo limitado a los dos buckets del environment, cámbialo en `api` y en `respaldo` y borra el viejo.",
@@ -2421,26 +2484,37 @@
       "id": "trabajos",
       "nombre": "Trabajos periódicos",
       "grupo": "fondo",
-      "resuelve": "Que lo que se limpia solo (sesiones huérfanas, solicitudes vencidas, aparatos sin recoger, códigos viejos) se limpie en cada worker sin un cron externo y sin que dos workers pisen las mismas filas.",
+      "resuelve": "Que lo que se limpia solo (sesiones huérfanas, aparatos sin recoger, códigos viejos, analítica vencida) se limpie sin un cron externo y sin que dos workers pisen las mismas filas, y que alguien se entere de una comanda que nadie atiende.",
       "como": [
         {
           "ruta": "app/services/sesion.py",
-          "d": "`TrabajoPeriodico`: al arrancar y cada 5 min corre cuatro pasos, cada uno con su guarda; si la tarea muere, se relanza a los 5 s."
+          "d": "`TrabajoPeriodico`: al arrancar y cada 5 min corre siete limpiezas, cada una con su guarda, y después la revisión de G1; si la tarea muere, se relanza a los 5 s."
         },
         {
           "ruta": "app/services/aparatos.py",
           "d": "`dar_de_baja_sin_recoger` y `purgar_codigos` con `FOR UPDATE SKIP LOCKED` en una CTE `MATERIALIZED`."
         },
-        {"ruta": "app/services/entrada.py", "d": "`purgar_solicitudes`: vence y purga las solicitudes a las 24 h."},
+        {
+          "ruta": "app/services/entrada.py",
+          "d": "`purgar_solicitudes`: borra a las 24 h las solicitudes de entrada que quedaron guardadas (ya no se crean)."
+        },
         {
           "ruta": "app/core/idempotencia.py",
           "d": "La purga de idempotencia no es un trabajo de fondo: la corre quien escribe, una vez por hora y worker."
+        },
+        {
+          "ruta": "app/services/alertas.py",
+          "d": "G1: comandas abiertas sin atender; un correo a cada restaurante con las suyas y un resumen a Carta si parece de la plataforma."
         }
       ],
       "stack": [
         {
           "t": "Tareas asyncio en el *lifespan* de FastAPI; `SKIP LOCKED` de PostgreSQL para repartir filas entre workers.",
           "fuente": "app/main.py"
+        },
+        {
+          "t": "Resend por su API HTTP para el correo de G1, sin SDK.",
+          "fuente": "app/services/alertas.py (`URL_RESEND`)"
         }
       ],
       "concepto": {
@@ -2450,25 +2524,19 @@
       "estado": {
         "hay": [
           {
-            "t": "Cuatro pasos cada 5 min en lotes de 500: huérfanas, solicitudes, aparatos sin recoger y códigos de aparato. Ningún reloj cierra una mesa (T-3.18).",
-            "fuente": "app/services/sesion.py (`INTERVALO_CIERRE_SEGUNDOS`, `LOTE_CIERRE`)"
-          }
-        ],
-        "viene": [
-          {
-            "t": "T-4.26 retira la purga de solicitudes cuando se retiren las solicitudes; el paso se va con ellas.",
-            "estado": "viene"
-          }
-        ],
-        "doc": [
-          {
-            "t": "La consulta G1 (comandas sin atender más de 10 min, con correo) de 05 §5 no está entre los pasos (DF-14, T-4.2).",
-            "estado": "doc",
-            "fuente": "docs/plan/05_Operacion.md §5"
+            "t": "Siete limpiezas cada 5 min: huérfanas, solicitudes viejas, aparatos sin recoger, códigos de aparato y las tres de la analítica (visitas y conteos a 24 meses, lotes a 24 h). Ningún reloj cierra una mesa (T-3.18).",
+            "fuente": "app/services/sesion.py (`INTERVALO_CIERRE_SEGUNDOS`); app/services/analitica.py (`MESES_DE_HISTORIA`, `VIGENCIA_LOTE`)"
           },
           {
-            "t": "Las purgas de 03 §7 de analítica, importaciones, fotos e historial no existen (T-4.21 lo anota).",
-            "fuente": "CLAUDE.md, T-4.21",
+            "t": "G1 (T-4.2 y T-4.29): sólo revisa el worker que gana un candado de la base; avisa de la comanda que lleva más de 10 min sin atender. Sin las variables de Resend sólo lo escribe en el log.",
+            "fuente": "app/services/alertas.py (docstring); app/core/config.py (`G1_UMBRAL_MINUTOS`)"
+          }
+        ],
+        "viene": "No aplica: no hay un trabajo de fondo decidido y por escribir.",
+        "doc": [
+          {
+            "t": "Las purgas de 03 §7 de importaciones, fotos e historial no existen; la de la analítica sí (T-4.28).",
+            "fuente": "docs/plan/03_Datos_v1.md §7",
             "estado": "doc"
           }
         ]
@@ -2481,18 +2549,32 @@
         {
           "t": "Un paso que falla se registra y no detiene a los demás; el ciclo siguiente lo reintenta a los 5 min.",
           "fuente": "app/services/sesion.py (`INTERVALO_CIERRE_SEGUNDOS`)"
+        },
+        {
+          "t": "G1 manda como mucho un correo por restaurante y revisión, 24 por restaurante y 80 entre todos en 24 h corridas, contados en la memoria del proceso: cada proceso que llegue a revisar tiene su propia cuenta.",
+          "fuente": "app/services/alertas.py (`MAX_CORREOS_POR_RESTAURANTE`, `MAX_CORREOS_DEL_PROCESO`)",
+          "supuesto": "DC-31"
+        },
+        {
+          "t": "El plan gratis de Resend deja 100 correos al día y 3,000 al mes; staging y producción comparten la cuota si usan la misma cuenta. Cuándo pagarlo está por decidir (registro B21), y antes de poner la llave en producción falta verificar que el buzón de cada restaurante es de su dueño (registro B22).",
+          "fuente": "ext:resend-cuotas; docs/plan/decisiones/registro.json (B21, B22)"
         }
       ],
       "senales": [
         {
           "tipo": "log",
-          "t": "`trabajo periódico: falló el cierre de huérfanas` (o la purga de solicitudes, la baja de aparatos, la purga de códigos) y `trabajo periódico: la tarea terminó sin apagado (…); se relanza`.",
+          "t": "`trabajo periódico: falló …` (dice qué paso) y `trabajo periódico: la tarea terminó sin apagado (…); se relanza`.",
           "fuente": "app/services/sesion.py"
         },
-        {"tipo": "metrica", "t": "Filas vencidas acumulándose en `solicitud_entrada` o `codigo_aparato`."},
+        {"tipo": "metrica", "t": "Filas vencidas acumulándose en `codigo_aparato` o `lote_analitica`."},
         {
           "tipo": "ready",
           "t": "No aplica a `/ready`: el trabajo periódico no tiene latido propio, a diferencia del procesador."
+        },
+        {
+          "tipo": "error",
+          "t": "En Sentry, `ErrorCorreo`: Resend rechazó la cuenta o una dirección, no se pudo llegar a él, o se llegó al tope común de 80 correos en 24 h. El tope de 24 por restaurante sólo queda en el log.",
+          "fuente": "app/services/alertas.py"
         }
       ],
       "falla": [
@@ -2502,6 +2584,10 @@
         {
           "t": "Si la tarea no se relanza, reinicia el servicio: el primer ciclo corre al arrancar.",
           "fuente": "app/main.py"
+        },
+        {
+          "t": "Si al restaurante no le llega el aviso de G1: comprueba `RESEND_API_KEY` y `ALERTAS_CORREO_DE`, su correo en Ajustes, en Resend → **Emails** si rebotó o está suprimido, y los topes de 24 h. `ALERTAS_CORREO_PARA` sólo hace falta para el resumen a Carta.",
+          "fuente": "app/services/alertas.py; deploy/railway/README.md §L"
         }
       ],
       "crecer": [
@@ -2509,13 +2595,18 @@
           "t": "Un paso más por cada trabajo nuevo, con su guarda (regla de T-3.18); si alguno se vuelve pesado, un servicio con horario como el respaldo.",
           "costo": "Un servicio cron de Railway.",
           "fuente": "CLAUDE.md, T-3.18"
+        },
+        {
+          "t": "Pagar Resend cuando haya más de 3 restaurantes, para que los topes no los callen.",
+          "costo": "20 USD al mes el plan Pro (decisión pendiente, registro B21).",
+          "fuente": "ext:resend-precios; docs/plan/decisiones/registro.json (B21)"
         }
       ],
       "bajar": [
         {
-          "t": "Con T-4.26 se va la purga de solicitudes; con un solo worker, un solo bucle.",
-          "senal": "Las tablas que purga quedan vacías.",
-          "estado": "viene"
+          "t": "G1 se apaga dejando vacías las variables de Resend: queda la línea en el log. Con un solo worker, un solo bucle de limpiezas.",
+          "senal": "Que los correos estorben más de lo que avisan (anotarlo en el piloto).",
+          "supuesto": "DC-31"
         }
       ],
       "alternativas": [
@@ -2539,11 +2630,11 @@
       "id": "analitica",
       "nombre": "Analítica",
       "grupo": "fondo",
-      "resuelve": "Contar lo que pasa en el piloto (escaneos, vistas del menú y de platillos, búsquedas, filtros) sin guardar datos del comensal y sin que un fallo de la analítica tumbe o retrase una ruta.",
+      "resuelve": "Contar lo que pasa en el piloto (quién abre el menú, qué platillos se miran, búsquedas, filtros) sin guardar datos del comensal y sin que un fallo de la analítica tumbe o retrase una ruta.",
       "como": [
         {
           "ruta": "app/services/analitica.py",
-          "d": "`registrar_scan` y `registrar_lote` después del `commit()` de la acción; `ip_hash` con sal diaria; familia del navegador de una lista cerrada; plazos cortos y como mucho 2 escrituras a la vez por worker."
+          "d": "`registrar_lote`: una transacción por lote que suma en la visita del comensal y en el conteo por platillo y día; plazos cortos, como mucho 2 escrituras a la vez por worker y sin IP."
         },
         {
           "ruta": "app/api/publico/eventos.py",
@@ -2564,48 +2655,51 @@
       ],
       "stack": [
         {
-          "t": "La tabla `evento_analitica` en la misma PostgreSQL, con HMAC-SHA256 para la IP; sin herramienta de terceros.",
-          "fuente": "app/services/analitica.py (docstring)"
+          "t": "Tres tablas en la misma PostgreSQL (`visita_analitica`, `conteo_platillo_dia` y `lote_analitica`), sin herramienta de terceros.",
+          "fuente": "app/services/analitica.py (docstring); migrations/versions/0014_analitica_en_dos_tablas.py"
         }
       ],
       "concepto": {
-        "t": "Tubería de métricas con muestreo por descarte (*load shedding*): lo que no cabe se tira antes que frenar al usuario; agregación posterior con SQL.",
+        "t": "Agregar al escribir (una fila por comensal y día, un contador por platillo y día) en lugar de guardar cada evento, descarte de carga (*load shedding*) para no frenar al usuario y llave de idempotencia por lote.",
         "dias": [16]
       },
       "estado": {
         "hay": [
           {
-            "t": "120 eventos por minuto por miembro; cada escritura con `lock_timeout` de 1 s y `statement_timeout` de 1.5 s; lo demás se descarta.",
+            "t": "120 eventos por minuto por miembro; cada lote con `lock_timeout` de 1 s y `statement_timeout` de 1.5 s; lo que no cabe se descarta.",
             "fuente": "app/api/publico/limites.py (`LIMITE_EVENTOS_POR_TOKEN`); app/services/analitica.py"
+          },
+          {
+            "t": "La analítica en dos tablas (T-4.28, ADR-022): una visita por comensal y día y un conteo por platillo y día, con purga a los 24 meses. La tabla vieja `evento_analitica` ya no se escribe y sus huellas de IP se vaciaron.",
+            "fuente": "docs/mvp/adr/ADR-022-analitica-por-visita.md; app/services/analitica.py (`MESES_DE_HISTORIA`)"
           },
           {
             "t": "La tarjeta del inicio del panel (mesas, comensales que entraron y comandas de hoy y de la semana) y `GET /admin/restaurantes/{rid}/resumen`, que con un rango da además M1–M4 y G1 (T-4.6).",
             "fuente": "app/api/admin/resumen.py; frontend/src/admin/resumen/TarjetaResumen.tsx"
-          }
-        ],
-        "viene": [
+          },
           {
-            "t": "La Spec 004 mide en el piloto por qué vía entró cada persona y los minutos que miró el menú (AC-42.23 a AC-42.25), acotados también en el teléfono.",
-            "fuente": "docs/plan/04_Fases_y_Tareas.md, T-4.22",
-            "estado": "viene"
+            "t": "Por qué vía entró cada persona (llave del mesero, de un compañero o ventana abierta), cuántos minutos miró el menú y cuántos entraron desde la red del local (AC-42.23 a AC-42.25).",
+            "fuente": "app/services/entrada.py (`_contar_red`); app/db/models.py"
           }
         ],
+        "viene": "No aplica: no hay un cambio decidido y por hacer en la analítica.",
         "doc": [
           {
-            "t": "La agregación diaria y la purga a los 13 meses de 03 §7 no tienen código.",
-            "fuente": "docs/plan/03_Datos_v1.md §7",
-            "estado": "doc"
+            "t": "La tabla `evento_analitica` sigue en el esquema sin que nadie la escriba: quitarla es la fase de contracción, sin fecha.",
+            "estado": "doc",
+            "fuente": "docs/mvp/adr/ADR-022-analitica-por-visita.md"
           }
         ]
       },
       "limites": [
         {
-          "t": "No es una cota de escritura de la base: en la corrida a 800 peticiones por segundo se guardaron 16,611 de ≈ 50,000 eventos; el resto se descartó por diseño.",
-          "fuente": "docs/plan/perf/2026-11-13-modelo-de-capacidad.md M3"
+          "t": "Peso medido: 14.36 MB en 24 meses para un restaurante con 60 visitas y 156 comensales al día; con la forma de antes, 89.46 MB en 13 meses.",
+          "fuente": "docs/research/2026-12-22-analitica-dos-tablas.md",
+          "supuesto": "DC-22"
         },
         {
-          "t": "Un `POST /p/eventos` con un evento cuesta 1.1–4.2 ms de CPU.",
-          "fuente": "docs/plan/perf/2026-11-13-modelo-de-capacidad.md M3"
+          "t": "El mismo lote del mismo comensal en 24 h no cuenta dos veces, y ver el mismo platillo cuenta una vez por minuto en cada worker.",
+          "fuente": "app/services/analitica.py (`VIGENCIA_LOTE`, `VENTANA_VISTA_S`)"
         },
         {
           "t": "Un rango del resumen llega a 92 días y cada consulta tiene un plazo de 2 s; si no alcanza, 503 `SERVICIO_OCUPADO`.",
@@ -2620,7 +2714,7 @@
         },
         {
           "tipo": "metrica",
-          "t": "Menos eventos por escaneo de lo esperado en la tabla: descartes por el tope de escrituras simultáneas o por el límite por miembro."
+          "t": "Menos visitas de las que dan las mesas atendidas: descartes por el tope de escrituras simultáneas o por el límite por miembro."
         },
         {"tipo": "telefono", "t": "Ninguna: el teléfono descarta en silencio cualquier fallo (por diseño)."}
       ],
@@ -2629,16 +2723,11 @@
           "t": "Nada urgente: la analítica no es parte del camino de la mesa. Si faltan datos para el reporte, revisa los descartes antes de culpar al teléfono."
         },
         {
-          "t": "Si la tabla bloquea (una migración), la analítica ocupa como mucho 2 conexiones por worker durante ≈ 1 s y se rinde.",
+          "t": "Si una tabla de la analítica se bloquea (una migración), la analítica ocupa como mucho 2 conexiones por worker durante ≈ 1 s y se rinde.",
           "fuente": "app/services/analitica.py (`MAX_ESCRITURAS_SIMULTANEAS`, `LOCK_TIMEOUT`)"
         }
       ],
       "crecer": [
-        {
-          "t": "Agregación diaria y purga a los 13 meses (03 §7) antes de que la tabla pese.",
-          "costo": "Una tarea de fondo más.",
-          "fuente": "docs/plan/03_Datos_v1.md §7"
-        },
         {
           "t": "Un almacén analítico (BigQuery o ClickHouse) pasados ≈ 10 millones de eventos.",
           "costo": "Otro servicio y una tubería de copia.",
@@ -2648,7 +2737,8 @@
       "bajar": [
         {
           "t": "Apagar `POST /p/eventos` en el teléfono no rompe nada del producto.",
-          "senal": "Que el piloto termine sin usar el reporte o que la tabla crezca sin agregación."
+          "senal": "Que el piloto termine sin usar el reporte.",
+          "supuesto": "DC-22"
         }
       ],
       "alternativas": [
@@ -2670,6 +2760,10 @@
         {
           "ruta": "deploy/respaldo/respaldar.sh",
           "d": "Valida variables, vuelca con `pg_dump -Fc`, cifra con `age`, sube con `rclone`, compara el tamaño y poda."
+        },
+        {
+          "ruta": "scripts/restaurar.sh",
+          "d": "Restaurar un respaldo en una base temporal: baja, comprueba la llave, descifra por tubería, restaura en una transacción y cuenta las filas."
         },
         {
           "ruta": "deploy/respaldo/Dockerfile",
@@ -2703,13 +2797,24 @@
           {
             "t": "`rclone copyto` con 3 reintentos y comparación del tamaño remoto.",
             "fuente": "deploy/respaldo/respaldar.sh"
+          },
+          {
+            "t": "`scripts/restaurar.sh` y su prueba de ida y vuelta con una llave desechable, con sus rechazos (base que no es temporal, base con tablas, llave que no abre).",
+            "fuente": "scripts/restaurar.sh; scripts/probar_restauracion.sh; docs/plan/perf/restauraciones.md"
           }
         ],
-        "viene": "No aplica a la Spec 004: si nace un estado nuevo, lo que cambia es `deploy/rollback/v0.1.0.sql`, no el respaldo.",
+        "viene": [
+          {
+            "t": "T-4.37: la guía para volver a poner en marcha producción desde un respaldo, con su ensayo y su tiempo medido (corrige DF-34).",
+            "estado": "viene",
+            "fuente": "docs/plan/04_Fases_y_Tareas.md §8"
+          }
+        ],
         "doc": [
           {
-            "t": "`scripts/restaurar.sh`, la prueba mensual y `docs/plan/perf/restauraciones.md` (05 §4) son T-4.3, pendiente (DF-12).",
-            "estado": "doc"
+            "t": "**La primera restauración de un respaldo real todavía no se ha hecho** (la hace Calvin con su llave, registro P9). Hasta entonces no está probado que el respaldo de Railway se pueda leer.",
+            "estado": "doc",
+            "fuente": "docs/plan/perf/restauraciones.md §3; docs/plan/decisiones/registro.json (P9)"
           },
           {"t": "WAL archivado con `wal-g` para PITR (02 §9, 05 §4): no existe (DF-05).", "estado": "doc"}
         ]
@@ -2717,8 +2822,8 @@
       "limites": [
         {"t": "RPO: hasta un día de datos (un volcado diario, sin WAL).", "fuente": "deploy/railway/README.md, paso D"},
         {
-          "t": "RTO: sin medir; 05 §4 da ≤ 2 h para la variante de VM.",
-          "fuente": "docs/plan/05_Operacion.md §4",
+          "t": "RTO: sin medir con un respaldo real; 05 §4 pide ≤ 2 h. La ida y vuelta local tardó 0.1 s en volcar y 0.5 s en restaurar, con 75 filas.",
+          "fuente": "docs/plan/05_Operacion.md §4; docs/plan/perf/restauraciones.md",
           "supuesto": "DC-13"
         },
         {
@@ -2754,12 +2859,16 @@
       ],
       "falla": [
         {
-          "t": "Un respaldo que falló: lee el log del despliegue del servicio `respaldo`, corrige y pulsa **Redeploy** para tener el del día (el cron sigue al día siguiente).",
+          "t": "Un respaldo que falló: lee el log del despliegue del servicio `respaldo`, corrige la causa y comprueba al día siguiente que aparece el `.dump.age` (el cron corre a las 04:00 UTC). La guía no dice cómo lanzarlo a mano sin esperar.",
           "fuente": "deploy/railway/README.md, paso D"
         },
         {
-          "t": "Restaurar: baja el `.dump.age`, descífralo con la llave privada fuera del servidor y restaura con el `pg_restore` de la imagen en una base **nueva**. Compruébala con conteos (restaurantes, sesiones, comandas y la fecha de la última comanda), **no con `pytest`**: las pruebas migran y vacían la base y se niegan si no lleva `test` en el nombre. Después cambia `DATABASE_URL` en **api** y en **respaldo**: los dos apuntan a `${{Postgres.DATABASE_URL}}`, y sin el cambio el respaldo sigue volcando la base vieja.",
-          "fuente": "deploy/respaldo/README.md; tests/bd_pruebas.py; deploy/railway/README.md, pasos C y D"
+          "t": "Restaurar: en la computadora de quien tiene la llave privada, con `scripts/restaurar.sh`, en una base **temporal** (el guion se niega en cualquier otra). Primero la completa y sus conteos; las pruebas, sólo sobre una segunda restaurada con `--sin-datos`, porque migran y vacían la base.",
+          "fuente": "deploy/README.md §7; scripts/restaurar.sh; docs/plan/perf/restauraciones.md"
+        },
+        {
+          "t": "Recuperar producción desde un respaldo no tiene todavía un procedimiento escrito: la guía restaura en un contenedor de tu computadora y el guion sólo acepta una base cuyo nombre diga que es temporal (DF-34). Cuando se escriba tiene que cubrir también `respaldo`: hoy los dos servicios apuntan a `${{Postgres.DATABASE_URL}}`.",
+          "fuente": "deploy/README.md §7; deploy/railway/README.md, pasos C y D"
         },
         {
           "t": "Volver a `v0.1.0`: el rollback de la imagen primero y después `deploy/rollback/v0.1.0.sql`, dos veces hasta ver los ceros.",
@@ -2820,7 +2929,7 @@
       "como": [
         {
           "ruta": ".github/workflows/ci.yml",
-          "d": "Siete trabajos: calidad, imagen, frontend, contrato, secretos, trazabilidad y contrato de la API; la regla de `master` exige los siete.",
+          "d": "Ocho trabajos: calidad (la suite en cuatro grupos), imagen, frontend, contrato, secretos, trazabilidad, contrato de la API y guiones de Chromium; la regla de `master` exige los siete primeros.",
           "fuente": ".github/rulesets/master-protegida.json"
         },
         {
@@ -2869,13 +2978,17 @@
           {
             "t": "Apagado ordenado: Railway espera 5 s entre `SIGTERM` y `SIGKILL` y uvicorn cierra las líneas a los 3 s.",
             "fuente": "deploy/railway/README.md; Dockerfile"
+          },
+          {
+            "t": "La suite corre en 4 grupos a la vez: el trabajo pasó de 11–19.3 min a 8–12.3 min.",
+            "fuente": "docs/plan/04_Fases_y_Tareas.md §11 (T-4.35); scripts/pruebas_en_grupos.py"
           }
         ],
         "viene": [
           {
-            "t": "T-4.22 a T-4.25 entran a `master` juntas en un solo PR de integración; ningún PR de `VERSION` lleva una sin las demás.",
-            "fuente": "docs/plan/04_Fases_y_Tareas.md, T-4.22",
-            "estado": "viene"
+            "t": "`v0.3.0`: el PR de `VERSION` espera la prueba de los tres teléfonos, T-4.36, T-4.32 y el panel en su subdominio (A3).",
+            "estado": "viene",
+            "fuente": "docs/plan/decisiones/registro.json (P1, P5, A3); docs/plan/04_Fases_y_Tareas.md §11"
           }
         ],
         "doc": [
@@ -2896,8 +3009,8 @@
           "fuente": "deploy/README.md §3"
         },
         {
-          "t": "Cada despliegue cierra todas las líneas: con 5,000 líneas en local, los 2 núcleos al ≈ 100 % durante ≈ 9 s al reconectar.",
-          "fuente": "docs/plan/perf/2026-11-13-eventos-frente-a-sondeo.md §3.4",
+          "t": "Cada despliegue cierra todas las líneas. Medido en local con 2,034: la mitad reconecta a los 17 s y el 99 % a los 33 s, sin 5xx, con la CPU en 97 % de pico.",
+          "fuente": "docs/plan/perf/2026-12-19-carga-local.md («Verificaciones del ADR-018»)",
           "supuesto": "DC-05"
         },
         {
@@ -2915,8 +3028,8 @@
         },
         {
           "tipo": "ci",
-          "t": "`produccion` en rojo en `deploy.yml`: la versión anterior sigue sirviendo. Sólo `humo` en rojo: DNS, certificado o un 503 aislado de `/ready` (la sonda de R2 falla 1 de cada ≈ 40 lecturas); **Re-run failed jobs** repite sólo el humo.",
-          "fuente": "deploy/README.md §3; .github/workflows/deploy.yml; docs/plan/04_Fases_y_Tareas.md, T-4.2"
+          "t": "`produccion` en rojo en `deploy.yml`: la versión anterior sigue sirviendo. Sólo `humo` en rojo: DNS, certificado o un 503 de `/ready` en un worker que todavía no vio responder a R2; **Re-run failed jobs** repite sólo el humo.",
+          "fuente": "deploy/README.md §3; .github/workflows/deploy.yml; app/api/salud.py"
         },
         {
           "tipo": "log",
@@ -2934,10 +3047,6 @@
           "t": "5xx tras un despliegue: Railway → **api** → **Deployments** → **⋮** → **Rollback** (también desde el teléfono). Si entre las dos versiones rotaste un secreto, usa `deploy.yml` con la etiqueta anterior, que no toca variables.",
           "fuente": "deploy/README.md §4"
         },
-        {
-          "t": "Al volver a una versión de código entre la `0004` y la `0008` con solicitudes de entrada `muchas_entradas` vivas, esa versión responde 500 hasta que vencen (10 min): espera o pásalas a `entrada_cerrada` con el `UPDATE` de `deploy/README.md` §4. Por las fechas, `v0.2.0` es una de esas versiones (la `0005` llegó el 7 de diciembre, después de ella).",
-          "fuente": "deploy/README.md §4; CLAUDE.md, T-3.13; docs/plan/README.md"
-        },
         {"t": "Nunca `railway redeploy` como rollback: repite el último despliegue.", "fuente": "deploy/README.md §4"},
         {
           "t": "Un service worker roto: rollback no basta; despliega con `VITE_SW_APAGADO=1`.",
@@ -2950,6 +3059,10 @@
         {
           "t": "Si la migración choca con el respaldo, no apruebes entre las 03:50 y las 04:20 UTC.",
           "fuente": "deploy/README.md §3 punto 7"
+        },
+        {
+          "t": "Rollback a una versión anterior a T-4.31: avisa al restaurante que cierre y abra la app del personal y recargue el panel; si no, nadie puede validar un pago desde las pantallas que quedaron abiertas (422).",
+          "fuente": "deploy/README.md §4"
         }
       ],
       "crecer": [
@@ -2997,9 +3110,9 @@
     },
     {
       "id": "observabilidad",
-      "nombre": "Observabilidad: logs JSON, request_id, /health y /ready",
+      "nombre": "Observabilidad: logs, errores, métricas y vigías",
       "grupo": "operacion",
-      "resuelve": "Saber si el servicio vive y qué le pasó a una petición concreta, sin guardar datos del comensal en los logs.",
+      "resuelve": "Saber si el servicio vive, qué le pasó a una petición concreta y si una comanda se quedó sin atender, sin guardar datos del comensal en los logs ni mandarlos fuera.",
       "como": [
         {
           "ruta": "app/core/registro.py",
@@ -3013,7 +3126,19 @@
           "ruta": "app/api/salud.py",
           "d": "`/health` (proceso vivo y secreto del borde) y `/ready` (base, R2, procesador y escucha)."
         },
-        {"ruta": "deploy/uvicorn_log.json", "d": "El supervisor de uvicorn también escribe JSON."}
+        {"ruta": "deploy/uvicorn_log.json", "d": "El supervisor de uvicorn también escribe JSON."},
+        {
+          "ruta": "app/core/observabilidad.py",
+          "d": "Sentry sin datos personales: sólo errores con excepción, con `request_id` y `restaurante_id`; del sobre sólo sale el evento, con tope por minuto."
+        },
+        {
+          "ruta": "app/api/metricas.py",
+          "d": "`GET /metrics` y la prueba de error, sólo con `METRICAS_TOKEN`; cuentan por worker."
+        },
+        {
+          "ruta": "frontend/src/observabilidad/cargado.ts",
+          "d": "El Sentry de la PWA, cargado por `import()` después de pintar y con tope de eventos por página."
+        }
       ],
       "stack": [
         {
@@ -3021,12 +3146,12 @@
           "fuente": "app/core/registro.py"
         },
         {
-          "t": "`sentry-sdk` 3.1.0 instalado y `SENTRY_DSN` en `Settings`, sin inicializar (DF-02).",
-          "fuente": "uv.lock; app/core/config.py"
+          "t": "`sentry-sdk` en la API y `@sentry/browser` 11.23.0 en la PWA, apagados sin su DSN; HetrixTools y el monitor de caídas de Sentry preguntan por `/health`; Resend para el correo de G1.",
+          "fuente": "uv.lock; frontend/package.json; deploy/railway/README.md §L"
         }
       ],
       "concepto": {
-        "t": "Registro estructurado con un identificador de correlación por petición, sondas de vida y de preparación separadas, y métricas del proveedor; lo que falta es la alerta activa.",
+        "t": "Registro estructurado con un identificador de correlación por petición, sondas de vida y de preparación separadas, seguimiento de errores, métricas por ruta y un vigía externo que avisa.",
         "dias": [16, 25]
       },
       "estado": {
@@ -3038,23 +3163,20 @@
           {
             "t": "El código de mesa nunca va al log: `/m/…` sale como `/m/<codigo>` y cualquier segmento con su forma se tacha.",
             "fuente": "app/core/peticion.py"
-          }
-        ],
-        "viene": [
-          {
-            "t": "El registro de acceso tacha también la llave de la mesa, como tacha el código (T-4.22 punto 3).",
-            "fuente": "docs/plan/04_Fases_y_Tareas.md, T-4.22",
-            "estado": "viene"
-          }
-        ],
-        "doc": [
-          {
-            "t": "Sentry en API y PWA, UptimeRobot sobre `/health`, `GET /metrics` y la consulta G1 con correo: todo es T-4.2, pendiente (DF-02, DF-14).",
-            "fuente": "docs/plan/04_Fases_y_Tareas.md, T-4.2",
-            "estado": "doc"
           },
           {
-            "t": "La retención de los logs que declara el aviso de privacidad («Cloudflare y Caddy guardan IPs 30 días», 02 §12) no corresponde a Railway (DF-09).",
+            "t": "Están construidos (T-4.2) Sentry, `GET /metrics`, G1 y el `HEAD` del menú. El `HEAD` ya responde; Sentry está apagado sin `SENTRY_DSN`, `/metrics` no existe sin `METRICAS_TOKEN` y G1, sin Resend, sólo escribe en el log. Las cuentas las crea Calvin (registro P8).",
+            "fuente": "app/api/publico/menu.py; deploy/railway/README.md §L; docs/plan/decisiones/registro.json (P8)"
+          },
+          {
+            "t": "La línea de acceso lleva la plantilla de la ruta y el `restaurante_id`; la llave de la mesa, como el código, nunca va al log.",
+            "fuente": "app/core/registro.py (`CAMPOS_EXTRA`); app/core/peticion.py"
+          }
+        ],
+        "viene": "No aplica: el código está; lo que falta son las cuentas y la prueba final, que son pasos de Calvin.",
+        "doc": [
+          {
+            "t": "La retención de los logs que declara 02 §12 («Cloudflare y Caddy guardan IPs 30 días») no corresponde a Railway (DF-09).",
             "estado": "doc",
             "fuente": "docs/plan/02_Arquitectura_v1.md §12"
           }
@@ -3062,8 +3184,8 @@
       },
       "limites": [
         {
-          "t": "Nadie vigila `/ready` en producción hoy: la prueba de humo lo mira sólo al desplegar, y el *healthcheck* de Railway usa `/health`. Un 503 `ESCUCHA_DETENIDA` o `PROCESADOR_DETENIDO` pasaría inadvertido.",
-          "fuente": ".github/workflows/deploy.yml; deploy/railway/README.md, paso C",
+          "t": "Los vigías externos preguntan por `/health`, no por `/ready`: un 503 `ESCUCHA_DETENIDA` o `PROCESADOR_DETENIDO` no le avisa a nadie.",
+          "fuente": "deploy/railway/README.md §L; app/api/salud.py",
           "supuesto": "DC-27"
         },
         {
@@ -3073,12 +3195,25 @@
         {
           "t": "`X-Request-ID` de hasta 64 caracteres sanos; si no, se genera uno.",
           "fuente": "app/core/peticion.py (`LONGITUD_MAXIMA`)"
+        },
+        {
+          "t": "El criterio es enterarse de una caída en 3 min como mucho; con la configuración escrita serían ≈ 2 min en el monitor de Sentry, sin medir.",
+          "fuente": "docs/plan/05_Operacion.md §5; deploy/railway/README.md §L",
+          "supuesto": "DC-32"
+        },
+        {
+          "t": "`GET /metrics` cuenta los últimos 5 min de **un** worker; con dos workers, dos lecturas pueden diferir.",
+          "fuente": "app/core/metricas.py; deploy/railway/README.md §L"
+        },
+        {
+          "t": "Sentry: como mucho 30 eventos por minuto y worker en la API y 5 por carga de página en la PWA.",
+          "fuente": "app/core/observabilidad.py (`MAX_EVENTOS_POR_MINUTO`); frontend/src/observabilidad/cargado.ts (`MAX_EVENTOS_POR_CARGA`)"
         }
       ],
       "senales": [
         {
           "tipo": "ready",
-          "t": "503 `BASE_NO_DISPONIBLE`, `ALMACEN_NO_DISPONIBLE`, `PROCESADOR_DETENIDO` o `ESCUCHA_DETENIDA`, con el motivo sólo en el log.",
+          "t": "503 `BASE_NO_DISPONIBLE`, `ALMACEN_NO_DISPONIBLE`, `PROCESADOR_DETENIDO` o `ESCUCHA_DETENIDA`, con el motivo sólo en el log; `\"almacen\":\"degradado\"` es un fallo suelto de R2.",
           "fuente": "app/api/salud.py"
         },
         {
@@ -3088,14 +3223,24 @@
         },
         {
           "tipo": "metrica",
-          "t": "Railway → **Metrics** del servicio: CPU, memoria y red; no hay tasa de 5xx ni latencias por ruta fuera del log."
+          "t": "Railway → **Metrics**: CPU, memoria y red. `GET /metrics`: peticiones y p50, p95 y p99 por ruta.",
+          "fuente": "app/api/metricas.py"
         },
         {
           "tipo": "telefono",
-          "t": "El usuario reporta un fallo y da la hora: sin Sentry, se busca por hora y ruta en **View Logs**."
+          "t": "El usuario reporta un fallo y da la hora: se busca en Sentry por `request_id` (cuando esté encendido) o por hora y ruta en **View Logs**."
+        },
+        {
+          "tipo": "error",
+          "t": "Telegram o correo de HetrixTools, o correo de Sentry: `/health` no contesta.",
+          "fuente": "deploy/railway/README.md §L"
         }
       ],
       "falla": [
+        {
+          "t": "Aviso de caída: abre `/health`; si no contesta, Railway → **api** → **Deployments**: **Restart** o **Rollback**. Si contesta, mira **Cloudflare → Security → Events**, que puede estar frenando las preguntas del vigía.",
+          "fuente": "deploy/railway/README.md §L"
+        },
         {
           "t": "Ante un reporte, pide la hora y la pantalla; busca en **View Logs** por ruta y `estado` y sigue el `request_id`.",
           "fuente": "deploy/README.md §6"
@@ -3111,20 +3256,20 @@
       ],
       "crecer": [
         {
-          "t": "T-4.2: Sentry con `request_id` y `restaurante_id` como etiquetas, UptimeRobot sobre `/health` y `/ready`, `GET /metrics` y la consulta G1.",
-          "costo": "Planes gratis de Sentry y UptimeRobot según 02 §11.1.",
-          "fuente": "docs/plan/04_Fases_y_Tareas.md, T-4.2; docs/plan/02_Arquitectura_v1.md §11.1"
+          "t": "Encender lo construido (cuentas de Calvin) y hacer la prueba final de staging.",
+          "costo": "Planes gratis de Sentry, HetrixTools y Resend.",
+          "fuente": "deploy/railway/README.md §L; docs/plan/decisiones/registro.json (P8)"
         },
         {
-          "t": "Con varias instancias, Prometheus o Grafana Cloud gratis.",
+          "t": "Con varias instancias, métricas sumadas (Prometheus o Grafana Cloud).",
           "costo": "Según 02 §9.",
           "fuente": "docs/plan/02_Arquitectura_v1.md §9"
         }
       ],
       "bajar": [
         {
-          "t": "Registrar menos líneas de acceso de los `304` si el volumen de logs pesa (palanca 4 del modelo de capacidad).",
-          "senal": "Que el log de acceso sea la mayor parte del volumen y del CPU.",
+          "t": "Todo lo externo se apaga dejando su variable vacía; y se pueden registrar menos líneas de acceso de los `304` si el volumen de logs pesa.",
+          "senal": "Que el log de acceso sea la mayor parte del volumen y de la CPU.",
           "fuente": "docs/plan/perf/2026-11-13-modelo-de-capacidad.md §4"
         }
       ],
@@ -3137,11 +3282,11 @@
           "supuesto": "DC-19"
         },
         {
-          "t": "Better Stack, Logtail o Datadog para los logs",
-          "gana": "Búsqueda y alertas sobre los logs.",
-          "pierde": "Costo por volumen y datos fuera de Railway.",
-          "senal": "Que la retención o la búsqueda de Railway no alcancen.",
-          "supuesto": "DC-19"
+          "t": "Better Stack, UptimeRobot o Datadog",
+          "gana": "Vigía y búsqueda de logs en un solo sitio.",
+          "pierde": "Costo o condiciones de uso comercial; Calvin eligió HetrixTools con el monitor de Sentry de respaldo.",
+          "senal": "Que los términos de HetrixTools no admitan un negocio (entonces, UptimeRobot Solo).",
+          "fuente": "docs/plan/decisiones/registro.json (B18); deploy/railway/README.md §L"
         }
       ]
     },
@@ -3187,18 +3332,14 @@
           {
             "t": "En staging y producción, los plazos de las líneas, el pase y el límite de `/admin` por IP sólo valen los de los ADR.",
             "fuente": "app/core/config.py (`_plazos_de_linea_del_adr`)"
-          }
-        ],
-        "viene": [
+          },
           {
-            "t": "La variante cómoda de la llave es un ajuste del restaurante en la base, no una variable de entorno (AC-42.14).",
-            "estado": "viene"
+            "t": "Lo externo de T-4.2 está apagado mientras su variable esté vacía: `SENTRY_DSN`, `VITE_SENTRY_DSN`, `METRICAS_TOKEN` (32 a 256 caracteres), `RESEND_API_KEY`, `ALERTAS_CORREO_DE` y `ALERTAS_CORREO_PARA`.",
+            "fuente": "app/core/config.py; deploy/railway/README.md §L"
           }
         ],
-        "doc": [
-          {"t": "`SENTRY_DSN` existe en `Settings` pero nadie la lee (DF-02).", "estado": "doc"},
-          {"t": "La rotación trimestral del secreto JWT (02 §12) no tiene procedimiento (DF-22).", "estado": "doc"}
-        ]
+        "viene": "No aplica: no hay un cambio de configuración decidido y por programar.",
+        "doc": [{"t": "La rotación trimestral del secreto JWT (02 §12) no tiene procedimiento (DF-22).", "estado": "doc"}]
       },
       "limites": [
         {
@@ -3237,8 +3378,8 @@
           "fuente": "deploy/railway/README.md, paso K.7"
         },
         {
-          "t": "Un secreto en un commit: aunque se borre sigue en el historial; rótalo y deja que el escaneo de `historial` lo confirme en la CI.",
-          "fuente": "CLAUDE.md, T-4.10"
+          "t": "Un secreto en un commit: aunque se borre sigue en el historial. Rótalo primero. El escaneo de `historial` seguirá en rojo, porque el historial no se reescribe: cuando el valor ya no sirva, su SHA-256 entra en `EXCEPCIONES_POR_VALOR` con un comentario que diga qué era.",
+          "fuente": "scripts/escanear_secretos.py"
         }
       ],
       "crecer": "No aplica: la configuración no escala con la carga; lo que crece es el número de environments, y cada uno lleva sus propias variables.",
@@ -3265,49 +3406,58 @@
   "falla_primero": [
     {
       "t": "La regla de tasa del borde para un restaurante detrás de un WiFi",
-      "cuando": "Al reconectar todos sus teléfonos a la vez tras un despliegue: 300 peticiones por 10 s por IP, antes de que el servidor esté cargado.",
-      "remedio": "Afinar la regla con la medición (palanca 0), con el visto bueno de Calvin.",
-      "medir": "Cuántos comensales detrás de una IP disparan el 429, incluida la reconexión con el azar del `hola` (T-4.4).",
-      "fuente": "docs/plan/04_Fases_y_Tareas.md, T-4.4; docs/plan/perf/2026-11-13-modelo-de-capacidad.md §3",
+      "cuando": "Con un solo restaurante grande: en local, 126 teléfonos en una IP llegaron a 365 peticiones en 10 s y la regla viva es de 300. Cloudflare bloquearía 10 s a todo el restaurante, mucho antes de que el servidor esté cargado.",
+      "remedio": "Subir la regla o excluir la lectura del estado, con el visto bueno de Calvin.",
+      "medir": "La corrida 6 de staging, que cuenta los 429 del borde.",
+      "fuente": "docs/plan/perf/2026-12-19-carga-local.md («La regla de tasa de Cloudflare»)",
       "supuesto": "DC-04"
     },
     {
       "t": "La foto del piso tras cada escritura de un comensal",
-      "cuando": "Medido en local con 2 workers (T-4.4): con la sala entera en la misma fase, 15 restaurantes Chef al tope cumplen todos los SLO y con 20 el `304` p95 pasa de 30 ms; 10 restaurantes de 40 mesas no cumplen (CPU media ≈ 75 %, cambio visible p95 de segundos), y 5,000 líneas con una pantalla del personal por restaurante tampoco, mientras que sin el personal sí.",
-      "remedio": "Que la foto se rearme menos o cueste menos (dos caminos, con su tarea y su decisión); después, más workers o réplicas con la medición de staging.",
-      "medir": "Las corridas 1, 2 y 4 de staging (informe de T-4.4, «Lo que falta en staging»).",
-      "fuente": "docs/plan/perf/2026-12-19-carga-local.md"
-    },
-    {
-      "t": "El disco de la base",
-      "cuando": "Con ≈ 28 restaurantes registrados, sin purga del historial: el volumen de 5 GB se llena antes que cualquier otro recurso. Es el primer muro por número de restaurantes; el de arriba puede llegar con un solo restaurante grande.",
-      "remedio": "Agrandar el volumen como salida inmediata; las purgas de 03 §7 y el archivo del historial en R2 como palanca de fondo (con ADR).",
-      "medir": "El crecimiento real por restaurante en el piloto (`pg_database_size` cada semana) y el tamaño del volumen del plan.",
-      "fuente": "docs/research/2026-11-14-recursos-y-palancas.md; docs/research/2026-11-14-disco-e-historial.md §0",
-      "supuesto": "DC-28"
+      "cuando": "Medido en local con 2 workers: con la sala entera en la misma fase, 15 restaurantes Chef al tope cumplen los objetivos y con 20 el `304` pasa de 30 ms en p95. Con 40 mesas por restaurante caben 2 a la vez; T-4.30 bajó de 26 a 15 las consultas al rearmarla, y el límite oficial sigue en 2.",
+      "remedio": "Que la foto se rearme menos o cueste menos; qué hacer con el plan de 40 mesas está por decidir (registro B19).",
+      "medir": "Las corridas 1, 2 y 4 de staging.",
+      "fuente": "docs/plan/perf/2026-12-19-carga-local.md; docs/plan/02_Arquitectura_v1.md §10.1; docs/plan/decisiones/registro.json (B19)",
+      "supuesto": "DC-10"
     },
     {
       "t": "La ola de reconexiones en cada despliegue",
-      "cuando": "En local, con 2,000 líneas y los workers reemplazados uno a uno: 0 respuestas 5xx con el código final, pero el 99 % vuelve a los 33 s y la CPU toca el 97 %; reabrir una línea cuesta ≈ 9 ms.",
-      "remedio": "El azar dentro de la ventana del `hola` (10 ms por línea desde T-4.4), el pool agotado como 503 y, si hace falta, el solape de despliegues.",
+      "cuando": "Desde ≈ 2,000 líneas ya no cumple lo que se pidió: en local, el 99 % volvió a los 33 s (se pide 30) y la CPU tocó el 97 % (se pide 85), sin ningún 5xx.",
+      "remedio": "El azar dentro de la ventana del `hola` y, si hace falta, el solape de despliegues.",
       "medir": "La corrida 3 de staging (Railway cambia el contenedor entero de una vez).",
-      "fuente": "docs/plan/perf/2026-12-19-carga-local.md",
+      "fuente": "docs/plan/perf/2026-12-19-carga-local.md («Verificaciones del ADR-018»)",
       "supuesto": "DC-05"
     },
     {
+      "t": "El disco de la base",
+      "cuando": "No depende del tráfico del momento sino de los meses: con ≈ 28 restaurantes registrados y 24 meses de historial sin purga, el volumen de 5 GB se llena. La cuenta es de antes de la analítica agregada.",
+      "remedio": "Agrandar el volumen como salida inmediata; las purgas de 03 §7 y el archivo del historial en R2 como palanca de fondo (con ADR).",
+      "medir": "El crecimiento real por restaurante en el piloto (`pg_database_size` cada semana) y el tamaño del volumen del plan.",
+      "fuente": "docs/research/2026-11-14-recursos-y-palancas.md; docs/research/2026-12-22-analitica-dos-tablas.md",
+      "supuesto": "DC-28"
+    },
+    {
+      "t": "El correo de las comandas sin atender",
+      "cuando": "Cuando se encienda Resend: el plan gratis deja 100 correos al día, y los topes de Carta sólo dejan sin recortes a 3 restaurantes que tengan un mal día a la vez.",
+      "remedio": "Pagar Resend o ajustar los topes (decisión pendiente, registro B21).",
+      "medir": "Correos al día por restaurante en Resend → **Emails**.",
+      "fuente": "docs/plan/decisiones/registro.json (B21); app/services/alertas.py",
+      "supuesto": "DC-31"
+    },
+    {
       "t": "El tope de líneas por worker y por restaurante",
-      "cuando": "300 por IP y worker topa antes en un WiFi grande; desde T-4.4 un restaurante no pasa de 1,500 líneas por worker (la cuarta parte), así que uno grande ya no deja sin líneas a los demás.",
+      "cuando": "300 por IP y worker topa antes en un WiFi grande; un restaurante no pasa de 1,500 líneas por worker, así que uno grande ya no deja sin líneas a los demás.",
       "remedio": "Más workers o réplicas.",
       "medir": "El reparto real con 2 workers detrás del proxy de Railway.",
-      "fuente": "app/services/avisos.py (`MAX_POR_RESTAURANTE`); docs/plan/perf/2026-12-19-carga-local.md",
+      "fuente": "app/services/avisos.py (`MAX_POR_IP`, `MAX_POR_RESTAURANTE`); docs/plan/perf/2026-12-19-carga-local.md",
       "supuesto": "DC-17"
     },
     {
       "t": "La CPU de los workers",
-      "cuando": "Sin el personal, 5,000 comensales con su línea y una escritura por minuto por mesa caben con 2 workers en local (CPU ≈ 52 %); con el personal manda la foto del piso (arriba).",
-      "remedio": "`WORKERS` 2 → 4 con el pool reducido (×1.8–2), y las palancas de código.",
-      "medir": "Los vCPU que da Railway y el costo por petición allí (corridas de staging de T-4.4).",
-      "fuente": "docs/plan/perf/2026-12-19-carga-local.md",
+      "cuando": "Sin el personal, 5,000 líneas con una escritura por minuto por mesa caben con 2 workers en local (CPU ≈ 52 %); con el personal trabajando no (≈ 90 %), por la foto del piso.",
+      "remedio": "`WORKERS` 2 → 4 con el pool reducido (×1.8–2) y las palancas de código.",
+      "medir": "Los vCPU que da Railway y el costo por petición allí.",
+      "fuente": "docs/plan/perf/2026-12-19-carga-local.md; docs/plan/02_Arquitectura_v1.md §10.1",
       "supuesto": "DC-02"
     },
     {
@@ -3328,10 +3478,10 @@
     },
     {
       "t": "Las escrituras bajo el candado de la sesión",
-      "cuando": "Una transacción colgada sobre la mesa: desde T-4.4 la escritura del comensal se corta a los 3 s con 503 `SERVICIO_OCUPADO` (la segunda en la fila de la misma mesa, a los 6 s: el plazo cuenta por espera) en lugar de esperar lo que dure la transacción (medido: la llamada respondía a los 7.5 s).",
-      "remedio": "Hecho; el plazo se revisa con los 503 del piloto.",
+      "cuando": "Una transacción colgada sobre la mesa: la escritura del comensal se corta a los 3 s con 503 `SERVICIO_OCUPADO` (la segunda en la fila de la misma mesa, a los 6 s) en lugar de esperar lo que dure.",
+      "remedio": "Ya está puesto; el plazo se revisa con los 503 del piloto.",
       "medir": "Los 503 `SERVICIO_OCUPADO` del registro del piloto.",
-      "fuente": "docs/plan/perf/2026-12-19-carga-local.md"
+      "fuente": "docs/plan/perf/2026-12-19-carga-local.md; app/services/orden.py (`PLAZO_CANDADO_COMENSAL_MS`)"
     },
     {
       "t": "El tope de conexiones de Railway",
@@ -3343,10 +3493,10 @@
     },
     {
       "t": "Lo que no se rompe primero",
-      "cuando": "La CPU de la base y las consultas críticas: con 10,100 platillos y 9,288 sesiones ninguna pasa de 20 ms (la más lenta, 2.6 ms), y G1 va por el índice parcial de las comandas pendientes. El disco de la base sí: va arriba.",
+      "cuando": "La CPU de la base y sus consultas: con 10,100 platillos y 9,288 sesiones ninguna pasó de 20 ms (la más lenta, 2.6 ms).",
       "remedio": "Nada por ahora.",
       "medir": "La memoria con muchos menús en caché en Railway.",
-      "fuente": "docs/plan/perf/2026-12-19-carga-local.md",
+      "fuente": "docs/plan/perf/2026-12-19-carga-local.md («Consultas críticas»)",
       "supuesto": "DC-12"
     }
   ],
@@ -3356,15 +3506,15 @@
       "dia": 1,
       "tema": "URL shortener",
       "fichas": ["autenticacion", "estaticos"],
-      "t": "El QR de cada mesa es una URL corta que resuelve a un recurso: `/m/<código>` con un código de 128 bits (`secrets.token_urlsafe(16)`), que la SPA sirve por `router.default` y la API resuelve con `mesa_por_codigo`; un código sin la forma correcta da 404 sin consultar. Como en un acortador, la URL es pública e impresa, y por eso el código se tacha de los logs y se puede regenerar con revocación inmediata.",
+      "t": "El QR de cada mesa es una URL corta que resuelve a un recurso: `/m/<código>` con un código de 128 bits, que la SPA sirve y la API resuelve; un código sin la forma correcta da 404 sin consultar. Como en un acortador, la URL es pública e impresa: por eso el código se tacha de los logs, se puede regenerar, y desde la Spec 004 sólo enseña el menú (para unirse hace falta además una llave).",
       "fuente": "docs/plan/02_Arquitectura_v1.md §9; app/core/peticion.py"
     },
     {
       "dia": 2,
       "tema": "Rate limiter",
       "fichas": ["limites", "borde"],
-      "t": "Ventana móvil propia en la memoria de cada worker, por identidad o por IP, con 429 y `Retry-After` antes de leer el cuerpo; el borde pone un techo grueso de 300 peticiones por 10 s por IP; el PIN tiene además bloqueo progresivo anotado en la base antes del hash.",
-      "fuente": "app/api/publico/limites.py; deploy/railway/README.md punto 4"
+      "t": "Ventana móvil propia en la memoria de cada worker, por identidad o por IP, con 429 y `Retry-After` antes de leer el cuerpo; el borde pone un techo de 300 peticiones por 10 s por IP; los secretos cortos tienen su propio freno anotado en la base (el PIN con bloqueo progresivo, las cifras de una llave con un número de intentos).",
+      "fuente": "app/api/publico/limites.py; app/services/llaves.py; deploy/railway/README.md punto 4"
     },
     {
       "dia": 3,
@@ -3391,7 +3541,8 @@
       "dia": 6,
       "tema": "Social news feed",
       "fichas": ["avisos"],
-      "t": "No hay un feed, pero el piso del personal y la vista de la mesa son su caso más cercano: *fan-out on read*. Un aviso sin datos dice «cambió el restaurante X», cada worker con líneas lee el piso una vez y reparte el ETag de cada quien, en vez de escribir una copia por suscriptor."
+      "t": "No hay un feed, pero el piso del personal y la vista de la mesa son su caso más cercano: *fan-out on read*. Un aviso sin datos dice «cambió el restaurante X», cada worker arma el piso una vez, lo guarda en memoria y reparte la versión a quien mira, en vez de escribir una copia por suscriptor.",
+      "fuente": "app/services/avisos.py; app/services/comanda.py (`foto_del_piso`)"
     },
     {
       "dia": 7,
@@ -3450,13 +3601,15 @@
       "dia": 15,
       "tema": "Payments",
       "no_aplica": "La v1 no cobra, no custodia ni reparte dinero («Qué NO construir»): «Ya pagué» es un aviso y el personal valida el pago; la propina declarada sólo se calcula y se registra.",
-      "t": "Cuando lleguen los pagos (v2), la base serán la idempotencia y las transacciones que ya existen, con un procesador que tokenice la tarjeta (02 §11.3)."
+      "t": "Cuando lleguen los pagos (v2), la base serán la idempotencia y las transacciones que ya existen, con un procesador que tokenice la tarjeta (02 §11.3). Hoy lo más cercano es validar el pago: el personal manda el total que vio y, si cambió, no se valida nada.",
+      "fuente": "app/services/ciclo.py (`validar_pago`)"
     },
     {
       "dia": 16,
       "tema": "Metrics pipeline",
       "fichas": ["analitica", "observabilidad"],
-      "t": "Eventos en lotes desde el teléfono, descartados antes que frenar una ruta, a una tabla en la misma base; logs JSON con `request_id` y latencia por petición. Falta la alerta activa y `/metrics` (T-4.2)."
+      "t": "El teléfono manda eventos en lotes que se agregan al escribir (una fila por comensal y día, un contador por platillo y día) y se descartan antes que frenar una ruta; las métricas del panel salen de esas tablas y de las del ciclo, y `GET /metrics` da peticiones y latencias por ruta.",
+      "fuente": "app/services/analitica.py; app/services/metricas.py; app/api/metricas.py"
     },
     {
       "dia": 17,
@@ -3475,7 +3628,7 @@
       "dia": 19,
       "tema": "Game leaderboard",
       "no_aplica": "No hay rankings en la v1: el «Top 3 del chef» lo elige el restaurante y la analítica del restaurante está en «Qué NO construir».",
-      "t": "El reporte semanal del piloto da «los más vistos y los más pedidos», calculado con SQL cuando alguien lo corre, no un tablero en vivo.",
+      "t": "El reporte semanal del piloto y el resumen del panel se calculan con SQL cuando alguien los pide, no son un tablero en vivo; con menos de 5 mesas con visita, el reporte calla lo que se vio para no señalar a nadie.",
       "fuente": "scripts/reporte_semanal.py; docs/plan/05_Operacion.md §10"
     },
     {
@@ -3488,8 +3641,8 @@
       "dia": 21,
       "tema": "Job scheduler",
       "fichas": ["trabajos", "importacion", "respaldo"],
-      "t": "Tres formas: un bucle por worker cada 5 min con `SKIP LOCKED` (sin coordinador), una cola en la propia tabla de importaciones con recuperación de lo atascado, y un servicio con horario de Railway para el respaldo.",
-      "fuente": "app/services/sesion.py (`INTERVALO_CIERRE_SEGUNDOS`)"
+      "t": "Cuatro formas: un bucle por worker cada 5 min con `SKIP LOCKED` (sin coordinador), un candado de la base que deja a un solo worker revisar las comandas sin atender (elección de líder), una cola en la propia tabla de importaciones con recuperación de lo atascado, y un servicio con horario de Railway para el respaldo.",
+      "fuente": "app/services/sesion.py (`INTERVALO_CIERRE_SEGUNDOS`); app/services/alertas.py"
     },
     {
       "dia": 22,
@@ -3502,7 +3655,8 @@
       "dia": 23,
       "tema": "Holiday checkout",
       "fichas": ["idempotencia", "api"],
-      "t": "El «checkout» de Carta es confirmar la orden: una escritura idempotente con llave del cliente, bajo candado, con el precio leído de la base y no del teléfono. El pico de viernes en la noche lo aguanta la CPU de los workers, no la base."
+      "t": "El «checkout» de Carta es confirmar la orden: una escritura idempotente con llave del cliente, bajo candado y con plazo, con el precio leído de la base y no del teléfono. El pico de viernes en la noche lo aguanta la CPU de los workers, no la base, y está medido en local.",
+      "fuente": "app/services/orden.py; docs/plan/perf/2026-12-19-carga-local.md"
     },
     {
       "dia": 24,
@@ -3515,21 +3669,22 @@
       "dia": 25,
       "tema": "Famous outages",
       "fichas": ["despliegue", "observabilidad", "configuracion"],
-      "t": "Las causas clásicas están cubiertas en parte: una configuración mala no arranca (`Settings` falla y la versión anterior sigue), una migración no deja en cola a las lecturas (`lock_timeout`), y el rollback es de un clic. Lo que falta para no enterarse por un usuario es la alerta activa (T-4.2)."
+      "t": "Las causas clásicas están cubiertas en parte: una configuración mala no arranca, una migración no deja en cola a las lecturas (`lock_timeout`), el rollback es de un clic y el pool lleno responde 503. Para no enterarse por un usuario están construidos Sentry y dos vigías, todavía sin encender.",
+      "fuente": "app/core/config.py; migrations/env.py; deploy/railway/README.md §L"
     },
     {
       "dia": 26,
       "tema": "Hotel booking",
       "fichas": ["postgres"],
-      "t": "Reservas con caducidad y sin doble asignación: una sesión viva por mesa (índice único parcial), 12 lugares bajo candado, solicitudes y códigos de aparato que vencen a los 10 min, y la llave de la Spec 004 con cupo y vencimiento.",
-      "fuente": "app/services/aparatos.py (`VIGENCIA_CODIGO`)"
+      "t": "Reservas con caducidad y sin doble asignación: una sesión viva por mesa (índice único parcial), 12 lugares bajo candado, códigos de aparato que vencen a los 10 min y la llave de la mesa con cupo y vencimiento, que dos personas no pueden gastar dos veces.",
+      "fuente": "app/services/llaves.py; app/services/aparatos.py (`VIGENCIA_CODIGO`)"
     },
     {
       "dia": 27,
       "tema": "Live stream chat",
       "fichas": ["avisos"],
-      "t": "Muchas conexiones abiertas y fan-out: cada línea cuesta ≈ 20–26 KB y abrirla 4 ms de CPU; el tope de Railway es de ≈ 10,000 conexiones por servicio, y el riesgo mayor es la reconexión de todas tras un despliegue.",
-      "fuente": "docs/plan/perf/2026-11-13-eventos-frente-a-sondeo.md §3.3; ext:railway-red"
+      "t": "Muchas conexiones abiertas y fan-out: cada línea cuesta ≈ 20–26 KB (hasta ≈ 158 KB con todo lo del worker repartido entre 5,000) y abrirla cuesta CPU; el tope de Railway es de ≈ 10,000 conexiones por servicio, y el riesgo mayor es la reconexión de todas tras un despliegue.",
+      "fuente": "docs/plan/perf/2026-11-13-eventos-frente-a-sondeo.md §3.3; docs/plan/perf/2026-12-19-carga-local.md; ext:railway-red"
     },
     {
       "dia": 28,
@@ -3547,8 +3702,8 @@
       "dia": 30,
       "tema": "Design review",
       "fichas": ["despliegue", "aislamiento"],
-      "t": "Carta convierte la revisión en puertas: siete trabajos exigidos antes de fusionar a `master`, la prueba de aislamiento generada del contrato, la trazabilidad criterio → prueba, el contrato de la API probado con schemathesis, ADRs para lo costoso y `/revisar` con tres lentes en cada PR. Este mapa es otra.",
-      "fuente": ".github/rulesets/master-protegida.json"
+      "t": "Carta convierte la revisión en puertas: siete trabajos exigidos antes de fusionar a `master` (más los guiones de navegador, que corren sin exigirse), la prueba de aislamiento generada del contrato, la trazabilidad criterio → prueba, ADRs para lo costoso y `/revisar` con tres lentes. Este mapa es otra.",
+      "fuente": ".github/rulesets/master-protegida.json; .github/workflows/ci.yml"
     },
     {
       "dia": 31,
@@ -3568,18 +3723,11 @@
       "encontre": "En Railway no hay Caddy: la API sirve la PWA (`app/core/estaticos.py`) y pone las cabeceras (`app/core/cabeceras.py`); ADR-015 devolvió el ADR-010 a su forma original. Caddy sólo está en la variante de VM (`deploy/vps/Caddyfile`)."
     },
     {
-      "id": "DF-02",
-      "archivo": "docs/plan/05_Operacion.md",
-      "seccion": "§5 «Monitoreo y alertas» y §6 «Operación»; también 02 §3 y §9",
-      "dice": "Sentry recibe los 5xx y las excepciones de la API y la PWA; UptimeRobot vigila `/health` cada 60 s; hay `/metrics` básico.",
-      "encontre": "`sentry-sdk` está en `pyproject.toml` y `SENTRY_DSN` en `Settings`, pero nada llama a `sentry_sdk.init` (`app/main.py`); no existe `/metrics`; UptimeRobot no deja rastro en el repositorio, y la guía de Railway dice que `SENTRY_DSN` «no se crea todavía». Es T-4.2, pendiente: 05 §5 lo presenta como puesto."
-    },
-    {
       "id": "DF-03",
       "archivo": "docs/plan/02_Arquitectura_v1.md",
       "seccion": "§9, fila «Caché»",
       "dice": "«Menú en Cloudflare (60 s)».",
-      "encontre": "`S_MAXAGE_SEGUNDOS = 30` en `app/services/menu_publico.py`, y la respuesta descuenta la edad de la copia del worker, así que ninguna copia pasa de 30 s desde que se armó; la propia 02 §4 dice 30 s. El peor caso de punta a punta son ≈ 55 s (30 más el refresco de 25 s del teléfono); `deploy/railway/README.md` (paso C) también dice «hasta 60 s»."
+      "encontre": "`S_MAXAGE_SEGUNDOS = 30` en `app/services/menu_publico.py`, y la respuesta descuenta la edad de la copia del worker, así que ninguna copia pasa de 30 s desde que se armó; la propia 02 §4 dice 30 s. El peor caso de punta a punta son ≈ 55 s (30 más el refresco de 25 s del teléfono)."
     },
     {
       "id": "DF-04",
@@ -3610,13 +3758,6 @@
       "encontre": "La página oficial consultada el 18 de diciembre de 2026 da 128 MB por petición en la API de primera parte y 600 páginas (100 con ventana de contexto menor de 1M tokens). Los topes de Carta (20 MB y 30 páginas) caben en los dos."
     },
     {
-      "id": "DF-08",
-      "archivo": "docs/plan/02_Arquitectura_v1.md",
-      "seccion": "§3, fila «Correo», y §11.1",
-      "dice": "Resend (3,000 correos al mes gratis) para los enlaces de acceso del operador y avisos.",
-      "encontre": "Ningún rastro de Resend en `app/` ni en `pyproject.toml`: el enlace por correo del dueño lo manda Firebase Auth y Carta no envía correos."
-    },
-    {
       "id": "DF-09",
       "archivo": "docs/plan/02_Arquitectura_v1.md",
       "seccion": "§10.2 («logs de Caddy») y §12 «Registros»; 05 §5 «Logs»",
@@ -3638,13 +3779,6 @@
       "encontre": "El trabajo `humo` de `.github/workflows/deploy.yml` prueba `/health`, `/ready`, que la PWA responde, la CSP y HSTS; no abre ninguna mesa."
     },
     {
-      "id": "DF-12",
-      "archivo": "docs/plan/05_Operacion.md",
-      "seccion": "§4, fila «Prueba de restauración»",
-      "dice": "`scripts/restaurar.sh <fecha>` y registro mensual en `docs/plan/perf/restauraciones.md`.",
-      "encontre": "No existen ni el guion ni el registro: son T-4.3, pendiente (lo dice `deploy/respaldo/README.md`)."
-    },
-    {
       "id": "DF-13",
       "archivo": "docs/plan/03_Datos_v1.md",
       "seccion": "§7, fila «respaldos»; también 05 §4",
@@ -3652,32 +3786,18 @@
       "encontre": "Los 30 días los poda `deploy/respaldo/respaldar.sh` (`RESPALDO_DIAS`); el ciclo de vida del bucket es la regla `respaldos-90-dias` (`deploy/railway/README.md`, «Valores reales»), una red de seguridad."
     },
     {
-      "id": "DF-14",
-      "archivo": "docs/plan/05_Operacion.md",
-      "seccion": "§5, fila «Comandas sin atender > 10 min (G1)»",
-      "dice": "Consulta programada en la API cada 5 min, con correo al operador y a Carta.",
-      "encontre": "`TrabajoPeriodico` corre cuatro pasos (huérfanas, solicitudes, aparatos sin recoger y códigos) y ninguno es G1 (`app/services/sesion.py`); Carta no envía correos. Es T-4.2."
-    },
-    {
       "id": "DF-16",
       "archivo": "docs/plan/05_Operacion.md",
       "seccion": "§8, fila «La API de Claude falla»",
       "dice": "Las importaciones quedan `pendiente` y se reintentan.",
-      "encontre": "Dentro de una corrida hay hasta 3 intentos con pausa; si siguen fallando la importación pasa a `fallido` con un mensaje para el dueño, la corrida no cuenta (`CAUSAS_QUE_NO_CUENTAN` en `app/services/procesador.py`) y el dueño la reintenta a mano."
+      "encontre": "Dentro de una corrida hay hasta 3 intentos con pausa; si siguen fallando la importación pasa a `fallido` con un mensaje para el dueño, la corrida no cuenta si la causa es de configuración o de disponibilidad (`CAUSAS_QUE_NO_CUENTAN` en `app/services/procesador.py`) y el dueño la reintenta a mano."
     },
     {
       "id": "DF-17",
       "archivo": "docs/plan/05_Operacion.md",
       "seccion": "§8, fila «Sospecha de fuga de datos o abuso»",
       "dice": "Revocar: rotar `SECRET_KEY` (invalida cookies) y desactivar al personal afectado.",
-      "encontre": "Rotar `SECRET_KEY` invalida el pase del comensal, la cookie de la persona y el pase de línea del panel, pero no la autorización de los aparatos: su secreto se guarda como SHA-256 sin llave y «sobrevive a un cambio de `SECRET_KEY`» (`app/core/seguridad.py`). Hay que darlos de baja en el panel. Además, con la llave nueva `entrar` no puede leer el pase viejo del comensal, así que quien vuelva a una mesa abierta entra como persona nueva y su lugar anterior sigue en la mesa."
-    },
-    {
-      "id": "DF-18",
-      "archivo": "docs/plan/05_Operacion.md",
-      "seccion": "§8, fila «Comandas sin atender (G1)»",
-      "dice": "«Verificar que la vista del personal sondea».",
-      "encontre": "Desde el ADR-018 la vista del personal se entera por la línea `/op/eventos`; sondea cada 5 s sólo en modo degradado (`frontend/src/personal/usePiso.ts`)."
+      "encontre": "Rotar `SECRET_KEY` invalida el pase del comensal, la cookie de la persona, el pase de línea del panel y las cifras de las llaves vivas, pero no la autorización de los aparatos: su secreto se guarda como SHA-256 sin llave y «sobrevive a un cambio de `SECRET_KEY`» (`app/core/seguridad.py`). Hay que darlos de baja en el panel. Además, quien vuelva a una mesa abierta ya no puede usar su pase viejo: necesita una llave y entra como persona nueva, y su lugar anterior sigue en la mesa."
     },
     {
       "id": "DF-20",
@@ -3705,7 +3825,7 @@
       "archivo": "docs/plan/02_Arquitectura_v1.md",
       "seccion": "§5.4 «Infraestructura»",
       "dice": "`/ready` comprueba la base («el almacenamiento se añade en T-1.4») y `/acerca`, `/privacidad` y `/terminos` se sirven como estáticos.",
-      "encontre": "`/ready` ya comprueba la base, R2, el procesador y la escucha (`app/api/salud.py`); las tres páginas no existen en `frontend/` (T-4.5)."
+      "encontre": "`/ready` ya comprueba la base, R2, el procesador y la escucha (`app/api/salud.py`); las tres páginas no existen en `frontend/` (esperan la revisión del abogado, registro P7)."
     },
     {
       "id": "DF-25",
@@ -3717,23 +3837,9 @@
     {
       "id": "DF-26",
       "archivo": "docs/plan/05_Operacion.md",
-      "seccion": "§8, fila «UptimeRobot: caído»",
-      "dice": "Reiniciar la VM en el panel del proveedor; si no vuelve en 5 min, `ssh` y `docker compose ps / logs`.",
-      "encontre": "En Railway no hay VM ni `ssh`: se reinicia el servicio (**⋮ → Restart**) o se hace **Rollback** (`deploy/railway/README.md`, «Comprobar desde el teléfono»). El runbook de 05 §8 sigue escrito para la VM."
-    },
-    {
-      "id": "DF-27",
-      "archivo": "docs/plan/05_Operacion.md",
-      "seccion": "§4, fila «Prueba de restauración»; también T-4.3 en 04",
-      "dice": "`scripts/restaurar.sh` levanta una base temporal, restaura y corre `pytest tests/integration -q` contra ella.",
-      "encontre": "Las pruebas migran, **vacían** y escriben en la base y se niegan si su nombre no lleva `test` (`tests/bd_pruebas.py`): correrlas sobre la copia restaurada comprueba el esquema, no los datos restaurados. Para comprobar el respaldo hacen falta conteos sobre la copia antes de cualquier prueba."
-    },
-    {
-      "id": "DF-28",
-      "archivo": "docs/plan/05_Operacion.md",
-      "seccion": "§5, fila «Logs»",
-      "dice": "Logs JSON por línea con `request_id`, `restaurante_id` y latencia.",
-      "encontre": "La línea de acceso lleva método, ruta, estado, latencia, código y HTTP, más el `request_id` (`CAMPOS_EXTRA` en `app/core/registro.py`); no lleva `restaurante_id`."
+      "seccion": "§5, fila «Disco, memoria, CPU de la VM», y §8, filas «HetrixTools o el monitor de Sentry: caído» y «Cloudflare caído»",
+      "dice": "Alertas de disco y CPU de la VM; reiniciar la VM en el panel del proveedor y, si no vuelve, `ssh` y `docker compose ps / logs`.",
+      "encontre": "En Railway no hay VM ni `ssh`: se reinicia el servicio (**⋮ → Restart**) o se hace **Rollback** (`deploy/railway/README.md`, «Comprobar desde el teléfono»). Los runbooks siguen escritos para la VM."
     },
     {
       "id": "DF-29",
@@ -3741,13 +3847,6 @@
       "seccion": "§4, fila «Fotos y PDFs»",
       "dice": "*Versioning* del bucket activado.",
       "encontre": "Ningún archivo del repositorio registra ese ajuste («Valores reales de Carta» en `deploy/railway/README.md` lista la regla de ciclo de vida, no un *versioning*), y no se comprobó que R2 lo ofrezca."
-    },
-    {
-      "id": "DF-30",
-      "archivo": "docs/plan/05_Operacion.md",
-      "seccion": "§6, casilla «Protección de `master`»",
-      "dice": "En la regla viva siguen cinco jobs exigidos hasta que Calvin añada los dos de T-4.9.",
-      "encontre": "Calvin los añadió el 16 de diciembre de 2026 y la maestra lo comprobó: siete jobs (04 §11, fila del 16 de diciembre)."
     },
     {
       "id": "DF-31",
@@ -3762,6 +3861,20 @@
       "seccion": "§9, fila «Búsqueda»",
       "dice": "En el servidor, `ILIKE` con `unaccent` para el personal.",
       "encontre": "La búsqueda de platillos del personal quita acentos en Python con `casefold` y `unicodedata` (`_sin_acentos` en `app/services/comanda.py`)."
+    },
+    {
+      "id": "DF-33",
+      "archivo": "docs/mvp/adr/ADR-016-service-worker-red-primero.md",
+      "seccion": "«Decisión», qué se guarda para cuando no hay red",
+      "dice": "El menú se sigue viendo sin señal con la copia del service worker.",
+      "encontre": "Desde T-4.24, quien sólo escaneó (y quien ya estaba en la mesa y vuelve a escanear sin red) no ve esa copia; lo corrige T-4.36 (04 §11, fila «encargo de T-4.36 y T-4.32 al día»)."
+    },
+    {
+      "id": "DF-34",
+      "archivo": "docs/plan/05_Operacion.md",
+      "seccion": "§4, objetivos",
+      "dice": "RTO ≤ 2 h (crear VM con `cloud-init` + restaurar).",
+      "encontre": "Producción está en Railway y no hay un procedimiento escrito para recuperarla desde un respaldo. `deploy/README.md` §7 restaura en un contenedor de la computadora de Calvin, y `scripts/restaurar.sh` sólo acepta una base cuyo nombre diga que es temporal. Lo corrige T-4.37 (04 §8)."
     }
   ],
   "intro_datos": "Cada supuesto del mapa, con la forma concreta de medirlo. La mayoría son mediciones de T-4.4 en staging; algunas son preguntas al panel de Railway o de Cloudflare que contesta Calvin.",
@@ -3787,14 +3900,14 @@
     {
       "id": "DC-04",
       "que": "Cuántos comensales detrás de una IP disparan la regla de 300 por 10 s de Cloudflare, incluida la reconexión tras un despliegue.",
-      "como": "Muchos clientes desde una IP contra staging, con un redespliegue en medio (`scripts/railway.py redesplegar api --esperar`).",
-      "donde": "T-4.4 (decisión de Calvin del 13 de noviembre)"
+      "como": "En local ya está contado (informe de T-4.4); falta la corrida 6 de staging, desde una IP y con un redespliegue en medio.",
+      "donde": "T-4.4, corridas de staging"
     },
     {
       "id": "DC-05",
       "que": "La reconexión con 2,000 líneas abiertas en un despliegue: tiempo, 5xx y CPU.",
       "como": "La corrida 3 de staging del informe de T-4.4 (en local ya está medida, con los workers reemplazados uno a uno).",
-      "donde": "T-4.4: medido en local; lo de staging, desde el 21 de diciembre"
+      "donde": "T-4.4: medido en local; lo de staging, pendiente"
     },
     {
       "id": "DC-06",
@@ -3812,37 +3925,37 @@
       "id": "DC-08",
       "que": "Que una línea sin latido muera a los 5 min en Railway.",
       "como": "Un servidor con el latido apagado (sólo en local o con el prototipo del informe de eventos).",
-      "donde": "T-4.4"
+      "donde": "T-4.4, corridas de staging"
     },
     {
       "id": "DC-09",
       "que": "El p95 del `HEAD` a R2 desde Railway y si `/ready` debe exigir dos fallos seguidos.",
-      "como": "Registrar la duración de cada sonda durante un día en staging.",
-      "donde": "T-4.2"
+      "como": "Uno o dos días de sondas en staging y `scripts/p95_sonda_almacen.py` sobre los logs (`deploy/railway/README.md` §L).",
+      "donde": "T-4.2, prueba final de staging"
     },
     {
       "id": "DC-10",
       "que": "El costo de releer el piso del personal (`comanda.leer_foto`) por aviso y por latido.",
       "como": "Medido en local (informe de T-4.4): con memoria cuesta lo de un 304; rearmarla tras cada escritura de un comensal es lo que manda. En staging, las corridas 1 y 2.",
-      "donde": "T-4.4: medido en local; lo de staging, desde el 21 de diciembre"
+      "donde": "T-4.4: medido en local; lo de staging, pendiente"
     },
     {
       "id": "DC-11",
       "que": "El p95 de las escrituras reales (confirmar con reintentos, cuenta y pago) y un `lock_timeout` para las del comensal.",
       "como": "Medido en local (informe de T-4.4): el plazo de 3 s y el 503 están en el código; falta el p95 de staging (corrida 2).",
-      "donde": "T-4.4: medido en local; lo de staging, desde el 21 de diciembre"
+      "donde": "T-4.4: medido en local; lo de staging, pendiente"
     },
     {
       "id": "DC-12",
       "que": "La memoria por worker con muchos menús en caché y en un pico de fotos; el `EXPLAIN ANALYZE` de las consultas críticas.",
       "como": "El `EXPLAIN ANALYZE` ya está (informe de T-4.4); falta la memoria con muchos menús en caché en **Metrics**.",
-      "donde": "T-4.4: medido en local; lo de staging, desde el 21 de diciembre"
+      "donde": "T-4.4: medido en local; lo de staging, pendiente"
     },
     {
       "id": "DC-13",
       "que": "El tiempo real de restaurar (RTO) y el tamaño del respaldo por restaurante.",
-      "como": "La primera restauración de T-4.3 cronometrada, con el tamaño del `.dump.age` y `pg_database_size`.",
-      "donde": "T-4.3"
+      "como": "La primera restauración real con `scripts/restaurar.sh`, cronometrada, con el tamaño del `.dump.age` y `pg_database_size`.",
+      "donde": "Calvin (registro P9)"
     },
     {
       "id": "DC-14",
@@ -3859,14 +3972,14 @@
     {
       "id": "DC-16",
       "que": "Cuántos comensales de una misma mesa entran por el WiFi del restaurante (el tope de 6 por red y mesa es un supuesto).",
-      "como": "El ensayo del piloto, y con la Spec 004 la vía de entrada que se registra.",
+      "como": "El ensayo del piloto; la vía de entrada y las entradas desde la red del local ya se registran (AC-42.23 a AC-42.25).",
       "donde": "T-4.7; registro A1"
     },
     {
       "id": "DC-17",
       "que": "Si un restaurante grande acapara un worker (líneas, lecturas del piso) y qué fracción del worker darle.",
       "como": "El tope de la cuarta parte de un worker ya está con su prueba (T-4.4); falta ver el reparto con el proxy de Railway.",
-      "donde": "T-4.4: medido en local; lo de staging, desde el 21 de diciembre"
+      "donde": "T-4.4: medido en local; lo de staging, pendiente"
     },
     {
       "id": "DC-18",
@@ -3890,13 +4003,13 @@
       "id": "DC-21",
       "que": "Qué pasa con la línea y las cookies en el iPhone con la pantalla bloqueada y con la app en la pantalla de inicio.",
       "como": "Verificación 7 del ADR-018 en el iPhone de Calvin: bloquear 5 min y volver; autorizar un aparato desde la app de la pantalla de inicio.",
-      "donde": "T-3.5 y T-3.29 (pasos manuales)"
+      "donde": "La prueba de «Tres teléfonos y un iPhone» (registro P1)"
     },
     {
       "id": "DC-22",
       "que": "Mesas por restaurante y comensales por mesa reales (el modelo usa 40 mesas de 3 en pico).",
       "como": "El reporte semanal del piloto (T-4.6) sobre la base de producción.",
-      "donde": "T-4.6 y T-4.7"
+      "donde": "T-4.7, con el reporte de T-4.6"
     },
     {
       "id": "DC-23",
@@ -3925,13 +4038,13 @@
     {
       "id": "DC-27",
       "que": "Si Railway vigila `/health` después del despliegue y qué hace con un servicio que responde mal, y quién vigilará `/ready`.",
-      "como": "La documentación de *healthchecks* de Railway; la alerta de UptimeRobot sobre `/ready` con T-4.2.",
-      "donde": "T-4.2"
+      "como": "La documentación de *healthchecks* de Railway; y decidir si algún vigía pregunta por `/ready` (hoy sólo `/health`).",
+      "donde": "Calvin y la maestra, al encender los vigías"
     },
     {
       "id": "DC-28",
       "que": "Cuánto crece la base por restaurante real y de qué tamaño es el volumen del plan de Railway; con eso, cuándo hace falta la purga o el archivo del historial.",
-      "como": "`SELECT pg_database_size(current_database())` y el tamaño de `evento_analitica` cada semana del piloto (Calvin, con `railway connect Postgres`), y el tope del volumen en el panel. Sin confirmar si `railway connect` necesita el proxy TCP público que 05 §6 pide no tener; si lo necesita, se abre sólo mientras se mide y se cierra después.",
+      "como": "`SELECT pg_database_size(current_database())` y el tamaño de las tablas de sesiones, comandas y analítica cada semana del piloto (Calvin, con `railway connect Postgres`), y el tope del volumen en el panel. Sin confirmar si `railway connect` necesita el proxy TCP público que 05 §6 pide no tener; si lo necesita, se abre sólo mientras se mide y se cierra después.",
       "donde": "T-4.7; ADR-020 y 03 §7"
     },
     {
@@ -3939,6 +4052,24 @@
       "que": "Si R2 ofrece *versioning* o bloqueo de objetos para `respaldos/`, y si conviene un token de R2 propio para `respaldo`.",
       "como": "La documentación de R2 y el panel de Cloudflare (Calvin).",
       "donde": "T-4.3"
+    },
+    {
+      "id": "DC-30",
+      "que": "Si los tiempos de la llave son los buenos: 3 min la del personal, 2 min la de un comensal, 5 intentos y 20 min de ventana cómoda.",
+      "como": "Registros del piloto: llaves que vencen sin usarse, intentos fallidos, vía de entrada de cada persona; y preguntar a los meseros.",
+      "donde": "T-4.7; Spec 004"
+    },
+    {
+      "id": "DC-31",
+      "que": "Cuántos correos de comandas sin atender manda un restaurante real al día, y si los topes (24 y 80) sirven.",
+      "como": "Resend → **Emails** durante el piloto, por restaurante y día.",
+      "donde": "T-4.7; registro B21"
+    },
+    {
+      "id": "DC-32",
+      "que": "Cuántos minutos tarda en llegar el aviso de que `/health` no contesta.",
+      "como": "La prueba de la caída en staging (`deploy/railway/README.md` §L, punto 4, paso 3).",
+      "donde": "Calvin, al crear las cuentas"
     }
   ],
   "fuentes_externas": [
@@ -3995,6 +4126,20 @@
       "t": "Cloudflare R2: precios y nivel gratis (10 GB-mes, operaciones de clase A y B, salida gratis)",
       "url": "https://developers.cloudflare.com/r2/pricing/",
       "consultada": "2026-12-18"
+    },
+    {
+      "id": "resend-cuotas",
+      "t": "Resend: cuotas del plan gratis (100 correos al día, 3,000 al mes)",
+      "url": "https://resend.com/docs/knowledge-base/account-quotas-and-limits",
+      "consultada": "2026-12-22",
+      "via": "`docs/plan/02_Arquitectura_v1.md` §3"
+    },
+    {
+      "id": "resend-precios",
+      "t": "Resend: precios (plan Pro, 20 USD al mes)",
+      "url": "https://resend.com/pricing",
+      "consultada": "2026-12-22",
+      "via": "`docs/plan/decisiones/registro.json` (B21)"
     }
   ],
   "verificaciones": [
@@ -4574,11 +4719,7 @@
     },
     {"ref": "observabilidad", "archivo": "app/core/peticion.py", "contiene": "LONGITUD_MAXIMA = 64"},
     {"ref": "observabilidad", "archivo": "app/core/peticion.py", "contiene": "RUTA_COMENSAL_TACHADA = \"/m/<codigo>\""},
-    {
-      "ref": "observabilidad",
-      "archivo": "app/core/registro.py",
-      "contiene": "CAMPOS_EXTRA = (\"metodo\", \"ruta\", \"estado\", \"latencia_ms\", \"codigo\", \"http\")"
-    },
+    {"ref": "observabilidad", "archivo": "app/core/registro.py", "contiene": "\"restaurante_id\","},
     {"ref": "observabilidad", "archivo": "app/api/salud.py", "contiene": "\"ESCUCHA_DETENIDA\""},
     {"ref": "observabilidad", "archivo": "app/api/salud.py", "contiene": "\"PROCESADOR_DETENIDO\""},
     {"ref": "observabilidad", "archivo": "uv.lock", "contiene": "name = \"sentry-sdk\"\nversion = \"3.1.0\""},
@@ -4630,9 +4771,6 @@
     {"ref": "reto", "archivo": "app/db/models.py", "contiene": "cancelada = \"cancelada\""},
     {"ref": "DF-01", "archivo": "docs/plan/02_Arquitectura_v1.md", "contiene": "Caddy desde `frontend/dist`"},
     {"ref": "DF-01", "archivo": "deploy/vps/Caddyfile", "contiene": "reverse_proxy"},
-    {"ref": "DF-02", "archivo": "app/main.py", "no_contiene": "sentry_sdk"},
-    {"ref": "DF-02", "archivo": "app/core/config.py", "contiene": "SENTRY_DSN: str | None = None"},
-    {"ref": "DF-02", "archivo": "deploy/railway/README.md", "contiene": "`SENTRY_DSN` **no se crea todavía**"},
     {"ref": "DF-03", "archivo": "docs/plan/02_Arquitectura_v1.md", "contiene": "Menú en Cloudflare (60 s)"},
     {"ref": "DF-04", "archivo": "docs/plan/02_Arquitectura_v1.md", "contiene": "Claude 120 s, R2 10 s, Firebase 5 s"},
     {"ref": "DF-05", "archivo": "deploy/respaldo/respaldar.sh", "no_contiene": "wal-g"},
@@ -4640,8 +4778,6 @@
     {"ref": "DF-06", "archivo": "app/services/assets.py", "no_contiene": "presigned"},
     {"ref": "DF-06", "archivo": "docs/plan/02_Arquitectura_v1.md", "contiene": "con URLs firmadas 15 min"},
     {"ref": "DF-07", "archivo": "docs/plan/02_Arquitectura_v1.md", "contiene": "hasta 32 MB y 600 páginas"},
-    {"ref": "DF-08", "archivo": "pyproject.toml", "no_contiene": "resend"},
-    {"ref": "DF-08", "archivo": "docs/plan/02_Arquitectura_v1.md", "contiene": "Resend (3,000 correos/mes gratis)"},
     {"ref": "DF-09", "archivo": "docs/plan/02_Arquitectura_v1.md", "contiene": "Cloudflare y Caddy guardan IPs 30 días"},
     {"ref": "DF-10", "archivo": "docs/plan/05_Operacion.md", "contiene": "300 peticiones/min por IP"},
     {
@@ -4650,17 +4786,10 @@
       "contiene": "prueba de humo: /health /ready /m/<codigo-semilla>"
     },
     {"ref": "DF-11", "archivo": ".github/workflows/deploy.yml", "contiene": "grep -q '<div id=\"app\"'"},
-    {"ref": "DF-12", "archivo": "scripts/restaurar.sh", "no_existe": true},
-    {"ref": "DF-12", "archivo": "docs/plan/perf/restauraciones.md", "no_existe": true},
     {
       "ref": "DF-13",
       "archivo": "docs/plan/03_Datos_v1.md",
       "contiene": "| respaldos | 30 días | ciclo de vida del bucket |"
-    },
-    {
-      "ref": "DF-14",
-      "archivo": "app/services/sesion.py",
-      "contiene": "Corre los cuatro pasos (huérfanas, solicitudes, aparatos sin recoger, códigos de"
     },
     {
       "ref": "DF-16",
@@ -4673,7 +4802,6 @@
       "contiene": "Las importaciones quedan `pendiente` y se reintentan"
     },
     {"ref": "DF-17", "archivo": "docs/plan/05_Operacion.md", "contiene": "rotar `SECRET_KEY` (invalida cookies)"},
-    {"ref": "DF-18", "archivo": "docs/plan/05_Operacion.md", "contiene": "verificar que la vista del personal sondea"},
     {"ref": "DF-20", "archivo": ".github/workflows/deploy-vps.yml", "no_existe": true},
     {
       "ref": "DF-21",
@@ -4711,11 +4839,7 @@
     {"ref": "postgres", "archivo": "scripts/predespliegue.py", "contiene": "settings"},
     {"ref": "cache", "archivo": "app/services/menu_publico.py", "contiene": "30 + 25 = 55 s"},
     {"ref": "cache", "archivo": "app/services/menu_publico.py", "contiene": "`edad + s-maxage <= 30`"},
-    {
-      "ref": "aislamiento",
-      "archivo": "app/core/registro.py",
-      "contiene": "CAMPOS_EXTRA = (\"metodo\", \"ruta\", \"estado\", \"latencia_ms\", \"codigo\", \"http\")"
-    },
+    {"ref": "aislamiento", "archivo": "app/core/registro.py", "contiene": "\"restaurante_id\","},
     {"ref": "api", "archivo": "docs/plan/decisiones/registro.json", "contiene": "Se queda en 2 workers."},
     {
       "ref": "limites",
@@ -4760,22 +4884,7 @@
       "archivo": "deploy/railway/README.md",
       "contiene": "uno por ambiente, limitados a sus dos buckets"
     },
-    {
-      "ref": "DF-27",
-      "archivo": "docs/plan/05_Operacion.md",
-      "contiene": "restaura y corre `pytest tests/integration -q` contra ella"
-    },
-    {
-      "ref": "DF-28",
-      "archivo": "docs/plan/05_Operacion.md",
-      "contiene": "JSON por línea con `request_id`, `restaurante_id`, latencia"
-    },
     {"ref": "DF-29", "archivo": "docs/plan/05_Operacion.md", "contiene": "*versioning* del bucket activado"},
-    {
-      "ref": "DF-30",
-      "archivo": "docs/plan/05_Operacion.md",
-      "contiene": "en la regla viva siguen cinco hasta que Calvin añada los dos de T-4.9"
-    },
     {"ref": "DF-31", "archivo": "deploy/respaldo/README.md", "contiene": "Imagen Alpine 3.23"},
     {"ref": "DF-31", "archivo": "deploy/respaldo/Dockerfile", "contiene": "FROM alpine:3.25"},
     {
@@ -4793,6 +4902,85 @@
       "filtro": {"etiqueta": "barrido-15"},
       "ruta": "params.restaurantes",
       "valor": 15
-    }
+    },
+    {"ref": "vista", "archivo": "docs/mvp/adr/ADR-021-la-llave-de-la-mesa.md", "contiene": "llave"},
+    {"ref": "recorridos", "archivo": "app/services/entrada.py", "contiene": "def _ventana_abierta("},
+    {"ref": "recorridos", "archivo": "app/db/models.py", "contiene": "server_default=\"segura\""},
+    {"ref": "recorridos", "archivo": "app/services/orden.py", "contiene": "TOPE_PIEZAS = 40"},
+    {
+      "ref": "recorridos",
+      "archivo": "frontend/src/comensal/armado/almacenArmado.ts",
+      "contiene": "CADUCIDAD_ARMADO_MS = 12 * 60 * 60 * 1000"
+    },
+    {"ref": "recorridos", "archivo": "scripts/restaurar.sh", "contiene": "--single-transaction"},
+    {
+      "ref": "autenticacion",
+      "archivo": "app/services/llaves.py",
+      "contiene": "VIGENCIA_PERSONAL = timedelta(minutes=3)"
+    },
+    {
+      "ref": "autenticacion",
+      "archivo": "app/services/llaves.py",
+      "contiene": "VIGENCIA_COMENSAL = timedelta(minutes=2)"
+    },
+    {"ref": "limites", "archivo": "app/services/llaves.py", "contiene": "INTENTOS_CIFRAS = 5"},
+    {"ref": "autenticacion", "archivo": "app/services/llaves.py", "contiene": "VENTANA_COMODA = timedelta(minutes=20)"},
+    {"ref": "autenticacion", "archivo": "app/services/dudas.py", "contiene": "ENTRO_ANTES_QUE_TU"},
+    {"ref": "idempotencia", "archivo": "app/api/publico/sesion.py", "contiene": "ClaveDeUnirse"},
+    {"ref": "limites", "archivo": "app/services/llamadas.py", "contiene": "ENFRIAMIENTO = timedelta(minutes=3)"},
+    {"ref": "limites", "archivo": "app/api/admin/limites.py", "contiene": "LIMITE_RESUMEN_POR_OPERADOR = 30"},
+    {"ref": "avisos", "archivo": "app/services/avisos.py", "contiene": "INTERVALO_LECTURA_MESA_S = 0.25"},
+    {"ref": "avisos", "archivo": "app/services/avisos.py", "contiene": "INTERVALO_LECTURA_RESTAURANTE_S = 0.5"},
+    {
+      "ref": "avisos",
+      "archivo": "app/services/avisos.py",
+      "contiene": "MAX_POR_RESTAURANTE = MAX_POR_WORKER // FRACCION_DEL_WORKER_POR_RESTAURANTE"
+    },
+    {"ref": "postgres", "archivo": "app/services/orden.py", "contiene": "PLAZO_CANDADO_COMENSAL_MS = 3000"},
+    {"ref": "api", "archivo": "app/core/errores.py", "contiene": "def manejar_pool_lleno("},
+    {"ref": "fotos", "archivo": "app/api/salud.py", "contiene": "degradado"},
+    {
+      "ref": "trabajos",
+      "archivo": "app/services/sesion.py",
+      "contiene": "Corre los siete pasos (huérfanas, solicitudes, aparatos sin recoger, códigos de"
+    },
+    {"ref": "trabajos", "archivo": "app/services/alertas.py", "contiene": "MAX_CORREOS_POR_RESTAURANTE = 24"},
+    {"ref": "trabajos", "archivo": "app/services/alertas.py", "contiene": "MAX_CORREOS_DEL_PROCESO = 80"},
+    {"ref": "analitica", "archivo": "app/services/analitica.py", "contiene": "MESES_DE_HISTORIA = 24"},
+    {"ref": "analitica", "archivo": "app/services/metricas.py", "contiene": "MAX_DIAS_RANGO = 92"},
+    {"ref": "observabilidad", "archivo": "app/core/observabilidad.py", "contiene": "MAX_EVENTOS_POR_MINUTO = 30"},
+    {
+      "ref": "observabilidad",
+      "archivo": "frontend/src/observabilidad/cargado.ts",
+      "contiene": "MAX_EVENTOS_POR_CARGA = 5"
+    },
+    {"ref": "observabilidad", "archivo": "app/api/metricas.py", "contiene": "/metrics/prueba-de-error"},
+    {"ref": "despliegue", "archivo": ".github/workflows/ci.yml", "contiene": "Guiones de Chromium (verificar-*)"},
+    {"ref": "despliegue", "archivo": ".github/rulesets/master-protegida.json", "no_contiene": "Guiones de Chromium"},
+    {"ref": "despliegue", "archivo": "app/services/ciclo.py", "contiene": "total_visto_centavos"},
+    {
+      "ref": "DF-33",
+      "archivo": "docs/mvp/adr/ADR-016-service-worker-red-primero.md",
+      "contiene": "siga viendo el menú si pierde la señal"
+    },
+    {
+      "ref": "DF-33",
+      "archivo": "docs/plan/04_Fases_y_Tareas.md",
+      "contiene": "sin red, quien sólo escaneó no ve la copia del menú"
+    },
+    {
+      "ref": "DF-34",
+      "archivo": "docs/plan/05_Operacion.md",
+      "contiene": "RTO ≤ 2 h (crear VM con `cloud-init` + restaurar)"
+    },
+    {"ref": "DF-34", "archivo": "scripts/restaurar.sh", "contiene": "(temporal|restaura|restauracion|test)"},
+    {
+      "ref": "configuracion",
+      "archivo": "scripts/escanear_secretos.py",
+      "contiene": "EXCEPCIONES_POR_VALOR: frozenset[str]"
+    },
+    {"ref": "avisos", "archivo": "app/services/avisos.py", "contiene": "LINEAS_POR_MESA_ACTIVA * int(mesas or 0)"},
+    {"ref": "importacion", "archivo": "app/services/importacion_menu.py", "contiene": "\"api_rechazo\","},
+    {"ref": "observabilidad", "archivo": "app/api/publico/menu.py", "contiene": "\"HEAD\""}
   ]
 }
