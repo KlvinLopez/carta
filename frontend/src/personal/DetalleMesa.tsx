@@ -4,20 +4,23 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { Avatar, Boton, Chip, HojaInferior, Rotulo, Tarjeta, useEnfriamientoTrasCambio } from '../compartido/componentes';
 import { ErrorApi } from '../compartido/http';
 import { Cargando } from '../compartido/pantalla/Cargando';
-import { ETIQUETA_ESTADO, estadoVisual, estatusDe, hayRecordatorio, minutosDesde, textoMinutos } from './estado';
+import { estatusDe, faseDe, hayRecordatorio, minutosDesde, rotulosDeFase, textoMinutos } from './estado';
 import { Confirmar } from './Confirmar';
 import { HojaLlave, mismaLlave, type LlaveEnPantalla } from './HojaLlave';
 import { HojaValidarPago, type HojaValidar } from './HojaValidarPago';
+import { deOtroGrupo, type PagoSinRegistrar, type PagosSinRegistrar } from './pagosSinRegistrar';
 import estilos from './Personal.module.css';
 import { useRutasPiso } from './rutasPiso';
 import type { ComandaOp, LlamadaOp, LlaveDada, MesaDetalleOp, MiembroOp, Permiso, ServicioPiso } from './servicio';
 import { TarjetaComensal, nombreDe } from './TarjetaComensal';
-import { clasificarFallo, dinero, textoDeLectura, VALIDAR_EN_OTRA_VERSION } from './textos';
+import { clasificarFallo, dinero, sinRespuesta, textoDeLectura, VALIDAR_EN_OTRA_VERSION } from './textos';
 import type { Piso } from './usePiso';
 
 interface Props {
   servicio: ServicioPiso;
   piso: Piso;
+  /** Los pagos que no consta que quedaron, guardados por encima de las rutas. */
+  pagos: PagosSinRegistrar;
   ahora: number;
   alNoAutorizado: (error?: unknown) => void;
 }
@@ -93,10 +96,39 @@ function avisoDePagoPerdido(miembroId: string, d: MesaDetalleOp): string | null 
   return `El pago de ${nombreDe(m)} no quedó registrado: su cuenta cambió. Revísala y vuelve a validarlo.`;
 }
 
+/** Lo que dice el servidor cuando la cuenta ya no es la que enseñaba la hoja. */
+const LA_CUENTA_CAMBIO = new Set(['TOTAL_CAMBIADO', 'CUENTA_ABIERTA', 'COMENSAL_FUERA_DE_LA_MESA', 'SESION_NO_VIGENTE']);
+
+function comoQuedoElPago(error: unknown, texto: string): Pick<PagoSinRegistrar, 'clase' | 'motivo'> {
+  if (sinRespuesta(error)) return { clase: 'sin_respuesta' };
+  if (!(error instanceof ErrorApi) || (error.estado === 409 && LA_CUENTA_CAMBIO.has(error.codigo))) return { clase: 'cambio' };
+  return { clase: 'rechazado', motivo: error.estado === 422 ? 'Cierra la app, vuelve a abrirla y valídalo otra vez.' : texto };
+}
+
+/**
+ * El aviso de un pago que no consta, leído contra la mesa de ahora. Con la mesa liberada no se afirma que no quedó (pudo
+ * liberarse con cargos) ni se manda a revisar una cuenta que ya no está. `null` si ya sale pagada o la mesa es de otros.
+ */
+function textoDePagoSinRegistrar(p: PagoSinRegistrar, d: MesaDetalleOp): string | null {
+  if (!d.mesa.sesion_id) return `Esta mesa ya se liberó. Confirma con tu equipo si el pago de ${p.nombre} quedó registrado.`;
+  const m = d.miembros.find((x) => x.id === p.miembroId);
+  if (deOtroGrupo(p, d.mesa) || m?.cuenta.estado === 'pagada') return null;
+  const sigue = m !== undefined && m.cuenta.estado !== 'retirado';
+  if (p.clase === 'sin_respuesta') return `No sabemos si quedó registrado el pago de ${sigue ? nombreDe(m) : 'esa persona'}: revisa su cuenta antes de repetirlo.`;
+  if (p.clase === 'rechazado' && sigue) return `El pago de ${nombreDe(m)} no quedó registrado. ${p.motivo}`;
+  return avisoDePagoPerdido(p.miembroId, d);
+}
+
+/** El nombre de quien se cobró, para guardarlo con el aviso. */
+const nombreEn = (d: MesaDetalleOp | null, miembroId: string): string => {
+  const m = d?.miembros.find((x) => x.id === miembroId);
+  return m ? nombreDe(m) : 'esa persona';
+};
+
 const ETIQUETA_COMANDA = { abierta: 'Nueva', atendida: 'En cocina', servida: 'Servida', cancelada: 'Cancelada' } as const;
 
 /** `/staff/:slug/mesa/:mesaId` (y `/admin/pedidos/mesa/:mesaId` para el dueño, T-3.7): el ciclo de la mesa, sus cuentas, la llave y las correcciones. */
-export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
+export function DetalleMesa({ servicio, piso, pagos, ahora, alNoAutorizado }: Props) {
   const { mesaId = '' } = useParams<{ mesaId: string }>();
   const rutas = useRutasPiso();
   const navegar = useNavigate();
@@ -106,6 +138,20 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
   const [falloLectura, setFalloLectura] = useState(false);
   const [fallo, setFallo] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
+  /**
+   * Aparte de `fallo`, que la siguiente acción borra: cada pago que no consta sigue a la vista hasta que alguien toca algo de
+   * esa cuenta, aunque entre tanto confirme o cierre la hoja de otra persona o salga de la mesa (viven en `pagos`).
+   */
+  const { quitar: quitarPagos } = pagos;
+  const tocarCuenta = (miembroId: string) => quitarPagos((p) => p.miembroId === miembroId);
+  /** La mesa que se está viendo; `null` si la pantalla ya no está. El panel cambia de mesa sin volver a montarla. */
+  const mesaAbierta = useRef<string | null>(mesaId);
+  useEffect(() => {
+    mesaAbierta.current = mesaId;
+    return () => {
+      mesaAbierta.current = null;
+    };
+  }, [mesaId]);
   const [hoja, setHoja] = useState<Hoja | null>(null);
   /** La hoja que se ve ahora, para saber al llegar una respuesta si la que la pidió sigue abierta. */
   const hojaRef = useRef<Hoja | null>(null);
@@ -156,7 +202,7 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
       ultimaLectura.current = lectura;
       return lectura;
     },
-    [leerMesa],
+    [leerMesa, mesaId],
   );
 
   // Una lectura al abrir y otra con cada lectura que aplicó el piso (por aviso del canal o por su respaldo).
@@ -191,24 +237,27 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
     // Sólo cierra la hoja que lanzó la acción: si mientras tanto se cerró a mano o se abrió otra, no se toca.
     const cerrarHoja = () => setHoja((h) => (enHoja === undefined || h === enHoja ? null : h));
     /** La persona la cerró a mano (o abrió otra) con el pago en camino: el resultado se dice en la mesa. */
-    const cerradaAMano = () => enHoja !== undefined && hojaRef.current !== enHoja;
+    const cerradaAMano = () => enHoja !== undefined && (mesaAbierta.current !== mesaId || hojaRef.current !== enHoja);
     if (enHoja) {
       setHoja(enHoja);
       hojaRef.current = enHoja;
     } else cerrarHoja();
     setFallo(null);
     setAviso(null);
+    tocarCuenta(clave); // la clave de una acción sobre una cuenta es su comensal
     const salio = escrituras.current;
     let resultado: MesaDetalleOp | ComandaOp | LlamadaOp | LlaveDada | null = null;
     /** El permiso que exigía la acción, si el servidor la rechazó con un 404 (T-3.13 lo responde a quien ya no puede). */
     let rechazada: Permiso | null = null;
     let despues: (() => void) | null = null;
+    /** El fallo ya quedó en `sinRegistrar`. */
+    let anotado = false;
     try {
       resultado = await hacer();
       if (enHoja) {
         if (cerradaAMano()) {
           const suya = detalleVigente?.miembros.find((x) => x.id === enHoja.miembroId);
-          setAviso(suya ? `Pago validado: ${nombreDe(suya)}.` : 'Pago validado.');
+          if (mesaAbierta.current === mesaId) setAviso(suya ? `Pago validado: ${nombreDe(suya)}.` : 'Pago validado.');
         }
         cerrarHoja();
       }
@@ -224,11 +273,17 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
           return;
         }
         setAviso(null); // «El pago ya se envió…», si la cerró a mano: ya hay respuesta
+        // Sin su hoja, que no quedó registrado no puede irse con la siguiente acción. Ya validado por otra persona no es eso.
+        if (cerradaAMano() && !(error instanceof ErrorApi && error.codigo === 'PAGO_YA_VALIDADO')) {
+          const { miembroId, sesionId } = enHoja;
+          pagos.anotar({ mesaId, miembroId, sesionId, nombre: nombreEn(detalleVigente, miembroId), ...comoQuedoElPago(error, f.texto) });
+          anotado = true;
+        }
         cerrarHoja();
       }
       // Un 404 puede ser «la mesa cambió» o «ya no tienes ese permiso»: tras recargar el piso, si el permiso se fue, se dice.
       if (error instanceof ErrorApi && error.estado === 404 && permiso) rechazada = permiso;
-      if (despues) {
+      if (despues || anotado) {
         // Resuelto por la pantalla: sin mensaje de error.
       } else if (f.tipo === 'error') setFallo(f.texto);
       else setAviso(f.texto);
@@ -236,6 +291,8 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
       enVuelo.current.delete(clave);
       setHaciendo(new Set(enVuelo.current));
     }
+    // Ya se ve otra mesa (o ninguna): nada de ésta se pinta aquí; el piso sí queda al día.
+    if (mesaAbierta.current !== mesaId) return void (await piso.recargar());
     // La llave no es de la mesa: no hay nada que pintar de ella en la vista. Lo que cambió es el piso («Entraron N de M»):
     // se invalidan las lecturas en vuelo y se vuelve a leer, como con cualquier otra acción.
     if (resultado && 'cifras' in resultado) {
@@ -297,10 +354,18 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
     if (hoja !== null && detalleVigente !== null && !hojaSigue && !hojaEspera) {
       setHoja(null);
       const rechazado = hoja.tipo === 'validar' && hoja.rechazo ? avisoDePagoPerdido(hoja.miembroId, detalleVigente) : null;
-      if (rechazado) setFallo(rechazado);
-      else setAviso('Esta mesa cambió mientras la veías. Ya la actualizamos.');
+      if (rechazado && hoja.tipo === 'validar' && hoja.mesaId === detalleVigente.mesa.id) {
+        pagos.anotar({ mesaId: hoja.mesaId, miembroId: hoja.miembroId, sesionId: hoja.sesionId, nombre: nombreEn(detalleVigente, hoja.miembroId), clase: 'cambio' });
+      } else setAviso('Esta mesa cambió mientras la veías. Ya la actualizamos.');
     }
   }, [hoja, detalleVigente, hojaSigue, hojaEspera]);
+
+  // Visto pagado, o con otra gente ya en la mesa, el aviso se borra: dejar de pintarlo lo haría volver con la mesa libre.
+  useEffect(() => {
+    if (detalleVigente === null) return;
+    const { mesa: vista, miembros } = detalleVigente;
+    quitarPagos((p) => p.mesaId === vista.id && (deOtroGrupo(p, vista) || miembros.some((m) => m.id === p.miembroId && m.cuenta.estado === 'pagada')));
+  }, [detalleVigente, pagos.lista, quitarPagos]);
 
   // La llave se dio sobre la sesión que se vio. Con la mesa libre no había ninguna: en cuanto alguien entra con esa llave la
   // mesa abre su sesión y la llave la adopta (si no, «Dar otra llave» seguiría mandando `null` y daría 409). Si la llave del
@@ -344,7 +409,9 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
   const { detalle } = vista;
   const { mesa } = detalle;
   const sesion = mesa.sesion_id;
-  const estado = estadoVisual(mesa, detalle.comandas);
+  const fase = faseDe(mesa, detalle.comandas, ahora);
+  const estado = fase.estado;
+  const rotulos = rotulosDeFase(fase);
   const pendientes = detalle.llamadas.filter((l) => !l.atendida_en);
   const enMesa = detalle.miembros.filter((m) => m.cuenta.estado !== 'retirado');
   const estatus = piso.mesas ? estatusDe(mesa, piso.mesas.ajustes, ahora) : null;
@@ -385,15 +452,21 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
   // Con el rechazo ya a la vista lo que sigue en camino es la relectura, no un pago.
   const pagoEnviado = hojaEspera && hoja?.tipo === 'validar' && !hoja.rechazo;
   const validarPago = (h: HojaValidar) => {
-    const enviada: HojaValidar = { tipo: 'validar', miembroId: h.miembroId, visto: h.visto }; // otro intento: sin el rechazo del anterior
-    void ejecutar(h.miembroId, sesionActual((s) => servicio.validarPago(h.miembroId, s, h.visto)), 'validar_pago', undefined, enviada);
+    const enviada: HojaValidar = { ...h, rechazo: undefined }; // otro intento: sin el rechazo del anterior
+    void ejecutar(h.miembroId, () => servicio.validarPago(h.miembroId, h.sesionId, h.visto), 'validar_pago', undefined, enviada);
   };
 
   const acciones = {
     cerrar: (m: MiembroOp) => void ejecutar(m.id, sesionActual((s) => servicio.cerrarCuenta(m.id, s)), 'cerrar_cuenta_comensal'),
     reabrir: (m: MiembroOp) => void ejecutar(m.id, sesionActual((s) => servicio.reabrirCuenta(m.id, s)), 'reabrir'),
-    validar: (m: MiembroOp) => setHoja({ tipo: 'validar', miembroId: m.id, visto: m.cuenta.total_a_cobrar_centavos }),
-    correcciones: (m: MiembroOp) => setHoja({ tipo: 'correcciones', miembroId: m.id }),
+    validar: (m: MiembroOp) => {
+      tocarCuenta(m.id);
+      if (sesion) setHoja({ tipo: 'validar', miembroId: m.id, mesaId: mesa.id, sesionId: sesion, visto: m.cuenta.total_a_cobrar_centavos });
+    },
+    correcciones: (m: MiembroOp) => {
+      tocarCuenta(m.id);
+      setHoja({ tipo: 'correcciones', miembroId: m.id });
+    },
   };
 
   return (
@@ -401,9 +474,12 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
       {volver}
       <div className={estilos.cabeceraFila}>
         <h2>Mesa {mesa.numero}</h2>
-        <Chip tono={estado === 'lista' ? 'vino' : estado === 'en_cocina' ? 'dorado' : estado === 'cuenta_cerrada' || estado === 'pagada' ? 'exito' : 'neutro'}>
-          {ETIQUETA_ESTADO[estado]}
-        </Chip>
+        <div className={estilos.faseCabecera}>
+          <Chip tono={estado === 'lista' ? 'vino' : estado === 'en_cocina' ? 'dorado' : estado === 'cuenta_cerrada' || estado === 'pagada' ? 'exito' : 'neutro'}>
+            {rotulos.chip}
+          </Chip>
+          {rotulos.aparte && <span className={estilos.mesaDatos}>{rotulos.aparte}</span>}
+        </div>
       </div>
       {estatus && (
         <span className={estilos.estatus} data-estatus={estatus.color}>
@@ -415,6 +491,23 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
           {fallo}
         </p>
       )}
+      {pagos.lista.map((p) => {
+        const texto = p.mesaId === mesa.id ? textoDePagoSinRegistrar(p, detalle) : null;
+        return (
+          texto && (
+            <div key={p.miembroId} className={estilos.sinRegistrar}>
+              <p className={estilos.error} role="alert">
+                {texto}
+              </p>
+              {!sesion && (
+                <Boton compacto variante="fantasma" onClick={() => tocarCuenta(p.miembroId)} aria-label={`Entendido: el pago de ${p.nombre}`}>
+                  Entendido
+                </Boton>
+              )}
+            </div>
+          )
+        );
+      })}
       {falloLectura && (
         <p className={estilos.estado} role="status">
           No pudimos actualizar esta mesa. Seguimos intentando.
@@ -519,9 +612,8 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
       {mesa.entrada_cerrada && <p className={estilos.estado}>La entrada está cerrada: sólo entra quien reciba la llave del personal.</p>}
       {detalle.miembros.length > 0 && (
         <section className={estilos.seccion} aria-label="Comensales">
-          <h3>
-            {mesa.estado === 'cuenta_cerrada' || mesa.estado === 'pagada' ? 'Comensales' : `Comensales · ${mesa.listos} de ${mesa.comensales} listos`}
-          </h3>
+          {/* El conteo de listos sólo dice algo mientras la mesa ordena (AC-30.12). */}
+          <h3>{estado === 'armando' ? `Comensales · ${mesa.listos} de ${mesa.comensales} listos` : `Comensales · ${mesa.comensales}`}</h3>
           {detalle.miembros
             .filter((m) => m.cuenta.estado !== 'retirado')
             .map((m) => (
@@ -622,7 +714,7 @@ function Hojas({ hoja, alCerrar, detalle, puede, quedanPidiendo, hayFlotante, se
           etiqueta="Cerrar todas"
           onConfirmar={() => alHacer('cerrar_todas', (s) => servicio.cerrarCuentasMesa(mesa.id, s), 'cerrar_cuentas_mesa')}
         >
-          {hayFlotante && <p className={estilos.nota}>Hay una cuenta flotante: primero hay que liberarla con cargos o pasarla.</p>}
+          {hayFlotante && <p className={estilos.nota}>Hay una cuenta en la mesa: primero hay que liberarla con cargos o pasarla.</p>}
         </Confirmar>
       );
     case 'limpia':
@@ -643,6 +735,7 @@ function Hojas({ hoja, alCerrar, detalle, puede, quedanPidiendo, hayFlotante, se
           detalle={detalle}
           alCerrar={alCerrar}
           abrir={abrir}
+          puedeConCargos={puede('liberar_con_cargos')}
           alLiberar={(conCargos, motivo) => alHacerEn(hoja.sesionId, 'liberar', (s) => servicio.liberar(mesa.id, s, conCargos, motivo), conCargos ? 'liberar_con_cargos' : undefined)}
         />
       );
@@ -682,7 +775,7 @@ function Hojas({ hoja, alCerrar, detalle, puede, quedanPidiendo, hayFlotante, se
               </Boton>
             )}
             {hoja.por !== 'pagada' && puedeLiberar && liberar}
-            {hoja.por !== 'pagada' && !puedeLiberar && <p className={estilos.nota}>Hay consumo por pagar: pide a un capitán que la libere con cargos.</p>}
+            {hoja.por !== 'pagada' && !puedeLiberar && <p className={estilos.nota}>Hay consumo por pagar: sólo el dueño puede liberarla con cargos.</p>}
             {hoja.por === 'rojo' && (
               <Boton ancho variante="fantasma" onClick={() => alDarEntrada(hoja.sesionId)}>
                 Dar entrada a esta sesión
@@ -726,12 +819,16 @@ function Hojas({ hoja, alCerrar, detalle, puede, quedanPidiendo, hayFlotante, se
         <Confirmar
           abierta
           onCerrar={alCerrar}
-          titulo={`${nombreDe(m)} perdió su lugar`}
-          descripcion="Sale de la mesa y su cuenta queda flotante: sigue debiendo lo que pidió."
-          etiqueta="Perdió su lugar"
+          titulo="Dejar su cuenta en la mesa"
+          descripcion={`${nombreDe(m)} sale de la mesa y su cuenta se queda en la mesa: sigue debiendo lo que pidió.`}
+          etiqueta="Dejar su cuenta en la mesa"
           onConfirmar={() => alHacer(m.id, (s) => servicio.perdioSuLugar(m.id, s), 'quitar_comensal')}
         >
-          {sola && <p className={estilos.nota}>Nadie más sigue pidiendo: su cuenta quedará flotante y sólo se libera con «Liberar con cargos».</p>}
+          {sola && (
+            <p className={estilos.nota}>
+              Nadie más sigue pidiendo: la cuenta quedará en la mesa y {puede('liberar_con_cargos') ? 'sólo se libera con «Liberar con cargos»' : 'sólo el dueño puede liberarla con cargos'}.
+            </p>
+          )}
         </Confirmar>
       );
     }
@@ -788,7 +885,7 @@ function Hojas({ hoja, alCerrar, detalle, puede, quedanPidiendo, hayFlotante, se
             )}
             {puede('quitar_comensal') && cargos && m.cuenta.estado === 'pidiendo' && (
               <Boton ancho variante="secundario" onClick={() => abrir({ tipo: 'perdio', miembroId: m.id })}>
-                Perdió su lugar
+                Dejar su cuenta en la mesa
               </Boton>
             )}
             <Boton ancho variante="fantasma" onClick={alCerrar}>
@@ -806,17 +903,30 @@ interface PropsHojaLiberar {
   detalle: MesaDetalleOp;
   alCerrar: () => void;
   abrir: (h: Hoja) => void;
+  puedeConCargos: boolean;
   alLiberar: (conCargos: boolean, motivo?: 'no_habia_nadie') => void;
 }
 
 /** Liberar la mesa. Sin consumo por pagar se puede decir «No había nadie» (AC-42.20): la mesa queda marcada hasta que el dueño la regrese. */
-function HojaLiberar({ hoja, detalle, alCerrar, abrir, alLiberar }: PropsHojaLiberar) {
+function HojaLiberar({ hoja, detalle, alCerrar, abrir, puedeConCargos, alLiberar }: PropsHojaLiberar) {
   const [nadie, setNadie] = useState(false);
   const conCargos = hoja.conCargos;
   // Si el consumo por pagar cambió con la hoja abierta, el toque que venía en camino no libera: se enseña lo nuevo.
   const ahoraConCargos = conCargosDe(detalle);
   const cambio = ahoraConCargos !== conCargos;
   const verConCargos = cambio ? ahoraConCargos : conCargos;
+  // Apareció consumo con la hoja abierta (o se quitó el permiso): a quien no puede no se le ofrece liberar.
+  if (verConCargos && !puedeConCargos) {
+    return (
+      <HojaInferior abierta onCerrar={alCerrar} titulo="Liberar la mesa" descripcion="Hay consumo por pagar: sólo el dueño puede liberarla con cargos.">
+        <div className={estilos.hoja}>
+          <Boton ancho variante="fantasma" onClick={alCerrar}>
+            Entendido
+          </Boton>
+        </div>
+      </HojaInferior>
+    );
+  }
   return (
     <Confirmar
       abierta

@@ -1,27 +1,11 @@
 import { validador } from '../admin/gestion/utilesContrato';
 import { ErrorApi } from '../compartido/http';
 import type { MesasOp } from '../personal/servicio';
+import permisosSembrados from './permisos.json';
 import type { OpSimulado } from './servicioOpSimulado';
 
-/** Los permisos del dueño: todos (AC-36.6), en el orden de la Spec 001 §5 (el del servidor; `resolver_solicitud` sigue ahí, sin uso desde T-4.26). */
-export const PERMISOS_DUENO: MesasOp['yo']['permisos'] = [
-  'cerrar_cuenta_comensal',
-  'cerrar_cuentas_mesa',
-  'validar_pago',
-  'mesa_limpia',
-  'reabrir',
-  'cancelar_item',
-  'pasar_cuenta',
-  'quitar_comensal',
-  'resolver_solicitud',
-  'cambiar_entrada',
-  'liberar_con_cargos',
-  'regenerar_codigo',
-  'marcar_agotado',
-  'ver_resumen_turno',
-  'editar_orden',
-  'cambiar_permisos_meseros',
-];
+/** Los permisos del dueño: todos (AC-36.6), en el orden del servidor (`permisos.json`, atado por prueba). */
+export const PERMISOS_DUENO = permisosSembrados.dueno as MesasOp['yo']['permisos'];
 
 export interface PeticionPedidos {
   metodo: string;

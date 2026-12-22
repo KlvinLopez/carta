@@ -112,10 +112,14 @@
       "archivo": "app/db/models.py",
       "contiene": "(estado <> 'cuenta_cerrada' OR cuenta_cerrada_en IS NOT NULL)"
     },
-    {"tarjeta": "C3", "archivo": "frontend/src/personal/estado.ts", "contiene": "cuenta_cerrada: 'Cuenta cerrada',"},
-    {"tarjeta": "C3", "archivo": "frontend/src/personal/estado.ts", "contiene": "armando: 'Armando',"},
-    {"tarjeta": "C3", "archivo": "frontend/src/personal/estado.ts", "contiene": "abierta: 'Abierta',"},
-    {"tarjeta": "C9", "archivo": "frontend/src/personal/Mesas.tsx", "contiene": "{recordar ? ' · ¿todo bien?' : ''}"},
+    {
+      "tarjeta": "B6",
+      "archivo": "frontend/src/personal/DetalleMesa.tsx",
+      "contiene": "titulo=\"Dejar su cuenta en la mesa\""
+    },
+    {"tarjeta": "C3", "archivo": "frontend/src/personal/estado.ts", "contiene": "cuenta_cerrada: 'Pagando',"},
+    {"tarjeta": "C3", "archivo": "frontend/src/personal/estado.ts", "contiene": "armando: 'Ordenando',"},
+    {"tarjeta": "C3", "archivo": "frontend/src/personal/estado.ts", "contiene": "abierta: 'Ocupada',"},
     {"tarjeta": "C10", "archivo": "app/db/models.py", "contiene": "\"liberar_con_cargos\": (False, False)"},
     {"tarjeta": "A4", "archivo": "app/services/entrada.py", "contiene": "return estatus_rojo_min + rojo_aprobacion_min"},
     {"tarjeta": "A11", "archivo": "CLAUDE.md", "contiene": "invitaciones por QR"},
@@ -1040,7 +1044,7 @@
       "titulo": "El panel en su propio subdominio, antes de v0.3.0",
       "tu_respuesta": "El panel en su propio subdominio antes de v0.3.0.",
       "decision": "El panel (/admin) se mueve a su propio subdominio antes de v0.3.0. Así ninguna otra página de Carta puede abrirlo ni controlarlo, y una falla XSS ya no llega a su cámara. Los pendientes 1 y 2 también entran antes de v0.3.0. La revisión de XSS con Trusted Types va en C6.",
-      "quien": "La maestra escribe el ADR y la spec (/especificar); después, una hija del carril del panel.",
+      "quien": "Una hija escribe el borrador del ADR-023 y de la Spec 005 desde el 22 de diciembre; tú los apruebas y después otra hija los construye.",
       "tu_parte": "Cloudflare (DNS y reglas del subdominio) y Firebase (dominio autorizado). Los pasos te los doy en el chat.",
       "cuando": "Antes de v0.3.0 (la retrasa)",
       "problema": [
@@ -1055,7 +1059,7 @@
       "titulo": "Cinco endurecimientos más",
       "tu_respuesta": "Revisión de XSS y Trusted Types; un candado en la base que impida borrar mesas y sesiones; auditar las dependencias de Python en la CI; revisar todas las cabeceras de seguridad de producción tras cada despliegue; borrar las fotos que ya nadie usa.",
       "decision": "Lo de T-4.10 se queda, y se suman cinco: (1) revisión de XSS y Trusted Types; (2) un candado en la base que impida borrar mesas y sesiones (la regla dura 9 también en la base); (3) auditar las dependencias de Python en la CI; (4) revisar todas las cabeceras de seguridad de producción tras cada despliegue; (5) borrar las fotos que ya nadie usa.",
-      "quien": "Hijas de la Fase 4: (1) y (4) junto con A3; (2) con el skill /migracion; (3) en la CI; (5) es tarea propia.",
+      "quien": "T-4.38 (04 §8) hace el (2), en marcha desde el 22 de diciembre. El (3) ya corre en la CI. El (1) y el (4) van junto con A3, y el (5) es tarea propia, después de T-4.38.",
       "cuando": "(1) antes de v0.3.0; las demás antes del primer restaurante",
       "problema": [
         "(5) pide definir antes qué es «ya nadie usa». Las fotos reemplazadas, seguro. Las de un platillo dado de baja, no: el platillo se puede reactivar (regla dura 9)."
@@ -1104,44 +1108,44 @@
       "fecha": "2026-12-22"
     },
     {
-      "id": "B1", "seccion": "por_hacer",
+      "id": "B1", "seccion": "hecho",
       "titulo": "Un contador mientras piden y un reloj por fase, sólo para el personal",
       "tu_respuesta": "Sí: contador al ordenar y relojes de cocina, sobremesa, pagando y por limpiar, sólo para el personal.",
-      "decision": "La tarjeta de la mesa en la app del personal dice la fase y su reloj: «Ordenando · 3 de 4 listos», «En cocina · 12 min» (desde que salió la ronda), «Sobremesa · 25 min» (desde que se sirvió la última comanda; vuelve a 0 si piden algo), «Pagando · 6 min» (desde que todos cerraron su cuenta) y «Por limpiar · 3 min» (desde que se validó el último pago). El color sigue contando los minutos sin acciones (AC-30.6). Se quitan «2 de 4 listos para pagar» y «3 de 4 pagaron». Los relojes no se ven en el teléfono del comensal. No pide datos nuevos: salen de horas que la base ya guarda.",
-      "quien": "La hija de T-4.32 (04 §8), con C3, C9 y B6, cuando entren T-4.30 y T-4.31. Criterios AC-30.11 y AC-30.12.",
-      "cuando": "Antes de v0.3.0",
-      "relacion": ["C3", "C9", "B9"],
-      "fuente": "docs/specs/001-ciclo-de-la-mesa/spec.md (AC-29.2, AC-29.4 y AC-30.6); app/db/models.py (comanda y sesion_grupal); frontend/src/comensal/orden/HojaOrden.tsx; frontend/src/personal/Mesas.tsx"
+      "decision": "La tarjeta de la mesa en la app del personal dice la fase y su reloj: «Ordenando · 3 de 4 listos», «En cocina · 12 min» (desde que salió la ronda), «Sobremesa · 25 min» (desde que se sirvió la última comanda; vuelve a 0 si piden algo), «Pagando · 6 min» (desde que todos cerraron su cuenta) y «Por limpiar · 3 min» (desde que se validó el último pago). El color sigue contando los minutos sin acciones (AC-30.6). Se quitan «2 de 4 listos para pagar» y «3 de 4 pagaron». Los relojes no se ven en el teléfono del comensal. Salen de horas que la base ya guardaba; el servidor ahora las publica al personal.",
+      "quien": "La construyó T-4.32, con C3, C9 y B6. Criterios AC-30.11 y AC-30.12.",
+      "fuente": "docs/specs/001-ciclo-de-la-mesa/spec.md (AC-30.11 y AC-30.12); docs/plan/04_Fases_y_Tareas.md §11 (T-4.32); app/services/comanda.py; frontend/src/personal/estado.ts",
+      "pr": "https://github.com/KlvinLopez/carta/pull/172",
+      "fecha": "2026-12-22"
     },
     {
-      "id": "B6", "seccion": "por_hacer",
+      "id": "B6", "seccion": "hecho",
       "titulo": "«Dejar su cuenta en la mesa», el nombre nuevo de «Perdió su lugar»",
       "tu_respuesta": "Me gusta «Dejar su cuenta en la mesa», y que quede en el aire: que los demás no puedan cerrar su cuenta hasta que alguno la absorba (mejor absorberla que repartirla). El bloqueo tipo Uber necesita reconocer a la persona: quien no se registre paga en efectivo o transferencia validada por el mesero; quien se registre por correo o teléfono, en el futuro, con tarjeta, y a ése sí se le puede bloquear.",
       "decision": "La corrección y su marca se llaman «Dejar su cuenta en la mesa» en la app del personal y en el panel. Sólo cambia el texto. Qué pasa con las demás cuentas mientras ésa queda en el aire se decide en B15. Los pagos con tarjeta para registrados y el bloqueo tipo Uber quedan en la visión (B14).",
-      "quien": "La hija de T-4.32 (04 §8), con B1, C3 y C9.",
-      "cuando": "Antes de v0.3.0",
-      "relacion": ["B15", "B14", "C2"],
-      "fuente": "app/services/correcciones.py; app/services/ciclo.py (liberar sin pago); frontend/src/personal/DetalleMesa.tsx; docs/specs/001-ciclo-de-la-mesa/spec.md (AC-34.5)"
+      "quien": "La construyó T-4.32, con B1, C3 y C9.",
+      "fuente": "docs/specs/001-ciclo-de-la-mesa/spec.md (AC-34.5); docs/plan/04_Fases_y_Tareas.md §11 (T-4.32); app/services/correcciones.py; frontend/src/personal/DetalleMesa.tsx",
+      "pr": "https://github.com/KlvinLopez/carta/pull/172",
+      "fecha": "2026-12-22"
     },
     {
-      "id": "C3", "seccion": "por_hacer",
+      "id": "C3", "seccion": "hecho",
       "titulo": "Los rótulos nuevos de las mesas en la app del personal",
       "tu_respuesta": "Sí, estos rótulos.",
       "decision": "Libre, Ocupada (antes «Abierta»), Ordenando (antes «Armando»), Comanda lista, En cocina, Atendida, Pagando (antes «Cuenta cerrada») y Por limpiar (antes «Pagada»). Al marcarla limpia vuelve a «Libre». Cambian los textos de la app del personal y de los pedidos en vivo del panel, que usan las mismas pantallas. El ciclo de la mesa (C1) no cambia.",
-      "quien": "La hija de T-4.32 (04 §8), con B1, B6 y C9. Criterio AC-30.10.",
-      "cuando": "Antes de v0.3.0",
-      "relacion": ["B1", "C9", "C10"],
-      "fuente": "frontend/src/personal/estado.ts, Mesas.tsx, DetalleMesa.tsx y TarjetaComensal.tsx; docs/specs/001-ciclo-de-la-mesa/spec.md (el prototipo dice «Pagando»)"
+      "quien": "La construyó T-4.32, con B1, B6 y C9. Criterio AC-30.10.",
+      "fuente": "docs/specs/001-ciclo-de-la-mesa/spec.md (AC-30.10); docs/plan/04_Fases_y_Tareas.md §11 (T-4.32); frontend/src/personal/estado.ts",
+      "pr": "https://github.com/KlvinLopez/carta/pull/172",
+      "fecha": "2026-12-22"
     },
     {
-      "id": "C9", "seccion": "por_hacer",
+      "id": "C9", "seccion": "hecho",
       "titulo": "Quitar «¿todo bien?» de la tarjeta de la mesa",
       "tu_respuesta": "Quitar sólo el texto «¿todo bien?» de la tarjeta; el recordatorio sigue en el detalle.",
       "decision": "La tarjeta de la mesa deja de decir «· ¿todo bien?». El recordatorio de los 30 min sigue en el detalle de la mesa («¿Todo bien con la mesa?») con su botón, que cuenta como una acción (AC-30.7).",
-      "quien": "La hija de T-4.32 (04 §8), con B1, B6 y C3. Enmienda de AC-30.7.",
-      "cuando": "Antes de v0.3.0",
-      "relacion": ["A4", "C3"],
-      "fuente": "frontend/src/personal/Mesas.tsx («· ¿todo bien?»); frontend/src/personal/DetalleMesa.tsx («¿Todo bien con la mesa?»); docs/specs/001-ciclo-de-la-mesa/spec.md (AC-30.7)"
+      "quien": "La construyó T-4.32, con B1, B6 y C3. Enmienda de AC-30.7.",
+      "fuente": "docs/specs/001-ciclo-de-la-mesa/spec.md (AC-30.7); docs/plan/04_Fases_y_Tareas.md §11 (T-4.32); frontend/src/personal/Mesas.tsx",
+      "pr": "https://github.com/KlvinLopez/carta/pull/172",
+      "fecha": "2026-12-22"
     },
     {
       "id": "C10", "seccion": "por_hacer",

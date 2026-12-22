@@ -60,6 +60,12 @@ export type FalloDeAccion =
   | { tipo: 'error'; texto: string };
 
 /**
+ * ¿Se quedó sin saber si la petición se aplicó? Sin red, un 5xx o un 200 con el cuerpo cortado: el servidor pudo haber
+ * escrito. Sólo un 4xx es un no.
+ */
+export const sinRespuesta = (error: unknown): boolean => !(error instanceof ErrorApi) || error.estado < 400 || error.estado >= 500;
+
+/**
  * Qué hacer con el fallo de una acción sobre la mesa. Los 409 del ciclo y de las correcciones llevan el mensaje del
  * servidor y se muestran **tal cual**; la sesión ya no vigente y el 404 recargan la mesa y avisan.
  */
@@ -67,6 +73,7 @@ export function clasificarFallo(error: unknown): FalloDeAccion {
   if (error instanceof ErrorApi) {
     // La respuesta se perdió, no la petición: la acción pudo haberse aplicado.
     if (error.estado === ESTADO_SIN_RED) return { tipo: 'error', texto: 'Sin conexión: no sabemos si se aplicó. Revisa la mesa antes de repetirlo.' };
+    if (sinRespuesta(error)) return { tipo: 'error', texto: 'No sabemos si se aplicó. Revisa la mesa antes de repetirlo.' };
     // El aparato dejó de valer: la app ya vuelve al aviso del aparato; mientras tanto, nada de «inténtalo otra vez».
     if (error.estado === 403 && error.codigo === 'APARATO_NO_AUTORIZADO') return { tipo: 'error', texto: 'Este aparato ya no está autorizado.' };
     if (error.estado === 409 && YA_HECHO.has(error.codigo)) return { tipo: 'ya_hecho', texto: 'Ya estaba hecho. Actualizamos la mesa.' };
@@ -79,5 +86,4 @@ export function clasificarFallo(error: unknown): FalloDeAccion {
 }
 
 /** El texto de una **lectura** de la mesa que falló: no se intentó cambiar nada, así que no hay nada que revisar. */
-export const textoDeLectura = (error: unknown): string =>
-  error instanceof ErrorApi && error.estado === ESTADO_SIN_RED ? textoDeFallo(error) : clasificarFallo(error).texto;
+export const textoDeLectura = (error: unknown): string => (sinRespuesta(error) ? textoDeFallo(error) : clasificarFallo(error).texto);

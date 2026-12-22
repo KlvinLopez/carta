@@ -62,7 +62,7 @@ describe('cerrar la cuenta de un comensal por él', () => {
   });
 });
 
-describe('quitar, pasar la cuenta y perdió su lugar', () => {
+describe('quitar, pasar la cuenta y dejarla en la mesa', () => {
   // @ac AC-31.1
   it('quita a quien no responde por nada; repetirlo (dos teléfonos) no asusta', async () => {
     const { op, u } = await montarMesa(2, (o) => o.abrirMesa(2, [{ alias: 'Ana', consumo: 14500 }, { alias: 'Comensal 5' }]));
@@ -87,11 +87,11 @@ describe('quitar, pasar la cuenta y perdió su lugar', () => {
   });
 
   // @ac AC-31.2
-  it('con cargos no se ofrece quitar: se ofrece pasar la cuenta o «perdió su lugar»', async () => {
+  it('con cargos no se ofrece quitar: se ofrece pasar la cuenta o «Dejar su cuenta en la mesa»', async () => {
     const { u } = await montarMesa(2, (o) => o.abrirMesa(2, [{ alias: 'Dani', consumo: 14500 }, { alias: 'Ana' }]));
     await u.click(screen.getByRole('button', { name: 'Correcciones de Dani' }));
     expect(await screen.findByRole('button', { name: 'Pasar la cuenta' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Perdió su lugar' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Dejar su cuenta en la mesa' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Quitar de la mesa' })).not.toBeInTheDocument();
   });
 
@@ -118,37 +118,42 @@ describe('quitar, pasar la cuenta y perdió su lugar', () => {
   });
 
   // @ac AC-31.8
-  it('perdió su lugar deja la cuenta flotante, y cerrar todas se niega con el mensaje del servidor', async () => {
+  it('«Dejar su cuenta en la mesa» la deja como «cuenta en la mesa», y cerrar todas se niega con el mensaje del servidor', async () => {
     const { u } = await montarMesa(2, (o) => o.abrirMesa(2, [{ alias: 'Dani', consumo: 14500 }, { alias: 'Ana' }]), { rol: 'capitan' });
     await u.click(screen.getByRole('button', { name: 'Correcciones de Dani' }));
-    await u.click(await screen.findByRole('button', { name: 'Perdió su lugar' }));
-    // Quedan otros pidiendo: la confirmación no necesita la advertencia de la cuenta flotante sola.
+    await u.click(await screen.findByRole('button', { name: 'Dejar su cuenta en la mesa' }));
+    // Quedan otros pidiendo: la confirmación no necesita la advertencia de la cuenta que queda sola.
     expect(screen.queryByText(/Nadie más sigue pidiendo/)).not.toBeInTheDocument();
-    await u.click(screen.getAllByRole('button', { name: 'Perdió su lugar' }).at(-1)!);
-    await vi.waitFor(() => expect(comensal('Dani')).toHaveTextContent('Dani · cuenta flotante'));
+    expect(screen.getByRole('dialog', { name: 'Dejar su cuenta en la mesa' })).toHaveTextContent(
+      'Dani sale de la mesa y su cuenta se queda en la mesa: sigue debiendo lo que pidió.',
+    );
+    await u.click(screen.getAllByRole('button', { name: 'Dejar su cuenta en la mesa' }).at(-1)!);
+    await vi.waitFor(() => expect(comensal('Dani')).toHaveTextContent('Dani · cuenta en la mesa'));
     await u.click(screen.getByRole('button', { name: 'Cerrar todas las cuentas' }));
+    expect(await screen.findByText('Hay una cuenta en la mesa: primero hay que liberarla con cargos o pasarla.')).toBeInTheDocument();
     await u.click(await screen.findByRole('button', { name: 'Cerrar todas' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Hay una cuenta flotante');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Hay una cuenta en la mesa: pásala antes de cerrar la mesa.');
+    expect(document.body.textContent).not.toMatch(/flotante|perdió su lugar/i);
   });
 
   // @ac AC-31.8
   it('si nadie más sigue pidiendo, la confirmación avisa en una línea que sólo se libera con cargos, y no lo bloquea', async () => {
     const { u } = await montarMesa(2, (o) => o.abrirMesa(2, [{ alias: 'Dani', consumo: 14500 }]));
     await u.click(screen.getByRole('button', { name: 'Correcciones de Dani' }));
-    await u.click(await screen.findByRole('button', { name: 'Perdió su lugar' }));
-    expect(await screen.findByText(/sólo se libera con «Liberar con cargos»/)).toBeInTheDocument();
-    await u.click(screen.getAllByRole('button', { name: 'Perdió su lugar' }).at(-1)!);
-    await vi.waitFor(() => expect(comensal('Dani')).toHaveTextContent('cuenta flotante'));
+    await u.click(await screen.findByRole('button', { name: 'Dejar su cuenta en la mesa' }));
+    expect(await screen.findByText('Nadie más sigue pidiendo: la cuenta quedará en la mesa y sólo el dueño puede liberarla con cargos.')).toBeInTheDocument();
+    await u.click(screen.getAllByRole('button', { name: 'Dejar su cuenta en la mesa' }).at(-1)!);
+    await vi.waitFor(() => expect(comensal('Dani')).toHaveTextContent('cuenta en la mesa'));
   });
 
   // @ac AC-31.9
   it('una cuenta con cargos validados da el mensaje del servidor al quitar', async () => {
     const { op, u } = await montarMesa(2, (o) => o.abrirMesa(2, [{ alias: 'Dani' }, { alias: 'Ana' }]));
-    op.fallarSiguiente('quitar', new ErrorApi(409, 'CARGOS_VALIDADOS', 'La cocina ya procesó sus platillos: pasa su cuenta o márcalo «perdió su lugar».'));
+    op.fallarSiguiente('quitar', new ErrorApi(409, 'CARGOS_VALIDADOS', 'Tiene platillos que la cocina ya hizo: pasa su cuenta o usa «Dejar su cuenta en la mesa».'));
     await u.click(screen.getByRole('button', { name: 'Correcciones de Dani' }));
     await u.click(await screen.findByRole('button', { name: 'Quitar de la mesa' }));
     await u.click(await screen.findByRole('button', { name: 'Quitar de la mesa' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('La cocina ya procesó sus platillos');
+    expect(await screen.findByRole('alert')).toHaveTextContent('usa «Dejar su cuenta en la mesa»');
   });
 });
 
@@ -171,11 +176,11 @@ describe('lo que el permiso no da no se muestra', () => {
 
 describe('permisos de las correcciones', () => {
   // @ac AC-31.10
-  it('sin quitar_comensal no hay «Perdió su lugar» ni «Quitar de la mesa»; con pasar_cuenta sí hay «Pasar la cuenta»', async () => {
+  it('sin quitar_comensal no hay «Dejar su cuenta en la mesa» ni «Quitar de la mesa»; con pasar_cuenta sí hay «Pasar la cuenta»', async () => {
     const { u } = await montarMesa(2, (o) => o.abrirMesa(2, [{ alias: 'Dani', consumo: 14500 }, { alias: 'Ana' }, { alias: 'Eva' }]), { permisos: ['pasar_cuenta'] });
     await u.click(screen.getByRole('button', { name: 'Correcciones de Dani' }));
     expect(await screen.findByRole('button', { name: 'Pasar la cuenta' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Perdió su lugar' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Dejar su cuenta en la mesa' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Quitar de la mesa' })).not.toBeInTheDocument();
     await u.keyboard('{Escape}');
     await u.click(await screen.findByRole('button', { name: 'Correcciones de Eva' }));

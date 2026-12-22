@@ -2,7 +2,7 @@
   "titulo": "Mapa de arquitectura de Carta",
   "actualizado": "2026-12-22",
   "actualizado_texto": "22 de diciembre de 2026",
-  "commit_base": "7a22a90",
+  "commit_base": "caa41ce",
   "proposito": "Para validar con detalle el sistema que se está construyendo, componente por componente. Dice cómo se resuelve cada pieza y con qué stack, qué límites cabe esperar, cómo se sabe que falla y qué hacer entonces, cómo crecerla y cómo bajarla, y qué alternativas habría. Lleva arc42 en espíritu, diagramas al estilo C4, runbooks cortos y el plan de capacidad, y cruza todo con los 31 días del reto «Advent of System Design» de Devmaxx.",
   "regla": "Cada cifra dice de dónde sale: medida (un archivo de `docs/plan/perf/`), documento del repositorio o fuente externa con enlace y fecha. Lo que es juicio se marca como supuesto y entra en «Datos por conseguir». Lo que se toma del código está en `verificaciones` y `generar.py` falla si el código cambia. En cada ficha se separa lo que está en `master`, lo que está decidido y todavía no en `master`, y lo que sólo está escrito en un documento. Estar en `master` no es estar en producción: la versión que corre ahí se dice en la primera página.",
   "vista": {
@@ -683,15 +683,13 @@
           {
             "t": "Sin respuesta de la mesa, la copia del menú también la ve quien sólo escaneó (T-4.36): el teléfono guarda el restaurante y la huella de la última mesa escaneada, 12 h, y los olvida cuando el servidor dice que ese código ya no vale, que la mesa se cerró o que ya no tiene lugar.",
             "fuente": "frontend/src/comensal/armado/almacenArmado.ts (`slugVisto`, `olvidarMesa`); CLAUDE.md, T-4.36"
-          }
-        ],
-        "viene": [
+          },
           {
-            "t": "T-4.32: en la app del personal, cada mesa dice en qué fase va y desde hace cuánto.",
-            "estado": "viene",
-            "fuente": "docs/specs/001-ciclo-de-la-mesa/spec.md (AC-30.10 a AC-30.12); docs/plan/04_Fases_y_Tareas.md §11"
+            "t": "En la app del personal, cada mesa dice en qué fase va y desde hace cuánto (T-4.32): «Ordenando · 3 de 4 listos», «En cocina · 12 min», «Pagando · 6 min». Las tres horas llegan en `GET /op/mesas` y los minutos se cuentan en el teléfono, sin peticiones.",
+            "fuente": "frontend/src/personal/estado.ts; app/schemas/personal_op.py; docs/specs/001-ciclo-de-la-mesa/spec.md (AC-30.10 a AC-30.12)"
           }
         ],
+        "viene": "No aplica: no hay un cambio de la PWA decidido y por hacer.",
         "doc": "No aplica: no hay nada prometido en un documento que esta pieza no haga."
       },
       "limites": [
@@ -2982,7 +2980,7 @@
         ],
         "viene": [
           {
-            "t": "`v0.3.0`: el PR de `VERSION` espera la prueba de los tres teléfonos, T-4.32 y el panel en su subdominio (A3).",
+            "t": "`v0.3.0`: el PR de `VERSION` espera la prueba de los tres teléfonos y el panel en su subdominio (A3).",
             "estado": "viene",
             "fuente": "docs/plan/decisiones/registro.json (P1, P5, A3); docs/plan/04_Fases_y_Tareas.md §11"
           }
