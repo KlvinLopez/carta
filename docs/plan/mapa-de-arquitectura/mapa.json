@@ -1712,6 +1712,10 @@
           {
             "t": "Respuestas guardadas 24 h, las 3 más recientes por ámbito; la purga corre después del `commit()` de quien escribe, una vez por hora y worker, con un plazo de 2 s en lotes de 1000.",
             "fuente": "app/core/idempotencia.py"
+          },
+          {
+            "t": "El lote de analítica lleva su propio identificador (`lote_id`): el mismo lote del mismo miembro en 24 h no cuenta dos veces (T-4.28).",
+            "fuente": "app/services/analitica.py (`registrar_lote`)"
           }
         ],
         "viene": [
@@ -1720,13 +1724,7 @@
             "estado": "viene"
           }
         ],
-        "doc": [
-          {
-            "t": "El lote de analítica con un identificador único para descartar repetidos está pedido para T-4.6, sin código.",
-            "fuente": "docs/plan/04_Fases_y_Tareas.md, T-4.6",
-            "estado": "doc"
-          }
-        ]
+        "doc": [{"t": "No aplica: lo que los documentos piden de idempotencia está construido.", "estado": "doc"}]
       },
       "limites": [
         {
@@ -2554,6 +2552,14 @@
         {
           "ruta": "frontend/src/comensal/analitica/cola.ts",
           "d": "Lotes cada 5 s y al ocultarse la página, sin el término buscado ni los filtros; un fallo se descarta en silencio."
+        },
+        {
+          "ruta": "app/services/metricas.py",
+          "d": "M1–M4 y G1 y las cuentas del panel, por restaurante y rango de días de su zona horaria; transacción de sólo lectura con plazo por sentencia; sin datos es `null`."
+        },
+        {
+          "ruta": "scripts/reporte_semanal.py",
+          "d": "El reporte semanal del piloto en Markdown, por la salida estándar; contra producción corre dentro del contenedor de la API (05 §10)."
         }
       ],
       "stack": [
@@ -2571,6 +2577,10 @@
           {
             "t": "120 eventos por minuto por miembro; cada escritura con `lock_timeout` de 1 s y `statement_timeout` de 1.5 s; lo demás se descarta.",
             "fuente": "app/api/publico/limites.py (`LIMITE_EVENTOS_POR_TOKEN`); app/services/analitica.py"
+          },
+          {
+            "t": "La tarjeta del inicio del panel (mesas, comensales que entraron y comandas de hoy y de la semana) y `GET /admin/restaurantes/{rid}/resumen`, que con un rango da además M1–M4 y G1 (T-4.6).",
+            "fuente": "app/api/admin/resumen.py; frontend/src/admin/resumen/TarjetaResumen.tsx"
           }
         ],
         "viene": [
@@ -2581,7 +2591,6 @@
           }
         ],
         "doc": [
-          {"t": "El resumen del panel, M1–M4 y G1, y `scripts/reporte_semanal.py` son T-4.6 (DF-19).", "estado": "doc"},
           {
             "t": "La agregación diaria y la purga a los 13 meses de 03 §7 no tienen código.",
             "fuente": "docs/plan/03_Datos_v1.md §7",
@@ -2599,8 +2608,8 @@
           "fuente": "docs/plan/perf/2026-11-13-modelo-de-capacidad.md M3"
         },
         {
-          "t": "Sin identificador de lote, un reintento del teléfono cuenta dos veces (pedido para T-4.6).",
-          "fuente": "docs/plan/04_Fases_y_Tareas.md, T-4.6"
+          "t": "Un rango del resumen llega a 92 días y cada consulta tiene un plazo de 2 s; si no alcanza, 503 `SERVICIO_OCUPADO`.",
+          "fuente": "app/services/metricas.py (`MAX_DIAS_RANGO`, `PLAZO_SENTENCIA_MS`)"
         }
       ],
       "senales": [
@@ -3466,8 +3475,8 @@
       "dia": 19,
       "tema": "Game leaderboard",
       "no_aplica": "No hay rankings en la v1: el «Top 3 del chef» lo elige el restaurante y la analítica del restaurante está en «Qué NO construir».",
-      "t": "El reporte semanal de T-4.6 tendrá «los más vistos y más pedidos», calculado con SQL una vez por semana, no un tablero en vivo.",
-      "fuente": "docs/plan/05_Operacion.md §10; docs/plan/04_Fases_y_Tareas.md, T-4.6"
+      "t": "El reporte semanal del piloto da «los más vistos y los más pedidos», calculado con SQL cuando alguien lo corre, no un tablero en vivo.",
+      "fuente": "scripts/reporte_semanal.py; docs/plan/05_Operacion.md §10"
     },
     {
       "dia": 20,
@@ -3669,13 +3678,6 @@
       "seccion": "§8, fila «Comandas sin atender (G1)»",
       "dice": "«Verificar que la vista del personal sondea».",
       "encontre": "Desde el ADR-018 la vista del personal se entera por la línea `/op/eventos`; sondea cada 5 s sólo en modo degradado (`frontend/src/personal/usePiso.ts`)."
-    },
-    {
-      "id": "DF-19",
-      "archivo": "docs/plan/05_Operacion.md",
-      "seccion": "§10 «Reporte semanal del piloto»",
-      "dice": "`uv run python scripts/reporte_semanal.py --restaurante <slug> --semana …`.",
-      "encontre": "No existe: es T-4.6."
     },
     {
       "id": "DF-20",
@@ -4529,6 +4531,9 @@
       "archivo": "docs/plan/perf/2026-11-13-modelo-de-capacidad.md",
       "contiene": "| `POST /p/eventos` (1 evento, escritura) | 1.1–4.2 |"
     },
+    {"ref": "analitica", "archivo": "app/services/metricas.py", "contiene": "MAX_DIAS_RANGO = 92"},
+    {"ref": "analitica", "archivo": "app/services/metricas.py", "contiene": "PLAZO_SENTENCIA_MS = 2_000"},
+    {"ref": "idempotencia", "archivo": "app/services/analitica.py", "contiene": "LOTE_REPETIDO"},
     {"ref": "respaldo", "archivo": "deploy/respaldo/Dockerfile", "contiene": "postgresql18-client"},
     {"ref": "respaldo", "archivo": "deploy/respaldo/respaldar.sh", "contiene": "pg_dump --format=custom --no-password"},
     {"ref": "respaldo", "archivo": "deploy/respaldo/respaldar.sh", "contiene": "RESPALDO_DIAS=\"${RESPALDO_DIAS:-30}\""},
@@ -4669,7 +4674,6 @@
     },
     {"ref": "DF-17", "archivo": "docs/plan/05_Operacion.md", "contiene": "rotar `SECRET_KEY` (invalida cookies)"},
     {"ref": "DF-18", "archivo": "docs/plan/05_Operacion.md", "contiene": "verificar que la vista del personal sondea"},
-    {"ref": "DF-19", "archivo": "scripts/reporte_semanal.py", "no_existe": true},
     {"ref": "DF-20", "archivo": ".github/workflows/deploy-vps.yml", "no_existe": true},
     {
       "ref": "DF-21",

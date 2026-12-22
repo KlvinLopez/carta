@@ -79,6 +79,15 @@ async def _notificar(url_bd: str, canal: str, carga: str) -> None:
         await conexion.close()
 
 
+async def _al_dia(url_bd: str) -> None:
+    """Espera a que la escucha haya atendido todo lo confirmado hasta ahora: los avisos llegan en
+    orden, así que al llegar éste ya llegaron los de antes. Sin esto, el aviso que deja `entrar`
+    puede atenderse a mitad de la lectura siguiente, que entonces no guarda su foto."""
+    marca = uuid4()
+    await _notificar(url_bd, avisos.CANAL_MESA, str(marca))
+    await esperar(lambda: marca in servicio_sesion.cache_estados._generaciones)
+
+
 async def _matar_escucha(url_bd: str) -> int:
     """`pg_terminate_backend` de la conexión de la escucha de este proceso."""
     import os
@@ -110,11 +119,12 @@ async def _alias(http: AsyncClient, token: str, alias: str) -> None:
 
 @pytest.mark.ac("AC-40.1")
 async def test_un_aviso_invalida_la_memoria_y_la_vida_es_de_60_s(
-    mesa: MesaConfirmada, http: AsyncClient, escucha: avisos.Escucha
+    esquema_migrado: str, mesa: MesaConfirmada, http: AsyncClient, escucha: avisos.Escucha
 ) -> None:
     assert escucha.sana
     assert servicio_sesion.cache_estados.vida == 60.0
     token = await entrar(http, mesa.codigo)
+    await _al_dia(esquema_migrado)
     sesion_id = verificar_token_invitado(token).sesion_id
     antes = await etag_actual(http, token)
     assert servicio_sesion.cache_estados.obtener(sesion_id) is not None
@@ -434,6 +444,7 @@ async def test_al_caer_la_escucha_se_vacia_la_memoria(
 ) -> None:
     """Mutación 10: la foto de 60 s guardada con la escucha sana no sobrevive a la caída."""
     token = await entrar(http, mesa.codigo)
+    await _al_dia(esquema_migrado)
     sesion_id = await _guardar_foto(http, token)
     antes = await etag_actual(http, token)
     escucha._retroceso = lambda _i: 2.0  # type: ignore[method-assign]

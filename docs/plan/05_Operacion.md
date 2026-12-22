@@ -164,7 +164,67 @@ Todo incidente se registra en `docs/incidentes/AAAA-MM-DD-titulo.md`, aunque no 
 
 ## 10. Reporte semanal del piloto
 
-`uv run python scripts/reporte_semanal.py --restaurante <slug> --semana 2026-W47` produce un Markdown con M1–M4 y G1, los platillos más vistos y más pedidos, los más vistos y no pedidos, las horas pico y los errores de la semana. Se envía al restaurante y se guarda fuera del repositorio, que es público: son datos de su negocio. Lo construye T-4.6.
+`scripts/reporte_semanal.py --restaurante <slug> [--semana 2026-W47] [--mesas-servidas N]` imprime un Markdown con las cuentas de la semana, M1–M4 y G1, los platillos más vistos, los más pedidos, los más vistos que nadie pidió y las horas pico, cada número con su definición en una línea. Sin `--semana` es la última semana que ya terminó, de lunes a domingo, en la zona del restaurante. Lo que no tiene datos lo dice con palabras. Los errores de la semana no están en la base: la última sección dice dónde verlos en Sentry. **No escribe archivos:** son datos del negocio de otro y este repositorio es público, así que se guarda fuera de él y se envía al restaurante.
+
+**Contra producción se corre dentro del contenedor de la API**, con `railway ssh`. Así la dirección de la base, que lleva su contraseña, nunca llega a la laptop. Por lo mismo **no uses `railway run`**: ese comando trae las variables del servicio a tu computadora y corre ahí ([docs.railway.com/cli/run](https://docs.railway.com/cli/run), leído el 22 de diciembre de 2026). Tampoco copies `DATABASE_URL` del panel. El guion abre una sola conexión, de sólo lectura y con plazo, y la suelta al terminar.
+
+**Lo que esto deja en tu laptop** (páginas de Railway leídas el 22 de diciembre de 2026):
+
+- `railway login` guarda una credencial de tu cuenta y [`railway logout`](https://docs.railway.com/cli/logout) la borra: por eso el último paso de cada semana es cerrar la sesión.
+- [`railway link`](https://docs.railway.com/cli/link) guarda en la carpeta el proyecto, el environment y el servicio, y [`railway ssh`](https://docs.railway.com/cli/ssh) los usa cuando no se los dices. La carpeta se enlaza a **staging**: un comando incompleto cae ahí, y sólo el del paso 5, que lleva `-e produccion`, llega a producción.
+- La llave SSH queda registrada en tu cuenta y sirve para entrar a los contenedores **aunque hayas cerrado la sesión del CLI**. Por eso lleva contraseña. Si pierdes la laptop, bórrala desde otra con `railway ssh keys remove`.
+
+Antes de la primera vez:
+
+1. La versión de producción tiene que llevar T-4.6. Si no la lleva, el paso 5 dice que no encuentra el archivo.
+2. Instala el [CLI de Railway](https://docs.railway.com/cli) y corre `railway login`: abre el navegador para entrar con tu cuenta. El token de proyecto de GitHub no sirve para `ssh`. Después crea una llave sólo para esto y regístrala. El primer comando te pide una contraseña dos veces: ponla, no la dejes vacía.
+   - **Windows (PowerShell):**
+
+     ```powershell
+     ssh-keygen -t ed25519 -f "$HOME\.ssh\railway"
+     railway ssh keys add --key "$HOME\.ssh\railway.pub" --name laptop
+     ```
+
+   - **Mac o Linux:**
+
+     ```bash
+     ssh-keygen -t ed25519 -f ~/.ssh/railway
+     railway ssh keys add --key ~/.ssh/railway.pub --name laptop
+     ```
+
+3. En una carpeta **fuera del repositorio**, corre `railway link` y elige el proyecto `carta`, el environment **`staging`** y el servicio `api`.
+
+Cada semana, el lunes, para la semana que terminó:
+
+4. Pregunta al restaurante cuántas mesas sirvió en total esa semana, con o sin Carta (su punto de venta o sus notas de papel). Es el denominador de M1. Si no lo sabe, quita `--mesas-servidas` y M1 dirá «sin datos».
+5. En la misma carpeta, con `railway login` si cerraste la sesión, cambia el slug, el número y el nombre del archivo. Te pide la contraseña de la llave. Para otra semana, añade por ejemplo `--semana 2026-W47`.
+   - **Windows (PowerShell):**
+
+     ```powershell
+     [Console]::OutputEncoding = [Text.Encoding]::UTF8
+     railway ssh -i "$HOME\.ssh\railway" -e produccion -s api -- /app/.venv/bin/python /app/scripts/reporte_semanal.py --restaurante la-ceiba --mesas-servidas 120 | Out-File -Encoding utf8 reporte-la-ceiba.md
+     ```
+
+   - **Mac o Linux:**
+
+     ```bash
+     railway ssh -i ~/.ssh/railway -e produccion -s api -- /app/.venv/bin/python /app/scripts/reporte_semanal.py --restaurante la-ceiba --mesas-servidas 120 > reporte-la-ceiba.md
+     ```
+
+6. Abre el archivo: empieza por «# Reporte semanal de» y el nombre del restaurante, y debajo dice qué semana es. Léelo antes de enviarlo.
+7. Corre `railway logout`.
+
+| Si dice | Qué pasa |
+|---|---|
+| `No hay ningún restaurante con el slug …` | El slug es lo que va al final de la entrada del personal (`/staff/<slug>`), en el panel, en Ajustes; revísalo. |
+| `La semana … todavía no empieza.` | Es una semana futura. La que está en curso sí sale, con el aviso de que sus números van a cambiar. |
+| `La base no respondió (…)` | No llegó a la base. Vuelve a probar en unos minutos; si sigue igual, avisa a la maestra. |
+| `No pudimos calcular el resumen a tiempo; …` | La base tardó más de 10 segundos en una consulta. Vuelve a probar cuando el restaurante no esté en servicio. |
+| `Faltan variables de la API o no valen: …` | La sesión de `railway ssh` no trae las variables del servicio (abajo). |
+
+**Por confirmar la primera vez**, y mejor contra staging (el mismo comando con `-e staging`): la documentación de Railway no dice si la sesión de `ssh` trae las variables del servicio, ni si la salida llega limpia a un archivo cuando la llave pide contraseña. Si las variables no llegan, el guion dice cuáles faltan y no imprime nada más; no lo arregles copiando la URL: se avisa a la maestra. Dato por conseguir: el resultado de esa primera corrida, que se anota aquí.
+
+**Con pocas mesas, el reporte habla de alguien.** No lleva nombres ni ids, pero lo que se vio en una sola mesa es lo que vio esa mesa, y quien la atendió sabe quién era. Con menos de 5 mesas con visita en la semana [supuesto, `MESAS_PARA_LAS_VISTAS`], M2, los más vistos y los más vistos que nadie pidió dicen «muy pocas mesas con visita para mostrarlo sin señalar a nadie». Lo demás (cuentas, M1, M3, M4, G1, lo pedido y las horas) sale siempre: es la operación que el restaurante ya ve.
 
 ---
 
