@@ -47,11 +47,11 @@ recupere el candado.
 **Un mismo aviso no se repite cada 5 minutos, con N workers y sin base nueva.** Sólo un worker
 revisa: el que logra `pg_try_advisory_lock` sobre una conexión propia (fuera del pool, como la
 escucha de avisos: el candado vive tanto como esa conexión, así que no se filtra al pool). Ese
-worker recuerda en memoria qué comandas ya avisó; cada una sale en un correo una sola vez. Si el
-líder muere o pierde su conexión, otro toma el candado en el siguiente ciclo y, con la memoria
-vacía, **repite una vez** lo que siga sin atender (también el resumen): es el límite aceptado de no
-guardar el estado en la base. Lo que sólo quedó en el log no cuenta como avisado: si el dueño pone su
-correo o se libera el tope, sale en el siguiente correo mientras siga sin atender.
+worker recuerda en memoria qué comandas ya avisó; una que salió en un correo confirmado no vuelve a
+salir. Si el líder muere o pierde su conexión, otro toma el candado en el siguiente ciclo y, con la
+memoria vacía, **repite una vez** lo que siga sin atender (también el resumen): es el límite aceptado
+de no guardar el estado en la base. Lo que sólo quedó en el log no cuenta como avisado: si el dueño
+pone su correo o se libera el tope, sale en el siguiente correo mientras siga sin atender.
 
 **Un fallo no arrastra a los demás.** Qué pasa depende de quién falló (`Culpa`, con los códigos de la
 documentación de errores de Resend, leída el 22 de diciembre de 2026):
@@ -72,9 +72,18 @@ documentación de errores de Resend, leída el 22 de diciembre de 2026):
 
 Un envío que **quizá** salió (todo lo del camino menos «sin conexión») se repite con **la misma clave
 de idempotencia y el mismo cuerpo**, que Resend reconoce 24 h y no vuelve a mandar (con otro cuerpo
-responde 409); por eso cuenta una sola vez para los topes. Son `MAX_ENVIOS_POR_AVISO` como mucho:
-después sus comandas cuentan como avisadas y las nuevas siguen saliendo. El resumen a Carta que quizá
-salió no se repite: gasta su hora como si hubiera salido.
+responde 409); por eso cuenta una sola vez para los topes. Son `MAX_ENVIOS_POR_AVISO` como mucho, para
+que un cuerpo congelado no deje esperando a las comandas nuevas. Después el aviso se cierra **sin dar
+sus comandas por avisadas** (dejan su línea en el log, `CORREO_SIN_CONFIRMAR`) y en la revisión
+siguiente nace otro, con otra clave y todo lo que siga sin atender. **Mejor un correo repetido que una
+alerta perdida**, y tiene dos costos:
+
+- Si los correos sí salían y lo que fallaba era la respuesta, al dueño le llega uno repetido cada 15
+  minutos como mucho (tres revisiones), hasta su tope de 24 h.
+- Una caída larga de Resend gasta de los dos topes hasta 4 por hora y restaurante. Cuando Resend vuelve,
+  pueden callar a alguien: uno solo llega a sus 24 en 6 h, y diez a la vez, a los 80 en 2 h.
+
+El resumen a Carta que quizá salió no se repite: gasta su hora como si hubiera salido.
 
 La ronda de envíos se corta a los `PLAZO_DE_LA_RONDA_S` (el trabajo periódico tiene más pasos): los que
 faltan van en el ciclo siguiente, sin línea en el log. Va primero quien menos correos lleva en 24 h;
@@ -134,6 +143,7 @@ MAX_CORREOS_POR_RESTAURANTE = 24
 # al resumen y a otro proceso. Mismo dato por conseguir.
 MAX_CORREOS_DEL_PROCESO = 80
 # [supuesto] Envíos del mismo aviso cuando no se sabe si salió: el primero y dos repeticiones (10 min).
+# Después nace otro con lo que siga sin atender: nunca se da por avisado lo que no se confirmó.
 MAX_ENVIOS_POR_AVISO = 3
 # [supuesto, tarjeta B17] El fallo parece de la plataforma con comandas sin atender en al menos estos
 # restaurantes **y** en la mitad o más de los que tienen mesas con movimiento. Mismo dato por conseguir.
@@ -680,8 +690,8 @@ class Vigilante:
 
     async def revisar(self) -> list[ComandaSinAtender]:
         """Un ciclo. Regresa las comandas avisadas ahora, por correo o (sin a quién escribirle) en
-        el log; vacío si no es el líder, si no hay nuevas o si los correos fallaron (también si la
-        cuenta de Resend está en pausa: ésas sólo dejan su línea)."""
+        el log; vacío si no es el líder, si no hay nuevas o si los correos fallaron (con la cuenta de
+        Resend en pausa, o sin confirmación, sólo dejan su línea)."""
         if not await self._ser_lider():
             return []
         self._olvidar_lo_viejo()
@@ -820,9 +830,10 @@ class Vigilante:
             )
             if aviso.envios < MAX_ENVIOS_POR_AVISO:
                 return []
+            # Se cierra sin marcar nada: lo que siga sin atender va en otro aviso, con lo nuevo.
             del self._pendientes[restaurante_id]
-            self._marcar(aviso.comandas)
-            return self._solo_en_el_log(aviso.comandas, codigo="CORREO_SIN_CONFIRMAR")
+            self._solo_en_el_log(aviso.comandas, codigo="CORREO_SIN_CONFIRMAR")
+            return []
         self._contar(restaurante_id, aviso)
         self._marcar(aviso.comandas)
         self._cortaron.discard(restaurante_id)
