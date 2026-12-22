@@ -98,6 +98,14 @@ La primera la hace Calvin con [`deploy/README.md` §7](../../../deploy/README.md
 | 9,000 | 47 MB | 7.1 MB | 26 MB | 0.01 s | 1.4 s | 48.3 s | 461 |
 | 36,000 | 171 MB | 29.9 MB | 116 MB | 0.04 s | 4.4 s | 50.8 s | 461 |
 
+**Cuánto tarda respaldar** (22 de diciembre de 2026, la maestra; `pg_dump -Fc` sobre tres bases locales de las sesiones, tres corridas cada una, PostgreSQL 16.15, la máquina de la sesión con otras tareas en marcha). Es el dato de la tarjeta B24:
+
+| Base | Archivo sin cifrar | Volcado |
+|---|---|---|
+| la semilla de desarrollo | 0.2 MB | 0.1–0.4 s |
+| 148 MB | 13.9 MB | 1.3–3.8 s |
+| 1,042 MB | 204.5 MB | 16.2–19.7 s |
+
 - **Por MB:** en la misma máquina, 2.5 s por cada 100 MB de base. Descifrar no pesa.
 - **Desde lejos manda la distancia, no el tamaño:** 461 idas y vueltas, que no crecen con las filas. A 100 ms son 46 s.
 - **La subida se suma aparte:** `pg_restore` manda los datos ya descomprimidos, 73 MB por cada 100 MB de base. A 10 Mbps, los 116 MB tardan 93 s (cuenta, no medición).
