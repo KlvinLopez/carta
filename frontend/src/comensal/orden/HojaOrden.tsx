@@ -11,6 +11,8 @@ import {
   useEnfriamientoTrasCambio,
 } from "../../compartido/componentes";
 import type { SesionEstado } from "../entrada/servicio";
+import { enMinutos } from "./espera";
+import { Reloj } from "./Reloj";
 import estilos from "./Orden.module.css";
 import type { ControladorOrden } from "./useOrden";
 import { etiquetaDeComanda, pesos, textoDeAviso } from "./textos";
@@ -411,13 +413,22 @@ function LlamarMesero({ controlador }: { controlador: ControladorOrden }) {
       <Boton
         ancho
         variante="secundario"
+        className={estilos.llamada}
         disabled={espera > 0}
         onClick={() => void controlador.llamarMesero()}
       >
-        {espera > 0 && <span className={estilos.anillo} aria-hidden="true" />}
-        {espera > 0
-          ? `Mesero avisado · otra llamada en ${espera} s`
-          : "Llamar al mesero"}
+        {espera > 0 ? (
+          <>
+            <span className={estilos.anillo} aria-hidden="true" />
+            {/* La cifra cambia cada segundo y no se le lee a nadie así: el lector de pantalla oye los minutos. */}
+            <span aria-hidden="true">
+              Mesero avisado · otra llamada en <Reloj segundos={espera} />
+            </span>
+            <span className={estilos.soloLectores}>{`Mesero avisado. Otra llamada en ${enMinutos(espera)}.`}</span>
+          </>
+        ) : (
+          "Llamar al mesero"
+        )}
       </Boton>
     </section>
   );

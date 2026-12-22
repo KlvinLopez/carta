@@ -1,0 +1,8 @@
+.reloj {
+  white-space: nowrap;
+}
+.cifra {
+  display: inline-block;
+  width: 1ch; /* el ancho del «0», la cifra más ancha de DM Sans */
+  text-align: center;
+}

@@ -29,16 +29,36 @@ router = APIRouter(route_class=RutaComensal)
     "/llamar-mesero",
     response_model=LlamadaRespuesta,
     status_code=201,
-    summary="Llama al mesero (una por minuto por sesión, `Idempotency-Key`)",
+    summary=(
+        f"Llama al mesero (una cada {servicio.ENFRIAMIENTO_MIN} minutos por sesión, "
+        "`Idempotency-Key`)"
+    ),
+    description=(
+        "Avisa al personal que la mesa lo necesita (AC-12.3). Vale en cualquier momento, también "
+        "con la cuenta cerrada. 429 `LLAMADA_RECIENTE` si la mesa ya llamó hace menos de "
+        f"{servicio.ENFRIAMIENTO_MIN} minutos (`Retry-After`; no es el límite general "
+        "`DEMASIADAS_PETICIONES`); 403 `FUERA_DE_LA_MESA`; 410 `SESION_CERRADA`."
+    ),
     responses={
         **errores(401, 403, 410, 503),
         429: {
             "model": ErrorRespuesta,
             "description": (
-                "`LLAMADA_RECIENTE`: la sesión ya llamó en los últimos 60 s (de cualquier "
-                "miembro). Lleva `Retry-After` (1–60 s) y `detalles.espera_s`; no es el límite "
-                "general `DEMASIADAS_PETICIONES`, que también puede responder."
+                f"`LLAMADA_RECIENTE`: la sesión ya llamó en los últimos "
+                f"{servicio.ENFRIAMIENTO_MIN} minutos (de cualquier miembro). Lleva `Retry-After` "
+                f"(1–{servicio.ENFRIAMIENTO_S} s) y `detalles.espera_s`; no es el límite general "
+                "`DEMASIADAS_PETICIONES`, que también puede responder."
             ),
+            "headers": {
+                "Retry-After": {
+                    "description": "Segundos que faltan para poder volver a llamar.",
+                    "schema": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": servicio.ENFRIAMIENTO_S,
+                    },
+                }
+            },
         },
     },
 )
@@ -58,10 +78,6 @@ async def llamar_mesero(
         ),
     ] = None,
 ) -> JSONResponse:
-    """Avisa al personal que la mesa lo necesita (AC-12.3). Vale en cualquier momento, también
-    con la cuenta cerrada. 429 `LLAMADA_RECIENTE` si la mesa ya llamó hace menos de 60 s
-    (`Retry-After`; no es el límite general `DEMASIADAS_PETICIONES`); 403 `FUERA_DE_LA_MESA`;
-    410 `SESION_CERRADA`."""
     resultado = await servicio.llamar(
         invitado=invitado, sesion=sesion, clave=idempotency_key or None
     )

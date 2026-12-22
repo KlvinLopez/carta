@@ -1,7 +1,7 @@
 """T-3.3: llamar al mesero (`POST /p/llamar-mesero`; US-12, AC-12.3).
 
-AC-12.3: cualquier miembro llama en cualquier momento, como mucho una vez por minuto por
-**sesión**. El enfriamiento se cuenta en `llamada_mesero` y su 429 lleva su propio código
+AC-12.3: cualquier miembro llama en cualquier momento, como mucho una vez cada 3 minutos por
+**sesión** (enmienda A7, T-4.33). El enfriamiento se cuenta en `llamada_mesero` y su 429 lleva su propio código
 (`LLAMADA_RECIENTE`), distinto del límite general (`DEMASIADAS_PETICIONES`). El aviso al
 restaurante sale del disparador de T-3.0 (prueba con `LISTEN`, con datos confirmados).
 """
@@ -25,6 +25,7 @@ from app.core.errores import ErrorCarta
 from app.core.seguridad import Invitado
 from app.db import async_session
 from app.db.models import ClaveIdempotencia, LlamadaMesero, Mesa, SesionGrupal
+from app.main import app
 from app.services import llamadas as servicio
 from tests.avisos_pruebas import MesaConfirmada, cliente_confirmado, con_cookie, entrar
 from tests.comanda_pruebas import codigo, comensales
@@ -71,7 +72,7 @@ async def test_llamar_crea_la_llamada_de_la_mesa(
 
 
 @pytest.mark.ac("AC-12.3")
-async def test_la_segunda_llamada_en_menos_de_un_minuto_es_429_con_su_propio_codigo(
+async def test_la_segunda_llamada_en_menos_de_3_minutos_es_429_con_su_propio_codigo(
     cliente: AsyncClient, sesion: AsyncSession, mesa: Mesa
 ) -> None:
     ana, beto = await comensales(cliente, mesa.codigo_publico, 2)
@@ -79,7 +80,8 @@ async def test_la_segunda_llamada_en_menos_de_un_minuto_es_429_con_su_propio_cod
     for token in (ana, beto):  # el límite es de la sesión, no del miembro
         respuesta = await llamar(cliente, token)
         assert codigo(respuesta) == (429, "LLAMADA_RECIENTE")
-        assert 1 <= int(respuesta.headers["retry-after"]) <= 60
+        # Recién creada: falta casi todo (los 3 minutos, no uno).
+        assert 170 <= int(respuesta.headers["retry-after"]) <= 180
         assert respuesta.json()["error"]["detalles"]["espera_s"] == int(
             respuesta.headers["retry-after"]
         )
@@ -87,13 +89,13 @@ async def test_la_segunda_llamada_en_menos_de_un_minuto_es_429_con_su_propio_cod
 
 
 @pytest.mark.ac("AC-12.3")
-async def test_pasado_el_minuto_se_puede_volver_a_llamar(
+async def test_pasados_los_3_minutos_se_puede_volver_a_llamar(
     cliente: AsyncClient, sesion: AsyncSession, mesa: Mesa
 ) -> None:
     (ana,) = await comensales(cliente, mesa.codigo_publico, 1)
     assert (await llamar(cliente, ana)).status_code == 201
     await sesion.execute(
-        text("UPDATE llamada_mesero SET creada_en = now() - interval '61 seconds'")
+        text("UPDATE llamada_mesero SET creada_en = now() - interval '181 seconds'")
     )
     await sesion.commit()
     assert (await llamar(cliente, ana)).status_code == 201
@@ -101,7 +103,7 @@ async def test_pasado_el_minuto_se_puede_volver_a_llamar(
 
 
 @pytest.mark.ac("AC-12.3")
-async def test_una_llamada_atendida_sigue_contando_para_el_minuto(
+async def test_una_llamada_atendida_sigue_contando_para_los_3_minutos(
     cliente: AsyncClient, sesion: AsyncSession, mesa: Mesa
 ) -> None:
     (ana,) = await comensales(cliente, mesa.codigo_publico, 1)
@@ -126,7 +128,7 @@ async def test_se_llama_en_cualquier_momento_tambien_con_la_cuenta_cerrada(
     )
     await sesion.commit()
     assert (await llamar(cliente, ana)).status_code == 201
-    await sesion.execute(text("UPDATE llamada_mesero SET creada_en = now() - interval '2 minutes'"))
+    await sesion.execute(text("UPDATE llamada_mesero SET creada_en = now() - interval '4 minutes'"))
     await sesion.execute(
         text("UPDATE sesion_grupal SET estado = 'cuenta_cerrada', cuenta_cerrada_en = now()")
     )
@@ -181,13 +183,13 @@ async def test_la_misma_clave_devuelve_la_llamada_original_sin_crear_otra(
     primera = await llamar(cliente, ana, "clave-1")
     assert primera.status_code == 201
     assert "idempotent-replay" not in primera.headers
-    # Dentro del minuto: la repetición no choca con el enfriamiento (no es un 429 contra uno mismo).
+    # Dentro de los 3 minutos: la repetición no choca con el enfriamiento (no es un 429 contra uno mismo).
     otra = await llamar(cliente, ana, "clave-1")
     assert otra.status_code == 201
     assert otra.headers["idempotent-replay"] == "true"
     assert otra.json() == primera.json()
     assert len(await _llamadas(sesion)) == 1
-    # Una clave nueva dentro del minuto sí es una llamada nueva: 429.
+    # Una clave nueva dentro de la espera sí es una llamada nueva: 429.
     assert codigo(await llamar(cliente, ana, "clave-2")) == (429, "LLAMADA_RECIENTE")
     # Un 429 no deja clave guardada.
     guardadas = await sesion.scalar(
@@ -320,12 +322,12 @@ async def test_una_llamada_fechada_en_el_futuro_no_bloquea_la_mesa(
         assert (await llamar(cliente, ana)).status_code == 201, adelanto
         segunda = await llamar(cliente, ana)
         assert codigo(segunda) == (429, "LLAMADA_RECIENTE"), adelanto
-        assert 1 <= segunda.json()["error"]["detalles"]["espera_s"] <= 60, adelanto
-        assert int(segunda.headers["retry-after"]) <= 60, adelanto
+        assert 1 <= segunda.json()["error"]["detalles"]["espera_s"] <= 180, adelanto
+        assert int(segunda.headers["retry-after"]) <= 180, adelanto
 
 
 @pytest.mark.ac("AC-12.3")
-async def test_con_un_reloj_atrasado_la_espera_nunca_pasa_de_60_segundos(
+async def test_con_un_reloj_atrasado_la_espera_nunca_pasa_de_180_segundos(
     cliente: AsyncClient, sesion: AsyncSession, mesa: Mesa
 ) -> None:
     """A1, en el servicio: primero `t0` y después `t0 - 1 h` (reloj que retrocede)."""
@@ -339,21 +341,103 @@ async def test_con_un_reloj_atrasado_la_espera_nunca_pasa_de_60_segundos(
     with pytest.raises(ErrorCarta) as e:
         await servicio.llamar(sesion, inv, ahora=atras + timedelta(seconds=1))
     assert (e.value.http, e.value.codigo) == (429, "LLAMADA_RECIENTE")
-    assert e.value.detalles["espera_s"] <= 60
+    assert e.value.detalles["espera_s"] <= 180
 
 
 @pytest.mark.ac("AC-12.3")
-async def test_el_limite_es_exactamente_60_segundos(
+async def test_el_limite_es_exactamente_180_segundos(
     cliente: AsyncClient, sesion: AsyncSession, mesa: Mesa
 ) -> None:
     (ana,) = await comensales(cliente, mesa.codigo_publico, 1)
     inv = await _invitado(cliente, sesion, ana, mesa)
     t0 = datetime.now(UTC)
     await servicio.llamar(sesion, inv, ahora=t0)
-    with pytest.raises(ErrorCarta) as e:
-        await servicio.llamar(sesion, inv, ahora=t0 + timedelta(seconds=59, milliseconds=999))
-    assert (e.value.http, e.value.codigo) == (429, "LLAMADA_RECIENTE")
-    assert (await servicio.llamar(sesion, inv, ahora=t0 + timedelta(seconds=60))).repetida is False
+    with pytest.raises(ErrorCarta) as pronto:  # los segundos que faltan, hacia arriba: 179.5 → 180
+        await servicio.llamar(sesion, inv, ahora=t0 + timedelta(milliseconds=500))
+    assert pronto.value.cabeceras == {"Retry-After": "180"}
+    for pasado in (timedelta(seconds=179), timedelta(seconds=179, milliseconds=999)):
+        with pytest.raises(ErrorCarta) as e:
+            await servicio.llamar(sesion, inv, ahora=t0 + pasado)
+        assert (e.value.http, e.value.codigo) == (429, "LLAMADA_RECIENTE"), pasado
+        assert e.value.cabeceras == {"Retry-After": "1"}, pasado
+    assert (await servicio.llamar(sesion, inv, ahora=t0 + timedelta(seconds=180))).repetida is False
+
+
+def _la_base_dice(monkeypatch: pytest.MonkeyPatch, momento: datetime) -> None:
+    async def hora(_sesion: AsyncSession) -> datetime:
+        return momento
+
+    monkeypatch.setattr(servicio, "_hora_de_la_base", hora)
+
+
+@pytest.mark.ac("AC-12.3")
+async def test_por_la_ruta_con_la_hora_de_la_base_el_borde_es_2_59_y_3_00_aunque_ya_este_atendida(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    mesa: Mesa,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """La primera llamada toma la hora real de la base; luego la «hora de la base» es la de la
+    fila más lo que se quiera probar. Atenderla a los 100 s no reinicia la espera (a los 180 s
+    ya se puede) ni la acorta (a los 179 s todavía no)."""
+    (ana,) = await comensales(cliente, mesa.codigo_publico, 1)
+    assert (await llamar(cliente, ana)).status_code == 201
+    (fila,) = await _llamadas(sesion)
+    creada = fila.creada_en
+    await sesion.execute(
+        text("UPDATE llamada_mesero SET atendida_en = :t"),
+        {"t": creada + timedelta(seconds=100)},
+    )
+    await sesion.commit()
+
+    _la_base_dice(monkeypatch, creada + timedelta(seconds=179))
+    antes = await llamar(cliente, ana)
+    assert codigo(antes) == (429, "LLAMADA_RECIENTE")
+    assert antes.headers["retry-after"] == "1"
+    assert antes.json()["error"]["detalles"]["espera_s"] == 1
+
+    _la_base_dice(monkeypatch, creada + timedelta(seconds=180))
+    assert (await llamar(cliente, ana)).status_code == 201
+    assert len(await _llamadas(sesion)) == 2
+
+
+@pytest.mark.ac("AC-12.3")
+async def test_la_pestana_de_antes_a_los_60_s_recibe_429_con_lo_que_falta(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    mesa: Mesa,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Una pestaña con el JS de antes vuelve a ofrecer el botón a los 60 s: el servidor le da lo
+    que ella sabe leer (429, `LLAMADA_RECIENTE` y `Retry-After`) con los 120 s que faltan."""
+    (ana,) = await comensales(cliente, mesa.codigo_publico, 1)
+    assert (await llamar(cliente, ana, "vieja-1")).status_code == 201
+    (fila,) = await _llamadas(sesion)
+    _la_base_dice(monkeypatch, fila.creada_en + timedelta(seconds=60))
+    respuesta = await llamar(cliente, ana, "vieja-2")
+    assert codigo(respuesta) == (429, "LLAMADA_RECIENTE")
+    assert respuesta.headers["retry-after"] == "120"
+    assert respuesta.json()["error"]["detalles"] == {"espera_s": 120}
+    assert len(await _llamadas(sesion)) == 1
+    # Y repetir la clave de la llamada que sí se hizo sigue devolviéndola, dentro de la espera.
+    repetida = await llamar(cliente, ana, "vieja-1")
+    assert (repetida.status_code, repetida.headers.get("idempotent-replay")) == (201, "true")
+    assert repetida.json()["id"] == str(fila.id)
+
+
+@pytest.mark.ac("AC-12.3")
+def test_el_contrato_publica_los_3_minutos() -> None:
+    """De aquí lee el teléfono su cuenta atrás (`frontend/src/comensal/orden/espera.test.ts`)."""
+    ruta = app.openapi()["paths"][RUTA]["post"]
+    demasiado_pronto = ruta["responses"]["429"]
+    assert demasiado_pronto["headers"]["Retry-After"]["schema"] == {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 180,
+    }
+    assert "3 minutos" in demasiado_pronto["description"]
+    assert "3 minutos" in ruta["summary"]
+    assert "3 minutos" in ruta["description"]
 
 
 @pytest.mark.ac("AC-12.3")
@@ -378,6 +462,37 @@ async def test_la_llamada_espera_el_candado_de_la_sesion(
             assert (await asyncio.wait_for(tarea, 5)).status_code == 201
     finally:
         await ajena.close()
+
+
+@pytest.mark.ac("AC-12.3")
+async def test_dos_miembros_con_la_mesa_retenida(
+    esquema_migrado: str, confirmada: MesaConfirmada
+) -> None:
+    """La del `gather` de arriba pasa sin candado si las dos no se cruzan; aquí se cruzan a la
+    fuerza: con la sesión retenida por otra conexión ninguna avanza, y la hora de la llamada es la
+    de después de conseguir el candado."""
+    dsn = esquema_migrado.replace("postgresql+asyncpg://", "postgresql://", 1)
+    ajena = await asyncpg.connect(dsn)
+    try:
+        async with await cliente_confirmado() as http:
+            tokens = [await entrar(http, confirmada.codigo) for _ in range(2)]
+            tx = ajena.transaction()
+            await tx.start()
+            await ajena.execute(
+                "SELECT 1 FROM sesion_grupal WHERE restaurante_id = $1 FOR NO KEY UPDATE",
+                confirmada.restaurante,
+            )
+            tareas = [asyncio.create_task(http.post(RUTA, headers=con_cookie(t))) for t in tokens]
+            await asyncio.sleep(0.5)
+            assert not any(t.done() for t in tareas), "una llamada no esperó el candado"
+            al_soltar: datetime = await ajena.fetchval("SELECT clock_timestamp()")
+            await tx.rollback()
+            respuestas = await asyncio.wait_for(asyncio.gather(*tareas), 5)
+    finally:
+        await ajena.close()
+    assert sorted(r.status_code for r in respuestas) == [201, 429]
+    (creada,) = [r.json() for r in respuestas if r.status_code == 201]
+    assert datetime.fromisoformat(creada["creada_en"]) > al_soltar
 
 
 @pytest.mark.ac("AC-12.3")
