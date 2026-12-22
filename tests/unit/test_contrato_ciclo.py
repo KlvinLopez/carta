@@ -232,6 +232,9 @@ def test_la_propina_declarada_es_solo_un_dato_en_centavos(openapi: dict[str, Any
     assert {"consumo_centavos", "propina_centavos", "total_a_cobrar_centavos"} <= set(cuenta)
 
 
+RUTAS_VALIDAR_PAGO = {
+    f"{base}/miembros/{{miembro_id}}/pago/validar" for base in (OP, f"{A}{R}/pedidos")
+}
 PALABRAS_DESCUENTO = ("descuent", "cupon", "cupón", "cortesia", "promocion", "bonific")
 # Ningún cuerpo de entrada lleva dinero salvo la propina declarada (regla dura 4, AC-37.11).
 CAMPOS_DE_DINERO = {
@@ -256,7 +259,66 @@ def test_no_hay_forma_de_capturar_un_descuento(openapi: dict[str, Any]) -> None:
             continue  # el operador sí fija el precio de su menú en `/admin` (US-16)
         campos = _propiedades(openapi, esquema)
         assert not campos & CAMPOS_DE_DINERO, (metodo, ruta, campos & CAMPOS_DE_DINERO)
-        assert not [c for c in campos if "centavos" in c and c != "propina_centavos"], ruta
+        # `total_visto_centavos` (T-4.31, AC-29.16) no es un monto que entre a la cuenta: el servicio
+        # sólo lo compara con el total que él calcula, y sólo existe al validar el pago.
+        admitidos = {"propina_centavos"}
+        if ruta in RUTAS_VALIDAR_PAGO:
+            admitidos = {"total_visto_centavos"}
+        assert not [c for c in campos if "centavos" in c and c not in admitidos], ruta
+
+
+@pytest.mark.ac("AC-29.16")
+def test_validar_el_pago_admite_el_total_que_se_vio_con_la_cota_del_total(
+    openapi: dict[str, Any],
+) -> None:
+    """Las dos rutas gemelas, con el mismo cuerpo: opcional durante una versión (ADR-016) y con la
+    cota de `total_a_cobrar_centavos` (todo total que se enseña se puede mandar)."""
+    total = _esquemas(openapi)["CuentaComensal"]["properties"]["total_a_cobrar_centavos"]
+    cotas = {"minimum": total["minimum"], "maximum": total["maximum"]}
+    for ruta in RUTAS_VALIDAR_PAGO:
+        assert _esquema_de_entrada("post", ruta) == "ValidarPago"
+    cuerpo = _esquemas(openapi)["ValidarPago"]
+    assert cuerpo["required"] == ["sesion_id"]
+    (entero,) = [
+        x
+        for x in cuerpo["properties"]["total_visto_centavos"]["anyOf"]
+        if x.get("type") == "integer"
+    ]
+    assert {k: entero[k] for k in cotas} == cotas
+
+
+# Dónde puede salir un autor hacia el comensal (AC-29.17). Un esquema nuevo con `Autor` en `/p` tiene
+# que pasar por `ciclo._Nombres` con `para_el_comensal` y añadirse aquí con su prueba.
+ESQUEMAS_CON_AUTOR_PARA_EL_COMENSAL = {"CuentaComensal"}
+# Nombres de quien atiende fuera de `Autor`: sólo los lee el personal (`ComandaOp`, `MesaOp`…).
+CAMPOS_CON_NOMBRE_DE_QUIEN_ATIENDE = {
+    "atendida_por",
+    "servida_por",
+    "no_disponible_por",
+    "por_nombre",
+    "nombre_display",
+    "persona",
+}
+
+
+@pytest.mark.ac("AC-29.17")
+def test_al_comensal_solo_le_llega_un_autor_en_su_cuenta(openapi: dict[str, Any]) -> None:
+    """Recorre lo que responde cada ruta de `/p`: sólo la cuenta lleva autores y ninguna trae el
+    nombre de quien atiende por otro campo."""
+    con_autor = set()
+    for ruta, operaciones in openapi["paths"].items():
+        if not ruta.startswith(f"{P}/"):
+            continue
+        for metodo, operacion in operaciones.items():
+            esquema = (_esquema_2xx(operacion) or "").removesuffix("[]").removeprefix("evento:")
+            if not esquema:
+                continue
+            vistos: set[str] = set()
+            campos = _propiedades(openapi, esquema, vistos)
+            assert not campos & CAMPOS_CON_NOMBRE_DE_QUIEN_ATIENDE, (metodo, ruta)
+            if "Autor" in vistos:
+                con_autor.add(esquema)
+    assert con_autor == ESQUEMAS_CON_AUTOR_PARA_EL_COMENSAL
 
 
 @pytest.mark.ac("AC-37.11")
@@ -406,6 +468,7 @@ CUERPOS_VALIDOS: dict[str, dict[str, Any]] = {
     "LiberarMesa": {"sesion_id": UUID_X, "con_cargos": True},
     "EntradaMesa": {"sesion_id": UUID_X, "cerrada": True},
     "PasarCuenta": {"sesion_id": UUID_X, "destino_miembro_id": UUID_X},
+    "ValidarPago": {"sesion_id": UUID_X, "total_visto_centavos": 52800},
 }
 
 
@@ -589,6 +652,7 @@ CAMPOS_DE_ENTRADA = {
     "LiberarMesa": {"sesion_id", "con_cargos", "motivo"},  # `motivo`: AC-42.20 (T-4.23)
     "EntradaMesa": {"sesion_id", "cerrada"},
     "PasarCuenta": {"sesion_id", "destino_miembro_id"},
+    "ValidarPago": {"sesion_id", "total_visto_centavos"},  # AC-29.16 (T-4.31): sólo se compara
     # T-3.27: el aparato pide su código con el `slug`; el dueño aprueba con código y nombre.
     "PedirCodigoAparato": {"slug"},
     "AprobarAparato": {"codigo", "nombre"},

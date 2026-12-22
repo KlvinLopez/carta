@@ -1086,7 +1086,8 @@ export interface paths {
         /**
          * Validar el pago; la propina se anota a quien valida (AC-29.8, AC-37.7)
          * @description La cuenta queda «pagada» con hora y quién validó; con la última, la mesa pasa a
-         *     «pagada» (AC-29.8). 409 `CUENTA_ABIERTA` o `PAGO_YA_VALIDADO`. Exige `validar_pago`.
+         *     «pagada» (AC-29.8). 409 `CUENTA_ABIERTA` o `PAGO_YA_VALIDADO`, y 409 `TOTAL_CAMBIADO` si
+         *     `total_visto_centavos` ya no es el total a cobrar (AC-29.16). Exige `validar_pago`.
          */
         post: operations["validar_pago_api_v1_op_miembros__miembro_id__pago_validar_post"];
         delete?: never;
@@ -2015,7 +2016,8 @@ export interface paths {
         put?: never;
         /**
          * Validar el pago; la propina se anota a quien valida (AC-29.8, AC-37.7)
-         * @description La propina validada queda a nombre del dueño (`pago_validado_por_usuario_id`).
+         * @description La propina validada queda a nombre del dueño (`pago_validado_por_usuario_id`). 409
+         *     `TOTAL_CAMBIADO` si `total_visto_centavos` ya no es el total a cobrar (AC-29.16).
          */
         post: operations["validar_pago_api_v1_admin_restaurantes__rid__pedidos_miembros__miembro_id__pago_validar_post"];
         delete?: never;
@@ -2273,7 +2275,8 @@ export interface components {
         /**
          * Autor
          * @description Quién hizo un paso. `nombre` sólo para el personal o el operador (p. ej. «Marisol»):
-         *     nunca el alias del comensal.
+         *     nunca el alias del comensal. En lo que lee el comensal, un `operador` se llama siempre
+         *     «El encargado» (AC-29.17); el personal y el panel reciben su nombre real.
          */
         Autor: {
             /**
@@ -2841,6 +2844,11 @@ export interface components {
          * @description Responde `202` sin cuerpo: un fallo de analítica nunca se ve en la app.
          */
         EventosLote: {
+            /**
+             * Lote Id
+             * @description Lo pone el teléfono, uno por lote: si el mismo lote llega otra vez en 24 h (un reintento), responde el mismo `202` y no cuenta dos veces.
+             */
+            lote_id?: string | null;
             /** Eventos */
             eventos: components["schemas"]["EventoEntrada"][];
         };
@@ -4663,6 +4671,22 @@ export interface components {
              * @example 02:00
              */
             cierra: string;
+        };
+        /**
+         * ValidarPago
+         * @description Validar el pago de una cuenta (AC-29.8) sobre el total que la persona vio (AC-29.16).
+         */
+        ValidarPago: {
+            /**
+             * Sesion Id
+             * Format: uuid
+             */
+            sesion_id: string;
+            /**
+             * Total Visto Centavos
+             * @description El total a cobrar que enseñaba la pantalla al tocar. Sólo se compara: si ya no es el de la cuenta, 409 `TOTAL_CAMBIADO` y nada cambia. Opcional durante una versión (ADR-016): sin él se valida sin comparar.
+             */
+            total_visto_centavos?: number | null;
         };
         /** VarianteImportada */
         "VarianteImportada-Input": {
@@ -9181,7 +9205,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SobreSesion"];
+                "application/json": components["schemas"]["ValidarPago"];
             };
         };
         responses: {
@@ -14469,7 +14493,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SobreSesion"];
+                "application/json": components["schemas"]["ValidarPago"];
             };
         };
         responses: {

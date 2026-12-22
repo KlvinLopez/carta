@@ -32,7 +32,14 @@ El autor sale del token en la ruta (`entrada.AutorPersonal`), nunca del cuerpo.
 dato declarado (AC-37.9): se guarda al cerrar, se cambia hasta la validación (AC-37.8) y queda
 anotada a quien valida (`pago_validado_por_*`, AC-37.7). El total a cobrar es consumo + propina
 y nunca pasa de `TOPE_TOTAL_CENTAVOS` (422, nunca 500). Mientras la cuenta está abierta nadie ve
-propina: el total es el consumo (lectura 1 de la Spec 001).
+propina: el total es el consumo (lectura 1 de la Spec 001). El pago se valida sobre el total que
+la persona vio (AC-29.16): se compara bajo el candado con el de `_cuentas`, la misma función que
+arma lo que se enseña, y si cambió no se valida nada (409 `TOTAL_CAMBIADO`).
+
+**El nombre de quien actúa**: el personal y el dueño ven el nombre real de cada autor; al
+comensal, un operador le sale como «El encargado» (AC-29.17), porque el nombre de su cuenta no
+es para la mesa. Lo decide `_Nombres`, el único sitio de donde salen los nombres de los autores, y
+toda cuenta que va al comensal sale de `_cuenta_del_comensal`.
 
 **Decisiones de esta tarea** (fila de T-3.8 en 04 §11): cerrar una cuenta ya cerrada devuelve la
 cuenta sin cambios (reintento sin respuesta); «ya pagué» y la propina exigen la cuenta cerrada
@@ -73,7 +80,7 @@ from app.db.models import (
     SesionGrupal,
     Usuario,
 )
-from app.schemas.ciclo import CuentaComensal, MarcaTiempo
+from app.schemas.ciclo import EL_ENCARGADO, CuentaComensal, MarcaTiempo
 from app.services import orden as servicio_orden
 from app.services import sesion as servicio_sesion
 from app.services.entrada import AutorPersonal, autor_activo
@@ -135,6 +142,15 @@ def cuenta_abierta() -> ErrorCarta:
 
 def pago_ya_validado() -> ErrorCarta:
     return ErrorCarta("PAGO_YA_VALIDADO", "El pago de esta cuenta ya se validó.", 409)
+
+
+def total_cambiado() -> ErrorCarta:
+    """El mensaje se muestra tal cual en la hoja de confirmación (`textos.ts` del personal)."""
+    return ErrorCarta(
+        "TOTAL_CAMBIADO",
+        "El pago no se validó: la cuenta cambió. Revisa el total nuevo.",
+        409,
+    )
 
 
 def mesa_pagada() -> ErrorCarta:
@@ -370,7 +386,7 @@ async def cerrar_mi_cuenta(
             propina=propina_centavos,
         ):
             await evaluar_mesa(sesion, grupal, momento, None)
-        cuenta = (await _cuentas(sesion, grupal.id, solo=miembro.id))[miembro.id]
+        cuenta = await _cuenta_del_comensal(sesion, grupal.id, miembro.id)
     except BaseException:
         await sesion.rollback()
         raise
@@ -514,7 +530,7 @@ async def cambiar_mi_propina(
         miembro.propina_centavos = propina_centavos
         grupal.ultima_actividad_en = momento
         await sesion.flush()
-        cuenta = (await _cuentas(sesion, grupal.id, solo=miembro.id))[miembro.id]
+        cuenta = await _cuenta_del_comensal(sesion, grupal.id, miembro.id)
     except BaseException:
         await sesion.rollback()
         raise
@@ -537,7 +553,7 @@ async def avisar_pago(
             sesion.add(nueva_marca(grupal, "pago_avisado", miembro_id=miembro.id))
             grupal.ultima_actividad_en = momento
             await sesion.flush()
-        cuenta = (await _cuentas(sesion, grupal.id, solo=miembro.id))[miembro.id]
+        cuenta = await _cuenta_del_comensal(sesion, grupal.id, miembro.id)
     except BaseException:
         await sesion.rollback()
         raise
@@ -556,13 +572,26 @@ async def validar_pago(
     miembro_id: UUID,
     autor: AutorPersonal,
     *,
+    total_visto_centavos: int | None = None,
     ahora: datetime | None = None,
 ) -> None:
     """El personal (o el dueño) valida el pago de una cuenta cerrada, hecho fuera de la app
     (AC-29.8): `pagada` con hora y quién, y la propina declarada queda anotada a esa persona
     (AC-37.7). Sin aviso «ya pagué» también vale. Con la cuenta abierta, 409 `CUENTA_ABIERTA`;
     ya validada, 409 `PAGO_YA_VALIDADO` (dos validaciones a la vez dejan una). Con la última,
-    la mesa pasa a «pagada». Confirma."""
+    la mesa pasa a «pagada». Confirma.
+
+    `total_visto_centavos` es el total a cobrar que la persona tenía en la pantalla (AC-29.16): si
+    ya no es el de la cuenta, 409 `TOTAL_CAMBIADO` sin escribir nada. Se compara **después** del
+    candado, que toman también todos los que cambian el total de una cuenta cerrada (la propina,
+    reabrir, cancelar un platillo, pasar una cuenta), y con `_cuentas`: no hay otra fórmula. Sin él
+    (una pestaña abierta con el JS de antes, ADR-016) se valida sin comparar y el registro cuenta
+    la petición: cuando deje de contar, el campo pasa a obligatorio."""
+    if total_visto_centavos is None:
+        log.info(
+            "validar el pago sin el total que se vio",
+            extra={"codigo": "SIN_TOTAL_VISTO", "restaurante_id": str(restaurante_id)},
+        )
     momento = _ahora(ahora)
     try:
         grupal = await _del_personal(sesion, restaurante_id, sesion_id, autor)
@@ -571,6 +600,10 @@ async def validar_pago(
             raise pago_ya_validado()
         if miembro.estado != "cuenta_cerrada":
             raise cuenta_abierta()
+        if total_visto_centavos is not None:
+            cuenta = (await _cuentas(sesion, grupal.id, solo=miembro.id))[miembro.id]
+            if cuenta.total_a_cobrar_centavos != total_visto_centavos:
+                raise total_cambiado()
         miembro.estado = "pagada"
         miembro.pago_validado_en = momento
         miembro.pago_validado_por_personal_id = autor.personal_id
@@ -952,43 +985,78 @@ async def regresar_mesa(
 _ESTADO_CUENTA = {"activo": "pidiendo", "desconectado": "pidiendo"}
 
 
+@dataclass(frozen=True)
+class _Nombres:
+    """El autor de cada acción como lo lee quien la va a ver: el único sitio donde un autor recibe
+    su nombre. El personal, con el que tiene en el restaurante; el operador, con el
+    `nombre_display` de su cuenta, salvo para el comensal, a quien le sale siempre «El encargado»
+    (AC-29.17), también si su cuenta no tiene nombre."""
+
+    personas: dict[UUID, str]
+    usuarios: dict[UUID, str | None]
+    para_el_comensal: bool
+
+    def autor(
+        self, tipo: str, *, personal_id: UUID | None, usuario_id: UUID | None
+    ) -> dict[str, Any]:
+        if tipo == "personal":
+            nombre = self.personas.get(personal_id) if personal_id else None
+            return {"tipo": tipo, "nombre": nombre}
+        if tipo == "operador":
+            if self.para_el_comensal:
+                return {"tipo": tipo, "nombre": EL_ENCARGADO}
+            nombre = self.usuarios.get(usuario_id) if usuario_id else None
+            return {"tipo": tipo, "nombre": nombre}
+        return {"tipo": tipo}
+
+    def de_la_marca(self, marca: MarcaCiclo) -> dict[str, Any]:
+        return self.autor(
+            marca.autor, personal_id=marca.autor_personal_id, usuario_id=marca.autor_usuario_id
+        )
+
+    def de_la_cancelacion(self, item: ItemOrden) -> dict[str, Any]:
+        tipo = (
+            "personal"
+            if item.cancelado_por_personal_id is not None
+            else "operador"
+            if item.cancelado_por_usuario_id is not None
+            else "sistema"
+        )
+        return self.autor(
+            tipo,
+            personal_id=item.cancelado_por_personal_id,
+            usuario_id=item.cancelado_por_usuario_id,
+        )
+
+
 async def _nombres(
-    sesion: AsyncSession, personas: set[UUID], usuarios: set[UUID]
-) -> dict[tuple[str, UUID], str | None]:
-    """Nombre de cada persona del personal y de cada operador (`nombre_display`)."""
-    nombres: dict[tuple[str, UUID], str | None] = {}
-    if personas:
+    sesion: AsyncSession,
+    marcas: Sequence[MarcaCiclo],
+    filas: Sequence[ItemOrden] = (),
+    *,
+    para_el_comensal: bool = False,
+) -> _Nombres:
+    """Los nombres de quien aparece en las marcas y de quien canceló alguno de los ítems. Para el
+    comensal, el de los operadores ni se lee de la base."""
+    ids_p = {m.autor_personal_id for m in marcas if m.autor_personal_id}
+    ids_p |= {i.cancelado_por_personal_id for i in filas if i.cancelado_por_personal_id}
+    ids_u = {m.autor_usuario_id for m in marcas if m.autor_usuario_id}
+    ids_u |= {i.cancelado_por_usuario_id for i in filas if i.cancelado_por_usuario_id}
+    personas: dict[UUID, str] = {}
+    if ids_p:
         filas_p = await sesion.execute(
             select(PersonalRestaurante.id, PersonalRestaurante.nombre).where(
-                PersonalRestaurante.id.in_(personas)
+                PersonalRestaurante.id.in_(ids_p)
             )
         )
-        nombres.update((("personal", pid), nombre) for pid, nombre in filas_p.all())
-    if usuarios:
+        personas = {pid: nombre for pid, nombre in filas_p.all()}
+    usuarios: dict[UUID, str | None] = {}
+    if ids_u and not para_el_comensal:
         filas_u = await sesion.execute(
-            select(Usuario.id, Usuario.nombre_display).where(Usuario.id.in_(usuarios))
+            select(Usuario.id, Usuario.nombre_display).where(Usuario.id.in_(ids_u))
         )
-        nombres.update((("operador", uid), visible) for uid, visible in filas_u.all())
-    return nombres
-
-
-async def _autores(
-    sesion: AsyncSession, marcas: Sequence[MarcaCiclo], filas: Sequence[ItemOrden] = ()
-) -> dict[tuple[str, UUID], str | None]:
-    """Nombres de quien aparece en las marcas y de quien canceló alguno de los ítems."""
-    personas = {m.autor_personal_id for m in marcas if m.autor_personal_id}
-    personas |= {i.cancelado_por_personal_id for i in filas if i.cancelado_por_personal_id}
-    usuarios = {m.autor_usuario_id for m in marcas if m.autor_usuario_id}
-    usuarios |= {i.cancelado_por_usuario_id for i in filas if i.cancelado_por_usuario_id}
-    return await _nombres(sesion, personas, usuarios)
-
-
-def _autor_json(marca: MarcaCiclo, nombres: dict[tuple[str, UUID], str | None]) -> dict[str, Any]:
-    if marca.autor == "personal" and marca.autor_personal_id:
-        return {"tipo": "personal", "nombre": nombres.get(("personal", marca.autor_personal_id))}
-    if marca.autor == "operador" and marca.autor_usuario_id:
-        return {"tipo": "operador", "nombre": nombres.get(("operador", marca.autor_usuario_id))}
-    return {"tipo": marca.autor}
+        usuarios = {uid: visible for uid, visible in filas_u.all()}
+    return _Nombres(personas, usuarios, para_el_comensal)
 
 
 async def _marcas(sesion: AsyncSession, sesion_id: UUID) -> list[MarcaCiclo]:
@@ -1026,11 +1094,25 @@ async def cuentas_de_la_sesion(
     return await _cuentas(sesion, sesion_id)
 
 
+async def _cuenta_del_comensal(
+    sesion: AsyncSession, sesion_id: UUID, miembro_id: UUID
+) -> CuentaComensal:
+    """La cuenta como la lee su dueño: todo lo que va a `/p/cuenta*` sale de aquí, con el
+    operador como «El encargado» (AC-29.17)."""
+    cuentas = await _cuentas(sesion, sesion_id, solo=miembro_id, para_el_comensal=True)
+    return cuentas[miembro_id]
+
+
 async def _cuentas(
-    sesion: AsyncSession, sesion_id: UUID, *, solo: UUID | None = None
+    sesion: AsyncSession,
+    sesion_id: UUID,
+    *,
+    solo: UUID | None = None,
+    para_el_comensal: bool = False,
 ) -> dict[UUID, CuentaComensal]:
     """`cuentas_de_la_sesion` sin comprobar el restaurante (quien llama ya lo hizo). Con `solo`,
-    sólo esa cuenta, y si no cabe en el contrato, 422 `TOTAL_FUERA_DE_RANGO`."""
+    sólo esa cuenta, y si no cabe en el contrato, 422 `TOTAL_FUERA_DE_RANGO`. Lo que va al
+    comensal se pide por `_cuenta_del_comensal`."""
     consumo = await servicio_orden.consumo_por_miembro(sesion, sesion_id)
     miembros = (
         await sesion.scalars(
@@ -1073,7 +1155,9 @@ async def _cuentas(
         ).all():
             repartos[fila.item_id].append(fila)
     marcas = await _marcas(sesion, sesion_id)
-    nombres = await _autores(sesion, marcas, [i for i, _ in filas])
+    nombres = await _nombres(
+        sesion, marcas, [i for i, _ in filas], para_el_comensal=para_el_comensal
+    )
 
     ultima: dict[tuple[str, UUID], MarcaCiclo] = {}
     for marca in marcas:  # en orden: la última de cada paso y cuenta queda
@@ -1084,7 +1168,7 @@ async def _cuentas(
         if en is None:
             return None
         marca = ultima.get((paso, miembro_id))
-        por = _autor_json(marca, nombres) if marca is not None else {"tipo": "sistema"}
+        por = nombres.de_la_marca(marca) if marca is not None else {"tipo": "sistema"}
         return {"en": en, "por": por}
 
     partidas: dict[UUID, list[dict[str, Any]]] = defaultdict(list)
@@ -1096,19 +1180,7 @@ async def _cuentas(
         )
         cancelada = None
         if item.estado == "cancelado_personal" and item.cancelado_en is not None:
-            if item.cancelado_por_personal_id is not None:
-                por = {
-                    "tipo": "personal",
-                    "nombre": nombres.get(("personal", item.cancelado_por_personal_id)),
-                }
-            elif item.cancelado_por_usuario_id is not None:
-                por = {
-                    "tipo": "operador",
-                    "nombre": nombres.get(("operador", item.cancelado_por_usuario_id)),
-                }
-            else:
-                por = {"tipo": "sistema"}
-            cancelada = {"en": item.cancelado_en, "por": por}
+            cancelada = {"en": item.cancelado_en, "por": nombres.de_la_cancelacion(item)}
         partida = {
             "item_id": item.id,
             "platillo_id": item.platillo_id,
@@ -1195,7 +1267,7 @@ async def mi_cuenta(sesion: AsyncSession, invitado: Invitado) -> MiCuenta:
         raise servicio_sesion.credencial_ajena()
     if estado == "retirado":
         raise servicio_orden.fuera_de_la_mesa()
-    cuenta = (await _cuentas(sesion, grupal.id, solo=invitado.miembro_id))[invitado.miembro_id]
+    cuenta = await _cuenta_del_comensal(sesion, grupal.id, invitado.miembro_id)
     return MiCuenta(cuenta, etag_de(cuenta))
 
 
@@ -1217,13 +1289,13 @@ async def historial(
     una sesión de otro restaurante."""
     await _de_este_restaurante(sesion, sesion_id, restaurante_id)
     marcas = await _marcas(sesion, sesion_id)
-    nombres = await _autores(sesion, marcas)
+    nombres = await _nombres(sesion, marcas)
     return [
         MarcaTiempo.model_validate(
             {
                 "paso": m.paso,
                 "ocurrido_en": m.ocurrido_en,
-                "autor": _autor_json(m, nombres),
+                "autor": nombres.de_la_marca(m),
                 "miembro_id": m.miembro_id,
                 "comanda_id": m.comanda_id,
             }

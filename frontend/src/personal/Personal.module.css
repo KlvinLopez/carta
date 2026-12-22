@@ -432,3 +432,8 @@
 .hoja .qr {
   width: min(44vw, 160px);
 }
+
+/* El botón de confirmar recién cambió lo que confirma (T-4.31): no responde por un momento y se ve que no. */
+.enPausa {
+  opacity: 0.6;
+}

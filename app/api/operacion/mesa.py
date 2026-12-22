@@ -33,6 +33,7 @@ from app.schemas.personal_op import (
     MesaDetalleOp,
     PasarCuenta,
     SobreSesion,
+    ValidarPago,
 )
 from app.services import ciclo, comanda, correcciones, entrada
 from app.services.comanda import PersonaActual
@@ -321,16 +322,24 @@ async def reabrir_cuenta(
 )
 async def validar_pago(
     miembro_id: UUID,
-    cuerpo: SobreSesion,
+    cuerpo: ValidarPago,
     response: Response,
     persona: PersonaActual = Depends(CON_VALIDAR_PAGO),
     sesion: AsyncSession = Depends(get_db_session),
 ) -> MesaDetalleOp:
     """La cuenta queda «pagada» con hora y quién validó; con la última, la mesa pasa a
-    «pagada» (AC-29.8). 409 `CUENTA_ABIERTA` o `PAGO_YA_VALIDADO`. Exige `validar_pago`."""
+    «pagada» (AC-29.8). 409 `CUENTA_ABIERTA` o `PAGO_YA_VALIDADO`, y 409 `TOTAL_CAMBIADO` si
+    `total_visto_centavos` ya no es el total a cobrar (AC-29.16). Exige `validar_pago`."""
     rid = persona.restaurante_id
     mesa_id = await _mesa_de_la_sesion(sesion, rid, cuerpo.sesion_id)
-    await ciclo.validar_pago(sesion, rid, cuerpo.sesion_id, miembro_id, _autor(persona))
+    await ciclo.validar_pago(
+        sesion,
+        rid,
+        cuerpo.sesion_id,
+        miembro_id,
+        _autor(persona),
+        total_visto_centavos=cuerpo.total_visto_centavos,
+    )
     return await _detalle(response, sesion, rid, mesa_id)
 
 

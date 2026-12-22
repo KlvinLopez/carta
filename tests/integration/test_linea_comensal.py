@@ -447,7 +447,6 @@ async def test_tope_de_lineas_por_ip(
 
 
 @pytest.mark.ac("AC-40.12")
-@pytest.mark.ac("AC-24.2")
 async def test_entrando_directo_rotar_cabeceras_no_cambia_el_cubo_de_lineas(
     mesa: MesaConfirmada, http: AsyncClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -80,6 +80,10 @@ EXCEPCIONES = {
     "codigo_aparato": "la espera del aparato sin autorizar; la pantalla pregunta (ADR-018 §10)",
     # T-4.22 (0012). `llave_mesa` pasó a `OBSERVADAS` con T-4.23 (`0013`): el piso la lee.
     "entrada_por_red": "conteo del piloto (AC-42.25); no la lee ninguna línea",
+    # T-4.28 (0014, ADR-022): la analítica sustituye a `evento_analitica` y tampoco es estado.
+    "visita_analitica": "la analítica de cada visita; no cambia lo que ve una mesa ni el personal",
+    "conteo_platillo_dia": "ídem: las vistas de cada platillo y día",
+    "lote_analitica": "los lotes de las últimas 24 h, para no contar dos veces un reintento",
 }
 
 

@@ -1,8 +1,8 @@
 {
   "titulo": "Decisiones de Carta",
-  "actualizado": "2026-12-20",
-  "actualizado_texto": "20 de diciembre de 2026: tus respuestas a B17, B18 y B19, el límite medido de los restaurantes de 40 mesas y las tareas T-4.29 y T-4.30",
-  "edicion": "2026-12-20-4",
+  "actualizado": "2026-12-22",
+  "actualizado_texto": "22 de diciembre de 2026: hechas B3 y B5 (T-4.31), y B8 y B9 (T-4.28); queda una pregunta sobre probar con el motor de Safari (D14)",
+  "edicion": "2026-12-22-9",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
     "comensal": {"nombre": "Comensal", "color": "#8A5A00"},
@@ -180,7 +180,7 @@
       "archivo": "app/services/analitica.py",
       "contiene": "def hash_ip(ip: str | None, *, dia: date) -> str | None:"
     },
-    {"tarjeta": "B9", "archivo": "app/services/analitica.py", "contiene": "FAMILIAS = ("},
+    {"tarjeta": "B9", "archivo": "app/services/analitica.py", "contiene": "FAMILIAS = FAMILIAS_NAVEGADOR"},
     {"tarjeta": "B17", "archivo": "app/services/alertas.py", "contiene": "ALERTAS_CORREO_PARA"},
     {"tarjeta": "B13", "archivo": "app/api/publico/menu.py", "contiene": "methods=[\"HEAD\"]"},
     {"tarjeta": "B19", "archivo": "docs/plan/perf/2026-12-19-carga-local.md", "contiene": "| 261 ms | 418 ms |"},
@@ -228,9 +228,84 @@
       "tarjeta": "B19",
       "archivo": "docs/plan/perf/2026-12-19-carga-local.md",
       "contiene": "**2 restaurantes de 40 mesas a la vez cumplen todos los SLO de 02 §10.2**; con 3 ya no"
-    }
+    },
+    {"tarjeta": "D15", "archivo": ".github/workflows/ci.yml", "contiene": "--ignore-vuln GHSA-rr9w-vmjp-9cg9"}
   ],
   "tarjetas": [
+    {
+      "id": "D14", "seccion": "decidir", "grupo": "detalles",
+      "corto": "Teléfonos simulados",
+      "titulo": "¿Un repaso con el motor de Safari antes de tu prueba de teléfonos?",
+      "cuando": "No detiene nada: sirve más si entra antes de «Tres teléfonos y un iPhone»",
+      "escena": {
+        "titulo": "Buscaste un plugin que haga las pruebas de teléfonos por ti",
+        "pasos": [
+          {
+            "a": "calvin",
+            "como": "Tú, el 22 de diciembre",
+            "t": "Viste Mobile Agent Testers y preguntas si sirve para las pruebas que faltan.",
+            "tipo": "ok"
+          },
+          {
+            "a": "carta",
+            "como": "Lo que hace",
+            "t": "Lanza agentes de Claude en simuladores de iPhone y emuladores de Android. No usa teléfonos de verdad, y para una página web usa el navegador de Playwright con tamaño de teléfono.",
+            "tipo": "alerta"
+          },
+          {
+            "a": "carta",
+            "como": "Lo que falta probar",
+            "t": "El iPhone bloqueado 5 minutos, la autorización desde el icono de la pantalla de inicio y el sonido de la comanda sólo se pueden ver en un teléfono de verdad.",
+            "tipo": "alerta"
+          }
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "comparar",
+          "titulo": "Qué cubre cada uno de las pruebas pendientes",
+          "columnas": ["Teléfonos simulados", "Tus teléfonos"],
+          "filas": [
+            ["El iPhone bloqueado 5 min se pone al día en 3 s", "No", "Sí"],
+            ["La autorización vale desde Safari y desde el icono", "No", "Sí"],
+            ["El mesero oye la comanda", "No", "Sí"],
+            ["Un cambio se ve en los demás en 1 s", "Sólo entre navegadores", "Sí, con video"],
+            ["La pantalla se ve bien al tamaño de un iPhone", "Sí, con el motor de Safari", "Sí"]
+          ]
+        }
+      ],
+      "problema": [
+        "Hoy las pasadas con navegador de Carta corren sólo en Chromium, el motor de Chrome. El de Safari (WebKit) no lo probamos en automático: eso sí lo podemos ganar, y sin plugin.",
+        "El plugin corre en GitHub Actions con tu credencial de Claude guardada en GitHub. Lo que se le escribe a una corrida es público en un repositorio público, como el nuestro, y el enlace de una mesa es una llave.",
+        "Su hermano web-agent-testers corre en tu laptop, sin GitHub: agentes que usan la página como personas. Su autor avisa que «no es iOS ni es Safari»."
+      ],
+      "relacion": ["C7"],
+      "fuente": "github.com/pierridotite/mobile-agent-testers (docs/support.md, docs/scope.md y docs/configuration.md) y github.com/pierridotite/web-agent-testers (docs/browsers.md), consultados el 22 de diciembre de 2026; docs/piloto/ensayo.md; frontend/scripts/",
+      "opciones": [
+        {
+          "t": "Correr nuestras pasadas también con el motor de Safari",
+          "rec": true,
+          "efectos": [
+            "La maestra escribe una tarea corta: las pasadas de comensal, personal y eventos, también en WebKit.",
+            "No instala nada de terceros ni saca enlaces de Carta.",
+            "Tu prueba de teléfonos queda igual, con menos sorpresas de pantalla."
+          ]
+        },
+        {
+          "t": "Probar web-agent-testers en tu laptop",
+          "efectos": [
+            "Los agentes recorren staging como comensales y te dan un informe; gasta de tu plan de Claude.",
+            "Alguien tiene que darles la llave de la mesa desde la app del personal.",
+            "Tu prueba de teléfonos queda igual."
+          ]
+        },
+        {
+          "t": "Nada más: sólo la prueba con tus teléfonos",
+          "efectos": ["Nada cambia. Los fallos propios de Safari aparecen en tu prueba o en el restaurante."]
+        },
+        {"t": "Otra (escríbela)", "otra": true}
+      ]
+    },
     {
       "id": "A16", "seccion": "hecho", "grupo": "seguridad",
       "titulo": "Sacar entre dos: ¿puede un intruso con un segundo teléfono propio sacar a quien llegó antes?",
@@ -314,7 +389,8 @@
       "relacion": ["A11", "A12", "A15", "A1"],
       "fuente": "docs/specs/004-la-llave-de-la-mesa/spec.md (§6 y §8); docs/specs/001-ciclo-de-la-mesa/spec.md (AC-29.13 a AC-29.15, AC-30.9, US-33, AC-38.2 y AC-38.3); docs/research/2026-12-18-entrada-segura-por-qr.md (§4.2, §4.5 y §6); docs/plan/04_Fases_y_Tareas.md (T-3.10, T-3.25, T-3.26, T-4.13, T-4.14 y T-4.18)",
       "pr": "https://github.com/KlvinLopez/carta/pull/150",
-      "fecha": "2026-12-19"
+      "fecha": "2026-12-19",
+      "tambien": ["A8", "C5"]
     },
     {
       "id": "A15", "seccion": "hecho",
@@ -557,14 +633,15 @@
       "fuente": "04 §11, filas «T-4.10», «T-4.1» y «Maestra (integración de T-4.1)»; docs/plan/seguridad/2026-12-13-lista-basica.md"
     },
     {
-      "id": "B8", "seccion": "por_hacer",
+      "id": "B8", "seccion": "hecho",
       "titulo": "La huella de IP de la analítica, junto con B9",
       "tu_respuesta": "Resolverlo junto con B9, en el mismo ADR y la misma migración.",
       "decision": "Se resuelve con B9, en el mismo ADR y la misma migración: la huella de IP deja de poder revertirse con la llave del servidor.",
-      "quien": "T-4.28, con el ADR-022 que aprobaste el 19 de diciembre (B16, dentro de B9).",
-      "cuando": "Antes del primer restaurante",
+      "quien": "La construyó T-4.28: la analítica ya no calcula ni guarda ninguna huella de IP, y la migración 0014 vació las que había.",
       "relacion": ["B9"],
-      "fuente": "app/services/analitica.py; 04 §11, preguntas de la Fase 2 (12 de noviembre, pregunta 14) y fila «T-4.1» (16 de diciembre, punto d)"
+      "fuente": "app/services/analitica.py; 04 §11, preguntas de la Fase 2 (12 de noviembre, pregunta 14) y fila «T-4.1» (16 de diciembre, punto d)",
+      "pr": "https://github.com/KlvinLopez/carta/pull/162",
+      "fecha": "2026-12-22"
     },
     {
       "id": "A4", "seccion": "por_hacer",
@@ -583,38 +660,24 @@
       "fuente": "docs/specs/001-ciclo-de-la-mesa/spec.md (AC-33.10); app/services/entrada.py (`minutos_para_cerrar_primero`); app/db/models.py (umbrales); frontend/src/personal/DetalleMesa.tsx; 04 §11, fila «Maestra (integración de T-4.14)»"
     },
     {
-      "id": "A5", "seccion": "por_hacer",
-      "titulo": "«Seguir en la mesa N» sin código, siempre",
-      "tu_respuesta": "«Seguir en la mesa 3» la regresa sin mandarle el código ni depender del navegador; su sesión no cambia hasta que explícitamente se mueva de mesa. Lo que menos quiero es que el dueño tenga que regenerar los QR.",
-      "decision": "«Seguir en la mesa N» siempre funciona y no usa el código: el teléfono vuelve a su mesa con su pase (la cookie que ya tiene), aunque el dueño haya regenerado el QR. El servidor deja de mandar el código de la mesa en «Ya estás en otra mesa». Escanear otra mesa no cambia nada. Sólo «Cambiarme a esta mesa» la mueve, con las comprobaciones de A6 y de cargos.",
-      "quien": "La maestra enmendó AC-34.1 en el PR de la Spec 004 (sustituye la aclaración del 17 de diciembre). La construyen T-4.22 y T-4.24; si v0.3.0 tiene que salir antes, va en una tarea propia.",
-      "cuando": "Antes de v0.3.0",
-      "problema": [
-        "Es factible: el pase basta para leer la mesa (GET /p/sesion no pide el código).",
-        "Es más seguro que hoy: el código de la mesa deja de viajar en esa respuesta.",
-        "La segunda parte de tu respuesta, el anfitrión de la mesa, la resolvieron A11 y A13: el anfitrión es quien entra con la llave del mesero, y sacar a alguien lo confirman dos de la mesa o el mesero."
-      ],
-      "relacion": ["A6", "A11", "A13"],
-      "fuente": "docs/specs/001-ciclo-de-la-mesa/spec.md (AC-34.1); app/services/entrada.py; frontend/src/comensal/entrada/PantallaOtraMesa.tsx; 04 §11, fila «Maestra (integración de T-4.16)»"
-    },
-    {
-      "id": "B9", "seccion": "por_hacer",
+      "id": "B9", "seccion": "hecho",
       "titulo": "Analítica: una fila por visita y un conteo por platillo y día",
       "tu_respuesta": "Visita más platillo y día para los restaurantes premium, y sólo por día para los gratuitos: así no pesan casi nada. La purga, corta para los gratuitos y más larga para los premium, con más analítica. Se conservan ambos; qué puede ver cada restaurante depende de su categoría.",
       "contradiccion": "La v1 no tiene planes, y «analytics del restaurante» está en «Qué NO construir»; R6 (ADR-020) guarda 24 meses para todos. Por eso el escalonado por plan no entra a la v1: va a la Spec 002 de planes.",
       "decision": "El ADR (junto con B8) cambia las filas por evento de hoy por dos tablas: una fila por visita y un conteo por platillo y día. A 13 meses ocupan 8.9 MB por restaurante, frente a 89.5 MB hoy; sólo el conteo por día ocuparía 1.2 MB (medido el 6 de diciembre). En la v1 todos los restaurantes guardan las dos, 24 meses. Qué ve cada plan y cuánto guarda (premium, visita y platillo por día con historial largo; gratuito, sólo el conteo por día con purga corta) lo decide la Spec 002 de planes. El 19 de diciembre aprobaste el ADR-022 (tarjeta B16), que lo escribe, con la familia del navegador en la fila de la visita.",
-      "quien": "T-4.28, una hija en Opus con el skill /migracion, cuando T-4.4 y T-4.2 estén integradas; después T-4.6. La Spec 002 decide el escalonado cuando existan los planes.",
-      "cuando": "Antes de T-4.6",
+      "quien": "La construyó T-4.28 (ADR-022). Sigue T-4.6, el resumen y el reporte sobre estas tablas. La Spec 002 decide el escalonado cuando existan los planes.",
       "relacion": ["B8", "B1", "B14"],
       "fuente": "docs/research/2026-12-06-analitica-caso-real.md y .json (formas y muestra_de_las_formas); docs/research/2026-12-05-historia-de-una-mesa.md; frontend/src/comensal/analitica/cola.ts; app/db/models.py (sesion_grupal.inicio y comanda.creada_en); docs/mvp/adr/ADR-022-analitica-por-visita.md",
-      "tambien": ["B16"]
+      "tambien": ["B16"],
+      "pr": "https://github.com/KlvinLopez/carta/pull/162",
+      "fecha": "2026-12-22"
     },
     {
       "id": "B1", "seccion": "por_hacer",
       "titulo": "Un contador mientras piden y un reloj por fase, sólo para el personal",
       "tu_respuesta": "Sí: contador al ordenar y relojes de cocina, sobremesa, pagando y por limpiar, sólo para el personal.",
       "decision": "La tarjeta de la mesa en la app del personal dice la fase y su reloj: «Ordenando · 3 de 4 listos», «En cocina · 12 min» (desde que salió la ronda), «Sobremesa · 25 min» (desde que se sirvió la última comanda; vuelve a 0 si piden algo), «Pagando · 6 min» (desde que todos cerraron su cuenta) y «Por limpiar · 3 min» (desde que se validó el último pago). El color sigue contando los minutos sin acciones (AC-30.6). Se quitan «2 de 4 listos para pagar» y «3 de 4 pagaron». Los relojes no se ven en el teléfono del comensal. No pide datos nuevos: salen de horas que la base ya guarda.",
-      "quien": "La maestra enmienda la Spec 001 con /especificar, junto con C3 y C9. Después, una hija de la app del personal.",
+      "quien": "La hija de T-4.32 (04 §8), con C3, C9 y B6, cuando entren T-4.30 y T-4.31. Criterios AC-30.11 y AC-30.12.",
       "cuando": "Antes de v0.3.0",
       "relacion": ["C3", "C9", "B9"],
       "fuente": "docs/specs/001-ciclo-de-la-mesa/spec.md (AC-29.2, AC-29.4 y AC-30.6); app/db/models.py (comanda y sesion_grupal); frontend/src/comensal/orden/HojaOrden.tsx; frontend/src/personal/Mesas.tsx"
@@ -624,7 +687,7 @@
       "titulo": "«Dejar su cuenta en la mesa», el nombre nuevo de «Perdió su lugar»",
       "tu_respuesta": "Me gusta «Dejar su cuenta en la mesa», y que quede en el aire: que los demás no puedan cerrar su cuenta hasta que alguno la absorba (mejor absorberla que repartirla). El bloqueo tipo Uber necesita reconocer a la persona: quien no se registre paga en efectivo o transferencia validada por el mesero; quien se registre por correo o teléfono, en el futuro, con tarjeta, y a ése sí se le puede bloquear.",
       "decision": "La corrección y su marca se llaman «Dejar su cuenta en la mesa» en la app del personal y en el panel. Sólo cambia el texto. Qué pasa con las demás cuentas mientras ésa queda en el aire se decide en B15. Los pagos con tarjeta para registrados y el bloqueo tipo Uber quedan en la visión (B14).",
-      "quien": "La hija de la app del personal, con C3.",
+      "quien": "La hija de T-4.32 (04 §8), con B1, C3 y C9.",
       "cuando": "Antes de v0.3.0",
       "relacion": ["B15", "B14", "C2"],
       "fuente": "app/services/correcciones.py; app/services/ciclo.py (liberar sin pago); frontend/src/personal/DetalleMesa.tsx; docs/specs/001-ciclo-de-la-mesa/spec.md (AC-34.5)"
@@ -634,7 +697,7 @@
       "titulo": "Los rótulos nuevos de las mesas en la app del personal",
       "tu_respuesta": "Sí, estos rótulos.",
       "decision": "Libre, Ocupada (antes «Abierta»), Ordenando (antes «Armando»), Comanda lista, En cocina, Atendida, Pagando (antes «Cuenta cerrada») y Por limpiar (antes «Pagada»). Al marcarla limpia vuelve a «Libre». Cambian los textos de la app del personal y de los pedidos en vivo del panel, que usan las mismas pantallas. El ciclo de la mesa (C1) no cambia.",
-      "quien": "La hija de la app del personal, en la misma tarea que B1 y C9.",
+      "quien": "La hija de T-4.32 (04 §8), con B1, B6 y C9. Criterio AC-30.10.",
       "cuando": "Antes de v0.3.0",
       "relacion": ["B1", "C9", "C10"],
       "fuente": "frontend/src/personal/estado.ts, Mesas.tsx, DetalleMesa.tsx y TarjetaComensal.tsx; docs/specs/001-ciclo-de-la-mesa/spec.md (el prototipo dice «Pagando»)"
@@ -644,7 +707,7 @@
       "titulo": "Quitar «¿todo bien?» de la tarjeta de la mesa",
       "tu_respuesta": "Quitar sólo el texto «¿todo bien?» de la tarjeta; el recordatorio sigue en el detalle.",
       "decision": "La tarjeta de la mesa deja de decir «· ¿todo bien?». El recordatorio de los 30 min sigue en el detalle de la mesa («¿Todo bien con la mesa?») con su botón, que cuenta como una acción (AC-30.7).",
-      "quien": "La hija de la app del personal, con B1 y C3.",
+      "quien": "La hija de T-4.32 (04 §8), con B1, B6 y C3. Enmienda de AC-30.7.",
       "cuando": "Antes de v0.3.0",
       "relacion": ["A4", "C3"],
       "fuente": "frontend/src/personal/Mesas.tsx («· ¿todo bien?»); frontend/src/personal/DetalleMesa.tsx («¿Todo bien con la mesa?»); docs/specs/001-ciclo-de-la-mesa/spec.md (AC-30.7)"
@@ -701,7 +764,7 @@
       "titulo": "Llamar al mesero: una vez cada 3 minutos",
       "tu_respuesta": "3 minutos en toda llamada al mesero.",
       "decision": "3 minutos entre llamadas al mesero, en toda llamada: desde la mesa o desde «Ya estás en otra mesa». Cambia AC-12.3 del PRD (hoy, 1 por minuto por sesión).",
-      "quien": "La maestra enmienda AC-12.3; una hija cambia app/services/llamadas.py y el texto de la pantalla.",
+      "quien": "La maestra enmendó AC-12.3 el 22 de diciembre de 2026. La construye T-4.33 (servidor y pantalla del comensal).",
       "cuando": "Antes de v0.3.0",
       "fuente": "docs/mvp/01_PRD.md (AC-12.3); app/services/llamadas.py (60 s hoy); frontend/src/comensal/entrada/PantallaOtraMesa.tsx"
     },
@@ -760,13 +823,14 @@
       "fuente": "app/services/entrada.py; frontend/src/comensal/entrada/useEntrada.ts; 04 §11, fila «Maestra (integración de T-4.16)»"
     },
     {
-      "id": "B3", "seccion": "por_hacer",
+      "id": "B3", "seccion": "hecho",
       "titulo": "El comensal nunca ve el nombre de la cuenta de Google del dueño",
       "tu_respuesta": "Mostrar al encargado o a la persona que atendió la orden, nunca el nombre de la cuenta de Google.",
       "decision": "Si cierra o valida la cuenta alguien del personal, el comensal ve su nombre. Si lo hace el dueño desde su panel, ve «el encargado».",
-      "quien": "Una hija (el servidor arma ese nombre en app/services/ciclo.py; el teléfono lo pinta en HojaCuenta).",
-      "cuando": "Antes del primer restaurante",
-      "fuente": "app/services/ciclo.py; frontend/src/comensal/cuenta/HojaCuenta.tsx; 04 §8, notas de T-3.7"
+      "quien": "La construyó T-4.31: el servidor manda «El encargado» y el teléfono no cambia. Criterio AC-29.17.",
+      "fuente": "app/services/ciclo.py; frontend/src/comensal/cuenta/HojaCuenta.tsx; 04 §8, notas de T-3.7",
+      "pr": "https://github.com/KlvinLopez/carta/pull/162",
+      "fecha": "2026-12-22"
     },
     {
       "id": "B4", "seccion": "hecho",
@@ -780,13 +844,14 @@
       "fecha": "2026-12-18"
     },
     {
-      "id": "B5", "seccion": "por_hacer",
+      "id": "B5", "seccion": "hecho",
       "titulo": "Validar un pago comprueba el total que vio el mesero",
       "tu_respuesta": "Agregar la comprobación.",
       "decision": "Al validar un pago, el teléfono manda el total que vio el mesero. Si no coincide con el de la base, el servidor responde 409 y el mesero ve el total nuevo antes de volver a tocar.",
-      "quien": "Una hija: contrato, servidor y teléfono del personal.",
-      "cuando": "Antes del primer restaurante",
-      "fuente": "04 §11, filas «T-3.16» y su integración (13 de diciembre)"
+      "quien": "La construyó T-4.31: contrato, servidor, teléfono del personal y panel. Criterio AC-29.16.",
+      "fuente": "04 §11, filas «T-3.16» y su integración (13 de diciembre)",
+      "pr": "https://github.com/KlvinLopez/carta/pull/162",
+      "fecha": "2026-12-22"
     },
     {
       "id": "B7", "seccion": "por_hacer",
@@ -835,6 +900,67 @@
       "fecha": "2026-12-18"
     },
     {
+      "id": "D12", "seccion": "hecho",
+      "titulo": "Opus 5.6 en lugar de Opus 5.5, salvo desarrollo de IA",
+      "tu_respuesta": "Sí, pasa las hijas que faltan a Opus 5.6 y cambiamos esta configuración para ya mejor usar este modelo, siempre y cuando no trabajemos cosas de desarrollo de AI.",
+      "decision": "La sesión maestra y las hijas en Opus corren en Opus 5.6, con el mismo esfuerzo (xhigh). Una tarea de desarrollo de IA (entrenar, ajustar u optimizar modelos) iría en Opus 5.5; hoy el plan no tiene ninguna. Importar la carta con la API de Claude es usar un modelo, no desarrollarlo.",
+      "visual": [
+        {
+          "tipo": "comparar",
+          "titulo": "Opus en xhigh, el esfuerzo de las hijas",
+          "columnas": ["Opus 5.5", "Opus 5.6"],
+          "filas": [
+            ["Puntaje", "54", "62"],
+            ["Precio por millón de tokens (entrada · salida)", "4 · 20 USD", "4 · 20 USD"],
+            ["Tokens de salida por tarea", "125 mil", "68.2 mil"]
+          ]
+        }
+      ],
+      "quien": "La maestra ya cambió la decisión 10, /orquestar y CLAUDE.md. T-4.28 y T-4.30 ya corrían en Opus 5.5 y así terminan; T-4.31 y las siguientes nacen en Opus 5.6.",
+      "fuente": "Artificial Analysis Intelligence Index v5.1, artificialanalysis.ai/models/claude-opus-5-6 y claude-opus-5-5, consultado el 22 de diciembre de 2026; docs/plan/README.md, decisión 10",
+      "pr": "https://github.com/KlvinLopez/carta/pull/153",
+      "fecha": "2026-12-22"
+    },
+    {
+      "id": "D13", "seccion": "hecho",
+      "titulo": "Sonnet 5.6 en lugar de Sonnet 5.5; Haiku se queda en 5.5",
+      "tu_respuesta": "Sí, actualiza todas las hijas con los modelos. Chécate si igual Haiku tiene algo parecido, pero actualicemos todas en este apartado.",
+      "decision": "Las tareas y las revisiones que iban en Sonnet 5.5 van en Sonnet 5.6, con el mismo esfuerzo (high). No existe un Haiku más nuevo que el 5.5, así que esa fila no cambia; tampoco la de Fable 5.2.",
+      "visual": [
+        {
+          "tipo": "comparar",
+          "titulo": "Sonnet en high, el esfuerzo que usan las hijas y las revisiones",
+          "columnas": ["Sonnet 5.5", "Sonnet 5.6"],
+          "filas": [
+            ["Puntaje", "38", "54"],
+            ["Precio por millón de tokens (entrada · salida)", "2 · 10 USD", "2 · 10 USD"],
+            ["Tokens de salida por tarea", "73.1 mil", "56.7 mil"]
+          ]
+        }
+      ],
+      "quien": "La maestra ya cambió la decisión 10 y /orquestar. Las revisiones y el explorador piden «sonnet» y «opus» sin versión: comprobado el 22 de diciembre, Claude Code ya los lleva a las versiones 5.6. T-4.28 y T-4.30 terminan en Opus 5.5: a una hija que ya corre no se le cambia el modelo desde la maestra.",
+      "relacion": ["D11", "D12"],
+      "fuente": "Artificial Analysis Intelligence Index v5.1, artificialanalysis.ai/models/claude-sonnet-5-6 y claude-sonnet-5-5, consultado el 22 de diciembre de 2026; platform.claude.com/docs/en/about-claude/models/overview (Haiku), consultado el mismo día; docs/plan/README.md, decisión 10",
+      "pr": "https://github.com/KlvinLopez/carta/pull/153",
+      "fecha": "2026-12-22"
+    },
+    {
+      "id": "A5", "seccion": "hecho",
+      "titulo": "«Seguir en la mesa N» sin código, siempre",
+      "tu_respuesta": "«Seguir en la mesa 3» la regresa sin mandarle el código ni depender del navegador; su sesión no cambia hasta que explícitamente se mueva de mesa. Lo que menos quiero es que el dueño tenga que regenerar los QR.",
+      "decision": "«Seguir en la mesa N» siempre funciona y no usa el código: el teléfono vuelve a su mesa con su pase (la cookie que ya tiene), aunque el dueño haya regenerado el QR. El servidor deja de mandar el código de la mesa en «Ya estás en otra mesa». Escanear otra mesa no cambia nada. Sólo «Cambiarme a esta mesa» la mueve, con las comprobaciones de A6 y de cargos.",
+      "quien": "La maestra enmendó AC-34.1 en el PR de la Spec 004 (sustituye la aclaración del 17 de diciembre). La construyeron T-4.22 y T-4.24.",
+      "problema": [
+        "Es factible: el pase basta para leer la mesa (GET /p/sesion no pide el código).",
+        "Es más seguro que hoy: el código de la mesa deja de viajar en esa respuesta.",
+        "La segunda parte de tu respuesta, el anfitrión de la mesa, la resolvieron A11 y A13: el anfitrión es quien entra con la llave del mesero, y sacar a alguien lo confirman dos de la mesa o el mesero."
+      ],
+      "relacion": ["A6", "A11", "A13"],
+      "fuente": "docs/specs/001-ciclo-de-la-mesa/spec.md (AC-34.1); app/services/entrada.py; frontend/src/comensal/entrada/PantallaOtraMesa.tsx; 04 §11, fila «Maestra (integración de T-4.16)»",
+      "pr": "https://github.com/KlvinLopez/carta/pull/145",
+      "fecha": "2026-12-18"
+    },
+    {
       "id": "D11", "seccion": "hecho",
       "titulo": "El esfuerzo de las hijas y de las lentes",
       "tu_respuesta": "Aplicar esfuerzos.",
@@ -868,6 +994,28 @@
       "fuente": "Artificial Analysis Intelligence Index v5.1, artificialanalysis.ai/models/claude-opus-5-5 (y sonnet-5-5, haiku-5-5, fable-5-2), consultado el 18 de diciembre de 2026; docs/plan/README.md, decisión 10; 04 §11, fila del 18 de diciembre",
       "pr": "https://github.com/KlvinLopez/carta/pull/143",
       "fecha": "2026-12-18"
+    },
+    {
+      "id": "D15", "seccion": "por_hacer",
+      "titulo": "Una excepción sólo para el aviso de Pillow, hasta la 13.1.0",
+      "tu_respuesta": "Pon la excepción solo para ese aviso de Pillow",
+      "decision": "La auditoría de dependencias ignora un solo aviso, el de ImageMath en Pillow 13.0.0, que Carta no usa y que no tiene versión corregida. Todo lo demás se sigue auditando igual.",
+      "visual": [
+        {
+          "tipo": "comparar",
+          "titulo": "Qué pasa con cada camino",
+          "columnas": ["Excepción con fecha", "Esperar a Pillow 13.1.0"],
+          "filas": [
+            ["Los cambios entran a staging", "Hoy", "Cuando salga; su calendario marca el 2 de enero"],
+            ["La auditoría vigila las demás dependencias", "Sí", "Sí"],
+            ["Riesgo para Carta con este aviso", "Ninguno conocido: no usa esa función", "El mismo"]
+          ]
+        }
+      ],
+      "quien": "La maestra ya puso la excepción, la prueba que la hace caducar y la regla en 05 §6 (PR 153). Falta quitarla cuando salga Pillow 13.1.0: Dependabot la propone cada semana y la prueba falla hasta que se quite.",
+      "cuando": "La excepción, desde el 22 de diciembre; se quita con Pillow 13.1.0 (su calendario marca el 2 de enero)",
+      "relacion": ["C6"],
+      "fuente": "github.com/python-pillow/Pillow/security/advisories/GHSA-rr9w-vmjp-9cg9, osv.dev y pillow.readthedocs.io/en/latest/releasenotes, consultados el 22 de diciembre de 2026; corrida 51009228634 de la CI; docs/plan/05 §6"
     },
     {
       "id": "D6", "seccion": "por_hacer",
@@ -933,20 +1081,6 @@
       "decision": "Las correcciones del personal (T-3.11) se quedan como están. El nombre de «Perdió su lugar» se decide en B6.",
       "fecha": "2026-12-18",
       "fuente": "app/services/correcciones.py; app/services/ciclo.py; 04 §11, filas «T-3.11» y su integración (13 de diciembre)"
-    },
-    {
-      "id": "C5", "seccion": "se_queda",
-      "titulo": "La mesa pagada que nadie marcó limpia (T-3.25 y T-3.26)",
-      "decision": "La mesa pagada que nadie marcó limpia (T-3.25 y T-3.26) se queda como está.",
-      "fecha": "2026-12-18",
-      "fuente": "app/services/entrada.py; frontend/src/comensal/mesa-por-limpiar/; 04 §11, filas «T-3.25» y «T-3.26» y su integración (13 de diciembre)"
-    },
-    {
-      "id": "A8", "seccion": "se_queda",
-      "titulo": "Texto «La mesa ya está libre»",
-      "decision": "«La mesa ya está libre. El personal de {restaurante} liberó la mesa {mesa}. Toca «Entrar» para sentarte.», con el botón «Entrar».",
-      "fecha": "2026-12-17",
-      "fuente": "04 §11, fila «T-4.18»"
     },
     {
       "id": "C4", "seccion": "se_queda",
@@ -1120,13 +1254,13 @@
     {
       "id": "P1",
       "titulo": "«Tres teléfonos y un iPhone» en staging",
-      "cuando": "Domingo 20 de diciembre",
+      "cuando": "Cuando puedas: el domingo 20 de diciembre pasó sin hacerse",
       "por_que": "Cierra la Fase 3 y es la última prueba antes de v0.3.0.",
       "pasos": [
         "Abre una sesión maestra (o escríbeme aquí) antes de empezar: la prueba va con ella.",
         "Ten tres teléfonos (Android o iPhone) y un iPhone aparte, todos con datos o wifi.",
         "Cada teléfono que haga de mesero necesita que lo autorices en el panel: Personal → Aparatos autorizados.",
-        "Sigue las secciones «Tres teléfonos y un iPhone» y «El iPhone y el aparato autorizado» de docs/piloto/ensayo.md. Además prueba: el movimiento de las pantallas (C7); los rótulos del contador (B1); cambiarte de mesa y «Llamar a mi mesero» desde otra mesa (A5, A7); «Liberar» con una solicitud esperando (A8); la mesa por limpiar (C5).",
+        "Sigue las secciones «Tres teléfonos y un iPhone» y «El iPhone y el aparato autorizado» de docs/piloto/ensayo.md. Escanear sólo enseña el menú: para sentarse, el mesero toca «Dar entrada» en la mesa y cada teléfono escribe el código o lee el QR de su pantalla. Además prueba: el movimiento de las pantallas (C7) y «Ya estás en otra mesa», con «Seguir en la mesa N» (A5).",
         "En el iPhone: añade Carta a la pantalla de inicio y da de baja el aparato con la persona dentro. Anota el nombre del aparato.",
         "Al terminar, pega la tabla llena en el chat."
       ]

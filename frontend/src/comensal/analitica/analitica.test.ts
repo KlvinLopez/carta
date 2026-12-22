@@ -1,11 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { validador } from '../../admin/gestion/utilesContrato';
-import { crearColaAnalitica, enviarLoteReal, analiticaDelComensal, type EventoAnalitica } from './cola';
+import {
+  crearColaAnalitica,
+  enviarLoteReal,
+  analiticaDelComensal,
+  idDeLote,
+  type EventoAnalitica,
+  type OpcionesEnvio,
+} from './cola';
 
 const validarLote = validador('EventosLote');
 
-const falso = () => vi.fn(async (_e: EventoAnalitica[], _o: { keepalive: boolean }) => undefined);
+const falso = () => vi.fn(async (_e: EventoAnalitica[], _o: OpcionesEnvio) => undefined);
+
+const FORMA_UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 function montar(enviar: ReturnType<typeof falso> = falso()) {
   const doc = new EventTarget() as EventTarget & { visibilityState: DocumentVisibilityState };
@@ -39,7 +48,7 @@ describe('cola de analítica del comensal', () => {
     expect(enviar).toHaveBeenCalledTimes(1);
     const [lote, opciones] = enviar.mock.calls[0]!;
     expect(lote.map((e) => e.tipo)).toEqual(['menu_view', 'search', 'filter']);
-    expect(opciones).toEqual({ keepalive: false });
+    expect(opciones).toEqual({ keepalive: false, loteId: expect.stringMatching(FORMA_UUID_V4) });
   });
 
   it('cada evento es sólo {tipo, ocurrido_en} y el lote cumple el contrato EventosLote', async () => {
@@ -56,8 +65,59 @@ describe('cola de analítica del comensal', () => {
       ['ocurrido_en', 'platillo_id', 'tipo'],
     ]);
     expect(lote[0]!.ocurrido_en).toBe('2026-11-11T18:00:00.000Z');
-    const r = validarLote({ eventos: lote });
+    const r = validarLote({ lote_id: enviar.mock.calls[0]![1].loteId, eventos: lote });
     expect(r.valido, r.errores).toBe(true);
+  });
+
+  // @ac AC-24.1
+  it('cada lote lleva su lote_id, nuevo en cada lote: un lote repetido por la red cuenta una vez', async () => {
+    let n = 0;
+    const enviar = falso();
+    const cola = crearColaAnalitica({
+      enviar,
+      ahora: () => new Date('2026-11-11T18:00:00.000Z'),
+      nuevoLoteId: () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`,
+      documento: new EventTarget() as unknown as Document,
+      ventana: new EventTarget() as unknown as Window,
+    });
+    for (let i = 0; i < 60; i += 1) cola.registrar('search');
+    await vi.advanceTimersByTimeAsync(5000);
+    cola.registrar('filter');
+    cola.vaciar();
+    expect(enviar.mock.calls.map(([lote, { loteId }]) => [lote.length, loteId])).toEqual([
+      [50, '00000000-0000-4000-8000-000000000001'],
+      [10, '00000000-0000-4000-8000-000000000002'],
+      [1, '00000000-0000-4000-8000-000000000003'],
+    ]);
+  });
+
+  // @ac AC-24.1
+  it('el lote_id es un UUID v4 al azar, con randomUUID o, sin él, con getRandomValues', () => {
+    const conRandomUuid = idDeLote();
+    expect(conRandomUuid).toMatch(FORMA_UUID_V4);
+    expect(idDeLote()).not.toBe(conRandomUuid);
+    const soloBytes = { getRandomValues: (a: Uint8Array) => crypto.getRandomValues(a) };
+    const armados = new Set(Array.from({ length: 20 }, () => idDeLote(soloBytes)));
+    expect(armados.size).toBe(20);
+    for (const id of armados) expect(id).toMatch(FORMA_UUID_V4);
+    const ceros = { getRandomValues: (a: Uint8Array) => a };
+    expect(idDeLote(ceros)).toBe('00000000-0000-4000-8000-000000000000');
+    const unos = { getRandomValues: (a: Uint8Array) => a.fill(0xff) };
+    expect(idDeLote(unos)).toBe('ffffffff-ffff-4fff-bfff-ffffffffffff');
+  });
+
+  // @ac AC-24.1
+  it('sin inyectar nuevoLoteId, dos lotes de la misma cola llevan lote_id distintos', async () => {
+    // Con uno fijo, el servidor descartaría como repetidos todos los lotes de la pestaña.
+    const { cola, enviar } = montar();
+    cola.registrar('menu_view');
+    await vi.advanceTimersByTimeAsync(5000);
+    cola.registrar('search');
+    cola.vaciar();
+    const ids = enviar.mock.calls.map(([, { loteId }]) => loteId);
+    expect(ids).toHaveLength(2);
+    expect(new Set(ids).size).toBe(2);
+    for (const id of ids) expect(id).toMatch(FORMA_UUID_V4);
   });
 
   it('manda de 50 en 50 y no guarda más de 100 en el teléfono', async () => {
@@ -76,7 +136,7 @@ describe('cola de analítica del comensal', () => {
     doc.visibilityState = 'hidden';
     doc.dispatchEvent(new Event('visibilitychange'));
     expect(enviar).toHaveBeenCalledTimes(1);
-    expect(enviar.mock.calls[0]![1]).toEqual({ keepalive: true });
+    expect(enviar.mock.calls[0]![1]).toMatchObject({ keepalive: true });
     // Ya vaciada: el temporizador no vuelve a mandar lo mismo.
     await vi.advanceTimersByTimeAsync(10_000);
     expect(enviar).toHaveBeenCalledTimes(1);
@@ -86,7 +146,7 @@ describe('cola de analítica del comensal', () => {
     const { cola, enviar, ventana } = montar();
     cola.registrar('filter');
     ventana.dispatchEvent(new Event('pagehide'));
-    expect(enviar).toHaveBeenCalledWith(expect.any(Array), { keepalive: true });
+    expect(enviar).toHaveBeenCalledWith(expect.any(Array), { keepalive: true, loteId: expect.stringMatching(FORMA_UUID_V4) });
   });
 
   it('una cola vacía no manda nada', async () => {
@@ -162,16 +222,26 @@ describe('cola de analítica del comensal', () => {
 });
 
 describe('envío real a POST /api/v1/p/eventos', () => {
+  // @ac AC-24.1
   it('con la cookie del propio origen, JSON y keepalive; la respuesta (202, 401, 429) no importa', async () => {
     for (const estado of [202, 401, 429, 500]) {
       const buscar = vi.fn(async () => new Response(null, { status: estado }));
       vi.stubGlobal('fetch', buscar);
-      await enviarLoteReal([{ tipo: 'menu_view', ocurrido_en: '2026-11-11T18:00:00.000Z' }], { keepalive: true });
+      await enviarLoteReal([{ tipo: 'menu_view', ocurrido_en: '2026-11-11T18:00:00.000Z' }], {
+        keepalive: true,
+        loteId: '00000000-0000-4000-8000-000000000007',
+      });
       const [url, init] = buscar.mock.calls[0] as unknown as [string, RequestInit];
       expect(url).toBe('/api/v1/p/eventos');
       expect(init).toMatchObject({ method: 'POST', credentials: 'same-origin', keepalive: true });
       expect((init.headers as Record<string, string>).Authorization).toBeUndefined();
-      expect(JSON.parse(init.body as string)).toEqual({ eventos: [{ tipo: 'menu_view', ocurrido_en: '2026-11-11T18:00:00.000Z' }] });
+      const cuerpo: unknown = JSON.parse(init.body as string);
+      expect(cuerpo).toEqual({
+        lote_id: '00000000-0000-4000-8000-000000000007',
+        eventos: [{ tipo: 'menu_view', ocurrido_en: '2026-11-11T18:00:00.000Z' }],
+      });
+      const r = validarLote(cuerpo);
+      expect(r.valido, r.errores).toBe(true);
     }
   });
 
