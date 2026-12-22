@@ -1,6 +1,7 @@
 import type { components } from '../../compartido/api';
 import type { ClienteHttp } from '../../compartido/http';
 import type { Restaurante } from '../alta/tipos';
+import { largoEnPuntos } from '../gestion/mensajes';
 
 export type CambiosRestaurante = Partial<
   Pick<components['schemas']['RestauranteCambios'], 'nombre' | 'direccion' | 'telefono' | 'email' | 'logo_url' | 'horario' | 'variante_entrada'>
@@ -32,5 +33,22 @@ export function esUrlHttps(texto: string): boolean {
   }
 }
 
-const CORREO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/**
+ * **Una** dirección simple, con la misma regla que `una_direccion` (app/services/alertas.py): si aquí pasara
+ * algo que allá no (una lista, «Ana <a@x.mx>», letras fuera de ASCII), el dueño vería su correo guardado y los
+ * avisos no saldrían nunca. Los casos de las dos pruebas son los mismos.
+ */
+const CORREO =
+  /^(?!.*=\?)(?=[^@]{1,64}@)[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*@(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z][A-Za-z0-9-]{0,61}[A-Za-z0-9]$/;
 export const esCorreo = (texto: string): boolean => CORREO.test(texto);
+
+/** Para qué es el correo (T-4.29). Los minutos son `G1_UMBRAL_MINUTOS`: los ata `tests/unit/test_cableado_observabilidad.py`. */
+export const PARA_QUE_EL_CORREO = 'Aquí te avisamos si una comanda lleva más de 10 minutos sin atender.';
+
+/** Qué le falta al correo que escribió el dueño; `null` si está bien o vacío (es opcional). */
+export function problemaDelCorreo(texto: string): string | null {
+  const limpio = texto.trim();
+  if (!limpio) return null;
+  if (largoEnPuntos(limpio) > TOPES_AJUSTES.email) return `Admite hasta ${TOPES_AJUSTES.email} caracteres.`;
+  return esCorreo(limpio) ? null : 'Escribe un correo válido, uno solo, como hola@tu-restaurante.com.';
+}

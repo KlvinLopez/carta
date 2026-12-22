@@ -6,6 +6,7 @@ del *lifespan* y toda la suite sigue verde mientras Sentry y G1 quedan apagados 
 from __future__ import annotations
 
 from collections.abc import Iterator
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -14,7 +15,7 @@ from pydantic import SecretStr
 
 from app import main
 from app.core import observabilidad
-from app.core.config import settings
+from app.core.config import Settings, settings
 from app.services import alertas
 
 DSN = "https://llavepublica@o4500000.ingest.us.sentry.io/4500001"
@@ -59,6 +60,16 @@ class _Tarea:
         self.detenida = True
 
 
+def test_las_pantallas_prometen_los_minutos_del_umbral() -> None:
+    """«Aquí te avisamos si una comanda lleva más de N minutos…» (Ajustes y el alta, T-4.29) es
+    texto fijo del panel: si cambia el umbral de fábrica, cambia también ahí."""
+    servicio = Path(__file__).parents[2] / "frontend/src/admin/ajustes/servicio.ts"
+    minutos = Settings.model_fields["G1_UMBRAL_MINUTOS"].default
+    assert f"si una comanda lleva más de {minutos} minutos sin atender." in servicio.read_text(
+        "utf-8"
+    )
+
+
 async def test_el_lifespan_instala_el_vigilante_de_g1_en_el_trabajo_periodico(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -85,5 +96,7 @@ async def test_el_lifespan_instala_el_vigilante_de_g1_en_el_trabajo_periodico(
         assert isinstance(vigilante, alertas.Vigilante)
         assert vigilante.umbral_minutos == 7
         assert isinstance(vigilante.enviador, alertas.EnviadorResend)
+        assert vigilante.enviador.de == "alertas@carta.example"
+        assert vigilante.correo_de_carta == "operacion@carta.example"  # sólo el resumen (T-4.29)
         assert trabajo.iniciada
     assert trabajo.detenida

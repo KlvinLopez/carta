@@ -97,6 +97,28 @@ describe('paso 1 · tu restaurante', () => {
     expect(sim.ultima('crearRestaurante')!.argumentos[0]).toEqual({ nombre: 'La Cocina', logo_url: undefined });
   });
 
+  it('pide el correo de los avisos sin exigirlo, dice para qué es y que sin él no hay aviso (T-4.29)', async () => {
+    const { sim, u } = montar();
+    const correo = screen.getByLabelText('Correo (opcional)');
+    expect(correo).toHaveAccessibleDescription(
+      'Aquí te avisamos si una comanda lleva más de 10 minutos sin atender. Sin correo no te llega ningún aviso; lo puedes poner después en Ajustes.',
+    );
+    await u.type(screen.getByLabelText('Nombre del restaurante'), 'La Cocina');
+    await u.type(correo, 'a@x.mx, b@y.mx');
+    await u.click(screen.getByRole('button', { name: 'Continuar' }));
+    expect(await screen.findByText(/Escribe un correo válido, uno solo/)).toBeInTheDocument();
+    expect(sim.veces('crearRestaurante')).toBe(0);
+    await u.clear(correo);
+    await u.type(correo, '  hola@lacocina.mx ');
+    await u.click(screen.getByRole('button', { name: 'Continuar' }));
+    await screen.findByRole('heading', { name: 'Sube tu carta' });
+    expect(sim.ultima('crearRestaurante')!.argumentos[0]).toEqual({ nombre: 'La Cocina', email: 'hola@lacocina.mx', logo_url: undefined });
+    // El avance que se guarda para reanudar lleva el restaurante, pero no su correo.
+    const avance = window.sessionStorage.getItem('carta.alta.progreso');
+    expect(avance).toContain('La Cocina');
+    expect(avance).not.toContain('hola@lacocina.mx');
+  });
+
   it('un error de la API se explica con su mensaje de la envoltura, nunca con `detail`', async () => {
     const { sim, u } = montar();
     sim.fallarUnaVez('crearRestaurante', new ErrorApi(409, 'CONFLICTO', 'Ya existe un restaurante con ese nombre.'));

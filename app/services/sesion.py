@@ -1024,7 +1024,9 @@ class TrabajoPeriodico:
                 log.exception("trabajo periódico: falló %s", que)
         if self.vigilante is not None:
             try:
-                await self.vigilante.revisar()  # G1: comandas sin atender (T-4.2)
+                # G1: a cada restaurante sus comandas sin atender (T-4.2, T-4.29). Va al final y se
+                # corta solo (`alertas.PLAZO_DE_LA_RONDA_S`): Resend colgado no frena los demás pasos.
+                await self.vigilante.revisar()
             except asyncio.CancelledError:
                 raise
             except Exception:

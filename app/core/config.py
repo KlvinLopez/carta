@@ -159,10 +159,11 @@ class Settings(BaseSettings):
     # Token con el que se lee `GET /metrics` (`Authorization: Bearer`). Sin él la ruta no existe
     # (404). 32 a 256 caracteres de [A-Za-z0-9+/=_-]: `openssl rand -hex 32`.
     METRICAS_TOKEN: SecretStr | None = None
-    # Correo de las alertas (G1, comandas sin atender): llave de Resend (variable sellada), el
-    # remitente (un correo de un dominio verificado en Resend) y la dirección de operación de
-    # Carta que las recibe. Sin las tres, G1 sólo escribe en el log. El servidor no guarda el
-    # correo del operador (inventario de datos, H5): a él no se le manda.
+    # Correo de las alertas (G1, comandas sin atender; T-4.29): llave de Resend (variable sellada) y
+    # el remitente (un correo de un dominio verificado en Resend). Con las dos, cada restaurante
+    # recibe las suyas en su «Correo» de Ajustes; sin ellas, G1 sólo escribe en el log.
+    # `ALERTAS_CORREO_PARA` es la dirección de operación de Carta: sólo recibe el resumen de un fallo
+    # que parece de la plataforma, y sin ella no hay resumen.
     RESEND_API_KEY: SecretStr | None = None
     ALERTAS_CORREO_DE: str | None = None
     ALERTAS_CORREO_PARA: str | None = None
