@@ -2134,6 +2134,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/restaurantes/{rid}/resumen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ver Resumen
+         * @description Mesas, comensales que entraron y comandas de hoy y de la semana en curso (de lunes a hoy), sin
+         *     importes. Con `desde` y `hasta`, además M1–M4 y G1 de ese rango: una métrica sin datos es `null`,
+         *     nunca 0. 503 `SERVICIO_OCUPADO` si la base no contesta a tiempo.
+         */
+        get: operations["ver_resumen_api_v1_admin_restaurantes__rid__resumen_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/eventos/{rid}": {
         parameters: {
             query?: never;
@@ -2619,6 +2641,39 @@ export interface components {
             aviso_pagado_en?: string | null;
             /** @description Quién validó el pago; a esa persona se anota la propina. */
             pago_validado?: components["schemas"]["AccionRegistrada"] | null;
+        };
+        /**
+         * CuentasDelPeriodo
+         * @description Lo que pasó en unos días del restaurante, cada cosa en el día en que pasó.
+         */
+        CuentasDelPeriodo: {
+            /**
+             * Desde
+             * Format: date
+             * @description Primer día, en la zona del restaurante.
+             */
+            desde: string;
+            /**
+             * Hasta
+             * Format: date
+             * @description Último día, inclusive.
+             */
+            hasta: string;
+            /**
+             * Mesas
+             * @description Mesas que empezaron (grupos, no mesas físicas).
+             */
+            mesas: number;
+            /**
+             * Comensales
+             * @description Comensales que entraron a una mesa. Quien sale y vuelve cuenta dos veces: es anónimo y no hay cómo saber que es la misma persona.
+             */
+            comensales: number;
+            /**
+             * Comandas
+             * @description Comandas enviadas, también las canceladas.
+             */
+            comandas: number;
         };
         /**
          * DarEntrada
@@ -3556,6 +3611,74 @@ export interface components {
             ajustes: components["schemas"]["AjustesEstatus"];
             /** Mesas */
             mesas: components["schemas"]["MesaOp"][];
+        };
+        /**
+         * MetricasDelRango
+         * @description M1–M4 y G1 (01 §1) con las cuentas de las que salen. M1–M4 son de las mesas que empezaron en
+         *     el rango; G1, de las comandas enviadas en él. M5 es manual y no sale. Las tasas van de 0 a 1.
+         */
+        MetricasDelRango: {
+            /**
+             * Desde
+             * Format: date
+             */
+            desde: string;
+            /**
+             * Hasta
+             * Format: date
+             */
+            hasta: string;
+            /** Mesas */
+            mesas: number;
+            /**
+             * Mesas Servidas
+             * @description Las que dio quien pregunta.
+             */
+            mesas_servidas: number | null;
+            /**
+             * Mesas Con Visita
+             * @description Mesas con al menos una visita registrada en la analítica.
+             */
+            mesas_con_visita: number;
+            /**
+             * Mesas Que Exploraron
+             * @description Mesas que abrieron platillos 3 veces o más, sumando a todos sus comensales.
+             */
+            mesas_que_exploraron: number;
+            /**
+             * Mesas Que Ordenaron
+             * @description Mesas que enviaron al menos una comanda.
+             */
+            mesas_que_ordenaron: number;
+            /** Comandas */
+            comandas: number;
+            /**
+             * M1 Tasa De Escaneo
+             * @description M1: mesas ÷ `mesas_servidas`. `null` sin ese dato, que sólo sabe el restaurante. Pasa de 1 si el dato se queda corto.
+             */
+            m1_tasa_de_escaneo: number | null;
+            /**
+             * M2 Exploracion
+             * @description M2: mesas que exploraron ÷ mesas. `null` sin mesas o sin ninguna visita.
+             */
+            m2_exploracion: number | null;
+            /**
+             * M3 Tasa De Orden
+             * @description M3: mesas que enviaron una comanda ÷ mesas. `null` sin mesas.
+             */
+            m3_tasa_de_orden: number | null;
+            /**
+             * M4 Segundos Hasta Comanda
+             * @description M4: mediana de los segundos entre que nace la mesa y su primera comanda, sólo de las que pidieron. `null` si ninguna pidió.
+             */
+            m4_segundos_hasta_comanda: number | null;
+            /**
+             * G1 Comandas Sin Atender
+             * @description G1: comandas que pasaron más de `g1_umbral_minutos` sin que nadie las atendiera, aunque se atendieran después. `null` si no hubo comandas.
+             */
+            g1_comandas_sin_atender: number | null;
+            /** G1 Umbral Minutos */
+            g1_umbral_minutos: number;
         };
         /**
          * MiOrden
@@ -4502,6 +4625,19 @@ export interface components {
             categorias: components["schemas"]["CategoriaImportada-Output"][];
             /** Avisos */
             avisos?: string[];
+        };
+        /** ResumenRestaurante */
+        ResumenRestaurante: {
+            /**
+             * Zona Horaria
+             * @description La zona en la que se cuentan los días.
+             */
+            zona_horaria: string;
+            hoy: components["schemas"]["CuentasDelPeriodo"];
+            /** @description De lunes a hoy. */
+            semana: components["schemas"]["CuentasDelPeriodo"];
+            /** @description Sólo con `desde` y `hasta`; `null` sin ellos. */
+            metricas: components["schemas"]["MetricasDelRango"] | null;
         };
         /**
          * ResumenTurno
@@ -15223,6 +15359,107 @@ export interface operations {
             };
             /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+        };
+    };
+    ver_resumen_api_v1_admin_restaurantes__rid__resumen_get: {
+        parameters: {
+            query?: {
+                /** @description Primer día del rango, en la zona del restaurante. Va con `hasta`. */
+                desde?: string | null;
+                /** @description Último día, inclusive; 92 días como mucho. */
+                hasta?: string | null;
+                /** @description Mesas que sirvió el restaurante en el rango: el denominador de M1. Sólo con `desde` y `hasta`. */
+                mesas_servidas?: number | null;
+            };
+            header?: never;
+            path: {
+                rid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResumenRestaurante"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Falta la credencial o expiró */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description No existe o no es de tu restaurante (nunca 403, AC-15.3) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Un servicio del que dependemos no responde; reintenta (`ALMACEN_NO_DISPONIBLE`, `IMPORTACION_NO_DISPONIBLE`, `SERVICIO_OCUPADO`) */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

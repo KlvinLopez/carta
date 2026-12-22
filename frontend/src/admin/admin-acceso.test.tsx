@@ -25,6 +25,7 @@ import {
   type AlCambiarSesion,
   type ProveedorAcceso,
 } from './acceso/proveedor';
+import { resumenSemilla } from '../mocks/servicioResumenSimulado';
 
 const REST_A = {
   id: '00000000-0000-4000-8000-0000000000a1',
@@ -114,6 +115,7 @@ const MESAS_VIVO = {
 const deRuta = (url: URL | undefined, restaurantes: unknown[]) => {
   const ruta = url?.pathname ?? '';
   if (ruta.endsWith('/mesas-vivo')) return respuesta(MESAS_VIVO);
+  if (ruta.endsWith('/resumen')) return respuesta(resumenSemilla);
   if (/\/restaurantes\/[^/]+\/comandas$/.test(ruta)) return respuesta({ comandas: [], llamadas: [] });
   return /\/(categorias|platillos|mesas|personal)$/.test(ruta) ? respuesta([]) : respuesta(restaurantes);
 };
@@ -328,6 +330,15 @@ describe('armazón del panel', () => {
     prov.emitir('token');
     return prov;
   }
+
+  // @ac AC-24.3
+  it('al entrar, el panel enseña las cuentas del restaurante encima del menú (T-4.6)', async () => {
+    await entrar('/admin');
+    const tabla = await screen.findByRole('table', { name: 'Tu restaurante hoy y esta semana' });
+    expect(await within(tabla).findByRole('row', { name: 'Hoy 12 31 19' })).toBeInTheDocument();
+    const pedidas = pedir.mock.calls.map(([url]) => (url as URL).pathname).filter((ruta) => ruta.endsWith('/resumen'));
+    expect(pedidas).toEqual([`/api/v1/admin/restaurantes/${REST_A.id}/resumen`]);
+  });
 
   it('navegación con las cinco secciones, y /admin lleva al Menú', async () => {
     await entrar('/admin');

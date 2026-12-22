@@ -317,7 +317,7 @@ Quita la foto del platillo y vuelve a la ilustración de su categoría (`imagen_
 |---|---|---|---|
 | `POST` | `/admin/restaurantes/{rid}/dispositivos` | Genera código de emparejamiento de un uso | US-13 |
 | `DELETE` | `/admin/dispositivos/{id}` | Revoca el dispositivo | US-13 |
-| `GET` | `/admin/restaurantes/{rid}/metricas?desde=&hasta=` | Devuelve M1–M5 | AC-24.3 |
+| `GET` | `/admin/restaurantes/{rid}/resumen?desde=&hasta=&mesas_servidas=` | Mesas, comensales que entraron y comandas de hoy y de la semana; con un rango (92 días como mucho), además M1–M4 y G1, `null` donde no hay datos. M5 es manual y no sale (T-4.6; detalle en [02 §5.3](../plan/02_Arquitectura_v1.md)) | AC-24.3 |
 
 ---
 

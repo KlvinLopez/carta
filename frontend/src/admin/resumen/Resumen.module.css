@@ -1,0 +1,46 @@
+/* Las cuentas de hoy y de la semana, arriba del menú. Mismo ancho que la lista (Menu.module.css). */
+.tarjeta {
+  max-width: 760px;
+}
+
+.tabla {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  text-align: center;
+}
+
+.tabla thead th {
+  padding: 0 var(--esp-1) var(--esp-1);
+  vertical-align: bottom;
+  color: var(--carbon-suave);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.25;
+}
+
+.periodo {
+  padding: var(--esp-1) 0;
+  text-align: left;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.cifra {
+  padding: var(--esp-1);
+  overflow-wrap: anywhere;
+  font-family: var(--fuente-titulo);
+  font-size: 1.625rem;
+  line-height: 1.2;
+  color: var(--vino);
+}
+
+.fallo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--esp-3);
+  color: var(--carbon-suave);
+  font-size: 0.9375rem;
+}

@@ -164,7 +164,44 @@ Todo incidente se registra en `docs/incidentes/AAAA-MM-DD-titulo.md`, aunque no 
 
 ## 10. Reporte semanal del piloto
 
-`uv run python scripts/reporte_semanal.py --restaurante <slug> --semana 2026-W47` produce un Markdown con M1–M4 y G1, los platillos más vistos y más pedidos, los más vistos y no pedidos, las horas pico y los errores de la semana. Se envía al restaurante y se guarda fuera del repositorio, que es público: son datos de su negocio. Lo construye T-4.6.
+`scripts/reporte_semanal.py --restaurante <slug> --semana 2026-W47 [--mesas-servidas N]` imprime un Markdown con las cuentas de la semana, M1–M4 y G1, los platillos más vistos, los más pedidos, los más vistos que nadie pidió y las horas pico, cada número con su definición en una línea. Lo que no tiene datos lo dice con palabras. Los errores de la semana no están en la base: la última sección dice dónde verlos en Sentry. **No escribe archivos:** son datos del negocio de otro y este repositorio es público, así que se guarda fuera de él y se envía al restaurante.
+
+**Contra producción se corre dentro del contenedor de la API**, con `railway ssh`. Así la dirección de la base, que lleva su contraseña, nunca llega a la laptop. Por lo mismo **no uses `railway run`**: ese comando trae las variables del servicio a tu computadora y corre ahí ([docs.railway.com/cli/run](https://docs.railway.com/cli/run), leído el 22 de diciembre de 2026). Tampoco copies `DATABASE_URL` del panel. El guion abre una sola conexión, de sólo lectura y con plazo, y la suelta al terminar.
+
+Antes de la primera vez:
+
+1. La versión de producción tiene que llevar T-4.6. Si no la lleva, el paso 4 dice que no encuentra el archivo.
+2. Instala el [CLI de Railway](https://docs.railway.com/cli) y corre `railway login`: abre el navegador para entrar con tu cuenta. El token de proyecto de GitHub no sirve para `ssh`. La primera vez el CLI te ofrece registrar una llave SSH: acéptala ([docs.railway.com/cli/ssh](https://docs.railway.com/cli/ssh), leído el 22 de diciembre de 2026).
+3. En una carpeta **fuera del repositorio**, corre `railway link` y elige el proyecto `carta`, el environment `produccion` y el servicio `api`.
+
+Cada semana, el lunes, para la semana que terminó:
+
+4. Pregunta al restaurante cuántas mesas sirvió en total esa semana, con o sin Carta (su punto de venta o sus notas de papel). Es el denominador de M1. Si no lo sabe, quita `--mesas-servidas` y M1 dirá «sin datos».
+5. En la misma carpeta, cambia el slug, la semana y el número:
+   - **Windows (PowerShell):**
+
+     ```powershell
+     [Console]::OutputEncoding = [Text.Encoding]::UTF8
+     railway ssh -e produccion -s api -- /app/.venv/bin/python /app/scripts/reporte_semanal.py --restaurante la-ceiba --semana 2026-W47 --mesas-servidas 120 | Out-File -Encoding utf8 reporte-2026-W47.md
+     ```
+
+   - **Mac o Linux:**
+
+     ```bash
+     railway ssh -e produccion -s api -- /app/.venv/bin/python /app/scripts/reporte_semanal.py --restaurante la-ceiba --semana 2026-W47 --mesas-servidas 120 > reporte-2026-W47.md
+     ```
+
+6. Abre el archivo: empieza por «# Reporte semanal de» y el nombre del restaurante. Léelo antes de enviarlo.
+
+| Si dice | Qué pasa |
+|---|---|
+| `No hay ningún restaurante con el slug …` | El slug es lo que va al final del enlace público del menú; revísalo. |
+| `La semana … todavía no empieza.` | Es una semana futura. La que está en curso sí sale, con el aviso de que sus números van a cambiar. |
+| `La base no respondió (…)` | No llegó a la base. Vuelve a probar; si sigue igual, puede que la sesión de `railway ssh` no traiga las variables del servicio (abajo). |
+
+**Por confirmar la primera vez**, y mejor contra staging (`-e staging`): la documentación de Railway no dice si la sesión de `ssh` trae las variables del servicio, ni si la salida llega limpia a un archivo. Si las variables no llegan, el guion no imprime nada y sale con error; no lo arregles copiando la URL: se avisa a la maestra. Dato por conseguir: el resultado de esa primera corrida, que se anota aquí.
+
+**Con pocas mesas, el reporte habla de alguien.** No lleva nombres ni ids, pero si en la semana hubo una sola mesa, lo que se vio y se pidió es lo de esa mesa, y quien la atendió sabe quién era. Mientras haya pocas, envíalo sólo al dueño.
 
 ---
 
