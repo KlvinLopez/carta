@@ -20,6 +20,8 @@ python3 -I docs/plan/mapa-de-arquitectura/generar.py --formatear   # tras editar
 python3 -I docs/plan/mapa-de-arquitectura/generar.py
 ```
 
+Los diagramas se miran en Chromium antes de entregar (390 y 1280 px, claro y oscuro). La página es muy alta y la captura de un elemento se agota: haz `scrollIntoView` del `<figure>` y captura la ventana con `clip`.
+
 Sin argumento escribe `index.html`; con una ruta, escribe ahí. Sale con 1 y la lista de errores si algo no pasa. `--formatear` deja `mapa.json` en su forma canónica (lo que cabe en 120 columnas va en una línea), para que la siguiente edición deje una diferencia corta.
 
 ## Lo que comprueba `generar.py`
@@ -61,3 +63,4 @@ La revisión independiente de la primera versión encontró 17 problemas; 16 era
 4. **Una verificación prueba que el fragmento existe, no que la frase sea cierta:** lee el código alrededor antes de explicar qué hace (la cuenta «30 + 30» del menú era falsa porque la respuesta descuenta la edad de la copia).
 5. **Un runbook se prueba contra las salvaguardas del código:** «comprueba con `pytest`» sobre una base restaurada la habría vaciado.
 6. **Repite la revisión independiente** en cada actualización grande: un subagente con sólo `mapa.json` y el código, sin tus conclusiones.
+7. **Un paso de «qué hacer» se escribe sólo si el código o una guía muestran que se puede dar.** La segunda versión mandaba cambiar `DATABASE_URL` tras restaurar, a una base que Railway no puede ver. Si el camino no está escrito, el mapa dice que falta y lo lista como diferencia.
