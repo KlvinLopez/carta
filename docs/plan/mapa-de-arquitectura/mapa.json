@@ -1389,13 +1389,7 @@
             "estado": "viene"
           }
         ],
-        "doc": [
-          {
-            "t": "Llamar al mesero una vez cada 3 minutos (registro A7, decidido y por hacer); el código sigue en una por minuto por sesión.",
-            "fuente": "docs/plan/decisiones/registro.json (A7); app/services/llamadas.py (`ENFRIAMIENTO`)",
-            "estado": "doc"
-          }
-        ]
+        "doc": [{"t": "No aplica: lo que los documentos dicen de los límites ya está en el código.", "estado": "doc"}]
       },
       "limites": [
         {
@@ -1411,7 +1405,7 @@
           "fuente": "app/api/publico/limites.py (`contar`); app/api/operacion/limites.py (`contar`, `LIMITE_FALLOS_POR_DIRECCION`); app/services/avisos.py (`MAX_POR_IP`)"
         },
         {
-          "t": "La llamada al mesero tiene su propio enfriamiento: una por minuto por sesión (429 `LLAMADA_RECIENTE`).",
+          "t": "La llamada al mesero tiene su propio enfriamiento: una cada 3 minutos por sesión (429 `LLAMADA_RECIENTE`).",
           "fuente": "app/services/llamadas.py (`ENFRIAMIENTO`)"
         },
         {
@@ -4247,7 +4241,7 @@
     {"ref": "limites", "archivo": "app/core/config.py", "contiene": "LIMITE_ADMIN_POR_IP_SPEC = 600"},
     {"ref": "limites", "archivo": "app/services/comanda.py", "contiene": "INTENTOS_ANTES_DE_BLOQUEO = 5"},
     {"ref": "limites", "archivo": "app/services/comanda.py", "contiene": "BLOQUEO_MAXIMO_MIN = 30"},
-    {"ref": "limites", "archivo": "app/services/llamadas.py", "contiene": "ENFRIAMIENTO = timedelta(seconds=60)"},
+    {"ref": "limites", "archivo": "app/services/llamadas.py", "contiene": "ENFRIAMIENTO = timedelta(minutes=3)"},
     {"ref": "limites", "archivo": "app/core/config.py", "contiene": "TOPE_ENTRADAS_POR_RED: int = Field(6"},
     {"ref": "limites", "archivo": "app/core/config.py", "contiene": "9 de 20 entraron\n    # directo con 2 workers"},
     {"ref": "avisos", "archivo": "app/services/avisos.py", "contiene": "MAX_POR_IDENTIDAD = 3"},
