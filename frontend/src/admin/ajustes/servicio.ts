@@ -39,7 +39,7 @@ export function esUrlHttps(texto: string): boolean {
  * avisos no saldrían nunca. Los casos de las dos pruebas son los mismos.
  */
 const CORREO =
-  /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z][A-Za-z0-9-]{0,61}[A-Za-z0-9]$/;
+  /^(?!.*=\?)(?=[^@]{1,64}@)[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*@(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z][A-Za-z0-9-]{0,61}[A-Za-z0-9]$/;
 export const esCorreo = (texto: string): boolean => CORREO.test(texto);
 
 /** Para qué es el correo (T-4.29). Los minutos son `G1_UMBRAL_MINUTOS`: los ata `tests/unit/test_cableado_observabilidad.py`. */

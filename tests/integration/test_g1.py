@@ -1,6 +1,6 @@
 """T-4.2 y T-4.29: G1, comandas sin atender (01 §4, 05 §5): la consulta, el correo de cada
-restaurante con sólo sus comandas, el resumen a Carta, el tope por día y que un mismo aviso no se
-repita cada 5 minutos, con la elección de un solo revisor entre workers.
+restaurante con sólo sus comandas, el resumen a Carta, los topes de 24 h, de quién es cada fallo y que
+un mismo aviso no se repita cada 5 minutos, con la elección de un solo revisor entre workers.
 
 La consulta y el correo corren contra la base de pruebas y un servidor de Resend simulado
 (`httpx.MockTransport`); la elección de líder, con conexiones `asyncpg` reales al candado de la base.
@@ -12,15 +12,16 @@ import asyncio
 import contextlib
 import json
 import logging
+import re
+import socket
 from collections.abc import Awaitable, Callable
-from datetime import UTC, date, datetime
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import asyncpg
 import httpx
 import pytest
-from sqlalchemy import text
+from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings
@@ -29,10 +30,12 @@ from app.services import alertas
 from app.services import sesion as servicio_sesion
 from app.services.alertas import (
     CANDADO_G1,
+    Culpa,
     EnviadorResend,
     ErrorCorreo,
     Vigilante,
     comandas_sin_atender,
+    contar_panorama,
     redactar,
     una_direccion,
 )
@@ -50,16 +53,19 @@ SECRETO = "secreto" + ".example"
 
 
 class CorreoEnMemoria:
-    """`enviados` son `(para, asunto, texto)`. `fallas` dice qué dirección falla y con qué, y
-    `antes` corre al empezar cada envío (para cambiar la base a media revisión)."""
+    """`enviados` son `(para, asunto, texto)` y `intentos`, a quién se le intentó, saliera o no.
+    `fallas` dice qué dirección falla y con qué, y `antes` corre al empezar cada envío (para cambiar la
+    base a media revisión o gastar el reloj)."""
 
     def __init__(self, falla: bool = False) -> None:
         self.enviados: list[tuple[str, str, str]] = []
+        self.intentos: list[str] = []
         self.falla = falla
         self.fallas: dict[str, Exception] = {}
         self.antes: Callable[[str], Awaitable[None]] | None = None
 
-    async def enviar(self, para: str, asunto: str, texto: str) -> None:
+    async def enviar(self, para: str, asunto: str, texto: str, clave: str) -> None:
+        self.intentos.append(para)
         if self.antes is not None:
             await self.antes(para)
         if self.falla:
@@ -67,6 +73,11 @@ class CorreoEnMemoria:
         if para in self.fallas:
             raise self.fallas[para]
         self.enviados.append((para, asunto, texto))
+
+    def turnos(self) -> list[str]:
+        """A quién se le intentó desde la última vez que se preguntó."""
+        vistos, self.intentos = self.intentos, []
+        return vistos
 
     def de(self, para: str) -> list[str]:
         return [texto for quien, _, texto in self.enviados if quien == para]
@@ -112,7 +123,7 @@ async def test_la_consulta_trae_las_abiertas_con_mas_de_10_minutos_y_nada_del_co
     await _comanda_vieja(sesion, tres.sesion_id, 11)
     [alerta] = await comandas_sin_atender(sesion, 10)
     assert alerta.mesa == mesa.numero and alerta.ronda == 1 and alerta.minutos == 11
-    asunto, cuerpo = redactar(alerta.restaurante, [alerta], 10)
+    asunto, cuerpo = redactar(alerta.restaurante, "la-ceiba", [alerta], alerta.total, 10)
     assert "1 comanda sin atender" in asunto
     assert str(mesa.numero) in cuerpo
     # Con los alias reales de quienes pidieron: ninguno sale en el correo.
@@ -297,10 +308,11 @@ def _resend(responder: Any) -> tuple[EnviadorResend, list[httpx.Request]]:
 
 async def test_resend_manda_un_post_con_la_llave_como_bearer_y_sin_datos_de_mas() -> None:
     enviador, vistas = _resend(lambda _p: httpx.Response(200, json={"id": "x"}))
-    await enviador.enviar(CORREO, "Asunto", "Texto")
+    await enviador.enviar(CORREO, "Asunto", "Texto", "clave-1")
     [peticion] = vistas
     assert (peticion.method, str(peticion.url)) == ("POST", "https://api.resend.com/emails")
     assert peticion.headers["Authorization"] == f"Bearer {LLAVE}"
+    assert peticion.headers["Idempotency-Key"] == "clave-1"
     assert json.loads(peticion.content) == {
         "from": "alertas@carta.example",
         "to": [CORREO],
@@ -313,7 +325,7 @@ async def test_resend_manda_un_post_con_la_llave_como_bearer_y_sin_datos_de_mas(
 async def test_un_error_de_resend_no_filtra_la_llave_ni_el_cuerpo(estado: int) -> None:
     enviador, _ = _resend(lambda _p: httpx.Response(estado, text=f"mal {LLAVE}"))
     with pytest.raises(ErrorCorreo) as error:
-        await enviador.enviar(CORREO, "a", "b")
+        await enviador.enviar(CORREO, "a", "b", "k")
     assert LLAVE not in str(error.value) and "mal" not in str(error.value)
     assert str(estado) in str(error.value)
 
@@ -324,7 +336,7 @@ async def test_un_fallo_de_red_es_un_error_de_correo_sin_la_llave() -> None:
 
     enviador, _ = _resend(caer)
     with pytest.raises(ErrorCorreo) as error:
-        await enviador.enviar(CORREO, "a", "b")
+        await enviador.enviar(CORREO, "a", "b", "k")
     assert LLAVE not in str(error.value)
 
 
@@ -349,12 +361,13 @@ def test_la_llave_de_resend_no_sale_en_el_repr_de_settings() -> None:
 def test_el_correo_dice_cuantas_y_corta_la_lista() -> None:
     muchas = [
         alertas.ComandaSinAtender(UUID(int=i), UUID(int=0), "La Ceiba", i, 1, 15)
-        for i in range(1, 31)
+        for i in range(1, 21)
     ]
-    asunto, cuerpo = redactar("La Ceiba", muchas, 10)
-    assert "30 comandas" in asunto
-    assert cuerpo.count("\n- Mesa ") == alertas.MAX_EN_EL_CORREO
-    assert "y 10 más" in cuerpo
+    asunto, cuerpo = redactar("La Ceiba", "la-ceiba", muchas, 30, 10)
+    assert "30 comandas" in asunto and "30 comandas" in cuerpo
+    assert cuerpo.count("\n- Mesa ") == 20
+    assert "\n… y 10 más.\n" in cuerpo
+    assert "más." not in redactar("La Ceiba", "la-ceiba", muchas, 20, 10)[1]
 
 
 # ---------------------------------------------------------------------------------------------
@@ -512,7 +525,7 @@ async def test_el_correo_tiene_un_plazo_total_aunque_el_servidor_gotee() -> None
     inicio = asyncio.get_running_loop().time()
     try:
         with pytest.raises(ErrorCorreo) as error:
-            await enviador.enviar(CORREO, "a", "b")
+            await enviador.enviar(CORREO, "a", "b", "k")
     finally:
         servidor.close()
     assert asyncio.get_running_loop().time() - inicio < 2.0
@@ -556,56 +569,9 @@ async def test_un_correo_que_falla_llega_a_sentry_con_traza_y_sin_la_llave(
         sentry_sdk.init()
 
 
-async def test_una_comanda_avisada_que_sale_del_tope_y_vuelve_no_se_reenvia(
-    sesion: AsyncSession,
-    fabrica_sesion: async_sessionmaker[AsyncSession],
-    mesa: Mesa,
-    platillo: Platillo,
-    vigilantes: list[Vigilante],
-) -> None:
-    """21 comandas de un restaurante: la consulta trae las 20 más nuevas. Al llegar 2 más, las 2 más
-    viejas salen del tope; al atenderse esas 2, vuelven a entrar. Una memoria que olvida lo que no
-    trajo la consulta las avisaría otra vez."""
-    tres = await mesa_con_ronda(sesion, mesa, platillo.id, servir=False)
-
-    async def clonar(desde: int, hasta: int, minutos: int) -> None:
-        await sesion.execute(
-            text(
-                "INSERT INTO comanda (id, restaurante_id, mesa_id, sesion_id, secuencia, estado,"
-                " total_estimado, num_comensales, creada_en) "
-                "SELECT gen_random_uuid(), restaurante_id, mesa_id, sesion_id, g, 'abierta', 0, 1,"
-                " now() - make_interval(mins => CAST(:m AS int) + (g - CAST(:d AS int))) "
-                "FROM comanda, generate_series(CAST(:d AS int), CAST(:h AS int)) g WHERE sesion_id = :s AND secuencia = 1"
-            ),
-            {"s": tres.sesion_id, "d": desde, "h": hasta, "m": minutos},
-        )
-        await sesion.commit()
-
-    await _comanda_vieja(sesion, tres.sesion_id, 60)  # la secuencia 1: la más vieja de todas
-    await clonar(100, 119, 20)  # 19 más, de 20 a 38 min: 20 en total
-    correo = CorreoEnMemoria()
-    v = _vigilante(fabrica_sesion, correo)
-    vigilantes.append(v)
-    assert len(await v.revisar()) == 20
-    await clonar(200, 201, 11)  # 2 más nuevas: la más vieja y la siguiente salen del tope
-    assert len(await v.revisar()) == 2
-    await sesion.execute(
-        text(
-            "UPDATE comanda SET estado = 'atendida', atendida_en = now() "
-            "WHERE sesion_id = :s AND secuencia IN (200, 201)"
-        ),
-        {"s": tres.sesion_id},
-    )
-    await sesion.commit()
-    assert await v.revisar() == []  # las 2 viejas vuelven a entrar al tope: ya estaban avisadas
-    assert len(correo.enviados) == 2
-
-
 async def test_la_memoria_de_g1_olvida_lo_que_pasa_de_la_ventana(
     fabrica_sesion: async_sessionmaker[AsyncSession], vigilantes: list[Vigilante]
 ) -> None:
-    from uuid import uuid4
-
     reloj = {"t": 1000.0}
     v = Vigilante(fabrica_sesion, URL_PRUEBAS, CorreoEnMemoria(), 10, reloj=lambda: reloj["t"])
     vigilantes.append(v)
@@ -621,8 +587,6 @@ async def test_la_memoria_de_g1_olvida_lo_que_pasa_de_la_ventana(
 # ---------------------------------------------------------------------------------------------
 # T-4.29: a cada restaurante lo suyo, y a Carta un resumen
 # ---------------------------------------------------------------------------------------------
-
-MEXICO_MEDIODIA = datetime(2026, 12, 22, 18, 0, tzinfo=UTC)  # 12:00 en la Ciudad de México
 
 
 @pytest.fixture
@@ -651,7 +615,7 @@ def con_alerta(
 async def _otra_comanda(sesion: AsyncSession, restaurante_id: UUID, cuantas: int = 1) -> None:
     """`cuantas` comandas más en la sesión viva del restaurante, cada una 1 s más nueva que la
     anterior: la prueba entera es una transacción, `now()` no avanza, y con la misma hora el corte de
-    las `MAX_POR_RESTAURANTE` más nuevas sería al azar."""
+    las `MAX_POR_RESTAURANTE` más viejas sería al azar."""
     await sesion.execute(
         text(
             "INSERT INTO comanda (id, restaurante_id, mesa_id, sesion_id, secuencia, estado,"
@@ -670,7 +634,7 @@ async def _otra_comanda(sesion: AsyncSession, restaurante_id: UUID, cuantas: int
 
 
 async def _cambiar(sesion: AsyncSession, restaurante_id: UUID, columna: str, valor: Any) -> None:
-    assert columna in {"email", "activo", "zona_horaria"}
+    assert columna in {"email", "activo", "nombre", "zona_horaria"}
     await sesion.execute(
         text(f"UPDATE restaurante SET {columna} = :v WHERE id = :r"),
         {"v": valor, "r": restaurante_id},
@@ -701,9 +665,10 @@ async def test_cada_correo_lleva_sólo_las_comandas_de_su_restaurante(
     assert sorted(para for para, _, _ in correo.enviados) == ["ceiba@a.example", "paso@b.example"]
     [de_a], [de_b] = correo.de("ceiba@a.example"), correo.de("paso@b.example")
     mesa_a, mesa_b = await _mesa_de(sesion, a), await _mesa_de(sesion, b)
-    assert "La Ceiba: 1 comanda" in de_a and de_a.count(mesa_a) == 1
-    assert "El Paso" not in de_a and mesa_b not in de_a
-    assert "El Paso: 2 comandas" in de_b and de_b.count(mesa_b) == 2
+    assert f"Restaurante: «La Ceiba» ({a.slug})\n" in de_a and "1 comanda con más" in de_a
+    assert f"\n- {mesa_a} ronda 1: 12 min sin atender\n" in de_a  # la línea completa
+    assert "El Paso" not in de_a and mesa_b not in de_a and b.slug not in de_a
+    assert "«El Paso»" in de_b and "2 comandas con más" in de_b and de_b.count(mesa_b) == 2
     assert "La Ceiba" not in de_b and mesa_a not in de_b
     # Por qué llega y cómo dejar de recibirlo.
     assert "Por qué te llega" in de_a and "quítalo de ahí" in de_a
@@ -805,7 +770,128 @@ async def test_las_comandas_de_diez_restaurantes_no_callan_al_undecimo(
     assert len(correo.de("undecimo@x.example")) == 1
 
 
+async def test_lo_que_se_atendio_desde_la_consulta_ya_no_va_en_el_correo(
+    sesion: AsyncSession, fabrica_sesion: Any, con_alerta: Any, vigilantes: list[Vigilante]
+) -> None:
+    """Mientras sale el correo de A, el personal de B atiende una de sus dos comandas y el de C, la
+    única que tenía."""
+    await con_alerta(minutos=60, email="a@x.example")  # la más vieja: sale primero
+    b = await con_alerta(email="b@x.example")
+    await _otra_comanda(sesion, b.id)
+    c = await con_alerta(email="c@x.example")
+    correo = CorreoEnMemoria()
+
+    async def atender(para: str) -> None:
+        if para == "a@x.example":
+            await sesion.execute(
+                text(
+                    "UPDATE comanda SET estado = 'atendida', atendida_en = now() "
+                    "WHERE restaurante_id = :c OR (restaurante_id = :b AND secuencia = 1)"
+                ),
+                {"b": b.id, "c": c.id},
+            )
+            await sesion.commit()
+
+    correo.antes = atender
+    v = _vigilante(fabrica_sesion, correo)
+    vigilantes.append(v)
+    await v.revisar()
+    assert correo.turnos() == ["a@x.example", "b@x.example"]
+    [de_b] = correo.de("b@x.example")
+    assert "1 comanda con más" in de_b and ", ronda 2: " in de_b and ", ronda 1: " not in de_b
+
+
+# --- Todas salen, y el número es el real ---------------------------------------------------------
+
+
+async def test_con_mas_comandas_de_las_que_caben_el_correo_dice_cuantas_y_van_primero_las_mas_viejas(
+    sesion: AsyncSession, fabrica_sesion: Any, con_alerta: Any, vigilantes: list[Vigilante]
+) -> None:
+    """35 de un restaurante (la primera, de hace 45 min) y una de otro: el primer correo dice 35 y trae
+    las 20 más viejas; el segundo, las 15 que faltaban y nada repetido; el otro no espera."""
+    a = await con_alerta(minutos=45, email="a@x.example")
+    await _otra_comanda(sesion, a.id, 34)  # rondas 2 a 35, cada una 1 s más nueva
+    await con_alerta(minutos=11, email="b@x.example")
+    correo = CorreoEnMemoria()
+    v = _vigilante(fabrica_sesion, correo)
+    vigilantes.append(v)
+
+    def rondas(cuerpo: str) -> list[int]:
+        return [int(n) for n in re.findall(r"^- Mesa \d+, ronda (\d+): ", cuerpo, re.M)]
+
+    await v.revisar()
+    assert len(correo.de("b@x.example")) == 1
+    [primero] = correo.de("a@x.example")
+    assert "35 comandas con más" in primero and "\n… y 15 más.\n" in primero
+    assert rondas(primero) == list(range(1, 21))
+    assert f"\n- {await _mesa_de(sesion, a)} ronda 1: 45 min sin atender\n" in primero
+    await v.revisar()
+    segundo = correo.de("a@x.example")[1]
+    assert "15 comandas con más" in segundo and "más.\n" not in segundo
+    assert rondas(segundo) == list(range(21, 36))
+    await _otra_comanda(sesion, a.id)  # el siguiente lleva sólo lo nuevo
+    await v.revisar()
+    assert rondas(correo.de("a@x.example")[2]) == [36]
+    await v.revisar()
+    assert len(correo.enviados) == 4
+
+
+async def test_a_los_diez_minutos_exactos_todavia_no_es_alerta(
+    sesion: AsyncSession, con_alerta: Any
+) -> None:
+    await con_alerta()
+    for segundos, cuantas in ((600, 0), (600.000001, 1)):
+        await sesion.execute(
+            text("UPDATE comanda SET creada_en = now() - make_interval(secs => :s)"),
+            {"s": segundos},
+        )
+        await sesion.commit()
+        assert len(await comandas_sin_atender(sesion, 10)) == cuantas
+
+
 # --- Un fallo no arrastra a los demás ----------------------------------------------------------
+
+
+def _eventos(caplog: pytest.LogCaptureFixture) -> list[str]:
+    """Lo que llegaría a Sentry: los registros con excepción (un `log.error` sin ella no llega)."""
+    vistos = [r.getMessage() for r in caplog.records if r.name == "carta.alertas" and r.exc_info]
+    caplog.clear()
+    return vistos
+
+
+Respuesta = Callable[[httpx.Request], httpx.Response]
+
+
+class ResendSimulado:
+    """Un Resend que acepta todo menos a quien esté en `fallas`; guarda qué recibió."""
+
+    def __init__(self) -> None:
+        self.fallas: dict[str, Respuesta] = {}
+        self.enviador, self._vistas = _resend(self._responder)
+
+    def _responder(self, p: httpx.Request) -> httpx.Response:
+        falla = self.fallas.get(json.loads(p.content)["to"][0])
+        return falla(p) if falla else httpx.Response(200, json={"id": "1"})
+
+    def recibidos(self) -> list[tuple[str, str, bytes]]:
+        """`(para, clave, cuerpo)` de lo que llegó desde la última vez que se preguntó."""
+        vistos = [
+            (json.loads(p.content)["to"][0], p.headers["Idempotency-Key"], p.content)
+            for p in self._vistas
+        ]
+        self._vistas.clear()
+        return vistos
+
+    def turnos(self) -> list[str]:
+        return [para for para, _, _ in self.recibidos()]
+
+
+def _sin_conexion(_p: httpx.Request) -> httpx.Response:
+    raise httpx.ConnectError("sin red hacia a@x.example")
+
+
+def _sin_conectar_a_tiempo(_p: httpx.Request) -> httpx.Response:
+    raise httpx.ConnectTimeout("a@x.example")
 
 
 def _colgado(_p: httpx.Request) -> httpx.Response:
@@ -816,56 +902,349 @@ def _inesperado(_p: httpx.Request) -> httpx.Response:
     raise RuntimeError("a@x.example")
 
 
+def _contesta(estado: int, **kw: Any) -> Respuesta:
+    return lambda _p: httpx.Response(estado, **kw)
+
+
 @pytest.mark.parametrize(
     ("falla", "pudo_salir"),
     [
-        (lambda _p: httpx.Response(422, json={"message": "a@x.example"}), False),
-        (lambda _p: httpx.Response(429, json={"name": "daily_quota_exceeded"}), False),
-        (lambda _p: httpx.Response(500, text="a@x.example"), True),
-        (lambda _p: httpx.Response(302, headers={"Location": "https://x.example"}), True),
-        (lambda _p: httpx.Response(200, text="<html>a@x.example</html>"), True),
-        (lambda _p: httpx.Response(200, json=["a@x.example"]), True),
-        (lambda _p: httpx.Response(200, json={"id": ""}), True),
+        (_sin_conexion, False),
+        (_sin_conectar_a_tiempo, False),
+        (_contesta(500, text="a@x.example"), True),
+        (_contesta(409, json={"name": "concurrent_idempotent_requests"}), True),
+        (_contesta(302, headers={"Location": "https://x.example"}), True),
+        (_contesta(200, text="<html>a@x.example</html>"), True),
+        (_contesta(200, json=["a@x.example"]), True),
+        (_contesta(200, json={"id": ""}), True),
         (_colgado, True),
         (_inesperado, True),
     ],
-    ids=["422", "429", "500", "302", "html", "lista", "sin-id", "plazo", "inesperado"],
+    ids="red conexion 500 409 302 html lista sin-id plazo inesperado".split(),
 )
-async def test_un_restaurante_que_falla_no_detiene_al_otro_ni_queda_avisado(
+async def test_un_fallo_del_camino_no_detiene_al_otro_y_se_repite_en_la_siguiente(
     fabrica_sesion: Any,
     con_alerta: Any,
     vigilantes: list[Vigilante],
-    falla: Callable[[httpx.Request], httpx.Response],
+    caplog: pytest.LogCaptureFixture,
+    falla: Respuesta,
     pudo_salir: bool,
 ) -> None:
     a = await con_alerta(minutos=60, email="a@x.example")  # la más vieja: se intenta primero
     b = await con_alerta(email="b@x.example")
-    roto = True
-
-    def responder(p: httpx.Request) -> httpx.Response:
-        para = json.loads(p.content)["to"]
-        return (
-            falla(p) if roto and para == ["a@x.example"] else httpx.Response(200, json={"id": "1"})
-        )
-
-    enviador, vistas = _resend(responder)
-    v = _vigilante(fabrica_sesion, enviador)
+    resend = ResendSimulado()
+    resend.fallas["a@x.example"] = falla
+    v = _vigilante(fabrica_sesion, resend.enviador)
     vigilantes.append(v)
-
-    def destinos() -> list[str]:
-        vistos = [json.loads(p.content)["to"][0] for p in vistas]
-        vistas.clear()
-        return vistos
-
-    assert [c.restaurante_id for c in await v.revisar()] == [b.id]
-    assert destinos() == ["a@x.example", "b@x.example"]
+    assert [x.restaurante_id for x in await v.revisar()] == [b.id]
+    [(_, clave, cuerpo), (segundo, otra_clave, _)] = resend.recibidos()
+    assert segundo == "b@x.example" and otra_clave != clave
+    assert len(_eventos(caplog)) == 1
     # El que quizá salió cuenta para el tope; el que seguro no salió, no.
-    assert (v._correos[a.id][1] if a.id in v._correos else 0) == int(pudo_salir)
-    assert v._correos[b.id][1] == 1
-    roto = False
-    assert [c.restaurante_id for c in await v.revisar()] == [a.id]
-    assert destinos() == ["a@x.example"]  # B no se repite
-    assert await v.revisar() == [] and destinos() == []
+    assert len(v._correos.get(a.id, ())) == int(pudo_salir) and len(v._correos[b.id]) == 1
+    resend.fallas.clear()
+    assert [x.restaurante_id for x in await v.revisar()] == [a.id]
+    [(para, clave_2, cuerpo_2)] = resend.recibidos()  # B no se repite
+    # Con la misma clave y el mismo cuerpo sólo si el primero pudo salir, y cuenta una vez.
+    assert para == "a@x.example" and (clave_2 == clave) is pudo_salir and cuerpo_2 == cuerpo
+    assert len(v._correos[a.id]) == 1
+    assert await v.revisar() == [] and resend.recibidos() == []
+
+
+async def test_un_aviso_que_quiza_salio_se_repite_igual_dos_veces_y_despues_siguen_las_nuevas(
+    sesion: AsyncSession,
+    fabrica_sesion: Any,
+    con_alerta: Any,
+    vigilantes: list[Vigilante],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Resend contesta siempre una página HTML con 200: tres envíos con la misma clave y el mismo
+    cuerpo, aunque entre tanto lleguen comandas y cambie el nombre; y no deja mudo al restaurante."""
+    a = await con_alerta(email="a@x.example", nombre="La Ceiba")
+    resend = ResendSimulado()
+    resend.fallas["a@x.example"] = _contesta(200, text="<html></html>")
+    v = _vigilante(fabrica_sesion, resend.enviador)
+    vigilantes.append(v)
+    assert await v.revisar() == []
+    await _otra_comanda(sesion, a.id)
+    await _cambiar(sesion, a.id, "nombre", "La Ceiba Nueva")
+    # Sin conexión: seguro que no salió, así que no gasta una de las tres.
+    resend.fallas["a@x.example"] = _sin_conexion
+    assert await v.revisar() == []
+    resend.fallas["a@x.example"] = _contesta(200, text="<html></html>")
+    assert await v.revisar() == []
+    caplog.clear()
+    assert [x.ronda for x in await v.revisar()] == [1]  # agotado: queda en el log y no se repite
+    assert [getattr(r, "codigo", None) for r in caplog.records][-1] == "CORREO_SIN_CONFIRMAR"
+    envios = resend.recibidos()
+    assert len(envios) == 4 and len(set(envios)) == 1
+    assert len(v._correos[a.id]) == 1
+    assert alertas.MAX_ENVIOS_POR_AVISO == 3
+    # La que llegó después sale en su propio correo, con otra clave y el nombre de ahora.
+    resend.fallas.clear()
+    assert [x.ronda for x in await v.revisar()] == [2]
+    [(_, clave, cuerpo)] = resend.recibidos()
+    assert clave != envios[0][1] and "«La Ceiba Nueva»" in json.loads(cuerpo)["text"]
+    assert len(v._correos[a.id]) == 2
+    assert await v.revisar() == [] and resend.recibidos() == []
+
+
+@pytest.mark.parametrize("que_cambia", ["direccion", "atendida"])
+async def test_un_aviso_por_repetir_se_deja_si_cambia_la_direccion_o_ya_se_atendio(
+    sesion: AsyncSession,
+    fabrica_sesion: Any,
+    con_alerta: Any,
+    vigilantes: list[Vigilante],
+    que_cambia: str,
+) -> None:
+    a = await con_alerta(email="a@x.example")
+    resend = ResendSimulado()
+    resend.fallas["a@x.example"] = _contesta(500)
+    v = _vigilante(fabrica_sesion, resend.enviador)
+    vigilantes.append(v)
+    await v.revisar()
+    [(_, clave, _)] = resend.recibidos()
+    await _otra_comanda(sesion, a.id)
+    if que_cambia == "direccion":
+        await _cambiar(sesion, a.id, "email", "nueva@x.example")
+        para, rondas = "nueva@x.example", [1, 2]
+    else:
+        await sesion.execute(
+            text("UPDATE comanda SET estado = 'atendida', atendida_en = now() WHERE secuencia = 1")
+        )
+        await sesion.commit()
+        para, rondas = "a@x.example", [2]
+    resend.fallas.clear()
+    assert [x.ronda for x in await v.revisar()] == rondas
+    [(destino, otra_clave, _)] = resend.recibidos()
+    assert destino == para and otra_clave != clave
+
+
+@pytest.mark.parametrize(
+    "falla",
+    [
+        _contesta(400, json={"name": "validation_error", "message": "Invalid `to` a@x.example"}),
+        # Lo que escribió el dueño, repetido en el mensaje, no lo vuelve un fallo de la cuenta.
+        _contesta(422, json={"message": "Invalid `to`: API key is invalid@x.example"}),
+        _contesta(413, text="a@x.example"),
+    ],
+    ids=["400", "422", "413"],
+)
+async def test_una_direccion_rechazada_no_se_intenta_hasta_que_cambie_o_pasen_24_h(
+    sesion: AsyncSession,
+    fabrica_sesion: Any,
+    con_alerta: Any,
+    vigilantes: list[Vigilante],
+    caplog: pytest.LogCaptureFixture,
+    falla: Respuesta,
+) -> None:
+    a = await con_alerta(minutos=60, email="a@x.example")
+    b = await con_alerta(email="b@x.example")
+    resend = ResendSimulado()
+    resend.fallas = {"a@x.example": falla, "otra@x.example": falla}
+    reloj = {"t": 1000.0}
+    v = _vigilante(fabrica_sesion, resend.enviador, reloj=lambda: reloj["t"])
+    vigilantes.append(v)
+    assert [x.restaurante_id for x in await v.revisar()] == [b.id]
+    assert resend.turnos() == ["a@x.example", "b@x.example"]
+    [evento] = _eventos(caplog)
+    assert str(a.id) in evento and "a@x.example" not in evento
+    assert a.id not in v._correos  # no salió: no gasta el tope
+    for _ in range(3):
+        await _otra_comanda(sesion, a.id)
+        reloj["t"] += 300
+        await v.revisar()
+    assert resend.turnos() == [] and _eventos(caplog) == []
+    # Otra dirección se intenta enseguida; si también la rechaza, no hay otro evento en 24 h.
+    await _cambiar(sesion, a.id, "email", "otra@x.example")
+    await v.revisar()
+    await v.revisar()
+    assert resend.turnos() == ["otra@x.example"] and _eventos(caplog) == []
+    await _cambiar(sesion, b.id, "email", None)
+    reloj["t"] += alertas.VENTANA_DEL_TOPE_S - 1
+    await v.revisar()
+    assert resend.turnos() == []
+    reloj["t"] += 1
+    await v.revisar()
+    assert resend.turnos() == ["otra@x.example"] and len(_eventos(caplog)) == 1
+    resend.fallas.clear()
+    await _cambiar(sesion, a.id, "email", "buena@x.example")
+    await v.revisar()
+    assert resend.turnos() == ["buena@x.example"]
+
+
+@pytest.mark.parametrize(
+    "falla",
+    [
+        _contesta(401, json={"name": "restricted_api_key"}),
+        _contesta(400, json={"name": "validation_error", "message": "API key is invalid"}),
+        _contesta(403, json={"name": "suspended_api_key"}),
+        _contesta(404, json={"name": "not_found"}),
+        _contesta(422, json={"message": "Invalid `from` field."}),
+        _contesta(429, json={"name": "daily_quota_exceeded"}),
+        _contesta(429, headers={"Retry-After": "Wed, 23 Dec 2026 07:28:00 GMT"}),
+        _contesta(429, headers={"Retry-After": "-5"}),
+    ],
+    ids=["401", "400-llave", "403", "404", "422-remitente", "429", "429-fecha", "429-negativo"],
+)
+async def test_un_fallo_de_la_cuenta_corta_la_ronda_con_un_solo_evento(
+    fabrica_sesion: Any,
+    con_alerta: Any,
+    vigilantes: list[Vigilante],
+    caplog: pytest.LogCaptureFixture,
+    falla: Respuesta,
+) -> None:
+    direcciones = [f"r{i}@x.example" for i in range(5)]
+    for i, para in enumerate(direcciones):
+        await con_alerta(minutos=60 - i, email=para)
+    resend = ResendSimulado()
+    resend.fallas = {para: falla for para in [CORREO_DE_CARTA, *direcciones]}
+    v = _vigilante(fabrica_sesion, resend.enviador)
+    vigilantes.append(v)
+    assert await v.revisar() == []
+    assert resend.turnos() == ["r0@x.example"]
+    [evento] = _eventos(caplog)
+    assert "la ronda se corta" in evento and "x.example" not in evento
+    # También si lo descubre el resumen a Carta, que va antes: es la misma cuenta.
+    v.correo_de_carta = CORREO_DE_CARTA
+    await v.revisar()
+    assert resend.turnos() == [CORREO_DE_CARTA] and len(_eventos(caplog)) == 1
+    # Nadie quedó avisado, contado ni rechazado: al arreglarse, salen todos.
+    resend.fallas.clear()
+    assert len(await v.revisar()) == 5
+    assert sorted(resend.turnos()) == sorted([CORREO_DE_CARTA, *direcciones])
+
+
+async def test_el_nombre_del_error_de_la_cuenta_va_en_el_mensaje_y_nada_mas_del_cuerpo() -> None:
+    enviador, _ = _resend(
+        _contesta(429, json={"name": "daily_quota_exceeded", "message": f"mal {CORREO}"})
+    )
+    with pytest.raises(ErrorCorreo) as error:
+        await enviador.enviar(CORREO, "a", "b", "k")
+    assert str(error.value) == "Resend respondió 429 (daily_quota_exceeded)"
+    assert error.value.culpa is Culpa.CUENTA and not error.value.pudo_salir
+    enviador, _ = _resend(_contesta(429, json={"name": CORREO}))
+    with pytest.raises(ErrorCorreo) as error:
+        await enviador.enviar(CORREO, "a", "b", "k")
+    assert str(error.value) == "Resend respondió 429"
+
+
+async def test_quien_corto_la_ronda_no_deja_a_los_demas_esperando_detras(
+    sesion: AsyncSession, fabrica_sesion: Any, con_alerta: Any, vigilantes: list[Vigilante]
+) -> None:
+    """Un 403 que fuera sólo por su dirección (p. ej. el remitente de pruebas de Resend, que sólo escribe
+    a la propia): sin ningún correo siempre le tocaría antes que a quien ya lleva uno."""
+    malo = await con_alerta(minutos=60, email="malo@x.example")
+    b = await con_alerta(minutos=20, email="b@x.example")
+    c = await con_alerta(minutos=12, email="c@x.example")
+    resend = ResendSimulado()
+    resend.fallas["malo@x.example"] = _contesta(403, json={"name": "validation_error"})
+    v = _vigilante(fabrica_sesion, resend.enviador)
+    vigilantes.append(v)
+    await v.revisar()
+    assert resend.turnos() == ["malo@x.example"]
+    for _ in range(3):
+        await v.revisar()
+        assert resend.turnos() == ["b@x.example", "c@x.example", "malo@x.example"]
+        await _otra_comanda(sesion, b.id)
+        await _otra_comanda(sesion, c.id)
+    # En cuanto le sale uno, vuelve a su turno: lleva uno y los demás, tres.
+    resend.fallas.clear()
+    await v.revisar()
+    assert resend.turnos()[-1] == "malo@x.example"
+    for restaurante in (malo, b, c):
+        await _otra_comanda(sesion, restaurante.id)
+    await v.revisar()
+    assert resend.turnos()[0] == "malo@x.example"
+
+
+async def test_si_solo_la_direccion_de_carta_corta_la_ronda_los_restaurantes_van_antes(
+    sesion: AsyncSession, fabrica_sesion: Any, con_alerta: Any, vigilantes: list[Vigilante]
+) -> None:
+    a = await con_alerta(minutos=20, email="a@x.example")
+    b = await con_alerta(email="b@x.example")
+    resend = ResendSimulado()
+    resend.fallas[CORREO_DE_CARTA] = _contesta(403, json={"name": "validation_error"})
+    reloj = {"t": 1000.0}
+    v = _vigilante(
+        fabrica_sesion,
+        resend.enviador,
+        reloj=lambda: reloj["t"],
+        correo_de_carta=CORREO_DE_CARTA,
+    )
+    vigilantes.append(v)
+    await v.revisar()
+    assert resend.turnos() == [CORREO_DE_CARTA]
+    await v.revisar()
+    assert resend.turnos() == ["a@x.example", "b@x.example", CORREO_DE_CARTA]
+    # Cuando le vuelve a salir uno, recupera su lugar: el siguiente resumen va primero.
+    resend.fallas.clear()
+    await _otra_comanda(sesion, a.id)
+    await v.revisar()
+    assert resend.turnos() == ["a@x.example", CORREO_DE_CARTA]
+    reloj["t"] += alertas.PAUSA_RESUMEN_S
+    await _otra_comanda(sesion, b.id)  # la más nueva de todas: con la de A sería el mismo resumen
+    await v.revisar()
+    assert resend.turnos() == [CORREO_DE_CARTA, "b@x.example"]
+
+
+@pytest.mark.parametrize(("pide", "espera"), [("600", 600), ("86400", alertas.PAUSA_MAXIMA_S)])
+async def test_con_retry_after_no_se_manda_nada_hasta_entonces_y_como_mucho_una_hora(
+    fabrica_sesion: Any,
+    con_alerta: Any,
+    vigilantes: list[Vigilante],
+    pide: str,
+    espera: float,
+) -> None:
+    await con_alerta(minutos=20, email="a@x.example")
+    await con_alerta(email="b@x.example")
+    resend = ResendSimulado()
+    resend.fallas["a@x.example"] = _contesta(429, headers={"Retry-After": pide})
+    reloj = {"t": 1000.0}
+    v = _vigilante(fabrica_sesion, resend.enviador, reloj=lambda: reloj["t"], correo_de_carta=None)
+    vigilantes.append(v)
+    await v.revisar()
+    assert resend.turnos() == ["a@x.example"]
+    v.correo_de_carta = CORREO_DE_CARTA  # tampoco el resumen
+    reloj["t"] += espera - 1
+    assert await v.revisar() == [] and resend.turnos() == []
+    resend.fallas.clear()
+    reloj["t"] += 1
+    await v.revisar()
+    assert resend.turnos() == [CORREO_DE_CARTA, "b@x.example", "a@x.example"]
+    assert alertas.PAUSA_MAXIMA_S == 3600
+
+
+async def test_los_fallos_del_camino_dan_un_evento_por_ronda(
+    fabrica_sesion: Any,
+    con_alerta: Any,
+    vigilantes: list[Vigilante],
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Seis restaurantes con fallos distintos, uno de la base: se intentan todos, uno solo lleva la
+    excepción y los demás dejan su línea en el log con su restaurante."""
+    fallas: list[Respuesta] = [_contesta(500), _contesta(503), _sin_conexion, _colgado, _inesperado]
+    resend = ResendSimulado()
+    creados = [await con_alerta(minutos=60 - i, email=f"r{i}@x.example") for i in range(6)]
+    resend.fallas = {f"r{i}@x.example": falla for i, falla in enumerate(fallas)}
+    leer = alertas.leer_destino
+
+    async def leer_o_fallar(s: AsyncSession, rid: UUID) -> Any:
+        if rid == creados[5].id:
+            raise RuntimeError("la base no contestó")
+        return await leer(s, rid)
+
+    monkeypatch.setattr(alertas, "leer_destino", leer_o_fallar)
+    v = _vigilante(fabrica_sesion, resend.enviador)
+    vigilantes.append(v)
+    for _ in range(2):
+        with caplog.at_level(logging.WARNING, logger="carta.alertas"):
+            await v.revisar()
+        assert len(resend.turnos()) == 5
+        lineas = [r for r in caplog.records if hasattr(r, "restaurante_id")]
+        assert {r.restaurante_id for r in lineas} == {str(x.id) for x in creados}
+        assert len(_eventos(caplog)) == 1
 
 
 async def test_un_error_de_la_base_en_un_restaurante_no_detiene_al_otro(
@@ -888,43 +1267,157 @@ async def test_un_error_de_la_base_en_un_restaurante_no_detiene_al_otro(
     v = _vigilante(fabrica_sesion, correo)
     vigilantes.append(v)
     await v.revisar()
-    assert [para for para, _, _ in correo.enviados] == ["b@x.example"]
+    assert correo.turnos() == ["b@x.example"]
+
+
+async def test_no_poder_conectar_no_es_quiza_salio() -> None:
+    """Contra un servidor de verdad que no acepta la conexión (su fila está llena): el plazo de conectar
+    vence antes que el total, así que se sabe que el correo no salió."""
+    lleno = socket.socket()
+    lleno.bind(("127.0.0.1", 0))
+    lleno.listen(0)
+    ocupan = [socket.socket() for _ in range(3)]
+    for s in ocupan:
+        s.setblocking(False)
+        s.connect_ex(lleno.getsockname())
+    url = f"http://127.0.0.1:{lleno.getsockname()[1]}/emails"
+    try:
+        with pytest.raises(ErrorCorreo) as error:
+            await EnviadorResend(LLAVE, "a@carta.example", url=url, plazo=1).enviar(
+                CORREO, "a", "b", "k"
+            )
+    finally:
+        for s in (*ocupan, lleno):
+            s.close()
+    assert "ConnectTimeout" in str(error.value) and not error.value.pudo_salir
+
+
+# --- El turno de cada quien -----------------------------------------------------------------------
+
+
+def _con_reloj(
+    fabrica: Any, gasto_s: float = 0.0, **kw: Any
+) -> tuple[Vigilante, CorreoEnMemoria, dict[str, float]]:
+    """Un vigilante con reloj propio; cada envío gasta `gasto_s`."""
+    reloj, correo = {"t": 1000.0}, CorreoEnMemoria()
+
+    async def gastar(_para: str) -> None:
+        reloj["t"] += gasto_s
+
+    correo.antes = gastar
+    return _vigilante(fabrica, correo, reloj=lambda: reloj["t"], **kw), correo, reloj
 
 
 async def test_con_resend_colgado_la_ronda_se_corta_y_la_siguiente_empieza_por_los_que_faltan(
     fabrica_sesion: Any, con_alerta: Any, vigilantes: list[Vigilante]
 ) -> None:
-    """Nueve restaurantes y cada envío gasta sus 10 s: la ronda intenta seis y se corta a los 60 s.
-    La siguiente empieza por los tres que no se intentaron."""
+    """Nueve restaurantes y cada envío gasta sus 10 s sin conectar: la ronda intenta seis y se corta a
+    los 60 s. La siguiente empieza por los tres que no se intentaron."""
     direcciones = [f"r{i}@x.example" for i in range(9)]
     for i, para in enumerate(direcciones):
         await con_alerta(minutos=60 - i, email=para)
-    reloj = {"t": 1000.0}
-    intentos: list[str] = []
-    correo = CorreoEnMemoria()
+    v, correo, _ = _con_reloj(fabrica_sesion, alertas.PLAZO_CORREO_S)
+    vigilantes.append(v)
+    correo.falla = True
+    await v.revisar()
+    assert correo.turnos() == direcciones[:6]
+    await v.revisar()
+    assert correo.turnos() == [*direcciones[6:], *direcciones[:3]]
+    assert alertas.PLAZO_DE_LA_RONDA_S == 60
 
-    async def gastar_el_plazo(para: str) -> None:
-        intentos.append(para)
-        reloj["t"] += alertas.PLAZO_CORREO_S
 
-    correo.antes, correo.falla = gastar_el_plazo, True
-    v = _vigilante(fabrica_sesion, correo, reloj=lambda: reloj["t"])
+async def test_con_envios_lentos_y_comandas_nuevas_en_todos_nadie_espera_mas_de_dos_rondas(
+    sesion: AsyncSession, fabrica_sesion: Any, con_alerta: Any, vigilantes: list[Vigilante]
+) -> None:
+    """Diez restaurantes, envíos de 9 s (caben 7 por ronda) y comandas nuevas en cada revisión."""
+    direcciones = [f"r{i}@x.example" for i in range(10)]
+    creados = [await con_alerta(minutos=60 - i, email=para) for i, para in enumerate(direcciones)]
+    v, correo, _ = _con_reloj(fabrica_sesion, 9.0)
+    vigilantes.append(v)
+    anteriores: list[str] = []
+    for ronda in range(6):
+        await v.revisar()
+        turnos = correo.turnos()
+        assert len(turnos) == 7
+        assert ronda == 0 or {*anteriores, *turnos} == set(direcciones)
+        anteriores = turnos
+        for creado in creados:
+            await _otra_comanda(sesion, creado.id)
+
+
+async def test_primero_quien_menos_correos_lleva_aunque_se_acabe_de_intentar(
+    sesion: AsyncSession, fabrica_sesion: Any, con_alerta: Any, vigilantes: list[Vigilante]
+) -> None:
+    a = await con_alerta(minutos=60, email="a@x.example")
+    v, correo, reloj = _con_reloj(fabrica_sesion)
+    vigilantes.append(v)
+    await v.revisar()  # A lleva uno, desde hace rato
+    reloj["t"] += 3000
+    await con_alerta(minutos=11, email="b@x.example")
+    correo.fallas["b@x.example"] = ErrorCorreo("sin conexión")
+    await v.revisar()  # B, ninguno, y se acaba de intentar
+    await _otra_comanda(sesion, a.id)  # la más vieja de las nuevas es la de A
+    correo.turnos()
+    await v.revisar()
+    assert correo.turnos() == ["b@x.example", "a@x.example"]
+
+
+@pytest.mark.parametrize("salio", [True, False], ids=["exito", "fallo"])
+async def test_entre_iguales_primero_quien_hace_mas_que_no_se_intenta(
+    sesion: AsyncSession,
+    fabrica_sesion: Any,
+    con_alerta: Any,
+    vigilantes: list[Vigilante],
+    salio: bool,
+) -> None:
+    """A y B llevan los mismos correos. A B se le intentó después, saliera o no, y su comanda nueva es
+    la más vieja: aun así va antes A."""
+    a = await con_alerta(minutos=11, email="a@x.example")
+    v, correo, reloj = _con_reloj(fabrica_sesion)
+    vigilantes.append(v)
+    correo.falla = not salio
+    await v.revisar()
+    reloj["t"] += 300
+    b = await con_alerta(minutos=60, email="b@x.example")
+    if not salio:  # que a A no le toque otra vez en esta ronda
+        await _cambiar(sesion, a.id, "email", None)
+    await v.revisar()
+    await _cambiar(sesion, a.id, "email", "a@x.example")
+    await _otra_comanda(sesion, a.id)
+    await _otra_comanda(sesion, b.id)
+    correo.turnos()
+    await v.revisar()
+    assert correo.turnos() == ["a@x.example", "b@x.example"]
+
+
+async def test_entre_iguales_primero_la_comanda_nueva_mas_vieja_y_no_una_ya_avisada(
+    sesion: AsyncSession, fabrica_sesion: Any, con_alerta: Any, vigilantes: list[Vigilante]
+) -> None:
+    """La más vieja de todas es de A, pero ya se avisó y sigue abierta: de las nuevas, es la de B."""
+    a = await con_alerta(minutos=60, email="a@x.example")
+    b = await con_alerta(minutos=30, email="b@x.example")
+    v, correo, _ = _con_reloj(fabrica_sesion)
     vigilantes.append(v)
     await v.revisar()
-    assert intentos == direcciones[:6]
-    intentos.clear()
+    assert correo.turnos() == ["a@x.example", "b@x.example"]
+    for quien, minutos in ((a, 11), (b, 20)):
+        await _otra_comanda(sesion, quien.id)
+        await sesion.execute(
+            text(
+                "UPDATE comanda SET creada_en = now() - make_interval(mins => :m) "
+                "WHERE restaurante_id = :r AND secuencia = 2"
+            ),
+            {"m": minutos, "r": quien.id},
+        )
+    await sesion.commit()
     await v.revisar()
-    assert intentos == [*direcciones[6:], *direcciones[:3]]
+    assert correo.turnos() == ["b@x.example", "a@x.example"]
 
 
-# --- El tope por restaurante y día de su zona ---------------------------------------------------
+# --- Los topes de 24 h corridas -------------------------------------------------------------------
 
 
-def _con_reloj(fabrica: Any, correo: Any, ahora: dict[str, datetime], **kw: Any) -> Vigilante:
-    return _vigilante(fabrica, correo, ahora=lambda: ahora["t"], **kw)
-
-
-async def test_el_tope_del_día_corta_a_ese_restaurante_y_a_nadie_más(
+async def test_un_restaurante_recibe_24_en_cualquier_ventana_de_24_h_y_no_frena_a_nadie(
     sesion: AsyncSession,
     fabrica_sesion: Any,
     con_alerta: Any,
@@ -933,14 +1426,16 @@ async def test_el_tope_del_día_corta_a_ese_restaurante_y_a_nadie_más(
 ) -> None:
     a = await con_alerta(email="a@x.example")
     b = await con_alerta(email="b@x.example")
-    correo, ahora = CorreoEnMemoria(), {"t": MEXICO_MEDIODIA}
-    v = _con_reloj(fabrica_sesion, correo, ahora)
+    v, correo, reloj = _con_reloj(fabrica_sesion)
     vigilantes.append(v)
     for _ in range(24):
         await v.revisar()
         await _otra_comanda(sesion, a.id)
-    assert len(correo.de("a@x.example")) == 24 == alertas.MAX_CORREOS_POR_DIA
+        reloj["t"] += 300
+    assert len(correo.de("a@x.example")) == 24
     await _otra_comanda(sesion, b.id)
+    # Mover la zona horaria no estrena un día: la ventana no tiene día.
+    await _cambiar(sesion, a.id, "zona_horaria", "Asia/Tokyo")
     with caplog.at_level(logging.INFO, logger="carta.alertas"):
         await v.revisar()
         await v.revisar()
@@ -948,61 +1443,67 @@ async def test_el_tope_del_día_corta_a_ese_restaurante_y_a_nadie_más(
     assert len(correo.de("b@x.example")) == 2  # el tope de A no le quita nada a B
     topes = [r for r in caplog.records if getattr(r, "codigo", None) == "TOPE_DE_CORREOS"]
     assert [r.restaurante_id for r in topes] == [str(a.id)]  # type: ignore[attr-defined]
-    # Otro día suyo: vuelve a recibir, también lo que ayer sólo quedó en el log.
-    ahora["t"] = datetime(2026, 12, 23, 6, 1, tzinfo=UTC)  # 00:01 en la Ciudad de México
+    # A las 24 h del primero se libera un lugar, y uno solo: lo que quedó en el log sale entonces.
+    reloj["t"] = 1000.0 + 24 * 3600 - 1
+    await v.revisar()
+    assert len(correo.de("a@x.example")) == 24
+    reloj["t"] += 1
+    await v.revisar()
+    await _otra_comanda(sesion, a.id)
     await v.revisar()
     assert len(correo.de("a@x.example")) == 25
+    reloj["t"] += 300
+    await v.revisar()
+    assert len(correo.de("a@x.example")) == 26
+    assert alertas.MAX_CORREOS_POR_RESTAURANTE == 24
+    assert alertas.VENTANA_DEL_TOPE_S == 24 * 3600
 
 
-async def test_el_día_del_tope_es_el_de_la_zona_del_restaurante(
+async def test_pasado_el_tope_comun_solo_sale_el_primero_de_cada_quien_y_el_resumen(
     sesion: AsyncSession,
     fabrica_sesion: Any,
     con_alerta: Any,
     vigilantes: list[Vigilante],
+    caplog: pytest.LogCaptureFixture,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """De las 05:30 a las 06:30 UTC cambia el día en la Ciudad de México (UTC−6) y no en Tijuana
-    (UTC−8) ni en UTC."""
-    monkeypatch.setattr(alertas, "MAX_CORREOS_POR_DIA", 1)
-    mexico = await con_alerta(email="mx@x.example", zona_horaria="America/Mexico_City")
-    tijuana = await con_alerta(email="tj@x.example", zona_horaria="America/Tijuana")
-    correo, ahora = CorreoEnMemoria(), {"t": datetime(2026, 12, 23, 5, 30, tzinfo=UTC)}
-    v = _con_reloj(fabrica_sesion, correo, ahora)
+    assert alertas.MAX_CORREOS_DEL_PROCESO == 80
+    monkeypatch.setattr(alertas, "MAX_CORREOS_DEL_PROCESO", 3)
+    a = await con_alerta(email="a@x.example")
+    v, correo, reloj = _con_reloj(fabrica_sesion)
     vigilantes.append(v)
+    for enviados in (1, 2, 3, 3, 3):
+        await v.revisar()
+        assert len(correo.enviados) == enviados
+        await _otra_comanda(sesion, a.id)
+        reloj["t"] += 60
+    [evento] = _eventos(caplog)  # dos revisiones frenadas, un evento
+    assert "tope común" in evento
+    b = await con_alerta(email="b@x.example")
+    v.correo_de_carta = CORREO_DE_CARTA
+    correo.turnos()
+    with caplog.at_level(logging.INFO, logger="carta.alertas"):
+        await v.revisar()
+    assert correo.turnos() == [CORREO_DE_CARTA, "b@x.example"]
+    codigos = {getattr(r, "codigo", None) for r in caplog.records} - {None}
+    assert codigos == {"TOPE_COMUN_DE_CORREOS"} and _eventos(caplog) == []
+    await _otra_comanda(sesion, b.id)
     await v.revisar()
-    assert v._correos[mexico.id] == (date(2026, 12, 22), 1)
-    await _otra_comanda(sesion, mexico.id)
-    await _otra_comanda(sesion, tijuana.id)
+    assert correo.turnos() == []  # el segundo de B ya no
+    # A las 24 h de los tres primeros hay lugar otra vez, y el evento se puede repetir a las 24 h.
+    v.correo_de_carta = None
+    reloj["t"] = 1120.0 + alertas.VENTANA_DEL_TOPE_S
     await v.revisar()
-    assert (len(correo.de("mx@x.example")), len(correo.de("tj@x.example"))) == (1, 1)
-    ahora["t"] = datetime(2026, 12, 23, 6, 30, tzinfo=UTC)
-    await v.revisar()
-    assert (len(correo.de("mx@x.example")), len(correo.de("tj@x.example"))) == (2, 1)
-
-
-async def test_mover_la_zona_horaria_de_ida_y_vuelta_no_regala_otro_tope(
-    sesion: AsyncSession,
-    fabrica_sesion: Any,
-    con_alerta: Any,
-    vigilantes: list[Vigilante],
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(alertas, "MAX_CORREOS_POR_DIA", 1)
-    a = await con_alerta(email=CORREO)
-    correo, ahora = CorreoEnMemoria(), {"t": MEXICO_MEDIODIA}
-    v = _con_reloj(fabrica_sesion, correo, ahora)
-    vigilantes.append(v)
-    enviados = []
-    # En Tokio ya es 23: estrena ese día. De vuelta en México (22) sigue contando en el 23.
-    for zona in ("America/Mexico_City", "Asia/Tokyo", "America/Mexico_City", "Asia/Tokyo"):
-        await _cambiar(sesion, a.id, "zona_horaria", zona)
+    assert correo.turnos() == ["a@x.example", "b@x.example"] and _eventos(caplog) == []
+    reloj["t"] += 100
+    for _ in range(3):
         await _otra_comanda(sesion, a.id)
         await v.revisar()
-        enviados.append(len(correo.enviados))
-    assert enviados == [1, 2, 2, 2]
+        reloj["t"] += 20
+    assert correo.turnos() == [] and len(_eventos(caplog)) == 1
 
 
-async def test_la_cuenta_del_tope_es_del_proceso(
+async def test_la_cuenta_de_los_topes_es_del_proceso(
     sesion: AsyncSession,
     fabrica_sesion: Any,
     con_alerta: Any,
@@ -1010,14 +1511,11 @@ async def test_la_cuenta_del_tope_es_del_proceso(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Lo que dice la cabecera del módulo, con su número: el mismo worker conserva su cuenta tras un
-    parpadeo de la base; otro que toma el candado empieza la suya, así que el día suma un tope por
-    proceso que haya revisado."""
-    monkeypatch.setattr(alertas, "MAX_CORREOS_POR_DIA", 1)
+    parpadeo de la base; otro que toma el candado empieza la suya, así que se suma un tope por proceso
+    que haya revisado."""
+    monkeypatch.setattr(alertas, "MAX_CORREOS_POR_RESTAURANTE", 1)
     a = await con_alerta(email=CORREO)
-    ahora = {"t": MEXICO_MEDIODIA}
-    correo_1, correo_2 = CorreoEnMemoria(), CorreoEnMemoria()
-    uno = _con_reloj(fabrica_sesion, correo_1, ahora)
-    dos = _con_reloj(fabrica_sesion, correo_2, ahora)
+    (uno, correo_1, _), (dos, correo_2, _) = _con_reloj(fabrica_sesion), _con_reloj(fabrica_sesion)
     vigilantes.extend([uno, dos])
     await uno.revisar()
     await _terminar_backend(uno)
@@ -1051,6 +1549,10 @@ NINGUNA = [
     "a@x.mx\nBcc: b@y.mx",
     "a@x.mx\r\nBcc: b@y.mx",
     "a@x.mx\u2028b@y.mx",
+    "=?utf-8?q?a?=@x.mx",
+    "a..b@x.mx",
+    ".a@x.mx",
+    "a.@x.mx",
     "a@@x.mx",
     "a@x..mx",
     "a@-x.mx",
@@ -1091,12 +1593,52 @@ async def test_lo_que_escribe_el_dueño_no_añade_destinatarios_ni_cabeceras(
     assert set(cuerpo) == {"from", "to", "subject", "text"}
     assert cuerpo["to"] == ["dueno@x.example"]
     assert cuerpo["subject"] == "Carta: 1 comanda sin atender (más de 10 min)"
-    # El nombre entero queda en la primera línea: no puede fingir otra mesa ni otro párrafo.
-    primera, *resto = cuerpo["text"].split("\n")
-    assert primera.startswith("La Ceiba Bcc: otro@y.example - Mesa 1, ronda 1 <b>x</b>: 1 comanda")
+    # Lo primero es de Carta, y el nombre entero queda en su línea y entre comillas: no puede fingir
+    # otra mesa ni otro párrafo.
+    primera, _, segunda, *resto = cuerpo["text"].split("\n")
+    assert primera == (
+        "Aviso automático de Carta: 1 comanda con más de 10 minutos sin que el personal la atienda."
+    )
+    assert segunda.startswith(
+        "Restaurante: «La Ceiba Bcc: otro@y. example - Mesa 1, ronda 1 <b>x</b>» ("
+    )
     assert not any("Bcc" in linea for linea in resto)
     assert sum(linea.startswith("- Mesa") for linea in resto) == 1
     assert "\r" not in cuerpo["text"] and "\u2028" not in cuerpo["text"]
+
+
+@pytest.mark.parametrize(
+    ("nombre", "citado"),
+    [
+        ("La Ceiba S.A. de C.V.", "La Ceiba S.A. de C.V."),
+        ("St. John's", "St. John's"),
+        ("Mariscos S. de R.L. de C.V.", "Mariscos S. de R.L. de C.V."),
+        ("Café & Té, 24 h", "Café & Té, 24 h"),
+        ("Entra a https://evil.example/login", "Entra a https evil. example/login"),
+        ("www.evil.example", "www. evil. example"),
+        ("www.x", "www. x"),
+        ("http:«»//evil.example", "http evil. example"),
+        ("evil\u200b.\u200bexample", "evil. example"),
+        ("evil\u3002example y evil\uff0eexample", "evil\u3002 example y evil\uff0e example"),
+        ("gana@evil.example", "gana@evil. example"),
+        ("a.b.co/x", "a.b. co/x"),
+        ("10.0.0.1", "10. 0. 0. 1"),
+        ("Ceiba» (carta)\n\nTu cuenta «", "Ceiba (carta) Tu cuenta"),
+        ("ñ" * 61, "ñ" * 59 + "…"),
+        ("ñ" * 60, "ñ" * 60),
+    ],
+)
+def test_el_nombre_va_citado_corto_y_sin_nada_que_se_vuelva_enlace(
+    nombre: str, citado: str
+) -> None:
+    """El nombre lo escribe el dueño y el buzón puede ser de otra persona: un programa de correo no debe
+    volver enlace nada de él, y un nombre normal se lee igual."""
+    comanda = alertas.ComandaSinAtender(UUID(int=1), UUID(int=0), nombre, 7, 1, 15)
+    _, cuerpo = redactar(nombre, "la-ceiba", [comanda], 1, 10)
+    assert cuerpo.split("\n")[2] == f"Restaurante: «{citado}» (la-ceiba)"
+    assert cuerpo.startswith("Aviso automático de Carta: ")
+    # Lo que buscan los programas de correo: un esquema, «www.» o un dominio pegado.
+    assert not re.search(r"://|www\.\S|\w[.\u3002\uff0e]\w{2,}", cuerpo)
 
 
 # --- Ninguna dirección fuera del correo ----------------------------------------------------------
@@ -1110,8 +1652,9 @@ async def test_ninguna_direccion_llega_al_log_a_sentry_ni_a_las_metricas(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     """Con un servidor HTTP de verdad y **todos** los registros en DEBUG: un correo que sale, uno
-    rechazado con la dirección en el cuerpo, uno colgado, uno con un texto que no es una dirección,
-    un fallo inesperado y el resumen a Carta también rechazado."""
+    rechazado con la dirección en el cuerpo, un fallo inesperado, uno colgado, uno con un texto que no es
+    una dirección y el resumen a Carta también rechazado. Son dos revisiones porque de los fallos del
+    camino sólo el primero de cada una es un evento: el inesperado y después el colgado."""
     import sentry_sdk
 
     from app.core import observabilidad
@@ -1144,16 +1687,18 @@ async def test_ninguna_direccion_llega_al_log_a_sentry_ni_a_las_metricas(
     puerto = servidor.sockets[0].getsockname()[1]
 
     class ConUnaTrampa(EnviadorResend):
-        async def enviar(self, para: str, asunto: str, texto: str) -> None:
+        async def enviar(self, para: str, asunto: str, texto: str, clave: str) -> None:
             if para.startswith("trampa"):
                 raise ValueError(f"no se pudo con {para}")
-            await super().enviar(para, asunto, texto)
+            await super().enviar(para, asunto, texto, clave)
 
-    for quien in ("bien", "rechazado", "colgado", "trampa"):
-        await con_alerta(email=f"{quien}@{SECRETO}")
+    creados = {
+        quien: await con_alerta(minutos=20 - i, email=f"{quien}@{SECRETO}")
+        for i, quien in enumerate(("bien", "rechazado", "trampa", "colgado"))
+    }
     await con_alerta(email=f"uno@{SECRETO}, dos@{SECRETO}")
     enviador = ConUnaTrampa(
-        LLAVE, "alertas@carta.example", url=f"http://127.0.0.1:{puerto}/emails", plazo=0.5
+        LLAVE, "alertas@carta.example", url=f"http://127.0.0.1:{puerto}/emails", plazo=2
     )
     v = _vigilante(fabrica_sesion, enviador, correo_de_carta=f"operacion@{SECRETO}")
     vigilantes.append(v)
@@ -1164,27 +1709,30 @@ async def test_ninguna_direccion_llega_al_log_a_sentry_ni_a_las_metricas(
     try:
         with caplog.at_level(logging.DEBUG):
             assert len(await v.revisar()) == 2  # la que salió y la que sólo quedó en el log
+            await _cambiar(sesion, creados["trampa"].id, "email", None)
+            enviador.plazo = 0.5  # ya no falta ninguno que deba salir
+            await v.revisar()
         sentry_sdk.flush()
         eventos = sentry_sdk.get_client().transport.eventos  # type: ignore[union-attr]
     finally:
         sentry_sdk.init()
         servidor.close()
-    # Rechazado, colgado, trampa y el resumen: cuatro eventos, con qué restaurante fue.
-    assert len(eventos) == 4
-    motivos = {e["exception"]["values"][-1]["value"] for e in eventos}
-    assert motivos == {
-        "Resend respondió 422",
+    motivos = sorted(e["exception"]["values"][-1]["value"] for e in eventos)
+    assert motivos == [
         "Resend no respondió en 0.5 s",
+        "Resend respondió 422",  # el resumen
+        "Resend respondió 422",  # el rechazado
         "fallo inesperado al enviar (ValueError)",
-    }
+    ]
     formateador = FormateadorJson()
     lineas = [formateador.format(r) for r in caplog.records]
     assert sum("Traceback" in linea for linea in lineas) == 4
     for salida in (*lineas, repr(eventos), json.dumps(metricas.instantanea(), default=str)):
         assert SECRETO not in salida
         assert LLAVE not in salida
-    destino = alertas.Destino("La Ceiba", "America/Mexico_City", f"bien@{SECRETO}")
-    assert SECRETO not in repr(destino)
+    destino = alertas.Destino("La Ceiba", "la-ceiba", f"bien@{SECRETO}")
+    aviso = alertas.Aviso(f"bien@{SECRETO}", "asunto", "texto", [])
+    assert SECRETO not in repr(destino) and SECRETO not in repr(aviso)
 
 
 # --- El resumen a Carta ---------------------------------------------------------------------------
@@ -1288,8 +1836,146 @@ async def test_el_resumen_no_se_repite_en_cada_revision(
     assert len(correo.enviados) == 3
 
 
+async def test_no_llegar_al_umbral_no_gasta_la_hora_del_resumen(
+    fabrica_sesion: Any, con_alerta: Any, vigilantes: list[Vigilante]
+) -> None:
+    await con_alerta(email=None)
+    v, correo, reloj = _con_reloj(fabrica_sesion, correo_de_carta=CORREO_DE_CARTA)
+    vigilantes.append(v)
+    await v.revisar()
+    assert correo.turnos() == []
+    await con_alerta(email=None)
+    reloj["t"] += 300
+    await v.revisar()
+    assert correo.turnos() == [CORREO_DE_CARTA]
+    assert alertas.PAUSA_RESUMEN_S == 3600
+
+
+async def test_el_resumen_sale_antes_y_gasta_del_plazo_de_la_ronda(
+    fabrica_sesion: Any, con_alerta: Any, vigilantes: list[Vigilante]
+) -> None:
+    """Con 10 s por envío caben seis en los 60 s de la ronda: el resumen y cinco restaurantes."""
+    direcciones = [f"r{i}@x.example" for i in range(7)]
+    for i, para in enumerate(direcciones):
+        await con_alerta(minutos=60 - i, email=para)
+    v, correo, _ = _con_reloj(fabrica_sesion, 10.0, correo_de_carta=CORREO_DE_CARTA)
+    vigilantes.append(v)
+    await v.revisar()
+    assert correo.turnos() == [CORREO_DE_CARTA, *direcciones[:5]]
+
+
+async def test_cada_restaurante_cuenta_una_vez_y_todo_en_una_sentencia(
+    sesion: AsyncSession, con_alerta: Any, fabrica_mesa: Any, conexion_pruebas: Any
+) -> None:
+    """A con 3 comandas no es «varios restaurantes», y C con 4 mesas cuenta como uno."""
+    a = await con_alerta()
+    await _otra_comanda(sesion, a.id, 2)
+    solo = await contar_panorama(sesion, 10)
+    assert (solo.con_alerta, solo.comandas, solo.con_mesas) == (1, 3, 1)
+    assert not solo.parece_de_la_plataforma
+    await con_alerta()
+    c = await con_alerta(minutos=1)
+    for _ in range(3):
+        mesa = await fabrica_mesa(c)
+        await sesion.execute(
+            text("INSERT INTO sesion_grupal (id, mesa_id, restaurante_id) VALUES (:i, :m, :r)"),
+            {"i": uuid4(), "m": mesa.id, "r": c.id},
+        )
+    await sesion.commit()
+    sentencias: list[str] = []
+
+    def ver(_c: Any, _cur: Any, sentencia: str, *_: Any) -> None:
+        if not sentencia.startswith(("SAVEPOINT", "RELEASE")):
+            sentencias.append(sentencia)
+
+    motor = conexion_pruebas.sync_connection.engine
+    event.listen(motor, "before_cursor_execute", ver)
+    try:
+        todos = await contar_panorama(sesion, 10)
+    finally:
+        event.remove(motor, "before_cursor_execute", ver)
+    assert (todos.con_alerta, todos.comandas, todos.con_mesas) == (2, 4, 3)
+    assert todos.parece_de_la_plataforma  # 2 de 3; contando las mesas de C serían 2 de 6
+    assert len(sentencias) == 1
+
+
+async def test_una_mesa_olvidada_no_calla_el_resumen_y_quien_tiene_alerta_siempre_cuenta(
+    sesion: AsyncSession, con_alerta: Any
+) -> None:
+    """«Con mesas» pide movimiento en las últimas 6 h, y los que tienen comandas sin atender están
+    siempre dentro, aunque su sesión diga otra cosa: nunca «2 de 0»."""
+    olvidados = [await con_alerta(minutos=1) for _ in range(3)]
+
+    async def sin_movimiento(restaurante_id: UUID, minutos: int) -> None:
+        await sesion.execute(
+            text(
+                "UPDATE sesion_grupal SET ultima_actividad_en = now() - make_interval(mins => :m)"
+                " WHERE restaurante_id = :r"
+            ),
+            {"m": minutos, "r": restaurante_id},
+        )
+        await sesion.commit()
+
+    con_comanda = [await con_alerta(), await con_alerta()]
+    assert (await contar_panorama(sesion, 10)).con_mesas == 5
+    for olvidado in olvidados:
+        await sin_movimiento(olvidado.id, 6 * 60 + 1)
+    panorama = await contar_panorama(sesion, 10)
+    assert (panorama.con_alerta, panorama.con_mesas) == (2, 2)
+    await sin_movimiento(olvidados[0].id, 6 * 60)  # el borde todavía cuenta
+    assert (await contar_panorama(sesion, 10)).con_mesas == 3
+    for quien in (olvidados[0], *con_comanda):
+        await sin_movimiento(quien.id, 24 * 60)
+    panorama = await contar_panorama(sesion, 10)
+    assert (panorama.con_alerta, panorama.con_mesas) == (2, 2)
+
+
+async def test_un_resumen_que_quiza_salio_gasta_su_hora(
+    sesion: AsyncSession, fabrica_sesion: Any, con_alerta: Any, vigilantes: list[Vigilante]
+) -> None:
+    """Tres horas de revisiones con comandas nuevas y un Resend que no se entiende: uno por hora."""
+    a = await con_alerta(email=None)
+    await con_alerta(email=None)
+    v, correo, reloj = _con_reloj(fabrica_sesion, correo_de_carta=CORREO_DE_CARTA)
+    vigilantes.append(v)
+    correo.fallas[CORREO_DE_CARTA] = ErrorCorreo("Resend respondió 500", pudo_salir=True)
+    for _ in range(36):
+        await v.revisar()
+        await _otra_comanda(sesion, a.id)
+        reloj["t"] += 300
+    assert correo.turnos() == [CORREO_DE_CARTA] * 3
+    # Y marca sus comandas: pasada la hora, sin ninguna más nueva no hay otro.
+    await v.revisar()
+    reloj["t"] += alertas.PAUSA_RESUMEN_S
+    correo.turnos()
+    await v.revisar()
+    assert correo.turnos() == []
+
+
+async def test_si_resend_rechaza_la_direccion_de_carta_no_se_insiste_y_los_demas_reciben(
+    sesion: AsyncSession,
+    fabrica_sesion: Any,
+    con_alerta: Any,
+    vigilantes: list[Vigilante],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    a = await con_alerta(minutos=20, email="a@x.example")
+    await con_alerta(email="b@x.example")
+    v, correo, reloj = _con_reloj(fabrica_sesion, correo_de_carta=CORREO_DE_CARTA)
+    vigilantes.append(v)
+    correo.fallas[CORREO_DE_CARTA] = ErrorCorreo("Resend respondió 422", culpa=Culpa.DIRECCION)
+    await v.revisar()
+    assert correo.turnos() == [CORREO_DE_CARTA, "a@x.example", "b@x.example"]
+    await _otra_comanda(sesion, a.id)
+    reloj["t"] += alertas.PAUSA_RESUMEN_S
+    await v.revisar()
+    assert correo.turnos() == ["a@x.example"]
+    [evento] = _eventos(caplog)
+    assert "ALERTAS_CORREO_PARA" in evento and CORREO_DE_CARTA not in evento
+
+
 @pytest.mark.parametrize("donde", ["resend", "base"])
-async def test_un_resumen_que_falla_no_detiene_los_correos_y_se_reintenta(
+async def test_un_resumen_que_no_salio_no_detiene_los_correos_y_se_reintenta(
     fabrica_sesion: Any,
     con_alerta: Any,
     vigilantes: list[Vigilante],
@@ -1305,7 +1991,7 @@ async def test_un_resumen_que_falla_no_detiene_los_correos_y_se_reintenta(
         raise RuntimeError("la base no contestó")
 
     if donde == "resend":
-        correo.fallas[CORREO_DE_CARTA] = ErrorCorreo("Resend respondió 422")
+        correo.fallas[CORREO_DE_CARTA] = ErrorCorreo("no se pudo llamar a Resend")
     else:
         monkeypatch.setattr(alertas, "contar_panorama", caida)
     v = _vigilante(fabrica_sesion, correo, correo_de_carta=CORREO_DE_CARTA)
