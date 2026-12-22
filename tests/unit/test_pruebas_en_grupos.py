@@ -105,6 +105,19 @@ def test_un_archivo_nuevo_entra_solo(
     assert "Grupo 2 de 2" in salida  # no hay más grupos que archivos: ninguno queda vacío
 
 
+def test_un_parametrize_normal_cuadra_por_id(
+    proyecto: Callable[..., Path], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    contenido = (
+        "import pytest\n\n\n@pytest.mark.parametrize('valor', ['a', 'b', 'con espacio'])\n"
+        "def test_p(valor):\n    pass\n"
+    )
+    raiz = proyecto({"tests/test_p.py": contenido, "tests/test_a.py": VERDE})
+
+    assert correr(raiz, tmp_path / "salida", "--grupos", "2") == 0
+    assert "recogidas 5 · corridas 5" in capsys.readouterr().out
+
+
 def test_un_id_al_azar_es_rojo_y_dice_que_hacer(
     proyecto: Callable[..., Path], tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
