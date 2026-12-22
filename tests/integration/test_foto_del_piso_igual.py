@@ -24,14 +24,15 @@ nueva hace fallar la comparación (`test_una_mutacion_de_la_lectura_nueva_se_not
 from __future__ import annotations
 
 import itertools
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Any
 from uuid import UUID
 
 import pytest
 from httpx import AsyncClient
-from sqlalchemy import text
+from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Mesa, PersonalRestaurante, Restaurante, Usuario
@@ -367,16 +368,19 @@ class Piso:
         vence_min: int = 5,
         miembro_id: UUID | None = None,
         entradas: int = 1,
+        cupo: int = 4,
+        sustituida: bool = False,
     ) -> None:
         n = next(_contador)
         await _hacer(
             self.sesion,
             "INSERT INTO llave_mesa (restaurante_id, mesa_id, sesion_id, dada_por, personal_id, "
             "usuario_id, miembro_id, cupo, entradas_cifras, cifras_hash, token_hash, creada_en, "
-            "vence_en) VALUES (:r, :m, :s, CAST(:d AS text), CASE WHEN CAST(:d AS text) = 'personal' THEN CAST(:p AS uuid) "
-            "END, CASE WHEN CAST(:d AS text) = 'operador' THEN CAST(:u AS uuid) END, :mb, 4, :en, "
+            "vence_en, sustituida_en) VALUES (:r, :m, :s, CAST(:d AS text), CASE WHEN CAST(:d AS text) = 'personal' THEN CAST(:p AS uuid) "
+            "END, CASE WHEN CAST(:d AS text) = 'operador' THEN CAST(:u AS uuid) END, :mb, :cu, :en, "
             "md5(:k) || md5(:k), md5(:t) || md5(:t), now() - interval '20 min', "
-            "now() + make_interval(mins => CAST(:v AS integer)))",
+            "now() + make_interval(mins => CAST(:v AS integer)), "
+            "CASE WHEN CAST(:x AS boolean) THEN now() - interval '10 min' END)",
             r=self.restaurante.id,
             m=mesa.id,
             s=sesion_id,
@@ -385,6 +389,8 @@ class Piso:
             u=str(self.usuario.id),
             mb=miembro_id,
             en=entradas,
+            cu=cupo,
+            x=sustituida,
             k=f"cifras-{n}",
             t=f"token-{n}",
             v=vence_min,
@@ -426,6 +432,11 @@ async def _lista(p: Piso, m: Mesa) -> None:
     await p.orden(s, a, "confirmada", items=((2, 1, None, False),))
     await p.orden(s, b, "confirmada")  # «No voy a pedir»
     await p.orden(s, c, "cerrada")
+    # Sin lugar y con la orden todavía confirmada: no cuentan en «N de M listos» (ronda 1).
+    d = await p.comensal(s, "Dora", 780, estado="retirado")
+    e = await p.comensal(s, "Elsa", 760, estado="flotante")
+    await p.orden(s, d, "confirmada", items=((0, 1, None, False),))
+    await p.orden(s, e, "confirmada", items=((1, 1, None, False),))
 
 
 async def _enviada(p: Piso, m: Mesa) -> None:
@@ -528,6 +539,8 @@ async def _avisos_de_pago(p: Piso, m: Mesa) -> None:
 
 async def _libre_con_llave(p: Piso, m: Mesa) -> None:
     await p.llave(m, None, dada_por="operador", vence_min=8)
+    # La que sustituyó, sin vencer y con otro cupo, escrita después (ronda 1, punto 4b).
+    await p.llave(m, None, vence_min=9, cupo=6, sustituida=True)
 
 
 async def _libre_llave_vencida(p: Piso, m: Mesa) -> None:
@@ -553,6 +566,39 @@ async def _cerrada_con_pendiente(p: Piso, m: Mesa) -> None:
     await _hacer(
         p.sesion, "UPDATE sesion_grupal SET estado = 'cerrada', fin = now() WHERE id = :s", s=s
     )
+
+
+async def _reutilizada(p: Piso, m: Mesa) -> None:
+    """La mesa reutilizada (ronda 1, punto 4a): la sesión anterior cerró con dos comandas y la
+    viva no tiene ninguna. `ultima_comanda` es la de la sesión, no la de la mesa."""
+    s1 = await p.abrir(m)
+    a = await p.comensal(s1, "Tere", 9000)
+    o1 = await p.orden(s1, a, "cerrada", items=((0, 1, None, False),))
+    await p.comanda(m, s1, [o1], 1, "servida", hace_s=8000)
+    o2 = await p.orden(s1, a, "cerrada", items=((1, 1, None, False),))
+    await p.comanda(m, s1, [o2], 2, "servida", hace_s=7000)
+    await _hacer(
+        p.sesion, "UPDATE sesion_grupal SET estado = 'cerrada', fin = now() WHERE id = :s", s=s1
+    )
+    s2 = await p.abrir(m)
+    b = await p.comensal(s2, "Ulises", 300)
+    await p.orden(s2, b, items=((2, 1, None, False),))
+
+
+async def _llave_sustituida(p: Piso, m: Mesa) -> None:
+    """Sólo una llave sustituida y sin vencer (ronda 1, punto 4b): no hay llave en curso."""
+    s = await p.abrir(m)
+    await p.comensal(s, "Vero", 400)
+    await p.llave(m, s, vence_min=7, cupo=3, sustituida=True)
+
+
+async def _atendida_por_dueno(p: Piso, m: Mesa) -> None:
+    """Una comanda pendiente atendida por el dueño (ronda 1, punto 4e): su nombre se lee aunque
+    nadie haya marcado una mesa."""
+    s = await p.abrir(m)
+    a = await p.comensal(s, "Wendy", 1200)
+    o1 = await p.orden(s, a, "enviada", items=((3, 2, None, False),))
+    await p.comanda(m, s, [o1], 1, "atendida", hace_s=900, por="dueno")
 
 
 async def _de_baja(p: Piso, m: Mesa) -> None:
@@ -583,10 +629,30 @@ FASES: tuple[Fase, ...] = (
     _marcada_personal,
     _marcada_dueno,
     _cerrada_con_pendiente,
+    _reutilizada,
+    _llave_sustituida,
+    _atendida_por_dueno,
+)
+
+# El restaurante de al lado: sin ninguna mesa marcada, así que el nombre del dueño que atendió
+# una comanda pendiente sólo llega por esa comanda (ronda 1, punto 4e).
+FASES_SIN_MARCAS: tuple[Fase, ...] = (
+    _libre,
+    _armando,
+    _atendida_por_dueno,
+    _enviada,
+    _reutilizada,
+    _servida_y_otra,
 )
 
 
-async def armar_piso(sesion: AsyncSession, mesas: int = 40, nombre: str = "Fonda Cuarenta") -> Piso:
+async def armar_piso(
+    sesion: AsyncSession,
+    mesas: int = 40,
+    nombre: str = "Fonda Cuarenta",
+    fases: Sequence[Fase] = FASES,
+    baja: bool = True,
+) -> Piso:
     restaurante = await fabricas.crear_restaurante(sesion, nombre=nombre)
     categoria = await fabricas.crear_categoria(sesion, restaurante)
     platillos = [
@@ -604,12 +670,14 @@ async def armar_piso(sesion: AsyncSession, mesas: int = 40, nombre: str = "Fonda
     lista = [await fabricas.crear_mesa(sesion, restaurante, numero=n) for n in range(1, mesas + 1)]
     piso = Piso(sesion, restaurante, persona, usuario, platillos, lista)
     for i, mesa in enumerate(lista):
-        await FASES[i % len(FASES)](piso, mesa)
-    # Una mesa de baja con la sesión todavía viva (`cerrar_huerfanas` la cierra después): su
-    # aviso de pago, su duda y su comanda pendiente entran en la versión; su llamada no sale.
-    baja = await fabricas.crear_mesa(sesion, restaurante, numero=mesas + 1)
-    await _de_baja(piso, baja)
-    await _hacer(sesion, "UPDATE mesa SET activa = false WHERE id = :m", m=baja.id)
+        await fases[i % len(fases)](piso, mesa)
+    if baja:
+        # Una mesa de baja con la sesión todavía viva (`cerrar_huerfanas` la cierra después):
+        # su aviso de pago, su duda y su comanda pendiente entran en la versión; su llamada no
+        # sale.
+        de_baja = await fabricas.crear_mesa(sesion, restaurante, numero=mesas + 1)
+        await _de_baja(piso, de_baja)
+        await _hacer(sesion, "UPDATE mesa SET activa = false WHERE id = :m", m=de_baja.id)
     await sesion.commit()
     return piso
 
@@ -654,7 +722,7 @@ async def test_cuarenta_mesas_en_todas_las_fases_dan_lo_mismo_que_antes(
     cliente: AsyncClient, sesion: AsyncSession, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     piso = await armar_piso(sesion)
-    otro = await armar_piso(sesion, mesas=6, nombre="Fonda de al lado")
+    otro = await armar_piso(sesion, mesas=6, nombre="Fonda de al lado", fases=FASES_SIN_MARCAS)
     # El de al lado sin fila de ajustes: los valores por omisión de la foto.
     await _hacer(
         sesion, "DELETE FROM ajuste_restaurante WHERE restaurante_id = :r", r=otro.restaurante.id
@@ -726,7 +794,7 @@ async def test_una_mutacion_de_la_lectura_nueva_se_nota(
     """La comparación no es ciega: si la lectura nueva deja de contar los avisos de pago de un
     retirado, o lee «armando» donde antes había una orden vacía, la foto ya no es la de antes; y
     si las comandas dejan de llevar el nombre de quien atendió, su cuerpo y su `ETag` tampoco."""
-    piso = await armar_piso(sesion, mesas=16)
+    piso = await armar_piso(sesion, mesas=len(FASES))
     rid = piso.restaurante.id
     assert await diferencias_de_servicio(sesion, rid) == []
     original = servicio_comanda._lo_que_cambia_el_piso
@@ -760,3 +828,61 @@ async def test_una_mutacion_de_la_lectura_nueva_se_nota(
     # La orden vacía sólo cambia la versión (clave `o`) y el estado de la orden en la mesa.
     assert "foto.huella" in diferencias
     assert any(d.startswith("_mesas(") for d in diferencias)
+
+
+# ---------------------------------------------------------------------------
+# El número de sentencias (ronda 1, punto 4d): el entregable de la tarea
+# ---------------------------------------------------------------------------
+
+# Las de `comanda.leer_foto` con todas las clases de fila (medido con esta prueba): una por
+# tabla, más la de los nombres de los dueños, que sólo corre si hace falta. La ruta entera,
+# `GET /op/mesas` en frío, suma las de la credencial (`pruebas/carga/explicar.py --fase` y
+# `docs/plan/perf/2026-12-19-carga-local.md`, sección de T-4.30: allí sin nombres que leer).
+SENTENCIAS_DE_LA_FOTO = 14
+
+FASES_OCUPADAS: tuple[Fase, ...] = (
+    _armando,
+    _enviada,
+    _servida_y_otra,
+    _cuenta_cerrada,
+    _dudas_y_llave,
+    _atendida_por_dueno,
+)
+
+
+@contextmanager
+def contar_sentencias(sesion: AsyncSession) -> Iterator[list[str]]:
+    sentencias: list[str] = []
+    motor = sesion.bind.sync_engine  # type: ignore[union-attr]
+
+    def anotar(*args: Any) -> None:
+        # Los SAVEPOINT de la transacción de la prueba (`tests/conftest.py`) no son lecturas.
+        if not args[2].lstrip().upper().startswith(("SAVEPOINT", "RELEASE", "ROLLBACK")):
+            sentencias.append(args[2])
+
+    event.listen(motor, "before_cursor_execute", anotar)
+    try:
+        yield sentencias
+    finally:
+        event.remove(motor, "before_cursor_execute", anotar)
+
+
+async def test_la_foto_lee_las_mismas_sentencias_con_6_y_con_40_mesas_ocupadas(
+    sesion: AsyncSession,
+) -> None:
+    """Una sentencia por tabla para todo el restaurante: sin esto, un N+1 vuelve sin que nadie
+    lo note. Los dos restaurantes tienen lo mismo (todas las clases de fila que la foto lee,
+    también una mesa marcada por el dueño y una libre con llave); sólo cambia cuántas mesas."""
+    extras: tuple[Fase, ...] = (_marcada_dueno, _libre_con_llave)
+    pisos = []
+    for ocupadas, nombre in ((6, "Fonda chica"), (40, "Fonda grande")):
+        fases = [FASES_OCUPADAS[i % len(FASES_OCUPADAS)] for i in range(ocupadas)] + list(extras)
+        pisos.append(await armar_piso(sesion, mesas=len(fases), nombre=nombre, fases=fases))
+    chico, grande = pisos
+    cuentas = []
+    for piso in (chico, grande):
+        with contar_sentencias(sesion) as sentencias:
+            foto = await servicio_comanda.leer_foto(sesion, piso.restaurante.id)
+        assert foto.contenido["mesas"]
+        cuentas.append(len(sentencias))
+    assert cuentas == [SENTENCIAS_DE_LA_FOTO, SENTENCIAS_DE_LA_FOTO], cuentas

@@ -721,6 +721,10 @@ class _LecturaPiso:
     dudas: list[servicio_sesion.Duda] = field(default_factory=list)  # de `todas`
     llamadas: list[_FilaLlamada] = field(default_factory=list)  # de `todas`
     usuarios: dict[UUID, str | None] = field(default_factory=dict)  # nombres leídos
+    # Con `con_pendientes` (la foto del piso): las comandas pendientes del restaurante, de la
+    # más antigua a la más nueva, y sus ítems, leídos **después** de las mesas.
+    pendientes: list[Any] = field(default_factory=list)
+    items: list[Any] = field(default_factory=list)
 
 
 def _estados_de_orden(filas: Sequence[Any], sesiones: set[UUID]) -> dict[UUID, str]:
@@ -763,11 +767,20 @@ async def _leer_piso(
     *,
     mesa_id: UUID | None = None,
     usuarios: set[UUID] | frozenset[UUID] = frozenset(),
+    con_pendientes: bool = False,
 ) -> _LecturaPiso:
     """Cada mesa activa con su sesión viva (si la hay) y lo que el personal ve de ella
     (AC-28.1), en consultas por restaurante. Con `mesa_id`, sólo esa mesa (el detalle). Los
     nombres de `usuarios` (los dueños que atendieron o sirvieron una comanda pendiente) se leen
-    en la misma consulta que los de quien marcó una mesa (`lectura.usuarios`)."""
+    en la misma consulta que los de quien marcó una mesa (`lectura.usuarios`).
+
+    Con `con_pendientes` (la foto del piso) lee además las comandas pendientes del restaurante
+    y sus ítems **justo después de las mesas** (ronda 1 de T-4.30, punto 8), como el código de
+    antes (las mesas y después las comandas): una ronda que sale entre las dos sentencias está
+    en la lista aunque `ultima_comanda` aún no la nombre, nunca al revés. Con READ COMMITTED
+    ningún orden quita todo: una comanda servida entre las dos todavía sale en `ultima_comanda`
+    y ya no en la lista. Las dos cosas las arregla el aviso de esa misma escritura, que llega
+    después y cambia la versión."""
     if mesa_id is None:
         filas = (await sesion.execute(_SQL_PISO, {"rid": restaurante_id})).all()
     else:
@@ -775,6 +788,13 @@ async def _leer_piso(
             await sesion.execute(_SQL_UNA_MESA, {"rid": restaurante_id, "mesa": mesa_id})
         ).all()
     lectura = _LecturaPiso()
+    if con_pendientes:
+        lectura.pendientes = sorted(
+            (await sesion.execute(_SQL_PENDIENTES, {"rid": restaurante_id})).all(),
+            key=lambda c: (c.creada_en, c.id),
+        )
+        lectura.items = list(await _items_de(sesion, [c.id for c in lectura.pendientes]))
+        usuarios = set(usuarios) | _usuarios_de(lectura.pendientes)
     todas: dict[UUID, _Viva] = {}
     for f in filas:
         if f.sesion_id is not None:
@@ -1046,12 +1066,8 @@ async def leer_foto(sesion: AsyncSession, restaurante_id: UUID) -> FotoRestauran
         for p in (await sesion.execute(_SQL_PERSONAL, {"rid": restaurante_id})).all()
     }
     permisos = await permisos_rol.concedidos_por_rol(sesion, restaurante_id)
-    pendientes = sorted(
-        (await sesion.execute(_SQL_PENDIENTES, {"rid": restaurante_id})).all(),
-        key=lambda c: (c.creada_en, c.id),
-    )
-    items = await _items_de(sesion, [c.id for c in pendientes])
-    lectura = await _leer_piso(sesion, restaurante_id, usuarios=_usuarios_de(pendientes))
+    lectura = await _leer_piso(sesion, restaurante_id, con_pendientes=True)
+    pendientes, items = lectura.pendientes, lectura.items
     con_ajustes = restaurante.con_ajustes is not None
     rojo = restaurante.estatus_rojo_min if con_ajustes else 40
     contenido = {
@@ -1129,6 +1145,65 @@ class _LecturaEnCurso:
 
 _en_curso: dict[UUID, _LecturaEnCurso] = {}
 
+# Lo más que se espera una lectura ajena (ronda 1 de T-4.30, punto 2) [supuesto de la revisión:
+# holgado frente al p95 en frío de `GET /op/mesas` medido en `docs/plan/perf/2026-12-19-carga-
+# local.md`]. Al vencer, quien esperaba lee la suya y ocupa el sitio de la colgada, así que
+# quien llega después no espera otro plazo entero.
+PLAZO_LECTURA_AJENA_S = 2.0
+
+# Cuántas lecturas ajenas espera una petición (ronda 1 de T-4.30, punto 5): la primera y, si
+# falló, una más (quien ocupó su sitio); después cada quien la suya. Sin esto, cuando la
+# lectura esperada fallaba, todas las que la esperaban releían a la vez.
+ESPERAS_POR_PETICION = 2
+
+
+class _Espera:
+    """Lo que le queda a una petición por esperar lecturas ajenas."""
+
+    def __init__(self) -> None:
+        self.quedan = ESPERAS_POR_PETICION
+
+
+def _esperable(memoria: Any, restaurante_id: UUID) -> _LecturaEnCurso | None:
+    """La lectura en curso del restaurante si quien llega puede esperarla: la escucha de avisos
+    del worker está sana (con la escucha caída la memoria vive 2 s y ningún aviso de otro worker
+    la invalida: una lectura ajena puede ser anterior a una escritura de otro worker, ronda 1
+    de T-4.30, punto 3), su generación es la que ve quien llega y es de su mismo bucle."""
+    curso = _en_curso.get(restaurante_id)
+    if (
+        curso is None
+        or memoria.vida <= servicio_sesion.VIDA_ESTADO_SEGUNDOS
+        or curso.generacion != memoria.generacion(restaurante_id)
+        or curso.foto.get_loop() is not asyncio.get_running_loop()
+    ):
+        return None
+    return curso
+
+
+async def _sin_leer(memoria: Any, restaurante_id: UUID, espera: _Espera) -> FotoRestaurante | None:
+    """La foto de la memoria o de una lectura ajena que se puede esperar, sin leer; `None` si
+    quien llama tiene que leer. La espera tiene plazo (`PLAZO_LECTURA_AJENA_S`) y protege la
+    lectura ajena: cancelar a quien espera (o vencer su plazo) no la cancela a ella ni a los
+    demás que la esperan."""
+    while True:
+        guardada: FotoRestaurante | None = memoria.obtener(restaurante_id)
+        if guardada is not None and guardada.restaurante_id == restaurante_id:
+            return guardada
+        if espera.quedan <= 0:
+            return None
+        curso = _esperable(memoria, restaurante_id)
+        if curso is None:
+            return None
+        espera.quedan -= 1
+        try:
+            compartida = await asyncio.wait_for(asyncio.shield(curso.foto), PLAZO_LECTURA_AJENA_S)
+        except TimeoutError:
+            espera.quedan = 0  # colgada: lee la suya y ocupa su sitio
+            return None
+        if compartida is not None and compartida.restaurante_id == restaurante_id:
+            return compartida
+        # Falló o se canceló: una vuelta más por si otra lectura ya ocupó su sitio.
+
 
 async def _foto_del_piso(
     sesion: AsyncSession, restaurante_id: UUID, *, de_la_base: bool
@@ -1138,25 +1213,29 @@ async def _foto_del_piso(
     Sin `de_la_base`, primero la memoria del worker y después una lectura en curso del mismo
     restaurante con **la misma generación** que ve quien llega (T-4.30): ninguna escritura ni
     aviso llegó a este worker desde que esa lectura tomó la suya, así que da lo que la memoria
-    daría al terminar ella. Con la memoria sin vida (las pruebas, `tests/conftest.py`) nadie
-    espera a nadie. Si no, lee: toma la generación **antes** de leer, se anuncia para que otros
-    la esperen y guarda la foto en la memoria (que la descarta si entretanto hubo un aviso, una
-    escritura o un `vaciar`)."""
+    daría al terminar ella. Sólo con la escucha sana; con la memoria sin vida (las pruebas,
+    `tests/conftest.py`) nadie espera a nadie. Si no, lee.
+
+    **Quien lee consigue antes su conexión y sólo después se anuncia** (ronda 1 de T-4.30,
+    punto 1): así nadie espera a quien espera el pool. Antes, el canal (`lector_de_restaurante`,
+    una sesión sin conexión) se anunciaba y hacía cola en el pool mientras las peticiones que
+    ya tenían la suya (`aparato_autorizado`, `personal_actual`) lo esperaban sin soltarla:
+    nadie avanzaba hasta el plazo del pool (5 s) y el 503 alcanzaba a otros restaurantes. Tras
+    la cola vuelve a mirar la memoria y la lectura en curso (pudo pasar tiempo); después toma la
+    generación **antes** de leer, se anuncia y guarda la foto en la memoria (que la descarta si
+    entretanto hubo un aviso, una escritura o un `vaciar`). No hace `commit()` para soltar la
+    conexión: la función es de todas las rutas y el `commit()` tiene efectos."""
     memoria = avisos.memoria_piso
+    espera = _Espera()
     if not de_la_base:
-        guardada: FotoRestaurante | None = memoria.obtener(restaurante_id)
-        if guardada is not None and guardada.restaurante_id == restaurante_id:
-            return guardada, False
-        curso = _en_curso.get(restaurante_id)
-        if (
-            curso is not None
-            and memoria.vida > 0
-            and curso.generacion == memoria.generacion(restaurante_id)
-            and curso.foto.get_loop() is asyncio.get_running_loop()
-        ):
-            compartida = await asyncio.shield(curso.foto)
-            if compartida is not None and compartida.restaurante_id == restaurante_id:
-                return compartida, False
+        foto = await _sin_leer(memoria, restaurante_id, espera)
+        if foto is not None:
+            return foto, False
+    await sesion.connection()
+    if not de_la_base:
+        foto = await _sin_leer(memoria, restaurante_id, espera)
+        if foto is not None:
+            return foto, False
     generacion = memoria.generacion(restaurante_id)
     propia = _LecturaEnCurso(generacion, asyncio.get_running_loop().create_future())
     _en_curso[restaurante_id] = propia

@@ -7,8 +7,13 @@ espera la lectura vieja), sólo una foto recién leída rechaza (quien esperó u
 no pasa, relee él mismo), una lectura de la base (`de_la_base`) no espera a nadie, una lectura
 que falla no le pasa su error a quien la esperaba y un restaurante no espera la lectura de otro.
 
+Desde la ronda 1 de revisión: quien va a leer consigue su conexión **antes** de anunciarse
+(nadie espera a quien espera el pool), la espera tiene plazo y quien vence ocupa el sitio de la
+colgada, sólo se comparte con la escucha sana, cancelar a quien espera no cancela la lectura ni
+a los demás y, si la lectura esperada falla, una sola lectura más sirve a todos.
+
 `comanda.leer_foto` se sustituye por una lectura que espera una señal: así se decide el orden.
-Ninguna prueba toca la base.
+Ninguna prueba toca la base (la del pool de verdad está en `test_vuelo_del_piso_pool.py`).
 """
 
 from __future__ import annotations
@@ -25,7 +30,23 @@ from app.services import avisos
 from app.services import comanda as servicio_comanda
 from app.services import sesion as servicio_sesion
 
-SESION: Any = object()  # la lectura sustituida no la usa
+
+class SesionDoble:
+    """La sesión que recibe `_foto_del_piso`: la lectura sustituida no la usa, pero quien va a
+    leer pide antes su conexión (ronda 1 de T-4.30, punto 1). Con `cola`, `connection()` espera
+    esa señal, como una petición en la cola del pool."""
+
+    def __init__(self, cola: asyncio.Event | None = None) -> None:
+        self.cola = cola
+        self.conexiones = 0
+
+    async def connection(self) -> None:
+        if self.cola is not None:
+            await self.cola.wait()
+        self.conexiones += 1
+
+
+SESION: Any = SesionDoble()
 
 
 @pytest.fixture(autouse=True)
@@ -79,6 +100,12 @@ async def _hasta_que(condicion: Any) -> None:
             return
         await asyncio.sleep(0)
     raise AssertionError("no llegó")
+
+
+async def _vueltas(n: int = 50) -> None:
+    """Unas vueltas del bucle: todo lo que puede avanzar sin una señal ya avanzó."""
+    for _ in range(n):
+        await asyncio.sleep(0)
 
 
 @pytest.fixture
@@ -262,3 +289,152 @@ async def test_la_foto_compartida_no_vive_mas_alla_de_su_caduca_en(lecturas: Any
     await tarea
     entrada = avisos.memoria_piso._fotos[rid]
     assert entrada.expira - avisos.memoria_piso.reloj() <= 30.5  # no los 60 s de la memoria
+
+
+async def test_quien_espera_el_pool_no_se_anuncia_y_no_hace_esperar_a_quien_ya_tiene_conexion(
+    lecturas: Any,
+) -> None:
+    """Punto 1: el canal (sin conexión) hace cola en el pool sin anunciarse; la petición que ya
+    tiene la suya lee sin esperarlo y, al salir el canal de la cola, éste toma la foto de la
+    memoria sin leer."""
+    rid = uuid4()
+    foto = _foto(rid)
+    hechas = lecturas([foto])
+    cola = asyncio.Event()
+    canal = asyncio.create_task(servicio_comanda.foto_del_piso(SesionDoble(cola), rid))
+    await _vueltas()  # unas vueltas del bucle: el canal ya está en la cola
+    assert servicio_comanda._en_curso == {} and hechas.hechas == []
+    peticion = asyncio.create_task(servicio_comanda.foto_del_piso(SESION, rid))
+    await _hasta_que(lambda: len(hechas.hechas) == 1)
+    hechas.soltar(0)
+    assert await peticion is foto
+    cola.set()  # la petición soltó su conexión
+    assert await canal is foto
+    assert hechas.hechas == [rid]  # el canal no volvió a leer
+
+
+async def test_tras_la_cola_del_pool_espera_la_lectura_que_empezo_mientras(lecturas: Any) -> None:
+    """Punto 1: tras la cola vuelve a mirar la lectura en curso (pudo pasar tiempo) y la espera
+    en vez de leer otra vez."""
+    rid = uuid4()
+    foto = _foto(rid)
+    hechas = lecturas([foto])
+    cola = asyncio.Event()
+    en_cola = asyncio.create_task(servicio_comanda.foto_del_piso(SesionDoble(cola), rid))
+    await _vueltas()
+    lider = asyncio.create_task(servicio_comanda.foto_del_piso(SESION, rid))
+    await _hasta_que(lambda: len(hechas.hechas) == 1)
+    cola.set()
+    await _vueltas()
+    hechas.soltar(0)
+    assert await lider is foto and await en_cola is foto
+    assert hechas.hechas == [rid]
+
+
+async def test_un_lider_colgado_no_cuelga_a_los_que_llegan(
+    lecturas: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Punto 2: la espera tiene plazo; al vencer, quien esperaba lee la suya y ocupa el sitio
+    de la colgada: quien llega después la espera a ella, no a la colgada."""
+    monkeypatch.setattr(servicio_comanda, "PLAZO_LECTURA_AJENA_S", 0.05)
+    rid = uuid4()
+    colgada, buena = _foto(rid, "colgada"), _foto(rid, "buena")
+    hechas = lecturas([colgada, buena])
+    lider = asyncio.create_task(servicio_comanda.foto_del_piso(SESION, rid))
+    await _hasta_que(lambda: len(hechas.hechas) == 1)
+    espera = asyncio.create_task(servicio_comanda.foto_del_piso(SESION, rid))
+    for _ in range(100):  # el plazo vence con el reloj de verdad
+        if len(hechas.hechas) == 2:
+            break
+        await asyncio.sleep(0.01)
+    assert len(hechas.hechas) == 2  # leyó la suya
+    despues = [asyncio.create_task(servicio_comanda.foto_del_piso(SESION, rid)) for _ in range(3)]
+    await _vueltas()
+    assert len(hechas.hechas) == 2  # esperan a la que ocupó el sitio
+    hechas.soltar(1)
+    assert await espera is buena
+    assert all([await t is buena for t in despues])
+    assert not lider.done()
+    hechas.soltar(0)
+    assert await lider is colgada  # la colgada termina sin estorbar ni borrar el sitio ajeno
+    assert servicio_comanda._en_curso == {}
+
+
+async def test_con_la_escucha_caida_nadie_espera_a_nadie(lecturas: Any) -> None:
+    """Punto 3: con la escucha caída la memoria vive 2 s y ningún aviso de otro worker llega:
+    una lectura ajena puede ser anterior a una escritura de otro worker, así que no se comparte."""
+    avisos.memoria_piso.vida = servicio_sesion.VIDA_ESTADO_SEGUNDOS
+    rid = uuid4()
+    hechas = lecturas([_foto(rid, "1"), _foto(rid, "2")])
+    una = asyncio.create_task(servicio_comanda.foto_del_piso(SESION, rid))
+    await _hasta_que(lambda: len(hechas.hechas) == 1)
+    otra = asyncio.create_task(servicio_comanda.foto_del_piso(SESION, rid))
+    await _hasta_que(lambda: len(hechas.hechas) == 2)
+    hechas.soltar(0)
+    hechas.soltar(1)
+    assert (await una).huella == "1" and (await otra).huella == "2"
+
+
+async def test_cancelar_a_quien_espera_no_cancela_la_lectura_ni_a_los_demas(
+    lecturas: Any,
+) -> None:
+    """Punto 4c: la espera protege la lectura ajena (`asyncio.shield`)."""
+    rid = uuid4()
+    foto = _foto(rid)
+    hechas = lecturas([foto])
+    lider = asyncio.create_task(servicio_comanda.foto_del_piso(SESION, rid))
+    await _hasta_que(lambda: len(hechas.hechas) == 1)
+    se_va, se_queda = (
+        asyncio.create_task(servicio_comanda.foto_del_piso(SESION, rid)) for _ in range(2)
+    )
+    await _vueltas()
+    se_va.cancel()  # el cliente se fue mientras esperaba
+    with pytest.raises(asyncio.CancelledError):
+        await se_va
+    hechas.soltar(0)
+    assert await lider is foto
+    assert await se_queda is foto
+    assert hechas.hechas == [rid]
+
+
+async def test_si_la_lectura_esperada_falla_una_sola_lectura_mas_sirve_a_todos(
+    lecturas: Any,
+) -> None:
+    """Punto 5: los que esperaban dan una vuelta más; la primera ocupa el sitio y las demás la
+    esperan (antes releían todas a la vez)."""
+    rid = uuid4()
+    buena = _foto(rid)
+    hechas = lecturas([RuntimeError("la base se cayó"), buena])
+    lider = asyncio.create_task(servicio_comanda.foto_del_piso(SESION, rid))
+    await _hasta_que(lambda: len(hechas.hechas) == 1)
+    esperas = [asyncio.create_task(servicio_comanda.foto_del_piso(SESION, rid)) for _ in range(6)]
+    await _vueltas()
+    hechas.soltar(0)
+    with pytest.raises(RuntimeError):
+        await lider
+    await _hasta_que(lambda: len(hechas.hechas) == 2)
+    await _vueltas()
+    assert len(hechas.hechas) == 2  # una sola lectura más
+    hechas.soltar(1)
+    assert all([await t is buena for t in esperas])
+
+
+async def test_tras_dos_lecturas_fallidas_cada_quien_lee_la_suya(lecturas: Any) -> None:
+    """Punto 5: la vuelta más es una; si la segunda también falla, nadie espera una tercera."""
+    rid = uuid4()
+    hechas = lecturas([RuntimeError("1"), RuntimeError("2"), _foto(rid, "a"), _foto(rid, "b")])
+    lider = asyncio.create_task(servicio_comanda.foto_del_piso(SESION, rid))
+    await _hasta_que(lambda: len(hechas.hechas) == 1)
+    esperas = [asyncio.create_task(servicio_comanda.foto_del_piso(SESION, rid)) for _ in range(3)]
+    await _vueltas()
+    hechas.soltar(0)
+    with pytest.raises(RuntimeError):
+        await lider
+    await _hasta_que(lambda: len(hechas.hechas) == 2)
+    hechas.soltar(1)  # la segunda (de una de las que esperaban) también falla
+    await _hasta_que(lambda: len(hechas.hechas) == 4)  # las otras dos leen la suya
+    hechas.soltar(2)
+    hechas.soltar(3)
+    resultados = await asyncio.gather(*esperas, return_exceptions=True)
+    assert sum(isinstance(r, RuntimeError) for r in resultados) == 1
+    assert sorted(r.huella for r in resultados if not isinstance(r, BaseException)) == ["a", "b"]
