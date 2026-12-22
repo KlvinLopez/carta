@@ -3,21 +3,23 @@
  * Verificación de la PWA del comensal en un Chromium real (T-2.7). Sale con código ≠ 0 si algo falla.
  *
  *   npm --prefix frontend run build
- *   (uvicorn con el build y la base sembrada: `uv run python scripts/seed.py`, «La Ceiba»)
- *   node frontend/scripts/verificar-pwa.mjs [origen]      # por omisión http://localhost:8000
+ *   node frontend/scripts/verificar-pwa.mjs [--solo-f]
  *
- * Necesita `psql` y `DATABASE_URL_SYNC` (o `CODIGO_MESA` y `DATABASE_URL_SYNC` sólo para el paso f) para
- * leer el código de una mesa de la semilla y marcar un platillo agotado; lo deja como estaba.
- * **El código de mesa es una credencial: este script nunca lo imprime** (todo lo que escribe pasa por `limpio`).
+ * Prepara su propio servidor (`comun.mjs`: base nueva, semilla, copia del build y uvicorn con dos workers) y entra como
+ * una persona: escanea (ve el menú), el personal le da la entrada y teclea las seis cifras, o abre el QR de la llave.
+ * **El código de mesa, las cifras y el secreto de la llave nunca se imprimen.** Marca un platillo agotado en su propia
+ * base y reescribe el `sw.js` de su copia del build.
  *
  * Comprueba, contra el servidor real:
- *   a. primera visita a la mesa y al menú, SIN recargar: el service worker queda activo, controla la página y la copia
- *      del menú queda guardada;
+ *   a. primera visita (escanear, sin unirse) SIN recargar: el service worker queda activo, controla la página, la copia
+ *      del menú queda guardada y la mesa sigue libre; después, al unirse, cargan la bienvenida y el menú;
  *   b. sin red, recargar en /m/<código>/menu: carga el armazón, el menú sale de la copia y el aviso lo dice;
  *      `GET /api/v1/p/sesion` no sale de ninguna caché;
  *   c. al volver la red el aviso se va y el menú se vuelve a pedir;
- *   d. ninguna clave de ninguna caché contiene el código de mesa, ni una ruta de la API que no sea el menú,
- *      ni ninguna ruta /m/…;
+ *   d. ninguna clave de ninguna caché contiene el código de mesa, las cifras ni el secreto de la llave, ni una ruta de
+ *      la API que no sea el menú, ni ninguna ruta /m/…;
+ *   k. (T-4.34) quien entra con el QR de la llave (`/m/llave#…`) queda como comensal, y sus cachés tampoco guardan el
+ *      secreto ni el código;
  *   e. sin red, `/api/v1/p/menu/no-existe` no devuelve un index.html; con red, `/wp-admin`, `/index` y `/health`
  *      llegan al servidor (404 JSON, 200), no al armazón;
  *   f. con la red puesta, un platillo marcado agotado en la base aparece agotado en ≤ 60 s (turno de 25 s del cliente +
@@ -27,41 +29,22 @@
  *      (que recarga); con la carga normal nunca;
  *   g. `sw.js` se sirve `no-cache`; el manifest tiene nombre, start_url, display, íconos 192/512, maskable y
  *      theme_color; y Chromium no reporta errores de instalabilidad (`Page.getInstallabilityErrors`).
+ *
+ * **No se comprueba, porque hoy falla en la app** (T-4.34, 04 §11): quien sólo escaneó, sin unirse, y recarga sin red ve
+ * «Sin conexión» en lugar del menú (ADR-016). El paso b lo mide con un comensal sentado; al corregir la app, añade el
+ * caso tras el paso a.
  */
-import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, request as peticionHttp } from 'node:http';
-import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
+import { abrirNavegador, abrirPerfil, decir, esperar as espera, esperarA, irALaMesa, limpio, PersonalDeGuion, prepararServidor, SLUG, unirseEnPantalla } from './comun.mjs';
 
-const SERVIDOR = (process.argv.find((a) => /^https?:/.test(a)) ?? 'http://localhost:8000').replace(/\/$/, '');
-// Marca un platillo agotado con psql y abre una mesa de la semilla: nunca contra staging ni producción (T-4.1).
-if (!/^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/.test(SERVIDOR)) {
-  console.error('verificar-pwa.mjs sólo corre contra http://localhost o http://127.0.0.1 (marca un platillo agotado en la base).');
-  process.exit(1);
-}
 /** Todo lo que ve el navegador pasa por un proxy mínimo delante del servidor (se llena en `main`): permite simular un 503 del menú. */
-let ORIGEN = SERVIDOR;
+let ORIGEN = '';
+let servidor;
 const SOLO_F = process.argv.includes('--solo-f');
-const SW_DIST = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'dist', 'sw.js');
-const SLUG = 'la-ceiba';
-const espera = (ms) => new Promise((r) => setTimeout(r, ms));
-
-let codigo = '';
-/** Nada de lo que se imprime puede llevar el código de mesa. */
-const limpio = (texto) => {
-  let t = String(texto);
-  if (codigo) {
-    for (const forma of [codigo, encodeURIComponent(codigo)]) t = t.split(forma).join('<codigo>');
-  }
-  return t;
-};
-const decir = (...partes) => console.log(limpio(partes.join(' ')));
 
 const fallos = [];
 function comprobar(nombre, condicion, detalle = '') {
@@ -69,17 +52,6 @@ function comprobar(nombre, condicion, detalle = '') {
   else {
     decir('  ✗', nombre, detalle ? `— ${detalle}` : '');
     fallos.push(nombre);
-  }
-}
-
-function psql(sql) {
-  const url = process.env.DATABASE_URL_SYNC;
-  if (!url) throw new Error('Falta DATABASE_URL_SYNC (se usa psql para leer una mesa y marcar un platillo agotado).');
-  try {
-    return execFileSync('psql', [url, '-Atq', '-c', sql], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
-  } catch {
-    // El error de execFileSync lleva la línea de comando con DATABASE_URL_SYNC y su contraseña: nunca se imprime (T-4.1).
-    throw new Error('psql falló (revisa DATABASE_URL_SYNC y que la base esté arriba).');
   }
 }
 
@@ -100,20 +72,11 @@ const hayServiceWorkerActivo = (pagina) =>
     return Boolean(registro?.active) && registro.active.state === 'activated';
   });
 
-async function esperarA(condicion, { plazo = 15000, paso = 250 } = {}) {
-  const limite = Date.now() + plazo;
-  while (Date.now() < limite) {
-    if (await condicion()) return true;
-    await espera(paso);
-  }
-  return false;
-}
-
 /** Proxy mínimo delante del servidor: reenvía todo y, cuando se pide, contesta 503 al menú público (un despliegue de Railway). */
 function levantarProxy() {
-  const destino = new URL(SERVIDOR);
+  const destino = new URL(servidor.origen);
   const estado = { menu503: false };
-  const servidor = createServer((req, res) => {
+  const frente = createServer((req, res) => {
     if (estado.menu503 && /^\/api\/v1\/p\/menu\//.test(req.url ?? '')) {
       res.writeHead(503, { 'content-type': 'application/json', 'retry-after': '7', 'cache-control': 'no-store' });
       res.end('{"error":{"codigo":"SERVICIO_NO_DISPONIBLE","mensaje":"x","detalles":{},"request_id":"proxy"}}');
@@ -129,46 +92,41 @@ function levantarProxy() {
     });
     req.pipe(saliente);
   });
-  return new Promise((listo) => servidor.listen(0, '127.0.0.1', () => listo({ servidor, estado, origen: `http://localhost:${servidor.address().port}` })));
+  return new Promise((listo) => frente.listen(0, '127.0.0.1', () => listo({ frente, estado, origen: `http://localhost:${frente.address().port}` })));
 }
 
-/** Cada contexto nuevo es un comensal nuevo y a los 12 la mesa se llena: se explica en vez de agotar el plazo sin decir por qué. */
-async function esperarMesa(pagina) {
-  const ok = await pagina.getByRole('heading', { name: /Estás en la mesa|La Ceiba/ }).first().waitFor({ timeout: 20000 }).then(() => true, () => false);
-  if (ok) return;
-  if (await pagina.getByText(/ya está completa/).count()) {
-    throw new Error('La mesa está llena (12 comensales: cada corrida crea varios). Usa otra con CODIGO_MESA=… o limpia las sesiones de desarrollo (`uv run python scripts/seed.py`).');
-  }
-  throw new Error('La pantalla de la mesa no cargó.');
-}
+const contextoNuevo = (navegador) =>
+  navegador.newContext({ reducedMotion: 'reduce', viewport: { width: 390, height: 844 }, locale: 'es-MX', serviceWorkers: 'allow' });
+const menuDeLaCeiba = (pagina) => pagina.getByRole('heading', { name: 'La Ceiba', level: 1 });
+const copiaDelMenu = async (pagina) => (await clavesDeCache(pagina)).some((c) => c.url === `${ORIGEN}/api/v1/p/menu/${SLUG}`);
+/** ¿Alguna clave de caché lleva alguna de las credenciales (tal cual o codificada)? */
+const llevaAlguna = (claves, credenciales) => claves.filter((c) => credenciales.some((v) => c.url.includes(v) || decodeURIComponent(c.url).includes(v))).length;
 
 async function main() {
+  servidor = await prepararServidor();
+  const personal = await PersonalDeGuion.entrar(servidor);
   const proxy = await levantarProxy();
   ORIGEN = proxy.origen;
-  // La mesa de la semilla con menos comensales: cada corrida crea varios y a los 12 la mesa se llena.
-  codigo =
-    process.env.CODIGO_MESA ??
-    psql(
-      `select m.codigo_publico from mesa m join restaurante r on r.id = m.restaurante_id left join sesion_grupal s on s.mesa_id = m.id left join miembro_sesion ms on ms.sesion_id = s.id where r.slug = '${SLUG}' and m.activa group by m.id order by count(ms.id), m.numero limit 1`,
-    );
-  if (!codigo) throw new Error('No hay mesas de «La Ceiba»: corre `uv run python scripts/seed.py`.');
+  const [mesaUno, mesaDos, mesaTres] = servidor.mesas();
+  const codigo = mesaUno.codigo;
   const rutaMenu = `/m/${codigo}/menu`;
-  const navegador = await chromium.launch();
-  let platilloAgotado = null;
+  const navegador = await abrirNavegador();
+  const comensalesDe = (mesa) =>
+    Number(servidor.sql(`select count(*) from miembro_sesion ms join sesion_grupal s on s.id = ms.sesion_id join mesa m on m.id = s.mesa_id join restaurante r on r.id = m.restaurante_id where r.slug = '${SLUG}' and m.numero = ${mesa.numero}`));
 
   try {
   const pasoF = async () => {
     // ── f. un platillo agotado se ve en ≤ 60 s ──────────────────────────────
     decir('f. un platillo agotado se ve en ≤ 60 s, sin recargar');
     // Se elige un platillo disponible y se busca por su nombre completo: ningún otro platillo (agotado o no) casa con esa búsqueda.
-    const elegido = psql(`select p.id || '|' || p.nombre from platillo p join restaurante r on r.id = p.restaurante_id where r.slug = '${SLUG}' and p.disponible and p.activo order by p.nombre limit 1 offset 3`).split('|');
-    platilloAgotado = { id: elegido[0], nombre: elegido.slice(1).join('|') };
-    const ctx2 = await navegador.newContext({ reducedMotion: 'reduce', viewport: { width: 390, height: 844 }, locale: 'es-MX', serviceWorkers: 'allow' });
+    const elegido = servidor.sql(`select p.id || '|' || p.nombre from platillo p join restaurante r on r.id = p.restaurante_id where r.slug = '${SLUG}' and p.disponible and p.activo order by p.nombre limit 1 offset 3`).split('|');
+    const platilloAgotado = { id: elegido[0], nombre: elegido.slice(1).join('|') };
+    const ctx2 = await contextoNuevo(navegador);
     const p2 = await ctx2.newPage();
     await p2.clock.install();
-    await p2.goto(`${ORIGEN}${rutaMenu}`, { waitUntil: 'load' });
-    await esperarMesa(p2);
-    await p2.getByRole('heading', { name: 'La Ceiba', level: 1 }).waitFor({ timeout: 20000 });
+    await p2.goto(`${ORIGEN}/m/${mesaTres.codigo}/menu`, { waitUntil: 'load' });
+    await unirseEnPantalla(p2, (await personal.darEntrada(mesaTres.numero)).cifras);
+    await menuDeLaCeiba(p2).waitFor({ timeout: 20000 });
     await p2.evaluate(() => {
       window.__sinRecarga = true;
     });
@@ -179,7 +137,7 @@ async function main() {
     await estadoDelPlatillo.first().waitFor({ timeout: 10000 });
     comprobar('antes, ESA tarjeta no está agotada', (await estadoDelPlatillo.first().getAttribute('data-agotado')) === 'no');
     comprobar('antes, ninguna otra tarjeta visible dice «Agotado hoy»', (await p2.getByText('Agotado hoy').count()) === 0);
-    psql(`update platillo set disponible = false where id = '${platilloAgotado.id}'`);
+    servidor.sql(`update platillo set disponible = false where id = '${platilloAgotado.id}'`);
     // El servidor guarda el menú 30 s en memoria (y esta escritura directa no lo invalida, a diferencia de una del
     // operador): se espera ese plazo real antes de adelantar el reloj de la página al siguiente turno de 25 s.
     decir('  · esperando 32 s reales (caché en proceso del servidor)…');
@@ -212,29 +170,33 @@ async function main() {
     comprobar('manifest: íconos 192 y 512', ['192x192', '512x512'].every((t) => iconos.some((i) => i.sizes === t && i.type === 'image/png' && (i.purpose ?? 'any').includes('any'))));
     comprobar('manifest: un ícono maskable', iconos.some((i) => (i.purpose ?? '').includes('maskable')));
 
-    // ── a. primera visita ────────────────────────────────────────────────────
-    decir('a. primera visita');
-    const contexto = await navegador.newContext({ reducedMotion: 'reduce', viewport: { width: 390, height: 844 }, locale: 'es-MX' });
+    // ── a. primera visita: escanear enseña el menú sin unirse (AC-42.1) ────────
+    decir('a. primera visita (escanear, sin unirse)');
+    const contexto = await contextoNuevo(navegador);
     const pagina = await contexto.newPage();
     const menuPedidos = [];
     pagina.on('request', (p) => {
       if (/\/api\/v1\/p\/menu\//.test(p.url())) menuPedidos.push(Date.now());
     });
     await pagina.goto(`${ORIGEN}/m/${codigo}`, { waitUntil: 'load' });
-    await esperarMesa(pagina);
-    await pagina.getByRole('heading', { name: /Estás en la mesa \d+/ }).waitFor({ timeout: 20000 });
-    comprobar('la bienvenida carga', true);
-    await pagina.getByRole('button', { name: 'Ver el menú' }).click();
-    await pagina.getByRole('heading', { name: 'La Ceiba', level: 1 }).waitFor({ timeout: 20000 });
-    comprobar('el menú carga', true);
+    await menuDeLaCeiba(pagina).waitFor({ timeout: 20000 });
+    comprobar('escanear enseña el menú con «Unirme a la mesa»', await pagina.getByRole('button', { name: /^Unirme a la mesa \d+$/ }).isVisible());
     comprobar('el service worker se activa', await esperarA(() => hayServiceWorkerActivo(pagina)));
     // Primera visita SIN recargar: el worker toma la página al activarse (`clients.claim()` sólo actúa en la primera
     // instalación) y el menú se vuelve a pedir una vez para dejar la copia guardada.
     comprobar('en la primera visita, sin recargar, la página queda controlada por el worker', await esperarA(() => pagina.evaluate(() => Boolean(navigator.serviceWorker.controller))));
-    comprobar(
-      'la copia del menú queda guardada',
-      await esperarA(async () => (await clavesDeCache(pagina)).some((c) => c.url === `${ORIGEN}/api/v1/p/menu/${SLUG}`)),
-    );
+    comprobar('escanear sin unirse también deja la copia del menú', await esperarA(() => copiaDelMenu(pagina)));
+    comprobar('escanear no unió a nadie a la mesa', comensalesDe(mesaUno) === 0, `${comensalesDe(mesaUno)} comensales`);
+
+    const { cifras } = await personal.darEntrada(mesaUno.numero);
+    await unirseEnPantalla(pagina, cifras);
+    await irALaMesa(pagina);
+    comprobar('con las cifras sí queda un comensal en la mesa', comensalesDe(mesaUno) === 1, `${comensalesDe(mesaUno)} comensales`);
+    comprobar('la bienvenida carga', true);
+    await pagina.getByRole('button', { name: 'Ver el menú' }).click();
+    await menuDeLaCeiba(pagina).waitFor({ timeout: 20000 });
+    comprobar('el menú carga', true);
+    comprobar('la copia del menú queda guardada', await esperarA(() => copiaDelMenu(pagina)));
 
     // ── b. sin red ───────────────────────────────────────────────────────────
     decir('b. sin red: recargar en el menú');
@@ -257,7 +219,7 @@ async function main() {
     await pagina.getByRole('heading', { name: 'La Ceiba', level: 1 }).waitFor({ timeout: 20000 });
     comprobar('con copia guardada, un 503 del menú muestra la copia y lo dice', await pagina.getByText(/última copia guardada del menú/).isVisible());
     comprobar('con copia, la página no ve el error del servidor', (await pagina.getByRole('heading', { name: /Algo salió mal/ }).count()) === 0);
-    const sinCopia = await navegador.newContext({ reducedMotion: 'reduce', viewport: { width: 390, height: 844 }, locale: 'es-MX' });
+    const sinCopia = await contextoNuevo(navegador);
     const pSin = await sinCopia.newPage();
     const respuestasMenu = [];
     pSin.on('response', (r) => {
@@ -337,7 +299,7 @@ async function main() {
       const r = await pagina.goto(`${ORIGEN}/m/${codigo}`, { waitUntil: 'load' });
       idsNavegacion.push(r?.headers()['x-request-id'] ?? '');
     }
-    comprobar('dos navegaciones seguidas a la mesa vienen del servidor (X-Request-ID distintos)', idsNavegacion.every(Boolean) && idsNavegacion[0] !== idsNavegacion[1], idsNavegacion.join(' / ').replaceAll(codigo, '<codigo>'));
+    comprobar('dos navegaciones seguidas a la mesa vienen del servidor (X-Request-ID distintos)', idsNavegacion.every(Boolean) && idsNavegacion[0] !== idsNavegacion[1], idsNavegacion.join(' / '));
     const salud = await pagina.goto(`${ORIGEN}/health`);
     comprobar('/health navegando llega al servidor', salud?.status() === 200 && (salud.headers()['content-type'] ?? '').includes('json'));
 
@@ -347,7 +309,8 @@ async function main() {
     await pagina.getByRole('heading', { name: 'La Ceiba', level: 1 }).waitFor({ timeout: 20000 });
     const claves = await clavesDeCache(pagina);
     comprobar('hay cachés', claves.length > 10, `${claves.length} entradas`);
-    comprobar('ninguna clave contiene el código de mesa', !claves.some((c) => c.url.includes(codigo) || decodeURIComponent(c.url).includes(codigo)));
+    comprobar('ninguna clave contiene el código de mesa', llevaAlguna(claves, [codigo]) === 0);
+    comprobar('ninguna clave contiene las cifras de la entrada', llevaAlguna(claves, [cifras]) === 0);
     comprobar('ninguna clave es una ruta /m/…', !claves.some((c) => new URL(c.url).pathname.startsWith('/m/') || new URL(c.url).pathname === '/m'));
     const api = claves.filter((c) => new URL(c.url).pathname.startsWith('/api/')).map((c) => new URL(c.url).pathname);
     comprobar('de la API sólo está el menú público', api.length > 0 && api.every((p) => /^\/api\/v1\/p\/menu\/[^/]+$/.test(p)), api.join(', '));
@@ -355,20 +318,22 @@ async function main() {
     comprobar('el panel del operador y Firebase no se bajaron solos', !claves.some((c) => /Area-(?:admin|personal)|Pantalla[A-Z]|Asistente|index\.esm/.test(c.url)), claves.filter((c) => /Area-|Pantalla|Asistente|index\.esm/.test(c.url)).map((c) => new URL(c.url).pathname).join(', '));
     // ── i. una versión nueva del worker espera: no recarga la pestaña ni toma el control ────────────────
     decir('i. una versión nueva del worker con una pestaña abierta');
-    const swOriginal = readFileSync(SW_DIST, 'utf8');
+    // La copia del build que sirve este servidor: la del repositorio no se toca.
+    const swCopia = join(servidor.dist, 'sw.js');
+    const swOriginal = readFileSync(swCopia, 'utf8');
     try {
       await pagina.evaluate(() => {
         window.__pestana = true;
       });
       const antes = await pagina.evaluate(() => navigator.serviceWorker.controller?.scriptURL ?? null);
-      writeFileSync(SW_DIST, `${swOriginal}\n// versión de prueba ${Date.now()}\n`);
+      writeFileSync(swCopia, `${swOriginal}\n// versión de prueba ${Date.now()}\n`);
       await pagina.evaluate(async () => (await navigator.serviceWorker.getRegistration()).update());
       comprobar('el worker nuevo queda esperando', await esperarA(() => pagina.evaluate(async () => Boolean((await navigator.serviceWorker.getRegistration()).waiting))));
       await espera(2500);
       const despues = await pagina.evaluate(async () => ({ pestana: window.__pestana === true, espera: Boolean((await navigator.serviceWorker.getRegistration()).waiting), controlador: navigator.serviceWorker.controller?.scriptURL ?? null }));
       comprobar('sigue esperando (sin skipWaiting) y la pestaña no se recargó sola', despues.pestana && despues.espera && despues.controlador === antes, JSON.stringify(despues));
     } finally {
-      writeFileSync(SW_DIST, swOriginal);
+      writeFileSync(swCopia, swOriginal);
     }
     const pesoPrecarga = await pagina.evaluate(async () => {
       let total = 0;
@@ -387,10 +352,28 @@ async function main() {
     decir(`  · precarga: ${pesoPrecarga.n} archivos, ${(pesoPrecarga.total / 1024).toFixed(0)} KB sin comprimir`);
     await contexto.close();
 
+    // ── k. el QR de la llave (`/m/llave#secreto`) ───────────────────────────
+    decir('k. entrar con el QR de la llave');
+    {
+      const llave = await personal.darEntrada(mesaDos.numero);
+      const conQr = await contextoNuevo(navegador);
+      const p = await conQr.newPage();
+      await p.goto(`${ORIGEN}${llave.rutaLlave}`, { waitUntil: 'load' });
+      await p.getByRole('button', { name: 'Unirme a la mesa', exact: true }).click({ timeout: 20000 });
+      await p.getByRole('heading', { name: new RegExp(`^Estás en la mesa ${mesaDos.numero}$`) }).waitFor({ timeout: 20000 });
+      comprobar('el QR de la llave sienta en la mesa de quien la dio', comensalesDe(mesaDos) === 1, `${comensalesDe(mesaDos)} comensales`);
+      await p.getByRole('button', { name: 'Ver el menú' }).click();
+      await menuDeLaCeiba(p).waitFor({ timeout: 20000 });
+      comprobar('con la llave también queda la copia del menú', await esperarA(() => copiaDelMenu(p)));
+      const suyas = await clavesDeCache(p);
+      comprobar('ninguna clave contiene el secreto de la llave ni el código de mesa', suyas.length > 10 && llevaAlguna(suyas, [llave.clave, mesaDos.codigo, llave.cifras]) === 0, `${suyas.length} entradas`);
+      await conQr.close();
+    }
+
     // ── instalabilidad ───────────────────────────────────────────────────────
     decir('g. instalabilidad (CDP)');
     const perfil = mkdtempSync(join(tmpdir(), 'pwa-perfil-'));
-    const persistente = await chromium.launchPersistentContext(perfil, { viewport: { width: 390, height: 844 } });
+    const persistente = await abrirPerfil(perfil, { viewport: { width: 390, height: 844 } });
     try {
       const p = persistente.pages()[0] ?? (await persistente.newPage());
       await p.goto(`${ORIGEN}/`, { waitUntil: 'load' });
@@ -410,8 +393,8 @@ async function main() {
     // aparece, sólo con CSS, un texto honesto y «Volver a intentar», que recarga. Con la carga normal nunca se ve.
     decir('h. el arranque ofrece ayuda si el JS de entrada no llega (y sólo entonces)');
     {
-      const ruta = `${ORIGEN}/m/${'A'.repeat(22)}/menu`; // forma de código válida: con JS daría «mesa inválida» sin llamar a la API
-      const roto = await navegador.newContext({ reducedMotion: 'reduce', viewport: { width: 390, height: 844 }, locale: 'es-MX' });
+      const ruta = `${ORIGEN}/m/${'A'.repeat(22)}/menu`; // forma de código válida que no existe: con JS, «mesa inválida»
+      const roto = await contextoNuevo(navegador);
       try {
         let entradasDelHtml = 0;
         const p = await roto.newPage();
@@ -442,7 +425,7 @@ async function main() {
       } finally {
         await roto.close();
       }
-      const normal = await navegador.newContext({ reducedMotion: 'reduce', viewport: { width: 390, height: 844 }, locale: 'es-MX' });
+      const normal = await contextoNuevo(navegador);
       try {
         const p = await normal.newPage();
         await p.goto(ruta, { waitUntil: 'load' });
@@ -456,17 +439,19 @@ async function main() {
 
     await pasoF();
   } finally {
-    proxy.servidor.close();
-    if (platilloAgotado) psql(`update platillo set disponible = true where id = '${platilloAgotado.id}'`);
     await navegador.close();
+    proxy.frente.closeAllConnections();
+    proxy.frente.close();
   }
 }
 
 try {
   await main();
 } catch (error) {
-  decir('✗ La verificación se interrumpió:', error instanceof Error ? error.message : error);
+  decir('✗ La verificación se interrumpió:', limpio(error instanceof Error ? error.message : error));
   fallos.push('interrumpida');
+} finally {
+  await servidor?.detener();
 }
 if (fallos.length > 0) {
   decir(`\n${fallos.length} comprobación(es) fallaron: ${fallos.join('; ')}`);

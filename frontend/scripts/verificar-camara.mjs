@@ -4,12 +4,10 @@
  * DOS workers. **No corre en la CI**: se corre a mano antes del PR.
  *
  *   npm --prefix frontend run build
- *   uv run python scripts/seed.py                         # «La Ceiba», en una base propia con `test` en el nombre
- *   uv run uvicorn app.main:app --port 8000 --workers 2
- *   node frontend/scripts/verificar-camara.mjs [origen]   # por omisión http://localhost:8000
+ *   node frontend/scripts/verificar-camara.mjs
  *
- * Necesita `CODIGO_MESA`, o `psql` y `DATABASE_URL_SYNC` para leer el código de una mesa de la semilla (sólo lee).
- * **El código de mesa es una credencial: este script nunca lo imprime.** Sólo contra localhost.
+ * Prepara su propio servidor (`comun.mjs`: base nueva, semilla y uvicorn con dos workers). No necesita unirse a
+ * ninguna mesa: la política la lleva cada documento. **El código de mesa nunca se imprime.**
  *
  * Comprueba con `document.featurePolicy.allowsFeature('camera')` (la política que el navegador aplica al documento,
  * no sólo la cabecera):
@@ -19,51 +17,14 @@
  *   4. sin red, `/admin/personal` sale del `index.html` precargado, que lleva la política general: falso.
  * Una línea ✓ o ✗ por comprobación; código 0 sólo si todas pasan.
  */
-import { execFileSync } from 'node:child_process';
-import { createRequire } from 'node:module';
+import { abrirNavegador, decir, esperarA, limpio, prepararServidor, SLUG } from './comun.mjs';
 
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
-
-const ORIGEN = (process.argv.find((a) => /^https?:/.test(a)) ?? 'http://localhost:8000').replace(/\/$/, '');
-if (!/^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/.test(ORIGEN)) {
-  console.error('verificar-camara.mjs sólo corre contra http://localhost o http://127.0.0.1.');
-  process.exit(1);
-}
-const SLUG = 'la-ceiba';
-const espera = (ms) => new Promise((r) => setTimeout(r, ms));
-
-let codigo = '';
-const limpio = (texto) => (codigo ? String(texto).split(codigo).join('<codigo>') : String(texto));
+let servidor;
+let ORIGEN = '';
 const fallos = [];
 function comprobar(nombre, condicion, detalle = '') {
-  console.log(limpio(`  ${condicion ? '✓' : '✗'} ${nombre}${!condicion && detalle ? ` — ${detalle}` : ''}`));
+  decir(`  ${condicion ? '✓' : '✗'} ${nombre}${!condicion && detalle ? ` — ${detalle}` : ''}`);
   if (!condicion) fallos.push(nombre);
-}
-
-function leerCodigo() {
-  if (process.env.CODIGO_MESA) return process.env.CODIGO_MESA;
-  const url = process.env.DATABASE_URL_SYNC;
-  if (!url) throw new Error('Falta CODIGO_MESA o DATABASE_URL_SYNC (se lee el código de una mesa de la semilla con psql).');
-  try {
-    return execFileSync(
-      'psql',
-      [url, '-Atq', '-c', `select m.codigo_publico from mesa m join restaurante r on r.id = m.restaurante_id where r.slug = '${SLUG}' and m.activa order by m.numero limit 1`],
-      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] },
-    ).trim();
-  } catch {
-    // El error de execFileSync lleva la URL con su contraseña: nunca se imprime.
-    throw new Error('psql falló (revisa DATABASE_URL_SYNC y que la base esté arriba).');
-  }
-}
-
-async function esperarA(condicion, { plazo = 20000, paso = 250 } = {}) {
-  const limite = Date.now() + plazo;
-  while (Date.now() < limite) {
-    if (await condicion()) return true;
-    await espera(paso);
-  }
-  return false;
 }
 
 /** Navega y devuelve qué permite el documento, la cabecera que llegó y si un worker controla la página. */
@@ -79,8 +40,9 @@ async function visitar(pagina, ruta) {
 }
 
 async function main() {
-  codigo = leerCodigo();
-  if (!codigo) throw new Error(`No hay mesas activas de ${SLUG}: siembra la base (scripts/seed.py).`);
+  servidor = await prepararServidor();
+  ORIGEN = servidor.origen;
+  const [{ codigo }] = servidor.mesas();
 
   const rutas = [
     { nombre: '/admin/personal', ruta: '/admin/personal', camara: true },
@@ -88,7 +50,7 @@ async function main() {
     { nombre: `/staff/${SLUG}`, ruta: `/staff/${SLUG}`, camara: false },
   ];
 
-  const navegador = await chromium.launch();
+  const navegador = await abrirNavegador();
   try {
     const contexto = await navegador.newContext({ serviceWorkers: 'allow', locale: 'es-MX', viewport: { width: 390, height: 844 } });
     const pagina = await contexto.newPage();
@@ -102,14 +64,16 @@ async function main() {
     }
 
     console.log('2. El worker queda activo y controla la página');
-    const activo = await esperarA(() =>
-      pagina.evaluate(async () => {
-        const registro = await navigator.serviceWorker.getRegistration();
-        return registro?.active?.state === 'activated';
-      }),
+    const activo = await esperarA(
+      () =>
+        pagina.evaluate(async () => {
+          const registro = await navigator.serviceWorker.getRegistration();
+          return registro?.active?.state === 'activated';
+        }),
+      { plazo: 20_000, paso: 250 },
     );
     comprobar('service worker activo', activo);
-    comprobar('la página queda controlada', await esperarA(() => pagina.evaluate(() => Boolean(navigator.serviceWorker.controller))));
+    comprobar('la página queda controlada', await esperarA(() => pagina.evaluate(() => Boolean(navigator.serviceWorker.controller)), { plazo: 20_000, paso: 250 }));
 
     console.log('3. Segunda carga, con la navegación por el worker (red primero)');
     for (const r of rutas) {
@@ -135,12 +99,17 @@ async function main() {
 
   if (fallos.length) {
     console.log(`\n${fallos.length} comprobación(es) fallaron.`);
-    process.exit(1);
+    process.exitCode = 1;
+    return;
   }
   console.log('\nTodo en verde.');
 }
 
-main().catch((error) => {
-  console.error(limpio(error?.message ?? error));
-  process.exit(1);
-});
+main()
+  .catch(async (error) => {
+    console.error(limpio(error?.message ?? error));
+    process.exitCode = 1;
+  })
+  .finally(async () => {
+    await servidor?.detener();
+  });

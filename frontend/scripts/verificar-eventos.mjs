@@ -4,12 +4,11 @@
  * workers. **No corre en la CI**: se corre a mano antes del PR y su salida se pega en él.
  *
  *   npm --prefix frontend run build
- *   uv run python scripts/seed.py                       # «La Ceiba» recién sembrada: 8 mesas sin comensales
- *   uv run uvicorn app.main:app --port 8000 --workers 2
- *   node frontend/scripts/verificar-eventos.mjs [origen]  # por omisión http://localhost:8000
+ *   node frontend/scripts/verificar-eventos.mjs
  *
- * Necesita `psql` y `DATABASE_URL_SYNC` para leer los códigos de las mesas de la semilla (una mesa por
- * comprobación). **El código de mesa es una credencial: este script nunca lo imprime.**
+ * Prepara su propio servidor (base nueva, semilla y uvicorn con dos workers: `comun.mjs`) y abre una mesa por
+ * comprobación. Desde la Spec 004 cada comensal entra como una persona: escanea (ve el menú), el personal le da la
+ * entrada y teclea las seis cifras. **Nada de eso se imprime.**
  *
  * Imprime una línea `ok` por comprobación y sale con 0 sólo si todas pasan:
  *   1. un `cambio` provoca una sola lectura con `If-None-Match`;
@@ -21,35 +20,19 @@
  *   7. al ocultar la página no queda línea, petición ni temporizador del canal;
  *   8. al volver, una lectura inmediata;
  *   9. la línea no pasa por el service worker;
- *  10. la línea sale con `Sec-Fetch-Site: same-origin` y `Sec-Fetch-Mode: cors` (si no, T-3.20 responde 403).
+ *  10. la línea sale con `Sec-Fetch-Site: same-origin` y `Sec-Fetch-Mode: cors` (si no, T-3.20 responde 403);
+ *  11. (T-4.34) al liberar la mesa el personal, la línea manda `fin`, la pantalla dice «La mesa se cerró» y no queda
+ *      línea ni lectura.
  * Las comprobaciones 1–3 necesitan la ruta real (`GET /p/sesion/eventos`, T-3.20). Si la ruta aún responde el
  * 404 del contrato salen como `pendiente` y el guion termina con código 2 (no es éxito). Cualquier fallo: código 1.
  */
-import { execFileSync } from 'node:child_process';
-import { createRequire } from 'node:module';
+import { abrirNavegador, ComensalHttp, decir, esperar as espera, esperarA, irALaMesa, PersonalDeGuion, prepararServidor, unirseEnPantalla } from './comun.mjs';
 
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
-
-const ORIGEN = (process.argv.find((a) => /^https?:/.test(a)) ?? 'http://localhost:8000').replace(/\/$/, '');
-// Abre 7 mesas y sienta comensales: nunca contra staging ni producción.
-if (!/^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/.test(ORIGEN)) {
-  console.error('verificar-eventos.mjs sólo corre contra http://localhost o http://127.0.0.1 (crea comensales en 7 mesas).');
-  process.exit(1);
-}
-const SLUG = 'la-ceiba';
 const RUTA_LINEA = '/api/v1/p/sesion/eventos';
 const RUTA_ESTADO = '/api/v1/p/sesion';
-const espera = (ms) => new Promise((r) => setTimeout(r, ms));
-
-const codigos = [];
-/** Nada de lo que se imprime puede llevar un código de mesa. */
-const limpio = (texto) => {
-  let t = String(texto);
-  for (const c of codigos) for (const forma of [c, encodeURIComponent(c)]) t = t.split(forma).join('<codigo>');
-  return t;
-};
-const decir = (...partes) => console.log(limpio(partes.join(' ')));
+let ORIGEN = '';
+let servidor;
+let personal;
 
 const resultados = [];
 function anotar(nombre, estado, detalle = '') {
@@ -59,30 +42,6 @@ function anotar(nombre, estado, detalle = '') {
 }
 const comprobar = (nombre, condicion, detalle = '') => anotar(nombre, condicion ? 'ok' : 'fallo', condicion ? '' : detalle);
 
-function psql(sql) {
-  const url = process.env.DATABASE_URL_SYNC;
-  if (!url) throw new Error('Falta DATABASE_URL_SYNC (se usa psql para leer las mesas de la semilla).');
-  try {
-    return execFileSync('psql', [url, '-Atq', '-c', sql], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
-  } catch {
-    // El error de execFileSync lleva la línea de comando con DATABASE_URL_SYNC y su contraseña: nunca se imprime.
-    throw new Error('psql falló al leer las mesas de la semilla (revisa DATABASE_URL_SYNC y que la base esté arriba).');
-  }
-}
-
-async function esperarA(fn, ms = 5000, cada = 100) {
-  const fin = Date.now() + ms;
-  for (;;) {
-    try {
-      if (await fn()) return true;
-    } catch {
-      // la página puede estar navegando
-    }
-    if (Date.now() > fin) return false;
-    await espera(cada);
-  }
-}
-
 /**
  * Antes de cargar la app: cuenta las líneas (`EventSource`) y los temporizadores pendientes, para saber qué
  * queda vivo con la página oculta. Sólo observa; no cambia el comportamiento.
@@ -90,10 +49,12 @@ async function esperarA(fn, ms = 5000, cada = 100) {
 function instrumentar() {
   const ES = window.EventSource;
   window.__lineas = [];
+  window.__fines = [];
   window.EventSource = class extends ES {
     constructor(url, opciones) {
       super(url, opciones);
       window.__lineas.push(this);
+      this.addEventListener('fin', (e) => window.__fines.push(e.data));
     }
   };
   const pendientes = new Map();
@@ -135,8 +96,8 @@ function instrumentar() {
   };
 }
 
-/** Una pestaña de comensal en su mesa, con el registro de lo que pide a la API. */
-async function abrirMesa(navegador, codigo, { rutas = async () => undefined, bienvenida = true } = {}) {
+/** Una pestaña de comensal en su mesa (escanea, teclea las cifras y va a la bienvenida), con lo que pide a la API. */
+async function abrirMesa(navegador, mesa, { rutas = async () => undefined, bienvenida = true } = {}) {
   const contexto = await navegador.newContext({ reducedMotion: 'reduce', viewport: { width: 390, height: 844 }, locale: 'es-MX', serviceWorkers: 'allow' });
   await contexto.addInitScript(instrumentar);
   const pagina = await contexto.newPage();
@@ -157,22 +118,14 @@ async function abrirMesa(navegador, codigo, { rutas = async () => undefined, bie
     if (new URL(r.url()).pathname === RUTA_LINEA) respuestasLinea.push({ estado: r.status(), delWorker: r.fromServiceWorker() });
   });
   await rutas(pagina);
-  await pagina.goto(`${ORIGEN}/m/${codigo}`);
-  if (bienvenida) await pagina.getByRole('heading', { name: /Estás en la mesa/ }).waitFor({ timeout: 15_000 });
+  await pagina.goto(`${ORIGEN}/m/${mesa.codigo}`);
+  const { cifras } = await personal.darEntrada(mesa.numero);
+  await unirseEnPantalla(pagina, cifras);
+  if (bienvenida) await irALaMesa(pagina);
   const lecturas = (desde = 0) => peticiones.filter((p) => p.ruta === RUTA_ESTADO && p.metodo === 'GET' && p.t >= desde);
   const lineas = (desde = 0) => peticiones.filter((p) => p.ruta === RUTA_LINEA && p.t >= desde);
   const lineaAbierta = () => pagina.evaluate(() => window.__lineas.some((l) => l.readyState === 1));
   return { contexto, pagina, peticiones, respuestasLinea, cabecerasLinea, lecturas, lineas, lineaAbierta };
-}
-
-/** Otro comensal se sienta en la mesa (una escritura que la mesa ve). */
-async function sentarOtro(codigo) {
-  const r = await fetch(`${ORIGEN}/api/v1/p/sesion/entrar`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ codigo_mesa: codigo }),
-  });
-  if (!r.ok) throw new Error(`entrar respondió ${r.status}`);
 }
 
 const personas = (pagina, n) => pagina.getByText(`${n} personas en la mesa`).isVisible();
@@ -185,15 +138,15 @@ const json = (estado, codigo, mensaje) => ({
 });
 
 async function main() {
-  const filas = psql(
-    `select m.codigo_publico from mesa m join restaurante r on r.id = m.restaurante_id left join sesion_grupal s on s.mesa_id = m.id left join miembro_sesion ms on ms.sesion_id = s.id where r.slug = '${SLUG}' and m.activa group by m.id order by count(ms.id), m.numero limit 7`,
-  )
-    .split('\n')
-    .filter(Boolean);
-  codigos.push(...filas);
-  if (codigos.length < 7) throw new Error('Hacen falta 7 mesas de «La Ceiba»: corre `uv run python scripts/seed.py`.');
-  const mesa = (i) => codigos[i];
-  const navegador = await chromium.launch();
+  servidor = await prepararServidor();
+  ORIGEN = servidor.origen;
+  personal = await PersonalDeGuion.entrar(servidor);
+  const mesas = servidor.mesas();
+  if (mesas.length < 8) throw new Error('La semilla debe traer 8 mesas.');
+  const mesa = (i) => mesas[i];
+  /** Otro comensal se sienta en la mesa con su propia llave: una escritura que la mesa ve. */
+  const sentarOtro = (i) => ComensalHttp.sentar(servidor, personal, mesa(i));
+  const navegador = await abrirNavegador();
   try {
     // ¿Existe ya la ruta real? Con la cookie de un comensal: el contrato de T-3.0 contesta 404; T-3.20, 200.
     const sonda = await abrirMesa(navegador, mesa(0));
@@ -207,12 +160,12 @@ async function main() {
     decir(`La ruta de eventos responde ${estadoRuta}: ${rutaReal ? 'ruta real (T-3.20)' : 'ruta de contrato, 1–3 quedan pendientes'}.`);
 
     // 9. El service worker no toca la línea: con la página ya controlada por él, ninguna respuesta de la línea sale de él.
-    const controlada = await esperarA(() => sonda.pagina.evaluate(() => Boolean(navigator.serviceWorker.controller)), 15_000);
+    const controlada = await esperarA(() => sonda.pagina.evaluate(() => Boolean(navigator.serviceWorker.controller)), { plazo: 15_000 });
     if (controlada) {
       const antes = sonda.respuestasLinea.length;
       await sonda.pagina.reload();
       await sonda.pagina.getByRole('heading', { name: /Estás en la mesa/ }).waitFor({ timeout: 15_000 });
-      await esperarA(() => sonda.respuestasLinea.length > antes, 8000);
+      await esperarA(() => sonda.respuestasLinea.length > antes, { plazo: 8000 });
       const nuevas = sonda.respuestasLinea.slice(antes);
       comprobar('la línea no pasa por el service worker', nuevas.length > 0 && nuevas.every((r) => !r.delWorker), JSON.stringify(nuevas));
     } else {
@@ -228,11 +181,11 @@ async function main() {
     // 1–3. Con la ruta real.
     if (rutaReal) {
       const m = await abrirMesa(navegador, mesa(1));
-      const abierta = await esperarA(m.lineaAbierta, 8000);
+      const abierta = await esperarA(m.lineaAbierta, { plazo: 8000 });
       await espera(2000);
       const t0 = Date.now();
-      await sentarOtro(mesa(1));
-      const vista = await esperarA(() => personas(m.pagina, 2), 3000);
+      await sentarOtro(1);
+      const vista = await esperarA(() => personas(m.pagina, 2), { plazo: 3000 });
       await espera(3000);
       const tras = m.lecturas(t0);
       comprobar(
@@ -246,7 +199,7 @@ async function main() {
       await espera(1000);
       const t1 = Date.now();
       await m.pagina.evaluate(() => window.__ocultar(false));
-      const reabierta = await esperarA(m.lineaAbierta, 5000);
+      const reabierta = await esperarA(m.lineaAbierta, { plazo: 5000 });
       await espera(3000);
       comprobar('un hola con la misma versión no provoca ninguna lectura', reabierta && m.lecturas(t1).length === 1, `línea ${reabierta}, lecturas ${m.lecturas(t1).length}`);
       await m.contexto.close();
@@ -265,11 +218,11 @@ async function main() {
             await ruta.fallback();
           }),
       });
-      await esperarA(c.lineaAbierta, 8000);
+      await esperarA(c.lineaAbierta, { plazo: 8000 });
       await espera(2000);
       armado = true;
       const t2 = Date.now();
-      await sentarOtro(mesa(2));
+      await sentarOtro(2);
       await espera(4000);
       const l = c.lecturas(t2);
       const hueco = l.length >= 2 ? l[1].t - l[0].t : 0;
@@ -299,7 +252,7 @@ async function main() {
       const tiempos = d.lecturas(tercer + 500).map((p) => p.t);
       const huecos = tiempos.slice(1).map((t, i) => t - tiempos[i]);
       const med = huecos.length ? mediana(huecos) : 0;
-      await esperarA(() => d.lineas(t0).length >= 4, 50_000, 500);
+      await esperarA(() => d.lineas(t0).length >= 4, { plazo: 50_000, paso: 500 });
       const enUnMinuto = d.lineas(t0).length;
       comprobar(
         'tres fallos pasan al modo degradado con el intervalo de la fase (3 s armando) y un intento de línea por minuto',
@@ -315,8 +268,8 @@ async function main() {
         rutas: (p) => p.route(`${ORIGEN}${RUTA_LINEA}`, (r) => r.fulfill(json(403, 'PROHIBIDO', 'Bloqueada en el borde.'))),
       });
       await espera(8000);
-      await sentarOtro(mesa(4));
-      const vista = await esperarA(() => personas(f.pagina, 2), 5000);
+      await sentarOtro(4);
+      const vista = await esperarA(() => personas(f.pagina, 2), { plazo: 5000 });
       const sinError = !(await f.pagina.getByRole('heading', { name: /La mesa se cerró|Algo salió mal/ }).isVisible());
       comprobar('un 403 de la ruta de eventos deja la mesa funcionando', vista && sinError && f.lineas().length <= 3, `visto ${vista}, sin error ${sinError}, intentos ${f.lineas().length}`);
       await f.contexto.close();
@@ -334,7 +287,7 @@ async function main() {
           );
         },
       });
-      const cerrada = await esperarA(() => g.pagina.getByRole('heading', { name: 'La mesa se cerró' }).isVisible(), 8000);
+      const cerrada = await esperarA(() => g.pagina.getByRole('heading', { name: 'La mesa se cerró' }).isVisible(), { plazo: 8000 });
       const t0 = Date.now();
       await espera(15_000);
       const abiertas = await g.pagina.evaluate(() => window.__lineas.filter((l) => l.readyState !== 2).length);
@@ -365,10 +318,29 @@ async function main() {
       );
       const t1 = Date.now();
       await h.pagina.evaluate(() => window.__ocultar(false));
-      const inmediata = await esperarA(() => h.lecturas(t1).length > 0, 1000, 20);
+      const inmediata = await esperarA(() => h.lecturas(t1).length > 0, { plazo: 1000, paso: 20 });
       const primera = h.lecturas(t1)[0];
       comprobar('al volver, una lectura inmediata', inmediata, `primera lectura a ${primera ? primera.t - t1 : '—'} ms`);
       await h.contexto.close();
+    }
+
+    // 11. El personal libera la mesa: el `fin` llega por la línea real y detiene todo.
+    {
+      const k = await abrirMesa(navegador, mesa(7));
+      await esperarA(k.lineaAbierta, { plazo: 8000 });
+      await espera(2000);
+      await personal.liberar(mesa(7).numero);
+      const cerrada = await esperarA(() => k.pagina.getByRole('heading', { name: 'La mesa se cerró' }).isVisible(), { plazo: 8000 });
+      const fines = await k.pagina.evaluate(() => window.__fines.length);
+      const t0 = Date.now();
+      await espera(10_000);
+      const abiertas = await k.pagina.evaluate(() => window.__lineas.filter((l) => l.readyState !== 2).length);
+      comprobar(
+        'al liberar la mesa llega `fin`, la pantalla dice «La mesa se cerró» y no queda línea ni lectura',
+        cerrada && fines === 1 && abiertas === 0 && k.lineas(t0).length === 0 && k.lecturas(t0).length === 0,
+        `cerrada ${cerrada}, fin ${fines}, líneas abiertas ${abiertas}, lecturas tras el cierre ${k.lecturas(t0).length}`,
+      );
+      await k.contexto.close();
     }
   } finally {
     await navegador.close();
@@ -380,6 +352,8 @@ try {
 } catch (error) {
   decir('FALLO — la verificación se interrumpió:', error instanceof Error ? error.message : error);
   resultados.push({ nombre: 'interrumpida', estado: 'fallo' });
+} finally {
+  await servidor?.detener();
 }
 const fallidas = resultados.filter((r) => r.estado === 'fallo');
 const pendientes = resultados.filter((r) => r.estado === 'pendiente');

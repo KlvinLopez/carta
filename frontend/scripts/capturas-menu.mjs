@@ -9,16 +9,15 @@
  * terminar) y usa Playwright, que ya viene en el entorno de agente (`require('playwright')`).
  */
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+import { abrirNavegador } from './comun.mjs';
+
 const frontend = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const salida = resolve(process.argv[2] ?? join(tmpdir(), 'capturas-menu'));
 mkdirSync(salida, { recursive: true });
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
 const { createServer } = await import(pathToFileURL(join(frontend, 'node_modules', 'vite', 'dist', 'node', 'index.js')).href);
 
 const html = join(frontend, 'captura-menu.html');
@@ -53,7 +52,7 @@ createRoot(document.getElementById('app')!).render(
 const servidor = await createServer({ root: frontend, server: { port: 0, host: '127.0.0.1' }, logLevel: 'error' });
 await servidor.listen();
 const origen = `http://127.0.0.1:${servidor.httpServer.address().port}`;
-const navegador = await chromium.launch();
+const navegador = await abrirNavegador();
 try {
   for (const [nombre, ancho, alto] of [['movil', 390, 844], ['escritorio', 1280, 800]]) {
     const ctx = await navegador.newContext({ reducedMotion: 'reduce', viewport: { width: ancho, height: alto }, deviceScaleFactor: 2 });

@@ -1,40 +1,58 @@
 #!/usr/bin/env node
 /**
- * Medición de AC-01.1 (menú visible en ≤ 3 s, p75, 4G) contra una mesa real de staging. No es parte de la CI.
+ * Medición de AC-01.1 (menú visible en ≤ 3 s, p75, 4G): quien escanea el QR ve el menú (Spec 004). No es parte de la CI.
  *
- *   CARTA_MESA_URL='https://…/m/<codigo>/menu' node frontend/scripts/medir-ac-01-1.mjs <orden> …  (carpeta de salida: CARTA_MEDICION_SALIDA)
+ *   node frontend/scripts/medir-ac-01-1.mjs <orden> …                        # en local, con servidor propio (comun.mjs)
+ *   CARTA_MESA_URL='https://…/m/<codigo>/menu' CARTA_MEDICION_SALIDA=… node … # contra una mesa de staging
  *
- * El enlace de la mesa es una credencial: sólo se lee de la variable de entorno y NUNCA se escribe (toda
- * salida cambia el código por `<codigo>`). Órdenes:
- *   entrar            entra una vez, guarda la cookie `carta_invitado` en <carpeta>/cookie.json
- *   frio <perfil> [n] n corridas en frío (contexto nuevo con la cookie inyectada, sin caché ni service worker)
+ * El enlace de la mesa es una credencial: sólo se lee de la variable de entorno y NUNCA se escribe (toda salida tacha
+ * el código, las cifras y la cookie). Órdenes:
+ *   frio <perfil> [n] n corridas en frío (contexto nuevo, sin caché ni service worker)
  *   segunda [n]       n segundas visitas (service worker activo y caché HTTP) con el perfil `lento`
  *   cascada <perfil>  una corrida con la lista completa de recursos, fotos y el aviso de la LCP
  *   traza <perfil>    una corrida con traza de Chrome: tiempo propio de la CPU por tipo y por archivo
+ *   entrar            se une a la mesa y guarda la cookie `carta_invitado` en <carpeta>/cookie.json; contra staging
+ *                     hacen falta las cifras de «Dar entrada» en CARTA_CIFRAS (valen 3 min)
+ * Por omisión se mide el primer escaneo, sin pase (no escribe nada en la mesa). Con CARTA_CON_PASE=1 se mide a un
+ * comensal ya unido (en local se une solo; contra staging, antes `entrar`).
  * Perfiles: libre · lento (150 ms RTT, 1.6 Mbps, 750 kbps, CPU ×4) · rapido (60 ms, 9 Mbps, 1.5 Mbps, CPU ×4).
- * Con CARTA_LOCAL=1 y CARTA_MESA_URL apuntando a http://127.0.0.1:8000 no usa el proxy de la sesión.
+ * Sale con 1 si alguna corrida no llegó a ver el menú. El tope de AC-01.1 (p75 ≤ 3000 ms) se exige contra un enlace
+ * real; en local el p75 sólo se informa (no hay borde que comprima ni red de verdad), salvo con CARTA_UMBRAL_MS.
  */
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const require = createRequire(import.meta.url);
-const { chromium, devices } = require('playwright');
+import { abrirNavegador, dispositivo, limpio as tachar, PersonalDeGuion, prepararServidor, secreto, unirseEnPantalla } from './comun.mjs';
 
-const URL_MESA = process.env.CARTA_MESA_URL;
-if (!URL_MESA) throw new Error('Falta CARTA_MESA_URL');
-// El código de mesa es una credencial: se exige la forma /m/<codigo> (sólo [A-Za-z0-9_-]) y, si no casa, se aborta
-// sin repetir la URL (un error de Playwright con `?query` o sin `/m/` podría dejarlo en un mensaje).
-const CODIGO = (URL_MESA.match(/\/m\/([\w-]+)/) ?? [])[1] ?? '';
-if (!CODIGO) throw new Error('CARTA_MESA_URL no tiene la forma <origen>/m/<codigo>/menu');
-const limpio = (x) => JSON.stringify(x, null, 1).split(CODIGO).join('<codigo>');
 const [, , orden = 'ayuda', arg1, arg2] = process.argv;
+if (!['entrar', 'frio', 'segunda', 'cascada', 'traza'].includes(orden)) {
+  console.log('Uso: ver el encabezado del archivo.');
+  process.exit(orden === 'ayuda' ? 0 : 1);
+}
+const limpio = (x) => tachar(JSON.stringify(x, null, 1));
 
-// La cookie del comensal (otra credencial) se guarda en la carpeta de salida: obligatoria, fuera del repositorio,
-// con permisos de sólo el dueño.
-if (!process.env.CARTA_MEDICION_SALIDA) throw new Error('Falta CARTA_MEDICION_SALIDA (una carpeta fuera del repositorio)');
-const salida = resolve(process.env.CARTA_MEDICION_SALIDA);
+const PROPIO = !process.env.CARTA_MESA_URL;
+const CON_PASE = process.env.CARTA_CON_PASE === '1';
+/** El tope que hace fallar la corrida; `null` = sólo informar. */
+const UMBRAL_MS = process.env.CARTA_UMBRAL_MS ? Number(process.env.CARTA_UMBRAL_MS) : PROPIO ? null : 3000;
+let servidor;
+let mesa;
+let URL_MESA = process.env.CARTA_MESA_URL ?? '';
+
+if (!PROPIO) {
+  // El código de mesa es una credencial: se exige la forma /m/<codigo> (sólo [A-Za-z0-9_-]) y, si no casa, se aborta
+  // sin repetir la URL (un error de Playwright con `?query` o sin `/m/` podría dejarlo en un mensaje).
+  const codigo = (URL_MESA.match(/\/m\/([\w-]+)/) ?? [])[1];
+  if (!codigo) throw new Error('CARTA_MESA_URL no tiene la forma <origen>/m/<codigo>/menu');
+  secreto(codigo, 'codigo');
+  // La cookie del comensal (otra credencial) se guarda en la carpeta de salida: obligatoria y fuera del repositorio.
+  if (!process.env.CARTA_MEDICION_SALIDA) throw new Error('Falta CARTA_MEDICION_SALIDA (una carpeta fuera del repositorio)');
+}
+
+// Con permisos de sólo el dueño.
+const salida = resolve(process.env.CARTA_MEDICION_SALIDA ?? mkdtempSync(join(tmpdir(), 'carta-medicion-')));
 const repositorio = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const relativa = relative(repositorio, salida);
 if (relativa === '' || (!relativa.startsWith('..') && !isAbsolute(relativa))) {
@@ -49,10 +67,11 @@ const PERFILES = {
   rapido: { latencia: 60, bajada: (9 * 1024 * 1024) / 8, subida: (1.5 * 1024 * 1024) / 8, cpu: 4 },
 };
 
-const local = process.env.CARTA_LOCAL === '1';
 const proxy = process.env.HTTPS_PROXY ? new URL(process.env.HTTPS_PROXY) : null;
-const lanzar = () =>
-  chromium.launch(local || !proxy ? {} : { proxy: { server: `${proxy.protocol}//${proxy.hostname}:${proxy.port}` } });
+const lanzar = () => {
+  const local = PROPIO || process.env.CARTA_LOCAL === '1' || /^https?:\/\/(?:localhost|127\.0\.0\.1)[:/]/.test(URL_MESA);
+  return abrirNavegador(local || !proxy ? {} : { proxy: { server: `${proxy.protocol}//${proxy.hostname}:${proxy.port}` } });
+};
 
 /** Se inyecta antes de que corra cualquier script de la página. */
 const SONDA = () => {
@@ -98,7 +117,7 @@ const SONDA = () => {
 };
 
 async function contexto(navegador, cookies, perfil) {
-  const ctx = await navegador.newContext({ ...devices['iPhone 14'], reducedMotion: 'reduce' });
+  const ctx = await navegador.newContext({ ...dispositivo('iPhone 14'), reducedMotion: 'reduce' });
   if (cookies?.length) await ctx.addCookies(cookies);
   await ctx.addInitScript(SONDA);
   const pagina = await ctx.newPage();
@@ -112,10 +131,38 @@ async function contexto(navegador, cookies, perfil) {
   return { ctx, pagina, cdp };
 }
 
-function cargarCookies() {
+/** Las cifras de «Dar entrada»: en local las pide el guion por la API; contra staging las escribe una persona. */
+async function cifrasDeEntrada() {
+  if (PROPIO) return (await (await PersonalDeGuion.entrar(servidor)).darEntrada(mesa.numero)).cifras;
+  if (!process.env.CARTA_CIFRAS) throw new Error('Falta CARTA_CIFRAS: toca «Dar entrada» en la mesa y pasa las seis cifras (valen 3 min).');
+  return secreto(process.env.CARTA_CIFRAS, 'cifras');
+}
+
+/** Escanea, se une como una persona y guarda la cookie del comensal (que no se muestra). */
+async function unirse(navegador) {
+  const { ctx, pagina } = await contexto(navegador, null, 'libre');
+  await pagina.goto(URL_MESA, { waitUntil: 'load' });
+  await esperarMenu(pagina);
+  await unirseEnPantalla(pagina, await cifrasDeEntrada());
+  const cookies = (await ctx.cookies()).filter((c) => c.name === 'carta_invitado');
+  if (!cookies.length) throw new Error('No hay cookie carta_invitado');
+  for (const c of cookies) secreto(c.value, 'cookie');
+  writeFileSync(join(salida, 'cookie.json'), JSON.stringify(cookies), { mode: 0o600 });
+  chmodSync(join(salida, 'cookie.json'), 0o600);
+  const medida = await leer(pagina);
+  await ctx.close();
+  return { cookies, medida };
+}
+
+/** Las cookies con las que se mide: ninguna (el primer escaneo) salvo que se pida un comensal unido. */
+async function cargarCookies(navegador) {
+  if (!CON_PASE) return [];
+  if (PROPIO) return (await unirse(navegador)).cookies;
   const f = join(salida, 'cookie.json');
   if (!existsSync(f)) throw new Error('Primero: entrar');
-  return JSON.parse(readFileSync(f, 'utf8'));
+  const cookies = JSON.parse(readFileSync(f, 'utf8'));
+  for (const c of cookies) secreto(c.value, 'cookie');
+  return cookies;
 }
 
 async function esperarMenu(pagina, ms = 60000) {
@@ -176,23 +223,22 @@ function resumen(corridas) {
 }
 
 async function main() {
+  if (PROPIO) {
+    servidor = await prepararServidor();
+    [mesa] = servidor.mesas();
+    URL_MESA = `${servidor.origen}/m/${mesa.codigo}/menu`;
+  }
   const navegador = await lanzar();
   try {
     if (orden === 'entrar') {
-      const { ctx, pagina } = await contexto(navegador, null, 'libre');
-      await pagina.goto(URL_MESA, { waitUntil: 'load' });
-      await esperarMenu(pagina);
-      const cookies = (await ctx.cookies()).filter((c) => c.name === 'carta_invitado');
-      if (!cookies.length) throw new Error('No hay cookie carta_invitado');
-      writeFileSync(join(salida, 'cookie.json'), JSON.stringify(cookies), { mode: 0o600 });
-      chmodSync(join(salida, 'cookie.json'), 0o600);
+      const { cookies, medida } = await unirse(navegador);
       console.log('cookie guardada (no se muestra); atributos:', cookies.map((c) => ({ path: c.path, secure: c.secure, httpOnly: c.httpOnly, sameSite: c.sameSite })));
-      console.log(limpio(await leer(pagina)));
+      console.log(limpio(medida));
     } else if (orden === 'frio' || orden === 'segunda') {
       const perfil = orden === 'segunda' ? 'lento' : arg1;
       if (!Object.hasOwn(PERFILES, perfil ?? '')) throw new Error(`Perfil desconocido: usa ${Object.keys(PERFILES).join(' · ')}`);
       const n = Number(orden === 'segunda' ? arg1 : arg2) || 9;
-      const cookies = cargarCookies();
+      const cookies = await cargarCookies(navegador);
       const corridas = [];
       for (let i = 0; i < n; i++) {
         let c;
@@ -228,13 +274,29 @@ async function main() {
         await new Promise((r) => setTimeout(r, 4000));
       }
       const buenas = corridas.filter((c) => !c.error);
-      const res = { orden, perfil, pedidas: n, validas: buenas.length, resumen: resumen(buenas), corridas };
+      const res = { orden, perfil, conPase: CON_PASE, pedidas: n, validas: buenas.length, resumen: resumen(buenas), corridas };
       writeFileSync(join(salida, `${orden}-${perfil}.json`), limpio(res));
       console.log(limpio({ ...res, corridas: undefined }));
+      if (buenas.length < n) {
+        console.log(tachar(`FALLO — ${n - buenas.length} de ${n} corridas no vieron el menú: ${corridas.find((c) => c.error).error}`));
+        process.exitCode = 1;
+      }
+      const p75 = res.resumen.visible.p75;
+      if (p75 === null) {
+        console.log('FALLO — ninguna corrida vio el menú: no hay tiempo que juzgar.');
+        process.exitCode = 1;
+      } else if (UMBRAL_MS !== null && p75 > UMBRAL_MS) {
+        console.log(`FALLO — menú visible p75 ${p75} ms (tope ${UMBRAL_MS} ms, AC-01.1).`);
+        process.exitCode = 1;
+      } else if (UMBRAL_MS !== null) {
+        console.log(`ok — menú visible p75 ${p75} ms (tope ${UMBRAL_MS} ms, AC-01.1).`);
+      } else {
+        console.log(`menú visible p75 ${p75} ms en local (sin el borde que comprime: no es el veredicto de AC-01.1).`);
+      }
     } else if (orden === 'cascada' || orden === 'traza') {
       const perfil = arg1 ?? 'lento';
       if (!Object.hasOwn(PERFILES, perfil)) throw new Error(`Perfil desconocido: usa ${Object.keys(PERFILES).join(' · ')}`);
-      const cookies = cargarCookies();
+      const cookies = await cargarCookies(navegador);
       const c = await contexto(navegador, cookies, perfil);
       const cabeceras = new Map();
       const cuerpos = {};
@@ -318,7 +380,11 @@ async function main() {
     await navegador.close();
   }
 }
-main().catch((e) => {
-  console.error(String(e.message).split(CODIGO || '\u0000').join('<codigo>').split('\n').slice(0, 4).join('\n'));
-  process.exit(1);
-});
+main()
+  .catch((e) => {
+    console.error(tachar(e.message).split('\n').slice(0, 4).join('\n'));
+    process.exitCode = 1;
+  })
+  .finally(async () => {
+    await servidor?.detener();
+  });
