@@ -2,7 +2,7 @@
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-22",
   "actualizado_texto": "22 de diciembre de 2026: la maestra y las hijas pasan a Opus 5.6 (D12), queda una pregunta sobre Sonnet (D13), y B3 y B5 ya se construyen en T-4.31",
-  "edicion": "2026-12-22-1",
+  "edicion": "2026-12-22-2",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
     "comensal": {"nombre": "Comensal", "color": "#8A5A00"},
@@ -684,7 +684,7 @@
       "titulo": "Un contador mientras piden y un reloj por fase, sólo para el personal",
       "tu_respuesta": "Sí: contador al ordenar y relojes de cocina, sobremesa, pagando y por limpiar, sólo para el personal.",
       "decision": "La tarjeta de la mesa en la app del personal dice la fase y su reloj: «Ordenando · 3 de 4 listos», «En cocina · 12 min» (desde que salió la ronda), «Sobremesa · 25 min» (desde que se sirvió la última comanda; vuelve a 0 si piden algo), «Pagando · 6 min» (desde que todos cerraron su cuenta) y «Por limpiar · 3 min» (desde que se validó el último pago). El color sigue contando los minutos sin acciones (AC-30.6). Se quitan «2 de 4 listos para pagar» y «3 de 4 pagaron». Los relojes no se ven en el teléfono del comensal. No pide datos nuevos: salen de horas que la base ya guarda.",
-      "quien": "La maestra enmienda la Spec 001 con /especificar, junto con C3 y C9. Después, una hija de la app del personal.",
+      "quien": "La hija de T-4.32 (04 §8), con C3, C9 y B6, cuando entren T-4.30 y T-4.31. Criterios AC-30.11 y AC-30.12.",
       "cuando": "Antes de v0.3.0",
       "relacion": ["C3", "C9", "B9"],
       "fuente": "docs/specs/001-ciclo-de-la-mesa/spec.md (AC-29.2, AC-29.4 y AC-30.6); app/db/models.py (comanda y sesion_grupal); frontend/src/comensal/orden/HojaOrden.tsx; frontend/src/personal/Mesas.tsx"
@@ -694,7 +694,7 @@
       "titulo": "«Dejar su cuenta en la mesa», el nombre nuevo de «Perdió su lugar»",
       "tu_respuesta": "Me gusta «Dejar su cuenta en la mesa», y que quede en el aire: que los demás no puedan cerrar su cuenta hasta que alguno la absorba (mejor absorberla que repartirla). El bloqueo tipo Uber necesita reconocer a la persona: quien no se registre paga en efectivo o transferencia validada por el mesero; quien se registre por correo o teléfono, en el futuro, con tarjeta, y a ése sí se le puede bloquear.",
       "decision": "La corrección y su marca se llaman «Dejar su cuenta en la mesa» en la app del personal y en el panel. Sólo cambia el texto. Qué pasa con las demás cuentas mientras ésa queda en el aire se decide en B15. Los pagos con tarjeta para registrados y el bloqueo tipo Uber quedan en la visión (B14).",
-      "quien": "La hija de la app del personal, con C3.",
+      "quien": "La hija de T-4.32 (04 §8), con B1, C3 y C9.",
       "cuando": "Antes de v0.3.0",
       "relacion": ["B15", "B14", "C2"],
       "fuente": "app/services/correcciones.py; app/services/ciclo.py (liberar sin pago); frontend/src/personal/DetalleMesa.tsx; docs/specs/001-ciclo-de-la-mesa/spec.md (AC-34.5)"
@@ -704,7 +704,7 @@
       "titulo": "Los rótulos nuevos de las mesas en la app del personal",
       "tu_respuesta": "Sí, estos rótulos.",
       "decision": "Libre, Ocupada (antes «Abierta»), Ordenando (antes «Armando»), Comanda lista, En cocina, Atendida, Pagando (antes «Cuenta cerrada») y Por limpiar (antes «Pagada»). Al marcarla limpia vuelve a «Libre». Cambian los textos de la app del personal y de los pedidos en vivo del panel, que usan las mismas pantallas. El ciclo de la mesa (C1) no cambia.",
-      "quien": "La hija de la app del personal, en la misma tarea que B1 y C9.",
+      "quien": "La hija de T-4.32 (04 §8), con B1, B6 y C9. Criterio AC-30.10.",
       "cuando": "Antes de v0.3.0",
       "relacion": ["B1", "C9", "C10"],
       "fuente": "frontend/src/personal/estado.ts, Mesas.tsx, DetalleMesa.tsx y TarjetaComensal.tsx; docs/specs/001-ciclo-de-la-mesa/spec.md (el prototipo dice «Pagando»)"
@@ -714,7 +714,7 @@
       "titulo": "Quitar «¿todo bien?» de la tarjeta de la mesa",
       "tu_respuesta": "Quitar sólo el texto «¿todo bien?» de la tarjeta; el recordatorio sigue en el detalle.",
       "decision": "La tarjeta de la mesa deja de decir «· ¿todo bien?». El recordatorio de los 30 min sigue en el detalle de la mesa («¿Todo bien con la mesa?») con su botón, que cuenta como una acción (AC-30.7).",
-      "quien": "La hija de la app del personal, con B1 y C3.",
+      "quien": "La hija de T-4.32 (04 §8), con B1, B6 y C3. Enmienda de AC-30.7.",
       "cuando": "Antes de v0.3.0",
       "relacion": ["A4", "C3"],
       "fuente": "frontend/src/personal/Mesas.tsx («· ¿todo bien?»); frontend/src/personal/DetalleMesa.tsx («¿Todo bien con la mesa?»); docs/specs/001-ciclo-de-la-mesa/spec.md (AC-30.7)"
