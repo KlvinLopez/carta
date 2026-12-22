@@ -5,13 +5,34 @@
   "edicion": "2026-12-22-10",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
-    "comensal": {"nombre": "Comensal", "color": "#8A5A00"},
-    "mesero": {"nombre": "Mesero", "color": "#6B2D3E"},
-    "dueno": {"nombre": "Dueño", "color": "#1A1A1A"},
-    "carta": {"nombre": "Carta", "color": "#2F5D50"},
-    "atacante": {"nombre": "Atacante", "color": "#9B2226"},
-    "calvin": {"nombre": "Tú", "color": "#34495E"},
-    "github": {"nombre": "GitHub", "color": "#3D4450"}
+    "comensal": {
+      "nombre": "Comensal",
+      "color": "#8A5A00"
+    },
+    "mesero": {
+      "nombre": "Mesero",
+      "color": "#6B2D3E"
+    },
+    "dueno": {
+      "nombre": "Dueño",
+      "color": "#1A1A1A"
+    },
+    "carta": {
+      "nombre": "Carta",
+      "color": "#2F5D50"
+    },
+    "atacante": {
+      "nombre": "Atacante",
+      "color": "#9B2226"
+    },
+    "calvin": {
+      "nombre": "Tú",
+      "color": "#34495E"
+    },
+    "github": {
+      "nombre": "GitHub",
+      "color": "#3D4450"
+    }
   },
   "grupos": {
     "capacidad": "Capacidad del servidor",
@@ -38,13 +59,33 @@
       "titulo": "Tus pasos",
       "intro": "No son decisiones: son cosas que sólo tú puedes hacer, con su paso a paso."
     },
-    {"id": "hecho", "titulo": "Hecho", "intro": "Decisiones ya construidas, con su PR."},
-    {"id": "se_queda", "titulo": "Decidido, se queda así", "intro": "Contestadas. No te las vuelvo a preguntar."}
+    {
+      "id": "hecho",
+      "titulo": "Hecho",
+      "intro": "Decisiones ya construidas, con su PR."
+    },
+    {
+      "id": "se_queda",
+      "titulo": "Decidido, se queda así",
+      "intro": "Contestadas. No te las vuelvo a preguntar."
+    }
   ],
   "verificaciones": [
-    {"tarjeta": "A1", "archivo": "app/core/config.py", "contiene": "TOPE_ENTRADAS_POR_RED: int = Field(6"},
-    {"tarjeta": "A1", "archivo": "app/core/config.py", "contiene": "TOPE_ENTRADAS_VENTANA_S: int = Field(600"},
-    {"tarjeta": "A1", "archivo": "Dockerfile", "contiene": "--workers \\\"${WORKERS:-2}\\\""},
+    {
+      "tarjeta": "A1",
+      "archivo": "app/core/config.py",
+      "contiene": "TOPE_ENTRADAS_POR_RED: int = Field(6"
+    },
+    {
+      "tarjeta": "A1",
+      "archivo": "app/core/config.py",
+      "contiene": "TOPE_ENTRADAS_VENTANA_S: int = Field(600"
+    },
+    {
+      "tarjeta": "A1",
+      "archivo": "Dockerfile",
+      "contiene": "--workers \\\"${WORKERS:-2}\\\""
+    },
     {
       "tarjeta": "A2",
       "archivo": "frontend/src/personal/textos.ts",
@@ -60,10 +101,26 @@
       "archivo": "app/db/models.py",
       "contiene": "rojo_aprobacion_min: Mapped[int] = mapped_column(\n        SmallInteger, nullable=False, default=120"
     },
-    {"tarjeta": "A7", "archivo": "app/services/llamadas.py", "contiene": "ENFRIAMIENTO = timedelta(minutes=3)"},
-    {"tarjeta": "B2", "archivo": "app/services/orden.py", "contiene": "MAX_CANTIDAD = 99"},
-    {"tarjeta": "B2", "archivo": "app/services/orden.py", "contiene": "TOPE_CUENTA_CENTAVOS = 2_000_000_000"},
-    {"tarjeta": "B14", "archivo": "frontend/src/comensal/menu/filtros.ts", "contiene": "carta:filtros:v1"},
+    {
+      "tarjeta": "A7",
+      "archivo": "app/services/llamadas.py",
+      "contiene": "ENFRIAMIENTO = timedelta(minutes=3)"
+    },
+    {
+      "tarjeta": "B2",
+      "archivo": "app/services/orden.py",
+      "contiene": "MAX_CANTIDAD = 99"
+    },
+    {
+      "tarjeta": "B2",
+      "archivo": "app/services/orden.py",
+      "contiene": "TOPE_CUENTA_CENTAVOS = 2_000_000_000"
+    },
+    {
+      "tarjeta": "B14",
+      "archivo": "frontend/src/comensal/menu/filtros.ts",
+      "contiene": "carta:filtros:v1"
+    },
     {
       "tarjeta": "B9",
       "archivo": "docs/research/2026-12-06-analitica-caso-real.json",
@@ -106,7 +163,11 @@
       "valor": 128,
       "decimales": 0
     },
-    {"tarjeta": "B9", "archivo": "frontend/src/comensal/analitica/cola.ts", "contiene": "**Nunca** el término buscado"},
+    {
+      "tarjeta": "B9",
+      "archivo": "frontend/src/comensal/analitica/cola.ts",
+      "contiene": "**Nunca** el término buscado"
+    },
     {
       "tarjeta": "B1",
       "archivo": "app/db/models.py",
@@ -117,13 +178,41 @@
       "archivo": "frontend/src/personal/DetalleMesa.tsx",
       "contiene": "titulo=\"Dejar su cuenta en la mesa\""
     },
-    {"tarjeta": "C3", "archivo": "frontend/src/personal/estado.ts", "contiene": "cuenta_cerrada: 'Pagando',"},
-    {"tarjeta": "C3", "archivo": "frontend/src/personal/estado.ts", "contiene": "armando: 'Ordenando',"},
-    {"tarjeta": "C3", "archivo": "frontend/src/personal/estado.ts", "contiene": "abierta: 'Ocupada',"},
-    {"tarjeta": "C10", "archivo": "app/db/models.py", "contiene": "\"liberar_con_cargos\": (False, False)"},
-    {"tarjeta": "A4", "archivo": "app/services/entrada.py", "contiene": "return estatus_rojo_min + rojo_aprobacion_min"},
-    {"tarjeta": "A11", "archivo": "CLAUDE.md", "contiene": "invitaciones por QR"},
-    {"tarjeta": "A11", "archivo": "app/api/publico/limites.py", "contiene": "def ip_de_peticion("},
+    {
+      "tarjeta": "C3",
+      "archivo": "frontend/src/personal/estado.ts",
+      "contiene": "cuenta_cerrada: 'Pagando',"
+    },
+    {
+      "tarjeta": "C3",
+      "archivo": "frontend/src/personal/estado.ts",
+      "contiene": "armando: 'Ordenando',"
+    },
+    {
+      "tarjeta": "C3",
+      "archivo": "frontend/src/personal/estado.ts",
+      "contiene": "abierta: 'Ocupada',"
+    },
+    {
+      "tarjeta": "C10",
+      "archivo": "app/db/models.py",
+      "contiene": "\"liberar_con_cargos\": (False, False)"
+    },
+    {
+      "tarjeta": "A4",
+      "archivo": "app/services/entrada.py",
+      "contiene": "return estatus_rojo_min + rojo_aprobacion_min"
+    },
+    {
+      "tarjeta": "A11",
+      "archivo": "CLAUDE.md",
+      "contiene": "invitaciones por QR"
+    },
+    {
+      "tarjeta": "A11",
+      "archivo": "app/api/publico/limites.py",
+      "contiene": "def ip_de_peticion("
+    },
     {
       "tarjeta": "B15",
       "archivo": "docs/specs/001-ciclo-de-la-mesa/spec.md",
@@ -134,16 +223,36 @@
       "archivo": "app/services/correcciones.py",
       "contiene": "(409 `DESTINO_NO_DISPONIBLE`: si cerró su cuenta, se reabre antes)"
     },
-    {"tarjeta": "C9", "archivo": "frontend/src/personal/DetalleMesa.tsx", "contiene": "¿Todo bien con la mesa?"},
-    {"tarjeta": "C10", "archivo": "docs/specs/001-ciclo-de-la-mesa/spec.md", "contiene": "**AC-36.7**"},
+    {
+      "tarjeta": "C9",
+      "archivo": "frontend/src/personal/DetalleMesa.tsx",
+      "contiene": "¿Todo bien con la mesa?"
+    },
+    {
+      "tarjeta": "C10",
+      "archivo": "docs/specs/001-ciclo-de-la-mesa/spec.md",
+      "contiene": "**AC-36.7**"
+    },
     {
       "tarjeta": "B15",
       "archivo": "docs/specs/001-ciclo-de-la-mesa/spec.md",
       "contiene": "NO DEBERÁ permitir «cuenta cerrada» ni «mesa limpia» mientras haya cuentas flotantes"
     },
-    {"tarjeta": "A12", "archivo": "app/services/tope_entradas.py", "contiene": "TOPE_ENTRADAS_POR_RED"},
-    {"tarjeta": "A11", "archivo": "frontend/src/comensal/entrada/useEntrada.ts", "contiene": "void entrar();"},
-    {"tarjeta": "A11", "archivo": "app/services/orden.py", "contiene": "participantes = miembros.pidiendo"},
+    {
+      "tarjeta": "A12",
+      "archivo": "app/services/tope_entradas.py",
+      "contiene": "TOPE_ENTRADAS_POR_RED"
+    },
+    {
+      "tarjeta": "A11",
+      "archivo": "frontend/src/comensal/entrada/useEntrada.ts",
+      "contiene": "void entrar();"
+    },
+    {
+      "tarjeta": "A11",
+      "archivo": "app/services/orden.py",
+      "contiene": "participantes = miembros.pidiendo"
+    },
     {
       "tarjeta": "A11",
       "archivo": "docs/mvp/adr/ADR-017-el-personal-lleva-el-ciclo.md",
@@ -154,10 +263,26 @@
       "archivo": "docs/specs/001-ciclo-de-la-mesa/spec.md",
       "contiene": "CUANDO se escanea el QR de una mesa libre, EL sistema DEBERÁ abrirla"
     },
-    {"tarjeta": "A12", "archivo": "app/core/config.py", "contiene": "TOPE_ENTRADAS_POR_RED: int = Field(6"},
-    {"tarjeta": "A13", "archivo": "app/schemas/orden.py", "contiene": "MAX_CANTIDAD = 99"},
-    {"tarjeta": "A13", "archivo": "app/services/sesion.py", "contiene": "rol=\"host\" if n == 1 else \"miembro\""},
-    {"tarjeta": "A13", "archivo": "app/schemas/personal_op.py", "contiene": "num_comensales: int = Field(ge=1)"},
+    {
+      "tarjeta": "A12",
+      "archivo": "app/core/config.py",
+      "contiene": "TOPE_ENTRADAS_POR_RED: int = Field(6"
+    },
+    {
+      "tarjeta": "A13",
+      "archivo": "app/schemas/orden.py",
+      "contiene": "MAX_CANTIDAD = 99"
+    },
+    {
+      "tarjeta": "A13",
+      "archivo": "app/services/sesion.py",
+      "contiene": "rol=\"host\" if n == 1 else \"miembro\""
+    },
+    {
+      "tarjeta": "A13",
+      "archivo": "app/schemas/personal_op.py",
+      "contiene": "num_comensales: int = Field(ge=1)"
+    },
     {
       "tarjeta": "A13",
       "archivo": "docs/specs/001-ciclo-de-la-mesa/spec.md",
@@ -173,7 +298,11 @@
       "archivo": "docs/specs/001-ciclo-de-la-mesa/spec.md",
       "contiene": "| Invitar mesero con QR que expira en 24 h | **Choca** con «invitaciones por QR»: fuera |"
     },
-    {"tarjeta": "D11", "archivo": ".claude/agents/revisor-seguridad.md", "contiene": "effort: high"},
+    {
+      "tarjeta": "D11",
+      "archivo": ".claude/agents/revisor-seguridad.md",
+      "contiene": "effort: high"
+    },
     {
       "tarjeta": "D11",
       "archivo": ".claude/skills/orquestar/SKILL.md",
@@ -184,20 +313,56 @@
       "archivo": "app/services/analitica.py",
       "contiene": "def hash_ip(ip: str | None, *, dia: date) -> str | None:"
     },
-    {"tarjeta": "B9", "archivo": "app/services/analitica.py", "contiene": "FAMILIAS = FAMILIAS_NAVEGADOR"},
-    {"tarjeta": "B17", "archivo": "app/services/alertas.py", "contiene": "ALERTAS_CORREO_PARA"},
-    {"tarjeta": "B13", "archivo": "app/api/publico/menu.py", "contiene": "methods=[\"HEAD\"]"},
-    {"tarjeta": "B19", "archivo": "docs/plan/perf/2026-12-19-carga-local.md", "contiene": "| 261 ms | 418 ms |"},
-    {"tarjeta": "B19", "archivo": "docs/plan/perf/2026-12-19-carga-local.md", "contiene": "| 305 ms | 461 ms |"},
-    {"tarjeta": "B19", "archivo": "docs/plan/perf/2026-12-19-carga-local.md", "contiene": "| 549 ms | 1.57 s |"},
-    {"tarjeta": "B19", "archivo": "docs/plan/perf/2026-12-19-carga-local.md", "contiene": "| 6.43 s | 9.82 s |"},
-    {"tarjeta": "B19", "archivo": "docs/plan/perf/2026-12-19-carga-local.md", "contiene": "74.7 % (pico 99 %)"},
+    {
+      "tarjeta": "B9",
+      "archivo": "app/services/analitica.py",
+      "contiene": "FAMILIAS = FAMILIAS_NAVEGADOR"
+    },
+    {
+      "tarjeta": "B17",
+      "archivo": "app/services/alertas.py",
+      "contiene": "ALERTAS_CORREO_PARA"
+    },
+    {
+      "tarjeta": "B13",
+      "archivo": "app/api/publico/menu.py",
+      "contiene": "methods=[\"HEAD\"]"
+    },
+    {
+      "tarjeta": "B19",
+      "archivo": "docs/plan/perf/2026-12-19-carga-local.md",
+      "contiene": "| 261 ms | 418 ms |"
+    },
+    {
+      "tarjeta": "B19",
+      "archivo": "docs/plan/perf/2026-12-19-carga-local.md",
+      "contiene": "| 305 ms | 461 ms |"
+    },
+    {
+      "tarjeta": "B19",
+      "archivo": "docs/plan/perf/2026-12-19-carga-local.md",
+      "contiene": "| 549 ms | 1.57 s |"
+    },
+    {
+      "tarjeta": "B19",
+      "archivo": "docs/plan/perf/2026-12-19-carga-local.md",
+      "contiene": "| 6.43 s | 9.82 s |"
+    },
+    {
+      "tarjeta": "B19",
+      "archivo": "docs/plan/perf/2026-12-19-carga-local.md",
+      "contiene": "74.7 % (pico 99 %)"
+    },
     {
       "tarjeta": "B19",
       "archivo": "docs/plan/perf/2026-12-19-carga-local.md",
       "contiene": "25 sentencias SQL en `GET /op/mesas`"
     },
-    {"tarjeta": "B11", "archivo": "docs/plan/perf/2026-12-19-carga-local.md", "contiene": "| 22.1 % (pico 64 %) | sí |"},
+    {
+      "tarjeta": "B11",
+      "archivo": "docs/plan/perf/2026-12-19-carga-local.md",
+      "contiene": "| 22.1 % (pico 64 %) | sí |"
+    },
     {
       "tarjeta": "B17",
       "archivo": "app/db/models.py",
@@ -233,7 +398,11 @@
       "archivo": "docs/plan/perf/2026-12-19-carga-local.md",
       "contiene": "**2 restaurantes de 40 mesas a la vez cumplen todos los SLO de 02 §10.2**; con 3 ya no"
     },
-    {"tarjeta": "D15", "archivo": ".github/workflows/ci.yml", "contiene": "--ignore-vuln GHSA-rr9w-vmjp-9cg9"},
+    {
+      "tarjeta": "D15",
+      "archivo": ".github/workflows/ci.yml",
+      "contiene": "--ignore-vuln GHSA-rr9w-vmjp-9cg9"
+    },
     {
       "tarjeta": "B19",
       "archivo": "docs/plan/perf/2026-12-19-carga-local.md",
@@ -254,11 +423,17 @@
       "archivo": "docs/plan/perf/2026-12-19-carga-local.md",
       "contiene": "| `GET /op/mesas` | 26 (25 distintas) | 15 (15 distintas) |"
     },
-    {"tarjeta": "B19", "archivo": "docs/plan/02_Arquitectura_v1.md", "contiene": "**el límite medido sigue siendo 2**"}
+    {
+      "tarjeta": "B19",
+      "archivo": "docs/plan/02_Arquitectura_v1.md",
+      "contiene": "**el límite medido sigue siendo 2**"
+    }
   ],
   "tarjetas": [
     {
-      "id": "D14", "seccion": "decidir", "grupo": "detalles",
+      "id": "D14",
+      "seccion": "decidir",
+      "grupo": "detalles",
       "corto": "Teléfonos simulados",
       "titulo": "¿Un repaso con el motor de Safari antes de tu prueba de teléfonos?",
       "cuando": "No detiene nada: sirve más si entra antes de «Tres teléfonos y un iPhone»",
@@ -289,13 +464,36 @@
         {
           "tipo": "comparar",
           "titulo": "Qué cubre cada uno de las pruebas pendientes",
-          "columnas": ["Teléfonos simulados", "Tus teléfonos"],
+          "columnas": [
+            "Teléfonos simulados",
+            "Tus teléfonos"
+          ],
           "filas": [
-            ["El iPhone bloqueado 5 min se pone al día en 3 s", "No", "Sí"],
-            ["La autorización vale desde Safari y desde el icono", "No", "Sí"],
-            ["El mesero oye la comanda", "No", "Sí"],
-            ["Un cambio se ve en los demás en 1 s", "Sólo entre navegadores", "Sí, con video"],
-            ["La pantalla se ve bien al tamaño de un iPhone", "Sí, con el motor de Safari", "Sí"]
+            [
+              "El iPhone bloqueado 5 min se pone al día en 3 s",
+              "No",
+              "Sí"
+            ],
+            [
+              "La autorización vale desde Safari y desde el icono",
+              "No",
+              "Sí"
+            ],
+            [
+              "El mesero oye la comanda",
+              "No",
+              "Sí"
+            ],
+            [
+              "Un cambio se ve en los demás en 1 s",
+              "Sólo entre navegadores",
+              "Sí, con video"
+            ],
+            [
+              "La pantalla se ve bien al tamaño de un iPhone",
+              "Sí, con el motor de Safari",
+              "Sí"
+            ]
           ]
         }
       ],
@@ -304,7 +502,9 @@
         "El plugin corre en GitHub Actions con tu credencial de Claude guardada en GitHub. Lo que se le escribe a una corrida es público en un repositorio público, como el nuestro, y el enlace de una mesa es una llave.",
         "Su hermano web-agent-testers corre en tu laptop, sin GitHub: agentes que usan la página como personas. Su autor avisa que «no es iOS ni es Safari»."
       ],
-      "relacion": ["C7"],
+      "relacion": [
+        "C7"
+      ],
       "fuente": "github.com/pierridotite/mobile-agent-testers (docs/support.md, docs/scope.md y docs/configuration.md) y github.com/pierridotite/web-agent-testers (docs/browsers.md), consultados el 22 de diciembre de 2026; docs/piloto/ensayo.md; frontend/scripts/",
       "opciones": [
         {
@@ -326,20 +526,31 @@
         },
         {
           "t": "Nada más: sólo la prueba con tus teléfonos",
-          "efectos": ["Nada cambia. Los fallos propios de Safari aparecen en tu prueba o en el restaurante."]
+          "efectos": [
+            "Nada cambia. Los fallos propios de Safari aparecen en tu prueba o en el restaurante."
+          ]
         },
-        {"t": "Otra (escríbela)", "otra": true}
+        {
+          "t": "Otra (escríbela)",
+          "otra": true
+        }
       ]
     },
     {
-      "id": "A17", "seccion": "decidir", "grupo": "mesa",
+      "id": "A17",
+      "seccion": "decidir",
+      "grupo": "mesa",
       "corto": "Mesa sin movimiento",
       "titulo": "¿Apruebas cómo avisa Carta de una mesa sin movimiento?",
       "cuando": "Antes de v0.3.0: su tarea espera tu respuesta",
       "escena": {
         "titulo": "La mesa 4 se quedó callada",
         "pasos": [
-          {"a": "comensal", "como": "21:00, mesa 4", "t": "Piden el último café. Nadie vuelve a tocar nada."},
+          {
+            "a": "comensal",
+            "como": "21:00, mesa 4",
+            "t": "Piden el último café. Nadie vuelve a tocar nada."
+          },
           {
             "a": "carta",
             "como": "21:40, a los 40 min",
@@ -368,13 +579,36 @@
         {
           "tipo": "comparar",
           "titulo": "Minutos sin que nadie toque nada",
-          "columnas": ["Hoy", "Propuesta"],
+          "columnas": [
+            "Hoy",
+            "Propuesta"
+          ],
           "filas": [
-            ["Amarillo", "20", "20"],
-            ["Rojo", "40", "40"],
-            ["Aviso con sonido", "No existe", "80"],
-            ["«Liberar» primero al dar la entrada", "160", "120"],
-            ["¿Los cambia el dueño?", "No hay pantalla", "Sí, en Ajustes"]
+            [
+              "Amarillo",
+              "20",
+              "20"
+            ],
+            [
+              "Rojo",
+              "40",
+              "40"
+            ],
+            [
+              "Aviso con sonido",
+              "No existe",
+              "80"
+            ],
+            [
+              "«Liberar» primero al dar la entrada",
+              "160",
+              "120"
+            ],
+            [
+              "¿Los cambia el dueño?",
+              "No hay pantalla",
+              "Sí, en Ajustes"
+            ]
           ]
         }
       ],
@@ -384,7 +618,10 @@
         "Tu respuesta decía que a los 120 min quien quiera entrar deja solicitud. Después elegiste que ya no haya solicitudes (A14), así que a los 120 min sólo queda ofrecer primero «Liberar».",
         "Con la mesa ya pagada, el aviso dice «márcala limpia»."
       ],
-      "relacion": ["A4", "A14"],
+      "relacion": [
+        "A4",
+        "A14"
+      ],
       "fuente": "La enmienda propuesta de la Spec 001 (AC-30.13 y AC-30.14, fuera de `master` hasta tu sí); docs/specs/001-ciclo-de-la-mesa/spec.md (AC-30.6, AC-30.8 y AC-30.9); app/db/models.py (20, 40 y 120 min por omisión); app/services/entrada.py (`minutos_para_cerrar_primero`: 40 + 120)",
       "opciones": [
         {
@@ -402,19 +639,32 @@
             "Una mesa olvidada en una noche llena se nota menos."
           ]
         },
-        {"t": "Otra (escríbela)", "otra": true}
+        {
+          "t": "Otra (escríbela)",
+          "otra": true
+        }
       ]
     },
     {
-      "id": "B20", "seccion": "decidir", "grupo": "mesa",
+      "id": "B20",
+      "seccion": "decidir",
+      "grupo": "mesa",
       "corto": "Yo pago la de Ana",
       "titulo": "¿Apruebas las reglas de «Yo pago la de Ana»?",
       "cuando": "Antes de v0.3.0: su tarea espera tu respuesta",
       "escena": {
         "titulo": "Ana se fue y su cuenta quedó en la mesa",
         "pasos": [
-          {"a": "comensal", "como": "Ana", "t": "Se va con dos cervezas servidas, $130, sin pagar."},
-          {"a": "mesero", "como": "Marisol", "t": "Toca «Dejar su cuenta en la mesa»."},
+          {
+            "a": "comensal",
+            "como": "Ana",
+            "t": "Se va con dos cervezas servidas, $130, sin pagar."
+          },
+          {
+            "a": "mesero",
+            "como": "Marisol",
+            "t": "Toca «Dejar su cuenta en la mesa»."
+          },
           {
             "a": "comensal",
             "como": "Beto, con $480",
@@ -427,7 +677,12 @@
             "t": "Ve las dos cervezas y confirma «Yo pago la de Ana ($130)». Su cuenta pasa a $610.",
             "tipo": "ok"
           },
-          {"a": "carta", "como": "Carta", "t": "Todos los demás ya pueden cerrar la suya.", "tipo": "ok"}
+          {
+            "a": "carta",
+            "como": "Carta",
+            "t": "Todos los demás ya pueden cerrar la suya.",
+            "tipo": "ok"
+          }
         ]
       },
       "visual": [
@@ -447,7 +702,10 @@
               "t": "La propina que Ana había elegido",
               "d": "No se hereda. Quien paga conserva la suya y la puede cambiar hasta que validen su pago."
             },
-            {"t": "Ana vuelve a entrar", "d": "Entra como persona nueva. Si nadie tomó su cuenta, la puede tomar ella."},
+            {
+              "t": "Ana vuelve a entrar",
+              "d": "Entra como persona nueva. Si nadie tomó su cuenta, la puede tomar ella."
+            },
             {
               "t": "El total cambia mientras Beto lo mira",
               "d": "No se pasa nada: ve el total nuevo y vuelve a confirmar."
@@ -460,11 +718,26 @@
           "nodo": {
             "pregunta": "¿Quedó una cuenta en la mesa?",
             "ramas": [
-              {"si": "No", "a": {"fin": "Cierra como hoy", "tipo": "ok"}},
-              {"si": "Sí, y alguien la toma", "a": {"fin": "Cierra como hoy", "tipo": "ok"}},
+              {
+                "si": "No",
+                "a": {
+                  "fin": "Cierra como hoy",
+                  "tipo": "ok"
+                }
+              },
+              {
+                "si": "Sí, y alguien la toma",
+                "a": {
+                  "fin": "Cierra como hoy",
+                  "tipo": "ok"
+                }
+              },
               {
                 "si": "Sí, y nadie la toma",
-                "a": {"fin": "Llama al mesero: el personal le cierra y le cobra la suya", "tipo": "alerta"}
+                "a": {
+                  "fin": "Llama al mesero: el personal le cierra y le cobra la suya",
+                  "tipo": "alerta"
+                }
               }
             ]
           }
@@ -475,7 +748,11 @@
         "El personal conserva sus salidas: pasar la cuenta a alguien, cerrar la de un comensal por él y, con permiso, liberar la mesa con cargos. Si no, un comensal que sólo quiere pagar lo suyo quedaría detenido.",
         "Si alguien la toma por error, sólo el personal lo corrige, y pasa la cuenta completa de esa persona. Por eso se confirma con los platillos y el total a la vista."
       ],
-      "relacion": ["B15", "B6", "C10"],
+      "relacion": [
+        "B15",
+        "B6",
+        "C10"
+      ],
       "fuente": "La enmienda propuesta de la Spec 001 (AC-31.13 a AC-31.17, fuera de `master` hasta tu sí); app/services/correcciones.py (`pasar_cuenta`); prototipo/js/checkout-v2.jsx («¿Quién invita?», «Yo invito»: ahí se invita a alguien presente, con montos)",
       "opciones": [
         {
@@ -493,11 +770,16 @@
             "Un comensal con prisa espera a que otro acepte pagar."
           ]
         },
-        {"t": "Otra (escríbela)", "otra": true}
+        {
+          "t": "Otra (escríbela)",
+          "otra": true
+        }
       ]
     },
     {
-      "id": "B19", "seccion": "decidir", "grupo": "capacidad",
+      "id": "B19",
+      "seccion": "decidir",
+      "grupo": "capacidad",
       "corto": "Límite de 40 mesas",
       "titulo": "¿Cuántos restaurantes de 40 mesas aceptamos? La pantalla del mesero ya va al doble de rápido, pero el límite medido sigue en 2",
       "cuando": "No detiene nada: hace falta antes de vender el plan de 40 mesas",
@@ -528,12 +810,36 @@
         {
           "tipo": "comparar",
           "titulo": "La misma máquina, antes y después de T-4.30",
-          "columnas": ["Antes", "Hoy", "Objetivo"],
+          "columnas": [
+            "Antes",
+            "Hoy",
+            "Objetivo"
+          ],
           "filas": [
-            ["2 restaurantes: contestar «nada nuevo»", "61 ms", "31 ms", "30 ms o menos"],
-            ["3 restaurantes: contestar «nada nuevo»", "179 ms", "36 ms", "30 ms o menos"],
-            ["3 restaurantes: el mesero ve el cambio", "2.01 s", "0.5 s", "1 s o menos"],
-            ["3 restaurantes: procesador ocupado", "40.9 %", "24.9 %", "Sin tope fijo"]
+            [
+              "2 restaurantes: contestar «nada nuevo»",
+              "61 ms",
+              "31 ms",
+              "30 ms o menos"
+            ],
+            [
+              "3 restaurantes: contestar «nada nuevo»",
+              "179 ms",
+              "36 ms",
+              "30 ms o menos"
+            ],
+            [
+              "3 restaurantes: el mesero ve el cambio",
+              "2.01 s",
+              "0.5 s",
+              "1 s o menos"
+            ],
+            [
+              "3 restaurantes: procesador ocupado",
+              "40.9 %",
+              "24.9 %",
+              "Sin tope fijo"
+            ]
           ]
         }
       ],
@@ -543,7 +849,9 @@
         "Lo único que no cumple es el tiempo de contestar «nada nuevo», y por poco. Los demás objetivos se cumplen con 3.",
         "Es una medición local. La que vale para vender es la de staging, que ya está pendiente (T-4.4) y necesita que siembres los datos de prueba."
       ],
-      "relacion": ["B11"],
+      "relacion": [
+        "B11"
+      ],
       "fuente": "docs/plan/perf/2026-12-19-carga-local.md («La foto del piso en una lectura por restaurante (T-4.30)», el umbral de 40 mesas y «Palancas que quedan»); docs/plan/02_Arquitectura_v1.md §10.1 y §10.2; docs/plan/04_Fases_y_Tareas.md §11 (T-4.30)",
       "opciones": [
         {
@@ -571,11 +879,16 @@
             "Una tarea sólo en la app, sin tocar la base. Cuánto sube el límite no está medido."
           ]
         },
-        {"t": "Otra (escríbela)", "otra": true}
+        {
+          "t": "Otra (escríbela)",
+          "otra": true
+        }
       ]
     },
     {
-      "id": "B21", "seccion": "decidir", "grupo": "capacidad",
+      "id": "B21",
+      "seccion": "decidir",
+      "grupo": "capacidad",
       "corto": "Correos de aviso",
       "titulo": "¿Cuándo pagamos el envío de correos? El plan gratis deja 100 al día para todos los restaurantes juntos",
       "cuando": "No detiene nada: hace falta antes del cuarto restaurante con su correo puesto",
@@ -606,12 +919,31 @@
         {
           "tipo": "comparar",
           "titulo": "Qué cabe en el peor día",
-          "columnas": ["Plan gratis", "Plan Pro"],
+          "columnas": [
+            "Plan gratis",
+            "Plan Pro"
+          ],
           "filas": [
-            ["Correos al día", "100", "Sin límite diario"],
-            ["Correos al mes", "3,000", "50,000"],
-            ["Restaurantes que pueden llegar a su máximo de 24 a la vez", "3", "Todos"],
-            ["Costo al mes", "0", "20 USD"]
+            [
+              "Correos al día",
+              "100",
+              "Sin límite diario"
+            ],
+            [
+              "Correos al mes",
+              "3,000",
+              "50,000"
+            ],
+            [
+              "Restaurantes que pueden llegar a su máximo de 24 a la vez",
+              "3",
+              "Todos"
+            ],
+            [
+              "Costo al mes",
+              "0",
+              "20 USD"
+            ]
           ]
         }
       ],
@@ -620,7 +952,10 @@
         "Los topes son un supuesto: 24 correos en 24 horas por restaurante y 80 entre todos. Cuántos manda un restaurante de verdad lo dirá el piloto (la línea `G1: correo enviado` del registro).",
         "Pasada la cuota, Resend rechaza el correo y no lo guarda para después."
       ],
-      "relacion": ["B17", "B22"],
+      "relacion": [
+        "B17",
+        "B22"
+      ],
       "fuente": "resend.com/docs/knowledge-base/account-quotas-and-limits y resend.com/pricing, consultados el 22 de diciembre de 2026; ronda 1 de la revisión de T-4.29 (docs/plan/04_Fases_y_Tareas.md §8 y §11)",
       "opciones": [
         {
@@ -632,7 +967,12 @@
             "Con lo que mande el piloto se revisa si 24 es un buen tope."
           ]
         },
-        {"t": "Pagar Pro desde el piloto", "efectos": ["20 USD al mes desde ya, y el tope común desaparece."]},
+        {
+          "t": "Pagar Pro desde el piloto",
+          "efectos": [
+            "20 USD al mes desde ya, y el tope común desaparece."
+          ]
+        },
         {
           "t": "No pagar: bajar el máximo a 10 correos por restaurante",
           "efectos": [
@@ -640,11 +980,16 @@
             "En una tarde mala el dueño deja de recibir avisos antes: 10 correos cubren unas 5 horas, a dos por hora."
           ]
         },
-        {"t": "Otra (escríbela)", "otra": true}
+        {
+          "t": "Otra (escríbela)",
+          "otra": true
+        }
       ]
     },
     {
-      "id": "B22", "seccion": "decidir", "grupo": "seguridad",
+      "id": "B22",
+      "seccion": "decidir",
+      "grupo": "seguridad",
       "corto": "Buzón comprobado",
       "titulo": "¿Comprobamos que el correo de los avisos es del dueño?",
       "cuando": "Antes de poner la llave de los correos en producción: hoy cualquiera con una cuenta de Google puede dar de alta un restaurante",
@@ -675,13 +1020,36 @@
         {
           "tipo": "comparar",
           "titulo": "Qué pasa con cada opción",
-          "columnas": ["Comprobar", "Sólo topes"],
+          "columnas": [
+            "Comprobar",
+            "Sólo topes"
+          ],
           "filas": [
-            ["Correos a alguien que no los pidió", "1, para preguntarle", "Hasta 24 al día"],
-            ["Los avisos de los restaurantes de verdad", "Siguen saliendo", "Unos falsos pueden callarlos"],
-            ["Un dueño con un error de dedo", "Se entera: no le llega la confirmación", "No se entera"],
-            ["Pasos de más para el dueño", "Un toque; cero si es el correo con el que entra", "Cero"],
-            ["Trabajo", "Una tarea con un cambio en la base", "Nada"]
+            [
+              "Correos a alguien que no los pidió",
+              "1, para preguntarle",
+              "Hasta 24 al día"
+            ],
+            [
+              "Los avisos de los restaurantes de verdad",
+              "Siguen saliendo",
+              "Unos falsos pueden callarlos"
+            ],
+            [
+              "Un dueño con un error de dedo",
+              "Se entera: no le llega la confirmación",
+              "No se entera"
+            ],
+            [
+              "Pasos de más para el dueño",
+              "Un toque; cero si es el correo con el que entra",
+              "Cero"
+            ],
+            [
+              "Trabajo",
+              "Una tarea con un cambio en la base",
+              "Nada"
+            ]
           ]
         }
       ],
@@ -691,7 +1059,10 @@
         "La ronda de T-4.29 ya quita lo más peligroso: el mensaje empieza con un texto fijo de Carta y el nombre del restaurante no puede llevar enlaces.",
         "Google o el enlace de acceso ya comprobaron el correo con el que entra el dueño. Hoy Carta no lo guarda, y puede compararlo sin guardarlo."
       ],
-      "relacion": ["B17", "B21"],
+      "relacion": [
+        "B17",
+        "B21"
+      ],
       "fuente": "Revisión de seguridad de T-4.29 y `/code-review` de su mezcla, 22 de diciembre de 2026 (docs/plan/04_Fases_y_Tareas.md §11); app/services/alertas.py (`MAX_CORREOS_DEL_PROCESO`); app/services/operadores.py (3 restaurantes por cuenta); app/core/firebase.py; docs/legal/inventario-de-datos.md (H5)",
       "opciones": [
         {
@@ -718,11 +1089,15 @@
             "Carta empieza a guardar ese correo (un dato nuevo) y el dueño no puede elegir otro, como el del gerente."
           ]
         },
-        {"t": "Otra (escríbela)", "otra": true}
+        {
+          "t": "Otra (escríbela)",
+          "otra": true
+        }
       ]
     },
     {
-      "id": "A7", "seccion": "hecho",
+      "id": "A7",
+      "seccion": "hecho",
       "titulo": "Llamar al mesero: una vez cada 3 minutos",
       "tu_respuesta": "3 minutos en toda llamada al mesero.",
       "decision": "3 minutos entre llamadas al mesero, en toda llamada: desde la mesa o desde «Ya estás en otra mesa», la haga quien la haga y aunque ya la hayan atendido. El teléfono cuenta lo que falta en minutos y segundos.",
@@ -732,7 +1107,8 @@
       "fecha": "2026-12-22"
     },
     {
-      "id": "B17", "seccion": "hecho",
+      "id": "B17",
+      "seccion": "hecho",
       "titulo": "El correo de las comandas sin atender le llega a cada restaurante; a Carta, sólo un fallo de todos",
       "tu_respuesta": "Otra: el correo de las comandas sin atender le debe llegar al dueño y no a mí. Yo estoy creando la plataforma, pero si hay algún fallo, no voy a estar llamando a todos los restaurantes que tengan Carta. A menos de que sea un fallo global de todos los restaurantes. Pensemos como plataforma.",
       "decision": "Cada restaurante recibe sus propias comandas sin atender en el correo que el dueño pone en Ajustes. A tu dirección sólo llega un resumen cuando les pasa a la vez a 2 o más restaurantes y a la mitad de los que están atendiendo. Como mucho salen 24 correos por restaurante y 80 entre todos en 24 horas, por cada proceso de la API que revise.",
@@ -742,7 +1118,9 @@
       "fecha": "2026-12-22"
     },
     {
-      "id": "A16", "seccion": "hecho", "grupo": "seguridad",
+      "id": "A16",
+      "seccion": "hecho",
+      "grupo": "seguridad",
       "titulo": "Sacar entre dos: ¿puede un intruso con un segundo teléfono propio sacar a quien llegó antes?",
       "corto": "Sacar entre dos",
       "cuando": "Antes del piloto",
@@ -753,10 +1131,19 @@
           "nodo": {
             "pregunta": "¿Ana entró después de los dos que dudan de ella?",
             "ramas": [
-              {"si": "Sí", "a": {"fin": "Ana sale; lo ve el mesero", "tipo": "ok"}},
+              {
+                "si": "Sí",
+                "a": {
+                  "fin": "Ana sale; lo ve el mesero",
+                  "tipo": "ok"
+                }
+              },
               {
                 "si": "No (el intruso y su segundo teléfono llegaron después)",
-                "a": {"fin": "No pueden decir «No lo conozco» de ella: Ana se queda", "tipo": "ok"}
+                "a": {
+                  "fin": "No pueden decir «No lo conozco» de ella: Ana se queda",
+                  "tipo": "ok"
+                }
               }
             ]
           }
@@ -768,7 +1155,10 @@
         "El teléfono ya ofrece «No lo conozco» sólo sobre quien entró después de ti («Entró <alias>»), pero la pregunta «¿Lo sacamos?» les sale a todos y el servidor acepta la duda sobre cualquiera de la mesa: eso es lo que cambia T-4.27.",
         "Otro caso, peor, ya quedó corregido en T-4.23: el voto de quien ya no estaba en la mesa (quitado, salido o con su lugar perdido) seguía contando, así que un solo comensal sacaba a otro."
       ],
-      "relacion": ["A11", "A12"],
+      "relacion": [
+        "A11",
+        "A12"
+      ],
       "fuente": "docs/specs/004-la-llave-de-la-mesa/spec.md (AC-42.15 a AC-42.17, AC-42.27 y la tabla de abuso de §6); docs/plan/04_Fases_y_Tareas.md §8 (T-4.27) y §11 (filas de T-4.23 y de A16, 19 de diciembre de 2026)",
       "tu_respuesta": "Sólo se puede dudar de quien entró después de ti, y el servidor lo exige.",
       "decision": "(1) Un comensal sólo puede decir «No lo conozco» de quien entró a la mesa después que él; de quien llegó antes o a la vez, no. (2) Vale para los dos votos: el primero, que avisa al mesero y pregunta a la mesa, y el segundo, que saca a la persona si no responde por nada de una comanda. (3) Lo exige el servidor, no sólo el teléfono, y la pregunta «¿Lo sacamos?» deja de salirle a quien llegó después de esa persona. Así un intruso y su segundo teléfono, que llegaron después, no sacan a quien ya estaba. Al intruso que llegó primero lo quita el mesero (AC-31.1).",
@@ -777,7 +1167,8 @@
       "fecha": "2026-12-19"
     },
     {
-      "id": "A14", "seccion": "hecho",
+      "id": "A14",
+      "seccion": "hecho",
       "titulo": "Las solicitudes de entrada y el aviso de la mesa por limpiar: ¿piden la llave también en la variante cómoda?",
       "corto": "Lo que se enciende desde fuera",
       "tu_respuesta": "La llave en las dos variantes.",
@@ -787,10 +1178,22 @@
           "tipo": "lista",
           "titulo": "Lo que hoy se enciende con la foto del QR y retira T-4.26",
           "items": [
-            {"t": "Entrada cerrada → solicitud al personal", "d": "AC-33.2 (T-3.10)."},
-            {"t": "Mesa 2 h en rojo → solicitud al personal", "d": "AC-30.9 (T-3.12; la tarjeta de T-4.14)."},
-            {"t": "Más de 6 personas nuevas desde la misma red en 10 min → solicitud", "d": "AC-33.9 (T-4.13)."},
-            {"t": "Fuera de horario → solicitud al dueño, sin sonido", "d": "AC-38.2 y AC-38.3 (T-3.10)."},
+            {
+              "t": "Entrada cerrada → solicitud al personal",
+              "d": "AC-33.2 (T-3.10)."
+            },
+            {
+              "t": "Mesa 2 h en rojo → solicitud al personal",
+              "d": "AC-30.9 (T-3.12; la tarjeta de T-4.14)."
+            },
+            {
+              "t": "Más de 6 personas nuevas desde la misma red en 10 min → solicitud",
+              "d": "AC-33.9 (T-4.13)."
+            },
+            {
+              "t": "Fuera de horario → solicitud al dueño, sin sonido",
+              "d": "AC-38.2 y AC-38.3 (T-3.10)."
+            },
             {
               "t": "Mesa pagada sin limpiar → aviso al mesero y 10 minutos de espera en el teléfono",
               "d": "AC-29.13 a AC-29.15 (T-3.25 y T-3.26)."
@@ -806,10 +1209,21 @@
               "titulo": "Mesa 7",
               "nota": "Lo mismo para cualquiera que no está en la mesa",
               "tarjetas": [
-                {"t": "Ve el menú y arma tu orden", "d": "se guarda en tu teléfono"},
-                {"t": "Para pedir, que alguien de tu mesa o tu mesero te dé la entrada"}
+                {
+                  "t": "Ve el menú y arma tu orden",
+                  "d": "se guarda en tu teléfono"
+                },
+                {
+                  "t": "Para pedir, que alguien de tu mesa o tu mesero te dé la entrada"
+                }
               ],
-              "botones": [{"t": "Unirme a la mesa", "primario": true, "nota": "seis cifras o la cámara"}]
+              "botones": [
+                {
+                  "t": "Unirme a la mesa",
+                  "primario": true,
+                  "nota": "seis cifras o la cámara"
+                }
+              ]
             }
           ]
         }
@@ -821,14 +1235,23 @@
       ],
       "quien": "Ya está en la Spec 004 (AC-42.12, AC-42.13 y AC-42.18), en ADR-021 (punto 3, que sustituye el punto 6 del ADR-017) y en las notas de la Spec 001. T-4.22 hace que escanear no escriba nada; T-4.26, una hija en Sonnet después de T-4.22 a T-4.25, retira las solicitudes de entrada y la espera de la mesa por limpiar.",
       "cuando": "Con A11, antes del piloto",
-      "relacion": ["A11", "A12", "A15", "A1"],
+      "relacion": [
+        "A11",
+        "A12",
+        "A15",
+        "A1"
+      ],
       "fuente": "docs/specs/004-la-llave-de-la-mesa/spec.md (§6 y §8); docs/specs/001-ciclo-de-la-mesa/spec.md (AC-29.13 a AC-29.15, AC-30.9, US-33, AC-38.2 y AC-38.3); docs/research/2026-12-18-entrada-segura-por-qr.md (§4.2, §4.5 y §6); docs/plan/04_Fases_y_Tareas.md (T-3.10, T-3.25, T-3.26, T-4.13, T-4.14 y T-4.18)",
       "pr": "https://github.com/KlvinLopez/carta/pull/150",
       "fecha": "2026-12-19",
-      "tambien": ["A8", "C5"]
+      "tambien": [
+        "A8",
+        "C5"
+      ]
     },
     {
-      "id": "A15", "seccion": "hecho",
+      "id": "A15",
+      "seccion": "hecho",
       "titulo": "Fuera de horario: ¿vale la llave del mesero, y sale del panel el ajuste «fuera de horario»?",
       "corto": "Fuera de horario",
       "tu_respuesta": "La llave vale fuera de horario y el ajuste sale del panel.",
@@ -840,8 +1263,20 @@
           "nodo": {
             "pregunta": "¿Trae una llave de alguien de la sala?",
             "ramas": [
-              {"si": "Sí", "a": {"fin": "Entra, como en horario", "tipo": "ok"}},
-              {"si": "No", "a": {"fin": "Ve el menú y «Estamos cerrados». No le llega nada a nadie", "tipo": "ok"}}
+              {
+                "si": "Sí",
+                "a": {
+                  "fin": "Entra, como en horario",
+                  "tipo": "ok"
+                }
+              },
+              {
+                "si": "No",
+                "a": {
+                  "fin": "Ve el menú y «Estamos cerrados». No le llega nada a nadie",
+                  "tipo": "ok"
+                }
+              }
             ]
           }
         }
@@ -852,16 +1287,22 @@
       ],
       "quien": "Ya está en la Spec 004 (AC-42.26) y en las notas de AC-38.2, AC-38.3, AC-38.7 y AC-38.8 de la Spec 001. La construye T-4.22; el ajuste lo quita T-4.26.",
       "cuando": "Con A11, antes del piloto",
-      "relacion": ["A14", "A11"],
+      "relacion": [
+        "A14",
+        "A11"
+      ],
       "fuente": "docs/specs/004-la-llave-de-la-mesa/spec.md (AC-42.26 y §8); docs/specs/001-ciclo-de-la-mesa/spec.md (US-38: AC-38.2, AC-38.3 y AC-38.7); docs/plan/04_Fases_y_Tareas.md (T-3.19)",
       "pr": "https://github.com/KlvinLopez/carta/pull/150",
       "fecha": "2026-12-19"
     },
     {
-      "id": "A11", "seccion": "por_hacer",
+      "id": "A11",
+      "seccion": "por_hacer",
       "titulo": "La foto del QR deja de ser llave: el mesero o un compañero dan la entrada a la mesa",
       "corto": "La llave de la mesa",
-      "tambien": ["A9"],
+      "tambien": [
+        "A9"
+      ],
       "tu_respuesta": "El mesero da la entrada: el QR sólo enseña el menú; a la mesa se entra con la pantalla del mesero o de un compañero.",
       "decision": "(1) El QR impreso enseña el menú, a cualquiera y al instante. Quien escanea va armando su orden en su teléfono, pero no es comensal de la mesa ni detiene a nadie. (2) A la mesa se entra con una llave que alguien de la sala enseña en su pantalla: el mesero toca «Dar entrada» una vez por mesa (un QR y seis cifras por 3 minutos, para tantas personas como lugares tiene la mesa) y, después, cualquier comensal mete al que llega tarde con «Agregar a alguien» (una persona, 2 minutos). (3) Se entra tecleando las seis cifras o apuntando la cámara al QR, y lo que traía armado sube con él. La mesa se abre cuando entra la primera persona, y el anfitrión es quien entra con la llave del mesero. (4) Cinco códigos equivocados apagan las cifras de esa llave, nunca su QR; nadie recibe aviso, y la pantalla de quien no es comensal es siempre la misma. (5) Si el mesero no trae su teléfono, da la entrada cualquier aparato autorizado o el panel del dueño. (6) La variante cómoda (se entra escaneando mientras la mesa es nueva, hasta la primera comanda atendida o 20 minutos) es un ajuste del restaurante con el mismo mecanismo. El piloto alterna días entre las dos y, si pedir por teléfono cae más de lo aceptable, la cómoda queda por omisión. Los tiempos y los intentos son supuestos que fija el piloto.",
       "visual": [
@@ -873,7 +1314,10 @@
             "ramas": [
               {
                 "si": "Sí",
-                "a": {"fin": "Lo ve al instante. No es comensal de la mesa y no detiene a nadie", "tipo": "ok"}
+                "a": {
+                  "fin": "Lo ve al instante. No es comensal de la mesa y no detiene a nadie",
+                  "tipo": "ok"
+                }
               },
               {
                 "si": "No, quiere pedir",
@@ -882,9 +1326,18 @@
                   "ramas": [
                     {
                       "si": "Sí",
-                      "a": {"fin": "Teclea seis cifras o apunta su cámara: entra, y su orden sube con él", "tipo": "ok"}
+                      "a": {
+                        "fin": "Teclea seis cifras o apunta su cámara: entra, y su orden sube con él",
+                        "tipo": "ok"
+                      }
                     },
-                    {"si": "No", "a": {"fin": "Sigue viendo el menú. No puede mandarle nada a nadie", "tipo": "alerta"}}
+                    {
+                      "si": "No",
+                      "a": {
+                        "fin": "Sigue viendo el menú. No puede mandarle nada a nadie",
+                        "tipo": "alerta"
+                      }
+                    }
                   ]
                 }
               }
@@ -900,10 +1353,23 @@
               "titulo": "Mesa 7 · Dar entrada",
               "nota": "Una vez por mesa, al pasar a saludar",
               "tarjetas": [
-                {"t": "Entraron 3 de 4", "d": "quedan 2:10", "color": "verde"},
-                {"t": "Enseña esta pantalla a la mesa", "d": "un QR y, debajo, seis cifras"}
+                {
+                  "t": "Entraron 3 de 4",
+                  "d": "quedan 2:10",
+                  "color": "verde"
+                },
+                {
+                  "t": "Enseña esta pantalla a la mesa",
+                  "d": "un QR y, debajo, seis cifras"
+                }
               ],
-              "botones": [{"t": "482 913", "primario": true, "nota": "o que apunten su cámara al QR"}]
+              "botones": [
+                {
+                  "t": "482 913",
+                  "primario": true,
+                  "nota": "o que apunten su cámara al QR"
+                }
+              ]
             },
             {
               "quien": "comensal",
@@ -914,16 +1380,34 @@
                   "t": "Escribe el código que te enseñe tu mesero o alguien de tu mesa",
                   "d": "o apunta tu cámara a su pantalla"
                 },
-                {"t": "Tu orden: 2 platillos", "d": "guardada en tu teléfono; sube al entrar"}
+                {
+                  "t": "Tu orden: 2 platillos",
+                  "d": "guardada en tu teléfono; sube al entrar"
+                }
               ],
-              "botones": [{"t": "Entrar", "primario": true}]
+              "botones": [
+                {
+                  "t": "Entrar",
+                  "primario": true
+                }
+              ]
             },
             {
               "quien": "atacante",
               "titulo": "Unirme a la mesa 7",
               "nota": "Desde su casa: nadie se entera",
-              "tarjetas": [{"t": "Ese código no es", "d": "Pide que te enseñen la pantalla", "color": "rojo"}],
-              "botones": [{"t": "Ver el menú"}]
+              "tarjetas": [
+                {
+                  "t": "Ese código no es",
+                  "d": "Pide que te enseñen la pantalla",
+                  "color": "rojo"
+                }
+              ],
+              "botones": [
+                {
+                  "t": "Ver el menú"
+                }
+              ]
             }
           ]
         }
@@ -938,14 +1422,24 @@
       "contradiccion": "Choca con documentos que aprobaste: la mesa ya no se abre con el primer escaneo (Spec 001, AC-29.1; ADR-017, punto 1) y vuelve el «código corto por sesión» que el ADR-017 descartó. Se enmiendan la Spec 001 y un ADR nuevo antes de construir.",
       "quien": "La Spec 004 («La llave de la mesa», US-42) está aprobada desde el 18 de diciembre (PR 137), con el ADR-021 aceptado, que enmienda el ADR-017, y las notas en cada criterio de la Spec 001 que cambia. Sus tareas están en 04 §8: servidor (T-4.22 y T-4.23, en Opus), teléfono del comensal (T-4.24), app del personal y panel (T-4.25) y el retiro de lo que A14 deja sin uso (T-4.26). T-4.22 va primero y está en marcha desde el 18 de diciembre (una sesión hija en Opus); T-4.23, T-4.24 y T-4.25 salen sobre su rama cuando termine, y las cuatro entran a master juntas.",
       "cuando": "Antes del piloto, para medirla alternando días",
-      "relacion": ["A1", "A12", "A13", "A14", "A15", "A5"],
+      "relacion": [
+        "A1",
+        "A12",
+        "A13",
+        "A14",
+        "A15",
+        "A5"
+      ],
       "fuente": "docs/research/2026-12-18-entrada-segura-por-qr.md (§1 modelo de amenazas, §2 productos reales, §4 diseños, §5 ataques, §7 choques); frontend/src/comensal/entrada/useEntrada.ts; app/services/entrada.py; app/services/orden.py; docs/specs/001-ciclo-de-la-mesa/spec.md (AC-29.1, US-33); docs/mvp/adr/ADR-017-el-personal-lleva-el-ciclo.md; USEN, preguntas frecuentes de Mobile Order (usen.com, consultado el 18 de diciembre de 2026); Bank of America, Point of Sale Solution QR Codes, 28 de julio de 2026; Qamarero, «Evitar pedidos falsos», 8 de julio de 2025; 2Captcha y CapSolver, listas de precios consultadas el 18 de diciembre de 2026; docs/plan/01_Alcance_v1.md (§4, fila del perfil portable del mesero); docs/specs/001-ciclo-de-la-mesa/spec.md (§13); Qamarero, Bank of America y 2Captcha, releídos por la maestra el 18 de diciembre de 2026"
     },
     {
-      "id": "A12", "seccion": "hecho",
+      "id": "A12",
+      "seccion": "hecho",
       "titulo": "Lo que no se construye de A9 y A10, y el conteo del Wi-Fi en el piloto",
       "corto": "Lo que sobra de A9 y A10",
-      "tambien": ["A10"],
+      "tambien": [
+        "A10"
+      ],
       "tu_respuesta": "No construir el captcha, las solicitudes a distancia ni la puerta que se cierra; no construir la marca en el navegador ni el castigo por red; el Wi-Fi no da entrada por ahora y el piloto cuenta cuántos llegan por la red del local; anotar en la visión la app nativa, el número verificado, el NFC y el QR que rota en la mesa.",
       "decision": "No se construyen el captcha, las solicitudes a distancia, la puerta que se cierra, la marca en el navegador ni el castigo por red (A10). El Wi-Fi del local no da entrada por ahora: el piloto cuenta cuántas entradas llegan por la red del local, sin guardar direcciones, y con ese dato se decide si algún día sirve. Lo que sí reconoce o prueba presencia (la app nativa, el número verificado, el NFC y el QR que rota en la mesa) queda en la visión, B14.",
       "problema": [
@@ -954,13 +1448,19 @@
       ],
       "quien": "La visión de B14 ya está anotada. El conteo del Wi-Fi es AC-42.25 de la Spec 004: se cuentan las entradas desde la misma red que los aparatos autorizados del restaurante, sin guardar direcciones (T-4.22).",
       "cuando": "Con A11",
-      "relacion": ["A1", "A11", "A14", "B14"],
+      "relacion": [
+        "A1",
+        "A11",
+        "A14",
+        "B14"
+      ],
       "fuente": "docs/research/2026-12-18-entrada-segura-por-qr.md (§3 las piezas, §5 ataque 1, §9 A10, §10 fuentes); Apple, «Prepare your network or web server for iCloud Private Relay» (developer.apple.com, consultado el 18 de diciembre de 2026); Telmex, términos de Infinitum Negocio, versión V1-020125; APNIC Labs, 16 de diciembre de 2026; WebKit, «Tracking Prevention in WebKit»; Padmanabhan y otros, «DynamIPs», CoNEXT 2020; 2Captcha, CapSolver, CapMonster y Anti-Captcha, listas de precios consultadas el 18 de diciembre de 2026; Shop NFC, precio de la etiqueta NTAG 424 DNA, consultado el 18 de diciembre de 2026; invidis, 8 de mayo de 2025; docs/mvp/adr/ADR-012-un-servidor-portable.md; CLAUDE.md (regla dura 10); Apple, DeviceCheck (developer.apple.com/documentation/devicecheck, consultado el 18 de diciembre de 2026); Cloudflare, «Private Access Tokens: eliminating CAPTCHAs on iPhones and Macs with open standards» (blog.cloudflare.com); 9to5Mac, 29 de julio de 2025 (Safari 26 y la huella); The Register, 2 de noviembre de 2023 (Google retira Web Environment Integrity); GSMA, 28 de mayo de 2025 (Open Gateway en México); app/services/tope_entradas.py; CLAUDE.md (regla dura 10)",
       "pr": "https://github.com/KlvinLopez/carta/pull/145",
       "fecha": "2026-12-19"
     },
     {
-      "id": "A13", "seccion": "hecho",
+      "id": "A13",
+      "seccion": "hecho",
       "titulo": "Seis arreglos de fondo de la entrada: aviso, sacar entre dos, «No había nadie» y «Confirma en la mesa»",
       "corto": "Arreglos de fondo",
       "tu_respuesta": "Los seis: ver no es entrar; «Entró Comensal 5» con «No lo conozco»; sacar a alguien entre dos o el mesero; «No había nadie» al liberar; «Confirma en la mesa» y un tope de platillos por orden; cuántos teléfonos hay en la mesa.",
@@ -980,27 +1480,69 @@
                   "d": "una sola persona · 5 platillos · después de la primera ronda",
                   "color": "amarillo"
                 },
-                {"t": "5 teléfonos en la mesa", "d": "la mesa es de 4"},
-                {"t": "Comensal 5", "d": "5 × arrachera"}
+                {
+                  "t": "5 teléfonos en la mesa",
+                  "d": "la mesa es de 4"
+                },
+                {
+                  "t": "Comensal 5",
+                  "d": "5 × arrachera"
+                }
               ],
-              "botones": [{"t": "Atender", "primario": true}, {"t": "Cancelar platillos"}]
+              "botones": [
+                {
+                  "t": "Atender",
+                  "primario": true
+                },
+                {
+                  "t": "Cancelar platillos"
+                }
+              ]
             },
             {
               "quien": "comensal",
               "titulo": "Tu mesa",
               "nota": "Arreglos 2 y 3: la mesa se entera y decide entre dos",
               "tarjetas": [
-                {"t": "Entró Comensal 5", "d": "hace un momento", "color": "amarillo"},
-                {"t": "Beto dice que no lo conoce", "d": "si tú tampoco, sale de la mesa"}
+                {
+                  "t": "Entró Comensal 5",
+                  "d": "hace un momento",
+                  "color": "amarillo"
+                },
+                {
+                  "t": "Beto dice que no lo conoce",
+                  "d": "si tú tampoco, sale de la mesa"
+                }
               ],
-              "botones": [{"t": "No lo conozco", "primario": true}, {"t": "Sí es de la mesa"}]
+              "botones": [
+                {
+                  "t": "No lo conozco",
+                  "primario": true
+                },
+                {
+                  "t": "Sí es de la mesa"
+                }
+              ]
             },
             {
               "quien": "mesero",
               "titulo": "Mesa 9 · Liberar",
               "nota": "Arreglo 4: la mesa queda marcada hasta que el dueño la regrese",
-              "tarjetas": [{"t": "Abierta hace 35 min", "d": "1 teléfono · nadie pidió"}],
-              "botones": [{"t": "No había nadie", "primario": true}, {"t": "Se fueron sin pedir"}]
+              "tarjetas": [
+                {
+                  "t": "Abierta hace 35 min",
+                  "d": "1 teléfono · nadie pidió"
+                }
+              ],
+              "botones": [
+                {
+                  "t": "No había nadie",
+                  "primario": true
+                },
+                {
+                  "t": "Se fueron sin pedir"
+                }
+              ]
             }
           ]
         }
@@ -1013,73 +1555,95 @@
       "contradiccion": "El 1 cambia AC-29.1 de la Spec 001 (escanear abre la mesa) y el 3 cambia lo decidido en A5 y A9 (el anfitrión saca a alguien): se enmienda la spec antes de construir.",
       "quien": "Ya están en la Spec 004 (AC-42.1 a AC-42.3 y AC-42.15 a AC-42.22). Los construyen T-4.22 (ver no es entrar), T-4.23 (servidor), T-4.24 (comensal) y T-4.25 (personal). Los dos topes del 5 quedan como supuestos (12 y 40 piezas) hasta tener D8.",
       "cuando": "Con A11, antes del piloto",
-      "relacion": ["A11", "A12", "A5", "B15"],
+      "relacion": [
+        "A11",
+        "A12",
+        "A5",
+        "B15"
+      ],
       "fuente": "docs/research/2026-12-18-entrada-segura-por-qr.md (§1.4 casos c y d, §4.4, §5 ataques 3 y 5); app/services/orden.py (la ronda 1 espera a todos los miembros; desde la 2.ª, sólo a quien tiene platillos); app/schemas/orden.py (99 por platillo); app/services/sesion.py (el primer miembro es «host»); app/schemas/personal_op.py (num_comensales); frontend/src/personal/DetalleMesa.tsx; docs/specs/001-ciclo-de-la-mesa/spec.md (§10, «Pedidos falsos de un desconocido»); Meituan, ayuda de 美团收银 (tope de importe para aceptar solo; consultado el 18 de diciembre de 2026, cita del buscador)",
       "pr": "https://github.com/KlvinLopez/carta/pull/145",
       "fecha": "2026-12-19"
     },
     {
-      "id": "B11", "seccion": "por_hacer",
+      "id": "B11",
+      "seccion": "por_hacer",
       "titulo": "Antes de escalar: hasta dónde llega lo que ya se paga",
       "tu_respuesta": "Todavía no subir workers. Primero ver hasta dónde exprimimos la infraestructura que ya pagamos (el sábado de quincena con cientos de teléfonos) y definir ese umbral; luego decidir con la medición de T-4.4.",
       "decision": "Se queda en 2 workers. T-4.4 mide en staging cuánto aguanta lo que ya se paga, con el sábado de quincena como escenario, y fija el umbral: cuántos restaurantes típicos caben antes de salir de los SLO. La cifra del modelo de noviembre (148 restaurantes gratuitos típicos con 2 workers) nunca se midió: T-4.4 la sustituye. Sólo con esa medida se decide escalar. **Medido en local el 19 de diciembre (T-4.4):** caben 15 restaurantes Chef al tope con todos los SLO en verde y la CPU en 22.1 %; con 20, el `304` p95 pasa de 30 ms. Falta confirmarlo en staging (desde el lunes 21). Lo de 40 mesas, en B19.",
       "quien": "T-4.4, una hija del carril de capacidad.",
       "cuando": "Antes del primer restaurante",
-      "relacion": ["B10", "B19"],
+      "relacion": [
+        "B10",
+        "B19"
+      ],
       "fuente": "04 §8, T-4.4; docs/plan/perf/2026-11-13-modelo-de-capacidad.md; docs/research/2026-11-13-mapa-de-procesos-y-costos.md; docs/plan/perf/2026-12-19-carga-local.md"
     },
     {
-      "id": "B10", "seccion": "por_hacer",
+      "id": "B10",
+      "seccion": "por_hacer",
       "titulo": "Usuarios simulados: las tres capas antes del primer restaurante",
       "tu_respuesta": "Las tres capas antes del primer restaurante.",
       "decision": "Antes del primer restaurante corren las tres capas: robots con k6 (es T-4.4), de 10 a 20 teléfonos emulados con Playwright y agentes de prueba con personaje. Las capas 2 y 3 se especifican primero (/especificar) y entran a 04 con su número. El costo de la capa 3 se estima antes de correrla.",
       "quien": "La maestra especifica las capas 2 y 3; después, una hija por capa.",
       "tu_parte": "Aprobar la spec y el costo estimado de la capa 3.",
       "cuando": "Antes del primer restaurante",
-      "relacion": ["B11"],
+      "relacion": [
+        "B11"
+      ],
       "fuente": "docs/plan/perf/2026-11-13-modelo-de-capacidad.md (usuarios simulados, tres capas); 04 §8, T-4.4"
     },
     {
-      "id": "A3", "seccion": "por_hacer",
+      "id": "A3",
+      "seccion": "por_hacer",
       "titulo": "El panel en su propio subdominio, antes de v0.3.0",
       "tu_respuesta": "El panel en su propio subdominio antes de v0.3.0.",
       "decision": "El panel (/admin) se mueve a su propio subdominio antes de v0.3.0. Así ninguna otra página de Carta puede abrirlo ni controlarlo, y una falla XSS ya no llega a su cámara. Los pendientes 1 y 2 también entran antes de v0.3.0. La revisión de XSS con Trusted Types va en C6.",
-      "quien": "La maestra escribe el ADR y la spec (/especificar); después, una hija del carril del panel.",
+      "quien": "Una hija escribe el borrador del ADR-023 y de la Spec 005 desde el 22 de diciembre; tú los apruebas y después otra hija los construye.",
       "tu_parte": "Cloudflare (DNS y reglas del subdominio) y Firebase (dominio autorizado). Los pasos te los doy en el chat.",
       "cuando": "Antes de v0.3.0 (la retrasa)",
       "problema": [
         "Toca las cookies del panel, la política de contenido, Firebase, Cloudflare y el despliegue: por eso va con ADR primero.",
         "v0.3.0 espera a esta tarea (P5)."
       ],
-      "relacion": ["C6"],
+      "relacion": [
+        "C6"
+      ],
       "fuente": "04 §11, filas «T-4.17» y «Maestra (integración de T-4.17)» del 17 de diciembre; app/core/cabeceras.py (política de contenido)"
     },
     {
-      "id": "C6", "seccion": "por_hacer",
+      "id": "C6",
+      "seccion": "por_hacer",
       "titulo": "Cinco endurecimientos más",
       "tu_respuesta": "Revisión de XSS y Trusted Types; un candado en la base que impida borrar mesas y sesiones; auditar las dependencias de Python en la CI; revisar todas las cabeceras de seguridad de producción tras cada despliegue; borrar las fotos que ya nadie usa.",
       "decision": "Lo de T-4.10 se queda, y se suman cinco: (1) revisión de XSS y Trusted Types; (2) un candado en la base que impida borrar mesas y sesiones (la regla dura 9 también en la base); (3) auditar las dependencias de Python en la CI; (4) revisar todas las cabeceras de seguridad de producción tras cada despliegue; (5) borrar las fotos que ya nadie usa.",
-      "quien": "Hijas de la Fase 4: (1) y (4) junto con A3; (2) con el skill /migracion; (3) en la CI; (5) es tarea propia.",
+      "quien": "T-4.38 (04 §8) hace el (2), en marcha desde el 22 de diciembre. El (3) ya corre en la CI. El (1) y el (4) van junto con A3, y el (5) es tarea propia, después de T-4.38.",
       "cuando": "(1) antes de v0.3.0; las demás antes del primer restaurante",
       "problema": [
         "(5) pide definir antes qué es «ya nadie usa». Las fotos reemplazadas, seguro. Las de un platillo dado de baja, no: el platillo se puede reactivar (regla dura 9)."
       ],
-      "relacion": ["A3"],
+      "relacion": [
+        "A3"
+      ],
       "fuente": "04 §11, filas «T-4.10», «T-4.1» y «Maestra (integración de T-4.1)»; docs/plan/seguridad/2026-12-13-lista-basica.md"
     },
     {
-      "id": "B8", "seccion": "hecho",
+      "id": "B8",
+      "seccion": "hecho",
       "titulo": "La huella de IP de la analítica, junto con B9",
       "tu_respuesta": "Resolverlo junto con B9, en el mismo ADR y la misma migración.",
       "decision": "Se resuelve con B9, en el mismo ADR y la misma migración: la huella de IP deja de poder revertirse con la llave del servidor.",
       "quien": "La construyó T-4.28: la analítica ya no calcula ni guarda ninguna huella de IP, y la migración 0014 vació las que había.",
-      "relacion": ["B9"],
+      "relacion": [
+        "B9"
+      ],
       "fuente": "app/services/analitica.py; 04 §11, preguntas de la Fase 2 (12 de noviembre, pregunta 14) y fila «T-4.1» (16 de diciembre, punto d)",
       "pr": "https://github.com/KlvinLopez/carta/pull/162",
       "fecha": "2026-12-22"
     },
     {
-      "id": "A4", "seccion": "por_hacer",
+      "id": "A4",
+      "seccion": "por_hacer",
       "titulo": "Una mesa sin movimiento: rojo, aviso al personal y después solicitud",
       "tu_respuesta": "Rojo a los 40 min no es problema. Si pasa más tiempo sin cambios (por ejemplo, 1 h 20, umbral que fije el dueño), un aviso al mesero para revisar o liberar la mesa. Si aun así sigue igual, a los 120 min quien quiera entrar deja solicitud y el mesero ve primero «Liberar».",
       "decision": "Con los umbrales de tu respuesta, que el dueño ajusta en el panel. (1) Rojo a los 40 min sin acciones, como hoy. (2) A los 80 min sin acciones, el personal recibe un aviso con sonido, como una llamada: «Mesa 4: revisa o libera». (3) A los 120 min sin acciones, quien escanee y no sea de la mesa deja solicitud, y el personal ve primero «Liberar» (AC-33.10, como hoy).",
@@ -1091,24 +1655,35 @@
         "Carta no manda notificaciones push: el aviso suena y se pinta en la app del personal abierta, como las llamadas.",
         "Hoy no hay pantalla para los umbrales: el dueño los podrá cambiar en Ajustes."
       ],
-      "relacion": ["C9", "A17"],
+      "relacion": [
+        "C9",
+        "A17"
+      ],
       "fuente": "docs/specs/001-ciclo-de-la-mesa/spec.md (AC-33.10); app/services/entrada.py (`minutos_para_cerrar_primero`); app/db/models.py (umbrales); frontend/src/personal/DetalleMesa.tsx; 04 §11, fila «Maestra (integración de T-4.14)»"
     },
     {
-      "id": "B9", "seccion": "hecho",
+      "id": "B9",
+      "seccion": "hecho",
       "titulo": "Analítica: una fila por visita y un conteo por platillo y día",
       "tu_respuesta": "Visita más platillo y día para los restaurantes premium, y sólo por día para los gratuitos: así no pesan casi nada. La purga, corta para los gratuitos y más larga para los premium, con más analítica. Se conservan ambos; qué puede ver cada restaurante depende de su categoría.",
       "contradiccion": "La v1 no tiene planes, y «analytics del restaurante» está en «Qué NO construir»; R6 (ADR-020) guarda 24 meses para todos. Por eso el escalonado por plan no entra a la v1: va a la Spec 002 de planes.",
       "decision": "El ADR (junto con B8) cambia las filas por evento de hoy por dos tablas: una fila por visita y un conteo por platillo y día. A 13 meses ocupan 8.9 MB por restaurante, frente a 89.5 MB hoy; sólo el conteo por día ocuparía 1.2 MB (medido el 6 de diciembre). En la v1 todos los restaurantes guardan las dos, 24 meses. Qué ve cada plan y cuánto guarda (premium, visita y platillo por día con historial largo; gratuito, sólo el conteo por día con purga corta) lo decide la Spec 002 de planes. El 19 de diciembre aprobaste el ADR-022 (tarjeta B16), que lo escribe, con la familia del navegador en la fila de la visita.",
       "quien": "La construyó T-4.28 (ADR-022). El resumen del panel y el reporte semanal sobre estas tablas los hizo T-4.6. La Spec 002 decide el escalonado cuando existan los planes.",
-      "relacion": ["B8", "B1", "B14"],
+      "relacion": [
+        "B8",
+        "B1",
+        "B14"
+      ],
       "fuente": "docs/research/2026-12-06-analitica-caso-real.md y .json (formas y muestra_de_las_formas); docs/research/2026-12-05-historia-de-una-mesa.md; frontend/src/comensal/analitica/cola.ts; app/db/models.py (sesion_grupal.inicio y comanda.creada_en); docs/mvp/adr/ADR-022-analitica-por-visita.md",
-      "tambien": ["B16"],
+      "tambien": [
+        "B16"
+      ],
       "pr": "https://github.com/KlvinLopez/carta/pull/162",
       "fecha": "2026-12-22"
     },
     {
-      "id": "B1", "seccion": "hecho",
+      "id": "B1",
+      "seccion": "hecho",
       "titulo": "Un contador mientras piden y un reloj por fase, sólo para el personal",
       "tu_respuesta": "Sí: contador al ordenar y relojes de cocina, sobremesa, pagando y por limpiar, sólo para el personal.",
       "decision": "La tarjeta de la mesa en la app del personal dice la fase y su reloj: «Ordenando · 3 de 4 listos», «En cocina · 12 min» (desde que salió la ronda), «Sobremesa · 25 min» (desde que se sirvió la última comanda; vuelve a 0 si piden algo), «Pagando · 6 min» (desde que todos cerraron su cuenta) y «Por limpiar · 3 min» (desde que se validó el último pago). El color sigue contando los minutos sin acciones (AC-30.6). Se quitan «2 de 4 listos para pagar» y «3 de 4 pagaron». Los relojes no se ven en el teléfono del comensal. Salen de horas que la base ya guardaba; el servidor ahora las publica al personal.",
@@ -1118,7 +1693,8 @@
       "fecha": "2026-12-22"
     },
     {
-      "id": "B6", "seccion": "hecho",
+      "id": "B6",
+      "seccion": "hecho",
       "titulo": "«Dejar su cuenta en la mesa», el nombre nuevo de «Perdió su lugar»",
       "tu_respuesta": "Me gusta «Dejar su cuenta en la mesa», y que quede en el aire: que los demás no puedan cerrar su cuenta hasta que alguno la absorba (mejor absorberla que repartirla). El bloqueo tipo Uber necesita reconocer a la persona: quien no se registre paga en efectivo o transferencia validada por el mesero; quien se registre por correo o teléfono, en el futuro, con tarjeta, y a ése sí se le puede bloquear.",
       "decision": "La corrección y su marca se llaman «Dejar su cuenta en la mesa» en la app del personal y en el panel. Sólo cambia el texto. Qué pasa con las demás cuentas mientras ésa queda en el aire se decide en B15. Los pagos con tarjeta para registrados y el bloqueo tipo Uber quedan en la visión (B14).",
@@ -1128,7 +1704,8 @@
       "fecha": "2026-12-22"
     },
     {
-      "id": "C3", "seccion": "hecho",
+      "id": "C3",
+      "seccion": "hecho",
       "titulo": "Los rótulos nuevos de las mesas en la app del personal",
       "tu_respuesta": "Sí, estos rótulos.",
       "decision": "Libre, Ocupada (antes «Abierta»), Ordenando (antes «Armando»), Comanda lista, En cocina, Atendida, Pagando (antes «Cuenta cerrada») y Por limpiar (antes «Pagada»). Al marcarla limpia vuelve a «Libre». Cambian los textos de la app del personal y de los pedidos en vivo del panel, que usan las mismas pantallas. El ciclo de la mesa (C1) no cambia.",
@@ -1138,7 +1715,8 @@
       "fecha": "2026-12-22"
     },
     {
-      "id": "C9", "seccion": "hecho",
+      "id": "C9",
+      "seccion": "hecho",
       "titulo": "Quitar «¿todo bien?» de la tarjeta de la mesa",
       "tu_respuesta": "Quitar sólo el texto «¿todo bien?» de la tarjeta; el recordatorio sigue en el detalle.",
       "decision": "La tarjeta de la mesa deja de decir «· ¿todo bien?». El recordatorio de los 30 min sigue en el detalle de la mesa («¿Todo bien con la mesa?») con su botón, que cuenta como una acción (AC-30.7).",
@@ -1148,7 +1726,8 @@
       "fecha": "2026-12-22"
     },
     {
-      "id": "C10", "seccion": "por_hacer",
+      "id": "C10",
+      "seccion": "por_hacer",
       "titulo": "Un interruptor del dueño: el capitán puede liberar con cargos",
       "tu_respuesta": "Un interruptor en el panel sólo para ese permiso, en la v1.",
       "decision": "En el panel, en Personal, un interruptor «El capitán puede liberar mesas con consumo sin cobrar», apagado por omisión. Es el único permiso que se puede cambiar en la v1; los demás siguen fijos.",
@@ -1159,13 +1738,19 @@
       "quien": "La maestra enmienda AC-36.7 con /especificar. Después, una hija del servidor y el panel.",
       "tu_parte": "Aprobar la enmienda.",
       "cuando": "Antes del primer restaurante",
-      "relacion": ["C3", "B15"],
+      "relacion": [
+        "C3",
+        "B15"
+      ],
       "fuente": "app/db/models.py (permisos por omisión de capitán y mesero); docs/specs/001-ciclo-de-la-mesa/spec.md (AC-29.12, AC-36.1 y AC-36.7)"
     },
     {
-      "id": "B12", "seccion": "por_hacer",
+      "id": "B12",
+      "seccion": "por_hacer",
       "titulo": "Privado con la primera versión para restaurantes (posiblemente v1.0.0)",
-      "tambien": ["D7"],
+      "tambien": [
+        "D7"
+      ],
       "tu_respuesta": "Hagamos el cambio a privado cuando tengamos la primera versión desplegable lista para una aplicación funcional para restaurantes. Potencialmente la versión 1.0.0.",
       "decision": "Este mismo repositorio pasa a privado cuando esté lista la primera versión desplegable para restaurantes, posiblemente v1.0.0. Hasta entonces se queda público, sabiendo que todo se ve, también la historia. No se reescribe la historia ni se empieza un repositorio nuevo: D7 no se hace.",
       "problema": [
@@ -1179,7 +1764,8 @@
       "fuente": "docs.github.com, «Setting repository visibility» (consultado el 18 de diciembre); API de GitHub (0 forks, 0 estrellas y 0 observadores el 18 de diciembre); 04 §8, nota de T-4.8; consumo de Actions medido el 13 de diciembre; CLAUDE.md y 07 §9.1 (nunca un push forzado)"
     },
     {
-      "id": "B15", "seccion": "por_hacer",
+      "id": "B15",
+      "seccion": "por_hacer",
       "titulo": "«Yo pago la de Ana»: nadie cierra su cuenta hasta que alguien absorba la que quedó",
       "tu_respuesta": "No hay que reinventar la rueda. En la app basta con que alguien ponga que invita a Ana (o a quien sea), y la cuenta queda absorbida. El sistema no deja avanzar, por diseño, hasta que alguien la absorba: sólo tiene que darle a «yo pago, yo invito a Ana».",
       "contradiccion": "Adelanta a la v1 un caso de «yo invito» (US-32), que la Spec 001 dejó para la v1.1 por tu decisión del 12 de noviembre. Sólo el caso de absorber completa una cuenta que quedó en la mesa, sin oferta ni aceptación, porque Ana ya no está. Invitar a alguien presente, «pásale esto» y los montos a medida siguen en la v1.1. Cabe en la costura que la spec dejó lista (el reparto del cargo), así que no rehace nada; se enmienda la Spec 001 antes de construir.",
@@ -1191,11 +1777,16 @@
       "quien": "La maestra escribió la enmienda el 22 de diciembre de 2026 (AC-31.13 a AC-31.17); entra a la Spec 001 cuando la apruebes. Después, una hija del servidor (la acción nueva del comensal) y otra del teléfono.",
       "tu_parte": "Contestar B20.",
       "cuando": "Antes de v0.3.0",
-      "relacion": ["B6", "C10", "B20"],
+      "relacion": [
+        "B6",
+        "C10",
+        "B20"
+      ],
       "fuente": "docs/specs/001-ciclo-de-la-mesa/spec.md (tabla de alcance, US-32, AC-31.7 y AC-31.8); 04 §11, decisiones de Calvin sobre la versión 2 de la Spec 001 (12 de noviembre); app/services/correcciones.py (perdio_su_lugar y pasar_cuenta)"
     },
     {
-      "id": "B13", "seccion": "hecho",
+      "id": "B13",
+      "seccion": "hecho",
       "titulo": "El menú público contesta a HEAD",
       "tu_respuesta": "Admitir HEAD (tarea pequeña).",
       "decision": "GET /p/menu/{slug} también contesta a HEAD: las mismas cabeceras, sin cuerpo.",
@@ -1206,7 +1797,8 @@
       "fecha": "2026-12-19"
     },
     {
-      "id": "A2", "seccion": "hecho",
+      "id": "A2",
+      "seccion": "hecho",
       "titulo": "El texto que lee el personal cuando su sesión deja de valer",
       "tu_respuesta": "Sí: cambiar el texto a «Tu sesión terminó. Escribe tu PIN otra vez.»",
       "decision": "«Tu sesión terminó. Escribe tu PIN otra vez.» en lugar de «Tu PIN o tu rol cambió. Entra de nuevo.», que el día de v0.3.0 no será cierto: todo el personal vuelve a escribir su PIN una vez.",
@@ -1217,7 +1809,8 @@
       "fecha": "2026-12-18"
     },
     {
-      "id": "A6", "seccion": "por_hacer",
+      "id": "A6",
+      "seccion": "por_hacer",
       "titulo": "«Cambiarme a esta mesa» en un solo paso",
       "tu_respuesta": "Hacerlo en un paso: validar si la mesa nueva acepta a la persona antes de dejar la anterior. No dejarlo como está.",
       "decision": "Carta comprueba primero que la mesa nueva acepta a la persona y sólo entonces la saca de la anterior. Si la nueva no la acepta (está llena, tiene la cuenta cerrada o la persona no trae una llave vigente: A11 y A14), la persona se queda donde estaba.",
@@ -1226,8 +1819,12 @@
           "tipo": "cadena",
           "titulo": "Hoy",
           "nodos": [
-            {"t": "Sale de la mesa 3"},
-            {"t": "Intenta entrar a la mesa 8"},
+            {
+              "t": "Sale de la mesa 3"
+            },
+            {
+              "t": "Intenta entrar a la mesa 8"
+            },
             {
               "t": "Si la 8 no la acepta, ya no está en ninguna",
               "d": "lo que había confirmado sin enviar vuelve a «armando»"
@@ -1238,9 +1835,16 @@
           "tipo": "cadena",
           "titulo": "Lo decidido",
           "nodos": [
-            {"t": "Carta revisa que la mesa 8 la acepte"},
-            {"t": "Sale de la 3 y entra a la 8 a la vez", "d": "una sola transacción"},
-            {"t": "Si la 8 no la acepta, sigue en la 3"}
+            {
+              "t": "Carta revisa que la mesa 8 la acepte"
+            },
+            {
+              "t": "Sale de la 3 y entra a la 8 a la vez",
+              "d": "una sola transacción"
+            },
+            {
+              "t": "Si la 8 no la acepta, sigue en la 3"
+            }
           ]
         }
       ],
@@ -1249,7 +1853,8 @@
       "fuente": "app/services/entrada.py; frontend/src/comensal/entrada/useEntrada.ts; 04 §11, fila «Maestra (integración de T-4.16)»"
     },
     {
-      "id": "B3", "seccion": "hecho",
+      "id": "B3",
+      "seccion": "hecho",
       "titulo": "El comensal nunca ve el nombre de la cuenta de Google del dueño",
       "tu_respuesta": "Mostrar al encargado o a la persona que atendió la orden, nunca el nombre de la cuenta de Google.",
       "decision": "Si cierra o valida la cuenta alguien del personal, el comensal ve su nombre. Si lo hace el dueño desde su panel, ve «el encargado».",
@@ -1259,7 +1864,8 @@
       "fecha": "2026-12-22"
     },
     {
-      "id": "B4", "seccion": "hecho",
+      "id": "B4",
+      "seccion": "hecho",
       "titulo": "Guardar quién atendió y quién sirvió cada comanda",
       "tu_respuesta": "Sí, era B4.",
       "decision": "Guardar quién atendió y quién sirvió cada comanda, sea alguien del personal o el dueño. Hoy sólo queda quién atendió, y vacío si fue el dueño.",
@@ -1270,7 +1876,8 @@
       "fecha": "2026-12-18"
     },
     {
-      "id": "B5", "seccion": "hecho",
+      "id": "B5",
+      "seccion": "hecho",
       "titulo": "Validar un pago comprueba el total que vio el mesero",
       "tu_respuesta": "Agregar la comprobación.",
       "decision": "Al validar un pago, el teléfono manda el total que vio el mesero. Si no coincide con el de la base, el servidor responde 409 y el mesero ve el total nuevo antes de volver a tocar.",
@@ -1280,7 +1887,8 @@
       "fecha": "2026-12-22"
     },
     {
-      "id": "B7", "seccion": "por_hacer",
+      "id": "B7",
+      "seccion": "por_hacer",
       "titulo": "El dueño autoriza su propio teléfono como aparato del personal, sin código",
       "tu_respuesta": "Quiero la función: el dueño, con su sesión abierta, autoriza el aparato desde su propio dispositivo sin código.",
       "decision": "Si el dueño tiene abierta su sesión del panel en ese mismo teléfono, lo autoriza como aparato del personal sin escribir el código XXXX-XXXX.",
@@ -1289,7 +1897,8 @@
       "fuente": "docs/specs/003-aparatos-del-personal/spec.md; 04 §11, fila de T-3.28 (14 de diciembre), punto 5"
     },
     {
-      "id": "D5", "seccion": "hecho",
+      "id": "D5",
+      "seccion": "hecho",
       "titulo": "El trabajo legal inicial (T-4.5)",
       "tu_respuesta": "Verlo ahora: empezar el trabajo legal inicial.",
       "decision": "Empezar ya T-4.5 con borradores para que los revise un abogado. Hechos: inventario de datos, aviso de privacidad, términos, acuerdo del piloto y las preguntas para el abogado (docs/legal/ y docs/piloto/acuerdo.md). Lo que sigue es tuyo: paso P7.",
@@ -1306,12 +1915,18 @@
               "t": "Términos y condiciones, y la página «Acerca de»",
               "d": "Las tres páginas enlazadas desde el pie de la PWA."
             },
-            {"t": "El acuerdo del piloto", "d": "docs/piloto/acuerdo.md, ya en borrador (PR 138)."},
+            {
+              "t": "El acuerdo del piloto",
+              "d": "docs/piloto/acuerdo.md, ya en borrador (PR 138)."
+            },
             {
               "t": "La muestra de cartas",
               "d": "Se leyeron 147 fichas de una plataforma de reparto sin revisar sus términos; otra los prohíbe y no se leyó."
             },
-            {"t": "Google Maps", "d": "Sus términos no dejan guardar contenido salvo el identificador del lugar."},
+            {
+              "t": "Google Maps",
+              "d": "Sus términos no dejan guardar contenido salvo el identificador del lugar."
+            },
             {
               "t": "Borrar datos con un botón",
               "d": "Choca con la regla dura 9 (nada con historial se borra): pide /especificar y ADR."
@@ -1326,7 +1941,8 @@
       "fecha": "2026-12-18"
     },
     {
-      "id": "D12", "seccion": "hecho",
+      "id": "D12",
+      "seccion": "hecho",
       "titulo": "Opus 5.6 en lugar de Opus 5.5, salvo desarrollo de IA",
       "tu_respuesta": "Sí, pasa las hijas que faltan a Opus 5.6 y cambiamos esta configuración para ya mejor usar este modelo, siempre y cuando no trabajemos cosas de desarrollo de AI.",
       "decision": "La sesión maestra y las hijas en Opus corren en Opus 5.6, con el mismo esfuerzo (xhigh). Una tarea de desarrollo de IA (entrenar, ajustar u optimizar modelos) iría en Opus 5.5; hoy el plan no tiene ninguna. Importar la carta con la API de Claude es usar un modelo, no desarrollarlo.",
@@ -1334,11 +1950,26 @@
         {
           "tipo": "comparar",
           "titulo": "Opus en xhigh, el esfuerzo de las hijas",
-          "columnas": ["Opus 5.5", "Opus 5.6"],
+          "columnas": [
+            "Opus 5.5",
+            "Opus 5.6"
+          ],
           "filas": [
-            ["Puntaje", "54", "62"],
-            ["Precio por millón de tokens (entrada · salida)", "4 · 20 USD", "4 · 20 USD"],
-            ["Tokens de salida por tarea", "125 mil", "68.2 mil"]
+            [
+              "Puntaje",
+              "54",
+              "62"
+            ],
+            [
+              "Precio por millón de tokens (entrada · salida)",
+              "4 · 20 USD",
+              "4 · 20 USD"
+            ],
+            [
+              "Tokens de salida por tarea",
+              "125 mil",
+              "68.2 mil"
+            ]
           ]
         }
       ],
@@ -1348,7 +1979,8 @@
       "fecha": "2026-12-22"
     },
     {
-      "id": "D13", "seccion": "hecho",
+      "id": "D13",
+      "seccion": "hecho",
       "titulo": "Sonnet 5.6 en lugar de Sonnet 5.5; Haiku se queda en 5.5",
       "tu_respuesta": "Sí, actualiza todas las hijas con los modelos. Chécate si igual Haiku tiene algo parecido, pero actualicemos todas en este apartado.",
       "decision": "Las tareas y las revisiones que iban en Sonnet 5.5 van en Sonnet 5.6, con el mismo esfuerzo (high). No existe un Haiku más nuevo que el 5.5, así que esa fila no cambia; tampoco la de Fable 5.2.",
@@ -1356,22 +1988,41 @@
         {
           "tipo": "comparar",
           "titulo": "Sonnet en high, el esfuerzo que usan las hijas y las revisiones",
-          "columnas": ["Sonnet 5.5", "Sonnet 5.6"],
+          "columnas": [
+            "Sonnet 5.5",
+            "Sonnet 5.6"
+          ],
           "filas": [
-            ["Puntaje", "38", "54"],
-            ["Precio por millón de tokens (entrada · salida)", "2 · 10 USD", "2 · 10 USD"],
-            ["Tokens de salida por tarea", "73.1 mil", "56.7 mil"]
+            [
+              "Puntaje",
+              "38",
+              "54"
+            ],
+            [
+              "Precio por millón de tokens (entrada · salida)",
+              "2 · 10 USD",
+              "2 · 10 USD"
+            ],
+            [
+              "Tokens de salida por tarea",
+              "73.1 mil",
+              "56.7 mil"
+            ]
           ]
         }
       ],
       "quien": "La maestra ya cambió la decisión 10 y /orquestar. Las revisiones y el explorador piden «sonnet» y «opus» sin versión: comprobado el 22 de diciembre, Claude Code ya los lleva a las versiones 5.6. T-4.28 y T-4.30 terminan en Opus 5.5: a una hija que ya corre no se le cambia el modelo desde la maestra.",
-      "relacion": ["D11", "D12"],
+      "relacion": [
+        "D11",
+        "D12"
+      ],
       "fuente": "Artificial Analysis Intelligence Index v5.1, artificialanalysis.ai/models/claude-sonnet-5-6 y claude-sonnet-5-5, consultado el 22 de diciembre de 2026; platform.claude.com/docs/en/about-claude/models/overview (Haiku), consultado el mismo día; docs/plan/README.md, decisión 10",
       "pr": "https://github.com/KlvinLopez/carta/pull/153",
       "fecha": "2026-12-22"
     },
     {
-      "id": "A5", "seccion": "hecho",
+      "id": "A5",
+      "seccion": "hecho",
       "titulo": "«Seguir en la mesa N» sin código, siempre",
       "tu_respuesta": "«Seguir en la mesa 3» la regresa sin mandarle el código ni depender del navegador; su sesión no cambia hasta que explícitamente se mueva de mesa. Lo que menos quiero es que el dueño tenga que regenerar los QR.",
       "decision": "«Seguir en la mesa N» siempre funciona y no usa el código: el teléfono vuelve a su mesa con su pase (la cookie que ya tiene), aunque el dueño haya regenerado el QR. El servidor deja de mandar el código de la mesa en «Ya estás en otra mesa». Escanear otra mesa no cambia nada. Sólo «Cambiarme a esta mesa» la mueve, con las comprobaciones de A6 y de cargos.",
@@ -1381,13 +2032,18 @@
         "Es más seguro que hoy: el código de la mesa deja de viajar en esa respuesta.",
         "La segunda parte de tu respuesta, el anfitrión de la mesa, la resolvieron A11 y A13: el anfitrión es quien entra con la llave del mesero, y sacar a alguien lo confirman dos de la mesa o el mesero."
       ],
-      "relacion": ["A6", "A11", "A13"],
+      "relacion": [
+        "A6",
+        "A11",
+        "A13"
+      ],
       "fuente": "docs/specs/001-ciclo-de-la-mesa/spec.md (AC-34.1); app/services/entrada.py; frontend/src/comensal/entrada/PantallaOtraMesa.tsx; 04 §11, fila «Maestra (integración de T-4.16)»",
       "pr": "https://github.com/KlvinLopez/carta/pull/145",
       "fecha": "2026-12-18"
     },
     {
-      "id": "D11", "seccion": "hecho",
+      "id": "D11",
+      "seccion": "hecho",
       "titulo": "El esfuerzo de las hijas y de las lentes",
       "tu_respuesta": "Aplicar esfuerzos.",
       "decision": "Esfuerzo siempre explícito: hijas en Opus en xhigh, en Sonnet o Haiku en high; lentes en high (la de seguridad en Opus, xhigh); el explorador en medium; Fable en high, y xhigh sólo si pides esfuerzo extra. Sonnet y Haiku no pasan de high: si hace falta más, se sube de modelo.",
@@ -1395,20 +2051,45 @@
         {
           "tipo": "comparar",
           "titulo": "Puntaje y costo por tarea en el índice de Artificial Analysis",
-          "columnas": ["Antes", "Ahora"],
+          "columnas": [
+            "Antes",
+            "Ahora"
+          ],
           "filas": [
-            ["Opus (hijas 🔴)", "medium: 44.7 · 2.91 USD", "xhigh: 53.6 · 7.40 USD"],
-            ["Sonnet (hijas y lentes)", "medium: 27.9 · 0.94 USD", "high: 37.7 · 1.98 USD"],
-            ["Haiku (tareas mecánicas)", "medium: 22.1 · 0.46 USD", "high: 26.3 · 0.84 USD"],
-            ["Fable (sólo lo difícil)", "xhigh: 59.0 · 18.26 USD", "high: 58.1 · 11.00 USD"]
+            [
+              "Opus (hijas 🔴)",
+              "medium: 44.7 · 2.91 USD",
+              "xhigh: 53.6 · 7.40 USD"
+            ],
+            [
+              "Sonnet (hijas y lentes)",
+              "medium: 27.9 · 0.94 USD",
+              "high: 37.7 · 1.98 USD"
+            ],
+            [
+              "Haiku (tareas mecánicas)",
+              "medium: 22.1 · 0.46 USD",
+              "high: 26.3 · 0.84 USD"
+            ],
+            [
+              "Fable (sólo lo difícil)",
+              "xhigh: 59.0 · 18.26 USD",
+              "high: 58.1 · 11.00 USD"
+            ]
           ]
         },
         {
           "tipo": "lista",
           "titulo": "Por qué Sonnet y Haiku no pasan de high",
           "items": [
-            {"t": "Sonnet en xhigh: 46.4 puntos por 4.96 USD", "d": "Opus en high da 47.6 por 4.17 USD: más por menos."},
-            {"t": "Haiku en xhigh: 31.2 puntos por 1.33 USD", "d": "Opus en low da 31.8 por 1.16 USD."},
+            {
+              "t": "Sonnet en xhigh: 46.4 puntos por 4.96 USD",
+              "d": "Opus en high da 47.6 por 4.17 USD: más por menos."
+            },
+            {
+              "t": "Haiku en xhigh: 31.2 puntos por 1.33 USD",
+              "d": "Opus en low da 31.8 por 1.16 USD."
+            },
             {
               "t": "Cuánto cuesta de más en Claude Code está por medir",
               "d": "Supuesto: la lectura de caché domina el costo. Se mide con las tres hijas siguientes frente a T-4.19 (5.68 USD) y T-4.21 (3.15 USD)."
@@ -1422,7 +2103,8 @@
       "fecha": "2026-12-18"
     },
     {
-      "id": "D15", "seccion": "por_hacer",
+      "id": "D15",
+      "seccion": "por_hacer",
       "titulo": "Una excepción sólo para el aviso de Pillow, hasta la 13.1.0",
       "tu_respuesta": "Pon la excepción solo para ese aviso de Pillow",
       "decision": "La auditoría de dependencias ignora un solo aviso, el de ImageMath en Pillow 13.0.0, que Carta no usa y que no tiene versión corregida. Todo lo demás se sigue auditando igual.",
@@ -1430,21 +2112,39 @@
         {
           "tipo": "comparar",
           "titulo": "Qué pasa con cada camino",
-          "columnas": ["Excepción con fecha", "Esperar a Pillow 13.1.0"],
+          "columnas": [
+            "Excepción con fecha",
+            "Esperar a Pillow 13.1.0"
+          ],
           "filas": [
-            ["Los cambios entran a staging", "Hoy", "Cuando salga; su calendario marca el 2 de enero"],
-            ["La auditoría vigila las demás dependencias", "Sí", "Sí"],
-            ["Riesgo para Carta con este aviso", "Ninguno conocido: no usa esa función", "El mismo"]
+            [
+              "Los cambios entran a staging",
+              "Hoy",
+              "Cuando salga; su calendario marca el 2 de enero"
+            ],
+            [
+              "La auditoría vigila las demás dependencias",
+              "Sí",
+              "Sí"
+            ],
+            [
+              "Riesgo para Carta con este aviso",
+              "Ninguno conocido: no usa esa función",
+              "El mismo"
+            ]
           ]
         }
       ],
       "quien": "La maestra ya puso la excepción, la prueba que la hace caducar y la regla en 05 §6 (PR 153). Falta quitarla cuando salga Pillow 13.1.0: Dependabot la propone cada semana y la prueba falla hasta que se quite.",
       "cuando": "La excepción, desde el 22 de diciembre; se quita con Pillow 13.1.0 (su calendario marca el 2 de enero)",
-      "relacion": ["C6"],
+      "relacion": [
+        "C6"
+      ],
       "fuente": "github.com/python-pillow/Pillow/security/advisories/GHSA-rr9w-vmjp-9cg9, osv.dev y pillow.readthedocs.io/en/latest/releasenotes, consultados el 22 de diciembre de 2026; corrida 51009228634 de la CI; docs/plan/05 §6"
     },
     {
-      "id": "D6", "seccion": "por_hacer",
+      "id": "D6",
+      "seccion": "por_hacer",
       "titulo": "La película de los planos, terminada antes del piloto",
       "tu_respuesta": "Antes del piloto.",
       "decision": "Terminar la película antes del piloto.",
@@ -1454,7 +2154,8 @@
       "fuente": "docs/informes/2026-11-14-planos-de-carta-v4/voz/LEEME.md; 04 §11, fila del 23 de noviembre"
     },
     {
-      "id": "E1", "seccion": "por_hacer",
+      "id": "E1",
+      "seccion": "por_hacer",
       "titulo": "Los ingredientes del platillo",
       "tu_respuesta": "Aceptado como alcance por especificar (12 de noviembre, pregunta 11).",
       "decision": "Mostrar los ingredientes en el detalle del platillo. El contrato todavía no los tiene.",
@@ -1463,7 +2164,8 @@
       "fuente": "04 §11, fila de las respuestas de la Fase 2 (12 de noviembre, pregunta 11)"
     },
     {
-      "id": "E2", "seccion": "por_hacer",
+      "id": "E2",
+      "seccion": "por_hacer",
       "titulo": "Dar de baja un restaurante",
       "tu_respuesta": "Aceptado como alcance por especificar (12 de noviembre, pregunta 19).",
       "decision": "Poder dar de baja un restaurante, antes del piloto y con ADR: choca con la regla dura 9 si implica borrar.",
@@ -1472,170 +2174,199 @@
       "fuente": "04 §11, fila de las respuestas de la Fase 2 (12 de noviembre, pregunta 19); 04 §8, nota de T-4.5"
     },
     {
-      "id": "A1", "seccion": "se_queda",
+      "id": "A1",
+      "seccion": "se_queda",
       "titulo": "El tope de personas nuevas por red se cuenta en cada worker",
       "decision": "Así para el piloto, que es un solo restaurante: con 2 workers el tope real puede ser el doble. No es la forma final: con la llave de la mesa (A11) sólo cuenta en los días de la variante cómoda.",
       "fecha": "2026-12-18",
       "fuente": "app/services/tope_entradas.py; 04 §11, fila «Maestra (integración de T-4.13)»"
     },
     {
-      "id": "B14", "seccion": "se_queda",
+      "id": "B14",
+      "seccion": "se_queda",
       "titulo": "El perfil del comensal: visión para después de la v1",
-      "tambien": ["D8"],
+      "tambien": [
+        "D8"
+      ],
       "decision": "La v1 se queda como está: nada del comensal en el servidor (regla dura 10). Tu visión queda anotada para después de la v1, con /especificar y ADR antes de construir. (1) Sin registro: sólo el menú, sin seguimiento. (2) Registrado: su perfil y su historial viven en su teléfono y se pueden exportar. (3) Premium: el perfil también en la nube de Carta, con términos aceptados y sin publicidad. La publicidad dirigida y el bloqueo por deuda (B6) entran en esa misma spec, con revisión de un abogado: el historial gastronómico es un dato personal y las alergias son datos de salud. (4) Pagos (tu idea de B6): quien no se registre paga en efectivo o transferencia, validado por el mesero; quien se registre por correo o teléfono podría pagar con tarjeta, y como ya se le reconoce, el bloqueo tipo Uber a quien se va sin pagar sería posible. Pagar está en «Qué NO construir» de la v1. (5) Lo que reconocería al aparato o a la persona, o probaría que está en la mesa sin que nadie le enseñe nada (A12): la app nativa (Apple DeviceCheck), el número verificado con la compañía (Number Verification) y, en la mesa, una etiqueta NFC que firma cada toque o un QR que rota en una pantallita. Es registro o hardware: fuera de la v1.",
       "fecha": "2026-12-18",
       "fuente": "CLAUDE.md (regla dura 10 y «Qué NO construir»); 04 §11, filas del 22 y 23 de noviembre (visión); docs/research/2026-11-13-anuncios-y-capa-del-comensal.md (LFPDPPP); frontend/src/comensal/menu/filtros.ts",
-      "relacion": ["A12", "B6"]
+      "relacion": [
+        "A12",
+        "B6"
+      ]
     },
     {
-      "id": "B2", "seccion": "se_queda",
+      "id": "B2",
+      "seccion": "se_queda",
       "titulo": "¿Ponemos un tope de líneas en la orden de una persona?",
       "decision": "Sin tope de líneas por ahora. En el piloto se mide la orden más larga y se vuelve a ver con esa cifra.",
       "fecha": "2026-12-18",
       "fuente": "docs/research/2026-12-05-historia-de-una-mesa.md (experimento de 500 líneas); app/services/orden.py (cantidad hasta 99 y tope de la cuenta); 04 §11, fila de T-3.1 (30 de noviembre)"
     },
     {
-      "id": "C1", "seccion": "se_queda",
+      "id": "C1",
+      "seccion": "se_queda",
       "titulo": "El ciclo de la mesa (T-3.8), decisión por decisión",
       "decision": "El ciclo de la mesa (T-3.8) se queda como está. Los rótulos que ve el personal se deciden en C3.",
       "fecha": "2026-12-18",
       "fuente": "app/services/ciclo.py; app/services/estado_mesa.py; 04 §11, fila «T-3.8» (6 de diciembre)"
     },
     {
-      "id": "C2", "seccion": "se_queda",
+      "id": "C2",
+      "seccion": "se_queda",
       "titulo": "Las correcciones del personal sobre la mesa (T-3.11)",
       "decision": "Las correcciones del personal (T-3.11) se quedan como están. El nombre de «Perdió su lugar» se decide en B6.",
       "fecha": "2026-12-18",
       "fuente": "app/services/correcciones.py; app/services/ciclo.py; 04 §11, filas «T-3.11» y su integración (13 de diciembre)"
     },
     {
-      "id": "C4", "seccion": "se_queda",
+      "id": "C4",
+      "seccion": "se_queda",
       "titulo": "El horario en el panel (T-3.19)",
       "decision": "Horas con el selector del teléfono, una lista corta de zonas de México y al menos un día con horas si el horario está activo.",
       "fecha": "2026-12-17",
       "fuente": "04 §11, filas «T-3.19» y su integración"
     },
     {
-      "id": "C7", "seccion": "se_queda",
+      "id": "C7",
+      "seccion": "se_queda",
       "titulo": "El movimiento de las pantallas (T-4.11)",
       "decision": "Se queda; lo ves en la prueba de teléfonos.",
       "fecha": "2026-12-17",
       "fuente": "04 §11, fila «Hija de T-4.11»"
     },
     {
-      "id": "C8", "seccion": "se_queda",
+      "id": "C8",
+      "seccion": "se_queda",
       "titulo": "Mesa dada de baja con una solicitud esperando (T-4.18)",
       "decision": "Quien esperaba ve «Tu solicitud venció».",
       "fecha": "2026-12-17",
       "fuente": "04 §11, fila «Maestra (integración de T-4.18)»"
     },
     {
-      "id": "D1", "seccion": "se_queda",
+      "id": "D1",
+      "seccion": "se_queda",
       "titulo": "Anuncios para el comensal",
       "decision": "Después del piloto.",
       "fecha": "2026-12-17",
       "fuente": "docs/research/2026-11-13-anuncios-y-capa-del-comensal.md"
     },
     {
-      "id": "D2", "seccion": "se_queda",
+      "id": "D2",
+      "seccion": "se_queda",
       "titulo": "Spec 002 «Planes»",
       "decision": "Después del piloto.",
       "fecha": "2026-12-17",
       "fuente": "docs/research/2026-11-13-estrategia-de-precios.md"
     },
     {
-      "id": "D3", "seccion": "se_queda",
+      "id": "D3",
+      "seccion": "se_queda",
       "titulo": "Tope del plan Chef",
       "decision": "Sigue en 50 platillos.",
       "fecha": "2026-12-17",
       "fuente": "04 §11, filas del 21 al 23 de noviembre"
     },
     {
-      "id": "D4", "seccion": "se_queda",
+      "id": "D4",
+      "seccion": "se_queda",
       "titulo": "La muestra de 500 cartas",
       "decision": "Después del piloto.",
       "fecha": "2026-12-17",
       "fuente": "docs/research/2026-11-13-muestra-500-cartas.md"
     },
     {
-      "id": "D9", "seccion": "se_queda",
+      "id": "D9",
+      "seccion": "se_queda",
       "titulo": "Límite duro de gasto en Railway",
       "decision": "Después del piloto.",
       "fecha": "2026-12-17",
       "fuente": "docs/research/2026-11-13-mapa-de-procesos-y-costos.md"
     },
     {
-      "id": "D10", "seccion": "se_queda",
+      "id": "D10",
+      "seccion": "se_queda",
       "titulo": "El mercado ganable y la fonda en el discurso",
       "decision": "Después del piloto.",
       "fecha": "2026-12-17",
       "fuente": "04 §11, fila del 17 de noviembre"
     },
     {
-      "id": "R1", "seccion": "se_queda",
+      "id": "R1",
+      "seccion": "se_queda",
       "titulo": "Rollback a v0.1.0",
       "decision": "Se mantiene, con el paso previo de T-3.22.",
       "fecha": "2026-12-06",
       "fuente": "deploy/README.md §4"
     },
     {
-      "id": "R2", "seccion": "se_queda",
+      "id": "R2",
+      "seccion": "se_queda",
       "titulo": "Quién es el dueño",
       "decision": "Sólo el propietario, hasta que haya roles nuevos.",
       "fecha": "2026-12-16",
       "fuente": "04 §11, respuestas de Calvin del 16 de diciembre"
     },
     {
-      "id": "R3", "seccion": "se_queda",
+      "id": "R3",
+      "seccion": "se_queda",
       "titulo": "La línea del panel",
       "decision": "Una por restaurante (enmienda del ADR-018 §9), con el pase de 30 min como supuesto.",
       "fecha": "2026-12-16",
       "fuente": "04 §11, respuestas de Calvin del 16 de diciembre"
     },
     {
-      "id": "R4", "seccion": "se_queda",
+      "id": "R4",
+      "seccion": "se_queda",
       "titulo": "La comanda servida",
       "decision": "Se pinta «Atendida».",
       "fecha": "2026-12-16",
       "fuente": "04 §11, respuestas de Calvin del 16 de diciembre"
     },
     {
-      "id": "R5", "seccion": "se_queda",
+      "id": "R5",
+      "seccion": "se_queda",
       "titulo": "Cancelar con la cuenta cerrada o pagada",
       "decision": "Sigue como está.",
       "fecha": "2026-12-16",
       "fuente": "04 §11, respuestas de Calvin del 16 de diciembre"
     },
     {
-      "id": "R6", "seccion": "se_queda",
+      "id": "R6",
+      "seccion": "se_queda",
       "titulo": "Historial",
       "decision": "30 días sólo para el plan gratuito cuando exista; en la v1, 24 meses (ADR-020).",
       "fecha": "2026-12-16",
       "fuente": "docs/mvp/adr/ADR-020-historial-del-plan-gratuito.md"
     },
     {
-      "id": "R7", "seccion": "se_queda",
+      "id": "R7",
+      "seccion": "se_queda",
       "titulo": "«Seguir», «Cambiarme» y «Llamar»",
       "decision": "Enmienda de AC-34.1 aceptada (T-4.16).",
       "fecha": "2026-12-16",
       "fuente": "04 §11, respuestas de Calvin del 16 de diciembre"
     },
     {
-      "id": "R8", "seccion": "se_queda",
+      "id": "R8",
+      "seccion": "se_queda",
       "titulo": "El PIN bloqueado a propósito",
       "decision": "Lo cerró la Spec 003 (aparatos autorizados).",
       "fecha": "2026-12-14",
       "fuente": "docs/specs/003-aparatos-del-personal/spec.md"
     },
     {
-      "id": "R9", "seccion": "se_queda",
+      "id": "R9",
+      "seccion": "se_queda",
       "titulo": "El flotante",
       "decision": "Conserva la lectura de la mesa y de su cuenta.",
       "fecha": "2026-12-16",
       "fuente": "04 §11, respuestas de Calvin del 16 de diciembre"
     },
     {
-      "id": "B18", "seccion": "por_hacer",
+      "id": "B18",
+      "seccion": "por_hacer",
       "titulo": "El aviso de caída: HetrixTools cada minuto y el monitor de Sentry de respaldo, gratis los dos",
       "cuando": "Antes de la prueba final de T-4.2 (P8)",
       "problema": [
@@ -1643,7 +2374,9 @@
         "El plan gratis de UptimeRobot revisa cada 5 minutos. HetrixTools gratis revisa cada minuto «en todos los planes» y el monitor de Sentry, también cada minuto; menos de un minuto sólo está en planes de pago (Checkly Team, 64 USD al mes).",
         "El monitor de Sentry vigila sólo producción, así que la prueba de la caída en staging comprueba HetrixTools."
       ],
-      "relacion": ["P8"],
+      "relacion": [
+        "P8"
+      ],
       "fuente": "docs/plan/04_Fases_y_Tareas.md §8 (T-4.2, «Verificar»); deploy/railway/README.md §L, punto 2; hetrixtools.com/pricing/uptime-monitor y docs.hetrixtools.com (alta de un monitor, listas de contactos, Telegram), docs.sentry.io/product/monitors-and-alerts/monitors/uptime-monitoring y sentry.io/pricing, leídos el 20 de diciembre de 2026",
       "tu_respuesta": "HetrixTools gratis como vigía principal y el monitor gratis de Sentry de respaldo",
       "decision": "Dos vigías gratis sobre `/health`. **HetrixTools** pregunta cada minuto desde 4 ciudades por staging y por producción y te avisa al teléfono por **Telegram** y por correo cuando fallan 2 de las 4 ciudades [supuesto: el número de ciudades; su documentación no da el valor por defecto]. El **monitor de Sentry** (el plan gratis trae uno) vigila producción cada minuto y avisa por correo tras 2 fallos seguidos (el valor por defecto es 3). El criterio de T-4.2, el aviso en ≤ 3 minutos, se queda; cuánto tarda de verdad lo mides tú en la prueba de la caída (P8). La maestra cambió tus pasos de P8, la guía §L (punto 2) y los documentos que nombraban UptimeRobot (02, 05 y los borradores legales).",
