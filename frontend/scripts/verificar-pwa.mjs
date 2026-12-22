@@ -12,16 +12,17 @@
  *
  * Comprueba, contra el servidor real:
  *   a. primera visita (escanear, sin unirse) SIN recargar: el service worker queda activo, controla la página, la copia
- *      del menú queda guardada y la mesa sigue libre; después, al unirse, cargan la bienvenida y el menú;
+ *      del menú queda guardada y la mesa sigue libre; después, al unirse, cargan la bienvenida y el menú, sin que las
+ *      cifras salgan en la barra ni en la URL de ninguna petición;
  *   b. sin red, recargar en /m/<código>/menu: carga el armazón, el menú sale de la copia y el aviso lo dice;
  *      `GET /api/v1/p/sesion` no sale de ninguna caché;
  *   c. al volver la red el aviso se va y el menú se vuelve a pedir;
  *   d. ninguna clave de ninguna caché contiene el código de mesa, las cifras ni el secreto de la llave, ni una ruta de
  *      la API que no sea el menú, ni ninguna ruta /m/…;
- *   k. (T-4.34) quien entra con el QR de la llave (`/m/llave#…`) queda como comensal, y sus cachés tampoco guardan el
- *      secreto ni el código;
- *   e. sin red, `/api/v1/p/menu/no-existe` no devuelve un index.html; con red, `/wp-admin`, `/index` y `/health`
- *      llegan al servidor (404 JSON, 200), no al armazón;
+ *   k. (T-4.34) quien entra con el QR de la llave (`/m/llave#…`) queda como comensal; el secreto sale de la barra antes
+ *      de pintar, ni él ni las cifras van en la URL de ninguna petición y sus cachés tampoco los guardan, ni el código;
+ *   e. sin red, `/api/v1/p/menu/no-existe` no devuelve un index.html; con red, ese 404 no queda en la caché, y
+ *      `/wp-admin`, `/index` y `/health` llegan al servidor (404 JSON, 200), no al armazón;
  *   f. con la red puesta, un platillo marcado agotado en la base aparece agotado en ≤ 60 s (turno de 25 s del cliente +
  *      30 s del servidor) sin recargar, sin
  *      perder lo escrito en el buscador;
@@ -101,6 +102,12 @@ const menuDeLaCeiba = (pagina) => pagina.getByRole('heading', { name: 'La Ceiba'
 const copiaDelMenu = async (pagina) => (await clavesDeCache(pagina)).some((c) => c.url === `${ORIGEN}/api/v1/p/menu/${SLUG}`);
 /** ¿Alguna clave de caché lleva alguna de las credenciales (tal cual o codificada)? */
 const llevaAlguna = (claves, credenciales) => claves.filter((c) => credenciales.some((v) => c.url.includes(v) || decodeURIComponent(c.url).includes(v))).length;
+/** Todo lo que un contexto pide, sin el fragmento (`#…`), que el navegador no manda a ningún servidor. */
+function anotarPeticiones(contexto) {
+  const urls = [];
+  contexto.on('request', (p) => urls.push({ url: p.url().split('#')[0] }));
+  return urls;
+}
 
 async function main() {
   servidor = await prepararServidor();
@@ -173,6 +180,7 @@ async function main() {
     // ── a. primera visita: escanear enseña el menú sin unirse (AC-42.1) ────────
     decir('a. primera visita (escanear, sin unirse)');
     const contexto = await contextoNuevo(navegador);
+    const peticiones = anotarPeticiones(contexto);
     const pagina = await contexto.newPage();
     const menuPedidos = [];
     pagina.on('request', (p) => {
@@ -190,6 +198,7 @@ async function main() {
 
     const { cifras } = await personal.darEntrada(mesaUno.numero);
     await unirseEnPantalla(pagina, cifras);
+    comprobar('al unirse con las cifras, la barra no las lleva', !pagina.url().includes(cifras) && !(await pagina.evaluate(() => location.href)).includes(cifras));
     await irALaMesa(pagina);
     comprobar('con las cifras sí queda un comensal en la mesa', comensalesDe(mesaUno) === 1, `${comensalesDe(mesaUno)} comensales`);
     comprobar('la bienvenida carga', true);
@@ -197,6 +206,7 @@ async function main() {
     await menuDeLaCeiba(pagina).waitFor({ timeout: 20000 });
     comprobar('el menú carga', true);
     comprobar('la copia del menú queda guardada', await esperarA(() => copiaDelMenu(pagina)));
+    comprobar('ninguna petición lleva las cifras en la URL', peticiones.length > 0 && llevaAlguna(peticiones, [cifras]) === 0, `${llevaAlguna(peticiones, [cifras])} de ${peticiones.length}`);
 
     // ── b. sin red ───────────────────────────────────────────────────────────
     decir('b. sin red: recargar en el menú');
@@ -280,7 +290,11 @@ async function main() {
     comprobar('la mesa vuelve a conocerse (ya hay sesión)', await pagina.getByText(/^Mesa \d+$/).first().isVisible());
     comprobar('sin aviso de conexión', (await pagina.locator('p[role="status"]').filter({ hasText: /conexión|copia/ }).count()) === 0);
 
-    // ── e (con red). el armazón no tapa rutas del servidor ──────────────────
+    // ── e (con red). un 404 del menú no se guarda; el armazón no tapa rutas del servidor ──
+    const inexistente = await pagina.evaluate(async () => (await fetch('/api/v1/p/menu/no-existe')).status);
+    await espera(1500); // el worker guarda después de responder
+    const guardado = await pagina.evaluate(async () => Boolean(await caches.match(new Request('/api/v1/p/menu/no-existe'))));
+    comprobar('con red, un menú que no existe da 404 y no queda en la caché', inexistente === 404 && !guardado, `HTTP ${inexistente}, en caché ${guardado}`);
     const wp = await pagina.evaluate(async () => {
       const r = await fetch('/wp-admin', { headers: { Accept: 'text/html' } });
       return { estado: r.status, json: (r.headers.get('content-type') ?? '').includes('json') };
@@ -357,16 +371,25 @@ async function main() {
     {
       const llave = await personal.darEntrada(mesaDos.numero);
       const conQr = await contextoNuevo(navegador);
+      const pedidas = anotarPeticiones(conQr);
       const p = await conQr.newPage();
       await p.goto(`${ORIGEN}${llave.rutaLlave}`, { waitUntil: 'load' });
-      await p.getByRole('button', { name: 'Unirme a la mesa', exact: true }).click({ timeout: 20000 });
+      const unirme = p.getByRole('button', { name: 'Unirme a la mesa', exact: true });
+      await unirme.waitFor({ timeout: 20000 });
+      const barra = [p.url(), await p.evaluate(() => location.href)];
+      comprobar('con la pantalla pintada, el secreto de la llave ya no está en la barra', barra.every((u) => !u.includes(llave.clave)));
+      await unirme.click();
       await p.getByRole('heading', { name: new RegExp(`^Estás en la mesa ${mesaDos.numero}$`) }).waitFor({ timeout: 20000 });
       comprobar('el QR de la llave sienta en la mesa de quien la dio', comensalesDe(mesaDos) === 1, `${comensalesDe(mesaDos)} comensales`);
+      comprobar('con la llave, la barra no lleva las cifras', !p.url().includes(llave.cifras) && !(await p.evaluate(() => location.href)).includes(llave.cifras));
       await p.getByRole('button', { name: 'Ver el menú' }).click();
       await menuDeLaCeiba(p).waitFor({ timeout: 20000 });
-      comprobar('con la llave también queda la copia del menú', await esperarA(() => copiaDelMenu(p)));
+      // La copia se guarda cuando el worker ya controla la página y la app vuelve a pedir el menú: hasta un turno de 25 s.
+      const hayCopia = await esperarA(() => copiaDelMenu(p), { plazo: 30_000 });
       const suyas = await clavesDeCache(p);
-      comprobar('ninguna clave contiene el secreto de la llave ni el código de mesa', suyas.length > 10 && llevaAlguna(suyas, [llave.clave, mesaDos.codigo, llave.cifras]) === 0, `${suyas.length} entradas`);
+      comprobar('con la llave hay cachés y copia del menú', hayCopia && suyas.length > 10, `copia ${hayCopia}, ${suyas.length} entradas`);
+      comprobar('ninguna clave contiene el secreto de la llave ni el código de mesa', llevaAlguna(suyas, [llave.clave, mesaDos.codigo, llave.cifras]) === 0, `${suyas.length} entradas`);
+      comprobar('con la llave, ninguna petición lleva en la URL las cifras ni el secreto', pedidas.length > 0 && llevaAlguna(pedidas, [llave.cifras, llave.clave]) === 0, `${llevaAlguna(pedidas, [llave.cifras, llave.clave])} de ${pedidas.length}`);
       await conQr.close();
     }
 

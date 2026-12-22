@@ -78,7 +78,8 @@ async function main() {
     await pagina.getByRole('button', { name: 'Servida', exact: true }).click();
     await pagina.getByRole('button', { name: 'Cerrar todas las cuentas' }).click();
     await pagina.getByRole('button', { name: 'Cerrar todas', exact: true }).click();
-    await pagina.getByText('Cuenta cerrada', { exact: true }).first().waitFor({ timeout: 8000 });
+    // Lo que sólo sale con las cuentas cerradas es el botón de validar; el nombre de la fase cambia con T-4.32.
+    await pagina.getByRole('button', { name: /^Validar el pago de / }).first().waitFor({ timeout: 8000 });
     for (let i = 1; i <= 2; i++) {
       // El alias de quien entra por el QR lo pone el servidor («Comensal N»): se valida el primero que quede.
       await pagina.getByRole('button', { name: /^Validar el pago de / }).first().click();

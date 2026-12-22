@@ -52,18 +52,26 @@ async function main() {
 
   const navegador = await abrirNavegador();
   try {
-    const contexto = await navegador.newContext({ serviceWorkers: 'allow', locale: 'es-MX', viewport: { width: 390, height: 844 } });
-    const pagina = await contexto.newPage();
+    const opciones = { locale: 'es-MX', viewport: { width: 390, height: 844 } };
 
     console.log('1. Primera carga, sin service worker');
+    const sinWorker = await navegador.newContext({ ...opciones, serviceWorkers: 'block' });
+    const primera = await sinWorker.newPage();
     for (const r of rutas) {
-      const v = await visitar(pagina, r.ruta);
+      const v = await visitar(primera, r.ruta);
       comprobar(`${r.nombre}: document.featurePolicy existe`, v.soporte);
       comprobar(`${r.nombre}: cámara ${r.camara ? 'permitida' : 'bloqueada'}`, v.camara === r.camara, JSON.stringify(v));
       comprobar(`${r.nombre}: micrófono y ubicación bloqueados`, v.microfono === false && v.ubicacion === false, JSON.stringify(v));
     }
 
+    await sinWorker.close();
+
     console.log('2. El worker queda activo y controla la página');
+    // Contexto nuevo y una sola carga: si el worker se activa con otra navegación en curso, `clients.claim()` no alcanza
+    // a ese documento y la página no queda controlada nunca (salía en rojo con la máquina cargada).
+    const contexto = await navegador.newContext({ ...opciones, serviceWorkers: 'allow' });
+    const pagina = await contexto.newPage();
+    await visitar(pagina, rutas[0].ruta);
     const activo = await esperarA(
       () =>
         pagina.evaluate(async () => {

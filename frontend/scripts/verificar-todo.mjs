@@ -1,0 +1,119 @@
+#!/usr/bin/env node
+/**
+ * Los cuatro `verificar-*` a la vez: el trabajo «Guiones de Chromium» de la CI, y vale igual en local.
+ *
+ *   node frontend/scripts/verificar-todo.mjs      # con lo que pide `comun.mjs` (playwright, psql, base local, build)
+ *
+ * Cada guion prepara su propio servidor. Se recoge el código de salida de **cada uno**, con un plazo por guion y sin
+ * reintentos; sale con 1 si alguno no salió con 0. Su salida va a un registro que sólo se enseña, y sólo se copia a
+ * `CARTA_GUIONES_REGISTROS` (lo que la CI sube al fallar), después de comprobar que no lleva códigos de mesa, llaves,
+ * pases ni cookies: si lleva algo así, no se enseña ni se copia y la corrida falla.
+ */
+import { spawn } from 'node:child_process';
+import { closeSync, copyFileSync, mkdirSync, mkdtempSync, openSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { psqlEn, urlDeLaBase } from './comun.mjs';
+
+const CARPETA = fileURLToPath(new URL('.', import.meta.url));
+const GUIONES = ['verificar-eventos', 'verificar-pwa', 'verificar-personal', 'verificar-camara'];
+const PLAZO_MS = 8 * 60_000;
+
+const CON_FORMA_DE_CREDENCIAL = [
+  ['una llave en una dirección', /llave#[A-Za-z0-9_-]{8,}/],
+  ['un código de mesa en una ruta', /\/m\/(?!llave\b|mesa\b)[A-Za-z0-9_-]{20,}/],
+  ['una cookie de Carta', /carta_(?:invitado|aparato|personal|linea_panel)=[A-Za-z0-9._-]{8,}/],
+  ['un pase (JWT)', /eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\./],
+  ['una cabecera Bearer', /Bearer\s+[A-Za-z0-9._-]{16,}/],
+  ['un token de guion', /\b[0-9a-f]{64}\b/],
+  ['unas cifras de entrada', /cifras\W{1,4}\d{6}\b/i],
+];
+
+/** Qué lleva el texto que no debe salir (sólo el nombre de cada cosa, nunca el valor). */
+export function loQueNoDebeSalir(texto, codigosDeMesa = []) {
+  const hallado = CON_FORMA_DE_CREDENCIAL.filter(([, forma]) => forma.test(texto)).map(([nombre]) => nombre);
+  if (codigosDeMesa.some((codigo) => texto.includes(codigo))) hallado.push('el código de una mesa');
+  return hallado;
+}
+
+/** Los códigos de mesa de las bases que crearon los guiones de esta corrida. */
+function codigosDeEstaCorrida(desde) {
+  const base = urlDeLaBase();
+  const bases = psqlEn(base, "select datname from pg_database where datname like 'carta\\_guion\\_%'")
+    .split('\n')
+    .filter((nombre) => Number(nombre.split('_')[2]) >= desde);
+  return bases.flatMap((nombre) => {
+    const url = new URL(base.href);
+    url.pathname = `/${nombre}`;
+    // Una base a medio migrar (el guion murió al prepararla) no tiene mesas.
+    if (psqlEn(url, "select to_regclass('public.mesa') is not null") !== 't') return [];
+    return psqlEn(url, 'select codigo_publico from mesa').split('\n').filter(Boolean);
+  });
+}
+
+const vivos = new Set();
+
+function correr(nombre, registro) {
+  const inicio = Date.now();
+  const salida = openSync(registro, 'w', 0o600);
+  const hijo = spawn(process.execPath, [join(CARPETA, `${nombre}.mjs`)], { detached: true, stdio: ['ignore', salida, salida] });
+  closeSync(salida);
+  vivos.add(hijo);
+  return new Promise((listo) => {
+    // `comun.mjs` apaga su servidor con SIGTERM; si ni así, SIGKILL (y el servidor se apaga solo).
+    const plazo = setTimeout(() => {
+      process.kill(-hijo.pid, 'SIGTERM');
+      setTimeout(() => vivos.has(hijo) && process.kill(-hijo.pid, 'SIGKILL'), 20_000).unref();
+    }, PLAZO_MS);
+    hijo.on('close', (codigo, senal) => {
+      clearTimeout(plazo);
+      vivos.delete(hijo);
+      listo({ nombre, registro, codigo: codigo ?? senal, segundos: Math.round((Date.now() - inicio) / 1000) });
+    });
+  });
+}
+
+async function main() {
+  urlDeLaBase(); // antes de lanzar nada
+  const desde = Date.now();
+  const carpeta = mkdtempSync(join(tmpdir(), 'carta-guiones-'));
+  for (const senal of ['SIGINT', 'SIGTERM']) {
+    process.on(senal, () => {
+      for (const hijo of vivos) process.kill(-hijo.pid, 'SIGTERM');
+      process.exit(130);
+    });
+  }
+  const resultados = await Promise.all(GUIONES.map((nombre) => correr(nombre, join(carpeta, `${nombre}.log`))));
+  for (const r of resultados) console.log(`${r.nombre}: salida ${r.codigo}, ${r.segundos} s`);
+
+  const codigos = codigosDeEstaCorrida(desde);
+  let limpios = codigos.length > 0;
+  if (!limpios) console.log('FALLO — no se pudieron leer los códigos de mesa de esta corrida: los registros no se enseñan.');
+  for (const r of resultados) {
+    const hallado = loQueNoDebeSalir(readFileSync(r.registro, 'utf8'), codigos);
+    if (hallado.length === 0) continue;
+    limpios = false;
+    console.log(`FALLO — el registro de ${r.nombre} lleva ${hallado.join(', ')}: ningún registro se enseña ni se sube.`);
+  }
+
+  const rojos = resultados.filter((r) => r.codigo !== 0);
+  if (limpios && rojos.length > 0) {
+    const destino = process.env.CARTA_GUIONES_REGISTROS;
+    if (destino) mkdirSync(destino, { recursive: true });
+    for (const r of rojos) {
+      console.log(`\n──────── ${r.nombre} ────────\n${readFileSync(r.registro, 'utf8')}`);
+      if (destino) copyFileSync(r.registro, join(destino, `${r.nombre}.log`));
+    }
+  }
+  if (limpios && rojos.length === 0) console.log(`Los ${GUIONES.length} guiones en verde (${codigos.length} códigos de mesa buscados en sus registros).`);
+  process.exitCode = limpios && rojos.length === 0 ? 0 : 1;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  await main().catch((error) => {
+    console.log('FALLO —', error instanceof Error ? error.message : 'no se pudieron correr los guiones.');
+    process.exitCode = 1;
+  });
+}

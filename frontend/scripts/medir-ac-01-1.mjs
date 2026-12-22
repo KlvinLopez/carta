@@ -17,7 +17,10 @@
  * comensal ya unido (en local se une solo; contra staging, antes `entrar`).
  * Perfiles: libre · lento (150 ms RTT, 1.6 Mbps, 750 kbps, CPU ×4) · rapido (60 ms, 9 Mbps, 1.5 Mbps, CPU ×4).
  * Sale con 1 si alguna corrida no llegó a ver el menú. El tope de AC-01.1 (p75 ≤ 3000 ms) se exige contra un enlace
- * real; en local el p75 sólo se informa (no hay borde que comprima ni red de verdad), salvo con CARTA_UMBRAL_MS.
+ * real; en local el p75 sólo se informa (no hay borde que comprima ni red de verdad), salvo con CARTA_UMBRAL_MS (un
+ * valor que no sea un número sale con 1).
+ * El JSON de cada medición queda en CARTA_MEDICION_SALIDA; sin ella, en una carpeta `carta-medicion-*` del temporal
+ * del sistema. La ruta se imprime al terminar.
  */
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -37,6 +40,11 @@ const PROPIO = !process.env.CARTA_MESA_URL;
 const CON_PASE = process.env.CARTA_CON_PASE === '1';
 /** El tope que hace fallar la corrida; `null` = sólo informar. */
 const UMBRAL_MS = process.env.CARTA_UMBRAL_MS ? Number(process.env.CARTA_UMBRAL_MS) : PROPIO ? null : 3000;
+// Un tope ilegible daría «tope NaN» y ninguna comparación fallaría: se rechaza antes de medir.
+if (UMBRAL_MS !== null && !Number.isFinite(UMBRAL_MS)) {
+  console.log('FALLO — CARTA_UMBRAL_MS no es un número de milisegundos.');
+  process.exit(1);
+}
 let servidor;
 let mesa;
 let URL_MESA = process.env.CARTA_MESA_URL ?? '';
@@ -275,8 +283,10 @@ async function main() {
       }
       const buenas = corridas.filter((c) => !c.error);
       const res = { orden, perfil, conPase: CON_PASE, pedidas: n, validas: buenas.length, resumen: resumen(buenas), corridas };
-      writeFileSync(join(salida, `${orden}-${perfil}.json`), limpio(res));
+      const archivo = join(salida, `${orden}-${perfil}.json`);
+      writeFileSync(archivo, limpio(res));
       console.log(limpio({ ...res, corridas: undefined }));
+      console.log(`Medición guardada en ${archivo}`);
       if (buenas.length < n) {
         console.log(tachar(`FALLO — ${n - buenas.length} de ${n} corridas no vieron el menú: ${corridas.find((c) => c.error).error}`));
         process.exitCode = 1;
@@ -370,8 +380,10 @@ async function main() {
       );
       const fuentes = await c.pagina.evaluate(() => [...document.fonts].filter((f) => f.status !== 'unloaded').map((f) => `${f.family} ${f.weight} ${f.status}`));
       const res = { orden, perfil, medicion: r, menu: cuerpos.menu, recursos: recursos.map((x) => ({ ...x, ...(cabeceras.get(x.url) ?? {}) })), fotos: { total: fotos.length, muestra: fotos.slice(0, 6) }, fuentes };
-      writeFileSync(join(salida, `${orden}-${perfil}.json`), limpio(res));
+      const archivo = join(salida, `${orden}-${perfil}.json`);
+      writeFileSync(archivo, limpio(res));
       console.log(limpio({ medicion: r, menu: cuerpos.menu, nrecursos: recursos.length }));
+      console.log(`Medición guardada en ${archivo}`);
       await c.ctx.close();
     } else {
       console.log('Uso: ver el encabezado del archivo.');

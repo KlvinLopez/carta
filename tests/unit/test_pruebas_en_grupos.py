@@ -794,6 +794,10 @@ def test_la_cobertura_de_la_suite_cuenta_tambien_tras_saltar_de_greenlet() -> No
 # ---------------------------------------------------------------------------
 
 
+# Trabajos que ya existen en la CI y que la regla de `master` todavía no exige: los añade Calvin en el panel (T-4.34).
+SIN_EXIGIR_TODAVIA = {"Guiones de Chromium (verificar-*)"}
+
+
 def test_la_ci_corre_el_guion_con_cobertura_y_no_cambia_ningun_nombre_de_trabajo() -> None:
     ci = yaml.safe_load((RAIZ / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))
     pasos = ci["jobs"]["calidad"]["steps"]
@@ -814,4 +818,7 @@ def test_la_ci_corre_el_guion_con_cobertura_y_no_cambia_ningun_nombre_de_trabajo
         if r["type"] == "required_status_checks"
         for c in r["parameters"]["required_status_checks"]
     }
-    assert {trabajo["name"] for trabajo in ci["jobs"].values()} == exigidos
+    nombres = {trabajo["name"] for trabajo in ci["jobs"].values()}
+    assert nombres == exigidos | SIN_EXIGIR_TODAVIA
+    # La excepción se borra el día que la regla lo exija.
+    assert not (exigidos & SIN_EXIGIR_TODAVIA)

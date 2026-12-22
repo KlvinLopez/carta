@@ -4,12 +4,19 @@ En una máquina de pruebas no hay Firebase, y sin dueño no se puede autorizar e
 que este módulo sustituye `obtener_verificador` por uno que acepta un único token, que `comun.mjs` genera en cada
 corrida, como el dueño de la semilla. Todo lo demás es la app tal cual.
 
-Se niega a cargar fuera de desarrollo, contra una base que no esté en esta máquina o sin un token largo. No viaja en
-la imagen (el `Dockerfile` sólo copia `frontend/dist` de `frontend/`).
+Se niega a cargar fuera de desarrollo, contra una base que no esté en esta máquina (ni con parámetros en la URL ni
+con las variables de libpq que cambian el destino) o sin un token largo. No viaja en la imagen (el `Dockerfile` sólo
+copia `frontend/dist` de `frontend/`).
+
+Si el guion que lo lanzó muere sin apagarlo (`kill -9`), apaga él mismo todo su grupo de procesos (Linux).
 """
 
 import os
 import secrets
+import signal
+import threading
+import time
+from pathlib import Path
 from urllib.parse import urlsplit
 
 from app.core.config import settings
@@ -25,11 +32,46 @@ from scripts.seed import FIREBASE_UID_OPERADOR
 __all__ = ["app"]
 
 _TOKEN = os.environ.get("CARTA_GUION_TOKEN", "")
-_BASE_LOCAL = urlsplit(settings.DATABASE_URL).hostname in {"localhost", "127.0.0.1"}
+_URL = urlsplit(settings.DATABASE_URL)
+_BASE_LOCAL = (
+    _URL.hostname in {"localhost", "127.0.0.1"}
+    and not _URL.query
+    and not {"PGHOSTADDR", "PGHOST", "PGSERVICE", "PGSERVICEFILE"} & set(os.environ)
+)
 if settings.ENTORNO != "desarrollo" or not _BASE_LOCAL or len(_TOKEN) < 32:
     raise SystemExit(
         "servidor_de_guiones: sólo en desarrollo, con una base de esta máquina y el token."
     )
+
+
+def _vida(pid: int) -> str | None:
+    """Cuándo arrancó el proceso `pid`, o `None` si ya no está (o sólo queda como zombi)."""
+    try:
+        campos = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()
+    except OSError:
+        return None
+    return None if campos[0] in {"Z", "X"} else campos[19]
+
+
+def _morir_con_el_guion(guion: int) -> None:
+    """Vigila al guion desde cada worker y, si desaparece, mata el grupo (uv, uvicorn, workers).
+
+    Sólo cuando el servidor tiene grupo propio, como lo lanza `comun.mjs`: a mano desde una
+    terminal no, para no llevarse la sesión."""
+    inicio = _vida(guion)
+    if inicio is not None and os.getpgid(guion) == os.getpgrp():
+        return
+
+    def vigilar() -> None:
+        while inicio is not None and _vida(guion) == inicio:
+            time.sleep(1)
+        os.killpg(os.getpgrp(), signal.SIGKILL)
+
+    threading.Thread(target=vigilar, daemon=True).start()
+
+
+if os.environ.get("CARTA_GUION_PADRE"):
+    _morir_con_el_guion(int(os.environ["CARTA_GUION_PADRE"]))
 
 
 class _VerificadorDeGuion(VerificadorFirebase):

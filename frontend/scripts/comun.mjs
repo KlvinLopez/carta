@@ -8,8 +8,9 @@
  *
  * El día que cambie cómo se entra a una mesa, se arregla este archivo y no cada guion.
  *
- * Necesita `uv`, `psql`, `frontend/dist` construido y `DATABASE_URL_SYNC` con un PostgreSQL de **esta máquina**
- * (de ahí saca la base nueva de cada corrida: se crea `carta_guion_…` y **nunca** se borra ninguna).
+ * **Requisitos del servidor propio** (se comprueban antes de crear nada; sólo Linux o WSL): `playwright` localizable
+ * desde Node, `psql`, `frontend/dist` construido y `DATABASE_URL_SYNC` con un PostgreSQL de **esta máquina** (de ahí
+ * sale la base nueva de cada corrida: se crea `carta_guion_…` y **nunca** se borra ninguna). Además, `uv`.
  */
 import { execFileSync, spawn } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -93,7 +94,17 @@ export async function esperarA(condicion, { plazo = 15_000, paso = 100 } = {}) {
 
 const esLocal = (nombre) => nombre === 'localhost' || nombre === '127.0.0.1';
 
-function urlDeLaBase() {
+/** Con éstas libpq conecta a otro sitio del que dice la URL: no las hereda ningún hijo. */
+const DE_LIBPQ = ['PGHOSTADDR', 'PGHOST', 'PGSERVICE', 'PGSERVICEFILE'];
+
+function entornoHeredado() {
+  const env = { ...process.env };
+  for (const clave of DE_LIBPQ) delete env[clave];
+  return env;
+}
+
+/** La URL de `DATABASE_URL_SYNC`, sólo si es de esta máquina. */
+export function urlDeLaBase() {
   const texto = process.env.DATABASE_URL_SYNC;
   if (!texto) throw new Error('Falta DATABASE_URL_SYNC (un PostgreSQL de esta máquina; en la nube lo deja el hook de sesión).');
   let url;
@@ -102,18 +113,73 @@ function urlDeLaBase() {
   } catch {
     throw new Error('DATABASE_URL_SYNC no es una URL.');
   }
-  // Los guiones siembran, abren mesas y escriben en la base: nunca contra staging ni producción (T-4.1).
+  // Los guiones siembran, abren mesas y escriben en la base: nunca contra staging ni producción (T-4.1). Una consulta
+  // (`?host=…`, `?hostaddr=…`) manda sobre el nombre de la URL, así que no se admite ninguna.
   if (!esLocal(url.hostname)) throw new Error('DATABASE_URL_SYNC no apunta a esta máquina: los guiones sólo corren en local.');
+  if (url.search || url.hash) throw new Error('DATABASE_URL_SYNC no admite parámetros tras «?»: podrían apuntar a otra máquina.');
   return url;
 }
 
-function psqlEn(url, sql) {
+/** Los datos de conexión van por separado y la contraseña por `PGPASSWORD`: nada de eso sale en la lista de procesos. */
+export function psqlEn(url, sql) {
+  const env = entornoHeredado();
+  if (url.password) env.PGPASSWORD = decodeURIComponent(url.password);
+  const usuario = url.username ? ['-U', decodeURIComponent(url.username)] : [];
+  const args = ['-h', url.hostname, '-p', url.port || '5432', ...usuario, '-d', decodeURIComponent(url.pathname.slice(1)), '-Atq', '-v', 'ON_ERROR_STOP=1', '-c', sql];
   try {
-    return execFileSync('psql', [url, '-Atq', '-v', 'ON_ERROR_STOP=1', '-c', sql], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    return execFileSync('psql', args, { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
   } catch {
-    // El error de execFileSync lleva la línea de comando con la URL y su contraseña: nunca se imprime (T-4.1).
+    // Nada del error de `execFileSync` se imprime (T-4.1).
     throw new Error('psql falló (revisa DATABASE_URL_SYNC y que PostgreSQL esté arriba).');
   }
+}
+
+/** Lo que no debe llegar de fuera ni por el entorno ni por un `.env` de la raíz: fotos, correos, Sentry, la API de Claude… */
+const EN_BLANCO = [
+  'R2_ENDPOINT', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY', 'R2_BUCKET_PUBLICO', 'R2_BUCKET_PRIVADO', 'R2_URL_PUBLICA',
+  'RESEND_API_KEY', 'ALERTAS_CORREO_DE', 'ALERTAS_CORREO_PARA', 'SENTRY_DSN', 'SENTRY_DSN_PWA', 'VITE_SENTRY_DSN',
+  'CLOUDFLARE_ZONE_ID', 'CLOUDFLARE_API_TOKEN', 'ANTHROPIC_API_KEY', 'METRICAS_TOKEN', 'SECRETO_DEL_BORDE', 'SECRETO_DEL_BORDE_NUEVO',
+];
+
+/**
+ * El entorno de la app de los guiones. Lo de fuera va **vacío, no borrado**: `Settings` lee `.env` de la raíz para toda
+ * variable que no esté en el entorno, y una variable vacía manda sobre el archivo.
+ */
+export function entornoDelServidor(base, carpeta, token) {
+  const env = {
+    ...entornoHeredado(),
+    ENTORNO: 'desarrollo',
+    DOMINIO: 'localhost',
+    DATABASE_URL_SYNC: base.href,
+    DATABASE_URL: base.href.replace(/^postgres(?:ql)?(?:\+\w+)?:/, 'postgresql+asyncpg:'),
+    SECRET_KEY: randomBytes(32).toString('base64url'),
+    ALMACEN_LOCAL_RUTA: join(carpeta, 'datos'),
+    FRONTEND_DIST: join(carpeta, 'dist'),
+    CARTA_GUION_TOKEN: token,
+    CARTA_GUION_PADRE: String(process.pid),
+    PYTHONPATH: [RAIZ, CARPETA].join(delimiter),
+  };
+  for (const clave of [...EN_BLANCO, ...Object.keys(env).filter((k) => k.startsWith('CLOUDFLARE_'))]) env[clave] = '';
+  return env;
+}
+
+/** Antes de crear nada: qué falta, con su nombre. */
+function comprobarRequisitos(dist) {
+  if (process.platform === 'win32') throw new Error('Los guiones con servidor propio sólo corren en Linux o WSL.');
+  const faltan = [];
+  try {
+    require.resolve('playwright');
+  } catch {
+    faltan.push('playwright (Node no lo localiza: instálalo global o apunta NODE_PATH a él)');
+  }
+  try {
+    execFileSync('psql', ['--version'], { stdio: 'ignore' });
+  } catch {
+    faltan.push('psql (el cliente de PostgreSQL)');
+  }
+  if (!process.env.DATABASE_URL_SYNC) faltan.push('DATABASE_URL_SYNC (un PostgreSQL de esta máquina; en la nube lo deja el hook de sesión)');
+  if (!existsSync(join(dist, 'index.html'))) faltan.push('el build, frontend/dist (`npm --prefix frontend run build`)');
+  if (faltan.length > 0) throw new Error(`Falta para correr este guion: ${faltan.join('; ')}.`);
 }
 
 // ── El servidor ──────────────────────────────────────────────────────────────────────────────────────────────────
@@ -145,31 +211,15 @@ function paso(nombre, args, env) {
  */
 export async function prepararServidor() {
   const dist = join(RAIZ, 'frontend', 'dist');
-  if (!existsSync(join(dist, 'index.html'))) throw new Error('Falta frontend/dist: corre `npm --prefix frontend run build`.');
+  comprobarRequisitos(dist);
   const origenBase = urlDeLaBase();
   const nombre = `carta_guion_${Date.now()}_${process.pid}`;
-  psqlEn(origenBase.href, `create database ${nombre} template template0`);
+  psqlEn(origenBase, `create database ${nombre} template template0`);
   const base = new URL(origenBase);
   base.pathname = `/${nombre}`;
 
   const carpeta = mkdtempSync(join(tmpdir(), 'carta-guion-'));
-  cpSync(dist, join(carpeta, 'dist'), { recursive: true });
-  const token = secreto(randomBytes(32).toString('hex'), 'token');
-  const env = {
-    ...process.env,
-    ENTORNO: 'desarrollo',
-    DOMINIO: 'localhost',
-    DATABASE_URL_SYNC: base.href,
-    DATABASE_URL: base.href.replace(/^postgres(?:ql)?:/, 'postgresql+asyncpg:'),
-    SECRET_KEY: randomBytes(32).toString('base64url'),
-    ALMACEN_LOCAL_RUTA: join(carpeta, 'datos'),
-    FRONTEND_DIST: join(carpeta, 'dist'),
-    CARTA_GUION_TOKEN: token,
-    PYTHONPATH: [RAIZ, CARPETA].join(delimiter),
-  };
-  // Nada de fuera: ni fotos a un bucket, ni errores a Sentry, ni correos.
-  for (const clave of Object.keys(env)) if (/^(R2_|RESEND_|ALERTAS_|SENTRY_|CLOUDFLARE_|VITE_)/.test(clave)) delete env[clave];
-
+  const borrar = () => rmSync(carpeta, { recursive: true, force: true });
   let proceso = null;
   const matar = (senal) => {
     if (proceso?.pid === undefined) return;
@@ -179,17 +229,37 @@ export async function prepararServidor() {
       // ya no hay grupo
     }
   };
-  const alSalir = () => matar('SIGKILL');
+  // Desde que existe la carpeta: una interrupción la borra también. Si el guion muere sin poder atenderla (`kill -9`),
+  // `servidor_de_guiones.py` apaga su grupo (`CARTA_GUION_PADRE`).
+  const alSalir = () => {
+    matar('SIGKILL');
+    borrar();
+  };
   const interrumpido = () => process.exit(130);
+  process.on('exit', alSalir);
+  process.on('SIGINT', interrumpido);
+  process.on('SIGTERM', interrumpido);
+  const muerto = () => proceso.exitCode !== null || proceso.signalCode !== null;
 
   async function detener() {
     matar('SIGTERM');
-    await esperarA(() => proceso === null || proceso.exitCode !== null || proceso.signalCode !== null, { plazo: 8000 });
+    await esperarA(() => proceso === null || muerto(), { plazo: 8000 });
     matar('SIGKILL');
     process.off('exit', alSalir);
     process.off('SIGINT', interrumpido);
     process.off('SIGTERM', interrumpido);
-    rmSync(carpeta, { recursive: true, force: true });
+    borrar();
+  }
+
+  let token;
+  let env;
+  try {
+    cpSync(dist, join(carpeta, 'dist'), { recursive: true });
+    token = secreto(randomBytes(32).toString('hex'), 'token');
+    env = entornoDelServidor(base, carpeta, token);
+  } catch (error) {
+    await detener();
+    throw error;
   }
 
   try {
@@ -201,28 +271,27 @@ export async function prepararServidor() {
     const salida = openSync(registro, 'a');
     proceso = spawn(
       'uv',
-      ['run', 'uvicorn', 'servidor_de_guiones:app', '--app-dir', CARPETA, '--port', String(puerto), '--workers', '2', '--timeout-graceful-shutdown', '3'],
+      ['run', 'uvicorn', 'servidor_de_guiones:app', '--app-dir', CARPETA, '--host', '127.0.0.1', '--port', String(puerto), '--workers', '2', '--timeout-graceful-shutdown', '3'],
       { cwd: RAIZ, env, detached: true, stdio: ['ignore', salida, salida] },
     );
     closeSync(salida);
-    process.on('exit', alSalir);
-    process.on('SIGINT', interrumpido);
-    process.on('SIGTERM', interrumpido);
 
     const origen = `http://localhost:${puerto}`;
+    // Sólo se pregunta cuando **este** uvicorn dice que abrió el puerto: si no pudo, ahí puede contestar otro programa.
     const listo = await esperarA(
       async () => {
-        if (proceso.exitCode !== null) return true;
+        if (muerto()) return true;
+        if (!readFileSync(registro, 'utf8').includes('Uvicorn running on')) return false;
         return (await fetch(`${origen}/ready`)).status === 200;
       },
       { plazo: 90_000, paso: 250 },
     );
-    if (!listo || proceso.exitCode !== null) {
+    if (!listo || muerto()) {
       const cola = readFileSync(registro, 'utf8').trim().split('\n').slice(-20).join('\n');
       throw new Error(`El servidor no arrancó:\n${limpio(cola)}`);
     }
 
-    const sql = (consulta) => psqlEn(base.href, consulta);
+    const sql = (consulta) => psqlEn(base, consulta);
     /** La API del dueño (`/admin`): la única puerta que este servidor abre con un token propio. */
     const admin = async (metodo, ruta, cuerpo) => {
       const r = await fetch(`${origen}/api/v1/admin${ruta}`, {
