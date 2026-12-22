@@ -1,10 +1,11 @@
-"""Analítica del teléfono (T-2.3, US-24): `POST /p/eventos`.
+"""Analítica del teléfono (T-2.3, US-24; en dos tablas desde T-4.28, ADR-022): `POST /p/eventos`.
 
 Exige la cookie de invitado (restaurante, sesión y miembro salen del token, regla dura 5) y
-responde **202 sin cuerpo** a todo lote válido: si la base falla o el miembro ya mandó más de
-`LIMITE_EVENTOS_POR_TOKEN` eventos en el último minuto, el lote se descarta en silencio
-(04_API_Spec §2.6: un fallo de analítica nunca se ve en la app). El límite general de 120
-peticiones por minuto (`limites.limite_comensal`) sí responde 429.
+responde **202 sin cuerpo** a todo lote válido: si la base falla, si el lote ya llegó (mismo
+`lote_id` en 24 h) o si el miembro ya mandó más de `LIMITE_EVENTOS_POR_TOKEN` eventos en el
+último minuto, el lote se descarta en silencio (04_API_Spec §2.6: un fallo de analítica nunca
+se ve en la app). El límite general de 120 peticiones por minuto (`limites.limite_comensal`) sí
+responde 429. De la petición sólo se lee el *user agent* (para su familia): nada de la IP.
 """
 
 from __future__ import annotations
@@ -21,15 +22,6 @@ from app.schemas.eventos import EventosLote
 from app.services import analitica
 
 router = APIRouter(route_class=RutaComensal)
-
-
-def origen_de(request: Request) -> analitica.Origen:
-    """IP (ya como cubo) y *user agent* de la petición para `ip_hash` y la familia."""
-    ip = limites.ip_de_peticion(request)
-    return analitica.Origen(
-        ip=None if ip in (limites.DESCONOCIDA, limites.DIRECTO) else ip,
-        user_agent=request.headers.get("user-agent"),
-    )
 
 
 # `response_class=Response`: el 202 no lleva cuerpo ni `Content-Type`; sin esto el contrato lo
@@ -62,6 +54,7 @@ async def eventos(
         eventos=[
             analitica.EventoCliente(e.tipo, e.platillo_id, e.ocurrido_en) for e in cuerpo.eventos
         ],
-        origen=origen_de(request),
+        user_agent=request.headers.get("user-agent"),
+        lote_id=cuerpo.lote_id,
     )
     return sin_cuerpo

@@ -18,7 +18,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.contrato import MAX_IDEMPOTENCY_KEY, RespuestaEventos, respuestas_de_linea
 from app.api.linea import RespuestaLinea
 from app.api.publico import limites
-from app.api.publico.eventos import origen_de
 from app.api.publico.tope import RutaComensal, RutaEntrar
 from app.core import idempotencia
 from app.core.errores import ErrorCarta
@@ -46,7 +45,7 @@ from app.schemas.sesion import (
     SesionEstado,
     SesionResumen,
 )
-from app.services import analitica, avisos, dudas, entrada, llaves, orden
+from app.services import avisos, dudas, entrada, llaves, orden
 from app.services import sesion as servicio
 
 SIN_CACHE = "private, no-store"
@@ -156,7 +155,6 @@ async def entrar(
     )
     poner_cookie_invitado(response, emitir_token_invitado(resultado.invitado))
     response.headers["Cache-Control"] = SIN_CACHE
-    mesa_id = resultado.mesa.id
     respuesta = EntrarRespuesta(
         sesion=SesionResumen(
             id=resultado.sesion.id,
@@ -170,20 +168,8 @@ async def entrar(
     respuesta.no_subieron.extend(resultado.no_subieron)
     if resultado.repetida:
         response.headers[idempotencia.CABECERA_REPETICION] = "true"
-    # Evento `scan` (US-24): siempre el del miembro nuevo y, al reanudar, uno por miembro y
-    # minuto (recargar la bienvenida no escribe una fila cada vez). Va al final, después del `commit()` de `entrar` y de leer todo lo que
-    # la respuesta necesita: si la analítica falla, su `rollback()` expira las filas cargadas
-    # y leerlas después sería E/S implícita (500 `MissingGreenlet`, regla 21 de `/pruebas`).
-    nuevo_scan = limites.scan_por_miembro.intentar(str(respuesta.miembro.id)) is None
-    if nuevo_scan or not resultado.reanudada:
-        await analitica.registrar_scan(
-            sesion,
-            restaurante_id=respuesta.sesion.restaurante.id,
-            mesa_id=mesa_id,
-            sesion_id=respuesta.sesion.id,
-            miembro_id=respuesta.miembro.id,
-            origen=origen_de(request),
-        )
+    # Sin evento `scan` desde T-4.28 (ADR-022 punto 3): la entrada a la mesa ya está en
+    # `miembro_sesion` (`unido_en`, `via_entrada`).
     return respuesta
 
 

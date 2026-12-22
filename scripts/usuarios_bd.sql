@@ -57,6 +57,9 @@ ALTER DEFAULT PRIVILEGES FOR ROLE carta_migrador IN SCHEMA public
 -- - carta_app no toca el historial de migraciones;
 -- - carta_lector no lee hashes de PIN, identificadores de Firebase, hashes de IP ni los hashes
 --   de los secretos de los aparatos, de sus códigos y de las llaves de la mesa (T-4.22, S3).
+-- La analítica de T-4.28 (visita_analitica, conteo_platillo_dia y lote_analitica, 03 §2.7) se lee
+-- entera con el SELECT general: no lleva IP, hash ni texto. `evento_analitica.ip_hash` sigue fuera
+-- aunque la migración 0014 lo vació, hasta que una migración de contracción retire la tabla.
 DO $$
 BEGIN
     IF to_regclass('public.alembic_version') IS NOT NULL THEN

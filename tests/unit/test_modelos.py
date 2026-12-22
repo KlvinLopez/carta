@@ -66,6 +66,10 @@ TABLAS_V1 = {
     "entrada_por_red",
     # 0013 (T-4.23): «No lo conozco» (Spec 004, 03 §2.6)
     "duda_mesa",
+    # 0014 (T-4.28): la analítica en dos tablas (ADR-022, 03 §2.7)
+    "visita_analitica",
+    "conteo_platillo_dia",
+    "lote_analitica",
 }
 TABLAS_RETIRADAS = {"escaneo", "vista_platillo", "ad_restaurante", "modelo_3d", "trabajo_modelo_3d"}
 
@@ -112,6 +116,12 @@ INDICES_GIN = {"idx_platillo_alergenos", "idx_platillo_etiquetas"}
 
 # Definición exacta (`pg_get_triggerdef`) de cada trigger.
 TRIGGERS = {
+    # T-4.28 (0014): ninguna huella de IP en `evento_analitica`, tampoco del código anterior.
+    "tr_evento_analitica_sin_ip": (
+        "CREATE TRIGGER tr_evento_analitica_sin_ip BEFORE INSERT OR UPDATE OF ip_hash "
+        "ON public.evento_analitica FOR EACH ROW WHEN ((new.ip_hash IS NOT NULL)) "
+        "EXECUTE FUNCTION fn_evento_analitica_sin_ip()"
+    ),
     # T-4.22 (0012): una llave no cambia de restaurante (INV-10).
     "tr_llave_mesa_restaurante_inmutable": (
         "CREATE TRIGGER tr_llave_mesa_restaurante_inmutable BEFORE UPDATE OF "
@@ -329,6 +339,7 @@ FUNCIONES_DE_TRIGGER = {
     "fn_columna_inmutable",
     "fn_sesion_ultima_accion",  # 0006
     "fn_llave_mesa_inmutable",  # 0012 (S4 de la ronda 1 de T-4.22)
+    "fn_evento_analitica_sin_ip",  # 0014 (T-4.28)
 }
 
 # INV-10 (0002): cada FK compuesta `(columna, clave) → padre(id, clave)` y su `ON DELETE`.
@@ -380,6 +391,8 @@ _FK_INQUILINO_0004 = [
     # 0013 (T-4.23)
     ("duda_mesa", "sobre_miembro_id", "miembro_sesion", S, "CASCADE"),
     ("duda_mesa", "por_miembro_id", "miembro_sesion", S, "CASCADE"),
+    # 0014 (T-4.28)
+    ("conteo_platillo_dia", "platillo_id", "platillo", R, "CASCADE"),
 ]
 # nombre → (padre, columna, clave, ON DELETE simple)
 FK_INQUILINO_0002 = {
@@ -422,6 +435,7 @@ TRIGGERS_0008 = {"tr_aviso_operador_restaurante"}
 TRIGGERS_0011 = {"tr_comanda_autores"}
 TRIGGERS_0012 = {"tr_llave_mesa_restaurante_inmutable", "tr_llave_mesa_inmutable"}
 TRIGGERS_0013 = {"tr_duda_mesa_sesion_inmutable", "tr_aviso_duda_mesa", "tr_aviso_llave_mesa"}
+TRIGGERS_0014 = {"tr_evento_analitica_sin_ip"}
 TRIGGERS_0004 = {
     nombre
     for nombre in TRIGGERS
@@ -626,6 +640,7 @@ async def test_0002_baja_a_0001_y_vuelve_a_subir(url_bd: str) -> None:
                     - TRIGGERS_0011
                     - TRIGGERS_0012
                     - TRIGGERS_0013
+                    - TRIGGERS_0014
                     == triggers
                 )
                 funciones = await _funciones(conexion)
@@ -1281,6 +1296,24 @@ CASOS_CHECK = {
         "INSERT INTO duda_mesa (sesion_id, sobre_miembro_id, por_miembro_id) "
         "VALUES (:sesion, :miembro, :miembro)"
     ),
+    # 0014 (T-4.28)
+    "visita.veces negativas": (
+        "INSERT INTO visita_analitica (miembro_id, dia, veces_menu, veces_platillo, "
+        "veces_busqueda, veces_filtro) VALUES (:miembro, current_date, 2, -1, 0, 0)"
+    ),
+    "visita sin nada": (
+        "INSERT INTO visita_analitica (miembro_id, dia, veces_menu, veces_platillo, "
+        "veces_busqueda, veces_filtro) VALUES (:miembro, current_date, 0, 0, 0, 0)"
+    ),
+    "visita.familia fuera de la lista": (
+        "INSERT INTO visita_analitica (miembro_id, dia, veces_menu, veces_platillo, "
+        "veces_busqueda, veces_filtro, familia_navegador) "
+        "VALUES (:miembro, current_date, 1, 0, 0, 0, 'Mozilla/5.0')"
+    ),
+    "conteo.vistas 0": (
+        "INSERT INTO conteo_platillo_dia (platillo_id, dia, restaurante_id, vistas) "
+        "VALUES (:platillo, current_date, :restaurante, 0)"
+    ),
     "movimiento.tipo fuera de la lista": (
         "INSERT INTO movimiento_cargo (sesion_id, tipo, de_miembro_id) "
         "VALUES (:sesion, 'regalo', :miembro)"
@@ -1566,6 +1599,7 @@ async def test_0006_baja_a_0005_y_vuelve_a_subir(url_bd: str) -> None:
                     - TRIGGERS_0011
                     - TRIGGERS_0012
                     - TRIGGERS_0013
+                    - TRIGGERS_0014
                 )
                 assert "fn_sesion_ultima_accion" not in await _funciones(conexion)
                 columna = await conexion.scalar(
@@ -1593,7 +1627,12 @@ async def test_0008_baja_a_0007_y_vuelve_a_subir(url_bd: str) -> None:
             alembic("downgrade", "0007_aparatos_del_personal", url=url)
             async with motor.connect() as conexion:
                 assert await _triggers(conexion) == (
-                    set(TRIGGERS) - TRIGGERS_0008 - TRIGGERS_0011 - TRIGGERS_0012 - TRIGGERS_0013
+                    set(TRIGGERS)
+                    - TRIGGERS_0008
+                    - TRIGGERS_0011
+                    - TRIGGERS_0012
+                    - TRIGGERS_0013
+                    - TRIGGERS_0014
                 )
                 definicion = await conexion.scalar(
                     text("SELECT pg_get_functiondef('fn_avisar_cambio()'::regprocedure)")
@@ -1747,7 +1786,7 @@ async def test_0011_baja_a_0010_y_vuelve_a_subir(url_bd: str) -> None:
                 assert await conexion.scalar(text(restricciones_sql)) == 0
                 assert await conexion.scalar(text(indices_sql)) == 0
                 assert await _triggers(conexion) == (
-                    set(TRIGGERS) - TRIGGERS_0011 - TRIGGERS_0012 - TRIGGERS_0013
+                    set(TRIGGERS) - TRIGGERS_0011 - TRIGGERS_0012 - TRIGGERS_0013 - TRIGGERS_0014
                 )
                 compuestas = await _fk_compuestas(conexion)
                 assert "fk_comanda_servida_por_personal_id" not in compuestas
@@ -1789,7 +1828,9 @@ async def test_0012_baja_a_0011_y_vuelve_a_subir(url_bd: str) -> None:
                 assert not {"llave_mesa", "entrada_por_red"} & await _tablas(conexion)
                 assert await conexion.scalar(text(columnas_sql)) == 0
                 assert await conexion.scalar(text(restricciones_sql)) == 0
-                assert await _triggers(conexion) == set(TRIGGERS) - TRIGGERS_0012 - TRIGGERS_0013
+                assert await _triggers(conexion) == (
+                    set(TRIGGERS) - TRIGGERS_0012 - TRIGGERS_0013 - TRIGGERS_0014
+                )
             alembic("upgrade", "head", url=url)
             async with motor.connect() as conexion:
                 assert {"llave_mesa", "entrada_por_red"} <= await _tablas(conexion)
@@ -1812,7 +1853,7 @@ async def test_0013_baja_a_0012_y_vuelve_a_subir(url_bd: str) -> None:
             alembic("downgrade", "0012_la_llave_de_la_mesa", url=url)
             async with motor.connect() as conexion:
                 assert "duda_mesa" not in await _tablas(conexion)
-                assert await _triggers(conexion) == set(TRIGGERS) - TRIGGERS_0013
+                assert await _triggers(conexion) == set(TRIGGERS) - TRIGGERS_0013 - TRIGGERS_0014
                 definicion = await conexion.scalar(
                     text("SELECT pg_get_functiondef('fn_avisar_cambio()'::regprocedure)")
                 )
@@ -1829,5 +1870,57 @@ async def test_0013_baja_a_0012_y_vuelve_a_subir(url_bd: str) -> None:
                 )
                 assert "'movimiento_cargo', 'duda_mesa' THEN" in definicion
                 assert "'operador_restaurante', 'llave_mesa' THEN" in definicion
+        finally:
+            await motor.dispose()
+
+
+async def test_0014_baja_a_0013_y_vuelve_a_subir(url_bd: str) -> None:
+    """`downgrade` real de `0014_analitica_en_dos_tablas` (T-4.28): quita las tres tablas, el
+    disparador sin huella de IP y su función, y vuelve a subir con todo igual. Al subir vacía la
+    huella de lo que ya estaba (ADR-022 punto 4)."""
+    tablas = {"visita_analitica", "conteo_platillo_dia", "lote_analitica"}
+    async with base_desechable(url_bd, "analitica") as url:
+        motor = create_async_engine(url, poolclass=NullPool)
+        try:
+            alembic("upgrade", "head", url=url)
+            alembic("downgrade", "0013_dudas_de_la_mesa", url=url)
+            async with motor.begin() as conexion:
+                assert not tablas & await _tablas(conexion)
+                assert await _triggers(conexion) == set(TRIGGERS) - TRIGGERS_0014
+                assert "fn_evento_analitica_sin_ip" not in await _funciones(conexion)
+                # Lo que escribía el código anterior: una huella por evento.
+                restaurante = await _uno(
+                    conexion,
+                    "INSERT INTO restaurante (nombre, slug) VALUES ('R', 'r') RETURNING id",
+                )
+                await conexion.execute(
+                    text(
+                        "INSERT INTO evento_analitica (restaurante_id, tipo, ip_hash) "
+                        "VALUES (:r, 'scan', repeat('a', 64))"
+                    ),
+                    {"r": restaurante},
+                )
+            alembic("upgrade", "head", url=url)
+            async with motor.begin() as conexion:
+                assert tablas <= await _tablas(conexion)
+                assert await _triggers(conexion) == set(TRIGGERS)
+                assert await _fk_compuestas(conexion) == _fk_compuestas_esperadas()
+                huellas = await conexion.scalar(
+                    text("SELECT count(*) FROM evento_analitica WHERE ip_hash IS NOT NULL")
+                )
+                assert huellas == 0
+                # Y lo que escriba el código anterior desde ahora llega sin huella.
+                await conexion.execute(
+                    text(
+                        "INSERT INTO evento_analitica (restaurante_id, tipo, ip_hash) "
+                        "VALUES (:r, 'scan', repeat('b', 64))"
+                    ),
+                    {"r": restaurante},
+                )
+                await conexion.execute(text("UPDATE evento_analitica SET ip_hash = 'x'"))
+                huellas = await conexion.scalar(
+                    text("SELECT count(*) FROM evento_analitica WHERE ip_hash IS NOT NULL")
+                )
+                assert huellas == 0
         finally:
             await motor.dispose()

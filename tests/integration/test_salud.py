@@ -87,7 +87,6 @@ async def test_health_responde_que_el_proceso_vive(cliente: AsyncClient) -> None
 # Revisión de T-2.8, ronda 3, B1: `/health` dice qué secreto del borde casó, la comprobación
 # positiva de la regla de Cloudflare (`borde.mjs` y la guía, paso K). Sin ella una regla
 # ausente o un valor mal tecleado pasaban por buenos.
-@pytest.mark.ac("AC-24.2")
 @pytest.mark.parametrize(
     ("cabeceras", "esperado"),
     [
@@ -116,7 +115,6 @@ async def test_health_dice_que_secreto_del_borde_caso(
     assert borde.SECRETO not in respuesta.text and NUEVO_DEL_BORDE not in respuesta.text
 
 
-@pytest.mark.ac("AC-24.2")
 async def test_health_sin_nuevo_sigue_diciendo_vigente(
     cliente: AsyncClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
