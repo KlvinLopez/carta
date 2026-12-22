@@ -1,7 +1,7 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-22",
-  "actualizado_texto": "22 de diciembre de 2026: hecha B17 (T-4.29); dos enmiendas esperan tu sí (A17 y B20) y hay dos preguntas nuevas sobre los correos de aviso (B21 y B22); sigue la del motor de Safari (D14)",
+  "actualizado_texto": "22 de diciembre de 2026: hecha B17 (T-4.29); dos enmiendas esperan tu sí (A17 y B20) y hay dos preguntas sobre los correos de aviso (B21 y B22); vuelve la de los restaurantes de 40 mesas con cifras nuevas (B19) y sigue la del motor de Safari (D14)",
   "edicion": "2026-12-22-10",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
@@ -229,7 +229,28 @@
       "archivo": "docs/plan/perf/2026-12-19-carga-local.md",
       "contiene": "**2 restaurantes de 40 mesas a la vez cumplen todos los SLO de 02 §10.2**; con 3 ya no"
     },
-    {"tarjeta": "D15", "archivo": ".github/workflows/ci.yml", "contiene": "--ignore-vuln GHSA-rr9w-vmjp-9cg9"}
+    {"tarjeta": "D15", "archivo": ".github/workflows/ci.yml", "contiene": "--ignore-vuln GHSA-rr9w-vmjp-9cg9"},
+    {
+      "tarjeta": "B19",
+      "archivo": "docs/plan/perf/2026-12-19-carga-local.md",
+      "contiene": "| 3 | **no** (304 p95, 304 p99, lecturas p95, lecturas p99, escrituras p95, escrituras p99, visible piso); 304 p95 179 ms, lectura p95 572 ms, CPU 40.9 % (pico 96 %), visible p95 2.01 s el piso | **no** (304 p95); 304 p95 36 ms, lectura p95 64 ms, CPU 24.9 % (pico 64 %), visible p95 501 ms el piso |"
+    },
+    {
+      "tarjeta": "B19",
+      "archivo": "docs/plan/perf/2026-12-19-carga-local.md",
+      "contiene": "304 p95 61 ms, lectura p95 249 ms"
+    },
+    {
+      "tarjeta": "B19",
+      "archivo": "docs/plan/perf/2026-12-19-carga-local.md",
+      "contiene": "**no** (304 p95); 304 p95 31 ms, lectura p95 55 ms"
+    },
+    {
+      "tarjeta": "B19",
+      "archivo": "docs/plan/perf/2026-12-19-carga-local.md",
+      "contiene": "| `GET /op/mesas` | 26 (25 distintas) | 15 (15 distintas) |"
+    },
+    {"tarjeta": "B19", "archivo": "docs/plan/02_Arquitectura_v1.md", "contiene": "**el límite medido sigue siendo 2**"}
   ],
   "tarjetas": [
     {
@@ -466,6 +487,84 @@
           "efectos": [
             "El personal sólo podría pasar la cuenta de Ana o, con permiso, liberar la mesa.",
             "Un comensal con prisa espera a que otro acepte pagar."
+          ]
+        },
+        {"t": "Otra (escríbela)", "otra": true}
+      ]
+    },
+    {
+      "id": "B19", "seccion": "decidir", "grupo": "capacidad",
+      "corto": "Límite de 40 mesas",
+      "titulo": "¿Cuántos restaurantes de 40 mesas aceptamos? La pantalla del mesero ya va al doble de rápido, pero el límite medido sigue en 2",
+      "cuando": "No detiene nada: hace falta antes de vender el plan de 40 mesas",
+      "escena": {
+        "titulo": "Un sábado con tres restaurantes de 40 mesas llenos a la vez",
+        "pasos": [
+          {
+            "a": "comensal",
+            "como": "En cualquier mesa",
+            "t": "Agrega un platillo. Carta avisa a las 6 pantallas del personal de ese restaurante.",
+            "tipo": "ok"
+          },
+          {
+            "a": "carta",
+            "como": "En el mismo instante",
+            "t": "Las 6 pantallas preguntan a la vez «¿qué cambió?» y hacen fila. A la última le toca esperar unas milésimas de más.",
+            "tipo": "alerta"
+          },
+          {
+            "a": "mesero",
+            "como": "Con el teléfono en la mano",
+            "t": "Ve el cambio en medio segundo. Antes de T-4.30, en esa misma prueba, tardaba 2 segundos.",
+            "tipo": "ok"
+          }
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "comparar",
+          "titulo": "La misma máquina, antes y después de T-4.30",
+          "columnas": ["Antes", "Hoy", "Objetivo"],
+          "filas": [
+            ["2 restaurantes: contestar «nada nuevo»", "61 ms", "31 ms", "30 ms o menos"],
+            ["3 restaurantes: contestar «nada nuevo»", "179 ms", "36 ms", "30 ms o menos"],
+            ["3 restaurantes: el mesero ve el cambio", "2.01 s", "0.5 s", "1 s o menos"],
+            ["3 restaurantes: procesador ocupado", "40.9 %", "24.9 %", "Sin tope fijo"]
+          ]
+        }
+      ],
+      "problema": [
+        "El 20 de diciembre pediste medir y dejar el arreglo como tarea. T-4.30 lo hizo: leer la pantalla de mesas cuesta 15 consultas a la base en vez de 26.",
+        "Se midió en una computadora de nube más lenta que la primera: ahí el código de antes no cumplía ni con 1 restaurante y el nuevo cumple con 1. Por eso el límite escrito sigue en 2, que es lo medido en la primera.",
+        "Lo único que no cumple es el tiempo de contestar «nada nuevo», y por poco. Los demás objetivos se cumplen con 3.",
+        "Es una medición local. La que vale para vender es la de staging, que ya está pendiente (T-4.4) y necesita que siembres los datos de prueba."
+      ],
+      "relacion": ["B11"],
+      "fuente": "docs/plan/perf/2026-12-19-carga-local.md («La foto del piso en una lectura por restaurante (T-4.30)», el umbral de 40 mesas y «Palancas que quedan»); docs/plan/02_Arquitectura_v1.md §10.1 y §10.2; docs/plan/04_Fases_y_Tareas.md §11 (T-4.30)",
+      "opciones": [
+        {
+          "t": "Dejarlo en 2 y decidir con la medición de staging",
+          "rec": true,
+          "efectos": [
+            "No se construye nada más ahora: todavía no hay ningún restaurante de 40 mesas.",
+            "La medición de staging, en el servidor de verdad, dice cuántos caben. Si son menos de los que quieras vender, vuelve esta tarjeta con esa cifra.",
+            "Hasta entonces no se venden más de 2 planes de 40 mesas."
+          ]
+        },
+        {
+          "t": "Avisar menos al personal: los minutos de cada mesa se ponen al día una vez por minuto",
+          "efectos": [
+            "Las pantallas preguntan menos veces, así que caben más restaurantes. Cuántos más no está medido.",
+            "El color de la mesa (verde, amarillo o rojo) puede tardar hasta un minuto en cambiar. Comandas y llamadas siguen llegando al instante.",
+            "Una tarea con un cambio en la base."
+          ]
+        },
+        {
+          "t": "Que las pantallas no pregunten todas en el mismo instante",
+          "efectos": [
+            "Cada pantalla espera una fracción de segundo distinta antes de preguntar, y se acaba la fila.",
+            "El mesero ve los cambios un poco más tarde; hoy sobra medio segundo.",
+            "Una tarea sólo en la app, sin tocar la base. Cuánto sube el límite no está medido."
           ]
         },
         {"t": "Otra (escríbela)", "otra": true}
@@ -1546,16 +1645,6 @@
       "decision": "Dos vigías gratis sobre `/health`. **HetrixTools** pregunta cada minuto desde 4 ciudades por staging y por producción y te avisa al teléfono por **Telegram** y por correo cuando fallan 2 de las 4 ciudades [supuesto: el número de ciudades; su documentación no da el valor por defecto]. El **monitor de Sentry** (el plan gratis trae uno) vigila producción cada minuto y avisa por correo tras 2 fallos seguidos (el valor por defecto es 3). El criterio de T-4.2, el aviso en ≤ 3 minutos, se queda; cuánto tarda de verdad lo mides tú en la prueba de la caída (P8). La maestra cambió tus pasos de P8, la guía §L (punto 2) y los documentos que nombraban UptimeRobot (02, 05 y los borradores legales).",
       "quien": "Tú abres la cuenta de HetrixTools y el monitor de Sentry con la guía §L (P8); la maestra ya dejó los documentos.",
       "tu_parte": "Antes del piloto, leer los términos de HetrixTools y confirmar que el plan gratis admite un negocio: su página de precios no lo dice y sus términos no se pudieron leer desde aquí. Si no lo admite, se pasa a UptimeRobot Solo (12 USD al mes con pago anual). Y entrar a su panel una vez cada 90 días, la condición del plan gratis."
-    },
-    {
-      "id": "B19", "seccion": "por_hacer",
-      "titulo": "Restaurantes de 40 mesas: la pantalla del mesero se rearma con cada platillo que agrega un comensal",
-      "cuando": "La palanca (b), T-4.30, antes de vender el plan de 40 mesas",
-      "relacion": ["B11"],
-      "fuente": "docs/plan/perf/2026-12-19-carga-local.md («Restaurantes de 40 mesas», la tabla de SLO y «Palancas que quedan»); docs/plan/02_Arquitectura_v1.md §10.1 y §10.2; docs/plan/04_Fases_y_Tareas.md §8 (T-4.4, «Verificar»)",
-      "tu_respuesta": "Medir ya 1, 2 y 3 restaurantes de 40 mesas en local, escribir el límite medido en 02 §10 y en el «Verificar» de T-4.4, y dejar la palanca (b) como tarea para antes de vender el plan de 40 mesas",
-      "decision": "La hija de T-4.4 mide el mixto de 02 §10.3 con 1, 2 y 3 restaurantes de 40 mesas sobre el código final de su ronda 1 y escribe el límite medido en 02 §10.1 y en el «Verificar» de T-4.4 (los dos umbrales: 15 Chef al tope y los que quepan de 40 mesas). La palanca (b), armar la foto del piso con menos consultas, es **T-4.30** en 04 §8, para antes de vender el plan de 40 mesas. **Medido el 20 de diciembre** (informe de T-4.4, «Resultado», en local con 2 workers): con 1 y con 2 restaurantes de 40 mesas a la vez se cumplen todos los SLO de 02 §10.2; con 3 ya no, sólo por el `304` p95 (34 ms, con un SLO de 30 ms), que empuja sobre todo `GET /op/comandas` (18,299 respuestas `304` con p95 de 40 ms). Por eso T-4.30 cubre también las comandas, que viven con la foto del piso. Si con T-4.30 el límite no pasa de 2, la tarjeta vuelve a decidirse con esa cifra.",
-      "quien": "La hija de T-4.4 midió; la palanca (b) la hace la hija de **T-4.30**."
     }
   ],
   "pasos": [

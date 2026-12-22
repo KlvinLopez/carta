@@ -14,7 +14,7 @@ import json
 from app.core import errores
 from app.core.config import settings
 from app.db import database
-from app.services import avisos, orden
+from app.services import avisos, comanda, orden
 from app.services import sesion as servicio_sesion
 
 
@@ -40,6 +40,9 @@ def constantes() -> dict[str, object]:
         "pool_size": settings.DB_POOL_SIZE,
         "pool_max_overflow": settings.DB_MAX_OVERFLOW,
         "pool_timeout_s": database.POOL_TIMEOUT_SEGUNDOS,
+        # La lectura compartida de la foto del piso (ronda 1 de revisión de T-4.30).
+        "plazo_lectura_ajena_s": comanda.PLAZO_LECTURA_AJENA_S,
+        "esperas_por_peticion": comanda.ESPERAS_POR_PETICION,
     }
 
 
