@@ -1,6 +1,7 @@
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { useEffect } from 'react';
+import { MemoryRouter, Route, Routes, useNavigate, type NavigateFunction } from 'react-router-dom';
 import { vi } from 'vitest';
 
 import { crearServicioOpSimulado, SLUG_SIMULADO, PIN_SIMULADO, idMesa, type OpcionesOpSimulado, type OpSimulado } from '../mocks/servicioOpSimulado';
@@ -23,21 +24,40 @@ export function alertaFalsa() {
   return { sonar: vi.fn<() => void>(), soltar: vi.fn<() => void>() } satisfies Alerta;
 }
 
+/**
+ * El «atrás» del navegador sin pintar nada en la pantalla: `Capturar` va dentro del router de la prueba y `atras` hace
+ * `navigate(-1)`, así que se sale de una vista con su hoja todavía abierta, sin tocar ningún botón de la app.
+ */
+export function historialDelNavegador() {
+  let navegar: NavigateFunction | null = null;
+  const guardar = (n: NavigateFunction) => {
+    navegar = n;
+  };
+  function Capturar() {
+    const n = useNavigate();
+    useEffect(() => guardar(n), [n]);
+    return null;
+  }
+  return { Capturar, atras: () => act(() => void navegar!(-1)) };
+}
+
 /** `/staff/la-ceiba` con el servidor simulado (línea normal) y la alerta sonora espiada. */
 export async function montar(opciones: OpcionesOpSimulado & { ruta?: string; esperarMesas?: boolean; preparar?: (op: OpSimulado) => void } = {}) {
   const op = crearServicioOpSimulado({ linea: { modo: 'normal' }, ...opciones });
   opciones.preparar?.(op);
   const alerta = alertaFalsa();
   const u = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+  const { Capturar, atras } = historialDelNavegador();
   render(
     <MemoryRouter initialEntries={[opciones.ruta ?? `/staff/${SLUG_SIMULADO}`]}>
+      <Capturar />
       <Routes>
         <Route path="/staff/:slug/*" element={<AppPersonal servicio={op.servicio} alerta={alerta} />} />
       </Routes>
     </MemoryRouter>,
   );
   if (opciones.esperarMesas !== false) await screen.findByRole('heading', { name: 'Mesas' });
-  return { op, alerta, u };
+  return { op, alerta, u, atras };
 }
 
 export async function entrarConPin(u: ReturnType<typeof userEvent.setup>, nombre: string, pin = PIN_SIMULADO) {

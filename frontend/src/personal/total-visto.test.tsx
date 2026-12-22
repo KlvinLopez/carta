@@ -218,6 +218,24 @@ describe('el pago se valida sobre el total que se vio', () => {
   });
 });
 
+describe('el pago manda la sesión que vio la hoja', () => {
+  // @ac AC-29.16
+  it('y no la vigente, aunque la persona siga en la lectura', async () => {
+    const { op, u } = await conLaHojaAbierta();
+    const vista = op.mesas[1]!.sesion_id!;
+    // Estado artificial: con otra sesión la persona no seguiría ahí y la hoja se cerraría sola. Así la hoja aguanta.
+    const lecturas = op.cuantas('mesa');
+    op.mesas[1]!.sesion_id = '00000000-0000-4000-8000-0f0000009999';
+    op.abrirMesa(3, [{ alias: 'Zoe' }]); // cambia la versión del piso: el aviso hace releer
+    op.linea.avisar();
+    await vi.waitFor(() => expect(op.cuantas('mesa')).toBeGreaterThan(lecturas));
+    await avanzar(500);
+    await u.click(screen.getByRole('button', { name: 'Sí, cobré $528.00' }));
+    await vi.waitFor(() => expect(op.cuantas('validarPago')).toBe(1));
+    expect(op.llamadas.find((l) => l.metodo === 'validarPago')!.argumentos[1]).toBe(vista);
+  });
+});
+
 describe('ningún toque pegado al que enseñó el total nuevo lo confirma', () => {
   /** La hoja con «Ver el total nuevo ($552.00)» listo para tocar, por los dos caminos. */
   const caminos: [string, (m: Awaited<ReturnType<typeof conLaHojaAbierta>>) => Promise<void>, number[]][] = [
@@ -779,6 +797,45 @@ describe('un pago que no quedó registrado no se pierde detrás de otra hoja', (
     expect(await screen.findByText(SIN_REGISTRAR)).toBeInTheDocument();
     await volverALaLista(u);
     expect(screen.getByRole('button', { name: LINEA })).toBeInTheDocument();
+  });
+
+  // @ac AC-29.16
+  it('el aviso es de su mesa: al abrir otra, libre u ocupada, no sale', async () => {
+    const { op, u, soltar } = await cobrarYCerrar(cambiaLaPropina);
+    op.abrirMesa(3, [{ alias: 'Zoe', consumo: 100 }]);
+    op.linea.avisar();
+    soltar();
+    expect(await screen.findByText(SIN_REGISTRAR)).toBeInTheDocument();
+    for (const [numero, estado] of [[1, 'Libre'], [3, 'Zoe']] as const) {
+      await volverALaLista(u);
+      await u.click(screen.getByRole('button', { name: new RegExp(`^Mesa ${numero},`) }));
+      await screen.findByRole('heading', { name: `Mesa ${numero}` });
+      expect((await screen.findAllByText(new RegExp(estado))).length).toBeGreaterThan(0);
+      expect(screen.queryByText(/el pago de Beto/i)).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Entendido: el pago de Beto' })).not.toBeInTheDocument();
+    }
+  });
+
+  // @ac AC-29.16
+  it.each([
+    ['rechazado', cambiaLaPropina],
+    ['sin respuesta', (op: OpSimulado) => op.fallarSiguiente('validarPago', new ErrorApi(ESTADO_SIN_RED, 'SIN_RED', 'x'))],
+  ])('salir de la mesa con «atrás» y la hoja abierta: el pago %s queda en la lista', async (_nombre, preparar) => {
+    // Desde la lista, para que haya una pantalla a la cual volver.
+    const { op, u, atras } = await montar({ preparar: trio, rol: 'capitan' });
+    await u.click(screen.getByRole('button', { name: /^Mesa 2,/ }));
+    await u.click(await screen.findByRole('button', { name: 'Validar el pago de Beto' }));
+    await screen.findByRole('button', { name: 'Sí, cobré $528.00' });
+    preparar(op);
+    const soltar = op.retener('validarPago');
+    await u.click(screen.getByRole('button', { name: 'Sí, cobré $528.00' }));
+    await vi.waitFor(() => expect(op.cuantas('validarPago')).toBe(1));
+    expect(hoja()).toBeInTheDocument();
+    await atras();
+    await screen.findByRole('heading', { name: 'Mesas' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    soltar();
+    expect(await screen.findByRole('button', { name: LINEA })).toBeInTheDocument();
   });
 
   // @ac AC-29.16

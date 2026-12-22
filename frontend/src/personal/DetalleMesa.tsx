@@ -774,7 +774,7 @@ function Hojas({ hoja, alCerrar, detalle, puede, quedanPidiendo, hayFlotante, se
               </Boton>
             )}
             {hoja.por !== 'pagada' && puedeLiberar && liberar}
-            {hoja.por !== 'pagada' && !puedeLiberar && <p className={estilos.nota}>Hay consumo por pagar: pide a un capitán que la libere con cargos.</p>}
+            {hoja.por !== 'pagada' && !puedeLiberar && <p className={estilos.nota}>Hay consumo por pagar: sólo el dueño puede liberarla con cargos.</p>}
             {hoja.por === 'rojo' && (
               <Boton ancho variante="fantasma" onClick={() => alDarEntrada(hoja.sesionId)}>
                 Dar entrada a esta sesión
@@ -823,7 +823,11 @@ function Hojas({ hoja, alCerrar, detalle, puede, quedanPidiendo, hayFlotante, se
           etiqueta="Dejar su cuenta en la mesa"
           onConfirmar={() => alHacer(m.id, (s) => servicio.perdioSuLugar(m.id, s), 'quitar_comensal')}
         >
-          {sola && <p className={estilos.nota}>Nadie más sigue pidiendo: la cuenta quedará en la mesa y sólo se libera con «Liberar con cargos».</p>}
+          {sola && (
+            <p className={estilos.nota}>
+              Nadie más sigue pidiendo: la cuenta quedará en la mesa y {puede('liberar_con_cargos') ? 'sólo se libera con «Liberar con cargos»' : 'sólo el dueño puede liberarla con cargos'}.
+            </p>
+          )}
         </Confirmar>
       );
     }

@@ -420,6 +420,23 @@ describe('la ronda 1 de revisión de T-4.25', () => {
   });
 
   // @ac AC-42.18
+  it.each(['mesero', 'capitan'] as const)('con consumo por pagar, a un %s le dice que sólo el dueño puede liberarla', async (rol) => {
+    const { u } = await montarMesa(
+      2,
+      (o) => {
+        o.abrirMesa(2, [{ alias: 'Ana', cuenta: 'cuenta_cerrada', consumo: 14500 }], { estado: 'cuenta_cerrada' });
+        // La siembra (0004) no le da `liberar_con_cargos` a ningún rol; el simulado sí se lo pone al capitán.
+        o.cambiarPermisos(['reabrir', 'cambiar_entrada']);
+      },
+      { rol },
+    );
+    await u.click(screen.getByRole('button', { name: 'Dar entrada' }));
+    const hoja = await screen.findByRole('dialog', { name: 'Mesa 2: ciérrala primero' });
+    expect(within(hoja).getByText('Hay consumo por pagar: sólo el dueño puede liberarla con cargos.')).toBeInTheDocument();
+    expect(within(hoja).queryByRole('button', { name: /Liberar/ })).not.toBeInTheDocument();
+  });
+
+  // @ac AC-42.18
   it('B2: con la cuenta ya cerrada ofrece «Reabrir la mesa» o «Liberar»', async () => {
     const { op, u } = await montarMesa(2, (o) => o.abrirMesa(2, [{ alias: 'Ana' }]), { rol: 'capitan' });
     op.mesas[1]!.estado = 'cuenta_cerrada';

@@ -9,10 +9,11 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { FUENTE_CERRADA, FUENTE_CONECTANDO, motivosDeFin, type FuenteEventos } from '../../compartido/eventos/canal';
-import { crearCliente } from '../../compartido/http';
+import { crearCliente, ErrorApi, ESTADO_SIN_RED } from '../../compartido/http';
 import { crearFetchPedidos, PERMISOS_DUENO, type OpcionesPedidosSimulado } from '../../mocks/servicioPedidosSimulado';
 import { crearServicioOpSimulado, idComanda, idLlamada, idMesa, type OpSimulado } from '../../mocks/servicioOpSimulado';
 import { FuenteSimulada } from '../../mocks/lineaSimulada';
+import { historialDelNavegador } from '../../personal/utilesPrueba';
 import { VistaPedidos } from './PantallaPedidos';
 import { crearServicioPedidos, FuenteConPase, RENOVAR_PASE_MS, rutaEventosDueno } from './servicio';
 
@@ -44,14 +45,16 @@ function montar(preparar: (op: OpSimulado) => void = () => {}, opciones: Partial
   });
   const alerta = { sonar: vi.fn<() => void>(), soltar: vi.fn<() => void>() };
   const u = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+  const { Capturar, atras } = historialDelNavegador();
   const vista = render(
     <MemoryRouter initialEntries={[opciones.ruta ?? '/admin/pedidos']}>
+      <Capturar />
       <Routes>
         <Route path="/admin/pedidos/*" element={<VistaPedidos servicio={servicio} nombre="Fonda Doña Lupe" alerta={alerta} />} />
       </Routes>
     </MemoryRouter>,
   );
-  return { op, u, vista, peticiones: fetchSimulado.peticiones, fuentes };
+  return { op, u, atras, vista, peticiones: fetchSimulado.peticiones, fuentes };
 }
 
 const rutas = (p: { metodo: string; ruta: string }[]) => p.map((x) => `${x.metodo} ${x.ruta}`);
@@ -160,6 +163,41 @@ describe('lista y detalle a la vez (AC-39.2)', () => {
     expect(op.llamadas.filter((l) => l.metodo === 'mesa').slice(lecturas).map((l) => l.argumentos[0])).not.toContain(idMesa(2));
     await u.click(linea);
     expect(await screen.findByText('El pago de Beto no quedó registrado: su cuenta cambió. Revísala y vuelve a validarlo.')).toHaveAttribute('role', 'alert');
+  });
+
+  // @ac AC-29.16
+  it.each([
+    ['rechazado', (op: OpSimulado) => op.cambiarPropina(2, 'Beto', 7200)],
+    ['sin respuesta', (op: OpSimulado) => op.fallarSiguiente('validarPago', new ErrorApi(ESTADO_SIN_RED, 'SIN_RED', 'x'))],
+  ])('pasar a otra mesa con la hoja abierta: el pago %s queda en la lista', async (_nombre, preparar) => {
+    const { op, u, atras } = montar((o) => {
+      o.abrirMesa(2, [{ alias: 'Beto', cuenta: 'cuenta_cerrada', consumo: 48000, propina: 4800 }, { alias: 'Ana', consumo: 100 }]);
+      o.abrirMesa(3, [{ alias: 'Zoe', consumo: 100 }]);
+    });
+    await u.click(await screen.findByRole('button', { name: /^Mesa 3,/ }));
+    await screen.findByRole('heading', { name: 'Mesa 3' });
+    await u.click(screen.getByRole('button', { name: /^Mesa 2,/ }));
+    await u.click(await screen.findByRole('button', { name: 'Validar el pago de Beto' }));
+    await screen.findByRole('button', { name: 'Sí, cobré $528.00' });
+    preparar(op);
+    const soltar = op.retener('validarPago');
+    await u.click(screen.getByRole('button', { name: 'Sí, cobré $528.00' }));
+    await vi.waitFor(() => expect(op.cuantas('validarPago')).toBe(1));
+    // El «atrás» del navegador, con la mesa 3 todavía sin leer: la hoja no alcanza a cerrarse sola.
+    const leer = op.retener('mesa');
+    await atras();
+    soltar();
+    expect(await screen.findByRole('button', { name: 'Mesa 2: revisa el pago de Beto.' })).toBeInTheDocument();
+    leer();
+    await screen.findByRole('heading', { name: 'Mesa 3' });
+  });
+
+  // @ac AC-31.8
+  it('al dueño, que sí puede, «Dejar su cuenta en la mesa» le nombra «Liberar con cargos»', async () => {
+    const { u } = montar((o) => o.abrirMesa(2, [{ alias: 'Dani', consumo: 14500 }]), { ruta: `/admin/pedidos/mesa/${idMesa(2)}` });
+    await u.click(await screen.findByRole('button', { name: 'Correcciones de Dani' }));
+    await u.click(await screen.findByRole('button', { name: 'Dejar su cuenta en la mesa' }));
+    expect(await screen.findByText('Nadie más sigue pidiendo: la cuenta quedará en la mesa y sólo se libera con «Liberar con cargos».')).toBeInTheDocument();
   });
 
   // @ac AC-39.2
