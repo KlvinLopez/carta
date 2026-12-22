@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
  * Verificación de la app del personal (T-3.16: ciclo y correcciones; T-3.29: el aparato sin autorizar) en un Chromium
- * real contra uvicorn con DOS workers. **No corre en la CI**: se corre a mano antes del PR. Las solicitudes de entrada y
- * el aviso de la mesa por limpiar (los antiguos pasos B y D) salieron con T-4.26 (Spec 004, A14).
+ * real contra uvicorn con DOS workers. Corre en la CI (`verificar-todo.mjs`) y a mano. Las solicitudes de entrada y el
+ * aviso de la mesa por limpiar (los antiguos pasos B y D) salieron con T-4.26 (Spec 004, A14).
  *
  *   npm --prefix frontend run build
  *   node frontend/scripts/verificar-personal.mjs

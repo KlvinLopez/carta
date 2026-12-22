@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * La cámara del lector de QR del aparato, sólo en `/admin` (T-4.17, AC-41.14), en un Chromium real contra uvicorn con
- * DOS workers. **No corre en la CI**: se corre a mano antes del PR.
+ * DOS workers. Corre en la CI (`verificar-todo.mjs`) y a mano.
  *
  *   npm --prefix frontend run build
  *   node frontend/scripts/verificar-camara.mjs

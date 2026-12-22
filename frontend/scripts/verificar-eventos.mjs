@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Verificación del cliente del canal de avisos (T-3.21, ADR-018) en un Chromium real contra uvicorn con DOS
- * workers. **No corre en la CI**: se corre a mano antes del PR y su salida se pega en él.
+ * workers. Corre en la CI (`verificar-todo.mjs`) y a mano.
  *
  *   npm --prefix frontend run build
  *   node frontend/scripts/verificar-eventos.mjs
