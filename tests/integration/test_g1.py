@@ -960,42 +960,89 @@ async def test_un_fallo_del_camino_no_detiene_al_otro_y_se_repite_en_la_siguient
     assert await v.revisar() == [] and resend.recibidos() == []
 
 
-async def test_un_aviso_que_quiza_salio_se_repite_igual_dos_veces_y_despues_siguen_las_nuevas(
+def _codigos(caplog: pytest.LogCaptureFixture) -> list[str]:
+    """El `codigo` de cada línea `G1: comanda sin atender` desde la última vez que se preguntó."""
+    vistos = [r.codigo for r in caplog.records if "comanda sin atender:" in r.getMessage()]  # type: ignore[attr-defined]
+    caplog.clear()
+    return vistos
+
+
+@pytest.mark.parametrize(
+    "falla",
+    [_contesta(503), _colgado, _contesta(200, text="<html></html>")],
+    ids=["503", "plazo", "html"],
+)
+async def test_tres_envios_sin_confirmar_no_pierden_la_alerta_va_en_un_aviso_nuevo_con_lo_nuevo(
     sesion: AsyncSession,
     fabrica_sesion: Any,
     con_alerta: Any,
     vigilantes: list[Vigilante],
     caplog: pytest.LogCaptureFixture,
+    falla: Respuesta,
 ) -> None:
-    """Resend contesta siempre una página HTML con 200: tres envíos con la misma clave y el mismo
-    cuerpo, aunque entre tanto lleguen comandas y cambie el nombre; y no deja mudo al restaurante."""
+    """Una caída de Resend de tres revisiones: tres envíos con la misma clave y el mismo cuerpo, aunque
+    entre tanto llegue una comanda y cambie el nombre. A la cuarta, sano, el dueño recibe la comanda de
+    antes y la nueva en un correo, con otra clave."""
     a = await con_alerta(email="a@x.example", nombre="La Ceiba")
     resend = ResendSimulado()
-    resend.fallas["a@x.example"] = _contesta(200, text="<html></html>")
+    resend.fallas["a@x.example"] = falla
     v = _vigilante(fabrica_sesion, resend.enviador)
     vigilantes.append(v)
     assert await v.revisar() == []
     await _otra_comanda(sesion, a.id)
     await _cambiar(sesion, a.id, "nombre", "La Ceiba Nueva")
-    # Sin conexión: seguro que no salió, así que no gasta una de las tres.
-    resend.fallas["a@x.example"] = _sin_conexion
-    assert await v.revisar() == []
-    resend.fallas["a@x.example"] = _contesta(200, text="<html></html>")
-    assert await v.revisar() == []
-    caplog.clear()
-    assert [x.ronda for x in await v.revisar()] == [1]  # agotado: queda en el log y no se repite
-    assert [getattr(r, "codigo", None) for r in caplog.records][-1] == "CORREO_SIN_CONFIRMAR"
+    assert await v.revisar() == [] and _codigos(caplog) == []
+    assert await v.revisar() == [] and _codigos(caplog) == ["CORREO_SIN_CONFIRMAR"]
     envios = resend.recibidos()
-    assert len(envios) == 4 and len(set(envios)) == 1
-    assert len(v._correos[a.id]) == 1
-    assert alertas.MAX_ENVIOS_POR_AVISO == 3
-    # La que llegó después sale en su propio correo, con otra clave y el nombre de ahora.
+    assert len(envios) == 3 and len(set(envios)) == 1 and len(v._correos[a.id]) == 1
     resend.fallas.clear()
-    assert [x.ronda for x in await v.revisar()] == [2]
+    assert [x.ronda for x in await v.revisar()] == [1, 2] and _codigos(caplog) == []
     [(_, clave, cuerpo)] = resend.recibidos()
-    assert clave != envios[0][1] and "«La Ceiba Nueva»" in json.loads(cuerpo)["text"]
+    texto = json.loads(cuerpo)["text"]
+    assert clave != envios[0][1] and "«La Ceiba Nueva»" in texto
+    assert "ronda 1:" in texto and "ronda 2:" in texto
     assert len(v._correos[a.id]) == 2
     assert await v.revisar() == [] and resend.recibidos() == []
+    assert alertas.MAX_ENVIOS_POR_AVISO == 3
+
+
+async def test_no_poder_conectar_no_gasta_uno_de_los_tres_envios_de_un_aviso(
+    fabrica_sesion: Any, con_alerta: Any, vigilantes: list[Vigilante]
+) -> None:
+    a = await con_alerta(email="a@x.example")
+    resend = ResendSimulado()
+    v = _vigilante(fabrica_sesion, resend.enviador)
+    vigilantes.append(v)
+    for falla in (_contesta(503), _sin_conexion, _contesta(503), _contesta(503)):
+        resend.fallas["a@x.example"] = falla
+        assert await v.revisar() == []
+    envios = resend.recibidos()
+    assert len(envios) == 4 and len(set(envios)) == 1 and len(v._correos[a.id]) == 1
+
+
+async def test_en_una_caida_sin_fin_los_intentos_paran_en_el_tope_y_nada_cuenta_como_avisado(
+    fabrica_sesion: Any,
+    con_alerta: Any,
+    vigilantes: list[Vigilante],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """24 avisos de tres envíos cada uno, uno cada 15 minutos: 6 horas. Después, silencio, y la comanda
+    deja una sola línea en el log en todo ese tiempo."""
+    a = await con_alerta(email="a@x.example")
+    resend = ResendSimulado()
+    resend.fallas["a@x.example"] = _contesta(503)
+    reloj = {"t": 1000.0}
+    v = _vigilante(fabrica_sesion, resend.enviador, reloj=lambda: reloj["t"])
+    vigilantes.append(v)
+    for _ in range(72):
+        assert await v.revisar() == []
+        reloj["t"] += 300
+    claves = [clave for _, clave, _ in resend.recibidos()]
+    assert claves == [clave for clave in dict.fromkeys(claves) for _ in range(3)]
+    assert len(set(claves)) == len(v._correos[a.id]) == alertas.MAX_CORREOS_POR_RESTAURANTE == 24
+    for _ in range(3):
+        assert await v.revisar() == [] and resend.recibidos() == []
+    assert v._avisadas == {} and _codigos(caplog) == ["CORREO_SIN_CONFIRMAR"]
 
 
 @pytest.mark.parametrize("que_cambia", ["direccion", "atendida"])
