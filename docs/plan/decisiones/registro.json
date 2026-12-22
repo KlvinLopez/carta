@@ -1,8 +1,8 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-22",
-  "actualizado_texto": "22 de diciembre de 2026: la maestra y las hijas pasan a Opus 5.6 (D12), queda una pregunta sobre Sonnet (D13), y B3 y B5 ya se construyen en T-4.31",
-  "edicion": "2026-12-22-2",
+  "actualizado_texto": "22 de diciembre de 2026: la maestra y las hijas pasan a Opus 5.6 y Sonnet 5.6 (D12 y D13; Haiku sigue en 5.5), y queda una pregunta sobre probar con el motor de Safari (D14)",
+  "edicion": "2026-12-22-4",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
     "comensal": {"nombre": "Comensal", "color": "#8A5A00"},
@@ -232,29 +232,29 @@
   ],
   "tarjetas": [
     {
-      "id": "D13", "seccion": "decidir", "grupo": "detalles",
-      "titulo": "¿Las tareas en Sonnet 5.5 pasan también a Sonnet 5.6?",
-      "corto": "Sonnet 5.6",
-      "cuando": "No detiene nada: antes de la próxima tarea que vaya en Sonnet",
+      "id": "D14", "seccion": "decidir", "grupo": "detalles",
+      "corto": "Teléfonos simulados",
+      "titulo": "¿Un repaso con el motor de Safari antes de tu prueba de teléfonos?",
+      "cuando": "No detiene nada: sirve más si entra antes de «Tres teléfonos y un iPhone»",
       "escena": {
-        "titulo": "La maestra lanza una tarea de pantallas, de las que no tocan dinero ni permisos",
+        "titulo": "Buscaste un plugin que haga las pruebas de teléfonos por ti",
         "pasos": [
           {
             "a": "calvin",
-            "como": "Tú, el 24 de noviembre",
-            "t": "Decidiste que esas tareas van en Sonnet, para gastar menos que con Opus.",
+            "como": "Tú, el 22 de diciembre",
+            "t": "Viste Mobile Agent Testers y preguntas si sirve para las pruebas que faltan.",
             "tipo": "ok"
           },
           {
             "a": "carta",
-            "como": "Hoy",
-            "t": "La hija nace en Sonnet 5.5 con esfuerzo high, como dice la decisión 10. Las tres revisiones de cada entrega también usan Sonnet.",
-            "tipo": "ok"
+            "como": "Lo que hace",
+            "t": "Lanza agentes de Claude en simuladores de iPhone y emuladores de Android. No usa teléfonos de verdad, y para una página web usa el navegador de Playwright con tamaño de teléfono.",
+            "tipo": "alerta"
           },
           {
             "a": "carta",
-            "como": "Desde el 21 de diciembre",
-            "t": "Existe Sonnet 5.6: cuesta lo mismo por token y saca más puntos en el índice.",
+            "como": "Lo que falta probar",
+            "t": "El iPhone bloqueado 5 minutos, la autorización desde el icono de la pantalla de inicio y el sonido de la comanda sólo se pueden ver en un teléfono de verdad.",
             "tipo": "alerta"
           }
         ]
@@ -262,41 +262,45 @@
       "visual": [
         {
           "tipo": "comparar",
-          "titulo": "Sonnet en high, el esfuerzo que usan las hijas y las revisiones",
-          "columnas": ["Sonnet 5.5 (hoy)", "Sonnet 5.6"],
+          "titulo": "Qué cubre cada uno de las pruebas pendientes",
+          "columnas": ["Teléfonos simulados", "Tus teléfonos"],
           "filas": [
-            ["Puntaje", "38", "54"],
-            ["Precio por millón de tokens (entrada · salida)", "2 · 10 USD", "2 · 10 USD"],
-            ["Tokens de salida por tarea", "73.1 mil", "56.7 mil"]
+            ["El iPhone bloqueado 5 min se pone al día en 3 s", "No", "Sí"],
+            ["La autorización vale desde Safari y desde el icono", "No", "Sí"],
+            ["El mesero oye la comanda", "No", "Sí"],
+            ["Un cambio se ve en los demás en 1 s", "Sólo entre navegadores", "Sí, con video"],
+            ["La pantalla se ve bien al tamaño de un iPhone", "Sí, con el motor de Safari", "Sí"]
           ]
         }
       ],
       "problema": [
-        "Tu respuesta del 22 de diciembre habla de Opus. Sonnet es otra fila de la misma decisión y no la cambié sin preguntarte.",
-        "El índice no publica el costo por tarea en este esfuerzo; el precio por token es el mismo y usa menos tokens de salida.",
-        "Si Anthropic limitó también a Sonnet 5.6 en desarrollo de IA, no está comprobado; aplicaría la misma excepción de D12."
+        "Hoy las pasadas con navegador de Carta corren sólo en Chromium, el motor de Chrome. El de Safari (WebKit) no lo probamos en automático: eso sí lo podemos ganar, y sin plugin.",
+        "El plugin corre en GitHub Actions con tu credencial de Claude guardada en GitHub. Lo que se le escribe a una corrida es público en un repositorio público, como el nuestro, y el enlace de una mesa es una llave.",
+        "Su hermano web-agent-testers corre en tu laptop, sin GitHub: agentes que usan la página como personas. Su autor avisa que «no es iOS ni es Safari»."
       ],
-      "relacion": ["D11", "D12"],
-      "fuente": "Artificial Analysis Intelligence Index v5.1, artificialanalysis.ai/models/claude-sonnet-5-6 y claude-sonnet-5-5, consultado el 22 de diciembre de 2026; docs/plan/README.md, decisión 10",
+      "relacion": ["C7"],
+      "fuente": "github.com/pierridotite/mobile-agent-testers (docs/support.md, docs/scope.md y docs/configuration.md) y github.com/pierridotite/web-agent-testers (docs/browsers.md), consultados el 22 de diciembre de 2026; docs/piloto/ensayo.md; frontend/scripts/",
       "opciones": [
         {
-          "t": "Sí, Sonnet 5.6 con el mismo esfuerzo",
+          "t": "Correr nuestras pasadas también con el motor de Safari",
           "rec": true,
           "efectos": [
-            "Más puntos por el mismo precio por token; la maestra cambia la decisión 10 y /orquestar.",
-            "Opus queda para lo delicado, como hoy."
+            "La maestra escribe una tarea corta: las pasadas de comensal, personal y eventos, también en WebKit.",
+            "No instala nada de terceros ni saca enlaces de Carta.",
+            "Tu prueba de teléfonos queda igual, con menos sorpresas de pantalla."
           ]
         },
         {
-          "t": "No, seguir en Sonnet 5.5",
-          "efectos": ["Nada cambia; se vuelve a preguntar cuando Sonnet 5.5 se retire."]
-        },
-        {
-          "t": "Todo en Opus 5.6, también las pantallas",
+          "t": "Probar web-agent-testers en tu laptop",
           "efectos": [
-            "El mejor puntaje en todo (62 en xhigh).",
-            "Cada token cuesta el doble que en Sonnet y tu límite de uso se acaba antes."
+            "Los agentes recorren staging como comensales y te dan un informe; gasta de tu plan de Claude.",
+            "Alguien tiene que darles la llave de la mesa desde la app del personal.",
+            "Tu prueba de teléfonos queda igual."
           ]
+        },
+        {
+          "t": "Nada más: sólo la prueba con tus teléfonos",
+          "efectos": ["Nada cambia. Los fallos propios de Safari aparecen en tu prueba o en el restaurante."]
         },
         {"t": "Otra (escríbela)", "otra": true}
       ]
@@ -384,7 +388,8 @@
       "relacion": ["A11", "A12", "A15", "A1"],
       "fuente": "docs/specs/004-la-llave-de-la-mesa/spec.md (§6 y §8); docs/specs/001-ciclo-de-la-mesa/spec.md (AC-29.13 a AC-29.15, AC-30.9, US-33, AC-38.2 y AC-38.3); docs/research/2026-12-18-entrada-segura-por-qr.md (§4.2, §4.5 y §6); docs/plan/04_Fases_y_Tareas.md (T-3.10, T-3.25, T-3.26, T-4.13, T-4.14 y T-4.18)",
       "pr": "https://github.com/KlvinLopez/carta/pull/150",
-      "fecha": "2026-12-19"
+      "fecha": "2026-12-19",
+      "tambien": ["A8", "C5"]
     },
     {
       "id": "A15", "seccion": "hecho",
@@ -961,6 +966,28 @@
       "fuente": "Artificial Analysis Intelligence Index v5.1, artificialanalysis.ai/models/claude-opus-5-6 y claude-opus-5-5, consultado el 22 de diciembre de 2026; docs/plan/README.md, decisión 10"
     },
     {
+      "id": "D13", "seccion": "por_hacer",
+      "titulo": "Sonnet 5.6 en lugar de Sonnet 5.5; Haiku se queda en 5.5",
+      "tu_respuesta": "Sí, actualiza todas las hijas con los modelos. Chécate si igual Haiku tiene algo parecido, pero actualicemos todas en este apartado.",
+      "decision": "Las tareas y las revisiones que iban en Sonnet 5.5 van en Sonnet 5.6, con el mismo esfuerzo (high). No existe un Haiku más nuevo que el 5.5, así que esa fila no cambia; tampoco la de Fable 5.2.",
+      "visual": [
+        {
+          "tipo": "comparar",
+          "titulo": "Sonnet en high, el esfuerzo que usan las hijas y las revisiones",
+          "columnas": ["Sonnet 5.5", "Sonnet 5.6"],
+          "filas": [
+            ["Puntaje", "38", "54"],
+            ["Precio por millón de tokens (entrada · salida)", "2 · 10 USD", "2 · 10 USD"],
+            ["Tokens de salida por tarea", "73.1 mil", "56.7 mil"]
+          ]
+        }
+      ],
+      "quien": "La maestra ya cambió la decisión 10 y /orquestar. Las revisiones y el explorador piden «sonnet» y «opus» sin versión: comprobado el 22 de diciembre, Claude Code ya los lleva a las versiones 5.6. T-4.28 y T-4.30 terminan en Opus 5.5: a una hija que ya corre no se le cambia el modelo desde la maestra.",
+      "cuando": "Desde el 22 de diciembre",
+      "relacion": ["D11", "D12"],
+      "fuente": "Artificial Analysis Intelligence Index v5.1, artificialanalysis.ai/models/claude-sonnet-5-6 y claude-sonnet-5-5, consultado el 22 de diciembre de 2026; platform.claude.com/docs/en/about-claude/models/overview (Haiku), consultado el mismo día; docs/plan/README.md, decisión 10"
+    },
+    {
       "id": "D6", "seccion": "por_hacer",
       "titulo": "La película de los planos, terminada antes del piloto",
       "tu_respuesta": "Antes del piloto.",
@@ -1024,20 +1051,6 @@
       "decision": "Las correcciones del personal (T-3.11) se quedan como están. El nombre de «Perdió su lugar» se decide en B6.",
       "fecha": "2026-12-18",
       "fuente": "app/services/correcciones.py; app/services/ciclo.py; 04 §11, filas «T-3.11» y su integración (13 de diciembre)"
-    },
-    {
-      "id": "C5", "seccion": "se_queda",
-      "titulo": "La mesa pagada que nadie marcó limpia (T-3.25 y T-3.26)",
-      "decision": "La mesa pagada que nadie marcó limpia (T-3.25 y T-3.26) se queda como está.",
-      "fecha": "2026-12-18",
-      "fuente": "app/services/entrada.py; frontend/src/comensal/mesa-por-limpiar/; 04 §11, filas «T-3.25» y «T-3.26» y su integración (13 de diciembre)"
-    },
-    {
-      "id": "A8", "seccion": "se_queda",
-      "titulo": "Texto «La mesa ya está libre»",
-      "decision": "«La mesa ya está libre. El personal de {restaurante} liberó la mesa {mesa}. Toca «Entrar» para sentarte.», con el botón «Entrar».",
-      "fecha": "2026-12-17",
-      "fuente": "04 §11, fila «T-4.18»"
     },
     {
       "id": "C4", "seccion": "se_queda",
@@ -1211,13 +1224,13 @@
     {
       "id": "P1",
       "titulo": "«Tres teléfonos y un iPhone» en staging",
-      "cuando": "Domingo 20 de diciembre",
+      "cuando": "Cuando puedas: el domingo 20 de diciembre pasó sin hacerse",
       "por_que": "Cierra la Fase 3 y es la última prueba antes de v0.3.0.",
       "pasos": [
         "Abre una sesión maestra (o escríbeme aquí) antes de empezar: la prueba va con ella.",
         "Ten tres teléfonos (Android o iPhone) y un iPhone aparte, todos con datos o wifi.",
         "Cada teléfono que haga de mesero necesita que lo autorices en el panel: Personal → Aparatos autorizados.",
-        "Sigue las secciones «Tres teléfonos y un iPhone» y «El iPhone y el aparato autorizado» de docs/piloto/ensayo.md. Además prueba: el movimiento de las pantallas (C7); los rótulos del contador (B1); cambiarte de mesa y «Llamar a mi mesero» desde otra mesa (A5, A7); «Liberar» con una solicitud esperando (A8); la mesa por limpiar (C5).",
+        "Sigue las secciones «Tres teléfonos y un iPhone» y «El iPhone y el aparato autorizado» de docs/piloto/ensayo.md. Escanear sólo enseña el menú: para sentarse, el mesero toca «Dar entrada» en la mesa y cada teléfono escribe el código o lee el QR de su pantalla. Además prueba: el movimiento de las pantallas (C7) y «Ya estás en otra mesa», con «Seguir en la mesa N» (A5).",
         "En el iPhone: añade Carta a la pantalla de inicio y da de baja el aparato con la persona dentro. Anota el nombre del aparato.",
         "Al terminar, pega la tabla llena en el chat."
       ]
