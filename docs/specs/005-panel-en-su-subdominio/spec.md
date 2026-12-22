@@ -449,7 +449,7 @@ El 500 no se puede provocar en un sitio publicado: lo cubre la prueba de T-4.39.
 | Teléfono emulado (Pixel 7) con sesión abierta y `gapi#gapi` renombrada, con lista cerrada | Google y correo apagados con «No pudimos conectar…»; el panel abre a los 30.4 s |
 | Lo mismo sin lista de nombres | El panel abre en 0.4 s, sin avisos |
 | Lo mismo que hoy, sin Trusted Types, y el segundo archivo de Google cortado | Igual de bloqueado: abre a los 30.7 s |
-| Con lista cerrada y renombrada, pero el resolver sólo en `signInWithPopup` | Abre en 0.4 s: ya no pide nada a Google al arrancar |
+| El resolver sólo en `signInWithPopup`, con sesión abierta: con la política renombrada y lista cerrada, y con el segundo archivo cortado | En los dos casos abre en 0.4 s: ya no pide nada a Google al arrancar. Sin sesión abierta no se probó |
 | Pestaña de v0.2.0, con su build y su SDK, y la carta abierta al lado | Al vaciarse el almacén vuelve al acceso sin decir la dirección nueva. Al reponer la sesión, como haría la ventana de Google, el almacén de la carta vuelve a tener una y la pestaña ya dice la dirección. Con `visibilitychange` (evento simulado) queda en cero |
 | Redirección armada con la ruta decodificada (uvicorn 0.56.0) | `%3F` y `%23` rompen el enlace, y el código acaba en el fragmento; `%0d%0a` da un 500. Con `raw_path`, el enlace llega intacto |
 | Build con dos entradas | Carta 117.8 KB gzip (hoy 114.4), panel 63.1 KB; nada del panel en la precarga |
