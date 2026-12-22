@@ -1,8 +1,8 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-22",
-  "actualizado_texto": "22 de diciembre de 2026: excepción sólo para el aviso de Pillow (D15), Opus 5.6 y Sonnet 5.6 en las sesiones (D12 y D13), y queda una pregunta sobre probar con el motor de Safari (D14)",
-  "edicion": "2026-12-22-8",
+  "actualizado_texto": "22 de diciembre de 2026: hechas B3 y B5 (T-4.31), y B8 y B9 (T-4.28); queda una pregunta sobre probar con el motor de Safari (D14)",
+  "edicion": "2026-12-22-9",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
     "comensal": {"nombre": "Comensal", "color": "#8A5A00"},
@@ -180,7 +180,7 @@
       "archivo": "app/services/analitica.py",
       "contiene": "def hash_ip(ip: str | None, *, dia: date) -> str | None:"
     },
-    {"tarjeta": "B9", "archivo": "app/services/analitica.py", "contiene": "FAMILIAS = ("},
+    {"tarjeta": "B9", "archivo": "app/services/analitica.py", "contiene": "FAMILIAS = FAMILIAS_NAVEGADOR"},
     {"tarjeta": "B17", "archivo": "app/services/alertas.py", "contiene": "ALERTAS_CORREO_PARA"},
     {"tarjeta": "B13", "archivo": "app/api/publico/menu.py", "contiene": "methods=[\"HEAD\"]"},
     {"tarjeta": "B19", "archivo": "docs/plan/perf/2026-12-19-carga-local.md", "contiene": "| 261 ms | 418 ms |"},
@@ -633,14 +633,15 @@
       "fuente": "04 §11, filas «T-4.10», «T-4.1» y «Maestra (integración de T-4.1)»; docs/plan/seguridad/2026-12-13-lista-basica.md"
     },
     {
-      "id": "B8", "seccion": "por_hacer",
+      "id": "B8", "seccion": "hecho",
       "titulo": "La huella de IP de la analítica, junto con B9",
       "tu_respuesta": "Resolverlo junto con B9, en el mismo ADR y la misma migración.",
       "decision": "Se resuelve con B9, en el mismo ADR y la misma migración: la huella de IP deja de poder revertirse con la llave del servidor.",
-      "quien": "T-4.28, con el ADR-022 que aprobaste el 19 de diciembre (B16, dentro de B9).",
-      "cuando": "Antes del primer restaurante",
+      "quien": "La construyó T-4.28: la analítica ya no calcula ni guarda ninguna huella de IP, y la migración 0014 vació las que había.",
       "relacion": ["B9"],
-      "fuente": "app/services/analitica.py; 04 §11, preguntas de la Fase 2 (12 de noviembre, pregunta 14) y fila «T-4.1» (16 de diciembre, punto d)"
+      "fuente": "app/services/analitica.py; 04 §11, preguntas de la Fase 2 (12 de noviembre, pregunta 14) y fila «T-4.1» (16 de diciembre, punto d)",
+      "pr": "https://github.com/KlvinLopez/carta/pull/162",
+      "fecha": "2026-12-22"
     },
     {
       "id": "A4", "seccion": "por_hacer",
@@ -659,16 +660,17 @@
       "fuente": "docs/specs/001-ciclo-de-la-mesa/spec.md (AC-33.10); app/services/entrada.py (`minutos_para_cerrar_primero`); app/db/models.py (umbrales); frontend/src/personal/DetalleMesa.tsx; 04 §11, fila «Maestra (integración de T-4.14)»"
     },
     {
-      "id": "B9", "seccion": "por_hacer",
+      "id": "B9", "seccion": "hecho",
       "titulo": "Analítica: una fila por visita y un conteo por platillo y día",
       "tu_respuesta": "Visita más platillo y día para los restaurantes premium, y sólo por día para los gratuitos: así no pesan casi nada. La purga, corta para los gratuitos y más larga para los premium, con más analítica. Se conservan ambos; qué puede ver cada restaurante depende de su categoría.",
       "contradiccion": "La v1 no tiene planes, y «analytics del restaurante» está en «Qué NO construir»; R6 (ADR-020) guarda 24 meses para todos. Por eso el escalonado por plan no entra a la v1: va a la Spec 002 de planes.",
       "decision": "El ADR (junto con B8) cambia las filas por evento de hoy por dos tablas: una fila por visita y un conteo por platillo y día. A 13 meses ocupan 8.9 MB por restaurante, frente a 89.5 MB hoy; sólo el conteo por día ocuparía 1.2 MB (medido el 6 de diciembre). En la v1 todos los restaurantes guardan las dos, 24 meses. Qué ve cada plan y cuánto guarda (premium, visita y platillo por día con historial largo; gratuito, sólo el conteo por día con purga corta) lo decide la Spec 002 de planes. El 19 de diciembre aprobaste el ADR-022 (tarjeta B16), que lo escribe, con la familia del navegador en la fila de la visita.",
-      "quien": "T-4.28, una hija en Opus con el skill /migracion, cuando T-4.4 y T-4.2 estén integradas; después T-4.6. La Spec 002 decide el escalonado cuando existan los planes.",
-      "cuando": "Antes de T-4.6",
+      "quien": "La construyó T-4.28 (ADR-022). Sigue T-4.6, el resumen y el reporte sobre estas tablas. La Spec 002 decide el escalonado cuando existan los planes.",
       "relacion": ["B8", "B1", "B14"],
       "fuente": "docs/research/2026-12-06-analitica-caso-real.md y .json (formas y muestra_de_las_formas); docs/research/2026-12-05-historia-de-una-mesa.md; frontend/src/comensal/analitica/cola.ts; app/db/models.py (sesion_grupal.inicio y comanda.creada_en); docs/mvp/adr/ADR-022-analitica-por-visita.md",
-      "tambien": ["B16"]
+      "tambien": ["B16"],
+      "pr": "https://github.com/KlvinLopez/carta/pull/162",
+      "fecha": "2026-12-22"
     },
     {
       "id": "B1", "seccion": "por_hacer",
@@ -821,13 +823,14 @@
       "fuente": "app/services/entrada.py; frontend/src/comensal/entrada/useEntrada.ts; 04 §11, fila «Maestra (integración de T-4.16)»"
     },
     {
-      "id": "B3", "seccion": "por_hacer",
+      "id": "B3", "seccion": "hecho",
       "titulo": "El comensal nunca ve el nombre de la cuenta de Google del dueño",
       "tu_respuesta": "Mostrar al encargado o a la persona que atendió la orden, nunca el nombre de la cuenta de Google.",
       "decision": "Si cierra o valida la cuenta alguien del personal, el comensal ve su nombre. Si lo hace el dueño desde su panel, ve «el encargado».",
-      "quien": "La hija de T-4.31 (04 §8, desde el 22 de diciembre): el servidor manda «El encargado» y el teléfono no cambia. Criterio AC-29.17.",
-      "cuando": "Antes del primer restaurante",
-      "fuente": "app/services/ciclo.py; frontend/src/comensal/cuenta/HojaCuenta.tsx; 04 §8, notas de T-3.7"
+      "quien": "La construyó T-4.31: el servidor manda «El encargado» y el teléfono no cambia. Criterio AC-29.17.",
+      "fuente": "app/services/ciclo.py; frontend/src/comensal/cuenta/HojaCuenta.tsx; 04 §8, notas de T-3.7",
+      "pr": "https://github.com/KlvinLopez/carta/pull/162",
+      "fecha": "2026-12-22"
     },
     {
       "id": "B4", "seccion": "hecho",
@@ -841,13 +844,14 @@
       "fecha": "2026-12-18"
     },
     {
-      "id": "B5", "seccion": "por_hacer",
+      "id": "B5", "seccion": "hecho",
       "titulo": "Validar un pago comprueba el total que vio el mesero",
       "tu_respuesta": "Agregar la comprobación.",
       "decision": "Al validar un pago, el teléfono manda el total que vio el mesero. Si no coincide con el de la base, el servidor responde 409 y el mesero ve el total nuevo antes de volver a tocar.",
-      "quien": "La hija de T-4.31 (04 §8, desde el 22 de diciembre): contrato, servidor, teléfono del personal y panel. Criterio AC-29.16.",
-      "cuando": "Antes del primer restaurante",
-      "fuente": "04 §11, filas «T-3.16» y su integración (13 de diciembre)"
+      "quien": "La construyó T-4.31: contrato, servidor, teléfono del personal y panel. Criterio AC-29.16.",
+      "fuente": "04 §11, filas «T-3.16» y su integración (13 de diciembre)",
+      "pr": "https://github.com/KlvinLopez/carta/pull/162",
+      "fecha": "2026-12-22"
     },
     {
       "id": "B7", "seccion": "por_hacer",

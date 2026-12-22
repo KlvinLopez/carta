@@ -182,7 +182,7 @@ def ip_de_peticion(request: Request) -> str:
         ),
     )
     # Una vez por petición (ronda 3, C1): una petición sin cookie pasa por aquí dos veces
-    # (`contar` y la ruta: `registro.abrir`, `origen_de`) y el vigía contaba llamadas. La marca
+    # (`contar` y la ruta: `registro.abrir`, `entrar`) y el vigía contaba llamadas. La marca
     # vive en el `scope` de la petición, que comparten todos sus `Request`.
     if ip == DIRECTO and not getattr(request.state, "vigia_directo_anotado", False):
         request.state.vigia_directo_anotado = True
@@ -305,8 +305,6 @@ class VentanaMovil:
 por_token = VentanaMovil(LIMITE_POR_TOKEN)
 por_ip = VentanaMovil(LIMITE_POR_IP)
 eventos_por_token = VentanaMovil(LIMITE_EVENTOS_POR_TOKEN)
-# Un `scan` por miembro y minuto: recargar la bienvenida no escribe una fila cada vez.
-scan_por_miembro = VentanaMovil(1)
 # «Agregar a alguien» (T-4.22, M3 de la ronda 1): una llave por comensal cada
 # `AGREGAR_CADA_S` segundos. [supuesto] El teléfono la pide al tocar el botón y dura 2 min, así
 # que nadie la pide más seguido; sin esto un comensal llenaba `llave_mesa` con el límite general
@@ -321,7 +319,6 @@ def vaciar() -> None:
     por_token.vaciar()
     por_ip.vaciar()
     eventos_por_token.vaciar()
-    scan_por_miembro.vaciar()
     agregar_por_miembro.vaciar()
     vigia_directo.vaciar()
 

@@ -241,12 +241,11 @@ def test_vaciar_vacia_todos_los_limitadores() -> None:
         limites.por_token,
         limites.por_ip,
         limites.eventos_por_token,
-        limites.scan_por_miembro,
     )
     for limitador in todos:
         limitador.intentar("x")
     limites.vaciar()
-    assert [len(limitador) for limitador in todos] == [0, 0, 0, 0]
+    assert [len(limitador) for limitador in todos] == [0, 0, 0]
 
 
 def _peticion(cabeceras: list[tuple[bytes, bytes]]) -> Request:
@@ -355,7 +354,6 @@ def test_el_vigia_avisa_una_vez_por_periodo_sin_cabeceras_ni_ip(
     assert "cabecera del borde" in caplog.records[0].getMessage()
 
 
-@pytest.mark.ac("AC-24.2")
 def test_ip_de_peticion_en_rotacion_acepta_vigente_y_nuevo(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -415,7 +413,7 @@ def test_ip_de_peticion_anota_en_el_vigia_solo_el_cubo_directo(
 
 def test_el_vigia_cuenta_una_vez_por_peticion(monkeypatch: pytest.MonkeyPatch) -> None:
     """Ronda 3, C1: una petición sin cookie pasa por `ip_de_peticion` en `contar` y otra vez
-    en la ruta (`origen_de`, `registro.abrir`), a veces con otro `Request` sobre el mismo
+    en la ruta (`entrar`, `registro.abrir`), a veces con otro `Request` sobre el mismo
     `scope`. El vigía cuenta peticiones, no llamadas; una petición nueva sí vuelve a contar."""
     anotadas: list[int] = []
     monkeypatch.setattr(limites.vigia_directo, "anotar", lambda: anotadas.append(1))

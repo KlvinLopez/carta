@@ -56,7 +56,7 @@
 
 ## 5. Qué mide Carta durante el piloto
 
-Escaneos, vistas de menú y de platillo, búsquedas y filtros (sin el término buscado ni el filtro elegido), órdenes y comandas, tiempos del ciclo de la mesa, para las métricas M1–M4 y G1. El **reporte semanal** de [05 §10](../plan/05_Operacion.md) (`scripts/reporte_semanal.py`) **todavía no existe** en el repositorio: pendiente (T-4.6). Cada evento queda ligado a la mesa, la sesión y el miembro (ver [inventario §3.1](../legal/inventario-de-datos.md)). Los eventos llevan una huella de IP con sal diaria, nunca la IP. Ver el [inventario](../legal/inventario-de-datos.md) §3.1.
+Quién entró a cada mesa (consta en la mesa misma), cuántas veces cada comensal abrió el menú y los platillos, buscó y filtró (sin el término buscado ni el filtro elegido), cuántas veces se abrió cada platillo, órdenes y comandas, tiempos del ciclo de la mesa, para las métricas M1–M4 y G1. El **reporte semanal** de [05 §10](../plan/05_Operacion.md) (`scripts/reporte_semanal.py`) **todavía no existe** en el repositorio: pendiente (T-4.6). Desde T-4.28 ([ADR-022](../mvp/adr/ADR-022-analitica-por-visita.md)) se guarda una fila por comensal y día, ligada al miembro y por él a su sesión y su mesa, y un conteo por platillo y día que no dice quién; ni la IP ni una huella de ella. Ver el [inventario](../legal/inventario-de-datos.md) §3.1.
 
 ## 6. Datos personales
 

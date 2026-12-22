@@ -80,11 +80,38 @@ describe('Doña Lupe sola atiende, valida pagos y limpia mesas desde su panel (A
 
     const validar = peticiones.find((p) => p.ruta.endsWith('/pago/validar'))!;
     expect(validar.ruta).toMatch(new RegExp(`^${BASE}/pedidos/miembros/[0-9a-f-]{36}/pago/validar$`));
-    expect(validar.cuerpo).toEqual({ sesion_id: sesion });
+    expect(validar.cuerpo).toEqual({ sesion_id: sesion, total_visto_centavos: 55200 });
     expect(peticiones.find((p) => p.ruta.endsWith('/limpia'))!.cuerpo).toEqual({ sesion_id: sesion });
     // Ninguna petición sin el token, ninguna a `/op`.
     expect(peticiones.every((p) => p.autorizacion === 'Bearer token-de-lupe')).toBe(true);
     expect(peticiones.every((p) => p.ruta.startsWith(BASE))).toBe(true);
+  });
+
+  // @ac AC-29.16
+  it('si la propina cambió antes de tocar, la hoja del panel no se cierra: relee y pide tocar con el total nuevo', async () => {
+    const { op, u, peticiones } = montar((o) => o.abrirMesa(2, [{ alias: 'Beto', cuenta: 'cuenta_cerrada', consumo: 48000, propina: 4800 }]), {
+      ruta: `/admin/pedidos/mesa/${idMesa(2)}`,
+    });
+    await u.click(await screen.findByRole('button', { name: 'Validar el pago de Beto' }));
+    const cobre = await screen.findByRole('button', { name: 'Sí, cobré $528.00' });
+    op.cambiarPropina(2, 'Beto', 7200); // el panel todavía no lo sabe
+    await u.click(cobre);
+    const hoja = screen.getByRole('dialog', { name: 'Validar el pago de Beto' });
+    expect(await within(hoja).findByRole('alert')).toHaveTextContent('El pago no se validó: la cuenta cambió. Revisa el total nuevo.');
+    const nuevo = await within(hoja).findByRole('button', { name: 'Ver el total nuevo ($552.00)' });
+    expect(screen.getByLabelText('Comensal Beto')).toHaveTextContent('Beto · cuenta cerrada');
+    await vi.waitFor(() => expect(nuevo).not.toHaveAttribute('aria-disabled'));
+    await u.dblClick(nuevo); // el segundo toque no cobra lo que apenas se está enseñando
+    const cobrar = await screen.findByRole('button', { name: 'Sí, cobré $552.00' });
+    expect(peticiones.filter((p) => p.ruta.endsWith('/pago/validar'))).toHaveLength(1);
+    await vi.waitFor(() => expect(cobrar).not.toHaveAttribute('aria-disabled'));
+    await u.click(cobrar);
+    await vi.waitFor(() => expect(screen.getByLabelText('Comensal Beto')).toHaveTextContent('Pagada'));
+    const sesion_id = op.mesas[1]!.sesion_id;
+    expect(peticiones.filter((p) => p.ruta.endsWith('/pago/validar')).map((p) => p.cuerpo)).toEqual([
+      { sesion_id, total_visto_centavos: 52800 },
+      { sesion_id, total_visto_centavos: 55200 },
+    ]);
   });
 
   // @ac AC-36.6
@@ -479,7 +506,7 @@ describe('el servicio del panel', () => {
     await s.cambiarEntrada('m1', 's1', true);
     await s.cerrarCuenta('i1', 's1');
     await s.reabrirCuenta('i1', 's1');
-    await s.validarPago('i1', 's1');
+    await s.validarPago('i1', 's1', 52800);
     await s.quitar('i1', 's1');
     await s.perdioSuLugar('i1', 's1');
     await s.pasarCuenta('i1', 's1', 'i2');
@@ -497,7 +524,7 @@ describe('el servicio del panel', () => {
       ['POST', `${P}/mesas/m1/entrada`, { sesion_id: 's1', cerrada: true }],
       ['POST', `${P}/miembros/i1/cuenta/cerrar`, { sesion_id: 's1' }],
       ['POST', `${P}/miembros/i1/cuenta/reabrir`, { sesion_id: 's1' }],
-      ['POST', `${P}/miembros/i1/pago/validar`, { sesion_id: 's1' }],
+      ['POST', `${P}/miembros/i1/pago/validar`, { sesion_id: 's1', total_visto_centavos: 52800 }],
       ['POST', `${P}/miembros/i1/quitar`, { sesion_id: 's1' }],
       ['POST', `${P}/miembros/i1/flotante`, { sesion_id: 's1' }],
       ['POST', `${P}/miembros/i1/pasar-cuenta`, { sesion_id: 's1', destino_miembro_id: 'i2' }],

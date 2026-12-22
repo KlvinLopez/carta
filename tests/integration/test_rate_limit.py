@@ -178,7 +178,6 @@ async def test_un_token_falso_o_vencido_cuenta_en_el_cubo_de_la_ip(
     _es_429(await cliente.get(f"{P}/sesion", headers=con_token("otro.falso.x")))
 
 
-@pytest.mark.ac("AC-24.2")
 async def test_por_el_borde_otra_ip_tiene_su_cubo(
     cliente: AsyncClient, monkeypatch: pytest.MonkeyPatch, reloj: Reloj
 ) -> None:
@@ -198,7 +197,6 @@ async def test_por_el_borde_otra_ip_tiene_su_cubo(
     assert (await cliente.get(f"{P}/menu/no-existe", headers=otra)).status_code == 404
 
 
-@pytest.mark.ac("AC-24.2")
 async def test_entrando_directo_rotar_cabeceras_no_elige_el_cubo(
     cliente: AsyncClient, monkeypatch: pytest.MonkeyPatch, reloj: Reloj
 ) -> None:

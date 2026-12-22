@@ -191,6 +191,24 @@ uv run python scripts/verificar_trazabilidad.py --tarea T-x.y --estricto
 # para la puerta, una corrida a la vez.
 ```
 
+**La puerta en grupos a la vez, cada uno en su base** (ronda 1 de T-4.28): con bases distintas no chocan `test_seed.py` ni las carreras de importaciones. Medido: el grupo más lento tardó 3 min 31 s en una sesión de nube de 4 CPU; la corrida única de la CI, 11 min 41 s (otra máquina). Las bases no se borran (el hook no deja): ponles un nombre nuevo cada vez.
+
+```bash
+U=$(echo "$TEST_DATABASE_URL" | sed 's#postgresql+asyncpg://#postgresql://#; s#/carta_test$#/postgres#')
+for g in 1 2 3 4; do psql "$U" -qAt -c "CREATE DATABASE carta_test_<nuevo>_g$g TEMPLATE template0"; done
+python3 -c "import pathlib as p;f=sorted([*p.Path('tests/unit').glob('test_*.py'),*p.Path('tests/integration').glob('test_*.py')],key=lambda x:-x.stat().st_size);g=[[] for _ in range(4)];t=[0]*4
+for x in f:i=t.index(min(t));g[i].append(str(x));t[i]+=x.stat().st_size
+[open(f'<scratchpad>/grupo{i+1}.txt','w').write(' '.join(l)) for i,l in enumerate(g)]"
+for g in 1 2 3 4; do ENTORNO=pruebas TEST_DATABASE_URL="${TEST_DATABASE_URL%/carta_test}/carta_test_<nuevo>_g$g" \
+  nohup uv run pytest -q -p no:cacheprovider $(cat <scratchpad>/grupo$g.txt) > <scratchpad>/g$g.log 2>&1 & done
+# Espera con `timeout 580 tail -n0 -f --pid=<pid> /dev/null` por grupo; la suma de «passed» es la de la suite (sin las `live`).
+```
+
+**Analítica: un `dish_view` cuenta una vez por minuto por miembro y platillo** (`analitica.vistas_recientes`, ronda 1 de T-4.28). `limites_en_cero` la vacía antes y después de cada prueba; una prueba que manda el mismo platillo más de una vez y no prueba la ventana usa la fixture `vistas_espaciadas` (cada consulta adelanta el reloj de la ventana más de un minuto), y una que la prueba fija su reloj (`reloj_vistas` en `tests/integration/test_analitica.py`).
+
+- **`@pytest.mark.ac` va justo encima del `def`**, debajo de un `parametrize`: el verificador busca el `def` en las 40 líneas siguientes (`LINEAS_HASTA_DEF`) y una lista más larga de casos lo deja como `archivo::?` (T-4.28).
+- **Frontend: los tipos los revisa `npm --prefix frontend run build`** (`tsc -b`, también los `*.test.ts` y los mocks); `npx tsc --noEmit -p frontend` no los revisa y da 0 con una prueba mal tipada (T-3.11 y otra vez T-4.28). Las pruebas se corren con `npm --prefix frontend test`: desde la raíz con `--root` fallan las que leen archivos por ruta relativa.
+
 El CI (`.github/workflows/ci.yml`) corre lo mismo sobre PostgreSQL 16 en cada push a `master`, `agente/**` y `claude/**` y en cada PR.
 
 ## Probar un PDF con QR (T-1.5)
@@ -241,6 +259,9 @@ La CI corre con `ENTORNO=pruebas` y la sesión de agente con `desarrollo`: una p
 4. **Un campo nuevo en un esquema de respuesta sale requerido en `api.d.ts`** (aunque tenga valor por omisión) y rompe los mocks tipados de `frontend/src/mocks/`. Tras `sincronizar`, corre `npm --prefix frontend run build` (no `tsc -p frontend`, que no los revisa) antes del push.
 5. **Nunca elijas «el segundo» de una lista ordenada por `id`:** los ids son UUID aleatorios y la posición cambia entre corridas (pasa en local y falla en la CI). Identifica la fila por diferencia (los ids de antes contra los de después) o por un dato propio.
 6. **La mesa pagada sin limpiar:** se arma con `_pagada` de `tests/integration/test_mesa_por_limpiar.py` (ronda servida, cerrar, validar). La espera y su aviso los retiró T-4.26: un aviso viejo se escribe con `fabricas.crear_llamada(..., motivo="mesa_por_limpiar")` y ninguna lectura del piso lo ve (`sesion.llamada_de_un_comensal`).
+7. **Un cargo repartido a mano** (`RepartoCargo`): la fila que crea la app es la `posicion = 1`, así que la que añadas lleva 2 o más. Con dos iguales el centavo del resto va según el id, y la prueba pasa o falla según la corrida. Un precio con centavos impares (33.33) se pone en `platillo` **antes** de pedir: INV-3 no deja tocar un ítem confirmado.
+8. **«No se escribió nada»** se prueba con una foto de cada fila de la mesa y su `xmin` (`_foto` en `tests/integration/test_pago_total_visto.py`): cambia aunque se reescriban los mismos valores.
+9. **«La hoja se cerró» puede ser obra de la línea** (pantalla del personal con el simulador): el aviso trae la mesa ya cambiada y quita la hoja aunque el código no la cierre. Para probar que la cierra el toque o la respuesta, `op.silenciarAvisos()` antes. Y un `$` seguido de letras o números en el título de un `it.each` se interpola (`$552` sale «undefined»).
 
 ## Pasadas en navegador del personal y del panel (trampas de T-3.29)
 

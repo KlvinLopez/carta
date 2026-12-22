@@ -7,7 +7,7 @@
  *
  * Como `capturas-comensal.mjs`: levanta Vite con una página temporal (`captura-personal.html` + `src/captura-personal.tsx`,
  * que se borran al terminar) y usa Playwright. Genera: lista, mesa-armando (recordatorio de 30 min), mesa-cuentas
- * (cuentas cerradas con consumo, propina y total), hoja-validar, hoja-correcciones, hoja-pasar y
+ * (cuentas cerradas con consumo, propina y total), hoja-validar, hoja-validar-cambio (el total cambió antes de tocar, T-4.31), hoja-correcciones, hoja-pasar y
  * mesa-pagada (con «Mesa limpia»), y (T-3.29) aparato (el aviso con el código y su QR) y aparato-limite (el tope de códigos esperando), y (T-4.25) dar-entrada (la llave con su QR), cerrar-primero y mesa-etiquetas (marca, dudas y etiquetas de la comanda). **Falla** (código ≠ 0) si hay scroll horizontal o si un control tocable mide menos de 44 px de alto.
  * Desde T-4.26 (Spec 004, A14) ya no hay solicitudes de entrada ni aviso de la mesa por limpiar que capturar.
  */
@@ -66,6 +66,7 @@ op.abrirMesa(4, [{ alias: 'Eva', cuenta: 'pagada', consumo: 9000 }]);
 op.ultimaAccion(4, 60);
 op.abrirMesa(1, [{ alias: 'Hugo', orden: 'armando' }]);
 op.ultimaAccion(1, 60);
+(window as unknown as { __op: typeof op }).__op = op;
 if (p === 'mesa-etiquetas') {
   op.crearComanda(2, undefined, 2, false, { telefonos_en_la_mesa: 5, confirma_en_la_mesa: true });
   op.dudar(2, 'Sofía', 2);
@@ -122,6 +123,15 @@ createRoot(document.getElementById('app')!).render(
       await pagina.getByRole('button', { name: 'Validar el pago de Beto' }).click();
       await pagina.getByRole('dialog').waitFor();
     },
+    'hoja-validar-cambio': async () => {
+      await pagina.getByRole('heading', { name: 'Mesa 3' }).waitFor();
+      await pagina.getByRole('button', { name: 'Validar el pago de Beto' }).click();
+      await pagina.getByRole('button', { name: 'Sí, cobré $552.00' }).waitFor();
+      await pagina.evaluate(() => window.__op.cambiarPropina(3, 'Beto', 9600)); // la pantalla todavía no lo sabe
+      await pagina.getByRole('button', { name: 'Sí, cobré $552.00' }).click();
+      await pagina.getByRole('dialog').getByRole('alert').waitFor();
+      await pagina.getByRole('button', { name: 'Ver el total nuevo ($576.00)' }).waitFor();
+    },
     'hoja-correcciones': async () => {
       await pagina.getByRole('heading', { name: 'Mesa 2' }).waitFor();
       await pagina.getByRole('button', { name: 'Correcciones de Sofía' }).click();
@@ -163,7 +173,7 @@ createRoot(document.getElementById('app')!).render(
       await pagina.getByRole('button', { name: 'Volver a intentar' }).waitFor();
     },
   };
-  const url = { lista: 'lista', 'mesa-armando': 'mesa-2', 'mesa-cuentas': 'mesa-3', 'hoja-validar': 'hoja-validar', 'hoja-correcciones': 'hoja-corr', 'hoja-pasar': 'hoja-pasar', 'mesa-pagada': 'mesa-4', 'dar-entrada': 'dar-entrada', 'cerrar-primero': 'cerrar-primero', 'mesa-etiquetas': 'mesa-etiquetas', aparato: 'aparato', 'aparato-limite': 'aparato-limite' };
+  const url = { lista: 'lista', 'mesa-armando': 'mesa-2', 'mesa-cuentas': 'mesa-3', 'hoja-validar': 'hoja-validar', 'hoja-validar-cambio': 'hoja-validar-cambio', 'hoja-correcciones': 'hoja-corr', 'hoja-pasar': 'hoja-pasar', 'mesa-pagada': 'mesa-4', 'dar-entrada': 'dar-entrada', 'cerrar-primero': 'cerrar-primero', 'mesa-etiquetas': 'mesa-etiquetas', aparato: 'aparato', 'aparato-limite': 'aparato-limite' };
   for (const [ancho, alto] of [[375, 667], [820, 1180]]) {
     await pagina.setViewportSize({ width: ancho, height: alto });
     for (const [nombre, esperar] of Object.entries(pasos)) {

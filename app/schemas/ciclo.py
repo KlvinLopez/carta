@@ -2,14 +2,18 @@
 
 **Dinero en centavos enteros** (Spec 001 §7: la cuenta se calcula sobre el reparto del cargo, en
 centavos, y el resto del redondeo va a la última fila). El precio nunca viene del cliente
-(regla dura 4): ningún cuerpo de entrada lleva precio, monto, descuento ni cupón (AC-37.11).
+(regla dura 4): ningún cuerpo de entrada lleva precio, monto, descuento ni cupón (AC-37.11). El
+`total_visto_centavos` de «validar el pago» (AC-29.16) no es un monto que se guarde o se use: sólo
+se compara con el total que calcula el servidor.
 La propina es un **dato declarado** por el comensal, nunca dinero que Carta reciba, guarde o
 reparta (AC-37.9); el personal ve el consumo, la propina y el total a cobrar, que nunca baja del
 consumo (AC-37.6).
 
 **Sin datos del comensal en las marcas ni en la propina** (AC-35.5, regla dura 10): ni alias, ni
 IP, ni cookie. El autor de un paso es «comensal», «sistema» o el nombre de la persona del
-personal o del operador que lo hizo (que es del restaurante, no del comensal).
+personal o del operador que lo hizo (que es del restaurante, no del comensal). Al comensal, un
+operador le sale como `EL_ENCARGADO` (AC-29.17): el nombre de su cuenta es sólo para el
+restaurante.
 """
 
 from __future__ import annotations
@@ -23,7 +27,13 @@ from pydantic import Field, model_validator
 from app.schemas.comun import Entrada, Esquema, Precio
 
 # Centavos: `INTEGER` en la base (≤ 21 millones de pesos por cuenta, de sobra).
-Centavos = Annotated[int, Field(ge=0, le=2_000_000_000, examples=[48000])]
+TOTAL_MAXIMO_CENTAVOS = 2_000_000_000
+Centavos = Annotated[int, Field(ge=0, le=TOTAL_MAXIMO_CENTAVOS, examples=[48000])]
+# El total que la persona vio al validar el pago (AC-29.16): la cota de `total_a_cobrar_centavos`,
+# y estricto como la propina (`528.0` o `"52800"` son 422).
+CentavosVistos = Annotated[
+    int, Field(ge=0, le=TOTAL_MAXIMO_CENTAVOS, strict=True, examples=[52800])
+]
 # La propina que declara el comensal: hasta 1 millón de pesos [supuesto: muy por encima de
 # cualquier cuenta real]. No basta para que consumo + propina quepa siempre en el total
 # (`Centavos`, ≤ 2e9; un consumo de 1,950,000,000 centavos más la propina máxima se pasa): el
@@ -72,10 +82,15 @@ PasoCiclo = Literal[
 EstadoPartida = Literal["vigente", "cancelado_personal"]
 OrigenPartida = Literal["comensal", "personal"]
 
+# Cómo le sale al comensal un autor de tipo `operador`, sea el dueño o un gerente (AC-29.17,
+# registro B3).
+EL_ENCARGADO = "El encargado"
+
 
 class Autor(Esquema):
     """Quién hizo un paso. `nombre` sólo para el personal o el operador (p. ej. «Marisol»):
-    nunca el alias del comensal."""
+    nunca el alias del comensal. En lo que lee el comensal, un `operador` se llama siempre
+    «El encargado» (AC-29.17); el personal y el panel reciben su nombre real."""
 
     tipo: TipoAutor
     nombre: str | None = Field(default=None, examples=["Marisol"])

@@ -167,7 +167,7 @@ describe('las 14 acciones sobre la mesa: método, URL y cuerpo exactos', () => {
     ['abrir la entrada', (s) => s.cambiarEntrada(M, S, false), `/mesas/${M}/entrada`, { sesion_id: S, cerrada: false }],
     ['cerrarCuenta', (s) => s.cerrarCuenta(X, S), `/miembros/${X}/cuenta/cerrar`, { sesion_id: S }],
     ['reabrirCuenta', (s) => s.reabrirCuenta(X, S), `/miembros/${X}/cuenta/reabrir`, { sesion_id: S }],
-    ['validarPago', (s) => s.validarPago(X, S), `/miembros/${X}/pago/validar`, { sesion_id: S }],
+    ['validarPago', (s) => s.validarPago(X, S, 52800), `/miembros/${X}/pago/validar`, { sesion_id: S, total_visto_centavos: 52800 }],
     ['quitar', (s) => s.quitar(X, S), `/miembros/${X}/quitar`, { sesion_id: S }],
     ['perdioSuLugar', (s) => s.perdioSuLugar(X, S), `/miembros/${X}/flotante`, { sesion_id: S }],
     ['pasarCuenta', (s) => s.pasarCuenta(X, S, M), `/miembros/${X}/pasar-cuenta`, { sesion_id: S, destino_miembro_id: M }],
@@ -236,7 +236,7 @@ describe('cada respuesta de las acciones del mock cumple MesaDetalleOp', () => {
     ok('cerrarCuentasMesa', await s.cerrarCuentasMesa(idMesa(3), s3));
     ok('reabrirMesa', await s.reabrirMesa(idMesa(3), s3));
     ok('cerrarCuentasMesa', await s.cerrarCuentasMesa(idMesa(3), s3));
-    for (const m of op.miembros[idMesa(3)]!) ok('validarPago', await s.validarPago(m.id, s3));
+    for (const m of op.miembros[idMesa(3)]!) ok('validarPago', await s.validarPago(m.id, s3, m.cuenta.total_a_cobrar_centavos));
     ok('mesaLimpia', await s.mesaLimpia(idMesa(3), s3));
   });
 });

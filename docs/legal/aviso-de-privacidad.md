@@ -27,7 +27,7 @@ Fuentes y fecha de consulta: sección «Fuentes» al final.
 >
 > **Quién es responsable.** `[NOMBRE DEL RESPONSABLE]`, con domicilio en `[DOMICILIO]`.
 >
-> **Qué datos usamos.** El apodo que escribas (o «Comensal N»), lo que pidas y las notas que le pongas a un platillo, la propina que declares al cerrar tu cuenta, y datos técnicos de uso (una huella de tu IP que no permite saber cuál es tu IP, y qué navegador usas). **No te pedimos ni guardamos tu nombre real, correo, teléfono, ni pagos.** Tus filtros de alérgenos se quedan en tu teléfono.
+> **Qué datos usamos.** El apodo que escribas (o «Comensal N»), lo que pidas y las notas que le pongas a un platillo, la propina que declares al cerrar tu cuenta, y datos de uso del menú (cuántas veces lo abriste, abriste un platillo, buscaste o filtraste, y qué familia de navegador usas; **ni tu IP ni una huella de ella**). **No te pedimos ni guardamos tu nombre real, correo, teléfono, ni pagos.** Tus filtros de alérgenos se quedan en tu teléfono.
 >
 > **Para qué.** Para que tu mesa arme su orden y el personal la reciba; para llevar la cuenta de la mesa; y para medir y mejorar el servicio (sin identificarte). Todo es necesario para darte el servicio.
 >
@@ -61,7 +61,7 @@ Fuentes y fecha de consulta: sección «Fuentes» al final.
 | Tu orden | Platillos, cantidades, precio al momento de pedir, estado. |
 | Notas para la cocina | Texto libre de hasta 140 caracteres. |
 | Propina declarada | Un monto que tú eliges al cerrar tu cuenta. Carta **no cobra ni custodia** la propina. |
-| Huellas de uso | Eventos de uso del menú (escaneo, vista de menú o de platillo, que buscaste o filtraste, **sin lo que escribiste ni los filtros**); un código derivado de tu IP con una sal que cambia cada día (no es tu IP); la familia de tu navegador (por ejemplo «ios-safari»). |
+| Datos de uso | Cuántas veces abriste el menú, abriste un platillo, buscaste y filtraste cada día (**sin lo que escribiste ni los filtros**), ligado a tu lugar en la mesa; cuántas veces se abrió cada platillo ese día (sin quién); la familia de tu navegador (por ejemplo «ios-safari»); y, por 24 h, un número al azar de cada envío con su hora de llegada, para no contarlo dos veces. **Ni tu IP ni una huella de ella.** |
 | Registros técnicos | Tu IP y la ruta pedida aparecen en los registros del borde (Cloudflare) por un periodo de **[30 días — por confirmar, hueco H2 del inventario]**. |
 | Cookies del propio sitio | Una cookie de sesión (24 h sin usarse). No se usan cookies de publicidad. Ver sección 8. |
 
@@ -99,7 +99,8 @@ Nombre, dirección, teléfono, correo, logo, horario, carta (platillos, precios,
 | Dato | Plazo | Fuente |
 |---|---|---|
 | Sesiones, órdenes, comandas (apodo, notas, propina) | 24 meses desde el fin de la sesión o su última acción. **Sin código de purga al 18 de diciembre de 2026** | [03 §7](../plan/03_Datos_v1.md); [ADR-020](../mvp/adr/ADR-020-historial-del-plan-gratuito.md) |
-| Analítica (cada evento queda ligado a la mesa, la sesión y el miembro, y por éste a su apodo) | 13 meses. **Sin código de purga al 18 de diciembre de 2026.** Con T-4.28 ([ADR-022](../mvp/adr/ADR-022-analitica-por-visita.md)): una fila por visita y un conteo por platillo y día, sin huella de IP, 24 meses, con su purga | 03 §7 |
+| Analítica (una fila por visita, ligada al miembro y por éste a su apodo, y un conteo por platillo y día; sin IP ni huella de IP) | 24 meses, con su purga desde T-4.28 ([ADR-022](../mvp/adr/ADR-022-analitica-por-visita.md)) | 03 §7 |
+| Número al azar de cada envío de la analítica, con su hora de llegada | 24 h (purga periódica desde T-4.28) | 03 §7 |
 | Llaves de idempotencia | 24 h (purga horaria, según 03 §7) | 03 §7 |
 | Solicitudes de entrada a la mesa | 24 h tras vencer (purga periódica, según 03 §7) | 03 §7 |
 | Respaldos de la base | 30 días (ciclo de vida del bucket, según 03 §7) | 03 §7 |

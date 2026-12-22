@@ -73,7 +73,7 @@ from app.db.models import (  # noqa: E402
     Usuario,
 )
 from app.main import app  # noqa: E402
-from app.services import avisos, tope_entradas  # noqa: E402
+from app.services import analitica, avisos, tope_entradas  # noqa: E402
 from app.services.assets import AlmacenLocal, obtener_almacen  # noqa: E402
 from tests import fabricas  # noqa: E402
 from tests.aparato_pruebas import aparatos_de_prueba, poner_aparato  # noqa: E402
@@ -169,17 +169,19 @@ def limites_en_cero() -> Iterator[None]:
     """Los límites de tasa del comensal (T-2.3) cuentan en memoria del proceso: cada prueba
     empieza y termina con las cuentas en cero (si no, la suite entera agota el cubo de
     127.0.0.1), también las que arman su propia app. Igual el tope de entradas por red
-    (T-4.13)."""
+    (T-4.13) y la ventana de un `dish_view` por minuto de la analítica (T-4.28)."""
     limites.vaciar()
     limites_op.vaciar()
     limites_admin.vaciar()
     tope_entradas.vaciar()
     llaves_de_prueba.vaciar()
+    analitica.vistas_recientes.vaciar()
     yield
     limites.vaciar()
     limites_op.vaciar()
     limites_admin.vaciar()
     tope_entradas.vaciar()
+    analitica.vistas_recientes.vaciar()
 
 
 @pytest.fixture(autouse=True)
@@ -201,6 +203,21 @@ async def duenos_de_llave_fuera() -> AsyncIterator[None]:
     usuarios confirmados al final de una carrera con conexiones reales."""
     yield
     await borrar_duenos_creados()
+
+
+@pytest.fixture
+def vistas_espaciadas(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Cada `dish_view` llega un minuto y un segundo después del anterior en el reloj de la
+    ventana de la analítica (T-4.28, `analitica.vistas_recientes`): para las pruebas que suman
+    aperturas repetidas del mismo platillo (como las haría un comensal a lo largo de la comida) y
+    no prueban la ventana. Las que la prueban usan su propio reloj."""
+    marca = [0.0]
+
+    def reloj() -> float:
+        marca[0] += analitica.VENTANA_VISTA_S + 1
+        return marca[0]
+
+    monkeypatch.setattr(analitica.vistas_recientes, "reloj", reloj)
 
 
 @pytest.fixture

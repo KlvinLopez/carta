@@ -75,6 +75,7 @@ from app.db.models import (
     Restaurante,
     SesionGrupal,
 )
+from app.services import analitica
 from app.services.alertas import Vigilante
 
 log = logging.getLogger("carta.sesion")
@@ -958,7 +959,7 @@ class TrabajoPeriodico:
         *,
         intervalo: float = INTERVALO_CIERRE_SEGUNDOS,
         lote: int = LOTE_CIERRE,
-        reloj: Reloj = hora_actual,  # sólo para la purga de solicitudes
+        reloj: Reloj = hora_actual,  # para las purgas de solicitudes y de la analítica
         vigilante: Vigilante | None = None,
     ) -> None:
         self.fabrica = fabrica
@@ -995,9 +996,9 @@ class TrabajoPeriodico:
             await self.vigilante.soltar()  # suelta el candado de G1 para quien venga
 
     async def ciclo(self) -> int:
-        """Corre los cuatro pasos (huérfanas, solicitudes, aparatos sin recoger, códigos de
-        aparato); el fallo de uno se registra y no detiene a los demás. Regresa cuántas
-        huérfanas cerró."""
+        """Corre los siete pasos (huérfanas, solicitudes, aparatos sin recoger, códigos de
+        aparato y las tres purgas de la analítica); el fallo de uno se registra y no detiene a
+        los demás. Regresa cuántas huérfanas cerró."""
         total = 0
         try:
             total = await self._cerrar_huerfanas()
@@ -1005,24 +1006,22 @@ class TrabajoPeriodico:
             raise
         except Exception:
             log.exception("trabajo periódico: falló el cierre de huérfanas")
-        try:
-            await self._purgar_solicitudes()
-        except asyncio.CancelledError:
-            raise
-        except Exception:
-            log.exception("trabajo periódico: falló la purga de solicitudes")
-        try:
-            await self._baja_de_aparatos_sin_recoger()
-        except asyncio.CancelledError:
-            raise
-        except Exception:
-            log.exception("trabajo periódico: falló la baja de aparatos sin recoger")
-        try:
-            await self._purgar_codigos()
-        except asyncio.CancelledError:
-            raise
-        except Exception:
-            log.exception("trabajo periódico: falló la purga de códigos de aparato")
+        pasos = (
+            (self._purgar_solicitudes, "la purga de solicitudes"),
+            (self._baja_de_aparatos_sin_recoger, "la baja de aparatos sin recoger"),
+            (self._purgar_codigos, "la purga de códigos de aparato"),
+            # T-4.28 (ADR-022 punto 6): la visita y el conteo a 24 meses, los lotes a 24 h.
+            (self._purgar_visitas, "la purga de visitas de la analítica"),
+            (self._purgar_conteos, "la purga de conteos de la analítica"),
+            (self._purgar_lotes, "la purga de lotes de la analítica"),
+        )
+        for paso, que in pasos:
+            try:
+                await paso()
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                log.exception("trabajo periódico: falló %s", que)
         if self.vigilante is not None:
             try:
                 await self.vigilante.revisar()  # G1: comandas sin atender (T-4.2)
@@ -1067,6 +1066,31 @@ class TrabajoPeriodico:
         while True:
             async with self.fabrica() as sesion:
                 borrados = await aparatos.purgar_codigos(sesion, lote=self.lote)
+            if borrados < self.lote:
+                return
+
+    async def _purgar_visitas(self) -> None:
+        while True:
+            async with self.fabrica() as sesion:
+                borradas = await analitica.purgar_visitas(
+                    sesion, lote=self.lote, ahora=self.reloj()
+                )
+            if borradas < self.lote:
+                return
+
+    async def _purgar_conteos(self) -> None:
+        while True:
+            async with self.fabrica() as sesion:
+                borrados = await analitica.purgar_conteos(
+                    sesion, lote=self.lote, ahora=self.reloj()
+                )
+            if borrados < self.lote:
+                return
+
+    async def _purgar_lotes(self) -> None:
+        while True:
+            async with self.fabrica() as sesion:
+                borrados = await analitica.purgar_lotes(sesion, lote=self.lote)
             if borrados < self.lote:
                 return
 
