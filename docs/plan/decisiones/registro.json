@@ -1,8 +1,8 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-22",
-  "actualizado_texto": "22 de diciembre de 2026: hechas B3 y B5 (T-4.31), y B8 y B9 (T-4.28); queda una pregunta sobre probar con el motor de Safari (D14)",
-  "edicion": "2026-12-22-9",
+  "actualizado_texto": "22 de diciembre de 2026: hecha B17 (T-4.29); dos enmiendas esperan tu sí (A17 y B20) y hay dos preguntas nuevas sobre los correos de aviso (B21 y B22); sigue la del motor de Safari (D14)",
+  "edicion": "2026-12-22-10",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
     "comensal": {"nombre": "Comensal", "color": "#8A5A00"},
@@ -135,7 +135,7 @@
     {
       "tarjeta": "B15",
       "archivo": "docs/specs/001-ciclo-de-la-mesa/spec.md",
-      "contiene": "| Traspasos entre comensales: pedir por otro, «pásale esto», invitar, «yo invito» | | ✔ |"
+      "contiene": "NO DEBERÁ permitir «cuenta cerrada» ni «mesa limpia» mientras haya cuentas flotantes"
     },
     {"tarjeta": "A12", "archivo": "app/services/tope_entradas.py", "contiene": "TOPE_ENTRADAS_POR_RED"},
     {"tarjeta": "A11", "archivo": "frontend/src/comensal/entrada/useEntrada.ts", "contiene": "void entrar();"},
@@ -305,6 +305,325 @@
         },
         {"t": "Otra (escríbela)", "otra": true}
       ]
+    },
+    {
+      "id": "A17", "seccion": "decidir", "grupo": "mesa",
+      "corto": "Mesa sin movimiento",
+      "titulo": "¿Apruebas cómo avisa Carta de una mesa sin movimiento?",
+      "cuando": "Antes de v0.3.0: su tarea espera tu respuesta",
+      "escena": {
+        "titulo": "La mesa 4 se quedó callada",
+        "pasos": [
+          {"a": "comensal", "como": "21:00, mesa 4", "t": "Piden el último café. Nadie vuelve a tocar nada."},
+          {
+            "a": "carta",
+            "como": "21:40, a los 40 min",
+            "t": "La mesa se pone en rojo en la app del personal, como hoy."
+          },
+          {
+            "a": "carta",
+            "como": "22:20, a los 80 min",
+            "t": "Suena una vez en cada teléfono del personal: «Mesa 4: revisa o libera». El aviso se queda a la vista."
+          },
+          {
+            "a": "mesero",
+            "como": "Marisol, 22:21",
+            "t": "Ve que siguen platicando y toca «todo bien». La cuenta de minutos vuelve a cero y el aviso se quita en todos los aparatos.",
+            "tipo": "ok"
+          },
+          {
+            "a": "carta",
+            "como": "Si nadie hace nada, 23:00",
+            "t": "A los 120 min, si Marisol va a darle la entrada a otro grupo, Carta le ofrece primero «Liberar».",
+            "tipo": "alerta"
+          }
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "comparar",
+          "titulo": "Minutos sin que nadie toque nada",
+          "columnas": ["Hoy", "Propuesta"],
+          "filas": [
+            ["Amarillo", "20", "20"],
+            ["Rojo", "40", "40"],
+            ["Aviso con sonido", "No existe", "80"],
+            ["«Liberar» primero al dar la entrada", "160", "120"],
+            ["¿Los cambia el dueño?", "No hay pantalla", "Sí, en Ajustes"]
+          ]
+        }
+      ],
+      "problema": [
+        "Sale de tu respuesta a A4. Falta que confirmes las cifras con las que nace un restaurante.",
+        "Con la app del personal cerrada el aviso no suena: la v1 no manda notificaciones. Se ve al abrirla.",
+        "Tu respuesta decía que a los 120 min quien quiera entrar deja solicitud. Después elegiste que ya no haya solicitudes (A14), así que a los 120 min sólo queda ofrecer primero «Liberar».",
+        "Con la mesa ya pagada, el aviso dice «márcala limpia»."
+      ],
+      "relacion": ["A4", "A14"],
+      "fuente": "La enmienda propuesta de la Spec 001 (AC-30.13 y AC-30.14, fuera de `master` hasta tu sí); docs/specs/001-ciclo-de-la-mesa/spec.md (AC-30.6, AC-30.8 y AC-30.9); app/db/models.py (20, 40 y 120 min por omisión); app/services/entrada.py (`minutos_para_cerrar_primero`: 40 + 120)",
+      "opciones": [
+        {
+          "t": "Sí, así: 20, 40, 80 y 120",
+          "rec": true,
+          "efectos": [
+            "La maestra lanza dos tareas: servidor con los ajustes del dueño, y app del personal.",
+            "El dueño puede cambiar las cuatro cifras, siempre en ese orden."
+          ]
+        },
+        {
+          "t": "Sí, pero sin sonido: sólo a la vista",
+          "efectos": [
+            "El aviso de los 80 min se pinta arriba, junto a las llamadas, sin sonar.",
+            "Una mesa olvidada en una noche llena se nota menos."
+          ]
+        },
+        {"t": "Otra (escríbela)", "otra": true}
+      ]
+    },
+    {
+      "id": "B20", "seccion": "decidir", "grupo": "mesa",
+      "corto": "Yo pago la de Ana",
+      "titulo": "¿Apruebas las reglas de «Yo pago la de Ana»?",
+      "cuando": "Antes de v0.3.0: su tarea espera tu respuesta",
+      "escena": {
+        "titulo": "Ana se fue y su cuenta quedó en la mesa",
+        "pasos": [
+          {"a": "comensal", "como": "Ana", "t": "Se va con dos cervezas servidas, $130, sin pagar."},
+          {"a": "mesero", "como": "Marisol", "t": "Toca «Dejar su cuenta en la mesa»."},
+          {
+            "a": "comensal",
+            "como": "Beto, con $480",
+            "t": "Toca «Cerrar mi cuenta» y no puede: «La cuenta de Ana quedó en la mesa: $130. Alguien tiene que pagarla para que cierren las demás».",
+            "tipo": "alerta"
+          },
+          {
+            "a": "comensal",
+            "como": "Beto",
+            "t": "Ve las dos cervezas y confirma «Yo pago la de Ana ($130)». Su cuenta pasa a $610.",
+            "tipo": "ok"
+          },
+          {"a": "carta", "como": "Carta", "t": "Todos los demás ya pueden cerrar la suya.", "tipo": "ok"}
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "lista",
+          "titulo": "Los casos que faltaba resolver",
+          "items": [
+            {
+              "t": "Dos la toman a la vez",
+              "d": "Se la queda la primera persona. La otra ve «Beto ya paga la de Ana», sin que se le sume nada."
+            },
+            {
+              "t": "Todos habían cerrado su cuenta antes",
+              "d": "Quien la tome conserva su cuenta cerrada, con el total nuevo. Las ya pagadas no pueden tomarla."
+            },
+            {
+              "t": "La propina que Ana había elegido",
+              "d": "No se hereda. Quien paga conserva la suya y la puede cambiar hasta que validen su pago."
+            },
+            {"t": "Ana vuelve a entrar", "d": "Entra como persona nueva. Si nadie tomó su cuenta, la puede tomar ella."},
+            {
+              "t": "El total cambia mientras Beto lo mira",
+              "d": "No se pasa nada: ve el total nuevo y vuelve a confirmar."
+            }
+          ]
+        },
+        {
+          "tipo": "arbol",
+          "titulo": "Beto quiere cerrar su cuenta",
+          "nodo": {
+            "pregunta": "¿Quedó una cuenta en la mesa?",
+            "ramas": [
+              {"si": "No", "a": {"fin": "Cierra como hoy", "tipo": "ok"}},
+              {"si": "Sí, y alguien la toma", "a": {"fin": "Cierra como hoy", "tipo": "ok"}},
+              {
+                "si": "Sí, y nadie la toma",
+                "a": {"fin": "Llama al mesero: el personal le cierra y le cobra la suya", "tipo": "alerta"}
+              }
+            ]
+          }
+        }
+      ],
+      "problema": [
+        "Sale de tu respuesta a B15. Adelanta a la v1 un solo caso de «yo invito»: quedarse completa con la cuenta de quien ya no está. Invitar a alguien presente sigue en la v1.1.",
+        "El personal conserva sus salidas: pasar la cuenta a alguien, cerrar la de un comensal por él y, con permiso, liberar la mesa con cargos. Si no, un comensal que sólo quiere pagar lo suyo quedaría detenido.",
+        "Si alguien la toma por error, sólo el personal lo corrige, y pasa la cuenta completa de esa persona. Por eso se confirma con los platillos y el total a la vista."
+      ],
+      "relacion": ["B15", "B6", "C10"],
+      "fuente": "La enmienda propuesta de la Spec 001 (AC-31.13 a AC-31.17, fuera de `master` hasta tu sí); app/services/correcciones.py (`pasar_cuenta`); prototipo/js/checkout-v2.jsx («¿Quién invita?», «Yo invito»: ahí se invita a alguien presente, con montos)",
+      "opciones": [
+        {
+          "t": "Sí, con esas reglas",
+          "rec": true,
+          "efectos": [
+            "La maestra lanza dos tareas: servidor y teléfono del comensal.",
+            "Nadie cierra su cuenta mientras quede una sin dueño, salvo que el personal se la cierre."
+          ]
+        },
+        {
+          "t": "Sí, pero tampoco el personal puede cerrar cuentas hasta que alguien la tome",
+          "efectos": [
+            "El personal sólo podría pasar la cuenta de Ana o, con permiso, liberar la mesa.",
+            "Un comensal con prisa espera a que otro acepte pagar."
+          ]
+        },
+        {"t": "Otra (escríbela)", "otra": true}
+      ]
+    },
+    {
+      "id": "B21", "seccion": "decidir", "grupo": "capacidad",
+      "corto": "Correos de aviso",
+      "titulo": "¿Cuándo pagamos el envío de correos? El plan gratis deja 100 al día para todos los restaurantes juntos",
+      "cuando": "No detiene nada: hace falta antes del cuarto restaurante con su correo puesto",
+      "escena": {
+        "titulo": "Un sábado con mal servicio en cinco restaurantes",
+        "pasos": [
+          {
+            "a": "carta",
+            "como": "De 13:00 a 21:00",
+            "t": "Tres restaurantes tardan en atender. Cada uno recibe 24 avisos, su máximo.",
+            "tipo": "ok"
+          },
+          {
+            "a": "carta",
+            "como": "A los 80 correos",
+            "t": "Al cuarto restaurante le tocan 8. Ahí Carta se frena sola para no agotar los 100 que Resend regala al día.",
+            "tipo": "alerta"
+          },
+          {
+            "a": "dueno",
+            "como": "El dueño del quinto restaurante, 21:30",
+            "t": "Recibe su primer aviso del día y ya no más, aunque otras mesas esperen.",
+            "tipo": "alerta"
+          }
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "comparar",
+          "titulo": "Qué cabe en el peor día",
+          "columnas": ["Plan gratis", "Plan Pro"],
+          "filas": [
+            ["Correos al día", "100", "Sin límite diario"],
+            ["Correos al mes", "3,000", "50,000"],
+            ["Restaurantes que pueden llegar a su máximo de 24 a la vez", "3", "Todos"],
+            ["Costo al mes", "0", "20 USD"]
+          ]
+        }
+      ],
+      "problema": [
+        "Con T-4.29 cada restaurante recibe en su correo sus comandas sin atender. Todos los correos salen de la misma cuenta de Resend.",
+        "Los topes son un supuesto: 24 correos en 24 horas por restaurante y 80 entre todos. Cuántos manda un restaurante de verdad lo dirá el piloto (la línea `G1: correo enviado` del registro).",
+        "Pasada la cuota, Resend rechaza el correo y no lo guarda para después."
+      ],
+      "relacion": ["B17", "B22"],
+      "fuente": "resend.com/docs/knowledge-base/account-quotas-and-limits y resend.com/pricing, consultados el 22 de diciembre de 2026; ronda 1 de la revisión de T-4.29 (docs/plan/04_Fases_y_Tareas.md §8 y §11)",
+      "opciones": [
+        {
+          "t": "Seguir gratis en el piloto y pasar a Pro antes del cuarto restaurante",
+          "rec": true,
+          "efectos": [
+            "Cero gasto mientras haya hasta 3 restaurantes con correo: ni en el peor día se frenan los avisos.",
+            "La maestra lo pone en tus pasos antes de dar de alta el cuarto.",
+            "Con lo que mande el piloto se revisa si 24 es un buen tope."
+          ]
+        },
+        {"t": "Pagar Pro desde el piloto", "efectos": ["20 USD al mes desde ya, y el tope común desaparece."]},
+        {
+          "t": "No pagar: bajar el máximo a 10 correos por restaurante",
+          "efectos": [
+            "Caben 8 restaurantes a la vez en el peor día.",
+            "En una tarde mala el dueño deja de recibir avisos antes: 10 correos cubren unas 5 horas, a dos por hora."
+          ]
+        },
+        {"t": "Otra (escríbela)", "otra": true}
+      ]
+    },
+    {
+      "id": "B22", "seccion": "decidir", "grupo": "seguridad",
+      "corto": "Buzón comprobado",
+      "titulo": "¿Comprobamos que el correo de los avisos es del dueño?",
+      "cuando": "No detiene el piloto: hace falta antes de abrir el alta a restaurantes que no conoces",
+      "escena": {
+        "titulo": "Alguien da de alta un restaurante falso",
+        "pasos": [
+          {
+            "a": "atacante",
+            "como": "Con una cuenta de Google cualquiera",
+            "t": "Crea «Restaurante X» y en Ajustes → Correo pone el correo de otra persona.",
+            "tipo": "alerta"
+          },
+          {
+            "a": "carta",
+            "como": "A los 10 minutos",
+            "t": "Le manda a esa persona un aviso de una mesa que no conoce, desde el dominio de Carta. Hasta 24 en un día.",
+            "tipo": "alerta"
+          },
+          {
+            "a": "calvin",
+            "como": "Tú",
+            "t": "Si varios lo marcan como basura, los avisos de los restaurantes de verdad pueden empezar a caer ahí también.",
+            "tipo": "alerta"
+          }
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "comparar",
+          "titulo": "Qué pasa con cada opción",
+          "columnas": ["Comprobar", "Sólo topes"],
+          "filas": [
+            ["Correos a alguien que no los pidió", "1, para preguntarle", "Hasta 24 al día"],
+            ["Un dueño con un error de dedo", "Se entera: no le llega la confirmación", "No se entera"],
+            ["Pasos de más para el dueño", "Un toque; cero si es el correo con el que entra", "Cero"],
+            ["Trabajo", "Una tarea con un cambio en la base", "Nada"]
+          ]
+        }
+      ],
+      "problema": [
+        "El correo de Ajustes lo escribe el dueño y nadie comprueba que sea suyo.",
+        "La ronda de T-4.29 ya quita lo más peligroso: el mensaje empieza con un texto fijo de Carta y el nombre del restaurante no puede llevar enlaces.",
+        "Google o el enlace de acceso ya comprobaron el correo con el que entra el dueño. Hoy Carta no lo guarda, y puede compararlo sin guardarlo."
+      ],
+      "relacion": ["B17", "B21"],
+      "fuente": "Revisión de seguridad de T-4.29, 22 de diciembre de 2026 (docs/plan/04_Fases_y_Tareas.md §11); app/services/alertas.py; app/core/firebase.py; docs/legal/inventario-de-datos.md (H5)",
+      "opciones": [
+        {
+          "t": "Comprobarlo: un correo con un botón, y sin paso extra si es el correo con el que entra",
+          "rec": true,
+          "efectos": [
+            "Carta manda un solo correo: «¿Quieres recibir aquí los avisos de La Ceiba?». Sin el toque, no manda más.",
+            "La maestra escribe la tarea para después del piloto y antes de abrir el alta.",
+            "Al abogado le quita una pregunta abierta: qué pasa si el buzón es de otra persona."
+          ]
+        },
+        {
+          "t": "Dejar sólo los topes",
+          "efectos": [
+            "No se construye nada.",
+            "Una persona ajena puede recibir hasta 24 correos en un día; el mensaje le dice cómo dejar de recibirlos, pero lo quita el dueño, no ella."
+          ]
+        },
+        {
+          "t": "Usar siempre el correo con el que entra el dueño",
+          "efectos": [
+            "Nadie puede poner un buzón ajeno.",
+            "Carta empieza a guardar ese correo (un dato nuevo) y el dueño no puede elegir otro, como el del gerente."
+          ]
+        },
+        {"t": "Otra (escríbela)", "otra": true}
+      ]
+    },
+    {
+      "id": "B17", "seccion": "hecho",
+      "titulo": "El correo de las comandas sin atender le llega a cada restaurante; a Carta, sólo un fallo de todos",
+      "tu_respuesta": "Otra: el correo de las comandas sin atender le debe llegar al dueño y no a mí. Yo estoy creando la plataforma, pero si hay algún fallo, no voy a estar llamando a todos los restaurantes que tengan Carta. A menos de que sea un fallo global de todos los restaurantes. Pensemos como plataforma.",
+      "decision": "Cada restaurante recibe sus propias comandas sin atender en el correo que el dueño pone en Ajustes. A tu dirección sólo llega un resumen cuando les pasa a la vez a 2 o más restaurantes y a la mitad de los que están atendiendo. Como mucho salen 24 correos por restaurante y 80 entre todos en 24 horas, por cada proceso de la API que revise.",
+      "quien": "La construyó T-4.29: servidor, Ajustes, el alta y los borradores legales. No manda nada hasta que pongas la llave de Resend (P8).",
+      "fuente": "docs/plan/04_Fases_y_Tareas.md §8 (T-4.29) y §11 (22 de diciembre de 2026); app/services/alertas.py; deploy/railway/README.md, sección L",
+      "pr": "https://github.com/KlvinLopez/carta/pull/164",
+      "fecha": "2026-12-22"
     },
     {
       "id": "A16", "seccion": "hecho", "grupo": "seguridad",
@@ -648,15 +967,15 @@
       "titulo": "Una mesa sin movimiento: rojo, aviso al personal y después solicitud",
       "tu_respuesta": "Rojo a los 40 min no es problema. Si pasa más tiempo sin cambios (por ejemplo, 1 h 20, umbral que fije el dueño), un aviso al mesero para revisar o liberar la mesa. Si aun así sigue igual, a los 120 min quien quiera entrar deja solicitud y el mesero ve primero «Liberar».",
       "decision": "Con los umbrales de tu respuesta, que el dueño ajusta en el panel. (1) Rojo a los 40 min sin acciones, como hoy. (2) A los 80 min sin acciones, el personal recibe un aviso con sonido, como una llamada: «Mesa 4: revisa o libera». (3) A los 120 min sin acciones, quien escanee y no sea de la mesa deja solicitud, y el personal ve primero «Liberar» (AC-33.10, como hoy).",
-      "quien": "La maestra enmienda AC-30.6, AC-30.7 y AC-30.9 (/especificar). Después, una hija para el servidor y el panel del dueño, y otra para la app del personal.",
-      "tu_parte": "Confirmar en la spec las cifras por omisión.",
+      "quien": "La maestra escribió la enmienda el 22 de diciembre de 2026 (AC-30.13 y AC-30.14); entra a la Spec 001 cuando la apruebes. Después, una hija para el servidor y el panel del dueño, y otra para la app del personal.",
+      "tu_parte": "Contestar A17.",
       "cuando": "Antes de v0.3.0",
       "problema": [
         "Hoy, con 160 min sin acciones (40 en rojo + 120), «Dar entrada» ofrece primero «Liberar» (AC-42.18, `cerrar_primero_min` del piso); desde la Spec 004 escanear ya no deja solicitud. Con tu cifra baja a 120.",
         "Carta no manda notificaciones push: el aviso suena y se pinta en la app del personal abierta, como las llamadas.",
         "Hoy no hay pantalla para los umbrales: el dueño los podrá cambiar en Ajustes."
       ],
-      "relacion": ["C9"],
+      "relacion": ["C9", "A17"],
       "fuente": "docs/specs/001-ciclo-de-la-mesa/spec.md (AC-33.10); app/services/entrada.py (`minutos_para_cerrar_primero`); app/db/models.py (umbrales); frontend/src/personal/DetalleMesa.tsx; 04 §11, fila «Maestra (integración de T-4.14)»"
     },
     {
@@ -753,10 +1072,10 @@
         "Leo que el personal conserva sus salidas de hoy: «Pasar la cuenta» y, si nadie la absorbe, liberar con cargos (el dueño, o el capitán con C10). Si quieres que tampoco el personal pueda avanzar sin que alguien absorba, dímelo.",
         "La spec resuelve los casos: quien ya cerró su cuenta antes de que Ana se fuera, la propina de Ana, y Ana que vuelve a escanear."
       ],
-      "quien": "La maestra enmienda la Spec 001 (AC-31.8 y un caso de US-32) con /especificar. Después, una hija del servidor (la acción nueva del comensal) y otra del teléfono.",
-      "tu_parte": "Aprobar la enmienda.",
+      "quien": "La maestra escribió la enmienda el 22 de diciembre de 2026 (AC-31.13 a AC-31.17); entra a la Spec 001 cuando la apruebes. Después, una hija del servidor (la acción nueva del comensal) y otra del teléfono.",
+      "tu_parte": "Contestar B20.",
       "cuando": "Antes de v0.3.0",
-      "relacion": ["B6", "C10"],
+      "relacion": ["B6", "C10", "B20"],
       "fuente": "docs/specs/001-ciclo-de-la-mesa/spec.md (tabla de alcance, US-32, AC-31.7 y AC-31.8); 04 §11, decisiones de Calvin sobre la versión 2 de la Spec 001 (12 de noviembre); app/services/correcciones.py (perdio_su_lugar y pasar_cuenta)"
     },
     {
@@ -1209,21 +1528,6 @@
       "fuente": "04 §11, respuestas de Calvin del 16 de diciembre"
     },
     {
-      "id": "B17", "seccion": "por_hacer",
-      "titulo": "El correo de las comandas sin atender (G1) le llega a cada restaurante; a Carta, sólo un fallo de todos",
-      "cuando": "Antes del piloto",
-      "problema": [
-        "Hoy (T-4.2) el correo de G1 va sólo a la dirección de alertas de Carta, con las comandas de todos los restaurantes.",
-        "El correo del restaurante ya existe (`restaurante.email`, el campo «Correo» de Ajustes) y el inventario lo lista como «correo del negocio»: usarlo para avisos de operación es un uso nuevo que el aviso de privacidad debe decir."
-      ],
-      "relacion": ["B9"],
-      "fuente": "app/services/alertas.py; docs/legal/inventario-de-datos.md (H5); docs/plan/04_Fases_y_Tareas.md §8 (T-4.2) y §11 (fila de T-4.2, 19 de diciembre de 2026); docs/plan/01_Alcance_v1.md (G1); app/db/models.py (`Restaurante.email`); frontend/src/admin/ajustes/PantallaAjustes.tsx (campo «Correo»)",
-      "tu_respuesta": "Otra: el correo de las comandas sin atender le debe llegar al dueño y no a mí. Yo estoy creando la plataforma, pero si hay algún fallo, no voy a estar llamando a todos los restaurantes que tengan Carta. A menos de que sea un fallo global de todos los restaurantes. Pensemos como plataforma.",
-      "decision": "Cada restaurante recibe sus propias alertas de G1 (restaurante, mesa, ronda y minutos, nada del comensal) en el **correo del restaurante**: el que el dueño ya escribe en Ajustes → Correo y que Carta ya guarda (`restaurante.email`). Así no entra ningún dato nuevo al servidor y el dueño elige a qué buzón le llega. Un restaurante sin correo no recibe nada: el panel se lo pide en Ajustes y en el alta. A Carta (la dirección de alertas que pones en Railway) sólo le llega un resumen cuando el fallo parece de la plataforma: comandas sin atender en al menos 2 restaurantes y en la mitad o más de los que tienen mesas abiertas en la misma revisión [supuesto: el umbral; dato por conseguir: cuántas alertas manda el piloto]. Las caídas y los errores siguen llegándote por Sentry y por el monitor de B18. Si prefieres el correo de la cuenta con que el dueño entra al panel, es otra tarjeta: ese sí es un dato nuevo (el inventario lo tiene cerrado como H5).",
-      "quien": "La hija de **T-4.29** (04 §8, escrita por la maestra el 20 de diciembre), con su revisión; el aviso de privacidad lo revisa el abogado (P7).",
-      "tu_parte": "Nada más que confirmar que el correo del restaurante te sirve; el abogado lo ve en P7 con el resto del aviso."
-    },
-    {
       "id": "B18", "seccion": "por_hacer",
       "titulo": "El aviso de caída: HetrixTools cada minuto y el monitor de Sentry de respaldo, gratis los dos",
       "cuando": "Antes de la prueba final de T-4.2 (P8)",
@@ -1337,7 +1641,7 @@
         "Sigue la sección L de deploy/railway/README.md, que la hija de T-4.2 dejó paso a paso y en PowerShell: ahí dice qué cuenta abrir, qué variable crear en Railway y cómo comprobar cada una.",
         "Sentry: una organización con dos proyectos, uno de Python para la API y otro de navegador para la PWA, con la opción que impide guardar direcciones IP. En el de la PWA, «Allowed Domains» y un límite de eventos por llave, porque su DSN viaja en la página. Los dos DSN los pones tú en Railway (SENTRY_DSN y VITE_SENTRY_DSN): no hace falta pasarlos por el chat ni entran al repositorio.",
         "El aviso de caída (B18): una cuenta gratis de HetrixTools con un monitor sobre /health de staging y otro sobre el de producción, cada minuto, con el aviso a tu teléfono por Telegram (el bot hetrixtools_bot te da el número que pide), y en Sentry el monitor de caídas sobre producción con 2 fallos seguidos y aviso por correo. Antes del piloto, confirma en los términos de HetrixTools que el plan gratis admite un negocio, y entra a su panel una vez cada 90 días.",
-        "Resend: la cuenta, el dominio carta.cooking verificado con los registros DNS que pida en Cloudflare, y una llave sólo para enviar que guardas tú en Railway como variable sellada (RESEND_API_KEY). Nunca en el chat ni en el repositorio. El correo de las comandas sin atender irá a cada restaurante (B17, tarea T-4.29); mientras tanto llega a tu dirección de alertas.",
+        "Resend: la cuenta, el dominio carta.cooking verificado con los registros DNS que pida en Cloudflare, y una llave sólo para enviar que guardas tú en Railway como variable sellada (RESEND_API_KEY). Nunca en el chat ni en el repositorio. El correo de las comandas sin atender va a cada restaurante (B17), y a ti sólo un resumen si les pasa a varios a la vez. Antes de poner la llave en producción, cada restaurante que ya existe necesita su correo en Ajustes → Correo: sin él no recibe avisos.",
         "La prueba final (sección L, punto 4): el error forzado en Sentry, el correo de G1 y la lectura de /metrics cuando quieras. El paso que apaga staging para ver el aviso de HetrixTools, desde el lunes 21 y avisándole antes a la maestra: anota cuántos minutos tardó en llegarte.",
         "Avísale a la maestra en el chat cuando estén: ella marca la prueba final en el plan."
       ]
