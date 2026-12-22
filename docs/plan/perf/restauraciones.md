@@ -63,7 +63,7 @@ El mismo guion ensaya ahora, en local, el día que se pierde: el código de **ay
 | Qué se perdió, leído de la base de antes | `deploy/recuperacion/que_se_perdio.sql` da las cuentas que el ensayo provocó, en sus 10 renglones; también corre sobre una base de la `0004` (la de `v0.2.0`) |
 | La base de antes | igual en sus 32 tablas: conteos y huella de cada fila |
 | Ver la carta de un restaurante en la copia | `deploy/recuperacion/carta_de_antes.sql` enseña sus 22 platillos, con el precio de antes, y nada de otro restaurante |
-| `pytest tests/integration -q` sobre la copia sin datos | 3,330 pasaron en 902 s, 0 fallaron |
+| `pytest tests/integration -q` sobre la copia sin datos | 3,340 pasaron en 830 s, 0 fallaron |
 
 **La aplicación apagada, vista en un navegador** (22 de diciembre de 2026, Chromium de la sesión, un guion que no se guarda). Los teléfonos abiertos contra dos workers locales, detrás de un intermediario que corta las líneas y empieza a contestar lo que contestaría Railway sin ningún despliegue: un 404 o un 502 en JSON (**cuál de los dos, la documentación no lo dice: [ensayo]**).
 
