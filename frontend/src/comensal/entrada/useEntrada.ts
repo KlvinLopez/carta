@@ -33,6 +33,12 @@ export type VistaEntrada =
   | ({ fase: 'lista' } & DatosMesa)
   | { fase: 'error'; clase: ClaseError; restaurante: string | null; reintentarEn: number | null; detalles: DetallesRechazo | null };
 
+/** Con qué falló una entrada: quien la reintenta (T-4.36) necesita saber si vale la pena y cuánto esperar. */
+export interface FalloEntrada {
+  clase: ClaseError;
+  reintentarEn: number | null;
+}
+
 export type ResultadoSalir =
   | { ok: true }
   | { ok: false; motivo: 'cargos'; mensaje: string }
@@ -168,7 +174,7 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
   const cambiosAlias = useRef(0);
 
   const fallar = useCallback(
-    (error: unknown) => {
+    (error: unknown): FalloEntrada => {
       const crudo = claseDeError(error);
       // `/m/mesa` sin un pase que sirva no es un navegador que bloquea cookies: ya no es comensal (A5).
       const clase = codigo === null && crudo === 'credencial' ? 'sin_pase' : crudo;
@@ -178,6 +184,7 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
       const detalles = detallesDeRechazo(error);
       faseRef.current = 'error';
       setVista({ fase: 'error', clase, restaurante: detalles.restauranteNombre ?? restaurante.current, reintentarEn: espera, detalles });
+      return { clase, reintentarEn: espera };
     },
     [espejo, codigo],
   );
@@ -200,20 +207,22 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
     [espejo, codigo],
   );
 
-  const entrar = useCallback(async () => {
+  /** Devuelve el fallo si lo hubo; `null` si entró, quedó viendo u otra entrada más nueva ya la sustituyó. */
+  const entrar = useCallback(async (): Promise<FalloEntrada | null> => {
     const mio = ++intento.current;
     setVista({ fase: 'cargando' });
     try {
       const r = await entrarUnica(servicio, codigo, pase, espejo);
-      if (!vivo.current || mio !== intento.current) return;
+      if (!vivo.current || mio !== intento.current) return null;
       if (r.tipo === 'viendo') {
         restaurante.current = r.mesa.restaurante.nombre;
         faseRef.current = 'viendo';
         setVista({ fase: 'viendo', mesa: r.mesa });
       } else aplicar(r.respuesta);
+      return null;
     } catch (error) {
-      if (!vivo.current || mio !== intento.current) return;
-      fallar(error);
+      if (!vivo.current || mio !== intento.current) return null;
+      return fallar(error);
     }
   }, [servicio, codigo, pase, espejo, aplicar, fallar]);
 

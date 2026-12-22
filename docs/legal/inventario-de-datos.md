@@ -76,13 +76,15 @@ Todas las pone `app/core/seguridad.py` con `Secure` y `HttpOnly`, y son del prop
 
 ### 3.4 Lo que se guarda **sólo en el teléfono** del comensal
 
-| Dato | Clave en `localStorage` | Contenido | Fuente |
+| Dato | Clave | Contenido | Fuente |
 |---|---|---|---|
-| Filtros de alérgenos y etiquetas | `carta:filtros:v1` | Qué alérgenos quiere evitar (**dato de salud potencial; nunca sale del teléfono**) | `frontend/src/comensal/menu/filtros.ts`; regla dura 10 |
-| Propina por defecto | `carta:propina:v1` | Porcentaje elegido | `frontend/src/comensal/` |
-| Espejo de la sesión | `carta:invitado:v1` | Ids opacos; sin alias ni código de mesa | `frontend/src/comensal/entrada/` |
-| Orden en armado | `carta:orden:v1:<sesión>` | Lo que arma, 12 h de caducidad | `frontend/src/comensal/orden/` |
-| Marca de recarga | `carta:recargado:…` (en `sessionStorage`, no en `localStorage`) | Recargar una sola vez por URL | `frontend/src/recarga.ts` |
+| Filtros de alérgenos y etiquetas | `carta:filtros:v1` | Qué alérgenos quiere evitar y qué etiquetas pide (**dato de salud potencial; nunca sale del teléfono**). Sin caducidad; se borra al quitar todos los filtros | `frontend/src/comensal/menu/filtros.ts`; regla dura 10 |
+| Propina por defecto | `carta:propina:v1` | Porcentaje elegido. Sin caducidad | `frontend/src/comensal/cuenta/propina.ts` |
+| Espejo de la sesión | `carta:invitado:v1` | Ids opacos del comensal y de la sesión de la mesa, `slug` público del restaurante y huella de la mesa (nunca su código); sin alias. Sin caducidad; se borra al salir de la mesa, al cerrarse o perder el lugar, o si el código ya no vale | `frontend/src/comensal/entrada/espejo.ts` |
+| Lo armado antes de unirse | `carta:armado:v1` | `slug` público del restaurante; huella de la última mesa escaneada (nunca su código); hora en que empezó a mirar el menú; hora del último guardado y, si armó algo, su orden (platillos, cantidades, precios del menú y **nota para la cocina**, texto libre que puede decir una alergia). Una sola por teléfono. Deja de usarse a las 12 h y se borra físicamente cuando algo vuelve a leerla. Al unirse a la mesa se quitan la orden y la hora de inicio | `frontend/src/comensal/armado/` |
+| Orden en armado, ya en la mesa | `carta:orden:v1:<sesión>` | Lo que arma (con sus notas), 12 h de caducidad | `frontend/src/comensal/orden/almacenOrden.ts` |
+| Espera para volver a llamar | `carta:llamada:v1:<sesión>` (en `sessionStorage`: se va al cerrar la pestaña) | Hasta cuándo no se puede volver a llamar al mesero | `frontend/src/comensal/orden/useOrden.ts` |
+| Marca de recarga | `carta:recargado:<huella de la dirección>` (en `sessionStorage`) | La hora de la recarga, para recargar una sola vez por dirección; la clave no lleva la dirección ni el código de la mesa | `frontend/src/recarga.ts` |
 
 Además, el *service worker* guarda una copia del **menú público** del restaurante (12 h, 20 menús como máximo; sin el código de mesa en ninguna clave) para que funcione sin red (`frontend/src/sw.ts`, ADR-016).
 

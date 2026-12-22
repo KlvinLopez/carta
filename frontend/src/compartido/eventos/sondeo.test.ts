@@ -173,3 +173,96 @@ describe('sondeo sin línea (la espera del aparato del personal)', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 });
+
+describe('retroceso más largo y azar (el reintento del comensal que mira la copia, T-4.36)', () => {
+  const fallando = () => vi.fn(async (): Promise<Lectura> => ({ tipo: 'fallo', reintentarEnS: null }));
+  afterEach(() => void vi.restoreAllMocks());
+
+  it('con `retrocesoMax` la espera dobla desde `cada` y se queda en el máximo: 8, 16, 32, 60 y 60 s', async () => {
+    const leer = fallando();
+    const s = iniciarSondeo({ leer, cada: 8000, retrocesoMax: 60_000, primeraLecturaTrasCada: true });
+    for (const [espera, van] of [[8000, 1], [16_000, 2], [32_000, 3], [60_000, 4], [60_000, 5]] as const) {
+      await avanzar(espera - 1);
+      expect(leer).toHaveBeenCalledTimes(van - 1);
+      await avanzar(1);
+      expect(leer).toHaveBeenCalledTimes(van);
+    }
+    s.detener();
+  });
+
+  it.each([
+    [0, 6400, 12_800],
+    [0.5, 8000, 16_000],
+    [1, 9600, 19_200],
+  ])('con `azar` 0.2 y la suerte en %d, la primera espera son %i ms y la segunda %i ms', async (suerte, primera, segunda) => {
+    vi.spyOn(Math, 'random').mockReturnValue(suerte);
+    const leer = fallando();
+    const s = iniciarSondeo({ leer, cada: 8000, retrocesoMax: 60_000, azar: 0.2, primeraLecturaTrasCada: true });
+    await avanzar(primera - 1);
+    expect(leer).toHaveBeenCalledTimes(0);
+    await avanzar(1);
+    expect(leer).toHaveBeenCalledTimes(1);
+    await avanzar(segunda - 1);
+    expect(leer).toHaveBeenCalledTimes(1);
+    await avanzar(1);
+    expect(leer).toHaveBeenCalledTimes(2);
+    s.detener();
+  });
+
+  it('el azar nunca adelanta lo que pide `Retry-After`: sólo lo alarga', async () => {
+    for (const [suerte, espera] of [[0, 100_000], [1, 120_000]] as const) {
+      vi.spyOn(Math, 'random').mockReturnValue(suerte);
+      const leer = vi.fn(async (): Promise<Lectura> => ({ tipo: 'fallo', reintentarEnS: 100 }));
+      const s = iniciarSondeo({ leer, cada: 8000, azar: 0.2 });
+      await avanzar(0);
+      await avanzar(espera - 1);
+      expect(leer).toHaveBeenCalledTimes(1);
+      await avanzar(1);
+      expect(leer).toHaveBeenCalledTimes(2);
+      s.detener();
+    }
+  });
+
+  it('con `retryAfterComoMinimo`, un `Retry-After` corto no impide que la espera crezca: 16 y 32 s con «en 2 s»', async () => {
+    const leer = vi.fn(async (): Promise<Lectura> => ({ tipo: 'fallo', reintentarEnS: 2 }));
+    const s = iniciarSondeo({ leer, cada: 8000, retrocesoMax: 60_000, primeraLecturaTrasCada: true, retryAfterComoMinimo: true });
+    for (const [espera, van] of [[8000, 1], [16_000, 2], [32_000, 3]] as const) {
+      await avanzar(espera - 1);
+      expect(leer).toHaveBeenCalledTimes(van - 1);
+      await avanzar(1);
+      expect(leer).toHaveBeenCalledTimes(van);
+    }
+    s.detener();
+  });
+
+  it('sin `retryAfterComoMinimo`, el `Retry-After` manda aunque sea corto (la espera del aparato del personal)', async () => {
+    const leer = vi.fn(async (): Promise<Lectura> => ({ tipo: 'fallo', reintentarEnS: 2 }));
+    const s = iniciarSondeo({ leer });
+    await avanzar(0);
+    await avanzar(1999);
+    expect(leer).toHaveBeenCalledTimes(1);
+    await avanzar(1);
+    expect(leer).toHaveBeenCalledTimes(2);
+    s.detener();
+  });
+
+  it.each([
+    [20, 20_000],
+    [2, 8000],
+    [null, 8000],
+  ])('con `pedidoAlEmpezarS` %s, la primera lectura sale a los %i ms, y volver a verse no la adelanta si el servidor pidió esperar', async (pedido, primera) => {
+    const leer = vi.fn(async (): Promise<Lectura> => ({ tipo: 'ok', etag: null }));
+    const s = iniciarSondeo({ leer, cada: 8000, primeraLecturaTrasCada: true, pedidoAlEmpezarS: pedido });
+    if (pedido === 20) {
+      await avanzar(SONDEO_GUARDA_MS + 1);
+      ocultar('hidden');
+      ocultar('visible');
+      await avanzar(0);
+    }
+    await avanzar(primera - 1 - (pedido === 20 ? SONDEO_GUARDA_MS + 1 : 0));
+    expect(leer).toHaveBeenCalledTimes(0);
+    await avanzar(1);
+    expect(leer).toHaveBeenCalledTimes(1);
+    s.detener();
+  });
+});
