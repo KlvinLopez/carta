@@ -125,6 +125,33 @@ describe('Doña Lupe sola atiende, valida pagos y limpia mesas desde su panel (A
     expect(screen.getByRole('button', { name: /Liberar/ })).toBeInTheDocument();
   });
 
+  // @ac AC-29.12
+  it('libera con cargos, y la confirmación dice que queda sin pago verificado', async () => {
+    const { u } = montar((o) => o.abrirMesa(2, [{ alias: 'Ana', consumo: 48000 }]), { ruta: `/admin/pedidos/mesa/${idMesa(2)}` });
+    await u.click(await screen.findByRole('button', { name: 'Liberar con cargos' }));
+    expect(await screen.findByText(/liberada sin pago verificado/)).toBeInTheDocument();
+    await u.click(screen.getAllByRole('button', { name: 'Liberar con cargos' }).at(-1)!);
+    await vi.waitFor(() => expect(screen.queryByLabelText('Comensal Ana')).not.toBeInTheDocument());
+  });
+
+  // @ac AC-29.12
+  it('si aparece consumo por pagar con la hoja abierta, el primer toque sólo lo enseña y el segundo libera con cargos', async () => {
+    const { op, u, peticiones } = montar((o) => o.abrirMesa(2, [{ alias: 'Ana', orden: 'armando' }]), { ruta: `/admin/pedidos/mesa/${idMesa(2)}` });
+    const sesion_id = op.mesas[1]!.sesion_id;
+    await u.click(await screen.findByRole('button', { name: 'Liberar la mesa' }));
+    const hoja = await screen.findByRole('dialog');
+    // La misma sesión, ahora con consumo que nadie validó.
+    op.abrirMesa(2, [{ alias: 'Ana', orden: 'lista', consumo: 14500 }]);
+    op.linea.avisar();
+    await vi.waitFor(() => expect(within(hoja).getByRole('button', { name: 'Ver cómo quedó' })).toBeInTheDocument());
+    await u.click(within(hoja).getByRole('button', { name: 'Ver cómo quedó' }));
+    const liberaciones = () => peticiones.filter((p) => p.metodo === 'POST' && p.ruta.endsWith('/liberar'));
+    expect(liberaciones()).toHaveLength(0);
+    await u.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Liberar con cargos' }));
+    await vi.waitFor(() => expect(liberaciones()).toHaveLength(1));
+    expect(liberaciones()[0]!.cuerpo).toMatchObject({ sesion_id, con_cargos: true });
+  });
+
   it('atiende y sirve una comanda nueva con las rutas del panel', async () => {
     const { u, peticiones } = montar((o) => {
       o.abrirMesa(2, [{ alias: 'Ana', orden: 'lista' }]);

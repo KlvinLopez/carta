@@ -735,6 +735,7 @@ function Hojas({ hoja, alCerrar, detalle, puede, quedanPidiendo, hayFlotante, se
           detalle={detalle}
           alCerrar={alCerrar}
           abrir={abrir}
+          puedeConCargos={puede('liberar_con_cargos')}
           alLiberar={(conCargos, motivo) => alHacerEn(hoja.sesionId, 'liberar', (s) => servicio.liberar(mesa.id, s, conCargos, motivo), conCargos ? 'liberar_con_cargos' : undefined)}
         />
       );
@@ -902,17 +903,30 @@ interface PropsHojaLiberar {
   detalle: MesaDetalleOp;
   alCerrar: () => void;
   abrir: (h: Hoja) => void;
+  puedeConCargos: boolean;
   alLiberar: (conCargos: boolean, motivo?: 'no_habia_nadie') => void;
 }
 
 /** Liberar la mesa. Sin consumo por pagar se puede decir «No había nadie» (AC-42.20): la mesa queda marcada hasta que el dueño la regrese. */
-function HojaLiberar({ hoja, detalle, alCerrar, abrir, alLiberar }: PropsHojaLiberar) {
+function HojaLiberar({ hoja, detalle, alCerrar, abrir, puedeConCargos, alLiberar }: PropsHojaLiberar) {
   const [nadie, setNadie] = useState(false);
   const conCargos = hoja.conCargos;
   // Si el consumo por pagar cambió con la hoja abierta, el toque que venía en camino no libera: se enseña lo nuevo.
   const ahoraConCargos = conCargosDe(detalle);
   const cambio = ahoraConCargos !== conCargos;
   const verConCargos = cambio ? ahoraConCargos : conCargos;
+  // Apareció consumo con la hoja abierta (o se quitó el permiso): a quien no puede no se le ofrece liberar.
+  if (verConCargos && !puedeConCargos) {
+    return (
+      <HojaInferior abierta onCerrar={alCerrar} titulo="Liberar la mesa" descripcion="Hay consumo por pagar: sólo el dueño puede liberarla con cargos.">
+        <div className={estilos.hoja}>
+          <Boton ancho variante="fantasma" onClick={alCerrar}>
+            Entendido
+          </Boton>
+        </div>
+      </HojaInferior>
+    );
+  }
   return (
     <Confirmar
       abierta

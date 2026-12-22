@@ -273,14 +273,6 @@ describe('«No había nadie» y la mesa marcada (AC-42.20)', () => {
   });
 
   // @ac AC-42.20
-  it('con consumo por pagar no se ofrece «No había nadie»', async () => {
-    const { u } = await montarMesa(2, (o) => o.abrirMesa(2, [{ alias: 'Ana', consumo: 14500 }]), { rol: 'capitan' });
-    await u.click(screen.getByRole('button', { name: 'Liberar con cargos' }));
-    await screen.findByRole('dialog', { name: 'Liberar con cargos' });
-    expect(screen.queryByRole('button', { name: 'No había nadie en la mesa' })).not.toBeInTheDocument();
-  });
-
-  // @ac AC-42.20
   it('una mesa marcada por otra persona se ve marcada con su hora y su autor', async () => {
     await montarMesa(1, (o) => o.marcar(1, 'personal', 'Marisol'));
     const marca = await screen.findByLabelText('Mesa marcada');
@@ -421,15 +413,7 @@ describe('la ronda 1 de revisión de T-4.25', () => {
 
   // @ac AC-42.18
   it.each(['mesero', 'capitan'] as const)('con consumo por pagar, a un %s le dice que sólo el dueño puede liberarla', async (rol) => {
-    const { u } = await montarMesa(
-      2,
-      (o) => {
-        o.abrirMesa(2, [{ alias: 'Ana', cuenta: 'cuenta_cerrada', consumo: 14500 }], { estado: 'cuenta_cerrada' });
-        // La siembra (0004) no le da `liberar_con_cargos` a ningún rol; el simulado sí se lo pone al capitán.
-        o.cambiarPermisos(['reabrir', 'cambiar_entrada']);
-      },
-      { rol },
-    );
+    const { u } = await montarMesa(2, (o) => o.abrirMesa(2, [{ alias: 'Ana', cuenta: 'cuenta_cerrada', consumo: 14500 }], { estado: 'cuenta_cerrada' }), { rol });
     await u.click(screen.getByRole('button', { name: 'Dar entrada' }));
     const hoja = await screen.findByRole('dialog', { name: 'Mesa 2: ciérrala primero' });
     expect(within(hoja).getByText('Hay consumo por pagar: sólo el dueño puede liberarla con cargos.')).toBeInTheDocument();

@@ -18,6 +18,7 @@ import type {
   SesionPersonal,
 } from '../personal/servicio';
 import { crearServidorDeLineas, type OpcionesLineas } from './lineaSimulada';
+import permisosSembrados from './permisos.json';
 
 /** PIN de las personas simuladas (sólo de pruebas y capturas; el real sólo existe como hash Argon2id). */
 export const PIN_SIMULADO = '1234';
@@ -31,9 +32,12 @@ export const idPersona = (n: number) => uuid('0d', n);
 export const idPlatillo = (n: number) => uuid('0e', n);
 
 export const idMiembro = (n: number) => uuid('11', n);
-/** Como el servidor: `resolver_solicitud` sigue en la tabla y en `yo.permisos`, sin uso desde T-4.26 (ya no hay solicitudes). */
-const PERMISOS_MESERO: Permiso[] = ['marcar_agotado', 'cerrar_cuenta_comensal', 'validar_pago', 'mesa_limpia', 'cancelar_item', 'resolver_solicitud', 'quitar_comensal', 'pasar_cuenta'];
-const PERMISOS_CAPITAN: Permiso[] = [...PERMISOS_MESERO, 'cerrar_cuentas_mesa', 'cambiar_entrada', 'regenerar_codigo', 'reabrir', 'liberar_con_cargos', 'ver_resumen_turno'];
+/**
+ * Lo que la siembra le da a cada rol (`permiso_rol`, en el orden de la Spec 001 §5). Vive en `permisos.json` para que
+ * `tests/integration/test_permisos_personal.py` lo compare con la base migrada: al capitán no le toca liberar con cargos.
+ */
+const PERMISOS_MESERO = permisosSembrados.mesero as Permiso[];
+const PERMISOS_CAPITAN = permisosSembrados.capitan as Permiso[];
 
 /** Un comensal que ya está en la mesa al sembrarla (centavos en `consumo` y `propina`). */
 export interface SemillaMiembro {

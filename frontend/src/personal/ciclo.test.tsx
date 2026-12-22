@@ -168,9 +168,9 @@ describe('cerrar cuentas, validar pago y mesa limpia', () => {
     expect(screen.queryByRole('button', { name: 'Reabrir la mesa' })).not.toBeInTheDocument();
   });
 
-  it('un mesero sin el permiso no ve reabrir ni liberar con cargos', async () => {
+  it('un mesero reabre, pero no libera con cargos ni cierra la entrada', async () => {
     await montarMesa(2, (o) => o.abrirMesa(2, [{ alias: 'Ana', cuenta: 'cuenta_cerrada', consumo: 48000 }]));
-    expect(screen.queryByRole('button', { name: /Reabrir/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Reabrir la cuenta de Ana' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Liberar con cargos' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Cerrar la entrada' })).not.toBeInTheDocument();
   });
@@ -185,12 +185,18 @@ describe('cerrar cuentas, validar pago y mesa limpia', () => {
   });
 
   // @ac AC-29.12
-  it('liberar: sin cargos cualquiera; con cargos sólo con permiso y queda dicho en la confirmación', async () => {
-    const { u } = await montarMesa(2, (o) => o.abrirMesa(2, [{ alias: 'Ana', consumo: 48000 }]), { rol: 'capitan' });
-    await u.click(screen.getByRole('button', { name: 'Liberar con cargos' }));
-    expect(await screen.findByText(/liberada sin pago verificado/)).toBeInTheDocument();
-    await u.click(screen.getAllByRole('button', { name: 'Liberar con cargos' }).at(-1)!);
+  it('liberar sin consumo por pagar lo hace cualquier mesero', async () => {
+    const { op, u } = await montarMesa(2, (o) => o.abrirMesa(2, [{ alias: 'Ana', orden: 'armando' }]));
+    await u.click(screen.getByRole('button', { name: 'Liberar la mesa' }));
+    await u.click(await screen.findByRole('button', { name: 'Liberar' }));
     expect(await screen.findByText('Libre')).toBeInTheDocument();
+    expect(op.llamadas.find((l) => l.metodo === 'liberar')?.argumentos[2]).toBe(false);
+  });
+
+  // @ac AC-29.12
+  it.each(['mesero', 'capitan'] as const)('con consumo por pagar un %s no tiene con qué liberar la mesa', async (rol) => {
+    await montarMesa(2, (o) => o.abrirMesa(2, [{ alias: 'Ana', consumo: 48000 }]), { rol });
+    expect(screen.queryByRole('button', { name: /^Liberar/ })).not.toBeInTheDocument();
   });
 });
 
@@ -209,20 +215,19 @@ describe('la hoja de liberar fija su sesión y su consumo', () => {
   });
 
   // @ac AC-29.12
-  it('si aparece consumo por pagar con la hoja abierta, el primer toque sólo lo enseña y el segundo libera con cargos', async () => {
+  it('si aparece consumo por pagar con la hoja abierta, a quien no puede no se le ofrece liberar', async () => {
     const { op, u } = await montarMesa(2, (o) => o.abrirMesa(2, [{ alias: 'Ana', orden: 'armando' }]), { rol: 'capitan' });
-    const sesion = op.mesas[1]!.sesion_id;
     await u.click(screen.getByRole('button', { name: 'Liberar la mesa' }));
-    const hoja = await screen.findByRole('dialog');
+    await screen.findByRole('dialog');
     // La misma sesión, ahora con consumo que nadie validó.
     op.abrirMesa(2, [{ alias: 'Ana', orden: 'lista', consumo: 14500 }]);
     op.linea.avisar();
-    await vi.waitFor(() => expect(within(hoja).getByRole('button', { name: 'Ver cómo quedó' })).toBeInTheDocument());
-    await u.click(within(hoja).getByRole('button', { name: 'Ver cómo quedó' }));
+    expect(await screen.findByText('Hay consumo por pagar: sólo el dueño puede liberarla con cargos.')).toBeInTheDocument();
+    const despues = screen.getByRole('dialog', { name: 'Liberar la mesa' });
+    expect(within(despues).queryByRole('button', { name: /Liberar|Ver cómo quedó/ })).not.toBeInTheDocument();
+    await u.click(within(despues).getByRole('button', { name: 'Entendido' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(op.cuantas('liberar')).toBe(0);
-    await u.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Liberar con cargos' }));
-    await vi.waitFor(() => expect(op.cuantas('liberar')).toBe(1));
-    expect(op.llamadas.find((l) => l.metodo === 'liberar')?.argumentos).toEqual([idMesa(2), sesion, true]);
   });
 });
 
