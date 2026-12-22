@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 
 import { Boton } from '../../compartido/componentes';
 import { ErrorApi } from '../../compartido/http';
+import { PARA_QUE_EL_CORREO, problemaDelCorreo } from '../ajustes/servicio';
 import c from './Alta.module.css';
 import { Campo } from './Campo';
 import type { ServicioAlta } from './servicio';
@@ -16,7 +17,7 @@ function logoValido(texto: string): boolean {
   }
 }
 
-/** Paso 1 · Tu restaurante: nombre y, si lo tiene, el enlace a su logo. */
+/** Paso 1 · Tu restaurante: nombre y, si los tiene, el correo de los avisos (T-4.29) y el enlace a su logo. */
 export default function PasoRestaurante({
   servicio,
   alCrear,
@@ -25,9 +26,11 @@ export default function PasoRestaurante({
   alCrear: (restaurante: Restaurante) => void;
 }) {
   const [nombre, setNombre] = useState('');
+  const [correo, setCorreo] = useState('');
   const [logo, setLogo] = useState('');
   const [enviando, setEnviando] = useState(false);
   const [errorNombre, setErrorNombre] = useState<string | null>(null);
+  const [errorCorreo, setErrorCorreo] = useState<string | null>(null);
   const [errorLogo, setErrorLogo] = useState<string | null>(null);
   const [errorEnvio, setErrorEnvio] = useState<string | null>(null);
 
@@ -36,14 +39,22 @@ export default function PasoRestaurante({
     const nombreLimpio = nombre.trim();
     const logoLimpio = logo.trim();
     const malNombre = nombreLimpio ? null : 'Escribe el nombre de tu restaurante.';
+    const malCorreo = problemaDelCorreo(correo);
     const malLogo = logoLimpio && !logoValido(logoLimpio) ? 'Pega un enlace que empiece con https://' : null;
     setErrorNombre(malNombre);
+    setErrorCorreo(malCorreo);
     setErrorLogo(malLogo);
     setErrorEnvio(null);
-    if (malNombre || malLogo) return;
+    if (malNombre || malCorreo || malLogo) return;
     setEnviando(true);
     try {
-      alCrear(await servicio.crearRestaurante({ nombre: nombreLimpio, logo_url: logoLimpio || undefined }));
+      alCrear(
+        await servicio.crearRestaurante({
+          nombre: nombreLimpio,
+          email: correo.trim() || undefined,
+          logo_url: logoLimpio || undefined,
+        }),
+      );
     } catch (e) {
       setErrorEnvio(e instanceof ErrorApi ? e.message : 'No pudimos crear tu restaurante. Inténtalo de nuevo.');
       setEnviando(false);
@@ -64,6 +75,16 @@ export default function PasoRestaurante({
         autoComplete="organization"
         autoFocus
         error={errorNombre}
+      />
+      <Campo
+        etiqueta="Correo (opcional)"
+        type="email"
+        inputMode="email"
+        value={correo}
+        onChange={(e) => setCorreo(e.target.value)}
+        autoComplete="email"
+        error={errorCorreo}
+        ayuda={`${PARA_QUE_EL_CORREO} Sin correo no te llega ningún aviso; lo puedes poner después en Ajustes.`}
       />
       <Campo
         etiqueta="Enlace a tu logo (opcional)"

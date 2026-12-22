@@ -8,7 +8,7 @@ import type { Importacion, Mesa, Personal, Resultado, Restaurante, RolPersonal }
  * El PIN del personal sólo pasa por `crearPersonal`: nada lo guarda ni lo devuelve.
  */
 export interface ServicioAlta {
-  crearRestaurante(datos: { nombre: string; logo_url?: string }, signal?: AbortSignal): Promise<Restaurante>;
+  crearRestaurante(datos: { nombre: string; email?: string; logo_url?: string }, signal?: AbortSignal): Promise<Restaurante>;
   subirCarta(rid: string, archivo: File, signal?: AbortSignal): Promise<Importacion>;
   consultarImportacion(rid: string, id: string, signal?: AbortSignal): Promise<Importacion>;
   reintentarImportacion(rid: string, id: string, signal?: AbortSignal): Promise<Importacion>;
@@ -26,8 +26,9 @@ export function crearServicioAlta(api: ClienteHttp): ServicioAlta {
   const base = (rid: string) => `/admin/restaurantes/${encodeURIComponent(rid)}`;
   const importacion = (rid: string, id: string) => `${base(rid)}/importaciones/${encodeURIComponent(id)}`;
   return {
-    async crearRestaurante({ nombre, logo_url }, signal) {
-      const creado = await api.solicitar<Restaurante>('POST', '/admin/restaurantes', { cuerpo: { nombre }, signal });
+    async crearRestaurante({ nombre, email, logo_url }, signal) {
+      const cuerpo = email ? { nombre, email } : { nombre };
+      const creado = await api.solicitar<Restaurante>('POST', '/admin/restaurantes', { cuerpo, signal });
       if (!logo_url) return creado;
       // El alta no recibe el logo (RestauranteCrear): se pone con un PATCH. Si falla, el restaurante
       // ya existe y no se pierde el paso; el logo se puede cambiar luego en Ajustes.
