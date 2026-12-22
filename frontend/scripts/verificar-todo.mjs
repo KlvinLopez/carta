@@ -7,7 +7,8 @@
  * Cada guion prepara su propio servidor. Se recoge el código de salida de **cada uno**, con un plazo por guion y sin
  * reintentos; sale con 1 si alguno no salió con 0. Su salida va a un registro que sólo se enseña, y sólo se copia a
  * `CARTA_GUIONES_REGISTROS` (lo que la CI sube al fallar), después de comprobar que no lleva códigos de mesa, llaves,
- * pases ni cookies: si lleva algo así, no se enseña ni se copia y la corrida falla.
+ * pases ni cookies: si lleva algo así, no se enseña ni se copia y la corrida falla. Tampoco si los códigos de la corrida
+ * no se pueden leer; los registros quedan entonces en la carpeta que dice el mensaje.
  */
 import { spawn } from 'node:child_process';
 import { closeSync, copyFileSync, mkdirSync, mkdtempSync, openSync, readFileSync } from 'node:fs';
@@ -88,9 +89,20 @@ async function main() {
   const resultados = await Promise.all(GUIONES.map((nombre) => correr(nombre, join(carpeta, `${nombre}.log`))));
   for (const r of resultados) console.log(`${r.nombre}: salida ${r.codigo}, ${r.segundos} s`);
 
-  const codigos = codigosDeEstaCorrida(desde);
-  let limpios = codigos.length > 0;
-  if (!limpios) console.log('FALLO — no se pudieron leer los códigos de mesa de esta corrida: los registros no se enseñan.');
+  let codigos;
+  try {
+    codigos = codigosDeEstaCorrida(desde);
+  } catch (error) {
+    // Sin los códigos no se puede saber si un registro lleva alguno.
+    console.log(`FALLO — ${error.message} No se pudieron leer los códigos de mesa: los registros no se enseñan y quedan en ${carpeta}`);
+    process.exitCode = 1;
+    return;
+  }
+  const rojos = resultados.filter((r) => r.codigo !== 0);
+  // Sin códigos sólo es sospechoso si algún guion salió en 0, porque ése sembró mesas. Si todos fallaron al prepararse
+  // no hay código que buscar, y sus registros son lo único que dice la causa.
+  let limpios = codigos.length > 0 || rojos.length === resultados.length;
+  if (!limpios) console.log(`FALLO — no hay códigos de mesa de esta corrida: los registros no se enseñan y quedan en ${carpeta}`);
   for (const r of resultados) {
     const hallado = loQueNoDebeSalir(readFileSync(r.registro, 'utf8'), codigos);
     if (hallado.length === 0) continue;
@@ -98,7 +110,6 @@ async function main() {
     console.log(`FALLO — el registro de ${r.nombre} lleva ${hallado.join(', ')}: ningún registro se enseña ni se sube.`);
   }
 
-  const rojos = resultados.filter((r) => r.codigo !== 0);
   if (limpios && rojos.length > 0) {
     const destino = process.env.CARTA_GUIONES_REGISTROS;
     if (destino) mkdirSync(destino, { recursive: true });
