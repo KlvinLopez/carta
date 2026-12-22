@@ -641,6 +641,8 @@ def test_una_corrida_interrumpida_dice_por_donde_iba_y_no_deja_procesos(
     assert "Grupo 1 de 1: interrumpido" in salida
     assert "última prueba anotada: tests/test_cuelga.py::test_cuelga (sin terminar)" in salida
     assert "interrumpido antes de terminar" in salida
+    # La salida se imprime **después** de detenerlo: trae dónde dice pytest que estaba.
+    assert ("!! KeyboardInterrupt" in salida) is not sordo
     hijo = int((raiz / "hijo.pid").read_text(encoding="utf-8"))
     hasta(lambda: not sigue_vivo(hijo), 5)
     assert (raiz / "desmontado").exists() is not sordo  # SIGINT deja correr el desmontaje
