@@ -1,8 +1,8 @@
-# Restauraciones de respaldo (T-4.3, 05 §4)
+# Restauraciones de respaldo y ensayo de recuperación (T-4.3 y T-4.37, 05 §4)
 
 Registro de cada restauración de un respaldo de Carta. **La casilla «Una restauración de respaldo hecha y registrada» de [05 §6](../05_Operacion.md) la marca Calvin cuando la primera restauración REAL (la de abajo) esté hecha**: la prueba de ida y vuelta de la sesión usa una llave desechable y una base local, y demuestra el guion, no que el respaldo de Railway se pueda leer con la llave de Calvin.
 
-Cómo se hace una restauración real: [`deploy/README.md` §7](../../../deploy/README.md). El guion es [`scripts/restaurar.sh`](../../../scripts/restaurar.sh); su prueba, [`scripts/probar_restauracion.sh`](../../../scripts/probar_restauracion.sh). **Cifras con fuente:** todo número de esta página sale de una corrida (la salida del guion o los registros de Railway) y dice cuál; lo demás es un dato por conseguir.
+Cómo se hace una restauración real: [`deploy/README.md` §7](../../../deploy/README.md); cómo se vuelve a poner producción en marcha con un respaldo, §8. El guion es [`scripts/restaurar.sh`](../../../scripts/restaurar.sh); su prueba, [`scripts/probar_restauracion.sh`](../../../scripts/probar_restauracion.sh). **Cifras con fuente:** todo número de esta página sale de una corrida (la salida del guion o los registros de Railway) y dice cuál; lo demás es un dato por conseguir.
 
 ## 1. Lo que dicen las corridas del servicio `respaldo` de staging
 
@@ -22,7 +22,7 @@ Fuente: `uv run python scripts/railway.py despliegues respaldo` y `logs respaldo
 - **Ruido que no es un fallo:** cada corrida escribe en el error estándar el aviso de `age` sobre computación cuántica y tres avisos de `rclone` («Config file … not found»); Railway los pinta como `error`. Quien lea el log debe saberlo (nota en `deploy/respaldo/README.md`). No se tocó `respaldar.sh`: cambiarlo redesplegaría el servicio de staging sin necesidad.
 - **El tamaño crece poco:** de 187 KB a 219 KB en seis días, con el staging que usa Calvin; es el dato de partida, no una proyección.
 - **Producción:** esta sesión no puede verla (el *project token* es sólo de `staging`). **Dato por conseguir (Calvin):** que `respaldos/produccion/` tenga el archivo de hoy; cómo, en [`deploy/README.md` §7](../../../deploy/README.md), «Producción: que el respaldo del día existe».
-- **Poda:** la retención de 30 días la hace `respaldar.sh` (`rclone delete --min-age`); no hay constancia en el repositorio de una regla de ciclo de vida en el bucket de R2. **Dato por conseguir (Calvin):** si el bucket tiene esa regla (Cloudflare → R2 → `carta-privado-*` → Settings → Object lifecycle rules); sin ella la poda depende de que el servicio corra.
+- **Poda:** la retención de 30 días la hace `respaldar.sh` (`rclone delete --min-age`); además, los dos buckets privados tienen la regla de ciclo de vida `respaldos-90-dias`, que borra bajo `respaldos/` a los 90 días ([`deploy/railway/README.md`](../../../deploy/railway/README.md), «Valores reales»). **Por confirmar (Calvin, pendiente P9):** que la regla siga puesta en el panel (Cloudflare → R2 → `carta-privado-*` → Settings → Object lifecycle rules).
 
 ## 2. Prueba de ida y vuelta en la sesión (19 de diciembre de 2026)
 
@@ -42,11 +42,29 @@ Pasos: base nueva con migraciones hasta `0013_dudas_de_la_mesa` y la semilla de 
 | Rechazos | los 14 pasan (código esperado en cada uno), entre ellos el guion con finales de línea de Windows (CRLF) | salida del guion |
 
 **Lo que mide y lo que no:**
-- Con una base de 188 KB los tiempos de 0.1 y 0.5 s no dicen cuánto tardará una base real; **dato por conseguir:** el tiempo de la primera restauración real (Calvin) y, con más restaurantes, el de una base de tamaño conocido. El objetivo de 05 §4 (RTO ≤ 2 h) no se puede contrastar con esto.
+- Con una base de 188 KB los tiempos de 0.1 y 0.5 s no dicen cuánto tardará una base real; el de una base de tamaño conocido está en §5; **dato por conseguir:** el tiempo de la primera restauración real (Calvin).
 - **Las pruebas de integración no corren sobre una copia con datos** (hallazgo de esta tarea, confirma DF-27 del mapa de arquitectura): en la primera corrida completa sobre la copia con la semilla **37 de 2,895 fallaron** (2,858 pasaron; `test_personal.py` y otros, que leen tablas enteras: `select(PersonalRestaurante.pin_hash)` ve las tres personas de la semilla). Sobre la misma base sin filas pasan todas. Por eso `restaurar.sh` tiene `--sin-datos` (esquema y la fila de `alembic_version`) y la guía de Calvin hace dos restauraciones: la completa, que se comprueba con los conteos, y la del esquema, que se comprueba con las pruebas. Lo que prueba cada cosa: los conteos, que **los datos** volvieron; las pruebas, que **el esquema que trae el respaldo** es el que espera el código.
 - Es PostgreSQL 16 contra 16: **no** probó leer un volcado de 18 con un cliente 18 ni con uno 16. **Dato por conseguir (Calvin):** que la restauración real, con `postgres:18` y el cliente de la imagen `carta-respaldo`, funcione tal cual dice la guía; un servidor de otra versión mayor se evita por prudencia, no porque esté medido que falle.
 - **Lo de la guía de Calvin que NO se pudo probar con Docker** (la sesión no tiene Docker; **sin probar con Docker; lo dice la primera corrida de Calvin**): construir la imagen `carta-respaldo`, levantar `postgres:18`, la red `carta-restauracion`, los montajes de Windows (`${PWD}`, `$env:USERPROFILE`), `--env-file` escrito con el Bloc de notas y las variantes de PowerShell (5.1 y 7). Lo que sí se probó: el guion con `dash` (la shell de Ubuntu) y con CRLF (se niega con código 2 y un aviso que apunta a la guía), el comando de `pytest` de dentro del contenedor contra una base local (`uv sync --locked` con `UV_PROJECT_ENVIRONMENT` fuera del repositorio y `git archive` de la etiqueta `v0.1.0`: `test_rollback_v010.py` y `test_avisos_dos_workers.py`, que mandan señales POSIX, pasan: 10 en 72 s). La imagen de `uv` de la guía (`0.11.32-python3.12-trixie`, digest `5c141845…`) se escogió consultando el registro de ghcr.io el 19 de diciembre; que traiga `git` y que `uv sync` baje todo lo que necesita es lo que no se pudo ver sin ejecutarla.
 - La rama que baja de R2 (`rclone lsf` y `copyto`) se probó con un `rclone` de mentira que sirve una carpeta local: comprueba cómo se elige el archivo (una fecha concreta, `ultimo`, fecha sin respaldo, sin credenciales); **no** probó la conexión real a R2. La imagen `carta-respaldo` (Alpine, `ash` de busybox) tampoco se pudo construir sin Docker: el guion se verificó con `dash` y con `shellcheck` 0.12.0 (sin avisos), no con `ash`.
+
+### La vuelta a producción (22 de diciembre de 2026, T-4.37)
+
+El mismo guion ensaya ahora, en local, el día que se pierde: el código de **ayer** (el commit anterior a la última migración) con su base, su respaldo, un despliegue con migración y un día de trabajo; después restaura al lado, enciende la aplicación de hoy sobre la base nueva y la usa con **las mismas cookies** de los teléfonos que seguían abiertos ([`scripts/dia_perdido.py`](../../../scripts/dia_perdido.py)). PostgreSQL 16.15 local, `age` con llave desechable, sin Docker ni R2 ni Railway.
+
+| Qué se comprobó | Resultado |
+|---|---|
+| Guardas de `restaurar.sh` | 15 rechazos con el código esperado; el nuevo es un servidor que no contesta: lo dice y no toca nada |
+| Respaldo de una migración anterior con la imagen de hoy | `predespliegue.py` la lleva de `0013_dudas_de_la_mesa` a `0014_analitica_en_dos_tablas`; `/ready` 200, el menú 200 |
+| Respaldo de una migración posterior a la imagen que corre | avisa «la base va por delante del código», no migra, y el menú responde 200 |
+| Quien tenía la app abierta | 22 comprobaciones, las de las tablas de `deploy/README.md` §8.9 y §8.8 |
+| Respaldo de más de 3 días | todos los aparatos piden autorización otra vez |
+| Qué se perdió, leído de la base de antes | `deploy/recuperacion/que_se_perdio.sql` da las cuentas que el ensayo provocó |
+| La base de antes | igual en sus 32 tablas: conteos y huella de cada fila |
+| Ver la carta de un restaurante en la copia | `deploy/recuperacion/carta_de_antes.sql` enseña sus 22 platillos, con el precio de antes, y nada de otro restaurante |
+| `pytest tests/integration -q` sobre la copia sin datos | 3,330 pasaron en 757 s, 0 fallaron |
+
+**Lo que no prueba:** nada de Railway (levantar una base, la puerta pública, cambiar variables), ni Docker, ni PostgreSQL 18. Eso lo prueba el ensayo de §6.
 
 ## 3. Restauraciones reales
 
@@ -59,3 +77,56 @@ La primera la hace Calvin con [`deploy/README.md` §7](../../../deploy/README.md
 ## 4. Prueba mensual
 
 05 §4 pide la prueba **cada mes**: una fila de §3 cada mes y, antes del primer restaurante real, una de producción. La maestra la pide al abrir la sesión de cada mes.
+
+## 5. Cuánto tarda, por tamaño (22 de diciembre de 2026, T-4.37)
+
+`uv run python scripts/medir_restauracion.py --visitas 9000 36000 --ida-y-vuelta-ms 100` (2 min 34 s; sesión de nube de 4 núcleos, PostgreSQL 16.15 local). Las filas las hace el generador de historial de [`docs/research/2026-11-14-disco-e-historial-generador.sql`](../../research/2026-11-14-disco-e-historial-generador.sql). «Con 100 ms» pasa la conexión por un intermediario que añade esa ida y vuelta, para imitar una laptop que restaura en Railway: **los 100 ms son un supuesto**, y no limita la velocidad de subida.
+
+| Visitas | Base | Archivo cifrado | Sube a la base | Descifrar | Restaurar en la misma máquina | Restaurar con 100 ms | Idas y vueltas |
+|---|---|---|---|---|---|---|---|
+| 9,000 | 47 MB | 7.1 MB | 26 MB | 0.01 s | 1.4 s | 48.3 s | 461 |
+| 36,000 | 171 MB | 29.9 MB | 116 MB | 0.04 s | 4.4 s | 50.8 s | 461 |
+
+- **Por MB:** en la misma máquina, 2.5 s por cada 100 MB de base. Descifrar no pesa.
+- **Desde lejos manda la distancia, no el tamaño:** 461 idas y vueltas, que no crecen con las filas. A 100 ms son 46 s.
+- **La subida se suma aparte:** `pg_restore` manda los datos ya descomprimidos, 73 MB por cada 100 MB de base. A 10 Mbps, los 116 MB tardan 93 s (cuenta, no medición).
+- **Datos por conseguir (Calvin, en el ensayo):** el tiempo real desde su laptop hasta Railway, con PostgreSQL 18 y a través de Docker.
+
+## 6. Ensayo de recuperación en staging
+
+Lo hace Calvin con [`deploy/README.md` §8.14](../../../deploy/README.md), el mismo día que la primera restauración real de §3 y **después** de ella. Se llena una tabla por ensayo. Ni direcciones, ni contraseñas, ni nombres de personas.
+
+**Fecha:** _sin hacer_ · **Camino:** R2 / copia del disco / PITR · **Respaldo usado:** _AAAA-MM-DD_ · **Tamaño de la base:** ___
+
+| Paso | Guía | Empezó | Terminó | ¿Salió como dice la guía? Si no, qué viste |
+|---|---|---|---|---|
+| Imagen construida | 8.6, 1 | | | |
+| Base nueva encendida (**Active**) | 8.6, 2 | | | |
+| Puerta abierta y contraseña puesta | 8.6, 3–4 | | | |
+| Restaurado («listo en N s»: ___) | 8.6, 5–6 | | | |
+| Su carta se ve bien | 8.6, 7 | | | |
+| Puerta cerrada | 8.6, 8 | | | |
+| Aplicación apagada | 8.7, 1 | | | |
+| Variables cambiadas en `api` y `respaldo` | 8.7, 2–4 | | | |
+| `/ready` dice `"db":"ok"` | 8.7, 4 | | | |
+| Comprobado: lo de la víspera está y lo de hoy no | 8.14, 7 | | | |
+| Staging de vuelta en su base de siempre | 8.14, 8 | | | |
+
+**Desde que se apagó hasta que volvió:** ___ min · **De principio a fin:** ___ min
+
+Lo que la documentación de Railway no dice y hay que mirar (los **[ensayo]** de la guía):
+
+| Pregunta | Respuesta |
+|---|---|
+| Con `api` en **Remove**, ¿la dirección da 502 o 404? ¿Qué ve un comensal que escanea y un mesero que ya estaba dentro? | |
+| Tras **Deploy**, ¿`api` (en **Remove**) encendió sola? ¿Cuánto tardó? | |
+| ¿La imagen de la base nueva termina en `:18`? ¿Se ve antes de desplegar? | |
+| ¿Con qué botón se quita **Public Access**? ¿La dirección dejó de contestar? | |
+| Al pulsar el ojo de `DATABASE_URL`, ¿salen los `${{…}}` ya cambiados? | |
+| ¿La base nueva tiene una variable `POSTGRES_DB`? (Ahorraría escribir la dirección larga de 8.7) | |
+| ¿`respaldo` tiene un botón para correr ahora mismo, o hay que esperar a las 22:00? | |
+| **Backups**: ¿enseña las horas en UTC o en hora de Ciudad de México? | |
+| Al abrir o quitar **Public Access**, ¿aparece algo en la franja? | |
+| ¿En qué parte del despliegue de `api` de **producción** se lee la versión (`v…`)? | |
+| **Backups**: ¿qué plan tiene la cuenta?, ¿deja encender horarios y **Enable PITR**?, ¿cuánto mide el disco? | |
+| Si se levantó una copia del disco o de PITR: ¿cuánto tardó?, ¿`PGHOST` lleva el nombre de la tarjeta nueva? | |

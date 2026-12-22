@@ -29,7 +29,8 @@
 #
 # Conexión a la base de destino: variables estándar de libpq (PGHOST, PGPORT, PGUSER, PGPASSWORD,
 # PGSSLMODE…); la contraseña nunca viaja por la línea de comandos (sería visible en /proc). Sin ellas,
-# el socket local con el usuario del sistema.
+# el socket local con el usuario del sistema. En una base que no está en esta máquina (la de Railway, por
+# su dirección pública), PGSSLMODE=require: sin él, libpq acepta seguir sin cifrar (deploy/README.md §8.6).
 #
 # PostgreSQL: un `pg_restore` más viejo que el `pg_dump` que hizo el volcado NO lo lee. Los respaldos de
 # staging y producción son de PostgreSQL 18 (la base de Railway): la restauración real se hace con el
@@ -122,6 +123,11 @@ else
   R2_SECRET_ACCESS_KEY="$(printf '%s' "$R2_SECRET_ACCESS_KEY" | tr -d '\r')"
   R2_BUCKET_PRIVADO="$(printf '%s' "$R2_BUCKET_PRIVADO" | tr -d '\r')"
 fi
+# Lo mismo con las variables de conexión, si vienen de un archivo escrito en Windows.
+for variable in PGHOST PGPORT PGUSER PGPASSWORD PGSSLMODE; do
+  eval "valor=\${$variable-}"
+  [ -z "$valor" ] || { valor="$(printf '%s' "$valor" | tr -d '\r')"; export "$variable=$valor"; }
+done
 for herramienta in age psql mkfifo head; do
   command -v "$herramienta" >/dev/null 2>&1 || fallo "falta $herramienta" 2
 done
@@ -164,6 +170,13 @@ CABECERA="$(age --decrypt --identity "$llave" "$archivo" 2>/dev/null | head -c 5
 [ "$CABECERA" = "PGDMP" ] || fallo "la llave no abre el archivo, o lo que trae no es un volcado de pg_dump -Fc" 4
 
 # --- 4. La base de destino: existe (o se crea) y está vacía. ---------------------------------------
+# Primero, que el servidor conteste: con una dirección o una contraseña mal copiadas, «no pude crear la
+# base» mandaría a buscar el problema donde no está. El mensaje de psql dice host, puerto y usuario, nunca
+# la contraseña.
+if ! psql --no-psqlrc --no-password -X -At -d postgres -c "SELECT 1" >/dev/null 2>"$TMP/error"; then
+  head -n 5 "$TMP/error" >&2 || true
+  fallo "no pude conectarme al servidor de PostgreSQL (PGHOST, PGPORT, PGUSER o PGPASSWORD); no se tocó nada" 5
+fi
 existe="$(psql --no-psqlrc --no-password -X -At -d postgres -c "SELECT 1 FROM pg_database WHERE datname = '$base'" 2>/dev/null || true)"
 if [ "$existe" != "1" ]; then
   if [ "$crear" = 1 ]; then
@@ -251,4 +264,10 @@ if [ -d "$raiz/migrations/versions" ]; then
 fi
 echo "filas por tabla (sólo conteos, sin datos):"
 consulta "SELECT format('  %s.%s', table_schema, table_name) || ' ' || (xpath('/row/c/text()', query_to_xml(format('SELECT count(*) AS c FROM %I.%I', table_schema, table_name), false, true, '')))[1]::text FROM information_schema.tables WHERE table_type = 'BASE TABLE' AND table_schema NOT IN ('pg_catalog','information_schema') ORDER BY table_schema, table_name"
-echo "restaurar: ahora corre las pruebas SOBRE ESTA BASE: TEST_DATABASE_URL=<url de $base> uv run pytest tests/integration -q (ENTORNO=desarrollo)"
+# Lo que sigue depende de para qué se restauró. Las pruebas VACÍAN tablas y suponen una base sin filas:
+# nunca se corren sobre una copia que se va a usar.
+if [ "$sin_datos" = 1 ]; then
+  echo "restaurar: esta copia no trae filas: es la de las pruebas (deploy/README.md §7, paso 9)"
+else
+  echo "restaurar: compara los conteos con lo que esperabas. Si esta base va a sustituir a otra, sigue en deploy/README.md §8.7"
+fi

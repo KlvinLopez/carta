@@ -2,6 +2,8 @@
 
 Guía para **Calvin**: deja `carta.cooking` y `staging.carta.cooking` funcionando en Railway. Tiempo: más o menos una hora. Railway está en inglés, así que los botones van **tal como aparecen en pantalla** (en negritas) y la explicación en español. Nada de este documento es secreto; los secretos **sólo** se pegan en el panel de Railway, nunca en el repositorio ni en un chat.
 
+> **¿Producción perdió la base, o los datos están mal?** Esta guía no es ésa: ve a [`deploy/README.md` §8.1](../README.md#81-qué-pasó-empieza-aquí). Si alguna vez se cambió de base con ella, la de producción se llama como quedó apuntado en `docs/incidentes/`, no `Postgres`.
+
 Quién hace qué:
 
 - **Calvin** (esta guía): crea los proyectos de Firebase y la llave de Anthropic, los servicios en Railway, y pega las variables.
