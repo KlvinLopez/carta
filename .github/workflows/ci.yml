@@ -547,10 +547,11 @@ jobs:
           npm --prefix frontend run build
 
       - name: Playwright (versión fijada) y su Chromium
-        # Fuera de `frontend/`: la app no depende de Playwright.
+        # Fuera de `frontend/`: la app no depende de Playwright. Sin `--with-deps`: el runner ya trae las bibliotecas
+        # de Chromium y eso sólo pedía tipografías por apt; con el espejo lento el paso se colgó 9 min (04 §11).
         run: |
           npm install --prefix "$RUNNER_TEMP/playwright" --no-save --no-audit --no-fund playwright@1.63.0
-          "$RUNNER_TEMP/playwright/node_modules/.bin/playwright" install --with-deps chromium
+          "$RUNNER_TEMP/playwright/node_modules/.bin/playwright" install chromium
           echo "NODE_PATH=$RUNNER_TEMP/playwright/node_modules" >> "$GITHUB_ENV"
 
       - name: Los cuatro guiones a la vez
