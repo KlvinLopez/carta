@@ -125,6 +125,23 @@ describe('datos del restaurante (US-21)', () => {
     expect(sim.veces('cambiar')).toBe(0);
   });
 
+  it('dice para qué es el correo y qué pasa sin él, y no guarda dos direcciones en el campo (T-4.29)', async () => {
+    const { sim, u } = montar();
+    expect(campo('Correo')).toHaveAccessibleDescription(
+      'Aquí te avisamos si una comanda lleva más de 10 minutos sin atender. Si lo dejas vacío, no te llega ningún aviso.',
+    );
+    await u.clear(campo('Correo'));
+    await u.type(campo('Correo'), 'hola@elpaso.mx, gerente@elpaso.mx');
+    await u.click(guardar());
+    expect(await screen.findByText(/Escribe un correo válido, uno solo/)).toBeInTheDocument();
+    expect(sim.veces('cambiar')).toBe(0);
+    // Vaciarlo es la forma de dejar de recibir los avisos: el servidor lo recibe como null.
+    await u.clear(campo('Correo'));
+    await u.click(guardar());
+    await screen.findByText('Cambios guardados.');
+    expect(sim.ultima('cambiar')!.argumentos[0]).toStrictEqual({ email: null });
+  });
+
   it('un 422 del servidor sobre un campo se muestra junto a ese campo, sin «detail»', async () => {
     const { sim, u } = montar();
     sim.fallarUnaVez(

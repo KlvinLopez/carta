@@ -12,7 +12,7 @@ export interface MiembroEquipo {
 
 /**
  * Lo mínimo para reanudar el asistente tras recargar o perder la sesión: ids y paso. Vive en
- * `sessionStorage` (sólo esta pestaña) y **nunca** lleva el PIN ni el borrador editado: el borrador
+ * `sessionStorage` (sólo esta pestaña) y **nunca** lleva el PIN, el correo de los avisos ni el borrador editado: el borrador
  * se vuelve a leer de `GET …/importaciones/{id}`. Se borra al cerrar sesión y al terminar.
  */
 export interface Progreso {
@@ -54,7 +54,8 @@ export function leerProgreso(): Progreso | null {
 
 export function guardarProgreso(progreso: Progreso): void {
   try {
-    window.sessionStorage.setItem(CLAVE_ALTA, JSON.stringify(progreso));
+    const sinCorreo = { ...progreso, restaurante: { ...progreso.restaurante, email: undefined } };
+    window.sessionStorage.setItem(CLAVE_ALTA, JSON.stringify(sinCorreo));
   } catch {
     // sin almacenamiento: el asistente sigue, sólo que no se podrá reanudar
   }
