@@ -3868,7 +3868,7 @@
       "archivo": "docs/plan/05_Operacion.md",
       "seccion": "§4, objetivos",
       "dice": "RTO ≤ 2 h (crear VM con `cloud-init` + restaurar).",
-      "encontre": "Producción está en Railway y no hay un procedimiento escrito para recuperarla desde un respaldo. `deploy/README.md` §7 restaura en un contenedor de la computadora de Calvin, y `scripts/restaurar.sh` sólo acepta una base cuyo nombre diga que es temporal."
+      "encontre": "Producción está en Railway y no hay un procedimiento escrito para recuperarla desde un respaldo. `deploy/README.md` §7 restaura en un contenedor de la computadora de Calvin, y `scripts/restaurar.sh` sólo acepta una base cuyo nombre diga que es temporal. Lo corrige T-4.37 (04 §8)."
     }
   ],
   "intro_datos": "Cada supuesto del mapa, con la forma concreta de medirlo. La mayoría son mediciones de T-4.4 en staging; algunas son preguntas al panel de Railway o de Cloudflare que contesta Calvin.",

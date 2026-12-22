@@ -134,7 +134,7 @@ footer{color:var(--tinta3);font-size:.86rem;margin-top:40px}
 
 <figure class="dibujo" id="d-contexto">
 <div class="lienzo">
-<svg viewBox="0 0 780 580" role="img" aria-label="Diagrama de contexto: el comensal, el personal y el dueño llegan a Carta a través de Cloudflare; Carta corre en Railway y usa Cloudflare R2 para fotos y respaldos, Firebase para el acceso del dueño y la API de Claude para leer el PDF de la carta. Aparte, sin encender todavía: Resend para el correo de las comandas sin atender, Sentry para los errores y HetrixTools para vigilar que el servicio conteste.">
+<svg viewBox="0 0 780 580" role="img" aria-label="Diagrama de contexto: el comensal, el personal y el dueño llegan a Carta a través de Cloudflare; Carta corre en Railway y usa Cloudflare R2 para fotos y respaldos, Firebase para el acceso del dueño y la API de Claude para leer el PDF de la carta. Aparte, sin encender todavía: Resend para el correo de las comandas sin atender, Sentry para los errores y HetrixTools para vigilar, a través de Cloudflare, que el servicio conteste.">
 <defs>
 <marker id="ctx-f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
 </defs>
@@ -161,7 +161,7 @@ footer{color:var(--tinta3);font-size:.86rem;margin-top:40px}
 <text x="358" y="114" class="ch" fill="currentColor">/staff · /api/v1/op</text>
 <text x="588" y="114" class="ch" fill="currentColor">/admin · /api/v1/admin</text>
 <g class="tenue"><rect x="20" y="222" width="430" height="228" rx="18" fill="none" stroke="currentColor" stroke-dasharray="6 5"/>
-<text x="36" y="442" class="ch" fill="currentColor">Railway · environments staging y produccion</text></g>
+<text x="46" y="442" class="ch" fill="currentColor">Railway · environments staging y produccion</text></g>
 <g class="acento">
 <rect x="44" y="250" width="382" height="150" rx="18" fill="currentColor" fill-opacity=".1" stroke="currentColor" stroke-width="1.6"/>
 <text x="235" y="278" text-anchor="middle" class="tt" fill="currentColor">Carta</text>
@@ -200,21 +200,21 @@ footer{color:var(--tinta3);font-size:.86rem;margin-top:40px}
 <g fill="currentColor" fill-opacity=".07" stroke="currentColor" stroke-opacity=".5">
 <rect x="28" y="486" width="228" height="62" rx="16"/><rect x="276" y="486" width="228" height="62" rx="16"/><rect x="524" y="486" width="228" height="62" rx="16"/>
 </g>
-<text x="142" y="510" text-anchor="middle" class="tt" fill="currentColor">Resend</text>
-<text x="142" y="530" text-anchor="middle" class="ch" fill="currentColor">correo: comandas sin atender</text>
-<text x="390" y="510" text-anchor="middle" class="tt" fill="currentColor">Sentry</text>
-<text x="390" y="530" text-anchor="middle" class="ch" fill="currentColor">errores · monitor de caídas</text>
-<text x="638" y="510" text-anchor="middle" class="tt" fill="currentColor">HetrixTools</text>
-<text x="638" y="530" text-anchor="middle" class="ch" fill="currentColor">pregunta /health cada minuto</text>
+<text x="142" y="510" text-anchor="middle" class="tt" fill="currentColor">HetrixTools</text>
+<text x="142" y="530" text-anchor="middle" class="ch" fill="currentColor">pregunta /health cada minuto</text>
+<text x="390" y="510" text-anchor="middle" class="tt" fill="currentColor">Resend</text>
+<text x="390" y="530" text-anchor="middle" class="ch" fill="currentColor">correo: comandas sin atender</text>
+<text x="638" y="510" text-anchor="middle" class="tt" fill="currentColor">Sentry</text>
+<text x="638" y="530" text-anchor="middle" class="ch" fill="currentColor">errores · también pide /health</text>
 <g stroke="currentColor" stroke-width="1.6" fill="none" marker-end="url(#ctx-f)">
-<path d="M340 400V462H142V484"/>
 <path d="M390 400V484"/>
-<path d="M580 486V465H474V394H428" stroke-dasharray="5 4"/>
+<path d="M420 400V462H638V484"/>
+<path d="M32 492V184" stroke-dasharray="5 4"/>
 </g>
 </svg>
 </div>
 <p class="desliza">Desliza para ver el diagrama completo.</p>
-<figcaption>Contexto (nivel 1 de C4). Todo lo que llega del navegador pasa por Cloudflare; el dueño obtiene su token de Firebase y la API lo verifica con las llaves públicas de Google, sin el SDK. Las cifras de cada flecha están en las fichas.</figcaption>
+<figcaption>Contexto (nivel 1 de C4). Todo lo que llega del navegador pasa por Cloudflare; el dueño obtiene su token de Firebase y la API lo verifica con las llaves públicas de Google, sin el SDK. HetrixTools y el monitor de caídas de Sentry preguntan por <code>/health</code> a través de Cloudflare, como cualquier visitante: si avisan con la API arriba, se mira el borde. Las cifras de cada flecha están en las fichas.</figcaption>
 </figure>
 
 <figure class="dibujo" id="d-contenedores">
@@ -384,13 +384,13 @@ footer{color:var(--tinta3);font-size:.86rem;margin-top:40px}
 <text x="610" y="216" class="ch">candado de la sesión</text>
 <text x="280" y="252" class="ch">A enseña otra llave (2 min)</text>
 <text x="440" y="286">entrar · se une</text>
-<text x="370" y="328">POST /p/orden/items (platillo y cantidad, nunca el precio)</text>
+<text x="370" y="328">POST /p/orden/items (nunca el precio)</text>
 <text x="610" y="360" class="ch">precio de la base</text>
 <text x="370" y="392">200 mi orden</text>
 <text x="370" y="430">POST /p/orden/confirmar + Idempotency-Key</text>
 <text x="610" y="462" class="ch">sesión FOR UPDATE</text>
 <text x="370" y="494">200 · «1 de 2 listos»</text>
-<text x="370" y="534">POST /p/orden/confirmar + Idempotency-Key</text>
+<text x="440" y="534" class="ch">POST …/confirmar + clave</text>
 <text x="610" y="568" class="ch">todos listos: comanda</text>
 <text x="610" y="590" class="ch">secuencia = máx + 1</text>
 <text x="440" y="640" class="ch">200 · guardada 24 h</text>
