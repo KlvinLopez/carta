@@ -21,7 +21,7 @@ export function estadoDelComensal(m: MiembroOp): string {
     case 'pagada':
       return 'pagada';
     case 'flotante':
-      return 'cuenta flotante';
+      return 'cuenta en la mesa';
     case 'retirado':
       return 'retirado';
     default:

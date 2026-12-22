@@ -214,6 +214,7 @@ describe('cada respuesta de las acciones del mock cumple MesaDetalleOp', () => {
       { alias: 'Eva', consumo: 14500 },
     ]);
     op.crearComanda(2);
+    op.miembros[idMesa(2)]![0]!.orden = 'lista'; // Ana confirma la segunda ronda, que `mandarRonda` saca más abajo
     const sesion = op.mesas[1]!.sesion_id!;
     const s = op.servicio;
     const ok = (nombre: string, valor: unknown) => {

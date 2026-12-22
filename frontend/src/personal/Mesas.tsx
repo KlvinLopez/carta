@@ -3,7 +3,8 @@ import { useNavigate } from 'react-router-dom';
 
 import { ErrorApi } from '../compartido/http';
 import { Boton, Chip, Tarjeta, type TonoChip } from '../compartido/componentes';
-import { comandaEnCurso, ETIQUETA_ESTADO, estadoVisual, estatusDe, hayRecordatorio, minutosDesde, textoMinutos, type EstadoVisual } from './estado';
+import { ETIQUETA_ESTADO, estatusDe, faseDe, minutosDesde, rotulosDeFase, textoMinutos, type EstadoVisual } from './estado';
+import { lineaDePagosPorRevisar, type PagosSinRegistrar } from './pagosSinRegistrar';
 import estilos from './Personal.module.css';
 import { useRutasPiso } from './rutasPiso';
 import type { ServicioPiso } from './servicio';
@@ -24,12 +25,13 @@ const TONO: Record<EstadoVisual, TonoChip> = {
 interface Props {
   servicio: ServicioPiso;
   piso: Piso;
+  pagos: PagosSinRegistrar;
   ahora: number;
   alNoAutorizado: (error?: unknown) => void;
 }
 
-/** Llamadas arriba (con resaltado) y la lista de mesas con su estado por color y el tiempo desde la comanda. */
-export function Mesas({ servicio, piso, ahora, alNoAutorizado }: Props) {
+/** Llamadas arriba (con resaltado) y la lista de mesas con su fase, su reloj y su estatus por color. */
+export function Mesas({ servicio, piso, pagos, ahora, alNoAutorizado }: Props) {
   const navegar = useNavigate();
   const rutas = useRutasPiso();
   const [atendiendo, setAtendiendo] = useState<string | null>(null);
@@ -54,12 +56,29 @@ export function Mesas({ servicio, piso, ahora, alNoAutorizado }: Props) {
 
   if (!piso.mesas) return null;
   const { mesas } = piso.mesas;
+  const porRevisar = [...mesas]
+    .sort((a, b) => a.numero - b.numero)
+    .flatMap((m) => {
+      const linea = lineaDePagosPorRevisar(m, pagos.lista);
+      return linea === null ? [] : [{ id: m.id, linea }];
+    });
   return (
     <>
       {fallo && (
         <p className={estilos.error} role="alert">
           {fallo}
         </p>
+      )}
+      {porRevisar.length > 0 && (
+        <section className={estilos.seccion} aria-label="Pagos por revisar">
+          {porRevisar.map(({ id, linea }) => (
+            <div key={id} role="alert">
+              <Tarjeta className={estilos.error} onClick={() => navegar(rutas.mesa(id))}>
+                {linea}
+              </Tarjeta>
+            </div>
+          ))}
+        </section>
       )}
       {llamadas.length > 0 && (
         <section className={estilos.seccion} aria-label="Llamadas">
@@ -87,11 +106,11 @@ export function Mesas({ servicio, piso, ahora, alNoAutorizado }: Props) {
             {[...mesas]
               .sort((a, b) => a.numero - b.numero)
               .map((m) => {
-                const estado = estadoVisual(m, piso.comandas?.comandas);
-                const comanda = comandaEnCurso(m, piso.comandas?.comandas);
+                const fase = faseDe(m, piso.comandas?.comandas, ahora);
+                const estado = fase.estado;
+                const { chip, aparte } = rotulosDeFase(fase, m);
                 const resaltada = piso.resaltadas.has(m.id);
                 const estatus = estatusDe(m, piso.mesas!.ajustes, ahora);
-                const recordar = hayRecordatorio(estatus, piso.mesas!.ajustes);
                 return (
                   <Tarjeta
                     key={m.id}
@@ -103,13 +122,12 @@ export function Mesas({ servicio, piso, ahora, alNoAutorizado }: Props) {
                   >
                     {resaltada && <span className={estilos.alerta} aria-hidden="true" />}
                     <span className={estilos.mesaNumero}>{m.numero}</span>
-                    <Chip tono={TONO[estado]}>{ETIQUETA_ESTADO[estado]}</Chip>
-                    {m.comensales > 0 && (
-                      <span className={estilos.mesaDatos}>
-                        {estado === 'cuenta_cerrada' || estado === 'pagada'
-                          ? `${m.comensales} ${m.comensales === 1 ? 'comensal' : 'comensales'}`
-                          : `${m.listos} de ${m.comensales} listos`}
-                      </span>
+                    <Chip tono={TONO[estado]} className={estilos.fase}>
+                      {chip}
+                    </Chip>
+                    {aparte && <span className={estilos.mesaDatos}>{aparte}</span>}
+                    {estado !== 'armando' && m.comensales > 0 && (
+                      <span className={estilos.mesaDatos}>{`${m.comensales} ${m.comensales === 1 ? 'comensal' : 'comensales'}`}</span>
                     )}
                     {m.avisos_pagado > 0 && <span className={estilos.mesaDatos}>Avisó que pagó</span>}
                     {m.llave_en_curso && Date.parse(m.llave_en_curso.vence_en) > ahora && (
@@ -121,10 +139,9 @@ export function Mesas({ servicio, piso, ahora, alNoAutorizado }: Props) {
                     {(m.dudas ?? 0) > 0 && <span className={estilos.mesaDatos}>«No lo conozco»</span>}
                     {estatus && (
                       <span className={estilos.estatus} data-estatus={estatus.color}>
-                        {estatus.minutos} min sin acciones{recordar ? ' · ¿todo bien?' : ''}
+                        {estatus.minutos} min sin acciones
                       </span>
                     )}
-                    {comanda && <span className={estilos.mesaDatos}>{textoMinutos(minutosDesde(comanda.creada_en, ahora))}</span>}
                   </Tarjeta>
                 );
               })}

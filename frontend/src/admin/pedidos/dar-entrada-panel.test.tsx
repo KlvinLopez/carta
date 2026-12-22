@@ -92,6 +92,15 @@ describe('la mesa marcada «No había nadie» y su regreso (AC-42.20)', () => {
   });
 
   // @ac AC-42.20
+  it('con consumo por pagar, a quien puede liberarla con cargos no se le ofrece «No había nadie»', async () => {
+    const { u } = montar((o) => o.abrirMesa(2, [{ alias: 'Ana', consumo: 14500 }]), 2);
+    await screen.findByRole('heading', { name: 'Mesa 2' });
+    await u.click(screen.getByRole('button', { name: 'Liberar con cargos' }));
+    await screen.findByRole('dialog', { name: 'Liberar con cargos' });
+    expect(screen.queryByRole('button', { name: 'No había nadie en la mesa' })).not.toBeInTheDocument();
+  });
+
+  // @ac AC-42.20
   it('la marca de otra persona también se ve en la lista de mesas', async () => {
     const { op } = montar((o) => o.marcar(3, 'personal', 'Marisol'), 1);
     await screen.findByRole('heading', { name: 'Mesa 1' });

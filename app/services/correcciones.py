@@ -10,9 +10,9 @@ Cuatro correcciones, todas sobre la sesión que la persona está viendo (`ciclo.
   ítems vigentes de su orden que se arma se borran) y queda su registro (regla dura 9). Con
   platillos en una comanda que la cocina no empezó, 409 `CARGOS_POR_CANCELAR` con esos ítems
   (se ofrece cancelarlos primero); con cargos validados, 409 `CARGOS_VALIDADOS` (se ofrece pasar
-  su cuenta o marcar que perdió su lugar).
-- **Perdió su lugar** (AC-31.8): su cuenta queda `flotante`, sigue contando y detiene «cuenta
-  cerrada» y «mesa limpia» hasta que se pasa. Exige que responda por algún platillo de una
+  su cuenta o dejarla en la mesa).
+- **Dejar su cuenta en la mesa** (AC-31.8; hasta T-4.32 se llamaba «Perdió su lugar»): su cuenta
+  queda `flotante`, sigue contando y detiene «cuenta cerrada» y «mesa limpia» hasta que se pasa. Exige que responda por algún platillo de una
   comanda (sin nada, se le quita: 409 `SIN_CARGOS`).
 - **Cancelar un ítem** (AC-31.5): sólo uno vigente de una comanda `abierta`. Queda
   `cancelado_personal` con quién y cuándo (no desaparece; INV-3 ajustada, la base comprueba que
@@ -202,8 +202,8 @@ async def quitar(
         if validados:
             raise ErrorCarta(
                 "CARGOS_VALIDADOS",
-                "Tiene platillos que la cocina ya hizo: pasa su cuenta o marca que perdió su "
-                "lugar.",
+                "Tiene platillos que la cocina ya hizo: pasa su cuenta o usa «Dejar su cuenta en "
+                "la mesa».",
                 409,
                 {"opciones": ["pasar_cuenta", "flotante"], "items": [str(i) for i in validados]},
             )

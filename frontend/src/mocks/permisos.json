@@ -1,0 +1,48 @@
+{
+  "mesero": [
+    "cerrar_cuenta_comensal",
+    "cerrar_cuentas_mesa",
+    "validar_pago",
+    "mesa_limpia",
+    "reabrir",
+    "cancelar_item",
+    "pasar_cuenta",
+    "quitar_comensal",
+    "resolver_solicitud",
+    "marcar_agotado",
+    "editar_orden"
+  ],
+  "capitan": [
+    "cerrar_cuenta_comensal",
+    "cerrar_cuentas_mesa",
+    "validar_pago",
+    "mesa_limpia",
+    "reabrir",
+    "cancelar_item",
+    "pasar_cuenta",
+    "quitar_comensal",
+    "resolver_solicitud",
+    "cambiar_entrada",
+    "marcar_agotado",
+    "ver_resumen_turno",
+    "editar_orden"
+  ],
+  "dueno": [
+    "cerrar_cuenta_comensal",
+    "cerrar_cuentas_mesa",
+    "validar_pago",
+    "mesa_limpia",
+    "reabrir",
+    "cancelar_item",
+    "pasar_cuenta",
+    "quitar_comensal",
+    "resolver_solicitud",
+    "cambiar_entrada",
+    "liberar_con_cargos",
+    "regenerar_codigo",
+    "marcar_agotado",
+    "ver_resumen_turno",
+    "editar_orden",
+    "cambiar_permisos_meseros"
+  ]
+}

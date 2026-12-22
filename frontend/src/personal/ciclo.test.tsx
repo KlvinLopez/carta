@@ -68,7 +68,7 @@ describe('estatus por inactividad, calculado en el teléfono', () => {
 
 describe('estados y etiquetas por comensal', () => {
   // @ac AC-28.1
-  it('Armando, Comanda lista, En cocina y Atendida; una comanda pendiente manda sobre la cuenta cerrada', async () => {
+  it('Ordenando, Comanda lista, En cocina y Pagando; una comanda pendiente manda sobre la cuenta cerrada', async () => {
     const { op } = await montar({
       preparar: (o) => {
         o.abrirMesa(2, [{ alias: 'Ana', orden: 'lista' }, { alias: 'Luis', orden: 'armando', consumo: 14500 }, { alias: 'Sofía', orden: 'no_va_a_pedir' }]);
@@ -83,7 +83,7 @@ describe('estados y etiquetas por comensal', () => {
     await op.servicio.atenderComanda(op.comandas[0]!.id);
     expect(await screen.findByRole('button', { name: 'Mesa 3, En cocina' })).toBeInTheDocument();
     await op.servicio.servirComanda(op.comandas[0]!.id);
-    expect(await screen.findByRole('button', { name: 'Mesa 3, Cuenta cerrada' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Mesa 3, Pagando' })).toBeInTheDocument();
   });
 
   // @ac AC-31.9
@@ -131,7 +131,7 @@ describe('cerrar cuentas, validar pago y mesa limpia', () => {
     const sesion = op.mesas[1]!.sesion_id;
     await u.click(screen.getByRole('button', { name: 'Cerrar todas las cuentas' }));
     await u.click(await screen.findByRole('button', { name: 'Cerrar todas' }));
-    await screen.findByText('Cuenta cerrada');
+    await screen.findByText('Pagando · 0 min');
     expect(op.llamadas.find((l) => l.metodo === 'cerrarCuentasMesa')?.argumentos).toEqual([idMesa(2), sesion]);
     // AC-37.6: consumo, propina declarada (cero si no hay) y total a cobrar; nunca menos que el consumo.
     expect(screen.getByLabelText('Comensal Ana')).toHaveTextContent('consumo $480.00 · propina $72.00 · cobrar $552.00');
@@ -141,10 +141,10 @@ describe('cerrar cuentas, validar pago y mesa limpia', () => {
     expect(await screen.findByText(/cobrar \$552\.00/, { selector: '[id]' })).toBeInTheDocument();
     await u.click(screen.getByRole('button', { name: 'Sí, cobré $552.00' }));
     await vi.waitFor(() => expect(screen.getByLabelText('Comensal Ana')).toHaveTextContent('Pagada · Luis Ortega'));
-    expect(screen.getByText('Cuenta cerrada')).toBeInTheDocument();
+    expect(screen.getByText(/^Pagando · \d+ min$/)).toBeInTheDocument();
     await u.click(screen.getByRole('button', { name: 'Validar el pago de Beto' }));
     await u.click(await screen.findByRole('button', { name: 'Sí, cobré $480.00' }));
-    await screen.findByText('Pagada', { selector: 'span' });
+    await screen.findByText(/^Por limpiar · \d+ min$/);
     await u.click(screen.getByRole('button', { name: 'Mesa limpia' }));
     await u.click(await screen.findByRole('button', { name: 'Sí, está limpia' }));
     expect(await screen.findByText('Libre')).toBeInTheDocument();
@@ -163,13 +163,14 @@ describe('cerrar cuentas, validar pago y mesa limpia', () => {
   it('reabrir la cuenta y reabrir la mesa existen con permiso, y con la mesa pagada ya no', async () => {
     const { u } = await montarMesa(2, (o) => o.abrirMesa(2, [{ alias: 'Ana', cuenta: 'cuenta_cerrada', consumo: 48000 }]), { rol: 'capitan' });
     await u.click(screen.getByRole('button', { name: 'Reabrir la cuenta de Ana' }));
-    await vi.waitFor(() => expect(screen.getByLabelText('Comensal Ana')).toHaveTextContent('Ana · armando'));
+    await vi.waitFor(() => expect(screen.getByLabelText('Comensal Ana')).not.toHaveTextContent('cuenta cerrada'));
+    expect(screen.getByRole('button', { name: 'Cerrar la cuenta de Ana' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Reabrir la mesa' })).not.toBeInTheDocument();
   });
 
-  it('un mesero sin el permiso no ve reabrir ni liberar con cargos', async () => {
+  it('un mesero reabre, pero no libera con cargos ni cierra la entrada', async () => {
     await montarMesa(2, (o) => o.abrirMesa(2, [{ alias: 'Ana', cuenta: 'cuenta_cerrada', consumo: 48000 }]));
-    expect(screen.queryByRole('button', { name: /Reabrir/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Reabrir la cuenta de Ana' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Liberar con cargos' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Cerrar la entrada' })).not.toBeInTheDocument();
   });
@@ -184,12 +185,18 @@ describe('cerrar cuentas, validar pago y mesa limpia', () => {
   });
 
   // @ac AC-29.12
-  it('liberar: sin cargos cualquiera; con cargos sólo con permiso y queda dicho en la confirmación', async () => {
-    const { u } = await montarMesa(2, (o) => o.abrirMesa(2, [{ alias: 'Ana', consumo: 48000 }]), { rol: 'capitan' });
-    await u.click(screen.getByRole('button', { name: 'Liberar con cargos' }));
-    expect(await screen.findByText(/liberada sin pago verificado/)).toBeInTheDocument();
-    await u.click(screen.getAllByRole('button', { name: 'Liberar con cargos' }).at(-1)!);
+  it('liberar sin consumo por pagar lo hace cualquier mesero', async () => {
+    const { op, u } = await montarMesa(2, (o) => o.abrirMesa(2, [{ alias: 'Ana', orden: 'armando' }]));
+    await u.click(screen.getByRole('button', { name: 'Liberar la mesa' }));
+    await u.click(await screen.findByRole('button', { name: 'Liberar' }));
     expect(await screen.findByText('Libre')).toBeInTheDocument();
+    expect(op.llamadas.find((l) => l.metodo === 'liberar')?.argumentos[2]).toBe(false);
+  });
+
+  // @ac AC-29.12
+  it.each(['mesero', 'capitan'] as const)('con consumo por pagar un %s no tiene con qué liberar la mesa', async (rol) => {
+    await montarMesa(2, (o) => o.abrirMesa(2, [{ alias: 'Ana', consumo: 48000 }]), { rol });
+    expect(screen.queryByRole('button', { name: /^Liberar/ })).not.toBeInTheDocument();
   });
 });
 
@@ -208,20 +215,19 @@ describe('la hoja de liberar fija su sesión y su consumo', () => {
   });
 
   // @ac AC-29.12
-  it('si aparece consumo por pagar con la hoja abierta, el primer toque sólo lo enseña y el segundo libera con cargos', async () => {
+  it('si aparece consumo por pagar con la hoja abierta, a quien no puede no se le ofrece liberar', async () => {
     const { op, u } = await montarMesa(2, (o) => o.abrirMesa(2, [{ alias: 'Ana', orden: 'armando' }]), { rol: 'capitan' });
-    const sesion = op.mesas[1]!.sesion_id;
     await u.click(screen.getByRole('button', { name: 'Liberar la mesa' }));
-    const hoja = await screen.findByRole('dialog');
+    await screen.findByRole('dialog');
     // La misma sesión, ahora con consumo que nadie validó.
     op.abrirMesa(2, [{ alias: 'Ana', orden: 'lista', consumo: 14500 }]);
     op.linea.avisar();
-    await vi.waitFor(() => expect(within(hoja).getByRole('button', { name: 'Ver cómo quedó' })).toBeInTheDocument());
-    await u.click(within(hoja).getByRole('button', { name: 'Ver cómo quedó' }));
+    expect(await screen.findByText('Hay consumo por pagar: sólo el dueño puede liberarla con cargos.')).toBeInTheDocument();
+    const despues = screen.getByRole('dialog', { name: 'Liberar la mesa' });
+    expect(within(despues).queryByRole('button', { name: /Liberar|Ver cómo quedó/ })).not.toBeInTheDocument();
+    await u.click(within(despues).getByRole('button', { name: 'Entendido' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(op.cuantas('liberar')).toBe(0);
-    await u.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Liberar con cargos' }));
-    await vi.waitFor(() => expect(op.cuantas('liberar')).toBe(1));
-    expect(op.llamadas.find((l) => l.metodo === 'liberar')?.argumentos).toEqual([idMesa(2), sesion, true]);
   });
 });
 
@@ -483,9 +489,10 @@ describe('respuestas lentas, doble toque y acciones a la vez', () => {
 
 describe('textos de la lista y el detalle', () => {
   // @ac AC-30.7
-  it('con 31 min la tarjeta de la lista pregunta «¿todo bien?»', async () => {
+  it('con 31 min la tarjeta sólo dice los minutos sin acciones: la pregunta vive en el detalle (C9)', async () => {
     await montar({ preparar: (o) => (o.abrirMesa(2, CUATRO), o.ultimaAccion(2, 31)) });
-    expect(tarjeta(2)).toHaveTextContent('31 min sin acciones · ¿todo bien?');
+    expect(tarjeta(2)).toHaveTextContent('31 min sin acciones');
+    expect(tarjeta(2)).not.toHaveTextContent('¿todo bien?');
   });
 
   // @ac AC-28.1

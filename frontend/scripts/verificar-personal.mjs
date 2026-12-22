@@ -17,7 +17,10 @@
  *   B. mandar la ronda y cancelar un ítem antes de la cocina (queda «cancelado»);
  *   C. otro aparato sin autorizar: aviso con código y QR, sin nombres ni teclado; el dueño lo aprueba por la API y el
  *      aparato pasa solo a la lista de nombres (AC-41.1, AC-41.2);
- *   D. el dueño da de baja ese aparato con la persona dentro: vuelve al aviso (AC-41.5), el primero sigue operando.
+ *   D. el dueño da de baja ese aparato con la persona dentro: vuelve al aviso (AC-41.5), el primero sigue operando;
+ *   E. por el camino de A y B, la tarjeta y el detalle dicen el nombre de cada fase y su reloj (AC-30.10 a AC-30.12):
+ *      «Ordenando · 1 de 2 listos», «Comanda lista», «En cocina», «Atendida» con «Sobremesa», «Pagando», «Por
+ *      limpiar» y «Libre»; y ninguna pantalla dice «flotante».
  *
  * El primer aparato (el que corre A y B) se autoriza igual antes de A, sin contar como paso.
  */
@@ -54,6 +57,13 @@ async function main() {
   const navegador = await abrirNavegador();
   const pagina = await (await navegador.newContext({ reducedMotion: 'reduce', viewport: { width: 820, height: 1180 } })).newPage();
   const tarjeta = (n) => pagina.getByRole('button', { name: new RegExp(`^Mesa ${n},`) });
+  const encabezado = (n) => pagina.getByRole('heading', { name: `Mesa ${n}`, exact: true }).locator('xpath=..');
+  /** Lo que faltó de E: se apunta y se sigue, para saber todas las fases que fallan y no sólo la primera. */
+  const faltan = [];
+  const fase = (que, donde, texto) => donde.getByText(texto).first().waitFor({ timeout: 8000 }).catch(() => faltan.push(que));
+  const sinFlotante = async (que) => {
+    if (/flotante/i.test(await pagina.locator('body').innerText())) faltan.push(`«flotante» a la vista en ${que}`);
+  };
   try {
     // La tablet de la barra: sin aparato autorizado, el dueño la aprueba y pasa a la lista de nombres.
     await pagina.goto(`${ORIGEN}/staff/${SLUG}`);
@@ -71,24 +81,32 @@ async function main() {
     await a2.agregar(platillo, 2);
     await a1.confirmar();
     await a2.confirmar();
+    await fase('tarjeta «Comanda lista · N min»', tarjeta(nA), /^Comanda lista\s·\s\d+\smin$/);
     await tarjeta(nA).click();
     await pagina.getByRole('heading', { name: `Mesa ${nA}` }).waitFor();
+    await fase('detalle «Comanda lista»', encabezado(nA), /^Comanda lista\s·\s\d+\smin$/);
     await pagina.getByRole('button', { name: 'Atender', exact: true }).click();
+    await fase('detalle «En cocina»', encabezado(nA), /^En cocina\s·\s\d+\smin$/);
     await espera(500); // el botón que pasa de «Atender» a «Servida» ignora los toques 400 ms (T-4.11)
     await pagina.getByRole('button', { name: 'Servida', exact: true }).click();
+    await fase('detalle «Atendida»', encabezado(nA), /^Atendida$/);
+    await fase('detalle «Sobremesa · N min»', encabezado(nA), /^Sobremesa\s·\s\d+\smin$/);
     await pagina.getByRole('button', { name: 'Cerrar todas las cuentas' }).click();
     await pagina.getByRole('button', { name: 'Cerrar todas', exact: true }).click();
-    // Lo que sólo sale con las cuentas cerradas es el botón de validar; el nombre de la fase cambia con T-4.32.
     await pagina.getByRole('button', { name: /^Validar el pago de / }).first().waitFor({ timeout: 8000 });
+    await fase('detalle «Pagando · N min»', encabezado(nA), /^Pagando\s·\s\d+\smin$/);
+    await sinFlotante('las cuentas cerradas');
     for (let i = 1; i <= 2; i++) {
       // El alias de quien entra por el QR lo pone el servidor («Comensal N»): se valida el primero que quede.
       await pagina.getByRole('button', { name: /^Validar el pago de / }).first().click();
       await pagina.getByRole('button', { name: /^Sí, cobré/ }).click();
       await pagina.getByText(/Pagada · Marisol/).nth(i - 1).waitFor({ timeout: 8000 });
     }
+    await fase('detalle «Por limpiar · N min»', encabezado(nA), /^Por limpiar\s·\s\d+\smin$/);
+    await sinFlotante('la mesa por limpiar');
     await pagina.getByRole('button', { name: 'Mesa limpia' }).click();
     await pagina.getByRole('button', { name: 'Sí, está limpia' }).click();
-    await pagina.getByText('Libre', { exact: true }).first().waitFor({ timeout: 8000 });
+    await fase('detalle «Libre»', encabezado(nA), /^Libre$/);
     const viva = servidor.sql(`select count(*) from sesion_grupal s join mesa m on m.id = s.mesa_id join restaurante r on r.id = m.restaurante_id where r.slug = '${SLUG}' and m.numero = ${nA} and s.estado <> 'cerrada'`);
     anotar('A. cerrar cuentas → validar pagos (a nombre de Marisol) → mesa limpia deja la mesa libre', viva === '0', `sesiones vivas: ${viva}`);
 
@@ -98,14 +116,17 @@ async function main() {
     await b1.agregar(platillo);
     await b1.confirmar();
     await pagina.goto(`${ORIGEN}/staff/${SLUG}`);
+    await fase('tarjeta «Ordenando · 1 de 2 listos»', tarjeta(nB), /^Ordenando\s·\s1\sde\s2\slistos$/);
     await tarjeta(nB).click();
     await pagina.getByRole('heading', { name: `Mesa ${nB}` }).waitFor();
+    await sinFlotante('una mesa armando');
     await pagina.getByRole('button', { name: 'Mandar la ronda' }).click();
     await pagina.getByLabel('Comanda 1').waitFor({ timeout: 8000 });
     await pagina.getByRole('button', { name: /^Cancelar .* de / }).click();
     await pagina.getByRole('button', { name: 'Cancelar el platillo' }).click();
     await pagina.getByText('(cancelado)').waitFor({ timeout: 8000 });
     anotar('B. mandar la ronda y cancelar un ítem antes de la cocina lo deja «cancelado»', true);
+    anotar('E. la tarjeta y el detalle dicen el nombre de cada fase y su reloj, sin «flotante»', faltan.length === 0, `faltó: ${faltan.join('; ')}`);
 
     // C. Otro aparato (el teléfono de un mesero): sin autorizar no ve nombres; al aprobarlo pasa solo a la lista.
     const otro = await (await navegador.newContext({ reducedMotion: 'reduce', viewport: { width: 375, height: 667 } })).newPage();
@@ -138,7 +159,7 @@ async function main() {
   const fallos = resultados.filter((r) => !r).length;
   console.log(`${resultados.length - fallos} de ${resultados.length} pasos ok`);
   await servidor.detener();
-  process.exit(fallos === 0 && resultados.length === 4 ? 0 : 1);
+  process.exit(fallos === 0 && resultados.length === 5 ? 0 : 1);
 }
 await main().catch(async (e) => {
   console.error(limpio(e.message));

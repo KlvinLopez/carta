@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Capturas de la app del personal (T-3.16: ciclo, estatus y correcciones) contra el servicio simulado, en
- * 375×667 y 820×1180 con deviceScaleFactor 2. No es parte de la CI.
+ * 375×667, 390×844 y 820×1180 con deviceScaleFactor 2. No es parte de la CI.
  *
  *   node frontend/scripts/capturas-personal.mjs [carpeta-de-salida]
  *
@@ -10,6 +10,8 @@
  * (cuentas cerradas con consumo, propina y total), hoja-validar, hoja-validar-cambio (el total cambió antes de tocar, T-4.31), hoja-correcciones, hoja-pasar y
  * mesa-pagada (con «Mesa limpia»), y (T-3.29) aparato (el aviso con el código y su QR) y aparato-limite (el tope de códigos esperando), y (T-4.25) dar-entrada (la llave con su QR), cerrar-primero y mesa-etiquetas (marca, dudas y etiquetas de la comanda). **Falla** (código ≠ 0) si hay scroll horizontal o si un control tocable mide menos de 44 px de alto.
  * Desde T-4.26 (Spec 004, A14) ya no hay solicitudes de entrada ni aviso de la mesa por limpiar que capturar.
+ * Y (T-4.32) fases y fases-cocina (el nombre de cada fase con su reloj, con el texto más largo), pago-sin-registrar (en
+ * la mesa y en la lista) y pago-mesa-liberada. Falla también si un texto queda cortado.
  */
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -65,13 +67,26 @@ op.abrirMesa(4, [{ alias: 'Eva', cuenta: 'pagada', consumo: 9000 }]);
 op.ultimaAccion(4, 60);
 op.abrirMesa(1, [{ alias: 'Hugo', orden: 'armando' }]);
 op.ultimaAccion(1, 60);
+const hace = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
+if (p === 'fases') {
+  op.abrirMesa(1, [{ alias: 'Ana', orden: 'lista' }, { alias: 'Beto', orden: 'lista' }, { alias: 'Sofía', orden: 'no_va_a_pedir' }, { alias: 'Luis', orden: 'armando' }]);
+  op.abrirMesa(2, [{ alias: 'Ana', orden: 'enviada', consumo: 14500 }], { ultima_servida_en: hace(125) });
+  op.abrirMesa(3, [{ alias: 'Beto', cuenta: 'cuenta_cerrada', consumo: 48000 }], { cuenta_cerrada_en: hace(6) });
+  op.abrirMesa(4, [{ alias: 'Eva', cuenta: 'pagada', consumo: 9000 }], { pagada_en: hace(125) });
+}
+if (p === 'fases-cocina') {
+  op.abrirMesa(2, [{ alias: 'Ana', orden: 'enviada' }]);
+  op.crearComanda(2, undefined, 125);
+  op.abrirMesa(3, [{ alias: 'Beto', orden: 'enviada' }]);
+  await op.servicio.atenderComanda(op.crearComanda(3, undefined, 125).id);
+}
 (window as unknown as { __op: typeof op }).__op = op;
 if (p === 'mesa-etiquetas') {
   op.crearComanda(2, undefined, 2, false, { telefonos_en_la_mesa: 5, confirma_en_la_mesa: true });
   op.dudar(2, 'Sofía', 2);
   op.marcar(2);
 }
-const mesa = p === 'dar-entrada' ? 1 : p === 'cerrar-primero' ? 4 : p === 'mesa-etiquetas' ? 2 : p.startsWith('mesa-2') || p.startsWith('hoja-corr') || p.startsWith('hoja-pasar') ? 2 : p.startsWith('mesa-4') ? 4 : p.startsWith('mesa-3') || p.startsWith('hoja-validar') ? 3 : 0;
+const mesa = p.startsWith('fases') ? 0 : p === 'dar-entrada' ? 1 : p === 'cerrar-primero' ? 4 : p === 'mesa-etiquetas' ? 2 : p.startsWith('mesa-2') || p.startsWith('hoja-corr') || p.startsWith('hoja-pasar') ? 2 : p.startsWith('mesa-4') ? 4 : p.startsWith('mesa-3') || p.startsWith('hoja-validar') ? 3 : 0;
 const ruta = '/staff/la-ceiba' + (mesa ? '/mesa/' + idMesa(mesa) : '');
 createRoot(document.getElementById('app')!).render(
   <MemoryRouter initialEntries={[ruta]}>
@@ -92,6 +107,23 @@ createRoot(document.getElementById('app')!).render(
   const fallos = [];
   const guardar = (que) => pagina.screenshot({ path: join(salida, `${que}.png`), fullPage: true });
   const medir = async (etiqueta) => {
+    // Un texto cortado: se sale de su caja o de un ancestro que lo recorta.
+    const cortados = await pagina.evaluate(() =>
+      [...document.querySelectorAll('body *')]
+        .filter((el) => el.children.length === 0 && el.textContent.trim() && el.clientWidth !== 1 && el.getClientRects().length > 0 && !el.closest('[inert]'))
+        .filter((el) => {
+          const r = el.getBoundingClientRect();
+          for (let a = el; a && a !== document.body; a = a.parentElement) {
+            const css = getComputedStyle(a);
+            if (css.overflowX === 'visible' || css.overflowX === 'auto' || css.overflowX === 'scroll') continue;
+            const caja = a.getBoundingClientRect();
+            if (a.scrollWidth > a.clientWidth + 1 || r.right > caja.right + 1 || r.left < caja.left - 1) return true;
+          }
+          return r.right > document.documentElement.clientWidth + 1;
+        })
+        .map((el) => el.textContent.trim().slice(0, 60)),
+    );
+    for (const c of cortados) fallos.push(`${etiqueta}: texto cortado: ${c}`);
     const chicos = await pagina.evaluate(() =>
       [...document.querySelectorAll('button, [role="button"], input, a[href]')]
         .map((el) => ({ el, r: el.getBoundingClientRect(), css: getComputedStyle(el) }))
@@ -104,7 +136,42 @@ createRoot(document.getElementById('app')!).render(
     const [ancho, visible] = await pagina.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
     if (ancho > visible + 1) fallos.push(`${etiqueta}: scroll horizontal (${ancho} > ${visible})`);
   };
+  /** El cobro de Beto se manda, la hoja se cierra a mano y el servidor lo rechaza porque la propina cambió. */
+  const cobroSinRegistrar = async () => {
+    await pagina.getByRole('heading', { name: 'Mesa 3' }).waitFor();
+    await pagina.getByRole('button', { name: 'Validar el pago de Beto' }).click();
+    await pagina.getByRole('button', { name: 'Sí, cobré $552.00' }).waitFor();
+    await pagina.evaluate(() => {
+      window.__op.cambiarPropina(3, 'Beto', 9600);
+      window.__soltar = window.__op.retener('validarPago');
+    });
+    await pagina.getByRole('button', { name: 'Sí, cobré $552.00' }).click();
+    await pagina.getByRole('button', { name: 'Cerrar: el pago ya se envió' }).click();
+    await pagina.evaluate(() => window.__soltar());
+    await pagina.getByText('El pago de Beto no quedó registrado: su cuenta cambió.', { exact: false }).waitFor();
+  };
   const pasos = {
+    fases: async () => {
+      await pagina.getByRole('button', { name: 'Mesa 1, Ordenando' }).getByText(/Ordenando\s·\s3\sde\s4\slistos/).waitFor();
+      await pagina.getByText(/Sobremesa\s·\s125\smin/).waitFor();
+      await pagina.getByText(/Pagando\s·\s6\smin/).waitFor();
+      await pagina.getByText(/Por limpiar\s·\s125\smin/).waitFor();
+    },
+    'fases-cocina': async () => {
+      await pagina.getByText(/Comanda lista\s·\s125\smin/).first().waitFor();
+      await pagina.getByText(/En cocina\s·\s125\smin/).first().waitFor();
+    },
+    'pago-sin-registrar': cobroSinRegistrar,
+    'pago-en-la-lista': async () => {
+      await cobroSinRegistrar();
+      await pagina.getByRole('button', { name: '← Mesas' }).click();
+      await pagina.getByRole('button', { name: 'Mesa 3: revisa el pago de Beto.' }).waitFor();
+    },
+    'pago-mesa-liberada': async () => {
+      await cobroSinRegistrar();
+      await pagina.evaluate(() => window.__op.servicio.liberar(window.__op.mesas[2].id, window.__op.mesas[2].sesion_id, true));
+      await pagina.getByText('Esta mesa ya se liberó.', { exact: false }).waitFor();
+    },
     lista: async () => {
       await pagina.getByRole('heading', { name: 'Mesas' }).waitFor();
       await pagina.getByText('Avisó que pagó').waitFor();
@@ -172,8 +239,8 @@ createRoot(document.getElementById('app')!).render(
       await pagina.getByRole('button', { name: 'Volver a intentar' }).waitFor();
     },
   };
-  const url = { lista: 'lista', 'mesa-armando': 'mesa-2', 'mesa-cuentas': 'mesa-3', 'hoja-validar': 'hoja-validar', 'hoja-validar-cambio': 'hoja-validar-cambio', 'hoja-correcciones': 'hoja-corr', 'hoja-pasar': 'hoja-pasar', 'mesa-pagada': 'mesa-4', 'dar-entrada': 'dar-entrada', 'cerrar-primero': 'cerrar-primero', 'mesa-etiquetas': 'mesa-etiquetas', aparato: 'aparato', 'aparato-limite': 'aparato-limite' };
-  for (const [ancho, alto] of [[375, 667], [820, 1180]]) {
+  const url = { lista: 'lista', 'mesa-armando': 'mesa-2', 'mesa-cuentas': 'mesa-3', 'hoja-validar': 'hoja-validar', 'hoja-validar-cambio': 'hoja-validar-cambio', 'hoja-correcciones': 'hoja-corr', 'hoja-pasar': 'hoja-pasar', 'mesa-pagada': 'mesa-4', 'dar-entrada': 'dar-entrada', 'cerrar-primero': 'cerrar-primero', 'mesa-etiquetas': 'mesa-etiquetas', aparato: 'aparato', 'aparato-limite': 'aparato-limite', fases: 'fases', 'fases-cocina': 'fases-cocina', 'pago-sin-registrar': 'mesa-3', 'pago-en-la-lista': 'mesa-3', 'pago-mesa-liberada': 'mesa-3' };
+  for (const [ancho, alto] of [[375, 667], [390, 844], [820, 1180]]) {
     await pagina.setViewportSize({ width: ancho, height: alto });
     for (const [nombre, esperar] of Object.entries(pasos)) {
       await pagina.goto(`${origen}/captura-personal.html?p=${url[nombre]}`);

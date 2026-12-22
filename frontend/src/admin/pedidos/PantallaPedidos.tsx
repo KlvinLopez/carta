@@ -8,6 +8,7 @@ import { NoEncontrada } from '../../compartido/pantalla/NoEncontrada';
 import { crearAlerta, type Alerta } from '../../personal/alerta';
 import { DetalleMesa } from '../../personal/DetalleMesa';
 import { Mesas } from '../../personal/Mesas';
+import { usePagosSinRegistrar } from '../../personal/pagosSinRegistrar';
 import { RutasPisoProvider, type RutasPiso } from '../../personal/rutasPiso';
 import type { ServicioPiso } from '../../personal/servicio';
 import { MOTIVO_FIN } from '../../personal/textos';
@@ -43,6 +44,7 @@ export function VistaPedidos({ servicio, nombre, alerta: alertaDada }: { servici
   const alFin = useCallback((motivo: MotivoFin) => setAcceso({ fin: MOTIVO_FIN[motivo] ?? 'Ya no tienes acceso a los pedidos de este restaurante.' }), []);
   const piso = usePiso({ servicio, alerta, alNoAutorizado, alFin });
   const ahora = useAhora(piso.desfaseMs);
+  const pagos = usePagosSinRegistrar(piso.mesas?.mesas);
   const conMesa = useMatch('/admin/pedidos/mesa/:mesaId') !== null;
 
   if (acceso === 'no') {
@@ -88,12 +90,12 @@ export function VistaPedidos({ servicio, nombre, alerta: alertaDada }: { servici
       )}
       <div className={estilos.columnas} data-con-mesa={conMesa || undefined}>
         <div className={estilos.lista}>
-          <Mesas servicio={servicio} piso={piso} ahora={ahora} alNoAutorizado={alNoAutorizado} />
+          <Mesas servicio={servicio} piso={piso} pagos={pagos} ahora={ahora} alNoAutorizado={alNoAutorizado} />
         </div>
         <div className={estilos.detalle}>
           <Routes>
             <Route index element={<p className={estilos.elige}>Elige una mesa para ver sus comandas, sus cuentas y lo que puedes hacer.</p>} />
-            <Route path="mesa/:mesaId" element={<DetalleMesa servicio={servicio} piso={piso} ahora={ahora} alNoAutorizado={alNoAutorizado} />} />
+            <Route path="mesa/:mesaId" element={<DetalleMesa servicio={servicio} piso={piso} pagos={pagos} ahora={ahora} alNoAutorizado={alNoAutorizado} />} />
           </Routes>
         </div>
       </div>
