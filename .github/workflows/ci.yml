@@ -47,9 +47,9 @@ jobs:
   calidad:
     name: Lint, tipos, pruebas y auditoría
     runs-on: ubuntu-latest
-    # Tarda de 11 a 19.3 min según la máquina (12 corridas de `master` y el PR 162, 22 de diciembre
-    # de 2026): con 20 se cancelaba casi sola. T-4.35 reparte la suite y vuelve a ajustarlo.
-    timeout-minutes: 30
+    # Con la suite en grupos (T-4.35) tarda unos 10 min, contra 11 a 19.3 en serie; el límite es el
+    # doble de lo medido (04 §11, 22 de diciembre de 2026).
+    timeout-minutes: 20
 
     services:
       postgres:

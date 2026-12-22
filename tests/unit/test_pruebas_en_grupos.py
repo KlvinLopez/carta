@@ -170,9 +170,9 @@ def test_un_grupo_que_no_arranca_pone_el_paso_en_rojo(
 
     assert correr(raiz, tmp_path / "salida", "--grupos", "2") == 1
 
-    salida = capsys.readouterr().out
-    assert "este grupo no arranca" in salida
-    assert "Grupo 2 de 2: " in salida.split("===== Resumen =====")[1]
+    resumen = capsys.readouterr().out.split("===== Resumen =====")[1]
+    assert "Grupo 2 de 2: FALLÓ — pytest terminó con código 4" in resumen
+    assert "este grupo no arranca" in resumen  # el porqué, también al final
 
 
 def test_una_base_que_no_se_puede_crear_pone_el_paso_en_rojo(

@@ -319,9 +319,9 @@ def revisar(grupo: Grupo, con_cobertura: bool) -> None:
     ):
         if diferencia:
             nombres = sorted(diferencia)
-            resto = f" y {len(nombres) - 10} más" if len(nombres) > 10 else ""
+            resto = f" y {len(nombres) - 5} más" if len(nombres) > 5 else ""
             cuantas = rotulo.format(sum(diferencia.values()))
-            grupo.problemas.append(f"{cuantas}: {', '.join(nombres[:10])}{resto}")
+            grupo.problemas.append(f"{cuantas}: {', '.join(nombres[:5])}{resto}")
     if con_cobertura and not grupo.cobertura.is_file():
         grupo.problemas.append("no dejó archivo de cobertura")
 
@@ -418,10 +418,14 @@ def resumir(recogidas: int, grupos: list[Grupo], problemas: list[str]) -> None:
         estado = f"FALLÓ — {'; '.join(grupo.problemas)}" if grupo.problemas else "bien"
         print(f"{grupo.titulo}: {estado} ({grupo.segundos:.0f} s)")
     for grupo in grupos:
-        if grupo.problemas and grupo.salida.is_file():
-            fallos = resumen_de_pytest(grupo.salida.read_text(encoding="utf-8", errors="replace"))
-            for linea in fallos:
-                print(linea)
+        if not grupo.problemas or not grupo.salida.is_file():
+            continue
+        salida = grupo.salida.read_text(encoding="utf-8", errors="replace")
+        fallos = resumen_de_pytest(salida)
+        if not fallos and (grupo.codigo or 0) > 0:  # no arrancó: su error está al final
+            fallos = [f"  {grupo.titulo} | {r[:200]}" for r in salida.splitlines()[-8:]]
+        for linea in fallos:
+            print(linea)
     for problema in problemas:
         print(f"!! {problema}")
     rojo = problemas or any(g.problemas for g in grupos)
