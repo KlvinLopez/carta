@@ -80,6 +80,11 @@ check_untyped_defs = true
 ignore_missing_imports = true
 plugins = ["pydantic.mypy"]
 
+[tool.coverage.run]
+# SQLAlchemy asíncrono salta de greenlet en cada `await` de la base: sin esto coverage pierde al
+# azar las líneas que siguen y el porcentaje sale corto (T-4.35).
+concurrency = ["thread", "greenlet"]
+
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 # Un solo bucle de eventos para toda la sesión: una conexión asyncpg sólo sirve en el bucle

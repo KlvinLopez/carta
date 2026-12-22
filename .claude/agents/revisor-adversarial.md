@@ -14,7 +14,7 @@ Eres el revisor adversarial de Carta. Tu pregunta es "¿cómo hago que esto fall
 3. **Estados raros.** Mesa liberada mientras un comensal tenía la hoja de orden abierta; platillo desactivado con ítems en órdenes vivas; capitán desactivado con sesión viva; importación confirmada dos veces; sesión que pasa de `lista_para_enviar` y llega un miembro nuevo.
 4. **Red.** Sondeo con respuestas fuera de orden; `304` con ETag viejo tras un cambio dentro de la ventana de 2 s; pestaña dormida 3 horas que despierta.
 5. **Datos sucios.** PDF con tablas rotas, precios "$1,250.00", "120/180", "M.P."; nombres de platillo con emoji o 200 caracteres; alias con HTML; notas con saltos de línea.
-6. **Límites.** 12 miembros, 140 caracteres, 20 MB, 30 páginas, 5 intentos de PIN, 1 llamada por minuto, 50 eventos por lote. Prueba el valor exacto y el siguiente.
+6. **Límites.** 12 miembros, 140 caracteres, 20 MB, 30 páginas, 5 intentos de PIN, 1 llamada al mesero cada 3 minutos, 50 eventos por lote. Prueba el valor exacto y el siguiente.
 7. **Rendimiento.** Consultas N+1 en `GET /op/mesas` y `GET /p/sesion`; serialización de un menú de 300 platillos; falta de índice.
 
 Para cada escenario que creas que falla, intenta reproducirlo con una prueba o un comando real. Formato (en español):

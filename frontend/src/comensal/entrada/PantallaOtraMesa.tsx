@@ -1,8 +1,10 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { Boton } from '../../compartido/componentes';
 import { ErrorApi } from '../../compartido/http';
 import { Pantalla, estilosPantalla as e } from '../../compartido/pantalla/Pantalla';
+import { claveDeLlamada, enMinutos, useCuentaAtras, type ClaveDeLlamada } from '../orden/espera';
+import { Reloj } from '../orden/Reloj';
 import { servicioOrdenReal, type ServicioOrden } from '../orden/servicioOrden';
 import estilos from './Entrada.module.css';
 import { claseDeError, esTransitorio, type DetallesRechazo } from './errores';
@@ -52,7 +54,15 @@ export function PantallaOtraMesa({ restaurante, detalles, onCambiarse, onSeguir 
   const [llamando, setLlamando] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null);
   const [llamado, setLlamado] = useState(false);
-  const clave = useRef<string | null>(null);
+  /** El último toque avisó de verdad (lo que se anuncia como «va para allá»). */
+  const [confirmado, setConfirmado] = useState(false);
+  /** El servidor dijo que ya se llamó (AC-12.3): hasta cuándo y los minutos que oye el lector (`null` si no dijo cuánto). */
+  const [reciente, setReciente] = useState<{ hasta: number | null; minutos: string | null } | null>(null);
+  const segundos = useCuentaAtras(reciente?.hasta ?? null);
+  useEffect(() => {
+    if (reciente?.hasta != null && segundos === 0) setReciente(null); // vencida o imposible
+  }, [segundos, reciente]);
+  const clave = useRef<ClaveDeLlamada | null>(null);
   // Guardas síncronas: dos toques en el mismo instante no lanzan dos salidas ni dos llamadas (el estado se actualiza después).
   const cambiandoYa = useRef(false);
   const llamandoYa = useRef(false);
@@ -89,18 +99,22 @@ export function PantallaOtraMesa({ restaurante, detalles, onCambiarse, onSeguir 
     llamandoYa.current = true;
     setLlamando(true);
     setAviso(null);
-    clave.current ??= nuevaClave();
+    setReciente(null);
+    clave.current = claveDeLlamada(clave.current, nuevaClave);
     try {
-      await servicioOrden.llamarMesero(clave.current);
+      await servicioOrden.llamarMesero(clave.current.clave);
       clave.current = null;
       setLlamado(true);
+      setConfirmado(true);
     } catch (error) {
       const clase = claseDeError(error);
       const transitorio = esTransitorio(error);
       if (clase === 'limite' && error instanceof ErrorApi && error.codigo === 'LLAMADA_RECIENTE') {
         clave.current = null;
         setLlamado(true);
-        setAviso(`Ya avisamos a tu mesero hace un momento${error.reintentarEn ? `; podrás volver a llamar en ${Math.ceil(error.reintentarEn)} s` : ''}.`);
+        setConfirmado(false);
+        const espera = error.reintentarEn;
+        setReciente(espera ? { hasta: Date.now() + espera * 1000, minutos: enMinutos(espera) } : { hasta: null, minutos: null });
       } else if (clase === 'cerrada' || clase === 'fuera_de_la_mesa' || clase === 'credencial') {
         // La otra mesa ya no es suya: se vuelve a la entrada de ésta (la vista que toque, con las pantallas de siempre).
         clave.current = null;
@@ -152,9 +166,25 @@ export function PantallaOtraMesa({ restaurante, detalles, onCambiarse, onSeguir 
             {llamado ? 'Volver a llamar' : 'Llamar a mi mesero'}
           </Boton>
         )}
-        {llamado && !aviso && (
+        {confirmado && !aviso && (
           <p className={estilos.aviso} role="status">
             {`Avisamos al personal de ${donde}: va para allá.`}
+          </p>
+        )}
+        {reciente && !aviso && (
+          <p className={estilos.error} role="alert">
+            Ya avisamos a tu mesero hace un momento
+            {reciente.minutos !== null && (
+              <>
+                ; podrás volver a llamar en{' '}
+                {/* La cuenta se ve; al lector se le dicen los minutos una vez, al anunciar el aviso (no cada segundo). */}
+                <span aria-hidden="true">
+                  <Reloj segundos={segundos} />
+                </span>
+                <span className={estilos['solo-lectores']}>{reciente.minutos}</span>
+              </>
+            )}
+            .
           </p>
         )}
         {aviso && (

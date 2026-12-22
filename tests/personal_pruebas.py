@@ -57,13 +57,20 @@ async def cabecera_de(sesion: AsyncSession, persona: PersonalRestaurante) -> dic
 
 
 async def alguien_espera_un_candado(plazo: float = 5.0) -> None:
-    """Hasta que `pg_locks` muestre una petición de candado sin conceder: una espera negativa
-    sin `sleep` fijo (revisión de T-3.4, C3)."""
+    """Hasta que `pg_locks` muestre una petición de candado sin conceder **de esta base**: una
+    espera negativa sin `sleep` fijo (revisión de T-3.4, C3). Se filtra por la base del proceso
+    que espera porque otros grupos de la suite corren contra el mismo servidor (T-4.35), y la
+    columna `database` de `pg_locks` viene vacía en las esperas de `transactionid`."""
     bucle = asyncio.get_running_loop()
     limite = bucle.time() + plazo
     while True:
         async with async_session() as s:
-            esperando = await s.scalar(text("SELECT count(*) FROM pg_locks WHERE NOT granted"))
+            esperando = await s.scalar(
+                text(
+                    "SELECT count(*) FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid "
+                    "WHERE NOT l.granted AND a.datname = current_database()"
+                )
+            )
         if esperando:
             return
         assert bucle.time() < limite, "nadie esperó el candado"

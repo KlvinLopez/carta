@@ -4,14 +4,13 @@ import { ErrorApi } from "../../compartido/http";
 import { claseDeError, esTransitorio } from "../entrada/errores";
 import type { SesionEstado } from "../entrada/servicio";
 import { almacenOrdenLocal, type AlmacenOrden } from "./almacenOrden";
+import { claveDeLlamada, ESPERA_LLAMADA_MS, useCuentaAtras, type ClaveDeLlamada } from "./espera";
 import type {
   CambiosItem,
   ItemDeOrden,
   MiOrden,
   ServicioOrden,
 } from "./servicioOrden";
-
-export const ESPERA_LLAMADA_MS = 60_000;
 
 export type AvisoOrden =
   | { tipo: "sin_conexion" }
@@ -116,7 +115,6 @@ export function useOrden({
     try {
       const v = claveLlamadaGuardada ? Number(sessionStorage.getItem(claveLlamadaGuardada)) : 0;
       setLlamadaHastaCrudo(v > Date.now() ? v : null);
-      setAhora(Date.now());
     } catch {
       setLlamadaHastaCrudo(null);
     }
@@ -135,7 +133,6 @@ export function useOrden({
     },
     [claveLlamadaGuardada],
   );
-  const [ahora, setAhora] = useState(() => Date.now());
   const enVuelo = useRef(0);
   const ordenRef = useRef(orden);
   ordenRef.current = orden;
@@ -150,7 +147,7 @@ export function useOrden({
   const claveNoVoy = useRef<string | null>(null);
   /** El servidor dijo 409 `RONDA_YA_ENVIADA`: la mesa ya mandó una comanda y «No voy a pedir» ya no va. */
   const [rondaYaEnviada, setRondaYaEnviada] = useState(false);
-  const claveLlamada = useRef<string | null>(null);
+  const claveLlamada = useRef<ClaveDeLlamada | null>(null);
   const alCerrarseRef = useRef(alCerrarse);
   alCerrarseRef.current = alCerrarse;
   /**
@@ -174,6 +171,7 @@ export function useOrden({
     terminada.current = false;
     claveConfirmar.current = null;
     claveNoVoy.current = null;
+    claveLlamada.current = null;
   }, [sesionId, almacen]);
 
   // La mesa se cerró (por el canal o por una acción): la copia local, con notas libres, no se queda en el teléfono.
@@ -430,46 +428,39 @@ export function useOrden({
     }
   }, [accion, servicio]);
 
-  // Llamar al mesero: una por minuto, con la cuenta atrás a la vista (AC-12.3).
+  // Llamar al mesero: una cada 3 minutos, con la cuenta atrás a la vista (AC-12.3).
+  const segundosDeLlamada = useCuentaAtras(llamadaHasta);
   useEffect(() => {
-    if (llamadaHasta === null) return;
-    const t = setInterval(() => {
-      const ya = Date.now();
-      setAhora(ya);
-      if (ya >= llamadaHasta) setLlamadaHasta(null);
-    }, 1000);
-    return () => clearInterval(t);
-  }, [llamadaHasta, setLlamadaHasta]);
+    if (llamadaHasta !== null && segundosDeLlamada === 0) setLlamadaHasta(null); // vencida o imposible: se olvida
+  }, [segundosDeLlamada, llamadaHasta, setLlamadaHasta]);
 
   const llamarMesero = useCallback(async () => {
     if (terminada.current) return false; // ya no es de esta persona: nada sale al servidor
-    claveLlamada.current ??= nuevaClave();
+    const intento = claveDeLlamada(claveLlamada.current, nuevaClave);
+    claveLlamada.current = intento;
+    const deQuien = ultimaSesion.current;
     try {
-      await servicio.llamarMesero(claveLlamada.current);
+      await servicio.llamarMesero(intento.clave);
+      if (ultimaSesion.current !== deQuien) return false; // la respuesta es de otra sesión: no bloquea a ésta
       claveLlamada.current = null;
-      setAhora(Date.now());
-      setLlamadaHasta(Date.now() + ESPERA_LLAMADA_MS);
+      // Desde que nació la clave: en un reintento, el servidor cuenta desde la llamada que ya tenía.
+      setLlamadaHasta(intento.desde + ESPERA_LLAMADA_MS);
       setAviso(null);
       return true;
     } catch (error) {
-      // El límite general (`DEMASIADAS_PETICIONES`) no es el enfriamiento de la llamada: avisa, sin cuenta atrás.
-      if (claseDeError(error) === "limite" && !(error instanceof ErrorApi && error.codigo === "DEMASIADAS_PETICIONES")) {
-        const espera =
-          error instanceof ErrorApi && error.reintentarEn
-            ? error.reintentarEn * 1000
-            : ESPERA_LLAMADA_MS;
+      if (ultimaSesion.current !== deQuien) return false;
+      // Sólo el enfriamiento de la llamada arranca la cuenta atrás. Otro 429 (el límite general
+      // `DEMASIADAS_PETICIONES` o el de un borde, sin envoltura) no quiere decir que el mesero esté avisado: avisa y ya.
+      if (error instanceof ErrorApi && error.codigo === "LLAMADA_RECIENTE") {
+        const espera = error.reintentarEn ? error.reintentarEn * 1000 : ESPERA_LLAMADA_MS;
         claveLlamada.current = null;
-        setAhora(Date.now());
         setLlamadaHasta(Date.now() + espera);
+        setAviso(null); // si quedaba un «Sin conexión» del intento anterior, ya no dice nada
       } else fallar(error);
       return false;
     }
   }, [servicio, fallar, setLlamadaHasta]);
 
-  const segundosDeLlamada =
-    llamadaHasta === null
-      ? 0
-      : Math.max(0, Math.ceil((llamadaHasta - ahora) / 1000));
   const cantidad = useMemo(
     () =>
       orden?.estado === "armando" || orden?.estado === "confirmada"

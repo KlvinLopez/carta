@@ -60,7 +60,7 @@
       "archivo": "app/db/models.py",
       "contiene": "rojo_aprobacion_min: Mapped[int] = mapped_column(\n        SmallInteger, nullable=False, default=120"
     },
-    {"tarjeta": "A7", "archivo": "app/services/llamadas.py", "contiene": "ENFRIAMIENTO = timedelta(seconds=60)"},
+    {"tarjeta": "A7", "archivo": "app/services/llamadas.py", "contiene": "ENFRIAMIENTO = timedelta(minutes=3)"},
     {"tarjeta": "B2", "archivo": "app/services/orden.py", "contiene": "MAX_CANTIDAD = 99"},
     {"tarjeta": "B2", "archivo": "app/services/orden.py", "contiene": "TOPE_CUENTA_CENTAVOS = 2_000_000_000"},
     {"tarjeta": "B14", "archivo": "frontend/src/comensal/menu/filtros.ts", "contiene": "carta:filtros:v1"},
@@ -619,6 +619,16 @@
       ]
     },
     {
+      "id": "A7", "seccion": "hecho",
+      "titulo": "Llamar al mesero: una vez cada 3 minutos",
+      "tu_respuesta": "3 minutos en toda llamada al mesero.",
+      "decision": "3 minutos entre llamadas al mesero, en toda llamada: desde la mesa o desde «Ya estás en otra mesa», la haga quien la haga y aunque ya la hayan atendido. El teléfono cuenta lo que falta en minutos y segundos.",
+      "quien": "La construyó T-4.33 (servidor y pantalla del comensal).",
+      "fuente": "docs/mvp/01_PRD.md (AC-12.3); docs/plan/04_Fases_y_Tareas.md §8 (T-4.33) y §11 (22 de diciembre de 2026); app/services/llamadas.py; frontend/src/comensal/orden/espera.ts",
+      "pr": "https://github.com/KlvinLopez/carta/pull/165",
+      "fecha": "2026-12-22"
+    },
+    {
       "id": "B17", "seccion": "hecho",
       "titulo": "El correo de las comandas sin atender le llega a cada restaurante; a Carta, sólo un fallo de todos",
       "tu_respuesta": "Otra: el correo de las comandas sin atender le debe llegar al dueño y no a mí. Yo estoy creando la plataforma, pero si hay algún fallo, no voy a estar llamando a todos los restaurantes que tengan Carta. A menos de que sea un fallo global de todos los restaurantes. Pensemos como plataforma.",
@@ -1080,15 +1090,6 @@
       "cuando": "Antes de v0.3.0",
       "relacion": ["B6", "C10", "B20"],
       "fuente": "docs/specs/001-ciclo-de-la-mesa/spec.md (tabla de alcance, US-32, AC-31.7 y AC-31.8); 04 §11, decisiones de Calvin sobre la versión 2 de la Spec 001 (12 de noviembre); app/services/correcciones.py (perdio_su_lugar y pasar_cuenta)"
-    },
-    {
-      "id": "A7", "seccion": "por_hacer",
-      "titulo": "Llamar al mesero: una vez cada 3 minutos",
-      "tu_respuesta": "3 minutos en toda llamada al mesero.",
-      "decision": "3 minutos entre llamadas al mesero, en toda llamada: desde la mesa o desde «Ya estás en otra mesa». Cambia AC-12.3 del PRD (hoy, 1 por minuto por sesión).",
-      "quien": "La maestra enmendó AC-12.3 el 22 de diciembre de 2026. La construye T-4.33 (servidor y pantalla del comensal).",
-      "cuando": "Antes de v0.3.0",
-      "fuente": "docs/mvp/01_PRD.md (AC-12.3); app/services/llamadas.py (60 s hoy); frontend/src/comensal/entrada/PantallaOtraMesa.tsx"
     },
     {
       "id": "B13", "seccion": "hecho",
@@ -1600,7 +1601,7 @@
       "id": "P5",
       "titulo": "El PR de VERSION para v0.3.0",
       "cuando": "Junto con P6, cuando lo pidas: después de P1 y de lo que entra antes de v0.3.0",
-      "por_que": "Producción es tuya: tú pides la versión, fusionas el PR y apruebas el despliegue. Antes de v0.3.0 entran A3 (el subdominio del panel, que la retrasa), A4, A5, A7 y la revisión de XSS de C6; A2 ya está en master (PR 139).",
+      "por_que": "Producción es tuya: tú pides la versión, fusionas el PR y apruebas el despliegue. Antes de v0.3.0 entran A3 (el subdominio del panel, que la retrasa), A4, A5 y la revisión de XSS de C6; A2 y A7 ya están en master (PR 139 y 165).",
       "pasos": [
         "Dime en el chat: «Abre el PR de VERSION para v0.3.0».",
         "La maestra abre un PR que sólo cambia el archivo VERSION. Su descripción es tu guía de revisión: los PR desde v0.2.0, en orden, con lo que cambia y su riesgo.",

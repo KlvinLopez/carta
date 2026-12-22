@@ -27,6 +27,7 @@ La interfaz es el marco; la comida es el arte. Calidez de comedor fino con preci
 - **DM Serif Display** — títulos, nombres de platillo, cifras grandes. Archivos en `prototipo/carta-assets/fonts/` (ya corregidos: Regular es regular; la cursiva sólo donde se pide).
 - **DM Sans** — cuerpo, interfaz, etiquetas. Precios en **DM Sans SemiBold**.
 - Se sirven desde el propio dominio con `font-display: swap`; sin Google Fonts en producción.
+- **DM Sans no trae cifras tabulares:** `font-variant-numeric: tabular-nums` no hace nada y un texto con cifras que cambian salta (medido en Chromium: «1:11» 20 px y «0:00» 37). Una cuenta atrás pone cada cifra en una caja de `1ch` (`comensal/orden/Reloj.tsx`), va con `aria-hidden` y el lector de pantalla recibe aparte los minutos; se calcula contra una hora, no restando de uno en uno. jsdom no mide: el ancho se comprueba en Chromium.
 
 ## Reglas
 
