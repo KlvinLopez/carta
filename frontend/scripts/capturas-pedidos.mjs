@@ -12,16 +12,15 @@
  * detalle queda fuera de la ventana sin desplazar.
  */
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+import { abrirNavegador } from './comun.mjs';
+
 const frontend = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const salida = resolve(process.argv[2] ?? join(tmpdir(), 'capturas-pedidos'));
 mkdirSync(salida, { recursive: true });
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
 const { createServer } = await import(pathToFileURL(join(frontend, 'node_modules', 'vite', 'dist', 'node', 'index.js')).href);
 
 const html = join(frontend, 'captura-pedidos.html');
@@ -92,7 +91,7 @@ createRoot(document.getElementById('app')!).render(
   servidor = await createServer({ root: frontend, server: { port: 0, host: '127.0.0.1' }, logLevel: 'error' });
   await servidor.listen();
   const origen = `http://127.0.0.1:${servidor.httpServer.address().port}`;
-  navegador = await chromium.launch();
+  navegador = await abrirNavegador();
   const ctx = await navegador.newContext({ reducedMotion: 'reduce', viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
   const pagina = await ctx.newPage();
   pagina.on('console', (m) => m.type() === 'error' && console.error('consola:', m.text()));

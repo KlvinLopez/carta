@@ -87,7 +87,7 @@ CAMPOS_FICHA = (
 ESTADOS = ("hay", "viene", "doc")
 NOMBRE_ESTADO = {
     "hay": "En master",
-    "viene": "Viene con la Spec 004",
+    "viene": "Decidido, falta en master",
     "doc": "Sólo en un documento",
 }
 TIPOS_SENAL = {
@@ -667,7 +667,7 @@ def pagina(d, plantilla, dibujos):
             f'<article class="tarjeta" id="r-{esc(r["id"])}"><h3>{esc(r["titulo"])}</h3>'
             f"<p>{md(r['intro'])}</p>{dibujos[r['dibujo']]}"
             + bloque_lista("Paso a paso", r["pasos"], ordenada=True)
-            + (bloque_lista("Lo que viene con la Spec 004", r["viene"]) if r.get("viene") else "")
+            + (bloque_lista("Lo que todavía no está en master", r["viene"]) if r.get("viene") else "")
             + (
                 f'<p class="chips"><span class="chips-t">Componentes:</span>{fichas}</p>'
                 if fichas
