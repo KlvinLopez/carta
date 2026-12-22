@@ -465,6 +465,37 @@ async def test_la_llamada_espera_el_candado_de_la_sesion(
 
 
 @pytest.mark.ac("AC-12.3")
+async def test_dos_miembros_con_la_mesa_retenida(
+    esquema_migrado: str, confirmada: MesaConfirmada
+) -> None:
+    """La del `gather` de arriba pasa sin candado si las dos no se cruzan; aquí se cruzan a la
+    fuerza: con la sesión retenida por otra conexión ninguna avanza, y la hora de la llamada es la
+    de después de conseguir el candado."""
+    dsn = esquema_migrado.replace("postgresql+asyncpg://", "postgresql://", 1)
+    ajena = await asyncpg.connect(dsn)
+    try:
+        async with await cliente_confirmado() as http:
+            tokens = [await entrar(http, confirmada.codigo) for _ in range(2)]
+            tx = ajena.transaction()
+            await tx.start()
+            await ajena.execute(
+                "SELECT 1 FROM sesion_grupal WHERE restaurante_id = $1 FOR NO KEY UPDATE",
+                confirmada.restaurante,
+            )
+            tareas = [asyncio.create_task(http.post(RUTA, headers=con_cookie(t))) for t in tokens]
+            await asyncio.sleep(0.5)
+            assert not any(t.done() for t in tareas), "una llamada no esperó el candado"
+            al_soltar: datetime = await ajena.fetchval("SELECT clock_timestamp()")
+            await tx.rollback()
+            respuestas = await asyncio.wait_for(asyncio.gather(*tareas), 5)
+    finally:
+        await ajena.close()
+    assert sorted(r.status_code for r in respuestas) == [201, 429]
+    (creada,) = [r.json() for r in respuestas if r.status_code == 201]
+    assert datetime.fromisoformat(creada["creada_en"]) > al_soltar
+
+
+@pytest.mark.ac("AC-12.3")
 async def test_dos_peticiones_simultaneas_con_la_misma_clave_son_una_llamada_y_repeticiones(
     esquema_migrado: str, confirmada: MesaConfirmada
 ) -> None:

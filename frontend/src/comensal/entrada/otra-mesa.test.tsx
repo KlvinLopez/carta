@@ -165,6 +165,59 @@ describe('ya estás en otra mesa (AC-34.1, T-4.16)', () => {
     expect(aviso.textContent).not.toMatch(/Ya avisamos|\d:\d\d/);
   });
 
+  // @ac AC-12.3
+  it.each([
+    ['a los 150 s es el mismo intento, con la misma clave', 150_000, true],
+    ['10 minutos después es otra llamada, con clave nueva', 600_000, false],
+    ['con el reloj atrasado es otra llamada, con clave nueva', -60_000, false],
+  ])('«Llamar a mi mesero» sin respuesta y otro toque: %s', async (_caso, despues, mismaClave) => {
+    const { u, orden } = await desdeOtraMesa(otraMesa({ puede_cambiarse: false }));
+    orden.fallarUnaVez('llamarMesero', errorSimulado(0, 'SIN_RED', 'Sin red.'));
+    await u.click(screen.getByRole('button', { name: 'Llamar a mi mesero' }));
+    await screen.findByRole('alert');
+    vi.setSystemTime(Date.now() + despues);
+    await u.click(screen.getByRole('button', { name: 'Llamar a mi mesero' }));
+    await screen.findByText(/va para allá/);
+    const [primera, segunda] = clavesDe(orden);
+    expect(segunda === primera).toBe(mismaClave);
+  });
+
+  // @ac AC-12.3
+  it('si «Volver a llamar» recibe el 429, se quita «va para allá» y no vuelve al vencer la cuenta', async () => {
+    const { u, orden } = await desdeOtraMesa(otraMesa({ puede_cambiarse: false }));
+    await u.click(screen.getByRole('button', { name: 'Llamar a mi mesero' }));
+    await screen.findByText(/va para allá/);
+    orden.fallarUnaVez('llamarMesero', errorSimulado(429, 'LLAMADA_RECIENTE', 'Ya llamaste.', 90));
+    await u.click(screen.getByRole('button', { name: 'Volver a llamar' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('podrás volver a llamar en 1:30');
+    expect(screen.queryByText(/va para allá/)).toBeNull();
+    await avanzar(95_000);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByText(/va para allá/)).toBeNull();
+  });
+
+  // @ac AC-12.3
+  it('con la cuenta a la vista, una llamada que sale bien deja sólo «va para allá»', async () => {
+    const { u, orden } = await desdeOtraMesa(otraMesa({ puede_cambiarse: false }));
+    orden.fallarUnaVez('llamarMesero', errorSimulado(429, 'LLAMADA_RECIENTE', 'Ya llamaste.', 90));
+    await u.click(screen.getByRole('button', { name: 'Llamar a mi mesero' }));
+    await screen.findByRole('alert');
+    await u.click(screen.getByRole('button', { name: 'Volver a llamar' }));
+    expect(await screen.findByText(/va para allá/)).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  // @ac AC-12.3
+  it('si el reloj del teléfono se atrasa una hora, el aviso con la cuenta imposible se quita', async () => {
+    const { u, orden } = await desdeOtraMesa(otraMesa({ puede_cambiarse: false }));
+    orden.fallarUnaVez('llamarMesero', errorSimulado(429, 'LLAMADA_RECIENTE', 'Ya llamaste.', 90));
+    await u.click(screen.getByRole('button', { name: 'Llamar a mi mesero' }));
+    await screen.findByRole('alert');
+    vi.setSystemTime(Date.now() - 3_600_000);
+    act(() => void document.dispatchEvent(new Event('visibilitychange')));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   // @ac AC-34.1
   it('el texto de «Cambiarme» dice, antes del toque, que lo no enviado a la cocina se pierde', async () => {
     await desdeOtraMesa(otraMesa());

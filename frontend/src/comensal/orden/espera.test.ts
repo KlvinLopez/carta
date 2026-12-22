@@ -3,9 +3,8 @@ import { createElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 import contrato from '../../mocks/openapi.json';
-import { enMinutos, formatoEspera, useCuentaAtras } from './espera';
+import { claveDeLlamada, enMinutos, ESPERA_LLAMADA_MS, formatoEspera, useCuentaAtras } from './espera';
 import { Reloj } from './Reloj';
-import { ESPERA_LLAMADA_MS } from './useOrden';
 
 describe('la cuenta atrás de la llamada (AC-12.3)', () => {
   // La única fuente de los 3 minutos es el servidor (`llamadas.ENFRIAMIENTO`): publica el `Retry-After` máximo en el
@@ -22,6 +21,38 @@ describe('la cuenta atrás de la llamada (AC-12.3)', () => {
     try {
       const ahora = Date.now();
       expect([400, 1000, 179_500, 0, -5000].map((ms) => renderHook(() => useCuentaAtras(ahora + ms)).result.current)).toEqual([1, 1, 180, 0, 0]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // @ac AC-12.3
+  it('una cuenta que no puede ser no bloquea: ni infinita ni más larga que la espera (con unos segundos de margen)', () => {
+    vi.useFakeTimers();
+    try {
+      const ahora = Date.now();
+      expect([ahora + 185_000, ahora + 185_001, ahora + 3_780_000, Infinity, NaN].map((hasta) => renderHook(() => useCuentaAtras(hasta)).result.current)).toEqual([185, 0, 0, 0, 0]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // @ac AC-12.3
+  it('la clave de la llamada vale los 3 minutos de la espera: dentro es un reintento, fuera es otra llamada', () => {
+    vi.useFakeTimers();
+    try {
+      let n = 0;
+      const nueva = () => `clave-${++n}`;
+      const t0 = Date.now();
+      const primera = claveDeLlamada(null, nueva);
+      expect(primera).toEqual({ clave: 'clave-1', desde: t0 });
+      const a = (ms: number) => {
+        vi.setSystemTime(t0 + ms);
+        return claveDeLlamada(primera, nueva);
+      };
+      expect([a(0), a(179_999)]).toEqual([primera, primera]);
+      expect(a(180_000)).toEqual({ clave: 'clave-2', desde: t0 + 180_000 });
+      expect(a(-1)).toEqual({ clave: 'clave-3', desde: t0 - 1 });
     } finally {
       vi.useRealTimers();
     }

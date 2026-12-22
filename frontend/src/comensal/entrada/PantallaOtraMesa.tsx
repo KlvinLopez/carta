@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Boton } from '../../compartido/componentes';
 import { ErrorApi } from '../../compartido/http';
 import { Pantalla, estilosPantalla as e } from '../../compartido/pantalla/Pantalla';
-import { enMinutos, useCuentaAtras } from '../orden/espera';
+import { claveDeLlamada, enMinutos, useCuentaAtras, type ClaveDeLlamada } from '../orden/espera';
 import { Reloj } from '../orden/Reloj';
 import { servicioOrdenReal, type ServicioOrden } from '../orden/servicioOrden';
 import estilos from './Entrada.module.css';
@@ -60,9 +60,9 @@ export function PantallaOtraMesa({ restaurante, detalles, onCambiarse, onSeguir 
   const [reciente, setReciente] = useState<{ hasta: number | null; minutos: string | null } | null>(null);
   const segundos = useCuentaAtras(reciente?.hasta ?? null);
   useEffect(() => {
-    if (reciente?.hasta != null && Date.now() >= reciente.hasta) setReciente(null);
+    if (reciente?.hasta != null && segundos === 0) setReciente(null); // vencida o imposible
   }, [segundos, reciente]);
-  const clave = useRef<string | null>(null);
+  const clave = useRef<ClaveDeLlamada | null>(null);
   // Guardas síncronas: dos toques en el mismo instante no lanzan dos salidas ni dos llamadas (el estado se actualiza después).
   const cambiandoYa = useRef(false);
   const llamandoYa = useRef(false);
@@ -100,9 +100,9 @@ export function PantallaOtraMesa({ restaurante, detalles, onCambiarse, onSeguir 
     setLlamando(true);
     setAviso(null);
     setReciente(null);
-    clave.current ??= nuevaClave();
+    clave.current = claveDeLlamada(clave.current, nuevaClave);
     try {
-      await servicioOrden.llamarMesero(clave.current);
+      await servicioOrden.llamarMesero(clave.current.clave);
       clave.current = null;
       setLlamado(true);
       setConfirmado(true);

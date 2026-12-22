@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CODIGO_SEMILLA, errorSimulado } from '../../mocks/servicioEntradaSimulado';
 import { PLATILLO_A, PLATILLO_B } from '../../mocks/servicioOrdenSimulado';
 import { ENFRIAMIENTO_TRAS_CAMBIO_MS } from '../../compartido/componentes';
+import { ErrorApi } from '../../compartido/http';
 import { crearServicioOrden } from './servicioOrden';
 import { abrirMiOrden, avanzar, montarMesa } from './utilesPrueba';
 
@@ -293,6 +294,18 @@ async function llamarUnaVez() {
   return mesa;
 }
 
+const clavesDeLlamada = (orden: { llamadas: { metodo: string; argumentos: unknown[] }[] }) => orden.llamadas.filter((l) => l.metodo === 'llamarMesero').map((l) => l.argumentos[0]);
+
+/** El primer toque se queda sin respuesta: el teléfono no sabe si la llamada llegó. */
+async function llamarSinRed() {
+  const mesa = await montarMesa(`/m/${CODIGO_SEMILLA}/menu`);
+  await abrirMiOrden(mesa.u);
+  mesa.orden.fallarUnaVez('llamarMesero', errorSimulado(0, 'SIN_RED', 'Sin conexión.'));
+  await mesa.u.click(screen.getByRole('button', { name: 'Llamar al mesero' }));
+  await screen.findByRole('alert');
+  return mesa;
+}
+
 describe('llamar al mesero', () => {
   // @ac AC-12.3
   it('avisa al mesero con Idempotency-Key y bloquea el botón con la cuenta atrás visible tres minutos', async () => {
@@ -339,8 +352,8 @@ describe('llamar al mesero', () => {
     expect(Object.keys(window.sessionStorage).filter((k) => k.startsWith('carta:llamada:'))).toEqual([]);
   });
 
-  // Lo mismo que le pasa a una pestaña con el JS de antes (vuelve a ofrecer el botón a los 60 s): lo que manda es el
-  // `Retry-After` del servidor, leído por el cliente HTTP real, y no la cuenta del teléfono.
+  // El código de ahora con el cliente HTTP real: manda el `Retry-After` del servidor y no la cuenta del teléfono. A la
+  // pestaña con el JS de antes la ata `test_la_pestana_de_antes_a_los_60_s_recibe_429_con_lo_que_falta` (servidor).
   // @ac AC-12.3
   it('si el servidor dice que ya se llamó hace poco (429), pinta lo que falta según Retry-After', async () => {
     const respuesta = new Response(JSON.stringify({ error: { codigo: 'LLAMADA_RECIENTE', mensaje: 'Ya avisamos al mesero.', detalles: { espera_s: 120 } } }), {
@@ -367,6 +380,61 @@ describe('llamar al mesero', () => {
     await u.click(screen.getByRole('button', { name: 'Llamar al mesero' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Vamos un poco rápido');
     expect(screen.getByRole('button', { name: 'Llamar al mesero' })).toBeEnabled();
+  });
+  // @ac AC-12.3
+  it('sin respuesta y otro toque a los 150 s: es el mismo intento (misma clave) y la cuenta corre desde el primero', async () => {
+    const { u, orden } = await llamarSinRed();
+    vi.setSystemTime(Date.now() + 150_000);
+    await u.click(screen.getByRole('button', { name: 'Llamar al mesero' }));
+    await screen.findByRole('button', { name: /Mesero avisado/ });
+    expect(clavesDeLlamada(orden)).toHaveLength(2);
+    expect(clavesDeLlamada(orden)[1]).toBe(clavesDeLlamada(orden)[0]);
+    expect(cuentaVisible()).toMatch(/otra llamada en 0:(29|30)$/);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  // @ac AC-12.3
+  it.each([
+    ['10 minutos después', 600_000],
+    ['a los 3 minutos justos', 180_000],
+    ['con el reloj atrasado', -60_000],
+  ])('sin respuesta y otro toque %s: es otra llamada, con clave nueva y sus 3 minutos', async (_caso, despues) => {
+    const { u, orden } = await llamarSinRed();
+    vi.setSystemTime(Date.now() + despues);
+    await u.click(screen.getByRole('button', { name: 'Llamar al mesero' }));
+    await screen.findByRole('button', { name: /Mesero avisado/ });
+    expect(clavesDeLlamada(orden)).toHaveLength(2);
+    expect(clavesDeLlamada(orden)[1]).not.toBe(clavesDeLlamada(orden)[0]);
+    expect(cuentaVisible()).toBe('Mesero avisado · otra llamada en 3:00');
+  });
+
+  // @ac AC-12.3
+  it('si al reintentar el servidor dice que ya se llamó, se quita «Sin conexión» y queda sólo la cuenta', async () => {
+    const { u, orden } = await llamarSinRed();
+    orden.fallarUnaVez('llamarMesero', errorSimulado(429, 'LLAMADA_RECIENTE', 'Ya llamaste.', 100));
+    await u.click(screen.getByRole('button', { name: 'Llamar al mesero' }));
+    await screen.findByRole('button', { name: /Mesero avisado/ });
+    expect(cuentaVisible()).toBe('Mesero avisado · otra llamada en 1:40');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  // @ac AC-12.3
+  it('un LLAMADA_RECIENTE sin Retry-After cuenta los 3 minutos', async () => {
+    const { u, orden } = await montarMesa(`/m/${CODIGO_SEMILLA}/menu`);
+    await abrirMiOrden(u);
+    orden.fallarUnaVez('llamarMesero', new ErrorApi(429, 'LLAMADA_RECIENTE', 'Ya llamaste.'));
+    await u.click(screen.getByRole('button', { name: 'Llamar al mesero' }));
+    await screen.findByRole('button', { name: /Mesero avisado/ });
+    expect(cuentaVisible()).toBe('Mesero avisado · otra llamada en 3:00');
+  });
+
+  // @ac AC-12.3
+  it('si el reloj del teléfono se atrasa una hora, la cuenta (imposible) se descarta y el botón vuelve', async () => {
+    await llamarUnaVez();
+    vi.setSystemTime(Date.now() - 3_600_000);
+    act(() => void document.dispatchEvent(new Event('visibilitychange')));
+    expect(screen.getByRole('button', { name: 'Llamar al mesero' })).toBeEnabled();
+    expect(Object.keys(window.sessionStorage).filter((k) => k.startsWith('carta:llamada:'))).toEqual([]);
   });
 });
 

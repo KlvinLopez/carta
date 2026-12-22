@@ -4,16 +4,13 @@ import { ErrorApi } from "../../compartido/http";
 import { claseDeError, esTransitorio } from "../entrada/errores";
 import type { SesionEstado } from "../entrada/servicio";
 import { almacenOrdenLocal, type AlmacenOrden } from "./almacenOrden";
-import { useCuentaAtras } from "./espera";
+import { claveDeLlamada, ESPERA_LLAMADA_MS, useCuentaAtras, type ClaveDeLlamada } from "./espera";
 import type {
   CambiosItem,
   ItemDeOrden,
   MiOrden,
   ServicioOrden,
 } from "./servicioOrden";
-
-/** AC-12.3: los mismos 3 minutos que cuenta el servidor (`llamadas.ENFRIAMIENTO`), atados por prueba al contrato. */
-export const ESPERA_LLAMADA_MS = 180_000;
 
 export type AvisoOrden =
   | { tipo: "sin_conexion" }
@@ -150,7 +147,7 @@ export function useOrden({
   const claveNoVoy = useRef<string | null>(null);
   /** El servidor dijo 409 `RONDA_YA_ENVIADA`: la mesa ya mandó una comanda y «No voy a pedir» ya no va. */
   const [rondaYaEnviada, setRondaYaEnviada] = useState(false);
-  const claveLlamada = useRef<string | null>(null);
+  const claveLlamada = useRef<ClaveDeLlamada | null>(null);
   const alCerrarseRef = useRef(alCerrarse);
   alCerrarseRef.current = alCerrarse;
   /**
@@ -174,6 +171,7 @@ export function useOrden({
     terminada.current = false;
     claveConfirmar.current = null;
     claveNoVoy.current = null;
+    claveLlamada.current = null;
   }, [sesionId, almacen]);
 
   // La mesa se cerró (por el canal o por una acción): la copia local, con notas libres, no se queda en el teléfono.
@@ -433,25 +431,31 @@ export function useOrden({
   // Llamar al mesero: una cada 3 minutos, con la cuenta atrás a la vista (AC-12.3).
   const segundosDeLlamada = useCuentaAtras(llamadaHasta);
   useEffect(() => {
-    if (llamadaHasta !== null && Date.now() >= llamadaHasta) setLlamadaHasta(null);
+    if (llamadaHasta !== null && segundosDeLlamada === 0) setLlamadaHasta(null); // vencida o imposible: se olvida
   }, [segundosDeLlamada, llamadaHasta, setLlamadaHasta]);
 
   const llamarMesero = useCallback(async () => {
     if (terminada.current) return false; // ya no es de esta persona: nada sale al servidor
-    claveLlamada.current ??= nuevaClave();
+    const intento = claveDeLlamada(claveLlamada.current, nuevaClave);
+    claveLlamada.current = intento;
+    const deQuien = ultimaSesion.current;
     try {
-      await servicio.llamarMesero(claveLlamada.current);
+      await servicio.llamarMesero(intento.clave);
+      if (ultimaSesion.current !== deQuien) return false; // la respuesta es de otra sesión: no bloquea a ésta
       claveLlamada.current = null;
-      setLlamadaHasta(Date.now() + ESPERA_LLAMADA_MS);
+      // Desde que nació la clave: en un reintento, el servidor cuenta desde la llamada que ya tenía.
+      setLlamadaHasta(intento.desde + ESPERA_LLAMADA_MS);
       setAviso(null);
       return true;
     } catch (error) {
+      if (ultimaSesion.current !== deQuien) return false;
       // Sólo el enfriamiento de la llamada arranca la cuenta atrás. Otro 429 (el límite general
       // `DEMASIADAS_PETICIONES` o el de un borde, sin envoltura) no quiere decir que el mesero esté avisado: avisa y ya.
       if (error instanceof ErrorApi && error.codigo === "LLAMADA_RECIENTE") {
         const espera = error.reintentarEn ? error.reintentarEn * 1000 : ESPERA_LLAMADA_MS;
         claveLlamada.current = null;
         setLlamadaHasta(Date.now() + espera);
+        setAviso(null); // si quedaba un «Sin conexión» del intento anterior, ya no dice nada
       } else fallar(error);
       return false;
     }
