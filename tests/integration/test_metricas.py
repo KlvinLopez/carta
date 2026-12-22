@@ -50,6 +50,17 @@ async def test_sin_token_configurado_la_ruta_no_existe(
 @pytest.mark.parametrize(
     "autorizacion",
     [None, "", "Bearer", "Bearer ", "Basic abc", "Bearer otro-token", f"Token {TOKEN}", TOKEN],
+    # Fijos: `TOKEN` es al azar y la suite en grupos compara ids entre recogidas (T-4.35).
+    ids=[
+        "ausente",
+        "vacia",
+        "sin_token",
+        "sin_token_con_espacio",
+        "basic",
+        "otro_token",
+        "otro_esquema",
+        "sin_esquema",
+    ],
 )
 async def test_con_token_malo_o_ausente_es_un_404_igual_al_de_una_ruta_inventada(
     cliente: AsyncClient, con_token: dict[str, str], autorizacion: str | None

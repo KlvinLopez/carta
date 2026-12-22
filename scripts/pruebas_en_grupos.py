@@ -9,18 +9,21 @@ Qué hace:
    mano, así que uno nuevo entra solo.
 2. **Reparte** los archivos en grupos por lo que tardan (`tiempos_de_pruebas.json`; un archivo sin
    dato pesa según su tamaño). Lo que no aguanta compañía corre **solo y al final**
-   (`MARCAS_EN_SOLITARIO` y `EN_SOLITARIO`, cada uno con su motivo).
+   (`EN_SOLITARIO`, cada archivo con su motivo).
 3. Crea **una base nueva por grupo** junto a la de pruebas (no borra ninguna), la migra y corre los
-   grupos a la vez, cada uno con su salida, su carpeta temporal y su archivo de cobertura.
-4. **Comprueba** que cada grupo corrió justo lo que se recogió de sus archivos, contando por
-   archivo y función (los ids con parámetros al azar cambian de una recogida a otra).
+   grupos a la vez, cada uno con su salida, su carpeta temporal, su archivo de cobertura y un
+   plazo: el que lo pasa se detiene y su salida se imprime entera.
+4. **Comprueba** que cada grupo corrió justo lo que se recogió de sus archivos, **por id**: un
+   `parametrize` con valores al azar o con la hora necesita `ids=` fijos.
 5. Combina la cobertura y termina con el resumen de fallos.
 
 Sale con **0** sólo si todo pasó y la suma cuadra; con **1** ante cualquier otra cosa (una prueba
-que falla, un grupo que no arranca o que muere por una señal, una base que no se pudo crear, un
-grupo sin pruebas, una prueba que no corrió); con **2** por uso incorrecto. No reintenta nada.
+que falla, un grupo que no arranca, que pasa su plazo o que muere por una señal, una base que no
+se pudo crear, un grupo sin pruebas, una prueba que no corrió o una cobertura que no se pudo
+combinar); con **2** por uso incorrecto. No reintenta nada.
 
-Las rutas opcionales (`scripts/pruebas_en_grupos.py tests/unit`) acotan la corrida, como en pytest.
+Los archivos o carpetas opcionales (`scripts/pruebas_en_grupos.py tests/unit`) acotan la corrida;
+una prueba suelta (`ruta::prueba`) se corre con `uv run pytest`.
 Este módulo es además el complemento de pytest (`-p`) que anota qué corrió cada grupo: por eso
 arriba sólo importa la biblioteca estándar.
 """
@@ -29,6 +32,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import contextlib
 import json
 import os
 import secrets
@@ -52,15 +56,22 @@ TIEMPOS = RAIZ / "scripts" / "tiempos_de_pruebas.json"
 # Los `ubuntu-latest` de GitHub y las sesiones de nube tienen 4 CPU.
 GRUPOS = 4
 
-# Un archivo de pruebas cuyo texto traiga la marca corre solo (también uno nuevo).
-MARCAS_EN_SOLITARIO: dict[str, str] = {
-    "alguien_espera_un_candado": (
-        "cuenta en pg_locks los candados de todo el servidor, no sólo de su base: con otros "
-        "grupos al lado seguiría antes de que su rival espere"
+# Archivo → por qué no aguanta la máquina compartida.
+EN_SOLITARIO: dict[str, str] = {
+    "tests/integration/test_avisos_dos_workers.py": (
+        "arranca uvicorn de verdad con 30 s de plazo: en compañía su preparación pasó de 6.5-9 s "
+        "a 17.7-29.5 s (medido en la revisión de T-4.35)"
     ),
 }
-# Archivo → por qué no aguanta la máquina compartida.
-EN_SOLITARIO: dict[str, str] = {}
+
+# Plazo de cada grupo, para que uno colgado no se lleve su salida cuando GitHub corta el trabajo.
+# Supuestos a partir de lo medido en cuatro corridas de la CI: los grupos tardaron de 315 a 456 s
+# y el solitario de 59 a 78 s, con unos 90 s de todo lo demás. 780 + 240 + 90 caben en los 21 min.
+PLAZO_GRUPO_S = 780.0
+PLAZO_SOLITARIO_S = 240.0
+# Entre el SIGINT (pytest desmonta y dice dónde estaba) y el SIGKILL. GitHub, al cancelar, da
+# 7.5 s antes de su propio SIGTERM.
+_GRACIA_S = 3.0
 
 _AVISO_CADA_S = 60.0
 
@@ -92,6 +103,8 @@ def pytest_runtest_logstart(nodeid: str, location: Any) -> None:
 
 def pytest_runtest_logreport(report: Any) -> None:
     _anotar("duracion", report.nodeid, report.duration)
+    if report.failed:
+        _anotar("fallo", report.nodeid)
 
 
 def pytest_runtest_logfinish(nodeid: str, location: Any) -> None:
@@ -145,20 +158,20 @@ def repartir(archivos: list[str], pesos: dict[str, float], grupos: int) -> list[
     return [sorted(grupo) for grupo in reparto]
 
 
-def corre_solo(raiz: Path, archivo: str) -> bool:
-    if archivo in EN_SOLITARIO:
-        return True
-    texto = (raiz / archivo).read_text(encoding="utf-8")
-    return any(marca in texto for marca in MARCAS_EN_SOLITARIO)
-
-
 # ---------------------------------------------------------------------------
 # Procesos
 # ---------------------------------------------------------------------------
 
 
 def _entorno(raiz: Path, registro: Path, **extra: str) -> dict[str, str]:
-    entorno = {**os.environ, "ENTORNO": "pruebas", VARIABLE_REGISTRO: str(registro), **extra}
+    entorno = {
+        **os.environ,
+        "ENTORNO": "pruebas",
+        # Sin búfer: si un grupo muere o se detiene, lo que escribió ya está en su archivo.
+        "PYTHONUNBUFFERED": "1",
+        VARIABLE_REGISTRO: str(registro),
+        **extra,
+    }
     if raiz != RAIZ:  # el complemento vive en este repositorio
         rutas = [str(RAIZ), entorno.get("PYTHONPATH", "")]
         entorno["PYTHONPATH"] = os.pathsep.join(r for r in rutas if r)
@@ -259,6 +272,7 @@ class Grupo:
     carpeta: Path
     url: str = ""
     codigo: int | None = None
+    plazo_vencido: float | None = None
     segundos: float = 0.0
     corridas: Counter[str] = field(default_factory=Counter)
     problemas: list[str] = field(default_factory=list)
@@ -295,33 +309,79 @@ def lanzar(raiz: Path, grupo: Grupo, con_cobertura: bool) -> subprocess.Popen[by
             stdin=subprocess.DEVNULL,
             stdout=salida,
             stderr=subprocess.STDOUT,
+            start_new_session=True,  # su grupo de procesos: pytest y lo que él lance
         )
+
+
+def _senalar(proceso: subprocess.Popen[bytes], senal: signal.Signals) -> None:
+    """A todo el grupo de procesos, también a los uvicorn que pytest haya dejado."""
+    with contextlib.suppress(ProcessLookupError):
+        os.killpg(proceso.pid, senal)
+
+
+def detener(procesos: list[subprocess.Popen[bytes]]) -> None:
+    for proceso in procesos:
+        _senalar(proceso, signal.SIGINT)
+    limite = time.monotonic() + _GRACIA_S
+    while time.monotonic() < limite and any(p.poll() is None for p in procesos):
+        time.sleep(0.1)
+    for proceso in procesos:
+        _senalar(proceso, signal.SIGKILL)
+        proceso.wait()
+
+
+def _nombres(nodeids: list[str]) -> str:
+    resto = f" y {len(nodeids) - 5} más" if len(nodeids) > 5 else ""
+    return f"{', '.join(nodeids[:5])}{resto}"
+
+
+def ultima_prueba(eventos: list[list[Any]]) -> str:
+    for evento, *valores in reversed(eventos):
+        if evento in ("inicio", "fin"):
+            return f"{valores[0]} ({'terminada' if evento == 'fin' else 'sin terminar'})"
+    return "ninguna"
 
 
 def revisar(grupo: Grupo, con_cobertura: bool) -> None:
     """Todo lo que, en un grupo que ya terminó, pone el paso en rojo."""
     eventos = leer_registro(grupo.registro)
-    grupo.corridas = Counter(clave(e[1]) for e in eventos if e[0] == "fin")
+    grupo.corridas = Counter(e[1] for e in eventos if e[0] == "fin")
     codigo = grupo.codigo
-    if codigo is not None and codigo < 0:
-        grupo.problemas.append(f"murió por la señal {signal.Signals(-codigo).name}")
-    elif codigo != 0:
-        grupo.problemas.append(f"pytest terminó con código {codigo}")
-    a_medias = Counter(e[1] for e in eventos if e[0] == "inicio")
-    a_medias -= Counter(e[1] for e in eventos if e[0] == "fin")
-    for nodeid in a_medias:
-        grupo.problemas.append(f"estaba corriendo {nodeid}")
+    pasos = [e for e in eventos if e[0] in ("inicio", "fin")]
+    if grupo.plazo_vencido is not None:
+        grupo.problemas.append(
+            f"pasó su plazo de {grupo.plazo_vencido:.0f} s y se detuvo; "
+            f"última prueba anotada: {ultima_prueba(eventos)}"
+        )
+    else:
+        if codigo is not None and codigo < 0:
+            grupo.problemas.append(f"murió por la señal {signal.Signals(-codigo).name}")
+        elif codigo != 0:
+            grupo.problemas.append(f"pytest terminó con código {codigo}")
+        a_medias = Counter(e[1] for e in pasos if e[0] == "inicio")
+        a_medias -= Counter(e[1] for e in pasos if e[0] == "fin")
+        for nodeid in a_medias:
+            grupo.problemas.append(f"estaba corriendo {nodeid}")
+    fallidas = sorted({e[1] for e in eventos if e[0] == "fallo"})
+    if fallidas and codigo != 1:  # con código 1, pytest ya las lista en su resumen
+        grupo.problemas.append(f"{len(fallidas)} prueba(s) fallaron: {_nombres(fallidas)}")
     if not grupo.corridas:
         grupo.problemas.append("no corrió ninguna prueba")
+    faltan = grupo.esperadas - grupo.corridas
+    sobran = grupo.corridas - grupo.esperadas
     for rotulo, diferencia in (
-        ("faltan {} prueba(s) que pytest recogió", grupo.esperadas - grupo.corridas),
-        ("sobran {} prueba(s) que pytest no recogió", grupo.corridas - grupo.esperadas),
+        ("faltan {} prueba(s) que pytest recogió", faltan),
+        ("sobran {} prueba(s) que pytest no recogió", sobran),
     ):
         if diferencia:
-            nombres = sorted(diferencia)
-            resto = f" y {len(nombres) - 5} más" if len(nombres) > 5 else ""
             cuantas = rotulo.format(sum(diferencia.values()))
-            grupo.problemas.append(f"{cuantas}: {', '.join(nombres[:5])}{resto}")
+            grupo.problemas.append(f"{cuantas}: {_nombres(sorted(diferencia))}")
+    cambiantes = sorted({clave(i) for i in faltan} & {clave(i) for i in sobran})
+    if cambiantes:
+        grupo.problemas.append(
+            f"los ids de {_nombres(cambiantes)} cambian de una recogida a otra (un parámetro al "
+            "azar o con la hora): dale `ids=` fijos a su `parametrize`"
+        )
     if con_cobertura and not grupo.cobertura.is_file():
         grupo.problemas.append("no dejó archivo de cobertura")
 
@@ -343,7 +403,7 @@ def imprimir(grupo: Grupo) -> None:
     sys.stdout.flush()
 
 
-def correr_a_la_vez(raiz: Path, grupos: list[Grupo], con_cobertura: bool) -> None:
+def correr_a_la_vez(raiz: Path, grupos: list[Grupo], con_cobertura: bool, plazo: float) -> None:
     """Lanza los grupos y va imprimiendo cada uno entero en cuanto termina (no se mezclan)."""
     inicio = aviso = time.monotonic()
     vivos: dict[str, subprocess.Popen[bytes]] = {}
@@ -353,8 +413,14 @@ def correr_a_la_vez(raiz: Path, grupos: list[Grupo], con_cobertura: bool) -> Non
         while vivos:
             for grupo in grupos:
                 proceso = vivos.get(grupo.nombre)
-                if proceso is None or proceso.poll() is None:
+                if proceso is None:
                     continue
+                if proceso.poll() is None:
+                    if time.monotonic() - inicio < plazo:
+                        continue
+                    grupo.plazo_vencido = plazo
+                    detener([proceso])
+                _senalar(proceso, signal.SIGKILL)  # lo que un grupo muerto haya dejado vivo
                 del vivos[grupo.nombre]
                 grupo.codigo = proceso.returncode
                 grupo.segundos = time.monotonic() - inicio
@@ -366,19 +432,25 @@ def correr_a_la_vez(raiz: Path, grupos: list[Grupo], con_cobertura: bool) -> Non
                     aviso = time.monotonic()
                     print(f"… en curso: {', '.join(vivos)} ({aviso - inicio:.0f} s)", flush=True)
     except KeyboardInterrupt:
-        # La CI cancelada o un Ctrl-C: que quede escrito por dónde iba cada grupo.
-        for grupo in grupos:
-            if grupo.nombre in vivos:
-                vivos[grupo.nombre].kill()
-                print(f"\n===== {grupo.titulo}: interrumpido =====")
-                print("\n".join(grupo.salida.read_text(errors="replace").splitlines()[-40:]))
-                for evento in leer_registro(grupo.registro)[-1:]:
-                    print(f"último paso anotado: {evento[0]} {evento[1]}")
+        # La CI cancelada o un Ctrl-C: que quede escrito por dónde iba cada grupo. Una segunda
+        # señal no corta la limpieza.
+        senales = (signal.SIGINT, signal.SIGTERM)
+        previos = [signal.signal(s, signal.SIG_IGN) for s in senales]
+        try:
+            detener(list(vivos.values()))
+            for grupo in grupos:
+                if grupo.nombre in vivos:
+                    print(f"\n===== {grupo.titulo}: interrumpido =====")
+                    print("\n".join(grupo.salida.read_text(errors="replace").splitlines()[-40:]))
+                    eventos = leer_registro(grupo.registro)
+                    print(f"última prueba anotada: {ultima_prueba(eventos)}")
+        finally:
+            for senal, previo in zip(senales, previos, strict=True):
+                signal.signal(senal, previo)
         raise Fallo("interrumpido antes de terminar") from None
     finally:
-        for proceso in vivos.values():
-            proceso.kill()
-            proceso.wait()
+        if vivos:
+            detener(list(vivos.values()))
 
 
 def combinar_cobertura(raiz: Path, grupos: list[Grupo], carpeta: Path) -> None:
@@ -399,6 +471,9 @@ def combinar_cobertura(raiz: Path, grupos: list[Grupo], carpeta: Path) -> None:
         print(proceso.stdout + proceso.stderr, end="", flush=True)
         if proceso.returncode != 0:
             raise Fallo(f"coverage {orden[0]} falló")
+        # `combine` se salta un archivo ilegible con un aviso y sale con 0.
+        if "Couldn't use data file" in proceso.stderr:
+            raise Fallo("la cobertura de algún grupo no se pudo leer")
 
 
 def resumen_de_pytest(salida: str) -> list[str]:
@@ -422,7 +497,8 @@ def resumir(recogidas: int, grupos: list[Grupo], problemas: list[str]) -> None:
             continue
         salida = grupo.salida.read_text(encoding="utf-8", errors="replace")
         fallos = resumen_de_pytest(salida)
-        if not fallos and (grupo.codigo or 0) > 0:  # no arrancó: su error está al final
+        # No arrancó: su error está al final (el detenido por plazo ya salió entero arriba).
+        if not fallos and (grupo.codigo or 0) > 0 and grupo.plazo_vencido is None:
             fallos = [f"  {grupo.titulo} | {r[:200]}" for r in salida.splitlines()[-8:]]
         for linea in fallos:
             print(linea)
@@ -455,14 +531,17 @@ def correr(
     if ausentes and not opciones.rutas:  # un archivo renombrado perdería su trato
         raise Fallo(f"EN_SOLITARIO nombra archivos sin pruebas: {', '.join(ausentes)}")
 
-    solos = [a for a in archivos if corre_solo(raiz, a)]
-    juntos = [a for a in archivos if a not in solos]
+    solos = [a for a in archivos if a in EN_SOLITARIO]
+    juntos = [a for a in archivos if a not in EN_SOLITARIO]
     tiempos = json.loads(TIEMPOS.read_text(encoding="utf-8")) if TIEMPOS.is_file() else {}
     cuantos = min(opciones.grupos, len(juntos))
     reparto = repartir(juntos, pesar(raiz, juntos, tiempos), cuantos) if cuantos else []
+    # Un grupo sin archivos lanzaría la suite entera (pasa si los pesos son 0).
+    reparto = [g for g in reparto if g]
+    cuantos = len(reparto)
 
     def grupo(nombre: str, titulo: str, suyos: list[str]) -> Grupo:
-        esperadas = Counter(clave(i) for i in ids if archivo_de(i) in set(suyos))
+        esperadas = Counter(i for i in ids if archivo_de(i) in set(suyos))
         return Grupo(nombre, titulo, suyos, esperadas, carpeta / f"grupo_{nombre}")
 
     a_la_vez = [grupo(str(n), f"Grupo {n} de {cuantos}", g) for n, g in enumerate(reparto, 1)]
@@ -481,9 +560,14 @@ def correr(
     )
     for g in grupos:
         g.url = base(raiz, g.nombre)
-    for tanda in (a_la_vez, al_final):
+    # Con menos grupos que de costumbre cada uno lleva más suite: el plazo crece en proporción.
+    plazo_a_la_vez = opciones.plazo or PLAZO_GRUPO_S * max(1.0, GRUPOS / max(cuantos, 1))
+    for tanda, plazo in (
+        (a_la_vez, plazo_a_la_vez),
+        (al_final, opciones.plazo or PLAZO_SOLITARIO_S),
+    ):
         if tanda:
-            correr_a_la_vez(raiz, tanda, opciones.cobertura)
+            correr_a_la_vez(raiz, tanda, opciones.cobertura, plazo)
 
     problemas: list[str] = []
     if opciones.cobertura:
@@ -491,7 +575,7 @@ def correr(
             combinar_cobertura(raiz, grupos, carpeta)
         except Fallo as error:
             problemas.append(str(error))
-    if sum((g.corridas for g in grupos), Counter()) != Counter(clave(i) for i in ids):
+    if sum((g.corridas for g in grupos), Counter()) != Counter(ids):
         problemas.append("lo que corrieron los grupos no es lo que pytest recogió")
     resumir(len(ids), grupos, problemas)
     if problemas or any(g.problemas for g in grupos):
@@ -512,10 +596,13 @@ def main(
     preparar_base: Callable[[Path, str], str] = preparar_base,
 ) -> int:
     analizador = argparse.ArgumentParser(description=(__doc__ or "").split("\n", 1)[0])
-    analizador.add_argument("rutas", nargs="*", help="acotar la corrida, como en pytest")
+    analizador.add_argument("rutas", nargs="*", help="archivos o carpetas para acotar (sin `::`)")
     analizador.add_argument("--grupos", type=int, default=GRUPOS, help="grupos a la vez")
     analizador.add_argument("--cobertura", action="store_true", help="medir y combinar")
     analizador.add_argument("--carpeta", type=Path, help="dónde dejar salidas (temporal nueva)")
+    analizador.add_argument(
+        "--plazo", type=float, help="segundos que puede tardar cada grupo antes de detenerlo"
+    )
     analizador.add_argument(
         "--guardar-tiempos",
         type=Path,
@@ -526,6 +613,17 @@ def main(
     opciones = analizador.parse_args(argv)
     if opciones.grupos < 1:
         analizador.error("--grupos debe ser 1 o más")
+    if opciones.plazo is not None and opciones.plazo <= 0:
+        analizador.error("--plazo debe ser mayor que 0")
+    if any("::" in ruta for ruta in opciones.rutas):
+        analizador.error(
+            "sólo archivos o carpetas; una prueba suelta se corre con `uv run pytest ruta::prueba`"
+        )
+    if opciones.guardar_tiempos and opciones.guardar_tiempos.suffix != ".json":
+        analizador.error(
+            f"--guardar-tiempos escribe un .json y sobrescribiría {opciones.guardar_tiempos}; "
+            "pon las rutas de las pruebas antes de esa opción"
+        )
     carpeta = (opciones.carpeta or Path(tempfile.mkdtemp(prefix="carta-pruebas-"))).resolve()
     carpeta.mkdir(parents=True, exist_ok=True)
     try:

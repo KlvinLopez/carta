@@ -7,21 +7,40 @@ pytest en procesos aparte y sin base de datos (`preparar_base` se sustituye).
 
 from __future__ import annotations
 
+import asyncio
 import json
+import os
+import secrets
+import signal
+import subprocess
+import sys
+import time
+import tomllib
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
+import asyncpg
 import pytest
 import yaml
+from sqlalchemy.engine import make_url
 
 from scripts import pruebas_en_grupos as guion
+from tests.bd_pruebas import url_de_pruebas
+from tests.personal_pruebas import alguien_espera_un_candado
 
 RAIZ = Path(__file__).resolve().parents[2]
 BASE_FALSA = "postgresql+asyncpg://carta:x@127.0.0.1:1/carta_test_de_juguete"
 
 VERDE = "def test_uno():\n    pass\n\n\ndef test_dos():\n    pass\n"
-# La marca no se escribe aquí: la regla busca por texto y este archivo correría solo.
-MARCA = next(iter(guion.MARCAS_EN_SOLITARIO))
+ROTA = "def test_rota():\n    assert 1 == 2, 'a propósito'\n"
+LISTA_EN_SOLITARIO = dict(guion.EN_SOLITARIO)
+
+
+@pytest.fixture(autouse=True)
+def sin_lista_en_solitario(monkeypatch: pytest.MonkeyPatch) -> None:
+    """La lista de verdad nombra archivos de Carta, que los proyectos de juguete no tienen."""
+    monkeypatch.setattr(guion, "EN_SOLITARIO", {})
 
 
 def base_falsa(raiz: Path, nombre_grupo: str) -> str:
@@ -85,10 +104,10 @@ def test_un_archivo_nuevo_entra_solo(
     assert "Grupo 2 de 2" in salida  # no hay más grupos que archivos: ninguno queda vacío
 
 
-def test_un_parametro_al_azar_no_descuadra_nada(
-    proyecto: Callable[..., Path], tmp_path: Path
+def test_un_id_al_azar_es_rojo_y_dice_que_hacer(
+    proyecto: Callable[..., Path], tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """`test_metricas.py` pone tokens al azar en sus ids: cada recogida da ids distintos."""
+    """La suma se cuadra por id: uno que cambia entre recogidas no puede tapar a otro."""
     contenido = (
         "import uuid\nimport pytest\n\n\n"
         "@pytest.mark.parametrize('valor', [uuid.uuid4().hex, 'fijo'])\n"
@@ -96,7 +115,57 @@ def test_un_parametro_al_azar_no_descuadra_nada(
     )
     raiz = proyecto({"tests/test_azar.py": contenido, "tests/test_a.py": VERDE})
 
-    assert correr(raiz, tmp_path / "salida", "--grupos", "2") == 0
+    assert correr(raiz, tmp_path / "salida", "--grupos", "2") == 1
+
+    resumen = capsys.readouterr().out.split("===== Resumen =====")[1]
+    assert "los ids de tests/test_azar.py::test_azar cambian" in resumen
+    assert "dale `ids=` fijos" in resumen
+
+
+def test_una_prueba_de_mas_es_rojo(
+    proyecto: Callable[..., Path], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    conftest = (
+        "def pytest_collection_modifyitems(config, items):\n"
+        "    if config.getoption('collectonly'):\n"
+        "        items[:] = [i for i in items if 'test_dos' not in i.nodeid]\n"
+    )
+    raiz = proyecto({"tests/conftest.py": conftest, "tests/test_a.py": VERDE})
+
+    assert correr(raiz, tmp_path / "salida") == 1
+
+    resumen = capsys.readouterr().out.split("===== Resumen =====")[1]
+    assert "sobran 1 prueba(s) que pytest no recogió: tests/test_a.py::test_dos" in resumen
+
+
+def test_entorno_pruebas_se_fuerza_en_cada_grupo(
+    proyecto: Callable[..., Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ENTORNO", "desarrollo")
+    contenido = "import os\n\n\ndef test_e():\n    assert os.environ['ENTORNO'] == 'pruebas'\n"
+    raiz = proyecto({"tests/test_e.py": contenido})
+
+    assert correr(raiz, tmp_path / "salida") == 0
+
+
+def test_un_grupo_sin_archivos_no_lanza_la_suite_entera(
+    proyecto: Callable[..., Path],
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Con todos los pesos en 0 el reparto deja grupos vacíos, y `pytest` sin rutas lo corre todo."""
+    archivos = [f"tests/test_{letra}.py" for letra in "abc"]
+    tiempos = tmp_path / "en_cero.json"
+    tiempos.write_text(json.dumps(dict.fromkeys(archivos, 0.0)), encoding="utf-8")
+    monkeypatch.setattr(guion, "TIEMPOS", tiempos)
+    raiz = proyecto(dict.fromkeys(archivos, VERDE))
+
+    assert correr(raiz, tmp_path / "salida", "--grupos", "3") == 0
+
+    salida = capsys.readouterr().out
+    assert "recogidas 6 · corridas 6" in salida
+    assert "Grupo 1 de 1" in salida
 
 
 # ---------------------------------------------------------------------------
@@ -112,18 +181,45 @@ def test_una_prueba_que_falla_pone_el_paso_en_rojo_y_sale_en_el_resumen(
     grupos: str,
 ) -> None:
     raiz = proyecto(
-        {
-            "tests/test_a.py": VERDE,
-            "tests/test_b.py": VERDE,
-            "tests/test_rota.py": "def test_rota():\n    assert 1 == 2, 'a propósito'\n",
-        }
+        {"tests/test_a.py": VERDE, "tests/test_b.py": VERDE, "tests/test_rota.py": ROTA}
     )
 
     assert correr(raiz, tmp_path / "salida", "--grupos", grupos) == 1
 
-    resumen = capsys.readouterr().out.split("===== Resumen =====")[1]
+    antes, resumen = capsys.readouterr().out.split("===== Resumen =====")
     assert "FAILED tests/test_rota.py::test_rota - AssertionError: a propósito" in resumen
     assert "pytest terminó con código 1" in resumen
+    assert "prueba(s) fallaron" not in resumen  # pytest ya las lista
+    # La salida del grupo que falla, con su traza, se imprime antes del resumen.
+    assert ">   " in antes and "def test_rota():" in antes
+
+
+def test_en_github_solo_se_pliega_lo_verde(
+    proyecto: Callable[..., Path],
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    raiz = proyecto({"tests/test_a.py": VERDE, "tests/test_rota.py": ROTA})
+
+    assert correr(raiz, tmp_path / "salida", "--grupos", "2") == 1
+
+    bloques = capsys.readouterr().out.split("::endgroup::")
+    assert len(bloques) == 2  # sólo el verde se pliega
+    assert not any("def test_rota():" in b for b in bloques if "::group::" in b)
+
+
+def test_una_prueba_que_falla_es_rojo_aunque_pytest_salga_con_0(
+    proyecto: Callable[..., Path], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    conftest = "def pytest_sessionfinish(session):\n    session.exitstatus = 0\n"
+    raiz = proyecto({"tests/conftest.py": conftest, "tests/test_rota.py": ROTA})
+
+    assert correr(raiz, tmp_path / "salida") == 1
+
+    resumen = capsys.readouterr().out.split("===== Resumen =====")[1]
+    assert "1 prueba(s) fallaron: tests/test_rota.py::test_rota" in resumen
 
 
 def test_un_error_en_una_fixture_sale_en_el_resumen(
@@ -185,6 +281,25 @@ def test_una_base_que_no_se_puede_crear_pone_el_paso_en_rojo(
 
     assert correr(raiz, tmp_path / "salida", preparar_base=sin_base) == 1
     assert "no se pudo crear la base del grupo 1" in capsys.readouterr().out
+
+
+def test_una_migracion_que_falla_es_rojo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """La base «se crea» (conexión falsa: no queda ninguna) y Alembic, el de verdad, falla."""
+
+    class Conexion:
+        async def execute(self, orden: str) -> None:
+            assert orden.startswith('CREATE DATABASE "')
+
+        async def close(self) -> None:
+            pass
+
+    async def conectar(*argumentos: Any, **opciones: Any) -> Conexion:
+        return Conexion()
+
+    monkeypatch.setattr(asyncpg, "connect", conectar)
+
+    with pytest.raises(guion.Fallo, match="no se pudo migrar la base"):
+        guion.preparar_base(tmp_path, "1")  # sin `alembic.ini`
 
 
 def test_la_base_de_verdad_inalcanzable_es_un_fallo_con_su_mensaje(
@@ -288,12 +403,13 @@ def test_el_resumen_lee_el_ultimo_bloque_de_pytest_y_solo_los_fallos() -> None:
 
 
 def test_lo_que_no_aguanta_compania_corre_solo_y_al_final(
-    proyecto: Callable[..., Path], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    proyecto: Callable[..., Path],
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    solo = f"# usa {MARCA}\n" + VERDE
-    raiz = proyecto(
-        {"tests/test_a.py": VERDE, "tests/test_b.py": VERDE, "tests/test_candados.py": solo}
-    )
+    monkeypatch.setattr(guion, "EN_SOLITARIO", {"tests/test_c.py": "plazos"})
+    raiz = proyecto({f"tests/test_{letra}.py": VERDE for letra in "abc"})
 
     assert correr(raiz, tmp_path / "salida", "--grupos", "2") == 0
 
@@ -316,23 +432,35 @@ def test_una_entrada_de_la_lista_en_solitario_que_ya_no_existe_es_rojo(
     assert "tests/test_renombrado.py" in capsys.readouterr().out
 
 
-def test_la_regla_de_los_candados_alcanza_a_quien_usa_el_ayudante_de_hoy() -> None:
-    """Si el ayudante cambia de nombre o se usa desde otro módulo de apoyo, la regla por texto
-    deja de verlo: esta prueba lo dice."""
-    assert f"def {MARCA}(" in (RAIZ / "tests" / "personal_pruebas.py").read_text(encoding="utf-8")
-    apoyos = [
-        p.relative_to(RAIZ).as_posix()
-        for p in (RAIZ / "tests").rglob("*.py")
-        if not p.name.startswith("test_") and MARCA in p.read_text(encoding="utf-8")
-    ]
-    assert apoyos == ["tests/personal_pruebas.py"]
-    assert not guion.corre_solo(RAIZ, "tests/unit/test_pruebas_en_grupos.py")
-
-
 def test_toda_la_lista_en_solitario_existe() -> None:
-    for ruta, motivo in guion.EN_SOLITARIO.items():
+    assert "tests/integration/test_avisos_dos_workers.py" in LISTA_EN_SOLITARIO
+    for ruta, motivo in LISTA_EN_SOLITARIO.items():
         assert (RAIZ / ruta).is_file(), ruta
         assert motivo
+
+
+async def test_una_espera_de_candado_en_otra_base_no_cuenta() -> None:
+    """Lo que permite correr esos archivos en compañía: el ayudante de las pruebas de carreras
+    mira sólo su base. La espera «de fuera» es un candado consultivo en `postgres`."""
+    servidor = make_url(url_de_pruebas()).set(drivername="postgresql", database="postgres")
+    url = servidor.render_as_string(hide_password=False)
+    llave = secrets.randbits(62)
+    duena, rival = await asyncpg.connect(url), await asyncpg.connect(url)
+    try:
+        await duena.execute("SELECT pg_advisory_lock($1)", llave)
+        espera = rival.execute("SELECT pg_advisory_lock($1)", llave, timeout=10)
+        tarea = asyncio.ensure_future(espera)
+        while not await duena.fetchval("SELECT count(*) FROM pg_locks WHERE NOT granted"):
+            await asyncio.sleep(0.02)
+
+        with pytest.raises(AssertionError, match="nadie esperó el candado"):
+            await alguien_espera_un_candado(plazo=0.3)
+
+        await duena.execute("SELECT pg_advisory_unlock($1)", llave)
+        await tarea
+    finally:
+        await duena.close()
+        await rival.close()
 
 
 # ---------------------------------------------------------------------------
@@ -375,6 +503,145 @@ def test_guardar_tiempos_escribe_uno_por_archivo(
     assert all(segundos >= 0 for segundos in tiempos.values())
 
 
+def test_en_rojo_no_se_guardan_tiempos(proyecto: Callable[..., Path], tmp_path: Path) -> None:
+    raiz = proyecto({"tests/test_a.py": VERDE, "tests/test_rota.py": ROTA})
+    destino = tmp_path / "tiempos.json"
+
+    assert correr(raiz, tmp_path / "salida", "--guardar-tiempos", str(destino)) == 1
+    assert not destino.exists()
+
+
+@pytest.mark.parametrize(
+    ("argumentos", "mensaje"),
+    [
+        (["--guardar-tiempos", "tests/test_a.py"], "escribe un .json y sobrescribiría"),
+        (["tests/test_a.py::test_uno"], "uv run pytest ruta::prueba"),
+        (["--plazo", "0"], "--plazo debe ser mayor que 0"),
+        (["--grupos", "0"], "--grupos debe ser 1 o más"),
+    ],
+    ids=["destino_no_json", "prueba_suelta", "plazo_cero", "cero_grupos"],
+)
+def test_el_uso_incorrecto_sale_con_2_sin_tocar_nada(
+    proyecto: Callable[..., Path],
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    argumentos: list[str],
+    mensaje: str,
+) -> None:
+    raiz = proyecto({"tests/test_a.py": VERDE})
+
+    with pytest.raises(SystemExit) as salida:
+        correr(raiz, tmp_path / "salida", *argumentos)
+
+    assert salida.value.code == 2
+    assert mensaje in capsys.readouterr().err
+    assert (raiz / "tests" / "test_a.py").read_text(encoding="utf-8") == VERDE
+
+
+# ---------------------------------------------------------------------------
+# Un grupo colgado y una corrida interrumpida
+# ---------------------------------------------------------------------------
+
+# Una prueba que lanza un hijo (como los uvicorn de la suite), anota su pid y no termina.
+COLGADA = """
+import pathlib, signal, subprocess, sys, time
+
+def test_antes():
+    pass
+
+def test_cuelga():
+    {sordo}hijo = subprocess.Popen([sys.executable, "-c", {hijo!r}])
+    pathlib.Path("hijo.pid").write_text(str(hijo.pid))
+    try:
+        time.sleep(120)
+    finally:
+        pathlib.Path("desmontado").touch()
+"""
+SORDO = "signal.signal(signal.SIGINT, signal.SIG_IGN); "
+
+
+def colgada(*, sordo: bool) -> str:
+    codigo = "import signal, time; " + (SORDO if sordo else "") + "time.sleep(120)"
+    return COLGADA.format(sordo=SORDO if sordo else "", hijo=codigo)
+
+
+def sigue_vivo(pid: int) -> bool:
+    try:
+        estado = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return False
+    return estado.rpartition(") ")[2][:1] != "Z"  # muerto sin recoger no cuenta
+
+
+def hasta(condicion: Callable[[], bool], plazo: float = 20.0) -> None:
+    limite = time.monotonic() + plazo
+    while not condicion():
+        assert time.monotonic() < limite, "no ocurrió a tiempo"
+        time.sleep(0.05)
+
+
+@pytest.mark.parametrize("sordo", [False, True], ids=["atiende_sigint", "ignora_sigint"])
+def test_un_grupo_colgado_se_detiene_imprime_su_salida_y_es_rojo(
+    proyecto: Callable[..., Path],
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    sordo: bool,
+) -> None:
+    monkeypatch.setattr(guion, "_GRACIA_S", 1.0)
+    raiz = proyecto({"tests/test_a.py": VERDE, "tests/test_cuelga.py": colgada(sordo=sordo)})
+
+    assert correr(raiz, tmp_path / "salida", "--grupos", "2", "--plazo", "15") == 1
+
+    antes, resumen = capsys.readouterr().out.split("===== Resumen =====")
+    assert "pasó su plazo de 15 s y se detuvo" in resumen
+    assert "última prueba anotada: tests/test_cuelga.py::test_cuelga (sin terminar)" in resumen
+    bloque = antes.split("===== Grupo 1 de 2")[1]  # su salida, aunque muriera sin vaciar búfer
+    assert "\n." in bloque
+    assert ("KeyboardInterrupt" in bloque) is not sordo  # pytest dice dónde estaba
+    hijo = int((raiz / "hijo.pid").read_text(encoding="utf-8"))
+    hasta(lambda: not sigue_vivo(hijo), 5)  # tampoco queda lo que el grupo lanzó
+    assert (raiz / "desmontado").exists() is not sordo
+
+
+def test_una_corrida_interrumpida_dice_por_donde_iba_y_no_deja_procesos(
+    proyecto: Callable[..., Path], tmp_path: Path
+) -> None:
+    """Como al cancelar el trabajo en la CI: SIGTERM al guion, en un proceso aparte."""
+    raiz = proyecto({"tests/test_cuelga.py": colgada(sordo=False)})
+    conductor = (
+        "import signal, sys\n"
+        "from pathlib import Path\n"
+        "from scripts import pruebas_en_grupos as g\n"
+        "g.EN_SOLITARIO = {}\n"
+        "signal.signal(signal.SIGTERM, g._interrumpir)\n"
+        f"sys.exit(g.main(['--carpeta', {str(tmp_path / 'salida')!r}], raiz=Path({str(raiz)!r}),\n"
+        f"                preparar_base=lambda r, n: {BASE_FALSA!r}))\n"
+    )
+    proceso = subprocess.Popen(
+        [sys.executable, "-c", conductor],
+        cwd=RAIZ,
+        env={k: v for k, v in os.environ.items() if k != guion.VARIABLE_REGISTRO},
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+    )
+    try:
+        hasta((raiz / "hijo.pid").exists)
+        proceso.send_signal(signal.SIGTERM)
+        salida, _ = proceso.communicate(timeout=20)
+    finally:
+        proceso.kill()
+
+    assert proceso.returncode == 1
+    assert "Grupo 1 de 1: interrumpido" in salida
+    assert "última prueba anotada: tests/test_cuelga.py::test_cuelga (sin terminar)" in salida
+    assert "interrumpido antes de terminar" in salida
+    hijo = int((raiz / "hijo.pid").read_text(encoding="utf-8"))
+    hasta(lambda: not sigue_vivo(hijo), 5)
+    assert (raiz / "desmontado").exists()  # SIGINT dejó correr el desmontaje
+
+
 # ---------------------------------------------------------------------------
 # Cobertura combinada
 # ---------------------------------------------------------------------------
@@ -403,6 +670,79 @@ def test_la_cobertura_de_los_grupos_se_suma_y_cuenta_lo_que_nadie_importo(
     assert "app/nadie_lo_importa.py" in tabla
     total = next(linea for linea in tabla.splitlines() if linea.startswith("TOTAL"))
     assert total.split()[1:] == ["6", "2", "67%"]
+
+
+PROYECTO_MINIMO = {
+    "app/__init__.py": "",
+    "app/modulo.py": "def uno():\n    return 1\n",
+    "tests/test_a.py": "from app.modulo import uno\n\n\ndef test_uno():\n    assert uno()\n",
+    "tests/test_b.py": "def test_dos():\n    pass\n",
+}
+
+# Al cerrar, cada grupo cuyo nombre esté en `GRUPOS` estropea su archivo de cobertura.
+ESTROPEAR = """
+import os, pathlib
+
+def pytest_unconfigure(config):
+    datos = os.environ.get("COVERAGE_FILE", "")
+    if not config.getoption("collectonly") and pathlib.Path(datos).parent.name in {grupos}:
+        {accion}
+"""
+
+
+@pytest.mark.parametrize(
+    ("grupos", "accion", "mensajes"),
+    [
+        (
+            ("grupo_2",),
+            "pathlib.Path(datos).unlink()",
+            ["Grupo 2 de 2: FALLÓ — no dejó archivo de cobertura"],
+        ),
+        (
+            ("grupo_1", "grupo_2"),
+            "pathlib.Path(datos).unlink()",
+            ["!! ningún grupo dejó cobertura"],
+        ),
+        (
+            ("grupo_2",),
+            "pathlib.Path(datos).write_text('basura')",
+            ["!! la cobertura de algún grupo no se pudo leer"],
+        ),
+    ],
+    ids=["un_grupo_sin_datos", "ninguno_con_datos", "datos_ilegibles"],
+)
+def test_una_cobertura_incompleta_es_rojo(
+    proyecto: Callable[..., Path],
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    grupos: tuple[str, ...],
+    accion: str,
+    mensajes: list[str],
+) -> None:
+    conftest = ESTROPEAR.format(grupos=grupos, accion=accion)
+    raiz = proyecto({**PROYECTO_MINIMO, "tests/conftest.py": conftest})
+
+    assert correr(raiz, tmp_path / "salida", "--grupos", "2", "--cobertura") == 1
+
+    resumen = capsys.readouterr().out.split("===== Resumen =====")[1]
+    for mensaje in mensajes:
+        assert mensaje in resumen
+
+
+def test_un_coverage_que_falla_es_rojo(
+    proyecto: Callable[..., Path], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    raiz = proyecto({**PROYECTO_MINIMO, ".coveragerc": "[report]\nfail_under = 100\n"})
+    (raiz / "app" / "nadie.py").write_text("A = 1\n", encoding="utf-8")
+
+    assert correr(raiz, tmp_path / "salida", "--grupos", "2", "--cobertura") == 1
+    assert "!! coverage report falló" in capsys.readouterr().out
+
+
+def test_la_cobertura_de_la_suite_cuenta_tambien_tras_saltar_de_greenlet() -> None:
+    proyecto_toml = tomllib.loads((RAIZ / "pyproject.toml").read_text(encoding="utf-8"))
+
+    assert proyecto_toml["tool"]["coverage"]["run"]["concurrency"] == ["thread", "greenlet"]
 
 
 # ---------------------------------------------------------------------------
