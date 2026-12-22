@@ -21,7 +21,7 @@ const corridas = new Map(lineas.filter((l) => l.escenario).map((l) => [l.etiquet
 const consultas = lineas.filter((l) => l.tipo === "consulta");
 const base = lineas.find((l) => l.tipo === "base");
 const avalanchas = lineas.filter((l) => l.tipo === "avalancha");
-const contexto = lineas.find((l) => l.tipo === "contexto") ?? {};
+const contexto = lineas.find((l) => l.tipo === "contexto" && !l.tarea) ?? {};
 // Las constantes del código que cita el informe (revisión de T-4.4, M9): ninguna va a mano.
 const K = lineas.find((l) => l.tipo === "constantes");
 if (!K) throw new Error("faltan las constantes del código: uv run python -m pruebas.carga.constantes >> <datos>");
@@ -111,6 +111,39 @@ p(
   "",
 );
 
+// ---- T-4.30: la foto del piso en una lectura por restaurante ----
+// Sólo con los datos de T-4.30: su `contexto`, sus dos `cola` («antes» y «después») y sus corridas
+// `t430-<fase>-…`; las sentencias, de `explicar.py --fase` (`sentencias`, `consulta_fase`).
+const ctx30 = lineas.find((l) => l.tipo === "contexto" && l.tarea === "T-4.30");
+const cola30 = (fase) => lineas.find((l) => l.tipo === "cola" && l.decision === "T-4.30" && l.fase === fase);
+const [cola30a, cola30d] = [cola30("antes"), cola30("despues")];
+const corrida30 = (fase, et) => corridas.get(`t430-${fase}-${et}`);
+const mixtos30 = (fase) =>
+  [...corridas.values()]
+    .filter((c) => new RegExp(`^t430-${fase}-mixto-\\d+x40$`).test(c.etiqueta ?? ""))
+    .sort((x, y) => x.params.restaurantes - y.params.restaurantes);
+// El umbral de una serie que sube de 1 en 1 y se corta en la primera que no cumple (un mixto de 3
+// corrido después del corte, sólo por sus contadores, no cuenta para el umbral).
+function umbral30(serie) {
+  const primero = serie.find((c) => !evaluar(c).todos) ?? null;
+  const tope = serie.filter((c) => evaluar(c).todos && (!primero || c.params.restaurantes < primero.params.restaurantes)).at(-1) ?? null;
+  return { primero, tope };
+}
+const umbral30a = umbral30(mixtos30("antes")), umbral30d = umbral30(mixtos30("despues"));
+const sentencias30 = (fase) => new Map(lineas.filter((l) => l.tipo === "sentencias" && l.fase === fase).map((l) => [l.ruta, l]));
+const enBase30 = (fase, ruta) =>
+  lineas
+    .filter((l) => l.tipo === "consulta_fase" && l.fase === fase && l.ruta === ruta && l.explicable)
+    .reduce((s, q) => s + q.planeacion_ms + q.ejecucion_ms, 0);
+const sumar = (c, prefijo) => Object.entries(c ?? {}).filter(([k]) => k.startsWith(prefijo)).reduce((s, [, v]) => s + v, 0);
+const textoUmbral30 = (u) =>
+  u.tope
+    ? `${unoOVarios(u.tope.params.restaurantes)} de 40 mesas${u.primero ? ` (con ${n(u.primero.params.restaurantes)} ya no: ${fallidos(evaluar(u.primero)).join(", ")})` : " (ninguna falló)"}`
+    : u.primero
+      ? `ninguno de 40 mesas (con ${n(u.primero.params.restaurantes)}: ${fallidos(evaluar(u.primero)).join(", ")})`
+      : "sin corridas";
+const t430 = Boolean(ctx30 && cola30a && cola30d);
+
 // ---- Resultado ----
 const barrido = [...corridas.values()].filter((c) => c.etiqueta?.startsWith("barrido-")).sort((x, y) => x.params.restaurantes - y.params.restaurantes);
 const caben = barrido.filter((c) => evaluar(c).todos);
@@ -139,10 +172,121 @@ if (mixtos.length) {
     : `**ni uno de 40 mesas cumple todos los SLO de 02 §10.2** (con ${n(mixtos[0].params.restaurantes)}: ${fallidos(evaluar(mixtos[0])).join(", ")})`;
   p(`- **Restaurantes de 40 mesas** (el mixto realista de 02 §10.3: ${n(m0.pantallas)} pantallas del personal cada uno, ${n(m0.por_mesa)} comensales por mesa, ciclo de ${n(m0.ciclo_s / 60)} min y la sala entera en la misma fase; la serie 1, 2, 3… la pidió la decisión B19 de Calvin [documento: registro de decisiones, B19]): ${umbral}. Las corridas, de menos a más: ${mixtos.map(linea).join("; ")}. Lo que manda es la foto del piso, que cada escritura de un comensal obliga a rearmar y que crece con las mesas («Palancas que quedan», 1).`);
 }
+if (t430) {
+  p(`- **Con la foto del piso en una lectura por restaurante (T-4.30), medido en otra máquina** (sección «La foto del piso en una lectura por restaurante»): antes, ${textoUmbral30(umbral30a)}; **después, ${textoUmbral30(umbral30d)}**.${umbral30d.tope && umbral30d.tope.params.restaurantes > 2 ? "" : " No pasa de 2: lo que lo frena, en esa sección; la tarjeta B19 vuelve a la maestra."}`);
+}
 p(
   `- **Restaurante Chef al tope** [documento: decisión de Calvin del 21 de noviembre, 04 §11]: 6 mesas, el dueño y 3 meseros (3 pantallas del personal con su línea), 50 platillos. **Sábado de quincena** [supuesto, cota alta]: todas las mesas ocupadas a la vez y sin descanso entre grupos, ${n(barrido[0]?.params.por_mesa ?? 0)} comensales por mesa (el máximo del perfil «chico» del simulador de uso: 1.8–2.3–3.0 personas por mesa, \`docs/research/2026-11-13-simulador-de-uso.py\`), todos con la app abierta, y el ciclo de la mesa comprimido a ${n((barrido[0]?.params.ciclo_s ?? 0) / 60)} min (de la llave a la mesa limpia; el simulador da 20–35 min para un chico) para que la fase de armado dé ≈ 3 escrituras por minuto por mesa, el pico de «toda la sala armando a la vez» del ADR-018. Todas las mesas empiezan en el primer minuto (la sala entera en la misma fase) y la ventana de medición es un ciclo entero (${n((barrido[0]?.duracion_s ?? 0) / 60)} min, ${barrido[0]?.calentar_s != null ? `después de ${n(barrido[0].calentar_s / 60)} min de calentamiento` : "después del calentamiento"}): cada punto pasa por el armado, la comanda, el cobro y la mesa limpia de todas las mesas a la vez. El barrido sube desde 20 mientras cumple y, si 20 no cumple, baja (15, 10, 5) hasta el primero que cumple.`,
   "",
 );
+
+// ---- T-4.30: la sección ----
+if (t430) {
+  const previos30 = lineas.filter((l) => l.escenario && l.etiqueta?.startsWith("previo-t430-"));
+  p(
+    "## La foto del piso en una lectura por restaurante (T-4.30)",
+    "",
+    `**Qué cambió** (decisión B19 de Calvin, palanca b de «Palancas que quedan»; código en \`app/services/comanda.py\`): la foto del piso ya no lee mesa por mesa, sino con una sentencia por tabla para todo el restaurante (las mesas con su sesión viva, su última comanda y quién la marcó; los comensales con su orden; las llamadas; las llaves en curso; las dudas), y de la misma lectura salen las comandas pendientes de \`GET /op/comandas\`, que se arman a lo sumo una vez por foto. En cada worker, una lectura en curso sirve a las peticiones del mismo restaurante que llegan mientras se hace, **sólo si su generación es la que ven al llegar** (ningún aviso ni escritura llegó a ese worker desde que la lectura tomó la suya); la generación se sigue tomando antes de leer y una foto que se esperó no rechaza a nadie (quien no pasa con ella, relee). Sin migración ni disparador nuevo. El cuerpo, el \`ETag\` y la versión de cada lectura del piso son los de antes: los compara \`tests/integration/test_foto_del_piso_igual.py\` contra el código del commit base, sobre la semilla y sobre un restaurante de 40 mesas con todas las fases.`,
+    "",
+    `**Dónde se midió** [medida local]: el contenedor de esta sesión, con ${f(ctx30.nucleos)} núcleos (${ctx30.cpu}) y ${f(ctx30.memoria_gb, 1)} GB, PostgreSQL ${ctx30.postgres}, con la misma disposición que el resto del informe (2 workers en los núcleos 0 y 1, el generador en el 2) y la base \`${ctx30.base}\`. El «antes» es el commit base \`${cola30a.commit}\` (desde las ${cola30a.desde.slice(11, 16)} UTC) y el «después», \`${cola30d.commit}\` (desde las ${cola30d.desde.slice(11, 16)} UTC), los dos en la misma sesión y con los mismos parámetros que la serie de B19. La serie de B19 de arriba se midió en otra máquina (${contexto.cpu ?? "?"}), así que esta sección compara el «después» con el «antes» de esta máquina, no con aquélla.${previos30.length ? ` Una primera cola del «antes» no cuenta («Corridas que están en los datos y no cuentan»).` : ""}`,
+    "",
+  );
+  // Sentencias por ruta.
+  const sa = sentencias30("antes"), sd = sentencias30("despues");
+  const baseA = lineas.find((l) => l.tipo === "base_fase" && l.fase === "antes"), baseD = lineas.find((l) => l.tipo === "base_fase" && l.fase === "despues");
+  const rutasPiso = [...sa.keys()].filter((r) => /\/op\/(mesas|comandas)/.test(r));
+  if (rutasPiso.length && sd.size) {
+    const sinIndiceD = lineas.filter((l) => l.tipo === "consulta_fase" && l.fase === "despues" && (l.seq_scan_sin_opcion ?? []).length);
+    p(
+      `**Sentencias por petición** (\`explicar.py --fase\`, una petición de cada ruta con la memoria del piso vacía antes de cada una, sobre la misma base${baseD ? ` de ${f(baseD.restaurantes)} restaurantes y ${f(baseD.mesas)} mesas` : ""}; cuenta también las de la autenticación del aparato y de la persona). «En la base» es la suma de planeación y ejecución de esas sentencias según \`EXPLAIN ANALYZE\`, sin la ida y vuelta de cada una:`,
+      "",
+      "| Ruta | Sentencias antes | Sentencias después | En la base antes | En la base después |",
+      "|---|---|---|---|---|",
+    );
+    for (const r of rutasPiso) p(`| \`${r}\` | ${f(sa.get(r)?.ejecutadas)} | ${f(sd.get(r)?.ejecutadas)} | ${ms(enBase30("antes", r))} | ${ms(enBase30("despues", r))} |`);
+    p(
+      "",
+      `\`GET /op/comandas\` sola, con la memoria vacía, lee ahora la foto entera (y la deja en la memoria para \`GET /op/mesas\`): por eso sube sola y baja la vuelta de la pantalla, que lee las dos rutas tras cada aviso. Las demás rutas calientes no cambian de número. ${baseA && baseD ? `La más lenta de todas: ${ms(baseA.max_ejecucion_ms)} antes y ${ms(baseD.max_ejecucion_ms)} después (límite ${ms(baseD.limite_ms)}).` : ""} ${sinIndiceD.length ? `**Sin índice que la sirva:** ${sinIndiceD.map((q) => `\`${q.ruta}\``).join(", ")}.` : "Ninguna sentencia nueva se queda sin un índice que la sirva con `enable_seqscan = off`: **no hace falta un índice**."}`,
+      "",
+    );
+  }
+  // Costo con la memoria fría y caliente.
+  const ca = corrida30("antes", "costo-40")?.extra?.sondas, cd = corrida30("despues", "costo-40")?.extra?.sondas;
+  if (ca && cd) {
+    const sqlPor = (s, rutas) => (s?.n ? rutas.reduce((x, r) => x + (s.contadores?.[`sql ${r}`] ?? 0), 0) / s.n : null);
+    const filas = [
+      ["op_mesas_304_frio", "`GET /op/mesas` (304) tras un aviso que invalida la foto", ["GET /op/mesas"]],
+      ["op_vuelta_fria", "la vuelta de la pantalla tras un aviso: `GET /op/mesas` y `GET /op/comandas`", ["GET /op/mesas", "GET /op/comandas"]],
+      ["op_mesas_304", "`GET /op/mesas` (304) con la foto en la memoria", ["GET /op/mesas"]],
+      ["op_comandas_304", "`GET /op/comandas` (304) con la foto en la memoria", ["GET /op/comandas"]],
+    ];
+    p(
+      `**El costo de \`GET /op/mesas\` con la memoria fría** (\`costo-40\`: un restaurante con ${f(corrida30("despues", "costo-40").params.mesas_vivas)} mesas vivas de ${f(corrida30("despues", "costo-40").params.por_mesa)} comensales, ${f(corrida30("despues", "costo-40").params.n)} peticiones por sonda; en las frías, un \`NOTIFY\` del restaurante antes de cada una, como el que deja cualquier escritura):`,
+      "",
+      "| Sonda | Antes p50 / p95 / p99 | Después p50 / p95 / p99 | SQL por petición antes | Después | CPU por petición antes | Después |",
+      "|---|---|---|---|---|---|---|",
+    );
+    for (const [k, nombre, rutas] of filas) {
+      const [a, d] = [ca[k], cd[k]];
+      if (!a || !d) continue;
+      p(`| ${nombre} | ${ms(a.p50)} / ${ms(a.p95)} / ${ms(a.p99)} | ${ms(d.p50)} / ${ms(d.p95)} / ${ms(d.p99)} | ${f(sqlPor(a, rutas), 1)} | ${f(sqlPor(d, rutas), 1)} | ${ms(a.cpu_ms_por_peticion)} | ${ms(d.cpu_ms_por_peticion)} |`);
+    }
+    p("");
+  }
+  // De dónde salen las comandas, con 3 restaurantes de 40 mesas (lo que pide el brief).
+  const m3a = corrida30("antes", "mixto-3x40"), m3d = corrida30("despues", "mixto-3x40");
+  if (m3a?.contadores && m3d?.contadores) {
+    const motivos = [...new Set([...Object.keys(m3a.contadores), ...Object.keys(m3d.contadores)].filter((k) => k.startsWith("comandas base ")))].sort();
+    const fila = (nombre, fa, fd) => p(`| ${nombre} | ${f(fa(m3a.contadores))} | ${f(fd(m3d.contadores))} |`);
+    p(
+      `**De dónde salen las comandas y las fotos** (contadores de cada worker durante la ventana de medición del mixto de 3 restaurantes de 40 mesas, [\`pruebas/carga/instrumentada.py\`](../../../pruebas/carga/instrumentada.py); «en la base» = corrió alguna sentencia):`,
+      "",
+      "| | Antes | Después |",
+      "|---|---|---|",
+    );
+    fila("`GET /op/comandas` atendidas", (c) => c["peticion GET /op/comandas"] ?? 0, (c) => c["peticion GET /op/comandas"] ?? 0);
+    fila("… de la memoria del worker", (c) => sumar(c, "comandas memoria "), (c) => sumar(c, "comandas memoria "));
+    fila("… armadas en la base", (c) => sumar(c, "comandas base "), (c) => sumar(c, "comandas base "));
+    for (const k of motivos) fila(`… … porque ${k.slice("comandas base ".length).replaceAll("_", " ")}`, (c) => c[k] ?? 0, (c) => c[k] ?? 0);
+    fila("Sentencias de esas armadas", (c) => sumar(c, "comandas_sql base "), (c) => sumar(c, "comandas_sql base "));
+    fila("`GET /op/mesas` atendidas", (c) => c["peticion GET /op/mesas"] ?? 0, (c) => c["peticion GET /op/mesas"] ?? 0);
+    fila("Fotos del piso leídas en la base (todas las rutas y la línea)", (c) => sumar(c, "foto "), (c) => sumar(c, "foto "));
+    fila("… para las líneas (fuera de toda petición)", (c) => c["foto fondo"] ?? 0, (c) => c["foto fondo"] ?? 0);
+    fila("Fotos que esperaron una lectura en curso", () => 0, (c) => Object.entries(c).filter(([k]) => k.startsWith("vuelo ") && k.endsWith(" memoria sin_foto_en_vuelo")).reduce((s, [, v]) => s + v, 0));
+    fila("Fotos descartadas porque un aviso llegó a mitad de la lectura", (c) => c["piso descartada_por_generacion"] ?? 0, (c) => c["piso descartada_por_generacion"] ?? 0);
+    fila("Sentencias SQL de la línea (fuera de toda petición)", (c) => c["sql fondo"] ?? 0, (c) => c["sql fondo"] ?? 0);
+    fila("Sentencias SQL de `GET /op/mesas` y `GET /op/comandas`", (c) => (c["sql GET /op/mesas"] ?? 0) + (c["sql GET /op/comandas"] ?? 0), (c) => (c["sql GET /op/mesas"] ?? 0) + (c["sql GET /op/comandas"] ?? 0));
+    p(
+      "",
+      "Antes, cada foto nueva llegaba sin comandas y el primer `GET /op/comandas` de cada worker las volvía a armar con sus propias consultas; sin foto en la memoria (un aviso o una escritura la acababa de invalidar) se armaban en cada petición y no se guardaban. Después, las comandas salen de la foto sin sentencias propias, y sin foto en la memoria la petición lee la foto, o espera la que ya se está leyendo.",
+      "",
+    );
+  }
+  // El umbral de 40 mesas, antes y después.
+  const serieA = mixtos30("antes"), serieD = mixtos30("despues");
+  if (serieA.length || serieD.length) {
+    const todas = [...new Set([...serieA, ...serieD].map((c) => c.params.restaurantes))].sort((x, y) => x - y);
+    const celda = (c) => (c ? `${evaluar(c).todos ? "**cumple**" : `**no** (${fallidos(evaluar(c)).join(", ")})`}; 304 p95 ${ms(c.clases?.condicional_304?.p95)}, lectura p95 ${ms(c.clases?.lectura?.p95)}, CPU ${f(c.cpu?.api_pct_de_2_nucleos, 1)} % (pico ${f(c.cpu?.api_pct_pico_5s, 0)} %), visible p95 ${ms(c.visible?.piso?.p95)} el piso` : "—");
+    p(
+      `**El umbral de 40 mesas, antes y después** (el mixto de 02 §10.3 con los parámetros de B19: ${n(serieD[0]?.params.pantallas ?? serieA[0]?.params.pantallas)} pantallas del personal por restaurante, ${n(serieD[0]?.params.por_mesa ?? serieA[0]?.params.por_mesa)} comensales por mesa, ciclo de ${n((serieD[0]?.params.ciclo_s ?? serieA[0]?.params.ciclo_s) / 60)} min, la sala entera en la misma fase; de 1 en 1 y cortando en el primero que no cumple${serieA.some((c) => umbral30a.primero && c.params.restaurantes > umbral30a.primero.params.restaurantes) || serieD.some((c) => umbral30d.primero && c.params.restaurantes > umbral30d.primero.params.restaurantes) ? "; el de 3 después del corte sólo se corrió por sus contadores y no cuenta para el umbral" : ""}):`,
+      "",
+      "| Restaurantes de 40 mesas | Antes | Después |",
+      "|---|---|---|",
+    );
+    for (const k of todas) p(`| ${n(k)} | ${celda(serieA.find((c) => c.params.restaurantes === k))} | ${celda(serieD.find((c) => c.params.restaurantes === k))} |`);
+    p("", `**Umbral en esta máquina:** antes, ${textoUmbral30(umbral30a)}; después, **${textoUmbral30(umbral30d)}**.`);
+    const pd = umbral30d.primero;
+    if (pd?.rutas_304 && Object.keys(pd.rutas_304).length) {
+      const rutas = Object.entries(pd.rutas_304).sort(([, x], [, y]) => y.n - x.n);
+      p("", `**Qué frena el «después»** (${pd.etiqueta}, el primero que no cumple): ${rutas.map(([r, v]) => `\`${r}\` con ${f(v.n)} respuestas 304 y p95 ${ms(v.p95)}`).join("; ")}; CPU media ${f(pd.cpu?.api_pct_de_2_nucleos, 1)} % y pico de 5 s ${f(pd.cpu?.api_pct_pico_5s, 0)} %.`);
+    }
+    p("");
+  }
+  // El registro de la API de cada cola de T-4.30.
+  for (const reg of registros.filter((r) => r.corridas.some((et) => et.startsWith("t430-")))) {
+    p(`**Del registro de la API** (${reg.corridas.map((et) => `\`${et}\``).join(", ")}): caídas de la escucha con los workers en marcha ${f(reg.escucha_caida)}${reg.escucha_caida_al_apagar ? ` (${f(reg.escucha_caida_al_apagar)} más al parar la API)` : ""}; plazos de candado vencidos ${f(reg.plazo_candado)}; pool lleno ${f(reg.pool_lleno)}; respuestas 5xx ${f(reg.respuestas_5xx)}.`, "");
+  }
+}
 
 // ---- Ajustes ----
 const sentenciasPiso = consultas.filter((q) => q.ruta === "GET /op/mesas").length;
@@ -337,7 +481,7 @@ p("| 6c · Drenado de Railway | staging, 5 de diciembre | sus cifras, en [`2026-
 
 
 // Lo que dice el registro de la API de las corridas finales.
-for (const [i, reg] of registros.entries()) {
+for (const [i, reg] of registros.filter((r) => !r.corridas.some((et) => et.startsWith("t430-"))).entries()) {
   const conCpu = reg.corridas.map((et) => corridas.get(et)).filter((c) => c?.cpu);
   const pico = conCpu.length ? Math.max(...conCpu.map((c) => c.cpu.api_pct_pico_5s)) : null;
   p(

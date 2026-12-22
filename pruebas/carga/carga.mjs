@@ -21,6 +21,11 @@
 //   confirmaciones --comensales solos en su mesa: pedir y confirmar a --confirmaciones-min por
 //                 minuto en total, 20 % repetidas con la misma clave
 //   abuso         --comensales normales y un abusador detrás de una IP que abre líneas sin parar
+//
+// Con --contadores <carpeta> (la de `CARGA_CONTADORES` de una API arrancada con
+// `pruebas/carga/instrumentada.py`, T-4.30), la línea lleva `contadores`: lo que contaron los
+// workers durante la ventana de medición (sentencias SQL y peticiones por ruta, fotos del piso
+// armadas y de dónde salió cada `GET /op/comandas`); en `costo`, por sonda.
 import fs from "node:fs";
 import { execFile } from "node:child_process";
 import { Red, ipAlAzar, espera, azar } from "./lib/red.mjs";
@@ -60,6 +65,30 @@ const ctx = {
 const CALENTAR = num("calentar", 60);
 const DURACION = num("duracion", 300);
 
+// ---- Contadores de los workers (`instrumentada.py`): cada worker los vuelca cada segundo ----
+const CONTADORES = a.contadores ?? null;
+function leerContadores() {
+  if (!CONTADORES) return null;
+  const suma = {};
+  for (const nombre of fs.readdirSync(CONTADORES)) {
+    if (!nombre.endsWith(".json") || nombre.startsWith(".")) continue;
+    try {
+      const datos = JSON.parse(fs.readFileSync(`${CONTADORES}/${nombre}`, "utf8"));
+      for (const [k, v] of Object.entries(datos.c)) suma[k] = (suma[k] ?? 0) + v;
+    } catch {
+      // un volcado a medio escribir no existe: se escribe aparte y se renombra
+    }
+  }
+  return suma;
+}
+function restarContadores(despues, antes) {
+  if (!despues || !antes) return null;
+  const r = {};
+  for (const [k, v] of Object.entries(despues)) if (v - (antes[k] ?? 0) !== 0) r[k] = v - (antes[k] ?? 0);
+  return r;
+}
+let contadoresVentana = null;
+
 function restaurantes(n, desde = num("desde", 0)) {
   const lista = manifiesto.restaurantes.slice(desde, desde + n);
   if (lista.length < n) throw new Error(`el manifiesto tiene ${manifiesto.restaurantes.length - desde} restaurantes desde ${desde}; faltan`);
@@ -94,6 +123,7 @@ async function abrirPiso(rs, pantallas, { sinLinea = false } = {}) {
 }
 
 async function medirDurante(segundos, alMedio = null) {
+  const contadoresAntes = leerContadores();
   med.empezar();
   const t0 = performance.now();
   const barrido = setInterval(() => {
@@ -103,7 +133,12 @@ async function medirDurante(segundos, alMedio = null) {
   await espera(segundos * 1000);
   clearInterval(barrido);
   med.terminar();
-  return [t0, performance.now()];
+  const t1 = performance.now();
+  if (CONTADORES) {
+    await espera(1100);
+    contadoresVentana = restarContadores(leerContadores(), contadoresAntes);
+  }
+  return [t0, t1];
 }
 
 let piso = [];
@@ -466,14 +501,35 @@ async function costo() {
     p_sesion_200: () => red.pedir(uno(), "GET", "/api/v1/p/sesion", { clase: "p_sesion_200" }),
     p_menu_304: () => red.pedir(uno(), "GET", `/api/v1/p/menu/${r.slug}`, { cabeceras: { "if-none-match": etagMenu }, clase: "p_menu_304" }),
     p_menu_200: () => red.pedir(uno(), "GET", `/api/v1/p/menu/${r.slug}`, { clase: "p_menu_200" }),
+    // Con la memoria fría (T-4.30): un aviso del restaurante (el `NOTIFY` que manda cualquier
+    // escritura) invalida la foto en los dos workers y la pantalla relee con su ETag, como tras
+    // cada aviso. El aviso sale por `psql` antes de cada petición (fuera del tiempo medido) y se
+    // le dan 20 ms para llegar; la CPU de la sonda incluye atenderlo (trivial).
+    op_mesas_304_frio: async () => {
+      await avisarRestaurante(r.id);
+      return red.pedir(pantalla(), "GET", "/api/v1/op/mesas", { cabeceras: { "if-none-match": etagMesas }, clase: "op_mesas_304_frio" });
+    },
+    op_vuelta_fria: async () => {
+      await avisarRestaurante(r.id);
+      const quien = pantalla();
+      const m = await red.pedir(quien, "GET", "/api/v1/op/mesas", { cabeceras: { "if-none-match": etagMesas }, clase: "op_vuelta_fria" });
+      const c = await red.pedir(quien, "GET", "/api/v1/op/comandas", { cabeceras: { "if-none-match": etagComandas }, clase: "op_vuelta_fria" });
+      return { ms: m.ms + c.ms, estado: `${m.estado}+${c.estado}` };
+    },
     p_alias: () => red.pedir(uno(), "PATCH", "/api/v1/p/miembro", { cuerpo: { alias: `Robot ${Math.floor(Math.random() * 999)}` }, clase: "p_alias" }),
     p_item: () => red.pedir(uno(), "POST", "/api/v1/p/orden/items", { cuerpo: { platillo_id: p.id, cantidad: 1 }, clase: "p_item" }),
   };
   const n = num("n", 400);
   const conc = num("conc", 4);
   const resultados = {};
-  const nombres = (a.sondas ?? Object.keys(sondas).join(",")).split(",");
+  // Las frías no van si no se piden (necesitan PGURL para el aviso), y van en serie: dos avisos a
+  // la vez se juntarían en una sola foto.
+  const frias = new Set(["op_mesas_304_frio", "op_vuelta_fria"]);
+  const nombres = (a.sondas ?? Object.keys(sondas).filter((k) => !frias.has(k)).join(",")).split(",");
   for (const nombre of nombres) {
+    const concDe = frias.has(nombre) ? 1 : conc;
+    const nDe = frias.has(nombre) ? num("n-frio", 150) : n;
+    const contadoresAntes = CONTADORES ? (await espera(1100), leerContadores()) : null;
     const antes = new Medidas();
     const cpuAntes = cpu.activo ? pidsDe(padre).workers.map((w) => [w, cpuDeProc(w)]) : [];
     const lat = [];
@@ -481,8 +537,8 @@ async function costo() {
     let sig = 0;
     const t0 = performance.now();
     await Promise.all(
-      Array.from({ length: conc }, async () => {
-        while (sig++ < n) {
+      Array.from({ length: concDe }, async () => {
+        while (sig++ < nDe) {
           const x = await sondas[nombre]();
           lat.push(x.ms);
           estados[x.estado] = (estados[x.estado] ?? 0) + 1;
@@ -492,6 +548,10 @@ async function costo() {
     const seg = (performance.now() - t0) / 1000;
     const cpuMs = cpuAntes.reduce((s, [w, c]) => s + (cpuDeProc(w) - c), 0) * 1000;
     resultados[nombre] = { ...resumenDe(lat), estados, cpu_ms_por_peticion: +(cpuMs / lat.length).toFixed(2), rps: +(lat.length / seg).toFixed(0) };
+    if (CONTADORES) {
+      await espera(1100);
+      resultados[nombre].contadores = restarContadores(leerContadores(), contadoresAntes);
+    }
     void antes;
     await espera(500);
   }
@@ -502,6 +562,13 @@ async function costo() {
 function psql(sql) {
   const pgurl = pgurlDeCarga();
   return new Promise((res, rej) => execFile("psql", [pgurl, "-Atc", sql], (e, out) => (e ? rej(e) : res(out.trim()))));
+}
+
+/** El aviso de una escritura del restaurante (`carta_restaurante`), sin escribir nada. */
+async function avisarRestaurante(rid) {
+  if (!/^[0-9a-f-]{36}$/.test(rid)) throw new Error("id de restaurante sin forma de UUID");
+  await psql(`select pg_notify('carta_restaurante', '${rid}')`);
+  await espera(20);
 }
 
 /**
@@ -552,7 +619,7 @@ const ESCENARIOS = { sabado, rafaga, lineas, degradado, confirmaciones, abuso, c
 async function main() {
   if (!ESCENARIOS[ESC]) throw new Error(`escenario desconocido: ${ESC}`);
   // Antes de sembrar mesas o abrir líneas: el escenario que va a correr SQL valida su base.
-  if (ESC === "candado" || a["matar-escucha-en"] !== undefined) pgurlDeCarga();
+  if (ESC === "candado" || a["matar-escucha-en"] !== undefined || (a.sondas ?? "").includes("frio") || (a.sondas ?? "").includes("fria")) pgurlDeCarga();
   cpu.iniciar();
   const inicio = new Date().toISOString();
   const r = await ESCENARIOS[ESC]();
@@ -569,6 +636,7 @@ async function main() {
     rafagas_10s_por_ip: med.rafagasPorIp(10_000, r.t0, r.t1),
     grupos_ip: med.porIp.size,
     extra: r.extra ?? {},
+    ...(contadoresVentana ? { contadores: contadoresVentana } : {}),
   };
   if (r.extra?.redespliegue_t) {
     const t = r.extra.redespliegue_t;

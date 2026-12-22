@@ -41,6 +41,7 @@ Todo recibe `restaurante_id` del token (regla dura 5): un recurso de otro restau
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import logging
@@ -54,8 +55,11 @@ from typing import Any, Protocol
 from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from sqlalchemy import and_, case, func, or_, select, update
+from sqlalchemy import Select, and_, any_, bindparam, case, exists, func, or_, select, true, update
+from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.orm import aliased
 
 from app.core.errores import ErrorCarta, mensaje_por_http
 from app.core.seguridad import VIGENCIA_PERSONAL, CredencialPersonal
@@ -533,64 +537,12 @@ def _valor(estado: Any) -> str:
     return str(estado.value if hasattr(estado, "value") else estado)
 
 
-def _estado_de_mesa(grupal: SesionGrupal | None) -> str:
-    if grupal is None:
+def _estado_de_mesa(viva: _Viva | None) -> str:
+    if viva is None:
         return "libre"
-    if grupal.estado in ESTADOS_ABIERTOS:
+    if viva.estado in ESTADOS_ABIERTOS:
         return "abierta"
-    return grupal.estado  # `cuenta_cerrada` o `pagada`
-
-
-async def estados_de_orden(sesion: AsyncSession, sesion_ids: Sequence[UUID]) -> dict[UUID, str]:
-    """El estado de la orden de cada comensal de estas sesiones que **sigue pidiendo**
-    (`activo` o `desconectado`), para el piso (decisión de Calvin del 13 de diciembre, T-3.11):
-    `armando` con platillos vigentes, `armando_vacia`, `lista`, `no_va_a_pedir` o `enviada`. Sin
-    ninguna orden, no sale. Tres consultas por índice para todo el restaurante."""
-    if not sesion_ids:
-        return {}
-    ordenes = (
-        await sesion.execute(
-            select(OrdenPersonal.id, OrdenPersonal.miembro_id, OrdenPersonal.estado)
-            .join(MiembroSesion, MiembroSesion.id == OrdenPersonal.miembro_id)
-            .where(
-                OrdenPersonal.sesion_id.in_(sesion_ids),
-                MiembroSesion.estado.in_(ESTADOS_PIDEN),
-            )
-        )
-    ).all()
-    if not ordenes:
-        return {}
-    ids = [o for o, _, _ in ordenes]
-    con_items = set(
-        (
-            await sesion.scalars(
-                select(ItemOrden.orden_id)
-                .where(ItemOrden.orden_id.in_(ids), ItemOrden.estado == "vigente")
-                .distinct()
-            )
-        ).all()
-    )
-    en_comanda = set(
-        (
-            await sesion.scalars(
-                select(ComandaOrden.orden_id).where(ComandaOrden.orden_id.in_(ids))
-            )
-        ).all()
-    )
-    vivas: dict[UUID, str] = {}
-    enviadas: dict[UUID, str] = {}
-    for oid, miembro, estado in ordenes:
-        if estado == "armando":
-            vivas[miembro] = "armando" if oid in con_items else "armando_vacia"
-        elif estado == "confirmada":
-            vivas[miembro] = "lista" if oid in con_items else "no_va_a_pedir"
-        elif estado == "enviada":
-            # Una `enviada` sin comanda es un «No voy a pedir» de la ronda 1 (T-3.23).
-            if oid in en_comanda:
-                enviadas[miembro] = "enviada"
-            else:
-                enviadas.setdefault(miembro, "no_va_a_pedir")
-    return {**enviadas, **vivas}
+    return viva.estado  # `cuenta_cerrada` o `pagada`
 
 
 def orden_para_el_personal(estado: str | None) -> str | None:
@@ -598,135 +550,315 @@ def orden_para_el_personal(estado: str | None) -> str | None:
     return "armando" if estado == "armando_vacia" else estado
 
 
-async def _mesas(
-    sesion: AsyncSession, restaurante_id: UUID, *, mesa_id: UUID | None = None
-) -> tuple[list[dict[str, Any]], dict[UUID, SesionGrupal], dict[UUID, str]]:
+# ---------------------------------------------------------------------------
+# La lectura del piso, por restaurante (T-4.30)
+# ---------------------------------------------------------------------------
+#
+# Hasta T-4.4 la foto se leía con una veintena de sentencias, casi todas por lista de sesiones
+# o de mesas, y sus comandas con las suyas; T-4.30 la lee con una sentencia por tabla para todo
+# el restaurante, y las comandas salen de la misma lectura (las cifras, antes y después, en
+# `docs/plan/perf/2026-12-19-carga-local.md`, que escribe su generador). Cada sentencia se arma **una vez**,
+# con sus parámetros (`bindparam`): el texto del SQL no cambia entre lecturas y la sentencia
+# preparada se reutiliza (la planeación pesaba más que la ejecución). Las listas de ids viajan
+# como un arreglo (`= ANY(:ids)`) y las de estados fijos como literales, para que el plan genérico
+# siga pudiendo usar los índices parciales (`uq_sesion_viva_por_mesa`, `idx_comanda_abierta`).
+
+
+def _en(columna: Any, valores: Sequence[Any]) -> Any:
+    """`columna IN ('a', 'b')` con los valores escritos en el SQL (constantes del código)."""
+    return columna.in_(bindparam(None, list(valores), expanding=True, literal_execute=True))
+
+
+def _en_lista(columna: Any, nombre: str) -> Any:
+    """`columna = ANY(:nombre)`: una lista de ids como un solo parámetro."""
+    return columna == any_(bindparam(nombre, type_=ARRAY(PG_UUID(as_uuid=True))))
+
+
+_MARCO = aliased(PersonalRestaurante, name="marco")
+_ULTIMA_COMANDA = (
+    select(
+        Comanda.id.label("id"),
+        Comanda.secuencia.label("secuencia"),
+        Comanda.estado.label("estado"),
+        Comanda.creada_en.label("creada_en"),
+    )
+    .where(Comanda.sesion_id == SesionGrupal.id)
+    .order_by(Comanda.secuencia.desc())
+    .limit(1)
+    .lateral("ultima_comanda")
+)
+# Cada mesa del restaurante con su sesión viva (una por mesa, INV-1), la última comanda de esa
+# sesión y quién la marcó «No había nadie» si fue una persona (el nombre del dueño se lee aparte
+# y sólo si hace falta: `usuario` no avisa, `EXCEPCIONES` de `test_disparador_avisos.py`).
+_SQL_MESAS = (
+    select(
+        Mesa.id,
+        Mesa.numero,
+        Mesa.capacidad,
+        Mesa.activa,
+        Mesa.marcada_en,
+        Mesa.marcada_por_personal_id,
+        Mesa.marcada_por_usuario_id,
+        _MARCO.nombre.label("marco_nombre"),
+        SesionGrupal.id.label("sesion_id"),
+        SesionGrupal.estado.label("sesion_estado"),
+        SesionGrupal.inicio.label("sesion_inicio"),
+        SesionGrupal.entrada_cerrada.label("sesion_entrada_cerrada"),
+        _ULTIMA_COMANDA.c.id.label("comanda_id"),
+        _ULTIMA_COMANDA.c.secuencia.label("comanda_secuencia"),
+        _ULTIMA_COMANDA.c.estado.label("comanda_estado"),
+        _ULTIMA_COMANDA.c.creada_en.label("comanda_creada_en"),
+    )
+    .select_from(Mesa)
+    .outerjoin(
+        SesionGrupal,
+        and_(SesionGrupal.mesa_id == Mesa.id, _en(SesionGrupal.estado, ESTADOS_VIVOS)),
+    )
+    .outerjoin(_ULTIMA_COMANDA, true())
+    .outerjoin(_MARCO, _MARCO.id == Mesa.marcada_por_personal_id)
+    .where(Mesa.restaurante_id == bindparam("rid"))
+    .order_by(Mesa.numero, Mesa.id)
+)
+# Todo el piso: las mesas activas y las de baja que aún tienen una sesión viva (su consumo y sus
+# dudas entran en la versión, como antes); el detalle, sólo su mesa activa.
+_SQL_PISO = _SQL_MESAS.where(or_(Mesa.activa.is_(True), SesionGrupal.id.is_not(None)))
+_SQL_UNA_MESA = _SQL_MESAS.where(Mesa.id == bindparam("mesa"), Mesa.activa.is_(True))
+
+# Los comensales de esas sesiones con cada orden suya y lo que el piso necesita de ella.
+_SQL_MIEMBROS = (
+    select(
+        MiembroSesion.id,
+        MiembroSesion.sesion_id,
+        MiembroSesion.estado,
+        MiembroSesion.aviso_pagado_en,
+        MiembroSesion.pago_validado_en,
+        OrdenPersonal.id.label("orden_id"),
+        OrdenPersonal.estado.label("orden_estado"),
+        exists()
+        .where(ItemOrden.orden_id == OrdenPersonal.id, ItemOrden.estado == "vigente")
+        .label("con_items"),
+        exists().where(ComandaOrden.orden_id == OrdenPersonal.id).label("en_comanda"),
+    )
+    .outerjoin(OrdenPersonal, OrdenPersonal.miembro_id == MiembroSesion.id)
+    .where(_en_lista(MiembroSesion.sesion_id, "sesiones"))
+)
+# Las llamadas sin atender de las sesiones vivas, con el número y el estado de su mesa.
+_SQL_LLAMADAS = (
+    select(
+        LlamadaMesero.id,
+        LlamadaMesero.sesion_id,
+        LlamadaMesero.mesa_id,
+        LlamadaMesero.motivo,
+        LlamadaMesero.creada_en,
+        LlamadaMesero.atendida_en,
+        Mesa.numero.label("mesa_numero"),
+        Mesa.activa.label("mesa_activa"),
+    )
+    .join(Mesa, Mesa.id == LlamadaMesero.mesa_id)
+    .where(
+        _en_lista(LlamadaMesero.sesion_id, "sesiones"),
+        LlamadaMesero.atendida_en.is_(None),
+        servicio_sesion.llamada_de_un_comensal(),
+    )
+)
+# La llave del personal (o del dueño) que hoy mete a cada mesa (una por mesa,
+# `uq_llave_mesa_del_personal`).
+_SQL_LLAVES = select(
+    LlaveMesa.mesa_id,
+    LlaveMesa.sesion_id,
+    LlaveMesa.cupo,
+    LlaveMesa.entradas_cifras,
+    LlaveMesa.entradas_qr,
+    LlaveMesa.vence_en,
+    LlaveMesa.dada_por,
+).where(
+    LlaveMesa.restaurante_id == bindparam("rid"),
+    _en_lista(LlaveMesa.mesa_id, "mesas"),
+    LlaveMesa.dada_por != "comensal",
+    LlaveMesa.sustituida_en.is_(None),
+    LlaveMesa.vence_en > func.clock_timestamp(),
+)
+_SQL_NOMBRES_DE_USUARIO = select(Usuario.id, Usuario.nombre_display).where(
+    _en_lista(Usuario.id, "usuarios")
+)
+
+
+@dataclass(frozen=True)
+class _Viva:
+    """La sesión viva de una mesa, lo que el piso lee de ella."""
+
+    id: UUID
+    mesa_id: UUID
+    estado: str
+    inicio: datetime
+    entrada_cerrada: bool
+
+
+@dataclass(frozen=True)
+class _FilaLlamada:
+    id: UUID
+    sesion_id: UUID
+    mesa_id: UUID
+    motivo: str
+    creada_en: datetime
+    atendida_en: datetime | None
+    mesa_numero: int
+    mesa_activa: bool
+
+
+@dataclass
+class _LecturaPiso:
+    """Lo que el piso lee de la base (T-4.30): las mesas como las ve el personal y lo que su
+    versión necesita además. `vivas` son las de las mesas activas; `todas`, también las de una
+    mesa de baja con la sesión aún viva (`sesion.cerrar_huerfanas` la cierra después)."""
+
+    mesas: list[dict[str, Any]] = field(default_factory=list)
+    vivas: dict[UUID, _Viva] = field(default_factory=dict)  # mesa activa → su sesión viva
+    estados_orden: dict[UUID, str] = field(default_factory=dict)
+    todas: list[UUID] = field(default_factory=list)
+    en_la_mesa: Counter[UUID] = field(default_factory=Counter)  # de `todas`
+    pagos: list[UUID] = field(default_factory=list)  # avisos de pago sin validar, de `todas`
+    dudas: list[servicio_sesion.Duda] = field(default_factory=list)  # de `todas`
+    llamadas: list[_FilaLlamada] = field(default_factory=list)  # de `todas`
+    usuarios: dict[UUID, str | None] = field(default_factory=dict)  # nombres leídos
+
+
+def _estados_de_orden(filas: Sequence[Any], sesiones: set[UUID]) -> dict[UUID, str]:
+    """El estado de la orden de cada comensal de `sesiones` que **sigue pidiendo** (`activo` o
+    `desconectado`), para el piso (decisión de Calvin del 13 de diciembre, T-3.11): `armando`
+    con platillos vigentes, `armando_vacia`, `lista`, `no_va_a_pedir` o `enviada`. Sin ninguna
+    orden, no sale."""
+    vivas: dict[UUID, str] = {}
+    enviadas: dict[UUID, str] = {}
+    for f in filas:
+        if f.orden_id is None or f.sesion_id not in sesiones or f.estado not in ESTADOS_PIDEN:
+            continue
+        if f.orden_estado == "armando":
+            vivas[f.id] = "armando" if f.con_items else "armando_vacia"
+        elif f.orden_estado == "confirmada":
+            vivas[f.id] = "lista" if f.con_items else "no_va_a_pedir"
+        elif f.orden_estado == "enviada":
+            # Una `enviada` sin comanda es un «No voy a pedir» de la ronda 1 (T-3.23).
+            if f.en_comanda:
+                enviadas[f.id] = "enviada"
+            else:
+                enviadas.setdefault(f.id, "no_va_a_pedir")
+    return {**enviadas, **vivas}
+
+
+async def _nombres_de_usuario(
+    sesion: AsyncSession, ids: set[UUID], ya: dict[UUID, str | None]
+) -> dict[UUID, str | None]:
+    """El `nombre_display` de los dueños que faltan en `ya` (una consulta, sólo si falta uno)."""
+    faltan = ids - ya.keys()
+    if faltan:
+        filas = await sesion.execute(_SQL_NOMBRES_DE_USUARIO, {"usuarios": list(faltan)})
+        ya = {**ya, **{uid: nombre for uid, nombre in filas.all()}}
+    return ya
+
+
+async def _leer_piso(
+    sesion: AsyncSession,
+    restaurante_id: UUID,
+    *,
+    mesa_id: UUID | None = None,
+    usuarios: set[UUID] | frozenset[UUID] = frozenset(),
+) -> _LecturaPiso:
     """Cada mesa activa con su sesión viva (si la hay) y lo que el personal ve de ella
-    (AC-28.1). Devuelve también la sesión viva de cada mesa y el estado de la orden de cada
-    comensal que sigue pidiendo (`estados_de_orden`)."""
-    consulta = select(Mesa).where(Mesa.restaurante_id == restaurante_id, Mesa.activa.is_(True))
-    if mesa_id is not None:
-        consulta = consulta.where(Mesa.id == mesa_id)
-    # `populate_existing`: la marca de «No había nadie» se escribe con un `UPDATE` sin sincronizar
-    # la sesión (`ciclo.marcar_mesa`), y el detalle que responde «Liberar» se lee en la misma.
-    mesas = (
-        await sesion.scalars(
-            consulta.order_by(Mesa.numero, Mesa.id).execution_options(populate_existing=True)
-        )
-    ).all()
-    if not mesas:
-        return [], {}, {}
-    ids_mesa = [m.id for m in mesas]
-    vivas = (
-        await sesion.scalars(
-            select(SesionGrupal).where(
-                SesionGrupal.restaurante_id == restaurante_id,
-                SesionGrupal.mesa_id.in_(ids_mesa),
-                SesionGrupal.estado.in_(ESTADOS_VIVOS),
+    (AC-28.1), en consultas por restaurante. Con `mesa_id`, sólo esa mesa (el detalle). Los
+    nombres de `usuarios` (los dueños que atendieron o sirvieron una comanda pendiente) se leen
+    en la misma consulta que los de quien marcó una mesa (`lectura.usuarios`)."""
+    if mesa_id is None:
+        filas = (await sesion.execute(_SQL_PISO, {"rid": restaurante_id})).all()
+    else:
+        filas = (
+            await sesion.execute(_SQL_UNA_MESA, {"rid": restaurante_id, "mesa": mesa_id})
+        ).all()
+    lectura = _LecturaPiso()
+    todas: dict[UUID, _Viva] = {}
+    for f in filas:
+        if f.sesion_id is not None:
+            viva = _Viva(
+                f.sesion_id, f.id, f.sesion_estado, f.sesion_inicio, f.sesion_entrada_cerrada
             )
-        )
-    ).all()
-    por_mesa = {g.mesa_id: g for g in vivas}
-    ids_sesion = [g.id for g in vivas]
+            todas[viva.id] = viva
+            if f.activa:
+                lectura.vivas[f.id] = viva
+    lectura.todas = list(todas)
+    activas = [f for f in filas if f.activa]
+    abiertas = {v.id for v in lectura.vivas.values()}
+    ids_sesion = [v.id for v in lectura.vivas.values()]
+
     comensales: Counter[UUID] = Counter()
     avisos_pagado: Counter[UUID] = Counter()
     listos: Counter[UUID] = Counter()
     llamadas: Counter[UUID] = Counter()
-    ultima: dict[UUID, dict[str, Any]] = {}
     sin_confirmar: set[UUID] = set()
-    estados_orden = await estados_de_orden(sesion, ids_sesion)
-    if ids_sesion:
-        en_lugar: set[UUID] = set()
-        for mid, sid, estado, aviso, validado in (
-            await sesion.execute(
-                select(
-                    MiembroSesion.id,
-                    MiembroSesion.sesion_id,
-                    MiembroSesion.estado,
-                    MiembroSesion.aviso_pagado_en,
-                    MiembroSesion.pago_validado_en,
-                ).where(MiembroSesion.sesion_id.in_(ids_sesion))
-            )
-        ).all():
-            if estado not in ESTADOS_SIN_LUGAR:
-                comensales[sid] += 1
-                en_lugar.add(mid)
-            if aviso is not None and validado is None and estado != "retirado":
-                avisos_pagado[sid] += 1
-            if estados_orden.get(mid) == "armando":
-                sin_confirmar.add(sid)
-        for sid, miembro in (
-            await sesion.execute(
-                select(OrdenPersonal.sesion_id, OrdenPersonal.miembro_id).where(
-                    OrdenPersonal.sesion_id.in_(ids_sesion),
-                    OrdenPersonal.estado == "confirmada",
-                )
-            )
-        ).all():
-            if miembro in en_lugar:
-                listos[sid] += 1
-        for sid, cuantas in (
-            await sesion.execute(
-                select(LlamadaMesero.sesion_id, func.count())
-                .where(
-                    LlamadaMesero.sesion_id.in_(ids_sesion),
-                    LlamadaMesero.atendida_en.is_(None),
-                    servicio_sesion.llamada_de_un_comensal(),
-                )
-                .group_by(LlamadaMesero.sesion_id)
-            )
-        ).all():
-            llamadas[sid] = cuantas
-        ultimas = (
-            select(Comanda.sesion_id, func.max(Comanda.secuencia).label("secuencia"))
-            .where(Comanda.sesion_id.in_(ids_sesion))
-            .group_by(Comanda.sesion_id)
-            .subquery()
-        )
-        for cid, sid, secuencia, estado, creada_en in (
-            await sesion.execute(
-                select(
-                    Comanda.id,
-                    Comanda.sesion_id,
-                    Comanda.secuencia,
-                    Comanda.estado,
-                    Comanda.creada_en,
-                ).join(
-                    ultimas,
-                    and_(
-                        ultimas.c.sesion_id == Comanda.sesion_id,
-                        ultimas.c.secuencia == Comanda.secuencia,
-                    ),
-                )
-            )
-        ).all():
-            ultima[sid] = {
-                "id": str(cid),
-                "secuencia": secuencia,
-                "estado": _valor(estado),
-                "creada_en": _iso(creada_en),
-            }
+    miembros = (
+        (await sesion.execute(_SQL_MIEMBROS, {"sesiones": lectura.todas})).all()
+        if lectura.todas
+        else []
+    )
+    lectura.estados_orden = _estados_de_orden(miembros, abiertas)
+    vistos: set[UUID] = set()
+    en_lugar: set[UUID] = set()
+    pagos: set[UUID] = set()
+    for m in miembros:
+        if m.id not in vistos:
+            vistos.add(m.id)
+            if m.aviso_pagado_en is not None and m.pago_validado_en is None:
+                pagos.add(m.id)
+            if m.estado not in ESTADOS_SIN_LUGAR:
+                lectura.en_la_mesa[m.sesion_id] += 1
+            if m.sesion_id in abiertas:
+                if m.estado not in ESTADOS_SIN_LUGAR:
+                    comensales[m.sesion_id] += 1
+                    en_lugar.add(m.id)
+                if (
+                    m.aviso_pagado_en is not None
+                    and m.pago_validado_en is None
+                    and m.estado != "retirado"
+                ):
+                    avisos_pagado[m.sesion_id] += 1
+                if lectura.estados_orden.get(m.id) == "armando":
+                    sin_confirmar.add(m.sesion_id)
+    for m in miembros:
+        if m.sesion_id in abiertas and m.orden_estado == "confirmada" and m.id in en_lugar:
+            listos[m.sesion_id] += 1
+    lectura.pagos = sorted(pagos)
+    if lectura.todas:
+        lectura.llamadas = [
+            _FilaLlamada(*f)
+            for f in (await sesion.execute(_SQL_LLAMADAS, {"sesiones": lectura.todas})).all()
+        ]
+    for ll in lectura.llamadas:
+        if ll.sesion_id in abiertas:
+            llamadas[ll.sesion_id] += 1
+    if not activas:
+        lectura.usuarios = await _nombres_de_usuario(sesion, set(usuarios), {})
+        lectura.dudas = await servicio_sesion.dudas_pendientes(sesion, lectura.todas)
+        return lectura
     # La última acción de cada mesa (T-3.12): la pone el servidor, avisa y entra en la huella;
     # los minutos, el color y el recordatorio los calcula el teléfono (AC-30.6, AC-40.9).
     acciones = await servicio_sesion.ultimas_acciones(sesion, ids_sesion)
-    llaves_en_curso = await _llaves_en_curso(sesion, restaurante_id, ids_mesa, por_mesa)
-    marcas = await _marcas_de_mesa(sesion, mesas)
+    llaves = await _llaves_en_curso(sesion, restaurante_id, [f.id for f in activas], lectura.vivas)
+    marcaron = {u for f in activas if f.marcada_en is not None and (u := f.marcada_por_usuario_id)}
+    lectura.usuarios = await _nombres_de_usuario(sesion, marcaron | usuarios, {})
     # Comensales de los que alguien dijo «No lo conozco» y siguen en la mesa (AC-42.16).
+    lectura.dudas = await servicio_sesion.dudas_pendientes(sesion, lectura.todas)
     dudas: Counter[UUID] = Counter(
         sid
         for sid, _ in {
-            (d.sesion_id, d.sobre_miembro_id)
-            for d in await servicio_sesion.dudas_pendientes(sesion, ids_sesion)
+            (d.sesion_id, d.sobre_miembro_id) for d in lectura.dudas if d.sesion_id in abiertas
         }
     )
-    resultado = []
-    for m in mesas:
-        g = por_mesa.get(m.id)
-        resultado.append(
+    for f in activas:
+        g = lectura.vivas.get(f.id)
+        lectura.mesas.append(
             {
-                "id": str(m.id),
-                "numero": m.numero,
-                "capacidad": m.capacidad,
+                "id": str(f.id),
+                "numero": f.numero,
+                "capacidad": f.capacidad,
                 "estado": _estado_de_mesa(g),
                 "sesion_id": str(g.id) if g else None,
                 "abierta_en": _iso(g.inicio) if g else None,
@@ -736,37 +868,46 @@ async def _mesas(
                 "entrada_cerrada": bool(g.entrada_cerrada) if g else False,
                 "avisos_pagado": avisos_pagado[g.id] if g else 0,
                 "llamadas_pendientes": llamadas[g.id] if g else 0,
-                "ultima_comanda": ultima.get(g.id) if g else None,
+                "ultima_comanda": (
+                    {
+                        "id": str(f.comanda_id),
+                        "secuencia": f.comanda_secuencia,
+                        "estado": _valor(f.comanda_estado),
+                        "creada_en": _iso(f.comanda_creada_en),
+                    }
+                    if g and f.comanda_id is not None
+                    else None
+                ),
                 "platillos_sin_confirmar": g.id in sin_confirmar if g else False,
-                "llave_en_curso": llaves_en_curso.get(m.id),
-                "marcada": marcas.get(m.id),
+                "llave_en_curso": llaves.get(f.id),
+                "marcada": _marca(f, lectura.usuarios),
                 "dudas": dudas[g.id] if g else 0,
             }
         )
-    return resultado, por_mesa, estados_orden
+    return lectura
+
+
+async def _mesas(
+    sesion: AsyncSession, restaurante_id: UUID, *, mesa_id: UUID | None = None
+) -> tuple[list[dict[str, Any]], dict[UUID, _Viva], dict[UUID, str]]:
+    """Cada mesa activa con su sesión viva (si la hay) y lo que el personal ve de ella
+    (AC-28.1). Devuelve también la sesión viva de cada mesa y el estado de la orden de cada
+    comensal que sigue pidiendo (`_estados_de_orden`)."""
+    lectura = await _leer_piso(sesion, restaurante_id, mesa_id=mesa_id)
+    return lectura.mesas, lectura.vivas, lectura.estados_orden
 
 
 async def _llaves_en_curso(
     sesion: AsyncSession,
     restaurante_id: UUID,
     ids_mesa: Sequence[UUID],
-    por_mesa: dict[UUID, SesionGrupal],
+    por_mesa: dict[UUID, _Viva],
 ) -> dict[UUID, dict[str, Any]]:
     """La llave del personal (o del dueño) que hoy mete a cada mesa, sin cifras ni QR (AC-42.4,
     AC-42.11): «Entraron N de M» mientras vive. Una por mesa (`uq_llave_mesa_del_personal`). La
     de una sesión que ya terminó no sale: no mete a nadie a la siguiente (I8 de T-4.22)."""
     filas = (
-        await sesion.scalars(
-            select(LlaveMesa)
-            .where(
-                LlaveMesa.restaurante_id == restaurante_id,
-                LlaveMesa.mesa_id.in_(ids_mesa),
-                LlaveMesa.dada_por != "comensal",
-                LlaveMesa.sustituida_en.is_(None),
-                LlaveMesa.vence_en > func.clock_timestamp(),
-            )
-            .execution_options(populate_existing=True)
-        )
+        await sesion.execute(_SQL_LLAVES, {"rid": restaurante_id, "mesas": list(ids_mesa)})
     ).all()
     en_curso: dict[UUID, dict[str, Any]] = {}
     for llave in filas:
@@ -782,36 +923,20 @@ async def _llaves_en_curso(
     return en_curso
 
 
-async def _marcas_de_mesa(
-    sesion: AsyncSession, mesas: Sequence[Mesa]
-) -> dict[UUID, dict[str, Any]]:
-    """La marca de «No había nadie» de cada mesa marcada, con quién la puso (AC-42.20)."""
-    marcadas = [m for m in mesas if m.marcada_en is not None]
-    if not marcadas:
-        return {}
-    personas = await _nombres_personal(
-        sesion, {m.marcada_por_personal_id for m in marcadas if m.marcada_por_personal_id}
-    )
-    usuarios = {u for m in marcadas if (u := m.marcada_por_usuario_id)}
-    visibles: dict[UUID, str | None] = {}
-    if usuarios:
-        filas = await sesion.execute(
-            select(Usuario.id, Usuario.nombre_display).where(Usuario.id.in_(usuarios))
-        )
-        visibles = {uid: nombre for uid, nombre in filas.all()}
+def _marca(fila: Any, usuarios: dict[UUID, str | None]) -> dict[str, Any] | None:
+    """La marca de «No había nadie» de una mesa marcada, con quién la puso (AC-42.20)."""
+    if fila.marcada_en is None:
+        return None
     return {
-        m.id: {
-            "marcada_en": _iso(m.marcada_en),
-            "por": "personal" if m.marcada_por_personal_id else "dueno",
-            "por_nombre": (
-                personas.get(m.marcada_por_personal_id)
-                if m.marcada_por_personal_id
-                else visibles.get(m.marcada_por_usuario_id)
-                if m.marcada_por_usuario_id
-                else None
-            ),
-        }
-        for m in marcadas
+        "marcada_en": _iso(fila.marcada_en),
+        "por": "personal" if fila.marcada_por_personal_id else "dueno",
+        "por_nombre": (
+            fila.marco_nombre
+            if fila.marcada_por_personal_id
+            else usuarios.get(fila.marcada_por_usuario_id)
+            if fila.marcada_por_usuario_id
+            else None
+        ),
     }
 
 
@@ -861,40 +986,85 @@ def _huella(datos: Any) -> str:
     ).hexdigest()
 
 
+_SQL_RESTAURANTE = (
+    select(
+        RestauranteFila.id,
+        RestauranteFila.nombre,
+        RestauranteFila.slug,
+        RestauranteFila.activo,
+        AjusteRestaurante.restaurante_id.label("con_ajustes"),
+        AjusteRestaurante.estatus_amarillo_min,
+        AjusteRestaurante.estatus_rojo_min,
+        AjusteRestaurante.recordatorio_min,
+        AjusteRestaurante.rojo_aprobacion_min,
+    )
+    .outerjoin(AjusteRestaurante, AjusteRestaurante.restaurante_id == RestauranteFila.id)
+    .where(RestauranteFila.id == bindparam("rid"))
+)
+_SQL_PERSONAL = select(
+    PersonalRestaurante.id,
+    PersonalRestaurante.nombre,
+    PersonalRestaurante.rol,
+    PersonalRestaurante.sesiones_desde,
+).where(
+    PersonalRestaurante.restaurante_id == bindparam("rid"),
+    PersonalRestaurante.activo.is_(True),
+)
+
+
+def _sql_duenos() -> Select[UUID]:
+    """Los dueños activos: se arma en cada lectura porque quién es dueño lo dice
+    `permisos.ROLES_DUENO` en el momento de leer (el único sitio, registro R2)."""
+    return select(OperadorRestaurante.usuario_id).where(
+        OperadorRestaurante.restaurante_id == bindparam("rid"),
+        OperadorRestaurante.activo.is_(True),
+        OperadorRestaurante.rol.in_(sorted(permisos_rol.ROLES_DUENO)),
+    )
+
+
+@dataclass(frozen=True)
+class _FuenteComandas:
+    """Lo que `GET /op/comandas` arma de la misma lectura que la foto (T-4.30): sus pendientes
+    sin otra consulta (`_comandas_de_la_foto`)."""
+
+    comandas: Sequence[Any]  # de la más antigua a la más nueva
+    items: Sequence[Any]  # por comensal (`unido_en`) y por ítem
+    usuarios: dict[UUID, str | None]
+    telefonos: dict[UUID, int]
+    llamadas: Sequence[_FilaLlamada]  # de la más antigua a la más nueva
+
+
 async def leer_foto(sesion: AsyncSession, restaurante_id: UUID) -> FotoRestaurante:
     """La foto desde la base. `avisos.SinAcceso("restaurante_inactivo")` si el restaurante no
-    existe o está inactivo: cierra todas sus líneas."""
-    restaurante = await sesion.get(RestauranteFila, restaurante_id, populate_existing=True)
+    existe o está inactivo: cierra todas sus líneas. La misma lectura deja las comandas
+    pendientes de `GET /op/comandas` (`extras`, T-4.30): ya las leía para la versión."""
+    restaurante = (await sesion.execute(_SQL_RESTAURANTE, {"rid": restaurante_id})).one_or_none()
     if restaurante is None or not restaurante.activo:
         raise avisos.SinAcceso("restaurante_inactivo")
-    ajustes = await sesion.get(AjusteRestaurante, restaurante_id, populate_existing=True)
     personas = {
         p.id: (p.nombre, _valor(p.rol), p.sesiones_desde)
-        for p in (
-            await sesion.scalars(
-                select(PersonalRestaurante)
-                .where(
-                    PersonalRestaurante.restaurante_id == restaurante_id,
-                    PersonalRestaurante.activo.is_(True),
-                )
-                .execution_options(populate_existing=True)
-            )
-        ).all()
+        for p in (await sesion.execute(_SQL_PERSONAL, {"rid": restaurante_id})).all()
     }
     permisos = await permisos_rol.concedidos_por_rol(sesion, restaurante_id)
-    mesas, _, estados_orden = await _mesas(sesion, restaurante_id)
+    pendientes = sorted(
+        (await sesion.execute(_SQL_PENDIENTES, {"rid": restaurante_id})).all(),
+        key=lambda c: (c.creada_en, c.id),
+    )
+    items = await _items_de(sesion, [c.id for c in pendientes])
+    lectura = await _leer_piso(sesion, restaurante_id, usuarios=_usuarios_de(pendientes))
+    con_ajustes = restaurante.con_ajustes is not None
+    rojo = restaurante.estatus_rojo_min if con_ajustes else 40
     contenido = {
         "ajustes": {
-            "amarillo_min": ajustes.estatus_amarillo_min if ajustes else 20,
-            "rojo_min": ajustes.estatus_rojo_min if ajustes else 40,
-            "recordatorio_min": ajustes.recordatorio_min if ajustes else 30,
+            "amarillo_min": restaurante.estatus_amarillo_min if con_ajustes else 20,
+            "rojo_min": rojo,
+            "recordatorio_min": restaurante.recordatorio_min if con_ajustes else 30,
             # «Cerrar primero» una sesión 2 h en rojo al «Dar entrada» (AC-42.18, T-4.23).
             "cerrar_primero_min": entrada.minutos_para_cerrar_primero(
-                ajustes.estatus_rojo_min if ajustes else 40,
-                ajustes.rojo_aprobacion_min if ajustes else 120,
+                rojo, restaurante.rojo_aprobacion_min if con_ajustes else 120
             ),
         },
-        "mesas": mesas,
+        "mesas": lectura.mesas,
     }
     datos_restaurante = {
         "id": str(restaurante.id),
@@ -906,21 +1076,22 @@ async def leer_foto(sesion: AsyncSession, restaurante_id: UUID) -> FotoRestauran
             "c": contenido,
             "r": datos_restaurante,
             "p": permisos,
-            "x": await _lo_que_cambia_el_piso(sesion, restaurante_id),
+            "x": _lo_que_cambia_el_piso(lectura, pendientes, items),
             # El estado de la orden de cada comensal (T-3.11): el detalle lo muestra
             # (`MiembroOp.orden`) y la pantalla sólo relee con un `cambio`.
-            "o": sorted([str(m), e] for m, e in estados_orden.items()),
+            "o": sorted([str(m), e] for m, e in lectura.estados_orden.items()),
         }
     )
     vigentes, vence_aparato = await aparatos.vigentes_y_primer_vencimiento(sesion, restaurante_id)
     vencimientos = [
         datetime.fromisoformat(m["llave_en_curso"]["vence_en"])
-        for m in mesas
+        for m in lectura.mesas
         if m.get("llave_en_curso") and m["llave_en_curso"].get("vence_en")
     ]
     if vence_aparato is not None:
         vencimientos.append(vence_aparato)
-    return FotoRestaurante(
+    todas = set(lectura.todas)
+    foto = FotoRestaurante(
         restaurante_id=restaurante_id,
         restaurante=datos_restaurante,
         contenido=contenido,
@@ -929,132 +1100,142 @@ async def leer_foto(sesion: AsyncSession, restaurante_id: UUID) -> FotoRestauran
         personas=personas,
         permisos=permisos,
         aparatos=vigentes,
-        duenos=frozenset(
-            (
-                await sesion.scalars(
-                    select(OperadorRestaurante.usuario_id).where(
-                        OperadorRestaurante.restaurante_id == restaurante_id,
-                        OperadorRestaurante.activo.is_(True),
-                        OperadorRestaurante.rol.in_(permisos_rol.ROLES_DUENO),
-                    )
-                )
-            ).all()
+        duenos=frozenset((await sesion.scalars(_sql_duenos(), {"rid": restaurante_id})).all()),
+    )
+    foto.extras["fuente_comandas"] = _FuenteComandas(
+        comandas=pendientes,
+        items=items,
+        usuarios=lectura.usuarios,
+        # «N teléfonos en la mesa» (AC-42.19): sólo las sesiones aún vivas llevan el dato.
+        telefonos={
+            c.sesion_id: lectura.en_la_mesa[c.sesion_id] for c in pendientes if c.sesion_id in todas
+        },
+        llamadas=sorted(
+            (ll for ll in lectura.llamadas if ll.mesa_activa), key=lambda ll: (ll.creada_en, ll.id)
         ),
     )
+    return foto
+
+
+@dataclass
+class _LecturaEnCurso:
+    """Una lectura de la foto del piso que otras peticiones del mismo worker pueden esperar
+    (T-4.30): sólo si su generación es la que ellas ven al llegar. `foto` da `None` si la
+    lectura falló (cada quien lee entonces la suya)."""
+
+    generacion: int
+    foto: asyncio.Future[FotoRestaurante | None]
+
+
+_en_curso: dict[UUID, _LecturaEnCurso] = {}
+
+
+async def _foto_del_piso(
+    sesion: AsyncSession, restaurante_id: UUID, *, de_la_base: bool
+) -> tuple[FotoRestaurante, bool]:
+    """La foto y si la leyó **quien llama** (`True`: recién leída, puede rechazar).
+
+    Sin `de_la_base`, primero la memoria del worker y después una lectura en curso del mismo
+    restaurante con **la misma generación** que ve quien llega (T-4.30): ninguna escritura ni
+    aviso llegó a este worker desde que esa lectura tomó la suya, así que da lo que la memoria
+    daría al terminar ella. Con la memoria sin vida (las pruebas, `tests/conftest.py`) nadie
+    espera a nadie. Si no, lee: toma la generación **antes** de leer, se anuncia para que otros
+    la esperen y guarda la foto en la memoria (que la descarta si entretanto hubo un aviso, una
+    escritura o un `vaciar`)."""
+    memoria = avisos.memoria_piso
+    if not de_la_base:
+        guardada: FotoRestaurante | None = memoria.obtener(restaurante_id)
+        if guardada is not None and guardada.restaurante_id == restaurante_id:
+            return guardada, False
+        curso = _en_curso.get(restaurante_id)
+        if (
+            curso is not None
+            and memoria.vida > 0
+            and curso.generacion == memoria.generacion(restaurante_id)
+            and curso.foto.get_loop() is asyncio.get_running_loop()
+        ):
+            compartida = await asyncio.shield(curso.foto)
+            if compartida is not None and compartida.restaurante_id == restaurante_id:
+                return compartida, False
+    generacion = memoria.generacion(restaurante_id)
+    propia = _LecturaEnCurso(generacion, asyncio.get_running_loop().create_future())
+    _en_curso[restaurante_id] = propia
+    try:
+        foto = await leer_foto(sesion, restaurante_id)
+    except BaseException:
+        propia.foto.set_result(None)
+        raise
+    else:
+        propia.foto.set_result(foto)
+    finally:
+        if _en_curso.get(restaurante_id) is propia:
+            del _en_curso[restaurante_id]
+    vida = None
+    if foto.caduca_en is not None:
+        vida = (foto.caduca_en - datetime.now(UTC)).total_seconds()
+    memoria.guardar(foto, generacion, vida_maxima=vida)
+    return foto, True
 
 
 async def foto_del_piso(
     sesion: AsyncSession, restaurante_id: UUID, *, de_la_base: bool = False
 ) -> FotoRestaurante:
-    """La foto del piso de la memoria del worker si está vigente; si no (o con `de_la_base`), de
-    la base, y se guarda con la generación tomada **antes** de leer (`avisos.memoria_piso`, las
-    reglas de `sesion.foto_de_sesion`). La usan `GET /op/mesas`, las líneas del personal y del
-    panel y `mesas-vivo` (T-4.4: la foto son ≈ 23 consultas y la armaban cada pantalla y cada
-    aviso; su costo, en `docs/plan/perf/2026-12-19-carga-local.md`). Nunca vive más allá de
-    `caduca_en` (la primera llave en curso o el primer aparato que vence: el reloj no avisa)."""
-    memoria = avisos.memoria_piso
-    if not de_la_base:
-        guardada: FotoRestaurante | None = memoria.obtener(restaurante_id)
-        if guardada is not None:
-            return guardada
-    generacion = memoria.generacion(restaurante_id)
-    foto = await leer_foto(sesion, restaurante_id)
-    vida = None
-    if foto.caduca_en is not None:
-        vida = (foto.caduca_en - datetime.now(UTC)).total_seconds()
-    memoria.guardar(foto, generacion, vida_maxima=vida)
+    """La foto del piso de la memoria del worker si está vigente (o la de una lectura en curso
+    con la misma generación, T-4.30); si no (o con `de_la_base`), de la base, y se guarda con la
+    generación tomada **antes** de leer (`avisos.memoria_piso`, las reglas de
+    `sesion.foto_de_sesion`). La usan `GET /op/mesas`, `GET /op/comandas`, las líneas del
+    personal y del panel y `mesas-vivo`; su costo, en `docs/plan/perf/2026-12-19-carga-local.md`.
+    Nunca vive más allá de `caduca_en` (la primera llave en curso o el primer aparato que vence:
+    el reloj no avisa)."""
+    foto, _ = await _foto_del_piso(sesion, restaurante_id, de_la_base=de_la_base)
     return foto
 
 
 async def decidir_con_el_piso[T](
     sesion: AsyncSession, restaurante_id: UUID, decidir: Callable[[FotoRestaurante], T]
 ) -> tuple[FotoRestaurante, T]:
-    """`decidir(foto)` con la foto del piso de la memoria y, si rechaza (`avisos.SinAcceso`),
-    con una **recién leída**: sólo una foto recién leída puede rechazar (revisión de T-4.4, B2;
-    la misma regla que `sesion.estado`). Un aparato recién autorizado, una persona recién dada
-    de alta o un dueño recién añadido no avisan siempre (el `INSERT` de `aparato_personal` no
-    pasa por el disparador) y, con N workers, una invalidación local no basta: sin esto la foto
-    de la memoria los rechazaba hasta 60 s. Un rechazo con la foto recién leída es definitivo
-    (no se relee dos veces). Devuelve la foto con la que se decidió."""
-    guardada: FotoRestaurante | None = avisos.memoria_piso.obtener(restaurante_id)
-    if guardada is not None and guardada.restaurante_id == restaurante_id:
-        try:
-            return guardada, decidir(guardada)
-        except avisos.SinAcceso:
-            pass  # de la base una sola vez, también al rechazar
-    foto = await foto_del_piso(sesion, restaurante_id, de_la_base=True)
+    """`decidir(foto)` con la foto del piso de la memoria (o de una lectura en curso) y, si
+    rechaza (`avisos.SinAcceso`), con una **recién leída**: sólo una foto recién leída puede
+    rechazar (revisión de T-4.4, B2; la misma regla que `sesion.estado`). Un aparato recién
+    autorizado, una persona recién dada de alta o un dueño recién añadido no avisan siempre (el
+    `INSERT` de `aparato_personal` no pasa por el disparador) y, con N workers, una invalidación
+    local no basta: sin esto la foto de la memoria los rechazaba hasta 60 s. Un rechazo con una
+    foto que leyó quien llama es definitivo (no se relee dos veces). Devuelve la foto con la que
+    se decidió."""
+    foto, recien_leida = await _foto_del_piso(sesion, restaurante_id, de_la_base=False)
+    try:
+        return foto, decidir(foto)
+    except avisos.SinAcceso:
+        if recien_leida:
+            raise
+    foto, _ = await _foto_del_piso(sesion, restaurante_id, de_la_base=True)
     return foto, decidir(foto)
 
 
-async def _lo_que_cambia_el_piso(sesion: AsyncSession, restaurante_id: UUID) -> dict[str, Any]:
+def _lo_que_cambia_el_piso(
+    lectura: _LecturaPiso, pendientes: Sequence[Any], items: Sequence[Any]
+) -> dict[str, Any]:
     """Lo que sirven `GET /op/mesas` y `GET /op/comandas` y no siempre cambia el contenido de
     las mesas (revisión de T-3.4, B1): atender la comanda 1 con la 2 abierta en la misma mesa,
     la comanda de una mesa ya cerrada, la llamada A atendida mientras llega la B. Entra en la
-    huella (la versión de la línea); T-3.6 lee las dos rutas en cada aviso."""
-    pendientes = (
-        await sesion.execute(
-            select(Comanda.id, Comanda.estado)
-            .where(Comanda.restaurante_id == restaurante_id, Comanda.estado.in_(ESTADOS_PENDIENTES))
-            .order_by(Comanda.id)
-        )
-    ).all()
-    items = (
-        (
-            await sesion.execute(
-                select(ItemOrden.id, ItemOrden.estado, ItemOrden.cantidad, ItemOrden.notas)
-                .join(ComandaOrden, ComandaOrden.orden_id == ItemOrden.orden_id)
-                .where(ComandaOrden.comanda_id.in_([cid for cid, _ in pendientes]))
-                .order_by(ItemOrden.id)
-            )
-        ).all()
-        if pendientes
-        else []
-    )
-    llamadas = (
-        await sesion.scalars(
-            select(LlamadaMesero.id)
-            .join(SesionGrupal, SesionGrupal.id == LlamadaMesero.sesion_id)
-            .join(Mesa, Mesa.id == LlamadaMesero.mesa_id)
-            .where(
-                LlamadaMesero.restaurante_id == restaurante_id,
-                LlamadaMesero.atendida_en.is_(None),
-                servicio_sesion.llamada_de_un_comensal(),
-                SesionGrupal.estado.in_(ESTADOS_VIVOS),
-                Mesa.activa.is_(True),
-            )
-            .order_by(LlamadaMesero.id)
-        )
-    ).all()
-    pagos = (
-        await sesion.scalars(
-            select(MiembroSesion.id)
-            .join(SesionGrupal, SesionGrupal.id == MiembroSesion.sesion_id)
-            .where(
-                SesionGrupal.restaurante_id == restaurante_id,
-                SesionGrupal.estado.in_(ESTADOS_VIVOS),
-                MiembroSesion.aviso_pagado_en.is_not(None),
-                MiembroSesion.pago_validado_en.is_(None),
-            )
-            .order_by(MiembroSesion.id)
-        )
-    ).all()
-    # «No lo conozco» (T-4.23): el detalle lo cuenta por comensal (`MiembroOp.no_lo_conocen`) y
-    # el piso sólo por mesa; una segunda duda sobre el mismo comensal no cambia el piso.
-    vivas = (
-        await sesion.scalars(
-            select(SesionGrupal.id).where(
-                SesionGrupal.restaurante_id == restaurante_id,
-                SesionGrupal.estado.in_(ESTADOS_VIVOS),
-            )
-        )
-    ).all()
-    dudas = await servicio_sesion.dudas_pendientes(sesion, vivas)
+    huella (la versión de la línea); T-3.6 lee las dos rutas en cada aviso. Desde T-4.30 sale de
+    la misma lectura que la foto, sin consultas propias; cada lista va ordenada por id (el orden
+    de PostgreSQL y el de `UUID` en Python son el mismo: los 16 bytes de mayor a menor)."""
     return {
-        "comandas": [[str(cid), _valor(estado)] for cid, estado in pendientes],
-        "items": [[str(i), e, c, n] for i, e, c, n in items],
-        "llamadas": [str(x) for x in llamadas],
-        "pagos": [str(x) for x in pagos],
-        "dudas": sorted([str(d.sobre_miembro_id), str(d.por_miembro_id)] for d in dudas),
+        "comandas": [[str(c.id), _valor(c.estado)] for c in sorted(pendientes, key=lambda c: c.id)],
+        "items": [
+            [str(i.item_id), i.estado, i.cantidad, i.notas]
+            for i in sorted(items, key=lambda i: i.item_id)
+        ],
+        # Las de una sesión viva en una mesa activa, como las que sirve `GET /op/comandas`.
+        "llamadas": [
+            str(ll.id)
+            for ll in sorted((ll for ll in lectura.llamadas if ll.mesa_activa), key=lambda x: x.id)
+        ],
+        "pagos": [str(x) for x in lectura.pagos],
+        # «No lo conozco» (T-4.23): el detalle lo cuenta por comensal (`MiembroOp.no_lo_conocen`)
+        # y el piso sólo por mesa; una segunda duda sobre el mismo comensal no cambia el piso.
+        "dudas": sorted([str(d.sobre_miembro_id), str(d.por_miembro_id)] for d in lectura.dudas),
     }
 
 
@@ -1151,98 +1332,136 @@ async def _nombres_personal(sesion: AsyncSession, ids: set[UUID]) -> dict[UUID, 
     return {pid: nombre for pid, nombre in filas.all()}
 
 
-async def _nombres_de_autores(
-    sesion: AsyncSession, comandas: Sequence[Comanda]
-) -> dict[UUID, str | None]:
-    """Nombre de quien atendió o sirvió cada comanda (T-4.19, AC-13.6): la persona por su
-    `nombre` y el dueño por su `nombre_display`, como el historial del detalle de la mesa
-    (`ciclo._nombres`). Los ids de persona y de usuario son UUID distintos: un solo mapa."""
-    personas = {
-        p for c in comandas for p in (c.atendida_por_personal_id, c.servida_por_personal_id) if p
-    }
-    usuarios = {
-        u for c in comandas for u in (c.atendida_por_usuario_id, c.servida_por_usuario_id) if u
-    }
-    nombres: dict[UUID, str | None] = dict(await _nombres_personal(sesion, personas))
-    if usuarios:
-        filas = await sesion.execute(
-            select(Usuario.id, Usuario.nombre_display).where(Usuario.id.in_(usuarios))
-        )
-        nombres.update((uid, visible) for uid, visible in filas.all())
-    return nombres
-
-
-def _autor(
-    nombres: dict[UUID, str | None], persona_id: UUID | None, usuario_id: UUID | None
-) -> str | None:
-    autor = persona_id or usuario_id
-    return nombres.get(autor) if autor else None
-
-
 async def _numeros_de_mesa(sesion: AsyncSession, ids: set[UUID]) -> dict[UUID, int]:
     filas = await sesion.execute(select(Mesa.id, Mesa.numero).where(Mesa.id.in_(ids)))
     return {mid: numero for mid, numero in filas.all()}
 
 
-async def _comandas_op(sesion: AsyncSession, comandas: Sequence[Comanda]) -> list[dict[str, Any]]:
-    """Cada comanda con su mesa y sus ítems por comensal (AC-13.1)."""
+_ATENDIO = aliased(PersonalRestaurante, name="atendio")
+_SIRVIO = aliased(PersonalRestaurante, name="sirvio")
+# Cada comanda con el número de su mesa y el nombre de la persona que la atendió o la sirvió (el
+# del dueño, aparte: `_nombres_de_usuario`).
+_SQL_COMANDAS = (
+    select(
+        Comanda.id,
+        Comanda.mesa_id,
+        Comanda.sesion_id,
+        Comanda.secuencia,
+        Comanda.estado,
+        Comanda.creada_en,
+        Comanda.atendida_en,
+        Comanda.servida_en,
+        Comanda.atendida_por_personal_id,
+        Comanda.atendida_por_usuario_id,
+        Comanda.servida_por_personal_id,
+        Comanda.servida_por_usuario_id,
+        Comanda.total_estimado,
+        Comanda.num_comensales,
+        Mesa.numero.label("mesa_numero"),
+        _ATENDIO.nombre.label("atendio_nombre"),
+        _SIRVIO.nombre.label("sirvio_nombre"),
+    )
+    .join(Mesa, Mesa.id == Comanda.mesa_id)
+    .outerjoin(_ATENDIO, _ATENDIO.id == Comanda.atendida_por_personal_id)
+    .outerjoin(_SIRVIO, _SIRVIO.id == Comanda.servida_por_personal_id)
+)
+# Las `abierta` y `atendida` de todo el restaurante (`idx_comanda_abierta`), también las de una
+# mesa ya cerrada: ninguna se pierde.
+_SQL_PENDIENTES = _SQL_COMANDAS.where(
+    Comanda.restaurante_id == bindparam("rid"), _en(Comanda.estado, ESTADOS_PENDIENTES)
+)
+_SQL_COMANDAS_POR_ID = _SQL_COMANDAS.where(_en_lista(Comanda.id, "comandas"))
+# Los ítems de esas comandas por comensal (por orden de llegada a la mesa) y por ítem.
+_SQL_ITEMS = (
+    select(
+        ComandaOrden.comanda_id,
+        MiembroSesion.id.label("miembro_id"),
+        MiembroSesion.alias,
+        ItemOrden.id.label("item_id"),
+        ItemOrden.estado,
+        ItemOrden.cantidad,
+        ItemOrden.notas,
+        Platillo.nombre,
+    )
+    .select_from(ComandaOrden)
+    .join(OrdenPersonal, OrdenPersonal.id == ComandaOrden.orden_id)
+    .join(MiembroSesion, MiembroSesion.id == OrdenPersonal.miembro_id)
+    .join(ItemOrden, ItemOrden.orden_id == OrdenPersonal.id)
+    .join(Platillo, Platillo.id == ItemOrden.platillo_id)
+    .where(_en_lista(ComandaOrden.comanda_id, "comandas"))
+    .order_by(MiembroSesion.unido_en, MiembroSesion.id, ItemOrden.id)
+)
+
+
+async def _items_de(sesion: AsyncSession, comandas: Sequence[UUID]) -> Sequence[Any]:
     if not comandas:
         return []
-    ids = [c.id for c in comandas]
-    numeros = await _numeros_de_mesa(sesion, {c.mesa_id for c in comandas})
-    filas = (
-        await sesion.execute(
-            select(
-                ComandaOrden.comanda_id,
-                MiembroSesion.id,
-                MiembroSesion.alias,
-                ItemOrden,
-                Platillo.nombre,
-            )
-            .join(OrdenPersonal, OrdenPersonal.id == ComandaOrden.orden_id)
-            .join(MiembroSesion, MiembroSesion.id == OrdenPersonal.miembro_id)
-            .join(ItemOrden, ItemOrden.orden_id == OrdenPersonal.id)
-            .join(Platillo, Platillo.id == ItemOrden.platillo_id)
-            .where(ComandaOrden.comanda_id.in_(ids))
-            .order_by(MiembroSesion.unido_en, MiembroSesion.id, ItemOrden.id)
-        )
-    ).all()
+    return (await sesion.execute(_SQL_ITEMS, {"comandas": list(comandas)})).all()
+
+
+def _usuarios_de(comandas: Sequence[Any]) -> set[UUID]:
+    """Los dueños que atendieron o sirvieron alguna de `comandas` (T-4.19)."""
+    return {u for c in comandas for u in (c.atendida_por_usuario_id, c.servida_por_usuario_id) if u}
+
+
+def _autor(
+    nombre_persona: str | None,
+    usuario_id: UUID | None,
+    persona_id: UUID | None,
+    usuarios: dict[UUID, str | None],
+) -> str | None:
+    """Quien atendió o sirvió (AC-13.6): la persona por su nombre o el dueño por el suyo."""
+    if persona_id is not None:
+        return nombre_persona
+    return usuarios.get(usuario_id) if usuario_id is not None else None
+
+
+def _armar_comandas(
+    comandas: Sequence[Any],
+    items: Sequence[Any],
+    usuarios: dict[UUID, str | None],
+    telefonos: dict[UUID, int],
+) -> list[dict[str, Any]]:
+    """Cada comanda con su mesa y sus ítems por comensal (AC-13.1), de lo ya leído: las filas
+    de `_SQL_COMANDAS`, las de `_SQL_ITEMS` y los comensales en la mesa de cada sesión viva."""
     por_comanda: dict[UUID, dict[UUID, dict[str, Any]]] = defaultdict(dict)
     # «Confirma en la mesa» (AC-42.21): quiénes tienen ítems vigentes y cuántas piezas.
     con_items: dict[UUID, set[UUID]] = defaultdict(set)
     piezas: Counter[UUID] = Counter()
-    for comanda_id, miembro_id, alias, item, nombre in filas:
-        if item.estado == "vigente":
-            con_items[comanda_id].add(miembro_id)
-            piezas[comanda_id] += item.cantidad
-        comensal = por_comanda[comanda_id].setdefault(
-            miembro_id,
-            {"miembro_id": str(miembro_id), "alias": alias or "Comensal", "items": []},
+    for f in items:
+        if f.estado == "vigente":
+            con_items[f.comanda_id].add(f.miembro_id)
+            piezas[f.comanda_id] += f.cantidad
+        comensal = por_comanda[f.comanda_id].setdefault(
+            f.miembro_id,
+            {"miembro_id": str(f.miembro_id), "alias": f.alias or "Comensal", "items": []},
         )
         comensal["items"].append(
             {
-                "item_id": str(item.id),
-                "nombre": nombre,
-                "cantidad": item.cantidad,
-                "notas": item.notas,
-                "estado": item.estado,
+                "item_id": str(f.item_id),
+                "nombre": f.nombre,
+                "cantidad": f.cantidad,
+                "notas": f.notas,
+                "estado": f.estado,
             }
         )
-    nombres = await _nombres_de_autores(sesion, comandas)
-    telefonos = await _telefonos_en_la_mesa(sesion, {c.sesion_id for c in comandas})
     return [
         {
             "id": str(c.id),
             "mesa_id": str(c.mesa_id),
-            "mesa_numero": numeros.get(c.mesa_id, 0),
+            "mesa_numero": c.mesa_numero,
             "sesion_id": str(c.sesion_id),
             "secuencia": c.secuencia,
             "estado": _valor(c.estado),
             "creada_en": _iso(c.creada_en),
             "atendida_en": _iso(c.atendida_en),
             "servida_en": _iso(c.servida_en),
-            "atendida_por": _autor(nombres, c.atendida_por_personal_id, c.atendida_por_usuario_id),
-            "servida_por": _autor(nombres, c.servida_por_personal_id, c.servida_por_usuario_id),
+            "atendida_por": _autor(
+                c.atendio_nombre, c.atendida_por_usuario_id, c.atendida_por_personal_id, usuarios
+            ),
+            "servida_por": _autor(
+                c.sirvio_nombre, c.servida_por_usuario_id, c.servida_por_personal_id, usuarios
+            ),
             "total_estimado": str(c.total_estimado),
             "num_comensales": max(1, c.num_comensales),
             "por_comensal": list(por_comanda.get(c.id, {}).values()),
@@ -1255,6 +1474,21 @@ async def _comandas_op(sesion: AsyncSession, comandas: Sequence[Comanda]) -> lis
         }
         for c in comandas
     ]
+
+
+async def _comandas_op(sesion: AsyncSession, comandas: Sequence[Comanda]) -> list[dict[str, Any]]:
+    """Cada comanda con su mesa y sus ítems por comensal (AC-13.1), en el orden de `comandas`."""
+    if not comandas:
+        return []
+    ids = [c.id for c in comandas]
+    filas = {f.id: f for f in (await sesion.execute(_SQL_COMANDAS_POR_ID, {"comandas": ids})).all()}
+    leidas = [filas[i] for i in ids]
+    return _armar_comandas(
+        leidas,
+        await _items_de(sesion, ids),
+        await _nombres_de_usuario(sesion, _usuarios_de(leidas), {}),
+        await _telefonos_en_la_mesa(sesion, {c.sesion_id for c in comandas}),
+    )
 
 
 async def _telefonos_en_la_mesa(sesion: AsyncSession, sesion_ids: set[UUID]) -> dict[UUID, int]:
@@ -1284,23 +1518,24 @@ async def _telefonos_en_la_mesa(sesion: AsyncSession, sesion_ids: set[UUID]) -> 
     return {sid: cuantos.get(sid, 0) for sid in vivas}
 
 
+def _armar_llamada(llamada: Any, numero: int) -> dict[str, Any]:
+    return {
+        "id": str(llamada.id),
+        "mesa_id": str(llamada.mesa_id),
+        "mesa_numero": numero,
+        "motivo": llamada.motivo,
+        "creada_en": _iso(llamada.creada_en),
+        "atendida_en": _iso(llamada.atendida_en),
+    }
+
+
 async def _llamadas_op(
     sesion: AsyncSession, llamadas: Sequence[LlamadaMesero]
 ) -> list[dict[str, Any]]:
     if not llamadas:
         return []
     numeros = await _numeros_de_mesa(sesion, {ll.mesa_id for ll in llamadas})
-    return [
-        {
-            "id": str(ll.id),
-            "mesa_id": str(ll.mesa_id),
-            "mesa_numero": numeros.get(ll.mesa_id, 0),
-            "motivo": ll.motivo,
-            "creada_en": _iso(ll.creada_en),
-            "atendida_en": _iso(ll.atendida_en),
-        }
-        for ll in llamadas
-    ]
+    return [_armar_llamada(ll, numeros.get(ll.mesa_id, 0)) for ll in llamadas]
 
 
 async def comandas_pendientes(
@@ -1309,7 +1544,8 @@ async def comandas_pendientes(
     """`GET /op/comandas` (AC-13.1, AC-14.1): las comandas de la más antigua a la más nueva
     (sin `estado`, las `abierta` y `atendida` de todo el restaurante, también las de una mesa
     ya cerrada: ninguna se pierde) y las llamadas sin atender de las mesas vivas, aparte (una
-    llamada se distingue de una comanda)."""
+    llamada se distingue de una comanda). Sin `estado` la sirve la foto del piso
+    (`comandas_del_piso`); esta lectura queda para los filtros y para un restaurante sin foto."""
     consulta = select(Comanda).where(Comanda.restaurante_id == restaurante_id)
     if estado is None:
         consulta = consulta.where(Comanda.estado.in_(ESTADOS_PENDIENTES)).order_by(
@@ -1363,24 +1599,47 @@ def etag_de(cuerpo: Any) -> str:
     return f'"{hashlib.sha256(cuerpo.model_dump_json().encode()).hexdigest()[:32]}"'
 
 
+def _comandas_de_la_foto(foto: FotoRestaurante) -> tuple[ComandasOp, str] | None:
+    """Las pendientes de `foto` con su `ETag`, armadas **una vez** por foto con lo que su lectura
+    ya trajo (T-4.30): sin `await`, así que dos peticiones del mismo worker no las arman dos
+    veces. `None` si la foto no trae de dónde (una armada a mano)."""
+    guardadas: tuple[ComandasOp, str] | None = foto.extras.get("comandas")
+    if guardadas is None:
+        fuente: _FuenteComandas | None = foto.extras.get("fuente_comandas")
+        if fuente is None:
+            return None
+        cuerpo = ComandasOp.model_validate(
+            {
+                "comandas": _armar_comandas(
+                    fuente.comandas, fuente.items, fuente.usuarios, fuente.telefonos
+                ),
+                "llamadas": [_armar_llamada(ll, ll.mesa_numero) for ll in fuente.llamadas],
+            }
+        )
+        guardadas = (cuerpo, etag_de(cuerpo))
+        foto.extras["comandas"] = guardadas
+    return guardadas
+
+
 async def comandas_del_piso(sesion: AsyncSession, restaurante_id: UUID) -> tuple[ComandasOp, str]:
-    """`GET /op/comandas` sin `estado` (las pendientes) y su `ETag`, calculadas una vez por foto
-    del piso (T-4.4: se armaban enteras en cada petición, también para el 304, y cada pantalla
-    las lee tras cada aviso; su costo, en el informe de T-4.4). Viven lo que la foto en
-    `avisos.memoria_piso`: el mismo aviso que invalida la foto las invalida. Sin la foto en
-    memoria (la pantalla lee antes `GET /op/mesas`, que la deja), se calculan como antes, sin leer
-    la foto entera. Una foto de otro restaurante cuenta como si no hubiera foto (revisión de
-    T-4.4, B1: es la única lectura de la memoria que no pasa por `version_para`).
+    """`GET /op/comandas` sin `estado` (las pendientes) y su `ETag`, de la foto del piso: la de
+    la memoria del worker, la de una lectura en curso con la misma generación o una que lee ella
+    y deja en la memoria (`foto_del_piso`). Su lectura ya traía las comandas pendientes (para la
+    versión), así que se arman **a lo sumo una vez por foto**, es decir, por worker y aviso
+    (T-4.30; T-4.4 las armaba aparte cada vez que la foto faltaba: su costo, en el informe). Una
+    foto de otro restaurante cuenta como si no hubiera foto (revisión de T-4.4, B1). Con el
+    restaurante inactivo (no hay foto) se leen como antes, sin foto.
 
     **Lo que no avisa** (revisión de T-4.4, M3; `EXCEPCIONES` de
     `tests/integration/test_disparador_avisos.py`): el nombre de un platillo (`platillo`) y el
     `nombre_display` del dueño que atendió o sirvió (`usuario`; en la foto, también el de quien
     marcó «No había nadie»). Renombrarlos no avisa al piso: el nombre viejo se sirve, con el mismo
     `ETag`, hasta el siguiente aviso del restaurante o hasta que la foto venza (60 s)."""
-    foto: FotoRestaurante | None = avisos.memoria_piso.obtener(restaurante_id)
-    if foto is not None and foto.restaurante_id != restaurante_id:
+    try:
+        foto = await foto_del_piso(sesion, restaurante_id)
+    except avisos.SinAcceso:
         foto = None
-    guardadas = None if foto is None else foto.extras.get("comandas")
+    guardadas = None if foto is None else _comandas_de_la_foto(foto)
     if guardadas is None:
         cuerpo = await comandas_pendientes(sesion, restaurante_id, None)
         guardadas = (cuerpo, etag_de(cuerpo))

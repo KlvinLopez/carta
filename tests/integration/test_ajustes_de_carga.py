@@ -248,40 +248,51 @@ async def test_las_comandas_pendientes_viven_con_la_foto_del_piso(
     lecturas_del_piso: list[UUID],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """`GET /op/comandas` (las pendientes) se calcula una vez por foto del piso, la que deja
-    `GET /op/mesas` (la pantalla lee las dos en ese orden, `usePiso`); una escritura del personal
-    la invalida junto con la foto. Sin la foto en memoria se calculan sin leerla, y con `estado`
-    siempre de la base."""
-    calculadas: list[str | None] = []
-    original = comanda.comandas_pendientes
+    """`GET /op/comandas` (las pendientes) sale de la foto del piso y se arma una vez por foto
+    (T-4.30): sin la foto en memoria, la lee, y la deja para `GET /op/mesas`; una escritura del
+    personal la invalida junto con la foto. Con `estado`, siempre de la base. Antes de T-4.30,
+    sin la foto se calculaban aparte y no se guardaban: en carga se armaban una vez por petición
+    (informe de T-4.4, «antes» de T-4.30)."""
+    armadas: list[int] = []
+    original = comanda._armar_comandas
 
-    async def contada(s: AsyncSession, rid: UUID, estado: str | None = None) -> Any:
-        calculadas.append(estado)
-        return await original(s, rid, estado)
+    def contada(*args: Any, **kwargs: Any) -> Any:
+        armadas.append(1)
+        return original(*args, **kwargs)
 
-    monkeypatch.setattr(comanda, "comandas_pendientes", contada)
+    filtradas: list[str | None] = []
+    pendientes = comanda.comandas_pendientes
+
+    async def con_estado(s: AsyncSession, rid: UUID, estado: str | None = None) -> Any:
+        filtradas.append(estado)
+        return await pendientes(s, rid, estado)
+
+    monkeypatch.setattr(comanda, "_armar_comandas", contada)
+    monkeypatch.setattr(comanda, "comandas_pendientes", con_estado)
     await fabrica_mesa(restaurante)
     cabecera = await cabecera_de(sesion, await fabrica_personal(restaurante))
     fria = await cliente.get(f"{OP}/comandas", headers=cabecera)
     assert fria.status_code == 200, fria.text
-    assert calculadas == [None] and lecturas_del_piso == []  # sin foto: no la lee
+    assert lecturas_del_piso == [restaurante.id] and len(armadas) == 1  # sin foto: la lee
     assert (await cliente.get(f"{OP}/mesas", headers=cabecera)).status_code == 200
+    assert lecturas_del_piso == [restaurante.id]  # la foto que dejó `GET /op/comandas`
     primera = await cliente.get(f"{OP}/comandas", headers=cabecera)
     assert primera.headers["etag"] == fria.headers["etag"]
     segunda = await cliente.get(
         f"{OP}/comandas", headers={**cabecera, "If-None-Match": primera.headers["etag"]}
     )
     assert segunda.status_code == 304
-    assert calculadas == [None, None]  # la segunda, de la foto
+    assert len(armadas) == 1 and filtradas == []  # las dos, de la foto
     assert (await cliente.get(f"{OP}/comandas?estado=servida", headers=cabecera)).status_code == 200
-    assert calculadas == [None, None, "servida"]
+    assert filtradas == ["servida"]  # ninguna servida: no hay nada que armar
     agotado = await cliente.post(
         f"{OP}/platillos/{platillo.id}/disponible", headers=cabecera, json={"disponible": False}
     )
     assert agotado.status_code == 200, agotado.text
     assert (await cliente.get(f"{OP}/mesas", headers=cabecera)).status_code == 200
     assert (await cliente.get(f"{OP}/comandas", headers=cabecera)).status_code == 200
-    assert calculadas == [None, None, "servida", None]
+    assert lecturas_del_piso == [restaurante.id, restaurante.id]
+    assert len(armadas) == 2 and filtradas == ["servida"]  # una vez por foto
 
 
 def test_el_aviso_del_restaurante_invalida_la_memoria_del_piso(con_memoria: None) -> None:
