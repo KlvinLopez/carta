@@ -53,13 +53,18 @@ flowchart LR
 
 | Qué | Cómo | Cuándo |
 |---|---|---|
-| Base de datos | Contenedor `respaldo` con `pg_dump -Fc` de cada base → R2 privado (`respaldos/<entorno>/<fecha>.dump.age`), cifrado con `age` | Diario a las 04:00; ciclo de vida de 30 días en R2 |
-| Archivos WAL (opcional, Etapa 1.5) | `wal-g` a R2 para recuperación a un punto en el tiempo | Cuando haya > 10 restaurantes |
+| Base de datos | Contenedor `respaldo` con `pg_dump -Fc` de cada base → R2 privado (`respaldos/<entorno>/<fecha>.dump.age`), cifrado con `age` | Diario a las 04:00 UTC (22:00 del día anterior en Ciudad de México). Se guardan 30 días: los poda el propio servicio, y la regla `respaldos-90-dias` del bucket borra lo que se le escape |
+| Copias dentro de Railway (opcional; **no consta que estén encendidas**) | Copia del disco (*volume backup*) y recuperación a un minuto exacto (PITR), sin montar `wal-g`. Qué dan, qué cuestan y qué falta aclarar: `deploy/README.md` §8.13 | Lo decide Calvin: tienen costo |
 | Fotos y PDFs | Ya están en R2 (durable por diseño); *versioning* del bucket activado | — |
 | Configuración | `deploy/` en git; `.env` copiado a un gestor de contraseñas | Al cambiar |
 | **Prueba de restauración** | `scripts/restaurar.sh <fecha>` baja el respaldo, lo descifra por tubería y lo restaura en una base temporal vacía, y dice la revisión de Alembic y las filas por tabla (así se comprueba que **los datos** volvieron); una segunda restauración con `--sin-datos` (esquema y `alembic_version`) es la base donde corre `pytest tests/integration -q` (las pruebas suponen una base vacía: sobre la copia con datos fallan 37 de 2,895; así se comprueba que **el esquema** del respaldo es el que espera el código). Pasos: `deploy/README.md` §7 | **Mensual**, con registro en `docs/plan/perf/restauraciones.md` |
 
-Objetivos: RPO ≤ 24 h (≤ 5 min con WAL), RTO ≤ 2 h (crear VM con `cloud-init` + restaurar).
+**Volver a poner producción en marcha** desde una copia: `deploy/README.md` §8, clic a clic. Siempre en una base nueva al lado de la de antes, que no se toca.
+
+| Objetivo | Valor | De dónde sale |
+|---|---|---|
+| Cuánto se puede perder (RPO) | ≤ 24 h; hasta 48 h si falló el respaldo de la última noche. Con PITR encendido, minutos (Railway no publica una cifra) | La frecuencia del respaldo; [documentación de Railway](https://docs.railway.com/volumes/point-in-time-recovery), leída el 22 de diciembre de 2026 |
+| Cuánto se tarda en volver (RTO) | ≤ 2 h con la laptop ya preparada | **[supuesto]** hasta el ensayo de Calvin en staging. Lo medido es la parte de la máquina: restaurar 171 MB tarda 51 s con 100 ms de distancia, y encender la aplicación, 1 a 2 min (`deploy/README.md` §8.11, [`perf/restauraciones.md`](perf/restauraciones.md) §5) |
 
 ---
 
@@ -119,7 +124,7 @@ Qué frena hoy cada ataque básico y qué tarea cierra cada hueco: [`seguridad/2
 **Operación**
 - [ ] HetrixTools y Sentry (errores y monitor de caídas) recibiendo datos
 - [ ] Una restauración de respaldo hecha y registrada
-- [ ] `deploy/README.md` permite recrear la VM desde cero
+- [ ] El ensayo de recuperación en staging hecho y registrado (`deploy/README.md` §8.14, [`perf/restauraciones.md`](perf/restauraciones.md) §6)
 
 ---
 
@@ -138,13 +143,14 @@ Procedimiento y escenarios de T-4.4 (skill `/carga`; la primera medición, local
 
 | Síntoma | Primera acción | Después |
 |---|---|---|
-| HetrixTools o el monitor de Sentry: caído | Desde el teléfono: reiniciar la VM en el panel del proveedor; si no vuelve en 5 min, `ssh` y `docker compose ps / logs` | Causa raíz en `docs/incidentes/` |
+| HetrixTools o el monitor de Sentry: caído | Desde el teléfono, `deploy/README.md` §8.1: dice si es la base, el código o Railway, y qué hacer en cada caso | Causa raíz en `docs/incidentes/` |
+| **La base no contesta, se borró, o los datos están mal** | No borrar nada ni pulsar **Restore**. `deploy/README.md` §8.1 | §8.10 de la misma guía, antes de borrar la base de antes |
 | Errores 5xx en Sentry tras un despliegue | *Rollback* a la imagen anterior | Arreglar en rama, pasar CI, redesplegar |
 | Resumen de comandas sin atender (G1) en varios restaurantes | A cada uno ya le llegó su aviso: no se les llama. Revisar Sentry y `/health`: puede ser un fallo de Carta | Revisar logs de `/op/mesas` y las líneas `G1:` (llevan el `restaurante_id`) |
-| Disco lleno | `docker system prune`; revisar logs y respaldos locales | Alerta más temprana |
+| Disco de la base lleno | `deploy/README.md` §8.2, paso 4 (**Live Resize**) | Alerta más temprana |
 | Sospecha de fuga de datos o abuso | Revocar: rotar `SECRET_KEY` (invalida cookies), desactivar al personal afectado, bloquear IP en Cloudflare | Procedimiento de `08_Security_Compliance.md` §8; notificar en ≤ 72 h si hubo datos personales |
 | La API de Claude falla | Las importaciones quedan `pendiente` y se reintentan; el resto del sistema no depende de ella | — |
-| Cloudflare caído | La VM sigue viva pero no se alcanza; esperar (histórico: minutos) | — |
+| Cloudflare caído | La aplicación sigue viva en Railway pero no se alcanza; esperar (histórico: minutos) | — |
 
 Todo incidente se registra en `docs/incidentes/AAAA-MM-DD-titulo.md`, aunque no haya afectado a nadie.
 

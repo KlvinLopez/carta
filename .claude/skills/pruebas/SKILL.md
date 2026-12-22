@@ -230,6 +230,13 @@ No hay rasterizador en el entorno: el QR se extrae como imagen incrustada (`PdfR
 `scripts/__init__.py` existe (T-1.7): impórtalo como `from scripts import seed` y llama a sus funciones `async` con la fixture `sesion` y el `almacen` temporal; el `main()` de un script con guarda de entorno se prueba con `monkeypatch.setattr(settings, "ENTORNO", ...)`, nunca por subproceso (con `staging` o `produccion` `Settings` ni siquiera carga sin R2). `uv run mypy` (sin `app`) revisa también `scripts/`.
 La CI corre con `ENTORNO=pruebas` y la sesión de agente con `desarrollo`: una prueba que dependa del entorno (p. ej. `seed.main()`) lo fija con `monkeypatch.setattr(settings, "ENTORNO", ...)`; si no, pasa local y falla en la CI. Compruébalo con `ENTORNO=pruebas uv run pytest <archivo>`.
 
+## Restaurar, volver a producción y guías que alguien sigue con prisa (T-4.37)
+
+- `scripts/probar_restauracion.sh` (con `--sin-pytest`, un minuto) prueba la ida y vuelta y la **vuelta a producción**: respaldo con el código de una migración anterior, un día de trabajo encima, restauración al lado, `predespliegue.py`, la API arriba y las cookies de antes ([`scripts/dia_perdido.py`](../../../scripts/dia_perdido.py): una comprobación por fila de `deploy/README.md` §8.8 y §8.9). Córrelo si cambias `restaurar.sh`, `respaldar.sh`, `predespliegue.py`, una cookie, el aparato o lo que ve quien vuelve.
+- **Un servidor lanzado desde un guion de shell se lanza con `exec`.** `funcion &` guarda en `$!` el bash que la envuelve: al matarlo, la API anterior seguía viva en el puerto y **la prueba pasaba contra la base equivocada**. Antes de encender otro, comprueba que en el puerto ya no contesta nadie.
+- **Una guía que cita pantallas, mensajes o pasos se ata por prueba** (`tests/unit/test_guia_recuperacion.py`): cada texto entre «» existe en el código y cada «8.x, paso n» existe en la guía. Si cambias un texto que cita, la prueba te manda a corregirla.
+- **Una guía de emergencia se da a leer en frío, con un caso concreto** (hora, computadora, qué falla) y la pregunta «¿llegas al final?». Las dos primeras lecturas dijeron que no en dos de tres recorridos: una frase ambigua mandaba restaurar la copia que ya traía el daño, y faltaba instalar Git. Después de corregir, que la lea otra persona, no la misma.
+
 ## Scripts de navegador real (Playwright) — trampas de T-2.7
 
 - **No abras una segunda sesión CDP (`context.newCDPSession`) en una página que vas a poner sin red con `context.setOffline(true)`**: `navigator.onLine` sigue en `true` y el evento `online` no llega. Para la caché HTTP, espera a que caduque el `max-age` (el menú trae 30 s) en vez de vaciarla por CDP.
