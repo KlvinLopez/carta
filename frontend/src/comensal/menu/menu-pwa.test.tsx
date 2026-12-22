@@ -64,6 +64,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   ocultarPestana(false);
+  vi.restoreAllMocks();
   vi.useRealTimers();
   Reflect.deleteProperty(navigator, 'onLine');
 });
@@ -478,15 +479,36 @@ describe('recarga sin red con la copia guardada', () => {
     expect(menu.llamadas).toHaveLength(0);
   });
 
-  it('un 429 no es una respuesta definitiva: la copia se queda (ADR-016, punto 3)', async () => {
+  // El ADR-016, punto 3, habla de la respuesta del menú (ante un 429 usa la copia); T-4.36 aplica la misma idea a la entrada.
+  it('un 429 no es una respuesta definitiva: la copia se queda y no se vuelve a preguntar antes del `Retry-After`', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0); // el azar en su extremo corto: ni así se adelanta
     espejoDe(CODIGO_SEMILLA);
     const menu = crearServicioMenuSimulado();
     menu.servirDeCopia(true);
-    montar(RUTA_MENU, { menu, entrada: { errores: { entrar: errorSimulado(429, 'DEMASIADAS_PETICIONES', 'x', 12) } } });
+    const { sim } = montar(RUTA_MENU, { menu, entrada: { errores: { entrar: errorSimulado(429, 'DEMASIADAS_PETICIONES', 'x', 12) } } });
+    const entradas = () => sim.llamadas.filter((l) => l.metodo === 'entrar').length;
     await asentar();
     titulo();
     expect(screen.queryByRole('heading', { name: /Vamos un poco rápido/ })).not.toBeInTheDocument();
     expect(menu.llamadas).toEqual([{ slug: 'la-ceiba' }]);
+    await avanzar(11_999);
+    expect(entradas()).toBe(1);
+    await avanzar(1);
+    expect(entradas()).toBe(2);
+    titulo();
+  });
+
+  it.each([
+    ['sin espejo ni huella', null],
+    ['con el espejo de otra mesa', 'OtraMesaQueNoEsEstaXX'],
+  ])('un 429 %s sigue enseñando «Vamos un poco rápido»', async (_caso, mesa) => {
+    if (mesa) espejoDe(mesa);
+    const menu = crearServicioMenuSimulado();
+    menu.servirDeCopia(true);
+    montar(RUTA_MENU, { menu, entrada: { errores: { entrar: errorSimulado(429, 'DEMASIADAS_PETICIONES', 'x', 12) } } });
+    await asentar();
+    expect(screen.getByRole('heading', { name: /Vamos un poco rápido/ })).toBeInTheDocument();
+    expect(menu.llamadas).toHaveLength(0);
   });
 
   it('sin espejo no hay copia que ofrecer', async () => {

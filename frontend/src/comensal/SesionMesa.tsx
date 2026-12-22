@@ -38,8 +38,9 @@ import { CapaPlatillo, EsqueletoPlatillo, PlatilloNoExiste, PlatilloVista } from
 import { servicioPlatilloReal, type ServicioPlatillo } from './platillo/servicioPlatillo';
 
 /**
- * Fallos de la entrada que **no** quitan la copia del menú (ADR-016, punto 3): sólo una respuesta definitiva del servidor la
- * sustituye por su pantalla. Sin red, un 429 y lo genérico (5xx, un 200 ilegible del portal del wifi) se vuelven a preguntar.
+ * Fallos de la entrada que **no** quitan la copia del menú: sólo una respuesta definitiva del servidor la sustituye por su
+ * pantalla. El ADR-016, punto 3, lo dice de la respuesta del menú; aquí se aplica la misma idea a la entrada (T-4.36). Sin red,
+ * un 429 y lo genérico (5xx, un 200 ilegible del portal del wifi) se vuelven a preguntar.
  */
 const CONSERVAN_LA_COPIA: readonly ClaseError[] = ['sin_conexion', 'limite', 'generico'];
 /** El reintento mientras se mira la copia: primero a los 8 s, doblando hasta 60 s, ±20 % (supuestos: que un local no pregunte a la vez). */

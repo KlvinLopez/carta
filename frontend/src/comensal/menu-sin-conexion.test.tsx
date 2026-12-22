@@ -192,7 +192,7 @@ describe('la copia no se queda para siempre: con red manda el servidor (AC-42.1)
   });
 });
 
-describe('sólo una respuesta definitiva del servidor quita la copia (ADR-016, punto 3)', () => {
+describe('sólo una respuesta definitiva del servidor quita la copia (T-4.36)', () => {
   /** El primer `ver` se queda sin red y los que siguen, hasta que la prueba los quite, dan `error`. */
   async function conCopiaYFallo(error: ReturnType<typeof errorSimulado>) {
     const { almacen } = almacenArmadoDePrueba();
