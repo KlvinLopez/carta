@@ -113,10 +113,14 @@ jobs:
       - name: pip-audit (sobre uv.lock)
         # Corre aunque un paso anterior haya fallado: una vulnerabilidad no debe esperar a que
         # pase el lint. Audita el lock exportado, no el venv: determinista y sin resolver con pip.
+        # Una excepción por aviso, sólo sin versión corregida (05 §6). GHSA-rr9w-vmjp-9cg9: Pillow
+        # hasta la 13.0.0, en ImageMath, que Carta no usa; se quita con Pillow 13.1.0 y lo exige
+        # tests/unit/test_auditoria_dependencias.py (decisión D15).
         if: ${{ !cancelled() }}
         run: |
           uv export --frozen --no-emit-project --no-hashes -o "${RUNNER_TEMP}/requisitos.txt"
           uv run pip-audit --strict --progress-spinner off --disable-pip --no-deps \
+            --ignore-vuln GHSA-rr9w-vmjp-9cg9 \
             -r "${RUNNER_TEMP}/requisitos.txt"
 
   imagen:

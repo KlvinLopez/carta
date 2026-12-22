@@ -1,8 +1,8 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-22",
-  "actualizado_texto": "22 de diciembre de 2026: dos preguntas nuevas, el aviso de seguridad de Pillow que detiene la CI (D15) y probar con el motor de Safari (D14); la maestra y las hijas ya van en Opus 5.6 y Sonnet 5.6 (D12 y D13)",
-  "edicion": "2026-12-22-5",
+  "actualizado_texto": "22 de diciembre de 2026: excepción sólo para el aviso de Pillow (D15), Opus 5.6 y Sonnet 5.6 en las sesiones (D12 y D13), y queda una pregunta sobre probar con el motor de Safari (D14)",
+  "edicion": "2026-12-22-6",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
     "comensal": {"nombre": "Comensal", "color": "#8A5A00"},
@@ -228,76 +228,10 @@
       "tarjeta": "B19",
       "archivo": "docs/plan/perf/2026-12-19-carga-local.md",
       "contiene": "**2 restaurantes de 40 mesas a la vez cumplen todos los SLO de 02 §10.2**; con 3 ya no"
-    }
+    },
+    {"tarjeta": "D15", "archivo": ".github/workflows/ci.yml", "contiene": "--ignore-vuln GHSA-rr9w-vmjp-9cg9"}
   ],
   "tarjetas": [
-    {
-      "id": "D15", "seccion": "decidir", "grupo": "repositorio",
-      "corto": "Aviso de Pillow",
-      "titulo": "La librería de fotos tiene un aviso de seguridad sin arreglo publicado: ¿excepción con fecha o esperar?",
-      "cuando": "Detiene: hasta resolverlo, ningún cambio entra a master ni a staging",
-      "escena": {
-        "titulo": "La maestra quiere fusionar el PR 153",
-        "pasos": [
-          {
-            "a": "carta",
-            "como": "21 de diciembre",
-            "t": "Pillow, la librería con la que Carta lee las fotos, publica un aviso: una función de cálculo entre imágenes (ImageMath) puede tumbar el proceso si divide entre -1.",
-            "tipo": "alerta"
-          },
-          {
-            "a": "carta",
-            "como": "22 de diciembre, la CI",
-            "t": "Pasan las 4,491 pruebas, pero la auditoría de dependencias encuentra el aviso y pone el PR en rojo. Pasará en todos los PR.",
-            "tipo": "alerta"
-          },
-          {
-            "a": "carta",
-            "como": "El arreglo",
-            "t": "Vendrá en Pillow 13.1.0, que todavía no sale. Todas las versiones anteriores tienen el fallo, así que bajar de versión no sirve.",
-            "tipo": "alerta"
-          }
-        ]
-      },
-      "visual": [
-        {
-          "tipo": "comparar",
-          "titulo": "Qué pasa con cada camino",
-          "columnas": ["Excepción con fecha", "Esperar a Pillow 13.1.0"],
-          "filas": [
-            ["Los cambios entran a staging", "Hoy", "Cuando salga; su calendario marca el 2 de enero"],
-            ["La auditoría vigila las demás dependencias", "Sí", "Sí"],
-            ["Riesgo para Carta con este aviso", "Ninguno conocido: no usa esa función", "El mismo"]
-          ]
-        }
-      ],
-      "problema": [
-        "Carta no usa ImageMath: no aparece en su código, y la librería de los QR sólo la nombra en un comentario. Sus autores la clasifican de severidad baja; GitHub, moderada.",
-        "05 §6 dice que nunca se salta un paso de la auditoría para que pase, pero no prevé un aviso sin arreglo publicado. Por eso te pregunto en vez de cambiarlo yo.",
-        "Las hijas siguen trabajando; lo que se detiene es la entrada a master."
-      ],
-      "relacion": ["C6"],
-      "fuente": "github.com/python-pillow/Pillow/security/advisories/GHSA-rr9w-vmjp-9cg9, osv.dev y pillow.readthedocs.io/en/latest/releasenotes, consultados el 22 de diciembre de 2026; corrida 51009228634 de la CI; docs/plan/05 §6",
-      "opciones": [
-        {
-          "t": "Excepción sólo para ese aviso, hasta que salga Pillow 13.1.0",
-          "rec": true,
-          "efectos": [
-            "La CI vuelve a verde y los cambios entran a staging.",
-            "Una prueba falla si alguien usa ImageMath en Carta, o si Pillow cambia de versión y la excepción sigue puesta.",
-            "05 §6 dice cuándo se vale una excepción así y cuándo no."
-          ]
-        },
-        {
-          "t": "Esperar a Pillow 13.1.0",
-          "efectos": [
-            "Nada entra a master hasta entonces, tampoco v0.3.0.",
-            "Las tareas terminadas se acumulan y se integran juntas."
-          ]
-        },
-        {"t": "Otra (escríbela)", "otra": true}
-      ]
-    },
     {
       "id": "D14", "seccion": "decidir", "grupo": "detalles",
       "corto": "Teléfonos simulados",
@@ -1053,6 +987,28 @@
       "cuando": "Desde el 22 de diciembre",
       "relacion": ["D11", "D12"],
       "fuente": "Artificial Analysis Intelligence Index v5.1, artificialanalysis.ai/models/claude-sonnet-5-6 y claude-sonnet-5-5, consultado el 22 de diciembre de 2026; platform.claude.com/docs/en/about-claude/models/overview (Haiku), consultado el mismo día; docs/plan/README.md, decisión 10"
+    },
+    {
+      "id": "D15", "seccion": "por_hacer",
+      "titulo": "Una excepción sólo para el aviso de Pillow, hasta la 13.1.0",
+      "tu_respuesta": "Pon la excepción solo para ese aviso de Pillow",
+      "decision": "La auditoría de dependencias ignora un solo aviso, el de ImageMath en Pillow 13.0.0, que Carta no usa y que no tiene versión corregida. Todo lo demás se sigue auditando igual.",
+      "visual": [
+        {
+          "tipo": "comparar",
+          "titulo": "Qué pasa con cada camino",
+          "columnas": ["Excepción con fecha", "Esperar a Pillow 13.1.0"],
+          "filas": [
+            ["Los cambios entran a staging", "Hoy", "Cuando salga; su calendario marca el 2 de enero"],
+            ["La auditoría vigila las demás dependencias", "Sí", "Sí"],
+            ["Riesgo para Carta con este aviso", "Ninguno conocido: no usa esa función", "El mismo"]
+          ]
+        }
+      ],
+      "quien": "La maestra ya puso la excepción, la prueba que la hace caducar y la regla en 05 §6 (PR 153). Falta quitarla cuando salga Pillow 13.1.0: Dependabot la propone cada semana y la prueba falla hasta que se quite.",
+      "cuando": "La excepción, desde el 22 de diciembre; se quita con Pillow 13.1.0 (su calendario marca el 2 de enero)",
+      "relacion": ["C6"],
+      "fuente": "github.com/python-pillow/Pillow/security/advisories/GHSA-rr9w-vmjp-9cg9, osv.dev y pillow.readthedocs.io/en/latest/releasenotes, consultados el 22 de diciembre de 2026; corrida 51009228634 de la CI; docs/plan/05 §6"
     },
     {
       "id": "D6", "seccion": "por_hacer",
