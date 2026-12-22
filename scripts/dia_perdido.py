@@ -5,13 +5,14 @@
 
 Son cuatro momentos de La Ceiba (la semilla), cada uno contra el servidor que el guion levantó:
 
-- `antes`: lo que ya existía a la hora del respaldo (dos aparatos con su persona dentro y un comensal
-  con una comanda enviada).
-- `despues`: lo que pasó entre el respaldo y el desastre, que es lo que se pierde: comandas, comensales,
-  un aparato nuevo, un aparato y una persona dados de baja, un PIN y un QR cambiados, un precio, una
-  mesa.
+- `antes`: lo que ya existía a la hora del respaldo (dos aparatos con su persona dentro, un comensal con
+  una comanda enviada y dos mesas ocupadas que ese día se van a cerrar: una sin pedir y otra con consumo).
+- `despues`: lo que pasó entre el respaldo y el desastre, que es lo que se pierde: comandas, comensales, un
+  pago validado, dos mesas cerradas, un aparato nuevo, un aparato y una persona dados de baja, un PIN, un
+  rol y un QR cambiados, un precio, una mesa y un restaurante. Provoca todos los renglones de
+  `deploy/recuperacion/que_se_perdio.sql`.
 - `comprobar`: sobre la base restaurada, las MISMAS cookies de los teléfonos que seguían abiertos.
-  Cada comprobación es una frase de `deploy/README.md` §8.9: si una falla, la guía miente.
+  Cada comprobación es una frase de `deploy/README.md` §8.8 o §8.9: si una falla, la guía miente.
 - `envejecido`: lo mismo con un respaldo de más de tres días (el guion mueve antes `ultimo_uso_en`).
 
 El archivo de estado lleva cookies y códigos de prueba: el guion lo pone en su carpeta temporal y lo
@@ -34,6 +35,7 @@ from urllib.parse import urlsplit
 import httpx
 
 SLUG = "la-ceiba"
+RESTAURANTE_NUEVO = "Fonda de la vuelta"
 PIN_DE_LA_SEMILLA = "1234"  # scripts/seed.py; sólo existe en bases de desarrollo
 PLAZO_S = 20.0
 
@@ -124,6 +126,14 @@ class Restaurante:
     def propio(self, ruta: str) -> str:
         return f"/restaurantes/{self.rid}{ruta}"
 
+    def nombres(self) -> set[str]:
+        lista = exigir("los restaurantes del dueño", self.admin("GET", "/restaurantes"), 200)
+        return {r["nombre"] for r in lista}
+
+    def en_pedidos(self, ruta: str, cuerpo: Datos = None) -> tuple[int, Datos]:
+        """Una acción del dueño sobre una mesa, desde su panel → Pedidos."""
+        return self.admin("POST", self.propio(f"/pedidos{ruta}"), cuerpo)
+
     def mesas(self) -> dict[int, dict[str, Any]]:
         lista = exigir("las mesas", self.admin("GET", self.propio("/mesas")), 200)
         return {m["numero"]: m for m in lista}
@@ -172,8 +182,9 @@ class Restaurante:
         cuerpo = {"slug": SLUG, "personal_id": quien["id"], "pin": pin}
         return telefono.pedir("POST", "/entrar", cuerpo)
 
-    def sentar(self, personal: Telefono, numero: int) -> Telefono:
-        """Un comensal que escanea el QR de la mesa y entra con la llave que da el personal."""
+    def sentar(self, personal: Telefono, numero: int, comensal: Telefono | None = None) -> Telefono:
+        """Un comensal que escanea el QR de la mesa y entra con la llave que da el personal: uno nuevo o
+        el teléfono que se dé, con las cookies que traiga."""
         mesa = mesa_del_piso(personal, numero)
         llave = exigir(
             f"dar entrada en la mesa {numero}",
@@ -182,7 +193,7 @@ class Restaurante:
             ),
             201,
         )
-        comensal = Telefono(self.api, "p")
+        comensal = comensal or Telefono(self.api, "p")
         cuerpo = {
             "codigo_mesa": self.mesas()[numero]["codigo_publico"],
             "cifras": llave["cifras"],
@@ -199,6 +210,16 @@ class Restaurante:
 def mesa_del_piso(personal: Telefono, numero: int) -> dict[str, Any]:
     piso = exigir("las mesas del piso", personal.pedir("GET", "/mesas"), 200)
     return next(m for m in piso["mesas"] if m["numero"] == numero)
+
+
+def comandas_de(personal: Telefono, numero: int) -> list[dict[str, Any]]:
+    lista = exigir("las comandas", personal.pedir("GET", "/comandas"), 200)["comandas"]
+    return [c for c in lista if c["mesa_numero"] == numero]
+
+
+def atender_y_servir(personal: Telefono, comanda: str) -> None:
+    exigir("atender", personal.pedir("POST", f"/comandas/{comanda}/atender"), 200)
+    exigir("servir", personal.pedir("POST", f"/comandas/{comanda}/servir"), 200)
 
 
 def pedir_y_confirmar(comensal: Telefono, platillo: str, cantidad: int, clave: str) -> Datos:
@@ -228,7 +249,11 @@ def antes(ceiba: Restaurante) -> dict[str, Any]:
     platillo, precio = next(iter(ceiba.menu().items()))
     clave = str(uuid.uuid4())
     confirmada = pedir_y_confirmar(ana, platillo, 2, clave)
-    print("   ok: dos aparatos con su persona dentro y un comensal con una comanda en la mesa 1")
+    ceiba.sentar(barra, 4)
+    pedir_y_confirmar(ceiba.sentar(barra, 5), platillo, 1, str(uuid.uuid4()))
+    persona = {"nombre": "Rocío", "pin": PIN_DE_LA_SEMILLA, "rol": "capitan"}
+    exigir("dar de alta a Rocío", ceiba.admin("POST", ceiba.propio("/personal"), persona), 201)
+    print("   ok: dos aparatos con su persona dentro y comensales en las mesas 1, 4 y 5")
     return {
         "barra": barra.cookies,
         "barra_id": barra_id,
@@ -249,14 +274,27 @@ def despues(ceiba: Restaurante, e: dict[str, Any]) -> dict[str, Any]:
     # Un turno nuevo en un aparato de antes: el caso normal al día siguiente.
     hoy = Telefono(ceiba.api, "op", e["barra"])
     exigir("Marisol entra otra vez", ceiba.entrar(hoy, "Marisol"), 200)
-    pendientes = exigir("las comandas", barra.pedir("GET", "/comandas"), 200)["comandas"]
-    comanda = pendientes[0]["id"]
-    exigir("atender", barra.pedir("POST", f"/comandas/{comanda}/atender"), 200)
-    exigir("servir", barra.pedir("POST", f"/comandas/{comanda}/servir"), 200)
+    atender_y_servir(barra, comandas_de(barra, 1)[0]["id"])
     pedir_y_confirmar(ana, e["platillo"], 1, str(uuid.uuid4()))
     beto = ceiba.sentar(barra, 1)
     caro = ceiba.sentar(barra, 2)
     pedir_y_confirmar(caro, e["platillo"], 1, str(uuid.uuid4()))
+    # Las dos mesas que se van: una sin consumo y otra que paga (la cuenta la llevan desde el panel).
+    mesa_4 = mesa_del_piso(barra, 4)
+    exigir(
+        "liberar la mesa 4",
+        barra.pedir("POST", f"/mesas/{mesa_4['id']}/liberar", {"sesion_id": mesa_4["sesion_id"]}),
+        200,
+    )
+    mesa_5 = mesa_del_piso(barra, 5)
+    atender_y_servir(barra, comandas_de(barra, 5)[0]["id"])
+    la_5, de_la_5 = f"/mesas/{mesa_5['id']}", {"sesion_id": mesa_5["sesion_id"]}
+    detalle = exigir(
+        "cerrar las cuentas de la 5", ceiba.en_pedidos(f"{la_5}/cuentas/cerrar", de_la_5), 200
+    )
+    quien = detalle["miembros"][0]["id"]
+    exigir("validar el pago", ceiba.en_pedidos(f"/miembros/{quien}/pago/validar", de_la_5), 200)
+    exigir("mesa limpia", ceiba.en_pedidos(f"{la_5}/limpia", de_la_5), 200)
     cocina, _ = ceiba.aparato("Teléfono de la cocina")
     exigir("Marisol entra en la cocina", ceiba.entrar(cocina, "Marisol"), 200)
 
@@ -279,6 +317,11 @@ def despues(ceiba: Restaurante, e: dict[str, Any]) -> dict[str, Any]:
         204,
     )
     exigir(
+        "pasar a Rocío de capitán a mesero",
+        ceiba.admin("PATCH", f"/personal/{gente['Rocío']['id']}", {"rol": "mesero"}),
+        200,
+    )
+    exigir(
         "dar de alta a Nayeli",
         ceiba.admin("POST", ceiba.propio("/personal"), {"nombre": "Nayeli", "pin": pin_nuevo}),
         201,
@@ -290,6 +333,11 @@ def despues(ceiba: Restaurante, e: dict[str, Any]) -> dict[str, Any]:
         "cambiar un precio",
         ceiba.admin("PATCH", f"/platillos/{e['platillo']}", {"precio": e["precio"] + 10}),
         200,
+    )
+    exigir(
+        "crear otro restaurante",
+        ceiba.admin("POST", "/restaurantes", {"nombre": RESTAURANTE_NUEVO}),
+        201,
     )
     tablet = Telefono(ceiba.api, "op", e["tablet"])
     comprobar(
@@ -347,7 +395,16 @@ def comprobar_vuelta(ceiba: Restaurante, e: dict[str, Any]) -> None:
         "persona dada de baja después del respaldo: vuelve a estar activa",
         gente["Lupita"]["activo"] is True,
     )
+    comprobar(
+        "persona que dejó de ser capitán después del respaldo: vuelve a serlo",
+        gente["Rocío"]["rol"] == "capitan",
+        gente["Rocío"]["rol"],
+    )
     comprobar("persona dada de alta después del respaldo: ya no existe", "Nayeli" not in gente)
+    comprobar(
+        "restaurante creado después del respaldo: ya no existe",
+        RESTAURANTE_NUEVO not in ceiba.nombres(),
+    )
     comprobar(
         "PIN cambiado después del respaldo: el nuevo no vale",
         ceiba.entrar(Telefono(api, "op", e["barra"]), "Chema", e["pin_nuevo"])[0] != 200,
@@ -381,7 +438,7 @@ def comprobar_vuelta(ceiba: Restaurante, e: dict[str, Any]) -> None:
         [c["estado"] for c in datos["comandas"]],
     )
     estado, datos = ana.pedir("POST", "/orden/confirmar", Idempotency_Key=e["clave_de_ana"])
-    comandas = exigir("las comandas", barra.pedir("GET", "/comandas"), 200)["comandas"]
+    comandas = comandas_de(barra, 1)
     comprobar(
         "repetir una petición de antes del respaldo no manda la comanda dos veces",
         estado == 200 and len(comandas) == 1,
@@ -407,19 +464,57 @@ def comprobar_vuelta(ceiba: Restaurante, e: dict[str, Any]) -> None:
         (estado, codigo_de(datos)) == (410, "SESION_CERRADA"),
         (estado, codigo_de(datos)),
     )
-    for quien, codigo in ((beto, "qr_mesa_1"), (caro, "qr_mesa_2")):
-        estado, datos = _ver(quien, e[codigo])
+    for quien, numero in ((beto, 1), (caro, 2)):
+        estado, datos = _ver(quien, e[f"qr_mesa_{numero}"])
         comprobar(
-            "al volver a escanear ve el menú y puede unirse con una llave nueva",
+            "al volver a escanear ve el menú, y todavía no está en la mesa",
             estado == 200 and datos["soy_comensal"] is False,
             estado,
         )
+        ceiba.sentar(barra, numero, quien)
+        estado, _ = quien.pedir("GET", "/sesion")
+        comprobar(f"y con una llave nueva vuelve a su mesa, la {numero}", estado == 200, estado)
 
-    # Se puede trabajar: la comanda de Ana se atiende otra vez y alguien nuevo se sienta y pide.
-    exigir("atender otra vez", barra.pedir("POST", f"/comandas/{comandas[0]['id']}/atender"), 200)
-    exigir("servir otra vez", barra.pedir("POST", f"/comandas/{comandas[0]['id']}/servir"), 200)
-    pedir_y_confirmar(ceiba.sentar(barra, 2), e["platillo"], 1, str(uuid.uuid4()))
-    comprobar("la mesa 2 se abre y pide sobre la base restaurada", True)
+    # Las mesas que ya se habían ido salen abiertas otra vez, y cómo se liberan (§8.8).
+    vacia, con_consumo = mesa_del_piso(barra, 4), mesa_del_piso(barra, 5)
+    comprobar(
+        "las dos mesas que se habían cerrado salen abiertas otra vez",
+        [vacia["estado"], con_consumo["estado"]] == ["abierta", "abierta"],
+        [vacia["estado"], con_consumo["estado"]],
+    )
+    comprobar(
+        "y el pedido de la que ya había pagado vuelve a salir como nuevo, por atender",
+        [c["estado"] for c in comandas_de(barra, 5)] == ["abierta"],
+    )
+    estado, _ = barra.pedir(
+        "POST", f"/mesas/{vacia['id']}/liberar", {"sesion_id": vacia["sesion_id"]}
+    )
+    comprobar(
+        "la vacía la libera el personal («Liberar la mesa»)",
+        estado == 200 and mesa_del_piso(barra, 4)["sesion_id"] is None,
+        estado,
+    )
+    ruta = f"/mesas/{con_consumo['id']}/liberar"
+    cuerpo = {"sesion_id": con_consumo["sesion_id"]}
+    con_cargos = cuerpo | {"con_cargos": True}
+    vistos = [barra.pedir("POST", ruta, c) for c in (cuerpo, con_cargos)]
+    comprobar(
+        "la que trae consumo no la puede liberar el personal",
+        [(e, codigo_de(d)) for e, d in vistos][0] == (409, "CARGOS_SIN_PAGAR")
+        and vistos[1][0] == 404,
+        [(e, codigo_de(d)) for e, d in vistos],
+    )
+    estado, _ = ceiba.en_pedidos(ruta, con_cargos)
+    comprobar(
+        "la libera el dueño en su panel («Liberar con cargos»)",
+        estado == 200 and mesa_del_piso(barra, 5)["sesion_id"] is None,
+        estado,
+    )
+
+    # Se puede trabajar: la comanda de Ana se atiende otra vez y Caro vuelve a pedir.
+    atender_y_servir(barra, comandas[0]["id"])
+    pedir_y_confirmar(caro, e["platillo"], 1, str(uuid.uuid4()))
+    comprobar("la mesa 2 pide sobre la base restaurada", len(comandas_de(barra, 2)) == 1)
 
 
 def envejecido(ceiba: Restaurante, e: dict[str, Any]) -> None:

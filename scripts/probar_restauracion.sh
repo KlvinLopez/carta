@@ -6,22 +6,26 @@
 #   scripts/probar_restauracion.sh [--sin-pytest]
 #
 # Pasos: base de origen con un nombre nuevo → migraciones → semilla → pg_dump -Fc → age → restaurar.sh
-# → mismos conteos por tabla y misma revisión de Alembic → `pytest tests/integration -q` sobre una
-# segunda copia sin filas (`--sin-datos`; salvo --sin-pytest). Antes, los rechazos: llave equivocada,
-# archivo dañado o truncado, base que no es temporal, base con tablas, base inexistente sin --crear.
+# → mismas filas (huella de cada una), mismo catálogo (columnas, índices, disparadores, restricciones y
+# funciones) y misma revisión de Alembic → `pytest tests/integration -q` sobre una segunda copia sin filas
+# (`--sin-datos`; salvo --sin-pytest). Antes, los rechazos: llave equivocada, archivo dañado, truncado o
+# con cola, respaldo sin restaurantes, base que no es temporal, con tablas o con otra conexión abierta,
+# base inexistente sin --crear, una dirección completa pegada en PGHOST y una interrupción a la mitad.
 #
 # Y la vuelta a producción (T-4.37, paso 6), que es lo que promete `deploy/README.md` §8: un respaldo de
 # AYER, hecho con el código de ayer y la migración anterior; un despliegue con migración y un día de
 # trabajo después; restaurar en una base nueva al lado; `predespliegue.py`; la API contra ella, con
 # `/ready` en 200 y el menú de La Ceiba; y las cookies de los teléfonos que seguían abiertos
 # (`scripts/dia_perdido.py`). También al revés: un respaldo más nuevo que la imagen que corre. Al
-# final, la base de antes está fila por fila como estaba.
+# final, la base de antes está fila por fila como estaba. Y `que_se_perdio.sql` sobre una base de la
+# migración 0004, la de v0.2.0, que todavía no tiene aparatos.
 #
 # Requisitos: age, age-keygen, pg_dump, pg_restore, psql y curl; PostgreSQL local con
 # `DATABASE_URL_SYNC` (el hook de sesión lo deja listo); y para el paso 6, que el clon traiga el commit
 # anterior a la última migración. La llave desechable vive en un directorio temporal y se borra al
-# salir: NUNCA es la de Railway ni se imprime. Las bases nuevas se QUEDAN (el hook de Bash no deja
-# borrar bases); llevan el pid en el nombre para no chocar.
+# salir: NUNCA es la de Railway ni se imprime. Las bases nuevas se QUEDAN, porque el hook de Bash no deja
+# borrar bases ni esquemas; llevan el pid en el nombre para no chocar y el guion dice al final cuántas son.
+# Sólo contra un PostgreSQL de esta máquina.
 #
 # Cada sentencia que falla corta el guion con su mensaje. La última línea impresa es el resumen que se
 # pega en docs/plan/perf/restauraciones.md.
@@ -33,6 +37,10 @@ CON_PYTEST=1
 [ "${1:-}" = "--sin-pytest" ] && CON_PYTEST=0
 
 : "${DATABASE_URL_SYNC:?falta DATABASE_URL_SYNC (el hook de sesión la exporta)}"
+# Estas tres mandarían a libpq a otro servidor aunque PGHOST diga `localhost`.
+for variable in PGHOSTADDR PGSERVICE PGSERVICEFILE; do
+  [ -z "${!variable+x}" ] || { echo "probar_restauracion: quita la variable $variable: sólo contra un PostgreSQL de esta máquina" >&2; exit 2; }
+done
 TMP="$(mktemp -d)"
 API_PID=""
 apagar_api() {
@@ -48,6 +56,9 @@ eval "$(python3 - <<'PY'
 import os, shlex
 from urllib.parse import urlsplit, unquote
 u = urlsplit(os.environ["DATABASE_URL_SYNC"])
+if u.hostname not in {"localhost", "127.0.0.1"} or u.query:
+    print("echo 'probar_restauracion: sólo contra un PostgreSQL de esta máquina' >&2; exit 2")
+    raise SystemExit
 for k, v in (("PGHOST", u.hostname), ("PGPORT", u.port or 5432), ("PGUSER", unquote(u.username or "")), ("PGPASSWORD", unquote(u.password or ""))):
     print(f"export {k}={shlex.quote(str(v))}")
 PY
@@ -56,7 +67,7 @@ SUFIJO="$$"
 ORIGEN="carta_respaldo_origen_${SUFIJO}"
 DESTINO="carta_test_restauracion_${SUFIJO}"
 psq() { psql --no-psqlrc -X -At -v ON_ERROR_STOP=1 "$@"; }
-
+fallar() { echo "FALLO: $1"; exit 1; }
 
 echo "== 1. base de origen $ORIGEN: migraciones y semilla"
 psq -d postgres -c "CREATE DATABASE \"$ORIGEN\" TEMPLATE template0" >/dev/null
@@ -66,7 +77,41 @@ DATABASE_URL="postgresql+asyncpg://${PGUSER}:${PGPASSWORD}@${PGHOST}:${PGPORT}/$
 conteos() {
   psq -d "$1" -c "SELECT format('%s.%s', table_schema, table_name) || ' ' || (xpath('/row/c/text()', query_to_xml(format('SELECT count(*) AS c FROM %I.%I', table_schema, table_name), false, true, '')))[1]::text FROM information_schema.tables WHERE table_type = 'BASE TABLE' AND table_schema NOT IN ('pg_catalog','information_schema') ORDER BY 1"
 }
+# La huella de TODAS las filas de TODAS las tablas: ni una nueva, ni una menos, ni una cambiada.
+huella_completa() {
+  psq -d "$1" -c "SELECT format('SELECT %L || md5(coalesce(string_agg(t::text, chr(10) ORDER BY t::text), %L)) FROM %I.%I t', table_name || ' ', '', table_schema, table_name) FROM information_schema.tables WHERE table_type = 'BASE TABLE' AND table_schema NOT IN ('pg_catalog','information_schema') ORDER BY 1" >"$TMP/huella.sql"
+  while IFS= read -r consulta; do psq -d "$1" -c "$consulta" </dev/null; done <"$TMP/huella.sql"
+}
+# Lo que las filas no dicen: sin un índice, un disparador o una restricción, los conteos y la huella salen
+# iguales. PostgreSQL reescribe las conversiones de tipo de un CHECK y de un índice parcial al restaurarlos
+# (`'a'::text` por `('a'::character varying)::text`): se comparan sin conversiones, paréntesis ni corchetes.
+catalogo() {
+  psq -d "$1" <<'SQL'
+SELECT regexp_replace(x, '::(text|character varying)|[][() ]', '', 'g') FROM (
+  SELECT format('columna: %s.%s %s %s %s', c.relname, a.attname, format_type(a.atttypid, a.atttypmod), a.attnotnull, coalesce(pg_get_expr(d.adbin, d.adrelid), '-')) AS x
+    FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
+   WHERE c.relkind IN ('r', 'p', 'v', 'm') AND a.attnum > 0 AND NOT a.attisdropped AND c.relnamespace = 'public'::regnamespace
+  UNION ALL
+  SELECT 'indice: ' || indexname || ' ' || indexdef FROM pg_indexes WHERE schemaname = 'public'
+  UNION ALL
+  SELECT format('disparador: %s en %s, %s: %s', t.tgname, t.tgrelid::regclass, t.tgenabled, pg_get_triggerdef(t.oid)) FROM pg_trigger t WHERE NOT t.tgisinternal
+  UNION ALL
+  SELECT format('restriccion: %s en %s, %s: %s', k.conname, k.conrelid::regclass, k.convalidated, pg_get_constraintdef(k.oid)) FROM pg_constraint k WHERE k.connamespace = 'public'::regnamespace
+  UNION ALL
+  SELECT format('funcion: %s(%s) %s', p.proname, pg_get_function_identity_arguments(p.oid), md5(pg_get_functiondef(p.oid))) FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.prokind IN ('f', 'p')
+) t ORDER BY x COLLATE "C";
+SQL
+}
+retratar() { huella_completa "$1" >"$TMP/huella_$2"; catalogo "$1" >"$TMP/catalogo_$2"; } # retratar <base> <nombre>
+es_igual() { # es_igual <base> <nombre>: la base es, fila por fila y objeto por objeto, la del retrato
+  huella_completa "$1" | diff -u "$TMP/huella_$2" - || fallar "$1 no trae las filas de «$2»"
+  catalogo "$1" | diff -u "$TMP/catalogo_$2" - || fallar "$1 no trae el catálogo de «$2»"
+}
 conteos "$ORIGEN" >"$TMP/conteos_origen"
+retratar "$ORIGEN" origen
+for clase in columna indice disparador restriccion funcion; do
+  grep -q "^$clase:" "$TMP/catalogo_origen" || fallar "el retrato del catálogo no trae ninguna línea de «$clase»"
+done
 FILAS="$(awk '{s += $2} END {print s}' "$TMP/conteos_origen")"
 TABLAS="$(wc -l <"$TMP/conteos_origen" | tr -d ' ')"
 echo "   $TABLAS tablas, $FILAS filas en total"
@@ -92,10 +137,8 @@ if diff -u "$TMP/conteos_origen" "$TMP/conteos_destino"; then echo "   conteos i
 V_ORIGEN="$(psq -d "$ORIGEN" -c 'SELECT version_num FROM alembic_version')"
 V_DESTINO="$(psq -d "$DESTINO" -c 'SELECT version_num FROM alembic_version')"
 [ "$V_ORIGEN" = "$V_DESTINO" ] || { echo "FALLO: alembic $V_ORIGEN ≠ $V_DESTINO"; exit 1; }
-# Los datos, no sólo los conteos: una huella de los contenidos de las tablas de la semilla.
-huella() { psq -d "$1" -c "SELECT md5(string_agg(x, '|' ORDER BY x)) FROM (SELECT (r.*)::text AS x FROM restaurante r UNION ALL SELECT (p.*)::text FROM platillo p UNION ALL SELECT (m.*)::text FROM mesa m UNION ALL SELECT (e.*)::text FROM personal_restaurante e) t"; }
-[ "$(huella "$ORIGEN")" = "$(huella "$DESTINO")" ] || { echo "FALLO: los contenidos difieren"; exit 1; }
-echo "   misma revisión de Alembic ($V_DESTINO) y mismo contenido en restaurante, platillo, mesa y personal"
+es_igual "$DESTINO" origen
+echo "   misma revisión de Alembic ($V_DESTINO), la huella de cada fila y los $(wc -l <"$TMP/catalogo_origen" | tr -d ' ') objetos del catálogo"
 
 echo "== 4. rechazos"
 rechaza() { # rechaza <código esperado> <descripción> -- <comando…>
@@ -103,28 +146,117 @@ rechaza() { # rechaza <código esperado> <descripción> -- <comando…>
   set +e; "$@" >"$TMP/rechazo" 2>&1; codigo=$?; set -e
   if [ "$codigo" = "$esperado" ]; then echo "   ok: $descripcion (código $codigo)"; else echo "FALLO: $descripcion salió con $codigo, esperaba $esperado"; cat "$TMP/rechazo"; exit 1; fi
 }
+dice() { grep -qF -- "$1" "$TMP/rechazo" || { cat "$TMP/rechazo"; fallar "el rechazo no dice «$1»"; }; }
+calla() { ! grep -qF -- "$1" "$TMP/rechazo" || fallar "el rechazo repite lo que no debe: $2"; }
+no_existe() { [ -z "$(psq -d postgres -c "SELECT 1 FROM pg_database WHERE datname = '$1'")" ] || fallar "creó la base $1"; }
+# Casi todos usan la misma base, que ningún rechazo debe llenar.
+RECHAZOS="carta_test_rechazos_${SUFIJO}"
+vacia() { [ "$(psq -d "$RECHAZOS" -c "SELECT count(*) FROM pg_class WHERE relnamespace = 'public'::regnamespace")" = 0 ] || fallar "$1 dejó algo en la base"; }
+restaurar() { scripts/restaurar.sh --llave "$TMP/llave.txt" "$@"; }
+BUENO="$TMP/respaldo.dump.age"
 age-keygen -o "$TMP/otra.txt" >/dev/null 2>&1
-rechaza 4 "llave equivocada" -- scripts/restaurar.sh --llave "$TMP/otra.txt" --archivo "$TMP/respaldo.dump.age" --base "carta_test_rechazo_a_$SUFIJO" --crear
-[ -z "$(psq -d postgres -c "SELECT 1 FROM pg_database WHERE datname = 'carta_test_rechazo_a_$SUFIJO'")" ] || { echo "FALLO: creó la base con una llave equivocada"; exit 1; }
-cp "$TMP/respaldo.dump.age" "$TMP/danado.dump.age"
+rechaza 4 "llave equivocada" -- scripts/restaurar.sh --llave "$TMP/otra.txt" --archivo "$BUENO" --base "$RECHAZOS" --crear
+no_existe "$RECHAZOS"
+rechaza 3 "base que no parece temporal, aunque pida --crear" -- restaurar --archivo "$BUENO" --base "railway_$SUFIJO" --crear
+dice "no parece una base temporal"
+no_existe "railway_$SUFIJO"
+rechaza 2 "nombre de base con otros caracteres" -- restaurar --archivo "$BUENO" --base "carta_restauracion_$SUFIJO\"; SELECT 1; --" --crear
+dice "sólo admite letras, dígitos y _"
+rechaza 2 "la dirección completa pegada en PGHOST" -- env PGHOST="postgresql://postgres:clave-pegada@algo.example:12345/railway" scripts/restaurar.sh --llave "$TMP/llave.txt" --archivo "$BUENO" --base "$RECHAZOS" --crear
+dice "PGHOST no es el nombre de un servidor"
+calla "clave-pegada" "la contraseña que venía en PGHOST"
+rechaza 2 "la dirección completa pegada en PGPORT" -- env PGPORT="postgres:clave-pegada@algo.example:12345" scripts/restaurar.sh --llave "$TMP/llave.txt" --archivo "$BUENO" --base "$RECHAZOS" --crear
+dice "PGPORT no es un puerto"
+calla "clave-pegada" "la contraseña que venía en PGPORT"
+rechaza 5 "un servidor que no existe" -- env PGHOST=clave-pegada.invalid scripts/restaurar.sh --llave "$TMP/llave.txt" --archivo "$BUENO" --base "$RECHAZOS" --crear
+calla "clave-pegada" "lo que venía en PGHOST"
+rechaza 5 "un servidor que no contesta" -- env PGPORT=1 scripts/restaurar.sh --llave "$TMP/llave.txt" --archivo "$BUENO" --base "$RECHAZOS" --crear
+dice "no pude conectarme al servidor"
+no_existe "$RECHAZOS"
+
+cp "$BUENO" "$TMP/danado.dump.age"
 printf 'X' | dd of="$TMP/danado.dump.age" bs=1 seek=$((TAMANO / 2)) conv=notrunc 2>/dev/null
-rechaza 5 "archivo dañado a la mitad (la transacción única no deja nada)" -- scripts/restaurar.sh --llave "$TMP/llave.txt" --archivo "$TMP/danado.dump.age" --base "carta_test_rechazo_b_$SUFIJO" --crear
-[ "$(psq -d "carta_test_rechazo_b_$SUFIJO" -c "SELECT count(*) FROM pg_tables WHERE schemaname = 'public'")" = "0" ] || { echo "FALLO: el archivo dañado dejó tablas"; exit 1; }
-head -c $((TAMANO / 2)) "$TMP/respaldo.dump.age" >"$TMP/truncado.dump.age"
-rechaza 5 "archivo truncado" -- scripts/restaurar.sh --llave "$TMP/llave.txt" --archivo "$TMP/truncado.dump.age" --base "carta_test_rechazo_c_$SUFIJO" --crear
-rechaza 3 "base que no parece temporal" -- scripts/restaurar.sh --llave "$TMP/llave.txt" --archivo "$TMP/respaldo.dump.age" --base "railway"
-rechaza 3 "base que ya tiene tablas" -- scripts/restaurar.sh --llave "$TMP/llave.txt" --archivo "$TMP/respaldo.dump.age" --base "$DESTINO"
-rechaza 3 "base inexistente sin --crear" -- scripts/restaurar.sh --llave "$TMP/llave.txt" --archivo "$TMP/respaldo.dump.age" --base "carta_test_no_existe_$SUFIJO"
-rechaza 5 "un servidor que no contesta" -- env PGPORT=1 scripts/restaurar.sh --llave "$TMP/llave.txt" --archivo "$TMP/respaldo.dump.age" --base "carta_test_rechazo_e_$SUFIJO" --crear
-grep -q 'no pude conectarme al servidor' "$TMP/rechazo" || { echo "FALLO: no dice que el servidor no contesta"; exit 1; }
-rechaza 2 "llave que no es privada" -- scripts/restaurar.sh --llave scripts/restaurar.sh --archivo "$TMP/respaldo.dump.age" --base "carta_test_rechazo_d_$SUFIJO"
-rechaza 2 "sin llave" -- scripts/restaurar.sh --archivo "$TMP/respaldo.dump.age" --base "carta_test_rechazo_d_$SUFIJO"
-rechaza 2 "fecha sin entorno" -- scripts/restaurar.sh 2026-12-19 --llave "$TMP/llave.txt" --base "carta_test_rechazo_d_$SUFIJO"
+rechaza 5 "archivo dañado a la mitad (la transacción única no deja nada)" -- restaurar --archivo "$TMP/danado.dump.age" --base "$RECHAZOS" --crear
+dice "la restauración falló"
+vacia "el archivo dañado"
+head -c $((TAMANO / 2)) "$BUENO" >"$TMP/truncado.dump.age"
+rechaza 5 "archivo truncado" -- restaurar --archivo "$TMP/truncado.dump.age" --base "$RECHAZOS"
+vacia "el archivo truncado"
+# Una base que ya se había vaciado se respalda y se restaura sin un solo error (`$RARA`, sin tablas).
+RARA="carta_respaldo_rara_${SUFIJO}"
+psq -d postgres -c "CREATE DATABASE \"$RARA\" TEMPLATE template0" >/dev/null
+cifrar() { age --recipient "$PUBLICA" --output "$1" 2>/dev/null; }
+pg_dump --format=custom --no-password --dbname="$RARA" | cifrar "$TMP/vacio.dump.age"
+rechaza 6 "un respaldo hecho cuando la base ya estaba vacía" -- restaurar --archivo "$TMP/vacio.dump.age" --base "$RECHAZOS"
+dice "esta copia no trae ningún restaurante"
+# Una fila que viola su CHECK: el error de PostgreSQL la trae entera en DETAIL y CONTEXT.
+psq -d "$RARA" >/dev/null <<'SQL'
+CREATE FUNCTION vale(t text) RETURNS boolean LANGUAGE sql IMMUTABLE AS 'SELECT true';
+CREATE TABLE fila (dato text CHECK (vale(dato)));
+INSERT INTO fila VALUES (E'dato-de-un-comensal\nsegundo-renglon');
+CREATE OR REPLACE FUNCTION vale(t text) RETURNS boolean LANGUAGE sql IMMUTABLE AS 'SELECT false';
+SQL
+pg_dump --format=custom --no-password --dbname="$RARA" | cifrar "$TMP/fila.dump.age"
+rechaza 5 "una fila que la base rechaza" -- restaurar --archivo "$TMP/fila.dump.age" --base "$RECHAZOS"
+dice 'violates check constraint'
+calla "dato-de-un-comensal" "la fila"
+calla "segundo-renglon" "la fila"
+vacia "la fila rechazada"
+# Se corta la red a la mitad: la sesión de antes sigue abierta, con tablas que nadie más ve todavía.
+mkfifo "$TMP/sesion"
+psq -d "$RECHAZOS" <"$TMP/sesion" >/dev/null &
+OTRA=$!
+exec 9>"$TMP/sesion"
+echo 'BEGIN; CREATE TABLE restaurante (id int);' >&9
+for _ in $(seq 1 50); do
+  [ "$(psq -d postgres -c "SELECT count(*) FROM pg_stat_activity WHERE datname = '$RECHAZOS' AND state = 'idle in transaction'")" = 1 ] && break
+  timeout 0.2 tail -f /dev/null || true
+done
+rechaza 3 "otra conexión sigue abierta en la base" -- timeout 30 scripts/restaurar.sh --llave "$TMP/llave.txt" --archivo "$BUENO" --base "$RECHAZOS"
+dice "otra conexión sigue abierta"
+exec 9>&-
+wait "$OTRA"
+# Interrumpida mientras `pg_restore` trabaja (aquí, uno que no termina nunca): sale, y no deja procesos ni
+# archivos. En segundo plano bash hace que se ignore SIGINT: `env` se lo devuelve, como en una terminal.
+printf '#!/bin/sh\necho $$ >"%s"\nexec tail -f /dev/null\n' "$TMP/pid_lento" >"$TMP/pg_restore_lento"
+chmod +x "$TMP/pg_restore_lento"
+mkdir "$TMP/tmp"
+for senal in INT:130 TERM:143; do
+  rm -f "$TMP/pid_lento"
+  env --default-signal=INT TMPDIR="$TMP/tmp" scripts/restaurar.sh --llave "$TMP/llave.txt" --archivo "$BUENO" --base "$RECHAZOS" --pg-restore "$TMP/pg_restore_lento" >/dev/null 2>&1 &
+  INTERRUMPIDA=$!
+  for _ in $(seq 1 100); do [ -s "$TMP/pid_lento" ] && break; timeout 0.1 tail -f /dev/null || true; done
+  [ -s "$TMP/pid_lento" ] || fallar "la restauración que se iba a interrumpir no llegó a pg_restore"
+  kill -"${senal%:*}" "$INTERRUMPIDA"
+  codigo=0; wait "$INTERRUMPIDA" || codigo=$?
+  [ "$codigo" = "${senal#*:}" ] || fallar "con SIG${senal%:*} salió con $codigo, esperaba ${senal#*:}"
+  for _ in $(seq 1 50); do kill -0 "$(cat "$TMP/pid_lento")" 2>/dev/null || break; timeout 0.1 tail -f /dev/null || true; done
+  if kill -0 "$(cat "$TMP/pid_lento")" 2>/dev/null; then fallar "SIG${senal%:*} dejó vivo a pg_restore"; fi
+  [ -z "$(ls -A "$TMP/tmp")" ] || fallar "SIG${senal%:*} dejó archivos temporales"
+  echo "   ok: SIG${senal%:*} la detiene y no deja procesos ni archivos (código $codigo)"
+done
+vacia "la restauración interrumpida"
+# Un archivo con algo de más al final: `pg_restore` ya terminó cuando `age` lo ve. Es la única forma de
+# que quede una base llena y no confiable (el volcado se rellena hasta un bloque exacto de age).
+pg_dump --format=custom --no-password --dbname="$ORIGEN" --file="$TMP/base.dump"
+truncate -s %65536 "$TMP/base.dump"
+cifrar "$TMP/cola.dump.age" <"$TMP/base.dump"
+rm -f "$TMP/base.dump"
+printf 'X' >>"$TMP/cola.dump.age"
+rechaza 5 "un archivo cuyo final age no verifica" -- restaurar --archivo "$TMP/cola.dump.age" --base "$RECHAZOS"
+dice "age no pudo verificar el archivo completo"
+
+rechaza 3 "base que ya tiene tablas" -- restaurar --archivo "$BUENO" --base "$DESTINO"
+dice "ya tiene objetos"
+rechaza 3 "base inexistente sin --crear" -- restaurar --archivo "$BUENO" --base "carta_test_no_existe_$SUFIJO"
+rechaza 2 "llave que no es privada" -- scripts/restaurar.sh --llave scripts/restaurar.sh --archivo "$BUENO" --base "carta_test_no_existe_$SUFIJO"
+rechaza 2 "sin llave" -- scripts/restaurar.sh --archivo "$BUENO" --base "carta_test_no_existe_$SUFIJO"
+rechaza 2 "fecha sin entorno" -- restaurar --base "carta_test_no_existe_$SUFIJO" --fecha 2026-12-19
 # Finales de línea de Windows (Git for Windows hace checkout con CRLF por omisión): el guion se niega
 # con un mensaje que apunta a la guía, en vez de fallar en `set -eu`.
 sed 's/$/\r/' scripts/restaurar.sh >"$TMP/restaurar_crlf.sh"
-rechaza 2 "el guion con finales de línea de Windows (CRLF)" -- sh "$TMP/restaurar_crlf.sh" --llave "$TMP/llave.txt" --archivo "$TMP/respaldo.dump.age" --base "carta_test_crlf_$SUFIJO" --crear
-grep -q 'core.autocrlf=false' "$TMP/rechazo" || { echo "FALLO: el rechazo por CRLF no apunta a la guía"; exit 1; }
+rechaza 2 "el guion con finales de línea de Windows (CRLF)" -- sh "$TMP/restaurar_crlf.sh" --llave "$TMP/llave.txt" --archivo "$BUENO" --base "carta_test_no_existe_$SUFIJO" --crear
+dice "core.autocrlf=false"
 # Bajar de R2 por fecha: sin rclone ni R2 en la sesión, un `rclone` de mentira (listar y copiar) sirve una
 # carpeta local como si fuera `r2:<bucket>/respaldos/<entorno>`; prueba cómo se elige el archivo.
 mkdir -p "$TMP/bin" "$TMP/r2/respaldos/staging"
@@ -147,30 +279,36 @@ cp "$TMP/respaldo.dump.age" "$TMP/r2/respaldos/staging/2026-12-19T040015Z.dump.a
 cp "$TMP/danado.dump.age" "$TMP/r2/respaldos/staging/2026-12-19T050000Z.dump.age"
 export FALSO_R2="$TMP/r2" R2_ENDPOINT=https://invalido.example R2_ACCESS_KEY_ID=x R2_SECRET_ACCESS_KEY=x R2_BUCKET_PRIVADO=cubo
 rcl() { PATH="$TMP/bin:$PATH" "$@"; }
-rechaza 0 "bajar de R2 la fecha 2026-12-18" -- rcl scripts/restaurar.sh 2026-12-18 --entorno staging --llave "$TMP/llave.txt" --base "carta_test_r2_a_$SUFIJO" --crear --sin-datos
-grep -q 'bajando 2026-12-18T040250Z.dump.age' "$TMP/rechazo" || { echo "FALLO: no eligió el respaldo del 18"; exit 1; }
-rechaza 5 "ultimo elige el más reciente (aquí uno dañado) y no restaura nada" -- rcl scripts/restaurar.sh ultimo --entorno staging --llave "$TMP/llave.txt" --base "carta_test_r2_b_$SUFIJO" --crear --sin-datos
-grep -q 'bajando 2026-12-19T050000Z.dump.age' "$TMP/rechazo" || { echo "FALLO: ultimo no eligió el del 19 a las 05:00"; exit 1; }
-rechaza 4 "fecha sin respaldo" -- rcl scripts/restaurar.sh 2026-12-01 --entorno staging --llave "$TMP/llave.txt" --base "carta_test_r2_c_$SUFIJO" --crear
-rechaza 2 "R2 sin credenciales" -- env -u R2_ENDPOINT PATH="$TMP/bin:$PATH" scripts/restaurar.sh ultimo --entorno staging --llave "$TMP/llave.txt" --base "carta_test_r2_d_$SUFIJO"
+# De paso, los valores de conexión como salen de un archivo escrito en Windows: con \r al final. Esta copia,
+# sin filas, es la que después usan las pruebas de integración.
+ESQUEMA="carta_test_restauracion_esquema_${SUFIJO}"
+rechaza 0 "bajar de R2 la fecha 2026-12-18, con PG* escritas en Windows" -- rcl env PGHOST="$PGHOST"$'\r' PGPORT="$PGPORT"$'\r' PGUSER="$PGUSER"$'\r' PGPASSWORD="$PGPASSWORD"$'\r' \
+  scripts/restaurar.sh 2026-12-18 --entorno staging --llave "$TMP/llave.txt" --base "$ESQUEMA" --crear --sin-datos
+dice "bajando 2026-12-18T040250Z.dump.age"
+CON_FILAS="$(conteos "$ESQUEMA" | awk '$2 > 0 && $1 != "public.alembic_version" {print $1}' | tr '\n' ' ')"
+[ -z "$CON_FILAS" ] || fallar "--sin-datos dejó filas en: $CON_FILAS"
+# El respaldo de una base con su esquema y sin restaurantes: las tablas están, y la copia no sirve.
+pg_dump --format=custom --no-password --dbname="$ESQUEMA" | cifrar "$TMP/sin_restaurantes.dump.age"
+rechaza 6 "un respaldo con sus tablas y sin restaurantes" -- restaurar --archivo "$TMP/sin_restaurantes.dump.age" --base "carta_test_sin_restaurantes_$SUFIJO" --crear
+rechaza 5 "ultimo elige el más reciente (aquí uno dañado) y no restaura nada" -- rcl scripts/restaurar.sh ultimo --entorno staging --llave "$TMP/llave.txt" --base "carta_test_r2_$SUFIJO" --crear --sin-datos
+dice "bajando 2026-12-19T050000Z.dump.age"
+rechaza 4 "fecha sin respaldo" -- rcl scripts/restaurar.sh 2026-12-01 --entorno staging --llave "$TMP/llave.txt" --base "carta_test_no_existe_$SUFIJO" --crear
+rechaza 2 "R2 sin credenciales" -- env -u R2_ENDPOINT PATH="$TMP/bin:$PATH" scripts/restaurar.sh ultimo --entorno staging --llave "$TMP/llave.txt" --base "carta_test_no_existe_$SUFIJO"
+no_existe "carta_test_no_existe_$SUFIJO"
 unset FALSO_R2 R2_ENDPOINT R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_BUCKET_PRIVADO
 if grep -rq 'AGE-SECRET-KEY' "$TMP/rechazo" "$TMP/salida_restaurar"; then echo "FALLO: se imprimió una llave"; exit 1; fi
 
 PYTEST="omitido"
 if [ "$CON_PYTEST" = 1 ]; then
   # Las pruebas de integración suponen una base vacía (37 de ellas fallan sobre la copia completa, que
-  # trae la semilla: leen tablas enteras). Se corren sobre una segunda restauración del mismo archivo,
+  # trae la semilla: leen tablas enteras). Se corren sobre la segunda restauración del mismo archivo,
   # `--sin-datos` (esquema y la fila de alembic_version): comprueban que el esquema que trae el respaldo
   # es el que espera el código. Que los datos volvieron lo dijeron los conteos y la huella del paso 3.
-  DESTINO2="carta_test_restauracion_esquema_${SUFIJO}"
-  URL_DESTINO2="postgresql://${PGUSER}:${PGPASSWORD}@${PGHOST}:${PGPORT}/${DESTINO2}"
-  echo "== 5. restaurar.sh --sin-datos sobre $DESTINO2 y pytest tests/integration -q"
-  scripts/restaurar.sh --llave "$TMP/llave.txt" --archivo "$TMP/respaldo.dump.age" --base "$DESTINO2" --crear --sin-datos >"$TMP/salida_sin_datos"
-  CON_FILAS="$(conteos "$DESTINO2" | awk '$2 > 0 && $1 != "public.alembic_version" {print $1}' | tr '\n' ' ')"
-  [ -z "$CON_FILAS" ] || { echo "FALLO: --sin-datos dejó filas en: $CON_FILAS"; exit 1; }
+  echo "== 5. pytest tests/integration -q sobre $ESQUEMA (restaurada con --sin-datos)"
+  URL_ESQUEMA="postgresql://${PGUSER}:${PGPASSWORD}@${PGHOST}:${PGPORT}/${ESQUEMA}"
   T4="$(date +%s.%N)"
   set +e
-  ENTORNO=desarrollo TEST_DATABASE_URL="$URL_DESTINO2" uv run --quiet pytest tests/integration -q -p no:cacheprovider >"$TMP/pytest.txt" 2>&1
+  ENTORNO=desarrollo TEST_DATABASE_URL="$URL_ESQUEMA" uv run --quiet pytest tests/integration -q -p no:cacheprovider >"$TMP/pytest.txt" 2>&1
   CODIGO=$?
   set -e
   T5="$(date +%s.%N)"
@@ -182,7 +320,6 @@ fi
 # ── 6. La vuelta a producción (T-4.37) ──────────────────────────────────────────────────────────────
 echo "== 6. volver a producción desde el respaldo de ayer (deploy/README.md §8)"
 url_de() { echo "postgresql+asyncpg://${PGUSER}:${PGPASSWORD}@${PGHOST}:${PGPORT}/$1"; }
-fallar() { echo "FALLO: $1"; exit 1; }
 # El código de ayer: el árbol del commit anterior al que añadió la migración de la cabeza.
 CABEZA_ARCHIVO="$(grep -ls "^revision.*= \"$V_DESTINO\"" migrations/versions/*.py)"
 COMMIT_CABEZA="$(git log -1 --format=%H --diff-filter=A -- "$CABEZA_ARCHIVO")"
@@ -235,12 +372,6 @@ pausa() { "$PYTHON" -c "import time; time.sleep($1)"; }
 menu_responde() { [ "$(curl -s -o "$TMP/menu" -w '%{http_code}' "$API/api/v1/p/menu/la-ceiba")" = 200 ] && grep -q 'La Ceiba' "$TMP/menu"; }
 dia() { "$PYTHON" scripts/dia_perdido.py "$1" --api "$API" --estado "$TMP/estado.json" || fallar "el momento «$1» no salió como dice la guía"; }
 revision() { psq -d "$1" -c 'SELECT version_num FROM alembic_version'; }
-# La huella de TODAS las filas de TODAS las tablas: ni una nueva, ni una menos, ni una cambiada.
-huella_completa() {
-  psq -d "$1" -c "SELECT format('SELECT %L || md5(coalesce(string_agg(t::text, chr(10) ORDER BY t::text), %L)) FROM %I.%I t', table_name || ' ', '', table_schema, table_name) FROM information_schema.tables WHERE table_type = 'BASE TABLE' AND table_schema NOT IN ('pg_catalog','information_schema') ORDER BY 1" >"$TMP/huella.sql"
-  while IFS= read -r consulta; do psq -d "$1" -c "$consulta" </dev/null; done <"$TMP/huella.sql"
-}
-
 VIVA="carta_viva_${SUFIJO}"                             # la que está en producción
 NUEVA="carta_restauracion_$(date -u +%Y%m%d)_${SUFIJO}" # la de la guía, creada al lado
 echo "   ayer: base $VIVA con el código de antes de la última migración, y su respaldo"
@@ -256,7 +387,7 @@ apagar_api
 pausa 1.1
 CORTE="$(date -u +%Y-%m-%dT%H:%M:%SZ)" # la hora que lleva el nombre del archivo
 pg_dump --format=custom --no-password --dbname="$VIVA" | age --recipient "$PUBLICA" --output "$TMP/ayer.dump.age" 2>/dev/null
-conteos "$VIVA" >"$TMP/conteos_ayer"
+retratar "$VIVA" ayer
 
 echo "   hoy: despliegue con migración ($V_AYER → $V_DESTINO) y un día de trabajo"
 predespliegue "$RAIZ" "$VIVA"
@@ -266,12 +397,12 @@ dia despues
 
 echo "   desastre: se apaga la API y se restaura al lado, en $NUEVA"
 apagar_api
-conteos "$VIVA" >"$TMP/conteos_viva"
-huella_completa "$VIVA" >"$TMP/huella_viva"
+retratar "$VIVA" viva
 scripts/restaurar.sh --llave "$TMP/llave.txt" --archivo "$TMP/ayer.dump.age" --base "$NUEVA" --crear >"$TMP/salida_vuelta"
 grep -q "la cabeza es $V_DESTINO" "$TMP/salida_vuelta" || fallar "restaurar.sh no avisa que falta migrar"
 grep -q 'deploy/README.md §8.7' "$TMP/salida_vuelta" || fallar "restaurar.sh no dice cómo seguir"
-conteos "$NUEVA" | diff -u "$TMP/conteos_ayer" - || fallar "la base nueva no trae lo que había a la hora del respaldo"
+es_igual "$NUEVA" ayer # antes de `predespliegue.py`, que la migra
+echo "   ok: la base nueva es la de la hora del respaldo, fila por fila y objeto por objeto"
 predespliegue "$RAIZ" "$NUEVA"
 [ "$(revision "$NUEVA")" = "$V_DESTINO" ] || fallar "predespliegue.py no migró la base restaurada"
 encender_api "$RAIZ" "$NUEVA"
@@ -288,10 +419,27 @@ apagar_api
 
 echo "   qué se perdió, según la base de antes (deploy/recuperacion/que_se_perdio.sql)"
 psql --no-psqlrc -X -d "$VIVA" -v ON_ERROR_STOP=1 -v corte="$CORTE" -f deploy/recuperacion/que_se_perdio.sql | tee "$TMP/perdido"
-for espera in 'comandas que ya no están *| *2$' 'platillos nuevos o cambiados: .*| *1$' 'QR regenerados: .*| *1$' \
-  'personas dadas de alta: .*| *1$' 'personas dadas de baja, .*| *2$' 'aparatos autorizados: .*| *1$' 'aparatos dados de baja: .*| *1$'; do
+for espera in 'LLAMA PRIMERO: personas .*| *3$' 'LLAMA PRIMERO: aparatos .*| *1$' 'restaurante nuevo: .*| *1$' \
+  'QR regenerados: .*| *1$' 'platillos nuevos o cambiados: .*| *1$' 'personas dadas de alta: .*| *1$' \
+  'aparatos autorizados: .*| *1$' 'mesas que ya se habían cerrado .*| *2$' 'comandas que ya no están *| *2$' 'pagos validados .*| *1$'; do
   grep -q "$espera" "$TMP/perdido" || fallar "que_se_perdio.sql no trae: $espera"
 done
+
+[ "$(grep -c ' | ' "$TMP/perdido")" = 11 ] || fallar "que_se_perdio.sql trae renglones que nadie provocó"
+case "$(sed -n 3p "$TMP/perdido")" in *'LLAMA PRIMERO'*) ;; *) fallar "lo urgente no sale arriba" ;; esac
+# La producción de v0.2.0 llega a la migración 0004, que no tiene aparatos: la lista no puede fallar entera.
+VIEJA="carta_viva_0004_${SUFIJO}"
+psq -d postgres -c "CREATE DATABASE \"$VIEJA\" TEMPLATE template0" >/dev/null
+(ejecutar "$RAIZ" "$VIEJA" "$PYTHON" -m alembic upgrade 0004_ciclo_de_la_mesa) >"$TMP/alembic" 2>&1 || { cat "$TMP/alembic"; fallar "la base en la 0004"; }
+[ -z "$(psq -d "$VIEJA" -c "SELECT to_regclass('aparato_personal')")" ] || fallar "la 0004 ya trae los aparatos: este caso no prueba nada"
+psq -d "$VIEJA" >/dev/null <<'SQL'
+INSERT INTO restaurante (nombre, slug, creado_en) VALUES ('La de antes', 'la-de-antes', '2026-01-01');
+INSERT INTO personal_restaurante (restaurante_id, nombre, pin_hash, creado_en, sesiones_desde) SELECT id, 'Alguien', '$argon2id$prueba', '2026-01-01', '2026-06-01' FROM restaurante;
+SQL
+psql --no-psqlrc -X -At -d "$VIEJA" -v ON_ERROR_STOP=1 -v corte=2026-03-01T04:00:15Z -f deploy/recuperacion/que_se_perdio.sql >"$TMP/perdido_0004" || fallar "que_se_perdio.sql falla en la 0004"
+[ "$(cut -d'|' -f1,3 "$TMP/perdido_0004")" = "La de antes|1" ] || { cat "$TMP/perdido_0004"; fallar "que_se_perdio.sql no da lo que hay en la 0004"; }
+psql --no-psqlrc -X -At -d "$VIEJA" -v ON_ERROR_STOP=1 -v restaurante=la-de-antes -f deploy/recuperacion/carta_de_antes.sql >/dev/null || fallar "carta_de_antes.sql falla en la 0004"
+echo "   ok: las dos lecturas también corren sobre una base de la 0004 (la de v0.2.0)"
 
 # Sobre la copia recién restaurada y ya usada: el precio es el de antes (deploy/README.md §8.4).
 psql --no-psqlrc -X -At -d "$NUEVA" -v ON_ERROR_STOP=1 -v restaurante=la-ceiba -f deploy/recuperacion/carta_de_antes.sql >"$TMP/carta"
@@ -301,22 +449,19 @@ PLATILLOS="$(psq -d "$NUEVA" -c "SELECT count(*) FROM platillo p JOIN restaurant
 echo "   ok: carta_de_antes.sql enseña los $PLATILLOS platillos de La Ceiba y de nadie más"
 
 echo "   un respaldo más nuevo que la imagen que corre (se había vuelto atrás la versión)"
-# El respaldo del paso 2 está en la cabeza; el código es el de ayer, que no la conoce.
-DELANTE="carta_restauracion_delante_${SUFIJO}"
-scripts/restaurar.sh --llave "$TMP/llave.txt" --archivo "$TMP/respaldo.dump.age" --base "$DELANTE" --crear >/dev/null
-predespliegue "$TMP/ayer" "$DELANTE"
+# La copia del paso 3 está en la cabeza; el código es el de ayer, que no la conoce.
+predespliegue "$TMP/ayer" "$DESTINO"
 grep -q 'la base va por delante del código' "$TMP/predespliegue" || fallar "predespliegue.py de ayer no avisó que la base va por delante"
-[ "$(revision "$DELANTE")" = "$V_DESTINO" ] || fallar "el código de ayer tocó la revisión de la base"
-encender_api "$TMP/ayer" "$DELANTE"
+[ "$(revision "$DESTINO")" = "$V_DESTINO" ] || fallar "el código de ayer tocó la revisión de la base"
+encender_api "$TMP/ayer" "$DESTINO"
 menu_responde || fallar "el código de ayer no sirve el menú sobre la base más nueva"
 apagar_api
 echo "   ok: arranca con aviso, sin migrar, y el menú responde"
 
-# La de antes no se tocó: mismas filas, mismo contenido, misma revisión.
-conteos "$VIVA" | diff -u "$TMP/conteos_viva" - || fallar "la base de antes cambió de filas"
-huella_completa "$VIVA" | diff -u "$TMP/huella_viva" - || fallar "la base de antes cambió de contenido"
-[ "$(revision "$VIVA")" = "$V_DESTINO" ] || fallar "la base de antes cambió de revisión"
-echo "   ok: la base de antes, $VIVA, quedó igual en sus $(wc -l <"$TMP/huella_viva" | tr -d ' ') tablas (conteos y huella de cada fila)"
+# La de antes no se tocó: mismas filas, mismo contenido (con su revisión de Alembic), mismo catálogo.
+es_igual "$VIVA" viva
+echo "   ok: la base de antes, $VIVA, quedó igual en sus $(wc -l <"$TMP/huella_viva" | tr -d ' ') tablas (huella de cada fila y catálogo)"
+echo "   se quedan $(psq -d postgres -c "SELECT count(*) FROM pg_database WHERE right(datname, length('_$SUFIJO')) = '_$SUFIJO'") bases de esta corrida en el PostgreSQL local, todas con «_$SUFIJO» al final (el hook no deja borrarlas)"
 
 awk -v t0="$T0" -v t1="$T1" -v t2="$T2" -v t3="$T3" -v tam="$TAMANO" -v tablas="$TABLAS" -v filas="$FILAS" -v v="$V_DESTINO" -v py="$PYTEST" 'BEGIN {
   printf "RESUMEN: archivo cifrado %d bytes · volcado y cifrado %.1f s · restauración %.1f s · %d tablas, %d filas · alembic %s · pytest: %s · vuelta a producción: bien\n", tam, t1 - t0, t3 - t2, tablas, filas, v, py }'

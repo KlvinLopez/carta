@@ -184,7 +184,9 @@ def main() -> int:
     p.add_argument("--ida-y-vuelta-ms", type=float, default=100.0)
     a = p.parse_args()
     partes = urlsplit(os.environ["DATABASE_URL_SYNC"])
-    if partes.hostname not in {"localhost", "127.0.0.1"} or partes.query:
+    # Las tres variables llevarían a libpq a otro servidor aunque PGHOST diga `localhost`.
+    desviadas = {"PGHOSTADDR", "PGSERVICE", "PGSERVICEFILE"} & set(os.environ)
+    if partes.hostname not in {"localhost", "127.0.0.1"} or partes.query or desviadas:
         raise SystemExit("medir_restauracion: sólo contra un PostgreSQL de esta máquina")
     os.environ |= {
         "PGHOST": partes.hostname, "PGPORT": str(partes.port or 5432),
