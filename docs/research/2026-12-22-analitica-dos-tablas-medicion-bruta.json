@@ -1,0 +1,55 @@
+{
+ "lote_analitica": {
+  "monton": 40960,
+  "indices": 81920,
+  "total": 122880
+ },
+ "1": {
+  "visita_analitica": {
+   "monton": 16384,
+   "indices": 32768,
+   "total": 49152
+  },
+  "conteo_platillo_dia": {
+   "monton": 8192,
+   "indices": 32768,
+   "total": 40960
+  }
+ },
+ "30": {
+  "visita_analitica": {
+   "monton": 335872,
+   "indices": 262144,
+   "total": 598016
+  },
+  "conteo_platillo_dia": {
+   "monton": 49152,
+   "indices": 65536,
+   "total": 114688
+  }
+ },
+ "390": {
+  "visita_analitica": {
+   "monton": 4292608,
+   "indices": 2908160,
+   "total": 7200768
+  },
+  "conteo_platillo_dia": {
+   "monton": 565248,
+   "indices": 434176,
+   "total": 999424
+  }
+ },
+ "720": {
+  "visita_analitica": {
+   "monton": 7921664,
+   "indices": 5332992,
+   "total": 13254656
+  },
+  "conteo_platillo_dia": {
+   "monton": 1032192,
+   "indices": 770048,
+   "total": 1802240
+  }
+ }
+}

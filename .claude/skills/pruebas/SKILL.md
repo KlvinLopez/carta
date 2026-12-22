@@ -191,6 +191,9 @@ uv run python scripts/verificar_trazabilidad.py --tarea T-x.y --estricto
 # para la puerta, una corrida a la vez.
 ```
 
+- **`@pytest.mark.ac` va justo encima del `def`**, debajo de un `parametrize`: el verificador busca el `def` en las 40 líneas siguientes (`LINEAS_HASTA_DEF`) y una lista más larga de casos lo deja como `archivo::?` (T-4.28).
+- **Frontend: los tipos los revisa `npm --prefix frontend run build`** (`tsc -b`, también los `*.test.ts` y los mocks); `npx tsc --noEmit -p frontend` no los revisa y da 0 con una prueba mal tipada (T-3.11 y otra vez T-4.28). Las pruebas se corren con `npm --prefix frontend test`: desde la raíz con `--root` fallan las que leen archivos por ruta relativa.
+
 El CI (`.github/workflows/ci.yml`) corre lo mismo sobre PostgreSQL 16 en cada push a `master`, `agente/**` y `claude/**` y en cada PR.
 
 ## Probar un PDF con QR (T-1.5)

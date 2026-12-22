@@ -2844,6 +2844,11 @@ export interface components {
          * @description Responde `202` sin cuerpo: un fallo de analítica nunca se ve en la app.
          */
         EventosLote: {
+            /**
+             * Lote Id
+             * @description Lo pone el teléfono, uno por lote: si el mismo lote llega otra vez en 24 h (un reintento), responde el mismo `202` y no cuenta dos veces.
+             */
+            lote_id?: string | null;
             /** Eventos */
             eventos: components["schemas"]["EventoEntrada"][];
         };

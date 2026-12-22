@@ -115,7 +115,7 @@ Los precios, descripciones, fotos y alérgenos los pone el restaurante. Un plati
 
 ## B6. Tus datos
 
-Lee el [aviso de privacidad](aviso-de-privacidad.md). En resumen: apodo, orden, notas y propina declarada; una huella de uso que no es tu IP; sin cuenta; tus filtros de alérgenos no salen de tu teléfono.
+Lee el [aviso de privacidad](aviso-de-privacidad.md). En resumen: apodo, orden, notas y propina declarada; cuánto usas el menú, sin tu IP ni una huella de ella; sin cuenta; tus filtros de alérgenos no salen de tu teléfono.
 
 ## B7. Sin garantía
 

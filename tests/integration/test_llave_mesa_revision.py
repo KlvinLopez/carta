@@ -29,13 +29,16 @@ from app.db.models import (
     AparatoPersonal,
     ClaveIdempotencia,
     Comanda,
+    ConteoPlatilloDia,
     EntradaPorRed,
     EventoAnalitica,
     LlaveMesa,
+    LoteAnalitica,
     MiembroSesion,
     RolOperador,
     SesionGrupal,
     Usuario,
+    VisitaAnalitica,
 )
 from app.services import entrada, llaves, orden
 from app.services import sesion as servicio_sesion
@@ -484,7 +487,14 @@ async def test_ver_responde_lo_mismo_en_todos_los_estados_y_no_escribe(
     ni una clave de idempotencia, y la versión del piso no cambia."""
     marisol = await cabecera_de(sesion, ceiba["marisol"])
     await _estado_de_la_7(cliente, sesion, ceiba, estado)
-    tablas = (*TABLAS_QUE_NO_TOCA_VER, EventoAnalitica, ClaveIdempotencia)
+    tablas = (
+        *TABLAS_QUE_NO_TOCA_VER,
+        EventoAnalitica,
+        VisitaAnalitica,
+        ConteoPlatilloDia,
+        LoteAnalitica,
+        ClaveIdempotencia,
+    )
 
     async def contar() -> dict[str, Any]:
         return {

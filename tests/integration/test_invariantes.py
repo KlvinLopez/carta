@@ -600,6 +600,11 @@ CASOS_MEZCLA = {
         "INSERT INTO evento_analitica (restaurante_id, tipo, platillo_id) "
         "VALUES (:r2, 'dish_view', :p)"
     ),
+    # T-4.28 (ADR-022): el conteo por platillo y día es del restaurante del platillo.
+    "conteo con platillo ajeno": (
+        "INSERT INTO conteo_platillo_dia (platillo_id, dia, restaurante_id, vistas) "
+        "VALUES (:p, current_date, :r2, 1)"
+    ),
 }
 
 
@@ -683,6 +688,10 @@ CASOS_MISMO_RESTAURANTE = {
     ),
     "evento sin mesa ni sesion": (
         "INSERT INTO evento_analitica (restaurante_id, tipo) VALUES (:r, 'menu_view')"
+    ),
+    "conteo con platillo propio": (
+        "INSERT INTO conteo_platillo_dia (platillo_id, dia, restaurante_id, vistas) "
+        "VALUES (:p, current_date, :r, 1)"
     ),
 }
 

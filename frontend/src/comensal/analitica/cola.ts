@@ -5,6 +5,10 @@
  *
  * Es un envío de mejor esfuerzo: cualquier fallo (red, 401, 429, 5xx) se descarta en silencio, no se
  * reintenta (el servidor descarta lo que pase de 120 por minuto) y nunca toca la pantalla.
+ *
+ * Cada lote lleva su `lote_id` (T-4.28, ADR-022 punto 5): si el mismo lote le llega dos veces al
+ * servidor en 24 h (lo repite la red o el navegador), cuenta una vez. Es un id al azar, nuevo en
+ * cada lote: no dice nada del comensal ni del teléfono.
  */
 export type TipoEvento = 'menu_view' | 'dish_view' | 'search' | 'filter';
 
@@ -21,7 +25,13 @@ export interface Analitica {
   detener(): void;
 }
 
-export type EnviarLote = (eventos: EventoAnalitica[], opciones: { keepalive: boolean }) => Promise<unknown>;
+export interface OpcionesEnvio {
+  keepalive: boolean;
+  /** Uno por lote (`EventosLote.lote_id`). */
+  loteId: string;
+}
+
+export type EnviarLote = (eventos: EventoAnalitica[], opciones: OpcionesEnvio) => Promise<unknown>;
 
 /** El tope del servidor por lote (`EventosLote`). */
 export const MAXIMO_POR_LOTE = 50;
@@ -31,10 +41,31 @@ const MAXIMO_EN_COLA = 100;
 /** Un platillo se cuenta una vez por pestaña y minuto: ir y venir por el historial no infla `dish_view`. */
 export const VENTANA_DISH_VIEW_MS = 60_000;
 
+/** Lo que `idDeLote` usa de `crypto` (las pruebas lo sustituyen). */
+export interface FuenteAzar {
+  getRandomValues(bytes: Uint8Array): Uint8Array;
+  randomUUID?: () => string;
+}
+
+/**
+ * Un UUID v4 al azar. `crypto.randomUUID` existe sólo en un contexto seguro (HTTPS o `localhost`)
+ * y en Safari desde 15.4; si falta, se arma con `getRandomValues` (RFC 9562 §5.4).
+ */
+export function idDeLote(cripto: FuenteAzar = crypto): string {
+  if (typeof cripto.randomUUID === 'function') return cripto.randomUUID();
+  const b = cripto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6]! & 0x0f) | 0x40; // versión 4
+  b[8] = (b[8]! & 0x3f) | 0x80; // variante RFC
+  const h = Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
 export interface OpcionesCola {
   enviar: EnviarLote;
   intervaloMs?: number;
   ahora?: () => Date;
+  /** De dónde sale el `lote_id` de cada lote (las pruebas lo fijan). */
+  nuevoLoteId?: () => string;
   /** Dónde escuchar «se ocultó la página». */
   documento?: Pick<Document, 'addEventListener' | 'removeEventListener' | 'visibilityState'>;
   ventana?: Pick<Window, 'addEventListener' | 'removeEventListener'>;
@@ -44,6 +75,7 @@ export function crearColaAnalitica({
   enviar,
   intervaloMs = INTERVALO_ENVIO_MS,
   ahora = () => new Date(),
+  nuevoLoteId = idDeLote,
   documento = typeof document === 'undefined' ? undefined : document,
   ventana = typeof window === 'undefined' ? undefined : window,
 }: OpcionesCola): Analitica {
@@ -59,7 +91,7 @@ export function crearColaAnalitica({
       cola = cola.slice(MAXIMO_POR_LOTE);
       try {
         // Sin await y sin reintento: lo que falle se pierde, y eso está bien.
-        void Promise.resolve(enviar(lote, { keepalive })).catch(() => undefined);
+        void Promise.resolve(enviar(lote, { keepalive, loteId: nuevoLoteId() })).catch(() => undefined);
       } catch {
         // Un envío que lanza de forma síncrona tampoco debe llegar a la pantalla.
       }
@@ -101,11 +133,11 @@ export function crearColaAnalitica({
 }
 
 /** `POST /api/v1/p/eventos` con la cookie del invitado; `keepalive` para que sobreviva al cierre de la página. */
-export const enviarLoteReal: EnviarLote = (eventos, { keepalive }) =>
+export const enviarLoteReal: EnviarLote = (eventos, { keepalive, loteId }) =>
   fetch('/api/v1/p/eventos', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ eventos }),
+    body: JSON.stringify({ lote_id: loteId, eventos }),
     credentials: 'same-origin',
     keepalive,
   });

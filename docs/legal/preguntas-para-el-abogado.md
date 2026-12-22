@@ -85,17 +85,17 @@ Cada pregunta termina con **«Lo que necesitamos del abogado»**: una decisión 
 
 ---
 
-## 6. Analítica con huella de IP de sal diaria
+## 6. Analítica de uso ligada al apodo (y la huella de IP que queda fuera de ella)
 
-**Contexto.** Cada escaneo y cada vista guarda un evento con `ip_hash`: HMAC-SHA256 de la IP con una sal que cambia cada día UTC y que se deriva de la llave secreta del servidor (`app/services/analitica.py`). El dato permite **contar escaneos únicos dentro de un día** y no cruzar un día con otro sin la llave. Se guarda 13 meses. **Cada evento lleva además `mesa_id`, `sesion_id`, `miembro_id`, `platillo_id` y `propiedades`**: con `miembro_id` el evento se liga al miembro y, por él, a su apodo; con `sesion_id` y `ocurrido_en`, a una mesa y una hora. También la familia del navegador (lista cerrada). No hay identificadores publicitarios. El mismo mecanismo cuenta códigos de aparato del personal. El borde (Cloudflare) sí ve la IP y la guarda **[supuesto: 30 días]**.
+**Contexto.** Desde T-4.28 ([ADR-022](../mvp/adr/ADR-022-analitica-por-visita.md)) la analítica guarda **una fila por comensal y día** del restaurante (`visita_analitica`: cuántas veces abrió el menú, abrió un platillo, buscó y filtró, sin el término buscado ni los filtros, y la familia del navegador de una lista cerrada), **ligada al miembro y, por él, a su apodo, su sesión y su mesa**, y un **conteo por platillo y día** que no dice quién (`conteo_platillo_dia`). Las dos se guardan 24 meses (03 §7). Para no contar dos veces un envío repetido se guarda 24 h el número al azar de cada envío con el miembro y la hora de llegada (`lote_analitica`). **Ni la IP ni una huella de ella**: hasta T-4.28 cada escaneo y cada vista guardaba un evento con `ip_hash` (HMAC-SHA256 de la IP con una sal diaria derivada de la llave secreta del servidor); la migración `0014` la vació, y los respaldos anteriores a ella la conservan hasta que caducan (30 días, 03 §7). Esa misma huella de sal diaria **sigue fuera de la analítica**: en los códigos que pide un aparato del personal (`codigo_aparato.ip_hash`, para el tope de 3 por red) y en la red pública de un aparato autorizado (`aparato_personal.red_hash`, para saber si un comensal entra desde la red del local). No hay identificadores publicitarios. El borde (Cloudflare) sí ve la IP y la guarda **[supuesto: 30 días]**.
 
 **La ley.** Es dato personal el que identifica o hace identificable a una persona (art. 2, fr. V). **Disociación** es el procedimiento por el que los datos no pueden asociarse a la persona ni, por su estructura o desagregación, identificarla (art. 2, fr. IX); el consentimiento no es necesario si los datos se someten a un procedimiento previo de disociación (art. 9, fr. III).
 
 **Preguntas.**
-1. ¿El `ip_hash` con sal diaria, **junto con** `miembro_id`, `sesion_id` y la hora de cada evento, es **dato personal** (¿sigue siendo disociado si el evento se liga a un miembro con apodo?) (identificable mientras se tenga la llave) o está **disociado**? ¿Cambia la respuesta porque quien lo guarda también tiene la llave?
+1. ¿La fila de visita (cuántas veces abrió el menú, un platillo, buscó y filtró en un día, y la familia del navegador), **ligada por el miembro a su apodo, su sesión y su mesa**, es **dato personal** o está **disociada**? ¿Y la huella de IP de sal diaria de los aparatos del personal, que se guarda junto al aparato y su restaurante? ¿Cambia la respuesta porque quien la guarda también tiene la llave?
 2. Si es personal, ¿la analítica de uso es una finalidad **necesaria** o **secundaria** (necesita consentimiento u opción de oposición)?
 3. ¿Hay que informarlo por separado en el aviso simplificado (art. 16, fr. II: fracciones I a IV del art. 15)?
-4. ¿13 meses es un plazo razonable para el dato y su finalidad (proporcionalidad, art. 12)?
+4. ¿24 meses es un plazo razonable para la visita y el conteo y su finalidad (proporcionalidad, art. 12)?
 
 ---
 

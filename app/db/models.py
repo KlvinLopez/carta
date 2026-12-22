@@ -188,6 +188,25 @@ TIPOS_EVENTO = (
     "staff_serve",
     "dish_sold_out",
 )
+# Familia del navegador (T-2.3, ADR-022 punto 2): la lista cerrada que guarda la visita, nunca el
+# *user agent* (`analitica.familia_user_agent` la elige).
+FAMILIAS_NAVEGADOR = (
+    "bot",
+    "samsung",
+    "ios-safari",
+    "ios-chrome",
+    "ios-firefox",
+    "ios-otro",
+    "android-chrome",
+    "android-firefox",
+    "android-edge",
+    "android-otro",
+    "edge",
+    "firefox",
+    "chrome",
+    "safari",
+    "otro",
+)
 
 
 def _lista_sql(valores: tuple[str, ...]) -> str:
@@ -1064,7 +1083,9 @@ class ClaveIdempotencia(Base):
 
 
 class EventoAnalitica(Base):
-    """Eventos del piloto. Sin IP en claro ni user agent completo (regla dura 10)."""
+    """Eventos del piloto, hasta T-4.28: desde `0014` nada los escribe (ADR-022) y `ip_hash`
+    queda siempre vacío (`tr_evento_analitica_sin_ip`, también para el código anterior). Se
+    retira con una migración de contracción una versión después (ADR-016)."""
 
     __tablename__ = "evento_analitica"
 
@@ -1096,6 +1117,86 @@ class EventoAnalitica(Base):
         Index("idx_evento_miembro", "miembro_id"),
         Index("idx_evento_platillo", "platillo_id"),
     )
+
+
+class VisitaAnalitica(Base):
+    """La visita (T-4.28, `0014`, ADR-022, AC-24.1): una fila por miembro de la mesa y día del
+    restaurante (su `zona_horaria`), con cuántas veces abrió el menú, abrió un platillo, buscó y
+    filtró, y la familia de su navegador (la primera que llegó ese día). Sin IP ni huella de IP
+    (AC-24.2).
+
+    Sólo el miembro, sin restaurante ni sesión: los dos salen de `miembro_sesion` (su `sesion_id`
+    no cambia, INV-8) y así no hay ninguna columna que pueda contradecirlo (INV-10). Cada columna
+    de más costaría 16 bytes por fila y su índice (el techo es de 8.88 MB a 13 meses, ADR-022)."""
+
+    __tablename__ = "visita_analitica"
+
+    miembro_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("miembro_sesion.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    dia: Mapped[date] = mapped_column(Date, primary_key=True)
+    veces_menu: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    veces_platillo: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    veces_busqueda: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    veces_filtro: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    familia_navegador: Mapped[str | None] = mapped_column(String(20))
+
+    __table_args__ = (
+        CheckConstraint(
+            "veces_menu >= 0 AND veces_platillo >= 0 AND veces_busqueda >= 0 AND veces_filtro >= 0",
+            name="ck_visita_analitica_veces",
+        ),
+        CheckConstraint(
+            "veces_menu > 0 OR veces_platillo > 0 OR veces_busqueda > 0 OR veces_filtro > 0",
+            name="ck_visita_analitica_algo",
+        ),
+        CheckConstraint(
+            f"familia_navegador IS NULL OR familia_navegador IN ({_lista_sql(FAMILIAS_NAVEGADOR)})",
+            name="ck_visita_analitica_familia",
+        ),
+        # La purga recorre por día (24 meses, ADR-022 punto 6).
+        Index("idx_visita_analitica_dia", "dia"),
+    )
+
+
+class ConteoPlatilloDia(Base):
+    """Cuántas veces se abrió cada platillo cada día del restaurante (T-4.28, `0014`, ADR-022).
+
+    La FK compuesta `(platillo_id, restaurante_id) → platillo(id, restaurante_id)` impide que un
+    conteo cuente el platillo de otro restaurante (INV-10); su índice es la llave primaria."""
+
+    __tablename__ = "conteo_platillo_dia"
+
+    platillo_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    dia: Mapped[date] = mapped_column(Date, primary_key=True)
+    restaurante_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    vistas: Mapped[int] = mapped_column(Integer, nullable=False)
+
+    __table_args__ = (
+        _fk_compuesta("platillo_id", "platillo", ondelete="CASCADE"),
+        CheckConstraint("vistas > 0", name="ck_conteo_platillo_dia_vistas"),
+        Index("idx_conteo_platillo_dia_dia", "dia"),
+    )
+
+
+class LoteAnalitica(Base):
+    """Los lotes de `POST /p/eventos` de las últimas 24 h (T-4.28, `0014`, ADR-022 punto 5): un
+    lote repetido del mismo miembro no cuenta dos veces. El `lote_id` lo pone el teléfono y vale
+    sólo dentro de su miembro (la llave primaria es la pareja): el de otro no le quita nada."""
+
+    __tablename__ = "lote_analitica"
+
+    miembro_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("miembro_sesion.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    lote_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    recibido_en: Mapped[datetime] = _marca_tiempo()
+
+    __table_args__ = (Index("idx_lote_analitica_recibido", "recibido_en"),)
 
 
 # ---------------------------------------------------------------------------

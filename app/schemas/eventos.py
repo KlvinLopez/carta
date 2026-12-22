@@ -2,9 +2,9 @@
 de T-2.3, publicado por T-2.1 (contrato primero, 04 §2).
 
 El teléfono sólo manda lo que únicamente él ve (abrir el menú, abrir un platillo, buscar,
-filtrar). Los eventos de la orden, la comanda y el personal (`scan`, `item_add`,
-`order_confirm`, `waiter_call`, `staff_*`, `dish_sold_out`…, 01 §7) los registra el servidor
-al hacer la acción: así un cliente no puede inflar M3 ni G1. Ampliar la lista es un cambio
+filtrar); el servidor lo suma a la visita del miembro y al conteo de cada platillo (ADR-022).
+Lo de la orden, la comanda y el personal sale de la operación (`miembro_sesion`, `comanda`,
+`item_orden`): así un cliente no puede inflar M3 ni G1. Ampliar la lista es un cambio
 compatible. Ningún campo lleva texto libre del comensal (regla dura 10): el término de una
 búsqueda no sale del teléfono.
 """
@@ -45,4 +45,13 @@ class EventoEntrada(Entrada):
 class EventosLote(Entrada):
     """Responde `202` sin cuerpo: un fallo de analítica nunca se ve en la app."""
 
+    # Opcional durante una versión (ADR-022 punto 5, ADR-016): la pestaña abierta con el JS de
+    # antes no lo manda y su lote cuenta sin la protección. Obligatorio en la versión siguiente.
+    lote_id: UUID | None = Field(
+        None,
+        description=(
+            "Lo pone el teléfono, uno por lote: si el mismo lote llega otra vez en 24 h (un "
+            "reintento), responde el mismo `202` y no cuenta dos veces."
+        ),
+    )
     eventos: list[EventoEntrada] = Field(min_length=1, max_length=MAX_EVENTOS_POR_LOTE)

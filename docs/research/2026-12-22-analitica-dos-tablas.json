@@ -1,0 +1,243 @@
+{
+ "version": "2026-12-22-r1",
+ "medido_con": {
+  "postgresql": "16.16 (Ubuntu 16.16-0ubuntu0.24.04.1)",
+  "migracion": "0014_analitica_en_dos_tablas",
+  "base": "carta_test_analitica_<n> (nombre nuevo en cada corrida; no se borra)",
+  "generador_del_comportamiento": "docs/research/2026-12-06-analitica-caso-real.py (generar_dia, SUPUESTOS, NAVEGADORES)",
+  "metodo": "bytes_de_tabla del mismo guion: tras VACUUM FULL y REINDEX, tuplas del montón y entradas de las hojas de los índices"
+ },
+ "caso": {
+  "visitas_por_dia": 60,
+  "comensales_por_dia": 156,
+  "platillos_en_el_menu": 21,
+  "dias_por_mes": 30
+ },
+ "supuestos": {
+  "visitas_dia": {
+   "valor": 60,
+   "origen": "documento: perfil «mediano» del simulador de uso (el valor más probable de visitas por día); por 30 días son 1,800 al mes, las de los informes de disco de noviembre",
+   "como_conseguirlo": "contar las visitas de mesa por día del primer restaurante de paga del piloto"
+  },
+  "comensales_por_mesa": {
+   "valor": 2.6,
+   "origen": "documento: perfil «mediano» del simulador de uso (el valor más probable de comensales por mesa); se reparte en mesas de 2 y de 3 comensales (3 de cada 5 con 3)",
+   "como_conseguirlo": "promedio de comensales por visita de mesa en el piloto"
+  },
+  "platillos_vistos_por_comensal": {
+   "valor": "1 a 3, parejo",
+   "origen": "supuesto: con un escaneo y una apertura del menú por comensal da cerca de 11 anotaciones por visita, parecido a las 10 que usan los informes de disco de noviembre",
+   "como_conseguirlo": "contar los platillos abiertos por comensal en los primeros días del piloto"
+  },
+  "busca": {
+   "valor": 0.25,
+   "origen": "supuesto sin fuente",
+   "como_conseguirlo": "proporción de comensales que buscan al menos una vez"
+  },
+  "usa_filtros": {
+   "valor": 0.15,
+   "origen": "supuesto sin fuente",
+   "como_conseguirlo": "proporción de comensales que usan algún filtro"
+  },
+  "visitas_que_piden": {
+   "valor": 0.7,
+   "origen": "supuesto sin fuente (la meta M3 del PRD es ≥ 25 %; aquí sólo hace falta que haya comandas para responder las preguntas)",
+   "como_conseguirlo": "visitas con comanda entre todas las visitas, por restaurante"
+  },
+  "platillos_por_orden": {
+   "valor": "1 a 3 por comensal, uno de cada uno",
+   "origen": "supuesto",
+   "como_conseguirlo": "platillos por orden en el piloto"
+  },
+  "popularidad_de_platillos": {
+   "valor": "proporcional a 1 ÷ (puesto)",
+   "origen": "supuesto: unos pocos platillos concentran las vistas (el segundo se ve la mitad que el primero, el tercero un tercio, y así); sólo para que «los más vistos» tenga un orden",
+   "como_conseguirlo": "platillos abiertos por platillo en el piloto"
+  },
+  "tiempo_en_el_menu": {
+   "valor": "de 1 a 4 minutos por comensal",
+   "origen": "supuesto; sólo lo usa la fila por visita (los segundos no existen en el contrato de hoy)",
+   "como_conseguirlo": "el teléfono debe medirlo: hoy no existe"
+  },
+  "visitas_al_dia_siguiente": {
+   "valor": "los 30 días de un mes y los 390 días de 13 meses son iguales en cantidad, con un sorteo distinto cada día",
+   "origen": "supuesto: sin día de la semana ni temporada",
+   "como_conseguirlo": "visitas por día de la semana del primer restaurante del piloto"
+  },
+  "telefonos_que_alcanzan_a_mandar_la_fila": {
+   "valor": 1.0,
+   "origen": "supuesto optimista para las propuestas de fila por visita (el teléfono manda su fila al terminar)",
+   "como_conseguirlo": "comparar las filas por visita con los comensales que entraron ese día"
+  }
+ },
+ "camino_real": {
+  "peticiones": {
+   "entrar": 156,
+   "eventos": 528
+  },
+  "zona_horaria": "America/Mexico_City",
+  "dia_0": {
+   "visita_analitica": {
+    "filas": 156,
+    "bytes": 17552,
+    "largos_de_tupla": {
+     "60": 35,
+     "63": 77,
+     "67": 44
+    }
+   },
+   "conteo_platillo_dia": {
+    "filas": 21,
+    "bytes": 2332,
+    "largos_de_tupla": {
+     "64": 21
+    }
+   },
+   "lote_analitica": {
+    "filas": 528,
+    "bytes": 69696,
+    "largos_de_tupla": {
+     "64": 528
+    }
+   }
+  },
+  "replica_del_dia_0_igual": true,
+  "filas_en_evento_analitica": 0,
+  "viajes_por_lote": {
+   "4": 217,
+   "6": 311
+  },
+  "commits_por_lote": {
+   "1": 528
+  }
+ },
+ "lotes_recientes": {
+  "vigencia_h": 24,
+  "lotes_de_un_dia": 528,
+  "filas": 528,
+  "bytes_montón": 35904,
+  "bytes_indices": 33792,
+  "bytes": 69696,
+  "indices": {
+   "lote_medido_pkey": 23232,
+   "lote_medido_recibido_en_idx": 10560
+  }
+ },
+ "por_instante": {
+  "1": {
+   "dias": 1,
+   "meses": 0.03333333333333333,
+   "por_tabla": {
+    "visita_analitica": {
+     "filas": 156,
+     "bytes_montón": 10960,
+     "bytes_indices": 6592,
+     "bytes": 17552,
+     "indices": {
+      "visita_analitica_dia_idx": 976,
+      "visita_analitica_pkey": 5616
+     }
+    },
+    "conteo_platillo_dia": {
+     "filas": 21,
+     "bytes_montón": 1428,
+     "bytes_indices": 904,
+     "bytes": 2332,
+     "indices": {
+      "conteo_platillo_dia_dia_idx": 148,
+      "conteo_platillo_dia_pkey": 756
+     }
+    }
+   },
+   "bytes": 89580
+  },
+  "30": {
+   "dias": 30,
+   "meses": 1.0,
+   "por_tabla": {
+    "visita_analitica": {
+     "filas": 4680,
+     "bytes_montón": 327536,
+     "bytes_indices": 197760,
+     "bytes": 525296,
+     "indices": {
+      "visita_analitica_dia_idx": 29280,
+      "visita_analitica_pkey": 168480
+     }
+    },
+    "conteo_platillo_dia": {
+     "filas": 629,
+     "bytes_montón": 42772,
+     "bytes_indices": 27076,
+     "bytes": 69848,
+     "indices": {
+      "conteo_platillo_dia_dia_idx": 4432,
+      "conteo_platillo_dia_pkey": 22644
+     }
+    }
+   },
+   "bytes": 664840
+  },
+  "390": {
+   "dias": 390,
+   "meses": 13.0,
+   "por_tabla": {
+    "visita_analitica": {
+     "filas": 60840,
+     "bytes_montón": 4258720,
+     "bytes_indices": 2570880,
+     "bytes": 6829600,
+     "indices": {
+      "visita_analitica_dia_idx": 380640,
+      "visita_analitica_pkey": 2190240
+     }
+    },
+    "conteo_platillo_dia": {
+     "filas": 8176,
+     "bytes_montón": 555968,
+     "bytes_indices": 351944,
+     "bytes": 907912,
+     "indices": {
+      "conteo_platillo_dia_dia_idx": 57608,
+      "conteo_platillo_dia_pkey": 294336
+     }
+    }
+   },
+   "bytes": 7807208
+  },
+  "720": {
+   "dias": 720,
+   "meses": 24.0,
+   "por_tabla": {
+    "visita_analitica": {
+     "filas": 112320,
+     "bytes_montón": 7862936,
+     "bytes_indices": 4746240,
+     "bytes": 12609176,
+     "indices": {
+      "visita_analitica_dia_idx": 702720,
+      "visita_analitica_pkey": 4043520
+     }
+    },
+    "conteo_platillo_dia": {
+     "filas": 15094,
+     "bytes_montón": 1026392,
+     "bytes_indices": 649736,
+     "bytes": 1676128,
+     "indices": {
+      "conteo_platillo_dia_dia_idx": 106352,
+      "conteo_platillo_dia_pkey": 543384
+     }
+    }
+   },
+   "bytes": 14355000
+  }
+ },
+ "techo": {
+  "bytes": 8883968,
+  "de": "2026-12-06-analitica-caso-real.json: escenarios.fila_por_visita_y_platillo.por_instante.390.bytes",
+  "a_13_meses": 7807208,
+  "cabe": true,
+  "fraccion_del_techo": 0.8787974022418811
+ }
+}
