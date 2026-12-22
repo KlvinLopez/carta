@@ -451,11 +451,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Llama al mesero (una por minuto por sesión, `Idempotency-Key`)
-         * @description Avisa al personal que la mesa lo necesita (AC-12.3). Vale en cualquier momento, también
-         *     con la cuenta cerrada. 429 `LLAMADA_RECIENTE` si la mesa ya llamó hace menos de 60 s
-         *     (`Retry-After`; no es el límite general `DEMASIADAS_PETICIONES`); 403 `FUERA_DE_LA_MESA`;
-         *     410 `SESION_CERRADA`.
+         * Llama al mesero (una cada 3 minutos por sesión, `Idempotency-Key`)
+         * @description Avisa al personal que la mesa lo necesita (AC-12.3). Vale en cualquier momento, también con la cuenta cerrada. 429 `LLAMADA_RECIENTE` si la mesa ya llamó hace menos de 3 minutos (`Retry-After`; no es el límite general `DEMASIADAS_PETICIONES`); 403 `FUERA_DE_LA_MESA`; 410 `SESION_CERRADA`.
          */
         post: operations["llamar_mesero_api_v1_p_llamar_mesero_post"];
         delete?: never;
@@ -3209,7 +3206,7 @@ export interface components {
         };
         /**
          * LlamadaRespuesta
-         * @description `POST /p/llamar-mesero` (T-3.3): una por minuto por sesión (AC-12.3).
+         * @description `POST /p/llamar-mesero` (T-3.3): una cada 3 minutos por sesión (AC-12.3).
          */
         LlamadaRespuesta: {
             /**
@@ -6633,9 +6630,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorRespuesta"];
                 };
             };
-            /** @description `LLAMADA_RECIENTE`: la sesión ya llamó en los últimos 60 s (de cualquier miembro). Lleva `Retry-After` (1–60 s) y `detalles.espera_s`; no es el límite general `DEMASIADAS_PETICIONES`, que también puede responder. */
+            /** @description `LLAMADA_RECIENTE`: la sesión ya llamó en los últimos 3 minutos (de cualquier miembro). Lleva `Retry-After` (1–180 s) y `detalles.espera_s`; no es el límite general `DEMASIADAS_PETICIONES`, que también puede responder. */
             429: {
                 headers: {
+                    /** @description Segundos que faltan para poder volver a llamar. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {

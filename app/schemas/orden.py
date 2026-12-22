@@ -98,7 +98,7 @@ class ComandaDeSesion(Esquema):
 
 
 class LlamadaRespuesta(Esquema):
-    """`POST /p/llamar-mesero` (T-3.3): una por minuto por sesión (AC-12.3)."""
+    """`POST /p/llamar-mesero` (T-3.3): una cada 3 minutos por sesión (AC-12.3)."""
 
     id: UUID
     creada_en: datetime

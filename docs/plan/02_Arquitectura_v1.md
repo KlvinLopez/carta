@@ -116,7 +116,7 @@ Convenciones (prefijos, envoltura de error, idempotencia, versionado) como en [`
 | `POST /orden/items` · `PATCH /orden/items/{id}` · `DELETE /orden/items/{id}` | Mi orden | US-10 |
 | `POST /orden/confirmar` · `POST /orden/deshacer` | `Idempotency-Key` | US-11, US-12 |
 | `POST /orden/no-voy-a-pedir` | «No voy a pedir» en la ronda 1 (orden confirmada vacía); `Idempotency-Key` | US-11 |
-| `POST /llamar-mesero` | 1 por minuto por sesión | US-12 |
+| `POST /llamar-mesero` | 1 cada 3 minutos por sesión | US-12 |
 | `POST /eventos` | Lotes de hasta 50 eventos **de analítica** (no confundir con la línea de avisos) | US-24 |
 | `POST /miembros/{id}/no-lo-conozco` | «No lo conozco» (T-4.23, Spec 004): el primero avisa al personal y pregunta a la mesa (`avisado`); quien ya lo dijo de esa persona, `ya_avisado`; el segundo que confirma la saca con las reglas de «quitar» (`retirado`) o, si responde por algo de una comanda o ya cerró su cuenta, la deja al personal (`con_el_personal`). Sólo sobre quien entró a la mesa después (T-4.27, AC-42.27): sobre quien entró antes o a la vez, 409 `ENTRO_ANTES_QUE_TU` para los dos votos. 409 `SOBRE_TI_MISMO`; 404 sobre quien ya no está o es de otra mesa | US-42 |
 

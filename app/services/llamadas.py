@@ -1,4 +1,4 @@
-"""Llamada al mesero del comensal (T-3.3, US-12, AC-12.3): una por minuto por sesión.
+"""Llamada al mesero del comensal (T-3.3, US-12, AC-12.3): una cada 3 minutos por sesión.
 
 Sin FastAPI (regla dura 2). El límite se cuenta en `llamada_mesero` y no en la memoria del
 worker: vale con N workers y tras un reinicio. Protocolo de candados de `app.services.orden`
@@ -38,7 +38,12 @@ from app.services import orden as servicio_orden
 from app.services import sesion as servicio_sesion
 
 OPERACION = "llamar_mesero"
-ENFRIAMIENTO = timedelta(seconds=60)  # AC-12.3: 1 llamada por minuto por sesión
+# AC-12.3 (enmienda A7 del 22 de diciembre): una llamada cada 3 minutos por sesión, la haga quien
+# la haga. De aquí salen los textos de la ruta, el `Retry-After` máximo del contrato y, por prueba,
+# la cuenta atrás del teléfono.
+ENFRIAMIENTO = timedelta(minutes=3)
+ENFRIAMIENTO_S = int(ENFRIAMIENTO.total_seconds())
+ENFRIAMIENTO_MIN = ENFRIAMIENTO_S // 60
 CODIGO_ENFRIAMIENTO = "LLAMADA_RECIENTE"  # distinto de DEMASIADAS_PETICIONES (límite general)
 # Los motivos de una llamada (la columna no tiene CHECK). El aviso de la mesa por limpiar
 # (`mesa_por_limpiar`, T-3.25) lo retiró T-4.26 (Spec 004, A14): sus filas se quedan (regla
@@ -127,8 +132,8 @@ async def llamar(
     """Registra la llamada de la mesa al mesero. Confirma la transacción.
 
     429 `LLAMADA_RECIENTE` (con `Retry-After` y `detalles.espera_s`) si la sesión ya llamó en los
-    últimos 60 s, de quien sea; 403 `FUERA_DE_LA_MESA`; 410 de sesión, mesa o restaurante
-    cerrados."""
+    últimos `ENFRIAMIENTO`, de quien sea y aunque ya la hayan atendido; 403 `FUERA_DE_LA_MESA`;
+    410 de sesión, mesa o restaurante cerrados."""
     ambito = idempotencia.ambito(OPERACION, invitado.miembro_id)
     if clave is not None:
         guardada = await idempotencia.buscar(sesion, ambito, clave, ahora=ahora)
@@ -142,9 +147,10 @@ async def llamar(
                 await sesion.rollback()
                 return Llamada(guardada.respuesta, repetida=True)
         momento = ahora or await _hora_de_la_base(sesion)
-        # Sólo cuentan las llamadas de la ventana `(momento - 60 s, momento]`: una fila fechada
-        # en el futuro (reloj adelantado de otro worker) no bloquea la mesa y la espera nunca
-        # pasa de 60 s. A los 60 s exactos ya se puede llamar.
+        # Sólo cuentan las llamadas de la ventana `(momento - ENFRIAMIENTO, momento]`: una fila
+        # fechada en el futuro (reloj adelantado de otro worker) no bloquea la mesa y la espera
+        # nunca pasa de `ENFRIAMIENTO`. A los 3 minutos exactos ya se puede llamar. Atenderla
+        # no la cambia: la ventana corre desde `creada_en`.
         ultima = await sesion.scalar(
             select(func.max(LlamadaMesero.creada_en)).where(
                 LlamadaMesero.sesion_id == grupal.id,
