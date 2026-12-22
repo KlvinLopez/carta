@@ -23,7 +23,8 @@
 #      se había vaciado se restaura sin un solo error.
 #   7. Dice qué versión de Alembic trae la base y si esta copia del repositorio la conoce, y cuenta las
 #      filas de cada tabla (DF-27: las pruebas de integración comprueban el esquema, no los datos;
-#      los conteos son lo que dice si el respaldo trae lo que tenía la base).
+#      los conteos son lo que dice si el respaldo trae lo que tenía la base). Y nombra cada restaurante
+#      por el final de su enlace, con sus platillos, mesas y personas de alta.
 #
 # --sin-datos: restaura sólo el esquema del respaldo y la fila de `alembic_version`, sin ninguna otra
 # fila. Las pruebas de integración suponen una base vacía (varias leen tablas enteras: sobre una copia
@@ -314,5 +315,8 @@ consulta "SELECT format('  %s.%s', table_schema, table_name) || ' ' || (xpath('/
 if [ "$sin_datos" = 1 ]; then
   echo "restaurar: esta copia no trae filas: es la de las pruebas (deploy/README.md §7, paso 9)"
 else
-  echo "restaurar: compara los conteos con lo que esperabas. Si esta base va a sustituir a otra, sigue en deploy/README.md §8.7"
+  # `slug` es público: es el final del enlace de su personal. Con él se mira una carta (§8.6, paso 7).
+  echo "restaurantes de esta copia (el final de su enlace, y lo que tenía de alta):"
+  consulta "SELECT format('  %s: %s platillos, %s mesas, %s personas', r.slug, (SELECT count(*) FROM platillo x WHERE x.restaurante_id = r.id AND x.activo), (SELECT count(*) FROM mesa x WHERE x.restaurante_id = r.id AND x.activa), (SELECT count(*) FROM personal_restaurante x WHERE x.restaurante_id = r.id AND x.activo)) FROM restaurante r ORDER BY r.slug"
+  echo "restaurar: compara los conteos con lo que esperabas. Si vienes de deploy/README.md §8, sigue en su 8.6, paso 7: mirar una carta y cerrar la puerta"
 fi

@@ -132,6 +132,8 @@ T2="$(date +%s.%N)"
 scripts/restaurar.sh --llave "$TMP/llave.txt" --archivo "$TMP/respaldo.dump.age" --base "$DESTINO" --crear | tee "$TMP/salida_restaurar"
 T3="$(date +%s.%N)"
 grep -q '^  public.restaurante ' "$TMP/salida_restaurar" || { echo "FALLO: la salida no trae conteos"; exit 1; }
+# La semilla: 22 platillos (ninguno de baja), 8 mesas y 3 personas.
+grep -qx '  la-ceiba: 22 platillos, 8 mesas, 3 personas' "$TMP/salida_restaurar" || { echo "FALLO: la salida no dice qué trae cada restaurante"; exit 1; }
 conteos "$DESTINO" >"$TMP/conteos_destino"
 if diff -u "$TMP/conteos_origen" "$TMP/conteos_destino"; then echo "   conteos idénticos en las $TABLAS tablas"; else echo "FALLO: los conteos difieren"; exit 1; fi
 V_ORIGEN="$(psq -d "$ORIGEN" -c 'SELECT version_num FROM alembic_version')"
@@ -244,7 +246,7 @@ cifrar "$TMP/cola.dump.age" <"$TMP/base.dump"
 rm -f "$TMP/base.dump"
 printf 'X' >>"$TMP/cola.dump.age"
 rechaza 5 "un archivo cuyo final age no verifica" -- restaurar --archivo "$TMP/cola.dump.age" --base "$RECHAZOS"
-dice "age no pudo verificar el archivo completo"
+dice "age no pudo verificar el archivo completo: la base $RECHAZOS NO es confiable"
 
 rechaza 3 "base que ya tiene tablas" -- restaurar --archivo "$BUENO" --base "$DESTINO"
 dice "ya tiene objetos"
@@ -400,7 +402,7 @@ apagar_api
 retratar "$VIVA" viva
 scripts/restaurar.sh --llave "$TMP/llave.txt" --archivo "$TMP/ayer.dump.age" --base "$NUEVA" --crear >"$TMP/salida_vuelta"
 grep -q "la cabeza es $V_DESTINO" "$TMP/salida_vuelta" || fallar "restaurar.sh no avisa que falta migrar"
-grep -q 'deploy/README.md §8.7' "$TMP/salida_vuelta" || fallar "restaurar.sh no dice cómo seguir"
+grep -q 'sigue en su 8.6, paso 7' "$TMP/salida_vuelta" || fallar "restaurar.sh no dice cómo seguir"
 es_igual "$NUEVA" ayer # antes de `predespliegue.py`, que la migra
 echo "   ok: la base nueva es la de la hora del respaldo, fila por fila y objeto por objeto"
 predespliegue "$RAIZ" "$NUEVA"

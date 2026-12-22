@@ -31,8 +31,21 @@ def _secciones() -> dict[str, str]:
 SECCIONES = _secciones()
 
 
+# Lo que la guía entrecomilla en 8.4, 8.8 y 8.9 y no es un texto de la aplicación.
+NO_SON_DE_LA_APP = {"da de baja", "LLAMA PRIMERO", "Rollback a `v0.1.0`"}
+
+
+def _leer(ruta: str) -> str:
+    return (RAIZ / ruta).read_text(encoding="utf-8")
+
+
 def _normal(texto: str) -> str:
     return re.sub(r"\s+", " ", texto)
+
+
+def _sin_comentarios(guion: str, comentario: tuple[str, ...] = ("#",)) -> str:
+    """Lo que el guion ejecuta o dice. Un mensaje que sólo está en un comentario no sale nunca."""
+    return "\n".join(r for r in guion.splitlines() if not r.lstrip().startswith(comentario))
 
 
 @pytest.mark.parametrize("ruta", CITAN)
@@ -46,7 +59,7 @@ def test_las_secciones_que_citan_los_demas_existen(ruta: str) -> None:
 
 def test_los_pasos_que_la_guia_cita_existen() -> None:
     pasos = {
-        numero: {int(n) for n in re.findall(r"^(\d+)\. ", texto, flags=re.MULTILINE)}
+        numero: {int(n) for n in re.findall(r"^(?:\*\*Paso )?(\d+)\. ", texto, flags=re.M)}
         for numero, texto in SECCIONES.items()
     }
     todo = SECCIONES["8"].replace("*", "")
@@ -58,26 +71,98 @@ def test_los_pasos_que_la_guia_cita_existen() -> None:
     assert sueltas <= SECCIONES.keys()
 
 
-def test_los_textos_de_la_aplicacion_son_los_de_hoy() -> None:
+@pytest.mark.parametrize("seccion", ["8.4", "8.8", "8.9"])
+def test_los_textos_de_la_aplicacion_son_los_de_hoy(seccion: str) -> None:
     fuentes = _normal(
         " ".join(
-            a.read_text(encoding="utf-8")
+            _sin_comentarios(a.read_text(encoding="utf-8"), ("//", "/*", "* "))
             for a in (RAIZ / "frontend" / "src").rglob("*.ts*")
             if ".test." not in a.name and "mocks" not in a.parts
         )
     )
-    citados = set(re.findall(r"«([^»]+)»", SECCIONES["8.9"]))
-    assert len(citados) >= 9
+    texto = SECCIONES[seccion]
+    citados = set(re.findall(r"«([^»]+)»", texto)) - NO_SON_DE_LA_APP
+    citados |= set(re.findall(r"[Pp]anel(?: del dueño)? → \*\*([^*]+)\*\*", texto))
+    assert len(citados) >= 4
     assert {c for c in citados if c not in fuentes} == set()
 
 
 def test_los_mensajes_de_restaurar_son_los_de_hoy() -> None:
-    guion = (RAIZ / "scripts" / "restaurar.sh").read_text(encoding="utf-8")
-    tabla = re.findall(r"^\s+\| «([^»]+)» \|", SECCIONES["8.6"], flags=re.MULTILINE)
-    assert len(tabla) == 8
-    for mensaje in tabla:
+    dice = _sin_comentarios(_leer("scripts/restaurar.sh"))
+    filas = re.findall(r"^\s+\| («.+?») \|", SECCIONES["8.6"], flags=re.MULTILINE)
+    tabla = [m for fila in filas for m in re.findall(r"«([^»]+)»", fila)]
+    assert len(tabla) == 14
+    for mensaje in [*tabla, "listo en ", "bajando "]:
         fijo = re.split(r" r2:| '…'", mensaje)[0]
-        assert fijo in guion, mensaje
+        assert fijo in dice, mensaje
+
+
+def test_las_opciones_de_restaurar_que_cita_existen() -> None:
+    dice = _sin_comentarios(_leer("scripts/restaurar.sh"))
+    conoce = set(re.findall(r"^\s+(--[a-z-]+)(?:=\*)?\)", dice, flags=re.MULTILINE))
+    ordenes = re.findall(r"/repo/scripts/restaurar\.sh (.+)", GUIA)
+    assert len(ordenes) == 8
+    for orden in ordenes:
+        assert set(re.findall(r"--[a-z-]+", orden)) <= conoce, orden
+        assert {"--entorno", "--llave", "--base"} <= set(re.findall(r"--[a-z-]+", orden)), orden
+
+
+def test_los_enlaces_y_las_secciones_a_las_que_manda_existen() -> None:
+    enlaces = re.findall(r"\]\((?!https?:)([^)]+)\)([^.;:|]{0,12})", SECCIONES["8"])
+    assert len(enlaces) >= 11
+    for enlace, detras in enlaces:
+        ruta, _, ancla = enlace.partition("#")
+        destino = (RAIZ / "deploy" / ruta).resolve()
+        assert destino.exists(), enlace
+        if destino.suffix != ".md":
+            continue
+        titulos = re.findall(r"^#+ (.+)$", destino.read_text(encoding="utf-8"), re.MULTILINE)
+        anclas = {re.sub(r"[^\w -]", "", x.lower()).replace(" ", "-") for x in titulos}
+        assert not ancla or ancla in anclas, enlace
+        citada = re.match(r" §(\w+)", detras)
+        assert not citada or any(x.startswith(f"{citada[1]}.") for x in titulos), enlace
+    # Lo que cita de este mismo archivo por su nombre: «Desde GitHub», «Una sola vez», «Comprueba»…
+    for numero, nombre in re.findall(r"(§?\d(?:\.\d+)?)(?:, | \()«([^»]+)»", SECCIONES["8"]):
+        texto = SECCIONES.get(numero) or _seccion_del_archivo(numero.removeprefix("§"))
+        assert re.search(rf"^(?:#+ |\*\*)?{re.escape(nombre)}", texto, re.MULTILINE), nombre
+
+
+def _seccion_del_archivo(numero: str) -> str:
+    trozos = re.split(r"^## (\d+)\. ", GUIA, flags=re.MULTILINE)
+    return dict(zip(trozos[1::2], trozos[2::2], strict=True))[numero]
+
+
+def test_los_pasos_de_la_seccion_7_que_cita_existen() -> None:
+    pasos = {int(n) for n in re.findall(r"^(\d+)\. ", _seccion_del_archivo("7"), re.MULTILINE)}
+    citas = re.findall(r"§7, pasos? (\d+)(?: [ay] (\d+))?", SECCIONES["8"])
+    assert len(citas) >= 4
+    assert {int(n) for cita in citas for n in cita if n} <= pasos
+
+
+def test_lo_que_se_escribe_o_se_pulsa_en_la_operacion_existe() -> None:
+    api = " ".join(a.read_text(encoding="utf-8") for a in (RAIZ / "app").rglob("*.py"))
+    codigos = set(re.findall(r"`([A-Z]+_[A-Z_]+)`", SECCIONES["8.1"])) - {"RAILWAY_TOKEN"}
+    assert len(codigos) >= 3
+    assert {c for c in codigos if f'"{c}"' not in api} == set()
+
+    publicar = _leer(".github/workflows/deploy.yml")
+    for literal, en_el_workflow in {
+        "**Despliegue a producción**": "name: Despliegue a producción\n",
+        "en `etiqueta`": "\n      etiqueta:\n",
+        "«Prueba de humo»": "name: Prueba de humo ",
+        "marca `produccion`": "name: produccion\n",
+    }.items():
+        assert literal in SECCIONES["8.7"], literal
+        assert en_el_workflow in publicar, literal
+
+    assert "lugar del que hay en `RAILWAY_TOKEN`" in SECCIONES["8.1"]
+    assert "secrets.RAILWAY_TOKEN" in publicar
+
+    assert "`respaldos/produccion/`" in SECCIONES["8.5"]
+    assert "/respaldos/${ENTORNO}" in _sin_comentarios(_leer("deploy/respaldo/respaldar.sh"))
+    assert "R2_BUCKET_PRIVADO=carta-privado-produccion" in _leer("deploy/railway/README.md")
+    lista = _sin_comentarios(_leer("deploy/recuperacion/que_se_perdio.sql"), ("--",))
+    assert "LLAMA PRIMERO" in lista
 
 
 def test_ninguna_orden_restaura_en_una_base_que_las_pruebas_vacien() -> None:

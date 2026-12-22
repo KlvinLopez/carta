@@ -109,7 +109,7 @@ Las migraciones son compatibles hacia atrás (expandir → usar → contraer, 05
 
 1. **Haz el rollback** como arriba (botón **Rollback** o `deploy.yml` con `v0.1.0`) y espera a que el despliegue de `v0.1.0` quede **Active** en **Deployments**.
 2. **Copia el SQL.** En GitHub abre el repositorio → rama `master` → carpeta `deploy/rollback` → archivo `v0.1.0.sql` → botón **Raw** (o el icono **Copy raw file**). Selecciona todo (Ctrl+A en Windows, ⌘A en Mac) y copia. Es una sola sentencia; los renglones que empiezan con `--` son comentarios y se pegan también.
-3. **Pégalo en la base de producción.** Railway → proyecto `carta` → selector del environment **produccion** (comprueba que no dice `staging`) → tarjeta **Postgres** (no `api`) → pestaña **Data** → **Query** (editor de SQL). Pega (Ctrl+V / ⌘V) y pulsa **Run**.
+3. **Pégalo en la base de producción.** Railway → proyecto `carta` → selector del environment **produccion** (comprueba que no dice `staging`) → la tarjeta de PostgreSQL que nombra `DATABASE_URL` en **api** → **Variables** (no `api`; después de una recuperación ya no es `Postgres`) → pestaña **Data** → **Query** (editor de SQL). **Si ese `DATABASE_URL` termina en `/carta_restauracion_…`, no lo pegues aquí:** la pestaña abre otra base, vacía. Usa la terminal: §8.12, primer caso y «Vas a encender `v0.1.0`». Pega (Ctrl+V / ⌘V) y pulsa **Run**.
    - Si la pestaña **Data** no muestra el editor de SQL: Railway lo pone detrás de una opción de la cuenta (**Account Settings → Feature Flags → Raw SQL Query Tab**, según [su foro](https://station.railway.com/questions/unable-to-locate-sql-editor-in-railway-p-79cff8ee), consultado el 6 de diciembre de 2026). La alternativa es la CLI de Railway en tu computadora: `railway link` (proyecto `carta`, environment `produccion`), después `railway connect Postgres`, que abre `psql`; pega el archivo y pulsa Enter.
 4. **Lee el resumen.** Sale una sola fila, sólo con números (ningún dato de comensales):
 
@@ -201,7 +201,7 @@ Cada paso trae la variante de **Windows** (PowerShell, el de Windows 10 y 11 o e
    R2_BUCKET_PRIVADO=carta-privado-staging
    ```
 
-   Para producción, otro archivo, `restaurar-produccion.env`, igual en todo menos en el bucket, que es `carta-privado-produccion`. Tenlo listo **antes** de necesitarlo: es el que pide §8.6.
+   Para producción, otro archivo, `restaurar-produccion.env`, igual en todo menos en el bucket, que es `carta-privado-produccion`. Guarda el contenido de los dos en tu gestor de contraseñas: el archivo se crea al empezar y se borra al terminar (paso 11). El de producción es el que pide §8.6.
 
    En Windows, ábrelo con el **Bloc de notas** → **Archivo → Guardar como…** → *Tipo*: **Todos los archivos**, nombre `restaurar.env`, *Codificación*: **UTF-8** (no «UTF-8 con BOM»). Que acabe con finales de línea de Windows no importa: el guion los quita. En Mac no uses TextEdit (guarda con formato): en la Terminal escribe `nano ~/restaurar.env`, pega las líneas, Control+O, Enter y Control+X.
 5. **Tu llave privada de `age`** (la que guardaste en el gestor de contraseñas al crear el par con `age-keygen`: el archivo de texto con la llave secreta) en `llave-age.txt`, también en tu carpeta personal. En Windows, con el Bloc de notas como arriba; en Mac o Linux, con `nano ~/llave-age.txt` y después `chmod 600 ~/llave-age.txt`. Nunca dentro del repositorio ni pegada en un chat.
@@ -272,7 +272,7 @@ Abre la terminal **dentro del clon** (Windows: `cd "$env:USERPROFILE\carta-resta
 
    Debe terminar en verde (la última línea dice «2895 passed» o el número vigente). **No lo corras sobre la base del paso 8:** trae las filas reales y esas pruebas fallan por eso, no porque el respaldo esté mal. Qué dice cada comprobación: los conteos del paso 8 dicen que **los datos** volvieron (compáralos con lo que esperas de ese restaurante: mesas, platillos, personal); las pruebas del paso 9 dicen que **el esquema** del respaldo es el que espera el código. La imagen de `uv` está fijada por digest (consultado en ghcr.io el 19 de diciembre de 2026, con el mismo `uv` 0.11.32 que usan la CI y el `Dockerfile`); si en el futuro `uv sync` pide otra versión de Python, cambia la imagen siguiendo `.python-version`.
 10. **Registra:** una fila en [`docs/plan/perf/restauraciones.md`](../docs/plan/perf/restauraciones.md) (fecha, entorno, fecha del respaldo, tamaño, tiempo, revisión de Alembic, pruebas sobre la copia sin datos) y, sólo entonces, marca «Una restauración de respaldo hecha y registrada» en [05 §6](../docs/plan/05_Operacion.md).
-11. **Limpia:** `docker rm -f bd-restauracion` y `docker network rm carta-restauracion` (la misma orden en Windows y en Mac).
+11. **Limpia:** `docker rm -f bd-restauracion` y `docker network rm carta-restauracion` (la misma orden en Windows y en Mac). Y **borra de tu carpeta personal `llave-age.txt`, `restaurar.env` y `restaurar-produccion.env`**, y vacía la papelera: con los tres, quien tome tu computadora abre todos los respaldos. Viven en tu gestor de contraseñas.
 
 ### Producción: que el respaldo del día existe
 
@@ -286,205 +286,193 @@ La sesión puede ver, con `uv run python scripts/railway.py despliegues respaldo
 
 > **Con prisa, lee esto y ve a 8.1.**
 > 1. **No borres nada.** En la tarjeta de la base no pulses **Restore** a secas, **Wipe** ni **Delete**. Mientras la base de antes exista, casi todo tiene remedio.
-> 2. Para volver a una copia, esta guía siempre levanta **otra base al lado** y cambia la aplicación a ella. La de antes se queda quieta hasta que tú compruebes y digas que ya no hace falta.
+> 2. Para volver a una copia, esta guía siempre levanta **otra base al lado**, la revisa y sólo entonces cambia la aplicación a ella. La de antes se queda quieta hasta que tú digas que ya no hace falta.
 > 3. Si algo no se ve como dice aquí, **para**: nada se pierde por parar. Abre en [claude.ai/code](https://claude.ai/code) la **sesión maestra** de Carta (la conversación que lleva el proyecto) y pega lo que ves, sin contraseñas ni llaves. No puede tocar producción, pero lee el error contigo.
 
-**Toma papel y apunta** según salgan: la hora del daño · la versión con la que vas a encender (`v…`; si una versión nueva hizo el daño, la **anterior**) · el nombre de la **tarjeta** nueva (`Postgres-…`) · el nombre de la **base** nueva (`carta_restauracion_…`) · la **hora de la copia**, en hora de Ciudad de México.
+> **¿Te interrumpieron y no sabes en qué ibas?** Si **api** está apagada, avisa a los restaurantes que siguen en papel. Después, en este orden:
+>
+> 1. **¿Ibas por R2 (8.6), y la tarjeta nueva sigue con Public Access o no recuerdas haber visto una carta?** Termina 8.6 antes que nada: la línea `cd` del paso 1, los pasos 3 y 4, `$BASE = "…"` con el nombre que apuntaste, el 7 y el 8. ¿El 7 no enseña una carta? Esa copia no quedó: haz el 5 y el 6 con otro nombre, y apúntalo.
+> 2. Railway → selector en **produccion**, y sólo mira:
+>
+> | **api** | `DATABASE_URL`, en **api** y en **respaldo** | Sigue en |
+> |---|---|---|
+> | **Active** | La de antes, en los dos | La aplicación no ha cambiado de base. ¿Ya hay una tarjeta nueva? Termina 8.5 u 8.6. ¿No la hay? 8.1 |
+> | **Active** | La nueva, en los dos | 8.7, paso 6 |
+> | Apagada, o cada servicio dice algo distinto | | 8.7, desde el paso 1: repetirlo no estropea nada. En el 3, los dos deben decir **exactamente** la tarjeta y la base de tu papel. En el 4, ¿no hay nada que aplicar? Pasa al 5 |
 
-- **La base de antes:** la tarjeta de PostgreSQL que producción usa hoy (`Postgres`, o `Postgres-…` si se quedó con sufijo).
-- **La franja:** la barra de Railway, arriba del lienzo, con los cambios sin aplicar y el botón **Deploy**. Hasta que lo pulsas, nada cambia.
+**Toma papel y apunta** según salgan: la hora del daño · el nombre de **la base de antes** · la versión con la que vas a encender (`v…`) · el nombre de la **tarjeta** nueva (`Postgres-…`) · el nombre de la **base** nueva (`carta_restauracion_…`) · la **hora de la copia**, en hora de Ciudad de México.
+
+- **La base de antes:** la tarjeta de PostgreSQL que producción usaba **cuando empezó el problema**. La nombra `DATABASE_URL` en **api** → **Variables** (`Postgres`, o `Postgres-…`), mientras no la hayas cambiado tú.
+- **La franja:** la barra de Railway, arriba del lienzo, con los cambios sin aplicar y el botón **Deploy**. Hasta que lo pulsas, nada cambia. **Antes de pulsarlo, siempre, Details:** si hay un cambio que no es tuyo, para.
+- **Data → Query:** el editor de SQL, en la tarjeta de la base. Si no aparece: tu cuenta → **Account Settings** → **Feature Flags** → **Raw SQL Query Tab**.
+- **¿`DATABASE_URL` termina en `/carta_restauracion_…` y no lo pusiste tú en estos días?** Producción ya se recuperó una vez desde R2: lee ahora el primer caso de 8.12.
 - **En negritas y en inglés:** los botones, como salen en pantalla.
 - **[ensayo]:** la documentación de Railway no lo dice y nadie de Carta lo ha visto todavía. Si ahí ves otra cosa, no es que lo hayas hecho mal. **[supuesto]:** un cálculo a ojo.
 
 ### 8.1 ¿Qué pasó? Empieza aquí
 
-**Paso 1. Manda esto por WhatsApp a cada restaurante abierto.** La hora: dentro de 30 minutos, y cúmplela aunque sólo sea para decir «sigo en ello».
+**Paso 1. ¿Se quejó uno solo?** Pregúntale a otro: si a él le funciona y ve bien sus datos, atiende sólo al que se quejó y no mandes a los demás a papel. **Si son varios, manda esto por WhatsApp a cada restaurante abierto.** La hora: dentro de 30 minutos; cúmplela, aunque sólo digas «sigo en ello».
 
-> Hola, soy Calvin, de Carta. Carta está fallando y ya lo estoy arreglando. **Lo primero: copien en papel, o tómenle foto a la pantalla, lo que lleva cada mesa abierta. No cierren la app hasta tenerlo.** Después sigan en papel: pedidos y cuentas, con los precios de su carta impresa. Díganme cuando lo tengan copiado. Les escribo a más tardar a las __:__ para decirles cómo voy.
+> Hola, soy Calvin, de Carta. La app está fallando y ya lo estoy arreglando. **Lo primero: copien en papel, o tómenle foto a la pantalla, lo que lleva cada mesa abierta. No cierren la app ni la recarguen hasta tenerlo.** Después sigan en papel: pedidos y cuentas, con los precios de su carta impresa. Díganme cuando lo tengan copiado. Les escribo a más tardar a las __:__ para decirles cómo voy.
 
-Para ti: volver tarda unas **2 horas** con la computadora preparada (8.14) y unas **3** sin preparar **[supuesto]**. De noche, eso es «hoy ya no vuelve».
+Si nada se atora, volver toma **1 hora** con la computadora preparada (8.14) y **2** sin preparar **[supuesto]**. A ellos diles el doble.
 
-**Paso 2. ¿Empezó justo después de publicar una versión?** Entonces, antes que nada, vuelve el código atrás: es lo más rápido, no pierde nada y muchas veces basta. Ve a **8.3**, aunque no sepas si los datos están mal.
+**Paso 2. ¿Empezó justo después de publicar una versión?** Vuelve el código atrás antes que nada: es lo más rápido y no pierde nada. Ve a **8.3**, aunque no sepas si los datos están mal.
 
-**Paso 3. Si no**, abre en tu teléfono `https://carta.cooking/health` y `https://carta.cooking/ready` y busca tu caso:
+**Paso 3. ¿Falta la base, su disco o el proyecto, o cambiaron datos en varios restaurantes, y nadie de Carta lo hizo? Trátalo como un ataque.** Cambia la contraseña y cierra las demás sesiones de GitHub, Railway, Cloudflare y tu correo. En Railway → **carta** → **Settings** → **Tokens**, borra todos, crea otro de producción y ponlo en GitHub en lugar del que hay en `RAILWAY_TOKEN` ([`railway/README.md`](railway/README.md) §F, puntos 1 y 4): sin él no podrás encender. Díselo a la maestra: si se vieron datos personales hay 72 horas para avisar. Las demás llaves, en 8.7.
+
+**Paso 4.** Abre en tu teléfono `https://carta.cooking/health` y `https://carta.cooking/ready` y busca tu caso:
 
 | Qué ves | Qué es | Ve a |
 |---|---|---|
 | `/ready` dice `BASE_NO_DISPONIBLE` | La aplicación vive y **la base no contesta** | **8.2** |
-| Las dos dicen que todo está bien (`"status":"ok"` y `"db":"ok"`), pero en **varios restaurantes** faltan o salen cambiados platillos, mesas o pedidos | **Los datos están mal** | **8.3** |
-| Lo mismo, pero en **un solo restaurante** | Un restaurante perdió datos | **8.4** |
-| Ninguna de las dos abre | Puede ser la base o no | Railway → proyecto **carta** → arriba, el selector en **produccion** → tarjeta de PostgreSQL. En rojo, detenida o sin un disco debajo: **8.2**. En verde (**Active**): no es la base; mira **api** → **Deployments** → el último → **View Logs** y pásaselo a la maestra |
-| `/ready` dice otro código (`ALMACEN_NO_DISPONIBLE`, `ESCUCHA_DETENIDA`…) | No es la base | No es esta guía: pásaselo a la maestra |
+| Las dos dicen `ok`, pero **varios restaurantes** ven datos equivocados: faltan o cambiaron platillos, precios, mesas o pedidos | **Los datos están mal** | **8.3** |
+| Lo mismo, pero en **un solo restaurante** | A un restaurante le cambiaron o le faltan datos | **8.4** |
+| Ninguna de las dos abre, tampoco con otra red | Puede ser la base o no | Railway → proyecto **carta** → arriba, el selector en **produccion** → la base de antes. En rojo, detenida o sin un disco debajo: **8.2**. En verde (**Active**): **no es la base**, sigue en el renglón de abajo |
+| La base está en verde y nada abre; o los datos están bien y algo falla; o `/ready` dice otro código (`ALMACEN_NO_DISPONIBLE`, `ESCUCHA_DETENIDA`…) | **No es la base** | **No restaures nada.** Mira `https://status.railway.com` y `https://www.cloudflarestatus.com`: si hay un incidente, espera y mira cada 10 minutos. Si no, **api** → **Deployments** → el último → **View Logs**, y pásaselo a la maestra. ¿No le llega ninguna petición? Es Cloudflare, aunque no lo diga |
 | El proyecto **carta** ya no existe en Railway | Se perdió todo lo que vivía ahí, también sus copias | **8.2**, paso 6 |
+
+**Si todo vuelve sin usar una copia**, avisa: «Carta ya funciona y no se perdió nada. Cierren la app y ábranla otra vez. Lo que tomaron en papel se queda en papel».
 
 ### 8.2 La base no contesta, no arranca o perdió su disco
 
-Los cuatro primeros pasos no pierden nada, y lo más probable es que basten.
+Los cuatro primeros pasos no pierden nada.
 
-1. **¿Es Railway?** Abre `https://status.railway.com`. Si hay un incidente en curso, espera y no levantes nada. Vuelve a mirar cada 10 minutos.
-2. **¿Tiene su disco?** Railway → **carta** → selector en **produccion** → tarjeta de PostgreSQL. Debajo debe haber un disco (el *volume*: ahí viven los datos).
-   - **No está el disco, o no está la tarjeta:** alguien lo borró. Busca **ya** en tu correo uno de Railway sobre el volumen borrado: trae un enlace para recuperarlo y [vale 48 horas](https://docs.railway.com/volumes/reference). Ábrelo y sigue lo que diga. Si `/ready` vuelve a decir `"db":"ok"`, ve a «Volvió» (abajo). Si no hay correo o ya pasaron las 48 horas, paso 5.
+1. **¿Es Railway?** Abre `https://status.railway.com`. Si hay un incidente en curso, espera y mira otra vez cada 10 minutos; no levantes nada.
+2. **¿Tiene su disco?** Railway → **carta** → selector en **produccion** → la base de antes. Debajo debe haber un disco (el *volume*: ahí viven los datos).
+   - **No está el disco, o no está la tarjeta.** ¿Hay un disco suelto en el lienzo, sin tarjeta? Quizá sólo se desconectó **[ensayo]**: no lo borres, no restaures y díselo a la maestra. Si no hay ninguno, alguien lo borró; ¿no sabes quién?, haz el paso 3 de 8.1 y regresa. Busca **ya** en tu correo uno de Railway sobre el volumen borrado: su enlace para recuperarlo [vale 48 horas](https://docs.railway.com/volumes/reference). ¿`/ready` vuelve a decir `"db":"ok"`? «Volvió» (abajo). ¿No, o no hay correo? Paso 5.
    - **Sí está:** sigue.
-3. **Enciéndela otra vez.** Tarjeta de PostgreSQL → **Deployments** → el primero de la lista → botón **Restart** (si no aparece, menú **⋮** → **Redeploy**). Ojo: **Restart**, no **Restore**. El disco no se toca. Espera 2 minutos y recarga `/ready`. ¿Dice `"db":"ok"`? «Volvió». ¿Sigue igual? Paso 4.
-4. **¿Está lleno el disco?** Tarjeta → **Deployments** → el primero → **View Logs**. Si lees `No space left on device`: clic en el disco → **Live Resize** → elige un tamaño mayor y confirma ([no se puede volver a encoger](https://docs.railway.com/volumes)). Repite el paso 3. Si el log dice otra cosa, pásale a la maestra las últimas 20 líneas y sigue con el paso 5 sin esperar.
-5. **No arranca: hay que volver desde una copia, la más reciente que haya.** Ve a **8.5**.
-6. **Sólo si se perdió el proyecto entero:** las copias de Railway se fueron con él; queda el respaldo de R2. Vuelve a montar producción con [`railway/README.md`](railway/README.md), pasos A, E, F y G, y después haz 8.6 y 8.7. Calcula un día de trabajo, no una hora **[supuesto]**.
+3. **Enciéndela otra vez.** En esa tarjeta → **Deployments** → el primero de la lista → botón **Restart** (si no aparece, menú **⋮** → **Redeploy**). Ojo: **Restart**, no **Restore**. Espera 2 minutos y recarga `/ready`. ¿Dice `"db":"ok"`? «Volvió». ¿Sigue igual? Paso 4.
+4. **Lee su log:** ahí mismo → **View Logs**, los últimos renglones.
+   - `No space left on device`: el disco está lleno. Clic en el disco → **Live Resize** → elige un tamaño mayor y confirma ([no se puede volver a encoger](https://docs.railway.com/volumes)). Repite el paso 3.
+   - `database system is ready to accept connections`: **la base está bien; no restaures.** Reinicia igual **api**. Si en 2 minutos `/ready` no dice `"db":"ok"`, para aquí y pásale a la maestra el log de `api`.
+   - Otra cosa: pásale a la maestra las últimas 20 líneas y sigue con el paso 5 sin esperar.
+5. **No arranca: hay que volver desde una copia.** Tu **hora del daño** es la primera en que ya no funcionó: pregúntala y apúntala. Ve a **8.5**.
+6. **Sólo si se perdió el proyecto entero:** queda el respaldo de R2; staging y las copias de Railway se fueron con él. Monta otra vez los dos ambientes con [`railway/README.md`](railway/README.md), pasos A a G, y el K en cada uno antes de encender su `api` (sin él no arranca). Después, 8.6 y 8.7. Es un día de trabajo **[supuesto]**.
 
-**«Volvió»:** no se perdió nada. Abre el menú de un restaurante para comprobarlo, avisa a todos y termina aquí.
+**«Volvió»:** abre el menú de un restaurante para comprobarlo, avisa a todos (8.1, al final) y termina aquí.
 
 ### 8.3 Los datos están mal en varios restaurantes
 
-Un borrado, un cambio masivo equivocado, o una versión que los dañó.
-
 1. **Apunta la hora en que empezó**, en hora de Ciudad de México: tu **hora del daño**. Pregunta a los restaurantes cuándo lo vieron bien por última vez; si fue una versión, es la hora de su despliegue en **api** → **Deployments**.
-2. **¿Empezó con una versión nueva? Vuelve el código atrás.** Usa §4, «Desde GitHub» (no el botón de Railway), y regresa aquí cuando termine en verde. Espera un minuto y pide por teléfono a dos restaurantes que escaneen el QR de una mesa y te digan si ya está bien:
-   - **¿Ya se ven bien?** Era el código, no los datos: **no perdiste nada**. Avisa y termina aquí.
-   - **¿Siguen mal?** La versión sí escribió en la base. Sigue. Haber vuelto atrás era necesario de todos modos: si la versión dañina siguiera puesta, dañaría también la base nueva.
+2. **¿Empezó con una versión nueva? Vuelve el código atrás.** Usa §4, «Desde GitHub» (no el botón de Railway), y regresa aquí cuando termine en verde (¿en rojo, y `/ready` dice `BASE_NO_DISPONIBLE`? 8.2). **Díselo hoy a la maestra y no apruebes otra publicación hasta que confirme que está corregida:** `master` la sigue trayendo. Espera un minuto y pide a dos de los restaurantes **que se quejaron** que miren **eso mismo que estaba mal**: la carta, desde el QR de una mesa; los pedidos y las mesas, en la app del personal, cerrándola y abriéndola antes:
+   - **¿Ya se ven bien?** Era el código, no los datos: **no perdiste nada**. Avisa (8.1, al final) y termina aquí.
+   - **¿Siguen viendo datos equivocados** (un precio, un platillo, una mesa que falta y dice «No encontramos esta mesa»)? La versión sí escribió en la base. Sigue.
+   - **¿No carga, o sale otro error?** Eso no es la base. **Para:** haz lo del renglón «No es la base» de 8.1.
 3. **¿De verdad hay que regresar todo?** Volver a una copia **borra todo lo que cada restaurante hizo desde la hora de esa copia**: con el respaldo de R2, desde las 22:00 de la noche anterior al daño.
-   - **Sólo está mal la carta** (precios, nombres, platillos) y los pedidos, las mesas y el personal están bien: **no regreses**. Es más barato que cada dueño corrija su carta en su panel; para ver cómo estaba, haz 8.4 con cada restaurante. Mientras tanto, que cobren con su carta impresa.
-   - **Están mal los pedidos, las mesas, el personal, o casi todo:** sigue.
-4. **Comprueba que tienes una copia buena, antes de apagar nada.** Quieres la última de **antes** de la hora del daño, no la más reciente. Mira 8.5 y regresa.
-5. **Apaga la aplicación**, para que nadie siga pidiendo sobre datos malos: es el **paso 1 de 8.7**. Antes, espera a que los restaurantes te confirmen que ya copiaron sus mesas abiertas (10 minutos como mucho): apagada, nadie puede consultarlas. Pídele también a un restaurante el enlace con el que entra su personal (`carta.cooking/staff/…`): te servirá para revisar la copia.
-6. Ve a **8.5** y levanta la copia que elegiste.
-
-Los respaldos no se pisan: el de esta noche no borra el de ayer, y cada uno se queda 30 días.
+   - **Sólo está mal la carta, o son pocos restaurantes y los demás están bien: no regreses**, los sanos perderían su día. Haz 8.4 con cada uno.
+   - **Están mal los pedidos, el personal, o casi todo, en casi todos:** sigue.
+4. **No apagues nada todavía:** se apaga en 8.7, con la copia ya revisada. Ve a **8.5**: quieres la última copia de **antes** de la hora del daño, no la más reciente.
 
 ### 8.4 Sólo un restaurante perdió datos
 
-**No regreses toda la base por uno:** los demás perderían su día. No existe un botón que devuelva sólo un restaurante; se hace a mano. Primero descarta lo fácil, porque desde la aplicación nadie puede borrar de verdad, sólo «dar de baja»:
+**No regreses toda la base por uno:** los demás perderían su día. Primero descarta lo fácil: desde la aplicación nadie borra de verdad, sólo «da de baja»:
 
 | Qué falta | ¿Se recupera? | Cómo |
 |---|---|---|
 | Un platillo | Sí, en un minuto | Panel del dueño → **Menú** → «Dados de baja» → reactivar |
 | Una persona del personal | Sí, en un minuto | Panel → **Personal** → «Dados de baja» → **Reactivar** |
 | Un teléfono o tableta del personal | Se autoriza otra vez | Panel → **Personal** → «Aparatos autorizados» |
-| Precios, nombres o descripciones que alguien cambió | Sí, a mano | La aplicación no guarda el valor anterior. Está en el PDF o la carta impresa del restaurante, o en una copia levantada al lado (abajo) |
+| Precios, nombres o descripciones que alguien cambió | Sí, a mano | Están en el PDF o la carta impresa del restaurante, o en una copia levantada al lado (abajo). Mientras, que cobre con la impresa |
+| Una mesa | Sí, con otro QR | Panel → **Mesas** → agregarla, e imprimir su QR |
 | Un QR regenerado | **No** | El código viejo no vuelve: se imprime y se pega el nuevo |
-| Pedidos, cuentas o pagos de un día | **No desde la aplicación** | Nada los borra desde Carta. Si faltan de verdad, algo escribió en la base por fuera: díselo a la maestra antes de tocar nada |
+| Pedidos, cuentas o pagos de un día | **No desde la aplicación** | Nada los borra desde Carta: si faltan, algo escribió en la base por fuera. Díselo a la maestra antes de tocar nada |
 
-**Para ver cómo estaba su carta antes,** levanta una copia al lado y **no hagas 8.7**: la aplicación sigue con su base de siempre y nadie nota nada.
+¿Nadie sabe quién lo cambió? Que el dueño cambie la contraseña del correo con el que entra a su panel, y díselo a la maestra.
 
-- **Con una copia de Railway** (8.5, A o B): en la tarjeta nueva, pestaña **Data** (o **Database**), abre la tabla `restaurante`, copia el `id` del afectado y busca ese id en la tabla `platillo`.
+**Para ver cómo estaba su carta antes,** apunta a qué hora cambió y levanta una copia de antes, al lado. **No hagas 8.7 ni 8.10:** la aplicación sigue con su base de siempre.
+
+- **Con una copia de Railway** (8.5, A o B): en GitHub abre [`recuperacion/carta_de_antes.sql`](recuperacion/carta_de_antes.sql) → **Copy raw file**. En la tarjeta **nueva** → **Data** → **Query**, pégalo, cambia `:'restaurante'` por el final del enlace de su personal **entre comillas simples** (`'la-ceiba'`) y pulsa **Run**. ¿Sale vacía? 8.12.
 - **Con el respaldo de R2** (8.6, pasos 1 a 8): el paso 7 enseña justo esa lista, y el 8 cierra la puerta.
 
-Lo que sea poco, se vuelve a capturar a mano en el panel. Lo que sea mucho, pídelo a la maestra: tendría que escribir un guion que pase sólo esas filas, probarlo en staging y revisarlo contigo antes de correrlo. Toma horas, no minutos, y hoy ese guion **no existe**. Al terminar, borra la tarjeta nueva como dice 8.10; ésta no tiene que esperar 7 días.
+Mándale la lista al dueño para que la capture en su panel. Si es demasiado, haría falta un guion que hoy **no existe**: pídeselo a la maestra (son horas) y **no borres la copia** mientras tanto.
+
+**Cuando ya nadie la necesite, borra la tarjeta que creaste (y las que fallaron), y nada más.** Abre **api** → **Variables** → `DATABASE_URL`: la tarjeta que nombra es la que todos están usando, **no la toques**. En la otra: **Settings** → **Danger** → **Delete Service**, y lee el nombre dos veces.
 
 ### 8.5 Elegir la copia y levantarla al lado
 
-Usa el **primer renglón que puedas**. Para A y B, mira en Railway → **produccion** → tarjeta de la base de antes → pestaña **Backups**: si está vacía, tu camino es C: comprueba lo que dice su renglón y ve a **8.6**.
+Usa el **primer renglón que puedas**. Para A y B, mira en Railway → **produccion** → la base de antes → pestaña **Backups**. ¿Está vacía, o no hay tarjeta? Tu camino es C: comprueba su renglón y ve a **8.6**.
 
 | | Copia | Se pierde lo hecho desde… | Cómo saber si la tienes |
 |---|---|---|---|
-| **A** | Un minuto exacto (*point-in-time recovery*, PITR) | unos minutos antes del daño | En **Backups** hay un selector de día y hora |
-| **B** | Copia del disco (*volume backup*) | la hora de la copia (una al día) | En **Backups** hay una lista con fechas |
+| **A** | Un minuto exacto (*point-in-time recovery*, PITR) | unos minutos antes del daño | Hay un selector de día y hora |
+| **B** | Copia del disco (*volume backup*) | la hora de la copia (una al día) | Hay una lista con fechas |
 | **C** | Respaldo de Carta en R2 | las 22:00, hora de Ciudad de México, de la noche del respaldo | Dos cosas: (1) Cloudflare → **R2 Object Storage** → `carta-privado-produccion` → `respaldos/produccion/` tiene un archivo con la fecha que necesitas (la regla, en 8.6, paso 5); (2) tu **llave de `age`** está en tu gestor de contraseñas |
 
-Las copias de **antes** de la hora del daño sirven; las de después ya lo traen dentro. Si la base murió (8.2), quieres la más nueva. **¿B y C se llevan pocas horas? Usa B**: C cuesta más tiempo del que salva.
+**Cuidado con la hora:** Railway puede enseñarla en UTC **[ensayo]**; réstale 6 (las 03:00 UTC del 22 son las **21:00 del 21**). Ya convertida, sólo sirve una copia de **antes** de la hora del daño. **Apúntala.** **¿B y C se llevan pocas horas? Usa B**: C cuesta más tiempo del que salva.
 
-**Apunta la hora de la copia que elijas, en hora de Ciudad de México:** la vas a escribir en el mensaje a los restaurantes. Si Railway la enseña en UTC **[ensayo]**, réstale 6: las 03:00 UTC del 22 son las **21:00 del 21**.
-
-**¿No tienes ninguna?** No apagues ni instales nada, y no borres la base de antes: es lo único que hay. Los datos que siguen ahí se arreglan uno por uno; díselo a la maestra.
+**¿No tienes ninguna?** No apagues nada ni borres la base de antes: es lo único que hay. Díselo a la maestra.
 
 **A. Volver a un minuto exacto**
 
-1. Pestaña **Backups** → en el selector, elige unos minutos **antes** de la hora del daño (o el último momento que ofrezca, si la base murió).
-2. Pulsa **Restore to this moment**. Aparece una tarjeta **nueva**, con un nombre como `Postgres-restored-20261222-2315`. La de antes no se toca.
+1. Pestaña **Backups** → en el selector, elige unos minutos **antes** de la hora del daño. (¿El selector está en UTC **[ensayo]**? Súmale 6.)
+2. Pulsa **Restore to this moment**. Aparece una tarjeta **nueva**: apunta su nombre (`Postgres-restored-20261222-2315`, por ejemplo). La de antes no se toca.
 3. Si la nueva queda en la franja, pulsa **Deploy**. Espera a que diga **Active** y ve a «Comprueba», abajo.
 
 **B. Volver a la copia del disco**
 
 1. Pestaña **Backups** → en la fila de la copia que quieres, menú **⋮** → **Restore into new service** → confirma. **En el mismo menú hay un Restore a secas: ése trabaja sobre la base de antes. No lo uses.**
-2. Aparece en espera una tarjeta nueva, con un nombre como `Postgres-restored-20261203-2344`. Pulsa **Deploy** en la franja, espera a que diga **Active** y ve a «Comprueba».
+2. Aparece en espera una tarjeta nueva: apunta su nombre (`Postgres-restored-20261203-2344`, por ejemplo). Pulsa **Deploy** en la franja, espera a que diga **Active** y ve a «Comprueba».
 
 **¿No llega a Active en 10 minutos, o sale en rojo?** No insistas: prueba con la copia anterior y, si tampoco, con C (8.6). Deja las tarjetas fallidas; se borran al final.
 
 **Comprueba** (A y B)
 
 1. La tarjeta nueva tiene su propio disco debajo.
-2. En su pestaña **Data** (o **Database**), la tabla `restaurante` trae a tus restaurantes. Si el problema eran los precios, mira la columna `precio` de `platillo`. Si no es lo que esperabas, no pasa nada: la aplicación todavía no usa esta base. Prueba con otra copia.
-3. En **Variables** de la tarjeta nueva, pulsa el ojo de `PGHOST`: debe llevar el nombre de la tarjeta **nueva**, en minúsculas y terminado en `.railway.internal` **[ensayo]**. Si lleva el de la base de antes, la aplicación volvería a la de antes: apúntalo, y en 8.7, paso 2, usa «Dos casos raros».
-4. **Sólo si vas a encender `v0.1.0`:** corre su SQL (§4, «Rollback a `v0.1.0`», pasos 2 a 4) en la tarjeta **nueva**.
-5. **Apunta el nombre exacto de la tarjeta nueva** y ve a **8.7**.
+2. En su pestaña **Data** (o **Database**), la tabla `restaurante` trae a tus restaurantes; apunta el `slug` de uno que conozcas. Mira lo que estaba mal (`platillo`, `mesa`, `comanda`), y que lo último de `comanda` (`creada_en`, en UTC) sea de **antes** del daño. ¿Sale vacía? 8.12. Si no es lo que esperabas, prueba con otra copia: la aplicación todavía no usa ésta.
+3. **¿Vienes de 8.4 o del ensayo del disco (8.14, paso 9)? Para aquí y vuelve a tu sección.** Lo que sigue cambia la aplicación.
+4. En **Variables** de la tarjeta nueva, pulsa el ojo de `PGHOST`: debe llevar el nombre de la tarjeta **nueva**, en minúsculas y terminado en `.railway.internal` **[ensayo]**. Si lleva el de la base de antes, apúntalo y lee 8.12.
+5. Ve a **8.7**. (Si vas a encender `v0.1.0`, antes haz lo que dice 8.12.)
 
 ### 8.6 El respaldo de R2, desde tu computadora
 
-Es el camino más largo, y el único que no depende de que Railway conserve algo. Hace falta una terminal porque el archivo está cifrado y **tu llave de `age` nunca sube a un servidor**.
+**¿Es la primera vez en esta computadora?** Haz primero los pasos 1 a 5 de §7 («Una sola vez»), **sólo esos cinco**, y regresa aquí: es una hora **[supuesto]**. Donde §7 dice staging, tú usa `restaurar-produccion.env` y un token que alcance `carta-privado-produccion`.
 
-**¿Es la primera vez en esta computadora?** Haz primero los pasos 1 a 5 de §7 («Una sola vez»), **sólo esos cinco**, y regresa aquí: es una hora **[supuesto]**. En §7 se habla de staging; tú usa el archivo `restaurar-produccion.env` y un token que alcance `carta-privado-produccion`.
+Cada bloque se copia y se pega en la terminal (**¿Mac o Linux?** Las mismas órdenes, en 8.12). Si hay que cambiarle algo, hazlo antes en el Bloc de notas. Después de pegar, pulsa **Enter**. **No cierres la ventana** hasta el paso 8. Si se cierra, abre otra y repite la línea `cd` del paso 1, el 4 y el 5; si ya habías restaurado, `$BASE` es **el nombre que apuntaste**: `$BASE = "carta_restauracion_…"`.
 
-Cada bloque se copia y se pega en la terminal. Si hay que cambiarle algo, hazlo antes en el Bloc de notas. Después de pegar, pulsa **Enter**. **No cierres la ventana** hasta el paso 8: si se cierra, abre otra y repite la línea `cd` del paso 1, el 4 y el 5.
-
-1. **Prepara la herramienta.** Abre Docker Desktop y espera **Engine running**. Abre **PowerShell** (menú Inicio) y pega:
+1. **Prepara la herramienta.** En tu carpeta personal deben estar `llave-age.txt` y `restaurar-produccion.env`; si no, créalos con lo que guarda tu gestor de contraseñas (§7, pasos 4 y 5). Abre Docker Desktop y espera **Engine running**. Abre **PowerShell** (menú Inicio) y pega:
 
    ```powershell
    cd "$env:USERPROFILE\carta-restaurar"
+   git pull
    docker build -t carta-respaldo deploy/respaldo
    ```
 
-   Tarda uno o dos minutos y debe terminar sin líneas de `ERROR`. Si bajaste la carpeta con Git hace días, corre antes `git pull`. Si dice que no encuentra el *daemon* o el *engine*, Docker Desktop no está abierto.
-
-   <details><summary>Mac o Linux</summary>
-
-   ```bash
-   cd ~/carta-restaurar
-   docker build -t carta-respaldo deploy/respaldo
-   ```
-   </details>
+   Tarda uno o dos minutos y debe terminar sin líneas de `ERROR` (si bajaste el ZIP, `git pull` falla y no importa). ¿No encuentra el *daemon* o el *engine*? Docker Desktop no está abierto.
 2. **Crea la base nueva, vacía.** Railway → selector en **produccion** → **+ New** → **Database** → **Add PostgreSQL**. Sale una tarjeta con sufijo, por ejemplo `Postgres-k3x9`. **Apunta su nombre exacto y no lo cambies.** Pulsa **Deploy** en la franja y espera **Active**, con su disco debajo.
-   - Mira **Settings** → **Source**: la imagen debe terminar en `:18` **[ensayo]**. Si termina en otro número, para y pásaselo a la maestra: el respaldo de cada noche se hace con la versión 18 y no podría leer esa base.
+   - En **Settings** → **Source** la imagen debe terminar en `:18` **[ensayo]**. Si no, para y díselo a la maestra.
 3. **Ábrele una puerta a internet, sólo por un rato.** Tarjeta **nueva** → **Settings** → **Networking** → **Public Access** → actívalo. Sale una dirección como `algo.proxy.rlwy.net:12345`: lo de antes de los dos puntos es el **host**; el número, el **puerto**.
-4. **Escribe a qué base te conectas.** Cambia el host y el puerto por los del paso 3 y pega estas tres líneas:
+4. **Escribe a qué base te conectas.** Cambia el host y el puerto por los del paso 3 y pega estas dos líneas:
 
    ```powershell
    $env:PGHOST = "algo.proxy.rlwy.net"
    $env:PGPORT = "12345"
-   $BASE = "carta_restauracion_" + (Get-Date -Format yyyyMMdd)
    ```
 
    Después pega **sola** esta otra y pulsa Enter. Se queda esperando:
 
    ```powershell
-   $env:PGPASSWORD = Read-Host "Contraseña"
+   $env:PGPASSWORD = [System.Net.NetworkCredential]::new("", (Read-Host "Contraseña" -AsSecureString)).Password
    ```
 
-   Ahora ve a Railway, tarjeta nueva → **Variables** → `PGPASSWORD` → copiar. Vuelve a la terminal, pégala y pulsa Enter. No la pegues en ningún chat.
+   Ahora ve a Railway, tarjeta nueva → **Variables** → `PGPASSWORD` → copiar. Vuelve a la terminal, pégala con el **botón derecho** del ratón y pulsa Enter: sólo se ven asteriscos **[ensayo]**.
+5. **Elige el respaldo y escribe su fecha.** Cada archivo se hace a las 22:00 de Ciudad de México y lleva la fecha del **día siguiente**. Con tu hora del daño:
 
-   No cambies el nombre `carta_restauracion_…`, y nunca le pongas la palabra `test`: las pruebas del proyecto vacían las bases que la llevan.
-
-   <details><summary>Mac o Linux</summary>
-
-   ```bash
-   export PGHOST=algo.proxy.rlwy.net
-   export PGPORT=12345
-   BASE=carta_restauracion_$(date +%Y%m%d)
-   ```
-
-   Después, sola, esta otra (al pegar la contraseña no se ve nada; es normal):
-
-   ```bash
-   read -rs PGPASSWORD && export PGPASSWORD
-   ```
-   </details>
-5. **Elige el respaldo y escribe su fecha.** Cada archivo se hace a las 22:00 de Ciudad de México y lleva la fecha del **día siguiente**. La regla, en hora de Ciudad de México:
-
-   | Tu caso | Fecha que escribes | Ejemplo |
+   | El daño empezó… | Fecha que escribes | Ejemplo |
    |---|---|---|
-   | La base se perdió (8.2) | la palabra `ultimo` | |
-   | El daño empezó **antes de las 22:00** | la **de ese mismo día** | Daño el 21 a las 15:00 → `2026-12-21`, que se hizo el 20 a las 22:00 |
-   | El daño empezó **después de las 22:00** | la **del día siguiente** | Daño el 21 a las 23:30 → `2026-12-22`, que se hizo el 21 a las 22:00 |
+   | **antes de las 22:00** | la **de ese mismo día** | Daño el 21 a las 15:00 → `2026-12-21`, que se hizo el 20 a las 22:00 |
+   | **después de las 22:00** | la **del día siguiente** | Daño el 21 a las 23:30 → `2026-12-22`, que se hizo el 21 a las 22:00 |
 
-   Si fue casi a las 22:00, usa la del mismo día. **Si vienes de 8.3 o de 8.4, nunca escribas `ultimo`:** a las 22:00 de hoy el último ya trae el daño dentro. Cambia la fecha y pega:
+   - **¿Datos dañados casi a las 22:00?** La del mismo día.
+   - **Nunca escribas `ultimo`** (es para el ensayo): puede traer el daño, o ser de una base que ya estaba vacía.
+
+   Cambia la fecha y pega las tres líneas. La última te enseña el nombre de la base: **apúntalo**, lleva la fecha del respaldo. No le pongas la palabra `test`: las pruebas del proyecto vacían las bases que la llevan.
 
    ```powershell
    $FECHA = "AAAA-MM-DD"
+   $BASE = "carta_restauracion_" + $FECHA.Replace("-", "")
+   $BASE
    ```
-
-   <details><summary>Mac o Linux</summary>
-
-   ```bash
-   FECHA=AAAA-MM-DD
-   ```
-   </details>
 6. **Restaura.** Este bloque se pega tal cual:
 
    ```powershell
@@ -494,146 +482,127 @@ Cada bloque se copia y se pega en la terminal. Si hay que cambiarle algo, hazlo 
      sh /repo/scripts/restaurar.sh $FECHA --entorno produccion --llave /llave-age.txt --base $BASE --crear
    ```
 
-   <details><summary>Mac o Linux</summary>
-
-   ```bash
-   docker run --rm --env-file ~/restaurar-produccion.env \
-     -e PGHOST -e PGPORT -e PGPASSWORD -e PGUSER=postgres -e PGSSLMODE=require \
-     -v "$PWD":/repo:ro -v ~/llave-age.txt:/llave-age.txt:ro carta-respaldo \
-     sh /repo/scripts/restaurar.sh "$FECHA" --entorno produccion --llave /llave-age.txt --base "$BASE" --crear
-   ```
-   </details>
-
-   Puede pasar un minuto o más sin que se mueva nada. **Bien:** ves «restaurar: listo en N s … base carta_restauracion_…», una línea `alembic: …` y una lista de tablas con cuántas filas trae cada una. **Apunta el nombre de la base.** Lee también la línea «bajando …»: es el archivo que usó, y la hora de la copia son las 22:00 del día anterior a su fecha. Si falla, no quedó nada a medias y puedes repetir:
+   Puede pasar un minuto o más sin que se mueva nada: mientras, cumple con los restaurantes la hora que les diste. **Bien:** ves «restaurar: listo en N s …» y, al final, cada restaurante con el final de su enlace y sus platillos, mesas y personas. **Apunta la hora de la copia:** las 22:00 del día **anterior** a la fecha del nombre. **Sin «listo», esa base no se usa**; busca el mensaje:
 
    | Mensaje | Qué hacer |
    |---|---|
    | «la fecha debe ser AAAA-MM-DD o ultimo» | Te faltó cambiar la fecha del paso 5 |
-   | «no pude conectarme al servidor de PostgreSQL» | Host, puerto o contraseña mal copiados, o la puerta del paso 3 no está abierta. Repite el paso 4 |
+   | «PGHOST no es el nombre de un servidor» · «PGPORT no es un puerto» · «no pude conectarme al servidor de PostgreSQL» | Host, puerto o contraseña mal copiados, o la puerta del paso 3 no está abierta. Repite el paso 4 |
    | «no pude listar r2:…» | El token de R2 o el nombre del bucket en `restaurar-produccion.env` |
-   | «no hay respaldo de '…'» | Ese día no hubo archivo: usa la fecha anterior |
-   | «la llave no existe o no se puede leer» | El archivo no se llama `llave-age.txt` o no está en tu carpeta personal. Docker crea ahí una **carpeta** con ese nombre cuando no lo encuentra: bórrala, guarda el archivo (§7, paso 5) y repite |
-   | «la llave no abre el archivo» | `llave-age.txt` no es la llave correcta, o se guardó incompleta |
-   | «ya tiene tablas» | Ya habías restaurado en esa base. Pega `$BASE = $BASE + "_b"` (Mac: `BASE=${BASE}_b`) y repite el paso 6 |
+   | «no hay respaldo de '…'» | Ese día no hubo archivo: repite el paso 5 con la fecha anterior |
+   | «la llave no existe o no se puede leer» · «la llave no abre el archivo» | `llave-age.txt` no está en tu carpeta personal, o no es la llave completa. Si no lo encuentra, Docker crea ahí una **carpeta** con ese nombre: bórrala, guarda el archivo (§7, paso 5) y repite |
+   | «ya tiene objetos» · «otra conexión sigue abierta en la base» · «age no pudo verificar el archivo completo» | Esa base ya no sirve. **Usa otro nombre:** pega `$BASE = $BASE + "_b"`, apúntalo y repite el paso 6 |
+   | «esta copia no trae ningún restaurante» | Se hizo cuando la base ya estaba vacía: repite el paso 5 con la fecha anterior, y el 6 |
+   | «la restauración falló» | Repite el paso 6. Si vuelve a salir, pásale a la maestra lo que dice y prueba con la fecha anterior (paso 5) |
    | «finales de línea de Windows» | Borra la carpeta `carta-restaurar` y bájala otra vez (§7, paso 2) |
 
-   Si los acentos salen como letras raras, es la ventana de Windows, no un fallo.
-7. **Mira que lo de adentro esté bien.** Los conteos no enseñan un precio equivocado. En vez de `la-ceiba`, escribe el final del enlace del personal de un restaurante que conozcas (`carta.cooking/staff/…`) y pega, en Windows o en Mac:
+   ¿Diez minutos sin moverse? Control+C, y repite con otro nombre.
+7. **Mira que lo de adentro esté bien.** En vez de `la-ceiba`, escribe uno de los nombres que salieron al final del paso 6, de un restaurante que conozcas (o el que se quejó), y pega:
 
    ```text
    docker run --rm -e PGHOST -e PGPORT -e PGPASSWORD -e PGUSER=postgres -e PGSSLMODE=require -v "${PWD}:/repo:ro" -w /repo/deploy/recuperacion carta-respaldo psql -d "$BASE" -v restaurante=la-ceiba -P pager=off -f carta_de_antes.sql
    ```
 
-   Sale su carta: categoría, platillo, precio y si estaba agotado. Si no sale ningún renglón, ese nombre no existe en la copia: revísalo. ¿Está mal? Elige una fecha anterior (paso 5): el renglón «ya tiene tablas» del paso 6 dice cómo repetir sin borrar nada.
-   - **Sólo si vas a encender `v0.1.0`:** la copia puede traer mesas que esa versión no entiende (§4, «Rollback a `v0.1.0`»). Pega también esto; responde un solo renglón de números. Si dice que una columna no existe, la copia es más vieja y no hace falta:
-
-     ```text
-     docker run --rm -e PGHOST -e PGPORT -e PGPASSWORD -e PGUSER=postgres -e PGSSLMODE=require -v "${PWD}:/repo:ro" -w /repo/deploy/rollback carta-respaldo psql -d "$BASE" -P pager=off -f v0.1.0.sql
-     ```
-8. **Cierra la puerta.** Tarjeta nueva → **Settings** → **Networking** → quita **Public Access** (papelera o **Remove** **[ensayo]**). La dirección `…proxy.rlwy.net` debe desaparecer; la aplicación no la necesita, habla con la base por dentro. Cierra la ventana de PowerShell: con ella se va la contraseña.
-9. Ve a **8.7**. No te asustes si la pestaña **Data** de la tarjeta nueva sale vacía: enseña otra base (`railway`) del mismo servidor. La tuya es `carta_restauracion_…`, y la acabas de ver en el paso 7.
+   Sale su carta: categoría, platillo, precio y si estaba agotado. **¿Vienes de 8.4? Cópiala ahora en un archivo:** al cerrar la ventana se va. ¿Está mal? Repite el paso 5 con una fecha anterior, y el 6. (Si vas a encender `v0.1.0`, haz ahora lo que dice 8.12.)
+8. **Cierra la puerta.** La misma tarjeta del paso 3 → **Settings** → **Networking** → quita **Public Access** (papelera o **Remove** **[ensayo]**). La dirección `…proxy.rlwy.net` debe desaparecer; el cambio es inmediato, **no pulses Deploy**. Cierra la ventana de PowerShell: con ella se va la contraseña. **Borra de tu carpeta personal `llave-age.txt`, `restaurar-produccion.env` y `restaurar.env`,** y vacía la papelera: viven en tu gestor de contraseñas.
+9. **¿Vienes de 8.4? Para aquí y vuelve.** Si no, ve a **8.7**. Su pestaña **Data** sale vacía: es normal, tu base es `carta_restauracion_…`.
 
 ### 8.7 Cambiar la aplicación a la base nueva
 
 **Dos servicios usan la base: `api` y `respaldo`.** Si olvidas el segundo, la aplicación funciona, pero cada noche se respalda la base vieja.
 
-1. **Apaga la aplicación** (si no lo hiciste ya en 8.3). Railway → **produccion** → **api** → **Deployments**. **Apunta la versión** del despliegue activo: empieza por `v`, como `v0.2.0`. (Si no la ves: GitHub → **Releases**, la de arriba; o la siguiente, si volviste el código atrás.) En ese despliegue, menú **⋮** → **Remove** → confirma. Quita la versión que corre, no el servicio ni sus variables. Bien: `https://carta.cooking/ready` da una página de error. Los comensales que ya tenían el menú abierto lo siguen viendo, con los precios que tenía. **¿Te mandó aquí 8.3? Regresa a su paso 6.**
+1. **Apaga la aplicación**, ya con la copia revisada, su puerta cerrada y las mesas en papel. Entre las 21:50 y las 22:20 no empieces: corre el respaldo y puede estorbar. **Apunta la versión con la que vas a encender:** la etiqueta que escribiste en **Run workflow**, si volviste el código atrás; si no, la del último despliegue que aprobaste (GitHub → **Actions** → **Despliegue a producción**). Después, Railway → **produccion** → **api** → **Deployments** → el activo → menú **⋮** → **Remove** → confirma. Quita la versión que corre, no el servicio ni sus variables. Bien: `https://carta.cooking/ready` da una página de error.
+   - **¿Te arrepientes?** Mientras no cambies `DATABASE_URL`, haz sólo el paso 5 y todo queda como estaba.
+   - **¿La base de antes todavía abre?** Corre ahora **la lista de lo que se perdió** (8.8) y apunta los restaurantes con «LLAMA PRIMERO»: ahí vuelve a entrar gente que alguien quitó.
 2. **Prepara el valor nuevo** en el Bloc de notas, con los nombres que apuntaste:
-   - **Si vienes de A o B** (la tarjeta se llama, por ejemplo, `Postgres-restored-20261203-2344`):
+   - **Si vienes de A o B:**
 
      ```text
      ${{Postgres-restored-20261203-2344.DATABASE_URL}}
      ```
-   - **Si vienes de R2** (tarjeta `Postgres-k3x9`, base `carta_restauracion_20261222`). Es **una sola línea**; el nombre de la tarjeta va cuatro veces y el de la base, al final:
+   - **Si vienes de R2** (tarjeta `Postgres-k3x9`, base `carta_restauracion_20261222`). Es **una sola línea**: la tarjeta va cuatro veces y la base, al final:
 
      ```text
      postgresql://${{Postgres-k3x9.PGUSER}}:${{Postgres-k3x9.PGPASSWORD}}@${{Postgres-k3x9.PGHOST}}:${{Postgres-k3x9.PGPORT}}/carta_restauracion_20261222
      ```
 
-     Aquí **no** sirve `${{Postgres-k3x9.DATABASE_URL}}`: apunta a la base `railway`, que está vacía, y la aplicación encendería sin ningún restaurante.
-   - **Dos casos raros con A o B.** Si `PGHOST` no era el de la nueva (8.5, «Comprueba»), usa la línea larga con `RAILWAY_PRIVATE_DOMAIN` en lugar de `PGHOST` y `railway` al final **[ensayo]**. Si el valor que hay hoy en `DATABASE_URL` termina en `/carta_restauracion_…` (ya hubo otra recuperación), usa la línea larga y termínala con ese mismo nombre.
-3. **Copia primero el valor que hay hoy** en **api** → **Variables** → `DATABASE_URL` (algo como `${{Postgres.DATABASE_URL}}`) y guárdalo en el Bloc de notas: es tu camino de regreso. Después, en esa variable, **⋮** → **Edit** → borra, pega el valor nuevo y guarda. Haz **exactamente lo mismo** en **respaldo** → **Variables**.
+     Aquí **no** sirve `${{Postgres-k3x9.DATABASE_URL}}`: apunta a otra base, `railway`, vacía.
+3. **Copia primero el valor que hay hoy** en **api** → **Variables** → `DATABASE_URL` (algo como `${{Postgres.DATABASE_URL}}`) y guárdalo en el Bloc de notas: es tu camino de regreso. Si ya nombra la tarjeta nueva, te interrumpieron aquí: el regreso es el que guardaste entonces, no éste. Después, en esa variable, **⋮** → **Edit** → borra, pega el valor nuevo y guarda. Haz **exactamente lo mismo** en **respaldo** → **Variables**.
    - Pulsa el ojo de `DATABASE_URL`: cada `${{…}}` debe salir cambiado por su valor **[ensayo]**. Si uno sale tal cual o vacío, el nombre de la tarjeta está mal escrito.
-4. **Aplica.** En la franja de cambios pendientes, **Details**: deben salir **dos** cambios, uno en `api` y otro en `respaldo`. Si hay otro que no hiciste tú, para y averigua qué es antes de aplicarlo. Pulsa **Deploy**. Si `api` empieza a encender, espera a que termine; si en 2 minutos no se mueve, sigue: es normal.
-5. **Enciende la aplicación con la versión que apuntaste. Si el daño empezó con una versión nueva, es la anterior, nunca la que lo hizo:** repetiría el daño sobre la base nueva. GitHub → repositorio **carta** → **Actions** → **Despliegue a producción** → **Run workflow** → en `etiqueta`, esa versión → **Run workflow**. Abre la corrida que aparece → **Review deployments** → marca `produccion` → **Approve and deploy**. Hazlo aunque `api` ya haya encendido sola: así sabes qué versión corre, y el trabajo «Prueba de humo» comprueba que la base contesta. Si a la base le faltan migraciones, la aplicación se las aplica al encender.
+   - **¿Lo tratas como un ataque?** Cambia aquí también `SECRET_KEY` en **api** (se hace como en [`railway/README.md`](railway/README.md), «Antes de empezar»; todos tendrán que volver a entrar) y las dos llaves de R2 en **api** y **respaldo** (un token nuevo en Cloudflare con permiso **Object Read & Write**, sólo para los dos buckets de producción; borra el viejo). Con A o B, además, la contraseña de la tarjeta nueva: **Config** → **Regenerate** **[ensayo]**; con C ya es otra. Las llaves que faltan, en 8.10.
+4. **Aplica.** En la franja, **Details**: deben salir **dos** cambios, uno en `api` y otro en `respaldo` (más, si cambiaste llaves). Pulsa **Deploy**. Si `api` empieza a encender, espera a que termine; si en 2 minutos no se mueve, sigue: es normal.
+5. **Enciende la aplicación con la versión que apuntaste. Si el daño empezó con una versión nueva, es la anterior, nunca la que lo hizo:** repetiría el daño sobre la base nueva. GitHub → repositorio **carta** → **Actions** → **Despliegue a producción** → **Run workflow** → en `etiqueta`, esa versión → **Run workflow**. Abre la corrida que aparece → **Review deployments** → marca `produccion` → **Approve and deploy**. Hazlo aunque `api` ya haya encendido sola.
    - Todo en verde: paso 6.
-   - En rojo: **api** → **Deployments** → el último → **View Logs**. Si lees `password authentication failed`, `does not exist` o `could not translate host name`, el valor del paso 2 está mal: corrígelo en los dos servicios y repite 4 y 5. Si son entre las 21:50 y las 22:20, espera a las 22:20 y repite el 5: a esa hora corre el respaldo y puede detener una migración. Otra cosa: a la maestra. Si sólo sale en rojo «Prueba de humo», abre `/ready`: si dice `"db":"ok"`, sigue; si no, trátalo igual que lo anterior.
-6. **Comprueba:** `https://carta.cooking/ready` dice `"db":"ok"`. Llama a un restaurante y pide dos cosas: que escaneen el QR de una mesa y te lean **el nombre y dos precios**, y que un mesero entre a la app y vea sus mesas. ¿Ya cerraron todos? Basta con `/ready` y lo que viste en la copia; llama antes de que abran. Si te dicen que sale «Todavía no tienes un restaurante» o un menú que no abre en ninguno, apuntaste a una base vacía: revisa el paso 2.
+   - En rojo: **api** → **Deployments** → el último → **View Logs**. Si lees `password authentication failed`, `does not exist` o `could not translate host name`, el valor del paso 2 está mal: corrígelo en los dos servicios y repite 4 y 5. Otra cosa: a la maestra. Si sólo falla el trabajo «Prueba de humo» y `/ready` dice `"db":"ok"`, sigue.
+6. **Comprueba que no quedó en una base vacía.** `/ready` no te lo dice: contesta bien con cualquiera. Abre en tu teléfono `https://carta.cooking/api/v1/p/menu/la-ceiba`, con el nombre de uno de tus restaurantes (su `slug`: el final del enlace de su personal, `carta.cooking/staff/…`).
+   - **Sale su carta** en texto corrido: bien. Busca un precio que conozcas.
+   - **Dice `RECURSO_NO_ENCONTRADO`:** revisa el nombre; si está bien, apuntaste a una base vacía. Corrige el paso 2.
+
+   Si siguen abiertos, llama además a uno (si alguno salió con «LLAMA PRIMERO», a ése) y pídele que un mesero entre a la app y vea sus mesas.
 7. Avisa a los restaurantes (mensaje de 8.8) y sigue con **8.10**.
 
-> **Desde ahora, no uses el botón Rollback de Railway con un despliegue anterior a este cambio.** Ese botón [también regresa las variables](https://docs.railway.com/deployments/deployment-actions): la aplicación volvería a la base de antes sin avisar. Para volver el código atrás, usa §4, «Desde GitHub».
+> **Desde ahora, no uses el botón Rollback de Railway con un despliegue anterior a este cambio.** [Regresa también las variables](https://docs.railway.com/deployments/deployment-actions): la aplicación volvería a la base de antes sin avisar. Usa §4, «Desde GitHub».
 
-**Regresar a la base de antes** (te equivocaste de copia, o es el final del ensayo): repite los pasos 1 a 6 con el valor que guardaste en el paso 3, en los dos servicios. `/ready` contesta igual de bien con cualquiera de las dos: para saber en cuál estás, mira un precio que sea distinto. Lo que se haya escrito mientras tanto en la nueva se queda en la nueva.
+**Regresar a la base de antes** (te equivocaste de copia, o es el final del ensayo): repite los pasos 1 a 6 con el valor que guardaste en el paso 3, en los dos servicios. Para saber en cuál estás, mira un precio que sea distinto. Lo que se escribió en la nueva se queda en la nueva.
 
 ### 8.8 Qué se perdió y qué decirle a cada restaurante
 
-La base vuelve a ser **exactamente** la de la hora de la copia. Lo de después no está, y **lo que se había quitado vuelve**. Esto segundo es lo que nadie espera:
+La base vuelve a ser la de la hora de la copia. Lo de después no está, y **lo que se había quitado vuelve**:
 
 | Después de la copia, alguien… | Ahora | Qué se hace |
 |---|---|---|
-| Dio de baja a una persona | **Esa persona puede volver a entrar** | El dueño la da de baja otra vez. **Es lo primero** |
-| Dio de baja un teléfono (perdido o robado) | **Ese teléfono vuelve a entrar** | El dueño lo da de baja otra vez. **Es lo primero** |
-| Pidió que se borraran sus datos | **Los datos vuelven** | Bórralos otra vez el mismo día |
+| Dio de baja a una persona o un teléfono | **Pueden volver a entrar** | El dueño los da de baja otra vez. **Es lo primero** |
+| Cambió un PIN, o el puesto de alguien | **Valen el PIN y el puesto viejos** | El dueño los cambia otra vez. **Es lo primero** |
+| Atendió un pedido que a esa hora estaba por atender | **Vuelve a sonar como nuevo** | No se prepara: se marca atendido y servido, sin cocinar |
+| Pidió que se borraran sus datos | **Los datos vuelven** | Busca la petición en el correo de contacto de Carta. La orden para borrarlos, ese mismo día, la hace la maestra |
 | Cambió un precio o agregó un platillo | Está el precio de antes; el platillo no existe | El dueño lo cambia otra vez, **antes de abrir** |
-| Tomó pedidos, cerró cuentas, validó pagos | No constan | Se quedan en papel. No se vuelven a capturar |
-| Cerró una mesa que a esa hora estaba abierta | La mesa sale **abierta otra vez**, con lo que tenía | Sin consumo: el personal la abre y toca **Liberar la mesa**. Con consumo: sólo el dueño, en su panel → **Pedidos** → la mesa → **Liberar con cargos** |
-| Cambió un PIN | Vale el PIN viejo | El dueño lo reasigna |
+| Tomó pedidos, cerró cuentas, validó pagos | No constan; siguen en la base de antes, si abre | No se vuelven a capturar. ¿Un dueño necesita sus ventas de ese rato? Pídeselas a la maestra **antes de borrar esa base** |
+| Cerró una mesa que a esa hora estaba abierta | La mesa sale **abierta otra vez**, con lo que tenía | Sin consumo: el personal la abre y toca «Liberar la mesa». Con consumo: sólo el dueño, en su panel → **Pedidos** → la mesa → «Liberar con cargos» |
 | Dio de alta a una persona o un aparato | No existe | Se da de alta otra vez; el aparato pide un código nuevo |
 | Regeneró el QR de una mesa | El QR nuevo no abre; **el viejo sí** | Se regenera otra vez y se imprime. Tirar los dos impresos |
 | Agregó mesas | No existen, y su QR da «No encontramos esta mesa» | Se agregan otra vez; el QR es otro: se imprime |
-| Creó su restaurante | No existe. El dueño ve «Todavía no tienes un restaurante» | Llámalo: que no toque «Crear mi restaurante» hasta hablar contigo. Se da de alta otra vez, con tu ayuda |
+| Creó su restaurante | No existe | Llámalo: que no toque «Crear mi restaurante» hasta hablar contigo: lo dan de alta juntos |
 
-Las fotos y los PDF no se pierden: viven en R2, no en la base.
-
-**El mensaje de vuelta** (llena los espacios con la hora de la copia, **en hora de Ciudad de México**). El punto 1 no puede esperar: si no te contestan, llama.
+**El mensaje de vuelta**, con la hora de la copia **en hora de Ciudad de México**. El punto 1 no puede esperar: si no te contestan, llama.
 
 > Carta ya funciona. Tuve que volver a una copia de seguridad del ___ a las __:__, así que lo que se hizo en Carta después de esa hora no está. Les pido esto, en orden:
-> 1. Si después de esa hora dieron de baja a una persona o a un teléfono, háganlo **otra vez ahora**: puede volver a entrar.
+> 1. Si después de esa hora dieron de baja a una persona o a un teléfono, o cambiaron un PIN o el puesto de alguien, háganlo **otra vez ahora**: lo de antes volvió a valer.
 > 2. Cierren la app en cada teléfono y tableta y ábranla otra vez. Si pide PIN, es el que tenían a esa hora. Si muestra un código, el dueño lo aprueba en su panel → Personal → Aparatos autorizados.
-> 3. Revisen los precios y los platillos agotados antes de servir.
-> 4. Verán abiertas mesas que ya se habían ido. Las vacías las libera cualquier mesero («Liberar la mesa»). Las que traen consumo las libera el dueño en su panel → Pedidos («Liberar con cargos»).
+> 3. Pueden sonar pedidos viejos: **no los preparen**. Y verán abiertas mesas que ya se habían ido. Las vacías las libera cualquier mesero («Liberar la mesa»). Las que traen consumo las libera el dueño en su panel → Pedidos («Liberar con cargos»).
+> 4. Revisen los precios y los platillos agotados antes de servir.
 > 5. Si imprimieron QR nuevos después de esa hora, no los usen todavía: les digo cuáles reimprimir.
 >
-> Los pedidos que tomaron en papel se quedan en papel; no hay que capturarlos. Perdón por la molestia.
+> Los pedidos que tomaron en papel se quedan en papel. Si necesitan sus ventas desde esa hora, díganme. Perdón por la molestia.
 
-**Las cuentas exactas de cada restaurante** (opcional, otro día, y sólo si la base de antes todavía abre). [`recuperacion/que_se_perdio.sql`](recuperacion/que_se_perdio.sql) dice cuántas comandas, pagos, mesas, platillos, personas y aparatos cambiaron en cada uno después de la copia. Sólo lee, y no enseña nombres de personas. La hora de la copia va en UTC (la de Ciudad de México más 6): la del archivo `2026-12-22T040015Z` se escribe `2026-12-22T04:00:15Z`.
+**La lista de lo que se perdió** (sólo si la base de antes todavía abre). [`recuperacion/que_se_perdio.sql`](recuperacion/que_se_perdio.sql) cuenta, por restaurante, qué cambió después de la copia; arriba salen los «LLAMA PRIMERO». Sólo lee. La hora va en UTC (la de Ciudad de México más 6): la del archivo `2026-12-22T040015Z` se escribe `2026-12-22T04:00:15Z`.
 
-- **Sin terminal:** en GitHub abre ese archivo → **Copy raw file**. En Railway, tarjeta de la base **de antes** → **Data** → **Query** (si no aparece, §4 dice cómo encenderlo, en el paso 3 de «Rollback a `v0.1.0`»). Pega, cambia `:'corte'` por la hora **entre comillas simples** (`'2026-12-22T04:00:15Z'`) y pulsa **Run**.
-- **Con terminal:** abre una terminal, repite la línea `cd` de 8.6, paso 1, y abre la puerta de la base **de antes** (8.6, pasos 3 y 4), pega esto en una sola línea con tu hora, y ciérrala (8.6, paso 8). Si la de antes ya venía de otra recuperación, pon su nombre (`carta_restauracion_…`) en lugar de `railway`:
+En GitHub abre ese archivo → **Copy raw file**. En Railway, la base **de antes** → **Data** → **Query**. Pega, cambia `:'corte'` por la hora **entre comillas simples** y pulsa **Run**.
 
-  ```text
-  docker run --rm -e PGHOST -e PGPORT -e PGPASSWORD -e PGUSER=postgres -e PGDATABASE=railway -e PGSSLMODE=require -v "${PWD}:/repo:ro" -w /repo/deploy/recuperacion carta-respaldo psql -P pager=off -v corte=2026-12-22T04:00:15Z -f que_se_perdio.sql
-  ```
-
-No cuenta las mesas nuevas ni los cambios en Ajustes: pregúntaselos al dueño.
+¿Sale vacía? 8.12 trae la orden para la terminal. No cuenta las mesas nuevas ni los cambios en Ajustes: pregúntaselos al dueño.
 
 ### 8.9 Qué le pasa a quien tiene la aplicación abierta
 
-Para contestar el teléfono; aquí no hay nada que hacer. Comprobado con las mismas cookies de los teléfonos antes y después de volver a una copia ([`scripts/dia_perdido.py`](../scripts/dia_perdido.py), corrida en [`restauraciones.md` §2](../docs/plan/perf/restauraciones.md)); los textos son los de la aplicación.
+Cómo se comprobó: [`restauraciones.md` §2](../docs/plan/perf/restauraciones.md).
 
-**Mientras está apagada**
+**Mientras está apagada.** Railway puede contestar con un error 404 o con un 502, y no se ve lo mismo **[ensayo: cuál de los dos]**.
 
 | Quién | Qué ve |
 |---|---|
 | Comensal con la mesa abierta | Lo último que tenía y «Estamos teniendo un problema de nuestro lado. Seguimos intentando.» |
-| Comensal que escanea | «Algo salió mal», con **Reintentar**. O bien «Este menú ya no está disponible»: depende del error que dé Railway **[ensayo]** |
-| Mesero o capitán | Sus mesas como estaban y «El servidor no responde. Reintentando…». O bien sale a la entrada con «No encontramos este restaurante» **[ensayo]**: su enlace está bien, que no lo cambie |
-| Dueño | «No pudimos cargar tu panel» |
+| Quien escanea o recarga | Una página en blanco con un texto en inglés. Con 502, si ya había abierto ese menú, la copia guardada: «Estás viendo la última copia guardada del menú.» |
+| Mesero o capitán | Con 502, sus mesas como estaban y «El servidor no responde. Reintentando…». Con 404, **deja de ver sus mesas** y sale «No encontramos este restaurante»: su enlace está bien, que no lo cambie |
+| Dueño | Su panel con un aviso de error, o la misma página en inglés **[ensayo]** |
 
 **Al volver**
 
 | Quién | Qué le pasa |
 |---|---|
-| Comensal que ya estaba en su mesa a la hora de la copia | Sigue dentro, con su pedido como estaba a esa hora |
-| Comensal que llegó después a una mesa que ya estaba abierta | Vuelve a ver el menú; para pedir, el mesero le da la entrada otra vez |
-| Comensal de una mesa que se abrió después | «La mesa se cerró», con **Abrir la mesa de nuevo** |
-| Mesero en un aparato que ya estaba autorizado | Sigue dentro. Si le cambiaron el PIN después, vale el de antes |
-| Aparato autorizado después de la copia | «Este aparato no está autorizado», con un código. El dueño lo aprueba en Personal → Aparatos autorizados |
-| **Todos** los aparatos, si la copia tiene **más de 3 días** | Lo mismo: hay que autorizarlos todos otra vez (la autorización vence a los 3 días sin uso) |
-| Un teléfono que repite un pedido que se quedó a medias | No se manda dos veces |
-| Dueño | Entra con su cuenta de siempre. Si su restaurante es posterior a la copia, ve «Todavía no tienes un restaurante»: **que no toque «Crear mi restaurante» hasta hablar contigo** |
+| Quien ve la página en inglés | Recarga, o escanea otra vez |
+| Comensal | ¿Estaba en su mesa a la hora de la copia? Sigue dentro, con su pedido de entonces. ¿Llegó después? Ve el menú, y el mesero le da la entrada otra vez. ¿Su mesa se abrió después? «La mesa se cerró», con **Abrir la mesa de nuevo** |
+| Mesero | Sigue dentro. Si le cambiaron el PIN después de la copia, vale el de antes |
+| Aparato autorizado después de la copia; o **todos**, si la copia tiene **más de 3 días** | «Este aparato no está autorizado», con un código. El dueño lo aprueba en Personal → Aparatos autorizados |
 
-Las líneas de avisos en vivo se vuelven a abrir solas. No cambies `SECRET_KEY`: echaría a todo el mundo.
+No cambies `SECRET_KEY`, salvo por un ataque (8.1): echa a todo el mundo.
 
 ### 8.10 Comprueba todo antes de borrar nada
 
@@ -642,29 +611,32 @@ Las líneas de avisos en vivo se vuelven a abrir solas. No cambies `SECRET_KEY`:
 - [ ] `https://carta.cooking/ready` dice `"db":"ok"`.
 - [ ] **Cada** restaurante confirmó que su menú abre desde el QR, con sus precios.
 - [ ] En un restaurante, de principio a fin: un comensal entra con las 6 cifras que le da el mesero, pide, el mesero lo atiende, y la cuenta se cierra.
-- [ ] Cada dueño contestó y repitió sus bajas (personas y aparatos).
-- [ ] La puerta está cerrada: ninguna de las dos bases tiene **Public Access** en **Settings → Networking**.
+- [ ] Cada dueño contestó y repitió sus bajas (personas y aparatos) y sus cambios de PIN y de puesto.
+- [ ] La puerta está cerrada: ninguna base tiene **Public Access** en **Settings → Networking**. Y en tu carpeta personal ya no están la llave ni los `.env` (8.6, paso 8).
 - [ ] `api` y `respaldo` tienen **el mismo** `DATABASE_URL`.
-- [ ] Si la base de antes tenía copias en **Backups**, la nueva también. Compruébalo en su pestaña **Backups** y, si no salen, enciéndelas con el mismo horario: puede nacer sin ellas **[ensayo]**.
+- [ ] Si la base de antes tenía copias en **Backups**, la nueva también. Si no, enciéndelas con el mismo horario: puede nacer sin ellas **[ensayo]**.
 
 **Al día siguiente:**
 
-- [ ] En R2, `respaldos/produccion/` tiene un archivo **hecho después de que encendiste la base nueva** (se hacen a las 22:00 de Ciudad de México y llevan la fecha del día siguiente). Uno anterior es de la base vieja y no cuenta. **Hasta que exista, la base nueva no tiene copia.** Si no llega: **respaldo** → **Deployments** → **View Logs**.
-- [ ] Le contaste a la maestra qué pasó y a qué hora, para que escriba el incidente en `docs/incidentes/`. Dile también cómo se llaman la tarjeta y la base nuevas (no las renombres), para corregir [`railway/README.md`](railway/README.md) §E.
+- [ ] En R2, `respaldos/produccion/` tiene un archivo **hecho después de que encendiste la base nueva** (se hacen a las 22:00 y llevan la fecha del día siguiente). **Hasta entonces, la base nueva no tiene copia.** Si no llega: **respaldo** → **Deployments** → **View Logs**.
+- [ ] Le contaste a la maestra qué pasó y a qué hora, para que escriba el incidente, y cómo se llaman la tarjeta y la base nuevas (no las renombres), para corregir [`railway/README.md`](railway/README.md) §E.
+- [ ] **Si fue un ataque**, cambia con la maestra las llaves que faltan en **api** (`ANTHROPIC_API_KEY`, `CLOUDFLARE_API_TOKEN`, `RESEND_API_KEY`, `METRICAS_TOKEN`, `SECRETO_DEL_BORDE`) y crea otra vez el token `maestra-staging` ([`railway/README.md`](railway/README.md) §F, punto 7).
+- [ ] Si la base de antes existe, ponte una alarma a 7 días para borrarla.
 
-**Cuándo borrar la base de antes.** Cuando todo lo de arriba esté marcado, hayan pasado al menos **7 días** **[supuesto]** y **tú** lo digas. Se cobra mientras exista.
+**Cuándo borrar la base de antes.** Con todo lo de arriba marcado, pasados **7 días** **[supuesto]** y cuando **tú** lo digas. Se cobra mientras exista.
 
 1. **Primero sólo apágala:** tarjeta de antes → **Deployments** → **⋮** → **Remove**. Su disco se queda.
-2. **Espera a la mañana siguiente.** Comprueba que Carta funciona y que llegó a R2 el archivo de esa noche. Ésa es la prueba de que ni `api` ni `respaldo` la usan: con las dos bases encendidas, un `respaldo` que siguiera en la de antes también habría dejado su archivo.
-3. **Bórrala:** tarjeta de antes → **Settings** → **Danger** → **Delete Service**. **Lee el nombre dos veces:** la que se borra es la que no aparece en `DATABASE_URL`. Si su disco se queda suelto en el lienzo **[ensayo]**, bórralo también: se sigue cobrando. Con ella se van sus copias de Railway; las de R2 se quedan.
+2. **Espera a la mañana siguiente.** Si Carta funciona y llegó a R2 el archivo de esa noche, ya nada la usa.
+3. **Bórrala:** tarjeta de antes → **Settings** → **Danger** → **Delete Service**. **Lee el nombre dos veces:** es la que no aparece en `DATABASE_URL`. Si su disco se queda suelto en el lienzo **[ensayo]**, bórralo también: se sigue cobrando. Sus copias de Railway se van con ella; las de R2, no.
+4. **Borra igual las tarjetas que fallaron.** Si repetiste 8.6 con otro nombre, dentro de la nueva quedó una base que no usas: pídele a la maestra la orden para quitarla.
 
 ---
 
-**Hasta aquí la emergencia. Lo que sigue es para un día tranquilo.**
+**Hasta aquí la emergencia.** Lo que sigue es para un día tranquilo, menos 8.12: ahí entras sólo si un paso te mandó.
 
 ### 8.11 Cuánto tarda
 
-**Objetivo: volver en 2 horas o menos, con todo lo de 8.14 listo.** El tiempo de máquina está medido y es poco. Lo demás es juicio hasta que lo mida el ensayo.
+**Objetivo: volver en 2 horas o menos, con todo lo de 8.14 listo.** Las partes suman **1 hora**; la otra es margen para lo que se atore. Sin preparar, 1 hora más. El tiempo de máquina está medido y es poco; lo demás es juicio hasta que lo mida el ensayo.
 
 | Parte | Tiempo | De dónde sale |
 |---|---|---|
@@ -676,9 +648,46 @@ Las líneas de avisos en vivo se vuelven a abrir solas. No cambies `SECRET_KEY`:
 
 **Cuánto se pierde:** con R2 o la copia diaria del disco, hasta 24 horas; si la de anoche falló, hasta 48. Con PITR, minutos (Railway no publica una cifra).
 
-### 8.12 La versión del código y la de la base
+### 8.12 Casos raros, y la versión del código con la de la base
 
-En los dos primeros casos no tienes que hacer nada especial; los dos se ejecutaron en local con [`scripts/probar_restauracion.sh`](../scripts/probar_restauracion.sh).
+**Producción ya se había recuperado una vez desde R2** (su `DATABASE_URL` termina en `/carta_restauracion_…`). Cambian tres cosas:
+
+1. **La pestaña Data sale vacía** en su tarjeta y en cualquier copia suya (A o B): enseña otra base, `railway`. No faltan datos. Los de una copia se miran con la terminal: 8.6, pasos 1, 3 y 4 **en la tarjeta de la copia, nunca en la que está en uso** (la carta de hoy se ve en el panel del dueño), `$BASE = "carta_restauracion_…"` con ese mismo nombre, y la orden del paso 7. Aunque te detengas a la mitad, cierra la puerta (paso 8).
+2. **En 8.7, paso 2, con A o B** usa la línea larga y termínala con ese mismo nombre.
+3. **La lista de lo que se perdió** (8.8) se corre igual, con la terminal, en la tarjeta **de antes** y con la aplicación ya apagada (8.7, paso 1). En una sola línea y con tu hora:
+
+   ```text
+   docker run --rm -e PGHOST -e PGPORT -e PGPASSWORD -e PGUSER=postgres -e PGSSLMODE=require -v "${PWD}:/repo:ro" -w /repo/deploy/recuperacion carta-respaldo psql -d "$BASE" -P pager=off -v corte=2026-12-22T04:00:15Z -f que_se_perdio.sql
+   ```
+
+**`PGHOST` de la tarjeta nueva lleva el nombre de la de antes** (8.5, «Comprueba»): en 8.7, paso 2, usa la línea larga con `RAILWAY_PRIVATE_DOMAIN` en lugar de `PGHOST` y `railway` al final **[ensayo]**. Sin eso la aplicación volvería a la base de antes.
+
+**Vas a encender `v0.1.0`:** la copia puede traer mesas que esa versión no entiende. Con A o B, haz los pasos 2 a 4 de §4, «Rollback a `v0.1.0`», en la tarjeta **nueva**. Con R2, pega esto después de la orden de 8.6, paso 7; responde un solo renglón de números. Si dice que una columna no existe, la copia es más vieja y no hace falta:
+
+```text
+docker run --rm -e PGHOST -e PGPORT -e PGPASSWORD -e PGUSER=postgres -e PGSSLMODE=require -v "${PWD}:/repo:ro" -w /repo/deploy/rollback carta-respaldo psql -d "$BASE" -P pager=off -f v0.1.0.sql
+```
+
+**8.6 en Mac o Linux.** Abre **Terminal**. Los pasos son los mismos; sólo cambian estas órdenes:
+
+```bash
+# Paso 1
+cd ~/carta-restaurar && git pull; docker build -t carta-respaldo deploy/respaldo
+# Paso 4: con tu host y tu puerto
+export PGHOST=algo.proxy.rlwy.net PGPORT=12345
+# Paso 4: ésta, sola; al pegar la contraseña no se ve nada, y es normal
+read -rs PGPASSWORD && export PGPASSWORD
+# Paso 5
+FECHA=AAAA-MM-DD; BASE=carta_restauracion_${FECHA//-/}; echo $BASE
+# Paso 6 (con otro nombre, antes: BASE=${BASE}_b)
+docker run --rm --env-file ~/restaurar-produccion.env \
+  -e PGHOST -e PGPORT -e PGPASSWORD -e PGUSER=postgres -e PGSSLMODE=require \
+  -v "$PWD":/repo:ro -v ~/llave-age.txt:/llave-age.txt:ro carta-respaldo \
+  sh /repo/scripts/restaurar.sh "$FECHA" --entorno produccion --llave /llave-age.txt --base "$BASE" --crear
+# Paso 7: la misma de Windows
+```
+
+**La versión del código y la de la base.** En los dos primeros casos no tienes que hacer nada; los dos se ejecutaron en local con [`scripts/probar_restauracion.sh`](../scripts/probar_restauracion.sh).
 
 | Caso | Qué pasa |
 |---|---|
@@ -712,8 +721,9 @@ La documentación se contradice sobre qué pasa con las copias más nuevas al us
 
 **Qué tener listo** (una vez):
 
-- [ ] Lo de «Una sola vez» de §7 en tu computadora, con el archivo `restaurar-produccion.env`.
-- [ ] La llave de `age` en tu gestor de contraseñas **y** en un segundo lugar fuera de tu computadora. Sin ella, los respaldos de R2 no se abren y no hay forma de recuperarla.
+- [ ] Docker y la carpeta `carta-restaurar` en tu computadora (§7, pasos 1 y 2).
+- [ ] **En tu gestor de contraseñas, no en el disco:** la llave de `age` y el contenido de `restaurar-produccion.env` (§7, pasos 3 a 5). Los dos archivos se crean al empezar y se borran al terminar: juntos abren todos los respaldos.
+- [ ] La llave de `age`, además, en un segundo lugar fuera de tu computadora. Sin ella, los respaldos de R2 no se abren y no hay forma de recuperarla.
 - [ ] El teléfono de cada dueño, fuera de Carta.
 - [ ] El nombre exacto de la base de producción (`Postgres` o `Postgres-…`), apuntado.
 - [ ] Visto en R2 que `respaldos/produccion/` tiene el archivo de cada día (§7, «Producción»).
@@ -725,7 +735,7 @@ La documentación se contradice sobre qué pasa con las copias más nuevas al us
 2. **El día del ensayo,** haz la primera restauración real: §7, pasos 1 a 8. Deja el 9, el 10 y el 11 para el final.
 3. **Haz los cambios que se van a perder,** en staging: baja un precio, da de baja a una persona, autoriza un segundo aparato (el navegador de tu computadora, abriendo el enlace del personal) y manda **otra ronda** desde el teléfono que dejaste en la mesa. Apúntalos.
 4. **Abre la tabla** de [`restauraciones.md` §6](../docs/plan/perf/restauraciones.md) y tenla a la vista: dice qué hora apuntar en cada paso y qué preguntas **[ensayo]** contestar. Apunta en papel; al final se lo dictas a la maestra.
-5. **Haz 8.6 en staging.** El selector de Railway, en **staging**. En el paso 5 escribe `ultimo`. En lugar del bloque del paso 6, pega éste. Los conteos deben ser los mismos que salieron en la primera restauración:
+5. **Haz 8.6 en staging.** El selector de Railway, en **staging**; el archivo es `restaurar.env`. En el paso 5 escribe `ultimo` en lugar de la fecha; en el 8, no borres todavía la llave ni los `.env`. En lugar del bloque del paso 6, pega éste. Los conteos deben ser los mismos que salieron en la primera restauración:
 
    ```powershell
    docker run --rm --env-file "$env:USERPROFILE\restaurar.env" `
@@ -744,13 +754,13 @@ La documentación se contradice sobre qué pasa con las copias más nuevas al us
    ```
    </details>
 6. **Haz 8.7 en staging,** con `https://staging.carta.cooking` y estos cambios:
-   - Paso 1: no hay versión que apuntar, staging sigue a `master`. **Con la aplicación ya apagada, para y mira los dos teléfonos:** compáralos con «Mientras está apagada», de 8.9. Escanea también un QR con el del personal, en otra pestaña.
+   - Paso 1: no hay versión que apuntar, staging sigue a `master`. Corre ahí la lista de lo que se perdió, sobre la base de antes: deben salir tus cambios. **Con la aplicación ya apagada, para y mira los dos teléfonos:** compáralos con «Mientras está apagada», de 8.9. Escanea también un QR con el del personal, en otra pestaña.
    - Paso 4: en staging, **Deploy** enciende `api` sola, en 3 a 6 minutos. Si no se mueve: **Deployments** → **⋮** → **Redeploy**.
    - Paso 5: **no se hace**. Ese workflow es sólo de producción.
    - Paso 7: **no mandes ningún mensaje.**
-7. **Comprueba.** Los dos teléfonos de la tarde anterior siguen dentro, con el primer pedido. Lo del paso 3 no está, y la persona dada de baja volvió (8.8 y 8.9). De 8.10 haz sólo: `/ready`, el pedido de principio a fin, la puerta cerrada y las dos `DATABASE_URL` iguales. Corre también `que_se_perdio.sql` sin terminal (8.8), sobre la base de antes: deben salir tus cambios.
+7. **Comprueba.** Los dos teléfonos de la tarde anterior siguen dentro, con el primer pedido. Lo del paso 3 no está, y la persona dada de baja volvió (8.8 y 8.9). De 8.10 haz sólo: `/ready`, el pedido de principio a fin, la puerta cerrada y las dos `DATABASE_URL` iguales.
 8. **Regresa staging a su base de siempre:** el final de 8.7, «Regresar a la base de antes». Sabrás que volviste porque reaparece el precio que bajaste. Después deshaz lo del paso 3: sube el precio, reactiva a la persona, da de baja el segundo aparato y libera la mesa.
-9. **Prueba la copia del disco,** si quieres y el plan lo deja: en `Postgres` de **staging** → **Backups**, crea una a mano. Se cobra mientras exista (0.15 USD por GB al mes, 8.13). Es el camino B, el que usarías primero en una emergencia. Con ella haz sólo 8.5, B, con el reloj en la mano, y no cambies la aplicación.
-10. **Limpia.** Comprueba que el selector dice **staging**. Borra las tarjetas nuevas (**Settings** → **Danger** → **Delete Service**; lee el nombre dos veces) y la copia hecha a mano. `Postgres` no debe tener **Public Access**. Termina los pasos 9 a 11 de §7.
+9. **Prueba la copia del disco,** si quieres y el plan lo deja: en `Postgres` de **staging** → **Backups**, crea una a mano. Se cobra mientras exista (0.15 USD por GB al mes, 8.13). Es el camino B, el que usarías primero en una emergencia. Con ella haz sólo 8.5, B, con el reloj en la mano, y detente en el punto 3 de «Comprueba»: no cambies la aplicación.
+10. **Limpia.** Comprueba que el selector dice **staging**. Borra las tarjetas nuevas (**Settings** → **Danger** → **Delete Service**; lee el nombre dos veces) y la copia hecha a mano. `Postgres` no debe tener **Public Access**. Termina los pasos 9 a 11 de §7: el 11 borra también la llave y los `.env` de tu computadora.
 
 **Lo que el ensayo no prueba:** encender producción con el workflow desde cero (se usa en cada publicación), que `respaldo` respalde la base nueva (corre a las 22:00) y lo que tardas con gente esperando. Repítelo cada 6 meses o cuando cambie esta guía **[supuesto]**.

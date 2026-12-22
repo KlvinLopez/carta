@@ -54,15 +54,26 @@ El mismo guion ensaya ahora, en local, el día que se pierde: el código de **ay
 
 | Qué se comprobó | Resultado |
 |---|---|
-| Guardas de `restaurar.sh` | 15 rechazos con el código esperado; el nuevo es un servidor que no contesta: lo dice y no toca nada |
+| La copia es igual al origen | huella de cada fila de sus 32 tablas y catálogo completo (columnas, índices, disparadores, restricciones y funciones: 767 objetos), no sólo los conteos |
+| Guardas de `restaurar.sh` | 23 rechazos con el código y el mensaje esperados. Los de esta tarea: servidor que no contesta, nombre de base que no es temporal o con caracteres raros, la dirección completa pegada en `PGHOST` o en `PGPORT` (sin repetirla), otra conexión abierta en la base, un archivo cuyo final `age` no verifica, un respaldo de cuando la base ya estaba vacía (código 6) y una fila que viola un CHECK (sin enseñar la fila). Con Control+C no deja procesos ni archivos |
 | Respaldo de una migración anterior con la imagen de hoy | `predespliegue.py` la lleva de `0013_dudas_de_la_mesa` a `0014_analitica_en_dos_tablas`; `/ready` 200, el menú 200 |
 | Respaldo de una migración posterior a la imagen que corre | avisa «la base va por delante del código», no migra, y el menú responde 200 |
-| Quien tenía la app abierta | 22 comprobaciones, las de las tablas de `deploy/README.md` §8.9 y §8.8 |
+| Quien tenía la app abierta | 31 comprobaciones: «Al volver» de `deploy/README.md` §8.9 y lo que §8.8 le pide al dueño y al personal |
 | Respaldo de más de 3 días | todos los aparatos piden autorización otra vez |
-| Qué se perdió, leído de la base de antes | `deploy/recuperacion/que_se_perdio.sql` da las cuentas que el ensayo provocó |
+| Qué se perdió, leído de la base de antes | `deploy/recuperacion/que_se_perdio.sql` da las cuentas que el ensayo provocó, en sus 10 renglones; también corre sobre una base de la `0004` (la de `v0.2.0`) |
 | La base de antes | igual en sus 32 tablas: conteos y huella de cada fila |
 | Ver la carta de un restaurante en la copia | `deploy/recuperacion/carta_de_antes.sql` enseña sus 22 platillos, con el precio de antes, y nada de otro restaurante |
-| `pytest tests/integration -q` sobre la copia sin datos | 3,330 pasaron en 757 s, 0 fallaron |
+| `pytest tests/integration -q` sobre la copia sin datos | 3,330 pasaron en 902 s, 0 fallaron |
+
+**La aplicación apagada, vista en un navegador** (22 de diciembre de 2026, Chromium de la sesión, un guion que no se guarda). Los teléfonos abiertos contra dos workers locales, detrás de un intermediario que corta las líneas y empieza a contestar lo que contestaría Railway sin ningún despliegue: un 404 o un 502 en JSON (**cuál de los dos, la documentación no lo dice: [ensayo]**).
+
+| Quién | Con 404 | Con 502 |
+|---|---|---|
+| Comensal con la mesa abierta | «Estamos teniendo un problema de nuestro lado. Seguimos intentando.» | lo mismo |
+| Quien escanea o recarga | el texto en inglés de Railway | lo mismo; si ya tenía ese menú guardado, «Estás viendo la última copia guardada del menú.» |
+| Mesero con sus mesas a la vista | las pierde: «No encontramos este restaurante» | las conserva: «El servidor no responde. Reintentando…» |
+
+Al volver, las pantallas abiertas se recuperan solas; la página en inglés hay que recargarla. **Sin comprobar:** el panel del dueño.
 
 **Lo que no prueba:** nada de Railway (levantar una base, la puerta pública, cambiar variables), ni Docker, ni PostgreSQL 18. Eso lo prueba el ensayo de §6.
 
@@ -118,7 +129,7 @@ Lo que la documentación de Railway no dice y hay que mirar (los **[ensayo]** de
 
 | Pregunta | Respuesta |
 |---|---|
-| Con `api` en **Remove**, ¿la dirección da 502 o 404? ¿Qué ve un comensal que escanea y un mesero que ya estaba dentro? | |
+| Con `api` en **Remove**, ¿la dirección da 502 o 404? ¿Lo que ven un comensal que escanea, un mesero que ya estaba dentro y el dueño en su panel es lo que dice 8.9? | |
 | Tras **Deploy**, ¿`api` (en **Remove**) encendió sola? ¿Cuánto tardó? | |
 | ¿La imagen de la base nueva termina en `:18`? ¿Se ve antes de desplegar? | |
 | ¿Con qué botón se quita **Public Access**? ¿La dirección dejó de contestar? | |
@@ -126,7 +137,8 @@ Lo que la documentación de Railway no dice y hay que mirar (los **[ensayo]** de
 | ¿La base nueva tiene una variable `POSTGRES_DB`? (Ahorraría escribir la dirección larga de 8.7) | |
 | ¿`respaldo` tiene un botón para correr ahora mismo, o hay que esperar a las 22:00? | |
 | **Backups**: ¿enseña las horas en UTC o en hora de Ciudad de México? | |
-| Al abrir o quitar **Public Access**, ¿aparece algo en la franja? | |
+| Al pegar la contraseña en PowerShell con el botón derecho, ¿salen sólo asteriscos y conecta? | |
+| ¿Dónde se cambia la contraseña de PostgreSQL (**Config** → **Regenerate**)? ¿`DATABASE_URL` la toma sola? (Sólo míralo: no la cambies) | |
 | ¿En qué parte del despliegue de `api` de **producción** se lee la versión (`v…`)? | |
 | **Backups**: ¿qué plan tiene la cuenta?, ¿deja encender horarios y **Enable PITR**?, ¿cuánto mide el disco? | |
 | Si se levantó una copia del disco o de PITR: ¿cuánto tardó?, ¿`PGHOST` lleva el nombre de la tarjeta nueva? | |
