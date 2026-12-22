@@ -651,7 +651,8 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
         }
         recalcular(quien);
       }
-      // Como el servidor: lo que sale en la comanda ya no está «armándose».
+      // Como el servidor: con la comanda sale la ronda entera, y lo que iba en ella ya no está «armándose».
+      for (const x of gente(mesa)) if (x.orden === 'lista' || x.orden === 'no_va_a_pedir') x.orden = 'enviada';
       if (quien?.orden === 'armando') quien.orden = 'enviada';
       version += 1;
       if (avisa) avisar();

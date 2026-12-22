@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { ErrorApi } from '../compartido/http';
 import { Boton, Chip, Tarjeta, type TonoChip } from '../compartido/componentes';
 import { ETIQUETA_ESTADO, estatusDe, faseDe, minutosDesde, rotulosDeFase, textoMinutos, type EstadoVisual } from './estado';
+import { lineaDePagosPorRevisar, type PagosSinRegistrar } from './pagosSinRegistrar';
 import estilos from './Personal.module.css';
 import { useRutasPiso } from './rutasPiso';
 import type { ServicioPiso } from './servicio';
@@ -24,12 +25,13 @@ const TONO: Record<EstadoVisual, TonoChip> = {
 interface Props {
   servicio: ServicioPiso;
   piso: Piso;
+  pagos: PagosSinRegistrar;
   ahora: number;
   alNoAutorizado: (error?: unknown) => void;
 }
 
 /** Llamadas arriba (con resaltado) y la lista de mesas con su fase, su reloj y su estatus por color. */
-export function Mesas({ servicio, piso, ahora, alNoAutorizado }: Props) {
+export function Mesas({ servicio, piso, pagos, ahora, alNoAutorizado }: Props) {
   const navegar = useNavigate();
   const rutas = useRutasPiso();
   const [atendiendo, setAtendiendo] = useState<string | null>(null);
@@ -54,12 +56,29 @@ export function Mesas({ servicio, piso, ahora, alNoAutorizado }: Props) {
 
   if (!piso.mesas) return null;
   const { mesas } = piso.mesas;
+  const porRevisar = [...mesas]
+    .sort((a, b) => a.numero - b.numero)
+    .flatMap((m) => {
+      const linea = lineaDePagosPorRevisar(m, pagos.lista);
+      return linea === null ? [] : [{ id: m.id, linea }];
+    });
   return (
     <>
       {fallo && (
         <p className={estilos.error} role="alert">
           {fallo}
         </p>
+      )}
+      {porRevisar.length > 0 && (
+        <section className={estilos.seccion} aria-label="Pagos por revisar">
+          {porRevisar.map(({ id, linea }) => (
+            <div key={id} role="alert">
+              <Tarjeta className={estilos.error} onClick={() => navegar(rutas.mesa(id))}>
+                {linea}
+              </Tarjeta>
+            </div>
+          ))}
+        </section>
       )}
       {llamadas.length > 0 && (
         <section className={estilos.seccion} aria-label="Llamadas">

@@ -52,7 +52,9 @@ export function estadoVisual(mesa: MesaOp, comandas?: readonly ComandaOp[] | nul
   if (atendida) return 'en_cocina';
   if (mesa.estado === 'cuenta_cerrada' || mesa.estado === 'pagada') return mesa.estado;
   if (mesa.platillos_sin_confirmar || mesa.listos > 0) return 'armando';
-  return mesa.ultima_servida_en ? 'atendida' : 'abierta';
+  // Sin el campo (se volvió al servidor de antes) queda su regla, sin reloj; `null` ya es respuesta del de ahora.
+  const servida = mesa.ultima_servida_en === undefined ? mesa.ultima_comanda?.estado === 'servida' : mesa.ultima_servida_en !== null;
+  return servida ? 'atendida' : 'abierta';
 }
 
 export interface Fase {

@@ -134,6 +134,34 @@ describe('Doña Lupe sola atiende, valida pagos y limpia mesas desde su panel (A
 });
 
 describe('lista y detalle a la vez (AC-39.2)', () => {
+  // @ac AC-29.16
+  it('un pago en camino con la hoja cerrada y la persona ya en otra mesa: no la repinta, y la lista lleva a la primera', async () => {
+    const { op, u } = montar(
+      (o) => {
+        o.abrirMesa(2, [{ alias: 'Beto', cuenta: 'cuenta_cerrada', consumo: 48000, propina: 4800 }, { alias: 'Ana', consumo: 100 }]);
+        o.abrirMesa(3, [{ alias: 'Zoe', consumo: 100 }]);
+      },
+      { ruta: `/admin/pedidos/mesa/${idMesa(2)}` },
+    );
+    await u.click(await screen.findByRole('button', { name: 'Validar el pago de Beto' }));
+    await screen.findByRole('button', { name: 'Sí, cobré $528.00' });
+    op.cambiarPropina(2, 'Beto', 7200);
+    const soltar = op.retener('validarPago');
+    await u.click(screen.getByRole('button', { name: 'Sí, cobré $528.00' }));
+    await u.click(screen.getByRole('button', { name: 'Cerrar: el pago ya se envió' }));
+    await u.click(screen.getByRole('button', { name: /^Mesa 3,/ }));
+    await screen.findByRole('heading', { name: 'Mesa 3' });
+    const lecturas = op.cuantas('mesa');
+    soltar();
+    const linea = await screen.findByRole('button', { name: 'Mesa 2: revisa el pago de Beto.' });
+    await avanzar(1_000);
+    expect(screen.getByRole('heading', { name: 'Mesa 3' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Mesa 2' })).not.toBeInTheDocument();
+    expect(op.llamadas.filter((l) => l.metodo === 'mesa').slice(lecturas).map((l) => l.argumentos[0])).not.toContain(idMesa(2));
+    await u.click(linea);
+    expect(await screen.findByText('El pago de Beto no quedó registrado: su cuenta cambió. Revísala y vuelve a validarlo.')).toHaveAttribute('role', 'alert');
+  });
+
   // @ac AC-39.2
   it('con una mesa elegida se ven la lista de mesas y el detalle en la misma pantalla', async () => {
     const { vista } = montar((o) => o.abrirMesa(2, [{ alias: 'Ana', consumo: 100 }]), { ruta: `/admin/pedidos/mesa/${idMesa(2)}` });

@@ -3,10 +3,10 @@
  * Calvin). La tabla completa de casos está en `estado.test.ts`; aquí se ve lo que lee el personal en la tarjeta y en el
  * detalle, con el reloj del teléfono falso y sin ninguna petición para mover los relojes (AC-30.8).
  */
-import { within } from '@testing-library/react';
+import { cleanup, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { type OpSimulado } from '../mocks/servicioOpSimulado';
+import { idMesa, type OpSimulado } from '../mocks/servicioOpSimulado';
 import { avanzar, montar, montarMesa, screen } from './utilesPrueba';
 
 beforeEach(() => {
@@ -106,10 +106,36 @@ describe('el nombre y el reloj de cada fase en la tarjeta', () => {
     const { op } = await montar({ preparar: (o) => o.abrirMesa(2, cuatro) });
     expect(tarjeta(2)).toHaveTextContent('Ordenando · 3 de 4 listos');
     expect(tarjeta(2)).not.toHaveTextContent('comensales');
-    op.crearComanda(2);
+    const comanda = op.crearComanda(2);
     await vi.waitFor(() => expect(tarjeta(2)).toHaveAccessibleName('Mesa 2, Comanda lista'));
     expect(tarjeta(2)).not.toHaveTextContent('listos');
     expect(tarjeta(2)).toHaveTextContent('4 comensales');
+    // Servida: quienes estaban listos ya van en la ronda, así que no vuelve «Ordenando» (Luis confirmó para que saliera).
+    op.miembros[idMesa(2)]![3]!.orden = 'enviada';
+    await op.servicio.atenderComanda(comanda.id);
+    await op.servicio.servirComanda(comanda.id);
+    await vi.waitFor(() => expect(tarjeta(2)).toHaveAccessibleName('Mesa 2, Atendida'));
+    expect(tarjeta(2)).not.toHaveTextContent('listos');
+  });
+});
+
+describe('los relojes van con la hora del servidor (AC-30.11)', () => {
+  // @ac AC-30.11
+  it('con el teléfono 45 min atrasado o adelantado, la tarjeta y el detalle dicen «Por limpiar · 3 min»', async () => {
+    for (const desfase of [45 * 60_000, -45 * 60_000]) {
+      const { u } = await montar({
+        ahora: () => Date.now() - desfase,
+        preparar: (o) => {
+          o.abrirMesa(2, [{ alias: 'Ana', cuenta: 'pagada', consumo: 14500 }]);
+          mesa(o, 2).pagada_en = new Date(Date.now() - desfase - 3 * 60_000).toISOString(); // con el reloj del servidor, no el del teléfono
+        },
+      });
+      expect(tarjeta(2)).toHaveTextContent('Por limpiar · 3 min');
+      await u.click(tarjeta(2));
+      await screen.findByRole('heading', { name: 'Mesa 2' });
+      expect(within(screen.getByRole('heading', { name: 'Mesa 2' }).parentElement!).getByText('Por limpiar · 3 min')).toBeInTheDocument();
+      cleanup();
+    }
   });
 });
 

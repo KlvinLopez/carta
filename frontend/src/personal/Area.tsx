@@ -12,6 +12,7 @@ import { crearAlerta, type Alerta } from './alerta';
 import { DetalleMesa } from './DetalleMesa';
 import { Entrada } from './Entrada';
 import { Mesas } from './Mesas';
+import { usePagosSinRegistrar } from './pagosSinRegistrar';
 import estilos from './Personal.module.css';
 import { crearServicioOp, type ServicioOp } from './servicio';
 import { MOTIVO_FIN } from './textos';
@@ -117,6 +118,8 @@ function Panel({ slug, servicio, alerta, onSalir, onSinAparato }: { slug: string
   );
   const piso = usePiso({ servicio, alerta, alNoAutorizado, alFin });
   const ahora = useAhora(piso.desfaseMs);
+  // Por encima de las rutas: un pago que no consta sigue a la vista al salir de la mesa. Se vacía con el panel, al volver al PIN.
+  const pagos = usePagosSinRegistrar(piso.mesas?.mesas);
   const yo = piso.mesas?.yo;
   // Una cookie de otro restaurante no abre el panel bajo esta URL: se pide el PIN de aquí (la cookie vieja se sustituye).
   const otroRestaurante = yo !== undefined && yo.restaurante.slug !== slug;
@@ -197,8 +200,8 @@ function Panel({ slug, servicio, alerta, onSalir, onSinAparato }: { slug: string
         )}
       </header>
       <Routes>
-        <Route index element={pestana === 'turno' && esCapitan ? <Turno servicio={servicio} version={piso.version} alNoAutorizado={alNoAutorizado} /> : <Mesas servicio={servicio} piso={piso} ahora={ahora} alNoAutorizado={alNoAutorizado} />} />
-        <Route path="mesa/:mesaId" element={<DetalleMesa servicio={servicio} piso={piso} ahora={ahora} alNoAutorizado={alNoAutorizado} />} />
+        <Route index element={pestana === 'turno' && esCapitan ? <Turno servicio={servicio} version={piso.version} alNoAutorizado={alNoAutorizado} /> : <Mesas servicio={servicio} piso={piso} pagos={pagos} ahora={ahora} alNoAutorizado={alNoAutorizado} />} />
+        <Route path="mesa/:mesaId" element={<DetalleMesa servicio={servicio} piso={piso} pagos={pagos} ahora={ahora} alNoAutorizado={alNoAutorizado} />} />
       </Routes>
       {puedeAgotar && <Agotado servicio={servicio} abierta={agotado} onCerrar={() => setAgotado(false)} alNoAutorizado={alNoAutorizado} />}
     </Pantalla>

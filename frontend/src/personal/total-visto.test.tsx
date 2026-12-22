@@ -10,8 +10,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ErrorApi, ESTADO_SIN_RED } from '../compartido/http';
 import { idMesa, type OpSimulado } from '../mocks/servicioOpSimulado';
 import { ESPERA_TOTAL_NUEVO_MS } from './HojaValidarPago';
-import type { MesaDetalleOp, Permiso } from './servicio';
-import { avanzar, montar, montarMesa, screen } from './utilesPrueba';
+import { crearServicioOp, type MesaDetalleOp, type Permiso } from './servicio';
+import { avanzar, entrarConPin, montar, montarMesa, screen } from './utilesPrueba';
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -24,6 +24,7 @@ afterEach(() => vi.useRealTimers());
 type Usuario = ReturnType<typeof userEvent.setup>;
 
 const YA_SE_ENVIO = 'Cerrar: el pago ya se envió';
+const NO_SABEMOS = 'No sabemos si se aplicó. Revisa la mesa antes de repetirlo.';
 const NO_SE_VALIDO = 'El pago no se validó: la cuenta cambió. Revisa el total nuevo.';
 /** Lo que queda a la vista en la mesa cuando la hoja ya no está (T-4.32, punto 9). */
 const SIN_REGISTRAR = 'El pago de Beto no quedó registrado: su cuenta cambió. Revísala y vuelve a validarlo.';
@@ -417,7 +418,9 @@ describe('la hoja mientras el pago se valida', () => {
     ['la cuenta se reabrió', new ErrorApi(409, 'CUENTA_ABIERTA', 'Primero cierra la cuenta.'), 'Primero cierra la cuenta.'],
     ['sin red', new ErrorApi(ESTADO_SIN_RED, 'SIN_RED', 'x'), 'Sin conexión: no sabemos si se aplicó. Revisa la mesa antes de repetirlo.'],
     ['410', new ErrorApi(410, 'SESION_CERRADA', 'x'), /^No pudimos hacerlo/],
-    ['500', new ErrorApi(500, 'ERROR_INTERNO', 'x'), /^No pudimos hacerlo/],
+    ['500', new ErrorApi(500, 'ERROR_INTERNO', 'x'), NO_SABEMOS],
+    ['502 del borde', new ErrorApi(502, 'ERROR_INTERNO', 'x'), NO_SABEMOS],
+    ['503', new ErrorApi(503, 'SERVICIO_OCUPADO', 'x'), NO_SABEMOS],
     ['422 de un servidor anterior', new ErrorApi(422, 'PAYLOAD_INVALIDO', 'x'), 'El pago no se validó. Cierra la app, vuelve a abrirla y valídalo otra vez.'],
   ])('con cualquier otro fallo (%s) la hoja se cierra y la mesa dice por qué, como antes', async (_caso, error, texto) => {
     const { op, u } = await conLaHojaAbierta();
@@ -587,6 +590,211 @@ describe('un pago que no quedó registrado no se pierde detrás de otra hoja', (
     op.mesas[1]!.sesion_id = '00000000-0000-4000-8000-0f0000009999';
     op.linea.avisar();
     await vi.waitFor(() => expect(screen.queryByText(SIN_REGISTRAR)).not.toBeInTheDocument());
+  });
+
+  const NO_SABEMOS_DE_BETO = 'No sabemos si quedó registrado el pago de Beto: revisa su cuenta antes de repetirlo.';
+  const LIBERADA = 'Esta mesa ya se liberó. Confirma con tu equipo si el pago de Beto quedó registrado.';
+  const LINEA = 'Mesa 2: revisa el pago de Beto.';
+  const AFIRMA_QUE_NO = /no quedó registrado|no se validó|no se aplicó/;
+  const idDe = (op: OpSimulado, alias: number) => op.miembros[idMesa(2)]![alias]!.id;
+  const volverALaLista = (u: Usuario) => u.click(screen.getByRole('button', { name: '← Mesas' }));
+  const liberar = (op: OpSimulado) => op.servicio.liberar(idMesa(2), op.mesas[1]!.sesion_id!, true);
+
+  /** El servidor aplica el pago y a la app le llega un 200 con el cuerpo cortado, por el cliente de verdad. */
+  function con200Cortado(op: OpSimulado) {
+    const aplicar = op.servicio.validarPago;
+    const cortado = crearServicioOp(() => Promise.resolve(new Response('{"mesa":{"id":"', { status: 200 })));
+    op.servicio.validarPago = async (...argumentos) => {
+      await aplicar(...argumentos);
+      return cortado.validarPago(...argumentos);
+    };
+  }
+
+  // @ac AC-29.16
+  it.each([
+    ['cerrada a mano', 'la relectura llega', true, true],
+    ['cerrada a mano', 'la relectura falla', true, false],
+    ['abierta', 'la relectura llega', false, true],
+    ['abierta', 'la relectura falla', false, false],
+  ])('un 200 con el cuerpo cortado (hoja %s, %s): nunca dice que el pago no quedó', async (_hoja, _lectura, aMano, seRelee) => {
+    const { op, u } = await montarMesa(2, (o) => (trio(o), con200Cortado(o)));
+    await u.click(screen.getByRole('button', { name: 'Validar el pago de Beto' }));
+    await screen.findByRole('button', { name: 'Sí, cobré $528.00' });
+    op.silenciarAvisos(); // sin el aviso del canal, la hoja sigue ahí hasta que llega la respuesta
+    if (!seRelee) {
+      op.fallarSiguiente('mesa', new ErrorApi(500, 'ERROR_INTERNO', 'x'));
+      op.fallarSiguiente('mesas', new ErrorApi(500, 'ERROR_INTERNO', 'x'));
+    }
+    const soltar = op.retener('validarPago');
+    await u.click(screen.getByRole('button', { name: 'Sí, cobré $528.00' }));
+    if (aMano) await u.click(within(hoja()).getByRole('button', { name: YA_SE_ENVIO }));
+    soltar();
+    await vi.waitFor(() => expect(op.cuantas('validarPago')).toBe(1));
+    await avanzar(1_000);
+    expect(screen.queryByText(AFIRMA_QUE_NO)).not.toBeInTheDocument();
+    if (seRelee) {
+      expect(beto()).toHaveTextContent('Pagada');
+      expect(screen.queryByText(NO_SABEMOS_DE_BETO)).not.toBeInTheDocument(); // ya consta: el aviso de la cuenta se va
+    } else {
+      expect(screen.getByText(aMano ? NO_SABEMOS_DE_BETO : NO_SABEMOS)).toHaveAttribute('role', 'alert');
+    }
+  });
+
+  // @ac AC-29.16
+  it.each([500, 502, 503])('un %i no dice si se aplicó: el aviso queda como «no sabemos»', async (estado) => {
+    const { soltar } = await cobrarYCerrar((op) => op.fallarSiguiente('validarPago', new ErrorApi(estado, 'ERROR_INTERNO', 'x')));
+    soltar();
+    expect(await screen.findByText(NO_SABEMOS_DE_BETO)).toHaveAttribute('role', 'alert');
+    expect(screen.queryByText(AFIRMA_QUE_NO)).not.toBeInTheDocument();
+  });
+
+  // @ac AC-29.16
+  it('sin respuesta y después lo valida otro teléfono: el aviso se va', async () => {
+    const { op, soltar } = await cobrarYCerrar((o) => o.fallarSiguiente('validarPago', new ErrorApi(ESTADO_SIN_RED, 'SIN_RED', 'x')));
+    soltar();
+    expect(await screen.findByText(NO_SABEMOS_DE_BETO)).toBeInTheDocument();
+    await op.servicio.validarPago(idDe(op, 0), op.mesas[1]!.sesion_id!, 52800);
+    await vi.waitFor(() => expect(beto()).toHaveTextContent('Pagada'));
+    expect(screen.queryByText(NO_SABEMOS_DE_BETO)).not.toBeInTheDocument();
+  });
+
+  // @ac AC-29.16
+  it.each(['CUENTA_ABIERTA', 'COMENSAL_FUERA_DE_LA_MESA', 'SESION_NO_VIGENTE'])('un 409 %s es que la cuenta cambió', async (codigo) => {
+    const { soltar } = await cobrarYCerrar((op) => op.fallarSiguiente('validarPago', new ErrorApi(409, codigo, 'x')));
+    soltar();
+    expect(await screen.findByText(SIN_REGISTRAR)).toHaveAttribute('role', 'alert');
+  });
+
+  // @ac AC-29.16
+  it('dos pagos sin registrar a la vez: se ven los dos, y tocar una cuenta deja el otro', async () => {
+    const { op, u, soltar } = await cobrarYCerrar((o) => o.fallarSiguiente('validarPago', new ErrorApi(ESTADO_SIN_RED, 'SIN_RED', 'x')));
+    soltar();
+    expect(await screen.findByText(NO_SABEMOS_DE_BETO)).toBeInTheDocument();
+    op.fallarSiguiente('validarPago', new ErrorApi(500, 'ERROR_INTERNO', 'x'));
+    const otra = op.retener('validarPago');
+    await abrirAna(u);
+    await u.click(within(hojaDeAna()).getByRole('button', { name: 'Sí, cobré $100.00' }));
+    await u.click(within(hojaDeAna()).getByRole('button', { name: YA_SE_ENVIO }));
+    otra();
+    const deAna = 'No sabemos si quedó registrado el pago de Ana: revisa su cuenta antes de repetirlo.';
+    expect(await screen.findByText(deAna)).toBeInTheDocument();
+    expect(screen.getByText(NO_SABEMOS_DE_BETO)).toBeInTheDocument();
+    await volverALaLista(u);
+    expect(screen.getByRole('button', { name: 'Mesa 2: revisa los pagos de Beto y Ana.' })).toBeInTheDocument();
+    await u.click(screen.getByRole('button', { name: 'Mesa 2: revisa los pagos de Beto y Ana.' }));
+    await u.click(await screen.findByRole('button', { name: 'Validar el pago de Beto' }));
+    expect(screen.queryByText(NO_SABEMOS_DE_BETO)).not.toBeInTheDocument();
+    expect(screen.getByText(deAna)).toBeInTheDocument();
+  });
+
+  // @ac AC-29.16
+  it('si después retiran a Beto, dice que ya no está; si reabren su cuenta, el aviso sigue', async () => {
+    const { op, soltar } = await cobrarYCerrar(cambiaLaPropina);
+    soltar();
+    expect(await screen.findByText(SIN_REGISTRAR)).toBeInTheDocument();
+    await op.servicio.reabrirCuenta(idDe(op, 0), op.mesas[1]!.sesion_id!);
+    await vi.waitFor(() => expect(beto()).not.toHaveTextContent('cuenta cerrada'));
+    expect(screen.getByText(SIN_REGISTRAR)).toBeInTheDocument();
+    op.miembros[idMesa(2)]![0]!.cuenta.estado = 'retirado';
+    op.linea.avisar();
+    await op.servicio.todoBien(idMesa(2), op.mesas[1]!.sesion_id!);
+    expect(await screen.findByText('El pago no quedó registrado: esa persona ya no está en la mesa.')).toHaveAttribute('role', 'alert');
+  });
+
+  // @ac AC-29.16
+  it('visto pagado, el aviso se borra: con la mesa ya libre no vuelve', async () => {
+    const { op, soltar } = await cobrarYCerrar(cambiaLaPropina);
+    soltar();
+    expect(await screen.findByText(SIN_REGISTRAR)).toBeInTheDocument();
+    await op.servicio.validarPago(idDe(op, 0), op.mesas[1]!.sesion_id!, 55200);
+    await vi.waitFor(() => expect(beto()).toHaveTextContent('Pagada'));
+    await liberar(op);
+    await vi.waitFor(() => expect(screen.queryByLabelText('Comensal Beto')).not.toBeInTheDocument());
+    expect(screen.queryByText(/el pago de Beto/i)).not.toBeInTheDocument();
+  });
+
+  // @ac AC-29.16
+  it('con la mesa liberada sin verlo pagado no afirma nada ni manda a revisar la cuenta, y «Entendido» lo quita', async () => {
+    const { op, u, soltar } = await cobrarYCerrar(cambiaLaPropina);
+    soltar();
+    expect(await screen.findByText(SIN_REGISTRAR)).toBeInTheDocument();
+    await liberar(op);
+    expect(await screen.findByText(LIBERADA)).toHaveAttribute('role', 'alert');
+    expect(screen.queryByText(SIN_REGISTRAR)).not.toBeInTheDocument();
+    expect(screen.queryByText(AFIRMA_QUE_NO)).not.toBeInTheDocument();
+    await volverALaLista(u);
+    await u.click(screen.getByRole('button', { name: 'Mesa 2 ya se liberó: confirma con tu equipo el pago de Beto.' }));
+    await u.click(await screen.findByRole('button', { name: 'Entendido: el pago de Beto' }));
+    expect(screen.queryByText(LIBERADA)).not.toBeInTheDocument();
+    await volverALaLista(u);
+    expect(screen.queryByRole('region', { name: 'Pagos por revisar' })).not.toBeInTheDocument();
+  });
+
+  // @ac AC-29.16
+  it('al entrar otro grupo el de la mesa liberada se va', async () => {
+    const { op, soltar } = await cobrarYCerrar(cambiaLaPropina);
+    soltar();
+    expect(await screen.findByText(SIN_REGISTRAR)).toBeInTheDocument();
+    await liberar(op);
+    expect(await screen.findByText(LIBERADA)).toBeInTheDocument();
+    const otra = '00000000-0000-4000-8000-0f0000009999';
+    op.abrirMesa(2, [{ alias: 'Zoe' }], { sesion_id: otra });
+    op.linea.avisar();
+    expect(await screen.findByLabelText('Comensal Zoe')).toBeInTheDocument();
+    expect(screen.queryByText(LIBERADA)).not.toBeInTheDocument();
+    op.mesas[1]!.sesion_id = null; // ese grupo también se va: el aviso del primero no revive
+    op.miembros[idMesa(2)] = [];
+    op.mesas[1]!.estado = 'libre';
+    await op.servicio.todoBien(idMesa(2), otra).catch(() => {});
+    op.linea.avisar();
+    await avanzar(1_000);
+    expect(screen.queryByText(LIBERADA)).not.toBeInTheDocument();
+  });
+
+  // @ac AC-29.16
+  it('estando en la lista, entra otro grupo y se va: el aviso del primero no revive con la mesa libre', async () => {
+    const { op, u, soltar } = await cobrarYCerrar(cambiaLaPropina);
+    await volverALaLista(u);
+    soltar();
+    expect(await screen.findByRole('button', { name: LINEA })).toBeInTheDocument();
+    await liberar(op);
+    const otra = '00000000-0000-4000-8000-0f0000009999';
+    op.abrirMesa(2, [{ alias: 'Zoe' }], { sesion_id: otra });
+    op.linea.avisar();
+    await vi.waitFor(() => expect(screen.queryByRole('region', { name: 'Pagos por revisar' })).not.toBeInTheDocument());
+    await op.servicio.liberar(idMesa(2), otra, true);
+    await avanzar(1_000);
+    expect(screen.queryByRole('region', { name: 'Pagos por revisar' })).not.toBeInTheDocument();
+  });
+
+  // @ac AC-29.16
+  it('el rechazo llega con la persona ya en la lista: hay una línea que abre la mesa, y ahí sigue el aviso', async () => {
+    const { u, soltar } = await cobrarYCerrar(cambiaLaPropina);
+    await volverALaLista(u);
+    expect(screen.queryByRole('region', { name: 'Pagos por revisar' })).not.toBeInTheDocument();
+    soltar();
+    const linea = await screen.findByRole('button', { name: LINEA });
+    expect(linea.parentElement).toHaveAttribute('role', 'alert');
+    await u.click(linea);
+    expect(await screen.findByText(SIN_REGISTRAR)).toBeInTheDocument();
+    await volverALaLista(u);
+    expect(screen.getByRole('button', { name: LINEA })).toBeInTheDocument();
+  });
+
+  // @ac AC-29.16
+  it('se vacía al volver al PIN, y nada de él queda en el navegador', async () => {
+    const { u, soltar } = await cobrarYCerrar(cambiaLaPropina);
+    soltar();
+    expect(await screen.findByText(SIN_REGISTRAR)).toBeInTheDocument();
+    expect(window.localStorage.length + window.sessionStorage.length).toBe(0);
+    await volverALaLista(u);
+    await u.click(screen.getByRole('button', { name: 'Cambiar de persona' }));
+    await entrarConPin(u, 'Valeria Ruiz');
+    await screen.findByRole('heading', { name: 'Mesas' });
+    expect(screen.queryByRole('button', { name: LINEA })).not.toBeInTheDocument();
+    await u.click(screen.getByRole('button', { name: /^Mesa 2,/ }));
+    await screen.findByLabelText('Comensal Beto');
+    expect(screen.queryByText(SIN_REGISTRAR)).not.toBeInTheDocument();
   });
 
   // @ac AC-29.16

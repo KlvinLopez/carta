@@ -2,22 +2,25 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { Avatar, Boton, Chip, HojaInferior, Rotulo, Tarjeta, useEnfriamientoTrasCambio } from '../compartido/componentes';
-import { ErrorApi, ESTADO_SIN_RED } from '../compartido/http';
+import { ErrorApi } from '../compartido/http';
 import { Cargando } from '../compartido/pantalla/Cargando';
 import { estatusDe, faseDe, hayRecordatorio, minutosDesde, rotulosDeFase, textoMinutos } from './estado';
 import { Confirmar } from './Confirmar';
 import { HojaLlave, mismaLlave, type LlaveEnPantalla } from './HojaLlave';
 import { HojaValidarPago, type HojaValidar } from './HojaValidarPago';
+import { deOtroGrupo, type PagoSinRegistrar, type PagosSinRegistrar } from './pagosSinRegistrar';
 import estilos from './Personal.module.css';
 import { useRutasPiso } from './rutasPiso';
 import type { ComandaOp, LlamadaOp, LlaveDada, MesaDetalleOp, MiembroOp, Permiso, ServicioPiso } from './servicio';
 import { TarjetaComensal, nombreDe } from './TarjetaComensal';
-import { clasificarFallo, dinero, textoDeLectura, VALIDAR_EN_OTRA_VERSION } from './textos';
+import { clasificarFallo, dinero, sinRespuesta, textoDeLectura, VALIDAR_EN_OTRA_VERSION } from './textos';
 import type { Piso } from './usePiso';
 
 interface Props {
   servicio: ServicioPiso;
   piso: Piso;
+  /** Los pagos que no consta que quedaron, guardados por encima de las rutas. */
+  pagos: PagosSinRegistrar;
   ahora: number;
   alNoAutorizado: (error?: unknown) => void;
 }
@@ -93,40 +96,39 @@ function avisoDePagoPerdido(miembroId: string, d: MesaDetalleOp): string | null 
   return `El pago de ${nombreDe(m)} no quedó registrado: su cuenta cambió. Revísala y vuelve a validarlo.`;
 }
 
-/** Un pago mandado desde una hoja que ya no está a la vista y que no consta. `cambio`: la cuenta ya no es la que se vio. */
-interface PagoSinRegistrar {
-  miembroId: string;
-  /** La sesión en la que se cobró: con otra gente en la mesa, el aviso ya no es de nadie. */
-  sesionId: string | null;
-  clase: 'cambio' | 'sin_respuesta' | 'rechazado';
-  motivo?: string;
-}
-
 /** Lo que dice el servidor cuando la cuenta ya no es la que enseñaba la hoja. */
 const LA_CUENTA_CAMBIO = new Set(['TOTAL_CAMBIADO', 'CUENTA_ABIERTA', 'COMENSAL_FUERA_DE_LA_MESA', 'SESION_NO_VIGENTE']);
 
-function pagoSinRegistrar(miembroId: string, sesionId: string | null, error: unknown, texto: string): PagoSinRegistrar {
-  const de = { miembroId, sesionId };
-  if (!(error instanceof ErrorApi) || error.estado === ESTADO_SIN_RED || error.estado >= 500) return { ...de, clase: 'sin_respuesta' };
-  if (error.estado === 409 && LA_CUENTA_CAMBIO.has(error.codigo)) return { ...de, clase: 'cambio' };
-  return { ...de, clase: 'rechazado', motivo: error.estado === 422 ? 'Cierra la app, vuelve a abrirla y valídalo otra vez.' : texto };
+function comoQuedoElPago(error: unknown, texto: string): Pick<PagoSinRegistrar, 'clase' | 'motivo'> {
+  if (sinRespuesta(error)) return { clase: 'sin_respuesta' };
+  if (!(error instanceof ErrorApi) || (error.estado === 409 && LA_CUENTA_CAMBIO.has(error.codigo))) return { clase: 'cambio' };
+  return { clase: 'rechazado', motivo: error.estado === 422 ? 'Cierra la app, vuelve a abrirla y valídalo otra vez.' : texto };
 }
 
-/** El aviso de un pago que no consta, leído contra la cuenta de ahora. `null` si ya sale pagada. */
+/**
+ * El aviso de un pago que no consta, leído contra la mesa de ahora. Con la mesa liberada no se afirma que no quedó (pudo
+ * liberarse con cargos) ni se manda a revisar una cuenta que ya no está. `null` si ya sale pagada o la mesa es de otros.
+ */
 function textoDePagoSinRegistrar(p: PagoSinRegistrar, d: MesaDetalleOp): string | null {
-  if (d.mesa.sesion_id && d.mesa.sesion_id !== p.sesionId) return null;
+  if (!d.mesa.sesion_id) return `Esta mesa ya se liberó. Confirma con tu equipo si el pago de ${p.nombre} quedó registrado.`;
   const m = d.miembros.find((x) => x.id === p.miembroId);
-  if (m?.cuenta.estado === 'pagada') return null;
+  if (deOtroGrupo(p, d.mesa) || m?.cuenta.estado === 'pagada') return null;
   const sigue = m !== undefined && m.cuenta.estado !== 'retirado';
   if (p.clase === 'sin_respuesta') return `No sabemos si quedó registrado el pago de ${sigue ? nombreDe(m) : 'esa persona'}: revisa su cuenta antes de repetirlo.`;
   if (p.clase === 'rechazado' && sigue) return `El pago de ${nombreDe(m)} no quedó registrado. ${p.motivo}`;
   return avisoDePagoPerdido(p.miembroId, d);
 }
 
+/** El nombre de quien se cobró, para guardarlo con el aviso. */
+const nombreEn = (d: MesaDetalleOp | null, miembroId: string): string => {
+  const m = d?.miembros.find((x) => x.id === miembroId);
+  return m ? nombreDe(m) : 'esa persona';
+};
+
 const ETIQUETA_COMANDA = { abierta: 'Nueva', atendida: 'En cocina', servida: 'Servida', cancelada: 'Cancelada' } as const;
 
 /** `/staff/:slug/mesa/:mesaId` (y `/admin/pedidos/mesa/:mesaId` para el dueño, T-3.7): el ciclo de la mesa, sus cuentas, la llave y las correcciones. */
-export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
+export function DetalleMesa({ servicio, piso, pagos, ahora, alNoAutorizado }: Props) {
   const { mesaId = '' } = useParams<{ mesaId: string }>();
   const rutas = useRutasPiso();
   const navegar = useNavigate();
@@ -137,12 +139,19 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
   const [fallo, setFallo] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   /**
-   * Los pagos que no consta que quedaron (AC-29.16): aparte de `fallo`, que la siguiente acción borra. Cada uno sigue a la
-   * vista hasta que alguien toca algo de esa cuenta, aunque entre tanto confirme o cierre la hoja de otra persona.
+   * Aparte de `fallo`, que la siguiente acción borra: cada pago que no consta sigue a la vista hasta que alguien toca algo de
+   * esa cuenta, aunque entre tanto confirme o cierre la hoja de otra persona o salga de la mesa (viven en `pagos`).
    */
-  const [sinRegistrar, setSinRegistrar] = useState<readonly PagoSinRegistrar[]>([]);
-  const tocarCuenta = (miembroId: string) => setSinRegistrar((l) => (l.some((p) => p.miembroId === miembroId) ? l.filter((p) => p.miembroId !== miembroId) : l));
-  const anotarSinRegistrar = (nuevo: PagoSinRegistrar) => setSinRegistrar((l) => [...l.filter((p) => p.miembroId !== nuevo.miembroId), nuevo]);
+  const { quitar: quitarPagos } = pagos;
+  const tocarCuenta = (miembroId: string) => quitarPagos((p) => p.miembroId === miembroId);
+  /** La mesa que se está viendo; `null` si la pantalla ya no está. El panel cambia de mesa sin volver a montarla. */
+  const mesaAbierta = useRef<string | null>(mesaId);
+  useEffect(() => {
+    mesaAbierta.current = mesaId;
+    return () => {
+      mesaAbierta.current = null;
+    };
+  }, [mesaId]);
   const [hoja, setHoja] = useState<Hoja | null>(null);
   /** La hoja que se ve ahora, para saber al llegar una respuesta si la que la pidió sigue abierta. */
   const hojaRef = useRef<Hoja | null>(null);
@@ -193,7 +202,7 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
       ultimaLectura.current = lectura;
       return lectura;
     },
-    [leerMesa],
+    [leerMesa, mesaId],
   );
 
   // Una lectura al abrir y otra con cada lectura que aplicó el piso (por aviso del canal o por su respaldo).
@@ -228,7 +237,7 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
     // Sólo cierra la hoja que lanzó la acción: si mientras tanto se cerró a mano o se abrió otra, no se toca.
     const cerrarHoja = () => setHoja((h) => (enHoja === undefined || h === enHoja ? null : h));
     /** La persona la cerró a mano (o abrió otra) con el pago en camino: el resultado se dice en la mesa. */
-    const cerradaAMano = () => enHoja !== undefined && hojaRef.current !== enHoja;
+    const cerradaAMano = () => enHoja !== undefined && (mesaAbierta.current !== mesaId || hojaRef.current !== enHoja);
     if (enHoja) {
       setHoja(enHoja);
       hojaRef.current = enHoja;
@@ -237,7 +246,6 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
     setAviso(null);
     tocarCuenta(clave); // la clave de una acción sobre una cuenta es su comensal
     const salio = escrituras.current;
-    const sesionVista = detalleVigente?.mesa.sesion_id ?? null;
     let resultado: MesaDetalleOp | ComandaOp | LlamadaOp | LlaveDada | null = null;
     /** El permiso que exigía la acción, si el servidor la rechazó con un 404 (T-3.13 lo responde a quien ya no puede). */
     let rechazada: Permiso | null = null;
@@ -249,7 +257,7 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
       if (enHoja) {
         if (cerradaAMano()) {
           const suya = detalleVigente?.miembros.find((x) => x.id === enHoja.miembroId);
-          setAviso(suya ? `Pago validado: ${nombreDe(suya)}.` : 'Pago validado.');
+          if (mesaAbierta.current === mesaId) setAviso(suya ? `Pago validado: ${nombreDe(suya)}.` : 'Pago validado.');
         }
         cerrarHoja();
       }
@@ -267,7 +275,8 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
         setAviso(null); // «El pago ya se envió…», si la cerró a mano: ya hay respuesta
         // Sin su hoja, que no quedó registrado no puede irse con la siguiente acción. Ya validado por otra persona no es eso.
         if (cerradaAMano() && !(error instanceof ErrorApi && error.codigo === 'PAGO_YA_VALIDADO')) {
-          anotarSinRegistrar(pagoSinRegistrar(enHoja.miembroId, sesionVista, error, f.texto));
+          const { miembroId, sesionId } = enHoja;
+          pagos.anotar({ mesaId, miembroId, sesionId, nombre: nombreEn(detalleVigente, miembroId), ...comoQuedoElPago(error, f.texto) });
           anotado = true;
         }
         cerrarHoja();
@@ -282,6 +291,8 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
       enVuelo.current.delete(clave);
       setHaciendo(new Set(enVuelo.current));
     }
+    // Ya se ve otra mesa (o ninguna): nada de ésta se pinta aquí; el piso sí queda al día.
+    if (mesaAbierta.current !== mesaId) return void (await piso.recargar());
     // La llave no es de la mesa: no hay nada que pintar de ella en la vista. Lo que cambió es el piso («Entraron N de M»):
     // se invalidan las lecturas en vuelo y se vuelve a leer, como con cualquier otra acción.
     if (resultado && 'cifras' in resultado) {
@@ -343,10 +354,18 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
     if (hoja !== null && detalleVigente !== null && !hojaSigue && !hojaEspera) {
       setHoja(null);
       const rechazado = hoja.tipo === 'validar' && hoja.rechazo ? avisoDePagoPerdido(hoja.miembroId, detalleVigente) : null;
-      if (rechazado) anotarSinRegistrar({ miembroId: (hoja as HojaValidar).miembroId, sesionId: detalleVigente.mesa.sesion_id ?? null, clase: 'cambio' });
-      else setAviso('Esta mesa cambió mientras la veías. Ya la actualizamos.');
+      if (rechazado && hoja.tipo === 'validar' && hoja.mesaId === detalleVigente.mesa.id) {
+        pagos.anotar({ mesaId: hoja.mesaId, miembroId: hoja.miembroId, sesionId: hoja.sesionId, nombre: nombreEn(detalleVigente, hoja.miembroId), clase: 'cambio' });
+      } else setAviso('Esta mesa cambió mientras la veías. Ya la actualizamos.');
     }
   }, [hoja, detalleVigente, hojaSigue, hojaEspera]);
+
+  // Visto pagado, o con otra gente ya en la mesa, el aviso se borra: dejar de pintarlo lo haría volver con la mesa libre.
+  useEffect(() => {
+    if (detalleVigente === null) return;
+    const { mesa: vista, miembros } = detalleVigente;
+    quitarPagos((p) => p.mesaId === vista.id && (deOtroGrupo(p, vista) || miembros.some((m) => m.id === p.miembroId && m.cuenta.estado === 'pagada')));
+  }, [detalleVigente, pagos.lista, quitarPagos]);
 
   // La llave se dio sobre la sesión que se vio. Con la mesa libre no había ninguna: en cuanto alguien entra con esa llave la
   // mesa abre su sesión y la llave la adopta (si no, «Dar otra llave» seguiría mandando `null` y daría 409). Si la llave del
@@ -433,8 +452,8 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
   // Con el rechazo ya a la vista lo que sigue en camino es la relectura, no un pago.
   const pagoEnviado = hojaEspera && hoja?.tipo === 'validar' && !hoja.rechazo;
   const validarPago = (h: HojaValidar) => {
-    const enviada: HojaValidar = { tipo: 'validar', miembroId: h.miembroId, visto: h.visto }; // otro intento: sin el rechazo del anterior
-    void ejecutar(h.miembroId, sesionActual((s) => servicio.validarPago(h.miembroId, s, h.visto)), 'validar_pago', undefined, enviada);
+    const enviada: HojaValidar = { ...h, rechazo: undefined }; // otro intento: sin el rechazo del anterior
+    void ejecutar(h.miembroId, () => servicio.validarPago(h.miembroId, h.sesionId, h.visto), 'validar_pago', undefined, enviada);
   };
 
   const acciones = {
@@ -442,7 +461,7 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
     reabrir: (m: MiembroOp) => void ejecutar(m.id, sesionActual((s) => servicio.reabrirCuenta(m.id, s)), 'reabrir'),
     validar: (m: MiembroOp) => {
       tocarCuenta(m.id);
-      setHoja({ tipo: 'validar', miembroId: m.id, visto: m.cuenta.total_a_cobrar_centavos });
+      if (sesion) setHoja({ tipo: 'validar', miembroId: m.id, mesaId: mesa.id, sesionId: sesion, visto: m.cuenta.total_a_cobrar_centavos });
     },
     correcciones: (m: MiembroOp) => {
       tocarCuenta(m.id);
@@ -472,13 +491,20 @@ export function DetalleMesa({ servicio, piso, ahora, alNoAutorizado }: Props) {
           {fallo}
         </p>
       )}
-      {sinRegistrar.map((p) => {
-        const texto = textoDePagoSinRegistrar(p, detalle);
+      {pagos.lista.map((p) => {
+        const texto = p.mesaId === mesa.id ? textoDePagoSinRegistrar(p, detalle) : null;
         return (
           texto && (
-            <p key={p.miembroId} className={estilos.error} role="alert">
-              {texto}
-            </p>
+            <div key={p.miembroId} className={estilos.sinRegistrar}>
+              <p className={estilos.error} role="alert">
+                {texto}
+              </p>
+              {!sesion && (
+                <Boton compacto variante="fantasma" onClick={() => tocarCuenta(p.miembroId)} aria-label={`Entendido: el pago de ${p.nombre}`}>
+                  Entendido
+                </Boton>
+              )}
+            </div>
           )
         );
       })}
