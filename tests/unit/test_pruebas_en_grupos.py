@@ -554,6 +554,31 @@ def test_el_uso_incorrecto_sale_con_2_sin_tocar_nada(
     assert (raiz / "tests" / "test_a.py").read_text(encoding="utf-8") == VERDE
 
 
+@pytest.mark.parametrize(
+    ("grupos", "veces"), [("4", 1), ("2", 2), ("8", 1)], ids=["cuatro", "dos", "ocho"]
+)
+def test_con_menos_grupos_cada_uno_tiene_mas_plazo(
+    proyecto: Callable[..., Path],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    grupos: str,
+    veces: int,
+) -> None:
+    plazos: list[float] = []
+    original = guion.correr_a_la_vez
+
+    def anotar(raiz: Path, tanda: list[guion.Grupo], cobertura: bool, plazo: float) -> None:
+        plazos.append(plazo)
+        original(raiz, tanda, cobertura, plazo)
+
+    monkeypatch.setattr(guion, "correr_a_la_vez", anotar)
+    monkeypatch.setattr(guion, "EN_SOLITARIO", {"tests/test_solo.py": "plazos"})
+    raiz = proyecto({f"tests/test_{n}.py": VERDE for n in [*"abcdefgh", "solo"]})
+
+    assert correr(raiz, tmp_path / "salida", "--grupos", grupos) == 0
+    assert plazos == [guion.PLAZO_GRUPO_S * veces, guion.PLAZO_SOLITARIO_S]
+
+
 # ---------------------------------------------------------------------------
 # Un grupo colgado y una corrida interrumpida
 # ---------------------------------------------------------------------------
@@ -775,6 +800,10 @@ def test_la_ci_corre_el_guion_con_cobertura_y_no_cambia_ningun_nombre_de_trabajo
     ordenes = [p["run"] for p in pasos if "pruebas_en_grupos.py" in p.get("run", "")]
     assert ordenes == ["uv run python scripts/pruebas_en_grupos.py --cobertura"]
     assert ci["env"]["ENTORNO"] == "pruebas"
+    # Un grupo colgado y el solitario detrás se cortan antes de que GitHub corte el trabajo, con
+    # 120 s para todo lo demás.
+    limite = ci["jobs"]["calidad"]["timeout-minutes"] * 60
+    assert guion.PLAZO_GRUPO_S + guion.PLAZO_SOLITARIO_S + 120 <= limite
 
     regla = json.loads(
         (RAIZ / ".github" / "rulesets" / "master-protegida.json").read_text(encoding="utf-8")

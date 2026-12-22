@@ -66,9 +66,9 @@ EN_SOLITARIO: dict[str, str] = {
 
 # Plazo de cada grupo, para que uno colgado no se lleve su salida cuando GitHub corta el trabajo.
 # Supuestos a partir de lo medido en la CI (04 §11, 22 de diciembre): los grupos tardaron de 315 a
-# 489 s y el solitario 30 a 37 s, con unos 90 s de todo lo demás. 780 + 240 + 90 caben en los
-# 21 min del trabajo.
-PLAZO_GRUPO_S = 780.0
+# 540 s y el solitario de 30 a 38 s, con unos 95 s de todo lo demás. 900 + 240 + 95 caben en los
+# 23 min del trabajo (lo comprueba una prueba).
+PLAZO_GRUPO_S = 900.0
 PLAZO_SOLITARIO_S = 240.0
 # Entre el SIGINT (pytest desmonta y dice dónde estaba) y el SIGKILL. GitHub, al cancelar, da
 # 7.5 s antes de su propio SIGTERM.

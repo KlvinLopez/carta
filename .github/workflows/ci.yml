@@ -47,9 +47,9 @@ jobs:
   calidad:
     name: Lint, tipos, pruebas y auditoría
     runs-on: ubuntu-latest
-    # Con la suite en grupos (T-4.35) tarda de 8 a 10.3 min (22 de diciembre), contra 11 a 19.3 en
+    # Con la suite en grupos (T-4.35) tarda de 8 a 11.1 min (22 de diciembre), contra 11 a 19.3 en
     # serie; el límite es el doble de la más lenta (04 §11, 22 de diciembre de 2026).
-    timeout-minutes: 21
+    timeout-minutes: 23
 
     services:
       postgres:
