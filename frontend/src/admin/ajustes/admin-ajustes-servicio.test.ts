@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { crearCliente } from '../../compartido/http';
 import { crearServicioAjustesSimulado, restauranteSemilla } from '../../mocks/servicioAjustesSimulado';
 import { metodosDe, validador, esquema } from '../gestion/utilesContrato';
-import { crearServicioAjustes, esCorreo, esUrlHttps, TOPES_AJUSTES } from './servicio';
+import { crearServicioAjustes, esCorreo, esUrlHttps, problemaDelCorreo, TOPES_AJUSTES } from './servicio';
 
 const RID = '11111111-1111-4111-8111-111111111111';
 
@@ -64,14 +64,54 @@ describe('validaciones del cliente = las del servidor', () => {
     expect(esUrlHttps(texto)).toBe(esperado);
   });
 
+  // Los mismos casos que `UNA` y `NINGUNA` en tests/integration/test_g1.py: lo que la pantalla acepta es
+  // exactamente lo que el servidor usa para avisar.
+  it.each(['hola@elpaso.mx', 'a@b.co', 'ana.lopez+mesas@mi-cocina.com.mx', "o'brien@x.example"])(
+    'esCorreo(%j): es una dirección',
+    (texto) => {
+      expect(esCorreo(texto)).toBe(true);
+      expect(problemaDelCorreo(`  ${texto} `)).toBeNull();
+    },
+  );
+
   it.each([
-    ['hola@elpaso.mx', true],
-    ['a@b.co', true],
-    ['sin-arroba', false],
-    ['a@b', false],
-    ['a b@c.mx', false],
-  ])('esCorreo(%s) = %s', (texto, esperado) => {
-    expect(esCorreo(texto)).toBe(esperado);
+    'sin-arroba',
+    'a@b',
+    'a b@c.mx',
+    'a@x.mx,b@y.mx',
+    'a@x.mx, b@y.mx',
+    'a@x.mx;b@y.mx',
+    'a@x.mx b@y.mx',
+    'a,b@x.mx',
+    'Ana <a@x.mx>',
+    '<a@x.mx>',
+    '"a b"@x.mx',
+    'a@x.mx\nBcc: b@y.mx',
+    'a@x.mx\r\nBcc: b@y.mx',
+    'a@x.mx\u2028b@y.mx',
+    '=?utf-8?q?a?=@x.mx',
+    'a..b@x.mx',
+    '.a@x.mx',
+    'a.@x.mx',
+    'a@@x.mx',
+    'a@x..mx',
+    'a@-x.mx',
+    'a@10.0.0.1',
+    'a@[10.0.0.1]',
+    'josé@x.mx',
+    'a@peñón.mx',
+    'a\u200b@x.mx',
+    'mailto:a@x.mx',
+    `${'a'.repeat(65)}@x.mx`,
+  ])('esCorreo(%j): no es una sola dirección', (texto) => {
+    expect(esCorreo(texto)).toBe(false);
+    expect(problemaDelCorreo(texto)).toMatch(/Escribe un correo válido, uno solo/);
+  });
+
+  it('vacío está bien (es opcional) y pasado el tope del contrato lo dice', () => {
+    expect(problemaDelCorreo('')).toBeNull();
+    expect(problemaDelCorreo('   ')).toBeNull();
+    expect(problemaDelCorreo(`a@${'x.'.repeat(130)}mx`)).toBe('Admite hasta 200 caracteres.');
   });
 });
 

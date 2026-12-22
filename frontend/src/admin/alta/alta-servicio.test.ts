@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { crearCliente } from '../../compartido/http';
+import { validador } from '../gestion/utilesContrato';
 import { crearServicioAlta } from './servicio';
 
 function json(cuerpo: unknown, estado = 200) {
@@ -58,12 +59,23 @@ describe('servicio de alta contra el contrato', () => {
     expect(String(pedir.mock.calls[2]![0])).toContain('/importaciones/i1/confirmar');
   });
 
+  it('el correo de los avisos va en el mismo POST que crea el restaurante (T-4.29)', async () => {
+    const { pedir, servicio } = montar([json({ id: RID, nombre: 'La Cocina', email: 'hola@lacocina.mx' }, 201)]);
+    await servicio.crearRestaurante({ nombre: 'La Cocina', email: 'hola@lacocina.mx' });
+    expect(pedir).toHaveBeenCalledTimes(1);
+    const cuerpo = JSON.parse(pedir.mock.calls[0]![1]!.body as string);
+    expect(cuerpo).toStrictEqual({ nombre: 'La Cocina', email: 'hola@lacocina.mx' });
+    expect(validador('RestauranteCrear')(cuerpo)).toMatchObject({ valido: true });
+  });
+
   it('crea el restaurante y pone el logo con un PATCH; si el PATCH falla, conserva el restaurante', async () => {
     const creado = { id: RID, nombre: 'La Cocina', slug: 'la-cocina', tema: 'vino', activo: true, creado_en: 'x' };
     const ok = montar([json(creado, 201), json({ ...creado, logo_url: 'https://x.mx/l.png' })]);
     const conLogo = await ok.servicio.crearRestaurante({ nombre: 'La Cocina', logo_url: 'https://x.mx/l.png' });
     expect(conLogo.logo_url).toBe('https://x.mx/l.png');
     expect(ok.pedir.mock.calls[1]![1]!.method).toBe('PATCH');
+    // Sin correo, el campo no viaja (T-4.29).
+    expect(JSON.parse(ok.pedir.mock.calls[0]![1]!.body as string)).toStrictEqual({ nombre: 'La Cocina' });
 
     const falla = montar([json(creado, 201), json({ error: { codigo: 'PAYLOAD_INVALIDO', mensaje: 'x', detalles: {} } }, 422)]);
     await expect(falla.servicio.crearRestaurante({ nombre: 'La Cocina', logo_url: 'https://x.mx/l.png' })).resolves.toMatchObject({ id: RID });
