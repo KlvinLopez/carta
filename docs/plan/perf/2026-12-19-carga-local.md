@@ -10,80 +10,94 @@
 
 - **El umbral del «sábado de quincena» con 2 workers (registro B11): 15 restaurantes Chef al tope** (270 comensales con la app abierta y 45 pantallas del personal), con todos los SLO de 02 §10.2 en verde y la CPU en 22.1 % de los 2 núcleos. Con 20 ya no cumple (304 p95), con la CPU media en 30.2 % y el peor tramo de 5 s en 83 %: **lo que manda es la ráfaga de la sala entera en la misma fase, no la media**. Sustituye la cifra del modelo de noviembre (148 restaurantes gratuitos típicos), que nunca se midió. Es **local** (sin la red ni el reparto de Railway): la confirma la corrida de staging.
 - **Restaurantes de 40 mesas** (el mixto realista de 02 §10.3: 6 pantallas del personal cada uno, 3 comensales por mesa, ciclo de 25 min y la sala entera en la misma fase; la serie 1, 2, 3… la pidió la decisión B19 de Calvin [documento: registro de decisiones, B19]): **2 restaurantes de 40 mesas a la vez cumplen todos los SLO de 02 §10.2**; con 3 ya no. Las corridas, de menos a más: con 1 a la vez (120 comensales, 6 pantallas) **cumple**, con la CPU en 8.1 % (pico 23 %) y el cambio visible p95 en 249 ms el comensal y 489 ms el piso; con 2 a la vez (240 comensales, 12 pantallas) **cumple**, con la CPU en 16.4 % (pico 45 %) y el cambio visible p95 en 310 ms el comensal y 504 ms el piso; con 3 a la vez (360 comensales, 18 pantallas) **no cumple** (304 p95), con la CPU en 24.3 % (pico 71 %) y el cambio visible p95 en 313 ms el comensal y 554 ms el piso; con 5 a la vez (de la cola de los ajustes, antes de la ronda 1) (600 comensales, 30 pantallas) **no cumple** (304 p95, 304 p99, lecturas p95, lecturas p99, escrituras p95, escrituras p99, visible piso), con la CPU en 42.8 % (pico 97 %) y el cambio visible p95 en 549 ms el comensal y 1.57 s el piso; con 10 a la vez (de la cola de los ajustes, antes de la ronda 1) (1,200 comensales, 60 pantallas) **no cumple** (304 p95, 304 p99, lecturas p95, lecturas p99, escrituras p95, escrituras p99, visible comensal, visible piso, CPU), con la CPU en 74.7 % (pico 99 %) y el cambio visible p95 en 6.43 s el comensal y 9.82 s el piso. Lo que manda es la foto del piso, que cada escritura de un comensal obliga a rearmar y que crece con las mesas («Palancas que quedan», 1).
-- **Con la foto del piso en una lectura por restaurante (T-4.30)**, medido en la máquina de esa tarea, no en la de la serie de B19 (sección «La foto del piso en una lectura por restaurante»): antes, ninguno de 40 mesas (con 1: 304 p95, 304 p99, lecturas p95); **después, 1 restaurante de 40 mesas (con 2 ya no: 304 p95)**. No pasa de 2: lo que lo frena, en esa sección; la tarjeta B19 vuelve a la maestra.
+- **Con la foto del piso en una lectura por restaurante (T-4.30)**, medido en la máquina de esa tarea, no en la de la serie de B19 (sección «La foto del piso en una lectura por restaurante»): antes, ninguno de 40 mesas (con 1: 304 p95, lecturas p95); **después, 1 restaurante de 40 mesas (con 2 ya no: 304 p95)**. No pasa de 2: lo que lo frena, en esa sección. **El límite oficial sigue en 2 restaurantes de 40 mesas** (el de la serie de B19, arriba), y la tarjeta B19 vuelve a Calvin con estas cifras.
 - **Restaurante Chef al tope** [documento: decisión de Calvin del 21 de noviembre, 04 §11]: 6 mesas, el dueño y 3 meseros (3 pantallas del personal con su línea), 50 platillos. **Sábado de quincena** [supuesto, cota alta]: todas las mesas ocupadas a la vez y sin descanso entre grupos, 3 comensales por mesa (el máximo del perfil «chico» del simulador de uso: 1.8–2.3–3.0 personas por mesa, `docs/research/2026-11-13-simulador-de-uso.py`), todos con la app abierta, y el ciclo de la mesa comprimido a 15 min (de la llave a la mesa limpia; el simulador da 20–35 min para un chico) para que la fase de armado dé ≈ 3 escrituras por minuto por mesa, el pico de «toda la sala armando a la vez» del ADR-018. Todas las mesas empiezan en el primer minuto (la sala entera en la misma fase) y la ventana de medición es un ciclo entero (15 min, después del calentamiento): cada punto pasa por el armado, la comanda, el cobro y la mesa limpia de todas las mesas a la vez. El barrido sube desde 20 mientras cumple y, si 20 no cumple, baja (15, 10, 5) hasta el primero que cumple.
 
 ## La foto del piso en una lectura por restaurante (T-4.30)
 
 **Fecha:** 22 de diciembre de 2026 · **Tarea:** T-4.30 · los mismos datos y el mismo generador que el resto del informe.
 
-**Qué cambió** (decisión B19 de Calvin, palanca b de «Palancas que quedan»; código en `app/services/comanda.py`): la foto del piso ya no lee mesa por mesa, sino con una sentencia por tabla para todo el restaurante (las mesas con su sesión viva, su última comanda y quién la marcó; los comensales con su orden; las llamadas; las llaves en curso; las dudas), y de la misma lectura salen las comandas pendientes de `GET /op/comandas`, que se arman a lo sumo una vez por foto. En cada worker, una lectura en curso sirve a las peticiones del mismo restaurante que llegan mientras se hace, **sólo si su generación es la que ven al llegar** (ningún aviso ni escritura llegó a ese worker desde que la lectura tomó la suya); la generación se sigue tomando antes de leer y una foto que se esperó no rechaza a nadie (quien no pasa con ella, relee). Sin migración ni disparador nuevo. El cuerpo, el `ETag` y la versión de cada lectura del piso son los de antes: los compara `tests/integration/test_foto_del_piso_igual.py` contra el código del commit base, sobre la semilla y sobre un restaurante de 40 mesas con todas las fases.
+**Qué cambió** (decisión B19 de Calvin, palanca b de «Palancas que quedan»; código en `app/services/comanda.py`): la foto del piso ya no lee mesa por mesa, sino con una sentencia por tabla para todo el restaurante (las mesas con su sesión viva, su última comanda y quién la marcó; los comensales con su orden; las llamadas; las llaves en curso; las dudas), y de la misma lectura salen las comandas pendientes de `GET /op/comandas`, que se arman a lo sumo una vez por foto. En cada worker, una lectura en curso sirve a las peticiones del mismo restaurante que llegan mientras se hace, **sólo si su generación es la que ven al llegar** (ningún aviso ni escritura llegó a ese worker desde que la lectura tomó la suya); la generación se sigue tomando antes de leer y una foto que se esperó no rechaza a nadie (quien no pasa con ella, relee). Desde la ronda 1 de revisión, **quien va a leer consigue antes su conexión del pool y sólo después se anuncia** (vuelve a mirar la memoria y la lectura en curso tras la cola), así que nadie espera a quien espera el pool; la espera tiene un plazo de 2 s [supuesto] y quien vence ocupa el sitio de la lectura colgada; sólo se comparte con la escucha de avisos sana, y si la lectura esperada falla, una sola lectura más sirve a todos los que esperaban. Sin migración ni disparador nuevo. El cuerpo, el `ETag` y la versión de cada lectura del piso son los de antes: los compara `tests/integration/test_foto_del_piso_igual.py` contra el código del commit base, sobre la semilla y sobre un restaurante de 40 mesas con todas las fases.
 
-**Dónde se midió** [medida local]: el contenedor de esta sesión, con 4 núcleos (Intel(R) Xeon(R) Processor @ 2.10GHz) y 15.7 GB, PostgreSQL 16.16 (Ubuntu 16.16-0ubuntu0.24.04.1), con la misma disposición que el resto del informe (2 workers en los núcleos 0 y 1, el generador en el 2) y la base `carta_carga_t430`. El «antes» es el commit base `c873060` (desde las 09:18 UTC) y el «después», `9efe5dd` (desde las 10:15 UTC), los dos en la misma sesión y con los mismos parámetros que la serie de B19. La serie de B19 de arriba se midió en otra máquina (Intel(R) Xeon(R) Processor @ 2.30GHz), así que esta sección compara el «después» con el «antes» de esta máquina, no con aquélla. **El «antes» de esta máquina no reproduce el umbral de B19** (allá, 2 restaurantes de 40 mesas; aquí, ninguno de 40 mesas (con 1: 304 p95, 304 p99, lecturas p95)): esta máquina es más lenta con la misma carga, y el umbral de T-4.30 se lee contra el «antes» de aquí. Una primera cola del «antes» no cuenta («Corridas que están en los datos y no cuentan»).
+**Dónde se midió** [medida local]: el contenedor de esta sesión, con 4 núcleos (Intel(R) Xeon(R) Processor @ 2.10GHz) y 15.7 GB, PostgreSQL 16.16 (Ubuntu 16.16-0ubuntu0.24.04.1), con la misma disposición que el resto del informe (2 workers en los núcleos 0 y 1, el generador en el 2) y la base `carta_carga_t430`. El «antes» es `45dc905`, `master` sin T-4.30 (desde las 14:16 UTC), y el «después», `b9ec731`, la rama de T-4.30 con la ronda 1 de revisión y ese mismo `master` (desde las 15:37 UTC), los dos en la misma sesión y con los mismos parámetros que la serie de B19. La serie de B19 de arriba se midió en otra máquina (Intel(R) Xeon(R) Processor @ 2.30GHz), así que esta sección compara el «después» con el «antes» de esta máquina, no con aquélla. **El «antes» de esta máquina no reproduce el umbral de B19** (allá, 2 restaurantes de 40 mesas; aquí, ninguno de 40 mesas (con 1: 304 p95, lecturas p95)): esta máquina es más lenta con la misma carga, y el umbral de T-4.30 se lee contra el «antes» de aquí. No cuentan, y están en «Corridas que están en los datos y no cuentan»: una primera cola del «antes» que corrió junto a la suite; el «antes» de la primera medición, con el commit base `c873060`, anterior a T-4.28 y T-4.29; el «después» de la primera versión (`9efe5dd`), con la lectura compartida que podía agotar el pool (ronda 1 de revisión, punto 1).
 
 **Sentencias por petición** (`explicar.py --fase`, una petición de cada ruta con la memoria del piso vacía antes de cada una, sobre la misma base de 11 restaurantes y 380 mesas; cuenta también las de la autenticación del aparato y de la persona). «En la base» es la suma de la planeación y la ejecución de cada sentencia distinta según `EXPLAIN ANALYZE` (que planea cada vez; la API reutiliza la sentencia preparada), sin la ida y vuelta de cada una:
 
 | Ruta | Sentencias antes | Sentencias después | En la base antes | En la base después |
 |---|---|---|---|---|
-| `POST /op/mesas/{id}/dar-entrada` | 12 (12 distintas) | 12 (12 distintas) | 1.4 ms | 1.8 ms |
-| `GET /op/mesas` | 26 (25 distintas) | 15 (15 distintas) | 4.6 ms | 6.1 ms |
-| `GET /op/comandas` | 9 (8 distintas) | 15 (15 distintas) | 2.6 ms | 5.7 ms |
-| `GET /op/mesas + GET /op/comandas` | 35 (31 distintas) | 17 (15 distintas) | 6.5 ms | 4.8 ms |
-| `GET /op/comandas?estado=servida` | 10 (10 distintas) | 9 (9 distintas) | 5.1 ms | 4.5 ms |
-| `GET /op/mesas/{id}` | 32 (27 distintas) | 26 (22 distintas) | 5.6 ms | 5.2 ms |
-| `POST /op/comandas/{id}/atender` | 14 (14 distintas) | 13 (13 distintas) | 2.4 ms | 2.6 ms |
-| `POST /op/comandas/{id}/servir` | 15 (15 distintas) | 14 (14 distintas) | 2.6 ms | 2.2 ms |
-| `GET /op/mesas (20 mesas)` | 15 (15 distintas) | 10 (10 distintas) | 1.8 ms | 2.5 ms |
+| `POST /op/mesas/{id}/dar-entrada` | 12 (12 distintas) | 12 (12 distintas) | 2.1 ms | 1.9 ms |
+| `GET /op/mesas` | 26 (25 distintas) | 15 (15 distintas) | 5.3 ms | 5.7 ms |
+| `GET /op/comandas` | 9 (8 distintas) | 15 (15 distintas) | 2.5 ms | 4.6 ms |
+| `GET /op/mesas + GET /op/comandas` | 35 (31 distintas) | 17 (15 distintas) | 7.0 ms | 4.4 ms |
+| `GET /op/comandas?estado=servida` | 10 (10 distintas) | 9 (9 distintas) | 8.2 ms | 6.9 ms |
+| `GET /op/mesas/{id}` | 32 (27 distintas) | 26 (22 distintas) | 5.8 ms | 6.2 ms |
+| `POST /op/comandas/{id}/atender` | 14 (14 distintas) | 13 (13 distintas) | 2.2 ms | 2.9 ms |
+| `POST /op/comandas/{id}/servir` | 15 (15 distintas) | 14 (14 distintas) | 2.9 ms | 3.6 ms |
+| `GET /op/mesas (40 mesas)` | 23 (22 distintas) | 14 (14 distintas) | 5.0 ms | 3.5 ms |
 
-`GET /op/comandas` sola, con la memoria vacía, lee ahora la foto entera (y la deja en la memoria para `GET /op/mesas`): por eso sube sola y baja la vuelta de la pantalla, que lee las dos rutas tras cada aviso. Las demás rutas calientes no cambian de número. La más lenta de todas: 2.1 ms antes y 1.4 ms después (límite 20 ms). Ninguna sentencia nueva se queda sin un índice que la sirva con `enable_seqscan = off`: **no hace falta un índice**.
+`GET /op/comandas` sola, con la memoria vacía, lee ahora la foto entera (y la deja en la memoria para `GET /op/mesas`): por eso sube sola y baja la vuelta de la pantalla, que lee las dos rutas tras cada aviso. Las demás rutas calientes no cambian de número. La más lenta de todas: 2.6 ms antes y 2.7 ms después (límite 20 ms). Ninguna sentencia nueva se queda sin un índice que la sirva con `enable_seqscan = off`: **no hace falta un índice**.
 
 **El costo de `GET /op/mesas` con la memoria fría** (`costo-40`: un restaurante con 40 mesas vivas de 3 comensales, 300 peticiones por sonda con 4 a la vez; las frías, 150 en serie, cada una tras un `NOTIFY` del restaurante como el que deja cualquier escritura; la CPU es la de los dos workers entre las peticiones de la sonda):
 
 | Sonda | Antes p50 / p95 / p99 | Después p50 / p95 / p99 | SQL por petición antes | Después | CPU por petición antes | Después |
 |---|---|---|---|---|---|---|
-| `GET /op/mesas` (304) tras un aviso que invalida la foto | 57 ms / 73 ms / 94 ms | 36 ms / 45 ms / 58 ms | 27.3 | 15.6 | 51 ms | 32 ms |
-| la vuelta de la pantalla tras un aviso: `GET /op/mesas` y `GET /op/comandas` | 78 ms / 93 ms / 308 ms | 46 ms / 57 ms / 89 ms | 37.0 | 17.8 | 74 ms | 42 ms |
-| `GET /op/mesas` (304) con la foto en la memoria | 12 ms / 18 ms / 121 ms | 12 ms / 18 ms / 59 ms | 2.3 | 2.1 | 5.7 ms | 5.3 ms |
-| `GET /op/comandas` (304) con la foto en la memoria | 40 ms / 90 ms / 418 ms | 9.7 ms / 20 ms / 50 ms | 9.1 | 2.1 | 23 ms | 5.1 ms |
+| `GET /op/mesas` (304) tras un aviso que invalida la foto | 64 ms / 74 ms / 285 ms | 38 ms / 43 ms / 46 ms | 27.3 | 15.6 | 57 ms | 33 ms |
+| la vuelta de la pantalla tras un aviso: `GET /op/mesas` y `GET /op/comandas` | 84 ms / 93 ms / 305 ms | 50 ms / 57 ms / 229 ms | 37.1 | 17.9 | 71 ms | 45 ms |
+| `GET /op/mesas` (304) con la foto en la memoria | 10 ms / 17 ms / 148 ms | 8.4 ms / 14 ms / 41 ms | 2.6 | 2.1 | 6.8 ms | 4.3 ms |
+| `GET /op/comandas` (304) con la foto en la memoria | 39 ms / 58 ms / 275 ms | 9.0 ms / 46 ms / 52 ms | 9.1 | 2.6 | 20 ms | 5.7 ms |
 
 **De dónde salen las comandas y las fotos** (contadores de cada worker durante la ventana de medición del mixto de 3 restaurantes de 40 mesas, [`pruebas/carga/instrumentada.py`](../../../pruebas/carga/instrumentada.py); «en la base» = corrió alguna sentencia):
 
 | | Antes | Después |
 |---|---|---|
-| `GET /op/comandas` atendidas | 20,285 | 21,222 |
-| … de la memoria del worker | 7,168 | 20,748 |
-| … armadas en la base | 13,117 | 474 |
-| … … porque la foto estaba en la memoria, sin sus comandas | 9,502 | 0 |
-| … … porque no había foto y otra petición la estaba leyendo con otra generación | 0 | 9 |
-| … … porque no había foto: un aviso la acababa de invalidar | 3,237 | 408 |
-| … … porque no había foto: una escritura en ese worker la acababa de invalidar | 309 | 50 |
-| … … porque no había foto: había vencido | 69 | 7 |
-| Sentencias de las armadas en la base (después, con las de la foto que leyeron) | 42,395 | 5,722 |
-| `GET /op/mesas` atendidas | 20,286 | 21,223 |
-| Fotos del piso leídas en la base (todas las rutas y la línea) | 14,419 | 7,892 |
-| … para las líneas (fuera de toda petición) | 6,100 | 5,678 |
-| Fotos que esperaron una lectura en curso | 0 | 4,651 |
-| Fotos descartadas porque un aviso llegó a mitad de la lectura | 4,357 | 832 |
-| Sentencias SQL de la línea (fuera de toda petición) | 193,087 | 120,442 |
-| Sentencias SQL de `GET /op/mesas` y `GET /op/comandas` | 315,775 | 111,761 |
+| `GET /op/comandas` atendidas | 20,065 | 21,600 |
+| … de la memoria del worker | 6,856 | 21,089 |
+| … armadas en la base | 13,213 | 508 |
+| … … porque la foto estaba en la memoria, sin sus comandas | 9,829 | 0 |
+| … … porque no había foto y otra petición la estaba leyendo con otra generación | 0 | 15 |
+| … … porque no había foto: un aviso la acababa de invalidar | 3,052 | 415 |
+| … … porque no había foto: una escritura en ese worker la acababa de invalidar | 293 | 72 |
+| … … porque no había foto: había vencido | 39 | 6 |
+| Sentencias de las armadas en la base (después, con las de la foto que leyeron) | 42,836 | 6,157 |
+| `GET /op/mesas` atendidas | 20,065 | 21,602 |
+| Fotos del piso leídas en la base (todas las rutas y la línea) | 14,269 | 8,061 |
+| … para las líneas (fuera de toda petición) | 5,666 | 6,048 |
+| Fotos que esperaron una lectura en curso | 0 | 4,484 |
+| Fotos descartadas porque un aviso llegó a mitad de la lectura | 4,234 | 755 |
+| Sentencias SQL de la línea (fuera de toda petición) | 182,139 | 128,962 |
+| Sentencias SQL de `GET /op/mesas` y `GET /op/comandas` | 322,383 | 110,921 |
 
 Antes, cada foto nueva llegaba sin comandas y el primer `GET /op/comandas` de cada worker las volvía a armar con sus propias consultas; sin foto en la memoria (un aviso o una escritura la acababa de invalidar) se armaban en cada petición y no se guardaban. Después, las comandas salen de la foto sin sentencias propias, y sin foto en la memoria la petición lee la foto, o espera la que ya se está leyendo.
 
-**El umbral de 40 mesas, antes y después** (el mixto de 02 §10.3 con los parámetros de B19: 6 pantallas del personal por restaurante, 3 comensales por mesa, ciclo de 25 min, la sala entera en la misma fase; de 1 en 1 y cortando en el primero que no cumple; el de 3 después del corte sólo se corrió por sus contadores y no cuenta para el umbral):
+**El umbral de 40 mesas, antes y después** (el mixto de 02 §10.3 con los parámetros de B19: 6 pantallas del personal por restaurante, 3 comensales por mesa, ciclo de 25 min, la sala entera en la misma fase; de 1 en 1, y el umbral es el último que cumple antes del primero que no; las de 1, 2, 3 se corrieron en los dos códigos (la ronda 1 de revisión pidió las tres) y las que siguen al primer fallo sirven para comparar, no para el umbral):
 
 | Restaurantes de 40 mesas | Antes | Después |
 |---|---|---|
-| 1 | **no** (304 p95, 304 p99, lecturas p95); 304 p95 40 ms, lectura p95 152 ms, CPU 13.2 % (pico 36 %), visible p95 532 ms el piso | **cumple**; 304 p95 25 ms, lectura p95 46 ms, CPU 8.1 % (pico 21 %), visible p95 474 ms el piso |
-| 2 | — | **no** (304 p95); 304 p95 32 ms, lectura p95 59 ms, CPU 17.2 % (pico 50 %), visible p95 486 ms el piso |
-| 3 | **no** (304 p95, 304 p99, lecturas p95, lecturas p99, escrituras p95, escrituras p99, visible piso); 304 p95 221 ms, lectura p95 693 ms, CPU 43.3 % (pico 96 %), visible p95 2.09 s el piso | **no** (304 p95, 304 p99); 304 p95 39 ms, lectura p95 67 ms, CPU 25.6 % (pico 69 %), visible p95 523 ms el piso |
+| 1 | **no** (304 p95, lecturas p95); 304 p95 38 ms, lectura p95 160 ms, CPU 12.8 % (pico 41 %), visible p95 568 ms el piso | **cumple**; 304 p95 27 ms, lectura p95 48 ms, CPU 8.7 % (pico 25 %), visible p95 494 ms el piso |
+| 2 | **no** (304 p95, 304 p99, lecturas p95, lecturas p99); 304 p95 61 ms, lectura p95 249 ms, CPU 26.8 % (pico 83 %), visible p95 766 ms el piso | **no** (304 p95); 304 p95 31 ms, lectura p95 55 ms, CPU 17.6 % (pico 59 %), visible p95 496 ms el piso |
+| 3 | **no** (304 p95, 304 p99, lecturas p95, lecturas p99, escrituras p95, escrituras p99, visible piso); 304 p95 179 ms, lectura p95 572 ms, CPU 40.9 % (pico 96 %), visible p95 2.01 s el piso | **no** (304 p95); 304 p95 36 ms, lectura p95 64 ms, CPU 24.9 % (pico 64 %), visible p95 501 ms el piso |
 
-**Umbral en esta máquina:** antes, ninguno de 40 mesas (con 1: 304 p95, 304 p99, lecturas p95); después, **1 restaurante de 40 mesas (con 2 ya no: 304 p95)**.
+**Umbral en esta máquina:** antes, ninguno de 40 mesas (con 1: 304 p95, lecturas p95); después, **1 restaurante de 40 mesas (con 2 ya no: 304 p95)**.
 
-**Qué frena el «después»** (t430-despues-mixto-2x40, el primero que no cumple): `GET op_comandas` con 12,019 respuestas 304 y p95 39 ms (p50 15 ms); `GET p_menu` con 6,860 respuestas 304 y p95 5.5 ms (p50 2.3 ms); `GET op_mesas` con 1,054 respuestas 304 y p95 28 ms (p50 12 ms); `GET p_sesion` con 388 respuestas 304 y p95 28 ms (p50 2.3 ms); CPU media 17.2 % y pico de 5 s 50 %. De sus 13,711 `GET /op/comandas`, 13,473 salieron de la memoria del worker sin ninguna sentencia de las comandas: el 304 ya no espera a la base, sino su turno en el worker. Cada aviso hace que las 6 pantallas de cada restaurante lean `GET /op/mesas` y `GET /op/comandas` a la vez, y un 304 de la memoria cuesta 5.1 ms de CPU de los workers en esta máquina (sonda `op_comandas_304` de `t430-despues-costo-40`; en la máquina de la serie de B19, 2.7 ms con 50 mesas, `costo-50-despues`): la última lectura de la ráfaga espera a las de antes. Lo que queda está en «Palancas que quedan», 1 y 2.
+**Qué frena el «después»** (t430-despues-mixto-2x40, el primero que no cumple): `GET op_comandas` con 12,496 respuestas 304 y p95 38 ms (p50 14 ms); `GET p_menu` con 7,328 respuestas 304 y p95 5.3 ms (p50 2.2 ms); `GET op_mesas` con 1,007 respuestas 304 y p95 31 ms (p50 13 ms); `GET p_sesion` con 386 respuestas 304 y p95 22 ms (p50 2.3 ms); CPU media 17.6 % y pico de 5 s 59 %. De sus 14,217 `GET /op/comandas`, 13,905 salieron de la memoria del worker sin ninguna sentencia de las comandas: el 304 ya no espera a la base, sino su turno en el worker. Cada aviso hace que las 6 pantallas de cada restaurante lean `GET /op/mesas` y `GET /op/comandas` a la vez, y un 304 de la memoria cuesta 5.7 ms de CPU de los workers en esta máquina (sonda `op_comandas_304` de `t430-despues-costo-40`; en la máquina de la serie de B19, 2.7 ms con 50 mesas, `costo-50-despues`): la última lectura de la ráfaga espera a las de antes. Lo que queda está en «Palancas que quedan», 1 y 2.
 
-**Del registro de la API** (`t430-antes-costo-40`, `t430-antes-mixto-1x40`, `t430-antes-mixto-3x40`): caídas de la escucha con los workers en marcha 0 (2 más al parar la API); plazos de candado vencidos 0; pool lleno 0; respuestas 5xx 0.
+**La ráfaga con un aviso a mitad** ([`pruebas/carga/rafaga.py`](../../../pruebas/carga/rafaga.py), ronda 1 de revisión, punto 1): una API con **un** worker en un núcleo y el pool de la aplicación (10 + 10 conexiones, plazo de 5 s), 6 líneas `/op/eventos` abiertas en cada uno de dos restaurantes de 40 mesas; en cada una de 16 vueltas, 40 `GET /op/mesas` a la vez al restaurante objetivo y 8 al de al lado, y a los 15 ms un `NOTIFY` del objetivo como el de cualquier escritura, con 2 s entre vueltas (más que el intervalo de lecturas del canal, así el canal lee en cuanto llega el aviso). Cada código, 3 veces, alternadas; «sin respuesta» = nada en 15 s:
 
-**Del registro de la API** (`t430-despues-costo-40`, `t430-despues-mixto-1x40`, `t430-despues-mixto-2x40`, `t430-despues-mixto-3x40`): caídas de la escucha con los workers en marcha 0 (2 más al parar la API); plazos de candado vencidos 0; pool lleno 0; respuestas 5xx 0.
+| Código | Corridas con algún error | Objetivo: respuestas | p95 de la peor corrida / la más lenta | Al lado: respuestas | La más lenta |
+|---|---|---|---|---|---|
+| Antes: `master` sin T-4.30 (`45dc905`) | 0 de 3 | 1,920 × 200 | 664 ms / 786 ms | 384 × 200 | 732 ms |
+| Primera versión de T-4.30 (`0de10b5`) | 2 de 3 | 1,882 × 200, 38 × 503 | 5.11 s / 5.31 s | 368 × 200, 16 × 503 | 5.21 s |
+| Después, con la ronda 1 (`b9ec731`) | 0 de 3 | 1,920 × 200 | 354 ms / 530 ms | 384 × 200 | 516 ms |
+
+En la primera versión, quien iba a leer la foto se anunciaba antes de tener su conexión: con el aviso, el canal quedaba de líder mientras esperaba el pool, y las peticiones que ya tenían la suya lo esperaban sin soltarla, hasta el plazo del pool; el 503 salía también en el restaurante de al lado, que no comparte nada con el objetivo salvo el pool. Con la ronda 1, quien lee consigue antes su conexión y sólo después se anuncia.
+
+**Del registro de la API** (`t430-antes-costo-40`): caídas de la escucha con los workers en marcha 0 (2 más al parar la API); plazos de candado vencidos 0; pool lleno 0; respuestas 5xx 0.
+
+**Del registro de la API** (`t430-despues-costo-40`): caídas de la escucha con los workers en marcha 0 (2 más al parar la API); plazos de candado vencidos 0; pool lleno 0; respuestas 5xx 0.
+
+**Del registro de la API** (`t430-antes-mixto-1x40`, `t430-antes-mixto-2x40`, `t430-antes-mixto-3x40`): caídas de la escucha con los workers en marcha 0 (2 más al parar la API); plazos de candado vencidos 0; pool lleno 0; respuestas 5xx 0.
+
+**Del registro de la API** (`t430-despues-mixto-1x40`, `t430-despues-mixto-2x40`, `t430-despues-mixto-3x40`): caídas de la escucha con los workers en marcha 0 (2 más al parar la API); plazos de candado vencidos 0; pool lleno 0; respuestas 5xx 0.
 
 ## Ajustes aplicados (lo que cambió con la medición)
 
@@ -271,7 +285,7 @@ Las cinco más lentas:
 ## Palancas que quedan (en orden de ganancia)
 
 1. **La foto del piso en cada escritura de un comensal.** Toda escritura de un comensal avisa también a `carta_restaurante` (el disparador de T-3.0 manda el restaurante de la sesión), y con razón: el piso enseña la última acción de cada mesa (`ultima_accion_en`, de la que sale el estatus verde, amarillo o rojo), si hay platillos sin confirmar y el estado de la orden de cada comensal, y toda escritura mueve alguno. Cada worker con líneas del personal de ese restaurante vuelve a armar la foto (desde T-4.30, 15 sentencias SQL en `GET /op/mesas` con sus dependencias, según `explicar.py`; antes, 26, 25 distintas) como mucho una vez cada 0.5 s (punto 2). El camino (b), armar la foto con menos consultas, lo hizo T-4.30 (sección «La foto del piso en una lectura por restaurante»); queda el (a): que el piso vea la última acción al minuto (el estatus se mide en minutos) y que el disparador avise al restaurante sólo por lo que el piso enseña (migración con `/migracion`; toca T-3.0 y T-3.16), con su decisión. Menos avisos son menos fotos y menos ráfagas de lecturas de las pantallas (punto 2).
-2. **La ráfaga de lecturas tras cada aviso.** Desde T-4.30 las comandas salen de la foto y casi todo `GET /op/comandas` sale de la memoria del worker; aun así su 304 tiene p95 39 ms con 2 restaurantes de 40 mesas en esta máquina (la CPU en 17.2 %): cada aviso hace que todas las pantallas del restaurante lean a la vez, y la última espera su turno en el worker. Caminos: menos avisos (punto 1, a), que las pantallas no relean todas en el mismo instante (el cliente del canal, T-3.21), o más workers (punto 4).
+2. **La ráfaga de lecturas tras cada aviso.** Desde T-4.30 las comandas salen de la foto y casi todo `GET /op/comandas` sale de la memoria del worker; aun así su 304 tiene p95 38 ms con 2 restaurantes de 40 mesas en esta máquina (la CPU en 17.6 %): cada aviso hace que todas las pantallas del restaurante lean a la vez, y la última espera su turno en el worker. Caminos: menos avisos (punto 1, a), que las pantallas no relean todas en el mismo instante (el cliente del canal, T-3.21), o más workers (punto 4).
 3. **Réplicas** al acercarse a ≈ 10,000 líneas (02 §10.3), que `NOTIFY` ya soporta.
 4. **Más workers** sólo con la medición de staging (registro B11: se queda en 2).
 
@@ -310,12 +324,22 @@ En staging `carga.mjs` no lee la CPU (`/proc` es de la máquina local): la CPU y
 - `previo-despliegue-2000` (2026-12-19T21:33:54.736Z): primera corrida del despliegue, con la ventana de reconexión de 4.2 ms por línea: la ráfaga saturó los dos núcleos y agotó el pool de conexiones (respuestas 500); se repitió con el código final (ajustes 5 y 6). Queda en los datos para que se vea.
 - `previo-t430-antes-costo-40` (2026-12-22T08:24:25.910Z): primera cola del «antes» de T-4.30; se repitió entera, con una API nueva, porque su mixto corrió a la vez que la suite de pytest. Queda en los datos para que se vea.
 - `previo-t430-antes-mixto-1x40` (2026-12-22T08:26:10.453Z): corrió a la vez que la suite de pytest sobre el mismo PostgreSQL, que no está fijado a un núcleo: la medición no cuenta; se repitió con la máquina quieta. Queda en los datos para que se vea.
+- `previo-t430-c873060-costo-40` (2026-12-22T09:18:54.592Z): «antes» de la primera medición de T-4.30, con el commit base `c873060` (sin T-4.28 ni T-4.29, que ya están en `master`); la ronda 1 de revisión rehízo el «antes» con la punta de `master` en la misma sesión que el «después». Queda en los datos para que se vea.
+- `previo-t430-c873060-mixto-1x40` (2026-12-22T09:20:38.964Z): «antes» de la primera medición de T-4.30, con el commit base `c873060` (sin T-4.28 ni T-4.29, que ya están en `master`); la ronda 1 de revisión rehízo el «antes» con la punta de `master` en la misma sesión que el «después». Queda en los datos para que se vea.
+- `previo-t430-c873060-mixto-3x40` (2026-12-22T09:47:44.709Z): «antes» de la primera medición de T-4.30, con el commit base `c873060` (sin T-4.28 ni T-4.29, que ya están en `master`); la ronda 1 de revisión rehízo el «antes» con la punta de `master` en la misma sesión que el «después». Queda en los datos para que se vea.
+- `previo-t430-primera-costo-40` (2026-12-22T10:15:14.752Z): «después» de la primera versión de T-4.30 (`9efe5dd`), cuya lectura compartida podía agotar el pool (ronda 1 de revisión, punto 1, y «La ráfaga con un aviso a mitad»); se rehízo con la corrección. Queda en los datos para que se vea.
+- `previo-t430-primera-mixto-1x40` (2026-12-22T10:16:42.262Z): «después» de la primera versión de T-4.30 (`9efe5dd`), cuya lectura compartida podía agotar el pool (ronda 1 de revisión, punto 1, y «La ráfaga con un aviso a mitad»); se rehízo con la corrección. Queda en los datos para que se vea.
+- `previo-t430-primera-mixto-2x40` (2026-12-22T10:43:47.327Z): «después» de la primera versión de T-4.30 (`9efe5dd`), cuya lectura compartida podía agotar el pool (ronda 1 de revisión, punto 1, y «La ráfaga con un aviso a mitad»); se rehízo con la corrección. Queda en los datos para que se vea.
+- `previo-t430-primera-mixto-3x40` (2026-12-22T11:10:54.483Z): «después» de la primera versión de T-4.30 (`9efe5dd`), cuya lectura compartida podía agotar el pool (ronda 1 de revisión, punto 1, y «La ráfaga con un aviso a mitad»); se rehízo con la corrección. Queda en los datos para que se vea.
+- La ráfaga `antes` de `45dc905` con un aviso al empezar cada vuelta (640 × 200; la más lenta, 821 ms): con un aviso al empezar cada vuelta, el canal leía al empezar y el aviso de la mitad le llegaba dentro de su intervalo de 0.5 s: su lectura no se cruzaba con la ráfaga y no reproducía la cola del pool; se rehízo sin ese aviso. Queda en los datos para que se vea.
+- La ráfaga `primera` de `0de10b5` con un aviso al empezar cada vuelta (640 × 200; la más lenta, 467 ms): con un aviso al empezar cada vuelta, el canal leía al empezar y el aviso de la mitad le llegaba dentro de su intervalo de 0.5 s: su lectura no se cruzaba con la ráfaga y no reproducía la cola del pool; se rehízo sin ese aviso. Queda en los datos para que se vea.
 
 ## Datos por conseguir
 
 - **El reparto real de Railway** (cuántos núcleos entrega a 2 workers, el proxy delante): la corrida 1 de staging; hasta entonces el umbral es local.
 - **Duración real del ciclo de una mesa y personas por mesa en sábado de quincena:** del piloto (las horas de cada paso del ciclo están en `marca_ciclo`); el informe usa 15 min y 3 personas como cota alta [supuesto].
 - **El plazo de candado y los intervalos** (3 s; 0.25 y 0.5 s) se revisan con los 503 `SERVICIO_OCUPADO` y los avisos por segundo del log del piloto.
+- **El plazo de la lectura ajena del piso** (2 s [supuesto de la ronda 1 de revisión de T-4.30], holgado frente al p99 de `GET /op/mesas` con la memoria fría de «El costo de `GET /op/mesas` con la memoria fría»): se revisa con la `latencia_ms` de `GET /op/mesas` tras un aviso en el log de acceso del piloto; si una lectura sana pasa de ese plazo, quien espera lee la suya y la base hace dos lecturas.
 - **Sentry encendido** [documento: 04 §11, integración de T-4.2; supuesto para staging]: cada `log.exception` cuesta ≈ 1.7 ms más en el bucle (SDK 3.1.0). Aquí `SENTRY_DSN` está vacío y no aplica; las corridas de staging lo miden si hay excepciones.
 - **`comandas_pendientes` sin tope** (nota de la integración de T-3.4): una mesa liberada con comandas sin servir las deja pendientes para siempre en `GET /op/comandas` (regla dura 8: ninguna comanda se pierde). En esta medición se vio crecer corrida tras corrida hasta que el sembrador las sirvió antes de liberar. Dato por conseguir: cuántas quedan así en el piloto (consulta de G1).
 

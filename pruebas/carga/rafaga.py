@@ -9,7 +9,12 @@ la base del manifiesto de `scripts/sembrar_carga.py`. Abre `--lineas` líneas `/
 uno de dos restaurantes (así el canal del restaurante lee la foto con cada aviso) y, en cada vuelta,
 manda a la vez `--simultaneas` `GET /op/mesas` al restaurante objetivo y `--vecinas` al de al lado;
 a los `--aviso-ms` del arranque de la vuelta, un `pg_notify('carta_restaurante', <objetivo>)`, lo
-que manda el disparador con cada escritura. Antes de cada vuelta, otro aviso deja fría la memoria.
+que manda el disparador con cada escritura: la foto de la memoria deja de valer a mitad de la ráfaga
+y el canal la vuelve a leer en ese momento. Entre vueltas, `--pausa-s` (más que el intervalo de
+lecturas del canal por restaurante, `avisos.INTERVALO_LECTURA_RESTAURANTE_S`). Con `--enfriar`,
+otro aviso al empezar cada vuelta; pero entonces el canal lee al empezar y el aviso de la mitad le
+llega dentro de su intervalo, así que su lectura sale cuando la ráfaga ya terminó y no se cruza con
+ella (así no se reproduce lo de abajo).
 
 Con la primera versión de T-4.30, quien iba a leer se anunciaba antes de tener conexión: el canal
 quedaba de líder en la cola del pool y las peticiones que ya tenían la suya lo esperaban sin
@@ -142,8 +147,9 @@ async def principal(a: argparse.Namespace) -> None:
             lecturas: dict[str, list[tuple[int, float]]] = {"objetivo": [], "vecino": []}
             inicio = time.perf_counter()
             for vuelta in range(a.vueltas):
-                await base.execute("SELECT pg_notify('carta_restaurante', $1)", objetivo["id"])
-                await base.execute("SELECT pg_notify('carta_restaurante', $1)", vecino["id"])
+                if a.enfriar:
+                    await base.execute("SELECT pg_notify('carta_restaurante', $1)", objetivo["id"])
+                    await base.execute("SELECT pg_notify('carta_restaurante', $1)", vecino["id"])
                 tareas = [
                     asyncio.create_task(
                         una_lectura(http, del_objetivo[i % len(del_objetivo)], secreto, a.plazo_s)
@@ -180,6 +186,8 @@ async def principal(a: argparse.Namespace) -> None:
                 "vueltas": a.vueltas,
                 "lineas": a.lineas,
                 "aviso_ms": a.aviso_ms,
+                "enfriar": a.enfriar,
+                "pausa_s": a.pausa_s,
                 "plazo_s": a.plazo_s,
                 "duracion_s": round(duracion, 1),
                 "objetivo": resumen(lecturas["objetivo"]),
@@ -204,6 +212,7 @@ def main() -> None:
     p.add_argument("--lineas", type=int, default=6, help="líneas /op/eventos por restaurante")
     p.add_argument("--aviso-ms", type=float, default=15.0)
     p.add_argument("--pausa-s", type=float, default=2.0)
+    p.add_argument("--enfriar", action="store_true", help="un aviso al empezar cada vuelta")
     p.add_argument("--plazo-s", type=float, default=15.0)
     p.add_argument("--fase", required=True)
     p.add_argument("--commit", required=True)

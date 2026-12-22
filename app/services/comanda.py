@@ -1146,7 +1146,7 @@ class _LecturaEnCurso:
 _en_curso: dict[UUID, _LecturaEnCurso] = {}
 
 # Lo más que se espera una lectura ajena (ronda 1 de T-4.30, punto 2) [supuesto de la revisión:
-# holgado frente al p95 en frío de `GET /op/mesas` medido en `docs/plan/perf/2026-12-19-carga-
+# holgado frente al p99 en frío de `GET /op/mesas` medido en `docs/plan/perf/2026-12-19-carga-
 # local.md`]. Al vencer, quien esperaba lee la suya y ocupa el sitio de la colgada, así que
 # quien llega después no espera otro plazo entero.
 PLAZO_LECTURA_AJENA_S = 2.0
