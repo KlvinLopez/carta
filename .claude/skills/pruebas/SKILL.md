@@ -302,6 +302,8 @@ El hook de formato de la sesión corre `ruff --fix` después de cada `Write`/`Ed
 2. **Un ayudante de prueba dentro de `src/comensal/` se llama `utilesPrueba.tsx`**: `entrada-aislamiento.test.ts` prohíbe que el código del comensal importe `/mocks/` o `/admin/` y sólo exenta ese nombre.
 3. **El secreto de una llave y las cifras jamás van a un almacén** (AC-42.11): `llave-enlace.test.tsx` y `llave-armado.test.ts` lo fijan; un almacén de prueba se crea **una vez** (`() => memoria`, no `() => almacenamientoEnMemoria()`, que daría uno nuevo en cada acceso).
 4. **`/m/llave` y `/m/mesa` no son códigos de mesa** (los códigos miden ≥ 22): `Area.tsx` los atiende antes de validar. Un `navigate` que limpia la dirección usa el `pathname` del enrutador, no el de `window.location` (en `MemoryRouter` no coinciden).
+- **Un efecto que escucha `controllerchange` (u otro aviso que ocurre una sola vez) puede montarse después del aviso** (T-4.36): al registrarse mira también si ya pasó, y la prueba fuerza los dos órdenes con una respuesta retenida (`menu/menu-pwa.test.tsx`, «primera visita»). Una carrera así no sale repitiendo en una máquina cargada (0 de 120): en Chromium se fuerza con un proxy que retrasa la respuesta (20 de 20).
+- **Una prueba con `mocks/servicioEntradaSimulado` pasa por dos caminos a la vez:** `salir` manda también `fin: retirado` por la línea. Para probar el camino de la respuesta, pide `linea: { modo: 'no_existe' }` (T-4.36: la mutación sobrevivía).
 
 ## La mesa y el personal (trampas de T-4.23)
 
