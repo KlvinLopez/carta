@@ -31,6 +31,11 @@ function mismoMenu(a: MenuLeido, b: MenuLeido): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
+/** Lo pedido sin un worker que controle la página no pasó por él: no quedó copia para cuando falte la red (ADR-016). */
+function sinWorker(): boolean {
+  return typeof navigator === 'undefined' || !navigator.serviceWorker?.controller;
+}
+
 /** Cuánto se espera sin teclear para contar una búsqueda como «asentada» (analítica; no filtra la lista). */
 export const ESPERA_BUSQUEDA_MS = 800;
 
@@ -63,6 +68,8 @@ export function useControladorMenu({ slug, servicio, analitica, almacen = almace
   // La tarjeta que se abrió: el menú sigue montado bajo el detalle y, al volver, el foco regresa a ella.
   const abierta = useRef<HTMLElement | null>(null);
   const ultimaLectura = useRef(0);
+  // La última lectura lograda salió sin worker: hay que repetirla en cuanto lo haya.
+  const faltaCopia = useRef(false);
   // Una carga lograda deja una vista pendiente; se cuenta en cuanto el menú está a la vista (ver `aLaVista`).
   const [vistaPendiente, setVistaPendiente] = useState(false);
 
@@ -70,10 +77,12 @@ export function useControladorMenu({ slug, servicio, analitica, almacen = almace
     if (slug === null) return;
     const control = new AbortController();
     setEstado({ fase: 'cargando' });
+    const sinCopia = sinWorker();
     servicio.menu(slug, control.signal).then(
       (menu) => {
         if (control.signal.aborted) return;
         ultimaLectura.current = Date.now();
+        faltaCopia.current = sinCopia;
         setEstado({ fase: 'listo', menu });
         // Una carga lograda, un `menu_view` (cuando el menú esté a la vista): la carga abortada del doble efecto de
         // StrictMode no cuenta.
@@ -114,9 +123,11 @@ export function useControladorMenu({ slug, servicio, analitica, almacen = almace
       control?.abort();
       const propio = (control = new AbortController());
       ultimaLectura.current = Date.now();
+      const sinCopia = sinWorker();
       try {
         const menu = await servicio.menu(slug, propio.signal);
         if (propio.signal.aborted) return;
+        faltaCopia.current = sinCopia;
         setEstado((previo) => {
           if (previo.fase !== 'listo') return previo;
           // Un refresco que devuelve la copia (red lenta, plazo vencido) no sustituye un menú leído de la red ni
@@ -163,8 +174,9 @@ export function useControladorMenu({ slug, servicio, analitica, almacen = almace
         }, falta);
       }
     };
-    // El worker tomó la página: una vez, sin espera mínima.
+    // El worker tomó la página y lo que se ve se pidió sin él: una vez más, sin espera mínima.
     const alTomarControl = () => {
+      if (!faltaCopia.current) return;
       void refrescar();
       programar();
     };
@@ -175,6 +187,8 @@ export function useControladorMenu({ slug, servicio, analitica, almacen = almace
     document.addEventListener('visibilitychange', alVolverLaPestana);
     window.addEventListener('online', alVolverLaRed);
     programar();
+    // El aviso pudo llegar mientras el primer menú seguía en camino, cuando aún no había quien lo escuchara.
+    if (!sinWorker()) alTomarControl();
     return () => {
       parar = true;
       clearTimeout(timer);

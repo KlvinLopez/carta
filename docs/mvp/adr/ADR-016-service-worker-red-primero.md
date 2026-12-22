@@ -11,6 +11,7 @@ La v1 necesita que el comensal siga viendo el menú si pierde la señal a media 
 3. **De la API sólo se guarda el menú público** (`GET /api/v1/p/menu/{slug}`): red primero con plazo de 4 s, sólo un 200 JSON, 12 h y 20 menús como mucho. Un 5xx o un 429 usan la copia si existe; si no, llega la respuesta original. Nada con cookie, nada de `/op` ni `/admin`, nada de otro origen.
 4. **Ninguna clave de caché lleva el código de mesa** (es una credencial): la navegación no se guarda.
 5. **La copia se dice en pantalla** y no se trata como recién leída; un refresco que devuelve la copia no sustituye lo leído de la red.
+   **Precisión de T-4.36 (22 de diciembre de 2026):** lo mismo vale cuando la que no contesta es la mesa (`/p/mesa/ver`, `/p/sesion/entrar`). A quien ya escaneó esa mesa, sin red, un 429, un 5xx o una respuesta ilegible le dejan la copia a la vista, con su aviso y sin poder agregar, y el teléfono vuelve a preguntar solo; únicamente una respuesta definitiva del servidor (el código ya no vale, la mesa se cerró, ya no tiene lugar) la quita. La mesa se reconoce por su huella, nunca por su código (punto 4).
 6. **Marcha atrás:** `VITE_SW_APAGADO=1` construye un worker de apagado que se da de baja y vacía las cachés en una carga (`deploy/README.md`).
 7. **El menú se vuelve a pedir cada 25 s** mientras se ve. Con el borde y el servidor a 30 s como mucho (T-2.2), un cambio se ve en ≤ 55 s (AC-04.4).
 
@@ -25,7 +26,7 @@ La v1 necesita que el comensal siga viendo el menú si pierde la señal a media 
 
 ## Consecuencias
 - **Positivas:** con red, el comportamiento es el de siempre (lo desplegado es lo que se ve); sin red, el menú y el armazón siguen ahí desde la primera visita; hay una salida probada si un worker sale mal.
-- **Negativas:** con red lenta (más de 3 s para el `index.html`) se ve el armazón precargado, que puede ser de la versión anterior; la lógica del propio worker (qué guarda y cómo) sólo cambia cuando se cierran las pestañas; `sw.ts` no lo evalúa vitest y se verifica con `frontend/scripts/verificar-pwa.mjs` en Chromium, que todavía no corre en la CI (T-4.9).
+- **Negativas:** con red lenta (más de 3 s para el `index.html`) se ve el armazón precargado, que puede ser de la versión anterior; la lógica del propio worker (qué guarda y cómo) sólo cambia cuando se cierran las pestañas; `sw.ts` no lo evalúa vitest y se verifica con `frontend/scripts/verificar-pwa.mjs` en Chromium, que corre en la CI desde el 22 de diciembre de 2026 (T-4.34).
 - **Operación:** Cloudflare reescribe la cabecera de caché de `sw.js` hacia el navegador (*Browser Cache TTL* de la zona); no afecta a las actualizaciones porque el navegador se salta su caché HTTP al buscar un worker nuevo, pero las cabeceras se comprueban a través del borde.
 
 ## Verificación

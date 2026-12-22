@@ -2,7 +2,7 @@
   "titulo": "Mapa de arquitectura de Carta",
   "actualizado": "2026-12-22",
   "actualizado_texto": "22 de diciembre de 2026",
-  "commit_base": "dd48436",
+  "commit_base": "7a22a90",
   "proposito": "Para validar con detalle el sistema que se está construyendo, componente por componente. Dice cómo se resuelve cada pieza y con qué stack, qué límites cabe esperar, cómo se sabe que falla y qué hacer entonces, cómo crecerla y cómo bajarla, y qué alternativas habría. Lleva arc42 en espíritu, diagramas al estilo C4, runbooks cortos y el plan de capacidad, y cruza todo con los 31 días del reto «Advent of System Design» de Devmaxx.",
   "regla": "Cada cifra dice de dónde sale: medida (un archivo de `docs/plan/perf/`), documento del repositorio o fuente externa con enlace y fecha. Lo que es juicio se marca como supuesto y entra en «Datos por conseguir». Lo que se toma del código está en `verificaciones` y `generar.py` falla si el código cambia. En cada ficha se separa lo que está en `master`, lo que está decidido y todavía no en `master`, y lo que sólo está escrito en un documento. Estar en `master` no es estar en producción: la versión que corre ahí se dice en la primera página.",
   "vista": {
@@ -67,19 +67,16 @@
           "fuente": "frontend/src/pwa/rutas.ts (`MENU_MAX_EDAD_S`, `MENU_MAX_ENTRADAS`); CLAUDE.md, T-2.7"
         },
         {
+          "t": "Si la mesa no contesta (sin red, 429, 5xx o una respuesta ilegible), quien ya escaneó esa mesa ve la copia con un aviso y sin poder agregar; el teléfono vuelve a preguntar solo, de 8 a 60 s (supuestos). Sólo una respuesta definitiva del servidor la quita. Para reconocer la mesa guarda su huella, nunca su código.",
+          "fuente": "frontend/src/comensal/SesionMesa.tsx (`CONSERVAN_LA_COPIA`, `REINTENTO_COPIA_MS`, `REINTENTO_COPIA_MAX_MS`); docs/mvp/adr/ADR-016-service-worker-red-primero.md"
+        },
+        {
           "t": "Lo que la persona arma mirando el menú vive sólo en su teléfono, sin el código de la mesa, caduca a las 12 h sin tocarlo y sube a la mesa cuando se une.",
           "fuente": "frontend/src/comensal/armado/almacenArmado.ts (`CADUCIDAD_ARMADO_MS`)"
         },
         {
           "t": "Medido en staging el 12 de noviembre, todavía con el camino de antes de la llave: menú visible en 2.31 s p75 con Slow 4G y procesador ×4 (criterio: ≤ 3 s).",
           "fuente": "docs/piloto/ensayo.md (12 de noviembre de 2026)"
-        }
-      ],
-      "viene": [
-        {
-          "t": "**Sin red, quien sólo escaneó no ve la copia del menú que su teléfono ya tiene** (tampoco quien ya estaba en la mesa y vuelve a escanear sin red): falla desde T-4.24, contra el ADR-016. Lo corrige T-4.36, antes de `v0.3.0`.",
-          "estado": "viene",
-          "fuente": "docs/plan/04_Fases_y_Tareas.md §11, «encargo de T-4.36 y T-4.32 al día»"
         }
       ],
       "fichas": ["borde", "estaticos", "pwa", "cache", "autenticacion"]
@@ -682,21 +679,20 @@
           {
             "t": "Los cuatro guiones `verificar-*` de Chromium corren en la CI (trabajo «Guiones de Chromium»); la regla de `master` todavía no lo exige.",
             "fuente": ".github/workflows/ci.yml; CLAUDE.md, T-4.34"
+          },
+          {
+            "t": "Sin respuesta de la mesa, la copia del menú también la ve quien sólo escaneó (T-4.36): el teléfono guarda el restaurante y la huella de la última mesa escaneada, 12 h, y los olvida cuando el servidor dice que ese código ya no vale, que la mesa se cerró o que ya no tiene lugar.",
+            "fuente": "frontend/src/comensal/armado/almacenArmado.ts (`slugVisto`, `olvidarMesa`); CLAUDE.md, T-4.36"
           }
         ],
         "viene": [
-          {
-            "t": "T-4.36: que quien sólo escaneó vea sin red la copia del menú que su teléfono ya tiene (hoy no, contra el ADR-016).",
-            "estado": "viene",
-            "fuente": "docs/plan/04_Fases_y_Tareas.md §11"
-          },
           {
             "t": "T-4.32: en la app del personal, cada mesa dice en qué fase va y desde hace cuánto.",
             "estado": "viene",
             "fuente": "docs/specs/001-ciclo-de-la-mesa/spec.md (AC-30.10 a AC-30.12); docs/plan/04_Fases_y_Tareas.md §11"
           }
         ],
-        "doc": "No aplica: lo que los documentos prometen y la app no hace es lo de T-4.36, arriba."
+        "doc": "No aplica: no hay nada prometido en un documento que esta pieza no haga."
       },
       "limites": [
         {
@@ -2986,7 +2982,7 @@
         ],
         "viene": [
           {
-            "t": "`v0.3.0`: el PR de `VERSION` espera la prueba de los tres teléfonos, T-4.36, T-4.32 y el panel en su subdominio (A3).",
+            "t": "`v0.3.0`: el PR de `VERSION` espera la prueba de los tres teléfonos, T-4.32 y el panel en su subdominio (A3).",
             "estado": "viene",
             "fuente": "docs/plan/decisiones/registro.json (P1, P5, A3); docs/plan/04_Fases_y_Tareas.md §11"
           }
@@ -3861,13 +3857,6 @@
       "seccion": "§9, fila «Búsqueda»",
       "dice": "En el servidor, `ILIKE` con `unaccent` para el personal.",
       "encontre": "La búsqueda de platillos del personal quita acentos en Python con `casefold` y `unicodedata` (`_sin_acentos` en `app/services/comanda.py`)."
-    },
-    {
-      "id": "DF-33",
-      "archivo": "docs/mvp/adr/ADR-016-service-worker-red-primero.md",
-      "seccion": "«Decisión», qué se guarda para cuando no hay red",
-      "dice": "El menú se sigue viendo sin señal con la copia del service worker.",
-      "encontre": "Desde T-4.24, quien sólo escaneó (y quien ya estaba en la mesa y vuelve a escanear sin red) no ve esa copia; lo corrige T-4.36 (04 §11, fila «encargo de T-4.36 y T-4.32 al día»)."
     },
     {
       "id": "DF-34",
@@ -4959,15 +4948,12 @@
     {"ref": "despliegue", "archivo": ".github/rulesets/master-protegida.json", "no_contiene": "Guiones de Chromium"},
     {"ref": "despliegue", "archivo": "app/services/ciclo.py", "contiene": "total_visto_centavos"},
     {
-      "ref": "DF-33",
-      "archivo": "docs/mvp/adr/ADR-016-service-worker-red-primero.md",
-      "contiene": "siga viendo el menú si pierde la señal"
+      "ref": "pwa",
+      "archivo": "frontend/src/comensal/SesionMesa.tsx",
+      "contiene": "CONSERVAN_LA_COPIA: readonly ClaseError[] = ['sin_conexion', 'limite', 'generico']"
     },
-    {
-      "ref": "DF-33",
-      "archivo": "docs/plan/04_Fases_y_Tareas.md",
-      "contiene": "sin red, quien sólo escaneó no ve la copia del menú"
-    },
+    {"ref": "pwa", "archivo": "frontend/src/comensal/SesionMesa.tsx", "contiene": "REINTENTO_COPIA_MS = 8_000"},
+    {"ref": "pwa", "archivo": "frontend/src/comensal/SesionMesa.tsx", "contiene": "REINTENTO_COPIA_MAX_MS = 60_000"},
     {
       "ref": "DF-34",
       "archivo": "docs/plan/05_Operacion.md",
