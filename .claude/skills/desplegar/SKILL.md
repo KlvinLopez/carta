@@ -26,6 +26,8 @@ delante del código: entonces avisa y no migra) y sólo cambia el tráfico cuand
 2. Para producción: el commit **ya está en `master`** (se etiqueta *después* del merge; `deploy.yml` rechaza otra cosa) y staging funciona con él.
 3. Si hay migración nueva, debe ser compatible hacia atrás (expandir → usar → contraer, 05 §3): el código anterior tiene que seguir funcionando con el esquema nuevo.
 
+> **Si se perdió la base o los datos están mal**, no es un despliegue ni un rollback: `deploy/README.md` §8 (T-4.37). Y si producción cambió de base alguna vez, el botón **Rollback** de Railway la regresaría a la de antes, porque restaura también las variables: se vuelve atrás por etiqueta.
+
 ## Límites (no se cruzan sin pedirlo)
 
 - **Producción sólo por etiqueta `v*` sobre `master`.** Nunca `railway up` a mano contra `produccion`, nunca push a `master` para forzar un despliegue.
