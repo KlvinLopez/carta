@@ -14,6 +14,10 @@
  * acepte el token de `TOKEN_DUENO` (por omisión `token-de-desarrollo`) como el operador de la semilla
  * (`dev-operador-la-ceiba`), igual que hace `tests/conftest.py`. Ese módulo no vive en el repositorio.
  *
+ * Los comensales entran sólo con el código de la mesa, sin llave: antes de correrlo, en la base **de desarrollo**,
+ * `UPDATE restaurante SET variante_entrada = 'comoda' WHERE slug = 'la-ceiba'` (la semilla deja la segura, T-4.22).
+ * Cada pasada usa dos mesas y `seed.py` no recrea una base ya usada (sale con 1): con menos de dos libres, crea otra base.
+ *
  * Necesita `psql` y `DATABASE_URL_SYNC` (códigos de las mesas y estado final). Los comensales son peticiones HTTP
  * con su propio pase; el personal (Marisol, capitana) es el navegador. **El código de mesa es una credencial y el PIN
  * sólo vale en desarrollo: nada de eso se imprime.** Sólo contra localhost (crea comensales y cierra mesas).
@@ -166,6 +170,7 @@ async function main() {
     await tarjeta(nA).click();
     await pagina.getByRole('heading', { name: `Mesa ${nA}` }).waitFor();
     await pagina.getByRole('button', { name: 'Atender', exact: true }).click();
+    await espera(500); // el botón que pasa de «Atender» a «Servida» ignora los toques 400 ms (T-4.11)
     await pagina.getByRole('button', { name: 'Servida', exact: true }).click();
     await pagina.getByRole('button', { name: 'Cerrar todas las cuentas' }).click();
     await pagina.getByRole('button', { name: 'Cerrar todas', exact: true }).click();

@@ -18,7 +18,7 @@ from uuid import UUID
 from pydantic import Field, StrictBool, StringConstraints
 from pydantic.json_schema import JsonDict
 
-from app.schemas.ciclo import CuentaComensal, EstadoMesa, MarcaTiempo
+from app.schemas.ciclo import CentavosVistos, CuentaComensal, EstadoMesa, MarcaTiempo
 from app.schemas.comun import Entrada, Esquema, Precio
 from app.schemas.orden import EstadoComanda
 from app.schemas.sesion import ColorAvatar
@@ -409,6 +409,20 @@ class LiberarMesa(SobreSesion):
         description=(
             "«No había nadie» (AC-42.20): además de liberar, marca la mesa hasta que el dueño "
             "la regresa."
+        ),
+        json_schema_extra=_sin_default,
+    )
+
+
+class ValidarPago(SobreSesion):
+    """Validar el pago de una cuenta (AC-29.8) sobre el total que la persona vio (AC-29.16)."""
+
+    total_visto_centavos: CentavosVistos | None = Field(
+        default=None,
+        description=(
+            "El total a cobrar que enseñaba la pantalla al tocar. Sólo se compara: si ya no es el "
+            "de la cuenta, 409 `TOTAL_CAMBIADO` y nada cambia. Opcional durante una versión "
+            "(ADR-016): sin él se valida sin comparar."
         ),
         json_schema_extra=_sin_default,
     )

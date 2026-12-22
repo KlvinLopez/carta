@@ -180,7 +180,7 @@ export function crearServicioPedidos(api: ClienteHttp, rid: string, opciones: Op
     cambiarEntrada: (m, sesion, cerrada) => accion(`/mesas/${id(m)}/entrada`, { sesion_id: sesion, cerrada }),
     cerrarCuenta: (mi, sesion) => accion(`/miembros/${id(mi)}/cuenta/cerrar`, { sesion_id: sesion }),
     reabrirCuenta: (mi, sesion) => accion(`/miembros/${id(mi)}/cuenta/reabrir`, { sesion_id: sesion }),
-    validarPago: (mi, sesion) => accion(`/miembros/${id(mi)}/pago/validar`, { sesion_id: sesion }),
+    validarPago: (mi, sesion, visto) => accion(`/miembros/${id(mi)}/pago/validar`, { sesion_id: sesion, total_visto_centavos: visto }),
     quitar: (mi, sesion) => accion(`/miembros/${id(mi)}/quitar`, { sesion_id: sesion }),
     perdioSuLugar: (mi, sesion) => accion(`/miembros/${id(mi)}/flotante`, { sesion_id: sesion }),
     pasarCuenta: (mi, sesion, destino) => accion(`/miembros/${id(mi)}/pasar-cuenta`, { sesion_id: sesion, destino_miembro_id: destino }),

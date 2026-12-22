@@ -54,7 +54,7 @@ const ACCIONES: [RegExp, string, (m: RegExpMatchArray, cuerpo: Record<string, un
   [/^\/mesas\/([^/]+)\/entrada$/, 'cambiarEntrada', (m, c) => [m[1], c.sesion_id, c.cerrada]],
   [/^\/miembros\/([^/]+)\/cuenta\/cerrar$/, 'cerrarCuenta', (m, c) => [m[1], c.sesion_id]],
   [/^\/miembros\/([^/]+)\/cuenta\/reabrir$/, 'reabrirCuenta', (m, c) => [m[1], c.sesion_id]],
-  [/^\/miembros\/([^/]+)\/pago\/validar$/, 'validarPago', (m, c) => [m[1], c.sesion_id]],
+  [/^\/miembros\/([^/]+)\/pago\/validar$/, 'validarPago', (m, c) => [m[1], c.sesion_id, c.total_visto_centavos]],
   [/^\/miembros\/([^/]+)\/quitar$/, 'quitar', (m, c) => [m[1], c.sesion_id]],
   [/^\/miembros\/([^/]+)\/flotante$/, 'perdioSuLugar', (m, c) => [m[1], c.sesion_id]],
   [/^\/miembros\/([^/]+)\/pasar-cuenta$/, 'pasarCuenta', (m, c) => [m[1], c.sesion_id, c.destino_miembro_id]],
