@@ -14,8 +14,9 @@ import { VarianteEntrada } from './VarianteEntrada';
 import { errorDeCampo, largoEnPuntos, mensajeDe } from '../gestion/mensajes';
 import {
   crearServicioAjustes,
-  esCorreo,
   esUrlHttps,
+  PARA_QUE_EL_CORREO,
+  problemaDelCorreo,
   TOPES_AJUSTES,
   type CambiosRestaurante,
   type ServicioAjustes,
@@ -32,8 +33,18 @@ const valores = (r: Restaurante): Record<Campos, string> => ({
   logo_url: r.logo_url ?? '',
 });
 
+/**
+ * Un correo guardado antes de T-4.29 puede no ser una dirección: así no le llega ningún aviso, pero no es motivo para
+ * no dejar guardar el teléfono. El campo lo dice y no bloquea; sólo se valida (y se manda) si la persona lo cambia.
+ */
+const sinCambiarElCorreo = (original: Restaurante, v: Record<Campos, string>) => v.email.trim() === (original.email ?? '').trim();
+const avisoDelCorreoGuardado = (original: Restaurante, v: Record<Campos, string>) =>
+  sinCambiarElCorreo(original, v) && problemaDelCorreo(v.email)
+    ? 'Con este correo no te llega ningún aviso. Escribe uno solo, como hola@tu-restaurante.com, o déjalo vacío.'
+    : null;
+
 /** Valida en el cliente con las mismas reglas que el servidor para que un 422 sea raro, no la regla. */
-function validar(v: Record<Campos, string>): Errores {
+function validar(original: Restaurante, v: Record<Campos, string>): Errores {
   const errores: Errores = {};
   if (!v.nombre.trim()) errores.nombre = 'Escribe el nombre de tu restaurante.';
   // Puntos de código, como `max_length` del servidor (el `maxLength` del DOM cuenta unidades UTF-16).
@@ -41,13 +52,13 @@ function validar(v: Record<Campos, string>): Errores {
     ['nombre', TOPES_AJUSTES.nombre],
     ['direccion', TOPES_AJUSTES.direccion],
     ['telefono', TOPES_AJUSTES.telefono],
-    ['email', TOPES_AJUSTES.email],
     ['logo_url', TOPES_AJUSTES.logo],
   ];
   for (const [campo, tope] of topes) {
     if (largoEnPuntos(v[campo].trim()) > tope) errores[campo] = `Admite hasta ${tope} caracteres.`;
   }
-  if (!errores.email && v.email.trim() && !esCorreo(v.email.trim())) errores.email = 'Escribe un correo válido, como hola@tu-restaurante.com.';
+  const malCorreo = sinCambiarElCorreo(original, v) ? null : problemaDelCorreo(v.email);
+  if (malCorreo) errores.email = malCorreo;
   if (!errores.logo_url && v.logo_url.trim() && !esUrlHttps(v.logo_url.trim())) {
     errores.logo_url = 'El enlace del logo debe empezar con https:// y no llevar usuario ni contraseña.';
   }
@@ -118,7 +129,7 @@ export function PantallaAjustesConServicio({
 
   async function guardar(evento: FormEvent) {
     evento.preventDefault();
-    const malos = validar(v);
+    const malos = validar(restaurante, v);
     setErrores(malos);
     setErrorEnvio(null);
     if (Object.keys(malos).length > 0 || !hayCambios) return;
@@ -155,7 +166,7 @@ export function PantallaAjustesConServicio({
         <Campo etiqueta="Nombre" value={v.nombre} onChange={poner('nombre')} error={errores.nombre} autoComplete="organization" />
         <Campo etiqueta="Dirección" value={v.direccion} onChange={poner('direccion')} error={errores.direccion} autoComplete="street-address" />
         <Campo etiqueta="Teléfono" type="tel" inputMode="tel" value={v.telefono} onChange={poner('telefono')} error={errores.telefono} autoComplete="tel" />
-        <Campo etiqueta="Correo" type="email" inputMode="email" value={v.email} onChange={poner('email')} error={errores.email} autoComplete="email" />
+        <Campo etiqueta="Correo" type="email" inputMode="email" value={v.email} onChange={poner('email')} error={errores.email ?? avisoDelCorreoGuardado(restaurante, v)} autoComplete="email" ayuda={`${PARA_QUE_EL_CORREO} Si lo dejas vacío, no te llega ningún aviso.`} />
         <Campo
           etiqueta="Logo (enlace https)"
           type="url"

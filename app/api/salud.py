@@ -1,6 +1,7 @@
 """Rutas de infraestructura, fuera de `/api/v1` y sin autenticación (04_API_Spec §1.1).
 
-- `GET /health`: el proceso vive. Lo usan el `HEALTHCHECK` de la imagen y UptimeRobot.
+- `GET /health`: el proceso vive. Lo usan el `HEALTHCHECK` de la imagen y, desde fuera y cada
+  minuto, HetrixTools y el monitor de caídas de Sentry (decisión B18).
   Responde `{"status":"ok","borde":…}`: `"vigente"` o `"nuevo"` si la petición trae el
   secreto del borde que casa con `SECRETO_DEL_BORDE` o con `SECRETO_DEL_BORDE_NUEVO`, y `null`
   si no trae ninguno (revisión de T-2.8, ronda 3, B1: la comprobación positiva de la regla de

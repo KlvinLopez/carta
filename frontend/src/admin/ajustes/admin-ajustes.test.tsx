@@ -125,6 +125,47 @@ describe('datos del restaurante (US-21)', () => {
     expect(sim.veces('cambiar')).toBe(0);
   });
 
+  it('dice para qué es el correo y qué pasa sin él, y no guarda dos direcciones en el campo (T-4.29)', async () => {
+    const { sim, u } = montar();
+    expect(campo('Correo')).toHaveAccessibleDescription(
+      'Aquí te avisamos si una comanda lleva más de 10 minutos sin atender. Si lo dejas vacío, no te llega ningún aviso.',
+    );
+    await u.clear(campo('Correo'));
+    await u.type(campo('Correo'), 'hola@elpaso.mx, gerente@elpaso.mx');
+    await u.click(guardar());
+    expect(await screen.findByText(/Escribe un correo válido, uno solo/)).toBeInTheDocument();
+    expect(sim.veces('cambiar')).toBe(0);
+    // Vaciarlo es la forma de dejar de recibir los avisos: el servidor lo recibe como null.
+    await u.clear(campo('Correo'));
+    await u.click(guardar());
+    await screen.findByText('Cambios guardados.');
+    expect(sim.ultima('cambiar')!.argumentos[0]).toStrictEqual({ email: null });
+  });
+
+  it('un correo guardado que no es una dirección avisa y no impide guardar lo demás (T-4.29)', async () => {
+    const viejo = { ...restauranteSemilla, email: 'hola@elpaso.mx, gerente@elpaso.mx' };
+    const { sim, u } = montar({ restaurante: viejo });
+    expect(campo('Correo')).toHaveAttribute('aria-invalid', 'true');
+    expect(campo('Correo')).toHaveAccessibleDescription(/Con este correo no te llega ningún aviso/);
+    await u.clear(campo('Teléfono'));
+    await u.type(campo('Teléfono'), '55 9999 0000');
+    await u.click(guardar());
+    await screen.findByText('Cambios guardados.');
+    expect(sim.ultima('cambiar')!.argumentos[0]).toStrictEqual({ telefono: '55 9999 0000' });
+    expect(campo('Correo')).toHaveAccessibleDescription(/Con este correo no te llega ningún aviso/);
+    // En cuanto lo toca, vuelve la regla de siempre: otro mal escrito no se guarda y uno bueno sí.
+    await u.clear(campo('Correo'));
+    await u.type(campo('Correo'), 'hola@elpaso');
+    expect(campo('Correo')).not.toHaveAttribute('aria-invalid');
+    await u.click(guardar());
+    expect(await screen.findByText(/Escribe un correo válido, uno solo/)).toBeInTheDocument();
+    expect(sim.veces('cambiar')).toBe(1);
+    await u.type(campo('Correo'), '.mx');
+    await u.click(guardar());
+    await waitFor(() => expect(sim.veces('cambiar')).toBe(2));
+    expect(sim.ultima('cambiar')!.argumentos[0]).toStrictEqual({ email: 'hola@elpaso.mx' });
+  });
+
   it('un 422 del servidor sobre un campo se muestra junto a ese campo, sin «detail»', async () => {
     const { sim, u } = montar();
     sim.fallarUnaVez(

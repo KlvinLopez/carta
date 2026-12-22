@@ -71,7 +71,7 @@ flowchart LR
 | Borde | Cloudflare plan gratuito (proxy naranja) | DNS, TLS, caché del menú y estáticos, límites de tasa, protección DDoS |
 | Autenticación | Comensal: JWT de invitado en cookie (ADR-003) · Personal: PIN → cookie de 12 h (ADR-013) · Operador: Firebase Auth (Google y enlace por correo) | Tres audiencias, tres mecanismos, ninguno comparte credenciales |
 | IA | API de Claude: `claude-opus-5-5` con documento PDF y salida estructurada | Ver §7 |
-| Correo | Resend (3,000 correos/mes gratis) | Enlaces de acceso del operador y avisos |
+| Correo | Resend (3,000 correos/mes y 100 al día gratis, [cuotas](https://resend.com/docs/knowledge-base/account-quotas-and-limits), leído el 22 de diciembre de 2026) | Avisos de comandas sin atender (G1) |
 | Monitoreo | Sentry (gratis, con su monitor de caídas) · HetrixTools (gratis, cada minuto; decisión B18) · logs JSON con `request_id` | Ver 05 |
 | CI/CD | GitHub Actions → imagen en GHCR → `ssh` a la VM → `docker compose pull && up` | Sin agentes ni runners propios |
 | Infraestructura como código | `deploy/` con `docker-compose.prod.yml`, `Caddyfile`, `cloud-init.yml` para crear la VM | Terraform de GCP se archiva en `deploy/etapa2-gcp/` para la Etapa 2 |
