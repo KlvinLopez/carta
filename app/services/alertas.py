@@ -56,10 +56,15 @@ correo o se libera el tope, sale en el siguiente correo mientras siga sin atende
 **Un fallo no arrastra a los demás.** Qué pasa depende de quién falló (`Culpa`, con los códigos de la
 documentación de errores de Resend, leída el 22 de diciembre de 2026):
 
-- **La cuenta** (llave, permiso, cuota, tasa): los demás fallarían igual, así que la ronda se corta
-  con **un** evento de Sentry. Con `Retry-After`, no se manda nada hasta entonces (como mucho
-  `PAUSA_MAXIMA_S`). Quien cortó una ronda (también el resumen a Carta) va al final de las siguientes
-  hasta que le salga un correo: si el rechazo fuera por su dirección, los demás no esperan detrás.
+- **La cuenta** (llave, permiso, cuota, tasa): los demás fallarían igual, así que la ronda se corta.
+  Se vuelve a intentar en el ciclo siguiente, o con `Retry-After`, cuando diga (como mucho
+  `PAUSA_MAXIMA_S`). Es un evento de Sentry, y el mismo fallo (el mismo mensaje) no da otro en
+  `PAUSA_DEL_EVENTO_S` mientras no salga ningún correo: lo demás es una línea del log. Las comandas de
+  quien cortó y de quienes no tuvieron turno, y las que aparecen en la espera, quedan en el log
+  (`CORREO_EN_PAUSA`, una vez cada una, de las `MAX_POR_RESTAURANTE` más viejas de cada restaurante) y
+  salen por correo cuando la cuenta vuelve. Quien cortó una ronda (también el resumen a Carta) va al
+  final de las siguientes hasta que le salga un correo: si el rechazo fuera por su dirección, los
+  demás no esperan detrás.
 - **La dirección** (400, 422 y otro 4xx): no se vuelve a intentar hasta que el dueño la cambie o pasen
   `VENTANA_DEL_TOPE_S`, con un evento por restaurante en ese lapso.
 - **El camino** (sin conexión, plazo agotado, 5xx, una respuesta que no se entiende): se reintenta en
@@ -71,9 +76,9 @@ responde 409); por eso cuenta una sola vez para los topes. Son `MAX_ENVIOS_POR_A
 después sus comandas cuentan como avisadas y las nuevas siguen saliendo. El resumen a Carta que quizá
 salió no se repite: gasta su hora como si hubiera salido.
 
-La ronda de envíos se corta a los `PLAZO_DE_LA_RONDA_S` (el trabajo periódico tiene más pasos) y va
-primero quien menos correos lleva en 24 h; entre iguales, quien hace más que no se intenta; y luego,
-quien tiene la comanda nueva más vieja.
+La ronda de envíos se corta a los `PLAZO_DE_LA_RONDA_S` (el trabajo periódico tiene más pasos): los que
+faltan van en el ciclo siguiente, sin línea en el log. Va primero quien menos correos lleva en 24 h;
+entre iguales, quien hace más que no se intenta; y luego, quien tiene la comanda nueva más vieja.
 
 Las llaves y las direcciones nunca van al log, a Sentry ni al mensaje de una excepción: lo que
 identifica a un restaurante ahí es su `restaurante_id`.
@@ -145,6 +150,9 @@ PLAZO_CORREO_S = 10.0
 PLAZO_DE_LA_RONDA_S = 60.0
 # [supuesto] Lo más que se obedece un `Retry-After`: una cabecera absurda no apaga G1 todo el día.
 PAUSA_MAXIMA_S = 3600.0
+# [supuesto] Un mismo fallo de la cuenta es un evento de Sentry como mucho cada hora: con la llave mala
+# o la cuota agotada serían 12 por hora, que esconden los errores de verdad.
+PAUSA_DEL_EVENTO_S = 3600.0
 URL_RESEND = "https://api.resend.com/emails"
 LARGO_DEL_NOMBRE = 60
 
@@ -602,6 +610,8 @@ class Vigilante:
         self._pendientes: dict[UUID, Aviso] = {}
         # Quién cortó una ronda y no ha vuelto a recibir. Aquí y abajo, `None` es Carta.
         self._cortaron: set[UUID | None] = set()
+        # Mensaje de un fallo de la cuenta → cuándo se dio su evento. Se vacía en cuanto sale un correo.
+        self._cortes_con_evento: dict[str, float] = {}
         # La dirección que Resend rechazó y cuándo, y cuándo se dio el evento.
         self._rechazadas: dict[UUID | None, tuple[str, float]] = {}
         self._rechazos_con_evento: dict[UUID | None, float] = {}
@@ -670,13 +680,11 @@ class Vigilante:
 
     async def revisar(self) -> list[ComandaSinAtender]:
         """Un ciclo. Regresa las comandas avisadas ahora, por correo o (sin a quién escribirle) en
-        el log; vacío si no es el líder, si no hay nuevas o si los correos fallaron."""
+        el log; vacío si no es el líder, si no hay nuevas o si los correos fallaron (también si la
+        cuenta de Resend está en pausa: ésas sólo dejan su línea)."""
         if not await self._ser_lider():
             return []
         self._olvidar_lo_viejo()
-        if self._reloj() < self._en_pausa_hasta:
-            log.warning("G1: Resend pidió esperar; esta revisión no manda correos")
-            return []
         async with self.fabrica() as sesion:
             nuevas = await comandas_sin_atender(
                 sesion, self.umbral_minutos, sin=self._avisadas.keys()
@@ -685,13 +693,17 @@ class Vigilante:
         for alerta in nuevas:  # vienen de la más vieja a la más nueva
             suyas.setdefault(alerta.restaurante_id, []).append(alerta)
         self._pendientes = {r: a for r, a in self._pendientes.items() if r in suyas}
+        if self._reloj() < self._en_pausa_hasta:
+            log.warning("G1: Resend pidió esperar; esta revisión no manda correos")
+            self._solo_en_el_log(nuevas, codigo="CORREO_EN_PAUSA")
+            return []
         ronda = _Ronda(corte=self._reloj() + PLAZO_DE_LA_RONDA_S)
         en_orden = sorted(suyas, key=self._prioridad)
         turnos: list[UUID | None] = [*en_orden]
         # El resumen a Carta (`None`) va primero, salvo que haya cortado una ronda.
         turnos.insert(len(turnos) if None in self._cortaron else 0, None)
         avisadas: list[ComandaSinAtender] = []
-        for turno in turnos:
+        for i, turno in enumerate(turnos):
             if self._reloj() >= ronda.corte:
                 log.warning("G1: la ronda se cortó por tiempo; el resto va en el siguiente ciclo")
                 break
@@ -702,6 +714,8 @@ class Vigilante:
                     avisadas += await self._avisar(turno, suyas[turno], ronda)
             except ErrorCorreo as error:  # sólo los de la cuenta llegan aquí
                 self._cortar(turno, error)
+                faltan = [a for r in turnos[i:] if r is not None for a in suyas[r]]
+                self._solo_en_el_log(faltan, codigo="CORREO_EN_PAUSA")
                 break
         return avisadas
 
@@ -732,6 +746,8 @@ class Vigilante:
         self._rechazos_con_evento = {
             r: t for r, t in self._rechazos_con_evento.items() if t > limite
         }
+        limite = ahora - PAUSA_DEL_EVENTO_S
+        self._cortes_con_evento = {m: t for m, t in self._cortes_con_evento.items() if t > limite}
 
     async def _avisar(
         self, restaurante_id: UUID, suyas: list[ComandaSinAtender], ronda: _Ronda
@@ -831,6 +847,7 @@ class Vigilante:
             raise ErrorCorreo(
                 f"fallo inesperado al enviar ({type(error).__name__})", pudo_salir=True
             ) from None
+        self._cortes_con_evento.clear()  # la cuenta sirve: si vuelve a fallar, es otro fallo
 
     def _contar(self, restaurante_id: UUID, aviso: Aviso) -> None:
         """Un envío que salió o quizá salió. Para los topes sólo cuenta el primero de un aviso: los
@@ -897,15 +914,20 @@ class Vigilante:
         )
 
     def _cortar(self, turno: UUID | None, error: ErrorCorreo) -> None:
-        """Un fallo de la cuenta: los demás fallarían igual. Un evento y hasta la siguiente ronda, o
-        hasta cuando diga `Retry-After`."""
+        """Un fallo de la cuenta: los demás fallarían igual. Hasta la siguiente ronda, o hasta cuando
+        diga `Retry-After`. Con la excepción (el evento de Sentry) sólo si el mismo mensaje no la llevó
+        en la última `PAUSA_DEL_EVENTO_S`; los mensajes salen de una lista corta (`_exigir_aceptado`)."""
+        ahora = self._reloj()
         self._cortaron.add(turno)
         if error.esperar_s is not None:
-            self._en_pausa_hasta = self._reloj() + min(error.esperar_s, PAUSA_MAXIMA_S)
+            self._en_pausa_hasta = ahora + min(error.esperar_s, PAUSA_MAXIMA_S)
+        con_evento = str(error) not in self._cortes_con_evento
+        if con_evento:
+            self._cortes_con_evento[str(error)] = ahora
         log.error(
             "G1: Resend no acepta correos de esta cuenta (%s); la ronda se corta",
             error,
-            exc_info=error,
+            exc_info=error if con_evento else None,
         )
 
     def _solo_en_el_log(

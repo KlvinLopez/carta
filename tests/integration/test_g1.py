@@ -859,6 +859,15 @@ def _eventos(caplog: pytest.LogCaptureFixture) -> list[str]:
     return vistos
 
 
+def _en_pausa(caplog: pytest.LogCaptureFixture) -> list[str]:
+    """El restaurante de cada línea que dejó una comanda a la que la cuenta de Resend no dejó salir.
+    Ninguna lleva la excepción: serían eventos de Sentry."""
+    lineas = [r for r in caplog.records if getattr(r, "codigo", None) == "CORREO_EN_PAUSA"]
+    assert not any(r.exc_info for r in lineas)
+    caplog.clear()
+    return [r.restaurante_id for r in lineas]  # type: ignore[attr-defined]
+
+
 Respuesta = Callable[[httpx.Request], httpx.Response]
 
 
@@ -1108,11 +1117,148 @@ async def test_un_fallo_de_la_cuenta_corta_la_ronda_con_un_solo_evento(
     # También si lo descubre el resumen a Carta, que va antes: es la misma cuenta.
     v.correo_de_carta = CORREO_DE_CARTA
     await v.revisar()
-    assert resend.turnos() == [CORREO_DE_CARTA] and len(_eventos(caplog)) == 1
+    assert resend.turnos() == [CORREO_DE_CARTA] and _eventos(caplog) == []
     # Nadie quedó avisado, contado ni rechazado: al arreglarse, salen todos.
     resend.fallas.clear()
     assert len(await v.revisar()) == 5
     assert sorted(resend.turnos()) == sorted([CORREO_DE_CARTA, *direcciones])
+
+
+async def test_el_mismo_fallo_de_la_cuenta_es_un_evento_por_hora_y_uno_distinto_otro(
+    fabrica_sesion: Any,
+    con_alerta: Any,
+    vigilantes: list[Vigilante],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    await con_alerta(email="a@x.example")
+    resend = ResendSimulado()
+    resend.fallas["a@x.example"] = _contesta(401)
+    reloj = {"t": 1000.0}
+    v = _vigilante(fabrica_sesion, resend.enviador, reloj=lambda: reloj["t"])
+    vigilantes.append(v)
+
+    async def revisar() -> int:
+        """Una revisión 5 minutos después: siempre se intenta y siempre queda la línea del corte."""
+        await v.revisar()
+        reloj["t"] += 300
+        assert resend.turnos() == ["a@x.example"]
+        assert sum("la ronda se corta" in r.getMessage() for r in caplog.records) == 1
+        return len(_eventos(caplog))
+
+    assert [await revisar() for _ in range(13)] == [1, *[0] * 11, 1]
+    resend.fallas["a@x.example"] = _contesta(429, json={"name": "daily_quota_exceeded"})
+    assert [await revisar() for _ in range(2)] == [1, 0]
+    # Dos fallos que se turnan tampoco llenan Sentry: cada uno lleva su hora.
+    resend.fallas["a@x.example"] = _contesta(401)
+    assert await revisar() == 0
+    assert alertas.PAUSA_DEL_EVENTO_S == 3600
+
+
+@pytest.mark.parametrize("sale", ["a@x.example", CORREO_DE_CARTA], ids=["restaurante", "resumen"])
+async def test_tras_un_correo_que_sale_el_mismo_fallo_de_la_cuenta_es_otro_evento(
+    fabrica_sesion: Any,
+    con_alerta: Any,
+    vigilantes: list[Vigilante],
+    caplog: pytest.LogCaptureFixture,
+    sale: str,
+) -> None:
+    await con_alerta(minutos=20, email="a@x.example")
+    await con_alerta(minutos=15, email="b@x.example")
+    resend = ResendSimulado()
+    resend.fallas = {para: _contesta(401) for para in ["a@x.example", "b@x.example"]}
+    v = _vigilante(fabrica_sesion, resend.enviador)
+    vigilantes.append(v)
+    await v.revisar()
+    assert resend.turnos() == ["a@x.example"] and len(_eventos(caplog)) == 1
+    await v.revisar()
+    assert resend.turnos() == ["b@x.example"] and _eventos(caplog) == []
+    # Sale uno, y el que sigue en la misma ronda vuelve a fallar igual.
+    resend.fallas.pop(sale, None)
+    v.correo_de_carta = CORREO_DE_CARTA if sale == CORREO_DE_CARTA else None
+    await v.revisar()
+    assert resend.turnos()[0] == sale and len(_eventos(caplog)) == 1
+
+
+async def test_lo_que_la_cuenta_no_dejo_salir_queda_en_el_log_una_vez_y_sale_cuando_vuelve(
+    sesion: AsyncSession,
+    fabrica_sesion: Any,
+    con_alerta: Any,
+    vigilantes: list[Vigilante],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """La ronda se corta en el segundo de tres: el que ya recibió no deja línea; el segundo, que tiene
+    dos comandas, y el tercero, que no tuvo turno, sí."""
+    a, b, c = [
+        await con_alerta(minutos=60 - i, email=f"{x}@x.example") for i, x in enumerate("abc")
+    ]
+    await _otra_comanda(sesion, b.id)
+    resend = ResendSimulado()
+    resend.fallas = {f"{x}@x.example": _contesta(401) for x in "bc"}
+    v = _vigilante(fabrica_sesion, resend.enviador)
+    vigilantes.append(v)
+    assert [x.restaurante_id for x in await v.revisar()] == [a.id]
+    assert resend.turnos() == ["a@x.example", "b@x.example"]
+    assert _en_pausa(caplog) == [str(b.id), str(b.id), str(c.id)]
+    # Sigue fallando: sólo deja línea la comanda nueva.
+    await _otra_comanda(sesion, c.id)
+    await v.revisar()
+    assert resend.turnos() == ["c@x.example"] and _en_pausa(caplog) == [str(c.id)]
+    await v.revisar()
+    assert resend.turnos() == ["b@x.example"] and _en_pausa(caplog) == []
+    resend.fallas.clear()
+    assert sorted(x.restaurante_id for x in await v.revisar()) == sorted([b.id, b.id, c.id, c.id])
+    cuerpos = {para: json.loads(cuerpo)["text"] for para, _, cuerpo in resend.recibidos()}
+    assert {para: texto.count("- Mesa") for para, texto in cuerpos.items()} == {
+        "b@x.example": 2,
+        "c@x.example": 2,
+    }
+    assert _en_pausa(caplog) == []
+
+
+async def test_si_la_corta_el_resumen_a_carta_las_comandas_de_todos_quedan_en_el_log(
+    fabrica_sesion: Any,
+    con_alerta: Any,
+    vigilantes: list[Vigilante],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    creados = [await con_alerta(minutos=60 - i, email=f"r{i}@x.example") for i in range(2)]
+    resend = ResendSimulado()
+    resend.fallas[CORREO_DE_CARTA] = _contesta(401)
+    v = _vigilante(fabrica_sesion, resend.enviador, correo_de_carta=CORREO_DE_CARTA)
+    vigilantes.append(v)
+    assert await v.revisar() == [] and resend.turnos() == [CORREO_DE_CARTA]
+    assert _en_pausa(caplog) == [str(x.id) for x in creados]
+    assert len(await v.revisar()) == 2 and _en_pausa(caplog) == []
+
+
+async def test_en_la_espera_de_retry_after_las_comandas_nuevas_quedan_en_el_log_una_vez(
+    sesion: AsyncSession,
+    fabrica_sesion: Any,
+    con_alerta: Any,
+    vigilantes: list[Vigilante],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    a = await con_alerta(minutos=30, email="a@x.example")
+    b = await con_alerta(minutos=20, email="b@x.example")
+    resend = ResendSimulado()
+    resend.fallas["a@x.example"] = _contesta(429, headers={"Retry-After": "900"})
+    reloj = {"t": 1000.0}
+    v = _vigilante(fabrica_sesion, resend.enviador, reloj=lambda: reloj["t"])
+    vigilantes.append(v)
+    await v.revisar()
+    assert _en_pausa(caplog) == [str(a.id), str(b.id)]
+    c = await con_alerta(email="c@x.example")  # aparece a media espera
+    await _otra_comanda(sesion, b.id)
+    reloj["t"] += 300
+    assert await v.revisar() == []
+    assert sorted(_en_pausa(caplog)) == sorted([str(b.id), str(c.id)])
+    reloj["t"] += 300
+    assert await v.revisar() == [] and _en_pausa(caplog) == []
+    assert resend.turnos() == ["a@x.example"]  # el del corte, y nada en la espera
+    resend.fallas.clear()
+    reloj["t"] += 300
+    assert len(await v.revisar()) == 4 and _en_pausa(caplog) == []
+    assert sorted(resend.turnos()) == ["a@x.example", "b@x.example", "c@x.example"]
 
 
 async def test_el_nombre_del_error_de_la_cuenta_va_en_el_mensaje_y_nada_mas_del_cuerpo() -> None:
@@ -1309,10 +1455,14 @@ def _con_reloj(
 
 
 async def test_con_resend_colgado_la_ronda_se_corta_y_la_siguiente_empieza_por_los_que_faltan(
-    fabrica_sesion: Any, con_alerta: Any, vigilantes: list[Vigilante]
+    fabrica_sesion: Any,
+    con_alerta: Any,
+    vigilantes: list[Vigilante],
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     """Nueve restaurantes y cada envío gasta sus 10 s sin conectar: la ronda intenta seis y se corta a
-    los 60 s. La siguiente empieza por los tres que no se intentaron."""
+    los 60 s. La siguiente empieza por los tres que no se intentaron, que no están en pausa: van en el
+    ciclo siguiente y no dejan línea."""
     direcciones = [f"r{i}@x.example" for i in range(9)]
     for i, para in enumerate(direcciones):
         await con_alerta(minutos=60 - i, email=para)
@@ -1320,7 +1470,7 @@ async def test_con_resend_colgado_la_ronda_se_corta_y_la_siguiente_empieza_por_l
     vigilantes.append(v)
     correo.falla = True
     await v.revisar()
-    assert correo.turnos() == direcciones[:6]
+    assert correo.turnos() == direcciones[:6] and _en_pausa(caplog) == []
     await v.revisar()
     assert correo.turnos() == [*direcciones[6:], *direcciones[:3]]
     assert alertas.PLAZO_DE_LA_RONDA_S == 60
