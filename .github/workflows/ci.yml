@@ -109,8 +109,10 @@ jobs:
         # base después del SQL de `deploy/rollback/v0.1.0.sql`; el checkout no trae etiquetas.
         run: git fetch --no-tags --depth=1 origin "+refs/tags/v0.1.0:refs/tags/v0.1.0"
 
-      - name: pytest --cov=app
-        run: uv run pytest --cov=app --cov-report=term-missing:skip-covered -q -rfE
+      - name: pytest --cov=app (en grupos a la vez)
+        # La suite entera en grupos, cada uno en su base (T-4.35): el guion comprueba que la suma
+        # es la de lo recogido, combina la cobertura y termina con el resumen de fallos.
+        run: uv run python scripts/pruebas_en_grupos.py --cobertura
 
       - name: pip-audit (sobre uv.lock)
         # Corre aunque un paso anterior haya fallado: una vulnerabilidad no debe esperar a que

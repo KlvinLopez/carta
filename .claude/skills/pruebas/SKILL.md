@@ -187,22 +187,22 @@ uv run python scripts/verificar_trazabilidad.py --tarea T-x.y --estricto
 # en `slug` y `firebase_uid` (antes las dos corridas creaban `restaurante-1` a la vez y una
 # esperaba el candado UNIQUE de la otra), pero `test_seed.py` (siempre `la-ceiba`) y las
 # carreras de `test_importaciones.py` (cola compartida confirmada de verdad) chocan entre dos
-# corridas simultáneas con `lock timeout`. Si fallan sólo con dos corridas, repítelas solas;
-# para la puerta, una corrida a la vez.
+# corridas simultáneas **sobre la misma base** con `lock timeout`. Si fallan sólo con dos
+# corridas, repítelas solas; para ir más rápido está el guion de abajo, con una base por grupo.
 ```
 
-**La puerta en grupos a la vez, cada uno en su base** (ronda 1 de T-4.28): con bases distintas no chocan `test_seed.py` ni las carreras de importaciones. Medido: el grupo más lento tardó 3 min 31 s en una sesión de nube de 4 CPU; la corrida única de la CI, 11 min 41 s (otra máquina). Las bases no se borran (el hook no deja): ponles un nombre nuevo cada vez.
+**La puerta en grupos a la vez, cada uno en su base** (T-4.35): es como corre la CI y como se corre la suite entera en local.
 
 ```bash
-U=$(echo "$TEST_DATABASE_URL" | sed 's#postgresql+asyncpg://#postgresql://#; s#/carta_test$#/postgres#')
-for g in 1 2 3 4; do psql "$U" -qAt -c "CREATE DATABASE carta_test_<nuevo>_g$g TEMPLATE template0"; done
-python3 -c "import pathlib as p;f=sorted([*p.Path('tests/unit').glob('test_*.py'),*p.Path('tests/integration').glob('test_*.py')],key=lambda x:-x.stat().st_size);g=[[] for _ in range(4)];t=[0]*4
-for x in f:i=t.index(min(t));g[i].append(str(x));t[i]+=x.stat().st_size
-[open(f'<scratchpad>/grupo{i+1}.txt','w').write(' '.join(l)) for i,l in enumerate(g)]"
-for g in 1 2 3 4; do ENTORNO=pruebas TEST_DATABASE_URL="${TEST_DATABASE_URL%/carta_test}/carta_test_<nuevo>_g$g" \
-  nohup uv run pytest -q -p no:cacheprovider $(cat <scratchpad>/grupo$g.txt) > <scratchpad>/g$g.log 2>&1 & done
-# Espera con `timeout 580 tail -n0 -f --pid=<pid> /dev/null` por grupo; la suma de «passed» es la de la suite (sin las `live`).
+uv run python scripts/pruebas_en_grupos.py               # la suite entera
+uv run python scripts/pruebas_en_grupos.py --cobertura   # como la CI
+uv run python scripts/pruebas_en_grupos.py tests/unit    # acotada, como en pytest
 ```
+
+- Pone `ENTORNO=pruebas`, crea **una base nueva por grupo** junto a `carta_test` (no borra ninguna) y deja las salidas en la carpeta temporal que imprime (`--carpeta` la fija). Sale con 0 sólo si todo pasó **y** lo que corrieron los grupos es lo que pytest recogió; el resumen de fallos va al final.
+- **Un archivo nuevo entra solo.** El reparto sale de `scripts/tiempos_de_pruebas.json` (sin dato, el tamaño): sólo afecta al equilibrio; se regenera con `--guardar-tiempos` cuando un grupo tarda mucho más que los otros.
+- **Lo que no aguanta compañía corre solo y al final:** quien usa `alguien_espera_un_candado` (cuenta en `pg_locks` los candados de todo el servidor) por la regla `MARCAS_EN_SOLITARIO`, y los de `EN_SOLITARIO`, cada uno con su motivo. Una prueba nueva que mire algo del servidor entero (`pg_locks` o `pg_stat_activity` sin `datname = current_database()` ni `pid`) o que falle sólo acompañada entra en esas listas; nunca se le afloja el plazo ni se salta.
+- Un archivo suelto o una mutación se siguen corriendo con `uv run pytest <archivo>`.
 
 **Analítica: un `dish_view` cuenta una vez por minuto por miembro y platillo** (`analitica.vistas_recientes`, ronda 1 de T-4.28). `limites_en_cero` la vacía antes y después de cada prueba; una prueba que manda el mismo platillo más de una vez y no prueba la ventana usa la fixture `vistas_espaciadas` (cada consulta adelanta el reloj de la ventana más de un minuto), y una que la prueba fija su reloj (`reloj_vistas` en `tests/integration/test_analitica.py`).
 
