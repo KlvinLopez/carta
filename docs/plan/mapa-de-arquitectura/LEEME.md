@@ -34,7 +34,7 @@ Sin argumento escribe `index.html`; con una ruta, escribe ahí. Sale con 1 y la 
 
 ## Reglas del contenido
 
-- **Lo que hay, lo que viene y lo que sólo está escrito.** `hay` es lo que está en `master` en el `commit_base`; `viene` es lo de la Spec 004 (la llave de la mesa, T-4.22 a T-4.26); `doc` es lo que sólo dice un documento. Un elemento suelto puede llevar `estado` para marcarse igual.
+- **Lo que hay, lo que viene y lo que sólo está escrito.** `hay` es lo que está en `master` en el `commit_base`; `viene` es lo decidido y todavía no en `master` (una tarea lanzada o una decisión tomada, con su id); `doc` es lo que sólo dice un documento. Lo que está en `master` puede no estar en producción: cuando importa, el texto dice qué versión lo tiene. Un elemento suelto puede llevar `estado` para marcarse igual.
 - **Fuentes externas con enlace y fecha de consulta** en `fuentes_externas`; el texto las cita con `ext:<id>`. Si se tomaron de un informe del repositorio, `via` dice cuál.
 - **Las diferencias no se corrigen aquí.** El mapa las lista con su archivo, su sección, lo que dice y lo que se encontró; la sesión maestra se las lleva a Calvin. Cuando un documento se corrige, su verificación `contiene` falla y la diferencia sale del mapa en el mismo cambio.
 - **Nada sensible:** ni secretos, ni enlaces de mesa, ni tokens, ni datos personales, ni el estado de seguridad de una cuenta: el repositorio es público.
@@ -46,8 +46,8 @@ El mapa describe sólo el estado vigente (regla de Calvin del 14 de noviembre de
 
 1. **Al integrar cada PR a `master`, la sesión maestra corre `generar.py`.** Si una verificación falla, el código cambió algo que el mapa afirma: se corrige la ficha en el PR que lo cambió o en el siguiente de la maestra, nunca se borra la verificación para que pase. (`generar.py` no corre en la CI: los flujos de `.github/` quedaron fuera de este encargo; añadirlo es una decisión de la maestra.)
 2. **La tarea que cambie un componente actualiza su ficha** en el mismo PR: un archivo nuevo en «cómo», un límite que cambia, una señal o un código de error nuevo, una palanca que ya se aplicó.
-3. **Cuando entre la Spec 004** (el PR de integración de T-4.22 a T-4.25, y después T-4.26), lo de `viene` pasa a `hay` o sale, los recorridos de escanear y unirse se redibujan y se actualizan las fichas de autenticación, límites, avisos y trabajos.
-4. **Cuando T-4.4 (carga), T-4.3 (restauración) o T-4.2 (observabilidad) midan algo**, el dato sale de `datos_por_conseguir`, la cifra entra con su archivo de `docs/plan/perf/` como fuente y su verificación, y «Qué falla primero» se reordena si hace falta.
+3. **Cuando lo de `viene` entra a `master`**, pasa a `hay` o sale; si cambia un recorrido, se redibuja su diagrama en `plantilla.html` (el texto y el dibujo dicen lo mismo).
+4. **Cuando algo se mide** (las corridas de staging de carga, la primera restauración real, las cuentas de Sentry, HetrixTools y Resend, el piloto), el dato sale de `datos_por_conseguir`, la cifra entra con su fuente y su verificación, y «Qué falla primero» se reordena si hace falta.
 5. **Cuando Calvin decida una diferencia**, la maestra corrige el documento (o el código) y la diferencia sale del mapa en el mismo cambio, con su fila en 04 §11.
 6. En cada actualización suben `actualizado`, `actualizado_texto` y `commit_base`. La sesión maestra republica `index.html` en el artefacto del mapa.
 
