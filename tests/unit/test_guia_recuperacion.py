@@ -3,6 +3,7 @@ una sección que ya no existe, un botón o un mensaje que cambió de texto detie
 pruebas la atan a lo que cita."""
 
 import re
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -95,6 +96,33 @@ def test_los_mensajes_de_restaurar_son_los_de_hoy() -> None:
     for mensaje in [*tabla, "listo en ", "bajando "]:
         fijo = re.split(r" r2:| '…'", mensaje)[0]
         assert fijo in dice, mensaje
+
+
+def test_los_errores_que_se_pegan_en_el_chat_no_llevan_datos_de_una_fila(tmp_path: Path) -> None:
+    """La guía pide pegar lo que dice `restaurar.sh`: sale qué objeto falló, nunca el valor de la fila."""
+    funcion = re.search(r"^sin_filas\(\) \{\n.*?^\}$", _leer("scripts/restaurar.sh"), re.M | re.S)
+    assert funcion
+    errores = tmp_path / "error"
+    errores.write_text(
+        'pg_restore: error: COPY failed for table "mesa": ERROR:  invalid input syntax for type uuid:'
+        ' "valor-de-una-fila"\n'
+        "DETAIL:  Failing row contains (valor-de-una-fila).\n"
+        'CONTEXT:  COPY mesa, line 1, column id: "valor-de-una-fila"\n'
+        'psql: error: connection to server at "algo.proxy.ejemplo", port 1 failed\n',
+        encoding="utf-8",
+    )
+    corrida = subprocess.run(
+        ["sh", "-c", f'{funcion[0]}\nsin_filas "$1" 15', "sh", str(errores)],
+        env={"PATH": "/usr/bin:/bin", "PGHOST": "algo.proxy.ejemplo"},
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert corrida.stdout == ""
+    assert corrida.stderr.splitlines() == [
+        'pg_restore: error: COPY failed for table "mesa": ERROR:  invalid input syntax for type uuid: …',
+        'psql: error: connection to server at "(PGHOST)", port 1 failed',
+    ]
 
 
 def test_las_opciones_de_restaurar_que_cita_existen() -> None:
