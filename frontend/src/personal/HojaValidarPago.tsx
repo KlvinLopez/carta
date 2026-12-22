@@ -10,6 +10,9 @@ import { pesos } from './textos';
 export interface HojaValidar {
   tipo: 'validar';
   miembroId: string;
+  /** La mesa y la sesión que se vieron al abrir la hoja: la sesión es la que se manda, nunca la vigente. */
+  mesaId: string;
+  sesionId: string;
   /** El total que se mostró al tocar: viaja con la petición (AC-29.16) y, si cambia, se pide tocar de nuevo. */
   visto: number;
   /** Lo que respondió el servidor si ese total ya no era el de la cuenta (409 `TOTAL_CAMBIADO`): el pago no se validó. */
@@ -68,7 +71,7 @@ export function HojaValidarPago({ hoja, miembro: m, ocupada, enviado, alValidar,
   const { reciente, alargar } = useRecienCambiado(etiqueta, ESPERA_TOTAL_NUEVO_MS);
   const enPausa = reciente && !cambio; // «Ver el total nuevo» no confirma nada: responde siempre
   const alTocar = () => {
-    if (cambio) alVerTotal({ tipo: 'validar', miembroId: m.id, visto: total });
+    if (cambio) alVerTotal({ ...hoja, visto: total, rechazo: undefined });
     else if (enPausa) alargar();
     else alValidar(hoja);
   };

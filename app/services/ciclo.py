@@ -446,7 +446,7 @@ async def cerrar_cuentas_de_la_mesa(
         if flotantes:  # AC-31.8: con una cuenta flotante no se cierra la mesa (T-3.11)
             raise ErrorCarta(
                 "MESA_CON_PENDIENTES",
-                "Hay una cuenta flotante: pásala antes de cerrar la mesa.",
+                "Hay una cuenta en la mesa: pásala antes de cerrar la mesa.",
                 409,
                 {"estado": grupal.estado, "flotantes": [str(f) for f in flotantes]},
             )
@@ -833,7 +833,7 @@ def _mensaje_de_lo_que_falta(falta: LoQueFalta) -> str:
         rondas = ", ".join(str(c["secuencia"]) for c in falta.comandas)
         return f"Falta servir la ronda {rondas}."
     if falta.flotantes:
-        return "Hay una cuenta flotante: pásala antes de limpiar la mesa."
+        return "Hay una cuenta en la mesa: pásala antes de limpiar la mesa."
     if falta.cuentas_sin_pagar:
         return "Hay cuentas sin pagar."
     if falta.sin_responsable_centavos:

@@ -172,15 +172,15 @@ describe('lista de mesas', () => {
   it('pinta cada mesa con su estado y el tiempo desde la comanda, calculado en el teléfono', async () => {
     const { op } = await montar();
     expect(tarjeta(1)).toHaveAttribute('data-estado', 'libre');
-    expect(tarjeta(2)).toHaveAttribute('data-estado', 'abierta');
-    expect(tarjeta(2)).toHaveTextContent('1 de 2 listos');
+    expect(tarjeta(2)).toHaveAttribute('data-estado', 'armando');
+    expect(tarjeta(2)).toHaveTextContent('Ordenando · 1 de 2 listos');
     op.crearComanda(3, undefined, 4);
     const lista = await screen.findByRole('button', { name: 'Mesa 3, Comanda lista' });
     expect(lista).toHaveAttribute('data-estado', 'lista');
     await avanzar(30_000);
-    expect(lista).toHaveTextContent('Hace 4 min');
+    expect(lista).toHaveTextContent('Comanda lista · 4 min');
     await avanzar(60_000);
-    expect(tarjeta(3)).toHaveTextContent('Hace 5 min');
+    expect(tarjeta(3)).toHaveTextContent('Comanda lista · 5 min');
     await op.servicio.atenderComanda(op.comandas[0]!.id);
     expect(await screen.findByRole('button', { name: 'Mesa 3, En cocina' })).toHaveAttribute('data-estado', 'en_cocina');
   });
@@ -596,7 +596,7 @@ describe('segunda ronda de la maestra', () => {
     const t = await screen.findByRole('button', { name: 'Mesa 3, Comanda lista' });
     expect(t).toHaveAttribute('data-estado', 'lista');
     await avanzar(30_000);
-    expect(t).toHaveTextContent('Hace 7 min');
+    expect(t).toHaveTextContent('Comanda lista · 7 min');
   });
 
   // @ac AC-28.1
@@ -607,7 +607,7 @@ describe('segunda ronda de la maestra', () => {
     op.comandas[op.comandas.length - 1]!.sesion_id = ajena.sesion_id;
     op.linea.avisar();
     await avanzar(1_000);
-    expect(tarjeta(2)).toHaveAttribute('data-estado', 'abierta');
+    expect(tarjeta(2)).toHaveAttribute('data-estado', 'armando'); // lo suyo, sin la comanda ajena
   });
 
   it('B2: el detalle usa la misma regla que la lista', async () => {
@@ -618,7 +618,7 @@ describe('segunda ronda de la maestra', () => {
     await op.servicio.servirComanda(segunda.id);
     await u.click(await screen.findByRole('button', { name: 'Mesa 3, Comanda lista' }));
     await screen.findByRole('heading', { name: 'Mesa 3' });
-    expect(screen.getAllByText('Comanda lista').length).toBeGreaterThan(0);
+    expect(screen.getByText(/^Comanda lista · \d+ min$/)).toBeInTheDocument();
   });
 
   it('C1: con la cookie revocada, atender una llamada desde la lista vuelve a la entrada', async () => {

@@ -13,7 +13,9 @@
 
 from __future__ import annotations
 
+import json
 import re
+from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
@@ -34,6 +36,7 @@ from tests.integration.test_auth_admin import rutas_api
 from tests.personal_pruebas import cabecera_de, token_de
 
 OP = "/api/v1/op"
+PERMISOS_SIMULADOS = Path(__file__).parents[2] / "frontend/src/mocks/permisos.json"
 SIN_FORMA = "no-es-un-uuid"
 SESION_X = "00000000-0000-4000-8000-0000000000aa"
 
@@ -341,6 +344,19 @@ async def test_la_app_ve_los_mismos_permisos_que_aplica_el_servidor(
         assert respuesta.status_code == 200
         esperados = [p for p, valores in TABLA_SPEC_001.items() if valores[ROLES.index(rol)]]
         assert respuesta.json()["yo"]["permisos"] == esperados
+
+
+@pytest.mark.ac("AC-36.4")
+async def test_el_servidor_simulado_del_telefono_da_los_permisos_de_la_siembra(
+    sesion: AsyncSession, restaurante: Restaurante
+) -> None:
+    """Las pantallas se prueban contra `frontend/src/mocks/`: un simulado que da un permiso que
+    la siembra niega deja pasar un texto que manda a alguien a algo que no puede (T-4.32). Lo
+    sembrado se lee de la base migrada, no de otra lista escrita a mano."""
+    simulado = json.loads(PERMISOS_SIMULADOS.read_text(encoding="utf-8"))
+    sembrados = await permisos.concedidos_por_rol(sesion, restaurante.id)
+    # El dueño no tiene filas: puede todo (AC-36.6).
+    assert simulado == {**sembrados, "dueno": list(permisos.PERMISOS)}
 
 
 # ---------------------------------------------------------------------------

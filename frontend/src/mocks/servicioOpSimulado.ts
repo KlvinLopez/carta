@@ -18,6 +18,7 @@ import type {
   SesionPersonal,
 } from '../personal/servicio';
 import { crearServidorDeLineas, type OpcionesLineas } from './lineaSimulada';
+import permisosSembrados from './permisos.json';
 
 /** PIN de las personas simuladas (sólo de pruebas y capturas; el real sólo existe como hash Argon2id). */
 export const PIN_SIMULADO = '1234';
@@ -31,9 +32,12 @@ export const idPersona = (n: number) => uuid('0d', n);
 export const idPlatillo = (n: number) => uuid('0e', n);
 
 export const idMiembro = (n: number) => uuid('11', n);
-/** Como el servidor: `resolver_solicitud` sigue en la tabla y en `yo.permisos`, sin uso desde T-4.26 (ya no hay solicitudes). */
-const PERMISOS_MESERO: Permiso[] = ['marcar_agotado', 'cerrar_cuenta_comensal', 'validar_pago', 'mesa_limpia', 'cancelar_item', 'resolver_solicitud', 'quitar_comensal', 'pasar_cuenta'];
-const PERMISOS_CAPITAN: Permiso[] = [...PERMISOS_MESERO, 'cerrar_cuentas_mesa', 'cambiar_entrada', 'regenerar_codigo', 'reabrir', 'liberar_con_cargos', 'ver_resumen_turno'];
+/**
+ * Lo que la siembra le da a cada rol (`permiso_rol`, en el orden de la Spec 001 §5). Vive en `permisos.json` para que
+ * `tests/integration/test_permisos_personal.py` lo compare con la base migrada: al capitán no le toca liberar con cargos.
+ */
+const PERMISOS_MESERO = permisosSembrados.mesero as Permiso[];
+const PERMISOS_CAPITAN = permisosSembrados.capitan as Permiso[];
 
 /** Un comensal que ya está en la mesa al sembrarla (centavos en `consumo` y `propina`). */
 export interface SemillaMiembro {
@@ -97,6 +101,9 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
     sesion_id: n === 1 ? null : uuid('0f', n),
     abierta_en: n === 1 ? null : iso(30),
     ultima_accion_en: n === 1 ? null : iso(5),
+    ultima_servida_en: null,
+    cuenta_cerrada_en: null,
+    pagada_en: null,
     comensales: n === 1 ? 0 : 2,
     listos: n === 2 ? 1 : 0,
     entrada_cerrada: false,
@@ -148,6 +155,9 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
     const propias = comandas.filter((c) => c.mesa_id === m.id).sort((a, b) => b.secuencia - a.secuencia);
     const u = propias[0];
     m.ultima_comanda = u ? { id: u.id, secuencia: u.secuencia, estado: u.estado, creada_en: u.creada_en } : null;
+    // La última servida de la sesión (AC-30.11): sin ninguna, lo que la prueba haya puesto a mano.
+    const servidas = propias.flatMap((c) => (c.sesion_id === m.sesion_id && c.servida_en ? [c.servida_en] : []));
+    if (servidas.length > 0) m.ultima_servida_en = servidas.sort().at(-1)!;
     m.llamadas_pendientes = llamadas.filter((l) => l.mesa_id === m.id && !l.atendida_en).length;
     const gente = miembros[m.id];
     if (gente && gente.length > 0) {
@@ -234,12 +244,20 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
     if (g.length > 0 && g.every((x) => x.cuenta.estado === 'pagada')) m.estado = 'pagada';
     else if (g.length > 0 && g.every((x) => x.cuenta.estado === 'cuenta_cerrada' || x.cuenta.estado === 'pagada')) m.estado = 'cuenta_cerrada';
     else m.estado = 'abierta';
+    // Como `sesion_grupal`: la hora se pone al pasar a ese estado y «reabrir» la quita.
+    if (m.estado === 'abierta') m.cuenta_cerrada_en = null;
+    else m.cuenta_cerrada_en ??= iso(0);
+    if (m.estado === 'pagada') m.pagada_en ??= iso(0);
+    else m.pagada_en = null;
   }
   const cierraLaMesa = (m: MesaOp) => {
     m.estado = 'libre';
     m.sesion_id = null;
     m.abierta_en = null;
     m.ultima_accion_en = null;
+    m.ultima_servida_en = null;
+    m.cuenta_cerrada_en = null;
+    m.pagada_en = null;
     m.llave_en_curso = null;
     m.dudas = 0;
     miembros[m.id] = [];
@@ -400,7 +418,7 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
       await entrar('cerrarCuentasMesa', mesaId, sesionId);
       const m = mesaDeSesion(mesaId, sesionId);
       if (gente(m).some((x) => x.cuenta.estado === 'flotante'))
-        throw conflicto('MESA_CON_PENDIENTES', 'Hay una cuenta flotante: libérala con cargos o pásala antes de cerrar la mesa.');
+        throw conflicto('MESA_CON_PENDIENTES', 'Hay una cuenta en la mesa: pásala antes de cerrar la mesa.');
       for (const x of gente(m)) if (x.cuenta.estado === 'pidiendo') cerrarCuentaDe(x);
       estadoDeLaMesa(m);
       tocar(m);
@@ -584,7 +602,8 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
   }
   function reabrirCuentaDe(x: MiembroOp) {
     x.cuenta.estado = 'pidiendo';
-    x.orden = 'armando';
+    // Como el servidor: sus órdenes quedaron cerradas y no hay ninguna armándose hasta que vuelva a pedir.
+    x.orden = null;
     x.cuenta.cerrada = null;
   }
 
@@ -636,6 +655,9 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
         }
         recalcular(quien);
       }
+      // Como el servidor: con la comanda sale la ronda entera, y lo que iba en ella ya no está «armándose».
+      for (const x of gente(mesa)) if (x.orden === 'lista' || x.orden === 'no_va_a_pedir') x.orden = 'enviada';
+      if (quien?.orden === 'armando') quien.orden = 'enviada';
       version += 1;
       if (avisa) avisar();
       return structuredClone(c);

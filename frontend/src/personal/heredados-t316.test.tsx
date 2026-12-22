@@ -50,13 +50,14 @@ describe('heredados de T-3.16', () => {
     await vi.waitFor(() => expect(screen.getByLabelText('Comensal Ana')).toHaveTextContent('cuenta cerrada'));
   });
 
-  // (c) con la cuenta cerrada o pagada, «N de M listos» no significa nada.
+  // (c) con la cuenta cerrada o pagada, «N de M listos» no significa nada (AC-30.12).
+  // @ac AC-30.12
   it.each([
     ['cuenta_cerrada', 'cuenta_cerrada'],
     ['pagada', 'pagada'],
-  ] as const)('con la mesa en %s el encabezado dice sólo «Comensales»', async (cuenta, estado) => {
+  ] as const)('con la mesa en %s el encabezado dice cuántos comensales son, sin conteo', async (cuenta, estado) => {
     await montarMesa(2, (o) => o.abrirMesa(2, [{ alias: 'Ana', cuenta, consumo: 14500 }, { alias: 'Beto', cuenta, consumo: 9000 }], { estado }));
-    expect(screen.getByRole('heading', { name: 'Comensales' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Comensales · 2' })).toBeInTheDocument();
     expect(screen.queryByText(/listos/)).toBeNull();
   });
 });

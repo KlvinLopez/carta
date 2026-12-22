@@ -590,6 +590,15 @@ _ULTIMA_COMANDA = (
 # Cada mesa del restaurante con su sesión viva (una por mesa, INV-1), la última comanda de esa
 # sesión y quién la marcó «No había nadie» si fue una persona (el nombre del dueño se lee aparte
 # y sólo si hace falta: `usuario` no avisa, `EXCEPCIONES` de `test_disparador_avisos.py`).
+# La hora en que se sirvió lo último de la sesión viva (AC-30.11): no la de la última comanda, que
+# puede estar cancelada. Va como columna de la misma sentencia, con el índice de
+# (sesion_id, secuencia): ni una lectura más en la foto (T-4.32).
+_ULTIMA_SERVIDA = (
+    select(func.max(Comanda.servida_en))
+    .where(Comanda.sesion_id == SesionGrupal.id)
+    .correlate(SesionGrupal)
+    .scalar_subquery()
+)
 _SQL_MESAS = (
     select(
         Mesa.id,
@@ -604,6 +613,9 @@ _SQL_MESAS = (
         SesionGrupal.estado.label("sesion_estado"),
         SesionGrupal.inicio.label("sesion_inicio"),
         SesionGrupal.entrada_cerrada.label("sesion_entrada_cerrada"),
+        SesionGrupal.cuenta_cerrada_en.label("sesion_cuenta_cerrada_en"),
+        SesionGrupal.pagada_en.label("sesion_pagada_en"),
+        _ULTIMA_SERVIDA.label("ultima_servida_en"),
         _ULTIMA_COMANDA.c.id.label("comanda_id"),
         _ULTIMA_COMANDA.c.secuencia.label("comanda_secuencia"),
         _ULTIMA_COMANDA.c.estado.label("comanda_estado"),
@@ -883,6 +895,9 @@ async def _leer_piso(
                 "sesion_id": str(g.id) if g else None,
                 "abierta_en": _iso(g.inicio) if g else None,
                 "ultima_accion_en": _iso(acciones.get(g.id)) if g else None,
+                "ultima_servida_en": _iso(f.ultima_servida_en) if g else None,
+                "cuenta_cerrada_en": _iso(f.sesion_cuenta_cerrada_en) if g else None,
+                "pagada_en": _iso(f.sesion_pagada_en) if g else None,
                 "comensales": comensales[g.id] if g else 0,
                 "listos": listos[g.id] if g else 0,
                 "entrada_cerrada": bool(g.entrada_cerrada) if g else False,

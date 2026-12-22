@@ -46,6 +46,12 @@
   font-weight: 600;
   font-size: 0.9375rem;
 }
+.sinRegistrar {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--esp-2);
+}
 .seccion {
   display: flex;
   flex-direction: column;
@@ -436,4 +442,18 @@
 /* El botón de confirmar recién cambió lo que confirma (T-4.31): no responde por un momento y se ve que no. */
 .enPausa {
   opacity: 0.6;
+}
+/* La fase de la mesa lleva su reloj o su conteo (T-4.32): en una tarjeta angosta se parte en dos renglones, no se corta. */
+.mesa .fase {
+  white-space: normal;
+}
+/* La tarjeta que ordena es del mismo tono que la píldora neutra: se aclara para que se siga leyendo como píldora. */
+.mesa[data-estado='armando'] .fase {
+  background: var(--crema);
+}
+.faseCabecera {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--esp-2);
 }
