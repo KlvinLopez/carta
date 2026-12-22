@@ -184,7 +184,7 @@ Una fase o una sesión maestra se cierra **limpia** o no se cierra. «Limpia» s
 
 1. `git fetch` y `git status`: en `master`, al día, sin ramas `agente/*` de tareas que no estén integradas (las de tareas integradas se conservan; compara con §Estado del README, porque `git branch -r --no-merged` también lista ramas viejas cuya punta no es ancestro de `master`) ni PRs abiertos que no sean tuyos; si los hay, primero se cierran (8.1), no se construye encima.
 2. Lee en orden `docs/plan/README.md` §Estado, CLAUDE.md «Estado del código», las últimas filas de 04 §11 y «Pendientes al cierre» de la fase anterior.
-3. Comprueba el entorno: hook de sesión en verde, `uv run pytest -q` y la puerta del frontend pasan sobre `master`; staging responde.
+3. Comprueba el entorno: hook de sesión en verde, `uv run python scripts/pruebas_en_grupos.py` y la puerta del frontend pasan sobre `master`; staging responde.
 4. Confirma el modelo y el presupuesto: `rate_limit_info` de cualquier sesión (`allowed_warning` = una hija a la vez) y los modelos por rol de README §Decisiones.
 5. Sólo entonces: elige la ola con `/orquestar` y lanza la primera hija.
 
