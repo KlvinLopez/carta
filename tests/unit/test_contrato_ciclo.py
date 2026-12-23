@@ -945,7 +945,8 @@ CAMPOS_DE_RESPUESTA_SPEC_004 = {
     "MesaOp": {"llave_en_curso", "marcada", "dudas"},
     "ComandaOp": {"telefonos_en_la_mesa", "confirma_en_la_mesa"},
     "MiembroOp": {"no_lo_conocen"},
-    "AjustesEstatus": {"cerrar_primero_min"},
+    # `revisar_min` y `sonidos` son de T-4.55 (registro A4), opcionales por lo mismo.
+    "AjustesEstatus": {"cerrar_primero_min", "revisar_min", "sonidos"},
     "MiembroDeSesion": {"unido_en"},
     "SesionEstado": {"dudas"},
 }

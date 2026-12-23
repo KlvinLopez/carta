@@ -58,7 +58,12 @@
     {
       "tarjeta": "A4",
       "archivo": "app/db/models.py",
-      "contiene": "rojo_aprobacion_min: Mapped[int] = mapped_column(\n        SmallInteger, nullable=False, default=120"
+      "contiene": "revisar_min: Mapped[int] = mapped_column(\n        SmallInteger, nullable=False, default=80"
+    },
+    {
+      "tarjeta": "A4",
+      "archivo": "app/db/models.py",
+      "contiene": "cerrar_primero_min: Mapped[int] = mapped_column(\n        SmallInteger, nullable=False, default=120"
     },
     {"tarjeta": "A7", "archivo": "app/services/llamadas.py", "contiene": "ENFRIAMIENTO = timedelta(minutes=3)"},
     {"tarjeta": "B2", "archivo": "app/services/orden.py", "contiene": "MAX_CANTIDAD = 99"},
@@ -121,7 +126,7 @@
     {"tarjeta": "C3", "archivo": "frontend/src/personal/estado.ts", "contiene": "armando: 'Ordenando',"},
     {"tarjeta": "C3", "archivo": "frontend/src/personal/estado.ts", "contiene": "abierta: 'Ocupada',"},
     {"tarjeta": "C10", "archivo": "app/db/models.py", "contiene": "\"liberar_con_cargos\": (False, False)"},
-    {"tarjeta": "A4", "archivo": "app/services/entrada.py", "contiene": "return estatus_rojo_min + rojo_aprobacion_min"},
+    {"tarjeta": "A4", "archivo": "app/services/sin_movimiento.py", "contiene": "SUENA_DE_FABRICA = \"revisar\""},
     {"tarjeta": "A11", "archivo": "CLAUDE.md", "contiene": "invitaciones por QR"},
     {"tarjeta": "A11", "archivo": "app/api/publico/limites.py", "contiene": "def ip_de_peticion("},
     {

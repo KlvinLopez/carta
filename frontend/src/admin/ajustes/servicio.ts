@@ -4,7 +4,7 @@ import type { Restaurante } from '../alta/tipos';
 import { largoEnPuntos } from '../gestion/mensajes';
 
 export type CambiosRestaurante = Partial<
-  Pick<components['schemas']['RestauranteCambios'], 'nombre' | 'direccion' | 'telefono' | 'email' | 'logo_url' | 'horario' | 'variante_entrada'>
+  Pick<components['schemas']['RestauranteCambios'], 'nombre' | 'direccion' | 'telefono' | 'email' | 'logo_url' | 'horario' | 'variante_entrada' | 'mesas_sin_movimiento'>
 >;
 
 /** Topes de `RestauranteCambios` (app/schemas/restaurante.py); una prueba los ata al contrato. */

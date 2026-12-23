@@ -2,6 +2,7 @@ import type { CambiosRestaurante, ServicioAjustes } from '../admin/ajustes/servi
 import type { Restaurante } from '../admin/alta/tipos';
 import { erroresDePeticion } from '../admin/gestion/utilesContrato';
 import { ErrorApi } from '../compartido/http';
+import { aplicarSinMovimiento, SIN_MOVIMIENTO_DE_FABRICA } from './sinMovimientoSimulado';
 
 export const restauranteSemilla: Restaurante = {
   id: '11111111-1111-4111-8111-111111111111',
@@ -16,6 +17,7 @@ export const restauranteSemilla: Restaurante = {
   creado_en: '2026-11-01T12:00:00Z',
   horario: { horario: null, zona_horaria: 'America/Mexico_City' },
   variante_entrada: 'segura',
+  mesas_sin_movimiento: SIN_MOVIMIENTO_DE_FABRICA,
 };
 
 type Metodo = keyof ServicioAjustes;
@@ -60,8 +62,9 @@ export function crearServicioAjustesSimulado(opciones: OpcionesAjustesSimulado =
       if ('variante_entrada' in cambios && opciones.rol === 'otro') throw new ErrorApi(404, 'RECURSO_NO_ENCONTRADO', 'No encontramos lo que buscas.');
       if ('nombre' in cambios && !cambios.nombre?.trim()) throw invalido('nombre', 'El nombre no puede quedar vacío.');
       if (cambios.logo_url && !/^https:\/\/[^/@\s]+/.test(cambios.logo_url)) throw invalido('logo_url', 'el logo debe ser una URL https');
-      const { horario, ...planos } = cambios;
-      restaurante = { ...restaurante, ...planos } as Restaurante;
+      const { horario, mesas_sin_movimiento: tiempos, ...planos } = cambios;
+      const sinMovimiento = tiempos ? aplicarSinMovimiento(restaurante.mesas_sin_movimiento ?? SIN_MOVIMIENTO_DE_FABRICA, tiempos) : restaurante.mesas_sin_movimiento;
+      restaurante = { ...restaurante, ...planos, mesas_sin_movimiento: sinMovimiento } as Restaurante;
       if (horario) {
         // `PATCH` parcial anidado: `horario: null` borra el horario; lo que no viene no cambia. El servidor
         // guarda una sola forma: un día sin tramos es lo mismo que un día ausente.

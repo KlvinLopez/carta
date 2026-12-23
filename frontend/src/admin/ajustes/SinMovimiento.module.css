@@ -1,0 +1,104 @@
+/* «Mesas sin movimiento» (T-4.55) · teléfono primero (375 px). Regla «no-line»: tono y espacio, sin bordes. */
+.aviso {
+  margin: 0;
+  padding: var(--esp-3) var(--esp-4);
+  border-radius: var(--radio);
+  background: var(--aviso-tenue);
+  color: var(--carbon);
+  font-size: 0.875rem;
+}
+
+.zonas {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.zona {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-2);
+  padding: var(--esp-3) var(--esp-4);
+  border-radius: var(--radio);
+  background: var(--crema-baja);
+}
+
+/* Los minutos van siempre a la derecha: si el nombre no cabe, se parte él (375 px y menos). */
+.verde,
+.fila {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--esp-3);
+  margin: 0;
+}
+
+.nombre {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--esp-2);
+  font-weight: 600;
+  color: var(--carbon);
+}
+
+/* El color acompaña al nombre; los mismos que ve el personal en la mesa. */
+.nombre::before {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: var(--radio-pildora);
+  background: var(--error);
+  content: '';
+}
+
+.nombre[data-zona='verde']::before {
+  background: var(--exito);
+}
+
+.nombre[data-zona='amarillo']::before {
+  background: var(--dorado);
+}
+
+.minutos {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--esp-2);
+  color: var(--carbon-suave);
+}
+
+.entrada {
+  width: 72px;
+  min-height: var(--tactil);
+  padding: 0 var(--esp-2);
+  border: 0;
+  border-radius: var(--radio-pildora);
+  background: var(--superficie);
+  box-shadow: var(--sombra-suave);
+  color: var(--carbon);
+  font: inherit;
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.entrada:focus-visible {
+  outline: 3px solid var(--vino-claro);
+  outline-offset: 2px;
+}
+
+.entrada[aria-invalid='true'] {
+  background: var(--error-tenue);
+}
+
+.sonido {
+  align-self: flex-start;
+}
+
+/* La pista apagada se confunde con la tarjeta: se oscurece con un tono de los tokens, sin borde (como en Horario). */
+.sonido span[data-encendido='false'] {
+  background: color-mix(in srgb, var(--carbon-suave) 32%, var(--crema-alta));
+}
