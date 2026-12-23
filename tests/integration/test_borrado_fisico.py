@@ -1151,6 +1151,24 @@ def _candados(modo: str) -> str:
     return str(migracion.SQL_CANDADOS.format(tablas="'comanda', 'mesa'", modo=modo))
 
 
+@pytest.fixture
+async def sin_autovacuum(url_bd: str) -> AsyncIterator[AsyncEngine]:
+    """Una `comanda` y una `mesa` que el autovacuum no visita. En la base común pasa varias veces por
+    `comanda` en cada corrida, y a quien está midiendo cuánto espera la migración le alarga la espera
+    de 0.8 a 1.5 s, que es justo lo que la migración tiene que hacer (salió en la CI, T-4.47)."""
+    async with base_desechable(url_bd, "quieta") as url:
+        motor = create_async_engine(url, poolclass=NullPool)
+        try:
+            async with motor.begin() as c:
+                for tabla in ("comanda", "mesa"):
+                    await c.execute(
+                        text(f"CREATE TABLE {tabla} (id int) WITH (autovacuum_enabled = false)")
+                    )
+            yield motor
+        finally:
+            await motor.dispose()
+
+
 async def test_los_intentos_devuelven_el_plazo_de_quien_migra(sesion: AsyncSession) -> None:
     """`SQL_CANDADOS` acorta `lock_timeout` para cada tabla y al terminar lo deja como estaba: las
     revisiones que vengan después suben en la misma transacción."""
@@ -1177,15 +1195,15 @@ async def _espera_en(mira: AsyncConnection, tabla: str, segundos: float) -> bool
     return False
 
 
-async def test_a_un_autovacuum_se_le_espera_mas_de_un_segundo(motor_pruebas: AsyncEngine) -> None:
+async def test_a_un_autovacuum_se_le_espera_mas_de_un_segundo(sin_autovacuum: AsyncEngine) -> None:
     """PostgreSQL cancela al autovacuum que estorba cuando la espera pasa de `deadlock_timeout`
     (1 s): con intentos de 800 ms no lo cancelaría nunca. Aquí su candado lo tiene otra conexión.
     A una petición cualquiera no se le espera así: quien escribe se formaría detrás."""
     for modo, espera_larga in (("SHARE UPDATE EXCLUSIVE", True), ("ROW EXCLUSIVE", False)):
         async with (
-            motor_pruebas.connect() as retiene,
-            motor_pruebas.connect() as migra,
-            motor_pruebas.connect() as mira,
+            sin_autovacuum.connect() as retiene,
+            sin_autovacuum.connect() as migra,
+            sin_autovacuum.connect() as mira,
         ):
             await retiene.execute(text(f"LOCK TABLE comanda IN {modo} MODE"))
             migracion = asyncio.create_task(migra.exec_driver_sql(_candados("ACCESS EXCLUSIVE")))
@@ -1196,15 +1214,15 @@ async def test_a_un_autovacuum_se_le_espera_mas_de_un_segundo(motor_pruebas: Asy
         assert larga is espera_larga, modo
 
 
-async def test_tras_esperar_a_un_autovacuum_nadie_muere(motor_pruebas: AsyncEngine) -> None:
+async def test_tras_esperar_a_un_autovacuum_nadie_muere(sin_autovacuum: AsyncEngine) -> None:
     """Quien se formó detrás de la espera larga ya lleva casi su segundo. Si al conseguir la tabla
     la migración fuera por `mesa`, que esa petición tiene, PostgreSQL la mataría (salió con la API
     y los robots: nueve 500). Por eso la suelta, y vuelve a los intentos cortos."""
     async with (
-        motor_pruebas.connect() as vacia,
-        motor_pruebas.connect() as migra,
-        motor_pruebas.connect() as peticion,
-        motor_pruebas.connect() as mira,
+        sin_autovacuum.connect() as vacia,
+        sin_autovacuum.connect() as migra,
+        sin_autovacuum.connect() as peticion,
+        sin_autovacuum.connect() as mira,
     ):
         await vacia.execute(text("LOCK TABLE comanda IN SHARE UPDATE EXCLUSIVE MODE"))
         await peticion.execute(text("LOCK TABLE mesa IN ROW EXCLUSIVE MODE"))

@@ -424,3 +424,4 @@ async with async_session() as s:
 - **«No cambió ni una fila de lo demás»** se prueba con `huella(sesion, sin={...})` de `tests/huella_pruebas.py`: cuenta y resume cada tabla de la base, así que una tabla nueva entra sola.
 - **Sentry cuenta una vez la misma excepción repetida.** Un doble que lanza siempre el mismo objeto esconde el segundo evento: crea uno por llamada.
 - **Una sentencia de la guía se prueba leyéndola de la guía** (`_sentencias_de_la_guia` en `test_bajas.py`), no copiándola en la prueba.
+- **Una prueba que mide esperas de candado sobre una tabla de la base común la estorba el autovacuum de verdad:** pasa varias veces por `comanda` en cada corrida y toma `SHARE UPDATE EXCLUSIVE`. Una de T-4.38 cayó así en la CI y aquí nunca. Dale tablas propias con `autovacuum_enabled = false` en una `base_desechable` (`sin_autovacuum` en `test_borrado_fisico.py`). Antes de culpar a una máquina lenta, mídelo: con 16 procesos sobre 4 núcleos la espera no se movió.
