@@ -442,6 +442,8 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
     async mesaLimpia(mesaId, sesionId) {
       await entrar('mesaLimpia', mesaId, sesionId);
       const m = mesaDeSesion(mesaId, sesionId);
+      const sinServir = comandas.filter((c) => c.mesa_id === m.id && (c.estado === 'abierta' || c.estado === 'atendida'));
+      if (sinServir.length > 0) throw conflicto('MESA_CON_PENDIENTES', `Falta servir la ronda ${sinServir.map((c) => c.secuencia).join(', ')}.`);
       if (m.estado !== 'pagada') throw conflicto('MESA_CON_PENDIENTES', 'La mesa todavía no está pagada.');
       cierraLaMesa(m);
       avisar();
@@ -611,6 +613,7 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
       if (c.por_comensal.every((p) => p.items.every((i) => i.estado === 'cancelado_personal'))) c.estado = 'cancelada';
       for (const x of gente(m)) for (const p of x.cuenta.partidas) if (p.item_id === itemId) p.estado = 'cancelado_personal';
       for (const x of gente(m)) recalcular(x);
+      estadoDeLaMesa(m);
       tocar(m);
       avisar();
       return detalleDe(m);

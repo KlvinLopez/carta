@@ -45,7 +45,8 @@ export function VistaPedidos({ servicio, nombre, alerta: alertaDada }: { servici
   const alFin = useCallback((motivo: MotivoFin) => setAcceso({ fin: MOTIVO_FIN[motivo] ?? 'Ya no tienes acceso a los pedidos de este restaurante.' }), []);
   const piso = usePiso({ servicio, alerta, alNoAutorizado, alFin });
   const ahora = useAhora(piso.desfaseMs);
-  useSonidoSinMovimiento(piso, alerta, ahora);
+  // Sin acceso (no es el dueño, o se lo quitaron con la app abierta) lo que quedó en memoria no suena.
+  useSonidoSinMovimiento(piso, alerta, ahora, acceso === 'si');
   const pagos = usePagosSinRegistrar(piso.mesas?.mesas);
   const conMesa = useMatch('/admin/pedidos/mesa/:mesaId') !== null;
 

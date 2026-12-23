@@ -1,4 +1,4 @@
-import { act, cleanup, renderHook, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, renderHook, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ErrorApi, ESTADO_SIN_RED } from '../compartido/http';
@@ -43,7 +43,26 @@ const mesaCon = (op: OpSimulado, numero: number, haceMin: number, semillas = TRE
 /** Zonas cortas y las cuatro con sonido: los minutos los manda el piso, no la app. */
 const ZONAS_CORTAS = { amarillo_min: 2, rojo_min: 4, revisar_min: 6, cerrar_primero_min: 8, sonidos: { amarillo: true, rojo: true, revisar: true, cerrar_primero: true } };
 
+type Fase = 'abierta' | 'cuenta_cerrada' | 'pagada' | 'en_la_mesa';
+const semillas = (fase: Fase, consumo: boolean): SemillaMiembro[] => {
+  const dani = { alias: 'Dani', consumo: consumo ? 14500 : 0 };
+  const beto = { alias: 'Beto' };
+  if (fase === 'en_la_mesa') return [{ ...dani, cuenta: 'flotante' }, beto];
+  return [{ ...dani, cuenta: fase === 'abierta' ? 'pidiendo' : fase }, { ...beto, cuenta: fase === 'abierta' ? 'pidiendo' : fase }];
+};
+
+/** Lecturas de las mesas que fallan mientras `caida.activa`: sin red o con el servidor caído. */
+function lecturasQueFallan(op: OpSimulado, estado: number = ESTADO_SIN_RED) {
+  const caida = { activa: false };
+  const real = op.servicio.mesas;
+  op.servicio.mesas = (etag, signal) => (caida.activa ? Promise.reject(new ErrorApi(estado, 'CAIDA', 'x')) : real(etag, signal));
+  return caida;
+}
+
 const sinMoverse = () => screen.queryByRole('region', { name: 'Sin movimiento' });
+/** Las filas de la lista, de arriba abajo, con el nombre del botón que abre cada mesa. */
+const filas = () => within(sinMoverse()!).queryAllByRole('button', { name: /sin moverse/ }).map((b) => b.getAttribute('aria-label'));
+const fila = (nombre: RegExp) => within(sinMoverse()!).getByRole('button', { name: nombre });
 
 describe('el sonido de una mesa sin movimiento', () => {
   // @ac AC-30.13
@@ -59,7 +78,7 @@ describe('el sonido de una mesa sin movimiento', () => {
     expect(sinMoverse()).not.toBeInTheDocument();
     await pasar(op, 39); // 81 min
     expect(alerta.sonar).toHaveBeenCalledTimes(1);
-    expect(within(sinMoverse()!).getByText(/^Mesa 2: 8\d min sin moverse$/)).toBeInTheDocument();
+    expect(fila(/^Mesa 2: 8\d min sin moverse$/)).toHaveTextContent(/^Mesa 2 · 8\d min$/);
     await pasar(op, 45); // 126 min: cerrar primero va sin sonido
     expect(alerta.sonar).toHaveBeenCalledTimes(1);
   });
@@ -120,7 +139,7 @@ describe('el sonido de una mesa sin movimiento', () => {
     });
     await pasar(op, 3);
     expect(alerta.sonar).not.toHaveBeenCalled();
-    expect(within(sinMoverse()!).getByText(/^Mesa 2: 9\d min sin moverse$/)).toBeInTheDocument();
+    expect(fila(/^Mesa 2: 9\d min sin moverse$/)).toBeInTheDocument();
   });
 
   // @ac AC-30.13
@@ -180,31 +199,226 @@ describe('el sonido de una mesa sin movimiento', () => {
     expect(alerta.sonar).toHaveBeenCalledTimes(1);
   });
 
+  /** Un corte largo (de varios latidos) que empieza al minuto 1; `antesDeVolver` pasa con las lecturas aún fallando. */
+  const conCorte = async (preparar: (o: OpSimulado) => void, antesDeVolver: (o: OpSimulado) => void = () => {}) => {
+    let caida!: { activa: boolean };
+    const r = await montar({
+      preparar: (o) => {
+        preparar(o);
+        o.cambiarSinMovimiento({ revisar_min: 6 });
+        caida = lecturasQueFallan(o);
+      },
+    });
+    await pasar(r.op, 1);
+    caida.activa = true;
+    await act(async () => r.op.cambiarSinMovimiento({})); // un aviso: la lectura falla
+    await screen.findByText(/Sin conexión/);
+    for (let i = 0; i < 14; i++) await avanzar(30_000); // hasta el minuto 8: el cruce cae dentro del corte
+    expect(screen.getByText(/Sin conexión/)).toBeInTheDocument();
+    expect(r.alerta.sonar).not.toHaveBeenCalled(); // con datos viejos no se evalúa
+    antesDeVolver(r.op);
+    caida.activa = false;
+    await avanzar(70_000);
+    await vi.waitFor(() => expect(screen.queryByText(/Sin conexión/)).not.toBeInTheDocument());
+    await pasar(r.op, 2);
+    return r;
+  };
+
   // @ac AC-30.13
-  it('lo que pasó sin conexión no suena al recuperarla', async () => {
-    let sinRed = false;
+  it('lo que se alcanza durante un corte de red suena al volver: una sola vez, por muchas mesas que sean', async () => {
+    const { alerta } = await conCorte((o) => {
+      soloCon(o, 2, 3);
+      mesaCon(o, 2, 0);
+      mesaCon(o, 3, 1);
+    });
+    expect(alerta.sonar).toHaveBeenCalledTimes(1);
+    expect(filas()).toHaveLength(2);
+  });
+
+  // @ac AC-30.13
+  it('la mesa que se movió durante el corte no suena: lo dicen los datos frescos', async () => {
+    const { alerta } = await conCorte(
+      (o) => {
+        soloCon(o, 2);
+        mesaCon(o, 2, 0);
+      },
+      // La hora de la última acción entra en la versión del piso, como en el servidor.
+      (o) => {
+        o.ultimaAccion(2, 0);
+        o.cambiarSinMovimiento({});
+      },
+    );
+    expect(alerta.sonar).not.toHaveBeenCalled();
+  });
+
+  // @ac AC-30.13
+  it('un fallo de una lectura que se recupera enseguida no pierde la zona cruzada entre dos latidos', async () => {
+    const { op, alerta } = await montar({
+      preparar: (o) => {
+        soloCon(o, 2);
+        mesaCon(o, 2, 1 / 3); // cruza los 6 min a los 5:40 de abrir la app; el reloj mira a los 6:00
+        o.cambiarSinMovimiento({ revisar_min: 6 });
+      },
+    });
+    await pasar(op, 5.5);
+    await avanzar(15_000);
+    op.fallarSiguiente('mesas', new ErrorApi(503, 'SERVICIO_OCUPADO', 'x'));
+    await act(async () => op.cambiarSinMovimiento({})); // 5:45: falla y se reintenta a los 3 s
+    await avanzar(4000);
+    expect(screen.queryByText(/El servidor no responde/)).not.toBeInTheDocument();
+    await pasar(op, 1);
+    expect(alerta.sonar).toHaveBeenCalledTimes(1);
+  });
+
+  // @ac AC-30.13
+  // @ac AC-40.5
+  it('con el servidor caído y la línea cortada, al volver la línea se quita el aviso y la zona suena', async () => {
+    let caida!: { activa: boolean };
+    const { op, alerta } = await montar({
+      preparar: (o) => {
+        soloCon(o, 2);
+        mesaCon(o, 2, 0);
+        o.cambiarSinMovimiento({ revisar_min: 3 });
+        caida = lecturasQueFallan(o, 503);
+      },
+    });
+    await pasar(op, 1);
+    caida.activa = true;
+    op.linea.cambiarModo('no_existe');
+    await act(async () => op.linea.cortar());
+    await avanzar(100_000);
+    await screen.findByText(/El servidor no responde/);
+    op.linea.cambiarModo('normal'); // vuelve la línea antes de que el sondeo lea bien
+    for (let i = 0; i < 140 && op.linea.abiertas().length === 0; i++) await avanzar(500);
+    expect(op.linea.abiertas()).toHaveLength(1);
+    caida.activa = false;
+    await pasar(op, 3);
+    expect(screen.queryByText(/El servidor no responde/)).not.toBeInTheDocument();
+    expect(alerta.sonar).toHaveBeenCalledTimes(1);
+  });
+
+  // @ac AC-30.13
+  it('si el reloj del teléfono salta (el aparato estuvo suspendido), lo que ya pasó no suena', async () => {
     const { op, alerta } = await montar({
       preparar: (o) => {
         soloCon(o, 2);
         mesaCon(o, 2, 0);
         o.cambiarSinMovimiento({ revisar_min: 6 });
-        const real = o.servicio.mesas;
-        o.servicio.mesas = (etag, signal) => (sinRed ? Promise.reject(new ErrorApi(ESTADO_SIN_RED, 'SIN_RED', 'x')) : real(etag, signal));
       },
     });
     await pasar(op, 1);
-    sinRed = true;
-    await act(async () => op.cambiarSinMovimiento({})); // un aviso: la lectura falla
-    await screen.findByText(/Sin conexión/);
-    await avanzar(30_000);
-    for (let i = 0; i < 14; i++) await avanzar(30_000);
-    expect(screen.getByText(/Sin conexión/)).toBeInTheDocument();
-    sinRed = false;
-    await avanzar(70_000);
-    await vi.waitFor(() => expect(screen.queryByText(/Sin conexión/)).not.toBeInTheDocument());
-    await pasar(op, 3);
-    expect(alerta.sonar).not.toHaveBeenCalled();
+    vi.setSystemTime(Date.now() + 10 * 60_000);
+    await pasar(op, 2);
     expect(sinMoverse()).toBeInTheDocument();
+    expect(alerta.sonar).not.toHaveBeenCalled();
+  });
+
+  // @ac AC-30.13
+  it('45 s en segundo plano bastan: lo cruzado ahí no suena', async () => {
+    const { op, alerta } = await montar({
+      preparar: (o) => {
+        soloCon(o, 2);
+        mesaCon(o, 2, 0);
+        o.cambiarSinMovimiento({ revisar_min: 2 });
+      },
+    });
+    await pasar(op, 1.5);
+    ocultar(true);
+    await avanzar(45_000);
+    ocultar(false);
+    await pasar(op, 1);
+    expect(sinMoverse()).toBeInTheDocument();
+    expect(alerta.sonar).not.toHaveBeenCalled();
+  });
+
+  // @ac AC-30.13
+  // @ac AC-30.15
+  it('el dueño cambia los tiempos con la app abierta: se usan los nuevos', async () => {
+    const { op, alerta } = await montar({
+      preparar: (o) => {
+        soloCon(o, 2);
+        mesaCon(o, 2, 0);
+      },
+    });
+    await pasar(op, 2);
+    await act(async () => op.cambiarSinMovimiento({ revisar_min: 6 }));
+    await pasar(op, 5);
+    expect(sinMoverse()).toBeInTheDocument();
+    expect(alerta.sonar).toHaveBeenCalledTimes(1);
+  });
+
+  // @ac AC-30.13
+  it('subir los minutos después de que sonó no la hace sonar otra vez sin ninguna acción', async () => {
+    const { op, alerta } = await montar({
+      preparar: (o) => {
+        soloCon(o, 2);
+        mesaCon(o, 2, 0);
+        o.cambiarSinMovimiento({ revisar_min: 6 });
+      },
+    });
+    await pasar(op, 7);
+    expect(alerta.sonar).toHaveBeenCalledTimes(1);
+    await act(async () => op.cambiarSinMovimiento({ revisar_min: 8 }));
+    await pasar(op, 3);
+    expect(sinMoverse()).toBeInTheDocument();
+    expect(alerta.sonar).toHaveBeenCalledTimes(1);
+  });
+
+  // @ac AC-30.13
+  it.each(['cuenta_cerrada', 'pagada'] as const)('una mesa en %s sin moverse también sale y suena', async (fase) => {
+    const { op, alerta } = await montar({
+      preparar: (o) => {
+        soloCon(o, 2);
+        mesaCon(o, 2, 79, semillas(fase, true));
+      },
+    });
+    expect(sinMoverse()).not.toBeInTheDocument();
+    await pasar(op, 2);
+    expect(filas()).toHaveLength(1);
+    expect(alerta.sonar).toHaveBeenCalledTimes(1);
+  });
+
+  // @ac AC-30.13
+  it('sin ninguna acción, la cuenta corre desde que se abrió la mesa', async () => {
+    const { op, alerta } = await montar({
+      preparar: (o) => {
+        soloCon(o, 2);
+        mesaCon(o, 2, 0);
+        Object.assign(o.mesas[1]!, { ultima_accion_en: null, abierta_en: new Date(Date.now() - 79 * 60_000).toISOString() });
+      },
+    });
+    await pasar(op, 2);
+    expect(fila(/^Mesa 2: 8\d min sin moverse$/)).toBeInTheDocument();
+    expect(alerta.sonar).toHaveBeenCalledTimes(1);
+  });
+
+  // @ac AC-30.8
+  it('cruzar las cuatro zonas no escribe nada ni pide más que el piso', async () => {
+    const { op, alerta } = await montar({
+      preparar: (o) => {
+        soloCon(o, 2);
+        mesaCon(o, 2, 15);
+        o.cambiarSinMovimiento({ sonidos: { amarillo: true, rojo: true, revisar: true, cerrar_primero: true } });
+      },
+    });
+    const antes = op.llamadas.length;
+    await pasar(op, 110); // de 15 a 125 min: amarillo, rojo, revisar y cerrar primero
+    expect(alerta.sonar).toHaveBeenCalledTimes(4);
+    expect(op.llamadas.slice(antes).filter((l) => l.metodo !== 'mesas' && l.metodo !== 'comandas')).toEqual([]);
+  });
+
+  // @ac AC-30.13
+  it('atender una comanda no cuenta como sonido', async () => {
+    const { op } = await montar();
+    cleanup();
+    const comanda = op.crearComanda(2, undefined, 0, false);
+    const alerta = alertaFalsa();
+    const { result } = renderHook(() => usePiso({ servicio: op.servicio, alerta, alNoAutorizado: () => {}, alFin: () => {} }));
+    await vi.waitFor(() => expect(result.current.comandas?.comandas).toHaveLength(1));
+    await act(async () => void (await op.servicio.atenderComanda(comanda.id)));
+    await vi.waitFor(() => expect(result.current.comandas?.comandas[0]?.estado).toBe('atendida'));
+    expect(alerta.sonar).not.toHaveBeenCalled();
+    expect(result.current.ultimoSonido()).toBe(0);
   });
 
   // @ac AC-30.13
@@ -221,7 +435,7 @@ describe('el sonido de una mesa sin movimiento', () => {
     expect(sinMoverse()).not.toBeInTheDocument();
     await pasar(op, 2);
     expect(alerta.sonar).toHaveBeenCalledTimes(1);
-    expect(within(sinMoverse()!).getByText(/^Mesa 2: 8[01] min sin moverse$/)).toBeInTheDocument();
+    expect(fila(/^Mesa 2: 8[01] min sin moverse$/)).toBeInTheDocument();
   });
 
   // @ac AC-30.13
@@ -280,10 +494,10 @@ describe('el aviso a la vista (AC-30.14)', () => {
     });
     const aviso = sinMoverse()!;
     // La que más lleva va arriba: una que llega después aparece abajo y no empuja los botones de las demás.
-    expect(within(aviso).getAllByText(/sin moverse/).map((e) => e.textContent)).toEqual(['Mesa 3: 130 min sin moverse', 'Mesa 2: 81 min sin moverse']);
+    expect(filas()).toEqual(['Mesa 3: 130 min sin moverse', 'Mesa 2: 81 min sin moverse']);
     expect(screen.getByRole('region', { name: 'Llamadas' }).compareDocumentPosition(aviso) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(aviso).queryByRole('button', { name: /Liberar/ })).not.toBeInTheDocument();
-    await u.click(within(aviso).getByText('Mesa 2: 81 min sin moverse'));
+    await u.click(fila(/^Mesa 2: 81 min sin moverse$/));
     expect(await screen.findByRole('heading', { name: 'Mesa 2' })).toBeInTheDocument();
   });
 
@@ -319,14 +533,6 @@ describe('el aviso a la vista (AC-30.14)', () => {
     await vi.waitFor(() => expect(sinMoverse()).not.toBeInTheDocument());
     expect(op.llamadas.find((l) => l.metodo === 'todoBien')?.argumentos).toEqual([idMesa(2), op.mesas[1]!.sesion_id]);
   });
-
-  type Fase = 'abierta' | 'cuenta_cerrada' | 'pagada' | 'en_la_mesa';
-  const semillas = (fase: Fase, consumo: boolean): SemillaMiembro[] => {
-    const dani = { alias: 'Dani', consumo: consumo ? 14500 : 0 };
-    const beto = { alias: 'Beto' };
-    if (fase === 'en_la_mesa') return [{ ...dani, cuenta: 'flotante' }, beto];
-    return [{ ...dani, cuenta: fase === 'abierta' ? 'pidiendo' : fase }, { ...beto, cuenta: fase === 'abierta' ? 'pidiendo' : fase }];
-  };
 
   // @ac AC-30.14
   // @ac AC-31.8
@@ -378,6 +584,102 @@ describe('el aviso a la vista (AC-30.14)', () => {
   });
 });
 
+describe('la lista no se mueve bajo el dedo (AC-30.14)', () => {
+  // @ac AC-30.14
+  it('dos mesas con menos de un minuto de diferencia no se cambian de lugar en cada latido', async () => {
+    const { op } = await montar({
+      preparar: (o) => {
+        soloCon(o, 2, 3);
+        mesaCon(o, 2, 85.05);
+        mesaCon(o, 3, 85.8);
+      },
+    });
+    for (let i = 0; i < 6; i++) {
+      expect(filas().map((f) => f!.slice(0, 6))).toEqual(['Mesa 3', 'Mesa 2']);
+      op.linea.latir(op.etagMesas());
+      await avanzar(30_000);
+    }
+  });
+
+  const dos = (o: OpSimulado) => {
+    mesaCon(o, 2, 90);
+    mesaCon(o, 3, 130);
+  };
+  const todoBienDe2 = () => screen.getByRole('button', { name: 'Todo bien en la mesa 2' });
+
+  // @ac AC-30.14
+  it('al irse la fila de arriba, la que sube no atiende un toque pegado; después sí', async () => {
+    const { op } = await montar({ preparar: dos });
+    const sesion = op.mesas[2]!.sesion_id!;
+    await act(async () => void (await op.servicio.todoBien(idMesa(3), sesion))); // otro aparato
+    await vi.waitFor(() => expect(filas()).toHaveLength(1));
+    fireEvent.click(todoBienDe2());
+    fireEvent.click(fila(/^Mesa 2/));
+    expect(op.cuantas('todoBien')).toBe(1);
+    expect(screen.getByRole('heading', { name: 'Mesas' })).toBeInTheDocument();
+    await avanzar(700);
+    fireEvent.click(todoBienDe2());
+    await vi.waitFor(() => expect(op.cuantas('todoBien')).toBe(2));
+  });
+
+  // @ac AC-30.14
+  it('una llamada que llega arriba empuja las filas: tampoco atienden un toque pegado', async () => {
+    const { op } = await montar({ preparar: dos });
+    await act(async () => void op.crearLlamada(4));
+    await screen.findByRole('region', { name: 'Llamadas' });
+    fireEvent.click(todoBienDe2());
+    expect(op.cuantas('todoBien')).toBe(0);
+    await avanzar(700);
+    fireEvent.click(todoBienDe2());
+    await vi.waitFor(() => expect(op.cuantas('todoBien')).toBe(1));
+  });
+
+  // @ac AC-30.14
+  // @ac AC-42.16
+  it('con un «No lo conozco» pendiente la fila lo dice y lleva a la mesa en vez de «Todo bien»', async () => {
+    const { op, u } = await montar({
+      preparar: (o) => {
+        mesaCon(o, 2, 85);
+        o.dudar(2, 'Ana');
+      },
+    });
+    const aviso = sinMoverse()!;
+    expect(aviso).toHaveTextContent('Dijeron «No lo conozco»');
+    expect(fila(/^Mesa 2: 85 min sin moverse, alguien dijo «No lo conozco»$/)).toBeInTheDocument();
+    expect(within(aviso).queryByRole('button', { name: /Todo bien/ })).not.toBeInTheDocument();
+    await u.click(within(aviso).getByRole('button', { name: 'Revisar la mesa 2' }));
+    expect(await screen.findByRole('heading', { name: 'Mesa 2' })).toBeInTheDocument();
+    expect(op.cuantas('todoBien')).toBe(0);
+  });
+
+  // @ac AC-30.14
+  it('sin la línea de avisos, «Todo bien» relee y quita la fila al momento', async () => {
+    const { op, u } = await montar({ linea: { modo: 'no_existe' }, preparar: (o) => mesaCon(o, 2, 85) });
+    await avanzar(10_000); // ya en modo degradado
+    const antes = op.cuantas('mesas');
+    await u.click(todoBienDe2());
+    await avanzar(0);
+    expect(op.cuantas('mesas')).toBeGreaterThan(antes);
+    expect(sinMoverse()).not.toBeInTheDocument();
+  });
+
+  // @ac AC-30.14
+  // @ac AC-31.8
+  it('en la mesa, «Falta cobrar» suma lo que falta con su propina y deja fuera lo ya pagado', async () => {
+    await montarMesa(2, (o) =>
+      mesaCon(o, 2, 85, [
+        { alias: 'Ana', cuenta: 'cuenta_cerrada', consumo: 48000, propina: 4800 },
+        { alias: 'Luis', cuenta: 'pagada', consumo: 16000 },
+        { alias: 'Sofía', consumo: 1000 },
+      ]),
+    );
+    expect(screen.getByRole('region', { name: 'Sin movimiento' })).toHaveTextContent('Falta cobrar $538.00.');
+    cleanup();
+    await montarMesa(2, (o) => mesaCon(o, 2, 85, [{ alias: 'Ana', cuenta: 'cuenta_cerrada', consumo: 48000, propina: 4800 }]));
+    expect(screen.getByRole('region', { name: 'Sin movimiento' })).toHaveTextContent('Falta cobrar $528.00.');
+  });
+});
+
 describe('«Cerrar la cuenta» pregunta antes (AC-30.16)', () => {
   const abrirHoja = async (preparar: (o: OpSimulado) => void = (o) => mesaCon(o, 2, 85)) => {
     const r = await montarMesa(2, preparar, { rol: 'capitan' });
@@ -409,7 +711,12 @@ describe('«Cerrar la cuenta» pregunta antes (AC-30.16)', () => {
 
   // @ac AC-30.16
   it('dice que se descarta lo que alguien no ha confirmado', async () => {
-    const { hoja } = await abrirHoja((o) => mesaCon(o, 2, 85, [{ alias: 'Ana', consumo: 14500 }]));
+    const { hoja } = await abrirHoja((o) =>
+      mesaCon(o, 2, 85, [
+        { alias: 'Ana', orden: 'enviada', consumo: 48000 },
+        { alias: 'Beto', orden: 'armando', consumo: 14500 },
+      ]),
+    );
     expect(hoja).toHaveTextContent('Hay platillos sin confirmar: se descartan.');
   });
 
@@ -446,5 +753,120 @@ describe('«Cerrar la cuenta» pregunta antes (AC-30.16)', () => {
     await u.click(within(hoja).getByRole('button', { name: 'Ir a la cuenta de Dani' }));
     await vi.waitFor(() => expect(screen.getByRole('region', { name: 'Comensal Dani' })).toHaveFocus());
     expect(op.cuantas('cerrarCuentasMesa')).toBe(0);
+  });
+
+  const cerradaPorCambio = async (hoja: HTMLElement) => {
+    await vi.waitFor(() => expect(hoja).not.toBeInTheDocument());
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByText('Esta mesa cambió mientras la veías. Ya la actualizamos.')).toBeInTheDocument();
+  };
+
+  // @ac AC-30.16
+  it('abierta desde el aviso, si la mesa se mueve se cierra: no se cierra a un grupo que acaba de pedir', async () => {
+    const { op, hoja } = await abrirHoja();
+    await act(async () => {
+      op.ultimaAccion(2, 0);
+      op.cambiarSinMovimiento({});
+    });
+    await cerradaPorCambio(hoja);
+    expect(op.cuantas('cerrarCuentasMesa')).toBe(0);
+  });
+
+  // @ac AC-30.16
+  // @ac AC-42.18
+  it('abierta desde «cerrar primero», si alguien toca «Todo bien» también se cierra', async () => {
+    const { op, u } = await montarMesa(2, (o) => mesaCon(o, 2, 130), { rol: 'capitan' });
+    await u.click(screen.getByRole('button', { name: 'Dar entrada' }));
+    await u.click(within(await screen.findByRole('dialog', { name: 'Mesa 2: ciérrala primero' })).getByRole('button', { name: 'Cerrar la cuenta' }));
+    const hoja = await screen.findByRole('dialog', { name: '¿Seguro? La mesa 2 ya no podrá pedir más' });
+    await act(async () => void (await op.servicio.todoBien(idMesa(2), op.mesas[1]!.sesion_id!)));
+    await cerradaPorCambio(hoja);
+  });
+
+  // @ac AC-30.16
+  it('abierta desde la barra, en una mesa que está pidiendo, se queda aunque se mueva', async () => {
+    const { op, u } = await montarMesa(2, (o) => mesaCon(o, 2, 3), { rol: 'capitan' });
+    await u.click(screen.getByRole('button', { name: 'Cerrar todas las cuentas' }));
+    const hoja = await screen.findByRole('dialog', { name: '¿Seguro? La mesa 2 ya no podrá pedir más' });
+    const antes = op.cuantas('mesa');
+    await act(async () => void (await op.servicio.todoBien(idMesa(2), op.mesas[1]!.sesion_id!)));
+    await vi.waitFor(() => expect(op.cuantas('mesa')).toBeGreaterThan(antes));
+    await avanzar(100);
+    expect(hoja).toBeInTheDocument();
+  });
+
+  /** Abierta desde la barra: sólo lo que cambie la cuenta que quedó en la mesa (o el estado) puede cerrarla. */
+  const desdeLaBarra = async (semillasDe: SemillaMiembro[], titulo: string) => {
+    const r = await montarMesa(2, (o) => mesaCon(o, 2, 3, semillasDe), { rol: 'capitan' });
+    await r.u.click(screen.getByRole('button', { name: 'Cerrar todas las cuentas' }));
+    return { ...r, hoja: await screen.findByRole('dialog', { name: titulo }) };
+  };
+
+  // @ac AC-30.16
+  // @ac AC-31.8
+  it('si aparece una cuenta en la mesa con la hoja abierta, se cierra', async () => {
+    const { op, hoja } = await desdeLaBarra(TRES, '¿Seguro? La mesa 2 ya no podrá pedir más');
+    await act(async () => {
+      op.miembros[idMesa(2)]![0]!.cuenta.estado = 'flotante';
+      op.cambiarSinMovimiento({});
+    });
+    await cerradaPorCambio(hoja);
+  });
+
+  // @ac AC-30.16
+  // @ac AC-31.8
+  it('si desaparece, «Ir a la cuenta» no se vuelve «Sí, cerrar» sin que nadie toque', async () => {
+    const { op, hoja } = await desdeLaBarra(
+      [{ alias: 'Dani', consumo: 14500, cuenta: 'flotante' }, { alias: 'Ana' }],
+      'La mesa 2 no se puede cerrar todavía',
+    );
+    await act(async () => {
+      op.miembros[idMesa(2)]![0]!.cuenta.estado = 'retirado';
+      op.cambiarSinMovimiento({});
+    });
+    await cerradaPorCambio(hoja);
+  });
+
+  // @ac AC-30.16
+  it('si otro aparato ya cerró las cuentas, la hoja se cierra', async () => {
+    const { op, hoja } = await desdeLaBarra(TRES, '¿Seguro? La mesa 2 ya no podrá pedir más');
+    await act(async () => void (await op.servicio.cerrarCuentasMesa(idMesa(2), op.mesas[1]!.sesion_id!)));
+    await cerradaPorCambio(hoja);
+  });
+
+  // @ac AC-42.18
+  it('«cerrar primero» por falta de movimiento se cierra si la cuenta pasa a cerrada, aunque siga sin moverse', async () => {
+    const { op, u } = await montarMesa(2, (o) => mesaCon(o, 2, 130), { rol: 'capitan' });
+    await u.click(screen.getByRole('button', { name: 'Dar entrada' }));
+    const hoja = await screen.findByRole('dialog', { name: 'Mesa 2: ciérrala primero' });
+    await act(async () => {
+      op.mesas[1]!.estado = 'cuenta_cerrada';
+      for (const m of op.miembros[idMesa(2)]!) m.cuenta.estado = 'cuenta_cerrada';
+      op.cambiarSinMovimiento({});
+    });
+    await cerradaPorCambio(hoja);
+  });
+});
+
+describe('el simulador del piso cambia de estado como el servidor', () => {
+  it('cancelar el último platillo de una cuenta que quedó en la mesa la saca (AC-31.13)', async () => {
+    const { op } = await montar({ preparar: (o) => mesaCon(o, 2, 5, [{ alias: 'Dani' }, { alias: 'Ana', cuenta: 'pagada', consumo: 9000 }]) });
+    const sesion = op.mesas[1]!.sesion_id!;
+    const comanda = op.crearComanda(2); // lo pide Dani, que después pierde su lugar
+    const dani = () => op.miembros[idMesa(2)]![0]!.cuenta;
+    dani().estado = 'flotante';
+    expect(dani().consumo_centavos).toBeGreaterThan(0);
+    for (const i of comanda.por_comensal[0]!.items) await act(async () => void (await op.servicio.cancelarItem(i.item_id, sesion)));
+    expect(dani().estado).toBe('retirado');
+    expect(op.mesas[1]!.estado).toBe('pagada');
+  });
+
+  it('«Mesa limpia» con una ronda sin servir responde 409, como el servidor (AC-29.10)', async () => {
+    const { op } = await montar({ preparar: (o) => mesaCon(o, 2, 5, semillas('pagada', true)) });
+    const sesion = op.mesas[1]!.sesion_id!;
+    op.crearComanda(2, undefined, 0, false);
+    op.miembros[idMesa(2)]!.forEach((m) => (m.cuenta.estado = 'pagada'));
+    op.mesas[1]!.estado = 'pagada';
+    await expect(op.servicio.mesaLimpia(idMesa(2), sesion)).rejects.toMatchObject({ estado: 409, codigo: 'MESA_CON_PENDIENTES', message: 'Falta servir la ronda 1.' });
   });
 });

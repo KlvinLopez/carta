@@ -394,7 +394,10 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
       clearTimeout(tLinea);
       tSondeo = tLinea = undefined;
     }
-    anunciar(m.etag);
+    // Con una lectura fallida pendiente se lee ya: con la misma versión nadie más volvería a pedirla, y la pantalla se
+    // quedaría con su aviso de fallo y sus datos viejos aunque la línea esté sana (T-4.56).
+    if (fallosLectura > 0) pedirLectura();
+    else anunciar(m.etag);
     armarRespaldo();
   }
 

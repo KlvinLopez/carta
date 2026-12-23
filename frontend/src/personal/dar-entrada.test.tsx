@@ -240,6 +240,9 @@ describe('cerrar primero (AC-42.18)', () => {
   it('con una cuenta que quedó en la mesa, lo primero es ir a ella', async () => {
     const { u, hoja, botones } = await abrirDarEntrada(sinMovimiento([{ alias: 'Dani', consumo: 14500, cuenta: 'flotante' }, { alias: 'Ana' }]), { rol: 'capitan' });
     expect(botones()).toEqual(['Ir a la cuenta de Dani', 'Dar entrada a esta sesión', 'Ahora no']);
+    // Con una cuenta en la mesa el servidor negaría cerrarla: el texto manda a resolverla, no a cerrar.
+    expect(hoja).toHaveTextContent('la cuenta de Dani quedó en la mesa: resuélvela primero');
+    expect(hoja).not.toHaveTextContent('cierra la cuenta');
     await u.click(within(hoja).getByRole('button', { name: 'Ir a la cuenta de Dani' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     await vi.waitFor(() => expect(screen.getByRole('region', { name: 'Comensal Dani' })).toHaveFocus());

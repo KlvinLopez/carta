@@ -61,6 +61,19 @@ const rutas = (p: { metodo: string; ruta: string }[]) => p.map((x) => `${x.metod
 
 describe('una mesa sin movimiento también se ve y suena en el panel', () => {
   // @ac AC-30.13
+  it('sin acceso, lo que quedó en memoria no suena', async () => {
+    const { op, alerta } = montar((o) => {
+      o.abrirMesa(2, [{ alias: 'Ana', consumo: 48000 }]);
+      o.ultimaAccion(2, 79);
+    });
+    await screen.findByRole('heading', { name: 'Mesas' });
+    await act(async () => op.linea.terminar('acceso_revocado'));
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    for (let i = 0; i < 6; i++) await avanzar(30_000);
+    expect(alerta.sonar).not.toHaveBeenCalled();
+  });
+
+  // @ac AC-30.13
   // @ac AC-30.14
   it('suena una vez al llegar a revisar, con el aviso, y «Todo bien» sale por la ruta del dueño', async () => {
     const { op, u, alerta, peticiones } = montar((o) => {
@@ -75,7 +88,7 @@ describe('una mesa sin movimiento también se ve y suena en el panel', () => {
     }
     expect(alerta.sonar).toHaveBeenCalledTimes(1);
     const aviso = screen.getByRole('region', { name: 'Sin movimiento' });
-    expect(within(aviso).getByText(/^Mesa 2: 8[01] min sin moverse$/)).toBeInTheDocument();
+    expect(within(aviso).getByRole('button', { name: /^Mesa 2: 8[01] min sin moverse$/ })).toBeInTheDocument();
     await u.click(within(aviso).getByRole('button', { name: 'Todo bien en la mesa 2' }));
     await vi.waitFor(() => expect(rutas(peticiones)).toContain(`POST ${BASE}/pedidos/mesas/${idMesa(2)}/todo-bien`));
     await vi.waitFor(() => expect(screen.queryByRole('region', { name: 'Sin movimiento' })).not.toBeInTheDocument());

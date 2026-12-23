@@ -15,7 +15,7 @@ type Zona = 'amarillo' | 'rojo' | 'revisar' | 'cerrar_primero';
 const ZONAS: readonly Zona[] = ['amarillo', 'rojo', 'revisar', 'cerrar_primero'];
 
 /** Desde cuándo corre la cuenta: la última acción y, sin ninguna, cuando se abrió la mesa (como `estatusDe`). */
-const desdeUltimaAccion = (mesa: MesaOp) => mesa.ultima_accion_en ?? mesa.abierta_en;
+export const desdeUltimaAccion = (mesa: MesaOp) => mesa.ultima_accion_en ?? mesa.abierta_en;
 
 const llegoA = (mesa: MesaOp, minutos: number | null | undefined, ahora: number): number | null => {
   if (mesa.estado === 'libre' || minutos == null) return null;
@@ -35,12 +35,15 @@ export const avisoSinMoverse = (numero: number, minutos: number) => `Mesa ${nume
 /** La primera cuenta que quedó en la mesa (AC-31.8): mientras exista no se puede cerrar, así que se va a ella. */
 export const cuentaEnLaMesa = (d: MesaDetalleOp): MiembroOp | undefined => d.miembros.find((m) => m.cuenta.estado === 'flotante');
 
-/** ¿Alguien de la mesa consumió algo, pagado o no? Sin eso no hay nada que cerrar y la mesa se puede liberar. */
-export const alguienConsumio = (d: MesaDetalleOp) => d.miembros.some((m) => m.cuenta.estado !== 'retirado' && m.cuenta.consumo_centavos > 0);
+/**
+ * ¿Alguien de la mesa consumió algo, pagado o no? Sin eso no hay nada que cerrar y la mesa se puede liberar. El detalle del
+ * personal no trae a quien se retiró (`comanda` lo filtra), así que aquí no hay que apartarlo.
+ */
+export const alguienConsumio = (d: MesaDetalleOp) => d.miembros.some((m) => m.cuenta.consumo_centavos > 0);
 
 /** Lo que falta por cobrar de las cuentas que se ven, con su propina declarada. */
 export const porCobrarCentavos = (d: MesaDetalleOp) =>
-  d.miembros.reduce((suma, m) => (m.cuenta.estado === 'retirado' || m.cuenta.estado === 'pagada' ? suma : suma + m.cuenta.total_a_cobrar_centavos), 0);
+  d.miembros.reduce((suma, m) => (m.cuenta.estado === 'pagada' ? suma : suma + m.cuenta.total_a_cobrar_centavos), 0);
 
 /**
  * Las zonas con sonido que las mesas con gente alcanzaron en `(desde, hasta]`, cada una con su llave: mesa, sesión,
@@ -62,21 +65,26 @@ function zonasAlcanzadas(mesas: readonly MesaOp[], ajustes: AjustesDelPiso, desd
   return llaves;
 }
 
-/** Más que esto entre dos miradas (el reloj de la pantalla corre cada 30 s) es que la app estuvo suspendida. */
+/** Más que esto entre dos latidos seguidos del reloj de la pantalla (corre cada 30 s) es que el aparato estuvo suspendido. */
 const SALTO_MAXIMO_MS = 90_000;
 /** Si una comanda o una llamada acaba de sonar, la zona no repite el toque encima: es el mismo. */
 const MISMO_TOQUE_MS = 1000;
 
 /**
- * Suena **una vez por mesa y zona desde su última acción** cuando el reloj la alcanza con la app a la vista; varias a la
- * vez son un solo toque. Sólo cuenta lo que se alcanza mirando: al abrir la app, al volver de segundo plano o tras una
- * reconexión se toma la hora de ese momento como punto de partida, y lo que ya había pasado se ve y no suena. Por eso
- * también una pestaña oculta no suena, y con la app abierta en dos pestañas del teléfono sólo suena la que se ve.
+ * Suena **una vez por mesa y zona desde su última acción** cuando el reloj la alcanza con la app abierta y a la vista;
+ * varias a la vez son un solo toque. No suena lo que ya había pasado al abrir la app, al volver de segundo plano o tras una
+ * suspensión del aparato: ahí se toma la hora de ese momento como punto de partida. **Un corte de red no borra el punto de
+ * partida:** mientras las lecturas fallan no se evalúa (los datos son viejos) y con la primera buena se mira todo lo
+ * alcanzado desde entonces, con lo que la mesa dice ahora: un solo toque, dure lo que dure el corte. Si el teléfono se
+ * bloquea entre el cruce y el latido siguiente (hasta 30 s), esa zona no suena. Con la app abierta en dos pestañas del
+ * teléfono sólo suena la que se ve. `activo` en `false` (el dueño perdió el acceso) deja de mirar.
  */
-export function useSonidoSinMovimiento(piso: Piso, alerta: Alerta, ahora: number): void {
+export function useSonidoSinMovimiento(piso: Piso, alerta: Alerta, ahora: number, activo = true): void {
   const { mesas, aviso, desfaseMs, ultimoSonido } = piso;
   /** Hasta cuándo se miró; `null` mientras no se está mirando. */
   const mirado = useRef<number | null>(null);
+  /** El último latido del reloj de la pantalla, en la hora del teléfono (sin el desfase, que cambia con cada lectura). */
+  const latido = useRef<number | null>(null);
   const sonadas = useRef(new Set<string>());
 
   useEffect(() => {
@@ -88,15 +96,15 @@ export function useSonidoSinMovimiento(piso: Piso, alerta: Alerta, ahora: number
   }, []);
 
   useEffect(() => {
-    // Sin datos al día (cargando, sin red o con la página oculta) no se está mirando.
-    if (!mesas || aviso !== null || document.hidden) {
-      mirado.current = null;
-      return;
-    }
+    const reloj = ahora - desfaseMs;
+    const suspendido = latido.current !== null && Math.abs(reloj - latido.current) > SALTO_MAXIMO_MS;
+    latido.current = reloj;
+    if (suspendido || !activo || document.hidden) mirado.current = null;
+    // Sin datos al día (cargando o con la lectura fallando) no se evalúa; el punto de partida se conserva.
+    if (!activo || document.hidden || !mesas || aviso !== null) return;
     const antes = mirado.current;
-    if (antes === null || Math.abs(ahora - antes) > SALTO_MAXIMO_MS) {
-      // El punto de partida es la hora de este instante, no la del último latido del reloj de la pantalla (hasta 30 s vieja).
-      mirado.current = Math.max(ahora, Date.now() + desfaseMs);
+    if (antes === null) {
+      mirado.current = ahora;
       return;
     }
     if (ahora <= antes) return;
@@ -105,5 +113,5 @@ export function useSonidoSinMovimiento(piso: Piso, alerta: Alerta, ahora: number
     if (nuevas.length === 0) return;
     for (const k of nuevas) sonadas.current.add(k);
     if (Date.now() - ultimoSonido() >= MISMO_TOQUE_MS) alerta.sonar();
-  }, [mesas, aviso, ahora, desfaseMs, alerta, ultimoSonido]);
+  }, [mesas, aviso, ahora, desfaseMs, activo, alerta, ultimoSonido]);
 }

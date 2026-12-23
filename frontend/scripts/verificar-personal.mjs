@@ -325,24 +325,41 @@ async function main() {
     const tonos = () => pagina.evaluate(() => window.__tonos);
     const titulo = new RegExp(`^Mesa ${mesaH.numero}: \\d+ min sin moverse$`);
     const aviso = pagina.getByRole('region', { name: 'Sin movimiento' });
+    // La primera lectura de las mesas se retiene hasta después del toque que deja sonar: así, algo que sonara al abrir la app
+    // se oiría (con el audio bloqueado no dejaría rastro).
     const alaLista = async () => {
+      let soltar = () => {};
+      const retenida = new Promise((r) => (soltar = r));
+      let primera = true;
+      await pagina.route('**/api/v1/op/mesas', async (ruta) => {
+        const retener = primera;
+        primera = false;
+        if (retener) await retenida;
+        await ruta.continue();
+      });
       await pagina.goto(`${ORIGEN}/staff/${SLUG}`);
-      await pagina.getByRole('heading', { name: 'Mesas' }).click(); // el primer toque deja sonar
+      await espera(1000);
+      await pagina.mouse.click(5, 5);
+      soltar();
       await tarjeta(mesaH.numero).waitFor();
       await espera(1500); // lo que ya estaba al abrir no suena
+      await pagina.unroute('**/api/v1/op/mesas');
     };
     await alaLista();
     const antes = await tonos();
     await haceQue('79 minutes 50 seconds');
-    const sale = await aviso.getByText(titulo).waitFor({ timeout: 50_000 }).then(() => true, () => false);
+    const enLista = aviso.getByRole('button', { name: titulo });
+    const sale = await enLista.waitFor({ timeout: 50_000 }).then(() => true, () => false);
     await espera(1000);
     const sono = (await tonos()) - antes;
     await alaLista();
-    const alAbrir = (await aviso.getByText(titulo).isVisible()) && (await tonos()) === 0;
+    const alAbrir = (await enLista.isVisible()) && (await tonos()) === 0;
     await aviso.getByRole('button', { name: `Todo bien en la mesa ${mesaH.numero}` }).click();
-    const seQuita = await aviso.getByText(titulo).waitFor({ state: 'detached', timeout: 8000 }).then(() => true, () => false);
+    const seQuita = await enLista.waitFor({ state: 'detached', timeout: 8000 }).then(() => true, () => false);
     await haceQue('85 minutes');
-    await aviso.getByText(titulo).click(); // abre la mesa
+    await enLista.waitFor({ timeout: 8000 });
+    await espera(800); // una fila que acaba de moverse no atiende el toque (una persona tarda más en verla)
+    await enLista.click(); // abre la mesa
     await pagina.getByRole('heading', { name: `Mesa ${mesaH.numero}`, exact: true }).waitFor();
     const porCobrar = await aviso.getByText(/^Falta cobrar \$/).waitFor({ timeout: 8000 }).then(() => true, () => false);
     const sinLiberar = (await aviso.getByRole('button', { name: /Liberar/ }).count()) === 0;

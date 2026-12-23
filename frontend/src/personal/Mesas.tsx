@@ -2,13 +2,13 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { ErrorApi } from '../compartido/http';
-import { Boton, Chip, Tarjeta, type TonoChip } from '../compartido/componentes';
+import { Boton, Chip, Tarjeta, useEnfriamientoTrasCambio, type TonoChip } from '../compartido/componentes';
 import { ETIQUETA_ESTADO, estatusDe, faseDe, minutosDesde, rotulosDeFase, textoMinutos, type EstadoVisual } from './estado';
 import { lineaDePagosPorRevisar, type PagosSinRegistrar } from './pagosSinRegistrar';
 import estilos from './Personal.module.css';
 import { useRutasPiso } from './rutasPiso';
 import type { ServicioPiso } from './servicio';
-import { avisoSinMoverse, minutosPorRevisar } from './sinMovimiento';
+import { avisoSinMoverse, desdeUltimaAccion, minutosPorRevisar } from './sinMovimiento';
 import type { Piso } from './usePiso';
 import { textoDeFallo } from './textos';
 
@@ -22,6 +22,12 @@ const TONO: Record<EstadoVisual, TonoChip> = {
   cuenta_cerrada: 'exito',
   pagada: 'exito',
 };
+
+/**
+ * [supuesto] 600 ms, como al validar un pago: cuánto ignoran los toques las filas sin movimiento justo después de moverse.
+ * **Dato por conseguir:** los intervalos entre toques del piloto (T-4.7).
+ */
+export const ESPERA_TRAS_MOVERSE_MS = 600;
 
 interface Props {
   servicio: ServicioPiso;
@@ -57,21 +63,31 @@ export function Mesas({ servicio, piso, pagos, ahora, alNoAutorizado }: Props) {
     }
   }
 
-  if (!piso.mesas) return null;
-  const { mesas, ajustes } = piso.mesas;
-  // La que más lleva va arriba: la que llega después sale abajo y no empuja los botones que ya estaban (AC-30.14).
+  const mesas = piso.mesas?.mesas ?? [];
+  // La que más lleva va arriba. Se ordena por la hora de su última acción, no por los minutos enteros: con éstos dos mesas
+  // con menos de un minuto de diferencia se cambiaban de lugar en cada latido (AC-30.14).
   const sinMoverse = mesas
     .flatMap((m) => {
-      const minutos = minutosPorRevisar(m, ajustes, ahora);
-      return minutos === null || !m.sesion_id ? [] : [{ mesa: m, sesionId: m.sesion_id, minutos }];
+      const minutos = piso.mesas ? minutosPorRevisar(m, piso.mesas.ajustes, ahora) : null;
+      return minutos === null || !m.sesion_id ? [] : [{ mesa: m, sesionId: m.sesion_id, minutos, desde: Date.parse(desdeUltimaAccion(m) ?? '') }];
     })
-    .sort((a, b) => b.minutos - a.minutos || a.mesa.numero - b.mesa.numero);
+    .sort((a, b) => a.desde - b.desde || a.mesa.numero - b.mesa.numero);
   const porRevisar = [...mesas]
     .sort((a, b) => a.numero - b.numero)
     .flatMap((m) => {
       const linea = lineaDePagosPorRevisar(m, pagos.lista);
       return linea === null ? [] : [{ id: m.id, linea }];
     });
+  // Todo lo que mueve las filas de sitio: lo que se pinta encima y las propias filas. Recién movidas no atienden el toque,
+  // para que «Todo bien» no caiga en la mesa de al lado.
+  const recienMovidas = useEnfriamientoTrasCambio(
+    piso.mesas
+      ? JSON.stringify([piso.aviso, fallo, porRevisar.map((p) => p.linea), llamadas.map((l) => l.id), sinMoverse.map((f) => f.mesa.id)])
+      : undefined,
+    ESPERA_TRAS_MOVERSE_MS,
+  );
+  if (!piso.mesas) return null;
+  const { ajustes } = piso.mesas;
   return (
     <>
       {fallo && (
@@ -110,17 +126,40 @@ export function Mesas({ servicio, piso, pagos, ahora, alNoAutorizado }: Props) {
       {sinMoverse.length > 0 && (
         <section className={estilos.seccion} aria-label="Sin movimiento">
           <h2>Sin movimiento</h2>
-          {sinMoverse.map(({ mesa, sesionId, minutos }) => (
-            // Dos botones hermanos: dentro de uno, VoiceOver no dejaría llegar a «Todo bien».
-            <Tarjeta key={mesa.id} className={estilos.recordatorio}>
-              <button type="button" className={estilos.abrirMesa} onClick={() => navegar(rutas.mesa(mesa.id))}>
-                {avisoSinMoverse(mesa.numero, minutos)}
-              </button>
-              <Boton compacto cargando={atendiendo === mesa.id} onClick={() => void hacer(mesa.id, () => servicio.todoBien(mesa.id, sesionId))} aria-label={`Todo bien en la mesa ${mesa.numero}`}>
-                Todo bien
-              </Boton>
-            </Tarjeta>
-          ))}
+          <div className={estilos.quietas}>
+            {sinMoverse.map(({ mesa, sesionId, minutos }) => {
+              // «Todo bien» también resuelve los «No lo conozco», y desde aquí nadie los ve: con dudas se va a la mesa.
+              const conDudas = (mesa.dudas ?? 0) > 0;
+              const abrir = () => {
+                if (!recienMovidas()) navegar(rutas.mesa(mesa.id));
+              };
+              return (
+                // Dos botones hermanos: dentro de uno, VoiceOver no dejaría llegar a «Todo bien».
+                <Tarjeta key={mesa.id} className={estilos.quieta}>
+                  <button type="button" className={estilos.abrirMesa} onClick={abrir} aria-label={`${avisoSinMoverse(mesa.numero, minutos)}${conDudas ? ', alguien dijo «No lo conozco»' : ''}`}>
+                    <span>{`Mesa ${mesa.numero} · ${minutos} min`}</span>
+                    {conDudas && <span className={estilos.mesaDatos}>Dijeron «No lo conozco»</span>}
+                  </button>
+                  {conDudas ? (
+                    <Boton compacto variante="secundario" onClick={abrir} aria-label={`Revisar la mesa ${mesa.numero}`}>
+                      Revisar
+                    </Boton>
+                  ) : (
+                    <Boton
+                      compacto
+                      cargando={atendiendo === mesa.id}
+                      onClick={() => {
+                        if (!recienMovidas()) void hacer(mesa.id, () => servicio.todoBien(mesa.id, sesionId));
+                      }}
+                      aria-label={`Todo bien en la mesa ${mesa.numero}`}
+                    >
+                      Todo bien
+                    </Boton>
+                  )}
+                </Tarjeta>
+              );
+            })}
+          </div>
         </section>
       )}
       <section className={estilos.seccion} aria-label="Mesas">

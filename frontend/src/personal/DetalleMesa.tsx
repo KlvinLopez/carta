@@ -12,7 +12,7 @@ import { deOtroGrupo, type PagoSinRegistrar, type PagosSinRegistrar } from './pa
 import estilos from './Personal.module.css';
 import { useRutasPiso } from './rutasPiso';
 import type { ComandaOp, LlamadaOp, LlaveDada, MesaDetalleOp, MiembroOp, Permiso, ServicioPiso } from './servicio';
-import { alguienConsumio, avisoSinMoverse, cuentaEnLaMesa, enCerrarPrimero, minutosPorRevisar, porCobrarCentavos } from './sinMovimiento';
+import { alguienConsumio, avisoSinMoverse, cuentaEnLaMesa, desdeUltimaAccion, enCerrarPrimero, minutosPorRevisar, porCobrarCentavos } from './sinMovimiento';
 import { TarjetaComensal, nombreDe } from './TarjetaComensal';
 import { clasificarFallo, dinero, pesos, QUIEN_LIBERA_CON_CARGOS, sinRespuesta, textoDeLectura, VALIDAR_EN_OTRA_VERSION } from './textos';
 import type { Piso } from './usePiso';
@@ -28,11 +28,25 @@ interface Props {
 
 type Vista = { fase: 'cargando' } | { fase: 'lista'; detalle: MesaDetalleOp } | { fase: 'no_existe' } | { fase: 'error'; mensaje: string };
 
+/**
+ * «Cerrar la cuenta» y «Cerrar todas las cuentas» (AC-30.16): `sesionId` es la que se vio al tocar y la que se manda.
+ * `enLaMesa`, la cuenta que había quedado en la mesa al abrirla: si aparece o desaparece, la hoja cambiaría de botón sola.
+ * `ultimaAccion` sólo cuando se abre porque la mesa no se movía (el aviso o «cerrar primero»): si se mueve, ya no aplica.
+ */
+type HojaCerrarTodas = { tipo: 'cerrar_todas'; sesionId: string; enLaMesa: string | null; ultimaAccion?: string | null };
+
+/** La hoja de cerrar con lo que se ve en `d` al tocar; `porSinMovimiento` si la abrió el aviso de una mesa quieta. */
+const hojaCerrar = (d: MesaDetalleOp, sesionId: string, porSinMovimiento = false): HojaCerrarTodas => ({
+  tipo: 'cerrar_todas',
+  sesionId,
+  enLaMesa: cuentaEnLaMesa(d)?.id ?? null,
+  ...(porSinMovimiento ? { ultimaAccion: desdeUltimaAccion(d.mesa) } : {}),
+});
+
 /** Lo que espera confirmación en una hoja inferior. Sólo ids y lo que se vio al tocar: lo vigente se lee de `detalle` en cada render. */
 type Hoja =
   | HojaValidar
-  /** «Cerrar la cuenta» y «Cerrar todas las cuentas» (AC-30.16): `sesionId` es la que se vio al tocar y la que se manda. */
-  | { tipo: 'cerrar_todas'; sesionId: string }
+  | HojaCerrarTodas
   /** `sesionId` es la sesión que se vio al abrir la hoja: la que se manda, nunca la vigente. */
   | { tipo: 'limpia'; sesionId: string }
   | { tipo: 'liberar'; sesionId: string; /** Si había consumo por pagar al abrirla: si cambia con la hoja abierta, el primer toque sólo lo enseña. */ conCargos: boolean }
@@ -60,7 +74,12 @@ function hojaVigente(h: Hoja, d: MesaDetalleOp, sigueSinMoverse: boolean): boole
     case 'validar':
       return m(h.miembroId)?.cuenta.estado === 'cuenta_cerrada';
     case 'cerrar_todas':
-      return d.mesa.sesion_id === h.sesionId && d.mesa.estado === 'abierta';
+      return (
+        d.mesa.sesion_id === h.sesionId &&
+        d.mesa.estado === 'abierta' &&
+        (cuentaEnLaMesa(d)?.id ?? null) === h.enLaMesa &&
+        (h.ultimaAccion === undefined || desdeUltimaAccion(d.mesa) === h.ultimaAccion)
+      );
     case 'limpia':
       return d.mesa.sesion_id === h.sesionId && d.mesa.estado === 'pagada';
     case 'liberar':
@@ -479,7 +498,7 @@ export function DetalleMesa({ servicio, piso, pagos, ahora, alNoAutorizado }: Pr
     if (!alguienConsumio(detalle)) return null;
     if (mesa.estado === 'abierta' && puede('cerrar_cuentas_mesa')) {
       return (
-        <Boton compacto variante="secundario" cargando={haciendo.has('cerrar_todas')} onClick={() => setHoja({ tipo: 'cerrar_todas', sesionId: sesion })}>
+        <Boton compacto variante="secundario" cargando={haciendo.has('cerrar_todas')} onClick={() => setHoja(hojaCerrar(detalle, sesion, true))}>
           Cerrar la cuenta
         </Boton>
       );
@@ -638,7 +657,7 @@ export function DetalleMesa({ servicio, piso, pagos, ahora, alNoAutorizado }: Pr
             </Boton>
           )}
           {mesa.estado === 'abierta' && puede('cerrar_cuentas_mesa') && enMesa.length > 0 && (
-            <Boton compacto variante="secundario" cargando={haciendo.has('cerrar_todas')} onClick={() => setHoja({ tipo: 'cerrar_todas', sesionId: sesion })}>
+            <Boton compacto variante="secundario" cargando={haciendo.has('cerrar_todas')} onClick={() => setHoja(hojaCerrar(detalle, sesion))}>
               Cerrar todas las cuentas
             </Boton>
           )}
@@ -878,7 +897,7 @@ function Hojas({ hoja, alCerrar, detalle, puede, quedanPidiendo, alIrALaCuenta, 
               !enLaMesa &&
               consumieron &&
               (puede('cerrar_cuentas_mesa') ? (
-                <Boton ancho onClick={() => abrir({ tipo: 'cerrar_todas', sesionId: hoja.sesionId })}>
+                <Boton ancho onClick={() => abrir(hojaCerrar(detalle, hoja.sesionId, true))}>
                   Cerrar la cuenta
                 </Boton>
               ) : (
