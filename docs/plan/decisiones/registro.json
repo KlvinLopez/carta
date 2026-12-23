@@ -1625,7 +1625,7 @@
           ]
         }
       ],
-      "quien": "La maestra escribe la enmienda de AC-34.1 con /especificar; después, una hija de backend y frontend (ruta nueva del servidor).",
+      "quien": "T-4.45 (04 §8), con el criterio AC-34.6 ya en la Spec 001. En marcha desde el 23 de diciembre.",
       "cuando": "Antes del piloto",
       "fuente": "app/services/entrada.py; frontend/src/comensal/entrada/useEntrada.ts; 04 §11, fila «Maestra (integración de T-4.16)»"
     },
