@@ -13,18 +13,22 @@ El dist no se construye aquí: cada prueba arma uno mínimo en `tmp_path`
 from __future__ import annotations
 
 import mimetypes
+import os
+import subprocess
 from collections.abc import AsyncIterator
+from email.utils import formatdate
 from pathlib import Path
+from types import ModuleType
 from typing import Any
 
 import pytest
 from fastapi import FastAPI
-from httpx import ASGITransport, AsyncClient
+from httpx import ASGITransport, AsyncClient, Response
 
 from app.core.config import settings
 from app.core.sitios import MiddlewareSitios
 from app.main import create_app
-from tests.dist_pruebas import MARCA_PANEL, construir_dist
+from tests.dist_pruebas import ASSET_JS, FUENTE_WOFF2, MARCA_PANEL, construir_dist
 from tests.sitios_pruebas import BASE_DEL_CLIENTE, SITIO_CARTA, por_su_direccion, sitio_de_ruta
 
 INMUTABLE = "public, max-age=31536000, immutable"
@@ -170,23 +174,154 @@ async def test_head_de_la_raiz_responde_sin_cuerpo(cliente_spa: AsyncClient) -> 
     assert respuesta.headers["cache-control"] == REVALIDAR
 
 
-@pytest.mark.parametrize("ruta", ["/", "/m/abc", "/admin", "/manifest.webmanifest", "/icono.svg"])
+# --- revalidar ----------------------------------------------------------------------------
+
+# Cada ruta que se revalida y el archivo que contesta.
+REVALIDABLES = [
+    ("/", "index.html"),
+    ("/m/abc", "index.html"),
+    ("/admin", "panel.html"),
+    ("/sw.js", "sw.js"),
+    ("/manifest.webmanifest", "manifest.webmanifest"),
+    ("/icono.svg", "icono.svg"),
+]
+MAS_VIEJO_S = 7 * 24 * 3600
+
+
+def _fecha(archivo: Path, segundos: int = 0) -> str:
+    return formatdate(archivo.stat().st_mtime + segundos, usegmt=True)
+
+
+@pytest.mark.parametrize(("ruta", "archivo"), REVALIDABLES)
 async def test_index_y_archivos_sueltos_responden_304_al_revalidar(
-    cliente_spa: AsyncClient, ruta: str
+    cliente_spa: AsyncClient, dist: Path, ruta: str, archivo: str
 ) -> None:
     primera = await cliente_spa.get(ruta)
     assert primera.status_code == 200
-    por_etag = await cliente_spa.get(ruta, headers={"If-None-Match": primera.headers["etag"]})
-    assert por_etag.status_code == 304
-    assert por_etag.content == b""
-    assert por_etag.headers["cache-control"] == REVALIDAR
-    assert por_etag.headers["etag"] == primera.headers["etag"]
-    por_fecha = await cliente_spa.get(
-        ruta, headers={"If-Modified-Since": primera.headers["last-modified"]}
+    etag = primera.headers["etag"]
+    # `W/`: así lo deja el borde al comprimir. Con el `ETag` bueno, la fecha no lo estropea.
+    anterior = _fecha(dist / archivo, -MAS_VIEJO_S)
+    for condicion in (
+        {"If-None-Match": etag},
+        {"If-None-Match": f"W/{etag}"},
+        {"If-None-Match": f'"otra-version", W/{etag}'},
+        {"If-None-Match": "*"},
+        {"If-None-Match": etag, "If-Modified-Since": anterior},
+        # Sólo la fecha: cuenta ella.
+        {"If-Modified-Since": _fecha(dist / archivo)},
+    ):
+        igual = await cliente_spa.get(ruta, headers=condicion)
+        assert igual.status_code == 304, condicion
+        assert igual.content == b""
+        assert igual.headers["cache-control"] == REVALIDAR
+        assert igual.headers["etag"] == etag
+    for condicion in (
+        {"If-None-Match": '"otra-version"'},
+        {"If-Modified-Since": anterior},
+        {"If-Modified-Since": "ayer"},
+    ):
+        otra = await cliente_spa.get(ruta, headers=condicion)
+        assert otra.status_code == 200, condicion
+        assert otra.content == primera.content
+
+
+@pytest.mark.parametrize("con_fecha", [False, True])
+@pytest.mark.parametrize(("ruta", "archivo"), REVALIDABLES)
+async def test_un_archivo_mas_viejo_con_otro_contenido_se_entrega_entero(
+    cliente_spa: AsyncClient, dist: Path, ruta: str, archivo: str, con_fecha: bool
+) -> None:
+    """Tras una marcha atrás el archivo es otro y su fecha, anterior. Si viene `If-None-Match`,
+    decide sólo él (RFC 9110 §13.1.3): por la fecha, el navegador se quedaba con lo nuevo."""
+    nuevo = dist / archivo
+    guardado = {"If-None-Match": (await cliente_spa.get(ruta)).headers["etag"]}
+    if con_fecha:
+        guardado["If-Modified-Since"] = _fecha(nuevo)
+    mtime = nuevo.stat().st_mtime - MAS_VIEJO_S
+    nuevo.write_text("la versión de antes", encoding="utf-8")
+    os.utime(nuevo, (mtime, mtime))
+    for condicion in (guardado, {**guardado, "If-None-Match": ""}):
+        respuesta = await cliente_spa.get(ruta, headers=condicion)
+        assert respuesta.status_code == 200, condicion
+        assert respuesta.text == "la versión de antes"
+
+
+@pytest.mark.parametrize("ruta", [ruta for ruta, _ in REVALIDABLES])
+async def test_lo_que_se_revalida_no_lleva_fecha(cliente_spa: AsyncClient, ruta: str) -> None:
+    """Sin `Last-Modified`, el navegador pregunta sólo con el `ETag`: es lo que cubre volver a una
+    versión que todavía mira la fecha."""
+    etag = (await cliente_spa.get(ruta)).headers["etag"]
+    trozo = {"Range": "bytes=0-3"}
+    for metodo, cabeceras, estado in (
+        ("GET", {}, 200),
+        ("HEAD", {}, 200),
+        ("GET", {"If-None-Match": etag}, 304),
+        ("GET", trozo, 206),
+        # Starlette compara `If-Range` con la fecha de la respuesta: sin ella sería un 500.
+        ("GET", {**trozo, "If-Range": etag}, 206),
+        ("GET", {**trozo, "If-Range": '"otra-version"'}, 200),
+    ):
+        respuesta = await cliente_spa.request(metodo, ruta, headers=cabeceras)
+        assert respuesta.status_code == estado, (metodo, cabeceras)
+        assert "last-modified" not in respuesta.headers, (metodo, cabeceras)
+        assert respuesta.headers["etag"] == etag
+
+
+def _estaticos_de_v010() -> ModuleType:
+    """`app/core/estaticos.py` de la etiqueta `v0.1.0`, que la CI y el hook de sesión ya traen (sin
+    red). Lo que contesta aquí es también lo de `v0.2.0`: `_no_modificado` y
+    `_respuesta_revalidable` son iguales byte a byte en las dos."""
+    fuente = subprocess.run(
+        ["git", "show", "v0.1.0:app/core/estaticos.py"],
+        cwd=Path(__file__).resolve().parents[2],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=False,
     )
-    assert por_fecha.status_code == 304
-    otra = await cliente_spa.get(ruta, headers={"If-None-Match": '"otra-version"'})
-    assert otra.status_code == 200
+    if fuente.returncode != 0:
+        pytest.fail("Falta la etiqueta: `git fetch --no-tags origin tag v0.1.0`.", pytrace=False)
+    modulo = ModuleType("estaticos_v010")
+    exec(compile(fuente.stdout, "v0.1.0:app/core/estaticos.py", "exec"), modulo.__dict__)
+    return modulo
+
+
+def _lo_que_manda_el_navegador(guardada: Response) -> dict[str, str]:
+    """Con qué revalida la copia que guardó: cada cabecera, sólo si la respuesta la traía."""
+    pares = (("etag", "If-None-Match"), ("last-modified", "If-Modified-Since"))
+    return {pide: guardada.headers[trae] for trae, pide in pares if trae in guardada.headers}
+
+
+@pytest.mark.ac("AC-43.14")
+@pytest.mark.parametrize("borde", ["", "W/"])
+@pytest.mark.parametrize(
+    ("ruta", "archivo"), [("/", "index.html"), ("/admin", "index.html"), ("/sw.js", "sw.js")]
+)
+async def test_volver_a_v020_se_ve_en_la_siguiente_carga(
+    cliente_spa: AsyncClient, dist: Path, tmp_path: Path, ruta: str, archivo: str, borde: str
+) -> None:
+    """Allí contesta el código de antes, que mira la fecha aunque el `ETag` no coincida: con un 304
+    el navegador conserva la página nueva, que pide archivos que esa imagen no tiene."""
+    viejo = construir_dist(tmp_path / "viejo")
+    for hijo in viejo.iterdir():
+        if hijo.is_file():
+            hijo.write_text(f"{hijo.name} de v0.2.0", encoding="utf-8")
+            mtime = dist.joinpath(archivo).stat().st_mtime - MAS_VIEJO_S
+            os.utime(hijo, (mtime, mtime))
+
+    async def no_encontrado(*_: Any) -> None:
+        raise AssertionError("la versión de antes no conoce esa ruta")
+
+    de_hoy = await cliente_spa.get(ruta)
+    pide = _lo_que_manda_el_navegador(de_hoy)
+    pide["If-None-Match"] = borde + pide["If-None-Match"]
+    anterior = _estaticos_de_v010().RespaldoSpa(viejo, no_encontrado)
+    async with AsyncClient(transport=ASGITransport(app=anterior), base_url="http://v020") as http:
+        respuesta = await http.get(ruta, headers=pide)
+        assert respuesta.status_code == 200, pide
+        assert respuesta.text == f"{archivo} de v0.2.0"
+        # El control: con la fecha, que es lo que mandaba esta versión, el fallo está ahí.
+        con_fecha = {**pide, "If-Modified-Since": _fecha(dist / archivo)}
+        assert (await http.get(ruta, headers=con_fecha)).status_code == 304
 
 
 async def test_ruta_de_la_spa_con_porcentaje_mal_codificado_llega_tal_cual(
@@ -250,6 +385,19 @@ async def test_asset_revalidado_responde_304_y_conserva_la_cache(cliente_spa: As
     assert segunda.status_code == 304
     assert segunda.content == b""
     assert segunda.headers["cache-control"] == INMUTABLE
+
+
+@pytest.mark.parametrize("archivo", [ASSET_JS, FUENTE_WOFF2])
+async def test_assets_y_fuentes_conservan_su_fecha_y_no_deciden_con_ella(
+    cliente_spa: AsyncClient, dist: Path, archivo: str
+) -> None:
+    respuesta = await cliente_spa.get(f"/{archivo}")
+    fecha = respuesta.headers["last-modified"]
+    assert fecha == _fecha(dist / archivo)
+    otra = await cliente_spa.get(
+        f"/{archivo}", headers={"If-None-Match": '"otra-version"', "If-Modified-Since": fecha}
+    )
+    assert otra.status_code == 200
 
 
 @pytest.mark.parametrize(
