@@ -302,7 +302,7 @@
   ],
   "tarjetas": [
     {
-      "id": "B27", "seccion": "por_hacer",
+      "id": "B27", "seccion": "hecho",
       "titulo": "La nota para la cocina la sigue leyendo toda la mesa, y la app lo dice",
       "visual": [
         {
@@ -332,9 +332,10 @@
       "relacion": [],
       "fuente": "docs/mvp/01_PRD.md §7 (AC-10.5); docs/plan/04_Fases_y_Tareas.md §8 (T-4.65); app/services/sesion.py y frontend/src/comensal/orden/HojaOrden.tsx",
       "tu_respuesta": "Déjala a la vista de la mesa.",
-      "decision": "Mientras se arma la orden, cualquiera de la mesa puede leer la nota de los demás, como hoy. Junto al campo, la app dirá «La leen tu mesa y el personal».",
+      "decision": "Mientras se arma la orden, cualquiera de la mesa puede leer la nota de los demás, como antes. Debajo del campo, la app dice «La leen tu mesa y el personal».",
       "quien": "La maestra, con T-4.65. Los borradores legales ya lo dicen.",
-      "cuando": "Antes del piloto"
+      "pr": "https://github.com/KlvinLopez/carta/pull/189",
+      "fecha": "2026-12-23"
     },
     {
       "id": "D14", "seccion": "por_hacer",
