@@ -647,7 +647,7 @@ async def test_dos_altas_simultaneas_con_el_tope_en_uno(
             async with borrado_fisico(s):
                 for rid in creados:
                     await s.execute(text("DELETE FROM restaurante WHERE id = :r"), {"r": rid})
-            await s.execute(text("DELETE FROM usuario WHERE id = :u"), {"u": usuario_id})
+                await s.execute(text("DELETE FROM usuario WHERE id = :u"), {"u": usuario_id})
             await s.commit()
 
 
@@ -925,8 +925,8 @@ async def _limpiar(
         async with borrado_fisico(s):
             for rid in rids:
                 await s.execute(text("DELETE FROM restaurante WHERE id = :r"), {"r": rid})
-        for uid in uids:
-            await s.execute(text("DELETE FROM usuario WHERE id = :u"), {"u": uid})
+            for uid in uids:
+                await s.execute(text("DELETE FROM usuario WHERE id = :u"), {"u": uid})
         await s.commit()
 
 

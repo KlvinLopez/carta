@@ -202,7 +202,7 @@ async def _borrar(conexion: asyncpg.Connection, datos: MesaViva) -> None:
             "DELETE FROM sesion_grupal WHERE restaurante_id = $1", datos.restaurante
         )
         await conexion.execute("DELETE FROM restaurante WHERE id = $1", datos.restaurante)
-    await conexion.execute("DELETE FROM usuario WHERE id = $1", datos.usuario)
+        await conexion.execute("DELETE FROM usuario WHERE id = $1", datos.usuario)
 
 
 @pytest.fixture

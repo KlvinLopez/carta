@@ -368,13 +368,6 @@ async def test_la_cascada_sigue_funcionando_con_los_controles_nuevos(
         s=a.sesion,
         mb=a.miembro,
     )
-    # Una orden confirmada no se borra (INV-3): se desbloquea antes de purgar la sesión.
-    await sesion.execute(
-        text(
-            "UPDATE orden_personal SET estado = 'armando', bloqueada = false WHERE sesion_id = :s"
-        ),
-        {"s": a.sesion},
-    )
     async with borrado_fisico(sesion):
         await sesion.execute(text("DELETE FROM sesion_grupal WHERE id = :s"), {"s": a.sesion})
     fila = (
@@ -612,13 +605,6 @@ async def test_borrar_una_comanda_o_un_miembro_no_se_lleva_sus_marcas(
             text("DELETE FROM orden_personal WHERE miembro_id = :m"), {"m": a.miembro}
         )
         await _falla(sesion, "DELETE FROM miembro_sesion WHERE id = :m", m=a.miembro)
-    # Una orden confirmada no se borra (INV-3): se desbloquea antes de purgar la sesión.
-    await sesion.execute(
-        text(
-            "UPDATE orden_personal SET estado = 'armando', bloqueada = false WHERE sesion_id = :s"
-        ),
-        {"s": a.sesion},
-    )
     async with borrado_fisico(sesion):
         await sesion.execute(text("DELETE FROM sesion_grupal WHERE id = :s"), {"s": a.sesion})
     quedan = await _uno(sesion, "SELECT count(*) FROM marca_ciclo WHERE sesion_id = :s", s=a.sesion)

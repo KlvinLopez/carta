@@ -1314,7 +1314,7 @@ async def real(motor_pruebas: AsyncEngine) -> AsyncIterator[dict[str, Any]]:
                         text(f"DELETE FROM {tabla} WHERE restaurante_id = :r"), parametros
                     )
                 await s.execute(text("DELETE FROM restaurante WHERE id = :r"), parametros)
-            await s.execute(text("DELETE FROM usuario WHERE id = :u"), {"u": usuario.id})
+                await s.execute(text("DELETE FROM usuario WHERE id = :u"), {"u": usuario.id})
             await s.commit()
 
 

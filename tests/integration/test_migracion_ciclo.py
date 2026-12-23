@@ -557,13 +557,6 @@ async def test_cancelar_y_atender_a_la_vez_nunca_pasan_los_dos(motor_pruebas: As
             await b.rollback()
     finally:
         async with motor_pruebas.begin() as c:
-            # Una orden confirmada no se borra (INV-3): se desbloquea antes de limpiar.
-            await c.execute(
-                text(
-                    "UPDATE orden_personal SET estado = 'armando', bloqueada = false WHERE id = :o"
-                ),
-                {"o": datos["orden"]},
-            )
             async with borrado_fisico(c):
                 await c.execute(
                     text("DELETE FROM sesion_grupal WHERE restaurante_id = :r"), {"r": r}

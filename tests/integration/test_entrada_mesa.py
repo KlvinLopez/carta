@@ -491,24 +491,10 @@ async def mesa_real(motor_pruebas: AsyncEngine) -> AsyncIterator[MesaReal]:
 
 
 async def _borrar_restaurante(s: AsyncSession, restaurante_id: UUID) -> None:
-    """Desbloquea y borra las órdenes (INV-3 no deja borrar ítems de una orden enviada y el
-    platillo es `RESTRICT`) y después el restaurante, que arrastra lo demás."""
-    filtro = "FROM sesion_grupal g WHERE g.id = o.sesion_id AND g.restaurante_id = :r"
-    await s.execute(
-        text(
-            "UPDATE orden_personal o SET estado = 'armando', bloqueada = false, "
-            f"confirmada_en = NULL {filtro}"
-        ),
-        {"r": restaurante_id},
-    )
+    """Primero sus sesiones (lo pedido retiene a los platillos: `RESTRICT`) y después el
+    restaurante, que arrastra lo demás."""
     async with borrado_fisico(s):
-        await s.execute(
-            text(
-                "DELETE FROM orden_personal o USING sesion_grupal g "
-                "WHERE g.id = o.sesion_id AND g.restaurante_id = :r"
-            ),
-            {"r": restaurante_id},
-        )
+        await s.execute(delete(SesionGrupal).where(SesionGrupal.restaurante_id == restaurante_id))
         await s.execute(delete(Restaurante).where(Restaurante.id == restaurante_id))
     await s.commit()
 

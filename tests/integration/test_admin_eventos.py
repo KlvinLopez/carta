@@ -50,6 +50,7 @@ from tests.avisos_pruebas import (
     entrar,
     escucha_en_proceso,
 )
+from tests.borrado_pruebas import borrado_fisico
 from tests.comanda_pruebas import borrar_restaurante
 from tests.integration.test_auth_admin import rutas_api
 
@@ -112,12 +113,15 @@ async def fondas(esquema_migrado: str) -> AsyncIterator[tuple[Fonda, Fonda]]:
         yield uno, otro
     finally:
         # Los dos restaurantes antes que sus dueños: una prueba hace a una misma persona dueña de
-        # los dos, y mientras sea operadora de uno la base no deja borrarla (T-4.38).
+        # los dos, y borrarla se llevaría en cascada su fila de operadora del que queda.
         for fonda in (uno, otro):
             await borrar_restaurante(async_session, fonda.restaurante_id)
         async with async_session() as s:
-            for fonda in (uno, otro):
-                await s.execute(text("DELETE FROM usuario WHERE id = :u"), {"u": fonda.usuario_id})
+            async with borrado_fisico(s):
+                for fonda in (uno, otro):
+                    await s.execute(
+                        text("DELETE FROM usuario WHERE id = :u"), {"u": fonda.usuario_id}
+                    )
             await s.commit()
 
 

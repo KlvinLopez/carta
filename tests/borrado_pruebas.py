@@ -16,9 +16,12 @@ transacción: lo que la prueba haga después vuelve a ver el candado, como lo ve
 el bloque lanza, no se cierra a mano: la transacción quedó rota y al deshacerla vuelve el valor
 que tenía.
 
-**Una tabla nueva** entra en una de las tres listas de abajo, con su motivo si queda sin candado, y
-en la tabla de 03 §5: si falta, `test_toda_tabla_esta_clasificada` falla. Si lleva candado, sus dos
-disparadores se crean en la migración que crea la tabla (skill `/migracion`).
+Con la puerta abierta también se borra una sesión con órdenes confirmadas y comandas (INV-3 deja
+pasar sus `DELETE`, no sus `INSERT` ni sus `UPDATE`): no hace falta desbloquearlas antes.
+
+**Una tabla nueva** entra en una de las cuatro listas de abajo, con su motivo si no lleva los dos
+disparadores, y en la tabla de 03 §5.1: si falta, `test_toda_tabla_esta_clasificada` falla. Los que
+lleve se crean en la migración que crea la tabla (skill `/migracion`).
 """
 
 from __future__ import annotations
@@ -42,9 +45,11 @@ SE_DAN_DE_BAJA = frozenset(
         "mesa",
     }
 )
-# Con candado: lo que pasó en una mesa. Sale sólo con la purga de 24 meses (03 §7).
+# Con candado, sin baja: lo que pasó en una mesa, que sale sólo con la purga de 24 meses (03 §7), y
+# quién lo firmó (`usuario`).
 SON_HISTORIAL = frozenset(
     {
+        "usuario",
         "sesion_grupal",
         "miembro_sesion",
         "orden_personal",
@@ -56,11 +61,13 @@ SON_HISTORIAL = frozenset(
         "duda_mesa",
     }
 )
-# Sin candado, y por qué.
-SIN_CANDADO = {
+# Sólo contra el vaciado: la aplicación les quita filas al trabajar, nunca la tabla entera.
+SOLO_EL_VACIADO = {
     "item_orden": "el comensal quita lo que todavía arma; lo confirmado ya lo protege INV-3",
     "reparto_cargo": "se va con su ítem y al pasar la cuenta se rehace (T-3.11)",
-    "usuario": "sin restaurantes no tiene historial; con uno lo detiene operador_restaurante",
+}
+# Sin candado, y por qué.
+SIN_CANDADO = {
     "ajuste_restaurante": "configuración: una fila por restaurante, que se va sólo con él",
     "permiso_rol": "configuración: sin fila no puede, y se vuelve a sembrar",
     "clave_idempotencia": "purga propia a las 24 h (03 §7)",
@@ -75,10 +82,13 @@ SIN_CANDADO = {
     "entrada_por_red": "un conteo por día, sin personas (03 §7)",
 }
 CON_CANDADO = SE_DAN_DE_BAJA | SON_HISTORIAL
+SIN_VACIADO = CON_CANDADO | set(SOLO_EL_VACIADO)  # las que rechazan `TRUNCATE`
 
 
 def en_su_lugar(tabla: str) -> str:
     """El final del mensaje de la base: qué se hace en lugar de borrar."""
+    if tabla in SOLO_EL_VACIADO:
+        return "se quitan una a una"
     return "se dan de baja" if tabla in SE_DAN_DE_BAJA else "son historial"
 
 

@@ -22,7 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from app.core.errores import ErrorCarta
 from app.core.seguridad import Invitado
-from app.db.models import CategoriaMenu, Mesa, Platillo, Restaurante
+from app.db.models import CategoriaMenu, Mesa, Platillo, Restaurante, SesionGrupal
 from app.services import orden
 from app.services import sesion as servicio_sesion
 from tests.borrado_pruebas import borrado_fisico
@@ -44,8 +44,8 @@ class MesaReal:
 
 @pytest.fixture
 async def mesa_real(motor_pruebas: AsyncEngine) -> AsyncIterator[MesaReal]:
-    """Restaurante, mesa y platillo confirmados; al final se borran las órdenes (desbloqueando
-    las confirmadas: INV-3 no deja borrar sus ítems) y el restaurante, que arrastra lo demás."""
+    """Restaurante, mesa y platillo confirmados; al final se borran sus sesiones y el restaurante,
+    que arrastra lo demás."""
     fabrica = async_sessionmaker(motor_pruebas, expire_on_commit=False)
     async with fabrica() as s:
         restaurante = Restaurante(nombre="Carrera orden", slug=f"carrera-orden-{uuid4().hex[:8]}")
@@ -68,27 +68,11 @@ async def mesa_real(motor_pruebas: AsyncEngine) -> AsyncIterator[MesaReal]:
     finally:
         servicio_sesion.cache_estados.vaciar()
         async with fabrica() as s:
-            ordenes = (
-                await s.scalars(
-                    text(
-                        "SELECT o.id FROM orden_personal o JOIN sesion_grupal g "
-                        "ON g.id = o.sesion_id WHERE g.restaurante_id = :r"
-                    ),
-                    {"r": restaurante.id},
-                )
-            ).all()
             async with borrado_fisico(s):
-                for orden_id in ordenes:
-                    await s.execute(
-                        text(
-                            "UPDATE orden_personal SET estado = 'armando', bloqueada = false, "
-                            "confirmada_en = NULL WHERE id = :o"
-                        ),
-                        {"o": orden_id},
-                    )
-                    await s.execute(
-                        text("DELETE FROM orden_personal WHERE id = :o"), {"o": orden_id}
-                    )
+                # Lo pedido retiene a los platillos (`RESTRICT`): primero las sesiones.
+                await s.execute(
+                    delete(SesionGrupal).where(SesionGrupal.restaurante_id == restaurante.id)
+                )
                 await s.execute(delete(Restaurante).where(Restaurante.id == restaurante.id))
             await s.commit()
 

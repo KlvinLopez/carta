@@ -62,13 +62,6 @@ class MesaConfirmada:
         async with async_session() as sesion:
             parametros = {"r": self.restaurante}
             await sesion.execute(
-                text(
-                    "UPDATE orden_personal SET estado = 'armando', bloqueada = false "
-                    "WHERE sesion_id IN (SELECT id FROM sesion_grupal WHERE restaurante_id = :r)"
-                ),
-                parametros,
-            )
-            await sesion.execute(
                 text("DELETE FROM evento_analitica WHERE restaurante_id = :r"), parametros
             )
             # Las claves de idempotencia no cuelgan del restaurante (`<operación>:<miembro>`,
@@ -102,13 +95,13 @@ class MesaConfirmada:
             )
             async with borrado_fisico(sesion):
                 await sesion.execute(text("DELETE FROM restaurante WHERE id = :r"), parametros)
-            await sesion.execute(
-                text(
-                    "DELETE FROM usuario u WHERE u.id = ANY(:u) AND NOT EXISTS "
-                    "(SELECT 1 FROM operador_restaurante o WHERE o.usuario_id = u.id)"
-                ),
-                {"u": list(usuarios)},
-            )
+                await sesion.execute(
+                    text(
+                        "DELETE FROM usuario u WHERE u.id = ANY(:u) AND NOT EXISTS "
+                        "(SELECT 1 FROM operador_restaurante o WHERE o.usuario_id = u.id)"
+                    ),
+                    {"u": list(usuarios)},
+                )
             await sesion.commit()
             assert await sesion.get(Restaurante, self.restaurante) is None
 

@@ -385,7 +385,7 @@ async def confirmado(esquema_migrado: str) -> AsyncIterator[Confirmado]:
                 await s.execute(
                     text("DELETE FROM restaurante WHERE id = :r"), {"r": datos.restaurante_id}
                 )
-            await s.execute(text("DELETE FROM usuario WHERE id = :u"), {"u": datos.usuario_id})
+                await s.execute(text("DELETE FROM usuario WHERE id = :u"), {"u": datos.usuario_id})
             await s.commit()
 
 
@@ -504,9 +504,9 @@ async def test_baja_y_nueva_autorizacion_mientras_la_accion_espera_su_candado(
                     await s.execute(
                         text("DELETE FROM operador_restaurante WHERE id = :o"), {"o": operador.id}
                     )
-                await s.execute(
-                    text("DELETE FROM usuario WHERE id = :u"), {"u": operador.usuario_id}
-                )
+                    await s.execute(
+                        text("DELETE FROM usuario WHERE id = :u"), {"u": operador.usuario_id}
+                    )
                 await s.commit()
 
 

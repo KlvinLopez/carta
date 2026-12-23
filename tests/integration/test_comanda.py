@@ -17,6 +17,7 @@ from uuid import UUID
 import pytest
 from httpx import AsyncClient
 from sqlalchemy import func, select, text
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from app.core.errores import ErrorCarta
@@ -32,7 +33,6 @@ from app.db.models import (
 )
 from app.services import orden
 from app.services import sesion as servicio_sesion
-from tests.borrado_pruebas import borrado_fisico
 from tests.comanda_pruebas import (
     MesaReal,
     agregar,
@@ -150,12 +150,11 @@ async def test_la_comanda_no_se_pierde(
         EstadoComanda.abierta,
         Decimal("100.00"),
     )
-    with pytest.raises(Exception, match="bloqueada|INV-3"):
+    with pytest.raises(DBAPIError, match='"orden_personal" no se borran'):
         async with sesion.begin_nested():
-            async with borrado_fisico(sesion):
-                await sesion.execute(
-                    text("DELETE FROM orden_personal WHERE id = :o"), {"o": enviada.json()["id"]}
-                )
+            await sesion.execute(
+                text("DELETE FROM orden_personal WHERE id = :o"), {"o": enviada.json()["id"]}
+            )
 
 
 @pytest.mark.ac("AC-12.1")

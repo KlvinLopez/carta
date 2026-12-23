@@ -743,7 +743,7 @@ async def confirmado(esquema_migrado: str) -> AsyncIterator[LocalConfirmado]:
                 await s.execute(
                     text("DELETE FROM restaurante WHERE id = :r"), {"r": datos.restaurante_id}
                 )
-            await s.execute(text("DELETE FROM usuario WHERE id = :u"), {"u": datos.usuario_id})
+                await s.execute(text("DELETE FROM usuario WHERE id = :u"), {"u": datos.usuario_id})
             await s.commit()
 
 
@@ -904,9 +904,9 @@ async def test_una_baja_mientras_la_accion_espera_su_candado_no_deja_nada_hecho(
                     await s.execute(
                         text("DELETE FROM operador_restaurante WHERE id = :o"), {"o": operador.id}
                     )
-                await s.execute(
-                    text("DELETE FROM usuario WHERE id = :u"), {"u": operador.usuario_id}
-                )
+                    await s.execute(
+                        text("DELETE FROM usuario WHERE id = :u"), {"u": operador.usuario_id}
+                    )
                 await s.commit()
 
 
@@ -1067,7 +1067,7 @@ async def test_dos_aprobaciones_del_mismo_codigo_a_la_vez_dejan_un_solo_aparato(
         async with async_session() as s:
             async with borrado_fisico(s):
                 await s.execute(text("DELETE FROM restaurante WHERE id = :r"), {"r": rid})
-            await s.execute(text("DELETE FROM usuario WHERE id = :u"), {"u": uid})
+                await s.execute(text("DELETE FROM usuario WHERE id = :u"), {"u": uid})
             await s.commit()
 
 
@@ -1459,7 +1459,7 @@ async def test_dos_aprobaciones_de_codigos_distintos_no_pasan_de_veinte(
         async with async_session() as s:
             async with borrado_fisico(s):
                 await s.execute(text("DELETE FROM restaurante WHERE id = :r"), {"r": rid})
-            await s.execute(text("DELETE FROM usuario WHERE id = :u"), {"u": uid})
+                await s.execute(text("DELETE FROM usuario WHERE id = :u"), {"u": uid})
             await s.commit()
 
 
@@ -1749,5 +1749,5 @@ async def test_la_baja_sin_recoger_salta_una_entrega_en_curso(esquema_migrado: s
         async with async_session() as s:
             async with borrado_fisico(s):
                 await s.execute(text("DELETE FROM restaurante WHERE id = :r"), {"r": rid})
-            await s.execute(text("DELETE FROM usuario WHERE id = :u"), {"u": uid})
+                await s.execute(text("DELETE FROM usuario WHERE id = :u"), {"u": uid})
             await s.commit()

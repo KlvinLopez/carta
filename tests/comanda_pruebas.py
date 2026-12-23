@@ -17,7 +17,7 @@ from sqlalchemy import delete, select, text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from app.core.seguridad import Invitado
-from app.db.models import CategoriaMenu, Comanda, Mesa, Platillo, Restaurante
+from app.db.models import CategoriaMenu, Comanda, Mesa, Platillo, Restaurante, SesionGrupal
 from app.services import orden
 from app.services import sesion as servicio_sesion
 from tests.borrado_pruebas import borrado_fisico
@@ -113,8 +113,7 @@ class MesaReal:
 
 @asynccontextmanager
 async def mesa_confirmada(motor_pruebas: AsyncEngine) -> AsyncIterator[MesaReal]:
-    """Restaurante, mesa y platillo confirmados; al final se desbloquean y borran las órdenes
-    (INV-3 no deja borrar una bloqueada) y el restaurante arrastra lo demás."""
+    """Restaurante, mesa y platillo confirmados; al final se borran con `borrar_restaurante`."""
     fabrica = async_sessionmaker(motor_pruebas, expire_on_commit=False)
     # Restos de una corrida interrumpida (más de 10 min): tumbarían pruebas que cuentan filas.
     await borrar_por_prefijo(fabrica, PREFIJO_CARRERA, viejos=True)
@@ -166,32 +165,9 @@ async def borrar_por_prefijo(
 
 
 async def borrar_restaurante(fabrica: async_sessionmaker[AsyncSession], rid: UUID) -> None:
-    """Orden por orden: desbloquearla y borrarla en seguida (dos `armando` del mismo miembro
-    chocarían con `uq_orden_viva_por_miembro`); las claves de idempotencia de sus miembros;
-    después el restaurante arrastra lo demás. Corre también si la prueba falla."""
+    """Las claves de idempotencia de sus miembros, sus sesiones (lo pedido retiene a los platillos:
+    `RESTRICT`) y el restaurante, que arrastra lo demás. Corre también si la prueba falla."""
     async with fabrica() as s:
-        ordenes = (
-            await s.scalars(
-                text(
-                    "SELECT o.id FROM orden_personal o JOIN sesion_grupal g "
-                    "ON g.id = o.sesion_id WHERE g.restaurante_id = :r "
-                    # Primero las vivas (armando, luego confirmada) y al final las enviadas: al
-                    # desbloquear una enviada, el miembro ya no tiene otra viva.
-                    "ORDER BY o.bloqueada, o.estado <> 'confirmada'"
-                ),
-                {"r": rid},
-            )
-        ).all()
-        for orden_id in ordenes:
-            await s.execute(
-                text(
-                    "UPDATE orden_personal SET estado = 'armando', bloqueada = false, "
-                    "confirmada_en = NULL WHERE id = :o"
-                ),
-                {"o": orden_id},
-            )
-            async with borrado_fisico(s):
-                await s.execute(text("DELETE FROM orden_personal WHERE id = :o"), {"o": orden_id})
         # Las claves de idempotencia no cuelgan del restaurante: se borran por sus miembros.
         await s.execute(
             text(
@@ -203,5 +179,6 @@ async def borrar_restaurante(fabrica: async_sessionmaker[AsyncSession], rid: UUI
             {"r": rid},
         )
         async with borrado_fisico(s):
+            await s.execute(delete(SesionGrupal).where(SesionGrupal.restaurante_id == rid))
             await s.execute(delete(Restaurante).where(Restaurante.id == rid))
         await s.commit()

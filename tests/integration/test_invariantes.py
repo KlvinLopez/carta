@@ -22,7 +22,7 @@ from uuid import UUID
 import pytest
 from argon2 import PasswordHasher
 from sqlalchemy import text
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from tests.borrado_pruebas import borrado_fisico
@@ -241,9 +241,10 @@ async def test_inv3_orden_bloqueada_no_admite_insert_update_ni_delete(
     await _debe_fallar(c, "UPDATE item_orden SET cantidad = 2 WHERE id = :i", i=item)
     await _debe_fallar(c, "UPDATE item_orden SET precio_unitario = 1 WHERE id = :i", i=item)
     await _debe_fallar(c, "DELETE FROM item_orden WHERE id = :i", i=item)
-    # Ni borrar la orden confirmada (con sus ítems en cascada).
-    async with borrado_fisico(c):
-        await _debe_fallar(c, "DELETE FROM orden_personal WHERE id = :o", o=uno.orden)
+    # Ni borrar la orden confirmada (con sus ítems en cascada): la detiene antes INV-4.
+    with pytest.raises(DBAPIError, match='"orden_personal" no se borran'):
+        async with c.begin_nested():
+            await _ejecutar(c, "DELETE FROM orden_personal WHERE id = :o", o=uno.orden)
     # Ni desbloquearla sin volver a `armando` (CHECK de coherencia).
     await _debe_fallar(c, "UPDATE orden_personal SET bloqueada = false WHERE id = :o", o=uno.orden)
     # Deshacer la confirmación (AC-11.3) vuelve a permitir cambios.
@@ -336,13 +337,6 @@ async def test_inv3_carrera_confirmar_mientras_otro_agrega(motor_pruebas: AsyncE
     finally:
         async with motor_pruebas.connect() as c:
             async with c.begin():
-                # Una orden bloqueada no se borra (INV-3): primero se deshace la confirmación.
-                await _ejecutar(
-                    c,
-                    "UPDATE orden_personal SET estado = 'armando', bloqueada = false, "
-                    "confirmada_en = NULL WHERE id = :o",
-                    o=datos.orden,
-                )
                 async with borrado_fisico(c):
                     await _ejecutar(c, "DELETE FROM restaurante WHERE id = :r", r=datos.restaurante)
         async with motor_pruebas.connect() as c:
