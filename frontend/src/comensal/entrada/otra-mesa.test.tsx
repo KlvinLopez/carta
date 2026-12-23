@@ -1,14 +1,11 @@
-import { act, render, screen, waitFor } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { act, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ErrorApi } from '../../compartido/http';
 import { errorSimulado } from '../../mocks/servicioEntradaSimulado';
 import { avanzar, montarMesa } from '../orden/utilesPrueba';
-import type { DetallesRechazo } from './errores';
-import { PantallaOtraMesa } from './PantallaOtraMesa';
 
-/** AC-34.1 (T-4.16): «ya estás en la mesa 7» con «Seguir», «Cambiarme a esta mesa» o «Llamar a mi mesero». */
+/** AC-34.1 (T-4.16): «ya estás en la mesa 7» con «Seguir», «Cambiarme a esta mesa» o «Llamar a mi mesero». El cambio: `cambio-de-mesa.test.tsx`. */
 const RUTA_OCHO = '/m/codigo-de-la-mesa-ocho-aaaa';
 const LA_CEIBA = { nombre: 'La Ceiba', slug: 'la-ceiba' };
 
@@ -26,7 +23,6 @@ async function desdeOtraMesa(error: ErrorApi, irAMesa = vi.fn()) {
   const m = await montarMesa(RUTA_OCHO, {
     esperarMesa: false,
     irAMesa,
-    entrada: { salirEsDeOtraMesa: true },
     preparar: ({ entrada }) => entrada.fallarUnaVez('entrar', error),
   });
   await screen.findByRole('heading', { name: 'Ya estás en la mesa 7 de La Ceiba' });
@@ -77,36 +73,6 @@ describe('ya estás en otra mesa (AC-34.1, T-4.16)', () => {
     expect(irAMesa).toHaveBeenCalledWith(LA_CEIBA);
     expect(JSON.stringify(irAMesa.mock.calls)).not.toContain(viejo);
     expect(JSON.stringify({ ...window.localStorage }) + JSON.stringify({ ...window.sessionStorage })).not.toContain(viejo);
-  });
-
-  // @ac AC-34.1
-  it('«Cambiarme a esta mesa» sale de la 7 y entra a la 8', async () => {
-    const { u, entrada } = await desdeOtraMesa(otraMesa());
-    await u.click(screen.getByRole('button', { name: 'Cambiarme a esta mesa' }));
-    expect(await screen.findByRole('button', { name: /^Mi orden/ })).toBeInTheDocument(); // ya está sentado en la 8
-    const metodos = entrada.llamadas.map((l) => l.metodo);
-    expect(metodos.indexOf('salir')).toBeGreaterThan(metodos.indexOf('entrar'));
-    expect(metodos.filter((x) => x === 'entrar')).toHaveLength(2);
-    expect(metodos.lastIndexOf('entrar')).toBeGreaterThan(metodos.indexOf('salir'));
-    expect(screen.queryByRole('heading', { name: 'Ya estás en la mesa 7 de La Ceiba' })).toBeNull();
-  });
-
-  // @ac AC-34.1
-  it('si «salir» responde CARGOS_SIN_PAGAR entre medias, pinta la variante con deuda y no entra a la 8', async () => {
-    const { u, entrada } = await desdeOtraMesa(otraMesa(), vi.fn());
-    entrada.conCargosPorPagar('Tienes platillos por servir; habla con La Ceiba.');
-    await u.click(screen.getByRole('button', { name: 'Cambiarme a esta mesa' }));
-    expect(await screen.findByRole('button', { name: 'Llamar a mi mesero' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Cambiarme a esta mesa' })).toBeNull();
-    expect(entrada.llamadas.filter((l) => l.metodo === 'entrar')).toHaveLength(1);
-  });
-
-  // @ac AC-34.1
-  it('si «entrar» en la 8 falla, se muestra el error de la 8 con su pantalla de siempre', async () => {
-    const { u, entrada } = await desdeOtraMesa(otraMesa());
-    entrada.fallarUnaVez('entrar', errorSimulado(409, 'SESION_LLENA', 'La mesa está llena.'));
-    await u.click(screen.getByRole('button', { name: 'Cambiarme a esta mesa' }));
-    expect(await screen.findByRole('heading', { name: 'Esta mesa ya está completa' })).toBeInTheDocument();
   });
 
   // @ac AC-34.1
@@ -242,43 +208,6 @@ describe('ya estás en otra mesa (AC-34.1, T-4.16)', () => {
   });
 
   // @ac AC-34.1
-  it('mientras «salir» está en vuelo «Seguir» no lleva a la mesa 7, y dos toques en «Cambiarme» salen una sola vez', async () => {
-    const { u, entrada, irAMesa } = await desdeOtraMesa(otraMesa());
-    const soltar = entrada.retener('salir');
-    const cambiarse = screen.getByRole('button', { name: 'Cambiarme a esta mesa' });
-    // Dentro de un solo `act` React no pinta entre los dos toques: el segundo llega con «cambiando» todavía en falso.
-    act(() => {
-      cambiarse.click();
-      cambiarse.click();
-    });
-    await u.click(screen.getByRole('button', { name: 'Seguir en la mesa 7' }));
-    expect(irAMesa).not.toHaveBeenCalled();
-    soltar();
-    expect(await screen.findByRole('button', { name: /^Mi orden/ })).toBeInTheDocument();
-    expect(entrada.llamadas.filter((l) => l.metodo === 'salir')).toHaveLength(1);
-  });
-
-  // @ac AC-34.1
-  it('si «salir» da 410 la mesa 7 ya no es suya: igual entra a la 8', async () => {
-    const { u, entrada } = await desdeOtraMesa(otraMesa());
-    entrada.fallarUnaVez('salir', errorSimulado(410, 'SESION_CERRADA', 'La mesa se cerró.'));
-    await u.click(screen.getByRole('button', { name: 'Cambiarme a esta mesa' }));
-    expect(await screen.findByRole('button', { name: /^Mi orden/ })).toBeInTheDocument();
-    expect(entrada.llamadas.filter((l) => l.metodo === 'entrar')).toHaveLength(2);
-  });
-
-  // @ac AC-34.1
-  it('si «salir» falla sin red no entra: queda el aviso de conexión y los botones siguen', async () => {
-    const { u, entrada } = await desdeOtraMesa(otraMesa());
-    entrada.fallarUnaVez('salir', errorSimulado(0, 'SIN_RED', 'Sin red.'));
-    await u.click(screen.getByRole('button', { name: 'Cambiarme a esta mesa' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent(/Sin conexión/);
-    expect(entrada.llamadas.filter((l) => l.metodo === 'entrar')).toHaveLength(1);
-    expect(screen.getByRole('button', { name: 'Cambiarme a esta mesa' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: 'Seguir en la mesa 7' })).toBeEnabled();
-  });
-
-  // @ac AC-34.1
   it('«Llamar a mi mesero» con 410 (o 401, 403) vuelve a correr la entrada de la mesa nueva', async () => {
     const { u, entrada, orden } = await desdeOtraMesa(otraMesa({ puede_cambiarse: false }));
     orden.fallarUnaVez('llamarMesero', errorSimulado(410, 'SESION_CERRADA', 'La mesa se cerró.'));
@@ -319,34 +248,4 @@ describe('ya estás en otra mesa (AC-34.1, T-4.16)', () => {
     expect(clavesDe(orden)[5]).not.toBe(k5);
   });
 
-  // @ac AC-34.1
-  it('si «entrar» en la 8 vuelve a dar YA_EN_OTRA_MESA con otros detalles, «Seguir» queda habilitado y vuelve a esa mesa', async () => {
-    const { u, entrada, irAMesa } = await desdeOtraMesa(otraMesa());
-    entrada.fallarUnaVez('entrar', otraMesa({ mesa_numero: 9, puede_cambiarse: false, puede_llamar: false }));
-    await u.click(screen.getByRole('button', { name: 'Cambiarme a esta mesa' }));
-    await screen.findByRole('heading', { name: 'Ya estás en la mesa 9 de La Ceiba' });
-    const seguir = screen.getByRole('button', { name: 'Seguir en la mesa 9' });
-    expect(seguir).toBeEnabled();
-    await u.click(seguir);
-    expect(irAMesa).toHaveBeenCalledWith(LA_CEIBA);
-  });
-
-  // @ac AC-34.1
-  it('si la pantalla se reutiliza con otros detalles tras un cambio «ok», sus guardas quedan sueltas (nivel componente)', async () => {
-    const irAMesa = vi.fn();
-    const detalles = (extra: Partial<DetallesRechazo>): DetallesRechazo => ({
-      restauranteNombre: 'La Ceiba', restauranteSlug: 'la-ceiba', mesaNumero: 7,
-      puedeCambiarse: true, puedeLlamar: true, ...extra,
-    });
-    const onCambiarse = vi.fn(async () => ({ ok: true as const }));
-    const u = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-    const { rerender } = render(<PantallaOtraMesa restaurante="La Ceiba" detalles={detalles({})} onCambiarse={onCambiarse} onSeguir={irAMesa} />);
-    await u.click(screen.getByRole('button', { name: 'Cambiarme a esta mesa' }));
-    // La entrada en la 8 dio otro rechazo y React reutiliza el mismo componente con otros detalles.
-    rerender(<PantallaOtraMesa restaurante="La Ceiba" detalles={detalles({ mesaNumero: 9, puedeCambiarse: false, puedeLlamar: false })} onCambiarse={onCambiarse} onSeguir={irAMesa} />);
-    const seguir = screen.getByRole('button', { name: 'Seguir en la mesa 9' });
-    expect(seguir).toBeEnabled();
-    await u.click(seguir);
-    expect(irAMesa).toHaveBeenCalledTimes(1);
-  });
 });

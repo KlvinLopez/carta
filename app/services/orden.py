@@ -66,6 +66,15 @@ cantidad, subir lo armado o confirmar, AC-42.22, T-4.23); 422
    transacción escribe junto con el cierre de la sesión que se espera (la marca de «No había
    nadie», T-4.23) se vuelve a leer **después** del candado (`entrada._mesa_marcada`): la
    lectura del principio ya es vieja cuando el candado se suelta.
+6. **Dos mesas en una transacción** (cambiarse de mesa, AC-34.6, T-4.45: `entrada.entrar` con
+   `cambiarme`, lo único que las toma): el paso 1 de las dos, **de menor a mayor `mesa_id`**, y
+   sólo después lo demás (miembro, llave, comandas, orden). Bloquear la sesión viva de una mesa y
+   crearla en una mesa libre cuentan como el mismo candado, el de esa mesa: quien la crea hace
+   esperar a los demás en `uq_sesion_viva_por_mesa` (INV-1). Así, dos personas que se cruzan
+   (3 → 8 y 8 → 3) piden primero la misma y una espera, sin abrazo mortal. Nada que confirme a
+   medias va entre las dos: `llaves.por_cifras` confirma un intento equivocado y se llama antes.
+   Quien se cambia retiene una mesa mientras espera la otra, hasta 3 s (`con_plazo_de_candado`), y
+   ese rato los comensales de la primera pueden recibir el 503 `SERVICIO_OCUPADO` de siempre.
 
 **Cerrar la cuenta** (T-3.8): `SELECT … FOR UPDATE` de la sesión y luego el `UPDATE` del
 miembro. Así, un `agregar` que llega a la vez espera y, al pasar, ve la cuenta cerrada (409), o
@@ -314,8 +323,9 @@ class Contexto:
 
 async def con_plazo_de_candado(sesion: AsyncSession) -> None:
     """`lock_timeout` de `PLAZO_CANDADO_COMENSAL_MS` para el resto de la transacción (T-4.4).
-    Lo llaman los tres sitios donde una escritura del comensal toma el candado de la mesa:
-    `bloquear_para_pedir`, `llamadas._bloquear` y `ciclo._del_comensal`."""
+    Lo llaman los sitios donde una escritura del comensal toma el candado de la mesa:
+    `bloquear_para_pedir`, `llamadas._bloquear`, `ciclo._del_comensal` y el cambio de mesa de
+    `entrada.entrar` (T-4.45), que toma dos."""
     await sesion.execute(text(f"SET LOCAL lock_timeout = '{PLAZO_CANDADO_COMENSAL_MS}ms'"))
 
 

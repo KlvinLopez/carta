@@ -27,6 +27,11 @@ export interface DatosUnirse {
   minutosMenu: number;
   /** Lo que armó antes de unirse; sube a su orden con el precio de la base. */
   orden: ItemArmado[];
+  /**
+   * «Cambiarme a esta mesa» (AC-34.6): sale de la mesa en la que está y entra a ésta en un solo paso. Sólo se manda al tocar ese
+   * botón: sin él, quien sigue en otra mesa recibe el 409 `YA_EN_OTRA_MESA` y no se mueve.
+   */
+  cambiarme?: true;
 }
 
 /** Resultado de `GET /p/sesion`: el estado nuevo con su `ETag`, o «sin cambios» (304). */
@@ -241,7 +246,7 @@ export function crearServicioEntrada(buscar: typeof fetch = (...args) => fetch(.
       const r = await pedir('POST', '/sesion/entrar', esEntrarRespuesta, { cuerpo: { codigo_mesa: codigo }, signal });
       return r!.datos;
     },
-    async unirse({ codigo, cifras, llave, minutosMenu, orden }, clave, signal) {
+    async unirse({ codigo, cifras, llave, minutosMenu, orden, cambiarme }, clave, signal) {
       // Con el QR de la llave no se manda el código de la mesa: la llave vale sin importar el QR escaneado (AC-42.6).
       const cuerpo: Record<string, unknown> = { minutos_menu: minutosMenu, orden };
       if (llave !== undefined) cuerpo.llave = llave;
@@ -249,6 +254,7 @@ export function crearServicioEntrada(buscar: typeof fetch = (...args) => fetch(.
         if (codigo !== undefined) cuerpo.codigo_mesa = codigo;
         if (cifras !== undefined) cuerpo.cifras = cifras;
       }
+      if (cambiarme) cuerpo.cambiarme = true;
       const r = await pedir('POST', '/sesion/entrar', esEntrarRespuesta, { cuerpo, cabeceras: { 'Idempotency-Key': clave }, signal });
       return r!.datos;
     },

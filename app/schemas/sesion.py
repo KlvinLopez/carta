@@ -17,7 +17,7 @@ from datetime import datetime
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field, StringConstraints, model_validator
+from pydantic import BaseModel, Field, StrictBool, StringConstraints, model_validator
 
 from app.schemas.comun import SIN_CONTROL, Entrada, Esquema
 from app.schemas.orden import ComandaDeSesion, ItemDeMiembro, MiOrden
@@ -163,6 +163,15 @@ class EntrarCuerpo(Entrada):
             "Lo que armó antes de unirse: sube a su orden al entrar (AC-42.6). Lo que ya no está "
             "en el menú o no se puede pedir no sube y sale en `no_subieron`; también lo que "
             f"pase de los primeros {MAX_ITEMS_ARMADOS}."
+        ),
+    )
+
+    cambiarme: StrictBool = Field(
+        default=False,
+        description=(
+            "«Cambiarme a esta mesa» (AC-34.6): si el comensal sigue en otra mesa, sale de ella y "
+            "entra a ésta en un solo paso, o se queda como estaba si algo lo impide. Sin el campo, "
+            "409 `YA_EN_OTRA_MESA`. A quien está libre no le cambia nada."
         ),
     )
 

@@ -305,10 +305,14 @@ class Entrada:
     no_subieron: tuple[UUID, ...] = ()
     # La repetición de un intento de unirse con la misma `Idempotency-Key` (I1).
     repetida: bool = False
+    # El miembro del pase con el que se pidió, si no es éste (`Invitado.anterior`, T-4.45).
+    anterior: UUID | None = None
 
     @property
     def invitado(self) -> Invitado:
-        return Invitado(self.miembro.id, self.sesion.id, self.restaurante.id)
+        return Invitado(
+            self.miembro.id, self.sesion.id, self.restaurante.id, anterior=self.anterior
+        )
 
 
 async def crear_sesion(sesion: AsyncSession, mesa: Mesa, ahora: datetime) -> UUID | None:

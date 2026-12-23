@@ -886,10 +886,10 @@ def test_las_solicitudes_del_detalle_quedan_vacias_y_obsoletas_una_version(
 
 
 # T-4.22 (Spec 004): los cuerpos de la llave de la mesa, escritos a mano. Unirse nunca lleva el
-# precio (regla dura 4) ni nada del comensal (regla dura 10).
+# precio (regla dura 4) ni nada del comensal (regla dura 10). `cambiarme` es de T-4.45 (AC-34.6).
 CAMPOS_DE_ENTRADA_SPEC_004 = {
     "VerMesa": {"codigo_mesa"},
-    "EntrarCuerpo": {"codigo_mesa", "cifras", "llave", "minutos_menu", "orden"},
+    "EntrarCuerpo": {"codigo_mesa", "cifras", "llave", "minutos_menu", "orden", "cambiarme"},
     "ItemArmado": {"platillo_id", "cantidad", "notas"},
     "DarEntrada": {"sesion_id", "cupo"},
 }

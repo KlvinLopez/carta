@@ -13,7 +13,8 @@ mesa. Un código sin forma válida, revocado, de baja o desconocido es el mismo 
    nadie responde siempre lo mismo (`CODIGO_INCORRECTO` o `LLAVE_VENCIDA`, AC-42.9).
 2. **Una mesa a la vez** (AC-34.1–AC-34.3): si la cookie de invitado es de un comensal que sigue
    en **otra** mesa viva sin pagar, 409 `YA_EN_OTRA_MESA`; nada se crea ni se mueve. Sale al
-   unirse, no al escanear (lectura 11), y ya no trae el código de su mesa (A5).
+   unirse, no al escanear (lectura 11), y ya no trae el código de su mesa (A5). Con `cambiarme`
+   («Cambiarme a esta mesa», AC-34.6) sigue adelante y se cambia (abajo).
 3. **Sesión viva de la mesa**, bloqueada con `FOR NO KEY UPDATE` volviendo a comprobar que sigue
    viva (INV-11 extendida). Un miembro de esta sesión con cookie se **reanuda** siempre
    (AC-01.4), aunque la entrada esté cerrada, la mesa llena, fuera de horario o con la cuenta
@@ -50,6 +51,55 @@ comensal queda `retirado` y libre para otra mesa, y la ronda se vuelve a evaluar
 confirmadas, nunca con una sin confirmar); con ellos, 409 `CARGOS_SIN_PAGAR` con el nombre del
 restaurante.
 
+**Cambiarse de mesa** (`entrar` con `cambiarme`, AC-34.6, T-4.45) es entrar a la nueva y salir de
+la anterior en **una** transacción, con el mismo código que cada cosa por su lado
+(`_dejar_la_mesa` es la única salida). El orden, y por qué:
+
+1. **Sin ningún candado:** en qué otra mesa está, la repetición del intento y la llave.
+   `llaves.por_cifras` **confirma** el intento equivocado: con las sesiones ya bloqueadas las
+   soltaría y guardaría lo que hubiera a medias.
+2. **Las dos sesiones, de menor a mayor `mesa_id`** (punto 6 del protocolo de `orden.py`): la de la
+   mesa anterior con `FOR UPDATE` (al irse puede salir su comanda) y la de la nueva como en toda
+   entrada. Se ordena por la mesa y no por la sesión porque la nueva puede estar libre: su sesión
+   se crea en ese momento, y crearla es esperar turno en el índice de «una viva por mesa» (INV-1).
+3. **La mesa nueva decide primero** (la llave con su fila bloqueada, quien la dio, la cuenta, la
+   entrada, el lugar) y sólo entonces se sale de la anterior (`CARGOS_SIN_PAGAR`). Cualquier
+   rechazo deshace todo: ni la mesa de antes, ni la orden, ni la llave, ni el pase cambian.
+4. El miembro nuevo, **el registro del cambio** y un solo `commit()`; después se invalida la memoria
+   de las **dos** sesiones.
+
+**El registro del cambio** (`_seguir_el_cambio`): la respuesta puede perderse y el teléfono se queda
+con el pase de la mesa que dejó. En la misma transacción queda, en `clave_idempotencia`, a qué
+miembro pasó el de antes: ese pase encuentra su lugar nuevo con la misma `Idempotency-Key`, con otra
+o sin ninguna, sin gastar otro lugar. También cierra la carrera de dos cambios con el mismo pase: el
+segundo parte de donde lo dejó el primero y nadie queda en dos mesas.
+
+**Dura hasta que se usa el pase nuevo** (`olvidar_el_cambio`): el pase nuevo dice de cuál viene
+(`Invitado.anterior`) y la primera lectura de la mesa con él **vacía** el registro. Desde ahí una
+copia del pase de antes no vale por el nuevo: ni dice en qué mesa está, ni entra como esa persona, ni
+la saca. Si el nuevo nunca llega a usarse, el registro vence a las 24 h, lo que vive un pase sin
+usarse.
+
+Se vacía y no se borra porque una petición con el pase de antes puede llevar un rato esperando un
+candado: al tomarlo encuentra a su miembro `retirado` y, sin ninguna fila, lo creería alguien libre y
+lo sentaría en una segunda mesa. La fila vacía le dice «ése se cambió»: 503, y el teléfono repite con
+el pase que ya tiene. Lo mismo si lo que esperaba era sacarla de la mesa **nueva** (el pase de antes
+la encontró siguiendo el registro): con los dos candados tomados se comprueba que todavía llega a
+ella (`_llega_a`). A quien **llega** con un pase ya olvidado (`_AlEmpezar`) no le toca nada de
+eso: es alguien libre, como quien salió.
+
+**Límites aceptados.** Repetir con la misma clave y sin la cookie de antes devuelve la entrada sin
+decir de cuál viene, y el pase de antes vale hasta 24 h. Y si pide pasar de la 7 a la 9, sale de la 7
+mientras esa petición espera el candado y entra a la 8 con otra llave, queda con lugar en la 8 y en
+la 9: salir no deja registro, así que la petición la cree libre. Pide dos llaves dentro de una espera
+de 3 s por candado, y el personal la quita. Anotarlo en cada entrada daría 503 a un doble toque que
+hoy recibe la misma respuesta.
+
+**Un rechazo a `cambiarme` dice si la persona sigue en otra mesa** y cuál (`sigue_en_mesa` en
+`detalles`, `_donde_sigue`): sólo con ese dato puede el teléfono asegurarle «sigues en la mesa 7». La
+suya pudo cerrarse, o validarse su pago, mientras miraba la pantalla. Sale de su pase: de la mesa
+nueva no dice nada.
+
 **Regenerar el código** conserva la sesión y la entrada cerrada (AC-33.6): la sesión no
 depende del código, sólo la mesa (decisión de T-2.1).
 
@@ -61,7 +111,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 from uuid import UUID, uuid5
@@ -123,6 +173,10 @@ DIAS: tuple[DiaSemana, ...] = ("lun", "mar", "mie", "jue", "vie", "sab", "dom")
 RETENCION_SOLICITUD = timedelta(hours=24)  # 03 §7
 LOTE_PURGA = 500
 MAX_MINUTOS_MENU = 120  # AC-42.24
+# Cambios de mesa seguidos que se siguen desde un mismo pase: cada uno es una respuesta que ese
+# teléfono nunca recibió (la que llegó ya olvidó su registro). Un pase más viejo que eso ya no dice
+# quién es y entra como sin cookie.
+MAX_CAMBIOS_SEGUIDOS = 3
 
 
 # ---------------------------------------------------------------------------
@@ -130,25 +184,33 @@ MAX_MINUTOS_MENU = 120  # AC-42.24
 # ---------------------------------------------------------------------------
 
 
-def _del_restaurante(restaurante: Restaurante) -> dict[str, Any]:
-    return {"restaurante": {"nombre": restaurante.nombre, "slug": restaurante.slug}}
+def _del_restaurante(restaurante: Restaurante, numero: int | None = None) -> dict[str, Any]:
+    """`numero` es el de la mesa nueva y sólo va en un cambio de mesa (AC-34.6): quien llegó por el
+    QR de una llave no sabe a qué mesa lo mandaba, y estos dos errores sólo los ve quien trae una
+    llave que vale (AC-42.3)."""
+    detalles: dict[str, Any] = {
+        "restaurante": {"nombre": restaurante.nombre, "slug": restaurante.slug}
+    }
+    if numero is not None:
+        detalles["mesa_numero"] = numero
+    return detalles
 
 
-def _candado(restaurante: Restaurante) -> ErrorCarta:
+def _candado(restaurante: Restaurante, numero: int | None = None) -> ErrorCarta:
     return ErrorCarta(
         "MESA_CERRANDO_CUENTA",
         "Esta mesa está cerrando su cuenta; habla con tu mesero.",
         409,
-        _del_restaurante(restaurante),
+        _del_restaurante(restaurante, numero),
     )
 
 
-def _llena(restaurante: Restaurante) -> ErrorCarta:
+def _llena(restaurante: Restaurante, numero: int | None = None) -> ErrorCarta:
     return ErrorCarta(
         "SESION_LLENA",
         "Esta mesa está llena; habla con tu mesero.",
         409,
-        _del_restaurante(restaurante),
+        _del_restaurante(restaurante, numero),
     )
 
 
@@ -484,6 +546,24 @@ async def _mesa_del_codigo(sesion: AsyncSession, codigo: str) -> tuple[Mesa, Res
     return mesa, restaurante
 
 
+async def _es_comensal_de(sesion: AsyncSession, invitado: Invitado, mesa: Mesa) -> bool:
+    """¿El pase es de un miembro que sigue en la sesión viva de esta mesa? Sin candado."""
+    if invitado.restaurante_id != mesa.restaurante_id:
+        return False
+    encontrado = await sesion.scalar(
+        select(MiembroSesion.id)
+        .join(SesionGrupal, SesionGrupal.id == MiembroSesion.sesion_id)
+        .where(
+            MiembroSesion.id == invitado.miembro_id,
+            MiembroSesion.sesion_id == invitado.sesion_id,
+            MiembroSesion.estado.not_in(ESTADOS_MIEMBRO_SIN_LUGAR),
+            SesionGrupal.mesa_id == mesa.id,
+            SesionGrupal.estado.in_(ESTADOS_SESION_VIVA),
+        )
+    )
+    return encontrado is not None
+
+
 async def ver(
     sesion: AsyncSession,
     codigo: str,
@@ -498,20 +578,17 @@ async def ver(
     momento = ahora or servicio_sesion.hora_actual()
     mesa, restaurante = await _mesa_del_codigo(sesion, codigo)
     soy_comensal = False
-    if invitado is not None and invitado.restaurante_id == mesa.restaurante_id:
-        soy_comensal = (
-            await sesion.scalar(
-                select(MiembroSesion.id)
-                .join(SesionGrupal, SesionGrupal.id == MiembroSesion.sesion_id)
-                .where(
-                    MiembroSesion.id == invitado.miembro_id,
-                    MiembroSesion.sesion_id == invitado.sesion_id,
-                    MiembroSesion.estado.not_in(ESTADOS_MIEMBRO_SIN_LUGAR),
-                    SesionGrupal.mesa_id == mesa.id,
-                    SesionGrupal.estado.in_(ESTADOS_SESION_VIVA),
-                )
-            )
-        ) is not None
+    # Un pase de antes de un cambio cuya respuesta se perdió también es suyo (AC-34.6): quien
+    # recarga la página ya no tiene la llave, y sin esto su lugar quedaría sin nadie.
+    for _ in range(MAX_CAMBIOS_SEGUIDOS + 1):
+        if invitado is None:
+            break
+        soy_comensal = await _es_comensal_de(sesion, invitado, mesa)
+        cambio = None if soy_comensal else await _seguir_el_cambio(sesion, invitado)
+        if cambio is None:
+            break
+        _registrar_que_se_siguio(invitado, cambio)
+        invitado = cambio.invitado
     abierto = en_horario(restaurante.horarios, restaurante.zona_horaria, momento)
     return MesaVista(mesa, restaurante, abierto, soy_comensal)
 
@@ -522,20 +599,29 @@ async def ver(
 # ---------------------------------------------------------------------------
 
 
-async def _no_esta_en_otra_mesa(
-    sesion: AsyncSession, invitado: Invitado | None, mesa: Mesa
-) -> None:
-    """409 `YA_EN_OTRA_MESA` si la cookie de invitado es de un comensal que sigue en otra mesa
-    viva sin pagar (AC-34.1). Sale **al unirse**, nunca al escanear (lectura 11 de la Spec 004):
-    escanear otra mesa sólo enseña su menú. `puede_cambiarse` es una pista para «Cambiarme a
-    esta mesa» (sólo lectura y sin candados, T-4.16; `salir` decide de verdad) y «Seguir en la
-    mesa N» vuelve con el pase (A5): el 409 ya no trae el código de la mesa, que dejó de ser una
-    credencial."""
+@dataclass(frozen=True)
+class _OtraMesa:
+    """La otra mesa en la que sigue quien quiere unirse a ésta."""
+
+    invitado: Invitado
+    mesa_id: UUID
+    numero: int
+    nombre: str
+    slug: str
+
+
+async def _en_otra_mesa(
+    sesion: AsyncSession, invitado: Invitado | None, mesa: Mesa | None
+) -> _OtraMesa | None:
+    """La otra mesa viva en la que el comensal de esta cookie sigue sin pagar (AC-34.1), o
+    `None` si está libre; sin `mesa`, en la que sea. Sin candados: con `cambiarme` se vuelve a
+    comprobar con ellos."""
     if invitado is None:
-        return
+        return None
+    no_es_esta = () if mesa is None else (SesionGrupal.mesa_id != mesa.id,)
     fila = (
         await sesion.execute(
-            select(Mesa.numero, Restaurante.nombre, Restaurante.slug)
+            select(Mesa.id, Mesa.numero, Restaurante.nombre, Restaurante.slug)
             .select_from(MiembroSesion)
             .join(SesionGrupal, SesionGrupal.id == MiembroSesion.sesion_id)
             .join(Mesa, Mesa.id == SesionGrupal.mesa_id)
@@ -545,30 +631,172 @@ async def _no_esta_en_otra_mesa(
                 MiembroSesion.sesion_id == invitado.sesion_id,
                 SesionGrupal.restaurante_id == invitado.restaurante_id,
                 SesionGrupal.estado.in_(ESTADOS_SESION_VIVA),
-                SesionGrupal.mesa_id != mesa.id,
+                *no_es_esta,
                 MiembroSesion.estado.not_in(ESTADOS_MIEMBRO_LIBRE),
                 Mesa.activa.is_(True),
                 Restaurante.activo.is_(True),
             )
         )
     ).first()
-    if fila is None:
-        return
-    numero, nombre, slug = fila
+    return None if fila is None else _OtraMesa(invitado, *fila)
+
+
+async def _ya_en_otra_mesa(sesion: AsyncSession, otra: _OtraMesa) -> ErrorCarta:
+    """El 409 `YA_EN_OTRA_MESA` (AC-34.1). Sale **al unirse**, nunca al escanear (lectura 11 de la
+    Spec 004): escanear otra mesa sólo enseña su menú. `puede_cambiarse` es una pista para
+    «Cambiarme a esta mesa» (sólo lectura y sin candados, T-4.16; `_dejar_la_mesa` decide de
+    verdad) y «Seguir en la mesa N» vuelve con el pase (A5): el 409 ya no trae el código de la
+    mesa, que dejó de ser una credencial."""
     puede_cambiarse = (
-        await _lo_que_impide_salir(sesion, invitado.miembro_id, bloquear=False) is None
+        await _lo_que_impide_salir(sesion, otra.invitado.miembro_id, bloquear=False) is None
     )
-    raise ErrorCarta(
+    return ErrorCarta(
         "YA_EN_OTRA_MESA",
-        f"Ya estás en la mesa {numero} de {nombre}.",
+        f"Ya estás en la mesa {otra.numero} de {otra.nombre}.",
         409,
         {
-            "mesa_numero": numero,
-            "restaurante": {"nombre": nombre, "slug": slug},
+            "mesa_numero": otra.numero,
+            "restaurante": {"nombre": otra.nombre, "slug": otra.slug},
             "puede_cambiarse": puede_cambiarse,
             "puede_llamar": True,
         },
     )
+
+
+# ---------------------------------------------------------------------------
+# El registro del cambio de mesa (AC-34.6): a qué miembro pasó un pase
+# ---------------------------------------------------------------------------
+
+OPERACION_CAMBIO = "cambio"
+# El ámbito ya es de un solo miembro y un miembro se cambia una sola vez (queda `retirado`): la
+# clave es fija.
+CLAVE_CAMBIO = "cambio"
+
+
+@dataclass(frozen=True)
+class _Cambio:
+    """El miembro que siguió a otro en un cambio de mesa y lo que no subió de lo que armó."""
+
+    invitado: Invitado
+    no_subieron: tuple[UUID, ...]
+
+
+class _OtraVuelta(Exception):
+    """El mismo pase ya se cambió de mesa, o el mismo intento (`Idempotency-Key`) ya entró, mientras
+    esta petición esperaba: se vuelve a empezar desde donde quedó."""
+
+
+@dataclass
+class _AlEmpezar:
+    """Lo que esta petición encontró en su primera vuelta. `olvidado`: su pase ya era de alguien que
+    se cambió y usó el nuevo, así que para ella es alguien libre. Que se olvide **después** es otra
+    cosa (`_ya_se_cambio`)."""
+
+    olvidado: bool | None = None
+
+
+def _ocupado() -> ErrorCarta:
+    return ErrorCarta("SERVICIO_OCUPADO", "Intenta otra vez en un momento.", 503)
+
+
+async def _mirar_el_cambio(
+    sesion: AsyncSession, invitado: Invitado | None
+) -> tuple[_Cambio | None, bool]:
+    """A qué miembro pasó éste al cambiarse de mesa en las últimas 24 h (un salto), y si se cambió
+    pero ya no se dice a quién porque usó su pase nuevo (`olvidar_el_cambio`). Quien sólo salió, o a
+    quien el personal quitó, no tiene registro: ni una cosa ni la otra."""
+    if invitado is None:
+        return None, False
+    guardada = await idempotencia.buscar(
+        sesion, idempotencia.ambito(OPERACION_CAMBIO, invitado.miembro_id), CLAVE_CAMBIO
+    )
+    if guardada is None:
+        return None, False
+    if not guardada.respuesta:
+        return None, True
+    cambio = _Cambio(
+        Invitado(
+            miembro_id=UUID(str(guardada.respuesta["miembro_id"])),
+            sesion_id=UUID(str(guardada.respuesta["sesion_id"])),
+            restaurante_id=UUID(str(guardada.respuesta["restaurante_id"])),
+        ),
+        tuple(UUID(str(x)) for x in guardada.respuesta["no_subieron"]),
+    )
+    return cambio, False
+
+
+async def _seguir_el_cambio(sesion: AsyncSession, invitado: Invitado | None) -> _Cambio | None:
+    """A qué miembro pasó éste, si todavía se puede seguir."""
+    return (await _mirar_el_cambio(sesion, invitado))[0]
+
+
+async def _llega_a(sesion: AsyncSession, pase: Invitado | None, miembro_id: UUID) -> bool:
+    """¿El pase es de ese miembro, o todavía vale por él siguiendo sus cambios?"""
+    for _ in range(MAX_CAMBIOS_SEGUIDOS + 1):
+        if pase is None:
+            return False
+        if pase.miembro_id == miembro_id:
+            return True
+        cambio = await _seguir_el_cambio(sesion, pase)
+        pase = cambio.invitado if cambio is not None else None
+    return False
+
+
+async def _ya_se_cambio(sesion: AsyncSession, invitado: Invitado | None) -> None:
+    """Después de esperar un candado: quien ya no está en su mesa, ¿está libre o se cambió mientras
+    tanto? Si se cambió, tomarlo por alguien libre lo sentaría en dos mesas: `_OtraVuelta` si se le
+    puede seguir y, si ya usó su pase nuevo, 503. No vuelve si se cambió."""
+    cambio, olvidado = await _mirar_el_cambio(sesion, invitado)
+    if cambio is not None:
+        raise _OtraVuelta
+    if olvidado:
+        raise _ocupado()
+
+
+def _registrar_que_se_siguio(desde: Invitado | None, cambio: _Cambio) -> None:
+    """Un pase de antes valió por el nuevo: queda en el registro de la aplicación, sólo con ids."""
+    log.info(
+        "cambio de mesa: el pase del miembro %s vale por el %s",
+        desde.miembro_id if desde else None,
+        cambio.invitado.miembro_id,
+    )
+
+
+async def _anotar_el_cambio(
+    sesion: AsyncSession, anterior: UUID, nuevo: Invitado, no_subieron: Sequence[UUID]
+) -> None:
+    """En la transacción del cambio: a qué miembro pasó el de la mesa que dejó."""
+    await idempotencia.guardar(
+        sesion,
+        idempotencia.ambito(OPERACION_CAMBIO, anterior),
+        CLAVE_CAMBIO,
+        200,
+        {
+            "sesion_id": str(nuevo.sesion_id),
+            "miembro_id": str(nuevo.miembro_id),
+            "restaurante_id": str(nuevo.restaurante_id),
+            "no_subieron": [str(x) for x in no_subieron],
+        },
+    )
+
+
+async def olvidar_el_cambio(sesion: AsyncSession, desde: UUID, hasta: UUID) -> None:
+    """Quien se cambió ya usa su pase nuevo (el del miembro `hasta`): el de antes (`desde`) deja de
+    valer por él. Vacía los registros que llevan de uno a otro, dos o más si se perdieron varias
+    respuestas seguidas, y **no** el de `hasta`: ése es de un cambio posterior cuya respuesta
+    quizá se perdió. Repetirlo no escribe nada. Confirma si vació alguno."""
+    vaciados = False
+    for _ in range(MAX_CAMBIOS_SEGUIDOS):
+        if desde == hasta:
+            break
+        cambio = await _seguir_el_cambio(sesion, Invitado(desde, desde, desde))
+        if cambio is None:
+            break
+        await idempotencia.vaciar(sesion, idempotencia.ambito(OPERACION_CAMBIO, desde))
+        vaciados = True
+        desde = cambio.invitado.miembro_id
+    if vaciados:
+        await sesion.commit()
 
 
 async def _miembro_en_lugar(
@@ -673,17 +901,13 @@ def _ambito_de_la_repeticion(base: UUID, clave: str) -> str:
 
 async def _repeticion(
     sesion: AsyncSession,
-    ambito_: str | None,
-    clave: str | None,
+    guardada: idempotencia.Guardada | None,
     mesa: Mesa,
     restaurante: Restaurante,
 ) -> Entrada | None:
-    """La entrada que ya hizo este intento (misma clave), si su miembro sigue en la mesa de una
-    sesión viva: se devuelve tal cual, sin gastar otro lugar, y la ruta vuelve a emitir el pase
-    de ese miembro. Si ya no está, `None` y la petición sigue como nueva."""
-    if ambito_ is None or clave is None:
-        return None
-    guardada = await idempotencia.buscar(sesion, ambito_, clave)
+    """La entrada que ya hizo este intento (`guardada`, la de su misma clave), si su miembro sigue
+    en la mesa de una sesión viva: se devuelve tal cual, sin gastar otro lugar, y la ruta vuelve a
+    emitir el pase de ese miembro. Si ya no está, `None` y la petición sigue como nueva."""
     if guardada is None:
         return None
     try:
@@ -692,6 +916,19 @@ async def _repeticion(
         no_subieron = tuple(UUID(str(x)) for x in guardada.respuesta.get("no_subieron", []))
     except (KeyError, TypeError, ValueError):
         return None
+    return await _la_misma_entrada(sesion, sesion_id, miembro_id, no_subieron, mesa, restaurante)
+
+
+async def _la_misma_entrada(
+    sesion: AsyncSession,
+    sesion_id: UUID,
+    miembro_id: UUID,
+    no_subieron: tuple[UUID, ...],
+    mesa: Mesa,
+    restaurante: Restaurante,
+) -> Entrada | None:
+    """La entrada que ya se hizo, si su miembro sigue en la sesión viva de **esta** mesa. Sólo
+    lee."""
     grupal = await sesion.scalar(
         select(SesionGrupal).where(
             SesionGrupal.id == sesion_id,
@@ -715,16 +952,18 @@ async def _repeticion(
     )
 
 
-async def _de_esta_mesa(sesion: AsyncSession, invitado: Invitado | None, mesa: Mesa) -> bool:
+async def _de_esta_mesa(
+    sesion: AsyncSession, invitado: Invitado | None, mesa_id: UUID, restaurante_id: UUID
+) -> bool:
     """¿La cookie es de una sesión viva de **esta** mesa? Sin candado: sólo decide si vale la
     pena tomar el de la sesión para reanudar (M2 de la ronda 1; AC-42.12: sin nada que reanudar,
     ningún candado)."""
-    if invitado is None or invitado.restaurante_id != mesa.restaurante_id:
+    if invitado is None or invitado.restaurante_id != restaurante_id:
         return False
     encontrada = await sesion.scalar(
         select(SesionGrupal.id).where(
             SesionGrupal.id == invitado.sesion_id,
-            SesionGrupal.mesa_id == mesa.id,
+            SesionGrupal.mesa_id == mesa_id,
             SesionGrupal.estado.in_(servicio_sesion.ESTADOS_VIVOS),
         )
     )
@@ -744,6 +983,7 @@ async def entrar(
     minutos_menu: int | None = None,
     armados: Sequence[orden.Armado] = (),
     clave: str | None = None,
+    cambiarme: bool = False,
     ahora: datetime | None = None,
 ) -> Entrada:
     """Unirse a la mesa (Spec 004): el miembro nuevo o el reanudado; si no, un `ErrorCarta`
@@ -753,7 +993,9 @@ async def entrar(
 
     1. La mesa: la de la llave del QR (`llave`, en cualquier estado: vale sin importar el QR
        escaneado, AC-42.6) o la del `codigo` escaneado.
-    2. Una mesa a la vez (AC-34.1), antes de tocar ninguna llave.
+    2. Una mesa a la vez (AC-34.1), antes de tocar ninguna llave: 409 `YA_EN_OTRA_MESA`, o el
+       cambio si viene `cambiarme`. Un pase que ya se cambió (la respuesta se perdió) cuenta como
+       el miembro al que pasó: si está en esta mesa, la misma entrada otra vez.
     3. **Reanudar** (AC-01.4): quien ya está dentro de esta mesa reanuda aunque traiga una llave
        que ya no vale, sin gastarla ni contar un intento de cifras (I2).
     4. **La repetición** del mismo intento (`clave`, la `Idempotency-Key`; I1): devuelve la
@@ -771,8 +1013,85 @@ async def entrar(
     - `cubo` es el cubo de IP de la petición, para el tope de personas nuevas por red y mesa,
       que ahora sólo cierra la ventana de la variante cómoda (AC-33.9, reescrito); `red`, el
       mismo cubo si es una IP confiable, para el conteo de la red del local (AC-42.25).
-    - `minutos_menu`: lo que el teléfono dice que miró el menú; se guarda si abre la mesa."""
+    - `minutos_menu`: lo que el teléfono dice que miró el menú; se guarda si abre la mesa.
+    - `cambiarme` («Cambiarme a esta mesa», AC-34.6): si sigue en otra mesa, sale de ella y entra
+      a ésta en una sola transacción, o no cambia nada (docstring del módulo). A quien está libre,
+      o ya está en esta mesa, no le cambia nada."""
     momento = ahora or servicio_sesion.hora_actual()
+    al_empezar = _AlEmpezar()
+    for _ in range(servicio_sesion.MAX_VUELTAS_ENTRAR):
+        try:
+            hecha = await _intentar_entrar(
+                sesion,
+                codigo,
+                invitado,
+                cifras=cifras,
+                llave=llave,
+                caducado=caducado,
+                cubo=cubo,
+                red=red,
+                minutos_menu=minutos_menu,
+                armados=armados,
+                clave=clave,
+                cambiarme=cambiarme,
+                momento=momento,
+                al_empezar=al_empezar,
+            )
+        except _OtraVuelta:
+            await sesion.rollback()
+            log.info("entrar: el mismo pase o el mismo intento ya entró; se vuelve a empezar")
+            continue
+        except ErrorCarta as error:
+            if cambiarme and error.http < 500:
+                sigue = await _donde_sigue(sesion, invitado)
+                if sigue is not None:
+                    error.detalles = {**error.detalles, "sigue_en_mesa": sigue}
+            raise
+        if invitado is None:
+            return hecha
+        # El pase nuevo recuerda con cuál se pidió, para olvidar el cambio cuando se use
+        # (`olvidar_el_cambio`). Quien reanuda con un pase que todavía no leyó su mesa conserva el
+        # suyo. También lo lleva quien venía de una mesa cerrada, sin cambio que olvidar: esa
+        # lectura no escribe nada.
+        mismo = invitado.miembro_id == hecha.miembro.id
+        return replace(hecha, anterior=invitado.anterior if mismo else invitado.miembro_id)
+    raise _ocupado()
+
+
+async def _donde_sigue(sesion: AsyncSession, invitado: Invitado | None) -> int | None:
+    """El número de la mesa en la que esta persona sigue tras un rechazo a cambiarse (AC-34.6), o
+    `None` si ya no está en ninguna o no se sabe. Se lee de nuevo, con el rechazo ya decidido: lo
+    que se vio al empezar pudo cambiar mientras tanto."""
+    for _ in range(MAX_CAMBIOS_SEGUIDOS + 1):
+        otra = await _en_otra_mesa(sesion, invitado, None)
+        if otra is not None:
+            return otra.numero
+        cambio = await _seguir_el_cambio(sesion, invitado)
+        if cambio is None:
+            break
+        invitado = cambio.invitado
+    return None
+
+
+async def _intentar_entrar(
+    sesion: AsyncSession,
+    codigo: str | None,
+    invitado: Invitado | None,
+    *,
+    cifras: str | None,
+    llave: str | None,
+    caducado: Invitado | None,
+    cubo: str | None,
+    red: str | None,
+    minutos_menu: int | None,
+    armados: Sequence[orden.Armado],
+    clave: str | None,
+    cambiarme: bool,
+    momento: datetime,
+    al_empezar: _AlEmpezar,
+) -> Entrada:
+    """Una vuelta de `entrar`. `_OtraVuelta` si el mismo pase, o el mismo intento, ya entró
+    mientras tanto."""
     candidata: LlaveMesa | None = None
     if llave is not None:
         candidata = await llaves.de_token(sesion, llave)
@@ -793,13 +1112,48 @@ async def entrar(
         if codigo is None:
             raise servicio_sesion.no_encontrada()
         mesa, restaurante = await _mesa_del_codigo(sesion, codigo)
+    mesa_id, restaurante_id = mesa.id, mesa.restaurante_id  # el `rollback()` caduca `mesa`
+    pase = invitado  # el que trajo la petición, antes de seguir sus cambios
+    otra: _OtraMesa | None = None
     try:
-        await _no_esta_en_otra_mesa(sesion, invitado, mesa)
+        # Dónde está de verdad quien trae este pase. Primero si sigue en otra mesa y **después** si
+        # se cambió: el cambio confirma las dos cosas juntas, así que quien ya no lo ve en la de
+        # antes ve también a dónde pasó.
+        cambio: _Cambio | None = None
+        olvidado = False
+        for _ in range(MAX_CAMBIOS_SEGUIDOS + 1):
+            otra = await _en_otra_mesa(sesion, invitado, mesa)
+            if otra is not None:
+                break
+            siguiente, olvidado = await _mirar_el_cambio(sesion, invitado)
+            if siguiente is None:
+                break
+            _registrar_que_se_siguio(invitado, siguiente)
+            invitado, cambio = siguiente.invitado, siguiente
+        else:
+            invitado = cambio = None
+        if al_empezar.olvidado is None:
+            al_empezar.olvidado = olvidado
+        if otra is not None and not cambiarme:
+            raise await _ya_en_otra_mesa(sesion, otra)
+        if otra is None and cambio is not None:
+            repetida = await _la_misma_entrada(
+                sesion,
+                cambio.invitado.sesion_id,
+                cambio.invitado.miembro_id,
+                cambio.no_subieron,
+                mesa,
+                restaurante,
+            )
+            if repetida is not None:
+                return repetida
         return await _entrar(
             sesion,
             mesa,
             restaurante,
             invitado,
+            pase,
+            otra,
             llave,
             candidata,
             cifras,
@@ -810,9 +1164,26 @@ async def entrar(
             armados,
             clave,
             momento,
+            al_empezar,
         )
-    except ErrorCarta:
+    except ErrorCarta as error:
         await sesion.rollback()  # suelta los candados; los detalles ya se armaron
+        # Dos veces el mismo cambio a la vez: la primera pudo gastar el último lugar de la llave
+        # (o de la mesa) y este rechazo ya no es verdad. Con unas cifras que no valieron, sólo si
+        # ese cambio fue a esta mesa: la vuelta siguiente lo reconoce antes de llegar a ellas; si
+        # fue a otra, volvería a probarlas y contarían dos intentos.
+        hecho, ya_olvidado = (
+            await _mirar_el_cambio(sesion, otra.invitado)
+            if otra is not None and cambiarme
+            else (None, False)
+        )
+        if hecho is not None and (
+            error.codigo != "CODIGO_INCORRECTO"
+            or await _de_esta_mesa(sesion, hecho.invitado, mesa_id, restaurante_id)
+        ):
+            raise _OtraVuelta from error
+        if ya_olvidado and error.codigo != "CODIGO_INCORRECTO":
+            raise _ocupado() from error
         raise
 
 
@@ -821,6 +1192,8 @@ async def _entrar(
     mesa: Mesa,
     restaurante: Restaurante,
     invitado: Invitado | None,
+    pase: Invitado | None,
+    otra: _OtraMesa | None,
     llave: str | None,
     candidata: LlaveMesa | None,
     cifras: str | None,
@@ -831,6 +1204,7 @@ async def _entrar(
     armados: Sequence[orden.Armado],
     clave: str | None,
     momento: datetime,
+    al_empezar: _AlEmpezar,
 ) -> Entrada:
     abierto = en_horario(restaurante.horarios, restaurante.zona_horaria, momento)
     con_llave = llave is not None or cifras is not None
@@ -842,7 +1216,7 @@ async def _entrar(
         and abierto
         and mesa.marcada_en is None
     )
-    puede_reanudar = await _de_esta_mesa(sesion, invitado, mesa)
+    puede_reanudar = await _de_esta_mesa(sesion, invitado, mesa.id, mesa.restaurante_id)
     if not con_llave and not ventana and not puede_reanudar:
         # Sin llave, sin ventana y sin nada que reanudar: la misma respuesta en cualquier estado
         # de la mesa y sin tomar ningún candado (AC-42.3, AC-42.12).
@@ -867,6 +1241,10 @@ async def _entrar(
                 await sesion.commit()
                 servicio_sesion.cache_estados.invalidar(grupal.id)
                 return Entrada(grupal, miembro, mesa, restaurante, reanudada=True)
+    if otra is None and not al_empezar.olvidado:
+        # Era de esta mesa al mirar y se cambió a otra mientras tomaba el candado: ni vuelve ni está
+        # libre. Quien estaba libre desde antes no puede cambiarse, así que basta mirarlo aquí.
+        await _ya_se_cambio(sesion, invitado)
 
     # La repetición de este intento (I1): antes de validar la llave, que la primera vez pudo
     # gastar su último lugar.
@@ -878,12 +1256,64 @@ async def _entrar(
     elif ventana:
         base = mesa.id
     ambito_ = _ambito_de_la_repeticion(base, clave) if base is not None and clave else None
-    repetida = await _repeticion(sesion, ambito_, clave, mesa, restaurante)
+    guardada = await idempotencia.buscar(sesion, ambito_, clave) if ambito_ and clave else None
+    repetida = await _repeticion(sesion, guardada, mesa, restaurante)
     if repetida is not None:
         if sesion.in_transaction():
             await sesion.commit()  # suelta el candado de la sesión, si se tomó
         return repetida
+    try:
+        return await _unirse(
+            sesion,
+            mesa,
+            restaurante,
+            grupal,
+            pase,
+            otra,
+            llave,
+            cifras,
+            ventana,
+            exclusivo,
+            caducado,
+            cubo,
+            red,
+            minutos_menu,
+            armados,
+            (ambito_, clave) if ambito_ is not None and clave is not None else None,
+            momento,
+        )
+    except ErrorCarta as error:
+        if guardada is None and ambito_ is not None and clave is not None:
+            # El mismo intento dos veces a la vez: el primero pudo gastar el último lugar de la
+            # llave después de buscarlo arriba, y este rechazo ya no es verdad. Sólo si no estaba:
+            # si ya estaba y no valió, el rechazo es de verdad.
+            await sesion.rollback()
+            if await idempotencia.buscar(sesion, ambito_, clave) is not None:
+                raise _OtraVuelta from error
+        raise
 
+
+async def _unirse(
+    sesion: AsyncSession,
+    mesa: Mesa,
+    restaurante: Restaurante,
+    grupal: SesionGrupal | None,
+    pase: Invitado | None,
+    otra: _OtraMesa | None,
+    llave: str | None,
+    cifras: str | None,
+    ventana: bool,
+    exclusivo: bool,
+    caducado: Invitado | None,
+    cubo: str | None,
+    red: str | None,
+    minutos_menu: int | None,
+    armados: Sequence[orden.Armado],
+    repeticion: tuple[str, str] | None,
+    momento: datetime,
+) -> Entrada:
+    """Una persona nueva en esta mesa: su llave, los candados, las reglas de la mesa y, si viene de
+    otra, su salida. `grupal` es la sesión de la mesa si ya se bloqueó al querer reanudar."""
     usada: LlaveMesa | None = None
     via: llaves.Via | None = None
     if llave is not None:
@@ -893,6 +1323,14 @@ async def _entrar(
     if usada is None and not ventana:
         raise llaves.llave_necesaria(restaurante)
     ajustes = await _ajustes(sesion, restaurante.id)
+    # Cambio de mesa (AC-34.6): desde aquí se toman las dos sesiones, de menor a mayor `mesa_id`
+    # (punto 6 del protocolo de `orden.py`). Hasta aquí no había ningún candado: quien está en otra
+    # mesa no tiene nada que reanudar en ésta. `por_cifras`, que confirma, ya pasó.
+    sale: _QuienSale | None = None
+    if otra is not None:
+        await orden.con_plazo_de_candado(sesion)
+        if otra.mesa_id < mesa.id:
+            sale = await _bloquear_al_que_se_cambia(sesion, otra)
     if grupal is None:
         grupal, _ = await _sesion_de_la_mesa(
             sesion, mesa, momento, crear=False, exclusivo=exclusivo
@@ -911,6 +1349,23 @@ async def _entrar(
         assert grupal is not None  # con `crear` la crea o lanza 410
         if not creada and usada is None and not await _ventana_abierta(sesion, grupal, momento):
             raise llaves.llave_necesaria(restaurante)  # otra persona la abrió a la vez
+    if otra is not None and otra.mesa_id > mesa.id:
+        sale = await _bloquear_al_que_se_cambia(sesion, otra)
+    if sale is not None and not await _llega_a(sesion, pase, sale.miembro.id):
+        # Con los **dos** candados: mientras se esperaba cualquiera de ellos, esa persona usó su
+        # pase nuevo y el que trajo esta petición dejó de valer por él. No la saca de su mesa.
+        raise _ocupado()
+    if repeticion is not None and not creada:
+        # Otra vez la repetición, ya con la mesa bloqueada (la semántica de `idempotencia`): dos
+        # peticiones a la vez con la misma clave pasan las dos la primera búsqueda y la segunda ve
+        # aquí la entrada de la primera, en lugar de gastar otro lugar. Una mesa que se acaba de
+        # abrir no tiene ninguna.
+        hecha = await _repeticion(
+            sesion, await idempotencia.buscar(sesion, *repeticion), mesa, restaurante
+        )
+        if hecha is not None:
+            await sesion.commit()  # suelta los candados: no se escribió nada
+            return hecha
     if usada is not None:
         assert via is not None
         # La llave, **después** del candado de la sesión y decidida con su fila bloqueada.
@@ -927,8 +1382,10 @@ async def _entrar(
         # T-4.22, T-4.23): «Liberar» con «No había nadie» marca la mesa en la misma transacción
         # que cierra la sesión que esta entrada esperaba; la lectura del principio ya es vieja.
         raise llaves.llave_necesaria(restaurante)
+    numero = mesa.numero if otra is not None else None
     if grupal.estado in ESTADOS_CUENTA_CERRADA_MESA:
-        raise _candado(restaurante)  # AC-29.5, AC-42.7: sólo lo ve quien trae una llave válida
+        # AC-29.5, AC-42.7: sólo lo ve quien trae una llave válida.
+        raise _candado(restaurante, numero)
     if grupal.entrada_cerrada and (usada is None or usada.dada_por == "comensal"):
         # Con la entrada cerrada sólo la llave del personal mete a alguien (lectura 8).
         raise llaves.llave_necesaria(restaurante) if usada is None else llaves.no_vale(via or "qr")
@@ -947,6 +1404,8 @@ async def _entrar(
             mesa,
             restaurante,
             grupal,
+            sale,
+            numero,
             usada,
             via,
             caducado,
@@ -954,7 +1413,7 @@ async def _entrar(
             _minutos_menu(minutos_menu) if creada else None,
             ajustes,
             armados,
-            (ambito_, clave) if ambito_ is not None and clave is not None else None,
+            repeticion,
             momento,
         )
     except BaseException:
@@ -968,6 +1427,8 @@ async def _persona_nueva(
     mesa: Mesa,
     restaurante: Restaurante,
     grupal: SesionGrupal,
+    sale: _QuienSale | None,
+    numero: int | None,
     usada: LlaveMesa | None,
     via: llaves.Via | None,
     caducado: Invitado | None,
@@ -980,15 +1441,19 @@ async def _persona_nueva(
 ) -> Entrada:
     """La persona se une con todo ya decidido: el miembro nuevo, la llave descontada, el conteo
     de la red, lo armado y la clave de la repetición, en **una** transacción (B1, I5): una
-    entrada confirmada siempre llega con su pase, y un ítem que no sube no la deshace."""
+    entrada confirmada siempre llega con su pase, y un ítem que no sube no la deshace. En un cambio
+    de mesa (`sale`), también su salida de la anterior, y `numero` es el de ésta."""
     # Pase caducado de un miembro de esta mesa (AC-30.5): antes de contar lugares, porque
     # soltarlo libera el suyo. Si con eso la mesa avanzó a «cuenta cerrada», el candado deshace
     # todo.
     await _soltar_pase_caducado(sesion, caducado, grupal, momento)
     if grupal.estado in ESTADOS_CUENTA_CERRADA_MESA:
-        raise _candado(restaurante)
+        raise _candado(restaurante, numero)
     if await _sin_lugar_para_otro(sesion, grupal, ajustes):
-        raise _llena(restaurante)
+        raise _llena(restaurante, numero)
+    if sale is not None:
+        # Esta mesa ya la aceptó: sólo ahora sale de la suya (AC-34.6).
+        await _dejar_la_mesa(sesion, sale.grupal, sale.miembro, momento)
     miembro = await _miembro_nuevo(sesion, grupal)
     miembro.via_entrada = via or "ventana"
     if miembro.rol == "host":
@@ -1014,8 +1479,13 @@ async def _persona_nueva(
                 "no_subieron": [str(x) for x in no_subieron],
             },
         )
+    if sale is not None:
+        nuevo = Invitado(miembro.id, grupal.id, grupal.restaurante_id)
+        await _anotar_el_cambio(sesion, sale.miembro.id, nuevo, no_subieron)
     await sesion.commit()
     servicio_sesion.cache_estados.invalidar(grupal.id)
+    if sale is not None:
+        servicio_sesion.cache_estados.invalidar(sale.grupal.id)
     return Entrada(
         grupal, miembro, mesa, restaurante, reanudada=False, no_subieron=tuple(no_subieron)
     )
@@ -1126,6 +1596,93 @@ async def cambiar_entrada(
 # ---------------------------------------------------------------------------
 
 
+async def _bloquear_para_salir(
+    sesion: AsyncSession, invitado: Invitado
+) -> tuple[SesionGrupal | None, MiembroSesion | None]:
+    """La sesión viva del comensal y su miembro, los dos bloqueados; `None` lo que ya no está.
+    `FOR UPDATE`, como confirmar: al salir puede completarse la ronda y salir la comanda
+    (`orden.enviar_si_todos_listos` exige ese candado para la `secuencia`)."""
+    grupal = await _bloquear_viva(sesion, invitado.sesion_id, exclusivo=True)
+    if grupal is None:
+        return None, None
+    miembro = await sesion.scalar(
+        select(MiembroSesion)
+        .where(
+            MiembroSesion.id == invitado.miembro_id,
+            MiembroSesion.sesion_id == grupal.id,
+            SesionGrupal.restaurante_id == invitado.restaurante_id,
+        )
+        .join(SesionGrupal, SesionGrupal.id == MiembroSesion.sesion_id)
+        .with_for_update(of=MiembroSesion)
+        .execution_options(populate_existing=True)
+    )
+    return grupal, miembro
+
+
+async def _dejar_la_mesa(
+    sesion: AsyncSession, grupal: SesionGrupal, miembro: MiembroSesion, momento: datetime
+) -> None:
+    """**La única salida de una mesa por decisión del comensal**: la usan «salir de la mesa»
+    (`salir`) y «Cambiarme a esta mesa» (`entrar`, AC-34.6). Exige lo de `_bloquear_para_salir` y
+    un miembro que no esté libre. 409 `CARGOS_SIN_PAGAR` si algo lo detiene. No confirma."""
+    pendiente = await _lo_que_impide_salir(sesion, miembro.id)
+    if pendiente is not None:
+        restaurante = await sesion.get(Restaurante, grupal.restaurante_id)
+        nombre = restaurante.nombre if restaurante else "el restaurante"
+        que = "consumo por pagar" if pendiente == "por_pagar" else "platillos por servir"
+        raise ErrorCarta(
+            "CARGOS_SIN_PAGAR",
+            f"Tienes {que}; habla con {nombre}.",
+            409,
+            {"restaurante": {"nombre": nombre}},
+        )
+    miembro.estado = "retirado"
+    miembro.retirado_en = momento
+    sesion.add(_marca(grupal, "comensal_retirado", miembro_id=miembro.id))
+    grupal.ultima_actividad_en = momento
+    # Su orden confirmada y sin enviar vuelve a `armando`, como «Deshacer confirmación»
+    # (micro-ronda, A2): si no, quedaría `confirmada` para siempre fuera de toda comanda y
+    # `consumo_por_miembro` la contaría sin responsable. Una `enviada` no se toca: son
+    # cargos de una comanda.
+    await sesion.execute(
+        update(OrdenPersonal)
+        .where(
+            OrdenPersonal.miembro_id == miembro.id,
+            OrdenPersonal.sesion_id == grupal.id,
+            OrdenPersonal.estado == "confirmada",
+        )
+        .values(estado="armando", bloqueada=False, confirmada_en=None)
+        .execution_options(synchronize_session=False)
+    )
+    await sesion.flush()
+    # Si era el último que faltaba, la ronda queda completa: sale la comanda con las órdenes
+    # confirmadas de los demás, en la misma transacción (nota de la maestra tras T-3.2).
+    await orden.enviar_si_todos_listos(sesion, grupal, ahora=momento)
+    # Si con su salida todas las cuentas que quedan están cerradas o pagadas, la mesa avanza
+    # (AC-29.4, AC-29.8; ronda de revisión de T-3.8, A2, con permiso de la maestra).
+    await estado_mesa.evaluar_mesa(sesion, grupal, momento, None)
+
+
+@dataclass(frozen=True)
+class _QuienSale:
+    """Quien se cambia de mesa, con su sesión y su miembro ya bloqueados."""
+
+    grupal: SesionGrupal
+    miembro: MiembroSesion
+
+
+async def _bloquear_al_que_se_cambia(sesion: AsyncSession, otra: _OtraMesa) -> _QuienSale | None:
+    """Bloquea la mesa que se deja y vuelve a mirar al comensal: `None` si mientras tanto quedó
+    libre (validaron su pago, lo quitaron o liberaron la mesa), y entonces sólo entra a la nueva.
+    Si ya no está ahí porque el mismo pase se cambió, no vuelve (`_ya_se_cambio`), también con la
+    mesa ya liberada: tomarlo por alguien libre lo sentaría dos veces en la nueva."""
+    grupal, miembro = await _bloquear_para_salir(sesion, otra.invitado)
+    if grupal is not None and miembro is not None and miembro.estado not in ESTADOS_MIEMBRO_LIBRE:
+        return _QuienSale(grupal, miembro)
+    await _ya_se_cambio(sesion, otra.invitado)
+    return None
+
+
 async def salir(sesion: AsyncSession, invitado: Invitado, *, ahora: datetime | None = None) -> None:
     """El comensal suelta su lugar y queda `retirado` (libre para otra mesa). 409
     `CARGOS_SIN_PAGAR` si responde por cargos validados sin pagar o por platillos que el personal
@@ -1133,63 +1690,15 @@ async def salir(sesion: AsyncSession, invitado: Invitado, *, ahora: datetime | N
     la sesión. Idempotente. Confirma."""
     momento = ahora or servicio_sesion.hora_actual()
     try:
-        # `FOR UPDATE`, como confirmar: al salir puede completarse la ronda y salir la comanda
-        # (`orden.enviar_si_todos_listos` exige ese candado para la `secuencia`).
-        grupal = await _bloquear_viva(sesion, invitado.sesion_id, exclusivo=True)
+        grupal, miembro = await _bloquear_para_salir(sesion, invitado)
         if grupal is None:
             raise servicio_sesion.sesion_cerrada()
-        miembro = await sesion.scalar(
-            select(MiembroSesion)
-            .where(
-                MiembroSesion.id == invitado.miembro_id,
-                MiembroSesion.sesion_id == grupal.id,
-                SesionGrupal.restaurante_id == invitado.restaurante_id,
-            )
-            .join(SesionGrupal, SesionGrupal.id == MiembroSesion.sesion_id)
-            .with_for_update(of=MiembroSesion)
-            .execution_options(populate_existing=True)
-        )
         if miembro is None:
             raise servicio_sesion.credencial_ajena()
         if miembro.estado in ESTADOS_MIEMBRO_LIBRE:  # ya está fuera o ya pagó: nada que hacer
             await sesion.rollback()
             return
-        pendiente = await _lo_que_impide_salir(sesion, miembro.id)
-        if pendiente is not None:
-            restaurante = await sesion.get(Restaurante, grupal.restaurante_id)
-            nombre = restaurante.nombre if restaurante else "el restaurante"
-            que = "consumo por pagar" if pendiente == "por_pagar" else "platillos por servir"
-            raise ErrorCarta(
-                "CARGOS_SIN_PAGAR",
-                f"Tienes {que}; habla con {nombre}.",
-                409,
-                {"restaurante": {"nombre": nombre}},
-            )
-        miembro.estado = "retirado"
-        miembro.retirado_en = momento
-        sesion.add(_marca(grupal, "comensal_retirado", miembro_id=miembro.id))
-        grupal.ultima_actividad_en = momento
-        # Su orden confirmada y sin enviar vuelve a `armando`, como «Deshacer confirmación»
-        # (micro-ronda, A2): si no, quedaría `confirmada` para siempre fuera de toda comanda y
-        # `consumo_por_miembro` la contaría sin responsable. Una `enviada` no se toca: son
-        # cargos de una comanda.
-        await sesion.execute(
-            update(OrdenPersonal)
-            .where(
-                OrdenPersonal.miembro_id == miembro.id,
-                OrdenPersonal.sesion_id == grupal.id,
-                OrdenPersonal.estado == "confirmada",
-            )
-            .values(estado="armando", bloqueada=False, confirmada_en=None)
-            .execution_options(synchronize_session=False)
-        )
-        await sesion.flush()
-        # Si era el último que faltaba, la ronda queda completa: sale la comanda con las órdenes
-        # confirmadas de los demás, en la misma transacción (nota de la maestra tras T-3.2).
-        await orden.enviar_si_todos_listos(sesion, grupal, ahora=momento)
-        # Si con su salida todas las cuentas que quedan están cerradas o pagadas, la mesa avanza
-        # (AC-29.4, AC-29.8; ronda de revisión de T-3.8, A2, con permiso de la maestra).
-        await estado_mesa.evaluar_mesa(sesion, grupal, momento, None)
+        await _dejar_la_mesa(sesion, grupal, miembro, momento)
         await sesion.commit()
     except ErrorCarta:
         await sesion.rollback()
