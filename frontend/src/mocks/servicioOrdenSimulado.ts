@@ -42,6 +42,8 @@ export function crearServicioOrdenSimulado(opciones: OpcionesOrdenSimulado = {})
   let llamadasAlMesero = 0;
   /** La mesa ya mandó una comanda (ronda ≥ 2 para quien pida ahora): «No voy a pedir» da 409. */
   let rondaEnviada = false;
+  /** Mi cuenta está cerrada: ya no se agrega ni se confirma nada (llamar al mesero sí). */
+  let cuentaCerrada = false;
 
   const claves = () => llamadas.filter((l) => l.metodo === 'confirmar').map((l) => l.argumentos[0] as string);
   const total = (items: ItemDeOrden[]) => items.reduce((t, i) => t + centavos(i.subtotal), 0) / 100;
@@ -51,6 +53,8 @@ export function crearServicioOrdenSimulado(opciones: OpcionesOrdenSimulado = {})
     await retenidas[metodo];
     const fallo = pendientes[metodo]?.shift();
     if (fallo) throw fallo;
+    // Como `orden.bloquear_para_pedir`: manda el estado al responder, no al pedir.
+    if (cuentaCerrada && metodo !== 'llamarMesero') throw errorSimulado(409, 'CUENTA_CERRADA', 'Tu cuenta ya está cerrada; pídele al mesero si quieres algo más.');
   }
   function armada(): MiOrden {
     if (!orden) orden = { id: `00000000-0000-4000-8000-0000000d${String(++n).padStart(4, '0')}`, estado: 'armando', items: [], subtotal: 0 };
@@ -175,6 +179,20 @@ export function crearServicioOrdenSimulado(opciones: OpcionesOrdenSimulado = {})
     cerrarRonda() {
       orden = null;
       publicar();
+    },
+    /**
+     * Se cerró mi cuenta (`ciclo._resolver_pendientes`): lo que se armaba se descarta y una confirmada sin platillos
+     * («No voy a pedir») se cierra; lo confirmado con platillos se queda. Desde aquí, pedir es 409 `CUENTA_CERRADA`.
+     */
+    cerrarCuenta() {
+      cuentaCerrada = true;
+      if (orden && (orden.estado === 'armando' || orden.items.length === 0)) {
+        orden = null;
+        publicar();
+      }
+    },
+    reabrirCuenta() {
+      cuentaCerrada = false;
     },
     /** La mesa ya mandó una comanda: «No voy a pedir» da 409 `RONDA_YA_ENVIADA`. */
     fijarRondaEnviada(enviada: boolean) {

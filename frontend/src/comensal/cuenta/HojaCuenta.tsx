@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MutableRefObject } from 'react';
+import { useEffect, useRef, useState, type MutableRefObject, type ReactNode, type RefObject } from 'react';
 
 import { Boton, HojaInferior, Palomita } from '../../compartido/componentes';
 import estilos from './Cuenta.module.css';
@@ -15,6 +15,10 @@ export interface PropsHojaCuenta {
   almacenPropina: AlmacenPropina;
   /** Abre los ajustes del comensal (propina por defecto, salir de la mesa). */
   onAjustes?: () => void;
+  /** Se armaba algo que no llegó a pedirse cuando el personal la cerró (AC-29.19). */
+  sinPedir?: boolean;
+  /** «Llamar al mesero», con la cuenta cerrada o pagada: desde aquí ya no se llega a la hoja de la orden (AC-12.3). */
+  llamarMesero?: ReactNode;
 }
 
 const MENSAJES: Record<string, string> = {
@@ -36,6 +40,9 @@ function eleccionDeCuenta(cuenta: CuentaComensal): EleccionPropina | null {
   return p !== undefined ? { tipo: 'porcentaje', porcentaje: p } : { tipo: 'monto', centavos: propina };
 }
 
+/** La cerró alguien que no es esta persona (AC-29.19): se abre sola y dice que ya no se puede pedir. */
+export const laCerroElPersonal = (cuenta: CuentaComensal): boolean => cuenta.cerrada?.por != null && cuenta.cerrada.por.tipo !== 'comensal';
+
 const quienCerro = (cuenta: CuentaComensal): string => {
   const por = cuenta.cerrada?.por;
   if (por && (por.tipo === 'personal' || por.tipo === 'operador') && por.nombre) return `${por.nombre} cerró tu cuenta.`;
@@ -44,9 +51,16 @@ const quienCerro = (cuenta: CuentaComensal): string => {
 };
 
 /** Hoja «Mi cuenta»: antes de cerrar, el desglose y la propina; con la cuenta cerrada, la vista para enseñar al mesero. */
-export function HojaCuenta({ abierta, onCerrar, controlador, almacenPropina, onAjustes }: PropsHojaCuenta) {
+export function HojaCuenta({ abierta, onCerrar, controlador, almacenPropina, onAjustes, sinPedir = false, llamarMesero }: PropsHojaCuenta) {
   const { cuenta, cargando, aviso } = controlador;
   const cerrada = cuenta !== null && cuenta.estado !== 'pidiendo';
+  const refQuien = useRef<HTMLHeadingElement>(null);
+  // Cerrada por el personal, el foco va a quién la cerró y el lector de pantalla lo dice. El efecto va aquí, por encima de
+  // la hoja: corre después de que ésta anotó a dónde devolver el foco.
+  const cierreDelPersonal = cerrada && laCerroElPersonal(cuenta) ? cuenta.cerrada!.en : null;
+  useEffect(() => {
+    if (abierta && cierreDelPersonal !== null) refQuien.current?.focus();
+  }, [abierta, cierreDelPersonal]);
   return (
     <HojaInferior abierta={abierta} onCerrar={onCerrar} titulo={cerrada ? 'Mi cuenta' : 'Cerrar mi cuenta'} etiquetaCerrar="Cerrar la hoja de mi cuenta">
       <div className={estilos.hoja}>
@@ -60,7 +74,7 @@ export function HojaCuenta({ abierta, onCerrar, controlador, almacenPropina, onA
             {cargando ? 'Cargando tu cuenta…' : aviso ? '' : 'Tu cuenta aparecerá aquí.'}
           </p>
         ) : cerrada ? (
-          <CuentaCerrada cuenta={cuenta} controlador={controlador} />
+          <CuentaCerrada cuenta={cuenta} controlador={controlador} sinPedir={sinPedir} refTitulo={refQuien} llamarMesero={llamarMesero} />
         ) : (
           <Checkout cuenta={cuenta} controlador={controlador} almacenPropina={almacenPropina} abierta={abierta} onCerrar={onCerrar} />
         )}
@@ -216,10 +230,9 @@ function Checkout({ cuenta, controlador, almacenPropina, abierta, onCerrar }: { 
 }
 
 /** Con la cuenta cerrada: lo que se le enseña al mesero (AC-37.10), la propina cambiable y «Ya pagué». */
-function CuentaCerrada({ cuenta, controlador }: { cuenta: CuentaComensal; controlador: ControladorCuenta }) {
+function CuentaCerrada({ cuenta, controlador, sinPedir, refTitulo, llamarMesero }: { cuenta: CuentaComensal; controlador: ControladorCuenta; sinPedir: boolean; refTitulo: RefObject<HTMLHeadingElement>; llamarMesero?: ReactNode }) {
   const [problema, setProblema] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
-  const refTitulo = useRef<HTMLHeadingElement>(null);
   // Al cerrarse la cuenta el foco pasa al encabezado: el botón que lo tenía desaparece.
   useEffect(() => {
     const foco = document.activeElement;
@@ -250,6 +263,12 @@ function CuentaCerrada({ cuenta, controlador }: { cuenta: CuentaComensal; contro
         <h3 ref={refTitulo} tabIndex={-1} className={estilos.subtitulo}>
           {quienCerro(cuenta)}
         </h3>
+        {!validado && laCerroElPersonal(cuenta) && (
+          <>
+            <p className={estilos.estado}>Ya no puedes pedir desde tu teléfono; si quieres algo más, pídeselo a tu mesero.</p>
+            {sinPedir && <p className={estilos.aviso}>Lo que no habías confirmado no se pidió.</p>}
+          </>
+        )}
         <Totales consumo={cuenta.consumo_centavos} propina={cuenta.propina_centavos ?? null} />
         {validado && (
           <p className={estilos.exito} role="status">
@@ -263,6 +282,7 @@ function CuentaCerrada({ cuenta, controlador }: { cuenta: CuentaComensal; contro
           </p>
         )}
       </section>
+      {llamarMesero}
       <section aria-label="Desglose" className={estilos.seccion}>
         <Partidas partidas={cuenta.partidas} miembroId={cuenta.miembro_id} />
       </section>

@@ -23,6 +23,8 @@ import { BarraCuenta } from './cuenta/BarraCuenta';
 import { HojaCuenta } from './cuenta/HojaCuenta';
 import { almacenPropinaLocal, type AlmacenPropina } from './cuenta/propina';
 import { servicioCuentaReal, type ServicioCuenta } from './cuenta/servicioCuenta';
+import type { AlmacenCierre } from './cuenta/almacenCierre';
+import { useCierreDelPersonal } from './cuenta/useCierreDelPersonal';
 import { useCuenta } from './cuenta/useCuenta';
 import type { AlmacenFiltros } from './menu/filtros';
 import { MenuVista, type PropsMenuVista } from './menu/Menu';
@@ -30,7 +32,7 @@ import { servicioMenuReal, type ServicioMenu } from './menu/servicioMenu';
 import { useControladorMenu, type ControladorMenu } from './menu/useControladorMenu';
 import { almacenOrdenLocal, type AlmacenOrden } from './orden/almacenOrden';
 import { BarraOrden } from './orden/BarraOrden';
-import { HojaOrden } from './orden/HojaOrden';
+import { HojaOrden, LlamarMesero } from './orden/HojaOrden';
 import { servicioOrdenReal, type MiOrden, type ServicioOrden } from './orden/servicioOrden';
 import { textoDeAviso } from './orden/textos';
 import { useOrden } from './orden/useOrden';
@@ -75,6 +77,8 @@ export interface PropsSesionMesa {
   /** La propina por defecto del comensal: sólo en su teléfono (`carta:propina:v1`). */
   almacenPropina?: AlmacenPropina;
   almacenOrden?: AlmacenOrden;
+  /** La marca de «ya vi que me cerraron la cuenta» (`carta:cierre:v1`): sólo en su teléfono. */
+  almacenCierre?: AlmacenCierre;
   analitica?: Analitica;
   almacenFiltros?: AlmacenFiltros;
   espejo?: Espejo;
@@ -89,7 +93,7 @@ export interface PropsSesionMesa {
  * lista, sin esqueleto y sin otro `menu_view`). El menú se pide en cuanto `entrar` responde. Toda ruta
  * cuelga de `/m/<codigo>/…`.
  */
-export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almacenArmado = almacenArmadoLocal, servicio = servicioEntradaReal, servicioMenu = servicioMenuReal, servicioPlatillo = servicioPlatilloReal, servicioOrden = servicioOrdenReal, servicioCuenta = servicioCuentaReal, almacenPropina = almacenPropinaLocal, almacenOrden = almacenOrdenLocal, analitica, almacenFiltros, espejo = espejoLocal, irAMesa }: PropsSesionMesa) {
+export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almacenArmado = almacenArmadoLocal, servicio = servicioEntradaReal, servicioMenu = servicioMenuReal, servicioPlatillo = servicioPlatilloReal, servicioOrden = servicioOrdenReal, servicioCuenta = servicioCuentaReal, almacenPropina = almacenPropinaLocal, almacenOrden = almacenOrdenLocal, almacenCierre, analitica, almacenFiltros, espejo = espejoLocal, irAMesa }: PropsSesionMesa) {
   const entrada = useEntrada(codigo, servicio, espejo, pase);
   const navigate = useNavigate();
   const { vista } = entrada;
@@ -104,6 +108,7 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
   const memoriaBarra = useRef<unknown>(undefined);
   const [cuentaAbierta, setCuentaAbierta] = useState(false);
   const [ajustesAbiertos, setAjustesAbiertos] = useState(false);
+  const mesaCerrada = vista.fase === 'error' && (vista.clase === 'cerrada' || vista.clase === 'mesa_invalida' || vista.clase === 'fuera_de_la_mesa' || vista.clase === 'salio');
   // La orden vive por encima de las rutas: el estado de la mesa le llega por el canal de `useEntrada`, sin sondeo propio.
   const orden = useOrden({
     sesionId: vista.fase === 'lista' ? vista.sesion.id : null,
@@ -112,7 +117,7 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
     almacen: almacenOrden,
     alCerrarse: entrada.cerrarMesa,
     alSalirDeLaMesa: entrada.fueraDeLaMesa,
-    mesaCerrada: vista.fase === 'error' && (vista.clase === 'cerrada' || vista.clase === 'mesa_invalida' || vista.clase === 'fuera_de_la_mesa' || vista.clase === 'salio'),
+    mesaCerrada,
   });
   // Mi cuenta (T-3.15): se lee con la hoja abierta o ya cerrada; la mesa avisa por el canal, sin sondeo propio.
   const cuenta = useCuenta({
@@ -122,7 +127,8 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
     alCerrarse: entrada.cerrarMesa,
     alSalirDeLaMesa: entrada.fueraDeLaMesa,
   });
-  const { pathname: ruta } = useLocation();
+  const ubicacion = useLocation();
+  const ruta = ubicacion.pathname;
   // `menu_view` sólo con la pantalla del menú a la vista: ni la bienvenida ni el detalle de un platillo cuentan.
   const menuALaVista = ruta.replace(/\/+$/, '') === `${base}/menu`;
   // La entrada puede fallar sin que el servidor haya dicho nada definitivo (sin red no hay ni cookie ni `slug` que
@@ -312,6 +318,48 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
   const volverAlMenu = () => navigate(`${base}/menu`, { replace: true });
 
   const enDetalle = ruta.startsWith(`${base}/platillo/`);
+  /** Con mi cuenta cerrada o pagada ya no se pide desde este teléfono (AC-29.6). */
+  const cuentaCerrada = vista.fase === 'lista' && cuenta.miCuenta !== 'pidiendo';
+
+  // AC-29.19: la cuenta que cierra el personal se abre sola, y lo que hubiera encima se cierra. El foco se suelta antes:
+  // así no vuelve después a un campo que sacaría el teclado ni a un botón que ya no sirve.
+  const desdeMenu = (ubicacion.state as { desdeMenu?: boolean } | null)?.desdeMenu === true;
+  const abrirPorCierre = () => {
+    // Quien ya la está mirando: la hoja cambia sola y el foco es cosa suya; lo de debajo se quita igual.
+    if (!cuentaAbierta) (document.activeElement as HTMLElement | null)?.blur?.();
+    setOrdenAbierta(false);
+    setAgregarAbierta(false);
+    setAjustesAbiertos(false);
+    menu.quitarLoDeEncima();
+    if (enDetalle) {
+      // Como «Volver»: al regresar en el historial, «atrás» no vuelve a un platillo que ya no se puede pedir.
+      if (desdeMenu) navigate(-1);
+      else volverAlMenu();
+    }
+    setCuentaAbierta(true);
+  };
+  const cierre = useCierreDelPersonal({
+    sesionId: vista.fase === 'lista' ? vista.sesion.id : null,
+    cuenta,
+    porPedir: orden.porPedir,
+    perdidos: orden.perdidos,
+    olvidarPorPedir: orden.olvidarPorPedir,
+    mesaCerrada,
+    abrir: abrirPorCierre,
+    almacen: almacenCierre,
+  });
+  const cerrarHojaCuenta = () => {
+    cierre.alCerrarLaHoja();
+    setCuentaAbierta(false);
+  };
+  // Al irse la hoja, si quien la abrió ya no está (se abrió sola, o desde la orden), el foco queda en «Mi cuenta».
+  const barraCuenta = useRef<HTMLButtonElement>(null);
+  const habiaHojaCuenta = useRef(false);
+  useEffect(() => {
+    if (habiaHojaCuenta.current && !cuentaAbierta && (!document.activeElement || document.activeElement === document.body)) barraCuenta.current?.focus();
+    habiaHojaCuenta.current = cuentaAbierta;
+  }, [cuentaAbierta]);
+
   return (
     <>
     <Routes>
@@ -320,7 +368,7 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
         element={
           // Escanear enseña el menú (AC-42.1): sin ser comensal no hay bienvenida de la mesa, la pantalla es el menú.
           // Sin red y con la copia de esta mesa, también.
-          vista.fase === 'viendo' || slugCopia !== null ? <Navigate to={`${base}/menu`} replace /> : <VistaEntrada entrada={entrada} aviso={avisoBienvenida} onVerMenu={() => navigate(`${base}/menu`)} onAgregar={() => setAgregarAbierta(true)} otraMesa={otraMesa} />
+          vista.fase === 'viendo' || slugCopia !== null ? <Navigate to={`${base}/menu`} replace /> : <VistaEntrada entrada={entrada} aviso={avisoBienvenida} onVerMenu={() => navigate(`${base}/menu`)} onAgregar={() => setAgregarAbierta(true)} otraMesa={otraMesa} cierres={menu.cierres} />
         }
       />
       <Route
@@ -342,7 +390,7 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
         }
       >
         <Route path="menu" element={null} />
-        <Route path="platillo/:id" element={<RutaPlatillo servicio={servicioPlatillo} controlador={menu} analitica={analitica} onAgregar={(id, n) => (noSeAgrega !== null ? Promise.resolve(false) : controladorActivo.agregar(id, n))} onVerOrden={() => setOrdenAbierta(true)} avisoOrden={noSeAgrega ?? (controladorActivo.aviso ? textoDeAviso(controladorActivo.aviso) : null)} onVolver={volverAlMenu} />} />
+        <Route path="platillo/:id" element={<RutaPlatillo servicio={servicioPlatillo} controlador={menu} analitica={analitica} onAgregar={(id, n) => (noSeAgrega !== null ? Promise.resolve(false) : controladorActivo.agregar(id, n))} onVerOrden={() => setOrdenAbierta(true)} avisoOrden={noSeAgrega ?? (controladorActivo.aviso ? textoDeAviso(controladorActivo.aviso) : null)} cuentaCerrada={cuentaCerrada} onVolver={volverAlMenu} />} />
       </Route>
       <Route path="*" element={<Navigate to={base} replace />} />
     </Routes>
@@ -356,7 +404,7 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
         ...(cuenta.cuenta?.pago_validado ? ['pago'] : []),
       ]}
     />
-    {vista.fase === 'lista' && !enDetalle && (cuenta.miCuenta === 'pidiendo' ? <BarraOrden controlador={orden} memoria={memoriaBarra} onAbrir={() => setOrdenAbierta(true)} /> : <BarraCuenta cuenta={cuenta.cuenta} onAbrir={() => setCuentaAbierta(true)} />)}
+    {vista.fase === 'lista' && !enDetalle && (cuenta.miCuenta === 'pidiendo' ? <BarraOrden controlador={orden} memoria={memoriaBarra} onAbrir={() => setOrdenAbierta(true)} /> : <BarraCuenta cuenta={cuenta.cuenta} refBoton={barraCuenta} onAbrir={() => setCuentaAbierta(true)} />)}
     {vista.fase === 'viendo' && !enDetalle && (
       <BarraUnirme numeroMesa={vista.mesa.mesa_numero} cantidad={armado.cantidad} subtotal={armado.orden?.subtotal ?? null} onVerOrden={() => setOrdenAbierta(true)} onUnirme={() => void alUnirme()} />
     )}
@@ -415,11 +463,13 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
       <>
         <HojaCuenta
           abierta={cuentaAbierta}
-          onCerrar={() => setCuentaAbierta(false)}
+          onCerrar={cerrarHojaCuenta}
           controlador={cuenta}
           almacenPropina={almacenPropina}
+          sinPedir={cierre.sinPedir}
+          llamarMesero={<LlamarMesero controlador={orden} conFallo />}
           onAjustes={() => {
-            setCuentaAbierta(false);
+            cerrarHojaCuenta();
             setAjustesAbiertos(true);
           }}
         />
@@ -467,7 +517,7 @@ function MenuConCapa({ codigo: base, controlador, ...resto }: Omit<PropsMenuVist
  * sustituye el detalle por el menú. Con el menú ya cargado, un id que no está en él (de otro restaurante,
  * dado de baja, mal escrito) es «ya no está en el menú»: no se pide el detalle ni se cuenta una vista.
  */
-function RutaPlatillo({ servicio, controlador, analitica, onAgregar, onVerOrden, avisoOrden, onVolver }: { servicio: ServicioPlatillo; controlador: ControladorMenu; analitica?: Analitica; onAgregar: (id: string, cantidad: number) => Promise<boolean>; onVerOrden: () => void; avisoOrden: string | null; onVolver: () => void }) {
+function RutaPlatillo({ servicio, controlador, analitica, onAgregar, onVerOrden, avisoOrden, cuentaCerrada, onVolver }: { servicio: ServicioPlatillo; controlador: ControladorMenu; analitica?: Analitica; onAgregar: (id: string, cantidad: number) => Promise<boolean>; onVerOrden: () => void; avisoOrden: string | null; cuentaCerrada: boolean; onVolver: () => void }) {
   const { id: crudo = '' } = useParams<{ id: string }>();
   const id = crudo.toLowerCase(); // los UUID del servidor van en minúsculas; la ruta puede venir como sea
   const ubicacion = useLocation();
@@ -485,5 +535,5 @@ function RutaPlatillo({ servicio, controlador, analitica, onAgregar, onVerOrden,
   }, [estadoMenu, id]);
   if (estadoMenu.fase === 'cargando') return <EsqueletoPlatillo onVolver={volver} />;
   if (estadoMenu.fase === 'listo' && !enMemoria) return <PlatilloNoExiste onVolver={volver} />;
-  return <PlatilloVista key={ubicacion.key} id={id} servicio={servicio} enMemoria={enMemoria} analitica={analitica} onAgregar={onAgregar} onVerOrden={onVerOrden} avisoOrden={avisoOrden} onVolver={volver} />;
+  return <PlatilloVista key={ubicacion.key} id={id} servicio={servicio} enMemoria={enMemoria} analitica={analitica} onAgregar={onAgregar} onVerOrden={onVerOrden} avisoOrden={avisoOrden} cuentaCerrada={cuentaCerrada} onVolver={volver} />;
 }

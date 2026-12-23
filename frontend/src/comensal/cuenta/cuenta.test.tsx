@@ -129,10 +129,11 @@ describe('cerrar mi cuenta y el desglose', () => {
   it('«Marisol cerró tu cuenta»: si la cerró el personal, la mesa avisa y la cuenta aparece cerrada', async () => {
     const { u, cuenta } = await montarMesa(RUTA);
     cuenta.cerrarPorPersonal('Marisol', 4800);
-    const barra = await screen.findByRole('button', { name: 'Mi cuenta · $528.00' });
-    await u.click(barra);
+    // T-4.57: se abre sola (`cierre-personal.test.tsx`).
     await screen.findByRole('heading', { name: 'Marisol cerró tu cuenta.' });
     expect(texto('total')).toBe('$528.00');
+    await u.click(screen.getByRole('button', { name: 'Cerrar la hoja de mi cuenta' }));
+    await screen.findByRole('button', { name: 'Mi cuenta · $528.00' });
   });
 });
 
