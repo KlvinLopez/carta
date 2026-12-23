@@ -1,7 +1,7 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-23",
-  "actualizado_texto": "23 de diciembre de 2026: tres preguntas, las notificaciones al dueño en su teléfono (B25), cómo autorizas tu propio teléfono sin código (B26) y quién lee la nota para la cocina (B27). Pasos tuyos listos: el panel en staging (P11), los agentes de prueba en tu laptop (P10) y la copia diaria del disco (P12)",
+  "actualizado_texto": "23 de diciembre de 2026: tres preguntas, las notificaciones al dueño en su teléfono (B25), cómo autorizas tu propio teléfono sin código (B26) y quién lee la nota para la cocina (B27). Pasos tuyos listos: el panel en staging (P11), los agentes de prueba en tu laptop (P10), la copia diaria del disco (P12) y dos cuentas desde tu laptop (P13)",
   "edicion": "2026-12-23-3",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
@@ -1051,13 +1051,13 @@
       "titulo": "Cinco endurecimientos más",
       "tu_respuesta": "Revisión de XSS y Trusted Types; un candado en la base que impida borrar mesas y sesiones; auditar las dependencias de Python en la CI; revisar todas las cabeceras de seguridad de producción tras cada despliegue; borrar las fotos que ya nadie usa.",
       "decision": "Lo de T-4.10 se queda, y se suman cinco: (1) revisión de XSS y Trusted Types; (2) un candado en la base que impida borrar mesas y sesiones (la regla dura 9 también en la base); (3) auditar las dependencias de Python en la CI; (4) revisar todas las cabeceras de seguridad de producción tras cada despliegue; (5) borrar las fotos que ya nadie usa.",
-      "quien": "El (2) está hecho (T-4.38): la base rechaza borrar mesas, sesiones, comandas y todo lo que guarda historia, y dice qué hacer en su lugar. El (3) ya corre en la CI. El (1) es T-4.42 y el (4), T-4.43: los aprobaste el 23 de diciembre con A3. El (5) es T-4.44.",
+      "quien": "El (2) está hecho (T-4.38): la base rechaza borrar mesas, sesiones, comandas y todo lo que guarda historia, y dice qué hacer en su lugar. El (3) ya corre en la CI. El (1) es T-4.42 y el (4), T-4.43: los aprobaste el 23 de diciembre con A3. El (5) está hecho (T-4.44, PR 184) para las fotos que se cambien o quiten desde ahora; cuántas quedaron sueltas de antes lo dice tu paso P13.",
       "cuando": "(1) antes de v0.3.0; las demás antes del primer restaurante",
       "problema": [
-        "(5) borra las fotos cambiadas o quitadas, 35 días después: antes, un respaldo restaurado las volvería a necesitar. Las de un platillo dado de baja se quedan: se puede reactivar (regla dura 9)."
+        "(5) borra las fotos cambiadas o quitadas, 35 días después: antes, un respaldo restaurado las volvería a necesitar. Las de un platillo dado de baja se quedan, porque se puede reactivar (regla dura 9), y también la que algún restaurante usa de logo."
       ],
       "relacion": [],
-      "fuente": "04 §11, filas «T-4.10», «T-4.1» y «Maestra (integración de T-4.1)»; docs/plan/seguridad/2026-12-13-lista-basica.md"
+      "fuente": "04 §11, filas «T-4.10», «T-4.1» y «Maestra (integración de T-4.1)»; 04 §8 (T-4.44) y 03 §2.8; docs/plan/seguridad/2026-12-13-lista-basica.md"
     },
     {
       "id": "B8", "seccion": "hecho",
@@ -1716,6 +1716,20 @@
         "Si te deja, haz lo mismo en produccion → Postgres. Railway cobra 0.15 USD por GB al mes por lo que guarda.",
         "Dime qué viste: qué plan tienes, si quedó encendida y cuánto pesa el disco.",
         "El horario de nuestro respaldo no lo cambies todavía: con el código de hoy, cada hora guardaría 720 archivos. Te aviso cuando T-4.50 esté en staging."
+      ]
+    },
+    {
+      "id": "P13",
+      "titulo": "Dos cuentas desde tu laptop: las fotos sueltas y el reporte semanal, en staging",
+      "cuando": "Cuando quieras, antes del primer restaurante real. La primera vez hay que instalar el programa de Railway",
+      "por_que": "Con la primera cifra se decide si vale la pena borrar las fotos que quedaron sueltas antes de T-4.44. La segunda prueba el reporte que cada lunes le mandarás al restaurante: nadie lo ha corrido todavía dentro de Railway. Los dos sólo leen; ninguno cambia nada.",
+      "pasos": [
+        "Instala el programa de Railway y crea tu llave: abre docs/plan/05_Operacion.md en GitHub, sección 10, y haz los pasos 2 y 3 de «Antes de la primera vez». La carpeta se enlaza a staging.",
+        "En esa carpeta, abre PowerShell y pega: [Console]::OutputEncoding = [Text.Encoding]::UTF8",
+        "Cuenta las fotos: railway ssh -i \"$HOME\\.ssh\\railway\" -e staging -s api -- /app/.venv/bin/python /app/scripts/fotos_sin_dueno.py. Te pide la contraseña de la llave. El título de la tabla debe decir staging. Cópiame la tabla entera.",
+        "Prueba el reporte, con el nombre corto de tu restaurante de prueba (lo que va al final de la entrada del personal, en Ajustes): railway ssh -i \"$HOME\\.ssh\\railway\" -e staging -s api -- /app/.venv/bin/python /app/scripts/reporte_semanal.py --restaurante EL-NOMBRE. Dime si salió y si se leen bien los acentos.",
+        "Al terminar: railway logout",
+        "Si dice que faltan variables, detente y cópiame el mensaje. No copies ninguna contraseña ni la dirección de la base."
       ]
     },
     {
