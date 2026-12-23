@@ -47,6 +47,7 @@ ESPERADO = {
     "/metrics/prueba-de-error": "c",
     "/metrics/prueba-de-error/": "c",
     "/assets": "cp",
+    "/panel-assets": "p",
     "/fonts": "cp",
     # Los archivos de la raíz del build.
     "/index.html": "c",

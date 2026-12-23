@@ -94,6 +94,7 @@ def _comprobar(respuesta: Any) -> None:
         ("GET", "/", 200, None),  # SPA, index.html
         ("GET", "/m/abc", 200, None),
         ("GET", "/assets/Area-a1b2c3d4.js", 200, None),  # estático inmutable
+        ("GET", "/panel-assets/panel-c9d0e1f2.js", 200, None),  # el del panel
         ("GET", "/fonts/DMSans-variable-latin.woff2", 200, None),
         ("GET", "/manifest.webmanifest", 200, None),
         ("GET", "/assets/no-existe.js", 404, None),  # error de StaticFiles, envoltura

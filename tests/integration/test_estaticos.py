@@ -1,7 +1,7 @@
 """T-0.6: la API sirve `frontend/dist` sin proxy delante (ADR-010, ADR-015).
 
 `/` y las rutas de la SPA devuelven `index.html` sin caché (y 304 al revalidar), y `/admin…`
-devuelve `panel.html` en la dirección del panel (T-4.39); `/assets/*` y `/fonts/*` un año e inmutables; los archivos sueltos del dist (manifest, íconos) con su tipo;
+devuelve `panel.html` en la dirección del panel (T-4.39); `/assets/*`, `/panel-assets/*` y `/fonts/*` un año e inmutables; los archivos sueltos del dist (manifest, íconos) con su tipo;
 lo que no existe, lo oculto y lo que queda fuera del dist es 404 con la envoltura de error,
 nunca `index.html`. Sin dist la aplicación arranca igual.
 
@@ -28,7 +28,7 @@ from httpx import ASGITransport, AsyncClient, Response
 from app.core.config import settings
 from app.core.sitios import MiddlewareSitios
 from app.main import create_app
-from tests.dist_pruebas import ASSET_JS, FUENTE_WOFF2, MARCA_PANEL, construir_dist
+from tests.dist_pruebas import ASSET_JS, FUENTE_WOFF2, MARCA_PANEL, PANEL_JS, construir_dist
 from tests.sitios_pruebas import BASE_DEL_CLIENTE, SITIO_CARTA, por_su_direccion, sitio_de_ruta
 
 INMUTABLE = "public, max-age=31536000, immutable"
@@ -349,6 +349,7 @@ async def test_la_spa_solo_responde_a_get_y_head(cliente_spa: AsyncClient, metod
     [
         ("/assets/Area-a1b2c3d4.js", "text/javascript"),
         ("/assets/index-e5f6a7b8.css", "text/css"),
+        (f"/{PANEL_JS}", "text/javascript"),
         ("/fonts/DMSans-variable-latin.woff2", "font/woff2"),
     ],
 )
@@ -387,7 +388,7 @@ async def test_asset_revalidado_responde_304_y_conserva_la_cache(cliente_spa: As
     assert segunda.headers["cache-control"] == INMUTABLE
 
 
-@pytest.mark.parametrize("archivo", [ASSET_JS, FUENTE_WOFF2])
+@pytest.mark.parametrize("archivo", [ASSET_JS, PANEL_JS, FUENTE_WOFF2])
 async def test_assets_y_fuentes_conservan_su_fecha_y_no_deciden_con_ella(
     cliente_spa: AsyncClient, dist: Path, archivo: str
 ) -> None:
@@ -449,6 +450,7 @@ async def test_lo_que_no_existe_es_404_con_la_envoltura_no_index(
         "/.vite/manifest.json",
         "/assets/.oculto.js",
         "/assets/.vite/manifest.json",
+        "/panel-assets/.oculto.js",
         "/fonts/.DS_Store",
     ],
 )
@@ -460,6 +462,7 @@ async def test_nada_oculto_se_sirve_aunque_exista_en_el_dist(
         ".vite/manifest.json",
         "assets/.oculto.js",
         "assets/.vite/manifest.json",
+        "panel-assets/.oculto.js",
         "fonts/.DS_Store",
     ):
         archivo = dist / relativa

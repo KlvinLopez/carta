@@ -143,7 +143,8 @@ def llave_del_bundle(sitio: str) -> str | None:
     codigo, html = curl(f"https://{sitio}/admin")
     if codigo != "200":
         return None
-    cola = list(set(re.findall(r'(?:src|href)="(/assets/[^"]+\.js)"', html)))
+    # Los trozos del panel salen de `/panel-assets/`; los de la carta (y los de antes), de `/assets/`.
+    cola = list(set(re.findall(r'(?:src|href)="(/(?:panel-)?assets/[^"]+\.js)"', html)))
     vistos: set[str] = set()
     while cola and len(vistos) < 60:
         trozo = cola.pop()
@@ -156,10 +157,13 @@ def llave_del_bundle(sitio: str) -> str | None:
         m = re.search(r"AIza[0-9A-Za-z_\-]{35}", js)
         if m:
             return m.group(0)
+        carpeta = trozo.rsplit("/", 1)[0]
         cola.extend(
-            "/assets/" + otro
+            f"{carpeta}/{otro}"
             # Vite 8 nombra los trozos `"assets/…js"`, sin barra inicial; Vite 7, `"./…js"`.
-            for otro in re.findall(r'["\'](?:\./|/?assets/)?([A-Za-z0-9_\-.]+\.js)["\']', js)
+            for otro in re.findall(
+                r'["\'](?:\./|/?(?:panel-)?assets/)?([A-Za-z0-9_\-.]+\.js)["\']', js
+            )
         )
     return None
 

@@ -1,6 +1,6 @@
 // La carta no trae nada del panel (ADR-023). Se mira el grafo de módulos de su pase, no el texto ni el nombre de los
-// trozos: un `import` estático no crea trozo, casi ningún módulo del panel escribe una URL reconocible, y el build del
-// panel deja sus trozos en el mismo `dist/assets`. `presupuesto.mjs` conserva su guarda por marcas como segunda red.
+// trozos: un `import` estático no crea trozo, casi ningún módulo del panel escribe una URL reconocible, y el nombre de
+// la carpeta (`dist/panel-assets`) no dice qué lleva dentro un trozo de la carta. `presupuesto.mjs` conserva su guarda por marcas como segunda red.
 const DEL_PANEL = /[\\/]src[\\/]admin[\\/]|[\\/]node_modules[\\/](?:@firebase|firebase)[\\/]/;
 
 /** Plugin de Vite: rechaza el build de la carta si algún trozo incluye un módulo del panel o el SDK de Firebase. */

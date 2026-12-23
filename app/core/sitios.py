@@ -97,6 +97,10 @@ TABLA: tuple[Fila, ...] = (
     # El panel del dueño.
     PAGINAS_PANEL,
     API_PANEL,
+    # Sus trozos, fuera de `/assets`: el *service worker* de una versión anterior, que una marcha
+    # atrás deja en esta dirección, contesta `/assets` desde una caché que un script de aquella
+    # carta podía escribir (ADR-023).
+    Fila("/panel-assets", SOLO_PANEL, prefijo=True),
     # Las dos.
     WORKER,
     Fila("/assets", LAS_DOS, prefijo=True),

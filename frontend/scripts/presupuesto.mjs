@@ -6,7 +6,8 @@
 // <script type="module">, los <link rel="modulepreload"> y las hojas <link rel="stylesheet"> que referencia, más el
 // propio HTML. Lo que entra con React.lazy no cuenta: se descarga al navegar. En la carta exige que el personal sea
 // su propio trozo (`Area-personal-*.js`; el comensal va en la entrada, T-2.5) y que nada del panel se alcance desde
-// `index.html`; en el panel, que cada pantalla sea un trozo y que no traiga manifiesto.
+// `index.html`; en el panel, que cada pantalla sea un trozo, que no traiga manifiesto y que no pida nada de `/assets/`
+// (sus trozos van en `/panel-assets/`, ADR-023).
 //
 // Decisión: el presupuesto es de JS + CSS + HTML. Las fuentes precargadas (≈ 55 KB en woff2) no
 // entran en los 250 KB: se sirven con caché de un año y no bloquean el pintado (font-display: swap).
@@ -152,11 +153,21 @@ if (conSdk.length > 0) {
   );
 }
 
-// Guarda del code splitting: el personal es su propio trozo, fuera de la carga inicial de la carta.
 const carpetaAssets = join(dist, 'assets');
-const trozosArea = existsSync(carpetaAssets)
-  ? readdirSync(carpetaAssets).filter((n) => /^Area-.*\.js$/.test(n))
-  : [];
+const carpetaPanel = join(dist, 'panel-assets');
+const archivosDe = (carpeta) => (existsSync(carpeta) ? readdirSync(carpeta) : []);
+
+// El panel no pide nada de `/assets/`: tras una marcha atrás, el service worker que queda en su dirección contesta esa
+// carpeta desde una caché que un script de la carta de entonces podía escribir.
+const PIDE_DE_ASSETS = /(?<![\w-])\/?assets\/[\w.-]+\.(?:js|css)/;
+const delPanel = [['panel.html', htmlPanel], ...archivosDe(carpetaPanel).filter((n) => /\.(?:js|css)$/.test(n)).map((n) => [`panel-assets/${n}`, readFileSync(join(carpetaPanel, n), 'utf8')])];
+const desdeAssets = delPanel.filter(([, contenido]) => PIDE_DE_ASSETS.test(contenido)).map(([nombre]) => nombre);
+if (desdeAssets.length > 0) {
+  fallar(`\nEl panel pide archivos de /assets/ (${desdeAssets.join(', ')}): los suyos van en /panel-assets/.`);
+}
+
+// Guarda del code splitting: el personal es su propio trozo, fuera de la carga inicial de la carta.
+const trozosArea = archivosDe(carpetaAssets).filter((n) => /^Area-.*\.js$/.test(n));
 console.log(`Trozos de área (React.lazy): ${trozosArea.length} → ${trozosArea.join(', ') || 'ninguno'}`);
 // Por nombre: un `import` estático del personal en la entrada se notaba sólo por el número de trozos.
 if (!trozosArea.some((n) => n.startsWith('Area-personal-'))) {
@@ -177,10 +188,10 @@ for (const [pantalla, prefijo] of [
   ['Ajustes', 'PantallaAjustes'],
 ]) {
   const patron = new RegExp(`^${prefijo}-.*\\.js$`);
-  const trozos = existsSync(carpetaAssets) ? readdirSync(carpetaAssets).filter((n) => patron.test(n)) : [];
+  const trozos = archivosDe(carpetaPanel).filter((n) => patron.test(n));
   console.log(`Trozo de la pantalla ${pantalla} (React.lazy): ${trozos.join(', ') || 'ninguno'}`);
   if (trozos.length === 0) {
-    fallar(`\nCode splitting roto: falta dist/assets/${prefijo}-*.js (la pantalla ${pantalla} debe cargarse con React.lazy).`);
+    fallar(`\nCode splitting roto: falta dist/panel-assets/${prefijo}-*.js (la pantalla ${pantalla} debe cargarse con React.lazy).`);
   }
   for (const [pagina, referencias] of [['index.html', rutas], ['panel.html', rutasPanel]]) {
     if (trozos.some((n) => [...referencias].some((r) => r.endsWith('/' + n)))) {
@@ -216,8 +227,8 @@ if (intrusos.length > 0) {
 // buscan las rutas de la API del panel y las marcas de Firebase.
 const MARCAS_DEL_PANEL = ['/api/v1/admin', '/admin/restaurantes', ...MARCAS_SDK];
 const NOMBRES_DEL_PANEL = /^(?:panel|Area-admin|Pantalla[A-Z]\w*|Asistente|index\.esm)-/;
-const enAssets = new Set(existsSync(carpetaAssets) ? readdirSync(carpetaAssets) : []);
-/** Los `.js` y `.css` de `assets/` que una página acaba pidiendo, siguiendo los nombres que cada `.js` escribe. */
+const enAssets = new Set(archivosDe(carpetaAssets));
+/** Los `.js` y `.css` de `assets/` que la carta acaba pidiendo, siguiendo los nombres que cada `.js` escribe. */
 function alcanzablesDesde(referencias) {
   const vistos = new Set();
   const pendientes = [...referencias].map((r) => r.split('/').pop());
@@ -251,10 +262,8 @@ for (const ruta of precarga) {
   precargaCruda += contenido.length;
   precargaGzip += gzip(contenido);
 }
-// El worker es de la carta: ni la página del panel ni nada que sólo ella pida (de inicio o con `import()`) se guarda
-// en el teléfono de un comensal. Lo que las dos páginas comparten sale con el mismo nombre y no cuenta.
-const soloDelPanel = new Set(['panel.html', ...alcanzablesDesde(rutasPanel).filter((n) => !deLaCarta.has(n)).map((n) => `assets/${n}`)]);
-const precargadosDelPanel = precarga.filter((ruta) => soloDelPanel.has(ruta));
+// El worker es de la carta: ni la página del panel ni sus trozos se guardan en el teléfono de un comensal.
+const precargadosDelPanel = precarga.filter((ruta) => ruta === 'panel.html' || ruta.startsWith('panel-assets/'));
 if (precargadosDelPanel.length > 0) {
   fallar(`\nLa precarga del service worker lleva archivos del panel: ${precargadosDelPanel.join(', ')}.`);
 }

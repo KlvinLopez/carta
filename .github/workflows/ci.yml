@@ -272,7 +272,13 @@ jobs:
           grep -q 'unregister' "$RUNNER_TEMP/sw-panel.js"
           curl -sf localhost:8000/sw.js > "$RUNNER_TEMP/sw-carta.js"
           if cmp -s "$RUNNER_TEMP/sw-panel.js" "$RUNNER_TEMP/sw-carta.js"; then echo "el panel sirve el worker de la carta"; exit 1; fi
-          test "$(codigo "${panel[@]}" localhost:8000/api/v1/p/menu/no-existe)" = "404"
+          test "$(codigo localhost:8000/openapi.json)" = "200"
+          test "$(codigo "${panel[@]}" localhost:8000/openapi.json)" = "404"
+          # Y al revés: los trozos del panel van aparte y la carta no los sirve (ADR-023).
+          trozo="$(grep -o '/panel-assets/[A-Za-z0-9_.-]*\.js' "$RUNNER_TEMP/panel.html" | head -1)"
+          test -n "$trozo"
+          test "$(codigo "${panel[@]}" "localhost:8000$trozo")" = "200"
+          test "$(codigo "localhost:8000$trozo")" = "404"
           # Cualquier otro nombre sólo llega a las sondas.
           test "$(codigo -H 'Host: otro.example' localhost:8000/)" = "404"
           test "$(codigo -H 'Host: otro.example' localhost:8000/health)" = "200"
@@ -351,7 +357,12 @@ jobs:
           VITE_FIREBASE_AUTH_DOMAIN: carta-ci.firebaseapp.com
           VITE_FIREBASE_PROJECT_ID: carta-ci
           VITE_FIREBASE_APP_ID: "1:1:web:ci"
-        run: npm --prefix frontend run build && node frontend/scripts/presupuesto.mjs
+        # Con una variable mal escrita el build saldría igual: se busca su valor en lo que carga el panel.
+        run: |
+          npm --prefix frontend run build
+          node frontend/scripts/presupuesto.mjs
+          trozo="$(grep -o '<script[^>]*src="/panel-assets/[A-Za-z0-9_.-]*\.js"' frontend/dist/panel.html | grep -o 'panel-assets/[A-Za-z0-9_.-]*\.js')"
+          grep -q 'carta-ci\.firebaseapp' "frontend/dist/$trozo"
 
   contrato:
     # Desfase entre el backend y el frontend (T-2.7): regenera el contrato OpenAPI del frontend y sus tipos desde
@@ -572,22 +583,28 @@ jobs:
       - name: Dependencias del backend (uv sync --locked)
         run: uv sync --locked
 
+      - name: Etiqueta v0.2.0 (la carta de antes, con el panel dentro)
+        # `verificar-panel.mjs` la construye y la sirve: es el control de cada ataque y la pestaña vieja de la
+        # mudanza. El checkout no trae etiquetas, y una etiqueta se puede mover: se exige el commit publicado.
+        # Va antes de Node: su lock entra en la clave de la caché, para que sus paquetes también se guarden.
+        run: |
+          git fetch --no-tags --depth=1 origin "+refs/tags/v0.2.0:refs/tags/v0.2.0"
+          test "$(git rev-parse 'v0.2.0^{commit}')" = "cf12d50be36fa42a5a607c0669bac1c4377067af"
+          git show v0.2.0:frontend/package-lock.json > lock-de-v0.2.0.json
+
       - name: Node 22 (el de la imagen Docker)
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: frontend/package-lock.json
+          cache-dependency-path: |
+            frontend/package-lock.json
+            lock-de-v0.2.0.json
 
       - name: Dependencias y build del frontend
         run: |
           npm --prefix frontend ci
           npm --prefix frontend run build
-
-      - name: Etiqueta v0.2.0 (la carta de antes, con el panel dentro)
-        # `verificar-panel.mjs` la construye y la sirve: es el control de cada ataque y la pestaña vieja de la
-        # mudanza. El checkout no trae etiquetas. Las dependencias de su `npm ci` salen de la caché de arriba.
-        run: git fetch --no-tags --depth=1 origin "+refs/tags/v0.2.0:refs/tags/v0.2.0"
 
       - name: Playwright (versión fijada) y su Chromium
         # Fuera de `frontend/`: la app no depende de Playwright. Sin `--with-deps`: el runner ya trae las bibliotecas

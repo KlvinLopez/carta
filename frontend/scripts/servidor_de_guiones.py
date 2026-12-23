@@ -104,7 +104,9 @@ class _PanelEnLaCarta:
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         ruta = scope.get("path", "")
-        del_panel = ruta == "/admin" or ruta.startswith(("/admin/", "/api/v1/admin"))
+        del_panel = ruta == "/admin" or ruta.startswith(
+            ("/admin/", "/panel-assets/", "/api/v1/admin")
+        )
         if scope["type"] != "http" or not del_panel:
             await self.dentro(scope, receive, send)
             return

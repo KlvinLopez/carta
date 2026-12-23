@@ -996,7 +996,10 @@ def test_comprobar_paneles_pregunta_donde_vive_el_panel(
         codigo = MOMENTOS[momento][host]
         if codigo != "200":
             return codigo or "000", ""
-        return "200", '<script src="/assets/a.js">' if camino == "admin" else f'k="{llave}"'
+        if camino == "admin":
+            return "200", '<script src="/panel-assets/a.js">'
+        assert camino == "panel-assets/a.js" or vive == "carta.cooking"
+        return "200", f'k="{llave}"'
 
     monkeypatch.setattr(guion, "curl", curl)
     guion.llaves_de_firebase()

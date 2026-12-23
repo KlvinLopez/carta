@@ -22,7 +22,7 @@ BASE_DEL_CLIENTE = "http://cliente-de-pruebas"
 # Lo que lee `Settings` en un proceso aparte (uvicorn de verdad).
 VARIABLES_DE_LOS_SITIOS = {"DOMINIO": SITIO_CARTA, "DOMINIO_PANEL": SITIO_PANEL}
 
-_PREFIJOS_DEL_PANEL = ("/admin", "/api/v1/admin")
+_PREFIJOS_DEL_PANEL = ("/admin", "/api/v1/admin", "/panel-assets")
 
 
 def sitio_de_ruta(ruta: str) -> str:

@@ -238,6 +238,22 @@ def test_un_dominio_publico_arranca_en_produccion() -> None:
     assert s.DOMINIO == "carta.cooking"
 
 
+@pytest.mark.parametrize("entorno", ["staging", "produccion"])
+@pytest.mark.parametrize(
+    ("variable", "valor"),
+    [
+        ("DOMINIO", "carta.cooking:8443"),
+        ("DOMINIO", "carta.cooking:443"),
+        ("DOMINIO_PANEL", "panel.carta.cooking:8443"),
+    ],
+)
+def test_fuera_de_desarrollo_un_dominio_con_puerto_no_arranca(
+    entorno: str, variable: str, valor: str
+) -> None:
+    with pytest.raises(ValidationError, match=f"{variable}='{valor}' lleva puerto"):
+        crear(ENTORNO=entorno, SECRET_KEY=SECRETO_FUERTE, **{variable: valor}, **R2_COMPLETO)
+
+
 # --- DOMINIO_PANEL: la dirección del panel del dueño (T-4.39, ADR-023 §1) ----------------
 
 
@@ -323,7 +339,6 @@ def test_una_errata_en_el_panel_no_manda_al_dueno_a_otro_dominio(carta: str, pan
     [
         ("staging", "staging.carta.cooking", "panel-staging.carta.cooking"),
         ("produccion", "carta.cooking", "panel.carta.cooking"),
-        ("produccion", "carta.cooking:443", "panel.carta.cooking"),
     ],
 )
 def test_los_nombres_de_la_guia_arrancan(entorno: str, carta: str, panel: str) -> None:

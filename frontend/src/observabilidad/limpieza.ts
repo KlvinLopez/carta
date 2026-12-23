@@ -33,8 +33,8 @@ export function rutaSegura(url: unknown): string {
     ruta = url.split(/[?#]/, 1)[0] ?? '';
   }
   if (RUTA_DEL_COMENSAL.test(ruta)) return RUTA_COMENSAL;
-  // Los archivos del paquete (`/assets/index-<hash>.js`) llevan el nombre que Vite les da: sin códigos que tachar.
-  if (ruta.startsWith('/assets/')) return ruta;
+  // Los archivos del paquete (`/assets/…`, `/panel-assets/…`) llevan el nombre que Vite les da: sin códigos que tachar.
+  if (ruta.startsWith('/assets/') || ruta.startsWith('/panel-assets/')) return ruta;
   return ruta.replace(UUID, '<id>').replace(PALABRA_CODIGO, TACHADO);
 }
 

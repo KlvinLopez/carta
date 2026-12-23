@@ -16,18 +16,20 @@ function dist(js: string, trozosExtra: string[] = TROZOS_DE_PANTALLA): string {
   const raiz = mkdtempSync(join(tmpdir(), 'presupuesto-'));
   creados.push(raiz);
   mkdirSync(join(raiz, 'assets'));
+  mkdirSync(join(raiz, 'panel-assets'));
   writeFileSync(
     join(raiz, 'index.html'),
     '<!doctype html><html><head><script type="module" src="/assets/index-a.js"></script></head><body></body></html>',
   );
   writeFileSync(join(raiz, 'assets', 'index-a.js'), js);
   escribirPanel(raiz);
-  writeFileSync(join(raiz, 'assets', 'panel-a.js'), 'const api = "/api/v1/admin";');
-  for (const n of ['Area-comensal-1.js', 'Area-personal-1.js', ...trozosExtra]) writeFileSync(join(raiz, 'assets', n), '//');
+  writeFileSync(join(raiz, 'panel-assets', 'panel-a.js'), 'const api = "/api/v1/admin";');
+  for (const n of ['Area-comensal-1.js', 'Area-personal-1.js']) writeFileSync(join(raiz, 'assets', n), '//');
+  for (const n of trozosExtra) writeFileSync(join(raiz, 'panel-assets', n), '//');
   return raiz;
 }
 
-const PANEL_HTML = '<!doctype html><html><head><script type="module" src="/assets/panel-a.js"></script></head><body></body></html>';
+const PANEL_HTML = '<!doctype html><html><head><script type="module" src="/panel-assets/panel-a.js"></script></head><body></body></html>';
 function escribirPanel(raiz: string, cabeza = '') {
   writeFileSync(join(raiz, 'panel.html'), PANEL_HTML.replace('<head>', `<head>${cabeza}`));
 }
@@ -87,14 +89,15 @@ describe('presupuesto.mjs: el SDK de Sentry no entra a la carga inicial (T-4.2)'
 });
 
 describe('presupuesto.mjs: la pantalla Menú es su propio trozo (T-1.12)', () => {
-  it('sin dist/assets/PantallaMenu-*.js falla (alguien quitó el React.lazy)', () => {
+  it('sin dist/panel-assets/PantallaMenu-*.js falla (alguien quitó el React.lazy)', () => {
     const { codigo, salida } = correr(dist('console.log("hola");', []));
     expect(codigo).toBe(1);
-    expect(salida).toContain('falta dist/assets/PantallaMenu-*.js');
+    expect(salida).toContain('falta dist/panel-assets/PantallaMenu-*.js');
   });
 
   it('si index.html lo carga de inicio falla', () => {
     const carpeta = dist('console.log("hola");');
+    writeFileSync(join(carpeta, 'assets', 'PantallaMenu-1.js'), '//');
     writeFileSync(
       join(carpeta, 'index.html'),
       '<!doctype html><html><head><script type="module" src="/assets/index-a.js"></script><link rel="modulepreload" href="/assets/PantallaMenu-1.js"></head><body></body></html>',
@@ -106,15 +109,16 @@ describe('presupuesto.mjs: la pantalla Menú es su propio trozo (T-1.12)', () =>
 });
 
 describe('presupuesto.mjs: Mesas, Personal y Ajustes son sus propios trozos (T-1.13)', () => {
-  it.each(['PantallaMesas', 'PantallaPersonal', 'PantallaAjustes'])('sin dist/assets/%s-*.js falla', (nombre) => {
+  it.each(['PantallaMesas', 'PantallaPersonal', 'PantallaAjustes'])('sin dist/panel-assets/%s-*.js falla', (nombre) => {
     const trozos = TROZOS_DE_PANTALLA.filter((n) => !n.startsWith(nombre));
     const { codigo, salida } = correr(dist('console.log("hola");', trozos));
     expect(codigo).toBe(1);
-    expect(salida).toContain(`falta dist/assets/${nombre}-*.js`);
+    expect(salida).toContain(`falta dist/panel-assets/${nombre}-*.js`);
   });
 
   it.each(['PantallaMesas', 'PantallaPersonal', 'PantallaAjustes'])('si index.html carga %s de inicio falla', (nombre) => {
     const carpeta = dist('console.log("hola");');
+    writeFileSync(join(carpeta, 'assets', `${nombre}-1.js`), '//');
     writeFileSync(
       join(carpeta, 'index.html'),
       `<!doctype html><html><head><script type="module" src="/assets/index-a.js"></script><link rel="modulepreload" href="/assets/${nombre}-1.js"></head><body></body></html>`,
@@ -213,6 +217,7 @@ describe('presupuesto.mjs: nada del panel en la carta y el panel sin lo de la ca
   ])('falla si la carta alcanza el panel por %s', (_como, entrada, trozo) => {
     const raiz = dist(entrada);
     writeFileSync(join(raiz, 'assets', 'otro-1.js'), trozo);
+    writeFileSync(join(raiz, 'assets', 'PantallaMenu-1.js'), '//');
     const { codigo, salida } = correr(raiz);
     expect(codigo).toBe(1);
     expect(salida).toContain('La carta alcanza código del panel');
@@ -231,7 +236,7 @@ describe('presupuesto.mjs: nada del panel en la carta y el panel sin lo de la ca
     ['Sentry', 'const sdk = "sentry.javascript.browser";', 'SDK de Sentry está en la carga inicial del panel'],
   ])('falla si la entrada del panel lleva el SDK de %s', (_sdk, js, mensaje) => {
     const raiz = dist('console.log("hola");');
-    writeFileSync(join(raiz, 'assets', 'panel-a.js'), js);
+    writeFileSync(join(raiz, 'panel-assets', 'panel-a.js'), js);
     const { codigo, salida } = correr(raiz);
     expect(codigo).toBe(1);
     expect(salida).toContain(mensaje);
@@ -239,7 +244,7 @@ describe('presupuesto.mjs: nada del panel en la carta y el panel sin lo de la ca
 
   it('el authDomain de la configuración en la entrada del panel no es el SDK', () => {
     const raiz = dist('console.log("hola");');
-    writeFileSync(join(raiz, 'assets', 'panel-a.js'), 'const authDomain = "x.firebaseapp.com";');
+    writeFileSync(join(raiz, 'panel-assets', 'panel-a.js'), 'const authDomain = "x.firebaseapp.com";');
     const { codigo, salida } = correr(raiz);
     expect(salida).toContain('Presupuesto en verde');
     expect(codigo).toBe(0);
@@ -247,25 +252,33 @@ describe('presupuesto.mjs: nada del panel en la carta y el panel sin lo de la ca
 
   it('falla si una pantalla del panel entra de inicio en el panel', () => {
     const raiz = dist('console.log("hola");');
-    escribirPanel(raiz, '<link rel="modulepreload" href="/assets/PantallaMesas-1.js">');
+    escribirPanel(raiz, '<link rel="modulepreload" href="/panel-assets/PantallaMesas-1.js">');
     const { codigo, salida } = correr(raiz);
     expect(codigo).toBe(1);
     expect(salida).toContain('panel.html carga de inicio PantallaMesas-1.js');
   });
 
-  // La precarga sale de lo que importa el comensal; `comun-1.js` no tiene nombre ni marca del panel y la carta no lo
-  // nombra desde su entrada: lo único que lo delata es que también lo pide el panel.
   it.each([
-    ['de inicio', 'import "./comun-1.js";', {}],
-    ['desde un trozo perezoso', 'a=()=>import("./otro-1.js")', { 'otro-1.js': 'import "./comun-1.js";' }],
-  ])('falla si la precarga del worker lleva un archivo que el panel pide %s', (_como, entrada, extra) => {
+    ['la página del panel lo carga de inicio', (raiz: string) => escribirPanel(raiz, '<link rel="modulepreload" href="/assets/comun-1.js">'), 'panel.html'],
+    ['un trozo lo importa con su ruta', (raiz: string) => writeFileSync(join(raiz, 'panel-assets', 'panel-a.js'), 'const m=["assets/comun-1.js"]'), 'panel-assets/panel-a.js'],
+    ['un estilo lo pide', (raiz: string) => writeFileSync(join(raiz, 'panel-assets', 'panel-a.css'), '@import url(/assets/comun-1.css);'), 'panel-assets/panel-a.css'],
+  ])('falla si el panel pide algo de /assets/: %s', (_como, sembrar, quien) => {
     const raiz = dist('console.log("hola");');
-    for (const [nombre, contenido] of Object.entries({ 'comun-1.js': '//', ...extra })) writeFileSync(join(raiz, 'assets', nombre), contenido as string);
-    writeFileSync(join(raiz, 'assets', 'panel-a.js'), entrada);
-    writeFileSync(join(raiz, 'assets', 'Area-comensal-1.js'), 'import "./comun-1.js";');
+    writeFileSync(join(raiz, 'assets', 'comun-1.js'), '//');
+    writeFileSync(join(raiz, 'assets', 'comun-1.css'), '');
+    sembrar(raiz);
     const { codigo, salida } = correr(raiz);
     expect(codigo).toBe(1);
-    expect(salida).toContain('La precarga del service worker lleva archivos del panel: assets/comun-1.js');
+    expect(salida).toContain(`El panel pide archivos de /assets/ (${quien})`);
+  });
+
+  it('falla si la precarga del worker lleva un archivo del panel', () => {
+    const raiz = dist('console.log("hola");');
+    writeFileSync(join(raiz, 'panel-assets', 'comun-1.js'), '//');
+    writeFileSync(join(raiz, 'assets', 'Area-comensal-1.js'), 'import "../panel-assets/comun-1.js";');
+    const { codigo, salida } = correr(raiz);
+    expect(codigo).toBe(1);
+    expect(salida).toContain('La precarga del service worker lleva archivos del panel: panel-assets/comun-1.js');
     expect(salida).not.toContain('sin nada del panel');
   });
 
@@ -280,7 +293,7 @@ describe('presupuesto.mjs: nada del panel en la carta y el panel sin lo de la ca
 
   it('falla si la carga inicial del panel pasa de 250 KB', () => {
     const raiz = dist('console.log("hola");');
-    writeFileSync(join(raiz, 'assets', 'panel-a.js'), PESADO());
+    writeFileSync(join(raiz, 'panel-assets', 'panel-a.js'), PESADO());
     const { codigo, salida } = correr(raiz);
     expect(codigo).toBe(1);
     expect(salida).toContain('Presupuesto excedido en el panel');

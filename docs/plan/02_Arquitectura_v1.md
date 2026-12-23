@@ -84,7 +84,7 @@ flowchart LR
 
 | Petición | Ruta | Quién responde | Caché |
 |---|---|---|---|
-| PWA y estáticos | `/`, `/m/*`, `/staff/*`, `/admin/*`, `/assets/*` | Caddy desde `frontend/dist` | Cloudflare 1 año (nombres con hash); `index.html` sin caché |
+| PWA y estáticos | `/`, `/m/*`, `/staff/*`, `/admin/*`, `/assets/*`, `/panel-assets/*` | Caddy desde `frontend/dist` | Cloudflare 1 año (nombres con hash); `index.html` sin caché |
 | Menú público | `GET /api/v1/p/menu/{slug}` | API, **sin cookie**, `Cache-Control: public, max-age=30, s-maxage=30` + `ETag` | Cloudflare 30 s (AC-04.4: ninguna copia anterior a un cambio vive más de 30 s, y el comensal vuelve a pedir el menú cada 25 s); purga por API al editar el menú (en segundo plano, agrupada; T-1.3). El `ETag` lleva la versión del contenido y la ruta no rellena el borde con caché local de otra generación |
 | Fotos de platillos | `https://img.<dominio>/...` | R2 detrás de Cloudflare | 1 año, nombres inmutables por hash |
 | Línea de avisos del comensal | `GET /api/v1/p/sesion/eventos` (`text/event-stream`, abierta mientras se ve la página) | API; `hola` con la versión, `cambio` por cada aviso de `LISTEN/NOTIFY`, latido tras 25 s de silencio, cierre a los 10 min ± 20 % (§6) | Nunca en el borde (`no-store, no-transform`); regla de Cloudflare sin búfer si hace falta (ADR-018) |

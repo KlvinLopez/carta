@@ -367,6 +367,16 @@ class Settings(BaseSettings):
                 f"DOMINIO_PANEL={self.DOMINIO_PANEL!r} es la misma dirección que DOMINIO: el "
                 "panel y la carta necesitan una cada uno (el puerto no las distingue)."
             )
+        # La guarda de origen, el QR y la redirección al panel arman `https://{dominio}`, y el
+        # borde sólo sirve el 443: con un puerto, desplegado, apuntarían a donde no hay nadie.
+        if self.ENTORNO in ("staging", "produccion"):
+            for nombre in ("DOMINIO", "DOMINIO_PANEL"):
+                valor = getattr(self, nombre)
+                if valor != sin_puerto(valor):
+                    raise ValueError(
+                        f"{nombre}={valor!r} lleva puerto: con ENTORNO={self.ENTORNO} va sólo el "
+                        f"nombre (p. ej. {EJEMPLOS_DE_DOMINIO[nombre]})."
+                    )
         return self
 
     @model_validator(mode="after")

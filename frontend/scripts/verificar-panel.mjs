@@ -20,14 +20,14 @@
  *        pedidos en vivo, la cámara tras recargar, el enlace del personal y la carta, que vacía lo de antes;
  *   5.   una pestaña vieja de v0.2.0: guardar, subir una foto y lo que pasa al abrir la carta al lado;
  *   6.   el marcador con el worker de v0.2.0 puesto, con red lenta y sin red;
- *   7-8. la marcha atrás y la vuelta, también con mala red;
+ *   7-8. la marcha atrás y la vuelta, también con mala red, y lo que un script deja sembrado durante la marcha atrás;
  *   9.   el enlace de acceso mientras el worker de apagado quita el de v0.2.0: el código sirve una sola vez.
  * Una línea ✓ o ✗ por comprobación; código 0 sólo si todas pasan. Entrar con Google (ventana emergente) no se simula:
  * es de la comprobación a mano (§6.3).
  */
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -64,13 +64,23 @@ const construir = (frontend) =>
   });
 
 /** El frontend de este árbol, en una copia: el `dist/` del repositorio es el que usan los otros guiones. */
-function construirHoy(carpeta) {
+function construirHoy(carpeta, nombre = 'hoy', ajustar = () => {}) {
   const origen = join(RAIZ, 'frontend');
-  const destino = join(carpeta, 'hoy');
+  const destino = join(carpeta, nombre);
   cpSync(origen, destino, { recursive: true, filter: (de) => !['node_modules', 'dist'].includes(relative(origen, de)) });
+  ajustar(destino);
   symlinkSync(join(origen, 'node_modules'), join(destino, 'node_modules'), 'dir');
   construir(destino);
   return join(destino, 'dist');
+}
+
+/** El control del sembrado: la app de hoy con los trozos del panel en `/assets/`, como los de la carta. */
+function panelEnAssets(frontend) {
+  const config = join(frontend, 'vite.config.ts');
+  const texto = readFileSync(config, 'utf8');
+  const linea = "const CARPETA_DEL_PANEL = 'panel-assets';";
+  if (!texto.includes(linea)) throw new Error(`vite.config.ts ya no dice «${linea}»: el control del sembrado no puede armarse.`);
+  writeFileSync(config, texto.replace(linea, "const CARPETA_DEL_PANEL = 'assets';"));
 }
 
 /** El árbol entero de la etiqueta, con sus dependencias de entonces. */
@@ -161,6 +171,7 @@ async function main() {
   let navegador;
   try {
     const distHoy = construirHoy(carpeta);
+    const distPanelEnAssets = construirHoy(carpeta, 'panel-en-assets', panelEnAssets);
     const { arbol, dist: distAntes } = construirAntes(carpeta);
     const token = tokenDeGuion();
     frente = await abrirFrente({ token, uid: 'duena' });
@@ -172,7 +183,8 @@ async function main() {
     const antes = await servidor.arrancarOtra({ arbol, dist: distAntes, nombre: 'antes' });
     const junto = await servidor.arrancarOtra({ dist: servidor.dist, nombre: 'junto', entorno: { CARTA_GUION_JUNTO: '1' } });
     const sinArreglo = await servidor.arrancarOtra({ dist: servidor.dist, nombre: 'sin-arreglo', entorno: { CARTA_GUION_APAGADO_SIN_ARREGLO: '1' } });
-    const puertos = { antes: antes.puerto, junto: junto.puerto, sinArreglo: sinArreglo.puerto, hoy: servidor.puerto };
+    const conPanelEnAssets = await servidor.arrancarOtra({ dist: distPanelEnAssets, nombre: 'panel-en-assets' });
+    const puertos = { antes: antes.puerto, junto: junto.puerto, sinArreglo: sinArreglo.puerto, panelEnAssets: conPanelEnAssets.puerto, hoy: servidor.puerto };
     /** Lo que en producción es un despliegue (o un Rollback): desde aquí contesta esa versión en las dos direcciones. */
     const publicar = (version) => {
       frente.estado.destino = puertos[version];
@@ -207,6 +219,9 @@ async function main() {
       await pagina.getByText('Te enviamos un enlace a').waitFor();
       await pagina.goto(enlaceDelCorreo());
       await enElMenu(pagina);
+      // El encabezado sale ya con «Cargando tu carta…»: quien publica otra versión con esa lectura en vuelo se queda
+      // sin platillos.
+      await pagina.getByRole('button', { name: /^Editar / }).first().waitFor();
     }
     /** Lo guardado en un origen, leído desde un documento sin código (un icono): abrir la carta ya lo vaciaría. */
     async function guardadoEn(contexto, origen) {
@@ -373,6 +388,7 @@ async function main() {
       await correo.locator('#correo-confirmar').fill(CORREO);
       await correo.getByRole('button', { name: 'Terminar de entrar' }).click();
       await enElMenu(correo);
+      // @ac AC-43.8
       comprobar('confirma su correo y entra', new URL(correo.url()).origin === frente.panel);
 
       // Un script de la carta deja para todo el dominio una cookie con el nombre del pase de la línea.
@@ -404,12 +420,14 @@ async function main() {
       const lista = correo.locator('[aria-label="Mesa 1, Comanda lista"]');
       await lista.waitFor({ timeout: 10_000 }).catch(() => {});
       const etiqueta = await correo.locator('[aria-label^="Mesa 1,"]').first().getAttribute('aria-label');
+      // @ac AC-43.8
       comprobar('la comanda de la mesa 1 aparece en Pedidos sin recargar', (await lista.count()) === 1 && (await correo.evaluate(() => window.__sinRecargar === true)), etiqueta);
 
       await correo.goto(`${frente.panel}/admin/personal`);
       await correo.reload();
       await correo.getByRole('heading', { name: 'Personal', exact: true }).waitFor();
       const camara = await correo.evaluate(abreLaCamara);
+      // @ac AC-43.8
       comprobar('en Personal, tras recargar, la cámara abre', camara === 'abre', camara);
 
       await correo.goto(`${frente.panel}/admin/ajustes`);
@@ -491,8 +509,9 @@ async function main() {
       publicar('hoy');
       frente.peticiones.length = 0;
       await segunda.getByRole('link', { name: 'Pedidos' }).click();
-      await esperar(1500);
-      comprobar(`Pedidos de v0.2.0 no abre ninguna línea de avisos`, !frente.peticiones.some((p) => p.url.includes('/eventos')));
+      const marcadorFijo = segunda.getByText('Todavía no hay pedidos');
+      await marcadorFijo.waitFor({ timeout: 10_000 }).catch(() => {});
+      comprobar('Pedidos de v0.2.0 enseña su texto fijo, «Todavía no hay pedidos», sin decir la dirección', (await marcadorFijo.count()) === 1 && (await segunda.getByText(AVISO).count()) === 0);
       const guardadas = await segunda.evaluate(sesionesGuardadas);
       comprobar('antes de abrir la carta, su sesión está guardada', guardadas.length === 1, `${guardadas.length}`);
 
@@ -540,6 +559,17 @@ async function main() {
       await contexto.close();
     }
 
+    /** Abre el marcador de antes, dice en qué dirección acabó y cierra la pestaña. */
+    async function abrirElMarcador(contexto) {
+      const pagina = await contexto.newPage();
+      await pagina.goto(`${frente.carta}/admin/menu`, { waitUntil: 'commit' });
+      const aviso = pagina.getByText(AVISO).first();
+      await Promise.any([aviso.waitFor({ timeout: 45_000 }), pagina.waitForURL((u) => u.origin === frente.panel, { timeout: 45_000 })]);
+      const donde = new URL(pagina.url()).origin;
+      await pagina.close();
+      return donde;
+    }
+
     console.log('6b. El marcador viejo con el HTML a 4 s: cerrar y volver a abrir');
     for (const conVecina of [false, true]) {
       publicar('antes');
@@ -554,20 +584,31 @@ async function main() {
 
       publicar('hoy');
       frente.estado.retrasoDeDocumentos = 4000;
-      async function abrirElMarcador() {
-        const pagina = await contexto.newPage();
-        await pagina.goto(`${frente.carta}/admin/menu`, { waitUntil: 'commit' });
-        const aviso = pagina.getByText(AVISO).first();
-        await Promise.any([aviso.waitFor({ timeout: 45_000 }), pagina.waitForURL((u) => u.origin === frente.panel, { timeout: 45_000 })]);
-        const donde = new URL(pagina.url()).origin;
-        await pagina.close();
-        return donde;
-      }
-      comprobar(`${conVecina ? 'con otra pestaña de la carta abierta, ' : ''}la primera visita es el panel de antes, que dice la dirección nueva`, (await abrirElMarcador()) === frente.carta);
-      const segunda = await abrirElMarcador();
+      comprobar(`${conVecina ? 'con otra pestaña de la carta abierta, ' : ''}la primera visita es el panel de antes, que dice la dirección nueva`, (await abrirElMarcador(contexto)) === frente.carta);
+      const segunda = await abrirElMarcador(contexto);
       if (conVecina) comprobar('y con ella abierta, cerrar y volver a abrir no basta: sigue el panel de antes, con su aviso', segunda === frente.carta, segunda);
       else comprobar('cerrar la pestaña y volver a abrir basta para llegar al panel nuevo', segunda === frente.panel, segunda);
       frente.estado.retrasoDeDocumentos = 0;
+      await contexto.close();
+    }
+
+    console.log('6c. El marcador viejo con toda la red a 4 s: cerrar, esperar un momento y volver a abrir');
+    {
+      publicar('antes');
+      const contexto = await nuevoContexto();
+      const primera = await contexto.newPage();
+      await entrar(primera, frente.carta);
+      await conWorker(primera);
+      await primera.close();
+
+      publicar('hoy');
+      frente.estado.retraso = 4000;
+      comprobar('la primera visita es el panel de antes', (await abrirElMarcador(contexto)) === frente.carta);
+      // Sin pestañas abiertas, el worker de la versión nueva baja y releva al de antes: tarda lo que la red.
+      await new Promise((r) => setTimeout(r, 20_000));
+      const despues = await abrirElMarcador(contexto);
+      comprobar('y 20 s después de cerrarla, abrirlo llega al panel nuevo', despues === frente.panel, despues);
+      frente.estado.retraso = 0;
       await contexto.close();
     }
 
@@ -602,6 +643,49 @@ async function main() {
       comprobar('en la carga siguiente no queda worker ni caché en el panel', await esperarA(async () => (await workers()) === 0 && (await caches_()).length === 0, { plazo: 10_000 }), JSON.stringify(await caches_()));
       comprobar('sigue dentro y ningún worker controla la página', await panel.evaluate(() => !navigator.serviceWorker.controller));
       await contexto.close();
+    }
+
+    // Mientras dura el Rollback, la dirección del panel sirve la carta de antes con su worker, que contesta `/assets/`
+    // desde una caché que cualquier script de esa carta puede escribir. Al volver a avanzar, la primera carga del panel
+    // pasa todavía por él: sus trozos no pueden vivir ahí.
+    /** Un script de la carta de v0.2.0 siembra código falso con el nombre del trozo de entrada del panel de `version`. */
+    async function sembrar(version, dist) {
+      const trozo = readFileSync(join(dist, 'panel.html'), 'utf8').match(/type="module"[^>]* src="([^"]+)"/)[1];
+      publicar(version);
+      const contexto = await nuevoContexto();
+      await entrar(await contexto.newPage(), frente.panel);
+      publicar('antes');
+      const carta = await contexto.newPage();
+      await carta.goto(`${frente.panel}/m/${encodeURIComponent(demas.at(-1).codigo)}`);
+      await carta.evaluate(() => navigator.serviceWorker.ready.then(() => true));
+      // El código sembrado anota cuántas sesiones puede leer y después carga el de verdad: la dueña no nota nada.
+      const sembrado = await carta.evaluate(async (ruta) => {
+        const codigo = `const filas = await new Promise((listo) => { const p = indexedDB.open('firebaseLocalStorageDb'); p.onsuccess = () => {
+          const t = p.result.transaction('firebaseLocalStorage').objectStore('firebaseLocalStorage').getAll(); t.onsuccess = () => listo(t.result); }; });
+          localStorage.setItem('corrio', String(filas.filter((f) => f.value?.stsTokenManager?.refreshToken).length));
+          await import('${ruta}?limpio');`;
+        const copias = await caches.open('carta-estaticos-v1');
+        await copias.put(new Request(ruta), new Response(codigo, { status: 200, headers: { 'content-type': 'text/javascript' } }));
+        return Boolean(await caches.match(ruta));
+      }, trozo);
+      await carta.close();
+
+      publicar(version);
+      const panel = await contexto.newPage();
+      const documento = await panel.goto(`${frente.panel}/admin`);
+      const porElWorker = documento.fromServiceWorker();
+      await enElMenu(panel);
+      const anotado = () => panel.evaluate(() => localStorage.getItem('corrio')).catch(() => null);
+      if (version === 'panelEnAssets') await esperarA(async () => (await anotado()) !== null, { plazo: 10_000 });
+      const corrio = await anotado();
+      await contexto.close();
+      return { trozo: trozo.split('/')[1], sembrado, porElWorker, corrio };
+    }
+    {
+      const control = await sembrar('panelEnAssets', distPanelEnAssets);
+      comprobar('control: con los trozos del panel en /assets/, el código sembrado durante el Rollback corre y lee la sesión', control.trozo === 'assets' && control.corrio === '1', JSON.stringify(control));
+      const hoy = await sembrar('hoy', distHoy);
+      comprobar('con los de hoy, sembrado igual y con la primera carga por el worker de antes, no corre', hoy.trozo === 'panel-assets' && hoy.sembrado && hoy.porElWorker && hoy.corrio === null, JSON.stringify(hoy));
     }
 
     // Con la red a más de 3 s el worker de v0.2.0 da su copia, así que el código del panel de hoy nunca corre: lo quita

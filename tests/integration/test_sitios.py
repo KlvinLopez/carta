@@ -29,7 +29,7 @@ from app.core.config import settings
 from app.db.models import Mesa, Platillo, Restaurante
 from app.main import app, create_app
 from tests.cabeceras_pruebas import comprobar_carta, comprobar_panel, poner_firebase
-from tests.dist_pruebas import MARCA_PANEL, SW, construir_dist
+from tests.dist_pruebas import MARCA_PANEL, PANEL_JS, SW, construir_dist
 from tests.llave_pruebas import llave_del_personal
 from tests.sitios_pruebas import SITIO_CARTA, SITIO_PANEL
 
@@ -38,6 +38,7 @@ P = "/api/v1/p"
 OP = "/api/v1/op"
 CARTA, PANEL, OTRO = SITIO_CARTA, SITIO_PANEL, "otro.ejemplo"
 ASSET = "/assets/Area-a1b2c3d4.js"
+DEL_PANEL = f"/{PANEL_JS}"
 
 Pedir = Callable[..., Awaitable[Response]]
 
@@ -334,6 +335,9 @@ async def test_una_ruta_nueva_sin_clasificar_no_contesta_ni_en_desarrollo(
         (CARTA, "GET", f"{P}/explota", 500),
         (PANEL, "GET", "/", 302),
         (PANEL, "GET", ASSET, 200),
+        (PANEL, "GET", DEL_PANEL, 200),
+        (CARTA, "GET", DEL_PANEL, 404),
+        (OTRO, "GET", DEL_PANEL, 404),
         (PANEL, "GET", "/icono.svg", 200),
         (PANEL, "GET", "/sw.js", 200),
         (PANEL, "GET", "/assets/no-existe.js", 404),

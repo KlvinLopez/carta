@@ -2,7 +2,7 @@
 
 Qué se sirve y con qué caché:
 
-- `/assets/*` y `/fonts/*` (nombres con hash, o fuentes que no cambian):
+- `/assets/*`, `/panel-assets/*` y `/fonts/*` (nombres con hash, o fuentes que no cambian):
   `Cache-Control: public, max-age=31536000, immutable`.
 - `index.html` para `/`, `/m/*` y `/staff/*`, y `panel.html` para `/admin*` (la entrada propia
   del panel, ADR-023 §4): `Cache-Control: no-cache` (el navegador revalida siempre y recibe 304 si
@@ -21,7 +21,7 @@ Qué no:
 - Cualquier otra ruta (`/wp-admin`, `/otra`) es 404 JSON: la SPA sólo vive bajo sus prefijos.
 - Sólo `GET` y `HEAD`; nada fuera del dist (`..`, dotfiles, directorios).
 
-Cómo: dos montajes de `StaticFiles` para `/assets` y `/fonts`, y `RespaldoSpa` como
+Cómo: un montaje de `StaticFiles` por cada carpeta inmutable, y `RespaldoSpa` como
 `router.default`, el ASGI al que Starlette recurre **cuando ninguna ruta coincide** (en lugar
 de su `not_found`). Así `/health`, `/docs` y la API conservan sus 405 (un montaje en `/` o una
 ruta comodín los taparía), y una ruta de la SPA con `%` mal codificado (`/m/%ZZ`) llega aquí
@@ -72,7 +72,7 @@ CACHE_INMUTABLE = "public, max-age=31536000, immutable"
 CACHE_REVALIDAR = "no-cache"
 DOCUMENTO_CARTA = "index.html"
 DOCUMENTOS = (DOCUMENTO_CARTA, DOCUMENTO_PANEL)
-CARPETAS_INMUTABLES = ("assets", "fonts")
+CARPETAS_INMUTABLES = ("assets", "panel-assets", "fonts")
 # El `/sw.js` del panel (AC-43.14). Una versión anterior a T-4.39 instala el suyo en las dos
 # direcciones: tras una marcha atrás se queda en la del panel, y con la red a más de 3 s contesta con
 # su `index.html` en lugar de `panel.html`, cuyo código es el que lo quitaría. El navegador busca

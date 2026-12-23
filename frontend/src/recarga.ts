@@ -26,7 +26,7 @@ export interface Ventana {
   navigator?: { onLine: boolean };
 }
 
-const URL_EN_EL_MENSAJE = /(?:https?:\/\/[^\s"'()<>]+|\/assets\/[^\s"'()<>]+)/;
+const URL_EN_EL_MENSAJE = /(?:https?:\/\/[^\s"'()<>]+|\/(?:panel-)?assets\/[^\s"'()<>]+)/;
 // El trozo del SDK (`observabilidad/cargado.ts`) que Vite nombra `cargado-<hash>.js`.
 const TROZO_DE_OBSERVABILIDAD = /\/cargado-[A-Za-z0-9_-]+\.js(?:[?#].*)?$/;
 

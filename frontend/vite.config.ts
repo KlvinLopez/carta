@@ -20,6 +20,26 @@ import { sinPanelEnLaCarta } from './scripts/sin-panel.mjs';
 // cachés y toma el control en una carga (con `skipWaiting`), y la página deja de registrar uno nuevo. Ver deploy/README.md.
 const swApagado = process.env.VITE_SW_APAGADO === '1';
 
+/**
+ * Los tres trozos de área se llaman igual (`Area`): se distinguen por la carpeta para que el armazón del service worker
+ * pueda precargar sólo el del comensal.
+ */
+function nombreDeTrozo(carpeta: string) {
+  return (chunk: { name: string; moduleIds: string[] }): string => {
+    if (chunk.name !== 'Area') return `${carpeta}/[name]-[hash].js`;
+    const modulos = chunk.moduleIds.map((m) => m.replaceAll('\\', '/'));
+    const area = ['comensal', 'personal', 'admin'].find((a) => modulos.some((m) => m.endsWith(`/src/${a}/Area.tsx`)));
+    return area ? `${carpeta}/Area-${area}-[hash].js` : `${carpeta}/Area-[hash].js`;
+  };
+}
+
+/**
+ * El panel no comparte carpeta con la carta. Tras una marcha atrás, en su dirección queda el service worker de la
+ * versión anterior, que contesta `/assets/` desde una caché que cualquier script de esa carta puede escribir: con el
+ * panel ahí, su primera carga al volver a avanzar ejecutaría lo que hubiera sembrado (ADR-023).
+ */
+const CARPETA_DEL_PANEL = 'panel-assets';
+
 /** El service worker es de la carta: en el pase del panel el plugin no corre. */
 function soloEnLaCarta(plugins: Plugin[]): Plugin[] {
   return plugins.map((plugin) => ({ ...plugin, applyToEnvironment: (entorno) => entorno.name === 'client' }));
@@ -55,7 +75,12 @@ export default defineConfig({
     // `client` (el de siempre) es la carta; éste, el panel, sobre el mismo `dist/`.
     panel: {
       consumer: 'client',
-      build: { emptyOutDir: false, copyPublicDir: false, rollupOptions: { input: 'panel.html' } },
+      build: {
+        emptyOutDir: false,
+        copyPublicDir: false,
+        assetsDir: CARPETA_DEL_PANEL,
+        rollupOptions: { input: 'panel.html', output: { chunkFileNames: nombreDeTrozo(CARPETA_DEL_PANEL) } },
+      },
     },
   },
   builder: {
@@ -70,16 +95,7 @@ export default defineConfig({
     sourcemap: false,
     cssCodeSplit: true,
     rollupOptions: {
-      output: {
-        // Los tres trozos de área se llaman igual (`Area`): se distinguen por la carpeta para que el
-        // armazón del service worker pueda precargar sólo el del comensal.
-        chunkFileNames: (chunk) => {
-          if (chunk.name !== 'Area') return 'assets/[name]-[hash].js';
-          const modulos = chunk.moduleIds.map((m) => m.replaceAll('\\', '/'));
-          const area = ['comensal', 'personal', 'admin'].find((a) => modulos.some((m) => m.endsWith(`/src/${a}/Area.tsx`)));
-          return area ? `assets/Area-${area}-[hash].js` : 'assets/Area-[hash].js';
-        },
-      },
+      output: { chunkFileNames: nombreDeTrozo('assets') },
     },
   },
   server: {
