@@ -51,7 +51,7 @@ from sqlalchemy.pool import NullPool
 
 from app.core.config import settings
 from tests.bd_pruebas import alembic, url_de_pruebas
-from tests.sitios_pruebas import SITIO_CARTA, SITIO_PANEL, por_su_direccion
+from tests.sitios_pruebas import BASE_DEL_CLIENTE, SITIO_CARTA, SITIO_PANEL, por_su_direccion
 
 URL_PRUEBAS = url_de_pruebas()
 os.environ["DATABASE_URL"] = URL_PRUEBAS
@@ -264,7 +264,7 @@ async def cliente(
     try:
         async with AsyncClient(
             transport=transporte,
-            base_url=f"http://{SITIO_CARTA}",
+            base_url=BASE_DEL_CLIENTE,
             event_hooks={"request": [por_su_direccion, con_aparato]},
         ) as c:
             yield c

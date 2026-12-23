@@ -21,6 +21,9 @@
 	# URI tal como llega, sin decodificar, así que un código escrito con `%XX` no se tacha (sólo
 	# lo haría quien escribe la URL a mano; el QR y la app nunca lo codifican).
 	# Validado con Caddy 2.11.9 (revisión de T-2.8, ronda 3, C2; 04 §11).
+	# El código de un enlace de acceso (`oobCode`) abre la cuenta del dueño: se tacha en la URI, tal
+	# cual o dentro de otro enlace ya codificado, y no se escribe el `Location` con el que la carta lo
+	# manda al panel (T-4.39). Estas dos reglas no se han validado con Caddy.
 	# Se quedan `remote_ip` y `client_ip` (la IP que se conecta a Caddy; 02 §12 lo permite).
 	log {
 		output stdout
@@ -28,10 +31,12 @@
 			wrap json
 			fields {
 				request>headers delete
+				resp_headers>Location delete
 				request>uri multi_regexp {
 					regexp "(?is)^/+m(/.*)?$" "/m/<codigo>"
 					regexp "/[A-Za-z0-9_-]{22}(/|\?|$)" "/<codigo>${1}"
 					regexp "/[A-Za-z0-9_-]{22}(/|\?|$)" "/<codigo>${1}"
+					regexp "(?i)(oobCode(?:=|%3D))[^&]*" "${1}<codigo>"
 				}
 			}
 		}

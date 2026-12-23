@@ -11,9 +11,12 @@ Qué mira y con qué:
 2. Proxy TCP público en staging de Railway: consulta `tcpProxies` de cada servicio, con el token
    de proyecto de staging que pone el proxy de la sesión (skill `/railway`). Esperado: 0 en
    `Postgres`. Producción no se ve desde aquí: el token es sólo de staging.
-3. Llave web de Firebase de staging y de producción: se saca del bundle público y se pide la
-   configuración pública del proyecto sin `Referer`, con el de otro sitio y con el de Carta.
-   Esperado con la llave restringida: 403 en los dos primeros y 200 en el tercero.
+3. Llave web de Firebase de staging y de producción: se saca del bundle público del panel y se pide
+   la configuración pública del proyecto sin `Referer`, con el de otro sitio y con el del panel.
+   Esperado con la llave restringida: 403 en los dos primeros y 200 en el tercero. Donde el panel
+   todavía no tiene su dirección (producción hasta v0.3.0) pregunta a la carta, que ya no lo sirve
+   desde T-4.39. Dice también, como dato, si la carta sigue entre los dominios autorizados para
+   entrar: se quita una semana después de la mudanza (Spec 005 §6.6) y tras una marcha atrás.
 
 Lo que no se puede leer desde la sesión (lo confirma Calvin): 2FA de GitHub, Railway,
 Google/Firebase, la consola de Claude y el registrador; *secret scanning*; el tope de gasto de la
@@ -30,7 +33,11 @@ from pathlib import Path
 
 REPO = "KlvinLopez/carta"
 RAILWAY = "https://backboard.railway.com/graphql/v2"
-SITIOS = ("staging.carta.cooking", "carta.cooking")
+# Por ambiente, la carta y el panel del dueño (ADR-023): la llave sólo viaja en el del panel.
+SITIOS = (
+    ("staging.carta.cooking", "panel-staging.carta.cooking"),
+    ("carta.cooking", "panel.carta.cooking"),
+)
 REGLA = Path(__file__).resolve().parents[3] / ".github" / "rulesets" / "master-protegida.json"
 
 
@@ -159,10 +166,12 @@ def llave_del_bundle(sitio: str) -> str | None:
 
 def llaves_de_firebase() -> None:
     print("3. Llave web de Firebase: ¿responde a un sitio que no es Carta?")
-    for sitio in SITIOS:
-        llave = llave_del_bundle(sitio)
+    for carta, panel in SITIOS:
+        sitio, llave = panel, llave_del_bundle(panel)
         if llave is None:
-            print(f"   {sitio}: no encontré la llave en el bundle")
+            sitio, llave = carta, llave_del_bundle(carta)
+        if llave is None:
+            print(f"   {panel}: no encontré la llave en el bundle, tampoco en {carta}")
             continue
         url = (
             "https://www.googleapis.com/identitytoolkit/v3/relyingparty/getProjectConfig"
@@ -196,6 +205,13 @@ def llaves_de_firebase() -> None:
         print(f"   {sitio}: {codigos} → {estado}")
         if "localhost" in dominios:
             print("      aviso: «localhost» sigue entre los dominios autorizados de Firebase Auth")
+        if sitio == panel and carta in dominios:
+            print(
+                f"      dato: «{carta}» sigue autorizada para entrar; se quita una semana después"
+            )
+            print(
+                "      de la mudanza, o de volver a avanzar tras una marcha atrás (Spec 005 §6.6)"
+            )
 
 
 if __name__ == "__main__":

@@ -41,14 +41,14 @@ from tests.cabeceras_pruebas import (
     poner_firebase,
 )
 from tests.dist_pruebas import construir_dist
-from tests.sitios_pruebas import SITIO_CARTA, SITIO_PANEL, por_su_direccion
+from tests.sitios_pruebas import BASE_DEL_CLIENTE, SITIO_CARTA, SITIO_PANEL, por_su_direccion
 
 
 def _cliente_de(aplicacion: FastAPI) -> AsyncClient:
     transporte = ASGITransport(app=aplicacion, raise_app_exceptions=False)
     return AsyncClient(
         transport=transporte,
-        base_url=f"http://{SITIO_CARTA}",
+        base_url=BASE_DEL_CLIENTE,
         event_hooks={"request": [por_su_direccion]},
     )
 

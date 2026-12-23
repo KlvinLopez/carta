@@ -89,6 +89,12 @@ def _es_publico(dominio: str) -> bool:
         return "." in host and not host.endswith((".localhost", ".local", ".internal"))
 
 
+def _dominio_registrado(dominio: str) -> str:
+    """Las dos últimas etiquetas: `panel.carta.cooking` → `carta.cooking`. Basta para cazar una
+    errata; con un sufijo de dos (`.com.mx`) sólo compararía el sufijo."""
+    return ".".join(sin_puerto(dominio).split(".")[-2:])
+
+
 class Settings(BaseSettings):
     """Variables de entorno de Carta. Ver `.env.example` para la lista comentada."""
 
@@ -336,8 +342,9 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def _direccion_del_panel(self) -> Settings:
         """AC-43.5: sin una dirección propia para el panel la API no arranca (ADR-023 §1), y
-        sigue activa la versión anterior. Iguales no valen en ningún entorno: el filtro reparte
-        por el nombre y no podría distinguirlas."""
+        sigue activa la versión anterior. Tampoco con una de otro dominio: la carta manda ahí
+        `/admin/acceso?oobCode=…`, y ese código abre la cuenta del dueño. Iguales no valen en
+        ningún entorno: el filtro reparte por el nombre y no podría distinguirlas."""
         if self.ENTORNO in ("staging", "produccion"):
             if "DOMINIO_PANEL" not in self.model_fields_set:
                 raise ValueError(
@@ -348,6 +355,12 @@ class Settings(BaseSettings):
                 raise ValueError(
                     f"DOMINIO_PANEL={self.DOMINIO_PANEL!r} no es un dominio público: con "
                     f"ENTORNO={self.ENTORNO} ningún dueño podría abrir su panel."
+                )
+            if _dominio_registrado(self.DOMINIO_PANEL) != _dominio_registrado(self.DOMINIO):
+                raise ValueError(
+                    f"DOMINIO_PANEL={self.DOMINIO_PANEL!r} no es del mismo dominio que "
+                    f"DOMINIO={self.DOMINIO!r}: con una errata, el enlace de acceso del dueño "
+                    "iría a un sitio ajeno."
                 )
         if sin_puerto(self.DOMINIO) == sin_puerto(self.DOMINIO_PANEL):
             raise ValueError(

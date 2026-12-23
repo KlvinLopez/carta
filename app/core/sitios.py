@@ -76,6 +76,10 @@ PAGINAS_COMENSAL = Fila("/m", SOLO_CARTA, prefijo=True)
 PAGINAS_PERSONAL = Fila("/staff", SOLO_CARTA, prefijo=True)
 PAGINAS_PANEL = Fila("/admin", SOLO_PANEL, prefijo=True)
 API_PANEL = Fila("/api/v1/admin", SOLO_PANEL, prefijo=True)
+# En la carta, el *service worker* del build. En el panel, que no lleva, uno que sólo quita el que
+# dejó ahí una versión anterior tras una marcha atrás (`worker_de_apagado.js`):
+# con un 404 el navegador conserva el viejo, que con la red lenta seguiría enseñando su documento.
+WORKER = Fila("/sw.js", LAS_DOS)
 
 TABLA: tuple[Fila, ...] = (
     # La carta: el comensal y la app del personal.
@@ -87,7 +91,6 @@ TABLA: tuple[Fila, ...] = (
     # Nadie abre `/index.html`, pero el *service worker* lo precarga: con un 404 no se instala y
     # el comensal nuevo se queda sin menú sin conexión, sin que nada lo avise.
     Fila("/index.html", SOLO_CARTA),
-    Fila("/sw.js", SOLO_CARTA),
     Fila("/manifest.webmanifest", SOLO_CARTA),
     Fila("/openapi.json", SOLO_CARTA),
     Fila("/metrics", SOLO_CARTA, prefijo=True),
@@ -95,6 +98,7 @@ TABLA: tuple[Fila, ...] = (
     PAGINAS_PANEL,
     API_PANEL,
     # Las dos.
+    WORKER,
     Fila("/assets", LAS_DOS, prefijo=True),
     Fila("/fonts", LAS_DOS, prefijo=True),
     *(Fila(icono, LAS_DOS) for icono in ICONOS),
@@ -114,7 +118,7 @@ TABLA_DESARROLLO: tuple[Fila, ...] = (
 DOCUMENTO_PANEL = "panel.html"
 NUNCA_POR_SU_NOMBRE = frozenset({f"/{DOCUMENTO_PANEL}"})
 
-_HOST = re.compile(rb"([A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?)(?::[0-9]{1,5})?")
+_HOST = re.compile(rb"([A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?)(:[0-9]{1,5})?")
 # Lo que puede ir tal cual en `Location`: ASCII visible salvo `#`, que abriría el fragmento. El `%`
 # está dentro: la ruta no se decodifica ni se vuelve a codificar.
 _TAL_CUAL = "".join(chr(c) for c in range(0x21, 0x7F) if chr(c) != "#")
@@ -146,11 +150,16 @@ class Sitios:
 
     def sitio_de(self, scope: Scope) -> Sitio | None:
         """A qué dirección llegó la petición, o `None` si no es ninguna de las dos."""
-        nombres = [valor for clave, valor in scope.get("headers", ()) if clave.lower() == b"host"]
-        if len(nombres) != 1:
-            return None
-        partes = _HOST.fullmatch(nombres[0])
+        partes = _host_de(scope)
         return self._por_nombre.get(partes[1].decode("ascii").lower()) if partes else None
+
+    def direccion_del_panel(self, scope: Scope) -> str:
+        """A dónde se manda a quien busca el panel en la carta: siempre la de `Settings`.
+
+        Sólo en desarrollo y pruebas, y si `DOMINIO_PANEL` no trae puerto, se le añade el de la
+        petición: quien abrió `localhost:8000/admin` no tiene nada escuchando en el 80."""
+        partes = _host_de(scope) if self.local and ":" not in self.panel else None
+        return self.panel + partes[2].decode("ascii") if partes and partes[2] else self.panel
 
     def sitios_de_ruta(self, ruta: str) -> frozenset[Sitio | None] | None:
         """En qué direcciones existe la ruta, o `None` si nadie la clasificó."""
@@ -172,7 +181,8 @@ class Sitios:
 
         Se arma con `raw_path` y `query_string` **sin decodificar**: con la ruta decodificada un
         `%3F` se vuelve `?` y manda al fragmento el código de un enlace de acceso, y un `%0d%0a`
-        parte la cabecera. El dominio sale de `Settings`; de la petición, sólo ruta y consulta."""
+        parte la cabecera. El dominio sale de `Settings`; de la petición, sólo ruta y consulta
+        (y en local, el puerto)."""
         cruda = scope.get("raw_path")
         # Algunos clientes ASGI dejan la consulta en `raw_path`; uvicorn no.
         ruta = bytes(cruda).split(b"?", 1)[0] if cruda else b""
@@ -182,8 +192,14 @@ class Sitios:
             ruta = quote(scope["path"], safe="/").encode("ascii")
         consulta = bytes(scope.get("query_string", b""))
         esquema = scope.get("scheme", "http") if self.local else "https"
-        destino = f"{esquema}://{self.panel}{quote(ruta, safe=_TAL_CUAL)}"
+        destino = f"{esquema}://{self.direccion_del_panel(scope)}{quote(ruta, safe=_TAL_CUAL)}"
         return f"{destino}?{quote(consulta, safe=_TAL_CUAL)}" if consulta else destino
+
+
+def _host_de(scope: Scope) -> re.Match[bytes] | None:
+    """El `Host` partido en nombre y `:puerto`, o `None` si falta, se repite o no tiene esa forma."""
+    nombres = [valor for clave, valor in scope.get("headers", ()) if clave.lower() == b"host"]
+    return _HOST.fullmatch(nombres[0]) if len(nombres) == 1 else None
 
 
 def _redirigir(destino: str) -> Response:
@@ -214,7 +230,7 @@ class MiddlewareSitios:
             await WebSocketClose()(scope, receive, send)
             return
         if sitio == CARTA and API_PANEL.cubre(ruta):
-            await responder_error(scope, receive, send, self._panel_en_otra_direccion())
+            await responder_error(scope, receive, send, self._panel_en_otra_direccion(scope))
             return
         respuesta: Response
         if scope["method"] in ("GET", "HEAD") and sitio == CARTA and PAGINAS_PANEL.cubre(ruta):
@@ -226,9 +242,10 @@ class MiddlewareSitios:
             respuesta = await manejar_http_exception(Request(scope), HTTPException(404))
         await respuesta(scope, receive, send)
 
-    def _panel_en_otra_direccion(self) -> ErrorCarta:
+    def _panel_en_otra_direccion(self, scope: Scope) -> ErrorCarta:
         return ErrorCarta(
             "PANEL_EN_OTRA_DIRECCION",
-            f"Tu panel de Carta ahora está en {self.sitios.panel}. Ábrelo ahí para seguir.",
+            f"Tu panel de Carta ahora está en {self.sitios.direccion_del_panel(scope)}. "
+            "Ábrelo ahí para seguir.",
             410,
         )

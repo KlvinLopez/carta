@@ -9,6 +9,8 @@ Qué se sirve y con qué caché:
   no cambió). En qué dirección existe cada ruta lo decide antes `app.core.sitios`: aquí nunca
   llegan las de la otra, ni `/panel.html` por su nombre.
 - Los archivos sueltos de la raíz del dist (`manifest.webmanifest`, íconos): `no-cache`.
+- `/sw.js`: en la carta, el del build. En el panel, que no lleva *service worker*,
+  `WORKER_DE_APAGADO`, que no sale del build y se sirve aunque no lo haya.
 - Nada oculto: ningún segmento que empiece por `.` se sirve (`.vite/`, `.env`).
 
 Qué no:
@@ -49,10 +51,13 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from app.core.cabeceras import marcar_documento_spa
 from app.core.errores import ErrorCarta
 from app.core.sitios import (
+    CLAVE_SITIO,
     DOCUMENTO_PANEL,
     PAGINAS_COMENSAL,
     PAGINAS_PANEL,
     PAGINAS_PERSONAL,
+    PANEL,
+    WORKER,
     Sitios,
 )
 
@@ -67,6 +72,13 @@ CACHE_REVALIDAR = "no-cache"
 DOCUMENTO_CARTA = "index.html"
 DOCUMENTOS = (DOCUMENTO_CARTA, DOCUMENTO_PANEL)
 CARPETAS_INMUTABLES = ("assets", "fonts")
+# El `/sw.js` del panel (AC-43.14). Una versión anterior a T-4.39 instala el suyo en las dos
+# direcciones: tras una marcha atrás se queda en la del panel, y con la red a más de 3 s contesta con
+# su `index.html` en lugar de `panel.html`, cuyo código es el que lo quitaría. El navegador busca
+# `/sw.js` en cada visita, aunque la página la haya puesto el worker viejo: éste lo releva, se da de
+# baja, borra sus cachés y vuelve a cargar las páginas que aquél controlaba, ya sin nadie en medio.
+# No se espera a `navigate`: el relevo no depende de que la red conteste.
+WORKER_DE_APAGADO = Path(__file__).with_name("worker_de_apagado.js").read_text(encoding="utf-8")
 MENSAJE_SIN_FRONTEND = (
     "Frontend no construido: falta {} en FRONTEND_DIST "
     "(`npm --prefix frontend run build`, o usa la imagen de Docker)."
@@ -120,6 +132,14 @@ class RespaldoSpa:
             raise HTTPException(status_code=404)
 
         ruta = _ruta_sin_root_path(scope)
+        if WORKER.cubre(ruta) and scope.get(CLAVE_SITIO) == PANEL:
+            apagado = Response(
+                WORKER_DE_APAGADO,
+                media_type="text/javascript",
+                headers={"Cache-Control": CACHE_REVALIDAR},
+            )
+            await apagado(scope, receive, send)
+            return
         documento = documento_de(ruta)
         if documento is not None:
             archivo = self.dist / documento

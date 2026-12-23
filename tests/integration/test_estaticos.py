@@ -25,7 +25,7 @@ from app.core.config import settings
 from app.core.sitios import MiddlewareSitios
 from app.main import create_app
 from tests.dist_pruebas import MARCA_PANEL, construir_dist
-from tests.sitios_pruebas import SITIO_CARTA, por_su_direccion, sitio_de_ruta
+from tests.sitios_pruebas import BASE_DEL_CLIENTE, SITIO_CARTA, por_su_direccion, sitio_de_ruta
 
 INMUTABLE = "public, max-age=31536000, immutable"
 REVALIDAR = "no-cache"
@@ -68,7 +68,7 @@ def app_con_dist(dist: Path, monkeypatch: pytest.MonkeyPatch) -> FastAPI:
 def _cliente_de(aplicacion: FastAPI) -> AsyncClient:
     return AsyncClient(
         transport=ASGITransport(app=aplicacion, raise_app_exceptions=False),
-        base_url=f"http://{SITIO_CARTA}",
+        base_url=BASE_DEL_CLIENTE,
         event_hooks={"request": [por_su_direccion]},
     )
 

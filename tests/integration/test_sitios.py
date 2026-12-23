@@ -29,7 +29,7 @@ from app.core.config import settings
 from app.db.models import Mesa, Platillo, Restaurante
 from app.main import app, create_app
 from tests.cabeceras_pruebas import comprobar_carta, comprobar_panel, poner_firebase
-from tests.dist_pruebas import MARCA_PANEL, construir_dist
+from tests.dist_pruebas import MARCA_PANEL, SW, construir_dist
 from tests.llave_pruebas import llave_del_personal
 from tests.sitios_pruebas import SITIO_CARTA, SITIO_PANEL
 
@@ -73,10 +73,12 @@ def _codigo(respuesta: Response) -> str:
 
 
 def _sin_ids(respuesta: Response) -> tuple[int, dict[str, Any], dict[str, str]]:
-    """Todo lo que ve quien llama, salvo el identificador de la petición."""
+    """Todo lo que ve quien llama, salvo el identificador de la petición y `X-Carta-Worker`, que sólo
+    existe con `ENTORNO=pruebas` y se pone por dentro del filtro."""
     cuerpo = respuesta.json()
     cuerpo["error"].pop("request_id")
-    cabeceras = {k: v for k, v in respuesta.headers.items() if k not in ("x-request-id", "date")}
+    propias = ("x-request-id", "date", "x-carta-worker")
+    cabeceras = {k: v for k, v in respuesta.headers.items() if k not in propias}
     return respuesta.status_code, cuerpo, cabeceras
 
 
@@ -158,7 +160,7 @@ async def test_lo_de_la_carta_en_el_panel_es_lo_mismo_que_algo_que_no_existe(
         ("POST", f"{OP}/entrar"),
         ("DELETE", f"{P}/sesion/entrar"),  # en la carta sería un 405
         ("GET", "/index.html"),
-        ("GET", "/sw.js"),
+        ("POST", "/sw.js"),
         ("GET", "/manifest.webmanifest"),
         ("GET", "/openapi.json"),
         ("GET", "/metrics"),
@@ -167,6 +169,61 @@ async def test_lo_de_la_carta_en_el_panel_es_lo_mismo_que_algo_que_no_existe(
         inventada = _sin_ids(await directo(PANEL, metodo, "/no-existe"))
         assert inventada[0] == 404
         assert _sin_ids(await directo(PANEL, metodo, ruta)) == inventada, (metodo, ruta)
+
+
+@pytest.mark.ac("AC-43.2")
+async def test_el_404_del_filtro_es_el_mismo_que_da_el_enrutador(directo: Pedir) -> None:
+    """Quien pregunta no distingue «existe en la otra dirección» de «no existe». Los dos se
+    comparan entre sí: contra una lista, un cambio en uno de los dos pasaría si se copia en ella."""
+    for metodo in ("GET", "POST"):
+        # Pasan el filtro y no hay ruta: los contesta el enrutador.
+        enrutador = [
+            _sin_ids(await directo(CARTA, metodo, f"{P}/no-existe")),
+            _sin_ids(await directo(CARTA, metodo, "/m/x" if metodo == "POST" else "/assets/x.js")),
+        ]
+        filtro = _sin_ids(await directo(CARTA, metodo, "/no-existe"))
+        assert filtro[0] == 404
+        assert enrutador == [filtro, filtro]
+        del_panel = _sin_ids(await directo(PANEL, metodo, f"{A}/no-existe"))
+        assert del_panel == _sin_ids(await directo(PANEL, metodo, "/m/abc"))
+        # Entre direcciones sólo cambian las cabeceras de seguridad.
+        assert del_panel[:2] == filtro[:2]
+
+
+@pytest.mark.ac("AC-43.14")
+async def test_el_worker_del_panel_solo_quita_el_que_dejo_la_version_anterior(
+    aplicacion: FastAPI, directo: Pedir, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """La carta entrega el del build; el panel, uno fijo que releva al viejo, se da de baja, borra
+    las copias y recarga. Que baste en un navegador se comprueba aparte (T-4.41)."""
+    de_la_carta = await directo(CARTA, "GET", "/sw.js")
+    assert de_la_carta.text == SW
+    for metodo in ("GET", "HEAD"):
+        apagado = await directo(PANEL, metodo, "/sw.js")
+        assert apagado.status_code == 200
+        assert apagado.headers["content-type"] == de_la_carta.headers["content-type"]
+        assert apagado.headers["content-type"].startswith("text/javascript")
+        assert apagado.headers["cache-control"] == "no-cache"
+        comprobar_panel(apagado)
+    texto = (await directo(PANEL, "GET", "/sw.js")).text
+    pasos = [
+        "addEventListener('install'",
+        "self.skipWaiting()",
+        "addEventListener('activate'",
+        "self.registration.unregister()",
+        "caches.delete(",
+        ".navigate(",
+    ]
+    assert [texto.count(p) for p in pasos] == [1] * len(pasos)
+    assert [texto.index(p) for p in pasos] == sorted(texto.index(p) for p in pasos)
+    # Nada que conteste por la red: mientras se va, el panel llega del servidor.
+    assert "fetch" not in texto
+    # No depende del build: una imagen sin él también lo quita.
+    monkeypatch.setattr(settings, "FRONTEND_DIST", str(tmp_path / "no-hay"))
+    transporte = ASGITransport(app=create_app(), raise_app_exceptions=False)
+    async with AsyncClient(transport=transporte, base_url=f"http://{PANEL}") as http:
+        assert (await http.get("/sw.js")).text == texto
+        assert (await http.get("/sw.js", headers={"Host": CARTA})).status_code == 404
 
 
 @pytest.mark.ac("AC-43.2")
@@ -277,6 +334,7 @@ async def test_una_ruta_nueva_sin_clasificar_no_contesta_ni_en_desarrollo(
         (PANEL, "GET", "/", 302),
         (PANEL, "GET", ASSET, 200),
         (PANEL, "GET", "/icono.svg", 200),
+        (PANEL, "GET", "/sw.js", 200),
         (PANEL, "GET", "/assets/no-existe.js", 404),
         (PANEL, "GET", "/health", 200),
         (PANEL, "GET", f"{A}/restaurantes", 401),
