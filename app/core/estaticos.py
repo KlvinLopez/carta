@@ -9,6 +9,7 @@ Qué se sirve y con qué caché:
   no cambió). En qué dirección existe cada ruta lo decide antes `app.core.sitios`: aquí nunca
   llegan las de la otra, ni `/panel.html` por su nombre.
 - Los archivos sueltos de la raíz del dist (`manifest.webmanifest`, íconos): `no-cache`.
+- Lo que se revalida sale con `ETag` y **sin `Last-Modified`** (`_sin_fecha`).
 - `/sw.js`: en la carta, el del build. En el panel, que no lleva *service worker*,
   `WORKER_DE_APAGADO`, que no sale del build y se sirve aunque no lo haya.
 - Nada oculto: ningún segmento que empiece por `.` se sirve (`.vite/`, `.env`).
@@ -42,11 +43,11 @@ from email.utils import parsedate_to_datetime
 from pathlib import Path
 
 from fastapi import FastAPI
-from starlette.datastructures import Headers
+from starlette.datastructures import Headers, MutableHeaders
 from starlette.exceptions import HTTPException
 from starlette.responses import FileResponse, Response
 from starlette.staticfiles import NotModifiedResponse, StaticFiles
-from starlette.types import ASGIApp, Receive, Scope, Send
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.core.cabeceras import marcar_documento_spa
 from app.core.errores import ErrorCarta
@@ -157,7 +158,7 @@ class RespaldoSpa:
             # Sólo declara qué es; la política de permisos la decide `app.core.cabeceras`
             # por la ruta (AC-41.14: la cámara, sólo en el documento de `/admin`).
             marcar_documento_spa(scope)
-        await respuesta(scope, receive, send)
+        await respuesta(scope, receive, _sin_fecha(send))
 
     def _archivo_de_la_raiz(self, ruta: str) -> Path | None:
         """`/manifest.webmanifest`, `/icono.svg`…: un archivo regular directamente en el dist."""
@@ -171,6 +172,24 @@ class RespaldoSpa:
         except (OSError, ValueError):
             return None
         return None
+
+
+def _sin_fecha(send: Send) -> Send:
+    """Quita `Last-Modified` de lo que se revalida: el navegador guarda sólo el `ETag` y pregunta
+    sólo con él.
+
+    Una marcha atrás sirve archivos con fecha anterior, y hasta v0.2.0 la fecha contaba aunque el
+    `ETag` no coincidiera: esa versión contestaba 304 y el navegador conservaba la página nueva,
+    que pide archivos que la imagen anterior no tiene. Se quita al enviar y no de la respuesta,
+    porque `FileResponse` lee ahí la suya para `If-Range`.
+    """
+
+    async def enviar(mensaje: Message) -> None:
+        if mensaje["type"] == "http.response.start":
+            del MutableHeaders(scope=mensaje)["last-modified"]
+        await send(mensaje)
+
+    return enviar
 
 
 def _respuesta_revalidable(archivo: Path, scope: Scope) -> Response:
@@ -193,12 +212,11 @@ def _respuesta_revalidable(archivo: Path, scope: Scope) -> Response:
 
 
 def _no_modificado(respuesta: Headers, peticion: Headers) -> bool:
-    etag = respuesta.get("etag")
+    """Si viene `If-None-Match`, decide sólo él; la fecha cuenta sin él (RFC 9110 §13.1.3)."""
     if_none_match = peticion.get("if-none-match")
-    if etag and if_none_match:
+    if if_none_match is not None:
         etags = [e.strip().removeprefix("W/") for e in if_none_match.split(",")]
-        if "*" in etags or etag.removeprefix("W/") in etags:
-            return True
+        return "*" in etags or respuesta["etag"].removeprefix("W/") in etags
     if_modified_since = peticion.get("if-modified-since")
     last_modified = respuesta.get("last-modified")
     if if_modified_since and last_modified:

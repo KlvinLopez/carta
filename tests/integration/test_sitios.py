@@ -204,6 +204,7 @@ async def test_el_worker_del_panel_solo_quita_el_que_dejo_la_version_anterior(
         assert apagado.headers["content-type"] == de_la_carta.headers["content-type"]
         assert apagado.headers["content-type"].startswith("text/javascript")
         assert apagado.headers["cache-control"] == "no-cache"
+        assert "last-modified" not in apagado.headers
         comprobar_panel(apagado)
     texto = (await directo(PANEL, "GET", "/sw.js")).text
     pasos = [
