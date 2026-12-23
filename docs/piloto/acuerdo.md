@@ -85,11 +85,11 @@ Quién entró a cada mesa (consta en la mesa misma), cuántas veces cada comensa
 
 7.1. **Salida.** Cualquiera de las partes puede terminar el piloto con `[15]` días de aviso por escrito (cifra heredada de [08 §6](../mvp/08_Security_Compliance.md), punto 5; supuesto). Carta puede suspender de inmediato por riesgo grave.
 
-7.2. **Qué recibe el restaurante.** Su carta (menú, descripciones, precios, fotos) y `[PENDIENTE: exportación]`. **La v1 no tiene un botón de exportación ni de borrado**; el plan lo contempla (tarjeta E2 del [registro de decisiones](../plan/decisiones/registro.json): «Dar de baja un restaurante», antes del piloto, con ADR). Hasta que exista, la salida se hace **a mano por Carta** y la cláusula debe decirlo.
+7.2. **Qué recibe el restaurante.** Su carta (categorías, platillos, descripciones, precios, alérgenos y etiquetas) en un archivo que abre Excel y que el dueño **descarga desde su panel**, antes de darse de baja o mientras lo esté ([ADR-024](../mvp/adr/ADR-024-baja-de-un-restaurante.md); el servidor, T-4.47; el botón, T-4.48). Las fotos no van en el archivo. El dueño **da de baja su restaurante con un botón** y lo puede volver a abrir. **No hay un botón de borrado** y este acuerdo no lo promete.
 
 7.3. **Qué pasa con los datos.**
 - Se da de baja el restaurante: **la baja es lógica** (`activo = false`; regla dura 9 de CLAUDE.md) y los datos con historial **no se borran físicamente** salvo que se construya y se apruebe un mecanismo de borrado.
-- **[08 §6, punto 5](../mvp/08_Security_Compliance.md) decía que los datos se exportan y se eliminan en 30 días. Eso hoy no se puede cumplir**: contradice la regla dura 9, no existe el código y los respaldos conservan 30 días más. Este acuerdo **no promete** el borrado en 30 días; la redacción final depende de la pregunta 4 y de la tarjeta E2.]
+- **[08 §6, punto 5](../mvp/08_Security_Compliance.md) decía que los datos se exportan y se eliminan en 30 días. Eso no se puede cumplir** (contradice la regla dura 9, no existe el código y los respaldos conservan 30 días más), y desde T-4.47 ya no lo dice. Este acuerdo **no promete** el borrado en ningún plazo; la redacción final depende de la pregunta 4 y de la tarjeta E2.]
 - Los respaldos cifrados se conservan 30 días y se eliminan solos por el ciclo de vida del bucket ([03 §7](../plan/03_Datos_v1.md)).
 - El historial de órdenes y comandas se conserva 24 meses y luego se purga (**la purga todavía no existe**, ver [inventario §7](../legal/inventario-de-datos.md)).
 - El resumen o las métricas agregadas pueden conservarse sin identificar.
@@ -138,4 +138,4 @@ Servicio **tal cual** durante el piloto. Dentro de lo que permita la ley, ningun
 | P6 | Datos del personal y su consentimiento | Abogado, pregunta 3 |
 | P7 | Notas con datos sensibles | Abogado, pregunta 8 |
 | P8 | Responsabilidad, confidencialidad, ley aplicable | Abogado, pregunta 11 |
-| P9 | Exportación de datos: hoy manual | Calvin: construirla o decir que es manual |
+| P9 | ~~Exportación de datos: hoy manual~~ **Cerrado:** hay botón y la carta se descarga (T-4.47 y T-4.48). Sigue sin prometerse el borrado (P4). Las fotos no van en el archivo | — |

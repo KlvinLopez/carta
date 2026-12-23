@@ -17,7 +17,15 @@ from sqlalchemy import delete, select, text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from app.core.seguridad import Invitado
-from app.db.models import CategoriaMenu, Comanda, Mesa, Platillo, Restaurante, SesionGrupal
+from app.db.models import (
+    BajaRestaurante,
+    CategoriaMenu,
+    Comanda,
+    Mesa,
+    Platillo,
+    Restaurante,
+    SesionGrupal,
+)
 from app.services import orden
 from app.services import sesion as servicio_sesion
 from tests.borrado_pruebas import borrado_fisico
@@ -180,5 +188,7 @@ async def borrar_restaurante(fabrica: async_sessionmaker[AsyncSession], rid: UUI
         )
         async with borrado_fisico(s):
             await s.execute(delete(SesionGrupal).where(SesionGrupal.restaurante_id == rid))
+            # Sin llave foránea, así que tampoco se va con el restaurante (T-4.47).
+            await s.execute(delete(BajaRestaurante).where(BajaRestaurante.restaurante_id == rid))
             await s.execute(delete(Restaurante).where(Restaurante.id == rid))
         await s.commit()

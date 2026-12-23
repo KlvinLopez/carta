@@ -55,6 +55,7 @@ from app.core.config import settings
 from app.core.seguridad import CredencialAparato, hash_secreto, nuevo_secreto
 from app.db.models import (
     AparatoPersonal,
+    BajaRestaurante,
     CategoriaMenu,
     Comanda,
     Mesa,
@@ -116,6 +117,21 @@ def es_de_carga() -> ColumnElement[bool]:
     )
 
 
+async def cerrar_bajas(sesion: Any) -> None:
+    """Ninguna baja de un restaurante de carga queda viva (T-4.47). Este guion los abre y los retira sin
+    pasar por `app.services.bajas`, y una baja viva deja que su dueño abra el que se retiró. La base no
+    deja borrarlas: se marcan como deshechas."""
+    await sesion.execute(
+        update(BajaRestaurante)
+        .where(
+            BajaRestaurante.restaurante_id.in_(select(Restaurante.id).where(es_de_carga())),
+            BajaRestaurante.deshecha_en.is_(None),
+        )
+        .values(deshecha_en=func.clock_timestamp())
+        .execution_options(synchronize_session=False)
+    )
+
+
 async def comprobar_base(sesion: Any, esperada: str | None) -> None:
     """Con `--base-esperada`, la base a la que de verdad se conectó tiene ese nombre."""
     if esperada is None:
@@ -162,6 +178,7 @@ async def _restaurante(sesion: Any, n: int) -> Restaurante:
             raise Negativa(f"«{slug}» existe y no es de carga (su dueño no es el sintético)")
         if not existente.activo:
             existente.activo = True
+            await cerrar_bajas(sesion)
             await sesion.commit()
         return existente
     usuario = await operadores.usuario_de_identidad(sesion, slug, PROVEEDOR, f"Dueño {slug}")
@@ -396,6 +413,7 @@ async def retirar(base_esperada: str | None = None) -> int:
                 .values(activo=False)
                 .execution_options(synchronize_session=False)
             )
+            await cerrar_bajas(sesion)
             await sesion.commit()
             return int(getattr(hechos, "rowcount", 0) or 0)
     finally:

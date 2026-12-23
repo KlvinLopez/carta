@@ -86,6 +86,10 @@ EXCEPCIONES = {
     "conteo_platillo_dia": "ídem: las vistas de cada platillo y día",
     "lote_analitica": "los lotes de las últimas 24 h, para no contar dos veces un reintento",
     "foto_por_borrar": "lista de trabajo del borrado de fotos (T-4.44); no la lee ninguna línea",
+    "baja_restaurante": (
+        "ninguna línea la lee (T-4.47): lo que las cierra es `restaurante.activo`, que sí avisa y "
+        "cambia en la misma transacción"
+    ),
 }
 
 
