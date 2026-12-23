@@ -17,6 +17,7 @@ from app.api.publico import tope
 from app.db.models import Mesa
 from app.main import app
 from tests.invitado_pruebas import P, entrar
+from tests.sitios_pruebas import sitio_de_ruta
 
 JSON = {"content-type": "application/json"}
 
@@ -69,7 +70,7 @@ async def _crudo(
         "raw_path": ruta.encode(),
         "query_string": b"",
         "root_path": "",
-        "headers": [(b"host", b"pruebas")]
+        "headers": [(b"host", sitio_de_ruta(ruta).encode())]
         + [(k.lower().encode(), v.encode()) for k, v in cabeceras.items()],
         "client": ("127.0.0.1", 1234),
         "server": ("pruebas", 80),

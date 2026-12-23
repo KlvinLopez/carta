@@ -24,9 +24,11 @@ description: Cómo se escribe una prueba en Carta con la infraestructura de test
 | `motor_pruebas` | Motor de la sesión de pruebas (`NullPool`, `lock_timeout=5s`, `statement_timeout=30s`) | Sólo para mirar la base desde **otra** conexión (carreras, aislamiento) |
 | `esquema_migrado`, `url_bd` | Base compartida migrada a `head` con la CLI de Alembic (sólo `upgrade head`) | Pruebas de esquema o que corren Alembic |
 | `tests.bd_pruebas.base_desechable(url_bd, "sufijo")` | Base vacía propia del proceso, borrada al salir | Lo único que puede hacer `downgrade base` o destruir el esquema |
-| `tests.dist_pruebas.construir_dist(tmp_path / "dist")` | Un `frontend/dist` mínimo (index, un asset, una fuente, manifest) | Pruebas que sirven la PWA: `monkeypatch.setattr(settings, "FRONTEND_DIST", str(dist))` y luego `create_app()` (ejemplo: `tests/integration/test_estaticos.py`) |
+| `tests.dist_pruebas.construir_dist(tmp_path / "dist")` | Un `frontend/dist` mínimo (`index.html`, `panel.html`, `sw.js`, un asset, una fuente, manifest) | Pruebas que sirven la PWA: `monkeypatch.setattr(settings, "FRONTEND_DIST", str(dist))` y luego `create_app()` (ejemplo: `tests/integration/test_estaticos.py`) |
 
 | `tests/invitado_pruebas.py` (T-2.1) | `entrar(cliente, codigo, token)` → `(respuesta, token)`, `estado(cliente, token, **cabeceras)`, `cambiar_alias(...)`, `con_token(token)`, `set_cookie_invitado(respuesta)`, `sin_request_id(cuerpo)` | Rutas del comensal (`/api/v1/p`). La cookie `carta_invitado` es `Secure` y el cliente va por `http://pruebas`: httpx **no** la reenvía sola, así que cada petición la manda en la cabecera `Cookie` (lo hacen los ayudantes) |
+| `tests/sitios_pruebas.py` (T-4.39) | `SITIO_CARTA`, `SITIO_PANEL`, `sitio_de_ruta(ruta)`, `poner_host(cabeceras, ruta)`, `por_su_direccion` (gancho de httpx), `VARIABLES_DE_LOS_SITIOS` (para un uvicorn aparte) | Todo cliente o `scope` a mano: con otro nombre sólo contestan `/health` y `/ready`, y un 404 inesperado suele ser eso. `cliente` y `cliente_confirmado` ya lo ponen. **Una prueba de qué contesta cada dirección escribe el `Host` a mano**: el gancho escondería una ruta mal clasificada |
+| `tests/cabeceras_pruebas.py` (T-4.39) | La política exacta de cada dirección, en literales | Cabeceras: nunca se compara el módulo consigo mismo |
 | `tests/metricas_pruebas.py` (T-4.6) | `Sala.de(sesion, restaurante, persona_id)` con `hora(dia, "23:40")` en la zona del restaurante, `mesa`, `comensal`, `comanda` (con `cancela`, cuándo se cancela cada ítem), `visita` y `vistas`; `sembrar_semana` (una semana entera con sus cuentas a mano en el docstring) | Lo que cuenta hechos pasados por día. Siembra **filas** con la hora que haga falta (los servicios fechan con la hora de la base): no sirve para probar los servicios que las escriben |
 
 Las fábricas viven en `tests/fabricas.py` (una función `crear_<entidad>(sesion, ...)` por entidad; terminan en `commit()`, que con `create_savepoint` es un RELEASE SAVEPOINT: nada sale de la transacción de la prueba, pero lo creado sobrevive a un `rollback()` del código bajo prueba). Si una tarea necesita otra entidad (categoría, platillo, personal), **agrégala ahí** con el mismo patrón y su fixture en `conftest.py`.
@@ -142,6 +144,8 @@ Cada conexión sale de `motor_pruebas.connect()` (dos conexiones asyncpg distint
 ## 3b. Rutas crudas (`..`, `%ZZ`, `%2F`)
 
 httpx normaliza la URL antes de enviarla (`/assets/../x` llega como `/x`, `/..` como `/`), así que un *path traversal* o un escape inválido no se pueden probar con `cliente.get(...)`. Llama a la aplicación con un `scope` ASGI escrito a mano (`_llamar_crudo` en `tests/integration/test_estaticos.py`): `asgi.spec_version = "2.4"` y un `receive` que devuelva `http.request` y después `http.disconnect`, o `FileResponse` se queda esperando la desconexión hasta el `timeout`.
+
+`raw_path` no es igual en todas partes (T-4.39): httpx mete ahí la consulta y uvicorn no. Lo que arma una respuesta con la ruta cruda (una redirección) se prueba contra uvicorn de verdad, con `httptools` y con `h11`, y mirando los bytes de `Location` (`_crudo` y `_destino` en `tests/integration/test_sitios.py`).
 
 ## 3b'. Subidas: «no se leyó el cuerpo» y `Content-Length` mentiroso (T-1.4)
 

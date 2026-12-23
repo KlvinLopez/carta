@@ -10,7 +10,14 @@ import logging
 import re
 from typing import Literal
 
-from pydantic import AliasChoices, Field, SecretStr, field_validator, model_validator
+from pydantic import (
+    AliasChoices,
+    Field,
+    SecretStr,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 log = logging.getLogger(__name__)
@@ -66,6 +73,20 @@ SECRETO_DEL_BORDE_DISTINTOS = 8
 
 # Host con puerto opcional: sin esquema, sin `/`, sin espacios.
 DOMINIO_VALIDO = re.compile(r"[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?")
+EJEMPLOS_DE_DOMINIO = {"DOMINIO": "carta.cooking", "DOMINIO_PANEL": "panel.carta.cooking"}
+
+
+def sin_puerto(dominio: str) -> str:
+    """El nombre solo: `localhost:8000` → `localhost`. Es lo que se compara con el `Host`."""
+    return dominio.rsplit(":", 1)[0] if ":" in dominio else dominio
+
+
+def _es_publico(dominio: str) -> bool:
+    host = sin_puerto(dominio)
+    try:
+        return ipaddress.ip_address(host).is_global
+    except ValueError:
+        return "." in host and not host.endswith((".localhost", ".local", ".internal"))
 
 
 class Settings(BaseSettings):
@@ -84,6 +105,10 @@ class Settings(BaseSettings):
 
     ENTORNO: Entorno = "desarrollo"
     DOMINIO: str = "localhost"
+    # La dirección del panel del dueño (ADR-023): la misma imagen contesta en las dos y
+    # `app.core.sitios` reparte por `Host`. Obligatoria y pública en staging y producción, y
+    # nunca igual a `DOMINIO`.
+    DOMINIO_PANEL: str = "panel.localhost"
 
     # Base de datos
     DATABASE_URL: str = "postgresql+asyncpg://carta:carta_dev_password@localhost:5432/carta_db"
@@ -252,18 +277,19 @@ class Settings(BaseSettings):
             return valor or None
         return valor
 
-    @field_validator("DOMINIO", mode="before")
+    @field_validator("DOMINIO", "DOMINIO_PANEL", mode="before")
     @classmethod
-    def _dominio_sin_esquema(cls, valor: object) -> object:
+    def _dominio_sin_esquema(cls, valor: object, info: ValidationInfo) -> object:
         """`DOMINIO` es sólo el host (`carta.cooking`, o `localhost:8000` en desarrollo): va en
         el QR impreso como `https://{DOMINIO}/m/…`. Con esquema, barra o espacios el QR saldría
-        roto y en papel (revisión de T-1.5, A4). Se normaliza a minúsculas."""
+        roto y en papel (revisión de T-1.5, A4). Se normaliza a minúsculas. `DOMINIO_PANEL`, igual."""
         if not isinstance(valor, str):
             return valor
         host = valor.strip().lower()
         if not DOMINIO_VALIDO.fullmatch(host):
             raise ValueError(
-                "DOMINIO debe ser sólo el host, sin esquema ni barras (p. ej. carta.cooking)."
+                f"{info.field_name} debe ser sólo el host, sin esquema ni barras "
+                f"(p. ej. {EJEMPLOS_DE_DOMINIO[info.field_name or '']})."
             )
         return host
 
@@ -300,17 +326,34 @@ class Settings(BaseSettings):
     def _dominio_publico_fuera_de_desarrollo(self) -> Settings:
         """Fuera de desarrollo el QR se imprime: `localhost` o una IP privada lo dejarían muerto
         sin que nadie lo note (revisión de T-1.5, A4)."""
+        if self.ENTORNO in ("staging", "produccion") and not _es_publico(self.DOMINIO):
+            raise ValueError(
+                f"DOMINIO={self.DOMINIO!r} no es un dominio público: con ENTORNO="
+                f"{self.ENTORNO} los QR impresos apuntarían a https://{self.DOMINIO}/m/…"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _direccion_del_panel(self) -> Settings:
+        """AC-43.5: sin una dirección propia para el panel la API no arranca (ADR-023 §1), y
+        sigue activa la versión anterior. Iguales no valen en ningún entorno: el filtro reparte
+        por el nombre y no podría distinguirlas."""
         if self.ENTORNO in ("staging", "produccion"):
-            host = self.DOMINIO.rsplit(":", 1)[0] if ":" in self.DOMINIO else self.DOMINIO
-            try:
-                publico = ipaddress.ip_address(host).is_global
-            except ValueError:
-                publico = "." in host and not host.endswith((".localhost", ".local", ".internal"))
-            if not publico:
+            if "DOMINIO_PANEL" not in self.model_fields_set:
                 raise ValueError(
-                    f"DOMINIO={self.DOMINIO!r} no es un dominio público: con ENTORNO="
-                    f"{self.ENTORNO} los QR impresos apuntarían a https://{self.DOMINIO}/m/…"
+                    f"Falta DOMINIO_PANEL para ENTORNO={self.ENTORNO}: es la dirección del panel "
+                    "del dueño (p. ej. panel.carta.cooking), distinta de DOMINIO."
                 )
+            if not _es_publico(self.DOMINIO_PANEL):
+                raise ValueError(
+                    f"DOMINIO_PANEL={self.DOMINIO_PANEL!r} no es un dominio público: con "
+                    f"ENTORNO={self.ENTORNO} ningún dueño podría abrir su panel."
+                )
+        if sin_puerto(self.DOMINIO) == sin_puerto(self.DOMINIO_PANEL):
+            raise ValueError(
+                f"DOMINIO_PANEL={self.DOMINIO_PANEL!r} es la misma dirección que DOMINIO: el "
+                "panel y la carta necesitan una cada uno (el puerto no las distingue)."
+            )
         return self
 
     @model_validator(mode="after")

@@ -37,6 +37,7 @@ VARIABLES_API: dict[str, str | None] = {
     "PGPASSWORD": "clave-de-la-base",
     "VARIABLE_DESCONOCIDA": "quien-sabe-que-es",
     "DOMINIO": "staging.carta.cooking",
+    "DOMINIO_PANEL": "panel-staging.carta.cooking",
     "ENTORNO": "staging",
     "WORKERS": "2",
     "RAILWAY_DEPLOYMENT_DRAINING_SECONDS": "5",
@@ -420,6 +421,7 @@ def test_las_listas_de_variables_son_explicitas() -> None:
         "ENTORNO": "staging",
         "PORT": "8000",
         "DOMINIO": "staging.carta.cooking",
+        "DOMINIO_PANEL": "panel-staging.carta.cooking",
         "R2_BUCKET_PUBLICO": "carta-publico-staging",
         "R2_BUCKET_PRIVADO": "carta-privado-staging",
         "R2_URL_PUBLICA": "https://img-staging.carta.cooking",
@@ -434,13 +436,17 @@ def test_las_listas_de_variables_son_explicitas() -> None:
         "RESPALDO_CLAVE_AGE": "age1snv8uknzuhdupcpkh8dljw39979dlcjdr0x9p5ck68xgeqn09y6qj267mk",
         "RAILWAY_DEPLOYMENT_DRAINING_SECONDS": "5",
     }
-    assert railway.SOLO_EN == {"RAILWAY_DEPLOYMENT_DRAINING_SECONDS": "api"}
+    assert railway.SOLO_EN == {
+        "RAILWAY_DEPLOYMENT_DRAINING_SECONDS": "api",
+        "DOMINIO_PANEL": "api",
+    }
     assert railway.VALOR_EN_RANGO == {"WORKERS": range(1, 9), "RESPALDO_DIAS": range(1, 366)}
     assert railway.SOLO_LECTURA == {"VITE_FIREBASE_APP_ID", "CLOUDFLARE_ZONE_ID"}
     assert railway.VARIABLES_NO_SECRETAS == {
         "ENTORNO",
         "PORT",
         "DOMINIO",
+        "DOMINIO_PANEL",
         "WORKERS",
         "R2_BUCKET_PUBLICO",
         "R2_BUCKET_PRIVADO",
@@ -522,6 +528,8 @@ FIJA = "sólo admite el valor que la guía fija"
         ("ENTORNO", "produccion", FIJA),
         ("PORT", "9000", FIJA),
         ("DOMINIO", "carta.cooking", FIJA),
+        ("DOMINIO_PANEL", "panel.carta.cooking", FIJA),
+        ("DOMINIO_PANEL", "staging.carta.cooking", FIJA),
         ("DOMINIO", "staging.carta.cooking ", FIJA),
         ("DOMINIO", "Staging.carta.cooking", FIJA),
         ("DOMINIO", "a\u2028b", FIJA),
@@ -905,6 +913,7 @@ def test_el_token_de_otro_proyecto_tampoco_pasa(capsys: pytest.CaptureFixture[st
         ("ENTORNO", "staging"),
         ("PORT", "8000"),
         ("DOMINIO", "staging.carta.cooking"),
+        ("DOMINIO_PANEL", "panel-staging.carta.cooking"),
         ("R2_BUCKET_PUBLICO", "carta-publico-staging"),
         ("R2_BUCKET_PRIVADO", "carta-privado-staging"),
         ("R2_URL_PUBLICA", "https://img-staging.carta.cooking"),
@@ -965,6 +974,20 @@ def test_la_variable_de_drenado_no_se_crea_y_sola_es_de_api(
     assert codigo == 2 and falso.variables[API][DRENADO] == "0"
     codigo, _ = correr(falso, "variable", "api", DRENADO, "5", "--sin-desplegar")
     assert codigo == 0 and falso.variables[API][DRENADO] == "5"
+
+
+@pytest.mark.parametrize("valor", [None, "panel.carta.cooking"])
+def test_estado_avisa_si_api_no_tiene_la_direccion_del_panel(valor: str | None) -> None:
+    """T-4.39: sin `DOMINIO_PANEL` la API no arranca; mejor saberlo antes de integrar."""
+    falso = RailwayFalso()
+    if valor is None:
+        falso.variables[API].pop("DOMINIO_PANEL")
+    else:
+        falso.variables[API]["DOMINIO_PANEL"] = valor
+    codigo, salida = correr(falso, "estado", "--estricto")
+    assert codigo == 1
+    assert "api: DOMINIO_PANEL falta o no es panel-staging.carta.cooking" in salida
+    assert "paso C.4" in salida
 
 
 @pytest.mark.parametrize("valor", [None, "0"])

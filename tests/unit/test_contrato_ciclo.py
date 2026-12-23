@@ -24,6 +24,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 
 from app.main import app
+from tests.sitios_pruebas import SITIO_CARTA
 
 P, OP, A = "/api/v1/p", "/api/v1/op", "/api/v1/admin"
 R = "/restaurantes/{rid}"
@@ -103,7 +104,7 @@ CONTRATO_FASE_3 = [
 
 @pytest.fixture(scope="module")
 async def openapi() -> dict[str, Any]:
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://pruebas") as c:
+    async with AsyncClient(transport=ASGITransport(app=app), base_url=f"http://{SITIO_CARTA}") as c:
         respuesta = await c.get("/openapi.json")
     assert respuesta.status_code == 200
     documento: dict[str, Any] = respuesta.json()

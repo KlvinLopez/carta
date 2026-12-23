@@ -3,7 +3,9 @@
 Estáticos, SPA, API, errores manejados (404, 405, 422) y el 500 de una excepción no controlada
 (que `ServerErrorMiddleware` envía por fuera de todo middleware) llevan CSP, `X-Frame-Options`,
 `nosniff`, `Referrer-Policy` y `Permissions-Policy`; HSTS sólo fuera de desarrollo y pruebas.
-Toda envoltura de error lleva `Cache-Control: no-store`. Los valores se comparan con literales.
+Toda envoltura de error lleva `Cache-Control: no-store`. Los valores se comparan con literales
+(`tests/cabeceras_pruebas.py`), los de la dirección de cada respuesta (T-4.39, ADR-023 §5): la
+aplicación de prueba lleva Firebase, y así la política de la carta y la del panel son distintas.
 """
 
 from __future__ import annotations
@@ -20,32 +22,35 @@ from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 from app.core.cabeceras import (
     RUTAS_DOCS,
+    CabecerasPorDireccion,
     MiddlewareCabecerasSeguridad,
-    cabeceras_seguridad,
 )
 from app.core.config import Settings, settings
 from app.core.peticion import MiddlewareRequestId
+from app.core.sitios import MiddlewareSitios, Sitios
 from app.main import app, create_app
-from tests.dist_pruebas import construir_dist
-
-CSP = (
-    "default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; "
-    "img-src 'self'; manifest-src 'self'; connect-src 'self'; "
-    "frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+from tests.cabeceras_pruebas import (
+    CON_CAMARA,
+    CSP_CARTA,
+    CSP_PANEL,
+    FIREBASE_STAGING,
+    HSTS,
+    SIN_CAMARA,
+    comprobar_carta,
+    comprobar_panel,
+    poner_firebase,
 )
-HSTS = "max-age=31536000; includeSubDomains"
-CABECERAS_SIEMPRE = {
-    "content-security-policy": CSP,
-    "x-frame-options": "DENY",
-    "x-content-type-options": "nosniff",
-    "referrer-policy": "strict-origin-when-cross-origin",
-    "permissions-policy": "camera=(), microphone=(), geolocation=()",
-}
+from tests.dist_pruebas import construir_dist
+from tests.sitios_pruebas import SITIO_CARTA, SITIO_PANEL, por_su_direccion
 
 
 def _cliente_de(aplicacion: FastAPI) -> AsyncClient:
     transporte = ASGITransport(app=aplicacion, raise_app_exceptions=False)
-    return AsyncClient(transport=transporte, base_url="http://pruebas")
+    return AsyncClient(
+        transport=transporte,
+        base_url=f"http://{SITIO_CARTA}",
+        event_hooks={"request": [por_su_direccion]},
+    )
 
 
 @pytest.fixture
@@ -55,12 +60,15 @@ def aplicacion(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> FastAPI:
     monkeypatch.setattr(settings, "R2_URL_PUBLICA", None)
     # Como en CI: fuera de desarrollo no hay /docs (localmente ENTORNO es desarrollo).
     monkeypatch.setattr(settings, "ENTORNO", "pruebas")
+    poner_firebase(monkeypatch)
     aplicacion = create_app()
 
     async def explota() -> None:
         raise RuntimeError("detalle interno")
 
-    aplicacion.add_api_route("/explota", explota)
+    # Una en cada dirección (T-4.39): el 500 lleva las cabeceras de la suya.
+    aplicacion.add_api_route("/api/v1/p/explota", explota)
+    aplicacion.add_api_route("/api/v1/admin/explota", explota)
     return aplicacion
 
 
@@ -71,8 +79,9 @@ async def cliente_app(aplicacion: FastAPI) -> AsyncIterator[AsyncClient]:
 
 
 def _comprobar(respuesta: Any) -> None:
-    for nombre, valor in CABECERAS_SIEMPRE.items():
-        assert respuesta.headers.get(nombre) == valor, (nombre, dict(respuesta.headers))
+    """Las de la dirección a la que fue la petición, sin la cámara."""
+    del_panel = respuesta.request.headers["host"] == SITIO_PANEL
+    (comprobar_panel if del_panel else comprobar_carta)(respuesta)
     # En pruebas (y desarrollo) la aplicación corre por HTTP: sin HSTS.
     assert "strict-transport-security" not in respuesta.headers
 
@@ -91,7 +100,9 @@ def _comprobar(respuesta: Any) -> None:
         ("GET", "/api/v1/nada", 404, None),  # 404 del enrutador
         ("DELETE", "/health", 405, None),  # HTTPException con cabeceras propias (Allow)
         ("POST", "/api/v1/admin/restaurantes", 401, {}),  # sin token (T-1.2), antes del 422
-        ("GET", "/explota", 500, None),  # excepción no controlada: ServerErrorMiddleware
+        # Excepción no controlada: ServerErrorMiddleware, en cada dirección.
+        ("GET", "/api/v1/p/explota", 500, None),
+        ("GET", "/api/v1/admin/explota", 500, None),
         ("GET", "/openapi.json", 200, None),
         ("GET", "/docs", 404, None),  # fuera de desarrollo no se publica
     ],
@@ -113,7 +124,8 @@ async def test_toda_respuesta_lleva_las_cabeceras_de_seguridad(
         ("GET", "/no-existe.txt", 404, None),
         ("DELETE", "/health", 405, None),
         ("POST", "/api/v1/admin/restaurantes", 401, {}),
-        ("GET", "/explota", 500, None),
+        ("GET", "/api/v1/p/explota", 500, None),
+        ("GET", "/api/v1/admin/explota", 500, None),
     ],
 )
 async def test_los_errores_no_son_cacheables(
@@ -127,10 +139,11 @@ async def test_los_errores_no_son_cacheables(
     assert "error" in respuesta.json()
 
 
+@pytest.mark.parametrize("ruta", ["/api/v1/p/explota", "/api/v1/admin/explota"])
 async def test_el_500_conserva_la_envoltura_y_el_request_id_con_las_cabeceras(
-    cliente_app: AsyncClient,
+    cliente_app: AsyncClient, ruta: str
 ) -> None:
-    respuesta = await cliente_app.get("/explota", headers={"X-Request-ID": "rid-cab"})
+    respuesta = await cliente_app.get(ruta, headers={"X-Request-ID": "rid-cab"})
     assert respuesta.status_code == 500
     assert respuesta.json()["error"]["codigo"] == "ERROR_INTERNO"
     assert respuesta.headers["X-Request-ID"] == "rid-cab"
@@ -157,6 +170,7 @@ async def test_sin_dist_el_404_de_la_raiz_lleva_las_cabeceras(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(settings, "FRONTEND_DIST", str(tmp_path / "no-existe"))
+    monkeypatch.setattr(settings, "R2_URL_PUBLICA", None)
     async with _cliente_de(create_app()) as cliente:
         respuesta = await cliente.get("/")
     assert respuesta.status_code == 404
@@ -169,33 +183,43 @@ async def test_csp_incluye_el_dominio_publico_de_r2_cuando_settings_lo_tiene(
 ) -> None:
     monkeypatch.setattr(settings, "FRONTEND_DIST", str(construir_dist(tmp_path / "dist")))
     monkeypatch.setattr(settings, "R2_URL_PUBLICA", "https://img.carta.mx/fotos/")
+    poner_firebase(monkeypatch)
     async with _cliente_de(create_app()) as cliente:
-        spa = await cliente.get("/")
-        api = await cliente.get("/health")
-    esperada = CSP.replace("img-src 'self'", "img-src 'self' https://img.carta.mx")
-    assert spa.headers["content-security-policy"] == esperada
-    assert api.headers["content-security-policy"] == esperada
+        respuestas = [await cliente.get(ruta) for ruta in ("/", "/health", "/admin")]
+    for respuesta, csp in zip(respuestas, (CSP_CARTA, CSP_CARTA, CSP_PANEL), strict=True):
+        assert respuesta.headers["content-security-policy"] == csp.replace(
+            "img-src 'self'", "img-src 'self' https://img.carta.mx"
+        )
+
+
+def _con_estas_cabeceras(ajustes: Settings) -> FastAPI:
+    """Una aplicación con sólo el middleware de cabeceras, sin el filtro."""
+    aplicacion = FastAPI()
+    aplicacion.add_middleware(
+        MiddlewareCabecerasSeguridad,
+        cabeceras=CabecerasPorDireccion.de(ajustes, Sitios(SITIO_CARTA, SITIO_PANEL)),
+    )
+    return aplicacion
 
 
 async def test_hsts_en_staging_y_produccion() -> None:
     """Fuera de desarrollo y pruebas la aplicación va por HTTPS (Railway o Caddy): HSTS."""
     for entorno in ("staging", "produccion"):
         # Sin validar: un `Settings` de staging válido exige R2 desde T-1.4 (no es lo probado).
-        ajustes = Settings.model_construct(ENTORNO=entorno, SECRET_KEY="x" * 43)
-        cabeceras = cabeceras_seguridad(ajustes)
-        assert cabeceras["Strict-Transport-Security"] == HSTS
-
-        aplicacion = FastAPI()
-        aplicacion.add_middleware(MiddlewareCabecerasSeguridad, cabeceras=cabeceras)
+        aplicacion = _con_estas_cabeceras(
+            Settings.model_construct(ENTORNO=entorno, SECRET_KEY="x" * 43)
+        )
 
         @aplicacion.get("/")
+        @aplicacion.get("/admin")
         async def raiz() -> dict[str, str]:
             return {"ok": "si"}
 
         async with _cliente_de(aplicacion) as cliente:
-            respuesta = await cliente.get("/")
-        assert respuesta.headers["strict-transport-security"] == HSTS
-        assert respuesta.headers["content-security-policy"] == CSP
+            for ruta in ("/", "/admin"):
+                respuesta = await cliente.get(ruta)
+                assert respuesta.headers["strict-transport-security"] == HSTS
+                assert respuesta.headers["content-security-policy"] == CSP_CARTA
 
 
 def test_el_middleware_de_cabeceras_queda_por_dentro_del_de_request_id() -> None:
@@ -205,20 +229,33 @@ def test_el_middleware_de_cabeceras_queda_por_dentro_del_de_request_id() -> None
     assert clases[0] is MiddlewareRequestId
     assert clases[1] is MiddlewareCabecerasSeguridad
     assert clases.count(MiddlewareCabecerasSeguridad) == 1
+    # T-4.39: el filtro de las direcciones va por dentro de los dos (su 404 lleva las cabeceras y
+    # queda en el log) y por fuera de los límites y del cuerpo.
+    assert clases[2] is MiddlewareSitios
+    assert clases.count(MiddlewareSitios) == 1
 
 
 async def test_el_middleware_pisa_una_cabecera_que_una_ruta_intente_relajar() -> None:
-    aplicacion = FastAPI()
-    aplicacion.add_middleware(MiddlewareCabecerasSeguridad, cabeceras=cabeceras_seguridad(settings))
+    aplicacion = _con_estas_cabeceras(
+        Settings.model_construct(ENTORNO="pruebas", SECRET_KEY="x" * 43, **FIREBASE_STAGING)
+    )
 
     @aplicacion.get("/")
+    @aplicacion.get("/admin")
     async def relajada() -> Any:
-        return JSONResponse({"ok": True}, headers={"Content-Security-Policy": "default-src *"})
+        return JSONResponse(
+            {"ok": True},
+            headers={
+                "Content-Security-Policy": "default-src *",
+                "Cross-Origin-Opener-Policy": "unsafe-none",
+            },
+        )
 
     async with _cliente_de(aplicacion) as cliente:
-        respuesta = await cliente.get("/")
-    assert respuesta.headers["content-security-policy"] == CSP
-    assert respuesta.headers.get_list("content-security-policy") == [CSP]
+        carta = await cliente.get("/")
+        panel = await cliente.get("/admin")
+    assert carta.headers.get_list("content-security-policy") == [CSP_CARTA]
+    comprobar_panel(panel)
 
 
 # --- /docs: sólo en desarrollo, y sólo ahí sin CSP ------------------------------------------
@@ -229,6 +266,7 @@ async def test_en_desarrollo_docs_existe_y_solo_esas_rutas_salen_sin_csp(
 ) -> None:
     monkeypatch.setattr(settings, "FRONTEND_DIST", str(construir_dist(tmp_path / "dist")))
     monkeypatch.setattr(settings, "ENTORNO", "desarrollo")
+    monkeypatch.setattr(settings, "R2_URL_PUBLICA", None)
     async with _cliente_de(create_app()) as cliente:
         docs = await cliente.get("/docs")
         redoc = await cliente.get("/redoc")
@@ -271,7 +309,7 @@ async def test_detras_del_proxy_el_esquema_es_el_de_x_forwarded_proto() -> None:
 
     envuelta = ProxyHeadersMiddleware(aplicacion, trusted_hosts="*")
     transporte = ASGITransport(app=envuelta, raise_app_exceptions=False, client=("10.0.0.5", 1234))
-    async with AsyncClient(transport=transporte, base_url="http://pruebas") as cliente:
+    async with AsyncClient(transport=transporte, base_url=f"http://{SITIO_CARTA}") as cliente:
         respuesta = await cliente.get(
             "/esquema", headers={"X-Forwarded-Proto": "https", "X-Forwarded-For": "203.0.113.9"}
         )
@@ -279,9 +317,6 @@ async def test_detras_del_proxy_el_esquema_es_el_de_x_forwarded_proto() -> None:
 
 
 # --- AC-41.14 (T-4.17): la cámara, sólo en el documento de la SPA para /admin ---------------
-
-PERMISOS_GENERAL = "camera=(), microphone=(), geolocation=()"
-PERMISOS_PANEL = "camera=(self), microphone=(), geolocation=()"
 
 
 @pytest.fixture
@@ -299,14 +334,6 @@ def aplicacion_panel(aplicacion: FastAPI) -> FastAPI:
     aplicacion.add_api_route("/admin/falla", falla)
     aplicacion.add_api_route("/admin/revienta", revienta)
     return aplicacion
-
-
-def _comprobar_panel(respuesta: Any) -> None:
-    """Todo igual que la política general salvo `camera=(self)`."""
-    for nombre, valor in CABECERAS_SIEMPRE.items():
-        esperado = PERMISOS_PANEL if nombre == "permissions-policy" else valor
-        assert respuesta.headers.get(nombre) == esperado, (nombre, dict(respuesta.headers))
-    assert respuesta.headers.get_list("permissions-policy") == [PERMISOS_PANEL]
 
 
 @pytest.mark.ac("AC-41.14")
@@ -327,7 +354,7 @@ async def test_el_documento_del_panel_permite_la_camara_a_su_origen(
     respuesta = await cliente_app.request(metodo, ruta)
     assert respuesta.status_code == 200, respuesta.text
     assert respuesta.headers["content-type"].startswith("text/html")
-    _comprobar_panel(respuesta)
+    comprobar_panel(respuesta, camara=True)
 
 
 @pytest.mark.ac("AC-41.14")
@@ -339,7 +366,7 @@ async def test_el_documento_del_panel_revalidado_conserva_la_camara(
         "/admin/personal", headers={"If-None-Match": primera.headers["etag"]}
     )
     assert segunda.status_code == 304
-    _comprobar_panel(segunda)
+    comprobar_panel(segunda, camara=True)
 
 
 @pytest.mark.ac("AC-41.14")
@@ -382,7 +409,7 @@ async def test_todo_lo_demas_conserva_la_camara_cerrada(
         respuesta = await cliente.request(metodo, ruta, json=cuerpo)
     assert respuesta.status_code == estado, respuesta.text
     _comprobar(respuesta)
-    assert respuesta.headers.get_list("permissions-policy") == [PERMISOS_GENERAL]
+    assert respuesta.headers.get_list("permissions-policy") == [SIN_CAMARA]
 
 
 @pytest.mark.ac("AC-41.14")
@@ -404,6 +431,8 @@ async def test_sin_dist_el_404_de_admin_conserva_la_camara_cerrada(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(settings, "FRONTEND_DIST", str(tmp_path / "no-existe"))
+    monkeypatch.setattr(settings, "R2_URL_PUBLICA", None)
+    poner_firebase(monkeypatch)
     async with _cliente_de(create_app()) as cliente:
         respuesta = await cliente.get("/admin")
     assert respuesta.status_code == 404
@@ -411,7 +440,9 @@ async def test_sin_dist_el_404_de_admin_conserva_la_camara_cerrada(
     _comprobar(respuesta)
 
 
-async def _pedir_crudo(aplicacion: FastAPI, ruta_cruda: bytes) -> tuple[int, dict[str, str]]:
+async def _pedir_crudo(
+    aplicacion: FastAPI, ruta_cruda: bytes, host: str
+) -> tuple[int, dict[str, str]]:
     """Como `uvicorn`: `path` decodificado y `raw_path` tal cual llegó, sin normalizar `..`
     (httpx normaliza `..` y los escapes antes de enviar)."""
     from urllib.parse import unquote
@@ -439,9 +470,9 @@ async def _pedir_crudo(aplicacion: FastAPI, ruta_cruda: bytes) -> tuple[int, dic
         "raw_path": ruta_cruda,
         "query_string": b"",
         "root_path": "",
-        "headers": [(b"host", b"pruebas")],
+        "headers": [(b"host", host.encode())],
         "client": ("127.0.0.1", 1234),
-        "server": ("pruebas", 80),
+        "server": (host, 80),
     }
     await aplicacion(scope, receive, send)
     return capturado["estado"], capturado["cabeceras"]
@@ -465,15 +496,17 @@ async def _pedir_crudo(aplicacion: FastAPI, ruta_cruda: bytes) -> tuple[int, dic
 async def test_una_ruta_con_escapes_o_puntos_no_relaja_la_camara(
     aplicacion: FastAPI, ruta_cruda: bytes
 ) -> None:
-    estado, cabeceras = await _pedir_crudo(aplicacion, ruta_cruda)
-    assert estado in (200, 404), (ruta_cruda, estado)
-    assert cabeceras["permissions-policy"] == PERMISOS_GENERAL, ruta_cruda
-    assert cabeceras["content-security-policy"] == CSP
+    # En las dos direcciones (T-4.39): la carta redirige lo que el enrutador vería como `/admin`.
+    for host, csp in ((SITIO_PANEL, CSP_PANEL), (SITIO_CARTA, CSP_CARTA)):
+        estado, cabeceras = await _pedir_crudo(aplicacion, ruta_cruda, host)
+        assert estado in ((200, 404) if host == SITIO_PANEL else (200, 302, 404)), ruta_cruda
+        assert cabeceras["permissions-policy"] == SIN_CAMARA, (host, ruta_cruda)
+        assert cabeceras["content-security-policy"] == csp, (host, ruta_cruda)
 
 
 @pytest.mark.ac("AC-41.14")
 async def test_la_misma_ruta_cruda_y_llana_si_permite_la_camara(aplicacion: FastAPI) -> None:
     """Control de la prueba anterior: el mismo camino crudo, sin escapes, sí la permite."""
-    estado, cabeceras = await _pedir_crudo(aplicacion, b"/admin/personal")
+    estado, cabeceras = await _pedir_crudo(aplicacion, b"/admin/personal", SITIO_PANEL)
     assert estado == 200
-    assert cabeceras["permissions-policy"] == PERMISOS_PANEL
+    assert cabeceras["permissions-policy"] == CON_CAMARA

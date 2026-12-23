@@ -2,8 +2,9 @@
 
 Las pruebas no construyen el frontend: arman este dist en `tmp_path`, apuntan
 `settings.FRONTEND_DIST` ahí y crean la aplicación con `create_app()`. Tiene la misma forma
-que deja `vite build`: `index.html` con `<div id="app">`, `assets/` con nombres con hash,
-`fonts/`, `manifest.webmanifest` y un ícono en la raíz.
+que deja `vite build`: `index.html` (la carta) y `panel.html` (el panel del dueño), cada uno con
+su `<div id="app">` y su marca, `assets/` con nombres con hash, `fonts/`, `sw.js`,
+`manifest.webmanifest` y un ícono en la raíz.
 """
 
 from __future__ import annotations
@@ -11,6 +12,11 @@ from __future__ import annotations
 from pathlib import Path
 
 INDEX_HTML = '<!doctype html><html lang="es"><body><div id="app"></div></body></html>'
+MARCA_PANEL = 'data-entrada="panel"'
+PANEL_HTML = (
+    f'<!doctype html><html lang="es"><body {MARCA_PANEL}><div id="app"></div></body></html>'
+)
+SW = "self.addEventListener('install', () => {});\n"
 JS = "export const area = 'comensal';\n"
 CSS = "body{background:#FEF9F1}\n"
 FUENTE = b"wOF2" + bytes(16)
@@ -26,6 +32,8 @@ def construir_dist(raiz: Path) -> Path:
     (raiz / "assets").mkdir(parents=True)
     (raiz / "fonts").mkdir()
     (raiz / "index.html").write_text(INDEX_HTML, encoding="utf-8")
+    (raiz / "panel.html").write_text(PANEL_HTML, encoding="utf-8")
+    (raiz / "sw.js").write_text(SW, encoding="utf-8")
     (raiz / ASSET_JS).write_text(JS, encoding="utf-8")
     (raiz / ASSET_CSS).write_text(CSS, encoding="utf-8")
     (raiz / FUENTE_WOFF2).write_bytes(FUENTE)

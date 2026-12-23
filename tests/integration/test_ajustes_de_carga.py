@@ -37,6 +37,7 @@ from tests.auth_pruebas import cabecera_de as cabecera_admin
 from tests.avisos_pruebas import MesaConfirmada, cliente_confirmado, con_cookie, entrar, esperar
 from tests.conftest import Fabrica
 from tests.personal_pruebas import cabecera_de
+from tests.sitios_pruebas import SITIO_CARTA
 
 OP = "/api/v1/op"
 
@@ -768,7 +769,7 @@ async def test_un_pool_agotado_en_una_peticion_real_responde_503(url_bd: str) ->
     try:
         async with motor.connect():  # la única conexión, ocupada
             transporte = ASGITransport(app=app, raise_app_exceptions=False)
-            async with AsyncClient(transport=transporte, base_url="http://pruebas") as http:
+            async with AsyncClient(transport=transporte, base_url=f"http://{SITIO_CARTA}") as http:
                 respuesta = await http.get(f"/api/v1/p/menu/sin-pool-{uuid4().hex[:8]}")
     finally:
         app.dependency_overrides.pop(get_db_session, None)

@@ -24,6 +24,7 @@ from app.schemas.importacion import ResultadoImportacion
 from app.schemas.menu import CategoriaCambios, CategoriaCrear
 from app.schemas.personal import PersonalCambios, PersonalCrear
 from tests.conftest import Fabrica
+from tests.sitios_pruebas import SITIO_CARTA
 
 A = "/api/v1/admin"
 
@@ -94,7 +95,7 @@ def _con_token_del_operador(request: pytest.FixtureRequest) -> None:
 
 @pytest.fixture(scope="module")
 async def openapi() -> dict[str, Any]:
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://pruebas") as c:
+    async with AsyncClient(transport=ASGITransport(app=app), base_url=f"http://{SITIO_CARTA}") as c:
         respuesta = await c.get("/openapi.json")
     assert respuesta.status_code == 200
     documento: dict[str, Any] = respuesta.json()

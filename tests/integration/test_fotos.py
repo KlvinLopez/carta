@@ -38,6 +38,7 @@ from app.services.cache_menu import cache_menu
 from tests import imagenes_pruebas as img
 from tests.auth_pruebas import cabecera_de
 from tests.conftest import URL_FOTOS_PRUEBAS, Fabrica
+from tests.sitios_pruebas import SITIO_CARTA, sitio_de_ruta
 
 A = "/api/v1/admin"
 UUID_X = "00000000-0000-4000-8000-0000000000aa"
@@ -613,7 +614,7 @@ async def _crudo(
         "raw_path": ruta.encode(),
         "query_string": b"",
         "root_path": "",
-        "headers": [(b"host", b"pruebas")]
+        "headers": [(b"host", sitio_de_ruta(ruta).encode())]
         + [(k.lower().encode(), v.encode()) for k, v in cabeceras.items()],
         "client": ("127.0.0.1", 1234),
         "server": ("pruebas", 80),
@@ -1388,7 +1389,7 @@ async def test_en_desarrollo_el_almacen_local_se_sirve_en_almacen(
         monkeypatch.setattr(settings, "ENTORNO", entorno)
         aplicacion = create_app()
         transporte = httpx.ASGITransport(app=aplicacion, raise_app_exceptions=False)
-        async with AsyncClient(transport=transporte, base_url="http://pruebas") as c:
+        async with AsyncClient(transport=transporte, base_url=f"http://{SITIO_CARTA}") as c:
             respuesta = await c.get(f"/almacen/{clave}")
         assert respuesta.status_code == esperado, entorno
         if esperado == 200:

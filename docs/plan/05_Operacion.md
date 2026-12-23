@@ -8,9 +8,9 @@
 
 | Entorno | Dominio | Stack de Compose | Base | Se despliega con |
 |---|---|---|---|---|
-| Desarrollo | `localhost:5173` (Vite) + `localhost:8000` (API) | `docker-compose.yml` (sólo PostgreSQL) | `carta_dev` | `uv run uvicorn …` |
-| Staging | `staging.<dominio>` | Railway, *environment* `staging` | PostgreSQL de Railway (`staging`) | cada push a `master` |
-| Producción | `<dominio>` · `img.<dominio>` (R2) | Railway, *environment* `produccion` | PostgreSQL de Railway (`produccion`) | cada etiqueta `v*` |
+| Desarrollo | `localhost:5173` (Vite) + `localhost:8000` (API); el panel del dueño, en `panel.localhost` con los mismos puertos | `docker-compose.yml` (sólo PostgreSQL) | `carta_dev` | `uv run uvicorn …` |
+| Staging | `staging.<dominio>` · `panel-staging.<dominio>` (el panel del dueño, ADR-023) | Railway, *environment* `staging` | PostgreSQL de Railway (`staging`) | cada push a `master` |
+| Producción | `<dominio>` · `panel.<dominio>` (el panel del dueño) · `img.<dominio>` (R2) | Railway, *environment* `produccion` | PostgreSQL de Railway (`produccion`) | cada etiqueta `v*` |
 
 Cada *environment* de Railway tiene sus propios servicios y variables; nada se comparte entre staging y producción. (Variante VM: dos stacks de Compose en la misma máquina; ver Anexo A.)
 
@@ -20,8 +20,8 @@ Cada *environment* de Railway tiene sus propios servicios y variables; nada se c
 
 1. Cuenta en Railway con 2FA y tarjeta (plan Hobby). Proyecto `carta` con *environments* `staging` y `produccion`.
 2. En cada *environment*: servicio `postgres` (plantilla oficial, con volumen); servicio `api` conectado al repositorio de GitHub (`staging` sigue `master`; `produccion` se despliega desde CI con etiquetas), construido con el `Dockerfile`, con *Healthcheck Path* `/health`, *Pre-deploy Command* `uv run python scripts/predespliegue.py` (`alembic upgrade head`, salvo que la base vaya por delante del código en un rollback) y *Restart Policy* «On Failure» puestos en el panel (Railway ya no lee `railway.toml` en servicios nuevos; ver 04 §11); servicio `respaldo` con horario diario (desde `deploy/respaldo/`, con *Wait for CI* y *Watch Paths* `/deploy/respaldo/**`).
-3. Variables del servicio `api` (las de `.env.example`): `ENTORNO`, `DATABASE_URL` (referencia a la variable del servicio `postgres`), `SECRET_KEY` (256 bits, `openssl rand -base64 32`), `DOMINIO`, `R2_*`, `ANTHROPIC_API_KEY`, `FIREBASE_PROJECT_ID` y `FIREBASE_CSP_*`, `SENTRY_DSN`, más las cuatro `VITE_FIREBASE_*` de la app web de Firebase, que el `Dockerfile` recibe como *build args* y hornea en el bundle del panel. Las de `respaldo`: `DATABASE_URL`, `R2_*`, `RESPALDO_CLAVE_AGE`.
-4. Dominio: en Railway, *custom domain* `staging.<dominio>` y `<dominio>`; en Cloudflare, los `CNAME` (con proxy) y los `TXT` de verificación que Railway indique, SSL *Full (strict)* (Railway documenta *Full*; si da 526, *Full* sólo para `staging.<dominio>` y `<dominio>`), `CNAME img` al bucket R2 público, regla de caché para `/api/v1/p/menu/*`, regla de límite de tasa (p. ej. 300 peticiones/min por IP) y una regla WAF que no rete `/health` ni `/ready`; sin *Bot Fight Mode* (en el plan Free no admite excepciones y reta a los runners de la prueba de humo).
+3. Variables del servicio `api` (las de `.env.example`): `ENTORNO`, `DATABASE_URL` (referencia a la variable del servicio `postgres`), `SECRET_KEY` (256 bits, `openssl rand -base64 32`), `DOMINIO`, `DOMINIO_PANEL` (sin ella la API no arranca), `R2_*`, `ANTHROPIC_API_KEY`, `FIREBASE_PROJECT_ID` y `FIREBASE_CSP_*`, `SENTRY_DSN`, más las cuatro `VITE_FIREBASE_*` de la app web de Firebase, que el `Dockerfile` recibe como *build args* y hornea en el bundle del panel. Las de `respaldo`: `DATABASE_URL`, `R2_*`, `RESPALDO_CLAVE_AGE`.
+4. Dominio: en Railway, *custom domain* `staging.<dominio>`, `panel-staging.<dominio>`, `<dominio>` y `panel.<dominio>`, los dos de cada *environment* en el mismo servicio `api`; en Cloudflare, los `CNAME` (con proxy) y los `TXT` de verificación que Railway indique, SSL *Full (strict)* (Railway documenta *Full*; si da 526, *Full* sólo para `staging.<dominio>` y `<dominio>`), `CNAME img` al bucket R2 público, regla de caché para `/api/v1/p/menu/*`, regla de límite de tasa (p. ej. 300 peticiones/min por IP) y una regla WAF que no rete `/health` ni `/ready`; sin *Bot Fight Mode* (en el plan Free no admite excepciones y reta a los runners de la prueba de humo).
 5. `curl https://staging.<dominio>/health`; en GitHub, el secreto `RAILWAY_TOKEN` en el *Environment* `produccion` (sólo etiquetas `v*` y `master`), no en el repositorio.
 
 Todo esto queda documentado paso a paso en `deploy/README.md` (T-0.7) para poder recrearlo en menos de una hora. La variante de VM está en el Anexo A.
@@ -159,7 +159,7 @@ Todo incidente se registra en `docs/incidentes/AAAA-MM-DD-titulo.md`, aunque no 
 ## 9. Alta de un restaurante piloto (procedimiento)
 
 1. Visita: medir señal en el local con el teléfono (S2); acordar quién será capitán; firmar el acuerdo de piloto.
-2. El operador entra a `/admin` con Google, crea el restaurante, sube el PDF y revisa el borrador (cronometrar: S4).
+2. El operador entra a `panel.<dominio>` con Google, crea el restaurante, sube el PDF y revisa el borrador (cronometrar: S4).
 3. Fotos: tomar 5–8 platillos con la guía (Top 3 del chef, los más vendidos); subirlas desde el teléfono.
 4. Mesas: crear las mesas, imprimir el PDF de QR en un papel grueso o acrílico (lección: el QR debe mostrar el nombre del restaurante y "Carta", nunca un subdominio raro).
 5. Personal: dar de alta a cada mesero con su PIN; probar la entrada en sus teléfonos.

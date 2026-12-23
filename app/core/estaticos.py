@@ -4,8 +4,10 @@ Qué se sirve y con qué caché:
 
 - `/assets/*` y `/fonts/*` (nombres con hash, o fuentes que no cambian):
   `Cache-Control: public, max-age=31536000, immutable`.
-- `index.html` para `/` y las rutas de la SPA (`/m/*`, `/staff/*`, `/admin*`):
-  `Cache-Control: no-cache` (el navegador revalida siempre y recibe 304 si no cambió).
+- `index.html` para `/`, `/m/*` y `/staff/*`, y `panel.html` para `/admin*` (la entrada propia
+  del panel, ADR-023 §4): `Cache-Control: no-cache` (el navegador revalida siempre y recibe 304 si
+  no cambió). En qué dirección existe cada ruta lo decide antes `app.core.sitios`: aquí nunca
+  llegan las de la otra, ni `/panel.html` por su nombre.
 - Los archivos sueltos de la raíz del dist (`manifest.webmanifest`, íconos): `no-cache`.
 - Nada oculto: ningún segmento que empiece por `.` se sirve (`.vite/`, `.env`).
 
@@ -23,7 +25,8 @@ ruta comodín los taparía), y una ruta de la SPA con `%` mal codificado (`/m/%Z
 tal cual y recibe `index.html`: React Router absorbe el `decodeURI` fallido.
 
 Si el dist no existe la aplicación arranca igual (aviso en el log): `/` responde 404 con la
-envoltura y el código `FRONTEND_NO_CONSTRUIDO`; `/assets/*` 404 (`check_dir=False`).
+envoltura y el código `FRONTEND_NO_CONSTRUIDO`; `/assets/*` 404 (`check_dir=False`). Con un dist sin
+`panel.html` pasa lo mismo sólo en `/admin*`: nunca se entrega el documento de la otra dirección.
 
 `/docs` y `/redoc` sólo existen en desarrollo (ver `app.core.cabeceras.RUTAS_DOCS`).
 """
@@ -45,6 +48,13 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app.core.cabeceras import marcar_documento_spa
 from app.core.errores import ErrorCarta
+from app.core.sitios import (
+    DOCUMENTO_PANEL,
+    PAGINAS_COMENSAL,
+    PAGINAS_PANEL,
+    PAGINAS_PERSONAL,
+    Sitios,
+)
 
 log = logging.getLogger("carta.estaticos")
 
@@ -54,18 +64,22 @@ mimetypes.add_type("font/woff", ".woff")
 
 CACHE_INMUTABLE = "public, max-age=31536000, immutable"
 CACHE_REVALIDAR = "no-cache"
-PREFIJOS_SPA = ("/m", "/staff", "/admin")
+DOCUMENTO_CARTA = "index.html"
+DOCUMENTOS = (DOCUMENTO_CARTA, DOCUMENTO_PANEL)
 CARPETAS_INMUTABLES = ("assets", "fonts")
 MENSAJE_SIN_FRONTEND = (
-    "Frontend no construido: falta index.html en FRONTEND_DIST "
+    "Frontend no construido: falta {} en FRONTEND_DIST "
     "(`npm --prefix frontend run build`, o usa la imagen de Docker)."
 )
 
 
-def es_ruta_spa(ruta: str) -> bool:
-    if ruta == "/":
-        return True
-    return any(ruta == prefijo or ruta.startswith(prefijo + "/") for prefijo in PREFIJOS_SPA)
+def documento_de(ruta: str) -> str | None:
+    """El documento de la SPA que contesta en esa ruta, o `None` si no es de la SPA."""
+    if PAGINAS_PANEL.cubre(ruta):
+        return DOCUMENTO_PANEL
+    if ruta == "/" or PAGINAS_COMENSAL.cubre(ruta) or PAGINAS_PERSONAL.cubre(ruta):
+        return DOCUMENTO_CARTA
+    return None
 
 
 class EstaticosInmutables(StaticFiles):
@@ -91,11 +105,11 @@ class EstaticosInmutables(StaticFiles):
 
 
 class RespaldoSpa:
-    """ASGI para lo que ninguna ruta atendió: `index.html`, un archivo de la raíz del dist o 404."""
+    """ASGI para lo que ninguna ruta atendió: un documento de la SPA (`index.html` o `panel.html`),
+    un archivo de la raíz del dist o 404."""
 
     def __init__(self, dist: Path, no_encontrado: ASGIApp) -> None:
         self.dist = dist
-        self.indice = dist / "index.html"
         self._no_encontrado = no_encontrado
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
@@ -106,17 +120,20 @@ class RespaldoSpa:
             raise HTTPException(status_code=404)
 
         ruta = _ruta_sin_root_path(scope)
-        if es_ruta_spa(ruta):
-            if not self.indice.is_file():
-                raise ErrorCarta("FRONTEND_NO_CONSTRUIDO", MENSAJE_SIN_FRONTEND, 404)
-            archivo = self.indice
+        documento = documento_de(ruta)
+        if documento is not None:
+            archivo = self.dist / documento
+            if not archivo.is_file():
+                raise ErrorCarta(
+                    "FRONTEND_NO_CONSTRUIDO", MENSAJE_SIN_FRONTEND.format(documento), 404
+                )
         else:
             candidato = self._archivo_de_la_raiz(ruta)
             if candidato is None:
                 raise HTTPException(status_code=404)
             archivo = candidato
         respuesta: Response = _respuesta_revalidable(archivo, scope)
-        if archivo == self.indice:
+        if archivo.name in DOCUMENTOS:
             # Sólo declara qué es; la política de permisos la decide `app.core.cabeceras`
             # por la ruta (AC-41.14: la cámara, sólo en el documento de `/admin`).
             marcar_documento_spa(scope)
@@ -143,7 +160,7 @@ def _respuesta_revalidable(archivo: Path, scope: Scope) -> Response:
     (`ETag`, `Last-Modified`), como hace `StaticFiles`.
     """
     stat_result = os.stat(archivo)
-    media_type = "text/html" if archivo.name == "index.html" else None
+    media_type = "text/html" if archivo.name in DOCUMENTOS else None
     respuesta = FileResponse(
         archivo,
         stat_result=stat_result,
@@ -180,10 +197,29 @@ def _ruta_sin_root_path(scope: Scope) -> str:
     return ruta
 
 
-def montar_frontend(app: FastAPI, dist: Path) -> None:
+def archivos_de_la_raiz(dist: Path) -> list[str]:
+    """Las rutas de los archivos que el build deja sueltos en su raíz (`/sw.js`, `/icono.svg`…)."""
+    if not dist.is_dir():
+        return []
+    return sorted(
+        f"/{archivo.name}"
+        for archivo in dist.iterdir()
+        if archivo.is_file() and not archivo.name.startswith(".")
+    )
+
+
+def montar_frontend(app: FastAPI, dist: Path, sitios: Sitios) -> None:
     """Monta el dist en la aplicación. Se llama al final de `create_app`, después de las rutas."""
-    if not (dist / "index.html").is_file():
-        log.warning("frontend no construido: no existe %s; `/` responderá 404", dist / "index.html")
+    for documento, ruta in ((DOCUMENTO_CARTA, "/"), (DOCUMENTO_PANEL, PAGINAS_PANEL.ruta)):
+        if not (dist / documento).is_file():
+            log.warning(
+                "frontend no construido: no existe %s; `%s` responderá 404", dist / documento, ruta
+            )
+    for ruta in sitios.sin_clasificar(archivos_de_la_raiz(dist)):
+        # La prueba no ve lo que añade el build de verdad: que al menos lo diga el arranque.
+        log.error(
+            "%s no está en `app.core.sitios.TABLA`: responde 404 en las dos direcciones", ruta
+        )
     for carpeta in CARPETAS_INMUTABLES:
         app.mount(
             f"/{carpeta}",

@@ -16,6 +16,8 @@
 | `/api/v1/admin/*` | Back-office | `Authorization: Bearer <Firebase ID token>` |
 | `/health`, `/ready` | Infraestructura | Ninguna |
 
+**Dos direcciones** (ADR-023, T-4.39). `/p` y `/op` contestan sólo en la carta (`DOMINIO`) y `/admin` sólo en el panel (`DOMINIO_PANEL`); `/health` y `/ready`, con cualquier nombre. En la otra dirección, o con otro nombre, la respuesta es el 404 de una ruta que no existe. La excepción es `/api/v1/admin/…` en la carta: 410 `PANEL_EN_OTRA_DIRECCION` con cualquier método, con la dirección nueva en el mensaje y `no-store`, para las pestañas de antes de la mudanza. Lo da el filtro (`app/core/sitios.py`), no una ruta, así que no está en `/openapi.json`.
+
 ### 1.2 Formato de error
 
 Todas las respuestas de error usan la misma envoltura. Nunca se devuelven trazas ni mensajes de base de datos. `request_id` es el de la cabecera `X-Request-ID` de la petición (si vino y es `[A-Za-z0-9._-]{1,64}`) o uno generado; la respuesta siempre lo devuelve en la misma cabecera. En `PAYLOAD_INVALIDO`, `detalles.errores[]` lleva `campo`, `mensaje` y `tipo` de cada error, nunca el valor enviado.
@@ -328,7 +330,7 @@ Quita la foto del platillo y vuelve a la ilustración de su categoría (`imagen_
 
 | Ruta | Respuesta |
 |---|---|
-| `GET /health` | `{"status":"ok","borde":"vigente"\|"nuevo"\|null}`, `Cache-Control: no-store` — el proceso vive (no toca la base). `borde` dice qué secreto del borde casó con `X-Carta-Borde` (`SECRETO_DEL_BORDE` o, en una rotación, `SECRETO_DEL_BORDE_NUEVO`; §1.5): la comprobación positiva de la regla de Cloudflare (`deploy/railway/README.md` paso K.4), sin mostrar valores (revisión de T-2.8, ronda 3) |
+| `GET /health` | `{"status":"ok","borde":"vigente"\|"nuevo"\|null,"sitio":"carta"\|"panel"\|null}`, `Cache-Control: no-store` — el proceso vive (no toca la base). `borde` dice qué secreto del borde casó con `X-Carta-Borde` (`SECRETO_DEL_BORDE` o, en una rotación, `SECRETO_DEL_BORDE_NUEVO`; §1.5): la comprobación positiva de la regla de Cloudflare (`deploy/railway/README.md` paso K.4), sin mostrar valores (revisión de T-2.8, ronda 3). `sitio` dice a qué dirección llegó la petición según su `Host`, y `null` si no es ninguna de las dos (T-4.39) |
 | `GET /ready` | 200 sólo si base y Redis responden; usado por Cloud Run |
 
 ---

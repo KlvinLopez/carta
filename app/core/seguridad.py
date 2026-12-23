@@ -585,12 +585,37 @@ def sin_pase_de_linea() -> ErrorCarta:
     return ErrorCarta("SIN_CREDENCIAL", "Necesitas identificarte para hacer esto.", 401)
 
 
-def pase_linea_de_peticion(request: Request) -> PaseLinea:
-    """El pase de la cookie o `ErrorCarta` 401 (sin pase, vencido, manipulado o de otra
-    audiencia), sin consultar la base: la ruta comprueba después al operador."""
-    token = request.cookies.get(COOKIE_LINEA_PANEL)
-    if not token:
-        raise sin_pase_de_linea()
+def _cookies_con_nombre(request: Request, nombre: str) -> list[str]:
+    """Todos los valores que llegaron con ese nombre; `request.cookies` se queda con el último."""
+    pares = (
+        par.partition("=")
+        for cabecera in request.headers.getlist("cookie")
+        for par in cabecera.split(";")
+    )
+    return [valor.strip() for clave, _, valor in pares if clave.strip() == nombre and valor.strip()]
+
+
+def pase_linea_de_peticion(request: Request, restaurante_id: UUID) -> PaseLinea:
+    """El pase de línea **de ese restaurante** o `ErrorCarta` 401 (sin pase, vencido, manipulado, de
+    otra audiencia o de otro restaurante), sin consultar la base: la ruta comprueba después al
+    operador.
+
+    Prueba todas las cookies con ese nombre (ADR-023 §3): una página de la carta puede poner una
+    falsa para todo el dominio, y el navegador manda las dos. Una falsa no gana, porque hay que
+    firmarla, ni tapa a la buena."""
+    rechazo: ErrorCarta | None = None
+    for token in _cookies_con_nombre(request, COOKIE_LINEA_PANEL):
+        try:
+            pase = _leer_pase_linea(token)
+        except ErrorCarta as error:
+            rechazo = rechazo or error
+            continue
+        if pase.restaurante_id == restaurante_id:
+            return pase
+    raise rechazo or sin_pase_de_linea()
+
+
+def _leer_pase_linea(token: str) -> PaseLinea:
     if len(token) > LARGO_MAXIMO_TOKEN:
         raise _pase_invalido()
     try:

@@ -37,6 +37,7 @@ import pytest
 from app.core.seguridad import COOKIE_INVITADO
 from tests.avisos_pruebas import MesaConfirmada
 from tests.llave_pruebas import llave_confirmada
+from tests.sitios_pruebas import SITIO_CARTA, VARIABLES_DE_LOS_SITIOS
 
 PLAZO = 10.0
 
@@ -65,6 +66,7 @@ class Worker:
 def _arrancar(url_bd: str, puerto: int) -> Worker:
     entorno = {
         **os.environ,
+        **VARIABLES_DE_LOS_SITIOS,
         "DATABASE_URL": url_bd,
         "ENTORNO": "pruebas",
         "FRONTEND_DIST": "/nonexistente",
@@ -147,7 +149,11 @@ def _cookie(token: str) -> dict[str, str]:
 async def _nuevo() -> httpx.AsyncClient:
     """Un cliente sin conexiones reutilizadas: cada petición abre la suya (y el sistema la
     reparte entre los dos workers)."""
-    return httpx.AsyncClient(limits=httpx.Limits(max_keepalive_connections=0), timeout=PLAZO)
+    return httpx.AsyncClient(
+        headers={"Host": SITIO_CARTA},  # la conexión va a 127.0.0.1; la dirección, aquí (T-4.39)
+        limits=httpx.Limits(max_keepalive_connections=0),
+        timeout=PLAZO,
+    )
 
 
 async def _entrar(base: str, codigo: str) -> str:
@@ -328,6 +334,7 @@ def supervisor(esquema_migrado: str) -> Iterator[Worker]:
     [puerto] = _puertos_libres(1)
     entorno = {
         **os.environ,
+        **VARIABLES_DE_LOS_SITIOS,
         "DATABASE_URL": esquema_migrado,
         "ENTORNO": "pruebas",
         "FRONTEND_DIST": "/nonexistente",

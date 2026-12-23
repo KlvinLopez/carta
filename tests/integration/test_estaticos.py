@@ -1,7 +1,7 @@
 """T-0.6: la API sirve `frontend/dist` sin proxy delante (ADR-010, ADR-015).
 
-`/` y las rutas de la SPA devuelven `index.html` sin caché (y 304 al revalidar); `/assets/*` y
-`/fonts/*` un año e inmutables; los archivos sueltos del dist (manifest, íconos) con su tipo;
+`/` y las rutas de la SPA devuelven `index.html` sin caché (y 304 al revalidar), y `/admin…`
+devuelve `panel.html` en la dirección del panel (T-4.39); `/assets/*` y `/fonts/*` un año e inmutables; los archivos sueltos del dist (manifest, íconos) con su tipo;
 lo que no existe, lo oculto y lo que queda fuera del dist es 404 con la envoltura de error,
 nunca `index.html`. Sin dist la aplicación arranca igual.
 
@@ -22,8 +22,10 @@ from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 
 from app.core.config import settings
+from app.core.sitios import MiddlewareSitios
 from app.main import create_app
-from tests.dist_pruebas import construir_dist
+from tests.dist_pruebas import MARCA_PANEL, construir_dist
+from tests.sitios_pruebas import SITIO_CARTA, por_su_direccion, sitio_de_ruta
 
 INMUTABLE = "public, max-age=31536000, immutable"
 REVALIDAR = "no-cache"
@@ -35,7 +37,10 @@ RUTAS_SPA = [
     "/m/%ZZ",
     "/staff/la-taqueria",
     "/staff/la-taqueria/comandas",
+]
+RUTAS_PANEL = [
     "/admin",
+    "/admin/",
     "/admin/lo/que/sea",
     "/admin?pestana=menu",
 ]
@@ -60,10 +65,36 @@ def app_con_dist(dist: Path, monkeypatch: pytest.MonkeyPatch) -> FastAPI:
     return create_app()
 
 
+def _cliente_de(aplicacion: FastAPI) -> AsyncClient:
+    return AsyncClient(
+        transport=ASGITransport(app=aplicacion, raise_app_exceptions=False),
+        base_url=f"http://{SITIO_CARTA}",
+        event_hooks={"request": [por_su_direccion]},
+    )
+
+
 @pytest.fixture
 async def cliente_spa(app_con_dist: FastAPI) -> AsyncIterator[AsyncClient]:
-    transporte = ASGITransport(app=app_con_dist, raise_app_exceptions=False)
-    async with AsyncClient(transport=transporte, base_url="http://pruebas") as c:
+    async with _cliente_de(app_con_dist) as c:
+        yield c
+
+
+@pytest.fixture(params=["con_filtro", "sin_filtro"])
+def app_con_y_sin_filtro(request: pytest.FixtureRequest, app_con_dist: FastAPI) -> FastAPI:
+    """Desde T-4.39 el filtro de las direcciones niega antes lo que no está en su tabla. Lo que
+    protege este módulo se prueba también sin él: si no, su 404 taparía un fallo de aquí."""
+    if request.param == "sin_filtro":
+        antes = len(app_con_dist.user_middleware)
+        app_con_dist.user_middleware = [
+            m for m in app_con_dist.user_middleware if m.cls is not MiddlewareSitios
+        ]
+        assert len(app_con_dist.user_middleware) == antes - 1
+    return app_con_dist
+
+
+@pytest.fixture
+async def cliente_con_y_sin_filtro(app_con_y_sin_filtro: FastAPI) -> AsyncIterator[AsyncClient]:
+    async with _cliente_de(app_con_y_sin_filtro) as c:
         yield c
 
 
@@ -95,7 +126,7 @@ async def _llamar_crudo(aplicacion: FastAPI, path: str) -> tuple[int, bytes]:
         "raw_path": path.encode(),
         "query_string": b"",
         "root_path": "",
-        "headers": [(b"host", b"pruebas")],
+        "headers": [(b"host", sitio_de_ruta(path).encode())],
         "client": ("127.0.0.1", 1234),
         "server": ("pruebas", 80),
     }
@@ -114,6 +145,20 @@ async def test_rutas_de_la_spa_devuelven_index_sin_cache(
     assert respuesta.status_code == 200, respuesta.text
     assert respuesta.headers["content-type"].startswith("text/html")
     assert '<div id="app">' in respuesta.text
+    assert MARCA_PANEL not in respuesta.text
+    assert respuesta.headers["cache-control"] == REVALIDAR
+    assert respuesta.headers["etag"]
+
+
+@pytest.mark.ac("AC-43.1")
+@pytest.mark.parametrize("ruta", RUTAS_PANEL)
+async def test_el_panel_devuelve_su_propio_documento_sin_cache(
+    cliente_spa: AsyncClient, ruta: str
+) -> None:
+    respuesta = await cliente_spa.get(ruta)
+    assert respuesta.status_code == 200, respuesta.text
+    assert respuesta.headers["content-type"].startswith("text/html")
+    assert MARCA_PANEL in respuesta.text
     assert respuesta.headers["cache-control"] == REVALIDAR
     assert respuesta.headers["etag"]
 
@@ -125,7 +170,7 @@ async def test_head_de_la_raiz_responde_sin_cuerpo(cliente_spa: AsyncClient) -> 
     assert respuesta.headers["cache-control"] == REVALIDAR
 
 
-@pytest.mark.parametrize("ruta", ["/", "/m/abc", "/manifest.webmanifest", "/icono.svg"])
+@pytest.mark.parametrize("ruta", ["/", "/m/abc", "/admin", "/manifest.webmanifest", "/icono.svg"])
 async def test_index_y_archivos_sueltos_responden_304_al_revalidar(
     cliente_spa: AsyncClient, ruta: str
 ) -> None:
@@ -238,9 +283,9 @@ async def test_archivos_sueltos_del_dist_con_su_tipo(
     ],
 )
 async def test_lo_que_no_existe_es_404_con_la_envoltura_no_index(
-    cliente_spa: AsyncClient, ruta: str
+    cliente_con_y_sin_filtro: AsyncClient, ruta: str
 ) -> None:
-    respuesta = await cliente_spa.get(ruta)
+    respuesta = await cliente_con_y_sin_filtro.get(ruta)
     assert respuesta.status_code == 404, respuesta.text
     assert respuesta.headers["content-type"].startswith("application/json")
     error = _error(respuesta.json())
@@ -260,7 +305,7 @@ async def test_lo_que_no_existe_es_404_con_la_envoltura_no_index(
     ],
 )
 async def test_nada_oculto_se_sirve_aunque_exista_en_el_dist(
-    cliente_spa: AsyncClient, dist: Path, ruta: str
+    cliente_con_y_sin_filtro: AsyncClient, dist: Path, ruta: str
 ) -> None:
     for relativa in (
         ".oculto",
@@ -272,7 +317,7 @@ async def test_nada_oculto_se_sirve_aunque_exista_en_el_dist(
         archivo = dist / relativa
         archivo.parent.mkdir(parents=True, exist_ok=True)
         archivo.write_text("secreto-del-dist", encoding="utf-8")
-    respuesta = await cliente_spa.get(ruta)
+    respuesta = await cliente_con_y_sin_filtro.get(ruta)
     assert respuesta.status_code == 404, ruta
     assert _error(respuesta.json())["codigo"] == "RECURSO_NO_ENCONTRADO"
     assert "secreto-del-dist" not in respuesta.text
@@ -290,11 +335,11 @@ async def test_nada_oculto_se_sirve_aunque_exista_en_el_dist(
     ],
 )
 async def test_traversal_fuera_del_dist_es_404(
-    app_con_dist: FastAPI, dist: Path, path: str
+    app_con_y_sin_filtro: FastAPI, dist: Path, path: str
 ) -> None:
     """Un archivo plantado un nivel por encima del dist no se alcanza por ninguna ruta."""
     (dist.parent / "secreto.txt").write_text("SECRETO-FUERA-DEL-DIST", encoding="utf-8")
-    estado, cuerpo = await _llamar_crudo(app_con_dist, path)
+    estado, cuerpo = await _llamar_crudo(app_con_y_sin_filtro, path)
     assert estado == 404
     assert b"RECURSO_NO_ENCONTRADO" in cuerpo
     assert b"<div" not in cuerpo
@@ -327,7 +372,11 @@ async def test_metodo_no_permitido_en_rutas_propias_se_conserva(cliente_spa: Asy
 
 
 async def test_salud_y_contrato_siguen_disponibles(cliente_spa: AsyncClient) -> None:
-    assert (await cliente_spa.get("/health")).json() == {"status": "ok", "borde": None}
+    assert (await cliente_spa.get("/health")).json() == {
+        "status": "ok",
+        "borde": None,
+        "sitio": "carta",
+    }
     openapi = await cliente_spa.get("/openapi.json")
     assert openapi.status_code == 200
     assert "/health" in openapi.json()["paths"]
@@ -348,7 +397,7 @@ async def test_frontend_dist_relativo_se_resuelve_desde_el_directorio_de_trabajo
     monkeypatch.chdir(raiz)
     monkeypatch.setattr(settings, "FRONTEND_DIST", "frontend/dist")
     transporte = ASGITransport(app=create_app(), raise_app_exceptions=False)
-    async with AsyncClient(transport=transporte, base_url="http://pruebas") as cliente:
+    async with AsyncClient(transport=transporte, base_url=f"http://{SITIO_CARTA}") as cliente:
         respuesta = await cliente.get("/")
     assert respuesta.status_code == 200
     assert "MARCADOR-PROPIO" in respuesta.text
@@ -360,7 +409,7 @@ async def test_sin_dist_la_api_arranca_y_la_raiz_explica(
     monkeypatch.setattr(settings, "FRONTEND_DIST", str(tmp_path / "no-existe"))
     aplicacion = create_app()
     transporte = ASGITransport(app=aplicacion, raise_app_exceptions=False)
-    async with AsyncClient(transport=transporte, base_url="http://pruebas") as cliente:
+    async with AsyncClient(transport=transporte, base_url=f"http://{SITIO_CARTA}") as cliente:
         raiz = await cliente.get("/")
         asset = await cliente.get("/assets/Area-a1b2c3d4.js")
         manifest = await cliente.get("/manifest.webmanifest")
@@ -374,6 +423,36 @@ async def test_sin_dist_la_api_arranca_y_la_raiz_explica(
     assert _error(asset.json())["codigo"] == "RECURSO_NO_ENCONTRADO"
     assert manifest.status_code == 404
     assert salud.status_code == 200
+
+
+async def test_un_dist_sin_panel_html_no_entrega_el_documento_de_la_carta(
+    dist: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Un build de antes de la mudanza (o a medias): el panel dice que falta, y la carta sigue."""
+    (dist / "panel.html").unlink()
+    monkeypatch.setattr(settings, "FRONTEND_DIST", str(dist))
+    with caplog.at_level("WARNING", logger="carta.estaticos"):
+        aplicacion = create_app()
+    assert [r.getMessage() for r in caplog.records if "panel.html" in r.getMessage()]
+    async with _cliente_de(aplicacion) as cliente:
+        for ruta in RUTAS_PANEL:
+            panel = await cliente.get(ruta)
+            assert panel.status_code == 404, ruta
+            error = _error(panel.json())
+            assert error["codigo"] == "FRONTEND_NO_CONSTRUIDO"
+            assert "panel.html" in error["mensaje"]
+        assert (await cliente.get("/m/abc")).status_code == 200
+
+
+async def test_un_archivo_nuevo_en_la_raiz_del_build_sin_clasificar_lo_dice_el_arranque(
+    dist: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    (dist / "robots.txt").write_text("User-agent: *", encoding="utf-8")
+    monkeypatch.setattr(settings, "FRONTEND_DIST", str(dist))
+    with caplog.at_level("ERROR", logger="carta.estaticos"):
+        create_app()
+    avisos = [r.getMessage() for r in caplog.records if r.levelname == "ERROR"]
+    assert len(avisos) == 1 and avisos[0].startswith("/robots.txt ")
 
 
 def test_la_ruta_del_dist_es_configurable_y_por_defecto_frontend_dist() -> None:
