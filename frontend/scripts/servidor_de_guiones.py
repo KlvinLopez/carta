@@ -9,6 +9,9 @@ como si hubieran llegado al panel, también en la carta, y sin `Cross-Origin-Ope
 ataques de `verificar-panel.mjs`: con el panel dentro de la carta tienen que funcionar; si no, el ataque está mal
 escrito y su «bloqueado» no dice nada.
 
+Con `CARTA_GUION_APAGADO_SIN_ARREGLO=1` el panel sirve el *service worker* de apagado **sin** la línea que no recarga un
+enlace de acceso: es el control de esa comprobación, que con él tiene que ver el código canjeado dos veces.
+
 Se niega a cargar fuera de desarrollo, contra una base que no esté en esta máquina (ni con parámetros en la URL ni
 con las variables de libpq que cambian el destino) o sin un token largo. No viaja en la imagen (el `Dockerfile` sólo
 copia `frontend/dist` de `frontend/`).
@@ -26,6 +29,7 @@ from urllib.parse import urlsplit
 
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from app.core import estaticos
 from app.core.config import settings
 from app.core.firebase import (
     IdentidadFirebase,
@@ -117,6 +121,13 @@ class _PanelEnLaCarta:
             await send(mensaje)
 
         await self.dentro({**scope, "headers": cabeceras}, receive, sin_aislamiento)
+
+
+if os.environ.get("CARTA_GUION_APAGADO_SIN_ARREGLO") == "1":
+    _ARREGLO = "if (new URL(pagina.url).searchParams.has('oobCode')) continue;"
+    if _ARREGLO not in estaticos.WORKER_DE_APAGADO:
+        raise RuntimeError("El worker de apagado ya no tiene esa línea: el control no sirve.")
+    estaticos.WORKER_DE_APAGADO = estaticos.WORKER_DE_APAGADO.replace(_ARREGLO, "")
 
 
 app: ASGIApp = _PanelEnLaCarta(carta) if os.environ.get("CARTA_GUION_JUNTO") == "1" else carta

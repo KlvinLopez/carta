@@ -205,7 +205,9 @@ async function cambioDeMesa(navegador) {
   const llegaron = await esperarA(() => personas(caro.pagina, 2), { plazo: 5000 });
   const seFue = await esperarA(async () => !(await personas(beto.pagina, 2)), { plazo: 5000 });
   const base12 = [enLaMesa(de), enLaMesa(a), gastados(a) - lugaresAntes];
-  // El teléfono ya leyó su mesa con el pase nuevo: el de antes no dice dónde está ni vale por él.
+  // El pase de antes deja de valer cuando el teléfono lee su mesa con el nuevo (T-4.45), y eso puede ir después de que
+  // las otras dos pantallas vean el cambio: se le espera.
+  await esperarA(async () => !(await esComensal(deAntes, a)), { plazo: 5000, paso: 250 });
   const suya = [await esComensal(await paseDe(ana.contexto), a), await esComensal(deAntes, a)];
   comprobar(
     '«Cambiarme a esta mesa» es una sola entrada, sin «salir», las dos mesas se enteran y el pase de antes deja de valer',
