@@ -86,7 +86,14 @@ async def test_las_mesas_con_su_estado_del_ciclo(
         "amarillo_min": 20,
         "rojo_min": 40,
         "recordatorio_min": 30,
-        "cerrar_primero_min": 160,  # rojo + 2 h (AC-42.18, T-4.23)
+        "cerrar_primero_min": 120,  # desde la última acción, no rojo más 2 h (T-4.55)
+        "revisar_min": 80,
+        "sonidos": {
+            "amarillo": False,
+            "rojo": False,
+            "revisar": True,
+            "cerrar_primero": False,
+        },
     }
     mesas = {m["numero"]: m for m in cuerpo["mesas"]}
     assert sorted(mesas) == [1, 2, 3, 4]

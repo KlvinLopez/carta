@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { ErrorApi, ESTADO_SIN_RED } from '../../compartido/http';
+import { ErrorApi } from '../../compartido/http';
 import { fueAbortado, mensajeDe } from '../gestion/mensajes';
+import { conPlazo, vencio } from '../gestion/plazo';
 import type { CapitanLibera, ServicioCapitanLibera } from './capitanLibera';
 
 export type EstadoCapitanLibera =
@@ -13,18 +14,13 @@ export type EstadoCapitanLibera =
   | { tipo: 'error'; mensaje: string }
   | { tipo: 'listo'; activo: boolean };
 
-/** Cuánto se espera una respuesta antes de darla por perdida [supuesto, ronda de T-4.46]. */
-export const PLAZO_MS = 15_000;
-
 const NO_CARGO = 'No pudimos cargar este permiso.';
 const NO_SE_GUARDO = 'No se guardó el cambio.';
 const SIN_SABER = 'Se perdió la conexión al guardar y no sabemos si el cambio quedó.';
 const YA_NO_DISPONIBLE = 'Este permiso ya no está disponible para tu cuenta.';
-const PLAZO_VENCIDO = 'PLAZO_VENCIDO';
 
 const vale = (r: CapitanLibera | undefined): r is CapitanLibera => typeof r?.activo === 'boolean';
 const esNoEncontrado = (error: unknown) => error instanceof ErrorApi && error.estado === 404;
-const vencio = (error: unknown) => error instanceof ErrorApi && error.codigo === PLAZO_VENCIDO;
 /** Un 4xx: el servidor contestó que no. Sin red, con un 5xx o con una respuesta ilegible, el cambio pudo quedar. */
 const dijoQueNo = (error: unknown) => error instanceof ErrorApi && error.estado >= 400 && error.estado < 500;
 
@@ -38,25 +34,6 @@ interface PorAclarar {
 function sinAclarar({ rechazado }: PorAclarar, error: unknown): string {
   if (esNoEncontrado(error)) return `${rechazado ? NO_SE_GUARDO : SIN_SABER} ${YA_NO_DISPONIBLE}`;
   return rechazado ? `${NO_SE_GUARDO} No pudimos comprobar cómo está ahora.` : `${SIN_SABER} Compruébalo antes de seguir.`;
-}
-
-/** Espera como mucho `PLAZO_MS`: después corta la petición y falla como si no hubiera respuesta. */
-function conPlazo<T>(pedir: (signal: AbortSignal) => Promise<T>, exterior?: AbortSignal): Promise<T> {
-  const control = new AbortController();
-  const cortar = () => control.abort();
-  exterior?.addEventListener('abort', cortar);
-  return new Promise<T>((resolver, rechazar) => {
-    const reloj = setTimeout(() => {
-      rechazar(new ErrorApi(ESTADO_SIN_RED, PLAZO_VENCIDO, 'Carta tardó demasiado en responder. Inténtalo de nuevo.'));
-      cortar();
-    }, PLAZO_MS);
-    void pedir(control.signal)
-      .then(resolver, rechazar)
-      .finally(() => {
-        clearTimeout(reloj);
-        exterior?.removeEventListener('abort', cortar);
-      });
-  });
 }
 
 /**

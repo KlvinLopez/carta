@@ -481,3 +481,40 @@ async def test_una_escritura_en_un_worker_invalida_el_piso_del_otro(
         )
         await s.commit()
     assert await _hasta_que_cambie(b.base, cookie, etag) < 2
+
+
+@pytest.mark.ac("AC-30.15")
+@pytest.mark.timeout(60)
+async def test_los_tiempos_de_la_mesa_sin_movimiento_llegan_a_los_dos_workers(
+    workers: tuple[Worker, Worker], mesa: MesaConfirmada
+) -> None:
+    """T-4.55. Doña Lupe guarda sus tiempos y sus sonidos en un tercer proceso (éste, con el servicio
+    que llama la ruta): los dos workers tenían el piso en su memoria, y los dos sirven lo nuevo en
+    menos de 2 s, sólo por el aviso de la base."""
+    from app.db import async_session
+    from app.db.models import Restaurante
+    from app.services import operadores
+
+    cookie = await _cookie_del_personal(mesa)
+    etags = {}
+    for worker in workers:
+        piso = await _piso(worker.base, cookie)
+        assert piso.headers["x-carta-worker"] == worker.pid
+        assert piso.json()["ajustes"]["revisar_min"] == 80
+        etags[worker.base] = piso.headers["etag"]
+        assert (await _piso(worker.base, cookie, etags[worker.base])).status_code == 304
+    async with async_session() as s:
+        restaurante = await s.get(Restaurante, mesa.restaurante)
+        assert restaurante is not None
+        cambios = {"revisar_min": 60, "cerrar_primero_min": 90, "sonidos": {"rojo": True}}
+        await operadores.actualizar_restaurante(s, restaurante, {"mesas_sin_movimiento": cambios})
+    for base, etag in etags.items():
+        assert await _hasta_que_cambie(base, cookie, etag) < 2
+        ajustes = (await _piso(base, cookie)).json()["ajustes"]
+        assert (ajustes["revisar_min"], ajustes["cerrar_primero_min"]) == (60, 90)
+        assert ajustes["sonidos"] == {
+            "amarillo": False,
+            "rojo": True,
+            "revisar": True,
+            "cerrar_primero": False,
+        }

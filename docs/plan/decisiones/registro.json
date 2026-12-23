@@ -58,7 +58,12 @@
     {
       "tarjeta": "A4",
       "archivo": "app/db/models.py",
-      "contiene": "rojo_aprobacion_min: Mapped[int] = mapped_column(\n        SmallInteger, nullable=False, default=120"
+      "contiene": "revisar_min: Mapped[int] = mapped_column(\n        SmallInteger, nullable=False, default=80"
+    },
+    {
+      "tarjeta": "A4",
+      "archivo": "app/db/models.py",
+      "contiene": "cerrar_primero_min: Mapped[int] = mapped_column(\n        SmallInteger, nullable=False, default=120"
     },
     {"tarjeta": "A7", "archivo": "app/services/llamadas.py", "contiene": "ENFRIAMIENTO = timedelta(minutes=3)"},
     {"tarjeta": "B2", "archivo": "app/services/orden.py", "contiene": "MAX_CANTIDAD = 99"},
@@ -121,7 +126,7 @@
     {"tarjeta": "C3", "archivo": "frontend/src/personal/estado.ts", "contiene": "armando: 'Ordenando',"},
     {"tarjeta": "C3", "archivo": "frontend/src/personal/estado.ts", "contiene": "abierta: 'Ocupada',"},
     {"tarjeta": "C10", "archivo": "app/db/models.py", "contiene": "\"liberar_con_cargos\": (False, False)"},
-    {"tarjeta": "A4", "archivo": "app/services/entrada.py", "contiene": "return estatus_rojo_min + rojo_aprobacion_min"},
+    {"tarjeta": "A4", "archivo": "app/services/sin_movimiento.py", "contiene": "SUENA_DE_FABRICA = \"revisar\""},
     {"tarjeta": "A11", "archivo": "CLAUDE.md", "contiene": "invitaciones por QR"},
     {"tarjeta": "A11", "archivo": "app/api/publico/limites.py", "contiene": "def ip_de_peticion("},
     {
@@ -1075,7 +1080,7 @@
       "titulo": "Una mesa sin movimiento: cuatro tiempos, y cada uno con sonido o sin él",
       "tu_respuesta": "El dueño puede cambiar las cuatro cifras (20, 40, 80 y 120), siempre en ese orden. En vez de un tiempo aparte para una alarma, cada zona tiene su aviso de sonido habilitado o no. No habría «Liberar»: los comensales siguen el ciclo de la mesa. Y sobre el dibujo: sí, así; de fábrica sólo suena el de 80 min.",
       "decision": "Un restaurante nace con 20 (amarillo), 40 (rojo), 80 (revisar) y 120 minutos (cerrar primero) sin acciones, y el dueño los cambia en Ajustes. Cada zona suena o no; de fábrica sólo suena la de 80, y el verde nunca. El aviso ofrece «Todo bien» y «Cerrar la cuenta», nunca «Liberar». Al cerrar la cuenta, Carta pregunta si está seguro, la mesa ya no puede pedir y sus teléfonos pasan a la pantalla de pagar.",
-      "quien": "La maestra, con tres tareas. Hecha: T-4.57 (el teléfono del comensal abre su cuenta solo cuando el personal la cierra). Faltan T-4.55 (servidor y Ajustes) y T-4.56 (app del personal y tus pedidos en vivo).",
+      "quien": "La maestra, con tres tareas. Hechas: T-4.57 (el teléfono del comensal abre su cuenta solo cuando el personal la cierra) y T-4.55 (los cuatro tiempos y los sonidos, en Ajustes). Falta T-4.56 (el aviso en la app del personal y en tus pedidos en vivo): hasta entonces «Revisar» y los sonidos se guardan pero no hacen nada.",
       "cuando": "Antes de v0.3.0",
       "problema": [
         "Si nadie en la mesa ha consumido nada, no hay cuenta que cerrar: el aviso ofrece sólo «Todo bien», y al dar la entrada se conserva «Liberar».",
@@ -1691,14 +1696,15 @@
       "id": "P11",
       "titulo": "El panel en panel-staging.carta.cooking",
       "cuando": "Partes A y B, ya. La C, cuando la maestra te escriba «Cloudflare listo»",
-      "por_que": "La mudanza del panel (A3) necesita tres permisos que sólo tú puedes dar: en Firebase, en Cloudflare y en Railway. Todo esto es sólo staging; producción va la víspera de v0.3.0.",
+      "por_que": "La mudanza del panel (A3) necesita tres permisos que sólo tú puedes dar: en Firebase, en Cloudflare y en Railway. El resto de Cloudflare lo pongo yo, con una regla nueva: la dirección del panel nunca enseña la carta, ni aunque haya que volver a la versión anterior. Todo esto es sólo staging; producción va la víspera de v0.3.0.",
       "pasos": [
         "A · Firebase: console.firebase.google.com → el proyecto de staging → Authentication → Settings → Authorized domains → Add domain → panel-staging.carta.cooking. No borres los que ya están.",
         "A · Google Cloud: console.cloud.google.com → el mismo proyecto → APIs & Services → Credentials → la llave «Browser key». Sólo si en Application restrictions dice «Websites», añade panel-staging.carta.cooking/* y guarda. Si dice «None», no toques nada.",
         "A · Sentry, sólo si ya hiciste P8: en el proyecto de la PWA → Settings → Security & Privacy → Allowed Domains, añade panel-staging.carta.cooking.",
         "B · Cloudflare: el dominio carta.cooking → Rules → Overview → la regla borde-staging → Edit. Copia en un lugar seguro la expresión que tiene hoy. Cámbiala por: (http.host in {\"staging.carta.cooking\" \"panel-staging.carta.cooking\"}). No toques el valor de la cabecera, que es secreto, ni le tomes captura a esa pantalla. Guarda.",
         "B · Abre https://staging.carta.cooking/health. Tiene que decir \"borde\":\"vigente\". Si no, pega de vuelta la expresión que copiaste y avísame.",
-        "Escribe en el chat: «A y B listos».",
+        "Antes de escribirme · El conector de Cloudflare: claude.ai/customize/connectors → Cloudflare → desconéctalo y conéctalo otra vez con la cuenta donde está carta.cooking. Hoy no veo el dominio desde aquí, y sin eso no puedo poner las reglas ni los registros.",
+        "Escribe en el chat: «A y B listos». Yo compruebo primero que ya veo el dominio.",
         "C · Cuando te diga «Cloudflare listo»: Railway → staging → api → Settings → Networking → Custom Domain → panel-staging.carta.cooking, puerto 8000. Si Railway no te deja, ése es el caso en que elegiste subir a Pro: sube y repite.",
         "C · Pégame los dos registros que te enseña Railway (CNAME y TXT); yo los pongo en Cloudflare y te escribo «registros listos». Desde ahí espera la palomita verde: suele tardar hasta una hora. Luego abre https://panel-staging.carta.cooking/health: tiene que decir \"borde\":\"vigente\".",
         "C · Railway → staging → api → Variables → New Variable: DOMINIO_PANEL con el valor panel-staging.carta.cooking, sin https://. Pulsa Deploy.",

@@ -45,6 +45,13 @@ describe('contrato de ajustes (T-1.2)', () => {
     expect(validador('RestauranteCambios')(cuerpo).valido).toBe(true);
     expect(JSON.stringify(cuerpo)).not.toContain(RID);
   });
+
+  it('GET: lee el restaurante de la ruta, sin cuerpo', async () => {
+    const { servicio, fetchFalso } = montar(() => json(restauranteSemilla));
+    expect(await servicio.leer(RID)).toEqual(restauranteSemilla);
+    const { url, init } = ultima(fetchFalso);
+    expect([init.method, url.pathname, init.body]).toEqual(['GET', `/api/v1/admin/restaurantes/${RID}`, undefined]);
+  });
 });
 
 describe('validaciones del cliente = las del servidor', () => {

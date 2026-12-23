@@ -7,7 +7,7 @@
   `GET /op/mesas` (AC-30.6, AC-40.9); reanudar no es una acción. Los minutos, el color y el
   recordatorio los calcula el teléfono (T-3.16): ningún reloj del servidor avisa ni cambia nada.
 - «Todo bien con la mesa» cuenta como acción (AC-30.7; sólo el servicio, la ruta es de T-3.11).
-- Con la mesa 2 h en rojo quien no es miembro necesita la llave; la mesa no cambia (AC-30.9,
+- Con la mesa olvidada quien no es miembro necesita la llave; la mesa no cambia (AC-30.9,
   reescrito por la Spec 004: ya no hay solicitudes).
 - El cierre de 3 h ya no existe (T-3.18): `tests/integration/test_sin_cierre_inactividad.py`.
 """
@@ -339,8 +339,8 @@ async def test_un_pase_caducado_de_otra_mesa_no_toca_esa_cuenta(
     **Aceptado por escrito (T-3.18, decisión de la maestra a confirmar por Calvin):** Ana queda
     como miembro `activo` de la mesa A. Sólo ocurre si la sesión de A sigue viva más de 24 h
     después (el pase caduca a las 24 h sin uso), una mesa que el personal ve en rojo desde los
-    40 min (AC-30.6) y donde, tras 2 h en rojo, se entra sólo con la llave (AC-30.9), y el personal tiene «quitar» y «mandar la ronda» para que no detenga a nadie. Ningún
-    reloj la limpia."""
+    40 min (AC-30.6) y donde se entra sólo con la llave (AC-30.9), y el personal tiene «quitar» y
+    «mandar la ronda» para que no detenga a nadie. Ningún reloj la limpia."""
     ana = await _entrar(cliente, mesa)
     otra = await fabrica_mesa(await sesion.get(Restaurante, mesa.restaurante_id))
     caducado = _pase_de_hace(_invitado(ana), timedelta(hours=25))
@@ -422,7 +422,14 @@ async def test_el_personal_recibe_la_hora_de_la_ultima_accion_y_los_umbrales(
         "amarillo_min": 20,
         "rojo_min": 40,
         "recordatorio_min": 30,
-        "cerrar_primero_min": 160,  # rojo + 2 h (AC-42.18, T-4.23)
+        "cerrar_primero_min": 120,  # desde la última acción, no rojo más 2 h (T-4.55)
+        "revisar_min": 80,
+        "sonidos": {
+            "amarillo": False,
+            "rojo": False,
+            "revisar": True,
+            "cerrar_primero": False,
+        },
     }
     hora = datetime.fromisoformat(vista["ultima_accion_en"])
     assert timedelta(minutes=24) < datetime.now(UTC) - hora < timedelta(minutes=26)
@@ -568,7 +575,7 @@ async def test_todo_bien_de_otro_restaurante_es_404_y_de_una_mesa_cerrada_409(
 
 
 # ---------------------------------------------------------------------------
-# AC-30.9, AC-30.8 · 2 h en rojo: la llave, y la mesa no cambia
+# AC-30.9, AC-30.8 · la mesa olvidada: la llave, y la mesa no cambia
 # ---------------------------------------------------------------------------
 
 
@@ -634,10 +641,10 @@ async def test_con_dos_horas_en_rojo_un_no_miembro_pide_la_llave_y_la_mesa_sigue
 async def test_con_la_llave_se_entra_a_la_misma_sesion_en_rojo_o_no(
     cliente: AsyncClient, sesion: AsyncSession, mesa: Mesa
 ) -> None:
-    """Las 2 h en rojo ya no deciden la entrada: con la llave se entra a la sesión viva, antes y
-    después del umbral (cerrar primero la de ayer lo ofrece al personal T-4.23, AC-42.18)."""
+    """Los minutos de «cerrar primero» no deciden la entrada: con la llave se entra a la sesión
+    viva, antes y después de ellos (cerrarla antes lo ofrece el teléfono del personal, AC-42.18)."""
     ana = await _entrar(cliente, mesa)
-    await _sin_acciones_desde(sesion, _invitado(ana).sesion_id, timedelta(hours=2, minutes=39))
+    await _sin_acciones_desde(sesion, _invitado(ana).sesion_id, timedelta(minutes=119))
     nuevo = await _entrar(cliente, mesa)
     assert nuevo["sesion"]["id"] == ana["sesion"]["id"]
     await _sin_acciones_desde(sesion, _invitado(ana).sesion_id, timedelta(hours=3))
@@ -973,24 +980,6 @@ async def test_todo_bien_cambia_el_etag_del_comensal(
     segunda = await estado(cliente, ana["token"], **{"If-None-Match": etag})
     assert segunda.status_code == 200
     assert datetime.fromisoformat(segunda.json()["ultima_accion_en"]) == hora
-
-
-async def test_la_frontera_de_las_dos_horas_en_rojo_es_exacta(
-    cliente: AsyncClient, sesion: AsyncSession, mesa: Mesa
-) -> None:
-    """B8 (mutación: `>` por `>=` en `_dos_horas_en_rojo`): justo en el umbral todavía no es
-    rojo; un microsegundo después, sí. Desde T-4.22 la entrada ya no lo usa; su umbral es el
-    `cerrar_primero_min` que publica el piso para «cerrar primero» (AC-42.18, T-4.23)."""
-    ana = await _entrar(cliente, mesa)
-    yo = _invitado(ana)
-    grupal = await sesion.get(SesionGrupal, yo.sesion_id)
-    ajustes = await sesion.get(AjusteRestaurante, mesa.restaurante_id)
-    assert grupal is not None and ajustes is not None
-    ultima = await _ultima_accion(sesion, yo.sesion_id)
-    umbral = timedelta(minutes=ajustes.estatus_rojo_min + ajustes.rojo_aprobacion_min)
-    en_rojo = entrada._dos_horas_en_rojo
-    assert await en_rojo(sesion, grupal, ajustes, ultima + umbral) is False
-    assert await en_rojo(sesion, grupal, ajustes, ultima + umbral + timedelta(microseconds=1))
 
 
 @pytest.mark.ac("AC-30.5")
