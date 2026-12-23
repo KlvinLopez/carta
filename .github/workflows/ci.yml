@@ -105,10 +105,21 @@ jobs:
             exit 1
           fi
 
-      - name: Etiqueta v0.1.0 (prueba del paso previo al rollback, T-3.22)
-        # `tests/integration/test_rollback_v010.py` corre el código de esa etiqueta contra la
-        # base después del SQL de `deploy/rollback/v0.1.0.sql`; el checkout no trae etiquetas.
-        run: git fetch --no-tags --depth=1 origin "+refs/tags/v0.1.0:refs/tags/v0.1.0"
+      - name: Etiquetas v0.1.0 y v0.2.0 (pruebas del rollback, T-3.22 y T-4.62)
+        # `tests/integration/test_rollback_v010.py` y `test_rollback_v020.py` corren el código de
+        # cada etiqueta contra la base después de su `deploy/rollback/<etiqueta>.sql`; el checkout
+        # no trae etiquetas. Una etiqueta que no apunta al commit que se publicó no vale.
+        run: |
+          traer() {
+            git fetch --no-tags --depth=1 origin "+refs/tags/$1:refs/tags/$1"
+            commit="$(git rev-parse "$1^{commit}")"
+            if [ "$commit" != "$2" ]; then
+              echo "::error::$1 apunta a $commit y se publicó en $2"
+              exit 1
+            fi
+          }
+          traer v0.1.0 e80a39d882bd057c412bd838130e2b3c6fbfd298
+          traer v0.2.0 cf12d50be36fa42a5a607c0669bac1c4377067af
 
       - name: pytest --cov=app (en grupos a la vez)
         # La suite entera en grupos, cada uno en su base (T-4.35): el guion comprueba que la suma

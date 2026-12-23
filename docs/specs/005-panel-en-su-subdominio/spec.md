@@ -36,7 +36,7 @@ A18 incluye la spec y sus lecturas (§13).
 4. **El día, con los restaurantes cerrados:** una variable en Railway, publicar v0.3.0 como siempre, poner el vigía de caídas del panel y avisar a los dueños.
 5. **Una semana después:** quitar la dirección vieja de Firebase.
 
-**Si algo sale mal:** las primeras 72 horas, **Rollback** en Railway te regresa a la versión anterior, en las dos direcciones. Después también se puede volver, por otro camino: pídeselo a la maestra (6.7).
+**Si algo sale mal:** las primeras 72 horas, **Rollback** en Railway te regresa a la versión anterior, en las dos direcciones. Antes de pulsar hay que avisar a los restaurantes, y después pegar un archivo en la base (6.7). Pasadas las 72 horas también se puede volver, por otro camino: pídeselo a la maestra.
 
 **Tamaño [supuesto, por comparación con la Spec 003]:** cinco tareas; las tres primeras entran juntas.
 
@@ -232,8 +232,8 @@ Para qué sirve: mientras la dirección vieja siga en la lista, una pestaña vie
 | Algo de Firebase o de Railway, en 6.1 o 6.4 | En este orden: pídele a la maestra que borre el CNAME y el TXT; después quita el dominio en Railway; al final, el nombre en Firebase | Nadie lo notó. Si quitas primero Railway, la dirección se queda apuntando a la nada y todavía autorizada para entrar |
 | La regla de Cloudflare | Pega la expresión de tu nota | Mientras tanto, el servidor contó a todos los visitantes de esa dirección como uno solo |
 | v0.3.0 no arranca | Corrige `DOMINIO_PANEL` en **Variables** → **Deploy**. Luego, en GitHub: **Actions → Despliegue a producción → Run workflow**, con `v0.3.0` | Sigue la versión anterior: nadie lo notó |
-| v0.3.0 arrancó mal, primeras 72 horas | Railway → **Deployments → Rollback**. Después mira que `DOMINIO_PANEL` siga en **Variables** | Vuelve la versión anterior, en las dos direcciones; quien ya entró en la nueva sigue dentro. **La separación se pierde** hasta volver a avanzar. El vigía del panel marcará caída: páusalo |
-| Lo mismo, pasadas [72 horas](https://docs.railway.com/pricing/plans) | Pídeselo a la maestra: se publica la etiqueta anterior con `deploy.yml` | Igual |
+| v0.3.0 arrancó mal, primeras 72 horas | **Antes de pulsar, abre «Rollback a `v0.2.0`» en [`deploy/README.md`](../../../deploy/README.md) §4 y sigue sus pasos:** hay que avisar a los restaurantes y, después, pegar un archivo en la base. El botón: Railway → **Deployments → Rollback**. Después mira que `DOMINIO_PANEL` siga en **Variables** | Vuelve la versión anterior, en las dos direcciones; quien ya entró en la nueva sigue dentro. **La separación se pierde** hasta volver a avanzar. El vigía del panel marcará caída: páusalo. Los restaurantes se quedan sin la app del personal hasta volver a avanzar |
+| Lo mismo, pasadas [72 horas](https://docs.railway.com/pricing/plans) | Pídeselo a la maestra: se publica la etiqueta anterior con `deploy.yml`, con los mismos pasos de `deploy/README.md` §4 | Igual |
 | Lo mismo, después de 6.6 | **Antes de pedirlo**, vuelve a añadir `carta.cooking` en Firebase | Sin eso, los dueños no podrían entrar por la dirección vieja |
 | Con buena señal, un dueño lee «No pudimos conectar. Revisa tu conexión e inténtalo de nuevo.», con **Entrar con Google** y **Enviar enlace** apagados | Avisa a la maestra. Si te confirma que es la protección contra código, en el ambiente que te diga: **api** → **Variables** → `TRUSTED_TYPES` = `informar` → **Deploy** | Deja de bloquear y sigue avisando. Si no era eso, es el código de Google que no cargó: suele abrir solo en medio minuto |
 
