@@ -125,9 +125,11 @@ La v1 **no tiene planes ni cobros de Carta**. Los topes que podrían variar por 
 | **Solicitudes pendientes** | Cuántos «quiero entrar» puede haber a la vez en una mesa; la sexta ve «mesa ocupada» y no deja otro aviso. Además, un tope por restaurante fuera de horario | 5 por mesa, 20 por restaurante |
 | **Vigencia de una solicitud** | Una solicitud sin respuesta desaparece sola de la lista a los 10 min; la persona puede escanear de nuevo | 10 min |
 | **Máximo de comensales** | Personas por mesa; el diseño llega a 12 (6 en gratuitos cuando existan planes) | 12 |
-| **Estatus de actividad** | Color de la mesa según los minutos sin acciones de comensales ni de personal: verde menos de 20, amarillo de 20 a 40, rojo más de 40 | 20 y 40 min |
+| **Estatus de actividad** | Color de la mesa según los minutos sin acciones de comensales ni de personal: verde menos de 20, amarillo de 20 a 40, rojo más de 40. El dueño los cambia (AC-30.15) | 20 y 40 min |
+| **Revisar** | Minutos sin acciones desde los que el personal tiene un aviso a la vista: «Todo bien» o «Cerrar la cuenta» (AC-30.14) | 80 min |
+| **Cerrar primero** | Minutos sin acciones desde los que, al dar la entrada, se ofrece antes cerrar la cuenta (AC-30.9, AC-42.18). Sustituye a la «aprobación tras rojo» | 120 min |
+| **Sonido por zona** | Amarillo, rojo, revisar y cerrar primero suenan o no, según el dueño; el verde nunca (AC-30.13) | sólo revisar |
 | **Recordatorio** | Aviso al personal tras unos 30 min sin acciones; se marca «todo bien con la mesa» y el conteo reinicia | 30 min |
-| **Aprobación tras rojo** | Con la mesa 2 h en rojo, escanear deja solicitud en lugar de entrar | 2 h |
 | **Horario** | Días y horas en que el QR admite comensales, en la zona horaria del restaurante | sin configurar = como hoy |
 | **Fuera de horario** | Qué pasa al escanear fuera del horario: «pedir aprobación» (llega una solicitud) o «rechazar siempre» | pedir aprobación |
 | **Propina por defecto** | Porcentaje o monto que el comensal fija una vez; vive en su teléfono y se suma a su total. Al cerrar su cuenta se envía como «propina declarada»: un dato, no dinero | ninguna hasta que la fije |
@@ -220,13 +222,17 @@ stateDiagram-v2
     [*] --> Verde
     Verde --> Amarillo: 20 min sin acciones
     Amarillo --> Rojo: 40 min sin acciones
+    Rojo --> Revisar: 80 min sin acciones, suena
+    Revisar --> CerrarPrimero: 120 min sin acciones
     Verde --> Verde: una accion del comensal o del personal
     Amarillo --> Verde: una accion del comensal o del personal
     Rojo --> Verde: una accion del comensal o del personal
+    Revisar --> Verde: todo bien, o cualquier accion
+    CerrarPrimero --> Verde: todo bien, o cualquier accion
     Amarillo --> Amarillo: recordatorio a los 30 min
 ```
 
-Con la mesa dos horas en rojo, escanear deja de admitir directo y pasa a solicitud (AC-30.9).
+Desde los 120 minutos, quien vaya a dar la entrada ve primero «Cerrar la cuenta» (AC-30.9, AC-42.18). Escanear nunca deja solicitudes (Spec 004).
 
 ## 5. Quién puede qué
 
@@ -293,6 +299,7 @@ Definiciones:
 - **AC-29.16** — CUANDO el personal valide el pago de una cuenta y el total que vio en su pantalla no coincida con el total vigente, EL sistema NO DEBERÁ validarla y DEBERÁ enseñarle el total nuevo antes de que vuelva a confirmar. *Añadido el 22 de diciembre de 2026 (decisión B5 de Calvin, 17 de diciembre).*
 - **AC-29.17** — CUANDO el dueño o un gerente cierre o valide la cuenta de un comensal, o cancele uno de sus platillos, desde su panel, EL sistema DEBERÁ decirle al comensal que lo hizo «el encargado», nunca el nombre de su cuenta; si lo hizo alguien del personal, su nombre como hoy. *Añadido el 22 de diciembre de 2026 (decisión B3 de Calvin, 17 de diciembre).*
 - **AC-29.18** — CUANDO el dueño abra el inicio de su panel, EL sistema DEBERÁ enseñarle las mesas que se liberaron con consumo sin cobrar en los últimos 30 días: cuál, día y hora, quién la liberó y cuánto quedó sin cobrar; también las que liberó él. SI no hubo ninguna, NO DEBERÁ enseñar nada. Sólo lo ve el dueño. *Añadido el 23 de diciembre de 2026 (decisión C11 de Calvin).*
+- **AC-29.19** — CUANDO el personal cierre la cuenta de un comensal, sola o con toda la mesa, EL sistema DEBERÁ llevar su teléfono a la pantalla de su cuenta, en el momento o la próxima vez que abra la app, y decirle que ya no se puede pedir; NO DEBERÁ volver a abrirla sola si él la cierra. *Añadido el 23 de diciembre de 2026 (decisiones A4 y A21 de Calvin).*
 
 **Escenarios**
 - **AC-29.1** · Dado La Ceiba, mesa 7 libre · Cuando Ana escanea a las 20:58 · Entonces el personal ve la mesa 7 «abierta» con un comensal.
@@ -313,6 +320,7 @@ Definiciones:
 - **AC-29.16** · Dado Beto con $480 y propina de $48 en la pantalla de Marisol ($528) · Cuando Beto sube su propina a $72 y, antes de que la pantalla se entere, Marisol toca «Sí, cobré $528» · Entonces la cuenta sigue «por pagar» y Marisol ve que ahora son $552.
 - **AC-29.17** · Dado que Doña Lupe valida el pago de Beto desde su panel, con el nombre completo de su cuenta de Google · Entonces el teléfono de Beto dice «El encargado validó tu pago»; si lo valida Marisol, dice «Marisol validó tu pago».
 - **AC-29.18** · Dado que Ernesto, capitán con el permiso de AC-36.8, liberó el sábado a las 22:10 la mesa 5 con $480 sin cobrar · Cuando Doña Lupe abre su panel el domingo · Entonces lee «Mesa 5 · sábado, 22:10 · Ernesto · $480.00»; un gerente con acceso al mismo restaurante no lo ve.
+- **AC-29.19** · Dado a Beto mirando los postres y a Ana con su teléfono bloqueado · Cuando Marisol cierra la cuenta de la mesa 4 · Entonces a Beto se le abre su cuenta con «Marisol cerró tu cuenta», y a Ana, cuando desbloquea su teléfono.
 
 ### US-30 — El pase del comensal y el estatus de la mesa
 
@@ -323,13 +331,17 @@ Definiciones:
 - **AC-30.3** — CUANDO el teléfono de un comensal esté bloqueado o la app cerrada, EL sistema NO DEBERÁ tratarlo como salida.
 - **AC-30.4** — CUANDO la mesa quede limpia, EL sistema DEBERÁ dejar sin efecto los pases de esa sesión.
 - **AC-30.5** — SI un pase pasa 24 h sin usarse mientras la mesa sigue abierta, ENTONCES EL sistema DEBERÁ hacerlo caducar (no la mesa ni la cuenta); quien vuelve entra como persona nueva y su cuenta anterior queda flotante si tiene consumo (platillos ya enviados a la cocina); si no tiene, sale de la mesa. *Enmienda del 7 de diciembre de 2026 (decisión de Calvin):* una cuenta vacía flotante obligaba al personal a pasar una cuenta de $0 para poder limpiar la mesa. La cuenta anterior sólo se suelta cuando la persona **entra directo**; si su entrada termina en solicitud (AC-30.9, entrada cerrada, fuera de horario), no se toca y el personal decide (decisión de Calvin del 7 de diciembre). *Enmienda del 18 de diciembre de 2026 (decisiones A11 a A13 de Calvin; [Spec 004](../004-la-llave-de-la-mesa/spec.md), ADR-021):* «entra directo» es **unirse** (con la llave, o con «Unirme» en la ventana de la variante cómoda); ver el menú no suelta nada.
-- **AC-30.6** — MIENTRAS una mesa esté abierta, EL sistema DEBERÁ mostrar al personal su estatus por minutos sin acciones de comensales ni de personal: verde (menos de 20), amarillo (20 a 40) y rojo (más de 40), con umbrales configurables por restaurante.
+- **AC-30.6** — MIENTRAS una mesa esté abierta, EL sistema DEBERÁ mostrar al personal su estatus por minutos sin acciones de comensales ni de personal: verde (menos de 20), amarillo (20 a 40) y rojo (más de 40), con umbrales configurables por restaurante. *Enmienda del 23 de diciembre de 2026 (decisiones A4 y A21 de Calvin):* los tiempos son cuatro, contados siempre desde la última acción: amarillo (20), rojo (40), revisar (80) y cerrar primero (120). El dueño los cambia en sus ajustes (AC-30.15).
 - **AC-30.7** — CUANDO una mesa lleve unos 30 min sin acciones, EL sistema DEBERÁ mostrar un recordatorio al personal; CUANDO el personal lo marque «todo bien con la mesa», EL sistema DEBERÁ contarlo como una acción y reiniciar el conteo. *Enmienda del 22 de diciembre de 2026 (decisión C9 de Calvin, 18 de diciembre):* el recordatorio y su botón viven en el detalle de la mesa; la tarjeta de la lista sólo dice los minutos sin acciones, sin preguntar «¿todo bien?».
-- **AC-30.8** — EL sistema NO DEBERÁ hacer nada con los relojes más que mostrar el estatus y el recordatorio y lo que dice AC-30.9.
-- **AC-30.9** — SI una mesa lleva 2 horas en rojo (ajuste por restaurante), ENTONCES EL sistema DEBERÁ exigir solicitud (AC-33.2) a quien escanee y no sea miembro; NO DEBERÁ cerrar la mesa ni tocar sus cuentas. *Enmienda del 18 de diciembre de 2026 (decisiones A11 a A13 de Calvin; [Spec 004](../004-la-llave-de-la-mesa/spec.md), ADR-021):* una mesa 2 h en rojo pide la llave (en la variante cómoda ya está fuera de su ventana) y, cuando el personal va a dar la entrada, se le ofrece primero «Liberar» (AC-42.18). Por la tarjeta A14 ya no se crea solicitud; lo que quedaba lo retiró T-4.26.
+- **AC-30.8** — EL sistema NO DEBERÁ hacer nada con los relojes más que mostrar el estatus y el recordatorio y lo que dice AC-30.9. *Enmienda del 23 de diciembre de 2026 (decisiones A4 y A21 de Calvin):* y los avisos de AC-30.13 y AC-30.14. Ningún reloj cierra una mesa ni toca una cuenta.
+- **AC-30.9** — SI una mesa lleva 2 horas en rojo (ajuste por restaurante), ENTONCES EL sistema DEBERÁ exigir solicitud (AC-33.2) a quien escanee y no sea miembro; NO DEBERÁ cerrar la mesa ni tocar sus cuentas. *Enmienda del 18 de diciembre de 2026 (decisiones A11 a A13 de Calvin; [Spec 004](../004-la-llave-de-la-mesa/spec.md), ADR-021):* una mesa 2 h en rojo pide la llave (en la variante cómoda ya está fuera de su ventana) y, cuando el personal va a dar la entrada, se le ofrece primero «Liberar» (AC-42.18). Por la tarjeta A14 ya no se crea solicitud; lo que quedaba lo retiró T-4.26. *Enmienda del 23 de diciembre de 2026 (decisiones A4 y A21 de Calvin):* el plazo son 120 minutos desde la última acción (antes, 160: 40 más 2 h), y lo primero que se ofrece es «Cerrar la cuenta»; con una cuenta que quedó en la mesa (AC-31.8), ir a esa cuenta, porque hasta resolverla no se puede cerrar; y «Liberar» sólo si nadie ha consumido nada.
 - **AC-30.10** — MIENTRAS una mesa tenga gente, EL sistema DEBERÁ decirle al personal en qué fase va con uno solo de estos nombres: «Ocupada» (nadie pide todavía), «Ordenando» (alguien tiene platillos sin confirmar o ya está listo en una ronda que no ha salido), «Comanda lista», «En cocina», «Atendida», «Pagando» (todas las cuentas cerradas) o «Por limpiar» (todos los pagos validados); sin gente, «Libre». Son sólo los nombres que se leen: el ciclo de la mesa no cambia. *Añadido el 22 de diciembre de 2026 (decisión C3 de Calvin, 17 y 18 de diciembre).*
 - **AC-30.11** — MIENTRAS una mesa esté en cocina, de sobremesa, pagando o por limpiar, EL sistema DEBERÁ mostrarle al personal los minutos que lleva así, contados desde que salió la ronda, desde que se sirvió la última comanda, desde que quedaron cerradas todas las cuentas y desde que se validó el último pago; SI vuelven a pedir, ENTONCES la sobremesa DEBERÁ empezar de cero al servirse lo nuevo. Los comensales NO DEBERÁN ver estos relojes, y ningún reloj cambia nada (AC-30.8). *Añadido el 22 de diciembre de 2026 (decisión B1 de Calvin, 17 y 18 de diciembre).*
 - **AC-30.12** — MIENTRAS la mesa esté ordenando, EL sistema DEBERÁ mostrarle al personal cuántos comensales van listos («3 de 4 listos»); en las demás fases NO DEBERÁ mostrar ese conteo ni otro de cuentas o pagos. *Añadido el 22 de diciembre de 2026 (decisión B1 de Calvin, 17 y 18 de diciembre).*
+- **AC-30.13** — CUANDO una mesa con gente llegue a los minutos de una zona (amarillo, rojo, revisar o cerrar primero) y esa zona tenga el sonido encendido, EL sistema DEBERÁ sonar una sola vez en cada aparato del personal que tenga la app abierta; una acción en la mesa reinicia la cuenta. El verde nunca suena, y de fábrica sólo suena revisar. *Añadido el 23 de diciembre de 2026 (decisiones A4 y A21 de Calvin).*
+- **AC-30.14** — MIENTRAS una mesa con gente lleve los minutos de revisar o más sin acciones, EL sistema DEBERÁ tener a la vista del personal un aviso con los minutos que lleva y dos salidas, «Todo bien» y «Cerrar la cuenta», y nunca «Liberar»; con la cuenta ya cerrada DEBERÁ llevar a validar el pago, y con la mesa pagada, a marcarla limpia. SI nadie ha consumido nada, ENTONCES DEBERÁ ofrecer sólo «Todo bien»; SI hay una cuenta que quedó en la mesa (AC-31.8), ENTONCES DEBERÁ llevar a esa cuenta en lugar de ofrecer «Cerrar la cuenta». *Añadido el 23 de diciembre de 2026 (decisiones A4 y A21 de Calvin).*
+- **AC-30.15** — CUANDO el dueño cambie en sus ajustes los minutos o el sonido de las zonas, EL sistema DEBERÁ aceptar los minutos sólo si van de menor a mayor (amarillo, rojo, revisar, cerrar primero) y DEBERÁ aplicarlos en los aparatos del personal sin que nadie recargue. *Añadido el 23 de diciembre de 2026 (decisiones A4 y A21 de Calvin).*
+- **AC-30.16** — CUANDO el personal toque «Cerrar la cuenta» en una mesa, EL sistema DEBERÁ preguntarle si está seguro y decirle que la mesa ya no podrá pedir más, y NO DEBERÁ cerrar nada hasta que confirme. *Añadido el 23 de diciembre de 2026 (decisiones A4 y A21 de Calvin).*
 
 **Escenarios**
 - **AC-30.1** · Dado Ana que entró a las 21:00 · Cuando vuelve a las 00:45 · Entonces es la misma Ana con su cuenta intacta.
@@ -344,6 +356,10 @@ Definiciones:
 - **AC-30.10** · Dado la mesa 7 con cuatro comensales y la cena servida · Cuando los cuatro cierran su cuenta · Entonces Marisol lee «Pagando»; al validar el último pago, «Por limpiar»; al marcarla limpia, «Libre».
 - **AC-30.11** · Dado la cena servida a las 21:40 · Cuando son las 22:05 · Entonces Marisol lee «Sobremesa · 25 min»; si piden postre y se sirve a las 22:30, a las 22:35 lee «Sobremesa · 5 min».
 - **AC-30.12** · Dado cuatro comensales y tres listos · Entonces Marisol lee «Ordenando · 3 de 4 listos»; con la ronda en cocina ya no hay conteo.
+- **AC-30.13** · Dado la mesa 4 con la última acción a las 21:00 y los sonidos de fábrica · Entonces a las 21:20 y a las 21:40 cambia de color sin sonar; a las 22:20 suena una vez en el teléfono de Marisol y otra en la tablet; si a las 22:25 alguien pide un café, a las 23:45 vuelve a sonar.
+- **AC-30.14** · Dado la mesa 4 a las 22:20 con $640 por cobrar · Cuando Marisol la abre · Entonces lee «80 min sin moverse» con «Todo bien» y «Cerrar la cuenta»; toca «Todo bien» y el aviso se quita en todos los aparatos.
+- **AC-30.15** · Dado que Doña Lupe pone revisar en 60 y enciende el sonido del rojo · Entonces la mesa 4 suena a los 40 y a los 60; si intenta poner revisar en 30 con el rojo en 40, sus ajustes le dicen que revisar va después del rojo y no guardan nada.
+- **AC-30.16** · Dado la mesa 4 con tres comensales · Cuando Marisol toca «Cerrar la cuenta» · Entonces lee «¿Seguro? La mesa 4 ya no podrá pedir más»; si toca «Ahora no», todo sigue igual.
 
 ### US-31 — El personal corrige la mesa (v1)
 
@@ -651,7 +667,9 @@ El servidor conoce al comensal **sólo por su cookie**; no hay cuenta, nombre ni
 | Llenar la cola de solicitudes | Tope de 5 por mesa y 20 por restaurante, caducidad de 10 min, límite de tasa (AC-33.4, 38.3) | Un cliente legítimo espera a que el personal responda |
 | Solicitudes fuera de horario como molestia al dueño | Sin sonido, tope de 20, «rechazar siempre» (AC-38.2, 38.3); «rechazar esta noche» en la v1.1 | El dueño ve hasta 20 avisos por noche si deja «pedir aprobación» |
 | Abrir una mesa con la foto del QR de madrugada | Horario (AC-38.2); sin horario, estatus y recordatorio (AC-30.6, 30.7) | Un restaurante sin horario configurado se comporta como hoy |
-| Mesa olvidada | Estatus y recordatorio; a las 2 h en rojo, aprobación (AC-30.9) | Dos horas de ventana antes de pedir aprobación |
+| Mesa olvidada | Estatus, recordatorio y aviso a los 80 min (AC-30.14); a los 120, cerrar primero (AC-30.9) | Con la app del personal cerrada el aviso no suena |
+| Provocar o apagar desde fuera el aviso de una mesa sin movimiento (AC-30.13) | Escanear no es una acción (Spec 004): sólo cuentan las de quien ya está en la mesa y las del personal | Alguien sentado que toca algo cada hora evita el aviso |
+| Un aviso que suena tanto que nadie lo oye (AC-30.13) | Una vez por zona y por mesa; de fábrica, sólo el de 80 min | El dueño puede encender los cuatro |
 | Miembro silencioso que frena la comanda | El personal lo quita (AC-31.1) | El grupo espera al mesero |
 | Pedidos falsos de un desconocido | El personal los cancela si la cocina no empezó (AC-31.5) | Una comanda falsa puede llegar a cocina antes de verse |
 | Hacerse pasar por otro comensal | Identidad = cookie; el personal valida el pago | Alias repetidos: se distinguen (AC-31.9) |

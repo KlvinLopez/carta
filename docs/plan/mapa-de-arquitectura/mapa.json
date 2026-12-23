@@ -185,7 +185,7 @@
           "fuente": "docs/plan/02_Arquitectura_v1.md §7"
         },
         {
-          "t": "El dueño revisa y confirma: una transacción bajo `FOR UPDATE` del restaurante, cuerpo de hasta 2 MB y 1000 platillos, y 409 si se repite. Nada entra al menú sin esa confirmación (INV-9).",
+          "t": "El dueño revisa y confirma: una transacción bajo `FOR NO KEY UPDATE` del restaurante (quien da entrada o pide no la espera), cuerpo de hasta 2 MB y 1000 platillos, y 409 si se repite. Nada entra al menú sin esa confirmación (INV-9).",
           "fuente": "app/api/admin/importaciones.py (`MAX_CUERPO_CONFIRMAR`); app/services/importaciones.py"
         }
       ],
@@ -2172,7 +2172,7 @@
         },
         {
           "ruta": "app/services/importaciones.py",
-          "d": "Validación del archivo, cuotas, confirmar en una transacción bajo `FOR UPDATE` del restaurante, repetidos del modelo fusionados."
+          "d": "Validación del archivo, cuotas, confirmar en una transacción bajo `FOR NO KEY UPDATE` del restaurante, repetidos del modelo fusionados."
         },
         {
           "ruta": "app/services/procesador.py",

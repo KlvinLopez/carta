@@ -802,6 +802,43 @@ async def test_una_categoria_activa_con_el_mismo_nombre_se_reutiliza(
 
 
 @pytest.mark.ac("AC-25.3")
+async def test_las_categorias_quedan_en_el_orden_de_la_carta_y_no_en_el_que_llegaron(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    fabrica_importacion: Fabrica,
+    restaurante: Restaurante,
+    usuario: Usuario,
+    cabecera_operador: dict[str, str],
+) -> None:
+    """Manda `orden`; con dos iguales, como llegaron."""
+    importacion = await _lista(fabrica_importacion, restaurante, usuario)
+    platillo = _borrador_valido()["categorias"][0]["platillos"][0]
+    llegaron = [("Postres", 3), ("Bebidas", 2), ("Aguas", 2), ("Entradas", 1)]
+    respuesta = await cliente.post(
+        _ruta(restaurante, importacion.id, "confirmar"),
+        json={
+            "categorias": [
+                {"nombre": nombre, "orden": orden, "platillos": [platillo]}
+                for nombre, orden in llegaron
+            ]
+        },
+        headers=cabecera_operador,
+    )
+    assert respuesta.status_code == 200, respuesta.text
+    filas = await sesion.execute(
+        select(CategoriaMenu.nombre, CategoriaMenu.orden)
+        .where(CategoriaMenu.restaurante_id == restaurante.id)
+        .order_by(CategoriaMenu.orden)
+    )
+    assert [tuple(f) for f in filas] == [
+        ("Entradas", 1),
+        ("Bebidas", 2),
+        ("Aguas", 3),
+        ("Postres", 4),
+    ]
+
+
+@pytest.mark.ac("AC-25.3")
 async def test_confirmar_invalida_la_cache_del_menu(
     cliente: AsyncClient,
     fabrica_importacion: Fabrica,
