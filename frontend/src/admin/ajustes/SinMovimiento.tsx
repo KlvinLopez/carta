@@ -8,7 +8,6 @@ import type { ServicioAjustes } from './servicio';
 import s from './SinMovimiento.module.css';
 import {
   AVISO_APP_CERRADA,
-  AVISO_TODAVIA_NO,
   minutosDe,
   suenaDe,
   textoDe,
@@ -57,7 +56,7 @@ function Editor(props: Props & { guardado: SinMovimiento }) {
         minutos, contados desde lo último que pasó, y si suena al llegar. Los tiempos siempre van en este orden.
       </p>
       <p className={s.aviso}>
-        {AVISO_APP_CERRADA} {AVISO_TODAVIA_NO}
+        {AVISO_APP_CERRADA}
       </p>
 
       <ul className={s.zonas}>

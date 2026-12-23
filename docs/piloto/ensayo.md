@@ -47,6 +47,12 @@ Aquí se registran los criterios de aceptación que se comprueban **a mano** (no
 | Un pago validado | | | |
 | Los tres pagos validados | | | |
 
+## «El aviso de una mesa sin movimiento, en un iPhone» (AC-30.13) — T-4.56
+
+**Pendiente, no ejecutado** (paso manual de Calvin; va en la misma visita que «Tres teléfonos y un iPhone»). La sesión no puede oír un iPhone: en la nube sólo hay Chromium. **Antes:** en el panel de staging, Ajustes → «Mesas sin movimiento», pon Amarillo 1, Rojo 2, Revisar 3 (con sonido) y Cerrar primero 4 minutos, y guarda.
+
+**Pasos:** (1) con la app del personal abierta en el iPhone, toca la pantalla una vez (Safari no deja sonar antes) y siéntate en una mesa con otro teléfono; pide algo y no toques nada más: entre los 3 min y los 3 min y medio debe sonar **una** vez y salir «Mesa N · 3 min» arriba de la lista; (2) toca «Todo bien»: la fila se quita; (3) espera otros 2 min, bloquea el iPhone hasta pasar los 3 y desbloquéalo: la fila se ve y **no** suena; (4) repite el paso 1 con el interruptor de silencio puesto y anota si suena; (5) si usas VoiceOver, comprueba que lea la mesa y los minutos, y que llegue a «Todo bien». **Al terminar, regresa los tiempos a 20, 40, 80 y 120.**
+
 ## «El iPhone y el aparato autorizado» (AC-41.2, supuesto del ADR-019) — T-3.29
 
 **Pendiente, no ejecutado** (paso manual de Calvin; necesita T-3.27 a T-3.29 en staging). La noche del 15 de diciembre Calvin autorizó un aparato y entró con su PIN durante la «Mesa real de punta a punta»; según él (16 de diciembre), no hizo los pasos de abrir la app desde el icono de la pantalla de inicio ni de dar de baja el aparato con la persona dentro: siguen pendientes. Con la app del personal **añadida a la pantalla de inicio** del iPhone: (1) abrir `/staff/<slug>`: debe verse el aviso «Este aparato no está autorizado» con un código y su QR, sin nombres ni teclado; (2) en el panel del dueño (T-3.28), aprobar el código con el nombre «iPhone de Calvin»: el iPhone debe pasar solo a la lista de nombres, en ≤ 10 s; (3) cerrar la app y volver a abrirla **desde el icono de la pantalla de inicio** (y también desde Safari): la autorización debe valer en las dos (supuesto del ADR-019: la cookie del aparato se comparte entre Safari y la app añadida; si no, el aparato pide un código por cada una); (4) dar de baja «iPhone de Calvin» desde el panel con la persona dentro: el teléfono debe volver al aviso en su siguiente petición o latido. Se anotan fecha, versión de iOS y qué pasó en cada paso, con las dos formas de abrir la app en el (3).

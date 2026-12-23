@@ -204,7 +204,7 @@ sequenceDiagram
 | Reconexión | Cada 10 min ± 20 %, con `retry: 3000` | Railway corta toda petición a los 15 min [fuente externa]. El `hola` con versión la abarata |
 | Relojes del ciclo | En el teléfono, con la hora de la última acción | Estatus verde/amarillo/rojo, recordatorio y minutos (AC-30.6, 30.7, AC-40.9) |
 
-5. **Segundo plano.** Con la página oculta o el teléfono bloqueado no hay línea ni preguntas; al volver, reconecta y se pone al día (AC-40.6). Sin push en la v1.
+5. **Segundo plano.** Con la página oculta o el teléfono bloqueado no hay línea ni preguntas; al volver, reconecta y se pone al día (AC-40.6). El push sólo avisa al dueño de comandas sin atender (ADR-025, T-4.58 a T-4.61).
 6. **Modo degradado** (AC-40.5): si la línea no conecta en 3 intentos o el navegador la cierra, el teléfono pregunta según la fase de la mesa y reintenta la línea cada 60 s:
 
 | Pantalla | Fase | Intervalo |
@@ -299,7 +299,7 @@ Los 44 temas del mazo "System Design Basics", con la decisión de la v1 y qué l
 | Generación de IDs | UUID v4 en la base; `codigo_publico` de mesa con 128 bits (`secrets.token_urlsafe(16)`) | — |
 | Feed / timeline | No aplica | — |
 | Búsqueda geoespacial | No aplica en v1 | Directorio de restaurantes (v3) |
-| Notificaciones | Ninguna *push*: la línea de avisos cubre al comensal y al personal con la app en primer plano; sonido en el navegador del personal; con el teléfono bloqueado no llega nada y al volver se pone al día (ADR-018) | Push web para el personal (spec futura) |
+| Notificaciones | Al dueño, push y correo por las comandas sin atender (ADR-025; el push llega con T-4.61). Al comensal y al personal, sólo la línea de avisos, con la app en primer plano; sonido en el navegador del personal; con el teléfono bloqueado no llega nada y al volver se pone al día (ADR-018) | Push web para el personal (spec futura) |
 | Almacenamiento de objetos | R2 público (variantes, nombres por hash) y privado (originales, PDFs, respaldos) con URLs firmadas 15 min | — |
 | Procesamiento de flujos | No aplica; analítica por consultas SQL diarias | > 10 M eventos → BigQuery/ClickHouse |
 | Consenso distribuido | No aplica (una base) | — |

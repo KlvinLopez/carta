@@ -1,6 +1,6 @@
 # ADR-019 — La entrada del personal sólo se abre en aparatos que el dueño autorizó; el PIN dice quién es quién
 
-**Estado:** aceptada (Calvin, 2026-12-13) · **Fecha:** 2026-12-13 · **Enmienda:** [ADR-013](ADR-013-personal-con-pin.md), punto 5 («sin dispositivos autorizados»), y 01 §4 (P16 pasa de la v2 a la v1, simplificada) · **Spec:** [003](../../specs/003-aparatos-del-personal/spec.md) · **Tareas:** T-3.27 (servidor), T-3.28 (panel), T-3.29 (app del personal)
+**Estado:** aceptada (Calvin, 2026-12-13), con enmienda del 2026-12-23 (B26) · **Fecha:** 2026-12-13 · **Enmienda:** [ADR-013](ADR-013-personal-con-pin.md), punto 5 («sin dispositivos autorizados»), y 01 §4 (P16 pasa de la v2 a la v1, simplificada) · **Spec:** [003](../../specs/003-aparatos-del-personal/spec.md) · **Tareas:** T-3.27 (servidor), T-3.28 (panel), T-3.29 (app del personal)
 
 ## Contexto
 
@@ -30,6 +30,18 @@ El ADR-013 descartó en noviembre el «token de dispositivo» del TDD de agosto 
 6. **Al activarse, ninguna sesión del personal emitida antes sirve sin un aparato autorizado.** Esto se cumple con el punto 1, sin una migración de datos aparte.
 7. **Topes por restaurante:** 10 códigos pendientes y 20 aparatos autorizados [supuestos, se revisan con el piloto]. Los intentos cuentan con los límites de `/op`.
 8. **Sin huella del aparato:** el aparato es su cookie. No se guarda modelo, sistema ni IP fija.
+
+### Enmienda del 23 de diciembre de 2026: el dueño autoriza su propio teléfono sin código (B7 y B26, T-4.64)
+
+Calvin no quiere escribir un código en el mismo teléfono donde ya tiene abierto su panel. El panel y la app del personal van a vivir en direcciones distintas (ADR-023), y ninguna puede leer la sesión de la otra. Entonces:
+
+1. **El permiso nace en el panel,** con la sesión del `propietario` y dentro de los límites de `/admin`: 256 bits al azar, dos minutos [supuesto], un solo uso; la base guarda sólo su SHA-256.
+2. **Viaja después de `#`** a la entrada del personal, en la misma pestaña. No llega al servidor ni a sus registros, y se borra de la barra antes de pintar, como el secreto de la llave de la mesa (T-4.24).
+3. **El teléfono pregunta antes de canjearlo,** con el nombre del restaurante, y dice si deja de servir en otro (AC-41.12).
+4. **El canje crea un aparato como cualquier otro:** su cookie, su baja, sus 3 días, su tope de 20 y su PIN. No da sesión de nadie.
+5. **El código se queda para todos los demás aparatos,** y para el ícono de la pantalla de inicio de un iPhone, que guarda sus cookies aparte de Safari [por comprobar con el iPhone de Calvin].
+
+La primera alternativa de abajo descartó un enlace para aparatos **ajenos** por dos razones que aquí no aplican: el dueño tiene el aparato en la mano, y el ícono se queda con el código.
 
 ## Alternativas consideradas
 

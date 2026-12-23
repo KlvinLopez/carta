@@ -80,6 +80,9 @@ Siguen el flujo que eligió Calvin ([ACLARAR-2]): el aparato muestra un código 
 - **AC-41.12** — CUANDO el dueño de un restaurante autorice un aparato que ya estaba autorizado en otro, EL sistema DEBERÁ retirarle la autorización del primero: un aparato está autorizado en un solo restaurante a la vez. *Decisión de Calvin del 13 de diciembre de 2026.*
 - **AC-41.13** — CUANDO un aparato se dé de baja, venza o se autorice en otro restaurante, EL sistema DEBERÁ invalidar para siempre las sesiones de persona emitidas con esa autorización: si el aparato se vuelve a autorizar, se pide el PIN otra vez. *Enmienda del ADR-019 del 16 de diciembre de 2026 (decisión de Calvin; T-4.15).*
 - **AC-41.14** — EL sistema DEBERÁ permitir que el panel del dueño use la cámara del teléfono para leer el QR de un aparato (AC-41.2), y NO DEBERÁ permitir la cámara, el micrófono ni la ubicación en ninguna otra área (comensal y personal) ni en las respuestas de la API. *Enmienda del 17 de diciembre de 2026 pedida por Calvin (T-4.17; 02 §12): la política de permisos de T-0.6 bloqueaba la cámara también en el panel.*
+- **AC-41.15** — CUANDO el dueño toque «Usar este teléfono» en su panel, EL sistema DEBERÁ abrir la app del personal en ese mismo teléfono, preguntar ahí si se usa con el personal de ese restaurante y, si dice que sí, autorizarlo sin escribir ningún código; el PIN se pide igual (AC-41.4). *Enmienda del 23 de diciembre de 2026 (decisión de Calvin, B7 y B26; T-4.64).*
+- **AC-41.16** — EL permiso de AC-41.15 DEBERÁ nacer sólo de la sesión abierta del dueño, servir una vez y durante dos minutos [supuesto], y NO DEBERÁ quedar en claro en la base, en ningún registro ni en el historial del navegador. *Enmienda del 23 de diciembre de 2026 (B26; T-4.64).*
+- **AC-41.17** — SI ese teléfono ya estaba autorizado en otro restaurante, ENTONCES la pregunta DEBERÁ decir que dejará de estarlo ahí (AC-41.12), y NO DEBERÁ cambiar nada hasta que la persona conteste. *Enmienda del 23 de diciembre de 2026 (B26; T-4.64).*
 
 ---
 
@@ -99,6 +102,9 @@ Siguen el flujo que eligió Calvin ([ACLARAR-2]): el aparato muestra un código 
 - **AC-41.12** · Dado el teléfono de Luis autorizado en La Ceiba · Cuando el dueño de otro restaurante lo autoriza en el suyo · Entonces Luis ya no entra a La Ceiba desde ese teléfono y Doña Lupe deja de verlo entre sus aparatos.
 - **AC-41.13** · Dado Luis dentro de la app en la tablet de la barra · Cuando Doña Lupe la da de baja y la vuelve a autorizar a los 5 minutos · Entonces la tablet pide a Luis su PIN otra vez.
 - **AC-41.14** · Dado Doña Lupe en su panel desde Chrome en Android, en Personal → Aparatos autorizados · Cuando toca «Escanear el QR con la cámara» · Entonces el teléfono le pide permiso para la cámara y lee el código; en la pantalla de una mesa (`/m/…`) y en la entrada del personal (`/staff/…`), la cámara sigue bloqueada.
+- **AC-41.15** · Dado Doña Lupe en su panel, desde su propio teléfono · Cuando toca «Usar este teléfono» y después «Sí, usarlo» · Entonces ve la lista de nombres y el teclado de PIN, sin haber escrito ningún código, y su panel lista ese teléfono.
+- **AC-41.16** · Dado ese enlace ya usado, o abierto a los tres minutos · Cuando alguien lo abre · Entonces ve el aviso de siempre con su código (AC-41.1), y no se autoriza nada.
+- **AC-41.17** · Dado el teléfono de Marisol, autorizado en La Ceiba · Cuando abre un enlace que le mandó el dueño de otro restaurante · Entonces lee «Este teléfono dejará de servir en La Ceiba»; si toca «No», sigue como estaba.
 
 ---
 
@@ -107,6 +113,7 @@ Siguen el flujo que eligió Calvin ([ACLARAR-2]): el aparato muestra un código 
 - **Protege** contra quien no está en el restaurante: no ve nombres, no puede probar PINs y no puede bloquear a nadie. Una cookie de personal robada no sirve fuera de un aparato autorizado. Un PIN filtrado sólo sirve en un aparato del restaurante.
 - **No protege** contra quien tiene en la mano un aparato autorizado: un exmesero que se queda con la tablet de la barra entra con cualquier PIN que conozca. Por eso la baja (AC-41.5) existe y el dueño ve el último uso y quién entró (AC-41.6).
 - **No protege** contra un dueño engañado que aprueba el código de un desconocido («soy el mesero nuevo»). El código sólo lo ve quien tiene el aparato delante, así que aprobar exige estar junto a él o que alguien le dicte el código. La pantalla del panel lo dice al aprobar [la redacción se decide en la tarea].
+- **El teléfono del propio dueño se autoriza sin código (AC-41.15), y ese enlace vale para quien lo abra primero.** Si el dueño lo reenvía, autoriza el teléfono de otra persona: por eso sirve una vez y dos minutos, y el aparato sale en su lista. Quien tenga su teléfono desbloqueado con el panel abierto puede hacerlo; hoy ya puede, con el código. Alguien con su propio restaurante puede mandarle el suyo a un mesero para que pierda la autorización: por eso la pregunta lo dice (AC-41.17).
 - **Con 3 días sin uso, un aparato que sólo se usa los fines de semana vence cada semana** (de lunes a jueves pasan 4 días). El dueño lo vuelve a autorizar en menos de un minuto; es el precio de que una tablet olvidada no quede abierta.
 - **El bloqueo progresivo del PIN se queda como está.** Con esta spec sólo se puede disparar desde un aparato autorizado, es decir, desde dentro del restaurante.
 

@@ -136,7 +136,7 @@ describe('quitar, pasar la cuenta y dejarla en la mesa', () => {
   });
 
   // @ac AC-31.8
-  it('«Dejar su cuenta en la mesa» la deja como «cuenta en la mesa», y cerrar todas se niega con el mensaje del servidor', async () => {
+  it('«Dejar su cuenta en la mesa» la deja como «cuenta en la mesa», y cerrar todas no se ofrece confirmar', async () => {
     const { u } = await montarMesa(2, (o) => o.abrirMesa(2, [{ alias: 'Dani', consumo: 14500 }, { alias: 'Ana' }]), { rol: 'capitan' });
     await u.click(screen.getByRole('button', { name: 'Correcciones de Dani' }));
     await u.click(await screen.findByRole('button', { name: 'Dejar su cuenta en la mesa' }));
@@ -148,9 +148,9 @@ describe('quitar, pasar la cuenta y dejarla en la mesa', () => {
     await u.click(screen.getAllByRole('button', { name: 'Dejar su cuenta en la mesa' }).at(-1)!);
     await vi.waitFor(() => expect(comensal('Dani')).toHaveTextContent('Dani · cuenta en la mesa'));
     await u.click(screen.getByRole('button', { name: 'Cerrar todas las cuentas' }));
-    expect(await screen.findByText('Hay una cuenta en la mesa: primero hay que liberarla con cargos o pasarla.')).toBeInTheDocument();
-    await u.click(await screen.findByRole('button', { name: 'Cerrar todas' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Hay una cuenta en la mesa: pásala antes de cerrar la mesa.');
+    expect(await screen.findByRole('dialog', { name: 'La mesa 2 no se puede cerrar todavía' })).toHaveTextContent('primero hay que liberarla con cargos o pasarla.');
+    expect(screen.queryByRole('button', { name: 'Sí, cerrar' })).not.toBeInTheDocument();
+    await u.click(screen.getByRole('button', { name: 'Ahora no' }));
     expect(document.body.textContent).not.toMatch(/flotante|perdió su lugar/i);
   });
 

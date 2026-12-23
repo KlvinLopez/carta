@@ -2570,7 +2570,7 @@
           "supuesto": "DC-31"
         },
         {
-          "t": "El plan gratis de Resend deja 100 correos al día y 3,000 al mes; staging y producción comparten la cuota si usan la misma cuenta. Calvin prefiere avisar por notificación push y dejar el correo de respaldo (registro B21; especificado en su rama, espera la respuesta a B25); antes de poner la llave en producción, el buzón se comprueba con un botón (registro B22).",
+          "t": "El plan gratis de Resend deja 100 correos al día y 3,000 al mes; staging y producción comparten la cuota si usan la misma cuenta. Cuando estén T-4.58 a T-4.61, el aviso va primero por notificación y el correo queda de respaldo (ADR-025, registro B21); antes de poner la llave en producción, el buzón se comprueba con un botón (T-4.58, registro B22).",
           "fuente": "ext:resend-cuotas; docs/plan/decisiones/registro.json (B21, B22)"
         }
       ],
@@ -3467,7 +3467,7 @@
     {
       "t": "El correo de las comandas sin atender",
       "cuando": "Cuando se encienda Resend: el plan gratis deja 100 correos al día, y los topes de Carta sólo dejan sin recortes a 3 restaurantes que tengan un mal día a la vez.",
-      "remedio": "Avisar por notificación push y dejar el correo de respaldo (registro B21; especificado en su rama, espera la respuesta a B25); si no basta, pagar Resend o ajustar los topes.",
+      "remedio": "Avisar por notificación push y dejar el correo de respaldo (T-4.58 a T-4.61, ADR-025, registro B21); si no basta, pagar Resend o ajustar los topes.",
       "medir": "Correos al día por restaurante en Resend → **Emails**.",
       "fuente": "docs/plan/decisiones/registro.json (B21); app/services/alertas.py",
       "supuesto": "DC-31"

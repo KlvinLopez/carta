@@ -49,6 +49,7 @@ function banco(op: OpcionesBanco = {}) {
     lineas,
     lecturas,
     fines,
+    forzadas,
     forzar: (...r: Lectura[]) => forzadas.push(...r),
     fallarSiempre: (r: Lectura | null) => (siempre = r),
     fijarIntervalo: (ms: number | null) => (intervalo = ms),
@@ -615,6 +616,59 @@ describe('ronda 2 de revisión', () => {
     Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
     await avanzar(2 * MIN);
     expect(b.lineas.fuentes).toHaveLength(lineas);
+  });
+});
+
+describe('la línea vuelve con una lectura fallida pendiente (T-4.56)', () => {
+  // @ac AC-40.5
+  it('el hola lee aunque la versión sea la misma: el sondeo se apagó y nadie más volvería a pedirla', async () => {
+    const b = montar({ latidoConVersion: true });
+    await avanzar(10);
+    b.fallarSiempre({ tipo: 'fallo', reintentarEnS: null });
+    b.lineas.cambiarModo('no_existe');
+    b.lineas.cortar();
+    await avanzar(100_000);
+    expect(b.canal.modo).toBe('degradado');
+    b.lineas.cambiarModo('normal'); // vuelve la línea; las lecturas aún fallan
+    for (let i = 0; i < 140 && b.canal.modo !== 'linea'; i++) await avanzar(500);
+    expect(b.canal.modo).toBe('linea');
+    const n = b.lecturas.length;
+    b.fallarSiempre(null);
+    for (let i = 0; i < 12; i++) {
+      b.lineas.latir();
+      await avanzar(25_000);
+    }
+    expect(b.lecturas.length).toBe(n + 1); // la que faltaba, y ninguna más
+  });
+
+  // @ac AC-40.2
+  // @ac AC-40.5
+  it('si algo cambió durante el corte y esa lectura cae en un worker atrasado, repite a los 300 ms', async () => {
+    const b = montar({ latidoConVersion: true });
+    await avanzar(10);
+    b.fallarSiempre({ tipo: 'fallo', reintentarEnS: null });
+    b.lineas.cambiarModo('no_existe');
+    b.lineas.cortar();
+    await avanzar(100_000);
+    b.subirVersionSinAviso(); // entró una comanda sin que este aparato se enterara
+    b.fallarSiempre(null);
+    b.forzar(...Array<Lectura>(20).fill({ tipo: 'fallo', reintentarEnS: null }));
+    b.lineas.cambiarModo('colgada'); // el hola lo manda la prueba
+    let f = b.lineas.fuentes.at(-1)!;
+    for (let i = 0; i < 140 && b.lineas.fuentes.at(-1) === f; i++) await avanzar(500);
+    f = b.lineas.fuentes.at(-1)!;
+    b.forzadas.length = 0;
+    b.forzar({ tipo: 'ok', etag: '"v1"' }); // la lectura del hola cae en el worker atrasado
+    const n = b.lecturas.length;
+    f.conectar();
+    f.emitir({ evento: 'hola', etag: b.etagVigente(), ventana_reconexion_s: 5 });
+    await avanzar(10);
+    expect(b.canal.modo).toBe('linea');
+    expect(b.lecturas).toHaveLength(n + 1);
+    await avanzar(300);
+    expect(b.lecturas).toHaveLength(n + 2); // sin la repetición, la comanda espera al latido (25 s)
+    await avanzar(5000);
+    expect(b.lecturas).toHaveLength(n + 2);
   });
 });
 

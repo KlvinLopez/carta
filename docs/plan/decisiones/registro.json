@@ -1,8 +1,8 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-23",
-  "actualizado_texto": "23 de diciembre de 2026: tres preguntas, las notificaciones al dueño en su teléfono (B25), cómo autorizas tu propio teléfono sin código (B26) y quién lee la nota para la cocina (B27). Pasos tuyos listos: el panel en staging (P11), los agentes de prueba en tu laptop (P10), la copia diaria del disco (P12) y dos cuentas desde tu laptop (P13)",
-  "edicion": "2026-12-23-3",
+  "actualizado_texto": "23 de diciembre de 2026: contestaste las notificaciones, tu teléfono sin código y la nota para la cocina. Queda una pregunta corta: qué correo de Carta lee un dueño (B28). Pasos tuyos listos: el panel en staging (P11), los agentes de prueba en tu laptop (P10), la copia diaria del disco (P12) y dos cuentas desde tu laptop (P13)",
+  "edicion": "2026-12-23-4",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
     "comensal": {"nombre": "Comensal", "color": "#8A5A00"},
@@ -289,323 +289,52 @@
       "contiene": "- **AC-31.14** — CUANDO un comensal de la mesa cuyo pago no se ha validado confirme «Yo pago la de Ana»"
     },
     {"tarjeta": "A4", "archivo": "frontend/src/comensal/SesionMesa.tsx", "contiene": "<BarraCuenta"},
-    {"tarjeta": "B25", "archivo": "app/core/config.py", "contiene": "G1_UMBRAL_MINUTOS: int = Field(10, "},
-    {"tarjeta": "B25", "archivo": "app/services/sesion.py", "contiene": "INTERVALO_CIERRE_SEGUNDOS = 300.0"},
-    {"tarjeta": "B26", "archivo": "frontend/src/admin/personal/SeccionAparatos.tsx", "contiene": "Autorizar un aparato"},
+    {"tarjeta": "B21", "archivo": "app/core/config.py", "contiene": "G1_UMBRAL_MINUTOS: int = Field(10, "},
+    {"tarjeta": "B21", "archivo": "app/services/sesion.py", "contiene": "INTERVALO_CIERRE_SEGUNDOS = 300.0"},
     {"tarjeta": "B27", "archivo": "app/services/sesion.py", "contiene": "\"notas\": item.notas,"},
-    {"tarjeta": "B27", "archivo": "frontend/src/comensal/orden/HojaOrden.tsx", "contiene": "i.notas ? <span"}
+    {"tarjeta": "B27", "archivo": "frontend/src/comensal/orden/HojaOrden.tsx", "contiene": "i.notas ? <span"},
+    {"tarjeta": "A4", "archivo": "frontend/src/personal/Mesas.tsx", "contiene": "<h2>Sin movimiento</h2>"},
+    {
+      "tarjeta": "B28",
+      "archivo": "docs/specs/006-baja-de-un-restaurante/spec.md",
+      "contiene": "Si quieres que borremos tus datos o tu cuenta, escríbenos"
+    }
   ],
   "tarjetas": [
     {
-      "id": "B25", "seccion": "decidir", "grupo": "mesa",
-      "corto": "Avisos al dueño en su teléfono: ¿antes del piloto?",
-      "titulo": "¿Construimos las notificaciones al dueño antes del piloto, o por ahora sólo el correo con botón?",
-      "cuando": "Pronto: tres de las cuatro tareas esperan además tus pasos de P11",
-      "interpretacion": "La notificación va primero y el correo la respalda. Si un teléfono confirma que enseñó el aviso, se acaba para esas comandas. Si ninguno confirma, sale el correo y la notificación insiste cada 5 minutos.",
-      "escena": {
-        "titulo": "Sábado: tres mesas piden y nadie las atiende",
-        "pasos": [
-          {
-            "a": "comensal",
-            "como": "Mesa 7, a las 21:04",
-            "t": "Pide. Otras dos mesas piden poco después, y nadie toca «Atender»."
-          },
-          {
-            "a": "carta",
-            "como": "21:15",
-            "t": "Suena el teléfono de Doña Lupe, aunque esté bloqueado: «3 comandas sin atender · La Ceiba»."
-          },
-          {
-            "a": "dueno",
-            "como": "Doña Lupe, en su casa",
-            "t": "Lo ve y le llama a Marisol. Su teléfono ya confirmó, así que no sale ningún correo.",
-            "tipo": "ok"
-          },
-          {
-            "a": "carta",
-            "como": "Si su teléfono no tiene red, 21:20",
-            "t": "Sale el correo. Cuando vuelve la red, el teléfono también suena."
-          },
-          {
-            "a": "carta",
-            "como": "Si su teléfono está en silencio",
-            "t": "El aviso aparece sin sonar y también confirma: no sale correo. Carta no puede saber si alguien lo vio.",
-            "tipo": "alerta"
-          }
-        ]
-      },
+      "id": "B27", "seccion": "por_hacer",
+      "titulo": "La nota para la cocina la sigue leyendo toda la mesa, y la app lo dice",
       "visual": [
         {
           "tipo": "telefonos",
-          "titulo": "Lo que se ve",
+          "titulo": "Donde Ana escribe",
           "items": [
             {
-              "quien": "dueno",
-              "titulo": "Pantalla bloqueada",
-              "nota": "Nada de los comensales",
+              "quien": "comensal",
+              "titulo": "Mi orden",
+              "nota": "La frase es nueva; lo demás, como hoy",
               "tarjetas": [
+                {"t": "2 × Tacos de pescado"},
                 {
-                  "t": "3 comandas sin atender · La Ceiba",
-                  "d": "La más antigua: mesa 7, desde las 21:04.",
-                  "color": "rojo"
-                }
-              ],
-              "botones": [{"t": "Tocar el aviso", "nota": "en Android abre Pedidos; en iPhone, el aviso y cómo seguir"}]
-            },
-            {
-              "quien": "dueno",
-              "titulo": "Ajustes · Avisos",
-              "nota": "El iPhone se conecta con un código, como los teléfonos de tu personal, y no entra al panel",
-              "tarjetas": [
-                {"t": "Teléfono de Lupe", "d": "Activado", "color": "verde"},
-                {"t": "Correo: lupe@…", "d": "Comprobado", "color": "verde"}
-              ],
-              "botones": [
-                {"t": "Activar en este teléfono", "primario": true, "nota": "Android: nada que instalar"},
-                {"t": "Conectar un iPhone", "nota": "poner un ícono y escribir un código, una sola vez"}
-              ]
-            }
-          ]
-        },
-        {
-          "tipo": "comparar",
-          "titulo": "Lo que cambia con cada una",
-          "columnas": ["Todo, antes del piloto", "Sólo el correo con botón"],
-          "filas": [
-            ["Quién se entera a las 21:15", "Quien trae el teléfono", "Quien abra su correo"],
-            ["Tareas", "Cuatro. Tres esperan la mudanza del panel", "Una, y puede empezar ya"],
-            ["Costo al mes, en el peor caso, con 28 restaurantes", "0.13 USD más", "Nada más"],
-            ["El límite", "No tiene", "100 correos al día gratis entre todos los restaurantes"]
-          ]
-        }
-      ],
-      "problema": [
-        "Esto contesta tu pregunta de B21: no hace falta más servidor ni disco.",
-        "Falta verlo en teléfonos de verdad. Lo pruebas tú antes de la última tarea; si el iPhone no recibe, ahí sigue por correo.",
-        "Le avisa sólo al dueño, no al gerente ni al capitán, y sólo en teléfonos: una computadora podría ser la del local.",
-        "El correo del restaurante lo podrá cambiar sólo el dueño.",
-        "No es al segundo: Carta espera 10 minutos antes de dar por olvidada una comanda y revisa cada 5, como hoy.",
-        "Al contestar apruebas también lo que el borrador decidió por ti (su §14). Lo que más se nota está en esta tarjeta."
-      ],
-      "relacion": [],
-      "fuente": "Borrador de la Spec 007 y del ADR-025 (rama agente/B21-avisos-al-dueno, 23 de diciembre de 2026): costo en ADR-025 §9, con 288 avisos al día por restaurante y 2 teléfonos [supuesto]; correo en resend.com/docs/knowledge-base/account-quotas-and-limits; app/services/alertas.py (10 minutos y revisión cada 5)",
-      "opciones": [
-        {
-          "t": "Todo, antes del piloto",
-          "rec": true,
-          "efectos": [
-            "El primer restaurante real ya se entera en el teléfono.",
-            "La maestra empieza por el correo con botón y sigue con las notificaciones al mudar el panel."
-          ]
-        },
-        {
-          "t": "Por ahora, sólo el correo con botón",
-          "efectos": [
-            "Una tarea en lugar de cuatro.",
-            "En el piloto el aviso es un correo, que dijiste que no sirve en tiempo real. Las notificaciones quedan diseñadas para después."
-          ]
-        },
-        {"t": "Otra (escríbela)", "otra": true}
-      ]
-    },
-    {
-      "id": "B26", "seccion": "decidir", "grupo": "seguridad",
-      "corto": "Autorizar tu propio teléfono sin código: ¿así?",
-      "titulo": "El dueño autoriza su propio teléfono sin código: ¿empieza en tu panel y se confirma en el teléfono?",
-      "cuando": "Sin prisa: se construye antes del piloto, después de mudar el panel (P11)",
-      "interpretacion": "Tu decisión B7 se queda: el dueño no escribe códigos en su propio teléfono. Lo que falta es la forma, porque el panel y la app del personal van a vivir en direcciones distintas y una no puede ver la sesión de la otra.",
-      "escena": {
-        "titulo": "Doña Lupe va a atender mesas con su propio teléfono",
-        "pasos": [
-          {
-            "a": "dueno",
-            "como": "Doña Lupe, en su panel, desde su teléfono",
-            "t": "En Personal → Aparatos autorizados toca «Usar este teléfono»."
-          },
-          {
-            "a": "carta",
-            "como": "Un segundo después",
-            "t": "Se abre la app del personal en el mismo teléfono: «¿Usar este teléfono con el personal de La Ceiba?»."
-          },
-          {
-            "a": "dueno",
-            "como": "Doña Lupe",
-            "t": "Toca «Sí, usarlo» y escribe su PIN, como cualquiera del personal. No escribió ningún código.",
-            "tipo": "ok"
-          },
-          {
-            "a": "atacante",
-            "como": "Alguien que le manda un enlace",
-            "t": "No puede pedir la autorización desde fuera: sólo nace dentro del panel, con la sesión de Doña Lupe.",
-            "tipo": "ok"
-          },
-          {
-            "a": "dueno",
-            "como": "Si Doña Lupe le pasa ese enlace a alguien",
-            "t": "Autoriza el teléfono de quien lo abra primero. Por eso sirve una sola vez y durante dos minutos, y el aparato sale en su lista, donde lo da de baja.",
-            "tipo": "alerta"
-          }
-        ]
-      },
-      "visual": [
-        {
-          "tipo": "telefonos",
-          "titulo": "Lo que se ve",
-          "items": [
-            {
-              "quien": "dueno",
-              "titulo": "Panel · Aparatos autorizados",
-              "nota": "El botón de hoy, con código, se queda para los demás aparatos",
-              "tarjetas": [{"t": "Tablet de la barra", "d": "Usada hace 3 min", "color": "verde"}],
-              "botones": [
-                {
-                  "t": "Usar este teléfono",
-                  "primario": true,
-                  "nota": "sólo si abriste el panel en un teléfono o una tablet"
-                },
-                {"t": "Autorizar un aparato", "nota": "con el código que muestra"}
-              ]
-            },
-            {
-              "quien": "dueno",
-              "titulo": "App del personal",
-              "nota": "Dice de qué restaurante es, y avisa si el teléfono ya estaba en otro",
-              "tarjetas": [
-                {
-                  "t": "¿Usar este teléfono con el personal de La Ceiba?",
-                  "d": "Después te pide tu PIN.",
+                  "t": "Nota para la cocina: soy alérgica al limón",
+                  "d": "La leen tu mesa y el personal.",
                   "color": "amarillo"
                 }
-              ],
-              "botones": [{"t": "Sí, usarlo", "primario": true}, {"t": "No"}]
+              ]
             }
-          ]
-        },
-        {
-          "tipo": "comparar",
-          "titulo": "Dónde empieza",
-          "columnas": ["En tu panel", "En la app del personal"],
-          "filas": [
-            ["Quién puede provocarlo", "Sólo tú, con tu sesión abierta", "Cualquiera que te mande un enlace"],
-            ["Si te engañan", "No hay nada que aceptar", "Un toque tuyo autoriza el teléfono de otra persona"]
           ]
         }
       ],
       "problema": [
-        "Tu PIN se sigue pidiendo: dice quién hizo cada cosa.",
-        "En iPhone, si usas la app del personal desde un ícono en la pantalla de inicio, ese ícono se autoriza con código, porque guarda lo suyo aparte de Safari. Falta comprobarlo en tu teléfono.",
-        "Quien tenga tu teléfono desbloqueado con el panel abierto puede hacerlo. Ya puede hoy, con el código."
+        "Sirve si alguien quiere revisar que Ana sí avisó de su alergia.",
+        "Si además hay que advertir de no escribir datos de salud, lo contesta el abogado (P7)."
       ],
       "relacion": [],
-      "fuente": "docs/mvp/adr/ADR-019-aparatos-del-personal.md (descartó los enlaces para aparatos ajenos por dos razones que aquí no aplican: el dueño sabe qué aparato es, y el ícono del iPhone se queda con código) y docs/specs/003-aparatos-del-personal/spec.md (AC-41.2, AC-41.10, AC-41.12); ADR-023 (las dos direcciones). Los dos minutos son un supuesto",
-      "opciones": [
-        {
-          "t": "Sí, desde mi panel",
-          "rec": true,
-          "efectos": [
-            "La maestra escribe la enmienda de la Spec 003 y del ADR-019 con estas reglas, y una tarea.",
-            "El código se queda para todos los demás aparatos."
-          ]
-        },
-        {
-          "t": "Déjalo con código",
-          "efectos": [
-            "No se construye nada.",
-            "Autorizar tu teléfono sigue siendo leer su código y escribirlo en el panel, en el mismo aparato."
-          ]
-        },
-        {"t": "Otra (escríbela)", "otra": true}
-      ]
-    },
-    {
-      "id": "B27", "seccion": "decidir", "grupo": "datos",
-      "corto": "La nota para la cocina: ¿la ve toda la mesa?",
-      "titulo": "Mientras se arma la orden, ¿toda la mesa puede leer la nota que cada quien le escribe a la cocina?",
-      "cuando": "Sin prisa: conviene antes del piloto",
-      "escena": {
-        "titulo": "Ana cena con gente del trabajo en la mesa 7",
-        "pasos": [
-          {
-            "a": "comensal",
-            "como": "Ana, en su teléfono",
-            "t": "Agrega unos tacos y escribe para la cocina: «soy alérgica al limón»."
-          },
-          {
-            "a": "comensal",
-            "como": "Beto, en el suyo",
-            "t": "Abre «La orden de Ana» para ver qué pidió y lee también la nota.",
-            "tipo": "alerta"
-          },
-          {
-            "a": "comensal",
-            "como": "Ana",
-            "t": "No sabe que los demás la leen: la app no se lo dice.",
-            "tipo": "alerta"
-          },
-          {
-            "a": "mesero",
-            "como": "Marisol y la cocina",
-            "t": "La reciben con la comanda. Eso no cambia con ninguna opción.",
-            "tipo": "ok"
-          }
-        ]
-      },
-      "visual": [
-        {
-          "tipo": "telefonos",
-          "titulo": "«La orden de Ana» en el teléfono de Beto",
-          "items": [
-            {
-              "quien": "comensal",
-              "titulo": "Hoy",
-              "nota": "Hasta que la ronda sale a la cocina",
-              "tarjetas": [{"t": "2 × Tacos de pescado", "d": "soy alérgica al limón", "color": "rojo"}]
-            },
-            {
-              "quien": "comensal",
-              "titulo": "Si sólo la ve quien la escribió",
-              "nota": "Ana la sigue viendo en su orden",
-              "tarjetas": [{"t": "2 × Tacos de pescado", "color": "verde"}]
-            }
-          ]
-        },
-        {
-          "tipo": "comparar",
-          "titulo": "Quién lee la nota",
-          "columnas": ["Hoy", "Propuesta"],
-          "filas": [
-            ["Quien la escribió", "Sí", "Sí"],
-            ["El mesero y la cocina", "Sí", "Sí"],
-            ["Los demás de la mesa, mientras se arma la orden", "Sí", "No"],
-            ["Quien paga su cuenta después", "No", "No"]
-          ]
-        }
-      ],
-      "problema": [
-        "Tu prototipo no tiene notas para la cocina, así que no dice quién las ve.",
-        "Una nota puede decir algo de salud. El borrador del aviso de privacidad dice que la recibe el restaurante, y no dice que la lea la mesa.",
-        "Qué platillos pidió cada quien se sigue viendo: de eso se trata armar la orden juntos."
-      ],
-      "relacion": [],
-      "fuente": "app/services/sesion.py (los platillos de cada orden llevan su nota a toda la mesa) y frontend/src/comensal/orden/HojaOrden.tsx; docs/legal/aviso-de-privacidad.md (parte A y tabla de destinatarios); prototipo/js/comensal-*.jsx (sin notas). Lo encontró la revisión de T-4.52",
-      "opciones": [
-        {
-          "t": "Sólo quien la escribió y el personal",
-          "rec": true,
-          "efectos": [
-            "La maestra lo añade como una tarea corta: el servidor deja de mandarla a los demás teléfonos.",
-            "La orden de cada quien se sigue viendo, sin la nota."
-          ]
-        },
-        {
-          "t": "Déjala a la vista de la mesa",
-          "efectos": [
-            "Sirve si alguien quiere revisar que Ana sí avisó de su alergia.",
-            "El aviso de privacidad tendría que decirlo, y la app también, junto al campo de la nota."
-          ]
-        },
-        {"t": "Otra (escríbela)", "otra": true}
-      ]
+      "fuente": "docs/mvp/01_PRD.md §7 (AC-10.5); docs/plan/04_Fases_y_Tareas.md §8 (T-4.65); app/services/sesion.py y frontend/src/comensal/orden/HojaOrden.tsx",
+      "tu_respuesta": "Déjala a la vista de la mesa.",
+      "decision": "Mientras se arma la orden, cualquiera de la mesa puede leer la nota de los demás, como hoy. Junto al campo, la app dirá «La leen tu mesa y el personal».",
+      "quien": "La maestra, con T-4.65. Los borradores legales ya lo dicen.",
+      "cuando": "Antes del piloto"
     },
     {
       "id": "D14", "seccion": "por_hacer",
@@ -646,9 +375,9 @@
     {
       "id": "B21", "seccion": "por_hacer",
       "titulo": "Avisarle al dueño con una notificación en su teléfono, no con un correo",
-      "tu_respuesta": "No debería ser un correo al cual le llega el dueño en tiempo real, sino una notificación push. ¿Se puede hacer? ¿Esto afectaría mucho nuestros números en tema de infraestructura y hardware?",
-      "decision": "Sí se puede, y casi no cuesta. La notificación va primero. Si ningún teléfono confirma que la enseñó, a los 5 minutos sale el correo. El diseño está escrito y revisado; falta que digas si se construye antes del piloto (B25).",
-      "contradiccion": "Hoy los documentos dicen «sin push» (ADR-018 y las reglas del repositorio), y el panel se muda sin la pieza del navegador que recibe notificaciones (Spec 005). La spec nueva cambia las dos cosas, y sólo para esto.",
+      "tu_respuesta": "No debería ser un correo al cual le llega el dueño en tiempo real, sino una notificación push. ¿Se puede hacer? ¿Esto afectaría mucho nuestros números? Y cuando te enseñé el diseño: todo, antes del piloto.",
+      "decision": "Se construye completo, antes del piloto. La notificación va primero: si un teléfono confirma que la enseñó, ahí acaba. Si ninguno confirma, a los 5 minutos sale el correo y la notificación insiste. No pide más servidor ni disco: 0.13 dólares al mes con 28 restaurantes, en el peor caso.",
+      "contradiccion": "Los documentos decían «sin push» y que el panel no tendría la pieza del navegador que recibe notificaciones. Ya están enmendados, y sólo para esto.",
       "visual": [
         {
           "tipo": "comparar",
@@ -680,23 +409,25 @@
         }
       ],
       "problema": [
-        "Falta verlo en teléfonos de verdad: es un paso tuyo, antes de la última tarea.",
-        "Cada notificación tiene que verse: Safari retira el permiso a quien manda avisos invisibles.",
-        "No hace falta cuenta de desarrollador de Apple ni un servicio de paga."
+        "Falta verlo en teléfonos de verdad: es un paso tuyo, antes de la última tarea. Si el iPhone no recibe, ahí sigue por correo.",
+        "Le avisa sólo al dueño, y sólo en teléfonos.",
+        "En silencio también confirma: Carta no puede saber si alguien lo vio."
       ],
-      "quien": "La maestra: Spec 007 y ADR-025, «Avisos al dueño fuera del panel». La misma pieza podría servir después para el personal; eso lo decides en la spec.",
-      "cuando": "Según lo que contestes en B25",
-      "fuente": "Borrador de la Spec 007 y del ADR-025 (rama agente/B21-avisos-al-dueno): peor caso de 288 avisos al día por restaurante (uno por revisión) × 28 restaurantes × 2 teléfonos [supuesto]. webkit.org/blog/13878 (iPhone, desde iOS 16.4); developer.chrome.com/blog/web-push-interop-wins; developer.apple.com, «Sending web push notifications»; consultadas el 23 de diciembre de 2026"
+      "quien": "La maestra, con cuatro tareas: T-4.58 (el correo con botón, B22), T-4.59 (el servidor de avisos), T-4.60 (activar y conectar teléfonos) y T-4.61 (las comandas sin atender).",
+      "cuando": "Antes del piloto. El correo con botón, en cuanto termine la baja de un restaurante; lo demás, después de mudar el panel (P11)",
+      "fuente": "docs/specs/007-avisos-al-dueno/spec.md (aprobada el 23 de diciembre de 2026) y docs/mvp/adr/ADR-025-avisos-fuera-del-panel.md §9 (el costo: 288 avisos al día por restaurante y 2 teléfonos [supuesto]); docs/plan/04_Fases_y_Tareas.md §8 (T-4.58 a T-4.61)",
+      "tu_parte": "Todavía nada. Después de mudar el panel te toca una llave en Railway y seis pruebas con tus teléfonos en staging, paso a paso (spec, §6). Yo te aviso.",
+      "tambien": ["B25"]
     },
     {
       "id": "B22", "seccion": "por_hacer",
       "titulo": "El correo de avisos se comprueba con un botón",
       "tu_respuesta": "Comprobarlo: un correo con un botón, y sin paso extra si es el correo con el que entra.",
       "decision": "Carta no manda avisos a un correo hasta que alguien toque el botón que le llega ahí. Si es el mismo con el que el dueño entra al panel, no hay paso extra: ya está comprobado.",
-      "quien": "La maestra lo escribe junto con las notificaciones (Spec 007, B21) y sale como tarea propia.",
+      "quien": "La maestra, con T-4.58, la primera de las cuatro de B21. Sale en una versión propia.",
       "tu_parte": "No pongas la llave de Resend en producción hasta que esté (P8).",
       "cuando": "Antes de encender el correo en producción",
-      "fuente": "docs/plan/04_Fases_y_Tareas.md §11 (T-4.29); docs/legal/inventario-de-datos.md"
+      "fuente": "docs/specs/007-avisos-al-dueno/spec.md (AC-45.1 a AC-45.7); docs/plan/04_Fases_y_Tareas.md §8 (T-4.58)"
     },
     {
       "id": "B24", "seccion": "por_hacer",
@@ -1076,17 +807,17 @@
       "fecha": "2026-12-22"
     },
     {
-      "id": "A4", "seccion": "por_hacer",
+      "id": "A4", "seccion": "hecho",
       "titulo": "Una mesa sin movimiento: cuatro tiempos, y cada uno con sonido o sin él",
       "tu_respuesta": "El dueño puede cambiar las cuatro cifras (20, 40, 80 y 120), siempre en ese orden. En vez de un tiempo aparte para una alarma, cada zona tiene su aviso de sonido habilitado o no. No habría «Liberar»: los comensales siguen el ciclo de la mesa. Y sobre el dibujo: sí, así; de fábrica sólo suena el de 80 min.",
-      "decision": "Un restaurante nace con 20 (amarillo), 40 (rojo), 80 (revisar) y 120 minutos (cerrar primero) sin acciones, y el dueño los cambia en Ajustes. Cada zona suena o no; de fábrica sólo suena la de 80, y el verde nunca. El aviso ofrece «Todo bien» y «Cerrar la cuenta», nunca «Liberar». Al cerrar la cuenta, Carta pregunta si está seguro, la mesa ya no puede pedir y sus teléfonos pasan a la pantalla de pagar.",
-      "quien": "La maestra, con tres tareas. Hechas: T-4.57 (el teléfono del comensal abre su cuenta solo cuando el personal la cierra) y T-4.55 (los cuatro tiempos y los sonidos, en Ajustes). Falta T-4.56 (el aviso en la app del personal y en tus pedidos en vivo): hasta entonces «Revisar» y los sonidos se guardan pero no hacen nada.",
-      "cuando": "Antes de v0.3.0",
+      "decision": "Un restaurante nace con 20 (amarillo), 40 (rojo), 80 (revisar) y 120 minutos (cerrar primero) sin acciones, y el dueño los cambia en Ajustes. Cada zona suena o no; de fábrica sólo suena la de 80, y el verde nunca. Desde «revisar», la mesa sale arriba de la lista con «Todo bien»; dentro de la mesa el aviso ofrece además «Cerrar la cuenta», nunca «Liberar». Al cerrar la cuenta, Carta pregunta si está seguro, la mesa ya no puede pedir y sus teléfonos pasan a la pantalla de pagar. Suena una vez por aparato, en la app del personal y en tus pedidos en vivo.",
+      "quien": "La construyeron T-4.57 (el teléfono del comensal abre su cuenta solo cuando el personal la cierra), T-4.55 (los tiempos y los sonidos, en Ajustes) y T-4.56 (el aviso en la app del personal y en tus pedidos en vivo). Falta oírlo en un iPhone de verdad: va con la prueba de los tres teléfonos.",
       "problema": [
         "Si nadie en la mesa ha consumido nada, no hay cuenta que cerrar: el aviso ofrece sólo «Todo bien», y al dar la entrada se conserva «Liberar».",
         "Si alguien se fue y su cuenta quedó en la mesa, el aviso lleva a esa cuenta: hasta resolverla no se puede cerrar la de todos.",
         "Si todos se fueron sin pagar, se cierra la cuenta y quien tenga permiso libera la mesa desde su detalle, como hoy.",
-        "Con la app del personal cerrada el aviso no suena: se ve al abrirla."
+        "Con la app cerrada, en segundo plano o con el teléfono bloqueado el aviso no suena: se ve al abrirla. Si sólo se fue la red, suena una vez al volver.",
+        "Si alguien de la mesa dijo «No lo conozco», la fila dice «Revisar» y lleva a la mesa, porque «Todo bien» también borra esa duda."
       ],
       "relacion": [],
       "fuente": "docs/specs/001-ciclo-de-la-mesa/spec.md (AC-29.19, AC-30.6, AC-30.9 y AC-30.13 a AC-30.16); docs/specs/004-la-llave-de-la-mesa/spec.md (AC-42.18); docs/plan/04_Fases_y_Tareas.md §8 (T-4.55, T-4.56 y T-4.57)",
@@ -1121,7 +852,9 @@
             }
           ]
         }
-      ]
+      ],
+      "pr": "https://github.com/KlvinLopez/carta/pull/188",
+      "fecha": "2026-12-23"
     },
     {
       "id": "B9", "seccion": "hecho",
@@ -1284,12 +1017,53 @@
     {
       "id": "B7", "seccion": "por_hacer",
       "titulo": "El dueño autoriza su propio teléfono como aparato del personal, sin código",
-      "tu_respuesta": "Quiero la función: el dueño, con su sesión abierta, autoriza el aparato desde su propio dispositivo sin código.",
-      "decision": "Si el dueño tiene abierta su sesión del panel en ese mismo teléfono, lo autoriza como aparato del personal sin escribir el código XXXX-XXXX.",
-      "quien": "Falta que digas si la forma es la de B26. Después la maestra escribe la enmienda de la Spec 003 y del ADR-019, y una tarea.",
-      "cuando": "Antes del piloto, después de mudar el panel",
-      "fuente": "docs/specs/003-aparatos-del-personal/spec.md; 04 §11, fila de T-3.28 (14 de diciembre), punto 5",
-      "relacion": ["B26"]
+      "tu_respuesta": "Quiero la función: el dueño, con su sesión abierta, autoriza el aparato desde su propio dispositivo sin código. Y sobre la forma: sí, desde mi panel.",
+      "decision": "En tu panel, desde tu teléfono, tocas «Usar este teléfono». Se abre la app del personal, te pregunta si lo usas con ese restaurante y después pide tu PIN. No escribes ningún código.",
+      "quien": "La maestra, con T-4.64: ya están la enmienda de la Spec 003 (AC-41.15 a AC-41.17) y la del ADR-019.",
+      "cuando": "Antes del piloto, después de mudar el panel (P11)",
+      "fuente": "docs/specs/003-aparatos-del-personal/spec.md (AC-41.15 a AC-41.17); docs/mvp/adr/ADR-019-aparatos-del-personal.md (enmienda del 23 de diciembre); docs/plan/04_Fases_y_Tareas.md §8 (T-4.64)",
+      "relacion": [],
+      "problema": [
+        "El enlace sirve una vez y dos minutos. Si se lo pasas a alguien, autoriza su teléfono; sale en tu lista y ahí lo das de baja.",
+        "Si ese teléfono ya estaba en otro restaurante, la pregunta te avisa que dejará de servir allá.",
+        "En iPhone, el ícono de la pantalla de inicio se autoriza con código. Falta comprobarlo en tu teléfono."
+      ],
+      "tambien": ["B26"],
+      "visual": [
+        {
+          "tipo": "telefonos",
+          "titulo": "Lo que se ve",
+          "items": [
+            {
+              "quien": "dueno",
+              "titulo": "Panel · Aparatos autorizados",
+              "nota": "El botón de hoy, con código, se queda para los demás aparatos",
+              "tarjetas": [{"t": "Tablet de la barra", "d": "Usada hace 3 min", "color": "verde"}],
+              "botones": [
+                {
+                  "t": "Usar este teléfono",
+                  "primario": true,
+                  "nota": "sólo si abriste el panel en un teléfono o una tablet"
+                },
+                {"t": "Autorizar un aparato", "nota": "con el código que muestra"}
+              ]
+            },
+            {
+              "quien": "dueno",
+              "titulo": "App del personal",
+              "nota": "Dice de qué restaurante es, y avisa si el teléfono ya estaba en otro",
+              "tarjetas": [
+                {
+                  "t": "¿Usar este teléfono con el personal de La Ceiba?",
+                  "d": "Después te pide tu PIN.",
+                  "color": "amarillo"
+                }
+              ],
+              "botones": [{"t": "Sí, usarlo", "primario": true}, {"t": "No"}]
+            }
+          ]
+        }
+      ]
     },
     {
       "id": "D5", "seccion": "hecho",
@@ -1474,7 +1248,7 @@
       "cuando": "Antes del piloto",
       "fuente": "docs/specs/006-baja-de-un-restaurante/spec.md (etapa 1 aprobada el 23 de diciembre de 2026); docs/mvp/adr/ADR-024-baja-de-un-restaurante.md; docs/plan/04_Fases_y_Tareas.md §8 (T-4.47 y T-4.48)",
       "tambien": ["E3"],
-      "tu_parte": "La pregunta al abogado va en P7. Y hace falta un correo de contacto de Carta: dile a la maestra cuál quieres que lea el dueño.",
+      "tu_parte": "La pregunta al abogado va en P7. Y falta el correo de contacto de Carta: es la tarjeta B28.",
       "problema": [
         "Con mesas abiertas no hay baja: primero se cierran.",
         "Para la etapa 2 te preguntará cuántos días hay para arrepentirse."
@@ -1658,6 +1432,91 @@
       "decision": "Dos vigías gratis sobre `/health`. **HetrixTools** pregunta cada minuto desde 4 ciudades por staging y por producción y te avisa al teléfono por **Telegram** y por correo cuando fallan 2 de las 4 ciudades [supuesto: el número de ciudades; su documentación no da el valor por defecto]. El **monitor de Sentry** (el plan gratis trae uno) vigila producción cada minuto y avisa por correo tras 2 fallos seguidos (el valor por defecto es 3). El criterio de T-4.2, el aviso en ≤ 3 minutos, se queda; cuánto tarda de verdad lo mides tú en la prueba de la caída (P8). La maestra cambió tus pasos de P8, la guía §L (punto 2) y los documentos que nombraban UptimeRobot (02, 05 y los borradores legales).",
       "quien": "Tú abres la cuenta de HetrixTools y el monitor de Sentry con la guía §L (P8); la maestra ya dejó los documentos.",
       "tu_parte": "Antes del piloto, leer los términos de HetrixTools y confirmar que el plan gratis admite un negocio: su página de precios no lo dice y sus términos no se pudieron leer desde aquí. Si no lo admite, se pasa a UptimeRobot Solo (12 USD al mes con pago anual). Y entrar a su panel una vez cada 90 días, la condición del plan gratis."
+    },
+    {
+      "id": "B28", "seccion": "decidir", "grupo": "datos",
+      "corto": "El correo de Carta que lee un dueño",
+      "titulo": "¿Qué correo de Carta le damos a un dueño que quiere escribirnos?",
+      "cuando": "Pronto: la pantalla para dar de baja un restaurante lo necesita, y es la siguiente",
+      "escena": {
+        "titulo": "Don Ramiro cierra su restaurante",
+        "pasos": [
+          {
+            "a": "dueno",
+            "como": "Don Ramiro, en su panel",
+            "t": "Da de baja su restaurante. La pantalla dice que sus datos quedan guardados y que, si quiere que los borremos, nos escriba."
+          },
+          {"a": "dueno", "como": "Don Ramiro", "t": "Escribe al correo que le damos.", "tipo": "ok"},
+          {
+            "a": "calvin",
+            "como": "Tú, en tu bandeja de siempre",
+            "t": "Lees su mensaje. No tienes que abrir otra cuenta para leerlo.",
+            "tipo": "ok"
+          },
+          {
+            "a": "calvin",
+            "como": "Al contestarle",
+            "t": "Si sólo reenvías, tu respuesta sale con tu correo personal a la vista.",
+            "tipo": "alerta"
+          }
+        ]
+      },
+      "problema": [
+        "El mismo correo iría en el aviso de privacidad y en la página «Acerca de Carta».",
+        "El repositorio es público: lo que escribamos en la pantalla lo puede leer cualquiera.",
+        "El prototipo no trae esta pantalla ni un correo de contacto."
+      ],
+      "relacion": [],
+      "opciones": [
+        {
+          "t": "hola@carta.cooking, y te llega a tu correo",
+          "rec": true,
+          "efectos": [
+            "Gratis: Cloudflare recibe y reenvía. Son unos 5 minutos tuyos, y te doy los pasos.",
+            "Al dueño le damos una dirección de Carta, y mañana la puede leer otra persona sin cambiar nada en la app."
+          ]
+        },
+        {
+          "t": "Mi correo personal",
+          "efectos": [
+            "No hay que configurar nada.",
+            "Queda a la vista de cualquiera, y cambiarlo después pide publicar otra versión. Mándamelo por el chat."
+          ]
+        },
+        {"t": "Otra (escríbela)", "otra": true}
+      ],
+      "visual": [
+        {
+          "tipo": "telefonos",
+          "titulo": "Lo que lee Don Ramiro",
+          "items": [
+            {
+              "quien": "dueno",
+              "titulo": "Ajustes · Dar de baja",
+              "nota": "La frase es la aprobada en la spec; falta el correo",
+              "tarjetas": [
+                {"t": "Tus datos quedan guardados, sin usarse.", "d": "Te avisaremos antes de borrarlos."},
+                {
+                  "t": "Si quieres que borremos tus datos o tu cuenta, escríbenos:",
+                  "d": "hola@carta.cooking",
+                  "color": "amarillo"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "tipo": "comparar",
+          "titulo": "hola@carta.cooking, o tu correo personal",
+          "columnas": ["De Carta", "El tuyo"],
+          "filas": [
+            ["Cuesta", "Nada", "Nada"],
+            ["Pasos tuyos", "Unos 5 minutos en Cloudflare", "Ninguno"],
+            ["Quién ve tu correo personal", "Sólo a quien le contestes", "Cualquiera"]
+          ]
+        }
+      ],
+      "fuente": "docs/specs/006-baja-de-un-restaurante/spec.md (AC-44.6); reenvío gratuito y sus registros: developers.cloudflare.com/dns/manage-dns-records/how-to/email-records y developers.cloudflare.com/email-service/get-started/route-emails, consultadas el 23 de diciembre de 2026. Los 5 minutos son un supuesto"
     }
   ],
   "pasos": [
@@ -1689,6 +1548,7 @@
         "Cada teléfono que haga de mesero necesita que lo autorices en el panel: Personal → Aparatos autorizados.",
         "Sigue las secciones «Tres teléfonos y un iPhone» y «El iPhone y el aparato autorizado» de docs/piloto/ensayo.md. Escanear sólo enseña el menú: para sentarse, el mesero toca «Dar entrada» en la mesa y cada teléfono escribe el código o lee el QR de su pantalla. Además prueba: el movimiento de las pantallas (C7) «Ya estás en otra mesa», con «Seguir en la mesa N» (A5), y «Cambiarme a esta mesa»: con algo pedido te deja donde estabas y te dice por qué; sin nada pedido te cambia (A6).",
         "En el iPhone: añade Carta a la pantalla de inicio y da de baja el aparato con la persona dentro. Anota el nombre del aparato.",
+        "Oye el aviso de una mesa sin movimiento en el iPhone (A4): en Ajustes baja los tiempos a 1, 2, 3 y 4 minutos, deja quieta una mesa y espera a que suene una vez a los 3. Los pasos están en la sección «El aviso de una mesa sin movimiento, en un iPhone» de docs/piloto/ensayo.md. Al terminar regrésalos a 20, 40, 80 y 120.",
         "Al terminar, pega la tabla llena en el chat."
       ]
     },
