@@ -18,6 +18,7 @@ description: Lista de comprobación para escribir o cambiar una migración de Al
 ## 2. Al escribir el DDL
 
 - **Toda FK con `ON DELETE CASCADE` o `SET NULL` lleva un índice** cuya primera columna es la FK; los parciales no cuentan.
+- **Toda FK toma la fila del padre `FOR KEY SHARE` al insertar (T-4.49).** Quien bloquee a ese padre para contar o serializar usa `FOR NO KEY UPDATE` (`with_for_update(key_share=True)`); `FOR UPDATE` a secas detiene a todas sus hijas y se abraza con quien ya tenga otra fila. El completo es para borrar el padre o cambiar una columna de un índice único (`mesa.codigo_publico`). Al bajar un candado, busca qué `INSERT` ajeno esperaba gracias a él y dale su propia protección (`ON CONFLICT`).
 - **CHECK de dominio en la base**, con nombre `ck_<tabla>_<qué>`: rangos, listas JSONB (`jsonb_typeof(...) = 'array'`), cadenas no vacías, formatos (`~ '^#[0-9A-Fa-f]{6}$'`), estados terminales con su marca de tiempo. Pydantic valida la entrada; la base es la última línea.
 - **Baja lógica (regla dura 9):** nada de `UNIQUE (restaurante_id, nombre)`. Índice único parcial `WHERE activo` sobre `lower(btrim(nombre))`.
 - **Tipos enumerados:** se crean y borran explícitamente (`postgresql.ENUM(..., create_type=False)` + `tipo.create()` / `tipo.drop()`).
