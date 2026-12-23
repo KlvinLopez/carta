@@ -39,10 +39,10 @@ precios como en el alta de platillos (T-1.3), todos con precio, nombres de categ
 repetir en la importación y nombres de platillo sin repetir dentro de su categoría (422 con
 el campo), a lo sumo `MAX_PLATILLOS_POR_CONFIRMACION` platillos. Cada categoría se crea al
 final de las del restaurante, salvo que ya exista una **activa** con el mismo nombre
-(`lower(btrim(nombre))`, como `uq_categoria_activa_por_nombre`): entonces sus platillos se
-agregan al final de ésa. Los platillos salen con `imagen_tipo = 'ilustracion_categoria'` y la
-`ilustracion_clave` de su categoría; los alérgenos y etiquetas sugeridos pasan a ser los del
-platillo (el operador ya los revisó). `platillo` no tiene variantes (03 §2): se agregan como
+(`lower(btrim(nombre))`, como `uq_categoria_activa_por_nombre`), aunque se esté creando a mano en
+ese momento: entonces sus platillos se agregan al final de ésa. Los platillos salen con
+`imagen_tipo = 'ilustracion_categoria'` y la `ilustracion_clave` de su categoría; los alérgenos y
+etiquetas sugeridos pasan a ser los del platillo (el operador ya los revisó). `platillo` no tiene variantes (03 §2): se agregan como
 una línea al final de la descripción («Chica $45 · Grande $65»), recortada a 1000 caracteres.
 La importación guarda en `resultado` el borrador revisado (lo que entró al menú). Al final,
 `menu.confirmar` (commit e invalidar la caché del menú).
@@ -63,6 +63,7 @@ from uuid import UUID, uuid4
 
 from PIL import Image, ImageOps
 from sqlalchemy import case, func, or_, select, text
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -367,7 +368,7 @@ async def exigir_cuota_del_dia(sesion: AsyncSession, restaurante_id: UUID) -> No
 
 async def bloquear_cuota(sesion: AsyncSession, restaurante_id: UUID) -> None:
     """Candados para recontar la cuota sin carreras, en el orden de siempre: la fila del
-    restaurante (`FOR UPDATE`, como confirmar) y después un consultivo **por cuenta** (sus
+    restaurante (`FOR NO KEY UPDATE`, como confirmar) y después un consultivo **por cuenta** (sus
     restaurantes comparten la cuota, así que el candado de uno no basta); la importación, si
     hace falta, va después (revisión F2: un candado del servidor tomado antes de la fila dejaba
     a todos esperando detrás de un restaurante ocupado). Con `lock_timeout` de
@@ -377,7 +378,9 @@ async def bloquear_cuota(sesion: AsyncSession, restaurante_id: UUID) -> None:
     await sesion.execute(text(f"SET LOCAL lock_timeout = '{PLAZO_CANDADO_CUOTA}'"))
     try:
         await sesion.execute(
-            select(Restaurante.id).where(Restaurante.id == restaurante_id).with_for_update()
+            select(Restaurante.id)
+            .where(Restaurante.id == restaurante_id)
+            .with_for_update(key_share=True)
         )
         cuenta = await sesion.scalar(operadores.cuenta_del_restaurante(restaurante_id))
         if cuenta is not None:
@@ -616,6 +619,29 @@ async def _categorias_activas(
     return {fila.nombre.strip().lower(): fila for fila in filas}
 
 
+async def _crear_o_reutilizar(
+    sesion: AsyncSession, restaurante_id: UUID, nombre: str, orden: int
+) -> tuple[CategoriaMenu, bool]:
+    """La categoría nueva y `True`, o la activa con ese nombre que apareció mientras tanto y
+    `False`. `menu.crear_categoria` no toma el restaurante, así que puede estar creando la misma:
+    el `INSERT` la espera en el índice del nombre y, si quedó, la lectura siguiente ya la ve. Sólo
+    da otra vuelta si en medio la dieron de baja."""
+    while True:
+        creada = await sesion.scalar(
+            insert(CategoriaMenu)
+            .values(restaurante_id=restaurante_id, nombre=nombre, orden=orden)
+            .on_conflict_do_nothing(
+                index_elements=[CategoriaMenu.restaurante_id, text("lower(btrim(nombre))")],
+                index_where=text("activa"),
+            )
+            .returning(CategoriaMenu)
+        )
+        if creada is not None:
+            return creada, True
+        for ya_estaba in (await _categorias_activas(sesion, restaurante_id, [nombre])).values():
+            return ya_estaba, False
+
+
 async def _siguiente_orden(sesion: AsyncSession, consulta: Any) -> int:
     ultimo = await sesion.scalar(consulta)
     return int(ultimo or 0) + 1
@@ -634,9 +660,14 @@ async def confirmar(
     Bloquea primero la fila del restaurante (revisión B1): dos confirmaciones de importaciones
     distintas no repiten `orden` ni chocan al crear la misma categoría nueva; la segunda
     espera y ve la categoría de la primera (y la reutiliza). Orden de candados: restaurante y
-    después importación, el mismo que al crear una (`crear_importacion`)."""
+    después importación, el mismo que al crear una (`crear_importacion`).
+
+    El candado es `FOR NO KEY UPDATE`: nadie espera para entrar a una mesa mientras se confirma
+    (T-4.49). El menú que se edita a mano tampoco: ver `_crear_o_reutilizar`."""
     await sesion.execute(
-        select(Restaurante.id).where(Restaurante.id == restaurante_id).with_for_update()
+        select(Restaurante.id)
+        .where(Restaurante.id == restaurante_id)
+        .with_for_update(key_share=True)
     )
     importacion = await obtener(sesion, restaurante_id, importacion_id, bloquear=True)
     if importacion.estado is EstadoImportacion.confirmado:
@@ -663,19 +694,20 @@ async def confirmar(
     ordenadas = sorted(enumerate(revisado.categorias), key=lambda par: (par[1].orden, par[0]))
     for _, importada in ordenadas:
         categoria = existentes.get(importada.nombre.strip().lower())
+        creada = False
         if categoria is None:
-            categoria = CategoriaMenu(
-                restaurante_id=restaurante_id, nombre=importada.nombre, orden=orden_categoria
+            categoria, creada = await _crear_o_reutilizar(
+                sesion, restaurante_id, importada.nombre, orden_categoria
             )
-            orden_categoria += 1
-            sesion.add(categoria)
-            await sesion.flush()
-            orden_platillo = 1
-        else:
-            orden_platillo = await _siguiente_orden(
+            orden_categoria += creada
+        orden_platillo = (
+            1
+            if creada
+            else await _siguiente_orden(
                 sesion,
                 select(func.max(Platillo.orden)).where(Platillo.categoria_id == categoria.id),
             )
+        )
         ilustracion = clave_para_categoria(categoria.nombre)
         for platillo in importada.platillos:
             assert platillo.precio is not None  # `validar_revisado`
