@@ -1198,7 +1198,7 @@
       "fuente": "docs.github.com, «Setting repository visibility» (consultado el 18 de diciembre); API de GitHub (0 forks, 0 estrellas y 0 observadores el 18 de diciembre); 04 §8, nota de T-4.8; consumo de Actions medido el 13 de diciembre; CLAUDE.md y 07 §9.1 (nunca un push forzado)"
     },
     {
-      "id": "B15", "seccion": "por_hacer",
+      "id": "B15", "seccion": "hecho",
       "titulo": "«Yo pago la de Ana»: nadie cierra su cuenta hasta que alguien absorba la que quedó",
       "tu_respuesta": "No hay que reinventar la rueda. En la app basta con que alguien ponga que invita a Ana (o a quien sea), y la cuenta queda absorbida. El sistema no deja avanzar, por diseño, hasta que alguien la absorba. Y el 23 de diciembre: sí, con esas reglas.",
       "decision": "Mientras haya una cuenta que quedó en la mesa, ningún comensal puede cerrar la suya. Cualquiera de la mesa ve los platillos y el total, toca «Yo pago la de Ana» y la cuenta completa pasa a la suya. Si tocan dos a la vez, se la queda el primero. El personal conserva sus salidas de hoy: pasarla, cerrar y cobrar a quien tenga prisa y, con permiso, liberar con cargos.",
@@ -1206,11 +1206,12 @@
         "Quien ya había cerrado su cuenta también puede tomarla: se queda cerrada con el total nuevo.",
         "La propina de Ana no se hereda."
       ],
-      "quien": "La maestra, con dos tareas: T-4.52 (servidor) y T-4.53 (teléfono del comensal).",
-      "cuando": "Antes de v0.3.0",
+      "quien": "La construyeron T-4.52 (servidor) y T-4.53 (teléfono del comensal).",
       "relacion": [],
-      "fuente": "docs/specs/001-ciclo-de-la-mesa/spec.md (AC-31.8 y AC-31.13 a AC-31.17); docs/plan/04_Fases_y_Tareas.md §8 (T-4.52 y T-4.53); app/services/correcciones.py (perdio_su_lugar y pasar_cuenta)",
-      "tambien": ["B20"]
+      "fuente": "docs/specs/001-ciclo-de-la-mesa/spec.md (AC-31.8 y AC-31.13 a AC-31.17); docs/plan/04_Fases_y_Tareas.md §8 (T-4.52 y T-4.53); app/services/correcciones.py (perdio_su_lugar, pasar_cuenta y tomar_cuenta)",
+      "tambien": ["B20"],
+      "pr": "https://github.com/KlvinLopez/carta/pull/183",
+      "fecha": "2026-12-23"
     },
     {
       "id": "B13", "seccion": "hecho",
@@ -1745,7 +1746,7 @@
       "id": "P5",
       "titulo": "El PR de VERSION para v0.3.0",
       "cuando": "Junto con P6, cuando lo pidas: después de P1 y de lo que entra antes de v0.3.0",
-      "por_que": "Producción es tuya: tú pides la versión, fusionas el PR y apruebas el despliegue. Antes de v0.3.0 entran la mudanza del panel (A3), los avisos de una mesa sin movimiento (A4), «Yo pago la de Ana» (B15) y la revisión de textos de C6. A2, A5, A6 y A7 ya están en master.",
+      "por_que": "Producción es tuya: tú pides la versión, fusionas el PR y apruebas el despliegue. Antes de v0.3.0 entran la mudanza del panel (A3), los avisos de una mesa sin movimiento (A4) y la revisión de textos de C6. A2, A5, A6, A7 y «Yo pago la de Ana» (B15) ya están en master.",
       "pasos": [
         "Dime en el chat: «Abre el PR de VERSION para v0.3.0».",
         "La maestra abre un PR que sólo cambia el archivo VERSION. Su descripción es tu guía de revisión: los PR desde v0.2.0, en orden, con lo que cambia y su riesgo.",
