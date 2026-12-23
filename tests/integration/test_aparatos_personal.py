@@ -32,6 +32,7 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.operacion.dependencias import aparato_autorizado
+from app.core.errores import ErrorCarta
 from app.core.seguridad import (
     COOKIE_APARATO,
     COOKIE_CODIGO_APARATO,
@@ -45,6 +46,7 @@ from app.db.models import (
     CodigoAparato,
     Comanda,
     Mesa,
+    OperadorRestaurante,
     PersonalRestaurante,
     Platillo,
     Restaurante,
@@ -1365,19 +1367,27 @@ async def test_ni_un_aparato_ni_su_codigo_cambian_de_restaurante(
 async def test_un_restaurante_inactivo_no_aprueba(
     cliente: AsyncClient, sesion: AsyncSession, restaurante: Restaurante
 ) -> None:
-    """C1: el código se pidió con el restaurante activo; al aprobarlo ya no lo está."""
-    dueno = await _dueno(sesion, restaurante)
+    """C1: el código se pidió con el restaurante activo; al aprobarlo ya no lo está. La ruta contesta
+    como con uno inexistente (T-4.47), y el servicio también por su cuenta. Si se apaga mientras la
+    petición espera: `test_bajas_carreras.py`."""
+    dueno, rid = await _dueno(sesion, restaurante), restaurante.id
+    uid = await sesion.scalar(
+        select(OperadorRestaurante.usuario_id).where(OperadorRestaurante.restaurante_id == rid)
+    )
+    assert uid is not None
     pedido, _ = await _pedir_codigo(cliente, restaurante.slug)
     await sesion.execute(
         text("UPDATE restaurante SET activo = false WHERE id = :r"), {"r": restaurante.id}
     )
     await sesion.commit()
     respuesta = await _aprobar(cliente, restaurante, dueno, pedido.json()["codigo"], "X")
-    assert respuesta.status_code == 409
-    assert _sin_id(respuesta)["codigo"] == "CODIGO_NO_VALIDO"
+    assert respuesta.status_code == 404
+    assert _sin_id(respuesta)["codigo"] == "RECURSO_NO_ENCONTRADO"
+    with pytest.raises(ErrorCarta) as tarde:
+        await aparatos.aprobar(sesion, rid, uid, pedido.json()["codigo"], "X")
+    assert (tarde.value.http, tarde.value.codigo) == (404, "RECURSO_NO_ENCONTRADO")
     cuantos = await sesion.scalar(
-        text("SELECT count(*) FROM aparato_personal WHERE restaurante_id = :r"),
-        {"r": restaurante.id},
+        text("SELECT count(*) FROM aparato_personal WHERE restaurante_id = :r"), {"r": rid}
     )
     assert cuantos == 0
 
@@ -1622,8 +1632,6 @@ async def test_el_servicio_vuelve_a_comprobar_al_propietario(
 ) -> None:
     """Verificación 5: sin la dependencia de la ruta, el servicio da 404 a quien ya no es el
     `propietario` activo y no cambia nada."""
-    from app.core.errores import ErrorCarta
-
     if quien == "gerente":
         operador = await fabrica_operador(restaurante, rol=RolOperador.gerente)
     else:

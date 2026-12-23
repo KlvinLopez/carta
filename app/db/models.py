@@ -528,6 +528,36 @@ class FotoPorBorrar(Base):
     )
 
 
+class BajaRestaurante(Base):
+    """Una vez que un dueño apagó su restaurante (T-4.47, `0018`, ADR-024, 03 §2.9). Viva mientras no
+    tenga `deshecha_en`. Lo que apaga es `Restaurante.activo`; esta fila dice que fue su dueño y no
+    Carta, y por eso sólo con ella se vuelve a abrir desde el panel. No guarda quién la pidió.
+
+    `restaurante_id` va sin llave foránea a propósito: la constancia sobrevive al restaurante."""
+
+    __tablename__ = "baja_restaurante"
+
+    id: Mapped[uuid.UUID] = _id_uuid()
+    restaurante_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    pedida_en: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.clock_timestamp()
+    )
+    deshecha_en: Mapped[datetime | None] = _marca_tiempo(nullable=True)
+
+    __table_args__ = (
+        CheckConstraint(
+            "deshecha_en IS NULL OR deshecha_en >= pedida_en", name="ck_baja_restaurante_deshecha"
+        ),
+        # Una sola baja viva por restaurante, y por aquí se busca.
+        Index(
+            "uq_baja_restaurante_viva",
+            "restaurante_id",
+            unique=True,
+            postgresql_where=text("deshecha_en IS NULL"),
+        ),
+    )
+
+
 # ---------------------------------------------------------------------------
 # Mesa y sesión
 # ---------------------------------------------------------------------------

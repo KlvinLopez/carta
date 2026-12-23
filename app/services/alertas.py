@@ -27,7 +27,7 @@ recibe nada. Lo mismo pasa con todos sin `RESEND_API_KEY` y `ALERTAS_CORREO_DE`.
 **El correo y el nombre los escribe el dueño, y nadie comprueba que el buzón sea suyo**, así que
 Carta podría mandar avisos a un tercero, o un texto con enlaces. Por eso cada correo empieza con un
 texto fijo de Carta, el nombre va después entre comillas, corto y sin nada que un programa de correo
-vuelva enlace (`_nombre_citado`; un teléfono sí puede quedar tocable), con el `slug` al lado, y dice
+vuelva enlace (`nombre_citado`; un teléfono sí puede quedar tocable), con el `slug` al lado, y dice
 por qué llega y cómo dejar de recibirlo. Pasados los topes, sus comandas sólo quedan en el log.
 
 **Los topes son de 24 h corridas**, no de un día: Resend cuenta por día UTC (100 correos al día en el
@@ -445,7 +445,7 @@ def sin_enlaces(texto: str) -> str:
     return " ".join(_PUNTO_PEGADO.sub(_separar_punto, limpio).split())
 
 
-def _nombre_citado(nombre: str) -> str:
+def nombre_citado(nombre: str) -> str:
     """El nombre que escribió el dueño, entre comillas que él no puede cerrar, `sin_enlaces` y con
     `LARGO_DEL_NOMBRE` caracteres como mucho."""
     # Las comillas, primero: quitarlas después podría volver a pegar «http:»//evil».
@@ -473,7 +473,7 @@ def redactar(
     texto = (
         f"Aviso automático de Carta: {_cuantas(total)} con más de {umbral_minutos} minutos sin que "
         f"el personal {'la' if total == 1 else 'las'} atienda.\n\n"
-        f"Restaurante: {_nombre_citado(nombre)} ({slug})\n\n"
+        f"Restaurante: {nombre_citado(nombre)} ({slug})\n\n"
         + "\n".join(lineas)
         + "\n\nRevisa que alguien del personal tenga abierta la pantalla de las mesas.\n\n"
         "Por qué te llega: este correo está en el panel de Carta de ese restaurante, en Ajustes → "

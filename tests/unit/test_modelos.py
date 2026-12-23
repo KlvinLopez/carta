@@ -73,6 +73,8 @@ TABLAS_V1 = {
     "lote_analitica",
     # 0016 (T-4.44): los archivos de fotos sin uso que esperan su borrado (03 §2.8)
     "foto_por_borrar",
+    # 0018 (T-4.47): cada vez que un dueño apagó su restaurante (ADR-024, 03 §2.9)
+    "baja_restaurante",
 }
 TABLAS_RETIRADAS = {"escaneo", "vista_platillo", "ad_restaurante", "modelo_3d", "trabajo_modelo_3d"}
 
@@ -105,6 +107,7 @@ PREDICADOS = {
     "uq_llave_mesa_del_comensal": (
         "((sustituida_en IS NULL) AND ((dada_por)::text = 'comensal'::text))"
     ),
+    "uq_baja_restaurante_viva": "(deshecha_en IS NULL)",  # 0018
 }
 INDICES_UNICOS_PARCIALES = {
     "uq_sesion_viva_por_mesa",  # INV-1
@@ -114,6 +117,7 @@ INDICES_UNICOS_PARCIALES = {
     "uq_mesa_activa_por_numero",
     "uq_llave_mesa_del_personal",  # 0012
     "uq_llave_mesa_del_comensal",
+    "uq_baja_restaurante_viva",  # 0018: una baja viva por restaurante
 }
 INDICES_GIN = {"idx_platillo_alergenos", "idx_platillo_etiquetas"}
 
@@ -456,7 +460,10 @@ TRIGGERS_0011 = {"tr_comanda_autores"}
 TRIGGERS_0012 = {"tr_llave_mesa_restaurante_inmutable", "tr_llave_mesa_inmutable"}
 TRIGGERS_0013 = {"tr_duda_mesa_sesion_inmutable", "tr_aviso_duda_mesa", "tr_aviso_llave_mesa"}
 TRIGGERS_0014 = {"tr_evento_analitica_sin_ip"}
-TRIGGERS_0015 = {f"tr_borrado_{t}" for t in CON_CANDADO} | {f"tr_vaciado_{t}" for t in SIN_VACIADO}
+TRIGGERS_0018 = {"tr_borrado_baja_restaurante", "tr_vaciado_baja_restaurante"}
+TRIGGERS_0015 = (
+    {f"tr_borrado_{t}" for t in CON_CANDADO} | {f"tr_vaciado_{t}" for t in SIN_VACIADO}
+) - TRIGGERS_0018
 TRIGGERS_0004 = {
     nombre
     for nombre in TRIGGERS
@@ -663,6 +670,7 @@ async def test_0002_baja_a_0001_y_vuelve_a_subir(url_bd: str) -> None:
                     - TRIGGERS_0013
                     - TRIGGERS_0014
                     - TRIGGERS_0015
+                    - TRIGGERS_0018
                     == triggers
                 )
                 funciones = await _funciones(conexion)
@@ -1174,6 +1182,10 @@ CASOS_CHECK = {
     "ajuste tope por restaurante menor que por mesa": (
         "UPDATE ajuste_restaurante SET solicitudes_por_restaurante = 4 "
         "WHERE restaurante_id = :restaurante"
+    ),
+    "baja deshecha antes de pedirla": (  # 0018
+        "INSERT INTO baja_restaurante (restaurante_id, deshecha_en) "
+        "VALUES (:restaurante, clock_timestamp() - interval '1 minute')"
     ),
     "permiso fuera de la lista": (
         "INSERT INTO permiso_rol (restaurante_id, rol, permiso, permitido) "
@@ -1689,6 +1701,7 @@ async def test_0006_baja_a_0005_y_vuelve_a_subir(url_bd: str) -> None:
                     - TRIGGERS_0013
                     - TRIGGERS_0014
                     - TRIGGERS_0015
+                    - TRIGGERS_0018
                 )
                 assert "fn_sesion_ultima_accion" not in await _funciones(conexion)
                 columna = await conexion.scalar(
@@ -1723,6 +1736,7 @@ async def test_0008_baja_a_0007_y_vuelve_a_subir(url_bd: str) -> None:
                     - TRIGGERS_0013
                     - TRIGGERS_0014
                     - TRIGGERS_0015
+                    - TRIGGERS_0018
                 )
                 definicion = await conexion.scalar(
                     text("SELECT pg_get_functiondef('fn_avisar_cambio()'::regprocedure)")
@@ -1882,6 +1896,7 @@ async def test_0011_baja_a_0010_y_vuelve_a_subir(url_bd: str) -> None:
                     - TRIGGERS_0013
                     - TRIGGERS_0014
                     - TRIGGERS_0015
+                    - TRIGGERS_0018
                 )
                 compuestas = await _fk_compuestas(conexion)
                 assert "fk_comanda_servida_por_personal_id" not in compuestas
@@ -1924,7 +1939,12 @@ async def test_0012_baja_a_0011_y_vuelve_a_subir(url_bd: str) -> None:
                 assert await conexion.scalar(text(columnas_sql)) == 0
                 assert await conexion.scalar(text(restricciones_sql)) == 0
                 assert await _triggers(conexion) == (
-                    set(TRIGGERS) - TRIGGERS_0012 - TRIGGERS_0013 - TRIGGERS_0014 - TRIGGERS_0015
+                    set(TRIGGERS)
+                    - TRIGGERS_0012
+                    - TRIGGERS_0013
+                    - TRIGGERS_0014
+                    - TRIGGERS_0015
+                    - TRIGGERS_0018
                 )
             alembic("upgrade", "head", url=url)
             async with motor.connect() as conexion:
@@ -1950,7 +1970,7 @@ async def test_0013_baja_a_0012_y_vuelve_a_subir(url_bd: str) -> None:
                 assert "duda_mesa" not in await _tablas(conexion)
                 assert (
                     await _triggers(conexion)
-                    == set(TRIGGERS) - TRIGGERS_0013 - TRIGGERS_0014 - TRIGGERS_0015
+                    == set(TRIGGERS) - TRIGGERS_0013 - TRIGGERS_0014 - TRIGGERS_0015 - TRIGGERS_0018
                 )
                 definicion = await conexion.scalar(
                     text("SELECT pg_get_functiondef('fn_avisar_cambio()'::regprocedure)")
@@ -1985,7 +2005,10 @@ async def test_0014_baja_a_0013_y_vuelve_a_subir(url_bd: str) -> None:
             alembic("downgrade", "0013_dudas_de_la_mesa", url=url)
             async with motor.begin() as conexion:
                 assert not tablas & await _tablas(conexion)
-                assert await _triggers(conexion) == set(TRIGGERS) - TRIGGERS_0014 - TRIGGERS_0015
+                assert (
+                    await _triggers(conexion)
+                    == set(TRIGGERS) - TRIGGERS_0014 - TRIGGERS_0015 - TRIGGERS_0018
+                )
                 assert "fn_evento_analitica_sin_ip" not in await _funciones(conexion)
                 # Lo que escribía el código anterior: una huella por evento.
                 restaurante = await _uno(
@@ -2065,11 +2088,11 @@ async def test_0015_baja_a_0014_y_vuelve_a_subir(url_bd: str) -> None:
             alembic("upgrade", "0014_analitica_en_dos_tablas", url=url)
             async with motor.connect() as conexion:
                 antes = await _definiciones(conexion)
-                assert await _triggers(conexion) == set(TRIGGERS) - TRIGGERS_0015
+                assert await _triggers(conexion) == set(TRIGGERS) - TRIGGERS_0015 - TRIGGERS_0018
             alembic("upgrade", "0015_sin_borrado_fisico", url=url)
             async with motor.connect() as conexion:
                 con = await _definiciones(conexion)
-                assert await _triggers(conexion) == set(TRIGGERS)
+                assert await _triggers(conexion) == set(TRIGGERS) - TRIGGERS_0018
             assert {nombre for nombre in con if con[nombre] != antes.get(nombre)} == {
                 "fn_sin_borrado_fisico",
                 "fn_puerta_de_borrado",
@@ -2079,11 +2102,11 @@ async def test_0015_baja_a_0014_y_vuelve_a_subir(url_bd: str) -> None:
             alembic("downgrade", "0014_analitica_en_dos_tablas", url=url)
             async with motor.connect() as conexion:
                 assert await _definiciones(conexion) == antes
-                assert await _triggers(conexion) == set(TRIGGERS) - TRIGGERS_0015
+                assert await _triggers(conexion) == set(TRIGGERS) - TRIGGERS_0015 - TRIGGERS_0018
             alembic("upgrade", "0015_sin_borrado_fisico", url=url)
             async with motor.connect() as conexion:
                 assert await _definiciones(conexion) == con
-                assert await _triggers(conexion) == set(TRIGGERS)
+                assert await _triggers(conexion) == set(TRIGGERS) - TRIGGERS_0018
         finally:
             await motor.dispose()
 
@@ -2111,6 +2134,63 @@ async def test_0016_baja_a_0015_y_vuelve_a_subir(url_bd: str) -> None:
                 assert "foto_por_borrar" in await _tablas(conexion)
         finally:
             await motor.dispose()
+
+
+async def test_0018_baja_a_0017_y_vuelve_a_subir(url_bd: str) -> None:
+    """`downgrade` real de `0018_baja_de_un_restaurante` (T-4.47): quita su tabla con sus dos
+    disparadores y nada más, y un restaurante dado de baja se queda como estaba, apagado."""
+    async with base_desechable(url_bd, "baja") as url:
+        motor = create_async_engine(url, poolclass=NullPool)
+        try:
+            alembic("upgrade", "0017_tiempos_sin_movimiento", url=url)
+            async with motor.connect() as conexion:
+                antes = await _tablas(conexion), await _definiciones(conexion)
+                assert await _triggers(conexion) == set(TRIGGERS) - TRIGGERS_0018
+            alembic("upgrade", "0018_baja_de_un_restaurante", url=url)
+            async with motor.begin() as conexion:
+                assert await _tablas(conexion) - antes[0] == {"baja_restaurante"}
+                assert await _definiciones(conexion) == antes[1]
+                assert await _triggers(conexion) == set(TRIGGERS)
+                apagado = await _uno(
+                    conexion,
+                    "INSERT INTO restaurante (nombre, slug, activo) VALUES ('R', 'r', false) "
+                    "RETURNING id",
+                )
+                await conexion.execute(
+                    text("INSERT INTO baja_restaurante (restaurante_id) VALUES (:r)"),
+                    {"r": apagado},
+                )
+            alembic("downgrade", "0017_tiempos_sin_movimiento", url=url)
+            async with motor.connect() as conexion:
+                assert (await _tablas(conexion), await _definiciones(conexion)) == antes
+                assert await _triggers(conexion) == set(TRIGGERS) - TRIGGERS_0018
+                activo = await conexion.scalar(
+                    text("SELECT activo FROM restaurante WHERE id = :r"), {"r": apagado}
+                )
+                assert activo is False
+            alembic("upgrade", "0018_baja_de_un_restaurante", url=url)
+            async with motor.connect() as conexion:
+                assert await _triggers(conexion) == set(TRIGGERS)
+        finally:
+            await motor.dispose()
+
+
+async def test_una_baja_viva_por_restaurante_y_las_deshechas_que_haga_falta(
+    conexion: AsyncConnection, escenario: Escenario
+) -> None:
+    """ADR-024 §3 y §8: cada baja es una fila; volver a abrir la marca y deja lugar a otra."""
+    nueva = "INSERT INTO baja_restaurante (restaurante_id) VALUES (:r)"
+    deshacer = (
+        "UPDATE baja_restaurante SET deshecha_en = clock_timestamp() "
+        "WHERE restaurante_id = :r AND deshecha_en IS NULL"
+    )
+    for _ in range(2):
+        await conexion.execute(text(nueva), {"r": escenario.restaurante})
+        await _debe_fallar(conexion, nueva, r=escenario.restaurante)
+        await conexion.execute(text(deshacer), {"r": escenario.restaurante})
+    await conexion.execute(text(nueva), {"r": escenario.restaurante})
+    vivas = await conexion.scalars(text("SELECT deshecha_en IS NULL FROM baja_restaurante"))
+    assert sorted(vivas) == [False, False, True]
 
 
 @pytest.mark.ac("AC-24.2")

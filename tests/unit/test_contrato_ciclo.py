@@ -191,6 +191,14 @@ RUTAS_T_4_46 = {("get", INTERRUPTOR), ("put", INTERRUPTOR)}
 # T-4.52 (AC-31.14): un comensal se queda con la cuenta que quedó en la mesa.
 TOMAR_CUENTA = f"{P}/miembros/{{miembro_id}}/tomar-cuenta"
 RUTAS_T_4_52 = {("post", TOMAR_CUENTA)}
+# T-4.47 (US-44): el dueño da de baja su restaurante, lo vuelve a abrir y descarga su carta.
+RUTAS_T_4_47 = {
+    ("post", f"{A}/restaurantes/{{rid}}/baja"),
+    ("get", f"{A}/restaurantes/{{rid}}/carta.csv"),
+    ("get", f"{A}/bajas"),
+    ("post", f"{A}/bajas/{{baja_id}}/reabrir"),
+    ("get", f"{A}/bajas/{{baja_id}}/carta.csv"),
+}
 
 
 @pytest.mark.ac("AC-36.7")
@@ -717,6 +725,7 @@ def test_el_contrato_de_la_fase_no_tiene_rutas_de_mas(openapi: dict[str, Any]) -
         | RUTAS_T_4_6
         | RUTAS_T_4_46
         | RUTAS_T_4_52
+        | RUTAS_T_4_47
     )
     assert publicadas - esperadas == set(), "rutas de más"
     assert esperadas - publicadas == set(), "rutas que faltan"

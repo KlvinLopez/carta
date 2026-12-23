@@ -37,6 +37,9 @@ Decisiones:
   enlace). Cualquier otro (anónimo, teléfono, token propio) → 401.
 - **Nombre:** sin caracteres de control y recortado a 100; es lo único que se guarda además
   del `uid` y el proveedor.
+- **Cuándo entró y su correo** (T-4.47): `auth_time` sirve para pedir que alguien entre otra vez
+  antes de dar de baja su restaurante, y el correo, sólo si Firebase lo da por verificado, para
+  avisarle de esa baja. Ninguno de los dos se guarda ni se registra.
 
 `obtener_verificador` es la dependencia de FastAPI; las pruebas de rutas la sustituyen con
 `app.dependency_overrides` por un verificador falso (brief de T-1.2).
@@ -50,7 +53,8 @@ import re
 import time
 import unicodedata
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from typing import Any, Literal
 
 import httpx
@@ -95,11 +99,15 @@ _RE_MAX_AGE = re.compile(r"(?:^|[,\s])max-age=(\d+)", re.IGNORECASE)
 
 @dataclass(frozen=True)
 class IdentidadFirebase:
-    """Lo que la API usa del token: nada más (sin correo ni foto en el servidor)."""
+    """Lo que la API usa del token: nada más (sin foto en el servidor). `entro_en` y `correo` viven
+    lo que la petición: no se guardan ni salen en el `repr` (T-4.47)."""
 
     uid: str
     proveedor: Proveedor
     nombre: str | None = None
+    # `auth_time`: cuándo se autenticó la persona, no cuándo se renovó el token (eso es `iat`).
+    entro_en: datetime = datetime.fromtimestamp(0, UTC)  # sin él, nunca es reciente
+    correo: str | None = field(default=None, repr=False)
 
 
 def sin_credencial(motivo: str) -> ErrorCarta:
@@ -134,6 +142,12 @@ def _nombre(valor: object) -> str | None:
     )
     limpio = " ".join(limpio.split())[:LARGO_MAXIMO_NOMBRE].strip()
     return limpio or None
+
+
+def _correo(reclamos: Mapping[str, Any]) -> str | None:
+    """El correo de la cuenta, sólo si Firebase lo da por verificado."""
+    correo = reclamos.get("email")
+    return correo if isinstance(correo, str) and reclamos.get("email_verified") is True else None
 
 
 class VerificadorFirebase:
@@ -273,7 +287,7 @@ class VerificadorFirebase:
         if (
             not isinstance(auth_time, int | float)
             or isinstance(auth_time, bool)
-            or auth_time > ahora + TOLERANCIA_RELOJ
+            or not 0 <= auth_time <= ahora + TOLERANCIA_RELOJ
         ):
             raise sin_credencial("auth_time inválido o en el futuro")
         firebase = reclamos.get("firebase")
@@ -283,7 +297,13 @@ class VerificadorFirebase:
         proveedor = PROVEEDORES.get(proveedor_token) if isinstance(proveedor_token, str) else None
         if proveedor is None:
             raise sin_credencial("proveedor no permitido")
-        return IdentidadFirebase(uid=uid, proveedor=proveedor, nombre=_nombre(reclamos.get("name")))
+        return IdentidadFirebase(
+            uid=uid,
+            proveedor=proveedor,
+            nombre=_nombre(reclamos.get("name")),
+            entro_en=datetime.fromtimestamp(auth_time, UTC),
+            correo=_correo(reclamos),
+        )
 
 
 _verificador: VerificadorFirebase | None = None

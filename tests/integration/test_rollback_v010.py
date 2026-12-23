@@ -38,13 +38,22 @@ from sqlalchemy.ext.asyncio import (
 from sqlalchemy.pool import NullPool
 
 from app.core.seguridad import Invitado
-from app.db.models import OperadorRestaurante, Platillo, Restaurante, Usuario
-from app.services import assets, fotos_sin_uso, orden
+from app.db.models import (
+    Mesa,
+    OperadorRestaurante,
+    Platillo,
+    Restaurante,
+    RolOperador,
+    Usuario,
+)
+from app.services import assets, bajas, fotos_sin_uso, orden
 from tests import imagenes_pruebas as img
 from tests.bd_pruebas import alembic, base_desechable
 from tests.llave_pruebas import entrar_con_llave, llaves_de_prueba
 from tests.rollback_pruebas import (
     V010,
+    V020,
+    Etiqueta,
     checks,
     codigo_de,
     correr_sql,
@@ -767,3 +776,119 @@ def test_el_archivo_es_una_sola_sentencia_sin_borrar_nada() -> None:
     # la ronda de T-3.8): `marca_ciclo` sólo crece, nunca se reescribe.
     inserciones = re.findall(r"\bINSERT\s+INTO\s+(\w+)", sin_comentarios, re.IGNORECASE)
     assert inserciones == ["marca_ciclo"]
+
+
+GUION_APAGADO = """
+import asyncio, json, sys
+
+from httpx import ASGITransport, AsyncClient
+
+import app as paquete
+from app.core.firebase import IdentidadFirebase, obtener_verificador
+from app.main import app
+
+API = "/api/v1"
+
+
+class Verificador:
+    async def verificar(self, token):
+        return IdentidadFirebase(uid=token, proveedor="google")
+
+
+async def principal():
+    uid, rid, slug, codigo = sys.argv[1:]
+    app.dependency_overrides[obtener_verificador] = Verificador
+    suya = {"Authorization": f"Bearer {uid}"}
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="https://pruebas") as c:
+        lista = await c.get(f"{API}/admin/restaurantes", headers=suya)
+        salida = {
+            "app": paquete.__file__,
+            "menu": (await c.get(f"{API}/p/menu/{slug}")).status_code,
+            "entrar": (
+                await c.post(f"{API}/p/sesion/entrar", json={"codigo_mesa": codigo})
+            ).status_code,
+            "lista": [lista.status_code, rid in lista.text],
+            "panel": (await c.get(f"{API}/admin/restaurantes/{rid}", headers=suya)).status_code,
+            "mesas": (await c.get(f"{API}/admin/restaurantes/{rid}/mesas", headers=suya)).status_code,
+        }
+    print(json.dumps(salida))
+
+
+asyncio.run(principal())
+"""
+
+
+@pytest.mark.parametrize("etiqueta", [V010, V020], ids=lambda e: e.nombre)
+@pytest.mark.ac("AC-44.1", "AC-44.10")
+async def test_tras_un_rollback_uno_dado_de_baja_sigue_apagado_y_despues_se_vuelve_a_abrir(
+    url_bd: str, tmp_path: Path, etiqueta: Etiqueta
+) -> None:
+    """T-4.47. Ninguna de las dos conoce `baja_restaurante`: les basta con `activo`. Su dueño ve un panel sin
+    restaurantes hasta que se vuelve a avanzar y lo abre, o se abre a mano (`deploy/README.md`)."""
+    raiz = codigo_de(etiqueta, tmp_path / "antes")
+    guion = tmp_path / "apagado.py"
+    guion.write_text(GUION_APAGADO, encoding="utf-8")
+    async with base_desechable(url_bd, "rb_baja") as url:
+        alembic("upgrade", "head", url=url)
+        motor = create_async_engine(url, poolclass=NullPool)
+        fabrica = async_sessionmaker(motor, expire_on_commit=False)
+        try:
+            async with fabrica() as s:
+                restaurante = Restaurante(nombre="La Ceiba", slug="la-ceiba-v010")
+                dueno = Usuario(firebase_uid="uid-baja-v010", provider="google")
+                s.add_all([restaurante, dueno])
+                await s.flush()
+                codigo = secrets.token_urlsafe(16)
+                s.add_all(
+                    [
+                        OperadorRestaurante(
+                            usuario_id=dueno.id,
+                            restaurante_id=restaurante.id,
+                            rol=RolOperador.propietario,
+                        ),
+                        Mesa(restaurante_id=restaurante.id, numero=1, codigo_publico=codigo),
+                    ]
+                )
+                await s.commit()
+
+            def con_la_de_antes() -> dict[str, Any]:
+                resultado = subprocess.run(
+                    [
+                        sys.executable,
+                        str(guion),
+                        dueno.firebase_uid,
+                        str(restaurante.id),
+                        restaurante.slug,
+                        codigo,
+                    ],
+                    cwd=raiz,
+                    env={**os.environ, "PYTHONPATH": str(raiz), "DATABASE_URL": url},
+                    capture_output=True,
+                    text=True,
+                    timeout=40,
+                )
+                assert resultado.returncode == 0, resultado.stderr
+                salida: dict[str, Any] = json.loads(resultado.stdout.strip().splitlines()[-1])
+                assert Path(salida.pop("app")).resolve().is_relative_to(raiz.resolve())
+                return salida
+
+            async with fabrica() as s:
+                baja, _ = await bajas.dar_de_baja(
+                    s, dueno.id, restaurante.id, nombre="la ceiba", entro_en=datetime.now(UTC)
+                )
+            assert con_la_de_antes() == {
+                "menu": 404,
+                "entrar": 404,
+                "lista": [200, False],
+                "panel": 404,
+                "mesas": 404,
+            }
+            async with fabrica() as s:
+                assert [b.id for b in await bajas.listar(s, dueno.id)] == [baja.id]
+                await bajas.reabrir(s, dueno.id, baja.id)
+            abierto = con_la_de_antes()
+            assert abierto["menu"] == 200 and abierto["lista"] == [200, True]
+            assert (abierto["panel"], abierto["mesas"]) == (200, 200)
+            assert abierto["entrar"] in (200, 201, 409)  # 409: desde T-4.22 hace falta la llave
+        finally:
+            await motor.dispose()

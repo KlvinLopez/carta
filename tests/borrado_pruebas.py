@@ -45,8 +45,8 @@ SE_DAN_DE_BAJA = frozenset(
         "mesa",
     }
 )
-# Con candado, sin baja: lo que pasó en una mesa, que sale sólo con la purga de 24 meses (03 §7), y
-# quién lo firmó (`usuario`).
+# Con candado, sin baja: lo que pasó en una mesa, que sale sólo con la purga de 24 meses (03 §7),
+# quién lo firmó (`usuario`) y cuándo su dueño apagó un restaurante.
 SON_HISTORIAL = frozenset(
     {
         "usuario",
@@ -59,6 +59,7 @@ SON_HISTORIAL = frozenset(
         "movimiento_cargo",
         "llamada_mesero",
         "duda_mesa",
+        "baja_restaurante",  # 0018 (T-4.47): sin llave foránea, no cae con su restaurante
     }
 )
 # Sólo contra el vaciado: la aplicación les quita filas al trabajar, nunca la tabla entera.
