@@ -12,8 +12,9 @@ import { deOtroGrupo, type PagoSinRegistrar, type PagosSinRegistrar } from './pa
 import estilos from './Personal.module.css';
 import { useRutasPiso } from './rutasPiso';
 import type { ComandaOp, LlamadaOp, LlaveDada, MesaDetalleOp, MiembroOp, Permiso, ServicioPiso } from './servicio';
+import { alguienConsumio, avisoSinMoverse, cuentaEnLaMesa, enCerrarPrimero, minutosPorRevisar, porCobrarCentavos } from './sinMovimiento';
 import { TarjetaComensal, nombreDe } from './TarjetaComensal';
-import { clasificarFallo, dinero, QUIEN_LIBERA_CON_CARGOS, sinRespuesta, textoDeLectura, VALIDAR_EN_OTRA_VERSION } from './textos';
+import { clasificarFallo, dinero, pesos, QUIEN_LIBERA_CON_CARGOS, sinRespuesta, textoDeLectura, VALIDAR_EN_OTRA_VERSION } from './textos';
 import type { Piso } from './usePiso';
 
 interface Props {
@@ -30,16 +31,18 @@ type Vista = { fase: 'cargando' } | { fase: 'lista'; detalle: MesaDetalleOp } | 
 /** Lo que espera confirmación en una hoja inferior. Sólo ids y lo que se vio al tocar: lo vigente se lee de `detalle` en cada render. */
 type Hoja =
   | HojaValidar
-  | { tipo: 'cerrar_todas' }
+  /** «Cerrar la cuenta» y «Cerrar todas las cuentas» (AC-30.16): `sesionId` es la que se vio al tocar y la que se manda. */
+  | { tipo: 'cerrar_todas'; sesionId: string }
   /** `sesionId` es la sesión que se vio al abrir la hoja: la que se manda, nunca la vigente. */
   | { tipo: 'limpia'; sesionId: string }
   | { tipo: 'liberar'; sesionId: string; /** Si había consumo por pagar al abrirla: si cambia con la hoja abierta, el primer toque sólo lo enseña. */ conCargos: boolean }
   /**
    * «Dar entrada» a una mesa que antes pide cerrar la sesión (AC-42.18): `sesionId` es la sesión que se vio al tocar y la que
    * se manda, nunca la vigente. `por` dice qué se ve primero: «Mesa limpia» (pagada), «Reabrir» o «Liberar» (cuenta
-   * cerrada) o «Liberar» (2 h en rojo; ahí dar la entrada a esa misma sesión queda como secundaria).
+   * cerrada) o, sin movimiento desde los minutos de cerrar primero, «Cerrar la cuenta», ir a la cuenta que quedó en la mesa
+   * o «Liberar» si nadie consumió (ahí dar la entrada a esa misma sesión queda como secundaria).
    */
-  | { tipo: 'cerrar_primero'; sesionId: string; por: 'pagada' | 'cuenta_cerrada' | 'rojo'; conCargos: boolean }
+  | { tipo: 'cerrar_primero'; sesionId: string; por: 'pagada' | 'cuenta_cerrada' | 'sin_movimiento' }
   | { tipo: 'regresar' }
   | { tipo: 'correcciones'; miembroId: string }
   | { tipo: 'quitar'; miembroId: string }
@@ -47,30 +50,23 @@ type Hoja =
   | { tipo: 'pasar'; miembroId: string }
   | { tipo: 'cancelar'; itemId: string };
 
-/** AC-42.18: la sesión lleva «2 h en rojo» (`cerrar_primero_min` del servidor, sin acciones) y conviene cerrarla antes de dar la entrada. */
-const hayRojoDeDos = (mesa: MesaDetalleOp['mesa'], cerrarPrimeroMin: number | null | undefined, ahora: number) => {
-  if (mesa.estado !== 'abierta' || cerrarPrimeroMin == null) return false;
-  const minutos = minutosDesde(mesa.ultima_accion_en ?? mesa.abierta_en, ahora);
-  return minutos !== null && minutos >= cerrarPrimeroMin;
-};
-
 /** ¿Hay consumo por pagar que nadie validó? (lo que hace que liberar sea «con cargos») */
 const conCargosDe = (d: MesaDetalleOp) => d.miembros.some((x) => x.cuenta.estado !== 'retirado' && x.cuenta.estado !== 'pagada' && x.cuenta.consumo_centavos > 0);
 
 /** ¿Sigue teniendo sentido la hoja con la mesa tal como está ahora? Si no, se cierra con el aviso de «la mesa cambió». */
-function hojaVigente(h: Hoja, d: MesaDetalleOp, enRojoDeDos: boolean): boolean {
+function hojaVigente(h: Hoja, d: MesaDetalleOp, sigueSinMoverse: boolean): boolean {
   const m = (id: string) => d.miembros.find((x) => x.id === id);
   switch (h.tipo) {
     case 'validar':
       return m(h.miembroId)?.cuenta.estado === 'cuenta_cerrada';
     case 'cerrar_todas':
-      return d.mesa.estado === 'abierta';
+      return d.mesa.sesion_id === h.sesionId && d.mesa.estado === 'abierta';
     case 'limpia':
       return d.mesa.sesion_id === h.sesionId && d.mesa.estado === 'pagada';
     case 'liberar':
       return d.mesa.sesion_id === h.sesionId;
     case 'cerrar_primero':
-      return d.mesa.sesion_id === h.sesionId && (h.por === 'rojo' ? d.mesa.estado === 'abierta' && enRojoDeDos : d.mesa.estado === h.por);
+      return d.mesa.sesion_id === h.sesionId && (h.por === 'sin_movimiento' ? sigueSinMoverse : d.mesa.estado === h.por);
     case 'regresar':
       return d.mesa.marcada != null;
     case 'correcciones':
@@ -345,8 +341,8 @@ export function DetalleMesa({ servicio, piso, pagos, ahora, alNoAutorizado }: Pr
 
   // La hoja abierta se cierra con el aviso de «la mesa cambió» si lo que confirmaba ya no existe o ya no aplica.
   const detalleVigente = vista.fase === 'lista' ? vista.detalle : null;
-  const enRojoDeDosVigente = detalleVigente !== null && piso.mesas ? hayRojoDeDos(detalleVigente.mesa, piso.mesas.ajustes.cerrar_primero_min, ahora) : false;
-  const hojaSigue = hoja !== null && detalleVigente !== null && hojaVigente(hoja, detalleVigente, enRojoDeDosVigente);
+  const sigueSinMoverse = detalleVigente !== null && piso.mesas ? enCerrarPrimero(detalleVigente.mesa, piso.mesas.ajustes, ahora) : false;
+  const hojaSigue = hoja !== null && detalleVigente !== null && hojaVigente(hoja, detalleVigente, sigueSinMoverse);
   // Con el pago en camino, que la cuenta salga «pagada» en una lectura es lo que hizo este mismo toque: la hoja deja de
   // pintarse, pero sin el aviso de «la mesa cambió»; lo que haya que decir lo dice la respuesta.
   const hojaEspera = hoja?.tipo === 'validar' && haciendo.has(hoja.miembroId);
@@ -366,6 +362,18 @@ export function DetalleMesa({ servicio, piso, pagos, ahora, alNoAutorizado }: Pr
     const { mesa: vista, miembros } = detalleVigente;
     quitarPagos((p) => p.mesaId === vista.id && (deOtroGrupo(p, vista) || miembros.some((m) => m.id === p.miembroId && m.cuenta.estado === 'pagada')));
   }, [detalleVigente, pagos.lista, quitarPagos]);
+
+  /** La cuenta a la que hay que llevar a quien mira (AC-30.14). */
+  const [irA, setIrA] = useState<string | null>(null);
+  const seccion = useRef<HTMLElement>(null);
+  // Después de cerrar la hoja (que devuelve el foco a quien la abrió): los efectos de dentro corren antes que éste.
+  useEffect(() => {
+    if (irA === null || hoja !== null) return;
+    const tarjeta = seccion.current?.querySelector<HTMLElement>(`[data-miembro="${irA}"]`);
+    tarjeta?.scrollIntoView?.({ block: 'center' });
+    tarjeta?.focus({ preventScroll: true });
+    setIrA(null);
+  }, [irA, hoja]);
 
   // La llave se dio sobre la sesión que se vio. Con la mesa libre no había ninguna: en cuanto alguien entra con esa llave la
   // mesa abre su sesión y la llave la adopta (si no, «Dar otra llave» seguiría mandando `null` y daría 409). Si la llave del
@@ -419,7 +427,6 @@ export function DetalleMesa({ servicio, piso, pagos, ahora, alNoAutorizado }: Pr
   const hayListos = detalle.miembros.some((m) => m.cuenta.estado === 'pidiendo' && m.orden === 'lista');
   const hayCargosSinPagar = enMesa.some((m) => m.cuenta.estado !== 'pagada' && m.cuenta.consumo_centavos > 0);
   const dudas = mesa.dudas ?? 0;
-  const hayFlotante = detalle.miembros.some((m) => m.cuenta.estado === 'flotante');
   const quedanPidiendo = (excepto: string) => detalle.miembros.some((m) => m.id !== excepto && m.cuenta.estado === 'pidiendo');
   const sesionActual = (hacer: (s: string) => Promise<MesaDetalleOp>) => () => (sesion ? hacer(sesion) : Promise.resolve(detalle));
 
@@ -434,13 +441,13 @@ export function DetalleMesa({ servicio, piso, pagos, ahora, alNoAutorizado }: Pr
       if (sesionVista === null || !(error instanceof ErrorApi) || error.estado !== 409 || error.codigo !== 'CERRAR_PRIMERO') return null;
       const por = error.detalles?.estado;
       if (por !== 'pagada' && por !== 'cuenta_cerrada') return null;
-      return () => setHoja({ tipo: 'cerrar_primero', sesionId: sesionVista, por, conCargos: false });
+      return () => setHoja({ tipo: 'cerrar_primero', sesionId: sesionVista, por });
     });
   const alDarEntrada = () => {
     if (!sesion) return darEntrada(null);
-    // Con la cuenta cerrada o pagada, o con 2 h en rojo, primero se cierra la sesión (AC-42.18).
-    if (mesa.estado === 'pagada' || mesa.estado === 'cuenta_cerrada') return setHoja({ tipo: 'cerrar_primero', sesionId: sesion, por: mesa.estado, conCargos: hayCargosSinPagar });
-    if (hayRojoDeDos(mesa, piso.mesas?.ajustes.cerrar_primero_min, ahora)) return setHoja({ tipo: 'cerrar_primero', sesionId: sesion, por: 'rojo', conCargos: hayCargosSinPagar });
+    // Con la cuenta cerrada o pagada, o sin movimiento desde los minutos de cerrar primero, antes se cierra la sesión (AC-42.18).
+    if (mesa.estado === 'pagada' || mesa.estado === 'cuenta_cerrada') return setHoja({ tipo: 'cerrar_primero', sesionId: sesion, por: mesa.estado });
+    if (piso.mesas && enCerrarPrimero(mesa, piso.mesas.ajustes, ahora)) return setHoja({ tipo: 'cerrar_primero', sesionId: sesion, por: 'sin_movimiento' });
     darEntrada(sesion);
   };
   const botonDarEntrada = (
@@ -454,6 +461,45 @@ export function DetalleMesa({ servicio, piso, pagos, ahora, alNoAutorizado }: Pr
   const validarPago = (h: HojaValidar) => {
     const enviada: HojaValidar = { ...h, rechazo: undefined }; // otro intento: sin el rechazo del anterior
     void ejecutar(h.miembroId, () => servicio.validarPago(h.miembroId, h.sesionId, h.visto), 'validar_pago', undefined, enviada);
+  };
+
+  const todoBien = () => void ejecutar('todo_bien', sesionActual((s) => servicio.todoBien(mesa.id, s)));
+  const porRevisar = sesion && piso.mesas ? minutosPorRevisar(mesa, piso.mesas.ajustes, ahora) : null;
+  const enLaMesa = cuentaEnLaMesa(detalle);
+  const porCobrar = porCobrarCentavos(detalle);
+  const irALaCuenta = (m: MiembroOp) => (
+    <Boton compacto variante="secundario" onClick={() => setIrA(m.id)}>
+      Ir a la cuenta de {nombreDe(m)}
+    </Boton>
+  );
+  /** Lo suyo de cada mesa en el aviso (AC-30.14): nunca «Liberar», ni cerrar lo que el servidor negaría. */
+  const salidaDelAviso = () => {
+    if (!sesion) return null;
+    if (enLaMesa) return irALaCuenta(enLaMesa);
+    if (!alguienConsumio(detalle)) return null;
+    if (mesa.estado === 'abierta' && puede('cerrar_cuentas_mesa')) {
+      return (
+        <Boton compacto variante="secundario" cargando={haciendo.has('cerrar_todas')} onClick={() => setHoja({ tipo: 'cerrar_todas', sesionId: sesion })}>
+          Cerrar la cuenta
+        </Boton>
+      );
+    }
+    const porValidar = enMesa.find((m) => m.cuenta.estado === 'cuenta_cerrada');
+    if (mesa.estado === 'cuenta_cerrada' && porValidar && puede('validar_pago')) {
+      return (
+        <Boton compacto variante="secundario" cargando={haciendo.has(porValidar.id)} onClick={() => acciones.validar(porValidar)}>
+          Validar el pago
+        </Boton>
+      );
+    }
+    if (mesa.estado === 'pagada' && puede('mesa_limpia')) {
+      return (
+        <Boton compacto variante="secundario" cargando={haciendo.has('limpia')} onClick={() => setHoja({ tipo: 'limpia', sesionId: sesion })}>
+          Mesa limpia
+        </Boton>
+      );
+    }
+    return null;
   };
 
   const acciones = {
@@ -470,7 +516,7 @@ export function DetalleMesa({ servicio, piso, pagos, ahora, alNoAutorizado }: Pr
   };
 
   return (
-    <section className={estilos.seccion} aria-label={`Mesa ${mesa.numero}`}>
+    <section ref={seccion} className={estilos.seccion} aria-label={`Mesa ${mesa.numero}`}>
       {volver}
       <div className={estilos.cabeceraFila}>
         <h2>Mesa {mesa.numero}</h2>
@@ -530,10 +576,24 @@ export function DetalleMesa({ servicio, piso, pagos, ahora, alNoAutorizado }: Pr
           </Boton>
         </Tarjeta>
       ))}
-      {sesion && recordatorio && (
+      {/* El aviso de «revisar» ocupa el lugar del recordatorio: nunca salen los dos (AC-30.14). */}
+      {porRevisar !== null && (
+        <Tarjeta className={estilos.sinMoverse} aria-label="Sin movimiento">
+          <strong>{avisoSinMoverse(mesa.numero, porRevisar)}</strong>
+          {porCobrar > 0 && <span>Falta cobrar {pesos(porCobrar)}.</span>}
+          {enLaMesa && <span>La cuenta de {nombreDe(enLaMesa)} quedó en la mesa.</span>}
+          <div className={estilos.barra}>
+            <Boton compacto cargando={haciendo.has('todo_bien')} onClick={todoBien}>
+              Todo bien
+            </Boton>
+            {salidaDelAviso()}
+          </div>
+        </Tarjeta>
+      )}
+      {sesion && porRevisar === null && recordatorio && (
         <Tarjeta className={estilos.recordatorio}>
           <strong>Llevan {estatus?.minutos} min sin acciones. ¿Todo bien con la mesa?</strong>
-          <Boton compacto cargando={haciendo.has('todo_bien')} onClick={() => void ejecutar('todo_bien', sesionActual((s) => servicio.todoBien(mesa.id, s)))}>
+          <Boton compacto cargando={haciendo.has('todo_bien')} onClick={todoBien}>
             Todo bien con la mesa
           </Boton>
         </Tarjeta>
@@ -559,7 +619,7 @@ export function DetalleMesa({ servicio, piso, pagos, ahora, alNoAutorizado }: Pr
           <strong>
             Dijeron «No lo conozco» de {dudas === 1 ? 'un comensal' : `${dudas} comensales`}. Revisa quién es: quítalo de la mesa o toca «Todo bien».
           </strong>
-          <Boton compacto cargando={haciendo.has('todo_bien')} onClick={() => void ejecutar('todo_bien', sesionActual((s) => servicio.todoBien(mesa.id, s)))}>
+          <Boton compacto cargando={haciendo.has('todo_bien')} onClick={todoBien}>
             Todo bien
           </Boton>
         </Tarjeta>
@@ -578,7 +638,7 @@ export function DetalleMesa({ servicio, piso, pagos, ahora, alNoAutorizado }: Pr
             </Boton>
           )}
           {mesa.estado === 'abierta' && puede('cerrar_cuentas_mesa') && enMesa.length > 0 && (
-            <Boton compacto variante="secundario" cargando={haciendo.has('cerrar_todas')} onClick={() => setHoja({ tipo: 'cerrar_todas' })}>
+            <Boton compacto variante="secundario" cargando={haciendo.has('cerrar_todas')} onClick={() => setHoja({ tipo: 'cerrar_todas', sesionId: sesion })}>
               Cerrar todas las cuentas
             </Boton>
           )}
@@ -648,7 +708,10 @@ export function DetalleMesa({ servicio, piso, pagos, ahora, alNoAutorizado }: Pr
         detalle={detalle}
         puede={puede}
         quedanPidiendo={quedanPidiendo}
-        hayFlotante={hayFlotante}
+        alIrALaCuenta={(miembroId) => {
+          setHoja(null);
+          setIrA(miembroId);
+        }}
         alHacer={(clave, fn, permiso) => void ejecutar(clave, sesionActual(fn), permiso)}
         alHacerEn={(sesionId, clave, fn, permiso) => void ejecutar(clave, () => fn(sesionId), permiso)}
         alValidar={validarPago}
@@ -681,7 +744,8 @@ interface PropsHojas {
   detalle: MesaDetalleOp;
   puede: (p: Permiso) => boolean;
   quedanPidiendo: (excepto: string) => boolean;
-  hayFlotante: boolean;
+  /** Cierra la hoja y lleva a la cuenta que quedó en la mesa. */
+  alIrALaCuenta: (miembroId: string) => void;
   servicio: ServicioPiso;
   alHacer: (clave: string, fn: (sesion: string) => Promise<MesaDetalleOp>, permiso?: Permiso) => void;
   /** Como `alHacer`, pero con la sesión que vio la hoja: si ya no es la vigente, el servidor responde 409 `SESION_NO_VIGENTE`. */
@@ -697,26 +761,46 @@ interface PropsHojas {
   abrir: (h: Hoja) => void;
 }
 
-function Hojas({ hoja, alCerrar, detalle, puede, quedanPidiendo, hayFlotante, servicio, alHacer, alHacerEn, alValidar, validando, pagoEnviado, alDarEntrada, alRegresar, abrir }: PropsHojas) {
+function Hojas({ hoja, alCerrar, detalle, puede, quedanPidiendo, alIrALaCuenta, servicio, alHacer, alHacerEn, alValidar, validando, pagoEnviado, alDarEntrada, alRegresar, abrir }: PropsHojas) {
   const mesa = detalle.mesa;
   if (!hoja) return null;
   const miembro = 'miembroId' in hoja ? detalle.miembros.find((x) => x.id === hoja.miembroId) : undefined;
   switch (hoja.tipo) {
     case 'validar':
       return <HojaValidarPago key={hoja.miembroId} hoja={hoja} miembro={miembro!} ocupada={validando} enviado={pagoEnviado} alValidar={alValidar} alVerTotal={abrir} alCerrar={alCerrar} />;
-    case 'cerrar_todas':
+    case 'cerrar_todas': {
+      // Con una cuenta que quedó en la mesa el servidor lo negaría (AC-31.8): no se pregunta, se lleva a ella.
+      const enLaMesa = cuentaEnLaMesa(detalle);
+      if (enLaMesa) {
+        return (
+          <HojaInferior
+            abierta
+            onCerrar={alCerrar}
+            titulo={`La mesa ${mesa.numero} no se puede cerrar todavía`}
+            descripcion={`La cuenta de ${nombreDe(enLaMesa)} quedó en la mesa: primero hay que liberarla con cargos o pasarla.`}
+          >
+            <div className={estilos.hoja}>
+              <Boton ancho onClick={() => alIrALaCuenta(enLaMesa.id)}>
+                Ir a la cuenta de {nombreDe(enLaMesa)}
+              </Boton>
+              <Boton ancho variante="fantasma" onClick={alCerrar}>
+                Ahora no
+              </Boton>
+            </div>
+          </HojaInferior>
+        );
+      }
       return (
         <Confirmar
           abierta
           onCerrar={alCerrar}
-          titulo="Cerrar todas las cuentas"
-          descripcion="Se cierra la cuenta de cada comensal y se descarta lo que no confirmó."
-          etiqueta="Cerrar todas"
-          onConfirmar={() => alHacer('cerrar_todas', (s) => servicio.cerrarCuentasMesa(mesa.id, s), 'cerrar_cuentas_mesa')}
-        >
-          {hayFlotante && <p className={estilos.nota}>Hay una cuenta en la mesa: primero hay que liberarla con cargos o pasarla.</p>}
-        </Confirmar>
+          titulo={`¿Seguro? La mesa ${mesa.numero} ya no podrá pedir más`}
+          descripcion={mesa.platillos_sin_confirmar ? 'Se cierra la cuenta de cada comensal. Hay platillos sin confirmar: se descartan.' : 'Se cierra la cuenta de cada comensal.'}
+          etiqueta="Sí, cerrar"
+          onConfirmar={() => alHacerEn(hoja.sesionId, 'cerrar_todas', (s) => servicio.cerrarCuentasMesa(mesa.id, s), 'cerrar_cuentas_mesa')}
+        />
       );
+    }
     case 'limpia':
       return (
         <Confirmar
@@ -740,10 +824,15 @@ function Hojas({ hoja, alCerrar, detalle, puede, quedanPidiendo, hayFlotante, se
         />
       );
     case 'cerrar_primero': {
+      // Todo se lee de la mesa de ahora: la hoja sólo guarda la sesión que se vio.
+      const sinMovimiento = hoja.por === 'sin_movimiento';
+      const enLaMesa = sinMovimiento ? cuentaEnLaMesa(detalle) : undefined;
+      const consumieron = alguienConsumio(detalle);
       const conCargos = conCargosDe(detalle);
       const puedeLiberar = !conCargos || puede('liberar_con_cargos');
+      // Sin movimiento, «Liberar» sólo queda si nadie consumió nada; con la cuenta cerrada, como siempre.
       const liberar = (
-        <Boton ancho variante={hoja.por === 'rojo' ? 'primario' : 'secundario'} onClick={() => abrir({ tipo: 'liberar', sesionId: hoja.sesionId, conCargos })}>
+        <Boton ancho variante={sinMovimiento ? 'primario' : 'secundario'} onClick={() => abrir({ tipo: 'liberar', sesionId: hoja.sesionId, conCargos })}>
           <Rotulo>{conCargos ? 'Liberar con cargos' : 'Liberar'}</Rotulo>
         </Boton>
       );
@@ -757,7 +846,11 @@ function Hojas({ hoja, alCerrar, detalle, puede, quedanPidiendo, hayFlotante, se
               ? 'La mesa ya pagó y nadie la marcó limpia. Márcala limpia y luego da la entrada.'
               : hoja.por === 'cuenta_cerrada'
                 ? 'La cuenta está cerrada: reábrela o libera la mesa y luego da la entrada.'
-                : 'Lleva mucho sin movimiento: libérala y luego da la entrada, o dala a esta misma sesión.'
+                : enLaMesa
+                  ? `Lleva mucho sin movimiento y la cuenta de ${nombreDe(enLaMesa)} quedó en la mesa: resuélvela primero, o da la entrada a esta misma sesión.`
+                  : consumieron
+                    ? 'Lleva mucho sin movimiento: cierra la cuenta, o da la entrada a esta misma sesión.'
+                    : 'Lleva mucho sin movimiento y nadie ha consumido: libérala, o da la entrada a esta misma sesión.'
           }
         >
           <div className={estilos.hoja}>
@@ -774,9 +867,25 @@ function Hojas({ hoja, alCerrar, detalle, puede, quedanPidiendo, hayFlotante, se
                 Reabrir la mesa
               </Boton>
             )}
-            {hoja.por !== 'pagada' && puedeLiberar && liberar}
-            {hoja.por !== 'pagada' && !puedeLiberar && <p className={estilos.nota}>Hay consumo por pagar: {QUIEN_LIBERA_CON_CARGOS}.</p>}
-            {hoja.por === 'rojo' && (
+            {hoja.por === 'cuenta_cerrada' && puedeLiberar && liberar}
+            {hoja.por === 'cuenta_cerrada' && !puedeLiberar && <p className={estilos.nota}>Hay consumo por pagar: {QUIEN_LIBERA_CON_CARGOS}.</p>}
+            {enLaMesa && (
+              <Boton ancho onClick={() => alIrALaCuenta(enLaMesa.id)}>
+                Ir a la cuenta de {nombreDe(enLaMesa)}
+              </Boton>
+            )}
+            {sinMovimiento &&
+              !enLaMesa &&
+              consumieron &&
+              (puede('cerrar_cuentas_mesa') ? (
+                <Boton ancho onClick={() => abrir({ tipo: 'cerrar_todas', sesionId: hoja.sesionId })}>
+                  Cerrar la cuenta
+                </Boton>
+              ) : (
+                <p className={estilos.nota}>Pide a quien pueda cerrar la cuenta.</p>
+              ))}
+            {sinMovimiento && !consumieron && liberar}
+            {sinMovimiento && (
               <Boton ancho variante="fantasma" onClick={() => alDarEntrada(hoja.sesionId)}>
                 Dar entrada a esta sesión
               </Boton>

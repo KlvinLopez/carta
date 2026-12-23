@@ -50,7 +50,8 @@ export function TarjetaComensal({ miembro: m, puede, acciones, haciendo }: Props
   const verCuenta = c.estado !== 'retirado' && (c.consumo_centavos > 0 || c.estado === 'cuenta_cerrada' || c.estado === 'pagada');
   const ocupado = haciendo.has(m.id);
   return (
-    <Tarjeta className={estilos.cuenta} aria-label={`Comensal ${nombreDe(m)}`}>
+    // Enfocable: el aviso de la mesa lleva hasta la cuenta que quedó en ella (AC-30.14).
+    <Tarjeta className={estilos.cuenta} aria-label={`Comensal ${nombreDe(m)}`} data-miembro={m.id} tabIndex={-1}>
       <div className={estilos.cuentaCabeza}>
         <strong>
           <Avatar nombre={m.alias} tamano="chico" /> {nombreDe(m)} · {estadoDelComensal(m)}

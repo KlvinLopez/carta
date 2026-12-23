@@ -17,6 +17,7 @@ import estilos from './Personal.module.css';
 import { crearServicioOp, type ServicioOp } from './servicio';
 import { MOTIVO_FIN } from './textos';
 import { Turno } from './Turno';
+import { useSonidoSinMovimiento } from './sinMovimiento';
 import { useAhora } from './useAhora';
 import { usePiso } from './usePiso';
 
@@ -118,6 +119,7 @@ function Panel({ slug, servicio, alerta, onSalir, onSinAparato }: { slug: string
   );
   const piso = usePiso({ servicio, alerta, alNoAutorizado, alFin });
   const ahora = useAhora(piso.desfaseMs);
+  useSonidoSinMovimiento(piso, alerta, ahora);
   // Por encima de las rutas: un pago que no consta sigue a la vista al salir de la mesa. Se vacía con el panel, al volver al PIN.
   const pagos = usePagosSinRegistrar(piso.mesas?.mesas);
   const yo = piso.mesas?.yo;

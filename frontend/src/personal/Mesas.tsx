@@ -8,6 +8,7 @@ import { lineaDePagosPorRevisar, type PagosSinRegistrar } from './pagosSinRegist
 import estilos from './Personal.module.css';
 import { useRutasPiso } from './rutasPiso';
 import type { ServicioPiso } from './servicio';
+import { avisoSinMoverse, minutosPorRevisar } from './sinMovimiento';
 import type { Piso } from './usePiso';
 import { textoDeFallo } from './textos';
 
@@ -30,19 +31,21 @@ interface Props {
   alNoAutorizado: (error?: unknown) => void;
 }
 
-/** Llamadas arriba (con resaltado) y la lista de mesas con su fase, su reloj y su estatus por color. */
+/** Llamadas arriba (con resaltado), las mesas sin movimiento que piden que alguien las revise y la lista de mesas con su fase, su reloj y su estatus por color. */
 export function Mesas({ servicio, piso, pagos, ahora, alNoAutorizado }: Props) {
   const navegar = useNavigate();
   const rutas = useRutasPiso();
+  /** La llamada o la mesa cuya acción está en camino. */
   const [atendiendo, setAtendiendo] = useState<string | null>(null);
   const [fallo, setFallo] = useState<string | null>(null);
   const llamadas = (piso.comandas?.llamadas ?? []).filter((l) => !l.atendida_en);
 
-  async function atender(id: string) {
-    setAtendiendo(id);
+  /** Una acción de la lista: atender una llamada o «Todo bien» en una mesa. */
+  async function hacer(clave: string, accion: () => Promise<unknown>) {
+    setAtendiendo(clave);
     setFallo(null);
     try {
-      await servicio.atenderLlamada(id);
+      await accion();
       // Con la línea sana el aviso del servidor trae el cambio; a mano sólo si la línea no está.
       if (!piso.enLinea()) await piso.recargar();
     } catch (error) {
@@ -55,7 +58,14 @@ export function Mesas({ servicio, piso, pagos, ahora, alNoAutorizado }: Props) {
   }
 
   if (!piso.mesas) return null;
-  const { mesas } = piso.mesas;
+  const { mesas, ajustes } = piso.mesas;
+  // La que más lleva va arriba: la que llega después sale abajo y no empuja los botones que ya estaban (AC-30.14).
+  const sinMoverse = mesas
+    .flatMap((m) => {
+      const minutos = minutosPorRevisar(m, ajustes, ahora);
+      return minutos === null || !m.sesion_id ? [] : [{ mesa: m, sesionId: m.sesion_id, minutos }];
+    })
+    .sort((a, b) => b.minutos - a.minutos || a.mesa.numero - b.mesa.numero);
   const porRevisar = [...mesas]
     .sort((a, b) => a.numero - b.numero)
     .flatMap((m) => {
@@ -90,8 +100,24 @@ export function Mesas({ servicio, piso, pagos, ahora, alNoAutorizado }: Props) {
                 <strong>{`Mesa ${l.mesa_numero} llama`}</strong>
                 <span>{textoMinutos(minutosDesde(l.creada_en, ahora))}</span>
               </div>
-              <Boton compacto cargando={atendiendo === l.id} onClick={() => void atender(l.id)} aria-label={`Atender la llamada de la mesa ${l.mesa_numero}`}>
+              <Boton compacto cargando={atendiendo === l.id} onClick={() => void hacer(l.id, () => servicio.atenderLlamada(l.id))} aria-label={`Atender la llamada de la mesa ${l.mesa_numero}`}>
                 Atender
+              </Boton>
+            </Tarjeta>
+          ))}
+        </section>
+      )}
+      {sinMoverse.length > 0 && (
+        <section className={estilos.seccion} aria-label="Sin movimiento">
+          <h2>Sin movimiento</h2>
+          {sinMoverse.map(({ mesa, sesionId, minutos }) => (
+            // Dos botones hermanos: dentro de uno, VoiceOver no dejaría llegar a «Todo bien».
+            <Tarjeta key={mesa.id} className={estilos.recordatorio}>
+              <button type="button" className={estilos.abrirMesa} onClick={() => navegar(rutas.mesa(mesa.id))}>
+                {avisoSinMoverse(mesa.numero, minutos)}
+              </button>
+              <Boton compacto cargando={atendiendo === mesa.id} onClick={() => void hacer(mesa.id, () => servicio.todoBien(mesa.id, sesionId))} aria-label={`Todo bien en la mesa ${mesa.numero}`}>
+                Todo bien
               </Boton>
             </Tarjeta>
           ))}
@@ -110,7 +136,7 @@ export function Mesas({ servicio, piso, pagos, ahora, alNoAutorizado }: Props) {
                 const estado = fase.estado;
                 const { chip, aparte } = rotulosDeFase(fase, m);
                 const resaltada = piso.resaltadas.has(m.id);
-                const estatus = estatusDe(m, piso.mesas!.ajustes, ahora);
+                const estatus = estatusDe(m, ajustes, ahora);
                 return (
                   <Tarjeta
                     key={m.id}

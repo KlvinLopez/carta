@@ -29,7 +29,10 @@
  *      mesa retenida y un platillo cancelado, toca pagar y lee el total nuevo que manda el servidor; el otro la toma y
  *      **pierde la respuesta**: se repite solo, sin decir que no se hizo, y al llegarle dice que ya está en la suya;
  *      quien miraba, todavía sin saberlo, toca pagar y lee quién la paga; el cargo queda a nombre de quien la tomó y
- *      esa persona cierra su cuenta.
+ *      esa persona cierra su cuenta;
+ *   H. una mesa sin movimiento (T-4.56, AC-30.13, AC-30.14 y AC-30.16): al cruzar los minutos de revisar suena una vez
+ *      y sale el aviso en la lista; al recargar se ve y no suena; «Todo bien» lo quita; y «Cerrar la cuenta» pregunta
+ *      «¿Seguro?», «Ahora no» no cambia nada y «Sí, cerrar» la cierra.
  *
  * El primer aparato (el que corre A y B) se autoriza igual antes de A, sin contar como paso.
  */
@@ -56,7 +59,7 @@ async function main() {
   const ORIGEN = servidor.origen;
   // Las cifras las da otro aparato, ya autorizado y con su persona dentro: la pantalla de Marisol no cambia.
   const salon = await PersonalDeGuion.entrar(servidor, { persona: 'Lupita', aparato: 'Teléfono de Lupita' });
-  const [mesaA, mesaB, mesaF, mesaG] = servidor.mesas();
+  const [mesaA, mesaB, mesaF, mesaG, mesaH] = servidor.mesas();
   const nA = mesaA.numero;
   const nB = mesaB.numero;
   const sentar = (mesa) => ComensalHttp.sentar(servidor, salon, mesa);
@@ -67,6 +70,17 @@ async function main() {
 
   const navegador = await abrirNavegador();
   const pagina = await (await navegador.newContext({ reducedMotion: 'reduce', viewport: { width: 820, height: 1180 } })).newPage();
+  // Cuántos tonos pide la app del personal: cada aviso sonoro son dos.
+  await pagina.addInitScript(() => {
+    window.__tonos = 0;
+    const crear = window.AudioContext?.prototype.createOscillator;
+    if (crear) {
+      window.AudioContext.prototype.createOscillator = function () {
+        window.__tonos += 1;
+        return crear.call(this);
+      };
+    }
+  });
   const tarjeta = (n) => pagina.getByRole('button', { name: new RegExp(`^Mesa ${n},`) });
   const encabezado = (n) => pagina.getByRole('heading', { name: `Mesa ${n}`, exact: true }).locator('xpath=..');
   /** Lo que faltó de E: se apunta y se sigue, para saber todas las fases que fallan y no sólo la primera. */
@@ -103,7 +117,7 @@ async function main() {
     await fase('detalle «Atendida»', encabezado(nA), /^Atendida$/);
     await fase('detalle «Sobremesa · N min»', encabezado(nA), /^Sobremesa\s·\s\d+\smin$/);
     await pagina.getByRole('button', { name: 'Cerrar todas las cuentas' }).click();
-    await pagina.getByRole('button', { name: 'Cerrar todas', exact: true }).click();
+    await pagina.getByRole('button', { name: 'Sí, cerrar', exact: true }).click(); // «¿Seguro?» (AC-30.16)
     await pagina.getByRole('button', { name: /^Validar el pago de / }).first().waitFor({ timeout: 8000 });
     await fase('detalle «Pagando · N min»', encabezado(nA), /^Pagando\s·\s\d+\smin$/);
     await sinFlotante('las cuentas cerradas');
@@ -302,6 +316,50 @@ async function main() {
     const falloG = Object.keys(g).filter((k) => !g[k]);
     anotar('G. «Yo pago la de Ana» con dos teléfonos: el total y quién la paga salen del servidor, una respuesta perdida no dice «no se hizo» y la cuenta se cierra', falloG.length === 0, `falló: ${falloG.join(', ')} (intentos ${intentos}, cargo de ${deQuien})`);
 
+    // H. Una mesa sin movimiento. La hora de su última acción se atrasa en la base: el reloj es el de verdad.
+    const h = await sentar(mesaH);
+    await h.agregar(platillo);
+    await h.confirmar();
+    const haceQue = (hace) =>
+      servidor.sql(`update sesion_grupal set ultima_accion_en = now() - interval '${hace}' where id = (select s.id from sesion_grupal s join mesa m on m.id = s.mesa_id join restaurante r on r.id = m.restaurante_id where r.slug = '${SLUG}' and m.numero = ${mesaH.numero} and s.estado <> 'cerrada')`);
+    const tonos = () => pagina.evaluate(() => window.__tonos);
+    const titulo = new RegExp(`^Mesa ${mesaH.numero}: \\d+ min sin moverse$`);
+    const aviso = pagina.getByRole('region', { name: 'Sin movimiento' });
+    const alaLista = async () => {
+      await pagina.goto(`${ORIGEN}/staff/${SLUG}`);
+      await pagina.getByRole('heading', { name: 'Mesas' }).click(); // el primer toque deja sonar
+      await tarjeta(mesaH.numero).waitFor();
+      await espera(1500); // lo que ya estaba al abrir no suena
+    };
+    await alaLista();
+    const antes = await tonos();
+    await haceQue('79 minutes 50 seconds');
+    const sale = await aviso.getByText(titulo).waitFor({ timeout: 50_000 }).then(() => true, () => false);
+    await espera(1000);
+    const sono = (await tonos()) - antes;
+    await alaLista();
+    const alAbrir = (await aviso.getByText(titulo).isVisible()) && (await tonos()) === 0;
+    await aviso.getByRole('button', { name: `Todo bien en la mesa ${mesaH.numero}` }).click();
+    const seQuita = await aviso.getByText(titulo).waitFor({ state: 'detached', timeout: 8000 }).then(() => true, () => false);
+    await haceQue('85 minutes');
+    await aviso.getByText(titulo).click(); // abre la mesa
+    await pagina.getByRole('heading', { name: `Mesa ${mesaH.numero}`, exact: true }).waitFor();
+    const porCobrar = await aviso.getByText(/^Falta cobrar \$/).waitFor({ timeout: 8000 }).then(() => true, () => false);
+    const sinLiberar = (await aviso.getByRole('button', { name: /Liberar/ }).count()) === 0;
+    const seguro = pagina.getByRole('dialog', { name: `¿Seguro? La mesa ${mesaH.numero} ya no podrá pedir más` });
+    // Cuentas que ya no están abiertas en la base: cerrar la mesa las mueve todas.
+    const cerradas = () => servidor.sql(`select count(*) from miembro_sesion x join sesion_grupal s on s.id = x.sesion_id join mesa m on m.id = s.mesa_id join restaurante r on r.id = m.restaurante_id where r.slug = '${SLUG}' and m.numero = ${mesaH.numero} and s.estado <> 'cerrada' and x.estado = 'cuenta_cerrada'`);
+    await aviso.getByRole('button', { name: 'Cerrar la cuenta' }).click();
+    await seguro.getByRole('button', { name: 'Ahora no' }).click();
+    const nada = cerradas() === '0' && (await aviso.getByText(titulo).isVisible());
+    await aviso.getByRole('button', { name: 'Cerrar la cuenta' }).click();
+    await seguro.getByRole('button', { name: 'Sí, cerrar' }).click();
+    const cerrada = (await pagina.getByRole('button', { name: /^Validar el pago de / }).first().waitFor({ timeout: 8000 }).then(() => true, () => false)) && cerradas() === '1';
+    const yaSeMovio = await aviso.waitFor({ state: 'detached', timeout: 8000 }).then(() => true, () => false);
+    const pasosH = { sale, unaVez: sono === 2, alAbrir, seQuita, porCobrar, sinLiberar, nada, cerrada, yaSeMovio };
+    const falloH = Object.keys(pasosH).filter((k) => !pasosH[k]);
+    anotar('H. mesa sin movimiento: suena una vez al cruzar, al abrir no suena, «Todo bien» la reinicia y «Cerrar la cuenta» pregunta antes', falloH.length === 0, `falló: ${falloH.join(', ')} (tonos ${sono})`);
+
     // C. Otro aparato (el teléfono de un mesero): sin autorizar no ve nombres; al aprobarlo pasa solo a la lista.
     const otro = await (await navegador.newContext({ reducedMotion: 'reduce', viewport: { width: 375, height: 667 } })).newPage();
     await otro.goto(`${ORIGEN}/staff/${SLUG}`);
@@ -333,7 +391,7 @@ async function main() {
   const fallos = resultados.filter((r) => !r).length;
   console.log(`${resultados.length - fallos} de ${resultados.length} pasos ok`);
   await servidor.detener();
-  process.exit(fallos === 0 && resultados.length === 7 ? 0 : 1);
+  process.exit(fallos === 0 && resultados.length === 8 ? 0 : 1);
 }
 await main().catch(async (e) => {
   console.error(limpio(e.message));

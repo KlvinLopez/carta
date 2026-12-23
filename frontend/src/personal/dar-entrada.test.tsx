@@ -173,18 +173,28 @@ describe('cerrar primero (AC-42.18)', () => {
     expect(llamadasA(op, 'darEntrada')[0]!.argumentos).toEqual([idMesa(2), null]);
   });
 
-  // @ac AC-42.18
-  it('con 2 h en rojo, «Liberar» va primero y dar la entrada a esa sesión queda como secundaria, con la sesión que se vio', async () => {
-    const { op, u } = await montarMesa(2, (o) => {
-      o.abrirMesa(2, DOS);
-      o.ultimaAccion(2, 170);
-    });
-    const sesion = op.mesas[1]!.sesion_id!;
-    await u.click(screen.getByRole('button', { name: 'Dar entrada' }));
+  // La última acción fue hace 130 min: pasó «cerrar primero» (120, que manda el piso).
+  const sinMovimiento =
+    (semillas: Parameters<OpSimulado['abrirMesa']>[1], haceMin = 130) =>
+    (o: OpSimulado) => {
+      o.abrirMesa(2, semillas);
+      o.ultimaAccion(2, haceMin);
+    };
+  const CON_CONSUMO = [{ alias: 'Ana', consumo: 14500 }, { alias: 'Luis' }];
+  const abrirDarEntrada = async (preparar: (o: OpSimulado) => void, opciones: Parameters<typeof montarMesa>[2] = {}) => {
+    const r = await montarMesa(2, preparar, opciones);
+    await r.u.click(screen.getByRole('button', { name: 'Dar entrada' }));
     const hoja = await screen.findByRole('dialog', { name: 'Mesa 2: ciérrala primero' });
-    const botones = within(hoja).getAllByRole('button').map((b) => b.textContent);
-    expect(botones.indexOf('Liberar')).toBeGreaterThanOrEqual(0);
-    expect(botones.indexOf('Liberar')).toBeLessThan(botones.indexOf('Dar entrada a esta sesión'));
+    const botones = () => within(hoja).getAllByRole('button').map((b) => b.textContent).filter((t) => t !== '×');
+    return { ...r, hoja, botones };
+  };
+
+  // @ac AC-42.18
+  // @ac AC-30.9
+  it('sin movimiento y con consumo, «Cerrar la cuenta» va primero, sin «Liberar», y dar la entrada a esa sesión queda como secundaria', async () => {
+    const { op, u, hoja, botones } = await abrirDarEntrada(sinMovimiento(CON_CONSUMO));
+    const sesion = op.mesas[1]!.sesion_id!;
+    expect(botones()).toEqual(['Cerrar la cuenta', 'Dar entrada a esta sesión', 'Ahora no']);
     expect(llamadasA(op, 'darEntrada')).toHaveLength(0);
     await u.click(within(hoja).getByRole('button', { name: 'Dar entrada a esta sesión' }));
     await screen.findByRole('dialog', { name: 'Mesa 2: dar entrada' });
@@ -193,29 +203,80 @@ describe('cerrar primero (AC-42.18)', () => {
     expect(screen.getAllByRole('dialog')).toHaveLength(1);
   });
 
+  // @ac AC-30.16
   // @ac AC-42.18
-  it('«Liberar» desde ahí libera la sesión que se vio', async () => {
-    const { op, u } = await montarMesa(2, (o) => {
-      o.abrirMesa(2, DOS);
-      o.ultimaAccion(2, 170);
-    });
+  it('«Cerrar la cuenta» desde ahí pregunta «¿Seguro?» antes de cerrar la sesión que se vio', async () => {
+    const { op, u, hoja } = await abrirDarEntrada(sinMovimiento(CON_CONSUMO));
     const sesion = op.mesas[1]!.sesion_id!;
-    await u.click(screen.getByRole('button', { name: 'Dar entrada' }));
-    await u.click(await screen.findByRole('button', { name: 'Liberar' }));
+    await u.click(within(hoja).getByRole('button', { name: 'Cerrar la cuenta' }));
+    await screen.findByRole('dialog', { name: '¿Seguro? La mesa 2 ya no podrá pedir más' });
+    expect(llamadasA(op, 'cerrarCuentasMesa')).toHaveLength(0);
+    await u.click(screen.getByRole('button', { name: 'Sí, cerrar' }));
+    await vi.waitFor(() => expect(llamadasA(op, 'cerrarCuentasMesa')).toHaveLength(1));
+    expect(llamadasA(op, 'cerrarCuentasMesa')[0]!.argumentos).toEqual([idMesa(2), sesion]);
+    expect(llamadasA(op, 'darEntrada')).toHaveLength(0);
+  });
+
+  // @ac AC-42.18
+  // @ac AC-30.9
+  it('si nadie ha consumido nada, ofrece «Liberar» y libera la sesión que se vio', async () => {
+    const { op, u, hoja, botones } = await abrirDarEntrada(sinMovimiento(DOS));
+    const sesion = op.mesas[1]!.sesion_id!;
+    expect(botones()).toEqual(['Liberar', 'Dar entrada a esta sesión', 'Ahora no']);
+    await u.click(within(hoja).getByRole('button', { name: 'Liberar' }));
     await u.click(await screen.findByRole('button', { name: 'Liberar' }));
     await vi.waitFor(() => expect(llamadasA(op, 'liberar')).toHaveLength(1));
     expect(llamadasA(op, 'liberar')[0]!.argumentos).toEqual([idMesa(2), sesion, false]);
   });
 
   // @ac AC-42.18
-  it('con menos de 2 h sin acciones no se pide cerrar nada: se da la entrada', async () => {
-    const { op, u } = await montarMesa(2, (o) => {
-      o.abrirMesa(2, DOS);
-      o.ultimaAccion(2, 100);
-    });
+  it('quien ya pagó también consumió: no se ofrece «Liberar»', async () => {
+    const { botones } = await abrirDarEntrada(sinMovimiento([{ alias: 'Ana', cuenta: 'pagada', consumo: 14500 }, { alias: 'Luis' }]));
+    expect(botones()).toEqual(['Cerrar la cuenta', 'Dar entrada a esta sesión', 'Ahora no']);
+  });
+
+  // @ac AC-42.18
+  // @ac AC-31.8
+  it('con una cuenta que quedó en la mesa, lo primero es ir a ella', async () => {
+    const { u, hoja, botones } = await abrirDarEntrada(sinMovimiento([{ alias: 'Dani', consumo: 14500, cuenta: 'flotante' }, { alias: 'Ana' }]), { rol: 'capitan' });
+    expect(botones()).toEqual(['Ir a la cuenta de Dani', 'Dar entrada a esta sesión', 'Ahora no']);
+    await u.click(within(hoja).getByRole('button', { name: 'Ir a la cuenta de Dani' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await vi.waitFor(() => expect(screen.getByRole('region', { name: 'Comensal Dani' })).toHaveFocus());
+  });
+
+  // @ac AC-42.18
+  // @ac AC-31.10
+  it('sin permiso para cerrar lo dice, y puede dar la entrada', async () => {
+    const { hoja, botones } = await abrirDarEntrada(sinMovimiento(CON_CONSUMO), { permisos: [] });
+    expect(botones()).toEqual(['Dar entrada a esta sesión', 'Ahora no']);
+    expect(hoja).toHaveTextContent('Pide a quien pueda cerrar la cuenta.');
+  });
+
+  // @ac AC-42.18
+  // @ac AC-30.9
+  it('con menos de los minutos de cerrar primero no se pide cerrar nada: se da la entrada', async () => {
+    const { op, u } = await montarMesa(2, sinMovimiento(CON_CONSUMO, 110));
     await u.click(screen.getByRole('button', { name: 'Dar entrada' }));
     await screen.findByRole('dialog', { name: 'Mesa 2: dar entrada' });
     expect(llamadasA(op, 'darEntrada')).toHaveLength(1);
+  });
+
+  // @ac AC-42.18
+  it('los minutos de cerrar primero son los que manda el piso', async () => {
+    const { botones } = await abrirDarEntrada((o) => {
+      sinMovimiento(CON_CONSUMO, 100)(o);
+      o.cambiarSinMovimiento({ cerrar_primero_min: 90 });
+    });
+    expect(botones()).toEqual(['Cerrar la cuenta', 'Dar entrada a esta sesión', 'Ahora no']);
+  });
+
+  // @ac AC-42.18
+  it('si alguien toca «Todo bien» con la hoja abierta, la hoja se cierra', async () => {
+    const { op } = await abrirDarEntrada(sinMovimiento(CON_CONSUMO));
+    await act(() => op.servicio.todoBien(idMesa(2), op.mesas[1]!.sesion_id!));
+    expect(await screen.findByText('Esta mesa cambió mientras la veías. Ya la actualizamos.')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   // @ac AC-42.18

@@ -54,10 +54,33 @@ function montar(preparar: (op: OpSimulado) => void = () => {}, opciones: Partial
       </Routes>
     </MemoryRouter>,
   );
-  return { op, u, atras, vista, peticiones: fetchSimulado.peticiones, fuentes };
+  return { op, u, atras, vista, peticiones: fetchSimulado.peticiones, fuentes, alerta };
 }
 
 const rutas = (p: { metodo: string; ruta: string }[]) => p.map((x) => `${x.metodo} ${x.ruta}`);
+
+describe('una mesa sin movimiento también se ve y suena en el panel', () => {
+  // @ac AC-30.13
+  // @ac AC-30.14
+  it('suena una vez al llegar a revisar, con el aviso, y «Todo bien» sale por la ruta del dueño', async () => {
+    const { op, u, alerta, peticiones } = montar((o) => {
+      o.abrirMesa(2, [{ alias: 'Ana', consumo: 48000 }]);
+      o.ultimaAccion(2, 79);
+    });
+    await screen.findByRole('heading', { name: 'Mesas' });
+    expect(screen.queryByRole('region', { name: 'Sin movimiento' })).not.toBeInTheDocument();
+    for (let i = 0; i < 4; i++) {
+      op.linea.latir(op.etagMesas());
+      await avanzar(30_000);
+    }
+    expect(alerta.sonar).toHaveBeenCalledTimes(1);
+    const aviso = screen.getByRole('region', { name: 'Sin movimiento' });
+    expect(within(aviso).getByText(/^Mesa 2: 8[01] min sin moverse$/)).toBeInTheDocument();
+    await u.click(within(aviso).getByRole('button', { name: 'Todo bien en la mesa 2' }));
+    await vi.waitFor(() => expect(rutas(peticiones)).toContain(`POST ${BASE}/pedidos/mesas/${idMesa(2)}/todo-bien`));
+    await vi.waitFor(() => expect(screen.queryByRole('region', { name: 'Sin movimiento' })).not.toBeInTheDocument());
+  });
+});
 
 describe('Doña Lupe sola atiende, valida pagos y limpia mesas desde su panel (AC-36.6)', () => {
   // @ac AC-36.6

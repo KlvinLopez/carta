@@ -102,11 +102,9 @@ describe('mesas sin movimiento (AC-30.15, tarjeta A4)', () => {
   });
 
   // @ac AC-30.15
-  it('dice que con la app del personal cerrada no suena, y no promete un sonido que todavía no existe', () => {
+  it('dice que con la app del personal cerrada no suena', () => {
     montar();
-    expect(seccion().getByText(/Con la app del personal cerrada no suena nada\./)).toHaveTextContent(
-      'empezarán a funcionar con la próxima versión de la app del personal',
-    );
+    expect(seccion().getByText('Con la app del personal cerrada no suena nada.')).toBeInTheDocument();
   });
 
   // @ac AC-30.15

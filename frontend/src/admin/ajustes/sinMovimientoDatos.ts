@@ -31,11 +31,6 @@ export const mensajeDeOrden = (nombre: string, tras: string, minutos: number) =>
   `${nombre} va después ${tras}, que está en ${minutos} min.`;
 
 export const AVISO_APP_CERRADA = 'Con la app del personal cerrada no suena nada.';
-/**
- * Hoy la app del personal todavía no suena ni avisa al llegar a «Revisar»: eso es T-4.56, que **quita esta frase** en su
- * PR. Las dos tareas llegan juntas a producción; mientras tanto, en staging, esta pantalla no promete lo que no hay.
- */
-export const AVISO_TODAVIA_NO = '«Revisar» y los sonidos se guardan desde hoy y empezarán a funcionar con la próxima versión de la app del personal.';
 
 /**
  * Sólo lo que el dueño ha cambiado; lo demás se lee siempre de lo guardado, que puede cambiar debajo (otra persona).

@@ -19,6 +19,7 @@ import type {
 } from '../personal/servicio';
 import { crearServidorDeLineas, type OpcionesLineas } from './lineaSimulada';
 import permisosSembrados from './permisos.json';
+import { SIN_MOVIMIENTO_DE_FABRICA } from './sinMovimientoSimulado';
 
 /** PIN de las personas simuladas (sólo de pruebas y capturas; el real sólo existe como hash Argon2id). */
 export const PIN_SIMULADO = '1234';
@@ -68,6 +69,8 @@ export interface OpcionesOpSimulado {
   ahora?: () => number;
   /** La hora del servidor que viaja en la cabecera `Date` de las lecturas; `false` = sin cabecera. Por omisión, `ahora()`. */
   fechaServidor?: false | (() => number);
+  /** Un servidor anterior a T-4.55 (durante un despliegue): el piso no trae `revisar_min` ni `sonidos`. */
+  servidorDeAntes?: boolean;
 }
 
 export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
@@ -124,6 +127,12 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
   let nLlave = 0;
   const comandas: ComandaOp[] = [];
   const llamadas: LlamadaOp[] = [];
+  let sinMovimiento = structuredClone(SIN_MOVIMIENTO_DE_FABRICA);
+  function ajustesDelPiso(): MesasOp['ajustes'] {
+    const { amarillo_min, rojo_min, revisar_min, cerrar_primero_min, sonidos } = structuredClone(sinMovimiento);
+    const de_siempre = { amarillo_min, rojo_min, recordatorio_min: 30, cerrar_primero_min };
+    return opciones.servidorDeAntes ? de_siempre : { ...de_siempre, revisar_min, sonidos };
+  }
   const platillos: PlatilloOp[] = [
     { id: idPlatillo(1), nombre: 'Cochinita pibil', categoria: 'Platos fuertes', disponible: true, no_disponible_desde: null, no_disponible_por: null },
     { id: idPlatillo(2), nombre: 'Pozole rojo', categoria: 'Platos fuertes', disponible: true, no_disponible_desde: null, no_disponible_por: null },
@@ -242,7 +251,10 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
     c.total_a_cobrar_centavos = c.consumo_centavos + (c.propina_centavos ?? 0);
   }
   function estadoDeLaMesa(m: MesaOp) {
-    const g = vivos(m).filter((x) => x.cuenta.estado !== 'flotante');
+    // Como `estado_mesa.evaluar_mesa`: una cuenta que quedó en la mesa y ya no suma nada sale sola; mientras quede otra, la
+    // mesa no pasa a «cuenta cerrada» ni a «pagada» (AC-31.8).
+    for (const x of gente(m)) if (x.cuenta.estado === 'flotante' && x.cuenta.consumo_centavos === 0) x.cuenta.estado = 'retirado';
+    const g = vivos(m);
     if (g.length > 0 && g.every((x) => x.cuenta.estado === 'pagada')) m.estado = 'pagada';
     else if (g.length > 0 && g.every((x) => x.cuenta.estado === 'cuenta_cerrada' || x.cuenta.estado === 'pagada')) m.estado = 'cuenta_cerrada';
     else m.estado = 'abierta';
@@ -323,7 +335,7 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
         sinCambios: false,
         fecha,
         etag: etagMesas(),
-        datos: { yo: sesion(), ajustes: { amarillo_min: 20, rojo_min: 40, recordatorio_min: 30, cerrar_primero_min: 160 }, mesas: structuredClone(mesas) },
+        datos: { yo: sesion(), ajustes: ajustesDelPiso(), mesas: structuredClone(mesas) },
       };
     },
     async comandas(etag): Promise<Leida<ComandasOp>> {
@@ -772,6 +784,12 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
     /** Cambios de reloj: la última acción de la mesa fue hace `min` minutos. */
     ultimaAccion(numero: number, haceMin: number) {
       mesas.find((m) => m.numero === numero)!.ultima_accion_en = iso(haceMin);
+    },
+    /** El dueño cambia en sus ajustes los tiempos o los sonidos (AC-30.15): el piso lo trae, con aviso. */
+    cambiarSinMovimiento({ sonidos, ...minutos }: Partial<Omit<typeof sinMovimiento, 'sonidos'>> & { sonidos?: Partial<typeof sinMovimiento.sonidos> }) {
+      sinMovimiento = { ...sinMovimiento, ...minutos, sonidos: { ...sinMovimiento.sonidos, ...sonidos } };
+      version += 1;
+      avisar();
     },
     /** Lo que hace el dueño desde su panel, con las mismas acciones y sin que le falte ningún permiso. */
     comoDueno<T>(hacer: () => Promise<T>): Promise<T> {

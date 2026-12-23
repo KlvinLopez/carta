@@ -474,7 +474,7 @@ describe('las demás hojas se cierran al tocar', () => {
     op.silenciarAvisos(); // si no, la línea trae la mesa cerrada y quita la hoja por su cuenta
     const soltar = op.retener('cerrarCuentasMesa');
     await u.click(screen.getByRole('button', { name: 'Cerrar todas las cuentas' }));
-    await u.click(await screen.findByRole('button', { name: 'Cerrar todas' }));
+    await u.click(await screen.findByRole('button', { name: 'Sí, cerrar' }));
     await vi.waitFor(() => expect(op.cuantas('cerrarCuentasMesa')).toBe(1));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     soltar();
