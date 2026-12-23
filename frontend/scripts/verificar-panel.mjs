@@ -26,7 +26,7 @@
  */
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -86,7 +86,12 @@ function construirAntes(carpeta) {
   const frontend = join(arbol, 'frontend');
   correr('npm', ['ci', '--no-audit', '--no-fund'], { cwd: frontend });
   construir(frontend);
-  return { arbol, dist: join(frontend, 'dist') };
+  const dist = join(frontend, 'dist');
+  // Como en producción: v0.2.0 se construyó semanas antes. La fecha de cada archivo viaja en `Last-Modified` y el
+  // navegador la devuelve al revalidar.
+  const haceUnMes = new Date(Date.now() - 30 * 24 * 3600 * 1000);
+  for (const nombre of readdirSync(dist, { recursive: true })) utimesSync(join(dist, nombre), haceUnMes, haceUnMes);
+  return { arbol, dist };
 }
 
 /** Con forma de token de sesión, armado al correr: es el que la API de los guiones acepta como dueño. */
@@ -169,6 +174,7 @@ async function main() {
     /** Lo que en producción es un despliegue (o un Rollback): desde aquí contesta esa versión en las dos direcciones. */
     const publicar = (version) => {
       frente.estado.destino = puertos[version];
+      frente.cortarLoAbierto();
     };
     const [mesa, ...demas] = servidor.mesas();
     // La carta que abren los ataques es la de **otra** mesa: la de v0.2.0 une a quien escanea, y ese comensal de más
@@ -529,6 +535,37 @@ async function main() {
       await sinRed.getByText('No pudimos cargar tu panel').waitFor();
       comprobar('sin red sale el panel de antes: «No pudimos cargar tu panel»', new URL(sinRed.url()).origin === frente.carta);
       frente.estado.cortado = false;
+      await contexto.close();
+    }
+
+    console.log('6b. El marcador viejo con el HTML a 4 s: cerrar y volver a abrir');
+    for (const conVecina of [false, true]) {
+      publicar('antes');
+      const contexto = await nuevoContexto();
+      const primera = await contexto.newPage();
+      await entrar(primera, frente.carta);
+      await conWorker(primera);
+      await primera.close();
+      // Cualquier otra pestaña de la carta retiene el worker de antes.
+      const vecina = conVecina ? await contexto.newPage() : null;
+      await vecina?.goto(`${frente.carta}/`);
+
+      publicar('hoy');
+      frente.estado.retrasoDeDocumentos = 4000;
+      async function abrirElMarcador() {
+        const pagina = await contexto.newPage();
+        await pagina.goto(`${frente.carta}/admin/menu`, { waitUntil: 'commit' });
+        const aviso = pagina.getByText(AVISO).first();
+        await Promise.any([aviso.waitFor({ timeout: 45_000 }), pagina.waitForURL((u) => u.origin === frente.panel, { timeout: 45_000 })]);
+        const donde = new URL(pagina.url()).origin;
+        await pagina.close();
+        return donde;
+      }
+      comprobar(`${conVecina ? 'con otra pestaña de la carta abierta, ' : ''}la primera visita es el panel de antes, que dice la dirección nueva`, (await abrirElMarcador()) === frente.carta);
+      const segunda = await abrirElMarcador();
+      if (conVecina) comprobar('y con ella abierta, cerrar y volver a abrir no basta: sigue el panel de antes, con su aviso', segunda === frente.carta, segunda);
+      else comprobar('cerrar la pestaña y volver a abrir basta para llegar al panel nuevo', segunda === frente.panel, segunda);
+      frente.estado.retrasoDeDocumentos = 0;
       await contexto.close();
     }
 

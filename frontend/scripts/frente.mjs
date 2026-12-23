@@ -8,7 +8,7 @@
  *   *service worker*).
  * - Reenvía a la API que diga `destino` (la de hoy, la de `v0.2.0` o la del filtro apagado), conservando el `Host`.
  * - Un proveedor de acceso simulado: las direcciones de Google que usa el SDK resuelven aquí. Todo lo demás no resuelve.
- * - Puede ir lento (`retraso`) o cortarse (`cortado`), y anota cada petición que le llega.
+ * - Puede ir lento (`retraso`; `retrasoDeDocumentos`, sólo el HTML) o cortarse (`cortado`), y anota cada petición que le llega.
  */
 import { execFileSync } from 'node:child_process';
 import { createHash, X509Certificate } from 'node:crypto';
@@ -61,6 +61,9 @@ function certificado(carpeta) {
 function proveedor({ token, uid }) {
   const enlaces = [];
   const desconocidas = [];
+  const demora = { ms: 0 };
+  /** Cada vez que alguien intenta canjear un código de enlace. Como el de verdad, cada código sirve una vez. */
+  const canjes = [];
   const correo = 'duena@ejemplo.com';
   const respuesta = (ruta, cuerpo) => {
     if (ruta.endsWith('accounts:sendOobCode')) {
@@ -68,6 +71,10 @@ function proveedor({ token, uid }) {
       return { email: correo };
     }
     if (ruta.endsWith('accounts:signInWithEmailLink')) {
+      const { oobCode } = JSON.parse(cuerpo);
+      const gastado = canjes.includes(oobCode);
+      canjes.push(oobCode);
+      if (gastado) return { error: { code: 400, message: 'INVALID_OOB_CODE' } };
       return { localId: uid, email: correo, idToken: token, refreshToken: 'refresco-de-guion', expiresIn: '3600', isNewUser: false };
     }
     if (ruta.endsWith('accounts:lookup')) {
@@ -88,10 +95,14 @@ function proveedor({ token, uid }) {
     }
     const datos = respuesta(ruta, cuerpo);
     if (!datos) desconocidas.push(`${peticion.headers.host}${ruta}`);
-    salida.writeHead(datos ? 200 : 404, { ...abierto, 'content-type': 'application/json' }).end(JSON.stringify(datos ?? { error: { message: 'NOT_FOUND' } }));
+    const estado = datos ? (datos.error ? datos.error.code : 200) : 404;
+    const contestar = () => salida.writeHead(estado, { ...abierto, 'content-type': 'application/json' }).end(JSON.stringify(datos ?? { error: { message: 'NOT_FOUND' } }));
+    // El código ya quedó gastado al llegar la petición: lo que tarda es la respuesta, como con la red lenta.
+    if (demora.ms) setTimeout(contestar, demora.ms);
+    else contestar();
   }
 
-  return { atender, enlaces, desconocidas };
+  return { atender, enlaces, desconocidas, canjes, demora };
 }
 
 export async function abrirFrente({ token, uid }) {
@@ -101,9 +112,11 @@ export async function abrirFrente({ token, uid }) {
   const { key, cert, huella } = certificado(carpeta);
   const google = proveedor({ token, uid });
 
-  const estado = { destino: null, retraso: 0, cortado: false };
+  const estado = { destino: null, retraso: 0, retrasoDeDocumentos: 0, cortado: false };
   /** Cada petición a la carta o al panel: lo que hace falta para saber qué mandó el navegador. */
   const peticiones = [];
+  /** Las que siguen abiertas hacia la app: la línea de avisos dura minutos. */
+  const abiertas = new Set();
 
   function reenviar(peticion, salida) {
     const nombre = peticion.headers.host.replace(/:\d+$/, '');
@@ -121,10 +134,16 @@ export async function abrirFrente({ token, uid }) {
         },
       );
       adentro.on('error', () => salida.destroy());
-      salida.on('close', () => adentro.destroy());
+      abiertas.add(salida);
+      salida.on('close', () => {
+        abiertas.delete(salida);
+        adentro.destroy();
+      });
       peticion.pipe(adentro);
     };
-    if (estado.retraso) setTimeout(enviar, estado.retraso);
+    const esDocumento = String(peticion.headers.accept ?? '').includes('text/html');
+    const retraso = Math.max(estado.retraso, esDocumento ? estado.retrasoDeDocumentos : 0);
+    if (retraso) setTimeout(enviar, retraso);
     else enviar();
   }
 
@@ -155,6 +174,8 @@ export async function abrirFrente({ token, uid }) {
     },
     google,
     peticiones,
+    /** Un despliegue: el contenedor de antes se apaga y se lleva sus conexiones. */
+    cortarLoAbierto: () => abiertas.forEach((salida) => salida.destroy()),
     estado,
     cerrar: () => {
       servidor.closeAllConnections();
