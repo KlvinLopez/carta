@@ -4686,6 +4686,11 @@ export interface components {
              * @enum {string}
              */
             variante_entrada: "segura" | "comoda";
+            /**
+             * Enlace Personal
+             * @description `https://{DOMINIO}/staff/{slug}`: la entrada del personal, en la dirección de la carta. El panel la enseña y la copia tal cual: vive en otra dirección (AC-43.9).
+             */
+            readonly enlace_personal: string;
         };
         /** ResultadoImportacion */
         "ResultadoImportacion-Input": {

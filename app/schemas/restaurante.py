@@ -7,8 +7,9 @@ from typing import Annotated, Any, Literal
 from urllib.parse import urlsplit
 from uuid import UUID
 
-from pydantic import AfterValidator, Field, StringConstraints, model_validator
+from pydantic import AfterValidator, Field, StringConstraints, computed_field, model_validator
 
+from app.core.enlaces import url_del_personal
 from app.schemas.comun import (
     SIN_CONTROL,
     SIN_CONTROL_SALVO_SALTOS,
@@ -45,6 +46,16 @@ class RestauranteRespuesta(Esquema):
     creado_en: datetime
     horario: HorarioRestaurante
     variante_entrada: VarianteEntrada = Field(default="segura", description=DESCRIPCION_VARIANTE)
+
+    @computed_field(  # type: ignore[prop-decorator]
+        description=(
+            "`https://{DOMINIO}/staff/{slug}`: la entrada del personal, en la dirección de la "
+            "carta. El panel la enseña y la copia tal cual: vive en otra dirección (AC-43.9)."
+        )
+    )
+    @property
+    def enlace_personal(self) -> str:
+        return url_del_personal(self.slug)
 
     @model_validator(mode="before")
     @classmethod

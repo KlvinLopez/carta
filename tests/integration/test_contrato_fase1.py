@@ -188,6 +188,7 @@ async def test_el_crud_heredado_responde_con_el_esquema_v1(
         "logo_url",
         "horario",
         "variante_entrada",  # T-4.22
+        "enlace_personal",  # T-4.39
         "tema",
         "activo",
         "creado_en",
@@ -618,8 +619,9 @@ CAMPOS = {
             "creado_en",
             "horario",
             "variante_entrada",  # T-4.22, 03 §2.6
+            "enlace_personal",  # T-4.39
         },
-        {"id", "nombre", "slug", "tema", "activo", "creado_en", "horario"},
+        {"id", "nombre", "slug", "tema", "activo", "creado_en", "horario", "enlace_personal"},
     ),
     "DetalleError": (
         {"codigo", "mensaje", "detalles", "request_id"},
