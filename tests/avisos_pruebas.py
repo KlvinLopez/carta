@@ -33,6 +33,7 @@ from app.services import avisos
 from app.services import sesion as servicio_sesion
 from tests import fabricas
 from tests.aparato_pruebas import poner_aparato
+from tests.borrado_pruebas import borrado_fisico
 from tests.llave_pruebas import llaves_confirmadas, poner_llave
 
 RUTA_LINEA = "/api/v1/p/sesion/eventos"
@@ -61,13 +62,6 @@ class MesaConfirmada:
         async with async_session() as sesion:
             parametros = {"r": self.restaurante}
             await sesion.execute(
-                text(
-                    "UPDATE orden_personal SET estado = 'armando', bloqueada = false "
-                    "WHERE sesion_id IN (SELECT id FROM sesion_grupal WHERE restaurante_id = :r)"
-                ),
-                parametros,
-            )
-            await sesion.execute(
                 text("DELETE FROM evento_analitica WHERE restaurante_id = :r"), parametros
             )
             # Las claves de idempotencia no cuelgan del restaurante (`<operación>:<miembro>`,
@@ -81,9 +75,10 @@ class MesaConfirmada:
                 ),
                 parametros,
             )
-            await sesion.execute(
-                text("DELETE FROM sesion_grupal WHERE restaurante_id = :r"), parametros
-            )
+            async with borrado_fisico(sesion):
+                await sesion.execute(
+                    text("DELETE FROM sesion_grupal WHERE restaurante_id = :r"), parametros
+                )
             # El dueño de pruebas que da la llave (T-4.22, `tests/llave_pruebas.py`): su usuario
             # no se va con el restaurante.
             usuarios = (
@@ -98,14 +93,15 @@ class MesaConfirmada:
                 .scalars()
                 .all()
             )
-            await sesion.execute(text("DELETE FROM restaurante WHERE id = :r"), parametros)
-            await sesion.execute(
-                text(
-                    "DELETE FROM usuario u WHERE u.id = ANY(:u) AND NOT EXISTS "
-                    "(SELECT 1 FROM operador_restaurante o WHERE o.usuario_id = u.id)"
-                ),
-                {"u": list(usuarios)},
-            )
+            async with borrado_fisico(sesion):
+                await sesion.execute(text("DELETE FROM restaurante WHERE id = :r"), parametros)
+                await sesion.execute(
+                    text(
+                        "DELETE FROM usuario u WHERE u.id = ANY(:u) AND NOT EXISTS "
+                        "(SELECT 1 FROM operador_restaurante o WHERE o.usuario_id = u.id)"
+                    ),
+                    {"u": list(usuarios)},
+                )
             await sesion.commit()
             assert await sesion.get(Restaurante, self.restaurante) is None
 

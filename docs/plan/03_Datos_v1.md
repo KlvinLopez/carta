@@ -185,7 +185,7 @@ El ámbito `cambio:{miembro_id}` (T-4.45, AC-34.6) no guarda una clave del telé
 | `mesa` (`activa`, `numero`, capacidad, código) | restaurante; y mesa de la sesión viva de esa mesa | `leer_estado` lee la mesa; dar de baja una mesa cierra la mesa para el comensal (410) |
 | `restaurante` (`activo`, horarios, zona, ajuste fuera de horario) y ajustes por restaurante | restaurante; y mesa de cada sesión viva del restaurante | `leer_estado` lee `Restaurante.activo`; los ajustes cambian el estatus |
 | `personal_restaurante` (`activo`, rol, `sesiones_desde`, nombre: el disparador es `UPDATE OF` esas columnas, no avisa por cada intento de PIN ni por `ultimo_acceso_en`) | restaurante | La línea del personal revalida la identidad (AC-40.11) |
-| `permiso_rol` | restaurante | La lee el estado del personal (lo que puede hacer quien entra); fija en la v1, pero avisar es gratis y la v1.1 la edita. **0005 (T-3.13):** añade `ver_resumen_turno` (mesero no, capitán sí) a la lista del CHECK, a la siembra y a los restaurantes existentes; la lee un solo punto, `app/services/permisos.puede` |
+| `permiso_rol` | restaurante | La lee el estado del personal (lo que puede hacer quien entra); fija en la v1 salvo `liberar_con_cargos` del capitán (AC-36.8, T-4.46); un cambio avisa al piso. **0005 (T-3.13):** añade `ver_resumen_turno` (mesero no, capitán sí) a la lista del CHECK, a la siembra y a los restaurantes existentes; la lee un solo punto, `app/services/permisos.puede` |
 | `platillo`, `categoria_menu` | **excepción** | El menú no viaja por la línea: es público y cacheable en el borde y se refresca cada 25 s (ADR-016). `leer_estado` lee sólo el **nombre** del platillo de lo que se pide (T-3.2: `mi_orden` y los ítems de cada miembro); renombrar un platillo con órdenes en curso no despierta a la mesa y el nombre nuevo se ve en el siguiente cambio de la mesa o al vencer la memoria (60 s) |
 | `operador_restaurante` (`INSERT`, `DELETE` y `UPDATE OF activo, rol`; **0008, T-3.7**) | restaurante | La línea del panel del dueño (`GET /admin/eventos`) revalida en cada aviso y latido que el usuario siga siendo dueño activo (`permisos.ROLES_DUENO`); la baja o el cambio de rol la cierran con `fin` (`acceso_revocado`) en el acto. El disparador no ve un cambio de `usuario_id` o `restaurante_id` de la fila: ningún código los escribe (un operador se da de alta o de baja, no se muda); si alguno llegara a escribirlos, se amplía la lista de columnas |
 | `duda_mesa` (**0013, T-4.23**) | mesa (la sesión de la fila) y restaurante | «No lo conozco» lo ven los demás comensales (`SesionEstado.dudas`) y el personal (`MesaOp.dudas`, `MiembroOp.no_lo_conocen`) |
@@ -468,8 +468,8 @@ erDiagram
 |---|---|
 | INV-1 · una sesión viva por mesa | `uq_sesion_viva_por_mesa` |
 | INV-2 · una orden viva por miembro | `uq_orden_viva_por_miembro` |
-| INV-3 · ítems inmutables tras confirmar (**ajustada una vez en T-3.0, ADR-017:** se admite pasar un ítem a «cancelado por el personal» con autor y hora mientras su comanda no la empezó la cocina; ninguna otra columna cambia; una corrección es cancelar y agregar; el reparto del cargo cambia sin tocar lo que ve la cocina) | `ck_orden_bloqueada_coherente` (`bloqueada = (estado <> 'armando')`); trigger `tr_item_orden_inmutable` (INSERT, UPDATE y DELETE; mira la orden de NEW **y** la de OLD, y toma `FOR SHARE` sobre la orden para que una confirmación concurrente lo haga esperar; **0004:** su única salida es `vigente → cancelado_personal` **con autor** (persona u operador) sin cambiar otra columna, comparando las filas como JSON sin las de la cancelación (y el `SET NULL` de un autor sólo en cascada, `pg_trigger_depth() > 1`), y lee las comandas de la orden con `FOR SHARE`: con una `atendida` o `servida` falla, y un `atender` simultáneo hace esperar a la cancelación); `ck_item_orden_cancelado`; trigger `tr_orden_bloqueada_no_se_borra` (BEFORE DELETE en `orden_personal`) |
-| INV-4 · sin borrado físico con historial | `activo = false`; revisión de código; ningún `DELETE` sobre `platillo` en `app/services/` |
+| INV-3 · ítems inmutables tras confirmar (**ajustada una vez en T-3.0, ADR-017:** se admite pasar un ítem a «cancelado por el personal» con autor y hora mientras su comanda no la empezó la cocina; ninguna otra columna cambia; una corrección es cancelar y agregar; el reparto del cargo cambia sin tocar lo que ve la cocina) | `ck_orden_bloqueada_coherente` (`bloqueada = (estado <> 'armando')`); trigger `tr_item_orden_inmutable` (INSERT, UPDATE y DELETE; mira la orden de NEW **y** la de OLD, y toma `FOR SHARE` sobre la orden para que una confirmación concurrente lo haga esperar; **0004:** su única salida es `vigente → cancelado_personal` **con autor** (persona u operador) sin cambiar otra columna, comparando las filas como JSON sin las de la cancelación (y el `SET NULL` de un autor sólo en cascada, `pg_trigger_depth() > 1`), y lee las comandas de la orden con `FOR SHARE`: con una `atendida` o `servida` falla, y un `atender` simultáneo hace esperar a la cancelación); `ck_item_orden_cancelado`; trigger `tr_orden_bloqueada_no_se_borra` (BEFORE DELETE en `orden_personal`). **0015 (T-4.38):** tampoco se borra un ítem que ya fue en una comanda, esté como esté su orden; y con la puerta de §5.1 abierta los dos triggers dejan pasar sus `DELETE`, nunca un INSERT ni un UPDATE |
+| INV-4 · sin borrado físico con historial | Baja lógica (`activo` o `activa` en falso) en lo que se da de baja. **0015 (T-4.38):** la base rechaza `DELETE` y `TRUNCATE` en las 17 tablas con candado de §5.1, también si llegan por una cascada, y sólo `TRUNCATE` en otras dos (`tr_borrado_<tabla>` y `tr_vaciado_<tabla>` sobre `fn_sin_borrado_fisico`; error `R9001` con el nombre de la tabla). Sólo pasa la transacción que abre la puerta |
 | INV-6 · comanda con estado terminal | `ck_comanda_terminal` ampliado con `servida` |
 | INV-7 · el PIN nunca se guarda en claro | columna `pin_hash` única; prueba que inspecciona la fila tras crear |
 | INV-8 · una comanda sólo agrupa órdenes de su sesión | trigger `tr_comanda_orden_misma_sesion` (INSERT y UPDATE en `comanda_orden`); `sesion_id` inmutable en `comanda` y `orden_personal` (`tr_comanda_sesion_inmutable`, `tr_orden_sesion_inmutable`); `UNIQUE (orden_id)` en `comanda_orden`: una orden se cobra en una sola comanda |
@@ -484,6 +484,7 @@ Reglas de toda migración (se comprueban en `tests/unit/test_modelos.py`):
 - **Toda llave foránea con `ON DELETE CASCADE` o `SET NULL` lleva un índice** cuya primera columna es la FK (los parciales no cuentan). Sin él, cada borrado o `SET NULL` en cascada recorre la tabla hija completa: medido, 2.4 s por 20 sesiones con 300 k eventos.
 - Las funciones de trigger fijan `SET search_path = pg_catalog, public`, para que una tabla temporal no suplante a la real.
 - Los CHECK de dominio viven en la base (`ck_*` arriba), no sólo en Pydantic: la base es la última línea.
+- **Toda tabla nueva se clasifica en §5.1** y, si guarda historial, su migración crea los disparadores que le tocan sobre `fn_sin_borrado_fisico` (`tests/integration/test_borrado_fisico.py`).
 
 | Consulta | Índice |
 |---|---|
@@ -497,6 +498,65 @@ Reglas de toda migración (se comprueban en `tests/unit/test_modelos.py`):
 | Métricas por rango | `idx_evento_restaurante_fecha` |
 
 Presupuesto: ninguna consulta del camino crítico del comensal o del personal supera 20 ms en la base con 10,000 platillos y 1,000 sesiones sembradas (T-4.4).
+
+### 5.1 Qué tablas no se borran (INV-4)
+
+Lleva candado la tabla que guarda historia o una identidad que no vuelve, y que la aplicación nunca borra. Las dos a las que la aplicación les quita filas al trabajar rechazan sólo que se vacíen. Queda sin nada la que tiene su propia purga (§7) y la configuración, que se vuelve a escribir. La lista es cerrada: una tabla nueva entra en una de las tres partes, aquí y en `tests/borrado_pruebas.py`; si falta, una prueba falla.
+
+**Con candado**
+
+| Tabla | Por qué |
+|---|---|
+| `restaurante` | De él cuelga todo; se da de baja |
+| `mesa` | Se da de baja; sus sesiones caerían en cascada |
+| `platillo` | Se da de baja; lo pedido lo cita |
+| `categoria_menu` | Se da de baja; al borrarla sus platillos quedarían sin categoría |
+| `personal_restaurante` | Se da de baja; firma quién atendió, sirvió y cobró, y al borrarla esas firmas quedarían vacías |
+| `operador_restaurante` | Se da de baja; dice quién fue dueño o gerente |
+| `usuario` | Firma lo que hizo el dueño (comandas, marcas, llamadas), y al borrarlo esas firmas quedarían vacías. La aplicación nunca lo borra; quien pida que se borren sus datos pasa por la puerta |
+| `aparato_personal` | Se da de baja; desde qué aparato se trabajó (AC-41.5) |
+| `sesion_grupal` | La visita de un grupo a la mesa: sus comensales, órdenes, comandas y marcas |
+| `miembro_sesion` | La cuenta, la propina y el pago de cada comensal |
+| `orden_personal` | Lo que pidió cada quien. La que se arma se vacía ítem por ítem o se cierra; nunca se borra |
+| `comanda` | Regla dura 8: ninguna se pierde |
+| `comanda_orden` | Qué órdenes llevó cada comanda (INV-8) |
+| `marca_ciclo` | Quién hizo cada paso de la mesa y a qué hora (ADR-017, punto 11) |
+| `movimiento_cargo` | Quién le pasó una cuenta a quién. Sólo existe sobre ítems que ya fueron a la cocina, así que quitar un ítem de la orden que se arma no la toca |
+| `llamada_mesero` | Cuándo llamó la mesa y quién la atendió |
+| `duda_mesa` | Los avisos de «No lo conozco»; se resuelven, no se quitan |
+
+**Sólo contra el vaciado**
+
+Sus filas se quitan una a una; la tabla entera, no (`TRUNCATE` no pasa por INV-3, que mira fila por fila).
+
+| Tabla | Por qué |
+|---|---|
+| `item_orden` | El comensal quita lo que todavía arma. Lo confirmado, y lo que ya fue en una comanda, no se borra: lo protege INV-3 |
+| `reparto_cargo` | Se va con su ítem, y al pasar una cuenta dos partes del mismo cargo se suman en una. Borrarlo a mano sí es posible: deja un cargo sin responsable, que la cuenta de la mesa sigue sumando y señala aparte |
+
+**Sin candado**
+
+| Tabla | Por qué |
+|---|---|
+| `ajuste_restaurante` | Configuración: una fila por restaurante |
+| `permiso_rol` | Configuración: sin su fila no hay permiso, y se vuelve a sembrar |
+| `clave_idempotencia` | Purga propia (24 h) |
+| `solicitud_entrada` | Purga propia (24 h después de vencer) |
+| `codigo_aparato` | Purga propia (un día después de vencer) |
+| `importacion_menu` | Caduca a los 90 días de confirmar; lo confirmado ya es menú |
+| `visita_analitica` | Purga propia (24 meses) |
+| `conteo_platillo_dia` | Purga propia (24 meses) |
+| `lote_analitica` | Purga propia (24 h) |
+| `evento_analitica` | Ya no se escribe (ADR-022); la retira una migración de contracción |
+| `llave_mesa` | Credencial de unos minutos; su purga se decide con el piloto |
+| `entrada_por_red` | Un número por restaurante y día |
+
+**La puerta.** `SET LOCAL carta.borrado_fisico = 'si'` deja borrar hasta el final de esa transacción. La abren `scripts/seed.py` (sólo en desarrollo) y el ayudante de las pruebas; más adelante, la purga de 24 meses y la baja de un restaurante. Ningún módulo de `app/` la abre.
+
+- Con `SET` a secas PostgreSQL deja el valor puesto en la conexión, y con un pool, en la de otra petición. Por eso la función, al dejar pasar un borrado, cierra ese valor: al confirmar, la conexión vuelve cerrada. **Límite:** si el `SET` a secas no borró nada, o borró y se deshizo, queda abierta para la siguiente transacción que borre, y con ella se cierra.
+- Abierta, también se borran las órdenes confirmadas y sus ítems: sin eso no podría irse una sesión que llegó a pedir. De INV-3 abre sólo los `DELETE`: agregar o cambiar un ítem de una orden confirmada se rechaza igual. Y una marca del ciclo no se borra suelta ni con la puerta: se va con su sesión (ADR-017, punto 11).
+- **Quién la abre y qué borra `app/` lo vigilan dos pruebas que leen el texto del código** (`tests/integration/test_borrado_fisico.py`): el nombre de la puerta fuera de su lista de archivos, y todo borrado de una tabla con candado o cuya tabla no sepan leer. Ven un descuido, no a quien arme el nombre a trozos; a ése lo detiene la base, salvo que abra la puerta.
+- **Es contra los descuidos, no contra quien tiene la contraseña de la base**, que puede abrirla, apagar un disparador o quitar la tabla entera. Para eso están los respaldos (05 §4).
 
 ---
 
@@ -519,7 +579,7 @@ Una inyección SQL con `carta_app` puede leer o alterar filas, pero no borrar el
 | la visita y el conteo por platillo y día (T-4.28, [ADR-022](../mvp/adr/ADR-022-analitica-por-visita.md)) | 24 meses desde su día, en la zona del restaurante (registro B9). La visita cae antes si cae su miembro (cascada con la purga de sesiones) | purga en lotes de `TrabajoPeriodico` (`analitica.purgar_visitas` y `purgar_conteos`, con el corte de cada zona) |
 | lotes recientes de la analítica (T-4.28) | 24 h | purga en lotes de `TrabajoPeriodico` (`analitica.purgar_lotes`) sobre `idx_lote_analitica_recibido` |
 | `evento_analitica` | desde T-4.28 no se escribe; la retira una migración de contracción una versión después (ADR-016) | — |
-| sesiones, órdenes, comandas | 24 meses, contados desde el `fin` de la sesión o, si no lo tiene, desde su última acción (`sesion.ultimas_acciones`): desde T-3.18 una mesa que nadie limpia no tiene `fin` (decisión de Calvin del 16 de diciembre de 2026). El plan gratuito, cuando exista, guardará 30 días ([ADR-020](../mvp/adr/ADR-020-historial-del-plan-gratuito.md)) | purga (todavía sin código) |
+| sesiones, órdenes, comandas | 24 meses, contados desde el `fin` de la sesión o, si no lo tiene, desde su última acción (`sesion.ultimas_acciones`): desde T-3.18 una mesa que nadie limpia no tiene `fin` (decisión de Calvin del 16 de diciembre de 2026). El plan gratuito, cuando exista, guardará 30 días ([ADR-020](../mvp/adr/ADR-020-historial-del-plan-gratuito.md)) | purga (todavía sin código); cuando se escriba, abre la puerta de §5.1 en cada lote y borra la sesión: lo demás cae con ella, también lo confirmado |
 | `importacion_menu` y el PDF original | 90 días tras confirmar | borrado del bucket y de la fila |
 | `clave_idempotencia` | 24 h | purga horaria |
 | `solicitud_entrada` | 24 h después de vencer su plazo (`vence_en`; las resueltas antes esperan, como mucho, los 10 min de vigencia de más) [supuesto: igual que `clave_idempotencia`; el alias de quien pidió entrar no tiene por qué durar más] | purga periódica sobre `idx_solicitud_purga`; la pone T-3.10. Desde T-4.22 nadie crea solicitudes y desde T-4.26 nadie las resuelve: la purga sigue sólo para las filas que quedaron. Las de «fuera de horario» no tienen sesión y no las alcanza la purga de sesiones |
@@ -531,7 +591,7 @@ Una inyección SQL con `carta_app` puede leer o alterar filas, pero no borrar el
 | fotos originales | vida del platillo + 6 meses | borrado |
 | respaldos | 30 días | ciclo de vida del bucket |
 
-`restaurante` nunca se borra físicamente: la baja es `activo = false` más una exportación. Por eso `item_orden.platillo_id` es `ON DELETE RESTRICT` y un `DELETE FROM restaurante` con historial falla, y es lo correcto (regla dura 9).
+`restaurante` nunca se borra físicamente: la baja es `activo = false` más una exportación. La base rechaza un `DELETE FROM restaurante`, tenga o no historial (§5.1), e `item_orden.platillo_id` es además `ON DELETE RESTRICT` (regla dura 9). Las purgas que ya corren tocan sólo tablas sin candado. Para borrar de verdad un restaurante (o su semilla) van primero sus sesiones: lo pedido retiene a los platillos.
 
 ---
 

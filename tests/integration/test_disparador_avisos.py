@@ -34,6 +34,7 @@ from app.db.models import Mesa, MiembroSesion, Restaurante, SesionGrupal
 from app.services import comanda as servicio_comanda
 from app.services import sesion as servicio_sesion
 from tests import fabricas
+from tests.borrado_pruebas import borrado_fisico
 
 CANALES = ("carta_mesa", "carta_restaurante")
 
@@ -196,9 +197,12 @@ async def _crear(conexion: asyncpg.Connection) -> MesaViva:
 async def _borrar(conexion: asyncpg.Connection, datos: MesaViva) -> None:
     # La orden sigue `armando` (no bloqueada): borrar la sesión arrastra órdenes e ítems, y
     # después el restaurante su platillo (ya sin ítems que lo retengan, INV-4).
-    await conexion.execute("DELETE FROM sesion_grupal WHERE restaurante_id = $1", datos.restaurante)
-    await conexion.execute("DELETE FROM restaurante WHERE id = $1", datos.restaurante)
-    await conexion.execute("DELETE FROM usuario WHERE id = $1", datos.usuario)
+    async with borrado_fisico(conexion):
+        await conexion.execute(
+            "DELETE FROM sesion_grupal WHERE restaurante_id = $1", datos.restaurante
+        )
+        await conexion.execute("DELETE FROM restaurante WHERE id = $1", datos.restaurante)
+        await conexion.execute("DELETE FROM usuario WHERE id = $1", datos.usuario)
 
 
 @pytest.fixture
@@ -464,7 +468,8 @@ async def test_borrar_y_mover_tambien_avisan(
 ) -> None:
     """DELETE avisa por la fila vieja (quitar la llamada atendida, por ejemplo)."""
     async with escritor.transaction():
-        await escritor.execute("DELETE FROM llamada_mesero WHERE id = $1", mesa_viva.llamada)
+        async with borrado_fisico(escritor):
+            await escritor.execute("DELETE FROM llamada_mesero WHERE id = $1", mesa_viva.llamada)
     esperados = _esperados(mesa_viva, True)
     assert sorted(await oyente.esperar(len(esperados))) == esperados
 
@@ -562,7 +567,8 @@ async def test_un_restaurante_nuevo_avisa_con_su_siembra(
         assert await oyente.esperar(1) == [("carta_restaurante", str(nuevo))]
     finally:
         async with escritor.transaction():
-            await escritor.execute("DELETE FROM restaurante WHERE id = $1", nuevo)
+            async with borrado_fisico(escritor):
+                await escritor.execute("DELETE FROM restaurante WHERE id = $1", nuevo)
 
 
 # ---------------------------------------------------------------------------

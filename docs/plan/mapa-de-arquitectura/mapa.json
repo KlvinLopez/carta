@@ -1005,6 +1005,10 @@
           "d": "La llave, la vía de entrada de cada persona y la marca «no había nadie», sólo de expansión; `0013` añade las dudas y `0014` la analítica agregada."
         },
         {
+          "ruta": "migrations/versions/0015_sin_borrado_fisico.py",
+          "d": "La base rechaza borrar o vaciar lo que guarda historia (INV-4), también en cascada; sólo pasa la transacción que abre la puerta `carta.borrado_fisico`."
+        },
+        {
           "ruta": "scripts/predespliegue.py",
           "d": "`alembic upgrade head` antes de cada despliegue, salvo con la base por delante del código."
         }
@@ -1023,7 +1027,7 @@
       "estado": {
         "hay": [
           {
-            "t": "Catorce migraciones (`0001` a `0014`), todas en el repositorio; nunca `create_all` (regla dura 3).",
+            "t": "Quince migraciones (`0001` a `0015`), todas en el repositorio; nunca `create_all` (regla dura 3).",
             "fuente": "migrations/versions/"
           },
           {
@@ -4298,6 +4302,11 @@
     },
     {"ref": "postgres", "archivo": "migrations/versions/0004_ciclo_de_la_mesa.py", "contiene": "fn_avisar_cambio"},
     {"ref": "postgres", "archivo": "migrations/versions/0001_base_v1.py", "contiene": "uq_sesion_viva_por_mesa"},
+    {
+      "ref": "postgres",
+      "archivo": "migrations/versions/0015_sin_borrado_fisico.py",
+      "contiene": "fn_sin_borrado_fisico"
+    },
     {
       "ref": "postgres",
       "archivo": "migrations/versions/0001_base_v1.py",

@@ -62,7 +62,7 @@ No se negocian sin un ADR nuevo.
 6. **Recurso de otro restaurante devuelve 404, no 403.**
 7. **Nada entra al menú desde un PDF sin que el operador confirme** (INV-9).
 8. **Ninguna comanda se pierde.** Toda comanda persiste hasta tener estado terminal.
-9. **Sin borrado físico** de entidades con historial: `activo = false`.
+9. **Sin borrado físico** de entidades con historial: `activo = false`. La base lo rechaza (03 §5.1, T-4.38); sólo la semilla y las pruebas (`tests/borrado_pruebas.py`) abren la puerta, nunca `app/`, y toda tabla nueva se clasifica ahí.
 10. **Sin datos personales ni sensibles del comensal en el servidor.** Los filtros de alérgenos viven en el teléfono.
 11. **El PIN nunca se guarda ni se registra en claro** (Argon2id).
 12. **Sin secretos en el repositorio.** Todo por variable de entorno.

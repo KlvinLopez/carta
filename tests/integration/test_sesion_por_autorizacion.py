@@ -39,6 +39,7 @@ from tests.aparato_pruebas import SIN_APARATO, autorizar, galleta
 from tests.avisos_pruebas import LineaCruda, escucha_en_proceso
 from tests.borde import activar as activar_borde
 from tests.borde import via_borde
+from tests.borrado_pruebas import borrado_fisico
 from tests.ciclo_pruebas import mesa_con_ronda
 from tests.conftest import Fabrica
 from tests.integration.test_aparatos_personal import (
@@ -380,10 +381,11 @@ async def confirmado(esquema_migrado: str) -> AsyncIterator[Confirmado]:
         yield datos
     finally:
         async with async_session() as s:
-            await s.execute(
-                text("DELETE FROM restaurante WHERE id = :r"), {"r": datos.restaurante_id}
-            )
-            await s.execute(text("DELETE FROM usuario WHERE id = :u"), {"u": datos.usuario_id})
+            async with borrado_fisico(s):
+                await s.execute(
+                    text("DELETE FROM restaurante WHERE id = :r"), {"r": datos.restaurante_id}
+                )
+                await s.execute(text("DELETE FROM usuario WHERE id = :u"), {"u": datos.usuario_id})
             await s.commit()
 
 
@@ -498,12 +500,13 @@ async def test_baja_y_nueva_autorizacion_mientras_la_accion_espera_su_candado(
             assert (estado, marcas) == ("abierta", 0)
         finally:
             async with real.fabrica() as s:
-                await s.execute(
-                    text("DELETE FROM operador_restaurante WHERE id = :o"), {"o": operador.id}
-                )
-                await s.execute(
-                    text("DELETE FROM usuario WHERE id = :u"), {"u": operador.usuario_id}
-                )
+                async with borrado_fisico(s):
+                    await s.execute(
+                        text("DELETE FROM operador_restaurante WHERE id = :o"), {"o": operador.id}
+                    )
+                    await s.execute(
+                        text("DELETE FROM usuario WHERE id = :u"), {"u": operador.usuario_id}
+                    )
                 await s.commit()
 
 
