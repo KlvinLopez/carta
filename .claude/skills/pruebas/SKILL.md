@@ -285,6 +285,8 @@ La CI corre con `ENTORNO=pruebas` y la sesión de agente con `desarrollo`: una p
 - **Una carrera entre dos lecturas de una pantalla con canal (heredado de T-3.7):** no la reproduzcas con un `cambio` de versión inventada: el canal repite la lectura a los 300 ms cuando la respuesta no trae la versión anunciada y la tapa. Dispárala con una lectura **sin anuncio** (`ocultar(true)` y `ocultar(false)` de `personal/utilesPrueba.tsx`, una acción o el modo degradado) y retén una de las dos lecturas con una compuerta (`frontend/src/personal/heredado-piso-t37.test.tsx`).
 2. **Una pantalla de espera sin línea** (hoy, la del aparato del personal que espera su autorización) usa `iniciarSondeo` de `compartido/eventos/sondeo.ts`, no `iniciarCanal`; su vitest de pestaña oculta es `sondeo.test.ts`. Un 403 `FUERA_DE_LA_MESA` (lectura, `fin` por `retirado` o acción de orden o cuenta) pasa por `useEntrada.fueraDeLaMesa`: pone la pantalla y detiene el canal.
 3. `frontend/scripts/capturas-comensal.mjs` mide 375×667 y 820×1180 las pantallas `t315-*`; `window.__sim` deja que Playwright haga lo del personal.
+4. **«Se manda lo que la persona vio» sólo se prueba con un caso donde el valor cambia entre verlo y mandarlo** (T-4.53: la suite seguía en verde mandando el total de ahora). La primera petición se pierde **sin aplicarse** (`fallarUnaVez` con `SIN_RED`; `perderRespuesta` la aplica), el dato cambia, la mesa nueva se pinta y entonces se repite o se toca.
+5. **`getByRole` no convierte el espacio que no se parte en espacio; `getByText` sí.** Un nombre accesible con `\u00a0` («Ana ●2») se escribe con `\u00a0` en la prueba.
 
 
 ## Acciones del personal sobre una mesa (trampas de T-3.11)
