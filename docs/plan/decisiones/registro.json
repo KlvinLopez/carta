@@ -1245,11 +1245,11 @@
       "titulo": "Dar de baja un restaurante: primero se apaga, y se borra cuando conteste el abogado",
       "tu_respuesta": "En dos etapas: apagar antes del piloto y borrar cuando conteste el abogado.",
       "decision": "Etapa 1, antes del piloto: el dueño apaga su restaurante desde Ajustes, lo puede volver a abrir y descarga su carta. No se borra nada. Etapa 2: borrar, cuando el abogado diga qué hay que guardar y cuánto tiempo.",
-      "quien": "La maestra, con dos tareas: T-4.47 (servidor) y T-4.48 (pantallas). Antes de programar las pantallas te enseña dos capturas.",
+      "quien": "La maestra. El servidor ya está (T-4.47); siguen las pantallas (T-4.48), y antes de programarlas te enseña dos capturas.",
       "cuando": "Antes del piloto",
       "fuente": "docs/specs/006-baja-de-un-restaurante/spec.md (etapa 1 aprobada el 23 de diciembre de 2026); docs/mvp/adr/ADR-024-baja-de-un-restaurante.md; docs/plan/04_Fases_y_Tareas.md §8 (T-4.47 y T-4.48)",
       "tambien": ["E3"],
-      "tu_parte": "La pregunta al abogado va en P7. Y falta el correo de contacto de Carta: es la tarjeta B28.",
+      "tu_parte": "Contesta B28, el correo de contacto de Carta: las pantallas lo necesitan. La pregunta al abogado va en P7.",
       "problema": [
         "Con mesas abiertas no hay baja: primero se cierran.",
         "Para la etapa 2 te preguntará cuántos días hay para arrepentirse."
