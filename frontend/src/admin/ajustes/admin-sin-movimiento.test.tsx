@@ -325,6 +325,18 @@ describe('sin una respuesta clara al guardar', () => {
   });
 
   // @ac AC-30.15
+  it('si lo que se perdió era sólo un sonido y no quedó, tampoco dice «Guardado»', async () => {
+    const { sim, u } = montar();
+    sim.fallarUnaVez('cambiar', sinRed());
+    await u.click(sonido('Rojo'));
+    await u.click(guardar());
+    expect(await seccion().findByRole('alert')).toHaveTextContent(SIN_CONFIRMAR);
+    expect(seccion().queryByRole('status')).not.toBeInTheDocument();
+    expect(sonido('Rojo')).toBeChecked();
+    expect(guardar()).toBeEnabled();
+  });
+
+  // @ac AC-30.15
   it('si tampoco se puede leer, dice que no lo sabe y el botón sigue activo aunque se vuelva a escribir lo de antes', async () => {
     const { sim, u } = montar();
     sim.alContestar('cambiar', lanza(sinRed()));
@@ -528,6 +540,22 @@ describe('con el panel abierto desde hace horas', () => {
     await u.click(guardar());
     expect(await seccion().findByRole('status')).toHaveTextContent('Guardado.');
     expect(cuerpos(sim)).toHaveLength(0);
+  });
+
+  // @ac AC-30.15
+  it('una lectura que salió antes de guardar y llega después no regresa los tiempos de antes', async () => {
+    const { sim, u, guardados } = montar();
+    let contestar!: () => void;
+    sim.alContestar('leer', () => new Promise<void>((listo) => (contestar = listo)));
+    await escribir(u, 'Revisar', '30'); // choca con el rojo: al salir del campo se lee
+    await u.tab();
+    await waitFor(() => expect(contestar).toBeDefined());
+    await escribir(u, 'Revisar', '60');
+    await u.click(guardar());
+    expect(await seccion().findByRole('status')).toHaveTextContent('Guardado.');
+    await act(async () => contestar());
+    expect(minutos('Revisar')).toHaveValue('60');
+    expect(guardados.at(-1)!.mesas_sin_movimiento!.revisar_min).toBe(60);
   });
 
   // @ac AC-30.15
