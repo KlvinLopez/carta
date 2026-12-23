@@ -293,7 +293,8 @@
     {"tarjeta": "B25", "archivo": "app/services/sesion.py", "contiene": "INTERVALO_CIERRE_SEGUNDOS = 300.0"},
     {"tarjeta": "B26", "archivo": "frontend/src/admin/personal/SeccionAparatos.tsx", "contiene": "Autorizar un aparato"},
     {"tarjeta": "B27", "archivo": "app/services/sesion.py", "contiene": "\"notas\": item.notas,"},
-    {"tarjeta": "B27", "archivo": "frontend/src/comensal/orden/HojaOrden.tsx", "contiene": "i.notas ? <span"}
+    {"tarjeta": "B27", "archivo": "frontend/src/comensal/orden/HojaOrden.tsx", "contiene": "i.notas ? <span"},
+    {"tarjeta": "A4", "archivo": "frontend/src/personal/Mesas.tsx", "contiene": "<h2>Sin movimiento</h2>"}
   ],
   "tarjetas": [
     {
@@ -1076,17 +1077,17 @@
       "fecha": "2026-12-22"
     },
     {
-      "id": "A4", "seccion": "por_hacer",
+      "id": "A4", "seccion": "hecho",
       "titulo": "Una mesa sin movimiento: cuatro tiempos, y cada uno con sonido o sin él",
       "tu_respuesta": "El dueño puede cambiar las cuatro cifras (20, 40, 80 y 120), siempre en ese orden. En vez de un tiempo aparte para una alarma, cada zona tiene su aviso de sonido habilitado o no. No habría «Liberar»: los comensales siguen el ciclo de la mesa. Y sobre el dibujo: sí, así; de fábrica sólo suena el de 80 min.",
-      "decision": "Un restaurante nace con 20 (amarillo), 40 (rojo), 80 (revisar) y 120 minutos (cerrar primero) sin acciones, y el dueño los cambia en Ajustes. Cada zona suena o no; de fábrica sólo suena la de 80, y el verde nunca. El aviso ofrece «Todo bien» y «Cerrar la cuenta», nunca «Liberar». Al cerrar la cuenta, Carta pregunta si está seguro, la mesa ya no puede pedir y sus teléfonos pasan a la pantalla de pagar.",
-      "quien": "La maestra, con tres tareas. Hechas: T-4.57 (el teléfono del comensal abre su cuenta solo cuando el personal la cierra) y T-4.55 (los cuatro tiempos y los sonidos, en Ajustes). Falta T-4.56 (el aviso en la app del personal y en tus pedidos en vivo): hasta entonces «Revisar» y los sonidos se guardan pero no hacen nada.",
-      "cuando": "Antes de v0.3.0",
+      "decision": "Un restaurante nace con 20 (amarillo), 40 (rojo), 80 (revisar) y 120 minutos (cerrar primero) sin acciones, y el dueño los cambia en Ajustes. Cada zona suena o no; de fábrica sólo suena la de 80, y el verde nunca. Desde «revisar», la mesa sale arriba de la lista con «Todo bien»; dentro de la mesa el aviso ofrece además «Cerrar la cuenta», nunca «Liberar». Al cerrar la cuenta, Carta pregunta si está seguro, la mesa ya no puede pedir y sus teléfonos pasan a la pantalla de pagar. Suena una vez por aparato, en la app del personal y en tus pedidos en vivo.",
+      "quien": "La construyeron T-4.57 (el teléfono del comensal abre su cuenta solo cuando el personal la cierra), T-4.55 (los tiempos y los sonidos, en Ajustes) y T-4.56 (el aviso en la app del personal y en tus pedidos en vivo). Falta oírlo en un iPhone de verdad: va con la prueba de los tres teléfonos.",
       "problema": [
         "Si nadie en la mesa ha consumido nada, no hay cuenta que cerrar: el aviso ofrece sólo «Todo bien», y al dar la entrada se conserva «Liberar».",
         "Si alguien se fue y su cuenta quedó en la mesa, el aviso lleva a esa cuenta: hasta resolverla no se puede cerrar la de todos.",
         "Si todos se fueron sin pagar, se cierra la cuenta y quien tenga permiso libera la mesa desde su detalle, como hoy.",
-        "Con la app del personal cerrada el aviso no suena: se ve al abrirla."
+        "Con la app cerrada, en segundo plano o con el teléfono bloqueado el aviso no suena: se ve al abrirla. Si sólo se fue la red, suena una vez al volver.",
+        "Si alguien de la mesa dijo «No lo conozco», la fila dice «Revisar» y lleva a la mesa, porque «Todo bien» también borra esa duda."
       ],
       "relacion": [],
       "fuente": "docs/specs/001-ciclo-de-la-mesa/spec.md (AC-29.19, AC-30.6, AC-30.9 y AC-30.13 a AC-30.16); docs/specs/004-la-llave-de-la-mesa/spec.md (AC-42.18); docs/plan/04_Fases_y_Tareas.md §8 (T-4.55, T-4.56 y T-4.57)",
@@ -1121,7 +1122,9 @@
             }
           ]
         }
-      ]
+      ],
+      "pr": "https://github.com/KlvinLopez/carta/pull/188",
+      "fecha": "2026-12-23"
     },
     {
       "id": "B9", "seccion": "hecho",
@@ -1689,6 +1692,7 @@
         "Cada teléfono que haga de mesero necesita que lo autorices en el panel: Personal → Aparatos autorizados.",
         "Sigue las secciones «Tres teléfonos y un iPhone» y «El iPhone y el aparato autorizado» de docs/piloto/ensayo.md. Escanear sólo enseña el menú: para sentarse, el mesero toca «Dar entrada» en la mesa y cada teléfono escribe el código o lee el QR de su pantalla. Además prueba: el movimiento de las pantallas (C7) «Ya estás en otra mesa», con «Seguir en la mesa N» (A5), y «Cambiarme a esta mesa»: con algo pedido te deja donde estabas y te dice por qué; sin nada pedido te cambia (A6).",
         "En el iPhone: añade Carta a la pantalla de inicio y da de baja el aparato con la persona dentro. Anota el nombre del aparato.",
+        "Oye el aviso de una mesa sin movimiento en el iPhone (A4): en Ajustes baja los tiempos a 1, 2, 3 y 4 minutos, deja quieta una mesa y espera a que suene una vez a los 3. Los pasos están en la sección «El aviso de una mesa sin movimiento, en un iPhone» de docs/piloto/ensayo.md. Al terminar regrésalos a 20, 40, 80 y 120.",
         "Al terminar, pega la tabla llena en el chat."
       ]
     },
