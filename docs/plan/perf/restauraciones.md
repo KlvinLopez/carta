@@ -55,14 +55,14 @@ El mismo guion ensaya ahora, en local, el día que se pierde: el código de **ay
 | Qué se comprobó | Resultado |
 |---|---|
 | La copia es igual al origen | huella de cada fila de sus 32 tablas y catálogo completo (columnas, índices, disparadores, restricciones y funciones: 767 objetos), no sólo los conteos |
-| Guardas de `restaurar.sh` | 23 rechazos con el código y el mensaje esperados. Los de esta tarea: servidor que no contesta, nombre de base que no es temporal o con caracteres raros, la dirección completa pegada en `PGHOST` o en `PGPORT` (sin repetirla), otra conexión abierta en la base, un archivo cuyo final `age` no verifica, un respaldo de cuando la base ya estaba vacía (código 6) y una fila que viola un CHECK (sin enseñar la fila). Con Control+C no deja procesos ni archivos |
+| Guardas de `restaurar.sh` | 24 rechazos con el código y el mensaje esperados. Los de esta tarea: servidor que no contesta, nombre de base que no es temporal o con caracteres raros, la dirección completa pegada en `PGHOST` o en `PGPORT` (sin repetirla), otra conexión abierta en la base, un archivo cuyo final `age` no verifica, un respaldo de cuando la base ya estaba vacía (código 6) y una fila que viola un CHECK (sin enseñar la fila). Con Control+C no deja procesos ni archivos |
 | Respaldo de una migración anterior con la imagen de hoy | `predespliegue.py` la lleva de `0013_dudas_de_la_mesa` a `0014_analitica_en_dos_tablas`; `/ready` 200, el menú 200 |
 | Respaldo de una migración posterior a la imagen que corre | avisa «la base va por delante del código», no migra, y el menú responde 200 |
 | Quien tenía la app abierta | 31 comprobaciones: «Al volver» de `deploy/README.md` §8.9 y lo que §8.8 le pide al dueño y al personal |
 | Respaldo de más de 3 días | todos los aparatos piden autorización otra vez |
 | Qué se perdió, leído de la base de antes | `deploy/recuperacion/que_se_perdio.sql` da las cuentas que el ensayo provocó, en sus 10 renglones; también corre sobre una base de la `0004` (la de `v0.2.0`) |
 | La base de antes | igual en sus 32 tablas: conteos y huella de cada fila |
-| Ver la carta de un restaurante en la copia | `deploy/recuperacion/carta_de_antes.sql` enseña sus 22 platillos, con el precio de antes, y nada de otro restaurante |
+| Ver la carta de un restaurante en la copia | `deploy/recuperacion/carta_de_antes.sql` enseña sus 22 platillos, con el precio de antes, dice cuáles no salían en el menú y no trae nada de otro restaurante |
 | `pytest tests/integration -q` sobre la copia sin datos | 3,340 pasaron en 830 s, 0 fallaron |
 
 **La aplicación apagada, vista en un navegador** (22 de diciembre de 2026, Chromium de la sesión, un guion que no se guarda). Los teléfonos abiertos contra dos workers locales, detrás de un intermediario que corta las líneas y empieza a contestar lo que contestaría Railway sin ningún despliegue: un 404 o un 502 en JSON (**cuál de los dos, la documentación no lo dice: [ensayo]**).

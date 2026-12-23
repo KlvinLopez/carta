@@ -294,6 +294,10 @@ pg_dump --format=custom --no-password --dbname="$ESQUEMA" | cifrar "$TMP/sin_res
 rechaza 6 "un respaldo con sus tablas y sin restaurantes" -- restaurar --archivo "$TMP/sin_restaurantes.dump.age" --base "carta_test_sin_restaurantes_$SUFIJO" --crear
 rechaza 5 "ultimo elige el más reciente (aquí uno dañado) y no restaura nada" -- rcl scripts/restaurar.sh ultimo --entorno staging --llave "$TMP/llave.txt" --base "carta_test_r2_$SUFIJO" --crear --sin-datos
 dice "bajando 2026-12-19T050000Z.dump.age"
+# El de las 04:00 y, el mismo día, otro hecho a mano más tarde: con la hora se toma el primero (§8.6, paso 6).
+rechaza 0 "con la hora, el respaldo de siempre y no uno posterior del mismo día" -- rcl scripts/restaurar.sh 2026-12-19T04 --entorno staging --llave "$TMP/llave.txt" --base "carta_test_restauracion_hora_$SUFIJO" --crear --sin-datos
+dice "bajando 2026-12-19T040015Z.dump.age"
+rechaza 4 "fecha sin respaldo a esa hora" -- rcl scripts/restaurar.sh 2026-12-18T05 --entorno staging --llave "$TMP/llave.txt" --base "carta_test_no_existe_$SUFIJO" --crear
 rechaza 4 "fecha sin respaldo" -- rcl scripts/restaurar.sh 2026-12-01 --entorno staging --llave "$TMP/llave.txt" --base "carta_test_no_existe_$SUFIJO" --crear
 rechaza 2 "R2 sin credenciales" -- env -u R2_ENDPOINT PATH="$TMP/bin:$PATH" scripts/restaurar.sh ultimo --entorno staging --llave "$TMP/llave.txt" --base "carta_test_no_existe_$SUFIJO"
 no_existe "carta_test_no_existe_$SUFIJO"
@@ -449,6 +453,12 @@ PLATILLOS="$(psq -d "$NUEVA" -c "SELECT count(*) FROM platillo p JOIN restaurant
 [ "$PLATILLOS" -gt 0 ] && [ "$(wc -l <"$TMP/carta")" -eq "$PLATILLOS" ] || fallar "carta_de_antes.sql no trae los $PLATILLOS platillos de La Ceiba"
 [ -z "$(psql --no-psqlrc -X -At -d "$NUEVA" -v restaurante=otro -f deploy/recuperacion/carta_de_antes.sql)" ] || fallar "carta_de_antes.sql trae platillos de otro restaurante"
 echo "   ok: carta_de_antes.sql enseña los $PLATILLOS platillos de La Ceiba y de nadie más"
+# Una categoría dada de baja no toca sus platillos, y el menú deja de enseñarlos: la lectura tiene que decirlo.
+grep -q 'categoría dada de baja' "$TMP/carta" && fallar "la semilla ya trae una categoría de baja: este caso no prueba nada"
+OCULTOS="$(psq -d "$NUEVA" -c "WITH baja AS (UPDATE categoria_menu SET activa = false WHERE id = (SELECT p.categoria_id FROM platillo p JOIN restaurante r ON r.id = p.restaurante_id WHERE r.slug = 'la-ceiba' AND p.activo ORDER BY p.nombre LIMIT 1) RETURNING id) SELECT count(*) FROM platillo p JOIN baja b ON b.id = p.categoria_id WHERE p.activo")"
+psql --no-psqlrc -X -At -d "$NUEVA" -v ON_ERROR_STOP=1 -v restaurante=la-ceiba -f deploy/recuperacion/carta_de_antes.sql >"$TMP/carta"
+[ "$OCULTOS" -gt 0 ] && [ "$(grep -c 'categoría dada de baja' "$TMP/carta")" -eq "$OCULTOS" ] || fallar "carta_de_antes.sql no marca los $OCULTOS platillos de una categoría dada de baja"
+echo "   ok: y dice cuáles no salían en el menú por su categoría"
 
 echo "   un respaldo más nuevo que la imagen que corre (se había vuelto atrás la versión)"
 # La copia del paso 3 está en la cabeza; el código es el de ayer, que no la conoce.

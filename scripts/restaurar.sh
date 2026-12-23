@@ -5,6 +5,8 @@
 #       (--archivo ruta/2026-12-19T040015Z.dump.age | --entorno staging --fecha 2026-12-19|ultimo) \
 #       [--crear] [--sin-datos] [--pg-restore /ruta/a/pg_restore]
 #   scripts/restaurar.sh <fecha|ultimo> --entorno staging ...      (atajo: la fecha como primer argumento)
+#   La fecha trae el ÚLTIMO archivo de ese día (UTC); con la hora, 2026-12-19T04, el último de esa hora:
+#   un respaldo hecho a mano más tarde, ya con el daño dentro, no le gana al de siempre.
 #
 # Qué hace, en este orden, y se detiene en el primer paso que falle (nada se restaura a medias:
 # `pg_restore --single-transaction`; la única excepción es un archivo cuyo final `age` no verifica, y lo dice):
@@ -119,7 +121,8 @@ else
   case "$fecha" in
     ultimo) ;;
     [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) ;;
-    *) fallo "la fecha debe ser AAAA-MM-DD o ultimo, no '$fecha'" 2 ;;
+    [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]) ;;
+    *) fallo "la fecha debe ser AAAA-MM-DD o ultimo (o AAAA-MM-DDTHH, con la hora UTC), no '$fecha'" 2 ;;
   esac
   for variable in R2_ENDPOINT R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_BUCKET_PRIVADO; do
     eval "valor=\${$variable:-}"
@@ -186,7 +189,7 @@ if [ -z "$archivo" ]; then
   if [ "$fecha" = "ultimo" ]; then
     elegido="$(grep '\.dump\.age$' "$TMP/lista" | sort | tail -n 1 || true)"
   else
-    elegido="$(grep "^${fecha}T.*\.dump\.age\$" "$TMP/lista" | sort | tail -n 1 || true)"
+    elegido="$(grep "^${fecha}.*\.dump\.age\$" "$TMP/lista" | sort | tail -n 1 || true)"
   fi
   [ -n "$elegido" ] || fallo "no hay respaldo de '$fecha' en $origen" 4
   echo "restaurar: bajando $elegido de $origen"

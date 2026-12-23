@@ -9,7 +9,9 @@
 SELECT coalesce(c.nombre, '(sin categoría)') AS "categoría",
        p.nombre AS platillo,
        p.precio,
-       CASE WHEN NOT p.activo THEN 'dado de baja' WHEN NOT p.disponible THEN 'agotado' ELSE '' END AS estado,
+       -- El menú sólo enseña los platillos de una categoría activa (app/services/menu_publico.py).
+       CASE WHEN NOT p.activo THEN 'dado de baja' WHEN c.id IS NULL THEN 'no salía en el menú'
+            WHEN NOT c.activa THEN 'categoría dada de baja' WHEN NOT p.disponible THEN 'agotado' ELSE '' END AS estado,
        coalesce(p.descripcion, '') AS "descripción"
   FROM platillo p
   JOIN restaurante r ON r.id = p.restaurante_id

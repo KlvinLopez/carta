@@ -475,13 +475,13 @@ Cada bloque se copia y se pega en la terminal (**¿Mac o Linux?** Las mismas ór
    $BASE = "carta_restauracion_" + $FECHA.Replace("-", "")
    $BASE
    ```
-6. **Restaura.** Este bloque se pega tal cual:
+6. **Restaura.** Este bloque se pega tal cual. `T04` son las 22:00, en UTC: deja fuera otro respaldo que alguien haya hecho a mano ese día.
 
    ```powershell
    docker run --rm --env-file "$env:USERPROFILE\restaurar-produccion.env" `
      -e PGHOST -e PGPORT -e PGPASSWORD -e PGUSER=postgres -e PGSSLMODE=require `
      -v "${PWD}:/repo:ro" -v "$env:USERPROFILE\llave-age.txt:/llave-age.txt:ro" carta-respaldo `
-     sh /repo/scripts/restaurar.sh $FECHA --entorno produccion --llave /llave-age.txt --base $BASE --crear
+     sh /repo/scripts/restaurar.sh "${FECHA}T04" --entorno produccion --llave /llave-age.txt --base $BASE --crear
    ```
 
    Puede pasar un minuto o más sin que se mueva nada. **Bien:** ves «restaurar: listo en N s …» y, al final, cada restaurante con el final de su enlace y sus platillos, mesas y personas. **Apunta la hora de la copia:** las 22:00 del día **anterior** a la fecha del nombre. **Sin «listo», esa base no se usa**; busca el mensaje:
@@ -557,7 +557,7 @@ Lo hecho después de la hora de la copia no está, y **lo que se había quitado 
 | Cambió un PIN, o el puesto de alguien | **Valen el PIN y el puesto viejos** | El dueño los cambia otra vez, también primero |
 | Atendió un pedido que a esa hora estaba por atender | **Vuelve a sonar como nuevo** | No se prepara: se marca atendido y servido, sin cocinar |
 | Pidió que se borraran sus datos | **Los datos vuelven** | Busca la petición en el correo de contacto de Carta. La orden para borrarlos, ese mismo día, la hace la maestra |
-| Cambió un precio o agregó un platillo | Está el precio de antes; el platillo no existe | El dueño lo cambia otra vez, **antes de abrir** |
+| Cambió un precio, o un platillo o una categoría | Todo como antes: el precio viejo, y en el menú lo que ya había quitado | El dueño lo cambia otra vez, **antes de abrir** |
 | Tomó pedidos, cerró cuentas, validó pagos | No constan; siguen en la base de antes, si abre | No se vuelven a capturar. ¿Un dueño necesita sus ventas de ese rato? Pídeselas a la maestra **antes de borrar esa base** |
 | Cerró una mesa que a esa hora estaba abierta | La mesa sale **abierta otra vez**, con lo que tenía | Sin consumo: el personal la abre y toca «Liberar la mesa». Con consumo: sólo el dueño, en su panel → **Pedidos** → la mesa → «Liberar con cargos» |
 | Dio de alta a una persona o un aparato | No existe | Se da de alta otra vez; el aparato pide un código nuevo |
@@ -571,14 +571,14 @@ Lo hecho después de la hora de la copia no está, y **lo que se había quitado 
 > 1. Si después de esa hora dieron de baja a una persona o a un teléfono, o cambiaron un PIN o el puesto de alguien, háganlo **otra vez ahora**: lo de antes volvió a valer.
 > 2. Cierren la app en cada teléfono y tableta y ábranla otra vez. Si pide PIN, es el que tenían a esa hora. Si muestra un código, el dueño lo aprueba en su panel → Personal → Aparatos autorizados.
 > 3. Pueden sonar pedidos viejos: **no los preparen**. Y verán abiertas mesas que ya se habían ido. Las vacías las libera cualquier mesero («Liberar la mesa»). Las que traen consumo las libera el dueño en su panel → Pedidos («Liberar con cargos»).
-> 4. Revisen los precios y los platillos agotados antes de servir.
+> 4. Revisen los precios, las categorías y los platillos agotados antes de servir.
 > 5. Si imprimieron QR nuevos después de esa hora, no los usen todavía: les digo cuáles reimprimir.
 >
 > Los pedidos que tomaron en papel se quedan en papel. Si necesitan sus ventas desde esa hora, díganme. Perdón por la molestia.
 
 **La lista de lo que se perdió** (sólo si la base de antes abre y conserva a tus restaurantes). [`recuperacion/que_se_perdio.sql`](recuperacion/que_se_perdio.sql) cuenta, por restaurante, qué cambió después de la copia; arriba salen los «LLAMA PRIMERO». Sólo lee. La hora va en UTC (la de Ciudad de México más 6): la del archivo `2026-12-22T040015Z` se escribe `2026-12-22T04:00:15Z`.
 
-En GitHub abre ese archivo → **Copy raw file**. En Railway, la base **de antes** → **Data** → **Query**. Pega, cambia `:'corte'` por la hora **entre comillas simples** y pulsa **Run**. ¿Sale vacía? 8.12 trae la orden para la terminal. No cuenta las mesas nuevas ni los cambios en Ajustes: pregúntaselos al dueño.
+En GitHub abre ese archivo → **Copy raw file**. En Railway, la base **de antes** → **Data** → **Query**. Pega, cambia `:'corte'` por la hora **entre comillas simples** y pulsa **Run**. ¿Sale vacía? 8.12 trae la orden para la terminal. No cuenta las mesas nuevas ni los cambios en las categorías o en Ajustes: pregúntaselos al dueño.
 
 ### 8.9 Qué le pasa a quien tiene la aplicación abierta
 
@@ -681,7 +681,7 @@ FECHA=AAAA-MM-DD; BASE=carta_restauracion_${FECHA//-/}; echo $BASE
 docker run --rm --env-file ~/restaurar-produccion.env \
   -e PGHOST -e PGPORT -e PGPASSWORD -e PGUSER=postgres -e PGSSLMODE=require \
   -v "$PWD":/repo:ro -v ~/llave-age.txt:/llave-age.txt:ro carta-respaldo \
-  sh /repo/scripts/restaurar.sh "$FECHA" --entorno produccion --llave /llave-age.txt --base "$BASE" --crear
+  sh /repo/scripts/restaurar.sh "${FECHA}T04" --entorno produccion --llave /llave-age.txt --base "$BASE" --crear
 # Paso 7: la misma de Windows
 ```
 

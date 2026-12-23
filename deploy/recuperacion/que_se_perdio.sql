@@ -6,9 +6,10 @@
 --
 --   psql -v corte=2026-12-19T04:00:15Z -f que_se_perdio.sql
 --
--- Sólo da cuentas por restaurante: ni nombres de personas, ni códigos, ni importes. Una mesa nueva no
--- sale (la tabla no guarda cuándo se creó) y un cambio en los ajustes del restaurante tampoco se
--- distingue de otros: eso se le pregunta al dueño.
+-- Sólo da cuentas por restaurante: ni nombres de personas, ni códigos, ni importes. Una mesa nueva y un
+-- cambio en una categoría (nueva, con otro nombre u orden, dada de baja) no salen, porque sus tablas no
+-- guardan cuándo; un cambio en los ajustes del restaurante tampoco se distingue de otros. Eso se le
+-- pregunta al dueño.
 --
 -- `sesiones_desde` se adelanta al dar de baja, reactivar, cambiar el rol o reasignar el PIN; el
 -- `actualizado_en` del personal no sirve: también lo mueve cada PIN que alguien escribe.
