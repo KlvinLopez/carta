@@ -3,10 +3,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { iniciarCanal, type Lectura } from '../../compartido/eventos/canal';
 import { ErrorApi } from '../../compartido/http';
 import { intervaloPorFase } from '../canal/fase';
+import { SE_DICEN_EN_LA_HOJA, useCambio } from './cambio';
 import { crearClaveDeIntento } from './claveDeIntento';
+import { dondeEstoy, type DondeEstoy } from './dondeEstoy';
 import { claseDeError, detallesDeRechazo, esTransitorio, type ClaseError, type DetallesRechazo } from './errores';
 import { espejoLocal, marcaDeMesa, type Espejo } from './espejo';
-import { RUTA_EVENTOS_COMENSAL, type EntrarRespuesta, type ItemArmado, type MesaVista, type MiembroRespuesta, type ServicioEntrada, type SesionEstado, type SesionResumen } from './servicio';
+import { RUTA_EVENTOS_COMENSAL, type DatosUnirse, type EntrarRespuesta, type ItemArmado, type MesaVista, type MiembroRespuesta, type ServicioEntrada, type SesionEstado, type SesionResumen } from './servicio';
 
 /**
  * Una sola reentrada automática tras un 401 (cubre el token de 6 h vencido). Cada `entrar` sin
@@ -44,15 +46,10 @@ export type ResultadoSalir =
   | { ok: false; motivo: 'cargos'; mensaje: string }
   | { ok: false; motivo: 'sin_conexion' | 'limite' | 'generico' | 'cerrada' | 'credencial' | 'ocupado' };
 
-/** «Cambiarme a esta mesa» (AC-34.1): `ok` sólo significa que salió y que la entrada a la mesa nueva ya corre (su resultado es la vista). */
-export type ResultadoCambio =
-  | { ok: true }
-  | { ok: false; motivo: 'cargos' | 'sin_conexion' | 'limite' | 'generico' };
-
 /** Unirse con una llave (Spec 004): lo que la hoja de unirse le dice a la persona; el resto cambia la vista. */
 export type ResultadoUnirse =
   | { ok: true; noSubieron: string[] }
-  | { ok: false; motivo: 'codigo_incorrecto' | 'llave_vencida' | 'llave_necesaria' | 'entrada_cerrada' | 'sin_conexion' | 'limite' | 'generico' | 'ocupado' };
+  | { ok: false; motivo: 'codigo_incorrecto' | 'llave_vencida' | 'llave_necesaria' | 'entrada_cerrada' | 'llena' | 'mesa_cerrando' | 'sin_conexion' | 'limite' | 'generico' | 'ocupado' };
 
 /** Con qué se une: las cifras (con el código de la mesa de este escaneo), el secreto del QR de la llave o nada (variante cómoda). */
 export interface ComoUnirse {
@@ -166,6 +163,10 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
   const reentradas = useRef(0);
   const cambiando = useRef(false);
   const [claveUnirse] = useState(crearClaveDeIntento);
+  /** La última vez que quiso unirse (con las cifras: sólo en memoria): «Cambiarme a esta mesa» la repite sin volver a escribirlas. */
+  const ultimaEntrada = useRef<DatosUnirse | null>(null);
+  /** El número de la mesa que se escaneó, para decir cuál no lo aceptó. */
+  const mesaEscaneada = useRef<number | null>(null);
   /** Lo último que se pintó, al instante (no al renderizar): un aviso tardío no pisa a uno que ya se pintó. */
   const faseRef = useRef<VistaEntrada['fase']>('cargando');
   /** Miembro vigente: un PATCH tardío de otro miembro (ya reentramos) no lo toca. */
@@ -195,6 +196,7 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
       espejo.guardar({ miembro: r.miembro.id, sesion: r.sesion.id, slug: r.sesion.restaurante.slug, mesa: codigo === null ? undefined : marcaDeMesa(codigo) });
       restaurante.current = r.sesion.restaurante.nombre;
       yoActual.current = r.miembro.id;
+      ultimaEntrada.current = null; // ya está dentro: las cifras no hacen falta
       setVista({
         fase: 'lista',
         sesion: r.sesion,
@@ -216,6 +218,7 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
       if (!vivo.current || mio !== intento.current) return null;
       if (r.tipo === 'viendo') {
         restaurante.current = r.mesa.restaurante.nombre;
+        mesaEscaneada.current = r.mesa.mesa_numero;
         faseRef.current = 'viendo';
         setVista({ fase: 'viendo', mesa: r.mesa });
       } else aplicar(r.respuesta);
@@ -422,34 +425,39 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
   }, [servicio, espejo, fallar, reentrar]);
 
   /**
-   * «Cambiarme a esta mesa» (AC-34.1, T-4.16): `POST /p/mesa/salir` con la cookie de la mesa de antes y luego `entrar` en esta.
-   * Si `salir` dice `CARGOS_SIN_PAGAR` (algo cambió entre medias) la pantalla pasa a la variante con deuda y no se entra. Si la
-   * otra mesa ya no lo tiene (401, 403 o 410) ya está libre y se entra igual. Si `entrar` falla, sale su pantalla de siempre.
+   * «Cambiarme a esta mesa» (AC-34.6, T-4.45): repite la última entrada con `cambiarme`. El espejo no se toca hasta que lo
+   * aceptan: si no, «Seguir en la mesa N» se quedaría sin saber cuál es.
    */
-  const cambiarse = useCallback(async (): Promise<ResultadoCambio> => {
-    try {
-      await servicio.salir();
-    } catch (error) {
-      if (error instanceof ErrorApi && error.estado === 409 && error.codigo === 'CARGOS_SIN_PAGAR') {
-        setVista((v) => (v.fase === 'error' && v.clase === 'ya_en_otra_mesa' && v.detalles ? { ...v, detalles: { ...v.detalles, puedeCambiarse: false } } : v));
-        return { ok: false, motivo: 'cargos' };
-      }
-      const clase = claseDeError(error);
-      if (clase !== 'cerrada' && clase !== 'fuera_de_la_mesa' && clase !== 'credencial') {
-        return { ok: false, motivo: clase === 'sin_conexion' || clase === 'limite' ? clase : 'generico' };
-      }
-    }
-    if (!vivo.current) return { ok: true };
-    espejo.olvidar();
-    await entrar();
-    return { ok: true };
-  }, [servicio, espejo, entrar]);
+  const cambio = useCambio({
+    servicio,
+    entrada: () => ultimaEntrada.current ?? { codigo: codigo ?? undefined, minutosMenu: 0, orden: [] },
+    mesaNueva: () => mesaEscaneada.current,
+    alEntrar: (r) => {
+      if (vivo.current) aplicar(r);
+    },
+    alCaminoNormal: (error) => {
+      if (!vivo.current) return;
+      // Ya no tiene otra mesa: es alguien que escaneó ésta y no pudo entrar. Vuelve a verla, con su «Unirme».
+      if (SE_DICEN_EN_LA_HOJA.includes(claseDeError(error))) void entrar();
+      else fallar(error);
+    },
+  });
+
+  /** «Ver mi mesa» sin saber si el cambio se hizo: entra a ésta si ya es suya y, si no tiene ninguna, vuelve a verla. */
+  const verMiMesa = useCallback(async (): Promise<DondeEstoy> => {
+    const r = await dondeEstoy(servicio, codigo);
+    if (!vivo.current) return r;
+    if (r.donde === 'esta') aplicar(r.respuesta);
+    else if (r.donde === 'ninguna') void entrar();
+    return r;
+  }, [servicio, codigo, aplicar, entrar]);
 
   /**
    * Unirse a la mesa con una llave (Spec 004, AC-42.6): `cifras` (con el código de la mesa que se escaneó), el secreto del QR de
    * la llave o, en la variante cómoda, nada. Lo armado sube con la persona. `Idempotency-Key` por intento (I1): se conserva sólo
    * al repetir el mismo intento tras un fallo transitorio. Lo que sólo importa a la hoja de unirse vuelve en el resultado
-   * (código equivocado, llave vencida…); mesa llena, cuenta cerrando, otra mesa o mesa cerrada cambian la vista.
+   * (código equivocado, llave vencida, mesa llena o cerrando su cuenta) y la vista no cambia: quien no pudo entrar sigue
+   * viendo el menú, con su botón. Ya en otra mesa, mesa cerrada o código que no existe sí cambian la vista.
    */
   const unirse = useCallback(
     async (como: ComoUnirse, armado: ArmadoAlUnirse): Promise<ResultadoUnirse> => {
@@ -457,17 +465,19 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
       cambiando.current = true;
       const huella = `${como.llave !== undefined ? 'l' : como.cifras !== undefined ? 'c' : 'n'}:${como.llave ?? como.cifras ?? ''}:${JSON.stringify(armado.orden)}`;
       const clave = claveUnirse.para(huella);
+      const datos: DatosUnirse = { codigo: codigo ?? undefined, cifras: como.cifras, llave: como.llave, minutosMenu: armado.minutosMenu, orden: armado.orden };
+      ultimaEntrada.current = datos;
       try {
-        const r = await servicio.unirse({ codigo: codigo ?? undefined, cifras: como.cifras, llave: como.llave, minutosMenu: armado.minutosMenu, orden: armado.orden }, clave);
+        const r = await servicio.unirse(datos, clave);
         claveUnirse.soltar();
         if (vivo.current) aplicar(r);
         return { ok: true, noSubieron: r.no_subieron ?? [] };
       } catch (error) {
         const clase = claseDeError(error);
         if (!esTransitorio(error)) claveUnirse.soltar();
-        if (clase === 'codigo_incorrecto' || clase === 'llave_vencida' || clase === 'llave_necesaria' || clase === 'entrada_cerrada' || clase === 'sin_conexion' || clase === 'limite') return { ok: false, motivo: clase };
-        // Mesa llena, cuenta cerrando, ya en otra mesa, mesa cerrada: cada una con su pantalla.
-        if (vivo.current && (clase === 'llena' || clase === 'mesa_cerrando' || clase === 'ya_en_otra_mesa' || clase === 'mesa_invalida' || clase === 'cerrada')) fallar(error);
+        if (clase === 'codigo_incorrecto' || clase === 'llave_vencida' || clase === 'llave_necesaria' || clase === 'entrada_cerrada' || clase === 'llena' || clase === 'mesa_cerrando' || clase === 'sin_conexion' || clase === 'limite') return { ok: false, motivo: clase };
+        // Ya en otra mesa, mesa cerrada, mesa que no existe: cada una con su pantalla.
+        if (vivo.current && (clase === 'ya_en_otra_mesa' || clase === 'mesa_invalida' || clase === 'cerrada')) fallar(error);
         return { ok: false, motivo: 'generico' };
       } finally {
         cambiando.current = false;
@@ -487,5 +497,5 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
     if (vivo.current && faseRef.current !== 'error') fallar(new ErrorApi(410, 'SESION_CERRADA', 'La mesa se cerró.'));
   }, [fallar]);
 
-  return { vista, reintentar: entrar, cambiarAlias, cerrarMesa, fueraDeLaMesa, unirse, salir, cambiarse };
+  return { vista, reintentar: entrar, cambiarAlias, cerrarMesa, fueraDeLaMesa, unirse, salir, cambio, verMiMesa };
 }

@@ -48,7 +48,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import delete, select, text, tuple_
+from sqlalchemy import delete, select, text, tuple_, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -162,6 +162,18 @@ async def guardar(
             # retrocede (NTP, réplicas desfasadas), la nueva quedaría como la más vieja (ronda 2).
             ClaveIdempotencia.clave != huella(clave),
         )
+        .execution_options(synchronize_session=False)
+    )
+
+
+async def vaciar(sesion: AsyncSession, ambito_: str) -> None:
+    """Quita lo guardado en un ámbito, en la transacción de quien llama. La fila se queda, con la
+    respuesta en `{}` y su hora de siempre: dice que aquello pasó y ya no dice qué. Se va con la
+    purga."""
+    await sesion.execute(
+        update(ClaveIdempotencia)
+        .where(ClaveIdempotencia.ambito == ambito_)
+        .values(respuesta={})
         .execution_options(synchronize_session=False)
     )
 

@@ -45,7 +45,7 @@ describe('los códigos retirados no tienen clase propia', () => {
 
   it('los detalles de un rechazo ya no leen la espera ni el motivo de una solicitud', () => {
     const d = detallesDeRechazo(error(409, 'MESA_POR_LIMPIAR', { restaurante: { nombre: 'La Ceiba', slug: 'la-ceiba' }, mesa_numero: 7, motivo: 'entrada_cerrada', espera_vence_en: '2026-12-13T23:40:00Z', preguntar_cada_s: 5 }));
-    expect(Object.keys(d).sort()).toEqual(['mesaNumero', 'puedeCambiarse', 'puedeLlamar', 'restauranteNombre', 'restauranteSlug']);
+    expect(Object.keys(d).sort()).toEqual(['mesaNumero', 'puedeCambiarse', 'puedeLlamar', 'restauranteNombre', 'restauranteSlug', 'sigueEnMesa']);
   });
 });
 

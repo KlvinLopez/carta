@@ -173,7 +173,7 @@ async def borrar_restaurante(fabrica: async_sessionmaker[AsyncSession], rid: UUI
             text(
                 "DELETE FROM clave_idempotencia WHERE ambito IN (SELECT op || ':' || m.id "
                 "FROM miembro_sesion m JOIN sesion_grupal g ON g.id = m.sesion_id, "
-                "unnest(ARRAY['orden_confirmar', 'orden_no_pedir']) AS op "
+                "unnest(ARRAY['orden_confirmar', 'orden_no_pedir', 'cambio']) AS op "
                 "WHERE g.restaurante_id = :r)"
             ),
             {"r": rid},

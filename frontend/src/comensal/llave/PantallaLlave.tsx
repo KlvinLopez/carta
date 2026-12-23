@@ -5,20 +5,26 @@ import { Boton } from '../../compartido/componentes';
 import { Pantalla, estilosPantalla as e } from '../../compartido/pantalla/Pantalla';
 import { almacenArmadoLocal, type AlmacenArmado } from '../armado/almacenArmado';
 import { ordenParaSubir } from '../armado/servicioArmado';
+import { useCambio } from '../entrada/cambio';
 import { crearClaveDeIntento } from '../entrada/claveDeIntento';
+import { dondeEstoy } from '../entrada/dondeEstoy';
 import { claseDeError, detallesDeRechazo, esTransitorio, type ClaseError, type DetallesRechazo } from '../entrada/errores';
 import estilosEntrada from '../entrada/Entrada.module.css';
+import { espejoLocal as espejo } from '../entrada/espejo';
 import { PantallaError } from '../entrada/PantallaError';
 import { PantallaOtraMesa } from '../entrada/PantallaOtraMesa';
 import { servicioEntradaReal } from '../entrada/PantallaEntrada';
-import type { ServicioEntrada } from '../entrada/servicio';
+import type { DatosUnirse, EntrarRespuesta, ServicioEntrada } from '../entrada/servicio';
 import { useFocoEnTitulo } from '../entrada/useFocoEnTitulo';
+import type { ServicioOrden } from '../orden/servicioOrden';
 import { leerLlaveDelEnlace, soltarLlaveDelEnlace } from './enlace';
 import { MENSAJES_UNIRSE } from './HojaUnirme';
 
 export interface PropsPantallaLlave {
   servicio?: ServicioEntrada;
   almacenArmado?: AlmacenArmado;
+  /** «Llamar a mi mesero» desde «ya estás en la mesa N»; por omisión, el real. */
+  servicioOrden?: ServicioOrden;
 }
 
 type Fallo = { clase: ClaseError; detalles: DetallesRechazo };
@@ -29,7 +35,7 @@ type Fallo = { clase: ClaseError; detalles: DetallesRechazo };
  * Se une con un toque —lo armado antes sube con la persona— y sigue en `/m/mesa`, que lee su mesa con el pase. Una llave
  * que ya no vale, o una dirección sin secreto, dicen lo mismo: «Esta entrada ya no vale».
  */
-export function PantallaLlave({ servicio = servicioEntradaReal, almacenArmado = almacenArmadoLocal }: PropsPantallaLlave) {
+export function PantallaLlave({ servicio = servicioEntradaReal, almacenArmado = almacenArmadoLocal, servicioOrden }: PropsPantallaLlave) {
   // Antes de pintar: el secreto sale de la barra en el primer render.
   const [secreto] = useState(() => leerLlaveDelEnlace());
   const navigate = useNavigate();
@@ -40,6 +46,31 @@ export function PantallaLlave({ servicio = servicioEntradaReal, almacenArmado = 
   const [aviso, setAviso] = useState<string | null>(null);
   const [claveUnirse] = useState(crearClaveDeIntento);
   const yaEnviando = useRef(false);
+  /** Lo que se mandó al tocar «Unirme»: «Cambiarme a esta mesa» lo repite. Lleva el secreto: sólo en memoria. */
+  const ultimaEntrada = useRef<DatosUnirse | null>(null);
+
+  /** Ya está en la mesa: lo armado subió y se sigue en `/m/mesa`, que la lee con el pase. */
+  const yaEnLaMesa = (r: EntrarRespuesta) => {
+    const armado = almacenArmado.leerCualquiera();
+    const faltaron = (r.no_subieron ?? []).map((id) => armado?.items.find((i) => i.platillo_id === id)?.nombre).filter((n): n is string => Boolean(n));
+    almacenArmado.limpiar();
+    navigate('/m/mesa', { replace: true, state: { entrada: r, noSubieron: faltaron } });
+  };
+  const alFallar = (error: unknown) => {
+    const clase = claseDeError(error);
+    if (clase === 'ya_en_otra_mesa' || clase === 'llave_vencida' || clase === 'llena' || clase === 'mesa_cerrando' || clase === 'cerrada' || clase === 'mesa_invalida') {
+      setFallo({ clase, detalles: detallesDeRechazo(error) });
+    } else {
+      setFallo(null);
+      setAviso((MENSAJES_UNIRSE as Record<string, string>)[clase] ?? MENSAJES_UNIRSE.generico);
+    }
+  };
+  const cambio = useCambio({
+    servicio,
+    entrada: () => ultimaEntrada.current ?? { llave: secreto ?? undefined, minutosMenu: 0, orden: [] },
+    alEntrar: yaEnLaMesa,
+    alCaminoNormal: alFallar,
+  });
 
   useEffect(() => {
     // También el estado del enrutador pierde el fragmento (el navegador ya lo perdió en `leerLlaveDelEnlace`).
@@ -62,23 +93,16 @@ export function PantallaLlave({ servicio = servicioEntradaReal, almacenArmado = 
     yaEnviando.current = true;
     setEnCurso(true);
     setAviso(null);
-    const armado = almacenArmado.leerCualquiera();
-    const orden = ordenParaSubir(armado);
+    const orden = ordenParaSubir(almacenArmado.leerCualquiera());
+    const datos: DatosUnirse = { llave: secreto, minutosMenu: almacenArmado.minutosVistos(), orden };
+    ultimaEntrada.current = datos;
     try {
-      const clave = claveUnirse.para(`l:${secreto}:${JSON.stringify(orden)}`);
-      const r = await servicio.unirse({ llave: secreto, minutosMenu: almacenArmado.minutosVistos(), orden }, clave);
+      const r = await servicio.unirse(datos, claveUnirse.para(`l:${secreto}:${JSON.stringify(orden)}`));
       claveUnirse.soltar();
-      const faltaron = (r.no_subieron ?? []).map((id) => armado?.items.find((i) => i.platillo_id === id)?.nombre).filter((n): n is string => Boolean(n));
-      almacenArmado.limpiar();
-      navigate('/m/mesa', { replace: true, state: { entrada: r, noSubieron: faltaron } });
+      yaEnLaMesa(r);
     } catch (error) {
-      const clase = claseDeError(error);
       if (!esTransitorio(error)) claveUnirse.soltar();
-      if (clase === 'ya_en_otra_mesa' || clase === 'llave_vencida' || clase === 'llena' || clase === 'mesa_cerrando' || clase === 'cerrada' || clase === 'mesa_invalida') {
-        setFallo({ clase, detalles: detallesDeRechazo(error) });
-      } else {
-        setAviso((MENSAJES_UNIRSE as Record<string, string>)[clase] ?? MENSAJES_UNIRSE.generico);
-      }
+      alFallar(error);
     } finally {
       yaEnviando.current = false;
       setEnCurso(false);
@@ -90,16 +114,19 @@ export function PantallaLlave({ servicio = servicioEntradaReal, almacenArmado = 
       <PantallaOtraMesa
         restaurante={fallo.detalles.restauranteNombre}
         detalles={fallo.detalles}
-        onCambiarse={async () => {
-          try {
-            await servicio.salir();
-          } catch (error) {
-            const clase = claseDeError(error);
-            if (clase !== 'cerrada' && clase !== 'fuera_de_la_mesa' && clase !== 'credencial') return { ok: false, motivo: clase === 'sin_conexion' || clase === 'limite' ? clase : 'generico' };
-          }
+        {...cambio}
+        servicioOrden={servicioOrden}
+        // La mesa de antes ya se cerró: la llave sigue en memoria y con ella entra directo, como cualquiera.
+        onVolverAEntrar={() => {
           setFallo(null);
           void unirse();
-          return { ok: true };
+        }}
+        onVerMiMesa={async () => {
+          const r = await dondeEstoy(servicio, null);
+          if (r.donde === 'sin_respuesta') return 'sin_respuesta';
+          // El QR de una llave no dice de qué mesa es: si el pase ya no abre la de antes, hay que escanear la mesa.
+          const deAntes = espejo.leer()?.sesion;
+          return r.donde === 'otra' && (!deAntes || deAntes === r.sesion) ? 'otra' : 'escanea';
         }}
         onSeguir={() => navigate('/m/mesa', { state: { restaurante: fallo.detalles.restauranteSlug ? { nombre: fallo.detalles.restauranteNombre ?? '', slug: fallo.detalles.restauranteSlug } : null } })}
       />

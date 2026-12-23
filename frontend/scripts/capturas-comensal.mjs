@@ -24,9 +24,15 @@
  *
  * T-4.24 (la llave de la mesa, Spec 004), con el servidor simulado en modo llave, en 375×667 y 820×1180:
  * llave-viendo (el menú sin unirse, con lo armado), llave-viendo-cerrado (fuera de horario), llave-unirme (las seis
- * casillas), llave-unirme-error («Ese código no es»), llave-agregar (QR y cifras de «Agregar a alguien»), llave-avisos
+ * casillas), llave-unirme-error («Ese código no es»), llave-unirme-llena y llave-unirme-cerrando (T-4.45), llave-agregar (QR y cifras de «Agregar a alguien»), llave-avisos
  * («Entró Comensal 2» y «¿Lo sacamos?»), llave-pantalla (el destino del QR de una llave, \`/m/llave#…\`) y llave-sin-pase;
  * mismas comprobaciones de 44 px y de desbordes.
+ *
+ * T-4.45 («Cambiarme a esta mesa», AC-34.6), en las mismas dos medidas y con las mismas comprobaciones: la persona sigue en la
+ * mesa 7, escanea la 8 y toca el botón. cambio-llena, cambio-cerrando, cambio-codigo («Ese código no es»), cambio-vencida (las
+ * cifras de una llave que ya no vale), cambio-llave (su QR), cambio-con-deuda, cambio-limite, cambio-sin-confirmar (no llega
+ * la respuesta), cambio-sin-saber (a los tres minutos), cambio-llave-sin-saber (lo mismo con el QR de la llave, tras «Ver mi
+ * mesa») y cambio-sin-mesa (la 7 ya se había cerrado: el menú de la 8 con la hoja «Unirme» y el motivo).
  *
  * También **comprueba** y sale con código ≠ 0 si: algún control tocable del menú o de la hoja mide menos
  * de 44 px de alto, el botón «Ver N platillos» queda fuera de la ventana al abrir la hoja, o el detalle del platillo
@@ -76,7 +82,7 @@ try {
   import { PantallaEntrada } from './comensal/entrada/PantallaEntrada';
   import { Menu } from './comensal/menu/Menu';
   import { PlatilloVista } from './comensal/platillo/Platillo';
-  import { CODIGO_SEMILLA, crearServicioEntradaSimulado, errorSimulado } from './mocks/servicioEntradaSimulado';
+  import { CODIGO_SEMILLA, crearServicioEntradaSimulado, errorSimulado, MIEMBRO_EN_LA_OTRA, SESION_DE_LA_OTRA } from './mocks/servicioEntradaSimulado';
   import { crearMenuSemilla, crearServicioMenuSimulado } from './mocks/servicioMenuComensalSimulado';
   import { crearServicioPlatilloSimulado } from './mocks/servicioPlatilloSimulado';
   import { MemoryRouter, Route, Routes } from 'react-router-dom';
@@ -125,6 +131,7 @@ try {
     const entrada = crearServicioEntradaSimulado({ modo: 'llave', linea: { modo: 'normal' }, abierto: modo !== 'viendo-cerrado' });
     entrada.darLlave({ cifras: '482913', secreto: 'secreto-de-prueba-aaaaaaaa', cupo: 12 });
     window.__sim = entrada;
+    window.__rechazarUnion = (codigo: string) => entrada.fallarUnaVez('unirse', errorSimulado(409, codigo));
     const orden = crearServicioOrdenSimulado({ alCambiar: (o) => entrada.fijarMiOrden(o) });
     const almacenArmado = crearAlmacenArmado();
     almacenArmado.limpiar();
@@ -152,6 +159,34 @@ try {
         </MemoryRouter>,
       );
     }
+  } else if (p && p.startsWith('t445-')) {
+    // T-4.45: el pase del teléfono es de la mesa 7 y escanea la 8 (o abre el QR de su llave).
+    const modo = p.slice(5);
+    const analitica = { registrar: () => undefined, vaciar: () => undefined, detener: () => undefined };
+    const entrada = crearServicioEntradaSimulado({ modo: 'llave', numeroMesa: 8, otraMesa: { numero: 7 }, ocupados: modo === 'llena' ? 12 : 2, linea: { modo: 'normal' } });
+    entrada.darLlave({ cifras: '482913', secreto: 'secreto-de-prueba-aaaaaaaa', cupo: 4 });
+    window.__sim = entrada;
+    localStorage.setItem('carta:invitado:v1', JSON.stringify({ miembro: MIEMBRO_EN_LA_OTRA, sesion: SESION_DE_LA_OTRA }));
+    window.__antesDelCambio = () => {
+      if (modo === 'cerrando') entrada.cerrarCuentaDeLaMesa();
+      if (modo === 'codigo') entrada.fallarUnaVez('unirse', errorSimulado(409, 'CODIGO_INCORRECTO'));
+      if (modo === 'vencida' || modo === 'llave') entrada.vencerLlave();
+      if (modo === 'con-deuda') entrada.conCargosPorPagar('Tienes platillos por servir.');
+      if (modo === 'limite') entrada.fallarUnaVez('unirse', errorSimulado(429, 'DEMASIADAS_PETICIONES'));
+      if (modo === 'llave-sin-saber') entrada.perderRespuesta();
+      if (modo === 'sin-mesa') (entrada.cerrarLaOtra(), entrada.fallarUnaVez('unirse', errorSimulado(409, 'CODIGO_INCORRECTO')));
+      if (modo === 'sin-confirmar' || modo === 'sin-saber') for (let i = 0; i < 9; i += 1) entrada.fallarUnaVez('unirse', errorSimulado(503, 'SERVICIO_OCUPADO'));
+    };
+    const almacenArmado = crearAlmacenArmado();
+    almacenArmado.limpiar();
+    createRoot(document.getElementById('app')!).render(
+      <MemoryRouter initialEntries={[modo.startsWith('llave') ? '/m/llave' : '/m/' + CODIGO_SEMILLA + '/menu']}>
+        <Routes>
+          <Route path="/m/llave" element={<PantallaLlave servicio={entrada.servicio} almacenArmado={almacenArmado} />} />
+          <Route path="/m/:codigo/*" element={<SesionMesa codigo={CODIGO_SEMILLA} servicio={entrada.servicio} servicioMenu={crearServicioMenuSimulado().servicio} servicioPlatillo={crearServicioPlatilloSimulado().servicio} servicioOrden={crearServicioOrdenSimulado().servicio} almacenArmado={almacenArmado} analitica={analitica} />} />
+        </Routes>
+      </MemoryRouter>,
+    );
   } else if (p && p.startsWith('orden-')) {
     // Mi orden (T-3.5): la mesa completa con el servicio de orden simulado. \`orden-detalle\` = detalle del platillo con el pie fijo;
     // \`orden-hoja\` = la hoja con mi orden y las rondas; \`orden-hoja-12\` = la mesa llena (12 avatares).
@@ -479,6 +514,12 @@ try {
     await pagina.getByRole('dialog', { name: 'Unirme a la mesa 7' }).waitFor();
     await pagina.getByLabel('Las seis cifras de la entrada').fill(cifras);
   };
+  const unirmeSinLugar = async (codigo, dice) => {
+    await pagina.evaluate((c) => window.__rechazarUnion(c), codigo);
+    await unirmeConCifras('482913');
+    await pagina.getByRole('button', { name: 'Entrar a la mesa' }).click();
+    await pagina.getByText(dice).waitFor();
+  };
   const dentroDeLaMesa = async () => {
     await unirmeConCifras('482913');
     await pagina.getByRole('button', { name: 'Entrar a la mesa' }).click();
@@ -500,6 +541,12 @@ try {
       await unirmeConCifras('000000');
       await pagina.getByRole('button', { name: 'Entrar a la mesa' }).click();
       await pagina.getByText('Ese código no es.').waitFor();
+    },
+    'unirme-llena': async () => {
+      await unirmeSinLugar('SESION_LLENA', /Esta mesa ya está completa/);
+    },
+    'unirme-cerrando': async () => {
+      await unirmeSinLugar('MESA_CERRANDO_CUENTA', /Esta mesa está cerrando su cuenta/);
     },
     agregar: async () => {
       await dentroDeLaMesa();
@@ -532,6 +579,54 @@ try {
       await preparar();
       await pagina.waitForTimeout(500);
       await guardar('llave-' + modo + '-' + ancho + 'x' + alto);
+      await medir(etiqueta);
+      await sinDesbordeAncho(etiqueta);
+    }
+  }
+  const t445 = {
+    llena: 'Sigues en la mesa 7',
+    cerrando: 'Sigues en la mesa 7',
+    codigo: 'Sigues en la mesa 7',
+    vencida: 'Sigues en la mesa 7',
+    llave: 'Sigues en la mesa 7',
+    'con-deuda': 'Ya estás en la mesa 7 de La Ceiba',
+    limite: 'Ya estás en la mesa 7 de La Ceiba',
+    'sin-confirmar': 'Estamos confirmando tu cambio de mesa',
+    'sin-saber': 'No pudimos confirmar tu cambio de mesa',
+    'llave-sin-saber': 'No pudimos confirmar tu cambio de mesa',
+    'sin-mesa': null, // ya no tenía otra: vuelve al menú de la 8, con la hoja «Unirme» abierta
+  };
+  for (const [ancho, alto] of [[375, 667], [820, 1180]]) {
+    await pagina.setViewportSize({ width: ancho, height: alto });
+    for (const [modo, tituloFinal] of Object.entries(t445)) {
+      const etiqueta = 'cambio-' + modo + ' ' + ancho + '×' + alto;
+      await pagina.goto(origen + '/captura-comensal.html?p=t445-' + modo + (modo.startsWith('llave') ? '#secreto-de-prueba-aaaaaaaa' : ''));
+      if (modo.startsWith('llave')) await pagina.getByRole('button', { name: 'Unirme a la mesa' }).click();
+      else {
+        await pagina.getByRole('button', { name: 'Unirme a la mesa 8' }).click();
+        await pagina.getByLabel('Las seis cifras de la entrada').fill('482913');
+        await pagina.getByRole('button', { name: 'Entrar a la mesa' }).click();
+      }
+      await pagina.getByRole('heading', { name: 'Ya estás en la mesa 7 de La Ceiba' }).waitFor();
+      await pagina.evaluate(() => window.__antesDelCambio());
+      await pagina.getByRole('button', { name: 'Cambiarme a esta mesa' }).click();
+      if (modo === 'con-deuda' || modo === 'limite') await pagina.getByRole('alert').waitFor();
+      if (modo.endsWith('sin-saber')) {
+        await pagina.getByRole('heading', { name: 'Estamos confirmando tu cambio de mesa' }).waitFor({ timeout: 9000 });
+        await pagina.evaluate(() => {
+          const deVerdad = Date.now.bind(Date);
+          Date.now = () => deVerdad() + 180_000; // pasaron los tres minutos
+          document.dispatchEvent(new Event('visibilitychange'));
+        });
+      }
+      if (tituloFinal) await pagina.getByRole('heading', { name: tituloFinal }).waitFor({ timeout: 9000 });
+      else await pagina.getByRole('dialog').getByText('Ese código no es').waitFor({ timeout: 9000 });
+      if (modo === 'llave-sin-saber') {
+        await pagina.getByRole('button', { name: 'Ver mi mesa' }).click();
+        await pagina.getByRole('alert').waitFor();
+      }
+      await pagina.waitForTimeout(500);
+      await guardar('cambio-' + modo + '-' + ancho + 'x' + alto);
       await medir(etiqueta);
       await sinDesbordeAncho(etiqueta);
     }

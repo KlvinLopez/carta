@@ -7,6 +7,7 @@ from __future__ import annotations
 import base64
 import json
 import warnings
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
@@ -24,8 +25,10 @@ from app.core.seguridad import (
     Invitado,
     emitir_token_invitado,
     invitado_actual,
+    olvidar_anterior,
     pase_caducado,
     poner_cookie_invitado,
+    renovar_pase,
     verificar_token_invitado,
     vigencia_invitado,
 )
@@ -73,6 +76,39 @@ def test_el_token_no_lleva_datos_personales() -> None:
         "iat",
         "exp",
     }
+
+
+@pytest.mark.ac("AC-34.6", "AC-30.1")
+async def test_el_pase_de_un_cambio_recuerda_al_miembro_de_antes_y_al_renovarlo_tambien(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """T-4.45: `ant` sólo está si lo hay, no cuenta para saber quién es y pasa al pase renovado
+    hasta que la lectura de la mesa lo olvida (`olvidar_anterior`), que reemite aunque sea
+    reciente."""
+    anterior = uuid4()
+    emitido = datetime.now(UTC).replace(microsecond=0) - RENOVAR_PASE_TRAS
+    monkeypatch.setattr(seguridad, "_ahora", lambda: emitido + timedelta(seconds=1))
+    token = emitir_token_invitado(replace(INVITADO, anterior=anterior), ahora=emitido)
+    leido = verificar_token_invitado(token)
+    assert leido == INVITADO and leido.anterior == anterior
+
+    async def renovado(*, olvida: bool) -> Invitado | None:
+        peticion, respuesta = _peticion(token), Response()
+        invitado = await invitado_actual(peticion)
+        if olvida:
+            olvidar_anterior(peticion, invitado)
+        renovar_pase(peticion, respuesta)
+        cookie = respuesta.headers.get("set-cookie")
+        if cookie is None:
+            return None
+        return verificar_token_invitado(cookie.split(";")[0].split("=", 1)[1])
+
+    assert await renovado(olvida=False) is None  # reciente y sin nada que olvidar
+    sin = await renovado(olvida=True)
+    assert sin == INVITADO and sin.anterior is None
+    monkeypatch.setattr(seguridad, "_ahora", lambda: emitido + RENOVAR_PASE_TRAS)
+    con = await renovado(olvida=False)
+    assert con == INVITADO and con.anterior == anterior
 
 
 @pytest.mark.ac("AC-01.2", "AC-30.5")
@@ -157,6 +193,7 @@ def test_la_carga_de_referencia_es_valida() -> None:
         {"iat": None},
         {"sub": "no-es-uuid"},
         {"rid": 7},
+        {"ant": "no-es-uuid"},
     ],
     ids=lambda c: ",".join(f"{k}={v}" for k, v in c.items()),
 )

@@ -11,6 +11,8 @@ export const MENSAJES_UNIRSE: Record<Exclude<Extract<ResultadoUnirse, { ok: fals
   llave_vencida: 'Esa entrada ya no vale: pide otra.',
   llave_necesaria: 'Para pedir desde tu teléfono, tu mesero te da la entrada a tu mesa.',
   entrada_cerrada: 'La entrada a esta mesa está cerrada; tu mesero puede dar la entrada.',
+  llena: 'Esta mesa ya está completa. Pide al mesero que te ayude a sumarte.',
+  mesa_cerrando: 'Esta mesa está cerrando su cuenta; habla con tu mesero.',
   sin_conexion: 'Sin conexión. Revisa tu señal e inténtalo de nuevo.',
   limite: 'Vamos un poco rápido. Espera unos segundos e inténtalo de nuevo.',
   generico: 'No pudimos unirte a la mesa. Inténtalo de nuevo.',
@@ -53,7 +55,7 @@ export function HojaUnirme({ abierta, onCerrar, numeroMesa, aviso = null, onUnir
       if (r.ok) return;
       if (r.motivo === 'ocupado') return;
       setProblema(MENSAJES_UNIRSE[r.motivo]);
-      // Con unas cifras que no valen se vuelve a escribir desde el principio; con un fallo de red se conservan para reintentar.
+      // Con unas cifras que no valen se vuelve a escribir desde el principio; con un fallo de red o con la mesa llena se conservan: el código es bueno.
       if (r.motivo === 'codigo_incorrecto' || r.motivo === 'llave_vencida') setCifras('');
     } finally {
       yaEnviando.current = false;
