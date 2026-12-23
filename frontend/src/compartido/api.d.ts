@@ -131,9 +131,9 @@ export interface paths {
          * Estado De Sesion
          * @description Estado de la mesa para el sondeo de 3 s (AC-02.3), con `ETag`; 304 si no cambió. Con
          *     el estado en memoria (≤ 2 s) no consulta la base, salvo la primera lectura tras entrar con el
-         *     pase de otra mesa: ésa hace que el de antes deje de valer (AC-34.6). 403 `FUERA_DE_LA_MESA` a quien el personal
-         *     quitó o salió de la mesa (AC-31.1). 410 `SESION_CERRADA` cuando la sesión
-         *     ya no está viva (la app muestra «la mesa se cerró» y deja de sondear).
+         *     pase de otra mesa: ésa hace que el de antes deje de valer (AC-34.6). 403 `FUERA_DE_LA_MESA` a
+         *     quien el personal quitó o salió de la mesa (AC-31.1). 410 `SESION_CERRADA` cuando la sesión ya no
+         *     está viva (la app muestra «la mesa se cerró» y deja de sondear).
          */
         get: operations["estado_de_sesion_api_v1_p_sesion_get"];
         put?: never;
