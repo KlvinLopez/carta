@@ -48,12 +48,20 @@ from app.db.models import (
 )
 from app.services import assets, bajas, fotos_sin_uso, orden
 from tests import imagenes_pruebas as img
-from tests.bd_pruebas import RAIZ, alembic, base_desechable
-from tests.llave_pruebas import entrar_con_llave
+from tests.bd_pruebas import alembic, base_desechable
+from tests.llave_pruebas import entrar_con_llave, llaves_de_prueba
+from tests.rollback_pruebas import (
+    V010,
+    checks,
+    codigo_de,
+    correr_sql,
+    enumerados,
+    estados,
+    foto,
+    insertar,
+    valores,
+)
 
-ARCHIVO_SQL = RAIZ / "deploy" / "rollback" / "v0.1.0.sql"
-ETIQUETA = "v0.1.0"
-MIGRACION_DE_V010 = "0003_personal_sesiones_desde"
 PIN_HASH = "$argon2id$v=19$m=65536,t=3,p=4$abc$def"
 # Los CHECK de 0003 que 0004 amplió y que el archivo SQL corrige. Si una migración nueva
 # amplía otro, `test_solo_cambiaron_los_check_que_el_archivo_corrige` falla: hay que ampliar
@@ -69,25 +77,6 @@ CHECKS_CORREGIDOS = {
 # ---------------------------------------------------------------------------
 
 
-async def _checks(conexion: AsyncConnection) -> dict[tuple[str, str], str]:
-    """(tabla, restricción) → expresión del CHECK, tal como la guarda PostgreSQL."""
-    filas = (
-        await conexion.execute(
-            text(
-                "SELECT conrelid::regclass::text, conname, pg_get_constraintdef(oid) "
-                "FROM pg_constraint WHERE contype = 'c' "
-                "AND connamespace = 'public'::regnamespace"
-            )
-        )
-    ).all()
-    salida = {}
-    for tabla, nombre, definicion in filas:
-        expresion = re.fullmatch(r"CHECK \((.*)\)( NOT VALID)?", definicion, re.DOTALL)
-        assert expresion, definicion
-        salida[(tabla, nombre)] = expresion.group(1)
-    return salida
-
-
 async def _predicado_sesion_viva(conexion: AsyncConnection) -> str:
     """El `WHERE` del índice INV-1 (`uq_sesion_viva_por_mesa`): qué es «viva» para esa versión."""
     definicion = (
@@ -100,11 +89,6 @@ async def _predicado_sesion_viva(conexion: AsyncConnection) -> str:
     return predicado.group(1)
 
 
-def _valores(expresion: str) -> set[str]:
-    """Los literales de una lista `estado IN (...)` (PostgreSQL la guarda como `= ANY (ARRAY[...])`)."""
-    return set(re.findall(r"'([^']*)'::", expresion))
-
-
 @dataclass
 class Escenario:
     url: str
@@ -114,10 +98,6 @@ class Escenario:
     viva_0003: str
     ids: dict[str, Any]
     codigos: dict[str, str]
-
-
-async def _insertar(conexion: AsyncConnection, sql: str, **p: object) -> Any:
-    return (await conexion.execute(text(sql + " RETURNING id"), p)).scalar_one()
 
 
 async def _datos_fase_3(conexion: AsyncConnection) -> tuple[dict[str, Any], dict[str, str]]:
@@ -138,16 +118,16 @@ async def _datos_fase_3(conexion: AsyncConnection) -> tuple[dict[str, Any], dict
     """
     ids: dict[str, Any] = {}
     codigos: dict[str, str] = {}
-    r = await _insertar(
+    r = await insertar(
         conexion, "INSERT INTO restaurante (nombre, slug) VALUES ('La Ceiba', 'la-ceiba')"
     )
     ids["restaurante"] = r
-    platillo = await _insertar(
+    platillo = await insertar(
         conexion,
         "INSERT INTO platillo (restaurante_id, nombre, precio) VALUES (:r, 'Flan', 60)",
         r=r,
     )
-    persona = await _insertar(
+    persona = await insertar(
         conexion,
         "INSERT INTO personal_restaurante (restaurante_id, nombre, pin_hash) "
         "VALUES (:r, 'Marisol', :h)",
@@ -156,7 +136,7 @@ async def _datos_fase_3(conexion: AsyncConnection) -> tuple[dict[str, Any], dict
     )
     for numero, letra in enumerate("ABCDEFG", start=1):
         codigos[letra] = secrets.token_urlsafe(16)
-        ids[f"mesa_{letra}"] = await _insertar(
+        ids[f"mesa_{letra}"] = await insertar(
             conexion,
             "INSERT INTO mesa (restaurante_id, numero, codigo_publico) VALUES (:r, :n, :c)",
             r=r,
@@ -167,7 +147,7 @@ async def _datos_fase_3(conexion: AsyncConnection) -> tuple[dict[str, Any], dict
     async def sesion(letra: str, estado: str, extra: str = "") -> Any:
         columnas = f", {extra}" if extra else ""
         valores = ", now()" * len([c for c in extra.split(",") if c.strip()])
-        return await _insertar(
+        return await insertar(
             conexion,
             f"INSERT INTO sesion_grupal (mesa_id, restaurante_id, estado{columnas}) "
             f"VALUES (:m, :r, :e{valores})",
@@ -179,7 +159,7 @@ async def _datos_fase_3(conexion: AsyncConnection) -> tuple[dict[str, Any], dict
     async def miembro(sesion_id: Any, alias: str, estado: str, extra: str = "") -> Any:
         columnas = f", {extra}" if extra else ""
         valores = ", now()" * len([c for c in extra.split(",") if c.strip()])
-        return await _insertar(
+        return await insertar(
             conexion,
             f"INSERT INTO miembro_sesion (sesion_id, alias, estado{columnas}) "
             f"VALUES (:s, :a, :e{valores})",
@@ -190,13 +170,13 @@ async def _datos_fase_3(conexion: AsyncConnection) -> tuple[dict[str, Any], dict
 
     async def platillo_cancelado(sesion_id: Any, miembro_id: Any) -> None:
         """Una orden confirmada con un platillo que el personal canceló (como T-3.11)."""
-        orden = await _insertar(
+        orden = await insertar(
             conexion,
             "INSERT INTO orden_personal (sesion_id, miembro_id) VALUES (:s, :m)",
             s=sesion_id,
             m=miembro_id,
         )
-        item = await _insertar(
+        item = await insertar(
             conexion,
             "INSERT INTO item_orden (orden_id, platillo_id, precio_unitario, subtotal, "
             "pedido_por_miembro_id) VALUES (:o, :p, 60, 60, :m)",
@@ -277,25 +257,18 @@ async def _escenario(url_bd: str, sufijo: str) -> AsyncIterator[Escenario]:
     async with base_desechable(url_bd, sufijo) as url:
         motor = create_async_engine(url, poolclass=NullPool)
         try:
-            alembic("upgrade", MIGRACION_DE_V010, url=url)
+            alembic("upgrade", V010.migracion, url=url)
             async with motor.connect() as conexion:
-                checks_0003 = await _checks(conexion)
+                checks_0003 = await checks(conexion)
                 viva_0003 = await _predicado_sesion_viva(conexion)
             alembic("upgrade", "head", url=url)
             async with motor.begin() as conexion:
-                checks_head = await _checks(conexion)
+                checks_head = await checks(conexion)
                 ids, codigos = await _datos_fase_3(conexion)
             yield Escenario(url, motor, checks_0003, checks_head, viva_0003, ids, codigos)
         finally:
+            llaves_de_prueba.vaciar()  # quien daba la llave vivía en esta base, que se borra
             await motor.dispose()
-
-
-async def _correr_sql(motor: AsyncEngine) -> dict[str, int]:
-    """El archivo tal cual, en su propia conexión y transacción, como lo pegaría Calvin."""
-    sql = ARCHIVO_SQL.read_text(encoding="utf-8")
-    async with motor.begin() as conexion:
-        fila = (await conexion.exec_driver_sql(sql)).mappings().one()
-    return {clave: int(valor) for clave, valor in fila.items()}
 
 
 async def _violaciones_de_0003(
@@ -310,19 +283,6 @@ async def _violaciones_de_0003(
         if n:
             salida[nombre] = n
     return salida
-
-
-async def _foto(conexion: AsyncConnection) -> set[tuple[str, ...]]:
-    """Cada fila de las dos tablas con su `xmin`: si el SQL reescribe una fila, cambia."""
-    filas = (
-        await conexion.execute(
-            text(
-                "SELECT 's', id::text, estado, xmin::text FROM sesion_grupal "
-                "UNION ALL SELECT 'm', id::text, estado, xmin::text FROM miembro_sesion"
-            )
-        )
-    ).all()
-    return {tuple(f) for f in filas}
 
 
 # ---------------------------------------------------------------------------
@@ -344,7 +304,7 @@ async def test_solo_cambiaron_los_check_que_el_archivo_corrige(url_bd: str) -> N
         # Los datos de la prueba usan cada estado nuevo de cada CHECK corregido.
         async with e.motor.connect() as conexion:
             for tabla, nombre in CHECKS_CORREGIDOS:
-                nuevos = _valores(e.checks_head[(tabla, nombre)]) - _valores(
+                nuevos = valores(e.checks_head[(tabla, nombre)]) - valores(
                     e.checks_0003[(tabla, nombre)]
                 )
                 assert nuevos, nombre
@@ -356,33 +316,18 @@ async def test_solo_cambiaron_los_check_que_el_archivo_corrige(url_bd: str) -> N
                 assert nuevos <= usados, f"{nombre}: falta un escenario con {nuevos - usados}"
 
 
-async def _enumerados(conexion: AsyncConnection) -> dict[str, list[str]]:
-    filas = (
-        await conexion.execute(
-            text(
-                "SELECT t.typname, e.enumlabel FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid "
-                "ORDER BY t.typname, e.enumsortorder"
-            )
-        )
-    ).all()
-    salida: dict[str, list[str]] = {}
-    for tipo, valor in filas:
-        salida.setdefault(tipo, []).append(valor)
-    return salida
-
-
 async def test_ningun_tipo_enumerado_gano_valores_despues_de_0003(url_bd: str) -> None:
     async with base_desechable(url_bd, "rb_enum") as url:
         motor = create_async_engine(url, poolclass=NullPool)
         try:
-            alembic("upgrade", MIGRACION_DE_V010, url=url)
+            alembic("upgrade", V010.migracion, url=url)
             async with motor.connect() as conexion:
-                antes = await _enumerados(conexion)
+                antes = await enumerados(conexion)
             alembic("upgrade", "head", url=url)
             async with motor.connect() as conexion:
-                despues = await _enumerados(conexion)
-            for tipo, valores in antes.items():
-                assert despues[tipo] == valores, tipo
+                despues = await enumerados(conexion)
+            for tipo, lista in antes.items():
+                assert despues[tipo] == lista, tipo
         finally:
             await motor.dispose()
 
@@ -393,16 +338,16 @@ async def test_deja_solo_estados_de_0003_sin_chocar_y_la_segunda_corrida_no_camb
     async with _escenario(url_bd, "rb_datos") as e:
         async with e.motor.connect() as conexion:
             antes = await _violaciones_de_0003(conexion, e.checks_0003)
-            miembros_antes = await _estados(conexion, "miembro_sesion")
-            sesiones_antes = await _estados(conexion, "sesion_grupal")
+            miembros_antes = await estados(conexion, "miembro_sesion")
+            sesiones_antes = await estados(conexion, "sesion_grupal")
         assert set(antes) == {nombre for _, nombre in CHECKS_CORREGIDOS}
-        conocidos_miembro = _valores(e.checks_0003[("miembro_sesion", "ck_miembro_sesion_estado")])
-        conocidos_sesion = _valores(e.checks_0003[("sesion_grupal", "ck_sesion_grupal_estado")])
+        conocidos_miembro = valores(e.checks_0003[("miembro_sesion", "ck_miembro_sesion_estado")])
+        conocidos_sesion = valores(e.checks_0003[("sesion_grupal", "ck_sesion_grupal_estado")])
         # Hay de lo que el archivo no debe tocar.
         assert {"activo", "desconectado"} <= set(miembros_antes.values())
         assert conocidos_sesion <= set(sesiones_antes.values())
 
-        resumen = await _correr_sql(e.motor)
+        resumen = await correr_sql(e.motor, V010)
         assert resumen == {
             "sesiones_reabiertas": 1,  # A
             "mesas_pagadas_cerradas": 1,  # B, como «mesa limpia»
@@ -429,7 +374,7 @@ async def test_deja_solo_estados_de_0003_sin_chocar_y_la_segunda_corrida_no_camb
             assert repetidas == []
             # Cada sesión que v0.1.0 ya entendía queda igual; `pagada` pasa a `cerrada` (como
             # «mesa limpia», enmienda de la ronda de T-3.8) y las demás, exactamente a `activa`.
-            assert await _estados(conexion, "sesion_grupal") == {
+            assert await estados(conexion, "sesion_grupal") == {
                 sid: (
                     estado
                     if estado in conocidos_sesion
@@ -447,16 +392,16 @@ async def test_deja_solo_estados_de_0003_sin_chocar_y_la_segunda_corrida_no_camb
                     strict=True,
                 )
             )
-            despues = await _estados(conexion, "sesion_grupal")
+            despues = await estados(conexion, "sesion_grupal")
             assert {letra: despues[e.ids[f"sesion_{letra}"]] for letra in "ABCDEFG"} == esperado
             # Cada comensal tocado queda exactamente en `activo`; `activo` y `desconectado`
             # no se tocan.
-            assert await _estados(conexion, "miembro_sesion") == {
+            assert await estados(conexion, "miembro_sesion") == {
                 mid: (estado if estado in conocidos_miembro else "activo")
                 for mid, estado in miembros_antes.items()
             }
             # Ninguna fila se borró.
-            assert len(await _estados(conexion, "miembro_sesion")) == len(miembros_antes) == 44
+            assert len(await estados(conexion, "miembro_sesion")) == len(miembros_antes) == 44
             # Las marcas de la cuenta de Beto (pagada) y de la mesa B (pagada) se vacían, como
             # «reabrir cuenta» (nota (a) del code-review de T-3.22, decidida en T-3.8): con
             # ellas, la versión nueva le respondería «cuenta cerrada» a quien con v0.1.0 volvió
@@ -499,9 +444,9 @@ async def test_deja_solo_estados_de_0003_sin_chocar_y_la_segunda_corrida_no_camb
                     )
                 ).one()
                 assert tuple(conserva) == ("activo", True, True, True), nombre
-            foto = await _foto(conexion)
+            primera = await foto(conexion)
 
-        segunda = await _correr_sql(e.motor)
+        segunda = await correr_sql(e.motor, V010)
         # Sólo las dos primeras columnas dan 0; los avisos repiten lo que sigue igual.
         assert segunda == {
             **resumen,
@@ -510,7 +455,7 @@ async def test_deja_solo_estados_de_0003_sin_chocar_y_la_segunda_corrida_no_camb
             "comensales_a_activo": 0,
         }
         async with e.motor.connect() as conexion:
-            assert await _foto(conexion) == foto  # ni una fila reescrita (mismo xmin)
+            assert await foto(conexion) == primera  # ni una fila reescrita (mismo xmin)
             marcas_b = (
                 await conexion.execute(
                     text("SELECT count(*) FROM marca_ciclo WHERE sesion_id = :s"),
@@ -520,15 +465,10 @@ async def test_deja_solo_estados_de_0003_sin_chocar_y_la_segunda_corrida_no_camb
             assert marcas_b == 1  # la segunda corrida no deja otra marca
 
 
-async def _estados(conexion: AsyncConnection, tabla: str) -> dict[Any, str]:
-    filas = (await conexion.execute(text(f"SELECT id, estado FROM {tabla}"))).all()
-    return {fila[0]: fila[1] for fila in filas}
-
-
 async def test_el_codigo_de_hoy_reanuda_la_mesa_despues_del_paso_previo(url_bd: str) -> None:
     """Si después del rollback se vuelve a subir la versión nueva, la mesa sigue sirviendo."""
     async with _escenario(url_bd, "rb_hoy") as e:
-        await _correr_sql(e.motor)
+        await correr_sql(e.motor, V010)
         async with AsyncSession(e.motor, expire_on_commit=False) as sesion:
             ana = Invitado(
                 miembro_id=e.ids["ana"],
@@ -547,12 +487,12 @@ async def test_el_codigo_de_hoy_reanuda_la_mesa_despues_del_paso_previo(url_bd: 
         # confirmada, sale la comanda de la ronda (`enviar_si_todos_listos`).
         async with e.motor.begin() as conexion:
             r = e.ids["restaurante"]
-            categoria = await _insertar(
+            categoria = await insertar(
                 conexion,
                 "INSERT INTO categoria_menu (restaurante_id, nombre, orden) VALUES (:r, 'Postres', 1)",
                 r=r,
             )
-            platillo = await _insertar(
+            platillo = await insertar(
                 conexion,
                 "INSERT INTO platillo (restaurante_id, categoria_id, nombre, precio) "
                 "VALUES (:r, :c, 'Pay', 70)",
@@ -609,30 +549,6 @@ asyncio.run(principal())
 """
 
 
-def _codigo_v010(destino: Path) -> Path:
-    """Extrae `app/` de la etiqueta (sin red: la etiqueta ya debe estar en el clon)."""
-    hay = subprocess.run(
-        ["git", "rev-parse", "--verify", "--quiet", f"{ETIQUETA}^{{commit}}"],
-        cwd=RAIZ,
-        capture_output=True,
-    )
-    if hay.returncode != 0:
-        pytest.fail(
-            f"Falta la etiqueta {ETIQUETA} en el clon: `git fetch --no-tags origin tag {ETIQUETA}`. "
-            "La CI y el hook de sesión la traen.",
-            pytrace=False,
-        )
-    archivo = subprocess.run(
-        ["git", "archive", "--format=tar", ETIQUETA, "app"],
-        cwd=RAIZ,
-        capture_output=True,
-        check=True,
-    ).stdout
-    destino.mkdir()
-    subprocess.run(["tar", "-x", "-C", str(destino)], input=archivo, check=True)
-    return destino
-
-
 def _entrar_con_v010(raiz_v010: Path, url: str, *codigos: str) -> dict[str, Any]:
     guion = raiz_v010.parent / "entrar_v010.py"
     guion.write_text(GUION_V010, encoding="utf-8")
@@ -655,7 +571,7 @@ def _entrar_con_v010(raiz_v010: Path, url: str, *codigos: str) -> dict[str, Any]
 async def test_v010_vuelve_a_entrar_a_la_mesa_solo_despues_del_paso_previo(
     url_bd: str, tmp_path: Path
 ) -> None:
-    raiz_v010 = _codigo_v010(tmp_path / "v010")
+    raiz_v010 = codigo_de(V010, tmp_path / "v010")
     async with _escenario(url_bd, "rb_v010") as e:
         a, b, d = e.codigos["A"], e.codigos["B"], e.codigos["D"]
         # Sin el paso previo, v0.1.0 no ve viva la mesa en `cuenta_cerrada` o `pagada`, no puede
@@ -664,7 +580,7 @@ async def test_v010_vuelve_a_entrar_a_la_mesa_solo_despues_del_paso_previo(
         assert antes[a]["http"] == 410
         assert antes[b]["http"] == 410
 
-        await _correr_sql(e.motor)
+        await correr_sql(e.motor, V010)
 
         despues = _entrar_con_v010(raiz_v010, e.url, a, b, d)
         assert despues[a] == {"sesion": str(e.ids["sesion_A"])}
@@ -710,7 +626,7 @@ async def test_v010_vuelve_a_poner_una_foto_que_esperaba_su_borrado(
 ) -> None:
     """T-4.44. Tras un rollback, `v0.1.0` corre con `foto_por_borrar` puesta y no la conoce: sube la
     foto sin sacar su fila. Al volver a avanzar, esa fila vencida no basta para borrarla."""
-    raiz_v010 = _codigo_v010(tmp_path / "v010")
+    raiz_v010 = codigo_de(V010, tmp_path / "v010")
     almacen = assets.AlmacenLocal(tmp_path / "almacen", "https://fotos.pruebas")
     foto = tmp_path / "foto.jpg"
     foto.write_bytes(img.jpeg(800, 600))
@@ -809,7 +725,7 @@ async def test_un_restaurante_creado_por_v010_nace_con_los_tiempos_de_fabrica(
     """T-4.55. Tras un rollback, `v0.1.0` da de alta un restaurante con las columnas de `0017`
     puestas y no las conoce: su fila de ajustes la siembra la base con todo de fábrica. El de antes,
     con sus tiempos cambiados, se queda como estaba, y el paso previo tampoco los toca."""
-    raiz_v010 = _codigo_v010(tmp_path / "v010")
+    raiz_v010 = codigo_de(V010, tmp_path / "v010")
     ajustes = (
         "SELECT estatus_amarillo_min, estatus_rojo_min, revisar_min, cerrar_primero_min, "
         "sonido_amarillo, sonido_rojo, sonido_revisar, sonido_cerrar_primero "
@@ -836,7 +752,7 @@ async def test_un_restaurante_creado_por_v010_nace_con_los_tiempos_de_fabrica(
         assert resultado.returncode == 0, resultado.stderr
         corrio = Path(resultado.stdout.strip().splitlines()[-1]).resolve()
         assert corrio.is_relative_to(raiz_v010.resolve())
-        await _correr_sql(e.motor)
+        await correr_sql(e.motor, V010)
         async with e.motor.connect() as conexion:
             nuevo = (await conexion.execute(text(ajustes), {"s": "tras-el-rollback"})).one()
             assert tuple(nuevo) == (20, 40, 80, 120, False, False, True, False)
@@ -847,7 +763,7 @@ async def test_un_restaurante_creado_por_v010_nace_con_los_tiempos_de_fabrica(
 def test_el_archivo_es_una_sola_sentencia_sin_borrar_nada() -> None:
     """Una sola sentencia corre en una sola transacción en cualquier editor de SQL (el de
     Railway incluido) y nunca borra filas (regla dura 9)."""
-    sql = ARCHIVO_SQL.read_text(encoding="utf-8")
+    sql = V010.archivo.read_text(encoding="utf-8")
     # Crudo, con comentarios: un editor que parta por `;` sin entenderlos no lo rompe.
     assert sql.count(";") == 1
     assert sql.rstrip().endswith(";")

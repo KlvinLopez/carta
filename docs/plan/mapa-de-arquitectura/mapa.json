@@ -2801,6 +2801,10 @@
         {
           "ruta": "deploy/rollback/v0.1.0.sql",
           "d": "El paso previo de datos para volver a `v0.1.0` (una sola sentencia, sin borrar filas)."
+        },
+        {
+          "ruta": "deploy/rollback/v0.2.0.sql",
+          "d": "El paso posterior para volver a `v0.2.0`: destraba las mesas con la cuenta cerrada o pagada y no toca a ningún comensal."
         }
       ],
       "stack": [
@@ -2902,6 +2906,10 @@
         {
           "t": "Recuperar producción desde un respaldo: `deploy/README.md` §8, clic a clic. Se restaura en una base nueva, al lado, se revisa y sólo entonces cambian `api` y `respaldo`; la de antes no se toca. Se ensayó completo en local; falta el ensayo de Calvin en staging.",
           "fuente": "deploy/README.md §8; docs/plan/perf/restauraciones.md §2 y §5"
+        },
+        {
+          "t": "Volver a `v0.2.0`: primero se avisa a los restaurantes, porque esa versión no tiene app del personal; después el rollback de la imagen y `deploy/rollback/v0.2.0.sql`. Cada versión tiene su archivo y no se intercambian.",
+          "fuente": "deploy/README.md §4"
         },
         {
           "t": "Volver a `v0.1.0`: el rollback de la imagen primero y después `deploy/rollback/v0.1.0.sql`, dos veces hasta ver los ceros.",
