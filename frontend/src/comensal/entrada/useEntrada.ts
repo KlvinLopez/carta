@@ -48,7 +48,7 @@ export type ResultadoSalir =
 /** Unirse con una llave (Spec 004): lo que la hoja de unirse le dice a la persona; el resto cambia la vista. */
 export type ResultadoUnirse =
   | { ok: true; noSubieron: string[] }
-  | { ok: false; motivo: 'codigo_incorrecto' | 'llave_vencida' | 'llave_necesaria' | 'entrada_cerrada' | 'sin_conexion' | 'limite' | 'generico' | 'ocupado' };
+  | { ok: false; motivo: 'codigo_incorrecto' | 'llave_vencida' | 'llave_necesaria' | 'entrada_cerrada' | 'llena' | 'mesa_cerrando' | 'sin_conexion' | 'limite' | 'generico' | 'ocupado' };
 
 /** Con qué se une: las cifras (con el código de la mesa de este escaneo), el secreto del QR de la llave o nada (variante cómoda). */
 export interface ComoUnirse {
@@ -443,7 +443,8 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
    * Unirse a la mesa con una llave (Spec 004, AC-42.6): `cifras` (con el código de la mesa que se escaneó), el secreto del QR de
    * la llave o, en la variante cómoda, nada. Lo armado sube con la persona. `Idempotency-Key` por intento (I1): se conserva sólo
    * al repetir el mismo intento tras un fallo transitorio. Lo que sólo importa a la hoja de unirse vuelve en el resultado
-   * (código equivocado, llave vencida…); mesa llena, cuenta cerrando, otra mesa o mesa cerrada cambian la vista.
+   * (código equivocado, llave vencida, mesa llena o cerrando su cuenta) y la vista no cambia: quien no pudo entrar sigue
+   * viendo el menú, con su botón. Ya en otra mesa, mesa cerrada o código que no existe sí cambian la vista.
    */
   const unirse = useCallback(
     async (como: ComoUnirse, armado: ArmadoAlUnirse): Promise<ResultadoUnirse> => {
@@ -461,9 +462,9 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
       } catch (error) {
         const clase = claseDeError(error);
         if (!esTransitorio(error)) claveUnirse.soltar();
-        if (clase === 'codigo_incorrecto' || clase === 'llave_vencida' || clase === 'llave_necesaria' || clase === 'entrada_cerrada' || clase === 'sin_conexion' || clase === 'limite') return { ok: false, motivo: clase };
-        // Mesa llena, cuenta cerrando, ya en otra mesa, mesa cerrada: cada una con su pantalla.
-        if (vivo.current && (clase === 'llena' || clase === 'mesa_cerrando' || clase === 'ya_en_otra_mesa' || clase === 'mesa_invalida' || clase === 'cerrada')) fallar(error);
+        if (clase === 'codigo_incorrecto' || clase === 'llave_vencida' || clase === 'llave_necesaria' || clase === 'entrada_cerrada' || clase === 'llena' || clase === 'mesa_cerrando' || clase === 'sin_conexion' || clase === 'limite') return { ok: false, motivo: clase };
+        // Ya en otra mesa, mesa cerrada, mesa que no existe: cada una con su pantalla.
+        if (vivo.current && (clase === 'ya_en_otra_mesa' || clase === 'mesa_invalida' || clase === 'cerrada')) fallar(error);
         return { ok: false, motivo: 'generico' };
       } finally {
         cambiando.current = false;

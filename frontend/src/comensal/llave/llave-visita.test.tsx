@@ -1,7 +1,8 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { CODIGO_SEMILLA, errorSimulado } from '../../mocks/servicioEntradaSimulado';
+import { ErrorApi } from '../../compartido/http';
+import { CODIGO_SEMILLA, errorSimulado, type OpcionesEntradaSimulado } from '../../mocks/servicioEntradaSimulado';
 import { PLATILLO_A } from '../../mocks/servicioOrdenSimulado';
 import { almacenArmadoDePrueba, armarDosGuacamoles, botonUnirme, CIFRAS, montarVisita, SECRETO } from './utilesPrueba';
 
@@ -187,14 +188,45 @@ describe('«Unirme» con las cifras (AC-42.6, AC-42.24)', () => {
   });
 
   // @ac AC-42.6
-  it('un 409 SESION_LLENA o MESA_CERRANDO_CUENTA al unirse cambia la pantalla, sin perder el menú', async () => {
-    const m = await montarVisita();
+  // @ac AC-42.7
+  it.each<[string, OpcionesEntradaSimulado, (m: Awaited<ReturnType<typeof montarVisita>>) => void, RegExp]>([
+    ['completa', { ocupados: 12 }, () => undefined, /Esta mesa ya está completa/],
+    ['cerrando su cuenta', { ocupados: 2 }, (m) => m.entrada.cerrarCuentaDeLaMesa(), /Esta mesa está cerrando su cuenta; habla con tu mesero/],
+  ])('con la mesa %s lo dice en la misma hoja, que sigue abierta; al cerrarla sigue el menú con su botón y lo armado', async (_caso, entrada, alterar, dice) => {
+    const { almacen } = almacenArmadoDePrueba();
+    armarDosGuacamoles(almacen);
+    const m = await montarVisita({ almacenArmado: almacen, entrada });
     m.entrada.darLlave({ cifras: CIFRAS, secreto: SECRETO, cupo: 4 });
-    m.entrada.fallarUnaVez('unirse', errorSimulado(409, 'MESA_CERRANDO_CUENTA'));
+    alterar(m);
+    await m.u.click(await botonUnirme());
+    const dialogo = await screen.findByRole('dialog');
+    const campo = within(dialogo).getByLabelText('Las seis cifras de la entrada');
+    await m.u.type(campo, CIFRAS);
+    await m.u.click(within(dialogo).getByRole('button', { name: 'Entrar a la mesa' }));
+    expect(await within(dialogo).findByRole('alert')).toHaveTextContent(dice);
+    expect(campo).toHaveValue(CIFRAS); // el código es bueno: si se hace un lugar, basta con volver a tocar
+    expect(m.entrada.lugaresUsados()).toBe(0);
+    await m.u.click(within(dialogo).getByRole('button', { name: 'Cerrar' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(await botonUnirme()).toBeInTheDocument();
+    expect(screen.getAllByText('Guacamole de la casa').length).toBeGreaterThan(0);
+    expect(almacen.leerCualquiera()?.items).toHaveLength(1);
+  });
+
+  // @ac AC-42.6
+  it('si se hace un lugar mientras la hoja sigue abierta, el mismo código entra al volver a tocar', async () => {
+    const m = await montarVisita({ entrada: { ocupados: 2 } });
+    m.entrada.darLlave({ cifras: CIFRAS, secreto: SECRETO, cupo: 4 });
+    const llena = new ErrorApi(409, 'SESION_LLENA', 'La mesa está llena.', { restaurante: { nombre: 'La Ceiba', slug: 'la-ceiba' } }, 'req', null);
+    m.entrada.fallarUnaVez('unirse', llena);
     await m.u.click(await botonUnirme());
     await m.u.type(screen.getByLabelText('Las seis cifras de la entrada'), CIFRAS);
     await m.u.click(screen.getByRole('button', { name: 'Entrar a la mesa' }));
-    expect(await screen.findByRole('heading', { name: 'Esta mesa está cerrando su cuenta' })).toBeInTheDocument();
+    await screen.findByText(/Esta mesa ya está completa/);
+    await m.u.click(screen.getByRole('button', { name: 'Entrar a la mesa' }));
+    await screen.findByRole('button', { name: /^Mi orden/ });
+    const claves = llamadasA(m, 'unirse').map((l) => l.argumentos[1]);
+    expect(claves[0]).not.toBe(claves[1]); // el rechazo fue definitivo: es otro intento
   });
 });
 
@@ -215,6 +247,16 @@ describe('la variante cómoda y fuera de horario (AC-42.13, AC-42.26)', () => {
     await m.u.click(await botonUnirme());
     const dialogo = await screen.findByRole('dialog');
     expect(within(dialogo).getByText(/tu mesero te da la entrada a tu mesa/)).toBeInTheDocument();
+    expect(within(dialogo).getByLabelText('Las seis cifras de la entrada')).toBeInTheDocument();
+  });
+
+  // @ac AC-42.13
+  it('con la ventana abierta y la mesa completa, «Unirme» sin cifras lo dice en la hoja', async () => {
+    const m = await montarVisita({ entrada: { variante: 'comoda', ocupados: 12 } });
+    m.entrada.abrirVentanaComoda(true);
+    await m.u.click(await botonUnirme());
+    const dialogo = await screen.findByRole('dialog');
+    expect(within(dialogo).getByText(/Esta mesa ya está completa/)).toBeInTheDocument();
     expect(within(dialogo).getByLabelText('Las seis cifras de la entrada')).toBeInTheDocument();
   });
 

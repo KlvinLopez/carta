@@ -26,7 +26,9 @@
  *  12. (T-4.45, AC-34.6) «Cambiarme a esta mesa» con las cifras: una sola entrada, sin «salir», las dos mesas se enteran y una copia
  *      del pase de antes ya no vale por el nuevo;
  *  13. la mesa nueva está completa: la pantalla dice cuál, «Seguir en la mesa N» vuelve a la suya y su orden sigue confirmada;
- *  14. el servidor hace el cambio y la respuesta se pierde: la pantalla no afirma nada, repite el mismo intento sola y
+ *  14. con la mesa completa, quien escribe unas cifras buenas desde el menú lo lee en la misma hoja, que sigue abierta con
+ *      ellas, y al cerrarla conserva «Unirme» (T-4.45);
+ *  15. el servidor hace el cambio y la respuesta se pierde: la pantalla no afirma nada, repite el mismo intento sola y
  *      recoge la misma entrada, sin gastar otro lugar de la llave.
  * Las comprobaciones 1–3 necesitan la ruta real (`GET /p/sesion/eventos`, T-3.20). Si la ruta aún responde el
  * 404 del contrato salen como `pendiente` y el guion termina con código 2 (no es éxito). Cualquier fallo: código 1.
@@ -226,10 +228,31 @@ async function cambioDeMesa(navegador) {
     `sigue ${sigue}, dice cuál ${diceCual}, volvió ${volvio}, base ${base13}`,
   );
 
-  // 14. Se libera un lugar, el cambio se hace en el servidor y al teléfono no le llega ni la respuesta ni la cookie.
+  // 14. Con `de` todavía completa, alguien más escanea y escribe unas cifras buenas: lo lee ahí mismo y no pierde el menú.
+  const dani = await navegador.newContext({ reducedMotion: 'reduce', viewport: { width: 390, height: 844 }, locale: 'es-MX' });
+  const suPagina = await dani.newPage();
+  await suPagina.goto(`${ORIGEN}/m/${de.codigo}`);
+  const unirse = suPagina.getByRole('button', { name: `Unirme a la mesa ${de.numero}` });
+  await unirse.click({ timeout: 20_000 });
+  const hoja = suPagina.getByRole('dialog');
+  const casillas = hoja.getByLabel('Las seis cifras de la entrada');
+  await casillas.fill((await personal.darEntrada(de.numero)).cifras);
+  await hoja.getByRole('button', { name: 'Entrar a la mesa' }).click();
+  const loDice = await hoja.getByRole('alert').getByText('Esta mesa ya está completa').waitFor({ timeout: 10_000 }).then(() => true, () => false);
+  const conserva = (await casillas.inputValue().catch(() => '')).length === 6;
+  await hoja.getByRole('button', { name: 'Cerrar' }).click().catch(() => undefined);
+  const sigueElBoton = await unirse.waitFor({ timeout: 5000 }).then(() => true, () => false);
+  comprobar(
+    'con la mesa completa, quien escribe las cifras lo lee en la misma hoja y se queda en el menú con «Unirme»',
+    loDice && conserva && sigueElBoton && enLaMesa(de) === 12,
+    `lo dice ${loDice}, conserva las cifras ${conserva}, sigue el botón ${sigueElBoton}, en la mesa ${enLaMesa(de)}`,
+  );
+  await dani.close();
+
+  // 15. Se libera un lugar, el cambio se hace en el servidor y al teléfono no le llega ni la respuesta ni la cookie.
   await beto.pagina.evaluate(() => fetch('/api/v1/p/mesa/salir', { method: 'POST' }));
   await escanear(de, a);
-  const lugares14 = gastados(de);
+  const lugares15 = gastados(de);
   let perdidas = 0;
   await pagina.route(`${ORIGEN}/api/v1/p/sesion/entrar`, async (ruta) => {
     if (perdidas > 0) return ruta.fallback();
@@ -244,11 +267,11 @@ async function cambioDeMesa(navegador) {
   const noAfirma = await titulo('Estamos confirmando tu cambio de mesa').waitFor({ timeout: 5000 }).then(() => true, () => false);
   const hechoYa = enLaMesa(a) === 1;
   const recogida = await yaSentada();
-  const base14 = [enLaMesa(de), enLaMesa(a), gastados(de) - lugares14];
+  const base15 = [enLaMesa(de), enLaMesa(a), gastados(de) - lugares15];
   comprobar(
     'si la respuesta del cambio se pierde, no afirma nada, repite el mismo intento y recoge la misma entrada sin gastar otro lugar',
-    perdidas === 1 && noAfirma && hechoYa && recogida && String(base14) === '12,1,1',
-    `perdidas ${perdidas}, no afirma ${noAfirma}, hecho ${hechoYa}, recogida ${recogida}, base ${base14}`,
+    perdidas === 1 && noAfirma && hechoYa && recogida && String(base15) === '12,1,1',
+    `perdidas ${perdidas}, no afirma ${noAfirma}, hecho ${hechoYa}, recogida ${recogida}, base ${base15}`,
   );
   for (const m of [ana, beto, caro]) await m.contexto.close();
 }
@@ -459,7 +482,7 @@ async function main() {
       await k.contexto.close();
     }
 
-    await cambioDeMesa(navegador); // 12–14
+    await cambioDeMesa(navegador); // 12–15
   } finally {
     await navegador.close();
   }

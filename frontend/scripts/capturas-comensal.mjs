@@ -24,7 +24,7 @@
  *
  * T-4.24 (la llave de la mesa, Spec 004), con el servidor simulado en modo llave, en 375×667 y 820×1180:
  * llave-viendo (el menú sin unirse, con lo armado), llave-viendo-cerrado (fuera de horario), llave-unirme (las seis
- * casillas), llave-unirme-error («Ese código no es»), llave-agregar (QR y cifras de «Agregar a alguien»), llave-avisos
+ * casillas), llave-unirme-error («Ese código no es»), llave-unirme-llena y llave-unirme-cerrando (T-4.45), llave-agregar (QR y cifras de «Agregar a alguien»), llave-avisos
  * («Entró Comensal 2» y «¿Lo sacamos?»), llave-pantalla (el destino del QR de una llave, \`/m/llave#…\`) y llave-sin-pase;
  * mismas comprobaciones de 44 px y de desbordes.
  *
@@ -130,6 +130,7 @@ try {
     const entrada = crearServicioEntradaSimulado({ modo: 'llave', linea: { modo: 'normal' }, abierto: modo !== 'viendo-cerrado' });
     entrada.darLlave({ cifras: '482913', secreto: 'secreto-de-prueba-aaaaaaaa', cupo: 12 });
     window.__sim = entrada;
+    window.__rechazarUnion = (codigo: string) => entrada.fallarUnaVez('unirse', errorSimulado(409, codigo));
     const orden = crearServicioOrdenSimulado({ alCambiar: (o) => entrada.fijarMiOrden(o) });
     const almacenArmado = crearAlmacenArmado();
     almacenArmado.limpiar();
@@ -510,6 +511,12 @@ try {
     await pagina.getByRole('dialog', { name: 'Unirme a la mesa 7' }).waitFor();
     await pagina.getByLabel('Las seis cifras de la entrada').fill(cifras);
   };
+  const unirmeSinLugar = async (codigo, dice) => {
+    await pagina.evaluate((c) => window.__rechazarUnion(c), codigo);
+    await unirmeConCifras('482913');
+    await pagina.getByRole('button', { name: 'Entrar a la mesa' }).click();
+    await pagina.getByText(dice).waitFor();
+  };
   const dentroDeLaMesa = async () => {
     await unirmeConCifras('482913');
     await pagina.getByRole('button', { name: 'Entrar a la mesa' }).click();
@@ -531,6 +538,12 @@ try {
       await unirmeConCifras('000000');
       await pagina.getByRole('button', { name: 'Entrar a la mesa' }).click();
       await pagina.getByText('Ese código no es.').waitFor();
+    },
+    'unirme-llena': async () => {
+      await unirmeSinLugar('SESION_LLENA', /Esta mesa ya está completa/);
+    },
+    'unirme-cerrando': async () => {
+      await unirmeSinLugar('MESA_CERRANDO_CUENTA', /Esta mesa está cerrando su cuenta/);
     },
     agregar: async () => {
       await dentroDeLaMesa();
