@@ -247,7 +247,7 @@ La CI corre con `ENTORNO=pruebas` y la sesión de agente con `desarrollo`: una p
 
 ## Los guiones de `frontend/scripts/` (T-4.34)
 
-`node frontend/scripts/verificar-{eventos,pwa,personal,camara}.mjs`, `medir-ac-01-1.mjs frio lento`, `posicion-comensal.mjs` y `capturas-*.mjs`. Los cuatro `verificar-*` corren en la CI (trabajo «Guiones de Chromium», con `verificar-todo.mjs`, que también vale en local); los demás no. **Córrelos cuando cambies la entrada, la línea, el service worker, las cabeceras o la pantalla del personal** (T-4.24 rompió dos y nadie lo vio en tres días).
+`node frontend/scripts/verificar-{eventos,pwa,personal,camara}.mjs`, `medir-ac-01-1.mjs frio lento`, `posicion-comensal.mjs` y `capturas-*.mjs`. Los cuatro `verificar-*` corren en la CI (trabajo «Guiones de Chromium», con `verificar-todo.mjs`, que también vale en local); los demás no. **Córrelos cuando cambies la entrada, la línea, el service worker, las cabeceras o la pantalla del personal** (T-4.24 rompió dos y nadie lo vio en tres días). **Si cambias un simulado de `src/mocks/`, busca con `grep` qué `capturas-*.mjs` lo usa y córrelo:** esos no corren en la CI, y uno se detenía con un 404 nuevo del simulado mientras vitest estaba en verde (T-4.46).
 
 **Lo que piden los que levantan servidor** (se comprueba antes de crear nada y el mensaje dice cuál falta; sólo Linux o WSL): `playwright` localizable desde Node, `psql`, `DATABASE_URL_SYNC` con un PostgreSQL de esta máquina (sin parámetros tras `?`) y el build (`npm --prefix frontend run build`).
 

@@ -169,7 +169,8 @@ createRoot(document.getElementById('app')!).render(
     },
     'pago-mesa-liberada': async () => {
       await cobroSinRegistrar();
-      await pagina.evaluate(() => window.__op.servicio.liberar(window.__op.mesas[2].id, window.__op.mesas[2].sesion_id, true));
+      // La libera la dueña desde su panel: con consumo por cobrar, un capitán no puede si ella no lo encendió (AC-36.8).
+      await pagina.evaluate(() => window.__op.comoDueno(() => window.__op.servicio.liberar(window.__op.mesas[2].id, window.__op.mesas[2].sesion_id, true)));
       await pagina.getByText('Esta mesa ya se liberó.', { exact: false }).waitFor();
     },
     lista: async () => {
