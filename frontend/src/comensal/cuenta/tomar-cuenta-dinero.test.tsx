@@ -29,6 +29,7 @@ const lecturasDeCuenta = (m: Mesa) => m.cuenta.llamadas.filter((l) => l.metodo =
 const boton = (nombre: string | RegExp) => screen.getByRole('button', { name: nombre });
 const sinBoton = (nombre: string | RegExp) => expect(screen.queryByRole('button', { name: nombre })).toBeNull();
 const SI_PASO = 'La cuenta de Ana sí pasó a la tuya. Si no la vas a pagar, avísale a tu mesero.';
+const SIGUE_COMO_ESTABA = 'Sin conexión. Tu cuenta sigue como estaba; inténtalo de nuevo cuando vuelva la red.';
 
 /** Ana deja su cuenta y se llega hasta la confirmación, lista para pagar. */
 async function hastaPagar(opciones?: Parameters<typeof montarMesa>[1]) {
@@ -589,6 +590,12 @@ describe('lo que se dejó de pagar y sí pasó', () => {
     return { ...x, llega };
   }
   const noEsta = () => screen.queryByText('La cuenta de Ana ya no está en la mesa.');
+  /** Este teléfono queda en otra sesión: vuelve a entrar y hay que darle tiempo. */
+  async function aOtraMesa(m: Mesa) {
+    act(() => m.entrada.moverASesion());
+    for (let i = 0; i < 20; i += 1) await avanzar(1_000);
+    expect(m.entrada.llamadas.filter((l) => l.metodo === 'entrar')).toHaveLength(2);
+  }
 
   // @ac AC-31.14
   it('si la vuelve a elegir y llega la de antes, no lee «ya no está» sino que sí pasó', async () => {
@@ -680,6 +687,98 @@ describe('lo que se dejó de pagar y sí pasó', () => {
     const antes = lecturasDeCuenta(m);
     await m.u.click(within(orden).getByRole('button', { name: 'Ya no quiero pagarla' }));
     await waitFor(() => expect(lecturasDeCuenta(m)).toBeGreaterThan(antes));
+  });
+
+  // @ac AC-31.14
+  it('en otra mesa no se enseña lo de la anterior', async () => {
+    const { m, llega } = await dejada();
+    await llega();
+    await screen.findByText(SI_PASO);
+    await aOtraMesa(m);
+    expect(screen.queryByText(SI_PASO)).toBeNull();
+  });
+
+  // @ac AC-31.14
+  it('lo dejado en la mesa anterior no se sigue vigilando en la otra', async () => {
+    const { m, hoja } = await dejada();
+    await m.u.click(within(hoja).getByRole('button', { name: 'Cerrar la hoja de mi cuenta' }));
+    await aOtraMesa(m);
+    const antes = lecturasDeCuenta(m);
+    act(() => m.entrada.fijarFase('armando'));
+    await avanzar(1_000);
+    expect(lecturasDeCuenta(m)).toBe(antes);
+  });
+
+  // @ac AC-31.14
+  it('el «Listo» de Beto sigue a la vista cuando la de Ana pasa después', async () => {
+    const { m, llega } = await dejada();
+    dejarCuenta(m, 'Beto', FLAN);
+    await elegirLaDe(m, 'Beto');
+    await pagar(m, 'Beto');
+    await screen.findByText(/^Listo: la cuenta de Beto/);
+    await llega();
+    await screen.findByText(SI_PASO);
+    expect(screen.getByText(/^Listo: la cuenta de Beto/)).toBeInTheDocument();
+  });
+
+  // @ac AC-31.14
+  it('dos dejadas que pasan se dicen las dos, y «Entendido» quita ambas', async () => {
+    const { m, hoja, llega } = await dejada();
+    const beto = dejarCuenta(m, 'Beto', FLAN);
+    await elegirLaDe(m, 'Beto');
+    m.cuenta.fallarUnaVez('tomarCuenta', sinRed());
+    await pagar(m, 'Beto');
+    await m.u.click(await within(hoja).findByRole('button', { name: 'Ya no quiero pagarla' }));
+    await llega();
+    await screen.findByText(SI_PASO);
+    await act(async () => void (await m.cuenta.servicio.tomarCuenta(beto, 6000)));
+    expect(await screen.findByText(SI_PASO.replace('Ana', 'Beto'))).toBeInTheDocument();
+    expect(screen.getByText(SI_PASO)).toBeInTheDocument();
+    await m.u.click(within(hoja).getByRole('button', { name: 'Entendido' }));
+    expect(screen.queryByText(/sí pasó a la tuya/)).toBeNull();
+  });
+
+  // @ac AC-31.14
+  it('si la vuelve a pagar y mi cuenta llega antes que la respuesta, sólo lee «Listo»', async () => {
+    const { m } = await dejada();
+    await elegirLaDe(m);
+    const soltar = m.cuenta.retenerRespuesta('tomarCuenta');
+    await pagar(m);
+    act(() => m.entrada.fijarFase('armando'));
+    await avanzar(1_000);
+    expect(screen.queryByText(SI_PASO)).toBeNull();
+    await act(async () => soltar());
+    expect(await screen.findByText(/^Listo: la cuenta de Ana/)).toBeInTheDocument();
+    expect(screen.queryByText(SI_PASO)).toBeNull();
+  });
+
+  // @ac AC-31.14
+  it('ya dicho y con «Entendido», la mesa no vuelve a pedir mi cuenta y un fallo de lectura se dice', async () => {
+    const { m, hoja, llega } = await dejada();
+    await llega();
+    await m.u.click(await within(hoja).findByRole('button', { name: 'Entendido' }));
+    await m.u.click(within(hoja).getByRole('button', { name: 'Cerrar la hoja de mi cuenta' }));
+    await avanzar(1_000);
+    const antes = lecturasDeCuenta(m);
+    act(() => m.entrada.fijarFase('armando'));
+    await avanzar(1_000);
+    expect(lecturasDeCuenta(m)).toBe(antes);
+    m.cuenta.fallarUnaVez('obtener', sinRed());
+    const otra = await abrirCerrarMiCuenta(m);
+    expect(await within(otra).findByText(SIGUE_COMO_ESTABA)).toBeInTheDocument();
+  });
+
+  // @ac AC-31.14
+  it('con el aviso a la vista, una lectura fallida no añade «tu cuenta sigue como estaba»', async () => {
+    const { m, llega } = await dejada();
+    await llega();
+    await screen.findByText(SI_PASO);
+    const antes = lecturasDeCuenta(m);
+    m.cuenta.fallarUnaVez('obtener', sinRed());
+    act(() => m.entrada.fijarFase('armando'));
+    await waitFor(() => expect(lecturasDeCuenta(m)).toBeGreaterThan(antes));
+    await avanzar(200);
+    expect(screen.queryByText(SIGUE_COMO_ESTABA)).toBeNull();
   });
 
   // @ac AC-31.14
