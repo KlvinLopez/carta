@@ -494,10 +494,12 @@ async def pasar_cuenta(
     """Pasa todos los cargos del origen al destino sin pedirle aceptación (AC-31.7): el reparto
     cambia de responsable (lo que ve la cocina no se toca), queda un `movimiento_cargo` por ítem
     con quién lo hizo y el origen queda `retirado`. El origen puede estar pidiendo, con la cuenta
-    cerrada o flotante (409 `PAGO_YA_VALIDADO` si ya pagó); el destino tiene que estar pidiendo
-    (409 `DESTINO_NO_DISPONIBLE`: si cerró su cuenta, se reabre antes). Lo que el origen no
-    mandó a la cocina se descarta. 422 `MISMO_COMENSAL`; 422 `TOTAL_FUERA_DE_RANGO` si la cuenta
-    del destino pasaría del tope, sin cambiar nada. Confirma."""
+    cerrada o flotante (409 `PAGO_YA_VALIDADO` si ya pagó). Si ya salió y su cuenta la tiene otra
+    persona (un comensal la tomó, u otro mesero la pasó), 409 `CUENTA_YA_TOMADA` con quién; si la
+    tiene el destino elegido, o nadie, 409 `COMENSAL_FUERA_DE_LA_MESA`. El destino tiene que estar
+    pidiendo (409 `DESTINO_NO_DISPONIBLE`: si cerró su cuenta, se reabre antes). Lo que el origen
+    no mandó a la cocina se descarta. 422 `MISMO_COMENSAL`; 422 `TOTAL_FUERA_DE_RANGO` si la
+    cuenta del destino pasaría del tope, sin cambiar nada. Confirma."""
     if origen_id == destino_id:
         raise ErrorCarta("MISMO_COMENSAL", "Elige a otro comensal para pasarle la cuenta.", 422)
     momento = ciclo._ahora(ahora)
@@ -508,6 +510,16 @@ async def pasar_cuenta(
         if origen is None or destino is None:
             raise ciclo.miembro_no_encontrado()
         if origen.estado == "retirado":
+            tiene = await _quien_la_paga(sesion, grupal, origen.id)
+            # Aunque su cuenta también haya quedado en la mesa: el personal tiene que saber dónde
+            # está lo que Ana debe. «Ya no está en la mesa» se leería como «ya estaba hecho».
+            if tiene is not None and tiene.id != destino.id and tiene.estado != "retirado":
+                raise _cuenta_ya_tomada(
+                    f"La cuenta de {origen.alias or 'esa persona'} la tiene "
+                    f"{tiene.alias or 'otra persona'}.",
+                    origen,
+                    tiene,
+                )
             raise ciclo.comensal_fuera_de_la_mesa()
         if origen.estado == "pagada":
             raise ciclo.pago_ya_validado()
@@ -534,6 +546,20 @@ def _no_esta_en_la_mesa() -> ErrorCarta:
     de otro restaurante, inventada, de quien sigue pidiendo o cerró, o de quien ya salió. Decir
     cuál sería contarle a uno lo de otro."""
     return ErrorCarta("MIEMBRO_NO_ENCONTRADO", "Esa cuenta ya no está en la mesa.", 404)
+
+
+def _cuenta_ya_tomada(mensaje: str, origen: MiembroSesion, paga: MiembroSesion) -> ErrorCarta:
+    """409: la cuenta de `origen` ya la tiene `paga`. Lo recibe el comensal que la pide y el
+    personal que la quiere pasar, cada uno con su mensaje."""
+    return ErrorCarta(
+        "CUENTA_YA_TOMADA",
+        mensaje,
+        409,
+        {
+            "miembro_id": str(origen.id),
+            "la_paga": {"miembro_id": str(paga.id), "alias": paga.alias or "Comensal"},
+        },
+    )
 
 
 async def _quedo_en_la_mesa(sesion: AsyncSession, grupal: SesionGrupal, miembro_id: UUID) -> bool:
@@ -601,7 +627,8 @@ async def tomar_cuenta(
     **Repetir no mueve nada otra vez.** Bajo el candado de la sesión, una cuenta que ya se movió se
     reconoce por sus movimientos: si hoy responde por ella quien pregunta, su cuenta tal como está
     (también si dos peticiones iguales llegan a la vez, o si se la pasó el personal); si responde
-    otra persona, 409 `CUENTA_YA_TOMADA` con su nombre (AC-31.15). Por eso no lleva
+    otra persona, 409 `CUENTA_YA_TOMADA` con su nombre (AC-31.15), salvo que tampoco esté: nadie
+    la está pagando, y el 404 hace que el teléfono relea y vea la suya. Por eso no lleva
     `Idempotency-Key`: lo que haría una clave ya lo dice la base, y sin caducar.
 
     De cualquier otra cuenta no se dice nada: 404 `_no_esta_en_la_mesa`."""
@@ -614,16 +641,13 @@ async def tomar_cuenta(
             and origen.estado == "retirado"
             and await _quedo_en_la_mesa(sesion, grupal, origen.id)
             and (paga := await _quien_la_paga(sesion, grupal, origen.id)) is not None
+            and paga.estado not in servicio_orden.ESTADOS_MIEMBRO_SIN_LUGAR
         ):
             if paga.id != destino.id:
-                raise ErrorCarta(
-                    "CUENTA_YA_TOMADA",
+                raise _cuenta_ya_tomada(
                     f"{paga.alias or 'Alguien'} ya paga la de {origen.alias or 'esa persona'}.",
-                    409,
-                    {
-                        "miembro_id": str(origen.id),
-                        "la_paga": {"miembro_id": str(paga.id), "alias": paga.alias or "Comensal"},
-                    },
+                    origen,
+                    paga,
                 )
             cuenta = await ciclo._cuenta_del_comensal(sesion, grupal.id, destino.id)
             await sesion.rollback()  # no se escribió nada: sólo suelta el candado

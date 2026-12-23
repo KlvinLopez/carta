@@ -50,6 +50,8 @@ const CON_MENSAJE_DEL_SERVIDOR = new Set([
   'CARGOS_SIN_PAGAR',
   'SIN_CARGOS',
   'DESTINO_NO_DISPONIBLE',
+  // Pasar una cuenta que un comensal acaba de tomar (T-4.52): dice quién la tiene, para que nadie crea que paga el elegido.
+  'CUENTA_YA_TOMADA',
   'MESA_CON_PENDIENTES',
   'PENDIENTES_SIN_CONFIRMAR',
   'MESA_PAGADA',

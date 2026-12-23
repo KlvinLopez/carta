@@ -20,14 +20,25 @@ from httpx import Response
 from sqlalchemy import select, text
 
 from app.core.seguridad import emitir_token_invitado, verificar_token_invitado
-from app.db.models import CategoriaMenu, MarcaCiclo, MiembroSesion, MovimientoCargo, SesionGrupal
+from app.db.models import (
+    CategoriaMenu,
+    Comanda,
+    MarcaCiclo,
+    MiembroSesion,
+    MovimientoCargo,
+    PersonalRestaurante,
+    SesionGrupal,
+    Usuario,
+)
 from app.services import ciclo, orden
 from app.services import sesion as servicio_sesion
+from tests.auth_pruebas import cabecera_de as cabecera_del_operador
 from tests.cambio_de_mesa_pruebas import Foto, foto_de_las_mesas
 from tests.comanda_pruebas import agregar, confirmar
 from tests.conftest import Fabrica
 from tests.invitado_pruebas import P, con_token, entrar
 from tests.op_mesa_pruebas import OP, Ceiba, ceiba, codigo
+from tests.personal_pruebas import fijar_permiso
 
 __all__ = ["ceiba"]
 
@@ -300,6 +311,43 @@ async def test_la_nota_que_ana_escribio_para_la_cocina_no_sale_en_su_cuenta(mesa
     assert await m.en_la_mesa(m.beto) == [("Ana", 19500)]
 
 
+@pytest.mark.ac("AC-31.14", "AC-31.7")
+@pytest.mark.parametrize("via", ["beto la toma", "se la pasa el personal"])
+async def test_la_nota_de_ana_tampoco_le_llega_a_quien_paga_su_cuenta(
+    mesa7: Mesa7, via: str
+) -> None:
+    """Para pagar no hace falta saber que Ana es alérgica: Beto ve sus notas y no las de ella, al
+    tomar la cuenta y en cada lectura de después. El personal y la cocina las siguen viendo."""
+    m = mesa7
+    await m.pide(m.ana, m.cerveza, notas="soy alérgica al limón")
+    await m.pide(m.beto, m.cabrito, notas="bien dorado")
+    await m.confirma(m.ana, m.beto)
+    await m.se_va(m.ana)
+
+    def notas(cuenta: dict[str, Any]) -> set[tuple[str, str | None]]:
+        return {(p["pidio"], p["notas"]) for p in cuenta["partidas"]}
+
+    ana, beto = m.c.miembro(m.ana), m.c.miembro(m.beto)
+    las_que_ve = {(ana, None), (beto, None), (beto, "bien dorado")}
+    if via == "beto la toma":
+        r = await m.tomar(m.beto, m.ana, 19500)
+        assert r.status_code == 200, r.text
+        assert notas(r.json()) == las_que_ve
+        repetida = await m.tomar(m.beto, m.ana, 19500)
+        assert notas(repetida.json()) == las_que_ve
+    else:
+        r = await m.c.en_miembro("pasar-cuenta", m.ana, destino_miembro_id=beto)
+        assert r.status_code == 200, r.text
+    assert notas(await m.cuenta(m.beto)) == las_que_ve
+    cerrada = await m.cerrar(m.beto)
+    assert cerrada.status_code == 200 and notas(cerrada.json()) == las_que_ve
+
+    piso = {x["id"]: x["cuenta"] for x in (await m.c.detalle())["miembros"]}
+    assert notas(piso[beto]) == las_que_ve | {(ana, "soy alérgica al limón")}
+    cocina = await m.c.cliente.get(f"{OP}/comandas", headers=m.c.marisol)
+    assert "soy alérgica al limón" in cocina.text
+
+
 @pytest.mark.ac("AC-31.13")
 async def test_si_su_total_cambia_la_mesa_se_entera(mesa7: Mesa7) -> None:
     m = mesa7
@@ -405,6 +453,26 @@ async def test_con_todos_pagados_la_de_ana_solo_la_resuelve_el_personal(sin_ana:
     r = await m.c.en_mesa("liberar", m.beto)
     assert codigo(r) == (409, "CARGOS_SIN_PAGAR")
     assert r.json()["error"]["detalles"] == {"sin_pagar_centavos": 13000}
+    await fijar_permiso(m.c.sesion, m.c.restaurante.id, "capitan", "liberar_con_cargos", True)
+    r = await m.c.en_mesa("liberar", m.beto, quien=m.c.ernesto, con_cargos=True)
+    assert r.status_code == 200, r.text
+    assert await m.estado() == "cerrada"
+    (marca,) = await m.marcas("liberada_con_cargos")
+    assert marca.autor == "personal"
+    assert (await m.consumo()).por_miembro[UUID(m.c.miembro(m.ana))] == 13000
+    assert await m.movimientos() == []
+
+
+@pytest.mark.ac("AC-31.14", "AC-31.17")
+async def test_quien_pago_recibe_lo_mismo_con_un_id_inventado(sin_ana: Mesa7) -> None:
+    """Con su pago validado no puede tomar ninguna, así que la respuesta no dice cuál existe."""
+    m = sin_ana
+    assert (await m.c.en_miembro("cuenta/cerrar", m.beto)).status_code == 200
+    await m.valida(m.beto)
+    for miembro in (UUID(m.c.miembro(m.ana)), uuid4()):
+        r = await m.tomar(m.beto, miembro)
+        assert codigo(r) == (409, "PAGO_YA_VALIDADO")
+        assert r.json()["error"]["detalles"] == {}
 
 
 @pytest.mark.ac("AC-31.17", "AC-31.7")
@@ -422,6 +490,123 @@ async def test_el_personal_la_pasa_y_quien_la_pide_despues_sabe_quien_la_paga(
     r = await m.tomar(m.beto, m.ana)
     assert r.status_code == 200 and r.json()["consumo_centavos"] == 61000
     assert await m.foto() == antes
+
+
+@pytest.mark.ac("AC-31.17", "AC-31.7", "AC-31.15")
+@pytest.mark.parametrize("quien", ["Marisol", "el dueño"])
+async def test_el_personal_quiere_pasarla_y_ya_la_tiene_otra_persona(
+    sin_ana: Mesa7, fabrica_operador: Fabrica, quien: str
+) -> None:
+    """Marisol toca «Pasar a Carla» y Beto ya se la había quedado. No es «ya estaba hecho»: creería
+    que paga Carla. A ella sí se le dice que la tiene Beto aunque Beto también se haya ido."""
+    m = sin_ana
+    operador = await fabrica_operador(m.c.restaurante)
+    usuario = await m.c.sesion.get(Usuario, operador.usuario_id)
+    assert usuario is not None
+    dueno = cabecera_del_operador(usuario.firebase_uid)
+    ana, beto = m.c.miembro(m.ana), m.c.miembro(m.beto)
+
+    async def pasar_a(destino: str) -> Response:
+        cuerpo = {"sesion_id": m.c.sesion_id(m.ana), "destino_miembro_id": m.c.miembro(destino)}
+        ruta = f"/miembros/{ana}/pasar-cuenta"
+        if quien == "Marisol":
+            return await m.c.accion(ruta, cuerpo)
+        base = f"/api/v1/admin/restaurantes/{m.c.restaurante.id}/pedidos"
+        return await m.c.cliente.post(f"{base}{ruta}", headers=dueno, json=cuerpo)
+
+    async def la_tiene_beto() -> None:
+        antes = await m.foto()
+        r = await pasar_a(m.carla)
+        assert codigo(r) == (409, "CUENTA_YA_TOMADA")
+        assert r.json()["error"]["mensaje"] == "La cuenta de Ana la tiene Beto."
+        assert r.json()["error"]["detalles"] == {
+            "miembro_id": ana,
+            "la_paga": {"miembro_id": beto, "alias": "Beto"},
+        }
+        assert await m.foto() == antes
+
+    assert (await m.tomar(m.beto, m.ana)).status_code == 200
+    # A Beto es justo a quien se la quería pasar: eso sí estaba hecho.
+    assert codigo(await pasar_a(m.beto)) == (409, "COMENSAL_FUERA_DE_LA_MESA")
+    await la_tiene_beto()
+    await m.se_va(m.beto)
+    await la_tiene_beto()
+
+
+@pytest.mark.ac("AC-31.15", "AC-31.8")
+async def test_si_quien_la_tomo_tambien_se_fue_no_se_dice_que_la_paga(sin_ana: Mesa7) -> None:
+    """Beto la tomó y después su cuenta quedó en la mesa: nadie está pagando la de Ana. A Carla,
+    con la pantalla vieja, no se le dice que sí; al releer ve la de Beto, ya con lo de Ana."""
+    m = sin_ana
+    assert (await m.tomar(m.beto, m.ana)).status_code == 200
+    await m.se_va(m.beto)
+    antes = await m.foto()
+    r = await m.tomar(m.carla, m.ana)
+    assert codigo(r) == NO_ESTA
+    assert (r.json()["error"]["mensaje"], r.json()["error"]["detalles"]) == (
+        "Esa cuenta ya no está en la mesa.",
+        {},
+    )
+    assert await m.foto() == antes
+    assert await m.en_la_mesa(m.carla) == [("Beto", 61000)]
+    r = await m.tomar(m.carla, m.beto, 61000)
+    assert r.status_code == 200 and r.json()["consumo_centavos"] == 81000
+    # Y quien pregunte ahora por la de Ana sí tiene respuesta: la cadena termina en Carla.
+    dani = await m.llega("Dani")
+    r = await m.tomar(dani, m.ana)
+    assert codigo(r) == (409, "CUENTA_YA_TOMADA")
+    assert r.json()["error"]["mensaje"] == "Carla ya paga la de Ana."
+
+
+@pytest.mark.ac("AC-31.15", "AC-31.7")
+async def test_si_ya_nadie_responde_por_ella_no_se_nombra_a_nadie(mesa7: Mesa7) -> None:
+    """Beto la tomó, el personal canceló todo antes de la cocina y lo quitó: ya no hay cuenta."""
+    m = mesa7
+    await m.se_va(m.ana)
+    assert (await m.tomar(m.beto, m.ana)).status_code == 200
+    for item in [*await m.c.items_de(m.ana), *await m.c.items_de(m.beto)]:
+        r = await m.c.accion(f"/items/{item.id}/cancelar", {"sesion_id": m.c.sesion_id(m.beto)})
+        assert r.status_code == 200, r.text
+    assert (await m.c.en_miembro("quitar", m.beto)).status_code == 200
+    assert codigo(await m.tomar(m.carla, m.ana)) == NO_ESTA
+    r = await m.c.en_miembro("pasar-cuenta", m.ana, destino_miembro_id=m.c.miembro(m.carla))
+    assert codigo(r) == (409, "COMENSAL_FUERA_DE_LA_MESA")
+
+
+@pytest.mark.ac("AC-31.7", "AC-12.6")
+async def test_pasar_la_cuenta_de_quien_no_confirmo_manda_la_ronda(ceiba: Ceiba) -> None:
+    """Ana armaba su orden y la mesa la esperaba. Al pasar su cuenta ya no detiene a nadie: sale la
+    comanda de Beto, a nombre de quien la destrabó."""
+    ana, beto = await ceiba.comensales(2)
+    await ceiba.agrega(ana)
+    await ceiba.agrega(beto)
+    assert (await ceiba.confirma(beto)).status_code == 200
+    grupal = UUID(ceiba.sesion_id(beto))
+
+    async def comandas() -> list[UUID]:
+        de_la_mesa = select(Comanda.id).where(Comanda.sesion_id == grupal)
+        return list((await ceiba.sesion.scalars(de_la_mesa)).all())
+
+    assert await comandas() == []
+    r = await ceiba.en_miembro("pasar-cuenta", ana, destino_miembro_id=ceiba.miembro(beto))
+    assert r.status_code == 200, r.text
+    (comanda,) = await comandas()
+    marisol = await ceiba.sesion.scalar(
+        select(PersonalRestaurante.id).where(
+            PersonalRestaurante.restaurante_id == ceiba.restaurante.id,
+            PersonalRestaurante.nombre == "Marisol",
+        )
+    )
+    marcas = (
+        await ceiba.sesion.scalars(
+            select(MarcaCiclo).where(
+                MarcaCiclo.sesion_id == grupal, MarcaCiclo.comanda_id.is_not(None)
+            )
+        )
+    ).all()
+    assert [(x.comanda_id, x.autor, x.autor_personal_id) for x in marcas] == [
+        (comanda, "personal", marisol)
+    ]
 
 
 # ---------------------------------------------------------------------------
@@ -723,6 +908,22 @@ async def test_la_propina_de_quien_se_fue_no_se_hereda(mesa7: Mesa7) -> None:
     assert (r.json()["propina_centavos"], r.json()["total_a_cobrar_centavos"]) == (2000, 35000)
 
 
+@pytest.mark.ac("AC-31.16")
+async def test_no_se_hereda_a_quien_cerro_sin_propina(mesa7: Mesa7) -> None:
+    """Carla no declaró ninguna: la de Ana no llena el hueco."""
+    m = mesa7
+    await m.c.cocina("servida")
+    await m.cierra(m.ana, 5000)
+    assert (await m.c.en_miembro("cuenta/reabrir", m.ana)).status_code == 200
+    await m.cierra(m.carla)
+    await m.se_va(m.ana)
+    assert (await m.miembro(m.ana)).propina_centavos == 5000
+    r = await m.tomar(m.carla, m.ana)
+    assert r.status_code == 200, r.text
+    assert (r.json()["propina_centavos"], r.json()["total_a_cobrar_centavos"]) == (None, 33000)
+    assert (await m.miembro(m.carla)).propina_centavos is None
+
+
 @pytest.mark.ac("AC-31.16", "AC-29.7")
 async def test_un_ya_pague_de_antes_no_vale_por_el_total_nuevo(mesa7: Mesa7) -> None:
     """Carla avisó que pagó $220 y después se quedó con $130 más: el aviso era de otro total. Se
@@ -963,13 +1164,16 @@ async def test_al_tomarla_cambian_la_mesa_de_todos_y_el_piso(sin_ana: Mesa7) -> 
     """Sin vaciar ninguna memoria: la escritura misma tiene que hacer que se relea."""
     m = sin_ana
     comensales = [await m.c.etag_comensal(t) for t in (m.beto, m.carla)]
-    piso = await m.c.etag_mesas()
+    version = await m.c.etag_mesas()
     assert (await m.tomar(m.beto, m.ana)).status_code == 200
     ahora = [await m.c.etag_comensal(t, vaciar=False) for t in (m.beto, m.carla)]
     assert all(a != b for a, b in zip(comensales, ahora, strict=True))
-    assert await m.c.etag_mesas() != piso
-    ana = [x for x in (await m.c.detalle())["miembros"] if x["id"] == m.c.miembro(m.ana)]
-    assert not ana or ana[0]["cuenta"] is None or ana[0]["cuenta"]["estado"] == "retirado"
+    assert await m.c.etag_mesas() != version
+    piso = (await m.c.detalle())["miembros"]
+    assert [(x["alias"], x["cuenta"]["consumo_centavos"]) for x in piso] == [
+        ("Beto", 61000),
+        ("Carla", 20000),
+    ]
 
 
 @pytest.mark.ac("AC-31.13")

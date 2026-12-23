@@ -1197,7 +1197,8 @@ export interface paths {
         /**
          * Pasar la cuenta a otro comensal (AC-31.7)
          * @description Mueve todos sus cargos al destino sin pedirle aceptación, retira al origen y deja el
-         *     movimiento con quién y cuándo (AC-31.7). 409 `DESTINO_NO_DISPONIBLE`; 422
+         *     movimiento con quién y cuándo (AC-31.7). 409 `DESTINO_NO_DISPONIBLE`; 409 `CUENTA_YA_TOMADA`
+         *     si esa cuenta ya la tiene otra persona (`detalles.la_paga`), y no pasa nada; 422
          *     `MISMO_COMENSAL`; 422 `TOTAL_FUERA_DE_RANGO` si la cuenta del destino pasaría del tope. Exige `pasar_cuenta`.
          */
         post: operations["pasar_cuenta_api_v1_op_miembros__miembro_id__pasar_cuenta_post"];
@@ -3508,6 +3509,10 @@ export interface components {
          * MarcaTiempo
          * @description Un paso del ciclo con hora y autor, sin sobrescribir (AC-35.1, AC-35.2). Sin alias,
          *     IP ni cookie (AC-35.5).
+         *
+         *     Con autor `comensal`, `miembro_id` no siempre es quien actuó: si Beto se queda con la cuenta
+         *     de Ana (AC-31.14), `cuenta_pasada` y `comensal_retirado` llevan la de Ana. Quién la tomó lo
+         *     dice el movimiento (`movimiento_cargo.propuesto_por_miembro_id`), no la marca.
          */
         MarcaTiempo: {
             /**
@@ -3523,7 +3528,7 @@ export interface components {
             autor: components["schemas"]["Autor"];
             /**
              * Miembro Id
-             * @description Cuenta a la que se refiere.
+             * @description Cuenta a la que se refiere el paso, no quién lo hizo.
              */
             miembro_id?: string | null;
             /** Comanda Id */
@@ -4018,7 +4023,10 @@ export interface components {
              * @example 2
              */
             cantidad: number;
-            /** Notas */
+            /**
+             * Notas
+             * @description Nota para la cocina. En la cuenta que lee un comensal, sólo en lo que pidió él: `null` en lo que era de otra persona, tenga nota o no (T-4.52).
+             */
             notas?: string | null;
             /**
              * Precio Unitario

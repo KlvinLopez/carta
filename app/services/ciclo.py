@@ -1272,7 +1272,8 @@ async def _cuenta_del_comensal(
     sesion: AsyncSession, sesion_id: UUID, miembro_id: UUID
 ) -> CuentaComensal:
     """La cuenta como la lee su dueño: todo lo que va a `/p/cuenta*` sale de aquí, con el
-    operador como «El encargado» (AC-29.17)."""
+    operador como «El encargado» (AC-29.17) y sin las notas para la cocina de lo que pidió otra
+    persona, que le llegan si se quedó con su cuenta (T-4.52)."""
     cuentas = await _cuentas(sesion, sesion_id, solo=miembro_id, para_el_comensal=True)
     return cuentas[miembro_id]
 
@@ -1347,6 +1348,8 @@ async def _cuentas(
 
     partidas: dict[UUID, list[dict[str, Any]]] = defaultdict(list)
     for item, nombre in filas:
+        # «Soy alérgica al limón» es de quien lo escribió: para pagar su platillo no hace falta.
+        con_nota = not para_el_comensal or item.pedido_por_miembro_id == solo
         filas_cargo = repartos.get(item.id, [])
         subtotal = servicio_orden.a_centavos(item.subtotal)
         importes = servicio_orden.repartir(
@@ -1360,7 +1363,7 @@ async def _cuentas(
             "platillo_id": item.platillo_id,
             "nombre": nombre,
             "cantidad": item.cantidad,
-            "notas": item.notas,
+            "notas": item.notas if con_nota else None,
             "precio_unitario": item.precio_unitario,
             "subtotal_centavos": subtotal,
             "pidio": item.pedido_por_miembro_id,

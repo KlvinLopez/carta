@@ -127,7 +127,11 @@ class Partida(Esquema):
     platillo_id: UUID
     nombre: str = Field(examples=["Enchiladas suizas"])
     cantidad: int = Field(ge=1, examples=[2])
-    notas: str | None = None
+    notas: str | None = Field(
+        default=None,
+        description="Nota para la cocina. En la cuenta que lee un comensal, sólo en lo que pidió "
+        "él: `null` en lo que era de otra persona, tenga nota o no (T-4.52).",
+    )
     precio_unitario: Precio
     subtotal_centavos: CentavosCargo
     pidio: UUID | None = Field(description="Miembro que lo pidió.")
@@ -189,10 +193,16 @@ class TomarCuenta(Entrada):
 
 class MarcaTiempo(Esquema):
     """Un paso del ciclo con hora y autor, sin sobrescribir (AC-35.1, AC-35.2). Sin alias,
-    IP ni cookie (AC-35.5)."""
+    IP ni cookie (AC-35.5).
+
+    Con autor `comensal`, `miembro_id` no siempre es quien actuó: si Beto se queda con la cuenta
+    de Ana (AC-31.14), `cuenta_pasada` y `comensal_retirado` llevan la de Ana. Quién la tomó lo
+    dice el movimiento (`movimiento_cargo.propuesto_por_miembro_id`), no la marca."""
 
     paso: PasoCiclo
     ocurrido_en: datetime
     autor: Autor
-    miembro_id: UUID | None = Field(default=None, description="Cuenta a la que se refiere.")
+    miembro_id: UUID | None = Field(
+        default=None, description="Cuenta a la que se refiere el paso, no quién lo hizo."
+    )
     comanda_id: UUID | None = None

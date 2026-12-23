@@ -233,7 +233,8 @@ async def test_beto_la_toma_mientras_el_personal_se_la_pasa_a_carla(
     tomada, pasada = await salon.cruzar(primero, salon.tomar(salon.beto), pasar)
     if primero == "tomar":
         assert isinstance(tomada, CuentaComensal)
-        assert _codigo(pasada) == "COMENSAL_FUERA_DE_LA_MESA"
+        assert _codigo(pasada) == "CUENTA_YA_TOMADA"  # y no «ya estaba hecho»
+        assert pasada.mensaje == "La cuenta de Ana la tiene Beto."
         assert await salon.debe() == {"beto": 5 * CAFE, "carla": CAFE}
     else:
         assert pasada is None

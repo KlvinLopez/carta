@@ -572,13 +572,16 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
       const m = mesaDelMiembro(miembroId, sesionId);
       const x = miembroDeMesa(m, miembroId);
       const d = miembroDeMesa(m, destinoId);
+      if (x.cuenta.estado === 'retirado') {
+        // Como el servidor: si la tiene otra persona se dice quién; si la tiene la elegida (o nadie), ya estaba hecho.
+        let tiene = laTiene.get(x.id);
+        while (tiene && laTiene.has(tiene)) tiene = laTiene.get(tiene);
+        const otra = gente(m).find((y) => y.id === tiene && y.id !== d.id && y.cuenta.estado !== 'retirado');
+        if (otra) throw conflicto('CUENTA_YA_TOMADA', `La cuenta de ${x.alias} la tiene ${otra.alias}.`);
+        throw conflicto('COMENSAL_FUERA_DE_LA_MESA', 'Ese comensal ya no está en la mesa.');
+      }
       if (d.cuenta.estado !== 'pidiendo') throw conflicto('DESTINO_NO_DISPONIBLE', 'Esa cuenta ya no admite más cargos: elige a quien siga pidiendo.');
-      d.cuenta.partidas.push(...x.cuenta.partidas);
-      x.cuenta.partidas = [];
-      x.cuenta.estado = 'retirado';
-      x.orden = null;
-      recalcular(x);
-      recalcular(d);
+      moverCuenta(x, d);
       estadoDeLaMesa(m);
       tocar(m);
       avisar();
@@ -600,6 +603,17 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
       return detalleDe(m);
     },
   };
+  /** A quién pasó cada cuenta que se movió. */
+  const laTiene = new Map<string, string>();
+  function moverCuenta(x: MiembroOp, d: MiembroOp) {
+    d.cuenta.partidas.push(...x.cuenta.partidas);
+    x.cuenta.partidas = [];
+    x.cuenta.estado = 'retirado';
+    x.orden = null;
+    laTiene.set(x.id, d.id);
+    recalcular(x);
+    recalcular(d);
+  }
   function cerrarCuentaDe(x: MiembroOp) {
     x.cuenta.estado = 'cuenta_cerrada';
     x.orden = null;
@@ -695,6 +709,15 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
       x.cuenta.propina_centavos = centavosDePropina;
       recalcular(x);
       version += 1;
+    },
+    /** «Yo pago la de Ana» desde el teléfono de un comensal (AC-31.14): `quien` se queda con la cuenta de `de`, que quedó en la mesa. */
+    tomarCuenta(numero: number, de: string, quien: string, avisa = true) {
+      const mesa = mesas.find((m) => m.numero === numero)!;
+      const [x, d] = [de, quien].map((alias) => gente(mesa).find((y) => y.alias === alias)!);
+      moverCuenta(x!, d!);
+      estadoDeLaMesa(mesa);
+      tocar(mesa);
+      if (avisa) avisar();
     },
     /** Entraron `n` personas con la llave del personal (AC-42.4): «Entraron N de M» sube y la versión cambia. */
     entraron(numero: number, n: number, avisa = true) {
