@@ -9,7 +9,10 @@ fila `FOR UPDATE` y nada más. Entonces:
 - si apagarlo **confirma antes** de que la liberación tome la mesa, gana apagarlo: la liberación da
   el 404 de siempre y la mesa queda como estaba;
 - si la liberación **ya tenía la mesa y su permiso**, gana ella: termina a nombre del capitán, y
-  apagarlo espera a que confirme y vale desde la siguiente.
+  apagarlo espera a que confirme y vale desde la siguiente;
+- si la liberación **esperó la fila del permiso**, decide con lo que hay al despertar: el permiso, el
+  rol y el alta de la persona y su aparato, no lo que leyó antes de esperar. Dos liberaciones de dos
+  mesas no se esperan.
 
 El orden se fuerza con una tercera conexión que retiene la fila que las dos quieren, o con una pausa
 dentro de la transacción; nunca con esperas fijas (skill `/pruebas` §3).
@@ -19,8 +22,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import AsyncIterator
-from dataclasses import dataclass
+from collections.abc import AsyncIterator, Awaitable, Callable
+from dataclasses import dataclass, replace
 from typing import Any
 from uuid import UUID
 
@@ -80,6 +83,14 @@ class Local:
             r=self.mesa.restaurante_id,
         )
         return None if fila is None else bool(fila[0])
+
+    async def en_otra_mesa(self) -> Local:
+        """La misma gente, en otra mesa del mismo restaurante."""
+        async with self.mesa.fabrica() as s:
+            restaurante = await s.get(Restaurante, self.mesa.restaurante_id)
+            assert restaurante is not None
+            otra = await fabricas.crear_mesa(s, restaurante)
+        return replace(self, mesa=replace(self.mesa, mesa=otra))
 
     async def liberar(self, beto: Invitado) -> Response:
         return await self.http.post(
@@ -249,6 +260,93 @@ async def test_un_capitan_que_paso_a_mesero_mientras_esperaba_no_libera(local: L
     assert codigo(respuesta) == (404, "RECURSO_NO_ENCONTRADO")
     assert await local.como_quedo(beto) == SIN_LIBERAR
     assert await local.valor() is True
+
+
+async def _a_mesero(local: Local) -> Response:
+    return await local.http.patch(
+        f"{A}/personal/{local.ernesto.id}", headers=local.lupe, json={"rol": "mesero"}
+    )
+
+
+async def _de_baja(local: Local) -> Response:
+    return await local.http.patch(
+        f"{A}/personal/{local.ernesto.id}", headers=local.lupe, json={"activo": False}
+    )
+
+
+async def _aparato_de_baja(local: Local) -> Response:
+    aparatos = f"{A}/restaurantes/{local.mesa.restaurante_id}/aparatos"
+    lista = await local.http.get(aparatos, headers=local.lupe)
+    (el_suyo,) = lista.json()["aparatos"]
+    return await local.http.post(f"{aparatos}/{el_suyo['id']}/baja", headers=local.lupe)
+
+
+@pytest.mark.ac("AC-36.8", "AC-36.7", "AC-29.12")
+@pytest.mark.parametrize(
+    ("cambiar", "negada"),
+    [
+        (_a_mesero, (404, "RECURSO_NO_ENCONTRADO")),
+        (_de_baja, (404, "RECURSO_NO_ENCONTRADO")),
+        (_aparato_de_baja, (403, "APARATO_NO_AUTORIZADO")),
+    ],
+    ids=["pasó a mesero", "lo dieron de baja", "dieron de baja su aparato"],
+)
+async def test_lo_que_cambio_mientras_esperaba_su_permiso_tambien_cuenta(
+    local: Local,
+    cambiar: Callable[[Local], Awaitable[Response]],
+    negada: tuple[int, str],
+) -> None:
+    """Ronda de la maestra: la liberación ya tenía la mesa y esperaba la fila del permiso. Al
+    despertar, PostgreSQL relee **esa** fila y ninguna otra de la sentencia: si el rol, el alta y el
+    aparato no se leen después, decide con los de antes y libera."""
+    (beto,) = await _con_ronda(local.mesa, 1)
+    assert (await local.mover(True)).status_code == 200
+    async with local.mesa.fabrica() as otra:
+        await otra.execute(text(LA_FILA), {"r": local.mesa.restaurante_id})
+        liberacion = asyncio.create_task(local.liberar(beto))
+        await _esperan(1)
+        cambio = await asyncio.wait_for(cambiar(local), PLAZO_S)
+        assert cambio.status_code in (200, 204), cambio.text
+        assert not liberacion.done()
+        await otra.commit()
+        respuesta = await asyncio.wait_for(liberacion, PLAZO_S)
+    assert codigo(respuesta) == negada
+    assert await local.como_quedo(beto) == SIN_LIBERAR
+    assert await local.valor() is True
+
+
+@pytest.mark.ac("AC-36.8", "AC-29.12")
+async def test_dos_mesas_se_liberan_a_la_vez_sin_esperarse(
+    local: Local, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """La primera liberación está a medias, con su mesa y la fila del permiso tomadas; la de otra
+    mesa del mismo restaurante termina sin esperarla: la fila se toma `FOR SHARE`."""
+    la_ocho = await local.en_otra_mesa()
+    (beto,), (carla,) = await _con_ronda(local.mesa, 1), await _con_ronda(la_ocho.mesa, 1)
+    assert (await local.mover(True)).status_code == 200
+    dentro, sigue = asyncio.Event(), asyncio.Event()
+    terminar = ciclo._terminar
+
+    async def con_pausa(sesion: Any, grupal: Any, *args: Any, **kwargs: Any) -> Any:
+        if grupal.id == beto.sesion_id:
+            dentro.set()
+            await sigue.wait()
+        return await terminar(sesion, grupal, *args, **kwargs)
+
+    monkeypatch.setattr(ciclo, "_terminar", con_pausa)
+    primera = asyncio.create_task(local.liberar(beto))
+    try:
+        await asyncio.wait_for(dentro.wait(), PLAZO_S)
+        segunda = await asyncio.wait_for(la_ocho.liberar(carla), PLAZO_S)
+        assert segunda.status_code == 200, segunda.text
+        assert not primera.done()
+        assert await local.como_quedo(carla) == ("cerrada", True, local.ernesto.id)
+        assert await local.como_quedo(beto) == SIN_LIBERAR
+    finally:
+        sigue.set()
+        respuesta = await asyncio.wait_for(primera, PLAZO_S)
+    assert respuesta.status_code == 200, respuesta.text
+    assert await local.como_quedo(beto) == ("cerrada", True, local.ernesto.id)
 
 
 # ---------------------------------------------------------------------------

@@ -179,9 +179,9 @@ async def liberar(
 ) -> MesaDetalleOp:
     """Sin cargos sin pagar la libera cualquiera; con cargos, 409 `CARGOS_SIN_PAGAR` salvo
     `con_cargos`, que exige `liberar_con_cargos` (sin él, 404) y la deja «liberada sin pago
-    verificado» (AC-29.12). Con una ronda sin servir y sin `con_cargos`, 409
-    `MESA_CON_PENDIENTES`. Con `motivo = no_habia_nadie`, además marca la mesa hasta que el
-    dueño la regrese (AC-42.20)."""
+    verificado» (AC-29.12). Con una ronda sin servir, 409 `MESA_CON_PENDIENTES`, también con
+    `con_cargos` si la mesa no debe nada (AC-36.8). Con `motivo = no_habia_nadie`, además marca la
+    mesa hasta que el dueño la regrese (AC-42.20)."""
     rid = persona.restaurante_id
     await _de_esta_mesa(sesion, rid, mesa_id, cuerpo.sesion_id)
     await ciclo.liberar(

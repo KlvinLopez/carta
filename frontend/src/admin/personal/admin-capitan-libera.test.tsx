@@ -1,18 +1,23 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { crearCliente, ErrorApi } from '../../compartido/http';
 import { crearServicioCapitanLiberaSimulado, type OpcionesCapitanLiberaSimulado } from '../../mocks/servicioCapitanLiberaSimulado';
 import { crearServicioPersonalSimulado, type OpcionesPersonalSimulado } from '../../mocks/servicioPersonalSimulado';
+import type { ProveedorAcceso } from '../acceso/proveedor';
+import AreaOperador from '../Area';
 import { esquema, metodosDe, validador } from '../gestion/utilesContrato';
 import { crearServicioCapitanLibera, type CapitanLibera, type ServicioCapitanLibera } from './capitanLibera';
 import { PantallaPersonalConServicio } from './PantallaPersonal';
+import { PLAZO_MS } from './useCapitanLibera';
 import { RESTAURANTE } from './utilesPrueba';
 
 const TITULO = 'El capitán puede liberar mesas con consumo sin cobrar';
 const RUTA = '/admin/restaurantes/{rid}/capitan-libera-con-cargos';
 const SIN_RED = () => new ErrorApi(0, 'SIN_RED', 'No pudimos conectar con Carta.');
+const NO_ENCONTRADO = () => new ErrorApi(404, 'RECURSO_NO_ENCONTRADO', 'No encontramos lo que buscas.');
 const SIN_CAPITAN = /Hoy no tienes ningún capitán activo/;
 
 const interruptor = () => screen.findByRole('switch', { name: TITULO });
@@ -30,16 +35,41 @@ function montar(opciones: OpcionesCapitanLiberaSimulado = {}, personal: Opciones
 }
 /** Un servicio que la prueba contesta a mano, en el orden que quiera. */
 function aMano() {
-  const pedidas: { metodo: 'leer' | 'guardar'; valor?: boolean; responder: (r: CapitanLibera) => void; fallar: (e: unknown) => void }[] = [];
-  const espera = (metodo: 'leer' | 'guardar', valor?: boolean) =>
-    new Promise<CapitanLibera>((responder, fallar) => pedidas.push({ metodo, valor, responder, fallar }));
-  const servicio: ServicioCapitanLibera = { leer: () => espera('leer'), guardar: (_rid, valor) => espera('guardar', valor) };
+  const pedidas: {
+    metodo: 'leer' | 'guardar';
+    valor?: boolean;
+    signal?: AbortSignal;
+    responder: (r: CapitanLibera) => void;
+    fallar: (e: unknown) => void;
+  }[] = [];
+  const espera = (metodo: 'leer' | 'guardar', signal?: AbortSignal, valor?: boolean) =>
+    new Promise<CapitanLibera>((responder, fallar) => pedidas.push({ metodo, valor, signal, responder, fallar }));
+  const servicio: ServicioCapitanLibera = {
+    leer: (_rid, signal) => espera('leer', signal),
+    guardar: (_rid, valor, signal) => espera('guardar', signal, valor),
+  };
   const contestar = (n: number, activo: boolean) => act(async () => pedidas[n]!.responder({ activo }));
-  return { servicio, pedidas, contestar };
+  const sinActivo = (n: number) => act(async () => pedidas[n]!.responder({} as CapitanLibera));
+  const fallar = (n: number, error: unknown = SIN_RED()) => act(async () => pedidas[n]!.fallar(error));
+  return { servicio, pedidas, contestar, sinActivo, fallar };
+}
+/** La pantalla con el valor de partida ya leído y el interruptor recién tocado: el guardado es la petición 1. */
+async function tocado(antes: boolean) {
+  const mano = aMano();
+  pintar(mano.servicio);
+  await act(async () => {});
+  await mano.contestar(0, antes);
+  fireEvent.click(screen.getByRole('switch', { name: TITULO }));
+  expect(mano.pedidas[1]).toMatchObject({ metodo: 'guardar', valor: !antes });
+  return mano;
 }
 const volverALaPestana = () => act(async () => void document.dispatchEvent(new Event('visibilitychange')));
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
 
 describe('contrato del interruptor (T-4.46)', () => {
   // @ac AC-36.7
@@ -48,10 +78,12 @@ describe('contrato del interruptor (T-4.46)', () => {
     expect(Object.keys(esquema('CapitanLiberaConCargosCambio').properties)).toEqual(['activo']);
     const fetchFalso = vi.fn(async (_url: URL | string, _init?: RequestInit) => new Response(JSON.stringify({ activo: true }), { status: 200 }));
     const servicio = crearServicioCapitanLibera(crearCliente({ token: () => 'tok', fetch: fetchFalso as unknown as typeof fetch }));
-    await servicio.leer(RESTAURANTE.id);
-    await servicio.guardar(RESTAURANTE.id, true);
+    const corte = new AbortController().signal;
+    await servicio.leer(RESTAURANTE.id, corte);
+    await servicio.guardar(RESTAURANTE.id, true, corte);
     const [lectura, escritura] = fetchFalso.mock.calls;
     for (const llamada of [lectura!, escritura!]) {
+      expect(llamada[1]!.signal).toBe(corte); // el plazo del panel corta de verdad la petición
       expect(new URL(String(llamada[0])).pathname).toBe(`/api/v1${RUTA.replace('{rid}', RESTAURANTE.id)}`);
     }
     expect([lectura![1]!.method, escritura![1]!.method]).toEqual(['GET', 'PUT']);
@@ -72,7 +104,9 @@ describe('el interruptor del dueño en Personal', () => {
   it('nace apagado, dice qué pasa al encenderlo, y tocarlo lo guarda', async () => {
     const { sim, u } = montar();
     expect(await interruptor()).toHaveAttribute('aria-checked', 'false');
-    expect(screen.getByText(/un capitán puede dejar libre una mesa que todavía debe/)).toHaveTextContent('queda registrado a su nombre');
+    // Sin decir que queda a su nombre: es verdad en la base, pero el dueño no lo ve en ninguna pantalla.
+    expect(screen.getByText('Encendido, un capitán puede dejar libre una mesa que todavía debe. Un mesero no puede.')).toBeInTheDocument();
+    expect(screen.queryByText(/registrad/)).not.toBeInTheDocument();
     expect(screen.queryByText(SIN_CAPITAN)).not.toBeInTheDocument();
     await u.click(await interruptor());
     await waitFor(async () => expect(await interruptor()).toHaveAttribute('aria-checked', 'true'));
@@ -81,6 +115,48 @@ describe('el interruptor del dueño en Personal', () => {
     await waitFor(async () => expect(await interruptor()).toHaveAttribute('aria-checked', 'false'));
     expect(sim.llamadas.filter((l) => l.metodo === 'guardar').map((l) => l.argumentos)).toEqual([[true], [false]]);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  // @ac AC-36.8
+  it('está en la pantalla de verdad: `/admin/personal` lo pide y lo enseña', async () => {
+    const sesion = {
+      suscribir: (cambio) => {
+        cambio({ correo: 'lupe@ejemplo.mx', nombre: 'Lupe' }, 'tok');
+        return () => {};
+      },
+      renovar: async () => 'tok',
+      salir: async () => {},
+      esEnlace: async () => false,
+      entrarConGoogle: async () => {},
+      enviarEnlace: async () => {},
+      completarEnlace: async () => {},
+    } satisfies ProveedorAcceso;
+    const pedidas: string[] = [];
+    vi.stubGlobal('fetch', async (url: URL, init: RequestInit = {}) => {
+      const metodo = init.method ?? 'GET';
+      pedidas.push(`${metodo} ${url.pathname}`);
+      const deAqui = url.pathname === `/api/v1${RUTA.replace('{rid}', RESTAURANTE.id)}`;
+      const cuerpo = deAqui
+        ? { activo: metodo === 'PUT' ? (JSON.parse(String(init.body)) as { activo: boolean }).activo : false }
+        : url.pathname.endsWith('/admin/restaurantes')
+          ? [RESTAURANTE]
+          : url.pathname.endsWith('/aparatos')
+            ? { aparatos: [] }
+            : [];
+      return new Response(JSON.stringify(cuerpo), { status: 200 });
+    });
+    render(
+      <MemoryRouter initialEntries={['/admin/personal']}>
+        <Routes>
+          <Route path="/admin/*" element={<AreaOperador fabrica={async () => sesion} />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    const control = await screen.findByRole('switch', { name: TITULO }, { timeout: 5000 });
+    expect(control).toHaveAttribute('aria-checked', 'false');
+    fireEvent.click(control);
+    await waitFor(async () => expect(await interruptor()).toHaveAttribute('aria-checked', 'true'));
+    expect(pedidas.filter((p) => p.endsWith('/capitan-libera-con-cargos')).map((p) => p.split(' ')[0])).toEqual(['GET', 'PUT']);
   });
 
   // @ac AC-36.8
@@ -178,6 +254,7 @@ describe('la pantalla dice lo que el servidor confirmó', () => {
   it.each([
     ['la red', SIN_RED],
     ['un 502 del borde', () => new ErrorApi(502, 'ERROR_INTERNO', 'Algo salió mal.')],
+    ['un 500 después de guardar', () => new ErrorApi(500, 'ERROR_INTERNO', 'Algo salió mal.')],
     ['una respuesta ilegible', () => new ErrorApi(200, 'ERROR_INTERNO', 'Algo salió mal.')],
   ])('si se pierde la respuesta por %s pero sí quedó guardado, lo comprueba y enseña lo guardado', async (_caso, error) => {
     const { sim, u } = montar();
@@ -249,13 +326,18 @@ describe('la pantalla dice lo que el servidor confirmó', () => {
   });
 
   // @ac AC-36.8
-  it('quien deja de ser el dueño con la pantalla abierta deja de verlo', async () => {
+  it('el rechazo sigue a la vista aunque se vuelva a leer el mismo valor, y se va cuando cambia', async () => {
     const { sim, u } = montar();
-    await interruptor();
-    sim.dejarDeSerDueno();
+    sim.fallarUnaVez('guardar', new ErrorApi(429, 'DEMASIADAS_PETICIONES', 'Demasiados cambios seguidos.'));
     await u.click(await interruptor());
-    await waitFor(sinInterruptor);
-    expect(sim.guardado()).toBe(false);
+    expect(await screen.findByRole('alert')).toHaveTextContent('No se guardó el cambio.');
+    await volverALaPestana();
+    await waitFor(() => expect(sim.veces('leer')).toBe(2));
+    expect(screen.getByRole('alert')).toHaveTextContent('No se guardó el cambio.');
+    sim.cambiarPorFuera(true);
+    await volverALaPestana();
+    await waitFor(async () => expect(await interruptor()).toHaveAttribute('aria-checked', 'true'));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('un guardado que termina con la pantalla ya cerrada no pinta nada', async () => {
@@ -269,5 +351,207 @@ describe('la pantalla dice lo que el servidor confirmó', () => {
     await act(async () => pedidas[1]!.fallar(SIN_RED()));
     expect(pedidas).toHaveLength(2); // ni siquiera sale a comprobarlo
     expect(consola).not.toHaveBeenCalled();
+  });
+
+  it('cerrar la pantalla corta la lectura que iba en camino', async () => {
+    const { servicio, pedidas } = aMano();
+    const { unmount } = pintar(servicio);
+    await waitFor(() => expect(pedidas).toHaveLength(1));
+    expect(pedidas[0]!.signal?.aborted).toBe(false);
+    unmount();
+    expect(pedidas[0]!.signal?.aborted).toBe(true);
+  });
+});
+
+describe('un 404 al guardar no borra la sección en silencio', () => {
+  // @ac AC-36.8
+  it('si la lectura responde, enseña lo que hay y dice que no se guardó', async () => {
+    const { sim, u } = montar();
+    await interruptor();
+    sim.fallarUnaVez('guardar', NO_ENCONTRADO());
+    await u.click(await interruptor());
+    expect(await screen.findByRole('alert')).toHaveTextContent(/^No se guardó el cambio\.$/);
+    expect(await interruptor()).toHaveAttribute('aria-checked', 'false');
+    expect(await interruptor()).toBeEnabled();
+    expect(sim.veces('leer')).toBe(2);
+  });
+
+  // @ac AC-36.8
+  it('si ya no es el dueño, deja dicho que no se guardó, también al volver a la pestaña', async () => {
+    const { sim, u } = montar();
+    await interruptor();
+    sim.dejarDeSerDueno();
+    await u.click(await interruptor());
+    const dicho = 'No se guardó el cambio. Este permiso ya no está disponible para tu cuenta.';
+    expect(await screen.findByRole('alert')).toHaveTextContent(dicho);
+    sinInterruptor();
+    expect(sim.guardado()).toBe(false);
+    await volverALaPestana();
+    await waitFor(() => expect(sim.veces('leer')).toBe(3));
+    expect(screen.getByRole('alert')).toHaveTextContent(dicho);
+  });
+
+  // @ac AC-36.8
+  it('si la lectura no contesta, dice que no se guardó y lo aclara la siguiente', async () => {
+    const { sim, u } = montar({ activo: true });
+    await interruptor();
+    sim.fallarUnaVez('guardar', NO_ENCONTRADO());
+    sim.fallarUnaVez('leer', SIN_RED());
+    await u.click(await interruptor());
+    expect(await screen.findByRole('alert')).toHaveTextContent('No se guardó el cambio. No pudimos comprobar cómo está ahora.');
+    sinInterruptor();
+    await u.click(screen.getByRole('button', { name: 'Comprobar' }));
+    expect(await interruptor()).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('alert')).toHaveTextContent(/^No se guardó el cambio\.$/);
+  });
+
+  // @ac AC-36.8
+  it('sin nada por guardar, un 404 al volver sí la esconde', async () => {
+    const { sim } = montar();
+    await interruptor();
+    sim.dejarDeSerDueno();
+    await volverALaPestana();
+    await waitFor(sinInterruptor);
+    expect(screen.queryByText('Permiso del capitán')).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+});
+
+describe('una petición que nunca contesta', () => {
+  beforeEach(() => void vi.useFakeTimers());
+  const pasan = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+  const aviso = () => screen.getByRole('alert');
+  const elInterruptor = () => screen.getByRole('switch', { name: TITULO });
+
+  // @ac AC-36.8
+  it('el guardado se corta a los 15 s, lo dice y comprueba qué quedó', async () => {
+    const { pedidas, contestar } = await tocado(false);
+    expect(PLAZO_MS).toBe(15_000);
+    await pasan(PLAZO_MS - 1);
+    expect(elInterruptor()).toHaveAttribute('aria-busy', 'true');
+    expect(pedidas).toHaveLength(2);
+    await pasan(1);
+    expect(pedidas[1]!.signal?.aborted).toBe(true);
+    expect(aviso()).toHaveTextContent('no sabemos si el cambio quedó');
+    expect(pedidas[2]).toMatchObject({ metodo: 'leer' });
+    await contestar(1, true); // la respuesta que ya no se esperaba no pinta nada
+    expect(aviso()).toHaveTextContent('no sabemos si el cambio quedó');
+    await contestar(2, false);
+    expect(aviso()).toHaveTextContent('No pudimos confirmar el cambio. Por ahora está apagado');
+    expect(elInterruptor()).toHaveAttribute('aria-checked', 'false');
+    expect(elInterruptor()).toBeEnabled();
+  });
+
+  // @ac AC-36.8
+  it('si la comprobación tampoco contesta, no se queda bloqueado: deja «Comprobar»', async () => {
+    const { pedidas, contestar } = await tocado(false);
+    await pasan(PLAZO_MS);
+    expect(screen.getByRole('button', { name: 'Comprobar' })).toBeDisabled();
+    await pasan(PLAZO_MS);
+    expect(aviso()).toHaveTextContent('no sabemos si el cambio quedó');
+    expect(screen.getByRole('button', { name: 'Comprobar' })).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Comprobar' }));
+    expect(pedidas).toHaveLength(4);
+    await contestar(3, true);
+    expect(elInterruptor()).toHaveAttribute('aria-checked', 'true');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  // @ac AC-36.8
+  it('la primera lectura tampoco espera para siempre', async () => {
+    const { servicio } = aMano();
+    pintar(servicio);
+    await act(async () => {}); // la sección se monta cuando ya está la lista del equipo
+    await pasan(PLAZO_MS - 1);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    await pasan(1);
+    expect(aviso()).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Comprobar' })).toBeEnabled();
+  });
+
+  // @ac AC-36.8
+  it('contestada a tiempo, el plazo ya no cuenta', async () => {
+    const { pedidas, contestar } = await tocado(false);
+    await contestar(1, true);
+    expect(vi.getTimerCount()).toBe(0);
+    await pasan(PLAZO_MS * 2);
+    expect(elInterruptor()).toHaveAttribute('aria-checked', 'true');
+    expect(pedidas).toHaveLength(2);
+  });
+});
+
+describe('«no sabemos si el cambio quedó» se queda hasta que una lectura contesta', () => {
+  /** Se perdió la respuesta del guardado, la pestaña volvió mientras tanto y ninguna lectura contestó. */
+  async function sinSaber(antes: boolean) {
+    const mano = await tocado(antes);
+    await volverALaPestana();
+    await mano.fallar(1);
+    await mano.fallar(2); // la que comprueba
+    expect(mano.pedidas).toHaveLength(4); // la que pidió la pestaña
+    await mano.fallar(3);
+    expect(screen.getByRole('alert')).toHaveTextContent('no sabemos si el cambio quedó');
+    sinInterruptor();
+    return mano;
+  }
+
+  // @ac AC-36.8
+  it('si trae el valor de antes, lo dice como siempre', async () => {
+    const { pedidas, contestar, fallar } = await sinSaber(true);
+    await act(async () => void window.dispatchEvent(new Event('focus')));
+    await fallar(4);
+    expect(screen.getByRole('alert')).toHaveTextContent('no sabemos si el cambio quedó');
+    await act(async () => void window.dispatchEvent(new Event('online')));
+    expect(pedidas).toHaveLength(6);
+    await contestar(5, true);
+    expect(screen.getByRole('alert')).toHaveTextContent('No pudimos confirmar el cambio. Por ahora está encendido');
+    expect(await interruptor()).toHaveAttribute('aria-checked', 'true');
+  });
+
+  // @ac AC-36.8
+  it('si trae lo que se quería guardar, ya no hay nada que decir', async () => {
+    const { contestar } = await sinSaber(true);
+    await volverALaPestana();
+    await contestar(4, false);
+    expect(await interruptor()).toHaveAttribute('aria-checked', 'false');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    // Y no revive: si más tarde otra pestaña lo cambia, eso ya no es de aquel guardado.
+    await volverALaPestana();
+    await contestar(5, true);
+    expect(await interruptor()).toHaveAttribute('aria-checked', 'true');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  // @ac AC-36.8
+  it('si contesta que ya no es el dueño, no se esconde sin decirlo', async () => {
+    const { fallar } = await sinSaber(false);
+    await volverALaPestana();
+    await fallar(4, NO_ENCONTRADO());
+    expect(screen.getByRole('alert')).toHaveTextContent('no sabemos si el cambio quedó. Este permiso ya no está disponible para tu cuenta.');
+  });
+});
+
+describe('una respuesta sin `activo` no se da por buena', () => {
+  // @ac AC-36.8
+  it('al leer: no inventa un valor y deja comprobarlo', async () => {
+    const { servicio, contestar, sinActivo } = aMano();
+    pintar(servicio);
+    await act(async () => {});
+    await sinActivo(0);
+    expect(screen.getByRole('alert')).toHaveTextContent('No pudimos cargar este permiso.');
+    sinInterruptor();
+    fireEvent.click(screen.getByRole('button', { name: 'Comprobar' }));
+    await contestar(1, true);
+    expect(await interruptor()).toHaveAttribute('aria-checked', 'true');
+  });
+
+  // @ac AC-36.8
+  it('al guardar: comprueba qué quedó antes de enseñarlo', async () => {
+    const { pedidas, contestar, sinActivo } = await tocado(false);
+    await sinActivo(1);
+    expect(pedidas[2]).toMatchObject({ metodo: 'leer' });
+    expect(await interruptor()).toHaveAttribute('aria-checked', 'false');
+    await contestar(2, true);
+    expect(await interruptor()).toHaveAttribute('aria-checked', 'true');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 });

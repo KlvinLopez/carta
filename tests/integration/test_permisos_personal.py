@@ -17,10 +17,13 @@
 from __future__ import annotations
 
 import ast
+import functools
 import inspect
 import json
 import logging
 import re
+from collections import Counter
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -490,7 +493,7 @@ async def test_dona_lupe_deja_que_ernesto_libere_y_marisol_sigue_sin_poder(
 
     nace = await ceiba.cliente.get(url, headers=lupe)
     assert (nace.status_code, nace.json()) == (200, {"activo": False})
-    assert "no-store" in nace.headers["cache-control"]
+    assert nace.headers["cache-control"] == "private, no-store"
     antes = await ceiba.en_mesa("liberar", beto, quien=ceiba.ernesto, con_cargos=True)
     assert codigo(antes) == (404, "RECURSO_NO_ENCONTRADO")
 
@@ -529,6 +532,93 @@ async def test_dona_lupe_deja_que_ernesto_libere_y_marisol_sigue_sin_poder(
     assert (await ceiba.detalle())["mesa"]["sesion_id"] == ceiba.sesion_id(carla)
 
 
+async def _como_quedo(ceiba: Ceiba, token: str) -> tuple[str, bool, list[str]]:
+    """(estado de la mesa, «sin pago verificado», con qué paso se liberó)."""
+    fila = (
+        await ceiba.sesion.execute(
+            text(
+                "SELECT s.estado::text, s.liberada_sin_pago, ARRAY(SELECT m.paso FROM marca_ciclo m "
+                "WHERE m.sesion_id = s.id AND m.paso LIKE 'liberada%') "
+                "FROM sesion_grupal s WHERE s.id = :s"
+            ),
+            {"s": ceiba.sesion_id(token)},
+        )
+    ).one()
+    return fila[0], fila[1], list(fila[2])
+
+
+def _liberar_desde_el_panel(ceiba: Ceiba, lupe: dict[str, str], token: str) -> Any:
+    return ceiba.cliente.post(
+        f"{A}/restaurantes/{ceiba.restaurante.id}/pedidos/mesas/{ceiba.mesa_id}/liberar",
+        headers=lupe,
+        json={"sesion_id": ceiba.sesion_id(token), "con_cargos": True},
+    )
+
+
+@pytest.mark.ac("AC-36.8", "AC-29.12")
+@pytest.mark.parametrize("cocina", [None, "atendida"], ids=["abierta", "atendida"])
+async def test_sin_nada_por_cobrar_el_permiso_del_capitan_no_salta_la_ronda_sin_servir(
+    ceiba: Ceiba, lupe: dict[str, str], cocina: str | None
+) -> None:
+    """El permiso es para «una mesa con cargos sin pagar» (AC-36.8). Ana pagó su ronda, que sigue en
+    la cocina, y Beto no pidió: con `con_cargos`, a Ernesto le toca lo mismo que a Marisol sin él. La
+    dueña puede todo (AC-36.6) y la libera como siempre (decisión C1)."""
+    ana = await ceiba.comensal()
+    await ceiba.ronda([ana], cocina=cocina)
+    await ceiba.comensal()  # Beto: sin él la mesa quedaría «pagada»
+    assert (await ceiba.en_miembro("cuenta/cerrar", ana)).status_code == 200
+    assert (await ceiba.en_miembro("pago/validar", ana)).status_code == 200
+    url = _interruptor(ceiba.restaurante.id)
+    assert (await ceiba.cliente.put(url, headers=lupe, json={"activo": True})).status_code == 200
+    antes = await _como_quedo(ceiba, ana)
+    assert antes[1:] == (False, [])
+
+    negada = await ceiba.en_mesa("liberar", ana, quien=ceiba.ernesto, con_cargos=True)
+    assert codigo(negada) == (409, "MESA_CON_PENDIENTES")
+    (comanda_sin_servir,) = negada.json()["error"]["detalles"]["comandas"]
+    assert comanda_sin_servir["estado"] == (cocina or "abierta")
+    assert await _como_quedo(ceiba, ana) == antes
+
+    liberada = await _liberar_desde_el_panel(ceiba, lupe, ana)
+    assert liberada.status_code == 200, liberada.text
+    assert await _como_quedo(ceiba, ana) == ("cerrada", False, ["liberada_sin_cargos"])
+
+
+@pytest.mark.ac("AC-36.8", "AC-29.12")
+async def test_sin_nada_por_cobrar_y_todo_servido_el_capitan_la_libera_sin_cargos(
+    ceiba: Ceiba, lupe: dict[str, str]
+) -> None:
+    """Pedirlo con `con_cargos` cuando ya no se debe nada no la marca como «sin pago»."""
+    ana = await ceiba.comensal()
+    await ceiba.ronda([ana], cocina="servida")
+    await ceiba.comensal()
+    assert (await ceiba.en_miembro("cuenta/cerrar", ana)).status_code == 200
+    assert (await ceiba.en_miembro("pago/validar", ana)).status_code == 200
+    url = _interruptor(ceiba.restaurante.id)
+    assert (await ceiba.cliente.put(url, headers=lupe, json={"activo": True})).status_code == 200
+    liberada = await ceiba.en_mesa("liberar", ana, quien=ceiba.ernesto, con_cargos=True)
+    assert liberada.status_code == 200, liberada.text
+    assert await _como_quedo(ceiba, ana) == ("cerrada", False, ["liberada_sin_cargos"])
+
+
+@pytest.mark.ac("AC-36.8", "AC-29.12")
+@pytest.mark.parametrize("quien", ["Ernesto", "Doña Lupe"])
+async def test_con_consumo_por_cobrar_la_ronda_sin_servir_no_detiene_a_quien_tiene_el_permiso(
+    ceiba: Ceiba, lupe: dict[str, str], quien: str
+) -> None:
+    """El grupo se fue antes de que saliera su ronda, y nadie pagó."""
+    ana = await ceiba.comensal()
+    await ceiba.ronda([ana])
+    url = _interruptor(ceiba.restaurante.id)
+    assert (await ceiba.cliente.put(url, headers=lupe, json={"activo": True})).status_code == 200
+    if quien == "Ernesto":
+        liberada = await ceiba.en_mesa("liberar", ana, quien=ceiba.ernesto, con_cargos=True)
+    else:
+        liberada = await _liberar_desde_el_panel(ceiba, lupe, ana)
+    assert liberada.status_code == 200, liberada.text
+    assert await _como_quedo(ceiba, ana) == ("cerrada", True, ["liberada_con_cargos"])
+
+
 @pytest.mark.ac("AC-36.7", "AC-36.8")
 async def test_el_interruptor_solo_mueve_su_fila(
     ceiba: Ceiba, lupe: dict[str, str], fabrica_restaurante: Fabrica
@@ -552,6 +642,26 @@ async def test_el_interruptor_solo_mueve_su_fila(
         despues = await _tabla(ceiba.sesion)
         assert _cambios(antes, despues) == esperado
         antes = despues
+
+
+@pytest.mark.ac("AC-36.8")
+async def test_cada_dueno_lee_lo_de_su_restaurante(
+    ceiba: Ceiba, lupe: dict[str, str], fabrica_restaurante: Fabrica, fabrica_operador: Fabrica
+) -> None:
+    """Dos restaurantes con valores opuestos, y luego al revés: cada quien lee el suyo, y ninguna
+    copia intermedia lo guarda."""
+    fonda = await fabrica_restaurante(nombre="Otra Fonda")
+    chayo = await _operador(ceiba.sesion, await fabrica_operador(fonda))
+    las_dos = ((_interruptor(ceiba.restaurante.id), lupe), (_interruptor(fonda.id), chayo))
+    for valores in ((True, False), (False, True)):
+        for (url, cabecera), valor in zip(las_dos, valores, strict=True):
+            guardado = await ceiba.cliente.put(url, headers=cabecera, json={"activo": valor})
+            assert (guardado.status_code, guardado.json()) == (200, {"activo": valor})
+            assert guardado.headers["cache-control"] == "private, no-store"
+        for (url, cabecera), valor in zip(las_dos, valores, strict=True):
+            leido = await ceiba.cliente.get(url, headers=cabecera)
+            assert (leido.status_code, leido.json()) == (200, {"activo": valor})
+            assert leido.headers["cache-control"] == "private, no-store"
 
 
 CUERPOS_QUE_NO_VALEN = [
@@ -745,6 +855,40 @@ async def test_el_registro_dice_quien_movio_el_interruptor_y_a_que_valor(
             assert dato not in texto
 
 
+GUIA_DE_DESPLIEGUE = Path(__file__).parents[2] / "deploy/README.md"
+
+
+@pytest.mark.ac("AC-36.8")
+async def test_la_marcha_atras_de_la_guia_apaga_la_fila_que_mueve_el_interruptor(
+    ceiba: Ceiba, lupe: dict[str, str], fabrica_restaurante: Fabrica, fabrica_operador: Fabrica
+) -> None:
+    """Una versión anterior respeta el permiso y no tiene dónde apagarlo: `deploy/README.md` §4 da
+    el `UPDATE`. Se corre el de la guía, tal cual: apaga la fila que enciende el interruptor en
+    todos los restaurantes y ninguna otra; otra vez, no cambia nada."""
+    (orden,) = re.findall(r"`(UPDATE permiso_rol [^`]+;)`", GUIA_DE_DESPLIEGUE.read_text("utf-8"))
+    fonda = await fabrica_restaurante(nombre="Otra Fonda")
+    chayo = await _operador(ceiba.sesion, await fabrica_operador(fonda))
+    las_dos = ((ceiba.restaurante.id, lupe), (fonda.id, chayo))
+    apagado = await _tabla(ceiba.sesion)
+    for rid, cabecera in las_dos:
+        encendido = await ceiba.cliente.put(
+            _interruptor(rid), headers=cabecera, json={"activo": True}
+        )
+        assert encendido.json() == {"activo": True}
+    antes = await _tabla(ceiba.sesion)
+    movidas = _cambios(apagado, antes)
+    assert len(movidas) == 2
+    await ceiba.sesion.execute(text(orden))
+    despues = await _tabla(ceiba.sesion)
+    assert _cambios(antes, despues) == dict.fromkeys(movidas, False)
+    await ceiba.sesion.execute(text(orden))
+    assert await _tabla(ceiba.sesion) == despues
+    await ceiba.sesion.commit()
+    for rid, cabecera in las_dos:
+        leido = await ceiba.cliente.get(_interruptor(rid), headers=cabecera)
+        assert leido.json() == {"activo": False}
+
+
 # ---------------------------------------------------------------------------
 # AC-36.7 · nada más se edita
 # ---------------------------------------------------------------------------
@@ -790,79 +934,154 @@ async def test_no_existe_ruta_para_cambiar_otro_permiso(
 
 
 APP = Path(__file__).parents[2] / "app"
-SQL_QUE_ESCRIBE = re.compile(
-    r"\b(insert\s+into|update|delete\s+from|merge\s+into|truncate(\s+table)?)\s+"
-    r"(only\s+)?(public\.)?\"?permiso_rol",
-    re.IGNORECASE,
-)
 EL_QUE_ESCRIBE = "guardar_capitan_libera_con_cargos"
+EL_PUNTO = "services/permisos.py"
+LA_NOMBRA = re.compile(rf"permiso_?rol|{EL_QUE_ESCRIBE}", re.IGNORECASE)
+# Con qué se escribe una fila o se confirma, se pida como función, como método o con otro nombre.
+ESCRITURAS = {
+    *("insert", "update", "delete", "merge", "text", "exec_driver_sql", "setattr", "getattr"),
+    *("add", "add_all", "bulk_save_objects", "bulk_insert_mappings", "bulk_update_mappings"),
+    *("flush", "commit"),
+}
 
 
-def _nombres(nodo: ast.AST) -> set[str]:
-    return {n.id for n in ast.walk(nodo) if isinstance(n, ast.Name)} | {
-        n.attr for n in ast.walk(nodo) if isinstance(n, ast.Attribute)
+def _dentro(nodo: ast.AST, funcion: str = "(módulo)") -> Iterator[tuple[str, ast.AST]]:
+    """Cada nodo con el nombre de la función en la que está."""
+    for hijo in ast.iter_child_nodes(nodo):
+        es_funcion = isinstance(hijo, ast.FunctionDef | ast.AsyncFunctionDef)
+        yield funcion, hijo
+        yield from _dentro(hijo, hijo.name if es_funcion else funcion)  # type: ignore[attr-defined]
+
+
+def _texto(nodo: ast.AST) -> str | None:
+    """El texto que arma una expresión: literales pegados (los une el analizador), sumados o en
+    una f-string; lo que no es constante queda como «?»."""
+    if isinstance(nodo, ast.Constant):
+        return nodo.value if isinstance(nodo.value, str) else None
+    if isinstance(nodo, ast.FormattedValue):
+        return _texto(nodo.value)
+    if isinstance(nodo, ast.JoinedStr):
+        return "".join(_texto(parte) or "?" for parte in nodo.values)
+    if isinstance(nodo, ast.BinOp) and isinstance(nodo.op, ast.Add):
+        partes = (_texto(nodo.left), _texto(nodo.right))
+        return None if partes == (None, None) else "".join(parte or "?" for parte in partes)
+    return None
+
+
+@functools.cache
+def _del_modulo(modulo: str, fuente: str) -> frozenset[tuple[tuple[str, str, str], int]]:
+    """Lo que un módulo hace con la tabla de permisos: (módulo, función, qué) y cuántas veces."""
+    arbol = ast.parse(fuente)
+    nodos = list(_dentro(arbol))
+    docstrings = {id(n.value) for _, n in nodos if isinstance(n, ast.Expr)}
+    llamadas = {id(n.func) for _, n in nodos if isinstance(n, ast.Call)}
+    otro_nombre = {
+        alias.asname: alias.name
+        for _, n in nodos
+        if isinstance(n, ast.Import | ast.ImportFrom)
+        for alias in n.names
+        if alias.asname
     }
+    visto: Counter[tuple[str, str, str]] = Counter()
+    for funcion, n in nodos:
+        if isinstance(n, ast.Name):
+            nombre = otro_nombre.get(n.id, n.id)
+        elif isinstance(n, ast.Attribute):
+            nombre = n.attr
+        elif isinstance(n, ast.alias):
+            nombre = n.name if n.name in ("PermisoRol", EL_QUE_ESCRIBE) else ""
+        else:
+            escrito = None if id(n) in docstrings else _texto(n)
+            if escrito is not None and LA_NOMBRA.search(escrito):
+                visto[modulo, funcion, "la nombra en un texto"] += 1
+            continue
+        if nombre == EL_QUE_ESCRIBE:
+            visto[modulo, funcion, "llama" if id(n) in llamadas else "menciona"] += 1
+        elif nombre == "PermisoRol" and modulo != EL_PUNTO:
+            visto[modulo, funcion, "usa el modelo"] += 1
+        elif modulo == EL_PUNTO and nombre in ESCRITURAS:
+            visto[modulo, funcion, nombre] += 1
+        elif modulo == EL_PUNTO and nombre == "permitido" and isinstance(n.ctx, ast.Store):  # type: ignore[attr-defined]
+            if isinstance(n, ast.Attribute):
+                visto[modulo, funcion, "asigna permitido"] += 1
+    return frozenset(visto.items())
+
+
+def _quien_toca_los_permisos(fuentes: dict[str, str]) -> dict[tuple[str, str, str], int]:
+    return dict(par for modulo, fuente in fuentes.items() for par in _del_modulo(modulo, fuente))
+
+
+def _fuentes() -> dict[str, str]:
+    modulos = {a.relative_to(APP).as_posix(): a for a in sorted(APP.rglob("*.py"))}
+    del modulos["db/models.py"]  # la declara
+    return {modulo: archivo.read_text(encoding="utf-8") for modulo, archivo in modulos.items()}
+
+
+LO_UNICO = {
+    (EL_PUNTO, EL_QUE_ESCRIBE, "insert"): 1,
+    (EL_PUNTO, EL_QUE_ESCRIBE, "update"): 1,
+    (EL_PUNTO, EL_QUE_ESCRIBE, "commit"): 1,
+    (EL_PUNTO, "concedidos_por_rol", "add"): 1,  # a un `set` en memoria
+    ("api/admin/personal.py", "cambiar_capitan_libera_con_cargos", "llama"): 1,
+}
 
 
 @pytest.mark.ac("AC-36.7", "AC-36.8")
 def test_solo_el_interruptor_escribe_en_la_tabla_de_permisos() -> None:
-    """Una ruta nueva que mueva `permiso_rol`, con el nombre que sea, tiene que pasar por uno de
-    estos sitios y rompe esta prueba:
+    """Quien mueva `permiso_rol` por otro camino cambia este inventario del código de `app/`:
 
-    - el modelo `PermisoRol` sólo lo usan `permisos.py` y quien lo declara; ningún módulo escribe
-      la tabla con SQL a mano;
-    - en `permisos.py` sólo una función escribe (`insert`, `update`, `delete`, SQL a mano, un
-      `sesion.add` o `sesion.commit`, o una asignación a `permitido`), y no recibe ni el permiso ni el rol: el restaurante,
-      quién lo pide y el booleano;
-    - esa función la llama una sola ruta."""
-    usan_el_modelo, con_sql, la_llaman = set(), set(), set()
-    for archivo in sorted(APP.rglob("*.py")):
-        fuente = archivo.read_text(encoding="utf-8")
-        nombre = archivo.relative_to(APP).as_posix()
-        arbol = ast.parse(fuente)
-        importados = {
-            alias.name
-            for n in ast.walk(arbol)
-            if isinstance(n, ast.ImportFrom | ast.Import)
-            for alias in n.names
-        }
-        if "PermisoRol" in _nombres(arbol) | importados:
-            usan_el_modelo.add(nombre)
-        if SQL_QUE_ESCRIBE.search(fuente):
-            con_sql.add(nombre)
-        if EL_QUE_ESCRIBE in _nombres(arbol) | importados:
-            la_llaman.add(nombre)
-    assert usan_el_modelo == {"services/permisos.py"}
-    assert con_sql == set()
-    assert la_llaman == {"api/admin/personal.py"}
+    - fuera de `db/models.py`, que la declara, ningún módulo nombra la tabla en un texto (SQL a
+      mano, partido en literales, sumado o en una f-string) y sólo `permisos.py` usa su modelo;
+    - en `permisos.py` se cuenta cada mención de algo que escribe (`ESCRITURAS`), como función, como
+      método (`PermisoRol.__table__.update()`) o importado con otro nombre: sólo `guardar_…` las
+      tiene, y no recibe ni el permiso ni el rol;
+    - `guardar_…` tiene **una** llamada, la de su ruta (se cuentan llamadas, no archivos).
 
-    modulo = ast.parse((APP / "services/permisos.py").read_text(encoding="utf-8"))
-    escriben = set()
-    for funcion in ast.walk(modulo):
-        if not isinstance(funcion, ast.FunctionDef | ast.AsyncFunctionDef):
-            continue
-        asigna = any(
-            isinstance(n, ast.Attribute) and isinstance(n.ctx, ast.Store) and n.attr == "permitido"
-            for n in ast.walk(funcion)
-        )
-        verbos = {"insert", "update", "delete"}
-        de_la_sesion = {"add", "add_all", "merge", "delete", "flush", "commit"}
-        llama = any(
-            (isinstance(n.func, ast.Name) and n.func.id in verbos | {"setattr", "text"})
-            or (
-                isinstance(n.func, ast.Attribute)
-                and isinstance(n.func.value, ast.Name)
-                and n.func.value.id == "sesion"
-                and n.func.attr in de_la_sesion
-            )
-            for n in ast.walk(funcion)
-            if isinstance(n, ast.Call)
-        )
-        if asigna or llama:
-            escriben.add(funcion.name)
-    assert escriben == {EL_QUE_ESCRIBE}
+    **Lo que no ve:** un nombre armado al correr (`"".join(...)`, `format`, leído de la base), la
+    tabla alcanzada sin nombrarla (recorrer `Base.metadata`), una función de otro módulo que reciba
+    el modelo o la sentencia como argumento, y lo que está fuera de `app/` (migraciones y `scripts/`).
+    Las demás pruebas de este archivo sí comprueban que ninguna ruta de hoy mueve otra fila."""
+    assert _quien_toca_los_permisos(_fuentes()) == LO_UNICO
     firma = inspect.signature(permisos.guardar_capitan_libera_con_cargos)
     assert list(firma.parameters) == ["sesion", "restaurante_id", "usuario_id", "activo"]
+
+
+OTRO = "services/personal.py"
+LA_RUTA = "api/admin/personal.py"
+
+
+@pytest.mark.ac("AC-36.7")
+@pytest.mark.parametrize(
+    ("modulo", "codigo_de_mas"),
+    [
+        pytest.param(OTRO, 'X = "UPDATE permiso_rol SET permitido = true"', id="SQL a mano"),
+        pytest.param(
+            OTRO, 'X = ("UPDATE permiso"\n "_rol SET permitido = true")', id="SQL partido"
+        ),
+        pytest.param(OTRO, 'X = "UPDATE permiso" + "_rol SET permitido = true"', id="SQL sumado"),
+        pytest.param(OTRO, "X = f\"UPDATE {'permiso'}_rol SET permitido = true\"", id="f-string"),
+        pytest.param(OTRO, 'X = Base.metadata.tables["permiso_rol"].update()', id="por metadata"),
+        pytest.param(OTRO, "from app.db import models\nX = models.PermisoRol", id="otro modelo"),
+        pytest.param(OTRO, "from app.db.models import PermisoRol as P", id="modelo con alias"),
+        pytest.param(EL_PUNTO, "X = PermisoRol.__table__.update()", id="método de la tabla"),
+        pytest.param(
+            EL_PUNTO,
+            "from sqlalchemy.dialects.postgresql import insert as upsert\nX = upsert(PermisoRol)",
+            id="upsert con alias",
+        ),
+        pytest.param(EL_PUNTO, "cambiar = update", id="otro nombre para update"),
+        pytest.param(EL_PUNTO, "def x(fila):\n    fila.permitido = True", id="asignar la fila"),
+        pytest.param(EL_PUNTO, "def x(sesion, f):\n    sesion.add(f)", id="agregar una fila"),
+        pytest.param(LA_RUTA, f"X = permisos.{EL_QUE_ESCRIBE}(1, 2, 3, True)", id="otra llamada"),
+        pytest.param(LA_RUTA, f"X = permisos.{EL_QUE_ESCRIBE}", id="otra mención"),
+        pytest.param(OTRO, f"from app.services.permisos import {EL_QUE_ESCRIBE} as g", id="alias"),
+    ],
+)
+def test_la_guarda_ve_a_otro_que_escriba(modulo: str, codigo_de_mas: str) -> None:
+    """Cada camino que la guarda dice ver, añadido al código de hoy, cambia el inventario."""
+    fuentes = _fuentes()
+    fuentes[modulo] += f"\n\n{codigo_de_mas}\n"
+    assert _quien_toca_los_permisos(fuentes) != LO_UNICO
 
 
 def cliente_openapi_paths() -> dict[str, Any]:

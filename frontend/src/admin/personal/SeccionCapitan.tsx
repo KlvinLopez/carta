@@ -26,9 +26,7 @@ export function SeccionCapitan({ servicio, rid, hayCapitan }: { servicio: Servic
       ) : (
         <div className={c.tarjeta}>
           <Interruptor etiqueta={TITULO_PERMISO} activo={estado.activo} ocupado={guardando} alCambiar={(v) => void guardar(v)} className={c.permiso} />
-          <p className={c.ayuda}>
-            Encendido, un capitán puede dejar libre una mesa que todavía debe, y queda registrado a su nombre. Un mesero no puede.
-          </p>
+          <p className={c.ayuda}>Encendido, un capitán puede dejar libre una mesa que todavía debe. Un mesero no puede.</p>
           {!hayCapitan && <p className={c.ayuda}>Hoy no tienes ningún capitán activo: valdrá para quien sea capitán después.</p>}
         </div>
       )}

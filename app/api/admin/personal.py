@@ -118,12 +118,10 @@ async def cambiar_pin(
     summary="¿El capitán puede liberar mesas con consumo sin cobrar? (AC-36.8)",
 )
 async def ver_capitan_libera_con_cargos(
-    response: Response,
     dueno: DuenoActual = Depends(dueno_del_restaurante),
     sesion: AsyncSession = Depends(get_db_session),
 ) -> CapitanLiberaConCargos:
     """Lo que está guardado. Sólo el dueño; nace apagado."""
-    response.headers["Cache-Control"] = "private, no-store"
     activo = await permisos.capitan_libera_con_cargos(sesion, dueno.restaurante.id)
     return CapitanLiberaConCargos(activo=activo)
 
@@ -135,14 +133,12 @@ async def ver_capitan_libera_con_cargos(
 )
 async def cambiar_capitan_libera_con_cargos(
     datos: CapitanLiberaConCargosCambio,
-    response: Response,
     dueno: DuenoActual = Depends(dueno_del_restaurante),
     sesion: AsyncSession = Depends(get_db_session),
 ) -> CapitanLiberaConCargos:
     """Es el único permiso que se edita (AC-36.7): vale para los capitanes de este restaurante,
     desde su siguiente acción y sin volver a pedirles el PIN; a un mesero nunca se lo da. Regresa
     lo que quedó guardado; repetir el mismo valor no cambia nada."""
-    response.headers["Cache-Control"] = "private, no-store"
     rid = dueno.restaurante.id
     activo = await permisos.guardar_capitan_libera_con_cargos(
         sesion, rid, dueno.usuario_id, datos.activo

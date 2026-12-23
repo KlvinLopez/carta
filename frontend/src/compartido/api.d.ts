@@ -952,9 +952,9 @@ export interface paths {
          * Liberar la mesa; con cargos, sólo con permiso (AC-29.12)
          * @description Sin cargos sin pagar la libera cualquiera; con cargos, 409 `CARGOS_SIN_PAGAR` salvo
          *     `con_cargos`, que exige `liberar_con_cargos` (sin él, 404) y la deja «liberada sin pago
-         *     verificado» (AC-29.12). Con una ronda sin servir y sin `con_cargos`, 409
-         *     `MESA_CON_PENDIENTES`. Con `motivo = no_habia_nadie`, además marca la mesa hasta que el
-         *     dueño la regrese (AC-42.20).
+         *     verificado» (AC-29.12). Con una ronda sin servir, 409 `MESA_CON_PENDIENTES`, también con
+         *     `con_cargos` si la mesa no debe nada (AC-36.8). Con `motivo = no_habia_nadie`, además marca la
+         *     mesa hasta que el dueño la regrese (AC-42.20).
          */
         post: operations["liberar_api_v1_op_mesas__mesa_id__liberar_post"];
         delete?: never;
@@ -1935,7 +1935,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Liberar la mesa; con cargos, sólo con permiso (AC-29.12) */
+        /**
+         * Liberar la mesa; con cargos, sólo con permiso (AC-29.12)
+         * @description Con consumo sin pagar o una ronda sin servir, 409 salvo `con_cargos`: el dueño puede todo
+         *     (AC-36.6). Con consumo sin pagar queda «liberada sin pago verificado» (AC-29.12).
+         */
         post: operations["liberar_api_v1_admin_restaurantes__rid__pedidos_mesas__mesa_id__liberar_post"];
         delete?: never;
         options?: never;

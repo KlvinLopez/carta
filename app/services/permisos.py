@@ -108,13 +108,28 @@ async def exigir_tras_candado(
 ) -> None:
     """El permiso de una persona, leído otra vez con la mesa ya bloqueada, o el 404 de `exigir`.
 
-    La dependencia de la ruta lo leyó antes del candado: si la petición esperó la mesa y mientras
-    tanto el dueño apagó el permiso (AC-36.8), o la persona dejó de ser capitán, esa respuesta ya
-    no vale. Se cruza con el rol **de ahora** de la persona, y la fila queda `FOR SHARE` hasta que
-    la acción confirme: un cambio que llegue después espera (`guardar_…` la toma `FOR UPDATE`), así
-    que nada se hace con un permiso que el panel ya dio por apagado. Varias acciones a la vez no se
-    estorban. Orden de candados: sesión → permiso; quien cambia el permiso sólo toma la fila."""
+    La dependencia de la ruta lo leyó antes del candado: si la petición esperó y mientras tanto el
+    dueño apagó el permiso (AC-36.8), o la persona dejó de ser capitán o la dieron de baja, esa
+    respuesta ya no vale.
+
+    **Van dos sentencias, en este orden.** La primera sólo toma `FOR SHARE` las filas de ese permiso
+    (una por rol), y ahí puede esperar a quien lo está cambiando. La segunda, ya sin esperar, decide
+    con el permiso, el rol y el alta **de ahora**. En una sola no vale: al despertar de una espera
+    PostgreSQL relee la fila que tomó y no las que cruza con ella, y decidiría con la persona de
+    antes de esperar. Quien llama repite además `entrada.autor_activo`, por el aparato.
+
+    Las filas quedan tomadas hasta que la acción confirme: un cambio que llegue después espera
+    (`guardar_…` toma la suya `FOR UPDATE`), así que nada se hace con un permiso que el panel ya dio
+    por apagado. Varias acciones a la vez no se estorban. Orden de candados: sesión → permiso; quien
+    cambia el permiso sólo toma la fila."""
     _validar(permiso)
+    del_permiso = (PermisoRol.restaurante_id == restaurante_id, PermisoRol.permiso == permiso)
+    await sesion.execute(
+        select(PermisoRol.rol)
+        .where(*del_permiso)
+        .order_by(PermisoRol.rol)
+        .with_for_update(read=True)
+    )
     permitido = await sesion.scalar(
         select(PermisoRol.permitido)
         .join(
@@ -125,11 +140,10 @@ async def exigir_tras_candado(
             ),
         )
         .where(
-            PermisoRol.restaurante_id == restaurante_id,
+            *del_permiso,
             PersonalRestaurante.id == personal_id,
-            PermisoRol.permiso == permiso,
+            PersonalRestaurante.activo.is_(True),
         )
-        .with_for_update(read=True, of=PermisoRol)
     )
     if permitido is not True:
         raise sin_permiso()

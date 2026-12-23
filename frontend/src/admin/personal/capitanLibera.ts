@@ -11,13 +11,13 @@ type Cambio = components['schemas']['CapitanLiberaConCargosCambio'];
 export interface ServicioCapitanLibera {
   leer(rid: string, signal?: AbortSignal): Promise<CapitanLibera>;
   /** Responde lo que quedó guardado. */
-  guardar(rid: string, activo: boolean): Promise<CapitanLibera>;
+  guardar(rid: string, activo: boolean, signal?: AbortSignal): Promise<CapitanLibera>;
 }
 
 export function crearServicioCapitanLibera(api: ClienteHttp): ServicioCapitanLibera {
   const ruta = (rid: string) => `/admin/restaurantes/${encodeURIComponent(rid)}/capitan-libera-con-cargos`;
   return {
     leer: (rid, signal) => api.obtener<CapitanLibera>(ruta(rid), { signal }),
-    guardar: (rid, activo) => api.solicitar<CapitanLibera>('PUT', ruta(rid), { cuerpo: { activo } satisfies Cambio }),
+    guardar: (rid, activo, signal) => api.solicitar<CapitanLibera>('PUT', ruta(rid), { cuerpo: { activo } satisfies Cambio, signal }),
   };
 }
