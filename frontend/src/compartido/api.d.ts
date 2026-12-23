@@ -1296,15 +1296,17 @@ export interface paths {
         head?: never;
         /**
          * Cambiar Restaurante
-         * @description Nombre, logo, slug, datos de contacto, horario (US-38) y la variante de entrada
-         *     (AC-42.14); sólo cambian los campos enviados.
+         * @description Nombre, logo, slug, datos de contacto, horario (US-38), la variante de entrada (AC-42.14)
+         *     y los tiempos y sonidos de una mesa sin movimiento (AC-30.15); sólo cambian los campos
+         *     enviados, y todos o ninguno.
          *
          *     La variante de entrada la elige **el dueño** (`permisos.ROLES_DUENO`, registro R2; S1 de la
          *     ronda 1 de T-4.22): la cómoda deja abrir una mesa vacía con la foto del QR. A cualquier otro
          *     operador, con `variante_entrada` en el cuerpo, el 404 de siempre y no cambia nada.
          *
          *     El menú público muestra nombre y logo y vive bajo el `slug`: se invalida el anterior y
-         *     el nuevo (T-1.3).
+         *     el nuevo (T-1.3). Los tiempos llegan solos a los aparatos del personal: el aviso de la base
+         *     despierta a todos los workers, y aquí el piso deja de leerse de la memoria.
          */
         patch: operations["cambiar_restaurante_api_v1_admin_restaurantes__rid__patch"];
         trace?: never;
@@ -2283,8 +2285,10 @@ export interface components {
         };
         /**
          * AjustesEstatus
-         * @description Umbrales por restaurante: el teléfono calcula el color y el recordatorio con la hora de
-         *     la última acción (ADR-018 punto 4.4; AC-30.6, AC-30.7).
+         * @description Umbrales por restaurante, todos en minutos desde la última acción: con ellos el teléfono
+         *     calcula el color, el recordatorio, el aviso de revisar y qué suena (ADR-018 punto 4.4; AC-30.6,
+         *     AC-30.7, AC-30.13, AC-30.14). `amarillo_min` < `rojo_min` < `revisar_min` <
+         *     `cerrar_primero_min`: los cambia el dueño en Ajustes (AC-30.15).
          */
         AjustesEstatus: {
             /**
@@ -2304,10 +2308,18 @@ export interface components {
             recordatorio_min: number;
             /**
              * Cerrar Primero Min
-             * @description Minutos sin acciones desde los que la mesa lleva «2 h en rojo» (`rojo_min` más el ajuste de 2 h del restaurante, AC-42.18): con eso el teléfono ofrece primero «Liberar» al tocar «Dar entrada»; con la mesa `pagada`, «Mesa limpia».
-             * @example 160
+             * @description Minutos sin acciones desde los que, al tocar «Dar entrada», el teléfono ofrece primero cerrar la sesión anterior (AC-30.9, AC-42.18). Hasta T-4.55 era `rojo_min` más otro ajuste.
+             * @example 120
              */
             cerrar_primero_min?: number | null;
+            /**
+             * Revisar Min
+             * @description Minutos sin acciones desde los que la mesa pide que alguien la revise (AC-30.14).
+             * @example 80
+             */
+            revisar_min?: number | null;
+            /** @description Qué zonas suenan, una vez cada una, con la app abierta (AC-30.13). */
+            sonidos?: components["schemas"]["SonidosPorZona"] | null;
         };
         /**
          * AparatoRespuesta
@@ -3771,6 +3783,61 @@ export interface components {
             mesas: components["schemas"]["MesaOp"][];
         };
         /**
+         * MesasSinMovimiento
+         * @description Desde cuántos minutos sin acciones empieza cada zona, y cuáles suenan.
+         */
+        MesasSinMovimiento: {
+            /**
+             * Amarillo Min
+             * @example 20
+             */
+            amarillo_min: number;
+            /**
+             * Rojo Min
+             * @example 40
+             */
+            rojo_min: number;
+            /**
+             * Revisar Min
+             * @example 80
+             */
+            revisar_min: number;
+            /**
+             * Cerrar Primero Min
+             * @example 120
+             */
+            cerrar_primero_min: number;
+            sonidos: components["schemas"]["SonidosPorZona"];
+        };
+        /**
+         * MesasSinMovimientoCambios
+         * @description `PATCH` parcial: sólo cambia lo que viene. Los tiempos se comparan entre sí con los que ya
+         *     están guardados: amarillo < rojo < revisar < cerrar primero, sin iguales (422 si no).
+         */
+        MesasSinMovimientoCambios: {
+            /**
+             * Amarillo Min
+             * @example 20
+             */
+            amarillo_min?: number;
+            /**
+             * Rojo Min
+             * @example 40
+             */
+            rojo_min?: number;
+            /**
+             * Revisar Min
+             * @example 80
+             */
+            revisar_min?: number;
+            /**
+             * Cerrar Primero Min
+             * @example 120
+             */
+            cerrar_primero_min?: number;
+            sonidos?: components["schemas"]["SonidosCambios"] | null;
+        };
+        /**
          * MetricasDelRango
          * @description M1–M4 y G1 (01 §1) con las cuentas de las que salen. M1–M4 son de las mesas que empezaron en
          *     el rango; G1, de las comandas enviadas en él. M5 es manual y no sale. Las tasas van de 0 a 1.
@@ -4633,6 +4700,8 @@ export interface components {
              * @description Cómo se entra a una mesa (Spec 004): `segura` (por omisión), sólo con la llave que da alguien de la sala; `comoda`, también con «Unirme» mientras la mesa es nueva (20 min o la primera comanda atendida, AC-42.13). El cambio aplica a la siguiente persona que se une, no a quien ya está en una mesa (AC-42.14).
              */
             variante_entrada?: ("segura" | "comoda") | null;
+            /** @description Parcial: sólo cambia lo que el cuerpo trae. Con lo ya guardado, los tiempos tienen que quedar de menor a mayor: amarillo, rojo, revisar y cerrar primero; si no, 422 y no cambia nada (T-4.55, AC-30.15). */
+            mesas_sin_movimiento?: components["schemas"]["MesasSinMovimientoCambios"] | null;
         };
         /**
          * RestauranteCrear
@@ -4790,6 +4859,8 @@ export interface components {
              * @enum {string}
              */
             variante_entrada: "segura" | "comoda";
+            /** @description Los tiempos de amarillo, rojo, revisar y cerrar primero, y qué zonas suenan (T-4.55, AC-30.15). El servidor siempre los manda; opcional en el contrato. */
+            mesas_sin_movimiento?: components["schemas"]["MesasSinMovimiento"] | null;
         };
         /** ResultadoImportacion */
         "ResultadoImportacion-Input": {
@@ -4955,6 +5026,46 @@ export interface components {
              * Format: uuid
              */
             sesion_id: string;
+        };
+        /**
+         * SonidosCambios
+         * @description `PATCH` parcial: sólo cambia el sonido de las zonas que vienen.
+         */
+        SonidosCambios: {
+            /** Amarillo */
+            amarillo?: boolean;
+            /** Rojo */
+            rojo?: boolean;
+            /** Revisar */
+            revisar?: boolean;
+            /** Cerrar Primero */
+            cerrar_primero?: boolean;
+        };
+        /**
+         * SonidosPorZona
+         * @description Qué zonas suenan en la app del personal. De fábrica, sólo revisar.
+         */
+        SonidosPorZona: {
+            /**
+             * Amarillo
+             * @example false
+             */
+            amarillo: boolean;
+            /**
+             * Rojo
+             * @example false
+             */
+            rojo: boolean;
+            /**
+             * Revisar
+             * @example true
+             */
+            revisar: boolean;
+            /**
+             * Cerrar Primero
+             * @example false
+             */
+            cerrar_primero: boolean;
         };
         /**
          * TipoImagen

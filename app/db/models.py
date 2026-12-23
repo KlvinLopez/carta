@@ -1238,8 +1238,14 @@ class LoteAnalitica(Base):
 
 
 class AjusteRestaurante(Base):
-    """Topes del ciclo con los valores del piloto (Spec 001 §3). Los cambia Calvin, no el
-    operador; una fila por restaurante, sembrada por `tr_restaurante_siembra`."""
+    """Topes del ciclo con los valores del piloto (Spec 001 §3); una fila por restaurante,
+    sembrada por `tr_restaurante_siembra`.
+
+    Los tiempos de la mesa sin movimiento (amarillo, rojo, revisar y cerrar primero) y qué zona
+    suena los cambia quien edita los ajustes del panel (T-4.55, registro A4; sólo los escribe
+    `app/services/sin_movimiento.py`). El resto los cambia Calvin, no el operador.
+    `rojo_aprobacion_min` ya no lo lee nadie: «cerrar primero» era rojo más ese valor y desde
+    `0017` tiene su columna; se retira en una limpieza posterior (ADR-016)."""
 
     __tablename__ = "ajuste_restaurante"
 
@@ -1273,12 +1279,36 @@ class AjusteRestaurante(Base):
         SmallInteger, nullable=False, default=10, server_default="10"
     )
     actualizado_en: Mapped[datetime] = _marca_tiempo(al_actualizar=True)
+    # Minutos desde la última acción, como amarillo y rojo (`0017`, T-4.55).
+    revisar_min: Mapped[int] = mapped_column(
+        SmallInteger, nullable=False, default=80, server_default="80"
+    )
+    cerrar_primero_min: Mapped[int] = mapped_column(
+        SmallInteger, nullable=False, default=120, server_default="120"
+    )
+    sonido_amarillo: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
+    sonido_rojo: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
+    sonido_revisar: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default=text("true")
+    )
+    sonido_cerrar_primero: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
 
     __table_args__ = (
         CheckConstraint("max_comensales BETWEEN 1 AND 12", name="ck_ajuste_max_comensales"),
         CheckConstraint(
             "estatus_amarillo_min > 0 AND estatus_rojo_min > estatus_amarillo_min",
             name="ck_ajuste_estatus",
+        ),
+        CheckConstraint(
+            "estatus_rojo_min < revisar_min AND revisar_min < cerrar_primero_min "
+            "AND cerrar_primero_min <= 720",
+            name="ck_ajuste_orden",
         ),
         CheckConstraint(
             "recordatorio_min > 0 AND rojo_aprobacion_min > 0 AND vigencia_solicitud_min > 0",

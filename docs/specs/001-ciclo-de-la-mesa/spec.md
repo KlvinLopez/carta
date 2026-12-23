@@ -115,7 +115,7 @@ En La Ceiba, un viernes a las 21:00, la mesa 7 tiene seis personas: dos llegan t
 
 ## 3. Glosario llano y ajustes por restaurante
 
-La v1 **no tiene planes ni cobros de Carta**. Los topes que podrían variar por plan son **ajustes por restaurante** con un valor del piloto; los cambia Calvin, no el operador (salvo el horario y su ajuste, que son del dueño). Los planes sólo fijarán estos valores.
+La v1 **no tiene planes ni cobros de Carta**. Los topes que podrían variar por plan son **ajustes por restaurante** con un valor del piloto; los cambia Calvin, no el operador (salvo el horario y, desde el 23 de diciembre de 2026, los tiempos y los sonidos de una mesa sin movimiento, que son del dueño: AC-30.15). Los planes sólo fijarán estos valores.
 
 | Ajuste o término | Qué es, con un ejemplo | Piloto |
 |---|---|---|

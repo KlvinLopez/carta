@@ -36,7 +36,10 @@ export function EditorHorario({
   alGuardar: (nuevo: Restaurante) => void;
 }) {
   const idZona = useId();
-  const [b, setB] = useState<BorradorHorario>(() => borradorDe(restaurante.horario));
+  // `null` mientras nadie toque nada: el horario que se ve es el guardado, aunque otra persona lo cambie.
+  const [borrador, setBorrador] = useState<BorradorHorario | null>(null);
+  const deLoGuardado = borradorDe(restaurante.horario);
+  const b = borrador ?? deLoGuardado;
   const [errorEnvio, setErrorEnvio] = useState<string | null>(null);
   const [guardado, setGuardado] = useState(false);
   const [enviando, setEnviando] = useState(false);
@@ -55,7 +58,10 @@ export function EditorHorario({
   const zonas = ZONAS.some((z) => z.id === b.zona) ? ZONAS : [...ZONAS, { id: b.zona, nombre: b.zona }];
 
   const editar = (cambio: (previo: BorradorHorario) => BorradorHorario) => {
-    setB(cambio);
+    setBorrador((previo) => {
+      const nuevo = cambio(previo ?? deLoGuardado);
+      return JSON.stringify(nuevo) === JSON.stringify(deLoGuardado) ? null : nuevo;
+    });
     setGuardado(false);
   };
   const poner = (dia: DiaSemana, parte: Partial<BorradorHorario['dias'][DiaSemana]>) =>
@@ -73,7 +79,7 @@ export function EditorHorario({
     try {
       const nuevo = await servicio.cambiar(restaurante.id, { horario: cambios });
       alGuardar(nuevo);
-      setB(borradorDe(nuevo.horario));
+      setBorrador(null);
       setIntentado(false);
       setGuardado(true);
     } catch (error) {

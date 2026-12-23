@@ -26,6 +26,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import (
     AsyncConnection,
@@ -680,6 +681,76 @@ async def test_v010_vuelve_a_poner_una_foto_que_esperaba_su_borrado(
             assert all(almacen.ruta(*archivo).is_file() for archivo in suya)
         finally:
             await motor.dispose()
+
+
+GUION_ALTA_V010 = """
+import asyncio, os
+
+from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+from sqlalchemy.pool import NullPool
+
+import app
+from app.db.models import Usuario
+from app.services import operadores
+
+
+async def principal():
+    motor = create_async_engine(os.environ["CARTA_URL_ROLLBACK"], poolclass=NullPool)
+    try:
+        async with AsyncSession(motor, expire_on_commit=False) as sesion:
+            dueno = Usuario(firebase_uid="uid-alta-v010", provider="google")
+            sesion.add(dueno)
+            await sesion.flush()
+            await operadores.crear_restaurante(sesion, dueno, {"nombre": "Tras el rollback"})
+    finally:
+        await motor.dispose()
+    print(app.__file__)
+
+
+asyncio.run(principal())
+"""
+
+
+@pytest.mark.ac("AC-30.15")
+async def test_un_restaurante_creado_por_v010_nace_con_los_tiempos_de_fabrica(
+    url_bd: str, tmp_path: Path
+) -> None:
+    """T-4.55. Tras un rollback, `v0.1.0` da de alta un restaurante con las columnas de `0017`
+    puestas y no las conoce: su fila de ajustes la siembra la base con todo de fábrica. El de antes,
+    con sus tiempos cambiados, se queda como estaba, y el paso previo tampoco los toca."""
+    raiz_v010 = codigo_de(V010, tmp_path / "v010")
+    ajustes = (
+        "SELECT estatus_amarillo_min, estatus_rojo_min, revisar_min, cerrar_primero_min, "
+        "sonido_amarillo, sonido_rojo, sonido_revisar, sonido_cerrar_primero "
+        "FROM ajuste_restaurante a JOIN restaurante r ON r.id = a.restaurante_id WHERE r.slug = :s"
+    )
+    async with _escenario(url_bd, "rb_tiempos") as e:
+        async with e.motor.begin() as conexion:
+            await conexion.execute(
+                text(
+                    "UPDATE ajuste_restaurante SET estatus_rojo_min = 50, revisar_min = 60, "
+                    "cerrar_primero_min = 90, sonido_rojo = true, sonido_revisar = false"
+                )
+            )
+        guion = tmp_path / "alta_v010.py"
+        guion.write_text(GUION_ALTA_V010, encoding="utf-8")
+        resultado = subprocess.run(
+            [sys.executable, str(guion)],
+            cwd=raiz_v010,
+            env={**os.environ, "PYTHONPATH": str(raiz_v010), "CARTA_URL_ROLLBACK": e.url},
+            capture_output=True,
+            text=True,
+            timeout=40,
+        )
+        assert resultado.returncode == 0, resultado.stderr
+        corrio = Path(resultado.stdout.strip().splitlines()[-1]).resolve()
+        assert corrio.is_relative_to(raiz_v010.resolve())
+        await correr_sql(e.motor, V010)
+        async with e.motor.connect() as conexion:
+            nuevo = (await conexion.execute(text(ajustes), {"s": "tras-el-rollback"})).one()
+            assert tuple(nuevo) == (20, 40, 80, 120, False, False, True, False)
+            suyo = (await conexion.execute(text(ajustes), {"s": "la-ceiba"})).one()
+            assert tuple(suyo) == (20, 50, 60, 90, False, True, False, False)
 
 
 def test_el_archivo_es_una_sola_sentencia_sin_borrar_nada() -> None:

@@ -23,6 +23,7 @@ from app.schemas.ciclo import CentavosVistos, CuentaComensal, EstadoMesa, MarcaT
 from app.schemas.comun import Entrada, Esquema, Precio
 from app.schemas.orden import EstadoComanda
 from app.schemas.sesion import ColorAvatar
+from app.schemas.sin_movimiento import SonidosPorZona
 
 RolPersonal = Literal["mesero", "capitan"]
 # Spec 001 §5 (fija en la v1, salvo `liberar_con_cargos` del capitán: AC-36.8). El dueño los tiene
@@ -141,20 +142,35 @@ class MarcaMesaOp(Esquema):
 
 
 class AjustesEstatus(Esquema):
-    """Umbrales por restaurante: el teléfono calcula el color y el recordatorio con la hora de
-    la última acción (ADR-018 punto 4.4; AC-30.6, AC-30.7)."""
+    """Umbrales por restaurante, todos en minutos desde la última acción: con ellos el teléfono
+    calcula el color, el recordatorio, el aviso de revisar y qué suena (ADR-018 punto 4.4; AC-30.6,
+    AC-30.7, AC-30.13, AC-30.14). `amarillo_min` < `rojo_min` < `revisar_min` <
+    `cerrar_primero_min`: los cambia el dueño en Ajustes (AC-30.15)."""
 
     amarillo_min: int = Field(examples=[20])
     rojo_min: int = Field(examples=[40])
     recordatorio_min: int = Field(examples=[30])
     cerrar_primero_min: int | None = Field(
         default=None,
-        examples=[160],
+        examples=[120],
         description=(
-            "Minutos sin acciones desde los que la mesa lleva «2 h en rojo» (`rojo_min` más el "
-            "ajuste de 2 h del restaurante, AC-42.18): con eso el teléfono ofrece primero "
-            "«Liberar» al tocar «Dar entrada»; con la mesa `pagada`, «Mesa limpia»."
+            "Minutos sin acciones desde los que, al tocar «Dar entrada», el teléfono ofrece "
+            "primero cerrar la sesión anterior (AC-30.9, AC-42.18). Hasta T-4.55 era `rojo_min` "
+            "más otro ajuste."
         ),
+        json_schema_extra=_sin_default,
+    )
+    revisar_min: int | None = Field(
+        default=None,
+        examples=[80],
+        description=(
+            "Minutos sin acciones desde los que la mesa pide que alguien la revise (AC-30.14)."
+        ),
+        json_schema_extra=_sin_default,
+    )
+    sonidos: SonidosPorZona | None = Field(
+        default=None,
+        description="Qué zonas suenan, una vez cada una, con la app abierta (AC-30.13).",
         json_schema_extra=_sin_default,
     )
 

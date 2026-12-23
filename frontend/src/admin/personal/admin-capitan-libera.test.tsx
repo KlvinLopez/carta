@@ -8,10 +8,10 @@ import { crearServicioCapitanLiberaSimulado, type OpcionesCapitanLiberaSimulado 
 import { crearServicioPersonalSimulado, type OpcionesPersonalSimulado } from '../../mocks/servicioPersonalSimulado';
 import type { ProveedorAcceso } from '../acceso/proveedor';
 import AreaOperador from '../Area';
+import { PLAZO_MS } from '../gestion/plazo';
 import { esquema, metodosDe, validador } from '../gestion/utilesContrato';
 import { crearServicioCapitanLibera, type CapitanLibera, type ServicioCapitanLibera } from './capitanLibera';
 import { PantallaPersonalConServicio } from './PantallaPersonal';
-import { PLAZO_MS } from './useCapitanLibera';
 import { RESTAURANTE } from './utilesPrueba';
 
 const TITULO = 'El capitán puede liberar mesas con consumo sin cobrar';

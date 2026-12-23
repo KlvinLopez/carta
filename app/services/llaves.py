@@ -294,9 +294,9 @@ async def dar_del_personal(
 
     **Cerrar primero** (AC-42.18, T-4.23): con la sesión viva en «cuenta cerrada» o «pagada», 409
     `CERRAR_PRIMERO` con `detalles.estado` y ninguna llave (también sin `sesion_vista`: lo decide
-    el servicio, no la ruta). Una sesión 2 h en rojo que sigue abierta sí recibe la llave: el
-    teléfono ofrece antes «Liberar» con `ajustes.cerrar_primero_min` y dar la entrada queda como
-    secundaria.
+    el servicio, no la ruta). Una sesión que pasó los minutos de «cerrar primero» y sigue abierta
+    sí recibe la llave: el teléfono ofrece antes cerrarla con `ajustes.cerrar_primero_min` y dar
+    la entrada queda como secundaria.
 
     **La sesión que se ve** (`sesion_vista`, la ruta de «Dar entrada» siempre la pasa; sólo las
     pruebas y los guiones la omiten): la viva de la mesa, decidida con su candado, o `None` con
