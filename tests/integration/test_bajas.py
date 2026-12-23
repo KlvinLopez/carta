@@ -10,6 +10,7 @@ import csv
 import io
 import logging
 import re
+import time
 from collections.abc import AsyncIterator, Callable, Iterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
@@ -1044,6 +1045,10 @@ async def test_que_trae_y_que_no_la_carta(escena: Escena) -> None:
         "\tTacos",
         "\rTacos",
         "\nTacos",
+        "\n\n\n=1+1",
+        '"\n =1+1',
+        "Tacos;\r\n\t =1+1",
+        " \u200b\n\u200b =1+1",
     ],
 )
 @pytest.mark.ac("AC-44.23")
@@ -1056,6 +1061,18 @@ def test_ninguna_celda_se_ejecuta_en_excel(texto: str) -> None:
         visible = re.sub('^[\\s"“”‘’«»\u200b-\u200f\u2060\ufeff]+', "", pedazo)
         assert not re.match(r"[=+\-@＝＋－＠]", visible), (texto, seguro)
     assert not re.match(r"[\t\r\n]", seguro)
+
+
+@pytest.mark.parametrize("relleno", ["\n", "\t", "\r\n", ";", " ", "\n'", "; ", "\u200b\n"])
+@pytest.mark.ac("AC-44.23")
+def test_limpiar_una_celda_tarda_lo_que_mide(relleno: str) -> None:
+    """Una carta de 1000 platillos con descripciones llenas de saltos detenía el proceso 4 s, y con él a
+    todos los restaurantes. 40,000 caracteres se limpian en milisegundos; recorriéndolos otra vez en
+    cada salto serían segundos."""
+    texto = (relleno * 40_000)[:40_000] + "Tacos"
+    empezo = time.perf_counter()
+    celda(texto)
+    assert time.perf_counter() - empezo < 0.5
 
 
 @pytest.mark.parametrize(

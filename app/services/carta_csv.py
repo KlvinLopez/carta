@@ -28,7 +28,9 @@ from app.db.models import CategoriaMenu, Platillo
 ENCABEZADO = ("Categoría", "Platillo", "Descripción", "Precio", "Alérgenos", "Etiquetas")
 
 _CORTE = r"(?:\A|[;\t\r\n])"
-_QUE_NO_CUENTA = "[\\s\"'“”‘’«»\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]*"
+# Los saltos y el tabulador no van aquí: ya son un corte. En los dos sitios, cada uno de una fila de
+# saltos volvería a recorrer todos los que le siguen, y la descarga tardaría segundos.
+_QUE_NO_CUENTA = "(?:[^\\S\\t\\r\\n]|[\"'“”‘’«»\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff])*"
 _FORMULA = re.compile(rf"({_CORTE})(?={_QUE_NO_CUENTA}[=+\-@＝＋－＠])")
 _CONTROL_AL_PRINCIPIO = re.compile(r"\A(?=[\t\r\n])")
 
