@@ -784,9 +784,11 @@ def test_un_coverage_que_falla_es_rojo(
 
 
 def test_la_cobertura_de_la_suite_cuenta_tambien_tras_saltar_de_greenlet() -> None:
+    """`sysmon` no pierde líneas al saltar de greenlet; el trazador las pierde sin `greenlet`."""
     proyecto_toml = tomllib.loads((RAIZ / "pyproject.toml").read_text(encoding="utf-8"))
 
-    assert proyecto_toml["tool"]["coverage"]["run"]["concurrency"] == ["thread", "greenlet"]
+    cobertura = proyecto_toml["tool"]["coverage"]["run"]
+    assert (cobertura["core"], cobertura["concurrency"]) == ("sysmon", ["thread"])
 
 
 # ---------------------------------------------------------------------------
