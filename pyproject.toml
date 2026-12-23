@@ -81,9 +81,12 @@ ignore_missing_imports = true
 plugins = ["pydantic.mypy"]
 
 [tool.coverage.run]
-# SQLAlchemy asíncrono salta de greenlet en cada `await` de la base: sin esto coverage pierde al
-# azar las líneas que siguen y el porcentaje sale corto (T-4.35).
-concurrency = ["thread", "greenlet"]
+# `sysmon` (sys.monitoring, desde Python 3.12) mide sin frenar las pruebas: el trazador de siempre
+# las hacía tardar cerca de un 65 % más (medido el 23 de diciembre de 2026, 04 §11). Tampoco pierde
+# líneas cuando SQLAlchemy asíncrono salta de greenlet en cada `await` de la base (T-4.35). Si un día
+# se vuelve al trazador, `concurrency` tiene que ser otra vez `["thread", "greenlet"]`.
+core = "sysmon"
+concurrency = ["thread"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
