@@ -92,14 +92,20 @@ if [ ! -f .env ] && [ -f .env.example ]; then
   cp .env.example .env
 fi
 
-# ── 4. Etiqueta v0.1.0 (T-3.22) ─────────────────────────────────────────────
-# `tests/integration/test_rollback_v010.py` corre el código de esa etiqueta; el clon de la
-# nube no trae etiquetas. Sin red (o pasados 20 s) sigue con 0 y la prueba falla diciendo
-# cómo traerla.
-if ! git rev-parse --verify --quiet "v0.1.0^{commit}" >/dev/null 2>&1; then
-  timeout 20 git fetch --no-tags --depth=1 origin "+refs/tags/v0.1.0:refs/tags/v0.1.0" >>"$registro" 2>&1 \
-    || log "no pude traer la etiqueta v0.1.0 (ver $registro)"
-fi
+# ── 4. Etiquetas v0.1.0 y v0.2.0 (T-3.22, T-4.62) ───────────────────────────
+# `tests/integration/test_rollback_v010.py` y `test_rollback_v020.py` corren el código de esas
+# etiquetas; el clon de la nube no las trae. Sin red (o pasados 20 s) sigue con 0 y la prueba
+# falla diciendo cómo traerla. Si una no apunta al commit que se publicó, se avisa.
+traer_etiqueta() {
+  if ! git rev-parse --verify --quiet "$1^{commit}" >/dev/null 2>&1; then
+    timeout 20 git fetch --no-tags --depth=1 origin "+refs/tags/$1:refs/tags/$1" >>"$registro" 2>&1 \
+      || { log "no pude traer la etiqueta $1 (ver $registro)"; return 0; }
+  fi
+  [ "$(git rev-parse "$1^{commit}" 2>/dev/null)" = "$2" ] \
+    || log "OJO: la etiqueta $1 no apunta al commit que se publicó ($2)"
+}
+traer_etiqueta v0.1.0 e80a39d882bd057c412bd838130e2b3c6fbfd298
+traer_etiqueta v0.2.0 cf12d50be36fa42a5a607c0669bac1c4377067af
 
 log "listo. Comandos: uv run ruff check app · uv run pytest -q · uv run uvicorn app.main:app --port 8000"
 exit 0

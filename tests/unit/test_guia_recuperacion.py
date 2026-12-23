@@ -206,7 +206,9 @@ def test_las_ordenes_de_psql_apuntan_a_guiones_que_existen() -> None:
     assert sorted(guion for _, guion in ordenes) == [
         "carta_de_antes.sql",
         "que_se_perdio.sql",
-        "v0.1.0.sql",
+        # El bloque listo para copiar trae éste: pegado por error con `v0.1.0` no hace daño, y el de
+        # `v0.1.0` con `v0.2.0` quita pagos validados (T-4.62).
+        "v0.2.0.sql",
     ]
     for carpeta, guion in ordenes:
         assert (RAIZ / carpeta / guion).is_file(), guion
