@@ -193,8 +193,9 @@ export interface paths {
         head?: never;
         /**
          * Cambiar Alias
-         * @description Cambia el alias (1–24 caracteres, AC-03.2). Uno de la lista de bloqueo es 422
-         *     `ALIAS_NO_PERMITIDO` y el anterior se conserva (AC-03.3).
+         * @description Cambia el alias (1–24 caracteres, AC-03.2), sin el «●» con que Carta numera a dos personas
+         *     con el mismo nombre. Uno de la lista de bloqueo es 422 `ALIAS_NO_PERMITIDO` y el anterior se
+         *     conserva (AC-03.3). Quien ya no está en la mesa no lo cambia: 403 `FUERA_DE_LA_MESA`.
          */
         patch: operations["cambiar_alias_api_v1_p_miembro_patch"];
         trace?: never;

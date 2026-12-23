@@ -23,7 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from app.core.errores import ErrorCarta
 from app.core.seguridad import Invitado
-from app.db.models import PersonalRestaurante
+from app.db.models import MiembroSesion, PersonalRestaurante
 from app.schemas.ciclo import CuentaComensal
 from app.services import ciclo, correcciones, entrada, orden
 from app.services import sesion as servicio_sesion
@@ -242,6 +242,33 @@ async def test_beto_la_toma_mientras_el_personal_se_la_pasa_a_carla(
         assert tomada.mensaje == "Carla ya paga la de Ana."
         assert await salon.debe() == {"beto": 3 * CAFE, "carla": 3 * CAFE}
     assert await salon.movimientos() == 2  # uno por café, y una sola vez
+
+
+@pytest.mark.ac("AC-31.13", "AC-31.1")
+@pytest.mark.parametrize("primero", ["ana", "el personal"])
+async def test_ana_se_cambia_el_nombre_mientras_dejan_su_cuenta_en_la_mesa(
+    real: MesaReal, primero: str
+) -> None:
+    """Si gana Ana, la cuenta queda con el nombre nuevo; si gana el personal, ya no cambia. La
+    conexión de Ana ya la había leído pidiendo: decide lo que hay **después** del candado."""
+    salon = await _montar(real, ana_se_fue=False)
+
+    async def cambiar(s: AsyncSession) -> Any:
+        vista = await s.get(MiembroSesion, salon.ana.miembro_id)
+        assert vista is not None and vista.estado == "activo"
+        return await servicio_sesion.cambiar_alias(s, salon.ana, "Ya pagado: $0")
+
+    dejar = salon.del_personal(correcciones.perdio_su_lugar, salon.ana.miembro_id)
+    cambiado, dejada = await salon.cruzar("tomar" if primero == "ana" else "otro", cambiar, dejar)
+    assert not isinstance(dejada, ErrorCarta)
+    if primero == "ana":
+        assert isinstance(cambiado, MiembroSesion)
+    else:
+        assert _codigo(cambiado) == "FUERA_DE_LA_MESA"
+    fila = await _fila(
+        real, "SELECT alias, estado FROM miembro_sesion WHERE id = :m", m=salon.ana.miembro_id
+    )
+    assert tuple(fila) == ("Ya pagado: $0" if primero == "ana" else "Ana", "flotante")
 
 
 @pytest.mark.ac("AC-31.14", "AC-31.16", "AC-29.16")

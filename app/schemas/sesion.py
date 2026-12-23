@@ -13,11 +13,19 @@ esta foto se comparte entre los miembros de la mesa (ronda de revisión de T-3.0
 
 from __future__ import annotations
 
+import re
 from datetime import datetime
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field, StrictBool, StringConstraints, model_validator
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    Field,
+    StrictBool,
+    StringConstraints,
+    model_validator,
+)
 
 from app.schemas.ciclo import CentavosCargo
 from app.schemas.comun import SIN_CONTROL, Entrada, Esquema
@@ -52,10 +60,22 @@ MAX_NOTA_CUERPO = 1000
 ColorAvatar = Annotated[
     str, Field(pattern=r"^#[0-9A-F]{6}$", examples=["#B8860B"], description="`#RRGGBB`")
 ]
+# Con el «●» Carta distingue a dos personas con el mismo alias («Ana ●1», AC-31.9): escrito a mano,
+# dos cuentas se llamarían igual. Se quita con los que se ven como él y con el selector que el
+# teclado de emojis les pone detrás, que solo no se ve. No es una lista de confundibles (T-4.52).
+_PUNTO_DE_NUMERACION = re.compile("[●•⬤⚫][\ufe0e\ufe0f]*")
+
+
+def _sin_punto_de_numeracion(valor: object) -> object:
+    return _PUNTO_DE_NUMERACION.sub("", valor) if isinstance(valor, str) else valor
+
+
 Alias = Annotated[
     str,
     StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_ALIAS),
     SIN_CONTROL,
+    # El último, y aun así corre primero. Antes de `StringConstraints` deja pasar «   » como «».
+    BeforeValidator(_sin_punto_de_numeracion),
 ]
 
 
