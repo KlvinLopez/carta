@@ -179,10 +179,12 @@ class Local:
 
 @asynccontextmanager
 async def _restaurante(
-    fabrica: async_sessionmaker[AsyncSession], almacen: AlmacenLocal
+    fabrica: async_sessionmaker[AsyncSession], almacen: AlmacenLocal, rid: UUID | None = None
 ) -> AsyncIterator[Local]:
     async with fabrica() as s:
-        restaurante = Restaurante(nombre="Fotos", slug=f"fotos-{uuid4().hex[:12]}")
+        restaurante = Restaurante(
+            id=rid or uuid4(), nombre="Fotos", slug=f"fotos-{uuid4().hex[:12]}"
+        )
         dueno = Usuario(firebase_uid=f"uid-fotos-{uuid4().hex[:12]}", provider="google")
         s.add_all([restaurante, dueno])
         await s.flush()
@@ -581,6 +583,9 @@ DIRECCIONES: dict[str, Callable[[str], str]] = {
         f"https://img.pruebas/{clave.replace('/', '%2F')}?ancho=200"
     ),
     "con los guiones codificados": lambda clave: f"{URL_FOTOS_PRUEBAS}/{clave.replace('-', '%2D')}",
+    "con una letra del hash codificada": lambda clave: (
+        f"{URL_FOTOS_PRUEBAS}/{clave[:60]}%{ord(clave[60]):02x}{clave[61:]}"
+    ),
     "dentro de otra": lambda clave: (
         f"https://img.pruebas/?de={URL_FOTOS_PRUEBAS}/{clave}&ancho=200"
     ),
@@ -607,6 +612,30 @@ async def test_la_que_alguien_puso_de_logo_se_queda(
     vuelta = await local.vuelta()
     assert {a for a in suya if local.hay(a)} == {logo}
     assert (set(vuelta.borrados), vuelta.en_uso) == (suya - {logo}, 1)
+
+
+async def test_el_logo_se_busca_por_la_huella_y_no_por_la_clave(local: Local, otro: Local) -> None:
+    """Codificada dos veces, como puede quedar una dirección dentro de otra, lo único que sigue igual
+    es el hash. Ante la duda, no se borra."""
+    pastor = local.platillos[0]
+    logo = min(_de(await local.subir(pastor), "publico"))
+    dos_veces = logo.clave.replace("/", "%252F").replace("-", "%252D")
+    await otro.poner_logo(
+        f"https://img.pruebas/?de=https%253A%252F%252Ffotos.pruebas%252F{dos_veces}"
+    )
+    await local.quitar(pastor)
+    await local.envejecer()
+    assert (await local.vuelta()).en_uso == 1 and local.hay(logo)
+
+
+async def test_el_logo_de_un_restaurante_inactivo_tambien_cuenta(local: Local, otro: Local) -> None:
+    """Se puede reactivar, como un platillo de baja."""
+    pastor = local.platillos[0]
+    logo = min(_de(await local.subir(pastor), "publico"))
+    await otro.poner_logo(local.almacen.url_publica(logo.clave), activo=False)
+    await local.quitar(pastor)
+    await local.envejecer()
+    assert (await local.vuelta()).en_uso == 1 and local.hay(logo)
 
 
 @pytest.mark.parametrize("nuevo", [None, "https://img.pruebas/otro.png"], ids=["quitar", "cambiar"])
@@ -1236,6 +1265,47 @@ async def test_con_dos_lugares_y_dos_restaurantes_sale_uno_de_cada_uno(
     for n in range(3):
         vuelta = await local.vuelta(en=timedelta(seconds=n))
         assert {a.restaurante_id for a in vuelta.borrados} == {local.rid, otro.rid}
+
+
+async def test_lo_que_alguien_usa_tambien_gasta_el_turno_de_su_restaurante(
+    local: Local, otro: Local, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Si no, uno con muchas filas de archivos en uso se quedaría con la vuelta entera."""
+    monkeypatch.setattr(fotos_sin_uso, "MAX_POR_VUELTA", 2)
+    for quien in (local, otro):
+        en_uso = await quien.sueltas(3)
+        async with quien.fabrica() as s:
+            for platillo, archivo in zip(quien.platillos, en_uso, strict=True):
+                direccion = quien.almacen.url_publica(archivo.clave)
+                await s.execute(
+                    update(Platillo).where(Platillo.id == platillo).values(foto_url=direccion)
+                )
+            await s.commit()
+    assert await local.vuelta() == Vuelta(en_uso=2)
+    assert len(await local.pendientes()) == len(await otro.pendientes()) == 2
+
+
+async def test_el_sorteo_cambia_de_vuelta_en_vuelta(
+    fabrica: async_sessionmaker[AsyncSession],
+    almacen: AlmacenLocal,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Un lugar por vuelta y dos restaurantes con cola: si ganara siempre el mismo, el otro esperaría
+    a que acabara. Con los id y las horas fijos, el sorteo de esta prueba es siempre el mismo."""
+    monkeypatch.setattr(fotos_sin_uso, "MAX_POR_VUELTA", 1)
+    vueltas = 8
+    async with (
+        _restaurante(fabrica, almacen, UUID(int=1)) as uno,
+        _restaurante(fabrica, almacen, UUID(int=2)) as dos,
+    ):
+        await uno.sueltas(vueltas)
+        await dos.sueltas(vueltas)
+        salieron = []
+        for n in range(vueltas):
+            ahora = datetime(2100, 1, 1, tzinfo=UTC) + timedelta(minutes=5 * n)
+            vuelta = await fotos_sin_uso.borrar_pendientes(fabrica, almacen, ahora=ahora)
+            salieron += [archivo.restaurante_id for archivo in vuelta.borrados]
+        assert len(salieron) == vueltas and set(salieron) == {uno.rid, dos.rid}, salieron
 
 
 async def test_con_mas_restaurantes_que_lugares_a_todos_les_toca(

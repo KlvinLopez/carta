@@ -48,6 +48,11 @@ la fecha del archivo en R2: uno guardado dentro del plazo no se borra, diga lo q
   fecha y el borrado (sólo con filas ya vencidas: un rollback 35 días después de tener el libro);
 - quien pega de logo la dirección de una foto que ya está apartada: se queda sin logo.
 
+Y un rollback puede dejar una fila más vieja que el último uso. Un platillo deja una foto que otro, o
+un logo, todavía usa, y queda su fila; la versión de antes quita ese último uso sin anotarlo; al
+volver a ésta, pasados los 35 días de la fila, la foto se borra en la primera vuelta aunque se viera
+el día anterior.
+
 **Un restaurante no atrasa a los demás.** La vuelta va por turnos, un archivo de cada restaurante, y
 quien tiene muchos usa lo que sobra. El orden entre restaurantes cambia en cada vuelta: aunque haya
 más esperando que lugares, a todos les toca.
@@ -134,8 +139,9 @@ class Archivo(NamedTuple):
 
     @property
     def huella(self) -> str:
-        """Lo del nombre que ninguna codificación cambia (`%2F`, `%2D`): el hash de su contenido. Un
-        nombre sin hash va entero, para que uno corto no se parezca a cualquier dirección."""
+        """El hash de su contenido. Es lo que se busca en los logos: las barras y los guiones de una
+        dirección pueden venir codificados más de una vez. Un nombre sin hash va entero, para que uno
+        corto no se parezca a cualquier dirección."""
         nombre = self.clave.rpartition("/")[2]
         hash_ = re.match(r"[0-9a-f]{32,}", nombre)
         return hash_[0] if hash_ else nombre
@@ -183,7 +189,7 @@ class Uso:
     """Lo que la base nombra en un momento, y la única regla para decidir si alguien usa un archivo."""
 
     platillos: Mapping[UUID, str]  # restaurante → sus direcciones y claves, una por renglón
-    logos: str
+    logos: str  # sus direcciones ya decodificadas, una por renglón
 
     def nombra(self, archivo: Archivo) -> bool:
         """Un platillo de su restaurante, en cualquiera de sus cuatro columnas, o el logo de
@@ -225,7 +231,7 @@ async def leer_uso(
     )
     return Uso(
         {rid: "\n".join(suyos) for rid, suyos in textos.items()},
-        "\n".join(logo for logo in logos if logo),
+        "\n".join(unquote(logo) for logo in logos if logo),
     )
 
 
