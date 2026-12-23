@@ -27,13 +27,13 @@
  */
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, utimesSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { abrirNavegador, ComensalHttp, decir, esperar, esperarA, limpio, pedir, PersonalDeGuion, prepararServidor, secreto, SLUG } from './comun.mjs';
-import { abrirFrente, HOST_PANEL, POLITICA_DE_ACCESO, PROVEEDOR_FALSO } from './frente.mjs';
+import { abrirFrente, HOST_CARTA, HOST_PANEL, POLITICA_DE_ACCESO, PROVEEDOR_FALSO } from './frente.mjs';
 
 const RAIZ = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..');
 /** La última versión con el panel dentro de la carta. Es el «antes» de la mudanza y el control de los ataques. */
@@ -606,6 +606,33 @@ async function main() {
 
     // Con la red a más de 3 s el worker de v0.2.0 da su copia, así que el código del panel de hoy nunca corre: lo quita
     // el `/sw.js` de apagado que el panel sirve.
+    // Un Rollback sirve archivos **más viejos** que los que el navegador guarda: si al revalidar le bastara la fecha,
+    // contestaría 304 y se quedaría lo nuevo.
+    {
+      const trozoDe = (html) => html.match(/src="(\/assets\/[^"]+\.js)"/)[1];
+      const deAntes = trozoDe(readFileSync(join(distAntes, 'index.html'), 'utf8'));
+      for (const [nombre, host, url] of [['la carta', HOST_CARTA, `${frente.carta}/`], ['/admin del panel', HOST_PANEL, `${frente.panel}/admin`]]) {
+        publicar('hoy');
+        const contexto = await nuevoContexto();
+        const pagina = await contexto.newPage();
+        await pagina.goto(url);
+        if (host === HOST_CARTA) await pagina.evaluate(() => navigator.serviceWorker.ready.then(() => true));
+        publicar('antes');
+        const desde = frente.peticiones.length;
+        await pagina.reload();
+        const primera = (ruta) => frente.peticiones.slice(desde).find((p) => p.host === host && p.url === ruta);
+        const documento = () => primera(new URL(url).pathname);
+        await esperarA(() => documento()?.estado != null, { plazo: 15_000 });
+        const pintado = await pagina.evaluate(() => document.querySelector('script[type="module"]')?.getAttribute('src'));
+        comprobar(`tras el Rollback, ${nombre} da el documento de v0.2.0 y no un 304`, documento()?.estado === 200 && pintado === deAntes, `${documento()?.estado}, pintado ${pintado}`);
+        if (host === HOST_CARTA) {
+          await esperarA(() => primera('/sw.js')?.estado != null, { plazo: 15_000 });
+          comprobar('y la primera revisión de su worker recibe 200 y no 304', primera('/sw.js')?.estado === 200, `${primera('/sw.js')?.estado}`);
+        }
+        await contexto.close();
+      }
+    }
+
     console.log('8. La vuelta, con mala red');
     {
       publicar('hoy');
