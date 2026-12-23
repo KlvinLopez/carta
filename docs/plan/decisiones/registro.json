@@ -1466,7 +1466,7 @@
         "El repositorio es público: lo que escribamos en la pantalla lo puede leer cualquiera.",
         "El prototipo no trae esta pantalla ni un correo de contacto."
       ],
-      "relacion": ["E2"],
+      "relacion": [],
       "opciones": [
         {
           "t": "hola@carta.cooking, y te llega a tu correo",
@@ -1507,8 +1507,8 @@
         },
         {
           "tipo": "comparar",
-          "titulo": "Qué cambia",
-          "columnas": ["hola@carta.cooking", "Tu correo personal"],
+          "titulo": "hola@carta.cooking, o tu correo personal",
+          "columnas": ["De Carta", "El tuyo"],
           "filas": [
             ["Cuesta", "Nada", "Nada"],
             ["Pasos tuyos", "Unos 5 minutos en Cloudflare", "Ninguno"],

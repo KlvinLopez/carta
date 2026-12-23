@@ -635,6 +635,21 @@ describe('la lista no se mueve bajo el dedo (AC-30.14)', () => {
   });
 
   // @ac AC-30.14
+  it('el aviso de que falló la conexión también las empuja: tampoco atienden un toque pegado', async () => {
+    const { op } = await montar({ preparar: dos });
+    const caida = lecturasQueFallan(op);
+    caida.activa = true;
+    await act(async () => void op.crearLlamada(4)); // el aviso pide leer, y la lectura falla
+    await screen.findByText(/conexión/i);
+    expect(screen.queryByRole('region', { name: 'Llamadas' })).not.toBeInTheDocument();
+    fireEvent.click(todoBienDe2());
+    expect(op.cuantas('todoBien')).toBe(0);
+    await avanzar(700);
+    fireEvent.click(todoBienDe2());
+    await vi.waitFor(() => expect(op.cuantas('todoBien')).toBe(1));
+  });
+
+  // @ac AC-30.14
   // @ac AC-42.16
   it('con un «No lo conozco» pendiente la fila lo dice y lleva a la mesa en vez de «Todo bien»', async () => {
     const { op, u } = await montar({
