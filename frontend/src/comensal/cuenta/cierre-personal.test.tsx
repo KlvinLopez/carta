@@ -22,6 +22,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   Object.defineProperty(document, 'hidden', { configurable: true, get: () => false });
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
 });
 
 type Mesa = Awaited<ReturnType<typeof montarMesa>>;
@@ -39,7 +40,9 @@ async function segundoASegundo(segundos: number) {
   for (let i = 0; i < segundos; i += 1) await avanzar(1_000);
 }
 function ocultar(oculto: boolean) {
+  // Como el navegador: cambian los dos (el canal mira cualquiera; el sondeo, `visibilityState`).
   Object.defineProperty(document, 'hidden', { configurable: true, get: () => oculto });
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (oculto ? 'hidden' : 'visible') });
   act(() => {
     document.dispatchEvent(new Event('visibilitychange'));
   });
@@ -840,5 +843,141 @@ describe('con la cuenta cerrada', () => {
     expect(screen.queryByRole('group', { name: 'Cantidad' })).toBeNull();
     m.cuenta.reabrir();
     await screen.findByRole('button', { name: /^Agregar a mi orden/ });
+  });
+});
+
+describe('reabierta mientras algo iba en camino', () => {
+  const laAbierta = () => screen.findByRole('dialog', { name: 'Cerrar mi cuenta' });
+  const noDiceCerrada = () => {
+    expect(screen.queryByRole('heading', { name: /cerró tu cuenta\.|Cerraste tu cuenta\./ })).toBeNull();
+    expect(screen.queryByText(YA_NO)).toBeNull();
+  };
+  const sigueAbierta = async () => {
+    const hoja = await laAbierta();
+    expect(await within(hoja).findByRole('button', { name: 'Cerrar mi cuenta' })).toBeInTheDocument();
+    noDiceCerrada();
+  };
+  /** Con la red lenta: la relectura que dispara la reapertura llega después que la respuesta de la acción. */
+  async function reabrirYSoltar(m: Mesa, soltar: () => void) {
+    await avanzar(200);
+    const soltarLaRelectura = m.cuenta.retener('obtener');
+    m.cuenta.reabrir();
+    await avanzar(500);
+    await act(async () => soltar());
+    await avanzar(500);
+    noDiceCerrada(); // la respuesta vieja no se pinta ni un momento
+    await act(async () => soltarLaRelectura());
+    await avanzar(500);
+  }
+
+  // @ac AC-29.19
+  it.each([
+    ['«Ya pagué»', 'yaPague' as const, 'Ya pagué'],
+    ['la propina', 'cambiarPropina' as const, '10 %'],
+  ])('%s: la respuesta vieja no vuelve a pintar la cuenta cerrada', async (_, metodo, boton) => {
+    const m = await montarMesa(RUTA);
+    m.cuenta.cerrarPorPersonal('Marisol');
+    await quien();
+    const soltar = m.cuenta.retenerRespuesta(metodo);
+    await m.u.click(screen.getByRole('button', { name: boton }));
+    await reabrirYSoltar(m, soltar);
+    await sigueAbierta();
+  });
+
+  // @ac AC-29.19
+  it('«Cerrar mi cuenta» propio: tampoco', async () => {
+    const m = await montarMesa(RUTA);
+    const orden = await abrirMiOrden(m.u);
+    await m.u.click(within(orden).getByRole('button', { name: 'Cerrar mi cuenta' }));
+    const hoja = await laAbierta();
+    const soltar = m.cuenta.retenerRespuesta('cerrar');
+    await m.u.click(within(hoja).getByRole('button', { name: 'Cerrar mi cuenta' }));
+    await screen.findByRole('heading', { name: 'Cerraste tu cuenta.' });
+    await reabrirYSoltar(m, soltar);
+    await sigueAbierta();
+  });
+
+  // @ac AC-29.19
+  it('una lectura pedida antes de reabrir que llega después no se pinta', async () => {
+    const m = await montarMesa(RUTA);
+    const orden = await abrirMiOrden(m.u);
+    await m.u.click(within(orden).getByRole('button', { name: 'Cerrar mi cuenta' }));
+    await laAbierta();
+    await avanzar(200);
+    const soltarLaVieja = m.cuenta.retener('obtener');
+    m.cuenta.cerrarPorPersonal('Marisol'); // su lectura queda en camino, con la foto de «cerrada»
+    await avanzar(500);
+    const soltarLaNueva = m.cuenta.retener('obtener');
+    m.cuenta.reabrir();
+    await avanzar(500);
+    await act(async () => soltarLaVieja());
+    await avanzar(200);
+    expect(screen.queryByRole('heading', { name: 'Marisol cerró tu cuenta.' })).toBeNull();
+    await act(async () => soltarLaNueva());
+    await sigueAbierta();
+  });
+});
+
+describe('la cuenta a la vista que no llegó a leerse', () => {
+  const ocupado = () => errorSimulado(503, 'SERVICIO_OCUPADO', 'Ocupado.');
+  const fallar = (m: Mesa, veces: number) => {
+    for (let i = 0; i < veces; i += 1) m.cuenta.fallarUnaVez('obtener', ocupado());
+  };
+  async function reabiertaConFallos(veces: number) {
+    const m = await montarMesa(RUTA);
+    m.cuenta.cerrarPorPersonal('Marisol');
+    await quien();
+    fallar(m, veces);
+    m.cuenta.reabrir();
+    await avanzar(200);
+    return m;
+  }
+  const seDejaDePreguntar = async (m: Mesa) => {
+    const van = lecturasDeCuenta(m);
+    await segundoASegundo(90);
+    expect(lecturasDeCuenta(m)).toBe(van);
+  };
+
+  // @ac AC-29.19
+  it('validado el pago, si esa lectura falla se repite y la hoja deja de ofrecer «Ya pagué»', async () => {
+    const m = await montarMesa(RUTA);
+    m.cuenta.cerrarPorPersonal('Marisol');
+    await quien();
+    fallar(m, 2);
+    m.cuenta.validarPago('Marisol');
+    await segundoASegundo(20);
+    expect(screen.getByText(/validó tu pago/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Ya pagué' })).toBeNull();
+    await seDejaDePreguntar(m);
+  });
+
+  // @ac AC-29.19
+  it('reabierta con la hoja abierta, si la lectura falla se repite hasta que llega y ahí para', async () => {
+    const m = await reabiertaConFallos(3);
+    await segundoASegundo(40);
+    const hoja = screen.getByRole('dialog', { name: 'Cerrar mi cuenta' });
+    expect(within(hoja).getByRole('button', { name: 'Cerrar mi cuenta' })).toBeInTheDocument();
+    await seDejaDePreguntar(m);
+  });
+
+  // @ac AC-29.19
+  it('y al cerrar la hoja deja de preguntar', async () => {
+    const m = await reabiertaConFallos(200);
+    await segundoASegundo(10);
+    await m.u.click(screen.getByRole('button', { name: /^Cerrar la hoja/ }));
+    await avanzar(500);
+    await seDejaDePreguntar(m);
+  });
+
+  // @ac AC-29.19
+  it('y con la página oculta no pregunta; al volver, sí', async () => {
+    const m = await reabiertaConFallos(200);
+    ocultar(true);
+    await avanzar(500);
+    await seDejaDePreguntar(m);
+    const van = lecturasDeCuenta(m);
+    ocultar(false);
+    await segundoASegundo(40);
+    expect(lecturasDeCuenta(m)).toBeGreaterThan(van);
   });
 });

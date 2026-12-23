@@ -64,6 +64,8 @@ export function useCuenta({ estado, servicio, activa, alCerrarse, alSalirDeLaMes
   const enCurso = useRef(false);
   /** Sube al empezar y al terminar cada acción: una lectura pedida antes de ellas llega vieja y no se pinta. */
   const secuencia = useRef(0);
+  /** Sube en cada reapertura: la respuesta de una acción que salió antes ya no dice cómo está la cuenta. */
+  const reaperturas = useRef(0);
   const vivo = useRef(true);
   const alCerrarseRef = useRef(alCerrarse);
   alCerrarseRef.current = alCerrarse;
@@ -91,6 +93,7 @@ export function useCuenta({ estado, servicio, activa, alCerrarse, alSalirDeLaMes
   useEffect(() => {
     if (miCuenta === 'pidiendo' && venia.current !== 'pidiendo') {
       secuencia.current += 1; // una lectura pedida antes de reabrir llega vieja
+      reaperturas.current += 1;
       etag.current = null;
       setCuenta(null);
     }
@@ -145,9 +148,10 @@ export function useCuenta({ estado, servicio, activa, alCerrarse, alSalirDeLaMes
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `estado` es lo que cambia con cada aviso del canal
   }, [leer, estado, refrescar]);
 
-  // T-4.57: con la cuenta cerrada una lectura fallida se repite sola. El canal no vuelve a avisar, y sin la cuenta el
-  // teléfono no sabe quién la cerró ni puede abrirla (el teléfono que despierta con la red a medias).
-  const reintenta = fallida && miCuenta === 'cuenta_cerrada';
+  // T-4.57: una lectura fallida se repite sola cuando sin ella se queda algo en falso, porque el canal no vuelve a avisar:
+  // con la cuenta cerrada no se sabe quién la cerró (el teléfono que despierta con la red a medias), con el pago validado
+  // la hoja seguiría diciendo «por pagar», y con la hoja abierta y sin cuenta (reabierta) no habría más que el error.
+  const reintenta = fallida && (miCuenta !== 'pidiendo' || (activa && cuenta === null));
   useEffect(() => {
     if (!reintenta) return;
     const sondeo = iniciarSondeo({
@@ -172,9 +176,11 @@ export function useCuenta({ estado, servicio, activa, alCerrarse, alSalirDeLaMes
       enCurso.current = true;
       secuencia.current += 1;
       setAviso(null);
+      const epoca = reaperturas.current;
       try {
         const nueva = await llamar();
-        if (vivo.current) setCuenta(nueva);
+        // Reabierta mientras iba: la respuesta es de antes y no se pinta.
+        if (vivo.current && epoca === reaperturas.current) setCuenta(nueva);
         // El ETag guardado era de la cuenta anterior: la siguiente lectura la trae completa.
         etag.current = null;
         return { ok: true, cuenta: nueva };
@@ -187,9 +193,11 @@ export function useCuenta({ estado, servicio, activa, alCerrarse, alSalirDeLaMes
       } finally {
         secuencia.current += 1;
         enCurso.current = false;
+        // Ya con la secuencia al día: lo leído mientras la acción iba pudo descartarse.
+        if (epoca !== reaperturas.current) void refrescar();
       }
     },
-    [alFallar],
+    [alFallar, refrescar],
   );
 
   const codigoDe = (error: unknown) => (error instanceof ErrorApi ? error.codigo : '');

@@ -44,6 +44,7 @@ export function crearServicioCuentaSimulado(opciones: OpcionesCuentaSimulado = {
   const llamadas: { metodo: Metodo; argumentos: unknown[] }[] = [];
   const fallos: Partial<Record<Metodo, ErrorApi[]>> = {};
   const retenidas: Partial<Record<Metodo, Promise<void>>> = {};
+  const tardias: Partial<Record<Metodo, Promise<void>>> = {};
 
   const partidas: Partida[] = (opciones.partidas ?? PARTIDAS_BASE).map((p) => ({
     item_id: `00000000-0000-4000-8000-0000000b${String(++n).padStart(4, '0')}`,
@@ -88,6 +89,12 @@ export function crearServicioCuentaSimulado(opciones: OpcionesCuentaSimulado = {
     if (erroresDePeticion(esquema, cuerpo)) throw errorSimulado(422, 'PAYLOAD_INVALIDO', 'Dato inválido.');
   };
   const copia = () => structuredClone(cuenta);
+  /** La respuesta de una acción ya aplicada: la foto es la de ese momento, aunque tarde en llegar. */
+  async function responder(metodo: Metodo) {
+    const foto = copia();
+    await tardias[metodo];
+    return foto;
+  }
 
   const servicio: ServicioCuenta = {
     async obtener(etag) {
@@ -101,7 +108,7 @@ export function crearServicioCuentaSimulado(opciones: OpcionesCuentaSimulado = {
     async cerrar(propina, pend: PendientesAlCerrar | null) {
       await entrar('cerrar', propina, pend);
       validar('CerrarMiCuenta', { propina_centavos: propina, ...(pend ? { pendientes: pend } : {}) });
-      if (cuenta.estado !== 'pidiendo') return copia(); // cerrarla otra vez devuelve la cuenta tal cual
+      if (cuenta.estado !== 'pidiendo') return responder('cerrar'); // cerrarla otra vez devuelve la cuenta tal cual
       if (pendientes > 0 && !pend) throw errorSimulado(409, 'PENDIENTES_SIN_CONFIRMAR', 'Tienes platillos sin confirmar.');
       if (cuenta.consumo_centavos + (propina ?? 0) > TOPE_TOTAL_CENTAVOS) {
         throw errorSimulado(422, 'TOTAL_FUERA_DE_RANGO', 'El total de tu cuenta pasa del máximo.');
@@ -112,7 +119,7 @@ export function crearServicioCuentaSimulado(opciones: OpcionesCuentaSimulado = {
         cuenta = { ...cuenta, consumo_centavos: cuenta.consumo_centavos + sube };
       }
       actualizar({ estado: 'cuenta_cerrada', propina_centavos: propina, cerrada: { en: horaDeCierre(), por: { tipo: 'comensal' } } });
-      return copia();
+      return responder('cerrar');
     },
     async cambiarPropina(propina) {
       await entrar('cambiarPropina', propina);
@@ -121,13 +128,13 @@ export function crearServicioCuentaSimulado(opciones: OpcionesCuentaSimulado = {
       if (cuenta.estado === 'pidiendo') throw errorSimulado(409, 'CUENTA_ABIERTA', 'Tu propina se declara al cerrar la cuenta.');
       if (cuenta.consumo_centavos + propina > TOPE_TOTAL_CENTAVOS) throw errorSimulado(422, 'TOTAL_FUERA_DE_RANGO', 'El total de tu cuenta pasa del máximo.');
       actualizar({ propina_centavos: propina });
-      return copia();
+      return responder('cambiarPropina');
     },
     async yaPague() {
       await entrar('yaPague');
       if (cuenta.estado === 'pidiendo') throw errorSimulado(409, 'CUENTA_ABIERTA', 'Tu cuenta sigue abierta.');
       if (!cuenta.aviso_pagado_en) actualizar({ aviso_pagado_en: '2026-12-07T21:05:00Z' });
-      return copia();
+      return responder('yaPague');
     },
   };
 
@@ -182,6 +189,15 @@ export function crearServicioCuentaSimulado(opciones: OpcionesCuentaSimulado = {
     },
     fijarPendientes(cantidad: number) {
       pendientes = cantidad;
+    },
+    /** El servidor aplica la acción ya; la respuesta llega al soltar. */
+    retenerRespuesta(metodo: Metodo) {
+      let soltar!: () => void;
+      tardias[metodo] = new Promise<void>((r) => (soltar = r));
+      return () => {
+        soltar();
+        delete tardias[metodo];
+      };
     },
     fallarUnaVez(metodo: Metodo, error: ErrorApi) {
       (fallos[metodo] ??= []).push(error);
