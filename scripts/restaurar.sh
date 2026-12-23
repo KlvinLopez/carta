@@ -5,21 +5,28 @@
 #       (--archivo ruta/2026-12-19T040015Z.dump.age | --entorno staging --fecha 2026-12-19|ultimo) \
 #       [--crear] [--sin-datos] [--pg-restore /ruta/a/pg_restore]
 #   scripts/restaurar.sh <fecha|ultimo> --entorno staging ...      (atajo: la fecha como primer argumento)
+#   La fecha trae el ÚLTIMO archivo de ese día (UTC); con la hora, 2026-12-19T04, el último de esa hora:
+#   un respaldo hecho a mano más tarde, ya con el daño dentro, no le gana al de siempre.
 #
 # Qué hace, en este orden, y se detiene en el primer paso que falle (nada se restaura a medias:
-# `pg_restore --single-transaction`):
+# `pg_restore --single-transaction`; la única excepción es un archivo cuyo final `age` no verifica, y lo dice):
 #   1. Valida argumentos y herramientas. La base de destino debe llevar `temporal`, `restauracion`,
 #      `restaura` o `test` como segmento de su nombre (`carta_restauracion_20261219`).
 #   2. Si hace falta, baja el archivo de R2 con rclone (variables R2_*; un token de SÓLO LECTURA basta).
 #   3. Comprueba que la llave privada abre el archivo y que lo que sale es un volcado de PostgreSQL
 #      (`PGDMP`), antes de tocar ninguna base.
-#   4. Se niega si la base ya tiene tablas (en cualquier esquema de usuario). Con --crear la crea si
-#      no existe; sin --crear, debe existir.
+#   4. Se niega si la base ya tiene tablas (en cualquier esquema de usuario) o si otra conexión sigue
+#      abierta en ella: una restauración cuya red se cortó deja su sesión viva en el servidor, y la
+#      siguiente se quedaría esperándola sin decir nada. Con --crear la crea si no existe; sin --crear,
+#      debe existir.
 #   5. Descifra POR TUBERÍA (mkfifo): el volcado en claro nunca se escribe en disco; sólo el archivo
 #      cifrado (que ya es lo que hay en R2) pasa por un directorio temporal. Lo lee `pg_restore`.
-#   6. Dice qué versión de Alembic trae la base y si esta copia del repositorio la conoce, y cuenta las
+#   6. Sin --sin-datos, exige que la copia traiga al menos un restaurante: el respaldo de una base que ya
+#      se había vaciado se restaura sin un solo error.
+#   7. Dice qué versión de Alembic trae la base y si esta copia del repositorio la conoce, y cuenta las
 #      filas de cada tabla (DF-27: las pruebas de integración comprueban el esquema, no los datos;
-#      los conteos son lo que dice si el respaldo trae lo que tenía la base).
+#      los conteos son lo que dice si el respaldo trae lo que tenía la base). Y nombra cada restaurante
+#      por el final de su enlace, con sus platillos, mesas y personas de alta.
 #
 # --sin-datos: restaura sólo el esquema del respaldo y la fila de `alembic_version`, sin ninguna otra
 # fila. Las pruebas de integración suponen una base vacía (varias leen tablas enteras: sobre una copia
@@ -29,16 +36,21 @@
 #
 # Conexión a la base de destino: variables estándar de libpq (PGHOST, PGPORT, PGUSER, PGPASSWORD,
 # PGSSLMODE…); la contraseña nunca viaja por la línea de comandos (sería visible en /proc). Sin ellas,
-# el socket local con el usuario del sistema.
+# el socket local con el usuario del sistema. En una base que no está en esta máquina (la de Railway, por
+# su dirección pública), PGSSLMODE=require: sin él, libpq acepta seguir sin cifrar (deploy/README.md §8.6).
 #
 # PostgreSQL: un `pg_restore` más viejo que el `pg_dump` que hizo el volcado NO lo lee. Los respaldos de
 # staging y producción son de PostgreSQL 18 (la base de Railway): la restauración real se hace con el
 # `pg_restore` de la imagen de `deploy/respaldo/` (`docker run … carta-respaldo`; véase
 # deploy/README.md §«Restaurar un respaldo») o con uno de la versión 18 en el PATH, o con --pg-restore.
 #
-# Secretos: no imprime la llave, su contenido ni ninguna contraseña. Salidas: 0 todo bien; 2 argumentos
-# o entorno mal; 3 la base de destino no es temporal o ya tiene tablas; 4 el archivo no se pudo bajar o
-# no se pudo descifrar; 5 la restauración falló.
+# Secretos: no imprime la llave ni su contenido, y no repite lo que venga en PGHOST, PGPORT o
+# PGPASSWORD: quien pega ahí la dirección completa pega también la contraseña. De los errores de
+# PostgreSQL enseña el objeto que falló, nunca el contenido de una fila.
+#
+# Salidas: 0 todo bien; 2 argumentos o entorno mal; 3 la base de destino no es temporal, ya tiene tablas
+# u otra conexión la usa; 4 el archivo no se pudo bajar o no se pudo descifrar; 5 la restauración falló;
+# 6 se restauró, pero la copia no trae ningún restaurante; 130 y 143, la interrumpieron.
 # Finales de línea de Windows: con CRLF `set -eu` ya fallaría de forma incomprensible. Esta línea (que
 # termina en un comentario, para que el \r caiga dentro de él) es lo primero que se ejecuta y lo detecta.
 case "$(head -n 1 "$0" 2>/dev/null)" in *"$(printf '\r')"*) printf '%s\n' "restaurar: este guion tiene finales de línea de Windows (CRLF) y no puede correr; clona el repositorio con core.autocrlf=false (deploy/README.md §7)" >&2; exit 2 ;; esac # CRLF
@@ -109,7 +121,8 @@ else
   case "$fecha" in
     ultimo) ;;
     [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) ;;
-    *) fallo "la fecha debe ser AAAA-MM-DD o ultimo, no '$fecha'" 2 ;;
+    [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]) ;;
+    *) fallo "la fecha debe ser AAAA-MM-DD o ultimo (o AAAA-MM-DDTHH, con la hora UTC), no '$fecha'" 2 ;;
   esac
   for variable in R2_ENDPOINT R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_BUCKET_PRIVADO; do
     eval "valor=\${$variable:-}"
@@ -122,14 +135,42 @@ else
   R2_SECRET_ACCESS_KEY="$(printf '%s' "$R2_SECRET_ACCESS_KEY" | tr -d '\r')"
   R2_BUCKET_PRIVADO="$(printf '%s' "$R2_BUCKET_PRIVADO" | tr -d '\r')"
 fi
+# Lo mismo con las variables de conexión, si vienen de un archivo escrito en Windows.
+for variable in PGHOST PGPORT PGUSER PGPASSWORD PGSSLMODE; do
+  eval "valor=\${$variable-}"
+  [ -z "$valor" ] || { valor="$(printf '%s' "$valor" | tr -d '\r')"; export "$variable=$valor"; }
+done
+# Un host y un puerto, y nada más. Se revisan ANTES de conectar porque el error de psql los repite, y el
+# rechazo no dice qué venía: puede ser la dirección completa, con su contraseña.
+case "${PGHOST-}" in
+  *[!A-Za-z0-9._/-]*) fallo "PGHOST no es el nombre de un servidor: escribe sólo lo de antes de los dos puntos, sin usuario, contraseña ni postgresql://" 2 ;;
+esac
+case "${PGPORT-}" in
+  *[!0-9]* | ??????*) fallo "PGPORT no es un puerto: escribe sólo el número de después de los dos puntos" 2 ;;
+esac
 for herramienta in age psql mkfifo head; do
   command -v "$herramienta" >/dev/null 2>&1 || fallo "falta $herramienta" 2
 done
 command -v "$PG_RESTORE" >/dev/null 2>&1 || [ -x "$PG_RESTORE" ] || fallo "no encuentro pg_restore ($PG_RESTORE)" 2
 
 TMP="$(mktemp -d)"
-trap 'if [ -n "${PID_AGE:-}" ]; then kill "$PID_AGE" 2>/dev/null || true; fi; rm -rf "$TMP"' EXIT INT TERM
+PID_AGE=""
+PID_RESTORE=""
+limpiar() {
+  for pid in $PID_RESTORE $PID_AGE; do kill "$pid" 2>/dev/null || true; done
+  rm -rf "$TMP"
+}
+trap limpiar EXIT
+# Con Control+C o un `docker stop`, limpiar Y salir: sin el `exit` el guion seguiría con lo que quedara.
+trap 'exit 130' INT
+trap 'exit 143' TERM
 INICIO="$(date +%s)"
+
+# Lo que se enseña de un error de PostgreSQL: las líneas que nombran el objeto. `DETAIL` y `CONTEXT` traen
+# la fila que falló, y un «invalid input syntax» trae el valor tras los segundos dos puntos.
+sin_filas() {
+  grep -E '^(pg_restore|psql): ' "$1" | sed -e 's/\(ERROR:[^:]*:\).*/\1 …/' ${PGHOST:+-e "s|$PGHOST|(PGHOST)|g"} | head -n "$2" >&2 || true
+}
 
 # --- 2. Bajar de R2 (sólo el archivo CIFRADO toca el disco). ------------------------------------
 if [ -z "$archivo" ]; then
@@ -148,7 +189,7 @@ if [ -z "$archivo" ]; then
   if [ "$fecha" = "ultimo" ]; then
     elegido="$(grep '\.dump\.age$' "$TMP/lista" | sort | tail -n 1 || true)"
   else
-    elegido="$(grep "^${fecha}T.*\.dump\.age\$" "$TMP/lista" | sort | tail -n 1 || true)"
+    elegido="$(grep "^${fecha}.*\.dump\.age\$" "$TMP/lista" | sort | tail -n 1 || true)"
   fi
   [ -n "$elegido" ] || fallo "no hay respaldo de '$fecha' en $origen" 4
   echo "restaurar: bajando $elegido de $origen"
@@ -164,6 +205,12 @@ CABECERA="$(age --decrypt --identity "$llave" "$archivo" 2>/dev/null | head -c 5
 [ "$CABECERA" = "PGDMP" ] || fallo "la llave no abre el archivo, o lo que trae no es un volcado de pg_dump -Fc" 4
 
 # --- 4. La base de destino: existe (o se crea) y está vacía. ---------------------------------------
+# Primero, que el servidor conteste: con una dirección o una contraseña mal copiadas, «no pude crear la
+# base» mandaría a buscar el problema donde no está.
+if ! psql --no-psqlrc --no-password -X -At -d postgres -c "SELECT 1" >/dev/null 2>"$TMP/error"; then
+  sin_filas "$TMP/error" 5
+  fallo "no pude conectarme al servidor de PostgreSQL (PGHOST, PGPORT, PGUSER o PGPASSWORD); no se tocó nada" 5
+fi
 existe="$(psql --no-psqlrc --no-password -X -At -d postgres -c "SELECT 1 FROM pg_database WHERE datname = '$base'" 2>/dev/null || true)"
 if [ "$existe" != "1" ]; then
   if [ "$crear" = 1 ]; then
@@ -174,6 +221,10 @@ if [ "$existe" != "1" ]; then
     fallo "la base $base no existe (créala vacía, o usa --crear)" 3
   fi
 fi
+# Antes que las tablas: lo que una restauración cortada creó no se ve mientras su sesión siga abierta.
+otras="$(psql --no-psqlrc --no-password -X -At -v ON_ERROR_STOP=1 -d postgres -c "SELECT count(*) FROM pg_stat_activity WHERE datname = '$base' AND coalesce(backend_type, 'client backend') = 'client backend'" 2>/dev/null)" \
+  || fallo "no pude ver quién más usa la base $base" 5
+[ "$otras" = "0" ] || fallo "otra conexión sigue abierta en la base $base (¿una restauración que se cortó?): repite con otro nombre de base" 3
 export PGDATABASE="$base"
 tablas="$(psql --no-psqlrc --no-password -X -At -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind IN ('r','p','v','m','S','f') AND n.nspname NOT IN ('pg_catalog','information_schema','pg_toast') AND n.nspname NOT LIKE 'pg_temp%' AND n.nspname NOT LIKE 'pg_toast_temp%'" 2>/dev/null)" \
   || fallo "no pude conectarme a la base $base" 5
@@ -188,9 +239,14 @@ pasada() {
   age --decrypt --identity "$llave" "$archivo" >"$TMP/volcado" 2>"$TMP/error_age" &
   PID_AGE=$!
   set +e
+  # En segundo plano y con `wait`: mientras una orden corre en primer plano, sh no atiende las señales, y
+  # dentro de un contenedor Control+C sólo le llega a él.
   "$PG_RESTORE" --no-password --no-owner --no-privileges --exit-on-error --single-transaction \
-    "$@" --dbname="$base" <"$TMP/volcado" 2>"$TMP/error_restore"
+    "$@" --dbname="$base" <"$TMP/volcado" 2>"$TMP/error_restore" &
+  PID_RESTORE=$!
+  wait "$PID_RESTORE"
   codigo_restore=$?
+  PID_RESTORE=""
   if [ "$codigo_restore" -ne 0 ]; then
     kill "$PID_AGE" 2>/dev/null
   fi
@@ -200,15 +256,14 @@ pasada() {
   set -e
   if [ "$codigo_restore" -ne 0 ] || [ "$codigo_age" -ne 0 ]; then
     echo "restaurar: pg_restore salió con $codigo_restore y age con $codigo_age; su mensaje (sin datos del volcado):" >&2
-    # Los mensajes de pg_restore dicen el objeto que falló, no el contenido de las filas.
-    head -n 15 "$TMP/error_restore" >&2 || true
+    sin_filas "$TMP/error_restore" 15
     head -n 5 "$TMP/error_age" >&2 || true
     if [ "$codigo_restore" -ne 0 ]; then
       fallo "la restauración falló; la base $base quedó sin cambios (una sola transacción)" 5
     fi
     # age verifica el final del archivo DESPUÉS de entregar los datos: un archivo truncado justo en un
     # límite de bloque puede dejar a pg_restore con un volcado completo y confirmado.
-    fallo "age no pudo verificar el archivo completo: la base $base NO es confiable; descártala y vuelve a bajar el respaldo" 5
+    fallo "age no pudo verificar el archivo completo: la base $base NO es confiable: repite con otro nombre de base" 5
   fi
 }
 if [ "$sin_datos" = 1 ]; then
@@ -219,10 +274,17 @@ else
 fi
 FIN="$(date +%s)"
 
-# --- 6. Qué trae la base. ------------------------------------------------------------------------
 consulta() {
   psql --no-psqlrc --no-password -X -At -v ON_ERROR_STOP=1 -d "$base" -c "$1"
 }
+
+# --- 6. ¿Trae algún restaurante? -----------------------------------------------------------------
+if [ "$sin_datos" = 0 ]; then
+  hay="$(consulta "SELECT count(*) FROM (SELECT 1 FROM restaurante LIMIT 1) r" 2>/dev/null || true)"
+  [ "$hay" = "1" ] || fallo "esta copia no trae ningún restaurante: usa una fecha anterior, con otro nombre de base" 6
+fi
+
+# --- 7. Qué trae la base. ------------------------------------------------------------------------
 version="$(consulta "SELECT version_num FROM alembic_version" 2>/dev/null || true)"
 echo "restaurar: listo en $((FIN - INICIO)) s · archivo cifrado de $TAMANO bytes · base $base"
 if [ -z "$version" ]; then
@@ -251,4 +313,13 @@ if [ -d "$raiz/migrations/versions" ]; then
 fi
 echo "filas por tabla (sólo conteos, sin datos):"
 consulta "SELECT format('  %s.%s', table_schema, table_name) || ' ' || (xpath('/row/c/text()', query_to_xml(format('SELECT count(*) AS c FROM %I.%I', table_schema, table_name), false, true, '')))[1]::text FROM information_schema.tables WHERE table_type = 'BASE TABLE' AND table_schema NOT IN ('pg_catalog','information_schema') ORDER BY table_schema, table_name"
-echo "restaurar: ahora corre las pruebas SOBRE ESTA BASE: TEST_DATABASE_URL=<url de $base> uv run pytest tests/integration -q (ENTORNO=desarrollo)"
+# Lo que sigue depende de para qué se restauró. Las pruebas VACÍAN tablas y suponen una base sin filas:
+# nunca se corren sobre una copia que se va a usar.
+if [ "$sin_datos" = 1 ]; then
+  echo "restaurar: esta copia no trae filas: es la de las pruebas (deploy/README.md §7, paso 9)"
+else
+  # `slug` es público: es el final del enlace de su personal. Con él se mira una carta (§8.6, paso 7).
+  echo "restaurantes de esta copia (el final de su enlace, y lo que tenía de alta):"
+  consulta "SELECT format('  %s: %s platillos, %s mesas, %s personas', r.slug, (SELECT count(*) FROM platillo x WHERE x.restaurante_id = r.id AND x.activo), (SELECT count(*) FROM mesa x WHERE x.restaurante_id = r.id AND x.activa), (SELECT count(*) FROM personal_restaurante x WHERE x.restaurante_id = r.id AND x.activo)) FROM restaurante r ORDER BY r.slug"
+  echo "restaurar: compara los conteos con lo que esperabas. Si vienes de deploy/README.md §8, sigue en su 8.6, paso 7: mirar una carta y cerrar la puerta"
+fi

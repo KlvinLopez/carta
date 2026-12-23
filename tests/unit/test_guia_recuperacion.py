@@ -1,0 +1,212 @@
+"""La guía para recuperar producción (`deploy/README.md` §8, T-4.37) se lee una sola vez, con prisa:
+una sección que ya no existe, un botón o un mensaje que cambió de texto detiene a quien la sigue. Estas
+pruebas la atan a lo que cita."""
+
+import re
+import subprocess
+from pathlib import Path
+
+import pytest
+
+RAIZ = Path(__file__).resolve().parents[2]
+GUIA = (RAIZ / "deploy" / "README.md").read_text(encoding="utf-8")
+CITAN = [
+    "scripts/restaurar.sh",
+    "scripts/probar_restauracion.sh",
+    "scripts/dia_perdido.py",
+    "deploy/recuperacion/que_se_perdio.sql",
+    "deploy/recuperacion/carta_de_antes.sql",
+    "deploy/railway/README.md",
+    "docs/plan/05_Operacion.md",
+    "docs/plan/perf/restauraciones.md",
+]
+
+
+def _secciones() -> dict[str, str]:
+    """`8.6` → su texto, y `8` → el de toda la recuperación."""
+    recuperacion = GUIA[GUIA.index("\n## 8. ") :]
+    trozos = re.split(r"^### (8\.\d+) ", recuperacion, flags=re.MULTILINE)
+    return {"8": recuperacion} | dict(zip(trozos[1::2], trozos[2::2], strict=True))
+
+
+SECCIONES = _secciones()
+
+
+# Lo que la guía entrecomilla en 8.4, 8.8 y 8.9 y no es un texto de la aplicación.
+NO_SON_DE_LA_APP = {"da de baja", "LLAMA PRIMERO", "Rollback a `v0.1.0`"}
+
+
+def _leer(ruta: str) -> str:
+    return (RAIZ / ruta).read_text(encoding="utf-8")
+
+
+def _normal(texto: str) -> str:
+    return re.sub(r"\s+", " ", texto)
+
+
+def _sin_comentarios(guion: str, comentario: tuple[str, ...] = ("#",)) -> str:
+    """Lo que el guion ejecuta o dice. Un mensaje que sólo está en un comentario no sale nunca."""
+    return "\n".join(r for r in guion.splitlines() if not r.lstrip().startswith(comentario))
+
+
+@pytest.mark.parametrize("ruta", CITAN)
+def test_las_secciones_que_citan_los_demas_existen(ruta: str) -> None:
+    texto = (RAIZ / ruta).read_text(encoding="utf-8")
+    citadas = set(re.findall(r"§(8(?:\.\d+)?)", texto)) if "deploy/README.md" in texto else set()
+    if ruta == "docs/plan/05_Operacion.md":  # ahí «§8» a secas es la suya o la de otro documento
+        citadas.discard("8")
+    assert citadas <= SECCIONES.keys(), citadas - SECCIONES.keys()
+
+
+def test_los_pasos_que_la_guia_cita_existen() -> None:
+    pasos = {
+        numero: {int(n) for n in re.findall(r"^(?:\*\*Paso )?(\d+)\. ", texto, flags=re.M)}
+        for numero, texto in SECCIONES.items()
+    }
+    todo = SECCIONES["8"].replace("*", "")
+    citas = re.findall(r"(8\.\d+), pasos? (\d+)", todo)
+    citas += [(s, n) for n, s in re.findall(r"pasos? (\d+)(?: a \d+)? de (8\.\d+)", todo)]
+    assert len(citas) >= 7
+    assert [c for c in citas if int(c[1]) not in pasos[c[0]]] == []
+    sueltas = set(re.findall(r"\b(8\.\d+)\b", SECCIONES["8"]))
+    assert sueltas <= SECCIONES.keys()
+
+
+@pytest.mark.parametrize("seccion", ["8.4", "8.8", "8.9"])
+def test_los_textos_de_la_aplicacion_son_los_de_hoy(seccion: str) -> None:
+    fuentes = _normal(
+        " ".join(
+            _sin_comentarios(a.read_text(encoding="utf-8"), ("//", "/*", "* "))
+            for a in (RAIZ / "frontend" / "src").rglob("*.ts*")
+            if ".test." not in a.name and "mocks" not in a.parts
+        )
+    )
+    texto = SECCIONES[seccion]
+    citados = set(re.findall(r"«([^»]+)»", texto)) - NO_SON_DE_LA_APP
+    citados |= set(re.findall(r"[Pp]anel(?: del dueño)? → \*\*([^*]+)\*\*", texto))
+    assert len(citados) >= 4
+    assert {c for c in citados if c not in fuentes} == set()
+
+
+def test_los_mensajes_de_restaurar_son_los_de_hoy() -> None:
+    dice = _sin_comentarios(_leer("scripts/restaurar.sh"))
+    filas = re.findall(r"^\s+\| («.+?») \|", SECCIONES["8.6"], flags=re.MULTILINE)
+    tabla = [m for fila in filas for m in re.findall(r"«([^»]+)»", fila)]
+    assert len(tabla) == 14
+    for mensaje in [*tabla, "listo en ", "bajando "]:
+        fijo = re.split(r" r2:| '…'", mensaje)[0]
+        assert fijo in dice, mensaje
+
+
+def test_los_errores_que_se_pegan_en_el_chat_no_llevan_datos_de_una_fila(tmp_path: Path) -> None:
+    """La guía pide pegar lo que dice `restaurar.sh`: sale qué objeto falló, nunca el valor de la fila."""
+    funcion = re.search(r"^sin_filas\(\) \{\n.*?^\}$", _leer("scripts/restaurar.sh"), re.M | re.S)
+    assert funcion
+    errores = tmp_path / "error"
+    errores.write_text(
+        'pg_restore: error: COPY failed for table "mesa": ERROR:  invalid input syntax for type uuid:'
+        ' "valor-de-una-fila"\n'
+        "DETAIL:  Failing row contains (valor-de-una-fila).\n"
+        'CONTEXT:  COPY mesa, line 1, column id: "valor-de-una-fila"\n'
+        'psql: error: connection to server at "algo.proxy.ejemplo", port 1 failed\n',
+        encoding="utf-8",
+    )
+    corrida = subprocess.run(
+        ["sh", "-c", f'{funcion[0]}\nsin_filas "$1" 15', "sh", str(errores)],
+        env={"PATH": "/usr/bin:/bin", "PGHOST": "algo.proxy.ejemplo"},
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert corrida.stdout == ""
+    assert corrida.stderr.splitlines() == [
+        'pg_restore: error: COPY failed for table "mesa": ERROR:  invalid input syntax for type uuid: …',
+        'psql: error: connection to server at "(PGHOST)", port 1 failed',
+    ]
+
+
+def test_las_opciones_de_restaurar_que_cita_existen() -> None:
+    dice = _sin_comentarios(_leer("scripts/restaurar.sh"))
+    conoce = set(re.findall(r"^\s+(--[a-z-]+)(?:=\*)?\)", dice, flags=re.MULTILINE))
+    ordenes = re.findall(r"/repo/scripts/restaurar\.sh (.+)", GUIA)
+    assert len(ordenes) == 8
+    for orden in ordenes:
+        assert set(re.findall(r"--[a-z-]+", orden)) <= conoce, orden
+        assert {"--entorno", "--llave", "--base"} <= set(re.findall(r"--[a-z-]+", orden)), orden
+
+
+def test_los_enlaces_y_las_secciones_a_las_que_manda_existen() -> None:
+    enlaces = re.findall(r"\]\((?!https?:)([^)]+)\)([^.;:|]{0,12})", SECCIONES["8"])
+    assert len(enlaces) >= 11
+    for enlace, detras in enlaces:
+        ruta, _, ancla = enlace.partition("#")
+        destino = (RAIZ / "deploy" / ruta).resolve()
+        assert destino.exists(), enlace
+        if destino.suffix != ".md":
+            continue
+        titulos = re.findall(r"^#+ (.+)$", destino.read_text(encoding="utf-8"), re.MULTILINE)
+        anclas = {re.sub(r"[^\w -]", "", x.lower()).replace(" ", "-") for x in titulos}
+        assert not ancla or ancla in anclas, enlace
+        citada = re.match(r" §(\w+)", detras)
+        assert not citada or any(x.startswith(f"{citada[1]}.") for x in titulos), enlace
+    # Lo que cita de este mismo archivo por su nombre: «Desde GitHub», «Una sola vez», «Comprueba»…
+    for numero, nombre in re.findall(r"(§?\d(?:\.\d+)?)(?:, | \()«([^»]+)»", SECCIONES["8"]):
+        texto = SECCIONES.get(numero) or _seccion_del_archivo(numero.removeprefix("§"))
+        assert re.search(rf"^(?:#+ |\*\*)?{re.escape(nombre)}", texto, re.MULTILINE), nombre
+
+
+def _seccion_del_archivo(numero: str) -> str:
+    trozos = re.split(r"^## (\d+)\. ", GUIA, flags=re.MULTILINE)
+    return dict(zip(trozos[1::2], trozos[2::2], strict=True))[numero]
+
+
+def test_los_pasos_de_la_seccion_7_que_cita_existen() -> None:
+    pasos = {int(n) for n in re.findall(r"^(\d+)\. ", _seccion_del_archivo("7"), re.MULTILINE)}
+    citas = re.findall(r"§7, pasos? (\d+)(?: [ay] (\d+))?", SECCIONES["8"])
+    assert len(citas) >= 4
+    assert {int(n) for cita in citas for n in cita if n} <= pasos
+
+
+def test_lo_que_se_escribe_o_se_pulsa_en_la_operacion_existe() -> None:
+    api = " ".join(a.read_text(encoding="utf-8") for a in (RAIZ / "app").rglob("*.py"))
+    codigos = set(re.findall(r"`([A-Z]+_[A-Z_]+)`", SECCIONES["8.1"])) - {"RAILWAY_TOKEN"}
+    assert len(codigos) >= 3
+    assert {c for c in codigos if f'"{c}"' not in api} == set()
+
+    publicar = _leer(".github/workflows/deploy.yml")
+    for literal, en_el_workflow in {
+        "**Despliegue a producción**": "name: Despliegue a producción\n",
+        "en `etiqueta`": "\n      etiqueta:\n",
+        "«Railway (produccion)…»": "\n    name: Railway (produccion)",
+        "marca `produccion`": "name: produccion\n",
+    }.items():
+        assert literal in SECCIONES["8.7"], literal
+        assert en_el_workflow in publicar, literal
+
+    assert "«Railway (produccion)…» quedó en verde" in SECCIONES["8.3"]
+    assert "lugar del que hay en `RAILWAY_TOKEN`" in SECCIONES["8.1"]
+    assert "secrets.RAILWAY_TOKEN" in publicar
+
+    assert "`respaldos/produccion/`" in SECCIONES["8.5"]
+    assert "/respaldos/${ENTORNO}" in _sin_comentarios(_leer("deploy/respaldo/respaldar.sh"))
+    assert "R2_BUCKET_PRIVADO=carta-privado-produccion" in _leer("deploy/railway/README.md")
+    lista = _sin_comentarios(_leer("deploy/recuperacion/que_se_perdio.sql"), ("--",))
+    assert "LLAMA PRIMERO" in lista
+
+
+def test_ninguna_orden_restaura_en_una_base_que_las_pruebas_vacien() -> None:
+    """Las pruebas VACÍAN toda base que lleve `test`: la que va a servir producción nunca lo lleva."""
+    bases = re.findall(r"BASE ?= ?\"?(\S+?)[\"$]", SECCIONES["8.6"])
+    assert bases and all(b.startswith("carta_restauracion_") for b in bases)
+    assert "carta_test" not in SECCIONES["8"]
+
+
+def test_las_ordenes_de_psql_apuntan_a_guiones_que_existen() -> None:
+    ordenes = re.findall(r"-w /repo/(\S+) carta-respaldo psql .*-f (\S+)", SECCIONES["8"])
+    assert sorted(guion for _, guion in ordenes) == [
+        "carta_de_antes.sql",
+        "que_se_perdio.sql",
+        "v0.1.0.sql",
+    ]
+    for carpeta, guion in ordenes:
+        assert (RAIZ / carpeta / guion).is_file(), guion

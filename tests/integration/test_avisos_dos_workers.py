@@ -344,18 +344,20 @@ def supervisor(esquema_migrado: str) -> Iterator[Worker]:
         _parar(worker)
 
 
-async def _pids_que_contestan(base: str, rafagas: int = 10) -> set[str]:
+async def _pids_que_contestan(base: str) -> set[str]:
     """Ráfagas de 20 conexiones nuevas a `/ready` (no cuenta en el límite del comensal) hasta
-    ver los dos workers; el sistema reparte sin garantía, a la vez es más probable."""
+    ver los dos workers; el sistema reparte sin garantía, a la vez es más probable. Se espera por
+    tiempo, no por número de ráfagas: el segundo worker contesta hasta 1.6 s después del primero
+    (medido en 10 arranques) y diez ráfagas se acababan en 1 s."""
     vistos: set[str] = set()
-    for _ in range(rafagas):
+    limite = time.monotonic() + PLAZO
+    while len(vistos) < 2 and time.monotonic() < limite:
         async with await _nuevo() as c:
             respuestas = await asyncio.gather(
                 *(c.get(f"{base}/ready") for _ in range(20)), return_exceptions=True
             )
         vistos |= {r.headers["x-carta-worker"] for r in respuestas if isinstance(r, httpx.Response)}
-        if len(vistos) >= 2:
-            break
+        await asyncio.sleep(0.05)
     return vistos
 
 
@@ -367,7 +369,7 @@ async def test_con_workers_2_el_supervisor_y_la_reapertura_tras_sigkill(
     base = supervisor.base
     pids = await _pids_que_contestan(base)
     assert len(pids) == 2, (
-        f"en 200 conexiones sólo contestó el worker {pids}: el sistema no repartió entre los "
+        f"en {PLAZO:.0f} s sólo contestó el worker {pids}: el sistema no repartió entre los "
         "dos workers de `--workers 2` (ver la cabecera de este archivo)"
     )
     ana = await _entrar(base, mesa.codigo)

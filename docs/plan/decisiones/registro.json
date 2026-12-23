@@ -1,7 +1,7 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-22",
-  "actualizado_texto": "22 de diciembre de 2026: hecha B17 (T-4.29); dos enmiendas esperan tu sí (A17 y B20) y hay dos preguntas sobre los correos de aviso (B21 y B22); vuelve la de los restaurantes de 40 mesas con cifras nuevas (B19) y sigue la del motor de Safari (D14)",
+  "actualizado_texto": "22 de diciembre de 2026: el panel en su propio subdominio espera tu sí (A18, A19, A20 y B23), igual que las enmiendas A17 y B20; nueva, cada cuánto respaldar (B24); siguen los correos de aviso (B21 y B22), los restaurantes de 40 mesas (B19) y el motor de Safari (D14)",
   "edicion": "2026-12-22-10",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
@@ -265,7 +265,17 @@
       "archivo": ".github/workflows/deploy.yml",
       "contiene": "name: Prueba de humo contra https://carta.cooking"
     },
-    {"tarjeta": "B23", "archivo": "docs/plan/06_Hosting.md", "contiene": "**≈ 5–10 USD/mes** al arrancar"}
+    {"tarjeta": "B23", "archivo": "docs/plan/06_Hosting.md", "contiene": "**≈ 5–10 USD/mes** al arrancar"},
+    {
+      "tarjeta": "B24",
+      "archivo": "deploy/railway/README.md",
+      "contiene": "| **Deploy → Cron Schedule** | `0 4 * * *` (todos los días a las 04:00 UTC = 22:00 en Ciudad de México) |"
+    },
+    {
+      "tarjeta": "B24",
+      "archivo": "deploy/README.md",
+      "contiene": "### 8.13 Qué ofrece Railway, comparado con nuestro respaldo"
+    }
   ],
   "tarjetas": [
     {
@@ -1005,6 +1015,88 @@
           "efectos": [
             "Más barato al principio.",
             "Los dos servicios tienen que publicarse siempre a la vez: si uno se queda atrás, el panel y la carta corren versiones distintas."
+          ]
+        },
+        {"t": "Otra (escríbela)", "otra": true}
+      ]
+    },
+    {
+      "id": "B24", "seccion": "decidir", "grupo": "datos",
+      "corto": "Cada cuánto respaldar",
+      "titulo": "Si producción se daña, ¿cuánto trabajo de los restaurantes aceptas perder?",
+      "cuando": "Antes del primer restaurante real. Si contestas antes de P9, el ensayo ya se hace así",
+      "escena": {
+        "titulo": "Un sábado, con un solo respaldo al día",
+        "pasos": [
+          {
+            "a": "carta",
+            "como": "Viernes, 22:00",
+            "t": "Se guarda el respaldo del día, a media cena. Lo que pase después ya no entra."
+          },
+          {
+            "a": "carta",
+            "como": "Sábado, 21:10",
+            "t": "Una versión nueva daña los datos de todos los restaurantes.",
+            "tipo": "alerta"
+          },
+          {
+            "a": "calvin",
+            "como": "21:40",
+            "t": "Sigues la guía nueva y producción vuelve. La copia más reciente es la de anoche."
+          },
+          {
+            "a": "dueno",
+            "como": "El dueño de La Ceiba",
+            "t": "No están las comandas ni los pagos de las últimas 23 horas: el resto de la cena del viernes y todo el sábado.",
+            "tipo": "alerta"
+          }
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "comparar",
+          "titulo": "Ese mismo sábado",
+          "columnas": ["Hoy", "Con lo que recomiendo"],
+          "filas": [
+            ["Se pierde, como mucho", "24 horas", "1 hora"],
+            ["Costo extra al mes", "0", "Centavos"],
+            ["Se recupera desde el teléfono", "No", "Sí, con la copia del disco, que es de un día"],
+            ["Sigue ahí si se borra el proyecto en Railway", "Sí", "Sí, la de cada hora"]
+          ]
+        }
+      ],
+      "problema": [
+        "La guía para recuperar producción (T-4.37) funciona, pero sólo regresa hasta el último respaldo, y hoy hay uno al día.",
+        "Respaldar cada hora usa lo que ya tenemos: sólo cambian el horario y la limpieza. Con una base de 148 MB cada respaldo tardó de 1 a 4 segundos, y con una de 1 GB, de 16 a 20.",
+        "Railway ofrece además dos copias suyas. La del disco es diaria y se recupera desde el teléfono, pero se borra junto con el disco. La del minuto exacto cuesta más y encenderla reinicia la base.",
+        "Los 6 USD salen de suponer 3 GB de cambios al día: Railway sólo dice «unos GB al día» para una base con uso constante."
+      ],
+      "relacion": [],
+      "fuente": "deploy/README.md §8.13 (qué ofrece Railway y sus precios, leído el 22 de diciembre de 2026); docs/plan/perf/restauraciones.md §5 (cuánto tarda respaldar); docs.railway.com/volumes/point-in-time-recovery, sección Cost",
+      "opciones": [
+        {
+          "t": "Nuestro respaldo cada hora y, además, la copia diaria del disco en Railway",
+          "rec": true,
+          "efectos": [
+            "Se pierde como mucho una hora, en lugar de un día.",
+            "Se guardan los de cada hora dos días, y uno por día durante 30.",
+            "La maestra lanza una tarea corta: horario, limpieza y las fechas de la guía.",
+            "Tú enciendes la copia del disco en el panel, si tu plan lo deja. Va en tus pasos, clic a clic."
+          ]
+        },
+        {
+          "t": "Lo anterior y también la copia al minuto exacto",
+          "efectos": [
+            "Se pierden minutos.",
+            "Unos 6 USD más al mes [supuesto]. Conviene medirlo antes una semana en staging.",
+            "Encenderla en producción reinicia la base una vez, fuera de horas de servicio."
+          ]
+        },
+        {
+          "t": "Dejarlo como hoy: uno al día, a las 22:00",
+          "efectos": [
+            "No cuesta nada y no hay que hacer nada.",
+            "Un mal día borra hasta 24 horas de trabajo de todos los restaurantes."
           ]
         },
         {"t": "Otra (escríbela)", "otra": true}
@@ -2035,16 +2127,17 @@
     },
     {
       "id": "P9",
-      "titulo": "La primera restauración real de un respaldo",
-      "cuando": "Una vez al mes; la primera, antes del primer restaurante real",
-      "por_que": "Un respaldo que nadie ha restaurado no es un respaldo. T-4.3 probó el guion en la sesión con una llave desechable y una base local; que el respaldo de Railway se abre con tu llave sólo lo puede probar tu laptop, porque la sesión no tiene tu llave privada de age ni las credenciales de R2, y no debe tenerlas. Mientras no la hagas, la casilla «Una restauración de respaldo hecha y registrada» de 05 §6 sigue vacía.",
+      "titulo": "La primera restauración real de un respaldo y, el mismo día, el ensayo de recuperar staging",
+      "cuando": "Antes del primer restaurante real. La restauración, después, una vez al mes",
+      "por_que": "Un respaldo que nadie ha restaurado no es un respaldo. Los guiones ya se probaron en la sesión con una llave desechable; que el respaldo de Railway se abre con tu llave, y que la guía para recuperar producción funciona en el panel de verdad, sólo lo puedes probar tú. La sesión no tiene tu llave de age ni las credenciales de R2, y no debe tenerlas.",
       "pasos": [
-        "Sigue deploy/README.md §7 en tu laptop. «Una sola vez»: Docker Desktop con WSL 2, un clon aparte con core.autocrlf=false (con los finales de línea de Windows el guion se niega), un token de R2 de sólo lectura y tu llave de age, los dos fuera del repositorio. Cada comando trae su variante de PowerShell.",
-        "Restaura el último respaldo de staging dos veces, como dice la guía: la completa (apunta el tiempo, la revisión de Alembic y los conteos por tabla; las filas no se copian a ningún documento) y la de sólo esquema, con las pruebas de integración dentro de su contenedor.",
-        "Anota la fila en docs/plan/perf/restauraciones.md §3, o dime los números y la anoto yo, y marca la casilla de 05 §6.",
+        "Reserva una tarde: unas 3 horas entre los dos [supuesto]. Avísame antes, porque mientras dura nadie más usa staging. Necesitas tu computadora y dos teléfonos.",
+        "La tarde anterior, antes de las 22:00, deja en staging un aparato del personal y una mesa con un pedido, abiertos: deploy/README.md §8.14, paso 1.",
+        "Haz la primera restauración real con §7, pasos 1 a 8. La sección «Una sola vez» trae lo que hay que instalar y cada comando tiene su variante de PowerShell.",
+        "Sigue con el ensayo: §8.14, pasos 3 a 10. Apunta en papel lo que pide la tabla de docs/plan/perf/restauraciones.md §6 y díctamelo al final; yo lleno las filas.",
         "En Cloudflare → R2 → carta-privado-produccion → respaldos/produccion/: comprueba que esté el archivo .dump.age de hoy.",
-        "En Cloudflare → R2 → cada bucket carta-privado-* → Settings → Object lifecycle rules: dime si hay una regla que borre a los 30 días. Sin ella, la poda depende de que el servicio de respaldo corra cada día.",
-        "Si un paso falla, pega en el chat el mensaje del guion: nunca imprime la llave ni el token, y tú tampoco los pegues."
+        "En Cloudflare → R2 → cada bucket carta-privado-* → Settings → Object lifecycle rules: dime si sigue ahí la regla respaldos-90-dias, que borra lo que se le escape a la limpieza de 30 días.",
+        "Si un paso falla, pega en el chat el mensaje del guion: nunca imprime la llave ni la contraseña, y tú tampoco las pegues."
       ]
     }
   ]
