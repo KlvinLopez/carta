@@ -146,8 +146,14 @@
   margin: 0;
 }
 /* La cuenta que quedó en la mesa (T-4.53). */
-.hoja[hidden] {
+.hoja[hidden],
+.porCerrar[hidden] {
   display: none;
+}
+.porCerrar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-5);
 }
 .enMesa {
   display: flex;

@@ -29,6 +29,8 @@ export type ResultadoCuenta =
    * un intento anterior. No se afirma nada (`repetirCambio.ts` los repite).
    */
   | { ok: false; motivo: 'sin_respuesta' | 'limite'; reintentarEn: number | null }
+  /** De «Yo pago la de Ana»: un 4xx que no es de Carta (el borde, el wifi del hotel). No contesta por un intento anterior. */
+  | { ok: false; motivo: 'generico'; sinEnvoltura: true }
   | { ok: false; motivo: 'cuenta_abierta' | 'ocupado' | AvisoCuenta };
 
 export interface PropsUseCuenta {
@@ -69,12 +71,16 @@ export function useCuenta({ estado, servicio, activa, alCerrarse, alSalirDeLaMes
   const [cuenta, setCuenta] = useState<CuentaComensal | null>(null);
   const [cargando, setCargando] = useState(false);
   const [aviso, setAviso] = useState<AvisoCuenta | null>(null);
+  /** El aviso a la vista es de una lectura que falló, no de algo que la persona quiso hacer. */
+  const [avisoDeLectura, setAvisoDeLectura] = useState(false);
   /** La última lectura falló por algo que se repite (`seRepite`). */
   const [fallida, setFallida] = useState(false);
   /** El `Retry-After` de ese fallo: con él arranca el reintento. */
   const pedidoS = useRef<number | null>(null);
   const etag = useRef<string | null>(null);
   const enCurso = useRef(false);
+  /** Lo mismo que `enCurso`, para pintarlo: un botón que paga se ve ocupado en vez de no responder. */
+  const [ocupado, setOcupado] = useState(false);
   /** Sube al empezar y al terminar cada acción: una lectura pedida antes de ellas llega vieja y no se pinta. */
   const secuencia = useRef(0);
   /** Sube en cada reapertura: la respuesta de una acción que salió antes ya no dice cómo está la cuenta. */
@@ -146,7 +152,10 @@ export function useCuenta({ estado, servicio, activa, alCerrarse, alSalirDeLaMes
     } catch (error) {
       if (!vivo.current) return { ok: true, reintentarEn: null };
       const a = alFallar(error);
-      if (a) setAviso(a);
+      if (a) {
+        setAviso(a);
+        setAvisoDeLectura(true);
+      }
       pedidoS.current = error instanceof ErrorApi ? error.reintentarEn : null;
       setFallida(seRepite(error));
       return { ok: false, reintentarEn: error instanceof ErrorApi ? error.reintentarEn : null };
@@ -187,6 +196,7 @@ export function useCuenta({ estado, servicio, activa, alCerrarse, alSalirDeLaMes
     async (llamar: () => Promise<CuentaComensal>, traducir: (error: unknown) => ResultadoCuenta | null): Promise<ResultadoCuenta> => {
       if (enCurso.current) return { ok: false, motivo: 'ocupado' };
       enCurso.current = true;
+      setOcupado(true);
       secuencia.current += 1;
       setAviso(null);
       const epoca = reaperturas.current;
@@ -201,11 +211,15 @@ export function useCuenta({ estado, servicio, activa, alCerrarse, alSalirDeLaMes
         const propio = traducir(error);
         if (propio) return propio;
         const a = alFallar(error);
-        if (a && vivo.current) setAviso(a);
+        if (a && vivo.current) {
+          setAviso(a);
+          setAvisoDeLectura(false);
+        }
         return { ok: false, motivo: a ?? 'generico' };
       } finally {
         secuencia.current += 1;
         enCurso.current = false;
+        if (vivo.current) setOcupado(false);
         // Ya con la secuencia al día: lo leído mientras la acción iba pudo descartarse.
         if (epoca !== reaperturas.current) void refrescar();
       }
@@ -289,15 +303,18 @@ export function useCuenta({ estado, servicio, activa, alCerrarse, alSalirDeLaMes
           const reintentarEn = error instanceof ErrorApi ? error.reintentarEn : null;
           const clase = claseDeError(error);
           if (clase === 'limite') return { ok: false, motivo: 'limite', reintentarEn };
+          // `ERROR_INTERNO` con 4xx es como `aErrorApi` llama a un cuerpo sin la envoltura de Carta.
+          if (codigo === 'ERROR_INTERNO' && error instanceof ErrorApi && error.estado >= 400 && error.estado < 500 && error.estado !== 408) return { ok: false, motivo: 'generico', sinEnvoltura: true };
           // Sin respuesta, 408, 5xx o un 200 que no se deja leer: la petición pudo llegar.
           if (!(error instanceof ErrorApi) || error.estado < 400 || error.estado === 408 || error.estado >= 500) return { ok: false, motivo: 'sin_respuesta', reintentarEn };
-          return null;
+          // Un rechazo sin más lo cuenta la confirmación: el aviso de la cuenta lo diría dos veces.
+          return clase === 'generico' ? { ok: false, motivo: 'generico' } : null;
         },
       ),
     [accion, servicio, refrescar],
   );
 
-  return { cuenta, cargando, aviso, miCuenta, cerrar, cambiarPropina, yaPague, tomar, refrescar };
+  return { cuenta, cargando, aviso, avisoDeLectura, miCuenta, ocupado, cerrar, cambiarPropina, yaPague, tomar, refrescar };
 }
 
 export type ControladorCuenta = ReturnType<typeof useCuenta>;

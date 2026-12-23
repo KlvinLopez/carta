@@ -25,9 +25,11 @@
  *      platillo abierto, dice quién la cerró y que lo no confirmado no se pidió, con el foco ahí; si recarga sin haberla
  *      cerrado se abre otra vez, cerrada ya no, y reabierta y vuelta a cerrar con la app fuera de la vista, sí;
  *   G. «Yo pago la de Ana» (T-4.53, AC-31.13 a AC-31.15) con dos teléfonos: Marisol deja en la mesa la cuenta de quien
- *      pidió; los dos la ven; uno la toma y **pierde la respuesta**: comprueba solo, sin decir que no se hizo, y al
- *      llegarle dice que ya está en la suya; el otro, con la confirmación abierta, ve que ya no está; el cargo queda a
- *      nombre de quien la tomó y esa persona cierra su cuenta.
+ *      pidió; quien mira abre «Cerrar mi cuenta» (sin botón de cerrar, con «Llamar al mesero»); con su lectura de la
+ *      mesa retenida y un platillo cancelado, toca pagar y lee el total nuevo que manda el servidor; el otro la toma y
+ *      **pierde la respuesta**: se repite solo, sin decir que no se hizo, y al llegarle dice que ya está en la suya;
+ *      quien miraba, todavía sin saberlo, toca pagar y lee quién la paga; el cargo queda a nombre de quien la tomó y
+ *      esa persona cierra su cuenta.
  *
  * El primer aparato (el que corre A y B) se autoriza igual antes de A, sin contar como paso.
  */
@@ -59,7 +61,9 @@ async function main() {
   const nB = mesaB.numero;
   const sentar = (mesa) => ComensalHttp.sentar(servidor, salon, mesa);
   const menu = await (await fetch(`${ORIGEN}/api/v1/p/menu/${SLUG}`)).json();
-  const { id: platillo, nombre: nombrePlatillo } = menu.categorias.flatMap((c) => c.platillos).find((p) => p.disponible !== false);
+  const disponibles = menu.categorias.flatMap((c) => c.platillos).filter((p) => p.disponible !== false);
+  const { id: platillo, nombre: nombrePlatillo } = disponibles[0];
+  const otroPlatillo = disponibles.find((p) => p.id !== platillo && p.nombre !== nombrePlatillo); // el que se cancela en G
 
   const navegador = await abrirNavegador();
   const pagina = await (await navegador.newContext({ reducedMotion: 'reduce', viewport: { width: 820, height: 1180 } })).newPage();
@@ -194,6 +198,7 @@ async function main() {
     // G. «Yo pago la de Ana»: la cuenta que quedó en la mesa, con dos teléfonos. Va con la tablet de la barra, antes de C.
     const seFue = await sentar(mesaG); // sin pantalla: pide y luego Marisol deja su cuenta en la mesa
     await seFue.agregar(platillo, 2);
+    await seFue.agregar(otroPlatillo.id);
     await seFue.confirmar();
     const telefono = async () => {
       const t = await (await navegador.newContext({ reducedMotion: 'reduce', viewport: { width: 320, height: 640 }, serviceWorkers: 'block' })).newPage();
@@ -210,19 +215,58 @@ async function main() {
     await pagina.getByRole('dialog').getByRole('button', { name: 'Dejar su cuenta en la mesa' }).click();
     await pagina.getByRole('dialog', { name: 'Dejar su cuenta en la mesa' }).getByRole('button', { name: 'Dejar su cuenta en la mesa' }).click();
 
-    /** De «Mi orden» a la confirmación de «Yo pago la de …»: devuelve el nombre y la hoja. */
-    const hastaConfirmar = async (t) => {
-      await t.getByRole('button', { name: /^Mi orden/ }).click();
-      await t.getByRole('dialog').getByRole('button', { name: /^Yo pago la de / }).click();
+    /** En la confirmación: la hoja y de quién es la cuenta. */
+    const confirmacion = async (t) => {
       const hoja = t.getByRole('dialog', { name: 'Pagar otra cuenta' });
       const pregunta = await hoja.getByRole('heading', { name: /^¿Pagas tú la cuenta de .+\?$/ }).innerText();
       return { hoja, nombre: pregunta.replace(/^¿Pagas tú la cuenta de /, '').replace(/\?$/, '') };
     };
-    const enLaDeQuienMira = await hastaConfirmar(mira);
-    const enLaDeQuienPaga = await hastaConfirmar(paga);
+    const botonDePagar = (hoja) => hoja.getByRole('button', { name: /^Yo pago la de .+\(/ });
+    const importeDe = async (hoja) => (await botonDePagar(hoja).innerText()).match(/\(([^)]+)\)/)?.[1];
+
+    // La lectura de la mesa de quien mira se puede retener: lo que sepa entonces se lo tiene que decir el rechazo.
+    let retener = false;
+    const retenidas = [];
+    await mira.route('**/api/v1/p/sesion', (ruta) => (retener ? retenidas.push(ruta) : ruta.continue()));
+    const soltar = async () => {
+      retener = false;
+      await Promise.all(retenidas.splice(0).map((ruta) => ruta.continue().catch(() => {})));
+    };
+
+    // Quien mira llega por «Cerrar mi cuenta»: no se la dejan cerrar, y tiene las dos salidas.
+    await mira.getByRole('button', { name: /^Mi orden/ }).click();
+    await mira.getByRole('dialog').getByRole('button', { name: 'Cerrar mi cuenta' }).click();
+    const porCerrar = mira.getByRole('dialog', { name: 'Cerrar mi cuenta' });
+    await porCerrar.getByRole('region', { name: 'Cuentas que quedaron en la mesa' }).waitFor();
+    const sinCerrarTodavia = (await porCerrar.getByRole('button', { name: 'Cerrar mi cuenta' }).count()) === 0;
+    const conLlamar = (await porCerrar.getByRole('button', { name: 'Llamar al mesero' }).count()) === 1;
+    await porCerrar.getByRole('button', { name: /^Yo pago la de / }).click();
+    const enLaDeQuienMira = await confirmacion(mira);
+
+    await paga.getByRole('button', { name: /^Mi orden/ }).click();
+    await paga.getByRole('dialog').getByRole('button', { name: /^Yo pago la de / }).click();
+    const enLaDeQuienPaga = await confirmacion(paga);
     const elNombre = enLaDeQuienPaga.nombre;
     const platillos = await enLaDeQuienPaga.hoja.getByRole('list', { name: `Platillos de ${elNombre}` }).innerText();
     const vioLosPlatillos = platillos.includes(nombrePlatillo) && /2 ×/.test(platillos);
+    const totalDeAntes = await importeDe(enLaDeQuienPaga.hoja);
+
+    // Marisol cancela uno de los platillos sin que el teléfono de quien mira lo sepa: su toque trae el total del servidor.
+    retener = true;
+    await pagina.goto(`${ORIGEN}/staff/${SLUG}`);
+    await tarjeta(mesaG.numero).click();
+    await pagina.getByRole('button', { name: new RegExp(`^Cancelar ${otroPlatillo.nombre.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} de `) }).click();
+    await pagina.getByRole('button', { name: 'Cancelar el platillo' }).click();
+    await pagina.getByText('(cancelado)').waitFor({ timeout: 8000 });
+    await enLaDeQuienPaga.hoja.getByText(/^El total cambió: ahora son /).waitFor();
+    const totalNuevo = await importeDe(enLaDeQuienPaga.hoja);
+    await espera(700); // lo recién pintado no responde a un toque
+    await botonDePagar(enLaDeQuienMira.hoja).click();
+    const vioElTotalNuevo =
+      totalNuevo !== totalDeAntes &&
+      (await enLaDeQuienMira.hoja.getByText(`El total cambió: ahora son ${totalNuevo}. Revísalo y toca otra vez.`).waitFor({ timeout: 8000 }).then(() => true, () => false));
+    await soltar();
+    await enLaDeQuienMira.hoja.getByRole('button', { name: `Yo pago la de ${elNombre} (${totalNuevo})` }).waitFor();
 
     let intentos = 0;
     await paga.route('**/api/v1/p/miembros/*/tomar-cuenta', async (ruta) => {
@@ -231,21 +275,32 @@ async function main() {
       await ruta.fetch(); // el servidor la aplica…
       return ruta.abort('connectionreset'); // …y la respuesta se pierde
     });
-    await espera(700); // lo recién pintado no responde a un toque
-    await enLaDeQuienPaga.hoja.getByRole('button', { name: new RegExp(`^Yo pago la de ${elNombre} \\(`) }).click();
-    const comprueba = await paga.getByText(/No nos llegó la respuesta|Comprobando si la cuenta de/).first().waitFor({ timeout: 2500 }).then(() => true, () => false);
-    const noDiceQueNo = !/no se (hizo|pudo)|No pudimos completar|sigue como estaba/i.test(await paga.locator('body').innerText());
+    retener = true; // quien mira no llega a saber que la tomaron
+    // Y quien paga tampoco puede ver su cuenta: si la viera ya con lo de la otra persona no repetiría nada, y aquí se
+    // comprueba que el servidor de verdad contesta 200 a la repetición.
+    await paga.route('**/api/v1/p/cuenta', (ruta) => ruta.abort('connectionreset'));
+    await espera(700);
+    await botonDePagar(enLaDeQuienPaga.hoja).click();
+    const comprueba = await paga.getByText(/^No nos llegó la respuesta\. Seguimos intentando/).waitFor({ timeout: 2500 }).then(() => true, () => false);
     const listo = await paga.getByText(`Listo: la cuenta de ${elNombre} ya está en la tuya. Ya puedes cerrar la tuya.`).waitFor({ timeout: 15_000 }).then(() => true, () => false);
-    const elOtroLoVe = await mira.getByText(`La cuenta de ${elNombre} ya no está en la mesa.`).waitFor().then(() => true, () => false);
-    const sinBoton = (await mira.getByRole('button', { name: /^Yo pago la de / }).count()) === 0;
-    const deQuien = servidor.sql(`with s as (select s.id from sesion_grupal s join mesa m on m.id = s.mesa_id join restaurante r on r.id = m.restaurante_id where r.slug = '${SLUG}' and m.numero = ${mesaG.numero} and s.estado <> 'cerrada'), quienes as (select id, row_number() over (order by unido_en, id) as n from miembro_sesion where sesion_id in (select id from s)) select string_agg(q.n::text, ',' order by q.n) from reparto_cargo c join quienes q on q.id = c.miembro_id`);
+    const noDiceQueNo = !/no se (hizo|pudo)|No pudimos completar|sigue como estaba/i.test(await paga.locator('body').innerText());
+    await paga.unroute('**/api/v1/p/cuenta');
+
+    const enLaSesion = `with s as (select s.id from sesion_grupal s join mesa m on m.id = s.mesa_id join restaurante r on r.id = m.restaurante_id where r.slug = '${SLUG}' and m.numero = ${mesaG.numero} and s.estado <> 'cerrada'), quienes as (select id, alias, row_number() over (order by unido_en, id) as n from miembro_sesion where sesion_id in (select id from s))`;
+    const quienPaga = servidor.sql(`${enLaSesion} select alias from quienes where n = 2`);
+    await botonDePagar(enLaDeQuienMira.hoja).click();
+    const leeQuienLaPaga = await mira.getByText(`${quienPaga} ya paga la de ${elNombre}.`).waitFor({ timeout: 8000 }).then(() => true, () => false);
+    await soltar();
+    const sinBoton = await mira.getByRole('button', { name: /^Yo pago la de / }).waitFor({ state: 'detached', timeout: 8000 }).then(() => true, () => false);
+    // Sólo lo que sigue en pie: lo cancelado se queda a nombre de quien lo pidió.
+    const deQuien = servidor.sql(`${enLaSesion} select string_agg(q.n::text, ',' order by q.n) from reparto_cargo c join item_orden i on i.id = c.item_id join quienes q on q.id = c.miembro_id where i.estado <> 'cancelado_personal'`);
     const cuenta = paga.getByRole('dialog', { name: 'Cerrar mi cuenta' });
     await cuenta.getByRole('button', { name: 'Sin propina' }).click();
     await cuenta.getByRole('button', { name: 'Cerrar mi cuenta' }).click();
     const cerro = await paga.getByRole('region', { name: 'Para enseñar al mesero' }).waitFor().then(() => true, () => false);
-    const g = { vioLosPlatillos, comprueba, noDiceQueNo, repitio: intentos === 2, listo, elOtroLoVe, sinBoton, cargo: deQuien === '2', cerro };
+    const g = { sinCerrarTodavia, conLlamar, vioLosPlatillos, vioElTotalNuevo, comprueba, noDiceQueNo, repitio: intentos === 2, listo, leeQuienLaPaga, sinBoton, cargo: deQuien === '2', cerro };
     const falloG = Object.keys(g).filter((k) => !g[k]);
-    anotar('G. «Yo pago la de Ana» con dos teléfonos: una respuesta perdida no dice «no se hizo», el otro lo ve y la cuenta se cierra', falloG.length === 0, `falló: ${falloG.join(', ')} (intentos ${intentos}, cargo de ${deQuien})`);
+    anotar('G. «Yo pago la de Ana» con dos teléfonos: el total y quién la paga salen del servidor, una respuesta perdida no dice «no se hizo» y la cuenta se cierra', falloG.length === 0, `falló: ${falloG.join(', ')} (intentos ${intentos}, cargo de ${deQuien})`);
 
     // C. Otro aparato (el teléfono de un mesero): sin autorizar no ve nombres; al aprobarlo pasa solo a la lista.
     const otro = await (await navegador.newContext({ reducedMotion: 'reduce', viewport: { width: 375, height: 667 } })).newPage();

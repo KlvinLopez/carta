@@ -19,7 +19,8 @@ export function nombresDeLaMesa(miembros: SesionEstado['miembros']): Nombres {
       if ((veces.get(igualar(m.alias)) ?? 0) < 2) return [m.id, alias];
       const numero = (van.get(igualar(m.alias)) ?? 0) + 1;
       van.set(igualar(m.alias), numero);
-      return [m.id, `${alias} ●${numero}`];
+      // Espacio que no se parte: a 320 px el número no se queda solo en el renglón siguiente.
+      return [m.id, `${alias}\u00a0●${numero}`];
     }),
   );
 }

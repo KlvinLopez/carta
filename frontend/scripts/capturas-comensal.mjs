@@ -38,7 +38,8 @@
  * mesa») y cambio-sin-mesa (la 7 ya se había cerrado: el menú de la 8 con la hoja «Unirme» y el motivo).
  *
  * T-4.53 («Yo pago la de Ana»), en 320×568, 375×667 y 820×1180, con nombres largos: mesa-en-mi-orden, mesa-al-cerrar,
- * mesa-confirmar-largo, mesa-mismo-nombre, mesa-confirmar, mesa-total-cambiado, mesa-sin-respuesta, mesa-pagada,
+ * mesa-confirmar-largo, mesa-mismo-nombre, mesa-confirmar, mesa-total-cambiado, mesa-sin-respuesta,
+ * mesa-sin-respuesta-tarjeta, mesa-dejada-de-pagar, mesa-pagada,
  * mesa-ya-la-paga, mesa-ya-cerre y mesa-ya-pague; fallan además si algo de la hoja se sale a lo ancho.
  *
  * También **comprueba** y sale con código ≠ 0 si: algún control tocable del menú o de la hoja mide menos
@@ -685,6 +686,14 @@ try {
     await pagina.waitForTimeout(700); // pasada la pausa de lo recién pintado
   };
   const tocarPagar = () => pagina.getByRole('button', { name: /^Yo pago la de Ana \(/ }).click();
+  /** La petición ni sale: si el servidor la hubiera aplicado, mi cuenta lo diría y no habría duda que enseñar. */
+  const sinRespuesta = async () => {
+    await pagina.evaluate(() => {
+      for (let i = 0; i < 40; i += 1) window.__cuenta.fallarUnaVez('tomarCuenta', new window.__ErrorApi(0, 'SIN_RED', 'Sin red.', {}, 'r', null));
+    });
+    await tocarPagar();
+    await pagina.getByText(/^No nos llegó la respuesta/).waitFor();
+  };
   const t453 = {
     'mesa-en-mi-orden': async () => {
       await dejar(LARGOS);
@@ -717,11 +726,19 @@ try {
     },
     'mesa-sin-respuesta': async () => {
       await confirmar();
-      await pagina.evaluate(() => {
-        for (let i = 0; i < 40; i += 1) window.__cuenta.perderRespuesta('tomarCuenta');
-      });
-      await tocarPagar();
-      await pagina.getByText(/^No nos llegó la respuesta/).waitFor();
+      await sinRespuesta();
+    },
+    'mesa-sin-respuesta-tarjeta': async () => {
+      await confirmar();
+      await sinRespuesta();
+      await pagina.getByRole('button', { name: 'Volver' }).click();
+      await pagina.getByRole('region', { name: 'Cuentas que quedaron en la mesa' }).waitFor();
+    },
+    'mesa-dejada-de-pagar': async () => {
+      await confirmar();
+      await sinRespuesta();
+      await pagina.getByRole('button', { name: 'Ya no quiero pagarla' }).click();
+      await pagina.getByText(/^Dejamos de intentarlo/).waitFor();
     },
     'mesa-pagada': async () => {
       await confirmar();

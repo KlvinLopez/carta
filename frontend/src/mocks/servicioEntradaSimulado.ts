@@ -1,6 +1,6 @@
 import { ErrorApi } from '../compartido/http';
 import type { FaseMesa } from '../comensal/canal/fase';
-import { erroresDePeticion } from '../admin/gestion/utilesContrato';
+import { erroresDePeticion, validador } from '../admin/gestion/utilesContrato';
 import { crearServidorDeLineas, type OpcionesLineas } from './lineaSimulada';
 import type {
   DatosUnirse,
@@ -33,6 +33,9 @@ export const COLORES = [
   '#4E5D6C',
 ];
 const PALABRAS_BLOQUEADAS = ['tonto', 'caca'];
+/** Como `app/schemas/sesion.py`: el «●» con que Carta numera a dos con el mismo nombre no se puede escribir. */
+const PUNTO_DE_NUMERACION = /[●•⬤⚫][\uFE0E\uFE0F]*/g;
+let comprobarEstado: ReturnType<typeof validador> | null = null;
 
 /** Quién es este teléfono en la otra mesa (AC-34.6) y qué sesión es ésa. */
 export const SESION_DE_LA_OTRA = '00000000-0000-4000-8000-000000770000';
@@ -440,7 +443,7 @@ export function crearServicioEntradaSimulado(opciones: OpcionesEntradaSimulado =
             if (flotantes.has(m.id)) return { ...propio, estado: 'flotante' as const, items: null };
             return m.id === yo && (fase === 'cuenta_cerrada' || fase === 'pagada') ? { ...propio, estado: fase } : propio;
           }),
-        ...(cuentasEnLaMesa.length > 0 ? { cuentas_en_la_mesa: structuredClone(cuentasEnLaMesa) } : {}),
+        cuentas_en_la_mesa: structuredClone(cuentasEnLaMesa),
         comandas: comandasFijas ?? comandasDeFase(),
         ...(dudasFijas ? { dudas: structuredClone(dudasFijas) } : {}),
         mi_orden:
@@ -465,19 +468,30 @@ export function crearServicioEntradaSimulado(opciones: OpcionesEntradaSimulado =
               }
             : null,
       };
+      // Con cuentas en la mesa, la respuesta también cumple el contrato.
+      if (cuentasEnLaMesa.length > 0) {
+        comprobarEstado ??= validador('SesionEstado');
+        const { valido, errores } = comprobarEstado(cuerpo);
+        if (!valido) throw new Error(`El estado simulado no cumple el contrato: ${errores}`);
+      }
       return { sinCambios: false, estado: cuerpo, etag: actual };
     },
     async cambiarAlias(alias) {
       await registrar('cambiarAlias', alias);
+      // El orden del servidor: el esquema, la lista de bloqueo, la sesión y, al final, si sigue en la mesa (T-4.52).
+      const nuevo = alias.replace(PUNTO_DE_NUMERACION, '').trim();
+      const largo = [...nuevo].length;
+      if (largo < 1 || largo > 24) throw errorSimulado(422, 'PAYLOAD_INVALIDO', 'Dato inválido.');
+      if (PALABRAS_BLOQUEADAS.some((p) => nuevo.toLowerCase().includes(p))) {
+        throw errorSimulado(422, 'ALIAS_NO_PERMITIDO', 'Ese nombre no está permitido.');
+      }
       if (cerrada) throw errorSimulado(410, 'SESION_CERRADA', 'La mesa se cerró.');
       const m = miembros.find((x) => x.id === yo);
       if (!m) throw errorSimulado(401, 'TOKEN_EXPIRADO', 'Tu sesión venció.');
-      const largo = [...alias.trim()].length;
-      if (largo < 1 || largo > 24) throw errorSimulado(422, 'PAYLOAD_INVALIDO', 'Dato inválido.');
-      if (PALABRAS_BLOQUEADAS.some((p) => alias.toLowerCase().includes(p))) {
-        throw errorSimulado(422, 'ALIAS_NO_PERMITIDO', 'Ese nombre no está permitido.');
+      if (retirado || yaRetirados.has(m.id) || cuentasEnLaMesa.some((c) => c.miembro_id === m.id)) {
+        throw errorSimulado(403, 'FUERA_DE_LA_MESA', 'Ya no estás en esta mesa; habla con tu mesero si es un error.');
       }
-      m.alias = alias.trim();
+      m.alias = nuevo;
       version += 1;
       avisar();
       return resumenMiembro(m);

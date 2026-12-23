@@ -1,4 +1,4 @@
-import { erroresDePeticion } from '../admin/gestion/utilesContrato';
+import { erroresDePeticion, validador } from '../admin/gestion/utilesContrato';
 import type { CuentaComensal, Partida, PendientesAlCerrar, ServicioCuenta } from '../comensal/cuenta/servicioCuenta';
 import type { SesionEstado } from '../comensal/entrada/servicio';
 import type { ItemDeOrden } from '../comensal/orden/servicioOrden';
@@ -11,6 +11,8 @@ type Metodo = keyof ServicioCuenta;
 const TOPE_TOTAL_CENTAVOS = 2_000_000_000;
 
 export const MIEMBRO_CUENTA = '00000000-0000-4000-8000-000000000001';
+
+let comprobarCuenta: ReturnType<typeof validador> | null = null;
 
 export interface OpcionesCuentaSimulado {
   /** Lo que se consumió (centavos por partida); por omisión $480: dos platillos de $145 y $190. */
@@ -172,12 +174,14 @@ export function crearServicioCuentaSimulado(opciones: OpcionesCuentaSimulado = {
       const paga = tomadas.get(miembroId);
       if (paga) {
         if (paga.miembro_id === cuenta.miembro_id) return responder('tomarCuenta');
-        throw conflicto('CUENTA_YA_TOMADA', `${paga.alias} ya paga esa cuenta.`, { la_paga: paga });
+        throw conflicto('CUENTA_YA_TOMADA', `${paga.alias} ya paga esa cuenta.`, { miembro_id: miembroId, la_paga: paga });
       }
       if (cuenta.pago_validado) throw errorSimulado(409, 'PAGO_YA_VALIDADO', 'Tu pago ya se validó.');
       const dejada = enLaMesa.find((c) => c.miembro_id === miembroId);
       if (!dejada) throw errorSimulado(404, 'MIEMBRO_NO_ENCONTRADO', 'Esa cuenta ya no está en la mesa.');
       if (dejada.total_centavos !== totalVistoCentavos) throw conflicto('TOTAL_CAMBIADO', 'El total cambió.', { miembro_id: miembroId, total_centavos: dejada.total_centavos });
+      // Con lo que ya lleva y su propina tiene que seguir cabiendo (AC-31.16); si no, no se mueve nada.
+      if (cuenta.total_a_cobrar_centavos + dejada.total_centavos > TOPE_TOTAL_CENTAVOS) throw errorSimulado(422, 'TOTAL_FUERA_DE_RANGO', 'El total de tu cuenta pasa del máximo.');
       const nuevas: Partida[] = dejada.platillos.map((p) => ({
         ...partidas[0]!,
         item_id: `00000000-0000-4000-8000-0000000b${String(++n).padStart(4, '0')}`,
@@ -195,6 +199,9 @@ export function crearServicioCuentaSimulado(opciones: OpcionesCuentaSimulado = {
       // Sólo se mueven los cargos: la propina, el estado y quién la cerró quedan; el aviso de «ya pagué» se borra.
       actualizar({ partidas: [...cuenta.partidas, ...nuevas], consumo_centavos: cuenta.consumo_centavos + dejada.total_centavos, aviso_pagado_en: null });
       avisarMesa();
+      comprobarCuenta ??= validador('CuentaComensal');
+      const { valido, errores } = comprobarCuenta(cuenta);
+      if (!valido) throw new Error(`La cuenta simulada no cumple el contrato: ${errores}`);
       return responder('tomarCuenta');
     },
     async yaPague() {
@@ -257,12 +264,14 @@ export function crearServicioCuentaSimulado(opciones: OpcionesCuentaSimulado = {
     /** El personal dejó la cuenta de alguien en la mesa («perdió su lugar»). */
     dejarEnLaMesa(dejada: CuentaDejada) {
       tomadas.delete(dejada.miembroId);
-      enLaMesa = [...enLaMesa, conTotal({ miembro_id: dejada.miembroId, alias: dejada.alias, color_avatar: dejada.color ?? '#B8860B', platillos: platillosDejados(dejada.platillos ?? DEJADOS_BASE) })];
+      const nueva = conTotal({ miembro_id: dejada.miembroId, alias: dejada.alias, color_avatar: dejada.color ?? '#B8860B', platillos: platillosDejados(dejada.platillos ?? DEJADOS_BASE) });
+      // Una cuenta en $0 no queda en la mesa (`ciclo.cuentas_en_la_mesa`).
+      if (nueva.total_centavos > 0) enLaMesa = [...enLaMesa, nueva];
       avisarMesa();
     },
     /** Le cancelaron o le agregaron platillos a la cuenta que quedó: cambia su total. */
     cambiarLaDejada(miembroId: string, platillos: NonNullable<CuentaDejada['platillos']>) {
-      enLaMesa = enLaMesa.map((c) => (c.miembro_id === miembroId ? conTotal({ ...c, platillos: platillosDejados(platillos) }) : c));
+      enLaMesa = enLaMesa.map((c) => (c.miembro_id === miembroId ? conTotal({ ...c, platillos: platillosDejados(platillos) }) : c)).filter((c) => c.total_centavos > 0);
       avisarMesa();
     },
     /** Deja de estar en la mesa: el personal la pasó, o le cancelaron todo y salió sola. */

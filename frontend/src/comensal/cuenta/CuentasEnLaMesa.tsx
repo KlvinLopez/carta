@@ -40,6 +40,8 @@ export function textoDeResultado(r: ResultadoDeTomar, miCuentaCerrada: boolean, 
       return `La cuenta de ${r.nombre} ya no está en la mesa.`;
     case 'cambio':
       return `El total de la cuenta de ${r.nombre} cambió. Revísalo antes de pagarla.`;
+    case 'dejado':
+      return 'Dejamos de intentarlo. Si ya había pasado a tu cuenta, la verás ahí.';
     case 'pago_validado':
       return 'Tu pago ya se validó: esa cuenta la puede pagar otra persona de la mesa o la resuelve el mesero.';
     case 'rango':
@@ -75,6 +77,25 @@ function Quien({ cuenta, nombre }: { cuenta: CuentaQueQuedo; nombre: string }) {
   );
 }
 
+/** La respuesta que no llegó: se dice que se sigue intentando pagar, y cómo pararlo (la repetición no es sólo mirar). */
+function SinRespuesta({ tomar, nombre, situacion }: { tomar: ControladorTomar; nombre: string; situacion: 'en_duda' | 'sin_saber' }) {
+  return (
+    <div className={estilos.seccion}>
+      <p className={estilos.aviso} role="status">
+        {situacion === 'en_duda'
+          ? `No nos llegó la respuesta. Seguimos intentando que la cuenta de ${nombre} pase a la tuya.`
+          : `No nos llegó la respuesta y ya no lo intentamos solos. No sabemos si la cuenta de ${nombre} pasó a la tuya. Puedes intentarlo otra vez: no se suma dos veces.`}
+      </p>
+      <Boton ancho variante="secundario" cargando={tomar.enviando || tomar.ocupado} conservarFoco onClick={tomar.intentarAhora}>
+        Intentar ahora
+      </Boton>
+      <Boton ancho variante="fantasma" onClick={tomar.dejar}>
+        Ya no quiero pagarla
+      </Boton>
+    </div>
+  );
+}
+
 interface PropsCuentas {
   tomar: ControladorTomar;
   /** Con mi pago validado ya no puedo tomar ninguna (409 `PAGO_YA_VALIDADO`): no se ofrece. */
@@ -88,6 +109,7 @@ interface PropsCuentas {
 /** Las cuentas que quedaron en la mesa y sus dos salidas (AC-31.13): pagarla o llamar al mesero. */
 export function CuentasEnLaMesa({ tomar, pagado, onElegir, llamarMesero, refTitulo }: PropsCuentas) {
   const { cuentas, nombres, miNombre, intento, enviando } = tomar;
+  const varias = cuentas.length > 1;
   return (
     <section aria-label="Cuentas que quedaron en la mesa" className={estilos.enMesa}>
       {cuentas.map((c, i) => {
@@ -109,23 +131,18 @@ export function CuentasEnLaMesa({ tomar, pagado, onElegir, llamarMesero, refTitu
           </article>
         );
       })}
-      {intento && (
-        <div className={estilos.seccion}>
-          <p className={estilos.estado} role="status">
-            {intento.situacion === 'en_duda'
-              ? `Comprobando si la cuenta de ${intento.nombre} ya pasó a la tuya…`
-              : `No pudimos comprobar si la cuenta de ${intento.nombre} pasó a la tuya. Puedes intentarlo otra vez: no se suma dos veces.`}
-          </p>
-          <Boton ancho variante="secundario" cargando={enviando} conservarFoco onClick={tomar.comprobar}>
-            {intento.situacion === 'en_duda' ? 'Comprobar ahora' : 'Intentar otra vez'}
-          </Boton>
-        </div>
-      )}
+      {intento && <SinRespuesta tomar={tomar} nombre={intento.nombre} situacion={intento.situacion} />}
       {cuentas.length > 0 && (
         <p className={estilos.nota}>
           {miNombre && `Tú eres ${miNombre}. `}
-          Alguien tiene que pagarla para que cierren las demás.{' '}
-          {pagado ? 'Tu pago ya se validó: la puede pagar otra persona de la mesa o la resuelve el mesero.' : 'Si nadie la va a pagar, llama al mesero.'}
+          {varias ? 'Alguien tiene que pagarlas para que cierren las demás cuentas.' : 'Alguien tiene que pagarla para que cierren las demás.'}{' '}
+          {pagado
+            ? varias
+              ? 'Tu pago ya se validó: las puede pagar otra persona de la mesa o las resuelve el mesero.'
+              : 'Tu pago ya se validó: la puede pagar otra persona de la mesa o la resuelve el mesero.'
+            : varias
+              ? 'Si nadie las va a pagar, llama al mesero.'
+              : 'Si nadie la va a pagar, llama al mesero.'}
         </p>
       )}
       {llamarMesero}
@@ -137,14 +154,16 @@ interface PropsConfirmar {
   tomar: ControladorTomar;
   /** Lo que se dice de mi cuenta si ya está cerrada («Marisol cerró tu cuenta.»); `null` si sigo pidiendo. */
   miCierre: string | null;
+  /** Mi pago ya se validó, quizá con esta confirmación abierta: ya no hay botón (409 `PAGO_YA_VALIDADO`). */
+  pagado: boolean;
   sinPedir: boolean;
   llamarMesero: ReactNode;
   refTitulo: Ref<HTMLHeadingElement>;
 }
 
 /** Los platillos y el total antes de pagar la de otra persona (AC-31.14). */
-export function ConfirmarCuentaEnLaMesa({ tomar, miCierre, sinPedir, llamarMesero, refTitulo }: PropsConfirmar) {
-  const { confirmando, total, sinVer, intento, enviando, miNombre, resultado } = tomar;
+export function ConfirmarCuentaEnLaMesa({ tomar, miCierre, pagado, sinPedir, llamarMesero, refTitulo }: PropsConfirmar) {
+  const { confirmando, total, sinVer, intento, enviando, ocupado, miNombre, resultado } = tomar;
   const { reciente, alargar } = useRecienPintado(`${total}:${sinVer}`, ESPERA_ANTES_DE_PAGAR_MS);
   if (!confirmando) return null;
   const { cuenta, nombre, totalInicial } = confirmando;
@@ -164,7 +183,7 @@ export function ConfirmarCuentaEnLaMesa({ tomar, miCierre, sinPedir, llamarMeser
         </h3>
       </div>
       {miNombre && <p className={estilos.nota}>Tú eres {miNombre}.</p>}
-      {miCierre && (
+      {miCierre && !pagado && (
         <p className={estilos.estado} role="status">
           {miCierre} Si pagas la de {nombre}, la tuya sigue cerrada con el total nuevo.
         </p>
@@ -175,10 +194,12 @@ export function ConfirmarCuentaEnLaMesa({ tomar, miCierre, sinPedir, llamarMeser
         <span>Total</span>
         <span data-testid="total-en-la-mesa">{pesosDeCentavos(total)}</span>
       </p>
-      <p className={estilos.nota}>
-        Se suma completa a tu cuenta. {miCierre ? 'Tu propina queda como está; la puedes cambiar después.' : 'La propina la eliges al cerrar la tuya.'}
-      </p>
-      {total !== totalInicial && !intento && (
+      {!pagado && (
+        <p className={estilos.nota}>
+          Se suma completa a tu cuenta. {miCierre ? 'Tu propina queda como está; la puedes cambiar después.' : 'La propina la eliges al cerrar la tuya.'}
+        </p>
+      )}
+      {total !== totalInicial && !intento && !pagado && (
         <p className={estilos.aviso} role="status">
           El total cambió: ahora son {pesosDeCentavos(total)}. Revísalo y toca otra vez.
         </p>
@@ -189,18 +210,13 @@ export function ConfirmarCuentaEnLaMesa({ tomar, miCierre, sinPedir, llamarMeser
         </p>
       )}
       {intento ? (
-        <>
-          <p className={estilos.aviso} role="status">
-            {intento.situacion === 'en_duda'
-              ? `No nos llegó la respuesta. Todavía no sabemos si la cuenta de ${nombre} ya pasó a la tuya: lo estamos comprobando.`
-              : `No pudimos comprobar si la cuenta de ${nombre} pasó a la tuya. Puedes intentarlo otra vez: no se suma dos veces.`}
-          </p>
-          <Boton ancho variante="secundario" cargando={enviando} conservarFoco onClick={tomar.comprobar}>
-            {intento.situacion === 'en_duda' ? 'Comprobar ahora' : 'Intentar otra vez'}
-          </Boton>
-        </>
+        <SinRespuesta tomar={tomar} nombre={intento.nombre} situacion={intento.situacion} />
+      ) : pagado ? (
+        <p className={estilos.estado} role="status">
+          Tu pago ya se validó: la puede pagar otra persona de la mesa o la resuelve el mesero.
+        </p>
       ) : (
-        <Boton ancho className={estilos.botonLargo} cargando={enviando} conservarFoco aria-disabled={enviando || enPausa || undefined} onClick={alTocar}>
+        <Boton ancho className={estilos.botonLargo} cargando={enviando || ocupado} conservarFoco aria-disabled={enviando || ocupado || enPausa || undefined} onClick={alTocar}>
           {sinVer ? 'Actualizando el detalle…' : `Yo pago la de ${nombre} (${pesosDeCentavos(total)})`}
         </Boton>
       )}

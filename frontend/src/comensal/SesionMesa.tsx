@@ -135,6 +135,9 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
     estado: vista.fase === 'lista' ? vista.estado : null,
     enLaMesa: vista.fase === 'lista',
     tomar: cuenta.tomar,
+    releerCuenta: cuenta.refrescar,
+    partidas: cuenta.cuenta?.partidas,
+    ocupado: cuenta.ocupado,
     releer: entrada.releer,
     miCuenta: cuenta.miCuenta,
   });
