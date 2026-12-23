@@ -41,7 +41,7 @@ delante del código: entonces avisa y no migra) y sólo cambia el tráfico cuand
 
 ## Procedimiento
 
-**Staging:** integrar en la rama que sigue staging → push → `uv run python scripts/railway.py esperar api` (o mirar *Deployments* de `staging/api` en el panel) → `curl -sf https://staging.carta.cooking/health` y `/ready`. Si `scripts/railway.py estado` avisa de que `api` no sigue `master`, lo fusionado no está desplegado: es un ajuste del panel (Source → Branch). Desde T-4.39 se miran las dos direcciones: `/health` dice `"sitio":"carta"` en la carta y `"sitio":"panel"` en la del panel; `null` es que el nombre no llega o que `DOMINIO_PANEL` no es ése.
+**Staging:** integrar en la rama que sigue staging → push → `uv run python scripts/railway.py esperar api` (o mirar *Deployments* de `staging/api` en el panel) → `curl -sf https://staging.carta.cooking/health` y `/ready`. Si `scripts/railway.py estado` avisa de que `api` no sigue `master`, lo fusionado no está desplegado: es un ajuste del panel (Source → Branch). Desde T-4.39 se miran las dos direcciones: `/health` dice `"sitio":"carta"` en la carta y `"sitio":"panel"` en la del panel; `null` es que el nombre no llega o que `DOMINIO` o `DOMINIO_PANEL` no es ése, y **es una caída aunque `/health` siga en 200**: todo lo demás de esa dirección da 404. Por eso los monitores buscan `"sitio":"carta"` y no `ok`.
 
 **Producción:** `git fetch origin master` → `git tag vX.Y.Z origin/master` → (confirmación del usuario) → `git push origin vX.Y.Z` → vigilar `deploy.yml`. Si `humo` sale rojo pero `produccion` verde, no falló producción (DNS o certificado del primer despliegue): comprobar `/health` y *Re-run failed jobs*.
 

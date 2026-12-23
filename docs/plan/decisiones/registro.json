@@ -1,8 +1,8 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-23",
-  "actualizado_texto": "23 de diciembre de 2026: contestaste A21 y no queda nada por decidir. Pasos tuyos listos: el panel en staging (P11), los agentes de prueba en tu laptop (P10) y la copia diaria del disco (P12)",
-  "edicion": "2026-12-23-2",
+  "actualizado_texto": "23 de diciembre de 2026: una pregunta nueva, las notificaciones al dueño en su teléfono (B25). Pasos tuyos listos: el panel en staging (P11), los agentes de prueba en tu laptop (P10) y la copia diaria del disco (P12)",
+  "edicion": "2026-12-23-3",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
     "comensal": {"nombre": "Comensal", "color": "#8A5A00"},
@@ -287,6 +287,118 @@
   ],
   "tarjetas": [
     {
+      "id": "B25", "seccion": "decidir", "grupo": "mesa",
+      "corto": "Avisos al dueño en su teléfono: ¿antes del piloto?",
+      "titulo": "¿Construimos las notificaciones al dueño antes del piloto, o por ahora sólo el correo con botón?",
+      "cuando": "Pronto: tres de las cuatro tareas esperan además tus pasos de P11",
+      "interpretacion": "La notificación va primero y el correo la respalda. Si un teléfono confirma que enseñó el aviso, se acaba para esas comandas. Si ninguno confirma, sale el correo y la notificación insiste cada 5 minutos.",
+      "escena": {
+        "titulo": "Sábado: tres mesas piden y nadie las atiende",
+        "pasos": [
+          {
+            "a": "comensal",
+            "como": "Mesa 7, a las 21:04",
+            "t": "Pide. Otras dos mesas piden poco después, y nadie toca «Atender»."
+          },
+          {
+            "a": "carta",
+            "como": "21:15",
+            "t": "Suena el teléfono de Doña Lupe, aunque esté bloqueado: «3 comandas sin atender · La Ceiba»."
+          },
+          {
+            "a": "dueno",
+            "como": "Doña Lupe, en su casa",
+            "t": "Lo ve y le llama a Marisol. Su teléfono ya confirmó, así que no sale ningún correo.",
+            "tipo": "ok"
+          },
+          {
+            "a": "carta",
+            "como": "Si su teléfono no tiene red, 21:20",
+            "t": "Sale el correo. Cuando vuelve la red, el teléfono también suena."
+          },
+          {
+            "a": "carta",
+            "como": "Si su teléfono está en silencio",
+            "t": "El aviso aparece sin sonar y también confirma: no sale correo. Carta no puede saber si alguien lo vio.",
+            "tipo": "alerta"
+          }
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "telefonos",
+          "titulo": "Lo que se ve",
+          "items": [
+            {
+              "quien": "dueno",
+              "titulo": "Pantalla bloqueada",
+              "nota": "Nada de los comensales",
+              "tarjetas": [
+                {
+                  "t": "3 comandas sin atender · La Ceiba",
+                  "d": "La más antigua: mesa 7, desde las 21:04.",
+                  "color": "rojo"
+                }
+              ],
+              "botones": [{"t": "Tocar el aviso", "nota": "en Android abre Pedidos; en iPhone, el aviso y cómo seguir"}]
+            },
+            {
+              "quien": "dueno",
+              "titulo": "Ajustes · Avisos",
+              "nota": "El iPhone se conecta con un código, como los teléfonos de tu personal, y no entra al panel",
+              "tarjetas": [
+                {"t": "Teléfono de Lupe", "d": "Activado", "color": "verde"},
+                {"t": "Correo: lupe@…", "d": "Comprobado", "color": "verde"}
+              ],
+              "botones": [
+                {"t": "Activar en este teléfono", "primario": true, "nota": "Android: nada que instalar"},
+                {"t": "Conectar un iPhone", "nota": "poner un ícono y escribir un código, una sola vez"}
+              ]
+            }
+          ]
+        },
+        {
+          "tipo": "comparar",
+          "titulo": "Lo que cambia con cada una",
+          "columnas": ["Todo, antes del piloto", "Sólo el correo con botón"],
+          "filas": [
+            ["Quién se entera a las 21:15", "Quien trae el teléfono", "Quien abra su correo"],
+            ["Tareas", "Cuatro. Tres esperan la mudanza del panel", "Una, y puede empezar ya"],
+            ["Costo al mes, en el peor caso, con 28 restaurantes", "0.13 USD más", "Nada más"],
+            ["El límite", "No tiene", "100 correos al día gratis entre todos los restaurantes"]
+          ]
+        }
+      ],
+      "problema": [
+        "Esto contesta tu pregunta de B21: no hace falta más servidor ni disco.",
+        "Falta verlo en teléfonos de verdad. Lo pruebas tú antes de la última tarea; si el iPhone no recibe, ahí sigue por correo.",
+        "Le avisa sólo al dueño, no al gerente ni al capitán, y sólo en teléfonos: una computadora podría ser la del local.",
+        "El correo del restaurante lo podrá cambiar sólo el dueño.",
+        "No es al segundo: Carta espera 10 minutos antes de dar por olvidada una comanda y revisa cada 5, como hoy.",
+        "Al contestar apruebas también lo que el borrador decidió por ti (su §14). Lo que más se nota está en esta tarjeta."
+      ],
+      "relacion": [],
+      "fuente": "Borrador de la Spec 007 y del ADR-025 (rama agente/B21-avisos-al-dueno, 23 de diciembre de 2026): costo en ADR-025 §9, con 288 avisos al día por restaurante y 2 teléfonos [supuesto]; correo en resend.com/docs/knowledge-base/account-quotas-and-limits; app/services/alertas.py (10 minutos y revisión cada 5)",
+      "opciones": [
+        {
+          "t": "Todo, antes del piloto",
+          "rec": true,
+          "efectos": [
+            "El primer restaurante real ya se entera en el teléfono.",
+            "La maestra empieza por el correo con botón y sigue con las notificaciones al mudar el panel."
+          ]
+        },
+        {
+          "t": "Por ahora, sólo el correo con botón",
+          "efectos": [
+            "Una tarea en lugar de cuatro.",
+            "En el piloto el aviso es un correo, que dijiste que no sirve en tiempo real. Las notificaciones quedan diseñadas para después."
+          ]
+        },
+        {"t": "Otra (escríbela)", "otra": true}
+      ]
+    },
+    {
       "id": "D14", "seccion": "por_hacer",
       "titulo": "Teléfonos simulados antes de tu prueba: las dos cosas",
       "tu_respuesta": "Quiero ambas opciones: primero validar con el plugin y luego yo revalido. Correr nuestras pasadas también con el motor de Safari, y probar web-agent-testers en mi laptop.",
@@ -326,7 +438,7 @@
       "id": "B21", "seccion": "por_hacer",
       "titulo": "Avisarle al dueño con una notificación en su teléfono, no con un correo",
       "tu_respuesta": "No debería ser un correo al cual le llega el dueño en tiempo real, sino una notificación push. ¿Se puede hacer? ¿Esto afectaría mucho nuestros números en tema de infraestructura y hardware?",
-      "decision": "Sí se puede, y casi no cuesta. La notificación push va primero y el correo queda de respaldo para quien no la tenga. Antes de construir va una spec con su ADR, que apruebas tú.",
+      "decision": "Sí se puede, y casi no cuesta. La notificación va primero. Si ningún teléfono confirma que la enseñó, a los 5 minutos sale el correo. El diseño está escrito y revisado; falta que digas si se construye antes del piloto (B25).",
       "contradiccion": "Hoy los documentos dicen «sin push» (ADR-018 y las reglas del repositorio), y el panel se muda sin la pieza del navegador que recibe notificaciones (Spec 005). La spec nueva cambia las dos cosas, y sólo para esto.",
       "visual": [
         {
@@ -336,16 +448,20 @@
           "filas": [
             [
               "Servidor",
-              "Un envío pequeño por aviso. En el peor caso, 1,344 al día entre 28 restaurantes [supuesto]: uno por minuto",
+              "Un envío pequeño por aviso: 16,128 al día entre 28 restaurantes en el peor caso [supuesto], unos 11 por minuto",
               "Lo mismo"
             ],
             [
               "Dinero",
-              "Menos de 1 centavo de dólar al mes de salida de red en ese peor caso [supuesto]; el servicio de notificaciones no lo pagamos nosotros",
+              "Unos 13 centavos de dólar al mes en ese peor caso; Google, Apple y Mozilla no lo cobran",
               "Gratis hasta 100 correos al día; después, 20 USD al mes"
             ],
             ["Llega con la app cerrada", "Sí, a la pantalla bloqueada", "Sí, a la bandeja"],
-            ["En iPhone", "Sólo si el dueño añade el panel a su pantalla de inicio y toca «Permitir»", "No pide nada"],
+            [
+              "En iPhone",
+              "Hay que poner un ícono en la pantalla de inicio y escribir un código en el panel, una sola vez",
+              "No pide nada"
+            ],
             [
               "¿Es seguro que llega?",
               "Casi siempre: ni Apple ni Google lo garantizan",
@@ -355,13 +471,13 @@
         }
       ],
       "problema": [
-        "En Android falta probar si llega sin instalar nada: va en la spec.",
+        "Falta verlo en teléfonos de verdad: es un paso tuyo, antes de la última tarea.",
         "Cada notificación tiene que verse: Safari retira el permiso a quien manda avisos invisibles.",
         "No hace falta cuenta de desarrollador de Apple ni un servicio de paga."
       ],
       "quien": "La maestra: Spec 007 y ADR-025, «Avisos al dueño fuera del panel». La misma pieza podría servir después para el personal; eso lo decides en la spec.",
-      "cuando": "La spec, ahora. Construirlo, después de mudar el panel (A3) y antes del piloto",
-      "fuente": "webkit.org/blog/13878 (iPhone, desde iOS 16.4); developer.chrome.com/blog/web-push-interop-wins (sin cuenta de Firebase); web.dev/articles/push-notifications-overview; developer.apple.com, «Sending web push notifications»; consultadas el 23 de diciembre de 2026. Peor caso: 24 avisos por restaurante (tope de T-4.29) × 28 restaurantes (los que caben con lo que se paga hoy, modelo del 21 de noviembre) × 2 aparatos [supuesto], de 4 KB; salida a 0.05 USD por GB (deploy/README.md §8.13)"
+      "cuando": "Según lo que contestes en B25",
+      "fuente": "Borrador de la Spec 007 y del ADR-025 (rama agente/B21-avisos-al-dueno): peor caso de 288 avisos al día por restaurante (uno por revisión) × 28 restaurantes × 2 teléfonos [supuesto]. webkit.org/blog/13878 (iPhone, desde iOS 16.4); developer.chrome.com/blog/web-push-interop-wins; developer.apple.com, «Sending web push notifications»; consultadas el 23 de diciembre de 2026"
     },
     {
       "id": "B22", "seccion": "por_hacer",

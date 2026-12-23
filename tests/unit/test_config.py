@@ -289,6 +289,54 @@ def test_fuera_de_desarrollo_la_direccion_del_panel_es_publica(entorno: str, pan
         crear(ENTORNO=entorno, SECRET_KEY=SECRETO_FUERTE, DOMINIO_PANEL=panel, **R2_COMPLETO)
 
 
+@pytest.mark.ac("AC-43.5")
+@pytest.mark.parametrize(
+    ("carta", "panel"),
+    [
+        ("carta.cooking", "panel.carta.coking"),
+        ("carta.cooking", "panel.cart.cooking"),
+        ("carta.cooking", "carta.cooking.ejemplo.mx"),
+        ("carta.cooking", "panelcarta.cooking"),
+        ("staging.carta.cooking", "panel-staging.carta-cooking.mx"),
+    ],
+)
+def test_una_errata_en_el_panel_no_manda_al_dueno_a_otro_dominio(carta: str, panel: str) -> None:
+    """La carta redirige ahí el enlace de acceso con su código: quien tuviera ese dominio entraría
+    a la cuenta del dueño."""
+    for entorno in ("staging", "produccion"):
+        with pytest.raises(ValidationError, match="DOMINIO_PANEL=.*no es del mismo dominio"):
+            crear(
+                ENTORNO=entorno,
+                SECRET_KEY=SECRETO_FUERTE,
+                DOMINIO=carta,
+                DOMINIO_PANEL=panel,
+                **R2_COMPLETO,
+            )
+    # En local cada quien usa los nombres que quiera.
+    for entorno in ("desarrollo", "pruebas"):
+        assert crear(ENTORNO=entorno, DOMINIO=carta, DOMINIO_PANEL=panel).DOMINIO_PANEL == panel
+
+
+@pytest.mark.ac("AC-43.5")
+@pytest.mark.parametrize(
+    ("entorno", "carta", "panel"),
+    [
+        ("staging", "staging.carta.cooking", "panel-staging.carta.cooking"),
+        ("produccion", "carta.cooking", "panel.carta.cooking"),
+        ("produccion", "carta.cooking:443", "panel.carta.cooking"),
+    ],
+)
+def test_los_nombres_de_la_guia_arrancan(entorno: str, carta: str, panel: str) -> None:
+    s = crear(
+        ENTORNO=entorno,
+        SECRET_KEY=SECRETO_FUERTE,
+        DOMINIO=carta,
+        DOMINIO_PANEL=panel,
+        **R2_COMPLETO,
+    )
+    assert (s.DOMINIO, s.DOMINIO_PANEL) == (carta, panel)
+
+
 @pytest.mark.parametrize(
     "panel", ["https://panel.carta.cooking", "panel.carta.cooking/", "", "panel.carta.cooking."]
 )

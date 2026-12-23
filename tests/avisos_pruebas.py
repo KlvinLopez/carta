@@ -35,7 +35,7 @@ from tests import fabricas
 from tests.aparato_pruebas import poner_aparato
 from tests.borrado_pruebas import borrado_fisico
 from tests.llave_pruebas import llaves_confirmadas, poner_llave
-from tests.sitios_pruebas import SITIO_CARTA, por_su_direccion, sitio_de_ruta
+from tests.sitios_pruebas import BASE_DEL_CLIENTE, por_su_direccion, sitio_de_ruta
 
 RUTA_LINEA = "/api/v1/p/sesion/eventos"
 
@@ -122,7 +122,7 @@ async def cliente_confirmado() -> AsyncClient:
 
     return AsyncClient(
         transport=transporte,
-        base_url=f"http://{SITIO_CARTA}",
+        base_url=BASE_DEL_CLIENTE,
         event_hooks={"request": [por_su_direccion, con_aparato]},
     )
 

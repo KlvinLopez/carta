@@ -17,13 +17,19 @@ configuración del servicio vive en el panel y la guía dice exactamente qué po
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import re
 import subprocess
 import sys
 from pathlib import Path
 
+import pytest
 import yaml
+from httpx import ASGITransport, AsyncClient
+
+from app.core.config import settings
+from app.main import create_app
 
 RAIZ = Path(__file__).resolve().parents[2]
 DOCKERFILE = RAIZ / "Dockerfile"
@@ -720,6 +726,8 @@ def test_caddy_no_registra_cabeceras_ni_el_codigo_de_mesa() -> None:
     assert "format json" not in sin_comentarios, "sin filtro, las cabeceras van al log"
     assert "format filter" in sin_comentarios
     assert "request>headers delete" in sin_comentarios
+    # T-4.39: el `Location` de la mudanza repite el enlace de acceso del dueño con su código.
+    assert "resp_headers>Location delete" in sin_comentarios
     linea_uri = next(
         linea.strip() for linea in sin_comentarios.splitlines() if "/m/<codigo>" in linea
     )
@@ -746,12 +754,12 @@ def test_caddy_tacha_el_codigo_en_cualquier_segmento_como_peticion_py() -> None:
     lineas = lineas[: next(i for i, linea in enumerate(lineas) if linea.strip() == "}")]
     reglas = [re.findall(r'"([^"]*)"', linea) for linea in lineas]
     assert all(linea.strip().startswith("regexp ") for linea in lineas)
-    assert len(reglas) == 3
+    assert len(reglas) == 4
 
     def tachar(uri: str) -> str:
         for patron, reemplazo in reglas:
             # Caddy escribe `${1}`; Python, `\g<1>`. `(?is)` va en las banderas.
-            compilado = re.compile(patron.replace("(?is)", ""), re.IGNORECASE | re.DOTALL)
+            compilado = re.compile(re.sub(r"^\(\?is?\)", "", patron), re.IGNORECASE | re.DOTALL)
             uri = compilado.sub(reemplazo.replace("${1}", r"\g<1>"), uri)
         return uri
 
@@ -762,6 +770,19 @@ def test_caddy_tacha_el_codigo_en_cualquier_segmento_como_peticion_py() -> None:
     assert tachar(f"/m/{codigo}/menu") == "/m/<codigo>"
     for intacta in ("/api/v1/p/menu/la-ceiba", f"/api/v1/p/x/{codigo}xx", "/manifest.webmanifest"):
         assert tachar(intacta) == intacta, intacta
+    # T-4.39: el código de acceso del dueño, suelto o dentro de otro enlace codificado.
+    acceso = "Zz9_-secreto.del%2Bdueno"
+    assert (
+        tachar(f"/admin/acceso?apiKey=x&oobCode={acceso}&mode=signIn")
+        == "/admin/acceso?apiKey=x&oobCode=<codigo>&mode=signIn"
+    )
+    for uri in (
+        f"/admin/acceso?oobCode={acceso}",
+        f"/admin/acceso?OOBCODE={acceso}",
+        f"/admin/x?link=https%3A%2F%2Fa.b%2F%3FoobCode%3D{acceso}%26mode%3DsignIn&z=1",
+    ):
+        assert "secreto" not in tachar(uri), uri
+        assert "<codigo>" in tachar(uri), uri
 
 
 def test_la_guia_del_borde_genera_el_secreto_despues_de_todo_lo_que_se_copia() -> None:
@@ -886,7 +907,103 @@ def test_la_marcha_atras_dice_que_hacer_con_el_panel() -> None:
     panel = panel[: panel.index("**Recarga las pantallas")]
     assert panel.index("**Antes de volver, mira Firebase:**") < panel.index("**No quites nada**")
     assert "**Add domain** → `carta.cooking`" in panel
-    assert "`Carta panel`" in panel  # el monitor marcaría caída sin serlo
+    # La lista de Firebase no se arregla sola al avanzar otra vez: hay que decir que se quita.
+    quitar = panel[panel.index("**Después de volver a avanzar, quítalo otra vez**") :].splitlines()[
+        0
+    ]
+    assert "**Authorized domains**" in quitar and "una semana (Spec 005 §6.6)" in quitar
+    assert "Firebase y los monitores, no" in panel
+    # Los monitores marcarían caída sin serlo: van antes de volver.
+    vigias = panel[panel.index("**Antes de volver, los monitores**") :].splitlines()[0]
+    assert "**pausa `Carta panel`**" in vigias
+    assert "en `Carta producción` cambia **Keyword** a `ok`" in vigias
+    for documento in (
+        RAIZ / "docs" / "mvp" / "adr" / "ADR-023-panel-en-su-subdominio.md",
+        RAIZ / "docs" / "specs" / "005-panel-en-su-subdominio" / "spec.md",
+    ):
+        assert re.search(r"[Qq]u[íi]ta(lo)?\*?\*? otra vez", documento.read_text(encoding="utf-8"))
+
+
+async def test_los_monitores_se_enteran_si_la_carta_deja_de_contestar_en_su_direccion() -> None:
+    """T-4.39: con el `Host` equivocado todo da 404 menos `/health`, que sigue en 200 con `ok`. La
+    palabra que buscan es la que contesta la aplicación cuando la dirección es la suya."""
+    async with AsyncClient(
+        transport=ASGITransport(app=create_app()), base_url="http://otro.ejemplo"
+    ) as http:
+        # Letra por letra: el monitor busca el texto, no lee el JSON.
+        propia = await http.get("/health", headers={"Host": settings.DOMINIO})
+        ajena = await http.get("/health")
+    assert (propia.status_code, ajena.status_code) == (200, 200)
+    assert '"sitio":"carta"' in propia.text
+    assert '"sitio":null' in ajena.text and '"status":"ok"' in ajena.text
+
+    guia = GUIA_RAILWAY.read_text(encoding="utf-8")
+    pasos = {
+        nombre: next(linea for linea in guia.splitlines() if marca in linea)
+        for nombre, marca in (
+            ("staging", "**Monitor Name:** `Carta staging`"),
+            ("produccion", "Repite con `Carta producción`"),
+        )
+    }
+    assert '**Keyword:** `"sitio":"carta"`' in pasos["staging"]
+    assert "la palabra es `ok` **hasta que se publique v0.3.0**" in pasos["produccion"]
+    assert '`"sitio":"carta"` desde ese día' in pasos["produccion"]
+    assert '`"sitio":"panel"`' in pasos["produccion"]
+    # Y un humo en rojo por la variable no se despacha como DNS.
+    despliegue = GUIA_DESPLIEGUE.read_text(encoding="utf-8")
+    publicar = despliegue[despliegue.index("\n## 3.") : despliegue.index("\n## 4.")]
+    caso = next(linea for linea in publicar.splitlines() if '`"sitio":null`' in linea)
+    assert "`DOMINIO`" in caso and "`DOMINIO_PANEL`" in caso
+
+
+# Lo que contesta cada dirección en cada momento de la mudanza. `None`: no hay quien conteste.
+MOMENTOS = {
+    "antes": {"carta.cooking": "200", "panel.carta.cooking": None},
+    "despues": {"carta.cooking": "302", "panel.carta.cooking": "200"},
+}
+
+
+@pytest.mark.parametrize("momento", MOMENTOS)
+@pytest.mark.parametrize("autorizada", [True, False])
+def test_comprobar_paneles_pregunta_donde_vive_el_panel(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    momento: str,
+    autorizada: bool,
+) -> None:
+    """T-4.39: con la carta redirigiendo `/admin`, el guion decía «no encontré la llave» y nadie
+    vigilaba la restricción. La red es de mentira."""
+    ruta = RAIZ / "docs" / "plan" / "seguridad" / "comprobar_paneles.py"
+    especificacion = importlib.util.spec_from_file_location("comprobar_paneles", ruta)
+    assert especificacion is not None and especificacion.loader is not None
+    guion = importlib.util.module_from_spec(especificacion)
+    especificacion.loader.exec_module(guion)
+    assert guion.SITIOS == (
+        ("staging.carta.cooking", "panel-staging.carta.cooking"),
+        ("carta.cooking", "panel.carta.cooking"),
+    )
+    monkeypatch.setattr(guion, "SITIOS", guion.SITIOS[1:])
+    llave = "AI" + "za" + "x" * 35  # de mitades: ninguna llave entera en el repositorio
+    vive = "carta.cooking" if momento == "antes" else "panel.carta.cooking"
+    dominios = ["panel.carta.cooking", *(["carta.cooking"] if autorizada else [])]
+
+    def curl(url: str, *args: str) -> tuple[str, str]:
+        if "googleapis.com" in url:
+            assert url.endswith(f"key={llave}")
+            propia = args == ("-H", f"Referer: https://{vive}/")
+            return ("200", json.dumps({"authorizedDomains": dominios})) if propia else ("403", "")
+        host, _, camino = url.removeprefix("https://").partition("/")
+        codigo = MOMENTOS[momento][host]
+        if codigo != "200":
+            return codigo or "000", ""
+        return "200", '<script src="/assets/a.js">' if camino == "admin" else f'k="{llave}"'
+
+    monkeypatch.setattr(guion, "curl", curl)
+    guion.llaves_de_firebase()
+    salida = capsys.readouterr().out
+    assert f"   {vive}: " in salida and "→ RESTRINGIDA\n" in salida
+    assert ("sigue autorizada para entrar" in salida) == (momento == "despues" and autorizada)
+    assert llave not in salida
 
 
 def test_borde_mjs_comprueba_la_regla_antes_de_medir() -> None:

@@ -14,6 +14,8 @@ from typing import Any
 import pytest
 from fastapi import FastAPI
 from fastapi.routing import iter_route_contexts
+from httpx import ASGITransport, AsyncClient
+from starlette.responses import Response
 
 from app.core.config import settings
 from app.core.estaticos import archivos_de_la_raiz
@@ -27,6 +29,7 @@ from app.core.sitios import (
     Sitios,
 )
 from app.main import create_app
+from tests.sitios_pruebas import BASE_DEL_CLIENTE, SITIO_CARTA, SITIO_PANEL, por_su_direccion
 
 RAIZ = Path(__file__).resolve().parents[2]
 CARTA_MX = "carta.cooking"
@@ -47,7 +50,7 @@ ESPERADO = {
     "/fonts": "cp",
     # Los archivos de la raíz del build.
     "/index.html": "c",
-    "/sw.js": "c",
+    "/sw.js": "cp",  # en el panel, el de apagado (AC-43.14)
     "/manifest.webmanifest": "c",
     "/icono.svg": "cp",
     "/icono-180.png": "cp",
@@ -351,6 +354,95 @@ def test_x_forwarded_host_no_decide_nada() -> None:
         == CARTA
     )
     assert sitios.sitio_de({"type": "http"}) is None
+
+
+# Cada despliegue con los nombres que le pone la guía (`deploy/railway/README.md`, paso E).
+DESPLIEGUES = [
+    ("staging", "staging.carta.cooking", "panel-staging.carta.cooking"),
+    ("produccion", "carta.cooking", "panel.carta.cooking"),
+]
+
+
+@pytest.mark.ac("AC-43.2")
+@pytest.mark.ac("AC-43.10")
+@pytest.mark.parametrize(("entorno_", "carta", "panel"), DESPLIEGUES)
+async def test_la_aplicacion_se_arma_con_los_nombres_de_cada_despliegue(
+    monkeypatch: pytest.MonkeyPatch, entorno_: str, carta: str, panel: str
+) -> None:
+    """`Sitios.de` con la aplicación entera. El panel de staging no es `panel.` más el nombre de su
+    carta; el destino es https aunque la petición diga http (detrás de un proxy), y lo que sólo
+    existe en desarrollo no tiene dirección."""
+    monkeypatch.setattr(settings, "ENTORNO", entorno_)
+    monkeypatch.setattr(settings, "DOMINIO", carta)
+    monkeypatch.setattr(settings, "DOMINIO_PANEL", panel)
+    transporte = ASGITransport(app=create_app(), raise_app_exceptions=False)
+    async with AsyncClient(transport=transporte, base_url="http://nadie.ejemplo") as http:
+        mudanza = await http.get("/admin/x?a=1", headers={"Host": f"{carta}:8000"})
+        assert mudanza.status_code == 302
+        assert mudanza.headers["location"] == f"https://{panel}/admin/x?a=1"
+        aviso = await http.get("/api/v1/admin/x", headers={"Host": f"{carta}:8000"})
+        assert aviso.status_code == 410
+        assert f"está en {panel}. Ábrelo" in aviso.json()["error"]["mensaje"]
+        for host, sitio in ((carta, "carta"), (panel, "panel"), (f"panel.{panel}", None)):
+            assert (await http.get("/health", headers={"Host": host})).json()["sitio"] == sitio
+            for ruta in ("/docs", "/redoc", "/almacen/x"):
+                assert (await http.get(ruta, headers={"Host": host})).status_code == 404, ruta
+    sitios = Sitios.de(settings)
+    assert sitios.sitios_de_ruta("/docs") is None
+    assert sitios.sitios_de_ruta("/almacen/x") is None
+
+
+@pytest.mark.ac("AC-43.10")
+@pytest.mark.ac("AC-43.11")
+@pytest.mark.parametrize(
+    ("panel", "host", "destino"),
+    [
+        ("panel.localhost", b"localhost:8000", "panel.localhost:8000"),
+        ("panel.localhost", b"LOCALHOST:5173", "panel.localhost:5173"),
+        ("panel.localhost", b"localhost", "panel.localhost"),
+        # Si `DOMINIO_PANEL` ya dice el suyo, ése.
+        ("panel.localhost:9000", b"localhost:8000", "panel.localhost:9000"),
+    ],
+)
+async def test_en_local_la_mudanza_conserva_el_puerto(
+    panel: str, host: bytes, destino: str
+) -> None:
+    """La API de desarrollo no escucha en el 80. De la petición sólo sale el puerto."""
+    sitios = Sitios("localhost", panel, desarrollo=True, local=True)
+    enviado: list[Any] = []
+
+    async def send(mensaje: Any) -> None:
+        enviado.append(mensaje)
+
+    for ruta in ("/admin/x", "/api/v1/admin/x"):
+        scope = {"type": "http", "method": "GET", "scheme": "http", "path": ruta}
+        scope |= {"raw_path": ruta.encode(), "query_string": b"", "headers": [(b"host", host)]}
+        await MiddlewareSitios(Detras(), sitios)(scope, None, send)  # type: ignore[arg-type]
+    assert _cabeceras(enviado)["location"] == f"http://{destino}/admin/x"
+    assert f"está en {destino}. Ábrelo" in enviado[3]["body"].decode()
+
+
+@pytest.mark.parametrize("escrito", [SITIO_CARTA, SITIO_PANEL, "otro.ejemplo", None])
+@pytest.mark.parametrize("ruta", ["/api/v1/admin/x", "/m/abc"])
+async def test_el_cliente_de_pruebas_respeta_el_host_que_escribe_la_prueba(
+    escrito: str | None, ruta: str
+) -> None:
+    """`tests/sitios_pruebas.py`: si el gancho lo cambiara, una prueba que escribe el `Host` a mano
+    pasaría sin probar lo que dice."""
+    llegaron: list[str] = []
+
+    async def app(scope: Any, receive: Any, send: Any) -> None:
+        llegaron.append(dict(scope["headers"])[b"host"].decode())
+        await Response(status_code=204)(scope, receive, send)
+
+    async with AsyncClient(
+        transport=ASGITransport(app=app),
+        base_url=BASE_DEL_CLIENTE,
+        event_hooks={"request": [por_su_direccion]},
+    ) as http:
+        await http.get(ruta, headers={"Host": escrito} if escrito else {})
+    por_la_ruta = SITIO_PANEL if ruta.startswith("/api/v1/admin") else SITIO_CARTA
+    assert llegaron == [escrito or por_la_ruta]
 
 
 def test_el_puerto_de_settings_no_cuenta_para_reconocer_el_nombre() -> None:

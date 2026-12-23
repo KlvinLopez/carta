@@ -49,6 +49,7 @@ import re
 import secrets
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
+from itertools import islice
 from typing import Any
 from uuid import UUID
 
@@ -585,14 +586,25 @@ def sin_pase_de_linea() -> ErrorCarta:
     return ErrorCarta("SIN_CREDENCIAL", "Necesitas identificarte para hacer esto.", 401)
 
 
+# Cuántas cookies con el mismo nombre se prueban: cada una cuesta comprobar una firma. Las falsas
+# no alcanzan a dejar fuera a la buena. Otra página del dominio puede poner una por cada ruta que
+# cubra la de la línea, y el navegador manda primero las de ruta más larga (RFC 6265 §5.4), que es
+# la de la buena: delante sólo caben las que repitan justo esa ruta.
+MAXIMO_DE_COOKIES_IGUALES = 32
+
+
 def _cookies_con_nombre(request: Request, nombre: str) -> list[str]:
-    """Todos los valores que llegaron con ese nombre; `request.cookies` se queda con el último."""
+    """Los valores que llegaron con ese nombre, en orden y hasta `MAXIMO_DE_COOKIES_IGUALES`;
+    `request.cookies` se queda sólo con el último."""
     pares = (
         par.partition("=")
         for cabecera in request.headers.getlist("cookie")
         for par in cabecera.split(";")
     )
-    return [valor.strip() for clave, _, valor in pares if clave.strip() == nombre and valor.strip()]
+    valores = (
+        valor.strip() for clave, _, valor in pares if clave.strip() == nombre and valor.strip()
+    )
+    return list(islice(valores, MAXIMO_DE_COOKIES_IGUALES))
 
 
 def pase_linea_de_peticion(request: Request, restaurante_id: UUID) -> PaseLinea:
@@ -600,9 +612,9 @@ def pase_linea_de_peticion(request: Request, restaurante_id: UUID) -> PaseLinea:
     otra audiencia o de otro restaurante), sin consultar la base: la ruta comprueba después al
     operador.
 
-    Prueba todas las cookies con ese nombre (ADR-023 §3): una página de la carta puede poner una
-    falsa para todo el dominio, y el navegador manda las dos. Una falsa no gana, porque hay que
-    firmarla, ni tapa a la buena."""
+    Prueba las cookies con ese nombre, no sólo la última (ADR-023 §3): una página de la carta puede
+    poner una falsa para todo el dominio, y el navegador manda las dos. Una falsa no gana, porque
+    hay que firmarla, ni tapa a la buena."""
     rechazo: ErrorCarta | None = None
     for token in _cookies_con_nombre(request, COOKIE_LINEA_PANEL):
         try:
