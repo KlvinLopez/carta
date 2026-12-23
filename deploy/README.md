@@ -414,7 +414,9 @@ Si nada se atora, volver toma **1 hora** con la computadora preparada (8.14) y *
      - **`/ready` dice `"db":"ok"`:** la que hace el daño **sigue encendida**. Usa el botón **Rollback** de §4 (sólo si no has cambiado variables desde esa versión). ¿Tampoco? A la maestra; **no pases al 3**.
      - **No lo dice:** ve a 8.2 y repite este paso **una sola vez**. ¿Otra vez en rojo? A la maestra.
 
-   Ya con la versión anterior, espera un minuto y pide a dos de los restaurantes **que se quejaron** que miren **eso mismo que estaba mal**: la carta, desde el QR de una mesa; los pedidos y las mesas, en la app del personal, cerrándola y abriéndola antes (`v0.2.0` no tiene app: mesas y personal se miran en el panel del dueño, y los pedidos no se ven; **si el daño era en ellos, no termines aquí**: díselo a la maestra):
+   ¿Es `v0.2.0` o `v0.1.0` y no has pegado su archivo? Hazlo ahora: su parte de §4, desde su paso 3 o su paso 2.
+
+   Ya con la versión anterior, espera un minuto y pide a dos de los restaurantes **que se quejaron** que miren **eso mismo que estaba mal**: la carta, desde el QR de una mesa vacía y dentro de su horario; los pedidos y las mesas, en la app del personal, cerrándola y abriéndola antes (`v0.2.0` no tiene app: mesas y personal se miran en el panel del dueño, y los pedidos no se ven; **si el daño era en ellos, no termines aquí**: díselo a la maestra):
    - **¿Ya se ven bien?** Era el código, no los datos: **no perdiste nada**. Avisa (8.1, al final; con `v0.2.0`: «La carta ya funciona. La app del personal sigue apagada: pedidos y cuentas, de palabra») y termina aquí.
    - **¿Siguen viendo datos equivocados** (un precio, un platillo, una mesa que falta y dice «No encontramos esta mesa»)? La versión sí escribió en la base. Sigue.
    - **¿No carga, o sale otro error?** Eso no es la base. **Para:** haz lo del renglón «No es la base» de 8.1.
@@ -717,7 +719,7 @@ No cambies `SECRET_KEY`, salvo por un ataque (8.1): echa a todo el mundo.
 
 **`PGHOST` de la tarjeta nueva lleva el nombre de la de antes** (8.5, «Comprueba»): en 8.7, paso 2, usa la línea larga con `RAILWAY_PRIVATE_DOMAIN` en lugar de `PGHOST` y `railway` al final **[ensayo]**. Sin eso la aplicación volvería a la base de antes.
 
-**Vas a encender `v0.2.0` o `v0.1.0`:** la copia puede traer mesas que esa versión deja trabadas. Cada una tiene su archivo (§4). Con A o B, pega el suyo en la tarjeta **nueva**, como dice su parte de §4: pasos 3 a 6 de «Rollback a `v0.2.0`» o 2 a 4 de «Rollback a `v0.1.0`». Abre tú la nueva: hasta 8.7, `DATABASE_URL` todavía nombra la de antes. Con R2, pega esto después de la orden de 8.6, paso 7. Es el de `v0.2.0`; **¿enciendes `v0.1.0`? Cambia el final por `v0.1.0.sql`**. Responde un solo renglón de números, que se lee con la tabla de §4. Si dice que una columna no existe, la copia es más vieja y no hace falta:
+**Vas a encender `v0.2.0` o `v0.1.0`:** la copia puede traer mesas que esa versión deja trabadas. Cada una tiene su archivo (§4). Con A o B, pega el suyo en la tarjeta **nueva**, como dice su parte de §4: pasos 3 a 6 de «Rollback a `v0.2.0`» o 2 a 4 de «Rollback a `v0.1.0`». Abre tú la nueva: hasta 8.7, `DATABASE_URL` todavía nombra la de antes. Si el paso 4 te manda a la terminal, también es sobre la nueva. Con R2, pega esto después de la orden de 8.6, paso 7. Es el de `v0.2.0`; **¿enciendes `v0.1.0`? Cambia el final por `v0.1.0.sql`**. Responde un solo renglón de números, que se lee con la tabla de §4. Si dice que una columna no existe, la copia es más vieja y no hace falta:
 
 ```text
 docker run --rm -e PGHOST -e PGPORT -e PGPASSWORD -e PGUSER=postgres -e PGSSLMODE=require -v "${PWD}:/repo:ro" -w /repo/deploy/rollback carta-respaldo psql -d "$BASE" -P pager=off -f v0.2.0.sql
