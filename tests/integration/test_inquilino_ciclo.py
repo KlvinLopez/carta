@@ -17,6 +17,8 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from tests.borrado_pruebas import borrado_fisico
+
 PIN_HASH = "$argon2id$v=19$m=65536,t=3,p=4$abc$def"
 
 
@@ -373,7 +375,8 @@ async def test_la_cascada_sigue_funcionando_con_los_controles_nuevos(
         ),
         {"s": a.sesion},
     )
-    await sesion.execute(text("DELETE FROM sesion_grupal WHERE id = :s"), {"s": a.sesion})
+    async with borrado_fisico(sesion):
+        await sesion.execute(text("DELETE FROM sesion_grupal WHERE id = :s"), {"s": a.sesion})
     fila = (
         await sesion.execute(
             text("SELECT sesion_id, miembro_id FROM solicitud_entrada WHERE id = :x"),
@@ -602,10 +605,13 @@ async def test_borrar_una_comanda_o_un_miembro_no_se_lleva_sus_marcas(
             s=a.sesion,
             v=valor,
         )
-    await _falla(sesion, "DELETE FROM comanda WHERE id = :c", c=a.comanda)
-    # El miembro no tiene órdenes confirmadas: lo que retiene su borrado es su marca.
-    await sesion.execute(text("DELETE FROM orden_personal WHERE miembro_id = :m"), {"m": a.miembro})
-    await _falla(sesion, "DELETE FROM miembro_sesion WHERE id = :m", m=a.miembro)
+    async with borrado_fisico(sesion):
+        await _falla(sesion, "DELETE FROM comanda WHERE id = :c", c=a.comanda)
+        # El miembro no tiene órdenes confirmadas: lo que retiene su borrado es su marca.
+        await sesion.execute(
+            text("DELETE FROM orden_personal WHERE miembro_id = :m"), {"m": a.miembro}
+        )
+        await _falla(sesion, "DELETE FROM miembro_sesion WHERE id = :m", m=a.miembro)
     # Una orden confirmada no se borra (INV-3): se desbloquea antes de purgar la sesión.
     await sesion.execute(
         text(
@@ -613,7 +619,8 @@ async def test_borrar_una_comanda_o_un_miembro_no_se_lleva_sus_marcas(
         ),
         {"s": a.sesion},
     )
-    await sesion.execute(text("DELETE FROM sesion_grupal WHERE id = :s"), {"s": a.sesion})
+    async with borrado_fisico(sesion):
+        await sesion.execute(text("DELETE FROM sesion_grupal WHERE id = :s"), {"s": a.sesion})
     quedan = await _uno(sesion, "SELECT count(*) FROM marca_ciclo WHERE sesion_id = :s", s=a.sesion)
     assert quedan == 0
 

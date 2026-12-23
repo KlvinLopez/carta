@@ -33,6 +33,7 @@ from app.services import avisos
 from app.services import sesion as servicio_sesion
 from tests import fabricas
 from tests.aparato_pruebas import poner_aparato
+from tests.borrado_pruebas import borrado_fisico
 from tests.llave_pruebas import llaves_confirmadas, poner_llave
 
 RUTA_LINEA = "/api/v1/p/sesion/eventos"
@@ -81,9 +82,10 @@ class MesaConfirmada:
                 ),
                 parametros,
             )
-            await sesion.execute(
-                text("DELETE FROM sesion_grupal WHERE restaurante_id = :r"), parametros
-            )
+            async with borrado_fisico(sesion):
+                await sesion.execute(
+                    text("DELETE FROM sesion_grupal WHERE restaurante_id = :r"), parametros
+                )
             # El dueño de pruebas que da la llave (T-4.22, `tests/llave_pruebas.py`): su usuario
             # no se va con el restaurante.
             usuarios = (
@@ -98,7 +100,8 @@ class MesaConfirmada:
                 .scalars()
                 .all()
             )
-            await sesion.execute(text("DELETE FROM restaurante WHERE id = :r"), parametros)
+            async with borrado_fisico(sesion):
+                await sesion.execute(text("DELETE FROM restaurante WHERE id = :r"), parametros)
             await sesion.execute(
                 text(
                     "DELETE FROM usuario u WHERE u.id = ANY(:u) AND NOT EXISTS "

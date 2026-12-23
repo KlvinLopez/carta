@@ -25,6 +25,7 @@ from app.core.seguridad import Invitado
 from app.db.models import CategoriaMenu, Mesa, Platillo, Restaurante
 from app.services import orden
 from app.services import sesion as servicio_sesion
+from tests.borrado_pruebas import borrado_fisico
 from tests.fabricas import codigo_de_mesa
 from tests.llave_pruebas import entrar_con_llave
 
@@ -76,16 +77,19 @@ async def mesa_real(motor_pruebas: AsyncEngine) -> AsyncIterator[MesaReal]:
                     {"r": restaurante.id},
                 )
             ).all()
-            for orden_id in ordenes:
-                await s.execute(
-                    text(
-                        "UPDATE orden_personal SET estado = 'armando', bloqueada = false, "
-                        "confirmada_en = NULL WHERE id = :o"
-                    ),
-                    {"o": orden_id},
-                )
-                await s.execute(text("DELETE FROM orden_personal WHERE id = :o"), {"o": orden_id})
-            await s.execute(delete(Restaurante).where(Restaurante.id == restaurante.id))
+            async with borrado_fisico(s):
+                for orden_id in ordenes:
+                    await s.execute(
+                        text(
+                            "UPDATE orden_personal SET estado = 'armando', bloqueada = false, "
+                            "confirmada_en = NULL WHERE id = :o"
+                        ),
+                        {"o": orden_id},
+                    )
+                    await s.execute(
+                        text("DELETE FROM orden_personal WHERE id = :o"), {"o": orden_id}
+                    )
+                await s.execute(delete(Restaurante).where(Restaurante.id == restaurante.id))
             await s.commit()
 
 

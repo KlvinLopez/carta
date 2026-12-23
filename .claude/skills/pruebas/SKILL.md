@@ -319,6 +319,25 @@ El hook de formato de la sesión corre `ruff --fix` después de cada `Write`/`Ed
 - **Una prueba con `mocks/servicioEntradaSimulado` pasa por dos caminos a la vez:** `salir` manda también `fin: retirado` por la línea. Para probar el camino de la respuesta, pide `linea: { modo: 'no_existe' }` (T-4.36: la mutación sobrevivía).
 - **Para probar «una sola vez», que lo repetible pueda repetirse; para probar el azar, fija la suerte en un extremo** (T-4.36): con `fallarUnaVez` el segundo intento acierta y un bucle de reintentos no se ve (deja fallos de sobra en la cola); con `Math.random` en 0.5 un ±20 % no cambia nada (una prueba con 0 o 1). Y `iniciarSondeo` deja que `Retry-After` **sustituya** al retroceso: un 503 con «en 2 s» preguntaría cada 2 s; quien quiera espaciar pide `retryAfterComoMinimo`.
 
+## Borrar filas para limpiar (T-4.38)
+
+La base rechaza borrar filas con historial (`restaurante`, `mesa`, `sesion_grupal`, `platillo`… la lista está en 03 §5.1) con `R9001`. Una prueba que confirma datos de verdad los limpia con el **único** ayudante, y el `commit()` va fuera del bloque:
+
+```python
+from tests.borrado_pruebas import borrado_fisico
+
+async with async_session() as s:
+    async with borrado_fisico(s):          # AsyncSession, AsyncConnection o asyncpg
+        await s.execute(text("DELETE FROM sesion_grupal WHERE restaurante_id = :r"), {"r": rid})
+        await s.execute(text("DELETE FROM restaurante WHERE id = :r"), {"r": rid})
+    await s.commit()
+```
+
+- Nadie más escribe `carta.borrado_fisico`: lo vigila `tests/integration/test_borrado_fisico.py` en `app/`, `scripts/`, `deploy/` y `tests/`. Con una conexión AUTOCOMMIT el ayudante lanza `RuntimeError`: `SET LOCAL` no hace nada fuera de una transacción.
+- **A un `usuario` lo detiene su `operador_restaurante`:** borra antes **todos** los restaurantes donde es operador (una misma persona puede serlo de dos).
+- El rechazo llega como `DBAPIError`, no como `IntegrityError` (`sqlstate_de(error) == "R9001"`), y aborta la transacción: si la prueba sigue, provócalo dentro de `begin_nested()`.
+- No necesitan el ayudante `item_orden`, `reparto_cargo`, las tablas con purga propia ni lo que se deshace con la transacción de la prueba.
+
 ## La mesa y el personal (trampas de T-4.23)
 
 - **Un dueño en datos confirmados deja su `usuario`:** `crear_operador` sobre `mesa_confirmada` borra al operador con el restaurante, pero el `usuario` no cuelga de él y rompe después `test_dos_operadores_existentes_no_se_confunden` (cuenta usuarios). Usa `llaves_confirmadas.dueno(sesion, mesa)` de `tests/llave_pruebas.py`, que `borrar_duenos_creados` limpia al final de cada prueba. Si ya quedó uno: `DELETE FROM usuario u WHERE NOT EXISTS (SELECT 1 FROM operador_restaurante o WHERE o.usuario_id = u.id)` en `carta_test`.

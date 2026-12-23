@@ -20,6 +20,7 @@ from app.core.errores import ErrorCarta
 from app.db.models import CategoriaMenu, Platillo, Restaurante
 from app.services import menu
 from app.services.cache_menu import CacheMenu
+from tests.borrado_pruebas import borrado_fisico
 
 ESPERA = 0.5  # lo que A retiene el candado
 
@@ -41,13 +42,17 @@ async def restaurante_confirmado(
         yield restaurante
     finally:
         async with fabrica() as s:
-            await s.execute(
-                text("DELETE FROM platillo WHERE restaurante_id = :r"), {"r": restaurante.id}
-            )
-            await s.execute(
-                text("DELETE FROM categoria_menu WHERE restaurante_id = :r"), {"r": restaurante.id}
-            )
-            await s.execute(text("DELETE FROM restaurante WHERE id = :r"), {"r": restaurante.id})
+            async with borrado_fisico(s):
+                await s.execute(
+                    text("DELETE FROM platillo WHERE restaurante_id = :r"), {"r": restaurante.id}
+                )
+                await s.execute(
+                    text("DELETE FROM categoria_menu WHERE restaurante_id = :r"),
+                    {"r": restaurante.id},
+                )
+                await s.execute(
+                    text("DELETE FROM restaurante WHERE id = :r"), {"r": restaurante.id}
+                )
             await s.commit()
 
 

@@ -25,6 +25,8 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
+from tests.borrado_pruebas import borrado_fisico
+
 PIN_HASH = "$argon2id$v=19$m=65536,t=3,p=4$abc$def"
 ESPERA_CONFIRMACION = 1.0  # segundos que la conexión 1 retiene la orden sin confirmar
 
@@ -240,7 +242,8 @@ async def test_inv3_orden_bloqueada_no_admite_insert_update_ni_delete(
     await _debe_fallar(c, "UPDATE item_orden SET precio_unitario = 1 WHERE id = :i", i=item)
     await _debe_fallar(c, "DELETE FROM item_orden WHERE id = :i", i=item)
     # Ni borrar la orden confirmada (con sus ítems en cascada).
-    await _debe_fallar(c, "DELETE FROM orden_personal WHERE id = :o", o=uno.orden)
+    async with borrado_fisico(c):
+        await _debe_fallar(c, "DELETE FROM orden_personal WHERE id = :o", o=uno.orden)
     # Ni desbloquearla sin volver a `armando` (CHECK de coherencia).
     await _debe_fallar(c, "UPDATE orden_personal SET bloqueada = false WHERE id = :o", o=uno.orden)
     # Deshacer la confirmación (AC-11.3) vuelve a permitir cambios.
@@ -340,7 +343,8 @@ async def test_inv3_carrera_confirmar_mientras_otro_agrega(motor_pruebas: AsyncE
                     "confirmada_en = NULL WHERE id = :o",
                     o=datos.orden,
                 )
-                await _ejecutar(c, "DELETE FROM restaurante WHERE id = :r", r=datos.restaurante)
+                async with borrado_fisico(c):
+                    await _ejecutar(c, "DELETE FROM restaurante WHERE id = :r", r=datos.restaurante)
         async with motor_pruebas.connect() as c:
             quedan = await c.execute(
                 text("SELECT count(*) FROM restaurante WHERE id = :r"), {"r": datos.restaurante}
@@ -381,8 +385,9 @@ async def test_inv3_la_segunda_conexion_espera_a_la_primera(motor_pruebas: Async
     finally:
         async with motor_pruebas.connect() as c:
             async with c.begin():
-                await _ejecutar(c, "DELETE FROM sesion_grupal WHERE id = :s", s=datos.sesion)
-                await _ejecutar(c, "DELETE FROM restaurante WHERE id = :r", r=datos.restaurante)
+                async with borrado_fisico(c):
+                    await _ejecutar(c, "DELETE FROM sesion_grupal WHERE id = :s", s=datos.sesion)
+                    await _ejecutar(c, "DELETE FROM restaurante WHERE id = :r", r=datos.restaurante)
 
 
 # ---------------------------------------------------------------------------
@@ -763,8 +768,9 @@ async def test_inv10_set_null_conserva_el_restaurante(
         pr=uno.personal,
         s=uno.sesion,
     )
-    await _ejecutar(c, "DELETE FROM personal_restaurante WHERE id = :pr", pr=uno.personal)
-    await _ejecutar(c, "DELETE FROM categoria_menu WHERE id = :c", c=uno.categoria)
+    async with borrado_fisico(c):
+        await _ejecutar(c, "DELETE FROM personal_restaurante WHERE id = :pr", pr=uno.personal)
+        await _ejecutar(c, "DELETE FROM categoria_menu WHERE id = :c", c=uno.categoria)
 
     filas = {
         "comanda": await c.execute(
@@ -814,7 +820,8 @@ async def test_inv10_borrar_la_sesion_borra_sus_comandas_y_llamadas(
         m=uno.mesa,
         s=uno.sesion,
     )
-    await _ejecutar(c, "DELETE FROM mesa WHERE id = :m", m=uno.mesa)
+    async with borrado_fisico(c):
+        await _ejecutar(c, "DELETE FROM mesa WHERE id = :m", m=uno.mesa)
     for tabla in ("sesion_grupal", "comanda", "llamada_mesero"):
         quedan = await c.execute(
             text(f"SELECT count(*) FROM {tabla} WHERE restaurante_id = :r"),

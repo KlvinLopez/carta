@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 from app.core.errores import ErrorCarta
 from app.db.models import Mesa, PersonalRestaurante, Restaurante, RolPersonal
 from app.services import mesas, personal
+from tests.borrado_pruebas import borrado_fisico
 from tests.fabricas import hash_de_pin_de_prueba
 
 ESPERA = 0.5
@@ -41,14 +42,17 @@ async def restaurante_confirmado(
         yield restaurante
     finally:
         async with fabrica() as s:
-            await s.execute(
-                text("DELETE FROM mesa WHERE restaurante_id = :r"), {"r": restaurante.id}
-            )
-            await s.execute(
-                text("DELETE FROM personal_restaurante WHERE restaurante_id = :r"),
-                {"r": restaurante.id},
-            )
-            await s.execute(text("DELETE FROM restaurante WHERE id = :r"), {"r": restaurante.id})
+            async with borrado_fisico(s):
+                await s.execute(
+                    text("DELETE FROM mesa WHERE restaurante_id = :r"), {"r": restaurante.id}
+                )
+                await s.execute(
+                    text("DELETE FROM personal_restaurante WHERE restaurante_id = :r"),
+                    {"r": restaurante.id},
+                )
+                await s.execute(
+                    text("DELETE FROM restaurante WHERE id = :r"), {"r": restaurante.id}
+                )
             await s.commit()
 
 

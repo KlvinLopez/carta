@@ -49,6 +49,7 @@ from app.services.assets import AlmacenLocal, ErrorAlmacen
 from app.services.importacion_menu import Extraccion, extraer_menu_detallado
 from app.services.procesador import PLAZO_CORRIDA_SEGUNDOS, PLAZO_RECUPERACION, Procesador
 from tests import imagenes_pruebas as img
+from tests.borrado_pruebas import borrado_fisico
 from tests.conftest import Fabrica
 from tests.integration.test_fotos import Cuerpo, CuerpoQueMira, _crudo
 from tests.pdf_pruebas import pdf_con_xref_gigante
@@ -1302,14 +1303,17 @@ async def real(motor_pruebas: AsyncEngine) -> AsyncIterator[dict[str, Any]]:
     finally:
         async with fabrica() as s:
             parametros = {"r": restaurante.id}
-            for tabla in (
-                "importacion_menu",
-                "platillo",
-                "categoria_menu",
-                "operador_restaurante",
-            ):
-                await s.execute(text(f"DELETE FROM {tabla} WHERE restaurante_id = :r"), parametros)
-            await s.execute(text("DELETE FROM restaurante WHERE id = :r"), parametros)
+            async with borrado_fisico(s):
+                for tabla in (
+                    "importacion_menu",
+                    "platillo",
+                    "categoria_menu",
+                    "operador_restaurante",
+                ):
+                    await s.execute(
+                        text(f"DELETE FROM {tabla} WHERE restaurante_id = :r"), parametros
+                    )
+                await s.execute(text("DELETE FROM restaurante WHERE id = :r"), parametros)
             await s.execute(text("DELETE FROM usuario WHERE id = :u"), {"u": usuario.id})
             await s.commit()
 
@@ -1903,9 +1907,10 @@ async def test_si_le_quitan_el_restaurante_mientras_sube_es_404_sin_fila(
     class CuerpoQueRevoca(Cuerpo):
         async def __call__(self) -> dict[str, Any]:
             if self.pedidos == 0:
-                await sesion.execute(
-                    text("DELETE FROM operador_restaurante WHERE id = :o"), {"o": operador.id}
-                )
+                async with borrado_fisico(sesion):
+                    await sesion.execute(
+                        text("DELETE FROM operador_restaurante WHERE id = :o"), {"o": operador.id}
+                    )
                 await sesion.commit()
             return await super().__call__()
 

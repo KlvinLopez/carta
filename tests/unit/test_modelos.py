@@ -32,6 +32,7 @@ from sqlalchemy.pool import NullPool
 from app.db import models
 from app.db.database import Base
 from tests.bd_pruebas import RAIZ, alembic, base_desechable
+from tests.borrado_pruebas import CON_CANDADO, borrado_fisico, en_su_lugar
 
 TABLAS_V1 = {
     "restaurante",
@@ -116,6 +117,21 @@ INDICES_GIN = {"idx_platillo_alergenos", "idx_platillo_etiquetas"}
 
 # Definición exacta (`pg_get_triggerdef`) de cada trigger.
 TRIGGERS = {
+    # T-4.38 (0015): sin borrado físico (INV-4), por fila y al vaciar la tabla.
+    **{
+        f"tr_borrado_{tabla}": (
+            f"CREATE TRIGGER tr_borrado_{tabla} BEFORE DELETE ON public.{tabla} FOR EACH ROW "
+            f"EXECUTE FUNCTION fn_sin_borrado_fisico('{en_su_lugar(tabla)}')"
+        )
+        for tabla in CON_CANDADO
+    },
+    **{
+        f"tr_vaciado_{tabla}": (
+            f"CREATE TRIGGER tr_vaciado_{tabla} BEFORE TRUNCATE ON public.{tabla} FOR EACH "
+            f"STATEMENT EXECUTE FUNCTION fn_sin_borrado_fisico('{en_su_lugar(tabla)}')"
+        )
+        for tabla in CON_CANDADO
+    },
     # T-4.28 (0014): ninguna huella de IP en `evento_analitica`, tampoco del código anterior.
     "tr_evento_analitica_sin_ip": (
         "CREATE TRIGGER tr_evento_analitica_sin_ip BEFORE INSERT OR UPDATE OF ip_hash "
@@ -340,6 +356,7 @@ FUNCIONES_DE_TRIGGER = {
     "fn_sesion_ultima_accion",  # 0006
     "fn_llave_mesa_inmutable",  # 0012 (S4 de la ronda 1 de T-4.22)
     "fn_evento_analitica_sin_ip",  # 0014 (T-4.28)
+    "fn_sin_borrado_fisico",  # 0015 (T-4.38)
 }
 
 # INV-10 (0002): cada FK compuesta `(columna, clave) → padre(id, clave)` y su `ON DELETE`.
@@ -436,6 +453,7 @@ TRIGGERS_0011 = {"tr_comanda_autores"}
 TRIGGERS_0012 = {"tr_llave_mesa_restaurante_inmutable", "tr_llave_mesa_inmutable"}
 TRIGGERS_0013 = {"tr_duda_mesa_sesion_inmutable", "tr_aviso_duda_mesa", "tr_aviso_llave_mesa"}
 TRIGGERS_0014 = {"tr_evento_analitica_sin_ip"}
+TRIGGERS_0015 = {f"tr_{que}_{tabla}" for que in ("borrado", "vaciado") for tabla in CON_CANDADO}
 TRIGGERS_0004 = {
     nombre
     for nombre in TRIGGERS
@@ -641,6 +659,7 @@ async def test_0002_baja_a_0001_y_vuelve_a_subir(url_bd: str) -> None:
                     - TRIGGERS_0012
                     - TRIGGERS_0013
                     - TRIGGERS_0014
+                    - TRIGGERS_0015
                     == triggers
                 )
                 funciones = await _funciones(conexion)
@@ -1522,7 +1541,8 @@ async def test_inv3_items_de_orden_bloqueada(
         conexion, "UPDATE item_orden SET orden_id = :o WHERE id = :i", o=otra_orden, i=item_libre
     )
     await _debe_fallar(conexion, "DELETE FROM item_orden WHERE id = :i", i=item)
-    await _debe_fallar(conexion, "DELETE FROM orden_personal WHERE id = :o", o=escenario.orden)
+    async with borrado_fisico(conexion):
+        await _debe_fallar(conexion, "DELETE FROM orden_personal WHERE id = :o", o=escenario.orden)
     # La orden libre sí admite cambios.
     await conexion.execute(text("DELETE FROM item_orden WHERE id = :i"), {"i": item_libre})
 
@@ -1600,6 +1620,7 @@ async def test_0006_baja_a_0005_y_vuelve_a_subir(url_bd: str) -> None:
                     - TRIGGERS_0012
                     - TRIGGERS_0013
                     - TRIGGERS_0014
+                    - TRIGGERS_0015
                 )
                 assert "fn_sesion_ultima_accion" not in await _funciones(conexion)
                 columna = await conexion.scalar(
@@ -1633,6 +1654,7 @@ async def test_0008_baja_a_0007_y_vuelve_a_subir(url_bd: str) -> None:
                     - TRIGGERS_0012
                     - TRIGGERS_0013
                     - TRIGGERS_0014
+                    - TRIGGERS_0015
                 )
                 definicion = await conexion.scalar(
                     text("SELECT pg_get_functiondef('fn_avisar_cambio()'::regprocedure)")
@@ -1786,7 +1808,12 @@ async def test_0011_baja_a_0010_y_vuelve_a_subir(url_bd: str) -> None:
                 assert await conexion.scalar(text(restricciones_sql)) == 0
                 assert await conexion.scalar(text(indices_sql)) == 0
                 assert await _triggers(conexion) == (
-                    set(TRIGGERS) - TRIGGERS_0011 - TRIGGERS_0012 - TRIGGERS_0013 - TRIGGERS_0014
+                    set(TRIGGERS)
+                    - TRIGGERS_0011
+                    - TRIGGERS_0012
+                    - TRIGGERS_0013
+                    - TRIGGERS_0014
+                    - TRIGGERS_0015
                 )
                 compuestas = await _fk_compuestas(conexion)
                 assert "fk_comanda_servida_por_personal_id" not in compuestas
@@ -1829,7 +1856,7 @@ async def test_0012_baja_a_0011_y_vuelve_a_subir(url_bd: str) -> None:
                 assert await conexion.scalar(text(columnas_sql)) == 0
                 assert await conexion.scalar(text(restricciones_sql)) == 0
                 assert await _triggers(conexion) == (
-                    set(TRIGGERS) - TRIGGERS_0012 - TRIGGERS_0013 - TRIGGERS_0014
+                    set(TRIGGERS) - TRIGGERS_0012 - TRIGGERS_0013 - TRIGGERS_0014 - TRIGGERS_0015
                 )
             alembic("upgrade", "head", url=url)
             async with motor.connect() as conexion:
@@ -1853,7 +1880,10 @@ async def test_0013_baja_a_0012_y_vuelve_a_subir(url_bd: str) -> None:
             alembic("downgrade", "0012_la_llave_de_la_mesa", url=url)
             async with motor.connect() as conexion:
                 assert "duda_mesa" not in await _tablas(conexion)
-                assert await _triggers(conexion) == set(TRIGGERS) - TRIGGERS_0013 - TRIGGERS_0014
+                assert (
+                    await _triggers(conexion)
+                    == set(TRIGGERS) - TRIGGERS_0013 - TRIGGERS_0014 - TRIGGERS_0015
+                )
                 definicion = await conexion.scalar(
                     text("SELECT pg_get_functiondef('fn_avisar_cambio()'::regprocedure)")
                 )
@@ -1887,7 +1917,7 @@ async def test_0014_baja_a_0013_y_vuelve_a_subir(url_bd: str) -> None:
             alembic("downgrade", "0013_dudas_de_la_mesa", url=url)
             async with motor.begin() as conexion:
                 assert not tablas & await _tablas(conexion)
-                assert await _triggers(conexion) == set(TRIGGERS) - TRIGGERS_0014
+                assert await _triggers(conexion) == set(TRIGGERS) - TRIGGERS_0014 - TRIGGERS_0015
                 assert "fn_evento_analitica_sin_ip" not in await _funciones(conexion)
                 # Lo que escribía el código anterior: una huella por evento.
                 restaurante = await _uno(
@@ -1947,6 +1977,27 @@ async def _esperar_candado(conexion: AsyncConnection, patron: str) -> None:
 
 
 @pytest.mark.ac("AC-24.2")
+async def test_0015_baja_a_0014_y_vuelve_a_subir(url_bd: str) -> None:
+    """`downgrade` real de `0015_sin_borrado_fisico` (T-4.38): quita los dos disparadores de cada
+    tabla con candado y su función, sin tocar los demás. Con datos: `test_borrado_fisico.py`."""
+    async with base_desechable(url_bd, "candado") as url:
+        motor = create_async_engine(url, poolclass=NullPool)
+        try:
+            alembic("upgrade", "head", url=url)
+            async with motor.connect() as conexion:
+                funciones = await _funciones(conexion)
+            alembic("downgrade", "0014_analitica_en_dos_tablas", url=url)
+            async with motor.connect() as conexion:
+                assert await _triggers(conexion) == set(TRIGGERS) - TRIGGERS_0015
+                assert await _funciones(conexion) == funciones - {"fn_sin_borrado_fisico"}
+            alembic("upgrade", "head", url=url)
+            async with motor.connect() as conexion:
+                assert await _triggers(conexion) == set(TRIGGERS)
+                assert await _funciones(conexion) == funciones
+        finally:
+            await motor.dispose()
+
+
 async def test_0014_vacia_la_huella_reescribiendo_la_tabla_aunque_el_codigo_anterior_escriba(
     url_bd: str,
 ) -> None:

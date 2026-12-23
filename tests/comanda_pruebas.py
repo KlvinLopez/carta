@@ -20,6 +20,7 @@ from app.core.seguridad import Invitado
 from app.db.models import CategoriaMenu, Comanda, Mesa, Platillo, Restaurante
 from app.services import orden
 from app.services import sesion as servicio_sesion
+from tests.borrado_pruebas import borrado_fisico
 from tests.fabricas import codigo_de_mesa
 from tests.invitado_pruebas import P, con_token, entrar
 from tests.llave_pruebas import entrar_con_llave
@@ -189,7 +190,8 @@ async def borrar_restaurante(fabrica: async_sessionmaker[AsyncSession], rid: UUI
                 ),
                 {"o": orden_id},
             )
-            await s.execute(text("DELETE FROM orden_personal WHERE id = :o"), {"o": orden_id})
+            async with borrado_fisico(s):
+                await s.execute(text("DELETE FROM orden_personal WHERE id = :o"), {"o": orden_id})
         # Las claves de idempotencia no cuelgan del restaurante: se borran por sus miembros.
         await s.execute(
             text(
@@ -200,5 +202,6 @@ async def borrar_restaurante(fabrica: async_sessionmaker[AsyncSession], rid: UUI
             ),
             {"r": rid},
         )
-        await s.execute(delete(Restaurante).where(Restaurante.id == rid))
+        async with borrado_fisico(s):
+            await s.execute(delete(Restaurante).where(Restaurante.id == rid))
         await s.commit()

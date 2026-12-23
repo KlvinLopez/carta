@@ -43,6 +43,7 @@ from app.db.models import (
 )
 from app.services import entrada, llaves, mesas, orden
 from app.services import sesion as servicio_sesion
+from tests.borrado_pruebas import borrado_fisico
 from tests.entrada_pruebas import (
     autor_personal,
     cookies,
@@ -500,14 +501,15 @@ async def _borrar_restaurante(s: AsyncSession, restaurante_id: UUID) -> None:
         ),
         {"r": restaurante_id},
     )
-    await s.execute(
-        text(
-            "DELETE FROM orden_personal o USING sesion_grupal g "
-            "WHERE g.id = o.sesion_id AND g.restaurante_id = :r"
-        ),
-        {"r": restaurante_id},
-    )
-    await s.execute(delete(Restaurante).where(Restaurante.id == restaurante_id))
+    async with borrado_fisico(s):
+        await s.execute(
+            text(
+                "DELETE FROM orden_personal o USING sesion_grupal g "
+                "WHERE g.id = o.sesion_id AND g.restaurante_id = :r"
+            ),
+            {"r": restaurante_id},
+        )
+        await s.execute(delete(Restaurante).where(Restaurante.id == restaurante_id))
     await s.commit()
 
 

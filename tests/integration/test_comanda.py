@@ -32,6 +32,7 @@ from app.db.models import (
 )
 from app.services import orden
 from app.services import sesion as servicio_sesion
+from tests.borrado_pruebas import borrado_fisico
 from tests.comanda_pruebas import (
     MesaReal,
     agregar,
@@ -151,9 +152,10 @@ async def test_la_comanda_no_se_pierde(
     )
     with pytest.raises(Exception, match="bloqueada|INV-3"):
         async with sesion.begin_nested():
-            await sesion.execute(
-                text("DELETE FROM orden_personal WHERE id = :o"), {"o": enviada.json()["id"]}
-            )
+            async with borrado_fisico(sesion):
+                await sesion.execute(
+                    text("DELETE FROM orden_personal WHERE id = :o"), {"o": enviada.json()["id"]}
+                )
 
 
 @pytest.mark.ac("AC-12.1")
