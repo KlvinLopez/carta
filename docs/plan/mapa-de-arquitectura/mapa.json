@@ -1730,7 +1730,7 @@
       "como": [
         {
           "ruta": "app/core/idempotencia.py",
-          "d": "Tabla `clave_idempotencia` en lugar de Redis: guarda el SHA-256 de la llave por ámbito (`orden_confirmar:<miembro>`), busca antes y después del candado y purga una vez por hora y worker."
+          "d": "Tabla `clave_idempotencia` en lugar de Redis: guarda el SHA-256 de la llave por ámbito (`orden_confirmar:<miembro>`), busca antes y después del candado y purga una vez por hora y worker. También anota a qué comensal pasó quien se cambió de mesa, por si la respuesta se perdió; se vacía en cuanto usa su pase nuevo."
         },
         {
           "ruta": "app/services/orden.py",

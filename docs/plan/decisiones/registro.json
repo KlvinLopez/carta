@@ -1585,7 +1585,7 @@
       "titulo": "Cinco endurecimientos más",
       "tu_respuesta": "Revisión de XSS y Trusted Types; un candado en la base que impida borrar mesas y sesiones; auditar las dependencias de Python en la CI; revisar todas las cabeceras de seguridad de producción tras cada despliegue; borrar las fotos que ya nadie usa.",
       "decision": "Lo de T-4.10 se queda, y se suman cinco: (1) revisión de XSS y Trusted Types; (2) un candado en la base que impida borrar mesas y sesiones (la regla dura 9 también en la base); (3) auditar las dependencias de Python en la CI; (4) revisar todas las cabeceras de seguridad de producción tras cada despliegue; (5) borrar las fotos que ya nadie usa.",
-      "quien": "El (2) está hecho (T-4.38): la base rechaza borrar mesas, sesiones, comandas y todo lo que guarda historia, y dice qué hacer en su lugar. El (3) ya corre en la CI. El (1) y el (4) van en la Spec 005, junto con A3: los apruebas en A18 y A20. El (5) es T-4.44, después de T-4.45 y T-4.49.",
+      "quien": "El (2) está hecho (T-4.38): la base rechaza borrar mesas, sesiones, comandas y todo lo que guarda historia, y dice qué hacer en su lugar. El (3) ya corre en la CI. El (1) y el (4) van en la Spec 005, junto con A3: los apruebas en A18 y A20. El (5) es T-4.44, después de T-4.49.",
       "cuando": "(1) antes de v0.3.0; las demás antes del primer restaurante",
       "problema": [
         "(5) borra las fotos cambiadas o quitadas, 35 días después: antes, un respaldo restaurado las volvería a necesitar. Las de un platillo dado de baja se quedan: se puede reactivar (regla dura 9)."
@@ -1738,36 +1738,14 @@
       "fecha": "2026-12-18"
     },
     {
-      "id": "A6", "seccion": "por_hacer",
+      "id": "A6", "seccion": "hecho",
       "titulo": "«Cambiarme a esta mesa» en un solo paso",
       "tu_respuesta": "Hacerlo en un paso: validar si la mesa nueva acepta a la persona antes de dejar la anterior. No dejarlo como está.",
-      "decision": "Carta comprueba primero que la mesa nueva acepta a la persona y sólo entonces la saca de la anterior. Si la nueva no la acepta (está llena, tiene la cuenta cerrada o la persona no trae una llave vigente: A11 y A14), la persona se queda donde estaba.",
-      "visual": [
-        {
-          "tipo": "cadena",
-          "titulo": "Hoy",
-          "nodos": [
-            {"t": "Sale de la mesa 3"},
-            {"t": "Intenta entrar a la mesa 8"},
-            {
-              "t": "Si la 8 no la acepta, ya no está en ninguna",
-              "d": "lo que había confirmado sin enviar vuelve a «armando»"
-            }
-          ]
-        },
-        {
-          "tipo": "cadena",
-          "titulo": "Lo decidido",
-          "nodos": [
-            {"t": "Carta revisa que la mesa 8 la acepte"},
-            {"t": "Sale de la 3 y entra a la 8 a la vez", "d": "una sola transacción"},
-            {"t": "Si la 8 no la acepta, sigue en la 3"}
-          ]
-        }
-      ],
-      "quien": "T-4.45 (04 §8), con el criterio AC-34.6 ya en la Spec 001. En marcha desde el 23 de diciembre.",
-      "cuando": "Antes del piloto",
-      "fuente": "app/services/entrada.py; frontend/src/comensal/entrada/useEntrada.ts; 04 §11, fila «Maestra (integración de T-4.16)»"
+      "decision": "Quien toca «Cambiarme a esta mesa» sale de una y entra a la otra a la vez, o se queda donde estaba con lo que ya había pedido y confirmado. Si la mesa nueva no lo acepta, su teléfono le dice por qué y en qué mesa sigue. Si se va la red a la mitad, lo vuelve a intentar solo durante 3 minutos; después pregunta: «Intentarlo ahora» o «Ver mi mesa».",
+      "quien": "La construyó T-4.45, con el criterio AC-34.6 de la Spec 001.",
+      "fuente": "docs/specs/001-ciclo-de-la-mesa/spec.md (AC-34.6); docs/plan/04_Fases_y_Tareas.md §11 (T-4.45); app/services/entrada.py; frontend/src/comensal/entrada/PantallaOtraMesa.tsx",
+      "pr": "https://github.com/KlvinLopez/carta/pull/177",
+      "fecha": "2026-12-23"
     },
     {
       "id": "B3", "seccion": "hecho",
