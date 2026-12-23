@@ -7,9 +7,10 @@ import type { Analitica } from './analitica/cola';
 import { almacenArmadoLocal, type AlmacenArmado } from './armado/almacenArmado';
 import { crearServicioArmado, ordenParaSubir } from './armado/servicioArmado';
 import { avisoUnico, useSinRed } from './entrada/AvisoConexion';
+import type { ResultadoCambio } from './entrada/cambio';
 import type { ClaseError } from './entrada/errores';
 import { espejoLocal, marcaDeMesa, type Espejo } from './entrada/espejo';
-import { pantallaSinMesa, servicioEntradaReal, slugDeConsulta, VistaEntrada } from './entrada/PantallaEntrada';
+import { pantallaSinMesa, servicioEntradaReal, slugDeConsulta, VistaEntrada, type AccionesOtraMesa } from './entrada/PantallaEntrada';
 import type { ServicioEntrada } from './entrada/servicio';
 import { useEntrada, type ComoUnirse, type PaseInicial, type ResultadoUnirse } from './entrada/useEntrada';
 import { AvisoNoSubieron } from './llave/AvisoNoSubieron';
@@ -30,7 +31,7 @@ import { useControladorMenu, type ControladorMenu } from './menu/useControladorM
 import { almacenOrdenLocal, type AlmacenOrden } from './orden/almacenOrden';
 import { BarraOrden } from './orden/BarraOrden';
 import { HojaOrden } from './orden/HojaOrden';
-import { servicioOrdenReal, type ServicioOrden } from './orden/servicioOrden';
+import { servicioOrdenReal, type MiOrden, type ServicioOrden } from './orden/servicioOrden';
 import { textoDeAviso } from './orden/textos';
 import { useOrden } from './orden/useOrden';
 import estilosCapa from './platillo/Platillo.module.css';
@@ -214,16 +215,27 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
   /** Fuera de la mesa y sin estar viéndola (copia, mesa llena o cerrando) no hay dónde guardar lo que se agrega. */
   const noSeAgrega = conMesa ? null : porQueNoSeAgrega(vista.fase === 'error' ? vista.clase : (copia?.clase ?? 'generico'));
 
+  /** Ya es comensal de esta mesa: lo armado subió (y lo que no, se dice con su nombre) y las hojas de antes de unirse se cierran. */
+  const yaEnLaMesa = (armadoAntes: MiOrden | null, noSubieronIds: string[]) => {
+    setNoSubieron(noSubieronIds.map((id) => armadoAntes?.items.find((i) => i.platillo_id === id)?.nombre).filter((n): n is string => Boolean(n)));
+    almacenArmado.limpiar();
+    setUnirmeAbierta(false);
+    setOrdenAbierta(false);
+  };
   /** Unirse con lo armado y los minutos que miró el menú (AC-42.6, AC-42.24); lo que no subió se dice con su nombre. */
   const unirse = async (como: ComoUnirse): Promise<ResultadoUnirse> => {
     const armadoAhora = armado.orden;
     const r = await entrada.unirse(como, { orden: ordenParaSubir(armadoAhora), minutosMenu: almacenArmado.minutosVistos() });
-    if (r.ok) {
-      setNoSubieron(r.noSubieron.map((id) => armadoAhora?.items.find((i) => i.platillo_id === id)?.nombre).filter((n): n is string => Boolean(n)));
-      almacenArmado.limpiar();
-      setUnirmeAbierta(false);
-      setOrdenAbierta(false);
-    }
+    if (r.ok) yaEnLaMesa(armadoAhora, r.noSubieron);
+    return r;
+  };
+  /** Lo mismo al cambiarse de mesa (AC-34.6): desde «ya estás en la mesa N» no se está viendo el menú, así que lo armado se lee del teléfono. */
+  const alCambiarse = async (hacer: () => Promise<ResultadoCambio>): Promise<ResultadoCambio> => {
+    const armadoAhora = almacenArmado.leerCualquiera();
+    const r = await hacer();
+    if (r.ok) yaEnLaMesa(armadoAhora, r.noSubieron);
+    // Ya no está en la mesa de antes y ésta no lo aceptó: se le dice por qué, no se le deja en el menú como si nada.
+    else if (r.motivo === 'otra_pantalla') navigate(base, { replace: true });
     return r;
   };
   /** «Unirme»: en la variante cómoda se intenta sin llave y, si ya no se puede, se piden las cifras; en la segura, siempre cifras. */
@@ -243,6 +255,17 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
   };
   /** Con las cifras de la llave y el código de la mesa que se escaneó (AC-42.6). */
   const unirseConCifras = (cifras: string) => unirse({ cifras });
+  const otraMesa: AccionesOtraMesa = {
+    servicioOrden,
+    irAMesa: irAMesaPase,
+    cambio: { cambiarse: () => alCambiarse(entrada.cambio.cambiarse), comprobar: (signal) => alCambiarse(() => entrada.cambio.comprobar(signal)) },
+    // Vuelve a ver la mesa que se escaneó, con las casillas ya abiertas.
+    onOtroCodigo: () => {
+      setAvisoUnirme(null);
+      setUnirmeAbierta(true);
+      void entrada.reintentar();
+    },
+  };
 
   // Al volver del detalle el menú se coloca solo donde estaba: el navegador no debe adelantarse.
   useEffect(() => {
@@ -280,7 +303,7 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
         element={
           // Escanear enseña el menú (AC-42.1): sin ser comensal no hay bienvenida de la mesa, la pantalla es el menú.
           // Sin red y con la copia de esta mesa, también.
-          vista.fase === 'viendo' || slugCopia !== null ? <Navigate to={`${base}/menu`} replace /> : <VistaEntrada entrada={entrada} aviso={avisoBienvenida} onVerMenu={() => navigate(`${base}/menu`)} onAgregar={() => setAgregarAbierta(true)} otraMesa={{ servicioOrden, irAMesa: irAMesaPase }} />
+          vista.fase === 'viendo' || slugCopia !== null ? <Navigate to={`${base}/menu`} replace /> : <VistaEntrada entrada={entrada} aviso={avisoBienvenida} onVerMenu={() => navigate(`${base}/menu`)} onAgregar={() => setAgregarAbierta(true)} otraMesa={otraMesa} />
         }
       />
       <Route
@@ -297,7 +320,7 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
               cerrado={vista.fase === 'viendo' && !vista.mesa.abierto}
             />
           ) : (
-            pantallaSinMesa(entrada, () => navigate(`${base}/menu`), { servicioOrden, irAMesa: irAMesaPase })
+            pantallaSinMesa(entrada, () => navigate(`${base}/menu`), otraMesa)
           )
         }
       >

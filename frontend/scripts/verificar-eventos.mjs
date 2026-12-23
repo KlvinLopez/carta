@@ -23,6 +23,10 @@
  *  10. la línea sale con `Sec-Fetch-Site: same-origin` y `Sec-Fetch-Mode: cors` (si no, T-3.20 responde 403);
  *  11. (T-4.34) al liberar la mesa el personal, la línea manda `fin`, la pantalla dice «La mesa se cerró» y no queda
  *      línea ni lectura.
+ *  12. (T-4.45, AC-34.6) «Cambiarme a esta mesa» con las cifras: una sola entrada, sin «salir», y las dos mesas se enteran;
+ *  13. la mesa nueva está completa: la pantalla dice cuál, «Seguir en la mesa N» vuelve a la suya y su orden sigue confirmada;
+ *  14. el servidor hace el cambio y la respuesta se pierde: la pantalla no afirma nada y recoge la misma entrada sola, sin
+ *      gastar otro lugar de la llave.
  * Las comprobaciones 1–3 necesitan la ruta real (`GET /p/sesion/eventos`, T-3.20). Si la ruta aún responde el
  * 404 del contrato salen como `pendiente` y el guion termina con código 2 (no es éxito). Cualquier fallo: código 1.
  */
@@ -136,6 +140,108 @@ const json = (estado, codigo, mensaje) => ({
   headers: { 'Cache-Control': 'no-store' },
   body: JSON.stringify({ error: { codigo, mensaje, detalles: {}, request_id: 'verificar-eventos' } }),
 });
+
+/**
+ * El cambio de mesa de punta a punta (AC-34.6), con mesas nuevas: `de` es donde está sentada Ana y `a`, la que escanea.
+ * Las dos tienen a otra persona que no ha terminado de pedir, para que ninguna ronda salga antes de tiempo.
+ */
+async function cambioDeMesa(navegador) {
+  const rid = servidor.sql("select id from restaurante where slug = 'la-ceiba'");
+  const creadas = await servidor.admin('POST', `/restaurantes/${rid}/mesas`, { cantidad: 2 });
+  if (creadas.estado !== 201 && creadas.estado !== 200) throw new Error(`No se pudieron crear las mesas del cambio (HTTP ${creadas.estado}).`);
+  const [de, a] = servidor.mesas().slice(-2);
+  const platillo = servidor.sql("select p.id from platillo p join restaurante r on r.id = p.restaurante_id where r.slug = 'la-ceiba' and p.activo and p.disponible order by p.nombre limit 1");
+  /** Cuántas personas hay en lugar en la mesa y cuántos lugares de llave se han gastado en ella, según la base. */
+  const enLaMesa = (mesa) =>
+    Number(servidor.sql(`select count(*) from miembro_sesion m join sesion_grupal s on s.id = m.sesion_id join mesa t on t.id = s.mesa_id where t.numero = ${mesa.numero} and t.restaurante_id = '${rid}' and s.estado <> 'cerrada' and m.estado not in ('retirado', 'flotante')`));
+  const gastados = (mesa) => Number(servidor.sql(`select coalesce(sum(l.entradas_qr + l.entradas_cifras), 0) from llave_mesa l join mesa t on t.id = l.mesa_id where t.numero = ${mesa.numero} and t.restaurante_id = '${rid}'`));
+  const confirmadas = (mesa) =>
+    Number(servidor.sql(`select count(*) from orden_personal o join sesion_grupal s on s.id = o.sesion_id join mesa t on t.id = s.mesa_id where t.numero = ${mesa.numero} and t.restaurante_id = '${rid}' and s.estado <> 'cerrada' and o.estado = 'confirmada'`));
+
+  const beto = await abrirMesa(navegador, de); // mira la mesa de la que Ana se va
+  const caro = await abrirMesa(navegador, a); // mira la mesa a la que Ana llega
+  const ana = await abrirMesa(navegador, de);
+  const { pagina } = ana;
+  const entradas = () => ana.peticiones.filter((p) => p.ruta === '/api/v1/p/sesion/entrar').length;
+  const salidas = () => ana.peticiones.filter((p) => p.ruta === '/api/v1/p/mesa/salir').length;
+  const titulo = (nombre) => pagina.getByRole('heading', { name: nombre, exact: true });
+  /** Pide y confirma desde su teléfono, sin que la ronda salga (la otra persona no ha confirmado). */
+  const pedir = () =>
+    pagina.evaluate(async (id) => {
+      const enviar = (ruta, cuerpo, extra = {}) => fetch(`/api/v1/p/orden/${ruta}`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...extra }, body: cuerpo && JSON.stringify(cuerpo) });
+      const r1 = await enviar('items', { platillo_id: id, cantidad: 2 });
+      const r2 = await enviar('confirmar', null, { 'Idempotency-Key': crypto.randomUUID() });
+      return [r1.status, r2.status];
+    }, platillo);
+  /** Escanea la otra mesa con el QR y escribe las cifras de su llave: «Ya estás en la mesa N». */
+  const escanear = async (mesa, suya) => {
+    const { cifras } = await personal.darEntrada(mesa.numero);
+    await pagina.goto(`${ORIGEN}/m/${mesa.codigo}`);
+    await unirseEnPantalla(pagina, cifras);
+    await titulo(`Ya estás en la mesa ${suya.numero} de La Ceiba`).waitFor({ timeout: 15_000 });
+  };
+  const cambiarme = () => pagina.getByRole('button', { name: 'Cambiarme a esta mesa' }).click();
+  const yaSentada = () => pagina.getByRole('button', { name: /^Mi orden/ }).waitFor({ timeout: 15_000 }).then(() => true, () => false);
+
+  // 12. El cambio, con algo confirmado y sin enviar en la mesa que deja.
+  await esperarA(() => personas(beto.pagina, 2), { plazo: 8000 });
+  const pedido = await pedir();
+  await escanear(a, de);
+  const [entradasAntes, lugaresAntes] = [entradas(), gastados(a)];
+  await cambiarme();
+  const dentro = await yaSentada();
+  const llegaron = await esperarA(() => personas(caro.pagina, 2), { plazo: 5000 });
+  const seFue = await esperarA(async () => !(await personas(beto.pagina, 2)), { plazo: 5000 });
+  const base12 = [enLaMesa(de), enLaMesa(a), gastados(a) - lugaresAntes];
+  comprobar(
+    '«Cambiarme a esta mesa» es una sola entrada, sin «salir», y las dos mesas se enteran',
+    pedido.every((e) => e === 200 || e === 201) && dentro && entradas() - entradasAntes === 1 && salidas() === 0 && llegaron && seFue && String(base12) === '1,2,1',
+    `pedir ${pedido}, dentro ${dentro}, entradas ${entradas() - entradasAntes}, salidas ${salidas()}, la nueva lo ve ${llegaron}, la anterior lo ve ${seFue}, base ${base12}`,
+  );
+
+  // 13. Ahora está en `a` con su orden confirmada; `de` se llena y no la acepta.
+  await pedir();
+  while (enLaMesa(de) < 12) await ComensalHttp.sentar(servidor, personal, de);
+  await escanear(de, a);
+  const lugares13 = gastados(de);
+  await cambiarme();
+  const sigue = await titulo(`Sigues en la mesa ${a.numero}`).waitFor({ timeout: 10_000 }).then(() => true, () => false);
+  const diceCual = await pagina.getByText(`La mesa ${de.numero} ya está completa`).isVisible();
+  await pagina.getByRole('button', { name: `Seguir en la mesa ${a.numero}` }).click();
+  const volvio = await titulo(`Estás en la mesa ${a.numero}`).waitFor({ timeout: 15_000 }).then(() => true, () => false);
+  const base13 = [enLaMesa(de), enLaMesa(a), confirmadas(a), gastados(de) - lugares13];
+  comprobar(
+    'con la mesa nueva completa dice cuál, «Seguir» vuelve a la suya y su orden sigue confirmada',
+    sigue && diceCual && volvio && String(base13) === '12,2,1,0',
+    `sigue ${sigue}, dice cuál ${diceCual}, volvió ${volvio}, base ${base13}`,
+  );
+
+  // 14. Se libera un lugar, el cambio se hace en el servidor y al teléfono no le llega ni la respuesta ni la cookie.
+  await beto.pagina.evaluate(() => fetch('/api/v1/p/mesa/salir', { method: 'POST' }));
+  await escanear(de, a);
+  const lugares14 = gastados(de);
+  let perdidas = 0;
+  await pagina.route(`${ORIGEN}/api/v1/p/sesion/entrar`, async (ruta) => {
+    if (perdidas > 0) return ruta.fallback();
+    perdidas += 1;
+    const cookie = (await ana.contexto.cookies()).map((c) => `${c.name}=${c.value}`).join('; ');
+    const cabeceras = ruta.request().headers();
+    // Desde Node, para que el navegador no guarde la cookie nueva: la respuesta se perdió entera.
+    await fetch(ruta.request().url(), { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie, 'Idempotency-Key': cabeceras['idempotency-key'] }, body: ruta.request().postData() });
+    await ruta.abort('connectionreset');
+  });
+  await cambiarme();
+  const noAfirma = await titulo('Estamos revisando en qué mesa quedaste').waitFor({ timeout: 5000 }).then(() => true, () => false);
+  const hechoYa = enLaMesa(a) === 1;
+  const recogida = await yaSentada();
+  const base14 = [enLaMesa(de), enLaMesa(a), gastados(de) - lugares14];
+  comprobar(
+    'si la respuesta del cambio se pierde, no afirma nada y recoge la misma entrada sin gastar otro lugar',
+    perdidas === 1 && noAfirma && hechoYa && recogida && String(base14) === '12,1,1',
+    `perdidas ${perdidas}, no afirma ${noAfirma}, hecho ${hechoYa}, recogida ${recogida}, base ${base14}`,
+  );
+  for (const m of [ana, beto, caro]) await m.contexto.close();
+}
 
 async function main() {
   servidor = await prepararServidor();
@@ -342,6 +448,8 @@ async function main() {
       );
       await k.contexto.close();
     }
+
+    await cambioDeMesa(navegador); // 12–14
   } finally {
     await navegador.close();
   }

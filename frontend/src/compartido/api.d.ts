@@ -98,6 +98,16 @@ export interface paths {
          *     (AC-29.5); 409 `SESION_LLENA` en el máximo de comensales (AC-33.7); 404
          *     `MESA_NO_ENCONTRADA` para un código de mesa que no existe.
          *
+         *     **«Cambiarme a esta mesa»** (`cambiarme: true`, AC-34.6): si sigue en otra mesa, en lugar de
+         *     `YA_EN_OTRA_MESA` sale de ella y entra a ésta **en una sola transacción**; a quien está libre
+         *     no le cambia nada. Se comprueba primero esta mesa y luego si puede dejar la suya (409
+         *     `CARGOS_SIN_PAGAR`, el de `POST /p/mesa/salir`). Con cualquier error se queda en la suya como
+         *     estaba, con lo confirmado, su pase y la llave sin gastar (sólo se cuenta el código
+         *     equivocado). `SESION_LLENA` y `MESA_CERRANDO_CUENTA` traen aquí `detalles.mesa_numero`, el de
+         *     la mesa que no la aceptó. 503 `SERVICIO_OCUPADO` si otra acción tiene ocupada alguna de las dos
+         *     mesas: no se cambió nada. Si la respuesta se pierde, durante 24 h el pase de la mesa que dejó
+         *     recibe la misma entrada al repetir, con la misma clave o con otra.
+         *
          *     `Idempotency-Key` (I1 de la ronda 1): si la respuesta se pierde y el teléfono repite el
          *     intento con la misma clave, recibe la misma entrada y su pase otra vez, sin gastar otro
          *     lugar de la llave ni crear otro comensal.
@@ -2785,6 +2795,12 @@ export interface components {
              * @description Lo que armó antes de unirse: sube a su orden al entrar (AC-42.6). Lo que ya no está en el menú o no se puede pedir no sube y sale en `no_subieron`; también lo que pase de los primeros 50.
              */
             orden?: components["schemas"]["ItemArmado"][];
+            /**
+             * Cambiarme
+             * @description «Cambiarme a esta mesa» (AC-34.6): si el comensal sigue en otra mesa, sale de ella y entra a ésta en un solo paso, o se queda como estaba si algo lo impide. Sin el campo, 409 `YA_EN_OTRA_MESA`. A quien está libre no le cambia nada.
+             * @default false
+             */
+            cambiarme: boolean;
         };
         /**
          * EntrarPersonal
@@ -5107,6 +5123,15 @@ export interface operations {
             };
             /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Un servicio del que dependemos no responde; reintenta (`ALMACEN_NO_DISPONIBLE`, `IMPORTACION_NO_DISPONIBLE`, `SERVICIO_OCUPADO`) */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

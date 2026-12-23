@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { Boton } from '../../compartido/componentes';
 import type { AvisoSondeo } from './AvisoConexion';
 import { Bienvenida } from './Bienvenida';
+import type { Cambio } from './cambio';
 import type { ClaseError } from './errores';
 import { Esqueleto } from './Esqueleto';
 import { PantallaError } from './PantallaError';
@@ -30,6 +31,10 @@ export interface AccionesOtraMesa {
   servicioOrden?: ServicioOrden;
   /** «Seguir en la mesa N» (A5): vuelve a su mesa con el pase; recibe el restaurante para pintar su menú. */
   irAMesa?: (restaurante: { nombre: string; slug: string } | null) => void;
+  /** «Cambiarme a esta mesa»: quien tiene lo armado lo envuelve para limpiarlo y decir lo que no subió; por omisión, el de la entrada. */
+  cambio?: Cambio;
+  /** Volver a escribir las cifras de la mesa que se escaneó. */
+  onOtroCodigo?: () => void;
 }
 
 /** Lo que se ve mientras la mesa no está lista (cargando) o falló; `null` cuando ya hay mesa o se está viendo el menú. */
@@ -37,7 +42,7 @@ export function pantallaSinMesa(entrada: EntradaEnCurso, onVerMenu?: () => void,
   const { vista, reintentar } = entrada;
   if (vista.fase === 'cargando') return <Esqueleto />;
   if (vista.fase === 'error' && vista.clase === 'ya_en_otra_mesa') {
-    return <PantallaOtraMesa restaurante={vista.restaurante} detalles={vista.detalles} onCambiarse={entrada.cambiarse} onSeguir={otraMesa.irAMesa ? () => otraMesa.irAMesa!(vista.detalles?.restauranteSlug ? { nombre: vista.detalles.restauranteNombre ?? '', slug: vista.detalles.restauranteSlug } : null) : undefined} onVolverAEntrar={() => void entrada.reintentar()} servicioOrden={otraMesa.servicioOrden} />;
+    return <PantallaOtraMesa restaurante={vista.restaurante} detalles={vista.detalles} {...(otraMesa.cambio ?? entrada.cambio)} onOtroCodigo={otraMesa.onOtroCodigo} onSeguir={otraMesa.irAMesa ? () => otraMesa.irAMesa!(vista.detalles?.restauranteSlug ? { nombre: vista.detalles.restauranteNombre ?? '', slug: vista.detalles.restauranteSlug } : null) : undefined} onVolverAEntrar={() => void entrada.reintentar()} servicioOrden={otraMesa.servicioOrden} />;
   }
   if (vista.fase === 'error') {
     const conMenu = onVerMenu && CLASES_CON_MENU.includes(vista.clase) && vista.detalles?.restauranteSlug;

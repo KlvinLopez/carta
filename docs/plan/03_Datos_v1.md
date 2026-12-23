@@ -144,6 +144,8 @@ CREATE INDEX idx_idempotencia_purga ON clave_idempotencia (creada_en);
 
 Una tarea periódica en proceso borra las filas de más de 24 h.
 
+El ámbito `cambio:{miembro_id}` (T-4.45, AC-34.6) no guarda una clave del teléfono: anota que ese miembro se cambió de mesa y cuál es su miembro nuevo, para que su pase de antes valga por el nuevo si la respuesta se perdió. Se escribe en la transacción del cambio y se purga con las demás.
+
 ---
 
 ### 2.4 Fase 3: ciclo de la mesa (Spec 001, ADR-017) y avisos (ADR-018)
