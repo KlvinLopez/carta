@@ -401,19 +401,23 @@ async def cambiar_alias(
     sesion: AsyncSession, invitado: Invitado, alias: str, *, ahora: datetime | None = None
 ) -> MiembroSesion:
     """El alias nuevo; 422 `ALIAS_NO_PERMITIDO` (y el anterior se queda) si está en la lista
-    de bloqueo; 410 si la sesión ya se cerró."""
+    de bloqueo; 410 si la sesión ya se cerró; 403 `FUERA_DE_LA_MESA` a quien ya no está en la
+    mesa: su nombre es el título de la cuenta que dejó, en los teléfonos de los demás (AC-31.13).
+    Se decide con lo que hay después del candado: quien lo saca toma la misma fila (T-4.52)."""
     if not alias_permitido(alias):
         raise ErrorCarta("ALIAS_NO_PERMITIDO", "Ese alias no está permitido; prueba con otro.", 422)
     grupal = await unirse(sesion, invitado.sesion_id)
     if grupal.restaurante_id != invitado.restaurante_id:
         raise credencial_ajena()
     miembro = await sesion.scalar(
-        select(MiembroSesion).where(
-            MiembroSesion.id == invitado.miembro_id, MiembroSesion.sesion_id == grupal.id
-        )
+        select(MiembroSesion)
+        .where(MiembroSesion.id == invitado.miembro_id, MiembroSesion.sesion_id == grupal.id)
+        .execution_options(populate_existing=True)
     )
     if miembro is None:
         raise credencial_ajena()
+    if miembro.estado in ESTADOS_MIEMBRO_SIN_LUGAR:
+        raise _fuera_de_la_mesa()
     miembro.alias = alias
     grupal.ultima_actividad_en = ahora or hora_actual()
     await sesion.commit()
@@ -868,6 +872,13 @@ async def estado(sesion: AsyncSession, invitado: Invitado) -> FotoEstado:
     return foto
 
 
+def _fuera_de_la_mesa() -> ErrorCarta:
+    """El mismo error que `orden.fuera_de_la_mesa`, que importa este módulo."""
+    return ErrorCarta(
+        "FUERA_DE_LA_MESA", "Ya no estás en esta mesa; habla con tu mesero si es un error.", 403
+    )
+
+
 def exigir_lugar(foto: FotoEstado, miembro_id: UUID) -> None:
     """Quien el personal quitó (o salió de la mesa) pierde el acceso a ella (AC-31.1, T-3.8): ni
     ítems ni notas de los demás en `GET /p/sesion`. 403 `FUERA_DE_LA_MESA`, no 401 (un 401 haría
@@ -876,9 +887,7 @@ def exigir_lugar(foto: FotoEstado, miembro_id: UUID) -> None:
     flotante sigue leyendo la mesa: si pierde la lectura es una pregunta abierta para Calvin
     (fila de T-3.8 en 04 §11)."""
     if miembro_id in foto.retirados:
-        raise ErrorCarta(
-            "FUERA_DE_LA_MESA", "Ya no estás en esta mesa; habla con tu mesero si es un error.", 403
-        )
+        raise _fuera_de_la_mesa()
 
 
 async def foto_de_sesion(

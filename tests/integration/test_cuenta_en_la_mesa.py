@@ -36,7 +36,7 @@ from tests.auth_pruebas import cabecera_de as cabecera_del_operador
 from tests.cambio_de_mesa_pruebas import Foto, foto_de_las_mesas
 from tests.comanda_pruebas import agregar, confirmar
 from tests.conftest import Fabrica
-from tests.invitado_pruebas import P, con_token, entrar
+from tests.invitado_pruebas import P, cambiar_alias, con_token, entrar
 from tests.op_mesa_pruebas import OP, Ceiba, ceiba, codigo
 from tests.personal_pruebas import fijar_permiso
 
@@ -607,6 +607,44 @@ async def test_pasar_la_cuenta_de_quien_no_confirmo_manda_la_ronda(ceiba: Ceiba)
     assert [(x.comanda_id, x.autor, x.autor_personal_id) for x in marcas] == [
         (comanda, "personal", marisol)
     ]
+
+
+# ---------------------------------------------------------------------------
+# AC-31.13 · El nombre de la cuenta que quedó es el que tenía
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.ac("AC-31.13", "AC-31.1")
+@pytest.mark.parametrize("como", ["su cuenta sigue en la mesa", "beto ya la paga"])
+async def test_quien_ya_no_esta_no_se_cambia_el_nombre(sin_ana: Mesa7, como: str) -> None:
+    """Su nombre es el título de una cuenta en los teléfonos de los demás: desde fuera, Ana no la
+    vuelve «Beto» ni «Ya pagado: $0»."""
+    m = sin_ana
+    if como == "beto ya la paga":
+        assert (await m.tomar(m.beto, m.ana)).status_code == 200
+    quedan = await m.en_la_mesa(m.carla)
+    antes = await m.foto()
+    for alias in ("Beto", "Ya pagado: $0"):
+        r = await cambiar_alias(m.c.cliente, m.ana, {"alias": alias})
+        assert codigo(r) == (403, "FUERA_DE_LA_MESA")
+        assert "set-cookie" not in r.headers  # ni se le alarga el pase
+    assert await m.foto() == antes
+    assert (await m.miembro(m.ana)).alias == "Ana"
+    assert await m.en_la_mesa(m.carla) == quedan
+
+
+@pytest.mark.ac("AC-03.2", "AC-31.13")
+async def test_con_la_cuenta_cerrada_o_pagada_si_se_lo_cambia(mesa7: Mesa7) -> None:
+    """Sigue en la mesa: lo que no puede es pedir."""
+    m = mesa7
+    await m.c.cocina("servida")
+    await m.cierra(m.beto)
+    r = await cambiar_alias(m.c.cliente, m.beto, {"alias": "Beto G."})
+    assert r.status_code == 200, r.text
+    await m.valida(m.beto)
+    r = await cambiar_alias(m.c.cliente, m.beto, {"alias": "Don Beto"})
+    assert r.status_code == 200, r.text
+    assert (await m.miembro(m.beto)).alias == "Don Beto"
 
 
 # ---------------------------------------------------------------------------
