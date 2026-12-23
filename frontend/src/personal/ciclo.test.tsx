@@ -130,7 +130,7 @@ describe('cerrar cuentas, validar pago y mesa limpia', () => {
     );
     const sesion = op.mesas[1]!.sesion_id;
     await u.click(screen.getByRole('button', { name: 'Cerrar todas las cuentas' }));
-    await u.click(await screen.findByRole('button', { name: 'Cerrar todas' }));
+    await u.click(await screen.findByRole('button', { name: 'Sí, cerrar' }));
     await screen.findByText('Pagando · 0 min');
     expect(op.llamadas.find((l) => l.metodo === 'cerrarCuentasMesa')?.argumentos).toEqual([idMesa(2), sesion]);
     // AC-37.6: consumo, propina declarada (cero si no hay) y total a cobrar; nunca menos que el consumo.

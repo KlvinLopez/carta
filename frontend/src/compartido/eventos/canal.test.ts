@@ -618,6 +618,29 @@ describe('ronda 2 de revisión', () => {
   });
 });
 
+describe('la línea vuelve con una lectura fallida pendiente (T-4.56)', () => {
+  // @ac AC-40.5
+  it('el hola lee aunque la versión sea la misma: el sondeo se apagó y nadie más volvería a pedirla', async () => {
+    const b = montar({ latidoConVersion: true });
+    await avanzar(10);
+    b.fallarSiempre({ tipo: 'fallo', reintentarEnS: null });
+    b.lineas.cambiarModo('no_existe');
+    b.lineas.cortar();
+    await avanzar(100_000);
+    expect(b.canal.modo).toBe('degradado');
+    b.lineas.cambiarModo('normal'); // vuelve la línea; las lecturas aún fallan
+    for (let i = 0; i < 140 && b.canal.modo !== 'linea'; i++) await avanzar(500);
+    expect(b.canal.modo).toBe('linea');
+    const n = b.lecturas.length;
+    b.fallarSiempre(null);
+    for (let i = 0; i < 12; i++) {
+      b.lineas.latir();
+      await avanzar(25_000);
+    }
+    expect(b.lecturas.length).toBe(n + 1); // la que faltaba, y ninguna más
+  });
+});
+
 describe('ronda 3 de revisión (code-review del PR 54)', () => {
   const oculta = (si: boolean) => Object.defineProperty(document, 'hidden', { configurable: true, get: () => si });
 

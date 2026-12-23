@@ -22,6 +22,8 @@ export interface Piso {
   version: number;
   /** Cuánto adelanta el servidor al reloj del teléfono (ms), de la cabecera `Date` de `GET /op/mesas`; 0 sin ella. */
   desfaseMs: number;
+  /** Cuándo sonó la última comanda o llamada (reloj del teléfono; 0 si ninguna): para no tocar dos veces a la vez. */
+  ultimoSonido(): number;
   /** Los permisos de la última lectura aplicada (ya, sin esperar a que se pinte); `null` si todavía no hay ninguna. */
   permisosVigentes(): readonly Permiso[] | null;
   recargar(): Promise<void>;
@@ -54,6 +56,7 @@ export function usePiso({ servicio, alerta, alNoAutorizado, alFin }: OpcionesPis
   const permisosRef = useRef<readonly Permiso[] | null>(null);
   const etagComandas = useRef<string | null>(null);
   const vistos = useRef<Set<string> | null>(null);
+  const sonoEn = useRef(0);
   const temporizadores = useRef(new Set<ReturnType<typeof setTimeout>>());
   const vivo = useRef(true);
   const canalRef = useRef<Canal | null>(null);
@@ -108,6 +111,7 @@ export function usePiso({ servicio, alerta, alNoAutorizado, alFin }: OpcionesPis
           if (previos) {
             const nuevos = [...actuales].filter(([id]) => !previos.has(id));
             if (nuevos.length > 0) {
+              sonoEn.current = Date.now();
               a.sonar();
               resaltar(nuevos.flatMap(([id, mesa]) => [id, mesa]));
             }
@@ -173,6 +177,7 @@ export function usePiso({ servicio, alerta, alNoAutorizado, alFin }: OpcionesPis
 
   const enLinea = useCallback(() => canalRef.current?.modo === 'linea', []);
   const permisosVigentes = useCallback(() => permisosRef.current, []);
+  const ultimoSonido = useCallback(() => sonoEn.current, []);
 
-  return { mesas, comandas, aviso, resaltadas, version, desfaseMs, recargar, enLinea, permisosVigentes };
+  return { mesas, comandas, aviso, resaltadas, version, desfaseMs, recargar, enLinea, permisosVigentes, ultimoSonido };
 }

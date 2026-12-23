@@ -94,7 +94,7 @@ describe('el mock del personal cumple el contrato de la Spec 004 (Ajv contra moc
     expect(mesa1.llave_en_curso).toMatchObject({ cupo: 4, entradas: 1, dada_por: 'personal' });
     expect(piso.datos.mesas.find((m) => m.numero === 2)!.dudas).toBe(1);
     expect(piso.datos.mesas.find((m) => m.numero === 3)!.marcada).toMatchObject({ por: 'personal', por_nombre: 'Marisol' });
-    expect(piso.datos.ajustes.cerrar_primero_min).toBe(160);
+    expect(piso.datos.ajustes).toMatchObject({ revisar_min: 80, cerrar_primero_min: 120, sonidos: { amarillo: false, rojo: false, revisar: true, cerrar_primero: false } });
     ok('MesaDetalleOp', await op.servicio.mesa(idMesa(2)));
     ok('ComandasOp', (await op.servicio.comandas(null)).sinCambios ? {} : { comandas: op.comandas, llamadas: [] });
   });

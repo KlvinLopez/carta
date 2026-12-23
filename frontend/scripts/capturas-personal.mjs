@@ -12,6 +12,9 @@
  * Desde T-4.26 (Spec 004, A14) ya no hay solicitudes de entrada ni aviso de la mesa por limpiar que capturar.
  * Y (T-4.32) fases y fases-cocina (el nombre de cada fase con su reloj, con el texto más largo), pago-sin-registrar (en
  * la mesa y en la lista) y pago-mesa-liberada. Falla también si un texto queda cortado.
+ * Y (T-4.56) las mesas sin movimiento: sin-movimiento (el aviso en la lista), sin-movimiento-mesa, sin-movimiento-en-la-mesa
+ * (con una cuenta que quedó en la mesa), hoja-seguro (antes de cerrar la cuenta), hoja-no-se-puede-cerrar y
+ * hoja-cerrar-sin-movimiento («Dar entrada» a una mesa quieta).
  */
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -80,13 +83,21 @@ if (p === 'fases-cocina') {
   op.abrirMesa(3, [{ alias: 'Beto', orden: 'enviada' }]);
   await op.servicio.atenderComanda(op.crearComanda(3, undefined, 125).id);
 }
+if (p.startsWith('quieta')) {
+  op.ultimaAccion(1, 125);
+  op.ultimaAccion(2, p === 'quieta-entrada' ? 130 : 95); // «cerrar primero» está en 120
+}
+if (p === 'quieta-flotante') {
+  op.abrirMesa(2, [{ alias: 'Maximiliano', numeroAlias: 1, cuenta: 'flotante', consumo: 148000 }, { alias: 'Sofía', orden: 'armando', consumo: 14500 }]);
+  op.ultimaAccion(2, 95);
+}
 (window as unknown as { __op: typeof op }).__op = op;
 if (p === 'mesa-etiquetas') {
   op.crearComanda(2, undefined, 2, false, { telefonos_en_la_mesa: 5, confirma_en_la_mesa: true });
   op.dudar(2, 'Sofía', 2);
   op.marcar(2);
 }
-const mesa = p.startsWith('fases') ? 0 : p === 'dar-entrada' ? 1 : p === 'cerrar-primero' ? 4 : p === 'mesa-etiquetas' ? 2 : p.startsWith('mesa-2') || p.startsWith('hoja-corr') || p.startsWith('hoja-pasar') ? 2 : p.startsWith('mesa-4') ? 4 : p.startsWith('mesa-3') || p.startsWith('hoja-validar') ? 3 : 0;
+const mesa = p === 'quieta' ? 0 : p.startsWith('quieta') ? 2 : p.startsWith('fases') ? 0 : p === 'dar-entrada' ? 1 : p === 'cerrar-primero' ? 4 : p === 'mesa-etiquetas' ? 2 : p.startsWith('mesa-2') || p.startsWith('hoja-corr') || p.startsWith('hoja-pasar') ? 2 : p.startsWith('mesa-4') ? 4 : p.startsWith('mesa-3') || p.startsWith('hoja-validar') ? 3 : 0;
 const ruta = '/staff/la-ceiba' + (mesa ? '/mesa/' + idMesa(mesa) : '');
 createRoot(document.getElementById('app')!).render(
   <MemoryRouter initialEntries={[ruta]}>
@@ -231,6 +242,27 @@ createRoot(document.getElementById('app')!).render(
       await pagina.getByText('5 teléfonos en la mesa').waitFor();
       await pagina.getByText('Marcada: no había nadie').waitFor();
     },
+    'sin-movimiento': async () => {
+      await pagina.getByRole('button', { name: 'Todo bien en la mesa 2' }).waitFor();
+    },
+    'sin-movimiento-mesa': async () => {
+      await pagina.getByRole('region', { name: 'Sin movimiento' }).getByRole('button', { name: 'Cerrar la cuenta' }).waitFor();
+    },
+    'sin-movimiento-en-la-mesa': async () => {
+      await pagina.getByRole('region', { name: 'Sin movimiento' }).getByRole('button', { name: /^Ir a la cuenta de / }).waitFor();
+    },
+    'hoja-seguro': async () => {
+      await pagina.getByRole('region', { name: 'Sin movimiento' }).getByRole('button', { name: 'Cerrar la cuenta' }).click();
+      await pagina.getByRole('dialog', { name: '¿Seguro? La mesa 2 ya no podrá pedir más' }).waitFor();
+    },
+    'hoja-no-se-puede-cerrar': async () => {
+      await pagina.getByRole('button', { name: 'Cerrar todas las cuentas' }).click();
+      await pagina.getByRole('dialog', { name: 'La mesa 2 no se puede cerrar todavía' }).waitFor();
+    },
+    'hoja-cerrar-sin-movimiento': async () => {
+      await pagina.getByRole('button', { name: 'Dar entrada', exact: true }).click();
+      await pagina.getByRole('dialog', { name: 'Mesa 2: ciérrala primero' }).waitFor();
+    },
     aparato: async () => {
       await pagina.getByRole('img', { name: /^Código QR de / }).waitFor();
       await pagina.getByText('Enséñaselo en persona.', { exact: false }).waitFor();
@@ -240,7 +272,7 @@ createRoot(document.getElementById('app')!).render(
       await pagina.getByRole('button', { name: 'Volver a intentar' }).waitFor();
     },
   };
-  const url = { lista: 'lista', 'mesa-armando': 'mesa-2', 'mesa-cuentas': 'mesa-3', 'hoja-validar': 'hoja-validar', 'hoja-validar-cambio': 'hoja-validar-cambio', 'hoja-correcciones': 'hoja-corr', 'hoja-pasar': 'hoja-pasar', 'mesa-pagada': 'mesa-4', 'dar-entrada': 'dar-entrada', 'cerrar-primero': 'cerrar-primero', 'mesa-etiquetas': 'mesa-etiquetas', aparato: 'aparato', 'aparato-limite': 'aparato-limite', fases: 'fases', 'fases-cocina': 'fases-cocina', 'pago-sin-registrar': 'mesa-3', 'pago-en-la-lista': 'mesa-3', 'pago-mesa-liberada': 'mesa-3' };
+  const url = { lista: 'lista', 'mesa-armando': 'mesa-2', 'mesa-cuentas': 'mesa-3', 'hoja-validar': 'hoja-validar', 'hoja-validar-cambio': 'hoja-validar-cambio', 'hoja-correcciones': 'hoja-corr', 'hoja-pasar': 'hoja-pasar', 'mesa-pagada': 'mesa-4', 'dar-entrada': 'dar-entrada', 'cerrar-primero': 'cerrar-primero', 'mesa-etiquetas': 'mesa-etiquetas', aparato: 'aparato', 'aparato-limite': 'aparato-limite', fases: 'fases', 'fases-cocina': 'fases-cocina', 'pago-sin-registrar': 'mesa-3', 'pago-en-la-lista': 'mesa-3', 'pago-mesa-liberada': 'mesa-3', 'sin-movimiento': 'quieta', 'sin-movimiento-mesa': 'quieta-mesa', 'sin-movimiento-en-la-mesa': 'quieta-flotante', 'hoja-seguro': 'quieta-mesa', 'hoja-no-se-puede-cerrar': 'quieta-flotante', 'hoja-cerrar-sin-movimiento': 'quieta-entrada' };
   for (const [ancho, alto] of [[375, 667], [390, 844], [820, 1180]]) {
     await pagina.setViewportSize({ width: ancho, height: alto });
     for (const [nombre, esperar] of Object.entries(pasos)) {

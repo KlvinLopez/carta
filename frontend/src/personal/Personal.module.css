@@ -341,6 +341,45 @@
   gap: var(--esp-3);
   background: var(--aviso-tenue);
 }
+/* La lista de mesas sin movimiento: una fila baja por mesa, para que con muchas no tape la rejilla ni la comanda nueva. */
+.quietas {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-2);
+}
+.quietas .quieta {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-3);
+  padding: var(--esp-1) var(--esp-1) var(--esp-1) var(--esp-4);
+  background: var(--aviso-tenue);
+}
+.abrirMesa {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  min-height: 44px;
+  border: 0;
+  background: none;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  line-height: 1.25;
+  text-align: left;
+  cursor: pointer;
+}
+.abrirMesa .mesaDatos {
+  font-weight: 400;
+}
+.sinMoverse {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-2);
+  background: var(--aviso-tenue);
+}
 .barra {
   display: flex;
   flex-wrap: wrap;
