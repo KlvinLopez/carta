@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { iniciarSondeo } from '../../compartido/eventos/sondeo';
 import { ErrorApi } from '../../compartido/http';
-import { claseDeError } from '../entrada/errores';
+import { claseDeError, esTransitorio } from '../entrada/errores';
 import type { SesionEstado } from '../entrada/servicio';
 import type { CuentaComensal, PendientesAlCerrar, ServicioCuenta } from './servicioCuenta';
 
@@ -29,6 +30,9 @@ export interface PropsUseCuenta {
   alSalirDeLaMesa?: () => void;
 }
 
+/** Cada cuánto se repite una lectura que falló con la cuenta cerrada; retrocede al doble hasta 30 s (supuesto). */
+export const REINTENTO_CUENTA_MS = 3_000;
+
 /** El estado de mi cuenta según la mesa: `armando`/`listo` pidiendo, o ya cerrada o pagada. */
 export function estadoDeMiCuenta(estado: SesionEstado | null): 'pidiendo' | 'cuenta_cerrada' | 'pagada' {
   const yo = estado?.miembros.find((m) => m.id === estado.yo)?.estado;
@@ -44,6 +48,8 @@ export function useCuenta({ estado, servicio, activa, alCerrarse, alSalirDeLaMes
   const [cuenta, setCuenta] = useState<CuentaComensal | null>(null);
   const [cargando, setCargando] = useState(false);
   const [aviso, setAviso] = useState<AvisoCuenta | null>(null);
+  /** La última lectura falló por algo que pasa solo (red, 429, 5xx). */
+  const [fallida, setFallida] = useState(false);
   const etag = useRef<string | null>(null);
   const enCurso = useRef(false);
   /** Sube al empezar y al terminar cada acción: una lectura pedida antes de ellas llega vieja y no se pinta. */
@@ -87,20 +93,25 @@ export function useCuenta({ estado, servicio, activa, alCerrarse, alSalirDeLaMes
     return 'generico';
   }, []);
 
-  const refrescar = useCallback(async () => {
+  const refrescar = useCallback(async (): Promise<{ ok: boolean; reintentarEn: number | null }> => {
     const mia = secuencia.current;
     try {
       const r = await servicio.obtener(etag.current);
-      if (!vivo.current || mia !== secuencia.current) return; // una acción pasó mientras tanto: su respuesta es más nueva
+      if (!vivo.current) return { ok: true, reintentarEn: null };
+      if (mia !== secuencia.current) return { ok: false, reintentarEn: null }; // una acción pasó mientras tanto: su respuesta es más nueva
       setAviso(null);
+      setFallida(false);
       if (!r.sinCambios) {
         etag.current = r.etag;
         setCuenta(r.cuenta);
       }
+      return { ok: true, reintentarEn: null };
     } catch (error) {
-      if (!vivo.current) return;
+      if (!vivo.current) return { ok: true, reintentarEn: null };
       const a = alFallar(error);
       if (a) setAviso(a);
+      setFallida(esTransitorio(error));
+      return { ok: false, reintentarEn: error instanceof ErrorApi ? error.reintentarEn : null };
     }
   }, [servicio, alFallar]);
 
@@ -111,6 +122,22 @@ export function useCuenta({ estado, servicio, activa, alCerrarse, alSalirDeLaMes
     void refrescar().finally(() => vivo.current && setCargando(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `estado` es lo que cambia con cada aviso del canal
   }, [leer, estado, refrescar]);
+
+  // T-4.57: con la cuenta cerrada una lectura fallida se repite sola. El canal no vuelve a avisar, y sin la cuenta el
+  // teléfono no sabe quién la cerró ni puede abrirla (el teléfono que despierta con la red a medias).
+  const reintenta = fallida && miCuenta === 'cuenta_cerrada';
+  useEffect(() => {
+    if (!reintenta) return;
+    const sondeo = iniciarSondeo({
+      cada: REINTENTO_CUENTA_MS,
+      primeraLecturaTrasCada: true,
+      leer: async () => {
+        const r = await refrescar();
+        return r.ok ? { tipo: 'detenida' } : { tipo: 'fallo', reintentarEnS: r.reintentarEn };
+      },
+    });
+    return () => sondeo.detener();
+  }, [reintenta, refrescar]);
 
   /** Una acción con candado: un doble toque no sale dos veces. La respuesta es la cuenta nueva. */
   const accion = useCallback(

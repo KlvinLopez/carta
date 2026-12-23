@@ -46,13 +46,21 @@ export interface PropsBienvenida {
   onVerMenu: () => void;
   /** «Agregar a alguien» (AC-42.5). */
   onAgregar?: () => void;
+  /** Sube cada vez que la cuenta que cerró el personal se abre sola (AC-29.19): la hoja del nombre se cierra. */
+  cierres?: number;
 }
 
 /** Tarjeta de bienvenida: restaurante, mesa, alias editable y aviso de privacidad. */
-export function Bienvenida({ datos, aviso = datos.aviso, onCambiarAlias, onVerMenu, onAgregar }: PropsBienvenida) {
+export function Bienvenida({ datos, aviso = datos.aviso, onCambiarAlias, onVerMenu, onAgregar, cierres = 0 }: PropsBienvenida) {
   const { sesion, yo, estado, regresa } = datos;
   const titulo = useFocoEnTitulo();
   const [editando, setEditando] = useState(false);
+  // Al pintar y no en un efecto, como los filtros del menú: se va en el mismo paso en que entra la hoja de la cuenta.
+  const [cierresVistos, setCierresVistos] = useState(cierres);
+  if (cierres !== cierresVistos) {
+    setCierresVistos(cierres);
+    setEditando(false);
+  }
   const restaurante = sesion.restaurante;
   const total = estado?.total_miembros ?? 1;
   const otros = estado?.miembros ?? [];

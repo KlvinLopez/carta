@@ -105,6 +105,17 @@ export function useOrden({
   );
   const [aviso, setAviso] = useState<AvisoOrden | null>(null);
   const [ocupado, setOcupado] = useState(false);
+  /**
+   * T-4.57: los ítems de lo último que se armaba, y cuántos «agregar» chocaron con la cuenta cerrada. Si el personal la
+   * cierra, lo que no salga en la cuenta no se pidió. Que la orden desaparezca (`null`) no los borra: es lo que pasa
+   * justo entonces.
+   */
+  const [porPedir, setPorPedir] = useState<string[]>([]);
+  const [perdidos, setPerdidos] = useState(0);
+  const anotarPorPedir = useCallback((o: MiOrden | null) => {
+    if (o) setPorPedir(o.estado === 'armando' ? o.items.map((i) => i.id) : []);
+  }, []);
+  const olvidarPorPedir = useCallback(() => setPorPedir([]), []);
   /** Hay una confirmación o un deshacer en vuelo (B3: guardar una nota no deshabilita «Confirmar»). */
   const [enCierre, setEnCierre] = useState(0);
   // C5: el enfriamiento de la llamada sobrevive a recargar (el servidor sigue limitando); `sessionStorage`, por sesión.
@@ -166,13 +177,15 @@ export function useOrden({
     const guardada = almacen.leer(sesionId);
     servidorRef.current = guardada;
     setOrden(guardada);
+    setPorPedir([]);
+    anotarPorPedir(guardada);
     setAviso(null);
     setRondaYaEnviada(false);
     terminada.current = false;
     claveConfirmar.current = null;
     claveNoVoy.current = null;
     claveLlamada.current = null;
-  }, [sesionId, almacen]);
+  }, [sesionId, almacen, anotarPorPedir]);
 
   // La mesa se cerró (por el canal o por una acción): la copia local, con notas libres, no se queda en el teléfono.
   useEffect(() => {
@@ -189,12 +202,13 @@ export function useOrden({
       if (terminada.current) return;
       servidorRef.current = nueva;
       setOrden(nueva);
+      anotarPorPedir(nueva);
       if (!sesionId) return;
       if (nueva && nueva.estado === "armando" && nueva.items.length > 0)
         almacen.guardar(sesionId, nueva);
       else almacen.borrar(sesionId);
     },
-    [sesionId, almacen],
+    [sesionId, almacen, anotarPorPedir],
   );
 
   // Lo que dice el canal. Con una acción en vuelo se espera su respuesta, que es más nueva.
@@ -306,6 +320,7 @@ export function useOrden({
           }
           const cambios = preciosCambiados(servidorRef.current, nueva);
           servidorRef.current = nueva;
+          anotarPorPedir(nueva);
           if (enVuelo.current === 1) {
             poner(nueva);
             if (cambios.length > 0) setAviso({ tipo: 'precio', cambios, confirmada: confirmando });
@@ -330,12 +345,17 @@ export function useOrden({
       cola.current = turno;
       return turno;
     },
-    [poner, fallar, aplicarCanal],
+    [poner, fallar, aplicarCanal, anotarPorPedir],
   );
 
   const agregar = useCallback(
     (platilloId: string, cantidad = 1, notas: string | null = null) =>
-      accion(() => servicio.agregar(platilloId, cantidad, notas), undefined, { sobrePlatillo: true }),
+      accion(() => servicio.agregar(platilloId, cantidad, notas), undefined, {
+        sobrePlatillo: true,
+        alFallar: (error) => {
+          if (error instanceof ErrorApi && error.codigo === 'CUENTA_CERRADA') setPerdidos((n) => n + 1);
+        },
+      }),
     [accion, servicio],
   );
 
@@ -476,6 +496,9 @@ export function useOrden({
     enCierre: enCierre > 0,
     aviso,
     descartarAviso: () => setAviso(null),
+    porPedir,
+    perdidos,
+    olvidarPorPedir,
     agregar,
     cambiar,
     quitar,

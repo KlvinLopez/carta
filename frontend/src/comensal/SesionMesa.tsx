@@ -23,6 +23,8 @@ import { BarraCuenta } from './cuenta/BarraCuenta';
 import { HojaCuenta } from './cuenta/HojaCuenta';
 import { almacenPropinaLocal, type AlmacenPropina } from './cuenta/propina';
 import { servicioCuentaReal, type ServicioCuenta } from './cuenta/servicioCuenta';
+import type { AlmacenCierre } from './cuenta/almacenCierre';
+import { useCierreDelPersonal } from './cuenta/useCierreDelPersonal';
 import { useCuenta } from './cuenta/useCuenta';
 import type { AlmacenFiltros } from './menu/filtros';
 import { MenuVista, type PropsMenuVista } from './menu/Menu';
@@ -75,6 +77,8 @@ export interface PropsSesionMesa {
   /** La propina por defecto del comensal: sólo en su teléfono (`carta:propina:v1`). */
   almacenPropina?: AlmacenPropina;
   almacenOrden?: AlmacenOrden;
+  /** La marca de «ya vi que me cerraron la cuenta» (`carta:cierre:v1`): sólo en su teléfono. */
+  almacenCierre?: AlmacenCierre;
   analitica?: Analitica;
   almacenFiltros?: AlmacenFiltros;
   espejo?: Espejo;
@@ -89,7 +93,7 @@ export interface PropsSesionMesa {
  * lista, sin esqueleto y sin otro `menu_view`). El menú se pide en cuanto `entrar` responde. Toda ruta
  * cuelga de `/m/<codigo>/…`.
  */
-export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almacenArmado = almacenArmadoLocal, servicio = servicioEntradaReal, servicioMenu = servicioMenuReal, servicioPlatillo = servicioPlatilloReal, servicioOrden = servicioOrdenReal, servicioCuenta = servicioCuentaReal, almacenPropina = almacenPropinaLocal, almacenOrden = almacenOrdenLocal, analitica, almacenFiltros, espejo = espejoLocal, irAMesa }: PropsSesionMesa) {
+export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almacenArmado = almacenArmadoLocal, servicio = servicioEntradaReal, servicioMenu = servicioMenuReal, servicioPlatillo = servicioPlatilloReal, servicioOrden = servicioOrdenReal, servicioCuenta = servicioCuentaReal, almacenPropina = almacenPropinaLocal, almacenOrden = almacenOrdenLocal, almacenCierre, analitica, almacenFiltros, espejo = espejoLocal, irAMesa }: PropsSesionMesa) {
   const entrada = useEntrada(codigo, servicio, espejo, pase);
   const navigate = useNavigate();
   const { vista } = entrada;
@@ -104,6 +108,7 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
   const memoriaBarra = useRef<unknown>(undefined);
   const [cuentaAbierta, setCuentaAbierta] = useState(false);
   const [ajustesAbiertos, setAjustesAbiertos] = useState(false);
+  const mesaCerrada = vista.fase === 'error' && (vista.clase === 'cerrada' || vista.clase === 'mesa_invalida' || vista.clase === 'fuera_de_la_mesa' || vista.clase === 'salio');
   // La orden vive por encima de las rutas: el estado de la mesa le llega por el canal de `useEntrada`, sin sondeo propio.
   const orden = useOrden({
     sesionId: vista.fase === 'lista' ? vista.sesion.id : null,
@@ -112,7 +117,7 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
     almacen: almacenOrden,
     alCerrarse: entrada.cerrarMesa,
     alSalirDeLaMesa: entrada.fueraDeLaMesa,
-    mesaCerrada: vista.fase === 'error' && (vista.clase === 'cerrada' || vista.clase === 'mesa_invalida' || vista.clase === 'fuera_de_la_mesa' || vista.clase === 'salio'),
+    mesaCerrada,
   });
   // Mi cuenta (T-3.15): se lee con la hoja abierta o ya cerrada; la mesa avisa por el canal, sin sondeo propio.
   const cuenta = useCuenta({
@@ -122,7 +127,8 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
     alCerrarse: entrada.cerrarMesa,
     alSalirDeLaMesa: entrada.fueraDeLaMesa,
   });
-  const { pathname: ruta } = useLocation();
+  const ubicacion = useLocation();
+  const ruta = ubicacion.pathname;
   // `menu_view` sólo con la pantalla del menú a la vista: ni la bienvenida ni el detalle de un platillo cuentan.
   const menuALaVista = ruta.replace(/\/+$/, '') === `${base}/menu`;
   // La entrada puede fallar sin que el servidor haya dicho nada definitivo (sin red no hay ni cookie ni `slug` que
@@ -312,6 +318,46 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
   const volverAlMenu = () => navigate(`${base}/menu`, { replace: true });
 
   const enDetalle = ruta.startsWith(`${base}/platillo/`);
+
+  // AC-29.19: la cuenta que cierra el personal se abre sola, y lo que hubiera encima se cierra. El foco se suelta antes:
+  // así no vuelve después a un campo que sacaría el teclado ni a un botón que ya no sirve.
+  const desdeMenu = (ubicacion.state as { desdeMenu?: boolean } | null)?.desdeMenu === true;
+  const abrirPorCierre = () => {
+    if (cuentaAbierta) return; // ya la está mirando: la hoja cambia sola y el foco es cosa suya
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    setOrdenAbierta(false);
+    setAgregarAbierta(false);
+    setAjustesAbiertos(false);
+    menu.quitarLoDeEncima();
+    if (enDetalle) {
+      // Como «Volver»: al regresar en el historial, «atrás» no vuelve a un platillo que ya no se puede pedir.
+      if (desdeMenu) navigate(-1);
+      else volverAlMenu();
+    }
+    setCuentaAbierta(true);
+  };
+  const cierre = useCierreDelPersonal({
+    sesionId: vista.fase === 'lista' ? vista.sesion.id : null,
+    cuenta,
+    porPedir: orden.porPedir,
+    perdidos: orden.perdidos,
+    olvidarPorPedir: orden.olvidarPorPedir,
+    mesaCerrada,
+    abrir: abrirPorCierre,
+    almacen: almacenCierre,
+  });
+  const cerrarHojaCuenta = () => {
+    cierre.alCerrarLaHoja();
+    setCuentaAbierta(false);
+  };
+  // Al irse la hoja, si quien la abrió ya no está (se abrió sola, o desde la orden), el foco queda en «Mi cuenta».
+  const barraCuenta = useRef<HTMLButtonElement>(null);
+  const habiaHojaCuenta = useRef(false);
+  useEffect(() => {
+    if (habiaHojaCuenta.current && !cuentaAbierta && (!document.activeElement || document.activeElement === document.body)) barraCuenta.current?.focus();
+    habiaHojaCuenta.current = cuentaAbierta;
+  }, [cuentaAbierta]);
+
   return (
     <>
     <Routes>
@@ -320,7 +366,7 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
         element={
           // Escanear enseña el menú (AC-42.1): sin ser comensal no hay bienvenida de la mesa, la pantalla es el menú.
           // Sin red y con la copia de esta mesa, también.
-          vista.fase === 'viendo' || slugCopia !== null ? <Navigate to={`${base}/menu`} replace /> : <VistaEntrada entrada={entrada} aviso={avisoBienvenida} onVerMenu={() => navigate(`${base}/menu`)} onAgregar={() => setAgregarAbierta(true)} otraMesa={otraMesa} />
+          vista.fase === 'viendo' || slugCopia !== null ? <Navigate to={`${base}/menu`} replace /> : <VistaEntrada entrada={entrada} aviso={avisoBienvenida} onVerMenu={() => navigate(`${base}/menu`)} onAgregar={() => setAgregarAbierta(true)} otraMesa={otraMesa} cierres={menu.cierres} />
         }
       />
       <Route
@@ -356,7 +402,7 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
         ...(cuenta.cuenta?.pago_validado ? ['pago'] : []),
       ]}
     />
-    {vista.fase === 'lista' && !enDetalle && (cuenta.miCuenta === 'pidiendo' ? <BarraOrden controlador={orden} memoria={memoriaBarra} onAbrir={() => setOrdenAbierta(true)} /> : <BarraCuenta cuenta={cuenta.cuenta} onAbrir={() => setCuentaAbierta(true)} />)}
+    {vista.fase === 'lista' && !enDetalle && (cuenta.miCuenta === 'pidiendo' ? <BarraOrden controlador={orden} memoria={memoriaBarra} onAbrir={() => setOrdenAbierta(true)} /> : <BarraCuenta cuenta={cuenta.cuenta} refBoton={barraCuenta} onAbrir={() => setCuentaAbierta(true)} />)}
     {vista.fase === 'viendo' && !enDetalle && (
       <BarraUnirme numeroMesa={vista.mesa.mesa_numero} cantidad={armado.cantidad} subtotal={armado.orden?.subtotal ?? null} onVerOrden={() => setOrdenAbierta(true)} onUnirme={() => void alUnirme()} />
     )}
@@ -415,11 +461,12 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
       <>
         <HojaCuenta
           abierta={cuentaAbierta}
-          onCerrar={() => setCuentaAbierta(false)}
+          onCerrar={cerrarHojaCuenta}
           controlador={cuenta}
           almacenPropina={almacenPropina}
+          sinPedir={cierre.sinPedir}
           onAjustes={() => {
-            setCuentaAbierta(false);
+            cerrarHojaCuenta();
             setAjustesAbiertos(true);
           }}
         />

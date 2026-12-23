@@ -67,16 +67,28 @@ export async function montarMesa(
     pase?: PaseInicial;
     /** Lo que `/m/llave` dejó sin subir (nombres): se dice una vez. */
     noSubieron?: string[];
-    sims?: { entrada: ReturnType<typeof crearServicioEntradaSimulado>; orden: ReturnType<typeof crearServicioOrdenSimulado> };
+    /** Los mismos servidores de una pantalla anterior (una recarga): `cuenta` ya trae su cableado. */
+    sims?: {
+      entrada: ReturnType<typeof crearServicioEntradaSimulado>;
+      orden: ReturnType<typeof crearServicioOrdenSimulado>;
+      cuenta?: ReturnType<typeof crearServicioCuentaSimulado>;
+    };
   } = {},
 ) {
   const entrada = opciones.sims?.entrada ?? crearServicioEntradaSimulado({ linea: { modo: 'normal' }, ...opciones.entrada });
   const orden = opciones.sims?.orden ?? crearServicioOrdenSimulado({ alCambiar: (o) => entrada.fijarMiOrden(o), ...opciones.orden });
-  // La cuenta cambia el estado del comensal en la mesa (como el servidor: cambia el ETag de su estado y avisa).
-  const cuenta = crearServicioCuentaSimulado({
-    alCambiar: (c) => entrada.fijarFase(c.estado === 'pagada' ? 'pagada' : c.estado === 'cuenta_cerrada' ? 'cuenta_cerrada' : 'armando'),
-    ...opciones.cuenta,
-  });
+  // La cuenta cambia el estado del comensal en la mesa (como el servidor: cambia el ETag de su estado y avisa) y, cerrada,
+  // descarta lo que se armaba y ya no deja pedir.
+  const cuenta =
+    opciones.sims?.cuenta ??
+    crearServicioCuentaSimulado({
+      alCambiar: (c) => {
+        if (c.estado === 'pidiendo') orden.reabrirCuenta();
+        else orden.cerrarCuenta();
+        entrada.fijarFase(c.estado === 'pagada' ? 'pagada' : c.estado === 'cuenta_cerrada' ? 'cuenta_cerrada' : 'armando');
+      },
+      ...opciones.cuenta,
+    });
   opciones.preparar?.({ entrada, orden, cuenta });
   const almacenPropina = almacenPropinaEnMemoria(opciones.propinaPorDefecto ?? null);
   const menu = crearServicioMenuSimulado();

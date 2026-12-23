@@ -34,13 +34,16 @@ const PARTIDAS_BASE = [
 export function crearServicioCuentaSimulado(opciones: OpcionesCuentaSimulado = {}) {
   let n = 0;
   let version = 0;
+  /** Cada cierre lleva su hora, como en la base: dos cierres de la misma cuenta se distinguen. */
+  let cierres = 0;
+  const horaDeCierre = () => new Date(Date.UTC(2026, 11, 7, 21, 0, cierres++)).toISOString();
   let pendientes = opciones.pendientesSinConfirmar ?? 0;
   const llamadas: { metodo: Metodo; argumentos: unknown[] }[] = [];
   const fallos: Partial<Record<Metodo, ErrorApi[]>> = {};
   const retenidas: Partial<Record<Metodo, Promise<void>>> = {};
 
   const partidas: Partida[] = (opciones.partidas ?? PARTIDAS_BASE).map((p) => ({
-    item_id: `00000000-0000-4000-8000-0000000e${String(++n).padStart(4, '0')}`,
+    item_id: `00000000-0000-4000-8000-0000000b${String(++n).padStart(4, '0')}`,
     platillo_id: `00000000-0000-4000-8000-0000000f${String(n).padStart(4, '0')}`,
     nombre: p.nombre,
     cantidad: p.cantidad,
@@ -105,7 +108,7 @@ export function crearServicioCuentaSimulado(opciones: OpcionesCuentaSimulado = {
       if (sube > 0) {
         cuenta = { ...cuenta, consumo_centavos: cuenta.consumo_centavos + sube };
       }
-      actualizar({ estado: 'cuenta_cerrada', propina_centavos: propina, cerrada: { en: '2026-12-07T21:00:00Z', por: { tipo: 'comensal' } } });
+      actualizar({ estado: 'cuenta_cerrada', propina_centavos: propina, cerrada: { en: horaDeCierre(), por: { tipo: 'comensal' } } });
       return copia();
     },
     async cambiarPropina(propina) {
@@ -137,7 +140,7 @@ export function crearServicioCuentaSimulado(opciones: OpcionesCuentaSimulado = {
      * cuenta de quien lo hizo; con `operador` fue el dueño desde su panel y sale como «El encargado» (AC-29.17).
      */
     cerrarPorPersonal(nombre: string, propina: number | null = null, tipo: 'personal' | 'operador' = 'personal') {
-      actualizar({ estado: 'cuenta_cerrada', propina_centavos: propina, cerrada: { en: '2026-12-07T21:00:00Z', por: autor(tipo, nombre) } });
+      actualizar({ estado: 'cuenta_cerrada', propina_centavos: propina, cerrada: { en: horaDeCierre(), por: autor(tipo, nombre) } });
     },
     /** El personal validó el pago: la propina ya no se puede cambiar (AC-37.8). */
     validarPago(nombre: string, tipo: 'personal' | 'operador' = 'personal') {

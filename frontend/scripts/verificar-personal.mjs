@@ -20,11 +20,14 @@
  *   D. el dueño da de baja ese aparato con la persona dentro: vuelve al aviso (AC-41.5), el primero sigue operando;
  *   E. por el camino de A y B, la tarjeta y el detalle dicen el nombre de cada fase y su reloj (AC-30.10 a AC-30.12):
  *      «Ordenando · 1 de 2 listos», «Comanda lista», «En cocina», «Atendida» con «Sobremesa», «Pagando», «Por
- *      limpiar» y «Libre»; y ninguna pantalla dice «flotante».
+ *      limpiar» y «Libre»; y ninguna pantalla dice «flotante»;
+ *   F. la cuenta que cierra Marisol se abre sola en el teléfono de un comensal con pantalla (T-4.57, AC-29.19): con un
+ *      platillo abierto, dice quién la cerró y que lo no confirmado no se pidió, con el foco ahí; si recarga sin haberla
+ *      cerrado se abre otra vez, cerrada ya no, y reabierta y vuelta a cerrar con la app fuera de la vista, sí.
  *
  * El primer aparato (el que corre A y B) se autoriza igual antes de A, sin contar como paso.
  */
-import { abrirNavegador, ComensalHttp, esperar as espera, limpio, PersonalDeGuion, PIN_DESARROLLO as PIN, prepararServidor, secreto, SLUG } from './comun.mjs';
+import { abrirNavegador, ComensalHttp, esperar as espera, limpio, PersonalDeGuion, PIN_DESARROLLO as PIN, prepararServidor, secreto, SLUG, unirseEnPantalla } from './comun.mjs';
 
 const CODIGO_DE_APARATO = /[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}/;
 let servidor;
@@ -47,12 +50,12 @@ async function main() {
   const ORIGEN = servidor.origen;
   // Las cifras las da otro aparato, ya autorizado y con su persona dentro: la pantalla de Marisol no cambia.
   const salon = await PersonalDeGuion.entrar(servidor, { persona: 'Lupita', aparato: 'Teléfono de Lupita' });
-  const [mesaA, mesaB] = servidor.mesas();
+  const [mesaA, mesaB, mesaF] = servidor.mesas();
   const nA = mesaA.numero;
   const nB = mesaB.numero;
   const sentar = (mesa) => ComensalHttp.sentar(servidor, salon, mesa);
   const menu = await (await fetch(`${ORIGEN}/api/v1/p/menu/${SLUG}`)).json();
-  const platillo = menu.categorias.flatMap((c) => c.platillos).find((p) => p.disponible !== false).id;
+  const { id: platillo, nombre: nombrePlatillo } = menu.categorias.flatMap((c) => c.platillos).find((p) => p.disponible !== false);
 
   const navegador = await abrirNavegador();
   const pagina = await (await navegador.newContext({ reducedMotion: 'reduce', viewport: { width: 820, height: 1180 } })).newPage();
@@ -128,6 +131,62 @@ async function main() {
     anotar('B. mandar la ronda y cancelar un ítem antes de la cocina lo deja «cancelado»', true);
     anotar('E. la tarjeta y el detalle dicen el nombre de cada fase y su reloj, sin «flotante»', faltan.length === 0, `faltó: ${faltan.join('; ')}`);
 
+    // F. La cuenta que cierra el personal se abre sola en el teléfono del comensal. Va con la tablet de la barra, antes de C.
+    const cliente = await (await navegador.newContext({ reducedMotion: 'reduce', viewport: { width: 390, height: 844 } })).newPage();
+    cliente.setDefaultTimeout(15_000);
+    const suMesa = `${ORIGEN}/m/${mesaF.codigo}`;
+    const miCuenta = cliente.getByRole('dialog', { name: 'Mi cuenta' });
+    const seAbre = () => miCuenta.getByRole('heading', { name: 'Marisol cerró tu cuenta.' }).waitFor().then(() => true, () => false);
+    const barra = cliente.getByRole('button', { name: /^Mi cuenta · / });
+    const elPlatillo = async () => {
+      await cliente.getByRole('button', { name: new RegExp(nombrePlatillo) }).first().click();
+      await cliente.getByRole('button', { name: /^Agregar a mi orden/ }).click();
+    };
+    await cliente.goto(suMesa);
+    await unirseEnPantalla(cliente, (await salon.darEntrada(mesaF.numero)).cifras);
+    await elPlatillo();
+    await cliente.getByRole('button', { name: 'Volver al menú' }).click();
+    await cliente.getByRole('button', { name: /^Mi orden/ }).click();
+    await cliente.getByRole('button', { name: /^Confirmar mi orden/ }).click(); // sólo hay un comensal: sale la comanda
+    await cliente.getByText(/Ronda 1/).first().waitFor();
+    await cliente.keyboard.press('Escape');
+    await elPlatillo(); // lo de la siguiente ronda se queda sin confirmar, con el detalle abierto
+
+    await pagina.goto(`${ORIGEN}/staff/${SLUG}`);
+    await tarjeta(mesaF.numero).click();
+    const cerrarLaSuya = pagina.getByRole('button', { name: /^Cerrar la cuenta de / });
+    await cerrarLaSuya.click();
+
+    const alMomento = await seAbre();
+    const dice = (await miCuenta.getByText(/Ya no puedes pedir desde tu teléfono/).isVisible()) && (await miCuenta.getByText('Lo que no habías confirmado no se pidió.').isVisible());
+    const sinDetalle = await cliente.waitForFunction(() => !location.pathname.includes('/platillo/'), null, { timeout: 5000 }).then(() => true, () => false);
+    const foco = await cliente.evaluate(() => document.activeElement?.textContent ?? '');
+    const unaSola = (await cliente.getByRole('dialog').count()) === 1;
+    await cliente.goBack();
+    await espera(500);
+    const atras = !new URL(cliente.url()).pathname.includes('/platillo/');
+
+    await cliente.goto(suMesa); // no la había cerrado: al volver a cargar se abre otra vez
+    const trasRecargar = await seAbre();
+    if (trasRecargar) await miCuenta.getByRole('button', { name: 'Cerrar la hoja de mi cuenta' }).click();
+    const focoEnLaBarra = await cliente.waitForFunction(() => document.activeElement?.textContent?.startsWith('Mi cuenta'), null, { timeout: 5000 }).then(() => true, () => false);
+    await cliente.goto(suMesa);
+    await barra.waitFor();
+    await espera(1500);
+    const unaVez = (await cliente.getByRole('dialog').count()) === 0;
+
+    await cliente.goto('about:blank');
+    await pagina.getByRole('button', { name: /^Reabrir la cuenta de / }).click();
+    await cerrarLaSuya.waitFor();
+    await espera(500);
+    await cerrarLaSuya.click();
+    await pagina.getByRole('button', { name: /^Reabrir la cuenta de / }).waitFor();
+    await cliente.goto(suMesa);
+    const otroCierre = await seAbre();
+    const pasos = { alMomento, dice, sinDetalle, foco: foco === 'Marisol cerró tu cuenta.', unaSola, atras, trasRecargar, focoEnLaBarra, unaVez, otroCierre };
+    const fallaron = Object.keys(pasos).filter((k) => !pasos[k]);
+    anotar('F. la cuenta que cierra el personal se abre sola: al momento, tras recargar, una vez por cierre y al volver', fallaron.length === 0, `falló: ${fallaron.join(', ')}`);
+
     // C. Otro aparato (el teléfono de un mesero): sin autorizar no ve nombres; al aprobarlo pasa solo a la lista.
     const otro = await (await navegador.newContext({ reducedMotion: 'reduce', viewport: { width: 375, height: 667 } })).newPage();
     await otro.goto(`${ORIGEN}/staff/${SLUG}`);
@@ -159,7 +218,7 @@ async function main() {
   const fallos = resultados.filter((r) => !r).length;
   console.log(`${resultados.length - fallos} de ${resultados.length} pasos ok`);
   await servidor.detener();
-  process.exit(fallos === 0 && resultados.length === 5 ? 0 : 1);
+  process.exit(fallos === 0 && resultados.length === 6 ? 0 : 1);
 }
 await main().catch(async (e) => {
   console.error(limpio(e.message));

@@ -252,7 +252,16 @@ export function useControladorMenu({ slug, servicio, analitica, almacen = almace
     if (tarjeta?.isConnected) tarjeta.focus({ preventScroll: true });
   }, []);
 
-  return { estado, reintentar, recordarTarjeta, devolverFoco, escrito, setEscrito, consulta, filtros, aplicarFiltros, limpiarTodo };
+  // T-4.57: la cuenta que cerró el personal se abre sobre el menú. La búsqueda y la hoja de filtros se cierran (los
+  // filtros guardados se quedan) y la tarjeta que se abrió ya no recibe el foco al quitarse el detalle.
+  const [cierres, setCierres] = useState(0);
+  const quitarLoDeEncima = useCallback(() => {
+    setEscrito('');
+    abierta.current = null;
+    setCierres((n) => n + 1);
+  }, []);
+
+  return { estado, reintentar, recordarTarjeta, devolverFoco, escrito, setEscrito, consulta, filtros, aplicarFiltros, limpiarTodo, cierres, quitarLoDeEncima };
 }
 
 export type ControladorMenu = ReturnType<typeof useControladorMenu>;
