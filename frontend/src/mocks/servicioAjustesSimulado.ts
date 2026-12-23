@@ -16,6 +16,7 @@ export const restauranteSemilla: Restaurante = {
   creado_en: '2026-11-01T12:00:00Z',
   horario: { horario: null, zona_horaria: 'America/Mexico_City' },
   variante_entrada: 'segura',
+  enlace_personal: 'https://carta.cooking/staff/taqueria-el-paso',
 };
 
 type Metodo = keyof ServicioAjustes;

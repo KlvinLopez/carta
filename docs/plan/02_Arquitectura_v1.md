@@ -66,7 +66,7 @@ flowchart LR
 | Calidad | `ruff` (lint **y** formato) · `mypy` · `pytest` | Un solo formateador; `black` se retira |
 | Base de datos | PostgreSQL 16 en la misma VM (contenedor con volumen) | Transacciones ACID entre sesión, orden y comanda; cero costo adicional |
 | Archivos | Cloudflare R2 (API S3) · en desarrollo, carpeta local o MinIO | 10 GB gratis y **egreso gratis**: las fotos son lo que más tráfico genera |
-| Frontend | Vite · React 18 · TypeScript · una SPA con tres áreas (`/m`, `/staff`, `/admin`) con *code splitting* · PWA | El prototipo ya está en React; tres áreas en un build evitan tres pipelines |
+| Frontend | Vite · React 18 · TypeScript · dos páginas del mismo build (ADR-023): la carta (`/m`, `/staff`, PWA) y el panel (`/admin`, sin worker), con *code splitting* | El prototipo ya está en React; un solo build evita tres pipelines, y el panel en su dirección no comparte origen con la carta |
 | Servidor web | Caddy 2 | HTTPS automático, sirve los estáticos, proxy a la API, cabeceras de seguridad en 10 líneas |
 | Borde | Cloudflare plan gratuito (proxy naranja) | DNS, TLS, caché del menú y estáticos, límites de tasa, protección DDoS |
 | Autenticación | Comensal: JWT de invitado en cookie (ADR-003) · Personal: PIN → cookie de 12 h (ADR-013) · Operador: Firebase Auth (Google y enlace por correo) | Tres audiencias, tres mecanismos, ninguno comparte credenciales |

@@ -1,11 +1,12 @@
 #!/usr/bin/env node
-// Presupuesto del bundle inicial de la PWA (T-0.5, T-2.7).
+// Presupuesto del bundle inicial de las dos páginas (T-0.5, T-2.7, T-4.40).
 //
-// Mide lo que el navegador descarga para pintar la primera pantalla: los <script type="module">,
-// los <link rel="modulepreload"> y las hojas <link rel="stylesheet"> que referencia dist/index.html,
-// más el propio HTML. Los trozos que entran con React.lazy (uno por área, `Area-*.js`) no cuentan:
-// se descargan al navegar; este script exige que existan al menos dos (panel y personal; el comensal va en la entrada, T-2.5) y que index.html no los
-// referencie (guarda del code splitting, punto del Entregable de T-0.5).
+// El build saca dos: `index.html`, la carta (comensal y personal), y `panel.html`, el panel del operador en su propia
+// dirección (ADR-023). De cada una mide lo que el navegador descarga para pintar la primera pantalla: los
+// <script type="module">, los <link rel="modulepreload"> y las hojas <link rel="stylesheet"> que referencia, más el
+// propio HTML. Lo que entra con React.lazy no cuenta: se descarga al navegar. En la carta exige que el personal sea
+// su propio trozo (`Area-personal-*.js`; el comensal va en la entrada, T-2.5) y que nada del panel se alcance desde
+// `index.html`; en el panel, que cada pantalla sea un trozo y que no traiga manifiesto.
 //
 // Decisión: el presupuesto es de JS + CSS + HTML. Las fuentes precargadas (≈ 55 KB en woff2) no
 // entran en los 250 KB: se sirven con caché de un año y no bloquean el pintado (font-display: swap).
@@ -20,25 +21,20 @@ import { fileURLToPath } from 'node:url';
 import { archivosDeLaPrecarga, calcularArmazon, listarDist } from './armazon.mjs';
 
 const LIMITE_BYTES = 250 * 1024;
-// El comensal va en la entrada (T-2.5, AC-01.1); el panel y el personal siguen en su propio trozo.
-const MINIMO_TROZOS_AREA = 2;
 const raiz = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 // `PRESUPUESTO_DIST` sólo lo usa la prueba de este script (src/presupuesto.test.ts) para apuntar a un dist falso.
 const dist = resolve(process.env.PRESUPUESTO_DIST ?? join(raiz, 'dist'));
 const indice = join(dist, 'index.html');
+const indicePanel = join(dist, 'panel.html');
 
 const fallar = (mensaje, codigo = 1) => {
   console.error(mensaje);
   process.exit(codigo);
 };
 
-if (!existsSync(indice)) {
-  fallar(`No existe ${indice}. Corre antes: npm --prefix frontend run build`, 2);
+for (const pagina of [indice, indicePanel]) {
+  if (!existsSync(pagina)) fallar(`No existe ${pagina}. Corre antes: npm --prefix frontend run build`, 2);
 }
-
-// Sin comentarios HTML: una etiqueta comentada no se descarga.
-const html = readFileSync(indice, 'utf8');
-const htmlVivo = html.replace(/<!--[\s\S]*?-->/g, '');
 
 /** Atributos de una etiqueta sin depender del orden ni de las comillas. */
 function atributosDe(etiqueta) {
@@ -49,30 +45,39 @@ function atributosDe(etiqueta) {
   return atributos;
 }
 
-const rutas = new Set();
-let scriptsModulo = 0;
-for (const [etiqueta, nombre] of htmlVivo.matchAll(/<(script|link)\b[^>]*>/gi)) {
-  const a = atributosDe(etiqueta);
-  if (nombre.toLowerCase() === 'script') {
-    if ((a.type ?? '').toLowerCase() === 'module' && a.src) {
-      rutas.add(a.src);
-      scriptsModulo += 1;
+/** Lo que una página pide para pintar: rutas de sus módulos, `modulepreload` y hojas de estilo. */
+function inicialesDe(pagina, html) {
+  // Sin comentarios HTML: una etiqueta comentada no se descarga.
+  const vivo = html.replace(/<!--[\s\S]*?-->/g, '');
+  const rutas = new Set();
+  let scriptsModulo = 0;
+  for (const [etiqueta, nombre] of vivo.matchAll(/<(script|link)\b[^>]*>/gi)) {
+    const a = atributosDe(etiqueta);
+    if (nombre.toLowerCase() === 'script') {
+      if ((a.type ?? '').toLowerCase() === 'module' && a.src) {
+        rutas.add(a.src);
+        scriptsModulo += 1;
+      }
+    } else {
+      const rel = (a.rel ?? '').toLowerCase().split(/\s+/);
+      if (rel.includes('manifest') && pagina === 'panel.html') fallar('\ndist/panel.html enlaza un manifiesto: el panel no se instala (ADR-023).');
+      if ((rel.includes('modulepreload') || rel.includes('stylesheet') || (rel.includes('preload') && a.as === 'style')) && a.href) rutas.add(a.href);
     }
-  } else {
-    const rel = (a.rel ?? '').toLowerCase().split(/\s+/);
-    if ((rel.includes('modulepreload') || rel.includes('stylesheet') || (rel.includes('preload') && a.as === 'style')) && a.href) rutas.add(a.href);
   }
+  if (scriptsModulo === 0) fallar(`dist/${pagina} no tiene ningún <script type="module">: ¿la build falló?`, 2);
+  return rutas;
 }
 
-if (scriptsModulo === 0) {
-  fallar('dist/index.html no tiene ningún <script type="module">: ¿la build falló?', 2);
-}
+const html = readFileSync(indice, 'utf8');
+const htmlPanel = readFileSync(indicePanel, 'utf8');
+const rutas = inicialesDe('index.html', html);
+const rutasPanel = inicialesDe('panel.html', htmlPanel);
 
 /** Ruta absoluta dentro de dist/, o falla si apunta fuera. */
 function archivoDe(ruta) {
   const archivo = resolve(dist, ruta.replace(/^\//, ''));
-  if (!archivo.startsWith(dist + sep)) fallar(`index.html referencia ${ruta}, fuera de dist/`, 2);
-  if (!existsSync(archivo)) fallar(`index.html referencia ${ruta} pero no existe en dist/`, 2);
+  if (!archivo.startsWith(dist + sep)) fallar(`Una página referencia ${ruta}, fuera de dist/`, 2);
+  if (!existsSync(archivo)) fallar(`Una página referencia ${ruta} pero no existe en dist/`, 2);
   return archivo;
 }
 
@@ -81,27 +86,33 @@ const brotli = (buf) =>
   brotliCompressSync(buf, { params: { [constants.BROTLI_PARAM_QUALITY]: 11 } }).length;
 const kb = (n) => (n / 1024).toFixed(1).padStart(7) + ' KB';
 
-let totalCrudo = 0;
-let totalGzip = 0;
-let totalBrotli = 0;
-const filas = [];
-const sumar = (contenido, nombre) => {
-  const g = gzip(contenido);
-  const b = brotli(contenido);
-  totalCrudo += contenido.length;
-  totalGzip += g;
-  totalBrotli += b;
-  filas.push(`${kb(contenido.length)}  ${kb(g)}  ${kb(b)}  ${nombre}`);
-};
-for (const ruta of [...rutas].sort()) sumar(readFileSync(archivoDe(ruta)), ruta);
-sumar(Buffer.from(html), '/index.html');
+/** Imprime la tabla de una página y devuelve su total gzip. */
+function medir(titulo, pagina, contenidoHtml, referencias) {
+  let totalCrudo = 0;
+  let totalGzip = 0;
+  let totalBrotli = 0;
+  const filas = [];
+  const sumar = (contenido, nombre) => {
+    const g = gzip(contenido);
+    const b = brotli(contenido);
+    totalCrudo += contenido.length;
+    totalGzip += g;
+    totalBrotli += b;
+    filas.push(`${kb(contenido.length)}  ${kb(g)}  ${kb(b)}  ${nombre}`);
+  };
+  for (const ruta of [...referencias].sort()) sumar(readFileSync(archivoDe(ruta)), ruta);
+  sumar(Buffer.from(contenidoHtml), `/${pagina}`);
+  console.log(titulo);
+  console.log('     crudo       gzip     brotli  archivo');
+  for (const fila of filas) console.log(fila);
+  console.log('-'.repeat(72));
+  console.log(`${kb(totalCrudo)}  ${kb(totalGzip)}  ${kb(totalBrotli)}  total`);
+  console.log(`Límite (gzip): ${kb(LIMITE_BYTES)}  ·  usado: ${((totalGzip / LIMITE_BYTES) * 100).toFixed(0)} %\n`);
+  return totalGzip;
+}
 
-console.log('Bundle inicial (lo que carga la primera pantalla, sin los trozos de cada área)');
-console.log('     crudo       gzip     brotli  archivo');
-for (const fila of filas) console.log(fila);
-console.log('-'.repeat(72));
-console.log(`${kb(totalCrudo)}  ${kb(totalGzip)}  ${kb(totalBrotli)}  total`);
-console.log(`Límite (gzip): ${kb(LIMITE_BYTES)}  ·  usado: ${((totalGzip / LIMITE_BYTES) * 100).toFixed(0)} %`);
+const totalGzip = medir('Bundle inicial de la carta (lo que carga la primera pantalla)', 'index.html', html, rutas);
+const totalGzipPanel = medir('Bundle inicial del panel', 'panel.html', htmlPanel, rutasPanel);
 
 // Guarda del SDK de Firebase (T-1.10): pesa ~47 KB gzip y sólo lo necesita `/admin`. Si alguna forma
 // de import (estático, `import 'firebase/auth'` con efecto lateral, `export … from`, `require`) lo
@@ -120,6 +131,16 @@ const conSentry = [...rutas]
   .map((ruta) => [ruta, readFileSync(archivoDe(ruta), 'utf8')])
   .filter(([, contenido]) => MARCAS_SENTRY.some((marca) => contenido.includes(marca)))
   .map(([ruta]) => ruta);
+// En el panel, la configuración de Firebase (con su `authDomain`) va en la entrada desde que el área no es un trozo
+// aparte: su marca del SDK es sólo la del cliente de la API de Google, que la app no escribe.
+const conSdkEnElPanel = [...rutasPanel].filter((ruta) => readFileSync(archivoDe(ruta), 'utf8').includes('identitytoolkit'));
+const conSentryEnElPanel = [...rutasPanel].filter((ruta) => MARCAS_SENTRY.some((marca) => readFileSync(archivoDe(ruta), 'utf8').includes(marca)));
+if (conSdkEnElPanel.length > 0) {
+  fallar(`\nEl SDK de Firebase está en la carga inicial del panel (${conSdkEnElPanel.join(', ')}): debe entrar sólo con import() desde admin/acceso/proveedor.ts.`);
+}
+if (conSentryEnElPanel.length > 0) {
+  fallar(`\nEl SDK de Sentry está en la carga inicial del panel (${conSentryEnElPanel.join(', ')}): debe entrar sólo con import().`);
+}
 if (conSentry.length > 0) {
   fallar(
     `\nEl SDK de Sentry está en la carga inicial (${conSentry.join(', ')}): debe entrar sólo con import() desde observabilidad/index.ts.`,
@@ -131,23 +152,15 @@ if (conSdk.length > 0) {
   );
 }
 
-// Guarda del code splitting: un trozo por área, y ninguno en la carga inicial.
+// Guarda del code splitting: el personal es su propio trozo, fuera de la carga inicial de la carta.
 const carpetaAssets = join(dist, 'assets');
 const trozosArea = existsSync(carpetaAssets)
   ? readdirSync(carpetaAssets).filter((n) => /^Area-.*\.js$/.test(n))
   : [];
 console.log(`Trozos de área (React.lazy): ${trozosArea.length} → ${trozosArea.join(', ') || 'ninguno'}`);
-// Por nombre, además del conteo: el panel y el personal deben ser trozos propios (un `import` estático de uno de
-// ellos en la entrada se notaba sólo por el número, y otro `Area-*` cualquiera lo disimulaba).
-for (const area of ['admin', 'personal']) {
-  if (!trozosArea.some((n) => n.startsWith(`Area-${area}-`))) {
-    fallar(`\nCode splitting roto: falta dist/assets/Area-${area}-*.js (el ${area === 'admin' ? 'panel' : 'personal'} debe ser su propio trozo, no entrar en la carga inicial).`);
-  }
-}
-if (trozosArea.length < MINIMO_TROZOS_AREA) {
-  fallar(
-    `\nCode splitting roto: se esperaban ≥ ${MINIMO_TROZOS_AREA} trozos dist/assets/Area-*.js (uno por área) y hay ${trozosArea.length}.`,
-  );
+// Por nombre: un `import` estático del personal en la entrada se notaba sólo por el número de trozos.
+if (!trozosArea.some((n) => n.startsWith('Area-personal-'))) {
+  fallar('\nCode splitting roto: falta dist/assets/Area-personal-*.js (el personal debe ser su propio trozo, no entrar en la carga inicial).');
 }
 const referenciados = trozosArea.filter((n) => [...rutas].some((r) => r.endsWith('/' + n)));
 if (referenciados.length > 0) {
@@ -169,8 +182,10 @@ for (const [pantalla, prefijo] of [
   if (trozos.length === 0) {
     fallar(`\nCode splitting roto: falta dist/assets/${prefijo}-*.js (la pantalla ${pantalla} debe cargarse con React.lazy).`);
   }
-  if (trozos.some((n) => [...rutas].some((r) => r.endsWith('/' + n)))) {
-    fallar(`\nCode splitting roto: index.html carga de inicio ${trozos.join(', ')}.`);
+  for (const [pagina, referencias] of [['index.html', rutas], ['panel.html', rutasPanel]]) {
+    if (trozos.some((n) => [...referencias].some((r) => r.endsWith('/' + n)))) {
+      fallar(`\nCode splitting roto: ${pagina} carga de inicio ${trozos.join(', ')}.`);
+    }
   }
 }
 
@@ -196,6 +211,30 @@ if (intrusos.length > 0) {
   fallar(`\nEl grafo del comensal arrastra lo que no es suyo: ${intrusos.join('; ')}.`);
 }
 
+// Nada del panel en la carta (ADR-023): ni de inicio, ni con un `import()`, ni en un trozo del personal. Se sigue todo
+// `.js` que la carta nombra desde su entrada y se mira el contenido: las rutas de su API y las marcas de Firebase.
+const MARCAS_DEL_PANEL = ['/api/v1/admin', ...MARCAS_SDK];
+const NOMBRES_DEL_PANEL = /^(?:panel|Area-admin|Pantalla[A-Z]\w*|Asistente|index\.esm)-/;
+const enAssets = new Set(existsSync(carpetaAssets) ? readdirSync(carpetaAssets) : []);
+function alcanzablesDesde(referencias) {
+  const vistos = new Set();
+  const pendientes = [...referencias].map((r) => r.split('/').pop()).filter((n) => n.endsWith('.js'));
+  while (pendientes.length > 0) {
+    const nombre = pendientes.pop();
+    if (vistos.has(nombre) || !enAssets.has(nombre)) continue;
+    vistos.add(nombre);
+    const codigo = readFileSync(join(carpetaAssets, nombre), 'utf8');
+    for (const m of codigo.matchAll(/["'`](?:\.{1,2}\/|\/?assets\/)([\w.-]+\.js)["'`]/g)) pendientes.push(m[1]);
+  }
+  return [...vistos];
+}
+const delPanelEnLaCarta = alcanzablesDesde(rutas).filter(
+  (n) => NOMBRES_DEL_PANEL.test(n) || MARCAS_DEL_PANEL.some((marca) => readFileSync(join(carpetaAssets, n), 'utf8').includes(marca)),
+);
+if (delPanelEnLaCarta.length > 0) {
+  fallar(`\nLa carta alcanza código del panel: ${delPanelEnLaCarta.join(', ')}.`);
+}
+
 // Lo que el service worker precarga (armazón del comensal): peso comprimido de cada archivo, para vigilarlo.
 const precarga = archivosDeLaPrecarga(dist, archivosDist);
 let precargaCruda = 0;
@@ -208,9 +247,15 @@ for (const ruta of precarga) {
   precargaCruda += contenido.length;
   precargaGzip += gzip(contenido);
 }
-console.log(`Precarga del service worker: ${precarga.length} archivos, ${kb(precargaCruda).trim()} crudo, ${kb(precargaGzip).trim()} gzip (sin los trozos de /admin ni Firebase)`);
+console.log(`Precarga del service worker: ${precarga.length} archivos, ${kb(precargaCruda).trim()} crudo, ${kb(precargaGzip).trim()} gzip (sin nada del panel)`);
+// El worker es de la carta: ni la página del panel ni sus archivos se guardan en el teléfono de un comensal.
+const soloDelPanel = new Set(['panel.html', ...[...rutasPanel].map((r) => r.replace(/^\//, ''))]);
+const precargadosDelPanel = precarga.filter((ruta) => soloDelPanel.has(ruta) && !rutas.has(`/${ruta}`));
+if (precargadosDelPanel.length > 0) {
+  fallar(`\nLa precarga del service worker lleva archivos del panel: ${precargadosDelPanel.join(', ')}.`);
+}
 
-if (totalGzip > LIMITE_BYTES) {
-  fallar(`\nPresupuesto excedido: ${kb(totalGzip)} gzip > ${kb(LIMITE_BYTES)}.`);
+for (const [pagina, total] of [['la carta', totalGzip], ['el panel', totalGzipPanel]]) {
+  if (total > LIMITE_BYTES) fallar(`\nPresupuesto excedido en ${pagina}: ${kb(total)} gzip > ${kb(LIMITE_BYTES)}.`);
 }
 console.log('\nPresupuesto en verde.');

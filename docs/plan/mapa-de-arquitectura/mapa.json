@@ -624,7 +624,7 @@
       "id": "pwa",
       "nombre": "La PWA y su service worker",
       "grupo": "borde",
-      "resuelve": "Que el comensal vea el menú en segundos en un teléfono cualquiera, que lo siga viendo si se cae la señal, y que las tres áreas (comensal, personal, dueño) compartan un solo build sin cargar lo que no usan.",
+      "resuelve": "Que el comensal vea el menú en segundos en un teléfono cualquiera, que lo siga viendo si se cae la señal, y que las tres áreas salgan de un solo build sin cargar lo que no usan: comensal y personal en la página de la carta, el dueño en la suya, sin worker (ADR-023).",
       "como": [
         {
           "ruta": "frontend/src/sw.ts",
@@ -654,7 +654,7 @@
         },
         {"t": "vite-plugin-pwa 2.0.0 con Workbox 7.4.1.", "fuente": "frontend/package-lock.json"},
         {
-          "t": "Vitest 5.1.2 para las pruebas; el SDK de Firebase 13.5.0 sólo por `import()` en `/admin`.",
+          "t": "Vitest 5.1.2 para las pruebas; el SDK de Firebase 13.5.0 sólo por `import()` en el panel (`panel.html`).",
           "fuente": "frontend/package-lock.json"
         }
       ],

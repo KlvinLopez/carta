@@ -96,7 +96,8 @@ function Enlaces({ restaurante }: { restaurante: Restaurante }) {
         Ir a Mesas
       </Link>
       <ul className={c.enlaces}>
-        <CopiarEnlace etiqueta="Entrada del personal" url={`${window.location.origin}/staff/${restaurante.slug}`} />
+        {/* El enlace es del servidor: el panel vive en otra dirección que la carta (AC-43.9). */}
+        <CopiarEnlace etiqueta="Entrada del personal" url={restaurante.enlace_personal} />
       </ul>
     </section>
   );

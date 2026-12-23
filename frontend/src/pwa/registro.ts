@@ -27,15 +27,17 @@ export function registrarServiceWorker(
 
 /**
  * Deja la app sin worker ni copias: la salida cuando una pestaña vieja pide un trozo que el servidor ya
- * no tiene (ver `recarga.ts`) y, de paso, la marcha atrás si un worker se portara mal.
+ * no tiene (ver `recarga.ts`), la marcha atrás si un worker se portara mal y lo que hace el panel al
+ * arrancar (`panel.tsx`). `conservar` dice qué alcances no se dan de baja; hoy, ninguno.
  */
 export async function liberarServiceWorker(
   navegador: { serviceWorker?: Pick<ServiceWorkerContainer, 'getRegistrations'> } = navigator,
   almacenes: Pick<CacheStorage, 'keys' | 'delete'> | undefined = typeof caches === 'undefined' ? undefined : caches,
+  conservar: (alcance: string) => boolean = () => false,
 ): Promise<void> {
   try {
     const registros = (await navegador.serviceWorker?.getRegistrations()) ?? [];
-    await Promise.all(registros.map((r) => r.unregister()));
+    await Promise.all(registros.filter((r) => !conservar(r.scope)).map((r) => r.unregister()));
     if (almacenes) await Promise.all((await almacenes.keys()).map((k) => almacenes.delete(k)));
   } catch {
     // Mejor recargar con lo que haya que quedarse en blanco.

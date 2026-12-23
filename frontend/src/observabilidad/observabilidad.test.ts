@@ -135,6 +135,9 @@ it.each([
   ['127.0.0.1', 'desarrollo'],
   ['staging.carta.cooking', 'staging'],
   ['carta.cooking', 'produccion'],
+  ['panel.localhost', 'desarrollo'],
+  ['panel-staging.carta.cooking', 'staging'],
+  ['panel.carta.cooking', 'produccion'],
 ] as const)('entornoDe(%s) = %s', (host, entorno) => {
   expect(entornoDe(host)).toBe(entorno);
 });

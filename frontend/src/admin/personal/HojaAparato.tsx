@@ -7,19 +7,36 @@ import { Campo } from '../alta/Campo';
 import c from '../gestion/Gestion.module.css';
 import { errorDeCampo, largoEnPuntos, mensajeDe } from '../gestion/mensajes';
 import { TOPES_APARATOS, type Aparato } from './aparatos';
-import { hayLectorQr, iniciarLectura, type Lectura } from './camara';
+import { hayLectorQr, iniciarLectura, type Lectura, type MotivoSinCamara } from './camara';
 
 export const AVISO_DE_SEGURIDAD =
   'Aprueba sólo un código que veas en un aparato que tengas enfrente. Carta nunca te va a pedir un código.';
 
 const errorNombreLargo = `El nombre admite hasta ${TOPES_APARATOS.nombre} caracteres.`;
 
+const ESCRIBE = 'Escribe el código que ves en el aparato.';
+/** Por qué no se puede usar la cámara (AC-43.20). El campo del código está siempre arriba. */
+const SIN_CAMARA: Record<MotivoSinCamara, string> = {
+  'sin-lector': `Este navegador no lee códigos con la cámara. ${ESCRIBE}`,
+  denegado: 'El navegador tiene bloqueada la cámara. Permítela en los ajustes del sitio o escribe el código que ves en el aparato.',
+  'sin-camara': `No encontramos una cámara en este equipo. ${ESCRIBE}`,
+  otro: `No pudimos abrir la cámara. ${ESCRIBE}`,
+};
+
+function MotivoCamara({ motivo }: { motivo: MotivoSinCamara }) {
+  return (
+    <p className={c.ayuda} role="status">
+      {SIN_CAMARA[motivo]}
+    </p>
+  );
+}
+
 /** Escáner opcional: sólo existe si el navegador trae `BarcodeDetector`; la cámara se apaga al cerrar y al ocultarse la página. */
 function Escaner({ alLeer }: { alLeer: (codigo: string) => void }) {
   const video = useRef<HTMLVideoElement>(null);
   const lectura = useRef<Lectura | null>(null);
   const [encendida, setEncendida] = useState(false);
-  const [fallo, setFallo] = useState(false);
+  const [fallo, setFallo] = useState<MotivoSinCamara | null>(null);
   const alLeerRef = useRef(alLeer);
   alLeerRef.current = alLeer;
 
@@ -43,7 +60,7 @@ function Escaner({ alLeer }: { alLeer: (codigo: string) => void }) {
   function encender() {
     // Un segundo toque no abre un segundo flujo; el control se guarda antes de cualquier espera.
     if (lectura.current || !video.current) return;
-    setFallo(false);
+    setFallo(null);
     setEncendida(true);
     lectura.current = iniciarLectura(
       video.current,
@@ -52,10 +69,10 @@ function Escaner({ alLeer }: { alLeer: (codigo: string) => void }) {
         setEncendida(false);
         alLeerRef.current(codigo);
       },
-      () => {
+      (motivo) => {
         lectura.current = null;
         setEncendida(false);
-        setFallo(true);
+        setFallo(motivo);
       },
     );
   }
@@ -72,11 +89,7 @@ function Escaner({ alLeer }: { alLeer: (codigo: string) => void }) {
           Escanear el QR con la cámara
         </Boton>
       )}
-      {fallo && (
-        <p className={c.ayuda} role="status">
-          No pudimos abrir la cámara. Escribe el código que ves en el aparato.
-        </p>
-      )}
+      {fallo && <MotivoCamara motivo={fallo} />}
     </div>
   );
 }
@@ -149,13 +162,15 @@ export function HojaAprobar({
           placeholder="K7QM-3XRA"
           error={errorCodigo}
         />
-        {hayLectorQr() && (
+        {hayLectorQr() ? (
           <Escaner
             alLeer={(leido) => {
               setCodigo(leido);
               setErrorCodigo(null);
             }}
           />
+        ) : (
+          <MotivoCamara motivo="sin-lector" />
         )}
         <Campo
           etiqueta="Nombre del aparato"

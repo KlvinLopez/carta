@@ -2216,7 +2216,8 @@ export interface paths {
          *     aviso del restaurante, latido tras 25 s de silencio y cierre a los 10 min ± 20 %. Abre
          *     **sólo** con el pase de línea (401 sin él, vencido o de otra audiencia). El `{rid}` de la ruta
          *     sólo elige qué cookie manda el navegador (una por restaurante, enmienda del ADR-018 §9): si no
-         *     es el del pase firmado, el mismo 401 que sin pase; el restaurante sale del pase (regla 5). `fin` con `acceso_revocado` si el
+         *     es el del pase firmado, el mismo 401 que sin pase (con varias cookies del mismo nombre vale la
+         *     que valida, ADR-023 §3); el restaurante sale del pase (regla 5). `fin` con `acceso_revocado` si el
          *     usuario deja de ser dueño activo del restaurante (en el siguiente aviso o latido, también al
          *     abrir) y `restaurante_inactivo` si el restaurante cierra. 403 `LINEA_NO_PERMITIDA` para una
          *     navegación o una petición de otro sitio; 429 `DEMASIADAS_LINEAS` al pasar un tope.

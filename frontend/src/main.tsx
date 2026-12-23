@@ -7,10 +7,13 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 
 import { App } from './App';
+import { vigilarSesionDelPanel } from './compartido/sesionVieja';
 import { iniciarObservabilidad } from './observabilidad';
 import { liberarServiceWorker, registrarServiceWorker } from './pwa/registro';
 import { instalarGuardiaDeRecarga } from './recarga';
 
+// El panel vivía en este origen: lo que dejó se vacía antes de pintar, sin esperarlo (AC-43.12, ADR-023 §6.3).
+vigilarSesionDelPanel();
 // Un trozo que ya no existe en el servidor (despliegue nuevo mientras una pestaña vieja navega):
 // Vite avisa con `vite:preloadError` y la salida limpia es recargar, una sola vez por URL
 // (ver recarga.ts: un 404 cacheado en el borde no debe convertirse en una tormenta de recargas).

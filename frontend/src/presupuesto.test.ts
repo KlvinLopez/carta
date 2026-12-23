@@ -20,8 +20,15 @@ function dist(js: string, trozosExtra: string[] = TROZOS_DE_PANTALLA): string {
     '<!doctype html><html><head><script type="module" src="/assets/index-a.js"></script></head><body></body></html>',
   );
   writeFileSync(join(raiz, 'assets', 'index-a.js'), js);
-  for (const n of ['Area-comensal-1.js', 'Area-personal-1.js', 'Area-admin-1.js', ...trozosExtra]) writeFileSync(join(raiz, 'assets', n), '//');
+  escribirPanel(raiz);
+  writeFileSync(join(raiz, 'assets', 'panel-a.js'), 'const api = "/api/v1/admin";');
+  for (const n of ['Area-comensal-1.js', 'Area-personal-1.js', ...trozosExtra]) writeFileSync(join(raiz, 'assets', n), '//');
   return raiz;
+}
+
+const PANEL_HTML = '<!doctype html><html><head><script type="module" src="/assets/panel-a.js"></script></head><body></body></html>';
+function escribirPanel(raiz: string, cabeza = '') {
+  writeFileSync(join(raiz, 'panel.html'), PANEL_HTML.replace('<head>', `<head>${cabeza}`));
 }
 
 function correr(carpeta: string) {
@@ -172,21 +179,82 @@ describe('presupuesto.mjs: el trozo del comensal no arrastra panel, Firebase ni 
     expect(salida).toContain('El SDK de Firebase está en la carga inicial');
   });
 
-  it.each(['admin', 'personal'])('falla si falta el trozo propio de %s aunque haya otros trozos Area-* (B2)', (area) => {
+  it('falla si falta el trozo propio del personal aunque haya otros trozos Area-* (B2)', () => {
     const raiz = dist('console.log("hola");');
-    rmSync(join(raiz, 'assets', `Area-${area}-1.js`));
-    writeFileSync(join(raiz, 'assets', 'Area-comensal-2.js'), '//'); // el conteo (≥ 2) sigue cumplido: lo que falta es el nombre
-    const { codigo, salida } = correr(raiz);
-    expect(codigo).toBe(1);
-    expect(salida).toContain(`falta dist/assets/Area-${area}-*.js`);
-  });
-
-  it('falla si el panel y el personal dejan de ser trozos propios (menos de dos trozos de área)', () => {
-    const raiz = dist('console.log("hola");');
-    rmSync(join(raiz, 'assets', 'Area-comensal-1.js'));
     rmSync(join(raiz, 'assets', 'Area-personal-1.js'));
     const { codigo, salida } = correr(raiz);
     expect(codigo).toBe(1);
-    expect(salida).toContain('Code splitting roto');
+    expect(salida).toContain('falta dist/assets/Area-personal-*.js');
+  });
+});
+
+describe('presupuesto.mjs: nada del panel en la carta y el panel sin lo de la carta (T-4.40, ADR-023)', () => {
+  it('dos páginas limpias pasan e imprime las dos cuentas', () => {
+    const { codigo, salida } = correr(dist('console.log("hola");'));
+    expect(salida).toContain('Bundle inicial de la carta');
+    expect(salida).toContain('Bundle inicial del panel');
+    expect(codigo).toBe(0);
+  });
+
+  it('sin panel.html falla: el build no sacó el panel', () => {
+    const raiz = dist('console.log("hola");');
+    rmSync(join(raiz, 'panel.html'));
+    const { codigo, salida } = correr(raiz);
+    expect(codigo).toBe(2);
+    expect(salida).toContain('panel.html');
+  });
+
+  it.each([
+    ['un import() de un trozo con las rutas del panel', 'a=()=>import("./otro-1.js")', 'const u = "/api/v1/admin/restaurantes";'],
+    ['un trozo del panel por su nombre', 'a=()=>import("./PantallaMenu-1.js")', '//'],
+    ['la tabla de precarga de Vite', 'const m=["assets/otro-1.js"]', 'const u = "x.firebaseapp.com";'],
+  ])('falla si la carta alcanza el panel por %s', (_como, entrada, trozo) => {
+    const raiz = dist(entrada);
+    writeFileSync(join(raiz, 'assets', 'otro-1.js'), trozo);
+    const { codigo, salida } = correr(raiz);
+    expect(codigo).toBe(1);
+    expect(salida).toContain('La carta alcanza código del panel');
+  });
+
+  it('falla si el panel declara un manifiesto', () => {
+    const raiz = dist('console.log("hola");');
+    escribirPanel(raiz, '<link rel="manifest" href="/manifest.webmanifest">');
+    const { codigo, salida } = correr(raiz);
+    expect(codigo).toBe(1);
+    expect(salida).toContain('manifiesto');
+  });
+
+  it.each([
+    ['Firebase', 'fetch("https://identitytoolkit.googleapis.com/v1");', 'SDK de Firebase está en la carga inicial del panel'],
+    ['Sentry', 'const sdk = "sentry.javascript.browser";', 'SDK de Sentry está en la carga inicial del panel'],
+  ])('falla si la entrada del panel lleva el SDK de %s', (_sdk, js, mensaje) => {
+    const raiz = dist('console.log("hola");');
+    writeFileSync(join(raiz, 'assets', 'panel-a.js'), js);
+    const { codigo, salida } = correr(raiz);
+    expect(codigo).toBe(1);
+    expect(salida).toContain(mensaje);
+  });
+
+  it('el authDomain de la configuración en la entrada del panel no es el SDK', () => {
+    const raiz = dist('console.log("hola");');
+    writeFileSync(join(raiz, 'assets', 'panel-a.js'), 'const authDomain = "x.firebaseapp.com";');
+    const { codigo, salida } = correr(raiz);
+    expect(salida).toContain('Presupuesto en verde');
+    expect(codigo).toBe(0);
+  });
+
+  it('falla si una pantalla del panel entra de inicio en el panel', () => {
+    const raiz = dist('console.log("hola");');
+    escribirPanel(raiz, '<link rel="modulepreload" href="/assets/PantallaMesas-1.js">');
+    const { codigo, salida } = correr(raiz);
+    expect(codigo).toBe(1);
+    expect(salida).toContain('panel.html carga de inicio PantallaMesas-1.js');
+  });
+
+  it('falla si la precarga del worker lleva un archivo del panel', () => {
+    const raiz = dist('import "./panel-a.js";');
+    const { codigo, salida } = correr(raiz);
+    expect(codigo).toBe(1);
+    expect(salida).toMatch(/precarga del service worker lleva archivos del panel|La carta alcanza código del panel/);
   });
 });
