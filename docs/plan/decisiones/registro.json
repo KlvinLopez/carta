@@ -1585,7 +1585,7 @@
       "titulo": "Cinco endurecimientos más",
       "tu_respuesta": "Revisión de XSS y Trusted Types; un candado en la base que impida borrar mesas y sesiones; auditar las dependencias de Python en la CI; revisar todas las cabeceras de seguridad de producción tras cada despliegue; borrar las fotos que ya nadie usa.",
       "decision": "Lo de T-4.10 se queda, y se suman cinco: (1) revisión de XSS y Trusted Types; (2) un candado en la base que impida borrar mesas y sesiones (la regla dura 9 también en la base); (3) auditar las dependencias de Python en la CI; (4) revisar todas las cabeceras de seguridad de producción tras cada despliegue; (5) borrar las fotos que ya nadie usa.",
-      "quien": "El (2) está hecho (T-4.38): la base rechaza borrar mesas, sesiones, comandas y todo lo que guarda historia, y dice qué hacer en su lugar. El (3) ya corre en la CI. El (1) y el (4) van en la Spec 005, junto con A3: los apruebas en A18 y A20. El (5) es T-4.44, después de T-4.45 y T-4.46.",
+      "quien": "El (2) está hecho (T-4.38): la base rechaza borrar mesas, sesiones, comandas y todo lo que guarda historia, y dice qué hacer en su lugar. El (3) ya corre en la CI. El (1) y el (4) van en la Spec 005, junto con A3: los apruebas en A18 y A20. El (5) es T-4.44, después de T-4.45 y T-4.49.",
       "cuando": "(1) antes de v0.3.0; las demás antes del primer restaurante",
       "problema": [
         "(5) borra las fotos cambiadas o quitadas, 35 días después: antes, un respaldo restaurado las volvería a necesitar. Las de un platillo dado de baja se quedan: se puede reactivar (regla dura 9)."
@@ -1674,19 +1674,14 @@
       "fecha": "2026-12-22"
     },
     {
-      "id": "C10", "seccion": "por_hacer",
+      "id": "C10", "seccion": "hecho",
       "titulo": "Un interruptor del dueño: el capitán puede liberar con cargos",
       "tu_respuesta": "Un interruptor en el panel sólo para ese permiso, en la v1.",
-      "decision": "En el panel, en Personal, un interruptor «El capitán puede liberar mesas con consumo sin cobrar», apagado por omisión. Es el único permiso que se puede cambiar en la v1; los demás siguen fijos.",
-      "problema": [
-        "Amplía la v1: hoy ningún permiso se edita (AC-36.7). Antes de construirlo se enmienda la Spec 001 con /especificar.",
-        "La tabla de permisos por rol ya existe y el servidor la lee en cada acción: el cambio es la escritura desde el panel y su pantalla."
-      ],
-      "quien": "T-4.46 (04 §8), con el criterio AC-36.8 ya en la Spec 001. En marcha desde el 23 de diciembre.",
-      "tu_parte": "Aprobar la enmienda.",
-      "cuando": "Antes del primer restaurante",
-      "relacion": ["C3", "B15", "C11"],
-      "fuente": "app/db/models.py (permisos por omisión de capitán y mesero); docs/specs/001-ciclo-de-la-mesa/spec.md (AC-29.12, AC-36.1 y AC-36.7)"
+      "decision": "En el panel, en Personal, hay un interruptor «El capitán puede liberar mesas con consumo sin cobrar», apagado por omisión. Sólo lo ves y lo mueves tú. Vale desde la siguiente acción del capitán, también si ya tenía la mesa abierta. Sirve para una mesa que debe: si no debe nada y le falta servir algo, el capitán no puede liberarla y tú sí. Es el único permiso que se puede cambiar en la v1.",
+      "quien": "La construyó T-4.46, con el criterio AC-36.8 de la Spec 001. Si quieres ver después qué mesas se liberaron así, es la tarjeta C11.",
+      "fuente": "docs/specs/001-ciclo-de-la-mesa/spec.md (AC-36.7 y AC-36.8); docs/plan/04_Fases_y_Tareas.md §11 (T-4.46); frontend/src/admin/personal/SeccionCapitan.tsx",
+      "pr": "https://github.com/KlvinLopez/carta/pull/176",
+      "fecha": "2026-12-23"
     },
     {
       "id": "B12", "seccion": "por_hacer",

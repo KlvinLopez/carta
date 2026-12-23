@@ -1,7 +1,7 @@
 {
   "titulo": "Mapa de arquitectura de Carta",
-  "actualizado": "2026-12-22",
-  "actualizado_texto": "22 de diciembre de 2026",
+  "actualizado": "2026-12-23",
+  "actualizado_texto": "23 de diciembre de 2026",
   "commit_base": "caa41ce",
   "proposito": "Para validar con detalle el sistema que se está construyendo, componente por componente. Dice cómo se resuelve cada pieza y con qué stack, qué límites cabe esperar, cómo se sabe que falla y qué hacer entonces, cómo crecerla y cómo bajarla, y qué alternativas habría. Lleva arc42 en espíritu, diagramas al estilo C4, runbooks cortos y el plan de capacidad, y cruza todo con los 31 días del reto «Advent of System Design» de Devmaxx.",
   "regla": "Cada cifra dice de dónde sale: medida (un archivo de `docs/plan/perf/`), documento del repositorio o fuente externa con enlace y fecha. Lo que es juicio se marca como supuesto y entra en «Datos por conseguir». Lo que se toma del código está en `verificaciones` y `generar.py` falla si el código cambia. En cada ficha se separa lo que está en `master`, lo que está decidido y todavía no en `master`, y lo que sólo está escrito en un documento. Estar en `master` no es estar en producción: la versión que corre ahí se dice en la primera página.",
@@ -2052,7 +2052,7 @@
         },
         {
           "ruta": "app/services/permisos.py",
-          "d": "`puede(sesion, actor, permiso)`: el punto único de los permisos del personal; el dueño es sólo el `propietario` (`ROLES_DUENO`)."
+          "d": "`puede(sesion, actor, permiso)`: el punto único de los permisos del personal; el dueño es sólo el `propietario` (`ROLES_DUENO`). Uno solo se edita desde el panel, y la acción lo relee con la mesa ya tomada (`exigir_tras_candado`)."
         },
         {
           "ruta": "tests/integration/test_aislamiento.py",
@@ -4516,6 +4516,12 @@
       "ref": "aislamiento",
       "archivo": "app/services/permisos.py",
       "contiene": "ROLES_DUENO: frozenset[RolOperador] = frozenset({RolOperador.propietario})"
+    },
+    {"ref": "aislamiento", "archivo": "app/services/permisos.py", "contiene": "async def exigir_tras_candado("},
+    {
+      "ref": "aislamiento",
+      "archivo": "app/services/permisos.py",
+      "contiene": "async def guardar_capitan_libera_con_cargos("
     },
     {
       "ref": "aislamiento",
