@@ -80,7 +80,7 @@ async def test_carrera_inv3(motor_pruebas: AsyncEngine) -> None:
                 ... DELETE ... WHERE id = ANY(:ids)
 ```
 
-Cada conexión sale de `motor_pruebas.connect()` (dos conexiones asyncpg distintas); el `lock_timeout` de 5 s convierte un cuelgue en un error con diagnóstico.
+Cada conexión sale de `motor_pruebas.connect()` (dos conexiones asyncpg distintas); el `lock_timeout` de 5 s convierte un cuelgue en un error con diagnóstico. Por eso **una prueba del plazo de candado mide cuánto tardó**: sin el plazo del código sale el mismo 55P03 a los 5 s y la prueba pasa por el motivo equivocado (T-4.52).
 
 **Esperar a que la otra conexión de verdad esté bloqueada (T-2.1):** para una carrera con orden fijo («A cierra la sesión, B entra y espera el candado, A confirma»), toma el `pid` de B con `SELECT pg_backend_pid()` en su `AsyncSession` (la sesión retiene la conexión mientras dura la transacción), lanza B con `asyncio.create_task` y consulta desde una tercera conexión `pg_stat_activity.wait_event_type = 'Lock'` para ese `pid` antes de que A confirme (`_esperar_bloqueo` en `tests/integration/test_entrar.py`). Sin eso la prueba puede pasar sin que B haya llegado a esperar. Muta la condición o el tipo de candado y comprueba que la prueba falla.
 
