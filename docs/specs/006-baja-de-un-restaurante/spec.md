@@ -186,7 +186,7 @@ Lo peor que puede pasar es que La Ceiba quede **apagada** hasta que su dueña lo
 | 5 | **Socio enojado que comparte la cuenta** | Volver a abrir, y el aviso a operación | Los dos entran con la misma cuenta: Carta no los distingue. Pueden apagar y abrir una vez al día |
 | 6 | Alguien robó la sesión con código metido en una página, sin tener la cuenta | La baja mira cuándo se entró de verdad con la cuenta. Renovar una sesión robada no debería cambiar esa hora: T-4.47 lo prueba | Lo que ya cubre la Spec 005 |
 | 7 | Un dueño prueba con el identificador de otro restaurante | La respuesta es la de uno que no existe (AC-44.2) | — |
-| 8 | Alguien crea cuentas y da bajas para agotar los correos del día | Topes propios y chicos, uno para dueños y otro para operación | Ese día, el aviso de una baja real puede no salir. El panel lo dice igual y la baja queda en el registro |
+| 8 | Alguien crea cuentas y da bajas para agotar los correos del día | Topes propios y chicos: uno para dueños de restaurantes que ya recibieron comandas, otro para los demás dueños y otro para operación | Ese día, el aviso de la baja real de un restaurante que todavía no recibió ninguna comanda puede no salir. El panel lo dice igual y la baja queda en el registro |
 | 9 | Un dueño al que Carta suspendió por un riesgo grave intenta abrirse solo | Sólo se reabre lo que tiene una baja viva del propio dueño, y suspender la cierra | Si alguien suspende con un `activo = false` a secas y había una baja viva, sí podría: la guía trae la sentencia correcta |
 | 10 | Alguien con la sesión robada vuelve a abrir lo que Doña Lupe cerró | Nada lo impide: volver a abrir no pide entrar otra vez, a propósito | Su menú se ve otra vez, y ella no puede cerrarlo en 24 horas. No se pierde nada |
 

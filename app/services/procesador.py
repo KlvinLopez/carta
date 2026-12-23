@@ -57,7 +57,7 @@ import anthropic
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.db.models import EstadoImportacion, ImportacionMenu
+from app.db.models import EstadoImportacion, ImportacionMenu, Restaurante
 from app.services import assets
 from app.services.assets import Almacen, ErrorAlmacen
 from app.services.importacion_menu import (
@@ -242,12 +242,19 @@ class Procesador:
 
     async def tomar(self) -> Tomada | None:
         """La siguiente importación, ya marcada `procesando` y confirmada (sin conexión
-        retenida después). `None` si no hay ninguna libre."""
+        retenida después). `None` si no hay ninguna libre.
+
+        Sólo de restaurantes abiertos (T-4.47, AC-44.8): convertir la carta de uno dado de baja
+        costaría dinero para nada. La baja ya deja fallidas las suyas; esto cubre la que se cuele y el
+        restaurante que apagó Carta."""
         ahora = self.reloj()
+        abierto = ImportacionMenu.restaurante_id.in_(
+            select(Restaurante.id).where(Restaurante.activo.is_(True))
+        )
         async with self.fabrica() as sesion:
             fila = await sesion.scalar(
                 select(ImportacionMenu)
-                .where(ImportacionMenu.estado == EstadoImportacion.pendiente)
+                .where(ImportacionMenu.estado == EstadoImportacion.pendiente, abierto)
                 .order_by(ImportacionMenu.creado_en, ImportacionMenu.id)
                 .limit(1)
                 .with_for_update(skip_locked=True)
@@ -258,6 +265,7 @@ class Procesador:
                     .where(
                         ImportacionMenu.estado == EstadoImportacion.procesando,
                         ImportacionMenu.iniciado_en < ahora - PLAZO_RECUPERACION,
+                        abierto,
                     )
                     .order_by(ImportacionMenu.iniciado_en, ImportacionMenu.id)
                     .limit(1)

@@ -151,6 +151,8 @@ Las rutas del ciclo de la mesa de la Spec 001 (cerrar mi cuenta, propina declara
 |---|---|---|
 | `POST /restaurantes` | Alta: crea restaurante y al operador como propietario | US-15 |
 | `GET /restaurantes` · `GET /restaurantes/{rid}` · `PATCH /restaurantes/{rid}` | Mis restaurantes; nombre, logo, slug | US-15 |
+| `POST /restaurantes/{rid}/baja` `{nombre}` · `GET /bajas` · `POST /bajas/{id}/reabrir` | Dar de baja, ver las bajas vivas y volver a abrir (T-4.47, [ADR-024](../mvp/adr/ADR-024-baja-de-un-restaurante.md)). Sólo el propietario; a otro, 404. Dado de baja, el restaurante es 404 en todas las demás rutas y no sale en `GET /restaurantes`. Contrato y errores en [04 §4.1](../mvp/04_API_Spec.md) | US-44 |
+| `GET /restaurantes/{rid}/carta.csv` · `GET /bajas/{id}/carta.csv` | La carta en un archivo que abre Excel, antes de la baja y mientras dura (T-4.47) | US-44 |
 | `POST /restaurantes/{rid}/importaciones` (multipart) · `GET .../importaciones/{id}` · `POST .../importaciones/{id}/confirmar` · `POST .../importaciones/{id}/reintentar` | Importar menú desde PDF | US-25 |
 | `GET/POST /restaurantes/{rid}/categorias` · `PATCH/DELETE /categorias/{id}` · `POST .../categorias/reordenar` | Categorías | US-16 |
 | `GET/POST /restaurantes/{rid}/platillos` · `PATCH/DELETE /platillos/{id}` · `POST .../platillos/reordenar` | Platillos (`DELETE` = desactivar) | US-16 |

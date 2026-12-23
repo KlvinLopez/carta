@@ -412,6 +412,15 @@ async def exigir_cupo(sesion: AsyncSession, restaurante_id: UUID) -> None:
     await exigir_cuota_del_dia(sesion, restaurante_id)
 
 
+async def _exigir_abierto(sesion: AsyncSession, restaurante_id: UUID) -> None:
+    """El 404 de siempre si el restaurante se dio de baja mientras esta petición esperaba (T-4.47,
+    AC-44.8). Va **después** de tomar su fila: la ruta lo había visto abierto, y la baja la suelta ya
+    apagada. Es otra sentencia porque la que espera el candado no relee lo demás."""
+    if not await sesion.scalar(select(Restaurante.activo).where(Restaurante.id == restaurante_id)):
+        await sesion.rollback()
+        raise _no_encontrada()
+
+
 async def _borrar_huerfano(almacen: Almacen, clave: str) -> None:
     try:
         async with asyncio.timeout(assets.PLAZO_ALMACEN_SEGUNDOS):
@@ -453,6 +462,7 @@ async def crear_importacion(
     # cuenta la fila de la primera).
     await bloquear_cuota(sesion, restaurante_id)
     try:
+        await _exigir_abierto(sesion, restaurante_id)
         await exigir_cupo(sesion, restaurante_id)
     except ErrorCarta:
         await sesion.rollback()
@@ -503,6 +513,7 @@ async def reintentar(
     `IMPORTACION_EN_CURSO` con el cupo de en curso lleno (revisión F1); la corrida nueva cuenta
     en la cuota del día (revisión A7: el 429 de `exigir_cuota_del_dia`)."""
     await bloquear_cuota(sesion, restaurante_id)
+    await _exigir_abierto(sesion, restaurante_id)
     importacion = await obtener(sesion, restaurante_id, importacion_id, bloquear=True)
     if await contar_en_curso(sesion, restaurante_id) >= MAX_EN_CURSO:
         # Revisión F1: reintentar también respeta el cupo de en curso.
@@ -730,6 +741,7 @@ async def confirmar(
         .where(Restaurante.id == restaurante_id)
         .with_for_update(key_share=True)
     )
+    await _exigir_abierto(sesion, restaurante_id)
     importacion = await obtener(sesion, restaurante_id, importacion_id, bloquear=True)
     if importacion.estado is EstadoImportacion.confirmado:
         await sesion.rollback()

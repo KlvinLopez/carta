@@ -21,7 +21,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
 
 from app.core.errores import ErrorCarta
-from app.core.firebase import VerificadorFirebase, vigencia_de
+from app.core.firebase import IdentidadFirebase, VerificadorFirebase, vigencia_de
 from tests.llaves_pruebas import (
     CERTIFICADOS,
     OTRA_LLAVE,
@@ -81,6 +81,43 @@ async def test_el_nombre_es_opcional_y_se_recorta() -> None:
     assert (await verificador.verificar(_token(name="x" * 300))).nombre == "x" * 100
 
 
+@pytest.mark.ac("AC-44.3")
+async def test_cuando_entro_sale_de_auth_time_y_no_de_cuando_se_renovo_el_token() -> None:
+    """El panel renueva el token cada hora sin que nadie escriba nada: `iat` y `exp` cambian y
+    `auth_time` no («the time the user authenticated (signed in) and not the time the token was
+    refreshed», referencia de `IdTokenResult`). Si se mirara `iat`, un teléfono robado con la sesión
+    abierta «acabaría de entrar» siempre."""
+    ahora = int(time.time())
+    hace_tres_dias = ahora - 3 * 86400
+    recien_renovado = _token(auth_time=hace_tres_dias, iat=ahora - 5, exp=ahora + 3600)
+    identidad = await _verificador(Google()).verificar(recien_renovado)
+    assert identidad.entro_en == datetime.fromtimestamp(hace_tres_dias, UTC)
+
+
+@pytest.mark.parametrize(
+    ("reclamos", "correo"),
+    [
+        ({"email": "lupe@correo.example", "email_verified": True}, "lupe@correo.example"),
+        ({"email": "lupe@correo.example", "email_verified": False}, None),
+        ({"email": "lupe@correo.example", "email_verified": "true"}, None),
+        ({"email": "lupe@correo.example"}, None),
+        ({"email": 7, "email_verified": True}, None),
+        ({}, None),
+    ],
+)
+@pytest.mark.ac("AC-44.7")
+async def test_el_correo_solo_si_esta_verificado_y_nunca_al_imprimirse(
+    reclamos: dict[str, Any], correo: str | None, caplog: pytest.LogCaptureFixture
+) -> None:
+    identidad = await _verificador(Google()).verificar(_token(**reclamos))
+    assert identidad.correo == correo
+    assert "correo.example" not in repr(identidad) + caplog.text
+
+
+def test_una_identidad_sin_hora_de_entrada_nunca_es_reciente() -> None:
+    assert IdentidadFirebase(uid="u", proveedor="google").entro_en.year == 1970
+
+
 # ---------------------------------------------------------------------------
 # Rechazos: siempre 401 con la envoltura única
 # ---------------------------------------------------------------------------
@@ -95,6 +132,9 @@ RECHAZOS: dict[str, dict[str, Any]] = {
     "sub no es texto": {"sub": 123},
     "auth_time en el futuro": {"auth_time": AHORA + 3600},
     "auth_time no numérico": {"auth_time": "ayer"},
+    "auth_time negativo": {"auth_time": -1},
+    "auth_time infinito": {"auth_time": float("inf")},
+    "auth_time que no es número": {"auth_time": float("nan")},
     "emitido en el futuro": {"iat": AHORA + 3600},
     "proveedor anónimo": {"firebase": {"sign_in_provider": "anonymous"}},
     "proveedor teléfono": {"firebase": {"sign_in_provider": "phone"}},

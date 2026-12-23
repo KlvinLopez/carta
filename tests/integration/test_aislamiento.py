@@ -25,25 +25,41 @@ from __future__ import annotations
 import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
 from httpx import AsyncClient, Response
-from sqlalchemy import select, text
+from sqlalchemy import select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.admin import limites as limites_admin
+from app.api.operacion import limites as limites_op
 from app.api.operacion import mesa as op_mesa
+from app.api.publico import limites
 from app.core.errores import ErrorCarta
 from app.core.seguridad import COOKIE_LINEA_PANEL, verificar_token_invitado
-from app.db.models import ItemOrden, OrdenPersonal, Usuario
+from app.db.models import (
+    BajaRestaurante,
+    ItemOrden,
+    Mesa,
+    OrdenPersonal,
+    Restaurante,
+    SesionGrupal,
+    Usuario,
+)
 from app.main import app
-from app.services import ciclo, entrada
+from app.services import avisos, ciclo, entrada
+from app.services import sesion as servicio_sesion
+from app.services.cache_menu import cache_menu
 from tests import fabricas
 from tests.aparato_pruebas import autorizar
 from tests.auth_pruebas import cabecera_de as cabecera_operador
 from tests.comanda_pruebas import comandas_de, pedir_y_confirmar
+from tests.huella_pruebas import huella
 from tests.invitado_pruebas import con_token, entrar
+from tests.llave_pruebas import SIN_LLAVE
 from tests.personal_pruebas import cabecera_de as cabecera_personal
 
 API = "/api/v1"
@@ -80,6 +96,7 @@ SIN_ID: dict[tuple[str, str], tuple[str, str]] = {
     ("POST", f"{API}/op/salir"): ("propia", "borra la cookie propia"),
     ("GET", f"{API}/op/aparatos/codigo"): ("propia", "el código de la cookie de este aparato"),
     ("GET", f"{API}/admin/restaurantes"): (LISTADO, "los restaurantes del token"),
+    ("GET", f"{API}/admin/bajas"): (LISTADO, "las bajas de los restaurantes del token (T-4.47)"),
     ("POST", f"{API}/admin/restaurantes"): ("propia", "crea uno nuevo del token"),
     ("POST", f"{API}/p/sesion/entrar"): (
         "propia",
@@ -177,6 +194,14 @@ async def _lado(cliente: AsyncClient, sesion: AsyncSession, nombre: str) -> Lado
         .where(OrdenPersonal.miembro_id == pase.miembro_id)
     )
     llamada = await fabricas.crear_llamada(sesion, pase.sesion_id)
+    # Una baja que ya se deshizo: el restaurante está abierto (T-4.47).
+    baja = BajaRestaurante(
+        restaurante_id=r.id,
+        pedida_en=datetime.now(UTC) - timedelta(days=9),
+        deshecha_en=datetime.now(UTC) - timedelta(days=8),
+    )
+    sesion.add(baja)
+    await sesion.commit()
     ids = {
         "rid": str(r.id),
         "slug": r.slug,
@@ -186,6 +211,7 @@ async def _lado(cliente: AsyncClient, sesion: AsyncSession, nombre: str) -> Lado
         "importacion_id": str(importacion.id),
         "personal_id": str(persona.id),
         "aparato_id": str(aparato.id),
+        "baja_id": str(baja.id),
         "comanda_id": str(comanda.id),
         "llamada_id": str(llamada.id),
         "miembro_id": str(pase.miembro_id),
@@ -212,7 +238,7 @@ async def escenario(cliente: AsyncClient, sesion: AsyncSession) -> Escenario:
 
 _NOMBRES_DE_ID = (
     "rid categoria_id platillo_id mesa_id importacion_id personal_id aparato_id comanda_id "
-    "llamada_id miembro_id destino_miembro_id item_id sesion_id"
+    "llamada_id miembro_id destino_miembro_id item_id sesion_id baja_id"
 ).split()
 
 
@@ -375,7 +401,7 @@ def test_el_recorrido_cubre_el_contrato() -> None:
     """Las tres audiencias tienen rutas (si FastAPI cambia cómo publica el contrato, esto falla
     en vez de dejar la parametrización vacía) y toda ruta sin id está explicada."""
     # T-4.26 retiró aprobar y rechazar una solicitud (en `/op` y en el panel) y `GET /p/solicitud`.
-    assert len(RUTAS_OP) >= 30 and len(RUTAS_ADMIN) >= 57 and len(RUTAS_P) >= 20
+    assert len(RUTAS_OP) >= 30 and len(RUTAS_ADMIN) >= 62 and len(RUTAS_P) >= 20
     assert len(CON_ID) >= 80
     sin_id = {
         clave
@@ -514,3 +540,125 @@ async def test_las_compuertas_de_servicio_tambien_aislan(
         with pytest.raises(ErrorCarta) as error:
             await llamada()
         assert error.value.http == 404, error.value.codigo
+
+
+# ---------------------------------------------------------------------------
+# Con el restaurante apagado (T-4.47, ADR-024 §3)
+# ---------------------------------------------------------------------------
+
+
+async def _apagar(sesion: AsyncSession, lado: Lado, *, con_gente: bool) -> None:
+    """`con_gente`: como lo haría Carta, con la mesa abierta, que es el caso que más ids vivos tiene. Sin
+    ella, como queda tras la baja del dueño, que exige las mesas cerradas."""
+    if not con_gente:
+        await sesion.execute(
+            update(SesionGrupal)
+            .where(SesionGrupal.id == UUID(lado.ids["sesion_id"]))
+            .values(estado="cerrada", fin=datetime.now(UTC))
+        )
+    await sesion.execute(
+        update(Restaurante).where(Restaurante.id == UUID(lado.ids["rid"])).values(activo=False)
+    )
+    await sesion.commit()
+    # Lo que en los demás workers hace el aviso del disparador de `restaurante`.
+    cache_menu.invalidar(lado.ids["slug"])
+    avisos.memoria_piso.invalidar(UUID(lado.ids["rid"]))
+    servicio_sesion.cache_estados.invalidar(UUID(lado.ids["sesion_id"]))
+
+
+DE_LA_CUENTA = {  # no son de un restaurante: siguen abiertas para su dueño
+    ("GET", f"{API}/admin/restaurantes"),
+    ("POST", f"{API}/admin/restaurantes"),
+    ("GET", f"{API}/admin/bajas"),
+}
+CON_OTRA_RESPUESTA: dict[tuple[str, str], tuple[int, str | None]] = {
+    ("POST", f"{API}/op/aparatos/codigo"): (404, "RECURSO_NO_ENCONTRADO"),
+    ("GET", f"{API}/op/aparatos/codigo"): (410, "CODIGO_VENCIDO"),
+    ("POST", f"{API}/p/eventos"): (202, None),
+}
+# Dos contestan aquí lo mismo que con el restaurante abierto, así que de ellas sólo se comprueba que no
+# escriben ni enseñan nada: `POST /p/eventos` (la analítica acepta siempre) y `GET /admin/bajas/{id}/
+# carta.csv`, porque la baja del escenario ya se deshizo. La de una viva: `test_bajas.py`.
+DE_LA_MESA_ESCANEADA = {("POST", f"{API}/p/sesion/entrar"), ("POST", f"{API}/p/mesa/ver")}
+
+DE_LA_MESA = {(404, "RECURSO_NO_ENCONTRADO"), (404, "MESA_NO_ENCONTRADA"), (410, "SESION_CERRADA")}
+# La analítica cuenta la visita de quien sigue sentado cuando Carta suspende un restaurante. Tras una baja
+# no hay nadie sentado y no escribe nada.
+ANALITICA = {"visita_analitica", "conteo_platillo_dia", "lote_analitica"}
+
+
+@pytest.mark.ac("AC-44.1", "AC-44.12")
+@pytest.mark.parametrize(
+    ("rutas", "respuestas", "con_gente"),
+    [
+        (RUTAS_ADMIN, {(404, "RECURSO_NO_ENCONTRADO")}, True),
+        (RUTAS_OP, {(403, "APARATO_NO_AUTORIZADO")}, True),
+        (RUTAS_P, DE_LA_MESA, True),
+        (RUTAS_P, DE_LA_MESA, False),
+    ],
+    ids=["admin", "op", "p", "p-tras-la-baja"],
+)
+async def test_con_el_restaurante_apagado_ninguna_ruta_lo_alcanza_ni_cambia_nada(
+    cliente: AsyncClient,
+    escenario: Escenario,
+    sesion: AsyncSession,
+    rutas: list[tuple[str, str]],
+    respuestas: set[tuple[int, str | None]],
+    con_gente: bool,
+) -> None:
+    """Todas las rutas, también las de escritura, con las credenciales y los ids **de su propia
+    gente**. El panel y el personal reciben lo mismo que con un restaurante que no existe; el comensal,
+    que su mesa se cerró. Ninguna escribe una fila ni enseña un dato suyo: por eso basta un escenario
+    para todas."""
+    a = escenario.a
+    # Sin esto, tres rutas contestarían igual con el restaurante abierto: hace falta un platillo que todavía
+    # se pueda cambiar o quitar, y el código que espera una tablet.
+    agregado = await cliente.post(
+        f"{API}/p/orden/items",
+        json={"platillo_id": a.ids["platillo_id"], "cantidad": 1},
+        headers=a.comensal,
+    )
+    assert agregado.status_code == 201, agregado.text
+    [sin_enviar] = [i["id"] for i in agregado.json()["items"]]
+    ids = {**a.ids, "item_id": sin_enviar} if rutas is RUTAS_P else a.ids
+    pedido = await cliente.post(f"{API}/op/aparatos/codigo", json={"slug": a.ids["slug"]})
+    assert pedido.status_code in (200, 201), pedido.text
+    la_tablet = {"Cookie": "; ".join(f"{k}={v}" for k, v in pedido.cookies.items())}
+    cliente.cookies.clear()
+    pendiente = await cliente.get(f"{API}/op/aparatos/codigo", headers=la_tablet)
+    assert pendiente.json()["estado"] == "pendiente"
+    await _apagar(sesion, a, con_gente=con_gente)
+    codigo = await sesion.scalar(
+        select(Mesa.codigo_publico).where(Mesa.id == UUID(a.ids["mesa_id"]))
+    )
+    sin = ANALITICA if con_gente else set()
+    antes = await huella(sesion, sin=sin)
+    recorridas = 0
+    for metodo, ruta in rutas:
+        clave = (metodo, ruta)
+        if clave in FLUJOS or clave == ("POST", f"{API}/admin/restaurantes"):
+            continue
+        recorridas += 1
+        cabeceras = _credencial(ruta, a)
+        if clave == ("GET", f"{API}/op/aparatos/codigo"):
+            cabeceras = la_tablet
+        for si in _con_booleanos(metodo, ruta):
+            for limite in (limites, limites_op, limites_admin):
+                limite.vaciar()
+            if clave in DE_LA_MESA_ESCANEADA:  # su cuerpo de ejemplo no trae un código de verdad
+                cuerpo = {"codigo_mesa": codigo}
+                respuesta = await cliente.post(
+                    ruta, json=cuerpo, headers={**cabeceras, SIN_LLAVE: "1"}
+                )
+            else:
+                respuesta = await _pedir(cliente, metodo, ruta, ids, cabeceras, si)
+            detalle = f"{metodo} {ruta} ({si}): {respuesta.status_code} {respuesta.text[:300]}"
+            if clave in DE_LA_CUENTA:
+                assert respuesta.status_code == 200, detalle
+            elif clave in CON_OTRA_RESPUESTA:
+                assert _codigo(respuesta) == CON_OTRA_RESPUESTA[clave], detalle
+            else:
+                assert _codigo(respuesta) in respuestas, detalle
+            assert not [t for t in a.textos if t in respuesta.text], detalle
+        assert await huella(sesion, sin=sin) == antes, f"{metodo} {ruta} cambió algo"
+    assert recorridas >= 20

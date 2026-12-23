@@ -8,6 +8,9 @@ mortal y un 500 (`tests/integration/test_candado_personal_mesas_importaciones.py
 UPDATE` quienes cuentan se siguen esperando entre sí y las llaves foráneas pasan. A las categorías les
 pasaba lo mismo entre reordenarlas y confirmar una carta.
 
+La única excepción es dar de baja un restaurante (T-4.47), que necesita justo eso: que quien abre una
+mesa lo espere. Está en `EXCEPCIONES` con su motivo.
+
 `platillo` no está en la lista: `comanda.cambiar_disponible` toma uno solo `FOR UPDATE`, y lo que pide
 después (la persona) no lo tiene nadie que espere un platillo. Reordenarlos, que sí toma varios, lo
 cuida su prueba de integración.
@@ -39,17 +42,27 @@ from app.db.models import CategoriaMenu, Restaurante
 RAIZ = Path(__file__).resolve().parents[2]
 TABLAS = {Restaurante.__tablename__, CategoriaMenu.__tablename__}
 
-# (archivo, función) → por qué ahí sí. Sólo cabe quien borra la fila o le cambia la llave: a ese sí
-# le tienen que esperar las llaves foráneas.
-EXCEPCIONES: dict[tuple[str, str], str] = {}
+# (archivo, función) → por qué ahí sí. Sólo cabe quien borra la fila, quien le cambia la llave y quien
+# tiene que ver a todos los que apuntan a ella antes de decidir: a esos sí les tienen que esperar las
+# llaves foráneas.
+EXCEPCIONES: dict[tuple[str, str], str] = {
+    ("app/services/bajas.py", "_con_el_restaurante_tomado"): (
+        "Dar de baja (T-4.47, ADR-024 §4) apaga el restaurante sólo si no hay ninguna mesa abierta. "
+        "Quien abre una toma esta fila por su llave foránea: con el candado menor los dos pasarían a "
+        "la vez y alguien quedaría sentado en un restaurante apagado. No se abraza con nadie porque "
+        "es lo primero que toma y después sólo escribe en `baja_restaurante` y en las importaciones, "
+        "que nadie retiene mientras espera un restaurante; y lleva plazo. Lo prueba, en los dos "
+        "órdenes, `tests/integration/test_bajas_carreras.py`."
+    ),
+}
 
 QUE_HACER = (
     "Ese candado detiene a toda llave foránea hacia esa fila (entrar a una mesa, dar entrada, "
     "confirmar una carta) y se abraza con quien ya tenga una fila que él necesite: un 500. Usa "
     "`.with_for_update(key_share=True)` (`FOR NO KEY UPDATE`): dos que cuentan se siguen esperando "
     "entre sí y las llaves foráneas pasan. Si la consulta sólo lee esa tabla y bloquea otra "
-    "tabla, dilo con `of=`. Sólo si borras la fila o cambias su llave va el candado completo, con "
-    "su motivo en `EXCEPCIONES`."
+    "tabla, dilo con `of=`. El candado completo es sólo para borrar la fila, cambiar su llave o "
+    "decidir algo según quién apunta a ella (dar de baja), con su motivo en `EXCEPCIONES`."
 )
 
 TRAEN_TABLAS = {"select", "select_from", "join", "outerjoin", "join_from", "outerjoin_from"}

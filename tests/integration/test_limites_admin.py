@@ -60,6 +60,7 @@ def test_los_valores_del_plan() -> None:
     assert limites_admin.LIMITE_POR_IP == 600  # 04_API_Spec §1.5
     assert limites_admin.LIMITE_ESCRITURAS_POR_OPERADOR == 60  # 04_API_Spec §1.5
     assert limites_admin.LIMITE_PIN_POR_OPERADOR == 10  # [supuesto] nota de T-1.6
+    assert limites_admin.LIMITE_CARTA_POR_OPERADOR == 10  # [supuesto] revisión de T-4.47
     assert settings.CUOTA_IMPORTACIONES_DIA == 10  # [supuesto] nota de T-1.9
     assert settings.MAX_RESTAURANTES_POR_CUENTA == 3  # [supuesto] T-4.1
     assert settings.CUOTA_IMPORTACIONES_CUENTA_DIA == 10  # [supuesto] revisión E1
@@ -68,10 +69,12 @@ def test_los_valores_del_plan() -> None:
     assert limites_admin.por_ip.limite == 600
     assert limites_admin.escrituras_por_operador.limite == 60
     assert limites_admin.pin_por_operador.limite == 10
+    assert limites_admin.carta_por_operador.limite == 10
     for ventana in (
         limites_admin.por_ip,
         limites_admin.escrituras_por_operador,
         limites_admin.pin_por_operador,
+        limites_admin.carta_por_operador,
     ):
         assert ventana.ventana == 60.0
 

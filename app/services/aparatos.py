@@ -377,7 +377,8 @@ async def consultar_codigo(
     no expone nada nuevo, ronda de la maestra, B2). La primera entrega retira la autorización
     que el aparato tenía en otro restaurante (AC-41.12), en la misma transacción: si nunca la
     recoge, sigue valiendo allá. Cualquier otro caso (sin cookie, vencido, fuera del margen,
-    aparato dado de baja): 410 `CODIGO_VENCIDO`, y el aparato pide uno nuevo (AC-41.7)."""
+    aparato dado de baja, restaurante apagado): 410 `CODIGO_VENCIDO`, y el aparato pide uno nuevo
+    (AC-41.7). Con el restaurante apagado conserva además la autorización que tenía en otro (T-4.47)."""
     vencido = ErrorCarta("CODIGO_VENCIDO", "El código venció; pide uno nuevo.", 410)
     if credencial is None:
         raise vencido
@@ -392,6 +393,9 @@ async def consultar_codigo(
         raise vencido
     ahora = await sesion.scalar(select(func.clock_timestamp()))
     assert ahora is not None
+    restaurante = await sesion.get(RestauranteFila, fila.restaurante_id, populate_existing=True)
+    if restaurante is None or not restaurante.activo:
+        raise vencido
     if fila.aprobado_en is None:
         if fila.vence_en <= ahora:
             raise vencido
@@ -416,8 +420,6 @@ async def consultar_codigo(
                 )
                 .execution_options(synchronize_session=False)
             )
-    restaurante = await sesion.get(RestauranteFila, fila.restaurante_id)
-    assert restaurante is not None
     estado = EstadoCodigo(
         "autorizado",
         credencial=CredencialAparato(fila.aparato_id, credencial.secreto),
@@ -436,13 +438,15 @@ async def consultar_codigo(
 async def restaurante_del_propietario(
     sesion: AsyncSession, usuario_id: UUID, restaurante_id: UUID
 ) -> RestauranteFila | None:
-    """El restaurante si el usuario es su `propietario` activo; si no, `None` (la ruta da el
-    404 de siempre, AC-41.10)."""
+    """El restaurante si está abierto y el usuario es su `propietario` activo; si no, `None` (la ruta
+    da el 404 de siempre, AC-41.10). Dado de baja, nadie toca sus aparatos (T-4.47): al volver a abrir
+    siguen como estaban."""
     resultado: RestauranteFila | None = await sesion.scalar(
         select(RestauranteFila)
         .join(OperadorRestaurante, OperadorRestaurante.restaurante_id == RestauranteFila.id)
         .where(
             RestauranteFila.id == restaurante_id,
+            RestauranteFila.activo.is_(True),
             OperadorRestaurante.usuario_id == usuario_id,
             OperadorRestaurante.activo.is_(True),
             OperadorRestaurante.rol == RolOperador.propietario,
@@ -516,20 +520,22 @@ async def aprobar(
     el mismo mensaje); 409 `DEMASIADOS_APARATOS` con `MAX_APARATOS` vigentes (AC-41.8). La
     autorización que el aparato tuviera en otro restaurante se retira al **entregarle** la nueva
     (`consultar_codigo`, AC-41.12), no aquí: si nunca la recoge, no queda fuera de los dos
-    (ronda de la maestra, B2). Un restaurante inactivo no aprueba (el mismo 409, C1). Bajo el candado del
-    restaurante y con el código `FOR UPDATE`: dos aprobaciones a la vez dejan un solo aparato."""
+    (ronda de la maestra, B2). Un restaurante apagado no aprueba, tampoco si se apagó mientras esto
+    esperaba (404, C1 y T-4.47). Bajo el candado del restaurante y con el código `FOR UPDATE`: dos
+    aprobaciones a la vez dejan un solo aparato."""
     normal = normalizar_codigo(codigo)
     if normal is None:
         raise codigo_no_valido()
     await _candado(sesion, restaurante_id)
+    # El aparato nuevo toma esta fila por su llave foránea: esperaría a una baja que se está confirmando y
+    # entraría en un restaurante apagado. Se espera aquí, y lo que decide se lee en la siguiente sentencia.
+    await sesion.execute(
+        select(RestauranteFila.id)
+        .where(RestauranteFila.id == restaurante_id)
+        .with_for_update(read=True, key_share=True)
+    )
     if not await _sigue_siendo_propietario(sesion, usuario_id, restaurante_id):
         raise _no_encontrado()
-    activo = await sesion.scalar(
-        select(RestauranteFila.activo).where(RestauranteFila.id == restaurante_id)
-    )
-    if not activo:  # un restaurante inactivo no autoriza aparatos (ronda, C1)
-        await sesion.rollback()
-        raise codigo_no_valido()
     fila = await sesion.scalar(
         select(CodigoAparato)
         .where(

@@ -68,6 +68,8 @@ SQLSTATE = "R9001"
 PIN_HASH = "$argon2id$v=19$m=65536,t=3,p=4$abc$def"
 REVISION = "0015_sin_borrado_fisico"
 ANTERIOR = "0014_analitica_en_dos_tablas"
+# Con candado, pero nacidas después: sus disparadores los pone la migración que las crea.
+DESPUES = {"baja_restaurante"}
 # Lo que no hay que escribir: `SET` a secas dura lo que la conexión.
 ABRIR_MAL = "SET carta.borrado_fisico = 'si'"
 
@@ -81,9 +83,12 @@ async def _uno(sesion: AsyncSession | AsyncConnection, sql: str, **p: object) ->
     return (await sesion.execute(text(sql), p)).scalar_one()
 
 
-async def _poblar(sesion: AsyncSession | AsyncConnection) -> dict[str, UUID]:
+async def _poblar(
+    sesion: AsyncSession | AsyncConnection, *, sin: frozenset[str] | set[str] = frozenset()
+) -> dict[str, UUID]:
     """Un restaurante con al menos una fila en cada tabla con candado y una mesa viva. Lo que se
-    arma (`orden`, `item`) no ha ido en ninguna comanda; lo de Beto (`enviado`), sí."""
+    arma (`orden`, `item`) no ha ido en ninguna comanda; lo de Beto (`enviado`), sí. `sin`: las
+    tablas que todavía no existen, en una base a medio migrar."""
     marca = uuid4().hex
     r = await _uno(
         sesion,
@@ -184,8 +189,10 @@ async def _poblar(sesion: AsyncSession | AsyncConnection) -> dict[str, UUID]:
         "VALUES (:s, :i, 'pasar_cuenta', :a)",
         "INSERT INTO llamada_mesero (restaurante_id, mesa_id, sesion_id) VALUES (:r, :m, :s)",
         "INSERT INTO duda_mesa (sesion_id, sobre_miembro_id, por_miembro_id) VALUES (:s, :b, :a)",
+        "INSERT INTO baja_restaurante (restaurante_id) VALUES (:r)",
     ):
-        await sesion.execute(text(sql), p)
+        if sql.split()[2] not in sin:
+            await sesion.execute(text(sql), p)
     return {
         "restaurante": r,
         "usuario": u,
@@ -216,9 +223,12 @@ async def _rechazo(sesion: AsyncSession | AsyncConnection, sql: str, **p: object
     return tabla
 
 
-async def _filas(sesion: AsyncSession | AsyncConnection) -> dict[str, int]:
+async def _filas(
+    sesion: AsyncSession | AsyncConnection, *, sin: frozenset[str] | set[str] = frozenset()
+) -> dict[str, int]:
     return {
-        tabla: await _uno(sesion, f"SELECT count(*) FROM {tabla}") for tabla in sorted(SIN_VACIADO)
+        tabla: await _uno(sesion, f"SELECT count(*) FROM {tabla}")
+        for tabla in sorted(SIN_VACIADO - sin)
     }
 
 
@@ -665,6 +675,10 @@ async def test_un_item_confirmado_tambien_cierra_el_set_a_secas(pool: AsyncEngin
                     ("usuario", "usuario"),
                 ):
                     await s.execute(text(f"DELETE FROM {tabla} WHERE id = :x"), {"x": ids[cual]})
+                await s.execute(  # sin llave foránea: no cae con su restaurante
+                    text("DELETE FROM baja_restaurante WHERE restaurante_id = :x"),
+                    {"x": ids["restaurante"]},
+                )
             await s.commit()
 
 
@@ -736,6 +750,7 @@ async def test_solo_el_valor_exacto_abre(sesion: AsyncSession, valor: str) -> No
 # Archivo → por qué nombra la llave. Todo lo demás de estas carpetas, ninguno.
 NOMBRAN_LA_PUERTA = {
     "migrations/versions/0015_sin_borrado_fisico.py": "define la puerta",
+    "migrations/versions/0018_baja_de_un_restaurante.py": "pone los disparadores de su tabla",
     "scripts/seed.py": "borra y recrea «La Ceiba», sólo con ENTORNO=desarrollo",
     "tests/borrado_pruebas.py": "el único ayudante de las pruebas",
     "tests/integration/test_fotos_sin_uso.py": "borra al dueño que confirmó para sus pruebas",
@@ -976,21 +991,21 @@ async def test_sube_y_baja_sobre_la_semilla_y_la_semilla_se_repite(
                 await seed.sembrar(s, almacen)
             alembic("downgrade", ANTERIOR, url=url)
             async with motor.connect() as c:
-                antes = await _filas(c)
+                antes = await _filas(c, sin=DESPUES)
             assert antes["restaurante"] == 1 and antes["platillo"] == 22
             alembic("upgrade", "head", url=url)
             async with motor.connect() as c:
-                assert await _filas(c) == antes
+                assert await _filas(c, sin=DESPUES) == antes
                 assert await _rechazo(c, "DELETE FROM restaurante") == "restaurante"
             for _ in range(2):
                 async with fabrica() as s:
                     await _alguien_cena_en_la_ceiba(s)
                     await seed.sembrar(s, almacen)
                 async with motor.connect() as c:
-                    assert await _filas(c) == antes
+                    assert await _filas(c, sin=DESPUES) == antes
             alembic("downgrade", ANTERIOR, url=url)
             async with motor.connect() as c:
-                assert await _filas(c) == antes
+                assert await _filas(c, sin=DESPUES) == antes
                 await c.execute(text("DELETE FROM restaurante"))  # como antes de 0015
                 await c.rollback()
             alembic("upgrade", "head", url=url)
@@ -1052,7 +1067,7 @@ async def _espera_sin_llevar_nada(mira: AsyncConnection, tabla: str, modo: str) 
                     "FROM pg_locks WHERE mode IN ('ShareRowExclusiveLock', 'AccessExclusiveLock') "
                     "AND relation = ANY(CAST(:x AS regclass[]))"
                 ),
-                {"t": tabla, "x": sorted(SIN_VACIADO), "modo": modo},
+                {"t": tabla, "x": sorted(SIN_VACIADO - DESPUES), "modo": modo},
             )
         ).one()
         await mira.rollback()
@@ -1103,7 +1118,7 @@ async def test_la_migracion_cede_el_paso_a_quien_ya_escribio(
         try:
             alembic("upgrade", desde, url=url)
             async with motor.begin() as c:
-                ids = await _poblar(c)
+                ids = await _poblar(c, sin=DESPUES)
             async with motor.connect() as peticion, motor.connect() as mira:
                 await peticion.execute(text("UPDATE comanda SET total_estimado = 1"))
                 migracion = asyncio.create_task(
@@ -1136,6 +1151,24 @@ def _candados(modo: str) -> str:
     return str(migracion.SQL_CANDADOS.format(tablas="'comanda', 'mesa'", modo=modo))
 
 
+@pytest.fixture
+async def sin_autovacuum(url_bd: str) -> AsyncIterator[AsyncEngine]:
+    """Una `comanda` y una `mesa` que el autovacuum no visita. En la base común pasa varias veces por
+    `comanda` en cada corrida, y a quien está midiendo cuánto espera la migración le alarga la espera
+    de 0.8 a 1.5 s, que es justo lo que la migración tiene que hacer (salió en la CI, T-4.47)."""
+    async with base_desechable(url_bd, "quieta") as url:
+        motor = create_async_engine(url, poolclass=NullPool)
+        try:
+            async with motor.begin() as c:
+                for tabla in ("comanda", "mesa"):
+                    await c.execute(
+                        text(f"CREATE TABLE {tabla} (id int) WITH (autovacuum_enabled = false)")
+                    )
+            yield motor
+        finally:
+            await motor.dispose()
+
+
 async def test_los_intentos_devuelven_el_plazo_de_quien_migra(sesion: AsyncSession) -> None:
     """`SQL_CANDADOS` acorta `lock_timeout` para cada tabla y al terminar lo deja como estaba: las
     revisiones que vengan después suben en la misma transacción."""
@@ -1162,15 +1195,15 @@ async def _espera_en(mira: AsyncConnection, tabla: str, segundos: float) -> bool
     return False
 
 
-async def test_a_un_autovacuum_se_le_espera_mas_de_un_segundo(motor_pruebas: AsyncEngine) -> None:
+async def test_a_un_autovacuum_se_le_espera_mas_de_un_segundo(sin_autovacuum: AsyncEngine) -> None:
     """PostgreSQL cancela al autovacuum que estorba cuando la espera pasa de `deadlock_timeout`
     (1 s): con intentos de 800 ms no lo cancelaría nunca. Aquí su candado lo tiene otra conexión.
     A una petición cualquiera no se le espera así: quien escribe se formaría detrás."""
     for modo, espera_larga in (("SHARE UPDATE EXCLUSIVE", True), ("ROW EXCLUSIVE", False)):
         async with (
-            motor_pruebas.connect() as retiene,
-            motor_pruebas.connect() as migra,
-            motor_pruebas.connect() as mira,
+            sin_autovacuum.connect() as retiene,
+            sin_autovacuum.connect() as migra,
+            sin_autovacuum.connect() as mira,
         ):
             await retiene.execute(text(f"LOCK TABLE comanda IN {modo} MODE"))
             migracion = asyncio.create_task(migra.exec_driver_sql(_candados("ACCESS EXCLUSIVE")))
@@ -1181,15 +1214,15 @@ async def test_a_un_autovacuum_se_le_espera_mas_de_un_segundo(motor_pruebas: Asy
         assert larga is espera_larga, modo
 
 
-async def test_tras_esperar_a_un_autovacuum_nadie_muere(motor_pruebas: AsyncEngine) -> None:
+async def test_tras_esperar_a_un_autovacuum_nadie_muere(sin_autovacuum: AsyncEngine) -> None:
     """Quien se formó detrás de la espera larga ya lleva casi su segundo. Si al conseguir la tabla
     la migración fuera por `mesa`, que esa petición tiene, PostgreSQL la mataría (salió con la API
     y los robots: nueve 500). Por eso la suelta, y vuelve a los intentos cortos."""
     async with (
-        motor_pruebas.connect() as vacia,
-        motor_pruebas.connect() as migra,
-        motor_pruebas.connect() as peticion,
-        motor_pruebas.connect() as mira,
+        sin_autovacuum.connect() as vacia,
+        sin_autovacuum.connect() as migra,
+        sin_autovacuum.connect() as peticion,
+        sin_autovacuum.connect() as mira,
     ):
         await vacia.execute(text("LOCK TABLE comanda IN SHARE UPDATE EXCLUSIVE MODE"))
         await peticion.execute(text("LOCK TABLE mesa IN ROW EXCLUSIVE MODE"))
@@ -1217,7 +1250,7 @@ async def test_si_no_consigue_los_candados_falla_sin_cambiar_nada(url_bd: str) -
         try:
             alembic("upgrade", ANTERIOR, url=url)
             async with motor.begin() as c:
-                await _poblar(c)
+                await _poblar(c, sin=DESPUES)
             async with (
                 motor.connect() as retiene,
                 motor.connect() as escribe,

@@ -27,8 +27,7 @@ PostgreSQL quién bloquea a quién (`_espera_a`) antes de dar el siguiente paso.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine
-from contextlib import asynccontextmanager
+from collections.abc import AsyncIterator, Callable, Coroutine
 from dataclasses import dataclass
 from decimal import Decimal
 from itertools import combinations_with_replacement, pairwise
@@ -73,12 +72,21 @@ from app.services.entrada import AutorPersonal
 from app.services.ilustraciones import clave_para_categoria
 from tests.aparato_pruebas import autorizar
 from tests.borrado_pruebas import borrado_fisico
+from tests.carreras_pruebas import (
+    DETIENE_LOS_INSERT,
+    PLAZO,
+)
+from tests.carreras_pruebas import conexion as _conexion
+from tests.carreras_pruebas import corre as _corre
+from tests.carreras_pruebas import detenida as _detenida
+from tests.carreras_pruebas import espera_a as _espera_a
+from tests.carreras_pruebas import termina_o_espera_a as _termina_o_espera_a
+from tests.carreras_pruebas import terminan as _terminan
+from tests.carreras_pruebas import testigo as _testigo
 from tests.comanda_pruebas import MesaReal, mesa_confirmada
 from tests.fabricas import codigo_de_mesa, hash_de_pin_de_prueba
 
 PIN = "1234"
-PLAZO = 15.0  # para que un servicio termine: sólo se agota si algo se colgó
-ESPERA = 4.0  # para que alguien llegue a un candado; menos que el `lock_timeout` de las pruebas
 
 
 # ---------------------------------------------------------------------------
@@ -199,141 +207,7 @@ async def local(motor_pruebas: AsyncEngine) -> AsyncIterator[Local]:
                 await s.commit()
 
 
-@dataclass
-class Conexion:
-    """Una sesión sobre **una** conexión: su `pid` no cambia aunque el servicio confirme a medio
-    camino (con el `NullPool` de las pruebas, cada transacción estrenaría conexión)."""
-
-    s: AsyncSession
-    pid: int
-
-
-@asynccontextmanager
-async def _conexion(local: Local) -> AsyncIterator[Conexion]:
-    async with local.motor.connect() as c:
-        pid = int((await c.execute(text("SELECT pg_backend_pid()"))).scalar_one())
-        await c.rollback()
-        async with AsyncSession(bind=c, expire_on_commit=False) as s:
-            yield Conexion(s, pid)
-
-
-async def _espera_a(local: Local, quien: Conexion, *a: Conexion) -> None:
-    """Hasta que PostgreSQL diga que `quien` espera un candado, y que sólo lo detiene alguien de
-    `a` (en una cola, al segundo lo detienen el que tiene el candado o el primero)."""
-    limite = asyncio.get_running_loop().time() + ESPERA
-    async with local.motor.connect() as c:
-        while asyncio.get_running_loop().time() < limite:
-            bloquean = set(
-                (
-                    await c.execute(text("SELECT pg_blocking_pids(:p)"), {"p": quien.pid})
-                ).scalar_one()
-            )
-            if bloquean:
-                assert bloquean <= {uno.pid for uno in a}, f"lo detiene {bloquean}"
-                return
-            await asyncio.sleep(0.005)
-    raise AssertionError("la otra conexión nunca esperó el candado")
-
-
-@asynccontextmanager
-async def _testigo(local: Local, sentencia: str, **parametros: Any) -> AsyncIterator[Conexion]:
-    """Una conexión que ya tiene un candado; `await t.s.rollback()` lo suelta."""
-    async with _conexion(local) as t:
-        await t.s.execute(text(sentencia), parametros)
-        yield t
-
-
-# Un `INSERT` espera; las lecturas y los candados de fila de los demás, no.
-DETIENE_LOS_INSERT = "LOCK TABLE {} IN SHARE ROW EXCLUSIVE MODE"
 APARATO = "SELECT 1 FROM aparato_personal WHERE id = :a FOR UPDATE"
-
-
-@dataclass
-class EnCurso:
-    """Un servicio corriendo en su conexión."""
-
-    c: Conexion
-    tarea: asyncio.Task[Any]
-    seguir: asyncio.Event
-
-
-@asynccontextmanager
-async def _corre(local: Local, que: Callable[[AsyncSession], Coroutine[Any, Any, Any]]) -> Any:
-    """`que` corriendo en su propia conexión. Al salir, pase lo que pase, ya terminó."""
-    async with _conexion(local) as c:
-        tarea = asyncio.create_task(que(c.s))
-        try:
-            yield EnCurso(c, tarea, asyncio.Event())
-        finally:
-            await asyncio.wait({tarea}, timeout=PLAZO)
-            tarea.cancel()
-            await asyncio.gather(tarea, return_exceptions=True)
-
-
-@asynccontextmanager
-async def _detenida(
-    local: Local,
-    monkeypatch: pytest.MonkeyPatch,
-    modulo: ModuleType,
-    punto: str,
-    que: Callable[[AsyncSession], Coroutine[Any, Any, Any]],
-    *,
-    antes: Callable[..., Awaitable[Any]] | None = None,
-) -> AsyncIterator[EnCurso]:
-    """`que` detenida al llegar a `modulo.punto`, con los candados que ya tomó. Sigue con
-    `seguir.set()`. Sólo se detiene ella: la función queda como estaba en cuanto llega. `antes`
-    corre justo antes de detenerse, con los argumentos del punto; lo que devuelva sin ser `None`
-    es la respuesta del punto (una lectura que envejece mientras espera)."""
-    original = getattr(modulo, punto)
-    dentro, seguir = asyncio.Event(), asyncio.Event()
-
-    async def lento(*a: Any, **k: Any) -> Any:
-        previo = await antes(*a, **k) if antes is not None else None
-        dentro.set()
-        await seguir.wait()
-        return previo if previo is not None else await original(*a, **k)
-
-    async with _conexion(local) as c:
-        with monkeypatch.context() as parche:
-            parche.setattr(modulo, punto, lento)
-            tarea = asyncio.create_task(que(c.s))
-            llego = asyncio.create_task(dentro.wait())
-            await asyncio.wait({tarea, llego}, timeout=PLAZO, return_when="FIRST_COMPLETED")
-            llego.cancel()
-        try:
-            if tarea.done():
-                raise AssertionError(f"terminó sin pasar por {punto}: {tarea}")
-            assert dentro.is_set(), f"nunca llegó a {punto}"
-            yield EnCurso(c, tarea, seguir)
-        finally:
-            seguir.set()
-            await asyncio.wait({tarea}, timeout=PLAZO)
-            tarea.cancel()
-            await asyncio.gather(tarea, return_exceptions=True)
-
-
-async def _termina_o_espera_a(local: Local, uno: EnCurso, *a: Conexion) -> None:
-    """Hasta que `uno` termine o lo detenga alguien de `a`. Para un cruce que ya no se cierra: con
-    el candado de antes espera (y el abrazo mortal sale en `_terminan`); hoy pasa de largo."""
-    espera = asyncio.create_task(_espera_a(local, uno.c, *a))
-    try:
-        await asyncio.wait({uno.tarea, espera}, return_when="FIRST_COMPLETED")
-        if not uno.tarea.done():
-            await espera
-    finally:
-        espera.cancel()
-        await asyncio.gather(espera, return_exceptions=True)
-
-
-async def _terminan(*en_curso: EnCurso) -> list[Any]:
-    """Las respuestas, en orden. Un abrazo mortal, o cualquier otro fallo de la base, sale aquí."""
-    resultados = await asyncio.wait_for(
-        asyncio.gather(*(e.tarea for e in en_curso), return_exceptions=True), PLAZO
-    )
-    for r in resultados:
-        if isinstance(r, BaseException) and not isinstance(r, ErrorCarta):
-            raise r
-    return resultados
 
 
 # ---------------------------------------------------------------------------
