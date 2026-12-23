@@ -1537,7 +1537,7 @@
         "Amplía la v1: hoy ningún permiso se edita (AC-36.7). Antes de construirlo se enmienda la Spec 001 con /especificar.",
         "La tabla de permisos por rol ya existe y el servidor la lee en cada acción: el cambio es la escritura desde el panel y su pantalla."
       ],
-      "quien": "La maestra enmienda AC-36.7 con /especificar. Después, una hija del servidor y el panel.",
+      "quien": "T-4.46 (04 §8), con el criterio AC-36.8 ya en la Spec 001. Arranca en cuanto entre T-4.38.",
       "tu_parte": "Aprobar la enmienda.",
       "cuando": "Antes del primer restaurante",
       "relacion": ["C3", "B15"],
@@ -1665,7 +1665,7 @@
       "titulo": "El dueño autoriza su propio teléfono como aparato del personal, sin código",
       "tu_respuesta": "Quiero la función: el dueño, con su sesión abierta, autoriza el aparato desde su propio dispositivo sin código.",
       "decision": "Si el dueño tiene abierta su sesión del panel en ese mismo teléfono, lo autoriza como aparato del personal sin escribir el código XXXX-XXXX.",
-      "quien": "La maestra escribe la enmienda de la Spec 003 con /especificar (cómo se reconoce que es el mismo teléfono y qué riesgo abre); después, una hija.",
+      "quien": "La maestra escribe la enmienda de la Spec 003 con /especificar (cómo se reconoce que es el mismo teléfono y qué riesgo abre) cuando contestes A18: si el panel cambia de dirección, la forma de reconocer el teléfono es otra. Después, una hija.",
       "cuando": "Antes del piloto",
       "fuente": "docs/specs/003-aparatos-del-personal/spec.md; 04 §11, fila de T-3.28 (14 de diciembre), punto 5"
     },

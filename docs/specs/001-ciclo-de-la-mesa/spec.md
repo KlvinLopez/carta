@@ -230,7 +230,7 @@ Con la mesa dos horas en rojo, escanear deja de admitir directo y pasa a solicit
 
 ## 5. Quién puede qué
 
-El dueño puede todo. El capitán y el mesero, lo que indica esta tabla, **fija en la v1** y comprobada en un solo punto del servidor contra una tabla de valores por rol; en la v1.1 el dueño podrá editarla y delegar en el capitán el cambiar los permisos de los meseros (sección 8). «Opciones extra» del capitán dentro de las mismas pantallas: no hay pantallas propias del capitán.
+El dueño puede todo. El capitán y el mesero, lo que indica esta tabla, **fija en la v1 salvo una celda** (el capitán y «Liberar una mesa con cargos sin pagar»: AC-36.8, decisión C10 de Calvin) y comprobada en un solo punto del servidor contra una tabla de valores por rol; en la v1.1 el dueño podrá editarla y delegar en el capitán el cambiar los permisos de los meseros (sección 8). «Opciones extra» del capitán dentro de las mismas pantallas: no hay pantallas propias del capitán.
 
 ```mermaid
 flowchart TD
@@ -251,7 +251,7 @@ flowchart TD
 | Quitar a un comensal sin cargos | sí | sí | sí |
 | Aprobar o rechazar solicitudes de entrada | sí | sí | sí |
 | Cerrar o abrir la entrada de una mesa | no | sí | sí |
-| Liberar una mesa con cargos sin pagar | no | no | sí |
+| Liberar una mesa con cargos sin pagar | no | no; sí, si el dueño lo enciende en su panel (AC-36.8) | sí |
 | Regenerar el código del QR (T-1.5) | no | no | sí, en el panel |
 | Marcar un platillo agotado (ya existe) | sí | sí | sí |
 | Ver el resumen del turno (opción del capitán, ADR-013 punto 3; propuesta de T-3.13, **aceptada por Calvin el 7 de diciembre de 2026**) | no | sí | sí |
@@ -305,7 +305,7 @@ Definiciones:
 - **AC-29.9** · Dado la mesa 7 pagada y recogida · Cuando Marisol toca «mesa limpia» · Entonces Ana y Beto quedan libres para otra mesa y el grupo de las 23:40 ve un menú vacío.
 - **AC-29.10** · Dado una comanda de café sin servir · Cuando Marisol intenta «mesa limpia» · Entonces el sistema se lo impide y le dice cuál falta.
 - **AC-29.11** · Dado la mesa en «cuenta cerrada» y Carla que pide otro café · Cuando Marisol reabre su cuenta · Entonces la mesa vuelve a «abierta»; con la mesa «pagada», el botón no existe.
-- **AC-29.12** · Dado Beto que se fue sin pagar $480 · Cuando Doña Lupe libera la mesa · Entonces queda «liberada sin pago verificado»; si Ernesto (capitán) lo intenta, se le niega.
+- **AC-29.12** · Dado Beto que se fue sin pagar $480 · Cuando Doña Lupe libera la mesa · Entonces queda «liberada sin pago verificado»; si Ernesto (capitán) lo intenta, se le niega, salvo que Doña Lupe lo haya permitido (AC-36.8).
 - **AC-29.13** · Dado la mesa 7 pagada a las 23:30 y Marisol que olvidó marcarla limpia · Cuando Dani escanea · Entonces Marisol ve «Mesa 7: alguien quiere sentarse. Márcala limpia» y Dani ve «Ya le avisamos a tu mesero; en cuanto la mesa esté lista, entras»; no hay sesión nueva ni solicitud.
 - **AC-29.14** · Dado Dani esperando · Cuando Marisol marca la mesa 7 limpia · Entonces el teléfono de Dani entra solo a una mesa sin nada del grupo anterior, con Dani como su primer comensal.
 - **AC-29.15** · Dado Dani y Eva que escanean tres veces entre las dos · Entonces Marisol ve un solo aviso de la mesa 7; si a los 10 min nadie la marcó limpia, sus teléfonos dicen «habla con tu mesero».
@@ -446,13 +446,15 @@ Un QR impreso no puede guardar un secreto que rote: quien tiene la foto sigue en
 - **AC-36.3** — EL sistema DEBERÁ comprobar el permiso en cada acción, en un solo punto del servidor y contra una tabla de valores por rol; una acción sin permiso responde 404 como cualquier ruta del rol (ADR-013).
 - **AC-36.4** — CUANDO un restaurante se crea, EL sistema DEBERÁ dejar los permisos con los valores de §5 para que funcione sin configurar nada.
 - **AC-36.6** — MIENTRAS el restaurante no tenga más personal que el dueño, EL sistema DEBERÁ permitirle hacer todo lo del personal desde el panel.
-- **AC-36.7** — EL sistema NO DEBERÁ permitir editar los valores en la v1.
+- **AC-36.7** — EL sistema NO DEBERÁ permitir editar los valores en la v1, salvo el de AC-36.8. *Enmienda del 23 de diciembre de 2026 (decisión C10 de Calvin).*
+- **AC-36.8** — *Añadido el 23 de diciembre de 2026 (decisión C10 de Calvin):* DONDE el dueño encienda en su panel «El capitán puede liberar mesas con consumo sin cobrar», EL sistema DEBERÁ dejar que los capitanes de ese restaurante liberen una mesa con cargos sin pagar (AC-29.12), con quién la liberó registrado; apagado, que es como nace, NO DEBERÁ dejarlos. El cambio DEBERÁ valer desde la siguiente acción, sin volver a pedir el PIN; a un mesero nunca le da el permiso, y sólo el dueño lo cambia.
 
 **Escenarios**
 - **AC-36.3** · Dado Marisol sin permiso de liberar con cargos · Cuando llama a esa ruta · Entonces recibe 404.
 - **AC-36.4** · Dado un restaurante recién creado · Cuando Marisol entra · Entonces puede marcar limpia la mesa 7.
 - **AC-36.6** · Dado un restaurante con sólo la dueña · Cuando Doña Lupe abre `/admin/pedidos` · Entonces atiende, valida pagos y limpia mesas ella sola.
-- **AC-36.7** · Dado cualquier petición para cambiar un permiso · Entonces no existe esa ruta.
+- **AC-36.7** · Dado cualquier petición para cambiar otro permiso, o el de un mesero · Entonces no existe esa ruta o se rechaza, y nada cambia.
+- **AC-36.8** · Dado Beto que se fue sin pagar $480 y Doña Lupe fuera del local · Cuando ella enciende el interruptor desde su panel · Entonces Ernesto (capitán), sin volver a escribir su PIN, libera la mesa y queda «liberada sin pago verificado» a su nombre; Marisol (mesera) sigue sin poder. Cuando Doña Lupe lo apaga, a Ernesto se le niega la siguiente.
 
 **Decidido por Calvin ([ACLARAR-6]): el dueño opera desde su propio panel** («todos tienen su propio panel»). Escenario: Doña Lupe atiende sola y está en el salón con el teléfono: abre `/admin/pedidos`, donde T-3.7 pasa de «ver» a «ver y actuar», sin PIN ni rol de dueño en el personal.
 
@@ -642,7 +644,7 @@ El servidor conoce al comensal **sólo por su cookie**; no hay cuenta, nombre ni
 | Hacerse pasar por otro comensal | Identidad = cookie; el personal valida el pago | Alias repetidos: se distinguen (AC-31.9) |
 | Quitar a alguien con cargos | Prohibido con cargos validados (AC-31.2) | — |
 | Mesero que cancela ítems indebidamente | Sólo antes de la cocina; queda lo original y quién cancela (AC-31.5) | Un mesero puede cancelar lo que aún no se cocina |
-| Permisos mal configurados | Valores fijos y razonables en la v1 (AC-36.4, 36.7) | En la v1.1 el dueño podrá dar de más o de menos (queda registrado) |
+| Permisos mal configurados | Valores fijos y razonables en la v1 (AC-36.4, 36.7); el único que se cambia nace apagado, sólo lo mueve el dueño y cada liberación queda con su autor (AC-36.8) | En la v1.1 el dueño podrá dar de más o de menos (queda registrado) |
 | Mesero malintencionado o descuidado | Registro de autor y hora (AC-31.3, 31.7, 35.1); mismo restaurante (AC-31.10) | Puede perjudicar a su restaurante; el dueño audita |
 | Comensal que se va sin cerrar | El personal cierra su cuenta (AC-29.4) o la marca flotante (AC-31.8); liberación forzada con permiso (AC-29.12) | El cobro de lo no pagado es del restaurante, fuera de la app |
 | Comensal bloqueado en otro restaurante porque su mesa no se cerró | «Salir de la mesa» si no tiene cargos validados sin pagar (AC-34.4) | **Aceptado:** el restaurante cierra por la noche con la mesa abierta y el comensal queda bloqueado hasta que la limpien o liberen |
