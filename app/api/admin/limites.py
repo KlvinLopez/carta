@@ -10,6 +10,7 @@ con N workers, hasta N × el nominal; el techo grueso está en el borde (Cloudfl
 | `POST`, `PUT`, `PATCH` y `DELETE` a `/admin/**` con un token válido | el operador (`uid` de Firebase) | 60 por minuto |
 | Alta de personal y cambio de PIN (Argon2id, revisión de T-1.6) | el operador (`usuario`) | 10 por minuto [supuesto] |
 | `GET …/resumen` (T-4.6) | el operador (`usuario`) | 30 por minuto [supuesto] |
+| Las dos `GET …/carta.csv`, juntas (T-4.47) | el operador (`usuario`) | 10 por minuto [supuesto] |
 
 Las dos primeras se cuentan en un middleware ASGI (`MiddlewareLimitesAdmin`), **antes de leer
 el cuerpo** y antes del enrutador: una petición limitada no gasta lectura ni validación, y un
@@ -33,7 +34,9 @@ El de los cambios de PIN es una dependencia (`contar_pin`) de las dos rutas que 
 pasó por los dos de arriba y por la autenticación; frena la ráfaga de Argon2id (≈ 40 ms y
 64 MiB cada uno, en un pool de 2 hilos) que subía `/health` a ~300 ms. El del resumen
 (`contar_resumen`) es igual: sus lecturas van por turnos (`app.services.metricas`), y sin él
-quien lo pidiera en bucle haría esperar a las tarjetas de los demás.
+quien lo pidiera en bucle haría esperar a las tarjetas de los demás. El de la carta
+(`contar_carta`) también: armar una de 5,000 platillos ocupa el procesador 119 ms (medido en la
+revisión de T-4.47), y mientras tanto ese worker no atiende a nadie.
 """
 
 from __future__ import annotations
@@ -63,6 +66,10 @@ LIMITE_PIN_POR_OPERADOR = 10
 # vuelve a la pestaña. Dato por conseguir: cuántos pide un operador real en el piloto (log de acceso
 # de `GET /admin/restaurantes/{rid}/resumen` en staging tras T-4.7; 04 §11).
 LIMITE_RESUMEN_POR_OPERADOR = 30
+# [supuesto] Descargas de la carta por operador y minuto, con el restaurante abierto o dado de baja: nadie
+# necesita más de una o dos. Dato por conseguir: cuántas pide un dueño real en el piloto (log de acceso
+# de `GET /admin/…/carta.csv` en staging tras T-4.7; 04 §11).
+LIMITE_CARTA_POR_OPERADOR = 10
 # [supuesto] Lecturas por minuto de un operador con token válido (revisión F3). El panel de
 # Pedidos en vivo relee mesas y comandas en cada `cambio` (2 lecturas): con ~150 cambios por
 # minuto en pleno servicio y el panel abierto en dos aparatos son ~600 por minuto; el doble de
@@ -75,6 +82,7 @@ por_ip = VentanaMovil(settings.LIMITE_ADMIN_POR_IP)
 escrituras_por_operador = VentanaMovil(LIMITE_ESCRITURAS_POR_OPERADOR)
 pin_por_operador = VentanaMovil(LIMITE_PIN_POR_OPERADOR)
 resumen_por_operador = VentanaMovil(LIMITE_RESUMEN_POR_OPERADOR)
+carta_por_operador = VentanaMovil(LIMITE_CARTA_POR_OPERADOR)
 lecturas_por_operador = VentanaMovil(LIMITE_LECTURAS_POR_OPERADOR)
 
 
@@ -84,6 +92,7 @@ def vaciar() -> None:
     escrituras_por_operador.vaciar()
     pin_por_operador.vaciar()
     resumen_por_operador.vaciar()
+    carta_por_operador.vaciar()
     lecturas_por_operador.vaciar()
 
 
@@ -200,4 +209,12 @@ async def contar_resumen(usuario: Usuario = Depends(operador_actual)) -> None:
         raise _limitada(espera)
 
 
-__all__ = ["MiddlewareLimitesAdmin", "contar_pin", "contar_resumen", "vaciar"]
+async def contar_carta(usuario: Usuario = Depends(operador_actual)) -> None:
+    """Dependencia de las dos descargas de la carta, que cuentan juntas: 429 al pasar de
+    `LIMITE_CARTA_POR_OPERADOR` por minuto, antes de leer nada del restaurante."""
+    espera = carta_por_operador.intentar(str(usuario.id))
+    if espera is not None:
+        raise _limitada(espera)
+
+
+__all__ = ["MiddlewareLimitesAdmin", "contar_carta", "contar_pin", "contar_resumen", "vaciar"]

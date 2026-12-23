@@ -129,6 +129,7 @@ Las migraciones son compatibles hacia atrás (expandir → usar → contraer, 05
 | **Cerrar la cuenta desde el teléfono**, la propina y «Ya pagué» | No aparecen | Cobra en caja |
 | **Liberar una mesa** | Nadie puede. El grupo siguiente que escanea entra a la mesa del anterior y ve su pedido; si ya no cabe, lee «Esta mesa ya está completa» | Toma de palabra el pedido de ese grupo. La mesa se cierra sola a las 3 horas sin actividad |
 | **La llave de la mesa** | Basta escanear para entrar, y quien entra así **sigue dentro** al volver la versión nueva: su pedido queda pendiente, puede dar la llave a otros y, si son dos y abrieron la mesa, sacar con «No lo conozco» a quien sí está sentado | **Pregunta en la mesa antes de preparar algo** |
+| **Volver a abrir un restaurante dado de baja** | Su dueño ve «Todavía no tienes un restaurante» y no puede abrirlo desde ese panel | Te lo pide a ti: se abre con la sentencia de [«Suspender un restaurante, o volver a abrirlo, a mano»](#suspender-un-restaurante-o-volver-a-abrirlo-a-mano-t-447) |
 | **Una mesa con la entrada cerrada, o un restaurante con horario, fuera de su hora** | Quien llega y escanea ve «Algo salió mal». Quien ya estaba en la mesa sigue igual | Le toma el pedido de palabra |
 
 1. **Antes de pulsar Rollback, avisa a cada restaurante** (cópialo): «La app del personal va a dejar de funcionar un rato. Si todavía te abre, toma una foto de cada mesa abierta: qué falta por servir y cuánto debe. Avísame cuando las tengas. Desde ahora toma los pedidos y cobra de palabra». **No pulses hasta que contesten**, o hasta que pasen 5 minutos: al pulsar, la app pierde las mesas y esos datos ya no se ven en ninguna pantalla. ¿La versión nueva ya no abre? No esperes: que pregunten en cada mesa.
@@ -363,18 +364,18 @@ Dar de baja un restaurante lo hace su dueño desde el panel. Esto es para cuando
 
 ```sql
 WITH cerrada AS (
-  UPDATE baja_restaurante SET deshecha_en = now()
+  UPDATE baja_restaurante SET deshecha_en = clock_timestamp()
    WHERE restaurante_id = '<id del restaurante>' AND deshecha_en IS NULL)
 UPDATE restaurante SET activo = false WHERE id = '<id del restaurante>';
 ```
 
-Córrela **dos veces**: si el dueño daba la baja en ese mismo segundo, la primera no la ve.
+**Pulsa Run dos veces**: si el dueño daba la baja en ese mismo segundo, la primera no la ve.
 
 **Volver a abrir uno que su dueño dio de baja.** Contesta `UPDATE 1`; con `UPDATE 0` no hay baja que deshacer: lo suspendió Carta, y se abre con `UPDATE restaurante SET activo = true WHERE id = '<id del restaurante>';`.
 
 ```sql
 WITH deshecha AS (
-  UPDATE baja_restaurante SET deshecha_en = now()
+  UPDATE baja_restaurante SET deshecha_en = clock_timestamp()
    WHERE restaurante_id = '<id del restaurante>' AND deshecha_en IS NULL
   RETURNING restaurante_id)
 UPDATE restaurante SET activo = true WHERE id IN (SELECT restaurante_id FROM deshecha);

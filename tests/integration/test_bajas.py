@@ -13,6 +13,7 @@ import re
 import time
 from collections.abc import AsyncIterator, Callable, Iterator
 from contextlib import asynccontextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -21,11 +22,14 @@ from uuid import UUID, uuid4
 import pytest
 import sentry_sdk
 from httpx import AsyncClient, Response
+from pydantic import SecretStr
 from sqlalchemy import func, select, text, update
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core import observabilidad
-from app.core.config import Settings
+from app.core.config import Settings, settings
+from app.core.errores import sqlstate_de
 from app.db import database
 from app.db.models import (
     AparatoPersonal,
@@ -39,7 +43,7 @@ from app.db.models import (
     Usuario,
 )
 from app.main import app
-from app.services import alertas, aviso_de_baja, bajas
+from app.services import alertas, aviso_de_baja, avisos, bajas
 from app.services import sesion as servicio_sesion
 from app.services.alertas import Culpa, ErrorCorreo
 from app.services.assets import AlmacenLocal
@@ -225,6 +229,43 @@ async def test_al_dar_la_baja_dejan_de_atenderse_los_comensales_el_personal_y_el
     assert _error(ajustes) == NO_EXISTE
 
 
+@pytest.mark.ac("AC-44.2")
+async def test_quien_seguia_sentado_donde_carta_suspendio_puede_sentarse_en_otro_restaurante(
+    escena: Escena,
+) -> None:
+    """Su mesa sigue abierta en la base hasta el siguiente paso del trabajo periódico, pero ya no es una mesa:
+    con el restaurante abierto, «ya estás en la mesa N»."""
+    e = escena
+    vecino = await fabricas.crear_mesa(e.s, await fabricas.crear_restaurante(e.s))
+    _, pase = await entrar(e.cliente, e.mesa.codigo_publico)
+    assert _error((await entrar(e.cliente, vecino.codigo_publico, pase))[0]) == (
+        409,
+        "YA_EN_OTRA_MESA",
+    )
+    await _a_mano(e, "suspender")
+    respuesta, _ = await entrar(e.cliente, vecino.codigo_publico, pase)
+    assert respuesta.status_code == 200, respuesta.text
+
+
+@pytest.mark.ac("AC-44.1")
+async def test_la_baja_vacia_lo_que_este_worker_recordaba_del_piso(escena: Escena) -> None:
+    """Con la memoria del piso viva y llena, como en producción. El aviso del disparador también la vacía,
+    pero llega después: quien pregunta en medio vería el restaurante abierto."""
+    marisol = await fabricas.crear_personal(
+        escena.s, await escena.s.get_one(Restaurante, escena.rid)
+    )
+    avisos.memoria_piso.vida = (
+        servicio_sesion.VIDA_ESTADO_CON_ESCUCHA_SEGUNDOS
+    )  # `conftest` la quita
+    piso = await escena.cliente.get(
+        f"{OP}/mesas", headers=await cabecera_personal(escena.s, marisol)
+    )
+    assert piso.status_code == 200, piso.text
+    assert avisos.memoria_piso.obtener(escena.rid) is not None
+    await escena.dada()
+    assert avisos.memoria_piso.obtener(escena.rid) is None
+
+
 @pytest.mark.ac("AC-44.1", "AC-44.7")
 async def test_repetir_la_baja_devuelve_la_misma_sin_pedir_nada_y_sin_otro_correo(
     escena: Escena,
@@ -343,6 +384,7 @@ async def test_quien_entro_hace_mas_de_cinco_minutos_tiene_que_entrar_otra_vez(
         ("Doña Lupe's", "doña lupe’s", True),
         ("El \u201cPatrón\u201d", 'El "Patron"', True),
         ("İskender", "iskender", True),
+        ("La Straße", "LA STRASSE", True),
         ("La Ceiba", "La\u200b Ceiba", True),
         ("寿司屋", "寿司屋", True),
         ("寿司屋", "寿司", False),
@@ -387,6 +429,33 @@ async def test_una_mesa_abierta_en_cualquier_estado_detiene_la_baja(
     assert error["detalles"] == {"mesas": [3]}
     assert await huella(escena.s) == antes
     assert escena.correo.enviados == []
+
+
+@pytest.mark.ac("AC-44.3", "AC-44.5")
+async def test_entrar_otra_vez_se_pide_antes_que_cerrar_las_mesas(escena: Escena) -> None:
+    """A quien no acaba de entrar no se le dice nada del restaurante, tampoco que tiene gente."""
+    escena.s.add(SesionGrupal(mesa_id=escena.mesa.id, restaurante_id=escena.rid))
+    await escena.s.commit()
+    assert _error(await escena.baja(hace=timedelta(days=1))) == (403, "ENTRA_OTRA_VEZ")
+    assert _error(await escena.baja()) == (409, "MESAS_ABIERTAS")
+
+
+async def test_un_fallo_de_la_base_que_no_es_la_espera_no_se_contesta_como_ocupado(
+    escena: Escena, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Un 503 invita a repetir y no deja rastro en Sentry: sólo vale para el plazo del candado."""
+
+    async def falla(sesion: AsyncSession, _: UUID) -> None:
+        await sesion.execute(text("SELECT 1 / 0"))
+
+    monkeypatch.setattr(bajas, "_exigir_mesas_cerradas", falla)
+    with pytest.raises(DBAPIError) as error:
+        await bajas.dar_de_baja(
+            escena.s, escena.lupe.id, escena.rid, nombre="La Ceiba", entro_en=datetime.now(UTC)
+        )
+    assert sqlstate_de(error.value) == "22012"
+    await escena.s.rollback()
+    assert await escena.activo()
 
 
 @pytest.mark.ac("AC-44.5")
@@ -467,6 +536,39 @@ async def test_el_propietario_ve_su_baja_y_deja_de_verla_al_volver_a_abrir(escen
     assert await escena.lista() == []
 
 
+@pytest.mark.ac("AC-44.9")
+async def test_las_bajas_salen_de_la_mas_reciente_a_la_mas_vieja(escena: Escena) -> None:
+    pedidas = [await escena.dada()]
+    for nombre in ("La Fonda", "El Fogón"):
+        otro = await fabricas.crear_restaurante(escena.s, nombre=nombre)
+        await fabricas.crear_operador(escena.s, otro, escena.lupe)
+        respuesta = await escena.cliente.post(
+            f"{ADMIN}/restaurantes/{otro.id}/baja",
+            json={"nombre": nombre},
+            headers=escena.cabecera(),
+        )
+        assert respuesta.status_code == 200, respuesta.text
+        pedidas.append(respuesta.json()["id"])
+    assert [b["id"] for b in await escena.lista()] == pedidas[::-1]
+
+
+@pytest.mark.ac("AC-44.10")
+async def test_se_vuelve_a_abrir_aunque_el_reloj_de_la_base_se_haya_atrasado(
+    escena: Escena,
+) -> None:
+    """La hora de la base retrocede (una base restaurada en otra máquina): la baja parece pedida dentro de
+    una hora, y la fila no admite que se deshaga antes de pedirse."""
+    baja_id = await escena.dada()
+    await escena.s.execute(
+        update(BajaRestaurante).values(pedida_en=func.now() + timedelta(hours=1))
+    )
+    await escena.s.commit()
+    respuesta = await escena.reabrir(baja_id)
+    assert respuesta.status_code == 200, respuesta.text
+    assert respuesta.json()["deshecha_en"] == respuesta.json()["pedida_en"]
+    assert await escena.activo()
+
+
 @pytest.mark.ac("AC-44.10", "AC-44.12")
 async def test_dar_de_baja_y_volver_a_abrir_no_cambia_ni_una_fila_de_lo_demas(
     escena: Escena,
@@ -524,8 +626,6 @@ async def test_su_direccion_sigue_ocupada_y_cuenta_para_el_tope_de_la_cuenta(
         f"{ADMIN}/restaurantes", json={"nombre": "La Ceiba", "slug": escena.slug}, headers=ernesto
     )
     assert _error(pedida) == (409, "CONFLICTO")
-    from app.core.config import settings
-
     monkeypatch.setattr(settings, "MAX_RESTAURANTES_POR_CUENTA", 1)
     otro = await escena.cliente.post(
         f"{ADMIN}/restaurantes", json={"nombre": "Otro"}, headers=escena.cabecera()
@@ -552,10 +652,8 @@ def _sentencias_de_la_guia() -> dict[str, str]:
 
 async def _a_mano(e: Escena, cual: str) -> int:
     sql = _sentencias_de_la_guia()[cual].replace("<id del restaurante>", str(e.rid))
-    # Aquí toda la prueba es una transacción, y `now()` es la hora en que empezó: antes que la baja.
-    await e.s.execute(
-        text("UPDATE baja_restaurante SET pedida_en = now() WHERE deshecha_en IS NULL")
-    )
+    # Aquí toda la prueba es una transacción que empezó antes que la baja, como quien pega la sentencia
+    # mientras el dueño la da: con `now()` la fila no admitiría deshacerse antes de pedirse.
     resultado = await e.s.execute(text(sql))
     await e.s.commit()
     return int(resultado.rowcount)  # type: ignore[attr-defined]
@@ -596,6 +694,11 @@ async def test_una_baja_viva_olvidada_no_estorba_a_la_siguiente(escena: Escena) 
     await escena.s.execute(update(Restaurante).values(activo=True))
     await escena.s.commit()
     assert await escena.lista() == []
+    # Está abierto: su carta se descarga por la ruta de siempre, no por la de la baja.
+    por_la_baja = await escena.cliente.get(
+        f"{ADMIN}/bajas/{olvidada}/carta.csv", headers=escena.cabecera()
+    )
+    assert _error(por_la_baja) == NO_EXISTE
     respuesta = await escena.baja()
     assert respuesta.status_code == 200, respuesta.text
     assert respuesta.json()["id"] != olvidada
@@ -748,6 +851,25 @@ async def test_un_aparato_aprobado_sin_recoger_no_pierde_el_otro_restaurante(
     assert (await recoger()).status_code == 200
 
 
+@pytest.mark.ac("AC-44.1", "AC-44.10")
+async def test_un_codigo_por_aprobar_deja_de_esperar_mientras_dura_la_baja(escena: Escena) -> None:
+    """Si siguiera «pendiente», la tablet esperaría a un dueño que ya no lo puede aprobar."""
+    e = escena
+    pedido = await e.cliente.post(f"{OP}/aparatos/codigo", json={"slug": e.slug})
+    assert pedido.status_code in (200, 201), pedido.text
+    espera = {"Cookie": "; ".join(f"{k}={v}" for k, v in pedido.cookies.items())}
+    e.cliente.cookies.clear()
+
+    async def preguntar() -> Response:
+        return await e.cliente.get(f"{OP}/aparatos/codigo", headers=espera)
+
+    assert (await preguntar()).json()["estado"] == "pendiente"
+    baja_id = await e.dada()
+    assert _error(await preguntar()) == (410, "CODIGO_VENCIDO")
+    await e.reabrir(baja_id)
+    assert (await preguntar()).json()["estado"] == "pendiente"
+
+
 # ---------------------------------------------------------------------------
 # AC-44.7: el correo
 # ---------------------------------------------------------------------------
@@ -795,6 +917,63 @@ async def test_a_quien_le_llega_segun_los_correos_que_haya(
     assert (await escena.baja(correo=cuenta)).status_code == 200
     assert escena.correo.a() == a_quien  # sin comandas, operación no recibe nada
     assert not await escena.activo()
+
+
+@pytest.mark.ac("AC-44.7")
+async def test_las_comandas_de_otro_restaurante_no_cuentan(escena: Escena) -> None:
+    otro = await fabricas.crear_restaurante(escena.s)
+    platillo = await fabricas.crear_platillo(
+        escena.s, otro, await fabricas.crear_categoria(escena.s, otro)
+    )
+    await mesa_con_ronda(escena.s, await fabricas.crear_mesa(escena.s, otro), platillo.id)
+    await escena.s.commit()
+    await escena.dada()
+    assert escena.correo.a() == [CUENTA, DEL_RESTAURANTE]
+
+
+@pytest.mark.ac("AC-44.7")
+async def test_un_nombre_con_enlaces_no_deja_ninguno_en_los_tres_correos() -> None:
+    """El nombre lo escribe quien da la baja, y el correo sale de Carta: sería un anuncio con su firma."""
+    correo = Correo()
+    avisador = AvisadorDeBajas(correo, OPERACION)
+    nombre = "Premios http://malo.example/x www.malo.com"
+    datos = bajas.DatosDelAviso(uuid4(), nombre, datetime.now(UTC), True, DEL_RESTAURANTE)
+    avisador.avisar(datos, CUENTA)
+    await avisador.esperar()
+    assert correo.a() == [CUENTA, DEL_RESTAURANTE, OPERACION]
+    for _, asunto, texto in correo.enviados:
+        assert "«Premios" in texto and "Premios" not in asunto
+        assert not re.search(r"http:|malo\.example|www\.malo|malo\.com", asunto + texto)
+
+
+async def test_el_avisador_es_uno_por_proceso_y_escribe_con_lo_que_dicen_los_ajustes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Uno por petición no tendría topes: son su memoria."""
+    monkeypatch.setattr(aviso_de_baja, "_avisador", None)
+    monkeypatch.setattr(settings, "RESEND_API_KEY", SecretStr("de-prueba"))
+    monkeypatch.setattr(settings, "ALERTAS_CORREO_DE", "Carta <avisos@carta.example>")
+    monkeypatch.setattr(settings, "ALERTAS_CORREO_PARA", OPERACION)
+    uno = obtener_avisador()
+    assert obtener_avisador() is uno
+    assert isinstance(uno.enviador, alertas.EnviadorResend) and uno.operacion == OPERACION
+
+
+async def test_el_correo_no_hereda_nada_de_la_peticion() -> None:
+    """La tarea vive más que la petición: con su contexto, un fallo de este correo saldría en Sentry con las
+    etiquetas de quien lo pidió, y las suyas quedarían en otra."""
+    de_la_peticion: ContextVar[str | None] = ContextVar("de_la_peticion", default=None)
+    visto: list[str | None] = []
+
+    class Mira(Correo):
+        async def enviar(self, para: str, asunto: str, texto: str, clave: str) -> None:
+            visto.append(de_la_peticion.get())
+
+    de_la_peticion.set("algo")
+    avisador = AvisadorDeBajas(Mira(), None)
+    avisador.avisar(_datos(), CUENTA)
+    await avisador.esperar()
+    assert visto == [None]
 
 
 @pytest.fixture
@@ -845,6 +1024,28 @@ async def test_con_el_correo_caido_la_baja_sigue_y_el_fallo_se_ve_sin_ninguna_di
     assert not re.search("correo.example|laceiba.example|carta.example", todo)
 
 
+@pytest.mark.parametrize("ruta", ["restaurantes/{rid}/baja", "bajas/{baja_id}/reabrir"])
+async def test_un_fallo_inesperado_dice_en_sentry_de_que_restaurante_es(
+    escena: Escena, sentry: None, monkeypatch: pytest.MonkeyPatch, ruta: str
+) -> None:
+    baja_id = await escena.dada()
+
+    async def falla(*_: Any, **__: Any) -> None:
+        raise RuntimeError("algo que nadie previó")
+
+    monkeypatch.setattr(bajas, "dar_de_baja" if ruta.endswith("/baja") else "reabrir", falla)
+    try:
+        await escena.cliente.post(
+            f"{ADMIN}/{ruta.format(rid=escena.rid, baja_id=baja_id)}",
+            json={"nombre": "La Ceiba"},
+            headers=escena.cabecera(),
+        )
+    except RuntimeError:  # el transporte de las pruebas la deja pasar después del 500
+        pass
+    (evento,) = _eventos()
+    assert evento["tags"]["restaurante_id"] == str(escena.rid)
+
+
 async def test_los_datos_del_aviso_no_ensenan_la_direccion_al_imprimirse(escena: Escena) -> None:
     _, datos = await bajas.dar_de_baja(
         escena.s, escena.lupe.id, escena.rid, nombre="La Ceiba", entro_en=datetime.now(UTC)
@@ -875,27 +1076,70 @@ def _datos(con_comandas: bool = False) -> bajas.DatosDelAviso:
 async def test_los_topes_son_propios_y_no_se_estorban(
     sentry: None, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """Quien crea cuentas y las da de baja no deja sin aviso a operación; y ni los dos juntos ni G1
-    pasan de lo que Resend da al día."""
+    """Quien crea restaurantes de usar y tirar y los da de baja no deja sin aviso a un dueño de verdad ni a
+    operación; y con un proceso, ni todos juntos ni con G1 pasan de lo que Resend da al día."""
     correo, ahora = Correo(), [0.0]
     avisador = AvisadorDeBajas(correo, OPERACION, reloj=lambda: ahora[0])
-    for n in range(aviso_de_baja.MAX_A_DUENOS + 3):
-        avisador.avisar(_datos(), f"cuenta{n}@correo.example")
-        await avisador.esperar()
-    assert len(correo.enviados) == aviso_de_baja.MAX_A_DUENOS
+
+    async def bajas_de(cuantas: int, quien: str | None, *, con_comandas: bool) -> list[str]:
+        """A quién le llegó un correo por cada una de esas bajas."""
+        antes = len(correo.enviados)
+        for n in range(cuantas):
+            cuenta = None if quien is None else f"{quien}{n}@correo.example"
+            avisador.avisar(_datos(con_comandas=con_comandas), cuenta)
+            await avisador.esperar()
+        return correo.a()[antes:]
+
+    de_usar_y_tirar = await bajas_de(9, "nueva", con_comandas=False)
+    assert de_usar_y_tirar == [f"nueva{n}@correo.example" for n in range(3)]
     assert "tope alcanzado" in caplog.text and not DIRECCION.search(caplog.text)
     assert len(_eventos()) == 1  # uno en 24 h, no uno por baja
-    for _ in range(aviso_de_baja.MAX_A_OPERACION + 1):
-        avisador.avisar(_datos(con_comandas=True), None)
-        await avisador.esperar()
-    assert correo.a()[aviso_de_baja.MAX_A_DUENOS :] == [OPERACION] * aviso_de_baja.MAX_A_OPERACION
+    de_verdad = await bajas_de(9, "duena", con_comandas=True)
+    assert [a for a in de_verdad if a != OPERACION] == [
+        f"duena{n}@correo.example" for n in range(6)
+    ]
+    assert de_verdad.count(OPERACION) == 6
+    assert await bajas_de(2, None, con_comandas=True) == []
     ahora[0] = alertas.VENTANA_DEL_TOPE_S  # 24 horas corridas después
-    avisador.avisar(_datos(), CUENTA)
-    await avisador.esperar()
-    assert correo.a()[-1] == CUENTA
-    # 100 correos al día en el plan gratuito (`alertas.MAX_CORREOS_DEL_PROCESO` cita la fuente).
-    propios = aviso_de_baja.MAX_A_DUENOS + aviso_de_baja.MAX_A_OPERACION
-    assert alertas.MAX_CORREOS_DEL_PROCESO + propios <= 100
+    assert await bajas_de(1, "nueva", con_comandas=False) == ["nueva0@correo.example"]
+    assert await bajas_de(1, "duena", con_comandas=True) == ["duena0@correo.example", OPERACION]
+    # 100 correos al día en el plan gratuito (`alertas.MAX_CORREOS_DEL_PROCESO` cita la fuente). El
+    # ADR-024 §5 dice esta suma.
+    propios = (
+        aviso_de_baja.MAX_A_DUENOS,
+        aviso_de_baja.MAX_A_DUENOS_SIN_COMANDAS,
+        aviso_de_baja.MAX_A_OPERACION,
+    )
+    assert alertas.MAX_CORREOS_DEL_PROCESO + sum(propios) == 95
+
+
+async def _sin_dormir(_: float) -> None: ...
+
+
+@pytest.mark.ac("AC-44.7")
+async def test_lo_que_quiza_salio_gasta_el_tope_aunque_despues_falle_de_otra_forma() -> None:
+    """Resend quizá lo mandó en el primer intento, y los otros dos ni conectaron: cuenta como mandado."""
+    quiza = ErrorCorreo("sin respuesta", culpa=Culpa.CAMINO, pudo_salir=True)
+    no_salio = ErrorCorreo("no se pudo conectar", culpa=Culpa.CAMINO)
+    correo = Correo(fallas=[quiza, no_salio, no_salio] * aviso_de_baja.MAX_A_DUENOS)
+    avisador = AvisadorDeBajas(correo, None, dormir=_sin_dormir)
+    for n in range(aviso_de_baja.MAX_A_DUENOS + 2):
+        avisador.avisar(_datos(con_comandas=True), f"cuenta{n}@correo.example")
+        await avisador.esperar()
+    assert correo.fallas == [] and correo.enviados == []
+    assert len(correo.claves) == 3 * aviso_de_baja.MAX_A_DUENOS
+
+
+@pytest.mark.ac("AC-44.7")
+async def test_si_resend_pide_esperar_un_dia_no_se_espera_ni_se_insiste(escena: Escena) -> None:
+    """La cuota diaria agotada trae un `Retry-After` de horas. La tarea se quedaría viva ese tiempo."""
+    await escena.s.execute(update(Restaurante).values(email=None))
+    await escena.s.commit()
+    escena.correo.fallas = [
+        ErrorCorreo("Resend respondió 429", culpa=Culpa.CUENTA, esperar_s=86_400.0)
+    ]
+    await escena.dada()
+    assert (escena.pausas, len(escena.correo.claves), escena.correo.enviados) == ([], 1, [])
 
 
 async def test_lo_que_no_salio_no_gasta_el_tope(escena: Escena) -> None:
@@ -1030,6 +1274,9 @@ async def test_que_trae_y_que_no_la_carta(escena: Escena) -> None:
         '""=1+1',
         "'=1+1",
         "“=1+1”",
+        "«=1+1»",
+        "\u202e=1+1",
+        "\u2066=1+1",
         "\u200b=1+1",
         "\ufeff=1+1",
         "\u00a0=1+1",
@@ -1058,7 +1305,7 @@ def test_ninguna_celda_se_ejecuta_en_excel(texto: str) -> None:
     seguro = celda(texto)
     assert seguro.replace("'", "") == texto.replace("'", ""), "sólo añade apóstrofos"
     for pedazo in [seguro, *re.split(r"[;\t\r\n]", seguro)]:
-        visible = re.sub('^[\\s"“”‘’«»\u200b-\u200f\u2060\ufeff]+', "", pedazo)
+        visible = re.sub('^[\\s"“”‘’«»\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]+', "", pedazo)
         assert not re.match(r"[=+\-@＝＋－＠]", visible), (texto, seguro)
     assert not re.match(r"[\t\r\n]", seguro)
 
@@ -1094,6 +1341,31 @@ async def test_una_carta_hostil_sale_con_todas_sus_celdas_a_salvo(escena: Escena
     respuesta = await e.cliente.get(f"{ADMIN}/restaurantes/{e.rid}/carta.csv", headers=e.cabecera())
     fila = next(f for f in _filas(respuesta) if "SUM" in f[1])
     assert fila[:3] == ["'=1+1", "'@SUM(1)", "'+x"] and fila[5] == "'-1"
+
+
+@pytest.mark.ac("AC-44.23")
+async def test_diez_descargas_por_minuto_y_operador_entre_las_dos_rutas(escena: Escena) -> None:
+    """Armar una carta de 5,000 platillos ocupa el procesador 119 ms, y nadie necesita diez."""
+    e = escena
+    abierta = f"{ADMIN}/restaurantes/{e.rid}/carta.csv"
+    estados = [(await e.cliente.get(abierta, headers=e.cabecera())).status_code for _ in range(5)]
+    baja_id = await e.dada()
+    de_la_baja = f"{ADMIN}/bajas/{baja_id}/carta.csv"
+    estados += [
+        (await e.cliente.get(de_la_baja, headers=e.cabecera())).status_code for _ in range(5)
+    ]
+    assert estados == [200] * 10
+    for ruta in (de_la_baja, abierta):  # antes de mirar de quién es: la segunda daría 404
+        limitada = await e.cliente.get(ruta, headers=e.cabecera())
+        assert _error(limitada) == (429, "DEMASIADAS_PETICIONES")
+        assert 1 <= int(limitada.headers["retry-after"]) <= 60
+    # Es de esa persona y de esas rutas: lo demás de su panel sigue, y a otra no le toca.
+    assert len(await e.lista()) == 1
+    ernesto = cabecera_de((await fabricas.crear_usuario(e.s)).firebase_uid)
+    assert _error(await e.cliente.get(de_la_baja, headers=ernesto)) == NO_EXISTE
+    rutas = app.openapi()["paths"]
+    for ruta in ("restaurantes/{rid}/carta.csv", "bajas/{baja_id}/carta.csv"):
+        assert "429" in rutas[f"{ADMIN}/{ruta}"]["get"]["responses"], ruta
 
 
 @pytest.mark.parametrize(

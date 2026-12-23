@@ -27,6 +27,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from app.core.errores import ErrorCarta
 from app.db.models import (
+    AparatoPersonal,
     BajaRestaurante,
     CategoriaMenu,
     Comanda,
@@ -47,6 +48,7 @@ from app.db.models import (
 )
 from app.schemas.importacion import ResultadoImportacion
 from app.services import (
+    aparatos,
     assets,
     bajas,
     ciclo,
@@ -174,6 +176,17 @@ async def escena(motor_pruebas: AsyncEngine, tmp_path: Path) -> AsyncIterator[Es
                 await s.commit()
 
 
+TOMA_EL_RESTAURANTE = "SELECT 1 FROM restaurante WHERE id = :r FOR UPDATE"
+
+
+def _suspender(e: Escena) -> str:
+    """La sentencia de `deploy/README.md` con que Carta apaga un restaurante."""
+    guia = (RAIZ / "deploy" / "README.md").read_text(encoding="utf-8")
+    sql = guia[guia.index("**Suspender.**") :].split("```sql\n", 1)[1].split("```", 1)[0]
+    assert "**Pulsa Run dos veces**" in guia
+    return sql.replace("<id del restaurante>", str(e.rid))
+
+
 def _codigo(respuesta: Any) -> tuple[int, str]:
     assert isinstance(respuesta, ErrorCarta), respuesta
     return respuesta.http, respuesta.codigo
@@ -252,13 +265,15 @@ async def test_quien_se_une_a_una_mesa_que_ya_estaba_abierta_no_la_pierde(
     if donde == "sin-confirmar":  # la baja no llega a escribir: hay una mesa abierta
         async with sin_confirmar(escena, monkeypatch, _entrar(dada.token)) as ana:
             async with corre(escena, escena.baja) as baja:
+                [negada] = await terminan(baja)  # con ella a punto de confirmar
                 ana.seguir.set()
-                entro, negada = await terminan(ana, baja)
+                [entro] = await terminan(ana)
     else:
         async with _baja_detenida(escena, monkeypatch, donde) as baja:
             async with corre(escena, _entrar(dada.token)) as ana:
+                [entro] = await terminan(ana)  # con el restaurante tomado por la baja
                 baja.seguir.set()
-                negada, entro = await terminan(baja, ana)
+                [negada] = await terminan(baja)
     assert not isinstance(entro, ErrorCarta)
     assert _codigo(negada) == (409, "MESAS_ABIERTAS")
     dentro = select(func.count()).select_from(MiembroSesion)
@@ -511,9 +526,8 @@ async def test_quien_deja_de_ser_dueno_mientras_espera_ya_no_decide(
             dada, _ = await escena.baja(s)
         pide = lambda s: bajas.reabrir(s, escena.lupe, dada.id)  # noqa: E731
     abierto = await escena.activo()
-    tiene = "SELECT 1 FROM restaurante WHERE id = :r FOR UPDATE"
     async with (
-        carreras_pruebas.testigo(escena, tiene, r=escena.rid) as t,
+        carreras_pruebas.testigo(escena, TOMA_EL_RESTAURANTE, r=escena.rid) as t,
         corre(escena, pide) as espera,
     ):
         await espera_a(escena, espera.c, t)
@@ -534,9 +548,8 @@ async def test_quien_deja_de_ser_dueno_mientras_espera_ya_no_decide(
 async def test_quien_no_es_el_dueno_no_llega_a_tomar_el_restaurante(escena: Escena) -> None:
     """Con el restaurante tomado por otra operación, a un ajeno se le contesta sin hacer fila: si
     pudiera tomarlo, repitiendo la petición detendría a un restaurante que no es suyo."""
-    tiene = "SELECT 1 FROM restaurante WHERE id = :r FOR UPDATE"
     async with (
-        carreras_pruebas.testigo(escena, tiene, r=escena.rid),
+        carreras_pruebas.testigo(escena, TOMA_EL_RESTAURANTE, r=escena.rid),
         escena.mesa.fabrica() as s,
     ):
         ajeno = bajas.dar_de_baja(s, uuid4(), escena.rid, nombre=NOMBRE, entro_en=datetime.now(UTC))
@@ -716,11 +729,8 @@ async def test_suspender_a_mano_mientras_el_dueno_da_la_baja_necesita_la_segunda
     escena: Escena, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """La sentencia de la guía espera a la baja, y al despertar no ve la fila que aquélla acaba de crear:
-    el dueño podría deshacerla. Por eso la guía dice que se corre dos veces."""
-    guia = (RAIZ / "deploy" / "README.md").read_text(encoding="utf-8")
-    sql = guia[guia.index("**Suspender.**") :].split("```sql\n", 1)[1].split("```", 1)[0]
-    assert "Córrela **dos veces**" in guia
-    sql = sql.replace("<id del restaurante>", str(escena.rid))
+    el dueño podría deshacerla. Por eso la guía dice que se pulsa Run dos veces."""
+    sql = _suspender(escena)
 
     async def suspender(s: AsyncSession) -> None:
         await s.execute(text(sql))
@@ -739,6 +749,94 @@ async def test_suspender_a_mano_mientras_el_dueno_da_la_baja_necesita_la_segunda
     async with escena.mesa.fabrica() as s:
         await suspender(s)
     assert (await escena.leer(viva), await escena.activo()) == (0, False)
+
+
+@pytest.mark.ac("AC-44.2")
+async def test_la_sentencia_de_suspender_pegada_dos_veces_en_un_solo_run_tambien_vale(
+    escena: Escena, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Las dos en una transacción, que empezó cuando la baja tenía el restaurante tomado y todavía no su
+    fila. Con `now()` la fila no admitiría deshacerse antes de pedirse: fallaría entera y la baja quedaría
+    viva."""
+    sql = _suspender(escena)
+
+    async def dos_en_una(s: AsyncSession) -> None:
+        await s.execute(text(sql))
+        await s.execute(text(sql))
+        await s.commit()
+
+    async with _baja_detenida(escena, monkeypatch, "sin-contar") as baja:
+        async with corre(escena, dos_en_una) as carta:
+            await espera_a(escena, carta.c, baja.c)
+            baja.seguir.set()
+            await terminan(baja, carta)
+    viva = select(func.count()).select_from(BajaRestaurante)
+    viva = viva.where(
+        BajaRestaurante.restaurante_id == escena.rid, BajaRestaurante.deshecha_en.is_(None)
+    )
+    assert (await escena.leer(viva), await escena.activo()) == (0, False)
+
+
+@pytest.mark.ac("AC-44.2", "AC-44.10")
+async def test_el_dueno_no_abre_lo_que_carta_suspendio_mientras_su_peticion_esperaba(
+    escena: Escena,
+) -> None:
+    """La baja se lee otra vez con el restaurante tomado: la de antes de esperar todavía estaba viva."""
+    async with escena.mesa.fabrica() as s:
+        dada, _ = await escena.baja(s)
+    async with (
+        carreras_pruebas.testigo(escena, TOMA_EL_RESTAURANTE, r=escena.rid) as carta,
+        corre(escena, lambda s: bajas.reabrir(s, escena.lupe, dada.id)) as abre,
+    ):
+        await espera_a(escena, abre.c, carta)
+        await carta.s.execute(text(_suspender(escena)))
+        await carta.s.commit()
+        (negada,) = await terminan(abre)
+    assert _codigo(negada) == (404, "RECURSO_NO_ENCONTRADO")
+    assert not await escena.activo()
+
+
+# ---------------------------------------------------------------------------
+# Aprobar un aparato
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("quien", ["la-baja", "carta"])
+@pytest.mark.ac("AC-44.1")
+async def test_no_se_aprueba_un_aparato_si_el_restaurante_se_apaga_mientras_espera(
+    escena: Escena, monkeypatch: pytest.MonkeyPatch, quien: str
+) -> None:
+    """El aparato nuevo espera la fila del restaurante por su llave foránea. Lo que `aprobar` leyó antes de
+    esperar decía que estaba abierto."""
+    async with escena.mesa.fabrica() as s:
+        restaurante = await s.get_one(Restaurante, escena.rid)
+        pedido = await aparatos.pedir_codigo(s, restaurante, None, None)
+    suyos = select(func.count()).select_from(AparatoPersonal)
+    suyos = suyos.where(AparatoPersonal.restaurante_id == escena.rid)
+    antes = await escena.leer(suyos)
+
+    def aprobar(s: AsyncSession) -> Any:
+        return aparatos.aprobar(s, escena.rid, escena.lupe, pedido.codigo, "Tablet")
+
+    if quien == "la-baja":
+        async with sin_confirmar(escena, monkeypatch, escena.baja) as baja:
+            async with corre(escena, aprobar) as aprueba:
+                await espera_a(escena, aprueba.c, baja.c)
+                baja.seguir.set()
+                hecha, negada = await terminan(baja, aprueba)
+        assert not isinstance(hecha, ErrorCarta)
+    else:
+        async with (
+            carreras_pruebas.testigo(escena, TOMA_EL_RESTAURANTE, r=escena.rid) as carta,
+            corre(escena, aprobar) as aprueba,
+        ):
+            await espera_a(escena, aprueba.c, carta)
+            await carta.s.execute(text(_suspender(escena)))
+            await carta.s.commit()
+            (negada,) = await terminan(aprueba)
+    assert _codigo(negada) == (404, "RECURSO_NO_ENCONTRADO")
+    assert await escena.leer(suyos) == antes
+    assert not await escena.activo()
 
 
 @pytest.mark.ac("AC-44.12")
@@ -794,5 +892,11 @@ async def test_seis_personas_se_sientan_a_la_vez_que_se_da_la_baja(escena: Escen
         corre(escena, escena.baja) as otra,
         corre(escena, _entrar(dada.token)) as d,
     ):
-        await terminan(a, baja, b, c, otra, d)
+        entradas = await terminan(a, b, c, d)
+        await terminan(baja, otra)
     await escena.nadie_sentado_con_todo_apagado()
+    entraron = [r for r in entradas if not isinstance(r, ErrorCarta)]
+    if await escena.activo():
+        assert entraron
+    else:
+        assert not entraron and {_codigo(r) for r in entradas} == {(410, "SESION_CERRADA")}

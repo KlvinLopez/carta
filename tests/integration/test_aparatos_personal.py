@@ -1368,8 +1368,8 @@ async def test_un_restaurante_inactivo_no_aprueba(
     cliente: AsyncClient, sesion: AsyncSession, restaurante: Restaurante
 ) -> None:
     """C1: el código se pidió con el restaurante activo; al aprobarlo ya no lo está. La ruta contesta
-    como con uno inexistente (T-4.47); si se apagó mientras la petición esperaba, el servicio lo mira
-    otra vez tras su candado."""
+    como con uno inexistente (T-4.47), y el servicio también por su cuenta. Si se apaga mientras la
+    petición espera: `test_bajas_carreras.py`."""
     dueno, rid = await _dueno(sesion, restaurante), restaurante.id
     uid = await sesion.scalar(
         select(OperadorRestaurante.usuario_id).where(OperadorRestaurante.restaurante_id == rid)

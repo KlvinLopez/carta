@@ -74,7 +74,8 @@ MENSAJE_REABIERTO = (
 )
 MENSAJE_OCUPADO = "Hay otra operación en curso en tu restaurante; inténtalo en un momento."
 MENSAJE_IMPORTACION = (
-    "La lectura de esta carta se detuvo al dar de baja el restaurante. Puedes intentarla otra vez."
+    "La lectura de esta carta se detuvo al dar de baja el restaurante. Inténtala otra vez; si ya no se "
+    "puede, sube el archivo de nuevo o captura el menú a mano."
 )
 
 # Un teléfono cambia solo el apóstrofo y las comillas rectas por las curvas.
@@ -386,17 +387,21 @@ async def reabrir(sesion: AsyncSession, usuario_id: UUID, baja_id: UUID) -> Baja
 
 
 async def _deshacer(sesion: AsyncSession, cual: Any) -> None:
+    """Nunca antes de `pedida_en`, aunque el reloj de la base se haya atrasado: la fila no lo admite, y
+    el dueño no podría volver a abrir."""
     await sesion.execute(
         update(BajaRestaurante)
         .where(cual, _VIVA)
-        .values(deshecha_en=func.clock_timestamp())
+        .values(deshecha_en=func.greatest(func.clock_timestamp(), BajaRestaurante.pedida_en))
         .execution_options(synchronize_session=False)
     )
 
 
 def _olvidar_lo_leido(restaurante_id: UUID, slug: str) -> None:
-    """Tras el `commit()`: el menú deja de servirse (o vuelve) sin esperar a que caduque, aquí y en el
-    borde. A los demás workers y a las líneas abiertas les avisa el disparador de `restaurante`."""
+    """Tras el `commit()`: el menú deja de servirse sin esperar a que caduque, en este worker y en el
+    borde. En los demás workers caduca solo en 30 s: el disparador de `restaurante` les avisa del piso
+    y de las líneas abiertas, no del menú. Al volver a abrir no hay menú que olvidar (el 404 de uno
+    apagado no se guarda en ningún lado): se llama igual para no tener dos caminos."""
     cache_menu.invalidar(slug)
     avisos.memoria_piso.invalidar(restaurante_id)
 

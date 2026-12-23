@@ -10,9 +10,11 @@ va citado en el cuerpo y nunca en el asunto, y **ninguna dirección** sale en el
 un reinicio a medias lo pierde, y no pasa nada grave, porque el panel también lo dice y la baja se
 deshace con un toque.
 
-**Topes propios, en 24 horas corridas y por proceso [supuestos]:** `MAX_A_DUENOS` y `MAX_A_OPERACION`.
-Van aparte de los de G1, que no pierde ninguno por una baja, y aparte entre sí, para que alguien que
-crea cuentas y las da de baja no calle el de operación. Sólo cuenta lo que salió o quizá salió.
+**Topes propios, en 24 horas corridas y por proceso [supuestos]:** `MAX_A_DUENOS` para restaurantes que ya
+recibieron alguna comanda, `MAX_A_DUENOS_SIN_COMANDAS` para los demás y `MAX_A_OPERACION`. Van aparte de
+los de G1, que no pierde ninguno por una baja, y aparte entre sí: quien crea restaurantes de usar y tirar
+y los da de baja gasta sólo el segundo, y no deja sin aviso a un dueño de verdad. Sólo cuenta lo que
+salió o quizá salió.
 """
 
 from __future__ import annotations
@@ -41,6 +43,7 @@ from app.services.bajas import DatosDelAviso
 log = logging.getLogger("carta.bajas")
 
 MAX_A_DUENOS = 6
+MAX_A_DUENOS_SIN_COMANDAS = 3
 MAX_A_OPERACION = 6
 PAUSAS_S = (5.0, 60.0)
 """Lo que espera cada reintento de un envío que falló por el camino [supuesto]."""
@@ -120,6 +123,7 @@ class AvisadorDeBajas:
         self._reloj = reloj
         self._dormir = dormir
         self._a_duenos = _Tope("dueños", MAX_A_DUENOS)
+        self._a_duenos_sin_comandas = _Tope("dueños sin comandas", MAX_A_DUENOS_SIN_COMANDAS)
         self._a_operacion = _Tope("operación", MAX_A_OPERACION)
         self._tareas: set[asyncio.Task[None]] = set()
 
@@ -155,8 +159,9 @@ class AvisadorDeBajas:
                 datos.restaurante_id,
                 extra={"restaurante_id": str(datos.restaurante_id)},
             )
+        tope = self._a_duenos if datos.con_comandas else self._a_duenos_sin_comandas
         for para in destinos.values():
-            await self._mandar(self._a_duenos, para, ASUNTO_DUENO, redactar_al_dueno(datos), datos)
+            await self._mandar(tope, para, ASUNTO_DUENO, redactar_al_dueno(datos), datos)
         operacion = una_direccion(self.operacion)
         if datos.con_comandas and operacion is not None:
             texto = redactar_a_operacion(datos)
@@ -229,6 +234,7 @@ __all__ = [
     "ASUNTO_DUENO",
     "ASUNTO_OPERACION",
     "MAX_A_DUENOS",
+    "MAX_A_DUENOS_SIN_COMANDAS",
     "MAX_A_OPERACION",
     "PAUSAS_S",
     "AvisadorDeBajas",

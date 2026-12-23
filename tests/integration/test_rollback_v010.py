@@ -52,6 +52,8 @@ from tests.bd_pruebas import alembic, base_desechable
 from tests.llave_pruebas import entrar_con_llave, llaves_de_prueba
 from tests.rollback_pruebas import (
     V010,
+    V020,
+    Etiqueta,
     checks,
     codigo_de,
     correr_sql,
@@ -816,13 +818,14 @@ asyncio.run(principal())
 """
 
 
+@pytest.mark.parametrize("etiqueta", [V010, V020], ids=lambda e: e.nombre)
 @pytest.mark.ac("AC-44.1", "AC-44.10")
-async def test_con_v010_uno_dado_de_baja_sigue_apagado_y_despues_se_vuelve_a_abrir(
-    url_bd: str, tmp_path: Path
+async def test_tras_un_rollback_uno_dado_de_baja_sigue_apagado_y_despues_se_vuelve_a_abrir(
+    url_bd: str, tmp_path: Path, etiqueta: Etiqueta
 ) -> None:
-    """T-4.47. `v0.1.0` no conoce `baja_restaurante`: le basta con `activo`. Su dueño ve un panel sin
+    """T-4.47. Ninguna de las dos conoce `baja_restaurante`: les basta con `activo`. Su dueño ve un panel sin
     restaurantes hasta que se vuelve a avanzar y lo abre, o se abre a mano (`deploy/README.md`)."""
-    raiz = _codigo_v010(tmp_path / "v010")
+    raiz = codigo_de(etiqueta, tmp_path / "antes")
     guion = tmp_path / "apagado.py"
     guion.write_text(GUION_APAGADO, encoding="utf-8")
     async with base_desechable(url_bd, "rb_baja") as url:

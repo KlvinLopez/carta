@@ -2318,7 +2318,8 @@ export interface paths {
         /**
          * Descargar Carta
          * @description La carta en un archivo que abre Excel (AC-44.23): categoría, platillo, descripción, precio,
-         *     alérgenos y etiquetas, sin lo dado de baja.
+         *     alérgenos y etiquetas, sin lo dado de baja. Con la de una baja, como mucho 10 por minuto y
+         *     operador (429).
          */
         get: operations["descargar_carta_api_v1_admin_restaurantes__rid__carta_csv_get"];
         put?: never;
@@ -2339,7 +2340,7 @@ export interface paths {
         /**
          * Descargar Carta De Una Baja
          * @description La misma carta, mientras el restaurante esté dado de baja (AC-44.23). Ya abierto, 404: se
-         *     descarga por la ruta del restaurante.
+         *     descarga por la ruta del restaurante. Cuenta en el mismo límite (429).
          */
         get: operations["descargar_carta_de_una_baja_api_v1_admin_bajas__baja_id__carta_csv_get"];
         put?: never;

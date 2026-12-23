@@ -574,8 +574,12 @@ DE_LA_CUENTA = {  # no son de un restaurante: siguen abiertas para su dueño
 CON_OTRA_RESPUESTA: dict[tuple[str, str], tuple[int, str | None]] = {
     ("POST", f"{API}/op/aparatos/codigo"): (404, "RECURSO_NO_ENCONTRADO"),
     ("GET", f"{API}/op/aparatos/codigo"): (410, "CODIGO_VENCIDO"),
-    ("POST", f"{API}/p/eventos"): (202, None),  # la analítica contesta siempre lo mismo
+    ("POST", f"{API}/p/eventos"): (202, None),
 }
+# Dos contestan aquí lo mismo que con el restaurante abierto, así que de ellas sólo se comprueba que no
+# escriben ni enseñan nada: `POST /p/eventos` (la analítica acepta siempre) y `GET /admin/bajas/{id}/
+# carta.csv`, porque la baja del escenario ya se deshizo. La de una viva: `test_bajas.py`.
+DE_LA_MESA_ESCANEADA = {("POST", f"{API}/p/sesion/entrar"), ("POST", f"{API}/p/mesa/ver")}
 
 DE_LA_MESA = {(404, "RECURSO_NO_ENCONTRADO"), (404, "MESA_NO_ENCONTRADA"), (410, "SESION_CERRADA")}
 # La analítica cuenta la visita de quien sigue sentado cuando Carta suspende un restaurante. Tras una baja
@@ -607,6 +611,22 @@ async def test_con_el_restaurante_apagado_ninguna_ruta_lo_alcanza_ni_cambia_nada
     que su mesa se cerró. Ninguna escribe una fila ni enseña un dato suyo: por eso basta un escenario
     para todas."""
     a = escenario.a
+    # Sin esto, tres rutas contestarían igual con el restaurante abierto: hace falta un platillo que todavía
+    # se pueda cambiar o quitar, y el código que espera una tablet.
+    agregado = await cliente.post(
+        f"{API}/p/orden/items",
+        json={"platillo_id": a.ids["platillo_id"], "cantidad": 1},
+        headers=a.comensal,
+    )
+    assert agregado.status_code == 201, agregado.text
+    [sin_enviar] = [i["id"] for i in agregado.json()["items"]]
+    ids = {**a.ids, "item_id": sin_enviar} if rutas is RUTAS_P else a.ids
+    pedido = await cliente.post(f"{API}/op/aparatos/codigo", json={"slug": a.ids["slug"]})
+    assert pedido.status_code in (200, 201), pedido.text
+    la_tablet = {"Cookie": "; ".join(f"{k}={v}" for k, v in pedido.cookies.items())}
+    cliente.cookies.clear()
+    pendiente = await cliente.get(f"{API}/op/aparatos/codigo", headers=la_tablet)
+    assert pendiente.json()["estado"] == "pendiente"
     await _apagar(sesion, a, con_gente=con_gente)
     codigo = await sesion.scalar(
         select(Mesa.codigo_publico).where(Mesa.id == UUID(a.ids["mesa_id"]))
@@ -620,16 +640,18 @@ async def test_con_el_restaurante_apagado_ninguna_ruta_lo_alcanza_ni_cambia_nada
             continue
         recorridas += 1
         cabeceras = _credencial(ruta, a)
+        if clave == ("GET", f"{API}/op/aparatos/codigo"):
+            cabeceras = la_tablet
         for si in _con_booleanos(metodo, ruta):
             for limite in (limites, limites_op, limites_admin):
                 limite.vaciar()
-            if clave == ("POST", f"{API}/p/sesion/entrar"):  # su cuerpo mínimo no dice qué mesa
+            if clave in DE_LA_MESA_ESCANEADA:  # su cuerpo de ejemplo no trae un código de verdad
                 cuerpo = {"codigo_mesa": codigo}
                 respuesta = await cliente.post(
                     ruta, json=cuerpo, headers={**cabeceras, SIN_LLAVE: "1"}
                 )
             else:
-                respuesta = await _pedir(cliente, metodo, ruta, a.ids, cabeceras, si)
+                respuesta = await _pedir(cliente, metodo, ruta, ids, cabeceras, si)
             detalle = f"{metodo} {ruta} ({si}): {respuesta.status_code} {respuesta.text[:300]}"
             if clave in DE_LA_CUENTA:
                 assert respuesta.status_code == 200, detalle

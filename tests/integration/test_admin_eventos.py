@@ -38,7 +38,7 @@ from app.core.seguridad import (
 from app.db import async_session
 from app.db.models import Restaurante, Usuario
 from app.main import app
-from app.services import avisos
+from app.services import avisos, bajas
 from app.services import sesion as servicio_sesion
 from tests import fabricas
 from tests.auth_pruebas import VERIFICADOR_DE_PRUEBA, cabecera_de
@@ -308,6 +308,51 @@ async def test_revocar_al_operador_cierra_su_linea_en_el_siguiente_aviso(
     finally:
         await linea.cerrar()
     assert avisos.registro.total == 0
+
+
+@pytest.mark.ac("AC-44.1")
+async def test_dar_de_baja_el_restaurante_cierra_la_linea_y_no_deja_abrir_otra(
+    fondas: tuple[Fonda, Fonda], http: AsyncClient, escucha: avisos.Escucha
+) -> None:
+    """T-4.47. La pantalla de Pedidos abierta en otro aparato se entera por el aviso del disparador; con el
+    pase que ya tenía, la siguiente línea sólo recibe su `fin`. La de otro restaurante sigue."""
+    uno, otro = fondas
+    pase = await _canjear(http, uno)
+    linea = await _linea(pase).abrir()
+    de_otro = await _linea(await _canjear(http, otro)).abrir()
+    try:
+        assert (await linea.siguiente()).evento == "hola"
+        assert (await de_otro.siguiente()).evento == "hola"
+        async with async_session() as s:
+            restaurante = await s.get_one(Restaurante, uno.restaurante_id)
+            await bajas.dar_de_baja(
+                s,
+                uno.usuario_id,
+                uno.restaurante_id,
+                nombre=restaurante.nombre,
+                entro_en=datetime.now(UTC),
+            )
+        fin = await linea.siguiente()
+        assert (fin.evento, fin.datos["motivo"]) == ("fin", "restaurante_inactivo")
+        _sin_datos_de_negocio(fin)
+        await linea.esperar_fin()
+        tarde = await _linea(pase).abrir()
+        try:
+            assert tarde.estado == 200
+            assert (await tarde.siguiente()).datos == {
+                "motivo": "restaurante_inactivo",
+                **fin.datos,
+            }
+            await tarde.esperar_fin()
+            assert tarde.mensajes.empty()
+        finally:
+            await tarde.cerrar()
+        await de_otro.nada_en(0.3)
+    finally:
+        await linea.cerrar()
+        await de_otro.cerrar()
+    canje = await http.post(f"{uno.base}/linea", headers=uno.cabecera)
+    assert canje.status_code == 404
 
 
 async def test_sin_aviso_el_latido_revalida_al_operador_y_cierra(

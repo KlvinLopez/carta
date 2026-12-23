@@ -21,6 +21,7 @@ from app.api.admin.dependencias import (
     no_encontrado,
     operador_actual,
 )
+from app.api.admin.limites import contar_carta
 from app.core import observabilidad
 from app.core.firebase import IdentidadFirebase
 from app.db import Usuario, get_db_session
@@ -123,22 +124,25 @@ async def reabrir(
 
 @router.get("/restaurantes/{rid}/carta.csv", response_class=Response, responses=UN_CSV)
 async def descargar_carta(
+    _limite: None = Depends(contar_carta),
     dueno: DuenoActual = Depends(dueno_del_restaurante),
     sesion: AsyncSession = Depends(get_db_session),
 ) -> Response:
     """La carta en un archivo que abre Excel (AC-44.23): categoría, platillo, descripción, precio,
-    alérgenos y etiquetas, sin lo dado de baja."""
+    alérgenos y etiquetas, sin lo dado de baja. Con la de una baja, como mucho 10 por minuto y
+    operador (429)."""
     restaurante = dueno.restaurante
     return _archivo(await carta_csv.carta_en_csv(sesion, restaurante.id), restaurante.slug)
 
 
 @router.get("/bajas/{baja_id}/carta.csv", response_class=Response, responses=UN_CSV)
 async def descargar_carta_de_una_baja(
+    _limite: None = Depends(contar_carta),
     baja: bajas.Baja = Depends(baja_del_propietario),
     sesion: AsyncSession = Depends(get_db_session),
 ) -> Response:
     """La misma carta, mientras el restaurante esté dado de baja (AC-44.23). Ya abierto, 404: se
-    descarga por la ruta del restaurante."""
+    descarga por la ruta del restaurante. Cuenta en el mismo límite (429)."""
     if not baja.apagado:
         raise no_encontrado()
     return _archivo(await carta_csv.carta_en_csv(sesion, baja.restaurante_id), baja.slug)

@@ -61,7 +61,7 @@ La baja pone `activo = false` y **no borra nada**. Lo único más que cambia son
 
   ```sql
   WITH cerrada AS (
-    UPDATE baja_restaurante SET deshecha_en = now()
+    UPDATE baja_restaurante SET deshecha_en = clock_timestamp()
      WHERE restaurante_id = '<id del restaurante>' AND deshecha_en IS NULL)
   UPDATE restaurante SET activo = false WHERE id = '<id del restaurante>';
   ```
@@ -103,7 +103,7 @@ Se vieron con un prototipo de la baja contra los servicios reales y dos conexion
 
 Al dar la baja sale un correo, «Tu restaurante se dio de baja. ¿No fuiste tú? Vuelve a abrirlo», a la cuenta del token y al correo del restaurante; a operación, si el restaurante recibió alguna comanda. Va por el camino de `alertas.py`: ninguna dirección en registros ni en Sentry, el nombre del restaurante citado en el cuerpo y nunca en el asunto (T-4.29), y un fallo se ve en Sentry.
 
-**Sin guardar la dirección y sin reintentos que sobrevivan a un reinicio:** en esta etapa no se pierde nada si no llega. Tiene dos topes propios, en 24 horas y por proceso [supuestos]: 6 correos a dueños y 6 a operación, separados para que unas cuentas nuevas no callen el de operación. Con dos procesos son 24 como mucho. **No garantizan caber en los [100 diarios de Resend](https://resend.com/docs/knowledge-base/account-quotas-and-limits):** las alertas solas ya pueden llegar a 160 con dos procesos (`alertas.py`, cabecera). Por eso cada baja deja además una línea en el registro de la API, sólo con el id del restaurante.
+**Sin guardar la dirección y sin reintentos que sobrevivan a un reinicio:** en esta etapa no se pierde nada si no llega. Tiene tres topes propios, en 24 horas y por proceso [supuestos]: 6 correos a dueños de restaurantes que ya recibieron comandas, 3 a los demás dueños y 6 a operación. Van separados para que quien crea restaurantes de usar y tirar y los da de baja no calle el aviso de un dueño de verdad ni el de operación. Con un proceso, sumados a los 80 de las alertas, son 80 + 6 + 3 + 6 = 95 de los [100 diarios de Resend](https://resend.com/docs/knowledge-base/account-quotas-and-limits). **Con dos no se garantiza que quepan:** las alertas solas ya pueden llegar a 160 (`alertas.py`, cabecera). Por eso cada baja deja además una línea en el registro de la API, sólo con el id del restaurante.
 
 **Volver a abrir no manda correo.** Queda un riesgo menor: quien tenga la sesión del dueño puede reabrir lo que él cerró, y él no puede cerrarlo otra vez en 24 horas. Lo ve en su panel y no pierde nada.
 
@@ -317,7 +317,7 @@ Un candado de la base (`pg_try_advisory_lock`, como las alertas) cubre los ocho 
 
   ```sql
   WITH deshecha AS (
-    UPDATE baja_restaurante SET deshecha_en = now()
+    UPDATE baja_restaurante SET deshecha_en = clock_timestamp()
      WHERE restaurante_id = '<id del restaurante>' AND deshecha_en IS NULL
     RETURNING restaurante_id)
   UPDATE restaurante SET activo = true WHERE id IN (SELECT restaurante_id FROM deshecha);

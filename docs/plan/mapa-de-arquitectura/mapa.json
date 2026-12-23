@@ -3173,7 +3173,7 @@
         },
         {
           "ruta": "app/services/aviso_de_baja.py",
-          "d": "El correo de una baja, a su dueño y a operación, por el mismo camino que G1 y con topes propios: 6 y 6 en 24 h por proceso. Ninguna dirección sale en el registro ni en Sentry."
+          "d": "El correo de una baja, a su dueño y a operación, por el mismo camino que G1 y con topes propios en 24 h y por proceso: 6 a dueños con comandas, 3 a los demás y 6 a operación. Ninguna dirección sale en el registro ni en Sentry."
         },
         {
           "ruta": "frontend/src/observabilidad/cargado.ts",
@@ -4992,6 +4992,7 @@
     {"ref": "aislamiento", "archivo": "app/services/bajas.py", "contiene": "ENTRADA_RECIENTE = timedelta(minutes=5)"},
     {"ref": "aislamiento", "archivo": "app/services/bajas.py", "contiene": "ESPERA_TRAS_REABRIR = timedelta(hours=24)"},
     {"ref": "observabilidad", "archivo": "app/services/aviso_de_baja.py", "contiene": "MAX_A_DUENOS = 6"},
+    {"ref": "observabilidad", "archivo": "app/services/aviso_de_baja.py", "contiene": "MAX_A_DUENOS_SIN_COMANDAS = 3"},
     {"ref": "observabilidad", "archivo": "app/services/aviso_de_baja.py", "contiene": "MAX_A_OPERACION = 6"},
     {
       "ref": "trabajos",

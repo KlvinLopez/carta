@@ -520,12 +520,20 @@ async def aprobar(
     el mismo mensaje); 409 `DEMASIADOS_APARATOS` con `MAX_APARATOS` vigentes (AC-41.8). La
     autorización que el aparato tuviera en otro restaurante se retira al **entregarle** la nueva
     (`consultar_codigo`, AC-41.12), no aquí: si nunca la recoge, no queda fuera de los dos
-    (ronda de la maestra, B2). Un restaurante apagado no aprueba (404, C1 y T-4.47). Bajo el candado del
-    restaurante y con el código `FOR UPDATE`: dos aprobaciones a la vez dejan un solo aparato."""
+    (ronda de la maestra, B2). Un restaurante apagado no aprueba, tampoco si se apagó mientras esto
+    esperaba (404, C1 y T-4.47). Bajo el candado del restaurante y con el código `FOR UPDATE`: dos
+    aprobaciones a la vez dejan un solo aparato."""
     normal = normalizar_codigo(codigo)
     if normal is None:
         raise codigo_no_valido()
     await _candado(sesion, restaurante_id)
+    # El aparato nuevo toma esta fila por su llave foránea: esperaría a una baja que se está confirmando y
+    # entraría en un restaurante apagado. Se espera aquí, y lo que decide se lee en la siguiente sentencia.
+    await sesion.execute(
+        select(RestauranteFila.id)
+        .where(RestauranteFila.id == restaurante_id)
+        .with_for_update(read=True, key_share=True)
+    )
     if not await _sigue_siendo_propietario(sesion, usuario_id, restaurante_id):
         raise _no_encontrado()
     fila = await sesion.scalar(
