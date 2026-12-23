@@ -247,7 +247,7 @@ La CI corre con `ENTORNO=pruebas` y la sesión de agente con `desarrollo`: una p
 
 ## Los guiones de `frontend/scripts/` (T-4.34)
 
-`node frontend/scripts/verificar-{eventos,pwa,personal,camara}.mjs`, `medir-ac-01-1.mjs frio lento`, `posicion-comensal.mjs` y `capturas-*.mjs`. Los cuatro `verificar-*` corren en la CI (trabajo «Guiones de Chromium», con `verificar-todo.mjs`, que también vale en local); los demás no. **Córrelos cuando cambies la entrada, la línea, el service worker, las cabeceras o la pantalla del personal** (T-4.24 rompió dos y nadie lo vio en tres días).
+`node frontend/scripts/verificar-{eventos,pwa,personal,camara}.mjs`, `medir-ac-01-1.mjs frio lento`, `posicion-comensal.mjs` y `capturas-*.mjs`. Los cuatro `verificar-*` corren en la CI (trabajo «Guiones de Chromium», con `verificar-todo.mjs`, que también vale en local); los demás no. **Córrelos cuando cambies la entrada, la línea, el service worker, las cabeceras o la pantalla del personal** (T-4.24 rompió dos y nadie lo vio en tres días). **Si cambias un simulado de `src/mocks/`, busca con `grep` qué `capturas-*.mjs` lo usa y córrelo:** esos no corren en la CI, y uno se detenía con un 404 nuevo del simulado mientras vitest estaba en verde (T-4.46).
 
 **Lo que piden los que levantan servidor** (se comprueba antes de crear nada y el mensaje dice cuál falta; sólo Linux o WSL): `playwright` localizable desde Node, `psql`, `DATABASE_URL_SYNC` con un PostgreSQL de esta máquina (sin parámetros tras `?`) y el build (`npm --prefix frontend run build`).
 
@@ -370,3 +370,13 @@ async with async_session() as s:
 - **Al retirar una prueba que comparaba con el código de antes**, escribe en el mismo commit la que fija los valores: la cuenta de sentencias no vigila el contenido (T-4.32: casi todas las mutaciones de la foto del piso pasaban).
 - **Para probar que un aviso nuevo sustituye a otro**, comprueba también que el de antes ya no está: que el nuevo aparezca no lo demuestra (T-4.32, una mutación sobrevivió así).
 - **Mutaciones sin tocar el árbol de trabajo:** copia el árbol con sus cambios sin commit con un índice temporal (`GIT_INDEX_FILE=<tmp> git add -A && git write-tree`) y `git archive <árbol> | tar -x -C <copia>`, aplica la mutación en la copia y corre `<repo>/.venv/bin/python -m pytest -p no:cacheprovider` desde ella con `ENTORNO=pruebas` (así `app` se importa de la copia). Una por regla; la copia sin mutar tiene que pasar.
+
+## Permisos que cambian y quién actúa (trampas de T-4.46)
+
+- **Un permiso leído antes del candado se prueba con la petición ya esperando:** una conexión tiene la mesa, la acción llega a la cola (`_esperan`), otra cambia el permiso y confirma, y entonces se suelta la mesa. Prueba los dos órdenes y di quién gana en cada uno (`tests/integration/test_permisos_carreras.py`). Llamar una cosa después de la otra no ve el hueco.
+- **Prueba cada espera, no sólo la primera.** La acción puede esperar la mesa y luego la fila del permiso: retén también esa fila y cambia mientras tanto todo lo demás que decide (rol, alta, aparato). Con `FOR SHARE` y un `JOIN` en la misma sentencia, PostgreSQL relee al despertar sólo la fila que tomó, y los tres casos daban 200.
+- **Que un candado sea compartido se prueba con dos acciones a la vez:** la primera en pausa con el candado tomado y la segunda, sobre otra mesa, tiene que terminar. Sin esa prueba, cambiar `FOR SHARE` por `FOR UPDATE` no se nota.
+- **Una guarda que lee el código fuente se prueba a sí misma:** una prueba por cada camino que dice ver (alias, método de la tabla, texto partido), añadido al código de hoy; y su docstring dice lo que no ve.
+- **Si quitar una línea no pone nada en rojo, antes de escribir la prueba busca si otra capa ya lo hace** (`private, no-store` lo pone `cabeceras.py` en todo `/admin`): entonces la línea sobra.
+- **Una prueba de servicio que libera con cargos actúa como la dueña** (`de_operador(...)`), y ese operador se crea **antes** de la primera llamada que se espera que falle: el servicio hace `rollback` y leer después un objeto del ORM da `MissingGreenlet`.
+- **El servidor simulado niega lo mismo que el real, no sólo esconde el botón:** «Liberar con cargos» sin el permiso da 404 en `servicioOpSimulado`; lo que hace el dueño desde su panel va dentro de `comoDueno(() => …)`.

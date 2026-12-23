@@ -3,6 +3,9 @@ import { ErrorApi, ESTADO_SIN_RED } from '../compartido/http';
 const MXN = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' });
 export const dinero = (valor: number) => MXN.format(Number.isFinite(valor) ? valor : 0);
 
+/** A quien no tiene el permiso. Vale para un mesero y para un capitán: el dueño puede dárselo a los capitanes (AC-36.8). */
+export const QUIEN_LIBERA_CON_CARGOS = 'sólo puede liberarla con cargos el dueño o, si lo permite, un capitán';
+
 /** Qué le decimos al personal cuando una acción falla (nunca el mensaje técnico del servidor). */
 export function textoDeFallo(error: unknown): string {
   if (error instanceof ErrorApi) {

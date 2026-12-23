@@ -472,6 +472,8 @@ async def liberar(
     dueno: DuenoActual = Depends(CON_LIBERAR),
     sesion: AsyncSession = Depends(get_db_session),
 ) -> MesaDetalleOp:
+    """Con consumo sin pagar o una ronda sin servir, 409 salvo `con_cargos`: el dueño puede todo
+    (AC-36.6). Con consumo sin pagar queda «liberada sin pago verificado» (AC-29.12)."""
     rid = dueno.restaurante.id
     await _de_esta_mesa(sesion, rid, mesa_id, cuerpo.sesion_id)
     await ciclo.liberar(

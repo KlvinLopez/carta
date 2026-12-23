@@ -41,6 +41,7 @@ import { crearServicioAjustesSimulado, restauranteSemilla } from './mocks/servic
 import { crearServicioMesasSimulado } from './mocks/servicioMesasSimulado';
 import { crearServicioPersonalSimulado } from './mocks/servicioPersonalSimulado';
 import { crearServicioAparatosSimulado } from './mocks/servicioAparatosSimulado';
+import { crearServicioCapitanLiberaSimulado } from './mocks/servicioCapitanLiberaSimulado';
 
 const pantalla = new URLSearchParams(location.search).get('p');
 const r = restauranteSemilla;
@@ -49,6 +50,7 @@ const vista =
     <PantallaPersonalConServicio
       servicio={crearServicioPersonalSimulado().servicio}
       servicioAparatos={crearServicioAparatosSimulado({ pendientes: 2 }).servicio}
+      servicioCapitan={crearServicioCapitanLiberaSimulado().servicio}
       restaurante={r}
     />
   ) : pantalla === 'personal' ? (
@@ -112,7 +114,7 @@ try {
     const revisar = async (donde) => {
       const ancho = await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       if (ancho > 0) throw new Error(`Aparatos: scroll horizontal de ${ancho} px (${nombre}, ${donde})`);
-      const chicos = await p.locator('section[aria-label="Aparatos autorizados"] button, [role=dialog] button, [role=dialog] input').evaluateAll((els) =>
+      const chicos = await p.locator('section[aria-label="Aparatos autorizados"] button, section[aria-label="Permiso del capitán"] button, [role=dialog] button, [role=dialog] input').evaluateAll((els) =>
         els.map((el) => [el.getAttribute('aria-label') || el.textContent?.trim().slice(0, 30), el.getBoundingClientRect().height]).filter(([, alto]) => alto > 0 && alto < 44),
       );
       if (chicos.length > 0) throw new Error(`Aparatos: controles menores de 44 px (${nombre}, ${donde}): ${JSON.stringify(chicos)}`);
@@ -122,6 +124,13 @@ try {
     await reposo();
     await revisar('lista');
     await guardar('aparatos-lista', true);
+    // El interruptor del dueño (T-4.46), encendido: la fila entera se toca.
+    const permiso = p.getByRole('switch', { name: 'El capitán puede liberar mesas con consumo sin cobrar' });
+    await permiso.click();
+    await p.locator('[role=switch][aria-checked=true]').waitFor();
+    await permiso.scrollIntoViewIfNeeded();
+    await reposo();
+    await guardar('permiso-capitan');
     await p.getByRole('button', { name: 'Autorizar un aparato' }).click();
     await p.getByRole('dialog').waitFor();
     await p.getByLabel('Código del aparato').fill('K7QM-3XRA');

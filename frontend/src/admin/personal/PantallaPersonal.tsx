@@ -8,7 +8,9 @@ import { useRestauranteActivo, type Restaurante } from '../armazon/RestauranteAc
 import c from '../gestion/Gestion.module.css';
 import { LimiteGestion } from '../gestion/LimiteGestion';
 import { crearServicioAparatos, type ServicioAparatos } from './aparatos';
+import { crearServicioCapitanLibera, type ServicioCapitanLibera } from './capitanLibera';
 import { SeccionAparatos } from './SeccionAparatos';
+import { SeccionCapitan } from './SeccionCapitan';
 import { HojaAlta, HojaBajaPersona, HojaEditar, HojaPin } from './HojaPersona';
 import { crearServicioPersonal, TOPES_PERSONAL, type Personal, type ServicioPersonal } from './servicio';
 import { usePersonal } from './usePersonal';
@@ -76,11 +78,14 @@ function FilaPersona({
 export function PantallaPersonalConServicio({
   servicio,
   servicioAparatos,
+  servicioCapitan,
   restaurante,
 }: {
   servicio: ServicioPersonal;
   /** Sin él no hay sección de aparatos (las pruebas de personal no la necesitan). */
   servicioAparatos?: ServicioAparatos;
+  /** Sin él no hay interruptor del capitán (T-4.46). */
+  servicioCapitan?: ServicioCapitanLibera;
   restaurante: Restaurante;
 }) {
   const p = usePersonal(servicio, restaurante.id);
@@ -216,6 +221,7 @@ export function PantallaPersonalConServicio({
         </div>
       )}
 
+      {servicioCapitan && <SeccionCapitan servicio={servicioCapitan} rid={restaurante.id} hayCapitan={capitanes.length > 0} />}
       {servicioAparatos && <SeccionAparatos servicio={servicioAparatos} rid={restaurante.id} />}
 
       {hoja?.tipo === 'alta' && <HojaAlta alCrear={p.crear} alCerrar={() => setHoja(null)} />}
@@ -252,10 +258,11 @@ export default function PantallaPersonal() {
   const { activo } = useRestauranteActivo();
   const servicio = useMemo(() => crearServicioPersonal(api), [api]);
   const servicioAparatos = useMemo(() => crearServicioAparatos(api), [api]);
+  const servicioCapitan = useMemo(() => crearServicioCapitanLibera(api), [api]);
   if (!activo) return null;
   return (
     <LimiteGestion key={activo.id} nombre="tu equipo">
-      <PantallaPersonalConServicio servicio={servicio} servicioAparatos={servicioAparatos} restaurante={activo} />
+      <PantallaPersonalConServicio servicio={servicio} servicioAparatos={servicioAparatos} servicioCapitan={servicioCapitan} restaurante={activo} />
     </LimiteGestion>
   );
 }

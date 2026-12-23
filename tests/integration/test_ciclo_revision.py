@@ -362,8 +362,14 @@ async def test_la_propina_es_un_entero_estricto(
 
 
 async def test_cargo_sin_responsable_impide_pagada_y_limpia(
-    sesion: AsyncSession, mesa: Mesa, platillo: Platillo, marisol: ciclo.AutorPersonal
+    sesion: AsyncSession,
+    mesa: Mesa,
+    platillo: Platillo,
+    marisol: ciclo.AutorPersonal,
+    restaurante: Restaurante,
+    fabrica_operador: Fabrica,
 ) -> None:
+    lupe = de_operador((await fabrica_operador(restaurante)).usuario_id)
     m7 = await mesa_con_ronda(sesion, mesa, platillo.id, 2)
     ana, beto = m7.comensales
     rid, sid = m7.restaurante_id, m7.sesion_id
@@ -381,7 +387,7 @@ async def test_cargo_sin_responsable_impide_pagada_y_limpia(
     assert error.value.codigo == "MESA_CON_PENDIENTES"
     assert error.value.detalles["sin_responsable_centavos"] == 10000
     assert await _codigo(ciclo.liberar(sesion, rid, sid, marisol)) == "409 CARGOS_SIN_PAGAR"
-    await ciclo.liberar(sesion, rid, sid, marisol, con_cargos=True)
+    await ciclo.liberar(sesion, rid, sid, lupe, con_cargos=True)
     assert (await grupal(sesion, sid)).liberada_sin_pago is True
 
 

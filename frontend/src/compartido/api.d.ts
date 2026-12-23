@@ -952,9 +952,9 @@ export interface paths {
          * Liberar la mesa; con cargos, sólo con permiso (AC-29.12)
          * @description Sin cargos sin pagar la libera cualquiera; con cargos, 409 `CARGOS_SIN_PAGAR` salvo
          *     `con_cargos`, que exige `liberar_con_cargos` (sin él, 404) y la deja «liberada sin pago
-         *     verificado» (AC-29.12). Con una ronda sin servir y sin `con_cargos`, 409
-         *     `MESA_CON_PENDIENTES`. Con `motivo = no_habia_nadie`, además marca la mesa hasta que el
-         *     dueño la regrese (AC-42.20).
+         *     verificado» (AC-29.12). Con una ronda sin servir, 409 `MESA_CON_PENDIENTES`, también con
+         *     `con_cargos` si la mesa no debe nada (AC-36.8). Con `motivo = no_habia_nadie`, además marca la
+         *     mesa hasta que el dueño la regrese (AC-42.20).
          */
         post: operations["liberar_api_v1_op_mesas__mesa_id__liberar_post"];
         delete?: never;
@@ -1617,6 +1617,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/restaurantes/{rid}/capitan-libera-con-cargos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * ¿El capitán puede liberar mesas con consumo sin cobrar? (AC-36.8)
+         * @description Lo que está guardado. Sólo el dueño; nace apagado.
+         */
+        get: operations["ver_capitan_libera_con_cargos_api_v1_admin_restaurantes__rid__capitan_libera_con_cargos_get"];
+        /**
+         * Dejar o no que el capitán libere mesas con consumo sin cobrar (AC-36.8)
+         * @description Es el único permiso que se edita (AC-36.7): vale para los capitanes de este restaurante,
+         *     desde su siguiente acción y sin volver a pedirles el PIN; a un mesero nunca se lo da. Regresa
+         *     lo que quedó guardado; repetir el mismo valor no cambia nada.
+         */
+        put: operations["cambiar_capitan_libera_con_cargos_api_v1_admin_restaurantes__rid__capitan_libera_con_cargos_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/restaurantes/{rid}/aparatos": {
         parameters: {
             query?: never;
@@ -1909,7 +1935,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Liberar la mesa; con cargos, sólo con permiso (AC-29.12) */
+        /**
+         * Liberar la mesa; con cargos, sólo con permiso (AC-29.12)
+         * @description Con consumo sin pagar o una ronda sin servir, 409 salvo `con_cargos`: el dueño puede todo
+         *     (AC-36.6). Con consumo sin pagar queda «liberada sin pago verificado» (AC-29.12).
+         */
         post: operations["liberar_api_v1_admin_restaurantes__rid__pedidos_mesas__mesa_id__liberar_post"];
         delete?: never;
         options?: never;
@@ -2354,6 +2384,23 @@ export interface components {
              * @example 145
              */
             nuevo: number;
+        };
+        /**
+         * CapitanLiberaConCargos
+         * @description ¿El capitán puede liberar mesas con consumo sin cobrar? (AC-36.8). Apagado de nacimiento.
+         */
+        CapitanLiberaConCargos: {
+            /** Activo */
+            activo: boolean;
+        };
+        /**
+         * CapitanLiberaConCargosCambio
+         * @description `PUT /restaurantes/{rid}/capitan-libera-con-cargos`: sólo el valor. El permiso y el rol no
+         *     viajan: la ruta es de esa celda de la tabla y de ninguna otra (AC-36.7).
+         */
+        CapitanLiberaConCargosCambio: {
+            /** Activo */
+            activo: boolean;
         };
         /**
          * CategoriaCambios
@@ -12489,6 +12536,180 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Falta la credencial o expiró */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description No existe o no es de tu restaurante (nunca 403, AC-15.3) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+        };
+    };
+    ver_capitan_libera_con_cargos_api_v1_admin_restaurantes__rid__capitan_libera_con_cargos_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CapitanLiberaConCargos"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Falta la credencial o expiró */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description No existe o no es de tu restaurante (nunca 403, AC-15.3) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+        };
+    };
+    cambiar_capitan_libera_con_cargos_api_v1_admin_restaurantes__rid__capitan_libera_con_cargos_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CapitanLiberaConCargosCambio"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CapitanLiberaConCargos"];
+                };
             };
             /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
             400: {

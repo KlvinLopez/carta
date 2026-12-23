@@ -222,7 +222,7 @@ describe('la hoja de liberar fija su sesión y su consumo', () => {
     // La misma sesión, ahora con consumo que nadie validó.
     op.abrirMesa(2, [{ alias: 'Ana', orden: 'lista', consumo: 14500 }]);
     op.linea.avisar();
-    expect(await screen.findByText('Hay consumo por pagar: sólo el dueño puede liberarla con cargos.')).toBeInTheDocument();
+    expect(await screen.findByText('Hay consumo por pagar: sólo puede liberarla con cargos el dueño o, si lo permite, un capitán.')).toBeInTheDocument();
     const despues = screen.getByRole('dialog', { name: 'Liberar la mesa' });
     expect(within(despues).queryByRole('button', { name: /Liberar|Ver cómo quedó/ })).not.toBeInTheDocument();
     await u.click(within(despues).getByRole('button', { name: 'Entendido' }));

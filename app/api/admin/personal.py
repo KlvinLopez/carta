@@ -6,6 +6,9 @@ cuerpo y no sale nunca: ni en las respuestas, ni en los errores (`manejar_valida
 devuelve `input`), ni en el log. La lógica vive en `app.services.personal`, sin FastAPI. Alta y
 cambio de PIN cuentan además en `app.api.admin.limites.contar_pin` (10 por minuto y operador
 [supuesto], T-4.1).
+
+El interruptor «El capitán puede liberar mesas con consumo sin cobrar» (AC-36.8, T-4.46) también
+vive aquí, pero es sólo del dueño (`dueno_del_restaurante`): a un gerente, el 404 de siempre.
 """
 
 from __future__ import annotations
@@ -15,12 +18,25 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.admin.dependencias import no_encontrado, operador_actual, restaurante_del_operador
+from app.api.admin.dependencias import (
+    DuenoActual,
+    dueno_del_restaurante,
+    no_encontrado,
+    operador_actual,
+    restaurante_del_operador,
+)
 from app.api.admin.limites import contar_pin
 from app.db import PersonalRestaurante, Restaurante, Usuario, get_db_session
 from app.schemas.comun import errores
-from app.schemas.personal import PersonalCambios, PersonalCrear, PersonalRespuesta, PinNuevo
-from app.services import personal
+from app.schemas.personal import (
+    CapitanLiberaConCargos,
+    CapitanLiberaConCargosCambio,
+    PersonalCambios,
+    PersonalCrear,
+    PersonalRespuesta,
+    PinNuevo,
+)
+from app.services import avisos, permisos, personal
 
 router = APIRouter()
 
@@ -94,3 +110,40 @@ async def cambiar_pin(
     """Reasigna el PIN y revoca la sesión vigente. Sin cuerpo de respuesta."""
     await personal.reasignar_pin(sesion, persona.id, persona.restaurante_id, datos.pin)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get(
+    "/restaurantes/{rid}/capitan-libera-con-cargos",
+    response_model=CapitanLiberaConCargos,
+    summary="¿El capitán puede liberar mesas con consumo sin cobrar? (AC-36.8)",
+)
+async def ver_capitan_libera_con_cargos(
+    dueno: DuenoActual = Depends(dueno_del_restaurante),
+    sesion: AsyncSession = Depends(get_db_session),
+) -> CapitanLiberaConCargos:
+    """Lo que está guardado. Sólo el dueño; nace apagado."""
+    activo = await permisos.capitan_libera_con_cargos(sesion, dueno.restaurante.id)
+    return CapitanLiberaConCargos(activo=activo)
+
+
+@router.put(
+    "/restaurantes/{rid}/capitan-libera-con-cargos",
+    response_model=CapitanLiberaConCargos,
+    summary="Dejar o no que el capitán libere mesas con consumo sin cobrar (AC-36.8)",
+)
+async def cambiar_capitan_libera_con_cargos(
+    datos: CapitanLiberaConCargosCambio,
+    dueno: DuenoActual = Depends(dueno_del_restaurante),
+    sesion: AsyncSession = Depends(get_db_session),
+) -> CapitanLiberaConCargos:
+    """Es el único permiso que se edita (AC-36.7): vale para los capitanes de este restaurante,
+    desde su siguiente acción y sin volver a pedirles el PIN; a un mesero nunca se lo da. Regresa
+    lo que quedó guardado; repetir el mismo valor no cambia nada."""
+    rid = dueno.restaurante.id
+    activo = await permisos.guardar_capitan_libera_con_cargos(
+        sesion, rid, dueno.usuario_id, datos.activo
+    )
+    # El aviso de la base llega a todos los workers; en éste, el piso ya no se lee de la memoria
+    # (como `RutaPedidos` y `RutaOp`, T-4.4).
+    avisos.memoria_piso.invalidar(rid)
+    return CapitanLiberaConCargos(activo=activo)
