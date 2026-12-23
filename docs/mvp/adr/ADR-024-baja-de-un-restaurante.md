@@ -1,6 +1,6 @@
-# ADR-024 — Un restaurante se da de baja en dos tiempos: se apaga en el acto y se borra después de una espera
+# ADR-024 — Un restaurante se da de baja en dos etapas: primero se apaga, y se borra cuando se sepa qué hay que guardar
 
-**Estado:** propuesta · **Fecha:** 2026-12-23 · **Enmienda, si se acepta:** la regla dura 9 de `CLAUDE.md`; [03 §5](../../plan/03_Datos_v1.md) (INV-3 e INV-4), §5.1 y §7 · **No cambia:** [ADR-017](ADR-017-el-personal-lleva-el-ciclo.md), [ADR-019](ADR-019-aparatos-del-personal.md), [ADR-020](ADR-020-historial-del-plan-gratuito.md) ni [ADR-022](ADR-022-analitica-por-visita.md) · **Especificación:** [`docs/specs/006-baja-de-un-restaurante/spec.md`](../../specs/006-baja-de-un-restaurante/spec.md) (US-44) · **Decisiones:** E2 del registro; por decidir, E3, E4 y E5
+**Estado:** propuesta · **Fecha:** 2026-12-23 · **Enmienda, si se acepta:** la etapa 1, ninguna regla ni invariante. La etapa 2, cuando se apruebe: la regla dura 9 de `CLAUDE.md` y [03 §5.1 y §7](../../plan/03_Datos_v1.md) · **No cambia:** [ADR-017](ADR-017-el-personal-lleva-el-ciclo.md), [ADR-019](ADR-019-aparatos-del-personal.md), [ADR-020](ADR-020-historial-del-plan-gratuito.md) ni [ADR-022](ADR-022-analitica-por-visita.md) · **Especificación:** [`docs/specs/006-baja-de-un-restaurante/spec.md`](../../specs/006-baja-de-un-restaurante/spec.md) (US-44) · **Decisiones:** E2 del registro; por decidir, E3
 
 Este documento no es asesoría legal. Las mediciones están en la spec, §10.
 
@@ -8,19 +8,22 @@ Este documento no es asesoría legal. Las mediciones están en la spec, §10.
 
 Calvin pidió el 12 de noviembre de 2026 que el dueño pueda dar de baja su restaurante con un botón, borrar sus datos y borrar su cuenta; lo gratuito de inmediato, lo de paga con hasta 30 días para arrepentirse, y todo antes del piloto (04 §11). La v1 no tiene planes ni cobros.
 
-Eso choca con la regla dura 9, «sin borrado físico de entidades con historial». La regla existe para que un descuido no destruya historia. Desde T-4.38 la hace cumplir la base: 16 tablas rechazan un `DELETE` salvo que la transacción abra una puerta, `SET LOCAL carta.borrado_fisico = 'si'`. Su propia documentación prevé que la baja de un restaurante sea una de las que la abran.
+Ahí hay dos cosas distintas:
+- **Apagar** ya cabe en las reglas. 03 §7 dice que la baja de un restaurante es «`activo = false` más una exportación». Falta el botón.
+- **Borrar** choca con la regla dura 9, «sin borrado físico de entidades con historial», y depende de una pregunta que el abogado no ha contestado. Su respuesta puede cambiar qué se borra y cuándo.
+
+**Por eso son dos etapas.** Construir hoy el borrado sería escribir código que destruye datos, dejarlo apagado y quizá rehacerlo.
 
 **Los documentos prometen hoy cosas distintas:**
 
-| Documento | Qué dice hoy | Qué diría |
-|---|---|---|
-| `CLAUDE.md`, regla dura 9 | «Sin borrado físico de entidades con historial» | Lo mismo, con dos excepciones por nombre: la baja que pide el propietario y la purga de 24 meses |
-| 03 §7 | «`restaurante` nunca se borra físicamente: la baja es `activo = false` más una exportación» | Se apaga con `activo = false` y se borra al terminar la espera |
-| 03 §5, INV-3 | Un ítem confirmado no se borra | Lo mismo, salvo dentro de la puerta |
-| [08 §6.5](../08_Security_Compliance.md) | «15 días de aviso; sus datos se exportan y se eliminan en 30 días» | Sin aviso previo: los días de espera en la base y hasta 30 más en los respaldos |
-| [Acuerdo](../../piloto/acuerdo.md) 7.1 a 7.3 y hueco P9; [términos](../../legal/terminos.md) A9 | No prometen borrado ni exportación; la salida es a mano | El plazo que resulte de E3 y E4, cuando el código exista |
-| [Aviso](../../legal/aviso-de-privacidad.md) §4 y su hueco | «La baja es lógica» para el personal y los operadores | Se borran con su restaurante |
-| [Inventario](../../legal/inventario-de-datos.md) §1.10 y §4.3 | «No existe baja con borrado»; el correo del operador no llega al servidor | Existe; ese correo se guarda mientras dura la baja y se vacía al terminar |
+| Documento | Qué dice hoy | Con la etapa 1 | Con la etapa 2 |
+|---|---|---|---|
+| `CLAUDE.md`, regla dura 9 | «Sin borrado físico de entidades con historial» | Igual | Con dos excepciones por nombre: la baja y la purga de 24 meses |
+| 03 §7 | «`activo = false` más una exportación» | Se cumple por primera vez | Y se borra al terminar la espera |
+| [08 §6.5](../08_Security_Compliance.md) | «15 días de aviso; sus datos se exportan y se eliminan en 30 días» | Se apaga en el momento y descarga su carta. Sin plazo de borrado | Los días de espera, y hasta 30 más en los respaldos |
+| [Acuerdo](../../piloto/acuerdo.md) 7.2 y 7.3, hueco P9; [términos](../../legal/terminos.md) A9 | No hay botón ni exportación; la salida es a mano; no se promete borrar | Hay botón y la carta se descarga. **Sigue sin prometerse el borrado** | El plazo que resulte |
+| [Aviso](../../legal/aviso-de-privacidad.md) §4 y su hueco | «La baja es lógica» para el personal y los operadores | Igual | Se borran con su restaurante |
+| [Inventario](../../legal/inventario-de-datos.md) §1.10 y §4.3 | «No existe baja con borrado»; el correo del operador no llega al servidor | Sigue sin borrado. Ese correo se usa una vez, para avisar, y no se guarda | Se guarda mientras dura la baja |
 
 **Lo que dice la ley** ([LFPDPPP](https://www.diputados.gob.mx/LeyesBiblio/pdf/LFPDPPP.pdf), última reforma DOF 14-11-2025, consultada el 23 de diciembre de 2026):
 - Art. 24: «La cancelación de datos personales dará lugar a un periodo de bloqueo tras el cual se procederá a la supresión del dato», y ese periodo «será equivalente al plazo de prescripción de las acciones derivadas de la relación jurídica».
@@ -30,15 +33,103 @@ Eso choca con la regla dura 9, «sin borrado físico de entidades con historial�
 
 Si esto aplica a la baja de un restaurante, y por cuánto tiempo, lo contesta el abogado (pregunta 4). **El diseño tiene que servir con cualquiera de las respuestas.**
 
-## Decisión
+## Decisión: etapa 1, apagar y volver a abrir
 
-### 1. Apagar y borrar son dos cosas distintas
+### 1. Apagar no es borrar
 
-**La baja** pone `activo = false`. No borra nada. Con eso se apaga casi todo: ya lo respetan los comensales, el personal, las líneas de eventos, las alertas y el menú público (spec §10). Hay dos huecos que esta decisión cierra: `aparatos.restaurante_del_propietario` y `procesador.tomar` no miran esa columna.
+La baja pone `activo = false` y **no borra nada**. Lo único más que cambia son las importaciones de PDF a medias, que quedan como fallidas. Con eso ya se apagan los comensales, el personal, las líneas de eventos, las alertas y el menú público (spec §10). Tres huecos se cierran con ella, porque hoy no miran esa columna:
+- `aparatos.restaurante_del_propietario`: el dueño podía seguir dando de baja aparatos de un restaurante apagado.
+- `procesador.tomar`: una subida que se cruza con la baja quedaba pendiente y se mandaba a convertir, con su costo. Además, crear, reintentar y confirmar una importación vuelven a mirar `activo` después de su candado.
+- `aparatos.consultar_codigo`: una tableta aprobada justo antes de la baja recogía su autorización para el restaurante apagado **y perdía la que tenía en otro**. Ahora recibe 410 `CODIGO_VENCIDO` y conserva la suya.
 
-**El borrado** quita las filas y los archivos después de la espera. No tiene regreso.
+**Volver a abrir** no tiene plazo: se puede mientras no exista el borrado. No pide entrar otra vez, porque tiene que ser más fácil que dar la baja. Desde ese momento pasan 24 horas [supuesto] sin poder dar otra.
 
-**Para borrar hacen falta tres cosas a la vez:** una baja viva, una fecha anunciada que ya llegó y que el restaurante siga apagado. Un restaurante inactivo sin baja no se borra. Uno abierto con una baja olvidada, tampoco.
+### 2. Quién y cómo
+
+| Ruta | Qué hace |
+|---|---|
+| `POST /admin/restaurantes/{rid}/baja` | Da la baja. Cuerpo: el nombre escrito |
+| `GET /admin/bajas` | Los restaurantes apagados por una baja, de los que quien pregunta es propietario |
+| `POST /admin/bajas/{id}/reabrir` | Vuelve a abrir |
+| `GET /admin/restaurantes/{rid}/carta.csv` y `GET /admin/bajas/{id}/carta.csv` | La carta en un archivo |
+
+- **Sólo el propietario** (`permisos.ROLES_DUENO`, registro R2). A cualquier otro, el 404 de siempre. Hoy cada restaurante tiene uno: sólo `crear_restaurante` escribe esa fila.
+- **Entrar otra vez** se comprueba en el servidor con `auth_time` del ID token, que según Firebase es [«the time when the user authenticated»](https://firebase.google.com/docs/auth/admin/verify-id-tokens). Renovar el token no debería cambiar esa hora [por confirmar con una prueba en T-4.47], así que una sesión robada no basta. La respuesta es **403 `ENTRA_OTRA_VEZ`, nunca 401**: el cliente del panel (`compartido/http.ts`) trata cualquier 401 como sesión muerta, reenvía la petición y saca a la persona del panel.
+- **Escribir el nombre** es contra el toque equivocado, no contra un ladrón.
+- **Dado de baja, el restaurante es 404** en todas las rutas de siempre. La única excepción es repetir la baja, que devuelve la que ya existe.
+- **Un restaurante que Carta apagó por otra razón no tiene baja**, así que su dueño no lo puede volver a abrir por aquí. Para que siga siendo cierto, **suspender a mano cierra también la baja viva**, en una sola sentencia:
+
+  ```sql
+  WITH cerrada AS (
+    UPDATE baja_restaurante SET deshecha_en = now()
+     WHERE restaurante_id = '<id del restaurante>' AND deshecha_en IS NULL)
+  UPDATE restaurante SET activo = false WHERE id = '<id del restaurante>';
+  ```
+
+- **Repetir «Volver a abrir»** contesta 200 sin cambiar nada si esa baja ya se deshizo y el restaurante está abierto. Si está apagado (Carta lo suspendió), 404.
+
+### 3. La fila de la baja
+
+`baja_restaurante`, en la siguiente migración libre, sólo de expansión:
+
+| Columna | Para qué |
+|---|---|
+| `id` | La clave de esa baja |
+| `restaurante_id` | Sin llave foránea (§8) |
+| `pedida_en`, `deshecha_en` | Las pone la base. Sin `deshecha_en`, la baja está viva |
+
+Un índice único parcial garantiza una sola baja viva por restaurante. Entra en la lista de tablas con candado de T-4.38. **No guarda quién la pidió, ni nombres, ni correos:** el propietario se busca en `operador_restaurante`.
+
+### 4. Lo que pasa al mismo tiempo
+
+**Las mesas abiertas detienen la baja.** Si se apagara con mesas vivas, los comensales verían «La mesa se cerró» a mitad de la cena y las comandas quedarían sin terminar, contra la regla dura 8. «Abierta» incluye la cuenta cerrada y la pagada que nadie ha liberado (`sesion.ESTADOS_VIVOS`).
+
+**El orden:** el restaurante `FOR UPDATE`, con el plazo de 3 s de las demás escrituras; **después** contar las mesas, con una lectura sin candado; después apagar. Funciona por dos cosas:
+- Abrir una mesa inserta una `sesion_grupal`, y su llave foránea toma el restaurante `FOR KEY SHARE`, que choca con `FOR UPDATE`. La baja y quien se sienta se esperan siempre.
+- La baja sólo tiene el restaurante y no espera ninguna sesión, mesa ni llave. No puede haber un ciclo con el orden de `entrar` (sesión → llave) ni con el de «Dar entrada» (sesión → mesa → llave).
+
+| Coinciden | Quién gana | Qué ve el otro |
+|---|---|---|
+| Alguien se sienta con la llave, y llega la baja | Quien se sienta | La baja espera y contesta 409 `MESAS_ABIERTAS` |
+| La baja, y llega alguien con la llave | La baja | Espera, 410 «La mesa se cerró», y no queda ninguna sesión |
+| La baja y «Dar entrada» con la mesa libre | La baja | El personal puede recibir una llave que ya no abre nada: 409 `LLAVE_VENCIDA` al usarla. Una llave dada, sin nadie sentado, no detiene la baja |
+| La baja y validar un pago, en cualquier orden | El pago | Esa mesa sigue abierta: la baja contesta 409 y el pago queda validado |
+| Liberar la última mesa, y llega la baja | Liberar | La baja contesta 409. Un segundo después ya procede |
+| Dos bajas a la vez | La primera | La segunda espera y recibe la misma baja |
+
+Se vieron con un prototipo de la baja contra los servicios reales y dos conexiones (spec §10). **Contar antes del candado la rompe:** alguien queda sentado en un restaurante apagado. Es la mutación principal de T-4.47.
+
+### 5. El aviso
+
+Al dar la baja sale un correo, «Tu restaurante se dio de baja. ¿No fuiste tú? Vuelve a abrirlo», a la cuenta del token y al correo del restaurante; a operación, si el restaurante recibió alguna comanda. Va por el camino de `alertas.py`: ninguna dirección en registros ni en Sentry, el nombre del restaurante citado en el cuerpo y nunca en el asunto (T-4.29), y un fallo se ve en Sentry.
+
+**Sin guardar la dirección y sin reintentos que sobrevivan a un reinicio:** en esta etapa no se pierde nada si no llega. Tiene dos topes propios, en 24 horas y por proceso [supuestos]: 6 correos a dueños y 6 a operación, separados para que unas cuentas nuevas no callen el de operación. Con dos procesos son 24 como mucho. **No garantizan caber en los [100 diarios de Resend](https://resend.com/docs/knowledge-base/account-quotas-and-limits):** las alertas solas ya pueden llegar a 160 con dos procesos (`alertas.py`, cabecera). Por eso cada baja deja además una línea en el registro de la API, sólo con el id del restaurante.
+
+**Volver a abrir no manda correo.** Queda un riesgo menor: quien tenga la sesión del dueño puede reabrir lo que él cerró, y él no puede cerrarlo otra vez en 24 horas. Lo ve en su panel y no pierde nada.
+
+### 6. Una copia restaurada
+
+Una copia anterior a la baja trae el restaurante abierto. **No se hace nada automático:** el correo a operación es el rastro (y, mientras Railway la conserve, la línea del registro), y se amplía la fila «Pidió que se borraran sus datos» de `deploy/README.md` §8.8. Si nadie lo nota, el dueño lo vuelve a dar de baja. No se perdió nada.
+
+### 7. La dirección y los QR
+
+El `slug` sigue ocupado mientras el restaurante esté apagado. Los QR no lo llevan: llevan un código al azar de 128 bits, y con el restaurante apagado dicen «No encontramos esta mesa». Al volver a abrir funcionan otra vez.
+
+### 8. Lo que la etapa 1 no debe estorbarle a la 2
+
+1. **La fila de la baja no tiene llave foránea** al restaurante: tiene que sobrevivir a su borrado.
+2. **Cada baja es una fila nueva** y volver a abrir la marca, no la borra. La etapa 2 añade columnas, no cambia éstas.
+3. **La baja no toca nada más que `activo`.** Ni `operador_restaurante` (ahí se busca al dueño), ni el `slug`, ni el logo, ni las fotos.
+4. **Ninguna pantalla promete una fecha ni un plazo.** «Tus datos quedan guardados, sin usarse. Te avisaremos antes de borrarlos.»
+5. **«Te avisaremos» obliga a la etapa 2:** quien se dio de baja antes recibe la espera completa desde su aviso. Como la etapa 1 no guarda su correo, se toma del token la próxima vez que abra su panel, o lo escribe operación.
+
+## Etapa 2: diseño propuesto, sin aprobar
+
+> **Nadie lo implementa.** Se aprueba con la respuesta del abogado en la mano, y **alguien que no lo escribió lo vuelve a leer y a revisar** antes de la primera línea. La lectura adversarial encontró ocho fallos graves en tres vueltas, y los arreglos de la última no los ha leído nadie más. No tiene tareas. Sus criterios están en la spec marcados «etapa 2». **Depende de T-4.38:** su puerta deja pasar también el `DELETE` de lo confirmado (INV-3); sin eso no se puede borrar una mesa con una orden confirmada.
+
+### 9. Qué se borra
+
+**El borrado** quita las filas y los archivos después de la espera. No tiene regreso. **Hacen falta tres cosas a la vez:** una baja viva, una fecha anunciada que ya llegó y que el restaurante siga apagado. Van dentro de cada sentencia. Un restaurante inactivo sin baja no se borra. Uno abierto con una baja olvidada, tampoco.
 
 **Tabla por tabla.** Se comparan borrar, disociar (quitar lo que identifica a alguien y conservar importes) y sólo desactivar:
 
@@ -56,9 +147,9 @@ Si esto aplica a la baja de un restaurante, y por cuánto tiempo, lo contesta el
 
 Disociar el consumo cuesta casi lo mismo en disco que conservarlo, y el disco es lo que limita cuántos restaurantes caben (ADR-020). Si hay que conservar importes, conviene guardarlos aparte y resumidos.
 
-### 2. La espera
+### 10. La espera y la fecha
 
-**7 días para todos** [supuesto; tarjeta E3], en `BAJA_DIAS_ESPERA`, de 1 en adelante. Cuando existan los planes, cada uno trae el suyo.
+**7 días [supuesto],** en `BAJA_DIAS_ESPERA`, de 1 en adelante. El número se le pregunta a Calvin con la respuesta del abogado, que puede cambiarlo. Un interruptor, `BAJA_BORRADO_ENCENDIDO`, nace apagado.
 
 **Sin fecha anunciada no se borra nada, y la fecha nace del correo.** Cuando el proveedor de correo acepta el aviso para la cuenta del dueño, y no antes, se guarda la fecha que ese correo dice: la hora del envío más la espera completa. De ahí sale todo lo demás:
 
@@ -70,7 +161,7 @@ Disociar el consumo cuesta casi lo mismo en disco que conservarlo, y el disco es
 | El correo falla o no cabe en el tope del día | No hay fecha hasta que salga |
 | La dirección se rechaza para siempre, o no hay | No hay fecha. Se avisa a operación |
 | Pasó hace más de 24 horas y el borrado no empezó | Ya no vale: correo y espera nuevos. Cubre una caída larga y una versión anterior sin el botón para volver a abrir |
-| La base ya no es la misma | Ya no vale: correo y espera nuevos (§6) |
+| La base ya no es la misma | Ya no vale: correo y espera nuevos (§14) |
 
 Así, encender el interruptor nunca borra de golpe lo que llevaba meses guardado. **Límite:** que el proveedor lo acepte no prueba que alguien lo lea. La fecha también está en el panel.
 
@@ -80,63 +171,37 @@ Así, encender el interruptor nunca borra de golpe lo que llevaba meses guardado
 - el tope de restaurantes y la cuota diaria de importaciones de la cuenta, que cuentan filas: borrarlas al momento abriría los dos;
 - las copias del menú en los teléfonos, que duran hasta 12 horas.
 
-**Durante la espera** el restaurante responde 404 en todas las rutas de siempre, con una excepción: repetir la baja devuelve la que ya existe. Sólo su propietario lo ve, en una lista aparte. No se puede adelantar el borrado: ese botón le quitaría todo su valor a la espera.
+**No se puede adelantar el borrado,** ni pidiéndolo: ese botón le quitaría todo su valor a la espera. **Volver a abrir** se puede mientras el borrado no haya empezado.
 
-**Volver a abrir** se puede mientras el borrado no haya empezado, tenga fecha o no. Pone `activo = true` y marca la baja como deshecha, en la misma transacción. No pide entrar otra vez: tiene que ser más fácil que dar la baja. Desde ese momento pasan 24 horas sin poder dar otra.
-
-### 3. La fila de la baja
-
-`baja_restaurante`, en la migración `0017` o la siguiente libre. Lleva candado de borrado.
+### 11. Lo que se añade a la fila de la baja
 
 | Columna | Para qué |
 |---|---|
-| `id` | Clave de la baja, también en el registro fuera de la base |
-| `restaurante_id` | Sin llave foránea: sobrevive al borrado y después no apunta a nada |
 | `correo` | A dónde avisarle al dueño. **Se vacía al volver a abrir, o cuando sale el aviso de «ya se borró»** (o a los 3 días de intentarlo [supuesto]) |
-| `pedida_en` | La pone la base |
 | `anunciada_en`, `borrar_desde` | Cuándo salió el aviso y qué fecha decía. Un CHECK exige las dos o ninguna |
-| `deshecha_en`, `borrando_en`, `terminada_en` | El estado. Un CHECK impide que empiece una sin fecha, y que una que se está borrando se deshaga antes de terminar |
-| Sellos de los avisos y del registro | Qué falta por mandar o escribir. El trabajo de fondo reintenta lo que no tenga sello |
-| `repetida` | El registro ya la daba por terminada (§6): su aviso va a operación |
+| `borrando_en`, `terminada_en` | El estado. Un CHECK impide que empiece una sin fecha, y que una que se está borrando se deshaga antes de terminar |
+| `repetida` | El registro ya la daba por terminada (§14): su aviso va a operación |
+| Sellos de los avisos y del registro | Qué falta por mandar o escribir. El trabajo de fondo lo reintenta |
 | `filas`, `archivos` | Cuánto se quitó |
 
-Un índice único parcial garantiza una sola baja viva por restaurante. **No guarda nunca el nombre del restaurante, su `slug` ni quién la pidió**: el dueño se busca en `operador_restaurante`, que sigue ahí toda la espera. Eso también la hace funcionar en una copia restaurada.
+**Por qué guardar el correo de la cuenta.** Sin él no se puede cumplir «te avisaremos antes de borrarlos»: el correo del restaurante es opcional y nadie comprobó que sea del dueño (B22). Viene en el token, ya verificado por Firebase, y vive lo que dure la baja.
 
-**Por qué guardar el correo de la cuenta.** Hoy el servidor no lo conserva. Sin él no se puede cumplir «te avisaremos antes de borrar»: el correo del restaurante es opcional y nadie comprobó que sea del dueño (B22). Viene en el token, ya verificado por Firebase, y vive lo que dure la baja.
-
-### 4. Quién y cómo
-
-| Ruta | Qué hace |
-|---|---|
-| `POST /admin/restaurantes/{rid}/baja` | Da la baja. Cuerpo: el nombre escrito |
-| `GET /admin/bajas` | Las bajas vivas de los restaurantes de los que quien pregunta es propietario. Si a una le falta el correo, lo guarda del token |
-| `POST /admin/bajas/{id}/reabrir` | Vuelve a abrir |
-| `GET /admin/restaurantes/{rid}/carta.csv` y `GET /admin/bajas/{id}/carta.csv` | La carta en un archivo |
-| `DELETE /admin/cuenta` | Quita el `usuario`, si no tiene ningún restaurante |
-
-- **Sólo el propietario** (`permisos.ROLES_DUENO`, registro R2). A cualquier otro, el 404 de siempre. Hoy cada restaurante tiene uno: sólo `crear_restaurante` escribe esa fila. Si algún día hay varios, cualquiera podrá dar la baja y cualquiera podrá deshacerla.
-- **Entrar otra vez** se comprueba en el servidor con `auth_time` del ID token, que según Firebase es [«the time when the user authenticated»](https://firebase.google.com/docs/auth/admin/verify-id-tokens). No hace falta el SDK de administración. Renovar el token no debería cambiar esa hora [por confirmar con una prueba en T-4.48], así que una sesión robada no basta.
-- **Escribir el nombre** es contra el toque equivocado, no contra un ladrón.
-- **Con varios restaurantes**, la baja es de uno. Los demás no cambian.
-
-**Las mesas abiertas detienen la baja.** Si se apagara con mesas vivas, los comensales verían «La mesa se cerró» a mitad de la cena, y las comandas abiertas quedarían sin terminar dentro de una mesa cerrada, contra la regla dura 8. La baja toma el restaurante `FOR UPDATE` y cuenta las mesas dentro. Quien se estaba sentando espera ese candado y después encuentra el restaurante apagado; si algo se colara, `cerrar_huerfanas` lo cierra en 5 minutos.
-
-**Una importación** en espera o en curso queda como fallida en la misma transacción. No basta: se comprobó que una subida que ya había pasado su revisión se inserta después de la baja, y el procesador la mandaría a convertir, con su costo. Por eso `procesador.tomar` sólo toma las de restaurantes activos, y crear, reintentar y confirmar vuelven a mirar `activo` después de su candado.
+### 12. La cuenta
 
 **La cuenta de Firebase.** El servidor no puede borrarla: haría falta una credencial de administrador, que puede tocar a *todas* las cuentas. La borra el propio dueño desde su navegador, con [`deleteUser`](https://firebase.google.com/docs/auth/web/manage-users), que exige haber entrado hace poco. Es un acto aparte y sólo se ofrece sin restaurantes: sin cuenta no habría quien deshiciera la baja. El orden es entrar otra vez, `DELETE /admin/cuenta`, `deleteUser`: si falla lo segundo, la persona sigue teniendo cuenta y lo repite. **Límite:** otra pestaña abierta puede volver a crear una fila vacía mientras su token viva, [una hora](https://firebase.google.com/docs/auth/admin/manage-sessions) como mucho. Quien no vuelve deja una cuenta sin restaurantes, como quien se registró y nunca creó uno.
 
-### 5. Lo que depende del abogado
+La ruta es `DELETE /admin/cuenta`. Mientras no exista, se pide por escrito y la pantalla lo dice.
+
+### 13. Lo que depende del abogado
 
 | Si contesta… | Qué cambia |
 |---|---|
 | «Pueden borrar» | Nada. Se enciende `BAJA_BORRADO_ENCENDIDO` |
 | «Guárdenlo bloqueado N meses y luego borren» | `BAJA_DIAS_ESPERA` pasa a esos meses y se enciende. Se puede volver a abrir todo ese tiempo, salvo que el abogado diga que no: eso sería una condición más |
-| «Borren a las personas y conserven los importes» | Una tarea más (T-4.51) antes de encender: un resumen por restaurante y mes en una tabla propia, sin nombres, apodos, notas ni platillos, escrito justo antes de borrar |
+| «Borren a las personas y conserven los importes» | Una tarea más antes de encender: un resumen por restaurante y mes en una tabla propia, sin nombres, apodos, notas ni platillos, escrito justo antes de borrar |
 | «A tal restaurante no lo borren: hay un reclamo» | La variable detiene todos los borrados. Detener uno solo no se construye hasta que haga falta |
 
-**Se construye ya:** la baja, volver a abrir, el motor, los archivos, el registro y las pantallas. **Espera al abogado:** encender el borrado en producción (tarjeta E4). En staging se enciende desde el primer día.
-
-### 6. Lo que vive fuera de la base
+### 14. Lo que vive fuera de la base
 
 | Dónde | Qué pasa | Qué se puede prometer |
 |---|---|---|
@@ -175,20 +240,20 @@ Cada cambio avisa a operación. **El registro puede apagar y volver a abrir. Nun
 - **Un despliegue sobre la misma base no cambia ninguna fecha.**
 - Los tres caminos de `deploy/README.md` §8 levantan **otra** base y cambian `DATABASE_URL`, y regresar a la de antes también: siempre se nota.
 - El identificador interno de PostgreSQL no sirve para esto, porque una copia del disco lo conserva.
-- El *Restore* a secas, que la guía prohíbe, no cambia la dirección. Ahí sólo protege el plazo de 24 horas del §2.
+- El *Restore* a secas, que la guía prohíbe, no cambia la dirección. Ahí sólo protege el plazo de 24 horas del §10.
 
 **Lo que ya había empezado a borrarse** en la copia sigue: le falta historial y no se puede abrir.
 
 **El caso que queda.** R2 falla justo al volver a abrir, la base se pierde antes de que el reintento escriba «deshecha», y se restaura una copia. Un restaurante que estaba abierto sale apagado. Operación y el dueño reciben su aviso, él lo vuelve a abrir con un toque, y no se borra nada.
 
-### 7. Cómo se borra
+### 15. Cómo se borra
 
 El trabajo de fondo hace esto, en orden y cada paso con su guarda:
 
-1. **Comparar** con el registro (§6).
+1. **Comparar** con el registro (§14).
 2. **Corregir:** un restaurante abierto con una baja viva que no ha empezado cuenta como vuelto a abrir. Su baja se marca deshecha.
-3. **Quitar las fechas que ya no valen** y **mandar los avisos** que falten (§2).
-4. **Empezar.** Una transacción bloquea la fila de la baja y el restaurante, comprueba las tres condiciones del §1 y marca `borrando_en`. Volver a abrir bloquea las mismas filas: gana uno, entero.
+3. **Quitar las fechas que ya no valen** y **mandar los avisos** que falten (§10).
+4. **Empezar.** Una transacción bloquea la fila de la baja y el restaurante, comprueba las tres condiciones de arriba y marca `borrando_en`. Volver a abrir bloquea las mismas filas: gana uno, entero.
 5. **El historial, por lotes** de 100 mesas atendidas por transacción, unas 5,600 filas, y las claves de idempotencia de sus comensales.
 6. **El resto**, en una sola transacción: `restaurante` arrastra carta, mesas, personal, aparatos, permisos y analítica. Va después porque `item_orden.platillo_id` es `RESTRICT`. Tardó 0.45 s en el restaurante grande.
 7. **Los archivos, sólo cuando la fila de `restaurante` ya no existe**, hasta que el listado sale vacío. Un archivo borrado no vuelve ni desde un respaldo: los respaldos sólo llevan la base.
@@ -198,74 +263,77 @@ Un candado de la base (`pg_try_advisory_lock`, como las alertas) cubre los ocho 
 
 **La condición va en la sentencia.** Cada `DELETE` repite las tres condiciones junto al identificador. Con uno equivocado borra cero filas.
 
-**INV-3 cede sólo ante un borrado con la puerta abierta.** Hoy `fn_orden_bloqueada_no_se_borra` y `fn_item_orden_inmutable` rechazan quitar lo confirmado aunque la puerta de T-4.38 esté abierta. La migración añade una condición: un **DELETE** con la puerta abierta pasa. Un UPDATE nunca, ni con ella. La purga de 24 meses necesita lo mismo.
-
 **Cómo se sabe que no quedó nada.** Las llaves foráneas garantizan que, al irse la fila de `restaurante`, no queda ninguna que dependa de ella. El hueco son las tablas sin llave (`clave_idempotencia` y la cola de archivos de T-4.44): la prueba lee el catálogo de PostgreSQL y falla si aparece una sin clasificar.
 
 **El disco.** Borrar no devuelve el espacio al sistema: PostgreSQL [lo reutiliza](https://www.postgresql.org/docs/16/routine-vacuuming.html) para lo que se escriba después. Para Carta es suficiente, y `VACUUM FULL` bloquearía las tablas.
 
-### 8. La dirección y los QR
+**La dirección queda libre** al borrar, igual que cuando un dueño la cambia hoy. Reservarla para siempre obligaría a conservar el nombre de quien pidió que lo borraran.
 
-El `slug` sigue ocupado durante la espera y queda libre al borrar, igual que cuando un dueño lo cambia hoy. Reservarlo para siempre obligaría a conservar el nombre de quien pidió que lo borraran.
+### 16. Marcha atrás de la etapa 2
 
-El riesgo es pequeño: **los QR no llevan el `slug`**, sino un código al azar de 128 bits que desaparece con su mesa. Un QR viejo dice «No encontramos esta mesa» y nunca abre el menú de otro. El `slug` sólo aparece en el enlace del personal, y ahí cada teléfono necesita que el dueño nuevo lo autorice.
+- **Detener los borrados:** `BAJA_BORRADO_ENCENDIDO` apagado. Vale en cuanto la API arranca con el valor nuevo; un lote en curso termina.
+- **Reabrir a mano** exige además que no haya empezado: la sentencia de abajo gana `AND borrando_en IS NULL` y vacía `correo` (comprobada en los tres casos).
+- **Lo ya borrado no vuelve** desde Carta. Las filas se podrían sacar a mano de una copia de menos de 30 días; las fotos, no. **Antes de abrirlo hay que poner `deshecha_en` en su baja terminada**, y el trabajo de fondo la anota en el registro. Sin eso, el siguiente despliegue lo apaga otra vez.
 
 ## Alternativas consideradas
 
 | Alternativa | Por qué no |
 |---|---|
-| Borrar en el momento | No tiene regreso ante un error o un robo. Abre los topes de la cuenta. Puede ser antes de lo que la ley permite |
-| Sólo desactivar | Es lo de hoy. No cumple lo que Calvin pidió ni deja prometer un plazo |
-| Disociar y conservar todo el historial | Obliga a conservar un esqueleto del restaurante para siempre, y el disco no baja. Si hacen falta importes, basta un resumen (§5) |
+| Las dos etapas de una vez, antes del piloto | Tres tareas más de código que borra de verdad, detenidas hasta que conteste el abogado, y su respuesta puede cambiarlas. Es la opción (b) de E3 |
+| Esperar al abogado para todo | Un dueño no podría ni apagar su restaurante, y apagarlo no depende de esa respuesta |
+| Borrar en el momento | No tiene regreso ante un error o un robo, y puede ser antes de lo que la ley permite |
+| Que la baja cierre las mesas sola | Deja una cuenta sin cobrar con un toque, y le facilita el ataque al ladrón |
+| Que una llave ya dada detenga la baja | Cualquier mesero podría estorbarla cada pocos minutos. Quien la trae no ha pedido nada |
+| Guardar en la baja el correo de la cuenta desde ya | Un dato personal nuevo para algo que en esta etapa no protege nada |
+
+**De la etapa 2:**
+
+| Alternativa | Por qué no |
+|---|---|
+| Disociar y conservar todo el historial | Obliga a conservar un esqueleto del restaurante para siempre, y el disco no baja. Si hacen falta importes, basta un resumen (§13) |
 | Una sola transacción | Mismo tiempo (129 s contra 133), pero si se corta empieza de cero, y la peor escritura ajena esperó 206 ms contra 91 |
 | Quitar la confirmación de las órdenes antes de borrarlas | Falla en cuanto alguien pidió dos rondas (`uq_orden_viva_por_miembro`) |
 | Apagar los disparadores durante el borrado | Exige permisos de dueño de la tabla y toma un candado que frena a todos los restaurantes |
 | Una base o un esquema por restaurante | Borrar sería trivial, pero cambia toda la arquitectura |
-| Cerrar las mesas solas al dar la baja | Deja una cuenta sin cobrar con un toque, y le facilita el ataque al ladrón |
-| Un botón «borrar ya» en la espera | Es el botón que busca quien quiere hacer daño |
 | SDK de administración de Firebase para borrar la cuenta | Un secreto nuevo con poder sobre todas las cuentas, para algo que el dueño puede hacer solo |
-| Una lista a mano de bajas para cuando se restaure | Depende de que alguien se acuerde el peor día. El registro lo hace solo, y la guía lo menciona |
-| Guardar el registro en otra tabla | Se pierde con la base |
+| Guardar el registro de bajas en otra tabla | Se pierde con la base |
 
 ## Consecuencias
 
 **A favor**
-- El acuerdo y los términos pueden prometer un plazo verdadero.
-- El motor sirve para la purga de 24 meses, que está prometida y sin construir.
-- La respuesta del abogado cambia un número o añade una tarea chica; no rehace el diseño.
-- Ni encender el interruptor, ni restaurar una copia, ni reabrir a mano pueden borrar algo que el dueño no vio anunciado con la espera completa.
+- Un dueño se va solo desde el primer día del piloto, y nada de lo que toque ahí es irreversible.
+- El acuerdo puede decir la verdad: hay botón y la carta se descarga.
+- No entra a producción código que borra mientras no se sepa qué se puede borrar.
 
 **En contra**
-- Carta tendrá por primera vez código que borra de verdad. Lo contienen la puerta, las tres condiciones en cada sentencia, el interruptor y la prueba que compara todas las tablas.
-- INV-3 deja de ser absoluta.
-- Hay un registro de estado fuera de la base, con sus reglas para compararlo.
-- Si el correo no sale, tampoco se borra: operación tiene que mirar esos casos.
-- El servidor guarda el correo de una cuenta por primera vez, mientras dura la baja.
-- Mientras el abogado no conteste, «darse de baja» quiere decir apagado y guardado, y esa persona tampoco puede borrar su cuenta desde el panel.
-- Los reportes de semanas pasadas bajan al borrar un restaurante.
+- **La etapa 1 no cumple lo que Calvin pidió para lo gratuito:** no borra. Quien lo quiera tiene que pedirlo por escrito, y no se le promete un plazo.
+- Los restaurantes apagados siguen ocupando disco, su dirección y un lugar en el tope de la cuenta.
+- La etapa 2 envejece mientras espera: por eso se vuelve a revisar antes de construirla.
 
 ## Marcha atrás
 
-- **Detener los borrados:** `BAJA_BORRADO_ENCENDIDO` apagada. Vale en cuanto la API arranca con el valor nuevo; un lote en curso termina.
-- **Volver a la versión anterior:** no lee la tabla nueva y mantiene apagado lo que está apagado. `deploy/rollback/v0.1.0.sql` no cambia: no hay estados nuevos de mesa ni de comensal.
-- **Reabrir a mano, sin el botón:** una sola sentencia. Si responde `UPDATE 0`, ya se estaba borrando o no tenía baja, y no cambió nada (comprobado en los tres casos).
+- **Volver a la versión anterior:** no lee la tabla nueva y mantiene apagado lo que está apagado, pero no tiene el botón para volver a abrir. `deploy/rollback/v0.1.0.sql` no cambia: no hay estados nuevos de mesa ni de comensal.
+- **Reabrir a mano, sin el botón:** una sola sentencia. Si responde `UPDATE 0`, no tenía una baja viva y no cambió nada.
 
   ```sql
   WITH deshecha AS (
-    UPDATE baja_restaurante SET deshecha_en = now(), correo = NULL
-     WHERE restaurante_id = '<id del restaurante>' AND deshecha_en IS NULL AND borrando_en IS NULL
+    UPDATE baja_restaurante SET deshecha_en = now()
+     WHERE restaurante_id = '<id del restaurante>' AND deshecha_en IS NULL
     RETURNING restaurante_id)
   UPDATE restaurante SET activo = true WHERE id IN (SELECT restaurante_id FROM deshecha);
   ```
 
-  Si alguien sólo pone `activo = true`, no se pierde nada: el paso 2 lo corrige y el borrado exige que siga apagado.
-- **Lo ya borrado no vuelve** desde Carta. Las filas se podrían sacar a mano de una copia de menos de 30 días; las fotos, no. **Antes de abrirlo hay que poner `deshecha_en` en su baja terminada**, y el trabajo de fondo la anota en el registro. Sin eso, el siguiente despliegue lo apaga otra vez.
+  Si alguien sólo pone `activo = true`, queda una baja viva olvidada. Mientras esté abierto no estorba: la lista sólo enseña restaurantes apagados, y la siguiente baja la cierra y crea la suya. Si después Carta lo suspende con la sentencia del §2, también se cierra; con un `activo = false` a secas, el dueño lo podría reabrir.
 
 ## Verificación
 
+**Etapa 1**
+- Dar la baja y volver a abrir no cambia ni una fila de las demás tablas del restaurante, salvo `activo` y las importaciones pendientes (AC-44.10, AC-44.12).
+- Las seis carreras del §4, en los dos órdenes (AC-44.5).
+- Suspendido por Carta con una baja viva, el dueño no lo puede reabrir, ni repitiendo la petición.
+- Dado de baja, todas las rutas de las tres audiencias responden como con uno que no existe, salvo las de `bajas` y repetir la baja (AC-44.1, AC-44.9).
+
+**Etapa 2, cuando se apruebe**
 - La huella de cada tabla ajena no cambia, con el borrado cortado a la mitad y reanudado (AC-44.14, AC-44.15).
-- Con el restaurante en espera, todas las rutas de las tres audiencias responden como con uno que no existe, salvo la lista de bajas (AC-44.1, AC-44.9).
-- Volcar la base, dar la baja y restaurar el volcado: se apaga solo (AC-44.20).
-- Con un restaurante abierto, o con una baja sin fecha, ninguna combinación de llamadas borra una fila ni un archivo (AC-44.24, AC-44.25).
-- El registro, renglón por renglón de la tabla del §6, con dos bajas del mismo restaurante y copias de antes, de en medio y de después (AC-44.20, AC-44.26). Reiniciar sobre la misma base no mueve ninguna fecha; pasar a otra base y regresar, sí.
-- Con el correo caído toda la espera no se borra nada (AC-44.24).
+- Con un restaurante abierto, con una baja sin fecha o con el correo caído, ninguna combinación de llamadas borra una fila ni un archivo (AC-44.24, AC-44.25).
+- El registro, renglón por renglón de la tabla del §14, con dos bajas del mismo restaurante y copias de antes, de en medio y de después (AC-44.20, AC-44.26). Reiniciar sobre la misma base no mueve ninguna fecha; pasar a otra base y regresar, sí.
