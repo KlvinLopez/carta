@@ -6,8 +6,9 @@
   único; antes de insertar se descartan los que ya existan (reintento acotado). Crear N mesas
   es una sola transacción: o salen todas o ninguna.
 - Topes: `MAX_MESAS_POR_LLAMADA` (el esquema) y `MAX_MESAS_ACTIVAS` por restaurante, que es
-  también el máximo del PDF. Crear bloquea la fila del restaurante (`FOR UPDATE`): dos altas a
-  la vez no repiten número ni se pasan del tope.
+  también el máximo del PDF. Crear bloquea la fila del restaurante (`FOR NO KEY UPDATE`): dos
+  altas a la vez no repiten número ni se pasan del tope, y quien entra a una mesa o da entrada
+  no espera (`FOR UPDATE` chocaría con su llave foránea hacia `restaurante`, T-4.49).
 - El número continúa tras el mayor que haya tenido el restaurante, activa o no: un QR
   impreso de una mesa dada de baja nunca se confunde con el de una mesa nueva.
 - Regenerar guarda el código nuevo y `codigo_revocado_en`; el anterior deja de resolver en el
@@ -105,7 +106,9 @@ async def crear_mesas(
     """Crea `cantidad` mesas numeradas a continuación, todas o ninguna (AC-21.1)."""
     # Serializa las altas del restaurante: el número y el tope se calculan sobre lo ya visto.
     bloqueado = await sesion.scalar(
-        select(Restaurante.id).where(Restaurante.id == restaurante_id).with_for_update()
+        select(Restaurante.id)
+        .where(Restaurante.id == restaurante_id)
+        .with_for_update(key_share=True)
     )
     if bloqueado is None:
         raise _no_encontrado()
@@ -142,7 +145,9 @@ async def regenerar_codigo(sesion: AsyncSession, mesa_id: UUID, restaurante_id: 
     """Código nuevo; el anterior queda revocado en el mismo `commit()` (AC-21.3).
 
     `restaurante_id` es el de la mesa ya validada contra el operador; la fila se vuelve a
-    leer con `FOR UPDATE` para que dos regeneraciones no se pisen."""
+    leer con `FOR UPDATE` para que dos regeneraciones no se pisen. Aquí sí es el candado completo:
+    `codigo_publico` es único y el `UPDATE` lo pediría de todos modos, a media transacción. Es la
+    única fila que toma, así que no puede formar un abrazo mortal (T-4.49)."""
     mesa = await sesion.scalar(
         select(Mesa)
         .where(Mesa.id == mesa_id, Mesa.restaurante_id == restaurante_id)
