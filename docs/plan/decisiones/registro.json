@@ -1,7 +1,7 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-23",
-  "actualizado_texto": "23 de diciembre de 2026: una pregunta nueva, las notificaciones al dueño en su teléfono (B25). Pasos tuyos listos: el panel en staging (P11), los agentes de prueba en tu laptop (P10) y la copia diaria del disco (P12)",
+  "actualizado_texto": "23 de diciembre de 2026: dos preguntas, las notificaciones al dueño en su teléfono (B25) y cómo autorizas tu propio teléfono sin código (B26). Pasos tuyos listos: el panel en staging (P11), los agentes de prueba en tu laptop (P10) y la copia diaria del disco (P12)",
   "edicion": "2026-12-23-3",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
@@ -285,7 +285,8 @@
     },
     {"tarjeta": "A4", "archivo": "frontend/src/comensal/SesionMesa.tsx", "contiene": "<BarraCuenta"},
     {"tarjeta": "B25", "archivo": "app/core/config.py", "contiene": "G1_UMBRAL_MINUTOS: int = Field(10, "},
-    {"tarjeta": "B25", "archivo": "app/services/sesion.py", "contiene": "INTERVALO_CIERRE_SEGUNDOS = 300.0"}
+    {"tarjeta": "B25", "archivo": "app/services/sesion.py", "contiene": "INTERVALO_CIERRE_SEGUNDOS = 300.0"},
+    {"tarjeta": "B26", "archivo": "frontend/src/admin/personal/SeccionAparatos.tsx", "contiene": "Autorizar un aparato"}
   ],
   "tarjetas": [
     {
@@ -395,6 +396,115 @@
           "efectos": [
             "Una tarea en lugar de cuatro.",
             "En el piloto el aviso es un correo, que dijiste que no sirve en tiempo real. Las notificaciones quedan diseñadas para después."
+          ]
+        },
+        {"t": "Otra (escríbela)", "otra": true}
+      ]
+    },
+    {
+      "id": "B26", "seccion": "decidir", "grupo": "seguridad",
+      "corto": "Autorizar tu propio teléfono sin código: ¿así?",
+      "titulo": "El dueño autoriza su propio teléfono sin código: ¿empieza en tu panel y se confirma en el teléfono?",
+      "cuando": "Sin prisa: se construye antes del piloto, después de mudar el panel (P11)",
+      "interpretacion": "Tu decisión B7 se queda: el dueño no escribe códigos en su propio teléfono. Lo que falta es la forma, porque el panel y la app del personal van a vivir en direcciones distintas y una no puede ver la sesión de la otra.",
+      "escena": {
+        "titulo": "Doña Lupe va a atender mesas con su propio teléfono",
+        "pasos": [
+          {
+            "a": "dueno",
+            "como": "Doña Lupe, en su panel, desde su teléfono",
+            "t": "En Personal → Aparatos autorizados toca «Usar este teléfono»."
+          },
+          {
+            "a": "carta",
+            "como": "Un segundo después",
+            "t": "Se abre la app del personal en el mismo teléfono: «¿Usar este teléfono con el personal de La Ceiba?»."
+          },
+          {
+            "a": "dueno",
+            "como": "Doña Lupe",
+            "t": "Toca «Sí, usarlo» y escribe su PIN, como cualquiera del personal. No escribió ningún código.",
+            "tipo": "ok"
+          },
+          {
+            "a": "atacante",
+            "como": "Alguien que le manda un enlace",
+            "t": "No puede pedir la autorización desde fuera: sólo nace dentro del panel, con la sesión de Doña Lupe.",
+            "tipo": "ok"
+          },
+          {
+            "a": "dueno",
+            "como": "Si Doña Lupe le pasa ese enlace a alguien",
+            "t": "Autoriza el teléfono de quien lo abra primero. Por eso sirve una sola vez y durante dos minutos, y el aparato sale en su lista, donde lo da de baja.",
+            "tipo": "alerta"
+          }
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "telefonos",
+          "titulo": "Lo que se ve",
+          "items": [
+            {
+              "quien": "dueno",
+              "titulo": "Panel · Aparatos autorizados",
+              "nota": "El botón de hoy, con código, se queda para los demás aparatos",
+              "tarjetas": [{"t": "Tablet de la barra", "d": "Usada hace 3 min", "color": "verde"}],
+              "botones": [
+                {
+                  "t": "Usar este teléfono",
+                  "primario": true,
+                  "nota": "sólo si abriste el panel en un teléfono o una tablet"
+                },
+                {"t": "Autorizar un aparato", "nota": "con el código que muestra"}
+              ]
+            },
+            {
+              "quien": "dueno",
+              "titulo": "App del personal",
+              "nota": "Dice de qué restaurante es, y avisa si el teléfono ya estaba en otro",
+              "tarjetas": [
+                {
+                  "t": "¿Usar este teléfono con el personal de La Ceiba?",
+                  "d": "Después te pide tu PIN.",
+                  "color": "amarillo"
+                }
+              ],
+              "botones": [{"t": "Sí, usarlo", "primario": true}, {"t": "No"}]
+            }
+          ]
+        },
+        {
+          "tipo": "comparar",
+          "titulo": "Dónde empieza",
+          "columnas": ["En tu panel", "En la app del personal"],
+          "filas": [
+            ["Quién puede provocarlo", "Sólo tú, con tu sesión abierta", "Cualquiera que te mande un enlace"],
+            ["Si te engañan", "No hay nada que aceptar", "Un toque tuyo autoriza el teléfono de otra persona"]
+          ]
+        }
+      ],
+      "problema": [
+        "Tu PIN se sigue pidiendo: dice quién hizo cada cosa.",
+        "En iPhone, si usas la app del personal desde un ícono en la pantalla de inicio, ese ícono se autoriza con código, porque guarda lo suyo aparte de Safari. Falta comprobarlo en tu teléfono.",
+        "Quien tenga tu teléfono desbloqueado con el panel abierto puede hacerlo. Ya puede hoy, con el código."
+      ],
+      "relacion": [],
+      "fuente": "docs/mvp/adr/ADR-019-aparatos-del-personal.md (descartó los enlaces para aparatos ajenos por dos razones que aquí no aplican: el dueño sabe qué aparato es, y el ícono del iPhone se queda con código) y docs/specs/003-aparatos-del-personal/spec.md (AC-41.2, AC-41.10, AC-41.12); ADR-023 (las dos direcciones). Los dos minutos son un supuesto",
+      "opciones": [
+        {
+          "t": "Sí, desde mi panel",
+          "rec": true,
+          "efectos": [
+            "La maestra escribe la enmienda de la Spec 003 y del ADR-019 con estas reglas, y una tarea.",
+            "El código se queda para todos los demás aparatos."
+          ]
+        },
+        {
+          "t": "Déjalo con código",
+          "efectos": [
+            "No se construye nada.",
+            "Autorizar tu teléfono sigue siendo leer su código y escribirlo en el panel, en el mismo aparato."
           ]
         },
         {"t": "Otra (escríbela)", "otra": true}
@@ -1078,9 +1188,10 @@
       "titulo": "El dueño autoriza su propio teléfono como aparato del personal, sin código",
       "tu_respuesta": "Quiero la función: el dueño, con su sesión abierta, autoriza el aparato desde su propio dispositivo sin código.",
       "decision": "Si el dueño tiene abierta su sesión del panel en ese mismo teléfono, lo autoriza como aparato del personal sin escribir el código XXXX-XXXX.",
-      "quien": "Ya se puede escribir: con el panel en su propia dirección (A3), la forma de reconocer el teléfono es otra. La maestra escribe la enmienda de la Spec 003 (cómo se reconoce que es el mismo teléfono y qué riesgo abre) y te la enseña. Después, una tarea.",
-      "cuando": "Antes del piloto",
-      "fuente": "docs/specs/003-aparatos-del-personal/spec.md; 04 §11, fila de T-3.28 (14 de diciembre), punto 5"
+      "quien": "Falta que digas si la forma es la de B26. Después la maestra escribe la enmienda de la Spec 003 y del ADR-019, y una tarea.",
+      "cuando": "Antes del piloto, después de mudar el panel",
+      "fuente": "docs/specs/003-aparatos-del-personal/spec.md; 04 §11, fila de T-3.28 (14 de diciembre), punto 5",
+      "relacion": ["B26"]
     },
     {
       "id": "D5", "seccion": "hecho",
