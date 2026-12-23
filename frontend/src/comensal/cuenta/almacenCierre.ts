@@ -14,15 +14,17 @@ export interface MarcaDeCierre {
 
 export interface AlmacenCierre {
   leer(sesionId: string): MarcaDeCierre | null;
-  /** Guarda la de esta sesión y quita las de cualquier otra. */
   guardar(sesionId: string, marca: MarcaDeCierre): void;
   borrar(sesionId: string): void;
+  /** Al entrar en una sesión: quita la de cualquier otra y lo que ya no vale. */
+  purgarOtras(sesionId: string): void;
 }
 
 /**
- * `localStorage` con la clave `carta:cierre:v1:<sesion_id>`: la hora del cierre y dos sí o no; sin alias, sin código de
- * mesa y sin nada de quién es. Caduca con la sesión (se borra al cerrarse la mesa o al empezar otra) y, por si acaso, a las
- * 24 h. Un almacén bloqueado no tumba nada: sólo se puede volver a abrir tras recargar.
+ * `localStorage` con la clave `carta:cierre:v1:<sesion_id>`: la hora del cierre, dos sí o no y cuándo se guardó; sin alias,
+ * sin código de mesa y sin nada de quién es. Se borra al cerrarse la mesa con la app abierta, al entrar en otra sesión o al
+ * leerla pasadas 24 h; si la persona no vuelve a abrir Carta en ese navegador, se queda. Un almacén bloqueado no tumba
+ * nada: sólo se puede volver a abrir tras recargar.
  */
 export function crearAlmacenCierre(
   almacen: () => Storage | null = () => (typeof localStorage === 'undefined' ? null : localStorage),
@@ -36,21 +38,35 @@ export function crearAlmacenCierre(
       return valor;
     }
   };
+  /** La marca de un valor guardado, o `null` si no vale (forma o edad). */
+  const leerValor = (crudo: string | null): MarcaDeCierre | null => {
+    try {
+      const v: unknown = JSON.parse(crudo ?? 'null');
+      if (typeof v !== 'object' || v === null) return null;
+      const { en, visto, sinPedir, guardado_en: hora } = v as Record<string, unknown>;
+      if (typeof en !== 'string' || typeof hora !== 'number' || ahora() - hora > CADUCIDAD_CIERRE_MS) return null;
+      return { en, visto: visto === true, sinPedir: sinPedir === true };
+    } catch {
+      return null;
+    }
+  };
   return {
     leer: (sesionId) =>
       con((s) => {
-        const v: unknown = JSON.parse(s.getItem(PREFIJO + sesionId) ?? 'null');
-        if (typeof v !== 'object' || v === null) return null;
-        const { en, visto, sinPedir, guardado_en: hora } = v as Record<string, unknown>;
-        if (typeof en !== 'string' || typeof hora !== 'number' || ahora() - hora > CADUCIDAD_CIERRE_MS) return null;
-        return { en, visto: visto === true, sinPedir: sinPedir === true };
+        const crudo = s.getItem(PREFIJO + sesionId);
+        const marca = leerValor(crudo);
+        if (marca === null && crudo !== null) s.removeItem(PREFIJO + sesionId);
+        return marca;
       }, null),
-    guardar: (sesionId, marca) =>
-      con((s) => {
-        for (const k of Object.keys(s)) if (k.startsWith(PREFIJO) && k !== PREFIJO + sesionId) s.removeItem(k);
-        s.setItem(PREFIJO + sesionId, JSON.stringify({ ...marca, guardado_en: ahora() }));
-      }, undefined),
+    guardar: (sesionId, marca) => con((s) => s.setItem(PREFIJO + sesionId, JSON.stringify({ ...marca, guardado_en: ahora() })), undefined),
     borrar: (sesionId) => con((s) => s.removeItem(PREFIJO + sesionId), undefined),
+    purgarOtras: (sesionId) =>
+      con((s) => {
+        for (const k of Object.keys(s)) {
+          if (!k.startsWith(PREFIJO)) continue;
+          if (k !== PREFIJO + sesionId || leerValor(s.getItem(k)) === null) s.removeItem(k);
+        }
+      }, undefined),
   };
 }
 

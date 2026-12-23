@@ -181,12 +181,12 @@ export function crearServicioOrdenSimulado(opciones: OpcionesOrdenSimulado = {})
       publicar();
     },
     /**
-     * Se cerró mi cuenta (`ciclo._resolver_pendientes`): lo que se armaba se descarta (la orden ya no está viva) y lo
-     * confirmado se queda. Desde aquí, pedir es 409 `CUENTA_CERRADA`.
+     * Se cerró mi cuenta (`ciclo._resolver_pendientes`): lo que se armaba se descarta y una confirmada sin platillos
+     * («No voy a pedir») se cierra; lo confirmado con platillos se queda. Desde aquí, pedir es 409 `CUENTA_CERRADA`.
      */
     cerrarCuenta() {
       cuentaCerrada = true;
-      if (orden?.estado === 'armando') {
+      if (orden && (orden.estado === 'armando' || orden.items.length === 0)) {
         orden = null;
         publicar();
       }

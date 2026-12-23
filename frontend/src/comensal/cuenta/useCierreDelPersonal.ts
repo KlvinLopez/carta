@@ -7,7 +7,7 @@ import type { ControladorCuenta } from './useCuenta';
 export interface PropsCierreDelPersonal {
   sesionId: string | null;
   cuenta: ControladorCuenta;
-  /** De `useOrden`: los ítems de lo último que se armaba y cuántos «agregar» chocaron con el cierre. */
+  /** De `useOrden`: los ítems de lo último que se armaba y cuántos «agregar» chocaron con un cierre. */
   porPedir: string[];
   perdidos: number;
   olvidarPorPedir: () => void;
@@ -21,35 +21,30 @@ export interface PropsCierreDelPersonal {
 /**
  * La cuenta que cierra el personal se abre sola (AC-29.19): al momento o la primera vez que la persona mira la app, y una
  * vez por cierre. **Quién la cerró lo dice el servidor** (`cerrada.por`), nunca la memoria del teléfono: así la que cerró
- * uno mismo no salta aunque la respuesta se haya perdido. Se da por vista cuando la persona cierra la hoja, no cuando se
- * abre: si el teléfono descarta la pestaña antes, al volver se abre otra vez.
+ * uno mismo no salta aunque la respuesta se haya perdido. Se da por vista cuando la persona cierra una hoja que **ya lo
+ * decía**, no cuando se abre: si el teléfono descarta la pestaña antes, o la cuenta todavía no había llegado, se abre.
  */
 export function useCierreDelPersonal({ sesionId, cuenta: controlador, porPedir, perdidos, olvidarPorPedir, mesaCerrada, abrir, almacen = almacenCierreLocal }: PropsCierreDelPersonal) {
   const { cuenta, miCuenta } = controlador;
   const cerrada = miCuenta === 'cuenta_cerrada' && cuenta !== null && cuenta.estado === 'cuenta_cerrada' && laCerroElPersonal(cuenta) ? cuenta : null;
   const cierre = cerrada?.cerrada?.en ?? null;
 
-  /** Cuántos «agregar» perdidos había antes de la última reapertura: ésos ya no son de este cierre. */
-  const perdidosAntes = useRef(0);
+  // Reabierta, lo que se armaba y lo que chocó ya no son del siguiente cierre.
   const estabaCerrada = useRef(false);
-  /** Cerró la hoja con la cuenta cerrada y sin haberla visto llegar: no se le vuelve a echar encima. */
-  const dejadaSinLeer = useRef(false);
   useEffect(() => {
-    if (miCuenta === 'pidiendo') {
-      dejadaSinLeer.current = false;
-      if (estabaCerrada.current) {
-        perdidosAntes.current = perdidos;
-        olvidarPorPedir();
-      }
-    }
+    if (miCuenta === 'pidiendo' && estabaCerrada.current) olvidarPorPedir();
     estabaCerrada.current = miCuenta !== 'pidiendo';
-  }, [miCuenta, perdidos, olvidarPorPedir]);
+  }, [miCuenta, olvidarPorPedir]);
+
+  useEffect(() => {
+    if (sesionId !== null) almacen.purgarOtras(sesionId);
+  }, [sesionId, almacen]);
 
   const marca = cierre !== null && sesionId !== null ? almacen.leer(sesionId) : null;
   const previa = marca?.en === cierre ? marca : null;
   const sinPedir =
     cerrada !== null &&
-    (previa?.sinPedir === true || perdidos > perdidosAntes.current || porPedir.some((id) => !cerrada.partidas.some((p) => p.item_id === id)));
+    (previa?.sinPedir === true || perdidos > 0 || porPedir.some((id) => !cerrada.partidas.some((p) => p.item_id === id)));
 
   const abrirRef = useRef(abrir);
   abrirRef.current = abrir;
@@ -58,8 +53,7 @@ export function useCierreDelPersonal({ sesionId, cuenta: controlador, porPedir, 
   useEffect(() => {
     if (cierre === null || sesionId === null) return;
     const guardada = almacen.leer(sesionId);
-    const visto = (guardada?.en === cierre && guardada.visto) || dejadaSinLeer.current;
-    dejadaSinLeer.current = false;
+    const visto = guardada?.en === cierre && guardada.visto;
     almacen.guardar(sesionId, { en: cierre, visto, sinPedir });
     if (visto || abierto.current === cierre) return;
     abierto.current = cierre;
@@ -72,13 +66,10 @@ export function useCierreDelPersonal({ sesionId, cuenta: controlador, porPedir, 
     if (mesaCerrada && ultimaSesion.current !== null) almacen.borrar(ultimaSesion.current);
   }, [mesaCerrada, almacen]);
 
-  // Lo que se sabe de la cuenta es de este cierre; si todavía dice que se pedía (o no ha llegado), la persona no lo vio.
-  const laVio = cuenta?.estado === 'cuenta_cerrada';
-  /** La persona cerró la hoja (o se fue de ella): este cierre ya lo vio. */
+  /** La persona cerró la hoja (o se fue de ella). Sólo cuenta como visto si la hoja ya sabía quién la cerró. */
   const alCerrarLaHoja = useCallback(() => {
     if (cierre !== null && sesionId !== null) almacen.guardar(sesionId, { en: cierre, visto: true, sinPedir });
-    else if (miCuenta === 'cuenta_cerrada' && !laVio) dejadaSinLeer.current = true;
-  }, [cierre, sesionId, miCuenta, laVio, sinPedir, almacen]);
+  }, [cierre, sesionId, sinPedir, almacen]);
 
   return { sinPedir, alCerrarLaHoja };
 }

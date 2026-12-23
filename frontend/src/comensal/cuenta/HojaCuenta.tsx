@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MutableRefObject, type RefObject } from 'react';
+import { useEffect, useRef, useState, type MutableRefObject, type ReactNode, type RefObject } from 'react';
 
 import { Boton, HojaInferior, Palomita } from '../../compartido/componentes';
 import estilos from './Cuenta.module.css';
@@ -17,6 +17,8 @@ export interface PropsHojaCuenta {
   onAjustes?: () => void;
   /** Se armaba algo que no llegó a pedirse cuando el personal la cerró (AC-29.19). */
   sinPedir?: boolean;
+  /** «Llamar al mesero», con la cuenta cerrada o pagada: desde aquí ya no se llega a la hoja de la orden (AC-12.3). */
+  llamarMesero?: ReactNode;
 }
 
 const MENSAJES: Record<string, string> = {
@@ -39,7 +41,7 @@ function eleccionDeCuenta(cuenta: CuentaComensal): EleccionPropina | null {
 }
 
 /** La cerró alguien que no es esta persona (AC-29.19): se abre sola y dice que ya no se puede pedir. */
-export const laCerroElPersonal = (cuenta: CuentaComensal): boolean => cuenta.cerrada !== null && cuenta.cerrada !== undefined && cuenta.cerrada.por.tipo !== 'comensal';
+export const laCerroElPersonal = (cuenta: CuentaComensal): boolean => cuenta.cerrada?.por != null && cuenta.cerrada.por.tipo !== 'comensal';
 
 const quienCerro = (cuenta: CuentaComensal): string => {
   const por = cuenta.cerrada?.por;
@@ -49,7 +51,7 @@ const quienCerro = (cuenta: CuentaComensal): string => {
 };
 
 /** Hoja «Mi cuenta»: antes de cerrar, el desglose y la propina; con la cuenta cerrada, la vista para enseñar al mesero. */
-export function HojaCuenta({ abierta, onCerrar, controlador, almacenPropina, onAjustes, sinPedir = false }: PropsHojaCuenta) {
+export function HojaCuenta({ abierta, onCerrar, controlador, almacenPropina, onAjustes, sinPedir = false, llamarMesero }: PropsHojaCuenta) {
   const { cuenta, cargando, aviso } = controlador;
   const cerrada = cuenta !== null && cuenta.estado !== 'pidiendo';
   const refQuien = useRef<HTMLHeadingElement>(null);
@@ -72,7 +74,7 @@ export function HojaCuenta({ abierta, onCerrar, controlador, almacenPropina, onA
             {cargando ? 'Cargando tu cuenta…' : aviso ? '' : 'Tu cuenta aparecerá aquí.'}
           </p>
         ) : cerrada ? (
-          <CuentaCerrada cuenta={cuenta} controlador={controlador} sinPedir={sinPedir} refTitulo={refQuien} />
+          <CuentaCerrada cuenta={cuenta} controlador={controlador} sinPedir={sinPedir} refTitulo={refQuien} llamarMesero={llamarMesero} />
         ) : (
           <Checkout cuenta={cuenta} controlador={controlador} almacenPropina={almacenPropina} abierta={abierta} onCerrar={onCerrar} />
         )}
@@ -228,7 +230,7 @@ function Checkout({ cuenta, controlador, almacenPropina, abierta, onCerrar }: { 
 }
 
 /** Con la cuenta cerrada: lo que se le enseña al mesero (AC-37.10), la propina cambiable y «Ya pagué». */
-function CuentaCerrada({ cuenta, controlador, sinPedir, refTitulo }: { cuenta: CuentaComensal; controlador: ControladorCuenta; sinPedir: boolean; refTitulo: RefObject<HTMLHeadingElement> }) {
+function CuentaCerrada({ cuenta, controlador, sinPedir, refTitulo, llamarMesero }: { cuenta: CuentaComensal; controlador: ControladorCuenta; sinPedir: boolean; refTitulo: RefObject<HTMLHeadingElement>; llamarMesero?: ReactNode }) {
   const [problema, setProblema] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
   // Al cerrarse la cuenta el foco pasa al encabezado: el botón que lo tenía desaparece.
@@ -280,6 +282,7 @@ function CuentaCerrada({ cuenta, controlador, sinPedir, refTitulo }: { cuenta: C
           </p>
         )}
       </section>
+      {llamarMesero}
       <section aria-label="Desglose" className={estilos.seccion}>
         <Partidas partidas={cuenta.partidas} miembroId={cuenta.miembro_id} />
       </section>

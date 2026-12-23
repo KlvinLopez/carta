@@ -32,7 +32,7 @@ import { servicioMenuReal, type ServicioMenu } from './menu/servicioMenu';
 import { useControladorMenu, type ControladorMenu } from './menu/useControladorMenu';
 import { almacenOrdenLocal, type AlmacenOrden } from './orden/almacenOrden';
 import { BarraOrden } from './orden/BarraOrden';
-import { HojaOrden } from './orden/HojaOrden';
+import { HojaOrden, LlamarMesero } from './orden/HojaOrden';
 import { servicioOrdenReal, type MiOrden, type ServicioOrden } from './orden/servicioOrden';
 import { textoDeAviso } from './orden/textos';
 import { useOrden } from './orden/useOrden';
@@ -318,13 +318,15 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
   const volverAlMenu = () => navigate(`${base}/menu`, { replace: true });
 
   const enDetalle = ruta.startsWith(`${base}/platillo/`);
+  /** Con mi cuenta cerrada o pagada ya no se pide desde este teléfono (AC-29.6). */
+  const cuentaCerrada = vista.fase === 'lista' && cuenta.miCuenta !== 'pidiendo';
 
   // AC-29.19: la cuenta que cierra el personal se abre sola, y lo que hubiera encima se cierra. El foco se suelta antes:
   // así no vuelve después a un campo que sacaría el teclado ni a un botón que ya no sirve.
   const desdeMenu = (ubicacion.state as { desdeMenu?: boolean } | null)?.desdeMenu === true;
   const abrirPorCierre = () => {
-    if (cuentaAbierta) return; // ya la está mirando: la hoja cambia sola y el foco es cosa suya
-    (document.activeElement as HTMLElement | null)?.blur?.();
+    // Quien ya la está mirando: la hoja cambia sola y el foco es cosa suya; lo de debajo se quita igual.
+    if (!cuentaAbierta) (document.activeElement as HTMLElement | null)?.blur?.();
     setOrdenAbierta(false);
     setAgregarAbierta(false);
     setAjustesAbiertos(false);
@@ -388,7 +390,7 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
         }
       >
         <Route path="menu" element={null} />
-        <Route path="platillo/:id" element={<RutaPlatillo servicio={servicioPlatillo} controlador={menu} analitica={analitica} onAgregar={(id, n) => (noSeAgrega !== null ? Promise.resolve(false) : controladorActivo.agregar(id, n))} onVerOrden={() => setOrdenAbierta(true)} avisoOrden={noSeAgrega ?? (controladorActivo.aviso ? textoDeAviso(controladorActivo.aviso) : null)} onVolver={volverAlMenu} />} />
+        <Route path="platillo/:id" element={<RutaPlatillo servicio={servicioPlatillo} controlador={menu} analitica={analitica} onAgregar={(id, n) => (noSeAgrega !== null ? Promise.resolve(false) : controladorActivo.agregar(id, n))} onVerOrden={() => setOrdenAbierta(true)} avisoOrden={noSeAgrega ?? (controladorActivo.aviso ? textoDeAviso(controladorActivo.aviso) : null)} cuentaCerrada={cuentaCerrada} onVolver={volverAlMenu} />} />
       </Route>
       <Route path="*" element={<Navigate to={base} replace />} />
     </Routes>
@@ -465,6 +467,7 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
           controlador={cuenta}
           almacenPropina={almacenPropina}
           sinPedir={cierre.sinPedir}
+          llamarMesero={<LlamarMesero controlador={orden} conFallo />}
           onAjustes={() => {
             cerrarHojaCuenta();
             setAjustesAbiertos(true);
@@ -514,7 +517,7 @@ function MenuConCapa({ codigo: base, controlador, ...resto }: Omit<PropsMenuVist
  * sustituye el detalle por el menú. Con el menú ya cargado, un id que no está en él (de otro restaurante,
  * dado de baja, mal escrito) es «ya no está en el menú»: no se pide el detalle ni se cuenta una vista.
  */
-function RutaPlatillo({ servicio, controlador, analitica, onAgregar, onVerOrden, avisoOrden, onVolver }: { servicio: ServicioPlatillo; controlador: ControladorMenu; analitica?: Analitica; onAgregar: (id: string, cantidad: number) => Promise<boolean>; onVerOrden: () => void; avisoOrden: string | null; onVolver: () => void }) {
+function RutaPlatillo({ servicio, controlador, analitica, onAgregar, onVerOrden, avisoOrden, cuentaCerrada, onVolver }: { servicio: ServicioPlatillo; controlador: ControladorMenu; analitica?: Analitica; onAgregar: (id: string, cantidad: number) => Promise<boolean>; onVerOrden: () => void; avisoOrden: string | null; cuentaCerrada: boolean; onVolver: () => void }) {
   const { id: crudo = '' } = useParams<{ id: string }>();
   const id = crudo.toLowerCase(); // los UUID del servidor van en minúsculas; la ruta puede venir como sea
   const ubicacion = useLocation();
@@ -532,5 +535,5 @@ function RutaPlatillo({ servicio, controlador, analitica, onAgregar, onVerOrden,
   }, [estadoMenu, id]);
   if (estadoMenu.fase === 'cargando') return <EsqueletoPlatillo onVolver={volver} />;
   if (estadoMenu.fase === 'listo' && !enMemoria) return <PlatilloNoExiste onVolver={volver} />;
-  return <PlatilloVista key={ubicacion.key} id={id} servicio={servicio} enMemoria={enMemoria} analitica={analitica} onAgregar={onAgregar} onVerOrden={onVerOrden} avisoOrden={avisoOrden} onVolver={volver} />;
+  return <PlatilloVista key={ubicacion.key} id={id} servicio={servicio} enMemoria={enMemoria} analitica={analitica} onAgregar={onAgregar} onVerOrden={onVerOrden} avisoOrden={avisoOrden} cuentaCerrada={cuentaCerrada} onVolver={volver} />;
 }

@@ -1,5 +1,6 @@
 import { erroresDePeticion } from '../admin/gestion/utilesContrato';
 import type { CuentaComensal, Partida, PendientesAlCerrar, ServicioCuenta } from '../comensal/cuenta/servicioCuenta';
+import type { ItemDeOrden } from '../comensal/orden/servicioOrden';
 import type { ErrorApi } from '../compartido/http';
 import { errorSimulado } from './servicioEntradaSimulado';
 
@@ -38,6 +39,8 @@ export function crearServicioCuentaSimulado(opciones: OpcionesCuentaSimulado = {
   let cierres = 0;
   const horaDeCierre = () => new Date(Date.UTC(2026, 11, 7, 21, 0, cierres++)).toISOString();
   let pendientes = opciones.pendientesSinConfirmar ?? 0;
+  /** La propina declarada se queda en el miembro al reabrir (`ciclo.reabrir_cuenta`), aunque abierta no se vea. */
+  let declarada: number | null = null;
   const llamadas: { metodo: Metodo; argumentos: unknown[] }[] = [];
   const fallos: Partial<Record<Metodo, ErrorApi[]>> = {};
   const retenidas: Partial<Record<Metodo, Promise<void>>> = {};
@@ -131,16 +134,42 @@ export function crearServicioCuentaSimulado(opciones: OpcionesCuentaSimulado = {
   /** Como `ciclo._cuenta_del_comensal`: el nombre de un operador nunca llega al comensal. */
   const autor = (tipo: 'personal' | 'operador', nombre: string) => ({ tipo, nombre: tipo === 'operador' ? 'El encargado' : nombre });
 
+  /** `ciclo._cerrar_cuenta`: cerrar una cuenta que ya está cerrada no cambia quién la cerró. */
+  const cerrarDesdeFuera = (propina: number | null, por: NonNullable<CuentaComensal['cerrada']>['por']) => {
+    if (cuenta.estado !== 'pidiendo') return;
+    actualizar({ estado: 'cuenta_cerrada', propina_centavos: propina ?? declarada, cerrada: { en: horaDeCierre(), por } });
+  };
+
   return {
     servicio,
     llamadas,
     cuenta: copia,
+    /** Ítems de la orden que ya son cargos de esta cuenta (mismos `item_id`): lo confirmado antes de cerrar. */
+    anotarItems(items: ItemDeOrden[]) {
+      const nuevas: Partida[] = items.map((i) => ({
+        ...partidas[0]!,
+        item_id: i.id,
+        platillo_id: i.platillo_id,
+        nombre: i.nombre,
+        cantidad: i.cantidad,
+        precio_unitario: i.precio_unitario,
+        subtotal_centavos: Math.round(i.subtotal * 100),
+        responde: [{ miembro_id: MIEMBRO_CUENTA, parte_pb: 10000, importe_centavos: Math.round(i.subtotal * 100) }],
+      }));
+      const todas = [...cuenta.partidas, ...nuevas];
+      cuenta = { ...cuenta, partidas: todas, consumo_centavos: todas.reduce((t, p) => t + p.subtotal_centavos, 0) };
+      version += 1;
+    },
     /**
      * El personal cerró la cuenta de este comensal (AC-29.8, AC-31.3: «Marisol cerró tu cuenta»). `nombre` es el de la
      * cuenta de quien lo hizo; con `operador` fue el dueño desde su panel y sale como «El encargado» (AC-29.17).
      */
     cerrarPorPersonal(nombre: string, propina: number | null = null, tipo: 'personal' | 'operador' = 'personal') {
-      actualizar({ estado: 'cuenta_cerrada', propina_centavos: propina, cerrada: { en: horaDeCierre(), por: autor(tipo, nombre) } });
+      cerrarDesdeFuera(propina, autor(tipo, nombre));
+    },
+    /** La cerró el servidor solo (`por.tipo = sistema`, sin nombre). */
+    cerrarPorSistema() {
+      cerrarDesdeFuera(null, { tipo: 'sistema' });
     },
     /** El personal validó el pago: la propina ya no se puede cambiar (AC-37.8). */
     validarPago(nombre: string, tipo: 'personal' | 'operador' = 'personal') {
@@ -148,6 +177,7 @@ export function crearServicioCuentaSimulado(opciones: OpcionesCuentaSimulado = {
     },
     /** El personal reabrió la cuenta (AC-29.x): vuelve a pedir. */
     reabrir() {
+      declarada = cuenta.propina_centavos ?? declarada;
       actualizar({ estado: 'pidiendo', propina_centavos: null, cerrada: null, aviso_pagado_en: null, pago_validado: null });
     },
     fijarPendientes(cantidad: number) {

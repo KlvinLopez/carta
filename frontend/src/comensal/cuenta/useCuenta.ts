@@ -30,8 +30,16 @@ export interface PropsUseCuenta {
   alSalirDeLaMesa?: () => void;
 }
 
-/** Cada cuánto se repite una lectura que falló con la cuenta cerrada; retrocede al doble hasta 30 s (supuesto). */
+/** Cada cuánto se repite una lectura que falló con la cuenta cerrada; retrocede al doble hasta 30 s, ±20 % (supuestos). */
 export const REINTENTO_CUENTA_MS = 3_000;
+export const AZAR_DEL_REINTENTO_CUENTA = 0.2;
+
+/**
+ * Una lectura que vale la pena repetir: lo que pasa solo y, además, lo que no se pudo leer (el portal del wifi da un 200
+ * que no es de la API, un cuerpo se corta). Un 4xx que el servidor dio con su razón no cambia por insistir.
+ */
+const seRepite = (error: unknown): boolean =>
+  esTransitorio(error) || (claseDeError(error) === 'generico' && !(error instanceof ErrorApi && error.estado >= 400 && error.estado < 500));
 
 /** El estado de mi cuenta según la mesa: `armando`/`listo` pidiendo, o ya cerrada o pagada. */
 export function estadoDeMiCuenta(estado: SesionEstado | null): 'pidiendo' | 'cuenta_cerrada' | 'pagada' {
@@ -48,8 +56,10 @@ export function useCuenta({ estado, servicio, activa, alCerrarse, alSalirDeLaMes
   const [cuenta, setCuenta] = useState<CuentaComensal | null>(null);
   const [cargando, setCargando] = useState(false);
   const [aviso, setAviso] = useState<AvisoCuenta | null>(null);
-  /** La última lectura falló por algo que pasa solo (red, 429, 5xx). */
+  /** La última lectura falló por algo que se repite (`seRepite`). */
   const [fallida, setFallida] = useState(false);
+  /** El `Retry-After` de ese fallo: con él arranca el reintento. */
+  const pedidoS = useRef<number | null>(null);
   const etag = useRef<string | null>(null);
   const enCurso = useRef(false);
   /** Sube al empezar y al terminar cada acción: una lectura pedida antes de ellas llega vieja y no se pinta. */
@@ -75,6 +85,17 @@ export function useCuenta({ estado, servicio, activa, alCerrarse, alSalirDeLaMes
     setCuenta(null);
     etag.current = null;
   }, [yo]);
+
+  // Reabierta: lo leído decía «cerrada». Si la lectura siguiente fallara, la hoja lo seguiría diciendo de una cuenta abierta.
+  const venia = useRef(miCuenta);
+  useEffect(() => {
+    if (miCuenta === 'pidiendo' && venia.current !== 'pidiendo') {
+      secuencia.current += 1; // una lectura pedida antes de reabrir llega vieja
+      etag.current = null;
+      setCuenta(null);
+    }
+    venia.current = miCuenta;
+  }, [miCuenta]);
 
   /** Lo que se hace con un fallo que no es propio de la acción: 410, 403 y 401 son de la mesa. */
   const alFallar = useCallback((error: unknown): AvisoCuenta | null => {
@@ -110,7 +131,8 @@ export function useCuenta({ estado, servicio, activa, alCerrarse, alSalirDeLaMes
       if (!vivo.current) return { ok: true, reintentarEn: null };
       const a = alFallar(error);
       if (a) setAviso(a);
-      setFallida(esTransitorio(error));
+      pedidoS.current = error instanceof ErrorApi ? error.reintentarEn : null;
+      setFallida(seRepite(error));
       return { ok: false, reintentarEn: error instanceof ErrorApi ? error.reintentarEn : null };
     }
   }, [servicio, alFallar]);
@@ -130,7 +152,11 @@ export function useCuenta({ estado, servicio, activa, alCerrarse, alSalirDeLaMes
     if (!reintenta) return;
     const sondeo = iniciarSondeo({
       cada: REINTENTO_CUENTA_MS,
+      azar: AZAR_DEL_REINTENTO_CUENTA,
       primeraLecturaTrasCada: true,
+      // `Retry-After` se respeta, también el del fallo que arrancó esto, sin dejar de espaciar (el 503 pide 2 s).
+      retryAfterComoMinimo: true,
+      pedidoAlEmpezarS: pedidoS.current,
       leer: async () => {
         const r = await refrescar();
         return r.ok ? { tipo: 'detenida' } : { tipo: 'fallo', reintentarEnS: r.reintentarEn };

@@ -1,5 +1,5 @@
 import type { ComandaDeSesion } from "./servicioOrden";
-import type { AvisoOrden } from "./useOrden";
+import type { AvisoOrden, FalloDeLlamada } from "./useOrden";
 
 /** La última ronda de la mesa y cómo se le dice al comensal (AC-29.2): enviada → en preparación → servida. */
 export function etiquetaDeComanda(estado: ComandaDeSesion["estado"]): string {
@@ -54,3 +54,17 @@ export function textoDeAviso(a: AvisoOrden): string {
   }
 }
 
+
+/** La llamada que no salió, dicha donde no hay orden de por medio (la hoja de la cuenta). */
+export function textoDeFalloDeLlamada(f: FalloDeLlamada): string {
+  switch (f) {
+    case "sin_conexion":
+      return "Sin conexión. No pudimos avisar al mesero; inténtalo cuando vuelva la red.";
+    case "limite":
+      return "Vamos un poco rápido. Espera unos segundos e inténtalo de nuevo.";
+    case "credencial":
+      return "Tu lugar en la mesa venció. Vuelve a escanear el código de la mesa.";
+    default:
+      return "No pudimos avisar al mesero. Inténtalo de nuevo.";
+  }
+}
