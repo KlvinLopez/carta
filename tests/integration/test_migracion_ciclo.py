@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import asyncio
 import uuid
+from collections.abc import Iterable
 from typing import Any
 
 import pytest
@@ -59,6 +60,16 @@ AJUSTES_PILOTO = {
     "solicitudes_por_restaurante": 20,
     "vigencia_solicitud_min": 10,
 }
+# Lo que `0017` añadió (T-4.55, registro A4); la siembra no lo nombra: son los valores de la tabla.
+AJUSTES_DE_FABRICA = {
+    **AJUSTES_PILOTO,
+    "revisar_min": 80,
+    "cerrar_primero_min": 120,
+    "sonido_amarillo": False,
+    "sonido_rojo": False,
+    "sonido_revisar": True,
+    "sonido_cerrar_primero": False,
+}
 TABLAS_0004 = {
     "ajuste_restaurante",
     "permiso_rol",
@@ -85,13 +96,12 @@ async def _permisos(conexion: Any, restaurante: object) -> dict[str, tuple[bool,
     return {p: (r["mesero"], r["capitan"]) for p, r in por_rol.items()}
 
 
-async def _ajustes(conexion: Any, restaurante: object) -> dict[str, int]:
+async def _ajustes(
+    conexion: Any, restaurante: object, columnas: Iterable[str] = AJUSTES_PILOTO
+) -> dict[str, int]:
     fila = (
         await conexion.execute(
-            text(
-                f"SELECT {', '.join(AJUSTES_PILOTO)} FROM ajuste_restaurante "
-                "WHERE restaurante_id = :r"
-            ),
+            text(f"SELECT {', '.join(columnas)} FROM ajuste_restaurante WHERE restaurante_id = :r"),
             {"r": restaurante},
         )
     ).one()
@@ -334,7 +344,7 @@ async def test_un_restaurante_nuevo_nace_con_los_permisos_de_la_spec_y_los_ajust
     """Lo crea la fábrica con el ORM (como el alta del operador, T-1.2), sin saber de estas
     tablas: la siembra es de la base (`tr_restaurante_siembra`)."""
     assert await _permisos(sesion, restaurante.id) == TABLA_SPEC_001
-    assert await _ajustes(sesion, restaurante.id) == AJUSTES_PILOTO
+    assert await _ajustes(sesion, restaurante.id, AJUSTES_DE_FABRICA) == AJUSTES_DE_FABRICA
 
 
 @pytest.mark.ac("AC-36.4")

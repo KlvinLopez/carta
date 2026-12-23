@@ -1155,6 +1155,19 @@ CASOS_CHECK = {
     "ajuste rojo antes que amarillo": (
         "UPDATE ajuste_restaurante SET estatus_rojo_min = 10 WHERE restaurante_id = :restaurante"
     ),
+    # T-4.55 (`0017`): amarillo < rojo < revisar < cerrar primero, sin iguales, y 720 como mucho.
+    "ajuste revisar igual que rojo": (
+        "UPDATE ajuste_restaurante SET revisar_min = 40 WHERE restaurante_id = :restaurante"
+    ),
+    "ajuste rojo igual que revisar": (
+        "UPDATE ajuste_restaurante SET estatus_rojo_min = 80 WHERE restaurante_id = :restaurante"
+    ),
+    "ajuste cerrar primero igual que revisar": (
+        "UPDATE ajuste_restaurante SET cerrar_primero_min = 80 WHERE restaurante_id = :restaurante"
+    ),
+    "ajuste cerrar primero 721": (
+        "UPDATE ajuste_restaurante SET cerrar_primero_min = 721 WHERE restaurante_id = :restaurante"
+    ),
     "ajuste recordatorio 0": (
         "UPDATE ajuste_restaurante SET recordatorio_min = 0 WHERE restaurante_id = :restaurante"
     ),

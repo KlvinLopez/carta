@@ -35,7 +35,7 @@ from app.db.models import (
     SesionGrupal,
     Usuario,
 )
-from app.services import entrada, orden
+from app.services import orden
 from app.services import sesion as servicio_sesion
 from tests.auth_pruebas import cabecera_de as cabecera_operador
 from tests.comanda_pruebas import agregar, confirmar, no_voy_a_pedir
@@ -320,25 +320,26 @@ async def test_con_la_cuenta_cerrada_o_pagada_primero_se_cierra(
 
 
 @pytest.mark.ac("AC-42.18")
-async def test_cerrar_primero_min_es_el_rojo_mas_las_dos_horas_y_la_mesa_en_rojo_recibe_llave(
+async def test_cerrar_primero_min_es_su_columna_y_la_mesa_que_lo_paso_recibe_llave(
     ceiba: Ceiba,
 ) -> None:
-    """El piso publica `cerrar_primero_min` (40 + 120 con los ajustes del piloto, la misma cuenta
-    que `_dos_horas_en_rojo`); con otros ajustes, la suya. Una sesión abierta 2 h en rojo sí
-    recibe la llave: «Liberar» primero lo ofrece el teléfono, y dar la entrada es secundaria."""
+    """El piso publica `cerrar_primero_min` tal como está guardado, contado desde la última acción
+    (T-4.55): mover el rojo o el ajuste que antes se le sumaba no lo cambia. Una sesión abierta que
+    ya lo pasó sí recibe la llave: cerrar primero lo ofrece el teléfono, y dar la entrada es
+    secundaria."""
     piso, _ = await _piso(ceiba)
-    assert piso["ajustes"]["cerrar_primero_min"] == 160
-    assert entrada.minutos_para_cerrar_primero(40, 120) == 160
-    await ceiba.sesion.execute(
-        text(
-            "UPDATE ajuste_restaurante SET estatus_rojo_min = 30, rojo_aprobacion_min = 60 "
-            "WHERE restaurante_id = :r"
-        ),
-        {"r": ceiba.restaurante.id},
-    )
-    await ceiba.sesion.commit()
-    piso, _ = await _piso(ceiba)
-    assert piso["ajustes"]["cerrar_primero_min"] == 90
+    assert piso["ajustes"]["cerrar_primero_min"] == 120
+    for cambio, esperado in (
+        ("estatus_rojo_min = 30, rojo_aprobacion_min = 60", 120),
+        ("cerrar_primero_min = 90", 90),
+    ):
+        await ceiba.sesion.execute(
+            text(f"UPDATE ajuste_restaurante SET {cambio} WHERE restaurante_id = :r"),
+            {"r": ceiba.restaurante.id},
+        )
+        await ceiba.sesion.commit()
+        piso, _ = await _piso(ceiba)
+        assert piso["ajustes"]["cerrar_primero_min"] == esperado, cambio
     ana = await ceiba.comensal()
     await ceiba.sesion.execute(
         text(

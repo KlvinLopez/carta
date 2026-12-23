@@ -394,32 +394,6 @@ async def _miembro_nuevo(sesion: AsyncSession, grupal: SesionGrupal) -> MiembroS
 # ---------------------------------------------------------------------------
 
 
-def minutos_para_cerrar_primero(estatus_rojo_min: int, rojo_aprobacion_min: int) -> int:
-    """Minutos sin acciones desde los que la mesa lleva «2 h en rojo»: entra en rojo a los
-    `estatus_rojo_min` (AC-30.6) y lleva ahí `rojo_aprobacion_min` (2 h en el piloto): con los
-    valores del piloto, 40 + 120. Lo publica el piso (`AjustesEstatus.cerrar_primero_min`,
-    T-4.23): con eso el teléfono ofrece primero «Liberar» al tocar «Dar entrada» (AC-42.18)."""
-    return estatus_rojo_min + rojo_aprobacion_min
-
-
-async def _dos_horas_en_rojo(
-    sesion: AsyncSession, grupal: SesionGrupal, ajustes: AjusteRestaurante, momento: datetime
-) -> bool:
-    """¿La mesa lleva «2 h en rojo» (`minutos_para_cerrar_primero`)? Nada más mira este reloj
-    (AC-30.8). El servidor ya no decide nada con esto (desde T-4.22 escanear no deja solicitudes
-    y, con T-4.23, «cerrar primero» una sesión en rojo lo ofrece el teléfono con
-    `cerrar_primero_min`, AC-42.18); queda como la definición de la frontera, que prueba
-    `test_la_frontera_de_las_dos_horas_en_rojo_es_exacta` contra la misma función que publica el
-    piso."""
-    ultima = (await servicio_sesion.ultimas_acciones(sesion, [grupal.id])).get(grupal.id)
-    if ultima is None:
-        return False
-    umbral = timedelta(
-        minutes=minutos_para_cerrar_primero(ajustes.estatus_rojo_min, ajustes.rojo_aprobacion_min)
-    )
-    return momento - ultima > umbral
-
-
 async def _soltar_pase_caducado(
     sesion: AsyncSession, caducado: Invitado | None, grupal: SesionGrupal, momento: datetime
 ) -> None:

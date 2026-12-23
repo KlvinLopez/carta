@@ -39,7 +39,9 @@ export function VarianteEntrada({
   restaurante: Restaurante;
   alGuardar: (nuevo: Restaurante) => void;
 }) {
-  const [elegida, setElegida] = useState<Variante>(restaurante.variante_entrada);
+  // Sólo lo que se eligió aquí: lo guardado puede cambiar debajo (otra persona) y guardar no lo debe regresar.
+  const [cambiada, setCambiada] = useState<Variante | null>(null);
+  const elegida = cambiada ?? restaurante.variante_entrada;
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [guardado, setGuardado] = useState(false);
@@ -53,7 +55,7 @@ export function VarianteEntrada({
     try {
       const nuevo = await servicio.cambiar(restaurante.id, { variante_entrada: elegida });
       alGuardar(nuevo);
-      setElegida(nuevo.variante_entrada);
+      setCambiada(null);
       setGuardado(true);
     } catch (e) {
       // Quien no es el propietario recibe el 404 de siempre: la sección no es suya.
@@ -80,7 +82,7 @@ export function VarianteEntrada({
               value={o.valor}
               checked={elegida === o.valor}
               onChange={() => {
-                setElegida(o.valor);
+                setCambiada(o.valor === restaurante.variante_entrada ? null : o.valor);
                 setGuardado(false);
               }}
             />

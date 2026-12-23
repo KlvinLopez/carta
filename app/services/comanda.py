@@ -94,7 +94,7 @@ from app.schemas.personal_op import (
     ResumenTurno,
 )
 from app.schemas.restaurante import LARGO_MAXIMO_SLUG, PATRON_SLUG
-from app.services import aparatos, avisos, ciclo, entrada, menu, personal
+from app.services import aparatos, avisos, ciclo, entrada, menu, personal, sin_movimiento
 from app.services import permisos as permisos_rol
 from app.services import sesion as servicio_sesion
 
@@ -1028,10 +1028,10 @@ _SQL_RESTAURANTE = (
         RestauranteFila.slug,
         RestauranteFila.activo,
         AjusteRestaurante.restaurante_id.label("con_ajustes"),
-        AjusteRestaurante.estatus_amarillo_min,
-        AjusteRestaurante.estatus_rojo_min,
         AjusteRestaurante.recordatorio_min,
-        AjusteRestaurante.rojo_aprobacion_min,
+        # Los tiempos y los sonidos de la mesa sin movimiento (T-4.55).
+        *(getattr(AjusteRestaurante, z.columna_min) for z in sin_movimiento.ZONAS),
+        *(getattr(AjusteRestaurante, z.columna_sonido) for z in sin_movimiento.ZONAS),
     )
     .outerjoin(AjusteRestaurante, AjusteRestaurante.restaurante_id == RestauranteFila.id)
     .where(RestauranteFila.id == bindparam("rid"))
@@ -1084,15 +1084,13 @@ async def leer_foto(sesion: AsyncSession, restaurante_id: UUID) -> FotoRestauran
     lectura = await _leer_piso(sesion, restaurante_id, con_pendientes=True)
     pendientes, items = lectura.pendientes, lectura.items
     con_ajustes = restaurante.con_ajustes is not None
-    rojo = restaurante.estatus_rojo_min if con_ajustes else 40
     contenido = {
         "ajustes": {
-            "amarillo_min": restaurante.estatus_amarillo_min if con_ajustes else 20,
-            "rojo_min": rojo,
             "recordatorio_min": restaurante.recordatorio_min if con_ajustes else 30,
-            # «Cerrar primero» una sesión 2 h en rojo al «Dar entrada» (AC-42.18, T-4.23).
-            "cerrar_primero_min": entrada.minutos_para_cerrar_primero(
-                rojo, restaurante.rojo_aprobacion_min if con_ajustes else 120
+            # Todos se cuentan desde la última acción, también «cerrar primero» (AC-42.18): ya no
+            # es rojo más otro ajuste (T-4.55).
+            **(
+                sin_movimiento.publicar(restaurante) if con_ajustes else sin_movimiento.de_fabrica()
             ),
         },
         "mesas": lectura.mesas,

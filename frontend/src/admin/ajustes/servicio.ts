@@ -4,7 +4,7 @@ import type { Restaurante } from '../alta/tipos';
 import { largoEnPuntos } from '../gestion/mensajes';
 
 export type CambiosRestaurante = Partial<
-  Pick<components['schemas']['RestauranteCambios'], 'nombre' | 'direccion' | 'telefono' | 'email' | 'logo_url' | 'horario' | 'variante_entrada'>
+  Pick<components['schemas']['RestauranteCambios'], 'nombre' | 'direccion' | 'telefono' | 'email' | 'logo_url' | 'horario' | 'variante_entrada' | 'mesas_sin_movimiento'>
 >;
 
 /** Topes de `RestauranteCambios` (app/schemas/restaurante.py); una prueba los ata al contrato. */
@@ -14,12 +14,15 @@ export const TOPES_AJUSTES = { nombre: 200, direccion: 500, telefono: 20, email:
 export interface ServicioAjustes {
   /** `PATCH /admin/restaurantes/{rid}`: sólo los campos enviados cambian; `null` borra los opcionales. */
   cambiar(rid: string, cambios: CambiosRestaurante, signal?: AbortSignal): Promise<Restaurante>;
+  /** `GET /admin/restaurantes/{rid}`: lo que hay guardado ahora (el panel trae la lista una vez, al abrir). */
+  leer(rid: string, signal?: AbortSignal): Promise<Restaurante>;
 }
 
 export function crearServicioAjustes(api: ClienteHttp): ServicioAjustes {
   const base = (rid: string) => `/admin/restaurantes/${encodeURIComponent(rid)}`;
   return {
     cambiar: (rid, cambios, signal) => api.solicitar<Restaurante>('PATCH', base(rid), { cuerpo: cambios, signal }),
+    leer: (rid, signal) => api.obtener<Restaurante>(base(rid), { signal }),
   };
 }
 

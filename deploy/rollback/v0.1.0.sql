@@ -15,6 +15,9 @@
 -- misma regla de arriba.
 -- La propina declarada, `retirado_en` y las tablas nuevas se quedan como están: v0.1.0 no las
 -- lee.
+-- Tampoco los tiempos y los sonidos de una mesa sin movimiento (`ajuste_restaurante`, 0017,
+-- T-4.55): v0.1.0 no lee esa tabla, y un restaurante que se cree con ella nace con los de
+-- fábrica, porque la fila la siembra la base.
 -- Tampoco `sesion_grupal.ultima_accion_en` (0006, T-3.12): v0.1.0 no la lee y su trigger la
 -- llena solo. No borra ninguna fila (regla dura 9).
 --

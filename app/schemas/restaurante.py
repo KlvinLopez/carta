@@ -17,6 +17,11 @@ from app.schemas.comun import (
     Nombre200,
 )
 from app.schemas.horario import Horario, HorarioCambios, HorarioRestaurante
+from app.schemas.sin_movimiento import (
+    MesasSinMovimiento,
+    MesasSinMovimientoCambios,
+    sin_default,
+)
 
 Tema = Literal["vino", "verde", "azul", "ocre", "cafe"]
 # Cómo se entra a una mesa (T-4.22, Spec 004, AC-42.13, AC-42.14).
@@ -45,21 +50,33 @@ class RestauranteRespuesta(Esquema):
     creado_en: datetime
     horario: HorarioRestaurante
     variante_entrada: VarianteEntrada = Field(default="segura", description=DESCRIPCION_VARIANTE)
+    mesas_sin_movimiento: MesasSinMovimiento | None = Field(
+        default=None,
+        description=(
+            "Los tiempos de amarillo, rojo, revisar y cerrar primero, y qué zonas suenan (T-4.55, "
+            "AC-30.15). El servidor siempre los manda; opcional en el contrato."
+        ),
+        json_schema_extra=sin_default,
+    )
 
     @model_validator(mode="before")
     @classmethod
     def _horario_desde_el_modelo(cls, datos: Any) -> Any:
         """El modelo ORM guarda `horarios` (JSONB) y `zona_horaria` sueltos: se agrupan en
         `horario` (T-3.19); `fuera_de_horario` ya no se publica (T-4.26). Un JSON ilegible se
-        muestra como sin horario (la evaluación al escanear hace lo mismo)."""
+        muestra como sin horario (la evaluación al escanear hace lo mismo).
+        `mesas_sin_movimiento` vive en otra tabla (`ajuste_restaurante`): la pone la ruta."""
         if isinstance(datos, dict) or not hasattr(datos, "horarios"):
             return datos
         try:
             horario = Horario.model_validate(datos.horarios) if datos.horarios else None
         except ValueError:
             horario = None
+        de_otro_sitio = {"horario", "mesas_sin_movimiento"}
         campos = {
-            nombre: getattr(datos, nombre) for nombre in cls.model_fields if nombre != "horario"
+            nombre: getattr(datos, nombre)
+            for nombre in cls.model_fields
+            if nombre not in de_otro_sitio
         }
         campos["horario"] = {"horario": horario, "zona_horaria": datos.zona_horaria}
         return campos
@@ -160,10 +177,25 @@ class RestauranteCambios(Entrada):
         default=None, description="Parcial: sólo cambia lo que el cuerpo trae (T-3.19, US-38)."
     )
     variante_entrada: VarianteEntrada | None = Field(default=None, description=DESCRIPCION_VARIANTE)
+    mesas_sin_movimiento: MesasSinMovimientoCambios | None = Field(
+        default=None,
+        description=(
+            "Parcial: sólo cambia lo que el cuerpo trae. Con lo ya guardado, los tiempos tienen que "
+            "quedar de menor a mayor: amarillo, rojo, revisar y cerrar primero; si no, 422 y no "
+            "cambia nada (T-4.55, AC-30.15)."
+        ),
+    )
 
     @model_validator(mode="after")
     def _sin_nulos_en_obligatorios(self) -> RestauranteCambios:
-        for campo in ("nombre", "slug", "tema", "horario", "variante_entrada"):
+        for campo in (
+            "nombre",
+            "slug",
+            "tema",
+            "horario",
+            "variante_entrada",
+            "mesas_sin_movimiento",
+        ):
             if campo in self.model_fields_set and getattr(self, campo) is None:
                 raise ValueError(f"{campo} no puede ser nulo")
         return self
