@@ -8,7 +8,8 @@ Hay **dos relojes**, porque la poda depende de no confundirlos:
 
 El `rclone` de mentira es un guion de Python: entiende sólo las órdenes que el guion usa, y sin
 `--use-server-modtime` contesta la hora que escribió el cliente (la del nombre), como hace el de
-verdad con los metadatos que él mismo sube.
+verdad con los metadatos que él mismo sube. Una subida es todo o nada, como en S3. Sin
+`--time-format` escribe la hora en la zona del contenedor, como el de verdad.
 """
 
 from __future__ import annotations
@@ -41,7 +42,7 @@ printf 'PGPASSWORD=%s PGHOST=%s PGPORT=%s PGUSER=%s PGDATABASE=%s PGSSLMODE=%s\\
 [ "${PG_DUMP_FALLA:-}" = "1" ] && exit 3
 salida=""
 while [ $# -gt 0 ]; do case "$1" in --file=*) salida="${1#--file=}";; esac; shift; done
-printf 'PGDMP volcado de mentira' > "$salida"
+printf '%s' "${VOLCADO:-PGDMP volcado de mentira}" > "$salida"
 """
 
 STUB_AGE = """#!/bin/sh
@@ -83,7 +84,7 @@ orden, resto = sys.argv[1], sys.argv[2:]
 opciones, rutas = {}, []
 while resto:
     parte = resto.pop(0)
-    if parte in ("--retries", "--format", "--separator"):
+    if parte in ("--retries", "--format", "--separator", "--time-format"):
         opciones[parte] = resto.pop(0)
     elif parte.startswith("--"):
         opciones[parte] = True
@@ -106,12 +107,7 @@ def sellar(archivo):
 if orden == "copyto":
     origen, destino = local(rutas[0]), local(rutas[1])
     destino.parent.mkdir(parents=True, exist_ok=True)
-    datos = origen.read_bytes()
-    if os.environ.get("COPIA_A_MEDIAS"):
-        destino.write_bytes(datos[: len(datos) // 2])
-        sellar(destino)
-        sys.exit("rclone: connection reset by peer")
-    destino.write_bytes(datos)
+    destino.write_bytes(origen.read_bytes())
     sellar(destino)
     if os.environ.get("ENCIMADA"):
         # Otra corrida entera empieza y termina mientras ésta sigue subiendo.
@@ -123,12 +119,10 @@ elif orden == "size":
     bytes_ = local(rutas[0]).stat().st_size
     bytes_ = int(os.environ.get("TAMANO_REMOTO_FALSO") or bytes_)
     print(json.dumps({"count": 1, "bytes": bytes_, "sizeless": 0}))
-elif orden == "moveto":
-    origen, destino = local(rutas[0]), local(rutas[1])
-    origen.replace(destino)
-    sellar(destino)
 elif orden == "lsf":
-    if os.environ.get("LSF_FALLA"):
+    with open(os.environ["REGISTRO"], encoding="utf-8") as registro:
+        cuantas = sum(linea.startswith("rclone lsf ") for linea in registro)
+    if os.environ.get("LSF_FALLA") or (os.environ.get("SEGUNDA_LSF_FALLA") and cuantas > 1):
         sys.exit("rclone: 500 Internal Server Error")
     carpeta = local(rutas[0])
     lineas = []
@@ -141,8 +135,12 @@ elif orden == "lsf":
             if "--use-server-modtime" not in opciones and con_nombre:
                 leido = datetime.strptime(con_nombre[1], "%Y-%m-%dT%H%M%S").replace(tzinfo=UTC)
                 momento = leido.timestamp()
+            if opciones.get("--time-format") == "unix":
+                hora = str(int(momento))
+            else:
+                hora = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(momento))
             valores = {
-                "t": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(momento)),
+                "t": hora,
                 "s": str(archivo.stat().st_size),
                 "p": archivo.name,
             }

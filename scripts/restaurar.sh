@@ -5,8 +5,8 @@
 #       (--archivo ruta/2026-12-19T040015Z.dump.age | --entorno staging --fecha 2026-12-19|ultimo) \
 #       [--crear] [--sin-datos] [--pg-restore /ruta/a/pg_restore]
 #   scripts/restaurar.sh <fecha|ultimo> --entorno staging ...      (atajo: la fecha como primer argumento)
-#   La fecha trae el ÚLTIMO archivo de ese día (UTC); con la hora, 2026-12-19T04, el último de esa hora:
-#   hay un respaldo por hora, y los de horas posteriores, ya con el daño dentro, no le ganan.
+#   La fecha trae el ÚLTIMO archivo de ese día (UTC); con la hora, 2026-12-19T04, el PRIMERO de esa
+#   hora, el de en punto: uno hecho a mano más tarde ya puede traer el daño.
 #
 # Qué hace, en este orden, y se detiene en el primer paso que falle (nada se restaura a medias:
 # `pg_restore --single-transaction`; la única excepción es un archivo cuyo final `age` no verifica, y lo dice):
@@ -26,7 +26,8 @@
 #   7. Dice qué versión de Alembic trae la base y si esta copia del repositorio la conoce, y cuenta las
 #      filas de cada tabla (DF-27: las pruebas de integración comprueban el esquema, no los datos;
 #      los conteos son lo que dice si el respaldo trae lo que tenía la base). Y nombra cada restaurante
-#      por el final de su enlace, con sus platillos, mesas y personas de alta.
+#      por el final de su enlace, con sus platillos, mesas y personas de alta, cuántas comandas trae y
+#      la hora de la última en UTC (la del daño tiene que ser posterior).
 #
 # --sin-datos: restaura sólo el esquema del respaldo y la fila de `alembic_version`, sin ninguna otra
 # fila. Las pruebas de integración suponen una base vacía (varias leen tablas enteras: sobre una copia
@@ -183,14 +184,16 @@ if [ -z "$archivo" ]; then
   export RCLONE_CONFIG_R2_NO_CHECK_BUCKET=true
   origen="r2:${R2_BUCKET_PRIVADO}/respaldos/${entorno}"
   # `--log-level ERROR`: sin el aviso de rclone.conf ausente. Los nombres son <fecha>T<hora>Z.dump.age.
+  # Sólo cuentan los que tienen exactamente esa forma, la misma que usa la poda (respaldar.sh).
   if ! rclone lsf --log-level ERROR "$origen" >"$TMP/lista" 2>"$TMP/error"; then
     fallo "no pude listar $origen (credenciales, endpoint o bucket)" 4
   fi
-  if [ "$fecha" = "ultimo" ]; then
-    elegido="$(grep '\.dump\.age$' "$TMP/lista" | sort | tail -n 1 || true)"
-  else
-    elegido="$(grep "^${fecha}.*\.dump\.age\$" "$TMP/lista" | sort | tail -n 1 || true)"
-  fi
+  grep -E '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{6}Z\.dump\.age$' "$TMP/lista" | sort >"$TMP/respaldos" || true
+  case "$fecha" in
+    ultimo) elegido="$(tail -n 1 "$TMP/respaldos")" ;;
+    *T*) elegido="$(grep "^${fecha}" "$TMP/respaldos" | head -n 1 || true)" ;;
+    *) elegido="$(grep "^${fecha}" "$TMP/respaldos" | tail -n 1 || true)" ;;
+  esac
   [ -n "$elegido" ] || fallo "no hay respaldo de '$fecha' en $origen" 4
   echo "restaurar: bajando $elegido de $origen"
   rclone copyto --log-level ERROR --retries 3 "$origen/$elegido" "$TMP/descargado.dump.age" || fallo "no pude bajar $elegido" 4
@@ -319,7 +322,8 @@ if [ "$sin_datos" = 1 ]; then
   echo "restaurar: esta copia no trae filas: es la de las pruebas (deploy/README.md §7, paso 9)"
 else
   # `slug` es público: es el final del enlace de su personal. Con él se mira una carta (§8.6, paso 7).
-  echo "restaurantes de esta copia (el final de su enlace, y lo que tenía de alta):"
-  consulta "SELECT format('  %s: %s platillos, %s mesas, %s personas', r.slug, (SELECT count(*) FROM platillo x WHERE x.restaurante_id = r.id AND x.activo), (SELECT count(*) FROM mesa x WHERE x.restaurante_id = r.id AND x.activa), (SELECT count(*) FROM personal_restaurante x WHERE x.restaurante_id = r.id AND x.activo)) FROM restaurante r ORDER BY r.slug"
+  echo "restaurantes de esta copia (el final de su enlace, lo que tenía de alta y sus comandas, con la hora UTC de la última):"
+  # En UTC como el nombre del archivo, y sin `zona_horaria`: una copia de `v0.1.0` no tiene esa columna.
+  consulta "SELECT format('  %s: %s platillos, %s mesas, %s personas, %s', r.slug, (SELECT count(*) FROM platillo x WHERE x.restaurante_id = r.id AND x.activo), (SELECT count(*) FROM mesa x WHERE x.restaurante_id = r.id AND x.activa), (SELECT count(*) FROM personal_restaurante x WHERE x.restaurante_id = r.id AND x.activo), (SELECT CASE count(*) WHEN 0 THEN 'sin comandas' ELSE format('%s comandas, la última %s UTC', count(*), to_char(max(c.creada_en) AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI')) END FROM comanda c WHERE c.restaurante_id = r.id)) FROM restaurante r ORDER BY r.slug"
   echo "restaurar: compara los conteos con lo que esperabas. Si vienes de deploy/README.md §8, sigue en su 8.6, paso 7: mirar una carta y cerrar la puerta"
 fi

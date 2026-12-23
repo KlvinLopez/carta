@@ -7,6 +7,7 @@ y, de lo anterior, uno por día (el de las 04 UTC o, si falta, el primero) duran
 
 from __future__ import annotations
 
+import shutil
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -145,7 +146,7 @@ def test_con_respaldo_dias_1_las_48_horas_siguen_enteras(entorno: dict[str, str]
     assert guardados(entorno) == {NUEVO, *map(nombre, momentos)}
 
 
-# --- Nombres ajenos y archivos a medias ----------------------------------------------------------
+# --- Nombres ajenos, vacíos y lo que llega mal ---------------------------------------------------
 
 
 AJENOS = [
@@ -154,7 +155,6 @@ AJENOS = [
     "2026-12-20T0400Z.dump.age",
     "2026-12-20T040000.dump.age",
     "2026-12-20T040000Z.dump.age.bak",
-    "2026-12-20T040000Z.dump.age.subiendo-0a1b2c3d",
     "2026-12-20T040000Z.dump",
     "2026-12-20T040000Z_dump.age",
     "copia-2026-12-20T040000Z.dump.age",
@@ -179,6 +179,16 @@ def test_un_nombre_que_no_reconoce_no_se_toca_ni_cuenta(entorno: dict[str, str])
     assert borrados(entorno) == []
 
 
+def test_un_nombre_ajeno_tampoco_se_borra_pasados_los_30_dias(entorno: dict[str, str]) -> None:
+    """Con 40 días de llegada: lo único que lo salva es que su nombre no sea el de un respaldo."""
+    ajenos = [a.replace("2026-12-20", "2026-11-17") for a in AJENOS]
+    for ajeno in ajenos:
+        sembrar(entorno, ajeno, AHORA - timedelta(days=40))
+    assert correr(entorno).returncode == 0
+    assert guardados(entorno) == {NUEVO, *ajenos}
+    assert borrados(entorno) == []
+
+
 def test_un_archivo_vacio_no_cuenta_como_el_del_dia(entorno: dict[str, str]) -> None:
     vacio = sembrar(entorno, datetime(2026, 12, 20, 4, 0, 5, tzinfo=UTC), contenido=b"")
     bueno = sembrar(entorno, datetime(2026, 12, 20, 9, 0, 5, tzinfo=UTC))
@@ -187,31 +197,26 @@ def test_un_archivo_vacio_no_cuenta_como_el_del_dia(entorno: dict[str, str]) -> 
     assert guardados(entorno) == {NUEVO, reciente, bueno, vacio}
 
 
-def test_una_subida_a_medias_no_queda_con_nombre_de_respaldo(entorno: dict[str, str]) -> None:
+def test_lo_que_llega_con_otro_tamano_se_borra_y_no_se_poda(entorno: dict[str, str]) -> None:
+    """No es un respaldo y no puede quedarse con nombre de respaldo: se quita ése y nada más."""
     sembrar_cinco_dias(entorno)
     antes = guardados(entorno)
-    resultado = correr({**entorno, "COPIA_A_MEDIAS": "1"})
-    assert resultado.returncode != 0
-    (parcial,) = guardados(entorno) - antes
-    assert parcial.startswith(NUEVO + ".subiendo-") and not parcial.endswith(".dump.age")
-    assert borrados(entorno) == []
-
-
-def test_lo_que_llega_con_otro_tamano_tampoco(entorno: dict[str, str]) -> None:
-    sembrar_cinco_dias(entorno)
     resultado = correr({**entorno, "TAMANO_REMOTO_FALSO": "1"})
     assert resultado.returncode == 1
     assert "no coincide" in resultado.stderr
-    assert NUEVO not in guardados(entorno)
-    assert borrados(entorno) == []
+    assert borrados(entorno) == [NUEVO]
+    assert guardados(entorno) == antes
 
 
-def test_una_subida_a_medias_de_antes_no_ocupa_el_lugar_de_un_dia(entorno: dict[str, str]) -> None:
-    llegado = datetime(2026, 12, 20, 4, 0, 15, tzinfo=UTC)
-    parcial = sembrar(entorno, dia(20, 4) + ".subiendo-99aabbcc", llegado)
-    bueno = sembrar(entorno, datetime(2026, 12, 20, 5, 0, 5, tzinfo=UTC))
-    assert correr(entorno).returncode == 0
-    assert guardados(entorno) == {NUEVO, bueno, parcial}
+def test_si_ademas_no_se_puede_borrar_lo_dice(entorno: dict[str, str]) -> None:
+    sembrar_cinco_dias(entorno)
+    antes = guardados(entorno)
+    resultado = correr({**entorno, "TAMANO_REMOTO_FALSO": "1", "BORRADO_FALLA": NUEVO})
+    assert resultado.returncode == 1
+    assert "no coincide" in resultado.stderr
+    assert f"no pude borrar {NUEVO}" in resultado.stderr
+    assert borrados(entorno) == [NUEVO]
+    assert guardados(entorno) == antes | {NUEVO}
 
 
 # --- La lista de R2 ------------------------------------------------------------------------------
@@ -238,6 +243,35 @@ def test_si_la_lista_falla_o_llega_vacia_no_borra_nada(
     assert "no se borró nada" in resultado.stderr
     assert borrados(entorno) == []
     assert guardados(entorno) == antes | {NUEVO}
+
+
+def test_si_awk_falla_a_medias_no_borra_nada(entorno: dict[str, str], tmp_path: Path) -> None:
+    """Lo que alcanzó a escribir antes de caerse no se ejecuta."""
+    awk = tmp_path / "bin" / "awk"
+    awk.write_text(f'#!/bin/sh\n{shutil.which("awk")} "$@" | head -n 3\nexit 2\n')
+    awk.chmod(0o755)
+    sembrar_cinco_dias(entorno)
+    antes = guardados(entorno)
+    resultado = correr(entorno)
+    assert resultado.returncode == 1
+    assert "no se borró nada" in resultado.stderr
+    assert borrados(entorno) == []
+    assert guardados(entorno) == antes | {NUEVO}
+
+
+@pytest.mark.parametrize("borrado", ["BORRADO_FALLA", "OTRO_BORRA_ANTES"])
+def test_si_el_segundo_listado_falla_sale_en_rojo_y_no_borra_mas(
+    entorno: dict[str, str], borrado: str
+) -> None:
+    """El segundo listado sólo confirma un borrado que falló: sin él no se da por bueno."""
+    sembrar_cinco_dias(entorno)
+    atorado = dia(23, 7)
+    valor = atorado if borrado == "BORRADO_FALLA" else "1"
+    resultado = correr({**entorno, borrado: valor, "SEGUNDA_LSF_FALLA": "1"})
+    assert resultado.returncode == 1, resultado.stdout
+    assert "no pude borrar" in resultado.stderr
+    assert "listo" not in resultado.stdout
+    assert registro(entorno)[-1].startswith("rclone lsf ")
 
 
 def test_si_un_borrado_falla_sale_con_error_y_la_siguiente_termina(
@@ -311,6 +345,27 @@ def test_un_reloj_adelantado_no_le_quita_el_lugar_al_respaldo_de_verdad(
     assert guardados(entorno) == {NUEVO, reciente, real, falso}
 
 
+@pytest.mark.parametrize("desfase", [3600, -3600])
+def test_una_hora_justa_de_diferencia_todavia_poda(entorno: dict[str, str], desfase: int) -> None:
+    sembrar_cinco_dias(entorno)
+    mal = AHORA + timedelta(seconds=desfase)
+    resultado = correr(a_las(entorno, mal, AHORA))
+    assert resultado.returncode == 0, resultado.stderr
+    assert guardados(entorno) == esperados_de_cinco_dias() - {NUEVO} | {nombre(mal)}
+
+
+@pytest.mark.parametrize("desfase", [3601, -3601])
+def test_un_segundo_mas_de_una_hora_ya_no_borra_nada(entorno: dict[str, str], desfase: int) -> None:
+    sembrar_cinco_dias(entorno)
+    antes = guardados(entorno)
+    mal = AHORA + timedelta(seconds=desfase)
+    resultado = correr(a_las(entorno, mal, AHORA))
+    assert resultado.returncode == 1
+    assert "reloj" in resultado.stderr
+    assert borrados(entorno) == []
+    assert guardados(entorno) == antes | {nombre(mal)}
+
+
 def test_las_edades_se_miden_con_el_reloj_de_r2_no_con_el_del_contenedor(
     entorno: dict[str, str],
 ) -> None:
@@ -327,6 +382,46 @@ def test_la_zona_horaria_del_contenedor_no_cuenta(entorno: dict[str, str]) -> No
     resultado = correr({**entorno, "TZ": "America/Mexico_City"})
     assert resultado.returncode == 0, resultado.stderr
     assert guardados(entorno) == esperados_de_cinco_dias()
+
+
+@pytest.mark.parametrize(
+    "ahora",
+    [
+        datetime(2027, 1, 2, 5, tzinfo=UTC),  # cruza fin de año
+        datetime(2027, 3, 2, 5, tzinfo=UTC),  # febrero de 28
+        datetime(2028, 3, 2, 5, tzinfo=UTC),  # y de 29
+    ],
+)
+def test_fin_de_ano_y_febrero(entorno: dict[str, str], ahora: datetime) -> None:
+    momentos = cada_hora(ahora - timedelta(days=5), ahora)
+    for momento in momentos:
+        sembrar(entorno, momento)
+    resultado = correr(a_las(entorno, ahora))
+    assert resultado.returncode == 0, resultado.stderr
+    frontera = ahora - timedelta(hours=48)
+    esperados = {nombre(ahora)} | {nombre(m) for m in momentos if m >= frontera or m.hour == 4}
+    esperados.add(nombre(momentos[0]))  # el primer día empieza a las 05:00: queda su primero
+    assert guardados(entorno) == esperados
+    assert "no cuadra" not in resultado.stdout
+
+
+@pytest.mark.parametrize(
+    ("extra", "listados"),
+    [({}, 1), ({"BORRADO_FALLA": dia(23, 7)}, 2), ({"TAMANO_REMOTO_FALSO": "1"}, 0)],
+)
+def test_cada_orden_de_rclone_lleva_su_plazo(
+    entorno: dict[str, str], extra: dict[str, str], listados: int
+) -> None:
+    """Se compara lo que se ejecutó con lo que pasó por `timeout`, también al borrar."""
+    sembrar_cinco_dias(entorno)
+    correr({**entorno, **extra})
+    ejecutadas = [linea for linea in registro(entorno) if linea.startswith("rclone ")]
+    plazos = Path(entorno["PLAZOS"]).read_text(encoding="utf-8").splitlines()
+    assert any(linea.startswith("rclone deletefile ") for linea in ejecutadas)
+    assert sum(linea.startswith("rclone lsf ") for linea in ejecutadas) == listados
+    assert [p.removeprefix("900 ") for p in plazos if p.startswith("900 ")] == ejecutadas
+    assert [p for p in plazos if not p.startswith("900 ")] == [plazos[0]]
+    assert plazos[0].startswith("1800 pg_dump ")
 
 
 # --- Días sin respaldos y corridas repetidas -----------------------------------------------------
@@ -356,8 +451,12 @@ def test_tras_dos_dias_sin_respaldos_se_conserva_el_ultimo_de_antes(
         datetime(2026, 12, 24, tzinfo=UTC), datetime(2026, 12, 24, 14, tzinfo=UTC)
     ):
         sembrar(entorno, momento)
+    # Después del último bueno: uno vacío y uno cuyo nombre no cuadra con su llegada. No son buenos,
+    # así que no pueden ocupar su lugar.
+    vacio = sembrar(entorno, datetime(2026, 12, 24, 15, 0, 5, tzinfo=UTC), contenido=b"")
+    mal_fechado = sembrar(entorno, dia(24, 20), datetime(2026, 12, 24, 16, 0, tzinfo=UTC))
     assert correr(entorno).returncode == 0
-    assert guardados(entorno) == {NUEVO, dia(24, 4), dia(24, 13)}
+    assert guardados(entorno) == {NUEVO, dia(24, 4), dia(24, 13), vacio, mal_fechado}
 
 
 def test_tras_un_paro_de_40_dias_queda_el_nuevo(entorno: dict[str, str]) -> None:
@@ -383,13 +482,13 @@ def test_correrla_dos_veces_da_lo_mismo(entorno: dict[str, str]) -> None:
 
 
 def test_dos_corridas_en_el_mismo_segundo(entorno: dict[str, str]) -> None:
-    assert correr(entorno).returncode == 0
-    assert correr(entorno).returncode == 0
+    """Escriben el mismo nombre: la segunda sólo lo reemplaza por otro archivo completo."""
+    assert correr({**entorno, "VOLCADO": "PGDMP la primera"}).returncode == 0
+    assert correr({**entorno, "VOLCADO": "PGDMP la segunda, más larga"}).returncode == 0
     assert guardados(entorno) == {NUEVO}
-    partes = [linea.split()[-1] for linea in registro(entorno) if "rclone moveto " in linea]
-    origenes = [linea.split()[-2] for linea in registro(entorno) if "rclone moveto " in linea]
-    assert len(set(origenes)) == 2, "cada corrida sube con su propio nombre provisional"
-    assert len(set(partes)) == 1
+    contenido = (carpeta(entorno) / NUEVO).read_bytes()
+    assert contenido == "age-encryption.org/v1\nPGDMP la segunda, más larga".encode()
+    assert borrados(entorno) == []
 
 
 def test_dos_corridas_encimadas_no_se_estorban(entorno: dict[str, str], tmp_path: Path) -> None:

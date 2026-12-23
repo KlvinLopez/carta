@@ -8,6 +8,7 @@ aparezcan en ninguna salida.
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
@@ -638,6 +639,12 @@ def test_el_horario_que_espera_estado_es_el_de_las_guias() -> None:
     assert guia.count(f"| **Deploy → Cron Schedule** | `{railway.CRON_DEL_RESPALDO}`") == 2
     nube = (raiz / "deploy" / "vps" / "cloud-init.yml").read_text(encoding="utf-8")
     assert f"{railway.CRON_DEL_RESPALDO} carta " in nube
+    for ruta in ("deploy/README.md", "deploy/respaldo/README.md", "docs/plan/05_Operacion.md"):
+        texto = (raiz / ruta).read_text(encoding="utf-8")
+        # Todo horario que esos documentos escriban es ése: una mención correcta no tapa otra vieja.
+        campo = r"[0-9*/,-]+"
+        horarios = re.findall(rf"`({campo}(?: {campo}){{4}})`", texto)
+        assert horarios and set(horarios) == {railway.CRON_DEL_RESPALDO}, (ruta, horarios)
 
 
 # ── Despliegues, logs, redesplegar, dominios ─────────────────────────────────

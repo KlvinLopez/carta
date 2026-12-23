@@ -31,16 +31,16 @@ def test_respaldo_completo_en_orden_y_con_el_archivo_en_el_bucket(entorno: dict[
     resultado = correr(entorno)
     assert resultado.returncode == 0, resultado.stderr
     ordenes = [linea.split(" ", 1)[0] for linea in registro(entorno)]
-    assert ordenes == ["pg_dump", "age", "rclone", "rclone", "rclone", "rclone"]
+    assert ordenes == ["pg_dump", "age", "rclone", "rclone", "rclone"]
     lineas = registro(entorno)
     assert "--format=custom" in lineas[0] and "--no-password" in lineas[0]
     assert "--recipient " + CLAVE_PUBLICA in lineas[1]
-    assert lineas[2].startswith("rclone copyto ") and ".dump.age.subiendo-" in lineas[2]
+    assert lineas[2].startswith("rclone copyto ") and lineas[2].endswith(".dump.age")
     assert lineas[3].startswith("rclone size --json r2:carta-privado/respaldos/staging/")
-    assert lineas[4].startswith("rclone moveto ") and lineas[4].endswith(".dump.age")
-    assert lineas[5] == (
+    assert lineas[3].split()[-1] == lineas[2].split()[-1]  # se mide el mismo objeto que se subió
+    assert lineas[4] == (
         "rclone lsf --files-only --use-server-modtime --format tsp --separator ; "
-        "r2:carta-privado/respaldos/staging"
+        "--time-format unix r2:carta-privado/respaldos/staging"
     )
     subidos = list((Path(entorno["BUCKET"]) / "carta-privado" / "respaldos" / "staging").iterdir())
     assert len(subidos) == 1 and subidos[0].name.endswith(".dump.age")
@@ -57,6 +57,18 @@ def test_la_contrasena_viaja_por_pgpassword_decodificada_y_nunca_en_argv(
     visto = Path(entorno["ENTORNO_VISTO"]).read_text(encoding="utf-8")
     assert "PGPASSWORD=s@cr3t:o " in visto  # %40 → @, %3A → :
     assert "PGHOST=postgres PGPORT=5432 PGUSER=carta PGDATABASE=carta_db PGSSLMODE=require" in visto
+
+
+def test_una_arroba_sin_codificar_en_la_contrasena_no_parte_la_direccion(
+    entorno: dict[str, str],
+) -> None:
+    """Se corta en la última `@`: antes, un trozo de la contraseña acababa de nombre del servidor."""
+    url = ENTORNO_BASE["DATABASE_URL"].replace("s%40cr3t", "s@cr3t")
+    resultado = correr({**entorno, "DATABASE_URL": url})
+    assert resultado.returncode == 0, resultado.stderr
+    visto = Path(entorno["ENTORNO_VISTO"]).read_text(encoding="utf-8")
+    assert "PGPASSWORD=s@cr3t:o PGHOST=postgres PGPORT=5432 PGUSER=carta " in visto
+    assert "cr3t" not in resultado.stdout + resultado.stderr
 
 
 def test_respaldo_dias_cero_o_no_numerico_falla_antes_de_tocar_la_base(
@@ -108,13 +120,6 @@ def test_si_pg_dump_falla_el_script_falla_sin_subir_nada(entorno: dict[str, str]
     assert not any((Path(entorno["BUCKET"])).rglob("*.age"))
 
 
-def test_tamano_remoto_distinto_falla_con_1_y_no_poda(entorno: dict[str, str]) -> None:
-    resultado = correr({**entorno, "TAMANO_REMOTO_FALSO": "1"})
-    assert resultado.returncode == 1
-    assert "no coincide" in resultado.stderr
-    assert not any(linea.startswith("rclone delete") for linea in registro(entorno))
-
-
 @pytest.mark.parametrize("orden", ["pg_dump", "rclone copyto"])
 def test_una_orden_colgada_se_corta_y_la_corrida_sale_en_rojo(
     entorno: dict[str, str], orden: str
@@ -126,6 +131,15 @@ def test_una_orden_colgada_se_corta_y_la_corrida_sale_en_rojo(
     assert plazos[0].startswith("1800 pg_dump ")
     assert all(p.startswith("900 rclone ") for p in plazos[1:])
     assert not list(Path(entorno["BUCKET"]).rglob("*.dump.age"))
+
+
+def test_si_no_se_puede_medir_lo_subido_se_queda_y_no_se_poda(entorno: dict[str, str]) -> None:
+    """Sin saber el tamaño no se borra: S3 no deja objetos a medias y puede estar entero."""
+    resultado = correr({**entorno, "PLAZO_VENCE": "rclone size"})
+    assert resultado.returncode == 1
+    assert "no pude comprobar el tamaño" in resultado.stderr
+    assert len(list(Path(entorno["BUCKET"]).rglob("*.dump.age"))) == 1
+    assert [linea.split()[1] for linea in registro(entorno)[2:]] == ["copyto"]
 
 
 def test_rclone_sin_archivo_de_configuracion(entorno: dict[str, str]) -> None:

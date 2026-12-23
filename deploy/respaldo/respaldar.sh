@@ -66,9 +66,11 @@ case "$RESPALDO_CLAVE_AGE" in
 esac
 
 # --- 1. DATABASE_URL → PG* (libpq). Forma: esquema://usuario:clave@host[:puerto]/base[?consulta]
+# Se corta en la ÚLTIMA `@`: con una contraseña que la traiga sin codificar, cortar en la primera
+# mandaría un trozo de ella como nombre del servidor (y al log).
 sin_esquema="${DATABASE_URL#*://}"
 case "$sin_esquema" in
-  *@*) credenciales="${sin_esquema%%@*}"; resto="${sin_esquema#*@}" ;;
+  *@*) credenciales="${sin_esquema%@*}"; resto="${sin_esquema##*@}" ;;
   *) credenciales=""; resto="$sin_esquema" ;;
 esac
 case "$resto" in
@@ -132,15 +134,22 @@ rm -f "$TMP/base.dump"
 TAMANO="$(wc -c < "$TMP/$ARCHIVO" | tr -d ' ')"
 [ "$TAMANO" -gt 0 ] || fallo "el archivo cifrado salió vacío"
 
-# --- 4. Subida con nombre provisional, comprobación del tamaño y cambio de nombre. ---------
-# Un archivo a medias nunca llega a llamarse como un respaldo: `restaurar.sh` y la poda sólo miran
-# los que terminan en `.dump.age`. El sufijo al azar separa dos corridas del mismo segundo.
-PROVISIONAL="$ARCHIVO.subiendo-$(od -An -N4 -tx1 /dev/urandom | tr -d ' \n')"
+# --- 4. Subida y comprobación del tamaño. ----------------------------------------------------
+# Directo a su nombre: S3 no deja objetos a medias (un corte no publica nada), así que lo que termina
+# en `.dump.age` está entero. Dos corridas en el mismo segundo escriben el mismo nombre y la segunda
+# sólo lo reemplaza por otro archivo completo.
 echo "respaldo: subiendo $ARCHIVO ($TAMANO bytes) a $DESTINO"
-r2 copyto --retries 3 "$TMP/$ARCHIVO" "$DESTINO/$PROVISIONAL"
-REMOTO="$(r2 size --json "$DESTINO/$PROVISIONAL" | sed -e 's/.*"bytes":[[:space:]]*\([0-9]*\).*/\1/')"
-[ "$REMOTO" = "$TAMANO" ] || fallo "el tamaño remoto ($REMOTO) no coincide con el local ($TAMANO)"
-r2 moveto "$DESTINO/$PROVISIONAL" "$DESTINO/$ARCHIVO"
+r2 copyto --retries 3 "$TMP/$ARCHIVO" "$DESTINO/$ARCHIVO"
+# A un archivo y no por tubería: sin `pipefail` el fallo de `rclone` pasaría por un tamaño distinto.
+r2 size --json "$DESTINO/$ARCHIVO" > "$TMP/tamano" ||
+  fallo "no pude comprobar el tamaño de $ARCHIVO: se queda como está y no se podó"
+REMOTO="$(sed -e 's/.*"bytes":[[:space:]]*\([0-9]*\).*/\1/' "$TMP/tamano")"
+if [ "$REMOTO" != "$TAMANO" ]; then
+  # Lo que llegó no es lo que salió: no puede quedarse con nombre de respaldo. Sólo se quita ése.
+  r2 deletefile "$DESTINO/$ARCHIVO" ||
+    fallo "el tamaño remoto ($REMOTO) no coincide con el local ($TAMANO) y no pude borrar $ARCHIVO: bórralo a mano en R2"
+  fallo "el tamaño remoto ($REMOTO) no coincide con el local ($TAMANO): borré $ARCHIVO y no se podó"
+fi
 
 # --- 5. Poda (B24). ------------------------------------------------------------------------
 # Se quedan: todos los de las últimas 48 horas; de lo anterior, uno por día (el de las 04 UTC o, si
@@ -150,13 +159,13 @@ r2 moveto "$DESTINO/$PROVISIONAL" "$DESTINO/$ARCHIVO"
 # Un nombre que no es de un respaldo no se toca. Uno vacío, o cuyo nombre dice una hora a más de 60
 # minutos de la de su llegada, no cuenta como el de ningún día y sólo sale al pasar RESPALDO_DIAS.
 echo "respaldo: podando en $DESTINO (todo lo de 48 horas y uno por día durante $RESPALDO_DIAS días)"
-export TZ=UTC
-r2 lsf --files-only --use-server-modtime --format tsp --separator ';' "$DESTINO" > "$TMP/lista" ||
+# En segundos desde 1970: sin eso `lsf` escribe la hora en la zona del contenedor.
+r2 lsf --files-only --use-server-modtime --format tsp --separator ';' --time-format unix "$DESTINO" > "$TMP/lista" ||
   fallo "no pude listar $DESTINO: no se borró nada"
 
 codigo=0
 awk -v nuevo="$ARCHIVO" -v tamano="$TAMANO" -v dias="$RESPALDO_DIAS" '
-  # «AAAA-MM-DD…» y su hora → segundos desde 1970, en UTC.
+  # La fecha del nombre («AAAA-MM-DD…») y su hora → segundos desde 1970, en UTC.
   function segundos(f, h, m, s,   a, mes, ya, dias) {
     a = substr(f, 1, 4) + 0
     mes = substr(f, 6, 2) + 0
@@ -166,11 +175,12 @@ awk -v nuevo="$ARCHIVO" -v tamano="$TAMANO" -v dias="$RESPALDO_DIAS" '
     dias += int((153 * (mes - 3) + 2) / 5) + substr(f, 9, 2) - 1 - 719468
     return dias * 86400 + h * 3600 + m * 60 + s
   }
-  # Cada línea: «AAAA-MM-DD HH:MM:SS;bytes;nombre». El nombre es todo lo que sigue.
+  # Cada línea: «segundos;bytes;nombre». El nombre es todo lo que sigue.
   {
     p = index($0, ";")
     if (!p) next
     llego = substr($0, 1, p - 1)
+    if (llego !~ /^[0-9]+$/) next
     resto = substr($0, p + 1)
     q = index(resto, ";")
     if (!q) next
@@ -179,7 +189,7 @@ awk -v nuevo="$ARCHIVO" -v tamano="$TAMANO" -v dias="$RESPALDO_DIAS" '
     n++
     N[n] = nombre
     B[n] = substr(resto, 1, q - 1) + 0
-    R[n] = segundos(llego, substr(llego, 12, 2), substr(llego, 15, 2), substr(llego, 18, 2))
+    R[n] = llego + 0
     difiere = R[n] - segundos(nombre, substr(nombre, 12, 2), substr(nombre, 14, 2), substr(nombre, 16, 2))
     CUADRA[n] = (difiere <= 3600 && difiere >= -3600)
     if (nombre == nuevo) yo = n

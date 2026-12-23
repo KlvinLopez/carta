@@ -349,7 +349,7 @@ Abre la terminal **dentro del clon** (Windows: `cd "$env:USERPROFILE\carta-resta
 
 ### Producción: que el respaldo de la última hora existe
 
-Cloudflare → **R2 Object Storage** → `carta-privado-produccion` → carpeta `respaldos/produccion/`: debe haber un archivo `.dump.age` de la última hora (el servicio `respaldo` de producción corre cada hora en punto; el nombre lleva día y hora en UTC, 6 más que en Ciudad de México). Uno que termina en `.subiendo-…` es una subida que no acabó: no es un respaldo. Quedan todos los de 48 horas y, de antes, uno por día durante 30. ¿Sólo llega uno al día, el de `T04`? Falta cambiar el horario: [`railway/README.md`](railway/README.md) §D. Si no está, abre el servicio `respaldo` de producción → **Deployments** → el último → **View Logs**. La primera restauración de la lista es la de staging; la de producción se repite con el token del bucket de producción y `--entorno produccion` cuando haya datos de un restaurante real.
+Cloudflare → **R2 Object Storage** → `carta-privado-produccion` → carpeta `respaldos/produccion/`: debe haber un archivo `.dump.age` de la última hora (el servicio `respaldo` de producción corre cada hora en punto; el nombre lleva día y hora en UTC, 6 más que en Ciudad de México). Quedan todos los de 48 horas y, de antes, uno por día durante 30. ¿Sólo llega uno al día, el de `T04`? Falta cambiar el horario: [`railway/README.md`](railway/README.md) §D. Si no está, abre el servicio `respaldo` de producción → **Deployments** → el último → **View Logs**. La primera restauración de la lista es la de staging; la de producción se repite con el token del bucket de producción y `--entorno produccion` cuando haya datos de un restaurante real.
 
 ### Qué hace la sesión de nube (y qué no)
 
@@ -508,7 +508,7 @@ Usa el **primer renglón que puedas**. Para A y B, mira en Railway → **producc
 
 Cada bloque se copia y se pega en la terminal (**¿Mac o Linux?** Las mismas órdenes, en 8.12). Si hay que cambiarle algo, hazlo antes en el Bloc de notas. Después de pegar, pulsa **Enter**. **No cierres la ventana** hasta el paso 8. Si se cierra, abre otra y repite la línea `cd` del paso 1, el 4 y el 5; si ya habías restaurado, `$BASE` es **el nombre que apuntaste**: `$BASE = "carta_restauracion_…"`.
 
-1. **Prepara la herramienta.** En tu carpeta personal deben estar `llave-age.txt` y `restaurar-produccion.env`; si no, créalos con lo que guarda tu gestor de contraseñas (§7, pasos 4 y 5). Abre Docker Desktop y espera **Engine running**. Abre **PowerShell** y pega:
+1. **Prepara la herramienta.** En tu carpeta personal deben estar `llave-age.txt` y `restaurar-produccion.env`; si no, créalos con lo que guarda tu gestor de contraseñas (§7, pasos 4 y 5). (¿Bajaste el ZIP? Renombra `carta-restaurar` y baja otro (§7, paso 2); ignora que `git pull` falle.) Con Docker Desktop en **Engine running**, abre **PowerShell** y pega:
 
    ```powershell
    cd "$env:USERPROFILE\carta-restaurar"
@@ -516,8 +516,8 @@ Cada bloque se copia y se pega en la terminal (**¿Mac o Linux?** Las mismas ór
    docker build -t carta-respaldo deploy/respaldo
    ```
 
-   Tarda uno o dos minutos y debe terminar sin líneas de `ERROR` (si bajaste el ZIP, `git pull` falla y no importa). ¿No encuentra el *daemon* o el *engine*? Docker Desktop no está abierto.
-2. **Crea la base nueva, vacía.** Railway → selector en **produccion** → **+ New** → **Database** → **Add PostgreSQL**. Sale una tarjeta con sufijo, por ejemplo `Postgres-k3x9`. **Apunta su nombre exacto y no lo cambies.** Pulsa **Deploy** en la franja y espera **Active**, con su disco debajo.
+   Tarda uno o dos minutos y debe terminar sin líneas de `ERROR`. ¿No encuentra el *daemon* o el *engine*? Docker Desktop no está abierto.
+2. **Crea la base nueva, vacía.** Railway → **produccion** → **+ New** → **Database** → **Add PostgreSQL**. Sale una tarjeta con sufijo, por ejemplo `Postgres-k3x9`. **Apunta su nombre exacto y no lo cambies.** Pulsa **Deploy** en la franja y espera **Active**, con su disco debajo.
    - En **Settings** → **Source** la imagen debe terminar en `:18` **[ensayo]**. Si no, para y díselo a la maestra.
 3. **Ábrele una puerta a internet, sólo por un rato.** Tarjeta **nueva** → **Settings** → **Networking** → **Public Access** → actívalo. Sale una dirección como `algo.proxy.rlwy.net:12345`: lo de antes de los dos puntos es el **host**; el número, el **puerto**.
 4. **Escribe a qué base te conectas.** Cambia el host y el puerto por los del paso 3 y pega estas dos líneas:
@@ -534,11 +534,10 @@ Cada bloque se copia y se pega en la terminal (**¿Mac o Linux?** Las mismas ór
    ```
 
    Ahora ve a Railway, tarjeta nueva → **Variables** → `PGPASSWORD` → copiar. Vuelve a la terminal, pégala con el **botón derecho** del ratón y pulsa Enter: sólo se ven asteriscos **[ensayo]**.
-5. **Elige el respaldo y escribe su día y su hora.** El nombre de cada archivo dice cuándo se hizo, **en UTC**: súmale 6 a tu hora del daño. En R2 (8.5, C) busca **el último de antes** y copia su día y su hora, sin minutos: daño el 26 a las 21:10 → el 27 a las 03:10 UTC → `2026-12-27T03`, que se hizo a las 21:00.
+5. **Elige el respaldo.** El nombre de cada archivo dice cuándo se hizo, **en UTC**: súmale 6 a la hora **del daño**, no a la del aviso. En R2 (8.5, C) copia día y hora, sin minutos, **del último de antes**: daño el 26 a las 20:40 (te llaman a las 21:10) → el 27 a las 02:40 UTC → `2026-12-27T02`, que se hizo a las 20:00.
 
-   - **Tu archivo dura 48 horas** (¿hoy no restauras? 8.12). Después queda uno al día: el último `T04` **anterior** a tu hora en UTC.
-   - **¿Daño en los primeros minutos de una hora?** Toma el de la hora anterior.
-   - **Nunca escribas `ultimo`** (es para el mensual): puede traer el daño, o ser de una base que ya estaba vacía.
+   - **Tu archivo dura 48 horas** (¿hoy no restauras? 8.12). Después queda uno al día (`T04` o, si falta, el primero): el último **anterior** a tu hora en UTC.
+   - **Nunca escribas `ultimo`** (es para el mensual): puede traer el daño o una base ya vacía.
 
    Cambia el día y la hora y pega las tres líneas. La última te enseña el nombre de la base: **apúntalo**.
 
@@ -547,7 +546,7 @@ Cada bloque se copia y se pega en la terminal (**¿Mac o Linux?** Las mismas ór
    $BASE = "carta_restauracion_" + $FECHA.Replace("-", "").Replace("T", "_")
    $BASE
    ```
-6. **Restaura.** Este bloque se pega tal cual. Toma el último archivo de esa hora.
+6. **Restaura.** Este bloque se pega tal cual. Toma el primer archivo de esa hora.
 
    ```powershell
    docker run --rm --env-file "$env:USERPROFILE\restaurar-produccion.env" `
@@ -556,14 +555,14 @@ Cada bloque se copia y se pega en la terminal (**¿Mac o Linux?** Las mismas ór
      sh /repo/scripts/restaurar.sh $FECHA --entorno produccion --llave /llave-age.txt --base $BASE --crear
    ```
 
-   Puede pasar un minuto o más sin que se mueva nada. **Bien:** ves «restaurar: listo en N s …» y, al final, cada restaurante con el final de su enlace y sus platillos, mesas y personas. **Apunta la hora de la copia:** la del nombre que sale tras «bajando», menos 6. **Sin «listo», esa base no se usa**; busca el mensaje:
+   Tarda un minuto o más. **Bien:** ves «restaurar: listo en N s …» y, al final, cada restaurante con lo suyo. El nombre tras «bajando» y la última comanda deben ser **anteriores al daño, minutos incluidos** (en UTC); si no, repite 5 y 6 con la hora de antes. **Apunta la hora de la copia:** la de ese nombre, menos 6. **Sin «listo», esa base no se usa**; busca el mensaje:
 
    | Mensaje | Qué hacer |
    |---|---|
    | «la fecha debe ser AAAA-MM-DD o ultimo» | Te faltó cambiar el día y la hora del paso 5 |
    | «PGHOST no es el nombre de un servidor» · «PGPORT no es un puerto» · «no pude conectarme al servidor de PostgreSQL» | Host, puerto o contraseña mal copiados, o la puerta del paso 3 no está abierta. Repite el paso 4 |
    | «no pude listar r2:…» | El token de R2 o el nombre del bucket en `restaurar-produccion.env` |
-   | «no hay respaldo de '…'» | No hay archivo de esa hora: busca en R2 el anterior (paso 5) |
+   | «no hay respaldo de '…'» | Busca en R2 el anterior (paso 5) |
    | «la llave no existe o no se puede leer» · «la llave no abre el archivo» | `llave-age.txt` no está en tu carpeta personal, o no es la llave completa. Si no lo encuentra, Docker crea ahí una **carpeta** con ese nombre: bórrala, guarda el archivo (§7, paso 5) y repite |
    | «ya tiene objetos» · «otra conexión sigue abierta en la base» · «age no pudo verificar el archivo completo» | Esa base ya no sirve. **Usa otro nombre:** pega `$BASE = $BASE + "_b"`, apúntalo y repite el paso 6 |
    | «esta copia no trae ningún restaurante» | Se hizo cuando la base ya estaba vacía: repite el paso 5 con un archivo anterior, y el 6 |
@@ -577,7 +576,7 @@ Cada bloque se copia y se pega en la terminal (**¿Mac o Linux?** Las mismas ór
    docker run --rm -e PGHOST -e PGPORT -e PGPASSWORD -e PGUSER=postgres -e PGSSLMODE=require -v "${PWD}:/repo:ro" -w /repo/deploy/recuperacion carta-respaldo psql -d "$BASE" -v restaurante=la-ceiba -P pager=off -f carta_de_antes.sql
    ```
 
-   Sale su carta: categoría, platillo, precio y si estaba agotado. **¿Vienes de 8.4? Cópiala ahora en un archivo:** al cerrar la ventana se va. ¿Está mal? Repite el paso 5 con un archivo anterior, y el 6. (Si vas a encender `v0.2.0` o `v0.1.0`, haz ahora lo que dice 8.12.)
+   Sale su carta: categoría, platillo, precio y si estaba agotado. **¿Vienes de 8.4? Cópiala ahora en un archivo:** al cerrar la ventana se va. ¿Está mal? Repite el paso 5 con un archivo anterior, y el 6. (¿Vas a encender `v0.2.0` o `v0.1.0`? Haz ahora 8.12.)
 8. **Cierra la puerta.** La misma tarjeta del paso 3 → **Settings** → **Networking** → quita **Public Access** (papelera o **Remove** **[ensayo]**). La dirección `…proxy.rlwy.net` debe desaparecer; el cambio es inmediato, **no pulses Deploy**. Cierra la ventana de PowerShell: con ella se va la contraseña. **Borra de tu carpeta personal `llave-age.txt`, `restaurar-produccion.env` y `restaurar.env`,** y vacía la papelera: viven en tu gestor de contraseñas.
 9. **¿Vienes de 8.4? Para aquí y vuelve.** Si no, ve a **8.7**. Su pestaña **Data** sale vacía: es normal, tu base es `carta_restauracion_…`.
 
@@ -690,7 +689,7 @@ No cambies `SECRET_KEY`, salvo por un ataque (8.1): echa a todo el mundo.
 
 **Al día siguiente:**
 
-- [ ] En R2, `respaldos/produccion/` tiene un archivo **hecho después de que encendiste la base nueva** (sale en la hora en punto). **Hasta entonces, la base nueva no tiene copia.** Si no llega: **respaldo** → **Deployments** → **View Logs**.
+- [ ] En R2, `respaldos/produccion/` tiene un archivo **posterior al encendido de la base nueva**. En **respaldo** → **Deployments** → **View Logs**, «volcando» nombra tras la `@` la tarjeta nueva (¿vieja? 8.7, paso 3, y su **Redeploy**; ¿no llegó? dice por qué).
 - [ ] Le contaste a la maestra qué pasó y a qué hora, y cómo se llaman la tarjeta y la base nuevas (no las renombres), para corregir [`railway/README.md`](railway/README.md) §E.
 - [ ] **Si fue un ataque**, cambia con la maestra las llaves que faltan en **api** (`ANTHROPIC_API_KEY`, `CLOUDFLARE_API_TOKEN`, `RESEND_API_KEY`, `METRICAS_TOKEN`, `SECRETO_DEL_BORDE`) y crea otra vez el token `maestra-staging` ([`railway/README.md`](railway/README.md) §F, punto 7).
 - [ ] Si la base de antes existe, ponte una alarma a 7 días para borrarla.
@@ -759,7 +758,7 @@ docker run --rm --env-file ~/restaurar-produccion.env \
 # Paso 7: la misma de Windows
 ```
 
-**Guardar un respaldo antes de que se borre** (es de una hora y hoy no vas a restaurar). Cloudflare → **R2** → `carta-privado-produccion` → `respaldos/produccion/` → el archivo → **Download** **[ensayo]**, y guárdalo en la carpeta `carta-restaurar`. Sigue cifrado. Al restaurar, en 8.6, paso 6, cambia `$FECHA --entorno produccion` por `--archivo /repo/` y el nombre del archivo; antes, `$BASE = "carta_restauracion_…"`. Bórralo de la carpeta al terminar.
+**Guardar un respaldo antes de que se borre** (es de una hora y hoy no vas a restaurar). Cloudflare → **R2** → `carta-privado-produccion` → `respaldos/produccion/` → el archivo → **Download** **[ensayo]**, y guárdalo en la carpeta `carta-restaurar`. Sigue cifrado. Al restaurar, en 8.6, paso 6, cambia `$FECHA --entorno produccion` por `--archivo /repo/` y el nombre del archivo; antes, `$BASE = "carta_restauracion_…"`. **Bórralo antes de 30 días**, lo hayas usado o no: de esa carpeta, de Descargas y de la papelera.
 
 **La versión del código y la de la base.** En los dos primeros casos no tienes que hacer nada; los dos se ejecutaron en local con [`scripts/probar_restauracion.sh`](../scripts/probar_restauracion.sh).
 
