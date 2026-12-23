@@ -1,8 +1,8 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-23",
-  "actualizado_texto": "23 de diciembre de 2026: contestaste las 13. Queda una sola por decidir: si la maestra entendió bien tus avisos de una mesa sin movimiento (A21). Pasos tuyos nuevos: los agentes de prueba en tu laptop (P10), el panel en staging (P11) y la copia diaria del disco (P12)",
-  "edicion": "2026-12-23-1",
+  "actualizado_texto": "23 de diciembre de 2026: contestaste A21 y no queda nada por decidir. Pasos tuyos listos: el panel en staging (P11), los agentes de prueba en tu laptop (P10) y la copia diaria del disco (P12)",
+  "edicion": "2026-12-23-2",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
     "comensal": {"nombre": "Comensal", "color": "#8A5A00"},
@@ -276,7 +276,7 @@
       "archivo": "deploy/README.md",
       "contiene": "### 8.13 Qué ofrece Railway, comparado con nuestro respaldo"
     },
-    {"tarjeta": "A21", "archivo": "docs/specs/001-ciclo-de-la-mesa/spec.md", "contiene": "- **AC-30.9**"},
+    {"tarjeta": "A4", "archivo": "docs/specs/001-ciclo-de-la-mesa/spec.md", "contiene": "- **AC-30.16**"},
     {"tarjeta": "C11", "archivo": "app/services/ciclo.py", "contiene": "\"liberada_con_cargos\", sin_pago=True"},
     {
       "tarjeta": "B15",
@@ -286,112 +286,6 @@
     {"tarjeta": "A4", "archivo": "frontend/src/comensal/SesionMesa.tsx", "contiene": "<BarraCuenta"}
   ],
   "tarjetas": [
-    {
-      "id": "A21", "seccion": "decidir", "grupo": "mesa",
-      "corto": "Mesa sin movimiento: sonido por zona",
-      "titulo": "¿Entendí bien cómo quieres los avisos de una mesa sin movimiento?",
-      "cuando": "Antes de v0.3.0: sus tareas esperan tu respuesta",
-      "interpretacion": "Sin alarma aparte: cada zona de color lleva su propio interruptor de sonido. El aviso ofrece «Todo bien» o «Cerrar la cuenta», y nunca «Liberar», porque la mesa sigue su ciclo: cuenta, pago y mesa limpia.",
-      "escena": {
-        "titulo": "La mesa 4 se quedó callada",
-        "pasos": [
-          {
-            "a": "carta",
-            "como": "21:40, a los 40 min",
-            "t": "La mesa pasa a rojo. No suena: Doña Lupe tiene apagado ese sonido."
-          },
-          {
-            "a": "carta",
-            "como": "22:20, a los 80 min",
-            "t": "Suena una vez en cada teléfono del personal: «Mesa 4: 80 min sin moverse». El aviso se queda a la vista."
-          },
-          {
-            "a": "mesero",
-            "como": "Marisol, si siguen platicando",
-            "t": "Toca «Todo bien». Los minutos vuelven a cero y el aviso se quita en todos los aparatos.",
-            "tipo": "ok"
-          },
-          {
-            "a": "mesero",
-            "como": "Marisol, si ya van a pagar",
-            "t": "Toca «Cerrar la cuenta». Carta le pregunta: «¿Seguro? La mesa 4 ya no podrá pedir más». Confirma."
-          },
-          {
-            "a": "comensal",
-            "como": "Mesa 4, en ese momento",
-            "t": "Su teléfono pasa solo a la pantalla de su cuenta, para que vea cuánto le toca y su propina.",
-            "tipo": "ok"
-          },
-          {
-            "a": "carta",
-            "como": "Si nadie hace nada, 23:00",
-            "t": "A los 120 min, si Marisol va a sentar a otro grupo ahí, Carta le ofrece primero cerrar la cuenta.",
-            "tipo": "alerta"
-          }
-        ]
-      },
-      "visual": [
-        {
-          "tipo": "telefonos",
-          "titulo": "Las dos pantallas",
-          "items": [
-            {
-              "quien": "dueno",
-              "titulo": "Ajustes · Mesas sin movimiento",
-              "nota": "Los tiempos siempre van en este orden",
-              "tarjetas": [
-                {"t": "Verde", "d": "hasta 20 min · nunca suena", "color": "verde"},
-                {"t": "Amarillo desde 20 min", "d": "Sonido: apagado", "color": "amarillo"},
-                {"t": "Rojo desde 40 min", "d": "Sonido: apagado", "color": "rojo"},
-                {"t": "Revisar desde 80 min", "d": "Sonido: encendido", "color": "rojo"},
-                {"t": "Cerrar primero desde 120 min", "d": "Sonido: apagado", "color": "rojo"}
-              ],
-              "botones": [{"t": "Guardar", "primario": true}]
-            },
-            {
-              "quien": "mesero",
-              "titulo": "Mesa 4 · 80 min sin moverse",
-              "nota": "Sin «Liberar»",
-              "tarjetas": [{"t": "3 personas, $640 por cobrar", "color": "rojo"}],
-              "botones": [
-                {"t": "Todo bien", "primario": true, "nota": "los minutos vuelven a cero"},
-                {"t": "Cerrar la cuenta", "nota": "pregunta antes de hacerlo"}
-              ]
-            }
-          ]
-        }
-      ],
-      "problema": [
-        "El verde no lleva interruptor: una mesa vuelve a verde cada vez que alguien toca algo, y sonaría toda la noche.",
-        "Con la mesa ya pagada, el aviso dice «Márcala limpia».",
-        "Si todos se fueron sin pagar, se cierra la cuenta y quien tenga permiso libera la mesa desde su detalle, como hoy.",
-        "Con la app del personal cerrada, el aviso no suena."
-      ],
-      "relacion": [],
-      "fuente": "Tu respuesta a A17 del 23 de diciembre de 2026; docs/specs/001-ciclo-de-la-mesa/spec.md (AC-30.6, AC-30.8 y AC-30.9); app/services/ciclo.py (`cerrar_cuentas_de_la_mesa`); frontend/src/comensal/SesionMesa.tsx",
-      "opciones": [
-        {
-          "t": "Sí, así. De fábrica sólo suena el de 80 min",
-          "rec": true,
-          "efectos": ["El dueño enciende los demás si quiere.", "La maestra lo pasa a la Spec 001 y lanza las tareas."]
-        },
-        {
-          "t": "Sí, y que de fábrica suene también el amarillo",
-          "efectos": [
-            "Una mesa que come tranquila 20 minutos ya hace sonar todos los teléfonos del personal.",
-            "En una noche llena suena seguido, y se deja de oír."
-          ]
-        },
-        {
-          "t": "Sin el renglón de 80: sólo verde, amarillo y rojo",
-          "efectos": [
-            "Quedan tres tiempos: 20, 40 y 120. De fábrica suena el rojo, a los 40 min.",
-            "Más simple de ajustar, y avisa antes."
-          ]
-        },
-        {"t": "Otra (escríbela)", "otra": true}
-      ]
-    },
     {
       "id": "D14", "seccion": "por_hacer",
       "titulo": "Teléfonos simulados antes de tu prueba: las dos cosas",
@@ -859,19 +753,50 @@
     {
       "id": "A4", "seccion": "por_hacer",
       "titulo": "Una mesa sin movimiento: cuatro tiempos, y cada uno con sonido o sin él",
-      "tu_respuesta": "El dueño puede cambiar las cuatro cifras (20, 40, 80 y 120), siempre en ese orden. En vez de un tiempo aparte para una alarma, cada zona tiene su aviso de sonido habilitado o no. No habría «Liberar»: los comensales siguen el ciclo de la mesa. El mesero puede decir «todo bien» o cerrar la cuenta, y entonces Carta le pregunta si está seguro: los comensales ya no pueden pedir más y pasan a la pantalla de pagar.",
-      "decision": "Los cuatro tiempos con los que nace un restaurante son 20, 40, 80 y 120 minutos, y el dueño los cambia en Ajustes. Cada zona suena o no, según lo encienda él. El aviso ofrece «Todo bien» y «Cerrar la cuenta», nunca «Liberar».",
-      "quien": "La maestra lo dibujó en A21 para comprobar que lo entendió bien. Con tu sí entra a la Spec 001 y salen tres tareas: el servidor con Ajustes, la app del personal, y un cambio corto en el teléfono del comensal.",
-      "tu_parte": "Contestar A21.",
+      "tu_respuesta": "El dueño puede cambiar las cuatro cifras (20, 40, 80 y 120), siempre en ese orden. En vez de un tiempo aparte para una alarma, cada zona tiene su aviso de sonido habilitado o no. No habría «Liberar»: los comensales siguen el ciclo de la mesa. Y sobre el dibujo: sí, así; de fábrica sólo suena el de 80 min.",
+      "decision": "Un restaurante nace con 20 (amarillo), 40 (rojo), 80 (revisar) y 120 minutos (cerrar primero) sin acciones, y el dueño los cambia en Ajustes. Cada zona suena o no; de fábrica sólo suena la de 80, y el verde nunca. El aviso ofrece «Todo bien» y «Cerrar la cuenta», nunca «Liberar». Al cerrar la cuenta, Carta pregunta si está seguro, la mesa ya no puede pedir y sus teléfonos pasan a la pantalla de pagar.",
+      "quien": "La maestra, con tres tareas: T-4.55 (servidor y Ajustes), T-4.56 (app del personal y tus pedidos en vivo) y T-4.57 (teléfono del comensal).",
       "cuando": "Antes de v0.3.0",
       "problema": [
-        "Hoy, a los 160 min sin acciones (40 en rojo + 120), «Dar entrada» ofrece primero «Liberar» (AC-42.18). Con tu respuesta baja a 120 y ofrece primero cerrar la cuenta.",
-        "Hoy, cuando el personal cierra la cuenta, el teléfono del comensal cambia la barra de abajo a «Mi cuenta», pero no abre esa pantalla sola: eso es lo que hay que cambiar.",
+        "Si nadie en la mesa ha consumido nada, no hay cuenta que cerrar: el aviso ofrece sólo «Todo bien», y al dar la entrada se conserva «Liberar».",
+        "Si alguien se fue y su cuenta quedó en la mesa, el aviso lleva a esa cuenta: hasta resolverla no se puede cerrar la de todos.",
+        "Si todos se fueron sin pagar, se cierra la cuenta y quien tenga permiso libera la mesa desde su detalle, como hoy.",
         "Con la app del personal cerrada el aviso no suena: se ve al abrirla."
       ],
-      "relacion": ["A21"],
-      "fuente": "docs/specs/001-ciclo-de-la-mesa/spec.md (AC-30.6, AC-30.8 y AC-30.9); app/services/entrada.py (`minutos_para_cerrar_primero`); app/db/models.py (umbrales); frontend/src/comensal/SesionMesa.tsx (BarraCuenta y HojaCuenta); frontend/src/personal/DetalleMesa.tsx",
-      "tambien": ["A17"]
+      "relacion": [],
+      "fuente": "docs/specs/001-ciclo-de-la-mesa/spec.md (AC-29.19, AC-30.6, AC-30.9 y AC-30.13 a AC-30.16); docs/specs/004-la-llave-de-la-mesa/spec.md (AC-42.18); docs/plan/04_Fases_y_Tareas.md §8 (T-4.55, T-4.56 y T-4.57)",
+      "tambien": ["A17", "A21"],
+      "visual": [
+        {
+          "tipo": "telefonos",
+          "titulo": "Las dos pantallas",
+          "items": [
+            {
+              "quien": "dueno",
+              "titulo": "Ajustes · Mesas sin movimiento",
+              "nota": "Los tiempos siempre van en este orden",
+              "tarjetas": [
+                {"t": "Verde", "d": "hasta 20 min · nunca suena", "color": "verde"},
+                {"t": "Amarillo desde 20 min", "d": "Sonido: apagado", "color": "amarillo"},
+                {"t": "Rojo desde 40 min", "d": "Sonido: apagado", "color": "rojo"},
+                {"t": "Revisar desde 80 min", "d": "Sonido: encendido", "color": "rojo"},
+                {"t": "Cerrar primero desde 120 min", "d": "Sonido: apagado", "color": "rojo"}
+              ],
+              "botones": [{"t": "Guardar", "primario": true}]
+            },
+            {
+              "quien": "mesero",
+              "titulo": "Mesa 4 · 80 min sin moverse",
+              "nota": "Sin «Liberar»",
+              "tarjetas": [{"t": "3 personas, $640 por cobrar", "color": "rojo"}],
+              "botones": [
+                {"t": "Todo bien", "primario": true, "nota": "los minutos vuelven a cero"},
+                {"t": "Cerrar la cuenta", "nota": "pregunta antes de hacerlo"}
+              ]
+            }
+          ]
+        }
+      ]
     },
     {
       "id": "B9", "seccion": "hecho",
