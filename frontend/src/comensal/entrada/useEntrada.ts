@@ -171,6 +171,8 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
   const faseRef = useRef<VistaEntrada['fase']>('cargando');
   /** Miembro vigente: un PATCH tardío de otro miembro (ya reentramos) no lo toca. */
   const yoActual = useRef<string | null>(null);
+  /** Sube cada vez que el canal pinta un estado nuevo (`releer` no pisa lo que llegó mientras tanto). */
+  const lecturas = useRef(0);
   /** Sube con cada cambio de alias: una lectura pedida antes de él trae el alias viejo. */
   const cambiosAlias = useRef(0);
 
@@ -296,7 +298,10 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
           return { tipo: 'detenida' };
         }
         reentradas.current = 0;
-        if (!r.sinCambios) estadoActual = r.estado;
+        if (!r.sinCambios) {
+          estadoActual = r.estado;
+          lecturas.current += 1;
+        }
         setVista((v) => {
           if (v.fase !== 'lista') return v;
           if (r.sinCambios) return v.aviso ? { ...v, aviso: null } : v;
@@ -379,7 +384,8 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
           // El alias anterior se queda (AC-03.3).
           return { ok: false, motivo: error.codigo === 'ALIAS_NO_PERMITIDO' ? 'alias_no_permitido' : 'invalido' };
         }
-        if (clase === 'cerrada') {
+        // Ya no está en la mesa (T-4.52: su nombre es el título de la cuenta que dejó): misma pantalla que `salir`.
+        if (clase === 'cerrada' || clase === 'fuera_de_la_mesa') {
           if (vivo.current) fallar(error);
           return { ok: false, motivo: 'generico' };
         }
@@ -497,5 +503,24 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
     if (vivo.current && faseRef.current !== 'error') fallar(new ErrorApi(410, 'SESION_CERRADA', 'La mesa se cerró.'));
   }, [fallar]);
 
-  return { vista, reintentar: entrar, cambiarAlias, cerrarMesa, fueraDeLaMesa, unirse, salir, cambio, verMiMesa };
+  /**
+   * Una lectura suelta de la mesa, fuera del canal, cuando una acción supo que lo pintado ya es viejo (404 de «Yo pago la de
+   * Ana»: la cuenta ya no está). No programa nada: devuelve el `Retry-After` del fallo para quien tenga que insistir.
+   */
+  const releer = useCallback(async (): Promise<number | null> => {
+    try {
+      const versionAlias = cambiosAlias.current;
+      const antes = lecturas.current;
+      const r = await servicio.estado(null, new AbortController().signal);
+      // Si el canal pintó algo mientras tanto, lo suyo puede ser más nuevo y no volvería a leerlo: ésta se tira.
+      if (!vivo.current || r.sinCambios || cambiosAlias.current !== versionAlias || lecturas.current !== antes) return null;
+      setVista((v) => (v.fase === 'lista' && v.sesion.id === r.estado.id ? { ...v, estado: r.estado } : v));
+      return null;
+    } catch (error) {
+      // El canal sigue su camino y es quien dice si la mesa se cerró o ya no está en ella.
+      return error instanceof ErrorApi ? error.reintentarEn : null;
+    }
+  }, [servicio]);
+
+  return { vista, releer, reintentar: entrar, cambiarAlias, cerrarMesa, fueraDeLaMesa, unirse, salir, cambio, verMiMesa };
 }

@@ -305,20 +305,18 @@ async def linea_de_la_mesa(
     return RespuestaLinea(avisos.flujo(linea, etag), al_cortar=soltar)
 
 
-@router.patch("/miembro", response_model=MiembroRespuesta, responses=errores(401, 410))
+@router.patch("/miembro", response_model=MiembroRespuesta, responses=errores(401, 403, 410))
 async def cambiar_alias(
     cuerpo: MiembroCambios,
-    request: Request,
     response: Response,
     invitado: Invitado = Depends(invitado_actual),
     sesion: AsyncSession = Depends(get_db_session),
 ) -> MiembroRespuesta:
-    """Cambia el alias (1–24 caracteres, AC-03.2). Uno de la lista de bloqueo es 422
-    `ALIAS_NO_PERMITIDO` y el anterior se conserva (AC-03.3)."""
+    """Cambia el alias (1–24 caracteres, AC-03.2), sin el «●» con que Carta numera a dos personas
+    con el mismo nombre. Uno de la lista de bloqueo es 422 `ALIAS_NO_PERMITIDO` y el anterior se
+    conserva (AC-03.3). Quien ya no está en la mesa no lo cambia: 403 `FUERA_DE_LA_MESA`."""
     miembro = await servicio.cambiar_alias(sesion, invitado, cuerpo.alias)
     response.headers["Cache-Control"] = SIN_CACHE
-    if miembro.estado == "retirado":
-        no_renovar(request)  # ya no es de la mesa (ronda de la maestra, B2)
     return MiembroRespuesta.model_validate(miembro)
 
 

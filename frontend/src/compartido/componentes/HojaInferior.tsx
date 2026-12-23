@@ -69,7 +69,8 @@ export function HojaInferior({
   const alTeclearEnHoja = (evento: KeyboardEvent<HTMLDivElement>) => {
     if (evento.key !== 'Tab' || !refHoja.current) return;
     const hoja = refHoja.current;
-    const enfocables = Array.from(hoja.querySelectorAll<HTMLElement>(SELECTOR_ENFOCABLE));
+    // Lo de dentro de un `[hidden]` sigue montado pero no se ve ni se enfoca: no cuenta para dar la vuelta.
+    const enfocables = Array.from(hoja.querySelectorAll<HTMLElement>(SELECTOR_ENFOCABLE)).filter((el) => !el.closest('[hidden]'));
     if (enfocables.length === 0) {
       evento.preventDefault();
       return;

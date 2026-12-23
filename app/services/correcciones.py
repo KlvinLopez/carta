@@ -1,7 +1,8 @@
-"""El personal corrige la mesa (T-3.11; Spec 001 US-31). Sin FastAPI (regla dura 2).
+"""El personal corrige la mesa (T-3.11; Spec 001 US-31) y un comensal se queda con la cuenta de
+quien ya no está (T-4.52). Sin FastAPI (regla dura 2).
 
-Cuatro correcciones, todas sobre la sesión que la persona está viendo (`ciclo._del_personal`:
-404 si es de otro restaurante, 409 `SESION_NO_VIGENTE` si ya no es la viva) y bajo su `FOR UPDATE`
+Cuatro correcciones del personal, todas sobre la sesión que la persona está viendo
+(`ciclo._del_personal`: 404 si es de otro restaurante, 409 `SESION_NO_VIGENTE` si ya no es la viva) y bajo su `FOR UPDATE`
 (protocolo de candados de `app.services.orden`), con su marca en `marca_ciclo`:
 
 - **Quitar a un comensal** (AC-31.1, AC-31.2): sólo si no responde por ningún platillo vigente de
@@ -12,8 +13,9 @@ Cuatro correcciones, todas sobre la sesión que la persona está viendo (`ciclo.
   (se ofrece cancelarlos primero); con cargos validados, 409 `CARGOS_VALIDADOS` (se ofrece pasar
   su cuenta o dejarla en la mesa).
 - **Dejar su cuenta en la mesa** (AC-31.8; hasta T-4.32 se llamaba «Perdió su lugar»): su cuenta
-  queda `flotante`, sigue contando y detiene «cuenta cerrada» y «mesa limpia» hasta que se pasa. Exige que responda por algún platillo de una
-  comanda (sin nada, se le quita: 409 `SIN_CARGOS`).
+  queda `flotante`, sigue contando y detiene «cuenta cerrada», «mesa limpia» y que cada comensal
+  cierre la suya (AC-31.13), hasta que se pasa o alguien de la mesa se queda con ella. Exige que
+  responda por algún platillo de una comanda (sin nada, se le quita: 409 `SIN_CARGOS`).
 - **Cancelar un ítem** (AC-31.5): sólo uno vigente de una comanda `abierta`. Queda
   `cancelado_personal` con quién y cuándo (no desaparece; INV-3 ajustada, la base comprueba que
   la cocina no empezó); con la comanda ya atendida o servida, 409 `COCINA_YA_EMPEZO`. Un ítem
@@ -23,6 +25,11 @@ Cuatro correcciones, todas sobre la sesión que la persona está viendo (`ciclo.
 - **Pasar la cuenta** (AC-31.7): mueve todo el reparto del origen al destino sin pedirle
   aceptación, deja un `movimiento_cargo` por ítem con quién lo hizo, retira al origen y avisa al
   destino (su `ETag` cambia: `sesion.etag_del_miembro` lleva la huella de su cuenta).
+
+Y una del comensal, sobre su propia mesa (`ciclo._del_comensal`, con el plazo de candado del
+comensal): **«Yo pago la de Ana»** (`tomar_cuenta`, AC-31.14 a AC-31.16), sólo sobre una cuenta que
+quedó en la mesa. Mueve la cuenta con la misma función que «pasar la cuenta»
+(`_mover_la_cuenta`).
 
 **Por qué no hay una migración con los tres controles de la nota de T-3.1** (decisión de esta
 tarea, fila de 04 §11): (1) borrar un ítem cancelado: sólo se cancela un ítem de una comanda, y
@@ -46,17 +53,20 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errores import ErrorCarta
+from app.core.seguridad import Invitado
 from app.db.models import (
     Comanda,
     ComandaOrden,
     EstadoComanda,
     ItemOrden,
+    MarcaCiclo,
     MiembroSesion,
     MovimientoCargo,
     OrdenPersonal,
     RepartoCargo,
     SesionGrupal,
 )
+from app.schemas.ciclo import CuentaComensal
 from app.services import ciclo
 from app.services import orden as servicio_orden
 from app.services import sesion as servicio_sesion
@@ -157,10 +167,11 @@ async def _miembro_que_pide(
 
 
 async def _despues(
-    sesion: AsyncSession, grupal: SesionGrupal, momento: datetime, autor: AutorPersonal
+    sesion: AsyncSession, grupal: SesionGrupal, momento: datetime, autor: AutorPersonal | None
 ) -> None:
     """Lo que cambia quién está en la mesa puede completar la ronda (sale la comanda de los
-    demás) y hacer avanzar la mesa (AC-29.4), en la misma transacción."""
+    demás) y hacer avanzar la mesa (AC-29.4), en la misma transacción. `autor=None`: lo hizo un
+    comensal."""
     grupal.ultima_actividad_en = momento
     await sesion.flush()
     await servicio_orden.enviar_si_todos_listos(sesion, grupal, ahora=momento, autor=autor)
@@ -241,8 +252,10 @@ async def perdio_su_lugar(
     ahora: datetime | None = None,
 ) -> None:
     """La cuenta del comensal queda `flotante` (AC-31.8): sigue contando y la mesa no llega a
-    «cuenta cerrada» ni a «mesa limpia» hasta que el personal la pasa. Deja un movimiento por
-    cargo. Sin platillos en ninguna comanda, 409 `SIN_CARGOS` (se le quita). Confirma."""
+    «cuenta cerrada» ni a «mesa limpia» hasta que el personal la pasa o alguien de la mesa se queda
+    con ella (T-4.52); si todo lo suyo cuesta $0, sale de la mesa en este mismo paso. Deja un
+    movimiento por cargo. Sin platillos en ninguna comanda, 409 `SIN_CARGOS` (se le quita).
+    Confirma."""
     momento = ciclo._ahora(ahora)
     try:
         grupal = await ciclo._del_personal(sesion, restaurante_id, sesion_id, autor)
@@ -376,11 +389,91 @@ async def cancelar_item(
         else:  # la ronda entera se canceló: estado terminal (regla dura 8)
             comanda.estado = EstadoComanda.cancelada
         grupal.ultima_actividad_en = momento
-        await sesion.flush()
+        # Si era lo último que debía una cuenta que quedó en la mesa, esa cuenta sale sola y la
+        # mesa puede avanzar (T-4.52).
+        await evaluar_mesa(sesion, grupal, momento, autor)
     except BaseException:
         await sesion.rollback()
         raise
     await _confirmar(sesion, sesion_id)
+
+
+# ---------------------------------------------------------------------------
+# Mover una cuenta completa (AC-31.7, AC-31.14)
+# ---------------------------------------------------------------------------
+
+
+async def _mover_la_cuenta(
+    sesion: AsyncSession,
+    grupal: SesionGrupal,
+    origen: MiembroSesion,
+    destino: MiembroSesion,
+    momento: datetime,
+    autor: AutorPersonal | None,
+) -> None:
+    """Todo lo que debe `origen` pasa a `destino` y `origen` sale de la mesa. **Es el único sitio
+    que mueve una cuenta**: lo usan «pasar la cuenta» (el personal, con `autor`) y «Yo pago la de
+    Ana» (`autor=None`: lo pidió el propio `destino`), que antes deciden quién puede. Exige el
+    `FOR UPDATE` de la sesión y las dos filas leídas después de tomarlo; no confirma.
+
+    Cambia de responsable cada fila del reparto, también las de platillos cancelados (se ven en
+    la cuenta y suman 0), con un `movimiento_cargo` por ítem; ni el precio, ni quién lo pidió, ni
+    la comanda se tocan. Lo que el origen no mandó a la cocina se descarta. 422
+    `TOTAL_FUERA_DE_RANGO` si la cuenta del destino pasaría del tope. Después se reevalúan la ronda
+    y la mesa."""
+    await _descartar_lo_no_enviado(sesion, grupal, origen.id)
+    filas = (
+        await sesion.scalars(
+            select(RepartoCargo)
+            .where(RepartoCargo.sesion_id == grupal.id, RepartoCargo.miembro_id == origen.id)
+            .order_by(RepartoCargo.item_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).all()
+    del_destino = {
+        r.item_id: r
+        for r in (
+            await sesion.scalars(
+                select(RepartoCargo)
+                .where(
+                    RepartoCargo.sesion_id == grupal.id,
+                    RepartoCargo.miembro_id == destino.id,
+                    RepartoCargo.item_id.in_([f.item_id for f in filas]),
+                )
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
+        ).all()
+    }
+    for fila in filas:
+        ya = del_destino.get(fila.item_id)
+        if ya is None:
+            fila.miembro_id = destino.id
+        else:  # el destino ya respondía por parte del cargo: se suman (único por miembro)
+            ya.parte_pb = min(ya.parte_pb + fila.parte_pb, PARTE_COMPLETA_PB)
+            await sesion.delete(fila)
+        sesion.add(
+            MovimientoCargo(
+                sesion_id=grupal.id,
+                item_id=fila.item_id,
+                tipo="pasar_cuenta",
+                de_miembro_id=origen.id,
+                a_miembro_id=destino.id,
+                propuesto_por_personal_id=autor.personal_id if autor else None,
+                propuesto_por_usuario_id=autor.usuario_id if autor else None,
+                propuesto_por_miembro_id=None if autor else destino.id,
+            )
+        )
+    # El destino no pasa del tope de una cuenta (regla de la ronda de T-3.8; microrronda B1):
+    # si no, su cuenta no cabría en el contrato y la mesa no llegaría a «cuenta cerrada».
+    # El 422 deshace todo en el `except` de quien llama.
+    await servicio_orden.comprobar_tope_del_miembro(sesion, grupal.id, destino.id)
+    origen.estado = "retirado"
+    origen.retirado_en = momento
+    sesion.add(nueva_marca(grupal, "cuenta_pasada", autor=autor, miembro_id=origen.id))
+    sesion.add(nueva_marca(grupal, "comensal_retirado", autor=autor, miembro_id=origen.id))
+    await _despues(sesion, grupal, momento, autor)
 
 
 # ---------------------------------------------------------------------------
@@ -401,10 +494,12 @@ async def pasar_cuenta(
     """Pasa todos los cargos del origen al destino sin pedirle aceptación (AC-31.7): el reparto
     cambia de responsable (lo que ve la cocina no se toca), queda un `movimiento_cargo` por ítem
     con quién lo hizo y el origen queda `retirado`. El origen puede estar pidiendo, con la cuenta
-    cerrada o flotante (409 `PAGO_YA_VALIDADO` si ya pagó); el destino tiene que estar pidiendo
-    (409 `DESTINO_NO_DISPONIBLE`: si cerró su cuenta, se reabre antes). Lo que el origen no
-    mandó a la cocina se descarta. 422 `MISMO_COMENSAL`; 422 `TOTAL_FUERA_DE_RANGO` si la cuenta
-    del destino pasaría del tope, sin cambiar nada. Confirma."""
+    cerrada o flotante (409 `PAGO_YA_VALIDADO` si ya pagó). Si ya salió y su cuenta la tiene otra
+    persona (un comensal la tomó, u otro mesero la pasó), 409 `CUENTA_YA_TOMADA` con quién; si la
+    tiene el destino elegido, o nadie, 409 `COMENSAL_FUERA_DE_LA_MESA`. El destino tiene que estar
+    pidiendo (409 `DESTINO_NO_DISPONIBLE`: si cerró su cuenta, se reabre antes). Lo que el origen
+    no mandó a la cocina se descarta. 422 `MISMO_COMENSAL`; 422 `TOTAL_FUERA_DE_RANGO` si la
+    cuenta del destino pasaría del tope, sin cambiar nada. Confirma."""
     if origen_id == destino_id:
         raise ErrorCarta("MISMO_COMENSAL", "Elige a otro comensal para pasarle la cuenta.", 422)
     momento = ciclo._ahora(ahora)
@@ -415,6 +510,16 @@ async def pasar_cuenta(
         if origen is None or destino is None:
             raise ciclo.miembro_no_encontrado()
         if origen.estado == "retirado":
+            tiene = await _quien_la_paga(sesion, grupal, origen.id)
+            # Aunque su cuenta también haya quedado en la mesa: el personal tiene que saber dónde
+            # está lo que Ana debe. «Ya no está en la mesa» se leería como «ya estaba hecho».
+            if tiene is not None and tiene.id != destino.id and tiene.estado != "retirado":
+                raise _cuenta_ya_tomada(
+                    f"La cuenta de {origen.alias or 'esa persona'} la tiene "
+                    f"{tiene.alias or 'otra persona'}.",
+                    origen,
+                    tiene,
+                )
             raise ciclo.comensal_fuera_de_la_mesa()
         if origen.estado == "pagada":
             raise ciclo.pago_ya_validado()
@@ -424,59 +529,161 @@ async def pasar_cuenta(
                 "Ese comensal ya cerró su cuenta o no está en la mesa: reábrela o elige a otro.",
                 409,
             )
-        await _descartar_lo_no_enviado(sesion, grupal, origen.id)
-        filas = (
-            await sesion.scalars(
-                select(RepartoCargo)
-                .where(RepartoCargo.sesion_id == grupal.id, RepartoCargo.miembro_id == origen.id)
-                .order_by(RepartoCargo.item_id)
-                .with_for_update()
-                .execution_options(populate_existing=True)
-            )
-        ).all()
-        del_destino = {
-            r.item_id: r
-            for r in (
-                await sesion.scalars(
-                    select(RepartoCargo)
-                    .where(
-                        RepartoCargo.sesion_id == grupal.id,
-                        RepartoCargo.miembro_id == destino.id,
-                        RepartoCargo.item_id.in_([f.item_id for f in filas]),
-                    )
-                    .with_for_update()
-                    .execution_options(populate_existing=True)
-                )
-            ).all()
-        }
-        for fila in filas:
-            ya = del_destino.get(fila.item_id)
-            if ya is None:
-                fila.miembro_id = destino.id
-            else:  # el destino ya respondía por parte del cargo: se suman (único por miembro)
-                ya.parte_pb = min(ya.parte_pb + fila.parte_pb, PARTE_COMPLETA_PB)
-                await sesion.delete(fila)
-            sesion.add(
-                MovimientoCargo(
-                    sesion_id=grupal.id,
-                    item_id=fila.item_id,
-                    tipo="pasar_cuenta",
-                    de_miembro_id=origen.id,
-                    a_miembro_id=destino.id,
-                    propuesto_por_personal_id=autor.personal_id,
-                    propuesto_por_usuario_id=autor.usuario_id,
-                )
-            )
-        # El destino no pasa del tope de una cuenta (regla de la ronda de T-3.8; microrronda B1):
-        # si no, su cuenta no cabría en el contrato y la mesa no llegaría a «cuenta cerrada».
-        # El 422 deshace todo en el `except`.
-        await servicio_orden.comprobar_tope_del_miembro(sesion, grupal.id, destino.id)
-        origen.estado = "retirado"
-        origen.retirado_en = momento
-        sesion.add(nueva_marca(grupal, "cuenta_pasada", autor=autor, miembro_id=origen.id))
-        sesion.add(nueva_marca(grupal, "comensal_retirado", autor=autor, miembro_id=origen.id))
-        await _despues(sesion, grupal, momento, autor)
+        await _mover_la_cuenta(sesion, grupal, origen, destino, momento, autor)
     except BaseException:
         await sesion.rollback()
         raise
     await _confirmar(sesion, sesion_id)
+
+
+# ---------------------------------------------------------------------------
+# «Yo pago la de Ana» (AC-31.14 a AC-31.16, T-4.52)
+# ---------------------------------------------------------------------------
+
+
+def _no_esta_en_la_mesa() -> ErrorCarta:
+    """La misma respuesta para todo lo que no es una cuenta que quedó en esta mesa: de otra mesa,
+    de otro restaurante, inventada, de quien sigue pidiendo o cerró, o de quien ya salió. Decir
+    cuál sería contarle a uno lo de otro."""
+    return ErrorCarta("MIEMBRO_NO_ENCONTRADO", "Esa cuenta ya no está en la mesa.", 404)
+
+
+def _cuenta_ya_tomada(mensaje: str, origen: MiembroSesion, paga: MiembroSesion) -> ErrorCarta:
+    """409: la cuenta de `origen` ya la tiene `paga`. Lo recibe el comensal que la pide y el
+    personal que la quiere pasar, cada uno con su mensaje."""
+    return ErrorCarta(
+        "CUENTA_YA_TOMADA",
+        mensaje,
+        409,
+        {
+            "miembro_id": str(origen.id),
+            "la_paga": {"miembro_id": str(paga.id), "alias": paga.alias or "Comensal"},
+        },
+    )
+
+
+async def _quedo_en_la_mesa(sesion: AsyncSession, grupal: SesionGrupal, miembro_id: UUID) -> bool:
+    """¿Su cuenta estuvo en la mesa? Las dos formas de quedar ahí (el personal la deja, AC-31.8, o
+    su pase venció, AC-30.5) ponen la misma marca, y una marca no se borra."""
+    marca = await sesion.scalar(
+        select(MarcaCiclo.id)
+        .where(
+            MarcaCiclo.sesion_id == grupal.id,
+            MarcaCiclo.miembro_id == miembro_id,
+            MarcaCiclo.paso == "comensal_flotante",
+        )
+        .limit(1)
+    )
+    return marca is not None
+
+
+async def _quien_la_paga(
+    sesion: AsyncSession, grupal: SesionGrupal, origen_id: UUID
+) -> MiembroSesion | None:
+    """Quién responde hoy por la cuenta que era de `origen_id`: sigue los traspasos hasta el
+    último (Ana → Beto → Carla: hoy, Carla). `None` si esa cuenta nunca se movió. Cada quien pasa la
+    suya una sola vez, porque al pasarla sale de la mesa."""
+    pasos = {
+        de: a
+        for de, a in (
+            await sesion.execute(
+                select(MovimientoCargo.de_miembro_id, MovimientoCargo.a_miembro_id)
+                .where(
+                    MovimientoCargo.sesion_id == grupal.id,
+                    MovimientoCargo.tipo == "pasar_cuenta",
+                    MovimientoCargo.a_miembro_id.is_not(None),
+                )
+                .distinct()
+            )
+        ).all()
+    }
+    actual = pasos.pop(origen_id, None)
+    if actual is None:
+        return None
+    while (siguiente := pasos.pop(actual, None)) is not None:
+        actual = siguiente
+    return await ciclo._miembro(sesion, grupal.id, actual)
+
+
+async def tomar_cuenta(
+    sesion: AsyncSession,
+    invitado: Invitado,
+    origen_id: UUID,
+    *,
+    total_visto_centavos: int,
+    ahora: datetime | None = None,
+) -> CuentaComensal:
+    """Un comensal se queda completa con la cuenta de quien ya no está (AC-31.14): pasan todos sus
+    cargos con `_mover_la_cuenta` y queda quién y cuándo. Regresa **su** cuenta, ya con lo nuevo.
+    Confirma.
+
+    Puede quien está pidiendo y quien ya cerró la suya, que se queda cerrada con el total nuevo y
+    la propina que había declarado (AC-31.16); con su pago ya validado, 409 `PAGO_YA_VALIDADO`.
+    Un «ya pagué» de antes se quita: era de otro total, y con él puesto no podría volver a avisar.
+
+    `total_visto_centavos` es el que vio al confirmar: si no es el que suma ahora, 409
+    `TOTAL_CAMBIADO` con el nuevo y no pasa nada.
+
+    **Repetir no mueve nada otra vez.** Bajo el candado de la sesión, una cuenta que ya se movió se
+    reconoce por sus movimientos: si hoy responde por ella quien pregunta, su cuenta tal como está
+    (también si dos peticiones iguales llegan a la vez, o si se la pasó el personal); si responde
+    otra persona, 409 `CUENTA_YA_TOMADA` con su nombre (AC-31.15), salvo que tampoco esté: nadie
+    la está pagando, y el 404 hace que el teléfono relea y vea la suya. Por eso no lleva
+    `Idempotency-Key`: lo que haría una clave ya lo dice la base, y sin caducar.
+
+    De cualquier otra cuenta no se dice nada: 404 `_no_esta_en_la_mesa`."""
+    momento = ciclo._ahora(ahora)
+    try:
+        grupal, destino = await ciclo._del_comensal(sesion, invitado)
+        origen = await ciclo._miembro(sesion, grupal.id, origen_id)
+        if (
+            origen is not None
+            and origen.estado == "retirado"
+            and await _quedo_en_la_mesa(sesion, grupal, origen.id)
+            and (paga := await _quien_la_paga(sesion, grupal, origen.id)) is not None
+            and paga.estado not in servicio_orden.ESTADOS_MIEMBRO_SIN_LUGAR
+        ):
+            if paga.id != destino.id:
+                raise _cuenta_ya_tomada(
+                    f"{paga.alias or 'Alguien'} ya paga la de {origen.alias or 'esa persona'}.",
+                    origen,
+                    paga,
+                )
+            cuenta = await ciclo._cuenta_del_comensal(sesion, grupal.id, destino.id)
+            await sesion.rollback()  # no se escribió nada: sólo suelta el candado
+            return cuenta
+        if destino.estado == "pagada":  # antes de mirar la cuenta: no dice si existe
+            raise ErrorCarta(
+                "PAGO_YA_VALIDADO",
+                "Tu pago ya se validó: esta cuenta la puede pagar otra persona de la mesa o la "
+                "resuelve el mesero.",
+                409,
+            )
+        if origen is None or origen.estado != "flotante":
+            raise _no_esta_en_la_mesa()
+        total = next(
+            (
+                c.total_centavos
+                for c in await ciclo.cuentas_en_la_mesa(sesion, grupal.id)
+                if c.miembro_id == origen.id
+            ),
+            0,
+        )
+        if total != total_visto_centavos:
+            raise ErrorCarta(
+                "TOTAL_CAMBIADO",
+                f"La cuenta de {origen.alias or 'esa persona'} cambió mientras la veías: ahora "
+                f"suma {ciclo.pesos(total)}. No se pasó nada.",
+                409,
+                {"miembro_id": str(origen.id), "total_centavos": total},
+            )
+        await _mover_la_cuenta(sesion, grupal, origen, destino, momento, None)
+        destino.aviso_pagado_en = None
+        await sesion.flush()
+        # Antes de confirmar: si con su propina ya no cabe (AC-31.16), 422 y no se movió nada.
+        cuenta = await ciclo._cuenta_del_comensal(sesion, grupal.id, destino.id)
+    except BaseException:
+        await sesion.rollback()
+        raise
+    await _confirmar(sesion, invitado.sesion_id)
+    return cuenta

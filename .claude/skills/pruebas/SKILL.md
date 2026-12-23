@@ -80,7 +80,7 @@ async def test_carrera_inv3(motor_pruebas: AsyncEngine) -> None:
                 ... DELETE ... WHERE id = ANY(:ids)
 ```
 
-Cada conexión sale de `motor_pruebas.connect()` (dos conexiones asyncpg distintas); el `lock_timeout` de 5 s convierte un cuelgue en un error con diagnóstico.
+Cada conexión sale de `motor_pruebas.connect()` (dos conexiones asyncpg distintas); el `lock_timeout` de 5 s convierte un cuelgue en un error con diagnóstico. Por eso **una prueba del plazo de candado mide cuánto tardó**: sin el plazo del código sale el mismo 55P03 a los 5 s y la prueba pasa por el motivo equivocado (T-4.52).
 
 **Esperar a que la otra conexión de verdad esté bloqueada (T-2.1):** para una carrera con orden fijo («A cierra la sesión, B entra y espera el candado, A confirma»), toma el `pid` de B con `SELECT pg_backend_pid()` en su `AsyncSession` (la sesión retiene la conexión mientras dura la transacción), lanza B con `asyncio.create_task` y consulta desde una tercera conexión `pg_stat_activity.wait_event_type = 'Lock'` para ese `pid` antes de que A confirme (`_esperar_bloqueo` en `tests/integration/test_entrar.py`). Sin eso la prueba puede pasar sin que B haya llegado a esperar. Muta la condición o el tipo de candado y comprueba que la prueba falla.
 
@@ -261,6 +261,9 @@ La CI corre con `ENTORNO=pruebas` y la sesión de agente con `desarrollo`: una p
 - **Nada de fuera llega a la app de los guiones:** las variables de fotos, correo, Sentry, Cloudflare, la API de Claude y el borde van **vacías**, no borradas (`entornoDelServidor`): `Settings` lee el `.env` de la raíz para lo que no esté en el entorno. Una variable nueva de ese tipo entra en `EN_BLANCO`.
 - **En la CI** un guion nuevo de comprobación entra en `GUIONES` de `verificar-todo.mjs`, que recoge el código de salida de cada uno y no enseña ni sube un registro con códigos de mesa, llaves, pases o cookies. Sin reintentos. `ruff` excluye `frontend/`: compruébalo con `uv run ruff check --no-force-exclude frontend/scripts/*.py` (y `format --check`, y `mypy`).
 - **Un guion que pasa sin comprobar nada es peor que uno roto:** cada comprobación nueva se pone en rojo con una mutación en una copia (`git archive`). Si la copia enlaza `frontend/node_modules`, constrúyela con `vite build`, **nunca con `npm run build`**: su `tsc -b` deja en `node_modules/.tmp` una caché con las rutas de la copia y el build real falla con `TS2742` hasta borrar `tsconfig.app.tsbuildinfo`.
+- **Con cambios sin commit, `git archive` no los lleva** (T-4.53): copia con `tar` excluyendo `node_modules`, `.venv`, `.git` y `.env*`, y corre el guion de la copia con `UV_PROJECT_ENVIRONMENT=<repo>/.venv UV_NO_SYNC=1`.
+- **Una respuesta perdida de verdad** (el servidor la aplica y el teléfono no se entera): en un contexto con `serviceWorkers: 'block'`, `page.route` sobre la ruta y, la primera vez, `await ruta.fetch(); return ruta.abort('connectionreset')`; después `ruta.continue()`. Cuenta los intentos (paso G de `verificar-personal.mjs`).
+- **En una hoja, el ancho del documento no delata un desborde y `fullPage` no enseña lo que queda debajo:** se mide dentro de `[role="dialog"]` (sin el `HEADER`, cuya «×» lleva margen negativo) y se toma otra captura con la hoja desplazada (`sinDesbordeEnLaHoja` en `capturas-comensal.mjs`).
 - `capturas-movimiento.mjs` mide tareas largas y puede fallar solo (un 63 ms contra 50): una mutación se da por buena cuando lo que falla es lo mutado, no con ver el código 1.
 
 ## Al quitar una ruta de `contrato.py` (trampas de T-3.3)
@@ -282,6 +285,8 @@ La CI corre con `ENTORNO=pruebas` y la sesión de agente con `desarrollo`: una p
 - **Una carrera entre dos lecturas de una pantalla con canal (heredado de T-3.7):** no la reproduzcas con un `cambio` de versión inventada: el canal repite la lectura a los 300 ms cuando la respuesta no trae la versión anunciada y la tapa. Dispárala con una lectura **sin anuncio** (`ocultar(true)` y `ocultar(false)` de `personal/utilesPrueba.tsx`, una acción o el modo degradado) y retén una de las dos lecturas con una compuerta (`frontend/src/personal/heredado-piso-t37.test.tsx`).
 2. **Una pantalla de espera sin línea** (hoy, la del aparato del personal que espera su autorización) usa `iniciarSondeo` de `compartido/eventos/sondeo.ts`, no `iniciarCanal`; su vitest de pestaña oculta es `sondeo.test.ts`. Un 403 `FUERA_DE_LA_MESA` (lectura, `fin` por `retirado` o acción de orden o cuenta) pasa por `useEntrada.fueraDeLaMesa`: pone la pantalla y detiene el canal.
 3. `frontend/scripts/capturas-comensal.mjs` mide 375×667 y 820×1180 las pantallas `t315-*`; `window.__sim` deja que Playwright haga lo del personal.
+4. **«Se manda lo que la persona vio» sólo se prueba con un caso donde el valor cambia entre verlo y mandarlo** (T-4.53: la suite seguía en verde mandando el total de ahora). La primera petición se pierde **sin aplicarse** (`fallarUnaVez` con `SIN_RED`; `perderRespuesta` la aplica), el dato cambia, la mesa nueva se pinta y entonces se repite o se toca.
+5. **`getByRole` no convierte el espacio que no se parte en espacio; `getByText` sí.** Un nombre accesible con `\u00a0` («Ana ●2») se escribe con `\u00a0` en la prueba.
 
 
 ## Acciones del personal sobre una mesa (trampas de T-3.11)

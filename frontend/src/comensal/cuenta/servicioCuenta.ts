@@ -22,6 +22,11 @@ export interface ServicioCuenta {
   cambiarPropina(propinaCentavos: number, signal?: AbortSignal): Promise<CuentaComensal>;
   /** «Ya pagué»: un aviso al personal, no un pago (AC-29.7). */
   yaPague(signal?: AbortSignal): Promise<CuentaComensal>;
+  /**
+   * «Yo pago la de Ana» (AC-31.14): el total que la persona vio viaja con la petición y, si ya no es ése, no pasa nada. Sin
+   * `Idempotency-Key`: el servidor reconoce la repetición y contesta la cuenta tal cual.
+   */
+  tomarCuenta(miembroId: string, totalVistoCentavos: number, signal?: AbortSignal): Promise<CuentaComensal>;
 }
 
 const esEntero = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v);
@@ -52,6 +57,8 @@ export function crearServicioCuenta(buscar: typeof fetch = (...args) => fetch(..
       cuenta('POST', '/cuenta/cerrar', { cuerpo: { propina_centavos: propinaCentavos, ...(pendientes ? { pendientes } : {}) }, signal }),
     cambiarPropina: (propinaCentavos, signal) => cuenta('PUT', '/cuenta/propina', { cuerpo: { propina_centavos: propinaCentavos }, signal }),
     yaPague: (signal) => cuenta('POST', '/cuenta/ya-pague', { signal }),
+    tomarCuenta: (miembroId, totalVistoCentavos, signal) =>
+      cuenta('POST', `/miembros/${encodeURIComponent(miembroId)}/tomar-cuenta`, { cuerpo: { total_visto_centavos: totalVistoCentavos }, signal }),
   };
 }
 

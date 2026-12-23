@@ -188,6 +188,9 @@ def _cuerpos(openapi: dict[str, Any]) -> Iterator[tuple[str, str, str]]:
 # El único valor de `permiso_rol` que se mueve (T-4.46, AC-36.8): leerlo y cambiarlo, el dueño.
 INTERRUPTOR = f"{A}/restaurantes/{{rid}}/capitan-libera-con-cargos"
 RUTAS_T_4_46 = {("get", INTERRUPTOR), ("put", INTERRUPTOR)}
+# T-4.52 (AC-31.14): un comensal se queda con la cuenta que quedó en la mesa.
+TOMAR_CUENTA = f"{P}/miembros/{{miembro_id}}/tomar-cuenta"
+RUTAS_T_4_52 = {("post", TOMAR_CUENTA)}
 
 
 @pytest.mark.ac("AC-36.7")
@@ -300,9 +303,10 @@ def test_no_hay_forma_de_capturar_un_descuento(openapi: dict[str, Any]) -> None:
         campos = _propiedades(openapi, esquema)
         assert not campos & CAMPOS_DE_DINERO, (metodo, ruta, campos & CAMPOS_DE_DINERO)
         # `total_visto_centavos` (T-4.31, AC-29.16) no es un monto que entre a la cuenta: el servicio
-        # sólo lo compara con el total que él calcula, y sólo existe al validar el pago.
+        # sólo lo compara con el total que él calcula, y sólo existe al validar el pago y al quedarse
+        # con la cuenta de quien ya no está (T-4.52, AC-31.14).
         admitidos = {"propina_centavos"}
-        if ruta in RUTAS_VALIDAR_PAGO:
+        if ruta in RUTAS_VALIDAR_PAGO or ruta == TOMAR_CUENTA:
             admitidos = {"total_visto_centavos"}
         assert not [c for c in campos if "centavos" in c and c not in admitidos], ruta
 
@@ -325,6 +329,39 @@ def test_validar_el_pago_admite_el_total_que_se_vio_con_la_cota_del_total(
         if x.get("type") == "integer"
     ]
     assert {k: entero[k] for k in cotas} == cotas
+
+
+@pytest.mark.ac("AC-31.14")
+def test_tomar_una_cuenta_solo_lleva_el_total_que_se_vio(openapi: dict[str, Any]) -> None:
+    """De quién es va en la ruta y quién la toma sale del pase: el cuerpo es un número que sólo se
+    compara, y es obligatorio. Sin destinatario: nadie le pasa una cuenta a otro (B20)."""
+    assert _esquema_de_entrada("post", TOMAR_CUENTA) == "TomarCuenta"
+    cuerpo = _esquemas(openapi)["TomarCuenta"]
+    assert cuerpo["required"] == ["total_visto_centavos"] == list(cuerpo["properties"])
+    assert cuerpo["additionalProperties"] is False
+    respuestas = openapi["paths"][TOMAR_CUENTA]["post"]["responses"]
+    assert set(respuestas) == {
+        *("200", "400", "401", "403", "404", "408", "409", "410", "413", "422", "429", "503")
+    }
+
+
+@pytest.mark.ac("AC-31.13")
+def test_la_cuenta_que_quedo_en_la_mesa_no_lleva_nada_mas_de_quien_se_fue(
+    openapi: dict[str, Any],
+) -> None:
+    """Qué comió, cuánto suma y el nombre y el color que la mesa ya veía. Ni la nota para la cocina,
+    ni una propina, ni quién lo movió."""
+    esquemas = _esquemas(openapi)
+    assert set(esquemas["CuentaEnLaMesa"]["properties"]) == {
+        *("miembro_id", "alias", "color_avatar", "platillos", "total_centavos")
+    }
+    assert set(esquemas["PlatilloEnLaMesa"]["properties"]) == {
+        *("platillo_id", "nombre", "cantidad", "importe_centavos")
+    }
+    campo = esquemas["SesionEstado"]["properties"]["cuentas_en_la_mesa"]
+    # Sin `default` publicado y fuera de `required`: un simulador o un cliente de antes no lo trae.
+    assert "default" not in campo
+    assert "cuentas_en_la_mesa" not in esquemas["SesionEstado"]["required"]
 
 
 # Dónde puede salir un autor hacia el comensal (AC-29.17). Un esquema nuevo con `Autor` en `/p` tiene
@@ -679,6 +716,7 @@ def test_el_contrato_de_la_fase_no_tiene_rutas_de_mas(openapi: dict[str, Any]) -
         | CONTRATO_SPEC_004
         | RUTAS_T_4_6
         | RUTAS_T_4_46
+        | RUTAS_T_4_52
     )
     assert publicadas - esperadas == set(), "rutas de más"
     assert esperadas - publicadas == set(), "rutas que faltan"

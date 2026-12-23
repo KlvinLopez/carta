@@ -193,8 +193,9 @@ export interface paths {
         head?: never;
         /**
          * Cambiar Alias
-         * @description Cambia el alias (1–24 caracteres, AC-03.2). Uno de la lista de bloqueo es 422
-         *     `ALIAS_NO_PERMITIDO` y el anterior se conserva (AC-03.3).
+         * @description Cambia el alias (1–24 caracteres, AC-03.2), sin el «●» con que Carta numera a dos personas
+         *     con el mismo nombre. Uno de la lista de bloqueo es 422 `ALIAS_NO_PERMITIDO` y el anterior se
+         *     conserva (AC-03.3). Quien ya no está en la mesa no lo cambia: 403 `FUERA_DE_LA_MESA`.
          */
         patch: operations["cambiar_alias_api_v1_p_miembro_patch"];
         trace?: never;
@@ -514,6 +515,10 @@ export interface paths {
          *     salvo que `pendientes` diga `confirmar` o `descartar`. Cerrarla otra vez devuelve la cuenta
          *     tal cual. Con la última cuenta de la mesa, la mesa pasa a «cuenta cerrada» (AC-29.4). 422
          *     `TOTAL_FUERA_DE_RANGO` si el consumo más la propina pasa del tope.
+         *
+         *     409 `CUENTA_EN_LA_MESA` mientras la cuenta de alguien que ya no está siga en la mesa
+         *     (AC-31.13): `detalles.cuentas` trae de cada una `miembro_id`, `alias` y `total_centavos`. Se
+         *     responde antes que `PENDIENTES_SIN_CONFIRMAR` y no a quien ya había cerrado la suya.
          */
         post: operations["cerrar_mi_cuenta_api_v1_p_cuenta_cerrar_post"];
         delete?: never;
@@ -558,6 +563,35 @@ export interface paths {
          *     la cuenta no está cerrada. Repetirlo no cambia nada.
          */
         post: operations["ya_pague_api_v1_p_cuenta_ya_pague_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/p/miembros/{miembro_id}/tomar-cuenta": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * «Yo pago la de Ana»: me quedo con la cuenta que quedó en la mesa (AC-31.14)
+         * @description `miembro_id` y el total salen de `cuentas_en_la_mesa` de `GET /p/sesion`. Pasan todos sus
+         *     cargos a mi cuenta, que es lo que se responde; si la mía ya estaba cerrada, sigue cerrada con
+         *     el total nuevo y mi propina, que puedo cambiar (AC-31.16). Repetir la petición contesta mi
+         *     cuenta sin mover nada otra vez.
+         *
+         *     409 `TOTAL_CAMBIADO` si ya no suma lo que vi (`detalles.total_centavos`: lo que suma ahora);
+         *     409 `CUENTA_YA_TOMADA` si la paga otra persona (`detalles.la_paga`: `miembro_id` y `alias`);
+         *     409 `PAGO_YA_VALIDADO` si mi pago ya se validó; 404 `MIEMBRO_NO_ENCONTRADO` si no es una cuenta
+         *     que quedó en esta mesa, sin decir por qué; 422 `TOTAL_FUERA_DE_RANGO` si la mía pasaría del
+         *     tope; 403 `FUERA_DE_LA_MESA` si ya no estoy en la mesa. Ninguno mueve nada.
+         */
+        post: operations["tomar_cuenta_api_v1_p_miembros__miembro_id__tomar_cuenta_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1164,7 +1198,8 @@ export interface paths {
         /**
          * Pasar la cuenta a otro comensal (AC-31.7)
          * @description Mueve todos sus cargos al destino sin pedirle aceptación, retira al origen y deja el
-         *     movimiento con quién y cuándo (AC-31.7). 409 `DESTINO_NO_DISPONIBLE`; 422
+         *     movimiento con quién y cuándo (AC-31.7). 409 `DESTINO_NO_DISPONIBLE`; 409 `CUENTA_YA_TOMADA`
+         *     si esa cuenta ya la tiene otra persona (`detalles.la_paga`), y no pasa nada; 422
          *     `MISMO_COMENSAL`; 422 `TOTAL_FUERA_DE_RANGO` si la cuenta del destino pasaría del tope. Exige `pasar_cuenta`.
          */
         post: operations["pasar_cuenta_api_v1_op_miembros__miembro_id__pasar_cuenta_post"];
@@ -2707,6 +2742,40 @@ export interface components {
             pago_validado?: components["schemas"]["AccionRegistrada"] | null;
         };
         /**
+         * CuentaEnLaMesa
+         * @description La cuenta de alguien que ya no está (`estado = flotante` en `miembros`), con lo que debe
+         *     (AC-31.13, T-4.52). Mientras haya una, ningún comensal cierra la suya (409
+         *     `CUENTA_EN_LA_MESA`). Cualquiera cuyo pago no se haya validado se la puede quedar completa con
+         *     `POST /p/miembros/{miembro_id}/tomar-cuenta` y este `total_centavos` (AC-31.14). Quien se fue
+         *     no dejó propina: no hay ninguna que heredar (AC-31.16).
+         */
+        CuentaEnLaMesa: {
+            /**
+             * Miembro Id
+             * Format: uuid
+             */
+            miembro_id: string;
+            /**
+             * Alias
+             * @example Ana
+             */
+            alias: string;
+            /**
+             * Color Avatar
+             * @description `#RRGGBB`
+             * @example #B8860B
+             */
+            color_avatar: string;
+            /** Platillos */
+            platillos: components["schemas"]["PlatilloEnLaMesa"][];
+            /**
+             * Total Centavos
+             * @description La suma de `platillos`: nunca 0.
+             * @example 13000
+             */
+            total_centavos: number;
+        };
+        /**
          * CuentasDelPeriodo
          * @description Lo que pasó en unos días del restaurante, cada cosa en el día en que pasó.
          */
@@ -3441,6 +3510,10 @@ export interface components {
          * MarcaTiempo
          * @description Un paso del ciclo con hora y autor, sin sobrescribir (AC-35.1, AC-35.2). Sin alias,
          *     IP ni cookie (AC-35.5).
+         *
+         *     Con autor `comensal`, `miembro_id` no siempre es quien actuó: si Beto se queda con la cuenta
+         *     de Ana (AC-31.14), `cuenta_pasada` y `comensal_retirado` llevan la de Ana. Quién la tomó lo
+         *     dice el movimiento (`movimiento_cargo.propuesto_por_miembro_id`), no la marca.
          */
         MarcaTiempo: {
             /**
@@ -3456,7 +3529,7 @@ export interface components {
             autor: components["schemas"]["Autor"];
             /**
              * Miembro Id
-             * @description Cuenta a la que se refiere.
+             * @description Cuenta a la que se refiere el paso, no quién lo hizo.
              */
             miembro_id?: string | null;
             /** Comanda Id */
@@ -3951,7 +4024,10 @@ export interface components {
              * @example 2
              */
             cantidad: number;
-            /** Notas */
+            /**
+             * Notas
+             * @description Nota para la cocina. En la cuenta que lee un comensal, sólo en lo que pidió él: `null` en lo que era de otra persona, tenga nota o no (T-4.52).
+             */
             notas?: string | null;
             /**
              * Precio Unitario
@@ -4258,6 +4334,34 @@ export interface components {
             orden: number;
             /** Categoria Nombre */
             categoria_nombre?: string | null;
+        };
+        /**
+         * PlatilloEnLaMesa
+         * @description Un platillo de una cuenta que quedó en la mesa: lo que hace falta para decidir si uno se
+         *     queda con ella. Sin la nota para la cocina ni nada más de quien lo pidió.
+         */
+        PlatilloEnLaMesa: {
+            /**
+             * Platillo Id
+             * Format: uuid
+             */
+            platillo_id: string;
+            /**
+             * Nombre
+             * @example Cerveza
+             */
+            nombre: string;
+            /**
+             * Cantidad
+             * @example 2
+             */
+            cantidad: number;
+            /**
+             * Importe Centavos
+             * @description Lo que esa cuenta debe de este platillo (en la v1, todo su importe).
+             * @example 48000
+             */
+            importe_centavos: number;
         };
         /** PlatilloImportado */
         "PlatilloImportado-Input": {
@@ -4805,6 +4909,11 @@ export interface components {
             /** Comandas */
             comandas?: components["schemas"]["ComandaDeSesion"][];
             /**
+             * Cuentas En La Mesa
+             * @description Las cuentas de quienes ya no están y todavía deben algo (AC-31.13), en orden de llegada, iguales para toda la mesa. Con una o más, `POST /p/cuenta/cerrar` responde 409 `CUENTA_EN_LA_MESA`; las que ya estaban cerradas siguen cerradas.
+             */
+            cuentas_en_la_mesa?: components["schemas"]["CuentaEnLaMesa"][];
+            /**
              * Dudas
              * @description «<por> no conoce a <sobre>. ¿Lo sacamos?» (AC-42.16), para los demás comensales: a `sobre` no le llegan las suyas. Confirmar es `POST /p/miembros/{sobre}/no-lo-conozco` del segundo (AC-42.17), que sólo puede quien entró antes que `sobre` (AC-42.27): el teléfono no le pregunta a nadie más. Sólo sale la de un `por` que entró antes que `sobre`; deja de salir cuando `sobre` o `por` ya no están en la mesa o el personal toca «Todo bien» de la mesa; ningún reloj la cierra.
              */
@@ -4852,6 +4961,20 @@ export interface components {
          * @enum {string}
          */
         TipoImagen: "foto" | "ilustracion_categoria" | "ilustracion_generada";
+        /**
+         * TomarCuenta
+         * @description `POST /p/miembros/{miembro_id}/tomar-cuenta`, «Yo pago la de Ana» (AC-31.14, T-4.52): el
+         *     total de la cuenta que quedó en la mesa **tal como la persona lo vio** al confirmar
+         *     (`total_centavos` de `SesionEstado.cuentas_en_la_mesa`). Obligatorio: el servidor sólo lo
+         *     compara con el que él calcula y, si no es el mismo, no pasa nada (409 `TOTAL_CAMBIADO`).
+         */
+        TomarCuenta: {
+            /**
+             * Total Visto Centavos
+             * @example 52800
+             */
+            total_visto_centavos: number;
+        };
         /**
          * Tramo
          * @description Un tramo de apertura. `cierra` < `abre` = cierra en la madrugada siguiente (AC-38.5).
@@ -7247,6 +7370,131 @@ export interface operations {
             };
             /** @description Credencial válida, acción no permitida; el código dice cuál */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Choca con el estado actual */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description La sesión de la mesa ya se cerró (`SESION_CERRADA`): vuelve a escanear el QR */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Un servicio del que dependemos no responde; reintenta (`ALMACEN_NO_DISPONIBLE`, `IMPORTACION_NO_DISPONIBLE`, `SERVICIO_OCUPADO`) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+        };
+    };
+    tomar_cuenta_api_v1_p_miembros__miembro_id__tomar_cuenta_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                miembro_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TomarCuenta"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CuentaComensal"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Falta la credencial o expiró */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description No existe o no es de tu restaurante (nunca 403, AC-15.3) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

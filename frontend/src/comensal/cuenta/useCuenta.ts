@@ -16,6 +16,21 @@ export type ResultadoCuenta =
   | { ok: false; motivo: 'rango' }
   /** El personal ya validó el pago: la propina quedó como estaba (409 `PAGO_YA_VALIDADO`, AC-37.8). */
   | { ok: false; motivo: 'pago_validado' }
+  /** La cuenta que quedó ya suma otra cosa: nada se movió (409 `TOTAL_CAMBIADO`, AC-31.14). */
+  | { ok: false; motivo: 'total_cambiado'; totalCentavos: number }
+  /** Otra persona se la quedó primero (409 `CUENTA_YA_TOMADA`, AC-31.15). */
+  | { ok: false; motivo: 'ya_tomada'; laPaga: { miembroId: string; alias: string } }
+  /** Ya no está en la mesa: el personal la pasó o le cancelaron todo (404 `MIEMBRO_NO_ENCONTRADO`). */
+  | { ok: false; motivo: 'no_esta' }
+  /** Quedó una cuenta en la mesa y nadie cierra la suya hasta que alguien la pague (409 `CUENTA_EN_LA_MESA`, AC-31.13). */
+  | { ok: false; motivo: 'cuenta_en_la_mesa' }
+  /**
+   * De «Yo pago la de Ana»: no hay respuesta, o no se puede leer, así que pudo hacerse o no; y el 429, que no contesta por
+   * un intento anterior. No se afirma nada (`repetirCambio.ts` los repite).
+   */
+  | { ok: false; motivo: 'sin_respuesta' | 'limite'; reintentarEn: number | null }
+  /** De «Yo pago la de Ana»: un 4xx que no es de Carta (el borde, el wifi del hotel). No contesta por un intento anterior. */
+  | { ok: false; motivo: 'generico'; sinEnvoltura: true }
   | { ok: false; motivo: 'cuenta_abierta' | 'ocupado' | AvisoCuenta };
 
 export interface PropsUseCuenta {
@@ -56,12 +71,18 @@ export function useCuenta({ estado, servicio, activa, alCerrarse, alSalirDeLaMes
   const [cuenta, setCuenta] = useState<CuentaComensal | null>(null);
   const [cargando, setCargando] = useState(false);
   const [aviso, setAviso] = useState<AvisoCuenta | null>(null);
+  /** El aviso a la vista es de una lectura que falló, no de algo que la persona quiso hacer. */
+  const [avisoDeLectura, setAvisoDeLectura] = useState(false);
   /** La última lectura falló por algo que se repite (`seRepite`). */
   const [fallida, setFallida] = useState(false);
+  /** Hay un «Yo pago la de Ana» sin saber: mi cuenta tiene que leerse aunque su hoja no se vea. */
+  const [vigilada, vigilar] = useState(false);
   /** El `Retry-After` de ese fallo: con él arranca el reintento. */
   const pedidoS = useRef<number | null>(null);
   const etag = useRef<string | null>(null);
   const enCurso = useRef(false);
+  /** Lo mismo que `enCurso`, para pintarlo: un botón que paga se ve ocupado en vez de no responder. */
+  const [ocupado, setOcupado] = useState(false);
   /** Sube al empezar y al terminar cada acción: una lectura pedida antes de ellas llega vieja y no se pinta. */
   const secuencia = useRef(0);
   /** Sube en cada reapertura: la respuesta de una acción que salió antes ya no dice cómo está la cuenta. */
@@ -133,7 +154,10 @@ export function useCuenta({ estado, servicio, activa, alCerrarse, alSalirDeLaMes
     } catch (error) {
       if (!vivo.current) return { ok: true, reintentarEn: null };
       const a = alFallar(error);
-      if (a) setAviso(a);
+      if (a) {
+        setAviso(a);
+        setAvisoDeLectura(true);
+      }
       pedidoS.current = error instanceof ErrorApi ? error.reintentarEn : null;
       setFallida(seRepite(error));
       return { ok: false, reintentarEn: error instanceof ErrorApi ? error.reintentarEn : null };
@@ -151,7 +175,7 @@ export function useCuenta({ estado, servicio, activa, alCerrarse, alSalirDeLaMes
   // T-4.57: una lectura fallida se repite sola cuando sin ella se queda algo en falso, porque el canal no vuelve a avisar:
   // con la cuenta cerrada no se sabe quién la cerró (el teléfono que despierta con la red a medias), con el pago validado
   // la hoja seguiría diciendo «por pagar», y con la hoja abierta y sin cuenta (reabierta) no habría más que el error.
-  const reintenta = fallida && (miCuenta !== 'pidiendo' || (activa && cuenta === null));
+  const reintenta = fallida && (miCuenta !== 'pidiendo' || (activa && cuenta === null) || vigilada);
   useEffect(() => {
     if (!reintenta) return;
     const sondeo = iniciarSondeo({
@@ -171,11 +195,13 @@ export function useCuenta({ estado, servicio, activa, alCerrarse, alSalirDeLaMes
 
   /** Una acción con candado: un doble toque no sale dos veces. La respuesta es la cuenta nueva. */
   const accion = useCallback(
-    async (llamar: () => Promise<CuentaComensal>, traducir: (error: unknown) => ResultadoCuenta | null): Promise<ResultadoCuenta> => {
+    async (llamar: () => Promise<CuentaComensal>, traducir: (error: unknown) => ResultadoCuenta | null, sola = false): Promise<ResultadoCuenta> => {
       if (enCurso.current) return { ok: false, motivo: 'ocupado' };
       enCurso.current = true;
+      setOcupado(true);
       secuencia.current += 1;
-      setAviso(null);
+      // Lo que se repite solo no borra lo que se le contestó a la persona por otra cosa.
+      if (!sola) setAviso(null);
       const epoca = reaperturas.current;
       try {
         const nueva = await llamar();
@@ -188,11 +214,15 @@ export function useCuenta({ estado, servicio, activa, alCerrarse, alSalirDeLaMes
         const propio = traducir(error);
         if (propio) return propio;
         const a = alFallar(error);
-        if (a && vivo.current) setAviso(a);
+        if (a && vivo.current) {
+          setAviso(a);
+          setAvisoDeLectura(false);
+        }
         return { ok: false, motivo: a ?? 'generico' };
       } finally {
         secuencia.current += 1;
         enCurso.current = false;
+        if (vivo.current) setOcupado(false);
         // Ya con la secuencia al día: lo leído mientras la acción iba pudo descartarse.
         if (epoca !== reaperturas.current) void refrescar();
       }
@@ -210,6 +240,7 @@ export function useCuenta({ estado, servicio, activa, alCerrarse, alSalirDeLaMes
         (error) => {
           const codigo = codigoDe(error);
           if (codigo === 'PENDIENTES_SIN_CONFIRMAR') return { ok: false, motivo: 'pendientes' };
+          if (codigo === 'CUENTA_EN_LA_MESA') return { ok: false, motivo: 'cuenta_en_la_mesa' };
           if (codigo === 'TOTAL_FUERA_DE_RANGO') return { ok: false, motivo: 'rango' };
           return null;
         },
@@ -249,7 +280,45 @@ export function useCuenta({ estado, servicio, activa, alCerrarse, alSalirDeLaMes
     [accion, servicio],
   );
 
-  return { cuenta, cargando, aviso, miCuenta, cerrar, cambiarPropina, yaPague, refrescar };
+  /**
+   * «Yo pago la de Ana» (AC-31.14 a AC-31.16): con el total que se vio. Lo que no deja saber si se hizo no sale como aviso
+   * («tu cuenta sigue como estaba» sería afirmarlo): lo cuenta quien llama.
+   */
+  const tomar = useCallback(
+    (miembroId: string, totalVistoCentavos: number, sola = false) =>
+      accion(
+        () => servicio.tomarCuenta(miembroId, totalVistoCentavos),
+        (error) => {
+          const codigo = codigoDe(error);
+          const detalles = error instanceof ErrorApi ? (error.detalles as Record<string, unknown>) : {};
+          if (codigo === 'TOTAL_CAMBIADO' && typeof detalles.total_centavos === 'number') return { ok: false, motivo: 'total_cambiado', totalCentavos: detalles.total_centavos };
+          if (codigo === 'CUENTA_YA_TOMADA') {
+            const paga = (detalles.la_paga ?? {}) as { miembro_id?: string; alias?: string };
+            return { ok: false, motivo: 'ya_tomada', laPaga: { miembroId: paga.miembro_id ?? '', alias: paga.alias ?? 'Otra persona' } };
+          }
+          if (codigo === 'MIEMBRO_NO_ENCONTRADO') return { ok: false, motivo: 'no_esta' };
+          if (codigo === 'PAGO_YA_VALIDADO') {
+            etag.current = null;
+            queueMicrotask(() => void refrescar());
+            return { ok: false, motivo: 'pago_validado' };
+          }
+          if (codigo === 'TOTAL_FUERA_DE_RANGO') return { ok: false, motivo: 'rango' };
+          const reintentarEn = error instanceof ErrorApi ? error.reintentarEn : null;
+          const clase = claseDeError(error);
+          if (clase === 'limite') return { ok: false, motivo: 'limite', reintentarEn };
+          // `ERROR_INTERNO` con 4xx es como `aErrorApi` llama a un cuerpo sin la envoltura de Carta.
+          if (codigo === 'ERROR_INTERNO' && error instanceof ErrorApi && error.estado >= 400 && error.estado < 500 && error.estado !== 408) return { ok: false, motivo: 'generico', sinEnvoltura: true };
+          // Sin respuesta, 408, 5xx o un 200 que no se deja leer: la petición pudo llegar.
+          if (!(error instanceof ErrorApi) || error.estado < 400 || error.estado === 408 || error.estado >= 500) return { ok: false, motivo: 'sin_respuesta', reintentarEn };
+          // Un rechazo sin más lo cuenta la confirmación: el aviso de la cuenta lo diría dos veces.
+          return clase === 'generico' ? { ok: false, motivo: 'generico' } : null;
+        },
+        sola,
+      ),
+    [accion, servicio, refrescar],
+  );
+
+  return { cuenta, cargando, aviso, avisoDeLectura, miCuenta, ocupado, cerrar, cambiarPropina, yaPague, tomar, refrescar, vigilar };
 }
 
 export type ControladorCuenta = ReturnType<typeof useCuenta>;
