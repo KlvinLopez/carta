@@ -75,6 +75,8 @@ export function useCuenta({ estado, servicio, activa, alCerrarse, alSalirDeLaMes
   const [avisoDeLectura, setAvisoDeLectura] = useState(false);
   /** La última lectura falló por algo que se repite (`seRepite`). */
   const [fallida, setFallida] = useState(false);
+  /** Hay un «Yo pago la de Ana» sin saber: mi cuenta tiene que leerse aunque su hoja no se vea. */
+  const [vigilada, vigilar] = useState(false);
   /** El `Retry-After` de ese fallo: con él arranca el reintento. */
   const pedidoS = useRef<number | null>(null);
   const etag = useRef<string | null>(null);
@@ -173,7 +175,7 @@ export function useCuenta({ estado, servicio, activa, alCerrarse, alSalirDeLaMes
   // T-4.57: una lectura fallida se repite sola cuando sin ella se queda algo en falso, porque el canal no vuelve a avisar:
   // con la cuenta cerrada no se sabe quién la cerró (el teléfono que despierta con la red a medias), con el pago validado
   // la hoja seguiría diciendo «por pagar», y con la hoja abierta y sin cuenta (reabierta) no habría más que el error.
-  const reintenta = fallida && (miCuenta !== 'pidiendo' || (activa && cuenta === null));
+  const reintenta = fallida && (miCuenta !== 'pidiendo' || (activa && cuenta === null) || vigilada);
   useEffect(() => {
     if (!reintenta) return;
     const sondeo = iniciarSondeo({
@@ -193,12 +195,13 @@ export function useCuenta({ estado, servicio, activa, alCerrarse, alSalirDeLaMes
 
   /** Una acción con candado: un doble toque no sale dos veces. La respuesta es la cuenta nueva. */
   const accion = useCallback(
-    async (llamar: () => Promise<CuentaComensal>, traducir: (error: unknown) => ResultadoCuenta | null): Promise<ResultadoCuenta> => {
+    async (llamar: () => Promise<CuentaComensal>, traducir: (error: unknown) => ResultadoCuenta | null, sola = false): Promise<ResultadoCuenta> => {
       if (enCurso.current) return { ok: false, motivo: 'ocupado' };
       enCurso.current = true;
       setOcupado(true);
       secuencia.current += 1;
-      setAviso(null);
+      // Lo que se repite solo no borra lo que se le contestó a la persona por otra cosa.
+      if (!sola) setAviso(null);
       const epoca = reaperturas.current;
       try {
         const nueva = await llamar();
@@ -282,7 +285,7 @@ export function useCuenta({ estado, servicio, activa, alCerrarse, alSalirDeLaMes
    * («tu cuenta sigue como estaba» sería afirmarlo): lo cuenta quien llama.
    */
   const tomar = useCallback(
-    (miembroId: string, totalVistoCentavos: number) =>
+    (miembroId: string, totalVistoCentavos: number, sola = false) =>
       accion(
         () => servicio.tomarCuenta(miembroId, totalVistoCentavos),
         (error) => {
@@ -310,11 +313,12 @@ export function useCuenta({ estado, servicio, activa, alCerrarse, alSalirDeLaMes
           // Un rechazo sin más lo cuenta la confirmación: el aviso de la cuenta lo diría dos veces.
           return clase === 'generico' ? { ok: false, motivo: 'generico' } : null;
         },
+        sola,
       ),
     [accion, servicio, refrescar],
   );
 
-  return { cuenta, cargando, aviso, avisoDeLectura, miCuenta, ocupado, cerrar, cambiarPropina, yaPague, tomar, refrescar };
+  return { cuenta, cargando, aviso, avisoDeLectura, miCuenta, ocupado, cerrar, cambiarPropina, yaPague, tomar, refrescar, vigilar };
 }
 
 export type ControladorCuenta = ReturnType<typeof useCuenta>;

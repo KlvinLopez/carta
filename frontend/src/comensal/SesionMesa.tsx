@@ -20,7 +20,7 @@ import { HojaAgregar } from './llave/HojaAgregar';
 import { HojaUnirme, MENSAJES_UNIRSE } from './llave/HojaUnirme';
 import { HojaAjustes } from './cuenta/HojaAjustes';
 import { BarraCuenta } from './cuenta/BarraCuenta';
-import { CuentasEnLaMesa, textoDeResultado } from './cuenta/CuentasEnLaMesa';
+import { AvisoYaPaso, AvisoYaPasoEnElMenu, CuentasEnLaMesa, textoDeResultado } from './cuenta/CuentasEnLaMesa';
 import { HojaCuenta } from './cuenta/HojaCuenta';
 import cuentaEstilos from './cuenta/Cuenta.module.css';
 import { almacenPropinaLocal, type AlmacenPropina } from './cuenta/propina';
@@ -136,6 +136,7 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
     enLaMesa: vista.fase === 'lista',
     tomar: cuenta.tomar,
     releerCuenta: cuenta.refrescar,
+    vigilar: cuenta.vigilar,
     partidas: cuenta.cuenta?.partidas,
     ocupado: cuenta.ocupado,
     releer: entrada.releer,
@@ -374,14 +375,20 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
     tomar.olvidarResultado();
   };
   const conCuentaDejada = tomar.cuentas.length > 0 || tomar.intento !== null;
+  // Lo que se dejó de pagar y sí pasó: en «Mi orden» el foco va a ello desde aquí, que corre después de la hoja.
+  const refPasoEnOrden = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (ordenAbierta && tomar.pasadas.length > 0) refPasoEnOrden.current?.focus();
+  }, [ordenAbierta, tomar.pasadas.length]);
   const miCuentaPagada = cuenta.miCuenta === 'pagada' || Boolean(cuenta.cuenta?.pago_validado);
   /** En «Mi orden», la mesa de todos: la cuenta que quedó y, de ahí, a confirmarla en la hoja de la cuenta. */
   const enLaMesaDeLaOrden =
-    conCuentaDejada || tomar.resultado
+    conCuentaDejada || tomar.resultado || tomar.pasadas.length > 0
       ? {
           conMesero: conCuentaDejada,
           contenido: (
             <>
+              <AvisoYaPaso tomar={tomar} refAviso={refPasoEnOrden} />
               {tomar.resultado && (
                 <p className={tomar.resultado.r.tipo === 'tomada' ? cuentaEstilos.exito : cuentaEstilos.estado} role="status">
                   {textoDeResultado(tomar.resultado.r, cuenta.miCuenta !== 'pidiendo', tomar.cuentas.length > 0)}
@@ -479,6 +486,7 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
     {vista.fase === 'lista' && (
       <AvisosDeLaMesa key={vista.sesion.id} estado={vista.estado} servicio={servicio} alSalirDeLaMesa={entrada.fueraDeLaMesa} alCerrarse={entrada.cerrarMesa} />
     )}
+    {vista.fase === 'lista' && !ordenAbierta && !cuentaAbierta && <AvisoYaPasoEnElMenu tomar={tomar} />}
     {vista.fase === 'lista' && noSubieron.length > 0 && <AvisoNoSubieron nombres={noSubieron} onCerrar={() => setNoSubieron([])} />}
     {vista.fase === 'lista' && (
       <HojaAgregar abierta={agregarAbierta} onCerrar={() => setAgregarAbierta(false)} servicio={servicio} alSalirDeLaMesa={entrada.fueraDeLaMesa} alCerrarse={entrada.cerrarMesa} />

@@ -39,7 +39,7 @@
  *
  * T-4.53 («Yo pago la de Ana»), en 320×568, 375×667 y 820×1180, con nombres largos: mesa-en-mi-orden, mesa-al-cerrar,
  * mesa-confirmar-largo, mesa-mismo-nombre, mesa-confirmar, mesa-total-cambiado, mesa-sin-respuesta,
- * mesa-sin-respuesta-tarjeta, mesa-dejada-de-pagar, mesa-pagada,
+ * mesa-sin-respuesta-tarjeta, mesa-dejada-de-pagar, mesa-si-paso, mesa-si-paso-menu, mesa-pagada,
  * mesa-ya-la-paga, mesa-ya-cerre y mesa-ya-pague; fallan además si algo de la hoja se sale a lo ancho.
  *
  * También **comprueba** y sale con código ≠ 0 si: algún control tocable del menú o de la hoja mide menos
@@ -687,12 +687,22 @@ try {
   };
   const tocarPagar = () => pagina.getByRole('button', { name: /^Yo pago la de Ana \(/ }).click();
   /** La petición ni sale: si el servidor la hubiera aplicado, mi cuenta lo diría y no habría duda que enseñar. */
-  const sinRespuesta = async () => {
-    await pagina.evaluate(() => {
-      for (let i = 0; i < 40; i += 1) window.__cuenta.fallarUnaVez('tomarCuenta', new window.__ErrorApi(0, 'SIN_RED', 'Sin red.', {}, 'r', null));
-    });
+  const sinRespuesta = async (veces = 40) => {
+    await pagina.evaluate((n) => {
+      for (let i = 0; i < n; i += 1) window.__cuenta.fallarUnaVez('tomarCuenta', new window.__ErrorApi(0, 'SIN_RED', 'Sin red.', {}, 'r', null));
+    }, veces);
     await tocarPagar();
     await pagina.getByText(/^No nos llegó la respuesta/).waitFor();
+  };
+  /** Se deja de pagar sin saber y la petición de antes llega después: el servidor la aplica. */
+  const yLaDeAntesLlega = async () => {
+    const ana = await pagina.evaluate(() => window.__cuenta.enLaMesa()[0].miembro_id);
+    await sinRespuesta(1);
+    await pagina.getByRole('button', { name: 'Ya no quiero pagarla' }).click();
+    await pagina.getByText(/^Dejamos de intentarlo/).waitFor();
+    await pagina.evaluate(async (id) => {
+      await window.__cuenta.servicio.tomarCuenta(id, 13000);
+    }, ana);
   };
   const t453 = {
     'mesa-en-mi-orden': async () => {
@@ -739,6 +749,17 @@ try {
       await sinRespuesta();
       await pagina.getByRole('button', { name: 'Ya no quiero pagarla' }).click();
       await pagina.getByText(/^Dejamos de intentarlo/).waitFor();
+    },
+    'mesa-si-paso': async () => {
+      await confirmar();
+      await yLaDeAntesLlega();
+      await pagina.getByText(/sí pasó a la tuya/).waitFor();
+    },
+    'mesa-si-paso-menu': async () => {
+      await confirmar();
+      await yLaDeAntesLlega();
+      await pagina.getByRole('button', { name: 'Cerrar la hoja de mi cuenta' }).click();
+      await pagina.getByRole('button', { name: 'Entendido' }).waitFor();
     },
     'mesa-pagada': async () => {
       await confirmar();
@@ -810,7 +831,7 @@ try {
       if (desplazo) await pagina.screenshot({ path: join(salida, `${modo}-${ancho}x${alto}-abajo.png`) });
       await medir(etiqueta);
       await sinDesbordeAncho(etiqueta);
-      await sinDesbordeEnLaHoja(etiqueta);
+      if (!modo.endsWith('-menu')) await sinDesbordeEnLaHoja(etiqueta); // en ésas el aviso está sobre el menú
     }
   }
   await pagina.setViewportSize({ width: 390, height: 844 });

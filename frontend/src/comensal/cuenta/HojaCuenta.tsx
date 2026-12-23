@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type MutableRefObject, type ReactNode, typ
 
 import { Boton, HojaInferior, Palomita } from '../../compartido/componentes';
 import estilos from './Cuenta.module.css';
-import { ConfirmarCuentaEnLaMesa, CuentasEnLaMesa, textoDeResultado } from './CuentasEnLaMesa';
+import { AvisoYaPaso, ConfirmarCuentaEnLaMesa, CuentasEnLaMesa, textoDeResultado } from './CuentasEnLaMesa';
 import { pesosDeCentavos } from './formato';
 import { calcularPropina, eleccionInicial, PORCENTAJES_RAPIDOS, type AlmacenPropina, type EleccionPropina } from './propina';
 import type { CuentaComensal, Partida } from './servicioCuenta';
@@ -35,6 +35,9 @@ const MENSAJES: Record<string, string> = {
   credencial: 'Tu lugar en la mesa venció. Vuelve a escanear el código de la mesa.',
   generico: 'No pudimos completar la acción. Inténtalo de nuevo.',
 };
+
+/** Con un pago sin saber no se puede decir que «tu cuenta sigue como estaba». */
+const SIN_CONEXION_EN_DUDA = 'Sin conexión. Revisa tu red e inténtalo otra vez.';
 
 /** La propina declarada de una cuenta cerrada, vista como lo que el comensal pudo haber elegido. */
 function eleccionDeCuenta(cuenta: CuentaComensal): EleccionPropina | null {
@@ -77,9 +80,11 @@ export function HojaCuenta({ abierta, onCerrar, controlador, almacenPropina, onA
   const refResultado = useRef<HTMLParagraphElement>(null);
   const confirmada = confirmando?.cuenta.miembro_id ?? null;
   const pagado = miCuenta === 'pagada' || Boolean(cuenta?.pago_validado);
-  // Con un pago sin respuesta casi cualquier aviso se leería como «no se hizo»: sólo el de la credencial. Y una vez dicho
-  // qué pasó (o que se dejó de intentar), una lectura fallida tampoco puede decir que «tu cuenta sigue como estaba».
-  const callado = tomar.intento !== null || (avisoDeLectura && (resultado?.r.tipo === 'tomada' || resultado?.r.tipo === 'dejado'));
+  // Con un pago sin saber, o ya dicho que pasó, una **lectura** fallida se calla (se leería como «no se hizo»), salvo la de la
+  // credencial. Lo que la persona intenta contesta siempre.
+  const { dudaViva } = tomar;
+  const callado = avisoDeLectura && (dudaViva || resultado?.r.tipo === 'tomada' || tomar.pasadas.length > 0);
+  const refPaso = useRef<HTMLDivElement>(null);
   const veniaDe = useRef<string | null>(null);
   useEffect(() => {
     const antes = veniaDe.current;
@@ -105,16 +110,22 @@ export function HojaCuenta({ abierta, onCerrar, controlador, almacenPropina, onA
     if (!foco || foco === document.body || !foco.isConnected) refConfirmar.current?.focus();
   }, [pagado]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Lo que se dejó de pagar y sí pasó, esté donde esté. Va el último: gana a los demás focos.
+  useEffect(() => {
+    if (abierta && tomar.pasadas.length > 0) refPaso.current?.focus();
+  }, [abierta, tomar.pasadas.length]);
+
   const miCierre = miCuenta === 'pidiendo' ? null : cerrada ? quienCerro(cuenta) : 'Tu cuenta está cerrada.';
   const titulo = confirmando ? 'Pagar otra cuenta' : cerrada ? 'Mi cuenta' : 'Cerrar mi cuenta';
   return (
     <HojaInferior abierta={abierta} onCerrar={onCerrar} titulo={titulo} etiquetaCerrar="Cerrar la hoja de mi cuenta">
+      <AvisoYaPaso tomar={tomar} refAviso={refPaso} />
       {confirmando && <ConfirmarCuentaEnLaMesa key={confirmando.cuenta.miembro_id} tomar={tomar} miCierre={miCierre} pagado={pagado} sinPedir={sinPedir} llamarMesero={llamarMesero} refTitulo={refConfirmar} />}
       {/* Se esconde, no se desmonta: la propina elegida sigue ahí al volver. */}
       <div className={estilos.hoja} hidden={confirmando !== null}>
         {aviso && !(callado && aviso !== 'credencial') && (
           <p className={estilos.aviso} role="alert">
-            {MENSAJES[aviso]}
+            {aviso === 'sin_conexion' && dudaViva ? SIN_CONEXION_EN_DUDA : MENSAJES[aviso]}
           </p>
         )}
         {resultado && !confirmando && (
@@ -245,6 +256,14 @@ function Checkout({ cuenta, controlador, almacenPropina, abierta, onCerrar, bloq
     // El teléfono no sabía que quedaba una: se pide ya, sin esperar al aviso del canal.
     if (r.motivo === 'cuenta_en_la_mesa') releerMesa();
   }
+  // Resuelta la cuenta de la mesa, lo que se le contestó de ella ya no viene al caso.
+  const [estabaBloqueada, setEstabaBloqueada] = useState(bloqueada);
+  if (estabaBloqueada !== bloqueada) {
+    setEstabaBloqueada(bloqueada);
+    if (!bloqueada) setProblema(null);
+  }
+  /** Otra acción de la cuenta va en camino (también un pago que se repite solo): tocar no haría nada, y se ve. */
+  const enCamino = cerrando || controlador.ocupado;
   // La tarjeta ya lo dice, con sus dos salidas.
   const problemaALaVista = bloqueada && problema === MENSAJES.cuenta_en_la_mesa ? null : problema;
 
@@ -266,7 +285,7 @@ function Checkout({ cuenta, controlador, almacenPropina, abierta, onCerrar, bloq
         <section aria-label="Propina" className={estilos.seccion}>
           <h3 className={estilos.subtitulo}>¿Dejas propina?</h3>
           <p className={estilos.nota}>Es un dato que le mostramos a tu mesero: Carta no cobra ni reparte propinas.</p>
-          <SelectorPropina consumoCentavos={cuenta.consumo_centavos} eleccion={eleccion} onElegir={setEleccion} deshabilitado={cerrando} pendienteRef={pendienteRef} />
+          <SelectorPropina consumoCentavos={cuenta.consumo_centavos} eleccion={eleccion} onElegir={setEleccion} deshabilitado={enCamino} pendienteRef={pendienteRef} />
         </section>
         <Totales consumo={cuenta.consumo_centavos} propina={propina} />
         <p className={estilos.nota}>Es un total estimado: tu mesero lo confirma al cobrar.</p>
@@ -280,10 +299,10 @@ function Checkout({ cuenta, controlador, almacenPropina, abierta, onCerrar, bloq
             <p className={estilos.aviso} role="alert">
               Tienes platillos sin confirmar en tu orden. ¿Qué hacemos con ellos?
             </p>
-            <Boton ancho disabled={cerrando} onClick={() => void cerrar('confirmar')}>
+            <Boton ancho disabled={enCamino} onClick={() => void cerrar('confirmar')}>
               Confirmarlos y cerrar mi cuenta
             </Boton>
-            <Boton ancho variante="secundario" disabled={cerrando} onClick={() => void cerrar('descartar')}>
+            <Boton ancho variante="secundario" disabled={enCamino} onClick={() => void cerrar('descartar')}>
               Descartarlos y cerrar mi cuenta
             </Boton>
             <Boton ancho variante="fantasma" disabled={cerrando} onClick={() => setPendientes(false)}>
@@ -292,7 +311,7 @@ function Checkout({ cuenta, controlador, almacenPropina, abierta, onCerrar, bloq
           </section>
         ) : (
           <>
-            <Boton ancho cargando={cerrando} onClick={() => void cerrar(null)}>
+            <Boton ancho cargando={enCamino} conservarFoco onClick={() => void cerrar(null)}>
               Cerrar mi cuenta
             </Boton>
             <Boton ancho variante="fantasma" disabled={cerrando} onClick={onCerrar}>
@@ -372,9 +391,9 @@ function CuentaCerrada({ cuenta, controlador, sinPedir, refTitulo, llamarMesero 
           <section aria-label="Cambiar propina" className={estilos.seccion}>
             <h3 className={estilos.subtitulo}>Cambiar mi propina</h3>
             <p className={estilos.nota}>Puedes cambiarla hasta que tu mesero valide el pago.</p>
-            <SelectorPropina consumoCentavos={cuenta.consumo_centavos} eleccion={eleccionDeCuenta(cuenta)} onElegir={(e) => void elegir(e)} deshabilitado={ocupado} />
+            <SelectorPropina consumoCentavos={cuenta.consumo_centavos} eleccion={eleccionDeCuenta(cuenta)} onElegir={(e) => void elegir(e)} deshabilitado={ocupado || controlador.ocupado} />
           </section>
-          <Boton ancho variante={avisado ? 'secundario' : 'primario'} disabled={ocupado || avisado} onClick={() => void pague()}>
+          <Boton ancho variante={avisado ? 'secundario' : 'primario'} disabled={ocupado || avisado} cargando={controlador.ocupado && !avisado} conservarFoco onClick={() => void pague()}>
             {avisado ? 'Ya avisaste que pagaste' : 'Ya pagué'}
           </Boton>
         </>

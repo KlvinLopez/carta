@@ -23,7 +23,7 @@ export type ResultadoDeTomar =
   | { tipo: 'ya_no_esta'; nombre: string }
   | { tipo: 'cambio'; nombre: string }
   /** «Ya no quiero pagarla»: se dejó de insistir sin saber si había pasado. */
-  | { tipo: 'dejado'; miembroId: string }
+  | { tipo: 'dejado' }
   | { tipo: 'pago_validado' }
   | { tipo: 'rango' }
   /** No se intentó (429) o el servidor lo rechazó sin más: la confirmación sigue a la vista y se puede volver a tocar. */
@@ -41,6 +41,8 @@ interface Props {
   tomar: ControladorCuenta['tomar'];
   releer: () => Promise<number | null>;
   releerCuenta: () => Promise<unknown>;
+  /** Hay un pago sin saber: una lectura fallida de mi cuenta se repite sola. */
+  vigilar: (hayDuda: boolean) => void;
   /** Las partidas de mi cuenta: si ya trae las de quien se quiso pagar, se hizo. */
   partidas: readonly Partida[] | undefined;
   /** Cómo está mi cuenta: al cerrarse, «ya puedes cerrar la tuya» deja de venir al caso. */
@@ -53,10 +55,16 @@ interface Props {
  * «Yo pago la de Ana» (T-4.53). Vive por encima de las hojas: cerrar una con la respuesta en camino no la pierde. El total y los
  * platillos son los del servidor (`cuentas_en_la_mesa`), nunca una suma de aquí.
  */
-export function useTomarCuenta({ estado, enLaMesa, tomar, releer, releerCuenta, partidas, miCuenta, ocupado }: Props) {
+export function useTomarCuenta({ estado, enLaMesa, tomar, releer, releerCuenta, vigilar, partidas, miCuenta, ocupado }: Props) {
   const [confirmando, setConfirmando] = useState<{ cuenta: CuentaQueQuedo; totalInicial: number } | null>(null);
   const [intento, setIntento] = useState<Intento | null>(null);
-  const [resultado, setResultado] = useState<{ n: number; r: ResultadoDeTomar } | null>(null);
+  const [resultado, setResultado] = useState<{ n: number; r: ResultadoDeTomar; miembroId: string } | null>(null);
+  /** Las que se dejaron con «Ya no quiero pagarla»: pudieron pasar. Sólo se olvidan al reiniciar. */
+  const [dejadas, setDejadas] = useState<ReadonlySet<string>>(() => new Set());
+  /** Las dejadas que sí pasaron a mi cuenta y la persona todavía no dio por vistas. */
+  const [pasadas, setPasadas] = useState<readonly { miembroId: string; nombre: string }[]>([]);
+  /** La cuenta del primer envío que va en camino: su respuesta dice qué pasó. */
+  const [enCamino, setEnCamino] = useState<string | null>(null);
   /** Las que este teléfono ya sabe resueltas: no se vuelven a ofrecer mientras el estado llega atrasado. */
   const [resueltas, setResueltas] = useState<ReadonlySet<string>>(() => new Set());
   /** El total que dio un `TOTAL_CAMBIADO` y el estado que había entonces: hasta que llegue otro, no se sabe de qué es ese total. */
@@ -84,6 +92,9 @@ export function useTomarCuenta({ estado, enLaMesa, tomar, releer, releerCuenta, 
     setIntento(null);
     setResultado(null);
     setResueltas(new Set());
+    setDejadas(new Set());
+    setPasadas([]);
+    setEnCamino(null);
     setRechazo(null);
     setEnviando(false);
     setRepeticion(null);
@@ -107,7 +118,7 @@ export function useTomarCuenta({ estado, enLaMesa, tomar, releer, releerCuenta, 
     if (resultado?.r.tipo === 'tomada') setResultado(null);
   }
 
-  const anotar = (r: ResultadoDeTomar) => setResultado((previo) => ({ n: (previo?.n ?? 0) + 1, r }));
+  const anotar = (r: ResultadoDeTomar, miembroId: string) => setResultado((previo) => ({ n: (previo?.n ?? 0) + 1, r, miembroId }));
   const resolver = (miembroId: string) => setResueltas((previas) => new Set(previas).add(miembroId));
   // Entre tanto puede estarse confirmando otra: ésa no se cierra.
   const cerrarLaDe = (miembroId: string) => setConfirmando((c) => (c?.cuenta.miembro_id === miembroId ? null : c));
@@ -117,37 +128,47 @@ export function useTomarCuenta({ estado, enLaMesa, tomar, releer, releerCuenta, 
     setIntento(null);
   };
 
-  function darPorTomada(miembroId: string) {
-    dejarDeRepetir();
-    setRechazo(null);
+  /** `pedida`: se está pagando ahora. Si no, es una que se había dejado, y lo de ahora (otro pago a medias) no se toca. */
+  function darPorTomada(miembroId: string, pedida: boolean) {
+    if (intento?.miembroId === miembroId) dejarDeRepetir();
+    setRechazo((r) => (r?.miembroId === miembroId ? null : r));
     resolver(miembroId);
     cerrarLaDe(miembroId);
-    anotar({ tipo: 'tomada', nombre: nombrar(miembroId) });
+    const nombre = nombrar(miembroId);
+    if (pedida) anotar({ tipo: 'tomada', nombre }, miembroId);
+    else {
+      setResultado((previo) => (previo?.miembroId === miembroId ? null : previo));
+      setPasadas((previas) => [...previas, { miembroId, nombre }]);
+    }
     void releer();
   }
 
   // Sin respuesta, pero mi cuenta ya trae sus platillos: se hizo, y no hace falta preguntar más (también tras dejarlo).
   // Vale porque cada cargo tiene un solo responsable: si algún día se parten platillos, uno de Ana podría estar en mi
   // cuenta antes de pagar la suya.
-  const enDuda = intento?.miembroId ?? (resultado?.r.tipo === 'dejado' ? resultado.r.miembroId : null);
-  const yaEnLaMia = enDuda !== null && Boolean(partidas?.some((p) => p.pidio === enDuda));
+  const enLaMia = (miembroId: string) => Boolean(partidas?.some((p) => p.pidio === miembroId));
+  const enDuda = [...new Set([...dejadas, ...(intento ? [intento.miembroId] : [])])].filter((id) => !resueltas.has(id));
+  const llegadas = enDuda.filter((id) => id !== enCamino && enLaMia(id));
   useEffect(() => {
-    if (yaEnLaMia && enDuda !== null) darPorTomada(enDuda);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `yaEnLaMia` es el suceso
-  }, [yaEnLaMia]);
+    for (const id of llegadas) darPorTomada(id, intento?.miembroId === id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- que lleguen es el suceso
+  }, [llegadas.join()]);
   // Mientras hay duda, cada estado nuevo de la mesa relee mi cuenta, se vea o no su hoja.
   const comprobando = intento?.miembroId ?? null;
+  const hayDuda = enDuda.length > 0;
   useEffect(() => {
-    if (comprobando !== null) void releerCuenta();
-  }, [comprobando, estado, releerCuenta]);
+    if (hayDuda) void releerCuenta();
+  }, [hayDuda, comprobando, estado, releerCuenta]);
+  useEffect(() => vigilar(hayDuda), [hayDuda, vigilar]);
 
   // La que se miraba dejó la mesa sin que este teléfono hiciera nada (la pasaron, la cancelaron, la tomó otro): se dice.
   const seFue = confirmando !== null && estado !== null && !actual && !intento && !enviando;
   useEffect(() => {
     if (!seFue || !confirmando) return;
+    const id = confirmando.cuenta.miembro_id;
     setConfirmando(null);
     setRechazo(null);
-    anotar({ tipo: 'ya_no_esta', nombre: nombrar(confirmando.cuenta.miembro_id) });
+    anotar({ tipo: 'ya_no_esta', nombre: nombrar(id) }, id); // si resulta que está en la mía, su aviso lo borra
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `seFue` es el suceso
   }, [seFue]);
 
@@ -155,27 +176,27 @@ export function useTomarCuenta({ estado, enLaMesa, tomar, releer, releerCuenta, 
   function contestado(i: Enviado, r: ResultadoCuenta) {
     setIntento(null);
     const nombre = nombrar(i.miembroId);
-    if (r.ok) darPorTomada(i.miembroId);
+    if (r.ok) darPorTomada(i.miembroId, true);
     else if (r.motivo === 'total_cambiado') {
       // Con la confirmación delante se enseña ahí; si ya se había ido de ella, se avisa y la tarjeta trae el total nuevo.
       if (confirmando?.cuenta.miembro_id === i.miembroId) setRechazo({ miembroId: i.miembroId, totalCentavos: r.totalCentavos, visto: estado });
-      else anotar({ tipo: 'cambio', nombre });
+      else anotar({ tipo: 'cambio', nombre }, i.miembroId);
       void releer();
     } else if (r.motivo === 'ya_tomada') {
       resolver(i.miembroId);
       cerrarLaDe(i.miembroId);
-      anotar({ tipo: 'la_paga', nombre, paga: vistos.current.get(i.miembroId)?.get(r.laPaga.miembroId) ?? r.laPaga.alias });
+      anotar({ tipo: 'la_paga', nombre, paga: vistos.current.get(i.miembroId)?.get(r.laPaga.miembroId) ?? r.laPaga.alias }, i.miembroId);
       void releer();
     } else if (r.motivo === 'no_esta') {
       resolver(i.miembroId);
       cerrarLaDe(i.miembroId);
-      anotar({ tipo: 'ya_no_esta', nombre });
+      anotar({ tipo: 'ya_no_esta', nombre }, i.miembroId);
       void releer();
     } else if (r.motivo === 'pago_validado' || r.motivo === 'rango') {
       cerrarLaDe(i.miembroId);
-      anotar({ tipo: r.motivo });
-    } else if (r.motivo === 'limite') anotar({ tipo: 'limite' });
-    else if (r.motivo === 'generico') anotar({ tipo: 'generico' }); // con 401 habla el aviso de la cuenta; 403 y 410 cambian de pantalla
+      anotar({ tipo: r.motivo }, i.miembroId);
+    } else if (r.motivo === 'limite') anotar({ tipo: 'limite' }, i.miembroId);
+    else if (r.motivo === 'generico') anotar({ tipo: 'generico' }, i.miembroId); // con 401 habla el aviso de la cuenta; 403 y 410 cambian de pantalla
   }
 
   // La repetición lee siempre lo último: se arranca una vez y vive entre pinturas.
@@ -191,7 +212,7 @@ export function useTomarCuenta({ estado, enLaMesa, tomar, releer, releerCuenta, 
       pedidaS: repeticion.pedidaS,
       // Sin `Idempotency-Key`: el servidor reconoce que ya la tiene esta persona y contesta 200.
       repetir: async () => {
-        const respuesta = await vigente.current.tomar(i.miembroId, i.totalCentavos);
+        const respuesta = await vigente.current.tomar(i.miembroId, i.totalCentavos, true);
         // Otra acción de la cuenta iba en camino (ésta no salió) o contestó alguien que no es Carta: de la de antes se sigue
         // sin saber.
         const noContesta = !respuesta.ok && (respuesta.motivo === 'ocupado' || 'sinEnvoltura' in respuesta);
@@ -219,9 +240,11 @@ export function useTomarCuenta({ estado, enLaMesa, tomar, releer, releerCuenta, 
     setResultado(null);
     setRechazo(null);
     setEnviando(true);
+    setEnCamino(i.miembroId);
     const r = await vigente.current.tomar(i.miembroId, i.totalCentavos);
     if (mia !== tanda.current) return; // salió de la mesa o ya es otra persona: no se repite nada suyo
     setEnviando(false);
+    setEnCamino(null);
     if (!r.ok && r.motivo === 'sin_respuesta') {
       setIntento({ ...i, situacion: 'en_duda' });
       setRepeticion((previa) => ({ n: (previa?.n ?? 0) + 1, desde, alInstante: false, pedidaS: r.reintentarEn }));
@@ -239,12 +262,11 @@ export function useTomarCuenta({ estado, enLaMesa, tomar, releer, releerCuenta, 
   function dejar() {
     if (!intento) return;
     const { miembroId } = intento;
-    if (partidas?.some((p) => p.pidio === miembroId)) return darPorTomada(miembroId);
     dejarDeRepetir();
     cerrarLaDe(miembroId);
-    anotar({ tipo: 'dejado', miembroId });
+    setDejadas((previas) => new Set(previas).add(miembroId));
+    anotar({ tipo: 'dejado' }, miembroId);
     void releer();
-    void releerCuenta();
   }
 
   // El total nuevo llegó sin su detalle: mientras la mesa a la vista no sume eso, no se paga, y se vuelve a pedir.
@@ -273,6 +295,9 @@ export function useTomarCuenta({ estado, enLaMesa, tomar, releer, releerCuenta, 
     enviando,
     ocupado,
     resultado,
+    dudaViva: hayDuda,
+    pasadas,
+    entendido: () => setPasadas([]),
     elegir(miembroId: string) {
       const cuenta = cuentas.find((c) => c.miembro_id === miembroId);
       if (!cuenta || intento || enviando) return; // de una en una
