@@ -38,6 +38,7 @@ export interface OpcionesRepeticion {
  */
 export function iniciarRepeticion({ desde, alInstante, pedidaS, repetir, alEnviar, alContestar, alVencer }: OpcionesRepeticion): { detener(): void } {
   let terminada = false;
+  let vencido = false;
   let envio = 0;
   let enCamino = false;
   let ultimoEnvio = Date.now(); // la que falló y trajo hasta aquí acaba de terminar
@@ -51,7 +52,7 @@ export function iniciarRepeticion({ desde, alInstante, pedidaS, repetir, alEnvia
   /** Con el reloj atrasado respecto al toque no se sabe cuánto pasó: tampoco sale nada solo. */
   const enPlazo = () => {
     const va = Date.now() - desde;
-    return va >= 0 && va < PLAZO_DE_REPETIR_MS;
+    return !vencido && va >= 0 && va < PLAZO_DE_REPETIR_MS;
   };
   const vencer = () => {
     if (terminada) return;
@@ -129,7 +130,14 @@ export function iniciarRepeticion({ desde, alInstante, pedidaS, repetir, alEnvia
   }
 
   anotarEspera(pedidaS);
-  const plazo = setTimeout(vencerSiToca, Math.max(0, desde + PLAZO_DE_REPETIR_MS - Date.now()));
+  // Vencido el temporizador, el plazo pasó aunque la hora diga otra cosa: el reloj pudo atrasarse a media repetición.
+  const plazo = setTimeout(
+    () => {
+      vencido = true;
+      vencerSiToca();
+    },
+    Math.max(0, desde + PLAZO_DE_REPETIR_MS - Date.now()),
+  );
   if (enPlazo()) {
     sondeo = arrancar(alInstante, pedidaS);
     window.addEventListener('online', alVolverLaRed);

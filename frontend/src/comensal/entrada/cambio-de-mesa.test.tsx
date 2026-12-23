@@ -553,6 +553,42 @@ describe('tres minutos sin respuesta (AC-34.6)', () => {
   });
 
   // @ac AC-34.6
+  it('si el reloj se atrasa a media repetición sin quedar antes del toque, el plazo es el de verdad', async () => {
+    const m = await anaEnLaOcho();
+    siempreFalla(m);
+    await m.u.click(boton(CAMBIARME));
+    await titulo(SIN_CONFIRMAR);
+    await avanzar(170_000);
+    vi.setSystemTime(Date.now() - 165_000); // para el reloj sólo pasaron unos segundos
+    await avanzar(12_000);
+    await yaNoInsiste();
+    const alVencer = uniones(m).length;
+    await avanzar(200_000);
+    ocultar();
+    await volverAVerla();
+    expect(uniones(m)).toHaveLength(alVencer);
+  });
+
+  // @ac AC-34.6
+  it('y si al vencer así había una en camino, se espera lo que conteste y no sale otra', async () => {
+    const m = await anaEnLaOcho();
+    siempreFalla(m, SIN_RED, 1);
+    await m.u.click(boton(CAMBIARME));
+    const soltar = m.entrada.retener('unirse');
+    await avanzar(20_000);
+    expect(uniones(m)).toHaveLength(3);
+    vi.setSystemTime(Date.now() - 15_000);
+    await avanzar(170_000);
+    expect(screen.getByRole('heading', { name: SIN_CONFIRMAR })).toBeInTheDocument();
+    siempreFalla(m);
+    soltar();
+    await avanzar(1_000);
+    await yaNoInsiste();
+    await avanzar(60_000);
+    expect(uniones(m)).toHaveLength(3);
+  });
+
+  // @ac AC-34.6
   it('una repetición que sigue en camino al cumplirse el plazo se espera: lo que conteste vale', async () => {
     const m = await anaEnLaOcho();
     siempreFalla(m, SIN_RED, 1);
@@ -635,6 +671,24 @@ describe('tres minutos sin respuesta (AC-34.6)', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     noDiceQueSigue();
     expect(m.almacen.leerCualquiera()?.items).toHaveLength(1);
+    expect(uniones(m)).toHaveLength(2);
+  });
+
+  // En la variante cómoda `entrar` sienta en la mesa nueva a quien está libre: sólo se llama si `ver` dice que ya es suya.
+  // @ac AC-34.6
+  it.each([
+    ['sigue en la 7', false],
+    ['su pase ya no abre ninguna', true],
+  ])('«Ver mi mesa» no une a nadie a la 8 si `ver` no la reconoce: %s', async (_caso, laSieteSeCerro) => {
+    const m = await anaEnLaOcho();
+    await sinSaber(m);
+    if (laSieteSeCerro) m.entrada.cerrarLaOtra();
+    const vistas = veces(m, 'ver');
+    await m.u.click(boton(VER_MI_MESA));
+    if (laSieteSeCerro) await screen.findByRole('button', { name: 'Unirme a la mesa 8' });
+    else expect(m.irAMesa).toHaveBeenCalledWith(LA_CEIBA);
+    expect(veces(m, 'ver')).toBeGreaterThan(vistas);
+    expect(veces(m, 'entrar')).toBe(0);
     expect(uniones(m)).toHaveLength(2);
   });
 

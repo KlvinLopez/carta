@@ -83,8 +83,17 @@ usarse.
 Se vacía y no se borra porque una petición con el pase de antes puede llevar un rato esperando un
 candado: al tomarlo encuentra a su miembro `retirado` y, sin ninguna fila, lo creería alguien libre y
 lo sentaría en una segunda mesa. La fila vacía le dice «ése se cambió»: 503, y el teléfono repite con
-el pase que ya tiene. A quien **llega** con un pase ya olvidado (`_AlEmpezar`) no le toca nada de
+el pase que ya tiene. Lo mismo si lo que esperaba era sacarla de la mesa **nueva** (el pase de antes
+la encontró siguiendo el registro): con los dos candados tomados se comprueba que todavía llega a
+ella (`_llega_a`). A quien **llega** con un pase ya olvidado (`_AlEmpezar`) no le toca nada de
 eso: es alguien libre, como quien salió.
+
+**Límites aceptados.** Repetir con la misma clave y sin la cookie de antes devuelve la entrada sin
+decir de cuál viene, y el pase de antes vale hasta 24 h. Y si pide pasar de la 7 a la 9, sale de la 7
+mientras esa petición espera el candado y entra a la 8 con otra llave, queda con lugar en la 8 y en
+la 9: salir no deja registro, así que la petición la cree libre. Pide dos llaves dentro de una espera
+de 3 s por candado, y el personal la quita. Anotarlo en cada entrada daría 503 a un doble toque que
+hoy recibe la misma respuesta.
 
 **Un rechazo a `cambiarme` dice si la persona sigue en otra mesa** y cuál (`sigue_en_mesa` en
 `detalles`, `_donde_sigue`): sólo con ese dato puede el teléfono asegurarle «sigues en la mesa 7». La
@@ -721,6 +730,18 @@ async def _seguir_el_cambio(sesion: AsyncSession, invitado: Invitado | None) -> 
     return (await _mirar_el_cambio(sesion, invitado))[0]
 
 
+async def _llega_a(sesion: AsyncSession, pase: Invitado | None, miembro_id: UUID) -> bool:
+    """¿El pase es de ese miembro, o todavía vale por él siguiendo sus cambios?"""
+    for _ in range(MAX_CAMBIOS_SEGUIDOS + 1):
+        if pase is None:
+            return False
+        if pase.miembro_id == miembro_id:
+            return True
+        cambio = await _seguir_el_cambio(sesion, pase)
+        pase = cambio.invitado if cambio is not None else None
+    return False
+
+
 async def _ya_se_cambio(sesion: AsyncSession, invitado: Invitado | None) -> None:
     """Después de esperar un candado: quien ya no está en su mesa, ¿está libre o se cambió mientras
     tanto? Si se cambió, tomarlo por alguien libre lo sentaría en dos mesas: `_OtraVuelta` si se le
@@ -1092,6 +1113,7 @@ async def _intentar_entrar(
             raise servicio_sesion.no_encontrada()
         mesa, restaurante = await _mesa_del_codigo(sesion, codigo)
     mesa_id, restaurante_id = mesa.id, mesa.restaurante_id  # el `rollback()` caduca `mesa`
+    pase = invitado  # el que trajo la petición, antes de seguir sus cambios
     otra: _OtraMesa | None = None
     try:
         # Dónde está de verdad quien trae este pase. Primero si sigue en otra mesa y **después** si
@@ -1130,6 +1152,7 @@ async def _intentar_entrar(
             mesa,
             restaurante,
             invitado,
+            pase,
             otra,
             llave,
             candidata,
@@ -1169,6 +1192,7 @@ async def _entrar(
     mesa: Mesa,
     restaurante: Restaurante,
     invitado: Invitado | None,
+    pase: Invitado | None,
     otra: _OtraMesa | None,
     llave: str | None,
     candidata: LlaveMesa | None,
@@ -1244,6 +1268,7 @@ async def _entrar(
             mesa,
             restaurante,
             grupal,
+            pase,
             otra,
             llave,
             cifras,
@@ -1273,6 +1298,7 @@ async def _unirse(
     mesa: Mesa,
     restaurante: Restaurante,
     grupal: SesionGrupal | None,
+    pase: Invitado | None,
     otra: _OtraMesa | None,
     llave: str | None,
     cifras: str | None,
@@ -1325,6 +1351,10 @@ async def _unirse(
             raise llaves.llave_necesaria(restaurante)  # otra persona la abrió a la vez
     if otra is not None and otra.mesa_id > mesa.id:
         sale = await _bloquear_al_que_se_cambia(sesion, otra)
+    if sale is not None and not await _llega_a(sesion, pase, sale.miembro.id):
+        # Con los **dos** candados: mientras se esperaba cualquiera de ellos, esa persona usó su
+        # pase nuevo y el que trajo esta petición dejó de valer por él. No la saca de su mesa.
+        raise _ocupado()
     if repeticion is not None and not creada:
         # Otra vez la repetición, ya con la mesa bloqueada (la semántica de `idempotencia`): dos
         # peticiones a la vez con la misma clave pasan las dos la primera búsqueda y la segunda ve
