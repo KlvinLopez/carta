@@ -32,6 +32,7 @@ from app.core.config import settings
 from app.core.errores import ErrorCarta
 from app.db.models import OperadorRestaurante, Platillo, Restaurante, RolOperador, Usuario
 from app.schemas.restaurante import SLUGS_RESERVADOS
+from app.services import fotos_sin_uso
 from app.services.permisos import ROLES_DUENO
 
 # Renovar `ultimo_login` en cada petición sería una escritura por petición.
@@ -240,9 +241,18 @@ async def crear_restaurante(
 async def actualizar_restaurante(
     sesion: AsyncSession, restaurante: Restaurante, cambios: dict[str, Any]
 ) -> Restaurante:
+    """Cambia los campos de `cambios` y confirma. El archivo que deja el logo queda pendiente de
+    borrarse (T-4.44): se lee con la fila tomada, para que de dos cambios a la vez el segundo anote el
+    que dejó el primero."""
+    logo_anterior = None
+    if "logo_url" in cambios:
+        await sesion.refresh(restaurante, with_for_update={"key_share": True})
+        if cambios["logo_url"] != restaurante.logo_url:
+            logo_anterior = restaurante.logo_url
     for campo, valor in cambios.items():
         setattr(restaurante, campo, valor)
     try:
+        await fotos_sin_uso.dejar_logo(sesion, logo_anterior)
         await sesion.commit()
     except IntegrityError as error:
         await sesion.rollback()

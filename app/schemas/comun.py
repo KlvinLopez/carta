@@ -105,10 +105,22 @@ def sin_caracteres_de_control(permitidos: str = "") -> AfterValidator:
 SIN_CONTROL = sin_caracteres_de_control()
 SIN_CONTROL_SALVO_SALTOS = sin_caracteres_de_control("\n")
 
-Nombre40 = Annotated[str, _texto(40), SIN_CONTROL]
-Nombre60 = Annotated[str, _texto(60), SIN_CONTROL]
-Nombre100 = Annotated[str, _texto(100), SIN_CONTROL]
-Nombre200 = Annotated[str, _texto(200), SIN_CONTROL]
+
+def _un_solo_espacio(texto: str) -> str:
+    """Todo tramo de espacios (el duro de los PDF, los finos, dos seguidos) es un espacio normal:
+    «Platos\u00a0fuertes» y «Platos fuertes» se ven igual y son el mismo nombre, aquí y en los
+    índices únicos por nombre de la base (T-4.44)."""
+    return " ".join(texto.split())
+
+
+# Los nombres: de categoría, platillo, variante, persona, aparato y restaurante. Lo que alguien
+# escribe con su propio espaciado (descripciones, notas, el alias) no pasa por aquí.
+UN_SOLO_ESPACIO = AfterValidator(_un_solo_espacio)
+
+Nombre40 = Annotated[str, _texto(40), SIN_CONTROL, UN_SOLO_ESPACIO]
+Nombre60 = Annotated[str, _texto(60), SIN_CONTROL, UN_SOLO_ESPACIO]
+Nombre100 = Annotated[str, _texto(100), SIN_CONTROL, UN_SOLO_ESPACIO]
+Nombre200 = Annotated[str, _texto(200), SIN_CONTROL, UN_SOLO_ESPACIO]
 
 
 class Entrada(BaseModel):

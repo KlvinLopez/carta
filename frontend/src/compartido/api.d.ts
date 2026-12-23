@@ -1456,7 +1456,7 @@ export interface paths {
         post: operations["subir_foto_api_v1_admin_platillos__platillo_id__foto_post"];
         /**
          * Quitar Foto
-         * @description Vuelve a la ilustración de la categoría; los archivos se conservan.
+         * @description Vuelve a la ilustración de la categoría; a los 35 días se borran los archivos sin uso.
          */
         delete: operations["quitar_foto_api_v1_admin_platillos__platillo_id__foto_delete"];
         options?: never;

@@ -29,6 +29,7 @@
 | La llave de la mesa | `llave_mesa`, `entrada_por_red`; columnas nuevas en `restaurante`, `mesa`, `miembro_sesion` y `aparato_personal` | **Nuevas (Fase 4, T-4.22, `0012`)** | §2.6 |
 | «No lo conozco» | `duda_mesa` | **Nueva (Fase 4, T-4.23, `0013`)** | §2.6 |
 | Analítica | `visita_analitica`, `conteo_platillo_dia`, `lote_analitica` (§2.7); `evento_analitica` sin escribir | T-4.28 | **Desde T-4.28 ([ADR-022](../mvp/adr/ADR-022-analitica-por-visita.md), migración `0014`)**: la visita (una fila por miembro y día del restaurante, con sus cuentas y la familia del navegador), el conteo por platillo y día y los lotes recientes (`lote_id` de 24 h), con los tipos de evento de [01 §7](01_Alcance_v1.md). Ninguna lleva IP ni huella de IP. Ni escanear (`POST /p/mesa/ver`, AC-42.1) ni unirse escriben analítica: no hay `scan`, la entrada ya está en `miembro_sesion`. `evento_analitica` (agosto) deja de escribirse, su `ip_hash` quedó vacío y la retira una migración de contracción una versión después (ADR-016) |
+| Fotos sin uso | `foto_por_borrar` | **Nueva (Fase 4, T-4.44, `0016`)** | §2.8 |
 
 **No se crean en la v1:** `modelo_3d`, `trabajo_modelo_3d` (3D, v2), `dispositivo_restaurante` del TDD de agosto (lo sustituyen el PIN y, desde la Spec 003, `aparato_personal`, §2.5), `ad_restaurante`, `escaneo`, `vista_platillo` (sustituidas por `evento_analitica`).
 
@@ -190,7 +191,7 @@ El ámbito `cambio:{miembro_id}` (T-4.45, AC-34.6) no guarda una clave del telé
 | `operador_restaurante` (`INSERT`, `DELETE` y `UPDATE OF activo, rol`; **0008, T-3.7**) | restaurante | La línea del panel del dueño (`GET /admin/eventos`) revalida en cada aviso y latido que el usuario siga siendo dueño activo (`permisos.ROLES_DUENO`); la baja o el cambio de rol la cierran con `fin` (`acceso_revocado`) en el acto. El disparador no ve un cambio de `usuario_id` o `restaurante_id` de la fila: ningún código los escribe (un operador se da de alta o de baja, no se muda); si alguno llegara a escribirlos, se amplía la lista de columnas |
 | `duda_mesa` (**0013, T-4.23**) | mesa (la sesión de la fila) y restaurante | «No lo conozco» lo ven los demás comensales (`SesionEstado.dudas`) y el personal (`MesaOp.dudas`, `MiembroOp.no_lo_conocen`) |
 | `llave_mesa` (**0013, T-4.23**: `INSERT` y `UPDATE OF entradas_cifras, entradas_qr, sustituida_en`, `WHEN (NEW.dada_por <> 'comensal')`) | restaurante | El piso enseña «Entraron N de M» (`MesaOp.llave_en_curso`). Ni las llaves de un comensal ni los intentos de cifras avisan: un guion que teclea códigos no hace releer el piso a todo el personal (lente de abuso de la Spec 004 §6) |
-| `evento_analitica`, `visita_analitica`, `conteo_platillo_dia`, `lote_analitica` (**0014, T-4.28**), `clave_idempotencia`, `importacion_menu`, `usuario`, `entrada_por_red`, `codigo_aparato` | **excepción** | No cambian lo que ve una mesa ni el personal |
+| `evento_analitica`, `visita_analitica`, `conteo_platillo_dia`, `lote_analitica` (**0014, T-4.28**), `clave_idempotencia`, `importacion_menu`, `usuario`, `entrada_por_red`, `codigo_aparato`, `foto_por_borrar` (**0016, T-4.44**) | **excepción** | No cambian lo que ve una mesa ni el personal |
 
 **Seguridad del disparador:** la función es `SECURITY INVOKER` (por defecto; nunca `DEFINER`) con `SET search_path = pg_catalog, public`; sólo llama a `pg_notify(canal, id::text)` con ids de la propia fila (`NEW` u `OLD`), nunca con texto calculado de otra fuente. `item_orden` y `comanda_orden` no guardan la sesión: su id se lee por llave de la orden o de la comanda de la fila (también un `uuid`), y el restaurante, de la sesión. Los canales `carta_mesa` y `carta_restaurante` son de toda la base: cualquier sesión con permiso de conexión podría emitir un `NOTIFY` en ellos. Un aviso falso sólo provoca una lectura con ETag (que da `304` si nada cambió) porque el aviso no lleva datos y la versión se recalcula de la base; el usuario de la aplicación es el único que se conecta (03 §6) y la escucha ignora lo que no tenga forma de UUID.
 
@@ -336,6 +337,39 @@ CREATE INDEX idx_lote_analitica_recibido ON lote_analitica (recibido_en);   -- l
 ```
 
 CHECK con nombre: `ck_visita_analitica_veces` (ninguna cuenta negativa), `ck_visita_analitica_algo` (alguna mayor que 0), `ck_visita_analitica_familia` (nula o de la lista) y `ck_conteo_platillo_dia_vistas` (mayor que 0). Las sumas saturan en el tope del tipo en vez de desbordar. **INV-10:** la visita y el lote no llevan restaurante ni sesión: cuelgan del miembro, que está atado a su sesión y ésta a su restaurante, así que ninguna fila puede cruzar de restaurante (y la visita pesa menos, §7); el conteo lleva `restaurante_id` con FK compuesta hacia `platillo`, y un `dish_view` de un platillo ajeno o inexistente se descarta entero. **Quién cuenta y cuánto** (ronda 1 de revisión de T-4.28): un `dish_view` del mismo miembro y platillo cuenta como mucho una vez por minuto, también dentro del mismo lote, y el que sobra se descarta entero (ni visita ni conteo): la regla de `cola.ts`, en el servidor porque el conteo no guarda quién y un comensal no debe decidir «los más vistos»; la ventana vive en la memoria de cada worker (`analitica.vistas_recientes`, como mucho 20,000 pares por worker [supuesto], 2.79 MB con el tope lleno (medido con `tracemalloc`, 04 §11); con N workers, hasta N por minuto) y lo que anota un lote que no se confirma se olvida. Un miembro `retirado` o de una sesión que ya no está viva no suma nada; un `flotante` sí, porque todavía lee la mesa. Las filas de cada suma viajan como parámetros de una sentencia fija (SQLAlchemy la compila una vez por proceso; con `.values(filas)` se compilaba en cada lote). **Orden de los candados:** el lote, después las visitas por día y después los conteos por platillo y día, cada grupo en una sola sentencia ordenada por su llave: dos lotes a la vez del mismo comensal, o del mismo platillo desde dos mesas, esperan uno al otro y nunca se interbloquean. **El lote repetido:** `INSERT … ON CONFLICT DO UPDATE … WHERE recibido_en < now() - 24 h`; el segundo que llega mientras el primero no confirma espera su índice único, y si el primero falla, el segundo cuenta. Sin `lote_id` (la pestaña con el JS de antes, ADR-016) el lote cuenta cada vez. **Sin IP:** ninguna tabla nueva tiene dónde guardarla y la analítica ya no llama a `hash_ip`; `tr_evento_analitica_sin_ip` (`BEFORE INSERT OR UPDATE OF ip_hash`) deja vacía la de `evento_analitica` si la escribe el código de antes durante el despliegue o tras un Rollback. **Avisos:** las tres son excepción (§2.4). **Peso** medido con el generador de la investigación sobre este esquema: [`docs/research/2026-12-22-analitica-dos-tablas.md`](../research/2026-12-22-analitica-dos-tablas.md).
+
+### 2.8 Fase 4: las fotos que esperan su borrado (T-4.44)
+
+**Hecho en T-4.44** con `migrations/versions/0016_fotos_por_borrar.py`, sólo de expansión: una tabla que el código de antes no lee ni escribe, sin disparador en `platillo` y sin cambiar ningún CHECK, tipo ni estado (`deploy/rollback/v0.1.0.sql` no cambia).
+
+```sql
+CREATE TABLE foto_por_borrar (             -- una fila por archivo de R2 que nadie usa, o que está por subirse
+    bucket         VARCHAR(10) NOT NULL,     -- 'publico' (variantes) · 'privado' (originales)
+    clave          VARCHAR(500) NOT NULL,
+    restaurante_id UUID NOT NULL REFERENCES restaurante(id) ON DELETE CASCADE,
+    desde          TIMESTAMPTZ NOT NULL DEFAULT now(),   -- cuándo dejó de usarse: el plazo cuenta desde aquí
+    borrando_desde TIMESTAMPTZ,              -- el trabajo la apartó para borrarla
+    PRIMARY KEY (bucket, clave)
+);
+CREATE INDEX idx_foto_por_borrar_desde ON foto_por_borrar (desde);
+CREATE INDEX idx_foto_por_borrar_restaurante ON foto_por_borrar (restaurante_id);
+```
+
+CHECK con nombre: `ck_foto_por_borrar_bucket` y `ck_foto_por_borrar_clave` (la clave empieza por la carpeta de fotos de su bucket y por su propio restaurante, `platillos/<restaurante_id>/` o `originales/<restaurante_id>/`, y tiene la forma que admite el almacén: sin `..` y sin nombres vacíos). El bucket privado guarda también los respaldos y los PDF de las cartas, y una fila de esta tabla no puede apuntar a ellos ni a la foto de otro restaurante.
+
+**Quién la escribe** (`app/services/fotos_sin_uso.py`). Subir una foto anota sus archivos y confirma **antes** de guardarlos en R2; la transacción que cambia el platillo anota los que deja y quita los que usa. Quitar la foto anota los que deja. Cambiar o quitar `restaurante.logo_url` anota el archivo que deja, si era una foto de Carta, a nombre del restaurante de su carpeta (`operadores.actualizar_restaurante`). Se anota aunque alguien más use el mismo archivo.
+
+**Quién la vacía.** El último paso de `sesion.TrabajoPeriodico`, 35 días después. **La fila sólo dice cuál revisar, nunca basta para borrar.** Antes de borrar cuentan dos cosas: que nadie use el archivo, y que no se haya guardado en R2 dentro del plazo (la versión de antes no conoce la tabla y pudo volver a ponerlo).
+
+**Quién usa un archivo** lo decide una sola función, `fotos_sin_uso.Uso.nombra`, que siguen el trabajo y `scripts/fotos_sin_dueno.py`: los platillos de su restaurante, activos o de baja, y el logo de **cualquier** restaurante. El dueño de dos puede copiar la dirección de una foto y pegarla de logo en el otro. El logo se busca por el hash que lleva el nombre del archivo, así que cuenta aunque la dirección esté codificada o lleve algo detrás. Un restaurante ajeno puede retener así una foto, nunca borrarla.
+
+**Por turnos.** Cada vuelta toma un archivo de cada restaurante, en un orden al azar que cambia de vuelta en vuelta, y quien tiene muchos usa lo que sobra. Lo que falló en R2 va detrás de lo que no se ha intentado.
+
+**La carrera** con quien vuelve a subir la misma foto, que da la misma clave: el trabajo toma la fila con `FOR UPDATE SKIP LOCKED` y confirma `borrando_desde` antes de hablar con R2. Quien sube y encuentra su clave apartada guarda la foto con otro nombre; si él llegó primero, la fila ya no está vencida. El apartado dura 4 min y después otra vuelta retoma la fila: la fila se quita sólo cuando el archivo ya no está, así que un proceso que muere a la mitad no deja un archivo que nadie conozca. Ninguna conexión de la base espera a R2.
+
+**Lo que no cubre.** Con R2 no hay candado, y quedan tres huecos: (1) un proceso que se congela más de 4 min justo entre su última comprobación y el borrado, si mientras otro termina con la fila y alguien vuelve a subir la foto con su nombre de siempre: al despertar la borra; (2) tras un rollback hecho más de 35 días después del despliegue, la versión de antes, que no mira el apartado, si vuelve a subir la foto entre la pregunta de la fecha y el borrado; (3) quien pega de logo la dirección de una foto que ya está apartada. En los tres se vuelve a subir la foto. Y un rollback puede dejar una fila más vieja que el último uso: un platillo deja una foto que otro, o un logo, todavía usa, y queda su fila; la versión de antes quita ese último uso sin anotarlo; al redesplegar ésta, pasados los 35 días de la fila, la foto se borra en la primera vuelta aunque se viera el día anterior, y un respaldo de esos días la nombra.
+
+**Avisos:** excepción (§2.4).
 
 ## 3. Alteraciones a tablas existentes
 
@@ -550,6 +584,7 @@ Sus filas se quitan una a una; la tabla entera, no (`TRUNCATE` no pasa por INV-3
 | `evento_analitica` | Ya no se escribe (ADR-022); la retira una migración de contracción |
 | `llave_mesa` | Credencial de unos minutos; su purga se decide con el piloto |
 | `entrada_por_red` | Un número por restaurante y día |
+| `foto_por_borrar` | Lista de trabajo: su fila se va con el archivo |
 
 **La puerta.** `SET LOCAL carta.borrado_fisico = 'si'` deja borrar hasta el final de esa transacción. La abren `scripts/seed.py` (sólo en desarrollo) y el ayudante de las pruebas; más adelante, la purga de 24 meses y la baja de un restaurante. Ningún módulo de `app/` la abre.
 
@@ -588,7 +623,8 @@ Una inyección SQL con `carta_app` puede leer o alterar filas, pero no borrar el
 | `llave_mesa` (T-4.22) | sin purga mientras dure el piloto: son sus medidas D1 y D4 (AC-42.23) y no llevan nada del comensal; los hashes no sirven después de vencer [supuesto: se decide con el piloto, datos por conseguir]. Crece con «Dar entrada» y con «Agregar a alguien», que tiene un enfriamiento de 10 s por comensal [supuesto]: como mucho 360 filas por comensal y hora; **ninguna tarea construye todavía su purga** (como la del historial) | — |
 | `entrada_por_red` (T-4.22) | sin purga: una fila de números por restaurante y día | — |
 | `duda_mesa` (T-4.23) | la de su sesión (24 meses): cae con ella en cascada. Sin nada del comensal; como mucho un aviso por pareja de comensales de la mesa | la purga de sesiones (todavía sin código) |
-| fotos originales | vida del platillo + 6 meses | borrado |
+| fotos de platillos en R2: las variantes y el original (T-4.44, registro C6) | mientras un platillo las nombre, **activo o de baja** (se puede reactivar), o el logo de cualquier restaurante, y 35 días más desde que nadie las nombra [supuesto: los 30 días de `RESPALDO_DIAS`, para que quien restaure un respaldo encuentre las fotos de ese día, y 5 de margen]. **El plazo no sigue solo a los respaldos:** es la constante `PLAZO_DIAS`, y quien suba `RESPALDO_DIAS` en el panel la sube también, a mano | `fotos_sin_uso.borrar_pendientes`, un paso de `TrabajoPeriodico`: como mucho 30 archivos y 60 s por vuelta [supuesto], por turnos entre restaurantes; al borrar una variante se purga del borde, y sin credenciales de Cloudflare se registra cuáles quedaron ahí. Lo que ya estaba suelto antes de T-4.44 no se borra: se cuenta con `scripts/fotos_sin_dueno.py` (05 §4.1) |
+| `foto_por_borrar` (T-4.44) | lo que tarde en borrarse su archivo; se va antes si alguien vuelve a usarlo | `borrar_pendientes` |
 | respaldos | 30 días | ciclo de vida del bucket |
 
 `restaurante` nunca se borra físicamente: la baja es `activo = false` más una exportación. La base rechaza un `DELETE FROM restaurante`, tenga o no historial (§5.1), e `item_orden.platillo_id` es además `ON DELETE RESTRICT` (regla dura 9). Las purgas que ya corren tocan sólo tablas sin candado. Para borrar de verdad un restaurante (o su semilla) van primero sus sesiones: lo pedido retiene a los platillos.
