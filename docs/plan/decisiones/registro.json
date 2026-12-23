@@ -1,7 +1,7 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-23",
-  "actualizado_texto": "23 de diciembre de 2026: dos preguntas, las notificaciones al dueño en su teléfono (B25) y cómo autorizas tu propio teléfono sin código (B26). Pasos tuyos listos: el panel en staging (P11), los agentes de prueba en tu laptop (P10) y la copia diaria del disco (P12)",
+  "actualizado_texto": "23 de diciembre de 2026: tres preguntas, las notificaciones al dueño en su teléfono (B25), cómo autorizas tu propio teléfono sin código (B26) y quién lee la nota para la cocina (B27). Pasos tuyos listos: el panel en staging (P11), los agentes de prueba en tu laptop (P10) y la copia diaria del disco (P12)",
   "edicion": "2026-12-23-3",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
@@ -286,7 +286,9 @@
     {"tarjeta": "A4", "archivo": "frontend/src/comensal/SesionMesa.tsx", "contiene": "<BarraCuenta"},
     {"tarjeta": "B25", "archivo": "app/core/config.py", "contiene": "G1_UMBRAL_MINUTOS: int = Field(10, "},
     {"tarjeta": "B25", "archivo": "app/services/sesion.py", "contiene": "INTERVALO_CIERRE_SEGUNDOS = 300.0"},
-    {"tarjeta": "B26", "archivo": "frontend/src/admin/personal/SeccionAparatos.tsx", "contiene": "Autorizar un aparato"}
+    {"tarjeta": "B26", "archivo": "frontend/src/admin/personal/SeccionAparatos.tsx", "contiene": "Autorizar un aparato"},
+    {"tarjeta": "B27", "archivo": "app/services/sesion.py", "contiene": "\"notas\": item.notas,"},
+    {"tarjeta": "B27", "archivo": "frontend/src/comensal/orden/HojaOrden.tsx", "contiene": "i.notas ? <span"}
   ],
   "tarjetas": [
     {
@@ -505,6 +507,96 @@
           "efectos": [
             "No se construye nada.",
             "Autorizar tu teléfono sigue siendo leer su código y escribirlo en el panel, en el mismo aparato."
+          ]
+        },
+        {"t": "Otra (escríbela)", "otra": true}
+      ]
+    },
+    {
+      "id": "B27", "seccion": "decidir", "grupo": "datos",
+      "corto": "La nota para la cocina: ¿la ve toda la mesa?",
+      "titulo": "Mientras se arma la orden, ¿toda la mesa puede leer la nota que cada quien le escribe a la cocina?",
+      "cuando": "Sin prisa: conviene antes del piloto",
+      "escena": {
+        "titulo": "Ana cena con gente del trabajo en la mesa 7",
+        "pasos": [
+          {
+            "a": "comensal",
+            "como": "Ana, en su teléfono",
+            "t": "Agrega unos tacos y escribe para la cocina: «soy alérgica al limón»."
+          },
+          {
+            "a": "comensal",
+            "como": "Beto, en el suyo",
+            "t": "Abre «La orden de Ana» para ver qué pidió y lee también la nota.",
+            "tipo": "alerta"
+          },
+          {
+            "a": "comensal",
+            "como": "Ana",
+            "t": "No sabe que los demás la leen: la app no se lo dice.",
+            "tipo": "alerta"
+          },
+          {
+            "a": "mesero",
+            "como": "Marisol y la cocina",
+            "t": "La reciben con la comanda. Eso no cambia con ninguna opción.",
+            "tipo": "ok"
+          }
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "telefonos",
+          "titulo": "«La orden de Ana» en el teléfono de Beto",
+          "items": [
+            {
+              "quien": "comensal",
+              "titulo": "Hoy",
+              "nota": "Hasta que la ronda sale a la cocina",
+              "tarjetas": [{"t": "2 × Tacos de pescado", "d": "soy alérgica al limón", "color": "rojo"}]
+            },
+            {
+              "quien": "comensal",
+              "titulo": "Si sólo la ve quien la escribió",
+              "nota": "Ana la sigue viendo en su orden",
+              "tarjetas": [{"t": "2 × Tacos de pescado", "color": "verde"}]
+            }
+          ]
+        },
+        {
+          "tipo": "comparar",
+          "titulo": "Quién lee la nota",
+          "columnas": ["Hoy", "Propuesta"],
+          "filas": [
+            ["Quien la escribió", "Sí", "Sí"],
+            ["El mesero y la cocina", "Sí", "Sí"],
+            ["Los demás de la mesa, mientras se arma la orden", "Sí", "No"],
+            ["Quien paga su cuenta después", "No", "No"]
+          ]
+        }
+      ],
+      "problema": [
+        "Tu prototipo no tiene notas para la cocina, así que no dice quién las ve.",
+        "Una nota puede decir algo de salud. El borrador del aviso de privacidad dice que la recibe el restaurante, y no dice que la lea la mesa.",
+        "Qué platillos pidió cada quien se sigue viendo: de eso se trata armar la orden juntos."
+      ],
+      "relacion": [],
+      "fuente": "app/services/sesion.py (los platillos de cada orden llevan su nota a toda la mesa) y frontend/src/comensal/orden/HojaOrden.tsx; docs/legal/aviso-de-privacidad.md (parte A y tabla de destinatarios); prototipo/js/comensal-*.jsx (sin notas). Lo encontró la revisión de T-4.52",
+      "opciones": [
+        {
+          "t": "Sólo quien la escribió y el personal",
+          "rec": true,
+          "efectos": [
+            "La maestra lo añade como una tarea corta: el servidor deja de mandarla a los demás teléfonos.",
+            "La orden de cada quien se sigue viendo, sin la nota."
+          ]
+        },
+        {
+          "t": "Déjala a la vista de la mesa",
+          "efectos": [
+            "Sirve si alguien quiere revisar que Ana sí avisó de su alergia.",
+            "El aviso de privacidad tendría que decirlo, y la app también, junto al campo de la nota."
           ]
         },
         {"t": "Otra (escríbela)", "otra": true}
