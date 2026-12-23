@@ -29,19 +29,13 @@ async def evaluar_mesa(
     Con todos los comensales en la mesa (no retirados) con la cuenta cerrada y ninguno flotante
     (AC-29.4, AC-31.8), «cuenta cerrada»; con todos pagados y sin cargos sin responsable,
     «pagada» (AC-29.8). Sin nadie en la mesa no cambia nada: una mesa vacía se libera. Deja la
-    marca de cada paso con `autor` (`None`: el comensal)."""
+    marca de cada paso con `autor` (`None`: el comensal).
+
+    Antes sale de la mesa toda cuenta que se quedó en ella y ya no suma nada (T-4.52)."""
     await sesion.flush()
-    estados = [
-        e
-        for e in (
-            await sesion.scalars(
-                select(MiembroSesion.estado)
-                .where(MiembroSesion.sesion_id == grupal.id)
-                .execution_options(populate_existing=True)
-            )
-        ).all()
-        if e != "retirado"
-    ]
+    estados = await _estados_en_la_mesa(sesion, grupal)
+    if "flotante" in estados and await _sacar_las_cuentas_en_cero(sesion, grupal, momento):
+        estados = await _estados_en_la_mesa(sesion, grupal)
     if not estados or any(e not in ESTADOS_CUENTA_CERRADA for e in estados):
         return  # alguien pide o está flotante: la mesa sigue abierta
     if grupal.estado in servicio_sesion.ESTADOS_ABIERTOS:
@@ -56,3 +50,42 @@ async def evaluar_mesa(
         grupal.pagada_en = momento
         sesion.add(nueva_marca(grupal, "mesa_pagada", autor=autor))
     await sesion.flush()
+
+
+async def _estados_en_la_mesa(sesion: AsyncSession, grupal: SesionGrupal) -> list[str]:
+    estados = await sesion.scalars(
+        select(MiembroSesion.estado).where(
+            MiembroSesion.sesion_id == grupal.id, MiembroSesion.estado != "retirado"
+        )
+    )
+    return list(estados.all())
+
+
+async def _sacar_las_cuentas_en_cero(
+    sesion: AsyncSession, grupal: SesionGrupal, momento: datetime
+) -> bool:
+    """Una cuenta que quedó en la mesa y ya no suma nada sale sola (T-4.52): se le canceló lo
+    último que debía, o todo lo suyo cuesta $0. Es la regla de AC-30.5 («sin consumo sale; con
+    consumo se queda») aplicada también después: si se quedara, la mesa pediría «alguien tiene que
+    pagar $0» y el personal no tendría cómo quitarla (`quitar` no admite a quien ya no está). La
+    marca es del sistema. `True` si salió alguna."""
+    from app.services import ciclo  # aquí: `ciclo` importa este módulo
+
+    deben = {c.miembro_id for c in await ciclo.cuentas_en_la_mesa(sesion, grupal.id)}
+    en_cero = [
+        m
+        for m in (
+            await sesion.scalars(
+                select(MiembroSesion)
+                .where(MiembroSesion.sesion_id == grupal.id, MiembroSesion.estado == "flotante")
+                .execution_options(populate_existing=True)
+            )
+        ).all()
+        if m.id not in deben
+    ]
+    for miembro in en_cero:
+        miembro.estado = "retirado"
+        miembro.retirado_en = momento
+        sesion.add(nueva_marca(grupal, "comensal_retirado", miembro_id=miembro.id, sistema=True))
+    await sesion.flush()
+    return bool(en_cero)

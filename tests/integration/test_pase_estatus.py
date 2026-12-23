@@ -791,8 +791,8 @@ async def test_lo_que_no_confirma_la_identidad_no_renueva_el_pase(
     mesa: Mesa,
     fabrica_personal: Fabrica,
 ) -> None:
-    """B2: `POST /p/eventos` (202), `salir` (204) y la línea de un retirado (200 con sólo `fin`)
-    no alargan el pase."""
+    """B2: `POST /p/eventos` (202), `salir` (204), la línea de un retirado (200 con sólo `fin`) y
+    el 403 de cambiarse el nombre cuando ya no está (T-4.52) no alargan el pase."""
     ana = await _entrar(cliente, mesa)
     yo = _invitado(ana)
     viejo = _pase_de_hace(yo, timedelta(hours=2))
@@ -811,7 +811,8 @@ async def test_lo_que_no_confirma_la_identidad_no_renueva_el_pase(
     assert "event: fin" in linea.text
     assert valor_de(linea, "carta_invitado") is None
     alias = await cliente.patch(f"{P}/miembro", json={"alias": "Ana"}, headers=con_token(viejo))
-    assert alias.status_code == 200
+    assert alias.status_code == 403
+    assert alias.json()["error"]["codigo"] == "FUERA_DE_LA_MESA"
     assert valor_de(alias, "carta_invitado") is None
 
 

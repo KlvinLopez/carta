@@ -9,10 +9,12 @@ from uuid import UUID
 
 import pytest
 from httpx import AsyncClient
+from pydantic import TypeAdapter
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Mesa, MiembroSesion, SesionGrupal
+from app.schemas.comun import Nombre60, Nombre100
 from app.services import sesion as servicio
 from tests.invitado_pruebas import cambiar_alias, entrar, estado
 
@@ -133,6 +135,56 @@ async def test_el_tope_cuenta_puntos_de_codigo(
     columna `VARCHAR(24)` (no bytes ni grafemas)."""
     respuesta = await cambiar_alias(cliente, comensal["token"], {"alias": alias})
     assert respuesta.status_code == esperado, respuesta.text
+
+
+@pytest.mark.parametrize(
+    ("alias", "queda"),
+    [
+        ("Ana ●1", "Ana 1"),
+        ("●Ana●●", "Ana"),
+        ("Ana •1", "Ana 1"),
+        ("Ana ⬤1", "Ana 1"),
+        ("Ana \u26ab\ufe0f1", "Ana 1"),  # como lo escribe el teclado de emojis: con su selector
+    ],
+)
+@pytest.mark.ac("AC-03.2", "AC-31.9")
+async def test_el_punto_de_la_numeracion_no_cabe_en_un_alias(
+    cliente: AsyncClient, sesion: AsyncSession, comensal: dict[str, Any], alias: str, queda: str
+) -> None:
+    """«Ana ●1» lo escribe Carta para distinguir a dos Anas. Escrito a mano, dos cuentas distintas
+    se llamarían igual (T-4.52)."""
+    respuesta = await cambiar_alias(cliente, comensal["token"], {"alias": alias})
+    assert respuesta.status_code == 200, respuesta.text
+    assert respuesta.json()["alias"] == queda
+    assert await _alias_en_base(sesion, comensal["miembro"]["id"]) == queda
+
+
+@pytest.mark.parametrize(
+    ("alias", "codigo"),
+    [
+        ("●", "PAYLOAD_INVALIDO"),
+        (" ● • ", "PAYLOAD_INVALIDO"),
+        ("\u26ab\ufe0f", "PAYLOAD_INVALIDO"),
+        ("\u200b●\u200b", "PAYLOAD_INVALIDO"),
+        ("●\u200d●", "PAYLOAD_INVALIDO"),
+        ("p●u●t●o", "ALIAS_NO_PERMITIDO"),
+    ],
+)
+@pytest.mark.ac("AC-03.2", "AC-03.3")
+async def test_un_alias_que_sin_el_punto_se_queda_en_nada_es_422(
+    cliente: AsyncClient, sesion: AsyncSession, comensal: dict[str, Any], alias: str, codigo: str
+) -> None:
+    respuesta = await cambiar_alias(cliente, comensal["token"], {"alias": alias})
+    assert respuesta.status_code == 422, respuesta.text
+    assert respuesta.json()["error"]["codigo"] == codigo
+    assert await _alias_en_base(sesion, comensal["miembro"]["id"]) == "Comensal 1"
+
+
+@pytest.mark.parametrize("tipo", [Nombre60, Nombre100])
+def test_lo_que_escribe_el_dueno_conserva_sus_puntos(tipo: Any) -> None:
+    assert TypeAdapter(tipo).validate_python("Mole ● de la casa • grande") == (
+        "Mole ● de la casa • grande"
+    )
 
 
 @pytest.mark.ac("AC-01.2", "AC-03.2")

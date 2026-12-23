@@ -8,9 +8,14 @@ no-store`); `GET /cuenta` lleva `ETag` y responde 304 si no cambió.
 La propina es un **dato declarado** en centavos (AC-37.9): ningún cuerpo lleva precio, monto
 cobrado ni descuento (AC-37.11). Las acciones del personal sobre la cuenta (validar el pago,
 reabrir, cerrar por el comensal) son de T-3.11 en `/op`.
+
+«Yo pago la de Ana» (`POST /miembros/{miembro_id}/tomar-cuenta`, T-4.52) es de
+`app.services.correcciones`, que comparte con el personal la función que mueve una cuenta.
 """
 
 from __future__ import annotations
+
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -18,9 +23,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.publico.tope import RutaComensal
 from app.core.seguridad import Invitado, invitado_actual
 from app.db import get_db_session
-from app.schemas.ciclo import CerrarMiCuenta, CuentaComensal, PropinaDeclarada
+from app.schemas.ciclo import CerrarMiCuenta, CuentaComensal, PropinaDeclarada, TomarCuenta
 from app.schemas.comun import errores
 from app.services import ciclo as servicio
+from app.services import correcciones
 from app.services import sesion as servicio_sesion
 
 SIN_CACHE = "private, no-store"
@@ -76,7 +82,11 @@ async def cerrar_mi_cuenta(
     """Ya no agrego ni confirmo nada. Con platillos sin confirmar, 409 `PENDIENTES_SIN_CONFIRMAR`
     salvo que `pendientes` diga `confirmar` o `descartar`. Cerrarla otra vez devuelve la cuenta
     tal cual. Con la última cuenta de la mesa, la mesa pasa a «cuenta cerrada» (AC-29.4). 422
-    `TOTAL_FUERA_DE_RANGO` si el consumo más la propina pasa del tope."""
+    `TOTAL_FUERA_DE_RANGO` si el consumo más la propina pasa del tope.
+
+    409 `CUENTA_EN_LA_MESA` mientras la cuenta de alguien que ya no está siga en la mesa
+    (AC-31.13): `detalles.cuentas` trae de cada una `miembro_id`, `alias` y `total_centavos`. Se
+    responde antes que `PENDIENTES_SIN_CONFIRMAR` y no a quien ya había cerrado la suya."""
     cuenta = await servicio.cerrar_mi_cuenta(
         sesion,
         invitado,
@@ -118,4 +128,33 @@ async def ya_pague(
     """La cuenta sigue «por pagar» hasta que el personal valide el pago. 409 `CUENTA_ABIERTA` si
     la cuenta no está cerrada. Repetirlo no cambia nada."""
     cuenta = await servicio.avisar_pago(sesion, invitado)
+    return _cuenta(cuenta, response)
+
+
+@router.post(
+    "/miembros/{miembro_id}/tomar-cuenta",
+    response_model=CuentaComensal,
+    summary="«Yo pago la de Ana»: me quedo con la cuenta que quedó en la mesa (AC-31.14)",
+    responses=errores(401, 403, 404, 409, 410, 422, 503),
+)
+async def tomar_cuenta(
+    miembro_id: UUID,
+    cuerpo: TomarCuenta,
+    response: Response,
+    invitado: Invitado = Depends(invitado_actual),
+    sesion: AsyncSession = Depends(get_db_session),
+) -> CuentaComensal:
+    """`miembro_id` y el total salen de `cuentas_en_la_mesa` de `GET /p/sesion`. Pasan todos sus
+    cargos a mi cuenta, que es lo que se responde; si la mía ya estaba cerrada, sigue cerrada con
+    el total nuevo y mi propina, que puedo cambiar (AC-31.16). Repetir la petición contesta mi
+    cuenta sin mover nada otra vez.
+
+    409 `TOTAL_CAMBIADO` si ya no suma lo que vi (`detalles.total_centavos`: lo que suma ahora);
+    409 `CUENTA_YA_TOMADA` si la paga otra persona (`detalles.la_paga`: `miembro_id` y `alias`);
+    409 `PAGO_YA_VALIDADO` si mi pago ya se validó; 404 `MIEMBRO_NO_ENCONTRADO` si no es una cuenta
+    que quedó en esta mesa, sin decir por qué; 422 `TOTAL_FUERA_DE_RANGO` si la mía pasaría del
+    tope; 403 `FUERA_DE_LA_MESA` si ya no estoy en la mesa. Ninguno mueve nada."""
+    cuenta = await correcciones.tomar_cuenta(
+        sesion, invitado, miembro_id, total_visto_centavos=cuerpo.total_visto_centavos
+    )
     return _cuenta(cuenta, response)

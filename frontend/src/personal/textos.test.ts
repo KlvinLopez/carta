@@ -4,7 +4,7 @@ import { ErrorApi, ESTADO_SIN_RED } from '../compartido/http';
 import { clasificarFallo, textoDeFallo, textoDeLectura } from './textos';
 
 describe('qué hacer con el fallo de una acción', () => {
-  it.each(['PAGO_YA_VALIDADO', 'TOTAL_CAMBIADO', 'CUENTA_CERRADA', 'SIN_CARGOS', 'CARGOS_POR_CANCELAR', 'CARGOS_VALIDADOS', 'COCINA_YA_EMPEZO', 'ITEM_SIN_COMANDA', 'DESTINO_NO_DISPONIBLE', 'MESA_CON_PENDIENTES', 'CARGOS_SIN_PAGAR', 'PENDIENTES_SIN_CONFIRMAR', 'CERRAR_PRIMERO'])(
+  it.each(['PAGO_YA_VALIDADO', 'TOTAL_CAMBIADO', 'CUENTA_CERRADA', 'SIN_CARGOS', 'CARGOS_POR_CANCELAR', 'CARGOS_VALIDADOS', 'COCINA_YA_EMPEZO', 'ITEM_SIN_COMANDA', 'DESTINO_NO_DISPONIBLE', 'CUENTA_YA_TOMADA', 'MESA_CON_PENDIENTES', 'CARGOS_SIN_PAGAR', 'PENDIENTES_SIN_CONFIRMAR', 'CERRAR_PRIMERO'])(
     '409 %s muestra el mensaje del servidor tal cual',
     (codigo) => {
       const f = clasificarFallo(new ErrorApi(409, codigo, `Mensaje del servidor para ${codigo}.`));

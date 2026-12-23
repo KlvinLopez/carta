@@ -117,6 +117,24 @@ describe('quitar, pasar la cuenta y dejarla en la mesa', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Esa cuenta ya no admite más cargos');
   });
 
+  // @ac AC-31.7
+  it('si un comensal ya la tomó, dice quién la tiene, cierra la hoja y relee la mesa; pasarla a quien ya la tiene sí es «ya estaba hecho»', async () => {
+    const { op, u } = await montarMesa(2, (o) => o.abrirMesa(2, [{ alias: 'Dani', consumo: 14500, cuenta: 'flotante' }, { alias: 'Beto', consumo: 1000 }, { alias: 'Carla' }]));
+    const [dani, beto] = op.miembros[idMesa(2)]!;
+    const sesion = op.mesas[1]!.sesion_id!;
+    await u.click(screen.getByRole('button', { name: 'Correcciones de Dani' }));
+    await u.click(await screen.findByRole('button', { name: 'Pasar la cuenta' }));
+    op.tomarCuenta(2, 'Dani', 'Beto', false); // el aviso de la línea todavía no llega: la hoja sigue ofreciendo pasarla
+    await u.click(await screen.findByRole('button', { name: 'Pasar a Carla' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('La cuenta de Dani la tiene Beto.');
+    expect(screen.queryByText(/Ya estaba hecho/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await vi.waitFor(() => expect(comensal('Beto')).toHaveTextContent('consumo $155.00'));
+    expect(screen.queryByLabelText('Comensal Dani')).not.toBeInTheDocument();
+    expect(comensal('Carla')).not.toHaveTextContent('consumo');
+    await expect(op.servicio.pasarCuenta(dani!.id, sesion, beto!.id)).rejects.toMatchObject({ codigo: 'COMENSAL_FUERA_DE_LA_MESA' });
+  });
+
   // @ac AC-31.8
   it('«Dejar su cuenta en la mesa» la deja como «cuenta en la mesa», y cerrar todas se niega con el mensaje del servidor', async () => {
     const { u } = await montarMesa(2, (o) => o.abrirMesa(2, [{ alias: 'Dani', consumo: 14500 }, { alias: 'Ana' }]), { rol: 'capitan' });

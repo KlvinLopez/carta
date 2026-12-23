@@ -13,12 +13,21 @@ esta foto se comparte entre los miembros de la mesa (ronda de revisión de T-3.0
 
 from __future__ import annotations
 
+import re
 from datetime import datetime
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field, StrictBool, StringConstraints, model_validator
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    Field,
+    StrictBool,
+    StringConstraints,
+    model_validator,
+)
 
+from app.schemas.ciclo import CentavosCargo
 from app.schemas.comun import SIN_CONTROL, Entrada, Esquema
 from app.schemas.orden import ComandaDeSesion, ItemDeMiembro, MiOrden
 
@@ -51,10 +60,22 @@ MAX_NOTA_CUERPO = 1000
 ColorAvatar = Annotated[
     str, Field(pattern=r"^#[0-9A-F]{6}$", examples=["#B8860B"], description="`#RRGGBB`")
 ]
+# Con el «●» Carta distingue a dos personas con el mismo alias («Ana ●1», AC-31.9): escrito a mano,
+# dos cuentas se llamarían igual. Se quita con los que se ven como él y con el selector que el
+# teclado de emojis les pone detrás, que solo no se ve. No es una lista de confundibles (T-4.52).
+_PUNTO_DE_NUMERACION = re.compile("[●•⬤⚫][\ufe0e\ufe0f]*")
+
+
+def _sin_punto_de_numeracion(valor: object) -> object:
+    return _PUNTO_DE_NUMERACION.sub("", valor) if isinstance(valor, str) else valor
+
+
 Alias = Annotated[
     str,
     StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_ALIAS),
     SIN_CONTROL,
+    # El último, y aun así corre primero. Antes de `StringConstraints` deja pasar «   » como «».
+    BeforeValidator(_sin_punto_de_numeracion),
 ]
 
 
@@ -256,6 +277,34 @@ class NoLoConozcoRespuesta(Esquema):
     resultado: Literal["avisado", "ya_avisado", "retirado", "con_el_personal"]
 
 
+class PlatilloEnLaMesa(Esquema):
+    """Un platillo de una cuenta que quedó en la mesa: lo que hace falta para decidir si uno se
+    queda con ella. Sin la nota para la cocina ni nada más de quien lo pidió."""
+
+    platillo_id: UUID
+    nombre: str = Field(examples=["Cerveza"])
+    cantidad: int = Field(ge=1, examples=[2])
+    importe_centavos: CentavosCargo = Field(
+        description="Lo que esa cuenta debe de este platillo (en la v1, todo su importe)."
+    )
+
+
+class CuentaEnLaMesa(Esquema):
+    """La cuenta de alguien que ya no está (`estado = flotante` en `miembros`), con lo que debe
+    (AC-31.13, T-4.52). Mientras haya una, ningún comensal cierra la suya (409
+    `CUENTA_EN_LA_MESA`). Cualquiera cuyo pago no se haya validado se la puede quedar completa con
+    `POST /p/miembros/{miembro_id}/tomar-cuenta` y este `total_centavos` (AC-31.14). Quien se fue
+    no dejó propina: no hay ninguna que heredar (AC-31.16)."""
+
+    miembro_id: UUID
+    alias: str = Field(examples=["Ana"])
+    color_avatar: ColorAvatar
+    platillos: list[PlatilloEnLaMesa]
+    total_centavos: int = Field(
+        gt=0, examples=[13000], description="La suma de `platillos`: nunca 0."
+    )
+
+
 class SesionEstado(BaseModel):
     """`GET /p/sesion`: lo que el sondeo de 3 s pinta (AC-02.3). `yo` es el miembro de la
     cookie; los demás datos son iguales para toda la mesa."""
@@ -293,6 +342,15 @@ class SesionEstado(BaseModel):
     )
     mi_orden: MiOrden | None = None
     comandas: list[ComandaDeSesion] = Field(default_factory=list)
+    cuentas_en_la_mesa: list[CuentaEnLaMesa] = Field(
+        default_factory=list,
+        description=(
+            "Las cuentas de quienes ya no están y todavía deben algo (AC-31.13), en orden de "
+            "llegada, iguales para toda la mesa. Con una o más, `POST /p/cuenta/cerrar` responde "
+            "409 `CUENTA_EN_LA_MESA`; las que ya estaban cerradas siguen cerradas."
+        ),
+        json_schema_extra=_sin_default,
+    )
     dudas: list[DudaDeLaMesa] = Field(
         default_factory=list,
         description=(

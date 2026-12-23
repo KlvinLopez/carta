@@ -1,0 +1,147 @@
+/**
+ * La lectura suelta de la mesa que usa «Yo pago la de Ana» (`useEntrada.releer`, T-4.53) y lo que T-4.52 cambió del
+ * nombre: a quien ya no está en la mesa no se le deja cambiarlo, y el «●» con que Carta numera no se puede escribir.
+ */
+import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { ErrorApi } from '../../compartido/http';
+import { crearServidorDeLineas } from '../../mocks/lineaSimulada';
+import { CODIGO_SEMILLA, crearServicioEntradaSimulado, errorSimulado, sinLlaves } from '../../mocks/servicioEntradaSimulado';
+import { PantallaEntrada } from './PantallaEntrada';
+import type { RespuestaEstado, ServicioEntrada, SesionEstado } from './servicio';
+import { useEntrada } from './useEntrada';
+
+beforeEach(() => {
+  window.localStorage.clear();
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+const YO = { id: 'm-1', alias: 'Viejo', color_avatar: '#4F1728', rol: 'host' as const };
+const SESION = { id: 's-1', estado: 'activa' as const, mesa: { numero: 7, capacidad: 4 }, restaurante: { id: 'r', nombre: 'La Ceiba', slug: 'la-ceiba', logo_url: null, tema: 'vino' } };
+const estadoCon = (alias: string, id = SESION.id): SesionEstado => ({ id, estado: 'activa', mesa: SESION.mesa, yo: YO.id, listos: 0, total_miembros: 1, miembros: [{ ...YO, alias, estado: 'armando' }] });
+
+/** Cada lectura de la mesa queda pendiente hasta que la prueba la contesta. La primera es la del canal. */
+function guion() {
+  const lecturas: { traer: (e: SesionEstado) => void; fallar: (error: unknown) => void }[] = [];
+  const servicio: ServicioEntrada = {
+    ...sinLlaves,
+    async entrar() {
+      return { sesion: SESION, miembro: YO };
+    },
+    estado() {
+      return new Promise<RespuestaEstado>((resolver, rechazar) => lecturas.push({ traer: (e) => resolver({ sinCambios: false, estado: e, etag: `"${lecturas.length}"` }), fallar: rechazar }));
+    },
+    async cambiarAlias(alias) {
+      return { ...YO, alias };
+    },
+    salir: () => Promise.reject(new Error('no se usa')),
+    abrirLinea: () => crearServidorDeLineas(() => '"x"', { modo: 'no_existe' }).abrir('/api/v1/p/sesion/eventos'),
+  };
+  return { servicio, lecturas };
+}
+
+/** La mesa a la vista, con la lectura del canal todavía pendiente (`lecturas[0]`). */
+async function enLaMesa() {
+  const g = guion();
+  const h = renderHook(() => useEntrada(CODIGO_SEMILLA, g.servicio));
+  await waitFor(() => expect(h.result.current.vista.fase).toBe('lista'));
+  await waitFor(() => expect(g.lecturas).toHaveLength(1));
+  return { ...g, h };
+}
+type Hook = Awaited<ReturnType<typeof enLaMesa>>['h'];
+const aliasPintado = (h: Hook) => (h.result.current.vista.fase === 'lista' ? h.result.current.vista.estado?.miembros[0]?.alias : undefined);
+/** Pide una lectura suelta sin esperar a que conteste. */
+function pedir(h: Hook) {
+  let pendiente!: Promise<number | null>;
+  act(() => {
+    pendiente = h.result.current.releer();
+  });
+  return pendiente;
+}
+
+describe('useEntrada.releer', () => {
+  // @ac AC-31.14
+  it('pinta lo que trae', async () => {
+    const { h, lecturas } = await enLaMesa();
+    const releida = pedir(h);
+    await act(async () => lecturas[1]!.traer(estadoCon('Recién')));
+    expect(await releida).toBeNull();
+    expect(aliasPintado(h)).toBe('Recién');
+  });
+
+  // @ac AC-31.14
+  it('si el canal pintó mientras tanto, se queda con lo del canal', async () => {
+    const { h, lecturas } = await enLaMesa();
+    const releida = pedir(h);
+    await act(async () => lecturas[0]!.traer(estadoCon('Del canal')));
+    await act(async () => lecturas[1]!.traer(estadoCon('Atrasada')));
+    await releida;
+    expect(aliasPintado(h)).toBe('Del canal');
+  });
+
+  // @ac AC-31.14
+  it('pedida antes de un cambio de nombre, no lo pisa', async () => {
+    const { h, lecturas } = await enLaMesa();
+    await act(async () => lecturas[0]!.traer(estadoCon('Viejo')));
+    const releida = pedir(h);
+    const posicion = lecturas.length - 1;
+    await act(async () => void (await h.result.current.cambiarAlias('Luz')));
+    await act(async () => lecturas[posicion]!.traer(estadoCon('Viejo')));
+    await releida;
+    expect(aliasPintado(h)).toBe('Luz');
+  });
+
+  // @ac AC-31.14
+  it('lo de otra sesión no se pinta', async () => {
+    const { h, lecturas } = await enLaMesa();
+    const releida = pedir(h);
+    await act(async () => lecturas[1]!.traer(estadoCon('De otra', 's-2')));
+    await releida;
+    expect(aliasPintado(h)).toBeUndefined();
+  });
+
+  // @ac AC-31.14
+  it('si falla devuelve lo que el servidor pide esperar, sin tocar la pantalla', async () => {
+    const { h, lecturas } = await enLaMesa();
+    const releida = pedir(h);
+    await act(async () => lecturas[1]!.fallar(new ErrorApi(429, 'DEMASIADAS_PETICIONES', 'm', {}, 'req', 7)));
+    expect(await releida).toBe(7);
+    expect(h.result.current.vista.fase).toBe('lista');
+  });
+});
+
+describe('el nombre (T-4.52)', () => {
+  async function abrirNombre(sim: ReturnType<typeof crearServicioEntradaSimulado>) {
+    render(<PantallaEntrada codigo={CODIGO_SEMILLA} servicio={sim.servicio} />);
+    const u = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    await u.click(await screen.findByRole('button', { name: /Cambiar mi nombre/ }));
+    const campo = screen.getByRole('textbox', { name: 'Tu nombre' });
+    await u.clear(campo);
+    await u.type(campo, 'Luz');
+    return u;
+  }
+
+  // @ac AC-31.13
+  it('quien ya no está en la mesa y lo intenta cambiar ve «ya no estás en la mesa», no un error genérico', async () => {
+    const sim = crearServicioEntradaSimulado();
+    const u = await abrirNombre(sim);
+    sim.fallarUnaVez('cambiarAlias', errorSimulado(403, 'FUERA_DE_LA_MESA', 'Ya no estás en la mesa.'));
+    await u.click(screen.getByRole('button', { name: 'Guardar' }));
+    expect(await screen.findByRole('heading', { name: 'Ya no estás en la mesa' })).toBeInTheDocument();
+  });
+
+  // @ac AC-31.13
+  it('el simulado, como el servidor: quita el «●» y da 403 a quien salió', async () => {
+    const sim = crearServicioEntradaSimulado();
+    await sim.servicio.entrar(CODIGO_SEMILLA);
+    expect((await sim.servicio.cambiarAlias('Ana ●')).alias).toBe('Ana');
+    await expect(sim.servicio.cambiarAlias('●\u{FE0F} ⚫')).rejects.toMatchObject({ estado: 422 });
+    sim.retirar();
+    await expect(sim.servicio.cambiarAlias('Beto')).rejects.toMatchObject({ estado: 403, codigo: 'FUERA_DE_LA_MESA' });
+  });
+});
