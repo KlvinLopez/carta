@@ -38,9 +38,12 @@ recibe 409). Sólo se confirma una importación `listo`. El cuerpo es el borrado
 precios como en el alta de platillos (T-1.3), todos con precio, nombres de categoría sin
 repetir en la importación y nombres de platillo sin repetir dentro de su categoría (422 con
 el campo), a lo sumo `MAX_PLATILLOS_POR_CONFIRMACION` platillos. Cada categoría se crea al
-final de las del restaurante, salvo que ya exista una **activa** con el mismo nombre
-(`lower(btrim(nombre))`, como `uq_categoria_activa_por_nombre`), aunque se esté creando a mano en
-ese momento: entonces sus platillos se agregan al final de ésa. Los platillos salen con
+final de las del restaurante, salvo que ya exista una **activa** con el mismo nombre, aunque se
+esté creando a mano en ese momento: entonces sus platillos se agregan al final de ésa. Si dos
+nombres son la misma categoría lo decide siempre la base, con la expresión de su índice
+(`lower(btrim(nombre))`, `uq_categoria_activa_por_nombre`): Python no baja igual «İSKENDER» o una
+sigma final, y lo que baja PostgreSQL depende del `LC_CTYPE`. Si sólo la base ve iguales dos
+categorías de la misma carta, sus platillos se juntan en la primera. Los platillos salen con
 `imagen_tipo = 'ilustracion_categoria'` y la `ilustracion_clave` de su categoría; los alérgenos y
 etiquetas sugeridos pasan a ser los del platillo (el operador ya los revisó). `platillo` no tiene variantes (03 §2): se agregan como
 una línea al final de la descripción («Chica $45 · Grande $65»), recortada a 1000 caracteres.
@@ -62,8 +65,8 @@ from typing import Any
 from uuid import UUID, uuid4
 
 from PIL import Image, ImageOps
-from sqlalchemy import case, func, or_, select, text
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy import Text, case, cast, func, or_, select, text
+from sqlalchemy.dialects.postgresql import ARRAY, insert
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -110,6 +113,9 @@ MENSAJE_PIXELES = "La imagen tiene demasiados píxeles; sube una foto de hasta 5
 MENSAJE_ALMACEN = "No pudimos guardar tu carta en este momento. Inténtalo de nuevo."
 MENSAJE_YA_CONFIRMADA = "Esta carta ya se confirmó; sus platillos ya están en tu menú."
 MENSAJE_NO_LISTA = "Esta carta todavía no está lista para confirmar."
+MENSAJE_MENU_CAMBIANDO = (
+    "Tu menú está cambiando en este momento y no agregamos nada. Intenta confirmar otra vez."
+)
 MENSAJE_NO_REINTENTABLE = "Sólo se puede reintentar una lectura que falló."
 MENSAJE_EN_CURSO = "Ya tienes cartas leyéndose. Espera a que terminen antes de subir otra."
 MENSAJE_CUOTA = "Ya subiste muchas cartas hoy. Podrás subir otra más tarde."
@@ -607,16 +613,24 @@ def descripcion_con_variantes(platillo: PlatilloImportado) -> str | None:
 async def _categorias_activas(
     sesion: AsyncSession, restaurante_id: UUID, nombres: Sequence[str]
 ) -> dict[str, CategoriaMenu]:
-    """Las categorías activas del restaurante con esos nombres, por `lower(btrim(nombre))`."""
-    llaves = {nombre.strip().lower() for nombre in nombres}
-    filas = await sesion.scalars(
-        select(CategoriaMenu).where(
-            CategoriaMenu.restaurante_id == restaurante_id,
-            CategoriaMenu.activa.is_(True),
-            func.lower(func.btrim(CategoriaMenu.nombre)).in_(llaves),
+    """Las categorías activas del restaurante con esos nombres, por el nombre **como se pidió**.
+    Las dos mitades las baja la base: Python no decide si dos nombres son el mismo."""
+    pedidos = select(func.unnest(cast(list(nombres), ARRAY(Text))).label("nombre")).subquery()
+    filas = await sesion.execute(
+        select(pedidos.c.nombre, CategoriaMenu)
+        .join(
+            CategoriaMenu,
+            func.lower(func.btrim(CategoriaMenu.nombre))
+            == func.lower(func.btrim(pedidos.c.nombre)),
         )
+        .where(CategoriaMenu.restaurante_id == restaurante_id, CategoriaMenu.activa.is_(True))
     )
-    return {fila.nombre.strip().lower(): fila for fila in filas}
+    return {pedido: categoria for pedido, categoria in filas}
+
+
+# Cada vuelta de más pide que el dueño haya creado **y** dado de baja la misma categoría entre dos
+# sentencias seguidas.
+MAX_VUELTAS_CATEGORIA = 3
 
 
 async def _crear_o_reutilizar(
@@ -625,8 +639,9 @@ async def _crear_o_reutilizar(
     """La categoría nueva y `True`, o la activa con ese nombre que apareció mientras tanto y
     `False`. `menu.crear_categoria` no toma el restaurante, así que puede estar creando la misma:
     el `INSERT` la espera en el índice del nombre y, si quedó, la lectura siguiente ya la ve. Sólo
-    da otra vuelta si en medio la dieron de baja."""
-    while True:
+    da otra vuelta si en medio la dieron de baja, y a la tercera se rinde con 409 sin dejar nada
+    escrito ni tomado: girar aquí detendría a todo el que cuente en este restaurante."""
+    for _ in range(MAX_VUELTAS_CATEGORIA):
         creada = await sesion.scalar(
             insert(CategoriaMenu)
             .values(restaurante_id=restaurante_id, nombre=nombre, orden=orden)
@@ -638,13 +653,47 @@ async def _crear_o_reutilizar(
         )
         if creada is not None:
             return creada, True
-        for ya_estaba in (await _categorias_activas(sesion, restaurante_id, [nombre])).values():
+        ya_estaba = (await _categorias_activas(sesion, restaurante_id, [nombre])).get(nombre)
+        if ya_estaba is not None:
             return ya_estaba, False
+    await sesion.rollback()
+    raise ErrorCarta("CONFLICTO", MENSAJE_MENU_CAMBIANDO, 409)
 
 
 async def _siguiente_orden(sesion: AsyncSession, consulta: Any) -> int:
     ultimo = await sesion.scalar(consulta)
     return int(ultimo or 0) + 1
+
+
+async def _categorias_de_la_carta(
+    sesion: AsyncSession, restaurante_id: UUID, nombres: Sequence[str]
+) -> tuple[list[CategoriaMenu], list[CategoriaMenu]]:
+    """La categoría de cada nombre, en el orden de la carta, y cuáles se crearon aquí.
+
+    Las que ya estaban no se mueven y las nuevas van al final, en el orden de la carta. Su `orden`
+    se vuelve a contar cuando ya están todas: si el dueño creó una mientras tanto, tiene el número
+    que aquí se había calculado al empezar, y con un empate el listado desempata por nombre."""
+    existentes = await _categorias_activas(sesion, restaurante_id, nombres)
+    ultimo = select(func.max(CategoriaMenu.orden)).where(
+        CategoriaMenu.restaurante_id == restaurante_id
+    )
+    primera = await _siguiente_orden(sesion, ultimo)
+    categorias: list[CategoriaMenu] = []
+    nuevas: list[CategoriaMenu] = []
+    for nombre in nombres:
+        categoria = existentes.get(nombre)
+        if categoria is None:
+            categoria, creada = await _crear_o_reutilizar(
+                sesion, restaurante_id, nombre, primera + len(nuevas)
+            )
+            if creada:
+                nuevas.append(categoria)
+        categorias.append(categoria)
+    if nuevas:
+        ajenas = ultimo.where(CategoriaMenu.id.not_in([c.id for c in nuevas]))
+        for posicion, nueva in enumerate(nuevas, start=await _siguiente_orden(sesion, ajenas)):
+            nueva.orden = posicion  # sin cambio no hay `UPDATE`
+    return categorias, nuevas
 
 
 async def confirmar(
@@ -683,30 +732,15 @@ async def confirmar(
         await sesion.rollback()
         raise
 
-    existentes = await _categorias_activas(
-        sesion, restaurante_id, [c.nombre for c in revisado.categorias]
-    )
-    orden_categoria = await _siguiente_orden(
-        sesion,
-        select(func.max(CategoriaMenu.orden)).where(CategoriaMenu.restaurante_id == restaurante_id),
-    )
     # Orden de la carta: por `orden` y, a igual `orden`, como vinieron.
-    ordenadas = sorted(enumerate(revisado.categorias), key=lambda par: (par[1].orden, par[0]))
-    for _, importada in ordenadas:
-        categoria = existentes.get(importada.nombre.strip().lower())
-        creada = False
-        if categoria is None:
-            categoria, creada = await _crear_o_reutilizar(
-                sesion, restaurante_id, importada.nombre, orden_categoria
-            )
-            orden_categoria += creada
-        orden_platillo = (
-            1
-            if creada
-            else await _siguiente_orden(
-                sesion,
-                select(func.max(Platillo.orden)).where(Platillo.categoria_id == categoria.id),
-            )
+    carta = sorted(revisado.categorias, key=lambda c: c.orden)
+    categorias, nuevas = await _categorias_de_la_carta(
+        sesion, restaurante_id, [c.nombre for c in carta]
+    )
+    siguiente_platillo = dict.fromkeys((c.id for c in nuevas), 1)
+    for importada, categoria in zip(carta, categorias, strict=True):
+        orden_platillo = siguiente_platillo.get(categoria.id) or await _siguiente_orden(
+            sesion, select(func.max(Platillo.orden)).where(Platillo.categoria_id == categoria.id)
         )
         ilustracion = clave_para_categoria(categoria.nombre)
         for platillo in importada.platillos:
@@ -726,6 +760,7 @@ async def confirmar(
                 )
             )
             orden_platillo += 1
+        siguiente_platillo[categoria.id] = orden_platillo
 
     importacion.estado = EstadoImportacion.confirmado
     importacion.confirmado_en = ahora or datetime.now(UTC)

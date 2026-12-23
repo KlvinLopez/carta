@@ -1,17 +1,26 @@
-"""T-4.49 · guarda: nadie en `app/` toma la fila de un restaurante `FOR UPDATE`.
+"""T-4.49 · guarda: nadie en `app/` toma `FOR UPDATE` la fila de un restaurante ni la de una
+categoría del menú.
 
 Casi todas las tablas apuntan a `restaurante`, y PostgreSQL revisa esa llave foránea tomando la
 fila `FOR KEY SHARE`: un `FOR UPDATE` la hace esperar, y quien espera ya tiene otras filas en la
 mano. Así, editar a alguien del personal mientras daba entrada a una mesa acababa en un abrazo
 mortal y un 500 (`tests/integration/test_candado_personal_mesas_importaciones.py`). Con `FOR NO KEY
-UPDATE` quienes cuentan se siguen esperando entre sí y las llaves foráneas pasan.
+UPDATE` quienes cuentan se siguen esperando entre sí y las llaves foráneas pasan. A las categorías les
+pasaba lo mismo entre reordenarlas y confirmar una carta.
+
+`platillo` no está en la lista: `comanda.cambiar_disponible` toma uno solo `FOR UPDATE`, y lo que pide
+después (la persona) no lo tiene nadie que espere un platillo. Reordenarlos, que sí toma varios, lo
+cuida su prueba de integración.
 
 **Qué mira:** el árbol del código, sin comentarios ni docstrings. Toda llamada a
 `.with_for_update(…)`, todo argumento `with_for_update=` (`sesion.get`, `sesion.refresh`) y toda
-cadena con `FOR UPDATE`. Lo que no puede leer también falla: se dice la tabla con `of=`.
+cadena con `FOR UPDATE`. Cuenta también la tabla a la que lleva una relación del ORM
+(`join(Mesa.restaurante)`). Lo que no puede leer también falla: se dice la tabla con `of=`.
 
-**Qué no ve** (`test_lo_que_la_guarda_no_ve`): el SQL que se arma pegando pedazos en variables, y el
-candado que toma un `UPDATE` que cambia una columna de llave o un `DELETE` (ahí es el que toca).
+**Qué no ve** (`test_lo_que_la_guarda_no_ve`): el SQL que se arma pegando pedazos en variables o con
+comentarios en medio, `LOCK TABLE`, el método o el argumento que llega sin su nombre escrito
+(`getattr`, `**opciones`), y el candado que toma un `UPDATE` que cambia una columna de llave o un
+`DELETE` (ahí es el que toca).
 """
 
 from __future__ import annotations
@@ -22,22 +31,23 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+from sqlalchemy import inspect
 
 from app.db import models
-from app.db.models import Restaurante
+from app.db.models import CategoriaMenu, Restaurante
 
 RAIZ = Path(__file__).resolve().parents[2]
-TABLA = Restaurante.__tablename__
+TABLAS = {Restaurante.__tablename__, CategoriaMenu.__tablename__}
 
 # (archivo, función) → por qué ahí sí. Sólo cabe quien borra la fila o le cambia la llave: a ese sí
 # le tienen que esperar las llaves foráneas.
 EXCEPCIONES: dict[tuple[str, str], str] = {}
 
 QUE_HACER = (
-    "Ese candado detiene a toda llave foránea hacia `restaurante` (entrar a una mesa, dar entrada, "
-    "pedir) y se abraza con quien ya tenga una fila que él necesite: un 500. Usa "
+    "Ese candado detiene a toda llave foránea hacia esa fila (entrar a una mesa, dar entrada, "
+    "confirmar una carta) y se abraza con quien ya tenga una fila que él necesite: un 500. Usa "
     "`.with_for_update(key_share=True)` (`FOR NO KEY UPDATE`): dos que cuentan se siguen esperando "
-    "entre sí y las llaves foráneas pasan. Si la consulta sólo lee el restaurante y bloquea otra "
+    "entre sí y las llaves foráneas pasan. Si la consulta sólo lee esa tabla y bloquea otra "
     "tabla, dilo con `of=`. Sólo si borras la fila o cambias su llave va el candado completo, con "
     "su motivo en `EXCEPCIONES`."
 )
@@ -69,8 +79,21 @@ def _modelo(nodo: ast.AST) -> str | None:
     return str(tabla) if tabla else None
 
 
+# Cargan la relación en otra consulta, sin el candado, o no la cargan.
+NO_UNEN = {"selectinload", "subqueryload", "lazyload", "raiseload", "noload", "has", "any"}
+
+
+def _relacion(modelo: str, atributo: str) -> str | None:
+    """`Mesa.restaurante` → la tabla a la que lleva esa relación."""
+    clase = getattr(models, modelo, None)
+    if not getattr(clase, "__tablename__", None):
+        return None
+    relacion = inspect(clase).relationships.get(atributo)
+    return str(relacion.mapper.local_table.name) if relacion is not None else None
+
+
 class Lector:
-    """Los candados completos de un archivo sobre `restaurante`, y los que no se dejan leer."""
+    """Los candados completos de un archivo sobre `TABLAS`, y los que no se dejan leer."""
 
     def __init__(self, archivo: str, codigo: str) -> None:
         self.archivo = archivo
@@ -103,11 +126,38 @@ class Lector:
                 return valores
         return []
 
+    def _relaciones(self, nodo: ast.AST) -> set[str | None]:
+        """Las tablas a las que llevan las relaciones que se unen dentro de `nodo`."""
+        tablas: set[str | None] = set()
+        por_ver: list[ast.AST] = [nodo]
+        while por_ver:
+            n = por_ver.pop()
+            if isinstance(n, ast.Call):
+                llama = getattr(n.func, "id", None) or getattr(n.func, "attr", None)
+                if llama in NO_UNEN:
+                    continue
+            if isinstance(n, ast.Attribute):
+                de = n.value
+                clases = {getattr(de, "id", None) or getattr(de, "attr", None)}
+                if isinstance(de, ast.Name) and not _modelo(de):  # `m = aliased(Mesa)`
+                    clases = {getattr(v.args[0], "id", None) for v in self._alias(de)}
+                tablas |= {t for x in clases if x and (t := _relacion(str(x), n.attr))}
+            por_ver += ast.iter_child_nodes(n)
+        return tablas
+
+    def _alias(self, nombre: ast.Name) -> list[ast.Call]:
+        return [
+            v
+            for v in self._valores(nombre)
+            if isinstance(v, ast.Call) and getattr(v.func, "id", None) == "aliased" and v.args
+        ]
+
     def _tablas(self, nodo: ast.expr, vistas: frozenset[str] = frozenset()) -> set[str | None]:
         """Las tablas de una consulta; `None` por lo que no se puede leer. Cuenta las que se nombran
         en cualquier parte (un `where` con otra tabla también la mete al `FROM`) y sigue las
         variables sólo donde traen tablas: el principio de la cadena y `select`, `join`…"""
         tablas: set[str | None] = {t for n in ast.walk(nodo) if (t := _modelo(n))}
+        tablas |= self._relaciones(nodo)
         traen: list[ast.expr] = []
         base = nodo
         while not isinstance(base, ast.Name):
@@ -169,8 +219,9 @@ class Lector:
                 )
             ] or getattr(a.value, "keywords", [])
             if self._es_completo(opciones):
-                tabla = _modelo(n.args[0]) if n.args else None
-                tablas.add(tabla)
+                tablas.add(_modelo(n.args[0]) if n.args else None)
+                for opcion in n.keywords:
+                    tablas |= self._relaciones(opcion.value)  # `options=[joinedload(…)]`
         return tablas
 
     def _textos(self) -> Iterator[tuple[ast.expr, str]]:
@@ -187,14 +238,14 @@ class Lector:
                     yield n, n.value
 
     def candados(self) -> tuple[list[str], list[str]]:
-        """(los que toman `restaurante` completo, los que no se pudieron leer)."""
+        """(los que toman una de `TABLAS` completa, los que no se pudieron leer)."""
         malos: list[str] = []
         sin_leer: list[str] = []
 
         def anotar(nodo: ast.expr, tablas: set[str | None]) -> None:
             funcion = next((f.name for f in self._funciones(nodo)), "")
             donde = f"{self.archivo}:{nodo.lineno} ({funcion}): {ast.unparse(nodo)[:90]}"
-            if TABLA in tablas:
+            if TABLAS & tablas:
                 if (self.archivo, funcion) not in EXCEPCIONES:
                     malos.append(donde)
             elif None in tablas:
@@ -211,17 +262,29 @@ class Lector:
         return malos, sin_leer
 
 
-def test_nadie_toma_el_restaurante_con_el_candado_completo() -> None:
+def test_nadie_toma_el_restaurante_ni_una_categoria_con_el_candado_completo() -> None:
     malos: list[str] = []
     sin_leer: list[str] = []
     for ruta in sorted((RAIZ / "app").rglob("*.py")):
         m, s = Lector(str(ruta.relative_to(RAIZ)), ruta.read_text("utf-8")).candados()
         malos += m
         sin_leer += s
-    assert not malos, "\n".join([f"`FOR UPDATE` sobre `{TABLA}`:", *malos, "", QUE_HACER])
+    assert not malos, "\n".join([f"`FOR UPDATE` sobre {sorted(TABLAS)}:", *malos, "", QUE_HACER])
     assert not sin_leer, "\n".join(
         ["No se puede leer qué tabla toma este `FOR UPDATE`. Dila con `of=`:", *sin_leer]
     )
+
+
+def test_ninguna_relacion_trae_esas_tablas_sin_que_se_note() -> None:
+    """Con `lazy="joined"` en el modelo, `select(Mesa).with_for_update()` uniría el restaurante sin
+    nombrarlo, y la guarda no lo vería."""
+    unidas = [
+        str(relacion)
+        for mapa in models.Restaurante.registry.mappers
+        for relacion in mapa.relationships
+        if relacion.mapper.local_table.name in TABLAS and relacion.lazy in {"joined", False}
+    ]
+    assert not unidas
 
 
 def test_las_excepciones_siguen_haciendo_falta(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -253,6 +316,16 @@ def _de(codigo: str) -> tuple[int, int]:
         "select(Mesa).where(Mesa.restaurante_id == Restaurante.id).with_for_update()",
         "select(Mesa).join(Restaurante).with_for_update(of=Restaurante)",
         "select(Mesa).join(Restaurante).with_for_update(of=(Mesa, Restaurante))",
+        # Por una relación del ORM.
+        "select(Mesa).join(Mesa.restaurante).with_for_update()",
+        "select(Mesa).options(joinedload(Mesa.restaurante)).with_for_update()",
+        "select(models.Mesa).join(models.Mesa.restaurante).with_for_update()",
+        "select(Platillo).outerjoin(Platillo.categoria).with_for_update()",
+        "def f():\n m = aliased(Mesa)\n return select(m).join(m.restaurante).with_for_update()",
+        "def f():\n q = select(Mesa).join(Mesa.restaurante)\n return q.with_for_update()",
+        "s.get(Mesa, m, options=[joinedload(Mesa.restaurante)], with_for_update=True)",
+        # Reordenar, como estaba.
+        "select(CategoriaMenu).order_by(CategoriaMenu.id).with_for_update()",
         # En una variable, un alias o una función del archivo.
         "def f():\n q = select(Restaurante)\n q = q.where(x)\n return q.with_for_update()",
         "def f():\n r = aliased(Restaurante)\n return select(r.id).with_for_update()",
@@ -283,6 +356,12 @@ def test_la_guarda_ve(codigo: str) -> None:
         "select(SesionGrupal).join(Restaurante).with_for_update(of=SesionGrupal)",
         "def f():\n r = s.get(Restaurante, x)\n return select(Mesa).where(Mesa.id == r.m)"
         ".with_for_update()",
+        "select(Mesa).join(Mesa.restaurante).with_for_update(of=Mesa)",
+        "select(Mesa).options(selectinload(Mesa.restaurante)).with_for_update()",
+        "select(Mesa).where(Mesa.restaurante.has()).with_for_update()",
+        "select(MiembroSesion).join(MiembroSesion.sesion).with_for_update()",
+        "select(CategoriaMenu).with_for_update(key_share=True)",
+        "select(Platillo).where(Platillo.id == p).with_for_update()",
         "s.get(Restaurante, r, with_for_update={'key_share': True})",
         "s.get(Restaurante, r, with_for_update=False)",
         "s.get(Mesa, m, with_for_update=True)",
@@ -313,6 +392,10 @@ def test_lo_que_no_puede_leer_tambien_falla(codigo: str) -> None:
     "codigo",
     [
         "def f():\n fin = ' FOR ' + 'UPDATE'\n return text('SELECT 1 FROM restaurante' + fin)",
+        "text('SELECT 1 FROM restaurante FOR /* todo */ UPDATE')",
+        "text('LOCK TABLE restaurante IN EXCLUSIVE MODE')",
+        "getattr(select(Restaurante), 'with_for_update')()",
+        "s.get(Restaurante, r, **{'with_for_update': True})",
         "update(Restaurante).values(id=nuevo)",
         "text('DELETE FROM restaurante WHERE id = :r')",
     ],
