@@ -34,6 +34,7 @@ from app.db.models import (
 from app.main import app
 from app.services import analitica
 from app.services.sesion import cache_estados
+from tests.borrado_pruebas import borrado_fisico
 from tests.fabricas import codigo_de_mesa
 from tests.invitado_pruebas import P, con_token, token_de
 from tests.llave_pruebas import llave_confirmada
@@ -64,7 +65,8 @@ async def mesa_real(motor_pruebas: AsyncEngine) -> AsyncIterator[dict[str, Any]]
     finally:
         cache_estados.vaciar()
         async with fabrica() as s:
-            await s.execute(delete(Restaurante).where(Restaurante.id == restaurante.id))
+            async with borrado_fisico(s):
+                await s.execute(delete(Restaurante).where(Restaurante.id == restaurante.id))
             await s.commit()
 
 

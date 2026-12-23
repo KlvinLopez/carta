@@ -25,6 +25,7 @@ from sqlalchemy.pool import NullPool
 
 from app.db.models import Mesa, PersonalRestaurante, Restaurante
 from tests.bd_pruebas import alembic, base_desechable
+from tests.borrado_pruebas import borrado_fisico
 
 # Spec 001 §5 tal como la sembró `0004`, copiada a mano (regla 12 del skill `/pruebas`:
 # literales, no la constante del módulo): permiso → (mesero, capitán).
@@ -556,15 +557,11 @@ async def test_cancelar_y_atender_a_la_vez_nunca_pasan_los_dos(motor_pruebas: As
             await b.rollback()
     finally:
         async with motor_pruebas.begin() as c:
-            # Una orden confirmada no se borra (INV-3): se desbloquea antes de limpiar.
-            await c.execute(
-                text(
-                    "UPDATE orden_personal SET estado = 'armando', bloqueada = false WHERE id = :o"
-                ),
-                {"o": datos["orden"]},
-            )
-            await c.execute(text("DELETE FROM sesion_grupal WHERE restaurante_id = :r"), {"r": r})
-            await c.execute(text("DELETE FROM restaurante WHERE id = :r"), {"r": r})
+            async with borrado_fisico(c):
+                await c.execute(
+                    text("DELETE FROM sesion_grupal WHERE restaurante_id = :r"), {"r": r}
+                )
+                await c.execute(text("DELETE FROM restaurante WHERE id = :r"), {"r": r})
 
 
 # ---------------------------------------------------------------------------
@@ -638,17 +635,22 @@ async def test_una_marca_de_tiempo_no_se_sobrescribe(
     await _falla(sesion, "UPDATE marca_ciclo SET paso = 'mesa_limpia' WHERE id = :m", m=marca)
     # Ni borrar el autor ni la marca a mano (ronda de revisión de T-3.0, B2).
     await _falla(sesion, "UPDATE marca_ciclo SET autor_personal_id = NULL WHERE id = :m", m=marca)
-    await _falla(sesion, "DELETE FROM marca_ciclo WHERE id = :m", m=marca)
+    async with borrado_fisico(sesion):
+        await _falla(sesion, "DELETE FROM marca_ciclo WHERE id = :m", m=marca)
     # Lo único admitido es la cascada: borrar a la persona deja la marca sin autor (FK
     # `SET NULL`) y purgar la sesión (03 §7) se lleva sus marcas.
-    await sesion.execute(text("DELETE FROM personal_restaurante WHERE id = :p"), {"p": persona.id})
+    async with borrado_fisico(sesion):
+        await sesion.execute(
+            text("DELETE FROM personal_restaurante WHERE id = :p"), {"p": persona.id}
+        )
     autor = (
         await sesion.execute(
             text("SELECT autor, autor_personal_id FROM marca_ciclo WHERE id = :m"), {"m": marca}
         )
     ).one()
     assert tuple(autor) == ("personal", None)
-    await sesion.execute(text("DELETE FROM sesion_grupal WHERE id = :s"), {"s": s})
+    async with borrado_fisico(sesion):
+        await sesion.execute(text("DELETE FROM sesion_grupal WHERE id = :s"), {"s": s})
     assert (
         await sesion.execute(text("SELECT count(*) FROM marca_ciclo WHERE id = :m"), {"m": marca})
     ).scalar_one() == 0
@@ -706,7 +708,10 @@ async def test_cancelar_un_item_exige_quien_y_el_autor_solo_lo_borra_una_cascada
     await _falla(
         sesion, "UPDATE item_orden SET cancelado_por_personal_id = NULL WHERE id = :i", i=i
     )
-    await sesion.execute(text("DELETE FROM personal_restaurante WHERE id = :p"), {"p": persona.id})
+    async with borrado_fisico(sesion):
+        await sesion.execute(
+            text("DELETE FROM personal_restaurante WHERE id = :p"), {"p": persona.id}
+        )
     fila = (
         await sesion.execute(
             text("SELECT estado, cancelado_por_personal_id FROM item_orden WHERE id = :i"),
@@ -802,7 +807,8 @@ async def test_borrar_al_usuario_que_cancelo_deja_el_item_sin_autor(
         "UPDATE item_orden SET cancelado_por_usuario_id = NULL WHERE id = :i",
         i=datos["item"],
     )
-    await sesion.execute(text("DELETE FROM usuario WHERE id = :u"), {"u": usuario})
+    async with borrado_fisico(sesion):
+        await sesion.execute(text("DELETE FROM usuario WHERE id = :u"), {"u": usuario})
     autor = await _uno(
         sesion, "SELECT cancelado_por_usuario_id FROM item_orden WHERE id = :i", i=datos["item"]
     )
@@ -860,9 +866,10 @@ async def test_una_cancelacion_no_se_deshace(
     )
     # La orden vuelve a armarse (deshacer la confirmación, T-3.2, antes de la comanda): la
     # cancelación sigue sin deshacerse.
-    await sesion.execute(
-        text("DELETE FROM comanda_orden WHERE orden_id = :o"), {"o": datos["orden"]}
-    )
+    async with borrado_fisico(sesion):
+        await sesion.execute(
+            text("DELETE FROM comanda_orden WHERE orden_id = :o"), {"o": datos["orden"]}
+        )
     await sesion.execute(
         text("UPDATE orden_personal SET estado = 'armando', bloqueada = false WHERE id = :o"),
         {"o": datos["orden"]},
@@ -878,7 +885,10 @@ async def test_una_cancelacion_no_se_deshace(
         "UPDATE item_orden SET cancelado_en = now() - interval '1 hour' WHERE id = :i",
         i=datos["item"],
     )
-    await sesion.execute(text("DELETE FROM personal_restaurante WHERE id = :p"), {"p": persona.id})
+    async with borrado_fisico(sesion):
+        await sesion.execute(
+            text("DELETE FROM personal_restaurante WHERE id = :p"), {"p": persona.id}
+        )
     estado = await _uno(sesion, "SELECT estado FROM item_orden WHERE id = :i", i=datos["item"])
     assert estado == "cancelado_personal"
 

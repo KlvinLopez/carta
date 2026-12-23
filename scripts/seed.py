@@ -10,8 +10,9 @@ operador, 3 personas del personal (2 meseros y 1 capitán) y una importación de
 borrador sale de la respuesta grabada).
 
 **Idempotente:** localiza el restaurante por su `slug` fijo, lo borra con todo lo suyo (cascada
-de la base) y lo recrea; dos corridas dejan los mismos conteos. Es el único borrado físico del
-proyecto y **sólo corre con `ENTORNO=desarrollo`**: en cualquier otro entorno se niega con
+de la base) y lo recrea; dos corridas dejan los mismos conteos. Es el único borrado físico de
+historial del proyecto: la base lo rechaza (INV-4, `0015`) y la semilla es el único programa que
+abre la puerta. **Sólo corre con `ENTORNO=desarrollo`**: en cualquier otro entorno se niega con
 código de salida 2 antes de tocar la base. El usuario del operador se conserva (no es del
 restaurante) y se reutiliza.
 
@@ -31,7 +32,7 @@ from pathlib import Path
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -355,7 +356,8 @@ async def _borrar_del_almacen(
 
 async def borrar_semilla(sesion: AsyncSession, almacen: assets.Almacen) -> bool:
     """Borra **sólo** el restaurante `SLUG` y sus archivos del almacén. Es el único borrado
-    físico del proyecto: `exigir_entorno` lo limita a desarrollo.
+    físico de historial del proyecto: `exigir_entorno` lo limita a desarrollo y la puerta de la
+    base (INV-4, 03 §5) se abre sólo para estas dos sentencias.
 
     Primero sus `sesion_grupal` (arrastran miembros, órdenes, ítems y comandas por cascada):
     `item_orden.platillo_id` es `ON DELETE RESTRICT`, así que con una sesión de la Fase 2 el
@@ -364,8 +366,11 @@ async def borrar_semilla(sesion: AsyncSession, almacen: assets.Almacen) -> bool:
     exigir_entorno()
     publicas, privadas = await _claves_del_almacen(sesion, almacen)
     rid = select(Restaurante.id).where(Restaurante.slug == SLUG).scalar_subquery()
+    await sesion.execute(text("SET LOCAL carta.borrado_fisico = 'si'"))
     await sesion.execute(delete(SesionGrupal).where(SesionGrupal.restaurante_id == rid))
     resultado = await sesion.execute(delete(Restaurante).where(Restaurante.slug == SLUG))
+    # El `commit` ya la cierra; se cierra aquí por si quien llama trae una transacción más larga.
+    await sesion.execute(text("SET LOCAL carta.borrado_fisico = 'no'"))
     await sesion.commit()
     await _borrar_del_almacen(almacen, publicas, privadas)
     return bool(resultado.rowcount)  # type: ignore[attr-defined]

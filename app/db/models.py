@@ -10,7 +10,9 @@ Convenciones:
 - Dominio en español (ADR-008). Tipos enumerados de PostgreSQL con el mismo nombre que en el DDL.
 - `id` UUID generado en la base (`gen_random_uuid()`, nativo desde PostgreSQL 13) y también
   en el cliente, para poder usar el id antes del `flush`.
-- Sin borrado físico de entidades con historial: `activo = false` (regla dura 9).
+- Sin borrado físico de entidades con historial: `activo = false` (regla dura 9). La base lo
+  rechaza (INV-4, migración `0015`): una tabla nueva se clasifica, protegida o no y por qué, en
+  `docs/plan/03_Datos_v1.md` §5 y en `tests/borrado_pruebas.py`.
 """
 
 from __future__ import annotations

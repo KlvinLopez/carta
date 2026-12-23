@@ -38,6 +38,7 @@ from tests.aparato_pruebas import aparatos_de_prueba, autorizar
 from tests.auth_pruebas import VERIFICADOR_DE_PRUEBA
 from tests.auth_pruebas import cabecera_de as cabecera_admin
 from tests.avisos_pruebas import LineaCruda, MesaConfirmada, cliente_confirmado
+from tests.borrado_pruebas import borrado_fisico
 from tests.comanda_pruebas import borrar_restaurante, comensales, pedir_y_confirmar
 from tests.conftest import Fabrica
 from tests.personal_pruebas import cabecera_de, token_de
@@ -241,8 +242,9 @@ async def local(esquema_migrado: str) -> AsyncIterator[dict[str, Any]]:
     finally:
         await borrar_restaurante(async_session, mesa.restaurante)
         async with async_session() as s:
-            for uid in datos["usuarios"]:
-                await s.execute(text("DELETE FROM usuario WHERE id = :u"), {"u": uid})
+            async with borrado_fisico(s):
+                for uid in datos["usuarios"]:
+                    await s.execute(text("DELETE FROM usuario WHERE id = :u"), {"u": uid})
             await s.commit()
 
 

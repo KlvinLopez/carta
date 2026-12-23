@@ -18,6 +18,7 @@ from app.core.seguridad import Invitado, emitir_token_invitado
 from app.db.models import Mesa, OrdenPersonal, Restaurante, SesionGrupal
 from app.main import app
 from app.services import sesion as servicio
+from tests.borrado_pruebas import borrado_fisico
 from tests.fabricas import codigo_de_mesa
 from tests.invitado_pruebas import cambiar_alias, entrar, estado
 
@@ -343,7 +344,8 @@ async def mesas_reales(motor_pruebas: AsyncEngine) -> AsyncIterator[dict[str, An
         yield {"fabrica": fabrica, "sesiones": [g.id for g in sesiones]}
     finally:
         async with fabrica() as s:
-            await s.execute(delete(Restaurante).where(Restaurante.id == restaurante.id))
+            async with borrado_fisico(s):
+                await s.execute(delete(Restaurante).where(Restaurante.id == restaurante.id))
             await s.commit()
 
 

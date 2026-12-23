@@ -44,6 +44,7 @@ from app.db.models import (
 from app.services import entrada, llaves, mesas
 from app.services import sesion as servicio_sesion
 from app.services.entrada import AutorPersonal
+from tests.borrado_pruebas import borrado_fisico
 from tests.fabricas import crear_operador
 
 SIN_LLAVE = "x-pruebas-sin-llave"
@@ -197,13 +198,14 @@ async def borrar_duenos_creados() -> None:
     if not creados:
         return
     async with async_session() as sesion:
-        await sesion.execute(
-            text(
-                "DELETE FROM usuario u WHERE u.id = ANY(:u) AND NOT EXISTS "
-                "(SELECT 1 FROM operador_restaurante o WHERE o.usuario_id = u.id)"
-            ),
-            {"u": list(creados)},
-        )
+        async with borrado_fisico(sesion):
+            await sesion.execute(
+                text(
+                    "DELETE FROM usuario u WHERE u.id = ANY(:u) AND NOT EXISTS "
+                    "(SELECT 1 FROM operador_restaurante o WHERE o.usuario_id = u.id)"
+                ),
+                {"u": list(creados)},
+            )
         await sesion.commit()
 
 
