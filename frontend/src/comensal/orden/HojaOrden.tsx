@@ -226,6 +226,7 @@ function FilaItem({
   controlador: ControladorOrden;
 }) {
   const idNota = useId();
+  const idQuienLee = useId();
   const [nota, setNota] = useState(item.notas ?? "");
   const sucia = nota.trim() !== (item.notas ?? "");
   return (
@@ -293,7 +294,12 @@ function FilaItem({
             onBlur={() =>
               sucia && void controlador.cambiar(item.id, { notas: nota.trim() })
             }
+            aria-describedby={idQuienLee}
           />
+          {/* AC-10.5: la mesa ve la nota mientras se arma la orden; se dice donde se escribe. */}
+          <p id={idQuienLee} className={estilos.quienLee}>
+            La leen tu mesa y el personal.
+          </p>
         </>
       ) : (
         <p className={estilos.itemDetalle}>

@@ -154,6 +154,11 @@
   background: var(--superficie);
   font: 400 1rem var(--fuente-cuerpo);
 }
+.quienLee {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--carbon-suave);
+}
 .subtotal {
   display: flex;
   justify-content: space-between;
