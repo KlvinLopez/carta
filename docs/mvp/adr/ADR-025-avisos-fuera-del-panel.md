@@ -187,7 +187,7 @@ Cada teléfono responde sólo por sí mismo. Un fallo que no sea 404 ni 410 da u
 - **Lo levanta antes entrar con esa cuenta,** sólo en los restaurantes donde es dueña. Con tres rechazos de restaurantes distintos [supuesto], a ese correo no se le piden comprobaciones nuevas.
 - **Dos huellas:** la exacta comprueba y quita la comprobación; la que iguala `Lupe+1@…` con `lupe@…` cuenta envíos y rechazos.
 - **Topes en 24 horas** [supuestos]: 3 por restaurante, 3 por cuenta, 6 por dirección y 15 entre todos, contados en la base con un candado único. **«Se conectó otro teléfono» gasta de los dos topes de cuenta y de todos:** sin eso, conectar y quitar en bucle acabaría con los correos del día. Pasado el tope, el teléfono se conecta igual y sólo falta ese correo.
-- **No garantizan caber en los 100 diarios de Resend:** 80 de alertas, 15 de éstos, 24 del resumen a Carta (`alertas.py`, cabecera) y 12 de bajas (ADR-024 §5) son 131, por cada proceso que revise. Las notificaciones no dependen de esa cuota.
+- **No garantizan caber en los 100 diarios de Resend:** 80 de alertas, 15 de éstos, 24 del resumen a Carta (`alertas.py`, cabecera) y 12 de bajas (ADR-024 §5) son 131 aunque revise un solo proceso; las alertas, el resumen y las bajas se cuentan por proceso, así que con dos pueden ser más. Las notificaciones no dependen de esa cuota.
 
 **Si el correo cambia o lo rechazan**, a los teléfonos les llega una notificación.
 
