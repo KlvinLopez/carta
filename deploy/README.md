@@ -87,7 +87,7 @@ Producción se publica por versión y **siempre con un humano en medio**: el tra
 
 **No uses uno por el otro.** Se nota en la respuesta: los nombres del de `v0.2.0` empiezan con `v020_` y los del otro no.
 - ¿Volviste a `v0.2.0` y pegaste `v0.1.0.sql`? En las mesas abiertas regresó a quien ya se había ido y quitó los pagos ya validados. Apunta el número de `sesiones_reabiertas`: son las mesas por cobrar. Pega ahora el bueno, sigue desde su paso 5 y **avisa a la maestra**. Que ningún restaurante cobre otra vez a quien diga que ya pagó.
-- ¿Volviste a `v0.1.0` y pegaste `v0.2.0.sql`? No hizo daño. Pega ahora el bueno.
+- ¿Volviste a `v0.1.0` y pegaste `v0.2.0.sql`? No hizo daño, pero **apunta el número de `v020_mesas_reabiertas`** de la primera vez que lo pegaste: son mesas por cobrar que el bueno ya no contará. Pega ahora el bueno, sigue desde su paso 4 y suma ese número a `sesiones_reabiertas`.
 
 Lo más rápido (un clic, menos de un minuto, también desde el teléfono):
 
