@@ -283,7 +283,9 @@
       "archivo": "docs/specs/001-ciclo-de-la-mesa/spec.md",
       "contiene": "- **AC-31.14** — CUANDO un comensal de la mesa cuyo pago no se ha validado confirme «Yo pago la de Ana»"
     },
-    {"tarjeta": "A4", "archivo": "frontend/src/comensal/SesionMesa.tsx", "contiene": "<BarraCuenta"}
+    {"tarjeta": "A4", "archivo": "frontend/src/comensal/SesionMesa.tsx", "contiene": "<BarraCuenta"},
+    {"tarjeta": "B25", "archivo": "app/core/config.py", "contiene": "G1_UMBRAL_MINUTOS: int = Field(10, "},
+    {"tarjeta": "B25", "archivo": "app/services/sesion.py", "contiene": "INTERVALO_CIERRE_SEGUNDOS = 300.0"}
   ],
   "tarjetas": [
     {
