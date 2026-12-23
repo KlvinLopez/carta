@@ -18,8 +18,11 @@
 - **Baja lógica (regla dura 9).** Desactivar es `activo = false`; reactivar (`activo = true`)
   está permitido y comprueba el nombre y el tope de nuevo. El nombre es único entre los
   activos (`uq_personal_activo_por_nombre`, sin mayúsculas ni espacios): 409 `CONFLICTO`.
-- **Tope.** `MAX_PERSONAL_ACTIVO` activos por restaurante; alta y reactivación toman
-  `FOR UPDATE` del restaurante para que dos a la vez no se pasen (422, como el tope de mesas).
+- **Tope.** `MAX_PERSONAL_ACTIVO` activos por restaurante; alta y edición toman el restaurante
+  `FOR NO KEY UPDATE` para que dos a la vez no se pasen (422, como el tope de mesas). Nunca `FOR
+  UPDATE` a secas: choca con el `FOR KEY SHARE` de toda llave foránea hacia `restaurante`, y
+  editar a quien daba entrada a una mesa acababa en un abrazo mortal (T-4.49). La persona sí va
+  `FOR UPDATE`: es lo último que se pide, así que quien la espera no tiene nada que haga falta.
 - **Revocación (AC-26.3).** `sesiones_desde` se adelanta al desactivar, reactivar, reasignar
   el PIN o cambiar el rol. La cookie de 12 h de la Fase 3 vale sólo si `activo` y se emitió
   en o después de esa marca (`personal_por_id_activo` + `sesion_vigente`); sin la marca,
@@ -187,7 +190,9 @@ async def listar_personal(
 
 async def _bloquear_restaurante(sesion: AsyncSession, restaurante_id: UUID) -> None:
     bloqueado = await sesion.scalar(
-        select(Restaurante.id).where(Restaurante.id == restaurante_id).with_for_update()
+        select(Restaurante.id)
+        .where(Restaurante.id == restaurante_id)
+        .with_for_update(key_share=True)  # deja pasar a las llaves foráneas (T-4.49)
     )
     if bloqueado is None:
         raise _no_encontrado()
@@ -264,8 +269,8 @@ async def cambiar_personal(
     activo: bool | None = None,
 ) -> PersonalRestaurante:
     """Edita nombre y rol, da de baja o reactiva. `restaurante_id` es el de la persona ya
-    validada contra el operador; se vuelve a leer con `FOR UPDATE` (primero el restaurante,
-    después la persona: siempre en ese orden)."""
+    validada contra el operador; se vuelve a leer con candado (primero el restaurante, después
+    la persona: siempre en ese orden)."""
     await _bloquear_restaurante(sesion, restaurante_id)
     persona = await _persona_bloqueada(sesion, personal_id, restaurante_id)
     revoca = False

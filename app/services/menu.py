@@ -13,8 +13,10 @@
 - Reordenar recibe ids en el orden nuevo: los enviados quedan primero (1, 2, …) y los que no
   se enviaron, después, en su orden anterior (activos e inactivos por igual). Un id ajeno o
   inexistente es 404 y uno de otra categoría es 422; en ambos casos no se mueve nada (una
-  sola transacción, filas bloqueadas con `FOR UPDATE` en orden de id para que dos
-  reordenamientos a la vez no se intercalen).
+  sola transacción, filas bloqueadas con `FOR NO KEY UPDATE` en orden de id para que dos
+  reordenamientos a la vez no se intercalen). Nunca `FOR UPDATE`: chocaría con las llaves foráneas
+  de quien las usa en otro orden y se abrazaría con él (T-4.49): confirmar una carta va en el
+  orden de la carta, y lo que un comensal armó antes de unirse, en el suyo.
 - Toda escritura invalida la caché del menú después del `commit()` (`confirmar`; también la foto, `app.services.assets`).
 - `ilustracion_clave` (la imagen de respaldo, 02 §8) sale del nombre de la categoría
   (`app.services.ilustraciones`): se fija al crear el platillo, al cambiarlo de categoría y,
@@ -196,7 +198,7 @@ async def reordenar_categorias(
             select(CategoriaMenu)
             .where(CategoriaMenu.restaurante_id == restaurante_id)
             .order_by(CategoriaMenu.id)
-            .with_for_update()
+            .with_for_update(key_share=True)
             .execution_options(populate_existing=True)
         )
     )
@@ -355,7 +357,7 @@ async def reordenar_platillos(
             select(Platillo)
             .where(Platillo.restaurante_id == restaurante_id, filtro)
             .order_by(Platillo.id)
-            .with_for_update()
+            .with_for_update(key_share=True)
             # La lectura de arriba dejó las filas en el mapa de identidad: sin esto, la
             # versión bloqueada (quizá movida por otro) no pisaría la vieja.
             .execution_options(populate_existing=True)
