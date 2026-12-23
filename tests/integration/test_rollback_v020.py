@@ -13,6 +13,8 @@ final el de hoy otra vez.
 
 from __future__ import annotations
 
+import asyncio
+import json
 import re
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager
@@ -150,16 +152,20 @@ class Local:
 async def _montar(s: AsyncSession, local: Local) -> None:
     """Las mesas de la noche. Entre paréntesis, el estado en que quedan.
 
-    1. (`cuenta_cerrada`) Ana cerró y avisó «ya pagué», Beto pagó, Caro se fue.
+    1. (`cuenta_cerrada`) Ana cerró y avisó «ya pagué», Beto pagó, Caro se fue. Su comanda va por
+       `atendida`: así está un pedido en la cocina.
     2. (`pagada`) Dani pagó antes de que le sirvieran: su comanda sigue `abierta`.
     3. (`activa`, ronda 1 sin mandar) Eva cerró sin pedir nada, Fede se fue, Gabi y Hugo arman.
     4. (ronda servida) Iván tomó la cuenta de Jo; Kim perdió su lugar con consumo; a Leo le
        cancelaron un platillo.
     5. (`activa`) Nico dijo «no voy a pedir» y Olga arma.
     6. (`cuenta_cerrada`) Pía y Quique cerraron sin pedir nada: nunca hubo comanda.
-    7. (`cerrada`) Rosa se fue sin pagar y el dueño liberó la mesa con su cuenta cerrada.
+    7. (`cerrada`) Memo se fue antes; Rosa, sin pagar, y el dueño liberó la mesa con su cuenta
+       cerrada.
     8. (`cancelada`) con una persona `desconectado`: estados que hoy no escribe nadie.
-    9. y 10. libres."""
+    9. y 10. libres.
+    11. (`pagada`) Uli cerró sin pedir nada y se lo validaron: nunca hubo comanda.
+    12. (`lista_para_enviar`) Vera acaba de mandar su pedido y nadie lo ha atendido."""
     rid, taco = local.restaurante_id, UUID(local.taco)
     dueno = de_operador(local.dueno_id)
 
@@ -187,7 +193,7 @@ async def _montar(s: AsyncSession, local: Local) -> None:
     await entrada.salir(s, local.gente["Caro"])
     await pedir("Ana", "Beto")
     await confirmar("Ana", "Beto")
-    await servir_comandas(s, local.sesion_de("Ana"))
+    await servir_comandas(s, local.sesion_de("Ana"), "atendida")
     await cerrar("Ana", "Beto")
     await ciclo.avisar_pago(s, local.gente["Ana"])
     await validar("Beto")
@@ -225,7 +231,8 @@ async def _montar(s: AsyncSession, local: Local) -> None:
     for nombre in ("Pía", "Quique"):
         await ciclo.cerrar_mi_cuenta(s, local.gente[nombre])
 
-    await sentar("7", "Rosa")
+    await sentar("7", "Rosa", "Memo")
+    await entrada.salir(s, local.gente["Memo"])
     await pedir("Rosa")
     await confirmar("Rosa")
     await servir_comandas(s, local.sesion_de("Rosa"))
@@ -242,6 +249,14 @@ async def _montar(s: AsyncSession, local: Local) -> None:
         {"s": local.sesion_de("Sofi")},
     )
     await s.commit()
+
+    await sentar("11", "Uli")
+    await ciclo.cerrar_mi_cuenta(s, local.gente["Uli"])
+    await validar("Uli")
+
+    await sentar("12", "Vera")
+    await pedir("Vera")
+    await confirmar("Vera")
 
 
 @asynccontextmanager
@@ -266,7 +281,7 @@ async def _local(url_bd: str, sufijo: str) -> AsyncIterator[Local]:
                     str(taco.id),
                     de_personal(marisol.id),
                 )
-                for numero in range(1, 11):
+                for numero in range(1, 13):
                     mesa = await crear_mesa(s, restaurante, numero=numero)
                     local.mesas[str(numero)] = mesa
                 await _montar(s, local)
@@ -337,8 +352,13 @@ def test_la_guia_dice_que_archivo_va_con_cada_version_y_que_hacer_con_cada_numer
     for etiqueta in (V010, V020):
         fila = f"| **`{etiqueta.nombre}`** | [`{etiqueta.archivo.name}`]"
         assert -1 < seccion.find(fila) < seccion.index("**Deployments**")
+        renglon = next(r for r in seccion.splitlines() if r.startswith(fila))
+        assert f"(rollback/{etiqueta.archivo.name})" in renglon
         parte = seccion[seccion.index(f"\n### Rollback a `{etiqueta.nombre}`") :]
         parte = parte.split("\n### ")[1]
+        # El paso que manda copiar nombra su archivo y ningún otro: el cruzado quita pagos validados.
+        copia = next(r for r in parte.splitlines() if re.match(r"\d\. \*\*Copia", r))
+        assert set(re.findall(r"v\d+\.\d+\.\d+\.sql", copia)) == {etiqueta.archivo.name}
         sentencia = re.sub(r"--[^\n]*", "", etiqueta.archivo.read_text(encoding="utf-8"))
         columnas = re.findall(r"\)\s+AS\s+(\w+)(?=,\n|;)", sentencia)
         assert len(columnas) >= 4
@@ -363,15 +383,15 @@ async def test_destraba_las_mesas_sin_tocar_a_nadie_y_la_segunda_vez_no_cambia_n
                 set(CASOS_DE_COMENSAL) - {"activo"}
             )
             intactas = await foto(conexion, NO_SE_TOCAN)
-            quietas = await foto(conexion, ("sesion_grupal",))
-            actividad = await _actividad(local)
+        antes = await _mesas(local)
 
         resumen = await correr_sql(local.motor, V020)
 
         assert resumen == {
             "v020_mesas_reabiertas": 2,  # la 1 y la 6
-            "v020_mesas_pagadas_cerradas": 1,  # la 2
-            "v020_comandas_sin_servir": 1,  # la de Dani: pagó antes de comer
+            "v020_mesas_pagadas_cerradas": 2,  # la 2 y la 11, que nunca tuvo comanda
+            # La de Ana y Beto (en la cocina), la de Dani (pagó antes de comer) y la de Vera.
+            "v020_comandas_sin_servir": 3,
             "v020_archivo_equivocado": 0,
         }
         async with local.motor.connect() as conexion:
@@ -379,8 +399,19 @@ async def test_destraba_las_mesas_sin_tocar_a_nadie_y_la_segunda_vez_no_cambia_n
                 sesion: CASOS_DE_MESA[estado] or estado for sesion, estado in mesas.items()
             }
             assert await foto(conexion, NO_SE_TOCAN) == intactas
-            assert len(quietas - await foto(conexion, ("sesion_grupal",))) == 3
-        assert await _actividad(local) == actividad
+        # La fila entera: lo que no está aquí (la actividad, los pagos, otra mesa) queda igual.
+        despues = await _mesas(local)
+        reabierta, limpia = {"estado", "cuenta_cerrada_en"}, {"estado", "fin"}
+        assert {
+            sesion: {c for c in fila if fila[c] != despues[sesion][c]}
+            for sesion, fila in antes.items()
+            if fila != despues[sesion]
+        } == {
+            str(local.sesion_de("Ana")): reabierta,
+            str(local.sesion_de("Pía")): reabierta,
+            str(local.sesion_de("Dani")): limpia,
+            str(local.sesion_de("Uli")): limpia,
+        }
         # La reabierta queda como «reabrir mesa»; la pagada, como «mesa limpia» del sistema.
         una = "SELECT (cuenta_cerrada_en IS NULL AND fin IS NULL) FROM sesion_grupal WHERE id = :s"
         assert await local.valor(una, s=local.sesion_de("Ana"))
@@ -392,21 +423,55 @@ async def test_destraba_las_mesas_sin_tocar_a_nadie_y_la_segunda_vez_no_cambia_n
             marcas = await conexion.execute(
                 text("SELECT sesion_id, autor FROM marca_ciclo WHERE paso = 'mesa_limpia'")
             )
-            assert [tuple(m) for m in marcas] == [(local.sesion_de("Dani"), "sistema")]
+            assert {tuple(m) for m in marcas} == {
+                (local.sesion_de("Dani"), "sistema"),
+                (local.sesion_de("Uli"), "sistema"),
+            }
             todo = (*NO_SE_TOCAN, "sesion_grupal", "marca_ciclo")
-            despues = await foto(conexion, todo)
+            una_vez = await foto(conexion, todo)
 
-        # La comanda de Dani ya no se cuenta: su mesa está cerrada.
+        # La comanda de Dani ya no se cuenta: su mesa está cerrada. Las otras dos, sí.
         otra_vez = await correr_sql(local.motor, V020)
-        assert otra_vez == NADA | {"v020_comandas_sin_servir": 0, "v020_archivo_equivocado": 0}
+        assert otra_vez == NADA | {"v020_comandas_sin_servir": 2, "v020_archivo_equivocado": 0}
         async with local.motor.connect() as conexion:
-            assert await foto(conexion, todo) == despues
+            assert await foto(conexion, todo) == una_vez
 
 
-async def _actividad(local: Local) -> dict[Any, Any]:
+async def _mesas(local: Local) -> dict[str, dict[str, Any]]:
+    """Cada sesión con todas sus columnas."""
     async with local.motor.connect() as conexion:
-        filas = await conexion.execute(text("SELECT id, ultima_actividad_en FROM sesion_grupal"))
-        return {f[0]: f[1] for f in filas}
+        filas = await conexion.execute(text("SELECT to_jsonb(t)::text FROM sesion_grupal t"))
+        return {fila["id"]: fila for fila in map(json.loads, filas.scalars())}
+
+
+async def test_el_archivo_espera_a_la_mesa_ocupada_y_se_aplica_entero(url_bd: str) -> None:
+    """Se pega con `v0.2.0` atendiendo: si alguien está escribiendo en una mesa, el archivo la
+    espera, no la salta, y hasta entonces ninguna otra ha cambiado."""
+    async with _local(url_bd, "rb20_espera") as local:
+        antes = await _mesas(local)
+        async with local.motor.connect() as ocupada:
+            await ocupada.execute(
+                text("SELECT id FROM sesion_grupal WHERE id = :s FOR UPDATE"),
+                {"s": local.sesion_de("Ana")},
+            )
+            pid = (await ocupada.execute(text("SELECT pg_backend_pid()"))).scalar_one()
+            corrida = asyncio.create_task(correr_sql(local.motor, V020))
+            try:
+                async with asyncio.timeout(10):
+                    while not await local.valor(
+                        "SELECT count(*) FROM pg_stat_activity "
+                        "WHERE CAST(:p AS integer) = ANY (pg_blocking_pids(pid))",
+                        p=pid,
+                    ):
+                        assert not corrida.done(), "el archivo no esperó a la mesa ocupada"
+                        await asyncio.sleep(0.02)
+                assert await _mesas(local) == antes
+            finally:
+                await ocupada.rollback()
+                resumen = await corrida
+        assert (resumen["v020_mesas_reabiertas"], resumen["v020_mesas_pagadas_cerradas"]) == (2, 2)
+        quedan = {fila["estado"] for fila in (await _mesas(local)).values()}
+        assert quedan == set(CASOS_DE_MESA) - {"cuenta_cerrada", "pagada"}
 
 
 async def test_v020_atiende_antes_y_despues_y_la_version_nueva_sigue_donde_iba(
@@ -425,8 +490,8 @@ async def test_v020_atiende_antes_y_despues_y_la_version_nueva_sigue_donde_iba(
             resumen = await correr_sql(local.motor, V020)
             async with local.motor.connect() as conexion:
                 assert await foto(conexion, NO_SE_TOCAN) == intactas
-            # La de Dani y las tres que `v0.2.0` acaba de mandar.
-            assert (resumen["v020_mesas_reabiertas"], resumen["v020_comandas_sin_servir"]) == (2, 4)
+            # Las tres de antes (Ana y Beto, Dani, Vera) y las tres que `v0.2.0` acaba de mandar.
+            assert (resumen["v020_mesas_reabiertas"], resumen["v020_comandas_sin_servir"]) == (2, 6)
             await _las_trabadas_vuelven(local, api)
             _el_panel_del_dueno(local, api)
             otra_vez = await correr_sql(local.motor, V020)
@@ -552,10 +617,12 @@ async def _de_vuelta_en_la_version_nueva(
         assert codigo(ana.pedir("GET", "/cuenta")) == (200, "")
         assert codigo(ivan.pedir("GET", "/cuenta")) == (200, "")
     async with local.fabrica() as s:
-        # Las comandas que `v0.2.0` mandó (y la de Dani) están en la pantalla del personal.
+        # El servicio devuelve lo que quedó sin servir: las tres de antes y las cinco que `v0.2.0`
+        # mandó. La de Dani es de una mesa ya cerrada y la pantalla del personal no la pinta: sólo
+        # enseña las de la sesión viva (`pendientesDe`, frontend/src/personal/estado.ts).
         pendientes = await comanda.comandas_pendientes(s, rid)
-        assert len(pendientes.comandas) == 6
-        await servir_comandas(s, s1)
+        assert len(pendientes.comandas) == 8
+        await _servir_la_mesa(s, local, s1)
         cuentas = await ciclo.cuentas_de_la_sesion(s, s1, restaurante_id=rid)
         for miembro_id, cuenta in cuentas.items():
             if miembro_id == local.gente["Beto"].miembro_id:
@@ -577,6 +644,14 @@ async def _de_vuelta_en_la_version_nueva(
     assert [await local.mesa(n) for n in ("Ana", "Gabi")] == ["cerrada", "cerrada"]
 
 
+async def _servir_la_mesa(s: AsyncSession, local: Local, sesion_id: UUID) -> None:
+    """Marisol marca «Servida» en cada pedido de esa mesa, esté por atender o en la cocina."""
+    pendientes = await comanda.comandas_pendientes(s, local.restaurante_id)
+    for pedido in pendientes.comandas:
+        if pedido.sesion_id == sesion_id:
+            await comanda.servir(s, local.restaurante_id, pedido.id, local.marisol.personal_id)
+
+
 async def test_con_todos_cerrados_la_version_nueva_cobra_lo_mismo_que_antes(url_bd: str) -> None:
     """Se vuelve atrás y adelante sin que nadie toque la mesa: queda `activa` con todas las cuentas
     cerradas. El personal valida y la mesa llega a `pagada`, sin reabrir ni cerrar nada."""
@@ -592,6 +667,7 @@ async def test_con_todos_cerrados_la_version_nueva_cobra_lo_mismo_que_antes(url_
                 s, local.restaurante_id, s1, quien, local.marisol, total_visto_centavos=antes
             )
             assert await local.mesa("Ana") == "pagada"
+            await _servir_la_mesa(s, local, s1)
             await ciclo.mesa_limpia(s, local.restaurante_id, s1, local.marisol)
         assert await local.mesa("Ana") == "cerrada"
 
@@ -632,7 +708,7 @@ async def test_la_respuesta_delata_que_se_pego_el_otro_archivo(url_bd: str) -> N
         equivocado = await correr_sql(local.motor, V010)
         assert not any(columna.startswith("v020_") for columna in equivocado)
         resumen = await correr_sql(local.motor, V020)
-        # Caro (mesa 1), Fede (mesa 3) y Jo (mesa 4); en las mesas cerradas ya no estorban.
+        # Caro (mesa 1), Fede (mesa 3) y Jo (mesa 4). Memo no: su mesa ya estaba cerrada.
         assert resumen["v020_archivo_equivocado"] == 3
     async with _local(url_bd, "rb20_reves") as local:
         await correr_sql(local.motor, V020)
