@@ -61,7 +61,7 @@ Desde T-4.29, Carta le escribe al dueño cuando una comanda lleva más de 10 min
 
 **Pantallas revisadas en el prototipo.** «P13 · Configuración» (`prototipo/js/admin-ops.jsx`, `AdminSettings`) tiene una tarjeta **«Notificaciones»** con cuatro interruptores. Aquí se construye sólo el primero, «Demoras en cocina», con el umbral que ya existe (10 minutos, no 25). «Inicio» (`admin-core.jsx`) enseña «Mesa 12 demorada en cocina», que lleva al pedido, como aquí al tocar el aviso. El permiso, el código y la comprobación del correo no están dibujados.
 
-La tarjeta vive en **Ajustes → Avisos**, con la lista de teléfonos y, en cada uno, **Mandar una de prueba** y **Quitar**.
+La tarjeta vive en **Ajustes → Avisos**, con la lista de teléfonos y, en cada uno, cuándo se conectó, **Mandar una de prueba** y **Quitar**.
 
 **En un iPhone, la primera vez**
 1. Ajustes → Avisos → **Conectar un iPhone**. El panel da la dirección de la página de avisos y su QR.
@@ -129,7 +129,7 @@ Todo se puede hacer en el mismo iPhone, con el panel abierto en Safari. Si lo ab
 
 - **AC-45.21** — CUANDO el dueño salga del panel en su Android, entre ahí otra cuenta o se quite un teléfono desde otro aparato, ESE teléfono DEBERÁ dejar de recibir, también si en ese momento no había red.
 - **AC-45.22** — MIENTRAS la persona no sea dueña activa de un restaurante activo, EL sistema NO DEBERÁ notificarle nada de él.
-- **AC-45.23** — CUANDO se conecte o se quite un teléfono, o el correo cambie o lo rechacen, EL sistema DEBERÁ avisarlo: si se conecta, a los otros teléfonos y al correo comprobado; si se quita, a ése; si fue el correo, a todos los teléfonos. Ese aviso DEBERÁ esperar un día a que el teléfono tenga red.
+- **AC-45.23** — CUANDO se conecte o se quite un teléfono, o el correo cambie o lo rechacen, EL sistema DEBERÁ avisarlo: si se conecta, a los otros teléfonos y al correo comprobado; si se quita, a ése; si fue el correo, a todos los teléfonos. Ese aviso DEBERÁ esperar un día a que el teléfono tenga red. SI ya se gastaron los correos de comprobación del día, ENTONCES el teléfono DEBERÁ conectarse igual, sin ese correo. Ajustes DEBERÁ decir cuándo se conectó cada uno.
 - **AC-45.24** — CUANDO se abra el panel en un Android que ya no recibe, o «Carta Avisos» en un iPhone, DEBERÁ decirlo y ofrecer activarlo, sin activarlo solo. MIENTRAS reciba, NO DEBERÁ ofrecerlo. SI no se pudo preguntar, ENTONCES NO DEBERÁ cambiar nada.
 
 **Protegerse**
@@ -168,7 +168,7 @@ La Ceiba, sábado. Doña Lupe es la dueña y entra con `lupe@…`. Ernesto es el
 - **AC-45.20** · Dado que tiene dos restaurantes y el panel abierto en el otro, en Android · Cuando toca el aviso · Entonces esa ventana pasa a Pedidos de La Ceiba. En iPhone lee el que tocó, «mesa 7, desde las 21:04», y cómo abrir su panel.
 - **AC-45.21** · Dado que Ernesto entra con su cuenta en el Android de Doña Lupe · Cuando se olvida una comanda · Entonces ese teléfono no suena.
 - **AC-45.22** · Dado que dio de baja La Ceiba · Cuando pasa el tiempo · Entonces no recibe nada; si la vuelve a abrir, recibe otra vez sin tocar nada.
-- **AC-45.23** · Dado que alguien usa el panel que dejó abierto en la oficina · Cuando quita su teléfono y cambia el correo · Entonces a ese teléfono le llega que ya no recibe avisos, aunque ella estuviera diez minutos en el metro. Si en vez de eso conecta otro iPhone, a ella le llega también por correo.
+- **AC-45.23** · Dado que alguien usa el panel que dejó abierto en la oficina · Cuando quita su teléfono y cambia el correo · Entonces a ese teléfono le llega que ya no recibe avisos, aunque ella estuviera diez minutos en el metro. Si en vez de eso conecta otro iPhone, a ella le llega también por correo. Al cuarto que conecte en 24 horas ya no sale correo: queda conectado, su fecha se ve en Ajustes y las alertas de los demás restaurantes siguen saliendo.
 - **AC-45.24** · Dado que Chrome le retiró el permiso · Cuando abre el panel · Entonces lee «Este teléfono ya no recibe avisos» y el botón **Activar**. Con el servidor caído, no cambia nada. En su iPhone, que sí recibe, «Carta Avisos» dice «Conectado».
 - **AC-45.25** · Dado alguien que manda a mano una dirección de la red interna de Carta · Cuando activa · Entonces se rechaza y Carta no llama a ningún lado.
 - **AC-45.26** · Dado que una versión de Carta arma mal los envíos toda la tarde · Cuando se corrige · Entonces los teléfonos vuelven a sonar en la revisión siguiente, sin activarlos otra vez; mientras, salió el correo.
@@ -187,7 +187,8 @@ La Ceiba, sábado. Doña Lupe es la dueña y entra con `lupe@…`. Ernesto es el
 | **Quien se haga pasar por Carta** | Que el dueño escriba el código de otro iPhone | Necesita que escriba también el número, con una pregunta que lo advierte. Si lo logra, lee mesas y horas y puede callar avisos; no entra al panel. A los otros teléfonos del dueño y a su correo les llega «Se conectó otro teléfono» |
 | **Quien pida códigos sin parar** | Que nadie más pueda conectar un iPhone | 3 pendientes por red y 1,000 en total [supuestos], que vencen en 10 minutos. No llaman a nadie. Con cientos de redes lo lograría un rato; lo ya conectado sigue |
 | **Quien quiere molestar a un tercero** | Poner su correo en restaurantes falsos | Le llegan 6 mensajes en 24 horas como mucho, y con tres «No es para mí», ninguno más |
-| **Cuentas falsas** | Gastar las comprobaciones del día | Con 5 cuentas lo logran. Deja sin comprobar, ese día, a quien use **otro** correo; el de la cuenta sigue sirviendo. Riesgo aceptado |
+| **Cuentas falsas** | Gastar las comprobaciones del día, o conectar y quitar un teléfono sin parar | Las dos cosas gastan del mismo tope: 3 por cuenta y 15 entre todos. Con 5 cuentas lo agotan, y no gasta del tope de las alertas. Deja sin comprobar, ese día, a quien use **otro** correo; el de la cuenta sigue sirviendo. Riesgo aceptado |
+| **Dos cuentas falsas** | Dejar comandas sin atender en 4 restaurantes, para gastar los correos de alerta | Ya se puede hoy: 24 por restaurante y 80 entre todos (T-4.29). Pasados los 80, a los demás les sale sólo el primer correo de cada 24 horas. Desde esta spec sus teléfonos siguen sonando |
 | **Quien recibió un correo por error** | Quitarle el suyo a La Ceiba | Sólo rechaza el que le llegó a él |
 | **Quien usa el panel que alguien dejó abierto** | Callar las dos vías, o conectar su propio teléfono | Puede, pero le llega a los teléfonos, y si conectó otro, también al correo. Un gerente, con su cuenta, no puede |
 | **Un dueño con malas ideas** | Que Carta llame a una dirección interna | Lista cerrada de tres servicios, al guardar y al enviar |
@@ -280,7 +281,7 @@ Ids provisionales. En este orden.
 **Criterios:** AC-45.1 a AC-45.7, AC-45.27 (el correo)
 
 **Entregable:**
-1. Migración sólo de expansión: en `restaurante`, la huella del correo comprobado y, si se comprobó solo, de qué cuenta; y `comprobacion_correo` (las dos huellas, restaurante, cuenta, hora, rechazo), en `SIN_CANDADO` y con su purga en `TrabajoPeriodico`.
+1. Migración sólo de expansión: en `restaurante`, la huella del correo comprobado y, si se comprobó solo, de qué cuenta; y `comprobacion_correo` (las dos huellas, restaurante, cuenta, hora, qué correo fue, rechazo), en `SIN_CANDADO` y con su purga en `TrabajoPeriodico`.
 2. `IdentidadFirebase` entrega el correo sólo con `email_verified` igual a `true`. No se guarda ni se registra.
 3. `app/services/correo_comprobado.py`, con las reglas del ADR-025 §7. Comprobar y rechazar toman el restaurante `FOR NO KEY UPDATE` (T-4.49) y vuelven a leer su correo. Contar y anotar un envío van bajo un candado único.
 4. `email` en el `PATCH` del restaurante y pedir la comprobación, sólo el dueño, como `variante_entrada`. A un gerente, Ajustes se lo enseña sin poder cambiarlo.
@@ -300,11 +301,11 @@ Ids provisionales. En este orden.
 1. Migración: `suscripcion_aviso`, también para la que espera su código (sin persona todavía, con la huella del código y su vencimiento), en `SIN_CANDADO` y con purga.
 2. `app/core/webpush.py`: cifrado, firma y envío, sin saber de dueños ni de comandas. Urgencia, vida, `Topic`, llave efímera y sal por mensaje, una firma por servicio.
 3. `Settings.AVISOS_LLAVE` (`SecretStr`), opcional. Con una llave que no sirve, no arranca y dice por qué sin enseñarla. En `.env.example`, `scripts/railway.py` (secreta) y el compose de `deploy/vps/`.
-4. `app/services/telefonos_dueno.py`: activar, pedir código, escribir código y número (3 intentos), preguntar si sigue conectado (también sin sesión, sólo con la propia dirección y con un sí o un no), listar, quitar, mandar una de prueba (20 por hora y persona [supuesto]) y los avisos de AC-45.23. Cinco teléfonos, contados con la persona bloqueada `FOR NO KEY UPDATE`; el sexto se rechaza. Una de prueba no confirma comandas. Los avisos sobre la cuenta viven un día y llevan etiqueta propia.
+4. `app/services/telefonos_dueno.py`: activar, pedir código, escribir código y número (3 intentos), preguntar si sigue conectado (también sin sesión, sólo con la propia dirección y con un sí o un no), listar, quitar, mandar una de prueba (20 por hora y persona [supuesto]) y los avisos de AC-45.23. Cinco teléfonos, contados con la persona bloqueada `FOR NO KEY UPDATE`; el sexto se rechaza. Una de prueba no confirma comandas. Los avisos sobre la cuenta viven un día y llevan etiqueta propia. El correo «Se conectó otro teléfono» se cuenta en `comprobacion_correo`, bajo el mismo candado (T-4.58), y no deja sin servir un enlace pendiente.
 5. Las rutas de `/admin/avisos`. Pedir código, «¿sigo conectado?» y el acuse no llevan sesión y cuentan en el límite por IP; el acuse contesta siempre lo mismo.
 6. **La dirección, fuera de todo registro:** `httpx` y `httpcore` a `WARNING` en `app/core/registro.py`; `limpiar_evento` tacha los tres destinos; los errores, como `ErrorCorreo`.
 
-**Verificar:** `uv run pytest tests/unit/test_webpush.py tests/integration/test_avisos_dueno.py tests/integration/test_aislamiento.py`, con el ejemplo del RFC 8291 armado de mitades, un servicio falso que contesta 201, 302, 403, 404, 410, 429, 500 y nada, y una captura del log de un envío que sale bien. Mutaciones en rojo: sufijo sin el punto (`malopush.apple.com`); seguir redirecciones; enviar a uno sin dueño; contar un teléfono sin el número; aceptar el acuse de uno quitado; contestar distinto a un acuse falso; quitar la urgencia; que un aviso sobre la cuenta viva 4 minutos; borrar con un 404 de Apple.
+**Verificar:** `uv run pytest tests/unit/test_webpush.py tests/integration/test_avisos_dueno.py tests/integration/test_aislamiento.py`, con el ejemplo del RFC 8291 armado de mitades, un servicio falso que contesta 201, 302, 403, 404, 410, 429, 500 y nada, y una captura del log de un envío que sale bien. Mutaciones en rojo: sufijo sin el punto (`malopush.apple.com`); seguir redirecciones; enviar a uno sin dueño; contar un teléfono sin el número; aceptar el acuse de uno quitado; contestar distinto a un acuse falso; quitar la urgencia; que un aviso sobre la cuenta viva 4 minutos; conectar y quitar en bucle sin tope de correos; que el tope impida conectar; que ese correo invalide un enlace pendiente; borrar con un 404 de Apple.
 **Marcha atrás:** quitar `AVISOS_LLAVE`, o Rollback. La tabla se queda y nadie la lee.
 
 ### T-4.60 — El panel y la página de avisos: activar, conectar y probar en teléfonos

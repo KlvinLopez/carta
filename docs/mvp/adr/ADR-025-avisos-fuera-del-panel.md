@@ -86,7 +86,7 @@ Va cifrado de punta a punta (RFC 8291). Google, Apple o Mozilla ven a qué apara
 2. El dueño lo escribe en su panel, donde ya entró. El panel le pregunta si tiene ese iPhone en la mano.
 3. Al iPhone le llega la de prueba, con el restaurante y un número. El dueño lo escribe en el panel. **Hasta entonces no cuenta.**
 
-**No le da sesión ni llave del panel.** Quien engañe a un dueño para que escriba su código (RFC 8628 §5.4) lee mesas y horas y puede callar avisos; no entra a nada. Tendría que lograr también que le escriba el número. **«Se conectó otro teléfono» sale a los demás teléfonos del dueño y al correo comprobado de sus restaurantes**: quien sólo tenía correo también se entera de que ahora un teléfono puede callarlo.
+**No le da sesión ni llave del panel.** Quien engañe a un dueño para que escriba su código (RFC 8628 §5.4) lee mesas y horas y puede callar avisos; no entra a nada. Tendría que lograr también que le escriba el número. **«Se conectó otro teléfono» sale a los demás teléfonos del dueño y al correo comprobado de sus restaurantes** (uno por dirección, con los topes del §7): quien sólo tenía correo también se entera de que ahora un teléfono puede callarlo. Ajustes → Avisos enseña cuándo se conectó cada uno.
 
 | Qué pasa | Qué hace Carta |
 |---|---|
@@ -186,7 +186,8 @@ Cada teléfono responde sólo por sí mismo. Un fallo que no sea 404 ni 410 da u
 - **«No es para mí» vale aunque el enlace haya vencido** y dura 90 días [supuesto] para ese restaurante y ese correo. **Quita la comprobación sólo si el correo comprobado es el que rechaza:** quien recibió uno por una letra mal puesta no puede tirar el bueno que se escribió después.
 - **Lo levanta antes entrar con esa cuenta,** sólo en los restaurantes donde es dueña. Con tres rechazos de restaurantes distintos [supuesto], a ese correo no se le piden comprobaciones nuevas.
 - **Dos huellas:** la exacta comprueba y quita la comprobación; la que iguala `Lupe+1@…` con `lupe@…` cuenta envíos y rechazos.
-- **Topes en 24 horas** [supuestos]: 3 por restaurante, 3 por cuenta, 6 por dirección y 15 entre todos, contados en la base con un candado único. No garantizan caber en los 100 diarios de Resend junto a los avisos y las bajas (ADR-024 §5).
+- **Topes en 24 horas** [supuestos]: 3 por restaurante, 3 por cuenta, 6 por dirección y 15 entre todos, contados en la base con un candado único. **«Se conectó otro teléfono» gasta de los dos topes de cuenta y de todos:** sin eso, conectar y quitar en bucle acabaría con los correos del día. Pasado el tope, el teléfono se conecta igual y sólo falta ese correo.
+- **No garantizan caber en los 100 diarios de Resend:** 80 de alertas, 15 de éstos, 24 del resumen a Carta (`alertas.py`, cabecera) y 12 de bajas (ADR-024 §5) son 131, por cada proceso que revise. Las notificaciones no dependen de esa cuota.
 
 **Si el correo cambia o lo rechazan**, a los teléfonos les llega una notificación.
 
