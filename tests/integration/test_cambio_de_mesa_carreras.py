@@ -49,6 +49,7 @@ from tests.fabricas import codigo_de_mesa, hash_de_pin_de_prueba
 from tests.integration.test_disparador_avisos import Oyente, oyente
 from tests.invitado_pruebas import P, con_token
 from tests.llave_pruebas import SIN_LLAVE
+from tests.personal_pruebas import fijar_permiso
 
 __all__ = ["oyente"]
 
@@ -64,6 +65,7 @@ class Salon:
 
     real: MesaReal
     autor: AutorPersonal
+    capitan: AutorPersonal  # con el permiso de liberar con consumo sin cobrar (AC-36.8)
     claves: list[str] = field(default_factory=list)
     numero: int = 1
 
@@ -162,9 +164,18 @@ async def salon(motor_pruebas: AsyncEngine) -> AsyncIterator[Salon]:
                 nombre="Marisol",
                 pin_hash=hash_de_pin_de_prueba(),
             )
-            s.add(marisol)
+            ernesto = PersonalRestaurante(
+                restaurante_id=real.restaurante_id,
+                nombre="Ernesto",
+                rol="capitan",
+                pin_hash=hash_de_pin_de_prueba(),
+            )
+            s.add_all([marisol, ernesto])
             await s.commit()
-        salon = Salon(real, AutorPersonal(personal_id=marisol.id))
+            await fijar_permiso(s, real.restaurante_id, "capitan", "liberar_con_cargos", True)
+        salon = Salon(
+            real, AutorPersonal(personal_id=marisol.id), AutorPersonal(personal_id=ernesto.id)
+        )
         try:
             yield salon
         finally:
@@ -877,7 +888,7 @@ async def _cerrar_la_suya(salon: Salon, s: AsyncSession, quien: Invitado) -> Any
 
 async def _liberar(salon: Salon, s: AsyncSession, quien: Invitado) -> Any:
     return await ciclo.liberar(
-        s, salon.real.restaurante_id, quien.sesion_id, salon.autor, con_cargos=True
+        s, salon.real.restaurante_id, quien.sesion_id, salon.capitan, con_cargos=True
     )
 
 
@@ -886,7 +897,7 @@ async def _liberar_marcando(salon: Salon, s: AsyncSession, quien: Invitado) -> A
         s,
         salon.real.restaurante_id,
         quien.sesion_id,
-        salon.autor,
+        salon.capitan,
         con_cargos=True,
         no_habia_nadie=True,
     )
