@@ -30,8 +30,8 @@ from app.db.models import (
     SesionGrupal,
     Usuario,
 )
+from app.services import bajas, entrada, permisos
 from app.services import comanda as servicio_comanda
-from app.services import entrada, permisos
 from app.services import sesion as servicio_sesion
 from tests.auth_pruebas import cabecera_de
 from tests.comanda_pruebas import pedir_y_confirmar
@@ -352,6 +352,7 @@ async def test_admitir_otro_rol_es_cambiar_la_lista_en_un_solo_sitio(
         "app.services.operadores",
         "app.services.entrada",
         "app.services.llaves",
+        "app.services.bajas",
     ):
         monkeypatch.setattr(f"{modulo}.ROLES_DUENO", con_gerente)
     vivo = await lupe.cliente.get(url, headers=cabecera)
@@ -359,6 +360,7 @@ async def test_admitir_otro_rol_es_cambiar_la_lista_en_un_solo_sitio(
     assert (await lupe.cliente.post(f"{lupe.base}/linea", headers=cabecera)).status_code == 204
     autor = entrada.AutorPersonal(usuario_id=usuario.id)
     assert await entrada.autor_activo(lupe.sesion, lupe.restaurante.id, autor)
+    assert await bajas.es_propietario(lupe.sesion, usuario.id, lupe.restaurante.id)
 
 
 def test_la_lista_de_roles_de_dueno_vive_en_un_solo_sitio() -> None:
@@ -373,7 +375,12 @@ def test_la_lista_de_roles_de_dueno_vive_en_un_solo_sitio() -> None:
         if "import ROLES_DUENO" in p.read_text(encoding="utf-8")
     )
     # `comanda.py` lo lee como `permisos_rol.ROLES_DUENO` (lo cubre el parche de `permisos`).
-    assert importan == ["services/entrada.py", "services/llaves.py", "services/operadores.py"]
+    assert importan == [
+        "services/bajas.py",
+        "services/entrada.py",
+        "services/llaves.py",
+        "services/operadores.py",
+    ]
     roles_a_mano = sorted(
         str(p.relative_to(raiz))
         for p in raiz.rglob("*.py")

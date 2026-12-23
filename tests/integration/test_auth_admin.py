@@ -630,7 +630,17 @@ async def test_dos_operadores_existentes_no_se_confunden(
 
 # --- A4 · Toda ruta real con id depende de una comprobación del operador ----------------
 
-IDS_DE_RECURSO = {"rid", "platillo_id", "categoria_id", "mesa_id", "personal_id", "importacion_id"}
+IDS_DE_RECURSO = {
+    "rid",
+    "platillo_id",
+    "categoria_id",
+    "mesa_id",
+    "personal_id",
+    "importacion_id",
+    "baja_id",
+}
+# La única que alcanza un restaurante apagado por su id, y sólo para dar la baja (T-4.47).
+ABIERTO_O_NO = "restaurante_abierto_o_no_del_propietario"
 DEPENDENCIAS_DEL_OPERADOR = {
     "restaurante_del_operador",
     "platillo_del_operador",
@@ -639,6 +649,8 @@ DEPENDENCIAS_DEL_OPERADOR = {
     "personal_del_operador",
     "restaurante_del_propietario",  # T-3.27: aparatos, sólo el `propietario` (AC-41.10)
     "dueno_del_restaurante",  # T-3.7: pedidos en vivo, sólo el dueño (`permisos.ROLES_DUENO`)
+    "baja_del_propietario",  # T-4.47: una baja suya; el restaurante puede estar apagado
+    ABIERTO_O_NO,
 }
 
 
@@ -682,6 +694,8 @@ def test_toda_ruta_admin_con_id_depende_del_operador() -> None:
             n.endswith(("_del_operador", "_del_propietario", "_del_restaurante"))
             for n in nombres & DEPENDENCIAS_DEL_OPERADOR
         )
+        if ABIERTO_O_NO in nombres:
+            assert ruta == f"{A}/restaurantes/{{rid}}/baja", "otra ruta alcanza lo apagado"
 
 
 # --- B1 · logo_url sólo https -----------------------------------------------------------

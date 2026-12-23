@@ -286,6 +286,33 @@ Cloudflare → **R2 Object Storage** → `carta-privado-produccion` → carpeta 
 
 La sesión puede ver, con `uv run python scripts/railway.py despliegues respaldo` y `logs respaldo`, que el respaldo de **staging** corre cada día y cuánto pesa; y probó el guion con una llave desechable de `age` y una base local ([`scripts/probar_restauracion.sh`](../scripts/probar_restauracion.sh); el resultado, en `docs/plan/perf/restauraciones.md`). No puede descifrar el respaldo real, ni ver el de producción (el *project token* de la sesión es sólo de `staging`).
 
+## Suspender un restaurante, o volver a abrirlo, a mano (T-4.47)
+
+Dar de baja un restaurante lo hace su dueño desde el panel. Esto es para cuando Carta tiene que apagarlo (un riesgo grave, [acuerdo 7.1](../docs/piloto/acuerdo.md)) o abrírselo a quien no puede entrar a su cuenta. Se pega en el editor de SQL de la base (cómo llegar: §4, paso 3 del rollback a `v0.1.0`), con el id del restaurante en los dos sitios. No borra nada.
+
+**Suspender.** Cierra también la baja que el dueño haya dado: con un `activo = false` a secas, él la desharía desde su panel. Antes, que no quede ninguna mesa abierta: quien esté sentado deja de poder pedir.
+
+```sql
+WITH cerrada AS (
+  UPDATE baja_restaurante SET deshecha_en = now()
+   WHERE restaurante_id = '<id del restaurante>' AND deshecha_en IS NULL)
+UPDATE restaurante SET activo = false WHERE id = '<id del restaurante>';
+```
+
+Córrela **dos veces**: si el dueño daba la baja en ese mismo segundo, la primera no la ve.
+
+**Volver a abrir uno que su dueño dio de baja.** Contesta `UPDATE 1`; con `UPDATE 0` no hay baja que deshacer: lo suspendió Carta, y se abre con `UPDATE restaurante SET activo = true WHERE id = '<id del restaurante>';`.
+
+```sql
+WITH deshecha AS (
+  UPDATE baja_restaurante SET deshecha_en = now()
+   WHERE restaurante_id = '<id del restaurante>' AND deshecha_en IS NULL
+  RETURNING restaurante_id)
+UPDATE restaurante SET activo = true WHERE id IN (SELECT restaurante_id FROM deshecha);
+```
+
+El menú tarda hasta 1 minuto en dejar de verse, o en volver.
+
 ## 8. Recuperar producción: la base se perdió o los datos están mal (T-4.37)
 
 > **Con prisa, lee esto y ve a 8.1.**
@@ -560,7 +587,7 @@ Lo hecho después de la hora de la copia no está, y **lo que se había quitado 
 | Dio de baja a una persona o un teléfono | **Pueden volver a entrar** | El dueño los da de baja otra vez. **Es lo primero** |
 | Cambió un PIN, o el puesto de alguien | **Valen el PIN y el puesto viejos** | El dueño los cambia otra vez, también primero |
 | Atendió un pedido que a esa hora estaba por atender | **Vuelve a sonar como nuevo** | No se prepara: se marca atendido y servido, sin cocinar |
-| Pidió que se borraran sus datos | **Los datos vuelven** | Busca la petición en el correo de contacto de Carta. La orden para borrarlos, ese mismo día, la hace la maestra |
+| Pidió que se borraran sus datos, o dio de baja su restaurante | **Los datos vuelven, y el restaurante sale abierto** | Busca las dos cosas en el correo de Carta: la petición, y el aviso de que un restaurante se dio de baja, que trae su id y la hora. La orden para borrar o para apagarlo, ese mismo día, la hace la maestra |
 | Cambió un precio, o un platillo o una categoría | Todo como antes: el precio viejo, y en el menú lo que ya había quitado | El dueño lo cambia otra vez, **antes de abrir** |
 | Tomó pedidos, cerró cuentas, validó pagos | No constan; siguen en la base de antes, si abre | No se vuelven a capturar. ¿Un dueño necesita sus ventas de ese rato? Pídeselas a la maestra **antes de borrar esa base** |
 | Cerró una mesa que a esa hora estaba abierta | La mesa sale **abierta otra vez**, con lo que tenía | Sin consumo: el personal la abre y toca «Liberar la mesa». Con consumo: sólo el dueño, en su panel → **Pedidos** → la mesa → «Liberar con cargos» |

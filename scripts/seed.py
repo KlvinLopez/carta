@@ -39,6 +39,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.enlaces import url_de_mesa
 from app.db.models import (
+    BajaRestaurante,
     EstadoImportacion,
     ImportacionMenu,
     Mesa,
@@ -357,17 +358,18 @@ async def _borrar_del_almacen(
 async def borrar_semilla(sesion: AsyncSession, almacen: assets.Almacen) -> bool:
     """Borra **sólo** el restaurante `SLUG` y sus archivos del almacén. Es el único borrado
     físico de historial del proyecto: `exigir_entorno` lo limita a desarrollo y la puerta de la
-    base (INV-4, 03 §5) se abre sólo para estas dos sentencias.
+    base (INV-4, 03 §5) se abre sólo para estas tres sentencias.
 
     Primero sus `sesion_grupal` (arrastran miembros, órdenes, ítems y comandas por cascada):
     `item_orden.platillo_id` es `ON DELETE RESTRICT`, así que con una sesión de la Fase 2 el
-    `DELETE` del restaurante chocaría con sus propios ítems. Todo en una transacción; los
-    archivos se borran después de confirmarla."""
+    `DELETE` del restaurante chocaría con sus propios ítems. Sus bajas (T-4.47) van aparte porque no
+    tienen llave foránea. Todo en una transacción; los archivos se borran después de confirmarla."""
     exigir_entorno()
     publicas, privadas = await _claves_del_almacen(sesion, almacen)
     rid = select(Restaurante.id).where(Restaurante.slug == SLUG).scalar_subquery()
     await sesion.execute(text("SET LOCAL carta.borrado_fisico = 'si'"))
     await sesion.execute(delete(SesionGrupal).where(SesionGrupal.restaurante_id == rid))
+    await sesion.execute(delete(BajaRestaurante).where(BajaRestaurante.restaurante_id == rid))
     resultado = await sesion.execute(delete(Restaurante).where(Restaurante.slug == SLUG))
     # El `commit` ya la cierra; se cierra aquí por si quien llama trae una transacción más larga.
     await sesion.execute(text("SET LOCAL carta.borrado_fisico = 'no'"))

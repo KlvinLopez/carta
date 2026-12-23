@@ -7,7 +7,7 @@ rutas de restaurantes, categorías y platillos, `fotos.py` (T-1.4) la foto del p
 carta, `personal.py` (T-1.6) el personal y su PIN y `aparatos.py` (T-3.27) los aparatos
 autorizados del personal (sólo el `propietario`), `pedidos.py` (T-3.7) los pedidos en vivo
 del dueño y `resumen.py` (T-4.6) las cuentas del restaurante, todas aisladas por restaurante
-(`app.api.admin.dependencias`). Ya no quedan rutas de ejemplo (`ejemplos.py` y
+(`app.api.admin.dependencias`); y `bajas.py` (T-4.47) dar de baja un restaurante y volver a abrirlo. Ya no quedan rutas de ejemplo (`ejemplos.py` y
 `solo_desarrollo` se quitaron con T-1.6).
 """
 
@@ -15,6 +15,7 @@ from fastapi import APIRouter, Depends
 
 from app.api.admin import (
     aparatos,
+    bajas,
     fotos,
     importaciones,
     menu,
@@ -52,5 +53,7 @@ router.include_router(aparatos.router)
 router.include_router(pedidos.router)
 # El resumen del restaurante (T-4.6): las cuentas de la tarjeta del panel y M1–M4 y G1.
 router.include_router(resumen.router)
+# Dar de baja y volver a abrir, y la carta en un archivo (T-4.47): sólo el `propietario`.
+router.include_router(bajas.router)
 
 __all__ = ["router"]

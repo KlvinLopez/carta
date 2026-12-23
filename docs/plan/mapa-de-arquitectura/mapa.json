@@ -1850,7 +1850,7 @@
         },
         {
           "ruta": "app/core/firebase.py",
-          "d": "Verificación del ID token de Firebase sin el SDK: PyJWT contra las llaves públicas de Google, cerrado por defecto."
+          "d": "Verificación del ID token de Firebase sin el SDK: PyJWT contra las llaves públicas de Google, cerrado por defecto. Da también cuándo entró la persona (`auth_time`, que no cambia al renovar el token) y su correo verificado, que sólo usa la baja de un restaurante."
         },
         {
           "ruta": "app/services/personal.py",
@@ -2056,7 +2056,11 @@
         },
         {
           "ruta": "tests/integration/test_aislamiento.py",
-          "d": "Recorre toda ruta de `/op`, `/admin` y `/p` del contrato con credenciales de otro restaurante y exige lo mismo que con ids inexistentes."
+          "d": "Recorre toda ruta de `/op`, `/admin` y `/p` del contrato con credenciales de otro restaurante y exige lo mismo que con ids inexistentes; y otra vez con el restaurante apagado y su propia gente."
+        },
+        {
+          "ruta": "app/services/bajas.py",
+          "d": "Dar de baja un restaurante y volver a abrirlo: sólo su propietario, sin borrar nada, con las mesas cerradas y el único `FOR UPDATE` completo sobre `restaurante`."
         }
       ],
       "stack": [
@@ -2071,6 +2075,10 @@
       },
       "estado": {
         "hay": [
+          {
+            "t": "Un restaurante dado de baja (`activo = false`) contesta como uno que no existe en todas las rutas, salvo a su propietario en las de la baja (T-4.47). Pide haber entrado hace 5 min como mucho y no se repite en las 24 h siguientes a volver a abrir. Uno que suspendió Carta no lo abre su dueño.",
+            "fuente": "app/services/bajas.py (`ENTRADA_RECIENTE`, `ESPERA_TRAS_REABRIR`); docs/plan/03_Datos_v1.md §2.9"
+          },
           {
             "t": "`restaurante_id` sale del token, jamás de un parámetro (regla dura 5); recurso ajeno, 404 (regla dura 6).",
             "fuente": "CLAUDE.md, reglas duras"
@@ -3154,6 +3162,10 @@
         {
           "ruta": "app/api/metricas.py",
           "d": "`GET /metrics` y la prueba de error, sólo con `METRICAS_TOKEN`; cuentan por worker."
+        },
+        {
+          "ruta": "app/services/aviso_de_baja.py",
+          "d": "El correo de una baja, a su dueño y a operación, por el mismo camino que G1 y con topes propios: 6 y 6 en 24 h por proceso. Ninguna dirección sale en el registro ni en Sentry."
         },
         {
           "ruta": "frontend/src/observabilidad/cargado.ts",
@@ -4969,6 +4981,10 @@
     },
     {"ref": "trabajos", "archivo": "app/services/alertas.py", "contiene": "MAX_CORREOS_POR_RESTAURANTE = 24"},
     {"ref": "trabajos", "archivo": "app/services/alertas.py", "contiene": "MAX_CORREOS_DEL_PROCESO = 80"},
+    {"ref": "aislamiento", "archivo": "app/services/bajas.py", "contiene": "ENTRADA_RECIENTE = timedelta(minutes=5)"},
+    {"ref": "aislamiento", "archivo": "app/services/bajas.py", "contiene": "ESPERA_TRAS_REABRIR = timedelta(hours=24)"},
+    {"ref": "observabilidad", "archivo": "app/services/aviso_de_baja.py", "contiene": "MAX_A_DUENOS = 6"},
+    {"ref": "observabilidad", "archivo": "app/services/aviso_de_baja.py", "contiene": "MAX_A_OPERACION = 6"},
     {
       "ref": "trabajos",
       "archivo": "app/services/sesion.py",
