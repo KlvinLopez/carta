@@ -738,6 +738,7 @@ NOMBRAN_LA_PUERTA = {
     "migrations/versions/0015_sin_borrado_fisico.py": "define la puerta",
     "scripts/seed.py": "borra y recrea «La Ceiba», sólo con ENTORNO=desarrollo",
     "tests/borrado_pruebas.py": "el único ayudante de las pruebas",
+    "tests/integration/test_fotos_sin_uso.py": "borra al dueño que confirmó para sus pruebas",
     "tests/integration/test_borrado_fisico.py": "prueba la puerta misma",
     "tests/unit/test_modelos.py": "sube y baja la migración 0015",
 }
@@ -896,6 +897,7 @@ def test_la_aplicacion_solo_borra_de_tablas_sin_candado() -> None:
         "app/services/ciclo.py": {"item_orden"},
         "app/services/correcciones.py": {"item_orden", "reparto_cargo"},
         "app/services/entrada.py": {"solicitud_entrada"},
+        "app/services/fotos_sin_uso.py": {"foto_por_borrar"},
         "app/services/orden.py": {"item_orden"},
     }
     assert {a for a, tablas in borradas.items() if tablas & CON_CANDADO} == {"scripts/seed.py"}
@@ -967,13 +969,16 @@ async def test_sube_y_baja_sobre_la_semilla_y_la_semilla_se_repite(
         motor = create_async_engine(url, poolclass=NullPool)
         fabrica = async_sessionmaker(motor, expire_on_commit=False)
         try:
-            alembic("upgrade", ANTERIOR, url=url)
+            # La semilla de hoy pide el esquema de hoy (`foto_por_borrar`, 0016): se siembra en
+            # `head` y se baja, como quedaría una base de antes con esos datos.
+            alembic("upgrade", "head", url=url)
             async with fabrica() as s:
                 await seed.sembrar(s, almacen)
+            alembic("downgrade", ANTERIOR, url=url)
             async with motor.connect() as c:
                 antes = await _filas(c)
             assert antes["restaurante"] == 1 and antes["platillo"] == 22
-            alembic("upgrade", REVISION, url=url)
+            alembic("upgrade", "head", url=url)
             async with motor.connect() as c:
                 assert await _filas(c) == antes
                 assert await _rechazo(c, "DELETE FROM restaurante") == "restaurante"
@@ -988,7 +993,7 @@ async def test_sube_y_baja_sobre_la_semilla_y_la_semilla_se_repite(
                 assert await _filas(c) == antes
                 await c.execute(text("DELETE FROM restaurante"))  # como antes de 0015
                 await c.rollback()
-            alembic("upgrade", REVISION, url=url)
+            alembic("upgrade", "head", url=url)
             async with motor.connect() as c:
                 assert await _rechazo(c, "DELETE FROM restaurante") == "restaurante"
         finally:

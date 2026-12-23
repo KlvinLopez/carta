@@ -48,21 +48,20 @@ procesos y 2 workers serían ~1,76 GB (> 1,5 GB), así que `PROCESOS_SIMULTANEOS
 ~0,9 GB en el peor momento con dos workers.
 
 **Sin conexión a la base mientras se sube** (revisión A2): la ruta suelta la sesión antes de
-leer el cuerpo y `poner_foto` sólo toma una al final para escribir. Las subidas a R2 van en
+leer el cuerpo y `poner_foto` sólo toma una dos veces y por un instante: antes de guardar, para
+anotar los archivos, y al final, para escribir el platillo. Las subidas a R2 van en
 hilos propios (`_hilos_almacen`, para no ocupar el *executor* de Pillow), con conexión 3 s,
 lectura 10 s, dos intentos y un plazo total de `PLAZO_ALMACEN_SEGUNDOS` → 503
 `ALMACEN_NO_DISPONIBLE`. `/ready` reutiliza su sonda `VIGENCIA_SONDA_SEGUNDOS`.
 
-**Huérfanos.** Cada foto nueva deja en el bucket público las variantes de la anterior (las
-URL viejas siguen sirviendo al menú en caché) y en el privado su original; un fallo a medias
-puede dejar variantes sin original. Nadie los enlaza; la limpieza es de una tarea de
-retención (nota en T-4.1), no de esta API.
+**Los archivos que nadie usa** (T-4.44, `app.services.fotos_sin_uso`). Cada foto nueva deja sin uso
+las variantes de la anterior y su original, y un fallo a medias deja lo que alcanzó a subir. Todo
+queda anotado en `foto_por_borrar`: lo que se va a subir, **antes** de guardarlo; lo que un platillo
+deja, en la transacción que lo cambia. El trabajo de fondo lo borra a los 35 días si ningún platillo
+lo nombra. Aquí no se borra nada: las direcciones viejas siguen sirviendo al menú en caché.
 
-**Quitar la foto** (`DELETE`) vuelve a `ilustracion_categoria` y vacía las URL del platillo,
-pero **no borra** ningún archivo: el original se conserva en el bucket privado (03 §7:
-«vida del platillo + 6 meses», lo borra la limpieza de retención, no la API) y las variantes
-públicas siguen sirviendo a quien tenga el menú en caché (≤ 60 s en el borde). La regla dura
-9 es de filas con historial, no de archivos; esto es lo mismo por prudencia.
+**Quitar la foto** (`DELETE`) vuelve a `ilustracion_categoria`, vacía las URL del platillo y anota
+sus archivos. Dar de baja un platillo no: sus fotos se quedan, porque se puede reactivar (03 §7).
 
 Toda escritura del platillo invalida la caché del menú (`menu.confirmar`, como en T-1.3).
 """
@@ -81,6 +80,7 @@ import warnings
 from abc import ABC, abstractmethod
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -89,6 +89,7 @@ from uuid import UUID
 import boto3
 import pillow_heif
 from botocore.config import Config
+from botocore.exceptions import ClientError
 from PIL import Image, ImageCms, ImageOps
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -96,8 +97,9 @@ from app.core.config import Settings, settings
 from app.core.errores import ErrorCarta, mensaje_por_http
 from app.core.metricas import metricas
 from app.db.models import Platillo, TipoImagen
-from app.services import menu, operadores
+from app.services import fotos_sin_uso, menu, operadores
 from app.services.cache_menu import CacheMenu
+from app.services.fotos_sin_uso import Archivo, Bucket
 from app.services.ilustraciones import clave_para_categoria
 
 log = logging.getLogger("carta.assets")
@@ -406,6 +408,10 @@ class Almacen(ABC):
         """Borra del bucket privado. Un objeto ausente no es error. Lanza `ErrorAlmacen`."""
 
     @abstractmethod
+    async def modificado_en(self, bucket: Bucket, clave: str) -> datetime | None:
+        """Cuándo se guardó por última vez, o `None` si no está. Lanza `ErrorAlmacen`."""
+
+    @abstractmethod
     async def leer_privado(self, clave: str, maximo: int) -> bytes:
         """Lee del bucket privado (el procesador de importaciones, T-1.9). Lanza `ErrorAlmacen`
         si no responde, la clave no existe o el objeto pasa de `maximo` bytes (se lee a lo
@@ -471,6 +477,15 @@ class AlmacenLocal(Almacen):
 
     async def borrar_privado(self, clave: str) -> None:
         await self._borrar("privado", clave)
+
+    async def modificado_en(self, bucket: Bucket, clave: str) -> datetime | None:
+        try:
+            datos = await asyncio.to_thread(self.ruta(bucket, clave).stat)
+        except FileNotFoundError:
+            return None
+        except OSError as error:
+            raise ErrorAlmacen(type(error).__name__) from error
+        return datetime.fromtimestamp(datos.st_mtime, UTC)
 
     async def leer_privado(self, clave: str, maximo: int) -> bytes:
         def leer() -> bytes:
@@ -609,6 +624,25 @@ class AlmacenS3(Almacen):
 
     async def borrar_privado(self, clave: str) -> None:
         await self._quitar(self.bucket_privado, clave)
+
+    async def modificado_en(self, bucket: Bucket, clave: str) -> datetime | None:
+        nombre = self.bucket_publico if bucket == "publico" else self.bucket_privado
+        try:
+            async with asyncio.timeout(PLAZO_ALMACEN_SEGUNDOS):
+                cabecera = await _en_hilo_almacen(
+                    self._cliente.head_object, Bucket=nombre, Key=_validar_clave(clave)
+                )
+        except ValueError:
+            raise
+        except Exception as error:  # red, credenciales, bucket
+            if isinstance(error, ClientError) and (
+                error.response.get("ResponseMetadata", {}).get("HTTPStatusCode") == 404
+            ):
+                return None
+            log.error("el almacén no dio la fecha en %s: %s", nombre, type(error).__name__)
+            raise ErrorAlmacen(type(error).__name__) from error
+        guardado_en: datetime = cabecera["LastModified"]
+        return guardado_en
 
     async def leer_privado(self, clave: str, maximo: int) -> bytes:
         def leer() -> bytes:
@@ -751,14 +785,20 @@ async def poner_foto(
     """Procesa, sube las tres piezas y deja el platillo con `imagen_tipo = 'foto'`.
 
     **Sin conexión a la base mientras trabaja** (revisión A2): la ruta suelta la sesión
-    antes de leer el cuerpo, y aquí Pillow y las subidas corren sin ella; sólo al final se
-    vuelve a cargar el platillo (404 si en medio dejó de existir o de ser del operador), se
-    escribe y se confirma. Así una subida lenta no retiene una conexión del pool.
+    antes de leer el cuerpo, y aquí Pillow y las subidas corren sin ella. Una transacción corta
+    antes de guardar anota los archivos (`fotos_sin_uso.reservar`) y otra al final vuelve a
+    cargar el platillo (404 si en medio dejó de existir o de ser del operador), lo escribe y
+    confirma. Así una subida lenta no retiene una conexión del pool.
 
-    Primero el almacén y después la base: si la base fallara, quedan archivos huérfanos
-    (inofensivos, nadie los enlaza); al revés, el menú apuntaría a una foto inexistente."""
+    Primero el almacén y después la base: si la base fallara, los archivos ya están anotados y el
+    trabajo los borra; al revés, el menú apuntaría a una foto inexistente."""
     foto = await _procesar_en_cola(datos)
-    claves = claves_de(restaurante_id, platillo_id, foto)
+    piezas = {
+        nombre: Archivo("privado" if nombre == "original" else "publico", clave)
+        for nombre, clave in claves_de(restaurante_id, platillo_id, foto).items()
+    }
+    destinos = await fotos_sin_uso.reservar(sesion, restaurante_id, piezas.values())
+    claves = {nombre: destinos[archivo].clave for nombre, archivo in piezas.items()}
     por_nombre = {v.nombre: v for v in foto.variantes}
     try:
         async with asyncio.timeout(PLAZO_ALMACEN_SEGUNDOS):
@@ -780,6 +820,12 @@ async def poner_foto(
     platillo = await operadores.platillo_del_usuario(sesion, usuario_id, platillo_id)
     if platillo is None:
         raise ErrorCarta("RECURSO_NO_ENCONTRADO", mensaje_por_http(404), 404)
+    usa = set(destinos.values())
+    deja = await _archivos_que_tiene(sesion, platillo) - usa
+    if not await fotos_sin_uso.cambiar_de_archivos(sesion, restaurante_id, deja=deja, usa=usa):
+        await sesion.rollback()
+        log.error("una foto recién guardada ya estaba apartada para borrarse")
+        raise ErrorCarta("ALMACEN_NO_DISPONIBLE", MENSAJE_ALMACEN, 503)
     platillo.imagen_tipo = TipoImagen.foto
     platillo.foto_thumb_url = miniatura
     platillo.foto_detalle_url = detalle
@@ -790,10 +836,19 @@ async def poner_foto(
     return platillo
 
 
+async def _archivos_que_tiene(sesion: AsyncSession, platillo: Platillo) -> set[Archivo]:
+    """Los de ahora, con el platillo ya tomado: dos cambios de foto a la vez van uno tras otro, y el
+    segundo anota lo que dejó el primero."""
+    await sesion.refresh(platillo, with_for_update={"key_share": True})
+    return fotos_sin_uso.archivos_de(platillo)
+
+
 async def quitar_foto(
     sesion: AsyncSession, platillo: Platillo, cache: CacheMenu | None = None
 ) -> Platillo:
-    """Vuelve a la ilustración de la categoría. No borra archivos (ver el docstring)."""
+    """Vuelve a la ilustración de la categoría. Los archivos quedan pendientes de borrarse."""
+    deja = await _archivos_que_tiene(sesion, platillo)
+    await fotos_sin_uso.cambiar_de_archivos(sesion, platillo.restaurante_id, deja=deja, usa=set())
     if platillo.imagen_tipo is TipoImagen.foto:
         platillo.imagen_tipo = TipoImagen.ilustracion_categoria
     platillo.foto_url = platillo.foto_thumb_url = platillo.foto_detalle_url = None

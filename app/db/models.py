@@ -499,6 +499,33 @@ class Platillo(Base):
     )
 
 
+class FotoPorBorrar(Base):
+    """Un archivo de R2 que ningún platillo nombra ya, o que una subida está por guardar (T-4.44,
+    `0016`, 03 §2.8). Lista de trabajo de `app.services.fotos_sin_uso`: la fila no decide el borrado
+    (lo deciden los platillos y la fecha del archivo) y se va cuando el archivo ya no está."""
+
+    __tablename__ = "foto_por_borrar"
+
+    bucket: Mapped[str] = mapped_column(String(10), primary_key=True)
+    clave: Mapped[str] = mapped_column(String(500), primary_key=True)
+    restaurante_id: Mapped[uuid.UUID] = _fk_uuid("restaurante.id", ondelete="CASCADE")
+    desde: Mapped[datetime] = _marca_tiempo()  # cuándo dejó de usarse
+    # Apartado por el trabajo antes de pedirle el borrado a R2: nadie vuelve a usar esta clave.
+    borrando_desde: Mapped[datetime | None] = _marca_tiempo(nullable=True)
+
+    __table_args__ = (
+        CheckConstraint("bucket IN ('publico', 'privado')", name="ck_foto_por_borrar_bucket"),
+        # Nunca un respaldo ni un PDF del bucket privado, ni la foto de otro restaurante.
+        CheckConstraint(
+            "starts_with(clave, CASE bucket WHEN 'publico' THEN 'platillos/' ELSE 'originales/' END "
+            "|| CAST(restaurante_id AS text) || '/')",
+            name="ck_foto_por_borrar_clave",
+        ),
+        Index("idx_foto_por_borrar_desde", "desde"),
+        Index("idx_foto_por_borrar_restaurante", "restaurante_id"),
+    )
+
+
 # ---------------------------------------------------------------------------
 # Mesa y sesión
 # ---------------------------------------------------------------------------

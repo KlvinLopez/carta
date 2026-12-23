@@ -71,6 +71,8 @@ TABLAS_V1 = {
     "visita_analitica",
     "conteo_platillo_dia",
     "lote_analitica",
+    # 0016 (T-4.44): los archivos de fotos sin uso que esperan su borrado (03 §2.8)
+    "foto_por_borrar",
 }
 TABLAS_RETIRADAS = {"escaneo", "vista_platillo", "ad_restaurante", "modelo_3d", "trabajo_modelo_3d"}
 
@@ -1332,6 +1334,31 @@ CASOS_CHECK = {
         "INSERT INTO conteo_platillo_dia (platillo_id, dia, restaurante_id, vistas) "
         "VALUES (:platillo, current_date, :restaurante, 0)"
     ),
+    "foto_por_borrar.bucket fuera de la lista": (
+        "INSERT INTO foto_por_borrar (bucket, clave, restaurante_id) "
+        "SELECT 'respaldos', 'originales/' || id || '/p/a.jpg', id FROM restaurante "
+        "WHERE id = :restaurante"
+    ),
+    # El bucket privado también guarda los respaldos y los PDF: nunca pueden estar en esta lista.
+    "foto_por_borrar.clave de un respaldo": (
+        "INSERT INTO foto_por_borrar (bucket, clave, restaurante_id) "
+        "VALUES ('privado', 'respaldos/produccion/2026-12-23.dump.age', :restaurante)"
+    ),
+    "foto_por_borrar.clave de una importación": (
+        "INSERT INTO foto_por_borrar (bucket, clave, restaurante_id) "
+        "SELECT 'privado', 'importaciones/' || id || '/a.pdf', id FROM restaurante "
+        "WHERE id = :restaurante"
+    ),
+    "foto_por_borrar.clave de otro restaurante": (
+        "INSERT INTO foto_por_borrar (bucket, clave, restaurante_id) "
+        "SELECT 'publico', 'platillos/' || gen_random_uuid() || '/a.webp', id FROM restaurante "
+        "WHERE id = :restaurante"
+    ),
+    "foto_por_borrar.original en el bucket público": (
+        "INSERT INTO foto_por_borrar (bucket, clave, restaurante_id) "
+        "SELECT 'publico', 'originales/' || id || '/p/a.jpg', id FROM restaurante "
+        "WHERE id = :restaurante"
+    ),
     "movimiento.tipo fuera de la lista": (
         "INSERT INTO movimiento_cargo (sesion_id, tipo, de_miembro_id) "
         "VALUES (:sesion, 'regalo', :miembro)"
@@ -2019,6 +2046,31 @@ async def test_0015_baja_a_0014_y_vuelve_a_subir(url_bd: str) -> None:
             async with motor.connect() as conexion:
                 assert await _definiciones(conexion) == con
                 assert await _triggers(conexion) == set(TRIGGERS)
+        finally:
+            await motor.dispose()
+
+
+async def test_0016_baja_a_0015_y_vuelve_a_subir(url_bd: str) -> None:
+    """`downgrade` real de `0016_fotos_por_borrar` (T-4.44): quita su tabla y nada más, y vuelve a
+    subir igual. Con la semilla y sus fotos: `tests/integration/test_fotos_sin_uso.py`."""
+    async with base_desechable(url_bd, "fotos") as url:
+        motor = create_async_engine(url, poolclass=NullPool)
+        try:
+            alembic("upgrade", "0015_sin_borrado_fisico", url=url)
+            async with motor.connect() as conexion:
+                antes = await _tablas(conexion), await _definiciones(conexion)
+                disparadores = await _triggers(conexion)
+            alembic("upgrade", "0016_fotos_por_borrar", url=url)
+            async with motor.connect() as conexion:
+                assert await _tablas(conexion) - antes[0] == {"foto_por_borrar"}
+                assert await _triggers(conexion) == disparadores
+            alembic("downgrade", "0015_sin_borrado_fisico", url=url)
+            async with motor.connect() as conexion:
+                assert (await _tablas(conexion), await _definiciones(conexion)) == antes
+                assert await _triggers(conexion) == disparadores
+            alembic("upgrade", "0016_fotos_por_borrar", url=url)
+            async with motor.connect() as conexion:
+                assert "foto_por_borrar" in await _tablas(conexion)
         finally:
             await motor.dispose()
 

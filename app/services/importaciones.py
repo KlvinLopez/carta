@@ -611,10 +611,18 @@ def descripcion_con_variantes(platillo: PlatilloImportado) -> str | None:
 
 
 async def _categorias_activas(
-    sesion: AsyncSession, restaurante_id: UUID, nombres: Sequence[str]
+    sesion: AsyncSession,
+    restaurante_id: UUID,
+    nombres: Sequence[str],
+    sin_esperar: bool = False,
 ) -> dict[str, CategoriaMenu]:
     """Las categorías activas del restaurante con esos nombres, por el nombre **como se pidió**.
-    Las dos mitades las baja la base: Python no decide si dos nombres son el mismo."""
+    Las dos mitades las baja la base: Python no decide si dos nombres son el mismo.
+
+    Las toma `FOR SHARE` hasta el final de la transacción (T-4.44): si el dueño está dando de baja
+    una, espera a saber cómo acabó y ya no la devuelve, y ninguna se da de baja mientras se le
+    agregan platillos. Van por id, como `menu.reordenar_categorias`. `sin_esperar` es para quien ya
+    tiene otras tomadas y pediría ésta fuera de ese orden: la que alguien tenga en la mano no sale."""
     pedidos = select(func.unnest(cast(list(nombres), ARRAY(Text))).label("nombre")).subquery()
     filas = await sesion.execute(
         select(pedidos.c.nombre, CategoriaMenu)
@@ -624,12 +632,15 @@ async def _categorias_activas(
             == func.lower(func.btrim(pedidos.c.nombre)),
         )
         .where(CategoriaMenu.restaurante_id == restaurante_id, CategoriaMenu.activa.is_(True))
+        .order_by(CategoriaMenu.id)
+        .with_for_update(read=True, of=CategoriaMenu, skip_locked=sin_esperar)
+        .execution_options(populate_existing=True)
     )
     return {pedido: categoria for pedido, categoria in filas}
 
 
 # Cada vuelta de más pide que el dueño haya creado **y** dado de baja la misma categoría entre dos
-# sentencias seguidas.
+# sentencias seguidas, o que la esté cambiando de lugar en este instante.
 MAX_VUELTAS_CATEGORIA = 3
 
 
@@ -639,8 +650,9 @@ async def _crear_o_reutilizar(
     """La categoría nueva y `True`, o la activa con ese nombre que apareció mientras tanto y
     `False`. `menu.crear_categoria` no toma el restaurante, así que puede estar creando la misma:
     el `INSERT` la espera en el índice del nombre y, si quedó, la lectura siguiente ya la ve. Sólo
-    da otra vuelta si en medio la dieron de baja, y a la tercera se rinde con 409 sin dejar nada
-    escrito ni tomado: girar aquí detendría a todo el que cuente en este restaurante."""
+    da otra vuelta si en medio la dieron de baja o alguien más la tiene en la mano (reordenar, que
+    además puede estar esperando una de las nuestras), y a la tercera se rinde con 409 sin dejar
+    nada escrito ni tomado: girar aquí detendría a todo el que cuente en este restaurante."""
     for _ in range(MAX_VUELTAS_CATEGORIA):
         creada = await sesion.scalar(
             insert(CategoriaMenu)
@@ -653,7 +665,7 @@ async def _crear_o_reutilizar(
         )
         if creada is not None:
             return creada, True
-        ya_estaba = (await _categorias_activas(sesion, restaurante_id, [nombre])).get(nombre)
+        ya_estaba = (await _categorias_activas(sesion, restaurante_id, [nombre], True)).get(nombre)
         if ya_estaba is not None:
             return ya_estaba, False
     await sesion.rollback()

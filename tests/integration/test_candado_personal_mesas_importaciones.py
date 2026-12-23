@@ -14,7 +14,9 @@ editar a una persona mientras daba entrada a una mesa acababa en un abrazo morta
 4. las filas de la persona y de la mesa, que esos servicios sí toman `FOR UPDATE`, no forman otro
    abrazo: quien las tiene ya no pide nada más;
 5. reordenar el menú, que toma varias filas por id, no se abraza con quien las referencia en otro
-   orden: la carta que se confirma y lo que un comensal armó antes de unirse.
+   orden: la carta que se confirma y lo que un comensal armó antes de unirse;
+6. (T-4.44) renombrar una categoría toma sus platillos por id, como reordenar, y una categoría que se
+   está dando de baja detiene a la carta que iba a usarla.
 
 **Nada de esperas fijas.** El cruce se ordena de tres formas: deteniendo al servicio en un punto
 (`_detenida`), con un testigo que tiene justo lo que va después (`_testigo`), y preguntando a
@@ -67,6 +69,7 @@ from app.services import (
     personal,
 )
 from app.services.entrada import AutorPersonal
+from app.services.ilustraciones import clave_para_categoria
 from tests.aparato_pruebas import autorizar
 from tests.borrado_pruebas import borrado_fisico
 from tests.comanda_pruebas import MesaReal, mesa_confirmada
@@ -785,6 +788,140 @@ async def test_confirmar_crea_la_categoria_si_la_que_aparecio_ya_se_dio_de_baja(
     assert await local.contar(CategoriaMenu, CategoriaMenu.nombre == "Postres") == 2
 
 
+async def _bebidas(local: Local) -> UUID:
+    async with local.mesa.fabrica() as s:
+        id_ = await s.scalar(
+            select(CategoriaMenu.id).where(
+                CategoriaMenu.restaurante_id == local.rid, CategoriaMenu.nombre == "Bebidas"
+            )
+        )
+        assert id_ is not None
+        return id_
+
+
+async def _dar_de_baja_bebidas(local: Local, s: AsyncSession) -> None:
+    categoria = await s.get(CategoriaMenu, await _bebidas(local))
+    assert categoria is not None
+    await menu.desactivar_categoria(s, categoria)
+
+
+async def _donde_quedo(local: Local, platillo: str) -> tuple[str, bool]:
+    async with local.mesa.fabrica() as s:
+        fila = (
+            await s.execute(
+                select(CategoriaMenu.nombre, CategoriaMenu.activa)
+                .join(Platillo, Platillo.categoria_id == CategoriaMenu.id)
+                .where(Platillo.restaurante_id == local.rid, Platillo.nombre == platillo)
+            )
+        ).one()
+        return fila.nombre, fila.activa
+
+
+async def test_confirmar_espera_la_baja_de_la_categoria_y_no_deja_ahi_sus_platillos(
+    local: Local, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """T-4.44. La baja de «Bebidas» ya está escrita y sin confirmar cuando la carta lee qué
+    categorías hay. Sin esperarla la veía activa y sus platillos caían en una categoría de baja: el
+    dueño confirmaba su carta y no los encontraba en el menú."""
+
+    async def ya_escrita(sesion: AsyncSession, *_: Any) -> None:
+        await sesion.flush()
+
+    async with _detenida(
+        local,
+        monkeypatch,
+        menu,
+        "confirmar",
+        lambda s: _dar_de_baja_bebidas(local, s),
+        antes=ya_escrita,
+    ) as baja:
+        async with _corre(
+            local,
+            lambda s: importaciones.confirmar(
+                s, local.rid, local.listas.pop(), _revisado("Bebidas")
+            ),
+        ) as confirmar:
+            await _termina_o_espera_a(local, confirmar, baja.c)
+            baja.seguir.set()
+            await _terminan(baja, confirmar)
+    assert await _donde_quedo(local, "Uno de Bebidas") == ("Bebidas", True)
+    assert await _donde_quedo(local, "Café") == ("Bebidas", False)
+
+
+async def test_dar_de_baja_la_categoria_que_usa_una_carta_espera_a_que_termine(
+    local: Local, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """T-4.44, el otro orden: la carta ya la leyó. La baja va después y se lleva también lo que la
+    carta agregó, como si el dueño la hubiera pulsado un momento más tarde."""
+    async with _detenida(
+        local,
+        monkeypatch,
+        importaciones,
+        "_siguiente_orden",
+        lambda s: importaciones.confirmar(s, local.rid, local.listas.pop(), _revisado("Bebidas")),
+    ) as confirmar:
+        async with _corre(local, lambda s: _dar_de_baja_bebidas(local, s)) as baja:
+            await _termina_o_espera_a(local, baja, confirmar.c)
+            assert not baja.tarea.done(), "la baja se adelantó a la carta que ya usaba la categoría"
+            confirmar.seguir.set()
+            await _terminan(confirmar, baja)
+    assert await _donde_quedo(local, "Uno de Bebidas") == ("Bebidas", False)
+
+
+async def test_la_categoria_que_aparece_mientras_se_reordena_el_menu_no_se_abraza(
+    local: Local, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """T-4.44. La carta ya tiene «Alta» y le falta «Postres», que el dueño acaba de crear y que
+    reordenar tiene en la mano mientras espera «Alta». Si la relectura la esperara, se cerraría el
+    círculo: se rinde con el 409 de siempre, sin escribir nada, y reordenar termina."""
+    alta, baja = _ids_opuestos()
+    async with local.mesa.fabrica() as s:
+        s.add(CategoriaMenu(id=alta, restaurante_id=local.rid, nombre="Alta", orden=8))
+        await s.commit()
+    async with _detenida(
+        local,
+        monkeypatch,
+        importaciones,
+        "_crear_o_reutilizar",
+        lambda s: importaciones.confirmar(
+            s, local.rid, local.listas[-1], _revisado("Alta", "Postres")
+        ),
+    ) as confirmar:
+        async with local.mesa.fabrica() as s:
+            s.add(CategoriaMenu(id=baja, restaurante_id=local.rid, nombre="Postres", orden=9))
+            await s.commit()
+        async with _corre(
+            local, lambda s: menu.reordenar_categorias(s, local.rid, [baja, alta])
+        ) as mover:
+            await _espera_a(local, mover.c, confirmar.c)
+            confirmar.seguir.set()
+            confirmada, movidas = await _terminan(confirmar, mover)
+    assert isinstance(confirmada, ErrorCarta)
+    assert (confirmada.http, confirmada.mensaje) == (409, importaciones.MENSAJE_MENU_CAMBIANDO)
+    assert [c.nombre for c in movidas] == ["Postres", "Alta", "Bebidas"]
+    assert dict(await _categorias_y_platillos(local)) == {"Alta": 0, "Bebidas": 1, "Postres": 0}
+
+
+ESPACIOS = {
+    "duro": "Platos\u00a0fuertes",
+    "duro-y-normal": "Platos \u00a0 fuertes",
+    "doble": "Platos  fuertes",
+    "fino-duro": "Platos\u202ffuertes",
+}
+
+
+@pytest.mark.parametrize("escrito", ESPACIOS.values(), ids=ESPACIOS)
+async def test_un_nombre_con_espacios_raros_del_pdf_no_crea_una_categoria_gemela(
+    local: Local, escrito: str
+) -> None:
+    """T-4.44. El modelo copia el espacio duro del PDF: «Platos fuertes» dos veces en el menú, y
+    ningún dueño ve por qué."""
+    async with local.mesa.fabrica() as s:
+        await menu.crear_categoria(s, local.rid, "Platos fuertes")
+    await _confirmar_con(local, escrito)
+    assert dict(await _categorias_y_platillos(local)) == {"Bebidas": 1, "Platos fuertes": 1}
+
+
 # Python y PostgreSQL no bajan igual a minúsculas, y PostgreSQL tampoco se parece a sí mismo: depende
 # del `LC_CTYPE` de la base (`C` en la nube de las sesiones, `en_US.utf8` en la CI). Las dos primeras
 # difieren en todas; las otras dos, sólo en `C`.
@@ -980,6 +1117,54 @@ async def test_reordenar_platillos_mientras_alguien_se_une_con_su_orden_armada_n
             .where(OrdenPersonal.miembro_id == entro.miembro.id)
         )
         assert set(subieron) == {alto, bajo}
+
+
+async def test_reordenar_platillos_mientras_se_renombra_su_categoria_no_se_abraza(
+    local: Local,
+) -> None:
+    """T-4.44. Renombrar cambia la ilustración de todos sus platillos, y los tomaba como los
+    encontraba la base: aquí, el de id mayor primero. El testigo tiene el de id menor y reordenar lo
+    espera sin nada en la mano; al soltarlo, cada quien tenía el que el otro quería."""
+    alto, bajo = _ids_opuestos()
+    async with local.mesa.fabrica() as s:
+        categoria = await menu.crear_categoria(s, local.rid, "Tacos")
+        for orden_, (id_, nombre) in enumerate(((alto, "Pastor"), (bajo, "Suadero")), start=1):
+            s.add(
+                Platillo(
+                    id=id_,
+                    restaurante_id=local.rid,
+                    categoria_id=categoria.id,
+                    nombre=nombre,
+                    precio=Decimal(30),
+                    orden=orden_,
+                )
+            )
+            await s.commit()
+
+    async def renombrar(s: AsyncSession) -> Any:
+        suya = await s.get(CategoriaMenu, categoria.id)
+        assert suya is not None
+        return await menu.cambiar_categoria(s, suya, {"nombre": "Postres"})
+
+    async with (
+        _testigo(local, NO_ESTORBA.format("platillo"), i=bajo) as testigo,
+        _corre(local, lambda s: menu.reordenar_platillos(s, local.rid, [bajo, alto])) as mover,
+    ):
+        await _espera_a(local, mover.c, testigo)
+        async with _corre(local, renombrar) as cambio:
+            await _espera_a(local, cambio.c, testigo, mover.c)
+            await testigo.s.rollback()
+            movidos, renombrada = await _terminan(mover, cambio)
+    assert [p.nombre for p in movidos] == ["Suadero", "Pastor"]
+    assert renombrada.nombre == "Postres"
+    async with local.mesa.fabrica() as s:
+        filas = await s.execute(
+            select(Platillo.nombre, Platillo.orden, Platillo.ilustracion_clave)
+            .where(Platillo.categoria_id == categoria.id)
+            .order_by(Platillo.orden)
+        )
+        nueva = clave_para_categoria("Postres")
+        assert [tuple(f) for f in filas] == [("Suadero", 1, nueva), ("Pastor", 2, nueva)]
 
 
 # ---------------------------------------------------------------------------
