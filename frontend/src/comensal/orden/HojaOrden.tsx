@@ -15,7 +15,7 @@ import { enMinutos } from "./espera";
 import { Reloj } from "./Reloj";
 import estilos from "./Orden.module.css";
 import type { ControladorOrden } from "./useOrden";
-import { etiquetaDeComanda, pesos, textoDeAviso } from "./textos";
+import { etiquetaDeComanda, pesos, textoDeAviso, textoDeFalloDeLlamada } from "./textos";
 
 export const MAX_NOTA = 140;
 /** Un estado que el teléfono no conoce (retirado, flotante, otro nuevo) no se pinta como comensal. */
@@ -406,16 +406,29 @@ function EstadoRonda({
   );
 }
 
-function LlamarMesero({ controlador }: { controlador: ControladorOrden }) {
+/** «Llamar al mesero», con su enfriamiento. La usan esta hoja y la de la cuenta cerrada (AC-12.3: en cualquier momento). */
+export function LlamarMesero({ controlador, conFallo = false }: { controlador: ControladorOrden; conFallo?: boolean }) {
   const espera = controlador.segundosDeLlamada;
+  // Sólo el fallo de una llamada hecha desde aquí: la hoja se desmonta al cerrarse y no arrastra el de antes.
+  const [pulsado, setPulsado] = useState(false);
+  const fallo = conFallo && pulsado && espera === 0 ? controlador.falloDeLlamada : null;
   return (
     <section aria-label="Llamar al mesero" className={estilos.seccion}>
+      {/* La hoja de la orden ya lo dice arriba; fuera de ella lo dice esta pieza. */}
+      {fallo && (
+        <p className={estilos.aviso} role="alert">
+          {textoDeFalloDeLlamada(fallo)}
+        </p>
+      )}
       <Boton
         ancho
         variante="secundario"
         className={estilos.llamada}
         disabled={espera > 0}
-        onClick={() => void controlador.llamarMesero()}
+        onClick={() => {
+          setPulsado(true);
+          void controlador.llamarMesero();
+        }}
       >
         {espera > 0 ? (
           <>

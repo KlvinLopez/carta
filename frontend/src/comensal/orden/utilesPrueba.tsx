@@ -13,6 +13,7 @@ import { almacenEnMemoria, analiticaFalsa } from '../menu/utilesPrueba';
 import type { PaseInicial } from '../entrada/useEntrada';
 import { SesionMesa } from '../SesionMesa';
 import { crearAlmacenArmado, type AlmacenArmado } from '../armado/almacenArmado';
+import type { AlmacenCierre } from '../cuenta/almacenCierre';
 import { crearAlmacenOrden } from './almacenOrden';
 
 /** Un `Storage` mínimo en memoria. */
@@ -63,20 +64,34 @@ export async function montarMesa(
     irAMesa?: (restaurante: { nombre: string; slug: string } | null) => void;
     /** Lo que se arma antes de unirse (AC-42.1); por omisión uno en memoria, para que ninguna prueba toque `localStorage`. */
     almacenArmado?: AlmacenArmado;
+    /** Dónde guarda el teléfono que ya vio un cierre; por omisión, `localStorage`. */
+    almacenCierre?: AlmacenCierre;
     /** `/m/mesa` (A5): la mesa se lee con el pase, sin código de mesa. */
     pase?: PaseInicial;
     /** Lo que `/m/llave` dejó sin subir (nombres): se dice una vez. */
     noSubieron?: string[];
-    sims?: { entrada: ReturnType<typeof crearServicioEntradaSimulado>; orden: ReturnType<typeof crearServicioOrdenSimulado> };
+    /** Los mismos servidores de una pantalla anterior (una recarga): `cuenta` ya trae su cableado. */
+    sims?: {
+      entrada: ReturnType<typeof crearServicioEntradaSimulado>;
+      orden: ReturnType<typeof crearServicioOrdenSimulado>;
+      cuenta?: ReturnType<typeof crearServicioCuentaSimulado>;
+    };
   } = {},
 ) {
   const entrada = opciones.sims?.entrada ?? crearServicioEntradaSimulado({ linea: { modo: 'normal' }, ...opciones.entrada });
   const orden = opciones.sims?.orden ?? crearServicioOrdenSimulado({ alCambiar: (o) => entrada.fijarMiOrden(o), ...opciones.orden });
-  // La cuenta cambia el estado del comensal en la mesa (como el servidor: cambia el ETag de su estado y avisa).
-  const cuenta = crearServicioCuentaSimulado({
-    alCambiar: (c) => entrada.fijarFase(c.estado === 'pagada' ? 'pagada' : c.estado === 'cuenta_cerrada' ? 'cuenta_cerrada' : 'armando'),
-    ...opciones.cuenta,
-  });
+  // La cuenta cambia el estado del comensal en la mesa (como el servidor: cambia el ETag de su estado y avisa) y, cerrada,
+  // descarta lo que se armaba y ya no deja pedir.
+  const cuenta =
+    opciones.sims?.cuenta ??
+    crearServicioCuentaSimulado({
+      alCambiar: (c) => {
+        if (c.estado === 'pidiendo') orden.reabrirCuenta();
+        else orden.cerrarCuenta();
+        entrada.fijarFase(c.estado === 'pagada' ? 'pagada' : c.estado === 'cuenta_cerrada' ? 'cuenta_cerrada' : 'armando');
+      },
+      ...opciones.cuenta,
+    });
   opciones.preparar?.({ entrada, orden, cuenta });
   const almacenPropina = almacenPropinaEnMemoria(opciones.propinaPorDefecto ?? null);
   const menu = crearServicioMenuSimulado();
@@ -102,6 +117,7 @@ export async function montarMesa(
               almacenPropina={almacenPropina}
               almacenOrden={crearAlmacenOrden()}
               almacenArmado={almacenArmado}
+              almacenCierre={opciones.almacenCierre}
               analitica={cola.analitica}
               almacenFiltros={almacenEnMemoria().almacen}
               irAMesa={opciones.irAMesa}

@@ -22,6 +22,9 @@
  * `puede_llamar` falsos: sólo «Seguir»), rechazo-cerrando, fuera-de-la-mesa y mi-orden-no-voy; fallan con scroll
  * horizontal o con un control tocable de menos de 44 px.
  *
+ * T-4.57 (la cuenta que cierra el personal se abre sola): cierre-antes (la hoja de la orden con un platillo sin confirmar)
+ * y cierre-solo (lo que ve el comensal cuando Marisol la cierra en ese momento, con «Llamar al mesero»), en las mismas medidas.
+ *
  * T-4.24 (la llave de la mesa, Spec 004), con el servidor simulado en modo llave, en 375×667 y 820×1180:
  * llave-viendo (el menú sin unirse, con lo armado), llave-viendo-cerrado (fuera de horario), llave-unirme (las seis
  * casillas), llave-unirme-error («Ese código no es»), llave-unirme-llena y llave-unirme-cerrando (T-4.45), llave-agregar (QR y cifras de «Agregar a alguien»), llave-avisos
@@ -111,7 +114,9 @@ try {
     const entrada = crearServicioEntradaSimulado({ ...opciones, ocupados: 2 });
     window.__sim = entrada;
     const orden = crearServicioOrdenSimulado({ alCambiar: (o) => entrada.fijarMiOrden(o) });
-    const cuenta = crearServicioCuentaSimulado({ alCambiar: (c) => entrada.fijarFase(c.estado === 'pagada' ? 'pagada' : c.estado === 'cuenta_cerrada' ? 'cuenta_cerrada' : 'armando'), pendientesSinConfirmar: modo === 'cuenta-pendientes' ? 1 : 0 });
+    const cuenta = crearServicioCuentaSimulado({ alCambiar: (c) => { if (c.estado === 'pidiendo') orden.reabrirCuenta(); else orden.cerrarCuenta(); entrada.fijarFase(c.estado === 'pagada' ? 'pagada' : c.estado === 'cuenta_cerrada' ? 'cuenta_cerrada' : 'armando'); }, pendientesSinConfirmar: modo === 'cuenta-pendientes' ? 1 : 0 });
+    window.__cierraElPersonal = () => cuenta.cerrarPorPersonal('Marisol', null);
+    window.__armaUnPlatillo = () => orden.servicio.agregar(PLATILLO_A, 1, null);
     if (modo === 'cuenta-cerrada' || modo === 'cuenta-pagada') void cuenta.servicio.cerrar(7200, null);
     if (modo === 'cuenta-pagada') void cuenta.servicio.cerrar(7200, null).then(() => cuenta.validarPago('Marisol'));
     if (modo === 'mi-orden-no-voy' || modo === 'cuenta-checkout' || modo === 'ajustes') void 0;
@@ -483,6 +488,24 @@ try {
       await pagina.getByRole('dialog', { name: 'Mis ajustes' }).waitFor();
       await pagina.waitForTimeout(500);
     },
+    'cierre-antes': async () => {
+      await pagina.getByRole('button', { name: /^Mi orden/ }).waitFor();
+      await pagina.evaluate(() => window.__armaUnPlatillo());
+      await pagina.getByRole('button', { name: /^Mi orden · 1/ }).waitFor();
+      await abrirHojaOrden();
+      await pagina.waitForTimeout(400);
+    },
+    'cierre-solo': async () => {
+      await pagina.getByRole('button', { name: /^Mi orden/ }).waitFor();
+      await pagina.evaluate(() => window.__armaUnPlatillo());
+      await pagina.getByRole('button', { name: /^Mi orden · 1/ }).waitFor();
+      await abrirHojaOrden();
+      await pagina.evaluate(() => window.__cierraElPersonal());
+      await pagina.getByRole('heading', { name: 'Marisol cerró tu cuenta.' }).waitFor();
+      await pagina.getByText('Lo que no habías confirmado no se pidió.').waitFor();
+      await pagina.getByRole('button', { name: 'Llamar al mesero' }).waitFor();
+      await pagina.waitForTimeout(600);
+    },
     'mi-orden-no-voy': async () => {
       await abrirHojaOrden();
       await pagina.getByRole('button', { name: 'No voy a pedir' }).first().click();
@@ -501,7 +524,9 @@ try {
       await pagina.goto(origen + '/captura-comensal.html?p=t315-' + modo);
       await preparar();
       await pagina.waitForTimeout(500);
-      await guardar(modo + '-' + ancho + 'x' + alto);
+      // Las del cierre, del tamaño de la pantalla: es lo que la persona ve de golpe.
+      if (modo.startsWith('cierre-')) await pagina.screenshot({ path: join(salida, modo + '-' + ancho + 'x' + alto + '.png') });
+      else await guardar(modo + '-' + ancho + 'x' + alto);
       await medir(etiqueta);
       await sinDesbordeAncho(etiqueta);
     }
