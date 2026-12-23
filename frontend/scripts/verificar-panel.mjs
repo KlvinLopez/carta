@@ -20,7 +20,8 @@
  *        pedidos en vivo, la cámara tras recargar, el enlace del personal y la carta, que vacía lo de antes;
  *   5.   una pestaña vieja de v0.2.0: guardar, subir una foto y lo que pasa al abrir la carta al lado;
  *   6.   el marcador con el worker de v0.2.0 puesto, con red lenta y sin red;
- *   7-8. la marcha atrás y la vuelta, también con mala red.
+ *   7-8. la marcha atrás y la vuelta, también con mala red;
+ *   9.   el enlace de acceso mientras el worker de apagado quita el de v0.2.0: el código sirve una sola vez.
  * Una línea ✓ o ✗ por comprobación; código 0 sólo si todas pasan. Entrar con Google (ventana emergente) no se simula:
  * es de la comprobación a mano (§6.3).
  */
@@ -635,6 +636,52 @@ async function main() {
         JSON.stringify(visto),
       );
       frente.estado.retraso = 0;
+      await contexto.close();
+    }
+
+    // ── El código de un solo uso y el worker de apagado ──────────────────────────────────────────────────────
+
+    console.log('9. El enlace del correo con el worker de v0.2.0 puesto en el panel');
+    // La red que falla es la que tarda más en contestar el proveedor que en traer la página de la recarga.
+    for (const [documentos, proveedor, mismaPestana] of [
+      [0, 0, true],
+      [4000, 1500, false],
+      [4000, 4000, true],
+      [4000, 4000, false],
+    ]) {
+      const caso = `HTML a ${documentos / 1000} s, proveedor a ${proveedor / 1000} s, ${mismaPestana ? 'misma pestaña' : 'pestaña nueva'}`;
+      publicar('antes');
+      const contexto = await nuevoContexto();
+      const pide = await contexto.newPage();
+      await pide.goto(`${frente.panel}/admin`);
+      await pide.evaluate(() => navigator.serviceWorker.ready.then(() => true));
+      await pide.locator('#correo-acceso').fill(CORREO);
+      await pide.getByRole('button', { name: 'Enviar enlace' }).click();
+      await pide.getByText('Te enviamos un enlace a').waitFor();
+      const pagina = mismaPestana ? pide : await contexto.newPage();
+      if (!mismaPestana) await pide.close();
+
+      publicar('hoy');
+      frente.estado.retrasoDeDocumentos = documentos;
+      frente.google.demora.ms = proveedor;
+      const canjesAntes = frente.google.canjes.length;
+      const canjes = () => frente.google.canjes.length - canjesAntes;
+      await pagina.goto(enlaceDelCorreo(), { waitUntil: 'commit' });
+      if (!mismaPestana) {
+        // Escribe su correo en cuanto se lo piden: es el peor momento para que la recarguen.
+        await pagina.locator('#correo-confirmar').fill(CORREO);
+        await pagina.getByRole('button', { name: 'Terminar de entrar' }).click();
+      }
+      const dentro = pagina.getByRole('heading', { name: 'Menú', exact: true });
+      await dentro.or(pagina.getByText('Este enlace ya no sirve')).first().waitFor({ timeout: 30_000 }).catch(() => {});
+      await esperar(documentos + 2000); // por si una recarga llega tarde
+      comprobar(`${caso}: el código se canjea una sola vez y queda dentro`, canjes() === 1 && (await dentro.count()) === 1, `canjes ${canjes()}`);
+      frente.estado.retrasoDeDocumentos = 0;
+      frente.google.demora.ms = 0;
+      await pagina.reload();
+      await dentro.waitFor({ timeout: 15_000 }).catch(() => {});
+      const luego = await pagina.evaluate(async () => `${document.title} · ${document.querySelector('h1')?.innerText} · ${(await navigator.serviceWorker.getRegistrations()).length} workers`);
+      comprobar(`${caso}: y al recargar está en el panel de hoy, sin worker`, luego === 'Carta · Panel · Menú · 0 workers', luego);
       await contexto.close();
     }
 
