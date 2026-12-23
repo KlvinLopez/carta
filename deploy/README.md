@@ -77,6 +77,18 @@ Producción se publica por versión y **siempre con un humano en medio**: el tra
 
 ## 4. Rollback
 
+**Primero mira a qué versión vuelves.** Con dos de ellas, el Rollback deja mesas trabadas y falta un paso: pegar un archivo en la base, **después** del Rollback. Cada versión tiene el suyo.
+
+| Vuelves a | Archivo que pegas después | Sigue esta parte |
+|---|---|---|
+| **`v0.2.0`** | [`v0.2.0.sql`](rollback/v0.2.0.sql) | «Rollback a `v0.2.0`», abajo. **Léela antes de pulsar**: el restaurante se queda sin la app del personal. Los avisos de en medio, de «Solicitudes» a «La analítica», no son para esta versión: sáltalos |
+| **`v0.1.0`** | [`v0.1.0.sql`](rollback/v0.1.0.sql) | «Rollback a `v0.1.0`», abajo |
+| `v0.3.0` o posterior | Ninguno | Sólo lo que sigue |
+
+**No uses uno por el otro.** Se nota en la respuesta: los nombres del de `v0.2.0` empiezan con `v020_` y los del otro no.
+- ¿Volviste a `v0.2.0` y pegaste `v0.1.0.sql`? En las mesas abiertas regresó a quien ya se había ido y quitó los pagos ya validados. Apunta el número de `sesiones_reabiertas`: son las mesas por cobrar. Pega ahora el bueno, sigue desde su paso 5 y **avisa a la maestra**. Que ningún restaurante cobre otra vez a quien diga que ya pagó.
+- ¿Volviste a `v0.1.0` y pegaste `v0.2.0.sql`? No hizo daño. Pega ahora el bueno.
+
 Lo más rápido (un clic, menos de un minuto, también desde el teléfono):
 
 1. Railway → environment **produccion** (o **staging**) → servicio **api** → **Deployments**.
@@ -89,7 +101,7 @@ Desde GitHub (redespliega el código de una etiqueta anterior; no toca variables
 
 1. GitHub → **Actions** → **Despliegue a producción** → **Run workflow** (`workflow_dispatch`). Este botón sólo aparece cuando `deploy.yml` está en `master` (la rama predeterminada): antes de la primera integración no hay rollback por etiqueta.
 2. En `etiqueta` escribe la versión anterior (p. ej. `v0.0.1`; es la segunda de la lista en GitHub → **Releases**) → **Run workflow**. Mueve también `latest` en GHCR a esa versión.
-3. Abre la corrida que aparece → **Review deployments** → marca `produccion` → **Approve and deploy**: sin tu aprobación se queda esperando. Terminó cuando todos los trabajos están en verde. Si volviste a `v0.1.0`, haz ahora «Rollback a `v0.1.0`», abajo: hasta entonces algunas mesas dicen «mesa cerrada», y no es que los datos estén mal. Si venías de §8.3, regresa ahí, también si salió en rojo.
+3. Abre la corrida que aparece → **Review deployments** → marca `produccion` → **Approve and deploy**: sin tu aprobación se queda esperando. Terminó cuando todos los trabajos están en verde. Si volviste a `v0.2.0` o a `v0.1.0`, haz ahora la parte de esa versión, abajo, desde **su paso 3** (`v0.2.0`) o **su paso 2** (`v0.1.0`): el Rollback ya está hecho, no lo repitas. Hasta entonces algunas mesas dicen «mesa cerrada», y no es que los datos estén mal. Si venías de §8.3, regresa ahí, también si salió en rojo.
 
 > `railway redeploy` **no** es un rollback: vuelve a desplegar el **último** despliegue tal cual (sirve para aplicar variables nuevas o reiniciar algo caído). Para volver atrás usa **Rollback** o la etiqueta anterior.
 
@@ -105,6 +117,47 @@ Desde GitHub (redespliega el código de una etiqueta anterior; no toca variables
 
 Las migraciones son compatibles hacia atrás (expandir → usar → contraer, 05 §3): la imagen anterior funciona con el esquema nuevo, así que un rollback nunca baja la base. Y el comando previo `uv run python scripts/predespliegue.py` lo permite: si la base tiene una migración que la versión anterior no conoce, avisa en el log («la base va por delante del código») y no migra, en vez de fallar como haría `alembic upgrade head` a secas.
 
+### Rollback a `v0.2.0`: avisar antes y un paso después (T-4.62)
+
+**Qué pierde el restaurante mientras dure.** `v0.2.0` sólo tiene el menú, el pedido en el teléfono del comensal y el panel de la carta. Todo esto se comprobó corriendo su código sobre la base de hoy.
+
+| Deja de funcionar | Qué se ve | Qué hace el restaurante |
+|---|---|---|
+| **La app del personal** | Una pantalla de muestra con dos nombres inventados, «Mariana López» y «Luis Mendoza», y **Entrar** apagado. A quien ya la tenía abierta: «No encontramos este restaurante» | Toma los pedidos y cobra de palabra. Al volver a la versión nueva siguen su gente y sus PIN; los aparatos también, salvo que hayan pasado más de 3 días: entonces el dueño los autoriza otra vez |
+| **Los pedidos y las llamadas no le llegan a nadie** | El comensal pide, confirma y ve su pedido enviado; «Llamar al mesero» parece funcionar | Pasa a cada mesa a preguntar. Lo pedido queda guardado |
+| **Los pedidos en vivo del dueño** | La sección no está en su panel | Lo mismo |
+| **Cerrar la cuenta desde el teléfono**, la propina y «Ya pagué» | No aparecen | Cobra en caja |
+| **La llave de la mesa** | Basta escanear para entrar | Nada |
+| **Una mesa con la entrada cerrada, o un restaurante con horario, fuera de su hora** | Quien llega y escanea ve «Algo salió mal». Quien ya estaba en la mesa sigue igual | Le toma el pedido de palabra |
+
+1. **Antes de pulsar Rollback, avisa a cada restaurante** (cópialo): «La app del personal va a dejar de funcionar un rato. Si todavía te abre, toma una foto de cada mesa abierta: qué falta por servir y cuánto debe. Avísame cuando las tengas. Desde ahora toma los pedidos y cobra de palabra». **No pulses hasta que contesten**, o hasta que pasen 5 minutos: al pulsar, la app pierde las mesas y esos datos ya no se ven en ninguna pantalla. ¿La versión nueva ya no abre? No esperes: que pregunten en cada mesa.
+2. **Haz el Rollback** a `v0.2.0` como arriba y espera a que quede **Active** en **Deployments**. Hasta terminar el paso 4, en una mesa con la cuenta cerrada quien está sentado ve «La mesa se cerró» y quien escanea, «Algo salió mal».
+3. **Copia el archivo.** GitHub → el repositorio → rama `master` → `deploy/rollback` → **`v0.2.0.sql`** → **Copy raw file**. Comprueba que la primera línea dice `v0.2.0`.
+4. **Pégalo en la base de producción.** Railway → proyecto `carta` → environment **produccion** (que no diga `staging`). Mira en **api** → **Variables** qué tarjeta nombra `DATABASE_URL`. Abre **esa** tarjeta → pestaña **Data** → **Query** → pega y pulsa **Run**.
+   - **¿Ese `DATABASE_URL` termina en `/carta_restauracion_…`?** No lo pegues ahí: la pestaña abre otra base, vacía. Hazlo desde tu computadora, sobre esa misma tarjeta, **la que está en uso** (aquí no vale el «nunca» de §8.12): §8.6, pasos 1, 3 y 4 (sin `llave-age.txt` ni `restaurar-produccion.env`, que no hacen falta; si `git pull` falla, baja otra vez el ZIP: §7, paso 2); después `$BASE = "carta_restauracion_…"` con ese mismo nombre; el bloque de §8.12, «Vas a encender `v0.2.0` o `v0.1.0`», dos veces; y §8.6, paso 8. **Aunque algo falle, cierra esa puerta:** es la base de los restaurantes abierta a internet.
+   - ¿No sale **Query**? Actívalo en **Account Settings → Feature Flags → Raw SQL Query Tab**.
+   - ¿Da un error? No se aplicó nada. Copia el mensaje y pásalo a la maestra.
+5. **Lee la respuesta.** Es una fila de números, y **los cuatro nombres empiezan con `v020_`**. Si no, pegaste el otro archivo: mira el principio de §4.
+
+   | Columna | Qué significa | Qué hacer |
+   |---|---|---|
+   | `v020_mesas_reabiertas` | mesas con la cuenta cerrada que volvieron a abrirse, casi siempre con **algo por cobrar** | El número suma todos los restaurantes. **Avisa a cada uno que cobre hoy las suyas:** ninguna pantalla se las va a recordar, y se cierran solas (abajo) |
+   | `v020_mesas_pagadas_cerradas` | mesas en que todos habían pagado y faltaba limpiar: quedaron cerradas, como «mesa limpia» | Nada. El siguiente grupo abre una mesa nueva |
+   | `v020_comandas_sin_servir` | pedidos que el personal no había marcado como servidos, de todos los restaurantes | **Avisa a cada uno que pregunte en cada mesa qué falta**, también en las que ya pagaron |
+   | `v020_archivo_equivocado` | personas que ya se habían ido y vuelven a contar en su mesa. Este archivo no lo hace | Debe ser **0**. Si no, alguien pegó `v0.1.0.sql` en esta base: termina los pasos, avisa a la maestra, y que ningún restaurante cobre otra vez a quien diga que ya pagó |
+
+6. **Pulsa Run otra vez.** Las dos primeras deben salir en **0**. Las otras dos pueden repetirse.
+7. **Comprueba que atiende.** Pide a un restaurante **que esté dentro de su horario** que escanee el QR de una mesa **vacía**: debe darle la bienvenida.
+8. **Pide que recarguen.** Quien tenía la página abierta de antes puede ver «Este menú ya no está disponible» hasta que recargue o escanee otra vez.
+
+**Las mesas se cierran solas a las 3 horas sin actividad.** La versión nueva no lo hace; `v0.2.0` sí: revisa al encender y cada 5 minutos, y cierra toda mesa abierta sin movimiento, **también una que debe y nadie ha cobrado**. Las que reabre este paso entran en esa cuenta desde su última actividad, no desde ahora: si ya pasaron 3 horas, se cierran en minutos. Quien siga sentado escanea otra vez y empieza una mesa nueva. Lo que se debía sigue en la base, pero no sale en ninguna pantalla.
+
+**Lo que no cambia.** Quien cerró su cuenta la sigue teniendo cerrada: ve el menú y, si intenta pedir, lee «La cuenta de la mesa ya se cerró: no se pueden pedir más platillos.». Quien pagó sigue pagado. Ninguno detiene el pedido de los demás, aunque el contador diga «2 de 3 listos».
+
+**Cuando vuelvas a subir la versión nueva** no hay que pegar nada. El personal entra con su PIN de siempre y encuentra las cuentas como estaban, más lo que se pidió mientras tanto; las de las mesas que se cerraron solas ya no salen. Que marque como **servidos** los pedidos que ya entregó, y que valide o libere lo que ya cobró. Quien se fue de la mesa con `v0.2.0` antes de que le sirvieran deja lo suyo sin nadie que lo pague: esa mesa la libera el dueño.
+
+La prueba que recorre todo esto con el código de la etiqueta es `tests/integration/test_rollback_v020.py`.
+
 ### Rollback a `v0.1.0`: un paso más, obligatorio, después del rollback (T-3.22)
 
 **Por qué.** El **esquema** de la Fase 3 (migración `0004`) es compatible con `v0.1.0`, pero algunas **filas** no: una mesa con la cuenta cerrada o pagada, o un comensal que salió de la mesa. Con una de esas filas, `v0.1.0` deja la mesa en «mesa cerrada» y no la vuelve a abrir. Calvin decidió el 6 de diciembre conservar el rollback a `v0.1.0` con un paso previo: el archivo [`deploy/rollback/v0.1.0.sql`](rollback/v0.1.0.sql) devuelve esas filas a estados que `v0.1.0` conoce: una mesa con la cuenta cerrada vuelve a `activa`, una mesa pagada se cierra como en «mesa limpia» y cada comensal vuelve a `activo`. No baja la base, no borra ninguna fila y se puede correr las veces que haga falta.
@@ -113,7 +166,7 @@ Las migraciones son compatibles hacia atrás (expandir → usar → contraer, 05
 
 1. **Haz el rollback** como arriba (botón **Rollback** o `deploy.yml` con `v0.1.0`) y espera a que el despliegue de `v0.1.0` quede **Active** en **Deployments**.
 2. **Copia el SQL.** En GitHub abre el repositorio → rama `master` → carpeta `deploy/rollback` → archivo `v0.1.0.sql` → botón **Raw** (o el icono **Copy raw file**). Selecciona todo (Ctrl+A en Windows, ⌘A en Mac) y copia. Es una sola sentencia; los renglones que empiezan con `--` son comentarios y se pegan también.
-3. **Pégalo en la base de producción.** Railway → proyecto `carta` → selector del environment **produccion** (comprueba que no dice `staging`) → la tarjeta de PostgreSQL que nombra `DATABASE_URL` en **api** → **Variables** (no `api`; después de una recuperación ya no es `Postgres`) → pestaña **Data** → **Query** (editor de SQL). **Si ese `DATABASE_URL` termina en `/carta_restauracion_…`, no lo pegues aquí:** la pestaña abre otra base, vacía. Usa la terminal: §8.12, primer caso y «Vas a encender `v0.1.0`». Pega (Ctrl+V / ⌘V) y pulsa **Run**.
+3. **Pégalo en la base de producción.** Railway → proyecto `carta` → selector del environment **produccion** (comprueba que no dice `staging`) → la tarjeta de PostgreSQL que nombra `DATABASE_URL` en **api** → **Variables** (no `api`; después de una recuperación ya no es `Postgres`) → pestaña **Data** → **Query** (editor de SQL). **Si ese `DATABASE_URL` termina en `/carta_restauracion_…`, no lo pegues aquí:** la pestaña abre otra base, vacía. Usa la terminal, como dice el paso 4 de «Rollback a `v0.2.0`», pero con `v0.1.0.sql` al final del bloque. Pega (Ctrl+V / ⌘V) y pulsa **Run**.
    - Si la pestaña **Data** no muestra el editor de SQL: Railway lo pone detrás de una opción de la cuenta (**Account Settings → Feature Flags → Raw SQL Query Tab**, según [su foro](https://station.railway.com/questions/unable-to-locate-sql-editor-in-railway-p-79cff8ee), consultado el 6 de diciembre de 2026). La alternativa es la CLI de Railway en tu computadora: `railway link` (proyecto `carta`, environment `produccion`), después `railway connect Postgres`, que abre `psql`; pega el archivo y pulsa Enter.
 4. **Lee el resumen.** Sale una sola fila, sólo con números (ningún dato de comensales):
 
@@ -356,13 +409,13 @@ Si nada se atora, volver toma **1 hora** con la computadora preparada (8.14) y *
 ### 8.3 Los datos están mal en varios restaurantes
 
 1. **Apunta la hora en que empezó**, en hora de Ciudad de México: tu **hora del daño**. Pregunta a los restaurantes cuándo lo vieron bien por última vez; si fue una versión, es la hora de su despliegue en **api** → **Deployments**.
-2. **¿Empezó con una versión nueva? Vuelve el código atrás.** Usa §4, «Desde GitHub», y regresa aquí cuando termine. **Díselo hoy a la maestra y no apruebes otra publicación hasta que confirme que está corregida:** `master` la sigue trayendo.
+2. **¿Empezó con una versión nueva? Vuelve el código atrás.** Usa §4, «Desde GitHub», y regresa aquí cuando termine. (¿Vuelves a `v0.2.0`? Antes, el paso 1 de su parte.) **Díselo hoy a la maestra y no apruebes otra publicación hasta que confirme que está corregida:** `master` la sigue trayendo.
    - **¿Terminó en rojo?** Si el trabajo «Railway (produccion)…» quedó en verde, la versión sí cambió: sigue. Si no:
      - **`/ready` dice `"db":"ok"`:** la que hace el daño **sigue encendida**. Usa el botón **Rollback** de §4 (sólo si no has cambiado variables desde esa versión). ¿Tampoco? A la maestra; **no pases al 3**.
      - **No lo dice:** ve a 8.2 y repite este paso **una sola vez**. ¿Otra vez en rojo? A la maestra.
 
-   Ya con la versión anterior, espera un minuto y pide a dos de los restaurantes **que se quejaron** que miren **eso mismo que estaba mal**: la carta, desde el QR de una mesa; los pedidos y las mesas, en la app del personal, cerrándola y abriéndola antes:
-   - **¿Ya se ven bien?** Era el código, no los datos: **no perdiste nada**. Avisa (8.1, al final) y termina aquí.
+   Ya con la versión anterior, espera un minuto y pide a dos de los restaurantes **que se quejaron** que miren **eso mismo que estaba mal**: la carta, desde el QR de una mesa; los pedidos y las mesas, en la app del personal, cerrándola y abriéndola antes (`v0.2.0` no tiene app: mesas y personal se miran en el panel del dueño, y los pedidos no se ven; **si el daño era en ellos, no termines aquí**: díselo a la maestra):
+   - **¿Ya se ven bien?** Era el código, no los datos: **no perdiste nada**. Avisa (8.1, al final; con `v0.2.0`: «La carta ya funciona. La app del personal sigue apagada: pedidos y cuentas, de palabra») y termina aquí.
    - **¿Siguen viendo datos equivocados** (un precio, un platillo, una mesa que falta y dice «No encontramos esta mesa»)? La versión sí escribió en la base. Sigue.
    - **¿No carga, o sale otro error?** Eso no es la base. **Para:** haz lo del renglón «No es la base» de 8.1.
 3. **¿De verdad hay que regresar todo?** Volver a una copia **borra todo lo que cada restaurante hizo desde la hora de esa copia**.
@@ -428,7 +481,7 @@ Usa el **primer renglón que puedas**. Para A y B, mira en Railway → **producc
 2. En su pestaña **Data** (o **Database**), la tabla `restaurante` trae a tus restaurantes; apunta el `slug` de uno que conozcas. Mira lo que estaba mal (`platillo`, `mesa`, `comanda`), y que lo último de `comanda` (`creada_en`, en UTC) sea de **antes** del daño. ¿Sale vacía? 8.12. Si no es lo que esperabas, prueba con otra copia: la aplicación todavía no usa ésta.
 3. **¿Vienes de 8.4 o del ensayo del disco (8.14, paso 9)? Para aquí y vuelve a tu sección.** Lo que sigue cambia la aplicación.
 4. En **Variables** de la tarjeta nueva, pulsa el ojo de `PGHOST`: debe llevar el nombre de la tarjeta **nueva**, en minúsculas y terminado en `.railway.internal` **[ensayo]**. Si lleva el de la base de antes, apúntalo y lee 8.12.
-5. Ve a **8.7**. (Si vas a encender `v0.1.0`, antes haz lo que dice 8.12.)
+5. Ve a **8.7**. (Si vas a encender `v0.2.0` o `v0.1.0`, antes haz lo que dice 8.12.)
 
 ### 8.6 El respaldo de R2, desde tu computadora
 
@@ -509,7 +562,7 @@ Cada bloque se copia y se pega en la terminal (**¿Mac o Linux?** Las mismas ór
    docker run --rm -e PGHOST -e PGPORT -e PGPASSWORD -e PGUSER=postgres -e PGSSLMODE=require -v "${PWD}:/repo:ro" -w /repo/deploy/recuperacion carta-respaldo psql -d "$BASE" -v restaurante=la-ceiba -P pager=off -f carta_de_antes.sql
    ```
 
-   Sale su carta: categoría, platillo, precio y si estaba agotado. **¿Vienes de 8.4? Cópiala ahora en un archivo:** al cerrar la ventana se va. ¿Está mal? Repite el paso 5 con una fecha anterior, y el 6. (Si vas a encender `v0.1.0`, haz ahora lo que dice 8.12.)
+   Sale su carta: categoría, platillo, precio y si estaba agotado. **¿Vienes de 8.4? Cópiala ahora en un archivo:** al cerrar la ventana se va. ¿Está mal? Repite el paso 5 con una fecha anterior, y el 6. (Si vas a encender `v0.2.0` o `v0.1.0`, haz ahora lo que dice 8.12.)
 8. **Cierra la puerta.** La misma tarjeta del paso 3 → **Settings** → **Networking** → quita **Public Access** (papelera o **Remove** **[ensayo]**). La dirección `…proxy.rlwy.net` debe desaparecer; el cambio es inmediato, **no pulses Deploy**. Cierra la ventana de PowerShell: con ella se va la contraseña. **Borra de tu carpeta personal `llave-age.txt`, `restaurar-produccion.env` y `restaurar.env`,** y vacía la papelera: viven en tu gestor de contraseñas.
 9. **¿Vienes de 8.4? Para aquí y vuelve.** Si no, ve a **8.7**. Su pestaña **Data** sale vacía: es normal, tu base es `carta_restauracion_…`.
 
@@ -664,10 +717,10 @@ No cambies `SECRET_KEY`, salvo por un ataque (8.1): echa a todo el mundo.
 
 **`PGHOST` de la tarjeta nueva lleva el nombre de la de antes** (8.5, «Comprueba»): en 8.7, paso 2, usa la línea larga con `RAILWAY_PRIVATE_DOMAIN` en lugar de `PGHOST` y `railway` al final **[ensayo]**. Sin eso la aplicación volvería a la base de antes.
 
-**Vas a encender `v0.1.0`:** la copia puede traer mesas que esa versión no entiende. Con A o B, haz los pasos 2 a 4 de §4, «Rollback a `v0.1.0`», en la tarjeta **nueva**. Con R2, pega esto después de la orden de 8.6, paso 7; responde un solo renglón de números. Si dice que una columna no existe, la copia es más vieja y no hace falta:
+**Vas a encender `v0.2.0` o `v0.1.0`:** la copia puede traer mesas que esa versión deja trabadas. Cada una tiene su archivo (§4). Con A o B, pega el suyo en la tarjeta **nueva**, como dice su parte de §4: pasos 3 a 6 de «Rollback a `v0.2.0`» o 2 a 4 de «Rollback a `v0.1.0`». Abre tú la nueva: hasta 8.7, `DATABASE_URL` todavía nombra la de antes. Con R2, pega esto después de la orden de 8.6, paso 7. Es el de `v0.2.0`; **¿enciendes `v0.1.0`? Cambia el final por `v0.1.0.sql`**. Responde un solo renglón de números, que se lee con la tabla de §4. Si dice que una columna no existe, la copia es más vieja y no hace falta:
 
 ```text
-docker run --rm -e PGHOST -e PGPORT -e PGPASSWORD -e PGUSER=postgres -e PGSSLMODE=require -v "${PWD}:/repo:ro" -w /repo/deploy/rollback carta-respaldo psql -d "$BASE" -P pager=off -f v0.1.0.sql
+docker run --rm -e PGHOST -e PGPORT -e PGPASSWORD -e PGUSER=postgres -e PGSSLMODE=require -v "${PWD}:/repo:ro" -w /repo/deploy/rollback carta-respaldo psql -d "$BASE" -P pager=off -f v0.2.0.sql
 ```
 
 **8.6 en Mac o Linux.** Abre **Terminal**. Los pasos son los mismos; sólo cambian estas órdenes:
