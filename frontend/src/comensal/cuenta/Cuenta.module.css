@@ -87,6 +87,9 @@
   font: 400 1.5rem var(--fuente-titulo);
   color: var(--vino);
 }
+.granTotal > span:last-child {
+  white-space: nowrap;
+}
 .granTotal dd {
   font-weight: 400;
 }
@@ -141,6 +144,43 @@
 }
 .monto {
   margin: 0;
+}
+/* La cuenta que quedó en la mesa (T-4.53). */
+.hoja[hidden] {
+  display: none;
+}
+.enMesa {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-3);
+}
+.cuentaDejada {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-3);
+  padding: var(--esp-5);
+  border-radius: var(--radio);
+  background: var(--superficie);
+  box-shadow: var(--sombra-tarjeta, 0 4px 16px rgba(79, 23, 40, 0.08));
+}
+.quien {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--esp-3);
+}
+.quien .subtitulo {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* Un nombre largo dentro del botón se parte en dos renglones en vez de salirse de la hoja. */
+.botonLargo {
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding-block: var(--esp-2);
+}
+.botonLargo[aria-disabled='true'] {
+  cursor: default;
 }
 @media (prefers-reduced-motion: reduce) {
   .chip {

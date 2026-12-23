@@ -90,6 +90,7 @@ export async function montarMesa(
         else orden.cerrarCuenta();
         entrada.fijarFase(c.estado === 'pagada' ? 'pagada' : c.estado === 'cuenta_cerrada' ? 'cuenta_cerrada' : 'armando');
       },
+      alCambiarMesa: (cuentas) => entrada.fijarCuentasEnLaMesa(cuentas),
       ...opciones.cuenta,
     });
   opciones.preparar?.({ entrada, orden, cuenta });

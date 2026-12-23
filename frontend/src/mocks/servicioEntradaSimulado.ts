@@ -194,7 +194,10 @@ export function crearServicioEntradaSimulado(opciones: OpcionesEntradaSimulado =
   /** T-3.5: lo que el servidor real llenará con T-3.2 (mi orden, las rondas y los ítems de los demás). */
   let miOrdenFija: SesionEstado['mi_orden'] | undefined;
   let comandasFijas: SesionEstado['comandas'] | undefined;
-  const datosDeMiembro = new Map<string, Partial<Pick<MiembroDeSesion, 'items' | 'estado' | 'unido_en'>>>();
+  const datosDeMiembro = new Map<string, Partial<Pick<MiembroDeSesion, 'alias' | 'items' | 'estado' | 'unido_en'>>>();
+  /** Las cuentas que quedaron en la mesa (T-4.52); quien la dejó sale como `flotante` y, cuando alguien la paga, ya no sale. */
+  let cuentasEnLaMesa: NonNullable<SesionEstado['cuentas_en_la_mesa']> = [];
+  const yaRetirados = new Set<string>();
   const comandasDeFase = (): NonNullable<SesionEstado['comandas']> => {
     const estado = {
       armando: null,
@@ -421,17 +424,23 @@ export function crearServicioEntradaSimulado(opciones: OpcionesEntradaSimulado =
       if (!yo || !miembros.some((m) => m.id === yo)) throw errorSimulado(401, 'TOKEN_EXPIRADO', 'Tu sesión venció.');
       const actual = etagDe();
       if (etag === actual) return { sinCambios: true };
+      const flotantes = new Set(cuentasEnLaMesa.map((c) => c.miembro_id));
+      const enLaMesa = miembros.filter((m) => !flotantes.has(m.id) && !yaRetirados.has(m.id));
       const cuerpo: SesionEstado = {
         id: idSesion(),
         estado: 'activa',
         mesa: { numero: opciones.numeroMesa ?? 7, capacidad: 4 },
         yo,
-        total_miembros: miembros.length,
-        listos: miembros.filter((m) => (datosDeMiembro.get(m.id)?.estado ?? m.estado) === 'listo').length,
-        miembros: structuredClone(miembros).map((m) => {
-          const propio = { ...m, ...datosDeMiembro.get(m.id) };
-          return m.id === yo && (fase === 'cuenta_cerrada' || fase === 'pagada') ? { ...propio, estado: fase } : propio;
-        }),
+        total_miembros: enLaMesa.length,
+        listos: enLaMesa.filter((m) => (datosDeMiembro.get(m.id)?.estado ?? m.estado) === 'listo').length,
+        miembros: structuredClone(miembros)
+          .filter((m) => !yaRetirados.has(m.id))
+          .map((m) => {
+            const propio = { ...m, ...datosDeMiembro.get(m.id) };
+            if (flotantes.has(m.id)) return { ...propio, estado: 'flotante' as const, items: null };
+            return m.id === yo && (fase === 'cuenta_cerrada' || fase === 'pagada') ? { ...propio, estado: fase } : propio;
+          }),
+        ...(cuentasEnLaMesa.length > 0 ? { cuentas_en_la_mesa: structuredClone(cuentasEnLaMesa) } : {}),
         comandas: comandasFijas ?? comandasDeFase(),
         ...(dudasFijas ? { dudas: structuredClone(dudasFijas) } : {}),
         mi_orden:
@@ -530,8 +539,17 @@ export function crearServicioEntradaSimulado(opciones: OpcionesEntradaSimulado =
       avisar();
     },
     /** Lo que los demás ven de un miembro: su estado y su orden en modo consulta (F3-1). */
-    fijarMiembro(id: string, datos: Partial<Pick<MiembroDeSesion, 'items' | 'estado' | 'unido_en'>>) {
-      datosDeMiembro.set(id, datos);
+    fijarMiembro(id: string, datos: Partial<Pick<MiembroDeSesion, 'alias' | 'items' | 'estado' | 'unido_en'>>) {
+      datosDeMiembro.set(id, { ...datosDeMiembro.get(id), ...datos });
+      version += 1;
+      avisar();
+    },
+    /** Las cuentas que quedaron en la mesa (`cuentas_en_la_mesa`); quien sale de la lista ya no está en la mesa. */
+    fijarCuentasEnLaMesa(cuentas: NonNullable<SesionEstado['cuentas_en_la_mesa']>) {
+      const quedan = new Set(cuentas.map((c) => c.miembro_id));
+      for (const c of cuentasEnLaMesa) if (!quedan.has(c.miembro_id)) yaRetirados.add(c.miembro_id);
+      for (const c of cuentas) yaRetirados.delete(c.miembro_id);
+      cuentasEnLaMesa = structuredClone(cuentas);
       version += 1;
       avisar();
     },

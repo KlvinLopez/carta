@@ -1,6 +1,9 @@
 import { iniciarSondeo, SONDEO_GUARDA_MS, SONDEO_RETRY_AFTER_MAX_MS, type Sondeo } from '../../compartido/eventos/sondeo';
 import type { ResultadoCambio } from './cambio';
 
+/** Lo que hace falta saber de un resultado para repetir: `sin_respuesta` y `limite` no dicen qué pasó. */
+export type ResultadoRepetible = { ok: true } | { ok: false; motivo: string; reintentarEn?: number | null };
+
 /**
  * Cada cuánto se repite el cambio que no tuvo respuesta; se espacia hasta `REPETIR_MAX_MS` [supuesto: quien espera esto no tiene
  * nada más que hacer en la pantalla]. La primera espera deja terminar un cambio que siguiera su camino en el servidor: allí cada
@@ -15,28 +18,28 @@ export const REPETIR_MAX_MS = 10_000;
  */
 export const PLAZO_DE_REPETIR_MS = 180_000;
 
-export interface OpcionesRepeticion {
+export interface OpcionesRepeticion<R extends ResultadoRepetible = ResultadoCambio> {
   /** `Date.now()` del último toque. Hora de verdad: los temporizadores se congelan con la página oculta y el plazo no. */
   desde: number;
   /** «Intentarlo ahora»: la primera no espera. */
   alInstante: boolean;
   /** `Retry-After` de la respuesta que llevó hasta aquí, en segundos. */
   pedidaS: number | null;
-  repetir: (signal: AbortSignal) => Promise<ResultadoCambio>;
+  repetir: (signal: AbortSignal) => Promise<R>;
   /** Hay una repetición en camino, o ya no. */
   alEnviar: (enCamino: boolean) => void;
   /** El servidor contestó algo que ya no deja dudas. No se repite más. */
-  alContestar: (r: ResultadoCambio) => void;
+  alContestar: (r: R) => void;
   /** Pasó el plazo sin saberlo. No se repite más. */
   alVencer: () => void;
 }
 
 /**
- * Repite el mismo cambio hasta que el servidor conteste o pase el plazo. El ritmo, la página oculta y `Retry-After` son los de
+ * Repite el mismo cambio (o el mismo «Yo pago la de Ana», T-4.53) hasta que el servidor conteste o pase el plazo. El ritmo, la página oculta y `Retry-After` son los de
  * `iniciarSondeo`; aquí van el plazo y la vuelta de la red, que no espera a que acabe el retroceso pero sí a que se cumplan 1 s
  * desde la última y lo que el servidor haya pedido. Varios `online` seguidos son una sola repetición.
  */
-export function iniciarRepeticion({ desde, alInstante, pedidaS, repetir, alEnviar, alContestar, alVencer }: OpcionesRepeticion): { detener(): void } {
+export function iniciarRepeticion<R extends ResultadoRepetible = ResultadoCambio>({ desde, alInstante, pedidaS, repetir, alEnviar, alContestar, alVencer }: OpcionesRepeticion<R>): { detener(): void } {
   let terminada = false;
   let vencido = false;
   let envio = 0;
@@ -89,8 +92,9 @@ export function iniciarRepeticion({ desde, alInstante, pedidaS, repetir, alEnvia
         if (terminada || signal.aborted) return { tipo: 'fallo', reintentarEnS: null };
         // Un 429 tampoco contesta por el intento de antes: se sigue sin afirmar nada.
         if (!r.ok && (r.motivo === 'sin_respuesta' || r.motivo === 'limite')) {
-          anotarEspera(r.reintentarEn);
-          if (enPlazo()) return { tipo: 'fallo', reintentarEnS: r.reintentarEn };
+          const pedida = r.reintentarEn ?? null;
+          anotarEspera(pedida);
+          if (enPlazo()) return { tipo: 'fallo', reintentarEnS: pedida };
           vencer();
           return { tipo: 'detenida' };
         }

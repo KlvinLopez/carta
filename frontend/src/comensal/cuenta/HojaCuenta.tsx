@@ -2,11 +2,13 @@ import { useEffect, useRef, useState, type MutableRefObject, type ReactNode, typ
 
 import { Boton, HojaInferior, Palomita } from '../../compartido/componentes';
 import estilos from './Cuenta.module.css';
+import { ConfirmarCuentaEnLaMesa, CuentasEnLaMesa, textoDeResultado } from './CuentasEnLaMesa';
 import { pesosDeCentavos } from './formato';
 import { calcularPropina, eleccionInicial, PORCENTAJES_RAPIDOS, type AlmacenPropina, type EleccionPropina } from './propina';
 import type { CuentaComensal, Partida } from './servicioCuenta';
 import { SelectorPropina } from './SelectorPropina';
 import type { ControladorCuenta, ResultadoCuenta } from './useCuenta';
+import type { ControladorTomar } from './useTomarCuenta';
 
 export interface PropsHojaCuenta {
   abierta: boolean;
@@ -19,12 +21,15 @@ export interface PropsHojaCuenta {
   sinPedir?: boolean;
   /** «Llamar al mesero», con la cuenta cerrada o pagada: desde aquí ya no se llega a la hoja de la orden (AC-12.3). */
   llamarMesero?: ReactNode;
+  /** «Yo pago la de Ana»: las cuentas que quedaron en la mesa y la que se está confirmando (AC-31.13 a AC-31.16). */
+  tomar: ControladorTomar;
 }
 
 const MENSAJES: Record<string, string> = {
   rango: 'El total de tu cuenta pasa del máximo permitido. Baja la propina e inténtalo de nuevo.',
   pago_validado: 'El personal ya validó tu pago: la propina quedó como estaba.',
   cuenta_abierta: 'Tu cuenta todavía no está cerrada.',
+  cuenta_en_la_mesa: 'Antes de cerrar la tuya, alguien tiene que pagar la cuenta que quedó en la mesa.',
   sin_conexion: 'Sin conexión. Tu cuenta sigue como estaba; inténtalo de nuevo cuando vuelva la red.',
   limite: 'Vamos un poco rápido. Espera unos segundos e inténtalo de nuevo.',
   credencial: 'Tu lugar en la mesa venció. Vuelve a escanear el código de la mesa.',
@@ -51,8 +56,8 @@ const quienCerro = (cuenta: CuentaComensal): string => {
 };
 
 /** Hoja «Mi cuenta»: antes de cerrar, el desglose y la propina; con la cuenta cerrada, la vista para enseñar al mesero. */
-export function HojaCuenta({ abierta, onCerrar, controlador, almacenPropina, onAjustes, sinPedir = false, llamarMesero }: PropsHojaCuenta) {
-  const { cuenta, cargando, aviso } = controlador;
+export function HojaCuenta({ abierta, onCerrar, controlador, almacenPropina, onAjustes, sinPedir = false, llamarMesero, tomar }: PropsHojaCuenta) {
+  const { cuenta, cargando, aviso, miCuenta } = controlador;
   const cerrada = cuenta !== null && cuenta.estado !== 'pidiendo';
   const refQuien = useRef<HTMLHeadingElement>(null);
   // Cerrada por el personal, el foco va a quién la cerró y el lector de pantalla lo dice. El efecto va aquí, por encima de
@@ -61,22 +66,69 @@ export function HojaCuenta({ abierta, onCerrar, controlador, almacenPropina, onA
   useEffect(() => {
     if (abierta && cierreDelPersonal !== null) refQuien.current?.focus();
   }, [abierta, cierreDelPersonal]);
+
+  // La cuenta que quedó (T-4.53). El foco, también desde aquí: el botón que se tocó deja de estar.
+  const { confirmando, resultado } = tomar;
+  const hayEnLaMesa = tomar.cuentas.length > 0 || tomar.intento !== null;
+  /** Con una cuenta en la mesa nadie cierra la suya (AC-31.13). */
+  const bloqueada = tomar.cuentas.length > 0;
+  const refConfirmar = useRef<HTMLHeadingElement>(null);
+  const refDejada = useRef<HTMLHeadingElement>(null);
+  const refResultado = useRef<HTMLParagraphElement>(null);
+  const confirmada = confirmando?.cuenta.miembro_id ?? null;
+  const veniaDe = useRef<string | null>(null);
+  useEffect(() => {
+    const antes = veniaDe.current;
+    veniaDe.current = confirmada;
+    if (!abierta) return;
+    if (confirmada !== null) refConfirmar.current?.focus();
+    else if (antes !== null) refDejada.current?.focus(); // «Volver»; con un resultado, el efecto de abajo manda
+  }, [abierta, confirmada]);
+  // En la confirmación, «un momento» y el fallo se anuncian donde salen; al volver a la cuenta, el foco va a lo que pasó.
+  useEffect(() => {
+    if (abierta && confirmada === null && resultado !== null) refResultado.current?.focus();
+  }, [abierta, confirmada, resultado?.n]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!abierta || !bloqueada || confirmada !== null) return;
+    const foco = document.activeElement;
+    if (!foco || foco === document.body || !foco.isConnected) refDejada.current?.focus();
+  }, [abierta, bloqueada, confirmada]);
+
+  const miCierre = miCuenta === 'pidiendo' ? null : cerrada ? quienCerro(cuenta) : 'Tu cuenta está cerrada.';
+  const titulo = confirmando ? 'Pagar otra cuenta' : cerrada ? 'Mi cuenta' : 'Cerrar mi cuenta';
   return (
-    <HojaInferior abierta={abierta} onCerrar={onCerrar} titulo={cerrada ? 'Mi cuenta' : 'Cerrar mi cuenta'} etiquetaCerrar="Cerrar la hoja de mi cuenta">
-      <div className={estilos.hoja}>
-        {aviso && (
+    <HojaInferior abierta={abierta} onCerrar={onCerrar} titulo={titulo} etiquetaCerrar="Cerrar la hoja de mi cuenta">
+      {confirmando && <ConfirmarCuentaEnLaMesa key={confirmando.cuenta.miembro_id} tomar={tomar} miCierre={miCierre} sinPedir={sinPedir} llamarMesero={llamarMesero} refTitulo={refConfirmar} />}
+      {/* Se esconde, no se desmonta: la propina elegida sigue ahí al volver. */}
+      <div className={estilos.hoja} hidden={confirmando !== null}>
+        {/* Con un pago sin respuesta, «tu cuenta sigue como estaba» sería afirmar lo que no se sabe. */}
+        {aviso && !(tomar.intento && aviso === 'sin_conexion') && (
           <p className={estilos.aviso} role="alert">
             {MENSAJES[aviso]}
           </p>
+        )}
+        {resultado && !confirmando && (
+          <p ref={refResultado} tabIndex={-1} className={resultado.r.tipo === 'tomada' ? estilos.exito : estilos.estado} role="status">
+            {textoDeResultado(resultado.r, miCuenta !== 'pidiendo', tomar.cuentas.length > 0)}
+          </p>
+        )}
+        {hayEnLaMesa && !confirmando && (
+          <CuentasEnLaMesa
+            tomar={tomar}
+            pagado={miCuenta === 'pagada' || Boolean(cuenta?.pago_validado)}
+            onElegir={tomar.elegir}
+            llamarMesero={llamarMesero}
+            refTitulo={refDejada}
+          />
         )}
         {!cuenta ? (
           <p className={estilos.estado} role="status">
             {cargando ? 'Cargando tu cuenta…' : aviso ? '' : 'Tu cuenta aparecerá aquí.'}
           </p>
         ) : cerrada ? (
-          <CuentaCerrada cuenta={cuenta} controlador={controlador} sinPedir={sinPedir} refTitulo={refQuien} llamarMesero={llamarMesero} />
+          <CuentaCerrada cuenta={cuenta} controlador={controlador} sinPedir={sinPedir} refTitulo={refQuien} llamarMesero={hayEnLaMesa ? undefined : llamarMesero} />
         ) : (
-          <Checkout cuenta={cuenta} controlador={controlador} almacenPropina={almacenPropina} abierta={abierta} onCerrar={onCerrar} />
+          <Checkout cuenta={cuenta} controlador={controlador} almacenPropina={almacenPropina} abierta={abierta} onCerrar={onCerrar} bloqueada={bloqueada} releerMesa={tomar.releerMesa} />
         )}
         {onAjustes && (
           <Boton ancho variante="fantasma" onClick={onAjustes}>
@@ -143,7 +195,7 @@ function Totales({ consumo, propina }: { consumo: number; propina: number | null
 }
 
 /** Antes de cerrar: el desglose con la propina que arranca de su elección por defecto, nunca preseleccionada (AC-37.1, AC-37.2). */
-function Checkout({ cuenta, controlador, almacenPropina, abierta, onCerrar }: { cuenta: CuentaComensal; controlador: ControladorCuenta; almacenPropina: AlmacenPropina; abierta: boolean; onCerrar: () => void }) {
+function Checkout({ cuenta, controlador, almacenPropina, abierta, onCerrar, bloqueada, releerMesa }: { cuenta: CuentaComensal; controlador: ControladorCuenta; almacenPropina: AlmacenPropina; abierta: boolean; onCerrar: () => void; bloqueada: boolean; releerMesa: () => void }) {
   const [eleccion, setEleccion] = useState<EleccionPropina | null>(() => eleccionInicial(almacenPropina.leer()));
   const [problema, setProblema] = useState<string | null>(null);
   const [pendientes, setPendientes] = useState(false);
@@ -178,51 +230,65 @@ function Checkout({ cuenta, controlador, almacenPropina, abierta, onCerrar }: { 
     setCerrando(false);
     if (r.ok) return;
     if (r.motivo === 'pendientes') setPendientes(true);
-    else if (r.motivo !== 'ocupado' && r.motivo !== 'sin_conexion' && r.motivo !== 'limite' && r.motivo !== 'credencial' && r.motivo !== 'generico') setProblema(MENSAJES[r.motivo] ?? null);
-    else if (r.motivo === 'ocupado') return;
     // Los avisos de red y de límite ya los pinta el controlador.
+    else if (r.motivo !== 'sin_conexion' && r.motivo !== 'limite' && r.motivo !== 'credencial' && r.motivo !== 'generico') setProblema(MENSAJES[r.motivo] ?? null);
+    // El teléfono no sabía que quedaba una: se pide ya, sin esperar al aviso del canal.
+    if (r.motivo === 'cuenta_en_la_mesa') releerMesa();
   }
+  // La tarjeta ya lo dice, con sus dos salidas.
+  const problemaALaVista = bloqueada && problema === MENSAJES.cuenta_en_la_mesa ? null : problema;
 
   return (
     <>
       <section aria-label="Desglose" className={estilos.seccion}>
+        {/* Debajo de la cuenta de otra persona, hay que decir de quién es ésta. */}
+        {bloqueada && <h3 className={estilos.subtitulo}>Lo tuyo</h3>}
         <Partidas partidas={cuenta.partidas} miembroId={cuenta.miembro_id} />
       </section>
-      <section aria-label="Propina" className={estilos.seccion}>
-        <h3 className={estilos.subtitulo}>¿Dejas propina?</h3>
-        <p className={estilos.nota}>Es un dato que le mostramos a tu mesero: Carta no cobra ni reparte propinas.</p>
-        <SelectorPropina consumoCentavos={cuenta.consumo_centavos} eleccion={eleccion} onElegir={setEleccion} deshabilitado={cerrando} pendienteRef={pendienteRef} />
-      </section>
-      <Totales consumo={cuenta.consumo_centavos} propina={propina} />
-      <p className={estilos.nota}>Es un total estimado: tu mesero lo confirma al cobrar.</p>
-      {problema && (
-        <p className={estilos.aviso} role="alert">
-          {problema}
-        </p>
-      )}
-      {pendientes ? (
-        <section aria-label="Platillos sin confirmar" className={estilos.seccion}>
-          <p className={estilos.aviso} role="alert">
-            Tienes platillos sin confirmar en tu orden. ¿Qué hacemos con ellos?
-          </p>
-          <Boton ancho disabled={cerrando} onClick={() => void cerrar('confirmar')}>
-            Confirmarlos y cerrar mi cuenta
-          </Boton>
-          <Boton ancho variante="secundario" disabled={cerrando} onClick={() => void cerrar('descartar')}>
-            Descartarlos y cerrar mi cuenta
-          </Boton>
-          <Boton ancho variante="fantasma" disabled={cerrando} onClick={() => setPendientes(false)}>
-            Volver
-          </Boton>
-        </section>
+      {bloqueada ? (
+        // Ni propina ni «Cerrar»: hasta que alguien pague la que quedó, el servidor no deja cerrar (AC-31.13).
+        <Boton ancho variante="fantasma" onClick={onCerrar}>
+          Seguir pidiendo
+        </Boton>
       ) : (
         <>
-          <Boton ancho cargando={cerrando} onClick={() => void cerrar(null)}>
-            Cerrar mi cuenta
-          </Boton>
-          <Boton ancho variante="fantasma" disabled={cerrando} onClick={onCerrar}>
-            Seguir pidiendo
-          </Boton>
+          <section aria-label="Propina" className={estilos.seccion}>
+            <h3 className={estilos.subtitulo}>¿Dejas propina?</h3>
+            <p className={estilos.nota}>Es un dato que le mostramos a tu mesero: Carta no cobra ni reparte propinas.</p>
+            <SelectorPropina consumoCentavos={cuenta.consumo_centavos} eleccion={eleccion} onElegir={setEleccion} deshabilitado={cerrando} pendienteRef={pendienteRef} />
+          </section>
+          <Totales consumo={cuenta.consumo_centavos} propina={propina} />
+          <p className={estilos.nota}>Es un total estimado: tu mesero lo confirma al cobrar.</p>
+          {problemaALaVista && (
+            <p className={estilos.aviso} role="alert">
+              {problemaALaVista}
+            </p>
+          )}
+          {pendientes ? (
+            <section aria-label="Platillos sin confirmar" className={estilos.seccion}>
+              <p className={estilos.aviso} role="alert">
+                Tienes platillos sin confirmar en tu orden. ¿Qué hacemos con ellos?
+              </p>
+              <Boton ancho disabled={cerrando} onClick={() => void cerrar('confirmar')}>
+                Confirmarlos y cerrar mi cuenta
+              </Boton>
+              <Boton ancho variante="secundario" disabled={cerrando} onClick={() => void cerrar('descartar')}>
+                Descartarlos y cerrar mi cuenta
+              </Boton>
+              <Boton ancho variante="fantasma" disabled={cerrando} onClick={() => setPendientes(false)}>
+                Volver
+              </Boton>
+            </section>
+          ) : (
+            <>
+              <Boton ancho cargando={cerrando} onClick={() => void cerrar(null)}>
+                Cerrar mi cuenta
+              </Boton>
+              <Boton ancho variante="fantasma" disabled={cerrando} onClick={onCerrar}>
+                Seguir pidiendo
+              </Boton>
+            </>
+          )}
         </>
       )}
     </>

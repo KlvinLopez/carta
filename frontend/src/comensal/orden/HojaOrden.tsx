@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import {
   Avatar,
@@ -41,6 +41,11 @@ export interface PropsHojaOrden {
    * al mesero: el botón principal es «Unirme a la mesa», y lo armado sube con la persona.
    */
   previa?: { onUnirme: () => void };
+  /**
+   * Las cuentas que quedaron en la mesa (AC-31.13), que se ven en la mesa de todos. `conMesero`: ya traen «Llamar al
+   * mesero», así que el de abajo sobra.
+   */
+  enLaMesa?: { contenido: ReactNode; conMesero: boolean };
 }
 
 /** Hoja «Mi orden»: la mesa (quién está listo, la orden de cada quien en consulta), mi orden y la ronda en curso. */
@@ -55,6 +60,7 @@ export function HojaOrden({
   onAjustes,
   onAgregar,
   previa,
+  enLaMesa,
 }: PropsHojaOrden) {
   const { orden, aviso } = controlador;
   const armando = orden?.estado === "armando";
@@ -95,6 +101,8 @@ export function HojaOrden({
         )}
 
         {estado && <SesionGrupal estado={estado} onAbrirPlatillo={onAbrirPlatillo} />}
+
+        {enLaMesa?.contenido}
 
         {noVoy ? (
           <section aria-label="Mi orden" className={estilos.seccion} ref={refOrden} tabIndex={-1}>
@@ -182,7 +190,7 @@ export function HojaOrden({
 
         {ultima && <EstadoRonda comandas={comandas} />}
 
-        {!previa && <LlamarMesero controlador={controlador} />}
+        {!previa && !enLaMesa?.conMesero && <LlamarMesero controlador={controlador} />}
 
         {(onCerrarCuenta || onAjustes || onAgregar) && (
           <section aria-label="Mi cuenta" className={estilos.seccion}>

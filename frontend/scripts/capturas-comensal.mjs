@@ -37,6 +37,10 @@
  * la respuesta), cambio-sin-saber (a los tres minutos), cambio-llave-sin-saber (lo mismo con el QR de la llave, tras «Ver mi
  * mesa») y cambio-sin-mesa (la 7 ya se había cerrado: el menú de la 8 con la hoja «Unirme» y el motivo).
  *
+ * T-4.53 («Yo pago la de Ana»), en 320×568, 375×667 y 820×1180, con nombres largos: mesa-en-mi-orden, mesa-al-cerrar,
+ * mesa-confirmar-largo, mesa-mismo-nombre, mesa-confirmar, mesa-total-cambiado, mesa-sin-respuesta, mesa-pagada,
+ * mesa-ya-la-paga, mesa-ya-cerre y mesa-ya-pague; fallan además si algo de la hoja se sale a lo ancho.
+ *
  * También **comprueba** y sale con código ≠ 0 si: algún control tocable del menú o de la hoja mide menos
  * de 44 px de alto, el botón «Ver N platillos» queda fuera de la ventana al abrir la hoja, o el detalle del platillo
  * se desborda a lo ancho (también apaisado y al 200 %).
@@ -93,12 +97,13 @@ try {
   import { crearServicioOrdenSimulado, PLATILLO_A, PLATILLO_B } from './mocks/servicioOrdenSimulado';
   import { crearServicioCuentaSimulado } from './mocks/servicioCuentaSimulado';
   import { ErrorApi } from './compartido/http';
+  window.__ErrorApi = ErrorApi;
   import { crearAlmacenArmado } from './comensal/armado/almacenArmado';
   import { PantallaLlave } from './comensal/llave/PantallaLlave';
   
   const p = new URLSearchParams(location.search).get('p');
   const idDe = (nombre) => crearMenuSemilla().categorias.flatMap((c) => c.platillos).find((x) => x.nombre === nombre).id;
-  if (p && p.startsWith('t315-')) {
+  if (p && (p.startsWith('t315-') || p.startsWith('t453-'))) {
     // T-3.15: cuenta, propina, rechazos al entrar y «ya no estás en la mesa».
     const modo = p.slice(5);
     const analitica = { registrar: () => undefined, vaciar: () => undefined, detener: () => undefined };
@@ -114,7 +119,10 @@ try {
     const entrada = crearServicioEntradaSimulado({ ...opciones, ocupados: 2 });
     window.__sim = entrada;
     const orden = crearServicioOrdenSimulado({ alCambiar: (o) => entrada.fijarMiOrden(o) });
-    const cuenta = crearServicioCuentaSimulado({ alCambiar: (c) => { if (c.estado === 'pidiendo') orden.reabrirCuenta(); else orden.cerrarCuenta(); entrada.fijarFase(c.estado === 'pagada' ? 'pagada' : c.estado === 'cuenta_cerrada' ? 'cuenta_cerrada' : 'armando'); }, pendientesSinConfirmar: modo === 'cuenta-pendientes' ? 1 : 0 });
+    const cuenta = crearServicioCuentaSimulado({ alCambiar: (c) => { if (c.estado === 'pidiendo') orden.reabrirCuenta(); else orden.cerrarCuenta(); entrada.fijarFase(c.estado === 'pagada' ? 'pagada' : c.estado === 'cuenta_cerrada' ? 'cuenta_cerrada' : 'armando'); }, pendientesSinConfirmar: modo === 'cuenta-pendientes' ? 1 : 0, alCambiarMesa: (cuentas) => entrada.fijarCuentasEnLaMesa(cuentas) });
+    // T-4.53: alguien dejó su cuenta en la mesa (la sienta, la nombra y la deja «flotante»).
+    window.__cuenta = cuenta;
+    window.__dejar = (alias, platillos) => { const q = entrada.sentarOtro(); entrada.fijarMiembro(q.id, { alias }); cuenta.dejarEnLaMesa({ miembroId: q.id, alias, color: q.color_avatar, platillos }); return q.id; };
     window.__cierraElPersonal = () => cuenta.cerrarPorPersonal('Marisol', null);
     window.__armaUnPlatillo = () => orden.servicio.agregar(PLATILLO_A, 1, null);
     if (modo === 'cuenta-cerrada' || modo === 'cuenta-pagada') void cuenta.servicio.cerrar(7200, null);
@@ -654,6 +662,138 @@ try {
       await guardar('cambio-' + modo + '-' + ancho + 'x' + alto);
       await medir(etiqueta);
       await sinDesbordeAncho(etiqueta);
+    }
+  }
+  // ── «Yo pago la de Ana» (T-4.53): también a 320 px, con nombres largos y dos cuentas ────────
+  const LARGOS = [
+    ['Guadalupe del Carmen R.', [{ nombre: 'Enchiladas suizas con pollo deshebrado y crema', cantidad: 2, importeCentavos: 29000 }, { nombre: 'Agua de jamaica', cantidad: 3, importeCentavos: 13500 }]],
+    ['Maximilianoooooooooooooo', [{ nombre: 'Flan', cantidad: 1, importeCentavos: 6000 }]],
+  ];
+  const dejar = async (cuales) => {
+    for (const [alias, platillos] of cuales) await pagina.evaluate(([a, p]) => window.__dejar(a, p), [alias, platillos]);
+  };
+  const ANA = [['Ana', [{ nombre: 'Cerveza', cantidad: 2, importeCentavos: 13000 }]]];
+  const abrirBloqueada = async () => {
+    await abrirCuentaDesdeOrden();
+    await pagina.getByRole('region', { name: 'Cuentas que quedaron en la mesa' }).waitFor();
+  };
+  const confirmar = async () => {
+    await dejar(ANA);
+    await abrirBloqueada();
+    await pagina.getByRole('button', { name: 'Yo pago la de Ana' }).click();
+    await pagina.getByRole('heading', { name: '¿Pagas tú la cuenta de Ana?' }).waitFor();
+    await pagina.waitForTimeout(700); // pasada la pausa de lo recién pintado
+  };
+  const tocarPagar = () => pagina.getByRole('button', { name: /^Yo pago la de Ana \(/ }).click();
+  const t453 = {
+    'mesa-en-mi-orden': async () => {
+      await dejar(LARGOS);
+      await abrirHojaOrden();
+      await pagina.getByRole('region', { name: 'Cuentas que quedaron en la mesa' }).waitFor();
+    },
+    'mesa-al-cerrar': async () => {
+      await dejar(LARGOS);
+      await abrirBloqueada();
+    },
+    'mesa-confirmar-largo': async () => {
+      await dejar(LARGOS);
+      await abrirBloqueada();
+      await pagina.getByRole('button', { name: /^Yo pago la de Guadalupe/ }).click();
+      await pagina.getByRole('heading', { name: /^¿Pagas tú la cuenta de Guadalupe/ }).waitFor();
+    },
+    'mesa-mismo-nombre': async () => {
+      await dejar([...ANA, ['Ana', [{ nombre: 'Flan', cantidad: 1, importeCentavos: 6000 }]]]);
+      await abrirBloqueada();
+      await pagina.getByRole('button', { name: 'Yo pago la de Ana ●2' }).waitFor();
+    },
+    'mesa-confirmar': confirmar,
+    'mesa-total-cambiado': async () => {
+      await confirmar();
+      await pagina.evaluate(() => {
+        const c = window.__cuenta.enLaMesa()[0];
+        window.__cuenta.cambiarLaDejada(c.miembro_id, [{ nombre: 'Cerveza', cantidad: 3, importeCentavos: 19500 }]);
+      });
+      await pagina.getByText(/El total cambió: ahora son \$195\.00/).waitFor();
+    },
+    'mesa-sin-respuesta': async () => {
+      await confirmar();
+      await pagina.evaluate(() => {
+        for (let i = 0; i < 40; i += 1) window.__cuenta.perderRespuesta('tomarCuenta');
+      });
+      await tocarPagar();
+      await pagina.getByText(/^No nos llegó la respuesta/).waitFor();
+    },
+    'mesa-pagada': async () => {
+      await confirmar();
+      await tocarPagar();
+      await pagina.getByText(/^Listo: la cuenta de Ana/).waitFor();
+    },
+    'mesa-ya-la-paga': async () => {
+      await confirmar();
+      await pagina.evaluate(() => {
+        window.__cuenta.fallarUnaVez('tomarCuenta', new window.__ErrorApi(409, 'CUENTA_YA_TOMADA', 'Beto ya paga esa cuenta.', { la_paga: { miembro_id: 'otro', alias: 'Beto' } }, 'r', null));
+      });
+      await tocarPagar();
+      await pagina.getByText('Beto ya paga la de Ana.').waitFor();
+    },
+    'mesa-ya-cerre': async () => {
+      await pagina.evaluate(() => window.__cierraElPersonal());
+      await pagina.getByRole('heading', { name: 'Marisol cerró tu cuenta.' }).waitFor();
+      await dejar(ANA);
+      await pagina.getByRole('region', { name: 'Cuentas que quedaron en la mesa' }).waitFor();
+    },
+    'mesa-ya-pague': async () => {
+      await pagina.evaluate(() => {
+        window.__cierraElPersonal();
+        window.__cuenta.validarPago('Marisol');
+      });
+      await dejar(ANA);
+      await pagina.getByRole('button', { name: /^Mi cuenta/ }).click().catch(() => undefined);
+      await pagina.getByText(/Tu pago ya se validó: la puede pagar otra persona/).waitFor();
+    },
+  };
+  /** Nada de la hoja se sale por los lados (la hoja desplaza por dentro: el documento no lo delata). */
+  const sinDesbordeEnLaHoja = async (etiqueta) => {
+    const fuera = await pagina.evaluate(() => {
+      const hoja = document.querySelector('[role="dialog"]');
+      if (!hoja) return ['no hay hoja abierta'];
+      const borde = hoja.getBoundingClientRect();
+      // El encabezado de `HojaInferior` mete su «×» con margen negativo en todas las hojas: no es de esta tarea.
+      return [...hoja.querySelectorAll('*')]
+        .filter((el) => el.tagName !== 'HEADER')
+        .filter((el) => {
+          const r = el.getBoundingClientRect();
+          return r.width > 0 && (r.right > borde.right + 1 || r.left < borde.left - 1 || (el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 1));
+        })
+        .slice(0, 3)
+        .map((el) => `${el.tagName} «${(el.textContent || '').trim().slice(0, 40)}»`);
+    });
+    for (const f of fuera) fallos.push(`${etiqueta}: se sale a lo ancho: ${f}`);
+  };
+  for (const [ancho, alto] of [[320, 568], [375, 667], [820, 1180]]) {
+    await pagina.setViewportSize({ width: ancho, height: alto });
+    for (const [modo, preparar] of Object.entries(t453)) {
+      const etiqueta = modo + ' ' + ancho + '×' + alto;
+      await pagina.goto(origen + '/captura-comensal.html?p=t453-' + modo);
+      await pagina.getByRole('button', { name: /^Mi (orden|cuenta)/ }).first().waitFor();
+      await preparar();
+      await pagina.waitForTimeout(600);
+      // Lo que se ve en el teléfono y, si la hoja desplaza, lo que queda debajo.
+      await pagina.screenshot({ path: join(salida, `${modo}-${ancho}x${alto}.png`) });
+      const desplazo = await pagina.evaluate(() => {
+        let desplazo = false;
+        for (const el of document.querySelectorAll('[role="dialog"], [role="dialog"] *')) {
+          if (el.scrollHeight > el.clientHeight + 8 && /auto|scroll/.test(getComputedStyle(el).overflowY)) {
+            el.scrollTop = el.scrollHeight;
+            desplazo = true;
+          }
+        }
+        return desplazo;
+      });
+      if (desplazo) await pagina.screenshot({ path: join(salida, `${modo}-${ancho}x${alto}-abajo.png`) });
+      await medir(etiqueta);
+      await sinDesbordeAncho(etiqueta);
+      await sinDesbordeEnLaHoja(etiqueta);
     }
   }
   await pagina.setViewportSize({ width: 390, height: 844 });

@@ -16,6 +16,19 @@ export type ResultadoCuenta =
   | { ok: false; motivo: 'rango' }
   /** El personal ya validó el pago: la propina quedó como estaba (409 `PAGO_YA_VALIDADO`, AC-37.8). */
   | { ok: false; motivo: 'pago_validado' }
+  /** La cuenta que quedó ya suma otra cosa: nada se movió (409 `TOTAL_CAMBIADO`, AC-31.14). */
+  | { ok: false; motivo: 'total_cambiado'; totalCentavos: number }
+  /** Otra persona se la quedó primero (409 `CUENTA_YA_TOMADA`, AC-31.15). */
+  | { ok: false; motivo: 'ya_tomada'; laPaga: { miembroId: string; alias: string } }
+  /** Ya no está en la mesa: el personal la pasó o le cancelaron todo (404 `MIEMBRO_NO_ENCONTRADO`). */
+  | { ok: false; motivo: 'no_esta' }
+  /** Quedó una cuenta en la mesa y nadie cierra la suya hasta que alguien la pague (409 `CUENTA_EN_LA_MESA`, AC-31.13). */
+  | { ok: false; motivo: 'cuenta_en_la_mesa' }
+  /**
+   * De «Yo pago la de Ana»: no hay respuesta, o no se puede leer, así que pudo hacerse o no; y el 429, que no contesta por
+   * un intento anterior. No se afirma nada (`repetirCambio.ts` los repite).
+   */
+  | { ok: false; motivo: 'sin_respuesta' | 'limite'; reintentarEn: number | null }
   | { ok: false; motivo: 'cuenta_abierta' | 'ocupado' | AvisoCuenta };
 
 export interface PropsUseCuenta {
@@ -210,6 +223,7 @@ export function useCuenta({ estado, servicio, activa, alCerrarse, alSalirDeLaMes
         (error) => {
           const codigo = codigoDe(error);
           if (codigo === 'PENDIENTES_SIN_CONFIRMAR') return { ok: false, motivo: 'pendientes' };
+          if (codigo === 'CUENTA_EN_LA_MESA') return { ok: false, motivo: 'cuenta_en_la_mesa' };
           if (codigo === 'TOTAL_FUERA_DE_RANGO') return { ok: false, motivo: 'rango' };
           return null;
         },
@@ -249,7 +263,41 @@ export function useCuenta({ estado, servicio, activa, alCerrarse, alSalirDeLaMes
     [accion, servicio],
   );
 
-  return { cuenta, cargando, aviso, miCuenta, cerrar, cambiarPropina, yaPague, refrescar };
+  /**
+   * «Yo pago la de Ana» (AC-31.14 a AC-31.16): con el total que se vio. Lo que no deja saber si se hizo no sale como aviso
+   * («tu cuenta sigue como estaba» sería afirmarlo): lo cuenta quien llama.
+   */
+  const tomar = useCallback(
+    (miembroId: string, totalVistoCentavos: number) =>
+      accion(
+        () => servicio.tomarCuenta(miembroId, totalVistoCentavos),
+        (error) => {
+          const codigo = codigoDe(error);
+          const detalles = error instanceof ErrorApi ? (error.detalles as Record<string, unknown>) : {};
+          if (codigo === 'TOTAL_CAMBIADO' && typeof detalles.total_centavos === 'number') return { ok: false, motivo: 'total_cambiado', totalCentavos: detalles.total_centavos };
+          if (codigo === 'CUENTA_YA_TOMADA') {
+            const paga = (detalles.la_paga ?? {}) as { miembro_id?: string; alias?: string };
+            return { ok: false, motivo: 'ya_tomada', laPaga: { miembroId: paga.miembro_id ?? '', alias: paga.alias ?? 'Otra persona' } };
+          }
+          if (codigo === 'MIEMBRO_NO_ENCONTRADO') return { ok: false, motivo: 'no_esta' };
+          if (codigo === 'PAGO_YA_VALIDADO') {
+            etag.current = null;
+            queueMicrotask(() => void refrescar());
+            return { ok: false, motivo: 'pago_validado' };
+          }
+          if (codigo === 'TOTAL_FUERA_DE_RANGO') return { ok: false, motivo: 'rango' };
+          const reintentarEn = error instanceof ErrorApi ? error.reintentarEn : null;
+          const clase = claseDeError(error);
+          if (clase === 'limite') return { ok: false, motivo: 'limite', reintentarEn };
+          // Sin respuesta, 408, 5xx o un 200 que no se deja leer: la petición pudo llegar.
+          if (!(error instanceof ErrorApi) || error.estado < 400 || error.estado === 408 || error.estado >= 500) return { ok: false, motivo: 'sin_respuesta', reintentarEn };
+          return null;
+        },
+      ),
+    [accion, servicio, refrescar],
+  );
+
+  return { cuenta, cargando, aviso, miCuenta, cerrar, cambiarPropina, yaPague, tomar, refrescar };
 }
 
 export type ControladorCuenta = ReturnType<typeof useCuenta>;

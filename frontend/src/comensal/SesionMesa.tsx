@@ -20,12 +20,15 @@ import { HojaAgregar } from './llave/HojaAgregar';
 import { HojaUnirme, MENSAJES_UNIRSE } from './llave/HojaUnirme';
 import { HojaAjustes } from './cuenta/HojaAjustes';
 import { BarraCuenta } from './cuenta/BarraCuenta';
+import { CuentasEnLaMesa, textoDeResultado } from './cuenta/CuentasEnLaMesa';
 import { HojaCuenta } from './cuenta/HojaCuenta';
+import cuentaEstilos from './cuenta/Cuenta.module.css';
 import { almacenPropinaLocal, type AlmacenPropina } from './cuenta/propina';
 import { servicioCuentaReal, type ServicioCuenta } from './cuenta/servicioCuenta';
 import type { AlmacenCierre } from './cuenta/almacenCierre';
 import { useCierreDelPersonal } from './cuenta/useCierreDelPersonal';
 import { useCuenta } from './cuenta/useCuenta';
+import { useTomarCuenta } from './cuenta/useTomarCuenta';
 import type { AlmacenFiltros } from './menu/filtros';
 import { MenuVista, type PropsMenuVista } from './menu/Menu';
 import { servicioMenuReal, type ServicioMenu } from './menu/servicioMenu';
@@ -126,6 +129,14 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
     activa: cuentaAbierta,
     alCerrarse: entrada.cerrarMesa,
     alSalirDeLaMesa: entrada.fueraDeLaMesa,
+  });
+  // «Yo pago la de Ana» (T-4.53): por encima de las hojas, para que cerrar una no pierda un pago sin respuesta.
+  const tomar = useTomarCuenta({
+    estado: vista.fase === 'lista' ? vista.estado : null,
+    enLaMesa: vista.fase === 'lista',
+    tomar: cuenta.tomar,
+    releer: entrada.releer,
+    miCuenta: cuenta.miCuenta,
   });
   const ubicacion = useLocation();
   const ruta = ubicacion.pathname;
@@ -351,7 +362,45 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
   const cerrarHojaCuenta = () => {
     cierre.alCerrarLaHoja();
     setCuentaAbierta(false);
+    // Lo que se dijo ya se vio; lo que siga sin respuesta se sigue comprobando.
+    tomar.volver();
+    tomar.olvidarResultado();
   };
+  const cerrarHojaOrden = () => {
+    setOrdenAbierta(false);
+    tomar.olvidarResultado();
+  };
+  const conCuentaDejada = tomar.cuentas.length > 0 || tomar.intento !== null;
+  const miCuentaPagada = cuenta.miCuenta === 'pagada' || Boolean(cuenta.cuenta?.pago_validado);
+  /** En «Mi orden», la mesa de todos: la cuenta que quedó y, de ahí, a confirmarla en la hoja de la cuenta. */
+  const enLaMesaDeLaOrden =
+    conCuentaDejada || tomar.resultado
+      ? {
+          conMesero: conCuentaDejada,
+          contenido: (
+            <>
+              {tomar.resultado && (
+                <p className={tomar.resultado.r.tipo === 'tomada' ? cuentaEstilos.exito : cuentaEstilos.estado} role="status">
+                  {textoDeResultado(tomar.resultado.r, cuenta.miCuenta !== 'pidiendo', tomar.cuentas.length > 0)}
+                </p>
+              )}
+              {conCuentaDejada && (
+                <CuentasEnLaMesa
+                  tomar={tomar}
+                  pagado={miCuentaPagada}
+                  onElegir={(id) => {
+                    if (tomar.enviando) return;
+                    setOrdenAbierta(false);
+                    setCuentaAbierta(true);
+                    tomar.elegir(id);
+                  }}
+                  llamarMesero={<LlamarMesero controlador={orden} conFallo />}
+                />
+              )}
+            </>
+          ),
+        }
+      : undefined;
   // Al irse la hoja, si quien la abrió ya no está (se abrió sola, o desde la orden), el foco queda en «Mi cuenta».
   const barraCuenta = useRef<HTMLButtonElement>(null);
   const habiaHojaCuenta = useRef(false);
@@ -434,9 +483,10 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
     {vista.fase === 'lista' && (
       <HojaOrden
         abierta={ordenAbierta}
-        onCerrar={() => setOrdenAbierta(false)}
+        onCerrar={cerrarHojaOrden}
         controlador={orden}
         estado={vista.estado}
+        enLaMesa={enLaMesaDeLaOrden}
         onAbrirPlatillo={(id) => {
           setOrdenAbierta(false);
           navigate(`${base}/platillo/${id}`);
@@ -468,6 +518,7 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
           almacenPropina={almacenPropina}
           sinPedir={cierre.sinPedir}
           llamarMesero={<LlamarMesero controlador={orden} conFallo />}
+          tomar={tomar}
           onAjustes={() => {
             cerrarHojaCuenta();
             setAjustesAbiertos(true);

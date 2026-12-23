@@ -580,6 +580,7 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
         if (otra) throw conflicto('CUENTA_YA_TOMADA', `La cuenta de ${x.alias} la tiene ${otra.alias}.`);
         throw conflicto('COMENSAL_FUERA_DE_LA_MESA', 'Ese comensal ya no está en la mesa.');
       }
+      if (x.cuenta.estado === 'pagada') throw conflicto('PAGO_YA_VALIDADO', 'El pago de esta cuenta ya está validado.');
       if (d.cuenta.estado !== 'pidiendo') throw conflicto('DESTINO_NO_DISPONIBLE', 'Esa cuenta ya no admite más cargos: elige a quien siga pidiendo.');
       moverCuenta(x, d);
       estadoDeLaMesa(m);

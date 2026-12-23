@@ -1,7 +1,8 @@
 import { erroresDePeticion } from '../admin/gestion/utilesContrato';
 import type { CuentaComensal, Partida, PendientesAlCerrar, ServicioCuenta } from '../comensal/cuenta/servicioCuenta';
+import type { SesionEstado } from '../comensal/entrada/servicio';
 import type { ItemDeOrden } from '../comensal/orden/servicioOrden';
-import type { ErrorApi } from '../compartido/http';
+import { ErrorApi } from '../compartido/http';
 import { errorSimulado } from './servicioEntradaSimulado';
 
 type Metodo = keyof ServicioCuenta;
@@ -20,7 +21,21 @@ export interface OpcionesCuentaSimulado {
   pendientesCentavos?: number;
   /** Cada vez que la cuenta cambia en el servidor (lo que luego entrega el canal como un cambio de mi estado). */
   alCambiar?: (cuenta: CuentaComensal) => void;
+  /** Cada vez que cambian las cuentas que quedaron en la mesa (lo que entrega `GET /p/sesion` en `cuentas_en_la_mesa`). */
+  alCambiarMesa?: (cuentas: CuentaEnLaMesa[]) => void;
 }
+
+export type CuentaEnLaMesa = NonNullable<SesionEstado['cuentas_en_la_mesa']>[number];
+
+/** Una cuenta que alguien dejó en la mesa, como la arma quien escribe una prueba. */
+export interface CuentaDejada {
+  miembroId: string;
+  alias: string;
+  color?: string;
+  platillos?: { nombre: string; cantidad: number; importeCentavos: number }[];
+}
+
+const DEJADOS_BASE = [{ nombre: 'Cerveza', cantidad: 2, importeCentavos: 13000 }];
 
 const PARTIDAS_BASE = [
   { nombre: 'Enchiladas suizas', cantidad: 2, subtotalCentavos: 29000 },
@@ -41,10 +56,15 @@ export function crearServicioCuentaSimulado(opciones: OpcionesCuentaSimulado = {
   let pendientes = opciones.pendientesSinConfirmar ?? 0;
   /** La propina declarada se queda en el miembro al reabrir (`ciclo.reabrir_cuenta`), aunque abierta no se vea. */
   let declarada: number | null = null;
+  /** Las cuentas que quedaron en la mesa (`ciclo.cuentas_en_la_mesa`) y quién se quedó con las que ya no están. */
+  let enLaMesa: CuentaEnLaMesa[] = [];
+  const tomadas = new Map<string, { miembro_id: string; alias: string }>();
   const llamadas: { metodo: Metodo; argumentos: unknown[] }[] = [];
   const fallos: Partial<Record<Metodo, ErrorApi[]>> = {};
   const retenidas: Partial<Record<Metodo, Promise<void>>> = {};
   const tardias: Partial<Record<Metodo, Promise<void>>> = {};
+  /** Acciones que el servidor aplica y cuya respuesta no llega. */
+  const perdidas: Partial<Record<Metodo, number>> = {};
 
   const partidas: Partida[] = (opciones.partidas ?? PARTIDAS_BASE).map((p) => ({
     item_id: `00000000-0000-4000-8000-0000000b${String(++n).padStart(4, '0')}`,
@@ -85,6 +105,12 @@ export function crearServicioCuentaSimulado(opciones: OpcionesCuentaSimulado = {
     version += 1;
     opciones.alCambiar?.(structuredClone(cuenta));
   };
+  const conTotal = (c: Omit<CuentaEnLaMesa, 'total_centavos'>): CuentaEnLaMesa => ({ ...c, total_centavos: c.platillos.reduce((t, p) => t + p.importe_centavos, 0) });
+  const platillosDejados = (platillos: NonNullable<CuentaDejada['platillos']>) =>
+    platillos.map((p) => ({ platillo_id: `00000000-0000-4000-8000-0000000f${String(++n).padStart(4, '0')}`, nombre: p.nombre, cantidad: p.cantidad, importe_centavos: p.importeCentavos }));
+  const avisarMesa = () => opciones.alCambiarMesa?.(structuredClone(enLaMesa));
+  /** Rechazo con `detalles`, como la envoltura del contrato. */
+  const conflicto = (codigo: string, mensaje: string, detalles: Record<string, unknown>) => new ErrorApi(409, codigo, mensaje, detalles, 'req-simulado', null);
   const validar = (esquema: string, cuerpo: unknown) => {
     if (erroresDePeticion(esquema, cuerpo)) throw errorSimulado(422, 'PAYLOAD_INVALIDO', 'Dato inválido.');
   };
@@ -93,6 +119,10 @@ export function crearServicioCuentaSimulado(opciones: OpcionesCuentaSimulado = {
   async function responder(metodo: Metodo) {
     const foto = copia();
     await tardias[metodo];
+    if (perdidas[metodo]) {
+      perdidas[metodo]! -= 1;
+      throw new ErrorApi(0, 'SIN_RED', 'No pudimos conectarnos.', {}, 'req-simulado', null);
+    }
     return foto;
   }
 
@@ -109,6 +139,11 @@ export function crearServicioCuentaSimulado(opciones: OpcionesCuentaSimulado = {
       await entrar('cerrar', propina, pend);
       validar('CerrarMiCuenta', { propina_centavos: propina, ...(pend ? { pendientes: pend } : {}) });
       if (cuenta.estado !== 'pidiendo') return responder('cerrar'); // cerrarla otra vez devuelve la cuenta tal cual
+      // T-4.52: con una cuenta en la mesa nadie cierra la suya, y se dice antes que «pendientes».
+      if (enLaMesa.length > 0) {
+        const c = enLaMesa[0]!;
+        throw conflicto('CUENTA_EN_LA_MESA', `La cuenta de ${c.alias} quedó en la mesa. Alguien tiene que pagarla para que cierren las demás.`, { cuentas: enLaMesa.map(({ miembro_id, alias, total_centavos }) => ({ miembro_id, alias, total_centavos })) });
+      }
       if (pendientes > 0 && !pend) throw errorSimulado(409, 'PENDIENTES_SIN_CONFIRMAR', 'Tienes platillos sin confirmar.');
       if (cuenta.consumo_centavos + (propina ?? 0) > TOPE_TOTAL_CENTAVOS) {
         throw errorSimulado(422, 'TOTAL_FUERA_DE_RANGO', 'El total de tu cuenta pasa del máximo.');
@@ -129,6 +164,38 @@ export function crearServicioCuentaSimulado(opciones: OpcionesCuentaSimulado = {
       if (cuenta.consumo_centavos + propina > TOPE_TOTAL_CENTAVOS) throw errorSimulado(422, 'TOTAL_FUERA_DE_RANGO', 'El total de tu cuenta pasa del máximo.');
       actualizar({ propina_centavos: propina });
       return responder('cambiarPropina');
+    },
+    async tomarCuenta(miembroId, totalVistoCentavos) {
+      await entrar('tomarCuenta', miembroId, totalVistoCentavos);
+      validar('TomarCuenta', { total_visto_centavos: totalVistoCentavos });
+      // El orden de `correcciones.tomar_cuenta`: quién la tiene ya, mi pago, si sigue en la mesa y el total.
+      const paga = tomadas.get(miembroId);
+      if (paga) {
+        if (paga.miembro_id === cuenta.miembro_id) return responder('tomarCuenta');
+        throw conflicto('CUENTA_YA_TOMADA', `${paga.alias} ya paga esa cuenta.`, { la_paga: paga });
+      }
+      if (cuenta.pago_validado) throw errorSimulado(409, 'PAGO_YA_VALIDADO', 'Tu pago ya se validó.');
+      const dejada = enLaMesa.find((c) => c.miembro_id === miembroId);
+      if (!dejada) throw errorSimulado(404, 'MIEMBRO_NO_ENCONTRADO', 'Esa cuenta ya no está en la mesa.');
+      if (dejada.total_centavos !== totalVistoCentavos) throw conflicto('TOTAL_CAMBIADO', 'El total cambió.', { miembro_id: miembroId, total_centavos: dejada.total_centavos });
+      const nuevas: Partida[] = dejada.platillos.map((p) => ({
+        ...partidas[0]!,
+        item_id: `00000000-0000-4000-8000-0000000b${String(++n).padStart(4, '0')}`,
+        platillo_id: p.platillo_id,
+        nombre: p.nombre,
+        cantidad: p.cantidad,
+        notas: null, // la nota de quien lo pidió no viaja a quien paga
+        precio_unitario: p.importe_centavos / p.cantidad / 100,
+        subtotal_centavos: p.importe_centavos,
+        pidio: miembroId,
+        responde: [{ miembro_id: cuenta.miembro_id, parte_pb: 10000, importe_centavos: p.importe_centavos }],
+      }));
+      tomadas.set(miembroId, { miembro_id: cuenta.miembro_id, alias: 'yo' });
+      enLaMesa = enLaMesa.filter((c) => c.miembro_id !== miembroId);
+      // Sólo se mueven los cargos: la propina, el estado y quién la cerró quedan; el aviso de «ya pagué» se borra.
+      actualizar({ partidas: [...cuenta.partidas, ...nuevas], consumo_centavos: cuenta.consumo_centavos + dejada.total_centavos, aviso_pagado_en: null });
+      avisarMesa();
+      return responder('tomarCuenta');
     },
     async yaPague() {
       await entrar('yaPague');
@@ -187,8 +254,35 @@ export function crearServicioCuentaSimulado(opciones: OpcionesCuentaSimulado = {
       declarada = cuenta.propina_centavos ?? declarada;
       actualizar({ estado: 'pidiendo', propina_centavos: null, cerrada: null, aviso_pagado_en: null, pago_validado: null });
     },
+    /** El personal dejó la cuenta de alguien en la mesa («perdió su lugar»). */
+    dejarEnLaMesa(dejada: CuentaDejada) {
+      tomadas.delete(dejada.miembroId);
+      enLaMesa = [...enLaMesa, conTotal({ miembro_id: dejada.miembroId, alias: dejada.alias, color_avatar: dejada.color ?? '#B8860B', platillos: platillosDejados(dejada.platillos ?? DEJADOS_BASE) })];
+      avisarMesa();
+    },
+    /** Le cancelaron o le agregaron platillos a la cuenta que quedó: cambia su total. */
+    cambiarLaDejada(miembroId: string, platillos: NonNullable<CuentaDejada['platillos']>) {
+      enLaMesa = enLaMesa.map((c) => (c.miembro_id === miembroId ? conTotal({ ...c, platillos: platillosDejados(platillos) }) : c));
+      avisarMesa();
+    },
+    /** Deja de estar en la mesa: el personal la pasó, o le cancelaron todo y salió sola. */
+    quitarDeLaMesa(miembroId: string) {
+      enLaMesa = enLaMesa.filter((c) => c.miembro_id !== miembroId);
+      avisarMesa();
+    },
+    /** Otra persona de la mesa se la quedó primero. */
+    otroLaToma(miembroId: string, paga: { miembro_id: string; alias: string }) {
+      tomadas.set(miembroId, paga);
+      enLaMesa = enLaMesa.filter((c) => c.miembro_id !== miembroId);
+      avisarMesa();
+    },
+    enLaMesa: () => structuredClone(enLaMesa),
     fijarPendientes(cantidad: number) {
       pendientes = cantidad;
+    },
+    /** La próxima acción se hace, pero su respuesta se pierde (la red se cae al volver). */
+    perderRespuesta(metodo: Metodo) {
+      perdidas[metodo] = (perdidas[metodo] ?? 0) + 1;
     },
     /** El servidor aplica la acción ya; la respuesta llega al soltar. */
     retenerRespuesta(metodo: Metodo) {
