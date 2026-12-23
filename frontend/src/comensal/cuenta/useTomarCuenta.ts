@@ -127,6 +127,8 @@ export function useTomarCuenta({ estado, enLaMesa, tomar, releer, releerCuenta, 
   }
 
   // Sin respuesta, pero mi cuenta ya trae sus platillos: se hizo, y no hace falta preguntar más (también tras dejarlo).
+  // Vale porque cada cargo tiene un solo responsable: si algún día se parten platillos, uno de Ana podría estar en mi
+  // cuenta antes de pagar la suya.
   const enDuda = intento?.miembroId ?? (resultado?.r.tipo === 'dejado' ? resultado.r.miembroId : null);
   const yaEnLaMia = enDuda !== null && Boolean(partidas?.some((p) => p.pidio === enDuda));
   useEffect(() => {
