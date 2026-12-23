@@ -20,7 +20,8 @@ import { psqlEn, urlDeLaBase } from './comun.mjs';
 
 const CARPETA = fileURLToPath(new URL('.', import.meta.url));
 const GUIONES = ['verificar-eventos', 'verificar-pwa', 'verificar-personal', 'verificar-camara', 'verificar-panel'];
-const PLAZO_MS = 6 * 60_000;
+// El doble del más lento en GitHub (`verificar-panel`, 293 s el 23 de diciembre de 2026).
+const PLAZO_MS = 10 * 60_000;
 
 const CON_FORMA_DE_CREDENCIAL = [
   ['una llave en una dirección', /llave#[A-Za-z0-9_-]{8,}/],
