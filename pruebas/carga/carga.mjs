@@ -40,7 +40,7 @@ const a = Object.fromEntries(
 );
 const num = (k, d) => (a[k] === undefined ? d : Number(a[k]));
 const ESC = a.escenario ?? "sabado";
-const BASE = a.base ?? "http://127.0.0.1:8000";
+const BASE = a.base ?? "http://localhost:8000";
 const manifiesto = JSON.parse(fs.readFileSync(a.manifiesto, "utf8"));
 const padre = a.padre ? Number(a.padre) : a["pid-archivo"] ? Number(fs.readFileSync(a["pid-archivo"], "utf8")) : null;
 

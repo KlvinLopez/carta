@@ -29,6 +29,7 @@ nueva para medir, nunca `carta_db` ni la de pruebas), y con `ENTORNO=staging` s�
 `--confirmo-staging` **y** `--base-esperada <nombre>`, y se niega si `current_database()` no es ése
 (lo corre Calvin con la URL de la base de staging; esta sesión no tiene acceso a ella, 04 §8 T-4.4,
 nota de la maestra punto 5). Nunca con `produccion`: sale con 2 sin conectarse.
+En staging pide además las dos direcciones, `DOMINIO` y `DOMINIO_PANEL` (ADR-023).
 
 **El manifiesto** (`--salida`) lleva credenciales de prueba en claro (los códigos de las mesas, los
 PIN y la cookie de cada aparato): se abre ya con permisos 0600 (también si existía con otros, y sin

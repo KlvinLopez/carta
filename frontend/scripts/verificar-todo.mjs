@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Los cuatro `verificar-*` a la vez: el trabajo «Guiones de Chromium» de la CI, y vale igual en local.
+ * Los cinco `verificar-*` a la vez: el trabajo «Guiones de Chromium» de la CI, y vale igual en local.
  *
  *   node frontend/scripts/verificar-todo.mjs      # con lo que pide `comun.mjs` (playwright, psql, base local, build)
  *
@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url';
 import { psqlEn, urlDeLaBase } from './comun.mjs';
 
 const CARPETA = fileURLToPath(new URL('.', import.meta.url));
-const GUIONES = ['verificar-eventos', 'verificar-pwa', 'verificar-personal', 'verificar-camara'];
+const GUIONES = ['verificar-eventos', 'verificar-pwa', 'verificar-personal', 'verificar-camara', 'verificar-panel'];
 const PLAZO_MS = 6 * 60_000;
 
 const CON_FORMA_DE_CREDENCIAL = [

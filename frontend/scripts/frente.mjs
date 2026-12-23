@@ -1,0 +1,166 @@
+/**
+ * El frente de `verificar-panel.mjs` (T-4.41): lo que en producción son Cloudflare y Google, en la máquina.
+ *
+ * - **Dos nombres del mismo sitio y con HTTPS**, como en producción: `carta.test` y `panel.carta.test`. Con `localhost`
+ *   y `panel.localhost` el navegador vería dos sitios distintos, y las cookies, `Sec-Fetch-Site` y las ventanas
+ *   saldrían bien por la razón equivocada. El certificado es desechable, se crea en cada corrida en una carpeta
+ *   temporal y el navegador lo acepta sólo por la huella de su llave (no apaga la verificación: con ella apagada no hay
+ *   *service worker*).
+ * - Reenvía a la API que diga `destino` (la de hoy, la de `v0.2.0` o la del filtro apagado), conservando el `Host`.
+ * - Un proveedor de acceso simulado: las direcciones de Google que usa el SDK resuelven aquí. Todo lo demás no resuelve.
+ * - Puede ir lento (`retraso`) o cortarse (`cortado`), y anota cada petición que le llega.
+ */
+import { execFileSync } from 'node:child_process';
+import { createHash, X509Certificate } from 'node:crypto';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { request } from 'node:http';
+import { createServer } from 'node:https';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+export const HOST_CARTA = 'carta.test';
+export const HOST_PANEL = 'panel.carta.test';
+const DE_GOOGLE = ['identitytoolkit.googleapis.com', 'securetoken.googleapis.com', 'apis.google.com'];
+
+/** Lo que la API necesita para que el panel pueda hablar con el proveedor (como en producción). */
+export const POLITICA_DE_ACCESO = {
+  FIREBASE_CSP_CONNECT_SRC: 'https://identitytoolkit.googleapis.com https://securetoken.googleapis.com',
+  FIREBASE_CSP_SCRIPT_SRC: 'https://apis.google.com',
+  FIREBASE_CSP_FRAME_SRC: 'https://carta-guion.firebaseapp.com',
+};
+
+/** La configuración pública de un proyecto que no existe, para construir las dos versiones del panel. */
+export const PROVEEDOR_FALSO = {
+  VITE_FIREBASE_API_KEY: 'clave-falsa-de-guion',
+  VITE_FIREBASE_AUTH_DOMAIN: 'carta-guion.firebaseapp.com',
+  VITE_FIREBASE_PROJECT_ID: 'carta-guion',
+  VITE_FIREBASE_APP_ID: '1:1:web:guion',
+};
+
+/** Las variables del navegador sin las del proxy de la máquina: los nombres de aquí no salen a la red. */
+const sinProxy = () => Object.fromEntries(Object.entries(process.env).filter(([nombre]) => !/proxy/i.test(nombre)));
+
+function certificado(carpeta) {
+  const llave = join(carpeta, 'llave.pem');
+  const cert = join(carpeta, 'cert.pem');
+  execFileSync(
+    'openssl',
+    ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-keyout', llave, '-out', cert, '-subj', `/CN=${HOST_CARTA}`,
+      '-addext', `subjectAltName=DNS:${HOST_CARTA},DNS:${HOST_PANEL},${DE_GOOGLE.map((n) => `DNS:${n}`).join(',')}`],
+    { stdio: 'ignore' },
+  );
+  const pem = readFileSync(cert);
+  const huella = createHash('sha256').update(new X509Certificate(pem).publicKey.export({ type: 'spki', format: 'der' })).digest('base64');
+  return { key: readFileSync(llave), cert: pem, huella };
+}
+
+/**
+ * El proveedor simulado. `token` es el que la API de los guiones acepta como dueño (el SDK lo manda tal cual). Lo que
+ * un correo de verdad llevaría (el enlace) se queda en `enlaces`.
+ */
+function proveedor({ token, uid }) {
+  const enlaces = [];
+  const desconocidas = [];
+  const correo = 'duena@ejemplo.com';
+  const respuesta = (ruta, cuerpo) => {
+    if (ruta.endsWith('accounts:sendOobCode')) {
+      enlaces.push(JSON.parse(cuerpo).continueUrl);
+      return { email: correo };
+    }
+    if (ruta.endsWith('accounts:signInWithEmailLink')) {
+      return { localId: uid, email: correo, idToken: token, refreshToken: 'refresco-de-guion', expiresIn: '3600', isNewUser: false };
+    }
+    if (ruta.endsWith('accounts:lookup')) {
+      return { users: [{ localId: uid, email: correo, emailVerified: true, validSince: '0', createdAt: '0', lastLoginAt: '0', providerUserInfo: [{ providerId: 'password', email: correo, federatedId: correo, rawId: correo }] }] };
+    }
+    if (ruta.endsWith('/token')) {
+      return { access_token: token, id_token: token, refresh_token: 'refresco-de-guion', expires_in: '3600', token_type: 'Bearer', user_id: uid, project_id: '1' };
+    }
+    return null;
+  };
+
+  function atender(peticion, salida, cuerpo) {
+    const ruta = peticion.url.split('?')[0];
+    const abierto = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET,POST,OPTIONS' };
+    if (peticion.method === 'OPTIONS') return salida.writeHead(204, abierto).end();
+    if (peticion.headers.host === 'apis.google.com') {
+      return salida.writeHead(200, { 'content-type': 'text/javascript' }).end('window.__codigoDeGoogle = true;');
+    }
+    const datos = respuesta(ruta, cuerpo);
+    if (!datos) desconocidas.push(`${peticion.headers.host}${ruta}`);
+    salida.writeHead(datos ? 200 : 404, { ...abierto, 'content-type': 'application/json' }).end(JSON.stringify(datos ?? { error: { message: 'NOT_FOUND' } }));
+  }
+
+  return { atender, enlaces, desconocidas };
+}
+
+export async function abrirFrente({ token, uid }) {
+  const carpeta = mkdtempSync(join(tmpdir(), 'carta-frente-'));
+  const borrar = () => rmSync(carpeta, { recursive: true, force: true });
+  process.on('exit', borrar);
+  const { key, cert, huella } = certificado(carpeta);
+  const google = proveedor({ token, uid });
+
+  const estado = { destino: null, retraso: 0, cortado: false };
+  /** Cada petición a la carta o al panel: lo que hace falta para saber qué mandó el navegador. */
+  const peticiones = [];
+
+  function reenviar(peticion, salida) {
+    const nombre = peticion.headers.host.replace(/:\d+$/, '');
+    const anotada = { host: nombre, metodo: peticion.method, url: peticion.url, cabeceras: peticion.headers, estado: null };
+    peticiones.push(anotada);
+    if (estado.cortado) return peticion.socket.destroy();
+    const enviar = () => {
+      const adentro = request(
+        { host: '127.0.0.1', port: estado.destino, method: peticion.method, path: peticion.url, headers: { ...peticion.headers, 'x-forwarded-proto': 'https' } },
+        (respuesta) => {
+          anotada.estado = respuesta.statusCode;
+          salida.writeHead(respuesta.statusCode, respuesta.headers);
+          salida.flushHeaders();
+          respuesta.pipe(salida);
+        },
+      );
+      adentro.on('error', () => salida.destroy());
+      salida.on('close', () => adentro.destroy());
+      peticion.pipe(adentro);
+    };
+    if (estado.retraso) setTimeout(enviar, estado.retraso);
+    else enviar();
+  }
+
+  const servidor = createServer({ key, cert }, (peticion, salida) => {
+    if (!DE_GOOGLE.includes(peticion.headers.host)) return reenviar(peticion, salida);
+    const trozos = [];
+    peticion.on('data', (trozo) => trozos.push(trozo));
+    peticion.on('end', () => google.atender(peticion, salida, Buffer.concat(trozos).toString('utf8')));
+  });
+  await new Promise((listo) => servidor.listen(0, '127.0.0.1', listo));
+  const { port: puerto } = servidor.address();
+
+  const reglas = [
+    `MAP ${HOST_CARTA} 127.0.0.1`,
+    `MAP ${HOST_PANEL} 127.0.0.1`,
+    ...DE_GOOGLE.map((nombre) => `MAP ${nombre} 127.0.0.1:${puerto}`),
+    'MAP * ~NOTFOUND',
+  ];
+
+  return {
+    puerto,
+    carta: `https://${HOST_CARTA}:${puerto}`,
+    panel: `https://${HOST_PANEL}:${puerto}`,
+    /** Para `chromium.launch`. */
+    opciones: {
+      env: sinProxy(),
+      args: [`--host-resolver-rules=${reglas.join(',')}`, `--ignore-certificate-errors-spki-list=${huella}`, '--no-proxy-server'],
+    },
+    google,
+    peticiones,
+    estado,
+    cerrar: () => {
+      servidor.closeAllConnections();
+      servidor.close();
+      process.off('exit', borrar);
+      borrar();
+    },
+  };
+}

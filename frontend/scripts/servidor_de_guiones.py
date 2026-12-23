@@ -4,6 +4,11 @@ En una máquina de pruebas no hay Firebase, y sin dueño no se puede autorizar e
 que este módulo sustituye `obtener_verificador` por uno que acepta un único token, que `comun.mjs` genera en cada
 corrida, como el dueño de la semilla. Todo lo demás es la app tal cual.
 
+Con `CARTA_GUION_JUNTO=1` la app corre con **la separación apagada** (T-4.41): `/admin` y `/api/v1/admin` se atienden
+como si hubieran llegado al panel, también en la carta, y sin `Cross-Origin-Opener-Policy`. Es el control de los
+ataques de `verificar-panel.mjs`: con el panel dentro de la carta tienen que funcionar; si no, el ataque está mal
+escrito y su «bloqueado» no dice nada.
+
 Se niega a cargar fuera de desarrollo, contra una base que no esté en esta máquina (ni con parámetros en la URL ni
 con las variables de libpq que cambian el destino) o sin un token largo. No viaja en la imagen (el `Dockerfile` sólo
 copia `frontend/dist` de `frontend/`).
@@ -19,6 +24,8 @@ import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
+
 from app.core.config import settings
 from app.core.firebase import (
     IdentidadFirebase,
@@ -26,7 +33,7 @@ from app.core.firebase import (
     obtener_verificador,
     sin_credencial,
 )
-from app.main import app
+from app.main import app as carta
 from scripts.seed import FIREBASE_UID_OPERADOR
 
 __all__ = ["app"]
@@ -82,4 +89,34 @@ class _VerificadorDeGuion(VerificadorFirebase):
 
 
 _verificador = _VerificadorDeGuion(proyecto="carta-guiones")
-app.dependency_overrides[obtener_verificador] = lambda: _verificador
+carta.dependency_overrides[obtener_verificador] = lambda: _verificador
+
+
+class _PanelEnLaCarta:
+    """La separación apagada. Va por fuera de todos los middlewares: cambia el `Host` antes de que lo lean."""
+
+    def __init__(self, dentro: ASGIApp) -> None:
+        self.dentro = dentro
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        ruta = scope.get("path", "")
+        del_panel = ruta == "/admin" or ruta.startswith(("/admin/", "/api/v1/admin"))
+        if scope["type"] != "http" or not del_panel:
+            await self.dentro(scope, receive, send)
+            return
+        cabeceras = [(k, v) for k, v in scope["headers"] if k != b"host"]
+        cabeceras.append((b"host", settings.DOMINIO_PANEL.encode()))
+
+        async def sin_aislamiento(mensaje: Message) -> None:
+            if mensaje["type"] == "http.response.start":
+                mensaje["headers"] = [
+                    (k, v)
+                    for k, v in mensaje["headers"]
+                    if k.lower() != b"cross-origin-opener-policy"
+                ]
+            await send(mensaje)
+
+        await self.dentro({**scope, "headers": cabeceras}, receive, sin_aislamiento)
+
+
+app: ASGIApp = _PanelEnLaCarta(carta) if os.environ.get("CARTA_GUION_JUNTO") == "1" else carta

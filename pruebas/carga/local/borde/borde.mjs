@@ -14,14 +14,14 @@
 //   staging   --base https://staging.carta.cooking. Para «directo», además --conectar <x>.up.railway.app:
 //             el CNAME que Railway dio para staging (Settings → Networking del servicio `api` de staging).
 //             Se conecta ahí y se manda Host y SNI de staging, como hizo la maestra el 11 de noviembre.
-//   local     --base http://127.0.0.1:8000 (o localhost) contra uvicorn arrancado con SECRETO_DEL_BORDE
+//   local     --base http://localhost:8000 contra uvicorn arrancado con SECRETO_DEL_BORDE
 //             en su entorno; para «borde» el guion añade la cabecera que pondría Cloudflare leyendo la
 //             MISMA variable de su propio entorno. El secreto nunca se imprime ni va en un argumento.
 //
 // Ejemplos:
 //   node borde.mjs --base https://staging.carta.cooking --prueba directo --conectar abc.up.railway.app --workers 2
 //   node borde.mjs --base https://staging.carta.cooking --prueba borde --codigos $CODIGOS --comensales 52
-//   SECRETO_DEL_BORDE=… node borde.mjs --base http://127.0.0.1:8000 --prueba directo --workers 2
+//   SECRETO_DEL_BORDE=… node borde.mjs --base http://localhost:8000 --prueba directo --workers 2
 // Antes de medir pide /health por el borde y exige (revisión de T-2.8, ronda 3, B1):
 //   - que la respuesta NO traiga X-Carta-Borde (si la trae, la regla es de respuesta: secreto expuesto);
 //   - que su cuerpo diga "borde": "vigente" (o "nuevo" con --esperar nuevo, en la rotación): sin regla o
@@ -45,7 +45,7 @@ const negarse = (motivo) => {
   process.exit(2);
 };
 
-const BASE = new URL(a.base ?? "http://127.0.0.1:8000");
+const BASE = new URL(a.base ?? "http://localhost:8000");
 const PERMITIDOS = new Set(["staging.carta.cooking", "127.0.0.1", "localhost"]);
 if (!PERMITIDOS.has(BASE.hostname)) negarse(`Sólo contra ${[...PERMITIDOS].join(", ")}; nunca contra producción.`);
 const LOCAL = BASE.hostname !== "staging.carta.cooking";

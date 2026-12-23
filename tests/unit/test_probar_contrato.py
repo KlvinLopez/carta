@@ -4,10 +4,20 @@ dice, contra el contrato real (`app.openapi()`).
 Antes se excluía con patrones sobre la ruta y atrapaban de más (`POST /p/eventos`, la analítica, y
 `DELETE …/foto`). Ahora la lista es cerrada, por método y ruta; si aparece una línea SSE o una
 subida `multipart` nueva, o una de las cinco desaparece o cambia de forma, esta prueba falla.
+
+Con dos direcciones (T-4.41), además: cada tanda pide con el `Host` de su dirección, y una pasada
+cuyas peticiones no llegaron a la API no puede quedar en verde.
 """
 
 from __future__ import annotations
 
+import json
+import re
+from pathlib import Path
+
+import pytest
+
+from app.core.sitios import CARTA, PANEL, Sitios
 from app.main import app
 from scripts import probar_contrato as pc
 
@@ -58,3 +68,33 @@ def test_lo_que_los_patrones_viejos_atrapaban_de_mas_si_se_prueba() -> None:
 def test_las_comprobaciones_son_todas_menos_positive_data_acceptance() -> None:
     assert "positive_data_acceptance" not in pc.COMPROBACIONES
     assert len(set(pc.COMPROBACIONES)) == len(pc.COMPROBACIONES) == 13
+
+
+def test_cada_tanda_prueba_las_rutas_de_su_direccion() -> None:
+    sitios = Sitios("carta.test", "panel.carta.test")
+    for ruta in app.openapi()["paths"]:
+        existe_en = sitios.sitios_de_ruta(ruta)
+        assert existe_en is not None
+        del_panel = re.search(pc.RUTAS_DEL_PANEL, ruta) is not None
+        # La tanda del panel lleva sólo lo del panel; la otra, lo que la carta sirve.
+        assert (PANEL if del_panel else CARTA) in existe_en, ruta
+
+
+@pytest.mark.parametrize(
+    ("respuestas", "llego"),
+    [
+        ([("/api/v1/admin/restaurantes", 404), ("/api/v1/admin/x", 410)], False),
+        ([("/health", 200), ("/api/v1/p/sesion", 404)], False),
+        ([("/api/v1/p/sesion", 404), ("/api/v1/admin/restaurantes", 401)], True),
+    ],
+)
+def test_una_pasada_que_no_llego_a_la_api_no_vale(
+    tmp_path: Path, respuestas: list[tuple[str, int]], llego: bool
+) -> None:
+    informe = tmp_path / "pasada.har"
+    entradas = [
+        {"request": {"url": f"http://127.0.0.1:8000{ruta}"}, "response": {"status": estado}}
+        for ruta, estado in respuestas
+    ]
+    informe.write_text(json.dumps({"log": {"entries": entradas}}), encoding="utf-8")
+    assert pc.llego_a_la_api(informe) is llego

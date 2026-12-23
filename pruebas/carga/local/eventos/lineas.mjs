@@ -27,7 +27,7 @@ const a = Object.fromEntries(
     return acc;
   }, []),
 );
-const BASE = new URL(a.base ?? "http://127.0.0.1:8000");
+const BASE = new URL(a.base ?? "http://localhost:8000");
 // Lista blanca (revisión de T-3.20, C2): una lista negra dejaba pasar `carta-produccion.up.railway.app`.
 const PERMITIDOS = new Set(["staging.carta.cooking", "127.0.0.1", "localhost"]);
 if (!PERMITIDOS.has(BASE.hostname)) {

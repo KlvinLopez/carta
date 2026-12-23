@@ -350,16 +350,19 @@ ejecutar() { # ejecutar <árbol> <base> <programa…>: con el código de ese ár
   shift 2
   cd "$arbol"
   exec env -u PGHOST -u PGPORT "${VACIAS[@]}" PYTHONPATH="$arbol" ENTORNO=desarrollo DOMINIO=localhost \
-    SECRET_KEY="$SECRETO" DATABASE_URL="$(url_de "$base_api")" ALMACEN_LOCAL_RUTA="$TMP/datos" "$@"
+    DOMINIO_PANEL="$PANEL" SECRET_KEY="$SECRETO" DATABASE_URL="$(url_de "$base_api")" ALMACEN_LOCAL_RUTA="$TMP/datos" "$@"
 }
 predespliegue() { # predespliegue <árbol> <base>: como en Railway, con ENTORNO=staging y variables de mentira
   (cd "$1" && env -u PGHOST -u PGPORT "${VACIAS[@]}" PYTHONPATH="$1" ENTORNO=staging DOMINIO=prueba.example \
-    SECRET_KEY="$SECRETO" SECRETO_DEL_BORDE="$BORDE" DATABASE_URL="$(url_de "$2")" R2_ENDPOINT=https://invalido.example \
+    DOMINIO_PANEL=panel.prueba.example SECRET_KEY="$SECRETO" SECRETO_DEL_BORDE="$BORDE" DATABASE_URL="$(url_de "$2")" R2_ENDPOINT=https://invalido.example \
     R2_ACCESS_KEY_ID=x R2_SECRET_ACCESS_KEY=x R2_BUCKET_PUBLICO=x R2_BUCKET_PRIVADO=x R2_URL_PUBLICA=https://invalido.example \
     "$PYTHON" scripts/predespliegue.py) >"$TMP/predespliegue" 2>&1 || { cat "$TMP/predespliegue"; fallar "predespliegue.py salió con error sobre $2"; }
 }
 PUERTO="$("$PYTHON" -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')"
-API="http://127.0.0.1:$PUERTO"
+# La API sabe por el `Host` si le habla la carta o el panel (ADR-023): se le llama por `localhost`, y
+# `dia_perdido.py` pone el del panel en lo del dueño.
+API="http://localhost:$PUERTO"
+PANEL="panel.localhost"
 encender_api() { # encender_api <árbol> <base>
   apagar_api
   if curl -s -o /dev/null "$API/health"; then fallar "la API anterior sigue contestando en el puerto"; fi
@@ -376,7 +379,7 @@ encender_api() { # encender_api <árbol> <base>
 }
 pausa() { "$PYTHON" -c "import time; time.sleep($1)"; }
 menu_responde() { [ "$(curl -s -o "$TMP/menu" -w '%{http_code}' "$API/api/v1/p/menu/la-ceiba")" = 200 ] && grep -q 'La Ceiba' "$TMP/menu"; }
-dia() { "$PYTHON" scripts/dia_perdido.py "$1" --api "$API" --estado "$TMP/estado.json" || fallar "el momento «$1» no salió como dice la guía"; }
+dia() { "$PYTHON" scripts/dia_perdido.py "$1" --api "$API" --panel "$PANEL" --estado "$TMP/estado.json" || fallar "el momento «$1» no salió como dice la guía"; }
 revision() { psq -d "$1" -c 'SELECT version_num FROM alembic_version'; }
 VIVA="carta_viva_${SUFIJO}"                             # la que está en producción
 NUEVA="carta_restauracion_$(date -u +%Y%m%d)_${SUFIJO}" # la de la guía, creada al lado
