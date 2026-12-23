@@ -75,9 +75,21 @@ o sin ninguna, sin gastar otro lugar. También cierra la carrera de dos cambios 
 segundo parte de donde lo dejó el primero y nadie queda en dos mesas.
 
 **Dura hasta que se usa el pase nuevo** (`olvidar_el_cambio`): el pase nuevo dice de cuál viene
-(`Invitado.anterior`) y la primera lectura de la mesa con él borra el registro. Desde ahí una copia
-del pase de antes no vale por el nuevo: ni dice en qué mesa está, ni entra como esa persona, ni la
-saca. Si el nuevo nunca llega a usarse, el registro vence a las 24 h, lo que vive un pase sin usarse.
+(`Invitado.anterior`) y la primera lectura de la mesa con él **vacía** el registro. Desde ahí una
+copia del pase de antes no vale por el nuevo: ni dice en qué mesa está, ni entra como esa persona, ni
+la saca. Si el nuevo nunca llega a usarse, el registro vence a las 24 h, lo que vive un pase sin
+usarse.
+
+Se vacía y no se borra porque una petición con el pase de antes puede llevar un rato esperando un
+candado: al tomarlo encuentra a su miembro `retirado` y, sin ninguna fila, lo creería alguien libre y
+lo sentaría en una segunda mesa. La fila vacía le dice «ése se cambió»: 503, y el teléfono repite con
+el pase que ya tiene. A quien **llega** con un pase ya olvidado (`_AlEmpezar`) no le toca nada de
+eso: es alguien libre, como quien salió.
+
+**Un rechazo a `cambiarme` dice si la persona sigue en otra mesa** y cuál (`sigue_en_mesa` en
+`detalles`, `_donde_sigue`): sólo con ese dato puede el teléfono asegurarle «sigues en la mesa 7». La
+suya pudo cerrarse, o validarse su pago, mientras miraba la pantalla. Sale de su pase: de la mesa
+nueva no dice nada.
 
 **Regenerar el código** conserva la sesión y la entrada cerrada (AC-33.6): la sesión no
 depende del código, sólo la mesa (decisión de T-2.1).
@@ -590,12 +602,14 @@ class _OtraMesa:
 
 
 async def _en_otra_mesa(
-    sesion: AsyncSession, invitado: Invitado | None, mesa: Mesa
+    sesion: AsyncSession, invitado: Invitado | None, mesa: Mesa | None
 ) -> _OtraMesa | None:
     """La otra mesa viva en la que el comensal de esta cookie sigue sin pagar (AC-34.1), o
-    `None` si está libre. Sin candados: con `cambiarme` se vuelve a comprobar con ellos."""
+    `None` si está libre; sin `mesa`, en la que sea. Sin candados: con `cambiarme` se vuelve a
+    comprobar con ellos."""
     if invitado is None:
         return None
+    no_es_esta = () if mesa is None else (SesionGrupal.mesa_id != mesa.id,)
     fila = (
         await sesion.execute(
             select(Mesa.id, Mesa.numero, Restaurante.nombre, Restaurante.slug)
@@ -608,7 +622,7 @@ async def _en_otra_mesa(
                 MiembroSesion.sesion_id == invitado.sesion_id,
                 SesionGrupal.restaurante_id == invitado.restaurante_id,
                 SesionGrupal.estado.in_(ESTADOS_SESION_VIVA),
-                SesionGrupal.mesa_id != mesa.id,
+                *no_es_esta,
                 MiembroSesion.estado.not_in(ESTADOS_MIEMBRO_LIBRE),
                 Mesa.activa.is_(True),
                 Restaurante.activo.is_(True),
@@ -663,27 +677,59 @@ class _OtraVuelta(Exception):
     esta petición esperaba: se vuelve a empezar desde donde quedó."""
 
 
-async def _seguir_el_cambio(sesion: AsyncSession, invitado: Invitado | None) -> _Cambio | None:
-    """A qué miembro pasó éste al cambiarse de mesa, si se cambió en las últimas 24 h (un salto).
-    Quien sólo salió, o a quien el personal quitó, no tiene registro: su pase no vuelve."""
+@dataclass
+class _AlEmpezar:
+    """Lo que esta petición encontró en su primera vuelta. `olvidado`: su pase ya era de alguien que
+    se cambió y usó el nuevo, así que para ella es alguien libre. Que se olvide **después** es otra
+    cosa (`_ya_se_cambio`)."""
+
+    olvidado: bool | None = None
+
+
+def _ocupado() -> ErrorCarta:
+    return ErrorCarta("SERVICIO_OCUPADO", "Intenta otra vez en un momento.", 503)
+
+
+async def _mirar_el_cambio(
+    sesion: AsyncSession, invitado: Invitado | None
+) -> tuple[_Cambio | None, bool]:
+    """A qué miembro pasó éste al cambiarse de mesa en las últimas 24 h (un salto), y si se cambió
+    pero ya no se dice a quién porque usó su pase nuevo (`olvidar_el_cambio`). Quien sólo salió, o a
+    quien el personal quitó, no tiene registro: ni una cosa ni la otra."""
     if invitado is None:
-        return None
+        return None, False
     guardada = await idempotencia.buscar(
         sesion, idempotencia.ambito(OPERACION_CAMBIO, invitado.miembro_id), CLAVE_CAMBIO
     )
     if guardada is None:
-        return None
-    try:
-        return _Cambio(
-            Invitado(
-                miembro_id=UUID(str(guardada.respuesta["miembro_id"])),
-                sesion_id=UUID(str(guardada.respuesta["sesion_id"])),
-                restaurante_id=UUID(str(guardada.respuesta["restaurante_id"])),
-            ),
-            tuple(UUID(str(x)) for x in guardada.respuesta["no_subieron"]),
-        )
-    except (KeyError, TypeError, ValueError):
-        return None
+        return None, False
+    if not guardada.respuesta:
+        return None, True
+    cambio = _Cambio(
+        Invitado(
+            miembro_id=UUID(str(guardada.respuesta["miembro_id"])),
+            sesion_id=UUID(str(guardada.respuesta["sesion_id"])),
+            restaurante_id=UUID(str(guardada.respuesta["restaurante_id"])),
+        ),
+        tuple(UUID(str(x)) for x in guardada.respuesta["no_subieron"]),
+    )
+    return cambio, False
+
+
+async def _seguir_el_cambio(sesion: AsyncSession, invitado: Invitado | None) -> _Cambio | None:
+    """A qué miembro pasó éste, si todavía se puede seguir."""
+    return (await _mirar_el_cambio(sesion, invitado))[0]
+
+
+async def _ya_se_cambio(sesion: AsyncSession, invitado: Invitado | None) -> None:
+    """Después de esperar un candado: quien ya no está en su mesa, ¿está libre o se cambió mientras
+    tanto? Si se cambió, tomarlo por alguien libre lo sentaría en dos mesas: `_OtraVuelta` si se le
+    puede seguir y, si ya usó su pase nuevo, 503. No vuelve si se cambió."""
+    cambio, olvidado = await _mirar_el_cambio(sesion, invitado)
+    if cambio is not None:
+        raise _OtraVuelta
+    if olvidado:
+        raise _ocupado()
 
 
 def _registrar_que_se_siguio(desde: Invitado | None, cambio: _Cambio) -> None:
@@ -715,20 +761,20 @@ async def _anotar_el_cambio(
 
 async def olvidar_el_cambio(sesion: AsyncSession, desde: UUID, hasta: UUID) -> None:
     """Quien se cambió ya usa su pase nuevo (el del miembro `hasta`): el de antes (`desde`) deja de
-    valer por él. Borra los registros que llevan de uno a otro, dos o más si se perdieron varias
+    valer por él. Vacía los registros que llevan de uno a otro, dos o más si se perdieron varias
     respuestas seguidas, y **no** el de `hasta`: ése es de un cambio posterior cuya respuesta
-    quizá se perdió. Repetirlo no escribe nada. Confirma si borró."""
-    borrados = False
+    quizá se perdió. Repetirlo no escribe nada. Confirma si vació alguno."""
+    vaciados = False
     for _ in range(MAX_CAMBIOS_SEGUIDOS):
         if desde == hasta:
             break
         cambio = await _seguir_el_cambio(sesion, Invitado(desde, desde, desde))
         if cambio is None:
             break
-        await idempotencia.olvidar(sesion, idempotencia.ambito(OPERACION_CAMBIO, desde))
-        borrados = True
+        await idempotencia.vaciar(sesion, idempotencia.ambito(OPERACION_CAMBIO, desde))
+        vaciados = True
         desde = cambio.invitado.miembro_id
-    if borrados:
+    if vaciados:
         await sesion.commit()
 
 
@@ -951,6 +997,7 @@ async def entrar(
       a ésta en una sola transacción, o no cambia nada (docstring del módulo). A quien está libre,
       o ya está en esta mesa, no le cambia nada."""
     momento = ahora or servicio_sesion.hora_actual()
+    al_empezar = _AlEmpezar()
     for _ in range(servicio_sesion.MAX_VUELTAS_ENTRAR):
         try:
             hecha = await _intentar_entrar(
@@ -967,11 +1014,18 @@ async def entrar(
                 clave=clave,
                 cambiarme=cambiarme,
                 momento=momento,
+                al_empezar=al_empezar,
             )
         except _OtraVuelta:
             await sesion.rollback()
             log.info("entrar: el mismo pase o el mismo intento ya entró; se vuelve a empezar")
             continue
+        except ErrorCarta as error:
+            if cambiarme and error.http < 500:
+                sigue = await _donde_sigue(sesion, invitado)
+                if sigue is not None:
+                    error.detalles = {**error.detalles, "sigue_en_mesa": sigue}
+            raise
         if invitado is None:
             return hecha
         # El pase nuevo recuerda con cuál se pidió, para olvidar el cambio cuando se use
@@ -980,7 +1034,22 @@ async def entrar(
         # lectura no escribe nada.
         mismo = invitado.miembro_id == hecha.miembro.id
         return replace(hecha, anterior=invitado.anterior if mismo else invitado.miembro_id)
-    raise ErrorCarta("SERVICIO_OCUPADO", "Intenta otra vez en un momento.", 503)
+    raise _ocupado()
+
+
+async def _donde_sigue(sesion: AsyncSession, invitado: Invitado | None) -> int | None:
+    """El número de la mesa en la que esta persona sigue tras un rechazo a cambiarse (AC-34.6), o
+    `None` si ya no está en ninguna o no se sabe. Se lee de nuevo, con el rechazo ya decidido: lo
+    que se vio al empezar pudo cambiar mientras tanto."""
+    for _ in range(MAX_CAMBIOS_SEGUIDOS + 1):
+        otra = await _en_otra_mesa(sesion, invitado, None)
+        if otra is not None:
+            return otra.numero
+        cambio = await _seguir_el_cambio(sesion, invitado)
+        if cambio is None:
+            break
+        invitado = cambio.invitado
+    return None
 
 
 async def _intentar_entrar(
@@ -998,6 +1067,7 @@ async def _intentar_entrar(
     clave: str | None,
     cambiarme: bool,
     momento: datetime,
+    al_empezar: _AlEmpezar,
 ) -> Entrada:
     """Una vuelta de `entrar`. `_OtraVuelta` si el mismo pase, o el mismo intento, ya entró
     mientras tanto."""
@@ -1028,15 +1098,20 @@ async def _intentar_entrar(
         # se cambió: el cambio confirma las dos cosas juntas, así que quien ya no lo ve en la de
         # antes ve también a dónde pasó.
         cambio: _Cambio | None = None
+        olvidado = False
         for _ in range(MAX_CAMBIOS_SEGUIDOS + 1):
             otra = await _en_otra_mesa(sesion, invitado, mesa)
-            siguiente = None if otra is not None else await _seguir_el_cambio(sesion, invitado)
+            if otra is not None:
+                break
+            siguiente, olvidado = await _mirar_el_cambio(sesion, invitado)
             if siguiente is None:
                 break
             _registrar_que_se_siguio(invitado, siguiente)
             invitado, cambio = siguiente.invitado, siguiente
         else:
             invitado = cambio = None
+        if al_empezar.olvidado is None:
+            al_empezar.olvidado = olvidado
         if otra is not None and not cambiarme:
             raise await _ya_en_otra_mesa(sesion, otra)
         if otra is None and cambio is not None:
@@ -1066,6 +1141,7 @@ async def _intentar_entrar(
             armados,
             clave,
             momento,
+            al_empezar,
         )
     except ErrorCarta as error:
         await sesion.rollback()  # suelta los candados; los detalles ya se armaron
@@ -1073,16 +1149,18 @@ async def _intentar_entrar(
         # (o de la mesa) y este rechazo ya no es verdad. Con unas cifras que no valieron, sólo si
         # ese cambio fue a esta mesa: la vuelta siguiente lo reconoce antes de llegar a ellas; si
         # fue a otra, volvería a probarlas y contarían dos intentos.
-        hecho = (
-            await _seguir_el_cambio(sesion, otra.invitado)
+        hecho, ya_olvidado = (
+            await _mirar_el_cambio(sesion, otra.invitado)
             if otra is not None and cambiarme
-            else None
+            else (None, False)
         )
         if hecho is not None and (
             error.codigo != "CODIGO_INCORRECTO"
             or await _de_esta_mesa(sesion, hecho.invitado, mesa_id, restaurante_id)
         ):
             raise _OtraVuelta from error
+        if ya_olvidado and error.codigo != "CODIGO_INCORRECTO":
+            raise _ocupado() from error
         raise
 
 
@@ -1102,6 +1180,7 @@ async def _entrar(
     armados: Sequence[orden.Armado],
     clave: str | None,
     momento: datetime,
+    al_empezar: _AlEmpezar,
 ) -> Entrada:
     abierto = en_horario(restaurante.horarios, restaurante.zona_horaria, momento)
     con_llave = llave is not None or cifras is not None
@@ -1138,10 +1217,10 @@ async def _entrar(
                 await sesion.commit()
                 servicio_sesion.cache_estados.invalidar(grupal.id)
                 return Entrada(grupal, miembro, mesa, restaurante, reanudada=True)
-    if otra is None and await _seguir_el_cambio(sesion, invitado) is not None:
+    if otra is None and not al_empezar.olvidado:
         # Era de esta mesa al mirar y se cambió a otra mientras tomaba el candado: ni vuelve ni está
         # libre. Quien estaba libre desde antes no puede cambiarse, así que basta mirarlo aquí.
-        raise _OtraVuelta
+        await _ya_se_cambio(sesion, invitado)
 
     # La repetición de este intento (I1): antes de validar la llave, que la primera vez pudo
     # gastar su último lugar.
@@ -1565,13 +1644,12 @@ class _QuienSale:
 async def _bloquear_al_que_se_cambia(sesion: AsyncSession, otra: _OtraMesa) -> _QuienSale | None:
     """Bloquea la mesa que se deja y vuelve a mirar al comensal: `None` si mientras tanto quedó
     libre (validaron su pago, lo quitaron o liberaron la mesa), y entonces sólo entra a la nueva.
-    Si ya no está ahí porque el mismo pase se cambió, `_OtraVuelta`, también con la mesa ya
-    liberada: tomarlo por alguien libre lo sentaría dos veces en la nueva."""
+    Si ya no está ahí porque el mismo pase se cambió, no vuelve (`_ya_se_cambio`), también con la
+    mesa ya liberada: tomarlo por alguien libre lo sentaría dos veces en la nueva."""
     grupal, miembro = await _bloquear_para_salir(sesion, otra.invitado)
     if grupal is not None and miembro is not None and miembro.estado not in ESTADOS_MIEMBRO_LIBRE:
         return _QuienSale(grupal, miembro)
-    if await _seguir_el_cambio(sesion, otra.invitado) is not None:
-        raise _OtraVuelta
+    await _ya_se_cambio(sesion, otra.invitado)
     return None
 
 

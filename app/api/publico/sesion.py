@@ -142,10 +142,14 @@ async def entrar(
     `CARGOS_SIN_PAGAR`, el de `POST /p/mesa/salir`). Con cualquier error se queda en la suya como
     estaba, con lo confirmado, su pase y la llave sin gastar (sólo se cuenta el código
     equivocado). `SESION_LLENA` y `MESA_CERRANDO_CUENTA` traen aquí `detalles.mesa_numero`, el de
-    la mesa que no la aceptó. 503 `SERVICIO_OCUPADO` si otra acción tiene ocupada alguna de las dos
-    mesas: no se cambió nada. Si la respuesta se pierde, el pase de la mesa que dejó recibe la misma
-    entrada al repetir, con la misma clave o con otra, hasta que se lee la mesa nueva con el pase
-    nuevo (`GET /p/sesion`): desde ahí el de antes ya no vale por él.
+    la mesa que no la aceptó. Todo rechazo (4xx) de esta ruta trae `detalles.sigue_en_mesa`, el
+    número de la mesa en la que **sigue**, leído después de rechazarla; sin él ya no está en ninguna
+    (la suya se cerró, o validaron su pago) y nada le asegura su lugar de antes. 503
+    `SERVICIO_OCUPADO` si otra acción tiene ocupada alguna de las dos mesas, o si con este pase ya se
+    cambió y usó el nuevo mientras esta petición esperaba: ésta no cambió nada. Si la respuesta se
+    pierde, el pase de la mesa que dejó recibe la misma entrada al repetir, con la misma clave o con
+    otra, hasta que se lee la mesa nueva con el pase nuevo (`GET /p/sesion`): desde ahí el de antes
+    ya no vale por él.
 
     `Idempotency-Key` (I1 de la ronda 1): si la respuesta se pierde y el teléfono repite el
     intento con la misma clave, recibe la misma entrada y su pase otra vez, sin gastar otro

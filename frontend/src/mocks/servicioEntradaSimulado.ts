@@ -223,6 +223,14 @@ export function crearServicioEntradaSimulado(opciones: OpcionesEntradaSimulado =
   /** Los detalles de `SESION_LLENA` y `MESA_CERRANDO_CUENTA`: en un cambio de mesa dicen también cuál no lo aceptó. */
   const detallesDeEsta = (enCambio: boolean) => ({ restaurante: { nombre: restaurante.nombre, slug: restaurante.slug }, ...(enCambio ? { mesa_numero: opciones.numeroMesa ?? 7 } : {}) });
   const sigueEnLaOtra = () => pase === 'otra' && otra?.estado === 'dentro';
+  /** El número de la mesa en la que sigue quien tiene este pase; tras una respuesta perdida, el servidor lo sigue hasta ésta. */
+  const dondeSigue = () => (sigueEnLaOtra() ? otra!.numero : pase === 'otra' && cambio ? (opciones.numeroMesa ?? 7) : null);
+  /** Todo rechazo del servicio a «Cambiarme» dice dónde sigue (AC-34.6); el límite y la validación responden antes de mirarlo. */
+  const conDondeSigue = (error: unknown): unknown => {
+    const sigue = dondeSigue();
+    if (!(error instanceof ErrorApi) || sigue === null || error.estado < 400 || error.estado >= 500 || error.estado === 408 || error.estado === 429 || error.codigo === 'PAYLOAD_INVALIDO') return error;
+    return new ErrorApi(error.estado, error.codigo, error.message, { ...error.detalles, sigue_en_mesa: sigue }, error.requestId, error.reintentarEn);
+  };
   const yaEnOtraMesa = () =>
     new ErrorApi(409, 'YA_EN_OTRA_MESA', `Ya estás en la mesa ${otra!.numero} de ${otra!.restaurante.nombre}.`, { mesa_numero: otra!.numero, restaurante: otra!.restaurante, puede_cambiarse: cargosPorPagar === null, puede_llamar: true }, 'req-simulado', null);
   /** `GET /p/sesion` con el pase de la otra mesa: su lugar y su orden confirmada, o que ya no está ahí. */
@@ -261,6 +269,59 @@ export function crearServicioEntradaSimulado(opciones: OpcionesEntradaSimulado =
     return structuredClone(respuesta);
   }
 
+  const unirse: ServicioEntrada['unirse'] = async (datos, clave, signal) => {
+    await registrar('unirse', datos, clave);
+    if (signal?.aborted) throw new DOMException('cancelado', 'AbortError');
+    // Lo que el teléfono manda cumple el contrato (`EntrarCuerpo`), también aquí.
+    const cuerpo = { codigo_mesa: datos.llave === undefined ? datos.codigo : undefined, cifras: datos.cifras, llave: datos.llave, minutos_menu: datos.minutosMenu, orden: datos.orden, cambiarme: datos.cambiarme };
+    const problemas = erroresDePeticion('EntrarCuerpo', JSON.parse(JSON.stringify(cuerpo)));
+    if (problemas) throw new ErrorApi(422, 'PAYLOAD_INVALIDO', 'Dato inválido.', { errores: problemas }, 'req-simulado', null);
+    const previa = respuestasPorClave.get(clave) ?? (pase === 'otra' ? cambio : null);
+    if (previa) return entregar(previa); // ya se había hecho: la misma entrada, sin gastar otro lugar
+    if (datos.llave === undefined && datos.codigo !== codigo) throw errorSimulado(404, 'MESA_NO_ENCONTRADA', 'No encontramos esta mesa.');
+    const seCambia = sigueEnLaOtra();
+    if (seCambia && !datos.cambiarme) throw yaEnOtraMesa(); // antes de mirar la llave, como el servidor
+    let actual = pase === 'otra' ? undefined : miembros.find((m) => m.id === yo);
+    if (!actual) {
+      if (datos.llave !== undefined) {
+        if (!llaveVigente || llaveVigente.secreto !== datos.llave || llaveVigente.usadas >= llaveVigente.cupo) throw llaveVencida();
+      } else if (datos.cifras !== undefined) {
+        const cifras = datos.cifras.replace(/[\s-]/g, '');
+        const esLaVigente = llaveVigente?.cifras === cifras;
+        if (esLaVigente ? llaveVigente!.usadas >= llaveVigente!.cupo : cifrasDeAntes.has(cifras)) throw llaveVencida();
+        if (!esLaVigente) throw errorSimulado(409, 'CODIGO_INCORRECTO', 'Ese código no es.');
+      } else if (!(opciones.variante === 'comoda' && comodaAbierta)) {
+        throw llaveNecesaria();
+      }
+      if (cerrada) {
+        sesionN += 1;
+        miembros = [];
+        cerrada = false;
+        yo = null;
+      }
+      if (cerrandoCuenta) throw new ErrorApi(409, 'MESA_CERRANDO_CUENTA', 'Esta mesa está cerrando su cuenta; habla con tu mesero.', detallesDeEsta(seCambia), 'req-simulado', null);
+      if (miembros.length >= MAX_MIEMBROS) throw new ErrorApi(409, 'SESION_LLENA', 'La mesa está llena.', detallesDeEsta(seCambia), 'req-simulado', null);
+      if (seCambia) {
+        // Esta mesa ya lo aceptó; sólo ahora sale de la otra, y si algo se lo impide no cambió nada en ninguna.
+        if (cargosPorPagar) throw new ErrorApi(409, 'CARGOS_SIN_PAGAR', cargosPorPagar, { restaurante: { nombre: otra!.restaurante.nombre } }, 'req-simulado', null);
+        otra!.estado = 'fuera';
+      }
+      if (llaveVigente && (datos.llave !== undefined || datos.cifras !== undefined)) llaveVigente.usadas += 1;
+      actual = sentar();
+      yo = actual.id;
+      avisar();
+    }
+    subidos = datos.orden.filter((i) => !noSubenIds.includes(i.platillo_id));
+    const respuesta: EntrarRespuesta = {
+      sesion: sesionResumen(),
+      miembro: resumenMiembro(actual),
+      no_subieron: datos.orden.filter((i) => noSubenIds.includes(i.platillo_id)).map((i) => i.platillo_id),
+    };
+    respuestasPorClave.set(clave, structuredClone(respuesta));
+    if (seCambia) cambio = structuredClone(respuesta);
+    return entregar(respuesta);
+  };
+
   const servicio: ServicioEntrada = {
     async ver(c, signal) {
       await registrar('ver', c);
@@ -277,56 +338,11 @@ export function crearServicioEntradaSimulado(opciones: OpcionesEntradaSimulado =
       return vista;
     },
     async unirse(datos, clave, signal) {
-      await registrar('unirse', datos, clave);
-      if (signal?.aborted) throw new DOMException('cancelado', 'AbortError');
-      // Lo que el teléfono manda cumple el contrato (`EntrarCuerpo`), también aquí.
-      const cuerpo = { codigo_mesa: datos.llave === undefined ? datos.codigo : undefined, cifras: datos.cifras, llave: datos.llave, minutos_menu: datos.minutosMenu, orden: datos.orden, cambiarme: datos.cambiarme };
-      const problemas = erroresDePeticion('EntrarCuerpo', JSON.parse(JSON.stringify(cuerpo)));
-      if (problemas) throw new ErrorApi(422, 'PAYLOAD_INVALIDO', 'Dato inválido.', { errores: problemas }, 'req-simulado', null);
-      const previa = respuestasPorClave.get(clave) ?? (pase === 'otra' ? cambio : null);
-      if (previa) return entregar(previa); // ya se había hecho: la misma entrada, sin gastar otro lugar
-      if (datos.llave === undefined && datos.codigo !== codigo) throw errorSimulado(404, 'MESA_NO_ENCONTRADA', 'No encontramos esta mesa.');
-      const seCambia = sigueEnLaOtra();
-      if (seCambia && !datos.cambiarme) throw yaEnOtraMesa(); // antes de mirar la llave, como el servidor
-      let actual = pase === 'otra' ? undefined : miembros.find((m) => m.id === yo);
-      if (!actual) {
-        if (datos.llave !== undefined) {
-          if (!llaveVigente || llaveVigente.secreto !== datos.llave || llaveVigente.usadas >= llaveVigente.cupo) throw llaveVencida();
-        } else if (datos.cifras !== undefined) {
-          const cifras = datos.cifras.replace(/[\s-]/g, '');
-          const esLaVigente = llaveVigente?.cifras === cifras;
-          if (esLaVigente ? llaveVigente!.usadas >= llaveVigente!.cupo : cifrasDeAntes.has(cifras)) throw llaveVencida();
-          if (!esLaVigente) throw errorSimulado(409, 'CODIGO_INCORRECTO', 'Ese código no es.');
-        } else if (!(opciones.variante === 'comoda' && comodaAbierta)) {
-          throw llaveNecesaria();
-        }
-        if (cerrada) {
-          sesionN += 1;
-          miembros = [];
-          cerrada = false;
-          yo = null;
-        }
-        if (cerrandoCuenta) throw new ErrorApi(409, 'MESA_CERRANDO_CUENTA', 'Esta mesa está cerrando su cuenta; habla con tu mesero.', detallesDeEsta(seCambia), 'req-simulado', null);
-        if (miembros.length >= MAX_MIEMBROS) throw new ErrorApi(409, 'SESION_LLENA', 'La mesa está llena.', detallesDeEsta(seCambia), 'req-simulado', null);
-        if (seCambia) {
-          // Esta mesa ya lo aceptó; sólo ahora sale de la otra, y si algo se lo impide no cambió nada en ninguna.
-          if (cargosPorPagar) throw new ErrorApi(409, 'CARGOS_SIN_PAGAR', cargosPorPagar, { restaurante: { nombre: otra!.restaurante.nombre } }, 'req-simulado', null);
-          otra!.estado = 'fuera';
-        }
-        if (llaveVigente && (datos.llave !== undefined || datos.cifras !== undefined)) llaveVigente.usadas += 1;
-        actual = sentar();
-        yo = actual.id;
-        avisar();
+      try {
+        return await unirse(datos, clave, signal);
+      } catch (error) {
+        throw datos.cambiarme ? conDondeSigue(error) : error;
       }
-      subidos = datos.orden.filter((i) => !noSubenIds.includes(i.platillo_id));
-      const respuesta: EntrarRespuesta = {
-        sesion: sesionResumen(),
-        miembro: resumenMiembro(actual),
-        no_subieron: datos.orden.filter((i) => noSubenIds.includes(i.platillo_id)).map((i) => i.platillo_id),
-      };
-      respuestasPorClave.set(clave, structuredClone(respuesta));
-      if (seCambia) cambio = structuredClone(respuesta);
-      return entregar(respuesta);
     },
     async agregar() {
       await registrar('agregar');

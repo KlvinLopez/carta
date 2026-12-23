@@ -7,8 +7,10 @@ import { almacenArmadoLocal, type AlmacenArmado } from '../armado/almacenArmado'
 import { ordenParaSubir } from '../armado/servicioArmado';
 import { useCambio } from '../entrada/cambio';
 import { crearClaveDeIntento } from '../entrada/claveDeIntento';
+import { dondeEstoy } from '../entrada/dondeEstoy';
 import { claseDeError, detallesDeRechazo, esTransitorio, type ClaseError, type DetallesRechazo } from '../entrada/errores';
 import estilosEntrada from '../entrada/Entrada.module.css';
+import { espejoLocal as espejo } from '../entrada/espejo';
 import { PantallaError } from '../entrada/PantallaError';
 import { PantallaOtraMesa } from '../entrada/PantallaOtraMesa';
 import { servicioEntradaReal } from '../entrada/PantallaEntrada';
@@ -118,6 +120,13 @@ export function PantallaLlave({ servicio = servicioEntradaReal, almacenArmado = 
         onVolverAEntrar={() => {
           setFallo(null);
           void unirse();
+        }}
+        onVerMiMesa={async () => {
+          const r = await dondeEstoy(servicio, null);
+          if (r.donde === 'sin_respuesta') return 'sin_respuesta';
+          // El QR de una llave no dice de qué mesa es: si el pase ya no abre la de antes, hay que escanear la mesa.
+          const deAntes = espejo.leer()?.sesion;
+          return r.donde === 'otra' && (!deAntes || deAntes === r.sesion) ? 'otra' : 'escanea';
         }}
         onSeguir={() => navigate('/m/mesa', { state: { restaurante: fallo.detalles.restauranteSlug ? { nombre: fallo.detalles.restauranteNombre ?? '', slug: fallo.detalles.restauranteSlug } : null } })}
       />

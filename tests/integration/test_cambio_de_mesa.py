@@ -145,11 +145,15 @@ class Mundo:
         return bool(vista.json()["soy_comensal"])
 
     async def cambios_anotados(self) -> set[str]:
-        """De qué miembros hay un registro del cambio."""
-        filas = await self.sesion.scalars(
-            text("SELECT ambito FROM clave_idempotencia WHERE ambito LIKE 'cambio:%'")
+        """De qué miembros se sabe todavía a quién pasaron."""
+        return {m for m, respuesta in (await self.registros_del_cambio()).items() if respuesta}
+
+    async def registros_del_cambio(self) -> dict[str, Any]:
+        """Todos, también los ya vacíos: dicen que alguien se cambió y no a quién."""
+        filas = await self.sesion.execute(
+            text("SELECT ambito, respuesta FROM clave_idempotencia WHERE ambito LIKE 'cambio:%'")
         )
-        return {a.removeprefix("cambio:") for a in filas.all()}
+        return {f[0].removeprefix("cambio:"): f[1] for f in filas.all()}
 
     async def sql(self, consulta: str, **valores: Any) -> None:
         await self.sesion.execute(text(consulta), valores)
@@ -499,6 +503,8 @@ async def test_un_rechazo_no_cambia_nada(mundo: Mundo, motivo: str) -> None:
 
     assert codigo(respuesta) == (http, esperado), respuesta.text
     assert respuesta.headers.get_list("set-cookie") == []
+    # Con cualquier rechazo le dice en qué mesa sigue: el teléfono no lo da por hecho.
+    assert respuesta.json()["error"]["detalles"]["sigue_en_mesa"] == 3
     despues = await mundo.foto()
     if motivo == "cifras_malas":
         assert sum(intentos(despues)) == sum(intentos(foto)) + 1  # AC-42.8: se cuenta, una vez
@@ -532,6 +538,42 @@ async def test_el_escenario_de_la_spec(mundo: Mundo) -> None:
     assert (await mundo.cambiar(mundo.ana, **cuerpo)).status_code == 200
 
 
+@pytest.mark.ac("AC-34.6", "AC-34.3")
+@pytest.mark.parametrize("como", ["liberada", "pagada", "la_quitaron", "sin_pase"])
+@pytest.mark.parametrize("motivo", [m for m in RECHAZOS if "por_" not in m and "cargos" not in m])
+async def test_un_rechazo_a_quien_ya_no_esta_en_su_mesa_no_le_dice_que_sigue(
+    mundo: Mundo, motivo: str, como: str
+) -> None:
+    """Mientras miraba «ya estás en la mesa 3» la liberaron, validaron su pago o la quitaron. El
+    rechazo de la nueva es el mismo y no afirma lo que ya no es."""
+    preparar, http, esperado = RECHAZOS[motivo]
+    cuerpo = await preparar(mundo)
+    ana = de(mundo.ana)
+    if como == "liberada":
+        await mundo.sql("UPDATE sesion_grupal SET estado='cerrada' WHERE id=:s", s=ana.sesion_id)
+    elif como in ("pagada", "la_quitaron"):
+        estado_nuevo = "pagada" if como == "pagada" else "retirado"
+        await poner_estado_miembro(mundo.sesion, ana.miembro_id, estado_nuevo)
+    respuesta = await mundo.cambiar(None if como == "sin_pase" else mundo.ana, **cuerpo)
+    assert codigo(respuesta) == (http, esperado)
+    assert "sigue_en_mesa" not in respuesta.json()["error"]["detalles"]
+
+
+@pytest.mark.ac("AC-34.6", "AC-42.3")
+async def test_donde_sigue_se_dice_solo_a_quien_pide_cambiarse_y_sale_de_su_pase(
+    mundo: Mundo,
+) -> None:
+    """Con el pase de la 3, cuya respuesta del cambio a la 8 se perdió, y unas cifras malas para la
+    de El Faro: sigue en la 8, no en la 3. Sin `cambiarme`, el 409 de siempre."""
+    await _se_cambia(mundo, mundo.ana, "ocho")
+    malas = await mundo.cambiar(mundo.ana, codigo_mesa=mundo.codigos["faro"], cifras="000000")
+    assert codigo(malas) == (409, "CODIGO_INCORRECTO")
+    assert malas.json()["error"]["detalles"] == {"sigue_en_mesa": 8}
+    sin = await mundo.unirse(mundo.ana, codigo_mesa=mundo.codigos["faro"], cifras="000000")
+    assert codigo(sin) == (409, "YA_EN_OTRA_MESA")
+    assert "sigue_en_mesa" not in sin.json()["error"]["detalles"]
+
+
 @pytest.mark.ac("AC-34.6")
 @pytest.mark.parametrize("motivo", ["llena", "cuenta_cerrada"])
 async def test_el_rechazo_dice_que_mesa_es_solo_a_quien_se_cambia(
@@ -560,7 +602,8 @@ async def test_unas_cifras_malas_responden_lo_mismo_con_la_mesa_libre_abierta_o_
     )
     errores = [r.json()["error"] for r in respuestas]
     assert {e["codigo"] for e in errores} == {"CODIGO_INCORRECTO"}
-    assert all(e["detalles"] == {} for e in errores)
+    # Lo único que añade sale de su pase: de la mesa nueva, ni si está abierta.
+    assert all(e["detalles"] == {"sigue_en_mesa": 3} for e in errores)
 
 
 @pytest.mark.ac("AC-34.6", "AC-33.9")
@@ -848,7 +891,8 @@ async def test_tras_usar_el_pase_nuevo_una_copia_del_de_antes_no_dice_ni_mueve_n
     """Quien copió la cookie de Ana en la 3 no la sigue a la 8: ni sabe dónde está, ni entra como
     ella, ni la saca de ahí."""
     en_la_ocho = await mundo.usar(await _se_cambia(mundo, mundo.ana, "ocho"))
-    assert await mundo.cambios_anotados() == set()
+    # La fila se queda, vacía: una petición que esté esperando sabrá que se cambió, no a dónde.
+    assert await mundo.registros_del_cambio() == {str(de(mundo.ana).miembro_id): {}}
     foto = await mundo.foto()
 
     # Escanea el QR de otro restaurante: antes leía «Ya estás en la mesa 8».

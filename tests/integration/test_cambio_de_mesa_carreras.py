@@ -599,6 +599,183 @@ async def test_el_mismo_pase_a_dos_mesas_a_la_vez_acaba_en_una(salon: Salon) -> 
 
 
 # ---------------------------------------------------------------------------
+# El pase nuevo se usa mientras otra petición con el de antes espera (segunda vuelta de la maestra)
+# ---------------------------------------------------------------------------
+
+
+async def _se_cambia_y_lee(salon: Salon, pase: Invitado, dada: llaves.LlaveDada) -> Entrada:
+    """El cambio y la primera lectura de la mesa nueva: el pase de antes ya no vale por el nuevo."""
+    hecha = await salon.cambiar(pase, dada)
+    async with salon.real.fabrica() as s:
+        await entrada.olvidar_el_cambio(s, pase.miembro_id, hecha.miembro.id)
+    return hecha
+
+
+async def _alguien_espera_un_candado(salon: Salon) -> None:
+    async with salon.real.fabrica() as s:
+        for _ in range(400):
+            esperan = await s.scalar(
+                text(
+                    "SELECT count(*) FROM pg_stat_activity "
+                    "WHERE datname = current_database() AND wait_event_type = 'Lock'"
+                )
+            )
+            await s.rollback()
+            if esperan:
+                return
+            await asyncio.sleep(0.005)
+    raise AssertionError("nadie llegó a esperar el candado")
+
+
+@pytest.mark.ac("AC-34.1", "AC-34.6")
+async def test_un_cambio_que_espera_su_candado_no_la_sienta_en_otra_mesa_mas(salon: Salon) -> None:
+    """Sin parchear nada: Ana pide 3 → 9 y espera por la 9; con el mismo pase se cambia a la 8 y lee
+    su mesa. Cuando la 9 se suelta ya no está en la 3 ni queda a dónde seguirla: no es alguien
+    libre."""
+    nueve, tres = sorted([await salon.mesa(), await salon.mesa()], key=lambda m: m.id)
+    ocho = await salon.mesa()
+    (ana,), (carla,) = await salon.sentar(tres), await salon.sentar(nueve)
+    a_la_nueve, a_la_ocho = await salon.llave(nueve), await salon.llave(ocho)
+    async with salon.real.fabrica() as quien_retiene:
+        await quien_retiene.execute(
+            select(SesionGrupal.id).where(SesionGrupal.id == carla.sesion_id).with_for_update()
+        )
+        espera = asyncio.create_task(salon.cambiar(ana, a_la_nueve))
+        await _alguien_espera_un_candado(salon)
+        en_la_ocho = await _se_cambia_y_lee(salon, ana, a_la_ocho)
+        await quien_retiene.rollback()
+    with pytest.raises(ErrorCarta) as error:
+        await espera
+    assert (error.value.http, error.value.codigo) == (503, "SERVICIO_OCUPADO")
+    assert await salon.en_lugar(tres, ocho, nueve) == {
+        en_la_ocho.miembro.id: ocho.id,
+        carla.miembro_id: nueve.id,
+    }
+    assert await salon.gastados(a_la_nueve) == 0
+    # Con el pase que ya tiene su teléfono, el mismo toque sí la lleva a la 9.
+    ahora = await salon.cambiar(en_la_ocho.invitado, a_la_nueve)
+    assert (await salon.en_lugar(tres, ocho, nueve))[ahora.miembro.id] == nueve.id
+
+
+@pytest.mark.ac("AC-34.1", "AC-34.6")
+@pytest.mark.parametrize("con_clave", [False, True])
+async def test_el_mismo_cambio_repetido_cuando_ya_leyo_su_mesa_no_la_sienta_dos_veces(
+    salon: Salon, monkeypatch: pytest.MonkeyPatch, con_clave: bool
+) -> None:
+    """Con otra clave o sin ninguna no hay repetición que buscar: sólo la guarda lo impide."""
+    tres, ocho = await salon.dos_mesas(anterior_primero=True)
+    (ana,) = await salon.sentar(tres)
+    dada = await salon.llave(ocho, cupo=3)
+    entradas: list[Entrada] = []
+
+    async def se_cambia() -> None:
+        entradas.append(await _se_cambia_y_lee(salon, ana, dada))
+
+    _en_medio(monkeypatch, entrada, "_bloquear_al_que_se_cambia", se_cambia)
+    with pytest.raises(ErrorCarta) as error:
+        await salon.cambiar(ana, dada, salon.clave() if con_clave else None)
+    assert (error.value.http, error.value.codigo) == (503, "SERVICIO_OCUPADO")
+    assert await salon.en_lugar(tres, ocho) == {entradas[0].miembro.id: ocho.id}
+    assert await salon.gastados(dada) == 1
+
+
+@pytest.mark.ac("AC-34.1", "AC-34.6", "AC-01.4")
+async def test_volver_a_la_mesa_que_dejo_cuando_ya_leyo_la_nueva_no_la_sienta_dos_veces(
+    salon: Salon, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tres, ocho = await salon.mesa(), await salon.mesa()
+    ana, beto = await salon.sentar(tres, 2)
+    de_la_tres, de_la_ocho = await salon.llave(tres), await salon.llave(ocho)
+    entradas: list[Entrada] = []
+
+    async def se_cambia() -> None:
+        entradas.append(await _se_cambia_y_lee(salon, ana, de_la_ocho))
+
+    _en_medio(monkeypatch, entrada, "_de_esta_mesa", se_cambia, despues=True)
+    with pytest.raises(ErrorCarta) as error:
+        await salon.entrar(ana, de_la_tres)
+    assert (error.value.http, error.value.codigo) == (503, "SERVICIO_OCUPADO")
+    assert await salon.en_lugar(tres, ocho) == {
+        beto.miembro_id: tres.id,
+        entradas[0].miembro.id: ocho.id,
+    }
+    assert await salon.gastados(de_la_tres) == 0
+
+
+@pytest.mark.ac("AC-34.1", "AC-34.6")
+@pytest.mark.parametrize("que", ["vuelve_a_la_que_dejo", "repite_el_cambio"])
+async def test_si_lee_su_mesa_entre_dos_vueltas_tampoco(
+    salon: Salon, monkeypatch: pytest.MonkeyPatch, que: str
+) -> None:
+    """La petición descubre el cambio, vuelve a empezar y justo ahí se olvida: que ahora no haya a
+    dónde seguirla no la vuelve alguien libre, porque al empezar esta petición no lo era. Al que
+    repite el cambio tampoco se le dice que su llave ya no vale: la gastó el primero."""
+    # En este orden: así quien repite el cambio todavía no tiene la 8 cuando el primero la toma.
+    tres, ocho = sorted([await salon.mesa(), await salon.mesa()], key=lambda m: m.id)
+    ana, _ = await salon.sentar(tres, 2)  # la 3 sigue abierta cuando Ana se va
+    a_la_ocho, a_la_tres = await salon.llave(ocho, cupo=1), await salon.llave(tres)
+    entradas: list[Entrada] = []
+
+    async def lee_su_mesa() -> None:
+        async with salon.real.fabrica() as s:
+            await entrada.olvidar_el_cambio(s, ana.miembro_id, entradas[0].miembro.id)
+
+    async def se_cambia() -> None:
+        entradas.append(await salon.cambiar(ana, a_la_ocho))
+        _en_medio(monkeypatch, entrada, "_en_otra_mesa", lee_su_mesa)  # la vuelta siguiente
+
+    if que == "repite_el_cambio":
+        _en_medio(monkeypatch, entrada, "_bloquear_al_que_se_cambia", se_cambia)
+        otra_vez = salon.cambiar(ana, a_la_ocho)
+    else:
+        _en_medio(monkeypatch, entrada, "_de_esta_mesa", se_cambia, despues=True)
+        otra_vez = salon.entrar(ana, a_la_tres)
+    with pytest.raises(ErrorCarta) as error:
+        await otra_vez
+    assert (error.value.http, error.value.codigo) == (503, "SERVICIO_OCUPADO")
+    en_lugar = await salon.en_lugar(tres, ocho)
+    assert sorted(en_lugar.values()) == sorted([tres.id, ocho.id])
+    assert en_lugar[entradas[0].miembro.id] == ocho.id
+
+
+@pytest.mark.ac("AC-34.6")
+async def test_un_rechazo_que_ya_no_es_verdad_tampoco_se_da_si_ya_leyo_su_mesa(
+    salon: Salon, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """El primero gastó el último lugar de la llave y ya leyó su mesa: decirle al segundo que esa
+    entrada ya no vale sería falso."""
+    tres, ocho = await salon.mesa(), await salon.mesa()
+    (ana,) = await salon.sentar(tres)
+    dada = await salon.llave(ocho, cupo=1)
+
+    async def se_cambia() -> None:
+        await _se_cambia_y_lee(salon, ana, dada)
+
+    _justo_antes_de_mirar_la_llave(monkeypatch, "qr", se_cambia)
+    with pytest.raises(ErrorCarta) as error:
+        await salon.cambiar(ana, dada)
+    assert (error.value.http, error.value.codigo) == (503, "SERVICIO_OCUPADO")
+
+
+@pytest.mark.ac("AC-34.3", "AC-34.6")
+@pytest.mark.parametrize("a_cual", ["la_que_dejo", "otra", "la_de_quien_se_cambio"])
+async def test_un_pase_de_antes_ya_usado_entra_normal_a_una_mesa(salon: Salon, a_cual: str) -> None:
+    """Al empezar la petición ya estaba olvidado: es alguien libre con una llave, no un 503 durante
+    24 horas."""
+    tres, ocho, nueve = [await salon.mesa() for _ in range(3)]
+    ana, beto = await salon.sentar(tres, 2)
+    en_la_ocho = await _se_cambia_y_lee(salon, ana, await salon.llave(ocho))
+    destino = {"la_que_dejo": tres, "otra": nueve, "la_de_quien_se_cambio": ocho}[a_cual]
+    entro = await salon.cambiar(ana, await salon.llave(destino))
+    assert entro.miembro.id not in (ana.miembro_id, en_la_ocho.miembro.id)
+    assert await salon.en_lugar(tres, ocho, nueve) == {
+        beto.miembro_id: tres.id,
+        en_la_ocho.miembro.id: ocho.id,
+        entro.miembro.id: destino.id,
+    }
+
+
+# ---------------------------------------------------------------------------
 # El cambio mientras el personal hace algo en cualquiera de las dos mesas
 # ---------------------------------------------------------------------------
 

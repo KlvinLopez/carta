@@ -2,7 +2,7 @@ import { useCallback, useRef, useState } from 'react';
 
 import { ErrorApi } from '../../compartido/http';
 import { crearClaveDeIntento } from './claveDeIntento';
-import { claseDeError, detallesDeRechazo } from './errores';
+import { claseDeError, detallesDeRechazo, type ClaseError } from './errores';
 import type { DatosUnirse, EntrarRespuesta, ServicioEntrada } from './servicio';
 
 /**
@@ -12,24 +12,35 @@ import type { DatosUnirse, EntrarRespuesta, ServicioEntrada } from './servicio';
  *
  * **Si no llega la respuesta se repite el mismo intento**, con la misma `Idempotency-Key`, hasta que el servidor conteste: entró
  * (y recoge la misma entrada, sin gastar otro lugar) o por qué no. No se lee en qué mesa está para deducirlo: el cambio puede
- * confirmar justo después de esa lectura.
+ * confirmar justo después de esa lectura. Cuánto se repite solo: `repetirCambio.ts`.
+ *
+ * **Que no lo acepten no quiere decir que siga en la suya**: la mesa pudo cerrarse mientras miraba la pantalla. Sólo se le dice
+ * si el servidor lo dijo en ese mismo rechazo (`sigue_en_mesa`); sin ese dato, lo explica la pantalla de cualquiera.
  */
 
-/** Por qué no lo aceptaron: una respuesta definitiva, así que nada cambió y sigue en su mesa. */
+/** Por qué no lo aceptaron: una respuesta definitiva, así que este cambio no se hizo. */
 export type MotivoDeRechazo = 'llena' | 'mesa_cerrando' | 'llave_vencida' | 'codigo_incorrecto' | 'llave_necesaria' | 'mesa_no_disponible' | 'generico';
 
 export type ResultadoCambio =
   /** Ya está en la mesa nueva; `noSubieron` son los platillos armados que no entraron a su orden. */
   | { ok: true; noSubieron: string[] }
-  | { ok: false; motivo: MotivoDeRechazo; mesaNueva: number | null }
+  | { ok: false; motivo: MotivoDeRechazo; sigueEn: number; mesaNueva: number | null }
   /** Algo le impide salir de la mesa de antes (consumo por pagar o platillos por servir). */
-  | { ok: false; motivo: 'cargos' }
+  | { ok: false; motivo: 'cargos'; sigueEn: number }
   /** 429: esta petición no llegó a intentarse. Lo que haya pasado con una anterior sin respuesta sigue sin saberse. */
   | { ok: false; motivo: 'limite'; reintentarEn: number | null }
   /** No hay respuesta, o no se puede leer: pudo hacerse o no. No se afirma nada: se repite el mismo intento. */
   | { ok: false; motivo: 'sin_respuesta'; reintentarEn: number | null }
-  /** Quien llama ya puso otra pantalla: aquí no hay nada que decir. */
-  | { ok: false; motivo: 'otra_pantalla' };
+  /** Quien llama ya puso otra pantalla (la de esa clase de fallo): aquí no hay nada que decir. */
+  | { ok: false; motivo: 'otra_pantalla'; clase: ClaseError };
+
+/** Lo que se arregla escribiendo otro código en la mesa que se escaneó. */
+export const PIDEN_OTRO_CODIGO: readonly ClaseError[] = ['codigo_incorrecto', 'llave_vencida', 'llave_necesaria'];
+/**
+ * Los rechazos que, si ya no tiene otra mesa, se le dicen a quien escribió unas cifras donde a cualquiera: en la hoja «Unirme», con
+ * el menú de ésta detrás. Los demás tienen su pantalla.
+ */
+export const SE_DICEN_EN_LA_HOJA: readonly ClaseError[] = [...PIDEN_OTRO_CODIGO, 'generico'];
 
 /**
  * ¿Se puede asegurar que el servidor **no** hizo el cambio? Sólo con un 4xx suyo. Sin red, un 408, un 5xx (también el de un
@@ -40,14 +51,15 @@ const enDuda = (error: unknown): boolean => !(error instanceof ErrorApi) || erro
 function rechazo(error: unknown): Extract<ResultadoCambio, { ok: false }> {
   const reintentarEn = error instanceof ErrorApi ? error.reintentarEn : null;
   if (enDuda(error)) return { ok: false, motivo: 'sin_respuesta', reintentarEn };
-  if (error instanceof ErrorApi && error.codigo === 'CARGOS_SIN_PAGAR') return { ok: false, motivo: 'cargos' };
   const clase = claseDeError(error);
   if (clase === 'limite') return { ok: false, motivo: 'limite', reintentarEn };
-  const mesaNueva = detallesDeRechazo(error).mesaNumero;
-  if (clase === 'llena' || clase === 'mesa_cerrando' || clase === 'llave_vencida' || clase === 'codigo_incorrecto' || clase === 'llave_necesaria') return { ok: false, motivo: clase, mesaNueva };
+  const { mesaNumero: mesaNueva, sigueEnMesa: sigueEn } = detallesDeRechazo(error);
+  if (sigueEn === null || clase === 'ya_en_otra_mesa') return { ok: false, motivo: 'otra_pantalla', clase };
+  if (error instanceof ErrorApi && error.codigo === 'CARGOS_SIN_PAGAR') return { ok: false, motivo: 'cargos', sigueEn };
+  if (clase === 'llena' || clase === 'mesa_cerrando' || clase === 'llave_vencida' || clase === 'codigo_incorrecto' || clase === 'llave_necesaria') return { ok: false, motivo: clase, sigueEn, mesaNueva };
   // El QR de la mesa nueva se regeneró (404) o ella o su restaurante se dieron de baja (410) entre medias.
-  if (clase === 'mesa_invalida' || clase === 'cerrada') return { ok: false, motivo: 'mesa_no_disponible', mesaNueva };
-  return { ok: false, motivo: 'generico', mesaNueva };
+  if (clase === 'mesa_invalida' || clase === 'cerrada') return { ok: false, motivo: 'mesa_no_disponible', sigueEn, mesaNueva };
+  return { ok: false, motivo: 'generico', sigueEn, mesaNueva };
 }
 
 export interface OpcionesCambio {
@@ -57,7 +69,7 @@ export interface OpcionesCambio {
   /** El número de la mesa nueva, si se escaneó su QR (el de una llave no lo dice): para cuando el servidor no lo repite. */
   mesaNueva?: () => number | null;
   alEntrar: (respuesta: EntrarRespuesta) => void;
-  /** La rechazaron cuando ya no estaba en la mesa de antes, o ahora está en otra: lo explica la pantalla de siempre. */
+  /** El rechazo no dice que siga en su mesa, o resulta que está en otra: lo explica la pantalla de siempre. */
   alCaminoNormal: (error: unknown) => void;
 }
 
@@ -86,13 +98,7 @@ export function useCambio(opciones: OpcionesCambio): Cambio {
         const r = rechazo(error);
         if (signal?.aborted || r.motivo === 'sin_respuesta' || r.motivo === 'limite') return r; // la clave se conserva: es el mismo intento
         clave.soltar();
-        // El servidor sólo dice qué mesa no lo aceptó a quien viene de otra: sin el número, ya no estaba en la suya (se cerró o
-        // validaron su pago) y «sigues en la mesa 7» sería falso.
-        const yaEstabaLibre = (r.motivo === 'llena' || r.motivo === 'mesa_cerrando') && r.mesaNueva === null;
-        if (yaEstabaLibre || claseDeError(error) === 'ya_en_otra_mesa') {
-          alCaminoNormal(error);
-          return { ok: false, motivo: 'otra_pantalla' };
-        }
+        if (r.motivo === 'otra_pantalla') alCaminoNormal(error);
         return 'mesaNueva' in r ? { ...r, mesaNueva: r.mesaNueva ?? ultimas.current.mesaNueva?.() ?? null } : r;
       }
     },

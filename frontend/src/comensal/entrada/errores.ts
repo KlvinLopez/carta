@@ -94,6 +94,11 @@ export interface DetallesRechazo {
   puedeCambiarse: boolean | null;
   /** Sólo en `YA_EN_OTRA_MESA`: `false` si el servidor dice que desde aquí no se puede llamar al mesero de esa mesa (queda sólo «Seguir»). `null` = no lo dijo: se supone que sí. */
   puedeLlamar: boolean | null;
+  /**
+   * En un rechazo a «Cambiarme a esta mesa» (AC-34.6): el número de la mesa en la que **sigue**, leído por el servidor después de
+   * rechazarlo. `null` = ya no está en ninguna, o no se sabe: no se le dice «sigues en la mesa 7».
+   */
+  sigueEnMesa: number | null;
 }
 
 export function detallesDeRechazo(error: unknown): DetallesRechazo {
@@ -105,5 +110,6 @@ export function detallesDeRechazo(error: unknown): DetallesRechazo {
     mesaNumero: typeof d.mesa_numero === 'number' ? d.mesa_numero : null,
     puedeCambiarse: typeof d.puede_cambiarse === 'boolean' ? d.puede_cambiarse : null,
     puedeLlamar: typeof d.puede_llamar === 'boolean' ? d.puede_llamar : null,
+    sigueEnMesa: typeof d.sigue_en_mesa === 'number' ? d.sigue_en_mesa : null,
   };
 }

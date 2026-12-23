@@ -3,8 +3,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { iniciarCanal, type Lectura } from '../../compartido/eventos/canal';
 import { ErrorApi } from '../../compartido/http';
 import { intervaloPorFase } from '../canal/fase';
-import { useCambio } from './cambio';
+import { SE_DICEN_EN_LA_HOJA, useCambio } from './cambio';
 import { crearClaveDeIntento } from './claveDeIntento';
+import { dondeEstoy, type DondeEstoy } from './dondeEstoy';
 import { claseDeError, detallesDeRechazo, esTransitorio, type ClaseError, type DetallesRechazo } from './errores';
 import { espejoLocal, marcaDeMesa, type Espejo } from './espejo';
 import { RUTA_EVENTOS_COMENSAL, type DatosUnirse, type EntrarRespuesta, type ItemArmado, type MesaVista, type MiembroRespuesta, type ServicioEntrada, type SesionEstado, type SesionResumen } from './servicio';
@@ -435,9 +436,21 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
       if (vivo.current) aplicar(r);
     },
     alCaminoNormal: (error) => {
-      if (vivo.current) fallar(error);
+      if (!vivo.current) return;
+      // Ya no tiene otra mesa: es alguien que escaneó ésta y no pudo entrar. Vuelve a verla, con su «Unirme».
+      if (SE_DICEN_EN_LA_HOJA.includes(claseDeError(error))) void entrar();
+      else fallar(error);
     },
   });
+
+  /** «Ver mi mesa» sin saber si el cambio se hizo: entra a ésta si ya es suya y, si no tiene ninguna, vuelve a verla. */
+  const verMiMesa = useCallback(async (): Promise<DondeEstoy> => {
+    const r = await dondeEstoy(servicio, codigo);
+    if (!vivo.current) return r;
+    if (r.donde === 'esta') aplicar(r.respuesta);
+    else if (r.donde === 'ninguna') void entrar();
+    return r;
+  }, [servicio, codigo, aplicar, entrar]);
 
   /**
    * Unirse a la mesa con una llave (Spec 004, AC-42.6): `cifras` (con el código de la mesa que se escaneó), el secreto del QR de
@@ -484,5 +497,5 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
     if (vivo.current && faseRef.current !== 'error') fallar(new ErrorApi(410, 'SESION_CERRADA', 'La mesa se cerró.'));
   }, [fallar]);
 
-  return { vista, reintentar: entrar, cambiarAlias, cerrarMesa, fueraDeLaMesa, unirse, salir, cambio };
+  return { vista, reintentar: entrar, cambiarAlias, cerrarMesa, fueraDeLaMesa, unirse, salir, cambio, verMiMesa };
 }

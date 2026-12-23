@@ -7,7 +7,7 @@ import type { Analitica } from './analitica/cola';
 import { almacenArmadoLocal, type AlmacenArmado } from './armado/almacenArmado';
 import { crearServicioArmado, ordenParaSubir } from './armado/servicioArmado';
 import { avisoUnico, useSinRed } from './entrada/AvisoConexion';
-import type { ResultadoCambio } from './entrada/cambio';
+import { SE_DICEN_EN_LA_HOJA, type ResultadoCambio } from './entrada/cambio';
 import type { ClaseError } from './entrada/errores';
 import { espejoLocal, marcaDeMesa, type Espejo } from './entrada/espejo';
 import { pantallaSinMesa, servicioEntradaReal, slugDeConsulta, VistaEntrada, type AccionesOtraMesa } from './entrada/PantallaEntrada';
@@ -235,7 +235,20 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
     const r = await hacer();
     if (r.ok) yaEnLaMesa(armadoAhora, r.noSubieron);
     // Ya no está en la mesa de antes y ésta no lo aceptó: se le dice por qué, no se le deja en el menú como si nada.
-    else if (r.motivo === 'otra_pantalla') navigate(base, { replace: true });
+    else if (r.motivo === 'otra_pantalla') {
+      if (SE_DICEN_EN_LA_HOJA.includes(r.clase)) {
+        setAvisoUnirme((MENSAJES_UNIRSE as Record<string, string>)[r.clase] ?? null);
+        setUnirmeAbierta(true);
+      } else navigate(base, { replace: true });
+    }
+    return r;
+  };
+  /** «Ver mi mesa» sin saber si se cambió: si ya está en ésta, lo armado subió con el cambio. */
+  const verMiMesa = async () => {
+    const armadoAhora = almacenArmado.leerCualquiera();
+    const r = await entrada.verMiMesa();
+    if (r.donde === 'esta') yaEnLaMesa(armadoAhora, r.respuesta.no_subieron ?? []);
+    else if (r.donde === 'ninguna') setUnirmeAbierta(false); // vuelve al menú, no a las casillas que dejó abiertas
     return r;
   };
   /** «Unirme»: en la variante cómoda se intenta sin llave y, si ya no se puede, se piden las cifras; en la segura, siempre cifras. */
@@ -254,11 +267,15 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
     setUnirmeAbierta(true);
   };
   /** Con las cifras de la llave y el código de la mesa que se escaneó (AC-42.6). */
-  const unirseConCifras = (cifras: string) => unirse({ cifras });
+  const unirseConCifras = (cifras: string) => {
+    setAvisoUnirme(null); // lo que explicaba por qué se pidieron ya no viene al caso: manda la respuesta a estas cifras
+    return unirse({ cifras });
+  };
   const otraMesa: AccionesOtraMesa = {
     servicioOrden,
     irAMesa: irAMesaPase,
     cambio: { cambiarse: (signal) => alCambiarse(() => entrada.cambio.cambiarse(signal)) },
+    verMiMesa,
     // Vuelve a ver la mesa que se escaneó, con las casillas ya abiertas.
     onOtroCodigo: () => {
       setAvisoUnirme(null);

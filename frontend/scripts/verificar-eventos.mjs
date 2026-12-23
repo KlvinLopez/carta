@@ -29,7 +29,9 @@
  *  14. con la mesa completa, quien escribe unas cifras buenas desde el menú lo lee en la misma hoja, que sigue abierta con
  *      ellas, y al cerrarla conserva «Unirme» (T-4.45);
  *  15. el servidor hace el cambio y la respuesta se pierde: la pantalla no afirma nada, repite el mismo intento sola y
- *      recoge la misma entrada, sin gastar otro lugar de la llave.
+ *      recoge la misma entrada, sin gastar otro lugar de la llave;
+ *  16. tres minutos sin respuesta (el reloj de la página, adelantado): deja de repetir, tampoco con `online`, y «Ver mi
+ *      mesa» lleva a la de antes si el cambio no se hizo y a la nueva si sí.
  * Las comprobaciones 1–3 necesitan la ruta real (`GET /p/sesion/eventos`, T-3.20). Si la ruta aún responde el
  * 404 del contrato salen como `pendiente` y el guion termina con código 2 (no es éxito). Cualquier fallo: código 1.
  */
@@ -273,6 +275,45 @@ async function cambioDeMesa(navegador) {
     perdidas === 1 && noAfirma && hechoYa && recogida && String(base15) === '12,1,1',
     `perdidas ${perdidas}, no afirma ${noAfirma}, hecho ${hechoYa}, recogida ${recogida}, base ${base15}`,
   );
+
+  // 16. Pasan tres minutos sin saber si se cambió: nada sale solo, y «Ver mi mesa» acierta tanto si no se hizo como si sí.
+  await pagina.unroute(`${ORIGEN}/api/v1/p/sesion/entrar`);
+  const lugares16 = gastados(a);
+  const resultado16 = [];
+  for (const seHizo of [false, true]) {
+    await escanear(a, de);
+    let hecho = false;
+    await pagina.route(`${ORIGEN}/api/v1/p/sesion/entrar`, async (ruta) => {
+      if (!ruta.request().postDataJSON().cambiarme) return ruta.fallback(); // «Ver mi mesa» sí llega
+      if (seHizo && !hecho) {
+        hecho = true;
+        const cabeceras = { 'Content-Type': 'application/json', Cookie: await paseDe(ana.contexto), 'Idempotency-Key': ruta.request().headers()['idempotency-key'] };
+        await fetch(ruta.request().url(), { method: 'POST', headers: cabeceras, body: ruta.request().postData() });
+      }
+      await ruta.abort('connectionreset');
+    });
+    await cambiarme();
+    await titulo('Estamos confirmando tu cambio de mesa').waitFor({ timeout: 5000 });
+    await pagina.evaluate(() => {
+      const deVerdad = Date.now.bind(Date);
+      Date.now = () => deVerdad() + 180_000;
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    const sinSaber = await titulo('No pudimos confirmar tu cambio de mesa').waitFor({ timeout: 5000 }).then(() => true, () => false);
+    const alVencer = entradas();
+    await pagina.evaluate(() => void window.dispatchEvent(new Event('online')));
+    await pagina.waitForTimeout(4000); // más que el ritmo de las repeticiones
+    const quieto = entradas() === alVencer;
+    if (sinSaber) await pagina.getByRole('button', { name: 'Ver mi mesa' }).click();
+    const llego = !sinSaber ? false : seHizo ? await yaSentada() : await titulo(`Estás en la mesa ${de.numero}`).waitFor({ timeout: 15_000 }).then(() => true, () => false);
+    resultado16.push(sinSaber && quieto && llego, enLaMesa(de), enLaMesa(a), gastados(a) - lugares16);
+    await pagina.unroute(`${ORIGEN}/api/v1/p/sesion/entrar`);
+  }
+  comprobar(
+    'a los tres minutos sin respuesta deja de repetir, y «Ver mi mesa» lleva a la de antes si no se hizo y a la nueva si sí',
+    String(resultado16) === 'true,12,1,0,true,11,2,1',
+    `[no se hizo | sí se hizo] bien, en la de antes, en la nueva, lugares gastados: ${resultado16}`,
+  );
   for (const m of [ana, beto, caro]) await m.contexto.close();
 }
 
@@ -482,7 +523,7 @@ async function main() {
       await k.contexto.close();
     }
 
-    await cambioDeMesa(navegador); // 12–15
+    await cambioDeMesa(navegador); // 12–16
   } finally {
     await navegador.close();
   }

@@ -144,7 +144,7 @@ CREATE INDEX idx_idempotencia_purga ON clave_idempotencia (creada_en);
 
 Una tarea periódica en proceso borra las filas de más de 24 h.
 
-El ámbito `cambio:{miembro_id}` (T-4.45, AC-34.6) no guarda una clave del teléfono: anota que ese miembro se cambió de mesa y cuál es su miembro nuevo, para que su pase de antes valga por el nuevo si la respuesta se perdió. Se escribe en la transacción del cambio y se borra en cuanto la persona usa el pase nuevo (su primer `GET /p/sesion`); si nunca lo usa, se purga con las demás.
+El ámbito `cambio:{miembro_id}` (T-4.45, AC-34.6) no guarda una clave del teléfono: anota que ese miembro se cambió de mesa y cuál es su miembro nuevo, para que su pase de antes valga por el nuevo si la respuesta se perdió. Se escribe en la transacción del cambio y se **vacía** (`respuesta = {}`) en cuanto la persona usa el pase nuevo (su primer `GET /p/sesion`): desde ahí ya no dice quién es el miembro nuevo. La fila se queda hasta la purga de 24 h porque una petición con el pase de antes que estuviera esperando un candado la necesita para saber que esa persona se cambió y no está libre.
 
 ---
 

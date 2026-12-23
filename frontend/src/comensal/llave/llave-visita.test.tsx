@@ -260,6 +260,24 @@ describe('la variante cómoda y fuera de horario (AC-42.13, AC-42.26)', () => {
     expect(within(dialogo).getByLabelText('Las seis cifras de la entrada')).toBeInTheDocument();
   });
 
+  // @ac AC-42.13
+  it('al escribir unas cifras manda su respuesta: la frase con la que se abrió la hoja ya no sale junto a la nueva', async () => {
+    const m = await montarVisita({ entrada: { variante: 'comoda', ocupados: 12 } });
+    m.entrada.abrirVentanaComoda(true);
+    m.entrada.darLlave({ cifras: CIFRAS, secreto: SECRETO, cupo: 1 });
+    await m.u.click(await botonUnirme());
+    const dialogo = await screen.findByRole('dialog');
+    expect(within(dialogo).getByRole('status')).toHaveTextContent('Esta mesa ya está completa');
+    await m.u.type(within(dialogo).getByLabelText('Las seis cifras de la entrada'), '111111');
+    await m.u.click(within(dialogo).getByRole('button', { name: 'Entrar a la mesa' }));
+    expect(await within(dialogo).findByRole('alert')).toHaveTextContent('Ese código no es.');
+    expect(within(dialogo).queryByText(/Esta mesa ya está completa/)).toBeNull();
+    // Y con unas buenas se dice una sola vez que está completa.
+    await m.u.type(within(dialogo).getByLabelText('Las seis cifras de la entrada'), CIFRAS);
+    await m.u.click(within(dialogo).getByRole('button', { name: 'Entrar a la mesa' }));
+    expect(await within(dialogo).findAllByText(/Esta mesa ya está completa/)).toHaveLength(1);
+  });
+
   // @ac AC-42.26
   it('fuera de horario el menú sigue a la vista y lo dice; la llave vale igual', async () => {
     const m = await montarVisita({ entrada: { abierto: false } });

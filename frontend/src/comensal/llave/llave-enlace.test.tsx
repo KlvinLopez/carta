@@ -1,9 +1,9 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { crearServicioEntradaSimulado, errorSimulado, type OpcionesEntradaSimulado } from '../../mocks/servicioEntradaSimulado';
+import { crearServicioEntradaSimulado, errorSimulado, MIEMBRO_EN_LA_OTRA, SESION_DE_LA_OTRA, type OpcionesEntradaSimulado } from '../../mocks/servicioEntradaSimulado';
 import { crearServicioOrdenSimulado, PLATILLO_A } from '../../mocks/servicioOrdenSimulado';
 import type { ServicioOrden } from '../orden/servicioOrden';
 import { leerLlaveDelEnlace, soltarLlaveDelEnlace } from './enlace';
@@ -220,6 +220,54 @@ describe('cambiarse de mesa con el QR de una llave (AC-34.6)', () => {
     const [, primera, repetida] = uniones(sim);
     expect(repetida!.argumentos.slice(0, 2)).toEqual(primera!.argumentos.slice(0, 2));
     expect(sim.lugaresUsados()).toBe(1);
+  });
+
+  // @ac AC-34.6
+  it('si la 7 ya se había cerrado y la llave venció, dice sólo eso: no que siga en la 7', async () => {
+    const { sim, u } = await desdeLaSiete();
+    sim.vencerLlave();
+    sim.cerrarLaOtra();
+    await u.click(await boton('Cambiarme a esta mesa'));
+    expect(await screen.findByRole('heading', { name: 'Esta entrada ya no vale' })).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/Sigues en|siguen como estaban/);
+  });
+
+  /** Tres minutos sin saber si se cambió; con el QR de una llave no se sabe de qué mesa es, así que no se puede preguntar por ella. */
+  describe('«Ver mi mesa»', () => {
+    afterEach(() => vi.restoreAllMocks());
+    async function sinSaber(alCambiarse: (sim: ReturnType<typeof crearServicioEntradaSimulado>) => void) {
+      window.localStorage.setItem('carta:invitado:v1', JSON.stringify({ miembro: MIEMBRO_EN_LA_OTRA, sesion: SESION_DE_LA_OTRA, slug: 'la-ceiba' }));
+      const m = await desdeLaSiete();
+      alCambiarse(m.sim);
+      await m.u.click(await boton('Cambiarme a esta mesa'));
+      await screen.findByRole('heading', { name: 'Estamos confirmando tu cambio de mesa' });
+      const ahora = Date.now();
+      vi.spyOn(Date, 'now').mockImplementation(() => ahora + 180_000);
+      act(() => void document.dispatchEvent(new Event('visibilitychange')));
+      await screen.findByRole('heading', { name: 'No pudimos confirmar tu cambio de mesa' });
+      await m.u.click(await boton('Ver mi mesa'));
+      expect(uniones(m.sim)).toHaveLength(2);
+      return m;
+    }
+
+    // @ac AC-34.6
+    it('si no se hizo, la lleva a la suya con su pase', async () => {
+      await sinSaber((sim) => sim.fallarUnaVez('unirse', errorSimulado(0, 'SIN_RED')));
+      expect(await screen.findByText(/En la mesa con el pase/)).toBeInTheDocument();
+    });
+
+    // @ac AC-34.6
+    it.each<[string, (sim: ReturnType<typeof crearServicioEntradaSimulado>) => void]>([
+      ['sí se hizo', (sim) => sim.perderRespuesta()],
+      ['sí se hizo y la cookie nueva llegó', (sim) => sim.perderRespuesta('sin_cuerpo')],
+      ['no se hizo y la suya se cerró', (sim) => (sim.fallarUnaVez('unirse', errorSimulado(0, 'SIN_RED')), sim.cerrarLaOtra())],
+    ])('si %s, pide escanear la mesa en la que está, sin afirmar cuál, y se puede seguir intentando', async (_caso, alCambiarse) => {
+      await sinSaber(alCambiarse);
+      expect(await screen.findByRole('alert')).toHaveTextContent('Escanea el QR de la mesa en la que estás');
+      expect(screen.getByRole('heading', { name: 'No pudimos confirmar tu cambio de mesa' })).toBeInTheDocument();
+      expect(document.body.textContent).not.toMatch(/mesa [78]|Sigues en/);
+      expect(await boton('Intentarlo ahora')).toBeEnabled();
+    });
   });
 
   // @ac AC-34.6

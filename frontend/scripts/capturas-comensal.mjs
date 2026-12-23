@@ -30,8 +30,9 @@
  *
  * T-4.45 («Cambiarme a esta mesa», AC-34.6), en las mismas dos medidas y con las mismas comprobaciones: la persona sigue en la
  * mesa 7, escanea la 8 y toca el botón. cambio-llena, cambio-cerrando, cambio-codigo («Ese código no es»), cambio-vencida (las
- * cifras de una llave que ya no vale), cambio-llave (su QR), cambio-con-deuda, cambio-limite y cambio-sin-confirmar (no llega
- * la respuesta).
+ * cifras de una llave que ya no vale), cambio-llave (su QR), cambio-con-deuda, cambio-limite, cambio-sin-confirmar (no llega
+ * la respuesta), cambio-sin-saber (a los tres minutos), cambio-llave-sin-saber (lo mismo con el QR de la llave, tras «Ver mi
+ * mesa») y cambio-sin-mesa (la 7 ya se había cerrado: el menú de la 8 con la hoja «Unirme» y el motivo).
  *
  * También **comprueba** y sale con código ≠ 0 si: algún control tocable del menú o de la hoja mide menos
  * de 44 px de alto, el botón «Ver N platillos» queda fuera de la ventana al abrir la hoja, o el detalle del platillo
@@ -172,12 +173,14 @@ try {
       if (modo === 'vencida' || modo === 'llave') entrada.vencerLlave();
       if (modo === 'con-deuda') entrada.conCargosPorPagar('Tienes platillos por servir.');
       if (modo === 'limite') entrada.fallarUnaVez('unirse', errorSimulado(429, 'DEMASIADAS_PETICIONES'));
-      if (modo === 'sin-confirmar') for (let i = 0; i < 9; i += 1) entrada.fallarUnaVez('unirse', errorSimulado(503, 'SERVICIO_OCUPADO'));
+      if (modo === 'llave-sin-saber') entrada.perderRespuesta();
+      if (modo === 'sin-mesa') (entrada.cerrarLaOtra(), entrada.fallarUnaVez('unirse', errorSimulado(409, 'CODIGO_INCORRECTO')));
+      if (modo === 'sin-confirmar' || modo === 'sin-saber') for (let i = 0; i < 9; i += 1) entrada.fallarUnaVez('unirse', errorSimulado(503, 'SERVICIO_OCUPADO'));
     };
     const almacenArmado = crearAlmacenArmado();
     almacenArmado.limpiar();
     createRoot(document.getElementById('app')!).render(
-      <MemoryRouter initialEntries={[modo === 'llave' ? '/m/llave' : '/m/' + CODIGO_SEMILLA + '/menu']}>
+      <MemoryRouter initialEntries={[modo.startsWith('llave') ? '/m/llave' : '/m/' + CODIGO_SEMILLA + '/menu']}>
         <Routes>
           <Route path="/m/llave" element={<PantallaLlave servicio={entrada.servicio} almacenArmado={almacenArmado} />} />
           <Route path="/m/:codigo/*" element={<SesionMesa codigo={CODIGO_SEMILLA} servicio={entrada.servicio} servicioMenu={crearServicioMenuSimulado().servicio} servicioPlatillo={crearServicioPlatilloSimulado().servicio} servicioOrden={crearServicioOrdenSimulado().servicio} almacenArmado={almacenArmado} analitica={analitica} />} />
@@ -589,13 +592,16 @@ try {
     'con-deuda': 'Ya estás en la mesa 7 de La Ceiba',
     limite: 'Ya estás en la mesa 7 de La Ceiba',
     'sin-confirmar': 'Estamos confirmando tu cambio de mesa',
+    'sin-saber': 'No pudimos confirmar tu cambio de mesa',
+    'llave-sin-saber': 'No pudimos confirmar tu cambio de mesa',
+    'sin-mesa': null, // ya no tenía otra: vuelve al menú de la 8, con la hoja «Unirme» abierta
   };
   for (const [ancho, alto] of [[375, 667], [820, 1180]]) {
     await pagina.setViewportSize({ width: ancho, height: alto });
     for (const [modo, tituloFinal] of Object.entries(t445)) {
       const etiqueta = 'cambio-' + modo + ' ' + ancho + '×' + alto;
-      await pagina.goto(origen + '/captura-comensal.html?p=t445-' + modo + (modo === 'llave' ? '#secreto-de-prueba-aaaaaaaa' : ''));
-      if (modo === 'llave') await pagina.getByRole('button', { name: 'Unirme a la mesa' }).click();
+      await pagina.goto(origen + '/captura-comensal.html?p=t445-' + modo + (modo.startsWith('llave') ? '#secreto-de-prueba-aaaaaaaa' : ''));
+      if (modo.startsWith('llave')) await pagina.getByRole('button', { name: 'Unirme a la mesa' }).click();
       else {
         await pagina.getByRole('button', { name: 'Unirme a la mesa 8' }).click();
         await pagina.getByLabel('Las seis cifras de la entrada').fill('482913');
@@ -605,7 +611,20 @@ try {
       await pagina.evaluate(() => window.__antesDelCambio());
       await pagina.getByRole('button', { name: 'Cambiarme a esta mesa' }).click();
       if (modo === 'con-deuda' || modo === 'limite') await pagina.getByRole('alert').waitFor();
-      await pagina.getByRole('heading', { name: tituloFinal }).waitFor({ timeout: 9000 });
+      if (modo.endsWith('sin-saber')) {
+        await pagina.getByRole('heading', { name: 'Estamos confirmando tu cambio de mesa' }).waitFor({ timeout: 9000 });
+        await pagina.evaluate(() => {
+          const deVerdad = Date.now.bind(Date);
+          Date.now = () => deVerdad() + 180_000; // pasaron los tres minutos
+          document.dispatchEvent(new Event('visibilitychange'));
+        });
+      }
+      if (tituloFinal) await pagina.getByRole('heading', { name: tituloFinal }).waitFor({ timeout: 9000 });
+      else await pagina.getByRole('dialog').getByText('Ese código no es').waitFor({ timeout: 9000 });
+      if (modo === 'llave-sin-saber') {
+        await pagina.getByRole('button', { name: 'Ver mi mesa' }).click();
+        await pagina.getByRole('alert').waitFor();
+      }
       await pagina.waitForTimeout(500);
       await guardar('cambio-' + modo + '-' + ancho + 'x' + alto);
       await medir(etiqueta);
