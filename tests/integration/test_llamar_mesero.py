@@ -28,6 +28,7 @@ from app.db.models import ClaveIdempotencia, LlamadaMesero, Mesa, SesionGrupal
 from app.main import app
 from app.services import llamadas as servicio
 from tests.avisos_pruebas import MesaConfirmada, cliente_confirmado, con_cookie, entrar
+from tests.borrado_pruebas import borrado_fisico
 from tests.comanda_pruebas import codigo, comensales
 from tests.conftest import Fabrica
 from tests.invitado_pruebas import P, con_token
@@ -310,7 +311,8 @@ async def test_una_llamada_fechada_en_el_futuro_no_bloquea_la_mesa(
     (ana,) = await comensales(cliente, mesa.codigo_publico, 1)
     inv = await _invitado(cliente, sesion, ana, mesa)
     for adelanto in ("1 hour", "1 day", "10 years"):
-        await sesion.execute(text("DELETE FROM llamada_mesero"))
+        async with borrado_fisico(sesion):
+            await sesion.execute(text("DELETE FROM llamada_mesero"))
         await sesion.execute(
             text(
                 "INSERT INTO llamada_mesero (restaurante_id, mesa_id, sesion_id, creada_en) "

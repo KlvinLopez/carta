@@ -62,6 +62,12 @@ if not re.fullmatch(r"[0-9]{1,6}(ms|s|min)", LOCK_TIMEOUT):
     raise SystemExit(f"MIGRACION_LOCK_TIMEOUT inválido: {LOCK_TIMEOUT!r}")
 
 
+# Todas las revisiones pendientes suben en **una** transacción: o entran todas o ninguna. No se cambia
+# con `transaction_per_migration=True` (T-4.38): esto de abajo es `SET LOCAL` y un candado de
+# transacción, así que desde la segunda revisión `lock_timeout` y `statement_timeout` valdrían 0 y
+# el candado entre dos `upgrade` se soltaría, sin ningún error. Además podría quedar a medias, y las
+# escrituras en curso mueren igual. Un salto de muchas revisiones se publica con los restaurantes
+# cerrados.
 def do_run_migrations(connection: Connection) -> None:
     context.configure(connection=connection, target_metadata=target_metadata, compare_type=True)
     with context.begin_transaction():

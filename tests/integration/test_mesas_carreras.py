@@ -20,6 +20,7 @@ from app.core.errores import ErrorCarta
 from app.db.models import Mesa, Restaurante
 from app.schemas.mesa import MAX_MESAS_ACTIVAS
 from app.services import mesas
+from tests.borrado_pruebas import borrado_fisico
 
 ESPERA = 0.5
 
@@ -41,10 +42,13 @@ async def restaurante_confirmado(
         yield restaurante
     finally:
         async with fabrica() as s:
-            await s.execute(
-                text("DELETE FROM mesa WHERE restaurante_id = :r"), {"r": restaurante.id}
-            )
-            await s.execute(text("DELETE FROM restaurante WHERE id = :r"), {"r": restaurante.id})
+            async with borrado_fisico(s):
+                await s.execute(
+                    text("DELETE FROM mesa WHERE restaurante_id = :r"), {"r": restaurante.id}
+                )
+                await s.execute(
+                    text("DELETE FROM restaurante WHERE id = :r"), {"r": restaurante.id}
+                )
             await s.commit()
 
 

@@ -1103,6 +1103,81 @@
       ]
     },
     {
+      "id": "E3", "seccion": "decidir", "grupo": "datos",
+      "corto": "Dar de baja: apagar y borrar",
+      "titulo": "Dar de baja un restaurante: ¿primero apagarlo, y borrarlo cuando conteste el abogado?",
+      "cuando": "Antes del piloto. Si dices que sí, son dos tareas",
+      "escena": {
+        "titulo": "Doña Lupe cierra La Ceiba y el abogado no ha contestado",
+        "pasos": [
+          {
+            "a": "dueno",
+            "como": "Doña Lupe, martes",
+            "t": "En Ajustes toca «Dar de baja La Ceiba», descarga su carta, entra otra vez con su cuenta y escribe el nombre."
+          },
+          {
+            "a": "carta",
+            "como": "En ese minuto",
+            "t": "Se apagan el menú, los QR, los meseros y los pedidos. Le llega un correo: «¿No fuiste tú? Vuelve a abrirlo»."
+          },
+          {
+            "a": "dueno",
+            "como": "Jueves",
+            "t": "Se arrepiente, toca «Volver a abrir» y encuentra todo igual: su carta, sus QR y los PIN de su personal."
+          },
+          {
+            "a": "dueno",
+            "como": "Otro dueño, en febrero",
+            "t": "«Quiero que borren mis datos ya.» Todavía no se le puede dar una fecha.",
+            "tipo": "alerta"
+          }
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "comparar",
+          "titulo": "Qué hay antes del piloto",
+          "columnas": ["En dos etapas", "Todo de una vez"],
+          "filas": [
+            ["Se apaga en el momento", "Sí", "Sí"],
+            ["Puede volver a abrir", "Sí, sin plazo", "Sí, durante 7 días"],
+            ["Se borran sus datos", "Cuando conteste el abogado", "A los 7 días"],
+            ["Puede salir algo mal sin regreso", "No: no se borra nada", "Sí: lo borrado no vuelve"],
+            ["Tareas antes del piloto", "2", "Unas 5"]
+          ]
+        }
+      ],
+      "problema": [
+        "Pediste que el dueño se dé de baja con un botón y que, si es gratuito, se borre todo de inmediato. La primera etapa todavía no cumple esa parte: apaga de inmediato, pero no borra ni los datos ni la cuenta.",
+        "Falta que el abogado diga si la ley obliga a guardar algo un tiempo antes de borrarlo (va en tu paso P7). Lo que se guardó de más se puede borrar luego; lo que se borró de más, no vuelve.",
+        "Ninguna opción borra en el momento, a propósito: quien tenga el teléfono desbloqueado de Doña Lupe podría pasar todas las confirmaciones y La Ceiba se perdería en un minuto.",
+        "Con mesas abiertas no hay baja: primero se cierran. Después de volver a abrir pasan 24 horas antes de poder dar otra baja."
+      ],
+      "relacion": [],
+      "fuente": "docs/specs/006-baja-de-un-restaurante/spec.md y docs/mvp/adr/ADR-024-baja-de-un-restaurante.md (rama agente/E2-baja-de-un-restaurante, commit 4119737, fuera de master hasta tu sí); las pruebas con dos conexiones están en la spec, §10",
+      "opciones": [
+        {
+          "t": "En dos etapas: apagar antes del piloto y borrar cuando conteste el abogado",
+          "rec": true,
+          "efectos": [
+            "La maestra lanza dos tareas: el servidor y las pantallas. Ves dos capturas antes de que se programen.",
+            "A quien pida que se borren sus datos se le contesta que su restaurante quedó apagado, que sus datos no se usan y que todavía no hay fecha.",
+            "Con la respuesta del abogado te pregunto cuántos días hay para arrepentirse.",
+            "Apruebas también las ocho lecturas de la spec, §13: ninguna borra nada ni cuesta dinero."
+          ]
+        },
+        {
+          "t": "Todo antes del piloto, con borrado a los 7 días",
+          "efectos": [
+            "Se acerca más a lo que pediste.",
+            "Unas tres tareas más antes del piloto, y la respuesta del abogado puede obligar a rehacerlas.",
+            "Si la ley pedía guardar algo, ya no existe."
+          ]
+        },
+        {"t": "Otra (escríbela)", "otra": true}
+      ]
+    },
+    {
       "id": "A7", "seccion": "hecho",
       "titulo": "Llamar al mesero: una vez cada 3 minutos",
       "tu_respuesta": "3 minutos en toda llamada al mesero.",
@@ -1440,10 +1515,10 @@
       "titulo": "Cinco endurecimientos más",
       "tu_respuesta": "Revisión de XSS y Trusted Types; un candado en la base que impida borrar mesas y sesiones; auditar las dependencias de Python en la CI; revisar todas las cabeceras de seguridad de producción tras cada despliegue; borrar las fotos que ya nadie usa.",
       "decision": "Lo de T-4.10 se queda, y se suman cinco: (1) revisión de XSS y Trusted Types; (2) un candado en la base que impida borrar mesas y sesiones (la regla dura 9 también en la base); (3) auditar las dependencias de Python en la CI; (4) revisar todas las cabeceras de seguridad de producción tras cada despliegue; (5) borrar las fotos que ya nadie usa.",
-      "quien": "T-4.38 (04 §8) hace el (2), en marcha desde el 22 de diciembre. El (3) ya corre en la CI. El (1) y el (4) van en la Spec 005, junto con A3: los apruebas en A18 y A20. El (5) es tarea propia, después de T-4.38.",
+      "quien": "El (2) está hecho (T-4.38): la base rechaza borrar mesas, sesiones, comandas y todo lo que guarda historia, y dice qué hacer en su lugar. El (3) ya corre en la CI. El (1) y el (4) van en la Spec 005, junto con A3: los apruebas en A18 y A20. El (5) es T-4.44, después de T-4.45 y T-4.46.",
       "cuando": "(1) antes de v0.3.0; las demás antes del primer restaurante",
       "problema": [
-        "(5) pide definir antes qué es «ya nadie usa». Las fotos reemplazadas, seguro. Las de un platillo dado de baja, no: el platillo se puede reactivar (regla dura 9)."
+        "(5) borra las fotos cambiadas o quitadas, 35 días después: antes, un respaldo restaurado las volvería a necesitar. Las de un platillo dado de baja se quedan: se puede reactivar (regla dura 9)."
       ],
       "relacion": ["A3", "A18", "A20"],
       "fuente": "04 §11, filas «T-4.10», «T-4.1» y «Maestra (integración de T-4.1)»; docs/plan/seguridad/2026-12-13-lista-basica.md"
@@ -1537,7 +1612,7 @@
         "Amplía la v1: hoy ningún permiso se edita (AC-36.7). Antes de construirlo se enmienda la Spec 001 con /especificar.",
         "La tabla de permisos por rol ya existe y el servidor la lee en cada acción: el cambio es la escritura desde el panel y su pantalla."
       ],
-      "quien": "La maestra enmienda AC-36.7 con /especificar. Después, una hija del servidor y el panel.",
+      "quien": "T-4.46 (04 §8), con el criterio AC-36.8 ya en la Spec 001. En marcha desde el 23 de diciembre.",
       "tu_parte": "Aprobar la enmienda.",
       "cuando": "Antes del primer restaurante",
       "relacion": ["C3", "B15"],
@@ -1625,7 +1700,7 @@
           ]
         }
       ],
-      "quien": "La maestra escribe la enmienda de AC-34.1 con /especificar; después, una hija de backend y frontend (ruta nueva del servidor).",
+      "quien": "T-4.45 (04 §8), con el criterio AC-34.6 ya en la Spec 001. En marcha desde el 23 de diciembre.",
       "cuando": "Antes del piloto",
       "fuente": "app/services/entrada.py; frontend/src/comensal/entrada/useEntrada.ts; 04 §11, fila «Maestra (integración de T-4.16)»"
     },
@@ -1665,7 +1740,7 @@
       "titulo": "El dueño autoriza su propio teléfono como aparato del personal, sin código",
       "tu_respuesta": "Quiero la función: el dueño, con su sesión abierta, autoriza el aparato desde su propio dispositivo sin código.",
       "decision": "Si el dueño tiene abierta su sesión del panel en ese mismo teléfono, lo autoriza como aparato del personal sin escribir el código XXXX-XXXX.",
-      "quien": "La maestra escribe la enmienda de la Spec 003 con /especificar (cómo se reconoce que es el mismo teléfono y qué riesgo abre); después, una hija.",
+      "quien": "La maestra escribe la enmienda de la Spec 003 con /especificar (cómo se reconoce que es el mismo teléfono y qué riesgo abre) cuando contestes A18: si el panel cambia de dirección, la forma de reconocer el teléfono es otra. Después, una hija.",
       "cuando": "Antes del piloto",
       "fuente": "docs/specs/003-aparatos-del-personal/spec.md; 04 §11, fila de T-3.28 (14 de diciembre), punto 5"
     },
@@ -1848,7 +1923,7 @@
       "titulo": "Dar de baja un restaurante",
       "tu_respuesta": "Aceptado como alcance por especificar (12 de noviembre, pregunta 19).",
       "decision": "Poder dar de baja un restaurante, antes del piloto y con ADR: choca con la regla dura 9 si implica borrar.",
-      "quien": "La maestra, con /especificar y un ADR; después una hija.",
+      "quien": "El borrador de la Spec 006 y del ADR-024 está listo y revisado. Espera tu respuesta en E3; después, dos tareas (servidor y pantallas).",
       "cuando": "Antes del piloto",
       "fuente": "04 §11, fila de las respuestas de la Fase 2 (12 de noviembre, pregunta 19); 04 §8, nota de T-4.5"
     },

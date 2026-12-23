@@ -45,6 +45,7 @@ from app.services import importaciones, operadores
 from app.services.assets import AlmacenLocal
 from tests import borde, fabricas
 from tests.auth_pruebas import VERIFICADOR_DE_PRUEBA, cabecera_de
+from tests.borrado_pruebas import borrado_fisico
 from tests.integration.test_cuerpo_comensal import _crudo
 from tests.integration.test_fotos import Cuerpo
 from tests.integration.test_importaciones import PDF_LA_CEIBA
@@ -643,9 +644,10 @@ async def test_dos_altas_simultaneas_con_el_tope_en_uno(
         assert propietarios == 1
     finally:
         async with fabrica() as s:
-            for rid in creados:
-                await s.execute(text("DELETE FROM restaurante WHERE id = :r"), {"r": rid})
-            await s.execute(text("DELETE FROM usuario WHERE id = :u"), {"u": usuario_id})
+            async with borrado_fisico(s):
+                for rid in creados:
+                    await s.execute(text("DELETE FROM restaurante WHERE id = :r"), {"r": rid})
+                await s.execute(text("DELETE FROM usuario WHERE id = :u"), {"u": usuario_id})
             await s.commit()
 
 
@@ -920,10 +922,11 @@ async def _limpiar(
     fabrica: async_sessionmaker[AsyncSession], rids: list[UUID], uids: list[UUID]
 ) -> None:
     async with fabrica() as s:
-        for rid in rids:
-            await s.execute(text("DELETE FROM restaurante WHERE id = :r"), {"r": rid})
-        for uid in uids:
-            await s.execute(text("DELETE FROM usuario WHERE id = :u"), {"u": uid})
+        async with borrado_fisico(s):
+            for rid in rids:
+                await s.execute(text("DELETE FROM restaurante WHERE id = :r"), {"r": rid})
+            for uid in uids:
+                await s.execute(text("DELETE FROM usuario WHERE id = :u"), {"u": uid})
         await s.commit()
 
 

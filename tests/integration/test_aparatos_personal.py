@@ -58,6 +58,7 @@ from tests.aparato_pruebas import SIN_APARATO, autorizar, galleta
 from tests.avisos_pruebas import LineaCruda, escucha_en_proceso
 from tests.borde import activar as activar_borde
 from tests.borde import via_borde
+from tests.borrado_pruebas import borrado_fisico
 from tests.ciclo_pruebas import mesa_con_ronda
 from tests.conftest import Fabrica
 from tests.integration.test_auth_admin import rutas_api
@@ -738,10 +739,11 @@ async def confirmado(esquema_migrado: str) -> AsyncIterator[LocalConfirmado]:
         yield datos
     finally:
         async with async_session() as s:
-            await s.execute(
-                text("DELETE FROM restaurante WHERE id = :r"), {"r": datos.restaurante_id}
-            )
-            await s.execute(text("DELETE FROM usuario WHERE id = :u"), {"u": datos.usuario_id})
+            async with borrado_fisico(s):
+                await s.execute(
+                    text("DELETE FROM restaurante WHERE id = :r"), {"r": datos.restaurante_id}
+                )
+                await s.execute(text("DELETE FROM usuario WHERE id = :u"), {"u": datos.usuario_id})
             await s.commit()
 
 
@@ -898,12 +900,13 @@ async def test_una_baja_mientras_la_accion_espera_su_candado_no_deja_nada_hecho(
         finally:
             # `mesa_confirmada` borra el restaurante (y al operador), no la cuenta del dueño.
             async with real.fabrica() as s:
-                await s.execute(
-                    text("DELETE FROM operador_restaurante WHERE id = :o"), {"o": operador.id}
-                )
-                await s.execute(
-                    text("DELETE FROM usuario WHERE id = :u"), {"u": operador.usuario_id}
-                )
+                async with borrado_fisico(s):
+                    await s.execute(
+                        text("DELETE FROM operador_restaurante WHERE id = :o"), {"o": operador.id}
+                    )
+                    await s.execute(
+                        text("DELETE FROM usuario WHERE id = :u"), {"u": operador.usuario_id}
+                    )
                 await s.commit()
 
 
@@ -1062,8 +1065,9 @@ async def test_dos_aprobaciones_del_mismo_codigo_a_la_vez_dejan_un_solo_aparato(
         assert cuantos == 1
     finally:
         async with async_session() as s:
-            await s.execute(text("DELETE FROM restaurante WHERE id = :r"), {"r": rid})
-            await s.execute(text("DELETE FROM usuario WHERE id = :u"), {"u": uid})
+            async with borrado_fisico(s):
+                await s.execute(text("DELETE FROM restaurante WHERE id = :r"), {"r": rid})
+                await s.execute(text("DELETE FROM usuario WHERE id = :u"), {"u": uid})
             await s.commit()
 
 
@@ -1453,8 +1457,9 @@ async def test_dos_aprobaciones_de_codigos_distintos_no_pasan_de_veinte(
         assert cuantos == 20
     finally:
         async with async_session() as s:
-            await s.execute(text("DELETE FROM restaurante WHERE id = :r"), {"r": rid})
-            await s.execute(text("DELETE FROM usuario WHERE id = :u"), {"u": uid})
+            async with borrado_fisico(s):
+                await s.execute(text("DELETE FROM restaurante WHERE id = :r"), {"r": rid})
+                await s.execute(text("DELETE FROM usuario WHERE id = :u"), {"u": uid})
             await s.commit()
 
 
@@ -1742,6 +1747,7 @@ async def test_la_baja_sin_recoger_salta_una_entrega_en_curso(esquema_migrado: s
         assert activo is True
     finally:
         async with async_session() as s:
-            await s.execute(text("DELETE FROM restaurante WHERE id = :r"), {"r": rid})
-            await s.execute(text("DELETE FROM usuario WHERE id = :u"), {"u": uid})
+            async with borrado_fisico(s):
+                await s.execute(text("DELETE FROM restaurante WHERE id = :r"), {"r": rid})
+                await s.execute(text("DELETE FROM usuario WHERE id = :u"), {"u": uid})
             await s.commit()
