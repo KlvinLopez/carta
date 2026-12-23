@@ -258,10 +258,19 @@ describe('presupuesto.mjs: nada del panel en la carta y el panel sin lo de la ca
     expect(salida).toContain('panel.html carga de inicio PantallaMesas-1.js');
   });
 
-  it.each([
+  it.each<[string, (raiz: string) => void, string]>([
     ['la página del panel lo carga de inicio', (raiz: string) => escribirPanel(raiz, '<link rel="modulepreload" href="/assets/comun-1.js">'), 'panel.html'],
     ['un trozo lo importa con su ruta', (raiz: string) => writeFileSync(join(raiz, 'panel-assets', 'panel-a.js'), 'const m=["assets/comun-1.js"]'), 'panel-assets/panel-a.js'],
     ['un estilo lo pide', (raiz: string) => writeFileSync(join(raiz, 'panel-assets', 'panel-a.css'), '@import url(/assets/comun-1.css);'), 'panel-assets/panel-a.css'],
+    ...(
+      [
+        ['un nombre armado al correr', 'const u = "/assets/" + nombre;'],
+        ['un módulo .mjs', 'import("/assets/comun-1.mjs");'],
+        ['un .wasm', 'fetch("/assets/comun-1.wasm");'],
+        ['una imagen', 'const u = "/assets/logo-1.svg";'],
+        ['una comparación de /assets/ sola, que no es la de limpieza.ts', 'const x = t.startsWith(`/assets/`) || otro;'],
+      ] as const
+    ).map(([como, js]): [string, (raiz: string) => void, string] => [como, (raiz) => writeFileSync(join(raiz, 'panel-assets', 'panel-a.js'), js), 'panel-assets/panel-a.js']),
   ])('falla si el panel pide algo de /assets/: %s', (_como, sembrar, quien) => {
     const raiz = dist('console.log("hola");');
     writeFileSync(join(raiz, 'assets', 'comun-1.js'), '//');
@@ -270,6 +279,12 @@ describe('presupuesto.mjs: nada del panel en la carta y el panel sin lo de la ca
     const { codigo, salida } = correr(raiz);
     expect(codigo).toBe(1);
     expect(salida).toContain(`El panel pide archivos de /assets/ (${quien})`);
+  });
+
+  it('la comparación de rutas de limpieza.ts, tal como sale del build, no cuenta como pedir de /assets/', () => {
+    const raiz = dist('console.log("hola");');
+    writeFileSync(join(raiz, 'panel-assets', 'panel-a.js'), 'const r=t.startsWith(`/assets/`)||t.startsWith(`/panel-assets/`)?t:x;');
+    expect(correr(raiz).salida).not.toContain('El panel pide archivos de /assets/');
   });
 
   it('falla si la precarga del worker lleva un archivo del panel', () => {

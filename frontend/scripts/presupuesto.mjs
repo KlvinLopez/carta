@@ -159,9 +159,12 @@ const archivosDe = (carpeta) => (existsSync(carpeta) ? readdirSync(carpeta) : []
 
 // El panel no pide nada de `/assets/`: tras una marcha atrás, el service worker que queda en su dirección contesta esa
 // carpeta desde una caché que un script de la carta de entonces podía escribir.
-const PIDE_DE_ASSETS = /(?<![\w-])\/?assets\/[\w.-]+\.(?:js|css)/;
+// Cualquier `assets/` que no sea `panel-assets/`: también un nombre armado al correr, un `.mjs`, un `.wasm` o una imagen.
+const PIDE_DE_ASSETS = /(?<![\w-])assets\//;
+// La única excepción, por su texto tal como sale del build: `limpieza.ts` compara rutas, no pide nada.
+const COMPARA_RUTAS = /startsWith\(`\/assets\/`\)\|\|[\w$]+\.startsWith\(`\/panel-assets\/`\)/g;
 const delPanel = [['panel.html', htmlPanel], ...archivosDe(carpetaPanel).filter((n) => /\.(?:js|css)$/.test(n)).map((n) => [`panel-assets/${n}`, readFileSync(join(carpetaPanel, n), 'utf8')])];
-const desdeAssets = delPanel.filter(([, contenido]) => PIDE_DE_ASSETS.test(contenido)).map(([nombre]) => nombre);
+const desdeAssets = delPanel.filter(([, contenido]) => PIDE_DE_ASSETS.test(contenido.replace(COMPARA_RUTAS, ''))).map(([nombre]) => nombre);
 if (desdeAssets.length > 0) {
   fallar(`\nEl panel pide archivos de /assets/ (${desdeAssets.join(', ')}): los suyos van en /panel-assets/.`);
 }

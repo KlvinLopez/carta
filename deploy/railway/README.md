@@ -370,6 +370,18 @@ Desde el teléfono también puedes, en el panel de Railway: ver logs (**Deployme
    curl -sI https://staging.carta.cooking/ | grep -i -e strict-transport -e content-security-policy
    ```
 7. **Las reglas que nombran un host tienen que nombrar también al panel, antes de abrirlo** (T-4.39): la de tasa (el plan Free [admite una sola](https://developers.cloudflare.com/waf/rate-limiting-rules/): se amplía), la excepción de `/health` y `/ready`, las de caché que lleven host, la `borde-…` de su ambiente (paso K, la edita Calvin) y, si existen, la de SSL del punto 2 y la de la sección J.
+8. **La carta no existe en la dirección del panel, tampoco tras un *Rollback*** (T-4.41). En la zona, una regla propia del WAF (*Custom rule*), junto a la de *skip*: nombre `la-carta-no-en-el-panel`, acción **Block**. En staging se crea sólo con `panel-staging.carta.cooking`; en producción se le añade `panel.carta.cooking`:
+
+   ```text
+   (http.host in {"panel.carta.cooking" "panel-staging.carta.cooking"} and (lower(http.request.uri.path) in {"/m" "/staff"} or starts_with(lower(http.request.uri.path), "/m/") or starts_with(lower(http.request.uri.path), "/staff/") or starts_with(lower(http.request.uri.path), "/api/v1/p/") or starts_with(lower(http.request.uri.path), "/api/v1/op/")))
+   ```
+
+   `lower()` es una segunda red: la pantalla no distingue mayúsculas, aunque el servidor sí (`/M/…` da 404). El plan Free admite [5 reglas de éstas](https://developers.cloudflare.com/waf/custom-rules/) (consultado el 23 de diciembre de 2026) y con ésta se usan 2. No cubre `carta.cooking/admin` durante un *Rollback*, que comparte dirección con la carta como hoy. Comprueba (el segundo es el control: la regla no puede tocar la carta):
+
+   ```bash
+   curl -s -o /dev/null -w '%{http_code}\n' https://panel-staging.carta.cooking/m/x   # 403
+   curl -s -o /dev/null -w '%{http_code}\n' https://staging.carta.cooking/m/x         # 200
+   ```
 
 ## J. Líneas de avisos detrás de Cloudflare (T-3.20, sólo si la medición lo pide)
 

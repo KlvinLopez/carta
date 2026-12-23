@@ -105,6 +105,9 @@ function proveedor({ token, uid }) {
   return { atender, enlaces, desconocidas, canjes, demora };
 }
 
+/** La regla de borde `la-carta-no-en-el-panel` (deploy/railway/README.md), que Cloudflare aplica antes de la aplicación. */
+const niegaElBorde = (host, url) => host === HOST_PANEL && /^\/(?:(?:m|staff)(?:\/|$)|api\/v1\/(?:p|op)\/)/.test(url.split('?', 1)[0].toLowerCase());
+
 export async function abrirFrente({ token, uid }) {
   const carpeta = mkdtempSync(join(tmpdir(), 'carta-frente-'));
   const borrar = () => rmSync(carpeta, { recursive: true, force: true });
@@ -112,7 +115,7 @@ export async function abrirFrente({ token, uid }) {
   const { key, cert, huella } = certificado(carpeta);
   const google = proveedor({ token, uid });
 
-  const estado = { destino: null, retraso: 0, retrasoDeDocumentos: 0, cortado: false };
+  const estado = { destino: null, retraso: 0, retrasoDeDocumentos: 0, cortado: false, borde: false };
   /** Cada petición a la carta o al panel: lo que hace falta para saber qué mandó el navegador. */
   const peticiones = [];
   /** Las que siguen abiertas hacia la app: la línea de avisos dura minutos. */
@@ -123,6 +126,10 @@ export async function abrirFrente({ token, uid }) {
     const anotada = { host: nombre, metodo: peticion.method, url: peticion.url, cabeceras: peticion.headers, estado: null };
     peticiones.push(anotada);
     if (estado.cortado) return peticion.socket.destroy();
+    if (estado.borde && niegaElBorde(nombre, peticion.url)) {
+      anotada.estado = 403;
+      return salida.writeHead(403, { 'content-type': 'text/plain' }).end('negado por el borde');
+    }
     const enviar = () => {
       const adentro = request(
         { host: '127.0.0.1', port: estado.destino, method: peticion.method, path: peticion.url, headers: { ...peticion.headers, 'x-forwarded-proto': 'https' } },

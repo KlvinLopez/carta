@@ -717,6 +717,32 @@ async function main() {
       }
     }
 
+    // La carta en la dirección del panel la niega el borde, que no vuelve atrás con el despliegue (aquí lo imita
+    // `frente.mjs`; en Cloudflare es la regla `la-carta-no-en-el-panel`).
+    {
+      publicar('hoy');
+      const contexto = await nuevoContexto();
+      const panel = await contexto.newPage();
+      await entrar(panel, frente.panel);
+      publicar('antes');
+      const laMesa = `/m/${encodeURIComponent(demas.at(-1).codigo)}`;
+      const estadoDe = async (url) => (await panel.goto(url)).status();
+      const sinRegla = await estadoDe(`${frente.panel}${laMesa}`);
+      frente.estado.borde = true;
+      const abiertas = [];
+      for (const [ruta, titulo] of [['menu', 'Menú'], ['mesas', 'Mesas'], ['personal', 'Personal'], ['ajustes', 'Ajustes']]) {
+        await panel.goto(`${frente.panel}/admin/${ruta}`);
+        await panel.getByRole('heading', { name: titulo, exact: true }).waitFor();
+        abiertas.push(titulo);
+      }
+      comprobar('con la regla del borde, el panel de v0.2.0 sigue abriendo sus secciones', abiertas.length === 4, abiertas.join(', '));
+      const negadas = [await estadoDe(`${frente.panel}${laMesa}`), await estadoDe(`${frente.panel}/staff/x`), await estadoDe(`${frente.panel}/api/v1/p/menu/x`), await estadoDe(`${frente.panel}/api/v1/op/mesas`)];
+      const enLaCarta = await estadoDe(`${frente.carta}${laMesa}`);
+      comprobar('y la carta no abre en esa dirección (sin la regla sí abría); en la suya, como siempre', sinRegla === 200 && negadas.every((e) => e === 403) && enLaCarta === 200, JSON.stringify({ sinRegla, negadas, enLaCarta }));
+      frente.estado.borde = false;
+      await contexto.close();
+    }
+
     console.log('8. La vuelta, con mala red');
     {
       publicar('hoy');
