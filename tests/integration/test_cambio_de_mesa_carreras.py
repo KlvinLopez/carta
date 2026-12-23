@@ -658,6 +658,70 @@ async def test_un_cambio_que_espera_su_candado_no_la_sienta_en_otra_mesa_mas(sal
 
 
 @pytest.mark.ac("AC-34.1", "AC-34.6")
+@pytest.mark.parametrize("anterior_primero", [True, False])
+@pytest.mark.parametrize("cambios", [1, 2])
+async def test_un_pase_de_antes_que_espera_no_saca_de_su_mesa_a_quien_ya_usa_el_nuevo(
+    salon: Salon, anterior_primero: bool, cambios: int
+) -> None:
+    """Sin parchear nada: Ana pasó de la 7 a la 8 y todavía no leyó su mesa, así que su pase de la 7
+    vale por el nuevo. Con él pide la 9 y espera su candado; mientras, el teléfono lee la 8. Al
+    soltarse la 9 ese pase ya no es de nadie: no la mueve. Da igual cuál de las dos mesas se bloquea
+    primero y cuántas respuestas seguidas se perdieron."""
+    ocho, nueve = await salon.dos_mesas(anterior_primero=anterior_primero)
+    (ana,), (carla,) = await salon.sentar(await salon.mesa()), await salon.sentar(nueve)
+    hecha = None
+    for mesa in [*[await salon.mesa() for _ in range(cambios - 1)], ocho]:
+        hecha = await salon.cambiar(hecha.invitado if hecha else ana, await salon.llave(mesa))
+    assert hecha is not None
+    a_la_nueve = await salon.llave(nueve)
+    async with salon.real.fabrica() as quien_retiene:
+        await quien_retiene.execute(
+            select(SesionGrupal.id).where(SesionGrupal.id == carla.sesion_id).with_for_update()
+        )
+        espera = asyncio.create_task(salon.cambiar(ana, a_la_nueve))
+        await _alguien_espera_un_candado(salon)
+        async with salon.real.fabrica() as s:
+            await entrada.olvidar_el_cambio(s, ana.miembro_id, hecha.miembro.id)
+        await quien_retiene.rollback()
+    with pytest.raises(ErrorCarta) as error:
+        await espera
+    assert (error.value.http, error.value.codigo) == (503, "SERVICIO_OCUPADO")
+    assert await salon.en_lugar(ocho, nueve) == {
+        hecha.miembro.id: ocho.id,
+        carla.miembro_id: nueve.id,
+    }
+    assert await salon.gastados(a_la_nueve) == 0
+    # Con el pase que sí es suyo, el mismo toque la lleva.
+    ahora = await salon.cambiar(hecha.invitado, a_la_nueve)
+    assert (await salon.en_lugar(ocho, nueve))[ahora.miembro.id] == nueve.id
+
+
+@pytest.mark.ac("AC-34.6")
+@pytest.mark.parametrize("anterior_primero", [True, False])
+async def test_un_pase_de_antes_que_espera_y_sigue_valiendo_si_la_cambia(
+    salon: Salon, anterior_primero: bool
+) -> None:
+    """La misma espera sin que nadie lea la 8: la respuesta de ese cambio se perdió, el pase de la 7
+    es el único que tiene el teléfono y sigue llevando a Ana."""
+    ocho, nueve = await salon.dos_mesas(anterior_primero=anterior_primero)
+    (ana,), (carla,) = await salon.sentar(await salon.mesa()), await salon.sentar(nueve)
+    await salon.cambiar(ana, await salon.llave(ocho))
+    a_la_nueve = await salon.llave(nueve)
+    async with salon.real.fabrica() as quien_retiene:
+        await quien_retiene.execute(
+            select(SesionGrupal.id).where(SesionGrupal.id == carla.sesion_id).with_for_update()
+        )
+        espera = asyncio.create_task(salon.cambiar(ana, a_la_nueve))
+        await _alguien_espera_un_candado(salon)
+        await quien_retiene.rollback()
+    ahora = await espera
+    assert await salon.en_lugar(ocho, nueve) == {
+        ahora.miembro.id: nueve.id,
+        carla.miembro_id: nueve.id,
+    }
+
+
+@pytest.mark.ac("AC-34.1", "AC-34.6")
 @pytest.mark.parametrize("con_clave", [False, True])
 async def test_el_mismo_cambio_repetido_cuando_ya_leyo_su_mesa_no_la_sienta_dos_veces(
     salon: Salon, monkeypatch: pytest.MonkeyPatch, con_clave: bool
