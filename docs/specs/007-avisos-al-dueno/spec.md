@@ -1,6 +1,6 @@
 # Spec 007 — Avisos al dueño fuera del panel
 
-**Fecha:** 2026-12-23 · **Estado:** borrador · **Pedida por:** Calvin (tarjetas B21 y B22) · **Historia:** US-45 (nueva) · **ADR:** [ADR-025](../../mvp/adr/ADR-025-avisos-fuera-del-panel.md) (propuesta) · **Base:** T-4.29 (el correo de hoy), Spec 005 (el panel en su dirección)
+**Fecha:** 2026-12-23 · **Estado:** aprobada (Calvin, 23-dic-2026: «Todo, antes del piloto», B25, con sus diez decisiones de §14) · **Pedida por:** Calvin (tarjetas B21 y B22) · **Historia:** US-45 (nueva) · **ADR:** [ADR-025](../../mvp/adr/ADR-025-avisos-fuera-del-panel.md) (aceptada) · **Base:** T-4.29 (el correo de hoy), Spec 005 (el panel en su dirección)
 
 ---
 
@@ -33,14 +33,14 @@ El teléfono le confirma a Carta que enseñó el aviso, y ahí se detiene todo. 
 
 **Lo que falta ver en teléfonos de verdad:** que lleguen, en un iPhone y en un Android. Lo pruebas tú antes de la última tarea (§6).
 
-**Lo único que tienes que decidir:** ¿lo construimos así antes del piloto, o por ahora sólo el correo con botón?
+**Decidido (Calvin, 23 de diciembre):** (a), todo antes del piloto. Las dos opciones que tuvo delante:
 
 | | Qué ganas | Qué pierdes |
 |---|---|---|
 | **(a) Todo, antes del piloto.** Lo recomiendo | El primer restaurante real ya se entera en el teléfono | Son cuatro tareas. Tres no empiezan hasta que el panel cambie de dirección (tus pasos de P11) |
 | **(b) Por ahora, sólo el correo con botón** | Una tarea, y puede empezar ya | En el piloto el aviso sigue siendo un correo, que dijiste que no sirve en tiempo real |
 
-Hay diez decisiones que tomamos sin preguntarte (§14). Con (a) las apruebas todas; con (b), las tres últimas.
+Con (a) quedaron aprobadas también las diez decisiones de §14.
 
 ---
 
@@ -255,9 +255,9 @@ Railway → comprueba el ambiente arriba → **api** → **Variables** → en la
 
 ---
 
-## 7. Preguntas abiertas
+## 7. Preguntas que Calvin contestó
 
-- **[ACLARAR-1] ¿Lo construimos así antes del piloto, o por ahora sólo el correo con botón?** *Escenario:* el primer sábado del piloto se olvida la mesa 7. Con **(a)**, el teléfono de su dueño suena entre 10 y 15 minutos después; con **(b)**, a esa hora le llega un correo. **Recomiendo (a).** La primera tarea es la misma en las dos.
+- **[ACLARAR-1] ¿Lo construimos así antes del piloto, o por ahora sólo el correo con botón?** *Escenario:* el primer sábado del piloto se olvida la mesa 7. Con **(a)**, el teléfono de su dueño suena entre 10 y 15 minutos después; con **(b)**, a esa hora le llega un correo. La primera tarea es la misma en las dos. **Contestó (a) el 23 de diciembre de 2026 (B25).**
 
 ---
 
@@ -274,7 +274,7 @@ Railway → comprueba el ambiente arriba → **api** → **Variables** → en la
 
 ## 9. Tareas propuestas
 
-Ids provisionales. En este orden.
+En este orden. **Los briefs vigentes son los de 04 §8**, que añaden a T-4.58 el tope de alertas por cuenta; éstos quedan como se aprobaron.
 
 ### T-4.58 — El correo comprobado con un botón (B22)
 **Depende de:** nada. Comparte Ajustes con T-4.55 y el correo del token con T-4.47: una después de la otra, y la segunda se adapta · **Carriles:** A, B, C y D · **Modelo:** Opus `xhigh` (decisión 10: migración y credenciales) · **Cuándo:** antes de poner la llave de Resend en producción
@@ -394,13 +394,13 @@ Leídas el 23 de diciembre de 2026.
 
 ## 13. Impacto en el plan
 
-Sólo si Calvin aprueba: las frases de la tabla del ADR-025 §1; 01 (US-45); 03 (tres tablas, dos columnas y sus purgas); 08 y `docs/legal/`; las cuatro tareas en 04 §8; los índices de specs y de ADR; B21 y B22. T-4.40 se construye como está aprobada: T-4.60 cambia después su limpieza.
+Aprobada el 23 de diciembre: las frases de la tabla del ADR-025 §1; 01 (US-45); 03 (tres tablas, dos columnas y sus purgas); 08 y `docs/legal/`; las cuatro tareas en 04 §8; los índices de specs y de ADR; B21 y B22. T-4.40 se construye como está aprobada: T-4.60 cambia después su limpieza.
 
 ---
 
 ## 14. Diez decisiones que tomamos sin preguntarte
 
-Son las lecturas que Calvin aprueba al fusionar. Si algo no te gusta, dilo.
+Las aprobó Calvin al contestar B25. Si algo no te gusta al verlo, dilo.
 
 1. **Con el teléfono bloqueado se leen el restaurante, la mesa y la hora.** Nada de los comensales. Quien vea el teléfono sabe que el restaurante va atrasado.
 2. **Si un teléfono confirma, se acabó para esas comandas:** no sale el correo, no suenan los demás y no insiste, aunque sigan sin atender. En silencio también confirma. Si se atrasa otra mesa, avisa otra vez.

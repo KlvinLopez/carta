@@ -196,6 +196,10 @@ El texto EARS vigente, con sus escenarios, está en [`docs/specs/005-panel-en-su
 
 El texto EARS vigente, con sus escenarios, está en [`docs/specs/006-baja-de-un-restaurante/spec.md` §4](../specs/006-baja-de-un-restaurante/spec.md) (etapa 1 aprobada por Calvin el 23 de diciembre de 2026: E3; ADR-024). Criterios de la v1: AC-44.1, AC-44.2, AC-44.3, AC-44.4, AC-44.5, AC-44.6, AC-44.7, AC-44.8, AC-44.9, AC-44.10, AC-44.11, AC-44.12, AC-44.23. El dueño apaga su restaurante desde Ajustes, lo puede volver a abrir y descarga su carta; no se borra nada. Los demás criterios de la spec son de la etapa 2, que espera al abogado y no está aprobada. Lo construyen T-4.47 y T-4.48, antes del piloto.
 
+#### US-45 — Avisos al dueño fuera del panel (Spec 007)
+
+El texto EARS vigente, con sus escenarios, está en [`docs/specs/007-avisos-al-dueno/spec.md` §3](../specs/007-avisos-al-dueno/spec.md) (aprobada por Calvin el 23 de diciembre de 2026: B25; ADR-025). Criterios de la v1: AC-45.1, AC-45.2, AC-45.3, AC-45.4, AC-45.5, AC-45.6, AC-45.7, AC-45.8, AC-45.9, AC-45.10, AC-45.11, AC-45.12, AC-45.13, AC-45.14, AC-45.15, AC-45.16, AC-45.17, AC-45.18, AC-45.19, AC-45.20, AC-45.21, AC-45.22, AC-45.23, AC-45.24, AC-45.25, AC-45.26, AC-45.27, AC-45.28, AC-45.29. Cuando una comanda pasa de 10 minutos sin atender, el teléfono del dueño recibe una notificación; si ninguno la confirma, sale un correo a un buzón que alguien comprobó con un botón. Sólo al dueño y sólo por comandas sin atender. Lo construyen T-4.58 a T-4.61, antes del piloto.
+
 #### US-40 — Los cambios llegan solos (ADR-018)
 > Como comensal y como mesero, quiero ver al instante lo que cambia en la mesa sin recargar, y que la app no gaste batería ni datos preguntando cuando nada cambia.
 
@@ -216,7 +220,7 @@ Criterios derivados del [ADR-018](../mvp/adr/ADR-018-entrega-por-eventos.md) (ac
 
 #### US-41 — Aparatos autorizados del personal (Spec 003)
 
-El texto EARS vigente, con sus escenarios, está en [`docs/specs/003-aparatos-del-personal/spec.md` §4](../specs/003-aparatos-del-personal/spec.md) (aprobada por Calvin el 13 de diciembre de 2026; ADR-019). Criterios de la v1: AC-41.1, AC-41.2, AC-41.3, AC-41.4, AC-41.5, AC-41.6, AC-41.7, AC-41.8, AC-41.9, AC-41.10, AC-41.11, AC-41.12, AC-41.13, AC-41.14. La entrada del personal sólo se abre en aparatos que el dueño autorizó desde su panel con un código; el PIN sigue diciendo quién actúa; vence tras 3 días sin usarse; un aparato, un restaurante.
+El texto EARS vigente, con sus escenarios, está en [`docs/specs/003-aparatos-del-personal/spec.md` §4](../specs/003-aparatos-del-personal/spec.md) (aprobada por Calvin el 13 de diciembre de 2026; ADR-019). Criterios de la v1: AC-41.1, AC-41.2, AC-41.3, AC-41.4, AC-41.5, AC-41.6, AC-41.7, AC-41.8, AC-41.9, AC-41.10, AC-41.11, AC-41.12, AC-41.13, AC-41.14, AC-41.15, AC-41.16, AC-41.17. La entrada del personal sólo se abre en aparatos que el dueño autorizó desde su panel con un código; el PIN sigue diciendo quién actúa; vence tras 3 días sin usarse; un aparato, un restaurante.
 
 ---
 

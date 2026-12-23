@@ -31,7 +31,7 @@ Fuentes y fecha de consulta: sección «Fuentes» al final.
 >
 > **Para qué.** Para que tu mesa arme su orden y el personal la reciba; para llevar la cuenta de la mesa; y para medir y mejorar el servicio (sin identificarte). Todo es necesario para darte el servicio.
 >
-> **Con quién lo compartimos.** Con el restaurante donde estás, que ve tu apodo y tu orden; y con los proveedores que alojan el servicio (hospedaje, base de datos y almacenamiento).
+> **Con quién lo compartimos.** Con las demás personas de tu mesa, que ven tu apodo, lo que pides y las notas que escribes para la cocina; con el restaurante donde estás, que ve lo mismo; y con los proveedores que alojan el servicio (hospedaje, base de datos y almacenamiento).
 >
 > **No escribas datos de salud ni personales en las notas.** Por ejemplo, «alérgico a…» puede contar como dato de salud. Para alergias usa los filtros del menú: se quedan sólo en tu teléfono.
 >
@@ -125,6 +125,7 @@ La ley define **transferencia** como la comunicación de datos a una persona dis
 | Sentry (reporte de errores) | Cuando la aplicación falla: el tipo y el mensaje del error, en qué parte del programa ocurrió, la ruta de la pantalla (sin el código de tu mesa) y un identificador interno de la petición y del restaurante. **No** recibe tu IP, tu apodo, tu orden, tus notas, tus cookies ni lo que escribes | Encontrar y corregir fallas | **[por confirmar]** |
 | HetrixTools y el monitor de caídas de Sentry (aviso si el servicio se cae) | Nada tuyo: sólo preguntan cada minuto si el servicio responde | Enterarnos de una caída | **[por confirmar]** |
 | Resend (envío de correos de aviso) | El correo que el restaurante puso en Ajustes y el texto de su aviso (nombre del restaurante y su identificador en Carta, número de mesa, ronda y minutos de espera de una comanda); y, para Carta, un resumen con cuántos restaurantes y comandas, sin nombres. **Ningún dato del comensal** | Avisar al restaurante de una comanda sin atender, y a Carta si parece una falla general | **[por confirmar]** |
+| Las demás personas de tu mesa | Tu apodo, lo que pides y tus notas para la cocina | Que armen la orden juntos | México |
 | El restaurante donde estás | Tu apodo, tu orden, tus notas y tu propina declarada | Que te atiendan | México |
 
 No vendemos ni compartimos datos con fines publicitarios.

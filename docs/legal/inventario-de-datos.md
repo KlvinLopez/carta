@@ -57,7 +57,7 @@ Fuente: CLAUDE.md («Qué es Carta v1» y «Arquitectura en 10 líneas»); [ADR-
 
 ### 3.2 Lo que **sí** puede llegar al servidor sin que Carta lo pida
 
-- **Notas para la cocina y alias en texto libre.** El comensal puede escribir «alérgico a las nueces» o su nombre completo. Carta no pide ese dato ni lo busca, pero **queda guardado** 24 meses junto con la orden y lo ve el personal. Es el hueco más claro entre «Carta no guarda datos sensibles» y lo que el código permite. **Pregunta 8** del documento de preguntas.
+- **Notas para la cocina y alias en texto libre.** El comensal puede escribir «alérgico a las nueces» o su nombre completo. Carta no pide ese dato ni lo busca, pero **queda guardado** 24 meses junto con la orden y lo ven el personal y, mientras se arma la orden, las demás personas de la mesa (decisión de Calvin del 23 de diciembre de 2026, B27; la app lo dice junto al campo: T-4.65). Es el hueco más claro entre «Carta no guarda datos sensibles» y lo que el código permite. **Pregunta 8** del documento de preguntas.
 - **Orden de un comensal que se queda sin nombre real**: si el alias es «Comensal 3», el dato sigue siendo una persona identificable **para el restaurante** (la ve en la mesa) aunque no lo sea para Carta. Ver pregunta 2 (roles).
 
 ### 3.3 Cookies que pone Carta

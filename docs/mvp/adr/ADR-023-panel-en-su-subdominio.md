@@ -57,6 +57,8 @@ El enlace `/staff/<slug>` que enseña el panel deja de salir de `window.location
 
 ### 4. Dos entradas en el build, y el panel sin *service worker*
 
+> *Enmienda del 23 de diciembre de 2026 ([ADR-025](ADR-025-avisos-fuera-del-panel.md) §2), que se construye con T-4.60, después de la mudanza:* serán **tres** entradas (la de la página de avisos), y el panel registrará **sólo** el *service worker* de avisos, que no contesta páginas ni guarda nada; al arrancar quita cualquier otro, con sus cachés. T-4.40 se construye como está escrita abajo.
+
 - `index.html` (comensal y personal) y `panel.html` (panel) salen del mismo build de Vite. Un prototipo fuera del repositorio lo construyó: la carga inicial de la carta pasa de 114.4 a 117.8 KB gzip y la del panel baja de 114.4 a 63.1 KB; la precarga no trae nada del panel.
 - El panel conserva el prefijo `/admin/…`: la dirección nueva es la vieja con otro nombre delante.
 - El panel no registra *service worker*, y al arrancar quita el que encuentre **con sus cachés** (`liberarServiceWorker`, que ya existe). Esa primera carga, con la red lenta, puede ser todavía la vieja: la sirve el worker que se va a quitar. Tras una marcha atrás aparece uno: la versión de antes lo instala también en la dirección del panel (comprobado, junto con su limpieza).
