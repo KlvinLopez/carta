@@ -1,6 +1,6 @@
 /**
  * Lo común a los guiones de navegador de Carta (T-4.34). Aquí, y sólo aquí:
- *   - **el navegador**: el motor se elige en `MOTOR` (la tarjeta D14, WebKit, sigue sin decidir);
+ *   - **el navegador**: el motor se elige en `MOTOR` (WebKit llega con T-4.51, tarjeta D14);
  *   - **el servidor**: base nueva, migraciones, semilla, copia del build y uvicorn con dos workers (`prepararServidor`);
  *   - **entrar a una mesa como una persona**: el dueño autoriza el aparato, el personal entra con su PIN y da la
  *     entrada por la API, y el comensal escribe las cifras (`PersonalDeGuion`, `unirseEnPantalla`, `ComensalHttp`);

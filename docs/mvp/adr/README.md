@@ -26,8 +26,10 @@ Registro de decisiones técnicas del MVP de Carta. Cada una documenta el context
 | [020](ADR-020-historial-del-plan-gratuito.md) | El plan gratuito guardará 30 días de historial de mesas; la v1 sigue con 24 meses | Aceptada · 2026-12-16 |
 | [021](ADR-021-la-llave-de-la-mesa.md) | El QR de la mesa enseña el menú; a la mesa se entra con una llave que da alguien de la sala (Spec 004) | Aceptada · 2026-12-18 (Calvin, al aprobar la Spec 004); enmienda ADR-017 |
 | [022](ADR-022-analitica-por-visita.md) | La analítica guarda una fila por visita y un conteo por platillo y día, sin huella de IP | Aceptada · 2026-12-19 (Calvin, tarjeta B16, con la familia del navegador) |
+| [023](ADR-023-panel-en-su-subdominio.md) | El panel del dueño vive en su propia dirección, servido por la misma imagen | Aceptada · 2026-12-23 (Calvin, tarjetas A18, A19, A20 y B23) |
+| [024](ADR-024-baja-de-un-restaurante.md) | Un restaurante se da de baja en dos etapas: primero se apaga, y se borra cuando se sepa qué hay que guardar | Aceptada en su etapa 1 · 2026-12-23 (Calvin, tarjeta E3); la etapa 2, propuesta |
 
-**Pospuestas a v2 por ADR-011:** 005 y 006 (3D). **Vigentes:** 001, 002, 003 (enmendada por 017), 008, 009, 011 a 020 (017 enmendada por 021); propuesta: 021; 004 sustituida por 018; 007 en espíritu (dos buckets) sobre R2.
+**Pospuestas a v2 por ADR-011:** 005 y 006 (3D). **Vigentes:** 001, 002, 003 (enmendada por 017), 008, 009, 011 a 024 (017 enmendada por 021; 016, por 023; de la 024 sólo la etapa 1); 004 sustituida por 018; 007 en espíritu (dos buckets) sobre R2.
 
 El plan vigente para construir la v1 está en [`docs/plan/`](../../plan/README.md).
 

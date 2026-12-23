@@ -1471,6 +1471,222 @@ Máximo tres hijas a la vez (`/orquestar`). **Desde el 6 de diciembre** las olas
 
 **Verificar:** `uv run pytest tests/integration -q -k "personal or mesas or importaciones or llave"`; una mutación por cada sitio (volver a `FOR UPDATE`) en rojo; suite completa en grupos y puerta de calidad.
 
+### T-4.39 — Cada dirección sirve sólo lo suyo (servidor)
+**Depende de:** la Spec 005 · **Carriles:** I (`app/core/`, `deploy/`), A (`app/api/admin/`) · **Modelo:** Opus `xhigh` (decisión 10: seguridad; un error deja todo en 404 o abre el panel) · **Cuándo:** antes de v0.3.0
+**Criterios:** AC-43.1, AC-43.2, AC-43.3, AC-43.4, AC-43.5, AC-43.7, AC-43.9, AC-43.10, AC-43.11
+**Entregable:**
+1. `DOMINIO_PANEL` en `Settings`, validada como `DOMINIO`; `.env.example` lleva `DOMINIO_PANEL=panel.localhost`. En pruebas, dos nombres propios. **El filtro está encendido en todos los entornos.**
+2. La tabla y el filtro del ADR-023 §2. La prueba recorre las rutas de la aplicación y los archivos de la raíz del build, **`/index.html` incluido**: sin él, el worker de los comensales no se instala.
+3. `RespaldoSpa` entrega `panel.html` a toda ruta de `/admin` en el panel; hoy sólo conoce `index.html`, también para el tipo de contenido y la marca de la cámara (`app/core/estaticos.py`). Con prueba del build sin `panel.html`.
+4. Cabeceras y CSP por dirección (ADR §5), también en el 500, sin Trusted Types todavía. `/health` con `sitio`.
+5. La redirección 302, sólo para GET y HEAD, armada con `raw_path` y `query_string` sin decodificar, y el 410 `PANEL_EN_OTRA_DIRECCION`; los dos con `no-store`. El 410 lo da el filtro y no entra al contrato. Pruebas con `%3F`, `%23` y `%0d%0a`.
+6. El enlace del personal en la respuesta del restaurante, desde `enlaces.py`.
+7. La línea del panel prueba todas las cookies con su nombre y acepta la que valide (ADR §3).
+8. **Las pruebas que rompe el filtro** [contadas el 22 de diciembre sobre `be081db`]:
+   - 40 archivos llaman a `/api/v1/admin`: el cliente de `tests/conftest.py` elige el nombre por el prefijo de la ruta;
+   - 13 archivos crean un cliente con su propia `base_url`, y 8 de ellos llaman a `/api/v1/admin`;
+   - 2 levantan uvicorn en `127.0.0.1` (`test_tope_cuerpo.py`, `test_avisos_dos_workers.py`);
+   - 12 arman la petición ASGI a mano (`"type": "http"`): se revisa que lleven `Host`.
+9. La guía (`deploy/railway/README.md`; `deploy/README.md` §4 con el paso de Firebase y la variable tras un *Rollback*; la sección L con el monitor del panel; la sección J con una expresión que cubra `/api/v1/admin/eventos/{rid}`; `deploy/vps/`: el `Caddyfile` con los dos nombres y `DOMINIO_PANEL` en la lista de variables de `docker-compose.yml`, que es explícita), y `DOMINIO_PANEL` en las variables que `scripts/railway.py` vigila.
+
+**Límites:** ninguna credencial cambia de forma, vida ni `Path`. `X-Forwarded-Host` no se lee.
+**Verificar:** `uv run pytest tests/unit/test_sitios.py tests/integration/test_sitios.py tests/integration/test_seguridad_headers.py`; mutaciones: quitar una fila de la tabla, aceptar un nombre con punto final o repetido, cambiar 302 por 301, y armar la redirección con la ruta decodificada; puerta de calidad.
+**Marcha atrás:** revertir el PR de las tres.
+
+### T-4.40 — La entrada propia del panel (frontend)
+**Depende de:** el contrato de T-4.39 (puntos 5 y 6) · **Carriles:** C, y `frontend/src/{App,main}.tsx`, `src/pwa/`, `vite.config.ts` · **Modelo:** Sonnet `high` · **Cuándo:** antes de v0.3.0
+**Criterios:** AC-43.8, AC-43.9, AC-43.12, AC-43.13, AC-43.14, AC-43.20
+**Entregable:**
+1. `panel.html` y su entrada: sin manifiesto, sin registrar el worker y quitando el que encuentre con sus cachés (`liberarServiceWorker`). `App.tsx` pierde `/admin`; `admin` sale de `RUTAS_SPA`.
+2. La limpieza de la sesión vieja al arrancar la carta y en cada `visibilitychange` a visible: vaciar el almacén de Firebase, nunca borrar la base (se bloquea con otra pestaña abierta), sin esperarla para pintar y sin crear la base donde no existe.
+3. El aviso en la pantalla de acceso, una versión.
+4. El motivo cuando la cámara falta: permiso negado, sin cámara o navegador sin lector (Safari de iPhone [no lo trae activado](https://caniuse.com/mdn-api_barcodedetector)).
+5. `entornoDe` (`observabilidad/limpieza.ts`) reconoce `panel-staging.`: hoy lo tomaría por producción.
+6. `npm run dev` con `localhost:5173` y `panel.localhost:5173`; Vite [admite `.localhost` por omisión](https://vite.dev/config/server-options.html), pero el proxy de `/api` escrito como texto cambia el `Host` por el del destino, y el filtro contestaría 410 a todo el panel: pasa a `{ target, changeOrigin: false }`.
+7. `presupuesto.mjs` para las dos entradas. En el prototipo la carta pasó de 2 a 7 archivos iniciales: hay que juntarlos o medir otra vez AC-01.1.
+
+**Verificar:** `npm --prefix frontend test && npm --prefix frontend run build && node frontend/scripts/presupuesto.mjs`; `node frontend/scripts/verificar-pwa.mjs`.
+**Marcha atrás:** con T-4.39.
+
+### T-4.41 — Los guiones y la CI con dos direcciones
+**Depende de:** las ramas de T-4.39 y T-4.40 · **Carriles:** I (`frontend/scripts/`, `scripts/`, `.github/workflows/ci.yml`) · **Modelo:** Sonnet `high` · **Cuándo:** antes de v0.3.0
+**Criterios:** AC-43.6, AC-43.8, AC-43.10, AC-43.12, AC-43.14
+**Entregable:**
+1. `comun.mjs` con las dos direcciones. Node no resuelve `panel.localhost`: se llama a `127.0.0.1` con el `Host` escrito.
+2. `verificar-panel.mjs`: los ataques de §7 de la spec, la cookie falsa con `Path=/`, la mudanza con el worker de v0.2.0 instalado, la red lenta y la marcha atrás. La CI trae la etiqueta `v0.2.0` como ya trae `v0.1.0` y construye su frontend **con su propio `package-lock.json`**: el SDK de Firebase es otro. Incluye una pestaña vieja de v0.2.0 abierta mientras se abre la carta: qué enseña y qué queda en IndexedDB, antes y después de volver a la carta. **Con dos nombres del mismo sitio y HTTPS** (certificado desechable y `--host-resolver-rules`), porque `localhost` y `panel.localhost` son sitios distintos para el navegador.
+3. `verificar-camara.mjs` contra el panel, también al recargar con 304.
+4. `verificar-pwa.mjs` con el filtro encendido: el worker se instala y el menú abre sin red.
+5. **Lo que rompe el filtro fuera de las pruebas:**
+   - todo guion que use `prepararServidor` de `comun.mjs`, porque su `admin()` y la aprobación del aparato van a `/api/v1/admin` en `localhost`: `medir-ac-01-1.mjs`, `verificar-eventos.mjs`, `verificar-personal.mjs`, `verificar-pwa.mjs`, `verificar-camara.mjs` y los `capturas-*` del panel;
+   - `ci.yml`: el trabajo del contrato habla con `http://127.0.0.1:8000`, que deja de ser un nombre conocido, y `probar_contrato.py` usa la dirección del panel para `/api/v1/admin`; el trabajo `imagen` arranca con `.env.example` y pregunta por `localhost:8000`, que sigue siendo la carta: se le añade el panel;
+   - `pruebas/carga/`: la lista de destinos de `lib/red.mjs`, la de `carga.mjs`, y los `127.0.0.1` por omisión de `carga.mjs`, `rafaga.py` y `local/medir.mjs`.
+
+**Verificar:** `node frontend/scripts/verificar-todo.mjs`; cada comprobación nueva en rojo con una mutación (skill `/pruebas`).
+**Marcha atrás:** con T-4.39.
+
+### T-4.42 — Revisión de XSS y Trusted Types (C6.1)
+**Depende de:** las tres anteriores, integradas · **Carriles:** I, C y E · **Modelo:** Opus `xhigh` (seguridad) · **Cuándo:** antes de v0.3.0 y de la prueba de teléfonos
+**Criterios:** AC-43.15, AC-43.16, AC-43.17
+**Entregable:**
+1. Revisión escrita en `docs/plan/seguridad/`: cada sitio donde entra texto de una persona o de un PDF, y cada pantalla que lo pinta, con las URL (logo, fotos, enlaces).
+2. Prueba que falla si aparece una función que convierte texto en página.
+3. La política `carta` para registrar el worker, con lista cerrada en la carta; en el panel, `require-trusted-types-for 'script'` sin lista (ADR §8). `TRUSTED_TYPES` con `exigir`, `informar` y `apagado`; la comprobación de cabeceras avisa si producción no exige.
+4. Los avisos por Sentry, sin dirección, sin texto, y uno por regla y carga. Hoy no llegaría ninguno: `limpiarEvento` descarta lo que no trae excepción y el SDK carga después de `load`. Van como excepción propia, con un escucha en la entrada que guarda los de antes (tope de 10), y se descartan los de extensiones. En staging se provoca uno en cada dirección y se confirma que llega: sin eso, «cero avisos» no dice nada.
+5. Un guion que guarda textos maliciosos en todos los campos y visita todas las pantallas con la política exigida.
+6. Una prueba con teléfono emulado y sesión abierta, con la política de Google renombrada y con su segundo archivo cortado: el panel abre sin esperar.
+7. El estudio de dar el `popupRedirectResolver` sólo a `signInWithPopup`. En la prueba quitó los dos bloqueos; falta el regreso por redirección (`getRedirectResult` y `signInWithRedirect` en `proveedor.ts`), y que el enlace por correo no dependa de Google. Si no se puede, se dice y se deja el punto 6 sólo para la política renombrada.
+
+**Verificar:** el guion nuevo y `verificar-todo.mjs` con `TRUSTED_TYPES=exigir`, sin avisos; una mutación con `innerHTML` los pone en rojo.
+**Marcha atrás:** `TRUSTED_TYPES=informar`, sin código.
+
+### T-4.43 — Las cabeceras, comprobadas tras cada despliegue (C6.4)
+**Depende de:** T-4.39 a T-4.41, integradas; `deploy.yml` se toca con el sí de Calvin a A20 (23 de diciembre) · **Carriles:** I · **Modelo:** Sonnet `high` · **Cuándo:** antes de v0.3.0
+**Criterios:** AC-43.18, AC-43.19
+**Entregable:** `scripts/comprobar_cabeceras.py`, sólo con la biblioteca estándar y con su propia tabla:
+- **tipos de respuesta:** documento, estático, archivo suelto, API privada, error 404 y redirección;
+- **reparto:** la API del dueño en la carta, la del comensal en el panel, `/index.html` en la carta y `panel.html` en ninguna;
+- **dónde:** en la CI contra el servidor local; en staging la corre la maestra al integrar (skill `/desplegar`) y anota el resultado en su fila de 04 §11; en `deploy.yml`, como dice la spec, §8 (A20);
+- **nunca en verde sin correr:** se salta sólo con las etiquetas `v0.1.*` y `v0.2.*`.
+
+El 500 no se puede provocar en un sitio publicado: lo cubre la prueba de T-4.39.
+
+**Verificar:** en verde contra el servidor local; en rojo con cada cabecera cambiada en un proxy de prueba, y sin el archivo en una etiqueta `v0.3.*` simulada.
+**Marcha atrás:** quitar el paso; no toca la aplicación.
+
+### T-4.47 — Dar de baja y volver a abrir (servidor)
+**Depende de:** la Spec 006 y T-4.38 en `master` (su lista de tablas con candado) · **Carriles:** A (`migrations/`, `app/db/models.py`, `app/api/admin/`) y B (`app/services/`) · **Modelo:** Opus `xhigh` (decisión 10: migración, credenciales y concurrencia) · **Cuándo:** antes del piloto
+**Criterios:** AC-44.1, AC-44.2, AC-44.3, AC-44.4, AC-44.5, AC-44.7, AC-44.8, AC-44.9, AC-44.10, AC-44.11, AC-44.12, AC-44.23
+
+**Problema:** `restaurante.activo` ya apaga casi todo, pero nadie lo puede cambiar sin entrar a la base, y tres sitios no lo miran (§10 de la spec).
+
+**Entregable:**
+1. Migración, sólo de expansión: `baja_restaurante` con las cuatro columnas del ADR-024 §3 y su índice único parcial. Entra en la lista de tablas con candado.
+2. `app/services/bajas.py`, sin FastAPI. **La baja, en una transacción y en este orden:** el restaurante `FOR UPDATE` con el plazo de 3 s; que siga activo y no se haya vuelto a abrir hace menos de 24 h; **después** las mesas vivas (409 `MESAS_ABIERTAS` con sus números); `activo = false`; la fila de la baja; las importaciones en espera o en curso como fallidas. Tras el `commit`, el menú se invalida y se purga. Repetirla devuelve la misma baja, sin otro correo. Si quedó una baja viva de un restaurante que alguien reabrió a mano, se cierra ésa y se crea otra.
+3. **Volver a abrir:** el restaurante `FOR UPDATE`, `activo = true` y `deshecha_en`, sólo con una baja viva del propio restaurante. Repetirlo contesta 200 sin cambios si está abierto, y 404 si Carta lo suspendió.
+4. Las rutas del ADR-024 §2. `_visibles_para` **no cambia**. `aparatos.restaurante_del_propietario` filtra `activo`, y `aparatos.consultar_codigo` contesta 410 `CODIGO_VENCIDO` con el restaurante apagado, sin tocar la autorización que el aparato tenga en otro.
+5. `IdentidadFirebase` entrega la hora de `auth_time`, que ya se valida, y el correo verificado del token, que hoy descarta. El correo se usa para el aviso y no se guarda ni se registra. Con más de 5 minutos, **403** `ENTRA_OTRA_VEZ` (un 401 saca a la persona del panel: ADR-024 §2).
+6. `procesador.tomar` sólo toma importaciones de restaurantes activos, y crear, reintentar y confirmar vuelven a mirar `activo` después de su candado.
+7. El aviso, por el camino de `alertas.py`, con sus dos topes y su línea en el registro (ADR-024 §5).
+8. La carta en CSV con BOM, sin fórmulas ejecutables (una celda que empieza con `=`, `+`, `-` o `@` va precedida de un apóstrofo).
+9. `scripts/seed.py` y `scripts/sembrar_carga.py` quitan también las bajas de sus restaurantes: sin llave foránea, no se van solas.
+10. Los documentos, columna «Con la etapa 1» del ADR-024: 03 §2 y §7, 08 §6.5, el acuerdo 7.2 y su hueco P9, los términos A9 y el inventario. En `deploy/README.md` §8.8 se **amplía** la fila «Pidió que se borraran sus datos» para nombrar también la baja, sin añadir otra. La sentencia para suspender (ADR-024 §2) entra en esa guía, fuera de §8.1–8.10, que no crecen.
+
+**Fuera de alcance:** borrar filas o archivos, borrar la cuenta, guardar el correo, fechas, registro en el bucket.
+**Verificar:** `uv run pytest tests/integration/test_bajas.py tests/integration/test_bajas_carreras.py tests/integration/test_aislamiento.py tests/integration/test_borrado_fisico.py tests/unit/test_guia_recuperacion.py`.
+- Las seis carreras del ADR-024 §4, con dos conexiones y en los dos órdenes (molde: `test_entrada_personal_carreras.py`).
+- **Todas** las rutas de las tres audiencias, también las de escritura y con identificadores reales del restaurante dado de baja, contestan como con uno inexistente.
+- Un aparato aprobado y sin recoger, con su cookie: después de la baja recibe 410 y sigue entrando en su otro restaurante.
+- Suspendido por Carta con una baja viva: ni reabrir ni repetirlo lo abre.
+- Dar la baja y volver a abrir no cambia ni una fila de las demás tablas, salvo las importaciones pendientes.
+- Renovar el token de Firebase no cambia `auth_time`. Si resulta que sí, se avisa antes de seguir: la defensa 6 de §7 de la spec no existiría.
+- Mutaciones: contar las mesas antes del candado, no contar la mesa pagada sin liberar, contar las 24 h desde la baja, aceptar un `auth_time` viejo, abrir un restaurante apagado sin baja, y que el procesador tome una importación de uno apagado.
+
+**Marcha atrás:** revertir el PR. Lo que esté dado de baja sigue apagado y se reabre con la sentencia del ADR-024.
+
+### T-4.48 — Las pantallas de la baja
+**Depende de:** el contrato de T-4.47 y el correo de contacto (§8 de la spec) · **Carriles:** C (`frontend/src/admin/{ajustes,armazon,acceso}/`) · **Modelo:** Sonnet `high` · **Cuándo:** antes del piloto
+**Criterios:** AC-44.3, AC-44.4, AC-44.5, AC-44.6, AC-44.9, AC-44.10, AC-44.23
+
+**Entregable:**
+1. La sección al final de Ajustes y su hoja: qué se apaga, qué se queda guardado, a dónde escribir; descargar la carta; entrar otra vez; escribir el nombre. El botón no es rojo ni grande: es la última cosa de la pantalla.
+2. La pantalla del restaurante dado de baja, con «Volver a abrir» y la descarga, **en lugar de «Crear mi restaurante»**, que es lo que hoy sale cuando la lista viene vacía (`armazon/Armazon.tsx`). Un enlace secundario, «Crear otro restaurante», para quien cerró uno y abre otro; si llegó al tope de su cuenta, el mensaje dice que los dados de baja cuentan. Con varios restaurantes, los demás siguen igual.
+3. **Ningún texto promete una fecha, un plazo ni que algo «se borró».** Los textos son los de AC-44.6 y AC-44.9.
+4. `proveedor.ts` aprende a reautenticar (ventana de Google o enlace por correo). El enlace por correo vuelve en otra pestaña: la hoja se retoma ahí, sin guardar el nombre escrito. Una prueba comprueba que `ENTRA_OTRA_VEZ` deja la sesión abierta y no reenvía la petición.
+5. El prototipo no trae esta pantalla (se revisó `prototipo/js/admin-*.jsx`): **antes de programar, dos capturas para Calvin**.
+
+**Verificar:** `npm --prefix frontend test && npm --prefix frontend run build && node frontend/scripts/presupuesto.mjs`; un guion de Chromium que da de baja La Ceiba, la vuelve a abrir y comprueba que el QR funciona otra vez.
+**Marcha atrás:** revertir el PR; la sección desaparece y las rutas quedan sin uso.
+
+### T-4.50 — Un respaldo cada hora (B24)
+**Depende de:** nada · **Carril:** I (`deploy/`, `scripts/`) · **Modelo:** Sonnet `high` · **Cuándo:** antes del primer restaurante real, y antes de P9 si se puede: así el ensayo ya se hace con el horario nuevo
+**Criterios:** sin criterio EARS: 05 §4 (cuánto se puede perder). Decisión B24 de Calvin, 23 de diciembre de 2026.
+
+**Problema:** hoy hay un respaldo al día (04:00 UTC). Un sábado malo a las 21:10 se lleva hasta 24 horas de comandas y pagos de todos los restaurantes.
+
+**Entregable:**
+1. **Cada hora, en el minuto 0** (`0 * * * *`), en `deploy/railway/README.md`, `deploy/vps/cloud-init.yml`, `deploy/respaldo/README.md` y 05 §4. El de las 04:00 UTC sigue existiendo con su mismo nombre (`…T04…`), que es el que piden los comandos de la guía.
+2. **La poda de `respaldar.sh`:** se quedan todos los de las últimas 48 horas y, de lo anterior, uno por día (el de las 04 UTC o, si falta, el primero de ese día) durante `RESPALDO_DIAS`. Reglas que no pueden fallar: nunca borra el que se acaba de subir ni el último que exista; un nombre que no reconoce no se toca; si la lista de R2 falla o llega vacía, no borra nada y sale con error; correrla dos veces da lo mismo.
+3. **La rama de los 30 días se queda:** T-4.44 y el aviso de privacidad cuentan con ese plazo. Una prueba lo ata.
+4. **Dos respaldos a la vez** (uno lento y el siguiente encima, o uno a mano) no se estorban ni dejan un archivo a medias que parezca bueno.
+5. **La ventana para publicar:** la guía dice hoy «no apruebes entre las 03:50 y las 04:20 UTC». Con uno cada hora se vuelve una regla corta que se pueda recordar, con la duración medida en `docs/plan/perf/restauraciones.md` §5 y el `lock_timeout` de las migraciones a la vista. P5 del registro la repite: dile a la maestra cómo queda.
+6. **La guía** (`deploy/README.md` §7, §8.6, §8.13 y las filas de «cuánto se pierde»): elegir el respaldo de una hora y no sólo el de un día. §8.1 a §8.10 **no crecen**, y quien no la escribió la recorre después con un caso concreto (regla de T-4.37). «Cuánto se puede perder» pasa a 1 h, o 2 h si falló el último.
+7. `scripts/railway.py estado` avisa si el horario de `respaldo` no es el de la guía. El script no lo cambia: lo hace Calvin en el panel, y sus pasos quedan escritos clic a clic, junto con encender la copia diaria del disco (`Postgres` → **Backups**), que §8.13 dice que en Hobby está sin aclarar.
+8. El costo medido: cuántos archivos quedan guardados y cuánto pesan con las dos tallas de `restauraciones.md` §5, contra los 10 GB gratuitos de R2.
+
+**Fuera de alcance:** la copia al minuto exacto (PITR), que Calvin no eligió, y otro lugar donde guardar los respaldos.
+**Verificar:** `uv run pytest -q tests/unit/test_despliegue.py tests/unit/test_railway.py tests/unit/test_guia_recuperacion.py` y las pruebas nuevas de la poda, que corren el guion de verdad con `rclone` sobre una carpeta local y la hora fijada: 5 días de respaldos cada hora, un día sin el de las 04, nombres ajenos, lista vacía, R2 que falla a la mitad. Una mutación por cada regla del punto 2. `scripts/probar_restauracion.sh`.
+**Marcha atrás:** volver el horario a `0 4 * * *` en el panel; la poda nueva sirve igual con uno al día.
+
+### T-4.51 — Las pasadas de navegador también en el motor de Safari (D14)
+**Depende de:** T-4.41 (los guiones con dos direcciones y HTTPS local) · **Carril:** I (`frontend/scripts/`, `.github/workflows/ci.yml`) · **Modelo:** Sonnet `high` · **Cuándo:** antes de «Tres teléfonos y un iPhone» (P1)
+**Criterios:** sin criterio EARS nuevo: repite en WebKit los que ya cubren los guiones. Decisión D14 de Calvin, 23 de diciembre de 2026.
+
+**Problema:** los guiones de navegador corren sólo en Chromium. Lo que falla sólo en Safari se descubre en el teléfono de Calvin o en el restaurante.
+
+**Entregable:**
+1. `MOTOR` de `frontend/scripts/comun.mjs` se elige por variable de entorno (`chromium` por omisión). Las pasadas del comensal, del personal y de los eventos corren también con `webkit`, con el tamaño de un iPhone.
+2. **Lo que WebKit de Playwright no puede decir se dice:** no es iOS ni Safari. Cada paso que se salta en WebKit lleva su motivo en la salida; ninguno se salta en silencio.
+3. **Trampa probable, por comprobar:** WebKit no guarda cookies `Secure` en `http://localhost`, y las de Carta lo son. Por eso va después de T-4.41, que trae HTTPS local. Nunca se quita `Secure` para que pase.
+4. En la CI, dentro del trabajo «Guiones de Chromium» o en uno propio que la regla de `master` no exige todavía, con su costo en minutos medido. **WebKit no está en el contenedor de nube y ahí no se instala:** se comprueba con la CI de la rama.
+5. Lo que salga roto en WebKit y sea de Carta se arregla si es corto y del carril; si no, se anota con su captura para la maestra.
+
+**Fuera de alcance:** `web-agent-testers`, que corre Calvin en su laptop (sus pasos están en el registro).
+**Verificar:** `node frontend/scripts/verificar-todo.mjs` en Chromium igual que antes, y el trabajo de la CI con WebKit en verde; una comprobación en rojo en WebKit con una mutación.
+**Marcha atrás:** quitar el trabajo de la CI; no toca la aplicación.
+
+### T-4.52 — «Yo pago la de Ana» (servidor, B20)
+**Depende de:** nada · **Carriles:** F (`app/services/ciclo.py`, `app/api/publico/cuenta.py`) y G (`app/services/correcciones.py`) · **Modelo:** Opus `xhigh` (decisión 10: dinero y concurrencia) · **Cuándo:** antes de v0.3.0
+**Criterios:** AC-31.13, AC-31.14, AC-31.15, AC-31.16, AC-31.17
+
+**Problema:** cuando alguien se va sin pagar, el personal deja su cuenta en la mesa (`flotante`). Los demás cierran la suya, la mesa no termina y nadie en la mesa puede hacerse cargo desde su teléfono: sólo el personal puede pasarla.
+
+**Entregable:**
+1. **Cerrar la propia con una cuenta en la mesa** da 409 `CUENTA_EN_LA_MESA`, con de quién es y cuánto suma. Sólo para el comensal: el personal cierra la de alguien por él como hoy, y su atajo «cerrar todas» sigue en 409 `MESA_CON_PENDIENTES` (AC-31.8). Quien ya la tenía cerrada recibe su cuenta, como hoy.
+2. **Toda la mesa la ve:** `GET /p/sesion` trae las cuentas que quedaron, con su nombre, sus platillos y su total. Entra en el ETag de todos, para que el aviso llegue solo cuando aparece, cambia o alguien la toma.
+3. **Tomarla:** una acción del comensal sobre esa cuenta, con `total_visto_centavos` obligatorio, comparado bajo el candado (409 `TOTAL_CAMBIADO`, como AC-29.16). Mueve todo el reparto con la misma función que `correcciones.pasar_cuenta` (se comparte, no se copia), deja a quien se fue `retirado` y un `movimiento_cargo` de tipo `pasar_cuenta` con `propuesto_por_miembro_id`, que ya existe: sin migración.
+4. **Quién puede:** quien está pidiendo o ya cerró su cuenta. Con el pago validado, 409 `PAGO_YA_VALIDADO`; quien ya no está en la mesa, el 403 de siempre. A diferencia de «Pasar la cuenta», quien la toma puede tener la suya cerrada: se queda cerrada con el total nuevo (AC-31.16). La propina de quien se fue no se hereda. 422 `TOTAL_FUERA_DE_RANGO` sin mover nada.
+5. **Dos a la vez:** gana el primero; el otro recibe 409 con el nombre de quien la paga. **Repetir la propia petición** tras una respuesta perdida contesta 200 con la cuenta, sin mover nada otra vez.
+6. **Después de mover** se reevalúa la mesa: si todos los demás ya habían cerrado, pasa a «cuenta cerrada». Una cuenta en la mesa con total 0 también se puede tomar, o no detiene a nadie: elige lo que menos sorprenda y dilo.
+7. **Protocolo de candados** de `orden.py`, con `con_plazo_de_candado` y el 503 declarado. El piso del personal cambia de versión cuando alguien la toma.
+8. **Un teléfono con la versión de antes** no conoce el 409 del punto 1. Tiene que leer un mensaje que se entienda y poder llamar al mesero: el texto del servidor lo dice completo.
+
+**Fuera de alcance:** invitar a alguien presente, partir una cuenta, y las pantallas (T-4.53).
+**Verificar:** `uv run pytest tests/integration -q -k "cuenta or ciclo or correcciones or flotante or aislamiento or permisos"` con las carreras a dos conexiones y en los dos órdenes: dos que la toman; tomarla mientras el personal la pasa a otro, valida el pago de quien la toma, libera la mesa o cancela uno de sus platillos; cerrar la propia mientras alguien queda en la mesa. Suma antes = suma después, al centavo, en cada una. Una mutación por regla. Suite completa en grupos y puerta de calidad.
+**Marcha atrás:** revertir el PR: no hay estados ni columnas nuevas.
+
+### T-4.53 — «Yo pago la de Ana» (teléfono del comensal, B20)
+**Depende de:** el contrato de T-4.52 · **Carril:** E (`frontend/src/comensal/{cuenta,orden}/`) · **Modelo:** Sonnet `high` · **Cuándo:** antes de v0.3.0
+**Criterios:** AC-31.13, AC-31.14, AC-31.15, AC-31.16
+
+**Entregable:**
+1. La cuenta que quedó se ve en la mesa de todos: «La cuenta de Ana quedó en la mesa: $130», con sus platillos. Al tocar «Cerrar mi cuenta» sale la hoja con las dos salidas: «Yo pago la de Ana» y «Llamar al mesero».
+2. Confirmar enseña los platillos y el total. Con `TOTAL_CAMBIADO`, el total nuevo y otro toque, con la regla de T-4.31: un botón que cambia de importe no responde a un toque pegado al que lo cambió.
+3. Si otro la tomó primero: «Beto ya paga la de Ana», sin error y sin sumar nada. Sin respuesta, nunca dice «no se hizo»: relee.
+4. Con la cuenta ya cerrada, quien la toma ve su total nuevo y puede cambiar su propina.
+5. Tras tomarla, el camino sigue donde iba: si quería cerrar la suya, se le ofrece cerrarla ya con lo de Ana dentro.
+6. El simulador (`frontend/src/mocks/`) valida con Ajv y cambia de estado como el servidor; las capturas para Calvin, con `capturas-comensal.mjs`.
+
+**Referencia:** `prototipo/js/checkout-v2.jsx` («¿Quién invita?», «Yo invito»): ahí se invita a alguien presente; aquí sólo se toma completa la de quien ya no está.
+**Verificar:** `npm --prefix frontend test && npm --prefix frontend run build && node frontend/scripts/presupuesto.mjs`; un paso nuevo en los guiones de Chromium con dos teléfonos, en rojo con una mutación.
+**Marcha atrás:** revertir el PR; el servidor sigue contestando con un mensaje que se entiende.
+
+### T-4.54 — Las mesas que se liberaron sin cobrar, a la vista del dueño (C11)
+**Depende de:** T-4.49 (carril A) · **Carriles:** A (`app/services/metricas.py`, `app/api/admin/`) y C (`frontend/src/admin/resumen/`) · **Modelo:** Sonnet `high` · **Cuándo:** antes de que un restaurante encienda el permiso del capitán (AC-36.8)
+**Criterios:** AC-29.18
+
+**Problema:** con el permiso de T-4.46, el capitán puede liberar una mesa que debe. La base guarda quién y cuándo, y nada en el panel lo enseña.
+
+**Entregable:**
+1. Una lectura del panel, **sólo del propietario** (`dueno_del_restaurante`; a otro operador, el 404 de siempre), de los últimos 30 días en la zona del restaurante: mesa, día y hora, quién la liberó (la persona aunque ya no trabaje ahí; «Tú» si fue el dueño) y cuánto quedó sin cobrar. Sin nada del comensal: ni alias ni platillos.
+2. **El monto es el que vio quien la liberó,** con la misma regla que `ciclo.liberar` (consumo de quien no pagó más lo que quedó sin responsable), calculado de lo que ya se guarda, sin columna nueva. Una prueba lo compara con `sin_pagar_centavos` del 409 que da liberar sin permiso.
+3. Va por el turno y el límite de las lecturas del resumen, en pocas sentencias y con un tope de filas [supuesto]; si hay más, lo dice.
+4. En la pantalla, dentro de la tarjeta del resumen: si no hubo ninguna, no aparece nada. No acusa: «Se liberaron sin cobrar», no «robo» ni «faltante». Un fallo no tapa el menú.
+5. El texto del interruptor del capitán (Personal) puede decir ya dónde se ve.
+
+**Fuera de alcance:** ventas, cortes de caja, exportar y avisar por correo o push.
+**Verificar:** `uv run pytest tests/integration -q -k "resumen or metricas or aislamiento or liberar"`; `npm --prefix frontend test && npm --prefix frontend run build && node frontend/scripts/presupuesto.mjs`; mutaciones: contar a quien sí pagó, olvidar lo que quedó sin responsable, enseñársela a un gerente, y cortar en UTC en vez de en la zona.
+**Marcha atrás:** revertir el PR.
+
 ### T-4.8 — Lanzamiento beta
 **Depende de:** T-4.7 · **Entregable:** etiqueta `v0.1.0` desplegada a producción; `README.md` y `docs/plan/README.md` con el estado; primer reporte semanal entregado; lista de "qué pedimos a los siguientes 4 restaurantes".
 **Verificar:** `curl -sf https://<dominio>/health` y un restaurante operando en producción.
@@ -1941,3 +2157,7 @@ En orden tentativo de valor: ilustración generada por IA para platillos sin fot
 | 2026-12-23 | Hija de T-4.46 (el dueño deja que el capitán libere con consumo sin cobrar, C10) | **Hecha en su rama `agente/T-4.46-capitan-libera-con-cargos`, sin PR** (la integra la maestra). `GET/PUT /admin/restaurantes/{rid}/capitan-libera-con-cargos` con `{activo}`, sólo el dueño; la escritura vive en `permisos.guardar_capitan_libera_con_cargos`, que no recibe permiso ni rol, y una prueba recorre el código de `app/` y falla si otra función escribe en `permiso_rol`. Sin migración: el disparador `tr_aviso_permiso_rol` ya avisaba al piso y la versión de `GET /op/mesas` ya incluía los permisos. **Un hueco que el brief pedía mirar y que existía:** el permiso se leía sólo antes del candado, así que una liberación que ya esperaba la mesa pasaba aunque el dueño lo hubiera apagado mientras tanto. Ahora `ciclo.liberar` lo relee con la mesa tomada y la fila `FOR SHARE`. **Quién gana:** si apagarlo confirma antes de que la liberación tenga la mesa, ésta da 404 y la mesa sigue igual; si la liberación ya había leído el permiso con la mesa tomada, termina a nombre del capitán y apagarlo espera y vale desde la siguiente. **Decisiones que el brief no traía:** (1) guardar el mismo valor no escribe, no avisa y no se registra: el registro sólo dice cambios de verdad; (2) quien dejó de ser dueño mientras su cambio esperaba recibe 404 y no mueve nada; (3) el panel enseña sólo lo que el servidor confirmó: si se pierde la respuesta lo vuelve a leer antes de decir nada y, si tampoco puede, dice que no sabe y ofrece «Comprobar»; se relee al volver a la pestaña, a la ventana o a la red, sin sondeo; (4) los tres textos del personal que decían «sólo el dueño puede liberarla con cargos» dicen ahora «el dueño o, si lo permite, un capitán»; (5) el servidor simulado del personal negaba «Liberar» sólo escondiendo el botón: ahora responde 404 sin el permiso, y lo que hace el dueño desde su panel pasa por `comoDueno`. Cuatro pruebas de antes liberaban con cargos a nombre de un mesero llamando al servicio: ahora lo hace la dueña. **Mutaciones:** 42 de 42 (22 del servidor y 20 del panel y la app). **Ronda de la maestra (once puntos, los once hechos):** (1) la relectura era una sola sentencia: si esperaba la fila del permiso, PostgreSQL releía esa fila y no la de la persona, y liberaba quien ya era mesero, estaba de baja o tenía el aparato de baja; ahora son dos sentencias y se repite `autor_activo`. (2) `con_cargos` ya no le salta al capitán una ronda sin servir si la mesa no debe nada; al dueño sí, porque lo pedía la nota (6) de T-3.11 y C1 la mantiene: se preguntó antes de tocarlo y la excepción quedó en esa nota. (3) y (4) pruebas de dos liberaciones a la vez y de dos restaurantes con valores opuestos; `private, no-store` lo pone `app/core/cabeceras.py` en todo `/admin` y se quitó de las dos rutas, que lo repetían. (5) la guarda de AC-36.7 es un inventario de llamadas, con una prueba por cada camino que dice ver y la lista de lo que no ve. (6) un 404 al guardar se comprueba y nunca borra la sección en silencio. (7) guardar y leer se cortan a los 15 s [supuesto]. (8) «no sabemos si el cambio quedó» se queda hasta que una lectura contesta. (9) el texto ya no dice que queda registrado a su nombre: el dueño no lo ve en ninguna pantalla. (10) las pruebas que faltaban, entre ellas la de la ruta real. (11) la marcha atrás en `deploy/README.md` §4, con su `UPDATE` atado por prueba. **Mutaciones de la ronda:** 39 de 39 (17 del servidor y 22 del panel). **Después de la ronda** (lo vio el `/code-review` de la maestra): `frontend/scripts/capturas-personal.mjs`, que no corre en la CI, liberaba con cargos como capitán y se detenía con el 404 nuevo del simulado; ahora libera la dueña, y los cuatro guiones de capturas que usan un simulado de esta tarea (`personal`, `pedidos`, `admin` y `movimiento`) se corrieron completos. | `app/services/{permisos,ciclo}.py`, `app/api/admin/personal.py`, `app/schemas/personal.py`, `frontend/src/admin/personal/`, `frontend/src/personal/{textos.ts,DetalleMesa.tsx}`, `tests/integration/test_permisos_{personal,carreras}.py`, `deploy/README.md` §4, 02 §5.3 |
 | 2026-12-23 | Maestra (integración de T-4.46) | **Entra a `master` por el PR 176** (hija en Opus 5.6 `xhigh`), antes que T-4.45, que seguía en su última vuelta. **Revisión:** tres lentes sin bloqueantes y una ronda de once puntos. **Un punto de la maestra contradecía un documento y la hija se detuvo a preguntarlo:** quitarle también al dueño el salto de una ronda sin servir iba contra la nota (6) de T-3.11, que C1 mantiene; quedó sólo para el personal. **`/code-review low`, segunda pasada:** `capturas-personal.mjs`, que no corre en la CI, liberaba como capitán y se detenía con el 404 nuevo del simulado; arreglado. **Mutaciones propias:** 39 en dos rondas: 36 detectadas, una (el `GET` sin `no-store`) llevó a exigir el valor exacto de la cabecera y dos no cambian nada que se vea. **Verificado sobre la mezcla:** suite del servidor en grupos (5,092), vitest (2,231), compilación, presupuesto y los cuatro guiones de Chromium. **Sin probar:** teléfono real, ni el interruptor en Chromium contra el servidor de verdad. **Sigue:** T-4.45, después T-4.49 y T-4.44. | registro (C6, C10), mapa, `docs/plan/README.md` |
 | 2026-12-23 | Maestra (integración de T-4.45) | **Entra a `master` por el PR 177** (hija en Opus 5.6 `xhigh`). **Revisión:** tres lentes, una ronda y dos pasadas sobre lo nuevo, porque cada arreglo cambiaba quién ocupa un lugar. **Un punto de la maestra reabrió una carrera:** borrar el registro del cambio en la primera lectura dejaba sentar a la misma persona en dos mesas; quedó en vaciarlo. La última pasada, sin bloqueantes, cerró que una petición con el pase viejo todavía pudiera sacar a quien ya usó el nuevo, y que el teléfono repitiera el cambio pasados los 3 minutos si su reloj se atrasa. **Límite aceptado:** con dos llaves y saliendo de la mesa a mitad de un cambio, dentro de una espera de 3 s por candado, una persona puede quedar con lugar en dos mesas hasta que el personal lo quite; el arreglo escribía una fila en cada entrada y rechazaba un doble toque que hoy recibe la misma respuesta. **Mutaciones propias:** 53 en tres rondas: 50 detectadas, dos no cambian nada y una pidió una prueba, ya escrita. **Lo que sólo se vio al mezclar con T-4.46:** cinco cruces liberaban una mesa con consumo como mesera, y «Liberar» exige ahora ese permiso también dentro del servicio; en las pruebas libera un capitán que lo tiene, y así el cruce pasa además por ese candado. Cada hija tenía su suite en verde: por eso la suite completa se corre sobre la mezcla. **Verificado ahí:** suite del servidor en grupos (5,295 de 5,295), vitest (2,303), compilación, presupuesto y los cuatro guiones de Chromium; `/code-review low`, sin hallazgos en tres pasadas. **Sin probar:** teléfono real; va en la prueba de los tres teléfonos (P1). **Sigue:** T-4.49 y después T-4.44. | registro (A6, C6), mapa, `docs/plan/README.md` |
+| 2026-12-22 | Hija de A3 (borrador del ADR-023 y de la Spec 005: el panel en su propio subdominio) | **Sólo documentos; nada se aplica hasta que Calvin apruebe.** Una imagen y un servicio con dos direcciones, reparto por `Host` que niega por omisión, el panel sin *service worker* y con su propia entrada del build. **Lo que se descubrió, probado en Chromium con el build de hoy** (spec §10): un script en `/m` lee el token de renovación de Firebase del dueño y abre `/admin` con la cámara permitida, y con dos direcciones y `Cross-Origin-Opener-Policy` ya no; **borrar** la base de Firebase se bloquea si hay otra pestaña abierta, **vaciarla** no; uvicorn acepta dos cabeceras `Host`; `localhost` y `panel.localhost` son sitios distintos para el navegador, y `carta.cooking` y su subdominio, el mismo: las pruebas necesitan dos nombres del mismo sitio; con Trusted Types exigido sólo se rompen el registro del worker y, con lista cerrada, el botón de Google (pide tres políticas). **La lectura adversarial corrigió el primer borrador:** si la carta niega `/index.html`, el worker de los comensales no se instala y nada lo avisa; una cookie `carta_linea_panel` falsa puesta para todo el dominio deja a Pedidos sin línea, porque el servidor se queda con la última del mismo nombre (hoy también se puede: lo corrige T-4.39 propuesta); *Allowed Domains* de Sentry y la llave de navegador de Firebase nombran direcciones y hay que ampliarlas. **Lección:** en un clon superficial `git log -- VERSION` da la fecha del borde del clon, no la de la versión; lo que trae producción se mira en la etiqueta (`git fetch --depth=1 origin tag v0.2.0`). **Choque con la letra de A3:** un subdominio no impide *abrir* el panel, sólo verlo, manejarlo y leer lo que guarda. **Ronda de la maestra (15 puntos, aplicados):** la lista cerrada de Trusted Types va sólo en la carta, porque en un teléfono el SDK carga el código de Google al arrancar y, si Google renombra su política, el dueño con sesión abierta se queda fuera (30 s en cada carga en Chromium emulado; sin lista, 0.4 s); la carta vuelve a vaciar la sesión vieja en `visibilitychange`; producción no se toca hasta que staging sale bien, y sus pasos van la víspera; hay un vigía propio para el panel. **Fallo que ya existe:** si el segundo archivo de Google no carga, el teléfono del dueño queda igual de bloqueado sin Trusted Types; darle el resolver sólo a `signInWithPopup` lo quita en la prueba (T-4.42 propuesta). **Lección:** dos versiones con el mismo código propio no se comportan igual si cambió una dependencia: la pestaña vieja se prueba con el build de la etiqueta y su `package-lock.json` (v0.2.0 lleva `@firebase/auth` 1.13.9; hoy, 1.13.12). **Por decidir:** las tarjetas A18, A19, A20 y B23 del registro. | `docs/specs/005-panel-en-su-subdominio/spec.md` · `docs/mvp/adr/ADR-023-panel-en-su-subdominio.md` · tareas propuestas T-4.39 a T-4.43 · 01, 02, las tareas de 04 §8 y los índices entran cuando Calvin apruebe |
+| 2026-12-23 | Hija de E2 (borrador del ADR-024 y de la Spec 006: dar de baja un restaurante) | **Sólo documentos; nada se aplica hasta que Calvin apruebe.** **La ronda de la maestra la partió en dos.** Etapa 1, antes del piloto: el dueño apaga su restaurante, lo puede volver a abrir y descarga su carta; no borra nada, así que no toca la regla dura 9 ni 03 §7. Etapa 2, cuando conteste el abogado: el borrado. El motivo: tres de las cuatro tareas del primer borrador construían código que borra de verdad y que se quedaría apagado esperando una respuesta que puede cambiarlo. Su diseño queda en el ADR como propuesta, sin tareas, y lo relee alguien nuevo antes de su primera línea. **La etapa 1 no cumple lo que Calvin pidió para lo gratuito** (borrar de inmediato), y la primera página se lo dice. **Lo que se descubrió, probado en local** (spec §10): `procesador.tomar` no mira si el restaurante está activo, y una subida que se cruza con el apagado se mandaría a convertir; el dueño puede dar de baja aparatos de un restaurante apagado (`aparatos.restaurante_del_propietario`); una tableta que recoge su autorización de un restaurante apagado pierde la que tenía en otro (`aparatos.consultar_codigo`); la puerta de T-4.38 no dejaba borrar una mesa con una orden confirmada (INV-3) y `scripts/seed.py` fallaba por eso: lo corrige T-4.38. **Medido para la etapa 2:** 2,008,903 filas en 133 s por lotes de 100 mesas, con la peor escritura ajena en 91 ms, contra 129 s y 206 ms en una transacción; cortado y reanudado, 211,764 filas ajenas sin un cambio. **Lecciones:** en el panel, un error que pide volver a entrar va con 403, porque el cliente trata todo 401 como sesión muerta y cierra la sesión; la baja cuenta las mesas **después** del candado del restaurante, porque al revés deja a alguien sentado en un restaurante apagado; la fecha de un borrado nace del aviso que ya salió, no de una resta de días; y una copia restaurada no se reconoce por el identificador de PostgreSQL (una copia del disco lo conserva), sino por la dirección de la base. **Por decidir:** E3. | `docs/specs/006-baja-de-un-restaurante/spec.md`, ADR-024 (propuesta) · tareas propuestas T-4.47 y T-4.48 · 01, 02, 03, §8, los índices y la tarjeta entran cuando Calvin apruebe |
+| 2026-12-23 | Maestra (respuestas de Calvin a las 13 tarjetas abiertas) | **Contestadas las 13; el registro queda con una sola por decidir (A21).** **El panel se muda** (A18, A19, A20 y B23): la Spec 005 y el ADR-023 pasan a aprobados con el nombre `panel.carta.cooking`, la app del personal se queda, la revisión de cabeceras la corre `deploy.yml` y se sube a Railway Pro sólo si no deja añadir el dominio. Tareas T-4.39 a T-4.43. **Dar de baja** (E3): la etapa 1 de la Spec 006 y del ADR-024, aprobada; la etapa 2 espera al abogado. Tareas T-4.47 y T-4.48. **«Yo pago la de Ana»** (B20): AC-31.13 a AC-31.17 entran a la Spec 001; T-4.52 y T-4.53. **Las mesas liberadas sin cobrar** (C11): AC-29.18; T-4.54. **Respaldos** (B24): cada hora, más la copia diaria del disco; T-4.50. **Safari** (D14): las dos cosas, nuestros guiones en WebKit (T-4.51) y `web-agent-testers` en su laptop antes de P1. **Límite de 40 mesas** (B19): se queda en 2 y se decide con staging. **Mesa sin movimiento** (A17): 20, 40, 80 y 120, con cambios suyos: cada tramo con su sonido encendido o apagado en lugar de un plazo aparte para la alarma, y el aviso ofrece «Todo bien» o «Cerrar la cuenta», nunca «Liberar», porque la mesa sigue su ciclo. La maestra lo dibujó en la tarjeta A21 para confirmar que lo leyó bien; su texto entra a la Spec 001 con ese sí. **Avisos al dueño** (B21 y B22): prefiere notificación push a correo, y que el buzón se compruebe con un botón. Choca con el ADR-018 («sin push») y con la Spec 005 (el panel se queda sin *service worker*): va primero a una spec y un ADR (Spec 007 y ADR-025), con el correo comprobado como respaldo. **Lección:** una respuesta que cambia la propuesta con palabras propias se devuelve dibujada antes de escribirla como criterio | Spec 001 (AC-29.18, AC-31.8, AC-31.13 a AC-31.17, AC-32.7), Spec 005, Spec 006, ADR-016, ADR-023, ADR-024, 01 §6, §8 (T-4.39 a T-4.43, T-4.47, T-4.48 y T-4.50 a T-4.54), índices de specs y de ADR, `decisiones/registro.json` |
+| 2026-12-23 | Maestra (la CI de `master` en rojo tras T-4.45) | La corrida de `master` sobre `cbe650a` falló y Railway no publicó T-4.45 (`SKIPPED`). No era su código: `test_avisos_dos_workers.py` pedía un puerto libre por worker, de uno en uno, y a los dos les tocó el mismo. El segundo uvicorn moría y el primero contestaba en las dos direcciones. Ahora los aparta a la vez y comprueba que cada dirección la contesta su proceso; con los dos en un puerto, el mismo error sale siempre. T-4.45 llega a staging con este PR. **Lección:** «el PR pasó 16 de 16» no dice que `master` pasó: la corrida de después de fusionar se lee antes de dar la tarea por publicada | `tests/integration/test_avisos_dos_workers.py`, skill `/pruebas` |

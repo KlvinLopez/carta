@@ -517,7 +517,7 @@
         ],
         "viene": [
           {
-            "t": "El panel `/admin` se muda a su propio subdominio antes de `v0.3.0` (registro A3, con su ADR): ninguna otra página de Carta podrá abrirlo ni usar su cámara.",
+            "t": "El panel se muda a `panel.carta.cooking` antes de `v0.3.0` (registro A3; Spec 005 y ADR-023, aprobados; T-4.39 a T-4.43): un código metido en la carta ya no llega a la sesión ni a la cámara del dueño.",
             "estado": "viene",
             "fuente": "docs/plan/decisiones/registro.json (A3)"
           }
@@ -2555,7 +2555,7 @@
           "supuesto": "DC-31"
         },
         {
-          "t": "El plan gratis de Resend deja 100 correos al día y 3,000 al mes; staging y producción comparten la cuota si usan la misma cuenta. Cuándo pagarlo está por decidir (registro B21), y antes de poner la llave en producción falta verificar que el buzón de cada restaurante es de su dueño (registro B22).",
+          "t": "El plan gratis de Resend deja 100 correos al día y 3,000 al mes; staging y producción comparten la cuota si usan la misma cuenta. Calvin prefiere avisar por notificación push y dejar el correo de respaldo (registro B21, por especificar); antes de poner la llave en producción, el buzón se comprueba con un botón (registro B22).",
           "fuente": "ext:resend-cuotas; docs/plan/decisiones/registro.json (B21, B22)"
         }
       ],
@@ -2597,7 +2597,7 @@
         },
         {
           "t": "Pagar Resend cuando haya más de 3 restaurantes, para que los topes no los callen.",
-          "costo": "20 USD al mes el plan Pro (decisión pendiente, registro B21).",
+          "costo": "20 USD al mes el plan Pro; con la notificación push primero, quizá no haga falta (registro B21).",
           "fuente": "ext:resend-precios; docs/plan/decisiones/registro.json (B21)"
         }
       ],
@@ -2820,7 +2820,7 @@
             "fuente": "docs/plan/perf/restauraciones.md §3; docs/plan/decisiones/registro.json (P9)"
           },
           {
-            "t": "Las copias que Railway ofrece dentro de su panel (la del disco y la recuperación a un minuto exacto): no consta que estén encendidas. Cada cuánto respaldar espera a Calvin en la tarjeta B24.",
+            "t": "Las copias que Railway ofrece dentro de su panel (la del disco y la recuperación a un minuto exacto): no consta que estén encendidas. La diaria del disco la enciende Calvin (registro B24, paso P12).",
             "estado": "doc",
             "fuente": "deploy/README.md §8.13; docs/plan/decisiones/registro.json (B24)"
           }
@@ -2884,7 +2884,7 @@
       ],
       "crecer": [
         {
-          "t": "Respaldar cada hora con el mismo servicio, y encender la copia del disco o la recuperación a un minuto exacto de Railway (tarjeta B24).",
+          "t": "Respaldar cada hora con el mismo servicio (decidido, T-4.50) y encender la copia diaria del disco (registro B24). La recuperación a un minuto exacto de Railway no se eligió.",
           "costo": "Cada hora, centavos. La del minuto exacto, unos 6 USD al mes con 3 GB de cambios al día (supuesto).",
           "fuente": "deploy/README.md §8.13; docs/plan/perf/restauraciones.md §5"
         },
@@ -3441,7 +3441,7 @@
     {
       "t": "El correo de las comandas sin atender",
       "cuando": "Cuando se encienda Resend: el plan gratis deja 100 correos al día, y los topes de Carta sólo dejan sin recortes a 3 restaurantes que tengan un mal día a la vez.",
-      "remedio": "Pagar Resend o ajustar los topes (decisión pendiente, registro B21).",
+      "remedio": "Avisar por notificación push y dejar el correo de respaldo (registro B21, por especificar); si no basta, pagar Resend o ajustar los topes.",
       "medir": "Correos al día por restaurante en Resend → **Emails**.",
       "fuente": "docs/plan/decisiones/registro.json (B21); app/services/alertas.py",
       "supuesto": "DC-31"
@@ -4839,7 +4839,7 @@
     {
       "ref": "estaticos",
       "archivo": "docs/plan/decisiones/registro.json",
-      "contiene": "El panel (/admin) se mueve a su propio subdominio antes de v0.3.0."
+      "contiene": "El panel del dueño se muda a panel.carta.cooking, con las reglas de la Spec 005."
     },
     {"ref": "vista", "archivo": "docs/plan/README.md", "contiene": "**`v0.2.0` en producción desde el 6 de diciembre**"},
     {

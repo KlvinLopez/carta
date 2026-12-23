@@ -41,10 +41,18 @@ from tests.llave_pruebas import llave_confirmada
 PLAZO = 10.0
 
 
-def _puerto_libre() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return int(s.getsockname()[1])
+def _puertos_libres(cuantos: int) -> list[int]:
+    """Puertos libres y **distintos**: se apartan todos antes de soltar ninguno. Pedidos de uno en
+    uno, el sistema puede repetir el que se acaba de soltar, porque uvicorn tarda en tomarlo: el
+    segundo worker moría y las dos direcciones contestaban desde el primero (CI, 23-dic-2026)."""
+    apartados = [socket.socket() for _ in range(cuantos)]
+    try:
+        for s in apartados:
+            s.bind(("127.0.0.1", 0))
+        return [int(s.getsockname()[1]) for s in apartados]
+    finally:
+        for s in apartados:
+            s.close()
 
 
 @dataclass
@@ -54,8 +62,7 @@ class Worker:
     pid: str = ""
 
 
-def _arrancar(url_bd: str) -> Worker:
-    puerto = _puerto_libre()
+def _arrancar(url_bd: str, puerto: int) -> Worker:
     entorno = {
         **os.environ,
         "DATABASE_URL": url_bd,
@@ -112,11 +119,12 @@ def _parar(worker: Worker) -> None:
 @pytest.fixture
 def workers(esquema_migrado: str) -> Iterator[tuple[Worker, Worker]]:
     """Dos workers nuevos por prueba (una prueba mata uno)."""
-    a, b = _arrancar(esquema_migrado), _arrancar(esquema_migrado)
+    a, b = (_arrancar(esquema_migrado, puerto) for puerto in _puertos_libres(2))
     try:
         _esperar_listo(a)
         _esperar_listo(b)
-        assert a.pid != b.pid
+        # Cada dirección la contesta su propio proceso, no otro que ya tenía el puerto.
+        assert (a.pid, b.pid) == (str(a.proceso.pid), str(b.proceso.pid))
         yield a, b
     finally:
         _parar(a)
@@ -317,7 +325,7 @@ async def test_matar_un_worker_sus_lineas_se_reabren_con_el_hola_al_dia(
 @pytest.fixture
 def supervisor(esquema_migrado: str) -> Iterator[Worker]:
     """`uvicorn --workers 2` con un pool chico (`DB_POOL_SIZE=2`, sin desborde)."""
-    puerto = _puerto_libre()
+    [puerto] = _puertos_libres(1)
     entorno = {
         **os.environ,
         "DATABASE_URL": esquema_migrado,

@@ -76,7 +76,7 @@ Mientras haya una cuenta sin cerrar, sin pagar o flotante, la mesa no se puede l
 | Horario del restaurante: configurarlo; fuera de horario, solicitud o rechazo | ✔ | «Rechazar todas por esta noche», excepciones por fecha |
 | Permisos por rol: tabla fija, comprobada en el servidor | ✔ | Editables por el dueño y delegables al capitán |
 | Personal: quitar a un comensal, cerrar su cuenta por él, cancelar antes de la cocina, pasar su cuenta, cuenta flotante | ✔ | Agregar y quitar ítems y cantidades; persona sin teléfono |
-| Traspasos entre comensales: pedir por otro, «pásale esto», invitar, «yo invito» | | ✔ |
+| Traspasos entre comensales: pedir por otro, «pásale esto», invitar, «yo invito» | Sólo quedarse con la cuenta que alguien dejó en la mesa (AC-31.14; tarjeta B20, 23 de diciembre) | ✔ |
 | Invitar a medida (porcentaje o monto) y dividir a una persona entre varios | | ✔ |
 | El dueño opera desde su panel con las mismas acciones del personal | ✔ | |
 | Propina declarada: se guarda al cerrar la cuenta y el personal la ve en el total a cobrar y se anota a quien valida | ✔ | Reporte de propinas por mesero |
@@ -292,6 +292,7 @@ Definiciones:
 - **AC-29.13 a AC-29.15** — *Enmienda del 18 de diciembre de 2026 (decisiones A11 a A13 de Calvin; [Spec 004](../004-la-llave-de-la-mesa/spec.md), ADR-021; tarjeta A14):* escanear una mesa pagada ya no avisa a nadie ni deja a nadie esperando: el mesero se entera al ir a dar la entrada, cuando se le ofrece primero «Mesa limpia» (AC-42.18), y estos tres criterios los retiró T-4.26 (19 de diciembre de 2026).
 - **AC-29.16** — CUANDO el personal valide el pago de una cuenta y el total que vio en su pantalla no coincida con el total vigente, EL sistema NO DEBERÁ validarla y DEBERÁ enseñarle el total nuevo antes de que vuelva a confirmar. *Añadido el 22 de diciembre de 2026 (decisión B5 de Calvin, 17 de diciembre).*
 - **AC-29.17** — CUANDO el dueño o un gerente cierre o valide la cuenta de un comensal, o cancele uno de sus platillos, desde su panel, EL sistema DEBERÁ decirle al comensal que lo hizo «el encargado», nunca el nombre de su cuenta; si lo hizo alguien del personal, su nombre como hoy. *Añadido el 22 de diciembre de 2026 (decisión B3 de Calvin, 17 de diciembre).*
+- **AC-29.18** — CUANDO el dueño abra el inicio de su panel, EL sistema DEBERÁ enseñarle las mesas que se liberaron con consumo sin cobrar en los últimos 30 días: cuál, día y hora, quién la liberó y cuánto quedó sin cobrar; también las que liberó él. SI no hubo ninguna, NO DEBERÁ enseñar nada. Sólo lo ve el dueño. *Añadido el 23 de diciembre de 2026 (decisión C11 de Calvin).*
 
 **Escenarios**
 - **AC-29.1** · Dado La Ceiba, mesa 7 libre · Cuando Ana escanea a las 20:58 · Entonces el personal ve la mesa 7 «abierta» con un comensal.
@@ -311,6 +312,7 @@ Definiciones:
 - **AC-29.15** · Dado Dani y Eva que escanean tres veces entre las dos · Entonces Marisol ve un solo aviso de la mesa 7; si a los 10 min nadie la marcó limpia, sus teléfonos dicen «habla con tu mesero».
 - **AC-29.16** · Dado Beto con $480 y propina de $48 en la pantalla de Marisol ($528) · Cuando Beto sube su propina a $72 y, antes de que la pantalla se entere, Marisol toca «Sí, cobré $528» · Entonces la cuenta sigue «por pagar» y Marisol ve que ahora son $552.
 - **AC-29.17** · Dado que Doña Lupe valida el pago de Beto desde su panel, con el nombre completo de su cuenta de Google · Entonces el teléfono de Beto dice «El encargado validó tu pago»; si lo valida Marisol, dice «Marisol validó tu pago».
+- **AC-29.18** · Dado que Ernesto, capitán con el permiso de AC-36.8, liberó el sábado a las 22:10 la mesa 5 con $480 sin cobrar · Cuando Doña Lupe abre su panel el domingo · Entonces lee «Mesa 5 · sábado, 22:10 · Ernesto · $480.00»; un gerente con acceso al mismo restaurante no lo ve.
 
 ### US-30 — El pase del comensal y el estatus de la mesa
 
@@ -352,9 +354,15 @@ Definiciones:
 - **AC-31.3** — CUANDO el personal cierre la cuenta de un comensal por él, EL sistema DEBERÁ registrar que lo hizo el personal, quién y cuándo, y mostrárselo al comensal cuando vuelva.
 - **AC-31.5** — CUANDO el personal cancele un pedido o un ítem cuya comanda la cocina aún no ha empezado, EL sistema DEBERÁ conservarlo como «cancelado por el personal» con quién y cuándo (no desaparece); después de que la cocina empezó, NO DEBERÁ permitir cancelarlo.
 - **AC-31.7** — CUANDO el personal pase la cuenta de un comensal a otro, EL sistema DEBERÁ mover todos sus cargos al destino sin pedirle aceptación, avisar al destino, retirar al origen y registrar quién, cuándo, de quién y a quién.
-- **AC-31.8** — CUANDO el personal marque a un comensal como «perdió su lugar», EL sistema DEBERÁ dejar su cuenta flotante y NO DEBERÁ permitir «cuenta cerrada» ni «mesa limpia» mientras haya cuentas flotantes. *Enmienda del 22 de diciembre de 2026 (decisión B6 de Calvin):* en la pantalla se llama «Dejar su cuenta en la mesa», y la cuenta que queda, «cuenta en la mesa»; sólo cambia el nombre.
+- **AC-31.8** — CUANDO el personal marque a un comensal como «perdió su lugar», EL sistema DEBERÁ dejar su cuenta flotante y NO DEBERÁ permitir «cuenta cerrada» ni «mesa limpia» mientras haya cuentas flotantes. *Enmienda del 22 de diciembre de 2026 (decisión B6 de Calvin):* en la pantalla se llama «Dejar su cuenta en la mesa», y la cuenta que queda, «cuenta en la mesa»; sólo cambia el nombre. *Enmienda del 23 de diciembre de 2026 (tarjeta B20 de Calvin):* tampoco deja que un comensal cierre la suya, y cualquiera de la mesa puede quedarse con la cuenta (AC-31.13 a AC-31.17).
 - **AC-31.9** — SI dos comensales tienen el mismo alias, ENTONCES EL sistema DEBERÁ distinguirlos con su color y un número.
 - **AC-31.10** — EL sistema DEBERÁ rechazar con 404 toda corrección sobre una mesa de otro restaurante (regla dura 6), y exigir en el servidor el permiso correspondiente (§5).
+- **AC-31.13** — MIENTRAS haya una cuenta en la mesa (AC-31.8 y AC-30.5), EL sistema NO DEBERÁ dejar que un comensal cierre la suya, y DEBERÁ decirle a toda la mesa de quién es, cuánto suma y las dos salidas: que alguien la pague o hablar con el mesero. Las cuentas que ya estaban cerradas siguen cerradas.
+- **AC-31.14** — CUANDO un comensal de la mesa cuyo pago no se ha validado confirme «Yo pago la de Ana» después de ver sus platillos y su total, EL sistema DEBERÁ pasar todos esos cargos a su cuenta sin cambiar precios ni lo que ve la cocina, retirar la cuenta que quedó y registrar quién y cuándo. SI el total cambió mientras lo veía, ENTONCES NO DEBERÁ pasar nada y DEBERÁ enseñarle el nuevo (como AC-29.16).
+- **AC-31.15** — SI dos comensales la toman a la vez, ENTONCES EL sistema DEBERÁ dársela sólo al primero y decirle al otro quién la paga, sin sumarle nada.
+- **AC-31.16** — CUANDO quien la tome ya haya cerrado su cuenta, EL sistema DEBERÁ dejarla cerrada con el total nuevo. La propina de la cuenta que quedó no se hereda: quien la toma conserva la que declaró y la puede cambiar hasta que el personal valide su pago (AC-37.8).
+- **AC-31.17** — MIENTRAS haya una cuenta en la mesa, EL sistema DEBERÁ conservar las salidas del personal: pasarla a alguien (AC-31.7), cerrar la cuenta de un comensal por él (AC-31.3) y, con permiso, liberar la mesa con cargos (AC-29.12).
+- **AC-31.13 a AC-31.17** — *Añadidos el 23 de diciembre de 2026 (decisión B15 de Calvin, 18 de diciembre, con las reglas que aprobó en la tarjeta B20).* Adelantan a la v1 un solo caso de «yo invito» (US-32): quedarse completa con la cuenta de quien ya no está, sin oferta ni aceptación. Invitar a alguien presente, «pásale esto» y los montos a medida siguen en la v1.1.
 
 **Escenarios**
 - **AC-31.1** · Dado «Comensal 5», que nadie reconoce, sin ítems, con la mesa en «2 de 3 listos» · Cuando Marisol lo quita · Entonces la mesa muestra «2 de 2», él ve «te quitaron de la mesa» y queda su registro.
@@ -365,6 +373,11 @@ Definiciones:
 - **AC-31.8** · Dado Dani que se fue dejando una cerveza servida · Cuando Marisol lo marca «perdió su lugar» · Entonces la mesa no puede cerrarse hasta pasar su cuenta.
 - **AC-31.9** · Dado dos «Ana» · Cuando el personal abre la mesa · Entonces los ve como «Ana ●1» y «Ana ●2».
 - **AC-31.10** · Dado Marisol de La Ceiba · Cuando corrige una mesa de otro restaurante · Entonces recibe 404.
+- **AC-31.13** · Dado Ana, que se fue con $130 servidos y Marisol dejó su cuenta en la mesa · Cuando Beto toca «Cerrar mi cuenta» · Entonces ve «La cuenta de Ana quedó en la mesa: $130. Alguien tiene que pagarla para que cierren las demás», con «Yo pago la de Ana» y «Llamar al mesero».
+- **AC-31.14** · Dado Beto con $480 · Cuando ve las dos cervezas de Ana y confirma «Yo pago la de Ana ($130)» · Entonces su cuenta es de $610, Ana queda retirada y todos ya pueden cerrar.
+- **AC-31.15** · Dado Beto y Carla que confirman en el mismo segundo · Entonces la cuenta queda en la de Beto y Carla ve «Beto ya paga la de Ana».
+- **AC-31.16** · Dado que todos habían cerrado y Carla, con $200 y $20 de propina, toma la de Ana · Entonces su cuenta sigue cerrada: consumo $330, propina $20, total $350; puede cambiar la propina antes de que Marisol valide.
+- **AC-31.17** · Dado que nadie toma la cuenta de Ana y Beto tiene prisa · Cuando Beto le paga a Marisol · Entonces Marisol cierra y valida la de Beto, y la de Ana sigue en la mesa.
 
 ### US-33 — La entrada de la mesa
 
@@ -592,7 +605,7 @@ sequenceDiagram
 - **AC-32.4** — CUANDO un comensal toque «yo invito» para la mesa, EL sistema DEBERÁ enviar una invitación a cada comensal activo; los que no acepten conservan lo suyo.
 - **AC-32.5** — SI el destinatario rechaza, o cierra su cuenta sin responder, ENTONCES EL sistema DEBERÁ dejar los cargos como estaban.
 - **AC-32.6** — EL sistema NO DEBERÁ permitir proponer a quien ya cerró su cuenta ni aceptar con la cuenta cerrada, y DEBERÁ bloquear los cargos ya ofrecidos hasta que se acepten, se rechacen o la cuenta se cierre, para que no se cobren dos veces.
-- **AC-32.7** — EL sistema NO DEBERÁ permitir a nadie imponer cargos a otro ni quedarse con los de otro sin su aceptación, y DEBERÁ limitar las ofertas pendientes por comensal (3).
+- **AC-32.7** — EL sistema NO DEBERÁ permitir a nadie imponer cargos a otro ni quedarse con los de otro sin su aceptación, y DEBERÁ limitar las ofertas pendientes por comensal (3). *Enmienda del 23 de diciembre de 2026 (tarjeta B20 de Calvin):* la excepción es la cuenta de quien ya no está en la mesa (AC-31.14).
 - **AC-32.8** — CUANDO se invite «a medida» (porcentaje o monto) o una persona sea cubierta por varios, EL sistema DEBERÁ repartir el cargo en partes, con el resto en la última, en centavos.
 
 **Escenarios:** (32.1) Ana pide dos cervezas «para Beto» y la mesa ve «2 cervezas, para Beto» · (32.2) Ana le pasa a Beto las cervezas ($130) y él ve Aceptar/Rechazar con su cuenta aún en $0 · (32.3) Beto acepta: su cuenta es $130, la de Ana baja $130 y la comanda no cambia · (32.4) Ana toca «yo invito»; Beto acepta y Carla no · (32.5) Beto cierra su cuenta sin responder y las cervezas quedan con Ana · (32.6) Carla con su cuenta cerrada no puede elegirse · (32.7) Dani no puede reclamar las cervezas de Ana; una cuarta oferta se rechaza · (32.8) Ana cubre el 50 % de lo de Beto ($100 de $200) y cada uno queda con $100.
@@ -654,6 +667,8 @@ El servidor conoce al comensal **sólo por su cookie**; no hay cuenta, nombre ni
 | Propina anotada al mesero equivocado | Se anota a quien valida; cambiar de persona en la tablet (AC-39.4) | Si valida el dueño o el mesero de otro, queda a su nombre |
 | Datos personales en la propina | El dato no lleva nada del comensal (AC-37.5) | — |
 | Traspasos no deseados o invitaciones que se cobran dos veces (v1.1) | Aceptación, bloqueo de cargos ofrecidos y 3 ofertas pendientes (AC-32.2, 32.6, 32.7) | Spam de hasta 3 ofertas |
+| Quedarse con la cuenta de otro por error o por broma (AC-31.14) | Se confirma con los platillos y el total a la vista; sólo suma deuda a quien toca, nunca se la quita a alguien presente; queda registrado | Deshacerlo pide al personal pasar la cuenta completa de quien se equivocó |
+| Detener el cierre de toda la mesa con una cuenta que queda (AC-31.13) | Sólo la deja el personal, o el pase de alguien que llevaba 24 h sin usarse (AC-30.5): nadie de fuera puede provocarlo; el personal siempre puede cerrar y cobrar (AC-31.17) | La mesa espera a que alguien la tome o llegue el mesero |
 | Texto ofensivo o datos personales en «para otra persona» (v1.1) | Mismo tratamiento que un alias (AC-32.1) | El que ya tiene el alias |
 | Corrección sobre una mesa de otro restaurante | 404 (AC-31.10) | — |
 

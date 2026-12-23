@@ -68,6 +68,7 @@ Cada pregunta termina con **«Lo que necesitamos del abogado»**: una decisión 
 3. Los **respaldos** cifrados conservan 30 días: ¿cuenta como supresión si el dato desaparece de la base y de los respaldos al vencer el ciclo?
 4. ¿Es razonable **anonimizar** (disociar, art. 2, fr. IX) en lugar de borrar: quitar apodos, notas y nombres del historial y conservar los importes?
 5. El acuerdo de piloto no promete el borrado en 30 días hasta que exista; ¿qué texto sí se puede firmar?
+6. Desde la [Spec 006](../specs/006-baja-de-un-restaurante/spec.md) (aprobada en su etapa 1 el 23 de diciembre de 2026), el dueño **apaga** su restaurante y todavía no se borra nada. ¿Una baja que pide el restaurante es una *cancelación* del art. 24, o el fin de un contrato? Si hay que guardar los datos bloqueados, ¿puede volver a abrir mientras tanto?
 
 ---
 
