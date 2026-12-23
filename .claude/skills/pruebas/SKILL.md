@@ -61,6 +61,8 @@ Las fábricas viven en `tests/fabricas.py` (una función `crear_<entidad>(sesion
 
 ## 3. Receta de carreras (dos conexiones)
 
+**Las piezas ya están en `tests/carreras_pruebas.py` (T-4.47); no las vuelvas a escribir:** `sin_confirmar` deja a un servicio con todo escrito y a punto de confirmar, `detenida` lo para en el punto que digas, `corre` lanza otro en su conexión, `espera_a` pregunta a PostgreSQL quién lo detiene y `terminan` junta los resultados (un abrazo mortal sale ahí). Ejemplo: `tests/integration/test_bajas_carreras.py`. `testigo` se usa como `carreras_pruebas.testigo(...)`: importado suelto, pytest lo recoge como una prueba porque empieza con «test».
+
 Una segunda conexión **no ve** las filas de la transacción de la prueba y, si choca con una clave única sin confirmar, espera hasta `lock_timeout`. Para una carrera real (INV-3 de T-1.1: una conexión bloquea la orden sin confirmar y otra inserta un ítem) los datos base tienen que estar confirmados de verdad:
 
 ```python
@@ -414,3 +416,11 @@ async with async_session() as s:
 - **Si quitar una línea no pone nada en rojo, antes de escribir la prueba busca si otra capa ya lo hace** (`private, no-store` lo pone `cabeceras.py` en todo `/admin`): entonces la línea sobra.
 - **Una prueba de servicio que libera con cargos actúa como la dueña** (`de_operador(...)`), y ese operador se crea **antes** de la primera llamada que se espera que falle: el servicio hace `rollback` y leer después un objeto del ORM da `MissingGreenlet`.
 - **El servidor simulado niega lo mismo que el real, no sólo esconde el botón:** «Liberar con cargos» sin el permiso da 404 en `servicioOpSimulado`; lo que hace el dueño desde su panel va dentro de `comoDueno(() => …)`.
+
+## Una ruta nueva del panel y un restaurante apagado (trampas de T-4.47)
+
+- **Una ruta nueva de `/admin` entra en cuatro listas cerradas,** y las pruebas de tu tarea no las tocan: `RUTAS_T_x_y` en `tests/unit/test_contrato_ciclo.py`, `DEPENDENCIAS_DEL_OPERADOR` e `IDS_DE_RECURSO` en `tests/integration/test_auth_admin.py` (la dependencia que resuelve el id termina en `_del_operador`, `_del_propietario` o `_del_restaurante`) y los ids o `SIN_ID` de `tests/integration/test_aislamiento.py`. Si el módulo importa `ROLES_DUENO`, también las dos de `test_admin_pedidos.py`. Corre los cuatro archivos antes que la suite: `uv run pytest tests/unit/test_contrato_ciclo.py tests/integration/test_auth_admin.py tests/integration/test_aislamiento.py tests/integration/test_admin_pedidos.py`.
+- **Al endurecer el filtro de una función que usan varios, busca la rama que venía detrás.** `aparatos.aprobar` miraba `activo` aparte y contestaba 409; con el filtro nuevo contestaba antes 404 y esa rama ya no corría nunca. La prueba vieja lo dijo: antes de cambiarle el código esperado, llama al servicio y mira quién contesta.
+- **«No cambió ni una fila de lo demás»** se prueba con `huella(sesion, sin={...})` de `tests/huella_pruebas.py`: cuenta y resume cada tabla de la base, así que una tabla nueva entra sola.
+- **Sentry cuenta una vez la misma excepción repetida.** Un doble que lanza siempre el mismo objeto esconde el segundo evento: crea uno por llamada.
+- **Una sentencia de la guía se prueba leyéndola de la guía** (`_sentencias_de_la_guia` en `test_bajas.py`), no copiándola en la prueba.
