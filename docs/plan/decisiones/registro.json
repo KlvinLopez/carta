@@ -1075,7 +1075,7 @@
       "titulo": "Una mesa sin movimiento: cuatro tiempos, y cada uno con sonido o sin él",
       "tu_respuesta": "El dueño puede cambiar las cuatro cifras (20, 40, 80 y 120), siempre en ese orden. En vez de un tiempo aparte para una alarma, cada zona tiene su aviso de sonido habilitado o no. No habría «Liberar»: los comensales siguen el ciclo de la mesa. Y sobre el dibujo: sí, así; de fábrica sólo suena el de 80 min.",
       "decision": "Un restaurante nace con 20 (amarillo), 40 (rojo), 80 (revisar) y 120 minutos (cerrar primero) sin acciones, y el dueño los cambia en Ajustes. Cada zona suena o no; de fábrica sólo suena la de 80, y el verde nunca. El aviso ofrece «Todo bien» y «Cerrar la cuenta», nunca «Liberar». Al cerrar la cuenta, Carta pregunta si está seguro, la mesa ya no puede pedir y sus teléfonos pasan a la pantalla de pagar.",
-      "quien": "La maestra, con tres tareas: T-4.55 (servidor y Ajustes), T-4.56 (app del personal y tus pedidos en vivo) y T-4.57 (teléfono del comensal).",
+      "quien": "La maestra, con tres tareas. Hecha: T-4.57 (el teléfono del comensal abre su cuenta solo cuando el personal la cierra). Faltan T-4.55 (servidor y Ajustes) y T-4.56 (app del personal y tus pedidos en vivo).",
       "cuando": "Antes de v0.3.0",
       "problema": [
         "Si nadie en la mesa ha consumido nada, no hay cuenta que cerrar: el aviso ofrece sólo «Todo bien», y al dar la entrada se conserva «Liberar».",
