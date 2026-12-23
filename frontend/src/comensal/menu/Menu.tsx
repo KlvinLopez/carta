@@ -84,8 +84,15 @@ function unir(comunes: string[], presentes: Iterable<string>, elegidos: string[]
 function MenuListo({ menu, controlador, mesa, aviso = null, onVolver, onAbrir, cerrado = false }: Omit<PropsMenuVista, 'controlador'> & { menu: MenuPublico; controlador: ControladorMenu }) {
   const titulo = useFocoEnTitulo();
   const idTop = useId();
-  const { escrito, setEscrito, consulta, filtros, aplicarFiltros, limpiarTodo } = controlador;
+  const { escrito, setEscrito, consulta, filtros, aplicarFiltros, limpiarTodo, cierres } = controlador;
   const [hojaAbierta, setHojaAbierta] = useState(false);
+  // Se ajusta al pintar, no en un efecto: la hoja de filtros se va en el mismo paso en que entra la de la cuenta (si se
+  // fuera después, devolvería el foco y quitaría el `inert` que acaba de poner la nueva).
+  const [cierresVistos, setCierresVistos] = useState(cierres);
+  if (cierres !== cierresVistos) {
+    setCierresVistos(cierres);
+    setHojaAbierta(false);
+  }
 
   // El texto de cada platillo se normaliza una sola vez por menú cargado.
   const indice = useMemo(() => {
