@@ -1103,6 +1103,81 @@
       ]
     },
     {
+      "id": "E3", "seccion": "decidir", "grupo": "datos",
+      "corto": "Dar de baja: apagar y borrar",
+      "titulo": "Dar de baja un restaurante: ¿primero apagarlo, y borrarlo cuando conteste el abogado?",
+      "cuando": "Antes del piloto. Si dices que sí, son dos tareas",
+      "escena": {
+        "titulo": "Doña Lupe cierra La Ceiba y el abogado no ha contestado",
+        "pasos": [
+          {
+            "a": "dueno",
+            "como": "Doña Lupe, martes",
+            "t": "En Ajustes toca «Dar de baja La Ceiba», descarga su carta, entra otra vez con su cuenta y escribe el nombre."
+          },
+          {
+            "a": "carta",
+            "como": "En ese minuto",
+            "t": "Se apagan el menú, los QR, los meseros y los pedidos. Le llega un correo: «¿No fuiste tú? Vuelve a abrirlo»."
+          },
+          {
+            "a": "dueno",
+            "como": "Jueves",
+            "t": "Se arrepiente, toca «Volver a abrir» y encuentra todo igual: su carta, sus QR y los PIN de su personal."
+          },
+          {
+            "a": "dueno",
+            "como": "Otro dueño, en febrero",
+            "t": "«Quiero que borren mis datos ya.» Todavía no se le puede dar una fecha.",
+            "tipo": "alerta"
+          }
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "comparar",
+          "titulo": "Qué hay antes del piloto",
+          "columnas": ["En dos etapas", "Todo de una vez"],
+          "filas": [
+            ["Se apaga en el momento", "Sí", "Sí"],
+            ["Puede volver a abrir", "Sí, sin plazo", "Sí, durante 7 días"],
+            ["Se borran sus datos", "Cuando conteste el abogado", "A los 7 días"],
+            ["Puede salir algo mal sin regreso", "No: no se borra nada", "Sí: lo borrado no vuelve"],
+            ["Tareas antes del piloto", "2", "Unas 5"]
+          ]
+        }
+      ],
+      "problema": [
+        "Pediste que el dueño se dé de baja con un botón y que, si es gratuito, se borre todo de inmediato. La primera etapa todavía no cumple esa parte: apaga de inmediato, pero no borra ni los datos ni la cuenta.",
+        "Falta que el abogado diga si la ley obliga a guardar algo un tiempo antes de borrarlo (va en tu paso P7). Lo que se guardó de más se puede borrar luego; lo que se borró de más, no vuelve.",
+        "Ninguna opción borra en el momento, a propósito: quien tenga el teléfono desbloqueado de Doña Lupe podría pasar todas las confirmaciones y La Ceiba se perdería en un minuto.",
+        "Con mesas abiertas no hay baja: primero se cierran. Después de volver a abrir pasan 24 horas antes de poder dar otra baja."
+      ],
+      "relacion": [],
+      "fuente": "docs/specs/006-baja-de-un-restaurante/spec.md y docs/mvp/adr/ADR-024-baja-de-un-restaurante.md (rama agente/E2-baja-de-un-restaurante, commit 4119737, fuera de master hasta tu sí); las pruebas con dos conexiones están en la spec, §10",
+      "opciones": [
+        {
+          "t": "En dos etapas: apagar antes del piloto y borrar cuando conteste el abogado",
+          "rec": true,
+          "efectos": [
+            "La maestra lanza dos tareas: el servidor y las pantallas. Ves dos capturas antes de que se programen.",
+            "A quien pida que se borren sus datos se le contesta que su restaurante quedó apagado, que sus datos no se usan y que todavía no hay fecha.",
+            "Con la respuesta del abogado te pregunto cuántos días hay para arrepentirse.",
+            "Apruebas también las ocho lecturas de la spec, §13: ninguna borra nada ni cuesta dinero."
+          ]
+        },
+        {
+          "t": "Todo antes del piloto, con borrado a los 7 días",
+          "efectos": [
+            "Se acerca más a lo que pediste.",
+            "Unas tres tareas más antes del piloto, y la respuesta del abogado puede obligar a rehacerlas.",
+            "Si la ley pedía guardar algo, ya no existe."
+          ]
+        },
+        {"t": "Otra (escríbela)", "otra": true}
+      ]
+    },
+    {
       "id": "A7", "seccion": "hecho",
       "titulo": "Llamar al mesero: una vez cada 3 minutos",
       "tu_respuesta": "3 minutos en toda llamada al mesero.",
@@ -1848,7 +1923,7 @@
       "titulo": "Dar de baja un restaurante",
       "tu_respuesta": "Aceptado como alcance por especificar (12 de noviembre, pregunta 19).",
       "decision": "Poder dar de baja un restaurante, antes del piloto y con ADR: choca con la regla dura 9 si implica borrar.",
-      "quien": "La maestra, con /especificar y un ADR; después una hija.",
+      "quien": "El borrador de la Spec 006 y del ADR-024 está listo y revisado. Espera tu respuesta en E3; después, dos tareas (servidor y pantallas).",
       "cuando": "Antes del piloto",
       "fuente": "04 §11, fila de las respuestas de la Fase 2 (12 de noviembre, pregunta 19); 04 §8, nota de T-4.5"
     },
