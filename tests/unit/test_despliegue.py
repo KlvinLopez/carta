@@ -279,6 +279,8 @@ def test_compose_de_la_vm_es_valido_y_tiene_la_forma_acordada() -> None:
         "DATABASE_URL",
         "SECRET_KEY",
         "ENTORNO",
+        "DOMINIO",
+        "DOMINIO_PANEL",  # T-4.39: sin ella la API no arranca fuera de desarrollo
         "WORKERS",
         "R2_URL_PUBLICA",
         "SECRETO_DEL_BORDE",  # T-2.8: sin ella la API no arranca fuera de desarrollo
@@ -326,7 +328,12 @@ def test_caddyfile_solo_hace_proxy_y_tls() -> None:
     ]
     assert "header" not in directivas, "las cabeceras las pone la aplicación"
     assert "reverse_proxy api:8000" in texto
-    assert "{$DOMINIO}" in texto
+    # T-4.39: las dos direcciones van a la misma API, que decide por `Host`. Caddy sólo ve las
+    # variables que el compose le pasa: una que falte deja el nombre vacío y no arranca.
+    assert re.search(r"(?m)^\{\$DOMINIO\}, \{\$DOMINIO_PANEL\} \{$", texto)
+    caddy = yaml.safe_load(COMPOSE_VPS.read_text(encoding="utf-8"))["services"]["caddy"]
+    assert set(re.findall(r"\{\$(\w+)", texto)) <= set(caddy["environment"])
+    assert "header_up" not in texto, "el `Host` llega a la API tal como lo mandó el navegador"
 
 
 def test_ci_tiene_el_job_imagen_con_el_verificar_del_brief() -> None:
@@ -812,6 +819,74 @@ def test_la_guia_del_borde_exige_regla_de_peticion_y_lo_comprueba() -> None:
     assert "carta.limites" not in rotacion, "los logs no prueban nada con poco tráfico"
     # La expresión de producción no es la de staging (se parecen).
     assert "sin** `staging`" in seccion
+
+
+CARTAS_Y_PANELES = {
+    "staging": ("staging.carta.cooking", "panel-staging.carta.cooking"),
+    "produccion": ("carta.cooking", "panel.carta.cooking"),
+}
+
+
+def _expresiones(seccion: str) -> list[str]:
+    """Las expresiones de Cloudflare de una sección de la guía, las que se copian y se pegan."""
+    return [x.strip() for x in seccion.splitlines() if x.strip().startswith("(http.host")]
+
+
+def _hosts(expresion: str) -> set[str]:
+    lista = re.match(r"\(http\.host in \{([^}]*)\}", expresion)
+    assert lista, expresion
+    return set(re.findall(r'"([^"]+)"', lista[1]))
+
+
+def test_las_reglas_del_borde_nombran_la_carta_y_el_panel() -> None:
+    """T-4.39: sin el panel en la regla de la cabecera secreta, el servidor cuenta a todos los
+    dueños como un solo visitante. Cada ambiente nombra sus dos direcciones y ninguna del otro."""
+    guia = GUIA_RAILWAY.read_text(encoding="utf-8")
+    seccion = guia[guia.index("## K. La cabecera secreta del borde") : guia.index("\n## L.")]
+    assert [_hosts(x) for x in _expresiones(seccion)] == [
+        set(CARTAS_Y_PANELES["staging"]),
+        set(CARTAS_Y_PANELES["produccion"]),
+    ]
+
+
+def test_la_regla_de_las_lineas_cubre_todas_las_de_la_aplicacion_y_nada_mas() -> None:
+    """La expresión de la sección J, evaluada contra las rutas SSE que publica la aplicación: la
+    del panel lleva el restaurante al final y la expresión de antes no la cubría (T-4.39)."""
+    from app.main import app
+
+    guia = GUIA_RAILWAY.read_text(encoding="utf-8")
+    seccion = guia[guia.index("\n## J.") : guia.index("## K. La cabecera secreta del borde")]
+    (expresion,) = _expresiones(seccion)
+    assert _hosts(expresion) == {h for par in CARTAS_Y_PANELES.values() for h in par}
+    exactas = re.search(r"http\.request\.uri\.path in \{([^}]*)\}", expresion)
+    prefijo = re.search(r'starts_with\(http\.request\.uri\.path, "([^"]+)"\)', expresion)
+    assert exactas and prefijo
+    rutas = set(re.findall(r'"([^"]+)"', exactas[1]))
+
+    def cubre(ruta: str) -> bool:
+        return ruta in rutas or ruta.startswith(prefijo[1])
+
+    lineas, demas = set(), set()
+    for ruta, metodos in app.openapi()["paths"].items():
+        for metodo in metodos.values():
+            contenido = metodo["responses"].get("200", {}).get("content", {})
+            (lineas if "text/event-stream" in contenido else demas).add(ruta.split("{")[0])
+    assert len(lineas) == 3, lineas
+    assert {ruta for ruta in lineas if not cubre(ruta)} == set()
+    assert {ruta for ruta in demas if cubre(ruta)} == set()
+
+
+def test_la_marcha_atras_dice_que_hacer_con_el_panel() -> None:
+    """T-4.39: la versión de antes no conoce la dirección del panel. Lo de Firebase va antes de
+    volver, y la variable se mira después: sin ella la siguiente versión no arranca."""
+    guia = GUIA_DESPLIEGUE.read_text(encoding="utf-8")
+    seccion = guia[guia.index("\n## 4.") : guia.index("\n## 5.")]
+    assert "**Mira que `DOMINIO_PANEL` siga ahí**" in seccion
+    panel = seccion[seccion.index("**El panel, si vuelves a una versión anterior a T-4.39**") :]
+    panel = panel[: panel.index("**Recarga las pantallas")]
+    assert panel.index("**Antes de volver, mira Firebase:**") < panel.index("**No quites nada**")
+    assert "**Add domain** → `carta.cooking`" in panel
+    assert "`Carta panel`" in panel  # el monitor marcaría caída sin serlo
 
 
 def test_borde_mjs_comprueba_la_regla_antes_de_medir() -> None:

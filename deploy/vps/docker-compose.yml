@@ -27,11 +27,12 @@ x-base-de-datos: &base_de_datos
 
 # El entorno de la aplicación: lo reciben `api` y `migracion`. `migracion` corre
 # scripts/predespliegue.py con la misma imagen, y `Settings` lo valida todo al importar (R2,
-# DOMINIO y SECRETO_DEL_BORDE fuera de desarrollo): con sólo DATABASE_URL y SECRET_KEY fallaba,
-# y `api`, que la espera, nunca arrancaba (revisión de T-2.8, ronda 3, C3).
+# DOMINIO, DOMINIO_PANEL y SECRETO_DEL_BORDE fuera de desarrollo): con sólo DATABASE_URL y
+# SECRET_KEY fallaba, y `api`, que la espera, nunca arrancaba (revisión de T-2.8, ronda 3, C3).
 x-entorno-app: &entorno_app
   <<: *base_de_datos
   DOMINIO: ${DOMINIO:-localhost}
+  DOMINIO_PANEL: ${DOMINIO_PANEL:-panel.localhost}
   SECRET_KEY: ${SECRET_KEY:-}
   SECRETO_DEL_BORDE: ${SECRETO_DEL_BORDE:-}
   # Sólo durante una rotación del secreto del borde (guía de Railway, paso K.7); vacía fuera de ella.
@@ -61,6 +62,7 @@ services:
       - "443:443/udp"
     environment:
       DOMINIO: ${DOMINIO:-localhost}
+      DOMINIO_PANEL: ${DOMINIO_PANEL:-panel.localhost}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
