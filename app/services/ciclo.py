@@ -36,6 +36,12 @@ propina: el total es el consumo (lectura 1 de la Spec 001). El pago se valida so
 la persona vio (AC-29.16): se compara bajo el candado con el de `_cuentas`, la misma función que
 arma lo que se enseña, y si cambió no se valida nada (409 `TOTAL_CAMBIADO`).
 
+**Una cuenta en la mesa** (T-4.52, AC-31.13): la de quien ya no está (`flotante`) y todavía debe
+algo. Mientras haya una, el comensal no cierra la suya (409 `CUENTA_EN_LA_MESA`); el personal sí
+cierra la de alguien por él. Cuáles son, qué tienen y cuánto suman lo dice sólo
+`cuentas_en_la_mesa`: de ahí salen lo que ve la mesa, el 409 y el total que se compara cuando
+alguien se queda con ella (`app.services.correcciones.tomar_cuenta`).
+
 **El nombre de quien actúa**: el personal y el dueño ven el nombre real de cada autor; al
 comensal, un operador le sale como «El encargado» (AC-29.17), porque el nombre de su cuenta no
 es para la mesa. Lo decide `_Nombres`, el único sitio de donde salen los nombres de los autores, y
@@ -164,6 +170,46 @@ def total_fuera_de_rango() -> ErrorCarta:
     return ErrorCarta("TOTAL_FUERA_DE_RANGO", "El total con esa propina es demasiado grande.", 422)
 
 
+def pesos(centavos: int) -> str:
+    """Un importe para el texto de un error: sin centavos si son cero («$130», «$130.50»)."""
+    enteros, resto = divmod(centavos, 100)
+    return f"${enteros:,}" + (f".{resto:02d}" if resto else "")
+
+
+def cuenta_en_la_mesa(cuentas: Sequence[CuentaDejada]) -> ErrorCarta:
+    """AC-31.13: de quién es, cuánto suma y las dos salidas (que alguien la pague o hablar con el
+    mesero). El texto lo dice completo y `detalles` lleva los datos para pintarlo."""
+    if len(cuentas) == 1:
+        (una,) = cuentas
+        mensaje = (
+            f"La cuenta de {una.alias} quedó en la mesa: {pesos(una.total_centavos)}. Alguien "
+            "tiene que pagarla para que cierren las demás. Si nadie la va a pagar, hablen con el "
+            "mesero."
+        )
+    else:
+        partes = [f"la de {c.alias} ({pesos(c.total_centavos)})" for c in cuentas]
+        partes[0] = partes[0].replace("la de", "la cuenta de", 1)
+        mensaje = (
+            f"Quedaron en la mesa {', '.join(partes[:-1])} y {partes[-1]}. Alguien tiene que "
+            "pagarlas para que cierren las demás. Si nadie las va a pagar, hablen con el mesero."
+        )
+    return ErrorCarta(
+        "CUENTA_EN_LA_MESA",
+        mensaje,
+        409,
+        {
+            "cuentas": [
+                {
+                    "miembro_id": str(c.miembro_id),
+                    "alias": c.alias,
+                    "total_centavos": c.total_centavos,
+                }
+                for c in cuentas
+            ]
+        },
+    )
+
+
 # ---------------------------------------------------------------------------
 # Candados
 # ---------------------------------------------------------------------------
@@ -255,6 +301,116 @@ async def _confirmar_y_avisar[T](sesion: AsyncSession, sesion_id: UUID, resultad
 
 def _ahora(ahora: datetime | None) -> datetime:
     return ahora or servicio_sesion.hora_actual()
+
+
+# ---------------------------------------------------------------------------
+# Las cuentas que quedaron en la mesa (AC-31.8, AC-31.13, T-4.52)
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class CuentaDejada:
+    """La cuenta de alguien que ya no está, con lo que debe. `platillos` en la forma de
+    `PlatilloEnLaMesa`: sólo qué, cuántos y su importe."""
+
+    miembro_id: UUID
+    alias: str
+    color_avatar: str
+    platillos: tuple[dict[str, Any], ...]
+
+    @property
+    def total_centavos(self) -> int:
+        return sum(int(p["importe_centavos"]) for p in self.platillos)
+
+    def publica(self) -> dict[str, Any]:
+        return {
+            "miembro_id": str(self.miembro_id),
+            "alias": self.alias,
+            "color_avatar": self.color_avatar,
+            "platillos": list(self.platillos),
+            "total_centavos": self.total_centavos,
+        }
+
+
+async def cuentas_en_la_mesa(sesion: AsyncSession, sesion_id: UUID) -> list[CuentaDejada]:
+    """Las cuentas `flotante` de la sesión que deben algo, en orden de llegada. **Es la única
+    definición** de qué cuenta quedó en la mesa y de cuánto suma: la usan la foto de la mesa, el
+    409 al cerrar la propia y el total que se compara al tomarla. Una que suma $0 no cuenta (y sale
+    sola: `estado_mesa.evaluar_mesa`).
+
+    Los cargos son los de `orden.consumo_por_miembro` (vigentes, de órdenes confirmadas, enviadas o
+    cerradas, según el reparto), leídos en una sentencia: platillos y total son del mismo
+    instante. Sin candados: quien va a decidir ya tiene el de la sesión."""
+    dejadas = (
+        await sesion.execute(
+            select(MiembroSesion.id, MiembroSesion.alias, MiembroSesion.color_avatar)
+            .where(MiembroSesion.sesion_id == sesion_id, MiembroSesion.estado == "flotante")
+            .order_by(MiembroSesion.unido_en, MiembroSesion.id)
+        )
+    ).all()
+    if not dejadas:
+        return []
+    ids = [d.id for d in dejadas]
+    filas = (
+        await sesion.execute(
+            select(
+                ItemOrden.id,
+                ItemOrden.platillo_id,
+                Platillo.nombre,
+                ItemOrden.cantidad,
+                ItemOrden.subtotal,
+                RepartoCargo.miembro_id,
+                RepartoCargo.posicion,
+                RepartoCargo.parte_pb,
+            )
+            .join(OrdenPersonal, OrdenPersonal.id == ItemOrden.orden_id)
+            .join(Platillo, Platillo.id == ItemOrden.platillo_id)
+            .join(RepartoCargo, RepartoCargo.item_id == ItemOrden.id)
+            .where(
+                OrdenPersonal.sesion_id == sesion_id,
+                OrdenPersonal.estado.in_(ESTADOS_ORDEN_CON_CARGOS),
+                ItemOrden.estado == "vigente",
+                # Todas las filas de esos cargos, no sólo las suyas: el resto de los centavos
+                # depende del reparto completo.
+                ItemOrden.id.in_(
+                    select(RepartoCargo.item_id).where(RepartoCargo.miembro_id.in_(ids))
+                ),
+            )
+            .order_by(ItemOrden.id, RepartoCargo.posicion, RepartoCargo.id)
+        )
+    ).all()
+    por_item: dict[UUID, list[Any]] = defaultdict(list)
+    for fila in filas:
+        por_item[fila.id].append(fila)
+    platillos: dict[UUID, list[dict[str, Any]]] = defaultdict(list)
+    for cargo in por_item.values():
+        subtotal = servicio_orden.a_centavos(cargo[0].subtotal)
+        partes = [(f.posicion, f.parte_pb) for f in cargo]
+        if sum(pb for _, pb in partes) > servicio_orden.PARTE_COMPLETA_PB:
+            # Un reparto que pasa del 100 % no lo escribe ninguna ruta. Aquí no tumba la lectura de
+            # toda la mesa; quien quiera moverlo recibe 409 `REPARTO_INCONSISTENTE`.
+            importes = [subtotal * pb // servicio_orden.PARTE_COMPLETA_PB for _, pb in partes]
+        else:
+            importes = servicio_orden.repartir(subtotal, partes)
+        for fila, importe in zip(cargo, importes, strict=True):
+            platillos[fila.miembro_id].append(
+                {
+                    "platillo_id": str(fila.platillo_id),
+                    "nombre": fila.nombre,
+                    "cantidad": fila.cantidad,
+                    "importe_centavos": importe,
+                }
+            )
+    cuentas = [
+        CuentaDejada(
+            miembro_id=d.id,
+            alias=d.alias or "Comensal",
+            color_avatar=(d.color_avatar or servicio_sesion.COLORES[0]).upper(),
+            platillos=tuple(platillos[d.id]),
+        )
+        for d in dejadas
+    ]
+    return [c for c in cuentas if c.total_centavos]
 
 
 # ---------------------------------------------------------------------------
@@ -373,10 +529,16 @@ async def cerrar_mi_cuenta(
     confirma nada. 409 `PENDIENTES_SIN_CONFIRMAR` si tiene ítems sin confirmar y no dijo qué
     hacer; con `pendientes`, los confirma o los descarta en la misma transacción. Cerrarla otra
     vez devuelve la cuenta sin cambios. Si con esto todos cerraron, la mesa pasa a «cuenta
-    cerrada» (AC-29.4). Confirma."""
+    cerrada» (AC-29.4). Con la cuenta de alguien en la mesa, 409 `CUENTA_EN_LA_MESA` antes de
+    preguntar por lo que falta confirmar y sin cambiar nada (AC-31.13); a quien ya la tenía
+    cerrada le contesta su cuenta. Confirma."""
     momento = _ahora(ahora)
     try:
         grupal, miembro = await _del_comensal(sesion, invitado)
+        if miembro.estado not in ESTADOS_CUENTA_CERRADA and (
+            dejadas := await cuentas_en_la_mesa(sesion, grupal.id)
+        ):
+            raise cuenta_en_la_mesa(dejadas)
         if await _cerrar_cuenta(
             sesion,
             grupal,
@@ -437,13 +599,7 @@ async def cerrar_cuentas_de_la_mesa(
     cerradas = 0
     try:
         grupal = await _del_personal(sesion, restaurante_id, sesion_id, autor)
-        flotantes = (
-            await sesion.scalars(
-                select(MiembroSesion.id).where(
-                    MiembroSesion.sesion_id == grupal.id, MiembroSesion.estado == "flotante"
-                )
-            )
-        ).all()
+        flotantes = [c.miembro_id for c in await cuentas_en_la_mesa(sesion, grupal.id)]
         if flotantes:  # AC-31.8: con una cuenta flotante no se cierra la mesa (T-3.11)
             raise ErrorCarta(
                 "MESA_CON_PENDIENTES",

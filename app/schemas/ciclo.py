@@ -178,6 +178,15 @@ class CerrarMiCuenta(Entrada):
     pendientes: Literal["confirmar", "descartar"] | None = None
 
 
+class TomarCuenta(Entrada):
+    """`POST /p/miembros/{miembro_id}/tomar-cuenta`, «Yo pago la de Ana» (AC-31.14, T-4.52): el
+    total de la cuenta que quedó en la mesa **tal como la persona lo vio** al confirmar
+    (`total_centavos` de `SesionEstado.cuentas_en_la_mesa`). Obligatorio: el servidor sólo lo
+    compara con el que él calcula y, si no es el mismo, no pasa nada (409 `TOTAL_CAMBIADO`)."""
+
+    total_visto_centavos: CentavosVistos
+
+
 class MarcaTiempo(Esquema):
     """Un paso del ciclo con hora y autor, sin sobrescribir (AC-35.1, AC-35.2). Sin alias,
     IP ni cookie (AC-35.5)."""

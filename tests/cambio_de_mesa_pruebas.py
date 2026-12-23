@@ -24,6 +24,7 @@ TABLAS: tuple[tuple[str, str], ...] = (
     ("orden_personal", f"t.sesion_id IN {_SESIONES}"),
     ("item_orden", f"t.orden_id IN {_ORDENES}"),
     ("reparto_cargo", f"t.sesion_id IN {_SESIONES}"),
+    ("movimiento_cargo", f"t.sesion_id IN {_SESIONES}"),
     ("comanda", f"t.sesion_id IN {_SESIONES}"),
     ("comanda_orden", f"t.comanda_id IN {_COMANDAS}"),
     ("marca_ciclo", f"t.sesion_id IN {_SESIONES}"),

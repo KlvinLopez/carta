@@ -631,6 +631,7 @@ async def leer_estado(sesion: AsyncSession, sesion_id: UUID) -> FotoEstado:
             for m in visibles
         ],
         "comandas": await _comandas(sesion, sesion_id),
+        "cuentas_en_la_mesa": await _cuentas_en_la_mesa(sesion, sesion_id, visibles),
         # La hora la pone el servidor (T-3.12); el teléfono sólo calcula minutos y colores.
         "ultima_accion_en": _iso((await ultimas_acciones(sesion, [grupal.id])).get(grupal.id)),
     }
@@ -713,6 +714,19 @@ async def resolver_dudas(sesion: AsyncSession, sesion_id: UUID) -> None:
         .values(resuelta_en=func.greatest(func.now(), DudaMesa.creada_en))
         .execution_options(synchronize_session=False)
     )
+
+
+async def _cuentas_en_la_mesa(
+    sesion: AsyncSession, sesion_id: UUID, visibles: Sequence[MiembroSesion]
+) -> list[dict[str, Any]]:
+    """Las cuentas que quedaron en la mesa (AC-31.13, T-4.52), en la forma del contrato. Van en
+    el contenido, no por lector: son iguales para toda la mesa, y así un cambio en cualquiera
+    cambia el `ETag` de todos. Sin nadie `flotante` (casi siempre) no hace ninguna consulta."""
+    if not any(m.estado == "flotante" for m in visibles):
+        return []
+    from app.services import ciclo  # aquí: `ciclo` importa este módulo
+
+    return [c.publica() for c in await ciclo.cuentas_en_la_mesa(sesion, sesion_id)]
 
 
 async def _huellas_de_cuenta(
