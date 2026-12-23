@@ -283,7 +283,7 @@ Los 44 temas del mazo "System Design Basics", con la decisión de la v1 y qué l
 | Escalar | Vertical primero (2 → 4 → 8 vCPU); horizontal después (§11) | p95 > 300 ms sostenido con CPU > 70 % |
 | Consistencia vs disponibilidad | Consistencia fuerte en órdenes y comandas (transacciones, `FOR UPDATE`); el menú tolera 60 s de desfase | — |
 | Diseño de API | REST, `/api/v1`, envoltura de error única, `Idempotency-Key` en escrituras visibles para el personal | — |
-| Replicación y sharding | Ninguno. Respaldos diarios + PITR por WAL archivado en R2 | SLA contractual → réplica administrada |
+| Replicación y sharding | Ninguno. Respaldo diario cifrado en R2 (05 §4) | SLA contractual → réplica administrada |
 | Límites de tasa | Cloudflare (por IP, en el borde: 300 por 10 s) + en proceso, ventana móvil en la memoria de cada worker (`app/api/publico/limites.py`, T-2.3; con N workers hasta N × el nominal): comensal por miembro o por IP; `/op` y `/admin` con la misma `VentanaMovil` en T-3.4 y T-4.1 | > 3 instancias de API → Redis |
 | Tiempo real | Avisos por SSE con `LISTEN/NOTIFY` y sondeo de respaldo (§6, ADR-018) | > ≈ 10,000 líneas abiertas por servicio → réplicas (tope de Railway [fuente externa, informe §6]); push para el mesero con la pantalla bloqueada → spec aparte |
 | CDN y borde | Cloudflare gratis para estáticos, menú y fotos (R2) | — |
@@ -301,7 +301,7 @@ Los 44 temas del mazo "System Design Basics", con la decisión de la v1 y qué l
 | Almacenamiento de objetos | R2 público (variantes, nombres por hash) y privado (originales, PDFs, respaldos) con URLs firmadas 15 min | — |
 | Procesamiento de flujos | No aplica; analítica por consultas SQL diarias | > 10 M eventos → BigQuery/ClickHouse |
 | Consenso distribuido | No aplica (una base) | — |
-| Multi-región y DR | Una región; RPO ≤ 24 h con `pg_dump` diario (≤ 5 min con WAL a R2), RTO ≤ 2 h con `cloud-init` + restauración | — |
+| Multi-región y DR | Una región; RPO ≤ 24 h con `pg_dump` diario, RTO ≤ 2 h [supuesto hasta el ensayo] con `deploy/README.md` §8 | — |
 | Estrategias de despliegue | Imagen inmutable por commit; `compose pull && up` con `--wait`; migraciones compatibles hacia atrás (expandir → usar → contraer); *rollback* = etiqueta anterior; las líneas de avisos se cierran con `--timeout-graceful-shutdown 3` y los teléfonos reconectan con azar de 0–20 s (ADR-018) | — |
 | Resiliencia | Tiempos de espera en toda llamada externa (Claude 120 s, R2 10 s, Firebase 5 s); reintentos con pausa; el menú y la sesión siguen funcionando si Claude o Firebase caen | — |
 | Estructuras probabilísticas | No aplica | — |

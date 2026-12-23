@@ -256,8 +256,8 @@
           "fuente": "docs/plan/perf/restauraciones.md §2"
         },
         {
-          "t": "Recuperar producción desde un respaldo no tiene todavía un procedimiento escrito: la guía restaura en un contenedor de tu computadora y el guion sólo acepta una base cuyo nombre diga que es temporal (DF-34).",
-          "fuente": "deploy/README.md §7; scripts/restaurar.sh"
+          "t": "Recuperar producción desde un respaldo: `deploy/README.md` §8, clic a clic. Se restaura en una base nueva, al lado, se revisa y sólo entonces cambian `api` y `respaldo`; la de antes no se toca. Se ensayó completo en local; falta el ensayo de Calvin en staging.",
+          "fuente": "deploy/README.md §8; docs/plan/perf/restauraciones.md §2 y §5"
         }
       ],
       "viene": [
@@ -1124,7 +1124,8 @@
           "supuesto": "DC-03"
         },
         {
-          "t": "Si se perdió el volumen: hay respaldo diario, pero la recuperación de producción no está escrita (ficha «Respaldo y restauración», DF-34)."
+          "t": "Si se perdió el volumen: `deploy/README.md` §8.1 dice si es la base, el código o Railway, y lleva a la copia que toca (ficha «Respaldo y restauración»).",
+          "fuente": "deploy/README.md §8"
         },
         {
           "t": "Disco casi lleno: mira qué tablas pesan con `pg_total_relation_size` (empieza por `comanda`, `item_orden` y la `evento_analitica` de antes, que ya no se escribe). La salida inmediata es agrandar el volumen en el plan de Railway; las de fondo son las purgas de 03 §7 y archivar el historial en R2, que piden ADR (regla dura 9).",
@@ -2795,13 +2796,17 @@
           {
             "t": "`scripts/restaurar.sh` y su prueba de ida y vuelta con una llave desechable, con sus rechazos (base que no es temporal, base con tablas, llave que no abre).",
             "fuente": "scripts/restaurar.sh; scripts/probar_restauracion.sh; docs/plan/perf/restauraciones.md"
+          },
+          {
+            "t": "La guía para volver a poner producción en marcha desde una copia, con lo que ve quien tenía la app abierta y lo que cada restaurante tiene que rehacer. `scripts/probar_restauracion.sh` ensaya en local un día perdido, con 31 comprobaciones de quien tenía la app abierta.",
+            "fuente": "deploy/README.md §8; docs/plan/perf/restauraciones.md §2 y §5"
           }
         ],
         "viene": [
           {
-            "t": "T-4.37: la guía para volver a poner en marcha producción desde un respaldo, con su ensayo y su tiempo medido (corrige DF-34).",
+            "t": "El ensayo completo en staging, el mismo día que la primera restauración real y después de ella (registro P9). Dirá cuánto se tarda de verdad y qué contesta Railway en cada paso marcado [ensayo].",
             "estado": "viene",
-            "fuente": "docs/plan/04_Fases_y_Tareas.md §8"
+            "fuente": "deploy/README.md §8.14; docs/plan/perf/restauraciones.md §6"
           }
         ],
         "doc": [
@@ -2810,14 +2815,18 @@
             "estado": "doc",
             "fuente": "docs/plan/perf/restauraciones.md §3; docs/plan/decisiones/registro.json (P9)"
           },
-          {"t": "WAL archivado con `wal-g` para PITR (02 §9, 05 §4): no existe (DF-05).", "estado": "doc"}
+          {
+            "t": "Las copias que Railway ofrece dentro de su panel (la del disco y la recuperación a un minuto exacto): no consta que estén encendidas. Cada cuánto respaldar espera a Calvin en la tarjeta B24.",
+            "estado": "doc",
+            "fuente": "deploy/README.md §8.13; docs/plan/decisiones/registro.json (B24)"
+          }
         ]
       },
       "limites": [
         {"t": "RPO: hasta un día de datos (un volcado diario, sin WAL).", "fuente": "deploy/railway/README.md, paso D"},
         {
-          "t": "RTO: sin medir con un respaldo real; 05 §4 pide ≤ 2 h. La ida y vuelta local tardó 0.1 s en volcar y 0.5 s en restaurar, con 75 filas.",
-          "fuente": "docs/plan/05_Operacion.md §4; docs/plan/perf/restauraciones.md",
+          "t": "RTO: ≤ 2 h, supuesto hasta el ensayo de Calvin en staging. Medida sólo la parte de la máquina: restaurar 171 MB tarda 4.4 s en la misma máquina y 51 s con 100 ms de distancia.",
+          "fuente": "docs/plan/05_Operacion.md §4; docs/plan/perf/restauraciones.md §5",
           "supuesto": "DC-13"
         },
         {
@@ -2861,8 +2870,8 @@
           "fuente": "deploy/README.md §7; scripts/restaurar.sh; docs/plan/perf/restauraciones.md"
         },
         {
-          "t": "Recuperar producción desde un respaldo no tiene todavía un procedimiento escrito: la guía restaura en un contenedor de tu computadora y el guion sólo acepta una base cuyo nombre diga que es temporal (DF-34). Cuando se escriba tiene que cubrir también `respaldo`: hoy los dos servicios apuntan a `${{Postgres.DATABASE_URL}}`.",
-          "fuente": "deploy/README.md §7; deploy/railway/README.md, pasos C y D"
+          "t": "Recuperar producción desde un respaldo: `deploy/README.md` §8, clic a clic. Se restaura en una base nueva, al lado, se revisa y sólo entonces cambian `api` y `respaldo`; la de antes no se toca. Se ensayó completo en local; falta el ensayo de Calvin en staging.",
+          "fuente": "deploy/README.md §8; docs/plan/perf/restauraciones.md §2 y §5"
         },
         {
           "t": "Volver a `v0.1.0`: el rollback de la imagen primero y después `deploy/rollback/v0.1.0.sql`, dos veces hasta ver los ceros.",
@@ -2871,19 +2880,14 @@
       ],
       "crecer": [
         {
-          "t": "WAL archivado (`wal-g` a R2) para bajar el RPO a minutos, cuando haya más de 10 restaurantes según 05 §4.",
-          "costo": "Un proceso más con la base y espacio en R2.",
-          "fuente": "docs/plan/05_Operacion.md §4"
+          "t": "Respaldar cada hora con el mismo servicio, y encender la copia del disco o la recuperación a un minuto exacto de Railway (tarjeta B24).",
+          "costo": "Cada hora, centavos. La del minuto exacto, unos 6 USD al mes con 3 GB de cambios al día (supuesto).",
+          "fuente": "deploy/README.md §8.13; docs/plan/perf/restauraciones.md §5"
         },
         {
           "t": "PostgreSQL administrado con PITR (Neon, Supabase, Cloud SQL) con el primer contrato con SLA.",
           "costo": "+50 USD al mes según 02 §11.3.",
           "fuente": "docs/plan/02_Arquitectura_v1.md §11.3"
-        },
-        {
-          "t": "Los respaldos de volumen de Railway, si el plan los da, como segunda red.",
-          "costo": "Según el plan.",
-          "supuesto": "DC-18"
         },
         {
           "t": "Un token propio para `respaldo` y, si R2 lo ofrece, retención con bloqueo de objetos en `respaldos/`, para que `api` no pueda borrarlos.",
@@ -3731,13 +3735,6 @@
       "encontre": "Claude 120 s por intento y 170 s en total (`PLAZO_TOTAL_S`), 180 s por corrida; R2 3 s de conexión y 10 s de lectura con 2 intentos, 25 s para las tres subidas y 3 s para la sonda; Firebase 3 s para toda la descarga de llaves (`TIEMPO_ESPERA_LLAVES`)."
     },
     {
-      "id": "DF-05",
-      "archivo": "docs/plan/02_Arquitectura_v1.md",
-      "seccion": "§9, filas «Replicación y sharding» y «Multi-región y DR»",
-      "dice": "Respaldos diarios más PITR por WAL archivado en R2; RPO ≤ 5 min con WAL; RTO ≤ 2 h con `cloud-init` y restauración.",
-      "encontre": "No hay archivado de WAL ni `wal-g` en el repositorio (`deploy/respaldo/respaldar.sh` sólo vuelca); 05 §4 lo da como opcional para cuando haya más de 10 restaurantes. El RPO vigente es de un día y el RTO en Railway no está medido."
-    },
-    {
       "id": "DF-06",
       "archivo": "docs/plan/02_Arquitectura_v1.md",
       "seccion": "§9, fila «Almacenamiento de objetos»",
@@ -3831,9 +3828,9 @@
     {
       "id": "DF-26",
       "archivo": "docs/plan/05_Operacion.md",
-      "seccion": "§5, fila «Disco, memoria, CPU de la VM», y §8, filas «HetrixTools o el monitor de Sentry: caído» y «Cloudflare caído»",
-      "dice": "Alertas de disco y CPU de la VM; reiniciar la VM en el panel del proveedor y, si no vuelve, `ssh` y `docker compose ps / logs`.",
-      "encontre": "En Railway no hay VM ni `ssh`: se reinicia el servicio (**⋮ → Restart**) o se hace **Rollback** (`deploy/railway/README.md`, «Comprobar desde el teléfono»). Los runbooks siguen escritos para la VM."
+      "seccion": "§5, fila «Disco, memoria, CPU de la VM»",
+      "dice": "Alertas de disco, memoria y CPU de la VM.",
+      "encontre": "En Railway no hay VM: el disco, la memoria y la CPU se ven en **Metrics** de cada servicio. La respuesta a incidentes de §8 ya no habla de la VM desde T-4.37."
     },
     {
       "id": "DF-29",
@@ -3855,13 +3852,6 @@
       "seccion": "§9, fila «Búsqueda»",
       "dice": "En el servidor, `ILIKE` con `unaccent` para el personal.",
       "encontre": "La búsqueda de platillos del personal quita acentos en Python con `casefold` y `unicodedata` (`_sin_acentos` en `app/services/comanda.py`)."
-    },
-    {
-      "id": "DF-34",
-      "archivo": "docs/plan/05_Operacion.md",
-      "seccion": "§4, objetivos",
-      "dice": "RTO ≤ 2 h (crear VM con `cloud-init` + restaurar).",
-      "encontre": "Producción está en Railway y no hay un procedimiento escrito para recuperarla desde un respaldo. `deploy/README.md` §7 restaura en un contenedor de la computadora de Calvin, y `scripts/restaurar.sh` sólo acepta una base cuyo nombre diga que es temporal. Lo corrige T-4.37 (04 §8)."
     }
   ],
   "intro_datos": "Cada supuesto del mapa, con la forma concreta de medirlo. La mayoría son mediciones de T-4.4 en staging; algunas son preguntas al panel de Railway o de Cloudflare que contesta Calvin.",
@@ -4760,8 +4750,6 @@
     {"ref": "DF-01", "archivo": "deploy/vps/Caddyfile", "contiene": "reverse_proxy"},
     {"ref": "DF-03", "archivo": "docs/plan/02_Arquitectura_v1.md", "contiene": "Menú en Cloudflare (60 s)"},
     {"ref": "DF-04", "archivo": "docs/plan/02_Arquitectura_v1.md", "contiene": "Claude 120 s, R2 10 s, Firebase 5 s"},
-    {"ref": "DF-05", "archivo": "deploy/respaldo/respaldar.sh", "no_contiene": "wal-g"},
-    {"ref": "DF-05", "archivo": "docs/plan/02_Arquitectura_v1.md", "contiene": "PITR por WAL archivado en R2"},
     {"ref": "DF-06", "archivo": "app/services/assets.py", "no_contiene": "presigned"},
     {"ref": "DF-06", "archivo": "docs/plan/02_Arquitectura_v1.md", "contiene": "con URLs firmadas 15 min"},
     {"ref": "DF-07", "archivo": "docs/plan/02_Arquitectura_v1.md", "contiene": "hasta 32 MB y 600 páginas"},
@@ -4798,7 +4786,7 @@
     {"ref": "DF-22", "archivo": "docs/plan/02_Arquitectura_v1.md", "contiene": "rotación trimestral del secreto JWT"},
     {"ref": "DF-23", "archivo": "docs/plan/02_Arquitectura_v1.md", "contiene": "el almacenamiento se añade en T-1.4"},
     {"ref": "DF-25", "archivo": "CLAUDE.md", "contiene": "`comanda` (`abierta` → `atendida` → `servida`)"},
-    {"ref": "DF-26", "archivo": "docs/plan/05_Operacion.md", "contiene": "reiniciar la VM en el panel del proveedor"},
+    {"ref": "DF-26", "archivo": "docs/plan/05_Operacion.md", "contiene": "CPU de la VM"},
     {"ref": "observabilidad", "archivo": "docs/incidentes", "no_existe": true},
     {"ref": "pwa", "archivo": "frontend/scripts/sin-mocks.mjs", "contiene": "mocks"},
     {
@@ -4953,18 +4941,13 @@
     {"ref": "pwa", "archivo": "frontend/src/comensal/SesionMesa.tsx", "contiene": "REINTENTO_COPIA_MS = 8_000"},
     {"ref": "pwa", "archivo": "frontend/src/comensal/SesionMesa.tsx", "contiene": "REINTENTO_COPIA_MAX_MS = 60_000"},
     {
-      "ref": "DF-34",
-      "archivo": "docs/plan/05_Operacion.md",
-      "contiene": "RTO ≤ 2 h (crear VM con `cloud-init` + restaurar)"
-    },
-    {"ref": "DF-34", "archivo": "scripts/restaurar.sh", "contiene": "(temporal|restaura|restauracion|test)"},
-    {
       "ref": "configuracion",
       "archivo": "scripts/escanear_secretos.py",
       "contiene": "EXCEPCIONES_POR_VALOR: frozenset[str]"
     },
     {"ref": "avisos", "archivo": "app/services/avisos.py", "contiene": "LINEAS_POR_MESA_ACTIVA * int(mesas or 0)"},
     {"ref": "importacion", "archivo": "app/services/importacion_menu.py", "contiene": "\"api_rechazo\","},
-    {"ref": "observabilidad", "archivo": "app/api/publico/menu.py", "contiene": "\"HEAD\""}
+    {"ref": "observabilidad", "archivo": "app/api/publico/menu.py", "contiene": "\"HEAD\""},
+    {"ref": "respaldo", "archivo": "deploy/README.md", "contiene": "### 8.1 ¿Qué pasó? Empieza aquí"}
   ]
 }

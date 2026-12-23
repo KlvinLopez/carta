@@ -1,7 +1,7 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-22",
-  "actualizado_texto": "22 de diciembre de 2026: hecha B17 (T-4.29); dos enmiendas esperan tu sí (A17 y B20) y hay dos preguntas sobre los correos de aviso (B21 y B22); vuelve la de los restaurantes de 40 mesas con cifras nuevas (B19) y sigue la del motor de Safari (D14)",
+  "actualizado_texto": "22 de diciembre de 2026: el panel en su propio subdominio espera tu sí (A18, A19, A20 y B23), igual que las enmiendas A17 y B20; nueva, cada cuánto respaldar (B24); siguen los correos de aviso (B21 y B22), los restaurantes de 40 mesas (B19) y el motor de Safari (D14)",
   "edicion": "2026-12-22-10",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
@@ -254,7 +254,28 @@
       "archivo": "docs/plan/perf/2026-12-19-carga-local.md",
       "contiene": "| `GET /op/mesas` | 26 (25 distintas) | 15 (15 distintas) |"
     },
-    {"tarjeta": "B19", "archivo": "docs/plan/02_Arquitectura_v1.md", "contiene": "**el límite medido sigue siendo 2**"}
+    {"tarjeta": "B19", "archivo": "docs/plan/02_Arquitectura_v1.md", "contiene": "**el límite medido sigue siendo 2**"},
+    {
+      "tarjeta": "A18",
+      "archivo": "frontend/src/admin/acceso/proveedor.ts",
+      "contiene": "persistence: [auth.indexedDBLocalPersistence, auth.inMemoryPersistence]"
+    },
+    {
+      "tarjeta": "A20",
+      "archivo": ".github/workflows/deploy.yml",
+      "contiene": "name: Prueba de humo contra https://carta.cooking"
+    },
+    {"tarjeta": "B23", "archivo": "docs/plan/06_Hosting.md", "contiene": "**≈ 5–10 USD/mes** al arrancar"},
+    {
+      "tarjeta": "B24",
+      "archivo": "deploy/railway/README.md",
+      "contiene": "| **Deploy → Cron Schedule** | `0 4 * * *` (todos los días a las 04:00 UTC = 22:00 en Ciudad de México) |"
+    },
+    {
+      "tarjeta": "B24",
+      "archivo": "deploy/README.md",
+      "contiene": "### 8.13 Qué ofrece Railway, comparado con nuestro respaldo"
+    }
   ],
   "tarjetas": [
     {
@@ -497,6 +518,231 @@
       ]
     },
     {
+      "id": "A18", "seccion": "decidir", "grupo": "seguridad",
+      "corto": "El panel se muda",
+      "titulo": "¿Apruebas mudar el panel a panel.carta.cooking, con estas reglas?",
+      "cuando": "Antes de v0.3.0, que espera a esta mudanza",
+      "escena": {
+        "titulo": "La Ceiba, el día del cambio",
+        "pasos": [
+          {
+            "a": "calvin",
+            "como": "La víspera, con todo cerrado",
+            "t": "Repites en producción los pasos que ya salieron bien en staging."
+          },
+          {
+            "a": "dueno",
+            "como": "A la mañana siguiente",
+            "t": "Abre su marcador de siempre y llega solo a panel.carta.cooking. Lee que su panel estrena dirección y entra una vez más, con Google o con su correo.",
+            "tipo": "ok"
+          },
+          {"a": "comensal", "como": "Mesa 7", "t": "Escanea el mismo QR de siempre. No nota nada.", "tipo": "ok"},
+          {"a": "mesero", "como": "Marisol", "t": "Su app sigue en la misma dirección. No nota nada.", "tipo": "ok"},
+          {
+            "a": "atacante",
+            "como": "Si un día lograra meter código en el menú",
+            "t": "Hoy ese código podría leer la sesión del dueño. Después de la mudanza no encuentra nada.",
+            "tipo": "ok"
+          }
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "comparar",
+          "titulo": "Qué podría hacer un código malicioso metido en el menú",
+          "columnas": ["Hoy", "Con la mudanza"],
+          "filas": [
+            ["Leer la sesión guardada del dueño", "Sí", "No"],
+            ["Ver y manejar su panel", "Sí", "No"],
+            ["Usar la cámara del panel", "Sí", "No"],
+            ["Poner un enlace al panel", "Sí", "Sí: eso no se puede impedir"]
+          ]
+        },
+        {
+          "tipo": "lista",
+          "titulo": "Lo que apruebas junto con el nombre",
+          "items": [
+            {
+              "t": "Nadie puede ver, manejar ni leer el panel",
+              "d": "Así se lee tu respuesta de A3, que decía «abrirlo». Un enlace siempre se puede poner."
+            },
+            {
+              "t": "Los dueños entran una vez más",
+              "d": "El panel no funciona en las dos direcciones a la vez. La vieja lleva a la nueva, sin fecha de retiro."
+            },
+            {
+              "t": "Producción no se toca hasta que staging salga bien",
+              "d": "Pruebas seis cosas en staging y, con tu «6 de 6», la víspera se repite en producción."
+            },
+            {
+              "t": "El navegador rechaza convertir texto en código",
+              "d": "En las dos direcciones desde v0.3.0. Es la parte de XSS de C6. Una variable en Railway lo baja a «sólo avisar» si algo falla."
+            },
+            {
+              "t": "Si vuelves a la versión anterior, la separación se pierde",
+              "d": "Dura lo que dure la marcha atrás. Se recupera al volver a avanzar."
+            },
+            {
+              "t": "La cámara del panel dice por qué no abre",
+              "d": "Permiso negado, sin cámara o un navegador que no lee códigos, como Safari en iPhone. Cierra un pendiente de T-4.17."
+            }
+          ]
+        }
+      ],
+      "problema": [
+        "No conocemos ninguna forma de meter ese código hoy. Lo pusimos a propósito en una copia local y llegó a la sesión del dueño: la mudanza cierra ese camino antes de que haga falta.",
+        "La nota que escribe un comensal se lee dentro del panel, así que la mudanza no la cubre. Por eso va junto con la revisión de textos que pediste en C6.",
+        "Son cinco tareas [supuesto, por comparación con la Spec 003]. Las tres primeras entran juntas.",
+        "Falta probar Google con una cuenta real y Safari: van en tus seis pruebas de staging."
+      ],
+      "relacion": ["A3", "C6", "P5"],
+      "fuente": "docs/specs/005-panel-en-su-subdominio/spec.md y docs/mvp/adr/ADR-023-panel-en-su-subdominio.md (rama agente/A3-panel-en-su-subdominio, commit b69a79d, fuera de master hasta tu sí); las pruebas en Chromium están en la spec, §10",
+      "opciones": [
+        {
+          "t": "Sí a todo, con el nombre panel.carta.cooking",
+          "rec": true,
+          "efectos": [
+            "La maestra integra la spec y lanza las tareas.",
+            "Tú empiezas con los pasos de staging en Firebase, Cloudflare y Railway: clic a clic en la spec, §6.1."
+          ]
+        },
+        {
+          "t": "Sí a todo, con el nombre admin.carta.cooking",
+          "efectos": ["Todo igual, con otro nombre.", "Es lo primero que prueba un robot, aunque el nombre no protege de nada."]
+        },
+        {"t": "Todavía no: quiero cambiar algo", "efectos": ["Dime qué en el chat. v0.3.0 sigue esperando."]},
+        {"t": "Otra (escríbela)", "otra": true}
+      ]
+    },
+    {
+      "id": "A19", "seccion": "decidir", "grupo": "seguridad",
+      "corto": "¿Y la app del personal?",
+      "titulo": "¿La app de los meseros se queda en carta.cooking por ahora?",
+      "cuando": "Junto con A18",
+      "escena": {
+        "titulo": "Marisol usa un solo teléfono para todo",
+        "pasos": [
+          {"a": "mesero", "como": "Marisol, 14:00", "t": "Entra a la app del personal con su PIN."},
+          {
+            "a": "mesero",
+            "como": "14:20",
+            "t": "Un cliente le pregunta por un platillo y abre el menú de la mesa 7 en ese mismo teléfono."
+          },
+          {
+            "a": "atacante",
+            "como": "Si hubiera código malicioso en ese menú",
+            "t": "Podría atender comandas a nombre de Marisol mientras la página esté abierta, o ver su PIN si lo teclea en ese momento.",
+            "tipo": "alerta"
+          },
+          {
+            "a": "carta",
+            "como": "Lo que sí la protege",
+            "t": "Ese código no puede llevarse su sesión, y el PIN sólo sirve en un aparato que autorizó el dueño.",
+            "tipo": "ok"
+          }
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "comparar",
+          "titulo": "Dejarla o moverla",
+          "columnas": ["Se queda", "Se muda también"],
+          "filas": [
+            ["Autorizar otra vez cada teléfono del personal", "No", "Sí, todos"],
+            ["Direcciones que mantener", "2", "3"],
+            ["Un código en el menú puede actuar como el mesero", "Sí, con la página abierta", "No"],
+            ["Se puede mover después", "Sí, sin rehacer nada", "—"]
+          ]
+        }
+      ],
+      "problema": [
+        "La mudanza de A18 protege la sesión del dueño, que es la que más puede hacer. La del mesero queda como hoy.",
+        "Ese mismo código podría cambiar en la pantalla el código de un aparato por el de otro, para que el dueño autorice uno ajeno [razonado, no probado].",
+        "La regla de A18 que impide convertir texto en código también vale en la app del personal y hace todo esto más difícil."
+      ],
+      "relacion": ["A18", "A3"],
+      "fuente": "docs/specs/005-panel-en-su-subdominio/spec.md §7 y §8 (rama agente/A3-panel-en-su-subdominio, commit b69a79d, fuera de master hasta tu sí); docs/mvp/adr/ADR-019-aparatos-del-personal.md",
+      "opciones": [
+        {
+          "t": "Se queda en carta.cooking por ahora",
+          "rec": true,
+          "efectos": ["Ningún mesero nota nada.", "Mudarla después no obliga a rehacer lo de A18."]
+        },
+        {
+          "t": "Se muda también antes de v0.3.0",
+          "efectos": [
+            "Una tarea más y otro día de cambio, esta vez para los meseros.",
+            "El dueño autoriza otra vez cada teléfono y tableta.",
+            "Hace falta una tercera dirección en Railway: con el plan de hoy, que admite dos por servicio, no cabe."
+          ]
+        },
+        {"t": "Otra (escríbela)", "otra": true}
+      ]
+    },
+    {
+      "id": "A20", "seccion": "decidir", "grupo": "seguridad",
+      "corto": "Revisión tras publicar",
+      "titulo": "¿Que cada publicación en producción revise sola sus protecciones?",
+      "cuando": "Junto con A18: cambia el archivo que publica, y ése sólo se toca con tu sí",
+      "escena": {
+        "titulo": "Alguien cambia una regla y nadie se entera",
+        "pasos": [
+          {
+            "a": "calvin",
+            "como": "Un martes",
+            "t": "Mueves una regla en Cloudflare para otra cosa. Sin querer, quita una protección del panel."
+          },
+          {
+            "a": "github",
+            "como": "Al publicar la siguiente versión",
+            "t": "La revisión compara cada protección con su valor esperado, en las dos direcciones. Falta una: el despliegue sale en rojo y dice cuál.",
+            "tipo": "alerta"
+          },
+          {
+            "a": "calvin",
+            "como": "En la misma pantalla donde apruebas",
+            "t": "Lees cuál falta. La versión nueva sigue en línea: la revisión avisa y no deshace nada.",
+            "tipo": "ok"
+          }
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "cadena",
+          "titulo": "Dónde entra la revisión",
+          "nodos": [
+            {"t": "Apruebas el despliegue"},
+            {"t": "Railway publica la versión"},
+            {"t": "Prueba de humo", "d": "la de hoy: ¿responde?"},
+            {"t": "Revisión de protecciones", "d": "lo nuevo: ¿siguen puestas?"},
+            {"t": "Verde, o rojo con el nombre de la que falta"}
+          ]
+        }
+      ],
+      "problema": [
+        "Es el punto 4 de C6: revisar las cabeceras de seguridad de producción tras cada despliegue.",
+        "Si no puede correr, sale en rojo. Nunca queda en verde sin haber revisado. Sólo se salta con las versiones v0.1 y v0.2, que son anteriores.",
+        "Revisa al publicar, no a diario. Un cambio hecho en Cloudflare entre dos versiones se ve hasta la siguiente."
+      ],
+      "relacion": ["C6", "A18"],
+      "fuente": ".github/workflows/deploy.yml (trabajo «humo»); docs/specs/005-panel-en-su-subdominio/spec.md §8, con el cambio exacto propuesto (rama agente/A3-panel-en-su-subdominio, commit b69a79d, fuera de master hasta tu sí)",
+      "opciones": [
+        {
+          "t": "Sí, que la corra el despliegue",
+          "rec": true,
+          "efectos": [
+            "La maestra añade el paso a deploy.yml en su tarea (T-4.43), y lo revisas en el PR de la versión.",
+            "En staging la corre la maestra al integrar y anota el resultado."
+          ]
+        },
+        {
+          "t": "No, que la corra la maestra a mano",
+          "efectos": ["deploy.yml no cambia.", "Si un día se olvida, no se nota."]
+        },
+        {"t": "Otra (escríbela)", "otra": true}
+      ]
+    },
+    {
       "id": "B19", "seccion": "decidir", "grupo": "capacidad",
       "corto": "Límite de 40 mesas",
       "titulo": "¿Cuántos restaurantes de 40 mesas aceptamos? La pantalla del mesero ya va al doble de rápido, pero el límite medido sigue en 2",
@@ -716,6 +962,141 @@
           "efectos": [
             "Nadie puede poner un buzón ajeno.",
             "Carta empieza a guardar ese correo (un dato nuevo) y el dueño no puede elegir otro, como el del gerente."
+          ]
+        },
+        {"t": "Otra (escríbela)", "otra": true}
+      ]
+    },
+    {
+      "id": "B23", "seccion": "decidir", "grupo": "capacidad",
+      "corto": "Si Railway no la admite",
+      "titulo": "Si tu plan de Railway no deja añadir la segunda dirección, ¿subes a Pro?",
+      "cuando": "Junto con A18. Sólo hará falta si Railway dice que no, y se sabe en el primer paso de staging",
+      "escena": {
+        "titulo": "El paso de Railway en staging",
+        "pasos": [
+          {"a": "calvin", "como": "Railway → staging → api", "t": "Añades panel-staging.carta.cooking."},
+          {"a": "carta", "como": "Si te deja", "t": "Sigues con el plan de hoy y no pagas nada más.", "tipo": "ok"},
+          {
+            "a": "carta",
+            "como": "Si no te deja",
+            "t": "Hobby admite dos direcciones por servicio, y su documentación no dice si suma las de staging con las de producción. Aquí entra tu respuesta.",
+            "tipo": "alerta"
+          }
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "comparar",
+          "titulo": "Los dos caminos si no te deja",
+          "columnas": ["Subir a Pro", "Segundo servicio en Hobby"],
+          "filas": [
+            ["Costo extra al mes, al principio", "De 10 a 15 USD", "Unos 1.8 USD"],
+            ["Uso incluido en el plan", "20 USD", "5 USD"],
+            ["Direcciones por servicio", "20", "2"],
+            ["Despliegues que mantener iguales", "1", "2"]
+          ]
+        }
+      ],
+      "problema": [
+        "Los 10 a 15 USD salen de restar tu consumo estimado al arrancar, de 5 a 10 USD, a los 20 de Pro. Cuando Carta gaste 20 USD al mes, los dos planes cuestan lo mismo.",
+        "Los 1.8 USD son un cálculo: los 183 MB que midió la API por los 10 USD al mes que Railway cobra por GB."
+      ],
+      "relacion": ["A18"],
+      "fuente": "docs.railway.com/networking/domains/working-with-domains y docs.railway.com/pricing/plans, consultados el 22 de diciembre de 2026; docs/plan/06_Hosting.md (5 a 10 USD al arrancar); ADR-023, cálculo del segundo servicio (rama agente/A3-panel-en-su-subdominio, commit b69a79d, fuera de master hasta tu sí)",
+      "opciones": [
+        {
+          "t": "Subir a Pro, sólo si Railway no me deja",
+          "rec": true,
+          "efectos": ["Si te deja, no cambia nada.", "Si no, subes el plan en tu cuenta y repites el paso."]
+        },
+        {
+          "t": "Quedarme en Hobby con un segundo servicio",
+          "efectos": [
+            "Más barato al principio.",
+            "Los dos servicios tienen que publicarse siempre a la vez: si uno se queda atrás, el panel y la carta corren versiones distintas."
+          ]
+        },
+        {"t": "Otra (escríbela)", "otra": true}
+      ]
+    },
+    {
+      "id": "B24", "seccion": "decidir", "grupo": "datos",
+      "corto": "Cada cuánto respaldar",
+      "titulo": "Si producción se daña, ¿cuánto trabajo de los restaurantes aceptas perder?",
+      "cuando": "Antes del primer restaurante real. Si contestas antes de P9, el ensayo ya se hace así",
+      "escena": {
+        "titulo": "Un sábado, con un solo respaldo al día",
+        "pasos": [
+          {
+            "a": "carta",
+            "como": "Viernes, 22:00",
+            "t": "Se guarda el respaldo del día, a media cena. Lo que pase después ya no entra."
+          },
+          {
+            "a": "carta",
+            "como": "Sábado, 21:10",
+            "t": "Una versión nueva daña los datos de todos los restaurantes.",
+            "tipo": "alerta"
+          },
+          {
+            "a": "calvin",
+            "como": "21:40",
+            "t": "Sigues la guía nueva y producción vuelve. La copia más reciente es la de anoche."
+          },
+          {
+            "a": "dueno",
+            "como": "El dueño de La Ceiba",
+            "t": "No están las comandas ni los pagos de las últimas 23 horas: el resto de la cena del viernes y todo el sábado.",
+            "tipo": "alerta"
+          }
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "comparar",
+          "titulo": "Ese mismo sábado",
+          "columnas": ["Hoy", "Con lo que recomiendo"],
+          "filas": [
+            ["Se pierde, como mucho", "24 horas", "1 hora"],
+            ["Costo extra al mes", "0", "Centavos"],
+            ["Se recupera desde el teléfono", "No", "Sí, con la copia del disco, que es de un día"],
+            ["Sigue ahí si se borra el proyecto en Railway", "Sí", "Sí, la de cada hora"]
+          ]
+        }
+      ],
+      "problema": [
+        "La guía para recuperar producción (T-4.37) funciona, pero sólo regresa hasta el último respaldo, y hoy hay uno al día.",
+        "Respaldar cada hora usa lo que ya tenemos: sólo cambian el horario y la limpieza. Con una base de 148 MB cada respaldo tardó de 1 a 4 segundos, y con una de 1 GB, de 16 a 20.",
+        "Railway ofrece además dos copias suyas. La del disco es diaria y se recupera desde el teléfono, pero se borra junto con el disco. La del minuto exacto cuesta más y encenderla reinicia la base.",
+        "Los 6 USD salen de suponer 3 GB de cambios al día: Railway sólo dice «unos GB al día» para una base con uso constante."
+      ],
+      "relacion": [],
+      "fuente": "deploy/README.md §8.13 (qué ofrece Railway y sus precios, leído el 22 de diciembre de 2026); docs/plan/perf/restauraciones.md §5 (cuánto tarda respaldar); docs.railway.com/volumes/point-in-time-recovery, sección Cost",
+      "opciones": [
+        {
+          "t": "Nuestro respaldo cada hora y, además, la copia diaria del disco en Railway",
+          "rec": true,
+          "efectos": [
+            "Se pierde como mucho una hora, en lugar de un día.",
+            "Se guardan los de cada hora dos días, y uno por día durante 30.",
+            "La maestra lanza una tarea corta: horario, limpieza y las fechas de la guía.",
+            "Tú enciendes la copia del disco en el panel, si tu plan lo deja. Va en tus pasos, clic a clic."
+          ]
+        },
+        {
+          "t": "Lo anterior y también la copia al minuto exacto",
+          "efectos": [
+            "Se pierden minutos.",
+            "Unos 6 USD más al mes [supuesto]. Conviene medirlo antes una semana en staging.",
+            "Encenderla en producción reinicia la base una vez, fuera de horas de servicio."
+          ]
+        },
+        {
+          "t": "Dejarlo como hoy: uno al día, a las 22:00",
+          "efectos": [
+            "No cuesta nada y no hay que hacer nada.",
+            "Un mal día borra hasta 24 horas de trabajo de todos los restaurantes."
           ]
         },
         {"t": "Otra (escríbela)", "otra": true}
@@ -1044,14 +1425,14 @@
       "titulo": "El panel en su propio subdominio, antes de v0.3.0",
       "tu_respuesta": "El panel en su propio subdominio antes de v0.3.0.",
       "decision": "El panel (/admin) se mueve a su propio subdominio antes de v0.3.0. Así ninguna otra página de Carta puede abrirlo ni controlarlo, y una falla XSS ya no llega a su cámara. Los pendientes 1 y 2 también entran antes de v0.3.0. La revisión de XSS con Trusted Types va en C6.",
-      "quien": "Una hija escribe el borrador del ADR-023 y de la Spec 005 desde el 22 de diciembre; tú los apruebas y después otra hija los construye.",
-      "tu_parte": "Cloudflare (DNS y reglas del subdominio) y Firebase (dominio autorizado). Los pasos te los doy en el chat.",
+      "quien": "El borrador de la Spec 005 y del ADR-023 está listo y revisado: contéstalo en A18, A19, A20 y B23. Con tu sí, cinco tareas lo construyen (T-4.39 a T-4.43).",
+      "tu_parte": "Contestar esas cuatro tarjetas. Después, los pasos de Firebase, Cloudflare y Railway, clic a clic en la spec, §6: primero staging y, la víspera de publicar, producción.",
       "cuando": "Antes de v0.3.0 (la retrasa)",
       "problema": [
         "Toca las cookies del panel, la política de contenido, Firebase, Cloudflare y el despliegue: por eso va con ADR primero.",
         "v0.3.0 espera a esta tarea (P5)."
       ],
-      "relacion": ["C6"],
+      "relacion": ["C6", "A18", "A19", "A20", "B23"],
       "fuente": "04 §11, filas «T-4.17» y «Maestra (integración de T-4.17)» del 17 de diciembre; app/core/cabeceras.py (política de contenido)"
     },
     {
@@ -1059,12 +1440,12 @@
       "titulo": "Cinco endurecimientos más",
       "tu_respuesta": "Revisión de XSS y Trusted Types; un candado en la base que impida borrar mesas y sesiones; auditar las dependencias de Python en la CI; revisar todas las cabeceras de seguridad de producción tras cada despliegue; borrar las fotos que ya nadie usa.",
       "decision": "Lo de T-4.10 se queda, y se suman cinco: (1) revisión de XSS y Trusted Types; (2) un candado en la base que impida borrar mesas y sesiones (la regla dura 9 también en la base); (3) auditar las dependencias de Python en la CI; (4) revisar todas las cabeceras de seguridad de producción tras cada despliegue; (5) borrar las fotos que ya nadie usa.",
-      "quien": "T-4.38 (04 §8) hace el (2), en marcha desde el 22 de diciembre. El (3) ya corre en la CI. El (1) y el (4) van junto con A3, y el (5) es tarea propia, después de T-4.38.",
+      "quien": "T-4.38 (04 §8) hace el (2), en marcha desde el 22 de diciembre. El (3) ya corre en la CI. El (1) y el (4) van en la Spec 005, junto con A3: los apruebas en A18 y A20. El (5) es tarea propia, después de T-4.38.",
       "cuando": "(1) antes de v0.3.0; las demás antes del primer restaurante",
       "problema": [
         "(5) pide definir antes qué es «ya nadie usa». Las fotos reemplazadas, seguro. Las de un platillo dado de baja, no: el platillo se puede reactivar (regla dura 9)."
       ],
-      "relacion": ["A3"],
+      "relacion": ["A3", "A18", "A20"],
       "fuente": "04 §11, filas «T-4.10», «T-4.1» y «Maestra (integración de T-4.1)»; docs/plan/seguridad/2026-12-13-lista-basica.md"
     },
     {
@@ -1746,16 +2127,17 @@
     },
     {
       "id": "P9",
-      "titulo": "La primera restauración real de un respaldo",
-      "cuando": "Una vez al mes; la primera, antes del primer restaurante real",
-      "por_que": "Un respaldo que nadie ha restaurado no es un respaldo. T-4.3 probó el guion en la sesión con una llave desechable y una base local; que el respaldo de Railway se abre con tu llave sólo lo puede probar tu laptop, porque la sesión no tiene tu llave privada de age ni las credenciales de R2, y no debe tenerlas. Mientras no la hagas, la casilla «Una restauración de respaldo hecha y registrada» de 05 §6 sigue vacía.",
+      "titulo": "La primera restauración real de un respaldo y, el mismo día, el ensayo de recuperar staging",
+      "cuando": "Antes del primer restaurante real. La restauración, después, una vez al mes",
+      "por_que": "Un respaldo que nadie ha restaurado no es un respaldo. Los guiones ya se probaron en la sesión con una llave desechable; que el respaldo de Railway se abre con tu llave, y que la guía para recuperar producción funciona en el panel de verdad, sólo lo puedes probar tú. La sesión no tiene tu llave de age ni las credenciales de R2, y no debe tenerlas.",
       "pasos": [
-        "Sigue deploy/README.md §7 en tu laptop. «Una sola vez»: Docker Desktop con WSL 2, un clon aparte con core.autocrlf=false (con los finales de línea de Windows el guion se niega), un token de R2 de sólo lectura y tu llave de age, los dos fuera del repositorio. Cada comando trae su variante de PowerShell.",
-        "Restaura el último respaldo de staging dos veces, como dice la guía: la completa (apunta el tiempo, la revisión de Alembic y los conteos por tabla; las filas no se copian a ningún documento) y la de sólo esquema, con las pruebas de integración dentro de su contenedor.",
-        "Anota la fila en docs/plan/perf/restauraciones.md §3, o dime los números y la anoto yo, y marca la casilla de 05 §6.",
+        "Reserva una tarde: unas 3 horas entre los dos [supuesto]. Avísame antes, porque mientras dura nadie más usa staging. Necesitas tu computadora y dos teléfonos.",
+        "La tarde anterior, antes de las 22:00, deja en staging un aparato del personal y una mesa con un pedido, abiertos: deploy/README.md §8.14, paso 1.",
+        "Haz la primera restauración real con §7, pasos 1 a 8. La sección «Una sola vez» trae lo que hay que instalar y cada comando tiene su variante de PowerShell.",
+        "Sigue con el ensayo: §8.14, pasos 3 a 10. Apunta en papel lo que pide la tabla de docs/plan/perf/restauraciones.md §6 y díctamelo al final; yo lleno las filas.",
         "En Cloudflare → R2 → carta-privado-produccion → respaldos/produccion/: comprueba que esté el archivo .dump.age de hoy.",
-        "En Cloudflare → R2 → cada bucket carta-privado-* → Settings → Object lifecycle rules: dime si hay una regla que borre a los 30 días. Sin ella, la poda depende de que el servicio de respaldo corra cada día.",
-        "Si un paso falla, pega en el chat el mensaje del guion: nunca imprime la llave ni el token, y tú tampoco los pegues."
+        "En Cloudflare → R2 → cada bucket carta-privado-* → Settings → Object lifecycle rules: dime si sigue ahí la regla respaldos-90-dias, que borra lo que se le escape a la limpieza de 30 días.",
+        "Si un paso falla, pega en el chat el mensaje del guion: nunca imprime la llave ni la contraseña, y tú tampoco las pegues."
       ]
     }
   ]
