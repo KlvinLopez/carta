@@ -20,6 +20,11 @@ caducado y `entrar` lo lee con `pase_caducado` (firma, audiencia y emisor buenos
 para dejar flotante la cuenta anterior de su dueño (AC-30.5). Un pase caducado no autoriza nada
 más: ninguna otra ruta lo acepta.
 
+**`ant`: el pase de antes de un cambio de mesa** (AC-34.6, T-4.45). El pase que `entrar` da a quien
+presentó el de otro miembro dice cuál era. La primera lectura de la mesa (`GET /p/sesion`) lo usa
+para olvidar el registro del cambio, y devuelve el pase sin `ant`: desde ahí una copia del de antes
+ya no vale por el nuevo. Hasta esa lectura `ant` sobrevive a `renovar_pase` y a reanudar.
+
 - `aud = "carta:invitado"` e `iss = "carta"`: un token de otra audiencia (el del personal,
   T-3.4) firmado con la misma llave no pasa por invitado, ni al revés.
 - El algoritmo es fijo: `alg: none` o uno distinto del de `Settings` es 401.
@@ -42,7 +47,7 @@ import hashlib
 import hmac
 import re
 import secrets
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
@@ -79,6 +84,9 @@ class Invitado:
     restaurante_id: UUID
     # Último uso del pase (`iat`); `None` si no viene de un token. No cuenta al comparar.
     usado_en: datetime | None = field(default=None, compare=False)
+    # El miembro del pase con el que se pidió éste, si era otro (`ant`; T-4.45): mientras no se lea la
+    # mesa con el nuevo, el de antes todavía sirve para recuperar una respuesta perdida.
+    anterior: UUID | None = field(default=None, compare=False)
 
 
 def _ahora() -> datetime:
@@ -106,6 +114,8 @@ def emitir_token_invitado(invitado: Invitado, *, ahora: datetime | None = None) 
         "iat": int(momento.timestamp()),
         "exp": int((momento + vigencia_invitado()).timestamp()),
     }
+    if invitado.anterior is not None:
+        carga["ant"] = str(invitado.anterior)
     return jwt.encode(carga, settings.SECRET_KEY, algorithm=settings.JWT_ALGORITMO)
 
 
@@ -136,6 +146,7 @@ def _invitado_de(carga: dict[str, Any]) -> Invitado:
         sesion_id=UUID(str(carga["sid"])),
         restaurante_id=UUID(str(carga["rid"])),
         usado_en=datetime.fromtimestamp(iat, UTC),
+        anterior=UUID(str(carga["ant"])) if "ant" in carga else None,
     )
 
 
@@ -213,6 +224,12 @@ async def invitado_actual(request: Request) -> Invitado:
     if invitado.usado_en is None or _ahora() - invitado.usado_en >= RENOVAR_PASE_TRAS:
         request.scope.setdefault("state", {})[_RENOVAR] = invitado
     return invitado
+
+
+def olvidar_anterior(request: Request, invitado: Invitado) -> None:
+    """Esta respuesta, si sale bien, lleva el pase sin `ant` aunque sea reciente: la lectura de la
+    mesa ya olvidó el cambio (`entrada.olvidar_el_cambio`) y no hay nada más que recordar."""
+    request.scope.setdefault("state", {})[_RENOVAR] = replace(invitado, anterior=None)
 
 
 # Respuestas de una ruta que leyó y confirmó la identidad: la mesa, la orden, la cuenta, la

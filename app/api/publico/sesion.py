@@ -27,6 +27,7 @@ from app.core.seguridad import (
     invitado_actual,
     invitado_opcional,
     no_renovar,
+    olvidar_anterior,
     pase_caducado,
     poner_cookie_invitado,
 )
@@ -142,8 +143,9 @@ async def entrar(
     estaba, con lo confirmado, su pase y la llave sin gastar (sólo se cuenta el código
     equivocado). `SESION_LLENA` y `MESA_CERRANDO_CUENTA` traen aquí `detalles.mesa_numero`, el de
     la mesa que no la aceptó. 503 `SERVICIO_OCUPADO` si otra acción tiene ocupada alguna de las dos
-    mesas: no se cambió nada. Si la respuesta se pierde, durante 24 h el pase de la mesa que dejó
-    recibe la misma entrada al repetir, con la misma clave o con otra.
+    mesas: no se cambió nada. Si la respuesta se pierde, el pase de la mesa que dejó recibe la misma
+    entrada al repetir, con la misma clave o con otra, hasta que se lee la mesa nueva con el pase
+    nuevo (`GET /p/sesion`): desde ahí el de antes ya no vale por él.
 
     `Idempotency-Key` (I1 de la ronda 1): si la respuesta se pierde y el teléfono repite el
     intento con la misma clave, recibe la misma entrada y su pase otra vez, sin gastar otro
@@ -202,9 +204,14 @@ async def estado_de_sesion(
     sesion: AsyncSession = Depends(get_db_session),
 ) -> Response:
     """Estado de la mesa para el sondeo de 3 s (AC-02.3), con `ETag`; 304 si no cambió. Con
-    el estado en memoria (≤ 2 s) no consulta la base. 403 `FUERA_DE_LA_MESA` a quien el personal
+    el estado en memoria (≤ 2 s) no consulta la base, salvo la primera lectura tras entrar con el
+    pase de otra mesa: ésa hace que el de antes deje de valer (AC-34.6). 403 `FUERA_DE_LA_MESA` a quien el personal
     quitó o salió de la mesa (AC-31.1). 410 `SESION_CERRADA` cuando la sesión
     ya no está viva (la app muestra «la mesa se cerró» y deja de sondear)."""
+    if invitado.anterior is not None:
+        # Primera lectura tras cambiarse de mesa: el pase de antes deja de valer (T-4.45).
+        await entrada.olvidar_el_cambio(sesion, invitado.anterior, invitado.miembro_id)
+        olvidar_anterior(request, invitado)
     foto = await servicio.estado(sesion, invitado)
     servicio.exigir_lugar(foto, invitado.miembro_id)  # 403 al retirado, antes del 304 (T-3.8)
     etag = servicio.etag_del_miembro(foto, invitado.miembro_id)

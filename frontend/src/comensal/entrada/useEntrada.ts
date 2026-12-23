@@ -429,19 +429,13 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
    */
   const cambio = useCambio({
     servicio,
-    espejo,
     entrada: () => ultimaEntrada.current ?? { codigo: codigo ?? undefined, minutosMenu: 0, orden: [] },
-    mesaDeAntes: () => (vista.fase === 'error' ? (vista.detalles?.mesaNumero ?? null) : null),
     mesaNueva: () => mesaEscaneada.current,
     alEntrar: (r) => {
       if (vivo.current) aplicar(r);
     },
     alCaminoNormal: (error) => {
-      if (!vivo.current) return;
-      const clase = claseDeError(error);
-      // Unas cifras que no valen o una llave vencida no tienen pantalla propia aquí: vuelve al menú, donde se piden otra vez.
-      if (clase === 'codigo_incorrecto' || clase === 'llave_vencida' || clase === 'llave_necesaria') void entrar();
-      else fallar(error);
+      if (vivo.current) fallar(error);
     },
   });
 

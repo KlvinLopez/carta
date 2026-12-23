@@ -258,7 +258,7 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
   const otraMesa: AccionesOtraMesa = {
     servicioOrden,
     irAMesa: irAMesaPase,
-    cambio: { cambiarse: () => alCambiarse(entrada.cambio.cambiarse), comprobar: (signal) => alCambiarse(() => entrada.cambio.comprobar(signal)) },
+    cambio: { cambiarse: (signal) => alCambiarse(() => entrada.cambio.cambiarse(signal)) },
     // Vuelve a ver la mesa que se escaneó, con las casillas ya abiertas.
     onOtroCodigo: () => {
       setAvisoUnirme(null);

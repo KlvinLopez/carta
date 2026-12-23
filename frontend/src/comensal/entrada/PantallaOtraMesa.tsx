@@ -26,22 +26,22 @@ const nuevaClave = () => {
 export const irAMesaPorOmision = () => window.location.assign('/m/mesa');
 
 /**
- * Cada cuánto se pregunta en qué mesa quedó tras perder la respuesta; se espacia hasta `REVISAR_MAX_MS` [supuesto: quien espera
- * esto no tiene nada más que hacer en la pantalla] y al volver la red se pregunta enseguida. La primera espera deja terminar un cambio que siguiera su camino en el servidor: allí cada espera por una mesa
- * ocupada dura como mucho 3 s (`PLAZO_CANDADO_COMENSAL_MS`).
+ * Cada cuánto se repite el cambio que no tuvo respuesta; se espacia hasta `REPETIR_MAX_MS` [supuesto: quien espera esto no tiene
+ * nada más que hacer en la pantalla] y al volver la red se repite enseguida. La primera espera deja terminar un cambio que
+ * siguiera su camino en el servidor: allí cada espera por una mesa ocupada dura como mucho 3 s (`PLAZO_CANDADO_COMENSAL_MS`).
  */
-export const REVISAR_CADA_MS = 3_000;
-export const REVISAR_MAX_MS = 10_000;
+export const REPETIR_CADA_MS = 3_000;
+export const REPETIR_MAX_MS = 10_000;
 
-/** En qué va: pregunta qué hacer, no sabe todavía en qué mesa quedó, o ya sabe que sigue en la suya y por qué. */
+/** En qué va: pregunta qué hacer, no sabe todavía si se cambió, o ya sabe que sigue en la suya y por qué. */
 type Paso =
   | { tipo: 'pregunta'; aviso?: string }
   | { tipo: 'con_deuda' }
-  | { tipo: 'revisando' }
-  | { tipo: 'sigue'; motivo: MotivoDeRechazo | 'sin_respuesta'; mesaNueva: number | null };
+  | { tipo: 'sin_confirmar' }
+  | { tipo: 'sigue'; motivo: MotivoDeRechazo; mesaNueva: number | null };
 
 /** Por qué no se cambió, con el número de la mesa nueva si se sabe. */
-function porQue(motivo: MotivoDeRechazo | 'sin_respuesta', mesaNueva: number | null): string {
+function porQue(motivo: MotivoDeRechazo, mesaNueva: number | null): string {
   const La = mesaNueva != null ? `La mesa ${mesaNueva}` : 'La otra mesa';
   const la = mesaNueva != null ? `la mesa ${mesaNueva}` : 'la otra mesa';
   switch (motivo) {
@@ -57,14 +57,12 @@ function porQue(motivo: MotivoDeRechazo | 'sin_respuesta', mesaNueva: number | n
       return `Para entrar a ${la}, tu mesero te da la entrada.`;
     case 'mesa_no_disponible':
       return `${La} ya no está disponible. Pide al personal su QR y vuelve a escanearlo.`;
-    case 'sin_respuesta':
-      return 'Se cortó la conexión y el cambio no se hizo.';
     default:
       return `No pudimos cambiarte a ${la}.`;
   }
 }
 
-export interface PropsPantallaOtraMesa extends Pick<Cambio, 'cambiarse' | 'comprobar'> {
+export interface PropsPantallaOtraMesa extends Cambio {
   restaurante: string | null;
   detalles: DetallesRechazo | null;
   /** Escribir las cifras otra vez: sólo donde se escriben (el QR de una llave no las pide). */
@@ -81,10 +79,10 @@ export interface PropsPantallaOtraMesa extends Pick<Cambio, 'cambiarse' | 'compr
  * siempre «Seguir en la mesa N»; sin nada que le impida salir, «Cambiarme a esta mesa»; con algo que se lo impide,
  * «Llamar a mi mesero» (avisa al personal de la mesa N, con el enfriamiento de la llamada).
  *
- * AC-34.6: si la mesa nueva no lo acepta, dice cuál, por qué y que sigue en la suya. Si se perdió la respuesta no afirma ni
- * una cosa ni la otra: pregunta en qué mesa quedó hasta saberlo, y entonces lo dice o pinta la mesa nueva.
+ * AC-34.6: si la mesa nueva no lo acepta, dice cuál, por qué y que sigue en la suya. Si no llega la respuesta no afirma ni una
+ * cosa ni la otra: repite el mismo cambio hasta que el servidor conteste, y entonces lo dice o pinta la mesa nueva.
  */
-export function PantallaOtraMesa({ restaurante, detalles, cambiarse: pedirCambio, comprobar, onOtroCodigo, onSeguir = irAMesaPorOmision, onVolverAEntrar, servicioOrden = servicioOrdenReal }: PropsPantallaOtraMesa) {
+export function PantallaOtraMesa({ restaurante, detalles, cambiarse: pedirCambio, onOtroCodigo, onSeguir = irAMesaPorOmision, onVolverAEntrar, servicioOrden = servicioOrdenReal }: PropsPantallaOtraMesa) {
   const [paso, setPaso] = useState<Paso>({ tipo: 'pregunta' });
   const titulo = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -99,7 +97,7 @@ export function PantallaOtraMesa({ restaurante, detalles, cambiarse: pedirCambio
   const puedeLlamar = !puedeCambiarse && detalles?.puedeLlamar !== false;
   const [cambiando, setCambiando] = useState(false);
   const [vuelta, setVuelta] = useState(0);
-  const [leyendo, setLeyendo] = useState(false);
+  const [repitiendo, setRepitiendo] = useState(false);
   const [llamando, setLlamando] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null);
   const [llamado, setLlamado] = useState(false);
@@ -116,16 +114,15 @@ export function PantallaOtraMesa({ restaurante, detalles, cambiarse: pedirCambio
   const cambiandoYa = useRef(false);
   const llamandoYa = useRef(false);
 
-  /** Lo que respondió el cambio (o la revisión), en pantalla. `ok`: la mesa nueva ya la pinta quien llama. */
+  /** Lo que respondió el cambio, en pantalla. `ok`: la mesa nueva ya la pinta quien llama. */
   const mostrar = (r: ResultadoCambio) => {
     if (r.ok) return;
     if (r.motivo === 'cargos') setPaso({ tipo: 'con_deuda' });
     else if (r.motivo === 'limite') setPaso({ tipo: 'pregunta', aviso: `Hubo muchos intentos seguidos. Sigues en ${donde}; espera unos segundos.` });
     else if (r.motivo === 'sin_respuesta') {
       setVuelta(0);
-      setPaso({ tipo: 'revisando' });
-    } else if (r.motivo === 'sigue') setPaso({ tipo: 'sigue', motivo: 'sin_respuesta', mesaNueva: null });
-    else if (r.motivo === 'otra_pantalla') setPaso({ tipo: 'pregunta' });
+      setPaso({ tipo: 'sin_confirmar' });
+    } else if (r.motivo === 'otra_pantalla') setPaso({ tipo: 'pregunta' });
     else setPaso({ tipo: 'sigue', motivo: r.motivo, mesaNueva: r.mesaNueva });
   };
 
@@ -142,26 +139,27 @@ export function PantallaOtraMesa({ restaurante, detalles, cambiarse: pedirCambio
     }
   };
 
-  // Sin respuesta: se lee en qué mesa quedó, espaciando. «Revisar ahora» y la vuelta de la red empiezan otra vuelta sin esperar
-  // (el sondeo, solo, respetaría lo que lleva espaciado).
-  const revisando = paso.tipo === 'revisando';
-  const alRevisar = useRef({ comprobar, mostrar });
-  alRevisar.current = { comprobar, mostrar };
+  // Sin respuesta se repite el mismo cambio, espaciando. «Intentarlo ahora» y la vuelta de la red empiezan otra vuelta sin
+  // esperar (el sondeo, solo, respetaría lo que lleva espaciado).
+  const sinConfirmar = paso.tipo === 'sin_confirmar';
+  const alRepetir = useRef({ pedirCambio, mostrar });
+  alRepetir.current = { pedirCambio, mostrar };
   useEffect(() => {
-    if (!revisando) return;
+    if (!sinConfirmar) return;
     const sondeo = iniciarSondeo({
-      cada: REVISAR_CADA_MS,
-      retrocesoMax: REVISAR_MAX_MS,
+      cada: REPETIR_CADA_MS,
+      retrocesoMax: REPETIR_MAX_MS,
       primeraLecturaTrasCada: vuelta === 0,
       azar: 0.2,
       retryAfterComoMinimo: true,
       leer: async (_etag, signal) => {
-        setLeyendo(true);
-        const r = await alRevisar.current.comprobar(signal);
-        setLeyendo(false);
+        setRepitiendo(true);
+        const r = await alRepetir.current.pedirCambio(signal);
+        setRepitiendo(false);
         if (signal.aborted) return { tipo: 'fallo', reintentarEnS: null };
-        if (!r.ok && r.motivo === 'sin_respuesta') return { tipo: 'fallo', reintentarEnS: r.reintentarEn };
-        alRevisar.current.mostrar(r);
+        // Un 429 tampoco contesta por el intento de antes: se sigue sin afirmar nada.
+        if (!r.ok && (r.motivo === 'sin_respuesta' || r.motivo === 'limite')) return { tipo: 'fallo', reintentarEnS: r.reintentarEn };
+        alRepetir.current.mostrar(r);
         return { tipo: 'detenida' };
       },
     });
@@ -170,9 +168,9 @@ export function PantallaOtraMesa({ restaurante, detalles, cambiarse: pedirCambio
     return () => {
       window.removeEventListener('online', alVolverLaRed);
       sondeo.detener();
-      setLeyendo(false);
+      setRepitiendo(false);
     };
-  }, [revisando, vuelta]);
+  }, [sinConfirmar, vuelta]);
 
   const llamar = async () => {
     if (llamandoYa.current) return;
@@ -217,7 +215,7 @@ export function PantallaOtraMesa({ restaurante, detalles, cambiarse: pedirCambio
     onSeguir();
   };
 
-  if (paso.tipo === 'revisando') {
+  if (paso.tipo === 'sin_confirmar') {
     return (
       <Pantalla>
         <div className={e.centrado}>
@@ -225,13 +223,11 @@ export function PantallaOtraMesa({ restaurante, detalles, cambiarse: pedirCambio
             …
           </div>
           <h1 ref={titulo} tabIndex={-1} className={`${e.titulo} ${estilos.titulo}`}>
-            Estamos revisando en qué mesa quedaste
+            Estamos confirmando tu cambio de mesa
           </h1>
-          <p className={e.texto}>
-            Se cortó la conexión mientras te cambiábamos de mesa. En cuanto vuelva te decimos dónde estás; no tienes que hacer nada más.
-          </p>
-          <Boton variante="secundario" cargando={leyendo} conservarFoco onClick={() => setVuelta((v) => v + 1)}>
-            Revisar ahora
+          <p className={e.texto}>Todavía no nos confirman el cambio. Lo seguimos intentando; no tienes que hacer nada más.</p>
+          <Boton variante="secundario" cargando={repitiendo} conservarFoco onClick={() => setVuelta((v) => v + 1)}>
+            Intentarlo ahora
           </Boton>
         </div>
       </Pantalla>
@@ -240,8 +236,7 @@ export function PantallaOtraMesa({ restaurante, detalles, cambiarse: pedirCambio
 
   const seguirEn = numero != null ? `Seguir en la mesa ${numero}` : 'Seguir en mi mesa';
   if (paso.tipo === 'sigue') {
-    const conOtroCodigo = onOtroCodigo && (paso.motivo === 'codigo_incorrecto' || paso.motivo === 'llave_necesaria');
-    const otroIntento = paso.motivo === 'sin_respuesta' || paso.motivo === 'generico';
+    const conOtroCodigo = onOtroCodigo && (paso.motivo === 'codigo_incorrecto' || paso.motivo === 'llave_vencida' || paso.motivo === 'llave_necesaria');
     return (
       <Pantalla>
         <div className={e.centrado}>
@@ -257,10 +252,10 @@ export function PantallaOtraMesa({ restaurante, detalles, cambiarse: pedirCambio
           </Boton>
           {conOtroCodigo && (
             <Boton variante="secundario" onClick={onOtroCodigo}>
-              {paso.motivo === 'codigo_incorrecto' ? 'Escribir el código otra vez' : 'Escribir el código'}
+              {paso.motivo === 'llave_necesaria' ? 'Escribir el código' : 'Escribir el código otra vez'}
             </Boton>
           )}
-          {otroIntento && (
+          {paso.motivo === 'generico' && (
             <Boton variante="secundario" cargando={cambiando} onClick={() => void cambiarse()}>
               Cambiarme a esta mesa
             </Boton>

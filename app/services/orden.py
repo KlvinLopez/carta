@@ -73,6 +73,8 @@ cantidad, subir lo armado o confirmar, AC-42.22, T-4.23); 422
    esperar a los demás en `uq_sesion_viva_por_mesa` (INV-1). Así, dos personas que se cruzan
    (3 → 8 y 8 → 3) piden primero la misma y una espera, sin abrazo mortal. Nada que confirme a
    medias va entre las dos: `llaves.por_cifras` confirma un intento equivocado y se llama antes.
+   Quien se cambia retiene una mesa mientras espera la otra, hasta 3 s (`con_plazo_de_candado`), y
+   ese rato los comensales de la primera pueden recibir el 503 `SERVICIO_OCUPADO` de siempre.
 
 **Cerrar la cuenta** (T-3.8): `SELECT … FOR UPDATE` de la sesión y luego el `UPDATE` del
 miembro. Así, un `agregar` que llega a la vez espera y, al pasar, ve la cuenta cerrada (409), o

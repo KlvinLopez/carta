@@ -4,7 +4,8 @@ import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { crearServicioEntradaSimulado, errorSimulado, type OpcionesEntradaSimulado } from '../../mocks/servicioEntradaSimulado';
-import { PLATILLO_A } from '../../mocks/servicioOrdenSimulado';
+import { crearServicioOrdenSimulado, PLATILLO_A } from '../../mocks/servicioOrdenSimulado';
+import type { ServicioOrden } from '../orden/servicioOrden';
 import { leerLlaveDelEnlace, soltarLlaveDelEnlace } from './enlace';
 import { PantallaLlave } from './PantallaLlave';
 import { almacenArmadoDePrueba, armarDosGuacamoles, SECRETO } from './utilesPrueba';
@@ -14,13 +15,13 @@ function Destino() {
   return <p>En la mesa con el pase: {state?.entrada?.miembro.alias}</p>;
 }
 
-function montar(url: string, sim = crearServicioEntradaSimulado({ modo: 'llave' }), arm = almacenArmadoDePrueba()) {
+function montar(url: string, sim = crearServicioEntradaSimulado({ modo: 'llave' }), arm = almacenArmadoDePrueba(), servicioOrden?: ServicioOrden) {
   window.history.pushState(null, '', url);
   const u = userEvent.setup();
   render(
     <BrowserRouter>
       <Routes>
-        <Route path="/m/llave" element={<PantallaLlave servicio={sim.servicio} almacenArmado={arm.almacen} />} />
+        <Route path="/m/llave" element={<PantallaLlave servicio={sim.servicio} almacenArmado={arm.almacen} servicioOrden={servicioOrden} />} />
         <Route path="/m/mesa" element={<Destino />} />
       </Routes>
     </BrowserRouter>,
@@ -152,9 +153,12 @@ describe('leerLlaveDelEnlace', () => {
 
 describe('cambiarse de mesa con el QR de una llave (AC-34.6)', () => {
   const boton = (name: string) => screen.findByRole('button', { name });
-  /** Sigue en la mesa 7, abre el QR de la llave de la 8 y toca «Unirme»: «Ya estás en la mesa 7». */
+  const guardado = () => JSON.stringify({ ...window.localStorage }) + JSON.stringify({ ...window.sessionStorage });
+  /** Sigue en la mesa 7, con dos guacamoles armados, abre el QR de la llave de la 8 y toca «Unirme»: «Ya estás en la mesa 7». */
   async function desdeLaSiete(opciones: OpcionesEntradaSimulado = {}) {
-    const m = montar(`/m/llave#${SECRETO}`, crearServicioEntradaSimulado({ modo: 'llave', numeroMesa: 8, otraMesa: { numero: 7 }, ...opciones }));
+    const arm = almacenArmadoDePrueba();
+    armarDosGuacamoles(arm.almacen);
+    const m = montar(`/m/llave#${SECRETO}`, crearServicioEntradaSimulado({ modo: 'llave', numeroMesa: 8, otraMesa: { numero: 7 }, ...opciones }), arm);
     m.sim.darLlave({ cifras: '482913', secreto: SECRETO, cupo: 1 });
     await m.u.click(await boton('Unirme a la mesa'));
     await screen.findByRole('heading', { name: 'Ya estás en la mesa 7 de La Ceiba' });
@@ -164,7 +168,7 @@ describe('cambiarse de mesa con el QR de una llave (AC-34.6)', () => {
 
   // @ac AC-34.6
   it('un toque: la misma llave con `cambiarme`, sin «salir», y sigue en `/m/mesa` con el pase', async () => {
-    const { sim, u } = await desdeLaSiete();
+    const { sim, arm, u } = await desdeLaSiete();
     await u.click(await boton('Cambiarme a esta mesa'));
     expect(await screen.findByText(/En la mesa con el pase/)).toBeInTheDocument();
     expect(sim.llamadas.some((l) => l.metodo === 'salir')).toBe(false);
@@ -172,20 +176,22 @@ describe('cambiarse de mesa con el QR de una llave (AC-34.6)', () => {
     expect(primera!.argumentos[0]).not.toHaveProperty('cambiarme');
     expect(segunda!.argumentos[0]).toEqual({ ...(primera!.argumentos[0] as object), cambiarme: true });
     expect(sim.otraMesa()).toBe('fuera');
+    expect(arm.almacen.leerCualquiera()).toBeNull(); // lo armado subió con el cambio
   });
 
   // @ac AC-34.6
   it.each<[string, OpcionesEntradaSimulado, (sim: ReturnType<typeof crearServicioEntradaSimulado>) => void, RegExp]>([
     ['la 8 está llena', { ocupados: 12 }, () => undefined, /La mesa 8 ya está completa/],
     ['la llave venció', {}, (sim) => sim.vencerLlave(), /La entrada que te dieron para la otra mesa ya no vale. Pide que te den otra/],
-  ])('%s: dice por qué y sigue en la 7', async (_caso, opciones, alterar, motivo) => {
-    const { sim, u } = await desdeLaSiete(opciones);
+  ])('%s: dice por qué, sigue en la 7 y no se pierde lo armado', async (_caso, opciones, alterar, motivo) => {
+    const { sim, arm, u } = await desdeLaSiete(opciones);
     alterar(sim);
     await u.click(await boton('Cambiarme a esta mesa'));
     expect(await screen.findByRole('heading', { name: 'Sigues en la mesa 7' })).toBeInTheDocument();
     expect(screen.getByText(motivo)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /código/ })).toBeNull(); // con el QR no hay cifras que escribir
     expect(sim.otraMesa()).toBe('dentro');
+    expect(arm.almacen.leerCualquiera()?.items).toEqual([expect.objectContaining({ platillo_id: PLATILLO_A, cantidad: 2 })]);
     await u.click(await boton('Seguir en la mesa 7'));
     expect(await screen.findByText(/En la mesa con el pase/)).toBeInTheDocument();
   });
@@ -201,14 +207,40 @@ describe('cambiarse de mesa con el QR de una llave (AC-34.6)', () => {
   });
 
   // @ac AC-34.6
-  it('si se pierde la respuesta, revisa y recoge la misma entrada con la misma clave', async () => {
+  // @ac AC-42.11
+  it('si se pierde la respuesta, lo repite con la misma clave y recoge la misma entrada; el secreto no se guarda nunca', async () => {
     const { sim, u } = await desdeLaSiete();
     sim.perderRespuesta();
+    expect(guardado()).not.toContain(SECRETO);
     await u.click(await boton('Cambiarme a esta mesa'));
-    await u.click(await boton('Revisar ahora'));
+    await screen.findByRole('heading', { name: 'Estamos confirmando tu cambio de mesa' });
+    expect(guardado()).not.toContain(SECRETO);
+    await u.click(await boton('Intentarlo ahora'));
     expect(await screen.findByText(/En la mesa con el pase/)).toBeInTheDocument();
     const [, primera, repetida] = uniones(sim);
     expect(repetida!.argumentos.slice(0, 2)).toEqual(primera!.argumentos.slice(0, 2));
     expect(sim.lugaresUsados()).toBe(1);
+  });
+
+  // @ac AC-34.6
+  it.each<[string, OpcionesEntradaSimulado, string]>([
+    ['entra a la 8 con la llave que sigue en memoria', {}, ''],
+    ['si la 8 está llena, dice eso y no que siga en la 7', { ocupados: 12 }, 'Esta mesa ya está completa'],
+  ])('si al llamar al mesero la 7 ya se cerró, %s', async (_caso, opciones, dice) => {
+    const sim = crearServicioEntradaSimulado({ modo: 'llave', numeroMesa: 8, otraMesa: { numero: 7 }, ...opciones });
+    sim.conCargosPorPagar('Tienes consumo por pagar.'); // el 409 ya llega sin «Cambiarme»: sólo «Seguir» y «Llamar»
+    const orden = crearServicioOrdenSimulado();
+    orden.fallarUnaVez('llamarMesero', errorSimulado(410, 'SESION_CERRADA'));
+    const { u } = montar(`/m/llave#${SECRETO}`, sim, undefined, orden.servicio);
+    sim.darLlave({ cifras: '482913', secreto: SECRETO, cupo: 1 });
+    await u.click(await boton('Unirme a la mesa'));
+    const llamar = await boton('Llamar a mi mesero');
+    sim.cerrarLaOtra();
+    await u.click(llamar);
+    if (dice) expect(await screen.findByRole('heading', { name: dice })).toBeInTheDocument();
+    else expect(await screen.findByText(/En la mesa con el pase/)).toBeInTheDocument();
+    expect(uniones(sim)).toHaveLength(2);
+    expect(uniones(sim)[1]!.argumentos[0]).toMatchObject({ llave: SECRETO });
+    expect(uniones(sim)[1]!.argumentos[0]).not.toHaveProperty('cambiarme');
   });
 });

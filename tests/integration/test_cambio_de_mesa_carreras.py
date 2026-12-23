@@ -20,7 +20,6 @@ from dataclasses import dataclass, field
 from typing import Any
 from uuid import UUID, uuid4
 
-import asyncpg
 import pytest
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import DBAPIError
@@ -30,6 +29,7 @@ from app.core import idempotencia
 from app.core.errores import ErrorCarta
 from app.core.seguridad import Invitado, emitir_token_invitado
 from app.db.models import (
+    ClaveIdempotencia,
     Comanda,
     LlaveMesa,
     MarcaCiclo,
@@ -43,10 +43,14 @@ from app.services import ciclo, comanda, correcciones, entrada, llaves
 from app.services.entrada import AutorPersonal
 from app.services.sesion import Entrada
 from tests.avisos_pruebas import cliente_confirmado
+from tests.cambio_de_mesa_pruebas import foto_de_las_mesas
 from tests.comanda_pruebas import MesaReal, mesa_confirmada
 from tests.fabricas import codigo_de_mesa, hash_de_pin_de_prueba
+from tests.integration.test_disparador_avisos import Oyente, oyente
 from tests.invitado_pruebas import P, con_token
 from tests.llave_pruebas import SIN_LLAVE
+
+__all__ = ["oyente"]
 
 # En la CI, pocas: las pruebas «con pausa» fuerzan el cruce y no dependen de la suerte. Para
 # buscar cruces raros: `VUELTAS_CAMBIO=60 uv run pytest tests/integration/test_cambio_de_mesa_carreras.py`.
@@ -114,6 +118,19 @@ class Salon:
                 )
             )
             return {f[0]: f[1] for f in filas.all()}
+
+    def clave(self) -> str:
+        """Una `Idempotency-Key` que la fixture limpia al terminar."""
+        self.claves.append(str(uuid4()))
+        return self.claves[-1]
+
+    async def variante_comoda(self) -> None:
+        async with self.real.fabrica() as s:
+            await s.execute(
+                text("UPDATE restaurante SET variante_entrada = 'comoda' WHERE id = :r"),
+                {"r": self.real.restaurante_id},
+            )
+            await s.commit()
 
     async def estado(self, pase: Invitado) -> str:
         async with self.real.fabrica() as s:
@@ -216,8 +233,7 @@ async def test_ana_va_de_la_tres_a_la_ocho_mientras_beto_va_de_la_ocho_a_la_tres
 async def test_el_cruce_con_pausa_tampoco_se_interbloquea(
     salon: Salon, pausa_entre_las_dos_mesas: None
 ) -> None:
-    for _ in range(4):
-        await _cruzarse(salon)
+    await _cruzarse(salon)
 
 
 async def _las_dos_a_la_misma_mesa_libre(salon: Salon, *, anterior_primero: bool) -> None:
@@ -253,8 +269,7 @@ async def test_dos_dejan_la_misma_mesa_hacia_la_misma_mesa_libre(
 async def test_a_la_misma_mesa_libre_con_pausa(
     salon: Salon, anterior_primero: bool, pausa_entre_las_dos_mesas: None
 ) -> None:
-    for _ in range(3):
-        await _las_dos_a_la_misma_mesa_libre(salon, anterior_primero=anterior_primero)
+    await _las_dos_a_la_misma_mesa_libre(salon, anterior_primero=anterior_primero)
 
 
 @pytest.mark.ac("AC-34.6")
@@ -308,19 +323,34 @@ async def test_el_mismo_cambio_dos_veces_a_la_vez_es_uno(salon: Salon, misma_cla
         assert salidas == 1  # no se la saca dos veces
 
 
+def _en_medio(
+    monkeypatch: pytest.MonkeyPatch,
+    donde: Any,
+    nombre: str,
+    hacer: Callable[[], Awaitable[Any]],
+    *,
+    despues: bool = False,
+) -> None:
+    """La primera vez que se llama `donde.nombre`, `hacer` corre entero justo antes (o justo
+    después): el cruce, sin suerte. Lo que `hacer` llame ya usa la función de siempre."""
+    original = getattr(donde, nombre)
+
+    async def cruce(*args: Any, **k: Any) -> Any:
+        monkeypatch.setattr(donde, nombre, original)
+        if despues:
+            valor = await original(*args, **k)
+            await hacer()
+            return valor
+        await hacer()
+        return await original(*args, **k)
+
+    monkeypatch.setattr(donde, nombre, cruce)
+
+
 def _justo_antes_de_mirar_la_llave(
     monkeypatch: pytest.MonkeyPatch, via: str, antes: Callable[[], Awaitable[Any]]
 ) -> None:
-    """La primera vez que una entrada mira su llave, `antes` ya terminó: el cruce, sin suerte."""
-    nombre = "por_token" if via == "qr" else "por_cifras"
-    original = getattr(llaves, nombre)
-
-    async def mirar(*args: Any) -> Any:
-        monkeypatch.setattr(llaves, nombre, original)
-        await antes()
-        return await original(*args)
-
-    monkeypatch.setattr(llaves, nombre, mirar)
+    _en_medio(monkeypatch, llaves, "por_token" if via == "qr" else "por_cifras", antes)
 
 
 @pytest.mark.ac("AC-34.6")
@@ -396,6 +426,162 @@ async def test_unas_cifras_malas_cuentan_un_intento_aunque_el_pase_se_vaya_a_otr
     async with salon.real.fabrica() as s:
         assert await s.scalar(select(LlaveMesa.intentos).where(LlaveMesa.id == de_la_ocho.id)) == 1
     assert list((await salon.en_lugar(tres, ocho, nueve)).values()) == [nueve.id]
+
+
+@pytest.mark.ac("AC-34.6")
+async def test_se_cambia_justo_antes_de_que_la_segunda_mire_en_que_mesa_esta(
+    salon: Salon, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Las dos primeras lecturas son dos sentencias: el primer cambio puede confirmar entre las
+    dos. Con la llave de tres lugares, tomarla por alguien libre la sentaría dos veces."""
+    tres, ocho = await salon.mesa(), await salon.mesa()
+    (ana,) = await salon.sentar(tres)
+    dada = await salon.llave(ocho, cupo=3)
+    primera: list[Entrada] = []
+
+    async def se_cambia() -> None:
+        primera.append(await salon.cambiar(ana, dada))
+
+    _en_medio(monkeypatch, entrada, "_en_otra_mesa", se_cambia)
+    segunda = await salon.cambiar(ana, dada)
+    assert segunda.miembro.id == primera[0].miembro.id
+    assert await salon.en_lugar(tres, ocho) == {segunda.miembro.id: ocho.id}
+    assert await salon.gastados(dada) == 1
+
+
+@pytest.mark.ac("AC-34.6", "AC-01.4")
+@pytest.mark.parametrize("con", ["qr", "cifras", "nada", "nada_y_liberan"])
+async def test_volver_a_la_mesa_que_acaba_de_dejar_no_la_sienta_dos_veces(
+    salon: Salon, monkeypatch: pytest.MonkeyPatch, con: str
+) -> None:
+    """Una petición a «su mesa» (la 3) pasa las comprobaciones, el cambio a la 8 confirma y ella
+    toma la 3 después: ya no es alguien que vuelve ni alguien libre, es quien se cambió."""
+    tres, ocho = await salon.mesa(), await salon.mesa()
+    ana, _ = await salon.sentar(tres, 2)
+    de_la_tres, de_la_ocho = await salon.llave(tres), await salon.llave(ocho)
+    datos: dict[str, Any] = {
+        "qr": {"llave": de_la_tres.token},
+        "cifras": {"cifras": de_la_tres.cifras},
+    }
+    if con.startswith("nada"):
+        await salon.variante_comoda()
+    entradas: list[Entrada] = []
+
+    async def se_cambia() -> None:
+        entradas.append(await salon.cambiar(ana, de_la_ocho))
+        if con == "nada_y_liberan":
+            async with salon.real.fabrica() as s:
+                await _liberar(salon, s, ana)
+
+    _en_medio(monkeypatch, entrada, "_de_esta_mesa", se_cambia, despues=con != "nada_y_liberan")
+    async with salon.real.fabrica() as s:
+        with pytest.raises(ErrorCarta) as error:
+            await entrada.entrar(s, tres.codigo_publico, ana, **datos.get(con, {}))
+    assert error.value.codigo == "YA_EN_OTRA_MESA"
+    assert error.value.detalles["mesa_numero"] == ocho.numero
+    en_lugar = await salon.en_lugar(tres, ocho)
+    assert [m for m, mesa_id in en_lugar.items() if mesa_id == ocho.id] == [entradas[0].miembro.id]
+    assert list(en_lugar.values()).count(tres.id) == (0 if con == "nada_y_liberan" else 1)
+    assert await salon.gastados(de_la_tres) == 0
+
+
+@pytest.mark.ac("AC-34.6", "AC-34.3")
+async def test_si_validan_su_pago_justo_antes_no_se_la_saca_de_ningun_lado(
+    salon: Salon, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Ana estaba sin pagar al mirar y pagada al bloquear la 3: ya está libre. Su cuenta en la 3
+    se queda `pagada` (no `retirado`) y no hay ningún cambio que seguir."""
+    tres, ocho = await salon.mesa(), await salon.mesa()
+    ana, _ = await salon.sentar(tres, 2)
+    async with salon.real.fabrica() as s:
+        await ciclo.cerrar_mi_cuenta(s, ana, pendientes="descartar")
+    dada = await salon.llave(ocho)
+
+    async def validan() -> None:
+        async with salon.real.fabrica() as s:
+            await _validar(salon, s, ana)
+
+    _justo_antes_de_mirar_la_llave(monkeypatch, "qr", validan)
+    entra = await salon.cambiar(ana, dada)
+    assert await salon.estado(ana) == "pagada"
+    assert await salon.estado(entra.invitado) == "activo"
+    ambito = idempotencia.ambito("cambio", ana.miembro_id)
+    assert await salon.contar(ClaveIdempotencia, ClaveIdempotencia.ambito == ambito) == 0
+
+
+# ---------------------------------------------------------------------------
+# El mismo intento dos veces a la vez, sin venir de ninguna mesa
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.ac("AC-42.6", "AC-42.9")
+@pytest.mark.parametrize("cambiarme", [True, False])
+@pytest.mark.parametrize(("via", "cupo"), [("qr", 1), ("qr", 3), ("cifras", 1), ("cifras", 3)])
+async def test_el_mismo_intento_dos_veces_a_la_vez_es_una_sola_entrada(
+    salon: Salon, monkeypatch: pytest.MonkeyPatch, via: str, cupo: int, cambiarme: bool
+) -> None:
+    """La misma `Idempotency-Key`: el primero entra justo cuando el segundo ya buscó la repetición.
+    Con lugares de sobra no se gasta otro; sin ellos, el rechazo ya no es verdad."""
+    ocho = await salon.mesa()
+    dada = await salon.llave(ocho, cupo=cupo)
+    con = {"llave": dada.token} if via == "qr" else {"cifras": dada.cifras}
+    clave = salon.clave()
+    entradas: list[Entrada] = []
+
+    async def entra() -> None:
+        async with salon.real.fabrica() as s:
+            entradas.append(
+                await entrada.entrar(
+                    s, ocho.codigo_publico, None, clave=clave, cambiarme=cambiarme, **con
+                )
+            )
+
+    _justo_antes_de_mirar_la_llave(monkeypatch, via, entra)
+    await entra()
+    primera, segunda = entradas
+    assert segunda.miembro.id == primera.miembro.id and segunda.repetida
+    assert await salon.en_lugar(ocho) == {primera.miembro.id: ocho.id}
+    assert await salon.gastados(dada) == 1
+
+
+@pytest.mark.ac("AC-42.6", "AC-42.13")
+@pytest.mark.parametrize("como", ["qr", "ventana"])
+async def test_el_mismo_intento_a_la_vez_y_sin_forzar_nada(salon: Salon, como: str) -> None:
+    if como == "ventana":
+        await salon.variante_comoda()
+    for _ in range(VUELTAS):
+        ocho = await salon.mesa()
+        dada = await salon.llave(ocho, cupo=3)
+        clave = salon.clave()
+
+        async def entra(
+            ocho: Mesa = ocho, dada: llaves.LlaveDada = dada, clave: str = clave
+        ) -> Entrada:
+            async with salon.real.fabrica() as s:
+                con = {"llave": dada.token} if como == "qr" else {}
+                return await entrada.entrar(s, ocho.codigo_publico, None, clave=clave, **con)
+
+        resultados = await a_la_vez(entra(), entra(), entra())
+        assert all(isinstance(r, Entrada) for r in resultados), resultados
+        assert len({r.miembro.id for r in resultados}) == 1
+        assert len(await salon.en_lugar(ocho)) == 1
+
+
+@pytest.mark.ac("AC-42.6")
+async def test_un_rechazo_de_verdad_con_la_clave_de_antes_sigue_siendo_un_rechazo(
+    salon: Salon,
+) -> None:
+    """Quien entró con esa clave ya salió: la repetición no la devuelve y la llave no tiene más
+    lugares. Es un rechazo, no una vuelta que nunca acaba."""
+    ocho = await salon.mesa()
+    dada = await salon.llave(ocho, cupo=1)
+    clave = salon.clave()
+    primera = await salon.entrar(None, dada, clave=clave)
+    async with salon.real.fabrica() as s:
+        await entrada.salir(s, primera.invitado)
+    with pytest.raises(ErrorCarta) as error:
+        await salon.entrar(None, dada, clave=clave)
+    assert error.value.codigo == "LLAVE_VENCIDA"
 
 
 @pytest.mark.ac("AC-34.1", "AC-34.6")
@@ -505,9 +691,9 @@ ACCIONES: dict[str, Accion] = {
 async def test_el_cambio_mientras_el_personal_mueve_una_de_las_dos_mesas(
     salon: Salon, accion: str, en: str
 ) -> None:
-    """Ana y Beto en la 3, Carla en la 8. En la 3 la acción es sobre Ana, que se está yendo."""
-    vistos: set[str] = set()
-    for vuelta in range(VUELTAS):
+    """Ana y Beto en la 3, Carla en la 8. En la 3 la acción es sobre Ana, que se está yendo. Una
+    vuelta por cada retraso del personal (0, 4, 8 y 12 ms)."""
+    for vuelta in range(max(VUELTAS // 2, 1)):
         tres, ocho = await salon.mesa(), await salon.mesa()
         ana, beto = await salon.sentar(tres, 2)
         (carla,) = await salon.sentar(ocho)
@@ -533,7 +719,6 @@ async def test_el_cambio_mientras_el_personal_mueve_una_de_las_dos_mesas(
 
         assert codigo(personal) in {None, *RECHAZOS_DEL_PERSONAL}, personal
         assert codigo(cambio) in {None, *RECHAZOS_DEL_CAMBIO}, cambio
-        vistos.add(f"{codigo(cambio)}/{codigo(personal)}")
         en_lugar = await salon.en_lugar(tres, ocho)
         antes = await salon.estado(ana)
         if isinstance(cambio, Entrada):
@@ -556,8 +741,6 @@ async def test_el_cambio_mientras_el_personal_mueve_una_de_las_dos_mesas(
             )
             <= 2
         )
-    assert vistos  # se ve con `-rA` qué cruces salieron
-    print(accion, en, sorted(vistos))
 
 
 @pytest.mark.ac("AC-34.6", "AC-34.4")
@@ -650,7 +833,11 @@ async def test_una_mesa_ocupada_responde_503_y_no_cambia_nada(
     monkeypatch.setattr("app.services.orden.PLAZO_CANDADO_COMENSAL_MS", 200)
     tres, ocho = await salon.dos_mesas(anterior_primero=anterior_primero)
     (ana,), (carla,) = await salon.sentar(tres), await salon.sentar(ocho)
+    await salon.real.agregar(ana)
+    await salon.real.confirmar(ana)  # la ronda sale con ella: que no se pierda nada de eso
     dada = await salon.llave(ocho)
+    async with salon.real.fabrica() as s:
+        foto = await foto_de_las_mesas(s, tres.id, ocho.id)
     cliente = await cliente_confirmado()
     async with cliente, salon.real.fabrica() as quien_retiene:
         await quien_retiene.execute(
@@ -667,8 +854,8 @@ async def test_una_mesa_ocupada_responde_503_y_no_cambia_nada(
         assert respuesta.status_code == 503, respuesta.text
         assert respuesta.json()["error"]["codigo"] == "SERVICIO_OCUPADO"
         assert "retry-after" in respuesta.headers and "set-cookie" not in respuesta.headers
-    assert await salon.en_lugar(tres, ocho) == {ana.miembro_id: tres.id, carla.miembro_id: ocho.id}
-    assert await salon.gastados(dada) == 0
+    async with salon.real.fabrica() as s:
+        assert await foto_de_las_mesas(s, tres.id, ocho.id) == foto
 
 
 @pytest.mark.ac("AC-34.6")
@@ -698,7 +885,7 @@ async def test_si_la_base_falla_al_confirmar_no_queda_a_medias(
 
 @pytest.mark.ac("AC-34.6", "AC-02.3")
 async def test_avisa_a_las_dos_mesas_y_al_piso_y_un_rechazo_a_nadie(
-    salon: Salon, motor_pruebas: AsyncEngine
+    salon: Salon, oyente: Oyente
 ) -> None:
     tres, ocho = await salon.mesa(), await salon.mesa()
     ana, beto = await salon.sentar(tres, 2)
@@ -706,31 +893,21 @@ async def test_avisa_a_las_dos_mesas_y_al_piso_y_un_rechazo_a_nadie(
     dada = await salon.llave(ocho)
     await salon.real.agregar(beto)
     await salon.real.confirmar(beto)
-    url = motor_pruebas.url.set(drivername="postgresql").render_as_string(hide_password=False)
-    escucha = await asyncpg.connect(url)
-    avisos: list[tuple[str, str]] = []
-    try:
-        for canal in ("carta_mesa", "carta_restaurante"):
-            await escucha.add_listener(canal, lambda _c, _p, cual, que: avisos.append((cual, que)))
-        await asyncio.sleep(0.3)
-        avisos.clear()
-        await ciclo_cerrar(salon, carla)
-        await asyncio.sleep(0.3)
-        avisos.clear()
-        with pytest.raises(ErrorCarta) as rechazo:
-            await salon.cambiar(ana, dada)
-        await asyncio.sleep(0.3)
-        assert rechazo.value.codigo == "MESA_CERRANDO_CUENTA" and avisos == []
 
-        async with salon.real.fabrica() as s:
-            await ciclo.reabrir_mesa(s, salon.real.restaurante_id, carla.sesion_id, salon.autor)
-        await asyncio.sleep(0.3)
-        avisos.clear()
+    async def nuevos(desde: int) -> set[tuple[str, str]]:
+        return set((await oyente.esperar())[desde:])
+
+    await ciclo_cerrar(salon, carla)
+    antes = len(await oyente.esperar())
+    with pytest.raises(ErrorCarta) as rechazo:
         await salon.cambiar(ana, dada)
-        await asyncio.sleep(0.3)
-    finally:
-        await escucha.close()
-    assert set(avisos) == {
+    assert rechazo.value.codigo == "MESA_CERRANDO_CUENTA" and await nuevos(antes) == set()
+
+    async with salon.real.fabrica() as s:
+        await ciclo.reabrir_mesa(s, salon.real.restaurante_id, carla.sesion_id, salon.autor)
+    antes = len(await oyente.esperar())
+    await salon.cambiar(ana, dada)
+    assert await nuevos(antes) == {
         ("carta_mesa", str(ana.sesion_id)),
         ("carta_mesa", str(carla.sesion_id)),
         ("carta_restaurante", str(salon.real.restaurante_id)),

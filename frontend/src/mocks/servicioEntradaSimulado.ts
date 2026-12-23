@@ -125,6 +125,13 @@ export function crearServicioEntradaSimulado(opciones: OpcionesEntradaSimulado =
   const modoLlave = opciones.modo === 'llave';
   let llaveVigente: (LlaveSimulada & { usadas: number }) | null = null;
   let llavesDadas = 0;
+  /** Las cifras de las llaves que ya no están en curso: el servidor las reconoce y dice `LLAVE_VENCIDA` (I3 de `llaves.por_cifras`). */
+  const cifrasDeAntes = new Set<string>();
+  const ponerLlave = (llave: LlaveSimulada | null) => {
+    if (llaveVigente) cifrasDeAntes.add(llaveVigente.cifras);
+    llaveVigente = llave && { ...llave, usadas: 0 };
+  };
+  const llaveVencida = () => errorSimulado(409, 'LLAVE_VENCIDA', 'Esta entrada ya no vale. Pide que te den otra.');
   /** Lo que subió a la orden de quien se unió y lo que el servidor dijo que no subía. */
   let subidos: DatosUnirse['orden'] = [];
   let noSubenIds: string[] = [];
@@ -284,9 +291,12 @@ export function crearServicioEntradaSimulado(opciones: OpcionesEntradaSimulado =
       let actual = pase === 'otra' ? undefined : miembros.find((m) => m.id === yo);
       if (!actual) {
         if (datos.llave !== undefined) {
-          if (!llaveVigente || llaveVigente.secreto !== datos.llave || llaveVigente.usadas >= llaveVigente.cupo) throw errorSimulado(409, 'LLAVE_VENCIDA', 'Esta entrada ya no vale. Pide que te den otra.');
+          if (!llaveVigente || llaveVigente.secreto !== datos.llave || llaveVigente.usadas >= llaveVigente.cupo) throw llaveVencida();
         } else if (datos.cifras !== undefined) {
-          if (!llaveVigente || llaveVigente.cifras !== datos.cifras.replace(/[\s-]/g, '') || llaveVigente.usadas >= llaveVigente.cupo) throw errorSimulado(409, 'CODIGO_INCORRECTO', 'Ese código no es.');
+          const cifras = datos.cifras.replace(/[\s-]/g, '');
+          const esLaVigente = llaveVigente?.cifras === cifras;
+          if (esLaVigente ? llaveVigente!.usadas >= llaveVigente!.cupo : cifrasDeAntes.has(cifras)) throw llaveVencida();
+          if (!esLaVigente) throw errorSimulado(409, 'CODIGO_INCORRECTO', 'Ese código no es.');
         } else if (!(opciones.variante === 'comoda' && comodaAbierta)) {
           throw llaveNecesaria();
         }
@@ -326,7 +336,7 @@ export function crearServicioEntradaSimulado(opciones: OpcionesEntradaSimulado =
       llavesDadas += 1;
       const cifras = String(731900 + llavesDadas).padStart(6, '0');
       const secreto = `secreto-de-la-llave-${llavesDadas}-aaaaaaaa`;
-      llaveVigente = { cifras, secreto, cupo: 1, usadas: 0 };
+      ponerLlave({ cifras, secreto, cupo: 1 });
       const dada: LlaveDada = {
         cifras,
         enlace: `https://carta.example/m/llave#${secreto}`,
@@ -554,11 +564,11 @@ export function crearServicioEntradaSimulado(opciones: OpcionesEntradaSimulado =
     },
     /** La llave del personal en curso (modo `llave`): lo que se teclea o lleva el QR para unirse. */
     darLlave(llave: LlaveSimulada) {
-      llaveVigente = { ...llave, usadas: 0 };
+      ponerLlave(llave);
     },
     /** La llave en curso ya no vale (venció o la sustituyó otra): sus cifras y su QR dan 409. */
     vencerLlave() {
-      llaveVigente = null;
+      ponerLlave(null);
     },
     /** Variante cómoda: la ventana de la mesa nueva está abierta (`entrar` sin llave une) o ya se cerró. */
     abrirVentanaComoda(abierta: boolean) {

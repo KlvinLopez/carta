@@ -29,8 +29,9 @@
  * mismas comprobaciones de 44 px y de desbordes.
  *
  * T-4.45 («Cambiarme a esta mesa», AC-34.6), en las mismas dos medidas y con las mismas comprobaciones: la persona sigue en la
- * mesa 7, escanea la 8 y toca el botón. cambio-llena, cambio-cerrando, cambio-codigo («Ese código no es»), cambio-llave (el QR
- * de una llave que venció), cambio-con-deuda, cambio-limite, cambio-revisando (se perdió la respuesta) y cambio-no-se-hizo.
+ * mesa 7, escanea la 8 y toca el botón. cambio-llena, cambio-cerrando, cambio-codigo («Ese código no es»), cambio-vencida (las
+ * cifras de una llave que ya no vale), cambio-llave (su QR), cambio-con-deuda, cambio-limite y cambio-sin-confirmar (no llega
+ * la respuesta).
  *
  * También **comprueba** y sale con código ≠ 0 si: algún control tocable del menú o de la hoja mide menos
  * de 44 px de alto, el botón «Ver N platillos» queda fuera de la ventana al abrir la hoja, o el detalle del platillo
@@ -166,11 +167,11 @@ try {
     localStorage.setItem('carta:invitado:v1', JSON.stringify({ miembro: MIEMBRO_EN_LA_OTRA, sesion: SESION_DE_LA_OTRA }));
     window.__antesDelCambio = () => {
       if (modo === 'cerrando') entrada.cerrarCuentaDeLaMesa();
-      if (modo === 'codigo' || modo === 'llave') entrada.vencerLlave();
+      if (modo === 'codigo') entrada.fallarUnaVez('unirse', errorSimulado(409, 'CODIGO_INCORRECTO'));
+      if (modo === 'vencida' || modo === 'llave') entrada.vencerLlave();
       if (modo === 'con-deuda') entrada.conCargosPorPagar('Tienes platillos por servir.');
       if (modo === 'limite') entrada.fallarUnaVez('unirse', errorSimulado(429, 'DEMASIADAS_PETICIONES'));
-      if (modo === 'revisando') { entrada.fallarUnaVez('unirse', errorSimulado(0, 'SIN_RED')); entrada.retener('estado'); }
-      if (modo === 'no-se-hizo') entrada.fallarUnaVez('unirse', errorSimulado(0, 'SIN_RED'));
+      if (modo === 'sin-confirmar') for (let i = 0; i < 9; i += 1) entrada.fallarUnaVez('unirse', errorSimulado(503, 'SERVICIO_OCUPADO'));
     };
     const almacenArmado = crearAlmacenArmado();
     almacenArmado.limpiar();
@@ -570,11 +571,11 @@ try {
     llena: 'Sigues en la mesa 7',
     cerrando: 'Sigues en la mesa 7',
     codigo: 'Sigues en la mesa 7',
+    vencida: 'Sigues en la mesa 7',
     llave: 'Sigues en la mesa 7',
     'con-deuda': 'Ya estás en la mesa 7 de La Ceiba',
     limite: 'Ya estás en la mesa 7 de La Ceiba',
-    revisando: 'Estamos revisando en qué mesa quedaste',
-    'no-se-hizo': 'Sigues en la mesa 7',
+    'sin-confirmar': 'Estamos confirmando tu cambio de mesa',
   };
   for (const [ancho, alto] of [[375, 667], [820, 1180]]) {
     await pagina.setViewportSize({ width: ancho, height: alto });

@@ -23,10 +23,11 @@
  *  10. la línea sale con `Sec-Fetch-Site: same-origin` y `Sec-Fetch-Mode: cors` (si no, T-3.20 responde 403);
  *  11. (T-4.34) al liberar la mesa el personal, la línea manda `fin`, la pantalla dice «La mesa se cerró» y no queda
  *      línea ni lectura.
- *  12. (T-4.45, AC-34.6) «Cambiarme a esta mesa» con las cifras: una sola entrada, sin «salir», y las dos mesas se enteran;
+ *  12. (T-4.45, AC-34.6) «Cambiarme a esta mesa» con las cifras: una sola entrada, sin «salir», las dos mesas se enteran y una copia
+ *      del pase de antes ya no vale por el nuevo;
  *  13. la mesa nueva está completa: la pantalla dice cuál, «Seguir en la mesa N» vuelve a la suya y su orden sigue confirmada;
- *  14. el servidor hace el cambio y la respuesta se pierde: la pantalla no afirma nada y recoge la misma entrada sola, sin
- *      gastar otro lugar de la llave.
+ *  14. el servidor hace el cambio y la respuesta se pierde: la pantalla no afirma nada, repite el mismo intento sola y
+ *      recoge la misma entrada, sin gastar otro lugar de la llave.
  * Las comprobaciones 1–3 necesitan la ruta real (`GET /p/sesion/eventos`, T-3.20). Si la ruta aún responde el
  * 404 del contrato salen como `pendiente` y el guion termina con código 2 (no es éxito). Cualquier fallo: código 1.
  */
@@ -181,6 +182,12 @@ async function cambioDeMesa(navegador) {
     await titulo(`Ya estás en la mesa ${suya.numero} de La Ceiba`).waitFor({ timeout: 15_000 });
   };
   const cambiarme = () => pagina.getByRole('button', { name: 'Cambiarme a esta mesa' }).click();
+  /** La cookie del comensal de ese teléfono; vive en memoria y nunca se imprime. */
+  const paseDe = async (contexto) => (await contexto.cookies(`${ORIGEN}/api/v1/p/sesion`)).map((c) => `${c.name}=${c.value}`).join('; ');
+  const esComensal = async (pase, mesa) => {
+    const r = await fetch(`${ORIGEN}/api/v1/p/mesa/ver`, { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: pase }, body: JSON.stringify({ codigo_mesa: mesa.codigo }) });
+    return (await r.json()).soy_comensal;
+  };
   const yaSentada = () => pagina.getByRole('button', { name: /^Mi orden/ }).waitFor({ timeout: 15_000 }).then(() => true, () => false);
 
   // 12. El cambio, con algo confirmado y sin enviar en la mesa que deja.
@@ -188,15 +195,18 @@ async function cambioDeMesa(navegador) {
   const pedido = await pedir();
   await escanear(a, de);
   const [entradasAntes, lugaresAntes] = [entradas(), gastados(a)];
+  const deAntes = await paseDe(ana.contexto); // una copia del pase de la mesa que deja
   await cambiarme();
   const dentro = await yaSentada();
   const llegaron = await esperarA(() => personas(caro.pagina, 2), { plazo: 5000 });
   const seFue = await esperarA(async () => !(await personas(beto.pagina, 2)), { plazo: 5000 });
   const base12 = [enLaMesa(de), enLaMesa(a), gastados(a) - lugaresAntes];
+  // El teléfono ya leyó su mesa con el pase nuevo: el de antes no dice dónde está ni vale por él.
+  const suya = [await esComensal(await paseDe(ana.contexto), a), await esComensal(deAntes, a)];
   comprobar(
-    '«Cambiarme a esta mesa» es una sola entrada, sin «salir», y las dos mesas se enteran',
-    pedido.every((e) => e === 200 || e === 201) && dentro && entradas() - entradasAntes === 1 && salidas() === 0 && llegaron && seFue && String(base12) === '1,2,1',
-    `pedir ${pedido}, dentro ${dentro}, entradas ${entradas() - entradasAntes}, salidas ${salidas()}, la nueva lo ve ${llegaron}, la anterior lo ve ${seFue}, base ${base12}`,
+    '«Cambiarme a esta mesa» es una sola entrada, sin «salir», las dos mesas se enteran y el pase de antes deja de valer',
+    pedido.every((e) => e === 200 || e === 201) && dentro && entradas() - entradasAntes === 1 && salidas() === 0 && llegaron && seFue && String(base12) === '1,2,1' && String(suya) === 'true,false',
+    `pedir ${pedido}, dentro ${dentro}, entradas ${entradas() - entradasAntes}, salidas ${salidas()}, la nueva lo ve ${llegaron}, la anterior lo ve ${seFue}, base ${base12}, vale el nuevo y el de antes ${suya}`,
   );
 
   // 13. Ahora está en `a` con su orden confirmada; `de` se llena y no la acepta.
@@ -224,19 +234,19 @@ async function cambioDeMesa(navegador) {
   await pagina.route(`${ORIGEN}/api/v1/p/sesion/entrar`, async (ruta) => {
     if (perdidas > 0) return ruta.fallback();
     perdidas += 1;
-    const cookie = (await ana.contexto.cookies()).map((c) => `${c.name}=${c.value}`).join('; ');
+    const cookie = await paseDe(ana.contexto);
     const cabeceras = ruta.request().headers();
     // Desde Node, para que el navegador no guarde la cookie nueva: la respuesta se perdió entera.
     await fetch(ruta.request().url(), { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie, 'Idempotency-Key': cabeceras['idempotency-key'] }, body: ruta.request().postData() });
     await ruta.abort('connectionreset');
   });
   await cambiarme();
-  const noAfirma = await titulo('Estamos revisando en qué mesa quedaste').waitFor({ timeout: 5000 }).then(() => true, () => false);
+  const noAfirma = await titulo('Estamos confirmando tu cambio de mesa').waitFor({ timeout: 5000 }).then(() => true, () => false);
   const hechoYa = enLaMesa(a) === 1;
   const recogida = await yaSentada();
   const base14 = [enLaMesa(de), enLaMesa(a), gastados(de) - lugares14];
   comprobar(
-    'si la respuesta del cambio se pierde, no afirma nada y recoge la misma entrada sin gastar otro lugar',
+    'si la respuesta del cambio se pierde, no afirma nada, repite el mismo intento y recoge la misma entrada sin gastar otro lugar',
     perdidas === 1 && noAfirma && hechoYa && recogida && String(base14) === '12,1,1',
     `perdidas ${perdidas}, no afirma ${noAfirma}, hecho ${hechoYa}, recogida ${recogida}, base ${base14}`,
   );

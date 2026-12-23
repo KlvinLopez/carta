@@ -8,20 +8,21 @@ import { ordenParaSubir } from '../armado/servicioArmado';
 import { useCambio } from '../entrada/cambio';
 import { crearClaveDeIntento } from '../entrada/claveDeIntento';
 import { claseDeError, detallesDeRechazo, esTransitorio, type ClaseError, type DetallesRechazo } from '../entrada/errores';
-import { espejoLocal, type Espejo } from '../entrada/espejo';
 import estilosEntrada from '../entrada/Entrada.module.css';
 import { PantallaError } from '../entrada/PantallaError';
 import { PantallaOtraMesa } from '../entrada/PantallaOtraMesa';
 import { servicioEntradaReal } from '../entrada/PantallaEntrada';
 import type { DatosUnirse, EntrarRespuesta, ServicioEntrada } from '../entrada/servicio';
 import { useFocoEnTitulo } from '../entrada/useFocoEnTitulo';
+import type { ServicioOrden } from '../orden/servicioOrden';
 import { leerLlaveDelEnlace, soltarLlaveDelEnlace } from './enlace';
 import { MENSAJES_UNIRSE } from './HojaUnirme';
 
 export interface PropsPantallaLlave {
   servicio?: ServicioEntrada;
   almacenArmado?: AlmacenArmado;
-  espejo?: Espejo;
+  /** «Llamar a mi mesero» desde «ya estás en la mesa N»; por omisión, el real. */
+  servicioOrden?: ServicioOrden;
 }
 
 type Fallo = { clase: ClaseError; detalles: DetallesRechazo };
@@ -32,7 +33,7 @@ type Fallo = { clase: ClaseError; detalles: DetallesRechazo };
  * Se une con un toque —lo armado antes sube con la persona— y sigue en `/m/mesa`, que lee su mesa con el pase. Una llave
  * que ya no vale, o una dirección sin secreto, dicen lo mismo: «Esta entrada ya no vale».
  */
-export function PantallaLlave({ servicio = servicioEntradaReal, almacenArmado = almacenArmadoLocal, espejo = espejoLocal }: PropsPantallaLlave) {
+export function PantallaLlave({ servicio = servicioEntradaReal, almacenArmado = almacenArmadoLocal, servicioOrden }: PropsPantallaLlave) {
   // Antes de pintar: el secreto sale de la barra en el primer render.
   const [secreto] = useState(() => leerLlaveDelEnlace());
   const navigate = useNavigate();
@@ -64,9 +65,7 @@ export function PantallaLlave({ servicio = servicioEntradaReal, almacenArmado = 
   };
   const cambio = useCambio({
     servicio,
-    espejo,
     entrada: () => ultimaEntrada.current ?? { llave: secreto ?? undefined, minutosMenu: 0, orden: [] },
-    mesaDeAntes: () => fallo?.detalles.mesaNumero ?? null,
     alEntrar: yaEnLaMesa,
     alCaminoNormal: alFallar,
   });
@@ -114,6 +113,12 @@ export function PantallaLlave({ servicio = servicioEntradaReal, almacenArmado = 
         restaurante={fallo.detalles.restauranteNombre}
         detalles={fallo.detalles}
         {...cambio}
+        servicioOrden={servicioOrden}
+        // La mesa de antes ya se cerró: la llave sigue en memoria y con ella entra directo, como cualquiera.
+        onVolverAEntrar={() => {
+          setFallo(null);
+          void unirse();
+        }}
         onSeguir={() => navigate('/m/mesa', { state: { restaurante: fallo.detalles.restauranteSlug ? { nombre: fallo.detalles.restauranteNombre ?? '', slug: fallo.detalles.restauranteSlug } : null } })}
       />
     );

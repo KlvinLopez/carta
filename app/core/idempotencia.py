@@ -166,6 +166,15 @@ async def guardar(
     )
 
 
+async def olvidar(sesion: AsyncSession, ambito_: str) -> None:
+    """Borra las respuestas guardadas de un ámbito, en la transacción de quien llama."""
+    await sesion.execute(
+        delete(ClaveIdempotencia)
+        .where(ClaveIdempotencia.ambito == ambito_)
+        .execution_options(synchronize_session=False)
+    )
+
+
 async def purgar(
     sesion: AsyncSession,
     *,

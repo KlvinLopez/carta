@@ -15,7 +15,7 @@ import type { DatosUnirse } from './servicio';
 const LA_CEIBA = { nombre: 'La Ceiba', slug: 'la-ceiba' };
 const CAMBIARME = 'Cambiarme a esta mesa';
 const SIGUES = 'Sigues en la mesa 7';
-const REVISANDO = 'Estamos revisando en qué mesa quedaste';
+const SIN_CONFIRMAR = 'Estamos confirmando tu cambio de mesa';
 const SIN_RED = errorSimulado(0, 'SIN_RED', 'Sin red.');
 
 const boton = (nombre: string | RegExp) => screen.getByRole('button', { name: nombre });
@@ -32,8 +32,8 @@ async function escribirElCodigo(m: Mesa, cifras = CIFRAS) {
 }
 
 /** Hasta «Ya estás en la mesa 7», con dos guacamoles armados mientras veía el menú de la 8. */
-async function anaEnLaOcho({ entrada, conEspejo = true }: { entrada?: OpcionesEntradaSimulado; conEspejo?: boolean } = {}) {
-  if (conEspejo) window.localStorage.setItem('carta:invitado:v1', JSON.stringify({ miembro: MIEMBRO_EN_LA_OTRA, sesion: SESION_DE_LA_OTRA }));
+async function anaEnLaOcho({ entrada }: { entrada?: OpcionesEntradaSimulado } = {}) {
+  window.localStorage.setItem('carta:invitado:v1', JSON.stringify({ miembro: MIEMBRO_EN_LA_OTRA, sesion: SESION_DE_LA_OTRA }));
   const { almacen } = almacenArmadoDePrueba();
   armarDosGuacamoles(almacen);
   const irAMesa = vi.fn();
@@ -73,6 +73,16 @@ describe('«Cambiarme a esta mesa» en un solo paso (AC-34.6)', () => {
   });
 
   // @ac AC-34.6
+  it('en cuanto entra a la 8 lee su mesa: con esa lectura el servidor deja de aceptar el pase de la 7', async () => {
+    const m = await anaEnLaOcho();
+    expect(veces(m, 'estado')).toBe(0);
+    await m.u.click(boton(CAMBIARME));
+    await sentadoEnLaOcho();
+    await avanzar(50);
+    expect(veces(m, 'estado')).toBeGreaterThanOrEqual(1);
+  });
+
+  // @ac AC-34.6
   it('lo armado sube con el cambio, sale del teléfono, y lo que no subió se dice con su nombre', async () => {
     const m = await anaEnLaOcho();
     m.entrada.noSuben([PLATILLO_A]);
@@ -87,7 +97,8 @@ describe('«Cambiarme a esta mesa» en un solo paso (AC-34.6)', () => {
   it.each<[string, OpcionesEntradaSimulado, (m: Mesa) => void, RegExp]>([
     ['llena', { ocupados: 12 }, () => undefined, /La mesa 8 ya está completa/],
     ['cerrando su cuenta', {}, (m) => m.entrada.cerrarCuentaDeLaMesa(), /La mesa 8 está cerrando su cuenta/],
-    ['con un código que ya no vale', {}, (m) => m.entrada.vencerLlave(), /Ese código no es, así que no pudiste entrar a la mesa 8/],
+    ['con un código que no es', {}, (m) => m.entrada.fallarUnaVez('unirse', errorSimulado(409, 'CODIGO_INCORRECTO')), /Ese código no es, así que no pudiste entrar a la mesa 8/],
+    ['con un código que ya no vale', {}, (m) => m.entrada.vencerLlave(), /La entrada que te dieron para la mesa 8 ya no vale. Pide que te den otra/],
     ['con el QR regenerado', {}, (m) => m.entrada.fallarUnaVez('unirse', errorSimulado(404, 'MESA_NO_ENCONTRADA')), /La mesa 8 ya no está disponible/],
     ['de un restaurante que se dio de baja', {}, (m) => m.entrada.fallarUnaVez('unirse', errorSimulado(410, 'SESION_CERRADA')), /La mesa 8 ya no está disponible/],
     ['con la ventana cómoda cerrada', {}, (m) => m.entrada.fallarUnaVez('unirse', errorSimulado(409, 'LLAVE_NECESARIA')), /Para entrar a la mesa 8, tu mesero te da la entrada/],
@@ -110,17 +121,49 @@ describe('«Cambiarme a esta mesa» en un solo paso (AC-34.6)', () => {
   });
 
   // @ac AC-34.6
-  it('con un código que no es, «Escribir el código otra vez» abre las casillas y con el bueno se cambia', async () => {
+  it.each<[string, (m: Mesa) => void, string]>([
+    ['que no es', (m) => m.entrada.fallarUnaVez('unirse', errorSimulado(409, 'CODIGO_INCORRECTO')), 'Escribir el código otra vez'],
+    ['de una llave que otra sustituyó', () => undefined, 'Escribir el código otra vez'],
+    ['que ahora hace falta', (m) => m.entrada.fallarUnaVez('unirse', errorSimulado(409, 'LLAVE_NECESARIA')), 'Escribir el código'],
+  ])('con un código %s puede escribir otro sin volver a escanear, y con el bueno se cambia', async (_caso, alterar, ofrece) => {
     const m = await anaEnLaOcho();
     m.entrada.darLlave({ cifras: '111222', secreto: 'otro-secreto-de-prueba', cupo: 1 });
+    alterar(m);
     await m.u.click(boton(CAMBIARME));
     await titulo(SIGUES);
-    await m.u.click(boton('Escribir el código otra vez'));
+    expect(screen.queryByRole('button', { name: CAMBIARME })).toBeNull(); // el mismo código no va a valer
+    await m.u.click(boton(ofrece));
     await escribirElCodigo(m, '111222');
     await titulo('Ya estás en la mesa 7 de La Ceiba');
     await m.u.click(boton(CAMBIARME));
     await sentadoEnLaOcho();
     expect(m.entrada.otraMesa()).toBe('fuera');
+  });
+
+  // @ac AC-34.6
+  it('con un rechazo que no conoce se puede volver a intentar ahí mismo, y es otro intento', async () => {
+    const m = await anaEnLaOcho();
+    m.entrada.fallarUnaVez('unirse', errorSimulado(422, 'PAYLOAD_INVALIDO'));
+    await m.u.click(boton(CAMBIARME));
+    await titulo(SIGUES);
+    expect(screen.queryByRole('button', { name: /código/ })).toBeNull();
+    await m.u.click(boton(CAMBIARME));
+    await sentadoEnLaOcho();
+    const [, primera, segunda] = uniones(m);
+    expect(segunda!.clave).not.toBe(primera!.clave);
+  });
+
+  // @ac AC-34.6
+  it.each<[string, OpcionesEntradaSimulado, (m: Mesa) => void, string]>([
+    ['llena', { ocupados: 12 }, () => undefined, 'Esta mesa ya está completa'],
+    ['cerrando su cuenta', {}, (m) => m.entrada.cerrarCuentaDeLaMesa(), 'Esta mesa está cerrando su cuenta'],
+  ])('si la 7 ya se había cerrado y la 8 está %s, no dice que sigue en la 7: sale la pantalla de siempre', async (_caso, entrada, alterar, dice) => {
+    const m = await anaEnLaOcho({ entrada });
+    m.entrada.cerrarLaOtra();
+    alterar(m);
+    await m.u.click(boton(CAMBIARME));
+    expect(await titulo(dice)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Seguir/ })).toBeNull();
   });
 
   // @ac AC-34.6
@@ -176,44 +219,36 @@ describe('«Cambiarme a esta mesa» en un solo paso (AC-34.6)', () => {
 });
 
 describe('la respuesta que se pierde (AC-34.6)', () => {
-  /** Ni que se cambió ni que no: sin saberlo no se ofrece volver a una mesa que quizá ya dejó. */
+  /** Ni que se cambió ni que no: sin saberlo no se ofrece volver a una mesa que quizá ya dejó, ni se culpa a la conexión. */
   async function noAfirmaNada() {
-    expect(await titulo(REVISANDO)).toHaveFocus();
-    expect(document.body.textContent).not.toMatch(/Sigues en|Ya estás en|no se hizo/);
+    expect(await titulo(SIN_CONFIRMAR)).toHaveFocus();
+    expect(screen.getByText(/Todavía no nos confirman el cambio\. Lo seguimos intentando/)).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/Sigues en|Ya estás en|no se hizo|conexión|señal/);
     expect(screen.queryByRole('button', { name: /^Seguir/ })).toBeNull();
     expect(screen.queryByRole('button', { name: CAMBIARME })).toBeNull();
+  }
+  /** Todo lo que salió desde que tocó «Cambiarme» es el mismo intento: misma clave y mismo cuerpo. */
+  function esUnSoloIntento(m: Mesa, veces: number) {
+    const [, primera, ...repetidas] = uniones(m);
+    expect(repetidas).toHaveLength(veces);
+    for (const r of repetidas) expect(r).toEqual(primera);
   }
 
   // @ac AC-34.6
   it.each([
-    ['recordando su mesa', true],
-    ['sin poder recordarla', false],
-  ])('el cambio se hizo y no llegó la respuesta (%s): al saberlo recoge la misma entrada, sin gastar otro lugar', async (_caso, conEspejo) => {
-    const m = await anaEnLaOcho({ conEspejo });
-    m.entrada.perderRespuesta();
+    ['no llegó nada', 'entera'],
+    ['llegó la cookie nueva y el cuerpo cortado', 'sin_cuerpo'],
+  ] as const)('el cambio se hizo y %s: al repetirlo recoge la misma entrada, sin gastar otro lugar', async (_caso, como) => {
+    const m = await anaEnLaOcho();
+    m.entrada.perderRespuesta(como);
     await m.u.click(boton(CAMBIARME));
     await noAfirmaNada();
+    expect(veces(m, 'estado')).toBe(0); // no se lee en qué mesa está: podría cambiar justo después
     await avanzar(4_000);
     await sentadoEnLaOcho();
-    const [, primera, repetida, ...mas] = uniones(m);
-    expect(mas).toEqual([]);
-    expect(repetida).toEqual(primera); // misma clave y mismo cuerpo
+    esUnSoloIntento(m, 1);
     expect(m.entrada.lugaresUsados()).toBe(1);
     expect(m.entrada.miembros()).toHaveLength(1);
-  });
-
-  // @ac AC-34.6
-  it.each([
-    ['recordando su mesa', true],
-    ['sin poder recordarla', false],
-  ])('llegó la cookie nueva y el cuerpo cortado (%s): su estado ya es el de la 8', async (_caso, conEspejo) => {
-    const m = await anaEnLaOcho({ conEspejo });
-    m.entrada.perderRespuesta('sin_cuerpo');
-    await m.u.click(boton(CAMBIARME));
-    await noAfirmaNada();
-    await avanzar(4_000);
-    await sentadoEnLaOcho();
-    expect(m.entrada.lugaresUsados()).toBe(1);
   });
 
   // @ac AC-34.6
@@ -222,87 +257,120 @@ describe('la respuesta que se pierde (AC-34.6)', () => {
     ['un 408', errorSimulado(408, 'TIEMPO')],
     ['un 500', errorSimulado(500, 'ERROR_INTERNO')],
     ['un 503 de mesa ocupada', errorSimulado(503, 'SERVICIO_OCUPADO', 'Ocupado.', 2)],
-  ])('%s y el cambio no se hizo: lo lee, dice que sigue en la 7, y otro toque es el mismo intento', async (_caso, error) => {
+  ])('%s y el cambio no se había hecho: la repetición lo hace, sin otro toque', async (_caso, error) => {
     const m = await anaEnLaOcho();
     m.entrada.fallarUnaVez('unirse', error);
     await m.u.click(boton(CAMBIARME));
     await noAfirmaNada();
+    expect(m.entrada.otraMesa()).toBe('dentro');
     await avanzar(4_000);
-    await titulo(SIGUES);
-    expect(screen.getByText(/Se cortó la conexión y el cambio no se hizo/)).toBeInTheDocument();
-    expect(uniones(m)).toHaveLength(2); // revisar no cambia de mesa a nadie
-    await m.u.click(boton(CAMBIARME));
     await sentadoEnLaOcho();
-    expect(uniones(m)[2]).toEqual(uniones(m)[1]);
+    esUnSoloIntento(m, 1);
+    expect(m.entrada.otraMesa()).toBe('fuera');
   });
 
   // @ac AC-34.6
-  it('mientras no haya red sigue sin afirmar nada; al volver pregunta enseguida', async () => {
+  it('si al repetirlo la 8 ya no lo acepta, entonces sí lo dice: sigue en la 7 y por qué', async () => {
+    const m = await anaEnLaOcho();
+    m.entrada.fallarUnaVez('unirse', SIN_RED);
+    await m.u.click(boton(CAMBIARME));
+    await noAfirmaNada();
+    m.entrada.cerrarCuentaDeLaMesa();
+    await avanzar(4_000);
+    expect(await titulo(SIGUES)).toHaveFocus();
+    expect(screen.getByText(/La mesa 8 está cerrando su cuenta/)).toBeInTheDocument();
+  });
+
+  // @ac AC-34.6
+  it('un 429 mientras lo repite no contesta por el intento de antes: sigue sin afirmar nada y espera lo que pide', async () => {
     const m = await anaEnLaOcho();
     m.entrada.perderRespuesta();
-    m.entrada.fallarUnaVez('estado', SIN_RED);
-    m.entrada.fallarUnaVez('estado', SIN_RED);
     await m.u.click(boton(CAMBIARME));
+    await titulo(SIN_CONFIRMAR);
+    m.entrada.fallarUnaVez('unirse', errorSimulado(429, 'DEMASIADAS_PETICIONES', 'Vamos rápido.', 20));
+    await avanzar(4_000);
+    expect(uniones(m)).toHaveLength(3);
+    await noAfirmaNada();
+    await avanzar(14_000);
+    expect(uniones(m)).toHaveLength(3); // `Retry-After: 20`
     await avanzar(12_000);
-    expect(veces(m, 'estado')).toBe(2);
+    await sentadoEnLaOcho();
+    esUnSoloIntento(m, 2);
+  });
+
+  // @ac AC-34.6
+  it('mientras no haya respuesta sigue sin afirmar nada; al volver la red lo repite enseguida', async () => {
+    const m = await anaEnLaOcho();
+    m.entrada.perderRespuesta();
+    await m.u.click(boton(CAMBIARME));
+    m.entrada.fallarUnaVez('unirse', SIN_RED);
+    m.entrada.fallarUnaVez('unirse', SIN_RED);
+    await avanzar(12_000);
+    expect(uniones(m)).toHaveLength(4);
     await noAfirmaNada();
     const antes = Date.now();
     act(() => void window.dispatchEvent(new Event('online')));
     await sentadoEnLaOcho();
     expect(Date.now() - antes).toBeLessThan(2_000); // el retroceso llevaba ya ≥ 8 s de espera
+    esUnSoloIntento(m, 3);
   });
 
   // @ac AC-34.6
-  it('si la red vuelve con una pregunta colgada, no la espera: vuelve a preguntar', async () => {
+  it('si la red vuelve con una repetición colgada, no la espera: manda otra, que es el mismo intento', async () => {
     const m = await anaEnLaOcho();
     m.entrada.perderRespuesta();
     await m.u.click(boton(CAMBIARME));
-    await titulo(REVISANDO);
-    const soltar = m.entrada.retener('estado');
+    await titulo(SIN_CONFIRMAR);
+    const soltar = m.entrada.retener('unirse');
     await avanzar(4_000);
-    expect(veces(m, 'estado')).toBe(1); // colgada
+    expect(uniones(m)).toHaveLength(3); // colgada
     act(() => void window.dispatchEvent(new Event('online')));
     await avanzar(500);
-    expect(veces(m, 'estado')).toBe(2);
+    expect(uniones(m)).toHaveLength(4);
     soltar();
     await sentadoEnLaOcho();
+    esUnSoloIntento(m, 2);
     expect(m.entrada.lugaresUsados()).toBe(1);
   });
 
   // @ac AC-34.6
-  it('«Revisar ahora» pregunta sin esperar', async () => {
+  it('con la página oculta no repite nada; al volver a verla, enseguida', async () => {
     const m = await anaEnLaOcho();
     m.entrada.perderRespuesta();
     await m.u.click(boton(CAMBIARME));
-    await titulo(REVISANDO);
-    expect(veces(m, 'estado')).toBe(0);
-    await m.u.click(boton('Revisar ahora'));
+    await titulo(SIN_CONFIRMAR);
+    const ver = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    act(() => void document.dispatchEvent(new Event('visibilitychange')));
+    await avanzar(30_000);
+    expect(uniones(m)).toHaveLength(2);
+    ver.mockRestore();
+    act(() => void document.dispatchEvent(new Event('visibilitychange')));
     await sentadoEnLaOcho();
+    esUnSoloIntento(m, 1);
   });
 
   // @ac AC-34.6
-  it('si al revisar la 7 ya se cerró y la 8 no lo acepta, no ofrece volver a la 7: sale la pantalla de siempre', async () => {
+  it('«Intentarlo ahora» lo repite sin esperar', async () => {
     const m = await anaEnLaOcho();
-    m.entrada.fallarUnaVez('unirse', SIN_RED);
+    m.entrada.perderRespuesta();
     await m.u.click(boton(CAMBIARME));
-    await titulo(REVISANDO);
-    m.entrada.cerrarLaOtra();
-    m.entrada.cerrarCuentaDeLaMesa();
-    await avanzar(4_000);
-    expect(await titulo('Esta mesa está cerrando su cuenta')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^Seguir/ })).toBeNull();
+    await titulo(SIN_CONFIRMAR);
+    expect(uniones(m)).toHaveLength(2);
+    await m.u.click(boton('Intentarlo ahora'));
+    await sentadoEnLaOcho();
+    esUnSoloIntento(m, 1);
   });
 
   // @ac AC-34.6
-  it('si la 7 ya se cerró y el código dejó de valer, vuelve al menú de la 8 para pedir otra entrada', async () => {
+  it('si mientras tanto validaron su pago en la 7, la repetición entra a la 8 igual: no queda nadie de más', async () => {
     const m = await anaEnLaOcho();
     m.entrada.fallarUnaVez('unirse', SIN_RED);
     await m.u.click(boton(CAMBIARME));
-    await titulo(REVISANDO);
+    await titulo(SIN_CONFIRMAR);
     m.entrada.cerrarLaOtra('fuera');
-    m.entrada.vencerLlave();
     await avanzar(4_000);
-    expect(await screen.findByLabelText('Las seis cifras de la entrada')).toBeInTheDocument();
+    await sentadoEnLaOcho();
+    expect(m.entrada.miembros()).toHaveLength(1);
   });
 
   // @ac AC-34.6
@@ -312,7 +380,7 @@ describe('la respuesta que se pierde (AC-34.6)', () => {
     const guardado = () => JSON.stringify({ ...window.localStorage }) + JSON.stringify({ ...window.sessionStorage });
     m.entrada.perderRespuesta();
     await m.u.click(boton(CAMBIARME));
-    await titulo(REVISANDO);
+    await titulo(SIN_CONFIRMAR);
     expect(guardado()).not.toContain(CIFRAS);
     await avanzar(4_000);
     await sentadoEnLaOcho();

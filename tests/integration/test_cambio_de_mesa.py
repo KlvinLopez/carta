@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -25,7 +26,7 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.idempotencia import CABECERA_REPETICION
-from app.core.seguridad import Invitado, verificar_token_invitado
+from app.core.seguridad import Invitado, emitir_token_invitado, verificar_token_invitado
 from app.db.models import EstadoComanda, LlaveMesa, Mesa, MiembroSesion, Restaurante, SesionGrupal
 from app.services import ciclo, entrada, llaves, tope_entradas
 from app.services import sesion as servicio_sesion
@@ -131,6 +132,25 @@ class Mundo:
             or 0
         )
 
+    async def usar(self, token: str) -> str:
+        """El teléfono lee su mesa con ese pase y se queda con la cookie que le devuelvan."""
+        respuesta = await estado(self.cliente, token)
+        assert respuesta.status_code == 200, respuesta.text
+        return valor_de(respuesta, "carta_invitado") or token
+
+    async def soy_comensal(self, token: str | None, cual: str) -> bool:
+        vista = await self.cliente.post(
+            f"{P}/mesa/ver", json={"codigo_mesa": self.codigos[cual]}, headers=con_token(token)
+        )
+        return bool(vista.json()["soy_comensal"])
+
+    async def cambios_anotados(self) -> set[str]:
+        """De qué miembros hay un registro del cambio."""
+        filas = await self.sesion.scalars(
+            text("SELECT ambito FROM clave_idempotencia WHERE ambito LIKE 'cambio:%'")
+        )
+        return {a.removeprefix("cambio:") for a in filas.all()}
+
     async def sql(self, consulta: str, **valores: Any) -> None:
         await self.sesion.execute(text(consulta), valores)
         await self.sesion.commit()
@@ -156,6 +176,7 @@ async def mundo(
         "ocho": await fabrica_mesa(ceiba, numero=8),
         "nueve": await fabrica_mesa(ceiba, numero=9),  # libre
         "faro": await fabrica_mesa(faro, numero=1),  # libre, de otro restaurante
+        "faro2": await fabrica_mesa(faro, numero=2),  # ídem
     }
     categoria = await fabrica_categoria(ceiba)
     tacos = await fabrica_platillo(ceiba, categoria, nombre="Tacos")
@@ -373,6 +394,40 @@ async def _sin_llave(m: Mundo) -> dict[str, Any]:
     return {"codigo_mesa": m.codigos["ocho"]}
 
 
+async def _ventana_cerrada(m: Mundo) -> dict[str, Any]:
+    """Variante cómoda, pero la 8 lleva abierta más de 20 min (AC-42.13)."""
+    await m.sql(
+        "UPDATE restaurante SET variante_entrada = 'comoda' WHERE id = :r", r=m.restaurante_id
+    )
+    await m.sql(
+        "UPDATE sesion_grupal SET inicio = now() - interval '21 minutes' WHERE id = :s",
+        s=de(m.carla).sesion_id,
+    )
+    return {"codigo_mesa": m.codigos["ocho"]}
+
+
+async def _mesa_de_baja(m: Mundo) -> dict[str, Any]:
+    dada = await m.llave()
+    await m.sql("UPDATE mesa SET activa = false WHERE id = :m", m=m.mesas["ocho"])
+    return {"llave": dada.token}
+
+
+async def _mesa_de_baja_por_su_qr(m: Mundo) -> dict[str, Any]:
+    dada = await m.llave()
+    await m.sql("UPDATE mesa SET activa = false WHERE id = :m", m=m.mesas["ocho"])
+    return {"codigo_mesa": m.codigos["ocho"], "cifras": dada.cifras}
+
+
+async def _restaurante_de_baja(m: Mundo) -> dict[str, Any]:
+    dada = await m.llave("faro")
+    await m.sql(
+        "UPDATE restaurante SET activo = false WHERE id = "
+        "(SELECT restaurante_id FROM mesa WHERE id = :m)",
+        m=m.mesas["faro"],
+    )
+    return {"llave": dada.token}
+
+
 async def _mesa_que_no_existe(m: Mundo) -> dict[str, Any]:
     return {"codigo_mesa": "x" * 22, "cifras": "482913"}
 
@@ -410,6 +465,10 @@ RECHAZOS: dict[str, tuple[Preparar, int, str]] = {
     "dador_de_baja": (_dador_de_baja, 409, "LLAVE_VENCIDA"),
     "mesa_liberada": (_mesa_liberada, 409, "LLAVE_VENCIDA"),
     "sin_llave": (_sin_llave, 409, "LLAVE_NECESARIA"),
+    "ventana_cerrada": (_ventana_cerrada, 409, "LLAVE_NECESARIA"),
+    "mesa_de_baja": (_mesa_de_baja, 409, "LLAVE_VENCIDA"),
+    "mesa_de_baja_por_su_qr": (_mesa_de_baja_por_su_qr, 404, "MESA_NO_ENCONTRADA"),
+    "restaurante_de_baja": (_restaurante_de_baja, 409, "LLAVE_VENCIDA"),
     "mesa_que_no_existe": (_mesa_que_no_existe, 404, "MESA_NO_ENCONTRADA"),
     "por_servir": (_con_cargos(EstadoComanda.abierta, "ocho"), 409, "CARGOS_SIN_PAGAR"),
     "por_pagar": (_con_cargos(EstadoComanda.atendida, "ocho"), 409, "CARGOS_SIN_PAGAR"),
@@ -474,12 +533,16 @@ async def test_el_escenario_de_la_spec(mundo: Mundo) -> None:
 
 
 @pytest.mark.ac("AC-34.6")
-async def test_la_cuenta_cerrada_tambien_dice_que_mesa_es(mundo: Mundo) -> None:
-    cuerpo = await _con_la_mesa("cuenta_cerrada")(mundo)
-    con = (await mundo.cambiar(mundo.ana, **cuerpo)).json()["error"]["detalles"]
-    assert con["mesa_numero"] == 8
-    sin = (await mundo.unirse(None, **cuerpo)).json()["error"]["detalles"]
-    assert "mesa_numero" not in sin  # a quien no se cambia, lo de siempre
+@pytest.mark.parametrize("motivo", ["llena", "cuenta_cerrada"])
+async def test_el_rechazo_dice_que_mesa_es_solo_a_quien_se_cambia(
+    mundo: Mundo, motivo: str
+) -> None:
+    preparar, _, esperado = RECHAZOS[motivo]
+    cuerpo = await preparar(mundo)
+    con, sin = await mundo.cambiar(mundo.ana, **cuerpo), await mundo.unirse(None, **cuerpo)
+    assert codigo(con) == codigo(sin) == (409, esperado)
+    assert con.json()["error"]["detalles"]["mesa_numero"] == 8
+    assert "mesa_numero" not in sin.json()["error"]["detalles"]  # lo de siempre
 
 
 @pytest.mark.ac("AC-34.6", "AC-42.3")
@@ -654,17 +717,10 @@ async def test_al_escanear_la_mesa_nueva_con_el_pase_de_antes_ya_es_suya(mundo: 
     """Quien recargó la página no conserva la llave: `ver` le dice que ya es comensal de la 8 y
     el teléfono reanuda sin pedirle otra."""
     dada = await mundo.llave()
-
-    async def soy_comensal(token: str | None) -> bool:
-        vista = await mundo.cliente.post(
-            f"{P}/mesa/ver", json={"codigo_mesa": mundo.codigos["ocho"]}, headers=con_token(token)
-        )
-        return bool(vista.json()["soy_comensal"])
-
-    assert await soy_comensal(mundo.ana) is False
+    assert await mundo.soy_comensal(mundo.ana, "ocho") is False
     assert (await mundo.cambiar(mundo.ana, llave=dada.token)).status_code == 200
-    assert await soy_comensal(mundo.ana) is True
-    assert await soy_comensal(mundo.beto) is False
+    assert await mundo.soy_comensal(mundo.ana, "ocho") is True
+    assert await mundo.soy_comensal(mundo.beto, "ocho") is False
 
 
 @pytest.mark.ac("AC-34.1", "AC-34.6")
@@ -714,3 +770,183 @@ async def test_quien_solo_salio_no_deja_ningun_rastro_de_cambio(mundo: Mundo) ->
     assert primera.json()["miembro"]["id"] != segunda.json()["miembro"]["id"]
     ids = await mundo.sesion.scalars(select(LlaveMesa.entradas_qr).where(LlaveMesa.id == dada.id))
     assert ids.all() == [2]
+
+
+@pytest.mark.ac("AC-34.6")
+async def test_pasadas_24_horas_el_registro_ya_no_recupera_nada(mundo: Mundo) -> None:
+    assert (await mundo.cambiar(mundo.ana, llave=(await mundo.llave()).token)).status_code == 200
+    for horas, sigue in ((23, True), (25, False)):
+        await mundo.sql(
+            "UPDATE clave_idempotencia SET creada_en = now() - make_interval(hours => :h)", h=horas
+        )
+        assert await mundo.soy_comensal(mundo.ana, "ocho") is sigue
+
+
+@pytest.mark.ac("AC-34.6")
+async def test_la_respuesta_perdida_entre_restaurantes(mundo: Mundo) -> None:
+    """De la 3 de La Ceiba a la 1 de El Faro (se pierde) y, con el pase de La Ceiba, a la 2 de El
+    Faro: el registro dice de qué restaurante es el lugar nuevo, no el que dejó."""
+    a_la_uno, a_la_dos = await mundo.llave("faro"), await mundo.llave("faro2")
+    assert (await mundo.cambiar(mundo.ana, llave=a_la_uno.token)).status_code == 200
+    assert (await mundo.cambiar(mundo.ana, llave=a_la_dos.token)).status_code == 200
+    assert [await mundo.en_lugar(c) for c in ("tres", "faro", "faro2")] == [1, 0, 1]
+
+
+@pytest.mark.ac("AC-34.3", "AC-34.6")
+async def test_ya_pago_en_la_nueva_y_con_el_pase_de_antes_va_a_otra(mundo: Mundo) -> None:
+    """Su lugar en la 8 sigue ahí, pagado: ya está libre. Ir a la 9 no es repetir la entrada a
+    la 8."""
+    primera = await mundo.cambiar(mundo.ana, llave=(await mundo.llave()).token)
+    nueva = valor_de(primera, "carta_invitado")
+    assert nueva
+    await poner_estado_miembro(mundo.sesion, de(nueva).miembro_id, "pagada")
+    en_la_nueve = await mundo.cambiar(mundo.ana, llave=(await mundo.llave("nueve")).token)
+    assert en_la_nueve.status_code == 200, en_la_nueve.text
+    assert en_la_nueve.json()["sesion"]["mesa"]["numero"] == 9
+    assert en_la_nueve.json()["miembro"]["id"] != primera.json()["miembro"]["id"]
+    assert await mundo.en_lugar("nueve") == 1
+
+
+@pytest.mark.ac("AC-34.6")
+async def test_se_siguen_tres_respuestas_perdidas_seguidas_y_no_una_cuarta(
+    mundo: Mundo, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level("INFO", logger="carta.entrada")
+    for cual in ("ocho", "nueve", "faro"):
+        dada = await mundo.llave(cual)
+        assert (await mundo.cambiar(mundo.ana, llave=dada.token)).status_code == 200
+    anterior = f"cambio de mesa: el pase del miembro {de(mundo.ana).miembro_id} vale por el "
+    assert len([m for m in caplog.messages if m.startswith(anterior)]) == 2  # a la 9 y a El Faro
+    caplog.clear()
+    assert await mundo.soy_comensal(mundo.ana, "faro") is True
+    assert len([m for m in caplog.messages if m.startswith("cambio de mesa: ")]) == 3
+
+    dada = await mundo.llave("faro2")
+    assert (await mundo.cambiar(mundo.ana, llave=dada.token)).status_code == 200
+    assert await mundo.en_lugar("faro") == 0 and await mundo.en_lugar("faro2") == 1
+    assert await mundo.soy_comensal(mundo.ana, "faro2") is False
+
+
+# ---------------------------------------------------------------------------
+# El pase de antes deja de valer en cuanto se usa el nuevo (ronda de la maestra, punto 1)
+# ---------------------------------------------------------------------------
+
+
+async def _se_cambia(m: Mundo, pase: str, cual: str) -> str:
+    """Se cambia y le llega la respuesta: el pase nuevo, todavía sin usar."""
+    respuesta = await m.cambiar(pase, llave=(await m.llave(cual)).token)
+    assert respuesta.status_code == 200, respuesta.text
+    nuevo = valor_de(respuesta, "carta_invitado")
+    assert nuevo
+    return nuevo
+
+
+@pytest.mark.ac("AC-34.6", "AC-01.2")
+async def test_tras_usar_el_pase_nuevo_una_copia_del_de_antes_no_dice_ni_mueve_nada(
+    mundo: Mundo,
+) -> None:
+    """Quien copió la cookie de Ana en la 3 no la sigue a la 8: ni sabe dónde está, ni entra como
+    ella, ni la saca de ahí."""
+    en_la_ocho = await mundo.usar(await _se_cambia(mundo, mundo.ana, "ocho"))
+    assert await mundo.cambios_anotados() == set()
+    foto = await mundo.foto()
+
+    # Escanea el QR de otro restaurante: antes leía «Ya estás en la mesa 8».
+    ajeno = await mundo.unirse(mundo.ana, codigo_mesa=mundo.codigos["faro"])
+    assert codigo(ajeno) == (409, "LLAVE_NECESARIA")
+    assert "mesa_numero" not in ajeno.json()["error"]["detalles"]
+    # Escanea el de la 8: no es comensal y necesita la llave.
+    assert await mundo.soy_comensal(mundo.ana, "ocho") is False
+    suya = await mundo.unirse(mundo.ana, codigo_mesa=mundo.codigos["ocho"])
+    assert codigo(suya) == (409, "LLAVE_NECESARIA")
+    assert await mundo.foto() == foto
+
+    # Con una llave de otro restaurante y `cambiarme` entra allá como persona nueva; Ana sigue.
+    al_faro = await mundo.cambiar(mundo.ana, llave=(await mundo.llave("faro")).token)
+    assert al_faro.status_code == 200
+    assert (await mundo.miembro(en_la_ocho)).estado == "activo"
+    assert await mundo.en_lugar("ocho") == 2 and await mundo.en_lugar("faro") == 1
+
+
+@pytest.mark.ac("AC-34.6", "AC-01.2")
+async def test_en_una_cadena_ningun_pase_de_antes_alcanza_al_ultimo(mundo: Mundo) -> None:
+    en_la_ocho = await mundo.usar(await _se_cambia(mundo, mundo.ana, "ocho"))
+    en_el_faro = await mundo.usar(await _se_cambia(mundo, en_la_ocho, "faro"))
+    assert await mundo.cambios_anotados() == set()
+    for viejo in (mundo.ana, en_la_ocho):
+        assert await mundo.soy_comensal(viejo, "faro") is False
+        assert codigo(await mundo.unirse(viejo, codigo_mesa=mundo.codigos["faro"])) == (
+            409,
+            "LLAVE_NECESARIA",
+        )
+    assert (await mundo.miembro(en_el_faro)).estado == "activo"
+
+
+@pytest.mark.ac("AC-34.6")
+async def test_si_la_primera_respuesta_de_la_cadena_se_perdio_se_olvidan_las_dos(
+    mundo: Mundo,
+) -> None:
+    await _se_cambia(mundo, mundo.ana, "ocho")  # se pierde: sigue con el pase de la 3
+    en_el_faro = await _se_cambia(mundo, mundo.ana, "faro")
+    assert len(await mundo.cambios_anotados()) == 2
+    await mundo.usar(en_el_faro)
+    assert await mundo.cambios_anotados() == set()
+
+
+@pytest.mark.ac("AC-34.6", "AC-30.1")
+async def test_hasta_que_lee_su_mesa_el_pase_nuevo_recuerda_el_de_antes(mundo: Mundo) -> None:
+    """Pedir algo o recargar la página no es leerla: el pase que se renueva sigue recordando a quién
+    olvidar, y la lectura lo olvida una sola vez."""
+    nuevo = await _se_cambia(mundo, mundo.ana, "ocho")
+    anterior = de(mundo.ana).miembro_id
+    assert de(nuevo).anterior == anterior
+
+    viejo = emitir_token_invitado(de(nuevo), ahora=datetime.now(UTC) - timedelta(minutes=6))
+    pedido = await agregar(mundo.cliente, viejo, mundo.tacos)
+    assert pedido.status_code == 201
+    renovado = valor_de(pedido, "carta_invitado")
+    assert renovado and de(renovado).anterior == anterior
+    recargo = await mundo.unirse(renovado, codigo_mesa=mundo.codigos["ocho"])
+    reanudado = valor_de(recargo, "carta_invitado")
+    assert reanudado and de(reanudado).anterior == anterior
+    assert await mundo.cambios_anotados() == {str(anterior)}
+
+    lee = await estado(mundo.cliente, reanudado)
+    limpio = valor_de(lee, "carta_invitado")
+    assert limpio and de(limpio) == de(nuevo) and de(limpio).anterior is None
+    assert await mundo.cambios_anotados() == set()
+
+    # Otra lectura con el pase que recuerda (la respuesta se perdió) no falla ni escribe.
+    foto = await mundo.foto()
+    otra = await estado(mundo.cliente, reanudado, **{"If-None-Match": lee.headers["etag"]})
+    assert otra.status_code == 304
+    assert (otro := valor_de(otra, "carta_invitado")) and de(otro).anterior is None
+    assert await mundo.foto() == foto
+    # Y con el pase limpio y reciente ya no se manda ninguna cookie.
+    assert (await estado(mundo.cliente, limpio)).headers.get_list("set-cookie") == []
+
+
+@pytest.mark.ac("AC-34.6")
+async def test_una_lectura_tardia_no_olvida_el_cambio_siguiente(mundo: Mundo) -> None:
+    """Se cambió a la 8, y a El Faro antes de leer la 8; esa respuesta se perdió. La lectura de la 8
+    que llega tarde no puede borrar lo único que la lleva a su lugar."""
+    en_la_ocho = await _se_cambia(mundo, mundo.ana, "ocho")
+    faro = await mundo.llave("faro", cupo=1)
+    primera = await mundo.cambiar(en_la_ocho, llave=faro.token)
+    assert primera.status_code == 200
+    assert codigo(await estado(mundo.cliente, en_la_ocho)) == (403, "FUERA_DE_LA_MESA")
+    assert await mundo.cambios_anotados() == {str(de(en_la_ocho).miembro_id)}
+    otra = await mundo.cambiar(en_la_ocho, llave=faro.token)
+    assert otra.json() == primera.json()
+
+
+@pytest.mark.ac("AC-34.6", "AC-34.3")
+async def test_quien_solo_venia_de_otra_mesa_no_tiene_nada_que_olvidar(mundo: Mundo) -> None:
+    """El pase nuevo también recuerda al anterior si aquél ya estaba libre: leer no escribe nada."""
+    await poner_estado_miembro(mundo.sesion, de(mundo.ana).miembro_id, "retirado")
+    respuesta = await mundo.unirse(mundo.ana, llave=(await mundo.llave()).token)
+    nuevo = valor_de(respuesta, "carta_invitado")
+    assert nuevo
+    foto = await mundo.foto()
+    assert de(await mundo.usar(nuevo)).anterior is None
+    assert await mundo.foto() == foto
