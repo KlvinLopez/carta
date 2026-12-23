@@ -24,6 +24,11 @@ admite cualquier rojo mayor que el amarillo, hasta 32,767. Antes de poner el nue
 Sólo se mueve lo imprescindible, y amarillo y rojo sólo si no dejan sitio a los otros dos bajo el
 máximo.
 
+**Un `rojo_aprobacion_min` cambiado a mano se descarta:** «cerrar primero» no lo hereda. Era el sumando
+de otra regla («tanto tiempo en rojo»), ninguna pantalla lo cambiaba y el dueño ya puede poner el
+suyo. Un restaurante con el rojo en 300 y ese ajuste en 120 proponía cerrar primero a los 420 minutos
+y desde aquí lo propone a los 302 (rojo + 2); con el rojo de fábrica, de 160 pasa a 120.
+
 **Sólo expansión** (T-3.0). Por qué el código anterior no lo nota: las seis columnas traen valor de
 fábrica, así que `fn_restaurante_siembra` (que inserta sólo `restaurante_id`) sigue dejando la fila
 completa, también tras un rollback; ese código no escribe `ajuste_restaurante` en ningún otro sitio y

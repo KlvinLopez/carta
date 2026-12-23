@@ -47,11 +47,18 @@ export function crearServicioAjustesSimulado(opciones: OpcionesAjustesSimulado =
   let restaurante: Restaurante = { ...(opciones.restaurante ?? restauranteSemilla) };
   const llamadas: { metodo: Metodo; argumentos: unknown[] }[] = [];
   let pendientes: Partial<Record<Metodo, ErrorApi[]>> = {};
+  const alContestar: Partial<Record<Metodo, (() => unknown)[]>> = {};
 
   function registrar(metodo: Metodo, ...argumentos: unknown[]) {
     llamadas.push({ metodo, argumentos });
     const fallo = pendientes[metodo]?.shift() ?? opciones.errores?.[metodo];
     if (fallo) throw fallo;
+  }
+
+  async function contestar(metodo: Metodo): Promise<Restaurante> {
+    const respuesta = { ...restaurante }; // lo de este momento, aunque tarde en llegar
+    const cambiada = await alContestar[metodo]?.shift()?.();
+    return (cambiada ?? respuesta) as Restaurante;
   }
 
   const servicio: ServicioAjustes = {
@@ -84,7 +91,11 @@ export function crearServicioAjustesSimulado(opciones: OpcionesAjustesSimulado =
           },
         };
       }
-      return { ...restaurante };
+      return contestar('cambiar');
+    },
+    async leer(_rid) {
+      registrar('leer');
+      return contestar('leer');
     },
   };
 
@@ -95,6 +106,13 @@ export function crearServicioAjustesSimulado(opciones: OpcionesAjustesSimulado =
     fallarUnaVez(metodo: Metodo, error: ErrorApi) {
       pendientes = { ...pendientes, [metodo]: [...(pendientes[metodo] ?? []), error] };
     },
+    /** Otra persona, u otra pestaña, cambió el restaurante. */
+    cambiarPorFuera: (parte: Partial<Restaurante>) => void (restaurante = { ...restaurante, ...parte }),
+    /**
+     * La siguiente respuesta, ya con lo pedido hecho en el servidor: `hacer` la retiene (una promesa), la pierde (lanza) o
+     * la cambia por otra cosa (devuelve algo).
+     */
+    alContestar: (metodo: Metodo, hacer: () => unknown) => void (alContestar[metodo] ??= []).push(hacer),
     veces: (metodo: Metodo) => llamadas.filter((l) => l.metodo === metodo).length,
     ultima: (metodo: Metodo) => [...llamadas].reverse().find((l) => l.metodo === metodo),
   };

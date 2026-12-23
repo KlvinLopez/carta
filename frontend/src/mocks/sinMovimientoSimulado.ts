@@ -24,7 +24,7 @@ export function aplicarSinMovimiento(guardado: SinMovimiento, cambios: CambiosSi
   const malos = erroresSinMovimiento(nuevo, SIN_EDICIONES);
   const errores = ZONAS_SIN_MOVIMIENTO.filter((z) => malos[z.clave]).map((z) => ({
     campo: `body.mesas_sin_movimiento.${campoDe(z.clave)}`,
-    mensaje: malos[z.clave]!,
+    mensaje: malos[z.clave]!.mensaje,
     tipo: 'orden_de_tiempos',
   }));
   if (errores.length > 0) throw new ErrorApi(422, 'PAYLOAD_INVALIDO', errores[0]!.mensaje, { errores });

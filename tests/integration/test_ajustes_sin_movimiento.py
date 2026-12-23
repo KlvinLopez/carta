@@ -237,16 +237,85 @@ async def test_lo_cambia_quien_edita_los_ajustes_y_nadie_de_otro_restaurante(
     assert (await lupe.ve())["revisar_min"] == 70
 
 
-async def test_sin_la_fila_de_ajustes_se_ven_los_de_fabrica_y_guardar_la_crea(
+@pytest.mark.ac("AC-30.15")
+async def test_la_lista_trae_los_tiempos_de_cada_restaurante(
+    cliente: AsyncClient, lupe: Lupe
+) -> None:
+    """Doña Lupe tiene dos y los puso distintos: el panel los lee de la lista, al abrir."""
+    otro = await cliente.post(
+        f"{A}/restaurantes", headers=lupe.cabecera, json={"nombre": "La Ceiba"}
+    )
+    rid_otro = otro.json()["id"]
+    assert (await lupe.pone(revisar_min=60)).status_code == 200
+    en_el_otro = await Lupe(cliente, rid_otro, lupe.cabecera).pone(
+        revisar_min=100, sonidos={"rojo": True}
+    )
+    assert en_el_otro.status_code == 200, en_el_otro.text
+    lista = (await cliente.get(f"{A}/restaurantes", headers=lupe.cabecera)).json()
+    assert {r["id"]: r["mesas_sin_movimiento"] for r in lista} == {
+        lupe.url.rsplit("/", 1)[1]: {**DE_FABRICA, "revisar_min": 60},
+        rid_otro: {**DE_FABRICA, "revisar_min": 100, "sonidos": {**SOLO_REVISAR, "rojo": True}},
+    }
+
+
+@pytest.mark.ac("AC-30.15")
+async def test_con_un_slug_ocupado_tampoco_se_guardan_los_tiempos(
+    lupe: Lupe, fabrica_restaurante: Fabrica
+) -> None:
+    """Todo o nada también cuando lo que falla es lo de al lado, que se sabe al confirmar."""
+    ocupado = await fabrica_restaurante()
+    respuesta = await lupe.pone(
+        {"slug": ocupado.slug}, revisar_min=60, sonidos={"rojo": True, "revisar": False}
+    )
+    assert (respuesta.status_code, respuesta.json()["error"]["codigo"]) == (409, "CONFLICTO")
+    assert await lupe.ve() == DE_FABRICA
+
+
+@pytest.mark.ac("AC-30.15")
+async def test_guardar_lo_mismo_no_escribe_la_fila(
     lupe: Lupe, sesion: AsyncSession, restaurante: Restaurante
 ) -> None:
-    """La siembra la base en el alta (`tr_restaurante_siembra`): sólo falta si alguien la quitó."""
+    """Si la escribiera, la base avisaría y todos los aparatos releerían el piso para nada. `xmin` es
+    la transacción que escribió la versión de la fila que se ve."""
+
+    async def version() -> str:
+        fila = await sesion.execute(
+            text("SELECT xmin::text FROM ajuste_restaurante WHERE restaurante_id = :r"),
+            {"r": restaurante.id},
+        )
+        return str(fila.scalar_one())
+
+    cambio: dict[str, Any] = {"revisar_min": 60, "sonidos": {"rojo": True}}
+    de_antes = await version()
+    assert (await lupe.pone(**cambio)).status_code == 200
+    escrita = await version()
+    assert escrita != de_antes
+    assert (await lupe.pone(**cambio)).status_code == 200
+    assert (await lupe.pone(**{**DE_FABRICA, **cambio, "sonidos": {"rojo": True}})).is_success
+    assert await version() == escrita
+
+
+@pytest.mark.ac("AC-30.15")
+async def test_sin_la_fila_de_ajustes_se_ven_los_de_fabrica_y_guardar_la_crea(
+    lupe: Lupe,
+    sesion: AsyncSession,
+    restaurante: Restaurante,
+    fabrica_mesa: Fabrica,
+    fabrica_personal: Fabrica,
+) -> None:
+    """La siembra la base en el alta (`tr_restaurante_siembra`): sólo falta si alguien la quitó. El
+    piso también los da."""
+    await fabrica_mesa(restaurante)
+    marisol = await cabecera_de(sesion, await fabrica_personal(restaurante))
     async with borrado_fisico(sesion):
         await sesion.execute(
             text("DELETE FROM ajuste_restaurante WHERE restaurante_id = :r"), {"r": restaurante.id}
         )
     await sesion.commit()
     assert await lupe.ve() == DE_FABRICA == sin_movimiento.de_fabrica()
+    piso = await lupe.cliente.get(f"{OP}/mesas", headers=marisol)
+    assert piso.status_code == 200, piso.text
+    assert piso.json()["ajustes"] == {**DE_FABRICA, "recordatorio_min": 30}
     assert (await lupe.pone(revisar_min=60)).status_code == 200
     assert await lupe.ve() == {**DE_FABRICA, "revisar_min": 60}
 

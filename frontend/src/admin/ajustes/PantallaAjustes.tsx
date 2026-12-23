@@ -115,7 +115,9 @@ export function PantallaAjustesConServicio({
   /** Lo que va al final de la pantalla (la cuenta y «Salir»). */
   pie?: ReactNode;
 }) {
-  const [v, setV] = useState(() => valores(restaurante));
+  // Sólo lo que se escribió aquí: lo guardado puede cambiar debajo (otra persona) y guardar no lo debe regresar.
+  const [escrito, setEscrito] = useState<Partial<Record<Campos, string>>>({});
+  const v = { ...valores(restaurante), ...escrito };
   const [errores, setErrores] = useState<Errores>({});
   const [errorEnvio, setErrorEnvio] = useState<string | null>(null);
   const [guardado, setGuardado] = useState(false);
@@ -124,7 +126,8 @@ export function PantallaAjustesConServicio({
   const cambios = cambiosDe(restaurante, v);
   const hayCambios = Object.keys(cambios).length > 0;
   const poner = (campo: Campos) => (ev: { target: { value: string } }) => {
-    setV((previo) => ({ ...previo, [campo]: ev.target.value }));
+    const texto = ev.target.value;
+    setEscrito(({ [campo]: _anterior, ...otros }) => (texto === valores(restaurante)[campo] ? otros : { ...otros, [campo]: texto }));
     setGuardado(false);
   };
 
@@ -138,7 +141,7 @@ export function PantallaAjustesConServicio({
     try {
       const nuevo = await servicio.cambiar(restaurante.id, cambios);
       alGuardar(nuevo);
-      setV(valores(nuevo));
+      setEscrito({});
       setGuardado(true);
     } catch (error) {
       const deServidor: Errores = {};
