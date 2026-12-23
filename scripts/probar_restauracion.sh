@@ -279,6 +279,9 @@ chmod +x "$TMP/bin/rclone"
 cp "$TMP/respaldo.dump.age" "$TMP/r2/respaldos/staging/2026-12-18T040250Z.dump.age"
 cp "$TMP/respaldo.dump.age" "$TMP/r2/respaldos/staging/2026-12-19T040015Z.dump.age"
 cp "$TMP/danado.dump.age" "$TMP/r2/respaldos/staging/2026-12-19T050000Z.dump.age"
+# Dos subidas que no acabaron (T-4.50): no son respaldos, ni con `ultimo` ni con la hora.
+cp "$TMP/danado.dump.age" "$TMP/r2/respaldos/staging/2026-12-19T041000Z.dump.age.subiendo-1a2b3c4d"
+cp "$TMP/danado.dump.age" "$TMP/r2/respaldos/staging/2026-12-19T060000Z.dump.age.subiendo-1a2b3c4d"
 export FALSO_R2="$TMP/r2" R2_ENDPOINT=https://invalido.example R2_ACCESS_KEY_ID=x R2_SECRET_ACCESS_KEY=x R2_BUCKET_PRIVADO=cubo
 rcl() { PATH="$TMP/bin:$PATH" "$@"; }
 # De paso, los valores de conexión como salen de un archivo escrito en Windows: con \r al final. Esta copia,
@@ -294,8 +297,8 @@ pg_dump --format=custom --no-password --dbname="$ESQUEMA" | cifrar "$TMP/sin_res
 rechaza 6 "un respaldo con sus tablas y sin restaurantes" -- restaurar --archivo "$TMP/sin_restaurantes.dump.age" --base "carta_test_sin_restaurantes_$SUFIJO" --crear
 rechaza 5 "ultimo elige el más reciente (aquí uno dañado) y no restaura nada" -- rcl scripts/restaurar.sh ultimo --entorno staging --llave "$TMP/llave.txt" --base "carta_test_r2_$SUFIJO" --crear --sin-datos
 dice "bajando 2026-12-19T050000Z.dump.age"
-# El de las 04:00 y, el mismo día, otro hecho a mano más tarde: con la hora se toma el primero (§8.6, paso 6).
-rechaza 0 "con la hora, el respaldo de siempre y no uno posterior del mismo día" -- rcl scripts/restaurar.sh 2026-12-19T04 --entorno staging --llave "$TMP/llave.txt" --base "carta_test_restauracion_hora_$SUFIJO" --crear --sin-datos
+# El de las 04 y, el mismo día, otro de una hora posterior: con la hora se toma el de esa hora (§8.6, pasos 5 y 6).
+rechaza 0 "con la hora, el respaldo de esa hora y no uno posterior del mismo día" -- rcl scripts/restaurar.sh 2026-12-19T04 --entorno staging --llave "$TMP/llave.txt" --base "carta_test_restauracion_hora_$SUFIJO" --crear --sin-datos
 dice "bajando 2026-12-19T040015Z.dump.age"
 rechaza 4 "fecha sin respaldo a esa hora" -- rcl scripts/restaurar.sh 2026-12-18T05 --entorno staging --llave "$TMP/llave.txt" --base "carta_test_no_existe_$SUFIJO" --crear
 rechaza 4 "fecha sin respaldo" -- rcl scripts/restaurar.sh 2026-12-01 --entorno staging --llave "$TMP/llave.txt" --base "carta_test_no_existe_$SUFIJO" --crear

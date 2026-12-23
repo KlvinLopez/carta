@@ -212,3 +212,13 @@ def test_las_ordenes_de_psql_apuntan_a_guiones_que_existen() -> None:
     ]
     for carpeta, guion in ordenes:
         assert (RAIZ / carpeta / guion).is_file(), guion
+
+
+def test_el_ensayo_no_manda_a_tocar_produccion_al_regresar_staging() -> None:
+    """El paso 8 reusa «Regresar a la base de antes», que está escrito para producción: repite sus
+    cambios para staging, o quien ensaya apaga producción (T-4.50)."""
+    ensayo = SECCIONES["8.14"]
+    paso = _normal(ensayo[ensayo.index("\n8. ") :].split("\n\n")[0])
+    for frase in ("los cambios del paso 6", "selector en **staging**", "**Redeploy**"):
+        assert frase in paso, frase
+    assert "El workflow de producción no se toca" in paso

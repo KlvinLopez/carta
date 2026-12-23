@@ -7,7 +7,7 @@ Una sola imagen (el `Dockerfile` de la raíz) sirve la API y la PWA. El destino 
 | Carpeta | Qué es |
 |---|---|
 | [`railway/`](railway/README.md) | **Montaje inicial en Railway, clic por clic** (environments, servicios, variables, dominios). Se hace una vez. |
-| [`respaldo/`](respaldo/README.md) | Imagen del respaldo diario (`pg_dump` → `age` → R2). Restaurarlo: §7 y [`../scripts/restaurar.sh`](../scripts/restaurar.sh). Volver a poner producción en marcha con él: §8. |
+| [`respaldo/`](respaldo/README.md) | Imagen del respaldo de cada hora (`pg_dump` → `age` → R2). Restaurarlo: §7 y [`../scripts/restaurar.sh`](../scripts/restaurar.sh). Volver a poner producción en marcha con él: §8. |
 | [`recuperacion/`](recuperacion/) | Lecturas para el día de una recuperación (§8): qué se perdió y cómo estaba una carta. Sólo leen. |
 | [`vps/`](vps/README.md) | Variante de VM con Docker Compose y Caddy (anexo, ADR-012). Usa la imagen de GHCR que publica `deploy.yml`. |
 | [`etapa2-gcp/`](etapa2-gcp/README.md) | Terraform de Cloud Run para la etapa 2. No se usa en la v1. |
@@ -33,7 +33,7 @@ Es 05 §2, en orden. El detalle de cada clic está en [`railway/README.md`](rail
 
 1. Cuenta de Railway con 2FA y tarjeta, proyecto `carta` *(hecho el 6 de noviembre)*.
 2. Environments `staging` y `produccion` (guía, paso A).
-3. En cada uno: `Postgres` desde la plantilla con volumen (paso B); `api` con *Pre-deploy Command* `uv run python scripts/predespliegue.py`, *Healthcheck Path* `/health` y *Restart Policy* «On Failure» (paso C; en `produccion` es el mismo servicio, sin fuente conectada, paso E); `respaldo` desde `/deploy/respaldo` con *Wait for CI*, *Watch Paths* `/deploy/respaldo/**` y *Cron Schedule* `0 4 * * *` (paso D).
+3. En cada uno: `Postgres` desde la plantilla con volumen (paso B); `api` con *Pre-deploy Command* `uv run python scripts/predespliegue.py`, *Healthcheck Path* `/health` y *Restart Policy* «On Failure» (paso C; en `produccion` es el mismo servicio, sin fuente conectada, paso E); `respaldo` desde `/deploy/respaldo` con *Wait for CI*, *Watch Paths* `/deploy/respaldo/**` y *Cron Schedule* `0 * * * *` (paso D).
 4. Variables de `api` y `respaldo` por environment (pasos C, D y E; los valores exactos están ahí).
 5. `RAILWAY_TOKEN` = *project token* del environment `produccion` de Railway, guardado como secreto del **Environment `produccion`** de GitHub (sólo etiquetas `v*` y `master`), no del repositorio (paso F).
 6. Dominios propios en Railway y registros `CNAME` + `TXT` en Cloudflare (paso G; Cloudflare lo opera la sesión maestra).
@@ -70,7 +70,7 @@ Producción se publica por versión y **siempre con un humano en medio**: el tra
    4. `publicar`: la imagen en `ghcr.io/klvinlopez/carta:<etiqueta>` y `:latest` (y `carta-respaldo`), para la variante de VM.
 5. Si `produccion` sale en rojo, la versión anterior sigue sirviendo (Railway no cambia el tráfico sin `/health`): lee el log del paso que falló. Si sólo `humo` sale en rojo, producción **no** falló: suele ser DNS o certificado. Comprueba `https://carta.cooking/health` y, cuando responda, **Re-run failed jobs** (repite sólo el humo).
 6. Una publicación a la vez: `publicar.yml` y `deploy.yml` tienen cada uno su grupo de concurrencia; espera a que termine la anterior.
-7. Si la versión trae una migración, no apruebes el despliegue entre las 03:50 y las 04:20 UTC, cuando corre el respaldo (`0 4 * * *`). `pg_dump` sostiene candados de lectura sobre todas las tablas mientras vuelca, y la migración espera hasta su `lock_timeout` de 10 s (`migrations/env.py`). Mientras espera, se forman en cola detrás de ella las lecturas de `restaurante`, por donde pasan `entrar`, el estado de la mesa y el menú. Después falla limpia y la base se queda donde estaba, así que hay que lanzar el despliegue otra vez. Lo midió la lente adversarial de T-3.0 el 24 de noviembre de 2026, en una base local con una transacción abierta sobre `restaurante`: la migración falló a los 10.8 s y una lectura simple esperó 8.6 s. Sin esa espera, la `0004` tardó 3.1 s con 322,500 sesiones.
+7. Si la versión trae una migración, aprueba el despliegue **entre el minuto 10 y el 45 de cualquier hora** (el minuto es el mismo en Ciudad de México y en UTC). En punto corre el respaldo (`0 * * * *`), que vuelca en 0.1 a 20 s ([medido](../docs/plan/perf/restauraciones.md)); los márgenes cubren la construcción y que Railway [atrase el arranque unos minutos](https://docs.railway.com/cron-jobs) (23 de diciembre de 2026) **[supuesto]**. `pg_dump` sostiene candados de lectura sobre todas las tablas mientras vuelca, y la migración espera hasta su `lock_timeout` de 10 s (`migrations/env.py`). Mientras espera, se forman en cola detrás de ella las lecturas de `restaurante`, por donde pasan `entrar`, el estado de la mesa y el menú. Después falla limpia y la base se queda donde estaba, así que hay que lanzar el despliegue otra vez. Lo midió la lente adversarial de T-3.0 el 24 de noviembre de 2026, en una base local con una transacción abierta sobre `restaurante`: la migración falló a los 10.8 s y una lectura simple esperó 8.6 s. Sin esa espera, la `0004` tardó 3.1 s con 322,500 sesiones.
 8. **Si la versión trae varias migraciones, aprueba con los restaurantes cerrados.** La siguiente a `v0.2.0` es de ésas: sube de la `0004` a la más nueva en una sola transacción. Con escrituras a propósito adversas falló 8 de 8 veces en la medición de T-4.38 y 4 de 4 en la de su revisión, porque PostgreSQL corta a una de dos que se esperan entre sí. La base queda como estaba y la versión anterior sigue sirviendo, pero se pierden escrituras de quien estaba usando Carta. Sin nadie, entró en 2.9 s. ¿Falló? Lanza el despliegue otra vez.
 
 **Camino manual** (si GitHub Actions no está disponible): `git tag v0.0.2 origin/master && git push origin v0.0.2` desde una terminal con permiso de escritura, o GitHub → **Releases** → **Draft a new release** → **Choose a tag** → `v0.0.2` → *Target* `master` → **Publish release**. El `push` de la etiqueta dispara `deploy.yml` igual, y el despliegue espera la misma aprobación.
@@ -347,13 +347,13 @@ Abre la terminal **dentro del clon** (Windows: `cd "$env:USERPROFILE\carta-resta
 10. **Registra:** una fila en [`docs/plan/perf/restauraciones.md`](../docs/plan/perf/restauraciones.md) (fecha, entorno, fecha del respaldo, tamaño, tiempo, revisión de Alembic, pruebas sobre la copia sin datos) y, sólo entonces, marca «Una restauración de respaldo hecha y registrada» en [05 §6](../docs/plan/05_Operacion.md).
 11. **Limpia:** `docker rm -f bd-restauracion` y `docker network rm carta-restauracion` (la misma orden en Windows y en Mac). Y **borra de tu carpeta personal `llave-age.txt`, `restaurar.env` y `restaurar-produccion.env`**, y vacía la papelera: con los tres, quien tome tu computadora abre todos los respaldos. Viven en tu gestor de contraseñas.
 
-### Producción: que el respaldo del día existe
+### Producción: que el respaldo de la última hora existe
 
-Cloudflare → **R2 Object Storage** → `carta-privado-produccion` → carpeta `respaldos/produccion/`: debe haber un archivo `.dump.age` con la fecha de hoy (el servicio `respaldo` de producción corre a las 04:00 UTC; en la guía de Railway, §E, se dio de alta con *Sync*). Si no está, abre el servicio `respaldo` de producción → **Deployments** → el último → **View Logs**. La primera restauración de la lista es la de staging; la de producción se repite con el token del bucket de producción y `--entorno produccion` cuando haya datos de un restaurante real.
+Cloudflare → **R2 Object Storage** → `carta-privado-produccion` → carpeta `respaldos/produccion/`: debe haber un archivo `.dump.age` de la última hora (el servicio `respaldo` de producción corre cada hora en punto; el nombre lleva día y hora en UTC, 6 más que en Ciudad de México). Uno que termina en `.subiendo-…` es una subida que no acabó: no es un respaldo. Quedan todos los de 48 horas y, de antes, uno por día durante 30. ¿Sólo llega uno al día, el de `T04`? Falta cambiar el horario: [`railway/README.md`](railway/README.md) §D. Si no está, abre el servicio `respaldo` de producción → **Deployments** → el último → **View Logs**. La primera restauración de la lista es la de staging; la de producción se repite con el token del bucket de producción y `--entorno produccion` cuando haya datos de un restaurante real.
 
 ### Qué hace la sesión de nube (y qué no)
 
-La sesión puede ver, con `uv run python scripts/railway.py despliegues respaldo` y `logs respaldo`, que el respaldo de **staging** corre cada día y cuánto pesa; y probó el guion con una llave desechable de `age` y una base local ([`scripts/probar_restauracion.sh`](../scripts/probar_restauracion.sh); el resultado, en `docs/plan/perf/restauraciones.md`). No puede descifrar el respaldo real, ni ver el de producción (el *project token* de la sesión es sólo de `staging`).
+La sesión puede ver, con `uv run python scripts/railway.py despliegues respaldo` y `logs respaldo`, que el respaldo de **staging** corre cada hora y cuánto pesa; y probó el guion con una llave desechable de `age` y una base local ([`scripts/probar_restauracion.sh`](../scripts/probar_restauracion.sh); el resultado, en `docs/plan/perf/restauraciones.md`). No puede descifrar el respaldo real, ni ver el de producción (el *project token* de la sesión es sólo de `staging`).
 
 ## 8. Recuperar producción: la base se perdió o los datos están mal (T-4.37)
 
@@ -475,9 +475,9 @@ Usa el **primer renglón que puedas**. Para A y B, mira en Railway → **producc
 |---|---|---|---|
 | **A** | Un minuto exacto (*point-in-time recovery*, PITR) | unos minutos antes del daño | Hay un selector de día y hora |
 | **B** | Copia del disco (*volume backup*) | la hora de la copia (una al día) | Hay una lista con fechas |
-| **C** | Respaldo de Carta en R2 | las 22:00, hora de Ciudad de México, de la noche del respaldo | Dos cosas: (1) Cloudflare → **R2 Object Storage** → `carta-privado-produccion` → `respaldos/produccion/` tiene un archivo con la fecha que da la regla de 8.6, paso 5, **o una anterior**; (2) tu **llave de `age`** está en tu gestor de contraseñas |
+| **C** | Respaldo de Carta en R2 | la hora en punto del archivo: uno por hora **48 horas**, luego uno por día | Dos cosas: (1) Cloudflare → **R2 Object Storage** → `carta-privado-produccion` → `respaldos/produccion/` tiene un archivo de **antes** del daño (8.6, paso 5); (2) tu **llave de `age`** está en tu gestor de contraseñas |
 
-**Cuidado con la hora:** Railway puede enseñarla en UTC **[ensayo]**; réstale 6 (las 03:00 UTC del 22 son las **21:00 del 21**). Ya convertida, sólo sirve una copia de **antes** de la hora del daño. **Apúntala.** **¿B y C se llevan pocas horas? Usa B.**
+**Cuidado con la hora:** Railway puede enseñarla en UTC **[ensayo]**; réstale 6 (las 03:00 UTC del 22 son las **21:00 del 21**). Ya convertida, sólo sirve una copia de **antes** de la hora del daño. **Apúntala.** **¿C pierde mucho menos que B? Usa C;** si no, B.
 
 **¿No tienes ninguna?** No apagues nada ni borres la base de antes: es lo único que hay. Díselo a la maestra.
 
@@ -534,44 +534,40 @@ Cada bloque se copia y se pega en la terminal (**¿Mac o Linux?** Las mismas ór
    ```
 
    Ahora ve a Railway, tarjeta nueva → **Variables** → `PGPASSWORD` → copiar. Vuelve a la terminal, pégala con el **botón derecho** del ratón y pulsa Enter: sólo se ven asteriscos **[ensayo]**.
-5. **Elige el respaldo y escribe su fecha.** Cada archivo se hace a las 22:00 de Ciudad de México y lleva la fecha del **día siguiente**. Con tu hora del daño:
+5. **Elige el respaldo y escribe su día y su hora.** El nombre de cada archivo dice cuándo se hizo, **en UTC**: súmale 6 a tu hora del daño. En R2 (8.5, C) busca **el último de antes** y copia su día y su hora, sin minutos: daño el 26 a las 21:10 → el 27 a las 03:10 UTC → `2026-12-27T03`, que se hizo a las 21:00.
 
-   | El daño empezó… | Fecha que escribes | Ejemplo |
-   |---|---|---|
-   | **antes de las 22:00** | la **de ese mismo día** | Daño el 21 a las 15:00 → `2026-12-21`, que se hizo el 20 a las 22:00 |
-   | **después de las 22:00** | la **del día siguiente** | Daño el 21 a las 23:30 → `2026-12-22`, que se hizo el 21 a las 22:00 |
+   - **Tu archivo dura 48 horas** (¿hoy no restauras? 8.12). Después queda uno al día: el último `T04` **anterior** a tu hora en UTC.
+   - **¿Daño en los primeros minutos de una hora?** Toma el de la hora anterior.
+   - **Nunca escribas `ultimo`** (es para el mensual): puede traer el daño, o ser de una base que ya estaba vacía.
 
-   - **¿Datos dañados casi a las 22:00?** La del mismo día.
-   - **Nunca escribas `ultimo`** (es para el ensayo): puede traer el daño, o ser de una base que ya estaba vacía.
-
-   Cambia la fecha y pega las tres líneas. La última te enseña el nombre de la base: **apúntalo**, lleva la fecha del respaldo.
+   Cambia el día y la hora y pega las tres líneas. La última te enseña el nombre de la base: **apúntalo**.
 
    ```powershell
-   $FECHA = "AAAA-MM-DD"
-   $BASE = "carta_restauracion_" + $FECHA.Replace("-", "")
+   $FECHA = "AAAA-MM-DDTHH"
+   $BASE = "carta_restauracion_" + $FECHA.Replace("-", "").Replace("T", "_")
    $BASE
    ```
-6. **Restaura.** Este bloque se pega tal cual. `T04` son las 22:00, en UTC: deja fuera otro respaldo que alguien haya hecho a mano ese día.
+6. **Restaura.** Este bloque se pega tal cual. Toma el último archivo de esa hora.
 
    ```powershell
    docker run --rm --env-file "$env:USERPROFILE\restaurar-produccion.env" `
      -e PGHOST -e PGPORT -e PGPASSWORD -e PGUSER=postgres -e PGSSLMODE=require `
      -v "${PWD}:/repo:ro" -v "$env:USERPROFILE\llave-age.txt:/llave-age.txt:ro" carta-respaldo `
-     sh /repo/scripts/restaurar.sh "${FECHA}T04" --entorno produccion --llave /llave-age.txt --base $BASE --crear
+     sh /repo/scripts/restaurar.sh $FECHA --entorno produccion --llave /llave-age.txt --base $BASE --crear
    ```
 
-   Puede pasar un minuto o más sin que se mueva nada. **Bien:** ves «restaurar: listo en N s …» y, al final, cada restaurante con el final de su enlace y sus platillos, mesas y personas. **Apunta la hora de la copia:** las 22:00 del día **anterior** a la fecha del nombre. **Sin «listo», esa base no se usa**; busca el mensaje:
+   Puede pasar un minuto o más sin que se mueva nada. **Bien:** ves «restaurar: listo en N s …» y, al final, cada restaurante con el final de su enlace y sus platillos, mesas y personas. **Apunta la hora de la copia:** la del nombre que sale tras «bajando», menos 6. **Sin «listo», esa base no se usa**; busca el mensaje:
 
    | Mensaje | Qué hacer |
    |---|---|
-   | «la fecha debe ser AAAA-MM-DD o ultimo» | Te faltó cambiar la fecha del paso 5 |
+   | «la fecha debe ser AAAA-MM-DD o ultimo» | Te faltó cambiar el día y la hora del paso 5 |
    | «PGHOST no es el nombre de un servidor» · «PGPORT no es un puerto» · «no pude conectarme al servidor de PostgreSQL» | Host, puerto o contraseña mal copiados, o la puerta del paso 3 no está abierta. Repite el paso 4 |
    | «no pude listar r2:…» | El token de R2 o el nombre del bucket en `restaurar-produccion.env` |
-   | «no hay respaldo de '…'» | Ese día no hubo archivo: repite el paso 5 con la fecha anterior |
+   | «no hay respaldo de '…'» | No hay archivo de esa hora: busca en R2 el anterior (paso 5) |
    | «la llave no existe o no se puede leer» · «la llave no abre el archivo» | `llave-age.txt` no está en tu carpeta personal, o no es la llave completa. Si no lo encuentra, Docker crea ahí una **carpeta** con ese nombre: bórrala, guarda el archivo (§7, paso 5) y repite |
    | «ya tiene objetos» · «otra conexión sigue abierta en la base» · «age no pudo verificar el archivo completo» | Esa base ya no sirve. **Usa otro nombre:** pega `$BASE = $BASE + "_b"`, apúntalo y repite el paso 6 |
-   | «esta copia no trae ningún restaurante» | Se hizo cuando la base ya estaba vacía: repite el paso 5 con la fecha anterior, y el 6 |
-   | «la restauración falló» | Repite el paso 6. Si vuelve a salir, pásale a la maestra lo que dice y prueba con la fecha anterior (paso 5) |
+   | «esta copia no trae ningún restaurante» | Se hizo cuando la base ya estaba vacía: repite el paso 5 con un archivo anterior, y el 6 |
+   | «la restauración falló» | Repite el paso 6. Si vuelve a salir, pásale a la maestra lo que dice y prueba con un archivo anterior (paso 5) |
    | «finales de línea de Windows» | Borra la carpeta `carta-restaurar` y bájala otra vez (§7, paso 2) |
 
    ¿Diez minutos sin moverse? Control+C, y repite con otro nombre.
@@ -581,17 +577,17 @@ Cada bloque se copia y se pega en la terminal (**¿Mac o Linux?** Las mismas ór
    docker run --rm -e PGHOST -e PGPORT -e PGPASSWORD -e PGUSER=postgres -e PGSSLMODE=require -v "${PWD}:/repo:ro" -w /repo/deploy/recuperacion carta-respaldo psql -d "$BASE" -v restaurante=la-ceiba -P pager=off -f carta_de_antes.sql
    ```
 
-   Sale su carta: categoría, platillo, precio y si estaba agotado. **¿Vienes de 8.4? Cópiala ahora en un archivo:** al cerrar la ventana se va. ¿Está mal? Repite el paso 5 con una fecha anterior, y el 6. (Si vas a encender `v0.2.0` o `v0.1.0`, haz ahora lo que dice 8.12.)
+   Sale su carta: categoría, platillo, precio y si estaba agotado. **¿Vienes de 8.4? Cópiala ahora en un archivo:** al cerrar la ventana se va. ¿Está mal? Repite el paso 5 con un archivo anterior, y el 6. (Si vas a encender `v0.2.0` o `v0.1.0`, haz ahora lo que dice 8.12.)
 8. **Cierra la puerta.** La misma tarjeta del paso 3 → **Settings** → **Networking** → quita **Public Access** (papelera o **Remove** **[ensayo]**). La dirección `…proxy.rlwy.net` debe desaparecer; el cambio es inmediato, **no pulses Deploy**. Cierra la ventana de PowerShell: con ella se va la contraseña. **Borra de tu carpeta personal `llave-age.txt`, `restaurar-produccion.env` y `restaurar.env`,** y vacía la papelera: viven en tu gestor de contraseñas.
 9. **¿Vienes de 8.4? Para aquí y vuelve.** Si no, ve a **8.7**. Su pestaña **Data** sale vacía: es normal, tu base es `carta_restauracion_…`.
 
 ### 8.7 Cambiar la aplicación a la base nueva
 
-**Dos servicios usan la base: `api` y `respaldo`.** Si olvidas el segundo, la aplicación funciona, pero cada noche se respalda la base vieja.
+**Dos servicios usan la base: `api` y `respaldo`.** Si olvidas el segundo, la aplicación funciona, pero cada hora se respalda la base vieja.
 
 > **¿Vas a encender `v0.2.0` o `v0.1.0`?** Ahí no hay app del personal ni «Pedidos» (§4). En el paso 6 comprueba sólo la carta y que el dueño abra su panel. En el mensaje de 8.8, cambia los puntos 2 y 3 por «La app del personal sigue apagada: tomen los pedidos y cobren de palabra»; el 1 vale sólo para las personas: los teléfonos, cuando vuelva la versión nueva. En 8.10 no aplican la casilla «de principio a fin» ni las bajas de aparatos.
 
-1. **Apaga la aplicación**, ya con la copia revisada, su puerta cerrada y las mesas en papel. Entre las 21:50 y las 22:20 no empieces: corre el respaldo y puede estorbar. **Apunta la versión con la que vas a encender:** la etiqueta que escribiste en **Run workflow**, si volviste el código atrás; si no, la del último despliegue que aprobaste (GitHub → **Actions** → **Despliegue a producción**). Después, Railway → **produccion** → **api** → **Deployments** → el activo → menú **⋮** → **Remove** → confirma. No borra el servicio. Bien: `https://carta.cooking/ready` da una página de error.
+1. **Apaga la aplicación**, ya con la copia revisada, su puerta cerrada y las mesas en papel. Empieza entre el minuto 10 y el 45 de la hora: en punto corre el respaldo y puede estorbar. **Apunta la versión con la que vas a encender:** la etiqueta que escribiste en **Run workflow**, si volviste el código atrás; si no, la del último despliegue que aprobaste (GitHub → **Actions** → **Despliegue a producción**). Después, Railway → **produccion** → **api** → **Deployments** → el activo → menú **⋮** → **Remove** → confirma. No borra el servicio. Bien: `https://carta.cooking/ready` da una página de error.
    - **¿Te arrepientes?** Mientras no cambies `DATABASE_URL`, haz sólo el paso 5 y todo queda como estaba.
    - **¿La base de antes todavía abre y conserva a tus restaurantes?** Corre ahora **la lista de lo que se perdió** (8.8) y apunta los restaurantes con «LLAMA PRIMERO»: ahí vuelve a entrar gente que alguien quitó.
 2. **Prepara el valor nuevo** en el Bloc de notas, con los nombres que apuntaste:
@@ -600,10 +596,10 @@ Cada bloque se copia y se pega en la terminal (**¿Mac o Linux?** Las mismas ór
      ```text
      ${{Postgres-restored-20261203-2344.DATABASE_URL}}
      ```
-   - **Si vienes de R2** (tarjeta `Postgres-k3x9`, base `carta_restauracion_20261222`). Es **una sola línea**: la tarjeta va cuatro veces y la base, al final:
+   - **Si vienes de R2** (tarjeta `Postgres-k3x9`, base `carta_restauracion_20261222_03`). **Una sola línea**: tarjeta cuatro veces, base al final:
 
      ```text
-     postgresql://${{Postgres-k3x9.PGUSER}}:${{Postgres-k3x9.PGPASSWORD}}@${{Postgres-k3x9.PGHOST}}:${{Postgres-k3x9.PGPORT}}/carta_restauracion_20261222
+     postgresql://${{Postgres-k3x9.PGUSER}}:${{Postgres-k3x9.PGPASSWORD}}@${{Postgres-k3x9.PGHOST}}:${{Postgres-k3x9.PGPORT}}/carta_restauracion_20261222_03
      ```
 
      Aquí **no** sirve `${{Postgres-k3x9.DATABASE_URL}}`: apunta a otra base, `railway`, vacía.
@@ -694,7 +690,7 @@ No cambies `SECRET_KEY`, salvo por un ataque (8.1): echa a todo el mundo.
 
 **Al día siguiente:**
 
-- [ ] En R2, `respaldos/produccion/` tiene un archivo **hecho después de que encendiste la base nueva**. **Hasta entonces, la base nueva no tiene copia.** Si no llega: **respaldo** → **Deployments** → **View Logs**.
+- [ ] En R2, `respaldos/produccion/` tiene un archivo **hecho después de que encendiste la base nueva** (sale en la hora en punto). **Hasta entonces, la base nueva no tiene copia.** Si no llega: **respaldo** → **Deployments** → **View Logs**.
 - [ ] Le contaste a la maestra qué pasó y a qué hora, y cómo se llaman la tarjeta y la base nuevas (no las renombres), para corregir [`railway/README.md`](railway/README.md) §E.
 - [ ] **Si fue un ataque**, cambia con la maestra las llaves que faltan en **api** (`ANTHROPIC_API_KEY`, `CLOUDFLARE_API_TOKEN`, `RESEND_API_KEY`, `METRICAS_TOKEN`, `SECRETO_DEL_BORDE`) y crea otra vez el token `maestra-staging` ([`railway/README.md`](railway/README.md) §F, punto 7).
 - [ ] Si la base de antes existe, ponte una alarma a 7 días para borrarla.
@@ -702,7 +698,7 @@ No cambies `SECRET_KEY`, salvo por un ataque (8.1): echa a todo el mundo.
 **Cuándo borrar la base de antes.** Con todo lo de arriba marcado, pasados **7 días** **[supuesto]** y cuando **tú** lo digas.
 
 1. **Primero sólo apágala:** tarjeta de antes → **Deployments** → **⋮** → **Remove**. Su disco se queda.
-2. **Espera a la mañana siguiente.** Si Carta funciona y llegó a R2 el archivo de esa noche, ya nada la usa.
+2. **Espera a la mañana siguiente.** Si Carta funciona y siguen llegando a R2 los archivos de cada hora, ya nada la usa.
 3. **Bórrala:** tarjeta de antes → **Settings** → **Danger** → **Delete Service**. **Lee el nombre dos veces:** es la que no aparece en `DATABASE_URL`. Si su disco se queda suelto en el lienzo **[ensayo]**, bórralo también: se sigue cobrando.
 4. **Borra igual las tarjetas que fallaron.** Si repetiste 8.6 con otro nombre, dentro de la nueva quedó una base que no usas: pídele a la maestra la orden para quitarla.
 
@@ -722,7 +718,7 @@ No cambies `SECRET_KEY`, salvo por un ataque (8.1): echa a todo el mundo.
 | Entender qué pasó, elegir la copia, cambiar variables y comprobar | 45 min | **[supuesto]**: lo mide el ensayo |
 | Preparar la computadora, si no lo habías hecho | 1 hora | **[supuesto]**: lo mide la primera restauración (§7) |
 
-**Cuánto se pierde:** con R2 o la copia diaria del disco, hasta 24 horas; si la de anoche falló, hasta 48. Con PITR, minutos (Railway no publica una cifra).
+**Cuánto se pierde:** con R2, hasta 1 hora si restauras antes de 48 horas (2 si falló el último) y, después, hasta 24; con la copia diaria del disco, hasta 24 (48 si falló la última). Con PITR, minutos (Railway no publica una cifra).
 
 ### 8.12 Casos raros, y la versión del código con la de la base
 
@@ -754,14 +750,16 @@ export PGHOST=algo.proxy.rlwy.net PGPORT=12345
 # Paso 4: ésta, sola; al pegar la contraseña no se ve nada, y es normal
 read -rs PGPASSWORD && export PGPASSWORD
 # Paso 5
-FECHA=AAAA-MM-DD; BASE=carta_restauracion_${FECHA//-/}; echo $BASE
+FECHA=AAAA-MM-DDTHH; BASE=carta_restauracion_${FECHA//-/}; BASE=${BASE/T/_}; echo $BASE
 # Paso 6 (con otro nombre, antes: BASE=${BASE}_b)
 docker run --rm --env-file ~/restaurar-produccion.env \
   -e PGHOST -e PGPORT -e PGPASSWORD -e PGUSER=postgres -e PGSSLMODE=require \
   -v "$PWD":/repo:ro -v ~/llave-age.txt:/llave-age.txt:ro carta-respaldo \
-  sh /repo/scripts/restaurar.sh "${FECHA}T04" --entorno produccion --llave /llave-age.txt --base "$BASE" --crear
+  sh /repo/scripts/restaurar.sh "$FECHA" --entorno produccion --llave /llave-age.txt --base "$BASE" --crear
 # Paso 7: la misma de Windows
 ```
+
+**Guardar un respaldo antes de que se borre** (es de una hora y hoy no vas a restaurar). Cloudflare → **R2** → `carta-privado-produccion` → `respaldos/produccion/` → el archivo → **Download** **[ensayo]**, y guárdalo en la carpeta `carta-restaurar`. Sigue cifrado. Al restaurar, en 8.6, paso 6, cambia `$FECHA --entorno produccion` por `--archivo /repo/` y el nombre del archivo; antes, `$BASE = "carta_restauracion_…"`. Bórralo de la carpeta al terminar.
 
 **La versión del código y la de la base.** En los dos primeros casos no tienes que hacer nada; los dos se ejecutaron en local con [`scripts/probar_restauracion.sh`](../scripts/probar_restauracion.sh).
 
@@ -777,15 +775,15 @@ Documentación oficial leída el **22 de diciembre de 2026**. Encender algo de e
 
 | | Respaldo de Carta (R2) | Copia del disco ([Volume backups](https://docs.railway.com/volumes/backups)) | Minuto exacto ([PITR](https://docs.railway.com/volumes/point-in-time-recovery)) |
 |---|---|---|---|
-| **Estado hoy** | Encendido: en staging se ha visto llegar cada día; en producción falta comprobarlo (pendiente P9) | No consta | No consta |
-| **Cada cuánto** | Diario, 04:00 UTC | Diario, semanal o mensual, a elegir (se pueden combinar), y a mano (hasta 10) | Continuo, desde que se enciende |
-| **Cuánto se guarda** | 30 días | 6, 27 y 89 días, según el horario | 4 copias completas semanales: unas 4 semanas |
-| **Se pierde** | Hasta 24 h | Hasta 24 h | Minutos (sin cifra publicada) |
+| **Estado hoy** | Encendido. Cada hora empieza cuando se cambia el horario en el panel ([`railway/README.md`](railway/README.md) §D); en staging se ha visto llegar el diario, **el de cada hora todavía no [ensayo]** | No consta | No consta |
+| **Cada cuánto** | Cada hora, en punto | Diario, semanal o mensual, a elegir (se pueden combinar), y a mano (hasta 10) | Continuo, desde que se enciende |
+| **Cuánto se guarda** | Todos, 48 horas; uno por día, 30 días | 6, 27 y 89 días, según el horario | 4 copias completas semanales: unas 4 semanas |
+| **Se pierde** | Hasta 1 h (2 si falló el último); pasadas 48 h del daño, hasta 24 | Hasta 24 h | Minutos (sin cifra publicada) |
 | **Al restaurar, ¿la base de antes queda igual?** | Sí: siempre a una base vacía | Sí con **Restore into new service**. Con **Restore** a secas, no | Sí: siempre crea un servicio nuevo |
 | **Sobrevive a que se borre el disco, el servicio o el proyecto** | **Sí** | No | Sin aclarar |
 | **Hace falta** | Computadora con Docker, llave de `age` | Sólo el panel | Sólo el panel |
 | **Plan** | Cualquiera | Nacen encendidas en Pro; en Hobby, sin aclarar si se pueden encender | Sin aclarar |
-| **Costo** | 0: treinta archivos de 0.2 MB (staging, 19 de diciembre) caben en los [10 GB gratuitos de R2](../docs/plan/02_Arquitectura_v1.md) | Como el disco: [0.15 USD por GB al mes](https://docs.railway.com/pricing/plans), y sólo se guarda lo que cambia | El almacenamiento, a [0.015 USD por GB al mes](https://docs.railway.com/storage-buckets/billing), y la salida de red de la base hacia él, a 0.05 USD por GB. Una base sin movimiento, «casi gratis» |
+| **Costo** | 0 en R2 hoy: 77 archivos de 0.2 MB (staging, 19 de diciembre) caben en los [10 GB gratuitos](../docs/plan/02_Arquitectura_v1.md); con la base grande, [`restauraciones.md` §5](../docs/plan/perf/restauraciones.md) | Como el disco: [0.15 USD por GB al mes](https://docs.railway.com/pricing/plans), y sólo se guarda lo que cambia | El almacenamiento, a [0.015 USD por GB al mes](https://docs.railway.com/storage-buckets/billing), y la salida de red de la base hacia él, a 0.05 USD por GB. Una base sin movimiento, «casi gratis» |
 
 **Se complementan:** A y B vuelven sin terminal; R2 es el único que no vive dentro de Railway.
 
@@ -802,16 +800,16 @@ La documentación se contradice sobre qué pasa con las copias más nuevas al us
 - [ ] La llave de `age`, además, en un segundo lugar fuera de tu computadora. Sin ella, los respaldos de R2 no se abren y no hay forma de recuperarla.
 - [ ] El teléfono de cada dueño, fuera de Carta.
 - [ ] El nombre exacto de la base de producción (`Postgres` o `Postgres-…`), apuntado.
-- [ ] Visto en R2 que `respaldos/produccion/` tiene el archivo de cada día (§7, «Producción»).
+- [ ] Visto en R2 que `respaldos/produccion/` tiene el archivo de cada hora (§7, «Producción»; si sólo llega uno al día, cambia antes el horario).
 - [ ] Decidido si se encienden las copias de Railway (8.13).
 
 **El ensayo.** Hazlo **el mismo día** que la primera restauración real (§7), y **ésa primero**: usa las mismas piezas sin tocar nada que esté en uso, así que si falla Docker, la llave o el token, se descubre ahí. Reserva una tarde: unas 3 horas entre los dos **[supuesto]**. Avisa a la maestra: mientras dura, nadie más usa staging. Necesitas dos teléfonos y tu computadora.
 
-1. **La tarde anterior, antes de las 22:00,** en el restaurante de prueba de staging: autoriza un aparato y entra con un PIN; en otro teléfono, entra a una mesa y manda un pedido. Déjalos abiertos. Eso es lo que **sí** debe volver.
-2. **El día del ensayo,** haz la primera restauración real: §7, pasos 1 a 8. Deja el 9, el 10 y el 11 para el final.
+1. **Antes de empezar** (puede ser la tarde anterior), en el restaurante de prueba de staging: autoriza un aparato y entra con un PIN; en otro teléfono, entra a una mesa y manda un pedido. Déjalos abiertos. Eso es lo que **sí** debe volver. Cuando llegue a R2 el archivo de la siguiente hora en punto, apunta su día y su hora (como en 8.6, paso 5, p. ej. `2026-12-27T03`): **es la copia del ensayo** y dura 48 horas.
+2. **El día del ensayo,** haz la primera restauración real: §7, pasos 1 a 8, con esa hora en lugar de `ultimo`. Deja el 9, el 10 y el 11 para el final.
 3. **Haz los cambios que se van a perder,** en staging: baja un precio, da de baja a una persona, autoriza un segundo aparato (el navegador de tu computadora, abriendo el enlace del personal) y manda **otra ronda** desde el teléfono que dejaste en la mesa. Apúntalos.
 4. **Abre la tabla** de [`restauraciones.md` §6](../docs/plan/perf/restauraciones.md) y tenla a la vista: dice qué hora apuntar en cada paso y qué preguntas **[ensayo]** contestar. Apunta en papel; al final se lo dictas a la maestra.
-5. **Haz 8.6 en staging.** El selector de Railway, en **staging**; el archivo es `restaurar.env`. En el paso 5 escribe `ultimo` en lugar de la fecha; en el 8, no borres todavía la llave ni los `.env`. En lugar del bloque del paso 6, pega éste. Los conteos deben ser los mismos que salieron en la primera restauración:
+5. **Haz 8.6 en staging.** El selector de Railway, en **staging**; el archivo es `restaurar.env`. En el paso 5 escribe el día y la hora que apuntaste en el 1; en el 8, no borres todavía la llave ni los `.env`. En lugar del bloque del paso 6, pega éste. Los conteos deben ser los mismos que salieron en la primera restauración:
 
    ```powershell
    docker run --rm --env-file "$env:USERPROFILE\restaurar.env" `
@@ -829,14 +827,14 @@ La documentación se contradice sobre qué pasa con las copias más nuevas al us
      sh /repo/scripts/restaurar.sh "$FECHA" --entorno staging --llave /llave-age.txt --base "$BASE" --crear
    ```
    </details>
-6. **Haz 8.7 en staging,** con `https://staging.carta.cooking` y estos cambios:
+6. **Haz 8.7 en staging,** con el selector de Railway en **staging** en todos los pasos (aunque 8.7 diga **produccion**), con `https://staging.carta.cooking` y estos cambios:
    - Paso 1: no hay versión que apuntar, staging sigue a `master`. Corre ahí la lista de lo que se perdió, sobre la base de antes: deben salir tus cambios. **Con la aplicación ya apagada, para y mira los dos teléfonos:** compáralos con «Mientras está apagada», de 8.9. Escanea también un QR con el del personal, en otra pestaña.
    - Paso 4: con Alt, `api` debe quedarse apagada. Mira 2 minutos si es así y apúntalo.
    - Paso 5: **ese workflow es sólo de producción.** Enciéndela así: **api** → **Deployments** → el último → **⋮** → **Redeploy**, y espera de 3 a 6 minutos. Comprueba que tomó el valor nuevo con el paso 6 y el precio que bajaste.
    - Paso 7: **no mandes ningún mensaje.**
-7. **Comprueba.** Los dos teléfonos de la tarde anterior siguen dentro, con el primer pedido. Lo del paso 3 no está, y la persona dada de baja volvió (8.8 y 8.9). De 8.10 haz sólo: `/ready`, el pedido de principio a fin, la puerta cerrada y las dos `DATABASE_URL` iguales.
-8. **Regresa staging a su base de siempre:** el final de 8.7, «Regresar a la base de antes». Sabrás que volviste porque reaparece el precio que bajaste. Después deshaz lo del paso 3: sube el precio, reactiva a la persona, da de baja el segundo aparato y libera la mesa.
+7. **Comprueba.** Los dos teléfonos del paso 1 siguen dentro, con el primer pedido (si el del personal pide PIN, es normal: dura 12 horas). Lo del paso 3 no está, y la persona dada de baja volvió (8.8 y 8.9). De 8.10 haz sólo: `/ready`, el pedido de principio a fin, la puerta cerrada y las dos `DATABASE_URL` iguales.
+8. **Regresa staging a su base de siempre:** el final de 8.7, «Regresar a la base de antes», **otra vez con los cambios del paso 6**: selector en **staging** y, en lugar del paso 5 de 8.7, **Redeploy**. El workflow de producción no se toca. Sabrás que volviste porque reaparece el precio que bajaste. Después deshaz lo del paso 3: sube el precio, reactiva a la persona, da de baja el segundo aparato y libera la mesa.
 9. **Prueba la copia del disco,** si quieres y el plan lo deja: en `Postgres` de **staging** → **Backups**, crea una a mano. Se cobra mientras exista (0.15 USD por GB al mes, 8.13). Es el camino B, el que usarías primero en una emergencia. Con ella haz sólo 8.5, B, con el reloj en la mano, y detente en el punto 3 de «Comprueba»: no cambies la aplicación.
 10. **Limpia.** Comprueba que el selector dice **staging**. Borra las tarjetas nuevas (**Settings** → **Danger** → **Delete Service**; lee el nombre dos veces) y la copia hecha a mano. `Postgres` no debe tener **Public Access**. Termina los pasos 9 a 11 de §7: el 11 borra también la llave y los `.env` de tu computadora.
 
-**Lo que el ensayo no prueba:** encender producción con el workflow desde cero (se usa en cada publicación), que `respaldo` respalde la base nueva (corre a las 22:00) y lo que tardas con gente esperando. Repítelo cada 6 meses o cuando cambie esta guía **[supuesto]**.
+**Lo que el ensayo no prueba:** encender producción con el workflow desde cero (se usa en cada publicación), que `respaldo` respalde la base nueva (si te toca una hora en punto, míralo en R2) y lo que tardas con gente esperando. Repítelo cada 6 meses o cuando cambie esta guía **[supuesto]**.

@@ -448,6 +448,37 @@ async def _dar_entrada(local: Local, s: AsyncSession) -> Any:
     return await llaves.dar_del_personal(s, local.rid, local.mesa.mesa.id, local.marisol)
 
 
+# El `INSERT` revisa sus llaves foráneas en el orden en que se crearon. `pg_restore` las crea por
+# nombre, y en una base restaurada (la de `scripts/probar_restauracion.sh`) el aparato iría antes
+# que la persona: el escenario no se armaría.
+ORDEN_DE_LA_LLAVE = [
+    "fk_llave_mesa_personal_id",
+    "fk_llave_mesa_aparato_id",
+    "fk_llave_mesa_restaurante_id",
+]
+ORDEN_ACTUAL = """
+    SELECT c.conname FROM pg_trigger t JOIN pg_constraint c ON c.oid = t.tgconstraint
+    WHERE t.tgrelid = 'llave_mesa'::regclass AND c.conname = ANY(:nombres)
+      AND t.tgfoid = '"RI_FKey_check_ins"'::regproc
+    ORDER BY t.tgname
+"""
+
+
+async def _ordenar_las_llaves_foraneas(local: Local) -> None:
+    async with local.motor.begin() as c:
+        actual = await c.execute(text(ORDEN_ACTUAL), {"nombres": ORDEN_DE_LA_LLAVE})
+        if list(actual.scalars()) == ORDEN_DE_LA_LLAVE:
+            return
+        for nombre in ORDEN_DE_LA_LLAVE:
+            definicion = await c.execute(
+                text("SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = :n"),
+                {"n": nombre},
+            )
+            regla = definicion.scalar_one()
+            await c.execute(text(f"ALTER TABLE llave_mesa DROP CONSTRAINT {nombre}"))
+            await c.execute(text(f"ALTER TABLE llave_mesa ADD CONSTRAINT {nombre} {regla}"))
+
+
 @pytest.mark.parametrize("edicion", EDICIONES)
 async def test_editar_a_quien_esta_dando_entrada_a_una_mesa_no_se_abraza(
     local: Local, edicion: str
@@ -457,6 +488,7 @@ async def test_editar_a_quien_esta_dando_entrada_a_una_mesa_no_se_abraza(
     entrada» se queda con la persona en la mano; la edición toma el restaurante y espera a la
     persona; al soltar el aparato, «Dar entrada» pide el restaurante. Con `FOR UPDATE` ahí se
     cerraba el círculo y PostgreSQL mataba a una de las dos."""
+    await _ordenar_las_llaves_foraneas(local)
     async with (
         _testigo(local, APARATO, a=local.aparato) as testigo,
         _corre(local, lambda s: _dar_entrada(local, s)) as dar,

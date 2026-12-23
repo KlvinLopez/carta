@@ -21,8 +21,8 @@ Fuente: `uv run python scripts/railway.py despliegues respaldo` y `logs respaldo
 - **La primera corrida es la del 14:** el servicio se desplegó el 13 de diciembre a las 06:12 UTC, después de la hora del *cron* (04:00), así que ese día no corrió.
 - **Ruido que no es un fallo:** cada corrida escribe en el error estándar el aviso de `age` sobre computación cuántica y tres avisos de `rclone` («Config file … not found»); Railway los pinta como `error`. Quien lea el log debe saberlo (nota en `deploy/respaldo/README.md`). No se tocó `respaldar.sh`: cambiarlo redesplegaría el servicio de staging sin necesidad.
 - **El tamaño crece poco:** de 187 KB a 219 KB en seis días, con el staging que usa Calvin; es el dato de partida, no una proyección.
-- **Producción:** esta sesión no puede verla (el *project token* es sólo de `staging`). **Dato por conseguir (Calvin):** que `respaldos/produccion/` tenga el archivo de hoy; cómo, en [`deploy/README.md` §7](../../../deploy/README.md), «Producción: que el respaldo del día existe».
-- **Poda:** la retención de 30 días la hace `respaldar.sh` (`rclone delete --min-age`); además, los dos buckets privados tienen la regla de ciclo de vida `respaldos-90-dias`, que borra bajo `respaldos/` a los 90 días ([`deploy/railway/README.md`](../../../deploy/railway/README.md), «Valores reales»). **Por confirmar (Calvin, pendiente P9):** que la regla siga puesta en el panel (Cloudflare → R2 → `carta-privado-*` → Settings → Object lifecycle rules).
+- **Producción:** esta sesión no puede verla (el *project token* es sólo de `staging`). **Dato por conseguir (Calvin):** que `respaldos/produccion/` tenga el archivo de hoy; cómo, en [`deploy/README.md` §7](../../../deploy/README.md), «Producción: que el respaldo de la última hora existe».
+- **Poda:** desde T-4.50 el respaldo es de cada hora y `respaldar.sh` guarda todos los de 48 horas y uno por día durante 30 ([`deploy/respaldo/README.md`](../../../deploy/respaldo/README.md)); además, los dos buckets privados tienen la regla de ciclo de vida `respaldos-90-dias`, que borra bajo `respaldos/` a los 90 días ([`deploy/railway/README.md`](../../../deploy/railway/README.md), «Valores reales»). **Por confirmar (Calvin, pendiente P9):** que la regla siga puesta en el panel (Cloudflare → R2 → `carta-privado-*` → Settings → Object lifecycle rules).
 
 ## 2. Prueba de ida y vuelta en la sesión (19 de diciembre de 2026)
 
@@ -111,6 +111,18 @@ La primera la hace Calvin con [`deploy/README.md` §7](../../../deploy/README.md
 - **La subida se suma aparte:** `pg_restore` manda los datos ya descomprimidos, 73 MB por cada 100 MB de base. A 10 Mbps, los 116 MB tardan 93 s (cuenta, no medición).
 - **Datos por conseguir (Calvin, en el ensayo):** el tiempo real desde su laptop hasta Railway, con PostgreSQL 18 y a través de Docker.
 
+**Cuánto cuesta un respaldo cada hora** (23 de diciembre de 2026, T-4.50). **Archivos guardados: 77 por ambiente** (medido: `respaldar.sh` sobre 32 días de respaldos cada hora con un R2 de mentira): los de 48 horas y uno por día hasta los 30. Con uno al día eran 30 o 31. Los pesos son los de la tabla de arriba:
+
+| Archivo cifrado | Guardado por ambiente | Se sube al mes (720 corridas) | Salida de red de Railway al mes |
+|---|---|---|---|
+| 7.1 MB (9,000 visitas) | 0.55 GB | 5.1 GB | 0.26 USD |
+| 29.9 MB (36,000 visitas) | 2.3 GB | 21.5 GB | 1.08 USD |
+| 204.5 MB (la base de 1 GB) | 15.7 GB | 147 GB | 7.36 USD |
+
+- **R2:** gratis hasta 10 GB-mes, 1 millón de operaciones de clase A y 10 millones de clase B en toda la cuenta; arriba, 0.015 USD por GB al mes (0.0185 desde el 1 de enero de 2027; las suscripciones que ya existen, desde el 15 de marzo) y borrar es gratis ([precios de R2](https://developers.cloudflare.com/r2/pricing/), consultado el 23 de diciembre de 2026). Los dos ambientes juntos, con la base de 29.9 MB, son 4.6 GB: caben. Con la de 204.5 MB no. Las operaciones son unas 3,000 al mes por ambiente (cuenta).
+- **Railway:** la salida de red cuesta 0.05 USD por GB; la memoria, 10 USD por GB al mes; el procesador, 20 USD por vCPU al mes ([precios](https://docs.railway.com/pricing/plans), 23 de diciembre de 2026). Su documentación no nombra un cargo por arrancar ni un mínimo por corrida **[ensayo: mirar la factura]**. Con 1 minuto, 0.5 GB y 1 vCPU por corrida **[supuesto]**, las 720 cuestan como mucho 0.42 USD al mes por ambiente; con una al día, 0.02.
+- **Datos por conseguir (maestra, a la semana de cambiar el horario):** cuánto dura una corrida (`logs respaldo`) y qué marca el uso del servicio `respaldo` en la factura.
+
 ## 6. Ensayo de recuperación en staging
 
 Lo hace Calvin con [`deploy/README.md` §8.14](../../../deploy/README.md), el mismo día que la primera restauración real de §3 y **después** de ella. Se llena una tabla por ensayo. Ni direcciones, ni contraseñas, ni nombres de personas.
@@ -128,7 +140,7 @@ Lo hace Calvin con [`deploy/README.md` §8.14](../../../deploy/README.md), el mi
 | Aplicación apagada | 8.7, 1 | | | |
 | Variables cambiadas en `api` y `respaldo` | 8.7, 2–4 | | | |
 | `/ready` dice `"db":"ok"` | 8.7, 5 | | | |
-| Comprobado: lo de la víspera está y lo de hoy no | 8.14, 7 | | | |
+| Comprobado: lo del paso 1 está y lo del 3 no | 8.14, 7 | | | |
 | Staging de vuelta en su base de siempre | 8.14, 8 | | | |
 
 **Desde que se apagó hasta que volvió:** ___ min · **De principio a fin:** ___ min
@@ -145,7 +157,9 @@ Lo que la documentación de Railway no dice y hay que mirar (los **[ensayo]** de
 | ¿Con qué botón se quita **Public Access**? ¿La dirección dejó de contestar? | |
 | Al pulsar el ojo de `DATABASE_URL`, ¿salen los `${{…}}` ya cambiados? | |
 | ¿La base nueva tiene una variable `POSTGRES_DB`? (Ahorraría escribir la dirección larga de 8.7) | |
-| ¿`respaldo` tiene un botón para correr ahora mismo, o hay que esperar a las 22:00? | |
+| ¿`respaldo` tiene un botón para correr ahora mismo, o hay que esperar a la siguiente hora en punto? | |
+| Con el horario de cada hora: ¿arranca en punto? ¿Cuánto se atrasa? Al cambiarlo, ¿pidió **Deploy**? | |
+| **R2** → un archivo de `respaldos/` → ¿se puede **Download** desde el panel? | |
 | **Backups**: ¿enseña las horas en UTC o en hora de Ciudad de México? | |
 | En la tarjeta de PostgreSQL de staging, **Data** → **Query**: ¿se ve, o hubo que encenderla en **Account Settings → Feature Flags**? Pega `SELECT count(*) FROM mesa;` y pulsa **Run**: ¿sale un número? (Con esa pestaña se pega el archivo de un rollback, §4) | |
 | Al pegar la contraseña en PowerShell con el botón derecho, ¿salen sólo asteriscos y conecta? | |

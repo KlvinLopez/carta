@@ -313,7 +313,7 @@ def test_cloud_init_endurece_la_vm_y_programa_el_respaldo() -> None:
     assert any("ufw --force enable" in str(linea) for linea in config["runcmd"])
     cron = [a for a in config["write_files"] if a["path"] == "/etc/cron.d/carta-respaldo"]
     assert cron and "docker compose run --rm respaldo" in cron[0]["content"]
-    assert "0 4 * * * carta" in cron[0]["content"]
+    assert "0 * * * * carta" in cron[0]["content"]
     assert not re.search(r"ssh-ed25519 AAAA", texto), "sin llaves reales"
 
 
@@ -649,7 +649,7 @@ def test_guias_de_despliegue_dicen_que_poner() -> None:
     guia = GUIA_RAILWAY.read_text(encoding="utf-8")
     for fragmento in (
         "/health",
-        "0 4 * * *",
+        "0 * * * *",
         "${{Postgres.DATABASE_URL}}",
         "staging.carta.cooking",
         "| `master` |",  # la rama que sigue staging (PR #1 fusionado)

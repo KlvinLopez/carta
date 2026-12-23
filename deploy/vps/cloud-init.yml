@@ -3,7 +3,7 @@
 # Lista, no ejecutada. Antes de usarlo: pega tu llave SSH pública donde dice REEMPLAZA.
 # Qué hace: usuario `carta` con Docker (sudo sin contraseña + grupo docker: es root sin fricción,
 # decisión consciente para operar desde el teléfono), ufw (22, 80, 443), fail2ban, actualizaciones automáticas,
-# clona el repositorio en /opt/carta y deja el cron del respaldo diario (04:00 UTC).
+# clona el repositorio en /opt/carta y deja el cron del respaldo (cada hora).
 # Después, a mano: /opt/carta/deploy/vps/.env (permisos 600) y `docker compose --profile caddy up -d`.
 
 # Sin contraseñas por SSH ni root: lo nativo de cloud-init gana a cualquier sshd_config.d/*.conf.
@@ -43,8 +43,8 @@ write_files:
   - path: /etc/cron.d/carta-respaldo
     permissions: "0644"
     content: |
-      # Respaldo diario de la base a R2 (deploy/respaldo/); variables en /opt/carta/deploy/vps/.env
-      0 4 * * * carta cd /opt/carta/deploy/vps && /usr/bin/docker compose run --rm respaldo >> /var/log/carta-respaldo.log 2>&1
+      # Respaldo de la base a R2 cada hora (deploy/respaldo/); variables en /opt/carta/deploy/vps/.env
+      0 * * * * carta cd /opt/carta/deploy/vps && /usr/bin/docker compose run --rm respaldo >> /var/log/carta-respaldo.log 2>&1
 
 runcmd:
   - sed -i 's/^#\?PasswordAuthentication.*/PasswordAuthentication no/' /etc/ssh/sshd_config

@@ -1,117 +1,47 @@
 """T-0.6: `deploy/respaldo/respaldar.sh` sin Docker, con `pg_dump`, `age` y `rclone` de mentira.
 
-Los sustitutos viven en `tmp_path/bin`, registran su `argv` y producen los archivos que el
-script espera (`rclone copyto` copia a un «bucket» local y `rclone size --json` devuelve el
-tamaño real). Así se comprueba el orden, los códigos de salida y que la contraseña nunca
-viaja en la línea de comandos.
+Los sustitutos (`tests/respaldo_pruebas.py`) registran su `argv` y producen los archivos que el
+script espera. Así se comprueba el orden, los códigos de salida y que la contraseña nunca viaja
+en la línea de comandos. La poda se prueba en `test_respaldo_poda.py`.
 """
 
 from __future__ import annotations
 
 import json
-import os
-import subprocess
 from pathlib import Path
 
 import pytest
 
-RAIZ = Path(__file__).resolve().parents[2]
-RESPALDAR = RAIZ / "deploy" / "respaldo" / "respaldar.sh"
-CLAVE_PUBLICA = "age1qyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpq8ykpqp"
-
-ENTORNO_BASE = {
-    "DATABASE_URL": "postgresql+asyncpg://carta:s%40cr3t%3Ao@postgres:5432/carta_db?ssl=require",
-    "RESPALDO_CLAVE_AGE": CLAVE_PUBLICA,
-    "R2_ENDPOINT": "https://0123.r2.cloudflarestorage.com",
-    "R2_ACCESS_KEY_ID": "id-de-prueba",
-    "R2_SECRET_ACCESS_KEY": "secreto-de-prueba",
-    "R2_BUCKET_PRIVADO": "carta-privado",
-    "ENTORNO": "staging",
-}
-
-STUB_PG_DUMP = """#!/bin/sh
-printf 'pg_dump %s\\n' "$*" >> "$REGISTRO"
-printf 'PGPASSWORD=%s PGHOST=%s PGPORT=%s PGUSER=%s PGDATABASE=%s PGSSLMODE=%s\\n' \\
-  "${PGPASSWORD:-}" "${PGHOST:-}" "${PGPORT:-}" "${PGUSER:-}" "${PGDATABASE:-}" "${PGSSLMODE:-}" >> "$ENTORNO_VISTO"
-[ "${PG_DUMP_FALLA:-}" = "1" ] && exit 3
-salida=""
-while [ $# -gt 0 ]; do case "$1" in --file=*) salida="${1#--file=}";; esac; shift; done
-printf 'PGDMP volcado de mentira' > "$salida"
-"""
-
-STUB_AGE = """#!/bin/sh
-printf 'age %s\\n' "$*" >> "$REGISTRO"
-salida=""; entrada=""
-while [ $# -gt 0 ]; do
-  case "$1" in --output) salida="$2"; shift;; --recipient) shift;; *) entrada="$1";; esac
-  shift
-done
-{ printf 'age-encryption.org/v1\\n'; cat "$entrada"; } > "$salida"
-"""
-
-STUB_RCLONE = """#!/bin/sh
-printf 'rclone %s\\n' "$*" >> "$REGISTRO"
-orden="$1"; shift
-case "$orden" in
-  copyto)
-    while [ $# -gt 0 ]; do case "$1" in --retries) shift 2;; --*) shift;; *) break;; esac; done
-    destino="$BUCKET/${2#r2:}"
-    mkdir -p "$(dirname "$destino")"
-    cp "$1" "$destino"
-    ;;
-  size)
-    archivo="$BUCKET/${2#r2:}"
-    bytes=$(wc -c < "$archivo" | tr -d ' ')
-    [ -n "${TAMANO_REMOTO_FALSO:-}" ] && bytes="$TAMANO_REMOTO_FALSO"
-    printf '{"count":1,"bytes":%s,"sizeless":0}\\n' "$bytes"
-    ;;
-  delete) ;;
-  *) echo "rclone de mentira: orden desconocida $orden" >&2; exit 9;;
-esac
-"""
+from tests.respaldo_pruebas import (
+    CLAVE_PUBLICA,
+    ENTORNO_BASE,
+    RESPALDAR,
+    correr,
+    preparar,
+    registro,
+)
 
 
 @pytest.fixture
 def entorno(tmp_path: Path) -> dict[str, str]:
-    bin_dir = tmp_path / "bin"
-    bin_dir.mkdir()
-    for nombre, cuerpo in (("pg_dump", STUB_PG_DUMP), ("age", STUB_AGE), ("rclone", STUB_RCLONE)):
-        stub = bin_dir / nombre
-        stub.write_text(cuerpo, encoding="utf-8")
-        stub.chmod(0o755)
-    (tmp_path / "bucket").mkdir()
-    return {
-        **ENTORNO_BASE,
-        "PATH": f"{bin_dir}:{os.environ['PATH']}",
-        "REGISTRO": str(tmp_path / "registro.txt"),
-        "ENTORNO_VISTO": str(tmp_path / "entorno.txt"),
-        "BUCKET": str(tmp_path / "bucket"),
-        "TMPDIR": str(tmp_path),
-    }
-
-
-def correr(entorno: dict[str, str]) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        ["sh", str(RESPALDAR)], env=entorno, capture_output=True, text=True, timeout=30, check=False
-    )
-
-
-def registro(entorno: dict[str, str]) -> list[str]:
-    ruta = Path(entorno["REGISTRO"])
-    return ruta.read_text(encoding="utf-8").splitlines() if ruta.exists() else []
+    return preparar(tmp_path)
 
 
 def test_respaldo_completo_en_orden_y_con_el_archivo_en_el_bucket(entorno: dict[str, str]) -> None:
     resultado = correr(entorno)
     assert resultado.returncode == 0, resultado.stderr
     ordenes = [linea.split(" ", 1)[0] for linea in registro(entorno)]
-    assert ordenes == ["pg_dump", "age", "rclone", "rclone", "rclone"]
+    assert ordenes == ["pg_dump", "age", "rclone", "rclone", "rclone", "rclone"]
     lineas = registro(entorno)
     assert "--format=custom" in lineas[0] and "--no-password" in lineas[0]
     assert "--recipient " + CLAVE_PUBLICA in lineas[1]
-    assert lineas[2].startswith("rclone copyto ")
+    assert lineas[2].startswith("rclone copyto ") and ".dump.age.subiendo-" in lineas[2]
     assert lineas[3].startswith("rclone size --json r2:carta-privado/respaldos/staging/")
-    assert lineas[4] == "rclone delete --min-age 30d r2:carta-privado/respaldos/staging"
+    assert lineas[4].startswith("rclone moveto ") and lineas[4].endswith(".dump.age")
+    assert lineas[5] == (
+        "rclone lsf --files-only --use-server-modtime --format tsp --separator ; "
+        "r2:carta-privado/respaldos/staging"
+    )
     subidos = list((Path(entorno["BUCKET"]) / "carta-privado" / "respaldos" / "staging").iterdir())
     assert len(subidos) == 1 and subidos[0].name.endswith(".dump.age")
     assert subidos[0].read_bytes().startswith(b"age-encryption.org/v1")
@@ -132,7 +62,7 @@ def test_la_contrasena_viaja_por_pgpassword_decodificada_y_nunca_en_argv(
 def test_respaldo_dias_cero_o_no_numerico_falla_antes_de_tocar_la_base(
     entorno: dict[str, str],
 ) -> None:
-    for malo in ("0", "abc", "-1", "7d"):  # vacío = 30 por defecto, como el brief
+    for malo in ("0", "00", "abc", "-1", "7d"):  # vacío = 30 por defecto, como el brief
         resultado = correr({**entorno, "RESPALDO_DIAS": malo})
         assert resultado.returncode == 2, malo
         assert "RESPALDO_DIAS" in resultado.stderr
@@ -183,6 +113,19 @@ def test_tamano_remoto_distinto_falla_con_1_y_no_poda(entorno: dict[str, str]) -
     assert resultado.returncode == 1
     assert "no coincide" in resultado.stderr
     assert not any(linea.startswith("rclone delete") for linea in registro(entorno))
+
+
+@pytest.mark.parametrize("orden", ["pg_dump", "rclone copyto"])
+def test_una_orden_colgada_se_corta_y_la_corrida_sale_en_rojo(
+    entorno: dict[str, str], orden: str
+) -> None:
+    """Railway salta la corrida siguiente si la anterior sigue viva: ninguna puede colgarse."""
+    resultado = correr({**entorno, "PLAZO_VENCE": orden})
+    assert resultado.returncode != 0
+    plazos = Path(entorno["PLAZOS"]).read_text(encoding="utf-8").splitlines()
+    assert plazos[0].startswith("1800 pg_dump ")
+    assert all(p.startswith("900 rclone ") for p in plazos[1:])
+    assert not list(Path(entorno["BUCKET"]).rglob("*.dump.age"))
 
 
 def test_rclone_sin_archivo_de_configuracion(entorno: dict[str, str]) -> None:

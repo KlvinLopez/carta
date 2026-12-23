@@ -1,6 +1,8 @@
 #!/bin/sh
 # Respaldo de la base de Carta (05_Operacion §4): pg_dump -Fc → cifrado con age (llave pública)
 # → R2 por rclone → poda de los respaldos viejos. Sale con código ≠ 0 si cualquier paso falla.
+# Corre cada hora (B24). La poda deja todos los de las últimas 48 horas y, de lo anterior, uno por
+# día; ante cualquier duda (lista, reloj) no borra nada.
 #
 # Variables (todas por entorno; ningún archivo de credenciales):
 #   DATABASE_URL         la misma de la API (acepta postgresql+asyncpg://; `?ssl=require` de asyncpg
@@ -9,8 +11,8 @@
 #   RESPALDO_CLAVE_AGE   llave PÚBLICA de age (age1...); la privada vive fuera del servidor
 #   R2_ENDPOINT, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET_PRIVADO
 #   ENTORNO              staging | produccion: prefijo en el bucket, respaldos/<ENTORNO>/<fecha>.dump.age
-#   RESPALDO_DIAS        entero ≥ 1, días que se conservan (30 por defecto; el bucket tiene además
-#                        su ciclo de vida). Con 0 la poda borraría el respaldo recién subido.
+#   RESPALDO_DIAS        entero ≥ 1, días que se conserva el de cada día (30 por defecto; el bucket
+#                        tiene además su ciclo de vida).
 set -eu
 # busybox ash lo soporta; dash no (y aquí no hay tuberías críticas). Se prueba en un subshell:
 # un `set` que falla es un error de builtin especial y abortaría el script aunque lleve `|| true`.
@@ -55,8 +57,9 @@ case "$ENTORNO" in
 esac
 RESPALDO_DIAS="${RESPALDO_DIAS:-30}"
 case "$RESPALDO_DIAS" in
-  '' | *[!0-9]* | 0) fallo "RESPALDO_DIAS debe ser un entero >= 1, no '$RESPALDO_DIAS'" 2 ;;
+  '' | *[!0-9]*) fallo "RESPALDO_DIAS debe ser un entero >= 1, no '$RESPALDO_DIAS'" 2 ;;
 esac
+[ "$RESPALDO_DIAS" -ge 1 ] || fallo "RESPALDO_DIAS debe ser un entero >= 1, no '$RESPALDO_DIAS'" 2
 case "$RESPALDO_CLAVE_AGE" in
   age1*) ;;
   *) fallo "RESPALDO_CLAVE_AGE debe ser la llave PÚBLICA de age (empieza por age1)" 2 ;;
@@ -114,9 +117,13 @@ export RCLONE_CONFIG_R2_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY"
 export RCLONE_CONFIG_R2_ACL=private
 export RCLONE_CONFIG_R2_NO_CHECK_BUCKET=true
 
+# Con plazo: Railway no arranca una corrida si la anterior sigue viva, así que una colgada dejaría a
+# Carta sin respaldos sin que nada se ponga en rojo. 30 y 15 minutos [supuesto].
+r2() { timeout 900 rclone "$@"; }
+
 # --- 2. Volcado (sin tubería: el código de salida de pg_dump manda). -----------------------
 echo "respaldo: volcando $PGDATABASE@$PGHOST ($ENTORNO)"
-pg_dump --format=custom --no-password --file="$TMP/base.dump"
+timeout 1800 pg_dump --format=custom --no-password --file="$TMP/base.dump"
 [ -s "$TMP/base.dump" ] || fallo "el volcado salió vacío"
 
 # --- 3. Cifrado con la llave pública: nadie en el servidor puede leer el resultado. --------
@@ -125,14 +132,104 @@ rm -f "$TMP/base.dump"
 TAMANO="$(wc -c < "$TMP/$ARCHIVO" | tr -d ' ')"
 [ "$TAMANO" -gt 0 ] || fallo "el archivo cifrado salió vacío"
 
-# --- 4. Subida y verificación del tamaño remoto. ------------------------------------------
+# --- 4. Subida con nombre provisional, comprobación del tamaño y cambio de nombre. ---------
+# Un archivo a medias nunca llega a llamarse como un respaldo: `restaurar.sh` y la poda sólo miran
+# los que terminan en `.dump.age`. El sufijo al azar separa dos corridas del mismo segundo.
+PROVISIONAL="$ARCHIVO.subiendo-$(od -An -N4 -tx1 /dev/urandom | tr -d ' \n')"
 echo "respaldo: subiendo $ARCHIVO ($TAMANO bytes) a $DESTINO"
-rclone copyto --retries 3 "$TMP/$ARCHIVO" "$DESTINO/$ARCHIVO"
-REMOTO="$(rclone size --json "$DESTINO/$ARCHIVO" | sed -e 's/.*"bytes":[[:space:]]*\([0-9]*\).*/\1/')"
+r2 copyto --retries 3 "$TMP/$ARCHIVO" "$DESTINO/$PROVISIONAL"
+REMOTO="$(r2 size --json "$DESTINO/$PROVISIONAL" | sed -e 's/.*"bytes":[[:space:]]*\([0-9]*\).*/\1/')"
 [ "$REMOTO" = "$TAMANO" ] || fallo "el tamaño remoto ($REMOTO) no coincide con el local ($TAMANO)"
+r2 moveto "$DESTINO/$PROVISIONAL" "$DESTINO/$ARCHIVO"
 
-# --- 5. Poda: se conservan RESPALDO_DIAS días (≥ 1, validado arriba). ---------------------
-echo "respaldo: podando respaldos de más de $RESPALDO_DIAS días en $DESTINO"
-rclone delete --min-age "${RESPALDO_DIAS}d" "$DESTINO"
+# --- 5. Poda (B24). ------------------------------------------------------------------------
+# Se quedan: todos los de las últimas 48 horas; de lo anterior, uno por día (el de las 04 UTC o, si
+# falta, el primero de ese día) durante RESPALDO_DIAS; y siempre el recién subido y el último de
+# antes (mientras no pase de RESPALDO_DIAS, el plazo que promete el aviso de privacidad).
+# Las edades salen de la hora con la que R2 recibió cada archivo, no del reloj de este contenedor.
+# Un nombre que no es de un respaldo no se toca. Uno vacío, o cuyo nombre dice una hora a más de 60
+# minutos de la de su llegada, no cuenta como el de ningún día y sólo sale al pasar RESPALDO_DIAS.
+echo "respaldo: podando en $DESTINO (todo lo de 48 horas y uno por día durante $RESPALDO_DIAS días)"
+export TZ=UTC
+r2 lsf --files-only --use-server-modtime --format tsp --separator ';' "$DESTINO" > "$TMP/lista" ||
+  fallo "no pude listar $DESTINO: no se borró nada"
+
+codigo=0
+awk -v nuevo="$ARCHIVO" -v tamano="$TAMANO" -v dias="$RESPALDO_DIAS" '
+  # «AAAA-MM-DD…» y su hora → segundos desde 1970, en UTC.
+  function segundos(f, h, m, s,   a, mes, ya, dias) {
+    a = substr(f, 1, 4) + 0
+    mes = substr(f, 6, 2) + 0
+    if (mes <= 2) { a -= 1; mes += 12 }
+    ya = a % 400
+    dias = int(a / 400) * 146097 + ya * 365 + int(ya / 4) - int(ya / 100)
+    dias += int((153 * (mes - 3) + 2) / 5) + substr(f, 9, 2) - 1 - 719468
+    return dias * 86400 + h * 3600 + m * 60 + s
+  }
+  # Cada línea: «AAAA-MM-DD HH:MM:SS;bytes;nombre». El nombre es todo lo que sigue.
+  {
+    p = index($0, ";")
+    if (!p) next
+    llego = substr($0, 1, p - 1)
+    resto = substr($0, p + 1)
+    q = index(resto, ";")
+    if (!q) next
+    nombre = substr(resto, q + 1)
+    if (nombre !~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9][0-9][0-9][0-9][0-9]Z\.dump\.age$/) next
+    n++
+    N[n] = nombre
+    B[n] = substr(resto, 1, q - 1) + 0
+    R[n] = segundos(llego, substr(llego, 12, 2), substr(llego, 15, 2), substr(llego, 18, 2))
+    difiere = R[n] - segundos(nombre, substr(nombre, 12, 2), substr(nombre, 14, 2), substr(nombre, 16, 2))
+    CUADRA[n] = (difiere <= 3600 && difiere >= -3600)
+    if (nombre == nuevo) yo = n
+  }
+  END {
+    if (!yo || B[yo] != tamano + 0) exit 3
+    if (!CUADRA[yo]) exit 4
+    for (i = 1; i <= n; i++) {
+      if (!CUADRA[i]) raros++
+      if (!CUADRA[i] || !B[i]) continue
+      BUENO[i] = 1
+      dia = substr(N[i], 1, 10)
+      cuatro = (substr(N[i], 12, 2) == "04")
+      j = DEL_DIA[dia]
+      if (!j || cuatro > ES4[dia] || (cuatro == ES4[dia] && R[i] < R[j])) { DEL_DIA[dia] = i; ES4[dia] = cuatro }
+      if (i != yo && (!previo || R[i] > R[previo])) previo = i
+    }
+    for (i = 1; i <= n; i++) {
+      edad = R[yo] - R[i]
+      if (i == yo || edad <= 172800) continue
+      if (edad <= dias * 86400 && (!BUENO[i] || i == previo || DEL_DIA[substr(N[i], 1, 10)] == i)) continue
+      print "borrar " N[i]
+    }
+    if (raros) print "raros " raros
+  }
+' "$TMP/lista" > "$TMP/poda" || codigo=$?
+case "$codigo" in
+  0) ;;
+  3) fallo "la lista de $DESTINO no trae el respaldo recién subido: no se borró nada" ;;
+  4) fallo "el reloj de este contenedor va mal: el nombre $ARCHIVO no cuadra con la hora en que R2 lo recibió. No se borró nada" ;;
+  *) fallo "no pude decidir qué borrar: no se borró nada" ;;
+esac
+
+RAROS="$(sed -n 's/^raros //p' "$TMP/poda")"
+[ -z "$RAROS" ] ||
+  echo "respaldo: aviso: $RAROS archivo(s) con un nombre que no cuadra con su hora de llegada"
+fallidos=""
+for nombre in $(sed -n 's/^borrar //p' "$TMP/poda"); do
+  if r2 deletefile "$DESTINO/$nombre"; then
+    echo "respaldo: borrado $nombre"
+  else
+    fallidos="$fallidos $nombre"
+  fi
+done
+if [ -n "$fallidos" ]; then
+  # Otra corrida pudo borrarlo antes: sólo es un error si sigue ahí.
+  r2 lsf --files-only "$DESTINO" > "$TMP/lista" || fallo "no pude borrar:$fallidos"
+  for nombre in $fallidos; do
+    ! grep -qxF "$nombre" "$TMP/lista" || fallo "no pude borrar $nombre"
+  done
+fi
 
 echo "respaldo: listo $DESTINO/$ARCHIVO"

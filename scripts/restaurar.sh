@@ -6,7 +6,7 @@
 #       [--crear] [--sin-datos] [--pg-restore /ruta/a/pg_restore]
 #   scripts/restaurar.sh <fecha|ultimo> --entorno staging ...      (atajo: la fecha como primer argumento)
 #   La fecha trae el ÚLTIMO archivo de ese día (UTC); con la hora, 2026-12-19T04, el último de esa hora:
-#   un respaldo hecho a mano más tarde, ya con el daño dentro, no le gana al de siempre.
+#   hay un respaldo por hora, y los de horas posteriores, ya con el daño dentro, no le ganan.
 #
 # Qué hace, en este orden, y se detiene en el primer paso que falle (nada se restaura a medias:
 # `pg_restore --single-transaction`; la única excepción es un archivo cuyo final `age` no verifica, y lo dice):
