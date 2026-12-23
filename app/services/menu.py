@@ -156,14 +156,26 @@ async def cambiar_categoria(
     cache: CacheMenu | None = None,
 ) -> CategoriaMenu:
     if "nombre" in cambios and cambios["nombre"] != categoria.nombre:
-        # Antes de `setattr` (autoflush, regla 18 de /pruebas); sólo la clave, sin tocar
-        # `actualizado_en` de cada platillo.
-        await sesion.execute(
-            update(Platillo)
-            .where(Platillo.categoria_id == categoria.id)
-            .values(ilustracion_clave=clave_para_categoria(cambios["nombre"]))
-            .execution_options(synchronize_session=False)
+        # Primero se toman por id, en el orden de `reordenar_platillos`: un `UPDATE` los toma como
+        # los encuentra, y con los dos a la vez cada quien tenía el que el otro quería (T-4.44).
+        ids = list(
+            await sesion.scalars(
+                select(Platillo.id)
+                .where(Platillo.categoria_id == categoria.id)
+                .order_by(Platillo.id)
+                .with_for_update(key_share=True)
+            )
         )
+        # Antes de `setattr` (autoflush, regla 18 de /pruebas); sólo la clave, sin tocar
+        # `actualizado_en` de cada platillo. Sólo los que ya están tomados: uno que se mudó aquí en
+        # este instante se pediría fuera de orden.
+        if ids:
+            await sesion.execute(
+                update(Platillo)
+                .where(Platillo.id.in_(ids))
+                .values(ilustracion_clave=clave_para_categoria(cambios["nombre"]))
+                .execution_options(synchronize_session=False)
+            )
     for campo, valor in cambios.items():
         setattr(categoria, campo, valor)
     await confirmar(sesion, categoria.restaurante_id, cache)

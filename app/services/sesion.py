@@ -52,7 +52,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
 from sqlalchemy import ColumnElement, func, or_, select, text, update
@@ -77,6 +77,9 @@ from app.db.models import (
 )
 from app.services import analitica
 from app.services.alertas import Vigilante
+
+if TYPE_CHECKING:
+    from app.services.assets import Almacen
 
 log = logging.getLogger("carta.sesion")
 
@@ -988,8 +991,10 @@ class TrabajoPeriodico:
         lote: int = LOTE_CIERRE,
         reloj: Reloj = hora_actual,  # para las purgas de solicitudes y de la analítica
         vigilante: Vigilante | None = None,
+        almacen: Almacen | None = None,
     ) -> None:
         self.fabrica = fabrica
+        self.almacen = almacen  # R2 (T-4.44): `None` = el de `Settings`, al usarlo
         self.vigilante = vigilante  # G1 (T-4.2): `None` = sin revisión (pruebas)
         self.intervalo = intervalo
         self.lote = lote
@@ -1024,8 +1029,8 @@ class TrabajoPeriodico:
 
     async def ciclo(self) -> int:
         """Corre los siete pasos (huérfanas, solicitudes, aparatos sin recoger, códigos de
-        aparato y las tres purgas de la analítica); el fallo de uno se registra y no detiene a
-        los demás. Regresa cuántas huérfanas cerró."""
+        aparato y las tres purgas de la analítica), G1 y el borrado de las fotos sin uso; el fallo
+        de uno se registra y no detiene a los demás. Regresa cuántas huérfanas cerró."""
         total = 0
         try:
             total = await self._cerrar_huerfanas()
@@ -1051,13 +1056,20 @@ class TrabajoPeriodico:
                 log.exception("trabajo periódico: falló %s", que)
         if self.vigilante is not None:
             try:
-                # G1: a cada restaurante sus comandas sin atender (T-4.2, T-4.29). Va al final y se
-                # corta solo (`alertas.PLAZO_DE_LA_RONDA_S`): Resend colgado no frena los demás pasos.
+                # G1: a cada restaurante sus comandas sin atender (T-4.2, T-4.29). Va después de los
+                # demás y se corta solo (`alertas.PLAZO_DE_LA_RONDA_S`): Resend colgado no los frena.
                 await self.vigilante.revisar()
             except asyncio.CancelledError:
                 raise
             except Exception:
                 log.exception("trabajo periódico: falló la revisión de G1")
+        try:
+            # El último, detrás hasta de G1: es el único que espera a R2, y tampoco pasa de su plazo.
+            await self._borrar_fotos_sin_uso()
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.exception("trabajo periódico: falló el borrado de fotos sin uso")
         return total
 
     async def _cerrar_huerfanas(self) -> int:
@@ -1068,6 +1080,14 @@ class TrabajoPeriodico:
             total += len(cerradas)
             if len(cerradas) < self.lote:
                 return total
+
+    async def _borrar_fotos_sin_uso(self) -> None:
+        # Los archivos que nadie usa desde hace 35 días (T-4.44, 03 §7).
+        from app.services import assets, fotos_sin_uso  # `assets` trae Pillow y boto3
+
+        await fotos_sin_uso.borrar_pendientes(
+            self.fabrica, self.almacen or assets.obtener_almacen(), ahora=self.reloj()
+        )
 
     async def _purgar_solicitudes(self) -> None:
         # Solicitudes de entrada de antes de T-4.22: vencidas y su purga a las 24 h (03 §7).
@@ -1125,11 +1145,16 @@ class TrabajoPeriodico:
 
     async def correr(self) -> None:
         log.info("trabajo periódico de sesiones en marcha")
+        bucle = asyncio.get_running_loop()
         while True:
+            inicio = bucle.time()
             try:
                 await self.ciclo()
             except asyncio.CancelledError:
                 raise
             except Exception:
                 log.exception("trabajo periódico: el ciclo falló; se reintenta en el siguiente")
-            await asyncio.sleep(self.intervalo)
+            # De principio a principio: lo que tardó R2 no atrasa los pasos de la vuelta siguiente.
+            # Nunca sin pausa, aunque una vuelta dure más que el intervalo.
+            falta = self.intervalo - (bucle.time() - inicio)
+            await asyncio.sleep(max(falta, self.intervalo / 10))

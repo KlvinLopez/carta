@@ -27,6 +27,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.firebase import obtener_verificador
 from app.db.models import (
+    FotoPorBorrar,
     OperadorRestaurante,
     Platillo,
     Restaurante,
@@ -715,6 +716,25 @@ async def test_un_logo_https_se_guarda(
     )
     assert respuesta.status_code == 200, respuesta.text
     assert respuesta.json()["logo_url"] == logo
+
+
+async def test_un_logo_con_dos_puntos_seguidos_en_el_nombre_se_puede_cambiar(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    restaurante: Restaurante,
+    cabecera_operador: dict[str, str],
+) -> None:
+    """T-4.44. Se parece a una foto de Carta, pero el almacén no admite ese nombre: no hay nada que
+    anotar, y anotarlo rompería el CHECK de `foto_por_borrar` y con él el cambio."""
+    ruta = f"{A}/restaurantes/{restaurante.id}"
+    for logo in (
+        f"https://img.carta.mx/platillos/{restaurante.id}/logo..viejo.webp",
+        "https://img.carta.mx/logos/nuevo.webp",
+    ):
+        respuesta = await cliente.patch(ruta, json={"logo_url": logo}, headers=cabecera_operador)
+        assert respuesta.status_code == 200, respuesta.text
+        assert respuesta.json()["logo_url"] == logo
+    assert await sesion.scalar(select(func.count()).select_from(FotoPorBorrar)) == 0
 
 
 # --- B3 · Slugs reservados -------------------------------------------------------------

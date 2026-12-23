@@ -22,16 +22,25 @@ import sys
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import pytest
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, AsyncSession, create_async_engine
+from sqlalchemy.ext.asyncio import (
+    AsyncConnection,
+    AsyncEngine,
+    AsyncSession,
+    async_sessionmaker,
+    create_async_engine,
+)
 from sqlalchemy.pool import NullPool
 
 from app.core.seguridad import Invitado
-from app.services import orden
+from app.db.models import OperadorRestaurante, Platillo, Restaurante, Usuario
+from app.services import assets, fotos_sin_uso, orden
+from tests import imagenes_pruebas as img
 from tests.bd_pruebas import RAIZ, alembic, base_desechable
 from tests.llave_pruebas import entrar_con_llave
 
@@ -658,6 +667,104 @@ async def test_v010_vuelve_a_entrar_a_la_mesa_solo_despues_del_paso_previo(
         assert despues[d] == {"error": "SESION_LLENA", "http": 409}
         async with e.motor.connect() as conexion:
             assert await _violaciones_de_0003(conexion, e.checks_0003) == {}
+
+
+GUION_FOTO_V010 = """
+import asyncio, os, sys
+from uuid import UUID
+
+from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+from sqlalchemy.pool import NullPool
+
+import app
+from app.services import assets
+
+
+async def principal():
+    raiz, dueno, platillo, restaurante, foto = sys.argv[1:]
+    motor = create_async_engine(os.environ["CARTA_URL_ROLLBACK"], poolclass=NullPool)
+    almacen = assets.AlmacenLocal(raiz, "https://fotos.pruebas")
+    datos = open(foto, "rb").read()
+    try:
+        async with AsyncSession(motor, expire_on_commit=False) as sesion:
+            ids = UUID(dueno), UUID(platillo), UUID(restaurante)
+            await assets.poner_foto(sesion, *ids, datos, almacen)
+    finally:
+        await motor.dispose()
+    print(app.__file__)
+
+
+asyncio.run(principal())
+"""
+
+
+async def test_v010_vuelve_a_poner_una_foto_que_esperaba_su_borrado(
+    url_bd: str, tmp_path: Path
+) -> None:
+    """T-4.44. Tras un rollback, `v0.1.0` corre con `foto_por_borrar` puesta y no la conoce: sube la
+    foto sin sacar su fila. Al volver a avanzar, esa fila vencida no basta para borrarla."""
+    raiz_v010 = _codigo_v010(tmp_path / "v010")
+    almacen = assets.AlmacenLocal(tmp_path / "almacen", "https://fotos.pruebas")
+    foto = tmp_path / "foto.jpg"
+    foto.write_bytes(img.jpeg(800, 600))
+    async with base_desechable(url_bd, "rb_fotos") as url:
+        alembic("upgrade", "head", url=url)
+        motor = create_async_engine(url, poolclass=NullPool)
+        fabrica = async_sessionmaker(motor, expire_on_commit=False)
+        try:
+            async with fabrica() as s:
+                restaurante = Restaurante(nombre="Fotos", slug="fotos-v010")
+                dueno = Usuario(firebase_uid="uid-fotos-v010", provider="google")
+                s.add_all([restaurante, dueno])
+                await s.flush()
+                platillo = Platillo(restaurante_id=restaurante.id, nombre="Pastor", precio=50)
+                s.add_all(
+                    [
+                        OperadorRestaurante(usuario_id=dueno.id, restaurante_id=restaurante.id),
+                        platillo,
+                    ]
+                )
+                await s.commit()
+                ids = dueno.id, platillo.id, restaurante.id
+                await assets.poner_foto(s, *ids, foto.read_bytes(), almacen)
+                suya = fotos_sin_uso.archivos_de(platillo)
+                await assets.quitar_foto(s, platillo)
+                await s.execute(
+                    text("UPDATE foto_por_borrar SET desde = now() - interval '36 days'")
+                )
+                await s.commit()
+
+            guion = tmp_path / "foto_v010.py"
+            guion.write_text(GUION_FOTO_V010, encoding="utf-8")
+            entorno = {**os.environ, "PYTHONPATH": str(raiz_v010), "CARTA_URL_ROLLBACK": url}
+            resultado = subprocess.run(
+                [sys.executable, str(guion), str(almacen.raiz), *map(str, ids), str(foto)],
+                cwd=raiz_v010,
+                env=entorno,
+                capture_output=True,
+                text=True,
+                timeout=40,
+            )
+            assert resultado.returncode == 0, resultado.stderr
+            corrio = Path(resultado.stdout.strip().splitlines()[-1]).resolve()
+            assert corrio.is_relative_to(raiz_v010.resolve())
+
+            # El archivo, viejo también: aquí sólo lo salva que un platillo lo nombra.
+            antes = datetime.now(UTC) - timedelta(days=36)
+            for archivo in suya:
+                os.utime(almacen.ruta(*archivo), (antes.timestamp(),) * 2)
+            async with fabrica() as s:
+                assert await s.scalar(text("SELECT count(*) FROM foto_por_borrar")) == 3
+            vuelta = await fotos_sin_uso.borrar_pendientes(
+                fabrica, almacen, ahora=datetime.now(UTC)
+            )
+            assert (vuelta.borrados, vuelta.en_uso) == ([], 3)
+            async with fabrica() as s:
+                fila = await s.get(Platillo, ids[1])
+                assert fila is not None and fotos_sin_uso.archivos_de(fila) == suya
+            assert all(almacen.ruta(*archivo).is_file() for archivo in suya)
+        finally:
+            await motor.dispose()
 
 
 def test_el_archivo_es_una_sola_sentencia_sin_borrar_nada() -> None:

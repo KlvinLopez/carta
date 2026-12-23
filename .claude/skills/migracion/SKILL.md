@@ -66,7 +66,7 @@ description: Lista de comprobación para escribir o cambiar una migración de Al
 | Trigger | `TRIGGERS` (texto exacto de `pg_get_triggerdef`) y `FUNCIONES_DE_TRIGGER` |
 | Tabla con candado de borrado (T-4.38) | `tests/borrado_pruebas.py` (los disparadores de `TRIGGERS` salen de ahí) y las tablas de 03 §5.1; una fila suya en `_poblar` de `tests/integration/test_borrado_fisico.py` |
 | CHECK | el nombre debe existir en el modelo (`CheckConstraint(..., name=...)`); si es de invariante, `FRAGMENTOS_CHECK`; una fila en `CASOS_CHECK` con un valor inválido |
-| Tabla | `TABLAS_V1` y el escenario (`escenario`) si hace falta para las pruebas de datos |
+| Tabla | `TABLAS_V1` y el escenario (`escenario`) si hace falta para las pruebas de datos; si va sin candado de borrado, `SIN_CANDADO` de `tests/borrado_pruebas.py` y su fila en 03 §5.1 |
 | FK compuesta de INV-10 | `FK_INQUILINO` (texto exacto) y, si el padre es nuevo, `PADRES_INQUILINO` |
 | CHECK de «un autor» (`num_nonnulls(…_por_personal_id, …_por_usuario_id) <= 1`) en una tabla con `fn_autores_de_la_sesion` | **no** en `CASOS_CHECK`: el disparador `BEFORE` rechaza antes al usuario que no es operador y la prueba pasaría por otra razón. Pruébalo en integración con un operador real y comprueba el **nombre** de la restricción en el error (`tests/integration/test_autores_comanda.py`, T-4.19) |
 | Invariante (comportamiento) | `tests/integration/test_invariantes.py`: el caso que la viola **y** el legítimo que pasa, con `@pytest.mark.ac` |

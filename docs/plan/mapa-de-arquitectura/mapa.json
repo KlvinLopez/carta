@@ -2343,6 +2343,10 @@
           "d": "`Almacen` local y S3: validación por contenido, reducción al cargar, variantes WebP con nombre por hash, hilos propios para boto3 y plazos."
         },
         {
+          "ruta": "app/services/fotos_sin_uso.py",
+          "d": "La lista de los archivos que nadie usa (`foto_por_borrar`) y su borrado: anota antes de subir y al cambiar la foto o el logo, y vuelve a mirar quién lo usa justo antes de borrar."
+        },
+        {
           "ruta": "app/api/admin/fotos.py",
           "d": "Multipart con 401 y 404 antes de leer, la sesión suelta antes del cuerpo, 408, 413, 415, 422 y 503."
         },
@@ -2372,6 +2376,10 @@
           {
             "t": "Una foto a la vez por worker (`PROCESOS_SIMULTANEOS = 1`) con espera de 15 s antes de un 503; subida con plazo de 60 s.",
             "fuente": "app/services/assets.py; app/api/admin/fotos.py"
+          },
+          {
+            "t": "Un archivo que no usa ningún platillo, activo o de baja, ni ningún logo se borra de R2 a los 35 días y se purga del borde (T-4.44). Los que ya estaban sueltos antes no: `scripts/fotos_sin_dueno.py` los cuenta y no los borra.",
+            "fuente": "app/services/fotos_sin_uso.py (`PLAZO_DIAS`); docs/plan/03_Datos_v1.md §2.8"
           }
         ],
         "viene": "No aplica: no hay un cambio decidido y por hacer en las fotos.",
@@ -2380,11 +2388,6 @@
             "t": "02 §9: URLs firmadas de 15 min para lo privado, sin código (DF-06).",
             "estado": "doc",
             "fuente": "docs/plan/02_Arquitectura_v1.md §9"
-          },
-          {
-            "t": "La retención de originales («vida del platillo + 6 meses», 03 §7) y la limpieza de variantes huérfanas no tienen código.",
-            "fuente": "docs/plan/03_Datos_v1.md §7; docs/plan/04_Fases_y_Tareas.md, T-4.1",
-            "estado": "doc"
           }
         ]
       },
@@ -2402,7 +2405,11 @@
           "fuente": "app/services/assets.py (`VIGENCIA_SONDA_SEGUNDOS`, `PLAZO_SONDA_SEGUNDOS`); app/api/salud.py",
           "supuesto": "DC-09"
         },
-        {"t": "R2 gratis hasta 10 GB-mes, con la salida a internet gratis.", "fuente": "ext:r2-precios"}
+        {"t": "R2 gratis hasta 10 GB-mes, con la salida a internet gratis.", "fuente": "ext:r2-precios"},
+        {
+          "t": "Borrado de fotos sin uso: como mucho 30 archivos y 60 s por vuelta y worker, por turnos entre restaurantes, y 30 s por archivo; al primer fallo de R2 la vuelta se corta.",
+          "fuente": "app/services/fotos_sin_uso.py (`MAX_POR_VUELTA`, `PLAZO_VUELTA_S`, `PLAZO_ARCHIVO_S`)"
+        }
       ],
       "senales": [
         {
@@ -2417,8 +2424,8 @@
         },
         {
           "tipo": "log",
-          "t": "`el almacén rechazó <bucket>: …`, `no se pudo guardar la foto: …`.",
-          "fuente": "app/services/assets.py"
+          "t": "`el almacén rechazó <bucket>: …`, `no se pudo guardar la foto: …`, `no se pudo borrar una foto sin uso …`, `fotos borradas que el borde puede seguir sirviendo: …`.",
+          "fuente": "app/services/assets.py; app/services/fotos_sin_uso.py"
         },
         {
           "tipo": "telefono",
@@ -2441,6 +2448,10 @@
         {
           "t": "Llaves de R2 filtradas: crea un token nuevo limitado a los dos buckets del environment, cámbialo en `api` y en `respaldo` y borra el viejo.",
           "fuente": "deploy/railway/README.md, «Valores reales de Carta»"
+        },
+        {
+          "t": "`no se pudo borrar una foto sin uso` en cada vuelta: R2 no contesta, o el token no puede borrar. No se pierde nada: la fila espera y se reintenta cada 5 min.",
+          "fuente": "app/services/fotos_sin_uso.py (docstring)"
         }
       ],
       "crecer": [
@@ -2457,9 +2468,9 @@
       ],
       "bajar": [
         {
-          "t": "Borrar variantes huérfanas y originales de platillos dados de baja (la tarea de retención que falta).",
-          "senal": "El bucket crece más que el número de platillos activos.",
-          "fuente": "docs/plan/04_Fases_y_Tareas.md, T-4.1 (revisión de T-1.4)"
+          "t": "Borrar las fotos que ya estaban sueltas antes de T-4.44, que el trabajo no toca: primero se cuentan con `scripts/fotos_sin_dueno.py`.",
+          "senal": "La fila «Sin dueño» de esa cuenta pesa más de lo que vale la pena guardar.",
+          "fuente": "docs/plan/05_Operacion.md §4.1"
         }
       ],
       "alternativas": [
@@ -2483,11 +2494,11 @@
       "id": "trabajos",
       "nombre": "Trabajos periódicos",
       "grupo": "fondo",
-      "resuelve": "Que lo que se limpia solo (sesiones huérfanas, aparatos sin recoger, códigos viejos, analítica vencida) se limpie sin un cron externo y sin que dos workers pisen las mismas filas, y que alguien se entere de una comanda que nadie atiende.",
+      "resuelve": "Que lo que se limpia solo (sesiones huérfanas, aparatos sin recoger, códigos viejos, analítica vencida, fotos que nadie usa) se limpie sin un cron externo y sin que dos workers pisen las mismas filas, y que alguien se entere de una comanda que nadie atiende.",
       "como": [
         {
           "ruta": "app/services/sesion.py",
-          "d": "`TrabajoPeriodico`: al arrancar y cada 5 min corre siete limpiezas, cada una con su guarda, y después la revisión de G1; si la tarea muere, se relanza a los 5 s."
+          "d": "`TrabajoPeriodico`: al arrancar y cada 5 min corre siete limpiezas, cada una con su guarda, después la revisión de G1 y al final el borrado de fotos sin uso; si la tarea muere, se relanza a los 5 s."
         },
         {
           "ruta": "app/services/aparatos.py",
@@ -2500,6 +2511,10 @@
         {
           "ruta": "app/core/idempotencia.py",
           "d": "La purga de idempotencia no es un trabajo de fondo: la corre quien escribe, una vez por hora y worker."
+        },
+        {
+          "ruta": "app/services/fotos_sin_uso.py",
+          "d": "`borrar_pendientes`: los archivos de R2 que nadie usa desde hace 35 días, de a uno y sin conexión a la base mientras R2 contesta."
         },
         {
           "ruta": "app/services/alertas.py",
@@ -2534,7 +2549,7 @@
         "viene": "No aplica: no hay un trabajo de fondo decidido y por escribir.",
         "doc": [
           {
-            "t": "Las purgas de 03 §7 de importaciones, fotos e historial no existen; la de la analítica sí (T-4.28).",
+            "t": "Las purgas de 03 §7 de importaciones e historial no existen; las de la analítica (T-4.28) y de las fotos (T-4.44) sí.",
             "fuente": "docs/plan/03_Datos_v1.md §7",
             "estado": "doc"
           }
@@ -2565,7 +2580,10 @@
           "t": "`trabajo periódico: falló …` (dice qué paso) y `trabajo periódico: la tarea terminó sin apagado (…); se relanza`.",
           "fuente": "app/services/sesion.py"
         },
-        {"tipo": "metrica", "t": "Filas vencidas acumulándose en `codigo_aparato` o `lote_analitica`."},
+        {
+          "tipo": "metrica",
+          "t": "Filas vencidas acumulándose en `codigo_aparato`, `lote_analitica` o `foto_por_borrar`."
+        },
         {
           "tipo": "ready",
           "t": "No aplica a `/ready`: el trabajo periódico no tiene latido propio, a diferencia del procesador."
@@ -4929,6 +4947,21 @@
     {"ref": "postgres", "archivo": "app/services/orden.py", "contiene": "PLAZO_CANDADO_COMENSAL_MS = 3000"},
     {"ref": "api", "archivo": "app/core/errores.py", "contiene": "def manejar_pool_lleno("},
     {"ref": "fotos", "archivo": "app/api/salud.py", "contiene": "degradado"},
+    {"ref": "fotos", "archivo": "app/services/fotos_sin_uso.py", "contiene": "PLAZO_DIAS = 35"},
+    {"ref": "fotos", "archivo": "app/services/fotos_sin_uso.py", "contiene": "MAX_POR_VUELTA = 30"},
+    {"ref": "fotos", "archivo": "app/services/fotos_sin_uso.py", "contiene": "PLAZO_VUELTA_S = 60.0"},
+    {"ref": "fotos", "archivo": "app/services/fotos_sin_uso.py", "contiene": "PLAZO_ARCHIVO_S = 30.0"},
+    {
+      "ref": "fotos",
+      "archivo": "app/services/fotos_sin_uso.py",
+      "contiene": "\"no se pudo borrar una foto sin uso (%s, %s); se intenta en la vuelta siguiente\""
+    },
+    {
+      "ref": "fotos",
+      "archivo": "app/services/fotos_sin_uso.py",
+      "contiene": "\"fotos borradas que el borde puede seguir sirviendo: %s\""
+    },
+    {"ref": "fotos", "archivo": "scripts/fotos_sin_dueno.py", "contiene": "UNICA_OPERACION = \"ListObjectsV2\""},
     {
       "ref": "trabajos",
       "archivo": "app/services/sesion.py",
@@ -4936,6 +4969,11 @@
     },
     {"ref": "trabajos", "archivo": "app/services/alertas.py", "contiene": "MAX_CORREOS_POR_RESTAURANTE = 24"},
     {"ref": "trabajos", "archivo": "app/services/alertas.py", "contiene": "MAX_CORREOS_DEL_PROCESO = 80"},
+    {
+      "ref": "trabajos",
+      "archivo": "app/services/sesion.py",
+      "contiene": "\"trabajo periódico: falló el borrado de fotos sin uso\""
+    },
     {"ref": "analitica", "archivo": "app/services/analitica.py", "contiene": "MESES_DE_HISTORIA = 24"},
     {"ref": "analitica", "archivo": "app/services/metricas.py", "contiene": "MAX_DIAS_RANGO = 92"},
     {"ref": "observabilidad", "archivo": "app/core/observabilidad.py", "contiene": "MAX_EVENTOS_POR_MINUTO = 30"},

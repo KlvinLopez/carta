@@ -102,7 +102,7 @@ Resumen operativo; el detalle está en [03_Data_Model §8](03_Data_Model.md#8-re
 | Sesiones y órdenes | 24 meses | Purga |
 | Comandas | 24 meses | Purga |
 | Borradores 3D rechazados | 90 días | Borrado del bucket |
-| Fotos originales | Vida del platillo + 6 meses | Borrado |
+| Fotos de platillos | Mientras un platillo las use, activo o de baja, y 35 días más | Borrado |
 | Cuenta de usuario | Hasta solicitud de borrado | Anonimización de referencias, borrado del perfil |
 
 La purga corre como tarea programada mensual y deja registro de cuántas filas eliminó.

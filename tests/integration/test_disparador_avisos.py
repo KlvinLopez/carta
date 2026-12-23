@@ -85,6 +85,7 @@ EXCEPCIONES = {
     "visita_analitica": "la analítica de cada visita; no cambia lo que ve una mesa ni el personal",
     "conteo_platillo_dia": "ídem: las vistas de cada platillo y día",
     "lote_analitica": "los lotes de las últimas 24 h, para no contar dos veces un reintento",
+    "foto_por_borrar": "lista de trabajo del borrado de fotos (T-4.44); no la lee ninguna línea",
 }
 
 

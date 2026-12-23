@@ -17,9 +17,10 @@ lee el cuerpo ella misma, con dos topes:
 
 **La conexión a la base se suelta antes de leer** (revisión A2): resueltos el 401 y el 404,
 la ruta cierra la sesión (la conexión vuelve al pool) y sólo `assets.poner_foto` vuelve a
-tomar una al final, para escribir. Con la sesión abierta, 20 subidas lentas dejaban el pool
-entero en `idle in transaction` y toda la API caía. Además la lectura entera tiene un plazo
-(`PLAZO_SUBIDA_SEGUNDOS`, 408 `SUBIDA_INCOMPLETA`) y un cliente que se va a medias es 400.
+tomar una, por un instante, antes de guardar los archivos y al escribir el platillo. Con la
+sesión abierta, 20 subidas lentas dejaban el pool entero en `idle in transaction` y toda la API
+caía. Además la lectura entera tiene un plazo (`PLAZO_SUBIDA_SEGUNDOS`, 408
+`SUBIDA_INCOMPLETA`) y un cliente que se va a medias es 400.
 
 `MAX_CUERPO` = 15 MB del archivo + 64 KB para el marco del multipart; después, el archivo en
 sí se mide contra los 15 MB exactos (`assets.MAX_BYTES`). Un campo que no sea `archivo` es
@@ -91,5 +92,5 @@ async def quitar_foto(
     platillo: Platillo = Depends(platillo_del_operador),
     sesion: AsyncSession = Depends(get_db_session),
 ) -> Platillo:
-    """Vuelve a la ilustración de la categoría; los archivos se conservan."""
+    """Vuelve a la ilustración de la categoría; a los 35 días se borran los archivos sin uso."""
     return await assets.quitar_foto(sesion, platillo)
